@@ -88,5 +88,5 @@ export async function until(check, timeoutMs = 5000) {
 export function writeGrantsBuiltin(dir) {
   mkdirSync(join(dir, "mobile-grants"), { recursive: true });
   writeFileSync(join(dir, "mobile-grants", "host.mjs"), `import { provideMobileGrantsService } from ${JSON.stringify(GRANTS_HOST)};\nexport const name = "mobile-grants";\nexport function apply(ctx) {\n  provideMobileGrantsService(ctx);\n}\n`);
-  writeFileSync(join(dir, "builtins.json"), JSON.stringify({ format: 1, plugins: [{ id: "mobile-grants", kind: "builtin", root: "mobile-grants", host: "host.mjs", provides: ["mobile-grants/v1"] }] }));
+  writeFileSync(join(dir, "builtins.json"), JSON.stringify({ format: 1, plugins: [{ id: "mobile-grants", kind: "essential", root: "mobile-grants", host: "host.mjs", provides: ["mobile-grants/v1"] }] }));
 }

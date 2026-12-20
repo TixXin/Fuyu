@@ -39,11 +39,12 @@ function withTimeout(task, timeoutMs, id, fromVersion, toVersion) {
 }
 
 export class PluginUpgrade {
-  constructor({ dir, pluginConfig, timeoutMs = UPGRADE_TIMEOUT_MS, persist = true }) {
+  constructor({ dir, pluginConfig, timeoutMs = UPGRADE_TIMEOUT_MS, persist = true, contextForPlugin = null }) {
     this.file = join(dir, PLUGIN_META_FILE);
     this.pluginConfig = pluginConfig;
     this.timeoutMs = typeof timeoutMs === "number" && timeoutMs > 0 ? timeoutMs : UPGRADE_TIMEOUT_MS;
     this.persist = persist !== false;
+    this.contextForPlugin = contextForPlugin;
     this.ctx = null;
     this.hooks = new WeakMap();
     this.inFlight = new Map();
@@ -167,8 +168,9 @@ export class PluginUpgrade {
     const task = (async () => {
       const { raw: rawConfig, ignoredKeys } = this.pluginConfig.readRaw({ id });
       const info = { fromVersion, toVersion, rawConfig, ignoredKeys, storage: fiber.ctx.storage };
+      const pluginCtx = this.contextForPlugin ? this.contextForPlugin(fiber, fiberEntry(fiber)) : fiber.ctx;
       try {
-        await withTimeout(() => runAs(id, () => hook(fiber.ctx, info)), this.timeoutMs, id, fromVersion, toVersion);
+        await withTimeout(() => runAs(id, () => hook(pluginCtx, info)), this.timeoutMs, id, fromVersion, toVersion);
         this.writeLastRunVersion(id, toVersion);
       } catch (error) {
         this.ctx?.logger("upgrade").error(`plugin ${id} onUpgrade (${fromVersion} -> ${toVersion}) failed`, error);

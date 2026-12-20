@@ -5,8 +5,12 @@ import { isIP } from "node:net";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, relative, sep } from "node:path";
 import { pruneStaleTempsSync, writeFileAtomicSync } from "./atomic-write.mjs";
+import { uncurry } from "./primordials.mjs";
 
 const scope = new AsyncLocalStorage();
+const scopeRun = uncurry(AsyncLocalStorage.prototype.run);
+const scopeExit = uncurry(AsyncLocalStorage.prototype.exit);
+const scopeStore = uncurry(AsyncLocalStorage.prototype.getStore);
 let active = null;
 let enterHook = null;
 let leaveHook = null;
@@ -20,7 +24,7 @@ export function runAs(plugin, fn) {
   if (!plugin) return fn();
   enterHook?.(plugin);
   try {
-    return scope.run(plugin, fn);
+    return scopeRun(scope, plugin, fn);
   } finally {
     leaveHook?.();
   }
@@ -29,14 +33,14 @@ export function runAs(plugin, fn) {
 export function outsidePlugins(fn) {
   enterHook?.(null);
   try {
-    return scope.exit(fn);
+    return scopeExit(scope, fn);
   } finally {
     leaveHook?.();
   }
 }
 
 export function currentPlugin() {
-  return scope.getStore() ?? null;
+  return scopeStore(scope) ?? null;
 }
 
 export function noteHost(hostname) {
@@ -45,6 +49,10 @@ export function noteHost(hostname) {
 
 export function noteProgram(plugin, name, detail = null) {
   active?.note(plugin, "programs", name, detail);
+}
+
+export function noteService(plugin, name, detail = null) {
+  active?.service(plugin, name, detail);
 }
 
 export const ACCESS_FILE = "access.json";
