@@ -210,3 +210,32 @@ test("every code has an English and a Chinese message and fix that use the same 
     }
   }
 });
+
+test("diagnosis picks the xxxError line instead of Node's file:line header for ESM link failures", async () => {
+  const linkStack = [
+    "file:///tmp/packages/@ann/bad/dist/host.js?fuyu-v=1:1",
+    'import { noSuchExport } from "@fuyu/plugin-base/services";',
+    "         ^^^^^^^^^^^^",
+    "SyntaxError: The requested module '@fuyu/plugin-base/services' does not provide an export named 'noSuchExport'",
+    "    at ModuleJobSync.instantiateSync (node:internal/modules/esm/module_job:635:19)",
+  ].join("\n");
+  assert.equal(
+    classifyFailure(null, linkStack).error,
+    "SyntaxError: The requested module '@fuyu/plugin-base/services' does not provide an export named 'noSuchExport'",
+  );
+
+  const { host } = await open({
+    "data/plugins.yml": market("@ann/broken") + market("@ann/waiter"),
+    ...installed(
+      "@ann/broken",
+      'import { noSuchExport } from "@fuyu/plugin-base/services";\nexport const name = "broken";\nexport function apply() { return noSuchExport; }\n',
+      { provides: ["ann.broken/v1"] },
+    ),
+    ...installed("@ann/waiter", user(["ann.broken/v1"])),
+  });
+  assert.ok(await until(() => host.status().find((item) => item.id === "@ann/broken")?.state === "failed"));
+  const waiterProblem = host.diagnose("@ann/waiter").problems[0];
+  assert.equal(waiterProblem.code, "service-provider-failed");
+  assert.match(waiterProblem.reason, /does not provide an export named 'noSuchExport'/);
+  assert.doesNotMatch(waiterProblem.reason, /^file:\/\//);
+});

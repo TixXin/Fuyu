@@ -54,8 +54,11 @@ export function marketActionCandidate(plugin: MarketCatalogPlugin): { candidate:
   return candidate ? { candidate, isUpdate: true } : null;
 }
 
+const ERROR_LINE = /^(?:[A-Za-z_$][\w$]*)?Error(?:\s+\[[^\]]+\])?:\s*\S/;
+
 export function firstLine(text: string): string {
-  return text.split(/\r?\n/).find((line) => line.trim() !== "")?.trim() ?? text.trim();
+  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  return lines.find((line) => ERROR_LINE.test(line)) ?? lines[0] ?? text.trim();
 }
 
 function waitingNote(plugin: PluginStatus, context: RowContext): RowNote | null {
