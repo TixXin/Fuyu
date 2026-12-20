@@ -6,18 +6,24 @@
 
   <p><b>데스크톱의 자잘한 일들을 섬 하나에</b></p>
 
-  <p>이것 하나만 설치하면 충분합니다. 할 일, 클립보드, Telegram·Discord·WhatsApp 등의 메시지, 번역, 음악, AI 상태처럼 자주 쓰는 작은 도구들이 화면 위쪽의 작은 섬 하나에 모여 있고, 백그라운드에서 일이 생기면 섬이 먼저 알려 줍니다. Windows와 macOS를 모두 지원하며, 무료 오픈 소스입니다.</p>
+  <p>이것 하나만 설치하면 충분합니다. 할 일, 클립보드, Telegram·Discord·WhatsApp 등의 메시지, 번역, 음악, AI 상태처럼 자주 쓰는 작은 도구들이 화면 위쪽의 작은 섬 하나에 모여 있고, 백그라운드에서 일이 생기면 섬이 먼저 알려 줍니다. Windows와 macOS를 모두 지원하고 iPhone·Android용 컴패니언 앱도 있으며, 무료 오픈 소스입니다.</p>
 
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-windows.svg" alt="Windows용 다운로드 (x64)" width="156" height="38"></a>
     &nbsp;
-    <a href="https://github.com/TixXin/fuyu/releases"><img src="../assets/readme/download-macos.svg" alt="macOS용 다운로드 (Apple 실리콘)" width="156" height="38"></a>
+    <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-macos.svg" alt="macOS용 다운로드 (Apple 실리콘)" width="156" height="38"></a>
     <br>
     <a href="https://fuyu.ing/#mac-install"><img src="../assets/readme/mac-guide-en.svg" alt="Mac 설치 가이드: 단계별로 약 3분" width="114" height="22"></a>
   </p>
 
   <p>
-    <a href="https://github.com/TixXin/fuyu/releases/latest"><img alt="Version" src="https://flat.badgen.net/github/release/TixXin/fuyu/stable?label=version&color=3d444d&labelColor=1b1f24"></a>
+    <a href="https://apps.apple.com/app/id6848802657"><img src="../assets/readme/download-ios.svg" alt="iPhone · App Store" width="156" height="38"></a>
+    &nbsp;
+    <a href="https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0"><img src="../assets/readme/download-android.svg" alt="Android · APK" width="156" height="38"></a>
+  </p>
+
+  <p>
+    <a href="https://github.com/TixXin/fuyu/releases/latest"><img alt="Version" src="https://img.shields.io/github/v/release/TixXin/fuyu?filter=v*&label=version&style=flat-square&color=3d444d&labelColor=1b1f24"></a>
     <img alt="Platform" src="https://flat.badgen.net/badge/platform/Windows%2010%20%2F%2011%20%7C%20macOS%2015%2B/3d444d?labelColor=1b1f24">
     <img alt="Tauri" src="https://flat.badgen.net/badge/Tauri/2/3d444d?labelColor=1b1f24">
     <a href="../../LICENSE"><img alt="License" src="https://flat.badgen.net/badge/license/AGPL-3.0/3d444d?labelColor=1b1f24"></a>
@@ -110,7 +116,7 @@ Fuyu(浮屿, '떠 있는 작은 섬')는 가볍고 테두리 없이 항상 맨 �
 
 <details>
 <summary><b>06 · AI 에이전트</b></summary>
-<p>Claude Code, Codex, Cursor, WorkBuddy, Antigravity, TRAE, Qwen Code, Kimi Code, Copilot CLI 등 19개 주요 AI 에이전트를 지원합니다. 섬에서 세션 상태와 사용량을 확인하고 바로 승인하며, 클릭 한 번으로 해당 창으로 이동하고, SSH 원격 호스트 모니터링과 Telegram·Discord·Feishu·Bark 알림을 받을 수 있습니다.</p>
+<p>Claude Code, Codex, Cursor, WorkBuddy, Antigravity, TRAE, Qwen Code, Kimi Code, Copilot CLI 등 21개 주요 AI 에이전트를 지원합니다. 섬에서 세션 상태와 사용량을 확인하고 바로 승인하며, 클릭 한 번으로 해당 창으로 이동하고, SSH 원격 호스트 모니터링도 지원합니다. 자리를 비운 동안에는 Fuyu 휴대폰 앱으로 이어서 확인하고 승인할 수 있고(아래 12번 참고), Telegram·Discord·Feishu·Bark 알림도 받을 수 있습니다.</p>
 <p><a href="https://fuyu.ing/#agent"><img src="../assets/readme/agents-en.webp" alt="섬에 뜬 Claude Code의 승인 요청: 실행하려는 명령어와 거부, 허용 버튼" width="800" height="450"></a></p>
 </details>
 
@@ -139,7 +145,12 @@ Fuyu(浮屿, '떠 있는 작은 섬')는 가볍고 테두리 없이 항상 맨 �
 <p>플러그인 마켓(소스 빌드·버전 심사·대기 기간)으로 섬을 확장하고, 테마 마켓에서 외관을 고르며, 공유 폴더나 WebDAV를 통한 종단간 암호화 동기화를 사용할 수 있습니다.</p>
 </details>
 
-섬의 외관, 크기, 접히는 방식, 단축키와 각 기능은 모두 설정 창에서 조정할 수 있고, 앱 내 자동 업데이트를 지원합니다. 데이터는 기본적으로 내 컴퓨터에 저장됩니다.
+<details>
+<summary><b>12 · 휴대폰 앱</b></summary>
+<p>iPhone이나 Android 휴대폰에서 컴퓨터의 AI 에이전트 진행 상황을 보고, 요청을 승인하거나 거부하고, 질문에 답하고, 이어서 답장할 수 있습니다. 컴퓨터의 클립보드, 할 일, 재생 중인 음악, 음량, 데스크톱 화면도 볼 수 있습니다. 컴퓨터에 「Phone remote」 플러그인을 설치한 뒤 코드를 스캔해 페어링하며, 휴대폰과 컴퓨터 사이는 종단 간 암호화됩니다. 현재 버전은 같은 Wi‑Fi에서 사용하며, 밖에서 쓰려면 직접 릴레이를 구축해야 하고 잠금 화면 알림은 아직 없습니다. 컴퓨터가 없어도 첫 화면의 「Try interactive demo」로 먼저 살펴볼 수 있습니다. 받기: <a href="https://apps.apple.com/app/id6848802657">App Store</a> · <a href="https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0">Android APK</a></p>
+</details>
+
+섬의 외관, 크기, 접히는 방식, 단축키와 각 기능은 모두 설정 창에서 조정할 수 있고, 앱 내 자동 업데이트를 지원합니다. 섬을 항상 화면에 두고 싶지 않다면 설정에서 끌 수 있으며, 알림과 백그라운드 기능은 그대로 동작합니다. 데이터는 기본적으로 내 컴퓨터에 저장됩니다.
 
 ## 리소스 사용량
 
@@ -158,12 +169,13 @@ Fuyu(浮屿, '떠 있는 작은 섬')는 가볍고 테두리 없이 항상 맨 �
 1. **다운로드와 설치**: [Releases](https://github.com/TixXin/fuyu/releases/latest)에서 설치 파일을 받아 설치합니다.
    - **Windows**: `_x64-setup.exe`를 받습니다. 설치 파일에는 코드 서명이 없으므로 SmartScreen 경고가 나오면 「추가 정보 → 실행」을 누릅니다.
    - **Windows 포터블 버전**: 설치하고 싶지 않다면 `_x64-portable.zip`을 받아 쓰기 가능한 곳(다른 드라이브, USB 메모리)에 압축을 풀고 `fuyu.exe`를 더블클릭합니다. 데이터는 옆의 `data` 폴더에 저장됩니다. 포터블 버전은 자동으로 업데이트되지 않습니다. 자세한 내용은 [data-home.md](../features/data-home.md)의 「便携模式」(포터블 모드) 절을 참고하세요(중국어).
-   - **macOS**: [릴리스 목록](https://github.com/TixXin/fuyu/releases)에서 `_aarch64.dmg`가 있는 가장 최신 버전을 받고(최신 정식 버전에 없으면 그 위의 테스트 버전에 있습니다), Fuyu를 「응용 프로그램」으로 끌어다 놓습니다. 처음 열 때는 「열기」만 누르면 됩니다. 0.3.17 이하 버전은 Apple 공증을 받지 않아 「시스템 설정 → 개인정보 보호 및 보안」에서 「그래도 열기」를 눌러야 합니다. 단계별 설명은 [Mac 설치 가이드](https://fuyu.ing/#mac-install)를 참고하세요.
+   - **macOS**: `_aarch64.dmg`를 받아 Fuyu를 「응용 프로그램」으로 끌어다 놓고, 처음 열 때 「열기」만 누르면 됩니다. 단계별 설명은 [Mac 설치 가이드](https://fuyu.ing/#mac-install)를 참고하세요.
+   - **휴대폰 앱**(선택): iPhone은 [App Store](https://apps.apple.com/app/id6848802657)에서 설치합니다. Android는 [휴대폰 앱 릴리스 페이지](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0)에서 APK를 받고, 처음 설치할 때 「알 수 없는 앱 설치」를 허용하세요. 그다음 컴퓨터의 「설정 → 플러그인 마켓」에서 「Phone remote」를 설치하고 휴대폰으로 코드를 스캔합니다.
 2. **섬 펼치기**: 마우스를 화면 위쪽의 섬에 올리면 펼쳐집니다. 톱니바퀴나 트레이 아이콘(Mac에서는 메뉴 막대 아이콘)을 누르면 설정이 열립니다. Mac에서는 첫 실행 가이드가 필요한 시스템 권한을 여는 과정을 안내합니다.
 3. **기능 문서**: 메일, 번역, AI 에이전트, 동기화 등의 설정은 각 설명을 참고하세요(중국어): [메일](../features/mail.md), [AI 에이전트](../features/agent-status-hooks.md), [클립보드](../features/clipboard.md), [음악과 가사](../features/music-and-lyrics.md), [스크린샷과 화면 녹화](../features/screenshot.md), [기기 간 동기화](../features/sync.md), [시스템 알림](../features/system-alerts.md), [음성 입력](../features/voice-input.md), [휴대폰 알림](../features/cc-connect.md).
 
 > [!NOTE]
-> Windows 10 / 11과 macOS 15 이상(Apple 실리콘)을 지원합니다. Mac 버전은 Windows와 몇 가지가 다릅니다. QQ와 WeChat은 읽지 않은 메시지 수만 표시하고 내용은 읽지 못하며, 미디어 제어와 밝기에는 시스템 비공개 API를 사용합니다. 각 기능의 두 플랫폼 지원 현황은 [platforms.md](../architecture/platforms.md)(중국어)를 참고하세요.
+> 데스크톱 앱은 Windows 10 / 11과 macOS 15 이상(Apple 실리콘)을, 휴대폰 앱은 iPhone과 Android 7.0 이상을 지원합니다. Mac 버전은 Windows와 몇 가지가 다릅니다. QQ와 WeChat은 읽지 않은 메시지 수만 표시하고 내용은 읽지 못하며, 미디어 제어와 밝기에는 시스템 비공개 API를 사용합니다. 각 기능의 두 플랫폼 지원 현황은 [platforms.md](../architecture/platforms.md)(중국어)를 참고하세요.
 
 ## 플러그인
 

@@ -28,6 +28,8 @@ const DOWNLOADS = {
   "download-windows.svg": { label: "Download for Windows (x64)", name: "Windows", nameWidth: 68, tag: "x64", tagWidth: 20 },
   "download-msstore.svg": { label: "Get it from Microsoft Store (x64)", name: "MS Store", nameWidth: 68, tag: "x64", tagWidth: 20 },
   "download-macos.svg": { label: "Download for macOS (Apple silicon, arm64)", name: "macOS", nameWidth: 52, tag: "arm64", tagWidth: 33 },
+  "download-ios.svg": { label: "Get the iPhone app on the App Store", name: "iPhone", nameWidth: 53, tag: "iOS", tagWidth: 20 },
+  "download-android.svg": { label: "Download the Android app (APK)", name: "Android", nameWidth: 62, tag: "APK", tagWidth: 20 },
 };
 
 const GUIDES = {

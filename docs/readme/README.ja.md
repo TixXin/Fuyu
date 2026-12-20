@@ -6,18 +6,24 @@
 
   <p><b>デスクトップの細々したものを、ひとつの島に</b></p>
 
-  <p>これひとつ入れておけば十分です。ToDo、クリップボード、Telegram・Discord・WhatsApp などのメッセージ、翻訳、音楽、AI の状態といったふだん使う小さなツールが、画面上端の小さな島にまとまっていて、バックグラウンドで何かあれば島のほうから知らせに来ます。Windows と macOS に対応し、無料のオープンソースです。</p>
+  <p>これひとつ入れておけば十分です。ToDo、クリップボード、Telegram・Discord・WhatsApp などのメッセージ、翻訳、音楽、AI の状態といったふだん使う小さなツールが、画面上端の小さな島にまとまっていて、バックグラウンドで何かあれば島のほうから知らせに来ます。Windows と macOS に対応し、iPhone・Android 用のコンパニオンアプリもあります。無料のオープンソースです。</p>
 
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-windows.svg" alt="Windows 版をダウンロード（x64）" width="156" height="38"></a>
     &nbsp;
-    <a href="https://github.com/TixXin/fuyu/releases"><img src="../assets/readme/download-macos.svg" alt="macOS 版をダウンロード（Apple シリコン）" width="156" height="38"></a>
+    <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-macos.svg" alt="macOS 版をダウンロード（Apple シリコン）" width="156" height="38"></a>
     <br>
     <a href="https://fuyu.ing/#mac-install"><img src="../assets/readme/mac-guide-en.svg" alt="Mac のインストールガイド：手順どおりに進めて約 3 分" width="114" height="22"></a>
   </p>
 
   <p>
-    <a href="https://github.com/TixXin/fuyu/releases/latest"><img alt="Version" src="https://flat.badgen.net/github/release/TixXin/fuyu/stable?label=version&color=3d444d&labelColor=1b1f24"></a>
+    <a href="https://apps.apple.com/app/id6848802657"><img src="../assets/readme/download-ios.svg" alt="iPhone · App Store" width="156" height="38"></a>
+    &nbsp;
+    <a href="https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0"><img src="../assets/readme/download-android.svg" alt="Android · APK" width="156" height="38"></a>
+  </p>
+
+  <p>
+    <a href="https://github.com/TixXin/fuyu/releases/latest"><img alt="Version" src="https://img.shields.io/github/v/release/TixXin/fuyu?filter=v*&label=version&style=flat-square&color=3d444d&labelColor=1b1f24"></a>
     <img alt="Platform" src="https://flat.badgen.net/badge/platform/Windows%2010%20%2F%2011%20%7C%20macOS%2015%2B/3d444d?labelColor=1b1f24">
     <img alt="Tauri" src="https://flat.badgen.net/badge/Tauri/2/3d444d?labelColor=1b1f24">
     <a href="../../LICENSE"><img alt="License" src="https://flat.badgen.net/badge/license/AGPL-3.0/3d444d?labelColor=1b1f24"></a>
@@ -111,7 +117,7 @@ Fuyu（浮屿）は、軽量でフチのない、常に最前面に表示され�
 
 <details>
 <summary><b>06 · AI エージェント</b></summary>
-<p>Claude Code、Codex、Cursor、WorkBuddy、Antigravity、TRAE、Qwen Code、Kimi Code、Copilot CLI など 21 種類の AI エージェントに対応。島でセッション状態と使用量を確認し、確認リクエストをその場で承認、ワンクリックで該当ウィンドウへ移動、SSH リモート監視や離席時の Telegram・Discord・Feishu・Bark 通知にも対応します。</p>
+<p>Claude Code、Codex、Cursor、WorkBuddy、Antigravity、TRAE、Qwen Code、Kimi Code、Copilot CLI など 21 種類の AI エージェントに対応。島でセッション状態と使用量を確認し、確認リクエストをその場で承認、ワンクリックで該当ウィンドウへ移動、SSH リモート監視にも対応します。席を離れているあいだは Fuyu のスマホアプリで続きを確認・承認でき（下の 12 を参照）、Telegram・Discord・Feishu・Bark への通知も使えます。</p>
 <p><a href="https://fuyu.ing/#agent"><img src="../assets/readme/agents-en.webp" alt="島に表示された Claude Code の承認リクエスト：実行しようとしているコマンドと、拒否・許可の 2 つのボタン" width="800" height="450"></a></p>
 </details>
 
@@ -140,7 +146,12 @@ Fuyu（浮屿）は、軽量でフチのない、常に最前面に表示され�
 <p>プラグインマーケット（ソースからビルド・バージョン審査・待機期間付き）で機能を追加し、テーママーケットで外観を切り替え、共有フォルダまたは WebDAV によるエンドツーエンド暗号化同期が使えます。</p>
 </details>
 
-島の外観、サイズ、閉じ方、ショートカットキー、各機能はすべて設定ウィンドウで調整でき、アプリ内の自動更新にも対応しています。データは初期設定ではこのコンピューター内に保存されます。
+<details>
+<summary><b>12 · スマホアプリ</b></summary>
+<p>iPhone や Android から、コンピューターで動いている AI エージェントの進み具合を見て、リクエストの承認・拒否、質問への回答、返信ができます。コンピューターのクリップボード、タスク、再生中の音楽、音量、デスクトップ画面も確認できます。コンピューターに「Phone remote」プラグインを入れ、コードを読み取ってペアリングします。スマホとコンピューターの間はエンドツーエンドで暗号化されます。現在のバージョンは同じ Wi‑Fi 内で使うもので、外出先から使うには自前のリレーが必要です。ロック画面への通知はまだありません。コンピューターが手元になくても、最初の画面の「Try interactive demo」で試せます。入手：<a href="https://apps.apple.com/app/id6848802657">App Store</a> · <a href="https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0">Android APK</a></p>
+</details>
+
+島の外観、サイズ、閉じ方、ショートカットキー、各機能はすべて設定ウィンドウで調整でき、アプリ内の自動更新にも対応しています。島を常に表示したくない場合は設定でオフにできます。通知とバックグラウンドの機能はそのまま動きます。データは初期設定ではこのコンピューター内に保存されます。
 
 ## リソース使用量
 
@@ -159,12 +170,13 @@ Fuyu（浮屿）は、軽量でフチのない、常に最前面に表示され�
 1. **ダウンロードとインストール**：[Releases](https://github.com/TixXin/fuyu/releases/latest) からインストーラーをダウンロードしてインストールします。
    - **Windows**：`_x64-setup.exe` をダウンロードします。インストーラーにはコード署名がないため、SmartScreen の警告が出たら「詳細情報 → 実行」を選んでください。
    - **Windows ポータブル版**：インストールしたくない場合は `_x64-portable.zip` をダウンロードし、書き込みできる場所（別のドライブや USB メモリ）に展開して `fuyu.exe` をダブルクリックします。データは隣の `data` フォルダに保存されます。ポータブル版は自動更新されません。詳しくは [data-home.md](../features/data-home.md) の「便携模式」（ポータブルモード）の節をご覧ください（中国語）。
-   - **macOS**：[リリース一覧](https://github.com/TixXin/fuyu/releases)から `_aarch64.dmg` を含む最新のリリースを探してダウンロードし（最新の正式版にない場合は、その上にあるプレリリースにあります）、Fuyu を「アプリケーション」にドラッグします。初回は「開く」をクリックするだけです。0.3.17 以前は Apple の公証を受けていないため、「システム設定 → プライバシーとセキュリティ」で「このまま開く」をクリックする必要があります。詳しい手順は [Mac インストールガイド](https://fuyu.ing/#mac-install)をご覧ください。
+   - **macOS**：`_aarch64.dmg` をダウンロードして Fuyu を「アプリケーション」にドラッグし、初回は「開く」をクリックするだけです。詳しい手順は [Mac インストールガイド](https://fuyu.ing/#mac-install)をご覧ください。
+   - **スマホアプリ**（任意）：iPhone は [App Store](https://apps.apple.com/app/id6848802657) からインストールします。Android は[スマホアプリのリリースページ](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0)から APK をダウンロードし、初回は「提供元不明のアプリのインストール」を許可してください。そのあとコンピューターの「設定 → プラグインマーケット」で「Phone remote」を入れ、スマホでコードを読み取ります。
 2. **島を開く**：画面上端の島にマウスを乗せると開きます。歯車ボタンかトレイアイコン（Mac ではメニューバーアイコン）で設定を開きます。Mac では初回ガイドが、必要なシステム権限の許可まで案内します。
 3. **機能ドキュメント**：メール、翻訳、AI エージェント、同期などの設定は、それぞれの説明をご覧ください（中国語）：[メール](../features/mail.md)、[AI エージェント](../features/agent-status-hooks.md)、[クリップボード](../features/clipboard.md)、[音楽と歌詞](../features/music-and-lyrics.md)、[スクリーンショットと録画](../features/screenshot.md)、[デバイス間同期](../features/sync.md)、[システム表示](../features/system-alerts.md)、[音声入力](../features/voice-input.md)、[スマートフォン通知](../features/cc-connect.md)。
 
 > [!NOTE]
-> Windows 10 / 11 と macOS 15 以降（Apple シリコン）に対応しています。Mac 版には Windows と異なる点がいくつかあります。QQ と WeChat は未読数のみの表示でメッセージ内容は読めません。メディア操作と明るさにはシステムの非公開 API を使っています。各機能の両プラットフォームでの対応状況は [platforms.md](../architecture/platforms.md)（中国語）をご覧ください。
+> デスクトップ版は Windows 10 / 11 と macOS 15 以降（Apple シリコン）に、スマホアプリは iPhone と Android 7.0 以降に対応しています。Mac 版には Windows と異なる点がいくつかあります。QQ と WeChat は未読数のみの表示でメッセージ内容は読めません。メディア操作と明るさにはシステムの非公開 API を使っています。各機能の両プラットフォームでの対応状況は [platforms.md](../architecture/platforms.md)（中国語）をご覧ください。
 
 ## プラグイン
 
