@@ -95,7 +95,11 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
       keepAwakeBlocked = value;
       options.changed();
     }).then((ok) => {
-      if (!stopped && !ok) awake = !want;
+      if (stopped) {
+        if (want && ok) void services.system.setKeepAwake({ active: false }).catch(() => undefined);
+        return;
+      }
+      if (!ok) awake = !want;
     });
   };
 
