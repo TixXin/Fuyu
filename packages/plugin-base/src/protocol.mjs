@@ -2,7 +2,7 @@ export { SERVICE_NAME } from "@fuyu/plugin-manifest/names";
 export { DEFAULT_LOCALE, normalizeLocale, pickLocale } from "./locale.mjs";
 export { isReservedCombo, KeyBindingError, parseKeyCombo, RESERVED_KEYS } from "./keys.mjs";
 export { PLUGIN_THEME_TOKENS, pluginTokensCss, pluginViewPillCss, SLOT_THEME, SLOT_THEME_SET } from "./tokens.mjs";
-import { APP_INTERFACES } from "./app/interfaces.mjs";
+import { APP_HOST_EXPORTS, APP_INTERFACES } from "./app/interfaces.mjs";
 import { APP_CTX_MEMBERS } from "./app/protocol.mjs";
 
 export const HOST_PROTOCOL = 2;
@@ -24,6 +24,7 @@ export const SERVICE_TIMEOUT_MS = 30_000;
 export const WINDOW_ORIGINS = ["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"];
 export const PEER_ORIGIN = "fuyu-plugin-host://restricted";
 export const INTERFACES = APP_INTERFACES;
+export const HOST_EXPORTS = APP_HOST_EXPORTS;
 const experimentalOf = (kind) => Object.entries(INTERFACES).filter(([, item]) => item.kind === kind && item.experimental === true);
 export const EXPERIMENTAL_SERVICES = Object.freeze(experimentalOf("service").map(([name]) => name));
 export const CTX_MEMBERS = Object.freeze(["clients", "commands", "config", "http", "locale", "storage", "windows", ...APP_CTX_MEMBERS].sort());
