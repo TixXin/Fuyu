@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { defineService } from "@fuyu/plugin-base/services";
 import { createTestHost, json, PLUGIN_ENV } from "@fuyu/plugin-base/testing";
+import { Busy } from "../src/testing/busy.mjs";
 import { workspace } from "./workspace.mjs";
 
 const feedV1 = defineService("ann.feed/v1", { methods: { latest: true, mark: true }, events: { changed: true } });
@@ -183,5 +184,35 @@ test("createTestHost says what is missing when it cannot find a built plugin", a
     await assert.rejects(createTestHost({ plugin: source.dir }), /is not built: dist\/host\.js is missing/);
   } finally {
     source.remove();
+  }
+});
+
+test("Busy.quiet tolerates a slow before() settle when idle, but rejects hung work or endless churn", async () => {
+  const slowSettle = new Busy();
+  let calls = 0;
+  await slowSettle.quiet({
+    timeoutMs: 25,
+    before: async () => {
+      calls += 1;
+      if (calls === 1) await new Promise((resolve) => setTimeout(resolve, 60));
+    },
+  });
+  assert.ok(calls >= 1);
+
+  const hung = new Busy();
+  hung.track("stuck fetch", new Promise(() => {}));
+  await assert.rejects(hung.quiet({ timeoutMs: 30 }), /the plugin is still busy after 30 ms: waiting on stuck fetch/);
+
+  const churning = new Busy();
+  let active = true;
+  const keepGoing = () => {
+    if (!active) return;
+    churning.track("loop", new Promise((resolve) => setImmediate(resolve)).then(keepGoing));
+  };
+  keepGoing();
+  try {
+    await assert.rejects(churning.quiet({ timeoutMs: 40 }), /the plugin is still busy after 40 ms: it keeps starting new work/);
+  } finally {
+    active = false;
   }
 });

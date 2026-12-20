@@ -168,7 +168,7 @@ test("packNpmSdk writes standalone manifests, docs, exports, and all scaffold te
   assert.ok(existsSync(join(projectDir, ".github", "workflows", "ci.yml")), "the packed template keeps .github/");
 });
 
-test("scaffolded project passes typecheck (default, strict SDK probe, NodeNext) and eslint", async () => {
+test("scaffolded project passes default, strict SDK probe, and NodeNext typecheck", async () => {
   const probeDir = join(projectDir, "build", "probe");
   mkdirSync(probeDir, { recursive: true });
   const probeFile = join(probeDir, "sdkTypesProbe.ts");
@@ -201,17 +201,14 @@ test("scaffolded project passes typecheck (default, strict SDK probe, NodeNext) 
   );
 
   const tscBin = join(projectDir, "node_modules", "typescript", "bin", "tsc");
-  const eslintBin = join(projectDir, "node_modules", "eslint", "bin", "eslint.js");
   let tscRes;
   let tscProbe;
   let tscNodeNext;
-  let eslintRes;
   try {
-    [tscRes, tscProbe, tscNodeNext, eslintRes] = await Promise.all([
+    [tscRes, tscProbe, tscNodeNext] = await Promise.all([
       runNode(projectDir, tscBin, ["-p", ".", "--noEmit"]),
       runNode(projectDir, tscBin, ["-p", probeConfig]),
       runNode(projectDir, tscBin, ["-p", nodeNextConfig]),
-      runNode(projectDir, eslintBin, ["."]),
     ]);
   } finally {
     rmSync(probeDir, { recursive: true, force: true });
@@ -219,6 +216,11 @@ test("scaffolded project passes typecheck (default, strict SDK probe, NodeNext) 
   assert.equal(tscRes.status, 0, tscRes.output);
   assert.equal(tscProbe.status, 0, tscProbe.output);
   assert.equal(tscNodeNext.status, 0, tscNodeNext.output);
+});
+
+test("scaffolded project passes eslint and catches unmanaged timers", async () => {
+  const eslintBin = join(projectDir, "node_modules", "eslint", "bin", "eslint.js");
+  const eslintRes = await runNode(projectDir, eslintBin, ["."]);
   assert.equal(eslintRes.status, 0, eslintRes.output);
 
   const leak = join(projectDir, "src", "leak.ts");
@@ -233,14 +235,16 @@ test("scaffolded project passes typecheck (default, strict SDK probe, NodeNext) 
   assert.match(leakRes.output, /fuyu\/no-unmanaged-timer/);
 });
 
-test("packed CLI version, check, upgrade, test, pack, icon, preview and bare-checkout checks work", async () => {
+test("packed CLI version, check, upgrade, icon, shots guard and bare-checkout checks work", async () => {
   const noBrowser = { CHROME_PATH: join(scratch, "no-such-browser") };
-  const [versionRes, checkRes, upgradeFresh, iconRes, shotsBare] = await Promise.all([
+  const packedBin = join(packed.fuyuDir, "bin", "fuyu-plugin.mjs");
+  const [versionRes, checkRes, upgradeFresh, iconRes, shotsBare, bareCheck] = await Promise.all([
     runNode(projectDir, cliBin, ["version"]),
     runNode(projectDir, cliBin, ["check", "--market"]),
     runNode(projectDir, cliBin, ["upgrade", "--dry-run"]),
     runNode(projectDir, cliBin, ["icon", "--glyph", "rocket", "--color", "#c76be0", "--out", "build/icon-probe.svg"]),
     runNode(projectDir, cliBin, ["shots"], noBrowser),
+    runNode(bareDir, packedBin, ["check", "--market"]),
   ]);
   assert.equal(versionRes.status, 0, versionRes.output);
   assert.equal(versionRes.stdout.trim(), "2.0.0");
@@ -253,23 +257,6 @@ test("packed CLI version, check, upgrade, test, pack, icon, preview and bare-che
   assert.match(readFileSync(join(projectDir, "build", "icon-probe.svg"), "utf8"), /stroke="#c76be0"[^>]*><path d="/);
   assert.equal(shotsBare.status, 1);
   assert.match(shotsBare.output, /needs react and react-dom/);
-
-  const packedBin = join(packed.fuyuDir, "bin", "fuyu-plugin.mjs");
-  const [testRes, packRes, previewRes, bareCheck] = await Promise.all([
-    runNode(projectDir, cliBin, ["test"]),
-    runNode(projectDir, cliBin, ["pack"]),
-    runNode(projectDir, cliBin, ["preview"]),
-    runNode(bareDir, packedBin, ["check", "--market"]),
-  ]);
-  assert.equal(testRes.status, 0, testRes.output);
-  assert.match(testRes.stdout, /✔ while a timer runs the windows get it every second/);
-  assert.equal(packRes.status, 0, packRes.output);
-  assert.ok(existsSync(join(projectDir, "build", "someone-ext-timer-0.1.0.fuyu")));
-  const builtManifest = JSON.parse(readFileSync(join(projectDir, "build", "package", "package.json"), "utf8"));
-  assert.equal(builtManifest.fuyu.builtWith, "2.0.0");
-  assert.equal(previewRes.status, 0, previewRes.output);
-  const previewHtml = readFileSync(join(projectDir, "build", "preview.html"), "utf8");
-  assert.ok(previewHtml.includes(".market-card {") && previewHtml.includes('<button class="market-card__name"'), "the preview carries the market styles and the card");
   assert.equal(bareCheck.status, 0, bareCheck.output);
 
   const projectPkg = join(projectDir, "package.json");
@@ -295,6 +282,26 @@ test("packed CLI version, check, upgrade, test, pack, icon, preview and bare-che
   const engines = JSON.parse(tooNew.stdout).errors.filter((issue) => issue.code === "engines");
   assert.equal(engines.length, 1, tooNew.stdout);
   assert.ok(engines[0].message.includes(`Fuyu ${fuyuVersion}`), engines[0].message);
+});
+
+test("packed CLI pack and preview emit a valid .fuyu archive and preview page", async () => {
+  const [packRes, previewRes] = await Promise.all([
+    runNode(projectDir, cliBin, ["pack"]),
+    runNode(projectDir, cliBin, ["preview"]),
+  ]);
+  assert.equal(packRes.status, 0, packRes.output);
+  assert.ok(existsSync(join(projectDir, "build", "someone-ext-timer-0.1.0.fuyu")));
+  const builtManifest = JSON.parse(readFileSync(join(projectDir, "build", "package", "package.json"), "utf8"));
+  assert.equal(builtManifest.fuyu.builtWith, "2.0.0");
+  assert.equal(previewRes.status, 0, previewRes.output);
+  const previewHtml = readFileSync(join(projectDir, "build", "preview.html"), "utf8");
+  assert.ok(previewHtml.includes(".market-card {") && previewHtml.includes('<button class="market-card__name"'), "the preview carries the market styles and the card");
+});
+
+test("packed CLI test builds and runs the scaffolded plugin test suite", async () => {
+  const testRes = await runNode(projectDir, cliBin, ["test"]);
+  assert.equal(testRes.status, 0, testRes.output);
+  assert.match(testRes.stdout, /✔ while a timer runs the windows get it every second/);
 });
 
 test("packed fuyu-plugin/ui works in shots and preview after linking react", async () => {

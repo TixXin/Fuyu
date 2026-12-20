@@ -14,13 +14,42 @@ import { capture, copyFixture, tempDir } from "./helpers.mjs";
 
 const line = (record) => `${JSON.stringify(record)}\n`;
 
-async function until(check, ms = 8000) {
-  const deadline = Date.now() + ms;
-  while (Date.now() < deadline) {
-    if (check()) return true;
-    await new Promise((done) => setTimeout(done, 25));
-  }
-  return check();
+function watchCapture(cwd) {
+  const base = capture(cwd);
+  const listeners = new Set();
+  const notify = () => {
+    for (const check of [...listeners]) check();
+  };
+  const wrap = (stream) => ({
+    write: (text) => {
+      stream.write(text);
+      notify();
+    },
+  });
+  return {
+    io: { ...base.io, stdout: wrap(base.io.stdout), stderr: wrap(base.io.stderr) },
+    stdout: base.stdout,
+    stderr: base.stderr,
+    notify,
+    waitFor(check, failWith) {
+      return new Promise((resolve, reject) => {
+        const inspect = () => {
+          const failure = failWith?.();
+          if (failure) {
+            listeners.delete(inspect);
+            reject(failure);
+            return;
+          }
+          if (check()) {
+            listeners.delete(inspect);
+            resolve();
+          }
+        };
+        listeners.add(inspect);
+        inspect();
+      });
+    },
+  };
 }
 
 function writeLog(dataDir, id, records) {
@@ -153,16 +182,39 @@ test("dev with a running host prints the plugin's own output and its reload afte
     writeFileSync(host, readFileSync(host, "utf8").replace('super(ctx, "hello");', 'super(ctx, "hello");\n    console.log("constructed with", greeting("you", 0));'));
   });
   const dataDir = tempDir();
-  const session = await dev(dir, { dataDir, debounceMs: 20 });
-  const out = capture(dir);
+  const out = watchCapture(dir);
+  let rebuilds = 0;
+  let failure = null;
+  const session = await dev(dir, {
+    dataDir,
+    debounceMs: 20,
+    onError: (error) => {
+      failure = error instanceof Error ? error : new Error(String(error));
+      out.notify();
+    },
+    onRebuild: () => {
+      rebuilds += 1;
+      out.notify();
+    },
+  });
   const shown = showDevLog({ dataDir, id: session.id, io: out.io, out: { out: (text) => out.io.stdout.write(`${text}\n`), show: (path) => path } });
   const host = await startHost({ dir: dataDir, watch: true });
+  const offStatus = host.watchStatus((list) => {
+    const entry = list.find((item) => item.id === session.id);
+    if (entry?.state === "failed") failure = new Error(entry.error ?? "plugin failed");
+    shown.tick();
+    out.notify();
+  });
+  const failWith = () => failure;
   try {
     await host.settle();
-    assert.ok(await until(() => /status running/.test(out.stdout()) && /constructed with hello you/.test(out.stdout())), out.stdout() + out.stderr());
+    shown.tick();
+    await out.waitFor(() => /status running/.test(out.stdout()) && /constructed with hello you/.test(out.stdout()), failWith);
     writeFileSync(join(dir, "src/greeting.ts"), readFileSync(join(dir, "src/greeting.ts"), "utf8").replace("hello ${who", "welcome ${who"));
-    assert.ok(await until(() => /reload reloaded the new build/.test(out.stdout()) && /constructed with welcome you/.test(out.stdout())), out.stdout() + out.stderr());
+    await out.waitFor(() => rebuilds >= 1, failWith);
+    await out.waitFor(() => /reload reloaded the new build/.test(out.stdout()) && /constructed with welcome you/.test(out.stdout()), failWith);
   } finally {
+    offStatus();
     shown.close();
     await session.close({ clean: true });
     await host.stop();

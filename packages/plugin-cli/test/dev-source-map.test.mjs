@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { after, test } from "node:test";
 import { readPackage } from "@fuyu/plugin-manifest";
@@ -33,14 +33,79 @@ after(async () => {
   for (const stop of stops) await stop();
 });
 
-async function until(check, ms = 8000) {
-  const deadline = Date.now() + ms;
-  while (Date.now() < deadline) {
-    const value = check();
-    if (value) return value;
-    await new Promise((done) => setTimeout(done, 50));
-  }
-  return check();
+function waitForRecords(host, pluginId, read, predicate) {
+  return new Promise((resolve, reject) => {
+    let off = () => {};
+    let timer = null;
+    const stop = () => {
+      off();
+      clearInterval(timer);
+    };
+    const inspect = () => {
+      const entry = host.status().find((item) => item.id === pluginId);
+      if (entry?.state === "failed") {
+        stop();
+        reject(new Error(entry.error ?? `plugin ${pluginId} failed`));
+        return;
+      }
+      const value = predicate(read());
+      if (value) {
+        stop();
+        resolve(value);
+      }
+    };
+    off = host.watchStatus(() => inspect());
+    timer = setInterval(inspect, 50);
+    timer.unref?.();
+    inspect();
+  });
+}
+
+function createDevSignals() {
+  const rebuilt = [];
+  const renamed = [];
+  const errors = [];
+  const waiters = new Set();
+  const notify = () => {
+    for (const check of [...waiters]) check();
+  };
+  return {
+    rebuilt,
+    renamed,
+    errors,
+    options: {
+      onError: (error) => {
+        errors.push(String(error?.stack ?? error));
+        notify();
+      },
+      onRebuild: (res) => {
+        rebuilt.push(res);
+        notify();
+      },
+      onRename: (info) => {
+        renamed.push(info);
+        notify();
+      },
+    },
+    waitFor(predicate) {
+      return new Promise((resolve, reject) => {
+        const inspect = () => {
+          if (errors.length > 0) {
+            waiters.delete(inspect);
+            reject(new Error(`dev rebuild error: ${errors.join(" | ")}`));
+            return;
+          }
+          const value = predicate();
+          if (value) {
+            waiters.delete(inspect);
+            resolve(value);
+          }
+        };
+        waiters.add(inspect);
+        inspect();
+      });
+    },
+  };
 }
 
 test("a slow service listener in a plugin under fuyu-plugin dev is named by service and event and points at its source line", async () => {
@@ -54,17 +119,16 @@ test("a slow service listener in a plugin under fuyu-plugin dev is named by serv
   stops.push(() => host.stop());
   await host.settle();
   const records = () => readDevLog(devLogFile(data, "@someone/fuyu-hello"));
-  assert.ok(
-    await until(() => {
-      const all = records();
-      return all.some((record) => record.kind === "status" && record.state === "running") && all.some((record) => record.kind === "perf" && record.type === "startup");
-    }),
-    JSON.stringify(records()),
+  await waitForRecords(
+    host,
+    "@someone/fuyu-hello",
+    records,
+    (all) => all.some((record) => record.kind === "status" && record.state === "running") && all.some((record) => record.kind === "perf" && record.type === "startup"),
   );
   const before = records().length;
   host.ctx.emit("service:ann.weather/v1:changed", { temp: 30 });
 
-  const slow = await until(() => records().slice(before).find((record) => record.kind === "perf" && record.type === "slow"));
+  const slow = await waitForRecords(host, "@someone/fuyu-hello", records, (all) => all.slice(before).find((record) => record.kind === "perf" && record.type === "slow"));
   assert.ok(slow, JSON.stringify(records()));
   assert.equal(slow.label, 'ann.weather/v1.on("changed")');
   const line = HOST.split("\n").findIndex((text) => text.includes('forecast.on("changed"')) + 1;
@@ -131,9 +195,11 @@ test("dev builds client bundles with inline sourcemaps, NODE_ENV=development, co
   assert.ok(clientEntry, `expected src/island.tsx in ${JSON.stringify(map.sources)}`);
   assert.equal(realpathSync(resolve(dirname(clientFile), clientEntry)), realpathSync(join(dir, "src", "island.tsx")));
 
+  const earlier = new Date(Date.now() - 5000);
+  utimesSync(hostFile, earlier, earlier);
+  utimesSync(clientFile, earlier, earlier);
   const hostMtime = statSync(hostFile).mtimeMs;
   const clientMtime = statSync(clientFile).mtimeMs;
-  await new Promise((done) => setTimeout(done, 40));
   writeFileSync(join(dir, "src", "island.css"), `${readFileSync(join(dir, "src", "island.css"), "utf8")}\n.fuyu-hello__count { color: red; }\n`);
   await session.rebuild();
   assert.equal(statSync(hostFile).mtimeMs, hostMtime, "unchanged host.js keeps its mtime on CSS-only rebuild");
@@ -154,36 +220,24 @@ test("dev hashes and watches root config.schema.json and updates plugins.yml whe
   writeFileSync(join(dir, "config.schema.json"), `${JSON.stringify({ type: "object", properties: { city: { type: "string", default: "Beijing" } } }, null, 2)}\n`);
   assert.notEqual(snapshotPluginSources(dir), before, "root fuyu.config schema is included in source fingerprint");
 
-  const rebuilt = [];
-  const renamed = [];
-  const failed = [];
+  const signals = createDevSignals();
   const session = await dev(dir, {
     dataDir: data,
     debounceMs: 25,
-    onError: (error) => failed.push(String(error?.stack ?? error)),
-    onRebuild: (res) => rebuilt.push(res.manifest.name),
-    onRename: (info) => renamed.push(info),
+    ...signals.options,
   });
   stops.push(() => session.close({ clean: true }));
 
-  const firstStart = Date.now();
   writeFileSync(join(dir, "config.schema.json"), `${JSON.stringify({ type: "object", properties: { city: { type: "string", default: "Shenzhen" } } }, null, 2)}\n`);
-  assert.ok(
-    await until(() => rebuilt.length >= 1, 20_000),
-    `editing root config.schema.json triggers automatic dev rebuild (${Date.now() - firstStart}ms; builds ${rebuilt.length}, errors ${failed.join(" | ") || "none"})`,
-  );
+  await signals.waitFor(() => signals.rebuilt.length >= 1);
   assert.match(readFileSync(join(session.result.outDir, "config.schema.json"), "utf8"), /Shenzhen/);
 
-  const renameStart = Date.now();
   editJson(join(dir, "package.json"), (pkg) => {
     pkg.name = "@someone/fuyu-hello-renamed";
   });
-  assert.ok(
-    await until(() => renamed.length === 1, 20_000),
-    `renaming package.json triggers onRename (${Date.now() - renameStart}ms; id ${session.id}, builds ${rebuilt.length}, errors ${failed.join(" | ") || "none"})`,
-  );
-  assert.equal(renamed[0].from, "@someone/fuyu-hello");
-  assert.equal(renamed[0].to, "@someone/fuyu-hello-renamed");
+  await signals.waitFor(() => signals.renamed.length === 1);
+  assert.equal(signals.renamed[0].from, "@someone/fuyu-hello");
+  assert.equal(signals.renamed[0].to, "@someone/fuyu-hello-renamed");
   assert.equal(session.id, "@someone/fuyu-hello-renamed");
   const yml = readFileSync(session.ymlFile, "utf8");
   assert.ok(yml.includes("@someone/fuyu-hello-renamed"), yml);
@@ -201,28 +255,20 @@ test("dev picks up assets created after startup via source-fingerprint fallback 
     });
   });
 
-  const rebuilt = [];
-  const failed = [];
+  const signals = createDevSignals();
   const session = await dev(dir, {
     dataDir: data,
     debounceMs: 25,
-    onError: (error) => failed.push(String(error?.stack ?? error)),
-    onRebuild: (res) => rebuilt.push(res.files),
+    ...signals.options,
   });
   stops.push(() => session.close({ clean: true }));
 
   mkdirSync(join(dir, "assets"), { recursive: true });
   writeFileSync(join(dir, "assets", "note.txt"), "first\n");
-  assert.ok(
-    await until(() => rebuilt.length >= 1 && existsSync(join(session.result.outDir, "assets", "note.txt")), 15_000),
-    `creating assets/note.txt after startup triggers dev rebuild (builds ${rebuilt.length}, errors ${failed.join(" | ") || "none"})`,
-  );
+  await signals.waitFor(() => signals.rebuilt.length >= 1 && existsSync(join(session.result.outDir, "assets", "note.txt")));
   assert.equal(readFileSync(join(session.result.outDir, "assets", "note.txt"), "utf8"), "first\n");
 
-  const buildsAfterCreate = rebuilt.length;
+  const buildsAfterCreate = signals.rebuilt.length;
   writeFileSync(join(dir, "assets", "note.txt"), "second\n");
-  assert.ok(
-    await until(() => rebuilt.length > buildsAfterCreate && readFileSync(join(session.result.outDir, "assets", "note.txt"), "utf8") === "second\n", 15_000),
-    `editing newly created assets/note.txt triggers dev rebuild (builds ${rebuilt.length}, errors ${failed.join(" | ") || "none"})`,
-  );
+  await signals.waitFor(() => signals.rebuilt.length > buildsAfterCreate && readFileSync(join(session.result.outDir, "assets", "note.txt"), "utf8") === "second\n");
 });
