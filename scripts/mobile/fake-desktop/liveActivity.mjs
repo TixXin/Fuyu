@@ -1,3 +1,5 @@
+import { sessionsOf } from "./handlers.mjs";
+
 export const LIVE_MODES = ["start", "update", "waiting", "question", "done", "error", "clear", "state"];
 
 export function createFakeLiveState() {
@@ -37,7 +39,7 @@ export function handleFakeLiveToken(state, deviceId, params) {
   return { registered: true, activityId, expiresAt };
 }
 
-export function runLiveCommand(state, events, addApproval, mode = "state", category = "running") {
+export function runLiveCommand(state, events, addApproval, mode = "state", category = "running", listSessions = sessionsOf) {
   if (!state.live) state.live = createFakeLiveState();
   if (!LIVE_MODES.includes(mode)) return `没有这种 live 命令：${mode}（${LIVE_MODES.join(" | ")}）`;
   if (mode === "state") {
@@ -71,7 +73,8 @@ export function runLiveCommand(state, events, addApproval, mode = "state", categ
   }
   if (mode === "done" || mode === "error") {
     state.approvals = [];
-    for (const s of state.sessions) {
+    const sessions = typeof listSessions === "function" ? listSessions(state) : Array.isArray(state.sessions) ? state.sessions : [];
+    for (const s of sessions) {
       if (s.light === "working" || s.light === "needs" || s.light === "yourTurn") {
         state.live.overrideLight.set(s.sessionId, mode === "error" ? "failed" : "done");
       }

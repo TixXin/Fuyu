@@ -12,7 +12,7 @@ import { LIVE_MODES, runLiveCommand } from "./fake-desktop/liveActivity.mjs";
 import { createRelayServer } from "../../packages/mobile-relay/src/relay.mjs";
 import { APPROVAL_KINDS } from "./fake-desktop/approvals.mjs";
 import { SCENARIOS } from "./fake-desktop/data.mjs";
-import { addApproval, appendBlocks, appendMessage, createHandlers, createState, lastSeqOf, resetScenario } from "./fake-desktop/handlers.mjs";
+import { addApproval, appendBlocks, appendMessage, createHandlers, createState, lastSeqOf, resetScenario, sessionsOf } from "./fake-desktop/handlers.mjs";
 import { OUTPUT_MODES, runStream, STREAM_ENDINGS } from "./fake-desktop/live.mjs";
 import { PLAN_ACTIONS, runPlan } from "./fake-desktop/plan.mjs";
 import { bumpCommand, steerCommand, STOP_FAIL_CODES } from "./fake-desktop/steer.mjs";
@@ -324,7 +324,7 @@ const commands = {
     return `电脑已解锁，恢复为 ${state.reply.mode}（已推 desktop.lock）`;
   },
   awake: (mode = "on") => runAwakeCommand(state, events, mode),
-  live: (mode = "state", category = "running") => runLiveCommand(state, events, addApproval, mode, category),
+  live: (mode = "state", category = "running") => runLiveCommand(state, events, addApproval, mode, category, sessionsOf),
   sent: () =>
     state.sentLog.length
       ? state.sentLog

@@ -6,6 +6,8 @@ import { createLiveActivityController } from "../../../plugins/v3/official/mobil
 import { createLiveBridge } from "../../../plugins/v3/official/mobile-bridge/src/liveActivityBridge.ts";
 import { pushHandlers } from "../../../plugins/v3/official/mobile-bridge/src/pushHandlers.ts";
 import { sealLivePush, openLivePush } from "../../../packages/mobile-client/src/index.mjs";
+import { addApproval, createHandlers, createState } from "../../../scripts/mobile/fake-desktop/handlers.mjs";
+import { runLiveCommand } from "../../../scripts/mobile/fake-desktop/liveActivity.mjs";
 
 const { acceptLiveOrder } = await import("../../../src/mobile/src/push/liveActivityModel.ts");
 
@@ -227,4 +229,58 @@ test("after a 429 backoff the controller wakes itself and delivers the end state
   await timers.at(-1).run();
   assert.equal(sent.length, 3);
   assert.equal(sent[2].meta.event, "end");
+});
+
+test("after switching protagonist and clearing all sessions, restarting the previous session within 3s is not blocked by the prior 5-minute throttle", async () => {
+  const { controller, sent, advance } = makeController();
+  await controller.sync(working("reading"), []);
+  assert.equal(sent.length, 1);
+
+  advance(1_000);
+  await controller.sync(
+    [
+      ...working("reading"),
+      { key: "c:2", provider: "claudeCode", sessionId: "2", title: null, light: "needs", pendingApprovals: 1 },
+    ],
+    [{ id: 9, kind: "permission", agent: "claudeCode", sessionId: "2" }],
+  );
+  assert.equal(sent.length, 2);
+
+  advance(1_000);
+  await controller.sync([], []);
+  assert.equal(sent.length, 3);
+  assert.equal(sent[2].meta.event, "end");
+
+  advance(2_000);
+  await controller.sync(working("reading"), []);
+  assert.equal(sent.length, 4);
+  assert.equal(sent[3].meta.event, "update");
+  assert.equal(sent[3].payload.open?.sessionId, "1");
+});
+
+test("fake-desktop live done and error end every active session without throwing", async () => {
+  const state = createState("normal", "Fake Mac");
+  let emitted = 0;
+  const events = { sessions: () => { emitted += 1; } };
+  const handlers = createHandlers(state, events);
+
+  const doneMsg = runLiveCommand(state, events, addApproval, "done");
+  assert.match(doneMsg, /done/);
+  assert.equal(emitted, 1);
+  assert.equal(state.approvals.length, 0);
+  const afterDone = await handlers["agents.sessions"]();
+  assert.equal(
+    afterDone.sessions.some((item) => item.light === "working" || item.light === "needs" || item.light === "yourTurn"),
+    false,
+  );
+
+  runLiveCommand(state, events, addApproval, "clear");
+  const errorMsg = runLiveCommand(state, events, addApproval, "error");
+  assert.match(errorMsg, /error/);
+  const afterError = await handlers["agents.sessions"]();
+  assert.equal(afterError.sessions.some((item) => item.light === "failed"), true);
+  assert.equal(
+    afterError.sessions.some((item) => item.light === "working" || item.light === "needs" || item.light === "yourTurn"),
+    false,
+  );
 });

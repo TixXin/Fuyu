@@ -163,7 +163,7 @@ export function createLiveActivityController(deps: LiveDeliveryDeps) {
     }
     if (outcome.status === "ok") {
       const sk = sessionKeyOf(next);
-      if (ending) entry.lastSentBySession.delete(sk);
+      if (ending) entry.lastSentBySession.clear();
       else recordSessionSent(entry.lastSentBySession, sk, at);
       entry.backoffAttempts = 0;
       entry.backoffUntil = 0;
