@@ -157,8 +157,8 @@ interface TranscriptStreamEvent {
 | `reasonCode` | 含义 | 来源 | 手机端表现 |
 |---|---|---|---|
 | `DESKTOP_CONTROL_NOT_GRANTED` | 未开「允许远程控制桌面」或调用方未获控制授权 | 手机桥 `capabilitiesForPhone`（`allowDesktopControl` 关闭，保留 `needsDesktopControl: true` 兼容老 App）或 `controlHost` `lockedCapabilities` | 禁输，提示去电脑「设置 → 插件 → 手机远控」打开，附「重新检查」按钮 |
-| `UNSUPPORTED` | 该代理、远程会话或当前平台暂不支持手机直接回复 | Rust `probe_in`（GUI 代理无适配器、远程 SSH、非 CLI 续接代理等） | 禁输，提示在电脑上直接回复，并可跳「查看电脑桌面」 |
-| `NO_ACCESSIBILITY` | macOS 上缺少辅助功能权限 | Rust `probe_in`（命中 macOS 桌面/终端 L2 目标：Claude 桌面版、Antigravity 桌面版或系统终端/iTerm2/Ghostty，但未获辅助功能授权） | 禁输，提示去电脑「系统设置 → 隐私与安全性 → 辅助功能」勾选浮屿，附「重新检查」按钮 |
+| `UNSUPPORTED` | 该代理、远程会话或当前平台暂不支持手机直接回复 | Rust `probe_in`（GUI 代理无适配器、Codex 桌面 App 与 Codex IDE 扩展 `codex_vscode`、Antigravity IDE、远程 SSH、非 CLI 续接代理等） | 禁输，提示在电脑上直接回复，并可跳「查看电脑桌面」 |
+| `NO_ACCESSIBILITY` | macOS 上缺少辅助功能或发送按键权限 | Rust `probe_in`（命中 macOS 桌面/终端 L2 目标：Claude 桌面版、Antigravity 桌面版或系统终端/iTerm2/Ghostty，但 `AXIsProcessTrusted` 或 `CGPreflightPostEventAccess` 未通过） | 禁输，提示去电脑「系统设置 → 隐私与安全性 → 辅助功能」勾选浮屿，附「重新检查」按钮 |
 | `NEEDS_IDE_EXTENSION` | 会话运行在 VS Code / Cursor / Windsurf 等编辑器终端里，但未安装或未连上浮屿扩展 | Rust `probe_in`（编辑器终端进程且 `vscode_bridge::probe` 未命中） | 禁输，提示去电脑浮屿「设置 → 编辑器与标记 → 编辑器扩展」安装，附「重新检查」按钮 |
 | `NO_CONTROL_CHANNEL` | 支持的 CLI 代理（Claude Code / Codex / Antigravity CLI）运行在无静默/桌面通道的终端或缺少续接条件 | Rust `probe_in` | 禁输，提示在电脑上直接回复或换用支持遥控的终端，附「重新检查」按钮 |
 | `SCREEN_LOCKED` | 电脑锁屏中（仅需前台解锁的 L2 会话；L1 终端/CLI 不受锁屏影响） | `controlHost`（L2 适配器命中且 `needsUnlock: true` 且 `screenLocked: true`）；老版电脑只给 `canSendPrompt: true, needsUnlock: true` 时同样按锁屏处理 | **输入框保持可用**；发出的消息进待发队列并标明「电脑解锁后自动发」，提供「检查是否已解锁」按钮 |
@@ -233,7 +233,7 @@ Claude 桌面版 Code 页里的会话没有终端可注入（L1 不给），由�
   5. 回车前再查锁屏（已锁回 `SCREEN_LOCKED`）并核对前台、焦点、标题和输入框里的文字（不对回 `FOCUS_LOST`），任一未过均还原未被他人改动的剪贴板且不按回车；全部通过再按回车并还原未被改动的剪贴板。
   6. 回车后 12 秒内在这条会话的记录里看到一条用户消息含这段文字（空白归一后比前 120 个字），才回 `accepted: true`、`mode: "claude-desktop"`；看不到回 `DELIVERY_FAILED`。
 - **手机上的错误文案**：手机把上面的错误码翻成中英文（`src/mobile/src/ui/session/desktopReply.ts`），排队里那条显示「没发出去 · <原因>」；不认识的码照旧显示电脑给的 `message`。
-- **还没做**：Windows（UI Automation 找输入框）没做，那边 `sendDesktop` 回 `UNSUPPORTED`、`probe` 不给 `desktopApp`；Antigravity、WorkBuddy、Cursor 等其他桌面 App 往后排。
+- **还没做**：Windows（UI Automation 找输入框）没做，那边 `sendDesktop` 回 `UNSUPPORTED`、`probe` 不给 `desktopApp`；WorkBuddy、Cursor、Codex 等其他桌面 App 往后排。
 
 ## 回复普通终端里的会话（L2，E113.19.28）
 
@@ -243,8 +243,8 @@ Claude Code、Codex、Antigravity CLI（`agy`）、opencode 等命令行代理**
 - **能力**：会话在本机（非远程）、进程链非空（正在跑）、没有 L1 通道、宿主程序为上述三种终端之一且拿得到合法 `/dev/tty…` 时，`agents.control.probe` 在没有命中 Claude 桌面版的前提下给 `desktopApp: "terminal"`；`fuyu.terminal`（`provider: "*"`）匹配后回 `controlTier: "L2"`、`canSendPrompt: true`、`bringsToFront: true`、`adapterId: "fuyu.terminal"`，屏幕锁着时 `needsUnlock: true`。同样受「允许远程控制桌面」开关、调用方权限把关与 `allowForegroundFallback: true` 约束；没带 `allowForegroundFallback: true` 时回 `FOREGROUND_NOT_ALLOWED`，一个键都不按。
 - **安全与控制字符**：L1 终端注入通道（`tmux`、`wezterm`、`vscode`）与 L2 终端通道共用同一套文字校验（`validate_terminal_text`）：除 `\n`、`\t` 外，消息里出现任何控制字符（包括 ESC `\x1b`、括号粘贴结束序列 `\x1b[201~` / `\u{009b}201~`、`\r`、`\x03`、`\x04`、`DEL`、C1 控制字符等）或纯空白一律拒绝，回 `BAD_TEXT`，避免终端把它们当按键或转义序列执行；正常多行文字、中文与表情均放行。
 - **电脑上怎么送**（`agents.control.sendTerminal`，Rust 在 `src/desktop/tauri/src/agent_status/terminal_send.rs`，与 `claude_desktop_send.rs` 共用同一个发送互斥；纯判断在内核 `agent_status/control/terminal_session.rs`）：
-  1. 屏幕锁着回 `SCREEN_LOCKED`；消息含禁用控制字符回 `BAD_TEXT`；会话不在受支持的本机终端里回 `NO_DESKTOP_SESSION`；会话正在跑或在等你（`running` / `waiting` 且未关闭）回 `SESSION_BUSY`；没有完整会话记录游标回 `NO_TRANSCRIPT`；没有辅助功能或发按键权限回 `NO_ACCESSIBILITY`；对应终端未运行回 `APP_NOT_RUNNING`。
-  2. 激活对应终端并调用 `terminal_tabs::select` 切到该会话的 tty 标签，4 秒内轮询核对：前台应用必须是目标终端，且最前窗口当前选中标签/终端的 tty 必须与会话 tty 一致；4 秒内对不上分别回 `NOT_FRONT` 或 `WRONG_SESSION`，不打字。
+  1. 屏幕锁着回 `SCREEN_LOCKED`；消息含禁用控制字符回 `BAD_TEXT`；会话不在受支持的本机终端里回 `NO_DESKTOP_SESSION`；会话正在跑、在等你或读不到当前状态（`running` / `waiting` 未关闭，或找不到会话摘要）回 `SESSION_BUSY`（与 L1 `terminal_guard` 一致，防止盲打进审批框；支持插话的 Claude Code / Codex 在 `running` 且带 `steer: true` 时放行，但 `waiting` 与未知态仍拒发）；没有完整会话记录游标回 `NO_TRANSCRIPT`；没有辅助功能或发按键权限回 `NO_ACCESSIBILITY`；对应终端未运行回 `APP_NOT_RUNNING`。
+  2. 激活对应终端并调用 `terminal_tabs::select` 切到该会话的 tty 标签，4 秒内轮询核对：前台应用必须是目标终端，且最前窗口当前选中标签/终端的 tty 必须与会话 tty 一致；4 秒内对不上分别回 `NOT_FRONT` 或 `WRONG_SESSION`，不打字。切标签完成后、粘贴前再次复查会话状态（已进入 `waiting` 或不可读时回 `SESSION_BUSY`）。
   3. 粘贴前再次查锁屏（已锁直接回 `SCREEN_LOCKED`，不碰剪贴板也不粘贴）；随后暂停剪贴板历史捕获，存下剪贴板全部内容，写入带 `org.nspasteboard.TransientType` 的临时文字后按 ⌘V；稍等后回车前再查锁屏（已锁回 `SCREEN_LOCKED`）并核对前台与选中 tty（不对回 `FOCUS_LOST`），任一未过均还原未被他人改动的剪贴板且**不按回车**；全部通过再按回车并还原未被改动的剪贴板。
   4. 回车后 12 秒内按对应 `provider` 从会话记录核对是否出现含这段文字的用户消息（与 Claude 桌面版共用游标与匹配逻辑），看到才回 `accepted: true`、`mode: "terminal"`，否则回 `DELIVERY_FAILED`。
 - **限制**：

@@ -68,6 +68,7 @@ mod macos {
         }
         let pid = find_terminal_pid(&plan.target.app).ok_or("APP_NOT_RUNNING")?;
         focus_terminal(pid, &plan.target)?;
+        terminal_session::recheck_ready_in(dirs, provider, session_id, steer)?;
         paste_and_submit(&plan.target, text)?;
         if plan.busy {
             return Ok(terminal_session::QUEUED_MODE);
@@ -147,5 +148,55 @@ mod macos {
             }
         }
         Err("DELIVERY_FAILED")
+    }
+}
+
+#[cfg(test)]
+fn submit_with<O: super::paste_submit::PasteSubmitOps>(ops: &mut O, text: &str) -> Result<(), &'static str> {
+    super::paste_submit::paste_and_submit_with(ops, text)
+}
+
+#[cfg(test)]
+mod tests {
+    use fuyu_kernel::agent_status::control::terminal_session::{check_terminal, TerminalTarget};
+
+    use super::submit_with;
+    use crate::agent_status::paste_submit::tests::FakeOps;
+
+    fn target() -> TerminalTarget {
+        TerminalTarget {
+            app: "ghostty".to_string(),
+            tty: "/dev/ttys004".to_string(),
+        }
+    }
+
+    #[test]
+    fn terminal_submit_rechecks_screen_lock_and_tab_focus_before_enter() {
+        let term = target();
+        let mut locked_before_paste = FakeOps::with_check([true], || {
+            check_terminal(Some("Ghostty"), Some("/dev/ttys004"), &term)
+        });
+        assert_eq!(submit_with(&mut locked_before_paste, "hello"), Err("SCREEN_LOCKED"));
+        assert_eq!(locked_before_paste.events, vec!["check_lock"]);
+
+        let mut locked_before_enter = FakeOps::with_check([false, true], || {
+            check_terminal(Some("Ghostty"), Some("/dev/ttys004"), &term)
+        });
+        assert_eq!(submit_with(&mut locked_before_enter, "hello"), Err("SCREEN_LOCKED"));
+        assert!(!locked_before_enter.events.contains(&"enter"));
+        assert!(locked_before_enter.events.contains(&"restore"));
+
+        let mut switched_tab = FakeOps::with_check([false, false, false], || {
+            check_terminal(Some("Ghostty"), Some("/dev/ttys009"), &term)
+        });
+        assert_eq!(submit_with(&mut switched_tab, "hello"), Err("FOCUS_LOST"));
+        assert!(!switched_tab.events.contains(&"enter"));
+        assert!(switched_tab.events.contains(&"restore"));
+
+        let mut unlocked = FakeOps::with_check([false, false, false], || {
+            check_terminal(Some("Ghostty"), Some("/dev/ttys004"), &term)
+        });
+        assert_eq!(submit_with(&mut unlocked, "hello"), Ok(()));
+        assert!(unlocked.events.contains(&"enter"));
     }
 }

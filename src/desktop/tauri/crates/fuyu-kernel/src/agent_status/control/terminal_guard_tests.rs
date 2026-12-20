@@ -13,6 +13,7 @@ fn ctx(phase: Option<&'static str>, closed: bool) -> SessionContext {
         wezterm_pane_env: None,
         remote: false,
         antigravity_product: None,
+        codex_gui: false,
         phase,
         closed,
     }

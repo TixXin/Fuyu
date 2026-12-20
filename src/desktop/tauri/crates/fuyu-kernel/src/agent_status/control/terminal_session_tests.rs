@@ -92,7 +92,8 @@ fn refuses_busy_sessions_and_remote_sessions() {
     assert_eq!(check_summary_ready(Some(&summary("running", true, None)), false), Ok(false));
     assert_eq!(check_summary_ready(Some(&summary("completed", false, None)), false), Ok(false));
     assert_eq!(check_summary_ready(Some(&summary("completed", false, Some("prod"))), false), Err("NO_DESKTOP_SESSION"));
-    assert_eq!(check_summary_ready(None, false), Ok(false));
+    assert_eq!(check_summary_ready(None, false), Err("SESSION_BUSY"));
+    assert_eq!(check_summary_ready(None, true), Err("SESSION_BUSY"));
     assert_eq!(check_summary_ready(Some(&summary("running", false, None)), true), Ok(true));
     assert_eq!(check_summary_ready(Some(&summary("waiting", false, None)), true), Err("SESSION_BUSY"));
     let agy = AgentSessionSummary { provider: "antigravity", ..summary("running", false, None) };
@@ -194,6 +195,7 @@ fn desktop_app_from_ctx_routes_antigravity_desktop_and_keeps_cli_terminal() {
         wezterm_pane_env: None,
         remote: false,
         antigravity_product: None,
+        codex_gui: false,
         phase: None,
         closed: false,
     };

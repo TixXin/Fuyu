@@ -2,6 +2,7 @@ use std::ptr::NonNull;
 
 use objc2::rc::autoreleasepool;
 use objc2_core_foundation::{CFArray, CFBoolean, CFDictionary, CFRetained, CFString, CFType, CGPoint, CGRect, CGSize};
+use objc2_core_graphics::CGPreflightPostEventAccess;
 use objc2_foundation::NSURL;
 
 const MESSAGING_TIMEOUT_SECONDS: f32 = 0.5;
@@ -34,6 +35,10 @@ const AX_VALUE_RECT: u32 = 3;
 
 pub fn is_trusted() -> bool {
     unsafe { AXIsProcessTrusted() != 0 }
+}
+
+pub fn can_post_keys() -> bool {
+    CGPreflightPostEventAccess()
 }
 
 fn attribute(element: &CFType, name: &str) -> Option<CFRetained<CFType>> {
