@@ -428,7 +428,7 @@ export type RustMethods = {
   "agents.transcript.toolOutput": { params: { provider: string; sessionId: string; callId: string; maxBytes?: number | null }; result: ToolOutput };
   "agents.transcript.watch": { params: { subscriptions: Array<TranscriptWatchEntry> }; result: TranscriptWatch };
   "agents.usage": { params: { refresh?: boolean | null }; result: AgentUsages };
-  "agents.watch": { params: { watching: boolean; seq?: number | null }; result: AgentWatch };
+  "agents.watch": { params: { watching: boolean; seq?: number | null; activity?: boolean | null }; result: AgentWatch };
   "app.echo": { params: { value: JsonValue }; result: AppEcho };
   "app.platformSupport": { params: Record<string, never> | null; result: PlatformSupport };
   "app.version": { params: Record<string, never> | null; result: AppVersion };

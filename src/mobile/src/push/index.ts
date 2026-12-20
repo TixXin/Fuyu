@@ -6,6 +6,7 @@ import { zh } from "../i18n/zh.ts";
 import { createPushController, type LocalText } from "./controller.ts";
 import { setActiveViewingProvider } from "./foregroundPolicy.ts";
 import { nativeKeepAlive } from "./keepAlive.ts";
+import { readLiveSupport } from "./liveActivity.ts";
 import { prefsStore } from "./prefs.ts";
 import { nativeSystem } from "./system";
 
@@ -40,6 +41,7 @@ export const pushController = createPushController({
     return () => clearTimeout(timer);
   },
   localText,
+  liveSupported: () => readLiveSupport().supported,
 });
 
 setActiveViewingProvider(() => pushController.currentViewing());

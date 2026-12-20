@@ -125,7 +125,7 @@ public class FuyuPushModule: Module {
     AsyncFunction("sendWakePacket") { (rawTargets: [[String: Any]]) -> [String: Int] in
       let targets: [FuyuWakeLan.Target] = rawTargets.prefix(8).compactMap { item in
         guard let mac = item["mac"] as? String, let broadcast = item["broadcast"] as? String else { return nil }
-        let port = UInt16((item["port"] as? Int) ?? 9)
+        let port = (item["port"] as? Int).flatMap(UInt16.init(exactly:)).flatMap { $0 > 0 ? $0 : nil } ?? 9
         return FuyuWakeLan.Target(mac: mac, broadcast: broadcast, port: port)
       }
       let result = await withCheckedContinuation { continuation in

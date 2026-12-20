@@ -38,6 +38,7 @@ export interface LiveWakeMeta {
 export interface LivePushPayload {
   id?: string;
   kind?: "live";
+  seq?: number;
   ts: number;
   state: LiveActivityState;
   agent: string;

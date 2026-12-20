@@ -8,6 +8,7 @@ export { DEFAULT_PAIR_BACKOFF_MS, DesktopGateway, MAX_SEEN_NONCES } from "./gate
 export { HELLO_ALG, HandshakeError, MAX_CLOCK_SKEW_MS, acceptHello, createHello, finishHello, handshakeKind } from "./handshake.mjs";
 export { LINK_KINDS, PAIRING_PREFIX, PAIRING_TTL_MS, PairingError, candidatesFor, decodePairing, encodePairing, orderCandidates } from "./pairing.mjs";
 export { LIVE_CATEGORIES, LIVE_STATES, openLivePush, sealLivePush } from "./livePush.mjs";
+export { redactPushText } from "./redact.mjs";
 export { PUSH_BODY_LIMIT, PUSH_MAX_AGE_MS, PUSH_MAX_PLAINTEXT_BYTES, PUSH_MAX_SKEW_MS, PUSH_SEEN_LIMIT, PUSH_TITLE_LIMIT, PUSH_VERSION, PushError, derivePushKey, judgePush, openPush, rememberPush, sealPush } from "./push.mjs";
 export { OFFICIAL_RELAY_URL, hostedAvailable, hostedPushGateway, hostedRelayUrl } from "./hostedRelay.mjs";
 export { PUSH_GATEWAY_TIMEOUT_MS, createPushGatewayClient, deriveWakeKey, pushGatewayBase, pushRoomTag, revokeMessage, wakeMessage } from "./pushWake.mjs";

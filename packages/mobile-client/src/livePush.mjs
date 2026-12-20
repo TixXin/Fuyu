@@ -9,8 +9,8 @@ const ID_PATTERN = /^[A-Za-z0-9_-]{8,128}$/;
 const NONCE_BYTES = 12;
 const TAG_BYTES = 16;
 
-function pushData(desktopId, deviceId) {
-  return utf8(`fuyu-push/1|${desktopId}|${deviceId}`);
+function livePushData(desktopId, deviceId) {
+  return utf8(`fuyu-live/1|${desktopId}|${deviceId}`);
 }
 
 function readLivePayload(value) {
@@ -38,6 +38,9 @@ function readLivePayload(value) {
   if (!Number.isFinite(value.startedAt) || value.startedAt < 0) {
     throw new PushError("BAD_PAYLOAD", "live payload has invalid startedAt");
   }
+  if (value.seq !== undefined && (!Number.isSafeInteger(value.seq) || value.seq < 0)) {
+    throw new PushError("BAD_PAYLOAD", "live payload seq is invalid");
+  }
   if (value.title !== undefined && (typeof value.title !== "string" || [...value.title].length > 48)) {
     throw new PushError("BAD_PAYLOAD", "live payload title is invalid");
   }
@@ -55,7 +58,7 @@ export async function sealLivePush({ key, desktopId, deviceId, payload, nonce = 
   if (plain.length > PUSH_MAX_PLAINTEXT_BYTES) {
     throw new PushError("TOO_LARGE", "live payload is too large");
   }
-  const sealed = await aesSeal(await importAesKey(key), nonce, plain, pushData(desktopId, deviceId));
+  const sealed = await aesSeal(await importAesKey(key), nonce, plain, livePushData(desktopId, deviceId));
   return { v: PUSH_VERSION, d: desktopId, n: toBase64Url(nonce), c: toBase64Url(sealed) };
 }
 
@@ -69,7 +72,7 @@ export async function openLivePush({ key, deviceId, envelope }) {
     const nonce = fromBase64Url(envelope.n);
     const sealed = fromBase64Url(envelope.c);
     if (nonce.length !== NONCE_BYTES || sealed.length <= TAG_BYTES) throw new Error("bad lengths");
-    plain = await aesOpen(await importAesKey(key), nonce, sealed, pushData(envelope.d, deviceId));
+    plain = await aesOpen(await importAesKey(key), nonce, sealed, livePushData(envelope.d, deviceId));
   } catch {
     throw new PushError("DECRYPT", "push failed authentication");
   }

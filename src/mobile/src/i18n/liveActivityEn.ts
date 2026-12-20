@@ -9,7 +9,7 @@ export const liveActivityEn: Record<keyof typeof liveActivityZh, string> = {
   liveLevelBasic: "Simple (default)",
   liveLevelBasicHint: "Show computer, agent, current action and timer only. No session title.",
   liveLevelTitleOpt: "Include session title",
-  liveLevelTitleHint: "Also show a redacted session title. Someone near your phone may see it.",
+  liveLevelTitleHint: "Also show a redacted session title directly on the lock screen; someone nearby may see it.",
   liveSystemDisabledIos: "Live Activities are turned off in system settings. Turn them on to see progress on the lock screen.",
   liveSystemPromotedOffAndroid: "System live updates are off, so progress appears as a regular notification.",
   liveRelayTooOld: "Your relay is too old for remote live progress updates. Update the relay to enable them.",

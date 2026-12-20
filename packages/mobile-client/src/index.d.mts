@@ -213,6 +213,7 @@ export declare const LIVE_STATES: readonly import("./pushWake.mjs").LiveActivity
 export declare const LIVE_CATEGORIES: readonly import("./pushWake.mjs").LiveActivityCategory[];
 export declare function sealLivePush(options: { key: Uint8Array; desktopId: string; deviceId: string; payload: import("./pushWake.mjs").LivePushPayload; nonce?: Uint8Array }): Promise<PushEnvelope>;
 export declare function openLivePush(options: { key: Uint8Array; deviceId: string; envelope: PushEnvelope }): Promise<import("./pushWake.mjs").LivePushPayload>;
+export declare function redactPushText(input: string): string;
 export interface PushSeen { id: string; at: number }
 export declare function judgePush(payload: PushPayload, options?: { now?: number; seen?: readonly (PushSeen | string)[] }): "fresh" | "stale" | "replay";
 export declare function rememberPush(seen: readonly (PushSeen | string)[], id: string, now?: number): PushSeen[];

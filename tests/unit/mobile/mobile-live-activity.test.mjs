@@ -7,10 +7,13 @@ import {
   createIdentity,
   derivePushKey,
   openLivePush,
+  openPush,
   sealLivePush,
+  sealPush,
 } from "../../../packages/mobile-client/src/index.mjs";
 
 const {
+  acceptLiveOrder,
   buildPreviewSteps,
   decideLiveTransition,
   normalizeLiveCategory,
@@ -93,6 +96,7 @@ test("decideLiveTransition starts only in foreground, updates only on signature 
   assert.equal(decideLiveTransition({ appActive: true, enabled: true, supported: true, currentActive: true, lastSignature: "sig-1", next: snap }), "noop");
   assert.equal(decideLiveTransition({ appActive: true, enabled: true, supported: true, currentActive: true, lastSignature: "sig-0", next: snap }), "update");
   assert.equal(decideLiveTransition({ appActive: true, enabled: false, supported: true, currentActive: true, lastSignature: "sig-1", next: snap }), "end-immediate");
+  assert.equal(decideLiveTransition({ appActive: true, enabled: false, supported: true, currentActive: false, lastSignature: null, next: snap }), "end-immediate");
   assert.equal(decideLiveTransition({ appActive: false, enabled: true, supported: true, currentActive: true, lastSignature: "sig-1", next: null }), "end-done");
   assert.equal(decideLiveTransition({ appActive: false, enabled: true, supported: true, currentActive: true, lastSignature: "sig-1", next: { ...snap, state: "error" } }), "end-error");
 });
@@ -159,4 +163,79 @@ test("iOS FuyuLiveAttributes.swift stays byte-identical between widget target an
   assert.equal(targetConfig.type, "widget");
   assert.equal(targetConfig.deploymentTarget, "16.4");
   assert.deepEqual(targetConfig.entitlements["keychain-access-groups"], ["$(AppIdentifierPrefix)com.tixxin.fuyu.mobile.shared"]);
+});
+
+test("phone local live activity redacts secrets in session title identically to desktop push redaction", () => {
+  const now = 1_770_000_000_000;
+  const picked = selectPhoneLiveState({
+    desktopName: "Studio Mac",
+    sessions: [
+      {
+        provider: "claudeCode",
+        sessionId: "s-sec",
+        title: "Fix sk-ant-1234567890abcdef12345 auth",
+        light: "working",
+        turnStartedAt: now - 5_000,
+        activityKind: "editing",
+      },
+    ],
+    level: "title",
+    now,
+  });
+  assert.ok(picked?.title?.includes("[REDACTED]"));
+  assert.equal(picked?.title?.includes("sk-ant-"), false);
+});
+
+test("live push envelope uses domain-separated AAD and cannot be opened as a regular push or vice versa", async () => {
+  const desktop = await createIdentity();
+  const phone = await createIdentity();
+  const key = await derivePushKey(desktop.keys.privateKey, phone.publicKey);
+  const phoneKey = await derivePushKey(phone.keys.privateKey, desktop.publicKey);
+
+  const regular = await sealPush({
+    key,
+    desktopId: "desk-12345678",
+    deviceId: "phone-12345678",
+    payload: { id: "notice-123456", ts: 1_770_000_000_000, kind: "done", title: "Done", body: "Finished" },
+  });
+  await assert.rejects(() => openLivePush({ key: phoneKey, deviceId: "phone-12345678", envelope: regular }), { code: "DECRYPT" });
+
+  const live = await sealLivePush({
+    key,
+    desktopId: "desk-12345678",
+    deviceId: "phone-12345678",
+    payload: {
+      ts: 1_770_000_000_000,
+      state: "working",
+      agent: "Claude Code",
+      category: "running",
+      count: 0,
+      startedAt: 1_769_999_900_000,
+      computer: "Mac",
+    },
+  });
+  await assert.rejects(() => openPush({ key: phoneKey, deviceId: "phone-12345678", envelope: live }), { code: "DECRYPT" });
+});
+
+test("acceptLiveOrder drops out-of-order updates by seq and falls back to ts, allowing forced local restart", () => {
+  const s1 = acceptLiveOrder({ seq: 0, ts: 0 }, { seq: 5, ts: 1000 });
+  assert.equal(s1.accepted, true);
+  assert.deepEqual(s1.state, { seq: 5, ts: 1000 });
+
+  const staleSeq = acceptLiveOrder(s1.state, { seq: 4, ts: 2000 });
+  assert.equal(staleSeq.accepted, false);
+
+  const dupSeq = acceptLiveOrder(s1.state, { seq: 5, ts: 2000 });
+  assert.equal(dupSeq.accepted, false);
+
+  const nextSeq = acceptLiveOrder(s1.state, { seq: 6, ts: 1500 });
+  assert.equal(nextSeq.accepted, true);
+  assert.deepEqual(nextSeq.state, { seq: 6, ts: 1500 });
+
+  const noSeqOlderTs = acceptLiveOrder({ seq: 0, ts: 5000 }, { ts: 4000 });
+  assert.equal(noSeqOlderTs.accepted, false);
+
+  const forced = acceptLiveOrder(nextSeq.state, { seq: 1, ts: 900 }, true);
+  assert.equal(forced.accepted, true);
+  assert.deepEqual(forced.state, { seq: 1, ts: 900 });
 });

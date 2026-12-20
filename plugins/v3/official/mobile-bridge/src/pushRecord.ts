@@ -1,6 +1,7 @@
 import type {
   LiveActivityLevel,
   LiveActivityRegistration,
+  PairedDevice,
   PushKind,
   PushLivePrefs,
   PushPlatform,
@@ -193,4 +194,58 @@ export function readRegistration(value: unknown): PushRegistration | null {
 
 export function activeRegistration(push: PushRegistration | undefined, gateway: string, now: number): PushRegistration | null {
   return push && gateway && push.gateway === gateway && push.expiresAt > now ? push : null;
+}
+
+export function createPushNeedTracker(options: {
+  devices: () => PairedDevice[];
+  gatewayUrl: () => string | null;
+  now: () => number;
+  isErrorEnabled: (push: PushRegistration) => boolean;
+  isSessionEnabled: (push: PushRegistration) => boolean;
+  isLiveEnabled: (push: PushRegistration) => boolean;
+  onNeedsQuota?: (needed: boolean) => void;
+  onNeedsActivity?: (needed: boolean) => void;
+}) {
+  let quotaNeeded: boolean | null = null;
+  let activityNeeded: boolean | null = null;
+
+  function activePushes(): PushRegistration[] {
+    const gatewayUrl = options.gatewayUrl();
+    if (!gatewayUrl) return [];
+    const at = options.now();
+    return options.devices().flatMap((device) => {
+      const push = activeRegistration(device.push, gatewayUrl, at);
+      return push ? [push] : [];
+    });
+  }
+
+  const wantsQuota = () => activePushes().some(options.isErrorEnabled);
+  const wantsActivity = () => activePushes().some(options.isLiveEnabled);
+  const wantsSessions = () => activePushes().some((push) => options.isSessionEnabled(push) || options.isLiveEnabled(push));
+
+  function sync(): void {
+    const q = wantsQuota();
+    if (q !== quotaNeeded) {
+      quotaNeeded = q;
+      options.onNeedsQuota?.(q);
+    }
+    const a = wantsActivity();
+    if (a !== activityNeeded) {
+      activityNeeded = a;
+      options.onNeedsActivity?.(a);
+    }
+  }
+
+  function stop(): void {
+    if (quotaNeeded !== false) {
+      quotaNeeded = false;
+      options.onNeedsQuota?.(false);
+    }
+    if (activityNeeded !== false) {
+      activityNeeded = false;
+      options.onNeedsActivity?.(false);
+    }
+  }
+
+  return { wantsQuota, wantsActivity, wantsSessions, sync, stop };
 }

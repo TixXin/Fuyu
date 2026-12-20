@@ -75,8 +75,9 @@ class FuyuPushModule : Module() {
     AsyncFunction("endLiveActivity") { raw: Map<String, Any?> ->
       val desktopId = raw["desktopId"] as? String ?: return@AsyncFunction false
       val state = raw["state"] as? String
-      if (state == "done" || state == "error") {
-        Notices.showLive(context, desktopId, mapToLiveJson(raw), force = true)
+      val dismissAfterSeconds = (raw["dismissAfterSeconds"] as? Number)?.toLong() ?: 0L
+      if (dismissAfterSeconds > 0L && (state == "done" || state == "error")) {
+        Notices.showLive(context, desktopId, mapToLiveJson(raw), force = true, dismissAfterMs = dismissAfterSeconds * 1000L)
       } else {
         Notices.cancelLive(context, desktopId)
         true
@@ -103,6 +104,7 @@ class FuyuPushModule : Module() {
     val obj = JSONObject()
     obj.put("kind", "live")
     obj.put("ts", (raw["ts"] as? Number)?.toLong() ?: System.currentTimeMillis())
+    (raw["seq"] as? Number)?.toLong()?.takeIf { it > 0L }?.let { obj.put("seq", it) }
     obj.put("state", raw["state"] as? String ?: "working")
     obj.put("agent", raw["agent"] as? String ?: "")
     obj.put("category", raw["category"] as? String ?: "working")

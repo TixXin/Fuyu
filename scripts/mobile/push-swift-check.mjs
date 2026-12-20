@@ -56,7 +56,7 @@ let liveJson = try JSONSerialization.data(withJSONObject: [
   "computer": "Mac Studio",
 ])
 let liveNonce = Data(repeating: 7, count: 12)
-let liveSealed = try AES.GCM.seal(liveJson, using: liveKey, nonce: AES.GCM.Nonce(data: liveNonce), authenticating: Data("fuyu-push/1|\\(envelope.desktopId)|\\(deviceId)".utf8))
+let liveSealed = try AES.GCM.seal(liveJson, using: liveKey, nonce: AES.GCM.Nonce(data: liveNonce), authenticating: Data("fuyu-live/1|\\(envelope.desktopId)|\\(deviceId)".utf8))
 let liveCombined = liveSealed.ciphertext + liveSealed.tag
 func b64u(_ data: Data) -> String {
   data.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
@@ -65,7 +65,13 @@ let liveEnv = LiveEnvelopeData(v: 1, d: envelope.desktopId, n: b64u(liveNonce), 
 let liveOpened = LiveCipher.open(liveEnv, key: liveKey, deviceId: deviceId, now: ts)
 check(liveOpened?.agent == "Claude Code" && liveOpened?.category == "running" && liveOpened?.count == 2, "live cipher opens encrypted state")
 check(LiveCipher.open(liveEnv, key: liveKey, deviceId: "m-other-device", now: ts) == nil, "live cipher refuses wrong device")
+check(LiveCipher.maxAgeMilliseconds == 30.0 * 60 * 1000, "live cipher enforces 30-minute staleness window")
 check(LiveCipher.open(liveEnv, key: liveKey, deviceId: deviceId, now: ts + LiveCipher.maxAgeMilliseconds + 1) == nil, "live cipher rejects stale state")
+let wrongDomainSealed = try AES.GCM.seal(liveJson, using: liveKey, nonce: AES.GCM.Nonce(data: liveNonce), authenticating: Data("fuyu-push/1|\\(envelope.desktopId)|\\(deviceId)".utf8))
+let wrongDomainEnv = LiveEnvelopeData(v: 1, d: envelope.desktopId, n: b64u(liveNonce), c: b64u(wrongDomainSealed.ciphertext + wrongDomainSealed.tag))
+check(LiveCipher.open(wrongDomainEnv, key: liveKey, deviceId: deviceId, now: ts) == nil, "live cipher rejects regular push AAD")
+let liveAsPush = PushEnvelope(["v": 1, "d": envelope.desktopId, "n": b64u(liveNonce), "c": b64u(liveCombined)])!
+check(PushCipher.open(liveAsPush, key: key, deviceId: deviceId) == nil, "push cipher rejects live AAD")
 check(LiveText.statusLine(liveOpened!, zh: true) == "Claude Code 正在跑命令", "formats zh live status")
 check(LiveText.statusLine(liveOpened!, zh: false) == "Claude Code is running", "formats en live status")
 

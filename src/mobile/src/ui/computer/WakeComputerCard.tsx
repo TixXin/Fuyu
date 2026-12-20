@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import type { NetworkType } from "../../core/client.ts";
 import type { PairedDesktop } from "../../core/pairStore.ts";
 import {
@@ -42,6 +42,7 @@ export function WakeComputerCard({
     connecting,
     nativeAvailable: nativeWakeSupported(),
     demo,
+    platformOs: Platform.OS,
   });
 
   useEffect(() => {

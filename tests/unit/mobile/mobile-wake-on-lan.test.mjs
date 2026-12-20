@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import "./phoneRuntime.mjs";
 import {
   buildMagicPacket,
@@ -10,9 +12,12 @@ import {
 
 const {
   createWakePoller,
+  IOS_WAKE_ON_LAN_MULTICAST_ENTITLED,
   resolveWakeAvailability,
   sendWakeForDesktop,
 } = await import("../../../src/mobile/src/core/wakeOnLan.ts");
+
+const root = fileURLToPath(new URL("../../..", import.meta.url));
 
 test("buildMagicPacket constructs standard 102-byte Wake-on-LAN payload and rejects unsafe MACs", () => {
   const packet = buildMagicPacket("aa-bb-cc-dd-ee-ff");
@@ -53,9 +58,14 @@ test("resolveWakeAvailability gates by offline state, targets, network type and 
   assert.deepEqual(resolveWakeAvailability({ paired, network: "wifi", online: false, connecting: true, nativeAvailable: true, demo: false }), { mode: "hidden" });
   assert.deepEqual(resolveWakeAvailability({ paired, network: "wifi", online: false, connecting: false, nativeAvailable: true, demo: true }), { mode: "hidden" });
   assert.deepEqual(resolveWakeAvailability({ paired: { ...paired, wake: [] }, network: "wifi", online: false, connecting: false, nativeAvailable: true, demo: false }), { mode: "hidden" });
-  assert.deepEqual(resolveWakeAvailability({ paired, network: "cellular", online: false, connecting: false, nativeAvailable: true, demo: false }), { mode: "cellular" });
-  assert.deepEqual(resolveWakeAvailability({ paired, network: "wifi", online: false, connecting: false, nativeAvailable: false, demo: false }), { mode: "needs-rebuild" });
-  assert.deepEqual(resolveWakeAvailability({ paired, network: "wifi", online: false, connecting: false, nativeAvailable: true, demo: false }), { mode: "ready" });
+  assert.deepEqual(resolveWakeAvailability({ paired, network: "cellular", online: false, connecting: false, nativeAvailable: true, demo: false, platformOs: "android" }), { mode: "cellular" });
+  assert.deepEqual(resolveWakeAvailability({ paired, network: "wifi", online: false, connecting: false, nativeAvailable: false, demo: false, platformOs: "android" }), { mode: "needs-rebuild" });
+  assert.deepEqual(resolveWakeAvailability({ paired, network: "wifi", online: false, connecting: false, nativeAvailable: true, demo: false, platformOs: "android" }), { mode: "ready" });
+  assert.equal(IOS_WAKE_ON_LAN_MULTICAST_ENTITLED, false);
+  assert.deepEqual(resolveWakeAvailability({ paired, network: "wifi", online: false, connecting: false, nativeAvailable: true, demo: false, platformOs: "ios" }), { mode: "hidden" });
+  assert.deepEqual(resolveWakeAvailability({ paired, network: "wifi", online: false, connecting: false, nativeAvailable: true, demo: false, platformOs: "ios", iosMulticastEntitled: true }), { mode: "ready" });
+  const appConfig = readFileSync(`${root}src/mobile/app.config.ts`, "utf8");
+  assert.equal(appConfig.includes("com.apple.developer.networking.multicast"), false);
 });
 
 test("sendWakeForDesktop sends planned packets and createWakePoller stops cleanly without leaking timers", async () => {

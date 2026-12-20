@@ -7,7 +7,7 @@ export const liveActivityZh = {
   liveLevelBasic: "简洁（默认）",
   liveLevelBasicHint: "只显示电脑名、代理、当前动作和耗时，不露出对话标题",
   liveLevelTitleOpt: "带会话标题",
-  liveLevelTitleHint: "多显示一行打码后的会话标题，锁屏旁人可能看到",
+  liveLevelTitleHint: "多显示一行打码后的会话标题，在锁屏上会直接显示，旁人可能看到",
   liveSystemDisabledIos: "系统设置里关闭了实时活动，打开后锁屏和灵动岛才会显示。",
   liveSystemPromotedOffAndroid: "系统未允许实时更新，只会以普通进度通知显示。",
   liveRelayTooOld: "当前中继版本较旧，暂不支持远程更新实时进度，升级中继即可恢复。",

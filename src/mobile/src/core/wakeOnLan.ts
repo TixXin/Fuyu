@@ -11,6 +11,7 @@ export type WakeAvailability =
 
 export type WakeUiStatus = "idle" | "waking" | "timeout" | "failed";
 
+export const IOS_WAKE_ON_LAN_MULTICAST_ENTITLED = false;
 export const WAKE_POLL_DELAYS_MS = [2000, 3000, 4000, 5000, 6000] as const;
 
 export function resolveWakeAvailability(input: {
@@ -20,8 +21,12 @@ export function resolveWakeAvailability(input: {
   connecting: boolean;
   nativeAvailable: boolean;
   demo: boolean;
+  platformOs?: string;
+  iosMulticastEntitled?: boolean;
 }): WakeAvailability {
   if (input.demo || input.online || input.connecting) return { mode: "hidden" };
+  const iosAllowed = input.iosMulticastEntitled ?? IOS_WAKE_ON_LAN_MULTICAST_ENTITLED;
+  if (input.platformOs === "ios" && !iosAllowed) return { mode: "hidden" };
   if (!hasWakeTargets(input.paired)) return { mode: "hidden" };
   if (input.network === "cellular") return { mode: "cellular" };
   if (!input.nativeAvailable) return { mode: "needs-rebuild" };

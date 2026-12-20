@@ -148,3 +148,32 @@ test('FCM live kind uses HIGH priority while update remains NORMAL', async () =>
     await relay.close();
   }
 });
+
+test('exhausting live progress quotas never starves approval alerts for FCM or APNs, and APNs rejects regular live kind', async () => {
+  const { relay, post } = await relayWith({
+    maxPushPerDevicePerWindow: 3,
+    maxPushPerRoomPerWindow: 3,
+    maxPushPerDevicePerDay: 2,
+    maxLivePerDevicePerHour: 3,
+  });
+  try {
+    const fcmGrant = await grantFor(post, 'fcm', 'h'.repeat(64));
+    for (let i = 0; i < 3; i += 1) {
+      const res = await post('/v1/wake', signedWake(fcmGrant.key, fcmGrant.grant, { kind: 'live', ts: clock + i * 1000 }));
+      assert.equal(res.status, 202);
+    }
+    const capped = await post('/v1/wake', signedWake(fcmGrant.key, fcmGrant.grant, { kind: 'live', ts: clock + 4000 }));
+    assert.equal(capped.status, 429);
+
+    const approval1 = await post('/v1/wake', signedWake(fcmGrant.key, fcmGrant.grant, { kind: 'alert', ts: clock + 5000 }));
+    const approval2 = await post('/v1/wake', signedWake(fcmGrant.key, fcmGrant.grant, { kind: 'alert', ts: clock + 6000 }));
+    assert.equal(approval1.status, 202);
+    assert.equal(approval2.status, 202);
+
+    const apnsRegular = await grantFor(post, 'apns', 'i'.repeat(64));
+    const apnsLiveRejected = await post('/v1/wake', signedWake(apnsRegular.key, apnsRegular.grant, { kind: 'live', ts: clock + 7000 }));
+    assert.equal(apnsLiveRejected.status, 400);
+  } finally {
+    await relay.close();
+  }
+});

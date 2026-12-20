@@ -22,6 +22,7 @@ internal object Notices {
   private const val LINK = "fuyu.link"
   const val LINK_ID = 41
   private const val LIVE_TAG_PREFIX = "fuyu.live."
+  private const val LIVE_TIMEOUT_MS = 10L * 60 * 1000
 
   fun ensureChannels(context: Context) {
     fun channel(id: String, name: Int, importance: Int) =
@@ -62,24 +63,23 @@ internal object Notices {
     val envelope = PushEnvelope.parse(raw)
     val store = PushStore(context)
     val found = envelope?.let { store.keyFor(it.desktopId) }
-    val rawPayload = if (envelope != null && found != null) PushCipher.openRaw(envelope, found.first, found.second) else null
     val now = System.currentTimeMillis()
     val seen = store.seen(now)
 
-    if (rawPayload != null && envelope != null && PushCipher.isValidLive(rawPayload)) {
-      val id = rawPayload.optString("id")
+    val livePayload = if (envelope != null && found != null) PushCipher.openLive(envelope, found.first, found.second) else null
+    if (livePayload != null && envelope != null) {
+      if (!PushCipher.isFreshLive(livePayload, now)) return
+      val id = livePayload.optString("id")
       if (id.isNotEmpty()) {
-        val verdict = PushCipher.judge(rawPayload, now, seen)
+        val verdict = PushCipher.judge(livePayload, now, seen)
         if (verdict == PushVerdict.REPLAY || verdict == PushVerdict.STALE) return
         store.saveSeen(PushCipher.remember(seen, id, now))
       }
-      showLive(context, envelope.desktopId, rawPayload, force = false)
+      showLive(context, envelope.desktopId, livePayload, force = false)
       return
     }
 
-    val payload = if (rawPayload != null && listOf("id", "kind", "title", "body").all { rawPayload.optString(it).isNotEmpty() } && rawPayload.has("ts")) {
-      rawPayload
-    } else null
+    val payload = if (envelope != null && found != null) PushCipher.open(envelope, found.first, found.second) else null
     val verdict = payload?.let { PushCipher.judge(it, now, seen) }
     if (verdict == PushVerdict.REPLAY) return
     val manager = NotificationManagerCompat.from(context)
@@ -112,9 +112,26 @@ internal object Notices {
   }
 
   @SuppressLint("MissingPermission")
-  fun showLive(context: Context, desktopId: String, payload: JSONObject, force: Boolean): Boolean {
+  fun showLive(
+    context: Context,
+    desktopId: String,
+    payload: JSONObject,
+    force: Boolean,
+    dismissAfterMs: Long = 0L,
+  ): Boolean {
     ensureChannels(context)
     val manager = NotificationManagerCompat.from(context)
+    val seq = if (payload.has("seq")) payload.optLong("seq", 0L).takeIf { it > 0L } else null
+    val ts = payload.optLong("ts", System.currentTimeMillis())
+    if (!LiveDismissReceiver.acceptOrder(context, desktopId, seq, ts, force)) {
+      return false
+    }
+    val state = payload.optString("state", "working")
+    val ended = state == "done" || state == "error"
+    if (ended && dismissAfterMs <= 0L) {
+      cancelLive(context, desktopId)
+      return true
+    }
     if (!manager.areNotificationsEnabled()) return false
     val startedAt = payload.optLong("startedAt", System.currentTimeMillis())
     if (force) {
@@ -122,7 +139,6 @@ internal object Notices {
     } else if (LiveDismissReceiver.isDismissed(context, desktopId, startedAt)) {
       return false
     }
-    val state = payload.optString("state", "working")
     val agent = payload.optString("agent", context.getString(R.string.fuyu_push_title))
     val category = payload.optString("category", "working")
     val computer = payload.optString("computer", context.getString(R.string.fuyu_push_title))
@@ -137,22 +153,14 @@ internal object Notices {
     }
     val body = lines.joinToString(" · ")
     val waiting = state == "waiting" || state == "question" || state == "yourTurn"
-    val ended = state == "done" || state == "error"
-
-    val publicNotice = builder(
-      context,
-      LIVE,
-      context.getString(R.string.fuyu_push_title),
-      context.getString(R.string.fuyu_live_fallback),
-    ).build()
 
     val notice = builder(context, LIVE, computer, body)
       .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-      .setPublicVersion(publicNotice)
       .setOngoing(!ended)
       .setAutoCancel(ended)
-      .setOnlyAlertOnce(!waiting)
-      .setSilent(!waiting && !ended)
+      .setOnlyAlertOnce(true)
+      .setSilent(true)
+      .setTimeoutAfter(if (ended) dismissAfterMs else LIVE_TIMEOUT_MS)
       .setContentIntent(open(context, desktopId, payload.optJSONObject("open")))
       .setDeleteIntent(dismissIntent(context, desktopId, startedAt))
 

@@ -510,7 +510,7 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
 
 ### 协议字段与事件
 
-- **握手 `welcome`（可选 `wake`），配对码 `wk` 已停发（2026-12-17 起，安全复审 N-04）**：配对码会被截图和转发，网卡 MAC 可用来长期追踪设备，所以新版手机桥只经加密的 `welcome.wake` 下发，不再写进配对码；手机解码配对码时仍接受老码里的 `wk`。电脑端从非回环、非虚拟局域网 IPv4 网卡提取 `{ mac, broadcast }`（最多 4 项，仅接受合法单播 MAC 与私有网段定向广播 / `255.255.255.255`）。手机端将校验通过的条目持久化到 `PairedDesktop.wake`，重连时优先用 `welcome.wake` 覆盖刷新；手机电脑页离线且连着 Wi-Fi / 局域网时提供「尝试叫醒电脑」，经原生模块 `FuyuPush.sendWakePacket` 发送标准 102 字节 UDP 魔术包（`SO_BROADCAST` 至各定向广播与 `255.255.255.255:9`）并退避轮询重连，走蜂窝网络时提示需连同一局域网。
+- **握手 `welcome`（可选 `wake`），配对码 `wk` 已停发（2026-12-17 起，安全复审 N-04）**：配对码会被截图和转发，网卡 MAC 可用来长期追踪设备，所以新版手机桥只经加密的 `welcome.wake` 下发，不再写进配对码；手机解码配对码时仍接受老码里的 `wk`。电脑端从非回环、非虚拟局域网 IPv4 网卡提取 `{ mac, broadcast }`（最多 4 项，仅接受合法单播 MAC 与私有网段定向广播 / `255.255.255.255`）。手机端将校验通过的条目持久化到 `PairedDesktop.wake`，重连时优先用 `welcome.wake` 覆盖刷新；安卓端电脑页离线且连着 Wi-Fi / 局域网时提供「尝试叫醒电脑」，经原生模块 `FuyuPush.sendWakePacket` 发送标准 102 字节 UDP 魔术包（`SO_BROADCAST` 至各定向广播与 `255.255.255.255:9`）并退避轮询重连，走蜂窝网络时提示需连同一局域网。iOS 端因发 UDP 广播需要苹果受限权限 `com.apple.developer.networking.multicast`，在向苹果申请批准前不向 `ios.entitlements` 添加该键，并由常量开关 `IOS_WAKE_ON_LAN_MULTICAST_ENTITLED = false` 默认隐藏 iOS 入口（获批配置权限后再打开）。
 - **`desktop.about.keepAwakeActive?: boolean`**：新版手机桥从 `system-control/v1.keepAwakeStatus()` 读取当前实际防休眠状态并附在 `desktop.about` 中；老版 `keepAwake` 字段继续表示手机桥自己的手动开关。
 - **`desktop.keepAwake`（可选事件）**：载荷 `{ active: boolean, agentActive?: boolean, manualActive?: boolean }`。手机桥订阅 `system-control/v1` 的 `changed` 事件（仅响应 `kind === "keepAwake"`），状态变化时去重推送。手机电脑页在线且 `active === true` 时显示「保持唤醒中」标记；离线时提示「电脑可能睡眠或关机了」并指引去电脑端「设置 › AI Agent › 防休眠」查看。
 
@@ -554,17 +554,18 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
 
 ## 锁屏与灵动岛实时进度（E113.19.29）
 
-详细架构见 [mobile-live-activity-design.md](../mobile-live-activity-design.md)。一台电脑同一时间最多一条实时活动；内容沿用与推送相同的端到端加密（`sealLivePush`，AAD `fuyu-push/1|<desktopId>|<deviceId>`），服务器与推送通道只看到密文信封与固定本地化键，不接触电脑名、代理名或会话标题。
+详细架构见 [mobile-live-activity-design.md](../mobile-live-activity-design.md)。一台电脑同一时间最多一条实时活动；内容沿用与推送相同的密钥派生但与普通推送做 AAD 域分离（`sealLivePush`，AAD `fuyu-live/1|<desktopId>|<deviceId>`），服务器与推送通道只看到密文信封与固定本地化键，不接触电脑名、代理名或会话标题。
 
 ### 协议与中继扩展
 
-- **`agents.sessions`（可选字段 `activityKind`）**：电脑端内核仅在 `light === "working"` 时将当前工具名归类为枚举 `"reading" | "editing" | "running" | "searching" | "thinking"`（其余省略，手机端回退 `"working"` /「处理中」），不透传工具名和参数。
-- **`push.register` / `push.setPrefs`（可选字段 `live`）**：`live?: { enabled: boolean; level?: "basic" | "title"; supported?: boolean }`。默认仅一级（`level: "basic"`，不含会话标题）；选 `level: "title"` 时电脑端先经密钥打码再截断至 24 字。
-- **`push.liveToken`（新增方法）**：参数 `{ activityId, token, environment?, frequentPushes? }`。手机前台本地启动 iOS Live Activity 后上报更新令牌，电脑向中继 `/v1/push/grant` 申请用途隔离的 `purpose: "la"` 授权码（普通推送授权与实时活动授权互不串用，混用回 403 `GRANT_PURPOSE_MISMATCH`）；活动结束或关闭开关时上报空 `token: ""`，电脑吊销并清除实时活动授权。
+- **`agents.sessions`（可选字段 `activityKind`）与内核 `activity` 订阅**：电脑端内核仅在 `light === "working"` 时将当前工具名归类为枚举 `"reading" | "editing" | "running" | "searching" | "thinking"`（其余省略，手机端回退 `"working"` /「处理中」），不透传工具名和参数。工具类别变化仅在有手机订阅实时进度（`agents/v1` 的 `activity` 事件经 `agents.watch` 传 `activity: true`）时触发且按会话至少去抖 5 秒，无人订阅时零额外事件。
+- **`push.register` / `push.setPrefs`（可选字段 `live`）**：`live?: { enabled: boolean; level?: "basic" | "title"; supported?: boolean }`。完整 `push.register` 未传 `live` 时不沿用旧值；默认仅一级（`level: "basic"`，不含会话标题）；选 `level: "title"` 时电脑端和手机本地启动路径共用 `redactPushText` 先经密钥打码再截断至 24 字。`supported` 由手机原生能力 `readLiveSupport().supported` 动态上报。
+- **`push.liveToken`（新增方法）**：参数 `{ activityId, token, environment?, frequentPushes? }`。手机前台本地启动 iOS Live Activity 后上报更新令牌，电脑向中继 `/v1/push/grant` 申请用途隔离的 `purpose: "la"` 授权码（普通推送授权与实时活动授权互不串用，混用回 403 `GRANT_PURPOSE_MISMATCH`）；活动结束、切换网关或关闭开关时吊销并清除旧授权。
 - **中继 `/v1/wake`**：
-  - iOS：`kind: "la-update" | "la-end"`，带入签名保护的 `live: { event, timestamp, staleDate?, dismissalDate?, relevanceScore?, priority?, alert? }`，由中继拼装 APNs `apns-push-type: liveactivity`、`apns-topic: <bundle>.push-type.liveactivity`、`content-state: { e: envelope }`，不带 `apns-collapse-id`；「等你」状态带固定文案键 `fuyu.push.title / fuyu.push.body`。
-  - Android：沿用现有 FCM 纯数据消息，支持 `kind: "live"`（高优先级），密文载荷含 `kind: "live"` 与状态枚举，由原生 `Notices.kt` 在 `fuyu.live` 渠道渲染进行中进度通知（Android 16 起申请提升显示，用户划掉后同轮不重复弹）。
-- **频率与预算控制**：仅动作类别变化时同一设备最少间隔 15 秒合并；常规更新 `priority: 5`，等你 / 出错 / 完成用 `priority: 10`（每小时每设备最多 6 条高优，超限降级为 5）；中继默认按设备每小时限流（官方 60 / 自托管 120）。
+  - iOS：`kind: "la-update" | "la-end"`，带入签名保护的 `live: { event, timestamp, staleDate?, dismissalDate?, relevanceScore?, priority?, alert? }`，由中继拼装 APNs `apns-push-type: liveactivity`、`apns-topic: <bundle>.push-type.liveactivity`、`content-state: { e: envelope }`，不带 `apns-collapse-id`；普通更新与等你状态不带重复响铃的 `alert`；APNs 普通授权传 `kind: "live"` 直接返回 400。
+  - Android：沿用现有 FCM 纯数据消息，支持 `kind: "live"`（高优先级），密文载荷含 `kind: "live"`、单调序号 `seq` 与状态枚举，由原生 `Notices.kt` 按 `seq`（兜底 `ts`）丢弃乱序旧包，在 `fuyu.live` 渠道静默渲染进行中进度通知（10 分钟无更新自动超时撤掉，关闭开关或会话结束立即撤掉，Android 16 起申请提升显示，用户划掉后同轮不重复弹）。
+  - 自托管 webhook 收到 `la-update / la-end / live` 时仅在显式带 `live.alert` 时附带文案，不误当普通告警。
+- **额度隔离、节流与优先级**：中继对实时进度（`la-update`、`la-end`、`live`）使用完全独立的限流桶（不消耗审批/告警的每日和每分钟额度）；手机桥中实时进度走独立异步队列，普通审批始终优先且不等待实时进度。手机已连着电脑时走加密本地通道更新、不发远程推送；断开时同一会话远程更新最多每 5 分钟一条（`done` / `error` 立即结束）；收到中继 429 时按 `Retry-After` 指数退避，退避期间审批推送照常发送。常规更新 `priority: 5`，等你 / 出错 / 完成用 `priority: 10`（每小时每设备最多 6 条高优，超限降级为 5）。
 
 ### 双向兼容
 

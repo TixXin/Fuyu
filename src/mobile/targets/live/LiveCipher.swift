@@ -23,7 +23,7 @@ struct LiveDecodedPayload: Codable, Hashable {
 
 enum LiveCipher {
   static let version = 1
-  static let maxAgeMilliseconds = 12.0 * 60 * 60 * 1000
+  static let maxAgeMilliseconds = 30.0 * 60 * 1000
   static let maxSkewMilliseconds = 10.0 * 60 * 1000
 
   static func data(base64Url text: String) -> Data? {
@@ -49,7 +49,7 @@ enum LiveCipher {
       let sealed = data(base64Url: envelope.c), sealed.count > 16,
       let gcmNonce = try? AES.GCM.Nonce(data: nonce),
       let box = try? AES.GCM.SealedBox(nonce: gcmNonce, ciphertext: sealed.prefix(sealed.count - 16), tag: sealed.suffix(16)),
-      let plain = try? AES.GCM.open(box, using: key, authenticating: Data("fuyu-push/1|\(envelope.d)|\(deviceId)".utf8)),
+      let plain = try? AES.GCM.open(box, using: key, authenticating: Data("fuyu-live/1|\(envelope.d)|\(deviceId)".utf8)),
       let payload = try? JSONDecoder().decode(LiveDecodedPayload.self, from: plain),
       !payload.agent.isEmpty,
       !payload.computer.isEmpty

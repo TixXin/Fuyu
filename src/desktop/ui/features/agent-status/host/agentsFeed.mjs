@@ -40,24 +40,45 @@ export function changeKey(answer) {
   ]);
 }
 
-export function createAgentsFeed({ read, emit, settleMs = CHANGE_SETTLE_MS }) {
-  let timer = null;
+export function activityKey(answer) {
+  const sessions = Array.isArray(answer?.sessions) ? answer.sessions : [];
+  return JSON.stringify(
+    sessions.map((item) => [
+      item?.key ?? "",
+      item?.phase ?? "",
+      item?.light ?? "",
+      item?.activityKind ?? null,
+    ]),
+  );
+}
+
+export function createAgentsFeed({ read, emit, emitActivity, settleMs = CHANGE_SETTLE_MS, schedule: scheduleFn }) {
+  let cancelTimer = null;
   let reading = false;
   let again = false;
   let last = null;
+  let lastActivity = null;
   let epoch = 0;
-  let active = false;
+  let changedActive = false;
+  let activityActive = false;
   let stopped = false;
 
+  const isActive = () => changedActive || activityActive;
+
+  const runTimer = scheduleFn ?? ((fn, ms) => {
+    const id = setTimeout(fn, ms);
+    id.unref?.();
+    return () => clearTimeout(id);
+  });
+
   const schedule = () => {
-    if (stopped || !active || timer) return;
-    timer = setTimeout(flush, settleMs);
-    timer.unref?.();
+    if (stopped || !isActive() || cancelTimer) return;
+    cancelTimer = runTimer(flush, settleMs);
   };
 
   async function flush() {
-    timer = null;
-    if (stopped || !active) return;
+    cancelTimer = null;
+    if (stopped || !isActive()) return;
     if (reading) {
       again = true;
       return;
@@ -66,11 +87,22 @@ export function createAgentsFeed({ read, emit, settleMs = CHANGE_SETTLE_MS }) {
     reading = true;
     try {
       const state = await read();
-      if (stopped || !active || runEpoch !== epoch) return;
-      const key = changeKey(state);
-      if (key === last) return;
-      last = key;
-      emit(changedEvent(state));
+      if (stopped || !isActive() || runEpoch !== epoch) return;
+      const summary = changedEvent(state);
+      if (changedActive) {
+        const key = changeKey(state);
+        if (key !== last) {
+          last = key;
+          emit(summary);
+        }
+      }
+      if (activityActive) {
+        const akey = activityKey(state);
+        if (akey !== lastActivity) {
+          lastActivity = akey;
+          emitActivity?.(summary);
+        }
+      }
     } catch {
       return;
     } finally {
@@ -82,26 +114,38 @@ export function createAgentsFeed({ read, emit, settleMs = CHANGE_SETTLE_MS }) {
     }
   }
 
+  function resetIfIdle() {
+    if (isActive()) return;
+    cancelTimer?.();
+    cancelTimer = null;
+    again = false;
+  }
+
   return {
     signal: schedule,
     setActive: (next) => {
       const on = next === true;
-      if (on === active) return;
-      active = on;
+      if (on === changedActive) return;
+      changedActive = on;
       epoch += 1;
-      if (!active) {
-        clearTimeout(timer);
-        timer = null;
-        again = false;
-        last = null;
-      }
+      if (!changedActive) last = null;
+      resetIfIdle();
+    },
+    setActivityActive: (next) => {
+      const on = next === true;
+      if (on === activityActive) return;
+      activityActive = on;
+      epoch += 1;
+      if (!activityActive) lastActivity = null;
+      resetIfIdle();
     },
     stop: () => {
       stopped = true;
-      active = false;
+      changedActive = false;
+      activityActive = false;
       epoch += 1;
-      clearTimeout(timer);
-      timer = null;
+      cancelTimer?.();
+      cancelTimer = null;
       again = false;
     },
   };

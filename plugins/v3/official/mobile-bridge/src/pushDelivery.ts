@@ -107,42 +107,44 @@ export function createPushDelivery(options: {
     return true;
   }
 
-  async function deliverLiveApns(device: PairedDevice, payload: LivePushPayload, meta: LiveWakeMeta): Promise<"ok" | "relay-unsupported" | "failed"> {
+  async function deliverLiveApns(device: PairedDevice, payload: LivePushPayload, meta: LiveWakeMeta): Promise<{ status: "ok" } | { status: "relay-unsupported" } | { status: "rate-limited"; retryAfterSeconds?: number } | { status: "failed" }> {
     const push = activeRegistration(device.push, url(), options.now());
     const liveReg = push?.liveActivity;
-    if (!push || !liveReg || liveReg.gateway !== push.gateway || liveReg.expiresAt <= options.now()) return "failed";
+    if (!push || !liveReg || liveReg.gateway !== push.gateway || liveReg.expiresAt <= options.now()) return { status: "failed" };
     let envelope;
     try {
       envelope = await sealLivePush({ key: await pushKey(device), desktopId: options.desktopId, deviceId: device.id, payload });
     } catch {
-      return "failed";
+      return { status: "failed" };
     }
     const key = await wakeKeyForSalt(device, liveReg.salt);
     const kind = meta.event === "end" ? "la-end" : "la-update";
     const result = await clientFor(liveReg.gateway).wake({ grant: liveReg.grant, wakeKey: key, kind, envelope, ttlSeconds: PUSH_TTL_SECONDS, live: meta });
-    if (result.ok) return "ok";
+    if (result.ok) return { status: "ok" };
+    if (result.status === 429) return { status: "rate-limited", retryAfterSeconds: result.retryAfter ?? undefined };
     if (result.status === 400 && (result.code === "INVALID_BODY" || result.code === "UNEXPECTED_FIELD" || result.code === "INVALID_PURPOSE")) {
-      return "relay-unsupported";
+      return { status: "relay-unsupported" };
     }
-    return "failed";
+    return { status: "failed" };
   }
 
-  async function deliverLiveFcm(device: PairedDevice, payload: LivePushPayload): Promise<"ok" | "relay-unsupported" | "failed"> {
+  async function deliverLiveFcm(device: PairedDevice, payload: LivePushPayload): Promise<{ status: "ok" } | { status: "relay-unsupported" } | { status: "rate-limited"; retryAfterSeconds?: number } | { status: "failed" }> {
     const push = activeRegistration(device.push, url(), options.now());
-    if (!push) return "failed";
+    if (!push) return { status: "failed" };
     let envelope;
     try {
       envelope = await sealLivePush({ key: await pushKey(device), desktopId: options.desktopId, deviceId: device.id, payload });
     } catch {
-      return "failed";
+      return { status: "failed" };
     }
     const key = await wakeKey(device, push);
     const result = await clientFor(push.gateway).wake({ grant: push.grant, wakeKey: key, kind: "live", envelope, ttlSeconds: PUSH_TTL_SECONDS });
-    if (result.ok) return "ok";
+    if (result.ok) return { status: "ok" };
+    if (result.status === 429) return { status: "rate-limited", retryAfterSeconds: result.retryAfter ?? undefined };
     if (result.status === 400 && (result.code === "INVALID_BODY" || result.code === "UNEXPECTED_FIELD")) {
-      return "relay-unsupported";
+      return { status: "relay-unsupported" };
     }
-    return "failed";
+    return { status: "failed" };
   }
 
   async function revokeGrant(device: PairedDevice, push: PushRegistration): Promise<void> {

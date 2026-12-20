@@ -1,4 +1,4 @@
-import { agentDisplayName } from "../core/client.ts";
+import { agentDisplayName, redactPushText } from "../core/client.ts";
 import type { LiveNativePayload } from "../core/pushNative.ts";
 import type { TextKey } from "../i18n/zh.ts";
 import { sessionMuteKey, type MutedSessionRef } from "./prefs.ts";
@@ -127,7 +127,7 @@ export function selectPhoneLiveState(input: {
 
   const count = Math.max(0, needs.length + yourTurn.length + working.length - (state === "error" ? 0 : 1));
   const category = state === "working" ? normalizeLiveCategory(picked.activityKind) : "working";
-  const title = input.level === "title" && picked.title ? cut(picked.title, 24) : undefined;
+  const title = input.level === "title" && picked.title ? cut(redactPushText(picked.title), 24) : undefined;
   const startedAt = startedAtOf(picked, input.now);
   const agent = cut(agentDisplayName(picked.provider), 48) || picked.provider;
   const screen: "approval" | "session" = state === "waiting" || state === "question" ? "approval" : "session";
@@ -158,7 +158,7 @@ export function decideLiveTransition(input: {
   next: PhoneLiveSnapshot | null;
 }): "noop" | "start" | "update" | "end-done" | "end-error" | "end-immediate" {
   if (!input.supported) return "noop";
-  if (!input.enabled) return input.currentActive ? "end-immediate" : "noop";
+  if (!input.enabled) return "end-immediate";
   if (!input.next) {
     return input.currentActive ? "end-done" : "noop";
   }
@@ -169,6 +169,29 @@ export function decideLiveTransition(input: {
     return input.appActive ? "start" : "noop";
   }
   return input.lastSignature === input.next.signature ? "noop" : "update";
+}
+
+export function acceptLiveOrder(
+  prev: { seq: number; ts: number },
+  next: { seq?: number; ts: number },
+  force = false,
+): { accepted: boolean; state: { seq: number; ts: number } } {
+  const seq = typeof next.seq === "number" && Number.isFinite(next.seq) && next.seq > 0 ? next.seq : 0;
+  const ts = Number.isFinite(next.ts) && next.ts > 0 ? next.ts : 0;
+  if (!force) {
+    if (seq > 0 && prev.seq > 0) {
+      if (seq <= prev.seq) return { accepted: false, state: prev };
+    } else if (prev.ts > 0 && ts > 0 && ts < prev.ts) {
+      return { accepted: false, state: prev };
+    }
+  }
+  return {
+    accepted: true,
+    state: {
+      seq: seq > 0 ? (force ? seq : Math.max(prev.seq, seq)) : (force ? 0 : prev.seq),
+      ts: ts > 0 ? (force ? ts : Math.max(prev.ts, ts)) : prev.ts,
+    },
+  };
 }
 
 export type LivePreviewStep = {

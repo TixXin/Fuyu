@@ -106,6 +106,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
 
   let current: DesktopGateway | null = null;
   let offQuotaPush: (() => void) | null = null;
+  let offActivityPush: (() => void) | null = null;
   let usageMonitorRef: ReturnType<typeof createUsageMonitor> | null = null;
   const syncQuotaPush = (needed: boolean) => {
     if (needed) {
@@ -115,6 +116,21 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     } else if (offQuotaPush) {
       const off = offQuotaPush;
       offQuotaPush = null;
+      off();
+    }
+  };
+  const syncActivityPush = (needed: boolean) => {
+    if (needed) {
+      if (!offActivityPush) {
+        try {
+          offActivityPush = services.agents.on("activity", () => void notifier.agentsChanged());
+        } catch {
+          offActivityPush = null;
+        }
+      }
+    } else if (offActivityPush) {
+      const off = offActivityPush;
+      offActivityPush = null;
       off();
     }
   };
@@ -130,6 +146,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     pending: async () => ((await services.approvals.list())?.approvals ?? []).map((item) => item.id),
     schedule: options.schedule,
     onNeedsQuota: syncQuotaPush,
+    onNeedsActivity: syncActivityPush,
     fetchImpl: options.fetchImpl,
   });
 
@@ -188,6 +205,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
 
   current = gateway;
   if (notifier.wantsQuota()) syncQuotaPush(true);
+  if (notifier.wantsActivity()) syncActivityPush(true);
 
   let server: ReturnType<typeof startDirectServer> | null = null;
   if (config().lan) {
@@ -275,6 +293,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
       const existed = gateway.revoke(deviceId);
       await forgetNewSessionDevice(services.control, deviceId, options.warn);
       syncQuotaPush(notifier.wantsQuota());
+      syncActivityPush(notifier.wantsActivity());
       if (existed) await rotateAfterUnpair();
       return existed;
     },
@@ -288,6 +307,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
       stopped = true;
       gateway.cancelPairing();
       syncQuotaPush(false);
+      syncActivityPush(false);
       notifier.stop();
       usageMonitor.stop();
       if (hub.gateway === gateway) hub.gateway = null;

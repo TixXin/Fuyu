@@ -126,8 +126,10 @@ export function createPushGateway({ config, env = process.env, authenticator, ra
   const ipGrants = new SlidingWindowStore(config.rateLimitWindowMs);
   const devices = new SlidingWindowStore(config.rateLimitWindowMs);
   const devicesDaily = new SlidingWindowStore(86_400_000);
-  const liveHourly = new SlidingWindowStore(3_600_000);
   const rooms = new SlidingWindowStore(config.rateLimitWindowMs);
+  const liveDevicesWindow = new SlidingWindowStore(config.rateLimitWindowMs);
+  const liveRoomsWindow = new SlidingWindowStore(config.rateLimitWindowMs);
+  const liveHourly = new SlidingWindowStore(3_600_000);
   const sweepTimer = setInterval(() => {
     const at = now();
     replay.sweep(at);
@@ -135,8 +137,10 @@ export function createPushGateway({ config, env = process.env, authenticator, ra
     ipGrants.sweep(at);
     devices.sweep(at);
     devicesDaily.sweep(at);
-    liveHourly.sweep(at);
     rooms.sweep(at);
+    liveDevicesWindow.sweep(at);
+    liveRoomsWindow.sweep(at);
+    liveHourly.sweep(at);
   }, Math.min(config.rateLimitWindowMs, 60_000));
   sweepTimer.unref();
 
@@ -198,6 +202,10 @@ export function createPushGateway({ config, env = process.env, authenticator, ra
       sendJson(res, 403, { ok: false, code: 'GRANT_PURPOSE_MISMATCH' });
       return;
     }
+    if (wake.kind === 'live' && claims.p !== 'fcm') {
+      sendJson(res, 400, { ok: false, code: 'INVALID_BODY' });
+      return;
+    }
     if (!macMatches(claims.w, wakeMessage(wake), wake.mac)) {
       sendJson(res, 401, { ok: false, code: 'BAD_SIGNATURE' });
       return;
@@ -209,15 +217,21 @@ export function createPushGateway({ config, env = process.env, authenticator, ra
     }
     const device = deviceKey(claims);
     const isLiveKind = isLaKind || wake.kind === 'live';
-    const limited = !devices.consume(device, 1, config.maxPushPerDevicePerWindow, at)
-      ? 'push_device_rate'
-      : !rooms.consume(claims.r, 1, config.maxPushPerRoomPerWindow, at)
-        ? 'push_room_rate'
-        : isLiveKind && config.maxLivePerDevicePerHour > 0 && !liveHourly.consume(device, 1, config.maxLivePerDevicePerHour, at)
-          ? 'push_live_hourly'
-          : !isLaKind && config.maxPushPerDevicePerDay > 0 && !devicesDaily.consume(device, 1, config.maxPushPerDevicePerDay, at)
-            ? 'push_device_daily'
-            : null;
+    const limited = isLiveKind
+      ? (!liveDevicesWindow.consume(device, 1, config.maxPushPerDevicePerWindow, at)
+          ? 'push_live_device_rate'
+          : !liveRoomsWindow.consume(claims.r, 1, config.maxPushPerRoomPerWindow, at)
+            ? 'push_live_room_rate'
+            : config.maxLivePerDevicePerHour > 0 && !liveHourly.consume(device, 1, config.maxLivePerDevicePerHour, at)
+              ? 'push_live_hourly'
+              : null)
+      : (!devices.consume(device, 1, config.maxPushPerDevicePerWindow, at)
+          ? 'push_device_rate'
+          : !rooms.consume(claims.r, 1, config.maxPushPerRoomPerWindow, at)
+            ? 'push_room_rate'
+            : config.maxPushPerDevicePerDay > 0 && !devicesDaily.consume(device, 1, config.maxPushPerDevicePerDay, at)
+              ? 'push_device_daily'
+              : null);
     if (limited) {
       metrics?.reject(limited);
       res.setHeader('retry-after', String(retryAfter));

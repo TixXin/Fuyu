@@ -20,18 +20,31 @@ import {
 export { buildLivePayload, isLiveEnabledFor, liveLevelFor, normalizeCategory, selectLiveSnapshot };
 export type { LiveApprovalInput, LiveSessionInput, LiveSnapshot };
 
-export const LIVE_COALESCE_MS = 15_000;
+export const LIVE_REMOTE_MIN_INTERVAL_MS = 5 * 60_000;
+export const LIVE_COALESCE_MS = LIVE_REMOTE_MIN_INTERVAL_MS;
 export const LIVE_HIGH_PRIORITY_HOURLY_CAP = 6;
 export const LIVE_STALE_SECONDS = 30 * 60;
 export const LIVE_DISMISSAL_SECONDS = 10 * 60;
+export const LIVE_BACKOFF_BASE_MS = 30_000;
+export const LIVE_BACKOFF_MAX_MS = 30 * 60_000;
 const HOUR_MS = 3_600_000;
+const MAX_SESSION_TIMESTAMPS = 64;
+
+export type LiveDeliverOutcome =
+  | { status: "ok" }
+  | { status: "relay-unsupported" }
+  | { status: "rate-limited"; retryAfterSeconds?: number }
+  | { status: "failed" };
 
 interface DeviceLiveState {
   last: LiveSnapshot | null;
-  lastSentAt: number;
+  lastSentBySession: Map<string, number>;
+  seq: number;
   highPriorityAt: number[];
   pending: LiveSnapshot | null;
   cancelTimer: (() => void) | null;
+  backoffUntil: number;
+  backoffAttempts: number;
   relayUnsupported: boolean;
 }
 
@@ -41,23 +54,51 @@ export interface LiveDeliveryDeps {
   newId: () => string;
   desktopName: () => string;
   activeDevices: () => { device: PairedDevice; push: PushRegistration }[];
-  deliverApns: (device: PairedDevice, payload: LivePushPayload, meta: LiveWakeMeta) => Promise<"ok" | "relay-unsupported" | "failed">;
-  deliverFcm: (device: PairedDevice, payload: LivePushPayload) => Promise<"ok" | "relay-unsupported" | "failed">;
+  isDeviceConnected?: (deviceId: string) => boolean;
+  remoteMinIntervalMs?: number;
+  deliverApns: (device: PairedDevice, payload: LivePushPayload, meta: LiveWakeMeta) => Promise<LiveDeliverOutcome>;
+  deliverFcm: (device: PairedDevice, payload: LivePushPayload) => Promise<LiveDeliverOutcome>;
 }
 
 function isUrgentState(state: LiveActivityState): boolean {
   return state === "waiting" || state === "question" || state === "yourTurn" || state === "done" || state === "error";
 }
 
+function sessionKeyOf(snapshot: LiveSnapshot): string {
+  return `${snapshot.provider}\u0000${snapshot.sessionId}`;
+}
+
+function recordSessionSent(map: Map<string, number>, key: string, at: number): void {
+  map.delete(key);
+  map.set(key, at);
+  while (map.size > MAX_SESSION_TIMESTAMPS) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+}
+
 export function createLiveActivityController(deps: LiveDeliveryDeps) {
   const states = new Map<string, DeviceLiveState>();
+  const minIntervalMs = deps.remoteMinIntervalMs ?? LIVE_REMOTE_MIN_INTERVAL_MS;
   let lastSessions: LiveSessionInput[] = [];
   let lastApprovals: LiveApprovalInput[] = [];
+  let running = false;
+  let dirty = false;
 
   function stateOf(deviceId: string): DeviceLiveState {
     let entry = states.get(deviceId);
     if (!entry) {
-      entry = { last: null, lastSentAt: 0, highPriorityAt: [], pending: null, cancelTimer: null, relayUnsupported: false };
+      entry = {
+        last: null,
+        lastSentBySession: new Map(),
+        seq: 0,
+        highPriorityAt: [],
+        pending: null,
+        cancelTimer: null,
+        backoffUntil: 0,
+        backoffAttempts: 0,
+        relayUnsupported: false,
+      };
       states.set(deviceId, entry);
     }
     return entry;
@@ -80,29 +121,46 @@ export function createLiveActivityController(deps: LiveDeliveryDeps) {
   async function pushToDevice(device: PairedDevice, push: PushRegistration, next: LiveSnapshot, ending: boolean): Promise<void> {
     const entry = stateOf(device.id);
     if (entry.relayUnsupported) return;
+    if (deps.isDeviceConnected?.(device.id)) return;
     const at = deps.now();
+    if (entry.backoffUntil > at) return;
     const tsSec = Math.floor(at / 1000);
     const priority = priorityFor(entry, next.state, at);
-    const alert = next.state === "waiting" || next.state === "question" || next.state === "yourTurn";
-    let result: "ok" | "relay-unsupported" | "failed" = "failed";
+    const waiting = next.state === "waiting" || next.state === "question" || next.state === "yourTurn";
+    const seq = entry.seq + 1;
+    let outcome: LiveDeliverOutcome = { status: "failed" };
 
     if (push.platform === "apns") {
       if (!push.liveActivity || push.liveActivity.expiresAt <= at) return;
       const meta: LiveWakeMeta = ending
         ? { event: "end", timestamp: tsSec, dismissalDate: tsSec + LIVE_DISMISSAL_SECONDS, priority }
-        : { event: "update", timestamp: tsSec, staleDate: tsSec + LIVE_STALE_SECONDS, relevanceScore: alert ? 95 : 70, priority, ...(alert ? { alert: true } : {}) };
-      result = await deps.deliverApns(device, buildLivePayload(next, at), meta);
+        : { event: "update", timestamp: tsSec, staleDate: tsSec + LIVE_STALE_SECONDS, relevanceScore: waiting ? 95 : 70, priority };
+      outcome = await deps.deliverApns(device, buildLivePayload(next, at, { seq }), meta);
     } else if (push.platform === "fcm") {
-      result = await deps.deliverFcm(device, buildLivePayload(next, at, deps.newId()));
+      outcome = await deps.deliverFcm(device, buildLivePayload(next, at, { id: deps.newId(), seq }));
     }
 
-    if (result === "relay-unsupported") {
+    if (outcome.status === "relay-unsupported") {
       entry.relayUnsupported = true;
       clearTimer(entry);
       return;
     }
-    if (result === "ok") {
-      entry.lastSentAt = at;
+    if (outcome.status === "rate-limited") {
+      const retryMs = (outcome.retryAfterSeconds ?? 0) * 1000;
+      const expMs = LIVE_BACKOFF_BASE_MS * (2 ** Math.min(entry.backoffAttempts, 8));
+      const delay = Math.min(LIVE_BACKOFF_MAX_MS, Math.max(retryMs, expMs));
+      entry.backoffAttempts += 1;
+      entry.backoffUntil = at + delay;
+      clearTimer(entry);
+      return;
+    }
+    if (outcome.status === "ok") {
+      const sk = sessionKeyOf(next);
+      entry.seq = seq;
+      if (ending) entry.lastSentBySession.delete(sk);
+      else recordSessionSent(entry.lastSentBySession, sk, at);
+      entry.backoffAttempts = 0;
+      entry.backoffUntil = 0;
       entry.last = ending ? null : next;
     }
   }
@@ -111,7 +169,12 @@ export function createLiveActivityController(deps: LiveDeliveryDeps) {
     if (!isLiveEnabledFor(push)) return;
     const entry = stateOf(device.id);
     if (entry.relayUnsupported) return;
+    if (deps.isDeviceConnected?.(device.id)) {
+      clearTimer(entry);
+      return;
+    }
     const at = deps.now();
+    if (entry.backoffUntil > at) return;
     const wasActive = entry.last !== null;
     const next = selectLiveSnapshot({
       sessions: lastSessions,
@@ -139,17 +202,10 @@ export function createLiveActivityController(deps: LiveDeliveryDeps) {
 
     if (entry.last && entry.last.signature === next.signature) return;
 
-    const categoryOnlyChange =
-      Boolean(entry.last)
-      && entry.last?.state === "working"
-      && next.state === "working"
-      && entry.last.provider === next.provider
-      && entry.last.sessionId === next.sessionId
-      && entry.last.count === next.count
-      && entry.last.title === next.title;
-
-    if (categoryOnlyChange) {
-      const waitMs = LIVE_COALESCE_MS - (at - entry.lastSentAt);
+    const sk = sessionKeyOf(next);
+    const prevSent = entry.lastSentBySession.get(sk) ?? 0;
+    if (prevSent > 0) {
+      const waitMs = minIntervalMs - (at - prevSent);
       if (waitMs > 0) {
         entry.pending = next;
         if (!entry.cancelTimer) {
@@ -170,21 +226,42 @@ export function createLiveActivityController(deps: LiveDeliveryDeps) {
     await pushToDevice(device, push, next, false);
   }
 
+  async function drainSync(): Promise<void> {
+    if (running) {
+      dirty = true;
+      return;
+    }
+    running = true;
+    try {
+      do {
+        dirty = false;
+        const active = deps.activeDevices();
+        const liveIds = new Set(active.map((item) => item.device.id));
+        for (const [id, entry] of [...states]) {
+          if (!liveIds.has(id)) {
+            clearTimer(entry);
+            states.delete(id);
+          }
+        }
+        for (const { device, push } of active) {
+          await syncDevice(device, push);
+        }
+      } while (dirty);
+    } finally {
+      running = false;
+    }
+  }
+
   return {
     async sync(sessions: readonly LiveSessionInput[], approvals: readonly LiveApprovalInput[]): Promise<void> {
       lastSessions = [...sessions];
       lastApprovals = [...approvals];
-      const active = deps.activeDevices();
-      const liveIds = new Set(active.map((item) => item.device.id));
-      for (const [id, entry] of [...states]) {
-        if (!liveIds.has(id)) {
-          clearTimer(entry);
-          states.delete(id);
-        }
-      }
-      for (const { device, push } of active) {
-        await syncDevice(device, push);
-      }
+      await drainSync();
+    },
+    enqueue(sessions: readonly LiveSessionInput[], approvals: readonly LiveApprovalInput[]): void {
+      lastSessions = [...sessions];
+      lastApprovals = [...approvals];
+      void drainSync();
     },
     async syncOne(device: PairedDevice, push: PushRegistration): Promise<void> {
       const entry = stateOf(device.id);
@@ -205,131 +282,15 @@ export function createLiveActivityController(deps: LiveDeliveryDeps) {
     isRelayUnsupported(deviceId: string): boolean {
       return states.get(deviceId)?.relayUnsupported === true;
     },
+    backoffUntilOf(deviceId: string): number {
+      return states.get(deviceId)?.backoffUntil ?? 0;
+    },
     stop(): void {
       for (const entry of states.values()) clearTimer(entry);
       states.clear();
       lastSessions = [];
       lastApprovals = [];
-    },
-  };
-}
-
-export async function applyLiveToken(options: {
-  device: PairedDevice;
-  gatewayUrl: string | null;
-  room: string;
-  now: number;
-  params: { activityId: string; token: string; environment: "production" | "sandbox"; frequentPushes?: boolean };
-  patch: (push: PushRegistration) => void;
-  grant: (params: { platform: "apns"; token: string; environment: "production" | "sandbox"; language: "zh" | "en"; room: string; purpose: "la" }) => Promise<{ salt: string; result: { ok: boolean; status: number; code?: string; retryable?: boolean; grant?: string; expiresAt?: number } }>;
-  revokeLive: (liveReg: NonNullable<PushRegistration["liveActivity"]>) => Promise<void>;
-  onRelayUnsupported: () => void;
-  onCleared: () => void;
-  onRegistered: (push: PushRegistration) => Promise<void>;
-}) {
-  const push = options.device.push;
-  if (!push) return { registered: false, reason: "NOT_REGISTERED" };
-  const previous = push.liveActivity;
-  if (!options.params.token) {
-    if (previous) {
-      const rest = { ...push };
-      delete rest.liveActivity;
-      options.patch(rest);
-      void options.revokeLive(previous);
-    }
-    options.onCleared();
-    return { registered: false };
-  }
-  if (!options.gatewayUrl) return { registered: false, reason: "NO_GATEWAY" };
-  if (push.platform !== "apns") return { registered: false, reason: "UNSUPPORTED_PLATFORM" };
-  const { salt, result } = await options.grant({
-    platform: "apns",
-    token: options.params.token,
-    environment: options.params.environment,
-    language: push.language,
-    room: options.room,
-    purpose: "la",
-  });
-  if (!result.ok || !result.grant || !result.expiresAt) {
-    if (result.status === 400 && (result.code === "UNEXPECTED_FIELD" || result.code === "INVALID_PURPOSE")) {
-      options.onRelayUnsupported();
-      return { registered: false, reason: "RELAY_TOO_OLD" };
-    }
-    throw Object.assign(new Error(`push gateway answered ${result.status}${result.code ? ` ${result.code}` : ""}`), {
-      code: result.retryable ? "GATEWAY_UNAVAILABLE" : "GATEWAY_REJECTED",
-    });
-  }
-  const liveActivity: NonNullable<PushRegistration["liveActivity"]> = {
-    activityId: options.params.activityId,
-    environment: options.params.environment,
-    grant: result.grant,
-    salt,
-    gateway: options.gatewayUrl,
-    expiresAt: result.expiresAt,
-    registeredAt: options.now,
-    ...(options.params.frequentPushes !== undefined ? { frequentPushes: options.params.frequentPushes } : {}),
-  };
-  const next: PushRegistration = { ...push, liveActivity };
-  options.patch(next);
-  if (previous && previous.grant !== liveActivity.grant) void options.revokeLive(previous);
-  await options.onRegistered(next);
-  return { registered: true, activityId: liveActivity.activityId, expiresAt: liveActivity.expiresAt };
-}
-
-export function createLiveBridge(options: {
-  gateway: () => { listDevices(): PairedDevice[]; patchDevice(id: string, patch: Partial<PairedDevice>): PairedDevice | null } | null;
-  room: string | (() => string);
-  desktopName: () => string;
-  schedule: Schedule;
-  now: () => number;
-  delivery: {
-    url: () => string | null;
-    newId: () => string;
-    grant: (device: PairedDevice, gatewayUrl: string, params: { platform: "apns"; token: string; environment: "production" | "sandbox"; language: "zh" | "en"; room: string; purpose: "la" }) => Promise<{ salt: string; result: { ok: boolean; status: number; code?: string; retryable?: boolean; grant?: string; expiresAt?: number } }>;
-    deliverLiveApns: LiveDeliveryDeps["deliverApns"];
-    deliverLiveFcm: LiveDeliveryDeps["deliverFcm"];
-    revokeLiveGrant: (device: PairedDevice, liveReg: NonNullable<PushRegistration["liveActivity"]>) => Promise<void>;
-  };
-  activeRegistration: (push: PushRegistration | undefined, gateway: string, at: number) => PushRegistration | null;
-}) {
-  const controller = createLiveActivityController({
-    schedule: options.schedule,
-    now: options.now,
-    newId: options.delivery.newId,
-    desktopName: options.desktopName,
-    activeDevices: () => {
-      const gatewayUrl = options.delivery.url();
-      const list = options.gateway()?.listDevices() ?? [];
-      return gatewayUrl ? list.flatMap((device) => {
-        const push = options.activeRegistration(device.push, gatewayUrl, options.now());
-        return push && isLiveEnabledFor(push) ? [{ device, push }] : [];
-      }) : [];
-    },
-    deliverApns: options.delivery.deliverLiveApns,
-    deliverFcm: options.delivery.deliverLiveFcm,
-  });
-
-  return {
-    ...controller,
-    async setToken(deviceId: string, params: { activityId: string; token: string; environment: "production" | "sandbox"; frequentPushes?: boolean }) {
-      const gateway = options.gateway();
-      const device = gateway?.listDevices().find((item) => item.id === deviceId);
-      if (!gateway || !device) throw Object.assign(new Error("this phone is not paired"), { code: "NOT_PAIRED" });
-      const room = typeof options.room === "function" ? options.room() : options.room;
-      const gatewayUrl = options.delivery.url();
-      return applyLiveToken({
-        device,
-        gatewayUrl,
-        room,
-        now: options.now(),
-        params,
-        patch: (next) => gateway.patchDevice(deviceId, { push: next }),
-        grant: (grantParams) => options.delivery.grant(device, gatewayUrl as string, grantParams),
-        revokeLive: (liveReg) => options.delivery.revokeLiveGrant(device, liveReg),
-        onRelayUnsupported: () => controller.markRelayUnsupported(deviceId),
-        onCleared: () => controller.drop(deviceId),
-        onRegistered: (next) => controller.syncOne({ ...device, push: next }, next),
-      });
+      dirty = false;
     },
   };
 }

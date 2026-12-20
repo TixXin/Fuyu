@@ -1,4 +1,4 @@
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import type { AgentSessionsAnswer, MobileApprovalsListAnswer } from "../core/client.ts";
 import { connection } from "../core/connection.ts";
 import { fuyuPush, type LiveNativePayload, type LiveSupportInfo, type LiveTokenEvent } from "../core/pushNative.ts";
@@ -32,10 +32,11 @@ export function readLiveSupport(): LiveSupportInfo {
   return { supported: false, enabled: false, frequentPushes: false };
 }
 
-function toNativePayload(desktopId: string, snapshot: PhoneLiveSnapshot, usePushToken: boolean, now: number): LiveNativePayload {
+function toNativePayload(desktopId: string, snapshot: PhoneLiveSnapshot, usePushToken: boolean, now: number, seq?: number): LiveNativePayload {
   return {
     desktopId,
     ts: now,
+    ...(seq !== undefined ? { seq } : {}),
     state: snapshot.state,
     agent: snapshot.agent,
     category: snapshot.category,
@@ -54,11 +55,19 @@ function toNativePayload(desktopId: string, snapshot: PhoneLiveSnapshot, usePush
 class LiveActivityManager {
   private started = false;
   private active = new Map<string, ActiveEntry>();
+  private seqs = new Map<string, number>();
+  private idleCleaned = new Set<string>();
   private offs = new Map<string, Array<() => void>>();
   private epochs = new Map<string, number>();
   private tokenSub: { remove(): void } | null = null;
   private previewTimers: Array<ReturnType<typeof setTimeout>> = [];
   private previewStopCb: (() => void) | null = null;
+
+  private nextSeq(desktopId: string): number {
+    const next = (this.seqs.get(desktopId) ?? 0) + 1;
+    this.seqs.set(desktopId, next);
+    return next;
+  }
 
   start(): void {
     if (this.started) return;
@@ -68,8 +77,13 @@ class LiveActivityManager {
     }) ?? null;
     connection.subscribe(() => this.onConnection());
     prefsStore.subscribe(() => {
+      const prefs = prefsStore.get();
       for (const comp of connection.snapshot().computers) {
-        if (comp.state === "online") void this.refreshDesktop(comp.id);
+        if (!livePrefsOf(prefs, comp.id).enabled) {
+          void this.endDesktop(comp.id);
+        } else if (comp.state === "online") {
+          void this.refreshDesktop(comp.id);
+        }
       }
     });
     AppState.addEventListener("change", (state) => {
@@ -158,7 +172,7 @@ class LiveActivityManager {
     const current = this.active.get(desktopId);
 
     if (!livePrefs.enabled) {
-      if (current) await this.endDesktop(desktopId);
+      await this.endDesktop(desktopId);
       return;
     }
 
@@ -190,21 +204,27 @@ class LiveActivityManager {
 
     const usePushToken = !snap.demo;
     if (action === "start" && next) {
-      const payload = toNativePayload(desktopId, next, usePushToken, now);
+      this.idleCleaned.delete(desktopId);
+      const payload = toNativePayload(desktopId, next, usePushToken, now, this.nextSeq(desktopId));
       const started = await fuyuPush?.startLiveActivity?.(payload).catch(() => null);
       if (started?.ok && started.activityId) {
         this.active.set(desktopId, { desktopId, activityId: started.activityId, signature: next.signature, lastSnapshot: next, usePushToken });
       }
     } else if (action === "update" && next && current) {
-      await fuyuPush?.updateLiveActivity?.(toNativePayload(desktopId, next, current.usePushToken, now)).catch(() => false);
+      await fuyuPush?.updateLiveActivity?.(toNativePayload(desktopId, next, current.usePushToken, now, this.nextSeq(desktopId))).catch(() => false);
       this.active.set(desktopId, { ...current, signature: next.signature, lastSnapshot: next });
     } else if ((action === "end-done" || action === "end-error") && current) {
       const finalSnap: PhoneLiveSnapshot = next ?? { ...current.lastSnapshot, state: "done", category: "working", count: 0 };
-      await fuyuPush?.endLiveActivity?.({ ...toNativePayload(desktopId, finalSnap, current.usePushToken, now), dismissAfterSeconds: 600 }).catch(() => false);
+      const dismissAfterSeconds = Platform.OS === "android" ? 0 : 600;
+      await fuyuPush?.endLiveActivity?.({ ...toNativePayload(desktopId, finalSnap, current.usePushToken, now, this.nextSeq(desktopId)), dismissAfterSeconds }).catch(() => false);
       this.active.delete(desktopId);
+      this.idleCleaned.add(desktopId);
       if (current.usePushToken) void this.clearRemoteToken(desktopId, current.activityId);
-    } else if (action === "end-immediate" && current) {
+    } else if (action === "end-immediate") {
       await this.endDesktop(desktopId);
+    } else if (!next && !current && !this.idleCleaned.has(desktopId)) {
+      this.idleCleaned.add(desktopId);
+      await fuyuPush?.endLiveActivity?.({ desktopId, dismissAfterSeconds: 0 }).catch(() => false);
     }
   }
 
