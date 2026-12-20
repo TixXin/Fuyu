@@ -287,7 +287,7 @@ async function runChecks() {
     const heatCells = [...document.querySelectorAll<HTMLElement>(".token-heatmap__cell[data-date]")];
     check(heatCells.length > 100 && document.querySelectorAll(".token-heatmap__month").length >= 5, "活动热力图渲染格子与月份标签");
     const activeCell = heatCells.find((cell) => cell.dataset.date === "2026-12-20")!;
-    check(getComputedStyle(activeCell).borderRadius === "3px", "热力图格子圆角为 3px");
+    check(getComputedStyle(activeCell).borderRadius === "22%", "热力图格子圆角随格子大小缩放（22%）");
     await act(async () => {
       activeCell.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, clientX: 200 }));
     });

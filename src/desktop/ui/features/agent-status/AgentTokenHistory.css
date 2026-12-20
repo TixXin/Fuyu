@@ -271,7 +271,7 @@
   display: block;
   width: 100%;
   aspect-ratio: 1;
-  border-radius: 3px;
+  border-radius: 22%;
   background: var(--heat-0);
 }
 
