@@ -4,12 +4,27 @@ import { createMarketService } from "./market.mjs";
 import { marketError } from "./marketStore.mjs";
 
 export const SETTINGS_WINDOW = "settings";
+export const ONBOARDING_WINDOW = "onboarding";
+export const OFFLINE_IMPORT_WINDOWS = Object.freeze([SETTINGS_WINDOW, ONBOARDING_WINDOW]);
 export const SETTINGS_ONLY_METHODS = Object.freeze(["refresh", "installMarket", "installBundle", "installFile", "setManualAllowed", "setEnabled", "uninstall", "dismissAutoUpdated", "setBeta", "errorReports", "setErrorReports", "exportErrorReports", "clearErrorReports", "installAction", "uninstallAction", "tryPackage", "inspectSource", "addSource", "removeSource", "refreshSource"]);
+export const OFFLINE_IMPORT_METHODS = Object.freeze(["inspectPackages", "installFiles"]);
+
+function describeCaller(caller) {
+  return typeof caller?.plugin === "string"
+    ? `plugin ${caller.plugin}`
+    : typeof caller?.window === "string"
+      ? `window "${caller.window}"`
+      : "an unknown caller";
+}
 
 export function assertSettingsWindow(method, caller) {
   if (caller?.window === SETTINGS_WINDOW && caller.plugin === undefined) return;
-  const who = typeof caller?.plugin === "string" ? `plugin ${caller.plugin}` : typeof caller?.window === "string" ? `window "${caller.window}"` : "an unknown caller";
-  throw marketError("forbidden", `market/v1 ${method} only answers the settings window, not ${who}`);
+  throw marketError("forbidden", `market/v1 ${method} only answers the settings window, not ${describeCaller(caller)}`);
+}
+
+export function assertOfflineImportWindow(method, caller) {
+  if (OFFLINE_IMPORT_WINDOWS.includes(caller?.window) && caller.plugin === undefined) return;
+  throw marketError("forbidden", `market/v1 ${method} only answers the settings or onboarding window, not ${describeCaller(caller)}`);
 }
 
 export function provideMarketService(ctx, options = {}) {
@@ -48,6 +63,10 @@ export function provideMarketService(ctx, options = {}) {
     actionDetails: (params) => service.actionDetails(params),
     ...Object.fromEntries(SETTINGS_ONLY_METHODS.map((method) => [method, (params, caller) => {
       assertSettingsWindow(method, caller);
+      return service[method](params);
+    }])),
+    ...Object.fromEntries(OFFLINE_IMPORT_METHODS.map((method) => [method, (params, caller) => {
+      assertOfflineImportWindow(method, caller);
       return service[method](params);
     }])),
   });

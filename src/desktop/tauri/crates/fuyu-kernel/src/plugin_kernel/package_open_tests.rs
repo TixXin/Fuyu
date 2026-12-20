@@ -8,8 +8,10 @@ use std::{
 use base64::{engine::general_purpose::STANDARD, Engine};
 
 use super::{
-    encode_base64, find_in_args, read_package_file, split_opened_urls, store_pending_path,
-    take_pending_path, validate_package_file, MAX_PACKAGE_BYTES,
+    encode_base64, enqueue_pending_paths, find_all_in_args, find_in_args, read_package_file,
+    read_package_files, split_all_opened_urls, split_opened_urls, store_pending_path,
+    take_pending_path, take_pending_path_for_window, take_pending_paths,
+    take_pending_paths_for_window, validate_package_file, MAX_BATCH_PACKAGES, MAX_PACKAGE_BYTES,
 };
 
 struct TempDir(PathBuf);
@@ -127,4 +129,96 @@ fn splits_opened_file_urls_from_other_urls_and_takes_pending_slot_once() {
     store_pending_path(pkg_path.clone());
     assert_eq!(take_pending_path(), Some(pkg_path));
     assert_eq!(take_pending_path(), None);
+}
+
+#[test]
+fn collects_and_reads_multiple_fuyu_packages_with_dedup_and_limits() {
+    let temp = TempDir::new("batch");
+    let first = temp.path().join("base.fuyu");
+    let second = temp.path().join("child.fuyu");
+    let non_fuyu = temp.path().join("readme.txt");
+    fs::write(&first, b"PK\x03\x04base").unwrap();
+    fs::write(&second, b"PK\x03\x04child").unwrap();
+    fs::write(&non_fuyu, b"hello").unwrap();
+
+    let found = find_all_in_args(["--flag", "base.fuyu", "readme.txt", "child.fuyu", "base.fuyu"], Some(temp.path()));
+    assert_eq!(found, vec![first.clone(), second.clone()]);
+
+    let url1 = reqwest::Url::from_file_path(&first).unwrap();
+    let url2 = reqwest::Url::from_file_path(&second).unwrap();
+    let other = reqwest::Url::parse("fuyu://plugin/demo/open").unwrap();
+    let (urls_found, rest) = split_all_opened_urls(&[url1, other.clone(), url2]);
+    assert_eq!(urls_found, vec![first.clone(), second.clone()]);
+    assert_eq!(rest, vec![other]);
+
+    let _ = take_pending_paths();
+    enqueue_pending_paths(vec![first.clone(), second.clone(), first.clone()]);
+    assert_eq!(take_pending_paths(), vec![first.clone(), second.clone()]);
+    assert!(take_pending_paths().is_empty());
+
+    let pkgs = read_package_files(&[first.clone(), second.clone(), first.clone()]).unwrap();
+    assert_eq!(pkgs.len(), 2);
+    assert_eq!(pkgs[0].file_name, "base.fuyu");
+    assert_eq!(pkgs[1].file_name, "child.fuyu");
+
+    let bad = read_package_files(&[first.clone(), non_fuyu]).unwrap_err();
+    assert!(bad.contains(".fuyu"), "unexpected error: {bad}");
+
+    let too_many: Vec<PathBuf> = (0..=MAX_BATCH_PACKAGES).map(|i| temp.path().join(format!("p{i}.fuyu"))).collect();
+    let err = read_package_files(&too_many).unwrap_err();
+    assert!(err.contains(&MAX_BATCH_PACKAGES.to_string()), "unexpected error: {err}");
+}
+
+#[test]
+fn legacy_take_pending_path_drains_remaining_queue_so_old_packages_never_surface_later() {
+    let temp = TempDir::new("drain");
+    let a = temp.path().join("a.fuyu");
+    let b = temp.path().join("b.fuyu");
+    fs::write(&a, b"PK\x03\x04a").unwrap();
+    fs::write(&b, b"PK\x03\x04b").unwrap();
+
+    let _ = take_pending_paths();
+    enqueue_pending_paths(vec![a.clone(), b]);
+    assert_eq!(take_pending_path(), Some(a));
+    assert!(take_pending_paths().is_empty());
+}
+
+#[test]
+fn pending_package_take_rejects_untrusted_windows_without_consuming_queue() {
+    let temp = TempDir::new("window-gate");
+    let a = temp.path().join("a.fuyu");
+    let b = temp.path().join("b.fuyu");
+    fs::write(&a, b"PK\x03\x04a").unwrap();
+    fs::write(&b, b"PK\x03\x04b").unwrap();
+
+    let _ = take_pending_paths();
+    enqueue_pending_paths(vec![a.clone(), b.clone()]);
+    for rejected in ["plugin-window-1", "island", "main", "", "Settings", "Onboarding"] {
+        assert!(take_pending_paths_for_window(rejected).is_err(), "expected {rejected} to be rejected");
+        assert!(take_pending_path_for_window(rejected).is_err(), "expected {rejected} to be rejected");
+    }
+    assert_eq!(take_pending_paths_for_window("settings").unwrap(), vec![a.clone(), b.clone()]);
+    assert!(take_pending_paths_for_window("onboarding").unwrap().is_empty());
+
+    enqueue_pending_paths(vec![a.clone(), b]);
+    assert_eq!(take_pending_path_for_window("onboarding").unwrap(), Some(a));
+    assert!(take_pending_paths_for_window("settings").unwrap().is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn rejects_symbolic_link_plugin_packages() {
+    use std::os::unix::fs::symlink;
+
+    let temp = TempDir::new("symlink");
+    let secret = temp.path().join("secret.txt");
+    let link = temp.path().join("disguised.fuyu");
+    fs::write(&secret, b"sensitive-content").unwrap();
+    symlink(&secret, &link).unwrap();
+
+    assert_eq!(validate_package_file(&link), None);
+    let err_one = read_package_file(&link).unwrap_err();
+    assert!(err_one.to_ascii_lowercase().contains("symbolic link"), "unexpected error: {err_one}");
+    let err_many = read_package_files(&[link]).unwrap_err();
+    assert!(err_many.to_ascii_lowercase().contains("symbolic link"), "unexpected error: {err_many}");
 }
