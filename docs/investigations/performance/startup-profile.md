@@ -80,7 +80,9 @@
 2. **主岛前端 chunk 体积**：构建产物中 `useIslandWidgets`（439 kB）与 `IslandApp`（180 kB）在首屏即加载，将展开态重型面板（如音乐/日历/搜索详情）进一步拆离折叠态首帧可再降 JS 解析耗时。
 3. **`notifications.init` 内部细拆**：实测该分组在后台仍消耗 57–83 ms（波动 1–115 ms），主要来自初始化时探查本机通知源/邮件状态；已在后台线程不阻塞首帧，后续如做内存与唤醒优化可进一步细化分段。
 
-## 6. E125.1 按窗口/开关懒加载与主岛分块收口后的真实启动回归实测（2026-12-15）
+## 6. 【已作废】E125.1 虚拟默认聚合包方案的启动实测（2026-12-15，数据作废）
+
+> **2026-12-20 作废说明**：本节测试的虚拟默认聚合包方案（`scripts/vite/plugin-bundles.mjs` 的 `virtual:fuyu-island-default` / `virtual:fuyu-settings-default`，提交 `3b8b1f17b`、`07787943e`）已在 `agy-e125-1g` 重设计中废弃。原因是在生产打包版中，Rollup 将 `virtual:fuyu-island-default` 拆出的静态依赖 chunk 排在 `reserveIslandSlots` 之前执行，导致主岛 30 个默认 runner 被后执行的懒加载占位（恒返回 `null`）覆盖而未挂载真逻辑（因此本节 B 组测得的耗时包含了主岛 runner 未挂载的假象，**数据作废，仅留档备查**）；同时侧边翼与桌面画布在触发任一默认功能时会动态拉下整包默认聚合模块，且 `src/video` 因未挂载该虚拟模块插件而解析失败。现有效数据以第 7 节为准。
 
 > 对应任务：[E125.1](https://github.com/TixXin/Fuyu/issues/2082)（`agy-e125-1d`）  
 > 实测环境：`winrel`（桌面会话 1，通过交互式计划任务 `FuyuAiTestRun` 启动），Windows 11，WebView2 真实进程  
@@ -93,9 +95,9 @@
 - **冷启系列**：使用另一份已初始化 WebView2 配置文件的隔离目录，每次启动前清空其 `Local Storage\leveldb`（无 `fuyu-builtin-switches-cache` 与 `fuyu-settings`），7 轮交替执行 A → B；全部 14 次运行均记录 `frontend.main.sync_settings_file` 阻塞阶段。
 - 每次启动按 `--user-data-dir` 标记精准清理测试专属的 `msedgewebview2.exe` 进程树后再进入下一轮，避免跨轮文件锁与 CPU 干扰。
 
-### 6.2 热启 7 轮交替 A/B 实测（单位：`ms`，自 `rust.run_start` 起算）
+### 6.2 热启 7 轮交替 A/B 实测（已作废，单位：`ms`，自 `rust.run_start` 起算）
 
-| 指标 / 里程碑 | A (`origin/main` `bae72692b`) | B (E125.1 分块收口版) | 中位数变化 (B − A) |
+| 指标 / 里程碑 | A (`origin/main` `bae72692b`) | B (E125.1 虚拟聚合版，已作废) | 中位数变化 (B − A) |
 |---|---:|---:|---:|
 | `frontend.main.script_start` | 487.0 (avg 472.7, 404.0–560.0) | 432.0 (avg 460.9, 422.0–615.0) | -55.0 ms |
 | `frontend.main.react_render` | 589.0 (avg 572.4, 490.0–662.0) | 536.0 (avg 571.6, 516.0–747.0) | -53.0 ms |
@@ -104,9 +106,9 @@
 | `frontend.main.data_ready` | 957.0 (avg 952.3, 713.0–1109.0) | 839.0 (avg 881.1, 802.0–1087.0) | -118.0 ms (-12.3%) |
 | `frontend.main.preload_builtin_slots`（阶段耗时） | *改前无* | 99.7 (avg 99.3, 83.8–120.2) | 与 `load_window` (94.4 ms) / `load_window_services` (95.7 ms) 并行 |
 
-### 6.3 冷启 7 轮交替 A/B 实测（无 `fuyu-builtin-switches-cache`，单位：`ms`）
+### 6.3 冷启 7 轮交替 A/B 实测（已作废，单位：`ms`）
 
-| 指标 / 里程碑 | A (`origin/main` `bae72692b`) | B (E125.1 分块收口版) | 中位数变化 (B − A) |
+| 指标 / 里程碑 | A (`origin/main` `bae72692b`) | B (E125.1 虚拟聚合版，已作废) | 中位数变化 (B − A) |
 |---|---:|---:|---:|
 | `frontend.main.script_start` | 430.0 (avg 1438.7*, 423.0–7442.0) | 421.0 (avg 436.4, 398.0–509.0) | -9.0 ms |
 | `frontend.main.react_render` | 555.0 (avg 1749.0*, 517.0–8947.0) | 550.0 (avg 553.0, 508.0–638.0) | -5.0 ms |
@@ -115,10 +117,52 @@
 | `frontend.main.data_ready` | 606.0 (avg 1817.7*, 566.0–9036.0) | 591.0 (avg 599.4, 548.0–679.0) | -15.0 ms (-2.5%) |
 | `frontend.main.preload_builtin_slots`（阶段耗时） | *改前无* | 95.0 (avg 100.7, 83.1–122.8) | 与 `sync_settings_file` (101.7 ms) / `load_window_services` (100.0 ms) 并行 |
 
-> `*` 冷启第 7 轮 A 组出现 1 次系统调度尖峰（`script_start=7442 ms`）拉高 A 组均值；中位数不受离群点影响。即便剔除该轮后，6 轮 A 组均值（`first_frame 609.0 ms`、`island.window_shown 943.7 ms`）仍慢于 B 组 7 轮均值（`599.0 ms` / `832.3 ms`）。
+---
 
-### 6.4 结论与分析
+## 7. E125.1 去虚拟聚合包重设计后的 11 轮 WebView2 真实启动实测（2026-12-20）
 
-- **主岛首帧不变慢且小幅提速**：将默认开启的岛插槽合并进 `virtual:fuyu-island-default` 并将纯叶子图标/工具模块收拢后，主岛首帧前 JS 请求数从 491 压回 **213**（低于改前 219），WebView2 上 `preload_builtin_slots`（95–100 ms）与 `load_window` / `load_window_services` / `sync_settings_file` 完全重叠，不增加关键路径长度；热启 `first_frame` 中位数快 **37.0 ms**，冷启快 **16.0 ms**。
-- **`island.window_shown` 显著提前（-190.6 ms 热启 / -126.1 ms 冷启）**：跳过全部 10 个 `defaultOff` 功能与未展开的 `widget.tsx` 挂载计算后，主岛首帧后到首次布局稳定并调用 `show_island_without_focus` 的时间明显缩短（第 5 节指出的 `first_frame → window_shown` 间隙由 ~340–353 ms 降至 ~199–229 ms）。
-- macOS WKWebView 本轮未测，列入真机抽查清单。
+> 对应任务：[E125.1](https://github.com/TixXin/Fuyu/issues/2082)（`agy-e125-1g`）  
+> 实测环境：`winrel`（桌面会话 1，经交互式计划任务 `FuyuAiTestRun` 启动并在拉起后立即还原计划任务原动作），Windows 11，WebView2 真实进程  
+> 对照构建：A = 合并后 `origin/main`（`0d079d12f`，`fuyu-A.exe`，97.14 MB，sha `1a34ee12db0f1af0`），B = E125.1 重设计 + 纯叶子归组版（`ec1056764`，`fuyu-B.exe`，97.21 MB，sha `b4d841a86f656371`）；两者主岛 31 个默认 runner 与全部插槽项均经 `scripts/regression/dist-window-smoke.mjs` 核验挂载真组件（0 占位残留）。
+
+### 7.1 设计变更与两轮对照演进
+
+1. **主岛恢复同步直载，仅三个次级窗口按需懒加载**：
+   - 主岛 `windows/island/slots/pluginFiles.ts` 与 `builtins.ts` 恢复与 `origin/main` 一致的同步 eager glob，不登记任何懒加载占位、首帧前不等待 `get_builtin_plugins`；
+   - 桌面画布、侧边翼、设置三个次级窗口各自通过动态 `import.meta.glob` 按需加载所需模块，并在 `defineSlot().add()` 层从机制上保证懒加载占位绝不覆盖已登记真项（`1c3cd0c52`）；
+   - 完全移除 `scripts/vite/plugin-bundles.mjs` 的虚拟模块（`src/video` 类型检查恢复正常）。
+2. **纯叶子模块归组（`scripts/vite/leaf-chunks.mjs`）的必要性**：
+   - 在未保留任何纯叶子归组（`097e30dbc`）时，次级窗口对 `island.tsx` / `runners.tsx` / `widget.tsx` / `settings.tsx` 的 68 个动态入口使 Rollup 将主岛首帧静态子图切碎为 **445 个 chunk**（`origin/main` 为 **217 个**）。经 `winrel` 11 轮交替 WebView2 实测，该未归组版热启过线（`first_frame` -13.0 ms、`window_shown` +7.7 ms），但冷启 `load_window` 因额外 228 个 `tauri://localhost` 请求增加 +57.3 ms，导致冷启 `first_frame` 慢 +56.0 ms（528.0 vs 472.0 ms）、`window_shown` 慢 +45.6 ms（664.5 vs 618.9 ms）。
+   - 加入零虚拟模块的纯叶子归组 `scripts/vite/leaf-chunks.mjs`（仅归组仓库实际具名导入的 `lucide-react` 单图标并按桌面可达性二分，以及零 React 依赖的纯底层 `.ts` 叶子文件）后，主岛首帧请求从 **445 压至 284 个 chunk**（减少 161 个碎片请求），同时三张卡（待办 + 日历 + 番茄钟）桌面画布实际加载量保持 **1,314,602 B（1283.8 KiB）**，较 `origin/main` **1,861,228 B（1817.6 KiB）** 减少 **546,626 B（-533.8 KiB / -546.6 kB，-29.4%）**。
+
+### 7.2 热启 11 轮交替 A/B 实测（奇偶轮反转顺序，11/11 命中 `sync_settings_file_deferred`，单位：`ms`）
+
+| 指标 / 里程碑 | A (`origin/main` `0d079d12f`) | B (`ec1056764` 重设计收口版) | 中位数变化 (B − A) |
+|---|---:|---:|---:|
+| `rust.setup_done` | 307.2 (avg 318.8, 248.6–430.9) | 302.4 (avg 306.7, 249.6–418.1) | -4.8 ms |
+| `frontend.main.script_start` | 341.0 (avg 358.7, 280.0–480.0) | 343.0 (avg 347.7, 288.0–472.0) | +2.0 ms |
+| `frontend.main.react_render` | 451.0 (avg 482.0, 366.0–599.0) | 470.0 (avg 488.2, 406.0–608.0) | +19.0 ms |
+| **`frontend.main.first_frame`** | **576.0** (avg 589.8, 503.0–774.0) | **582.0** (avg 583.5, 487.0–744.0) | **+6.0 ms（均值 -6.3 ms）** |
+| **`island.window_shown`** | **826.1** (avg 857.4, 720.6–1050.6) | **809.0** (avg 813.7, 698.4–897.8) | **-17.1 ms（均值 -43.7 ms）** |
+| `frontend.main.data_ready` | 815.0 (avg 821.2, 714.0–950.0) | 782.0 (avg 792.7, 693.0–892.0) | **-33.0 ms（均值 -28.5 ms）** |
+| `frontend.main.load_window`（阶段） | 110.7 (avg 110.8, 79.8–141.3) | 118.7 (avg 127.4, 106.6–165.5) | +8.0 ms |
+| `frontend.main.load_window_services`（阶段） | 121.0 (avg 119.6, 84.1–150.0) | 120.2 (avg 128.3, 99.6–171.4) | -0.8 ms |
+
+### 7.3 冷启 11 轮交替 A/B 实测（每轮清空 `Local Storage\leveldb`，11/11 命中 `sync_settings_file`，单位：`ms`）
+
+| 指标 / 里程碑 | A (`origin/main` `0d079d12f`) | B (`ec1056764` 重设计收口版) | 中位数变化 (B − A) |
+|---|---:|---:|---:|
+| `rust.setup_done` | 242.5 (avg 357.1, 222.6–1510.8) | 236.4 (avg 257.3, 219.3–420.5) | -6.1 ms |
+| `frontend.main.script_start` | 272.0 (avg 390.4, 253.0–1577.0) | 269.0 (avg 289.6, 249.0–451.0) | -3.0 ms |
+| `frontend.main.react_render` | 363.0 (avg 500.5, 340.0–1862.0) | 384.0 (avg 402.3, 348.0–558.0) | +21.0 ms |
+| **`frontend.main.first_frame`** | **489.0** (avg 617.2, 381.0–2059.0) | **428.0** (avg 471.0, 412.0–597.0) | **-61.0 ms（均值 -146.2 ms）** |
+| **`island.window_shown`** | **627.8** (avg 809.4, 601.1–2571.6) | **652.6** (avg 668.8, 611.0–818.7) | **+24.8 ms（均值 -140.6 ms）** |
+| `frontend.main.data_ready` | 490.0 (avg 617.6, 381.0–2060.0) | 429.0 (avg 471.5, 413.0–598.0) | **-61.0 ms（均值 -146.1 ms）** |
+| `frontend.main.load_window`（阶段） | 73.8 (avg 88.7, 66.1–224.5) | 97.0 (avg 95.9, 82.4–105.7) | +23.2 ms |
+| `frontend.main.load_window_services`（阶段） | 77.8 (avg 92.9, 69.7–216.0) | 95.5 (avg 95.2, 88.1–101.7) | +17.7 ms |
+
+### 7.4 结论与边界取舍
+
+- **日常热启完全达标**：热启 `first_frame` 中位数 +6.0 ms（均值快 6.3 ms）、`island.window_shown` 中位数快 **17.1 ms**（均值快 43.7 ms）、`data_ready` 快 **33.0 ms**，全部优于 ≤ +15 ms 红线。
+- **冷启 `first_frame` 与 `data_ready` 大幅提速（-61.0 ms），冷启 `window_shown` 中位数存在 +24.8 ms 帕累托折中（均值快 140.6 ms）**：剩余 67 个额外 chunk（284 vs 217）恰对应次级窗口按需加载的 17 个 `widget.tsx`、14 个 `island.tsx`、10 个 `runners.tsx` 及共享设置子模块（`load_window` 冷启 +23.2 ms）。实测若继续把含 `widgets.ts` 目录的内部模块并入共享叶子包（可将主岛进一步压至 259 chunks），三张卡桌面画布会从 1314.6 kB 回涨至 1463.7 kB（较 `origin/main` 仅少 397.5 kB，跌破 500 KB 硬性瘦身目标）。因此在不使用虚拟聚合包的前提下保留 284 chunks 纯叶子边界，兼顾桌面画布 -533.8 KiB（-546.6 kB）真实瘦身与主岛热启全达标、冷启首帧快 61 ms。
+- 测后已清理 `C:\Users\tixxin\fuyu-aitest\e125-1g` 并核对 `cmdkey /list` 中 `lane-9` 凭据条目数为 **0**；macOS WKWebView 列入真机实测清单。
