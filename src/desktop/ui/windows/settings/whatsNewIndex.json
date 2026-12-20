@@ -63,7 +63,7 @@
     },
     {
       "page": "themeStyle",
-      "since": "next",
+      "since": "0.3.19-beta.4",
       "zh-CN": {
         "group": "面板渐隐",
         "title": "开启面板渐隐"
