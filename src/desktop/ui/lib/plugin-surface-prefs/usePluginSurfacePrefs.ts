@@ -4,6 +4,7 @@ import {
   PLUGIN_SURFACE_PREFS_KEY,
   loadPluginSurfacePrefs,
   saveGlobalSurfaceReveal,
+  savePluginSurfaceDemotion,
   savePluginSurfacePref,
 } from "./storage.ts";
 
@@ -45,6 +46,7 @@ export function notifyPluginSurfacePrefsChanged() {
 export function usePluginSurfacePrefs(): PluginSurfacePrefsState & {
   setPluginPref: (pluginId: string, patch: Partial<PluginSurfacePref>) => void;
   setAllowReveal: (allowReveal: boolean) => void;
+  restorePluginSurface: (pluginId: string) => void;
 } {
   const state = useSyncExternalStore(subscribe, snapshot, snapshot);
   const setPluginPref = useCallback((pluginId: string, patch: Partial<PluginSurfacePref>) => {
@@ -55,5 +57,9 @@ export function usePluginSurfacePrefs(): PluginSurfacePrefsState & {
     saveGlobalSurfaceReveal(allowReveal);
     refresh();
   }, []);
-  return { ...state, setPluginPref, setAllowReveal };
+  const restorePluginSurface = useCallback((pluginId: string) => {
+    savePluginSurfaceDemotion(pluginId, null);
+    refresh();
+  }, []);
+  return { ...state, setPluginPref, setAllowReveal, restorePluginSurface };
 }

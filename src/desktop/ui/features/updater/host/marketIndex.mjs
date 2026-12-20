@@ -1,4 +1,5 @@
 import { openIndex } from "../../../../../../packages/plugin-market/src/index.mjs";
+import { DOWNLOAD_STAGES } from "./marketSources.mjs";
 import { marketError } from "./marketStore.mjs";
 
 export const INDEX_TIMEOUT_MS = 15 * 1000;
@@ -19,5 +20,5 @@ export function fetchVerifiedIndex({ downloader, indexUrl, trust, lastSerial, no
     const opened = openIndex({ text: index.text, signature, trust, lastSerial, now, market });
     if (opened.status !== "ok") throw marketError(opened.reason ?? opened.status, `Market index rejected: ${opened.reason ?? opened.status}`);
     return { text: index.text, signature, doc: opened.doc };
-  }, "the market index", { mirrors });
+  }, "the market index", { mirrors, stage: DOWNLOAD_STAGES.INDEX });
 }

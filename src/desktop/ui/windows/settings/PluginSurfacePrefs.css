@@ -19,6 +19,45 @@
   font-weight: 600;
 }
 
+.plugin-surface-prefs__demoted {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.05);
+  border: 1px solid var(--warning-text, #ff9f0a);
+}
+
+.plugin-surface-prefs__demoted-text {
+  margin: 0;
+  color: var(--warning-text, #ff9f0a);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.plugin-surface-prefs__restore {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--color-white-a12, rgba(var(--overlay-rgb, 255, 255, 255), 0.14));
+  background: var(--color-white-a08, rgba(var(--overlay-rgb, 255, 255, 255), 0.08));
+  color: var(--text-1);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.plugin-surface-prefs__restore:hover {
+  background: var(--color-white-a12, rgba(var(--overlay-rgb, 255, 255, 255), 0.14));
+}
+
+.plugin-surface-prefs__restore:focus-visible {
+  outline: 2px solid var(--color-accent, #5ac8fa);
+  outline-offset: 2px;
+}
+
 .plugin-surface-prefs__rows {
   display: grid;
   gap: 8px;

@@ -55,7 +55,7 @@ export class PluginProcess {
 
   allowed(meta) {
     if (!meta) return false;
-    return meta.source === "builtin" || (meta.declared?.experimental ?? []).includes("process");
+    return (meta.declared?.experimental ?? meta.experimental ?? []).includes("process");
   }
 
   prefetch(meta, plugin) {

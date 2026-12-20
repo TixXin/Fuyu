@@ -27,7 +27,7 @@ fn github_urls_get_all_mirrors_in_default_order() {
     let url = "https://github.com/o/r/releases/download/v1/a.plugin";
     let list = resolve_sources(url, &GithubMirrorSettings::default());
     let names: Vec<_> = list.iter().map(|source| source.name).collect();
-    assert_eq!(names, ["GitHub", "gh-proxy.org", "gh-proxy.com", "ghproxy.net", "ghfast.top", "hk.gh-proxy.org"]);
+    assert_eq!(names, ["GitHub", "gh-proxy.org", "gh-proxy.com", "hk.gh-proxy.org", "ghproxy.net", "ghfast.top"]);
     assert_eq!(list[1].url, format!("https://gh-proxy.org/{url}"));
     assert_eq!(list[2].url, format!("https://gh-proxy.com/{url}"));
     assert_eq!(resolve_sources("https://raw.githubusercontent.com/o/r/main/index.json", &GithubMirrorSettings::default()).len(), 6);
@@ -176,7 +176,7 @@ fn exhaustion_reports_the_most_telling_failure() {
     }))
     .unwrap_err();
     assert_eq!(failed.kind(), FailureKind::Invalid);
-    assert_eq!(failed.tried(), "GitHub, gh-proxy.org, gh-proxy.com, ghproxy.net, ghfast.top, hk.gh-proxy.org");
+    assert_eq!(failed.tried(), "GitHub, gh-proxy.org, gh-proxy.com, hk.gh-proxy.org, ghproxy.net, ghfast.top");
     assert_eq!(failed.to_user_error("InfLink-rs").code(), "download.checksum");
     let unreachable = Exhausted { attempts: vec![(DIRECT, Failure::new(FailureKind::Unreachable, "dns"))] };
     assert_eq!(unreachable.to_user_error("x").code(), "download.unreachable");

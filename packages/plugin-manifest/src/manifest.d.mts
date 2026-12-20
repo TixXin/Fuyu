@@ -50,6 +50,8 @@ export type BiometricsPermission = "biometrics:authenticate";
 
 export type AgentTranscriptPermission = "agents:transcript";
 
+export type IslandSurfacePermission = "island:surface-elevated" | "island:surface-force-reveal";
+
 export type PluginPermission =
   | "approvals:read"
   | "approvals:decide"
@@ -69,7 +71,8 @@ export type PluginPermission =
   | OcrPermission
   | DragPermission
   | BiometricsPermission
-  | AgentTranscriptPermission;
+  | AgentTranscriptPermission
+  | IslandSurfacePermission;
 
 export type MobileSurfaceLevelName = "read" | "write" | "control";
 
@@ -237,6 +240,7 @@ export declare const NOTIFICATION_PERMISSIONS: readonly NotificationsPermission[
 export declare const DESKTOP_PERMISSIONS: readonly DesktopWidgetPermission[];
 export declare const BIOMETRICS_PERMISSIONS: readonly BiometricsPermission[];
 export declare const AGENT_TRANSCRIPT_PERMISSIONS: readonly AgentTranscriptPermission[];
+export declare const ISLAND_SURFACE_PERMISSIONS: readonly IslandSurfacePermission[];
 export declare const PERMISSIONS: readonly PluginPermission[];
 export declare const MAX_SCREENSHOTS: number;
 export declare const MOBILE_LEVELS: readonly MobileSurfaceLevelName[];

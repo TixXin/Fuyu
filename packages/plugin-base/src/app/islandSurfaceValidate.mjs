@@ -1,109 +1,91 @@
-import { PEER_WINDOW } from "../protocol.mjs";
 import { serviceError } from "../host/services.mjs";
+import {
+  clampGlowPriority,
+  clampLinePriority,
+  effectiveLane,
+  resolveLineLane,
+} from "./islandSurfaceArbitration.mjs";
+import {
+  SURFACE_GLOW_TONES,
+  SURFACE_KINDS,
+  SURFACE_SERVICE_NAME,
+  checkSurfaceRestricted,
+  checkSurfaceWindowOnly,
+  isSurfaceObject,
+  surfaceFail,
+  surfacePluginCaller,
+} from "./islandSurfaceCommon.mjs";
+import {
+  DEFAULT_URGENT_HOVER_CARD_TTL_MS,
+  SURFACE_ACTION_ICONS,
+  SURFACE_BUILTIN_HOVER_CATEGORIES,
+  SURFACE_HOVER_CATEGORIES,
+  SURFACE_SEGMENT_KINDS,
+  checkCommand,
+  optionalText,
+  parseCoverUrl,
+  parseHoverCardInput,
+  parseSegments,
+  parseTtl,
+  requireSurfacePermission,
+  requiredText,
+  summarizeSegments,
+} from "./islandSurfaceMedia.mjs";
 
-export const SURFACE_SERVICE_NAME = "island.surface/v1";
-export const SURFACE_LEVELS = Object.freeze(["ambient", "active", "urgent"]);
-export const SURFACE_GLOW_TONES = Object.freeze(["accent", "success", "warning", "danger", "info"]);
-export const SURFACE_KINDS = Object.freeze(["line", "glow", "progress", "hoverCard", "reveal"]);
-export const SURFACE_ACTION_ICONS = Object.freeze(["play", "pause", "next", "open"]);
-export const SURFACE_LINE_PRIORITY = Object.freeze({ ambient: 25, active: 32, urgent: 48 });
-export const SURFACE_GLOW_PRIORITY = Object.freeze({ steady: 35, pulse: 42 });
+export {
+  DEFAULT_URGENT_HOVER_CARD_TTL_MS,
+  SURFACE_ACTION_ICONS,
+  SURFACE_BUILTIN_HOVER_CATEGORIES,
+  SURFACE_GLOW_TONES,
+  SURFACE_HOVER_CATEGORIES,
+  SURFACE_KINDS,
+  SURFACE_SEGMENT_KINDS,
+  SURFACE_SERVICE_NAME,
+  checkSurfaceRestricted,
+  checkSurfaceWindowOnly,
+  isSurfaceObject,
+  parseCoverUrl,
+  parseHoverCardInput,
+  requireSurfacePermission,
+  surfaceFail,
+  surfacePluginCaller,
+};
+
+export const SURFACE_LEVELS = Object.freeze(["ambient", "active", "urgent", "elevated"]);
+export const SURFACE_PLUGIN_LANES = Object.freeze(["background", "active", "elevated"]);
+export const SURFACE_GLOW_LANES = Object.freeze(["active", "elevated"]);
+export const SURFACE_LINE_PRIORITY = Object.freeze({ ambient: 25, active: 32, urgent: 48, elevated: 60 });
+export const SURFACE_GLOW_PRIORITY = Object.freeze({ steady: 35, pulse: 42, elevatedSteady: 58, elevatedPulse: 68 });
+export const SURFACE_ELEVATED_PERMISSION = "island:surface-elevated";
+export const SURFACE_FORCE_REVEAL_PERMISSION = "island:surface-force-reveal";
+
+export const DEFAULT_LINE_TTL_MS = 60_000;
+export const DEFAULT_ELEVATED_LINE_TTL_MS = 30_000;
+export const DEFAULT_GLOW_TTL_MS = 15_000;
+export const DEFAULT_PROGRESS_TTL_MS = 120_000;
+export const DEFAULT_HOLD_TTL_MS = 60_000;
+export const MAX_HOLD_CONTINUOUS_MS = 300_000;
 
 const ICON_TOKEN = /^[a-z0-9-]{1,32}$/i;
 const MAX_TEXT = 64;
-const MAX_TITLE = 80;
-const MAX_SUBTITLE = 120;
-const MAX_BADGE = 24;
-const MAX_LABEL = 24;
 const MAX_PROGRESS_LABEL = 40;
 const MAX_REASON = 64;
 const MAX_HOLD_MS = 10_000;
 const DEFAULT_HOLD_MS = 4_000;
 const MIN_LINE_TTL_MS = 1_000;
 const MAX_LINE_TTL_MS = 3_600_000;
+const MAX_ELEVATED_LINE_TTL_MS = 300_000;
 const MIN_GLOW_TTL_MS = 500;
 const MAX_GLOW_TTL_MS = 300_000;
+const MIN_HOLD_TTL_MS = 1_000;
+const MAX_HOLD_TTL_MS = 300_000;
 
-export const isSurfaceObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
-export const surfaceFail = (method, message) => serviceError("bad-params", `${SURFACE_SERVICE_NAME} ${method}: ${message}`);
-
-export function checkSurfaceRestricted(method, caller) {
-  if (caller?.window === PEER_WINDOW) {
-    throw serviceError(
-      "restricted",
-      `${SURFACE_SERVICE_NAME} ${method}: a plugin installed by hand cannot use ${SURFACE_SERVICE_NAME}; install it from the market or trust it on the plugins page`,
-      { service: SURFACE_SERVICE_NAME },
-    );
-  }
-}
-
-export function surfacePluginCaller(method, caller) {
-  checkSurfaceRestricted(method, caller);
-  if (typeof caller?.plugin !== "string" || !caller.plugin) {
-    throw serviceError("forbidden", `${SURFACE_SERVICE_NAME} ${method}: needs a calling plugin`);
-  }
-  return caller.plugin;
-}
-
-function requiredText(value, method, field, max) {
-  if (typeof value !== "string") throw surfaceFail(method, `${field} must be a string`);
-  const trimmed = value.trim();
-  if (!trimmed) throw surfaceFail(method, `${field} must not be empty`);
-  return trimmed.slice(0, max);
-}
-
-function optionalText(value, method, field, max) {
-  if (value === undefined || value === null) return undefined;
-  if (typeof value !== "string") throw surfaceFail(method, `${field} must be a string`);
-  const trimmed = value.trim();
-  return trimmed ? trimmed.slice(0, max) : undefined;
-}
-
-function optionalTtl(value, method, min, max) {
-  if (value === undefined || value === null) return null;
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
-    throw surfaceFail(method, "ttlMs must be a positive number");
-  }
-  return Math.min(max, Math.max(min, Math.round(value)));
-}
-
-function checkCommand(value, method, field, declared) {
-  if (value === undefined || value === null) return undefined;
-  const command = requiredText(value, method, field, 80);
-  if (declared && !declared.commands?.includes(command)) {
-    throw surfaceFail(method, `${field} names ${JSON.stringify(command)}, which is not declared under fuyu.commands`);
-  }
-  return command;
-}
-
-function parseAction(value, method, field, declared) {
-  if (value === undefined || value === null) return undefined;
-  if (!isSurfaceObject(value)) throw surfaceFail(method, `${field} must be an object with label and command`);
-  const label = requiredText(value.label, method, `${field}.label`, MAX_LABEL);
-  const command = checkCommand(value.command, method, `${field}.command`, declared);
-  if (!command) throw surfaceFail(method, `${field}.command is required`);
-  const icon = value.icon === undefined || value.icon === null ? undefined : value.icon;
-  if (icon !== undefined && (typeof icon !== "string" || !SURFACE_ACTION_ICONS.includes(icon))) {
-    throw surfaceFail(method, `${field}.icon must be one of ${SURFACE_ACTION_ICONS.join(", ")}`);
-  }
-  return { label, command, ...(icon ? { icon } : {}) };
-}
-
-function parseChips(value, method) {
-  if (value === undefined || value === null) return undefined;
-  const tokens = Array.isArray(value)
-    ? value.map((item, at) => requiredText(item, method, `chips[${at}]`, 48))
-    : typeof value === "string"
-      ? value.trim().split(/\s+/).filter(Boolean)
-      : null;
-  if (tokens === null) throw surfaceFail(method, "chips must be a string or string array");
-  const joined = tokens.slice(0, 8).join(" ").slice(0, 120);
-  return joined || undefined;
-}
-
-export function parseLineInput(params, declared, at) {
+export function parseLineInput(params, { declared = null, elevatedAllowed = false, demoted = false, dnd = false, at } = {}) {
   if (!isSurfaceObject(params)) throw surfaceFail("setLine", "params must be an object");
-  const text = requiredText(params.text, "setLine", "text", MAX_TEXT);
+  const segments = parseSegments(params.segments, "setLine");
+  const rawText = optionalText(params.text, "setLine", "text", MAX_TEXT);
+  if (!rawText && !segments) throw surfaceFail("setLine", "text must not be empty");
+  const text = rawText ?? summarizeSegments(segments, at);
   const icon = optionalText(params.icon, "setLine", "icon", 32);
   if (icon !== undefined && !ICON_TOKEN.test(icon)) throw surfaceFail("setLine", "icon must be 1-32 letters, digits or '-'");
   const command = checkCommand(params.command, "setLine", "command", declared);
@@ -111,24 +93,53 @@ export function parseLineInput(params, declared, at) {
   if (typeof level !== "string" || !SURFACE_LEVELS.includes(level)) {
     throw surfaceFail("setLine", `level must be one of ${SURFACE_LEVELS.join(", ")}`);
   }
-  const ttlMs = optionalTtl(params.ttlMs, "setLine", MIN_LINE_TTL_MS, MAX_LINE_TTL_MS);
-  const priority = SURFACE_LINE_PRIORITY[level];
+  if (params.lane !== undefined && typeof params.lane !== "string") {
+    throw surfaceFail("setLine", `lane must be one of ${SURFACE_PLUGIN_LANES.join(", ")}`);
+  }
+  const requestedLane = resolveLineLane(level, params.lane);
+  if (requestedLane === "privacy") {
+    throw serviceError("forbidden", `${SURFACE_SERVICE_NAME} setLine: the "privacy" lane is reserved for Fuyu system indicators`);
+  }
+  if (!SURFACE_PLUGIN_LANES.includes(requestedLane)) {
+    throw surfaceFail("setLine", `lane must be one of ${SURFACE_PLUGIN_LANES.join(", ")}`);
+  }
+  if (params.drop !== undefined && typeof params.drop !== "boolean") throw surfaceFail("setLine", "drop must be a boolean");
+  if (params.always !== undefined && typeof params.always !== "boolean") throw surfaceFail("setLine", "always must be a boolean");
+  if (params.priority !== undefined && (typeof params.priority !== "number" || !Number.isFinite(params.priority))) {
+    throw surfaceFail("setLine", "priority must be a finite number");
+  }
+  const wantsElevated = requestedLane === "elevated" || params.drop === true || params.always === true;
+  if (wantsElevated) requireSurfacePermission(declared, SURFACE_ELEVATED_PERMISSION, "setLine");
+  const lane = effectiveLane(requestedLane, { elevatedAllowed, demoted });
+  const defaultPriority = requestedLane === "elevated" ? SURFACE_LINE_PRIORITY.elevated : SURFACE_LINE_PRIORITY[level];
+  const rawPriority = params.priority !== undefined ? params.priority : defaultPriority;
+  const priority = clampLinePriority(lane, rawPriority);
+  const drop = !dnd && lane === "elevated" && params.drop === true;
+  const always = !dnd && lane === "elevated" && params.always === true;
+  const ttlFallback = lane === "background" ? null : lane === "elevated" ? DEFAULT_ELEVATED_LINE_TTL_MS : DEFAULT_LINE_TTL_MS;
+  const ttlMax = lane === "elevated" ? MAX_ELEVATED_LINE_TTL_MS : MAX_LINE_TTL_MS;
+  const ttlMs = parseTtl(params.ttlMs, "setLine", MIN_LINE_TTL_MS, ttlMax, ttlFallback);
   const expiresAt = ttlMs === null ? null : at + ttlMs;
   return {
     ttlMs,
+    demoted: demoted && requestedLane !== "background",
     state: {
       text,
       ...(icon ? { icon } : {}),
+      ...(segments ? { segments } : {}),
       ...(command ? { command } : {}),
       level,
+      lane,
       priority,
+      ...(drop ? { drop: true } : {}),
+      ...(always ? { always: true } : {}),
       updatedAt: at,
       expiresAt,
     },
   };
 }
 
-export function parseGlowInput(params, at) {
+export function parseGlowInput(params, { declared = null, elevatedAllowed = false, demoted = false, at } = {}) {
   if (!isSurfaceObject(params)) throw surfaceFail("setGlow", "params must be an object");
   if (typeof params.tone !== "string" || !SURFACE_GLOW_TONES.includes(params.tone)) {
     throw surfaceFail("setGlow", `tone must be one of ${SURFACE_GLOW_TONES.join(", ")}`);
@@ -136,11 +147,26 @@ export function parseGlowInput(params, at) {
   if (params.pulse !== undefined && typeof params.pulse !== "boolean") {
     throw surfaceFail("setGlow", "pulse must be a boolean");
   }
+  if (params.lane !== undefined && typeof params.lane !== "string") {
+    throw surfaceFail("setGlow", `lane must be one of ${SURFACE_GLOW_LANES.join(", ")}`);
+  }
+  if (params.priority !== undefined && (typeof params.priority !== "number" || !Number.isFinite(params.priority))) {
+    throw surfaceFail("setGlow", "priority must be a finite number");
+  }
+  const requestedLane = params.lane ?? "active";
+  if (requestedLane === "privacy") {
+    throw serviceError("forbidden", `${SURFACE_SERVICE_NAME} setGlow: the "privacy" lane is reserved for Fuyu system indicators`);
+  }
+  if (!SURFACE_GLOW_LANES.includes(requestedLane)) {
+    throw surfaceFail("setGlow", `lane must be one of ${SURFACE_GLOW_LANES.join(", ")}`);
+  }
+  if (requestedLane === "elevated") requireSurfacePermission(declared, SURFACE_ELEVATED_PERMISSION, "setGlow");
+  if (demoted) return { demoted: true, ttlMs: null, state: null };
+  const lane = requestedLane === "elevated" && elevatedAllowed ? "elevated" : "active";
   const pulse = params.pulse === true;
-  const ttlMs = optionalTtl(params.ttlMs, "setGlow", MIN_GLOW_TTL_MS, MAX_GLOW_TTL_MS);
-  const priority = pulse ? SURFACE_GLOW_PRIORITY.pulse : SURFACE_GLOW_PRIORITY.steady;
-  const expiresAt = ttlMs === null ? null : at + ttlMs;
-  return { ttlMs, state: { tone: params.tone, pulse, priority, updatedAt: at, expiresAt } };
+  const ttlMs = parseTtl(params.ttlMs, "setGlow", MIN_GLOW_TTL_MS, MAX_GLOW_TTL_MS, DEFAULT_GLOW_TTL_MS);
+  const priority = clampGlowPriority(lane, params.priority, pulse);
+  return { demoted: false, ttlMs, state: { tone: params.tone, pulse, lane, priority, updatedAt: at, expiresAt: at + ttlMs } };
 }
 
 export function parseProgressInput(params, at) {
@@ -156,42 +182,39 @@ export function parseProgressInput(params, at) {
     if (typeof params.durationMs !== "number" || !Number.isFinite(params.durationMs) || params.durationMs <= 0) {
       throw surfaceFail("setProgress", "durationMs must be a positive finite number");
     }
-    return { startedAt: params.startedAt, durationMs: params.durationMs, ...(label ? { label } : {}), updatedAt: at };
+    const remaining = Math.max(MIN_LINE_TTL_MS, Math.min(MAX_LINE_TTL_MS, Math.round(params.startedAt + params.durationMs - at)));
+    const ttlMs = parseTtl(params.ttlMs, "setProgress", MIN_LINE_TTL_MS, MAX_LINE_TTL_MS, remaining);
+    return {
+      ttlMs,
+      state: { startedAt: params.startedAt, durationMs: params.durationMs, ...(label ? { label } : {}), updatedAt: at, expiresAt: at + ttlMs },
+    };
   }
   if (typeof params.value !== "number" || !Number.isFinite(params.value) || params.value < 0 || params.value > 1) {
     throw surfaceFail("setProgress", "value must be a finite number between 0 and 1");
   }
-  return { value: params.value, ...(label ? { label } : {}), updatedAt: at };
+  const ttlMs = parseTtl(params.ttlMs, "setProgress", MIN_LINE_TTL_MS, MAX_LINE_TTL_MS, DEFAULT_PROGRESS_TTL_MS);
+  return { ttlMs, state: { value: params.value, ...(label ? { label } : {}), updatedAt: at, expiresAt: at + ttlMs } };
 }
 
-export function parseHoverCardInput(params, declared, at) {
-  if (!isSurfaceObject(params)) throw surfaceFail("setHoverCard", "params must be an object");
-  const title = requiredText(params.title, "setHoverCard", "title", MAX_TITLE);
-  const subtitle = optionalText(params.subtitle, "setHoverCard", "subtitle", MAX_SUBTITLE) ?? "";
-  const badge = optionalText(params.badge, "setHoverCard", "badge", MAX_BADGE);
-  const chips = parseChips(params.chips, "setHoverCard");
-  if (params.urgent !== undefined && typeof params.urgent !== "boolean") {
-    throw surfaceFail("setHoverCard", "urgent must be a boolean");
+export function parseHoldInput(params, at) {
+  if (params !== undefined && params !== null && !isSurfaceObject(params)) {
+    throw surfaceFail("setHold", "params must be an object");
   }
-  const action = parseAction(params.action, "setHoverCard", "action", declared);
-  const secondaryAction = parseAction(params.secondaryAction, "setHoverCard", "secondaryAction", declared);
-  return {
-    title,
-    subtitle,
-    ...(badge ? { badge } : {}),
-    ...(chips ? { chips } : {}),
-    urgent: params.urgent === true,
-    ...(action ? { action } : {}),
-    ...(secondaryAction ? { secondaryAction } : {}),
-    updatedAt: at,
-  };
+  const reason = optionalText(params?.reason, "setHold", "reason", MAX_REASON);
+  const ttlMs = parseTtl(params?.ttlMs, "setHold", MIN_HOLD_TTL_MS, MAX_HOLD_TTL_MS, DEFAULT_HOLD_TTL_MS);
+  return { ttlMs, state: { ...(reason ? { reason } : {}), updatedAt: at, expiresAt: at + ttlMs } };
 }
 
-export function parseRevealInput(params) {
+export function parseRevealInput(params, { declared = null } = {}) {
   if (params !== undefined && params !== null && !isSurfaceObject(params)) {
     throw surfaceFail("requestReveal", "params must be an object");
   }
   const reason = optionalText(params?.reason, "requestReveal", "reason", MAX_REASON);
+  if (params?.force !== undefined && typeof params.force !== "boolean") {
+    throw surfaceFail("requestReveal", "force must be a boolean");
+  }
+  const force = params?.force === true;
+  if (force) requireSurfacePermission(declared, SURFACE_FORCE_REVEAL_PERMISSION, "requestReveal");
   let holdMs = DEFAULT_HOLD_MS;
   if (params?.holdMs !== undefined && params?.holdMs !== null) {
     if (typeof params.holdMs !== "number" || !Number.isFinite(params.holdMs) || params.holdMs < 0) {
@@ -199,7 +222,7 @@ export function parseRevealInput(params) {
     }
     holdMs = Math.min(MAX_HOLD_MS, Math.round(params.holdMs));
   }
-  return { reason, holdMs };
+  return { reason, holdMs, force };
 }
 
 export function parseClearKinds(params) {
@@ -214,4 +237,18 @@ export function parseClearKinds(params) {
     }
   }
   return params.kinds.length > 0 ? params.kinds : SURFACE_KINDS;
+}
+
+export function parseFeedbackInput(params) {
+  if (!isSurfaceObject(params)) throw surfaceFail("reportFeedback", "params must be an object");
+  const plugin = requiredText(params.plugin, "reportFeedback", "plugin", 120);
+  if (params.kind !== "action" && params.kind !== "dismiss") {
+    throw surfaceFail("reportFeedback", 'kind must be "action" or "dismiss"');
+  }
+  return { plugin, kind: params.kind };
+}
+
+export function parseRestoreInput(params) {
+  if (!isSurfaceObject(params)) throw surfaceFail("restorePlugin", "params must be an object");
+  return { plugin: requiredText(params.plugin, "restorePlugin", "plugin", 120) };
 }

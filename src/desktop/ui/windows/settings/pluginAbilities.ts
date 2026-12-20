@@ -40,10 +40,12 @@ const BY_PERMISSION = new Map<string, readonly PluginAbility[]>([
   ["drag:files", ["dragFiles"]],
   ["biometrics:authenticate", ["biometrics"]],
   ["agents:transcript", ["transcripts"]],
+  ["island:surface-elevated", ["islandSurfaceElevated"]],
+  ["island:surface-force-reveal", ["islandSurfaceForceReveal"]],
 ]);
 
 const READS: readonly PluginAbility[] = ["app", "windows", "screenCapture", "ocr", "pointerGlobal", "pointerRegion", "clipboard", "transcripts", "agents", "approvals", "systemState", "calendar", "todos", "media", "fileShelf"];
-const CONTROLS: readonly PluginAbility[] = ["decideApprovals", "accounts", "biometrics", "promptAgents", "paste", "dragFiles", "apps", "keepAwake", "volume", "brightness", "editTodos", "playback", "submitApprovals", "arrangeWindows", "radios", "typing", "mcpServers"];
+const CONTROLS: readonly PluginAbility[] = ["decideApprovals", "accounts", "biometrics", "promptAgents", "paste", "dragFiles", "apps", "keepAwake", "volume", "brightness", "editTodos", "playback", "submitApprovals", "arrangeWindows", "radios", "typing", "mcpServers", "islandSurfaceElevated", "islandSurfaceForceReveal"];
 
 export function pluginAbilities(inject: PluginInjectList | null | undefined, permissions: readonly string[] | null | undefined): { reads: PluginAbility[]; controls: PluginAbility[] } {
   const found = new Set<PluginAbility>();

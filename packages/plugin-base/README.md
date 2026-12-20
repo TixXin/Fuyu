@@ -73,7 +73,7 @@
 `examples/minimal-app/` 是一个完整的四层最小示例应用，不引用任何浮屿业务代码：
 
 - `services.mjs`：用 `defineService("notes/v1", ...)` 定义带 `list`、`add` 方法和 `added` 事件的服务。
-- `builtins/notes/host.mjs`：内置插件 `notes`，通过 `ctx.rust.call("storage.read" | "storage.write")` 调用外壳存储，并向宿主提供 `notes/v1` 服务。
+- `builtins/notes/host.mjs`：`kind: "essential"` 的内核存储模块 `notes`，通过 `ctx.rust.call("storage.read" | "storage.write")` 调用外壳存储，并向宿主提供 `notes/v1` 服务。
 - `plugins/word-count/`：按标准 `package.json` 清单组织的扩展插件 `@demo/word-count`，声明依赖 `notes/v1` 和插槽 `main.panel/v1`；宿主部分统计字数并在笔记新增时通知窗口，窗口部分往 `main.panel/v1` 插槽注册面板组件。
 - `run.mjs`：启动真实 Node 宿主子进程，对接外壳 JSON-RPC 管道，连接 `"main"` 窗口客户端，加载插件窗口模块、挂载插槽、通过窗口服务调用 `notes/v1`、验证事件推送，最后在 `plugins.yml` 中停用插件并核对插槽与资源清零。
 
@@ -115,13 +115,13 @@ node --test packages/plugin-base/test/minimal-app.test.mjs
    - 内核统计每个插件的近似 CPU、`apply` 耗时、定时器数、监听器数、服务数与窗口文件数；
    - 同一插件在 60 秒时间窗内出错达 5 次即在本轮运行自动停用（`auto-disabled`），撤掉全部副作用且不改写 `plugins.yml`。
 7. **安全模式、热重载、来源校验与二分排查（#50–#53、#59–#61）**
-   - 安全模式 `third-party` 只跑 `essential` 与 `builtin` 插件，`minimal` 只跑 `essential` 插件，被拦下的插件一行代码都不执行；
+   - 安全模式按分层逐档放行：`third-party` 跑 `essential`、`foundation` 与验签 `official` 插件，`foundation` 只跑 `essential` 与 `foundation` 基础插件，`minimal` 只跑 `essential` 插件，被拦下的插件一行代码都不执行；
    - 内置插件名单由 `builtins.json` 决定，`plugins.yml` 不能篡改内置插件身份或代码路径；
    - 市场与手动安装的插件若有 `experimental` 声明则拒绝加载，实际注册了未声明的服务或窗口时在状态中标记 `undeclared`；
    - `host.bisect` 支持在内存中按名单停用一组第三方插件做二分排查，不落盘改写 `plugins.yml`。
 8. **宿主管道、Rust 桥与看管恢复（#23–#39、#58）**
    - 插件打印到 `stdout` 的内容全部重定向到 `stderr`，保证 stdio JSON-RPC 管道干净；
-   - `ctx.rust` 仅对内置插件开放，第三方插件调用立即报 `forbidden`；
+   - `ctx.rust` 仅对 `kind: "essential"` 内核模块（及受控过渡白名单）开放，其余插件调用立即报 `forbidden`；
    - 对端进程退出时，所有等待中的调用立即以 `peer-gone` 失败；
    - Rust `Supervisor` 通过心跳与管道断开检测宿主异常，崩溃后立即重启、连续失败按指数退避，主程序退出时宿主必随之退出。
 9. **窗口连接、插槽与加载器（#39–#45、#54–#56、#62）**

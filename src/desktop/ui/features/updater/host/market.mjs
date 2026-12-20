@@ -12,7 +12,7 @@ import { getMarketPluginDetails } from "./marketDetails.mjs";
 import { createBundleInstaller } from "./marketBundles.mjs";
 import { planRequiredDependencies } from "./marketDependencies.mjs";
 import { fetchVerifiedIndex } from "./marketIndex.mjs";
-import { createMarketInstaller } from "./marketInstall.mjs";
+import { createMarketInstaller, createOfflineBatchInstaller } from "./marketInstall.mjs";
 import { createPrivateMethods } from "./marketPrivateMethods.mjs";
 import { createPrivateStage } from "./marketPrivateStage.mjs";
 import { pickPlugin } from "./marketSourceCatalog.mjs";
@@ -83,6 +83,7 @@ export function createMarketService(options = {}) {
     notifyChanged();
   };
   const manualHandler = createManualPackageHandler({ dataDir, pluginsDir, appVersion, trust, nowFn, announceInstalled });
+  const offlineBatch = createOfflineBatchInstaller({ dataDir, pluginsDir, appVersion, trust, nowFn, announceInstalled });
 
   const installOne = async (params, { announce = true } = {}) => {
     if (!isObject(params) || typeof params.name !== "string" || !params.name || (params.source !== undefined && typeof params.source !== "string")) {
@@ -286,12 +287,11 @@ export function createMarketService(options = {}) {
     },
 
     inspectPackage: (params) => manualHandler.inspectPackage(params),
-
+    inspectPackages: (params) => offlineBatch.inspectPackages(params),
     installMarket: (params) => installOne(params),
-
     installBundle,
-
     installFile: (params) => manualHandler.installFile(params),
+    installFiles: (params) => offlineBatch.installFiles(params),
 
     dismissAutoUpdated: async (params) => {
       if (!isObject(params) || typeof params.at !== "number") throw marketError("bad-params", "dismissAutoUpdated expects { at: number }");
@@ -382,4 +382,4 @@ export function createMarketService(options = {}) {
   };
 }
 
-export { SETTINGS_ONLY_METHODS, SETTINGS_WINDOW, assertSettingsWindow, provideMarketService } from "./marketProvider.mjs";
+export { OFFLINE_IMPORT_METHODS, OFFLINE_IMPORT_WINDOWS, ONBOARDING_WINDOW, SETTINGS_ONLY_METHODS, SETTINGS_WINDOW, assertOfflineImportWindow, assertSettingsWindow, provideMarketService } from "./marketProvider.mjs";

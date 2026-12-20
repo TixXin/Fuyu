@@ -29,6 +29,15 @@ export function apply(ctx) {
 `,
 };
 
+const THIRD_PARTY_SEAM = {
+  "package.json": JSON.stringify({
+    name: "@ann/seam-direct", version: "1.0.0", type: "module", license: "MIT", repository: "github:ann/seam-direct", engines: { fuyu: ">=0.3.18-beta.1" },
+    fuyu: { manifest: 1, displayName: { "zh-CN": "接缝", en: "Seam" }, description: { "zh-CN": "测试", en: "Test" }, icon: "icon.svg", categories: ["utilities"], host: "host.mjs", inject: { optional: ["search.sources"] } },
+  }),
+  "icon.svg": "<svg/>",
+  "host.mjs": "export function apply() {}\n",
+};
+
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), "fuyu-seam-tiers-")));
 after(() => rmSync(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
 
@@ -58,7 +67,10 @@ before(async () => {
   const bridged = join(dir, "packages", "@ann", "bridged");
   mkdirSync(bridged, { recursive: true });
   for (const [file, text] of Object.entries(BRIDGED)) writeFileSync(join(bridged, file), text);
-  appendFileSync(join(dir, "plugins.yml"), '- id: "@ann/bridged"\n  source: market\n');
+  const seamDirect = join(dir, "packages", "@ann", "seam-direct");
+  mkdirSync(seamDirect, { recursive: true });
+  for (const [file, text] of Object.entries(THIRD_PARTY_SEAM)) writeFileSync(join(seamDirect, file), text);
+  appendFileSync(join(dir, "plugins.yml"), '- id: "@ann/bridged"\n  source: market\n- id: "@ann/seam-direct"\n  source: market\n');
   const apps = join(scratch, "apps");
   mkdirSync(apps, { recursive: true });
   if (process.platform === "darwin") mkdirSync(join(apps, "Seam Notepad.app"));
@@ -106,9 +118,11 @@ test("the packed image host puts its button on the screenshot card and answers a
   assert.match(pressed.message, /Set up the image host first/);
 });
 
-test("only the plugins that use a built-in seam leave the worker pool", async () => {
+test("verified official plugins and third-party plugins using a built-in seam stay in main host, while other third-party plugins use the worker pool", async () => {
   await eventually(async () => (await statusOf(`@fuyu/${WORKER_PLUGIN}`))?.state === "running", "the world clock to run");
-  assert.equal(await tierOf(`@fuyu/${WORKER_PLUGIN}`), "worker");
+  await eventually(async () => (await statusOf("@ann/seam-direct"))?.state === "running", "the seam-direct third-party plugin to run");
+  assert.equal(await tierOf(`@fuyu/${WORKER_PLUGIN}`), "main");
+  assert.equal(await tierOf("@ann/seam-direct"), "main");
   for (const name of SEAM_PLUGINS) {
     const status = await statusOf(`@fuyu/${name}`);
     assert.deepEqual([name, status.state, status.tier ?? "main"], [name, "running", "main"]);

@@ -102,7 +102,7 @@ export function apply(ctx) {
 });
 
 test("a built-in plugin calls Rust over stdin and stdout, sees progress, and hears Rust's events", async () => {
-  const { next, send } = launch([], ASKS, [{ id: "asks", kind: "builtin", file: "host.mjs" }]);
+  const { next, send } = launch([], ASKS, [{ id: "asks", kind: "essential", file: "host.mjs" }]);
   const echo = await next((message) => message.method === "app.echo");
   assert.deepEqual(echo.params, { x: 1 });
   send({ method: "progress", params: { id: echo.id, data: "half" } });

@@ -390,15 +390,75 @@ export type MarketErrorReports = {
   lastAt: string | null;
 };
 
+export type MarketMissingDependency = {
+  name: string;
+  range: string;
+  reason: "missing" | "version-mismatch" | "blocked-in-batch";
+  foundVersion: string | null;
+};
+
+export type MarketBatchMissingDependency = {
+  plugin: string;
+  dependency: string;
+  range: string;
+  reason: "missing" | "version-mismatch" | "blocked-in-batch";
+  foundVersion: string | null;
+};
+
+export type MarketOfflinePackageInput = {
+  fileName?: string;
+  base64: string;
+  expectedSha256?: string;
+  trusted?: boolean;
+};
+
+export type MarketInspectedPackageBatchItem =
+  | {
+      index: number;
+      fileName: string;
+      ok: true;
+      id: string;
+      version: string;
+      sha256: string;
+      signature: MarketPackageSignature;
+      confirmation: PluginInstallConfirmation;
+      missingDependencies: MarketMissingDependency[];
+      satisfiedByBatch: string[];
+    }
+  | {
+      index: number;
+      fileName: string;
+      ok: false;
+      code: string;
+      message: string;
+    };
+
+export type MarketInspectedPackageBatch = {
+  items: MarketInspectedPackageBatchItem[];
+  order: string[];
+  missingDependencies: MarketBatchMissingDependency[];
+  duplicates: { id: string; indices: number[] }[];
+  cycles: string[][];
+  canInstallAll: boolean;
+};
+
+export type MarketBatchInstallResult = {
+  installed: (MarketInstallResult & { missingDependencies: MarketMissingDependency[] })[];
+  failed: { index: number; fileName: string; id?: string; code: string; message: string }[];
+  missingDependencies: MarketBatchMissingDependency[];
+};
+
 export type MarketMethods = {
   catalog(): MarketCatalogSnapshot;
   refresh(): MarketCatalogSnapshot;
   details(params: { name: string; locale?: string }): MarketPluginDetails;
   media(params: { url: string }): MarketMedia;
   inspectPackage(params: { base64: string }): MarketInspectedPackage;
+  inspectPackages(params: { files: MarketOfflinePackageInput[] }): MarketInspectedPackageBatch;
   installMarket(params: { name: string; version?: string; source?: string; trusted?: boolean }): MarketInstallResult;
   installBundle(params: { id: string }): MarketBundleInstallResult;
   installFile(params: { base64: string; expectedSha256?: string; trusted?: boolean }): MarketInstallResult;
+  installFiles(params: { files: MarketOfflinePackageInput[]; allowMissingDependencies?: boolean; allowPartial?: boolean }): MarketBatchInstallResult;
   setManualAllowed(params: { allowed: boolean }): { manualAllowed: boolean };
   setEnabled(params: { id: string; enabled: boolean }): { id: string; enabled: boolean };
   uninstall(params: { id: string; removeData?: boolean }): { id: string; removed: true };

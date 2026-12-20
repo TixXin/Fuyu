@@ -10,7 +10,11 @@ use crate::{
 
 pub const NODE_RELEASE: NodeVersion = NodeVersion(26, 13, 1);
 
-pub const NODE_SOURCES: [&str; 3] = ["https://nodejs.org/dist", "https://cdn.npmmirror.com/binaries/node", "https://mirrors.cloud.tencent.com/nodejs-release"];
+pub const NODE_SOURCES: [&str; 3] = [
+    "https://cdn.npmmirror.com/binaries/node",
+    "https://mirrors.cloud.tencent.com/nodejs-release",
+    "https://nodejs.org/dist",
+];
 
 const NODE_ARCHIVES: [(&str, &str, &str); 4] = [
     ("macos", "aarch64", "af6202f5370a3a5209e85dc543758dfd9f44c8726626a236730cd603a67a8559"),
@@ -39,8 +43,8 @@ pub fn official_download(proxy: Option<String>) -> Result<NodeDownload, Download
         sources: NODE_SOURCES.iter().map(|source| (*source).into()).collect(),
         proxy,
         max_bytes: 200 << 20,
-        connect_timeout: Duration::from_secs(15),
-        read_timeout: Duration::from_secs(30),
+        connect_timeout: Duration::from_secs(10),
+        read_timeout: Duration::from_secs(20),
     })
 }
 

@@ -55,6 +55,7 @@ import { useSpaceSwitch } from "./useSpaceSwitch";
 import { useIslandNotice } from "./islandNotice";
 import { islandSideOf, useIslandEdge } from "./useIslandSide";
 import { sideColumnTarget } from "./sideColumn";
+import { notifyIslandManualTuck } from "../../features/plugin-kernel/islandSurfaceDismiss";
 import { IslandRunners } from "./IslandRunners";
 import { islandMarginY } from "./islandForm";
 import { useAutoIslandForm } from "./autoIslandForm";
@@ -332,7 +333,10 @@ export function IslandApp() {
     onMinimize: settings.minimizeAction === "tray" ? minimizeIsland : minimizeToEdge,
     onOpenTranslator: features.translation ? openTranslator : null,
     onOpenSettings: openSettingsFromPanel,
-    onTuck: tuckIsland,
+    onTuck: () => {
+      notifyIslandManualTuck();
+      tuckIsland();
+    },
     onReveal: hoverTucked,
     onPageChange: setPage,
     pageDigitModifiers: settings.pageDigitModifiers,

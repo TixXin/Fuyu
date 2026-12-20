@@ -6,13 +6,14 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 pub const FILE: &str = "safe-mode.json";
-pub const MODES: [&str; 2] = ["third-party", "minimal"];
+pub const MODES: [&str; 3] = ["third-party", "foundation", "minimal"];
 pub const HEALTHY_AFTER: Duration = Duration::from_secs(60);
 const CLOCK_GAP: Duration = Duration::from_secs(5);
 pub(super) const ASKED_TO_RESTART: &str = "asked to restart";
 const HEARTBEAT: &str = "heartbeat";
 const NEVER_READY: &str = "the plugin host was not ready in";
 const THIRD_PARTY_AFTER: u32 = 2;
+const FOUNDATION_AFTER: u32 = 3;
 const MINIMAL_AFTER: u32 = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -45,6 +46,9 @@ pub fn choose(variable: Option<&str>, shift: bool, failures: u32) -> Option<Safe
     }
     if failures >= MINIMAL_AFTER {
         return safe("minimal", Cause::Failures);
+    }
+    if failures >= FOUNDATION_AFTER {
+        return safe("foundation", Cause::Failures);
     }
     if shift {
         return safe("third-party", Cause::Shift);

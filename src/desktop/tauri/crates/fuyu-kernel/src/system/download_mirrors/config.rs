@@ -12,9 +12,9 @@ pub const SITE: &str = "fuyu.tix.xin";
 pub const MIRROR_PREFIXES: [&str; 5] = [
     "https://gh-proxy.org/",
     "https://gh-proxy.com/",
+    "https://hk.gh-proxy.org/",
     "https://ghproxy.net/",
     "https://ghfast.top/",
-    "https://hk.gh-proxy.org/",
 ];
 const GITHUB_HOSTS: [&str; 5] = [
     "github.com",

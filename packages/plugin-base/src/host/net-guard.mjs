@@ -14,7 +14,7 @@ import {
   normalizeFetchRequest,
   serializedToResponse,
 } from "./net-client-req.mjs";
-import { SOURCE } from "./sources-key.mjs";
+import { isVerifiedOfficialOption } from "./tiers.mjs";
 
 const bypassNetStorage = new AsyncLocalStorage();
 
@@ -38,7 +38,7 @@ function rawSocketDeniedError(apiName) {
 
 export const netRestricted = (meta) => Boolean(meta && meta.source !== "builtin" && meta.declared && !meta.official);
 
-export const officialPlugin = (ctx, id) => [...(ctx?.loader?.entries() ?? [])].some((item) => item.options.id === id && item.options[SOURCE]?.official === true);
+export const officialPlugin = (ctx, id) => [...(ctx?.loader?.entries() ?? [])].some((item) => item.options.id === id && isVerifiedOfficialOption(item.options));
 
 export function installNetGuard({
   strictAll = false,

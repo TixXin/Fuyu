@@ -1,4 +1,6 @@
 import { TRANSLATIONS } from "../../../src/desktop/ui/i18n";
+import { PLUGIN_SURFACE_PREFS_KEY, savePluginSurfaceDemotion } from "../../../src/desktop/ui/lib/plugin-surface-prefs/storage";
+import { notifyPluginSurfacePrefsChanged } from "../../../src/desktop/ui/lib/plugin-surface-prefs/usePluginSurfacePrefs";
 import { locale } from "./pluginPageMocks";
 
 interface UpdateCheckTools {
@@ -13,6 +15,7 @@ interface UpdateCheckTools {
 }
 
 export async function checkUpdates({ check, click, press, settle, within, row, rowAction, dialog }: UpdateCheckTools) {
+  const surfaceText = TRANSLATIONS[locale].settings.pluginSurface;
   const updates = within("update", "[data-banner='updates']");
   check(updates?.textContent!.includes(locale === "en" ? "Pomodoro v1.1.0" : "番茄钟 v1.1.0") && row("update", "@fuyu/pomodoro")?.querySelector("[data-note='update']"), "Update: a banner names the update and the row carries it");
   await click(updates!.querySelector("[data-action='update-all']"));
@@ -20,12 +23,34 @@ export async function checkUpdates({ check, click, press, settle, within, row, r
   const bannerModal = document.querySelector<HTMLElement>("[data-install-modal='@fuyu/pomodoro']");
   check(bannerModal, "With one update the banner's button opens the same confirmation as the row");
   await press(bannerModal!, "Escape");
-  await click(row("update", "@fuyu/pomodoro")?.querySelector(".plugin-row__name"));
-  await settle();
-  const pomodoro = dialog("@fuyu/pomodoro")!;
-  check(pomodoro.querySelector("[data-plugin-window-rules='@fuyu/pomodoro']") && pomodoro.querySelector("[data-plugin-surface-prefs='@fuyu/pomodoro']"), "A plugin that opens windows and uses the island surface has its switches");
-  check(!pomodoro.textContent!.includes(TRANSLATIONS[locale].settings.pluginSurface.glowLabel), "Without a notch there is no notch switch");
-  await press(pomodoro, "Escape");
+
+  savePluginSurfaceDemotion("@fuyu/pomodoro", { reason: "consecutive-dismissals", at: 1_700_000_000_000, count: 3 });
+  notifyPluginSurfacePrefsChanged();
+  try {
+    await click(row("update", "@fuyu/pomodoro")?.querySelector(".plugin-row__name"));
+    await settle();
+    const pomodoro = dialog("@fuyu/pomodoro")!;
+    check(pomodoro.querySelector("[data-plugin-window-rules='@fuyu/pomodoro']") && pomodoro.querySelector("[data-plugin-surface-prefs='@fuyu/pomodoro']"), "A plugin that opens windows and uses the island surface has its switches");
+    check(pomodoro.textContent!.includes(surfaceText.holdLabel), "The island surface section includes the independent hold switch");
+    check(!pomodoro.textContent!.includes(surfaceText.glowLabel), "Without a notch there is no notch switch");
+    check(!pomodoro.textContent!.includes(surfaceText.elevatedLabel), "Undeclared elevated toggle stays hidden");
+    check(!pomodoro.textContent!.includes(surfaceText.forceRevealLabel), "Undeclared force-reveal toggle stays hidden");
+    const demotedBox = pomodoro.querySelector("[data-plugin-surface-demoted='@fuyu/pomodoro']");
+    check(demotedBox && demotedBox.textContent!.includes(surfaceText.demotedReason(3)), "Auto-demotion reason is visible in the plugin surface section");
+    await click(demotedBox?.querySelector("[data-action='restore-surface-lane']"));
+    await settle();
+    check(!pomodoro.querySelector("[data-plugin-surface-demoted='@fuyu/pomodoro']"), "Clicking restore clears the auto-demotion notice");
+    const surfaceToggle = pomodoro.querySelector<HTMLInputElement>("[data-plugin-surface-prefs='@fuyu/pomodoro'] input[type='checkbox']");
+    await click(surfaceToggle);
+    await settle();
+    check(!pomodoro.textContent!.includes(surfaceText.elevatedLabel), "Toggling surface does not reveal undeclared elevated switch");
+    check(!pomodoro.textContent!.includes(surfaceText.forceRevealLabel), "Toggling surface does not reveal undeclared force-reveal switch");
+    await press(pomodoro, "Escape");
+  } finally {
+    localStorage.removeItem(PLUGIN_SURFACE_PREFS_KEY);
+    notifyPluginSurfacePrefsChanged();
+  }
+
   await click(rowAction("update", "@fuyu/pomodoro", "update"));
   await settle();
   const updateModal = document.querySelector<HTMLElement>("[data-install-modal='@fuyu/pomodoro']");

@@ -5,9 +5,13 @@ import { betaOf } from "./marketBeta.mjs";
 import { newCapabilities, capabilitiesOf } from "./marketCapabilities.mjs";
 import { planRequiredDependencies } from "./marketDependencies.mjs";
 import { OFFICIAL_SOURCE_ID, originOf, pinIdOf, pinsAfter, sourceIdOfPlugin } from "./marketSourcePins.mjs";
+import { DOWNLOAD_STAGES } from "./marketSources.mjs";
 import { detectTrustChange, marketError, readInstalledPackages, resolvePinnedAuthor } from "./marketStore.mjs";
 
+export { createOfflineBatchInstaller, MAX_OFFLINE_BATCH_FILES, MAX_OFFLINE_BATCH_TOTAL_BYTES, MAX_OFFLINE_PACKAGE_BYTES } from "./marketOfflineBatch.mjs";
+
 export const PACKAGE_TIMEOUT_MS = 120 * 1000;
+export const PACKAGE_STALL_TIMEOUT_MS = 15 * 1000;
 export const PROGRESS_EVERY_MS = 100;
 
 function progressReporter(onProgress, steps, now) {
@@ -48,14 +52,14 @@ export function createMarketInstaller({ pluginsDir, appVersion, platform, downlo
       const label = `${step.pluginEntry.name}@${step.versionEntry.version}`;
       const onBytes = report ? (received) => report(index, "download", received, received === 0) : undefined;
       const buf = await downloader.run(step.versionEntry.url, async (source) => {
-        const res = await source.get(step.versionEntry.url, { timeoutMs: PACKAGE_TIMEOUT_MS, as: "bytes", onProgress: onBytes });
+        const res = await source.get(step.versionEntry.url, { timeoutMs: PACKAGE_TIMEOUT_MS, stallTimeoutMs: PACKAGE_STALL_TIMEOUT_MS, as: "bytes", onProgress: onBytes });
         if (res.missing) throw marketError("network", "answered 404");
         const sha256 = sha256Hex(res.bytes);
         if (typeof step.versionEntry.sha256 !== "string" || sha256 !== step.versionEntry.sha256.toLowerCase()) {
           throw marketError("bad-sha256", `Package SHA-256 mismatch: expected ${step.versionEntry.sha256}, got ${sha256}`);
         }
         return res.bytes;
-      }, label);
+      }, label, { stage: DOWNLOAD_STAGES.PACKAGE });
       report?.(index, "download", buf.length);
       downloaded.push({ ...step, buf });
     }
