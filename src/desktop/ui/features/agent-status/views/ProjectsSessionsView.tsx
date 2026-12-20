@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { FolderOpen } from "lucide-react";
 import { useTranslation } from "../../../i18n";
+import { useUiSkin } from "../../../lib/theme/useWindowSkin";
+import { onyxCardState } from "./onyxSessionState";
 import {
   effectClasses,
   SessionActivityStrip,
@@ -12,6 +14,7 @@ import {
 } from "./SessionItemBits";
 import type { SessionViewItem, SessionViewProps } from "./types";
 import "./ProjectsSessionsView.css";
+import "./OnyxViews.css";
 
 type ProjectFilter = "all" | "active";
 
@@ -39,6 +42,7 @@ export function ProjectsSessionsView({
   onContextMenu,
 }: SessionViewProps) {
   const t = useTranslation();
+  const onyx = useUiSkin() === "onyx";
   const text = t.agent.sessions;
   const viewText = text.views;
   const [filter, setFilter] = useState<ProjectFilter>("all");
@@ -155,7 +159,12 @@ export function ProjectsSessionsView({
                   </button>
                 );
                 return (
-                  <li key={item.key} data-session-key={item.key} className={`agent-projects__item${isLast ? " agent-projects__item--last" : ""}`}>
+                  <li
+                    key={item.key}
+                    data-session-key={item.key}
+                    data-onyx-state={onyx ? onyxCardState(item.session, item.light) : undefined}
+                    className={`agent-projects__item${isLast ? " agent-projects__item--last" : ""}`}
+                  >
                     <SessionHoverWrap item={item}>{button}</SessionHoverWrap>
                     {item.subagents}
                     {item.menu}
