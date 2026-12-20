@@ -89,6 +89,27 @@ objc2::define_class!(
     }
 );
 
+objc2::define_class!(
+    #[unsafe(super(RawPreviewPanel, objc2_app_kit::NSPanel, objc2_app_kit::NSWindow, objc2_app_kit::NSResponder, objc2_foundation::NSObject))]
+    #[name = "FuyuHoveredPreviewPanel"]
+    struct HoveredPreviewPanel;
+
+    unsafe impl NSObjectProtocol for HoveredPreviewPanel {}
+
+    impl HoveredPreviewPanel {
+        #[unsafe(method(isKeyWindow))]
+        fn is_key_window(&self) -> bool {
+            let real: bool = unsafe { objc2::msg_send![super(self), isKeyWindow] };
+            real || has_hover_key_look(std::ptr::from_ref(self) as usize)
+        }
+
+        #[unsafe(method(fuyuHasRealKey))]
+        fn has_real_key(&self) -> bool {
+            unsafe { objc2::msg_send![super(self), isKeyWindow] }
+        }
+    }
+);
+
 const LEVELS_ABOVE_MENU_BAR: i64 = 3;
 const OVERLAY_ABOVE_ISLAND: i64 = 1;
 const STARTUP_WAKE_STEP: std::time::Duration = std::time::Duration::from_millis(1500);
@@ -116,7 +137,8 @@ pub(crate) fn make_overlay_panel(window: &WebviewWindow) -> Result<u32, String> 
 const POPUP_ABOVE_ISLAND: i64 = 1;
 
 pub(crate) fn make_popup_panel(window: &WebviewWindow) -> Result<(), String> {
-    float_above_island(window, window.to_panel::<PopupPanel>().map_err(|error| error.to_string())?)
+    let panel = window.to_panel::<PopupPanel>().map_err(|error| error.to_string())?;
+    float_above_island(window, &panel)
 }
 
 pub(crate) fn make_side_dock_panel(window: &WebviewWindow) -> Result<(), String> {
@@ -142,7 +164,14 @@ pub(crate) fn make_side_dock_panel(window: &WebviewWindow) -> Result<(), String>
 
 pub(crate) fn make_preview_panel(window: &WebviewWindow) -> Result<(), String> {
     super::preview_panel::reset_can_become_key();
-    float_above_island(window, window.to_panel::<PreviewPanel>().map_err(|error| error.to_string())?)
+    let panel = window.to_panel::<PreviewPanel>().map_err(|error| error.to_string())?;
+    float_above_island(window, &panel)?;
+    panel.as_panel().setAcceptsMouseMovedEvents(true);
+    if let Err(error) = look_preview_key_while_hovered(panel.as_panel(), window.label()) {
+        eprintln!("{error}");
+    }
+    super::top_space::allow_background_cursor();
+    Ok(())
 }
 
 pub(crate) fn configure_plugin_panel(
@@ -205,7 +234,7 @@ pub(crate) fn set_window_opacity(window: &WebviewWindow, opacity: f64) {
     }
 }
 
-fn float_above_island(window: &WebviewWindow, panel: PanelHandle<tauri::Wry>) -> Result<(), String> {
+fn float_above_island(window: &WebviewWindow, panel: &PanelHandle<tauri::Wry>) -> Result<(), String> {
     panel.set_level(PanelLevel::MainMenu.value() + LEVELS_ABOVE_MENU_BAR + POPUP_ABOVE_ISLAND);
     panel.set_hides_on_deactivate(false);
     panel.set_collection_behavior(
@@ -296,10 +325,13 @@ fn keep_startup_webview_awake(window: WebviewWindow) {
     });
 }
 
-fn look_key_while_hovered(panel: &objc2_app_kit::NSPanel, label: &str) -> Result<(), String> {
+fn swap_panel_class(
+    panel: &objc2_app_kit::NSPanel,
+    label: &str,
+    from: &objc2::runtime::AnyClass,
+    to: &objc2::runtime::AnyClass,
+) -> Result<(), String> {
     let object: &objc2::runtime::AnyObject = panel.as_ref();
-    let from = <RawIslandPanel as objc2::ClassType>::class();
-    let to = <HoveredIslandPanel as objc2::ClassType>::class();
     if !std::ptr::eq(object.class(), from) {
         return Err(format!("The {label} panel is a {}, so hover styles will need a click.", object.class().name().to_string_lossy()));
     }
@@ -308,6 +340,58 @@ fn look_key_while_hovered(panel: &objc2_app_kit::NSPanel, label: &str) -> Result
     }
     unsafe { objc2::runtime::AnyObject::set_class(object, to) };
     Ok(())
+}
+
+fn look_key_while_hovered(panel: &objc2_app_kit::NSPanel, label: &str) -> Result<(), String> {
+    swap_panel_class(
+        panel,
+        label,
+        <RawIslandPanel as objc2::ClassType>::class(),
+        <HoveredIslandPanel as objc2::ClassType>::class(),
+    )
+}
+
+fn look_preview_key_while_hovered(panel: &objc2_app_kit::NSPanel, label: &str) -> Result<(), String> {
+    swap_panel_class(
+        panel,
+        label,
+        <RawPreviewPanel as objc2::ClassType>::class(),
+        <HoveredPreviewPanel as objc2::ClassType>::class(),
+    )
+}
+
+fn panel_has_real_key(window: &objc2_app_kit::NSPanel) -> bool {
+    let hovered: bool = unsafe { objc2::msg_send![window, respondsToSelector: objc2::sel!(fuyuHasRealKey)] };
+    if hovered {
+        unsafe { objc2::msg_send![window, fuyuHasRealKey] }
+    } else {
+        window.isKeyWindow()
+    }
+}
+
+fn post_become_key_if_not_real_key(window: &objc2_app_kit::NSPanel) {
+    if panel_has_real_key(window) {
+        return;
+    }
+    let center = objc2_foundation::NSNotificationCenter::defaultCenter();
+    unsafe { center.postNotificationName_object(objc2_app_kit::NSWindowDidBecomeKeyNotification, Some(window)) };
+}
+
+pub(crate) fn enable_hover_key_look_now<R: tauri::Runtime>(app: &tauri::AppHandle<R>, label: &str) {
+    let Ok(panel) = app.get_webview_panel(label) else {
+        return;
+    };
+    let window = panel.as_panel();
+    window.setAcceptsMouseMovedEvents(true);
+    swap_hover_key_look(panel_key(window), true);
+    post_become_key_if_not_real_key(window);
+}
+
+pub(crate) fn clear_hover_key_look_now<R: tauri::Runtime>(app: &tauri::AppHandle<R>, label: &str) {
+    let Ok(panel) = app.get_webview_panel(label) else {
+        return;
+    };
+    swap_hover_key_look(panel_key(panel.as_panel()), false);
 }
 
 pub(crate) fn set_hover_key_look<R: tauri::Runtime>(app: &tauri::AppHandle<R>, label: &str, on: bool) {
@@ -320,11 +404,7 @@ pub(crate) fn set_hover_key_look<R: tauri::Runtime>(app: &tauri::AppHandle<R>, l
         if swap_hover_key_look(panel_key(panel.as_panel()), on) == on || !on {
             return;
         }
-        if island_has_real_key(&handle, &label) {
-            return;
-        }
-        let center = objc2_foundation::NSNotificationCenter::defaultCenter();
-        unsafe { center.postNotificationName_object(objc2_app_kit::NSWindowDidBecomeKeyNotification, Some(panel.as_panel())) };
+        post_become_key_if_not_real_key(panel.as_panel());
     });
 }
 
@@ -332,13 +412,7 @@ pub(crate) fn island_has_real_key<R: tauri::Runtime>(app: &tauri::AppHandle<R>, 
     let Ok(panel) = app.get_webview_panel(label) else {
         return false;
     };
-    let window = panel.as_panel();
-    let hovered: bool = unsafe { objc2::msg_send![window, respondsToSelector: objc2::sel!(fuyuHasRealKey)] };
-    if hovered {
-        unsafe { objc2::msg_send![window, fuyuHasRealKey] }
-    } else {
-        window.isKeyWindow()
-    }
+    panel_has_real_key(panel.as_panel())
 }
 
 pub(crate) fn refresh_top_space(window: &WebviewWindow) {
@@ -429,5 +503,26 @@ pub(crate) fn order_panel_front<R: tauri::Runtime>(app: &tauri::AppHandle<R>, la
 pub(crate) fn order_panel_back<R: tauri::Runtime>(app: &tauri::AppHandle<R>, label: &str) {
     if let Ok(panel) = app.get_webview_panel(label) {
         panel.as_panel().orderBack(None);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{has_hover_key_look, swap_hover_key_look};
+
+    #[test]
+    fn hover_key_look_tracks_panels_independently() {
+        let island = 0x1001;
+        let preview = 0x2002;
+        assert!(!swap_hover_key_look(island, true));
+        assert!(!swap_hover_key_look(preview, true));
+        assert!(has_hover_key_look(island));
+        assert!(has_hover_key_look(preview));
+        assert!(swap_hover_key_look(preview, true));
+        assert!(swap_hover_key_look(preview, false));
+        assert!(!has_hover_key_look(preview));
+        assert!(has_hover_key_look(island));
+        assert!(swap_hover_key_look(island, false));
+        assert!(!has_hover_key_look(island));
     }
 }
