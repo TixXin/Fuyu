@@ -13,7 +13,7 @@ Builds, signs and publishes the version already set by pnpm release:version.
                          (on a Mac this also happens by itself once GitHub has no runner)
   --no-prebuild          build again instead of reusing the release PR's prebuild
   --no-smoke-test        skip the installer smoke test
-  --no-issue-comments    do not comment on the shipped issues
+  --no-issue-comments    do not comment on or close the shipped issues
   --no-share-image       do not render or push the share image
   --no-site              do not publish the notes to the website
   -h, --help             print this and exit`;
