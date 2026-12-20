@@ -59,14 +59,12 @@ function compareEntries(a, b) {
 export function createSlots(definitions = {}) {
   const rules = new Map(Object.entries(definitions).map(([name, rule]) => [name, checkRule(name, rule)]));
   const stacks = new Map();
-  const reserved = new Map();
   const views = new Map();
   const listeners = new Set();
   let off = new Set();
   let seq = 0;
 
   const viewKey = (name, group) => (group === undefined ? name : `${name}\n${group}`);
-  const reserveKey = (name, id, owner) => `${name}\0${owner}\0${id}`;
 
   const view = (name, group) => {
     const key = viewKey(name, group);
@@ -101,13 +99,6 @@ export function createSlots(definitions = {}) {
       rules.set(name, checkRule(name, rule));
       changed(name, null);
     },
-    reserve(name, id, owner = BUILTIN) {
-      if (!rules.has(name)) throw new SlotError("no-slot", `there is no slot ${name}`);
-      if (typeof owner !== "string" || !owner) throw new SlotError("bad-item", `an item in ${name} needs an owner`);
-      if (typeof id !== "string" || !id) throw new SlotError("bad-item", `an item in ${name} needs an id`);
-      const key = reserveKey(name, id, owner);
-      if (!reserved.has(key)) reserved.set(key, ++seq);
-    },
     add(name, item, owner = BUILTIN, { external = owner !== BUILTIN, experimental = [], permissions = [] } = {}) {
       const rule = rules.get(name);
       if (!rule) throw new SlotError("no-slot", `there is no slot ${name}`);
@@ -141,13 +132,12 @@ export function createSlots(definitions = {}) {
       const own = stack.findIndex((other) => other.owner === owner);
       const prev = own >= 0 ? stack[own] : null;
       const nextSeq = ++seq;
-      const reservedRank = external ? undefined : reserved.get(reserveKey(name, item.id, owner));
       const entry = {
         ...item,
         order: explicitOrder(item),
         owner,
         seq: nextSeq,
-        rankSeq: prev ? prev.rankSeq : (reservedRank ?? nextSeq),
+        rankSeq: prev ? prev.rankSeq : nextSeq,
         external: Boolean(external),
         permissions: granted,
       };
