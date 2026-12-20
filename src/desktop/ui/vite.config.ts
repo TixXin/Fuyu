@@ -1,6 +1,7 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { fontScaleCssPlugin } from "../../../scripts/vite/font-scale.mjs";
+import { createLeafChunker } from "../../../scripts/vite/leaf-chunks.mjs";
 import { releaseDatesPlugin } from "../../../scripts/vite/release-dates.mjs";
 import { createWatchIgnored } from "../../../scripts/vite/watch-ignored.mjs";
 
@@ -59,6 +60,7 @@ function stripDevI18nPlugin() {
 
 // @ts-expect-error process is a nodejs global
 const host = process.env.TAURI_DEV_HOST;
+const leafChunkFor = createLeafChunker();
 
 export default defineConfig(async () => ({
   plugins: [desktopEntryPlugin(), stripDevI18nPlugin(), fontScaleCssPlugin(), react(), releaseDatesPlugin()],
@@ -83,7 +85,7 @@ export default defineConfig(async () => ({
           ) {
             return "i18n-core";
           }
-          return undefined;
+          return leafChunkFor(clean);
         },
       },
     },
