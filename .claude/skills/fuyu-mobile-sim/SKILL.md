@@ -30,7 +30,7 @@ description: ALWAYS invoke BEFORE running, installing, screenshotting or clickin
 2. 面板用 `launch` 装这个 `.app`，再 `screenshot` / `inspect` / `tap`。深链用 `open_url`，App 的 scheme 是 `fuyu`（例：`fuyu:///?demo=found`）。
 3. 坑：
    - 编译报没有 iOS 运行时：跑 `xcodebuild -downloadPlatform iOS`。
-   - Xcode 27.0 编不过 `expo-dev-launcher`（它用了 27.1 SDK 才有的 API）。现状和绕法看 `docs/tasks/E/E113.6.md`「交接」，不要在 `node_modules` 里再改一份：重装依赖就丢，别的会话也不知道。
+   - Xcode 27.0 编不过 `expo-dev-launcher`（它用了 27.1 SDK 才有的 API）。现状和绕法看 `docs/tasks/0-archive/E/E113.6.md`「交接」，不要在 `node_modules` 里再改一份：重装依赖就丢，别的会话也不知道。
 
 ## 安卓（winrel）
 
