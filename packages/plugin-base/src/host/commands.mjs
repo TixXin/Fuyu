@@ -47,9 +47,9 @@ function normalizeWhen(when) {
 
 function hasSelectionPermission(entry) {
   const meta = entry?.options?.[SOURCE];
-  if (!entry || !meta || meta.source === "builtin") return true;
-  const perms = Array.isArray(meta.declared?.permissions) ? meta.declared.permissions : Array.isArray(meta.permissions) ? meta.permissions : [];
-  return perms.includes("selection:read");
+  if (!entry || !meta) return true;
+  const perms = meta.declared?.permissions ?? meta.permissions ?? entry.options?.permissions ?? [];
+  return Array.isArray(perms) && perms.includes("selection:read");
 }
 
 export class Commands {

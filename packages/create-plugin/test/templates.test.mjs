@@ -70,16 +70,21 @@ export function apply(ctx) {
 
 test("built search-source and clipboard-action plugins register into the seams once those are there", async () => {
   const data = tempDir("seams");
-  mkdirSync(data, { recursive: true });
-  writeFileSync(join(data, "seams-stub.mjs"), SEAMS_STUB);
-  const lines = ["- id: seams-stub\n  name: ./seams-stub.mjs"];
+  const app = join(data, "app");
+  mkdirSync(join(app, "seams-stub"), { recursive: true });
+  writeFileSync(
+    join(app, "builtins.json"),
+    JSON.stringify({ format: 1, plugins: [{ id: "seams-stub", kind: "builtin", root: "seams-stub", host: "host.mjs", provides: [] }] }),
+  );
+  writeFileSync(join(app, "seams-stub", "host.mjs"), SEAMS_STUB);
+  const lines = [];
   for (const template of ["search-source", "clipboard-action"]) {
     const { options } = generate({ name: `seam-${template}`, template });
     const built = await build(options.dir, { outDir: join(options.dir, "build", "package") });
     lines.push(`- id: ${template}\n  source: dev\n  path: ${JSON.stringify(built.outDir)}`);
   }
   writeFileSync(join(data, "plugins.yml"), `${lines.join("\n")}\n`);
-  const host = await startHost({ dir: data });
+  const host = await startHost({ dir: data, builtins: app });
   cleanup.push(() => host.stop());
   await host.settle();
   for (const id of ["search-source", "clipboard-action"]) assert.equal(host.status().find((entry) => entry.id === id)?.state, "running", JSON.stringify(host.status(), null, 2));

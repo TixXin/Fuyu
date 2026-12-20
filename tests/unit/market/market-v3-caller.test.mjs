@@ -165,7 +165,7 @@ test("plugin code running in the settings window gets its own plugin identity vi
         format: 1,
         plugins: [
           { id: "updater", kind: "essential", root: "updater", host: "host/index.mjs", background: [], provides: ["market/v1"] },
-          { id: "timer", kind: "builtin", root: "timer", host: "host/index.mjs", background: [], provides: ["timers/v1"] },
+          { id: "timer", kind: "builtin", root: "timer", host: "host/index.mjs", background: [], provides: ["timers/v1", "reminders/v1"] },
         ],
       }),
     );

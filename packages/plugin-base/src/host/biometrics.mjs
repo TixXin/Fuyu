@@ -30,7 +30,7 @@ function ownerOf(method, caller, pluginOf) {
   }
   const info = pluginOf(caller.plugin);
   if (info?.restricted) throw restrictedError(method);
-  const declared = Boolean(info?.builtin || (Array.isArray(info?.permissions) && info.permissions.includes(PERMISSION)));
+  const declared = Boolean(Array.isArray(info?.permissions) && info.permissions.includes(PERMISSION));
   return { plugin: caller.plugin, info, declared };
 }
 

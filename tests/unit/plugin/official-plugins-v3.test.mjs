@@ -70,7 +70,7 @@ test("all 8 official v3 plugins pass check, pack, review, slot theme checks, and
     if (market) assert.ok(!market.ok && market.errors.some((item) => item.path === "fuyu.experimental"), `${expectedId} uses ${EXPERIMENTAL[slug]} and stays out of the market until it leaves experimental`);
     const checkResult = await check(dir, { official: true, allowExperimental: experimental });
     assert.deepEqual(checkResult.errors.map((item) => item.code), expectedCheckErrors(dir), `${expectedId} check errors: ${JSON.stringify(checkResult.errors)}`);
-    if (slug === "launcher" || slug === "system-monitor" || slug === "file-search" || slug === "external-storage") {
+    if (slug === "launcher" || slug === "system-monitor" || slug === "file-search" || slug === "external-storage" || slug === "selection-ask") {
       assert.ok(
         checkResult.warnings.every((item) => item.code === "review:sensitive"),
         `${expectedId} check warnings must only contain review:sensitive notices, got ${JSON.stringify(checkResult.warnings)}`,
