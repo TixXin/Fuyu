@@ -21,7 +21,7 @@
     inset 0 1px 0 0 color-mix(in srgb, var(--notice-pulse-stroke) 92%, transparent),
     inset 0 -1px 0 0 color-mix(in srgb, var(--notice-pulse-stroke) 92%, transparent),
     inset 0 0 14px color-mix(in srgb, var(--notice-pulse-stroke) 32%, transparent);
-  animation: islandNoticeEdgeFlash var(--motion-slow) var(--motion-ease-out) 2 backwards;
+  animation: islandNoticeEdgeFlash var(--motion-slow) var(--motion-ease-out) 2 both;
 }
 
 .island-notice-pulse__wave {
@@ -46,7 +46,7 @@
     color-mix(in srgb, var(--notice-pulse-stroke) 90%, transparent) 55%,
     transparent 100%
   );
-  animation: islandNoticeWaveSweep var(--motion-slow) var(--motion-ease-out) 2 backwards;
+  animation: islandNoticeWaveSweep var(--motion-slow) var(--motion-ease-out) 2 both;
 }
 
 .island-notice-pulse__wave::before {
