@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.4.2
+
+- 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题。
+
+- Fixed startup failures on older Fuyu versions caused by statically importing newer host service exports.
+
 ## 1.4.1
 
 - 保存倒数日与设置时改为经临时文件原子替换写入 `countdown.json`；写入失败时回滚内存变更并将错误返回给界面展示，不再静默吞掉错误。

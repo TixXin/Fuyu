@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/todo-ring",
-  "version": "1.1.4",
+  "version": "1.1.5",
   "type": "module",
   "description": "A ring shows how much of today's to-do list is done, with what's next listed beside it.",
   "keywords": [
@@ -19,7 +19,7 @@
   "license": "MIT",
   "repository": "https://github.com/TixXin/fuyu",
   "engines": {
-    "fuyu": ">=0.3.10"
+    "fuyu": ">=0.3.11"
   },
   "scripts": {
     "dev": "node ../../../../scripts/plugins-v3/dev-official.mjs todo-ring",

@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.3.3
+
+- 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题。
+
+- Fixed startup failures on older Fuyu versions caused by statically importing newer host service exports.
+
 ## 1.3.2
 
 - 不在收起条显示时，世界时钟的收起条组件不再走秒计时。
