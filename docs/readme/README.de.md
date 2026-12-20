@@ -6,7 +6,7 @@
 
   <p><b>Eine Insel, die das Chaos auf deinem Desktop einsammelt</b></p>
 
-  <p>Diese eine App reicht: Die Werkzeuge für jeden Tag (Aufgaben, Zwischenablage, Nachrichten aus Telegram, Discord, WhatsApp und mehr, Übersetzung, Musik und der Status deiner KI-Agenten) stecken in einer kleinen Insel oben am Bildschirm, und wenn im Hintergrund etwas passiert, meldet sie sich bei dir. Für Windows und macOS, kostenlos und Open Source.</p>
+  <p>Diese eine App reicht: Die Werkzeuge für jeden Tag (Aufgaben, Zwischenablage, Nachrichten aus Telegram, Discord, WhatsApp und mehr, Übersetzung, Musik und der Status deiner KI-Agenten) stecken in einer kleinen Insel oben am Bildschirm, und wenn im Hintergrund etwas passiert, meldet sie sich bei dir. Für Windows und macOS, mit einer Begleit-App für iPhone und Android, kostenlos und Open Source.</p>
 
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-windows.svg" alt="Für Windows herunterladen (x64)" width="156" height="38"></a>
@@ -117,7 +117,7 @@ Fuyu (浮屿, „schwebende Insel“) ist eine leichte, rahmenlose Insel, die im
 
 <details>
 <summary><b>06 · KI-Agenten</b></summary>
-<p>Unterstützt 21 KI-Agenten darunter Claude Code, Codex, Cursor, WorkBuddy, Antigravity, TRAE, Qwen Code, Kimi Code und Copilot CLI: Sitzungsstatus und Kontingent auf der Insel sehen, Freigaben direkt erteilen, per Klick zum Fenster wechseln, SSH-Hosts überwachen und unterwegs Benachrichtigungen über Telegram, Discord, Feishu oder Bark erhalten.</p>
+<p>Unterstützt 21 KI-Agenten darunter Claude Code, Codex, Cursor, WorkBuddy, Antigravity, TRAE, Qwen Code, Kimi Code und Copilot CLI: Sitzungsstatus und Kontingent auf der Insel sehen, Freigaben direkt erteilen, per Klick zum Fenster wechseln, SSH-Hosts überwachen und unterwegs in der Fuyu-App auf dem Smartphone weiter mitlesen und genehmigen (siehe Punkt 12 unten) oder Benachrichtigungen über Telegram, Discord, Feishu oder Bark erhalten.</p>
 <p><a href="https://fuyu.ing/#agent"><img src="../assets/readme/agents-en.webp" alt="Eine Freigabeanfrage von Claude Code in der Insel: der Befehl, den es ausführen will, und die Knöpfe Ablehnen und Erlauben" width="800" height="450"></a></p>
 </details>
 
@@ -146,7 +146,12 @@ Fuyu (浮屿, „schwebende Insel“) ist eine leichte, rahmenlose Insel, die im
 <p>Erweitere die Insel über den Plugin-Marktplatz (aus dem Quellcode gebaut mit Versionsprüfung), wähle fertige Themes und synchronisiere Daten Ende-zu-Ende-verschlüsselt per freigegebenem Ordner oder WebDAV.</p>
 </details>
 
-Aussehen, Größe, Einklappverhalten, Tastenkürzel und jede einzelne Funktion stellst du im Einstellungsfenster ein, und die App aktualisiert sich selbst. Deine Daten bleiben standardmäßig auf deinem Rechner.
+<details>
+<summary><b>12 · Smartphone-App</b></summary>
+<p>Verfolge die KI-Agenten deines Rechners auf dem iPhone oder Android-Smartphone: Fortschritt ansehen, Anfragen genehmigen oder ablehnen, Rückfragen beantworten und antworten. Die App zeigt außerdem Zwischenablage, Aufgaben, die laufende Musik, Lautstärke und den Bildschirm des Rechners. Installiere auf dem Rechner das Plugin „Phone remote“ und scanne den Code zum Koppeln; die Verbindung zwischen Smartphone und Rechner ist Ende-zu-Ende-verschlüsselt. Diese Version funktioniert im selben WLAN (unterwegs brauchst du ein eigenes Relay) und hat noch keine Hinweise auf dem Sperrbildschirm; ohne Rechner in der Nähe tippst du auf dem ersten Bildschirm auf „Try interactive demo“. Holen: <a href="https://apps.apple.com/app/id6848802657">App Store</a> · <a href="https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0">Android-APK</a></p>
+</details>
+
+Aussehen, Größe, Einklappverhalten, Tastenkürzel und jede einzelne Funktion stellst du im Einstellungsfenster ein, und die App aktualisiert sich selbst. Wenn die Insel nicht ständig auf dem Bildschirm sein soll, schalte sie in den Einstellungen aus; Hinweise und Hintergrundfunktionen laufen weiter. Deine Daten bleiben standardmäßig auf deinem Rechner.
 
 ## Ressourcenverbrauch
 
@@ -165,12 +170,13 @@ Wie gemessen wurde und alle Daten: [idle-usage.md](../investigations/performance
 1. **Herunterladen und installieren**: Lade den Installer unter [Releases](https://github.com/TixXin/fuyu/releases/latest) herunter.
    - **Windows**: Lade die `_x64-setup.exe` herunter. Die Installer sind nicht codesigniert; wenn SmartScreen eine Warnung zeigt, wähle „Weitere Informationen → Trotzdem ausführen“.
    - **Windows, portabel**: Lieber nicht installieren? Lade die `_x64-portable.zip` herunter, entpacke sie an einen beschreibbaren Ort (ein anderes Laufwerk, einen USB-Stick) und starte `fuyu.exe` per Doppelklick; die Daten liegen im Ordner `data` daneben. Die portable Version aktualisiert sich nicht selbst; siehe den Abschnitt „便携模式“ (portabler Modus) in [data-home.md](../features/data-home.md) (auf Chinesisch).
-   - **macOS**: Lade in der [Release-Liste](https://github.com/TixXin/fuyu/releases) die `_aarch64.dmg` der neuesten Version herunter, die eine hat (fehlt sie bei der letzten stabilen Version, findest du sie bei der Testversion darüber), und zieh Fuyu in den Ordner Programme. Beim ersten Start genügt ein Klick auf „Öffnen“. Version 0.3.17 und ältere sind nicht von Apple notarisiert: Öffne dafür Systemeinstellungen → Datenschutz & Sicherheit und klick auf „Dennoch öffnen“; die einzelnen Schritte stehen in der [Installationsanleitung für den Mac](https://fuyu.ing/#mac-install).
+   - **macOS**: Lade die `_aarch64.dmg` herunter, zieh Fuyu in den Ordner Programme und klick beim ersten Start auf „Öffnen“. Die einzelnen Schritte stehen in der [Installationsanleitung für den Mac](https://fuyu.ing/#mac-install).
+   - **Smartphone-App** (optional): Auf dem iPhone installierst du sie aus dem [App Store](https://apps.apple.com/app/id6848802657); unter Android lädst du die APK von der [Release-Seite der App](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0) und erlaubst die Installation unbekannter Apps, wenn Android fragt. Installiere danach auf dem Rechner unter Einstellungen → Plugin-Marktplatz das Plugin „Phone remote“ und scanne den Code mit dem Smartphone.
 2. **Insel aufklappen**: Fahr mit dem Mauszeiger über die Insel oben am Bildschirm, um sie aufzuklappen; das Zahnrad oder das Symbol im Infobereich der Taskleiste (auf dem Mac das Symbol in der Menüleiste) öffnet die Einstellungen. Auf dem Mac führt dich die Einführung durch die nötigen Systemberechtigungen.
 3. **Funktionsdokumentation**: Wie du E-Mail, Übersetzung, KI-Agenten, Synchronisierung und mehr einrichtest, steht in den jeweiligen Anleitungen: [E-Mail](../features/mail.md), [KI-Agenten](../features/agent-status-hooks.md), [Zwischenablage](../features/clipboard.md), [Musik und Liedtexte](../features/music-and-lyrics.md), [Screenshots und Bildschirmaufnahmen](../features/screenshot.md), [geräteübergreifende Synchronisierung](../features/sync.md), [Systemhinweise](../features/system-alerts.md), [Spracheingabe](../features/voice-input.md) und [Handy-Benachrichtigungen](../features/cc-connect.md) (auf Chinesisch).
 
 > [!NOTE]
-> Läuft unter Windows 10 / 11 und macOS 15 oder neuer (Apple Silicon). Auf dem Mac gibt es ein paar Unterschiede zu Windows: QQ und WeChat zeigen nur die Zahl der ungelesenen Nachrichten, nicht deren Inhalt, und Mediensteuerung und Helligkeit nutzen private Systemschnittstellen. In [platforms.md](../architecture/platforms.md) steht der Stand jeder Funktion auf beiden Plattformen (auf Chinesisch).
+> Die Desktop-App läuft unter Windows 10 / 11 und macOS 15 oder neuer (Apple Silicon), die Smartphone-App auf dem iPhone und unter Android 7.0 oder neuer. Auf dem Mac gibt es ein paar Unterschiede zu Windows: QQ und WeChat zeigen nur die Zahl der ungelesenen Nachrichten, nicht deren Inhalt, und Mediensteuerung und Helligkeit nutzen private Systemschnittstellen. In [platforms.md](../architecture/platforms.md) steht der Stand jeder Funktion auf beiden Plattformen (auf Chinesisch).
 
 ## Plugins
 
