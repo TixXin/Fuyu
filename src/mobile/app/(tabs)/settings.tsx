@@ -125,8 +125,8 @@ export default function SettingsScreen() {
               <SettingsRow
                 icon="bell"
                 title={t("pushTitle")}
-                subtitle={snap.demo ? t("demoNotAvailable") : t("pushEntryHint")}
-                onPress={() => (snap.demo ? demoBlocked() : router.push("/notifications"))}
+                subtitle={snap.demo ? t("livePreviewTitle") : t("pushEntryHint")}
+                onPress={() => router.push("/notifications")}
               />
             </>
           ) : null}

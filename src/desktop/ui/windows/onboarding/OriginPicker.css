@@ -100,6 +100,24 @@
   opacity: 0.55;
 }
 
+.origin-picker__install-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.origin-picker__install-actions .onboarding__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.origin-picker__empty {
+  display: grid;
+  gap: var(--space-sm);
+}
+
 .origin-picker__error {
   font-size: 12px;
   line-height: 1.5;

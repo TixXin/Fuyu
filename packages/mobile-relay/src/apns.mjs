@@ -29,7 +29,24 @@ export function signApnsJwt({ key, keyId, teamId }, nowMs = Date.now()) {
   return `${header}.${claims}.${signature.toString('base64url')}`;
 }
 
+export function isLiveActivityMessage(message) {
+  return message.kind === 'la-update' || message.kind === 'la-end';
+}
+
 export function apnsPayload(message) {
+  if (isLiveActivityMessage(message)) {
+    const live = message.live ?? {};
+    const aps = {
+      timestamp: live.timestamp,
+      event: live.event ?? (message.kind === 'la-end' ? 'end' : 'update'),
+      'content-state': { e: message.envelope },
+    };
+    if (live.staleDate !== undefined) aps['stale-date'] = live.staleDate;
+    if (live.dismissalDate !== undefined) aps['dismissal-date'] = live.dismissalDate;
+    if (live.relevanceScore !== undefined) aps['relevance-score'] = live.relevanceScore;
+    if (live.alert) aps.alert = { 'title-loc-key': 'fuyu.push.title', 'loc-key': 'fuyu.push.body' };
+    return { aps };
+  }
   const aps = { alert: { 'title-loc-key': 'fuyu.push.title', 'loc-key': 'fuyu.push.body' }, 'mutable-content': 1 };
   if (message.kind !== 'update') {
     aps.sound = 'default';
@@ -73,17 +90,18 @@ export function createApnsSender({ key, keyId, teamId, topic, origins = APNS_ORI
         resolve({ status: 0, reason: '' });
         return;
       }
+      const live = isLiveActivityMessage(message);
       const headers = {
         ':method': 'POST',
         ':path': `/3/device/${encodeURIComponent(message.token)}`,
         authorization: `bearer ${token}`,
-        'apns-topic': topic,
-        'apns-push-type': 'alert',
-        'apns-priority': message.kind === 'update' ? '5' : '10',
+        'apns-topic': live ? `${topic}.push-type.liveactivity` : topic,
+        'apns-push-type': live ? 'liveactivity' : 'alert',
+        'apns-priority': live ? String(message.live?.priority === 10 ? 10 : 5) : message.kind === 'update' ? '5' : '10',
         'apns-expiration': String(Math.floor(now() / 1000) + message.ttlSeconds),
         'content-type': 'application/json',
       };
-      if (message.collapseId) {
+      if (!live && message.collapseId) {
         headers['apns-collapse-id'] = message.collapseId;
       }
       let stream;

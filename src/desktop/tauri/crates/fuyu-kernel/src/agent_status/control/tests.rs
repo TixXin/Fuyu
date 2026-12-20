@@ -396,6 +396,7 @@ fn resolves_agy_cli_only_for_closed_cli_antigravity_sessions_not_ide_or_desktop(
         wezterm_pane_env: None,
         remote: false,
         antigravity_product: product,
+        codex_gui: false,
         phase: None,
         closed: false,
     };
@@ -598,6 +599,7 @@ fn l1_terminal_channels_return_bad_text_using_shared_terminal_validator() {
         wezterm_pane_env: None,
         remote: false,
         antigravity_product: None,
+        codex_gui: false,
         phase: None,
         closed: false,
     };
@@ -657,4 +659,92 @@ fn keeps_the_phone_text_out_of_every_resume_command_line() {
     }
     let codex = l1::build_codex_resume_args("thread-9", secret, None, None).unwrap();
     assert_eq!(codex.last().map(String::as_str), Some("-"));
+}
+
+#[test]
+fn classifies_codex_ide_extension_and_work_desktop_as_unsupported_gui_not_cli_or_terminal_extension() {
+    let dir = unique_temp_dir("codex-gui");
+    let cwd = dir.join("repo");
+    fs::create_dir_all(&cwd).unwrap();
+    let fake_cli = dir.join("codex");
+    let find_cli = |_: &std::path::Path, name: &str| (name == "codex").then(|| fake_cli.clone());
+
+    assert_eq!(
+        l1::l3_reason_code("codex", "thread-ide", Some("VS Code"), None, true, false, None),
+        "UNSUPPORTED"
+    );
+    assert_eq!(
+        l1::l3_reason_code("codex", "thread-ide", Some("VS Code"), None, false, false, None),
+        "UNSUPPORTED"
+    );
+    assert_eq!(
+        l1::l3_reason_code("codex", "thread-work", Some("codex_work_desktop"), None, false, false, None),
+        "UNSUPPORTED"
+    );
+    assert_eq!(
+        l1::l3_reason_code(
+            "codex",
+            "thread-cli-vscode",
+            Some("VS Code"),
+            Some("/Applications/Visual Studio Code.app/Contents/MacOS/Electron"),
+            true,
+            false,
+            None,
+        ),
+        "NEEDS_IDE_EXTENSION"
+    );
+
+    assert_eq!(
+        l1::l3_reason_code_with_codex(
+            "codex",
+            "thread-ide-live",
+            Some("VS Code"),
+            Some("/Applications/Visual Studio Code.app/Contents/MacOS/Electron"),
+            true,
+            false,
+            None,
+            true,
+        ),
+        "UNSUPPORTED"
+    );
+
+    let base_ctx = l1::SessionContext {
+        cwd: Some(cwd.to_string_lossy().into_owned()),
+        title: Some("Codex session".to_string()),
+        host_app: Some("VS Code".to_string()),
+        host_exe: None,
+        running: false,
+        chain: Vec::new(),
+        tty: None,
+        wezterm_pane_env: None,
+        remote: false,
+        antigravity_product: None,
+        codex_gui: false,
+        phase: Some("completed"),
+        closed: true,
+    };
+    assert!(l1::resolve_l1_channel_with(&dir, "codex", "thread-ide", &base_ctx, find_cli).is_none());
+
+    let live_ide_ext = l1::SessionContext {
+        host_exe: Some("/Applications/Visual Studio Code.app/Contents/MacOS/Electron".to_string()),
+        codex_gui: true,
+        ..base_ctx.clone()
+    };
+    assert!(l1::resolve_l1_channel_with(&dir, "codex", "thread-ide-live", &live_ide_ext, find_cli).is_none());
+
+    let work_desktop = l1::SessionContext {
+        host_app: Some("codex_work_desktop".to_string()),
+        ..base_ctx.clone()
+    };
+    assert!(l1::resolve_l1_channel_with(&dir, "codex", "thread-work", &work_desktop, find_cli).is_none());
+
+    let vscode_terminal_cli = l1::SessionContext {
+        host_exe: Some("/Applications/Visual Studio Code.app/Contents/MacOS/Electron".to_string()),
+        ..base_ctx
+    };
+    let resumed = l1::resolve_l1_channel_with(&dir, "codex", "thread-cli-vscode", &vscode_terminal_cli, find_cli)
+        .expect("closed Codex CLI session from VS Code terminal should still resume via codex-cli");
+    assert_eq!(resumed.name(), "codex-cli");
+
+    let _ = fs::remove_dir_all(&dir);
 }

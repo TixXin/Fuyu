@@ -1,4 +1,4 @@
-import type { MutedSessionRef, PushKindName } from "./prefs.ts";
+import type { LiveActivityPrefs, MutedSessionRef, PushKindName } from "./prefs.ts";
 
 export type RegState = "off" | "registering" | "registered" | "offline" | "no-gateway" | "unsupported" | "failed" | "rejected";
 export type RegStatus = { state: RegState; expiresAt?: number; code?: string };
@@ -9,6 +9,7 @@ export type RegConfig = {
   language: "zh" | "en";
   kinds: (id: string) => PushKindName[];
   mutedSessions?: (id: string) => MutedSessionRef[];
+  live?: (id: string) => LiveActivityPrefs & { supported?: boolean };
   prefsVersion?: number;
 };
 
@@ -47,7 +48,11 @@ export function createRegistrar(deps: RegDeps) {
     timers.get(id)?.();
     timers.delete(id);
   };
-  const signatureOf = (id: string, current: RegConfig) => [current.platform, current.token, current.environment, current.language, current.kinds(id).join(",")].join("|");
+  const signatureOf = (id: string, current: RegConfig) => {
+    const live = current.live?.(id);
+    const livePart = live ? `${live.enabled ? 1 : 0}:${live.level}:${live.supported ? 1 : 0}` : "";
+    return [current.platform, current.token, current.environment, current.language, current.kinds(id).join(","), livePart].join("|");
+  };
 
   function retryLater(id: string) {
     const attempt = attempts.get(id) ?? 0;
@@ -67,6 +72,7 @@ export function createRegistrar(deps: RegDeps) {
         language: current.language,
         kinds: current.kinds(id),
         ...(current.mutedSessions ? { mutedSessions: current.mutedSessions(id) } : {}),
+        ...(current.live ? { live: current.live(id) } : {}),
         ...(current.prefsVersion !== undefined ? { prefsVersion: current.prefsVersion } : {}),
       };
       const answer = (await deps.request(id, "push.register", params)) as { registered?: boolean; reason?: string; expiresAt?: number } | null;

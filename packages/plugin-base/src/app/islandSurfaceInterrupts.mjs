@@ -1,7 +1,6 @@
 import { recordAttentionDismiss } from "./islandSurfaceArbitration.mjs";
 import { clearEntryTimer, isSurfaceObject, surfacePluginCaller } from "./islandSurfaceCommon.mjs";
 import {
-  pageOwnedByOtherPlugin,
   parseBannerInput,
   parsePageRequestInput,
   parseStatusInput,
@@ -11,21 +10,6 @@ import {
 
 function isLiveInterrupt(state, at) {
   return Boolean(state && (state.expiresAt === null || state.expiresAt === undefined || state.expiresAt > at));
-}
-
-export function normalizeInterruptPagesPolicy(params, current) {
-  const raw = isSurfaceObject(params.ownedPages)
-    ? params.ownedPages
-    : isSurfaceObject(params.pluginPages)
-      ? params.pluginPages
-      : null;
-  if (!raw) return current.interruptPluginPages ?? null;
-  const next = {};
-  for (const [id, list] of Object.entries(raw)) {
-    if (!Array.isArray(list)) continue;
-    next[id] = list.filter((item) => typeof item === "string" && item.trim() !== "");
-  }
-  return next;
 }
 
 export function cloneInterruptFields(entry) {
@@ -41,35 +25,6 @@ export function cloneInterruptFields(entry) {
     pageRequest: entry.pageRequest ? { ...entry.pageRequest } : null,
     status: entry.status ? { ...entry.status } : null,
   };
-}
-
-export function reconcilePendingPageRequests(entries, allPluginPages) {
-  if (!allPluginPages || typeof allPluginPages !== "object") return false;
-  let changed = false;
-  for (const [plugin, entry] of entries) {
-    const req = entry.pageRequest;
-    if (!req) continue;
-    if (pageOwnedByOtherPlugin(allPluginPages, plugin, req.page)) {
-      clearEntryTimer(entry, "pageRequest");
-      entry.pageRequest = null;
-      changed = true;
-      continue;
-    }
-    if (!Object.hasOwn(allPluginPages, plugin)) continue;
-    const owned = allPluginPages[plugin];
-    if (Array.isArray(owned) && owned.includes(req.page)) {
-      if (req.pending) {
-        const { pending: _pending, ...verified } = req;
-        entry.pageRequest = verified;
-        changed = true;
-      }
-    } else {
-      clearEntryTimer(entry, "pageRequest");
-      entry.pageRequest = null;
-      changed = true;
-    }
-  }
-  return changed;
 }
 
 export function showSurfaceBanner(surface, params, caller) {
@@ -140,8 +95,8 @@ export function requestSurfacePage(surface, params, caller) {
   const at = surface.checkRateLimit(entry, "requestPage");
   const parsed = parsePageRequestInput(params, {
     declared: surface.declaredOf(plugin),
-    ownedPages: surface.interruptOwnedPagesOf(plugin),
-    allPluginPages: surface.policy.interruptPluginPages,
+    ownedPages: surface.ownedPagesOf(plugin),
+    allOwnedPages: surface.policy.ownedPages,
     plugin,
     at,
   });

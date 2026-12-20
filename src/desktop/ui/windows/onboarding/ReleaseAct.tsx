@@ -12,6 +12,8 @@ import { ActHeading } from "./ActHeading";
 import type { OnboardingExtensionSpec } from "./flow";
 import { activeOnboardingForm } from "./IslandFormsPicker";
 import { OriginPicker } from "./OriginPicker";
+import type { Persona } from "./personas";
+import type { OnboardingRuntimeController } from "./useOnboardingRuntime";
 import "./ReleaseAct.css";
 
 export function ReleaseAct({
@@ -19,20 +21,28 @@ export function ReleaseAct({
   moduleCount,
   extensions,
   bundles,
+  personas = [],
+  runtime,
+  forceOffline = false,
   agentSetupDone,
   launchAtStartup,
   onLaunchAtStartupChange,
   onOpenAgentSetup,
+  onStartEmptyIsland,
   onLeaveForSettings,
 }: {
   settings: IslandSettings;
   moduleCount: number;
   extensions: readonly OnboardingExtensionSpec[];
   bundles: readonly RecommendedBundle[];
+  personas?: readonly Persona[];
+  runtime: OnboardingRuntimeController;
+  forceOffline?: boolean;
   agentSetupDone: boolean;
   launchAtStartup: boolean;
   onLaunchAtStartupChange: (enabled: boolean) => void;
   onOpenAgentSetup: () => void;
+  onStartEmptyIsland: () => void;
   onLeaveForSettings: (section?: SettingsFocusSection, market?: MarketFocusTarget) => void;
 }) {
   const t = useTranslation();
@@ -71,7 +81,14 @@ export function ReleaseAct({
           onChange={onLaunchAtStartupChange}
         />
       </SettingsGroup>
-      <OriginPicker bundles={bundles} onLeaveForSettings={onLeaveForSettings} />
+      <OriginPicker
+        bundles={bundles}
+        personas={personas}
+        runtime={runtime}
+        forceOffline={forceOffline}
+        onStartEmptyIsland={onStartEmptyIsland}
+        onLeaveForSettings={onLeaveForSettings}
+      />
       {extensions.length > 0 && (
         <section className="release-act__section" aria-label={text.extensionsTitle}>
           <div className="release-act__section-head">

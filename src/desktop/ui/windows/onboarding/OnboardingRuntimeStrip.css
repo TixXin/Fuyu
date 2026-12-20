@@ -1,0 +1,126 @@
+.onboarding-runtime {
+  display: grid;
+  gap: var(--space-sm);
+  padding: 8px 24px;
+  font-size: 12px;
+  color: var(--color-text);
+  background: color-mix(in srgb, var(--color-accent) 8%, var(--color-white-a04));
+  border-bottom: 1px solid var(--color-white-a08);
+}
+
+.onboarding-runtime--failed {
+  background: color-mix(in srgb, var(--error-text, #ff8a80) 10%, var(--color-white-a04));
+  border-bottom-color: color-mix(in srgb, var(--error-text, #ff8a80) 28%, transparent);
+}
+
+.onboarding-runtime--done {
+  background: color-mix(in srgb, var(--mint-text, #7ee2b8) 10%, var(--color-white-a04));
+  border-bottom-color: color-mix(in srgb, var(--mint-text, #7ee2b8) 28%, transparent);
+}
+
+.onboarding-runtime__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.onboarding-runtime__icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--color-accent);
+}
+
+.onboarding-runtime--failed .onboarding-runtime__icon {
+  color: var(--error-text, #ff8a80);
+}
+
+.onboarding-runtime--done .onboarding-runtime__icon {
+  color: var(--mint-text, #7ee2b8);
+}
+
+.onboarding-runtime__body {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.onboarding-runtime__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  font-weight: 500;
+}
+
+.onboarding-runtime__meta,
+.onboarding-runtime__mirror {
+  font-size: 11px;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.onboarding-runtime__error {
+  font-size: 11px;
+  color: var(--error-text, #ff8a80);
+  overflow-wrap: anywhere;
+}
+
+.onboarding-runtime__bar {
+  height: 4px;
+  overflow: hidden;
+  background: var(--color-white-a08);
+  border-radius: var(--radius-pill);
+}
+
+.onboarding-runtime__fill {
+  display: block;
+  height: 100%;
+  background: var(--color-accent);
+  border-radius: var(--radius-pill);
+  transition: width var(--motion-fast) var(--motion-ease);
+}
+
+.onboarding-runtime__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  flex: none;
+}
+
+.onboarding-runtime__queue {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: 11.5px;
+}
+
+.onboarding-runtime__queue-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.onboarding-runtime__spin {
+  animation: onboardingRuntimeSpin 1s linear infinite;
+}
+
+@keyframes onboardingRuntimeSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-runtime__spin {
+    animation: none;
+  }
+}

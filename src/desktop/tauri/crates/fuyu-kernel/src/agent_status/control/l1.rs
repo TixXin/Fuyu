@@ -8,14 +8,17 @@ use std::{
 };
 
 use super::{
-    interrupt, terminal_session,
+    classify, interrupt, terminal_session,
     vscode_bridge::{self, VscodeBridgeTarget},
     ControlProbe, ControlSendResult,
 };
+#[cfg(test)]
+pub(super) use super::classify::{is_gui_session, l3_reason_code, l3_reason_code_with_codex};
 use crate::agent_approval::can_approve_provider;
 use crate::agent_status::{
-    antigravity, antigravity_focus, focus, host, session_memory, session_process, session_records,
-    sessions::AgentSessionSummary, tmux, transcript, wezterm, window_focus,
+    antigravity, antigravity_focus, codex, codex_threads, codex_usage, focus, host, session_memory,
+    session_process, session_records, sessions::AgentSessionSummary, snapshot, tmux, transcript,
+    wezterm, window_focus,
 };
 use fuyu_platform::platform;
 
@@ -91,6 +94,7 @@ pub(super) struct SessionContext {
     pub(super) wezterm_pane_env: Option<String>,
     pub(super) remote: bool,
     pub(super) antigravity_product: Option<antigravity_focus::Product>,
+    pub(super) codex_gui: bool,
     pub(super) phase: Option<&'static str>,
     pub(super) closed: bool,
 }
@@ -262,110 +266,14 @@ pub(super) fn build_agy_resume_args(
     Ok(args)
 }
 
-const VSCODE_FAMILY_EDITORS: &[&str] = &[
-    "visual studio code",
-    "visual studio code - insiders",
-    "code",
-    "code - insiders",
-    "cursor",
-    "windsurf",
-    "vscodium",
-    "trae",
-    "trae cn",
-    "kiro",
-];
-
-fn is_gui_provider(
-    provider: &str,
-    session_id: &str,
-    antigravity_product: Option<antigravity_focus::Product>,
-) -> bool {
-    if provider == "claudeCode" && session_id.starts_with("local_") {
-        return true;
-    }
-    if provider == antigravity::PROVIDER && antigravity_product != Some(antigravity_focus::Product::Cli) {
-        return true;
-    }
-    matches!(provider, "workbuddy" | "cursor" | "doubao" | "trae" | "traeCn" | "zcode")
-}
-
-pub(super) fn is_vscode_family_editor(host_app: Option<&str>, host_exe: Option<&str>) -> bool {
-    let matches_name = |raw: &str| {
-        let lower = raw.trim().to_ascii_lowercase();
-        let stem = lower.strip_suffix(".exe").unwrap_or(&lower);
-        VSCODE_FAMILY_EDITORS.contains(&stem)
-    };
-    host_app.is_some_and(matches_name)
-        || host_exe.is_some_and(|exe| {
-            let name = window_focus::app_name(exe);
-            matches_name(&name)
-        })
-}
-
-pub(super) fn l3_reason_code(
-    provider: &str,
-    session_id: &str,
-    host_app: Option<&str>,
-    host_exe: Option<&str>,
-    has_chain: bool,
-    remote: bool,
-    antigravity_product: Option<antigravity_focus::Product>,
-) -> &'static str {
-    if remote {
-        return "UNSUPPORTED";
-    }
-    if has_chain
-        && !is_gui_provider(provider, session_id, antigravity_product)
-        && is_vscode_family_editor(host_app, host_exe)
-    {
-        return "NEEDS_IDE_EXTENSION";
-    }
-    if is_gui_session_with_product(provider, session_id, host_app, antigravity_product) {
-        return "UNSUPPORTED";
-    }
-    let cli_resumable = matches!(provider, "claudeCode" | "codex")
-        || (provider == antigravity::PROVIDER
-            && antigravity_product == Some(antigravity_focus::Product::Cli));
-    if !cli_resumable {
-        return "UNSUPPORTED";
-    }
-    "NO_CONTROL_CHANNEL"
-}
-
 #[cfg(target_os = "macos")]
 fn accessibility_trusted() -> bool {
-    super::claude_desktop_ax::trusted()
+    super::claude_desktop_ax::trusted() && fuyu_platform::macos::accessibility::can_post_keys()
 }
 
 #[cfg(not(target_os = "macos"))]
 fn accessibility_trusted() -> bool {
     true
-}
-
-#[cfg(test)]
-pub(super) fn is_gui_session(provider: &str, session_id: &str, host_app: Option<&str>) -> bool {
-    is_gui_session_with_product(provider, session_id, host_app, None)
-}
-
-pub(super) fn is_gui_session_with_product(
-    provider: &str,
-    session_id: &str,
-    host_app: Option<&str>,
-    antigravity_product: Option<antigravity_focus::Product>,
-) -> bool {
-    if is_gui_provider(provider, session_id, antigravity_product) {
-        return true;
-    }
-    if let Some(app) = host_app {
-        let lower = app.to_ascii_lowercase();
-        if matches!(
-            lower.as_str(),
-            "claude" | "codex" | "antigravity" | "antigravity ide" | "workbuddy" | "cursor" | "dsh" | "deepseek harness"
-        ) {
-            return true;
-        }
-    }
-    false
 }
 
 fn find_cli_binary(home_dir: &Path, name: &str) -> Option<PathBuf> {
@@ -492,6 +400,14 @@ pub(super) fn resolve_context(
             })
         })
         .flatten();
+    let codex_gui = provider == codex::PROVIDER && {
+        let codex_home = codex_usage::codex_home(home_dir);
+        let since = snapshot::current_unix_millis().saturating_sub(SUMMARY_WINDOW_MS);
+        codex_threads::recent_threads(&codex_home, since)
+            .and_then(|threads| threads.into_iter().find(|thread| thread.id == session_id))
+            .and_then(|thread| thread.originator)
+            .is_some_and(|originator| classify::is_codex_gui_originator(&originator))
+    };
     SessionContext {
         cwd: summary.as_ref().and_then(|item| item.cwd.clone()),
         title: summary.as_ref().and_then(|item| item.title.clone()),
@@ -503,6 +419,7 @@ pub(super) fn resolve_context(
         wezterm_pane_env,
         remote: summary.as_ref().is_some_and(|item| item.remote_host.is_some()),
         antigravity_product,
+        codex_gui,
         phase: summary.as_ref().map(|item| item.phase),
         closed: summary.as_ref().is_some_and(|item| item.closed),
     }
@@ -524,7 +441,7 @@ pub(super) fn resolve_l1_channel_with(
     ctx: &SessionContext,
     find_cli: impl Fn(&Path, &str) -> Option<PathBuf>,
 ) -> Option<L1Channel> {
-    if ctx.remote {
+    if ctx.remote || ctx.codex_gui || classify::is_codex_gui_host(provider, ctx.host_app.as_deref(), ctx.host_exe.as_deref()) {
         return None;
     }
     if !ctx.chain.is_empty() {
@@ -561,7 +478,14 @@ pub(super) fn resolve_l1_channel_with(
     if ctx.running {
         return None;
     }
-    if is_gui_session_with_product(provider, session_id, ctx.host_app.as_deref(), ctx.antigravity_product) {
+    if classify::is_gui_session_with_product(
+        provider,
+        session_id,
+        ctx.host_app.as_deref(),
+        ctx.host_exe.as_deref(),
+        ctx.antigravity_product,
+        ctx.codex_gui,
+    ) {
         return None;
     }
     let cwd = ctx.cwd.as_deref().map(PathBuf::from).filter(|dir| dir.is_dir())?;
@@ -605,7 +529,14 @@ pub fn probe_in(
     let can_read_history = transcript::has_transcript(home_dir, agent_dir, provider, session_id);
     let can_approve = can_approve_provider(provider);
     let l1 = resolve_l1_channel(home_dir, provider, session_id, &ctx);
-    let gui = is_gui_session_with_product(provider, session_id, ctx.host_app.as_deref(), ctx.antigravity_product);
+    let gui = classify::is_gui_session_with_product(
+        provider,
+        session_id,
+        ctx.host_app.as_deref(),
+        ctx.host_exe.as_deref(),
+        ctx.antigravity_product,
+        ctx.codex_gui,
+    );
     let screen_locked = platform::session::is_locked();
 
     match l1 {
@@ -645,7 +576,7 @@ pub fn probe_in(
                 }
             } else {
                 Some(
-                    l3_reason_code(
+                    classify::l3_reason_code_with_codex(
                         provider,
                         session_id,
                         ctx.host_app.as_deref(),
@@ -653,6 +584,7 @@ pub fn probe_in(
                         !ctx.chain.is_empty(),
                         ctx.remote,
                         ctx.antigravity_product,
+                        ctx.codex_gui,
                     )
                     .to_string(),
                 )

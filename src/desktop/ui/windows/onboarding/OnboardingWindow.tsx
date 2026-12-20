@@ -13,10 +13,8 @@ import { useSystemDark } from "../../lib/theme/useResolvedTheme";
 import { useWindowAccent } from "../../lib/theme/useWindowAccent";
 import { useWindowSkin } from "../../lib/theme/useWindowSkin";
 import { useTranslation } from "../../i18n";
-import { settingsWindowOpening } from "../settings/api";
 import { useIslandDockEdge } from "../settings/sections/useIslandDockEdge";
 import { useIslandTaskbar } from "../settings/sections/useIslandTaskbar";
-import type { MarketFocusTarget, SettingsFocusSection } from "../settings/storage";
 import { useLaunchAtStartup } from "../settings/useLaunchAtStartup";
 import { DirectorHud } from "./DirectorHud";
 import {
@@ -28,26 +26,25 @@ import {
   type OnboardingFlowContext,
   type OnboardingTrack,
 } from "./flow";
-import { HelloAct } from "./HelloAct";
+import { OnboardingCloseConfirm } from "./OnboardingCloseConfirm";
 import { OnboardingHeader } from "./OnboardingHeader";
-import { OutfitAct } from "./OutfitAct";
+import { OnboardingRuntimeStrip } from "./OnboardingRuntimeStrip";
+import { OnboardingStepContent } from "./OnboardingStepContent";
 import { NO_ANSWER, enabledModules, moduleSwitchChanges, withModules, type OnboardingModule } from "./personas";
 import { useCardPlacement } from "./useCardPlacement";
-import { neededPermissions, PermissionsAct } from "./PermissionsAct";
-import { PlayAct } from "./PlayAct";
+import { neededPermissions } from "./PermissionsAct";
 import "./pluginOnboarding";
-import { ReleaseAct } from "./ReleaseAct";
-import { ShapeAct } from "./ShapeAct";
 import { Spotlight } from "./Spotlight";
 import { consumeOnboardingLaunchMode, requestIslandWelcome } from "./storage";
 import { useCardRect } from "./useCardRect";
 import { useDemoHeartbeat } from "./useDemoHeartbeat";
 import { useIslandSpot, useSafeInsets } from "./useIslandSpot";
+import { useOnboardingCloseGuard } from "./useOnboardingCloseGuard";
 import { useOnboardingDirector } from "./useOnboardingDirector";
-import { closeOnboardingGuide, useOnboardingCleanup, useOnboardingKeyboard, useShowWhenPainted, useViewport } from "./useOnboardingShell";
+import { useOnboardingRuntime } from "./useOnboardingRuntime";
+import { useOnboardingCleanup, useOnboardingKeyboard, useShowWhenPainted, useViewport } from "./useOnboardingShell";
 import { useRecommendedBundles } from "./useRecommendedBundles";
 import { WechatCommunityCorner } from "./WechatCommunityCorner";
-import { WhatsNewFormsAct, WhatsNewNotesAct } from "./WhatsNewAct";
 import "./OnboardingWindow.css";
 import { isMacOS } from "../../lib/platform";
 
@@ -68,13 +65,16 @@ export function OnboardingWindow() {
   const [pushStep, setPushStep] = useState(0);
   const [agentSetupDone, setAgentSetupDone] = useState(false);
   const [answer, setAnswer] = useState(NO_ANSWER);
+  const [forceOffline, setForceOffline] = useState(false);
   const [qrZoomed, setQrZoomed] = useState(false);
   const [cornerRev, bumpCorner] = useReducer((n: number) => n + 1, 0);
 
   const light = activeTone(settings.themeMode, useSystemDark()) === "light";
   const modules = useMemo(() => enabledModules(settings, clipboard.enabled, plugins), [settings, clipboard.enabled, plugins]);
   const permissionKinds = useMemo(() => (isMacOS ? neededPermissions(modules) : []), [modules]);
-  const bundles = useRecommendedBundles();
+  const storedBundles = useRecommendedBundles();
+  const runtime = useOnboardingRuntime(storedBundles);
+  const bundles = runtime.bundles;
   const flowCtx: OnboardingFlowContext = useMemo(() => ({ isMacOS, modules, permissionKinds }), [modules, permissionKinds]);
   const mainSteps = useMemo(() => resolveMainSteps(flowCtx), [flowCtx]);
   const whatsNewSteps = useMemo(() => resolveWhatsNewSteps(flowCtx), [flowCtx]);
@@ -141,15 +141,13 @@ export function OnboardingWindow() {
     requestIslandWelcome("hello");
   }, [launch.mode]);
 
-  const closeGuide = () => {
-    director.restoreAnchor();
-    closeOnboardingGuide();
-  };
-
-  const finish = () => {
-    if (!activeWhatsNew) requestIslandWelcome("ready");
-    closeGuide();
-  };
+  const closeGuard = useOnboardingCloseGuard({
+    activeWhatsNew,
+    installActive: runtime.summary.active,
+    restoreAnchor: director.restoreAnchor,
+    cancelQueue: runtime.cancelQueue,
+  });
+  const { closeGuide, finish, leaveForSettings } = closeGuard;
 
   const exitSetup = (markDone: boolean) => {
     if (markDone) setAgentSetupDone(true);
@@ -213,8 +211,11 @@ export function OnboardingWindow() {
   };
 
   useOnboardingKeyboard({
-    qrZoomed,
-    onCloseQr: () => setQrZoomed(false),
+    qrZoomed: qrZoomed || closeGuard.pendingClose !== null,
+    onCloseQr: () => {
+      if (closeGuard.pendingClose !== null) closeGuard.dismissPendingClose();
+      else setQrZoomed(false);
+    },
     onCloseGuide: closeGuide,
     onForward: forward,
     onBackward: backward,
@@ -243,7 +244,12 @@ export function OnboardingWindow() {
     setTrack("setup");
   };
 
-  const leaveForSettings = (section?: SettingsFocusSection, market?: MarketFocusTarget) => void settingsWindowOpening(section, market?.bundle, market).then(finish);
+  const openOfflineExits = () => {
+    setForceOffline(true);
+    setTrack("firstRun");
+    setIndex(Math.max(0, mainSteps.length - 1));
+  };
+
   const mainStyle = {
     "--safe-top": `${safeInsets.top}px`,
     "--safe-bottom": `${safeInsets.bottom}px`,
@@ -285,83 +291,72 @@ export function OnboardingWindow() {
           />
         )}
         <div className="onboarding__card" ref={card} style={cardStyle} role="dialog" aria-label={text.windowTitle}>
-          {activeSetup ? (
-            <OnboardingHeader
-              mode="setup"
-              steps={setupSteps}
-              index={currentSetupIndex}
-              onJump={(at) => {
-                setSetupIndex(at);
-                setPushStep(0);
-              }}
-              onBackToSummary={() => exitSetup(false)}
-              onClose={closeGuide}
-            />
-          ) : activeWhatsNew ? (
-            <OnboardingHeader mode="whatsNew" steps={whatsNewSteps} index={whatsNewIndex} onJump={setIndex} onClose={closeGuide} />
-          ) : (
-            <OnboardingHeader mode="firstRun" steps={mainSteps} index={mainIndex} onJump={setIndex} onClose={closeGuide} />
-          )}
+          <div className="onboarding__top">
+            {activeSetup ? (
+              <OnboardingHeader
+                mode="setup"
+                steps={setupSteps}
+                index={currentSetupIndex}
+                onJump={(at) => {
+                  setSetupIndex(at);
+                  setPushStep(0);
+                }}
+                onBackToSummary={() => exitSetup(false)}
+                onClose={closeGuide}
+              />
+            ) : activeWhatsNew ? (
+              <OnboardingHeader
+                mode="whatsNew"
+                steps={whatsNewSteps}
+                index={whatsNewIndex}
+                onJump={setIndex}
+                onClose={closeGuide}
+              />
+            ) : (
+              <OnboardingHeader
+                mode="firstRun"
+                steps={mainSteps}
+                index={mainIndex}
+                onJump={setIndex}
+                onClose={closeGuide}
+              />
+            )}
+            {!activeSetup && !activeWhatsNew && (
+              <OnboardingRuntimeStrip
+                runtime={runtime}
+                onOpenOffline={currentStep.id === "release" ? undefined : openOfflineExits}
+              />
+            )}
+          </div>
           <section className="onboarding__body" key={currentStep.id}>
             {!spot && !activeSetup && <p className="onboarding__notice">{isMacOS ? text.noIslandMac : text.noIsland}</p>}
-            {currentStep.id === "hello" && (
-              <HelloAct
-                settings={settings}
-                onSettingsChange={setSettings}
-                scenes={director.scenes}
-                status={director.status}
-                activeScene={director.activeScene}
-                currentScene={director.currentScene}
-                currentDurationMs={director.currentDurationMs}
-                runToken={director.runToken}
-                anchorDirty={director.anchorDirty}
-                onSelectScene={director.selectScene}
-                onPlayGroup={director.playGroup}
-                onTogglePlay={director.togglePlay}
-                onRestoreAnchor={director.restoreAnchor}
-              />
-            )}
-            {currentStep.id === "shape" && (
-              <ShapeAct
-                settings={settings}
-                onSettingsChange={setSettings}
-                onPreviewMotion={director.previewMotion}
-                onUserInteract={director.claimUserControl}
-              />
-            )}
-            {currentStep.id === "outfit" && (
-              <OutfitAct modules={modules} answer={answer} onAnswerChange={setAnswer} onModulesChange={changeModules} onPreviewPage={director.previewPage} onCollapsePreview={director.collapsePreview} onUserInteract={director.claimUserControl} onWingsPreview={director.setWingsPreview} />
-            )}
-            {currentStep.id === "permissions" && <PermissionsAct kinds={permissionKinds} />}
-            {currentStep.id === "play" && (
-              <PlayAct
-                settings={settings}
-                modules={modules}
-                clipboard={clipboard}
-                islandOpen={spot?.expanded ?? false}
-                onSettingsChange={setSettings}
-              />
-            )}
-            {currentStep.id === "release" && (
-              <ReleaseAct
-                settings={settings}
-                moduleCount={modules.size}
-                extensions={extensions}
-                bundles={bundles}
-                agentSetupDone={agentSetupDone}
-                launchAtStartup={launchAtStartup}
-                onLaunchAtStartupChange={(enabled) => void updateLaunchAtStartup(enabled)}
-                onOpenAgentSetup={openAgentSetup}
-                onLeaveForSettings={leaveForSettings}
-              />
-            )}
-            {currentStep.id === "whatsNewNotes" && (
-              <WhatsNewNotesAct fromVersion={launch.fromVersion} onLeaveForSettings={leaveForSettings} onDemoScene={director.selectScene} />
-            )}
-            {currentStep.id === "whatsNewForms" && (
-              <WhatsNewFormsAct fromVersion={launch.fromVersion} settings={settings} onSettingsChange={setSettings} onUserInteract={director.claimUserControl} onLeaveForSettings={leaveForSettings} onWingsPreview={director.setWingsPreview} />
-            )}
-            {SetupStepComponent && <SetupStepComponent settings={settings} onSettingsChange={setSettings} pushStep={pushStep} onSkipPush={() => exitSetup(true)} />}
+            <OnboardingStepContent
+              stepId={currentStep.id}
+              settings={settings}
+              onSettingsChange={setSettings}
+              director={director}
+              modules={modules}
+              answer={answer}
+              bundles={bundles}
+              runtime={runtime}
+              permissionKinds={permissionKinds}
+              clipboard={clipboard}
+              islandOpen={spot?.expanded ?? false}
+              extensions={extensions}
+              forceOffline={forceOffline}
+              agentSetupDone={agentSetupDone}
+              launchAtStartup={launchAtStartup}
+              fromVersion={launch.fromVersion}
+              pushStep={pushStep}
+              SetupStepComponent={SetupStepComponent}
+              onAnswerChange={setAnswer}
+              onModulesChange={changeModules}
+              onLaunchAtStartupChange={(enabled) => void updateLaunchAtStartup(enabled)}
+              onOpenAgentSetup={openAgentSetup}
+              onStartEmptyIsland={finish}
+              onLeaveForSettings={leaveForSettings}
+              onSkipPush={() => exitSetup(true)}
+            />
           </section>
           <footer className="onboarding__footer">
             {lastMain || lastWhatsNew ? (
@@ -387,6 +382,13 @@ export function OnboardingWindow() {
               </button>
             </div>
           </footer>
+          {closeGuard.pendingClose && (
+            <OnboardingCloseConfirm
+              pendingCount={runtime.pendingCount}
+              onStay={closeGuard.dismissPendingClose}
+              onConfirmCancel={closeGuard.confirmCancelAndClose}
+            />
+          )}
         </div>
         <WechatCommunityCorner cornerRef={cornerRef} visible={!activeSetup} zoomed={qrZoomed} onZoomChange={setQrZoomed} onBoundsChange={bumpCorner} />
       </main>

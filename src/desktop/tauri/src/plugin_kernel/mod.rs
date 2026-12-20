@@ -251,7 +251,11 @@ fn report(event: Event) {
 fn progress_reporter() -> impl FnMut(Progress) {
     let mut last: Option<(String, u64)> = None;
     move |progress: Progress| {
-        node_status::gate().set(node_status::NodeStatus::Downloading { downloaded: progress.downloaded, total: progress.total });
+        node_status::gate().set(node_status::NodeStatus::Downloading {
+            downloaded: progress.downloaded,
+            total: progress.total,
+            source: node_status::source_host(progress.url),
+        });
         let step = progress.total.map(|total| (progress.downloaded * 10 / total.max(1)).min(10)).unwrap_or(progress.downloaded >> 24);
         if last.as_ref().is_some_and(|(url, seen)| url == progress.url && *seen == step) {
             return;

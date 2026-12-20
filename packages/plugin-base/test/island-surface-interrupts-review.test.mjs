@@ -209,15 +209,15 @@ test("M3 host: showBanner and flashWings reject built-in system/notification ico
   }
 });
 
-test("M4 & M5 host: requestPage stages before plugin page sync, reconciles after sync, and avoids ownedPagesOf name collision", async () => {
+test("M4 & M5 host: requestPage stages before plugin page sync, reconciles after sync, and shares the single ownedPagesOf lookup", async () => {
   const declared = {
     "@a/p": { permissions: [], slots: ["island.page/v1"] },
     "@b/new": { permissions: ["island:surface-urgent-page"], slots: ["island.page/v1"] },
   };
   const env = setupSurface({ declaredOf: (plugin) => declared[plugin] ?? null });
   try {
-    assert.equal(typeof env.surface.ownedPagesOf, "undefined");
-    assert.equal(typeof env.surface.interruptOwnedPagesOf, "function");
+    assert.equal(typeof env.surface.ownedPagesOf, "function");
+    assert.equal(env.surface.interruptOwnedPagesOf, undefined);
 
     await env.call(
       "setPolicy",
@@ -273,7 +273,7 @@ test("M6 host: turning off master surface switch also disables urgentPage and se
   };
   const env = setupSurface({
     declaredOf: (plugin) => declared[plugin] ?? null,
-    interruptOwnedPagesOf: () => ["alice-page"],
+    ownedPagesOf: () => ["alice-page"],
   });
   try {
     await env.call(

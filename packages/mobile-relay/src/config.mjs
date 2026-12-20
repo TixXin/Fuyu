@@ -52,6 +52,7 @@ const SELF_HOSTED = Object.freeze({
   maxPushPerDevicePerWindow: 30,
   maxPushPerRoomPerWindow: 120,
   maxPushPerDevicePerDay: 0,
+  maxLivePerDevicePerHour: 120,
 });
 
 export const OFFICIAL_DEFAULTS = Object.freeze({
@@ -71,6 +72,7 @@ export const OFFICIAL_DEFAULTS = Object.freeze({
   maxPushPerDevicePerWindow: 20,
   maxPushPerRoomPerWindow: 40,
   maxPushPerDevicePerDay: 300,
+  maxLivePerDevicePerHour: 60,
 });
 
 function parseList(raw) {
@@ -122,6 +124,7 @@ export function loadConfig(env = process.env, overrides = {}) {
     maxPushPerDevicePerWindow: parsePositiveInt(env.FUYU_PUSH_MAX_PER_DEVICE, d.maxPushPerDevicePerWindow, 1, 1_000_000),
     maxPushPerRoomPerWindow: parsePositiveInt(env.FUYU_PUSH_MAX_PER_ROOM, d.maxPushPerRoomPerWindow, 1, 1_000_000),
     maxPushPerDevicePerDay: parsePositiveInt(env.FUYU_PUSH_MAX_PER_DEVICE_PER_DAY, d.maxPushPerDevicePerDay, 0, 1_000_000),
+    maxLivePerDevicePerHour: parsePositiveInt(env.FUYU_PUSH_MAX_LIVE_PER_DEVICE_PER_HOUR, d.maxLivePerDevicePerHour, 0, 1_000_000),
   };
 
   return Object.freeze({

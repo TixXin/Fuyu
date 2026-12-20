@@ -30,6 +30,14 @@ export type IslandWidgetsText = {
   system: SystemWidgetsText;
   panel: {
     empty: string;
+    emptyIslandTitle: string;
+    emptyIslandHint: string;
+    emptyIslandGuide: string;
+    emptyIslandMarket: string;
+    hostErrorTitle: string;
+    hostErrorHint: string;
+    hostErrorRetry: string;
+    hostErrorSettings: string;
     templateHint: string;
     templates: { fuyu: string; workbench: string; fun: string };
     templateDetail: { fuyu: string; workbench: string; fun: string };
@@ -175,6 +183,14 @@ export const zhCN: IslandWidgetsText = {
   system: systemZh,
   panel: {
     empty: "这个面板还没有组件",
+    emptyIslandTitle: "欢迎来到浮屿空岛",
+    emptyIslandHint: "当前还没有启用功能组件，可以按身份一键装插件，或直接去市场挑喜欢的。",
+    emptyIslandGuide: "选身份装插件",
+    emptyIslandMarket: "打开插件市场",
+    hostErrorTitle: "插件宿主暂未连接",
+    hostErrorHint: "已保留你原有的岛屿布局，插件功能将在宿主恢复后重新出现。",
+    hostErrorRetry: "重试连接",
+    hostErrorSettings: "打开插件设置",
     templateHint: "从模板开始，或者点右上角的布局按钮自己加",
     templates: { fuyu: "Fuyu 默认", workbench: "工作台", fun: "娱乐" },
     templateDetail: { fuyu: "今日 · 番茄钟 · 系统等全套", workbench: "待办 · 会议 · Agent", fun: "音乐 · 歌词 · 天气" },
@@ -320,6 +336,14 @@ export const en: IslandWidgetsText = {
   system: systemEn,
   panel: {
     empty: "This panel has no widgets yet",
+    emptyIslandTitle: "Welcome to your empty island",
+    emptyIslandHint: "No tools are active yet. Pick a role bundle in the guide or browse the plugin market.",
+    emptyIslandGuide: "Pick a starter bundle",
+    emptyIslandMarket: "Open plugin market",
+    hostErrorTitle: "Plugin host unavailable",
+    hostErrorHint: "Your existing island layout is preserved. Plugin features will return once the host reconnects.",
+    hostErrorRetry: "Retry",
+    hostErrorSettings: "Plugin settings",
     templateHint: "Start from a template, or use the layout button to add your own",
     templates: { fuyu: "Fuyu default", workbench: "Workbench", fun: "Leisure" },
     templateDetail: { fuyu: "Today · Pomodoro · System and more", workbench: "Todos · Meeting · Agent", fun: "Music · Lyrics · Weather" },

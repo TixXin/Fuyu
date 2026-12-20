@@ -270,7 +270,7 @@ export function mapInterruptContributions(
 
   if (bestBanner) {
     for (const act of bestBanner.actions) {
-      actions[act.actionId] = { plugin: bestBanner.plugin, command: act.command };
+      actions[act.actionId] = { plugin: bestBanner.plugin, command: act.command, feedbackKind: "action" };
     }
     const grow = SURFACE_BANNER_GROW_SIZE[bestBanner.grow] ?? null;
     const measure = `${bestBanner.sourceName} ${bestBanner.title}${bestBanner.body ? ` ${bestBanner.body}` : ""}`.slice(0, 64);

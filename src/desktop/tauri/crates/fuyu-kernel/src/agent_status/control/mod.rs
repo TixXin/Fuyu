@@ -9,6 +9,7 @@ pub mod antigravity_desktop_ax;
 pub mod claude_desktop;
 #[cfg(target_os = "macos")]
 pub mod claude_desktop_ax;
+mod classify;
 mod cli_stdin;
 mod interrupt;
 mod l1;

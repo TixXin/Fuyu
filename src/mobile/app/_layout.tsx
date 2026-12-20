@@ -12,6 +12,7 @@ import { watchNetwork } from "../src/core/network.ts";
 import { quickRepliesStore } from "../src/core/quickRepliesStore.ts";
 import { startSendQueue } from "../src/core/sendQueue.ts";
 import { pushController } from "../src/push/index.ts";
+import { liveActivityManager } from "../src/push/liveActivity.ts";
 import { registerKeepAliveTask } from "../src/push/keepAlive.ts";
 import { installForegroundHandler } from "../src/push/system";
 import { useNotificationTaps } from "../src/push/useNotificationTaps";
@@ -32,7 +33,10 @@ export default function RootLayout() {
   useNotificationTaps();
   useStatusAnnouncements();
   useEffect(() => {
-    void connection.load().then(() => pushController.start()).catch(() => undefined);
+    void connection.load().then(() => {
+      liveActivityManager.start();
+      return pushController.start();
+    }).catch(() => undefined);
     startLocalCache();
     startSendQueue();
     void quickRepliesStore.load();

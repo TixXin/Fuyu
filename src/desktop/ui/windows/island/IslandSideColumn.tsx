@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { useIslandContributed } from "../../features/plugin-kernel/useIslandContributions";
+import { SurfaceSideRowCell, useActiveSurfaceSideRows } from "../../features/plugin-kernel/plugin/surfaceAmbientViews";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
 import { useSlotEntries } from "../../features/plugin-kernel/useSlotEntries";
 import { useTranslation } from "../../i18n";
@@ -29,6 +30,7 @@ function stop(event: { stopPropagation: () => void }, action: () => void) {
 export function useSideColumnRows(context: SideRowContext, gauges: readonly { id: string; node: ReactNode }[], target: number | null, extra: readonly SideColumnRow[] = []) {
   const entries = useSlotEntries(sideSlot);
   const { side } = useIslandContributed();
+  const surfaceSideRows = useActiveSurfaceSideRows();
   const rows: SideColumnRow[] = [];
   let gaugesPlaced = false;
   const placeGauges = () => {
@@ -41,6 +43,15 @@ export function useSideColumnRows(context: SideRowContext, gauges: readonly { id
     if (row) rows.push({ id: entry.id, height: row.height, grow: row.grow, node: <SlotView slot={sideSlot} props={context} select={() => [entry]} /> });
   }
   if (!gaugesPlaced) placeGauges();
+  for (const row of surfaceSideRows) {
+    if (side.has(row.item)) {
+      rows.push({
+        id: row.item,
+        height: SIDE_ROW_HEIGHT,
+        node: <SurfaceSideRowCell row={row} onOpenPage={(page) => context.onOpenPage(page as Parameters<SideRowContext["onOpenPage"]>[0])} />,
+      });
+    }
+  }
   rows.push(...extra);
   return layoutSideColumn(rows, target ?? SIDE_COLUMN_MAX_HEIGHT, target !== null);
 }

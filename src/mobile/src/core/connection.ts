@@ -17,7 +17,7 @@ const LINK_KEY = "fuyu.link.v1";
 
 export type ComputerSnapshot = { id: string; paired: PairedDesktop; state: LinkState; link: LinkKind | null; latencyMs: number | null; error: string | null; lastSeenAt: number | null; epoch: number };
 export type ConnectionSnapshot = {
-  loaded: boolean; paired: PairedDesktop | null; state: LinkState; link: LinkKind | null; latencyMs: number | null; error: string | null;
+  loaded: boolean; paired: PairedDesktop | null; state: LinkState; link: LinkKind | null; network: NetworkType; latencyMs: number | null; error: string | null;
   deviceName: string | null; linkSettings: LinkSettings; checkCode: string | null; computers: ComputerSnapshot[]; focusId: string | null;
   pairing: boolean; pairError: string | null; pendingUnpairIds: string[]; forgettingIds: string[]; demo: boolean;
 };
@@ -124,7 +124,7 @@ export class Connection {
     const computers = [...this.links.values()].map((link): ComputerSnapshot => ({ id: link.id, paired: link.paired, state: link.state, link: link.kind, latencyMs: link.latencyMs, error: link.error, lastSeenAt: link.paired.lastSeenAt ?? null, epoch: link.epoch }));
     return {
       loaded: this.loaded, paired: focus?.paired ?? null, state: focus ? focus.state : this.pairingFlow.pairing ? "connecting" : "idle",
-      link: focus?.kind ?? null, latencyMs: focus?.latencyMs ?? null, error: this.pairingFlow.error ?? focus?.error ?? null,
+      link: focus?.kind ?? null, network: this.network, latencyMs: focus?.latencyMs ?? null, error: this.pairingFlow.error ?? focus?.error ?? null,
       deviceName: this.deviceName, linkSettings: this.linkSettings, checkCode: this.pairingFlow.checkCode, computers, focusId: focus?.id ?? null,
       pairing: this.pairingFlow.pairing, pairError: this.pairingFlow.error, pendingUnpairIds: this.pendingUnpairs.ids(), forgettingIds: [...this.forgetting], demo: false,
     };
@@ -216,6 +216,7 @@ export class Connection {
   setNetwork(network: NetworkType) {
     if (network === this.network) return;
     this.network = network;
+    this.publish();
     if (this.demo.active) return;
     for (const link of this.links.values()) link.setNetwork(network);
     this.pendingUnpairs.resume();

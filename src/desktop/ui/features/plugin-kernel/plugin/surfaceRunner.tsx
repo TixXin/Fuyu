@@ -5,30 +5,21 @@ import {
   type IslandSurfaceSnapshot,
 } from "@fuyu/plugin-services";
 import { useNoticePause } from "../../../lib/notice-pause/useNoticePause";
+import type { IslandSettings } from "../../../lib/settings/types";
 import { surfacePolicyOf } from "../../../lib/plugin-surface-prefs/prefs";
 import { rememberSurfacePlugin, syncPluginSurfaceDemotions } from "../../../lib/plugin-surface-prefs/storage";
 import { notifyPluginSurfacePrefsChanged, usePluginSurfacePrefs } from "../../../lib/plugin-surface-prefs/usePluginSurfacePrefs";
 import {
   SURFACE_BANNER_ITEM,
   SURFACE_LINE_ITEM,
+  SURFACE_TRAIL_ITEM,
   SURFACE_WINGS_ITEM,
   mapSurfaceSnapshot,
   type ActivePluginPageRequest,
   type SurfaceActionBinding,
 } from "../islandSurfaceBridge";
 import { pageRequestKeyOf } from "../islandSurfaceInterruptBridge";
-import {
-  SurfaceBannerActions,
-  SurfaceBannerContent,
-  SurfaceWingsLeading,
-  SurfaceWingsPopup,
-  SurfaceWingsTrailing,
-  setActiveSurfaceBanner,
-  setActiveSurfaceWings,
-  setBannerDismissHandler,
-  usePluginPageRequestEffect,
-} from "./surfaceInterruptViews";
-import { SurfaceLineView, setActiveSurfaceLine } from "./surfaceLineView";
+import { collectOwnedPluginPages } from "../islandSurfaceAmbient";
 import { subscribeIslandIdleTucked, subscribeIslandIdleTuckMs } from "../islandIdleTuck";
 import {
   clearPluginRevealActivated,
@@ -42,23 +33,38 @@ import { windowServices } from "../services";
 import { defineSlot, type IslandAlertMeta, type IslandNoticeMeta } from "../slots";
 import { useIslandAction, useIslandContributions } from "../useIslandContributions";
 import { useSlotEntries } from "../useSlotEntries";
+import { SurfaceTrailButton, setActiveSurfaceSideRows, setActiveSurfaceTrail } from "./surfaceAmbientViews";
+import {
+  SurfaceBannerActions,
+  SurfaceBannerContent,
+  SurfaceWingsLeading,
+  SurfaceWingsPopup,
+  SurfaceWingsTrailing,
+  setActiveSurfaceBanner,
+  setActiveSurfaceWings,
+  setBannerDismissHandler,
+  usePluginPageRequestEffect,
+} from "./surfaceInterruptViews";
+import { SurfaceLineView, setActiveSurfaceLine } from "./surfaceLineView";
 
 const OWNER = "plugin-kernel";
 const pageSlot = defineSlot("island.page/v1");
 const lineSlot = defineSlot("island.line/v1");
+
 const noticeSlot = defineSlot<object, IslandNoticeMeta<object>>("island.notice/v1");
 const alertSlot = defineSlot<object, IslandAlertMeta<object>>("island.alert/v1");
 
 lineSlot.add({ id: SURFACE_LINE_ITEM, component: SurfaceLineView });
+lineSlot.add({ id: SURFACE_TRAIL_ITEM, component: SurfaceTrailButton });
 noticeSlot.add({ id: SURFACE_BANNER_ITEM, order: 90, component: SurfaceBannerContent, actions: SurfaceBannerActions });
 alertSlot.add({ id: SURFACE_WINGS_ITEM, order: 80, component: SurfaceWingsLeading, trailing: SurfaceWingsTrailing, popup: SurfaceWingsPopup });
 
 function ActionBinder({ id, binding }: { id: string; binding: SurfaceActionBinding }) {
   useIslandAction(id, () => {
-    clearPluginRevealActivated(binding.plugin);
+    if (binding.feedbackKind === "action") clearPluginRevealActivated(binding.plugin);
     void windowServices
       .get(islandSurfaceV1)
-      .reportFeedback({ plugin: binding.plugin, kind: "action" })
+      .reportFeedback({ plugin: binding.plugin, kind: binding.feedbackKind })
       .catch(() => undefined);
     void windowServices
       .get(commandsV1)
@@ -70,36 +76,29 @@ function ActionBinder({ id, binding }: { id: string; binding: SurfaceActionBindi
 
 export function IslandSurfaceRunner({
   quiet,
+  settings,
   mode,
   page,
   openEnabledPage,
 }: {
   quiet?: boolean;
+  settings?: Pick<IslandSettings, "islandMotion" | "noticePulse">;
   mode?: string;
   page?: string;
   openEnabledPage?: (page: string) => void;
-  collapseIsland?: () => void;
 } = {}) {
   const prefs = usePluginSurfacePrefs();
   const { paused } = useNoticePause();
   const dnd = Boolean(quiet) || paused;
+  const allowTint = settings ? settings.noticePulse !== false && settings.islandMotion !== "none" : true;
   const [snapshot, setSnapshot] = useState<IslandSurfaceSnapshot | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const pages = useSlotEntries(pageSlot);
 
-  const { pagesByPlugin, ownedPagesByPlugin, pluginPagesPolicy } = useMemo(() => {
-    const firstMap = new Map<string, string>();
-    const policyMap: Record<string, string[]> = {};
-    for (const entry of pages) {
-      if (!entry.external || !entry.owner) continue;
-      if (!firstMap.has(entry.owner)) firstMap.set(entry.owner, entry.id);
-      (policyMap[entry.owner] ??= []).push(entry.id);
-    }
-    const ownedMap = new Map<string, ReadonlySet<string>>(
-      Object.entries(policyMap).map(([owner, ids]) => [owner, new Set(ids)]),
-    );
-    return { pagesByPlugin: firstMap, ownedPagesByPlugin: ownedMap, pluginPagesPolicy: policyMap };
-  }, [pages]);
+  const { pagesByPlugin, ownedPagesByPlugin, ownedPagesPolicy } = useMemo(
+    () => collectOwnedPluginPages(pages),
+    [pages],
+  );
 
   const policySyncedRef = useRef(false);
 
@@ -135,7 +134,7 @@ export function IslandSurfaceRunner({
 
   useEffect(() => {
     const surface = windowServices.get(islandSurfaceV1);
-    const policy = { ...surfacePolicyOf(prefs, dnd), ownedPages: pluginPagesPolicy };
+    const policy = { ...surfacePolicyOf(prefs, dnd), allowTint, ownedPages: ownedPagesPolicy };
     let cancelled = false;
     const push = () => {
       void surface
@@ -160,7 +159,7 @@ export function IslandSurfaceRunner({
       cancelled = true;
       offServices();
     };
-  }, [prefs, dnd, pluginPagesPolicy]);
+  }, [prefs, dnd, allowTint, ownedPagesPolicy]);
 
   const [dismissedReveals, setDismissedReveals] = useState(dismissedPluginRevealKeys);
   const [dismissedPageRequests, setDismissedPageRequests] = useState<ReadonlySet<string>>(() => new Set());
@@ -171,10 +170,11 @@ export function IslandSurfaceRunner({
         pagesByPlugin,
         ownedPagesByPlugin,
         dnd,
+        allowTint,
         dismissedReveals,
         dismissedPageRequests,
       }),
-    [snapshot, prefs, pagesByPlugin, ownedPagesByPlugin, now, dnd, dismissedReveals, dismissedPageRequests],
+    [snapshot, prefs, pagesByPlugin, ownedPagesByPlugin, now, dnd, allowTint, dismissedReveals, dismissedPageRequests],
   );
 
   const lastActiveRevealRef = useRef<ActivePluginReveal | null>(null);
@@ -212,6 +212,16 @@ export function IslandSurfaceRunner({
     setActiveSurfaceLine(mapped.activeLine);
     return () => setActiveSurfaceLine(null);
   }, [mapped.activeLine]);
+
+  useEffect(() => {
+    setActiveSurfaceTrail(mapped.activeTrail);
+    return () => setActiveSurfaceTrail(null);
+  }, [mapped.activeTrail]);
+
+  useEffect(() => {
+    setActiveSurfaceSideRows(mapped.sideRows);
+    return () => setActiveSurfaceSideRows([]);
+  }, [mapped.sideRows]);
 
   useEffect(() => {
     setActiveSurfaceBanner(mapped.activeBanner);

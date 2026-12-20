@@ -1,5 +1,6 @@
 import { serviceError } from "../host/services.mjs";
 import { SURFACE_GLOW_TONES, SURFACE_SERVICE_NAME, isSurfaceObject, surfaceFail } from "./islandSurfaceCommon.mjs";
+import { SURFACE_BUILTIN_PAGE_IDS, ownedByOtherPlugin } from "./islandSurfacePageOwnership.mjs";
 import { checkCommand, hasSurfacePermission, optionalText, parseTtl, requireSurfacePermission, requiredText } from "./islandSurfaceMedia.mjs";
 
 export const SURFACE_BANNER_GROWS = Object.freeze(["compact", "medium", "large"]);
@@ -69,38 +70,6 @@ const MAX_WING_TEXT = 16;
 const MAX_WING_LABEL = 48;
 const MAX_REASON = 64;
 const MAX_STATUS_LABEL = 48;
-
-export const INTERRUPT_BUILTIN_PAGES = Object.freeze([
-  "settings",
-  "todo",
-  "calendar",
-  "music",
-  "clipboard",
-  "shelf",
-  "file-shelf",
-  "screenshots",
-  "timer",
-  "qq",
-  "wechat",
-  "agents",
-  "translation",
-  "fuyu",
-  "search",
-  "ask",
-  "actions",
-  "mail",
-  "messages",
-]);
-
-const INTERRUPT_BUILTIN_PAGE_SET = new Set(INTERRUPT_BUILTIN_PAGES);
-
-export function pageOwnedByOtherPlugin(allPluginPages, plugin, page) {
-  if (!allPluginPages || typeof allPluginPages !== "object") return false;
-  for (const [owner, pages] of Object.entries(allPluginPages)) {
-    if (owner !== plugin && Array.isArray(pages) && pages.includes(page)) return true;
-  }
-  return false;
-}
 
 function parseOptionalIcon(value, method, field) {
   const icon = optionalText(value, method, field, 32);
@@ -221,7 +190,7 @@ export function parseWingsInput(params, { at } = {}) {
 
 export function parsePageRequestInput(
   params,
-  { declared = null, ownedPages = null, allPluginPages = null, plugin = "", at } = {},
+  { declared = null, ownedPages = null, allOwnedPages = null, plugin = "", at } = {},
 ) {
   if (params !== undefined && params !== null && !isSurfaceObject(params)) {
     throw surfaceFail("requestPage", "params must be an object");
@@ -241,13 +210,13 @@ export function parsePageRequestInput(
       `${SURFACE_SERVICE_NAME} requestPage: plugin ${plugin} does not declare "island.page/v1" in fuyu.slots`,
     );
   }
-  if (rawPage && INTERRUPT_BUILTIN_PAGE_SET.has(rawPage)) {
+  if (rawPage && SURFACE_BUILTIN_PAGE_IDS.includes(rawPage)) {
     throw serviceError(
       "forbidden",
       `${SURFACE_SERVICE_NAME} requestPage: page ${JSON.stringify(rawPage)} belongs to Fuyu and cannot be opened by ${plugin}`,
     );
   }
-  if (rawPage && pageOwnedByOtherPlugin(allPluginPages, plugin, rawPage)) {
+  if (rawPage && ownedByOtherPlugin(allOwnedPages, plugin, rawPage)) {
     throw serviceError(
       "forbidden",
       `${SURFACE_SERVICE_NAME} requestPage: page ${JSON.stringify(rawPage)} is owned by another plugin`,

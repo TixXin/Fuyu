@@ -1,37 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import {
-  Activity,
-  AlertCircle,
-  Bell,
-  Calendar,
-  Check,
-  Clock,
-  Info,
-  Music,
-  Play,
-  Rocket,
-  Sparkles,
-  Timer,
-  type LucideIcon,
-} from "lucide-react";
 import type { IslandSurfaceGlowTone, IslandSurfaceLineSegment } from "@fuyu/plugin-services";
 import type { ActivePluginSurfaceLine } from "../islandSurfaceBridge";
+import { SURFACE_ICONS } from "./surfaceAmbientViews";
 import "./surfaceRunner.css";
-
-const SEGMENT_ICONS: Readonly<Record<string, LucideIcon>> = {
-  activity: Activity,
-  alert: AlertCircle,
-  bell: Bell,
-  calendar: Calendar,
-  check: Check,
-  clock: Clock,
-  info: Info,
-  music: Music,
-  play: Play,
-  rocket: Rocket,
-  sparkles: Sparkles,
-  timer: Timer,
-};
 
 let currentLine: ActivePluginSurfaceLine | null = null;
 const lineListeners = new Set<() => void>();
@@ -100,7 +71,7 @@ export function SurfaceLineView() {
       >
         {line.segments.map((segment, index) => {
           if (segment.kind === "icon") {
-            const Icon = SEGMENT_ICONS[segment.icon.toLowerCase()];
+            const Icon = SURFACE_ICONS[segment.icon.toLowerCase()];
             return (
               <span
                 key={`i-${index}`}

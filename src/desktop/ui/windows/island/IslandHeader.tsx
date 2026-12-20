@@ -29,6 +29,7 @@ import { usePageLabel } from "./usePageLabel";
 import { NotchHeaderMore, type NotchHeaderMoreItem } from "./NotchHeaderMore";
 import { IslandPluginStatusMark } from "./IslandPluginStatusMark";
 import { useNotchHeaderSplit } from "./useNotchHeaderSplit";
+import { IslandHeaderDot } from "./IslandHeaderDot";
 import "./IslandHeader.css";
 
 const FUYU_TAB_MARK_HEIGHT = 15;
@@ -87,7 +88,7 @@ export function IslandHeader({
 }: IslandHeaderProps) {
   const t = useTranslation();
   const { builtinLabels, pageLabel } = usePageLabel();
-  const { hints, status } = useIslandContributed();
+  const { hints, status, badges } = useIslandContributed();
   const isPluginStatus = Boolean(status?.plugin);
   const editing = usePanelEditing() !== null;
   const hoverSwitch = usePageHoverSwitch(hoverSwitchPage && !editing && isExpanded, hoverSwitchDelayMs, page, onPageChange);
@@ -186,24 +187,20 @@ export function IslandHeader({
     const target: IslandPage = item.id;
     const label = pageLabel(item);
     const named = item.external || !(target in builtinLabels);
-    const kind = item.external ? "dot-button--plugin" : named ? "dot-button--custom" : `dot-button--${target}`;
     return (
-      <button
+      <IslandHeaderDot
         key={target}
-        className={`dot-button ${kind}${page === target ? " dot-button--active" : ""}`}
-        type="button"
-        data-page={named ? target : undefined}
-        {...spotlightOf(item)}
-        aria-label={withShortcut(buttons, label, target)}
-        aria-pressed={page === target}
-        {...hoverSwitch(target)}
-        onClick={(event) => {
-          event.stopPropagation();
-          onPageChange(target);
-        }}
-      >
-        {renderDotIcon(item, false, compactTabs)}
-      </button>
+        target={target}
+        active={page === target}
+        external={Boolean(item.external)}
+        named={named}
+        ariaLabel={withShortcut(buttons, label, target)}
+        badge={badges.get(target)}
+        spotlight={spotlightOf(item)}
+        hoverProps={hoverSwitch(target)}
+        icon={renderDotIcon(item, false, compactTabs)}
+        onSelect={onPageChange}
+      />
     );
   };
 

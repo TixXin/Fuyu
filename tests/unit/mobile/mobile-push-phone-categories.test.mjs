@@ -89,6 +89,7 @@ test("per-session mute normalizes provider aliases, enforces cap, syncs via push
   assert.deepEqual(rig.calls("push.setPrefs").at(-1).params, {
     kinds: ["approval", "attention", "done", "error"],
     mutedSessions: [{ provider: "claudeCode", sessionId: "s-run" }],
+    live: { enabled: true, level: "basic", supported: true },
     prefsVersion: 2,
   });
   await rig.controller.clearMutedSessions("desk-aaaaaa");

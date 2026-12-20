@@ -3,7 +3,7 @@ import { defineService } from "../define.mjs";
 export const ISLAND_SURFACE_LEVELS = Object.freeze(["ambient", "active", "urgent", "elevated"]);
 export const ISLAND_SURFACE_LANES = Object.freeze(["background", "active", "elevated", "privacy"]);
 export const ISLAND_SURFACE_GLOW_TONES = Object.freeze(["accent", "success", "warning", "danger", "info"]);
-export const ISLAND_SURFACE_KINDS = Object.freeze(["line", "glow", "progress", "hoverCard", "reveal", "hold", "banner", "wings", "pageRequest", "status"]);
+export const ISLAND_SURFACE_KINDS = Object.freeze(["line", "glow", "progress", "hoverCard", "reveal", "hold", "banner", "wings", "pageRequest", "status", "trail", "sideRow", "badge", "tint"]);
 export const ISLAND_SURFACE_BANNER_GROWS = Object.freeze(["compact", "medium", "large"]);
 export const ISLAND_SURFACE_BANNER_ACTION_TONES = Object.freeze(["default", "primary", "danger"]);
 export const ISLAND_SURFACE_STATUS_STATES = Object.freeze(["idle", "running", "waiting", "attention"]);
@@ -44,6 +44,7 @@ export const ISLAND_SURFACE_MAX_HOLD_TTL_MS = 300_000;
 export const ISLAND_SURFACE_MAX_HOLD_CONTINUOUS_MS = 300_000;
 export const ISLAND_SURFACE_HOLD_COOLDOWN_MS = 30_000;
 export const ISLAND_SURFACE_REVEAL_COOLDOWN_MS = 30_000;
+export const ISLAND_SURFACE_TINT_COOLDOWN_MS = 30_000;
 export const ISLAND_SURFACE_DEBOUNCE_MS = 250;
 export const ISLAND_SURFACE_ATTENTION_WINDOW_MS = 600_000;
 export const ISLAND_SURFACE_ATTENTION_MAX = 3;
@@ -69,6 +70,10 @@ export const islandSurfaceV1 = defineService("island.surface/v1", {
     setHoverCard: true,
     setHold: true,
     requestReveal: true,
+    setTrail: true,
+    setSideRow: true,
+    setBadge: true,
+    setTint: true,
     clear: true,
     snapshot: true,
     setPolicy: true,

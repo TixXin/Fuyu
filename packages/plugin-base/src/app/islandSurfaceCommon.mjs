@@ -1,14 +1,16 @@
+import { clearVisualTimers } from "./islandSurfaceVisualGate.mjs";
 import { PEER_WINDOW } from "../protocol.mjs";
 import { defineService } from "../services.mjs";
 import { ownerOf } from "../host/owner.mjs";
 import { SOURCE } from "../host/sources.mjs";
 import { serviceError } from "../host/services.mjs";
 import { ATTENTION_DISMISS_DEMOTE_THRESHOLD, clampLinePriority, recordAttentionDismiss } from "./islandSurfaceArbitration.mjs";
-import { cloneInterruptFields, normalizeInterruptPagesPolicy } from "./islandSurfaceInterrupts.mjs";
+import { cloneInterruptFields } from "./islandSurfaceInterrupts.mjs";
+import { normalizeOwnedPagesPolicy } from "./islandSurfacePageOwnership.mjs";
 
 export const SURFACE_SERVICE_NAME = "island.surface/v1";
 export const SURFACE_GLOW_TONES = Object.freeze(["accent", "success", "warning", "danger", "info"]);
-export const SURFACE_KINDS = Object.freeze(["line", "glow", "progress", "hoverCard", "reveal", "hold", "banner", "wings", "pageRequest", "status"]);
+export const SURFACE_KINDS = Object.freeze(["line", "glow", "progress", "hoverCard", "reveal", "hold", "banner", "wings", "pageRequest", "status", "trail", "sideRow", "badge", "tint"]);
 
 export const ISLAND_SURFACE_DEF = defineService(SURFACE_SERVICE_NAME, {
   methods: {
@@ -18,6 +20,10 @@ export const ISLAND_SURFACE_DEF = defineService(SURFACE_SERVICE_NAME, {
     setHoverCard: true,
     setHold: true,
     requestReveal: true,
+    setTrail: true,
+    setSideRow: true,
+    setBadge: true,
+    setTint: true,
     clear: true,
     snapshot: true,
     setPolicy: true,
@@ -113,8 +119,13 @@ export function createSurfaceEntry(plugin) {
     wings: null,
     pageRequest: null,
     status: null,
+    trail: null,
+    sideRow: null,
+    badge: null,
+    tint: null,
     writes: [],
-    timers: { line: null, glow: null, progress: null, hoverCard: null, reveal: null, hold: null, banner: null, wings: null, pageRequest: null, status: null },
+    timers: { line: null, glow: null, progress: null, hoverCard: null, reveal: null, hold: null, banner: null, wings: null, pageRequest: null, status: null, trail: null, sideRow: null, badge: null, tint: null },
+    visual: {},
     emitTimer: null,
     lastEmitAt: -Infinity,
   };
@@ -129,6 +140,7 @@ export function clearEntryTimer(entry, kind) {
 
 export function clearAllEntryTimers(entry) {
   for (const kind of SURFACE_KINDS) clearEntryTimer(entry, kind);
+  clearVisualTimers(entry);
   if (entry.emitTimer !== null && entry.emitTimer !== undefined) {
     clearTimeout(entry.emitTimer);
     entry.emitTimer = null;
@@ -138,7 +150,7 @@ export function clearAllEntryTimers(entry) {
 export function enforceDemotionOnEntry(entry) {
   if (!entry) return false;
   let changed = false;
-  for (const kind of ["reveal", "glow", "hold", "banner", "wings", "pageRequest", "status"]) {
+  for (const kind of ["reveal", "glow", "hold", "banner", "wings", "pageRequest", "status", "tint"]) {
     clearEntryTimer(entry, kind);
     if (entry[kind] !== null) {
       entry[kind] = null;
@@ -255,6 +267,7 @@ export function normalizePolicyInput(params, current, at) {
   if (!isSurfaceObject(params)) throw surfaceFail("setPolicy", "params must be an object");
   const allowReveal = typeof params.allowReveal === "boolean" ? params.allowReveal : current.allowReveal;
   const defaultReveal = typeof params.defaultReveal === "boolean" ? params.defaultReveal : current.defaultReveal;
+  const allowTint = typeof params.allowTint === "boolean" ? params.allowTint : (current.allowTint ?? true);
   const dnd = typeof params.dnd === "boolean" ? params.dnd : current.dnd;
   const lastIdleTuckAt = params.idleTucked === true ? at : current.lastIdleTuckAt;
   const idleTuckMs =
@@ -277,8 +290,7 @@ export function normalizePolicyInput(params, current, at) {
       };
     }
   }
-  const interruptPluginPages = normalizeInterruptPagesPolicy(params, current);
-  return { allowReveal, defaultReveal, dnd, plugins, interruptPluginPages, lastIdleTuckAt, idleTuckMs };
+  return { allowReveal, defaultReveal, allowTint, dnd, plugins, ownedPages: normalizeOwnedPagesPolicy(params, current), lastIdleTuckAt, idleTuckMs };
 }
 
 export function syncPolicyDemotions(rawDemotions, attention, attentionOf, entries) {
@@ -318,12 +330,16 @@ export function clonePluginState(plugin, entry, demotion) {
     reveal: entry.reveal ? { ...entry.reveal } : null,
     hold: entry.hold ? { ...entry.hold } : null,
     ...cloneInterruptFields(entry),
+    trail: entry.trail ? { ...entry.trail } : null,
+    sideRow: entry.sideRow ? { ...entry.sideRow } : null,
+    badge: entry.badge ? { ...entry.badge } : null,
+    tint: entry.tint ? { ...entry.tint } : null,
     demotion: demotion ? { ...demotion } : null,
   };
 }
 
 export function hasAnyContent(entry) {
-  return Boolean(entry.line || entry.glow || entry.progress || entry.hoverCard || entry.reveal || entry.hold || entry.banner || entry.wings || entry.pageRequest || entry.status);
+  return SURFACE_KINDS.some((kind) => Boolean(entry[kind]));
 }
 
 export function checkEntryRateLimit(entry, method, at, rateWindowMs, rateMax) {

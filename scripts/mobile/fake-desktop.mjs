@@ -8,6 +8,7 @@ import { parseArgs } from "node:util";
 import { connectDesktopRelay, createIdentity, DesktopGateway, encodePairing, loadIdentity, toBase64Url, randomBytes } from "../../packages/mobile-client/src/index.mjs";
 import { lanAddresses, startAnnouncer, startDirectServer } from "../../packages/mobile-client/src/node/index.mjs";
 import { fakeWelcomePayload, runAwakeCommand } from "./fake-desktop/awake.mjs";
+import { LIVE_MODES, runLiveCommand } from "./fake-desktop/liveActivity.mjs";
 import { createRelayServer } from "../../packages/mobile-relay/src/relay.mjs";
 import { APPROVAL_KINDS } from "./fake-desktop/approvals.mjs";
 import { SCENARIOS } from "./fake-desktop/data.mjs";
@@ -44,12 +45,10 @@ const HELP = `假电脑：给手机 App 走查和验收用。
   slash <${SLASH_MODES.join("|")}>       切换斜杠命令清单（默认 Claude 有命令、其余代理为空）
   newsession <${NEW_SESSION_MODES.join("|")}>  切换手机新建会话授权与返回状态（默认 off）
   usage <${USAGE_MODES.join("|")}>  切换 AI 额度状态（warn 超过 80%、exhausted 用完、multi 多代理与余额、reasons 各种失败原因码、empty 隐藏空壳）
-  push-state                查看手机上报的四类推送开关、静音会话和正在看的会话
-  push-event <${PUSH_EVENT_KINDS.join("|")}> [sessionId]  模拟四类推送事件（含额度用完）并检查拦截或加密投递
-  push-burst [sessionId]    模拟同一会话短时间多次状态变化合并为一条
-  push-log                  查看最近的推送投递与拦截记录
-  lock <on|off>             模拟电脑锁屏 / 解锁（推 desktop.lock 事件并刷新能力）
-  awake <on|off>            模拟电脑端保持唤醒状态（推 desktop.keepAwake 事件，电脑页显示/隐藏小标记）
+  push-state / push-log     查看推送开关、静音会话和投递拦截记录
+  push-event <${PUSH_EVENT_KINDS.join("|")}> [sessionId] | push-burst [sessionId]  模拟推送事件与合并
+  live <${LIVE_MODES.join("|")}> [category]  模拟锁屏实时进度四种状态或查看令牌
+  lock <on|off> | awake <on|off>  模拟电脑锁屏/解锁、保持唤醒状态
   sent                      查看假电脑实际收到的回复记录（按顺序，含附件路径）
   attachments               查看假电脑收到的会话附件列表与落盘路径
   clip-grant <none|read|write|control>  切换剪贴板授权档位（read 可测只读隐藏按钮并拒绝写操作）
@@ -325,6 +324,7 @@ const commands = {
     return `电脑已解锁，恢复为 ${state.reply.mode}（已推 desktop.lock）`;
   },
   awake: (mode = "on") => runAwakeCommand(state, events, mode),
+  live: (mode = "state", category = "running") => runLiveCommand(state, events, addApproval, mode, category),
   sent: () =>
     state.sentLog.length
       ? state.sentLog

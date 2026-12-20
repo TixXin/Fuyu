@@ -30,6 +30,7 @@
 | 推送每台手机每分钟 | 20 | 30 | `FUYU_PUSH_MAX_PER_DEVICE` | 十个会话同时做完也就十条，同一审批用同一个 collapseId 会合并 |
 | 推送每台电脑（房间）每分钟 | 40 | 120 | `FUYU_PUSH_MAX_PER_ROOM` | 一台电脑配 3 台手机，每台手机 20 条 |
 | 推送每台手机每天 | 300 | 不限 | `FUYU_PUSH_MAX_PER_DEVICE_PER_DAY` | 重度用户一天几十到一百条提醒，留 3 倍。到顶后锁屏提醒停到第二天，App 开着时不受影响 |
+| 实时进度每台手机每小时 | 60 | 120 | `FUYU_PUSH_MAX_LIVE_PER_DEVICE_PER_HOUR` | 锁屏与灵动岛状态变化合并后最坏每小时约 46 条，留余量并防异常刷屏 |
 
 另外：单帧最大 256 KiB（和自托管相同）；握手 10 秒内必须发 `join`；心跳 25 秒。
 
@@ -107,7 +108,7 @@ docker compose -f docker-compose.yml -f docker-compose.official.yml --profile tl
 
 - 资源：中继容器 512 MB 内存（Node 堆上限 384 MB）、1.5 核、256 个进程、20000 个文件句柄、只读根文件系统、`/tmp` 16 MB 内存盘；Caddy 128 MB。日志每个文件 10 MB、保留 5 个。
 - 健康检查：容器自带，每 15 秒请求 `/healthz`，3 次失败判为不健康。
-- 密钥：只从环境变量或只读挂载的文件读。`FUYU_SECRETS_DIR` 指向服务器上的一个目录，以只读方式挂到 `/run/secrets`，里面放 `grant_secret`、`apns.p8`、`fcm.json`（安卓才需要，没有就在 `.env` 里把对应变量清空并去掉覆盖文件里那行）、轮换时的 `grant_secret_previous`。目录权限只给部署用户。
+- 密钥：只从环境变量或只读挂载的文件读。`FUYU_SECRETS_DIR` 指向服务器上的一个目录，以只读方式挂到 `/run/secrets`，里面放 `grant_secret`、`apns.p8`（同一把 `.p8` 密钥同时用于普通推送与 Live Activity 实时活动，无需新密钥）、`fcm.json`（安卓才需要，没有就在 `.env` 里把对应变量清空并去掉覆盖文件里那行）、轮换时的 `grant_secret_previous`。目录权限只给部署用户。
 - 一条命令部署：
 
 ```bash

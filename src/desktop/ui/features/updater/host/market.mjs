@@ -382,4 +382,4 @@ export function createMarketService(options = {}) {
   };
 }
 
-export { OFFLINE_IMPORT_METHODS, OFFLINE_IMPORT_WINDOWS, ONBOARDING_WINDOW, SETTINGS_ONLY_METHODS, SETTINGS_WINDOW, assertOfflineImportWindow, assertSettingsWindow, provideMarketService } from "./marketProvider.mjs";
+export { OFFLINE_IMPORT_METHODS, OFFLINE_IMPORT_WINDOWS, ONBOARDING_MARKET_METHODS, ONBOARDING_WINDOW, SETTINGS_ONLY_METHODS, SETTINGS_WINDOW, TRUSTED_MARKET_WINDOWS, assertOfflineImportWindow, assertSettingsWindow, provideMarketService } from "./marketProvider.mjs";
