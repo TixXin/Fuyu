@@ -282,7 +282,18 @@ unsafe extern "system" fn on_message(hwnd: HWND, message: u32, wparam: WPARAM, l
             return LRESULT(0);
         }
         WM_DISPLAYCHANGE | WM_DPICHANGED => {
+            let result = if let Some(state) = entry {
+                if state.prev_proc != 0 {
+                    let prev: WNDPROC = unsafe { std::mem::transmute::<isize, WNDPROC>(state.prev_proc) };
+                    unsafe { CallWindowProcW(prev, hwnd, message, wparam, lparam) }
+                } else {
+                    unsafe { DefWindowProcW(hwnd, message, wparam, lparam) }
+                }
+            } else {
+                unsafe { DefWindowProcW(hwnd, message, wparam, lparam) }
+            };
             let _ = send_to_bottom(hwnd);
+            return result;
         }
         WM_NCDESTROY => {
             if let Some(state) = entry {

@@ -50,6 +50,7 @@ pub struct DesktopCursorTarget {
 
 pub(crate) struct MonitorSample {
     pub key: String,
+    pub bounds: (i32, i32, i32, i32),
     pub work: (i32, i32, i32, i32),
     pub scale: f64,
 }
@@ -277,11 +278,12 @@ pub(crate) fn resolve_cursor_target(
     };
     let monitor = monitors
         .iter()
-        .find(|sample| contains(sample.work))
+        .find(|sample| contains(sample.bounds))
+        .or_else(|| monitors.iter().find(|sample| contains(sample.work)))
         .or_else(|| {
             monitors.iter().min_by(|a, b| {
-                dist_sq(a.work)
-                    .partial_cmp(&dist_sq(b.work))
+                dist_sq(a.bounds)
+                    .partial_cmp(&dist_sq(b.bounds))
                     .unwrap_or(std::cmp::Ordering::Equal)
             })
         })?;
