@@ -1,10 +1,63 @@
 import { PEER_WINDOW } from "../protocol.mjs";
+import { defineService } from "../services.mjs";
+import { ownerOf } from "../host/owner.mjs";
+import { SOURCE } from "../host/sources.mjs";
 import { serviceError } from "../host/services.mjs";
-import { ATTENTION_DISMISS_DEMOTE_THRESHOLD, clampLinePriority, restoreAttentionState } from "./islandSurfaceArbitration.mjs";
+import { ATTENTION_DISMISS_DEMOTE_THRESHOLD, clampLinePriority } from "./islandSurfaceArbitration.mjs";
 
 export const SURFACE_SERVICE_NAME = "island.surface/v1";
 export const SURFACE_GLOW_TONES = Object.freeze(["accent", "success", "warning", "danger", "info"]);
 export const SURFACE_KINDS = Object.freeze(["line", "glow", "progress", "hoverCard", "reveal", "hold"]);
+
+export const ISLAND_SURFACE_DEF = defineService(SURFACE_SERVICE_NAME, {
+  methods: {
+    setLine: true,
+    setGlow: true,
+    setProgress: true,
+    setHoverCard: true,
+    setHold: true,
+    requestReveal: true,
+    clear: true,
+    snapshot: true,
+    setPolicy: true,
+    reportFeedback: true,
+    restorePlugin: true,
+  },
+  events: { changed: true },
+});
+
+export function findLoaderEntry(ctx, plugin) {
+  const entries = ctx?.loader?.entries?.();
+  if (!entries) return null;
+  for (const entry of entries) if (entry.options?.id === plugin) return entry;
+  return null;
+}
+
+export function resolveDeclaredMetadata(ctx, plugin, override) {
+  if (typeof override === "function") return override(plugin);
+  const entry = findLoaderEntry(ctx, plugin);
+  const declared = entry?.options?.[SOURCE]?.declared ?? null;
+  if (declared) return declared;
+  const permissions = Array.isArray(entry?.options?.permissions) ? entry.options.permissions : null;
+  return permissions ? { permissions } : null;
+}
+
+export function bindSurfaceLifecycle(ctx, surface) {
+  const offStatus = ctx.on("internal/status", (fiber) => {
+    if (fiber?.state !== 0) return;
+    const id = ownerOf(fiber) ?? (typeof fiber?.runtime?.name === "string" ? fiber.runtime.name : null);
+    if (id && surface.entries.has(id)) surface.release(id);
+  });
+  const offPartial = ctx.on("loader/partial-dispose", () => surface.reapStopped());
+  const offRemote = ctx.on("plugin-base/remote-plugin-gone", (plugin) => surface.release(plugin));
+  const offDispose = ctx.effect(() => () => surface.releaseAll(), "island.surface");
+  return () => {
+    offStatus();
+    offPartial();
+    offRemote();
+    void offDispose();
+  };
+}
 
 export const isSurfaceObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 export const surfaceFail = (method, message) => serviceError("bad-params", `${SURFACE_SERVICE_NAME} ${method}: ${message}`);
@@ -27,6 +80,14 @@ export function surfacePluginCaller(method, caller) {
   return caller.plugin;
 }
 
+export function resolveSnapshotScope(caller, isPlugin) {
+  const plugin = typeof caller?.plugin === "string" && caller.plugin ? caller.plugin : null;
+  if (plugin === null) return null;
+  const fromWindow = typeof caller?.window === "string" && caller.window !== "";
+  if (!fromWindow && plugin === "root" && !isPlugin(plugin)) return null;
+  return plugin;
+}
+
 export function checkSurfaceWindowOnly(method, caller) {
   checkSurfaceRestricted(method, caller);
   if (typeof caller?.plugin === "string" && caller.plugin !== "") {
@@ -43,7 +104,6 @@ export function createSurfaceEntry(plugin) {
     hoverCard: null,
     reveal: null,
     hold: null,
-    lastRevealAt: -Infinity,
     writes: [],
     timers: { line: null, glow: null, progress: null, hoverCard: null, reveal: null, hold: null },
     emitTimer: null,
@@ -67,15 +127,81 @@ export function clearAllEntryTimers(entry) {
 }
 
 export function enforceDemotionOnEntry(entry) {
-  if (!entry) return;
+  if (!entry) return false;
+  let changed = false;
   for (const kind of ["reveal", "glow", "hold"]) {
     clearEntryTimer(entry, kind);
-    entry[kind] = null;
+    if (entry[kind] !== null) {
+      entry[kind] = null;
+      changed = true;
+    }
   }
   if (entry.line) {
-    const { drop: _drop, always: _always, ...rest } = entry.line;
-    entry.line = { ...rest, lane: "background", priority: clampLinePriority("background", entry.line.priority) };
+    const nextPriority = clampLinePriority("background", entry.line.priority);
+    if (entry.line.lane !== "background" || entry.line.priority !== nextPriority || entry.line.drop || entry.line.always) {
+      const { drop: _drop, always: _always, ...rest } = entry.line;
+      entry.line = { ...rest, lane: "background", priority: nextPriority };
+      changed = true;
+    }
   }
+  return changed;
+}
+
+export function recordHoldEnded(entry, att, at) {
+  if (!entry?.hold || !att) return;
+  const endedAt = Math.min(at, entry.hold.expiresAt ?? at);
+  att.lastHoldEndedAt = Math.max(att.lastHoldEndedAt ?? -Infinity, endedAt);
+}
+
+export function applyHoldRequest(entry, att, at, parsed, { holdCooldownMs, maxHoldContinuousMs, consumeQuota }) {
+  if (entry.hold && entry.hold.expiresAt > at) {
+    const sessionStartedAt = entry.hold.sessionStartedAt ?? entry.hold.updatedAt;
+    const capAt = sessionStartedAt + maxHoldContinuousMs;
+    if (entry.hold.expiresAt >= capAt || at >= capAt) {
+      return {
+        accepted: false,
+        reason: "rate-limited",
+        retryAfterMs: Math.max(1, capAt + holdCooldownMs - at),
+      };
+    }
+    const expiresAt = Math.min(at + parsed.ttlMs, capAt);
+    const ttlMs = Math.max(1, expiresAt - at);
+    return {
+      accepted: true,
+      ttlMs,
+      expiresAt,
+      capExpiresAt: capAt,
+      state: { ...parsed.state, sessionStartedAt, expiresAt },
+    };
+  }
+  if (entry.hold && entry.hold.expiresAt <= at) {
+    att.lastHoldEndedAt = Math.max(att.lastHoldEndedAt ?? -Infinity, entry.hold.expiresAt);
+    clearEntryTimer(entry, "hold");
+    entry.hold = null;
+  }
+  const elapsed = at - (att.lastHoldEndedAt ?? -Infinity);
+  if (elapsed < holdCooldownMs) {
+    return { accepted: false, reason: "rate-limited", retryAfterMs: holdCooldownMs - elapsed };
+  }
+  const quota = consumeQuota();
+  if (!quota.allowed) {
+    return {
+      accepted: false,
+      reason: quota.reason,
+      ...(quota.retryAfterMs ? { retryAfterMs: quota.retryAfterMs } : {}),
+    };
+  }
+  const capAt = at + maxHoldContinuousMs;
+  const expiresAt = Math.min(at + parsed.ttlMs, capAt);
+  const ttlMs = Math.max(1, expiresAt - at);
+  return {
+    accepted: true,
+    ttlMs,
+    expiresAt,
+    capExpiresAt: capAt,
+    remainingQuota: quota.remaining,
+    state: { ...parsed.state, sessionStartedAt: at, expiresAt },
+  };
 }
 
 export function normalizeDemotion(value) {
@@ -111,21 +237,19 @@ export function normalizePolicyInput(params, current) {
 }
 
 export function syncPolicyDemotions(rawDemotions, attention, attentionOf, entries) {
-  if (!isSurfaceObject(rawDemotions)) return;
-  const incoming = new Set();
+  if (!isSurfaceObject(rawDemotions)) return false;
+  let changed = false;
   for (const [id, raw] of Object.entries(rawDemotions)) {
     const demotion = normalizeDemotion(raw);
     if (!demotion) continue;
-    incoming.add(id);
     const current = attentionOf(id);
-    if (!current.demoted) {
+    if (!current.demoted && demotion.at > (current.restoredAt ?? 0)) {
       attention.set(id, { ...current, demoted: demotion });
       enforceDemotionOnEntry(entries.get(id));
+      changed = true;
     }
   }
-  for (const [id, state] of attention) {
-    if (state.demoted && !incoming.has(id)) attention.set(id, restoreAttentionState(state));
-  }
+  return changed;
 }
 
 export function clonePluginState(plugin, entry, demotion) {
@@ -169,10 +293,14 @@ export function checkEntryRateLimit(entry, method, at, rateWindowMs, rateMax) {
   return at;
 }
 
-export function pruneEntries(entries, at) {
+export function pruneEntries(entries, at, attention) {
   for (const entry of entries.values()) {
     for (const kind of SURFACE_KINDS) {
       if (entry[kind]?.expiresAt !== null && entry[kind]?.expiresAt !== undefined && entry[kind].expiresAt <= at) {
+        if (kind === "hold" && attention) {
+          const att = attention.get(entry.plugin);
+          if (att) att.lastHoldEndedAt = Math.max(att.lastHoldEndedAt ?? -Infinity, entry[kind].expiresAt);
+        }
         clearEntryTimer(entry, kind);
         entry[kind] = null;
       }
@@ -180,9 +308,16 @@ export function pruneEntries(entries, at) {
   }
 }
 
-export function buildSurfaceSnapshot(entries, attention, dnd, at) {
-  pruneEntries(entries, at);
+export function buildSurfaceSnapshot(entries, attention, dnd, at, scopedPlugin = null) {
+  pruneEntries(entries, at, attention);
   const plugins = [];
+  if (scopedPlugin) {
+    const entry = entries.get(scopedPlugin);
+    const demotion = attention.get(scopedPlugin)?.demoted ?? null;
+    if (entry && hasAnyContent(entry)) plugins.push(clonePluginState(scopedPlugin, entry, demotion));
+    const demotions = demotion ? { [scopedPlugin]: { ...demotion } } : {};
+    return { plugins, demotions, dnd: false, at };
+  }
   for (const [plugin, entry] of entries) {
     if (hasAnyContent(entry)) plugins.push(clonePluginState(plugin, entry, attention.get(plugin)?.demoted ?? null));
   }

@@ -1,11 +1,15 @@
 import { serviceError } from "../host/services.mjs";
 import { SURFACE_GLOW_TONES, SURFACE_SERVICE_NAME, isSurfaceObject, surfaceFail } from "./islandSurfaceCommon.mjs";
 
-export const SURFACE_HOVER_CATEGORIES = Object.freeze(["plugin", "agent", "music", "meeting", "todo", "unread", "timer"]);
+export const SURFACE_BUILTIN_HOVER_CATEGORIES = Object.freeze(["agent", "music", "meeting", "todo", "unread", "timer", "calendar", "clock"]);
+export const SURFACE_HOVER_CATEGORIES = Object.freeze(["plugin"]);
 export const SURFACE_SEGMENT_KINDS = Object.freeze(["text", "icon", "progress", "countdown"]);
 export const SURFACE_ACTION_ICONS = Object.freeze(["play", "pause", "next", "open"]);
+export const DEFAULT_URGENT_HOVER_CARD_TTL_MS = 30_000;
 
 const ICON_TOKEN = /^[a-z0-9-]{1,32}$/i;
+const CUSTOM_PLUGIN_CATEGORY_RE = /^plugin(?::[a-z0-9-]{1,32})?$/;
+const ENCODED_TRAVERSAL_RE = /%(?:2e|2f|5c|00|25)/i;
 const RASTER_DATA_IMAGE_RE = /^data:image\/(?:png|jpeg|jpg|gif|webp|avif);base64,[A-Za-z0-9+/=]+$/i;
 const MAX_TEXT = 64;
 const MAX_TITLE = 80;
@@ -17,6 +21,8 @@ const MAX_SEGMENT_TEXT = 32;
 const MAX_COVER_URL_LEN = 262_144;
 const MIN_LINE_TTL_MS = 1_000;
 const MAX_LINE_TTL_MS = 3_600_000;
+const MAX_URGENT_HOVER_CARD_TTL_MS = 300_000;
+const ELEVATED_PERMISSION = "island:surface-elevated";
 
 export function requiredText(value, method, field, max) {
   if (typeof value !== "string") throw surfaceFail(method, `${field} must be a string`);
@@ -63,10 +69,20 @@ function isOwnPluginAssetUrl(parsed, plugin) {
     (parsed.protocol === "fuyu-plugin:" && parsed.hostname === "localhost") ||
     (parsed.protocol === "http:" && parsed.hostname === "fuyu-plugin.localhost");
   if (!isPluginHost) return false;
-  const pathname = parsed.pathname;
-  if (pathname.includes("\\") || pathname.includes("\0") || pathname.split("/").some((part) => part === "..")) return false;
+  const rawPath = parsed.pathname;
+  if (ENCODED_TRAVERSAL_RE.test(rawPath)) return false;
+  let decoded;
+  try {
+    decoded = decodeURIComponent(rawPath);
+  } catch {
+    return false;
+  }
+  for (const path of [rawPath, decoded]) {
+    if (path.includes("\\") || path.includes("\0")) return false;
+    if (path.split("/").some((part) => part === ".." || part === ".")) return false;
+  }
   const encodedPrefix = `/packages/${plugin}/`;
-  return pathname.startsWith(encodedPrefix) && pathname.length > encodedPrefix.length;
+  return rawPath.startsWith(encodedPrefix) && decoded.startsWith(encodedPrefix) && decoded.length > encodedPrefix.length;
 }
 
 export function parseCoverUrl(value, method, plugin, declared) {
@@ -181,23 +197,41 @@ function parseChips(value, method) {
   return joined || undefined;
 }
 
-export function parseHoverCardInput(params, { plugin, declared = null, at } = {}) {
+export function parseHoverCardInput(
+  params,
+  { plugin, declared = null, elevatedAllowed = false, demoted = false, at } = {},
+) {
   if (!isSurfaceObject(params)) throw surfaceFail("setHoverCard", "params must be an object");
   const title = requiredText(params.title, "setHoverCard", "title", MAX_TITLE);
   const subtitle = optionalText(params.subtitle, "setHoverCard", "subtitle", MAX_SUBTITLE) ?? "";
   const badge = optionalText(params.badge, "setHoverCard", "badge", MAX_BADGE);
   const category = params.category === undefined ? "plugin" : params.category;
-  if (typeof category !== "string" || !SURFACE_HOVER_CATEGORIES.includes(category)) {
-    throw surfaceFail("setHoverCard", `category must be one of ${SURFACE_HOVER_CATEGORIES.join(", ")}`);
+  if (typeof category !== "string") {
+    throw surfaceFail("setHoverCard", 'category must be "plugin" or "plugin:<slug>"');
+  }
+  if (SURFACE_BUILTIN_HOVER_CATEGORIES.includes(category)) {
+    throw serviceError(
+      "forbidden",
+      `${SURFACE_SERVICE_NAME} setHoverCard: category ${JSON.stringify(category)} is reserved for Fuyu built-in cards`,
+    );
+  }
+  if (!CUSTOM_PLUGIN_CATEGORY_RE.test(category)) {
+    throw surfaceFail("setHoverCard", 'category must be "plugin" or "plugin:<slug>"');
   }
   const cover = parseCoverUrl(params.cover, "setHoverCard", plugin, declared);
   const chips = parseChips(params.chips, "setHoverCard");
   if (params.urgent !== undefined && typeof params.urgent !== "boolean") {
     throw surfaceFail("setHoverCard", "urgent must be a boolean");
   }
+  if (params.urgent === true) {
+    requireSurfacePermission(declared, ELEVATED_PERMISSION, "setHoverCard");
+  }
+  const urgent = params.urgent === true && elevatedAllowed && !demoted;
   const action = parseAction(params.action, "setHoverCard", "action", declared);
   const secondaryAction = parseAction(params.secondaryAction, "setHoverCard", "secondaryAction", declared);
-  const ttlMs = parseTtl(params.ttlMs, "setHoverCard", MIN_LINE_TTL_MS, MAX_LINE_TTL_MS, null);
+  const ttlMs = urgent
+    ? parseTtl(params.ttlMs, "setHoverCard", MIN_LINE_TTL_MS, MAX_URGENT_HOVER_CARD_TTL_MS, DEFAULT_URGENT_HOVER_CARD_TTL_MS)
+    : parseTtl(params.ttlMs, "setHoverCard", MIN_LINE_TTL_MS, MAX_LINE_TTL_MS, null);
   return {
     ttlMs,
     state: {
@@ -207,7 +241,7 @@ export function parseHoverCardInput(params, { plugin, declared = null, at } = {}
       category,
       ...(cover ? { cover } : {}),
       ...(chips ? { chips } : {}),
-      urgent: params.urgent === true,
+      urgent,
       ...(action ? { action } : {}),
       ...(secondaryAction ? { secondaryAction } : {}),
       updatedAt: at,

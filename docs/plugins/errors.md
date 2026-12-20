@@ -514,7 +514,7 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 ### `island-surface-elevated-permission`
 
-调用 `island.surface/v1` 使用了高优先车道（`lane: "elevated"` / `level: "elevated"`）或 `setLine` 的下垂（`drop: true`）/ 常显（`always: true`），但 `fuyu.permissions` 没声明 `"island:surface-elevated"`。请加进 `fuyu.permissions` 并在插件说明里写明用途；装好后默认关闭，需用户在插件详情页打开「高优先显示」才会生效。
+调用 `island.surface/v1` 使用了高优先车道（`lane: "elevated"` / `level: "elevated"`）、`setLine` 的下垂（`drop: true`）/ 常显（`always: true`），或 `setHoverCard` 的 `urgent: true`，但 `fuyu.permissions` 没声明 `"island:surface-elevated"`。请加进 `fuyu.permissions` 并在插件说明里写明用途；装好后默认关闭，需用户在插件详情页打开「高优先显示」才会生效。
 
 ### `island-surface-force-reveal-permission`
 

@@ -93,7 +93,7 @@ test("setLine, setGlow, setProgress, setHoverCard cap priorities and validate in
         subtitle: "3 checks running",
         badge: "main",
         chips: ["ci-bar"],
-        urgent: true,
+        urgent: false,
         action: { label: "Retry", command: "retry", icon: "play" },
         secondaryAction: { label: "Open", command: "open", icon: "open" },
       },

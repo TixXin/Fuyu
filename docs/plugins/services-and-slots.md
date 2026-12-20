@@ -926,21 +926,21 @@ export function apply(ctx) {
    - **进行中**（`active`，主行 30–48，呼吸灯 35–42）：默认工作车道。
    - **背景**（`background`，主行 1–29，不亮呼吸灯）：对应 `level: "ambient"`，或连续 3 次被直接关闭后的自动降档落点。
 3. **防霸屏三护栏**：
-   - **除背景档外强制期限（TTL）**：非背景 `line`（默认 60s，高优先 30s）、`glow`（默认 15s）、`progress`（静态默认 120s）、`hold`（默认 60s，上限 5 分钟）与 `reveal` 均强制带到期时间，插件停用/崩溃立即清空。
-   - **注意力额度与自动降档**：横幅与探出合计 10 分钟内最多 3 次；用户点击按钮返还 1 次并清零连续关闭计数；连续 3 次被直接关闭后自动降到背景档并在插件详情页展示原因，用户可手动恢复。
-   - **统一遵守勿扰**：全屏游戏/演示勿扰与主体 `notice_pause`（暂停提醒）状态下，所有探出（含 `force: true`）均被静默拦截（返回 `{ accepted: false, reason: "dnd" }`），插件无法绕过。
+   - **除背景档外强制期限（TTL）**：非背景 `line`（默认 60s，高优先 30s）、`glow`（默认 15s）、`progress`（静态默认 120s）、`urgent` 悬浮卡（默认 30s、上限 5 分钟）、`hold`（单次默认 60s、连续续期上限 5 分钟且受 30 秒冷却约束）与 `reveal` 均强制带到期时间，插件停用/崩溃立即清空。注意兼容差异：未传 `ttlMs` 的 `active` 主行 60 秒后会自动到期；同车道内按「新者优先」仲裁，`level: "urgent"`（48）不再自动压过更新的 `level: "active"`（32）主行。
+   - **注意力额度与自动降档**：横幅、探出与新的 `hold` 阶段共享 10 分钟内最多 3 次注意力额度（`hold` 在单次 5 分钟上限内的续期不重复扣额度）；用户点击按钮返还 1 次并清零连续关闭计数；仅当插件探出真正将贴边岛拉出后被用户手动收起时计入关闭，连续 3 次后自动降到背景档并在插件详情页展示原因，用户可手动恢复。
+   - **统一遵守勿扰**：全屏游戏/演示勿扰与主体 `notice_pause`（暂停提醒）状态下，所有打断类入口均自动静默——`requestReveal`（含 `force: true`）、`setHold`、`setGlow` 返回 `{ accepted: false, reason: "dnd" }`，主行剥离 `drop`/`always` 并降为背景档，悬浮卡剥离 `urgent`，插件无法绕过。
 4. 宿主代码通过 `ctx.services.get(islandSurfaceV1)` 调用：
 
 | 方法 | 说明 |
 |---|---|
 | `setLine({ text?, icon?, segments?, command?, level?, lane?, priority?, drop?, always?, ttlMs? })` | 收起条主行（纯文本限 64 字，支持最多 6 段纯 JSON `segments`：图标、文字、进度、倒计时）；`drop`/`always` 与 `elevated` 需权限加用户开关 |
-| `setGlow({ tone, pulse?, lane?, priority?, ttlMs? })` | 刘海呼吸灯。仅接受预设语义色 `accent` / `success` / `warning` / `danger` / `info`，默认强制 15 秒 TTL；高优先档上限 79，永不侵入 L0 隐私灯（80–90） |
+| `setGlow({ tone, pulse?, lane?, priority?, ttlMs? })` | 刘海呼吸灯。仅接受预设语义色 `accent` / `success` / `warning` / `danger` / `info`，默认强制 15 秒 TTL；高优先档上限 79，永不侵入 L0 隐私灯（80–90），勿扰时返回 `{ accepted: false, reason: "dnd" }` |
 | `setProgress({ value? \| startedAt + durationMs, label?, ttlMs? })` | 进度环：支持 `0..1` 固定进度或 `startedAt + durationMs` 实时进度，带强制到期时间 |
-| `setHoverCard({ title, subtitle?, badge?, category?, cover?, chips?, urgent?, action?, secondaryAction?, ttlMs? })` | 悬浮预览卡，支持语义 `category`（默认 `"plugin"`）与经授权的图片 `cover`（光栅 base64 `data:image/*`、本插件静态资源或 `fuyu.network` 内 `https://` 地址） |
-| `setHold({ reason?, ttlMs? })` | 独立「进行中」防收起状态：强制 TTL（默认 60 秒、上限 5 分钟），受插件页「进行中保持不收起」开关控制 |
-| `requestReveal({ reason?, holdMs?, force? })` | 受控贴边探出：30 秒冷静期、10 分钟 3 次注意力额度、`holdMs` 上限 10 秒，受用户开关与主体勿扰控制；未授权/超额/降档/勿扰返回 `{ accepted: false, reason }` |
-| `clear({ kinds? })` | 清除全部或指定种类的贡献（含 `hold`）；插件停用/卸载时自动清空（不重置注意力额度与降档状态） |
-| `snapshot()` + 事件 `changed` | 获取/订阅当前活跃贡献、降档表 `demotions` 与勿扰状态 `dnd`（宿主按插件 ≥250 ms 防抖合并推送） |
+| `setHoverCard({ title, subtitle?, badge?, category?, cover?, chips?, urgent?, action?, secondaryAction?, ttlMs? })` | 悬浮预览卡，支持经授权的图片 `cover`（光栅 base64 `data:image/*`、本插件静态资源或 `fuyu.network` 内 `https://` 地址）；`category` 仅接受 `"plugin"` 或 `"plugin:<slug>"`（禁止冒用内置 `agent`/`music`/`unread` 等类别）；`urgent: true` 需 `island:surface-elevated` 权限加用户开关且带 30 秒默认 TTL，仅在插件卡间排序、绝不挤掉内置卡或改变展开默认页 |
+| `setHold({ reason?, ttlMs? })` | 独立「进行中」防收起状态：仅在岛已可见时暂停空闲贴边、绝不把已贴边的岛拉出来；单次默认 60 秒、连续续期上限 5 分钟，结束后 30 秒冷却且新阶段扣注意力额度，受勿扰、自动降档与插件页「进行中保持不收起」开关控制 |
+| `requestReveal({ reason?, holdMs?, force? })` | 受控贴边探出：30 秒冷静期（跨重启保留）、10 分钟 3 次注意力额度、`holdMs` 上限 10 秒，受用户开关与主体勿扰控制；`force: true` 须 `island:surface-force-reveal` 且用户打开「强制探出」（未开直接返回 `disabled` 不回退普通探出，打开后可绕过本插件普通探出开关与岛的 `revealOnMessage`，但仍受勿扰/冷却/额度约束） |
+| `clear({ kinds? })` | 清除全部或指定种类的贡献（含 `hold`）；插件停用/卸载时自动清空（不重置冷却、注意力额度与降档状态） |
+| `snapshot()` + 事件 `changed` | 插件调用 `snapshot()` 仅返回自身条目与降档状态，不暴露其他插件或全局勿扰态（浮屿窗口获取全量快照；宿主按插件 ≥250 ms 防抖合并推送） |
 
 - 手动未信任的受限插件不可调用（返回 `forbidden` / `restricted`）；每插件 10 秒最多 30 次写入。
 - 用户可在插件详情弹窗的「在岛上显示」里按插件开关「收起的岛和悬停预览」「刘海呼吸灯」「进行中保持不收起」「自己探出来」（以及声明对应权限时显示的「高优先显示」「强制探出」），查看自动降档原因并一键恢复。

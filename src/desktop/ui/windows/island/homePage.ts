@@ -8,13 +8,15 @@ const ACTIVITY_CARDS = new Set(["agent", "music", "meeting", "timer", "unread"])
 
 export function activityPage(
   lines: readonly Pick<IslandLineContribution, "page" | "reserve">[],
-  hoverCards: readonly Pick<IslandHoverCardContribution, "category" | "page">[],
+  hoverCards: readonly (Pick<IslandHoverCardContribution, "category" | "page"> & { id?: string })[],
   features: IslandFeatures,
 ): IslandPage | null {
   const shown = (page: string | undefined): page is IslandPage => page !== undefined && isPageShown(page as IslandPage, features);
   const line = lines.find((entry) => entry.reserve !== true && shown(entry.page));
   if (line) return line.page as IslandPage;
-  const card = hoverCards.find((entry) => ACTIVITY_CARDS.has(entry.category) && shown(entry.page));
+  const card = hoverCards.find(
+    (entry) => !entry.id?.startsWith("plugin-surface:") && ACTIVITY_CARDS.has(entry.category) && shown(entry.page),
+  );
   return card ? (card.page as IslandPage) : null;
 }
 

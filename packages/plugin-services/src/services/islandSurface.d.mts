@@ -21,8 +21,8 @@ export type IslandSurfaceKind = "line" | "glow" | "progress" | "hoverCard" | "re
 /** Built-in icon glyphs available on hover preview card action buttons. */
 export type IslandSurfaceActionIcon = "play" | "pause" | "next" | "open";
 
-/** Hover preview card semantic category. Defaults to `"plugin"`. */
-export type IslandSurfaceHoverCardCategory = "plugin" | "agent" | "music" | "meeting" | "todo" | "unread" | "timer";
+/** Hover preview card category for plugins. Built-in categories (`agent`, `music`, `meeting`, `todo`, `unread`, `timer`, `calendar`, `clock`) are forbidden; use `"plugin"` or `"plugin:<slug>"`. */
+export type IslandSurfaceHoverCardCategory = "plugin" | `plugin:${string}`;
 
 /** Pure-JSON segment types rendered inside a collapsed-bar line. */
 export type IslandSurfaceLineSegment =
@@ -45,7 +45,8 @@ export declare const ISLAND_SURFACE_LANES: readonly IslandSurfaceLane[];
 export declare const ISLAND_SURFACE_GLOW_TONES: readonly IslandSurfaceGlowTone[];
 export declare const ISLAND_SURFACE_KINDS: readonly IslandSurfaceKind[];
 export declare const ISLAND_SURFACE_ACTION_ICONS: readonly IslandSurfaceActionIcon[];
-export declare const ISLAND_SURFACE_HOVER_CATEGORIES: readonly IslandSurfaceHoverCardCategory[];
+export declare const ISLAND_SURFACE_HOVER_CATEGORIES: readonly ["plugin"];
+export declare const ISLAND_SURFACE_BUILTIN_HOVER_CATEGORIES: readonly string[];
 export declare const ISLAND_SURFACE_SEGMENT_KINDS: readonly IslandSurfaceLineSegmentKind[];
 export declare const ISLAND_SURFACE_MAX_TEXT: 64;
 export declare const ISLAND_SURFACE_MAX_TITLE: 80;
@@ -58,8 +59,11 @@ export declare const ISLAND_SURFACE_DEFAULT_LINE_TTL_MS: 60000;
 export declare const ISLAND_SURFACE_DEFAULT_ELEVATED_LINE_TTL_MS: 30000;
 export declare const ISLAND_SURFACE_DEFAULT_GLOW_TTL_MS: 15000;
 export declare const ISLAND_SURFACE_DEFAULT_PROGRESS_TTL_MS: 120000;
+export declare const ISLAND_SURFACE_DEFAULT_URGENT_HOVER_CARD_TTL_MS: 30000;
 export declare const ISLAND_SURFACE_DEFAULT_HOLD_TTL_MS: 60000;
 export declare const ISLAND_SURFACE_MAX_HOLD_TTL_MS: 300000;
+export declare const ISLAND_SURFACE_MAX_HOLD_CONTINUOUS_MS: 300000;
+export declare const ISLAND_SURFACE_HOLD_COOLDOWN_MS: 30000;
 export declare const ISLAND_SURFACE_REVEAL_COOLDOWN_MS: 30000;
 export declare const ISLAND_SURFACE_DEBOUNCE_MS: 250;
 export declare const ISLAND_SURFACE_ATTENTION_WINDOW_MS: 600000;
@@ -79,7 +83,7 @@ export interface IslandSurfaceLineInput {
   segments?: readonly IslandSurfaceLineSegment[];
   /** Optional command id declared under `fuyu.commands` in `package.json`, executed when clicked. */
   command?: string;
-  /** Priority tier; defaults to `"active"`. */
+  /** Priority tier; defaults to `"active"`. Within the same lane (`"active"` covers both `"active"` and `"urgent"`), the most recently updated line wins. */
   level?: IslandSurfaceLevel;
   /** Optional explicit lane (`"background" | "active" | "elevated"`). `"elevated"` requires `island:surface-elevated`. */
   lane?: IslandSurfacePluginLane;
@@ -167,13 +171,13 @@ export interface IslandSurfaceHoverCardInput {
   subtitle?: string;
   /** Short pill badge next to the title (clamped to 24 characters). */
   badge?: string;
-  /** Semantic card category; defaults to `"plugin"`. */
+  /** Plugin card category (`"plugin"` or `"plugin:<slug>"`); defaults to `"plugin"`. Built-in categories are forbidden. */
   category?: IslandSurfaceHoverCardCategory;
   /** Authorized cover image URL (raster `data:image/*` base64, plugin asset path, or `https://` matching `fuyu.network`). */
   cover?: string;
   /** Optional collapsed-item ids that bind this card as contextual hover preview. */
   chips?: string | readonly string[];
-  /** Marks the card as urgent within the plugin priority tier. */
+  /** Marks the card as urgent among plugin cards (never evicts built-in cards). Requires `island:surface-elevated` permission and user opt-in; carries a mandatory default TTL of 30s (max 300s). */
   urgent?: boolean;
   /** Primary action button. */
   action?: IslandSurfaceHoverAction;
@@ -198,22 +202,26 @@ export interface IslandSurfaceHoverCardState {
 }
 
 export interface IslandSurfaceHoldInput {
-  /** Optional short reason for holding the island un-tucked while an activity is in progress (clamped to 64 characters). */
+  /** Optional short reason for pausing automatic idle tucking while an activity is in progress (clamped to 64 characters). Never recalls an already-tucked island. */
   reason?: string;
-  /** Mandatory time-to-live in milliseconds (`1000..300000`, default `60000`). Renew while active; cleared on plugin stop. */
+  /** Mandatory time-to-live in milliseconds (`1000..300000`, default `60000`). Continuous renewals are capped at 300000 ms per episode, followed by a 30s cooldown; new episodes share the 3-per-10-minute attention budget. */
   ttlMs?: number;
 }
 
 export interface IslandSurfaceHoldState {
   reason?: string;
+  sessionStartedAt?: number;
   updatedAt: number;
   expiresAt: number;
 }
 
 export interface IslandSurfaceHoldResult {
   accepted: boolean;
-  reason?: "disabled" | "demoted";
+  reason?: "disabled" | "demoted" | "dnd" | "rate-limited" | "quota-exceeded";
+  retryAfterMs?: number;
   expiresAt?: number;
+  capExpiresAt?: number;
+  remainingQuota?: number;
 }
 
 export interface IslandSurfaceRevealInput {
@@ -221,7 +229,7 @@ export interface IslandSurfaceRevealInput {
   reason?: string;
   /** Optional duration in milliseconds to hold the island un-tucked (clamped to `0..10000`, default `4000`). */
   holdMs?: number;
-  /** Request forced reveal (`reveal: "always"`). Requires `island:surface-force-reveal` permission and user opt-in; still obeys `notice_pause` DND and attention quota. */
+  /** Request forced reveal (`reveal: "always"`, bypassing the per-plugin standard reveal toggle and island `revealOnMessage` setting). Requires `island:surface-force-reveal` permission and user opt-in (returns `{ accepted: false, reason: "disabled" }` without falling back when not enabled); still obeys `notice_pause` DND, 30s cooldown, and attention quota. */
   force?: boolean;
 }
 
@@ -305,7 +313,7 @@ export type IslandSurfaceMethods = {
   /** Sets the calling plugin's notch rim / ring glow contribution using a preset semantic tone. */
   setGlow(params: IslandSurfaceGlowInput): {
     accepted: boolean;
-    reason?: "demoted";
+    reason?: "demoted" | "dnd";
     lane?: IslandSurfaceGlowLane;
     priority?: number;
     tone?: IslandSurfaceGlowTone;
@@ -322,7 +330,7 @@ export type IslandSurfaceMethods = {
   requestReveal(params?: IslandSurfaceRevealInput): IslandSurfaceRevealResult;
   /** Clears all or specific surface contributions belonging to the calling plugin. */
   clear(params?: IslandSurfaceClearInput): { cleared: true };
-  /** Returns the current active surface contributions across plugins. */
+  /** Returns the calling plugin's own active surface contributions (Fuyu's own windows receive all plugins and global DND state). */
   snapshot(): IslandSurfaceSnapshot;
   /** Only Fuyu's own app windows may sync user surface preferences and DND state; plugins receive `forbidden`. */
   setPolicy(params: IslandSurfacePolicyInput): { ok: true };

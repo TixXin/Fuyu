@@ -78,6 +78,9 @@ export function createAttentionState(demoted = null) {
     timestamps: [],
     consecutiveDismissals: 0,
     demoted: demoted ? { ...demoted } : null,
+    restoredAt: 0,
+    lastRevealAt: -Infinity,
+    lastHoldEndedAt: -Infinity,
   };
 }
 
@@ -133,16 +136,26 @@ export function recordAttentionDismiss(
   { threshold = ATTENTION_DISMISS_DEMOTE_THRESHOLD, windowMs = ATTENTION_WINDOW_MS } = {},
 ) {
   const live = pruneAttentionWindow(state.timestamps, now, windowMs);
+  if (state.demoted) {
+    return {
+      demotedNow: false,
+      state: {
+        ...state,
+        timestamps: live,
+      },
+    };
+  }
   const count = (state.consecutiveDismissals ?? 0) + 1;
   if (count >= threshold) {
     const demoted = {
       reason: "consecutive-dismissals",
-      at: now,
+      at: Math.max(now, (state.restoredAt ?? 0) + 1),
       count,
     };
     return {
       demotedNow: true,
       state: {
+        ...state,
         timestamps: live,
         consecutiveDismissals: count,
         demoted,
@@ -159,11 +172,13 @@ export function recordAttentionDismiss(
   };
 }
 
-export function restoreAttentionState(state) {
+export function restoreAttentionState(state, now = 0) {
+  const restoredAt = Math.max(now, state.restoredAt ?? 0, state.demoted?.at ?? 0);
   return {
     ...state,
     timestamps: [],
     consecutiveDismissals: 0,
     demoted: null,
+    restoredAt,
   };
 }

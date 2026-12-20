@@ -40,8 +40,9 @@ export function savePluginSurfaceDemotion(
 
 export function syncPluginSurfaceDemotions(
   incoming: Readonly<Record<string, PluginSurfaceDemotion>> | undefined | null,
+  options: { authoritative?: boolean } = {},
 ): boolean {
-  const next = withSyncedSurfaceDemotions(loadPluginSurfacePrefs(), incoming);
+  const next = withSyncedSurfaceDemotions(loadPluginSurfacePrefs(), incoming, options);
   if (!next) return false;
   writeJson(PLUGIN_SURFACE_PREFS_KEY, next);
   return true;

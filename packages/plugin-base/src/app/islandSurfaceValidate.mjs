@@ -16,7 +16,9 @@ import {
   surfacePluginCaller,
 } from "./islandSurfaceCommon.mjs";
 import {
+  DEFAULT_URGENT_HOVER_CARD_TTL_MS,
   SURFACE_ACTION_ICONS,
+  SURFACE_BUILTIN_HOVER_CATEGORIES,
   SURFACE_HOVER_CATEGORIES,
   SURFACE_SEGMENT_KINDS,
   checkCommand,
@@ -31,7 +33,9 @@ import {
 } from "./islandSurfaceMedia.mjs";
 
 export {
+  DEFAULT_URGENT_HOVER_CARD_TTL_MS,
   SURFACE_ACTION_ICONS,
+  SURFACE_BUILTIN_HOVER_CATEGORIES,
   SURFACE_GLOW_TONES,
   SURFACE_HOVER_CATEGORIES,
   SURFACE_KINDS,
@@ -60,6 +64,7 @@ export const DEFAULT_ELEVATED_LINE_TTL_MS = 30_000;
 export const DEFAULT_GLOW_TTL_MS = 15_000;
 export const DEFAULT_PROGRESS_TTL_MS = 120_000;
 export const DEFAULT_HOLD_TTL_MS = 60_000;
+export const MAX_HOLD_CONTINUOUS_MS = 300_000;
 
 const ICON_TOKEN = /^[a-z0-9-]{1,32}$/i;
 const MAX_TEXT = 64;
@@ -75,7 +80,7 @@ const MAX_GLOW_TTL_MS = 300_000;
 const MIN_HOLD_TTL_MS = 1_000;
 const MAX_HOLD_TTL_MS = 300_000;
 
-export function parseLineInput(params, { declared = null, elevatedAllowed = false, demoted = false, at } = {}) {
+export function parseLineInput(params, { declared = null, elevatedAllowed = false, demoted = false, dnd = false, at } = {}) {
   if (!isSurfaceObject(params)) throw surfaceFail("setLine", "params must be an object");
   const segments = parseSegments(params.segments, "setLine");
   const rawText = optionalText(params.text, "setLine", "text", MAX_TEXT);
@@ -109,8 +114,8 @@ export function parseLineInput(params, { declared = null, elevatedAllowed = fals
   const defaultPriority = requestedLane === "elevated" ? SURFACE_LINE_PRIORITY.elevated : SURFACE_LINE_PRIORITY[level];
   const rawPriority = params.priority !== undefined ? params.priority : defaultPriority;
   const priority = clampLinePriority(lane, rawPriority);
-  const drop = lane === "elevated" && params.drop === true;
-  const always = lane === "elevated" && params.always === true;
+  const drop = !dnd && lane === "elevated" && params.drop === true;
+  const always = !dnd && lane === "elevated" && params.always === true;
   const ttlFallback = lane === "background" ? null : lane === "elevated" ? DEFAULT_ELEVATED_LINE_TTL_MS : DEFAULT_LINE_TTL_MS;
   const ttlMax = lane === "elevated" ? MAX_ELEVATED_LINE_TTL_MS : MAX_LINE_TTL_MS;
   const ttlMs = parseTtl(params.ttlMs, "setLine", MIN_LINE_TTL_MS, ttlMax, ttlFallback);

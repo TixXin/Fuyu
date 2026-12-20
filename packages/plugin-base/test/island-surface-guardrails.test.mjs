@@ -185,9 +185,11 @@ test("attention quota, button refund, 3 consecutive dismissals auto-demote, DND 
     assert.deepEqual(blockedDnd, { accepted: false, reason: "dnd" });
 
     await env.call("setPolicy", { dnd: false }, { window: "island" });
+    await env.call("reportFeedback", { plugin: "@alice/alerts", kind: "action" }, { window: "island" });
     await env.call("setLine", { text: "Elevated alert", lane: "elevated", drop: true }, caller);
     await env.call("setGlow", { tone: "warning", lane: "elevated" }, caller);
-    await env.call("setHold", { reason: "busy" }, caller);
+    const activeHold = await env.call("setHold", { reason: "busy" }, caller);
+    assert.equal(activeHold.accepted, true);
 
     await env.call("reportFeedback", { plugin: "@alice/alerts", kind: "dismiss" }, { window: "island" });
     await env.call("reportFeedback", { plugin: "@alice/alerts", kind: "dismiss" }, { window: "island" });
@@ -256,7 +258,7 @@ test("line.segments, hoverCard.cover authorization, category, and independent ho
       "setHoverCard",
       {
         title: "Album",
-        category: "music",
+        category: "plugin:music",
         cover: "https://cdn.music.example/cover.jpg",
         action: { label: "Play", command: "play", icon: "play" },
       },
@@ -266,7 +268,7 @@ test("line.segments, hoverCard.cover authorization, category, and independent ho
       "setHoverCard",
       {
         title: "Subdomain",
-        category: "music",
+        category: "plugin:music",
         cover: "https://eu.art.example/cover.png",
       },
       caller,

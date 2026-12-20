@@ -166,7 +166,7 @@ test("bridge enforces DND silence, auto-demotion to background, independent hold
   const hold = active.contributions.find((item) => item.kind === "hold");
   assert.equal(hold?.reason, "plugin-surface.hold.@alice/rich");
   const card = active.contributions.find((item) => item.kind === "hoverCard");
-  assert.equal(card?.category, "music");
+  assert.equal(card?.category, "plugin");
   assert.equal(card?.cover, "https://cdn.example.com/art.jpg");
 
   const dndMapped = mapSurfaceSnapshot(snapshot, prefs, { now, dnd: true });

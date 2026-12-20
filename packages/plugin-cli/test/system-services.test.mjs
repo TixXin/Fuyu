@@ -100,6 +100,10 @@ test("elevated island.surface/v1 placement and force reveal require explicit per
   assert.deepEqual(run(elevatedSrc, { inject: ["island.surface/v1"] }), { errors: ["island-surface-elevated-permission"], warnings: [] });
   assert.deepEqual(run(elevatedSrc, { inject: ["island.surface/v1"], permissions: ["island:surface-elevated"] }), { errors: [], warnings: [] });
 
+  const urgentCardSrc = 'const s = ctx.services.get(islandSurfaceV1); s.setHoverCard({ title: "Hi", urgent: true });';
+  assert.deepEqual(run(urgentCardSrc, { inject: ["island.surface/v1"] }), { errors: ["island-surface-elevated-permission"], warnings: [] });
+  assert.deepEqual(run(urgentCardSrc, { inject: ["island.surface/v1"], permissions: ["island:surface-elevated"] }), { errors: [], warnings: [] });
+
   const forceSrc = 'const s = ctx.services.get(islandSurfaceV1); s.requestReveal({ force: true, reason: "alert" });';
   assert.deepEqual(run(forceSrc, { inject: ["island.surface/v1"] }), { errors: ["island-surface-force-reveal-permission"], warnings: [] });
   assert.deepEqual(run(forceSrc, { inject: ["island.surface/v1"], permissions: ["island:surface-force-reveal"] }), { errors: [], warnings: [] });

@@ -1,7 +1,6 @@
 import type {
   IslandSurfaceGlowLane,
   IslandSurfaceGlowTone,
-  IslandSurfaceHoverCardCategory,
   IslandSurfaceLineSegment,
   IslandSurfacePluginLane,
   IslandSurfacePluginState,
@@ -17,11 +16,11 @@ import {
   LINE_PRIORITY,
   type IslandContribution,
   type IslandGlowContribution,
-  type IslandHoverCardCategory,
   type IslandHoverCardContribution,
   type IslandLineContribution,
   type IslandPlaybackContribution,
 } from "./islandContributions.ts";
+import type { ActivePluginReveal } from "./islandSurfaceDismiss.ts";
 
 export const SURFACE_LINE_ITEM = "plugin-kernel.surface-line";
 export const SURFACE_LINE_ACTION = "plugin-kernel.surface-line.action";
@@ -41,7 +40,7 @@ const FIXED_PROGRESS_WINDOW_MS = 10_000_000;
 const CARD_BASE_PRIORITY = 20;
 const CARD_URGENT_PRIORITY = 38;
 const RASTER_DATA_IMAGE_RE = /^data:image\/(?:png|jpeg|jpg|gif|webp|avif);base64,[A-Za-z0-9+/=]+$/i;
-const VALID_CATEGORIES = new Set<IslandHoverCardCategory>(["agent", "music", "meeting", "todo", "unread", "timer", "plugin"]);
+const ENCODED_TRAVERSAL_RE = /%(?:2e|2f|5c|00|25)/i;
 
 const LANE_RANK: Readonly<Record<IslandSurfacePluginLane, number>> = Object.freeze({
   background: 0,
@@ -78,6 +77,7 @@ export interface MappedIslandSurface {
   contributions: IslandContribution[];
   activeLine: ActivePluginSurfaceLine | null;
   actions: Readonly<Record<string, SurfaceActionBinding>>;
+  activeReveal: ActivePluginReveal | null;
   activeRevealPlugins: readonly string[];
   nextExpiryAt: number | null;
 }
@@ -143,15 +143,22 @@ export function isSafeSurfaceCoverUrl(cover: string | undefined | null, plugin: 
     (parsed.protocol === "fuyu-plugin:" && parsed.hostname === "localhost") ||
     (parsed.protocol === "http:" && parsed.hostname === "fuyu-plugin.localhost");
   if (isPluginHost) {
-    if (parsed.pathname.includes("\\") || parsed.pathname.split("/").some((part) => part === "..")) return undefined;
+    const rawPath = parsed.pathname;
+    if (ENCODED_TRAVERSAL_RE.test(rawPath)) return undefined;
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(rawPath);
+    } catch {
+      return undefined;
+    }
+    for (const path of [rawPath, decoded]) {
+      if (path.includes("\\") || path.includes("\0")) return undefined;
+      if (path.split("/").some((part) => part === ".." || part === ".")) return undefined;
+    }
     const prefix = `/packages/${plugin}/`;
-    if (parsed.pathname.startsWith(prefix) && parsed.pathname.length > prefix.length) return trimmed;
+    if (rawPath.startsWith(prefix) && decoded.startsWith(prefix) && decoded.length > prefix.length) return trimmed;
   }
   return undefined;
-}
-
-function safeCategory(category: IslandSurfaceHoverCardCategory | undefined): IslandHoverCardCategory {
-  return category && VALID_CATEGORIES.has(category) ? category : "plugin";
 }
 
 function progressContribution(entry: IslandSurfacePluginState, now: number): IslandPlaybackContribution | null {
@@ -180,7 +187,7 @@ export function mapSurfaceSnapshot(
   const defaultPage = options.defaultPage ?? "todo";
   const dnd = options.dnd === true || snapshot?.dnd === true;
   if (!snapshot || !Array.isArray(snapshot.plugins) || snapshot.plugins.length === 0) {
-    return { contributions: [], activeLine: null, actions: {}, activeRevealPlugins: [], nextExpiryAt: null };
+    return { contributions: [], activeLine: null, actions: {}, activeReveal: null, activeRevealPlugins: [], nextExpiryAt: null };
   }
 
   let bestLine: (ActivePluginSurfaceLine & { updatedAt: number }) | null = null;
@@ -188,8 +195,7 @@ export function mapSurfaceSnapshot(
   let bestProgress: { playback: IslandPlaybackContribution; updatedAt: number } | null = null;
   const hoverCards: IslandHoverCardContribution[] = [];
   const actions: Record<string, SurfaceActionBinding> = {};
-  const activeRevealPlugins: string[] = [];
-  let revealMode: "always" | "allowed" | null = null;
+  let activeReveal: ActivePluginReveal | null = null;
   let holdReason: string | null = null;
   let nextExpiryAt: number | null = null;
 
@@ -200,10 +206,10 @@ export function mapSurfaceSnapshot(
 
     if (pref.surface && entry.line && isLive(entry.line.expiresAt, now)) {
       nextExpiryAt = earliest(nextExpiryAt, entry.line.expiresAt, now);
-      const lane = resolveLineLane(entry.line, pref.elevated, demoted);
+      const lane = resolveLineLane(entry.line, pref.elevated && !dnd, demoted || dnd);
       const priority = clampLinePriority(lane, entry.line.priority);
-      const drop = lane === "elevated" && entry.line.drop === true;
-      const always = lane === "elevated" && entry.line.always === true;
+      const drop = !dnd && lane === "elevated" && entry.line.drop === true;
+      const always = !dnd && lane === "elevated" && entry.line.always === true;
       const candidate: ActivePluginSurfaceLine & { updatedAt: number } = {
         plugin: entry.plugin,
         text: entry.line.text,
@@ -219,7 +225,7 @@ export function mapSurfaceSnapshot(
       if (beatsCandidate(candidate, bestLine)) bestLine = candidate;
     }
 
-    if (!demoted && pref.glow && entry.glow && isLive(entry.glow.expiresAt, now)) {
+    if (!dnd && !demoted && pref.glow && entry.glow && isLive(entry.glow.expiresAt, now)) {
       nextExpiryAt = earliest(nextExpiryAt, entry.glow.expiresAt, now);
       const color = SURFACE_GLOW_COLORS[entry.glow.tone];
       if (color) {
@@ -256,12 +262,13 @@ export function mapSurfaceSnapshot(
         actions[secondaryActionId] = { plugin: entry.plugin, command: card.secondaryAction.command };
       }
       const cover = isSafeSurfaceCoverUrl(card.cover, entry.plugin);
+      const urgent = !dnd && !demoted && pref.elevated && card.urgent === true;
       hoverCards.push({
         kind: "hoverCard",
         id: `plugin-surface:${entry.plugin}`,
-        category: safeCategory(card.category),
-        priority: card.urgent ? CARD_URGENT_PRIORITY : CARD_BASE_PRIORITY,
-        ...(card.urgent ? { urgent: true } : {}),
+        category: "plugin",
+        priority: urgent ? CARD_URGENT_PRIORITY : CARD_BASE_PRIORITY,
+        ...(urgent ? { urgent: true } : {}),
         page: options.pagesByPlugin?.get(entry.plugin) ?? defaultPage,
         title: card.title,
         subtitle: card.subtitle,
@@ -279,7 +286,7 @@ export function mapSurfaceSnapshot(
       });
     }
 
-    if (!demoted && pref.hold && entry.hold && isLive(entry.hold.expiresAt, now)) {
+    if (!dnd && !demoted && pref.hold && entry.hold && isLive(entry.hold.expiresAt, now)) {
       nextExpiryAt = earliest(nextExpiryAt, entry.hold.expiresAt, now);
       holdReason ??= `plugin-surface.hold.${entry.plugin}`;
     }
@@ -289,9 +296,20 @@ export function mapSurfaceSnapshot(
       const allowed = wantsForce ? pref.forceReveal : pref.reveal;
       if (allowed) {
         nextExpiryAt = earliest(nextExpiryAt, entry.reveal.expiresAt, now);
-        activeRevealPlugins.push(entry.plugin);
-        if (wantsForce) revealMode = "always";
-        else if (revealMode === null) revealMode = "allowed";
+        const mode: "always" | "allowed" = wantsForce ? "always" : "allowed";
+        const candidate: ActivePluginReveal = {
+          plugin: entry.plugin,
+          mode,
+          requestedAt: entry.reveal.requestedAt,
+          expiresAt: entry.reveal.expiresAt,
+        };
+        if (
+          !activeReveal ||
+          (candidate.mode === "always" && activeReveal.mode !== "always") ||
+          (candidate.mode === activeReveal.mode && candidate.requestedAt > activeReveal.requestedAt)
+        ) {
+          activeReveal = candidate;
+        }
         if (entry.reveal.holdUntil > now) {
           nextExpiryAt = earliest(nextExpiryAt, entry.reveal.holdUntil, now);
           holdReason ??= `plugin-surface.${entry.plugin}`;
@@ -334,8 +352,15 @@ export function mapSurfaceSnapshot(
   }
   if (bestProgress) contributions.push(bestProgress.playback);
   contributions.push(...hoverCards);
-  if (revealMode) contributions.push({ kind: "reveal", reveal: revealMode });
-  if (holdReason) contributions.push({ kind: "hold", reason: holdReason });
+  if (activeReveal) contributions.push({ kind: "reveal", reveal: activeReveal.mode, plugin: activeReveal.plugin });
+  if (holdReason) contributions.push({ kind: "hold", reason: holdReason, recall: false });
 
-  return { contributions, activeLine, actions, activeRevealPlugins, nextExpiryAt };
+  return {
+    contributions,
+    activeLine,
+    actions,
+    activeReveal,
+    activeRevealPlugins: activeReveal ? [activeReveal.plugin] : [],
+    nextExpiryAt,
+  };
 }

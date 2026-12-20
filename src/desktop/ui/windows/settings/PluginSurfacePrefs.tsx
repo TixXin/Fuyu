@@ -28,8 +28,8 @@ export function PluginSurfacePrefs({ entry }: { entry: InstalledEntry }) {
   const override = prefs.plugins[entry.id];
   const demotion = prefs.demotions[entry.id] ?? null;
   const declared = entry.plugin.permissions ?? [];
-  const declaresElevated = declared.includes(ELEVATED_CAP) || override?.elevated !== undefined;
-  const declaresForceReveal = declared.includes(FORCE_REVEAL_CAP) || override?.forceReveal !== undefined;
+  const declaresElevated = declared.includes(ELEVATED_CAP);
+  const declaresForceReveal = declared.includes(FORCE_REVEAL_CAP);
   const usesSurface =
     !entry.reach ||
     entry.reach.services.includes(SURFACE_SERVICE) ||

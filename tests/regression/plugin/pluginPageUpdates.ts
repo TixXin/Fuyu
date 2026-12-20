@@ -33,11 +33,18 @@ export async function checkUpdates({ check, click, press, settle, within, row, r
     check(pomodoro.querySelector("[data-plugin-window-rules='@fuyu/pomodoro']") && pomodoro.querySelector("[data-plugin-surface-prefs='@fuyu/pomodoro']"), "A plugin that opens windows and uses the island surface has its switches");
     check(pomodoro.textContent!.includes(surfaceText.holdLabel), "The island surface section includes the independent hold switch");
     check(!pomodoro.textContent!.includes(surfaceText.glowLabel), "Without a notch there is no notch switch");
+    check(!pomodoro.textContent!.includes(surfaceText.elevatedLabel), "Undeclared elevated toggle stays hidden");
+    check(!pomodoro.textContent!.includes(surfaceText.forceRevealLabel), "Undeclared force-reveal toggle stays hidden");
     const demotedBox = pomodoro.querySelector("[data-plugin-surface-demoted='@fuyu/pomodoro']");
     check(demotedBox && demotedBox.textContent!.includes(surfaceText.demotedReason(3)), "Auto-demotion reason is visible in the plugin surface section");
     await click(demotedBox?.querySelector("[data-action='restore-surface-lane']"));
     await settle();
     check(!pomodoro.querySelector("[data-plugin-surface-demoted='@fuyu/pomodoro']"), "Clicking restore clears the auto-demotion notice");
+    const surfaceToggle = pomodoro.querySelector<HTMLInputElement>("[data-plugin-surface-prefs='@fuyu/pomodoro'] input[type='checkbox']");
+    await click(surfaceToggle);
+    await settle();
+    check(!pomodoro.textContent!.includes(surfaceText.elevatedLabel), "Toggling surface does not reveal undeclared elevated switch");
+    check(!pomodoro.textContent!.includes(surfaceText.forceRevealLabel), "Toggling surface does not reveal undeclared force-reveal switch");
     await press(pomodoro, "Escape");
   } finally {
     localStorage.removeItem(PLUGIN_SURFACE_PREFS_KEY);

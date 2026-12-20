@@ -17,6 +17,7 @@ export interface PluginSurfacePrefsState {
   allowReveal: boolean;
   plugins: Readonly<Record<string, Partial<PluginSurfacePref>>>;
   demotions: Readonly<Record<string, PluginSurfaceDemotion>>;
+  restoredAt: Readonly<Record<string, number>>;
   seen: readonly string[];
 }
 
@@ -33,6 +34,7 @@ export const DEFAULT_PLUGIN_SURFACE_PREFS_STATE: Readonly<PluginSurfacePrefsStat
   allowReveal: true,
   plugins: Object.freeze({}),
   demotions: Object.freeze({}),
+  restoredAt: Object.freeze({}),
   seen: Object.freeze([]),
 });
 
@@ -50,7 +52,7 @@ function normalizeDemotion(raw: unknown): PluginSurfaceDemotion | null {
 }
 
 export function normalizePluginSurfacePrefs(raw: unknown): PluginSurfacePrefsState {
-  if (!isRecord(raw)) return { allowReveal: true, plugins: {}, demotions: {}, seen: [] };
+  if (!isRecord(raw)) return { allowReveal: true, plugins: {}, demotions: {}, restoredAt: {}, seen: [] };
   const allowReveal = typeof raw.allowReveal === "boolean" ? raw.allowReveal : true;
   const plugins: Record<string, Partial<PluginSurfacePref>> = {};
   if (isRecord(raw.plugins)) {
@@ -75,6 +77,13 @@ export function normalizePluginSurfacePrefs(raw: unknown): PluginSurfacePrefsSta
       if (id && demotion) demotions[id] = demotion;
     }
   }
+  const restoredAt: Record<string, number> = {};
+  if (isRecord(raw.restoredAt)) {
+    for (const [key, value] of Object.entries(raw.restoredAt)) {
+      const id = key.trim();
+      if (id && typeof value === "number" && Number.isFinite(value) && value > 0) restoredAt[id] = Math.round(value);
+    }
+  }
   const seen: string[] = [];
   if (Array.isArray(raw.seen)) {
     for (const item of raw.seen) {
@@ -83,7 +92,7 @@ export function normalizePluginSurfacePrefs(raw: unknown): PluginSurfacePrefsSta
       if (id && !seen.includes(id)) seen.push(id);
     }
   }
-  return { allowReveal, plugins, demotions, seen: seen.slice(-SURFACE_SEEN_LIMIT) };
+  return { allowReveal, plugins, demotions, restoredAt, seen: seen.slice(-SURFACE_SEEN_LIMIT) };
 }
 
 export function resolvedPluginSurfacePref(state: PluginSurfacePrefsState, pluginId: string): PluginSurfacePref {
@@ -114,16 +123,16 @@ export function withPluginSurfacePref(
     elevated: patch.elevated ?? current.elevated ?? DEFAULT_PLUGIN_SURFACE_PREF.elevated,
     forceReveal: patch.forceReveal ?? current.forceReveal ?? DEFAULT_PLUGIN_SURFACE_PREF.forceReveal,
   };
+  const compact: Partial<PluginSurfacePref> = {};
+  if (merged.surface !== DEFAULT_PLUGIN_SURFACE_PREF.surface) compact.surface = merged.surface;
+  if (merged.glow !== DEFAULT_PLUGIN_SURFACE_PREF.glow) compact.glow = merged.glow;
+  if (merged.reveal !== DEFAULT_PLUGIN_SURFACE_PREF.reveal) compact.reveal = merged.reveal;
+  if (merged.hold !== DEFAULT_PLUGIN_SURFACE_PREF.hold) compact.hold = merged.hold;
+  if (merged.elevated !== DEFAULT_PLUGIN_SURFACE_PREF.elevated) compact.elevated = merged.elevated;
+  if (merged.forceReveal !== DEFAULT_PLUGIN_SURFACE_PREF.forceReveal) compact.forceReveal = merged.forceReveal;
   const nextPlugins: Record<string, Partial<PluginSurfacePref>> = { ...state.plugins };
-  const isDefault =
-    merged.surface === DEFAULT_PLUGIN_SURFACE_PREF.surface &&
-    merged.glow === DEFAULT_PLUGIN_SURFACE_PREF.glow &&
-    merged.reveal === DEFAULT_PLUGIN_SURFACE_PREF.reveal &&
-    merged.hold === DEFAULT_PLUGIN_SURFACE_PREF.hold &&
-    merged.elevated === DEFAULT_PLUGIN_SURFACE_PREF.elevated &&
-    merged.forceReveal === DEFAULT_PLUGIN_SURFACE_PREF.forceReveal;
-  if (isDefault) delete nextPlugins[id];
-  else nextPlugins[id] = merged;
+  if (Object.keys(compact).length === 0) delete nextPlugins[id];
+  else nextPlugins[id] = compact;
   return { ...state, plugins: nextPlugins };
 }
 
@@ -135,37 +144,60 @@ export function withPluginSurfaceDemotion(
   const id = pluginId.trim();
   if (!id) return state;
   const current = state.demotions[id] ?? null;
-  if (
-    current?.reason === demotion?.reason &&
-    current?.at === demotion?.at &&
-    current?.count === demotion?.count
-  ) {
-    return state;
+  if (demotion) {
+    if (
+      current?.reason === demotion.reason &&
+      current?.at === demotion.at &&
+      current?.count === demotion.count
+    ) {
+      return state;
+    }
+    const nextDemotions: Record<string, PluginSurfaceDemotion> = { ...state.demotions, [id]: { ...demotion } };
+    const nextRestoredAt: Record<string, number> = { ...state.restoredAt };
+    if (demotion.at > (nextRestoredAt[id] ?? 0)) delete nextRestoredAt[id];
+    return { ...state, demotions: nextDemotions, restoredAt: nextRestoredAt };
   }
+  const prevRestored = state.restoredAt[id] ?? 0;
+  const marker = Math.max(prevRestored, current?.at ?? 0, 1);
+  if (!current && prevRestored === marker) return state;
   const nextDemotions: Record<string, PluginSurfaceDemotion> = { ...state.demotions };
-  if (demotion) nextDemotions[id] = { ...demotion };
-  else delete nextDemotions[id];
-  return { ...state, demotions: nextDemotions };
+  delete nextDemotions[id];
+  const nextRestoredAt: Record<string, number> = { ...state.restoredAt, [id]: marker };
+  return { ...state, demotions: nextDemotions, restoredAt: nextRestoredAt };
 }
 
 export function withSyncedSurfaceDemotions(
   state: PluginSurfacePrefsState,
   incoming: Readonly<Record<string, PluginSurfaceDemotion>> | undefined | null,
+  options: { authoritative?: boolean } = {},
 ): PluginSurfacePrefsState | null {
   if (!incoming || !isRecord(incoming)) return null;
+  const authoritative = options.authoritative === true;
   let changed = false;
-  const nextDemotions: Record<string, PluginSurfaceDemotion> = { ...state.demotions };
+  const nextDemotions: Record<string, PluginSurfaceDemotion> = authoritative ? {} : { ...state.demotions };
+  const nextRestoredAt: Record<string, number> = { ...state.restoredAt };
   for (const [rawId, rawVal] of Object.entries(incoming)) {
     const id = rawId.trim();
     const demotion = id ? normalizeDemotion(rawVal) : null;
     if (!id || !demotion) continue;
-    const prev = nextDemotions[id];
+    const restoredMark = nextRestoredAt[id] ?? 0;
+    if (demotion.at <= restoredMark) continue;
+    if (restoredMark > 0) {
+      delete nextRestoredAt[id];
+      changed = true;
+    }
+    const prev = state.demotions[id];
+    nextDemotions[id] = demotion;
     if (!prev || prev.at !== demotion.at || prev.count !== demotion.count || prev.reason !== demotion.reason) {
-      nextDemotions[id] = demotion;
       changed = true;
     }
   }
-  return changed ? { ...state, demotions: nextDemotions } : null;
+  if (authoritative) {
+    for (const id of Object.keys(state.demotions)) {
+      if (!(id in nextDemotions)) changed = true;
+    }
+  }
+  return changed ? { ...state, demotions: nextDemotions, restoredAt: nextRestoredAt } : null;
 }
 
 export function withGlobalSurfaceReveal(state: PluginSurfacePrefsState, allowReveal: boolean): PluginSurfacePrefsState {

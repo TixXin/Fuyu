@@ -31,7 +31,12 @@ import {
   type ActivePluginSurfaceLine,
   type SurfaceActionBinding,
 } from "../islandSurfaceBridge";
-import { subscribeIslandManualTuck } from "../islandSurfaceDismiss";
+import {
+  clearPluginRevealActivated,
+  consumeManualTuckDismiss,
+  subscribeIslandManualTuck,
+  type ActivePluginReveal,
+} from "../islandSurfaceDismiss";
 import { windowServices } from "../services";
 import { defineSlot } from "../slots";
 import { useIslandAction, useIslandContributions } from "../useIslandContributions";
@@ -177,6 +182,7 @@ lineSlot.add({ id: SURFACE_LINE_ITEM, component: SurfaceLineView });
 
 function ActionBinder({ id, binding }: { id: string; binding: SurfaceActionBinding }) {
   useIslandAction(id, () => {
+    clearPluginRevealActivated(binding.plugin);
     void windowServices
       .get(islandSurfaceV1)
       .reportFeedback({ plugin: binding.plugin, kind: "action" })
@@ -205,6 +211,8 @@ export function IslandSurfaceRunner({ quiet }: { quiet?: boolean } = {}) {
     return map;
   }, [pages]);
 
+  const policySyncedRef = useRef(false);
+
   useEffect(() => {
     const surface = windowServices.get(islandSurfaceV1);
     let cancelled = false;
@@ -214,7 +222,7 @@ export function IslandSurfaceRunner({ quiet }: { quiet?: boolean } = {}) {
       for (const item of next.plugins) {
         if (rememberSurfacePlugin(item.plugin)) changed = true;
       }
-      if (syncPluginSurfaceDemotions(next.demotions)) changed = true;
+      if (syncPluginSurfaceDemotions(next.demotions, { authoritative: policySyncedRef.current })) changed = true;
       if (changed) notifyPluginSurfacePrefsChanged();
       setNow(Date.now());
       setSnapshot(next);
@@ -235,11 +243,30 @@ export function IslandSurfaceRunner({ quiet }: { quiet?: boolean } = {}) {
   useEffect(() => {
     const surface = windowServices.get(islandSurfaceV1);
     const policy = surfacePolicyOf(prefs, dnd);
+    let cancelled = false;
     const push = () => {
-      void surface.setPolicy(policy).catch(() => undefined);
+      void surface
+        .setPolicy(policy)
+        .then(() => {
+          if (cancelled || policySyncedRef.current) return;
+          policySyncedRef.current = true;
+          void surface.snapshot().then((next) => {
+            if (cancelled) return;
+            if (syncPluginSurfaceDemotions(next.demotions, { authoritative: true })) {
+              notifyPluginSurfacePrefsChanged();
+            }
+            setNow(Date.now());
+            setSnapshot(next);
+          }, () => undefined);
+        })
+        .catch(() => undefined);
     };
     push();
-    return windowServices.watch(push);
+    const offServices = windowServices.watch(push);
+    return () => {
+      cancelled = true;
+      offServices();
+    };
   }, [prefs, dnd]);
 
   const mapped = useMemo(
@@ -247,19 +274,19 @@ export function IslandSurfaceRunner({ quiet }: { quiet?: boolean } = {}) {
     [snapshot, prefs, pagesByPlugin, now, dnd],
   );
 
-  const activeRevealRef = useRef<readonly string[]>([]);
+  const activeRevealRef = useRef<ActivePluginReveal | null>(null);
   useEffect(() => {
-    activeRevealRef.current = mapped.activeRevealPlugins;
-  }, [mapped.activeRevealPlugins]);
+    activeRevealRef.current = mapped.activeReveal;
+  }, [mapped.activeReveal]);
 
   useEffect(() => {
     return subscribeIslandManualTuck(() => {
-      const plugins = activeRevealRef.current;
-      if (plugins.length === 0) return;
-      const surface = windowServices.get(islandSurfaceV1);
-      for (const plugin of plugins) {
-        void surface.reportFeedback({ plugin, kind: "dismiss" }).catch(() => undefined);
-      }
+      const dismissed = consumeManualTuckDismiss(activeRevealRef.current, Date.now());
+      if (!dismissed) return;
+      void windowServices
+        .get(islandSurfaceV1)
+        .reportFeedback({ plugin: dismissed, kind: "dismiss" })
+        .catch(() => undefined);
     });
   }, []);
 
