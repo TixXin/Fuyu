@@ -117,11 +117,19 @@ export class PeerLink {
       return this;
     }
     return new Promise((resolve, reject) => {
+      let settled = false;
+      const finish = (fn, value) => {
+        if (settled) return;
+        settled = true;
+        fn(value);
+      };
       const socket = withUnrestrictedNet(() => new WebSocket(this.url, { origin: PEER_ORIGIN }));
       this.socket = socket;
       socket.once("open", () => withUnrestrictedNet(() => socket.send(JSON.stringify({ type: "hello", token: this.token, protocol: WINDOW_PROTOCOL, window: PEER_WINDOW }))));
-      socket.once("error", reject);
-      socket.on("close", () => {
+      socket.once("error", (error) => finish(reject, error));
+      socket.on("close", (code, reason) => {
+        const text = String(reason ?? "");
+        finish(reject, serviceError("peer-gone", `the main plugin host closed the connection before welcome (${code}${text ? `: ${text}` : ""})`, { closeCode: code, reason: text }));
         for (const call of this.pending.values()) call.reject(serviceError("peer-gone", "the main plugin host went away"));
         this.pending.clear();
         this.extensionHandlers.clear();
@@ -134,7 +142,7 @@ export class PeerLink {
         } catch {
           return;
         }
-        if (message.type === "welcome") resolve(this);
+        if (message.type === "welcome") finish(resolve, this);
         else if (message.type === "result") this.settle(message);
         else if (message.type === "event") this.event(message.name, message.data);
       });

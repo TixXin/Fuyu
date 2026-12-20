@@ -30,7 +30,7 @@ function failure(error, withStack = false) {
   return { code: error?.code ?? "failed", message: String(error?.message ?? error), ...(data === undefined ? {} : { data }) };
 }
 
-export async function openWindowSocket({ origins, snapshot, onCall, onPeerClose = null, onSubscriberClose = null, helloWithinMs = 2000, host = "127.0.0.1", includeStack = false }) {
+export async function openWindowSocket({ origins, snapshot, onCall, onPeerClose = null, onSubscriberClose = null, helloWithinMs = 10000, host = "127.0.0.1", includeStack = false }) {
   const token = randomBytes(32).toString("hex");
   const pluginTokens = new Map();
   const tokensByPlugin = new Map();
