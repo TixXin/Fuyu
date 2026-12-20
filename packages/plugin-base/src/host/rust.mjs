@@ -1,4 +1,5 @@
 import { currentPlugin } from "./access.mjs";
+import { freeze, mapGet, mapSet, setHas, weakMapGet, weakMapHas, weakMapSet } from "./primordials.mjs";
 import { entryOf } from "./owner.mjs";
 import { PEER_GONE, RpcError } from "./rpc.mjs";
 import { SOURCE } from "./sources.mjs";
@@ -34,7 +35,7 @@ function isRustIdentityAllowed(identity, allowBuiltins = DEFAULT_ALLOW_SET) {
   if (identity.kind === "essential") return true;
   if (identity.kind !== "builtin" || typeof identity.id !== "string") return false;
   const set = allowBuiltins instanceof Set ? allowBuiltins : new Set(allowBuiltins ?? []);
-  return set.has(identity.id);
+  return setHas(set, identity.id);
 }
 
 export function isRustCallerAllowed(entry, allowBuiltins = DEFAULT_ALLOW_SET) {
@@ -52,7 +53,7 @@ function checkName(kind, name) {
 
 function snapshotOptions(options) {
   if (!options || typeof options !== "object") return null;
-  return Object.freeze({
+  return freeze({
     id: typeof options.id === "string" ? options.id : null,
     kind: typeof options.kind === "string" ? options.kind : null,
     source: typeof options[SOURCE]?.source === "string" ? options[SOURCE].source : null,
@@ -72,11 +73,11 @@ export class RustBridge {
 
   recordSnapshot(entry, options, force = false) {
     if (!entry || !options || typeof options !== "object") return;
-    if (!force && this.trustedEntries.has(entry)) return;
+    if (!force && weakMapHas(this.trustedEntries, entry)) return;
     const snap = snapshotOptions(options);
     if (!snap || !snap.id) return;
-    this.trustedEntries.set(entry, snap);
-    this.trustedById.set(snap.id, snap);
+    weakMapSet(this.trustedEntries, entry, snap);
+    mapSet(this.trustedById, snap.id, snap);
   }
 
   recordEntry(entry, force = false) {
@@ -86,12 +87,12 @@ export class RustBridge {
   rustCaller(ctx) {
     const entry = entryOf(ctx);
     const active = currentPlugin();
-    const ctxSnap = this.tracking ? (entry ? (this.trustedEntries.get(entry) ?? null) : null) : snapshotOptions(entry?.options);
+    const ctxSnap = this.tracking ? (entry ? (weakMapGet(this.trustedEntries, entry) ?? null) : null) : snapshotOptions(entry?.options);
     if (!ctxSnap || !isRustIdentityAllowed(ctxSnap, this.allowBuiltins)) {
       return { plugin: active ?? ctxSnap?.id ?? entry?.options?.id ?? null, source: ctxSnap?.source ?? null, allowed: false };
     }
     if (active) {
-      const activeSnap = this.trustedById.get(active) ?? null;
+      const activeSnap = mapGet(this.trustedById, active) ?? null;
       const ok = Boolean(active === ctxSnap.id && activeSnap && isRustIdentityAllowed(activeSnap, this.allowBuiltins));
       if (!ok) return { plugin: active, source: activeSnap?.source ?? null, allowed: false };
     }

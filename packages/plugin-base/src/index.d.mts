@@ -492,13 +492,33 @@ declare module "cordis" {
   }
 }
 
-type HostContextExcluded = "host" | "keys" | "slots" | "island" | "inject";
+type HostContextExcluded =
+  | "host"
+  | "keys"
+  | "slots"
+  | "island"
+  | "inject"
+  | "events"
+  | "registry"
+  | "std"
+  | "set"
+  | "accessor"
+  | "mixin"
+  | "runtime"
+  | "waterfall"
+  | "extend"
+  | "isolate"
+  | "intercept";
 
 /**
  * Plugin context for host code (`fuyu.host`). Includes host-side APIs (`dataDir`, `setTimeout`, `setInterval`,
  * `sleep`, `services`, `clients`, `commands`, `config`, `storage`, `http`, `locale`, `windows`, `activities`,
  * `extensions`, `island.open`, `settings`, `tray`, `mcp`, `uri`, `process`, `searchSources`) and omits window-only APIs
- * (`host`, `keys`, `slots`, `island.collapse`).
+ * (`host`, `keys`, `slots`, `island.collapse`). Besides those, a plugin's host code gets only `on`, `once`, `emit`,
+ * `parallel`, `serial`, `bail`, `effect`, `provide`, `inject`, `plugin`, `use`, `get`, `logger` and
+ * `reflect.provide`; the kernel's own members (`loader`, `registry`, `events`, `fiber`, `runtime`, `set`,
+ * `accessor`, `extend` and the like) read as `undefined`, and event names must be plain strings outside
+ * `internal/`, `loader/` and `plugin-base/`.
  */
 export interface HostContext extends Omit<CordisContext, HostContextExcluded> {
   island: HostIslandApi;

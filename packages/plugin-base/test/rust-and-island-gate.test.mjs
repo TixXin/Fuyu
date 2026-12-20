@@ -310,7 +310,7 @@ export async function apply(ctx) {
     loggerOriginal: undefined,
     onLoader: "forbidden",
     onInternal: "forbidden",
-    extendLoader: undefined,
+    extendLoader: "TypeError",
     directRustCall: "forbidden",
     directRustOn: "forbidden",
     injectRan: true,
