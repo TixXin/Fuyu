@@ -269,16 +269,18 @@ function extractGaugeMapOrders(sf, strings) {
 const ALLOWED_TOP_LEVEL_SUBSCRIBERS = new Set(["subscribeBuiltinPlugins", "subscribePicks"]);
 
 export function extractSlotRegistrations(filePath, options = {}) {
-  const { overrideText, requireNonEmpty = true, allowDynamicIds = false } = options;
+  const { overrideText, requireNonEmpty = true, allowDynamicIds = false, allowTopLevelHelpers = false } = options;
   const { sf, strings, objectMeta, widgetArrays, slotVars, setVars, localFnNames } = analyzeModule(filePath, new Set(), overrideText);
   const registrations = [];
 
-  for (const stmt of sf.statements) {
-    if (!ts.isExpressionStatement(stmt) || !ts.isCallExpression(stmt.expression)) continue;
-    const callee = stmt.expression.expression;
-    if (ts.isIdentifier(callee)) {
-      if (callee.text === "addSettingsCategory" || localFnNames.has(callee.text) || ALLOWED_TOP_LEVEL_SUBSCRIBERS.has(callee.text)) continue;
-      assert.fail(`unrecognized top-level helper call ${callee.text}(...) in ${filePath}; register slots directly instead of wrapping behind an imported helper`);
+  if (!allowTopLevelHelpers) {
+    for (const stmt of sf.statements) {
+      if (!ts.isExpressionStatement(stmt) || !ts.isCallExpression(stmt.expression)) continue;
+      const callee = stmt.expression.expression;
+      if (ts.isIdentifier(callee)) {
+        if (callee.text === "addSettingsCategory" || localFnNames.has(callee.text) || ALLOWED_TOP_LEVEL_SUBSCRIBERS.has(callee.text)) continue;
+        assert.fail(`unrecognized top-level helper call ${callee.text}(...) in ${filePath}; register slots directly instead of wrapping behind an imported helper`);
+      }
     }
   }
 

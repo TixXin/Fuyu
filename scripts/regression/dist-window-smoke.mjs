@@ -1,8 +1,9 @@
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildInitScript, computeExpectedDefaultSlots, createDistServer } from "./distWindowSmokeEnv.mjs";
+import { buildInitScript, computeExpectedDefaultSlots, createDistServer, exportGitRefTree } from "./distWindowSmokeEnv.mjs";
 import { withBrowser } from "./run-regression.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -14,9 +15,7 @@ async function evalJson(session, expression) {
     awaitPromise: true,
     returnByValue: true,
   });
-  if (exceptionDetails) {
-    throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text ?? "Runtime.evaluate failed");
-  }
+  if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text ?? "Runtime.evaluate failed");
   return result?.value ? JSON.parse(result.value) : null;
 }
 
@@ -31,7 +30,7 @@ async function pollUntil(fn, timeoutMs = 4_000, intervalMs = 60) {
   return last?.value ?? null;
 }
 
-function checkExactRealSlot(failures, label, entries, expectedIds, { allowPlaceholdersFor = new Set() } = {}) {
+export function checkExactRealSlot(failures, label, entries, expectedIds, { allowPlaceholdersFor = new Set() } = {}) {
   const list = entries ?? [];
   const actualIds = list.map((e) => e.id).sort();
   const expSet = new Set(expectedIds);
@@ -47,6 +46,15 @@ function checkExactRealSlot(failures, label, entries, expectedIds, { allowPlaceh
   }
 }
 
+function checkDisabledSkippedChunks(failures, label, onPaths, offPaths, minSkipped = 1) {
+  const offSet = new Set(offPaths);
+  const skipped = onPaths.filter((p) => !offSet.has(p));
+  if (skipped.length < minSkipped) {
+    failures.push(`${label}: expected at least ${minSkipped} feature chunk(s) to stop being requested when disabled, skipped=${skipped.length}`);
+  }
+  return skipped;
+}
+
 async function openWithSeed(session, url, initOpts) {
   await session.freshPage();
   await session.send("Page.addScriptToEvaluateOnNewDocument", { source: buildInitScript(initOpts) });
@@ -54,21 +62,36 @@ async function openWithSeed(session, url, initOpts) {
 }
 
 export async function buildProductionDist(rootDir = ROOT, outDir) {
-  const { build } = await import("vite");
-  await build({
-    root: rootDir,
-    configFile: path.join(rootDir, "src/desktop/ui/vite.config.ts"),
-    logLevel: "error",
-    build: { outDir, emptyOutDir: true },
-  });
+  const viteBin = path.join(ROOT, "node_modules/vite/bin/vite.js");
+  execFileSync(
+    process.execPath,
+    [viteBin, "build", "--config", "src/desktop/ui/vite.config.ts", "--outDir", outDir, "--emptyOutDir", "--logLevel", "error"],
+    { cwd: rootDir, stdio: "inherit" },
+  );
 }
 
-export async function runDistWindowSmoke({ rootDir = ROOT, distDir, collectMetrics = false } = {}) {
+const THREE_CARDS_STORAGE = {
+  "fuyu-locale": "zh-CN",
+  "fuyu-settings": { islandMotion: "none" },
+  "fuyu-desktop-widgets": {
+    enabled: true,
+    monitorKey: null,
+    locked: false,
+    opacity: 88,
+    widgets: [
+      { id: "todos", widgetId: "todos", size: "m", x: 40, y: 40 },
+      { id: "month-calendar", widgetId: "month-calendar", size: "l", x: 340, y: 40 },
+      { id: "pomodoro", widgetId: "pomodoro", size: "s", x: 700, y: 40 },
+    ],
+  },
+};
+
+export async function runDistWindowSmoke({ rootDir = ROOT, distDir, collectMetrics = false, checkDisabledChunks = true } = {}) {
   const expected = computeExpectedDefaultSlots(rootDir);
   let tempDir = null;
   let targetDist = distDir;
   if (!targetDist) {
-    tempDir = mkdtempSync(path.join(os.tmpdir(), "fuyu-dist-smoke-"));
+    tempDir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "fuyu-dist-smoke-")));
     targetDist = tempDir;
     await buildProductionDist(rootDir, targetDist);
   } else if (!existsSync(path.join(targetDist, "index.html"))) {
@@ -83,11 +106,7 @@ export async function runDistWindowSmoke({ rootDir = ROOT, distDir, collectMetri
   try {
     await withBrowser(async (session) => {
       server.resetRequests();
-      await openWithSeed(session, `${baseUrl}/`, {
-        catalog: expected.catalog,
-        windowLabel: "main",
-        storage: { "fuyu-locale": "zh-CN" },
-      });
+      await openWithSeed(session, `${baseUrl}/`, { catalog: expected.catalog, windowLabel: "main", storage: { "fuyu-locale": "zh-CN" } });
       const coldState = await pollUntil(async () => {
         const st = await evalJson(session, "window.__fuyuSmokeState()");
         return { ok: Boolean(st?.firstFrameNotified), value: st };
@@ -99,7 +118,6 @@ export async function runDistWindowSmoke({ rootDir = ROOT, distDir, collectMetri
       if (!islandSnap?.ready || islandSnap.crashed) failures.push("island: window failed to mount or crashed");
       if (session.errors.length > 0) failures.push(`island: runtime exception: ${session.errors[0]}`);
       if (islandSnap?.boundaryErrors?.length) failures.push(`island: slot error: ${islandSnap.boundaryErrors.join("; ")}`);
-
       checkExactRealSlot(failures, "island mounted island.runner/v1", islandSnap?.mountedBySlot?.["island.runner/v1"], expected.islandBySlot["island.runner/v1"] ?? []);
       for (const [slotName, expIds] of Object.entries(expected.islandBySlot)) {
         checkExactRealSlot(failures, `island registered ${slotName}`, islandSnap?.registeredBySlot?.[slotName], expIds);
@@ -138,6 +156,7 @@ export async function runDistWindowSmoke({ rootDir = ROOT, distDir, collectMetri
         return { ok: Boolean(snap?.ready && runners.some((r) => r.id === "todos.runner" && !r.placeholder) && (snap?.bodyText ?? "").includes("冒烟测试待办")), value: snap };
       }, 3_500);
       if (collectMetrics) metrics.sideDockTodoOpen = server.jsMetrics();
+      const sideTodoPaths = server.jsPaths();
       if (!sideTodoSnap?.ready || sideTodoSnap.crashed) failures.push("side-dock: window failed to mount or crashed");
       if (session.errors.length > 0) failures.push(`side-dock: runtime exception: ${session.errors[0]}`);
       if (sideTodoSnap?.boundaryErrors?.length) failures.push(`side-dock: slot error: ${sideTodoSnap.boundaryErrors.join("; ")}`);
@@ -146,7 +165,7 @@ export async function runDistWindowSmoke({ rootDir = ROOT, distDir, collectMetri
       else if (todoRunner.placeholder) failures.push("side-dock (todo): todos.runner is a lazy placeholder instead of real runner");
       else checkExactRealSlot(failures, "side-dock (todo) mounted island.runner/v1", sideTodoSnap?.mountedBySlot?.["island.runner/v1"], ["todos.runner"]);
       if (!(sideTodoSnap?.bodyText ?? "").includes("冒烟测试待办")) {
-        failures.push(`side-dock (todo): TodoIslandPage did not render todo items (pages=${JSON.stringify(sideTodoSnap?.mountedBySlot?.["island.page/v1"] ?? [])}, text=${JSON.stringify((sideTodoSnap?.bodyText ?? "").slice(0, 120))})`);
+        failures.push(`side-dock (todo): TodoIslandPage did not render todo items (text=${JSON.stringify((sideTodoSnap?.bodyText ?? "").slice(0, 120))})`);
       }
 
       await evalJson(session, `(() => { const b = document.querySelectorAll(".side-dock-strip__btn:not(.side-dock-strip__btn--action)"); if (b[1]) b[1].click(); return b.length; })()`);
@@ -177,6 +196,29 @@ export async function runDistWindowSmoke({ rootDir = ROOT, distDir, collectMetri
         await pollUntil(async () => { const snap = await evalJson(session, "window.__fuyuInspectSlots()"); return { ok: Boolean(snap?.ready), value: snap }; }, 5_000);
         await sleep(150);
         metrics.sideDockHandleFirstScreen = server.jsMetrics();
+      }
+
+      if (checkDisabledChunks) {
+        server.resetRequests();
+        await openWithSeed(session, `${baseUrl}/?window=side&edge=right`, {
+          catalog: expected.catalog,
+          windowLabel: "side-right",
+          disabledIds: ["todos", "actions"],
+          storage: {
+            "fuyu-locale": "zh-CN",
+            "fuyu-settings": { islandMotion: "none" },
+            "fuyu-side-docks": { version: 1, stages: 3, right: { enabled: true, along: 0.5, pinned: true, lastPage: "todo" } },
+            "fuyu-island-pages": sideDockPages,
+          },
+        });
+        await pollUntil(async () => {
+          const snap = await evalJson(session, "window.__fuyuInspectSlots()");
+          const runners = snap?.mountedBySlot?.["island.runner/v1"] ?? [];
+          return { ok: Boolean(snap?.ready && runners.some((r) => r.id === "calendar.runner" && !r.placeholder)), value: snap };
+        }, 3_500);
+        await sleep(120);
+        checkDisabledSkippedChunks(failures, "side-dock (todos+actions off)", sideTodoPaths, server.jsPaths(), 2);
+        if (collectMetrics) metrics.sideDockTodosActionsOff = server.jsMetrics();
       }
 
       server.resetRequests();
@@ -227,39 +269,40 @@ export async function runDistWindowSmoke({ rootDir = ROOT, distDir, collectMetri
         await pollUntil(async () => { const snap = await evalJson(session, "window.__fuyuInspectSlots()"); return { ok: Boolean(snap?.ready), value: snap }; }, 5_000);
         await sleep(150);
         metrics.desktopWidgetsEmptyFirstScreen = server.jsMetrics();
+      }
 
+      if (collectMetrics || checkDisabledChunks) {
         server.resetRequests();
-        await openWithSeed(session, `${baseUrl}/?window=desktop-widgets`, {
-          catalog: expected.catalog,
-          windowLabel: "desktop-widgets",
-          storage: {
-            "fuyu-locale": "zh-CN",
-            "fuyu-settings": { islandMotion: "none" },
-            "fuyu-desktop-widgets": {
-              enabled: true, monitorKey: null, locked: false, opacity: 88,
-              widgets: [
-                { id: "todos", widgetId: "todos", size: "m", x: 40, y: 40 },
-                { id: "month-calendar", widgetId: "month-calendar", size: "l", x: 340, y: 40 },
-                { id: "pomodoro", widgetId: "pomodoro", size: "s", x: 700, y: 40 },
-              ],
-            },
-          },
-        });
+        await openWithSeed(session, `${baseUrl}/?window=desktop-widgets`, { catalog: expected.catalog, windowLabel: "desktop-widgets", storage: THREE_CARDS_STORAGE });
         await pollUntil(async () => {
           const snap = await evalJson(session, "window.__fuyuInspectSlots()");
           const widgets = snap?.mountedBySlot?.["island.widget/v1"] ?? [];
           return { ok: widgets.filter((w) => !w.placeholder).length === 3, value: snap };
         }, 5_000);
         await sleep(150);
-        metrics.desktopWidgetsThreeCards = server.jsMetrics();
+        const dwThreePaths = server.jsPaths();
+        if (collectMetrics) metrics.desktopWidgetsThreeCards = server.jsMetrics();
+        if (checkDisabledChunks) {
+          server.resetRequests();
+          await openWithSeed(session, `${baseUrl}/?window=desktop-widgets`, {
+            catalog: expected.catalog,
+            windowLabel: "desktop-widgets",
+            disabledIds: ["calendar"],
+            storage: THREE_CARDS_STORAGE,
+          });
+          await pollUntil(async () => {
+            const snap = await evalJson(session, "window.__fuyuInspectSlots()");
+            const widgets = snap?.mountedBySlot?.["island.widget/v1"] ?? [];
+            return { ok: widgets.filter((w) => !w.placeholder).length === 2, value: snap };
+          }, 5_000);
+          await sleep(120);
+          checkDisabledSkippedChunks(failures, "desktop-widgets (calendar off)", dwThreePaths, server.jsPaths(), 2);
+          if (collectMetrics) metrics.desktopWidgetsThreeCardsCalendarOff = server.jsMetrics();
+        }
       }
 
       server.resetRequests();
-      await openWithSeed(session, `${baseUrl}/?window=settings`, {
-        catalog: expected.catalog,
-        windowLabel: "settings",
-        storage: { "fuyu-locale": "zh-CN", "fuyu-settings-layout": "classic" },
-      });
+      await openWithSeed(session, `${baseUrl}/?window=settings`, { catalog: expected.catalog, windowLabel: "settings", storage: { "fuyu-locale": "zh-CN", "fuyu-settings-layout": "classic" } });
       const settingsSnap = await pollUntil(async () => {
         const snap = await evalJson(session, "window.__fuyuInspectSlots()");
         const runners = snap?.mountedBySlot?.["settings.runner/v1"] ?? [];
@@ -274,20 +317,35 @@ export async function runDistWindowSmoke({ rootDir = ROOT, distDir, collectMetri
       checkExactRealSlot(failures, "settings registered settings.category/v1", settingsSnap?.registeredBySlot?.["settings.category/v1"], expected.settingsCategories, { allowPlaceholdersFor: pageOnlyCats });
 
       server.resetRequests();
-      await openWithSeed(session, `${baseUrl}/?window=settings`, {
-        catalog: expected.catalog,
-        windowLabel: "settings",
-        storage: { "fuyu-locale": "zh-CN", "fuyu-settings-layout": "classic" },
-        focusSection: "sync",
-      });
+      await openWithSeed(session, `${baseUrl}/?window=settings`, { catalog: expected.catalog, windowLabel: "settings", storage: { "fuyu-locale": "zh-CN", "fuyu-settings-layout": "classic" }, focusSection: "sync" });
       const syncSnap = await pollUntil(async () => {
         const snap = await evalJson(session, "window.__fuyuInspectSlots()");
         const cats = snap?.mountedBySlot?.["settings.category/v1"] ?? [];
         return { ok: cats.some((c) => c.id === "generalSync" && !c.placeholder), value: snap };
       }, 6_000);
+      const stSyncPaths = server.jsPaths();
       if (collectMetrics) metrics.settingsSyncPage = server.jsMetrics();
       if (!(syncSnap?.mountedBySlot?.["settings.category/v1"] ?? []).some((c) => c.id === "generalSync" && !c.placeholder)) {
         failures.push("settings (focus=sync): page-only category generalSync did not mount real component");
+      }
+
+      if (checkDisabledChunks) {
+        server.resetRequests();
+        await openWithSeed(session, `${baseUrl}/?window=settings`, {
+          catalog: expected.catalog,
+          windowLabel: "settings",
+          disabledIds: ["todos", "sync"],
+          storage: { "fuyu-locale": "zh-CN", "fuyu-settings-layout": "classic" },
+          focusSection: "sync",
+        });
+        await pollUntil(async () => {
+          const snap = await evalJson(session, "window.__fuyuInspectSlots()");
+          const runners = snap?.mountedBySlot?.["settings.runner/v1"] ?? [];
+          return { ok: Boolean(snap?.ready && runners.length >= expected.settingsRunners.length - 2 && runners.every((r) => !r.placeholder)), value: snap };
+        }, 6_000);
+        await sleep(120);
+        checkDisabledSkippedChunks(failures, "settings (todos+sync off)", stSyncPaths, server.jsPaths(), 2);
+        if (collectMetrics) metrics.settingsTodosSyncOff = server.jsMetrics();
       }
     });
   } finally {
@@ -300,16 +358,28 @@ export async function runDistWindowSmoke({ rootDir = ROOT, distDir, collectMetri
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
-  const distIdx = args.indexOf("--dist");
-  const distDir = distIdx !== -1 ? path.resolve(args[distIdx + 1]) : undefined;
+  const flagValue = (flag) => { const idx = args.indexOf(flag); return idx !== -1 ? args[idx + 1] : undefined; };
+  const gitRef = flagValue("--git-ref");
   const collectMetrics = args.includes("--metrics");
   const metricsOnly = args.includes("--metrics-only");
-  if (args.includes("--build") && distDir) await buildProductionDist(ROOT, distDir);
-  const result = await runDistWindowSmoke({ distDir, collectMetrics: collectMetrics || metricsOnly });
-  if (collectMetrics || metricsOnly) console.log(JSON.stringify(result.metrics, null, 2));
-  if (!result.ok && !metricsOnly) {
-    for (const f of result.failures) console.error(`FAIL ${f}`);
-    process.exit(1);
+  let exported = null;
+  try {
+    let rootDir = ROOT;
+    let distDir = flagValue("--dist") ? path.resolve(flagValue("--dist")) : undefined;
+    if (gitRef) {
+      exported = exportGitRefTree(ROOT, gitRef);
+      rootDir = exported.treeDir;
+    } else if (args.includes("--build") && distDir) {
+      await buildProductionDist(rootDir, distDir);
+    }
+    const result = await runDistWindowSmoke({ rootDir, distDir, collectMetrics: collectMetrics || metricsOnly, checkDisabledChunks: !metricsOnly });
+    if (collectMetrics || metricsOnly) console.log(JSON.stringify(result.metrics, null, 2));
+    if (!result.ok && !metricsOnly) {
+      for (const f of result.failures) console.error(`FAIL ${f}`);
+      process.exit(1);
+    }
+    if (!metricsOnly) console.log("PASS dist-window-smoke: all 4 production windows mounted real runners and slot items, and disabled secondary-window chunks were skipped.");
+  } finally {
+    if (exported) rmSync(exported.baseDir, { recursive: true, force: true });
   }
-  if (!metricsOnly) console.log("PASS dist-window-smoke: all 4 production windows mounted real runners and slot items.");
 }
