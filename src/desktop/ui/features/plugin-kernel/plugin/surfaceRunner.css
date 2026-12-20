@@ -12,3 +12,70 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.plugin-surface-line__icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.plugin-surface-line__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.plugin-surface-line__progress,
+.plugin-surface-line__countdown {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.plugin-surface-line__seg-label {
+  color: rgba(var(--overlay-rgb, 255, 255, 255), 0.72);
+  font-size: 11px;
+}
+
+.plugin-surface-line__value {
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.plugin-surface-line__meter {
+  width: 28px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.18);
+  overflow: hidden;
+}
+
+.plugin-surface-line__meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-accent, #5ac8fa);
+}
+
+.plugin-surface-line__tone--accent {
+  color: var(--color-accent, #5ac8fa);
+}
+
+.plugin-surface-line__tone--success {
+  color: var(--mint-text, #30d158);
+}
+
+.plugin-surface-line__tone--warning {
+  color: var(--warning-text, #ff9f0a);
+}
+
+.plugin-surface-line__tone--danger {
+  color: var(--error-text, #ff453a);
+}
+
+.plugin-surface-line__tone--info {
+  color: var(--info-text, #64d2ff);
+}

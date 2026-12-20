@@ -2,8 +2,11 @@ import { readJson, writeJson } from "../storage.ts";
 import {
   normalizePluginSurfacePrefs,
   withGlobalSurfaceReveal,
+  withPluginSurfaceDemotion,
   withPluginSurfacePref,
   withSeenSurfacePlugin,
+  withSyncedSurfaceDemotions,
+  type PluginSurfaceDemotion,
   type PluginSurfacePref,
   type PluginSurfacePrefsState,
 } from "./prefs.ts";
@@ -24,6 +27,24 @@ export function saveGlobalSurfaceReveal(allowReveal: boolean): PluginSurfacePref
   const next = withGlobalSurfaceReveal(loadPluginSurfacePrefs(), allowReveal);
   writeJson(PLUGIN_SURFACE_PREFS_KEY, next);
   return next;
+}
+
+export function savePluginSurfaceDemotion(
+  pluginId: string,
+  demotion: PluginSurfaceDemotion | null,
+): PluginSurfacePrefsState {
+  const next = withPluginSurfaceDemotion(loadPluginSurfacePrefs(), pluginId, demotion);
+  writeJson(PLUGIN_SURFACE_PREFS_KEY, next);
+  return next;
+}
+
+export function syncPluginSurfaceDemotions(
+  incoming: Readonly<Record<string, PluginSurfaceDemotion>> | undefined | null,
+): boolean {
+  const next = withSyncedSurfaceDemotions(loadPluginSurfacePrefs(), incoming);
+  if (!next) return false;
+  writeJson(PLUGIN_SURFACE_PREFS_KEY, next);
+  return true;
 }
 
 export function rememberSurfacePlugin(pluginId: string): boolean {

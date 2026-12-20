@@ -917,23 +917,33 @@ export function apply(ctx) {
 
 ## 十三、受控岛体贡献（`island.surface/v1`）
 
-宿主侧声明式服务（0.3.18-beta.1 起）：纯 JSON 驱动灵动岛的收起条主行、刘海边缘呼吸灯、进度环、悬浮预览卡和受控贴边探出，兼容未来原生壳层，由浮屿统一排版与仲裁优先级。
+宿主侧声明式服务（0.3.18-beta.1 起，E125.10 升级四车道与防霸屏护栏）：纯 JSON 驱动灵动岛的收起条主行、刘海边缘呼吸灯、进度环、悬浮预览卡、进行中防收起与受控贴边探出，兼容 Tauri 与未来原生壳层，由浮屿统一排版、车道仲裁与防霸屏治理。
 
-1. `package.json` 的 `fuyu.inject` 写入 `"island.surface/v1"`（兼容老版本时写进 `optional`）。
-2. 宿主代码通过 `ctx.services.get(islandSurfaceV1)` 调用：
+1. `package.json` 的 `fuyu.inject` 写入 `"island.surface/v1"`（兼容老版本时写进 `optional`）。若需使用高优先车道（`lane: "elevated"`、`drop`、`always`）或强制探出（`requestReveal({ force: true })`），须在 `fuyu.permissions` 显式声明 `"island:surface-elevated"` 或 `"island:surface-force-reveal"`（市场审核标黄，且默认关闭，需用户在插件详情页手动打开）。
+2. **四车道仲裁**（同车道内新者优先）：
+   - **隐私/系统**（L0 专用，呼吸灯 80–90）：仅主体可用，插件传入 `lane: "privacy"` 返回 `forbidden`。
+   - **高优先权限档**（`elevated`，主行与呼吸灯 50–79）：需声明 `"island:surface-elevated"` 且用户开启「高优先显示」，未授权时自动降级到进行中档并剥离 `drop` / `always`。
+   - **进行中**（`active`，主行 30–48，呼吸灯 35–42）：默认工作车道。
+   - **背景**（`background`，主行 1–29，不亮呼吸灯）：对应 `level: "ambient"`，或连续 3 次被直接关闭后的自动降档落点。
+3. **防霸屏三护栏**：
+   - **除背景档外强制期限（TTL）**：非背景 `line`（默认 60s，高优先 30s）、`glow`（默认 15s）、`progress`（静态默认 120s）、`hold`（默认 60s，上限 5 分钟）与 `reveal` 均强制带到期时间，插件停用/崩溃立即清空。
+   - **注意力额度与自动降档**：横幅与探出合计 10 分钟内最多 3 次；用户点击按钮返还 1 次并清零连续关闭计数；连续 3 次被直接关闭后自动降到背景档并在插件详情页展示原因，用户可手动恢复。
+   - **统一遵守勿扰**：全屏游戏/演示勿扰与主体 `notice_pause`（暂停提醒）状态下，所有探出（含 `force: true`）均被静默拦截（返回 `{ accepted: false, reason: "dnd" }`），插件无法绕过。
+4. 宿主代码通过 `ctx.services.get(islandSurfaceV1)` 调用：
 
 | 方法 | 说明 |
 |---|---|
-| `setLine({ text, icon?, command?, level?, ttlMs? })` | 收起条主行（限 64 字）。`level` 为 `ambient`（25）/ `active`（32）/ `urgent`（48），硬封顶在内置紧急提醒与会议之下；点击触发插件自己声明的 `command` |
-| `setGlow({ tone, pulse?, ttlMs? })` | 刘海呼吸灯。仅接受预设语义色 `accent` / `success` / `warning` / `danger` / `info`，优先级硬封顶在 42（严格低于硬件指示灯、Agent 等待与消息） |
-| `setProgress({ value? \| startedAt + durationMs, label? })` | 进度环：支持 `0..1` 固定进度或 `startedAt + durationMs` 实时进度 |
-| `setHoverCard({ title, subtitle?, badge?, chips?, urgent?, action?, secondaryAction? })` | 悬浮预览卡（`category: "plugin"`），按钮动作绑定本插件在 `fuyu.commands` 声明的命令 |
-| `requestReveal({ reason?, holdMs? })` | 受控贴边探出与短暂防收起：每插件 30 秒冷静期、单次 `holdMs` 上限 10 秒，受用户开关控制（默认关闭），未授权或超频返回 `{ accepted: false, reason }` |
-| `clear({ kinds? })` | 清除全部或指定种类的贡献；插件停用/卸载时自动清空 |
-| `snapshot()` + 事件 `changed` | 获取/订阅当前活跃贡献（宿主按插件 ≥250 ms 防抖合并推送） |
+| `setLine({ text?, icon?, segments?, command?, level?, lane?, priority?, drop?, always?, ttlMs? })` | 收起条主行（纯文本限 64 字，支持最多 6 段纯 JSON `segments`：图标、文字、进度、倒计时）；`drop`/`always` 与 `elevated` 需权限加用户开关 |
+| `setGlow({ tone, pulse?, lane?, priority?, ttlMs? })` | 刘海呼吸灯。仅接受预设语义色 `accent` / `success` / `warning` / `danger` / `info`，默认强制 15 秒 TTL；高优先档上限 79，永不侵入 L0 隐私灯（80–90） |
+| `setProgress({ value? \| startedAt + durationMs, label?, ttlMs? })` | 进度环：支持 `0..1` 固定进度或 `startedAt + durationMs` 实时进度，带强制到期时间 |
+| `setHoverCard({ title, subtitle?, badge?, category?, cover?, chips?, urgent?, action?, secondaryAction?, ttlMs? })` | 悬浮预览卡，支持语义 `category`（默认 `"plugin"`）与经授权的图片 `cover`（光栅 base64 `data:image/*`、本插件静态资源或 `fuyu.network` 内 `https://` 地址） |
+| `setHold({ reason?, ttlMs? })` | 独立「进行中」防收起状态：强制 TTL（默认 60 秒、上限 5 分钟），受插件页「进行中保持不收起」开关控制 |
+| `requestReveal({ reason?, holdMs?, force? })` | 受控贴边探出：30 秒冷静期、10 分钟 3 次注意力额度、`holdMs` 上限 10 秒，受用户开关与主体勿扰控制；未授权/超额/降档/勿扰返回 `{ accepted: false, reason }` |
+| `clear({ kinds? })` | 清除全部或指定种类的贡献（含 `hold`）；插件停用/卸载时自动清空（不重置注意力额度与降档状态） |
+| `snapshot()` + 事件 `changed` | 获取/订阅当前活跃贡献、降档表 `demotions` 与勿扰状态 `dnd`（宿主按插件 ≥250 ms 防抖合并推送） |
 
-- 手动未信任的受限插件不可调用（返回 `restricted`）；每插件 10 秒最多 30 次写入。
-- 用户可在插件详情弹窗的「在岛上显示」里按插件单独关闭「收起的岛和悬停预览」「刘海呼吸灯」「自己探出来」。
+- 手动未信任的受限插件不可调用（返回 `forbidden` / `restricted`）；每插件 10 秒最多 30 次写入。
+- 用户可在插件详情弹窗的「在岛上显示」里按插件开关「收起的岛和悬停预览」「刘海呼吸灯」「进行中保持不收起」「自己探出来」（以及声明对应权限时显示的「高优先显示」「强制探出」），查看自动降档原因并一键恢复。
 
 ## 十四、一等扩展点与声明式贡献（`ctx.extensions`、`fuyu.extensionPoints`、`fuyu.contributes`）
 

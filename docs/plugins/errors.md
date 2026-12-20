@@ -512,6 +512,14 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 注入或使用了 `agents.transcript/v1`，但 `fuyu.permissions` 没声明 `"agents:transcript"`。读 AI 会话全文需要它；装好后默认关，要用户在插件详情里打开「读取 AI 会话内容」。没声明时调用回 `permission-undeclared`，声明了没打开回 `forbidden`。
 
+### `island-surface-elevated-permission`
+
+调用 `island.surface/v1` 使用了高优先车道（`lane: "elevated"` / `level: "elevated"`）或 `setLine` 的下垂（`drop: true`）/ 常显（`always: true`），但 `fuyu.permissions` 没声明 `"island:surface-elevated"`。请加进 `fuyu.permissions` 并在插件说明里写明用途；装好后默认关闭，需用户在插件详情页打开「高优先显示」才会生效。
+
+### `island-surface-force-reveal-permission`
+
+调用 `island.surface/v1` 的 `requestReveal({ force: true })`，但 `fuyu.permissions` 没声明 `"island:surface-force-reveal"`。请加进 `fuyu.permissions` 并在插件说明里写明用途；装好后默认关闭，需用户在插件详情页打开「强制探出」，且仍受主体勿扰与 10 分钟 3 次注意力额度限制。
+
 ### `process-experimental`
 
 写了 `fuyu.binaries` 或 `fuyu.runtimes`，或者源码调用了 `ctx.process`，但 `fuyu.experimental` 里没有 `"process"`。`ctx.process` 现在是实验接口，市场暂不收，转正后去掉这一条。

@@ -111,5 +111,25 @@ export function checkSystemServices({ app, appKey, inject, permissions, sources 
       message: `using aboveFullscreen in ctx.windows requires "windows:above-fullscreen" in ${appKey}.permissions`,
     });
   }
+  const usesSurface = /\bislandSurfaceV1\b|["']island\.surface\/v1["']/.test(sources) || inject.includes("island.surface/v1");
+  if (usesSurface) {
+    const wantsElevated =
+      /\b(?:lane|level)\s*:\s*["']elevated["']/.test(sources) ||
+      /\bsetLine\s*\([^)]*\b(?:drop|always)\s*:\s*true\b/s.test(sources);
+    if (wantsElevated && !permissions.includes("island:surface-elevated")) {
+      errors.push({
+        path: `${appKey}.permissions`,
+        code: "island-surface-elevated-permission",
+        message: `using elevated island.surface/v1 placement (lane/level "elevated", drop or always) requires "island:surface-elevated" in ${appKey}.permissions`,
+      });
+    }
+    if (/\brequestReveal\s*\([^)]*\bforce\s*:\s*true\b/s.test(sources) && !permissions.includes("island:surface-force-reveal")) {
+      errors.push({
+        path: `${appKey}.permissions`,
+        code: "island-surface-force-reveal-permission",
+        message: `using requestReveal({ force: true }) on island.surface/v1 requires "island:surface-force-reveal" in ${appKey}.permissions`,
+      });
+    }
+  }
   return { errors, warnings };
 }

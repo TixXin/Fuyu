@@ -34,6 +34,7 @@ export const OCR_PERMISSIONS = ["ocr:read"];
 export const DRAG_PERMISSIONS = ["drag:files"];
 export const BIOMETRICS_PERMISSIONS = ["biometrics:authenticate"];
 export const AGENT_TRANSCRIPT_PERMISSIONS = ["agents:transcript"];
+export const ISLAND_SURFACE_PERMISSIONS = ["island:surface-elevated", "island:surface-force-reveal"];
 export const PERMISSIONS = [
   "approvals:read",
   "approvals:decide",
@@ -54,6 +55,7 @@ export const PERMISSIONS = [
   ...DRAG_PERMISSIONS,
   ...BIOMETRICS_PERMISSIONS,
   ...AGENT_TRANSCRIPT_PERMISSIONS,
+  ...ISLAND_SURFACE_PERMISSIONS,
 ];
 export const MAX_SCREENSHOTS = 6;
 export const MOBILE_LEVELS = ["read", "write", "control"];
