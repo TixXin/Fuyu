@@ -1,7 +1,41 @@
 use super::{
+    desktop_window_suppressed, effective_desktop_window_visible,
     hit_test::{point_in_interactive_rects, InteractiveRect},
-    WINDOW_PREFIX,
+    plan_after_window_change, plan_desktop_layer_sync, plan_layer_change_visibility,
+    plan_reattach_desktop_window, should_allow_driver_focus, should_allow_driver_show,
+    AfterWindowChangeAction, LayerVisibilityAction, PluginWindowInfo, ReattachAction, WINDOW_PREFIX,
 };
+
+fn sample_window(label: &str, layer: &str, visible: bool) -> PluginWindowInfo {
+    PluginWindowInfo {
+        plugin_id: "demo.plugin".into(),
+        window_id: label.into(),
+        label: label.into(),
+        kind: "widget".into(),
+        layer: layer.into(),
+        title: label.into(),
+        width: 320.0,
+        height: 200.0,
+        x: None,
+        y: None,
+        visible,
+        suppressed: false,
+        focused: false,
+        always_on_top: false,
+        above_fullscreen: false,
+        non_activating: layer == "desktop",
+        frameless: false,
+        content_protected: false,
+        opacity: 1.0,
+        display_id: None,
+        anchor: None,
+        interactive_rects: Vec::new(),
+        resizable: false,
+        click_through: false,
+        focusable: layer != "desktop",
+        owner_widget_instance_id: None,
+    }
+}
 
 #[test]
 fn default_capability_covers_plugin_window_labels() {
@@ -27,4 +61,134 @@ fn interactive_rects_hit_test_handles_scale_and_bounds() {
     assert!(!point_in_interactive_rects(200.0, 100.0, 2.0, &[], 240.0, 160.0));
     super::hit_test::clear_all();
     assert_eq!(super::hit_test::active_target_count(), 0);
+}
+
+#[test]
+fn desktop_layer_master_switch_gates_desktop_windows_only() {
+    assert!(effective_desktop_window_visible("normal", true, false));
+    assert!(!effective_desktop_window_visible("normal", false, true));
+    assert!(effective_desktop_window_visible("desktop", true, true));
+    assert!(!effective_desktop_window_visible("desktop", true, false));
+    assert!(!effective_desktop_window_visible("desktop", false, true));
+}
+
+#[test]
+fn desktop_layer_sync_plan_hides_and_restores_only_logical_visible_desktop_windows() {
+    let windows = vec![
+        sample_window("plugin-window-1", "desktop", true),
+        sample_window("plugin-window-2", "desktop", false),
+        sample_window("plugin-window-3", "normal", true),
+    ];
+
+    let off = plan_desktop_layer_sync(&windows, false);
+    assert_eq!(off.hide_labels, vec!["plugin-window-1", "plugin-window-2"]);
+    assert!(off.show_labels.is_empty());
+
+    let on = plan_desktop_layer_sync(&windows, true);
+    assert!(on.hide_labels.is_empty());
+    assert_eq!(on.show_labels, vec!["plugin-window-1"]);
+}
+
+#[test]
+fn layer_change_visibility_respects_master_switch() {
+    assert_eq!(
+        plan_layer_change_visibility("normal", "desktop", true, false),
+        LayerVisibilityAction::Hide
+    );
+    assert_eq!(
+        plan_layer_change_visibility("desktop", "normal", true, false),
+        LayerVisibilityAction::Show
+    );
+    assert_eq!(
+        plan_layer_change_visibility("normal", "desktop", true, true),
+        LayerVisibilityAction::NoChange
+    );
+    assert_eq!(
+        plan_layer_change_visibility("normal", "desktop", false, false),
+        LayerVisibilityAction::NoChange
+    );
+    assert_eq!(
+        plan_layer_change_visibility("desktop", "desktop", true, false),
+        LayerVisibilityAction::NoChange
+    );
+}
+
+#[test]
+fn driver_show_focus_reattach_and_suppressed_gates_match_desktop_switch() {
+    assert!(should_allow_driver_show("normal", false));
+    assert!(should_allow_driver_show("desktop", true));
+    assert!(!should_allow_driver_show("desktop", false));
+    assert!(should_allow_driver_focus("normal", false));
+    assert!(should_allow_driver_focus("desktop", true));
+    assert!(!should_allow_driver_focus("desktop", false));
+
+    assert!(desktop_window_suppressed("desktop", true, false));
+    assert!(!desktop_window_suppressed("desktop", true, true));
+    assert!(!desktop_window_suppressed("desktop", false, false));
+    assert!(!desktop_window_suppressed("normal", true, false));
+
+    assert_eq!(
+        plan_reattach_desktop_window(false, "desktop", true, false, false),
+        ReattachAction::Skip
+    );
+    assert_eq!(
+        plan_reattach_desktop_window(true, "normal", true, false, false),
+        ReattachAction::Skip
+    );
+    assert_eq!(
+        plan_reattach_desktop_window(true, "desktop", false, false, false),
+        ReattachAction::Skip
+    );
+    assert_eq!(
+        plan_reattach_desktop_window(true, "desktop", true, true, false),
+        ReattachAction::ReattachOnly
+    );
+    assert_eq!(
+        plan_reattach_desktop_window(true, "desktop", true, false, false),
+        ReattachAction::ShowAndReattach
+    );
+    assert_eq!(
+        plan_reattach_desktop_window(true, "desktop", true, true, true),
+        ReattachAction::ShowAndReattach
+    );
+}
+
+#[test]
+fn after_window_change_only_wakes_watch_for_desktop_transitions_and_rechecks_visibility() {
+    assert_eq!(
+        plan_after_window_change(false, Some("normal"), true, true, true),
+        AfterWindowChangeAction::None
+    );
+    assert_eq!(
+        plan_after_window_change(false, Some("normal"), false, false, false),
+        AfterWindowChangeAction::None
+    );
+    assert_eq!(
+        plan_after_window_change(false, None, false, true, false),
+        AfterWindowChangeAction::None
+    );
+    assert_eq!(
+        plan_after_window_change(true, None, false, true, false),
+        AfterWindowChangeAction::NotifyWatch
+    );
+    assert_eq!(
+        plan_after_window_change(true, Some("normal"), true, true, true),
+        AfterWindowChangeAction::NotifyWatch
+    );
+    assert_eq!(
+        plan_after_window_change(false, Some("desktop"), true, true, true),
+        AfterWindowChangeAction::EnsureVisibleAndWatch
+    );
+    assert_eq!(
+        plan_after_window_change(true, Some("desktop"), true, true, false),
+        AfterWindowChangeAction::EnsureWatch
+    );
+    assert_eq!(
+        plan_after_window_change(false, Some("desktop"), true, false, true),
+        AfterWindowChangeAction::EnforceHidden
+    );
+    assert_eq!(
+        plan_after_window_change(true, Some("desktop"), false, true, false),
+        AfterWindowChangeAction::NotifyWatch
+    );
 }

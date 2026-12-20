@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpat
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { validateManifest } from "@fuyu/plugin-manifest";
 import { bundleClient, bundleHost } from "./bundle.mjs";
+import { namedHostImports } from "./compat.mjs";
 import { compareDeclarations } from "./declarations.mjs";
 import { planEntries } from "./entries.mjs";
 import { BuildError } from "./errors.mjs";
@@ -165,5 +166,6 @@ export async function build(dir, options = {}) {
     }
   }
   if (incremental) pruneOutDir(outDir, new Set(all));
-  return { dir: root, outDir, manifest, nodeApis, files: all, sharedModules: [...sharedModules].sort(), warnings };
+  const namedImports = namedHostImports({ host, clients, shared: opts.shared, appKey: opts.appKey });
+  return { dir: root, outDir, manifest, nodeApis, files: all, sharedModules: [...sharedModules].sort(), namedImports, warnings };
 }

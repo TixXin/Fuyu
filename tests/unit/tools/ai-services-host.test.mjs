@@ -120,3 +120,70 @@ export function apply(ctx) {
   assert.ok(await until(() => host.services().find((service) => service.name === "translator/v1")?.plugin === "ai-services"));
   assert.deepEqual(await translator.translate({ text: "hi" }), { text: "builtin:hi", engine: "siliconflow" });
 });
+
+test("machine-translation plugin engines receive resolved explicit directions for mixed auto-direction text (D221)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ai-services-mt-direction-"));
+  cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, "plugins.yml"), "[]\n");
+  const rpc = fakeRust({
+    "translator.translate": (params) => ({ text: `builtin:${params.direction}:${params.text}`, engine: "siliconflow" }),
+    "translator.engines": () => ({ engines: [{ engine: "siliconflow", hasSecret: true }] }),
+  });
+  const host = await startHost({ dir, builtins: BUILTINS, rpc });
+  cleanup.push(() => host.stop());
+  await host.settle();
+
+  const seen = [];
+  let translator;
+  await host.ctx.plugin({
+    name: "mt-plugin",
+    inject: ["translator.engines"],
+    apply(ctx) {
+      translator = ctx.services.get(translatorV1);
+      ctx.translatorEngines.register({
+        engine: "mock-mt",
+        translate: ({ text, direction }) => {
+          seen.push({ text, direction });
+          return { text: `[${direction}]${text}` };
+        },
+      });
+    },
+  });
+
+  const singleMixed = await translator.translate({
+    text: "确定 取消 Save changes",
+    direction: "auto",
+    engine: { engine: "mock-mt" },
+  });
+  assert.deepEqual(seen[0], { text: "确定 取消 Save changes", direction: "en-zh" });
+  assert.equal(singleMixed.text, "[en-zh]确定 取消 Save changes");
+
+  seen.length = 0;
+  const pureChinese = await translator.translate({
+    text: "你好世界",
+    direction: "auto",
+    engine: { engine: "mock-mt" },
+  });
+  assert.deepEqual(seen[0], { text: "你好世界", direction: "zh-en" });
+  assert.equal(pureChinese.text, "[zh-en]你好世界");
+
+  seen.length = 0;
+  const multilineMixed = await translator.translate({
+    text: "系统设置 保存 取消\nEnable automatic updates",
+    direction: "auto",
+    engine: { engine: "mock-mt" },
+  });
+  assert.deepEqual(seen, [
+    { text: "系统设置 保存 取消", direction: "zh-en" },
+    { text: "Enable automatic updates", direction: "en-zh" },
+  ]);
+  assert.equal(multilineMixed.text, "[zh-en]系统设置 保存 取消\n[en-zh]Enable automatic updates");
+
+  seen.length = 0;
+  await translator.translate({
+    text: "你好世界",
+    direction: "ja-zh",
+    engine: { engine: "mock-mt" },
+  });
+  assert.deepEqual(seen, [{ text: "你好世界", direction: "ja-zh" }]);
+});

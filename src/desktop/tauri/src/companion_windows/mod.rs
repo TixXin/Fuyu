@@ -39,11 +39,13 @@ fn island_side() -> Option<SideDockEdge> {
 fn reconcile(app: &AppHandle) {
     let mut applied = APPLIED.get_or_init(Mutex::default).lock().unwrap_or_else(PoisonError::into_inner);
     let settings = crate::kernel::settings();
+    let desktop_widgets_builtin = builtins::is_enabled(crate::desktop_widgets::PLUGIN_ID);
     let inputs = Inputs {
         side_docks: settings.text(SIDE_DOCKS_KEY),
-        desktop_widgets: builtins::is_enabled(crate::desktop_widgets::PLUGIN_ID)
+        desktop_widgets: desktop_widgets_builtin
             .then(|| settings.text(DESKTOP_WIDGETS_KEY))
             .flatten(),
+        desktop_widgets_builtin,
         island_side: island_side(),
         quiet: crate::kernel::shell::game_quiet(),
         taskbar_lyrics: builtins::is_enabled(crate::media_control::PLUGIN_ID) && crate::kernel::taskbar_lyrics_on(),
@@ -61,6 +63,15 @@ fn run(app: &AppHandle, step: Step) -> Result<(), String> {
         Step::ShowDock { edge, visible } => crate::side_dock::set_visible(app, edge, visible),
         Step::Widgets(widgets) => crate::desktop_widgets::set_enabled(app.clone(), widgets.open, widgets.monitor_key, Some(widgets.monitor_keys))
             .map_err(|error| error.to_string()),
+        Step::DesktopLayer { enabled } => {
+            crate::plugin_kernel::plugin_windows::sync_desktop_layer_enabled(app, enabled);
+            if enabled {
+                crate::desktop_widgets::ensure_desktop_layer_watch(app);
+            } else {
+                crate::desktop_widgets::notify_desktop_layer_watch();
+            }
+            Ok(())
+        }
         Step::TaskbarLyrics { open } => crate::taskbar_lyrics::set_open(app, open),
     }
 }

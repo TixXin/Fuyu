@@ -208,7 +208,15 @@ export function buildUpdateRpcPatch(patch, state) {
   };
 }
 
+export function syncSuppressed(record, rpcInfo) {
+  const next = Boolean(rpcInfo?.suppressed === true && record.state.layer === "desktop" && record.state.visible);
+  if (next) record.state.suppressed = true;
+  else delete record.state.suppressed;
+  return next;
+}
+
 export function followUser(record, event) {
+  let changed = false;
   if (event.type === "moved" && Number.isFinite(event.x) && Number.isFinite(event.y)) {
     record.desired.x = record.state.x = event.x;
     record.desired.y = record.state.y = event.y;
@@ -217,4 +225,10 @@ export function followUser(record, event) {
     record.desired.width = record.state.width = event.width;
     record.desired.height = record.state.height = event.height;
   }
+  if (event.type === "suppressed" && typeof event.suppressed === "boolean") {
+    const prev = record.state.suppressed === true;
+    const next = syncSuppressed(record, { suppressed: event.suppressed });
+    changed = prev !== next;
+  }
+  return changed;
 }

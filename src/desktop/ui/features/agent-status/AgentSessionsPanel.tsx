@@ -43,6 +43,7 @@ import "./AgentSessionRow.css";
 import "./AgentSessionCard.css";
 import "./AgentCardEffects.css";
 import "./views/AgentViewsBase.css";
+import "./AgentSessionsOnyx.css";
 import { buildSessionItem } from "./views/buildSessionItems";
 import { FocusedSessionsView } from "./views/FocusedSessionsView";
 import { SplitSessionsView } from "./views/SplitSessionsView";

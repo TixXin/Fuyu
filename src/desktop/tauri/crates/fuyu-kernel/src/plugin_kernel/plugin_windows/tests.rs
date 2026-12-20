@@ -447,3 +447,100 @@ fn resolve_window_position_anchors_to_cursor_and_clamps_within_work_area() {
     let by_id = resolve_window_position(None, None, Some("0:1920x1080@0,0"), (320.0, 200.0), None, &displays);
     assert_eq!(by_id, Some((800.0, 432.0)));
 }
+
+#[test]
+fn hide_clears_logical_visibility_before_calling_driver_and_rolls_back_on_error() {
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    };
+
+    struct InspectHideDriver {
+        manager: Arc<WindowManager>,
+        visible_during_hide: AtomicBool,
+        fail_hide: AtomicBool,
+    }
+
+    impl WindowDriver for InspectHideDriver {
+        fn exists(&self, _label: &str) -> bool {
+            true
+        }
+        fn create(&self, _spec: &CreateWindow) -> Result<(), String> {
+            Ok(())
+        }
+        fn update(&self, _label: &str, _patch: &WindowPatch) -> Result<(), String> {
+            Ok(())
+        }
+        fn show(&self, _label: &str, _focusable: bool) -> Result<(), String> {
+            Ok(())
+        }
+        fn hide(&self, label: &str) -> Result<(), String> {
+            let visible = self
+                .manager
+                .info_by_label(label)
+                .map(|info| info.visible)
+                .unwrap_or(false);
+            self.visible_during_hide.store(visible, Ordering::SeqCst);
+            if self.fail_hide.load(Ordering::SeqCst) {
+                Err("hide failed".to_owned())
+            } else {
+                Ok(())
+            }
+        }
+        fn focus(&self, _label: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn close(&self, _label: &str) {}
+    }
+
+    let manager = Arc::new(WindowManager::new());
+    let driver = InspectHideDriver {
+        manager: Arc::clone(&manager),
+        visible_during_hide: AtomicBool::new(true),
+        fail_hide: AtomicBool::new(false),
+    };
+    let mut s = spec("@alice/desk", "w1", "widget");
+    s.layer = Some("desktop".to_owned());
+    let opened = manager.open(&driver, s).expect("desktop window opens");
+    assert!(opened.visible);
+
+    let (hidden, _) = manager
+        .control(
+            &driver,
+            ControlRequest {
+                plugin_id: "@alice/desk".to_owned(),
+                window_id: Some("w1".to_owned()),
+                action: "hide".to_owned(),
+                ..ControlRequest::default()
+            },
+        )
+        .expect("hide succeeds");
+    assert!(!driver.visible_during_hide.load(Ordering::SeqCst));
+    assert!(!hidden.unwrap().visible);
+
+    let _ = manager
+        .control(
+            &driver,
+            ControlRequest {
+                plugin_id: "@alice/desk".to_owned(),
+                window_id: Some("w1".to_owned()),
+                action: "show".to_owned(),
+                ..ControlRequest::default()
+            },
+        )
+        .expect("show succeeds");
+    driver.fail_hide.store(true, Ordering::SeqCst);
+    let err = manager
+        .control(
+            &driver,
+            ControlRequest {
+                plugin_id: "@alice/desk".to_owned(),
+                window_id: Some("w1".to_owned()),
+                action: "hide".to_owned(),
+                ..ControlRequest::default()
+            },
+        )
+        .unwrap_err();
+    assert_eq!(err.code, "failed");
+    assert!(manager.info_by_label(&opened.label).unwrap().visible);
+}

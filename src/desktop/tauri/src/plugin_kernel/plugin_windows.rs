@@ -23,6 +23,7 @@ pub(super) use fuyu_kernel::plugin_kernel::plugin_windows::{
 
 static MANAGER: OnceLock<WindowManager> = OnceLock::new();
 static DRIVER: OnceLock<Arc<dyn WindowDriver>> = OnceLock::new();
+static APP: OnceLock<AppHandle> = OnceLock::new();
 static EVENT_TX: OnceLock<mpsc::Sender<Value>> = OnceLock::new();
 
 pub(super) fn manager() -> &'static WindowManager {
@@ -50,7 +51,217 @@ pub(super) fn dispatch_window_event(payload: Value) {
 }
 
 pub(crate) fn init(app: &AppHandle) {
+    let _ = APP.set(app.clone());
     let _ = DRIVER.set(Arc::new(TauriWindowDriver { app: app.clone() }));
+}
+
+pub(crate) fn sync_desktop_layer_enabled(app: &AppHandle, enabled: bool) {
+    super::plugin_windows_driver::sync_desktop_layer_enabled(app, enabled);
+}
+
+#[cfg(windows)]
+pub(crate) fn desktop_layer_windows() -> Vec<(String, bool, bool)> {
+    manager()
+        .list(None)
+        .into_iter()
+        .map(|info| (info.label, info.layer == "desktop", info.visible))
+        .collect()
+}
+
+#[cfg(windows)]
+pub(crate) fn visible_desktop_layer_count() -> usize {
+    manager()
+        .list(None)
+        .into_iter()
+        .filter(|info| info.layer == "desktop" && info.visible)
+        .count()
+}
+
+#[cfg(windows)]
+pub(crate) fn reattach_desktop_window(app: &AppHandle, label: &str) {
+    super::plugin_windows_driver::reattach_desktop_window(app, label);
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct DesktopLayerSyncPlan {
+    pub(super) hide_labels: Vec<String>,
+    pub(super) show_labels: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum LayerVisibilityAction {
+    NoChange,
+    Hide,
+    Show,
+}
+
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ReattachAction {
+    Skip,
+    ReattachOnly,
+    ShowAndReattach,
+}
+
+pub(super) fn effective_desktop_window_visible(
+    layer: &str,
+    logical_visible: bool,
+    desktop_layer_enabled: bool,
+) -> bool {
+    if layer == "desktop" {
+        logical_visible && desktop_layer_enabled
+    } else {
+        logical_visible
+    }
+}
+
+pub(super) fn should_allow_driver_show(layer: &str, desktop_layer_enabled: bool) -> bool {
+    effective_desktop_window_visible(layer, true, desktop_layer_enabled)
+}
+
+pub(super) fn should_allow_driver_focus(layer: &str, desktop_layer_enabled: bool) -> bool {
+    effective_desktop_window_visible(layer, true, desktop_layer_enabled)
+}
+
+pub(super) fn plan_desktop_layer_sync(
+    windows: &[PluginWindowInfo],
+    desktop_layer_enabled: bool,
+) -> DesktopLayerSyncPlan {
+    let mut plan = DesktopLayerSyncPlan::default();
+    for info in windows {
+        if info.layer != "desktop" {
+            continue;
+        }
+        if desktop_layer_enabled {
+            if info.visible {
+                plan.show_labels.push(info.label.clone());
+            }
+        } else {
+            plan.hide_labels.push(info.label.clone());
+        }
+    }
+    plan
+}
+
+pub(super) fn plan_layer_change_visibility(
+    prev_layer: &str,
+    next_layer: &str,
+    logical_visible: bool,
+    desktop_layer_enabled: bool,
+) -> LayerVisibilityAction {
+    if prev_layer == next_layer || !logical_visible {
+        return LayerVisibilityAction::NoChange;
+    }
+    let was_visible = effective_desktop_window_visible(prev_layer, logical_visible, desktop_layer_enabled);
+    let now_visible = effective_desktop_window_visible(next_layer, logical_visible, desktop_layer_enabled);
+    match (was_visible, now_visible) {
+        (true, false) => LayerVisibilityAction::Hide,
+        (false, true) => LayerVisibilityAction::Show,
+        _ => LayerVisibilityAction::NoChange,
+    }
+}
+
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(super) fn plan_reattach_desktop_window(
+    desktop_layer_enabled: bool,
+    layer: &str,
+    logical_visible: bool,
+    native_visible: bool,
+    minimized: bool,
+) -> ReattachAction {
+    if !desktop_layer_enabled || layer != "desktop" || !logical_visible {
+        return ReattachAction::Skip;
+    }
+    if !native_visible || minimized {
+        ReattachAction::ShowAndReattach
+    } else {
+        ReattachAction::ReattachOnly
+    }
+}
+
+pub(super) fn desktop_window_suppressed(
+    layer: &str,
+    logical_visible: bool,
+    desktop_layer_enabled: bool,
+) -> bool {
+    layer == "desktop" && logical_visible && !desktop_layer_enabled
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum AfterWindowChangeAction {
+    None,
+    EnsureWatch,
+    EnsureVisibleAndWatch,
+    EnforceHidden,
+    NotifyWatch,
+}
+
+pub(super) fn plan_after_window_change(
+    prev_was_desktop: bool,
+    next_layer: Option<&str>,
+    next_logical_visible: bool,
+    desktop_layer_enabled: bool,
+    recheck_visibility: bool,
+) -> AfterWindowChangeAction {
+    if next_layer == Some("desktop") {
+        if next_logical_visible {
+            if desktop_layer_enabled {
+                if recheck_visibility {
+                    AfterWindowChangeAction::EnsureVisibleAndWatch
+                } else {
+                    AfterWindowChangeAction::EnsureWatch
+                }
+            } else {
+                AfterWindowChangeAction::EnforceHidden
+            }
+        } else {
+            AfterWindowChangeAction::NotifyWatch
+        }
+    } else if prev_was_desktop {
+        AfterWindowChangeAction::NotifyWatch
+    } else {
+        AfterWindowChangeAction::None
+    }
+}
+
+fn after_window_change(
+    prev_was_desktop: bool,
+    info: Option<&PluginWindowInfo>,
+    recheck_visibility: bool,
+) {
+    let Some(app) = APP.get() else {
+        return;
+    };
+    let next_layer = info.map(|item| item.layer.as_str());
+    let next_visible = info.is_some_and(|item| item.visible);
+    let desktop_layer_enabled = crate::desktop_widgets::is_desktop_layer_enabled();
+    match plan_after_window_change(
+        prev_was_desktop,
+        next_layer,
+        next_visible,
+        desktop_layer_enabled,
+        recheck_visibility,
+    ) {
+        AfterWindowChangeAction::None => {}
+        AfterWindowChangeAction::EnsureWatch => {
+            crate::desktop_widgets::ensure_desktop_layer_watch(app);
+        }
+        AfterWindowChangeAction::EnsureVisibleAndWatch => {
+            if let Some(item) = info {
+                super::plugin_windows_driver::ensure_desktop_window_visible(app, &item.label);
+            }
+            crate::desktop_widgets::ensure_desktop_layer_watch(app);
+        }
+        AfterWindowChangeAction::EnforceHidden => {
+            if let Some(item) = info {
+                super::plugin_windows_driver::enforce_desktop_window_hidden(app, &item.label);
+            }
+            crate::desktop_widgets::notify_desktop_layer_watch();
+        }
+        AfterWindowChangeAction::NotifyWatch => {
+            crate::desktop_widgets::notify_desktop_layer_watch();
+        }
+    }
 }
 
 pub(crate) fn close_all(app: &AppHandle) {
@@ -108,7 +319,15 @@ pub(crate) fn close_widget_plugin_windows(
 
 #[host_service("pluginKernel.windowOpen")]
 pub(crate) fn window_open(spec: PluginWindowOpenSpec) -> Result<PluginWindowInfo, ServeError> {
-    manager().open(driver()?, spec)
+    let prev_was_desktop = manager().layer_of(&spec.plugin_id, &spec.window_id).as_deref() == Some("desktop");
+    let mut info = manager().open(driver()?, spec)?;
+    after_window_change(prev_was_desktop, Some(&info), true);
+    info.suppressed = desktop_window_suppressed(
+        &info.layer,
+        info.visible,
+        crate::desktop_widgets::is_desktop_layer_enabled(),
+    );
+    Ok(info)
 }
 
 #[host_service("pluginKernel.windowControl")]
@@ -136,7 +355,12 @@ pub(crate) fn window_control(
     click_through: Option<bool>,
     focusable: Option<bool>,
 ) -> Result<Option<PluginWindowInfo>, ServeError> {
-    let (info, events) = manager().control(
+    let prev_was_desktop = match window_id.as_deref().map(str::trim).filter(|id| !id.is_empty()) {
+        Some(wid) => manager().layer_of(&plugin_id, wid).as_deref() == Some("desktop"),
+        None => manager().list(Some(&plugin_id)).iter().any(|item| item.layer == "desktop"),
+    };
+    let recheck_visibility = matches!(action.trim(), "show" | "focus" | "update");
+    let (mut info, events) = manager().control(
         driver()?,
         ControlRequest {
             plugin_id,
@@ -165,14 +389,29 @@ pub(crate) fn window_control(
     for event in events {
         dispatch_window_event(event);
     }
+    after_window_change(prev_was_desktop, info.as_ref(), recheck_visibility);
+    if let Some(item) = info.as_mut() {
+        item.suppressed = desktop_window_suppressed(
+            &item.layer,
+            item.visible,
+            crate::desktop_widgets::is_desktop_layer_enabled(),
+        );
+    }
     Ok(info)
 }
 
 #[host_service("pluginKernel.windowList")]
 pub(crate) fn window_list(plugin_id: Option<String>) -> PluginWindowList {
-    PluginWindowList {
-        windows: manager().list(plugin_id.as_deref()),
-    }
+    let desktop_layer_enabled = crate::desktop_widgets::is_desktop_layer_enabled();
+    let windows = manager()
+        .list(plugin_id.as_deref())
+        .into_iter()
+        .map(|mut item| {
+            item.suppressed = desktop_window_suppressed(&item.layer, item.visible, desktop_layer_enabled);
+            item
+        })
+        .collect();
+    PluginWindowList { windows }
 }
 
 #[cfg(test)]

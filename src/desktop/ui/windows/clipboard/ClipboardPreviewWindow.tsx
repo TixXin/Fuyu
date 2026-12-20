@@ -14,6 +14,7 @@ import type { PicturePixels } from "../../features/screenshot/translateInPlace";
 import { addBoundedSet } from "../../lib/boundedCache";
 import { useWindowLight } from "../../lib/theme/useWindowLight";
 import { useWindowAccent } from "../../lib/theme/useWindowAccent";
+import { useWindowSkin } from "../../lib/theme/useWindowSkin";
 import { useInPlaceTranslation } from "../screenshot/useInPlaceTranslation";
 import { ClipboardPreviewBar } from "./ClipboardPreviewBar";
 import { ClipboardPreviewEdges } from "./ClipboardPreviewEdges";
@@ -62,6 +63,7 @@ export function ClipboardPreviewWindow() {
   const text = t.clipboard.popup.actions;
   const light = useWindowLight();
   useWindowAccent();
+  useWindowSkin();
   const [payload, setPayload] = useState<ClipboardPreviewPayload | null>(null);
   const [side, setSide] = useState<ClipboardPreviewSide>("right");
   const [size, setSize] = useState<ClipboardPreviewSize>("standard");

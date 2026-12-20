@@ -877,12 +877,12 @@
       "zh-CN": {
         "group": "主题",
         "title": "内置主题",
-        "description": "前十二套是风格各异的完整主题，同时调好材质、深浅配色、字体、圆角与透明度（跟随系统时保持自动切换）。后面五套液态玻璃只换材质，颜色与圆角不变。之后还可以在下面继续微调。"
+        "description": "前十三套是风格各异的完整主题，同时调好材质、深浅配色、字体、圆角与透明度（跟随系统时保持自动切换）。后面五套液态玻璃只换材质，颜色与圆角不变。之后还可以在下面继续微调。"
       },
       "en": {
         "group": "Themes",
         "title": "Built-in themes",
-        "description": "The first twelve are complete themes with tuned material, dark & light colors, font, corners and opacity (Follow system stays on). The five liquid glass cards change only the material. You can keep adjusting below."
+        "description": "The first thirteen are complete themes with tuned material, dark & light colors, font, corners and opacity (Follow system stays on). The five liquid glass cards change only the material. You can keep adjusting below."
       }
     },
     {
@@ -983,6 +983,28 @@
         "group": "Colors",
         "title": "Accent brightness"
       }
+    },
+    {
+      "page": "themeStyle",
+      "zh-CN": {
+        "group": "质感与形状",
+        "title": "界面风格",
+        "description": "曜石为近黑底、玻璃细边、按状态着色的卡片风格，可与任意配色搭配。",
+        "options": [
+          "标准",
+          "曜石"
+        ]
+      },
+      "en": {
+        "group": "Look and shape",
+        "title": "Interface style",
+        "description": "Onyx uses near-black glass with crisp rims and state-tinted cards; pairs with any palette.",
+        "options": [
+          "Standard",
+          "Onyx"
+        ]
+      },
+      "since": "next"
     },
     {
       "page": "themeStyle",

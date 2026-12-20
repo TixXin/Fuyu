@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/antigravity-approval",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "type": "module",
   "description": "Experimental: approve Antigravity's commands on the island, with optional AI triage.",
   "keywords": [
@@ -20,7 +20,7 @@
   "author": "TixXin",
   "repository": "https://github.com/TixXin/fuyu",
   "engines": {
-    "fuyu": ">=0.3.17-beta.3"
+    "fuyu": ">=0.3.17-beta.4"
   },
   "scripts": {
     "dev": "node ../../../../scripts/plugins-v3/dev-official.mjs antigravity-approval",

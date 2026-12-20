@@ -48,6 +48,8 @@ export interface BuildResult {
   files: string[];
   /** Modules the app shares with plugin windows (`react`, `fuyu-plugin/ui`, ...) that the window code imports. */
   sharedModules: string[];
+  /** Static named imports from host and window shared modules found in the built bundle. */
+  namedImports: import("./compat.mjs").NamedHostImport[];
   warnings: Issue[];
 }
 

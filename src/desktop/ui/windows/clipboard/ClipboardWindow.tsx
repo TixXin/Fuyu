@@ -9,6 +9,7 @@ import {
 import { ClipboardTitleBar } from "./ClipboardTitleBar";
 import { useClipboardHistory } from "../../features/clipboard/useClipboardHistory";
 import { useWindowLight } from "../../lib/theme/useWindowLight";
+import { useWindowSkin } from "../../lib/theme/useWindowSkin";
 import { afterPaint } from "./afterPaint";
 import { listenClipboardPopupPassiveClick, reportClipboardPopupFirstFrame } from "./api";
 import { dispatchPassiveClick } from "./passiveClick";
@@ -28,6 +29,7 @@ export function ClipboardWindow() {
   const expandedRef = useRef(false);
   expandedRef.current = expanded;
   const light = useWindowLight();
+  useWindowSkin();
   useClipboardAccent(openCount);
 
   const close = useCallback(() => {

@@ -310,3 +310,88 @@ test("ctx.windows needs no fuyu.experimental since windows/v1 graduated, enforce
   assert.ok(await until(() => host.status().find((entry) => entry.id === "hud")?.state === "disabled"));
   assert.deepEqual((await winService.list()).items, []);
 });
+
+test("ctx.windows reports suppressed state for desktop windows hidden by the Desktop Widgets switch", async () => {
+  let desktopSuppressed = true;
+  const handlers = new Map();
+  const rpc = {
+    handle(method, fn) {
+      handlers.set(method, fn);
+    },
+    async call(method, params) {
+      if (method === "pluginKernel.windowOpen") {
+        const spec = params.spec;
+        return spec.layer === "desktop" && spec.visible && desktopSuppressed ? { suppressed: true } : {};
+      }
+      if (method === "pluginKernel.windowControl") {
+        if (params.action === "hide") return {};
+        if (params.action === "show") return desktopSuppressed ? { suppressed: true } : {};
+        if (params.action === "update") {
+          return params.layer === "desktop" && desktopSuppressed ? { suppressed: true } : {};
+        }
+      }
+      return {};
+    },
+    emitWindowEvent(params) {
+      handlers.get("windowEvent")?.(params);
+    },
+  };
+
+  const { host } = await openHost(
+    {
+      "data/plugins.yml": '- id: "@ann/desk"\n  source: market\n',
+      "data/packages/@ann/desk/package.json": manifest("@ann/desk", {
+        host: "host.mjs",
+        inject: { required: ["windows"] },
+      }),
+      "data/packages/@ann/desk/icon.svg": "<svg/>",
+      "data/packages/@ann/desk/host.mjs": [
+        'export const name = "desk";',
+        'export const inject = ["windows"];',
+        "export function apply(ctx) {",
+        "  globalThis.deskEvents = [];",
+        "  ctx.windows.onEvent((event) => globalThis.deskEvents.push(event));",
+        "  globalThis.deskWindows = ctx.windows;",
+        "}",
+      ].join("\n"),
+    },
+    { rpc },
+  );
+
+  let winService;
+  await host.ctx.plugin({
+    name: "desk-admin",
+    apply(ctx) {
+      winService = ctx.services.get(pluginWindowsV1);
+    },
+  });
+
+  const created = await globalThis.deskWindows.create({ id: "pin", layer: "desktop" });
+  assert.equal(created.visible, true);
+  assert.equal(created.suppressed, true);
+  assert.equal(globalThis.deskWindows.list()[0].suppressed, true);
+  assert.equal((await winService.list({ id: "@ann/desk" })).items[0].suppressed, true);
+
+  desktopSuppressed = false;
+  rpc.emitWindowEvent({ pluginId: "@ann/desk", windowId: "pin", label: "plugin-window-1", type: "suppressed", suppressed: false });
+  assert.equal(globalThis.deskWindows.list()[0].visible, true);
+  assert.equal(globalThis.deskWindows.list()[0].suppressed, undefined);
+  assert.deepEqual(globalThis.deskEvents.at(-1), { windowId: "pin", label: "plugin-window-1", type: "suppressed", suppressed: false });
+
+  desktopSuppressed = true;
+  rpc.emitWindowEvent({ pluginId: "@ann/desk", windowId: "pin", label: "plugin-window-1", type: "suppressed", suppressed: true });
+  assert.equal(globalThis.deskWindows.list()[0].visible, true);
+  assert.equal(globalThis.deskWindows.list()[0].suppressed, true);
+
+  const hidden = await globalThis.deskWindows.hide("pin");
+  assert.equal(hidden.visible, false);
+  assert.equal(hidden.suppressed, undefined);
+
+  const shown = await globalThis.deskWindows.show("pin");
+  assert.equal(shown.visible, true);
+  assert.equal(shown.suppressed, true);
+
+  const switchedNormal = await globalThis.deskWindows.update("pin", { layer: "normal" });
+  assert.equal(switchedNormal.layer, "normal");
+  assert.equal(switchedNormal.suppressed, undefined);
+});
