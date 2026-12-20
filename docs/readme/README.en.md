@@ -54,7 +54,7 @@
     <a href="README.pt-BR.md">Português</a>
   </p>
 
-  <p><sub>Translated from the <a href="../../README.md">Simplified Chinese README</a> as of 2026-12-06.</sub></p>
+  <p><sub>Translated from the <a href="../../README.md">Simplified Chinese README</a> as of 2026-12-20.</sub></p>
 
   <p>
     <a href="https://fuyu.ing">Website</a>
@@ -172,13 +172,13 @@ How it was measured, with the numbers: [idle-usage.md](../investigations/perform
 1. **Download and install**: get the installer from [Releases](https://github.com/TixXin/fuyu/releases/latest).
    - **Windows**: get the `_x64-setup.exe`. Installers are not yet code-signed; if SmartScreen warns, choose "More info → Run anyway". See the [Code Signing Policy](../CODE_SIGNING_POLICY.md) for the signing roadmap, approval roles, and network/privacy disclosures.
    - **Windows, portable**: rather not install? Get the `_x64-portable.zip`, unzip it somewhere you can write to (another drive, a USB stick) and run `fuyu.exe`; data stays in the `data` folder next to it. The portable version does not update itself; see the "便携模式" section of [data-home.md](../features/data-home.md) (in Chinese).
-   - **macOS**: get the `_aarch64.dmg`, drag Fuyu into Applications, and click Open the first time. See the [Mac install guide](https://fuyu.ing/#mac-install) for every step.
+   - **macOS**: requires macOS 15 or later (Apple silicon). Get the `_aarch64.dmg` and drag Fuyu into Applications; releases are signed with an Apple Developer ID and notarized, so clicking Open on first launch is all it takes (older 0.3.17 and earlier builds required manual Gatekeeper approval). See the [Mac install guide](https://fuyu.ing/#mac-install) or [macos-install.md](../features/macos-install.md) (in Chinese) for step-by-step setup, permissions and uninstall notes.
    - **Phone app** (optional): on an iPhone, install it from the [App Store](https://apps.apple.com/app/id6848802657); on Android, download the APK from the [phone app's release page](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0) and allow installing unknown apps when Android asks. Then install the Phone remote plugin from Settings → Plugin market on the computer and scan the code with the phone.
-2. **Open the island**: move the pointer onto the island at the top of the screen to expand it; the gear button or the tray icon (the menu bar icon on a Mac) opens Settings. On a Mac the welcome guide walks you through the system permissions Fuyu needs.
+2. **Open the island**: move the pointer onto the island at the top of the screen to expand it; the gear button or the tray icon (the menu bar icon on a Mac) opens Settings. On a Mac, the welcome guide walks you through the system permissions for the features you enable (**Accessibility** for clipboard auto-paste, selection translation, chat app badge counts and desktop control; **Screen Recording** for screenshots, pins and screen recording, which takes effect after restarting Fuyu; **Automation** for jumping to terminal tabs from AI sessions and fallback media controls; Microphone, Bluetooth, Local Network and Keychain are asked only when you use those features), and you can grant or review them anytime under Settings → General → System permissions.
 3. **Feature docs**: see [mail](../features/mail.md), [AI agents](../features/agent-status-hooks.md), [clipboard](../features/clipboard.md), [music and lyrics](../features/music-and-lyrics.md), [screenshots](../features/screenshot.md), [cross-device sync](../features/sync.md), [system hints](../features/system-alerts.md), [voice input](../features/voice-input.md) and [phone alerts](../features/cc-connect.md) (in Chinese).
 
 > [!NOTE]
-> The desktop app runs on Windows 10 and 11 and on macOS 15 or later (Apple silicon); the phone app runs on iPhone and on Android 7.0 or later. A few things differ on the Mac: QQ and WeChat show only unread counts, not message text, and media control and brightness use private system APIs. [platforms.md](../architecture/platforms.md) lists every feature on both systems (in Chinese).
+> The desktop app runs on Windows 10 and 11 and on macOS 15 or later (Apple silicon); the phone app runs on iPhone and on Android 7.0 or later. A few things differ on the Mac: chat apps (QQ, WeChat, Telegram, Feishu, etc.) show only Dock badge unread counts and cannot read message text or mirror other apps' notifications; media control and built-in display brightness use private system APIs (external display DDC brightness is not supported); portable mode and taskbar mode are Windows-only; Mac adds native notch fitting, desktop-switch notch sweep, Quick Look in the file shelf and trackpad haptics. [platforms.md](../architecture/platforms.md) lists every feature on both systems (in Chinese).
 
 ## Plugins
 

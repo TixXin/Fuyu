@@ -38,6 +38,7 @@ export type DesktopWidgetItem = {
   monitorKey?: string | null;
   appearance?: DesktopWidgetAppearance;
   config?: Record<string, unknown>;
+  hidden?: boolean;
   fresh?: true;
 };
 

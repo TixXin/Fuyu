@@ -11,7 +11,9 @@ import { EMPTY_SELECTION, filterShelfItems, keepVisible, selectEntry, targetIds 
 import { loadShelfLayout, saveShelfLayout, type ShelfLayout } from "./storage";
 import type { FileShelfController } from "./useFileShelf";
 import "../../components/list/IslandList.css";
+import "../../components/list/IslandListOnyx.css";
 import "./FileShelfPanel.css";
+import "./FileShelfOnyx.css";
 
 function isEditableElement(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return false;

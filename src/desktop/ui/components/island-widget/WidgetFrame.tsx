@@ -3,6 +3,7 @@ import type { LucideIcon } from "lucide-react";
 import type { WidgetFlashState } from "./useWidgetFlash";
 import { WidgetFlash } from "./WidgetFlash";
 import "./IslandWidget.css";
+import "./IslandWidgetOnyx.css";
 
 type WidgetFrameProps = {
   icon: LucideIcon;

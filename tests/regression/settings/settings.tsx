@@ -33,6 +33,7 @@ import { checkMessageNotice, checkMessageSources } from "./settings-im-sources";
 import { checkThemeMarket } from "./settings-theme-market";
 import { checkTopBarPlacement } from "./settings-top-bar";
 import { checkDesktopWidgetsSettings } from "./settings-desktop-widgets";
+import { checkSystemPermissions } from "./settings-permissions";
 import { runOnyxSettingsRegression } from "./settings-onyx";
 import { commandsV1 } from "@fuyu/plugin-services";
 import { windowServices } from "../../../src/desktop/ui/features/plugin-kernel/services";
@@ -176,6 +177,7 @@ if (query.get("skin") === "onyx") {
     check(/"widget":"peripheral-battery"/.test(localStorage.getItem("fuyu-custom-panels") ?? "") && /"id":"peripheral-battery","zone":"right"}/.test(localStorage.getItem("fuyu-collapsed-items") ?? ""), "The device battery switches on System alerts put the widget on the Fuyu panel and the item on the collapsed bar");
     for (const [key, value] of layoutKeys) if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value);
     await openPage("general"); check(texts(".settings-group__title") === "启动与语言|桌面上显示什么" && !texts(".settings-row__title").includes("最小化按钮"), "General opens on startup and language, then what shows on the desktop");
+    await checkSystemPermissions(check, { openPage, settingRow, commands });
     await openPage("generalNetwork"); check(texts(".settings-group__title") === "网络代理|GitHub 加速", "Network is a tab of its own with the proxy and GitHub acceleration");
     const proxyModeRow = settingRow("代理模式");
     const proxyManualButton = [...(proxyModeRow?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((button) => button.textContent === "手动代理");

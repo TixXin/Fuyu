@@ -7,5 +7,5 @@ export const FIRST_HINTS: readonly HintSpec[] = [
   { id: "collapsedMenu", afterOpens: 5, max: 2, gapDays: 3 },
   { id: "pageSwipe", afterOpens: 12, max: 2, gapDays: 3, when: ({ pageSwipe }) => pageSwipe },
   { id: "expandShortcut", afterOpens: 25, max: 2, gapDays: 3, when: ({ islandExpandShortcut }) => islandExpandShortcut === "", action: { kind: "settings", section: "shortcuts" } },
-  { id: "quietMode", afterOpens: 40, max: 2, gapDays: 3, action: { kind: "settings", section: "behavior" } },
+  { id: "quietMode", afterOpens: 40, max: 2, gapDays: 3, action: { kind: "settings", section: "behaviorPower" } },
 ];

@@ -10,7 +10,16 @@ import "./ui/settings.css";
 type Draft = Omit<MonitorConfig, "locale">;
 
 type Toggle =
-  "showOnBar" | "barCpu" | "barMemory" | "barCpuTemperature" | "barGpuTemperature" | "barVram" | "barNetwork" | "backgroundHistory";
+  | "showOnBar"
+  | "barCpu"
+  | "barMemory"
+  | "barCpuTemperature"
+  | "barGpuTemperature"
+  | "barVram"
+  | "barNetwork"
+  | "barDisk"
+  | "barBattery"
+  | "backgroundHistory";
 
 function draftOf(config: MonitorConfig): Draft {
   return {
@@ -22,6 +31,8 @@ function draftOf(config: MonitorConfig): Draft {
     barGpuTemperature: config.barGpuTemperature,
     barVram: config.barVram,
     barNetwork: config.barNetwork,
+    barDisk: config.barDisk,
+    barBattery: config.barBattery,
     backgroundHistory: config.backgroundHistory,
     layout: config.layout,
   };
@@ -107,6 +118,16 @@ export default function apply(ctx: Context) {
             copy.barNetwork,
             !draft.showOnBar,
             state.platform === "windows" && !draft.backgroundHistory ? copy.barNetworkHint : undefined,
+          )}
+        {features.disk && check("barDisk", copy.barDisk, !draft.showOnBar)}
+        {features.battery &&
+          check(
+            "barBattery",
+            copy.barBattery,
+            !draft.showOnBar,
+            state.platform === "windows" && !draft.backgroundHistory
+              ? copy.barBatteryHint
+              : copy.barBatteryDesktopHint,
           )}
 
         <label className="fuyu-sysmon-settings__field">

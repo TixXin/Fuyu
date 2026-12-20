@@ -22,6 +22,7 @@ import { useCalendarPrefs } from "./useCalendarPrefs";
 import { failedProblems, onlySyncing } from "./syncStatus";
 import { weekStartOf } from "./weekView.ts";
 import "./CalendarPanel.css";
+import "./CalendarOnyx.css";
 
 export function CalendarPanel({
   snapshot,

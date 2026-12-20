@@ -12,6 +12,7 @@ import {
   setFirstHintsOff,
 } from "../../../src/desktop/ui/windows/island/first-hints/hints.ts";
 import { en, zhCN } from "../../../src/desktop/ui/i18n/sections/island.ts";
+import { requestSettingsFocus, takeFocusRequest } from "../../../src/desktop/ui/windows/settings/storage.ts";
 
 const day = (d, h = 10) => new Date(2026, 10, d, h).getTime();
 const spec = (id) => FIRST_HINTS.find((item) => item.id === id);
@@ -82,4 +83,29 @@ test("turning tips off stops every hint until turned back on", () => {
   const off = setFirstHintsOff(opened(50), true);
   assert.equal(nextFirstHint(off, due, day(5)), null);
   assert.equal(nextFirstHint(setFirstHintsOff(off, false), due, day(5))?.id, "agent");
+});
+
+test("quietMode opens the full screen and power settings tab while expandShortcut still opens shortcuts", () => {
+  assert.deepEqual(spec("quietMode")?.action, { kind: "settings", section: "behaviorPower" });
+  assert.deepEqual(spec("expandShortcut")?.action, { kind: "settings", section: "shortcuts" });
+
+  const store = new Map();
+  const prevWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: {
+      localStorage: {
+        getItem: (key) => store.get(key) ?? null,
+        setItem: (key, value) => { store.set(key, String(value)); },
+        removeItem: (key) => { store.delete(key); },
+      },
+    },
+  });
+  try {
+    requestSettingsFocus("behaviorPower");
+    assert.equal(takeFocusRequest()?.section, "behaviorPower");
+  } finally {
+    if (prevWindow) Object.defineProperty(globalThis, "window", prevWindow);
+    else delete globalThis.window;
+  }
 });

@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isPrerelease } from "./channel.mjs";
+import { isKeepOpen } from "../tasks/taskFile.mjs";
 
 export function ghAsync(args) {
   return new Promise((resolve) => {
@@ -85,7 +86,8 @@ export function parseTask(text) {
     .filter(Boolean)
     .map((match) => match[1] ?? match[2]);
   const issue = Number(field("issue"));
-  return { id: field("id"), status: field("status"), issue: Number.isInteger(issue) && issue > 0 ? issue : null, commits };
+  const keepOpen = isKeepOpen({ "keep-open": field("keep-open") });
+  return { id: field("id"), status: field("status"), issue: Number.isInteger(issue) && issue > 0 ? issue : null, keepOpen, commits };
 }
 
 export function shippedIssues(tasks, commits) {
@@ -110,6 +112,7 @@ export function finishedIssues(tasks) {
   }
   const finished = new Set();
   for (const [issue, linked] of byIssue) {
+    if (linked.some((task) => task.keepOpen)) continue;
     if (linked.every((task) => CLOSED_STATUSES.has(task.status)) && linked.some((task) => task.status === "已完成")) finished.add(issue);
   }
   return finished;

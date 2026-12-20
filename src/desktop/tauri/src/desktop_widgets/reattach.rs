@@ -1,6 +1,145 @@
 use serde_json::Value;
 
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ZOrderRole {
+    Normal,
+    DesktopShell,
+    DesktopLayer,
+    ShellHelper,
+}
+
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ZOrderWindow {
+    pub hwnd: isize,
+    pub topmost: bool,
+    pub visible: bool,
+    pub minimized: bool,
+    pub cloaked: bool,
+    pub role: ZOrderRole,
+}
+
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DesktopInsertTarget {
+    Top,
+    After(isize),
+    Bottom,
+}
+
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DesktopZOrderAction {
+    KeepNoZOrder,
+    Place(DesktopInsertTarget),
+}
+
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) fn classify_z_order_role(
+    is_desktop_layer: bool,
+    is_desktop_owner: bool,
+    class_name: &str,
+    has_shell_def_view: bool,
+) -> ZOrderRole {
+    if is_desktop_layer {
+        return ZOrderRole::DesktopLayer;
+    }
+    if is_desktop_owner || class_name == "Progman" || (class_name == "WorkerW" && has_shell_def_view) {
+        return ZOrderRole::DesktopShell;
+    }
+    if class_name == "WorkerW" {
+        return ZOrderRole::ShellHelper;
+    }
+    ZOrderRole::Normal
+}
+
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn is_normal_barrier(entry: &ZOrderWindow, self_hwnd: isize) -> bool {
+    entry.hwnd != self_hwnd
+        && entry.role == ZOrderRole::Normal
+        && !entry.topmost
+        && entry.visible
+        && !entry.minimized
+        && !entry.cloaked
+}
+
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn highest_desktop_shell_index(windows: &[ZOrderWindow], self_hwnd: isize) -> Option<usize> {
+    windows
+        .iter()
+        .position(|entry| entry.hwnd != self_hwnd && entry.role == ZOrderRole::DesktopShell && entry.visible)
+        .or_else(|| {
+            windows
+                .iter()
+                .position(|entry| entry.hwnd != self_hwnd && entry.role == ZOrderRole::DesktopShell)
+        })
+}
+
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) fn is_desktop_z_order_valid(windows: &[ZOrderWindow], self_hwnd: isize) -> bool {
+    let Some(self_idx) = windows.iter().position(|entry| entry.hwnd == self_hwnd) else {
+        return false;
+    };
+    if windows[self_idx].topmost {
+        return false;
+    }
+    match highest_desktop_shell_index(windows, self_hwnd) {
+        Some(desktop_idx) => {
+            if self_idx > desktop_idx {
+                return false;
+            }
+            !windows[self_idx + 1..desktop_idx]
+                .iter()
+                .any(|entry| is_normal_barrier(entry, self_hwnd))
+        }
+        None => !windows[self_idx + 1..]
+            .iter()
+            .any(|entry| is_normal_barrier(entry, self_hwnd)),
+    }
+}
+
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) fn resolve_desktop_insert_target(
+    windows: &[ZOrderWindow],
+    self_hwnd: isize,
+) -> DesktopInsertTarget {
+    match highest_desktop_shell_index(windows, self_hwnd) {
+        Some(desktop_idx) => windows[..desktop_idx]
+            .iter()
+            .rev()
+            .find(|entry| is_normal_barrier(entry, self_hwnd))
+            .map_or(DesktopInsertTarget::Top, |entry| DesktopInsertTarget::After(entry.hwnd)),
+        None => windows
+            .iter()
+            .rev()
+            .find(|entry| is_normal_barrier(entry, self_hwnd))
+            .map_or(DesktopInsertTarget::Bottom, |entry| DesktopInsertTarget::After(entry.hwnd)),
+    }
+}
+
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) fn plan_window_pos_changing(
+    windows: &[ZOrderWindow],
+    self_hwnd: isize,
+    has_no_zorder_flag: bool,
+) -> DesktopZOrderAction {
+    if has_no_zorder_flag && is_desktop_z_order_valid(windows, self_hwnd) {
+        return DesktopZOrderAction::KeepNoZOrder;
+    }
+    DesktopZOrderAction::Place(resolve_desktop_insert_target(windows, self_hwnd))
+}
+
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct DesktopLayerProbe {
+    pub visible: bool,
+    pub minimized: bool,
+    pub owner_matches: bool,
+    pub z_order_ok: bool,
+}
+
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CanvasPatrolState {
     pub label: String,
@@ -9,6 +148,7 @@ pub(crate) struct CanvasPatrolState {
     pub visible: bool,
     pub minimized: bool,
     pub owner_matches: bool,
+    pub z_order_ok: bool,
 }
 
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
@@ -20,6 +160,7 @@ pub(crate) struct PluginDesktopPatrolState {
     pub native_visible: bool,
     pub minimized: bool,
     pub owner_matches: bool,
+    pub z_order_ok: bool,
 }
 
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
@@ -55,7 +196,7 @@ pub(crate) struct CanvasRoundInput {
     pub occluded: bool,
     pub suspended: bool,
     pub occluded_since_ms: Option<u64>,
-    pub probe: Option<(bool, bool, bool)>,
+    pub probe: Option<DesktopLayerProbe>,
 }
 
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
@@ -83,8 +224,8 @@ pub(crate) fn desktop_layer_enabled_from_settings(builtin_enabled: bool, raw: Op
 }
 
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
-pub(crate) fn needs_reattach(visible: bool, minimized: bool, owner_matches: bool) -> bool {
-    !visible || minimized || !owner_matches
+pub(crate) fn needs_reattach(visible: bool, minimized: bool, owner_matches: bool, z_order_ok: bool) -> bool {
+    !visible || minimized || !owner_matches || !z_order_ok
 }
 
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
@@ -116,7 +257,7 @@ pub(crate) fn collect_plugin_patrol_states<O: Copy, F>(
     mut probe: F,
 ) -> Vec<PluginDesktopPatrolState>
 where
-    F: FnMut(&str, O) -> Option<(bool, bool, bool)>,
+    F: FnMut(&str, O) -> Option<DesktopLayerProbe>,
 {
     if !desktop_layer_enabled {
         return Vec::new();
@@ -127,14 +268,15 @@ where
             should_probe_plugin_window(desktop_layer_enabled, *layer_is_desktop, *logical_visible)
         })
         .filter_map(|(label, layer_is_desktop, logical_visible)| {
-            let (native_visible, minimized, owner_matches) = probe(label, owner)?;
+            let state = probe(label, owner)?;
             Some(PluginDesktopPatrolState {
                 label: label.clone(),
                 layer_is_desktop: *layer_is_desktop,
                 logical_visible: *logical_visible,
-                native_visible,
-                minimized,
-                owner_matches,
+                native_visible: state.visible,
+                minimized: state.minimized,
+                owner_matches: state.owner_matches,
+                z_order_ok: state.z_order_ok,
             })
         })
         .collect()
@@ -150,9 +292,9 @@ pub(crate) fn plan_canvas_round(
     let mut updates = Vec::with_capacity(inputs.len());
     for item in inputs {
         if (!item.occluded || !item.suspended)
-            && item
-                .probe
-                .is_some_and(|(visible, minimized, owner_matches)| needs_reattach(visible, minimized, owner_matches))
+            && item.probe.is_some_and(|state| {
+                needs_reattach(state.visible, state.minimized, state.owner_matches, state.z_order_ok)
+            })
         {
             steps.push(CanvasRoundStep::KeepBottom(item.label.clone()));
         }
@@ -194,7 +336,7 @@ pub(crate) fn select_reattach_targets(
         .iter()
         .filter(|canvas| {
             (!canvas.occluded || !canvas.suspended)
-                && needs_reattach(canvas.visible, canvas.minimized, canvas.owner_matches)
+                && needs_reattach(canvas.visible, canvas.minimized, canvas.owner_matches, canvas.z_order_ok)
         })
         .map(|canvas| canvas.label.clone())
         .collect();
@@ -204,7 +346,12 @@ pub(crate) fn select_reattach_targets(
             .filter(|plugin| {
                 plugin.layer_is_desktop
                     && plugin.logical_visible
-                    && needs_reattach(plugin.native_visible, plugin.minimized, plugin.owner_matches)
+                    && needs_reattach(
+                        plugin.native_visible,
+                        plugin.minimized,
+                        plugin.owner_matches,
+                        plugin.z_order_ok,
+                    )
             })
             .map(|plugin| plugin.label.clone())
             .collect()

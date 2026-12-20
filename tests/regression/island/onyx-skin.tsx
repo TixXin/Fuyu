@@ -5,6 +5,7 @@ import "../../../src/desktop/ui/styles/tokens.css";
 import "../../../src/desktop/ui/styles/fonts.css";
 import "../../../src/desktop/ui/styles/base.css";
 import "../../../src/desktop/ui/windows/island/IslandApp.css";
+import "../../../src/desktop/ui/windows/island/IslandTopEdge.css";
 import { I18nProvider } from "../../../src/desktop/ui/i18n";
 import { IslandShell } from "../../../src/desktop/ui/windows/island/IslandShell";
 import { AgentSessionsPanel } from "../../../src/desktop/ui/features/agent-status/AgentSessionsPanel";
@@ -36,7 +37,9 @@ const USAGE: AgentUsage = {
   plan: "Pro",
 };
 
-mockIPC((command) => {
+const focusCalls: Array<Record<string, unknown>> = [];
+
+mockIPC((command, payload) => {
   if (command === "get_agent_usage") return USAGE;
   if (command === "list_agent_effort_labels") return { claudeCode: { medium: "xhigh", high: "max" } };
   if (command === "get_agent_hooks_state") return { claudeCode: "current", codex: "current", scriptsOutdated: false };
@@ -45,7 +48,10 @@ mockIPC((command) => {
     status: "disabled", unreadCount: 0, items: [], lastSyncedAt: null, error: null,
   }];
   if (command === "get_agent_host_icon") return null;
-  if (command === "focus_agent_window") return true;
+  if (command === "focus_agent_window") {
+    focusCalls.push((payload ?? {}) as Record<string, unknown>);
+    return true;
+  }
   return null;
 }, { shouldMockEvents: true });
 
@@ -55,12 +61,13 @@ const SESSIONS: AgentSessionSummary[] = [
     model: "gpt-5.4", effort: "high", phase: "running", updatedAt: now - 12_000, turnStartedAt: now - 95_000,
     permissionMode: "default", host: null, lastMessage: "正在推演深浅两套状态色对比度与玻璃细边参数",
     contextTokens: 42_000, contextPercent: 21,
+    todos: { done: 2, total: 5, current: "核对卡片点阵颗粒与玻璃细边" },
   },
   {
     provider: "claudeCode", sessionId: "working-1", cwd: "E:\\Projects\\fuyu", title: "运行定向回归页检查",
     model: "Opus 5.5", effort: "medium", phase: "running", updatedAt: now - 6_000, turnStartedAt: now - 140_000,
-    permissionMode: "bypass", host: null, currentTool: { name: "Bash", detail: "pnpm test:changed --since 95c933512" },
-    lastMessage: null, contextTokens: 128_000, contextPercent: 64,
+    permissionMode: "bypass", host: null, currentTool: { name: "Bash", detail: "pnpm test:changed --since 2162d412e" },
+    lastMessage: "正在运行改动关联的单元测试和回归页检查", contextTokens: 128_000, contextPercent: 64,
   },
   {
     provider: "claudeCode", sessionId: "waiting-1", cwd: "E:\\Projects\\fuyu", title: "等待确认发布脚本权限",
@@ -71,7 +78,7 @@ const SESSIONS: AgentSessionSummary[] = [
   {
     provider: "codex", sessionId: "completed-1", cwd: "E:\\Projects\\fuyu", title: "完成设置页索引生成",
     model: "gpt-5.4", effort: null, phase: "completed", updatedAt: now - 12 * MINUTE, turnStartedAt: now - 15 * MINUTE,
-    permissionMode: "auto", host: null, lastMessage: "searchIndex.json 已更新",
+    permissionMode: "auto", host: null, lastMessage: "searchIndex.json 已更新", contextTokens: 1_800_000, contextPercent: 45,
   },
   {
     provider: "claudeCode", sessionId: "failed-1", cwd: "E:\\Projects\\fuyu", title: "尝试写入受保护路径失败",
@@ -106,6 +113,20 @@ function Fixture() {
 
   return (
     <>
+      <div className="onyx-stage onyx-stage--collapsed onyx-stage--docked" style={{ "--collapsed-island-width": `${260 + sideWidth}px`, "--island-corner-radius-size": "25" } as CSSProperties}>
+        <IslandShell
+          mode="collapsed" page="agents" isTucked={false} isDetached={false} showTitle={false}
+          showCollapsedText={true} appearanceMode="classic" nativeGlassState="disabled"
+          features={FEATURES}
+          collapsedSlots={{ gauges, sideWidth }}
+          onOpenPage={() => {}} onPageChange={() => {}} onWindowDragStart={() => {}} onCollapse={() => {}}
+          onResetPosition={() => {}} minimizesToTray onMinimize={() => {}} onOpenSettings={() => {}}
+          onOpenTranslator={() => {}} onTuck={() => {}} onReveal={() => {}}
+          pageDigitModifiers="Alt" hoverSwitchPage={false} hoverSwitchDelayMs={0}
+        >
+          <span />
+        </IslandShell>
+      </div>
       <div className="onyx-stage onyx-stage--collapsed" style={{ "--collapsed-island-width": `${260 + sideWidth}px`, "--island-corner-radius-size": "25" } as CSSProperties}>
         <IslandShell
           mode="collapsed" page="agents" isTucked={false} isDetached={true} showTitle={false}
@@ -120,7 +141,7 @@ function Fixture() {
           <span />
         </IslandShell>
       </div>
-      <div className="onyx-stage onyx-stage--expanded" style={{ "--expanded-island-width": "560px", "--expanded-island-height": "450px", "--island-corner-radius-size": "25" } as CSSProperties}>
+      <div className="onyx-stage onyx-stage--expanded" style={{ "--expanded-island-width": "560px", "--expanded-island-height": "590px", "--island-corner-radius-size": "25" } as CSSProperties}>
         <IslandShell
           mode="expanded" page="agents" isTucked={false} isDetached={true} showTitle={false}
           showCollapsedText={true} appearanceMode="classic" nativeGlassState="disabled"
@@ -165,14 +186,21 @@ const check = (condition: unknown, label: string) => {
 
 async function runChecks() {
   try {
-    await until(() => document.querySelectorAll(".agent-focused__row").length === 5, 5000);
+    await until(() => document.querySelectorAll(".onyx-card").length === 5, 5000);
     check(document.documentElement.dataset.skin === "onyx", "页面根元素挂上了 data-skin=onyx");
 
-    const collapsedIsland = document.querySelector<HTMLElement>(".onyx-stage--collapsed .island")!;
+    const dockedIsland = document.querySelector<HTMLElement>(".onyx-stage--docked .island")!;
+    const dockedStyle = getComputedStyle(dockedIsland);
+    check(
+      dockedStyle.borderTopWidth === "0px" && dockedStyle.borderTopStyle === "none" && !dockedStyle.boxShadow.includes("inset"),
+      `贴顶岛在曜石下顶边无 border 且不套浮动外框阴影：borderTop=${dockedStyle.borderTopWidth} ${dockedStyle.borderTopStyle}`,
+    );
+
+    const collapsedIsland = document.querySelector<HTMLElement>(".onyx-stage--collapsed:not(.onyx-stage--docked) .island")!;
     const collapsedStyle = getComputedStyle(collapsedIsland);
     check(collapsedStyle.backgroundColor === "rgb(0, 0, 0)" && collapsedStyle.boxShadow.includes("inset"), "收起岛在曜石下为近黑底与玻璃细边阴影");
 
-    const capsule = document.querySelector<HTMLElement>(".onyx-stage--collapsed .compact-usage-bar")!;
+    const capsule = document.querySelector<HTMLElement>(".onyx-stage--collapsed:not(.onyx-stage--docked) .compact-usage-bar")!;
     const capsuleStyle = getComputedStyle(capsule);
     check(capsule.getBoundingClientRect().height >= 24 && capsuleStyle.borderRadius === "30px", `收起条用量胶囊高 ${Math.round(capsule.getBoundingClientRect().height)}px、圆角 ${capsuleStyle.borderRadius}`);
 
@@ -195,8 +223,29 @@ async function runChecks() {
     check(Object.values(cards).every((el) => getComputedStyle(el).borderRadius === "17px" && getComputedStyle(el).padding === "11px 12px"), "五种状态的会话行均为圆角 17px、内边距 11×12 的卡片");
     check(new Set(Object.values(borders)).size === 5, `五种状态描边色各不相同：${Object.entries(borders).map(([k, v]) => `${k}=${v}`).join(" / ")}`);
 
+    check(cards.thinking.querySelector(".onyx-card__effect") && cards.thinking.style.getPropertyValue("--progress") === "40%", "思考中卡片带 CSS 点阵颗粒层，宽度按待办进度设为 40%");
+    check(cards.thinking.querySelector(".onyx-card__tokens")?.textContent === "42K tok" && cards.completed.querySelector(".onyx-card__tokens")?.textContent === "1.8M tok", "卡片右下显示格式化上下文 token");
+    check(Boolean(cards.completed.querySelector(".onyx-card__check")) && !cards.completed.querySelector(".agent-session__dot"), "完成态左侧显示勾选标记");
+
     const timeEl = cards.completed.querySelector<HTMLElement>(".agent-session__time")!;
     check(getComputedStyle(timeEl).fontVariantNumeric.includes("tabular-nums"), "会话页数字启用 tabular-nums");
+
+    const footer = document.querySelector<HTMLElement>(".onyx-footer")!;
+    check(footer.querySelector(".onyx-footer__total")?.textContent === "5 个会话" && footer.textContent?.includes("1 思考") && footer.textContent.includes("1 工作") && footer.textContent.includes("1 完成"), `底部汇总行显示总数与各状态计数：${footer.textContent}`);
+
+    await act(async () => {
+      cards.working.click();
+    });
+    const detail = await until(() => document.querySelector<HTMLElement>('[data-session-key="claudeCode:working-1"] .onyx-detail'));
+    check(detail && getComputedStyle(detail).borderRadius === "16px", "选中卡片后下方展开圆角 16px 的进度详情块");
+    const cmdCode = detail?.querySelector<HTMLElement>(".onyx-command__code");
+    check(cmdCode?.textContent?.includes("pnpm test:changed --since 2162d412e") && getComputedStyle(cmdCode).fontSize === "11px", "详情块内展示等宽 11px 命令卡");
+    const openBtn = detail?.querySelector<HTMLButtonElement>(".onyx-detail__open");
+    check(openBtn?.textContent?.includes("打开对话"), "详情块标题行右侧提供「打开对话」按钮");
+    await act(async () => {
+      openBtn?.click();
+    });
+    check(focusCalls.some((call) => call.sessionId === "working-1"), "点击「打开对话」复用聚焦会话窗口动作");
 
     const panel = document.querySelector<HTMLElement>(".agent-sessions")!;
     check(panel.scrollWidth <= panel.clientWidth, "曜石会话页无横向溢出");
@@ -213,5 +262,5 @@ async function runChecks() {
 if (automated) await runChecks();
 else {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: false });
-  results.textContent = "演示：曜石皮肤下的收起条（用量胶囊）与展开 Agent 会话页（思考 / 工作 / 等待 / 完成 / 失败）。加 ?test=1 运行检查。";
+  results.textContent = "演示：曜石皮肤下的收起条（用量胶囊）与展开 Agent 会话卡片、详情块和状态汇总。加 ?test=1 运行检查。";
 }

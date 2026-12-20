@@ -1,6 +1,7 @@
 import type { KeyboardEventHandler, MouseEventHandler, PointerEventHandler, ReactNode, Ref } from "react";
 import { ChevronDown } from "lucide-react";
 import "./ViewPill.css";
+import "./IslandListOnyx.css";
 
 export type ViewPillContentProps = {
   icon: ReactNode;

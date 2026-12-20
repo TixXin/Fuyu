@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Check, RotateCcw } from "lucide-react";
 import { useIslandOverlayDismiss } from "../../lib/island-overlay/dismissOverlays";
 import "./DisplayPopover.css";
+import "./IslandListOnyx.css";
 
 export type DisplayPopoverOption = {
   value: string;

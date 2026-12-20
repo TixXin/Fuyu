@@ -76,9 +76,9 @@ const card = document.getElementById("card");
 card.innerHTML = `
   <div class="island"><span class="icon">${ICON}</span><div><div class="t">${esc(L.updated)}</div><div class="v">v${esc(base)}${pre ? `<span class="chip">${esc(pre)}</span>` : ""}</div></div><span class="dot"></span></div>
   <div class="sub">${esc(DATA.date)} · ${esc(L.notes)}</div>
-  <div class="sections">${normal.length ? `<div class="grid${normal.length < 2 ? " one" : ""}" id="grid">${normal.length < 2 ? normal.map(tile).join("") : `<div class="col" id="col0"></div><div class="col" id="col1"></div>`}</div>` : ""}${wide.map((w) => tile(w, " wide")).join("")}${fixes.map((f) => tile(f, " wide")).join("")}</div>
+  <div class="sections">${pieces.length ? `<div class="grid${pieces.length < 2 ? " one" : ""}" id="grid">${pieces.length < 2 ? pieces.map((s) => tile(s)).join("") : `<div class="col" id="col0"></div><div class="col" id="col1"></div>`}</div>` : ""}${wide.map((w) => tile(w, " wide")).join("")}${fixes.map((f) => tile(f, " wide")).join("")}</div>
   <div class="foot"><span><b>fuyu.ing</b> · github.com/TixXin/fuyu</span><span>${esc(L.update)}</span></div>`;
-if (normal.length >= 2) {
+if (pieces.length >= 2) {
   const grid = document.getElementById("grid");
   const cols = [document.getElementById("col0"), document.getElementById("col1")];
   const heights = [0, 0];

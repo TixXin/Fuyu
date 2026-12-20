@@ -62,6 +62,16 @@ export function normalizeAppearance(raw: unknown): DesktopWidgetAppearance | und
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
+const UTF8_ENCODER = new TextEncoder();
+
+export function utf8ByteLength(value: string): number {
+  return UTF8_ENCODER.encode(value).length;
+}
+
+export function measureWidgetConfigBytes(config: Record<string, unknown>): number {
+  return utf8ByteLength(JSON.stringify(config));
+}
+
 export function normalizeWidgetConfig(raw: unknown): Record<string, unknown> | undefined {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return undefined;
   const entries = Object.entries(raw as Record<string, unknown>).filter(([, value]) => value !== undefined);

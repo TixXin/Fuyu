@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { test } from "node:test";
+import { check } from "../src/index.mjs";
 import { checkSystemServices, SYSTEM_SERVICE_NAMES } from "../src/systemServices.mjs";
+import { copyFixture, editJson, writeFiles } from "./helpers.mjs";
 
 const run = (sources, { inject = [], permissions = [], replaces } = {}) => {
   const result = checkSystemServices({ app: { replaces }, appKey: "fuyu", inject, permissions, sources });
@@ -20,14 +23,52 @@ test("moving windows through windows.manage/v1 asks for windows:write on top of 
 });
 
 test("no third-party plugin may replace the new system services", () => {
-  assert.deepEqual(SYSTEM_SERVICE_NAMES, ["selection/v1", "windows.manage/v1", "notifications/v1", "capture/v1", "ocr/v1", "drag/v1", "biometrics/v1", "agents.transcript/v1"]);
-  assert.deepEqual(run("", { replaces: ["windows.manage/v1", "capture/v1", "ocr/v1", "drag/v1", "biometrics/v1", "weather/v1"] }).errors, [
+  assert.deepEqual(SYSTEM_SERVICE_NAMES, ["selection/v1", "windows.manage/v1", "notifications/v1", "capture/v1", "ocr/v1", "drag/v1", "biometrics/v1", "fuyu.desktop-widgets/v1", "agents.transcript/v1"]);
+  assert.deepEqual(run("", { replaces: ["windows.manage/v1", "capture/v1", "ocr/v1", "drag/v1", "biometrics/v1", "fuyu.desktop-widgets/v1", "agents.transcript/v1", "weather/v1"] }).errors, [
+    "non-replaceable",
+    "non-replaceable",
     "non-replaceable",
     "non-replaceable",
     "non-replaceable",
     "non-replaceable",
     "non-replaceable",
   ]);
+});
+
+test("fuyu.desktop-widgets/v1 requires injection and experimental opt-in without forcing desktop:layout on own-card plugins", async () => {
+  assert.deepEqual(run("ctx.services.get(desktopWidgetsV1).list()"), { errors: ["desktop-widgets-inject"], warnings: [] });
+  assert.deepEqual(run("ctx.services.get(fuyuDesktopWidgetsV1).status()"), { errors: ["desktop-widgets-inject"], warnings: [] });
+  assert.deepEqual(run('ctx.services.get("fuyu.desktop-widgets/v1")'), { errors: ["desktop-widgets-inject"], warnings: [] });
+  assert.deepEqual(run("ctx.services.get(desktopWidgetsV1).add({ widgetId: 'note' })", { inject: ["fuyu.desktop-widgets/v1"] }), { errors: [], warnings: [] });
+  assert.deepEqual(run("ctx.services.get(desktopWidgetsV1).list()", { inject: ["fuyu.desktop-widgets/v1"], permissions: ["desktop:layout"] }), { errors: [], warnings: [] });
+
+  const makePlugin = ({ experimental = [], permissions = [] } = {}) =>
+    copyFixture("hello", (root) => {
+      writeFiles(root, {
+        "src/host.ts": 'import { fuyuDesktopWidgetsV1 } from "fuyu-plugin/services";\nexport const inject = ["fuyu.desktop-widgets/v1"];\nexport function apply(ctx: any) {\n  ctx.services.get(fuyuDesktopWidgetsV1);\n}\n',
+      });
+      editJson(join(root, "package.json"), (pkg) => {
+        pkg.engines.fuyu = ">=0.3.18-beta.3";
+        pkg.fuyu.inject = { required: ["fuyu.desktop-widgets/v1"] };
+        if (experimental.length) pkg.fuyu.experimental = experimental;
+        if (permissions.length) pkg.fuyu.permissions = permissions;
+      });
+    });
+
+  const missingExp = await check(makePlugin());
+  assert.equal(missingExp.ok, false);
+  assert.ok(missingExp.errors.some((issue) => issue.code === "experimental"), JSON.stringify(missingExp.errors));
+
+  const ownCardDev = await check(makePlugin({ experimental: ["fuyu.desktop-widgets/v1"] }));
+  assert.equal(ownCardDev.ok, true, JSON.stringify(ownCardDev.errors));
+
+  const ownCardMarket = await check(makePlugin({ experimental: ["fuyu.desktop-widgets/v1"] }), { allowExperimental: false });
+  assert.equal(ownCardMarket.ok, false);
+  assert.ok(ownCardMarket.errors.some((issue) => issue.code === "experimental"));
+
+  const withLayout = await check(makePlugin({ experimental: ["fuyu.desktop-widgets/v1"], permissions: ["desktop:layout"] }));
+  assert.equal(withLayout.ok, true, JSON.stringify(withLayout.errors));
+  assert.ok(withLayout.warnings.some((issue) => issue.code === "review:sensitive" && issue.message.includes("desktop:layout")), JSON.stringify(withLayout.warnings));
 });
 
 test("capture/v1, ocr/v1, drag/v1 and biometrics/v1 require injection and permission declaration", () => {

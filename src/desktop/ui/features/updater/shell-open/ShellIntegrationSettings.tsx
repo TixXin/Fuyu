@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SettingsFootnote } from "../../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsToggleRow } from "../../../components/settings/SettingsToggleRow";
@@ -12,22 +12,32 @@ export function ShellIntegrationSettings() {
   const text = useTranslation().settings.pluginHost.shellOpen;
   const [enabled, setEnabled] = useShellIntegrationEnabled();
   const [status, setStatus] = useState<ShellIntegrationStatus | null>(null);
+  const previousEnabled = useRef(enabled);
 
   useEffect(() => {
+    const changed = previousEnabled.current !== enabled;
+    previousEnabled.current = enabled;
     let alive = true;
-    const read = () => void getShellIntegrationStatus().then((next) => alive && setStatus(next)).catch(() => undefined);
-    read();
-    const timer = setTimeout(read, REFRESH_AFTER_CHANGE_MS);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const read = (again: boolean) =>
+      void getShellIntegrationStatus()
+        .then((next) => {
+          if (!alive) return;
+          setStatus(next);
+          if (again && next.supported) timer = setTimeout(() => read(false), REFRESH_AFTER_CHANGE_MS);
+        })
+        .catch(() => undefined);
+    read(changed);
     return () => {
       alive = false;
-      clearTimeout(timer);
+      if (timer) clearTimeout(timer);
     };
   }, [enabled]);
 
   if (status && !status.supported) {
     return (
-      <SettingsGroup title={text.heading}>
-        <SettingsFootnote text={text.unsupported} />
+      <SettingsGroup title={text.heading} plain footer={<SettingsFootnote text={text.unsupported} />}>
+        {null}
       </SettingsGroup>
     );
   }

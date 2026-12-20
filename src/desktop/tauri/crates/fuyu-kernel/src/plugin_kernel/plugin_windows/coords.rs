@@ -1,8 +1,7 @@
-use std::collections::VecDeque;
-
 use super::hit_test::DisplayWorkArea;
 
 const EDGE_TOLERANCE: i32 = 2;
+const OVERLAP_EPS: f64 = 1e-6;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PhysicalMonitor {
@@ -47,6 +46,15 @@ pub struct DisplaySpace {
     displays: Vec<MappedDisplay>,
 }
 
+#[derive(Debug, Clone, Copy)]
+struct PlacedRect {
+    idx: usize,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+}
+
 fn sanitize_scale(scale: f64) -> f64 {
     if scale.is_finite() && scale > 0.0 {
         scale
@@ -59,6 +67,34 @@ fn spans_overlap(a_start: i32, a_size: i32, b_start: i32, b_size: i32) -> bool {
     let a_end = i64::from(a_start) + i64::from(a_size.max(1));
     let b_end = i64::from(b_start) + i64::from(b_size.max(1));
     a_end.min(b_end) > i64::from(a_start).max(i64::from(b_start))
+}
+
+fn phys_rects_overlap(a: (i32, i32, i32, i32), b: (i32, i32, i32, i32)) -> bool {
+    spans_overlap(a.0, a.2, b.0, b.2) && spans_overlap(a.1, a.3, b.1, b.3)
+}
+
+fn any_phys_overlap(monitors: &[PhysicalMonitor]) -> bool {
+    for i in 0..monitors.len() {
+        for j in (i + 1)..monitors.len() {
+            if phys_rects_overlap(monitors[i].bounds, monitors[j].bounds) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn logical_rects_overlap(a: (f64, f64, f64, f64), b: (f64, f64, f64, f64)) -> bool {
+    let ox = (a.0 + a.2).min(b.0 + b.2) - a.0.max(b.0);
+    let oy = (a.1 + a.3).min(b.1 + b.3) - a.1.max(b.1);
+    ox > OVERLAP_EPS && oy > OVERLAP_EPS
+}
+
+fn overlaps_any(x: f64, y: f64, w: f64, h: f64, placed: &[PlacedRect]) -> Option<PlacedRect> {
+    placed
+        .iter()
+        .copied()
+        .find(|other| logical_rects_overlap((x, y, w, h), (other.x, other.y, other.w, other.h)))
 }
 
 #[expect(clippy::too_many_arguments, reason = "axis alignment across two scaled monitor spans")]
@@ -158,14 +194,83 @@ fn phys_contains(bounds: (i32, i32, i32, i32), px: f64, py: f64) -> bool {
     px >= left && px < right && py >= top && py < bottom
 }
 
+fn phys_center(bounds: (i32, i32, i32, i32)) -> (f64, f64) {
+    (
+        f64::from(bounds.0) + f64::from(bounds.2.max(1)) * 0.5,
+        f64::from(bounds.1) + f64::from(bounds.3.max(1)) * 0.5,
+    )
+}
+
 fn phys_center_distance_sq(a: (i32, i32, i32, i32), b: (i32, i32, i32, i32)) -> f64 {
-    let acx = f64::from(a.0) + f64::from(a.2.max(1)) * 0.5;
-    let acy = f64::from(a.1) + f64::from(a.3.max(1)) * 0.5;
-    let bcx = f64::from(b.0) + f64::from(b.2.max(1)) * 0.5;
-    let bcy = f64::from(b.1) + f64::from(b.3.max(1)) * 0.5;
+    let (acx, acy) = phys_center(a);
+    let (bcx, bcy) = phys_center(b);
     let dx = acx - bcx;
     let dy = acy - bcy;
     dx * dx + dy * dy
+}
+
+fn resolve_overlap_position(
+    initial: (f64, f64),
+    size: (f64, f64),
+    cand_phys: (i32, i32, i32, i32),
+    monitors: &[PhysicalMonitor],
+    placed: &[PlacedRect],
+) -> (f64, f64) {
+    let (lw, lh) = size;
+    let (mut x, mut y) = initial;
+    let max_steps = placed.len().saturating_mul(4).saturating_add(4);
+    let (ccx, ccy) = phys_center(cand_phys);
+
+    for _ in 0..max_steps {
+        let Some(blocker) = overlaps_any(x, y, lw, lh, placed) else {
+            return (x, y);
+        };
+        let (bcx, bcy) = phys_center(monitors[blocker.idx].bounds);
+        let dx_phys = ccx - bcx;
+        let dy_phys = ccy - bcy;
+        let candidates = [
+            (blocker.x + blocker.w, y, dx_phys >= 0.0),
+            (blocker.x - lw, y, dx_phys < 0.0),
+            (x, blocker.y + blocker.h, dy_phys >= 0.0),
+            (x, blocker.y - lh, dy_phys < 0.0),
+        ];
+        let best = candidates
+            .into_iter()
+            .min_by(|a, b| {
+                let a_clear = overlaps_any(a.0, a.1, lw, lh, placed).is_none();
+                let b_clear = overlaps_any(b.0, b.1, lw, lh, placed).is_none();
+                let a_dist = (a.0 - initial.0).hypot(a.1 - initial.1);
+                let b_dist = (b.0 - initial.0).hypot(b.1 - initial.1);
+                b_clear
+                    .cmp(&a_clear)
+                    .then_with(|| b.2.cmp(&a.2))
+                    .then_with(|| a_dist.total_cmp(&b_dist))
+            });
+        if let Some((nx, ny, _)) = best {
+            x = nx;
+            y = ny;
+        } else {
+            break;
+        }
+    }
+
+    if overlaps_any(x, y, lw, lh, placed).is_none() {
+        return (x, y);
+    }
+
+    let min_x = placed.iter().map(|r| r.x).fold(f64::INFINITY, f64::min);
+    let max_x = placed.iter().map(|r| r.x + r.w).fold(f64::NEG_INFINITY, f64::max);
+    let min_y = placed.iter().map(|r| r.y).fold(f64::INFINITY, f64::min);
+    let max_y = placed.iter().map(|r| r.y + r.h).fold(f64::NEG_INFINITY, f64::max);
+    let fallbacks = [(max_x, y), (min_x - lw, y), (x, max_y), (x, min_y - lh)];
+    fallbacks
+        .into_iter()
+        .min_by(|a, b| {
+            let da = (a.0 - initial.0).hypot(a.1 - initial.1);
+            let db = (b.0 - initial.0).hypot(b.1 - initial.1);
+            da.total_cmp(&db)
+        })
+        .unwrap_or((max_x, y))
 }
 
 impl DisplaySpace {
@@ -179,56 +284,124 @@ impl DisplaySpace {
             .position(|m| m.primary)
             .or_else(|| monitors.iter().position(|m| phys_contains(m.bounds, 0.0, 0.0)))
             .unwrap_or(0);
+        let root_scale = scales[root_idx];
+        let uniform_scale = scales.iter().all(|&s| (s - root_scale).abs() < 1e-9);
 
         let mut placed: Vec<Option<(f64, f64)>> = vec![None; monitors.len()];
-        let root_scale = scales[root_idx];
-        placed[root_idx] = Some((
-            f64::from(monitors[root_idx].bounds.0) / root_scale,
-            f64::from(monitors[root_idx].bounds.1) / root_scale,
-        ));
-        let mut queue = VecDeque::new();
-        queue.push_back(root_idx);
+        if uniform_scale && !any_phys_overlap(monitors) {
+            for (idx, monitor) in monitors.iter().enumerate() {
+                let s = scales[idx];
+                placed[idx] = Some((f64::from(monitor.bounds.0) / s, f64::from(monitor.bounds.1) / s));
+            }
+        } else {
+            let mut placed_order: Vec<PlacedRect> = Vec::with_capacity(monitors.len());
+            let logical_size_of = |idx: usize| {
+                let s = scales[idx];
+                (
+                    f64::from(monitors[idx].bounds.2.max(1)) / s,
+                    f64::from(monitors[idx].bounds.3.max(1)) / s,
+                )
+            };
+            let root_pos = (
+                f64::from(monitors[root_idx].bounds.0) / root_scale,
+                f64::from(monitors[root_idx].bounds.1) / root_scale,
+            );
+            let (rw, rh) = logical_size_of(root_idx);
+            placed[root_idx] = Some(root_pos);
+            placed_order.push(PlacedRect { idx: root_idx, x: root_pos.0, y: root_pos.1, w: rw, h: rh });
 
-        loop {
-            while let Some(anchor_idx) = queue.pop_front() {
-                let Some(anchor_pos) = placed[anchor_idx] else {
-                    continue;
-                };
-                for idx in 0..monitors.len() {
-                    if placed[idx].is_some() {
-                        continue;
-                    }
-                    if let Some(pos) = try_place_adjacent(
-                        &monitors[anchor_idx],
-                        scales[anchor_idx],
-                        anchor_pos,
-                        &monitors[idx],
-                        scales[idx],
-                    ) {
-                        placed[idx] = Some(pos);
-                        queue.push_back(idx);
+            while placed_order.len() < monitors.len() {
+                let mut clean_pick: Option<(usize, (f64, f64))> = None;
+                'search_clean: for anchor in &placed_order {
+                    for idx in 0..monitors.len() {
+                        if placed[idx].is_some() {
+                            continue;
+                        }
+                        if let Some(pos) = try_place_adjacent(
+                            &monitors[anchor.idx],
+                            scales[anchor.idx],
+                            (anchor.x, anchor.y),
+                            &monitors[idx],
+                            scales[idx],
+                        ) {
+                            let (lw, lh) = logical_size_of(idx);
+                            if overlaps_any(pos.0, pos.1, lw, lh, &placed_order).is_none() {
+                                clean_pick = Some((idx, pos));
+                                break 'search_clean;
+                            }
+                        }
                     }
                 }
+
+                if let Some((idx, pos)) = clean_pick {
+                    let (lw, lh) = logical_size_of(idx);
+                    placed[idx] = Some(pos);
+                    placed_order.push(PlacedRect { idx, x: pos.0, y: pos.1, w: lw, h: lh });
+                    continue;
+                }
+
+                let mut fallback_pick: Option<(usize, (f64, f64))> = None;
+                'search_adj: for anchor in &placed_order {
+                    for idx in 0..monitors.len() {
+                        if placed[idx].is_some() {
+                            continue;
+                        }
+                        if let Some(pos) = try_place_adjacent(
+                            &monitors[anchor.idx],
+                            scales[anchor.idx],
+                            (anchor.x, anchor.y),
+                            &monitors[idx],
+                            scales[idx],
+                        ) {
+                            fallback_pick = Some((idx, pos));
+                            break 'search_adj;
+                        }
+                    }
+                }
+
+                let (next_idx, initial_pos) = if let Some(pick) = fallback_pick {
+                    pick
+                } else {
+                    let Some(next_idx) = placed.iter().position(Option::is_none) else {
+                        break;
+                    };
+                    let anchor = placed_order
+                        .iter()
+                        .min_by(|a, b| {
+                            phys_center_distance_sq(monitors[a.idx].bounds, monitors[next_idx].bounds)
+                                .total_cmp(&phys_center_distance_sq(monitors[b.idx].bounds, monitors[next_idx].bounds))
+                        })
+                        .copied()
+                        .unwrap_or(placed_order[0]);
+                    let anchor_scale = scales[anchor.idx];
+                    let (ax, ay, _, _) = monitors[anchor.idx].bounds;
+                    let (bx, by, _, _) = monitors[next_idx].bounds;
+                    (
+                        next_idx,
+                        (
+                            anchor.x + f64::from(bx - ax) / anchor_scale,
+                            anchor.y + f64::from(by - ay) / anchor_scale,
+                        ),
+                    )
+                };
+
+                let (lw, lh) = logical_size_of(next_idx);
+                let resolved = resolve_overlap_position(
+                    initial_pos,
+                    (lw, lh),
+                    monitors[next_idx].bounds,
+                    monitors,
+                    &placed_order,
+                );
+                placed[next_idx] = Some(resolved);
+                placed_order.push(PlacedRect {
+                    idx: next_idx,
+                    x: resolved.0,
+                    y: resolved.1,
+                    w: lw,
+                    h: lh,
+                });
             }
-            let Some(next_idx) = placed.iter().position(Option::is_none) else {
-                break;
-            };
-            let anchor_idx = (0..monitors.len())
-                .filter(|&idx| placed[idx].is_some())
-                .min_by(|&a, &b| {
-                    phys_center_distance_sq(monitors[a].bounds, monitors[next_idx].bounds)
-                        .total_cmp(&phys_center_distance_sq(monitors[b].bounds, monitors[next_idx].bounds))
-                })
-                .unwrap_or(root_idx);
-            let anchor_pos = placed[anchor_idx].unwrap_or((0.0, 0.0));
-            let anchor_scale = scales[anchor_idx];
-            let (ax, ay, _, _) = monitors[anchor_idx].bounds;
-            let (bx, by, _, _) = monitors[next_idx].bounds;
-            placed[next_idx] = Some((
-                anchor_pos.0 + f64::from(bx - ax) / anchor_scale,
-                anchor_pos.1 + f64::from(by - ay) / anchor_scale,
-            ));
-            queue.push_back(next_idx);
         }
 
         let displays = monitors
@@ -312,36 +485,41 @@ impl DisplaySpace {
             })
     }
 
-    fn display_for_logical(&self, logical_x: f64, logical_y: f64) -> Option<&MappedDisplay> {
+    fn display_containing_logical(&self, logical_x: f64, logical_y: f64) -> Option<&MappedDisplay> {
+        self.displays.iter().find(|display| {
+            logical_x >= display.logical_x
+                && logical_x < display.logical_x + display.logical_width
+                && logical_y >= display.logical_y
+                && logical_y < display.logical_y + display.logical_height
+        })
+    }
+
+    fn display_for_logical(&self, logical_x: f64, logical_y: f64) -> Option<(&MappedDisplay, bool)> {
+        if let Some(display) = self.display_containing_logical(logical_x, logical_y) {
+            return Some((display, true));
+        }
         self.displays
             .iter()
-            .find(|display| {
-                logical_x >= display.logical_x
-                    && logical_x < display.logical_x + display.logical_width
-                    && logical_y >= display.logical_y
-                    && logical_y < display.logical_y + display.logical_height
+            .min_by(|a, b| {
+                let da = rect_distance_sq(
+                    logical_x,
+                    logical_y,
+                    a.logical_x,
+                    a.logical_y,
+                    a.logical_width,
+                    a.logical_height,
+                );
+                let db = rect_distance_sq(
+                    logical_x,
+                    logical_y,
+                    b.logical_x,
+                    b.logical_y,
+                    b.logical_width,
+                    b.logical_height,
+                );
+                da.total_cmp(&db)
             })
-            .or_else(|| {
-                self.displays.iter().min_by(|a, b| {
-                    let da = rect_distance_sq(
-                        logical_x,
-                        logical_y,
-                        a.logical_x,
-                        a.logical_y,
-                        a.logical_width,
-                        a.logical_height,
-                    );
-                    let db = rect_distance_sq(
-                        logical_x,
-                        logical_y,
-                        b.logical_x,
-                        b.logical_y,
-                        b.logical_width,
-                        b.logical_height,
-                    );
-                    da.total_cmp(&db)
-                })
-            })
+            .map(|display| (display, false))
     }
 
     pub fn physical_to_logical(&self, phys_x: f64, phys_y: f64) -> (f64, f64) {
@@ -354,12 +532,42 @@ impl DisplaySpace {
         )
     }
 
+    fn in_logical_bounding_box(&self, logical_x: f64, logical_y: f64) -> bool {
+        let mut min_x = f64::INFINITY;
+        let mut min_y = f64::INFINITY;
+        let mut max_x = f64::NEG_INFINITY;
+        let mut max_y = f64::NEG_INFINITY;
+        for display in &self.displays {
+            min_x = min_x.min(display.logical_x);
+            min_y = min_y.min(display.logical_y);
+            max_x = max_x.max(display.logical_x + display.logical_width);
+            max_y = max_y.max(display.logical_y + display.logical_height);
+        }
+        logical_x >= min_x && logical_x < max_x && logical_y >= min_y && logical_y < max_y
+    }
+
     pub fn logical_to_physical(&self, logical_x: f64, logical_y: f64) -> (i32, i32, f64) {
-        let Some(display) = self.display_for_logical(logical_x, logical_y) else {
+        let Some((display, inside)) = self.display_for_logical(logical_x, logical_y) else {
             return (logical_x.round() as i32, logical_y.round() as i32, 1.0);
         };
-        let px = display.phys_bounds.0 + ((logical_x - display.logical_x) * display.scale).round() as i32;
-        let py = display.phys_bounds.1 + ((logical_y - display.logical_y) * display.scale).round() as i32;
+        let mut px = display.phys_bounds.0 + ((logical_x - display.logical_x) * display.scale).round() as i32;
+        let mut py = display.phys_bounds.1 + ((logical_y - display.logical_y) * display.scale).round() as i32;
+        let max_px = display.phys_bounds.0 + display.phys_bounds.2.max(1) - 1;
+        let max_py = display.phys_bounds.1 + display.phys_bounds.3.max(1) - 1;
+        if inside {
+            if px > max_px || py > max_py {
+                let (back_x, back_y) = self.physical_to_logical(f64::from(px), f64::from(py));
+                if (back_x - logical_x).abs() * display.scale > 1.0 + OVERLAP_EPS
+                    || (back_y - logical_y).abs() * display.scale > 1.0 + OVERLAP_EPS
+                {
+                    px = px.clamp(display.phys_bounds.0, max_px);
+                    py = py.clamp(display.phys_bounds.1, max_py);
+                }
+            }
+        } else if self.in_logical_bounding_box(logical_x, logical_y) {
+            px = px.clamp(display.phys_bounds.0, max_px);
+            py = py.clamp(display.phys_bounds.1, max_py);
+        }
         (px, py, display.scale)
     }
 
@@ -368,66 +576,144 @@ impl DisplaySpace {
             .map(|display| display.scale)
             .unwrap_or(1.0)
     }
+}
 
-    pub fn dominant_scale_for_logical_rect(&self, x: f64, y: f64, width: f64, height: f64) -> f64 {
-        let w = width.max(1.0);
-        let h = height.max(1.0);
-        let right = x + w;
-        let bottom = y + h;
-        let mut best_area = 0.0;
-        let mut best_scale = None;
-        for display in &self.displays {
-            let ox = (right.min(display.logical_x + display.logical_width) - x.max(display.logical_x)).max(0.0);
-            let oy = (bottom.min(display.logical_y + display.logical_height) - y.max(display.logical_y)).max(0.0);
-            let area = ox * oy;
-            if area > best_area {
-                best_area = area;
-                best_scale = Some(display.scale);
-            }
+const MAX_EXPECTED_PHYSICAL_SIZES: usize = 8;
+
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct ExpectedPhysicalSizes {
+    entries: Vec<(u32, u32)>,
+}
+
+impl ExpectedPhysicalSizes {
+    pub fn record(&mut self, width: u32, height: u32) {
+        if width == 0 || height == 0 {
+            return;
         }
-        best_scale.unwrap_or_else(|| self.logical_to_physical(x + w * 0.5, y + h * 0.5).2)
+        if let Some(pos) = self.entries.iter().position(|&item| item == (width, height)) {
+            self.entries.remove(pos);
+        }
+        if self.entries.len() >= MAX_EXPECTED_PHYSICAL_SIZES {
+            self.entries.remove(0);
+        }
+        self.entries.push((width, height));
     }
 
-    pub fn logical_rect_to_physical(&self, x: f64, y: f64, width: f64, height: f64) -> PhysicalBounds {
-        let (px, py, _) = self.logical_to_physical(x, y);
-        let scale = self.dominant_scale_for_logical_rect(x, y, width, height);
-        PhysicalBounds {
-            x: px,
-            y: py,
-            width: (width * scale).round().max(1.0) as u32,
-            height: (height * scale).round().max(1.0) as u32,
+    pub fn consume_matching(&mut self, phys_width: u32, phys_height: u32) -> bool {
+        if let Some(pos) = self
+            .entries
+            .iter()
+            .position(|&(ew, eh)| phys_width.abs_diff(ew) <= 1 && phys_height.abs_diff(eh) <= 1)
+        {
+            self.entries.remove(pos);
+            return true;
         }
+        false
+    }
+
+    pub fn clear(&mut self) {
+        self.entries.clear();
+    }
+}
+
+pub fn physical_size_for_scale(logical_size: (f64, f64), window_scale: f64) -> (u32, u32) {
+    let scale = sanitize_scale(window_scale);
+    (
+        (logical_size.0 * scale).round().max(1.0) as u32,
+        (logical_size.1 * scale).round().max(1.0) as u32,
+    )
+}
+
+pub fn logical_size_from_physical(phys_width: u32, phys_height: u32, window_scale: f64) -> (f64, f64) {
+    let scale = sanitize_scale(window_scale);
+    (f64::from(phys_width) / scale, f64::from(phys_height) / scale)
+}
+
+pub fn plan_window_bounds_for_scale(
+    space: &DisplaySpace,
+    logical_pos: (f64, f64),
+    logical_size: (f64, f64),
+    window_scale: f64,
+) -> PhysicalBounds {
+    let (px, py, _) = space.logical_to_physical(logical_pos.0, logical_pos.1);
+    let (width, height) = physical_size_for_scale(logical_size, window_scale);
+    PhysicalBounds { x: px, y: py, width, height }
+}
+
+pub fn plan_window_move_preserving_size(
+    space: &DisplaySpace,
+    current_phys: PhysicalBounds,
+    next_pos: (f64, f64),
+) -> PhysicalBounds {
+    let (px, py, _) = space.logical_to_physical(next_pos.0, next_pos.1);
+    PhysicalBounds {
+        x: px,
+        y: py,
+        width: current_phys.width.max(1),
+        height: current_phys.height.max(1),
     }
 }
 
 pub fn plan_window_bounds_update(
     space: &DisplaySpace,
     current_phys: PhysicalBounds,
-    current_scale: f64,
+    window_scale: f64,
     next_pos: Option<(f64, f64)>,
     next_size: Option<(f64, f64)>,
-    effective_logical_size: (f64, f64),
+    stored_logical_size: (f64, f64),
 ) -> Option<PhysicalBounds> {
     if next_pos.is_none() && next_size.is_none() {
         return None;
     }
-    let cur_scale = sanitize_scale(current_scale);
-    if let Some((lx, ly)) = next_pos {
-        let (w, h) = next_size.unwrap_or(effective_logical_size);
-        let (px, py, _) = space.logical_to_physical(lx, ly);
-        let target_scale = space.dominant_scale_for_logical_rect(lx, ly, w, h);
-        let (width, height) = if next_size.is_none() && (target_scale - cur_scale).abs() < 1e-6 {
-            (current_phys.width, current_phys.height)
-        } else {
-            ((w * target_scale).round().max(1.0) as u32, (h * target_scale).round().max(1.0) as u32)
-        };
-        return Some(PhysicalBounds { x: px, y: py, width, height });
+    let logical_size = next_size.unwrap_or(stored_logical_size);
+    let (width, height) = physical_size_for_scale(logical_size, window_scale);
+    let (x, y) = match next_pos {
+        Some((lx, ly)) => {
+            let (px, py, _) = space.logical_to_physical(lx, ly);
+            (px, py)
+        }
+        None => (current_phys.x, current_phys.y),
+    };
+    Some(PhysicalBounds { x, y, width, height })
+}
+
+pub fn resolve_resized_logical_size(
+    resizable: bool,
+    ignore_system_resize: bool,
+    stored_logical_size: (f64, f64),
+    phys_width: u32,
+    phys_height: u32,
+    window_scale: f64,
+) -> Option<(f64, f64)> {
+    if !resizable || ignore_system_resize || phys_width == 0 || phys_height == 0 {
+        return None;
     }
-    let (w, h) = next_size?;
-    Some(PhysicalBounds {
-        x: current_phys.x,
-        y: current_phys.y,
-        width: (w * cur_scale).round().max(1.0) as u32,
-        height: (h * cur_scale).round().max(1.0) as u32,
-    })
+    let (expected_w, expected_h) = physical_size_for_scale(stored_logical_size, window_scale);
+    if phys_width.abs_diff(expected_w) <= 1 && phys_height.abs_diff(expected_h) <= 1 {
+        return None;
+    }
+    Some(logical_size_from_physical(phys_width, phys_height, window_scale))
+}
+
+pub fn classify_window_resize(
+    expected: &mut ExpectedPhysicalSizes,
+    resizable: bool,
+    stored_logical_size: (f64, f64),
+    phys_width: u32,
+    phys_height: u32,
+    window_scale: f64,
+) -> Option<(f64, f64)> {
+    let matched_expected = expected.consume_matching(phys_width, phys_height);
+    let resolved = resolve_resized_logical_size(
+        resizable,
+        matched_expected,
+        stored_logical_size,
+        phys_width,
+        phys_height,
+        window_scale,
+    );
+    if resolved.is_some() {
+        expected.clear();
+    }
+    resolved
 }

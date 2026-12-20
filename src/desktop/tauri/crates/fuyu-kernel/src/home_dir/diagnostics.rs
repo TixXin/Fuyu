@@ -5,17 +5,24 @@ use std::{
     time::UNIX_EPOCH,
 };
 
-use super::{frontend_log, panic_log, PLUGIN_HOST_LOG, WEBVIEW_CRASH_LOG, WEBVIEW_GPU_FILE};
+use super::{frontend_log, panic_log, zorder_log, PLUGIN_HOST_LOG, WEBVIEW_CRASH_LOG, WEBVIEW_GPU_FILE};
 use fuyu_base::log_redact::redact_sensitive;
 
 const MAX_SUMMARY_BYTES: usize = 8 * 1024;
 const LINES_PER_LOG: usize = 5;
 const TRUNCATED_SUFFIX: &str = "\n... (truncated)";
-const LOG_FILES: &[&str] = &[
+const CRASH_LOG_FILES: &[&str] = &[
     panic_log::FILE_NAME,
     WEBVIEW_CRASH_LOG,
     frontend_log::FILE_NAME,
     PLUGIN_HOST_LOG,
+];
+const SUMMARY_LOG_FILES: &[&str] = &[
+    panic_log::FILE_NAME,
+    WEBVIEW_CRASH_LOG,
+    frontend_log::FILE_NAME,
+    PLUGIN_HOST_LOG,
+    zorder_log::FILE_NAME,
 ];
 
 #[derive(Debug, Clone, Serialize)]
@@ -64,7 +71,7 @@ pub fn runtime_meta(version: &str, webview: String) -> DiagnosticMeta {
 
 pub fn latest_crash_meta(home: &Path) -> (Option<String>, Option<u64>) {
     let mut latest: Option<(String, u64)> = None;
-    for &name in LOG_FILES {
+    for &name in CRASH_LOG_FILES {
         let path = home.join(name);
         let Ok(metadata) = fs::metadata(&path) else { continue };
         if !metadata.is_file() || metadata.len() == 0 {
@@ -716,7 +723,7 @@ pub fn build_diagnostic_summary(home: &Path, meta: &DiagnosticMeta) -> Diagnosti
     md.push_str(&format!("- Plugin safe mode: {safe_detail}\n"));
 
     md.push_str("\n## Recent Logs (last 5 lines each)\n");
-    for &name in LOG_FILES {
+    for &name in SUMMARY_LOG_FILES {
         let lines = read_tail_lines(&home.join(name), LINES_PER_LOG, meta.user_home.as_deref(), name == frontend_log::FILE_NAME);
         if lines.is_empty() {
             continue;

@@ -9,7 +9,7 @@ use crate::fullscreen_match::{
     display_is_fullscreen_space, display_of_front, fullscreen_display, pick_front_window, DisplayInfo, WindowInfo,
 };
 
-pub use crate::fullscreen_match::{covers, Area};
+pub use crate::fullscreen_match::{area_shares_display, covers, display_for_area, Area};
 
 const MAX_DISPLAYS: usize = 16;
 
@@ -17,22 +17,36 @@ fn area_from_rect(rect: CGRect) -> Area {
     Area { x: rect.origin.x, y: rect.origin.y, width: rect.size.width, height: rect.size.height }
 }
 
-fn displays() -> Vec<DisplayInfo> {
+pub fn active_displays() -> Vec<Area> {
     let mut ids: [CGDirectDisplayID; MAX_DISPLAYS] = [0; MAX_DISPLAYS];
     let mut count: u32 = 0;
     let result = unsafe { CGGetActiveDisplayList(MAX_DISPLAYS as u32, ids.as_mut_ptr(), &mut count) };
     if result.0 != 0 {
         return Vec::new();
     }
+    ids.iter().take(count as usize).map(|&id| area_from_rect(CGDisplayBounds(id))).collect()
+}
+
+fn displays() -> Vec<DisplayInfo> {
+    let areas = active_displays();
+    if areas.is_empty() {
+        return Vec::new();
+    }
     let space_states = spaces::fullscreen_displays();
-    ids.iter()
-        .take(count as usize)
-        .map(|&id| {
-            let area = area_from_rect(CGDisplayBounds(id));
+    areas
+        .into_iter()
+        .map(|area| {
             let display_id = spaces::display_for_rect(area.x, area.y, area.width, area.height);
             let fullscreen_space = display_is_fullscreen_space(&space_states, display_id.as_deref());
             DisplayInfo { area, fullscreen_space }
         })
+        .collect()
+}
+
+fn display_infos_without_spaces() -> Vec<DisplayInfo> {
+    active_displays()
+        .into_iter()
+        .map(|area| DisplayInfo { area, fullscreen_space: false })
         .collect()
 }
 
@@ -75,12 +89,12 @@ fn other_windows(own_pid: i64) -> Vec<WindowInfo> {
 
 pub fn front_window_of_others() -> Option<Area> {
     let windows = other_windows(i64::from(std::process::id()));
-    pick_front_window(&windows, &displays())
+    pick_front_window(&windows, &display_infos_without_spaces())
 }
 
 pub fn display_of_front_window() -> Option<Area> {
     let windows = other_windows(i64::from(std::process::id()));
-    display_of_front(&windows, &displays())
+    display_of_front(&windows, &display_infos_without_spaces())
 }
 
 pub fn fullscreen_display_in_front() -> Option<Area> {

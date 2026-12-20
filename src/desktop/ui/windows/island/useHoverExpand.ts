@@ -1,7 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { isIslandHeld, msSinceIslandRelease } from "./islandHold";
 import { listenIslandHover } from "./api";
-import { shouldDeferForActionZone, type PointerSample } from "./hoverActionZone";
+import {
+  ACTION_ZONE_RECHECK_MS,
+  advancePointerTrail,
+  EMPTY_POINTER_TRAIL,
+  hasActionZoneTargets,
+  resolveHoverExpandDelay,
+  shouldDeferForActionZone,
+  type PointerTrail,
+} from "./hoverActionZone";
 import type { IslandMode } from "./types";
 
 const RELEASE_GRACE_MS = 1000;
@@ -43,8 +51,8 @@ export function useHoverExpand({ expandOnHover, collapseOnLeave, openedByHover =
   const pressingRef = useRef(false);
   const bannerHoveredRef = useRef(bannerHovered);
   bannerHoveredRef.current = bannerHovered;
-  const prevPointerRef = useRef<PointerSample | null>(null);
-  const currPointerRef = useRef<PointerSample | null>(null);
+  const pointerTrailRef = useRef<PointerTrail>(EMPTY_POINTER_TRAIL);
+  const hoverEnteredAtRef = useRef<number | null>(null);
   const expandTimerRef = useRef<number | undefined>(undefined);
 
   useEffect(() => {
@@ -53,8 +61,14 @@ export function useHoverExpand({ expandOnHover, collapseOnLeave, openedByHover =
 
     void listenIslandHover((inside) => {
       isHoveringRef.current = inside;
-      if (inside && modeRef.current === "expanded") enteredRef.current = true;
-      if (!inside) armedRef.current = true;
+      if (inside) {
+        if (modeRef.current === "expanded") enteredRef.current = true;
+        else if (hoverEnteredAtRef.current === null) hoverEnteredAtRef.current = Date.now();
+      } else {
+        armedRef.current = true;
+        pointerTrailRef.current = EMPTY_POINTER_TRAIL;
+        hoverEnteredAtRef.current = null;
+      }
       setIsHovering(inside);
     })
       .then((nextUnlisten) => {
@@ -112,19 +126,25 @@ export function useHoverExpand({ expandOnHover, collapseOnLeave, openedByHover =
   }, [isTucked]);
 
   useEffect(() => {
-    if (!expandOnHover || !isHovering || mode !== "collapsed" || isTucked) {
-      prevPointerRef.current = null;
-      currPointerRef.current = null;
+    if (!expandOnHover || mode !== "collapsed" || isTucked) {
+      pointerTrailRef.current = EMPTY_POINTER_TRAIL;
+      hoverEnteredAtRef.current = null;
       return;
     }
-    const onMove = (event: PointerEvent) => {
-      const next: PointerSample = { x: event.clientX, y: event.clientY, at: Date.now() };
-      prevPointerRef.current = currPointerRef.current;
-      currPointerRef.current = next;
+    const onPointer = (event: PointerEvent) => {
+      pointerTrailRef.current = advancePointerTrail(pointerTrailRef.current, {
+        x: event.clientX,
+        y: event.clientY,
+        at: Date.now(),
+      });
     };
-    window.addEventListener("pointermove", onMove, { passive: true, capture: true });
-    return () => window.removeEventListener("pointermove", onMove, true);
-  }, [expandOnHover, isHovering, isTucked, mode]);
+    window.addEventListener("pointermove", onPointer, { passive: true, capture: true });
+    window.addEventListener("pointerover", onPointer, { passive: true, capture: true });
+    return () => {
+      window.removeEventListener("pointermove", onPointer, true);
+      window.removeEventListener("pointerover", onPointer, true);
+    };
+  }, [expandOnHover, isTucked, mode]);
 
   useEffect(() => {
     if (!expandOnHover || !isHovering || mode !== "collapsed" || isTucked || !armedRef.current) {
@@ -135,12 +155,19 @@ export function useHoverExpand({ expandOnHover, collapseOnLeave, openedByHover =
       return;
     }
 
+    const now = Date.now();
+    const enteredAt = hoverEnteredAtRef.current ?? now;
+    hoverEnteredAtRef.current = enteredAt;
+    const initialDelay = resolveHoverExpandDelay(delayMs, hasActionZoneTargets(document), now - enteredAt);
+
     const open = () => {
       if (
         bannerHoveredRef.current
-        || shouldDeferForActionZone(document, { prev: prevPointerRef.current, curr: currPointerRef.current }, Date.now())
+        || shouldDeferForActionZone(document, pointerTrailRef.current, Date.now(), {
+          hoverEnteredAt: hoverEnteredAtRef.current,
+        })
       ) {
-        expandTimerRef.current = window.setTimeout(open, Math.max(delayMs, 100));
+        expandTimerRef.current = window.setTimeout(open, Math.max(delayMs, ACTION_ZONE_RECHECK_MS));
         return;
       }
       armedRef.current = false;
@@ -148,7 +175,7 @@ export function useHoverExpand({ expandOnHover, collapseOnLeave, openedByHover =
       onExpand();
     };
 
-    expandTimerRef.current = window.setTimeout(open, delayMs);
+    expandTimerRef.current = window.setTimeout(open, initialDelay);
     return () => window.clearTimeout(expandTimerRef.current);
   }, [delayMs, expandOnHover, isHovering, isTucked, mode, onExpand, paused]);
 

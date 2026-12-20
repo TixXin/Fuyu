@@ -271,3 +271,27 @@ fn does_not_mangle_ordinary_prose_web_urls_or_relative_paths() {
         "check ~/doc when home is ~",
     );
 }
+
+#[test]
+fn includes_island_zorder_log_tail_in_summary_without_flagging_new_crash() {
+    let root = std::env::temp_dir().join(format!("fuyu-diag-zorder-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).unwrap();
+    let lines = (1..=7)
+        .map(|n| format!("2026-12-20 10:00:0{n}+08:00 v0.3.17 event=topmost-lost ex_style=0x00080080"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    fs::write(root.join("island-zorder.log"), format!("{lines}\n")).unwrap();
+
+    let summary = build_diagnostic_summary(&root, &sample_meta(None));
+    assert_eq!(summary.latest_crash_at_ms, None);
+    assert_eq!(summary.latest_log_file, None);
+    assert_eq!(panic_log::latest_crash_log(&root), None);
+    assert!(summary.log_files.contains(&"island-zorder.log".to_string()));
+    assert!(summary.markdown.contains("### island-zorder.log"));
+    assert!(!summary.markdown.contains("10:00:02"));
+    assert!(summary.markdown.contains("10:00:03"));
+    assert!(summary.markdown.contains("10:00:07"));
+
+    let _ = fs::remove_dir_all(&root);
+}

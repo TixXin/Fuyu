@@ -1,6 +1,6 @@
 import { readingValue, type Locale, type MonitorState } from "../protocol.ts";
-import { TEXT, formatBarRate, formatBytes, formatRate, formatShortBytes } from "../text.ts";
-import { THRESHOLDS, levelOf, type Level } from "./thresholds.ts";
+import { TEXT, formatBarRate, formatBytes, formatDiskBytes, formatRate, formatShortBytes, formatShortDiskBytes } from "../text.ts";
+import { THRESHOLDS, batteryLevel, levelOf, type Level } from "./thresholds.ts";
 
 export interface BarCell {
   key: string;
@@ -79,6 +79,33 @@ export function barCells(state: MonitorState, locale: Locale): BarCell[] {
       title: `${copy.download} ${formatRate(network.downBytesPerSec)} · ${copy.upload} ${formatRate(network.upBytesPerSec)}`,
       level: "normal",
       rates,
+    });
+  }
+  const disk = readingValue(sample.disk);
+  if (config.barDisk && features.disk && disk !== null) {
+    const usedPercent = disk.totalBytes > 0 ? ((disk.totalBytes - disk.freeBytes) / disk.totalBytes) * 100 : 0;
+    cells.push({
+      key: "disk",
+      value: formatShortDiskBytes(disk.freeBytes, sample.platform),
+      label: copy.barDiskShort,
+      title: copy.barDiskTitle(
+        disk.mount,
+        formatDiskBytes(disk.freeBytes, sample.platform),
+        formatDiskBytes(disk.totalBytes, sample.platform),
+      ),
+      level: levelOf(usedPercent, THRESHOLDS.disk),
+    });
+  }
+  const battery = readingValue(sample.battery);
+  if (config.barBattery && features.battery && battery !== null) {
+    const stateText = battery.charging ? copy.charging : battery.pluggedIn ? copy.pluggedIn : copy.onBattery;
+    const text = `${battery.charging ? "⚡" : ""}${Math.round(battery.percent)}%`;
+    cells.push({
+      key: "battery",
+      value: text,
+      label: copy.barBatteryShort,
+      title: `${copy.battery} ${text} · ${stateText}`,
+      level: batteryLevel(battery.percent, battery.charging),
     });
   }
   return cells;

@@ -12,6 +12,7 @@ import { ReaderLayout } from "./ReaderLayout";
 import { StacksLayout } from "./StacksLayout";
 import { TimelineLayout } from "./TimelineLayout";
 import "./MessageFeed.css";
+import "../MessagesOnyx.css";
 
 const LAYOUTS: Record<MessageLayout, ComponentType<FeedLayoutProps>> = {
   focus: FocusLayout,

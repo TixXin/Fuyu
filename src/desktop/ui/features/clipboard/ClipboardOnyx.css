@@ -1,0 +1,31 @@
+:root[data-skin="onyx"] .clipboard-page .clipboard-swatch {
+  box-shadow: inset 0 0 0 1px var(--onyx-card-line-hover);
+}
+
+:root[data-skin="onyx"] .clipboard-page .clipboard-island-tools {
+  --pop-fill: var(--onyx-popover);
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .clipboard-page .clipboard-panel__box {
+  background: var(--onyx-popover);
+  border: 1px solid var(--onyx-card-line);
+  border-radius: var(--onyx-radius-detail);
+  box-shadow: var(--onyx-rim-shadow);
+}
+
+:root[data-skin="onyx"] .clipboard-link-row__grip {
+  color: var(--onyx-text-3);
+}
+
+:root[data-skin="onyx"] .clipboard-link-row--dragging {
+  background: color-mix(in srgb, var(--color-accent) 14%, var(--onyx-card));
+  border-color: var(--color-accent);
+  box-shadow: none;
+}
+
+:root[data-skin="onyx"] .clipboard-popup__badge {
+  color: var(--onyx-text-2);
+  background: var(--onyx-chip);
+  border: 1px solid var(--onyx-detail-line);
+}

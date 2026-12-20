@@ -1,3 +1,4 @@
+mod dispatch;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -18,18 +19,20 @@ use windows::Win32::{
         Input::KeyboardAndMouse::{GetAsyncKeyState, VIRTUAL_KEY, VK_CONTROL, VK_MENU, VK_SHIFT},
         WindowsAndMessaging::{
             CallNextHookEx, DispatchMessageW, GetAncestor, GetMessageW, KillTimer, PeekMessageW,
-            PostThreadMessageW, SetTimer, SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx,
-            GA_ROOT, HC_ACTION, HHOOK, LLMHF_INJECTED, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE,
-            WH_MOUSE_LL, WM_APP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_QUIT, WM_TIMER, WM_USER,
+            PostThreadMessageW, SetTimer, SetWindowsHookExW, TranslateMessage,
+            UnhookWindowsHookEx, GA_ROOT, HC_ACTION, HHOOK, LLMHF_INJECTED, MSG, MSLLHOOKSTRUCT,
+            PM_NOREMOVE, WH_MOUSE_LL, WM_APP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_QUIT, WM_TIMER,
+            WM_USER,
         },
     },
 };
 
 use super::window;
+use dispatch::{ClickDispatcher, ClickHandler};
 pub use state::{ArmMode, PassiveClick};
 use state::{
-    ArmPlan, ClickDispatcher, ClickHandler, ClientHit, DisarmPlan, HookController, Modifiers,
-    MouseInput, MouseOutcome,
+    ArmPlan, ClientHit, DisarmPlan, DrainPollOutcome, HookController, Modifiers, MouseInput,
+    MouseOutcome, DRAIN_POLL_INTERVAL,
 };
 
 const DRAIN_MESSAGE: u32 = WM_APP + 0x74;
@@ -165,7 +168,9 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
                                 )
                             };
                         }
-                        MouseOutcome::PassThrough | MouseOutcome::SwallowDown => {}
+                        MouseOutcome::PassThrough
+                        | MouseOutcome::PassThroughQuit
+                        | MouseOutcome::SwallowDown => {}
                     }
                 }
             } else if message == WM_LBUTTONDOWN {
@@ -218,6 +223,16 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
                             };
                             match apply_mouse_input(generation, input) {
                                 MouseOutcome::SwallowDown => return LRESULT(1),
+                                MouseOutcome::PassThroughQuit => {
+                                    let _ = unsafe {
+                                        PostThreadMessageW(
+                                            GetCurrentThreadId(),
+                                            WM_QUIT,
+                                            WPARAM(0),
+                                            LPARAM(0),
+                                        )
+                                    };
+                                }
                                 MouseOutcome::PassThroughReinstall => {
                                     let _ = unsafe {
                                         PostThreadMessageW(
@@ -257,9 +272,16 @@ pub fn arm(
         *active = None;
     }
     let handler: ClickHandler = Arc::new(on_click);
+    let left_button_down = window::left_mouse_button_down();
     let plan = {
         let mut controller = CONTROLLER.lock().unwrap_or_else(PoisonError::into_inner);
-        let plan = controller.arm(target.0 as isize, mode, thread_alive, Instant::now());
+        let plan = controller.arm(
+            target.0 as isize,
+            mode,
+            thread_alive,
+            Instant::now(),
+            left_button_down,
+        );
         sync_mirrors(&controller);
         plan
     };
@@ -395,32 +417,24 @@ fn run_hook_thread(
         return;
     }
     let mut drain_timer: usize = 0;
+    let poll_ms = DRAIN_POLL_INTERVAL.as_millis().clamp(1, u32::MAX as u128) as u32;
     while unsafe { GetMessageW(&mut message, None, 0, 0) }.as_bool() {
         if message.hwnd.is_invalid() && message.message == DRAIN_MESSAGE {
-            if drain_timer != 0 {
-                let _ = unsafe { KillTimer(None, drain_timer) };
-                drain_timer = 0;
-            }
-            let remaining = {
-                let mut controller = CONTROLLER.lock().unwrap_or_else(PoisonError::into_inner);
-                if controller.check_timeout(generation, Instant::now()) {
-                    sync_mirrors(&controller);
-                    break;
-                }
-                controller.remaining_drain_timeout(generation, Instant::now())
-            };
-            match remaining {
-                Some(duration) => {
-                    let ms = duration.as_millis().clamp(1, u32::MAX as u128) as u32;
-                    drain_timer = unsafe { SetTimer(None, 0, ms, None) };
+            if drain_timer == 0 {
+                let (draining, same_gen) = {
+                    let controller = CONTROLLER.lock().unwrap_or_else(PoisonError::into_inner);
+                    (
+                        controller.is_draining(generation),
+                        controller.active_generation() == generation,
+                    )
+                };
+                if draining {
+                    drain_timer = unsafe { SetTimer(None, 0, poll_ms, None) };
                     if drain_timer == 0 {
                         break;
                     }
-                }
-                None => {
-                    if ACTIVE_GENERATION.load(Ordering::Acquire) != generation {
-                        break;
-                    }
+                } else if !same_gen {
+                    break;
                 }
             }
             continue;
@@ -437,31 +451,20 @@ fn run_hook_thread(
             && drain_timer != 0
             && message.wParam.0 == drain_timer
         {
-            let _ = unsafe { KillTimer(None, drain_timer) };
-            drain_timer = 0;
-            let (timed_out, remaining) = {
+            let left_button_down = window::left_mouse_button_down();
+            let outcome = {
                 let mut controller = CONTROLLER.lock().unwrap_or_else(PoisonError::into_inner);
-                if controller.check_timeout(generation, Instant::now()) {
-                    sync_mirrors(&controller);
-                    (true, None)
-                } else {
-                    (
-                        false,
-                        controller.remaining_drain_timeout(generation, Instant::now()),
-                    )
-                }
+                let outcome = controller.poll_drain(generation, Instant::now(), left_button_down);
+                sync_mirrors(&controller);
+                outcome
             };
-            if timed_out {
-                break;
-            }
-            if let Some(duration) = remaining {
-                let ms = duration.as_millis().clamp(1, u32::MAX as u128) as u32;
-                drain_timer = unsafe { SetTimer(None, 0, ms, None) };
-                if drain_timer == 0 {
-                    break;
+            match outcome {
+                DrainPollOutcome::KeepWaiting => {}
+                DrainPollOutcome::StopTimer => {
+                    let _ = unsafe { KillTimer(None, drain_timer) };
+                    drain_timer = 0;
                 }
-            } else if ACTIVE_GENERATION.load(Ordering::Acquire) != generation {
-                break;
+                DrainPollOutcome::QuitHook => break,
             }
             continue;
         }
@@ -469,7 +472,12 @@ fn run_hook_thread(
             let _ = unsafe { UnhookWindowsHookEx(hook) };
             match unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_proc), None, 0) } {
                 Ok(new_hook) => hook = new_hook,
-                Err(_) => return,
+                Err(_) => {
+                    if drain_timer != 0 {
+                        let _ = unsafe { KillTimer(None, drain_timer) };
+                    }
+                    return;
+                }
             }
             continue;
         }

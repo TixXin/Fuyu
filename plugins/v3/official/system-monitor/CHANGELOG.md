@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.4.0
+
+- 收起条可以显示系统盘剩余空间和电池电量：在设置里分别勾选「收起条显示系统盘剩余空间」「收起条显示电池电量」（均默认关）。系统盘剩余按各平台系统设置的口径计量（Windows 按二进制读取系统盘且不启动 PowerShell，macOS 按十进制读取系统卷可用空间、含可清除空间），剩不到 15% 变黄、不到 5% 变红；电量复用已有电池读数，低电量时变黄/变红，没有电池的台式机自动不显示。
+
+- The collapsed bar can now show system disk free space and battery level: tick "Show system disk free space on collapsed bar" and/or "Show battery level on collapsed bar" in settings (both off by default). Disk free space matches each OS's system settings (binary units on Windows without starting PowerShell; decimal units including purgeable space on macOS) and turns yellow below 15% free and red below 5%; battery reuses the existing reading, turns yellow/red when low while unplugged, and stays hidden on desktops without a battery.
+
 ## 1.3.2
 
 - 岛、侧边翼和设置窗口全关时停止采样，15 秒后退掉 Windows 的 PowerShell 采样助手（macOS 同步停止全部后台命令）；勾了「后台记录网速和 GPU 曲线」的照旧记录。重新打开显示时立刻同步出 CPU 与内存首帧，避免长时间空白。

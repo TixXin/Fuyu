@@ -149,6 +149,16 @@ export type AgentText = {
       host: (host: string) => string;
       windowOnly: string;
     };
+    onyx: {
+      states: Record<"thinking" | "working" | "waiting" | "completed" | "failed", string>;
+      progress: string;
+      openConversation: string;
+      command: string;
+      tokensShort: (size: string) => string;
+      sessionCount: (count: number) => string;
+      footerLabel: string;
+      stateCount: Record<"thinking" | "working" | "waiting" | "completed" | "failed", (count: number) => string>;
+    };
   };
   usage: {
     of: (name: string) => string;
@@ -191,6 +201,17 @@ export type AgentText = {
     tightest: string;
     reset: string;
     cost: (parts: { fiveHour: string; today: string; week: string }) => string;
+    overview: string;
+    overviewShort: string;
+    overviewOpen: string;
+    overviewBack: string;
+    overviewEmpty: string;
+    overviewSources: (count: number) => string;
+    accountBalance: string;
+    weeklyShort: string;
+    monthlyShort: string;
+    modelGroupGemini: string;
+    modelGroupThirdParty: string;
   };
   empty: {
     ago: (minutes: number) => string;
@@ -474,6 +495,28 @@ export const zhCN: AgentText = {
       windowOnly: "点击只切到窗口，需手动选会话",
     },
     toolCall: (tool) => `正在调用 ${tool}`,
+    onyx: {
+      states: {
+        thinking: "思考中",
+        working: "工作中",
+        waiting: "待确认",
+        completed: "已完成",
+        failed: "出错",
+      },
+      progress: "进度",
+      openConversation: "打开对话",
+      command: "命令",
+      tokensShort: (size) => `${size} tok`,
+      sessionCount: (count) => `${count} 个会话`,
+      footerLabel: "会话状态汇总",
+      stateCount: {
+        thinking: (count) => `${count} 思考`,
+        working: (count) => `${count} 工作`,
+        waiting: (count) => `${count} 等待`,
+        completed: (count) => `${count} 完成`,
+        failed: (count) => `${count} 出错`,
+      },
+    },
   },
   usage: {
     of: (name) => `${name} 用量`,
@@ -517,6 +560,17 @@ export const zhCN: AgentText = {
     tightest: "只看最紧的一项",
     reset: "重置时间",
     cost: ({ fiveHour, today, week }) => `估算花费：5 小时 ${fiveHour} · 今天 ${today} · 本周 ${week}`,
+    overview: "用量总览",
+    overviewShort: "总览",
+    overviewOpen: "打开用量总览",
+    overviewBack: "返回会话",
+    overviewEmpty: "当前没有可用的额度数据",
+    overviewSources: (count) => `${count} 个来源`,
+    accountBalance: "账户余额",
+    weeklyShort: "周",
+    monthlyShort: "月",
+    modelGroupGemini: "Gemini",
+    modelGroupThirdParty: "Claude/GPT",
   },
   empty: {
     ago: (minutes) => (minutes < 1 ? "刚刚" : minutes < 60 ? `${minutes} 分钟前` : minutes < 1440 ? `${Math.floor(minutes / 60)} 小时前` : `${Math.floor(minutes / 1440)} 天前`),
@@ -805,6 +859,28 @@ export const en: AgentText = {
       windowOnly: "Click focuses window only; pick session there",
     },
     toolCall: (tool) => `Calling ${tool}`,
+    onyx: {
+      states: {
+        thinking: "Thinking",
+        working: "Working",
+        waiting: "Waiting",
+        completed: "Completed",
+        failed: "Failed",
+      },
+      progress: "Progress",
+      openConversation: "Open conversation",
+      command: "Command",
+      tokensShort: (size) => `${size} tok`,
+      sessionCount: (count) => (count === 1 ? "1 session" : `${count} sessions`),
+      footerLabel: "Session status summary",
+      stateCount: {
+        thinking: (count) => `${count} Thinking`,
+        working: (count) => `${count} Working`,
+        waiting: (count) => `${count} Waiting`,
+        completed: (count) => `${count} Completed`,
+        failed: (count) => `${count} Failed`,
+      },
+    },
   },
   usage: {
     of: (name) => `${name} usage`,
@@ -847,6 +923,17 @@ export const en: AgentText = {
     tightest: "Only the tightest",
     reset: "Reset time",
     cost: ({ fiveHour, today, week }) => `Estimated spend: 5-hour ${fiveHour} · today ${today} · this week ${week}`,
+    overview: "Quota overview",
+    overviewShort: "Overview",
+    overviewOpen: "Open quota overview",
+    overviewBack: "Sessions",
+    overviewEmpty: "No quota data available",
+    overviewSources: (count) => (count === 1 ? "1 source" : `${count} sources`),
+    accountBalance: "Account balance",
+    weeklyShort: "Weekly",
+    monthlyShort: "Monthly",
+    modelGroupGemini: "Gemini",
+    modelGroupThirdParty: "Claude/GPT",
   },
   empty: {
     ago: (minutes) => (minutes < 1 ? "just now" : minutes < 60 ? `${minutes}m ago` : minutes < 1440 ? `${Math.floor(minutes / 60)}h ago` : `${Math.floor(minutes / 1440)}d ago`),

@@ -57,7 +57,7 @@ export type ServiceClient<S> = {
 
 /** What `provide` returns: send the service's events, or stop providing it. */
 export interface ServiceProvider<S> {
-  emit<K extends keyof EventsOf<S> & string>(event: K, data: EventsOf<S>[K]): boolean;
+  emit<K extends keyof EventsOf<S> & string>(event: K, data: EventsOf<S>[K], targetPlugin?: string): boolean;
   /** Called now and whenever anyone (a host plugin or a window) starts or stops listening, with the event names someone listens to. Returns a function that stops it. */
   onInterest(listener: (events: (keyof EventsOf<S> & string)[]) => void): () => void;
   dispose(): Promise<void>;
@@ -420,9 +420,13 @@ export type PluginWindowState = {
   title: string;
   kind: string;
   layer: "normal" | "desktop";
+  /** Stored logical width in Fuyu's logical display space; unaffected by OS DPI changes on Windows. */
   width: number;
+  /** Stored logical height in Fuyu's logical display space; unaffected by OS DPI changes on Windows. */
   height: number;
+  /** Logical X coordinate in Fuyu's stitched display space (`physical / scaleFactor` on single/uniform-scale setups and macOS). */
   x: number | null;
+  /** Logical Y coordinate in Fuyu's stitched display space (`physical / scaleFactor` on single/uniform-scale setups and macOS). */
   y: number | null;
   alwaysOnTop: boolean;
   clickThrough: boolean;

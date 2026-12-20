@@ -1,6 +1,7 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useTranslation } from "../../../i18n";
+import { useUiSkin } from "../../../lib/theme/useWindowSkin";
 import {
   effectClasses,
   SessionActivityStrip,
@@ -10,6 +11,7 @@ import {
   SessionProviderMark,
   SessionStatusSlot,
 } from "./SessionItemBits";
+import { OnyxFocusedSessionsView } from "./OnyxFocusedSessionsView";
 import { statusGroupOf, type StatusGroup } from "../statusGroups";
 import type { SessionViewItem, SessionViewProps } from "./types";
 
@@ -23,7 +25,13 @@ function statusSectionOf(item: SessionViewItem): StatusSection | null {
   return group === "done" ? null : group;
 }
 
-export function FocusedSessionsView({
+export function FocusedSessionsView(props: SessionViewProps) {
+  const skin = useUiSkin();
+  if (skin === "onyx") return <OnyxFocusedSessionsView {...props} />;
+  return <DefaultFocusedSessionsView {...props} />;
+}
+
+function DefaultFocusedSessionsView({
   items,
   byStatus = false,
   hostDisplay,

@@ -38,7 +38,10 @@ export function collapsedWidth({ lines, noticeText, appName, showTitle, widthExt
   const fit = (width: number) => fitWidth > 0
     ? alignCollapsedIslandWidth(Math.min(cap, width + fitWidth), viewportWidth, devicePixelRatio, widthExtra, cap)
     : alignCollapsedIslandWidth(Math.min(cap, width), viewportWidth, devicePixelRatio, widthExtra, Math.min(cap, MAX_COLLAPSED_ISLAND_WIDTH + widthExtra));
-  if (noticeText !== null) return fit(getNoticeIslandWidth(noticeText, sideWidth + NOTICE_EXTRA_WIDTH, widthExtra));
+  if (noticeText !== null) {
+    const noticeWidth = Math.min(cap, getNoticeIslandWidth(noticeText, sideWidth + NOTICE_EXTRA_WIDTH, widthExtra) + fitWidth);
+    return alignCollapsedIslandWidth(noticeWidth, viewportWidth, devicePixelRatio, widthExtra, cap);
+  }
   const line = measuredLine(lines);
   const text = line?.measure ?? (showTitle ? appName : "");
   if (text === "" && contentWidth > 0 && !peeking && !alerted && !overflowHeld && shownLine(lines) === null) {

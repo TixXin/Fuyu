@@ -6,6 +6,7 @@ pub mod capture_service;
 pub mod commands;
 pub mod computer_control;
 pub mod containment;
+pub mod desktop_widgets_grants;
 pub mod diagnostics;
 pub mod drag_service;
 pub mod host_log;

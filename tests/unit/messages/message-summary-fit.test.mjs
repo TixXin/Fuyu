@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { aggregateContributions } from "../../../src/desktop/ui/features/plugin-kernel/islandContributions.ts";
-import { heldOnHover, remainingAtHover } from "../../../src/desktop/ui/features/messages/island/heldPreview.ts";
+import {
+  EMPTY_HELD_PREVIEW_STATE,
+  heldOnHover,
+  hoverHeldPreviewState,
+  remainingAtHover,
+  syncHeldPreviewState,
+  touchHeldPreviewState,
+} from "../../../src/desktop/ui/features/messages/island/heldPreview.ts";
 import { BAR_HEIGHT, FIT_ROUNDS, fitGrow, INITIAL_FIT, MAX_GROWN_HEIGHT, stepFit, WRAP_ROUNDS } from "../../../src/desktop/ui/features/messages/island/summaryFit.ts";
 
 const fits = { deficit: 0, available: 300, chrome: 0, content: 0 };
@@ -82,4 +89,40 @@ test("leaving starts the countdown and coming back pauses it with what is left",
   assert.deepEqual([back.remaining, back.deadline], [1_800, null]);
   assert.equal(heldOnHover(back, true, 12_000), back);
   assert.equal(heldOnHover(null, false, 1), null);
+});
+
+test("syncHeldPreviewState keeps the preview continuously without a null frame when expiring during hover", () => {
+  const msg = { source: "wechat", title: "群聊", body: "超长消息内容", receivedAt: 1000 };
+  const shown = syncHeldPreviewState(EMPTY_HELD_PREVIEW_STATE, msg, true, 1_000);
+  assert.equal(shown.seen?.preview, msg);
+  assert.equal(shown.held, null);
+  assert.equal(syncHeldPreviewState(shown, { ...msg }, true, 1_500), shown);
+
+  const hovered = hoverHeldPreviewState(shown, true, 2_500);
+  const expired = syncHeldPreviewState(hovered, null, true, 6_000);
+  assert.equal(expired.held?.preview, msg);
+  assert.equal(expired.held?.remaining, 3_500);
+  assert.equal(expired.held?.deadline, null);
+  assert.equal(syncHeldPreviewState(expired, null, true, 6_100), expired);
+
+  const left = hoverHeldPreviewState(expired, false, 8_000);
+  assert.equal(left.held?.deadline, 11_500);
+  const reentered = hoverHeldPreviewState(left, true, 9_000);
+  assert.equal(reentered.held?.remaining, 2_500);
+  assert.equal(reentered.held?.deadline, null);
+
+  const cleared = syncHeldPreviewState(reentered, null, false, 9_500);
+  assert.equal(cleared.held, null);
+  assert.equal(cleared.seen, null);
+  assert.equal(cleared.hoverSince, null);
+});
+
+test("syncHeldPreviewState does not hold a preview the user already clicked to dismiss", () => {
+  const msg = { source: "qq", title: "小林", body: "你好", receivedAt: 2000 };
+  const shown = syncHeldPreviewState(EMPTY_HELD_PREVIEW_STATE, msg, true, 2_000);
+  const hovered = hoverHeldPreviewState(shown, true, 2_200);
+  const touched = touchHeldPreviewState(hovered);
+  const dismissed = syncHeldPreviewState(touched, null, true, 2_400);
+  assert.equal(dismissed.held, null);
+  assert.equal(dismissed.seen, null);
 });

@@ -153,6 +153,36 @@ async function start(window: SlotWindow, options?: PluginRuntimeOptions): Promis
     dormantPlaceholders?.sync(dormant, clients, loader.status());
     if (isIsland) islandClientsChanged();
   };
+  let lastReportedSlotOwners = "";
+  const syncDesktopWidgetSlotOwners = () => {
+    if (window !== "desktop" && window !== "island") return;
+    if (!connection || connection.state !== "open") return;
+    const owners: Record<string, string[]> = {};
+    for (const slotName of ["desktop.widget/v1", "island.widget/v1"]) {
+      const entries = registry.items(slotName) as readonly { id?: unknown; owner?: unknown; external?: unknown }[];
+      for (const item of entries) {
+        if (item.external !== true || typeof item.owner !== "string" || typeof item.id !== "string") continue;
+        const list = owners[item.owner] ?? (owners[item.owner] = []);
+        if (!list.includes(item.id)) list.push(item.id);
+      }
+    }
+    for (const list of Object.values(owners)) list.sort();
+    const serialized = JSON.stringify(owners);
+    if (serialized === lastReportedSlotOwners) return;
+    lastReportedSlotOwners = serialized;
+    void callHost("plugin.call", {
+      plugin: "desktop-widgets",
+      method: "syncSlotOwners",
+      params: { window, owners },
+    }).catch(() => undefined);
+  };
+  if (window === "desktop" || window === "island") {
+    registry.subscribe((changedSlot) => {
+      if (changedSlot === "desktop.widget/v1" || changedSlot === "island.widget/v1") {
+        syncDesktopWidgetSlotOwners();
+      }
+    });
+  }
   const setFilter = (next: ClientFilter | null) => {
     clientFilter = next;
     sync();
@@ -171,8 +201,12 @@ async function start(window: SlotWindow, options?: PluginRuntimeOptions): Promis
         waitingMonitor?.update(snapshot.plugins);
         updatePluginNames(snapshot.plugins);
       }
-      if (fresh) void services.resubscribe();
+      if (fresh) {
+        lastReportedSlotOwners = "";
+        void services.resubscribe();
+      }
       sync();
+      syncDesktopWidgetSlotOwners();
     },
     onEvent: (name, data) => {
       if (name === "plugin") bridge.deliver(data as PluginMessage);

@@ -71,6 +71,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
   let awake = false;
   let keepAwakeBlocked = false;
   let port: number | null = null;
+  let stopped = false;
 
   const endpoints = () => (port === null ? { lan: [], tailscale: [] } : localEndpoints(port));
   const start = config();
@@ -81,6 +82,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
   const activeRelayEndpoint = () => relayEndpointFor(options.rooms.active().room);
 
   const syncKeepAwake = () => {
+    if (stopped) return;
     const want = config().keepAwake && gateway.activeSessions().length > 0;
     if (!want && keepAwakeBlocked) {
       keepAwakeBlocked = false;
@@ -89,11 +91,11 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     if (want === awake) return;
     awake = want;
     void applyKeepAwake(services.system, want, (value) => {
-      if (value === keepAwakeBlocked) return;
+      if (stopped || value === keepAwakeBlocked) return;
       keepAwakeBlocked = value;
       options.changed();
     }).then((ok) => {
-      if (!ok) awake = !want;
+      if (!stopped && !ok) awake = !want;
     });
   };
 
@@ -157,6 +159,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     onDevicesChanged: (list) => options.saveDevices(list),
     onPairRequest: (request) => (config().lan && config().discoverable ? options.askToPair(request) : false),
     onSessionsChanged: () => {
+      if (stopped) return;
       const sessions = gateway.activeSessions();
       if (relayPool) relayPool.onSessionsChanged(sessions);
       else options.rooms.confirm(sessions);
@@ -207,6 +210,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
         accessCode: start.relayMode === "hosted" ? undefined : (options.accessCode ?? undefined),
         schedule: options.schedule,
         onStatus: (status) => {
+          if (stopped) return;
           relayStatus = status;
           options.changed();
         },
@@ -268,6 +272,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     keepAwakeBlocked: () => keepAwakeBlocked,
     onQuotaAlert: (listener) => usageMonitor.onQuotaAlert(listener),
     async stop() {
+      stopped = true;
       gateway.cancelPairing();
       syncQuotaPush(false);
       notifier.stop();

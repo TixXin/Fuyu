@@ -3,6 +3,8 @@ import { INTEGRATION_BRANCH, tryGit } from "./settings.mjs";
 const ARCHIVE_TASK_FILE = /^docs\/tasks\/0-archive\/[A-Z]\/[^/]+\.md$/;
 const ACTIVE_TASK_FILE = /^docs\/tasks\/[A-Z]\/[^/]+\.md$/;
 const DONE_STATUSES = new Set(["完成", "已完成"]);
+const FALSEY_KEEP_OPEN = new Set(["false", "0", "no"]);
+const WAIT_STATUS = /等(?:真机)?验[证收]|待用户确认/;
 
 export function parseTaskFrontmatter(text) {
   if (typeof text !== "string") return {};
@@ -35,30 +37,44 @@ export function isDoneStatus(status) {
   return typeof status === "string" && DONE_STATUSES.has(status.trim());
 }
 
-export function extractClosingIssuesFromChanges(changes, readAt) {
+export function isKeepOpenTask(fields) {
+  if (!fields || typeof fields !== "object") return false;
+  const keepOpen = String(fields["keep-open"] ?? "").trim();
+  if (keepOpen && !FALSEY_KEEP_OPEN.has(keepOpen.toLowerCase())) return true;
+  return typeof fields.status === "string" && WAIT_STATUS.test(fields.status.trim());
+}
+
+export function extractClosingIssuesFromChanges(changes, readAt, { keepOpen = [] } = {}) {
   const issues = new Set();
+  const kept = new Set(keepOpen.map(parseIssueNumber).filter((number) => number !== null));
   for (const { status, path: rawPath } of changes) {
     const file = rawPath.replaceAll("\\", "/");
     if (ARCHIVE_TASK_FILE.test(file)) {
       if (status !== "A") continue;
       const fields = parseTaskFrontmatter(readAt("head", file));
       const issue = parseIssueNumber(fields.issue);
-      if (issue !== null) issues.add(issue);
+      if (issue === null) continue;
+      if (isKeepOpenTask(fields)) kept.add(issue);
+      else issues.add(issue);
       continue;
     }
     if (ACTIVE_TASK_FILE.test(file)) {
       if (status !== "A" && status !== "M") continue;
       const headFields = parseTaskFrontmatter(readAt("head", file));
+      const issue = parseIssueNumber(headFields.issue);
+      if (issue !== null && isKeepOpenTask(headFields)) {
+        kept.add(issue);
+        continue;
+      }
       if (!isDoneStatus(headFields.status)) continue;
       if (status === "M") {
         const baseFields = parseTaskFrontmatter(readAt("base", file));
         if (isDoneStatus(baseFields.status)) continue;
       }
-      const issue = parseIssueNumber(headFields.issue);
       if (issue !== null) issues.add(issue);
     }
   }
-  return [...issues].sort((a, b) => a - b);
+  return [...issues].filter((issue) => !kept.has(issue)).sort((a, b) => a - b);
 }
 
 export function parseNameStatus(output) {
@@ -75,7 +91,7 @@ export function parseNameStatus(output) {
   return changes;
 }
 
-export function closingIssues(rev = "HEAD", base = `origin/${INTEGRATION_BRANCH}`, cwd = process.cwd()) {
+export function closingIssues(rev = "HEAD", base = `origin/${INTEGRATION_BRANCH}`, cwd = process.cwd(), options = {}) {
   const diff = tryGit(["-c", "core.quotepath=false", "diff", "--name-status", "--no-renames", `${base}...${rev}`], cwd);
   if (!diff.ok || !diff.out) return [];
   const changes = parseNameStatus(diff.out);
@@ -86,5 +102,5 @@ export function closingIssues(rev = "HEAD", base = `origin/${INTEGRATION_BRANCH}
     const ref = side === "base" ? baseRef : rev;
     const shown = tryGit(["show", `${ref}:${file}`], cwd);
     return shown.ok ? shown.out : null;
-  });
+  }, options);
 }

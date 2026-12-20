@@ -73,6 +73,14 @@ import { timersV1 } from "./services/timers.mjs";
 import { todosV1 } from "./services/todos.mjs";
 import { translatorV1 } from "./services/translator.mjs";
 import { NOTIFICATION_MAX_ACTIONS, notificationsV1 } from "./services/notifications.mjs";
+import {
+  DESKTOP_WIDGET_ANCHORS,
+  DESKTOP_WIDGET_CHANGE_KINDS,
+  DESKTOP_WIDGET_CHROMES,
+  DESKTOP_WIDGET_SIZES,
+  DESKTOP_WIDGETS_MAX_PER_PLUGIN,
+  fuyuDesktopWidgetsV1,
+} from "./services/desktopWidgets.mjs";
 import { SELECTION_MAX_LENGTH, SELECTION_SOURCES, selectionV1 } from "./services/selection.mjs";
 import { SNAP_LAYOUTS, WINDOWS_MANAGE_SCOPES, WINDOWS_MANAGE_WRITE_METHODS, windowsManageV1 } from "./services/windowsManage.mjs";
 
@@ -178,6 +186,12 @@ export {
   translatorV1,
   notificationsV1,
   NOTIFICATION_MAX_ACTIONS,
+  fuyuDesktopWidgetsV1,
+  DESKTOP_WIDGETS_MAX_PER_PLUGIN,
+  DESKTOP_WIDGET_SIZES,
+  DESKTOP_WIDGET_CHROMES,
+  DESKTOP_WIDGET_ANCHORS,
+  DESKTOP_WIDGET_CHANGE_KINDS,
   selectionV1,
   SELECTION_MAX_LENGTH,
   SELECTION_SOURCES,

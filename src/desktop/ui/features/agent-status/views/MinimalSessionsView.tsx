@@ -1,6 +1,8 @@
 import { useState, type CSSProperties } from "react";
 import { useTranslation } from "../../../i18n";
+import { useUiSkin } from "../../../lib/theme/useWindowSkin";
 import { statusGroupOf, type StatusGroup } from "../statusGroups";
+import { onyxCardState } from "./onyxSessionState";
 import {
   effectClasses,
   SessionActivityStrip,
@@ -12,6 +14,7 @@ import {
 } from "./SessionItemBits";
 import type { SessionViewGroup, SessionViewItem, SessionViewProps } from "./types";
 import "./MinimalSessionsView.css";
+import "./OnyxViews.css";
 
 type MinimalFilter = "all" | "need" | "run" | "done";
 type StatusSection = Exclude<StatusGroup, "done">;
@@ -61,6 +64,7 @@ export function MinimalSessionsView({
   onContextMenu,
 }: SessionViewProps) {
   const t = useTranslation();
+  const onyx = useUiSkin() === "onyx";
   const text = t.agent.sessions;
   const viewText = text.views;
   const [filter, setFilter] = useState<MinimalFilter>("all");
@@ -89,6 +93,7 @@ export function MinimalSessionsView({
     const button = (
       <button
         type="button"
+        data-onyx-state={onyx ? onyxCardState(item.session, item.light) : undefined}
         className={`agent-session agent-minimal__row${item.active ? " agent-minimal__row--active" : " agent-minimal__row--done"} agent-session--${item.session.phase} ${effectClasses(item, "off", false)}`}
         onClick={item.onOpen}
       >

@@ -4,8 +4,8 @@ import {
   getDesktopWidgetFrame,
   listenDesktopWidgetsFrame,
   setDesktopWidgetFrame,
-} from "../../features/desktop-widgets/api";
-import { resolveResizeStageOffset } from "../../features/desktop-widgets/dragCoords";
+} from "./api";
+import { resolveResizeStageOffset } from "./dragCoords";
 import {
   CANVAS_SHRINK_DELAY_MS,
   parseCanvasFrameState,
@@ -13,7 +13,7 @@ import {
   sameCanvasFrame,
   type CanvasFrame,
   type CanvasFrameState,
-} from "../../features/desktop-widgets/frame";
+} from "./canvasFrame";
 import type { DesktopWidgetRect } from "../../features/desktop-widgets/types";
 
 function initialState(): CanvasFrameState {

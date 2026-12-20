@@ -239,7 +239,7 @@ export class Services {
     if (!provider) {
       const waking = options?.woken ? null : this.activate?.(name);
       if (waking) return waking.then(() => this.invoke(name, method, params, caller, { ...options, woken: true }));
-      if (this.remote) return this.remote.remoteService(name, method, params, caller, options);
+      if (this.remote) return (this.onUse?.(caller.plugin, name, method, { remote: true }), this.remote.remoteService(name, method, params, caller, options));
       return Promise.reject(serviceError("not-ready", `the service ${name} has no provider right now`, { service: name }));
     }
     if (!declared(provider.definition.methods, method)) return Promise.reject(serviceError("no-method", `${name} declares no method ${String(method)}`, { service: name }));

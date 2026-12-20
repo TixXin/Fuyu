@@ -15,8 +15,10 @@ import { TodoIslandNotes } from "./TodoIslandNotes";
 import { TodoIslandTasks } from "./TodoIslandTasks";
 import { TodoNoteImages } from "./TodoNoteImages";
 import "../../../components/list/IslandList.css";
+import "../../../components/list/IslandListOnyx.css";
 import "./TodoIslandPage.css";
 import "./TodoIslandRow.css";
+import "./TodoIslandOnyx.css";
 
 export function TodoIslandPage(props: TodoPageProps) {
   const t = useTranslation();

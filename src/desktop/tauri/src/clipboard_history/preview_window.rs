@@ -258,7 +258,11 @@ fn show_without_focus(window: &WebviewWindow) -> Result<(), String> {
 #[cfg(windows)]
 fn hide_now(window: &WebviewWindow) {
     if let Ok(hwnd) = window.hwnd() {
-        crate::win32::window::hide_window(hwnd);
+        if crate::win32::window::foreground_belongs_to(hwnd) {
+            crate::win32::window::hide_window(hwnd);
+        } else {
+            crate::win32::window::hide_without_activating(hwnd);
+        }
     }
 }
 

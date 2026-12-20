@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, type Dispatch, type SetStateAction } from "react";
-import { openDesktopWidgetIslandPage } from "../../features/desktop-widgets/api";
+import { openDesktopWidgetIslandPage } from "./api";
 import type { IslandHost } from "../../features/plugin-kernel/islandHost";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
 import { defineSlot } from "../../features/plugin-kernel/slots";

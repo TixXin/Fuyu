@@ -23,6 +23,7 @@ export type EmptyStateProps = {
   headerAction?: ReactNode;
   onSettingsChange?: (patch: Partial<AgentSettingValues>) => void;
   onOpenConnect?: () => void;
+  onOpenUsageOverview?: () => void;
 };
 
 const ZZ = [0, 1, 2];
@@ -61,7 +62,7 @@ function Minimal() {
   );
 }
 
-export function AgentEmptyState({ style, sessions, sessionHours, showUsage, usages, usageView, headerAction, onSettingsChange, onOpenConnect }: EmptyStateProps) {
+export function AgentEmptyState({ style, sessions, sessionHours, showUsage, usages, usageView, headerAction, onSettingsChange, onOpenConnect, onOpenUsageOverview }: EmptyStateProps) {
   const percentLines = showUsage && style === "quota" ? usageLines(usages ?? EMPTY_USAGES, usageView).flatMap((line) => (line.usage ? [{ source: line.source, usage: line.usage }] : [])) : [];
   const quotaLines: { source: AgentUsageSource; usage: AgentUsage }[] = percentLines.length > 2 ? percentLines.map((line) => ({ ...line, usage: shownUsage(line.usage, { hidden: [], tightest: true }) })) : percentLines;
   const onViewChange: UsageViewChange | undefined = onSettingsChange;
@@ -70,7 +71,7 @@ export function AgentEmptyState({ style, sessions, sessionHours, showUsage, usag
 
   return (
     <>
-      {showUsage && <AgentUsageBar usages={usages} view={usageView} onViewChange={onViewChange} />}
+      {showUsage && <AgentUsageBar usages={usages} view={usageView} onViewChange={onViewChange} onOpenOverview={onOpenUsageOverview} />}
       {actionBar}
       {style === "standby" ? <EmptyStandby sessions={sessions} onConnect={onOpenConnect} />
         : style === "recent" ? <EmptyRecent sessions={sessions} hours={sessionHours} onSettingsChange={onSettingsChange} />

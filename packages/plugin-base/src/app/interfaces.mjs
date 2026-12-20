@@ -53,6 +53,7 @@ export const APP_INTERFACES = Object.freeze({
   "todos/v1": entry("service", BASE),
   "translator/v1": entry("service", BASE),
   "notifications/v1": entry("service", "0.3.17-beta.6", { experimental: true }),
+  "fuyu.desktop-widgets/v1": entry("service", "0.3.18-beta.3", { experimental: true }),
   "selection/v1": entry("service", "0.3.17-beta.6", { experimental: true }),
   "windows.manage/v1": entry("service", "0.3.17-beta.6", { experimental: true }),
   "island.page/v1": entry("slot", BASE),

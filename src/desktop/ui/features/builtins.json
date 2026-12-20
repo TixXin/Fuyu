@@ -29,7 +29,7 @@
     { "id": "text-actions", "kind": "builtin", "guarded": true, "defaultOff": true, "root": "text-actions", "host": "host/index.mjs", "background": [], "provides": ["text-actions/v1"] },
     { "id": "actions", "kind": "builtin", "root": "actions", "host": "host/index.mjs", "background": [], "provides": ["actions/v1"] },
     { "id": "theme-market", "kind": "builtin", "root": "theme-market", "host": "host/index.mjs", "background": [], "provides": ["appearance/v1"] },
-    { "id": "desktop-widgets", "kind": "builtin", "root": "desktop-widgets", "host": "host/index.mjs", "background": ["windows"] },
+    { "id": "desktop-widgets", "kind": "builtin", "root": "desktop-widgets", "host": "host/index.mjs", "background": ["windows"], "provides": ["fuyu.desktop-widgets/v1"] },
     { "id": "daily-widgets", "kind": "builtin", "root": "daily-widgets", "host": "host/index.mjs", "background": [] },
     { "id": "system-widgets", "kind": "builtin", "root": "system-widgets", "host": "host/index.mjs", "background": [] },
     { "id": "peripheral-battery", "kind": "builtin", "root": "peripheral-battery", "host": "host/index.mjs", "background": ["watcher"] },

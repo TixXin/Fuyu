@@ -48,7 +48,7 @@ function AgentsPage({ settings, onOpenSettings }: AgentsPageProps) {
   const sessions = agentShell.use().sessions;
   if (!agents) return null;
   const usageView = { hidden: settings.agentUsageHidden, tightest: settings.agentUsageTightest, reset: settings.agentUsageReset, style: settings.agentUsageStyle, show: settings.agentUsageShow, layout: settings.agentUsageLayout, ringStyle: settings.agentUsageRingStyle, agentsOff: settings.agentHiddenProviders, onChange };
-  const empty = (headerAction?: ReactNode) => (
+  const empty = (headerAction?: ReactNode, onOpenUsageOverview?: () => void) => (
     <AgentEmptyState
       style={settings.agentEmptyStyle}
       sessions={sessions}
@@ -59,6 +59,7 @@ function AgentsPage({ settings, onOpenSettings }: AgentsPageProps) {
       headerAction={headerAction}
       onSettingsChange={onChange}
       onOpenConnect={() => onOpenSettings("agentConnect")}
+      onOpenUsageOverview={onOpenUsageOverview}
     />
   );
   return <SessionLightStyleContext.Provider value={settings.agentLightStyle}><AgentSessionsPanel usageView={usageView} empty={empty} sessions={agents.sessions} view={settings.agentSessionView} sort={settings.agentSessionSort} group={settings.agentSessionGroup} archiveMotion={settings.agentArchiveMotion} cardEffects={settings.agentCardEffects} hostDisplay={settings.agentHostDisplay} showElapsed={settings.agentShowElapsed} showModel={settings.agentShowModel} showActivity={settings.agentShowActivity} expandChildren={settings.agentExpandChildren} hideFinished={settings.agentHideFinished} onArrangeChange={onChange} unseen={agents.unseen} removal={agents.removal} reveal={agents.alerted} stack={agents.alertedStack} recentNotices={agents.recentNotices} onRecallRecent={agents.recallRecent} onDismissRecent={agents.dismissRecent} onClearRecent={agents.clearRecent} stackMode={settings.agentNoticeStack} notch={settings.agentNoticeNotch} onOpenAgentPage={agents.alerted?.openAgentPage} showUsage={settings.agentShowUsage} usages={agents.usages} officialResetFeed={agents.officialResetFeed} approvals={agents.approvals} notice={noticeOptionsOf(settings)} /></SessionLightStyleContext.Provider>;

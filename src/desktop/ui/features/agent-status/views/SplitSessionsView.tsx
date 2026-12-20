@@ -2,13 +2,16 @@ import { useRef, useState } from "react";
 import { AppWindow, Archive, ArrowLeft, Copy, FolderOpen } from "lucide-react";
 import { useTranslation } from "../../../i18n";
 import { isVisibleBackControl, useIslandBack } from "../../../lib/island-back/useIslandBack";
+import { useUiSkin } from "../../../lib/theme/useWindowSkin";
 import { AgentContextMeter } from "../AgentContextMeter";
 import { AgentProviderIcon } from "../AgentProviderIcon";
 import { listedSubagents } from "../AgentSubagents";
 import { getAgentProviderLabel } from "../status";
+import { onyxCardState } from "./onyxSessionState";
 import { effectClasses, SessionProviderMark, SessionStatusSlot } from "./SessionItemBits";
 import type { SessionViewItem, SessionViewProps } from "./types";
 import "./SplitSessionsView.css";
+import "./OnyxViews.css";
 
 export function SplitSessionsView({
   items,
@@ -24,6 +27,7 @@ export function SplitSessionsView({
   onContextMenu,
 }: SessionViewProps) {
   const t = useTranslation();
+  const onyx = useUiSkin() === "onyx";
   const text = t.agent.sessions;
   const viewText = text.views;
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -48,6 +52,7 @@ export function SplitSessionsView({
         <button
           type="button"
           aria-current={isSelected ? "true" : undefined}
+          data-onyx-state={onyx ? onyxCardState(item.session, item.light) : undefined}
           className={`agent-session agent-split__item agent-session--${item.session.phase}${isSelected ? " agent-split__item--selected" : ""} ${effectClasses(item, "off", false)}`}
           onFocus={() => setSelectedKey(item.key)}
           onClick={() => {
@@ -122,7 +127,12 @@ export function SplitSessionsView({
                 <span>{cwdText}</span>
               </span>
             ) : <span />}
-            <span className={`agent-split__badge agent-split__badge--${selected.light}`}>{selected.phaseLabel}</span>
+            <span
+              data-onyx-state={onyx ? onyxCardState(selected.session, selected.light) : undefined}
+              className={`agent-split__badge agent-split__badge--${selected.light}`}
+            >
+              {selected.phaseLabel}
+            </span>
           </div>
           <h3 className="agent-split__d-title">{selected.title}</h3>
           <div className="agent-split__chips">

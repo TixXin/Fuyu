@@ -4,7 +4,12 @@ use std::{
 };
 
 use super::{
-    coords::{plan_window_bounds_update, DisplaySpace, PhysicalBounds, PhysicalMonitor},
+    coords::{
+        classify_window_resize, logical_size_from_physical, physical_size_for_scale,
+        plan_window_bounds_for_scale, plan_window_bounds_update, plan_window_move_preserving_size,
+        resolve_resized_logical_size, DisplaySpace, ExpectedPhysicalSizes, PhysicalBounds,
+        PhysicalMonitor,
+    },
     hit_test::{resolve_window_position, DisplayWorkArea, InteractiveRect, MAX_INTERACTIVE_RECTS},
     window_url, window_url_with_options, ControlRequest, CreateWindow, PluginWindowOpenSpec,
     WindowDriver, WindowManager, WindowPatch, MAX_PER_PLUGIN, MAX_TOTAL,
@@ -599,10 +604,29 @@ fn mixed_dpi_100_primary_with_150_right_secondary_keeps_drag_continuous_without_
     assert!(after_edge.0 > before_edge.0);
     assert!((after_edge.0 - before_edge.0) < 3.0);
 
-    let entering_secondary = plan_window_bounds_update(
+    let entering_secondary_step1 = plan_window_bounds_update(
         &space,
         PhysicalBounds { x: 1800, y: 100, width: 320, height: 200 },
         1.0,
+        Some((1950.0, 100.0)),
+        None,
+        (320.0, 200.0),
+    )
+    .unwrap();
+    assert_eq!(
+        entering_secondary_step1,
+        PhysicalBounds {
+            x: 1920 + ((30.0f64) * 1.5).round() as i32,
+            y: 150,
+            width: 320,
+            height: 200,
+        }
+    );
+
+    let entering_secondary = plan_window_bounds_update(
+        &space,
+        entering_secondary_step1,
+        1.5,
         Some((1950.0, 100.0)),
         None,
         (320.0, 200.0),
@@ -634,7 +658,7 @@ fn mixed_dpi_100_primary_with_150_right_secondary_keeps_drag_continuous_without_
     let back_to_primary = plan_window_bounds_update(
         &space,
         moved_in_secondary,
-        1.5,
+        1.0,
         Some((1500.0, 100.0)),
         None,
         (320.0, 200.0),
@@ -713,11 +737,718 @@ fn mixed_dpi_left_and_top_negative_origin_secondaries_round_trip_and_drag_smooth
     let cross_to_top = plan_window_bounds_update(
         &top_space,
         PhysicalBounds { x: 450, y: 150, width: 480, height: 300 },
-        1.5,
+        1.0,
         Some((top_areas[1].bounds_x + 100.0, -400.0)),
         None,
         (320.0, 200.0),
     )
     .unwrap();
     assert_eq!(cross_to_top, PhysicalBounds { x: 420, y: -400, width: 320, height: 200 });
+    assert_eq!(
+        plan_window_bounds_for_scale(&top_space, (top_areas[1].bounds_x + 100.0, -400.0), (320.0, 200.0), 1.5),
+        PhysicalBounds { x: 420, y: -400, width: 480, height: 300 }
+    );
+}
+
+fn monitor_scale_for_phys_rect(monitors: &[PhysicalMonitor], rect: PhysicalBounds) -> f64 {
+    let r_left = i64::from(rect.x);
+    let r_top = i64::from(rect.y);
+    let r_right = r_left + i64::from(rect.width.max(1));
+    let r_bottom = r_top + i64::from(rect.height.max(1));
+    let mut best_area = 0i64;
+    let mut best_scale = None;
+    for m in monitors {
+        let m_left = i64::from(m.bounds.0);
+        let m_top = i64::from(m.bounds.1);
+        let m_right = m_left + i64::from(m.bounds.2.max(1));
+        let m_bottom = m_top + i64::from(m.bounds.3.max(1));
+        let ox = (r_right.min(m_right) - r_left.max(m_left)).max(0);
+        let oy = (r_bottom.min(m_bottom) - r_top.max(m_top)).max(0);
+        let area = ox * oy;
+        if area > best_area {
+            best_area = area;
+            best_scale = Some(m.scale);
+        }
+    }
+    best_scale.unwrap_or_else(|| {
+        let space = DisplaySpace::from_monitors(monitors);
+        space.scale_at_physical(
+            f64::from(rect.x) + f64::from(rect.width) * 0.5,
+            f64::from(rect.y) + f64::from(rect.height) * 0.5,
+        )
+    })
+}
+
+fn assert_displays_non_overlapping(space: &DisplaySpace) {
+    let displays = space.displays();
+    for i in 0..displays.len() {
+        for j in (i + 1)..displays.len() {
+            let a = &displays[i];
+            let b = &displays[j];
+            let ox = (a.logical_x + a.logical_width).min(b.logical_x + b.logical_width)
+                - a.logical_x.max(b.logical_x);
+            let oy = (a.logical_y + a.logical_height).min(b.logical_y + b.logical_height)
+                - a.logical_y.max(b.logical_y);
+            assert!(
+                ox <= 1e-6 || oy <= 1e-6,
+                "displays {} and {} overlap: ox={ox}, oy={oy}, a=({}, {}, {}, {}), b=({}, {}, {}, {})",
+                a.id,
+                b.id,
+                a.logical_x,
+                a.logical_y,
+                a.logical_width,
+                a.logical_height,
+                b.logical_x,
+                b.logical_y,
+                b.logical_width,
+                b.logical_height,
+            );
+        }
+    }
+}
+
+struct CrossSeamLayout {
+    name: &'static str,
+    monitors: Vec<PhysicalMonitor>,
+    horizontal: bool,
+    start: f64,
+    end: f64,
+    fixed_other: f64,
+}
+
+#[test]
+fn mixed_dpi_cross_seam_drag_ten_round_trips_keeps_logical_size_and_monotonic_coords() {
+    let layouts = vec![
+        CrossSeamLayout {
+            name: "primary-150-right-100",
+            monitors: vec![
+                phys_mon("p150", true, (0, 0, 2560, 1600), (0, 0, 2560, 1540), 1.5),
+                phys_mon("r100", false, (2560, 0, 1920, 1080), (2560, 0, 1920, 1040), 1.0),
+            ],
+            horizontal: true,
+            start: 1200.0,
+            end: 2100.0,
+            fixed_other: 120.0,
+        },
+        CrossSeamLayout {
+            name: "primary-100-right-150",
+            monitors: vec![
+                phys_mon("p100", true, (0, 0, 1920, 1080), (0, 0, 1920, 1040), 1.0),
+                phys_mon("r150", false, (1920, 0, 2560, 1600), (1920, 0, 2560, 1540), 1.5),
+            ],
+            horizontal: true,
+            start: 1400.0,
+            end: 2300.0,
+            fixed_other: 120.0,
+        },
+        CrossSeamLayout {
+            name: "left-150-primary-100",
+            monitors: vec![
+                phys_mon("p100", true, (0, 0, 1920, 1080), (0, 0, 1920, 1040), 1.0),
+                phys_mon("l150", false, (-2560, 0, 2560, 1600), (-2560, 0, 2560, 1540), 1.5),
+            ],
+            horizontal: true,
+            start: -500.0,
+            end: 400.0,
+            fixed_other: 120.0,
+        },
+        CrossSeamLayout {
+            name: "top-150-primary-100",
+            monitors: vec![
+                phys_mon("p100", true, (0, 0, 1920, 1080), (0, 0, 1920, 1040), 1.0),
+                phys_mon("t150", false, (0, -1600, 2560, 1600), (0, -1600, 2560, 1540), 1.5),
+            ],
+            horizontal: false,
+            start: -400.0,
+            end: 300.0,
+            fixed_other: 200.0,
+        },
+    ];
+
+    let initial_size = (400.0, 240.0);
+    let step = 8.0;
+
+    for resizable in [false, true] {
+        for layout in &layouts {
+            let name = layout.name;
+            let monitors = &layout.monitors;
+            let horizontal = layout.horizontal;
+            let start = layout.start;
+            let end = layout.end;
+            let fixed_other = layout.fixed_other;
+            let space = DisplaySpace::from_monitors(monitors);
+            let init_pos = if horizontal { (start, fixed_other) } else { (fixed_other, start) };
+            let (ix, iy, init_scale) = space.logical_to_physical(init_pos.0, init_pos.1);
+            let mut phys = PhysicalBounds {
+                x: ix,
+                y: iy,
+                width: physical_size_for_scale(initial_size, init_scale).0,
+                height: physical_size_for_scale(initial_size, init_scale).1,
+            };
+            let mut window_scale = monitor_scale_for_phys_rect(monitors, phys);
+            let mut stored_logical_size = initial_size;
+
+            let apply_step = |phys: &mut PhysicalBounds,
+                              window_scale: &mut f64,
+                              stored: &mut (f64, f64),
+                              target: PhysicalBounds,
+                              programmatic: bool| {
+                let next_scale = monitor_scale_for_phys_rect(monitors, target);
+                let old_size = (phys.width, phys.height);
+                let dpi_changed = (next_scale - *window_scale).abs() > 1e-6;
+                if dpi_changed {
+                    let ratio = next_scale / *window_scale;
+                    *window_scale = next_scale;
+                    *phys = PhysicalBounds {
+                        x: target.x,
+                        y: target.y,
+                        width: (f64::from(target.width) * ratio).round().max(1.0) as u32,
+                        height: (f64::from(target.height) * ratio).round().max(1.0) as u32,
+                    };
+                    if let Some(updated) = resolve_resized_logical_size(
+                        resizable,
+                        programmatic || dpi_changed,
+                        *stored,
+                        phys.width,
+                        phys.height,
+                        *window_scale,
+                    ) {
+                        *stored = updated;
+                    }
+                } else {
+                    *phys = target;
+                    if (phys.width, phys.height) != old_size {
+                        if let Some(updated) = resolve_resized_logical_size(
+                            resizable,
+                            programmatic,
+                            *stored,
+                            phys.width,
+                            phys.height,
+                            *window_scale,
+                        ) {
+                            *stored = updated;
+                        }
+                    }
+                }
+            };
+
+            for round in 0..10 {
+                for forward in [true, false] {
+                    let mut prev_axis: Option<f64> = None;
+                    let steps = ((end - start) / step).round() as i32;
+                    for s in 0..=steps {
+                        let axis = if forward {
+                            start + f64::from(s) * step
+                        } else {
+                            end - f64::from(s) * step
+                        };
+                        let next_pos = if horizontal { (axis, fixed_other) } else { (fixed_other, axis) };
+                        let planned_1 = plan_window_bounds_update(
+                            &space,
+                            phys,
+                            window_scale,
+                            Some(next_pos),
+                            None,
+                            stored_logical_size,
+                        )
+                        .unwrap();
+                        apply_step(&mut phys, &mut window_scale, &mut stored_logical_size, planned_1, true);
+
+                        let planned_2 = plan_window_bounds_update(
+                            &space,
+                            phys,
+                            window_scale,
+                            Some(next_pos),
+                            None,
+                            stored_logical_size,
+                        )
+                        .unwrap();
+                        if phys != planned_2 {
+                            apply_step(&mut phys, &mut window_scale, &mut stored_logical_size, planned_2, true);
+                        }
+
+                        assert!(
+                            (stored_logical_size.0 - initial_size.0).abs() < 1e-6
+                                && (stored_logical_size.1 - initial_size.1).abs() < 1e-6,
+                            "{name} resizable={resizable} round {round} forward={forward} axis={axis}: logical size drifted to {stored_logical_size:?}"
+                        );
+                        let expected_phys = physical_size_for_scale(initial_size, window_scale);
+                        assert_eq!(
+                            (phys.width, phys.height),
+                            expected_phys,
+                            "{name} resizable={resizable} round {round} forward={forward} axis={axis}: physical size mismatch at scale {window_scale}"
+                        );
+
+                        let reported = space.physical_to_logical(f64::from(phys.x), f64::from(phys.y));
+                        let reported_axis = if horizontal { reported.0 } else { reported.1 };
+                        if let Some(prev) = prev_axis {
+                            if forward {
+                                assert!(
+                                    reported_axis >= prev - 1e-6 && reported_axis - prev <= step + 2.0,
+                                    "{name} resizable={resizable} round {round} forward jump: {prev} -> {reported_axis}"
+                                );
+                            } else {
+                                assert!(
+                                    reported_axis <= prev + 1e-6 && prev - reported_axis <= step + 2.0,
+                                    "{name} resizable={resizable} round {round} backward jump: {prev} -> {reported_axis}"
+                                );
+                            }
+                        }
+                        prev_axis = Some(reported_axis);
+                    }
+                }
+            }
+        }
+    }
+
+    assert_eq!(resolve_resized_logical_size(false, false, (400.0, 240.0), 500, 300, 1.5), None);
+    assert_eq!(resolve_resized_logical_size(true, true, (400.0, 240.0), 500, 300, 1.5), None);
+    assert_eq!(resolve_resized_logical_size(true, false, (400.0, 240.0), 600, 360, 1.5), None);
+    assert_eq!(resolve_resized_logical_size(true, false, (400.0, 240.0), 601, 359, 1.5), None);
+    let user_resized = resolve_resized_logical_size(true, false, (400.0, 240.0), 750, 450, 1.5).unwrap();
+    assert_eq!(user_resized, logical_size_from_physical(750, 450, 1.5));
+    assert!((user_resized.0 - 500.0).abs() < 1e-9 && (user_resized.1 - 300.0).abs() < 1e-9);
+}
+
+#[test]
+fn three_and_four_mixed_dpi_displays_never_overlap_and_round_trip_without_drift() {
+    let cases: Vec<(&str, Vec<PhysicalMonitor>)> = vec![
+        (
+            "three-in-row-left-primary",
+            vec![
+                phys_mon("a-100", true, (0, 0, 1920, 1080), (0, 0, 1920, 1040), 1.0),
+                phys_mon("b-150", false, (1920, 0, 2560, 1600), (1920, 0, 2560, 1540), 1.5),
+                phys_mon("c-200", false, (4480, 0, 3840, 2160), (4480, 0, 3840, 2080), 2.0),
+            ],
+        ),
+        (
+            "three-in-row-center-primary",
+            vec![
+                phys_mon("left-100", false, (-1920, 0, 1920, 1080), (-1920, 0, 1920, 1040), 1.0),
+                phys_mon("center-150", true, (0, 0, 2560, 1600), (0, 0, 2560, 1540), 1.5),
+                phys_mon("right-200", false, (2560, 0, 3840, 2160), (2560, 0, 3840, 2080), 2.0),
+            ],
+        ),
+        (
+            "l-shape-mixed-dpi",
+            vec![
+                phys_mon("primary-150", true, (0, 0, 2560, 1600), (0, 0, 2560, 1540), 1.5),
+                phys_mon("top-100", false, (0, -1080, 2560, 1080), (0, -1080, 2560, 1040), 1.0),
+                phys_mon("right-100", false, (2560, -400, 1920, 2000), (2560, -400, 1920, 1960), 1.0),
+            ],
+        ),
+        (
+            "four-displays-two-below-hidpi",
+            vec![
+                phys_mon("a-100", true, (0, 0, 1920, 1080), (0, 0, 1920, 1040), 1.0),
+                phys_mon("b-200", false, (1920, 0, 3840, 2160), (1920, 0, 3840, 2080), 2.0),
+                phys_mon("c-100", false, (1920, 2160, 1920, 1080), (1920, 2160, 1920, 1040), 1.0),
+                phys_mon("e-100", false, (3840, 2160, 1920, 1080), (3840, 2160, 1920, 1040), 1.0),
+            ],
+        ),
+    ];
+
+    for (name, monitors) in cases {
+        let space = DisplaySpace::from_monitors(&monitors);
+        assert_displays_non_overlapping(&space);
+        for d in space.displays() {
+            let (bx, by, bw, bh) = d.phys_bounds;
+            let phys_samples = [
+                (bx + 1, by + 1),
+                (bx + bw / 2, by + bh / 2),
+                (bx + bw - 2, by + bh - 2),
+            ];
+            for (px0, py0) in phys_samples {
+                let mut cur_x = px0;
+                let mut cur_y = py0;
+                for _ in 0..10 {
+                    let (lx, ly) = space.physical_to_logical(f64::from(cur_x), f64::from(cur_y));
+                    let (nx, ny, _) = space.logical_to_physical(lx, ly);
+                    assert!(
+                        (nx - px0).abs() <= 1 && (ny - py0).abs() <= 1,
+                        "{name} display {}: P->L->P drifted from ({px0},{py0}) to ({nx},{ny})",
+                        d.id
+                    );
+                    cur_x = nx;
+                    cur_y = ny;
+                }
+            }
+            let logical_samples = [
+                (d.logical_x + 1.0, d.logical_y + 1.0),
+                (d.logical_x + d.logical_width * 0.5, d.logical_y + d.logical_height * 0.5),
+                (d.logical_x + d.logical_width - 0.25, d.logical_y + d.logical_height - 0.25),
+            ];
+            for (lx0, ly0) in logical_samples {
+                let (mut px, mut py, _) = space.logical_to_physical(lx0, ly0);
+                for _ in 0..10 {
+                    let (nlx, nly) = space.physical_to_logical(f64::from(px), f64::from(py));
+                    assert!(
+                        (nlx - lx0).abs() * d.scale <= 1.0 + 1e-6
+                            && (nly - ly0).abs() * d.scale <= 1.0 + 1e-6,
+                        "{name} display {}: L->P->L drifted from ({lx0},{ly0}) to ({nlx},{nly})",
+                        d.id
+                    );
+                    let next = space.logical_to_physical(nlx, nly);
+                    px = next.0;
+                    py = next.1;
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn single_and_uniform_scale_displays_match_legacy_pixel_for_pixel() {
+    let cases: Vec<(&str, f64, Vec<PhysicalMonitor>)> = vec![
+        (
+            "single-100",
+            1.0,
+            vec![phys_mon("p", true, (0, 0, 1920, 1080), (0, 0, 1920, 1040), 1.0)],
+        ),
+        (
+            "single-150",
+            1.5,
+            vec![phys_mon("p", true, (0, 0, 2560, 1600), (0, 0, 2560, 1540), 1.5)],
+        ),
+        (
+            "dual-100-with-1px-offset",
+            1.0,
+            vec![
+                phys_mon("p", true, (0, 0, 1920, 1080), (0, 0, 1920, 1040), 1.0),
+                phys_mon("r", false, (1920, 2, 1920, 1080), (1920, 2, 1920, 1040), 1.0),
+            ],
+        ),
+        (
+            "triple-125-with-negative",
+            1.25,
+            vec![
+                phys_mon("l", false, (-2560, 0, 2560, 1440), (-2560, 0, 2560, 1390), 1.25),
+                phys_mon("p", true, (0, 0, 2560, 1440), (0, 0, 2560, 1390), 1.25),
+                phys_mon("t", false, (0, -1440, 2560, 1440), (0, -1440, 2560, 1390), 1.25),
+            ],
+        ),
+    ];
+
+    for (name, scale, monitors) in cases {
+        let space = DisplaySpace::from_monitors(&monitors);
+        let areas = space.work_areas();
+        for (m, area) in monitors.iter().zip(areas.iter()) {
+            assert!((area.bounds_x - f64::from(m.bounds.0) / scale).abs() < 1e-9, "{name}");
+            assert!((area.bounds_y - f64::from(m.bounds.1) / scale).abs() < 1e-9, "{name}");
+            assert!((area.bounds_width - f64::from(m.bounds.2) / scale).abs() < 1e-9, "{name}");
+            assert!((area.bounds_height - f64::from(m.bounds.3) / scale).abs() < 1e-9, "{name}");
+            assert!((area.work_x - f64::from(m.work.0) / scale).abs() < 1e-9, "{name}");
+            assert!((area.work_y - f64::from(m.work.1) / scale).abs() < 1e-9, "{name}");
+            assert!((area.work_width - f64::from(m.work.2) / scale).abs() < 1e-9, "{name}");
+            assert!((area.work_height - f64::from(m.work.3) / scale).abs() < 1e-9, "{name}");
+
+            for &(dx, dy) in &[(0, 0), (17, 29), (m.bounds.2 / 2, m.bounds.3 / 2), (m.bounds.2 - 1, m.bounds.3 - 1)] {
+                let px = m.bounds.0 + dx;
+                let py = m.bounds.1 + dy;
+                let (lx, ly) = space.physical_to_logical(f64::from(px), f64::from(py));
+                assert!((lx - f64::from(px) / scale).abs() < 1e-9, "{name}");
+                assert!((ly - f64::from(py) / scale).abs() < 1e-9, "{name}");
+                let (back_x, back_y, out_scale) = space.logical_to_physical(lx, ly);
+                assert_eq!((back_x, back_y), ((lx * scale).round() as i32, (ly * scale).round() as i32), "{name}");
+                assert!((out_scale - scale).abs() < 1e-9, "{name}");
+            }
+        }
+    }
+}
+
+#[test]
+fn update_commits_new_logical_size_before_driver_update_and_rolls_back_on_error() {
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    };
+
+    struct InspectUpdateDriver {
+        manager: Arc<WindowManager>,
+        seen_size_during_update: Mutex<Option<(f64, f64)>>,
+        fail_update: AtomicBool,
+    }
+
+    impl WindowDriver for InspectUpdateDriver {
+        fn exists(&self, _label: &str) -> bool {
+            true
+        }
+        fn create(&self, _spec: &CreateWindow) -> Result<(), String> {
+            Ok(())
+        }
+        fn update(&self, label: &str, _patch: &WindowPatch) -> Result<(), String> {
+            if let Some(info) = self.manager.info_by_label(label) {
+                *self.seen_size_during_update.lock().unwrap_or_else(PoisonError::into_inner) =
+                    Some((info.width, info.height));
+            }
+            if self.fail_update.load(Ordering::SeqCst) {
+                Err("update failed".to_owned())
+            } else {
+                Ok(())
+            }
+        }
+        fn show(&self, _label: &str, _focusable: bool) -> Result<(), String> {
+            Ok(())
+        }
+        fn hide(&self, _label: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn focus(&self, _label: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn close(&self, _label: &str) {}
+    }
+
+    let manager = Arc::new(WindowManager::new());
+    let driver = InspectUpdateDriver {
+        manager: Arc::clone(&manager),
+        seen_size_during_update: Mutex::new(None),
+        fail_update: AtomicBool::new(false),
+    };
+    let mut s = spec("@alice/resize", "w1", "overlay");
+    s.width = 400.0;
+    s.height = 240.0;
+    s.resizable = Some(true);
+    let opened = manager.open(&driver, s).unwrap();
+
+    let (updated, _) = manager
+        .control(
+            &driver,
+            ControlRequest {
+                plugin_id: "@alice/resize".into(),
+                window_id: Some("w1".into()),
+                action: "update".into(),
+                x: Some(1800.0),
+                y: Some(100.0),
+                width: Some(500.0),
+                height: Some(300.0),
+                ..ControlRequest::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        *driver.seen_size_during_update.lock().unwrap_or_else(PoisonError::into_inner),
+        Some((500.0, 300.0))
+    );
+    let updated = updated.unwrap();
+    assert_eq!((updated.width, updated.height), (500.0, 300.0));
+
+    driver.fail_update.store(true, Ordering::SeqCst);
+    let err = manager
+        .control(
+            &driver,
+            ControlRequest {
+                plugin_id: "@alice/resize".into(),
+                window_id: Some("w1".into()),
+                action: "update".into(),
+                width: Some(640.0),
+                height: Some(360.0),
+                ..ControlRequest::default()
+            },
+        )
+        .unwrap_err();
+    assert_eq!(err.code, "failed");
+    let rolled_back = manager.info_by_label(&opened.label).unwrap();
+    assert_eq!((rolled_back.width, rolled_back.height), (500.0, 300.0));
+}
+
+#[test]
+fn resizable_window_move_and_resize_across_150_to_100_seam_keeps_target_size_when_events_are_buffered() {
+    let monitors = vec![
+        phys_mon("p150", true, (0, 0, 2560, 1600), (0, 0, 2560, 1540), 1.5),
+        phys_mon("r100", false, (2560, 0, 1920, 1080), (2560, 0, 1920, 1040), 1.0),
+    ];
+    let space = DisplaySpace::from_monitors(&monitors);
+
+    let mut phys = PhysicalBounds { x: 1800, y: 150, width: 600, height: 360 };
+    let mut window_scale = 1.5;
+    let target_pos = (1800.0, 100.0);
+    let target_size = (500.0, 300.0);
+    let mut stored_logical_size = target_size;
+    let mut expected = ExpectedPhysicalSizes::default();
+    let mut buffered_resized: Vec<(u32, u32)> = Vec::new();
+    let mut buffered_sfc: Vec<(u32, u32)> = Vec::new();
+
+    let move_target = plan_window_move_preserving_size(&space, phys, target_pos);
+    assert_eq!((move_target.width, move_target.height), (600, 360));
+    let next_scale_1 = monitor_scale_for_phys_rect(&monitors, move_target);
+    if (next_scale_1 - window_scale).abs() > 1e-6 {
+        let ratio = next_scale_1 / window_scale;
+        window_scale = next_scale_1;
+        phys = PhysicalBounds {
+            x: move_target.x,
+            y: move_target.y,
+            width: (f64::from(move_target.width) * ratio).round().max(1.0) as u32,
+            height: (f64::from(move_target.height) * ratio).round().max(1.0) as u32,
+        };
+        buffered_sfc.push((phys.width, phys.height));
+        buffered_resized.push((phys.width, phys.height));
+        expected.record(phys.width, phys.height);
+    } else {
+        phys = move_target;
+    }
+
+    let target_2 = plan_window_bounds_update(
+        &space,
+        phys,
+        window_scale,
+        Some(target_pos),
+        Some(target_size),
+        stored_logical_size,
+    )
+    .unwrap();
+    assert_eq!((target_2.width, target_2.height), (500, 300));
+    expected.record(target_2.width, target_2.height);
+    if (target_2.width, target_2.height) != (phys.width, phys.height) {
+        buffered_resized.push((target_2.width, target_2.height));
+    }
+    phys = target_2;
+
+    assert!(!buffered_resized.contains(&(750, 450)));
+
+    for (ev_w, ev_h) in buffered_resized {
+        if let Some(updated) = classify_window_resize(
+            &mut expected,
+            true,
+            stored_logical_size,
+            ev_w,
+            ev_h,
+            window_scale,
+        ) {
+            stored_logical_size = updated;
+        }
+        assert!(
+            (stored_logical_size.0 - 500.0).abs() < 1e-6 && (stored_logical_size.1 - 300.0).abs() < 1e-6,
+            "buffered Resized({ev_w}, {ev_h}) corrupted logical size to {stored_logical_size:?}"
+        );
+    }
+    for (sfc_w, sfc_h) in buffered_sfc {
+        expected.record(sfc_w, sfc_h);
+    }
+
+    assert_eq!(window_scale, 1.0);
+    assert_eq!((phys.width, phys.height), (500, 300));
+
+    expected.record(500, 300);
+    let user_drag = classify_window_resize(
+        &mut expected,
+        true,
+        stored_logical_size,
+        620,
+        380,
+        window_scale,
+    );
+    assert_eq!(user_drag, Some((620.0, 380.0)));
+}
+
+#[test]
+fn non_aligned_multi_display_gap_clamps_to_selected_display_and_shared_edges_stay_continuous() {
+    let monitors = vec![
+        phys_mon("a-100", true, (0, 0, 1920, 1080), (0, 0, 1920, 1040), 1.0),
+        phys_mon("b-200", false, (1920, 0, 3840, 2160), (1920, 0, 3840, 2080), 2.0),
+        phys_mon("c-100", false, (1920, 2160, 1920, 1080), (1920, 2160, 1920, 1040), 1.0),
+        phys_mon("e-100", false, (3840, 2160, 1920, 1080), (3840, 2160, 1920, 1040), 1.0),
+    ];
+    let space = DisplaySpace::from_monitors(&monitors);
+
+    let in_any_monitor = |px: i32, py: i32| {
+        monitors.iter().any(|m| {
+            px >= m.bounds.0
+                && px < m.bounds.0 + m.bounds.2
+                && py >= m.bounds.1
+                && py < m.bounds.1 + m.bounds.3
+        })
+    };
+
+    let (gx, gy, _) = space.logical_to_physical(4000.0, 900.0);
+    assert!(
+        in_any_monitor(gx, gy),
+        "gap point (4000, 900) mapped outside all physical monitors: ({gx}, {gy})"
+    );
+    assert_eq!((gx, gy), (5759, 1800));
+
+    for step in 0..=40 {
+        let ly = 1200.0 - f64::from(step) * 10.0;
+        let (px, py, _) = space.logical_to_physical(4000.0, ly);
+        assert!(
+            in_any_monitor(px, py),
+            "drag from E into gap at y={ly} mapped outside all monitors: ({px}, {py})"
+        );
+    }
+
+    let mut prev_y: Option<f64> = None;
+    for step in 0..=40 {
+        let ly = 1240.0 - f64::from(step) * 8.0;
+        let (px, py, _) = space.logical_to_physical(2400.0, ly);
+        assert!(in_any_monitor(px, py));
+        let (_, back_y) = space.physical_to_logical(f64::from(px), f64::from(py));
+        if let Some(prev) = prev_y {
+            assert!(back_y <= prev + 1e-6 && prev - back_y <= 10.0, "C->B seam jump: {prev} -> {back_y}");
+        }
+        prev_y = Some(back_y);
+    }
+
+    let mut prev_x: Option<f64> = None;
+    for step in 0..=40 {
+        let lx = 3680.0 + f64::from(step) * 8.0;
+        let (px, py, _) = space.logical_to_physical(lx, 1500.0);
+        assert!(in_any_monitor(px, py));
+        let (back_x, _) = space.physical_to_logical(f64::from(px), f64::from(py));
+        if let Some(prev) = prev_x {
+            assert!(back_x >= prev - 1e-6 && back_x - prev <= 10.0, "C->E seam jump: {prev} -> {back_x}");
+        }
+        prev_x = Some(back_x);
+    }
+
+    let (gap2_x, gap2_y, _) = space.logical_to_physical(500.0, 1500.0);
+    assert!(
+        in_any_monitor(gap2_x, gap2_y),
+        "interior gap point (500, 1500) must clamp into nearest display: ({gap2_x}, {gap2_y})"
+    );
+}
+
+#[test]
+fn off_screen_coordinates_extrapolate_and_round_trip_while_interior_gaps_clamp() {
+    let single = DisplaySpace::from_monitors(&[phys_mon(
+        "p150",
+        true,
+        (0, 0, 2560, 1600),
+        (0, 0, 2560, 1540),
+        1.5,
+    )]);
+    let (px, py, scale) = single.logical_to_physical(-100.0, 50.0);
+    assert_eq!((px, py), (-150, 75));
+    assert!((scale - 1.5).abs() < 1e-9);
+
+    for &(lx, ly) in &[(-100.0, 50.0), (50.0, -80.0), (1850.0, 200.0), (400.0, 1200.0)] {
+        let (ox, oy, _) = single.logical_to_physical(lx, ly);
+        let (back_x, back_y) = single.physical_to_logical(f64::from(ox), f64::from(oy));
+        assert!(
+            (back_x - lx).abs() * 1.5 <= 1.0 && (back_y - ly).abs() * 1.5 <= 1.0,
+            "single-display off-screen L->P->L mismatch for ({lx}, {ly}): phys=({ox}, {oy}), back=({back_x}, {back_y})"
+        );
+        let (back_px, back_py, _) = single.logical_to_physical(back_x, back_y);
+        assert_eq!((back_px, back_py), (ox, oy));
+    }
+
+    let multi = DisplaySpace::from_monitors(&[
+        phys_mon("a-100", true, (0, 0, 1920, 1080), (0, 0, 1920, 1040), 1.0),
+        phys_mon("b-200", false, (1920, 0, 3840, 2160), (1920, 0, 3840, 2080), 2.0),
+        phys_mon("c-100", false, (1920, 2160, 1920, 1080), (1920, 2160, 1920, 1040), 1.0),
+        phys_mon("e-100", false, (3840, 2160, 1920, 1080), (3840, 2160, 1920, 1040), 1.0),
+    ]);
+
+    for &(lx, ly) in &[(-120.0, 50.0), (6000.0, 1500.0), (2400.0, -90.0), (3000.0, 2300.0)] {
+        let (ox, oy, s) = multi.logical_to_physical(lx, ly);
+        let (back_x, back_y) = multi.physical_to_logical(f64::from(ox), f64::from(oy));
+        assert!(
+            (back_x - lx).abs() * s <= 1.0 && (back_y - ly).abs() * s <= 1.0,
+            "multi-display off-screen L->P->L mismatch for ({lx}, {ly}): phys=({ox}, {oy}), back=({back_x}, {back_y})"
+        );
+        let (back_px, back_py, _) = multi.logical_to_physical(back_x, back_y);
+        assert_eq!((back_px, back_py), (ox, oy));
+    }
+
+    let (gap_x, gap_y, _) = multi.logical_to_physical(4000.0, 900.0);
+    assert_eq!((gap_x, gap_y), (5759, 1800));
 }
