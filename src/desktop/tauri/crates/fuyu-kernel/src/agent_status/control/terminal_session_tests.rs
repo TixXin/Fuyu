@@ -226,3 +226,39 @@ fn desktop_app_from_ctx_routes_antigravity_desktop_and_keeps_cli_terminal() {
 
     let _ = std::fs::remove_dir_all(&home);
 }
+
+#[test]
+fn ready_before_paste_checks_target_after_the_slow_recheck_and_uses_its_busy_state() {
+    let order = std::cell::RefCell::new(Vec::new());
+    let result = ready_before_paste(
+        || {
+            order.borrow_mut().push("recheck");
+            Ok(true)
+        },
+        || {
+            order.borrow_mut().push("target");
+            Ok(())
+        },
+    );
+    assert_eq!(result, Ok(true));
+    assert_eq!(*order.borrow(), vec!["recheck", "target"]);
+
+    assert_eq!(ready_before_paste(|| Ok(false), || Ok(())), Ok(false));
+}
+
+#[test]
+fn ready_before_paste_fails_closed_when_focus_moved_or_session_unreadable() {
+    assert_eq!(ready_before_paste(|| Ok(false), || Err("FOCUS_LOST")), Err("FOCUS_LOST"));
+    assert_eq!(ready_before_paste(|| Ok(false), || Err("NOT_FRONT")), Err("NOT_FRONT"));
+
+    let target_checked = std::cell::Cell::new(false);
+    let result = ready_before_paste(
+        || Err("SESSION_BUSY"),
+        || {
+            target_checked.set(true);
+            Ok(())
+        },
+    );
+    assert_eq!(result, Err("SESSION_BUSY"));
+    assert!(!target_checked.get());
+}

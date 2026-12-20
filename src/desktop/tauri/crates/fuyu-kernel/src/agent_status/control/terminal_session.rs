@@ -175,9 +175,18 @@ pub fn plan_in(dirs: &ControlDirs, provider: &str, session_id: &str, text: &str,
     Ok(TerminalPlan { target, cursor, busy })
 }
 
-pub fn recheck_ready_in(dirs: &ControlDirs, provider: &str, session_id: &str, steer: bool) -> Result<(), &'static str> {
+pub fn recheck_ready_in(dirs: &ControlDirs, provider: &str, session_id: &str, steer: bool) -> Result<bool, &'static str> {
     let summary = l1::find_summary(dirs.home, dirs.app, dirs.agent, provider, session_id);
-    check_summary_ready(summary.as_ref(), steer).map(|_| ())
+    check_summary_ready(summary.as_ref(), steer)
+}
+
+pub fn ready_before_paste(
+    recheck: impl FnOnce() -> Result<bool, &'static str>,
+    check_target: impl FnOnce() -> Result<(), &'static str>,
+) -> Result<bool, &'static str> {
+    let busy = recheck()?;
+    check_target()?;
+    Ok(busy)
 }
 
 pub fn turn_started_in(dirs: &ControlDirs, provider: &str, session_id: &str, cursor: &str, text: &str) -> bool {

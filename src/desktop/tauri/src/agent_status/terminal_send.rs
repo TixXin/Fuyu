@@ -68,9 +68,12 @@ mod macos {
         }
         let pid = find_terminal_pid(&plan.target.app).ok_or("APP_NOT_RUNNING")?;
         focus_terminal(pid, &plan.target)?;
-        terminal_session::recheck_ready_in(dirs, provider, session_id, steer)?;
+        let busy = terminal_session::ready_before_paste(
+            || terminal_session::recheck_ready_in(dirs, provider, session_id, steer),
+            || check_now(&plan.target),
+        )?;
         paste_and_submit(&plan.target, text)?;
-        if plan.busy {
+        if busy {
             return Ok(terminal_session::QUEUED_MODE);
         }
         wait_for_turn(dirs, provider, session_id, &plan, text).map(|()| terminal_session::MODE)
@@ -171,7 +174,7 @@ mod tests {
     }
 
     #[test]
-    fn terminal_submit_rechecks_screen_lock_and_tab_focus_before_enter() {
+    fn terminal_submit_aborts_on_screen_lock_and_tab_focus_loss_before_enter() {
         let term = target();
         let mut locked_before_paste = FakeOps::with_check([true], || {
             check_terminal(Some("Ghostty"), Some("/dev/ttys004"), &term)
