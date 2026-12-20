@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { finishedIssues, readTasks, shippedIssues, tellIssues, channelProblems, darwinProblems } from "./after-release.mjs";
+import { readTasks, shippedIssues, tellIssues, channelProblems, darwinProblems } from "./after-release.mjs";
 import { BETA_CHANNEL_TAG, shouldUpdateBetaManifest } from "./channel.mjs";
 import { baseTag } from "./notes-draft.mjs";
 import { releaseClock } from "./timing.mjs";
@@ -97,6 +97,6 @@ export async function tellShippedIssues(target, { run, version, tag }) {
   const url = `https://github.com/${REPO}/releases/tag/${tag}`;
   const dir = join(CHECK_DIR, "comments");
   mkdirSync(dir, { recursive: true });
-  for (const line of await tellIssues(shipped, { tag, url, repo: REPO, dir, finished: finishedIssues(tasks) })) console.log(line);
+  for (const line of await tellIssues(shipped, { tag, url, repo: REPO, dir })) console.log(line);
   if (shipped.size === 0) console.log(`No GitHub issue has a task with a commit in ${tag}.`);
 }

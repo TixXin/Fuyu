@@ -7,7 +7,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { boardLines, claimable, jsonRows, nextLines, relationLines } from "../../../scripts/tasks/taskBoard.mjs";
 import {
-  addHandoff, addLine, claimState, claimText, claimed, filesInScope, formatAddBody, formatTask, parseTask, placeholderTask,
+  addHandoff, addLine, claimState, claimText, claimed, filesInScope, formatAddBody, formatTask, isKeepOpen, parseTask, placeholderTask,
   scopeOverlap, sectionItems, unclaimed,
 } from "../../../scripts/tasks/taskFile.mjs";
 import { doneProblems, placeholderProblems } from "../../../scripts/tasks/taskLanding.mjs";
@@ -100,7 +100,12 @@ test("check accepts well-formed open, done and dropped tasks", () => {
   const dropped = task("A2", { status: "不做" }, "## 备注\n\n- 2026-11-09 不做：太窄");
   const parent = task("F2", { status: "进行中" }, "## 说明\n\n见 [方案](/docs/x.md)");
   const child = task("F2.1", { parent: "F2", depends: ["A1"] });
-  assert.deepEqual(problems([task("F1")], [done("A1"), true], [dropped, true], [parent], [child]), []);
+  const keepOpenDone = done("F3", { issue: "100", "keep-open": "等真机验证" });
+  assert.deepEqual(problems([task("F1")], [done("A1"), true], [dropped, true], [parent], [child], [keepOpenDone, true]), []);
+  assert.equal(isKeepOpen(keepOpenDone.fields), true);
+  assert.equal(isKeepOpen({ "keep-open": "true" }), true);
+  assert.equal(isKeepOpen({ "keep-open": "false" }), false);
+  assert.equal(isKeepOpen({}), false);
 });
 
 test("check reports each broken rule", () => {
@@ -117,6 +122,7 @@ test("check reports each broken rule", () => {
     [[task("F1", { depends: ["F9"] })], /unknown task F9/],
     [[task("F1", { needs: "me" })], /needs "me"/],
     [[task("F1", { issue: "#13" })], /issue/],
+    [[task("F1", { "keep-open": "false" })], /keep-open/],
     [[task("F1", {}, "开头的字")], /above the first heading/],
     [[task("F1", {}, "## 说明\n\n任务 F1")], /repeating the title/],
     [[task("F1", {}, "## 交接\n\n- a\n\n## 说明\n\nb")], /out of order/],

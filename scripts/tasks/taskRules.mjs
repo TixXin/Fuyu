@@ -1,5 +1,5 @@
 import {
-  BODY_SECTIONS, CLOSED_STATUSES, FIELDS, STATUSES, groupOf, isTaskId, sectionItems, sectionText, splitBody,
+  BODY_SECTIONS, CLOSED_STATUSES, FIELDS, STATUSES, groupOf, isKeepOpen, isTaskId, sectionItems, sectionText, splitBody,
 } from "./taskFile.mjs";
 
 export function parseGroups(readme) {
@@ -43,6 +43,7 @@ export function taskProblems(task, { fileId, archived, folder, tasks, groups, ch
   }
   if (fields.needs && !NEEDS.includes(fields.needs)) problems.push(`needs "${fields.needs}" is not one of ${NEEDS.join(" / ")}`);
   if (fields.issue && !/^[0-9]+$/.test(fields.issue)) problems.push(`issue "${fields.issue}" is not an issue number`);
+  if (fields["keep-open"] && !isKeepOpen(fields)) problems.push(`keep-open "${fields["keep-open"]}" is falsy; omit the field instead`);
   if (fields.status === "已完成") {
     if (!DATE.test(fields.done ?? "")) problems.push("已完成 without a done date (YYYY-MM-DD)");
     if (sectionItems(body, "提交").length === 0) problems.push("已完成 without a commit under ## 提交");

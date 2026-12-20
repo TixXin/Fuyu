@@ -57,8 +57,11 @@ test("a done task is reported only when its issue is open and no other task stil
     done("F6", { issue: "14" }),
     task("F7", { status: "不做", issue: "14" }),
     done("F8"),
+    done("F9", { issue: "15", "keep-open": "等真机验证" }),
+    done("F10", { issue: "16" }),
+    done("F11", { issue: "16", "keep-open": "true" }),
   ];
-  assert.deepEqual(issuesToClose(tasks, [10, 12, 13, 14, 99]), [
+  assert.deepEqual(issuesToClose(tasks, [10, 12, 13, 14, 15, 16, 99]), [
     { issue: 10, ids: ["F1"], title: "任务 F1" },
     { issue: 14, ids: ["F6"], title: "任务 F6" },
   ]);
