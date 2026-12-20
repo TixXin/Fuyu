@@ -1,9 +1,7 @@
 import type {
   IslandSurfaceGlowLane,
-  IslandSurfaceGlowTone,
   IslandSurfaceLineSegment,
   IslandSurfacePluginLane,
-  IslandSurfacePluginState,
   IslandSurfaceSnapshot,
 } from "@fuyu/plugin-services";
 import {
@@ -12,49 +10,53 @@ import {
   type PluginSurfacePrefsState,
 } from "../../lib/plugin-surface-prefs/prefs.ts";
 import {
-  GLOW_PRIORITY,
-  LINE_PRIORITY,
   type IslandContribution,
   type IslandGlowContribution,
   type IslandHoverCardContribution,
   type IslandLineContribution,
   type IslandPlaybackContribution,
 } from "./islandContributions.ts";
+import {
+  mapAmbientSurfaceEntries,
+  SURFACE_SIDE_ROW_ACTION_PREFIX,
+  SURFACE_SIDE_ROW_PREFIX,
+  SURFACE_TRAIL_ACTION,
+  SURFACE_TRAIL_ITEM,
+  type ActivePluginSurfaceSideRow,
+  type ActivePluginSurfaceTrail,
+} from "./islandSurfaceAmbient.ts";
+import {
+  beatsSurfaceCandidate,
+  buildProgressContribution,
+  clampBridgeGlowPriority,
+  clampBridgeLinePriority,
+  earliestExpiry,
+  isSafeSurfaceCoverUrl,
+  isSurfaceLive,
+  resolveBridgeGlowLane,
+  resolveBridgeLineLane,
+  SURFACE_GLOW_COLORS,
+} from "./islandSurfaceBridgeRules.ts";
 import { revealKeyOf, type ActivePluginReveal } from "./islandSurfaceDismiss.ts";
+
+export {
+  isSafeSurfaceCoverUrl,
+  SURFACE_GLOW_COLORS,
+  SURFACE_SIDE_ROW_ACTION_PREFIX,
+  SURFACE_SIDE_ROW_PREFIX,
+  SURFACE_TRAIL_ACTION,
+  SURFACE_TRAIL_ITEM,
+  type ActivePluginSurfaceSideRow,
+  type ActivePluginSurfaceTrail,
+};
 
 export const SURFACE_LINE_ITEM = "plugin-kernel.surface-line";
 export const SURFACE_LINE_ACTION = "plugin-kernel.surface-line.action";
 export const SURFACE_CARD_ACTION_PREFIX = "plugin-surface:action:";
 export const SURFACE_CARD_SECONDARY_PREFIX = "plugin-surface:secondary:";
 
-const MAX_ACTIVE_LINE_PRIORITY = LINE_PRIORITY.agentInterjection - 2;
-const MAX_ELEVATED_LINE_PRIORITY = 79;
-const MIN_ELEVATED_LINE_PRIORITY = 50;
-const MIN_ACTIVE_LINE_PRIORITY = 30;
-const MAX_BACKGROUND_LINE_PRIORITY = 29;
-const MAX_ACTIVE_GLOW_PRIORITY = GLOW_PRIORITY.agentDone - 8;
-const MIN_ACTIVE_GLOW_PRIORITY = 35;
-const MIN_ELEVATED_GLOW_PRIORITY = 50;
-const MAX_ELEVATED_GLOW_PRIORITY = GLOW_PRIORITY.microphone - 1;
-const FIXED_PROGRESS_WINDOW_MS = 10_000_000;
 const CARD_BASE_PRIORITY = 20;
 const CARD_URGENT_PRIORITY = 38;
-const RASTER_DATA_IMAGE_RE = /^data:image\/(?:png|jpeg|jpg|gif|webp|avif);base64,[A-Za-z0-9+/=]+$/i;
-const ENCODED_TRAVERSAL_RE = /%(?:2e|2f|5c|00|25)/i;
-
-const LANE_RANK: Readonly<Record<IslandSurfacePluginLane, number>> = Object.freeze({
-  background: 0,
-  active: 1,
-  elevated: 2,
-});
-
-export const SURFACE_GLOW_COLORS: Readonly<Record<IslandSurfaceGlowTone, string>> = Object.freeze({
-  accent: "var(--color-accent, #5ac8fa)",
-  success: "var(--mint-text, #30d158)",
-  warning: "var(--warning-text, #ff9f0a)",
-  danger: "var(--error-text, #ff453a)",
-  info: "var(--info-text, #64d2ff)",
-});
 
 export interface ActivePluginSurfaceLine {
   plugin: string;
@@ -71,123 +73,47 @@ export interface ActivePluginSurfaceLine {
 export interface SurfaceActionBinding {
   plugin: string;
   command: string;
+  feedbackKind: "action" | "interact";
 }
 
 export interface MappedIslandSurface {
   contributions: IslandContribution[];
   activeLine: ActivePluginSurfaceLine | null;
+  activeTrail: ActivePluginSurfaceTrail | null;
+  sideRows: readonly ActivePluginSurfaceSideRow[];
   actions: Readonly<Record<string, SurfaceActionBinding>>;
   activeReveal: ActivePluginReveal | null;
   activeRevealPlugins: readonly string[];
   nextExpiryAt: number | null;
 }
 
-function isLive(expiresAt: number | null | undefined, now: number): boolean {
-  return expiresAt === null || expiresAt === undefined || expiresAt > now;
-}
-
-function earliest(current: number | null, candidate: number | null | undefined, now: number): number | null {
-  if (candidate === null || candidate === undefined || candidate <= now) return current;
-  return current === null ? candidate : Math.min(current, candidate);
-}
-
-function resolveLineLane(entry: NonNullable<IslandSurfacePluginState["line"]>, elevatedAllowed: boolean, demoted: boolean): IslandSurfacePluginLane {
-  if (demoted) return "background";
-  const requested = entry.lane ?? (entry.level === "ambient" ? "background" : entry.level === "elevated" ? "elevated" : "active");
-  if (requested === "elevated") return elevatedAllowed ? "elevated" : "active";
-  return requested === "background" ? "background" : "active";
-}
-
-function clampLinePriority(lane: IslandSurfacePluginLane, raw: number): number {
-  const value = Number.isFinite(raw) ? Math.round(raw) : 25;
-  if (lane === "background") return Math.min(MAX_BACKGROUND_LINE_PRIORITY, Math.max(1, value));
-  if (lane === "elevated") return Math.min(MAX_ELEVATED_LINE_PRIORITY, Math.max(MIN_ELEVATED_LINE_PRIORITY, value));
-  return Math.min(MAX_ACTIVE_LINE_PRIORITY, Math.max(MIN_ACTIVE_LINE_PRIORITY, value));
-}
-
-function resolveGlowLane(entry: NonNullable<IslandSurfacePluginState["glow"]>, elevatedAllowed: boolean): IslandSurfaceGlowLane {
-  return entry.lane === "elevated" && elevatedAllowed ? "elevated" : "active";
-}
-
-function clampGlowPriority(lane: IslandSurfaceGlowLane, raw: number): number {
-  const value = Number.isFinite(raw) ? Math.round(raw) : MIN_ACTIVE_GLOW_PRIORITY;
-  if (lane === "elevated") return Math.min(MAX_ELEVATED_GLOW_PRIORITY, Math.max(MIN_ELEVATED_GLOW_PRIORITY, value));
-  return Math.min(MAX_ACTIVE_GLOW_PRIORITY, Math.max(MIN_ACTIVE_GLOW_PRIORITY, value));
-}
-
-function beatsCandidate(
-  next: { lane: IslandSurfacePluginLane; priority: number; updatedAt: number },
-  current: { lane: IslandSurfacePluginLane; priority: number; updatedAt: number } | null,
-): boolean {
-  if (!current) return true;
-  const laneDelta = LANE_RANK[next.lane] - LANE_RANK[current.lane];
-  if (laneDelta !== 0) return laneDelta > 0;
-  if (next.updatedAt !== current.updatedAt) return next.updatedAt > current.updatedAt;
-  return next.priority > current.priority;
-}
-
-export function isSafeSurfaceCoverUrl(cover: string | undefined | null, plugin: string): string | undefined {
-  if (typeof cover !== "string") return undefined;
-  const trimmed = cover.trim();
-  if (!trimmed || /[\r\n\0]/.test(trimmed)) return undefined;
-  if (RASTER_DATA_IMAGE_RE.test(trimmed)) return trimmed;
-  let parsed: URL;
-  try {
-    parsed = new URL(trimmed);
-  } catch {
-    return undefined;
-  }
-  if (parsed.username || parsed.password) return undefined;
-  if (parsed.protocol === "https:") return trimmed;
-  const isPluginHost =
-    (parsed.protocol === "fuyu-plugin:" && parsed.hostname === "localhost") ||
-    (parsed.protocol === "http:" && parsed.hostname === "fuyu-plugin.localhost");
-  if (isPluginHost) {
-    const rawPath = parsed.pathname;
-    if (ENCODED_TRAVERSAL_RE.test(rawPath)) return undefined;
-    let decoded: string;
-    try {
-      decoded = decodeURIComponent(rawPath);
-    } catch {
-      return undefined;
-    }
-    for (const path of [rawPath, decoded]) {
-      if (path.includes("\\") || path.includes("\0")) return undefined;
-      if (path.split("/").some((part) => part === ".." || part === ".")) return undefined;
-    }
-    const prefix = `/packages/${plugin}/`;
-    if (rawPath.startsWith(prefix) && decoded.startsWith(prefix) && decoded.length > prefix.length) return trimmed;
-  }
-  return undefined;
-}
-
-function progressContribution(entry: IslandSurfacePluginState, now: number): IslandPlaybackContribution | null {
-  const progress = entry.progress;
-  if (!progress || !isLive(progress.expiresAt, now)) return null;
-  if (typeof progress.startedAt === "number" && typeof progress.durationMs === "number" && progress.durationMs > 0) {
-    return { kind: "playback", startedAt: progress.startedAt, durationMs: progress.durationMs };
-  }
-  if (typeof progress.value === "number" && Number.isFinite(progress.value)) {
-    const ratio = Math.min(1, Math.max(0, progress.value));
-    return {
-      kind: "playback",
-      startedAt: now - Math.round(ratio * FIXED_PROGRESS_WINDOW_MS),
-      durationMs: FIXED_PROGRESS_WINDOW_MS,
-    };
-  }
-  return null;
-}
-
 export function mapSurfaceSnapshot(
   snapshot: IslandSurfaceSnapshot | null,
   prefs: PluginSurfacePrefsState = DEFAULT_PLUGIN_SURFACE_PREFS_STATE,
-  options: { now?: number; pagesByPlugin?: ReadonlyMap<string, string>; defaultPage?: string; dnd?: boolean; dismissedReveals?: ReadonlySet<string> } = {},
+  options: {
+    now?: number;
+    pagesByPlugin?: ReadonlyMap<string, string>;
+    ownedPagesByPlugin?: ReadonlyMap<string, ReadonlySet<string>>;
+    defaultPage?: string;
+    dnd?: boolean;
+    allowTint?: boolean;
+    dismissedReveals?: ReadonlySet<string>;
+  } = {},
 ): MappedIslandSurface {
   const now = options.now ?? Date.now();
   const defaultPage = options.defaultPage ?? "todo";
   const dnd = options.dnd === true || snapshot?.dnd === true;
   if (!snapshot || !Array.isArray(snapshot.plugins) || snapshot.plugins.length === 0) {
-    return { contributions: [], activeLine: null, actions: {}, activeReveal: null, activeRevealPlugins: [], nextExpiryAt: null };
+    return {
+      contributions: [],
+      activeLine: null,
+      activeTrail: null,
+      sideRows: [],
+      actions: {},
+      activeReveal: null,
+      activeRevealPlugins: [],
+      nextExpiryAt: null,
+    };
   }
 
   let bestLine: (ActivePluginSurfaceLine & { updatedAt: number }) | null = null;
@@ -204,10 +130,10 @@ export function mapSurfaceSnapshot(
     const pref = resolvedPluginSurfacePref(prefs, entry.plugin);
     const demoted = Boolean(entry.demotion || prefs.demotions?.[entry.plugin] || snapshot.demotions?.[entry.plugin]);
 
-    if (pref.surface && entry.line && isLive(entry.line.expiresAt, now)) {
-      nextExpiryAt = earliest(nextExpiryAt, entry.line.expiresAt, now);
-      const lane = resolveLineLane(entry.line, pref.elevated && !dnd, demoted || dnd);
-      const priority = clampLinePriority(lane, entry.line.priority);
+    if (pref.surface && entry.line && isSurfaceLive(entry.line.expiresAt, now)) {
+      nextExpiryAt = earliestExpiry(nextExpiryAt, entry.line.expiresAt, now);
+      const lane = resolveBridgeLineLane(entry.line, pref.elevated && !dnd, demoted || dnd);
+      const priority = clampBridgeLinePriority(lane, entry.line.priority);
       const drop = !dnd && lane === "elevated" && entry.line.drop === true;
       const always = !dnd && lane === "elevated" && entry.line.always === true;
       const candidate: ActivePluginSurfaceLine & { updatedAt: number } = {
@@ -222,15 +148,15 @@ export function mapSurfaceSnapshot(
         ...(always ? { always: true } : {}),
         updatedAt: entry.line.updatedAt,
       };
-      if (beatsCandidate(candidate, bestLine)) bestLine = candidate;
+      if (beatsSurfaceCandidate(candidate, bestLine)) bestLine = candidate;
     }
 
-    if (!dnd && !demoted && pref.glow && entry.glow && isLive(entry.glow.expiresAt, now)) {
-      nextExpiryAt = earliest(nextExpiryAt, entry.glow.expiresAt, now);
+    if (!dnd && !demoted && pref.glow && entry.glow && isSurfaceLive(entry.glow.expiresAt, now)) {
+      nextExpiryAt = earliestExpiry(nextExpiryAt, entry.glow.expiresAt, now);
       const color = SURFACE_GLOW_COLORS[entry.glow.tone];
       if (color) {
-        const lane = resolveGlowLane(entry.glow, pref.elevated);
-        const priority = clampGlowPriority(lane, entry.glow.priority);
+        const lane = resolveBridgeGlowLane(entry.glow, pref.elevated);
+        const priority = clampBridgeGlowPriority(lane, entry.glow.priority);
         const candidate: IslandGlowContribution & { lane: IslandSurfaceGlowLane; updatedAt: number } = {
           kind: "glow",
           color,
@@ -240,26 +166,28 @@ export function mapSurfaceSnapshot(
           lane,
           updatedAt: entry.glow.updatedAt,
         };
-        if (beatsCandidate(candidate, bestGlow)) bestGlow = candidate;
+        if (beatsSurfaceCandidate(candidate, bestGlow)) bestGlow = candidate;
       }
     }
 
-    if (pref.surface && entry.progress && isLive(entry.progress.expiresAt, now)) {
-      nextExpiryAt = earliest(nextExpiryAt, entry.progress.expiresAt, now);
-      const playback = progressContribution(entry, now);
+    if (pref.surface && entry.progress && isSurfaceLive(entry.progress.expiresAt, now)) {
+      nextExpiryAt = earliestExpiry(nextExpiryAt, entry.progress.expiresAt, now);
+      const playback = buildProgressContribution(entry, now);
       if (playback && (!bestProgress || entry.progress.updatedAt > bestProgress.updatedAt)) {
         bestProgress = { playback, updatedAt: entry.progress.updatedAt };
       }
     }
 
-    if (pref.surface && entry.hoverCard && isLive(entry.hoverCard.expiresAt, now)) {
-      nextExpiryAt = earliest(nextExpiryAt, entry.hoverCard.expiresAt, now);
+    if (pref.surface && entry.hoverCard && isSurfaceLive(entry.hoverCard.expiresAt, now)) {
+      nextExpiryAt = earliestExpiry(nextExpiryAt, entry.hoverCard.expiresAt, now);
       const card = entry.hoverCard;
       const actionId = card.action ? `${SURFACE_CARD_ACTION_PREFIX}${entry.plugin}` : undefined;
       const secondaryActionId = card.secondaryAction ? `${SURFACE_CARD_SECONDARY_PREFIX}${entry.plugin}` : undefined;
-      if (actionId && card.action) actions[actionId] = { plugin: entry.plugin, command: card.action.command };
+      if (actionId && card.action) {
+        actions[actionId] = { plugin: entry.plugin, command: card.action.command, feedbackKind: "interact" };
+      }
       if (secondaryActionId && card.secondaryAction) {
-        actions[secondaryActionId] = { plugin: entry.plugin, command: card.secondaryAction.command };
+        actions[secondaryActionId] = { plugin: entry.plugin, command: card.secondaryAction.command, feedbackKind: "interact" };
       }
       const cover = isSafeSurfaceCoverUrl(card.cover, entry.plugin);
       const urgent = !dnd && !demoted && pref.elevated && card.urgent === true;
@@ -286,8 +214,8 @@ export function mapSurfaceSnapshot(
       });
     }
 
-    if (!dnd && !demoted && pref.hold && entry.hold && isLive(entry.hold.expiresAt, now)) {
-      nextExpiryAt = earliest(nextExpiryAt, entry.hold.expiresAt, now);
+    if (!dnd && !demoted && pref.hold && entry.hold && isSurfaceLive(entry.hold.expiresAt, now)) {
+      nextExpiryAt = earliestExpiry(nextExpiryAt, entry.hold.expiresAt, now);
       holdReason ??= `plugin-surface.hold.${entry.plugin}`;
     }
 
@@ -295,13 +223,13 @@ export function mapSurfaceSnapshot(
       !dnd &&
       !demoted &&
       entry.reveal &&
-      isLive(entry.reveal.expiresAt, now) &&
+      isSurfaceLive(entry.reveal.expiresAt, now) &&
       !options.dismissedReveals?.has(revealKeyOf({ plugin: entry.plugin, requestedAt: entry.reveal.requestedAt }))
     ) {
       const wantsForce = entry.reveal.force === true;
       const allowed = wantsForce ? pref.forceReveal : pref.reveal;
       if (allowed) {
-        nextExpiryAt = earliest(nextExpiryAt, entry.reveal.expiresAt, now);
+        nextExpiryAt = earliestExpiry(nextExpiryAt, entry.reveal.expiresAt, now);
         const mode: "always" | "allowed" = wantsForce ? "always" : "allowed";
         const candidate: ActivePluginReveal = {
           plugin: entry.plugin,
@@ -317,7 +245,7 @@ export function mapSurfaceSnapshot(
           activeReveal = candidate;
         }
         if (entry.reveal.holdUntil > now) {
-          nextExpiryAt = earliest(nextExpiryAt, entry.reveal.holdUntil, now);
+          nextExpiryAt = earliestExpiry(nextExpiryAt, entry.reveal.holdUntil, now);
           holdReason ??= `plugin-surface.${entry.plugin}`;
         }
       }
@@ -349,8 +277,21 @@ export function mapSurfaceSnapshot(
       ...(bestLine.drop ? { drop: true } : {}),
       ...(bestLine.always ? { always: true } : {}),
     };
-    if (bestLine.command) actions[SURFACE_LINE_ACTION] = { plugin: bestLine.plugin, command: bestLine.command };
+    if (bestLine.command) {
+      actions[SURFACE_LINE_ACTION] = {
+        plugin: bestLine.plugin,
+        command: bestLine.command,
+        feedbackKind: activeReveal?.plugin === bestLine.plugin ? "action" : "interact",
+      };
+    }
     contributions.push(lineContribution);
+  }
+  if (activeReveal) {
+    for (const [id, binding] of Object.entries(actions)) {
+      if (binding.plugin === activeReveal.plugin) {
+        actions[id] = { ...binding, feedbackKind: "action" };
+      }
+    }
   }
   if (bestGlow) {
     const { updatedAt: _updatedAt, lane: _lane, ...glow } = bestGlow;
@@ -361,9 +302,23 @@ export function mapSurfaceSnapshot(
   if (activeReveal) contributions.push({ kind: "reveal", reveal: activeReveal.mode, plugin: activeReveal.plugin });
   if (holdReason) contributions.push({ kind: "hold", reason: holdReason, recall: false });
 
+  const ambient = mapAmbientSurfaceEntries(snapshot.plugins, prefs, {
+    now,
+    dnd,
+    allowTint: options.allowTint,
+    demotions: snapshot.demotions,
+    pagesByPlugin: options.pagesByPlugin,
+    ownedPagesByPlugin: options.ownedPagesByPlugin,
+  });
+  contributions.push(...ambient.contributions);
+  Object.assign(actions, ambient.actions);
+  nextExpiryAt = earliestExpiry(nextExpiryAt, ambient.nextExpiryAt, now);
+
   return {
     contributions,
     activeLine,
+    activeTrail: ambient.activeTrail,
+    sideRows: ambient.sideRows,
     actions,
     activeReveal,
     activeRevealPlugins: activeReveal ? [activeReveal.plugin] : [],

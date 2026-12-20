@@ -248,3 +248,24 @@ export function scanSettingsLayoutCss(text) {
   }
   return findings;
 }
+
+const SURFACE_TINT_CALL = /\bsetTint\s*\(/g;
+const SURFACE_TINT_CSS_CALL = /\bsetTint\s*\([^)]{0,240}\b(?:className|classNames|vars|style|css|variables)\s*:/gs;
+const SURFACE_BADGE_BUILTIN_CALL = /\bsetBadge\s*\([^)]{0,240}\bpage\s*:\s*["'`](?:settings|todo|calendar|music|clipboard|shelf|screenshots|timer|qq|wechat|agents|translation|fuyu|search|ask|actions|mail|messages)["'`]/gs;
+
+export function scanIslandSurfaceCode(text) {
+  const { masked, stripped } = lex(text);
+  const starts = lineStarts(text);
+  const lines = text.split(/\r?\n/);
+  const at = (offset) => lineAt(starts, offset);
+  const snippet = (line) => (lines[line - 1] ?? "").trim().slice(0, 160);
+  const findings = [];
+  const push = (kind, tier, offset) => {
+    const line = at(offset);
+    findings.push({ kind, tier, line, snippet: snippet(line) });
+  };
+  for (const match of masked.matchAll(SURFACE_TINT_CSS_CALL)) push("island-surface-tint-css", "red", match.index);
+  for (const match of stripped.matchAll(SURFACE_BADGE_BUILTIN_CALL)) push("island-surface-badge-builtin", "yellow", match.index);
+  for (const match of masked.matchAll(SURFACE_TINT_CALL)) push("island-surface-tint", "yellow", match.index);
+  return findings;
+}

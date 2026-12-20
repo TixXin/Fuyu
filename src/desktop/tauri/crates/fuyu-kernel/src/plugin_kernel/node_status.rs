@@ -6,9 +6,31 @@ use serde::Serialize;
 #[serde(tag = "state", rename_all = "camelCase")]
 pub enum NodeStatus {
     Checking,
-    Downloading { downloaded: u64, total: Option<u64> },
+    Downloading {
+        downloaded: u64,
+        total: Option<u64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        source: Option<String>,
+    },
     Failed { error: String, cause: FailureCause },
     Ready,
+}
+
+pub fn source_host(url: &str) -> Option<String> {
+    let trimmed = url.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let after_scheme = trimmed.split_once("://").map(|(_, rest)| rest).unwrap_or(trimmed);
+    let authority = after_scheme.split(['/', '?', '#']).next().unwrap_or("");
+    let host_port = authority.rsplit_once('@').map(|(_, rest)| rest).unwrap_or(authority);
+    let host = if host_port.starts_with('[') {
+        host_port.split(']').next().map(|value| value.trim_start_matches('[')).unwrap_or("")
+    } else {
+        host_port.split(':').next().unwrap_or("")
+    };
+    let clean = host.trim();
+    if clean.is_empty() { None } else { Some(clean.to_owned()) }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
