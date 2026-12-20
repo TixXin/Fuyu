@@ -153,6 +153,7 @@ fn apply_native_overlay(
         .run_on_main_thread(move || {
             if let Ok(hwnd) = target.hwnd() {
                 let handle = windows::Win32::Foundation::HWND(hwnd.0);
+                let _ = target.set_focusable(focusable && !non_activating);
                 crate::win32::window::set_no_activate(handle, non_activating || !focusable);
                 if above_fullscreen {
                     let _ = crate::win32::z_order::set_topmost(handle, true);
@@ -224,6 +225,7 @@ fn show_window(window: &WebviewWindow, activate: bool) -> Result<(), String> {
         .run_on_main_thread(move || {
             if let Ok(hwnd) = target.hwnd() {
                 let handle = windows::Win32::Foundation::HWND(hwnd.0);
+                let _ = crate::win32::window::show_keeping_inactive(handle, || target.show());
                 crate::win32::window::set_no_activate(handle, true);
                 crate::win32::window::show_without_activating(handle);
             }
@@ -262,6 +264,7 @@ fn show_desktop_window(window: &WebviewWindow) -> Result<(), String> {
         .run_on_main_thread(move || {
             if let Ok(hwnd) = target.hwnd() {
                 let handle = windows::Win32::Foundation::HWND(hwnd.0);
+                let _ = crate::win32::window::show_keeping_inactive(handle, || target.show());
                 let _ = crate::win32::desktop_layer::attach_to_desktop(handle);
                 crate::win32::window::show_without_activating(handle);
                 let _ = crate::win32::desktop_layer::send_to_bottom(handle);
@@ -287,6 +290,18 @@ fn show_desktop_window(window: &WebviewWindow) -> Result<(), String> {
 }
 
 fn hide_window(window: &WebviewWindow) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        let target = window.clone();
+        window
+            .run_on_main_thread(move || {
+                if let Ok(hwnd) = target.hwnd() {
+                    let handle = windows::Win32::Foundation::HWND(hwnd.0);
+                    let _ = crate::win32::window::keeping_extended_style(handle, || target.hide());
+                }
+            })
+            .map_err(|error| error.to_string())?;
+    }
     #[cfg(target_os = "macos")]
     {
         let target = window.clone();
@@ -298,7 +313,7 @@ fn hide_window(window: &WebviewWindow) -> Result<(), String> {
             })
             .map_err(|error| error.to_string())?;
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     window.hide().map_err(|error| error.to_string())?;
     Ok(())
 }

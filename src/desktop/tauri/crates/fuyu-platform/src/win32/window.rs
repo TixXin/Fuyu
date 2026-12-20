@@ -18,11 +18,11 @@ use windows::{
             Input::KeyboardAndMouse::{GetAsyncKeyState, IsWindowEnabled, VK_LBUTTON},
             Shell::{Shell_NotifyIconGetRect, NOTIFYICONIDENTIFIER},
             WindowsAndMessaging::{
-                AllowSetForegroundWindow, BringWindowToTop, CallWindowProcW, DefWindowProcW, EnumChildWindows, EnumWindows, FlashWindowEx, GetAncestor, GetClientRect, GetGUIThreadInfo, IsGUIThread,
+                AllowSetForegroundWindow, BringWindowToTop, CallNextHookEx, CallWindowProcW, DefWindowProcW, EnumChildWindows, EnumWindows, FlashWindowEx, GetAncestor, GetClientRect, GetGUIThreadInfo, IsGUIThread,
                 FLASHWINFO, FLASHW_ALL, FLASHW_STOP, FLASHW_TIMERNOFG, GA_PARENT, GA_ROOT, GUITHREADINFO, GetClassNameW, GetCursorPos,
                 GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowPlacement,
                 GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, GWLP_WNDPROC, IsIconic, IsWindowVisible, IsZoomed, MA_NOACTIVATE, SendMessageTimeoutW,
-                SetForegroundWindow, SetWindowDisplayAffinity, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WDA_EXCLUDEFROMCAPTURE, WDA_NONE, GW_OWNER, SMTO_ABORTIFHUNG,
+                SetForegroundWindow, SetWindowDisplayAffinity, SetWindowLongPtrW, SetWindowPos, SetWindowsHookExW, ShowWindow, UnhookWindowsHookEx, HCBT_ACTIVATE, WH_CBT, GWL_EXSTYLE, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WDA_EXCLUDEFROMCAPTURE, WDA_NONE, GW_OWNER, SMTO_ABORTIFHUNG,
                 SMTO_BLOCK, SMTO_ERRORONEXIT, SW_HIDE, SW_RESTORE, SW_SHOW, SW_SHOWNOACTIVATE, WINDOWPLACEMENT, WindowFromPoint, WM_MOUSEACTIVATE, WM_NCDESTROY, WM_NULL,
                 WNDPROC, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
             },
@@ -311,6 +311,31 @@ pub fn is_tool_or_no_activate(window: HWND) -> bool {
 
 pub fn show_without_activating(window: HWND) {
     let _ = unsafe { ShowWindow(window, SW_SHOWNOACTIVATE) };
+}
+
+unsafe extern "system" fn block_activation(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if code == HCBT_ACTIVATE as i32 {
+        return LRESULT(1);
+    }
+    unsafe { CallNextHookEx(None, code, wparam, lparam) }
+}
+
+pub fn keeping_extended_style<T>(window: HWND, run: impl FnOnce() -> T) -> T {
+    let style = unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) };
+    let result = run();
+    let _ = unsafe { SetWindowLongPtrW(window, GWL_EXSTYLE, style) };
+    result
+}
+
+pub fn show_keeping_inactive<T>(window: HWND, show: impl FnOnce() -> T) -> T {
+    keeping_extended_style(window, || {
+        let hook = unsafe { SetWindowsHookExW(WH_CBT, Some(block_activation), None, GetCurrentThreadId()) };
+        let result = show();
+        if let Ok(hook) = hook {
+            let _ = unsafe { UnhookWindowsHookEx(hook) };
+        }
+        result
+    })
 }
 
 pub fn place_below(window: HWND, above: HWND) {
