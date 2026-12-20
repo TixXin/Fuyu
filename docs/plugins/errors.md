@@ -532,6 +532,10 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 调用 `island.surface/v1` 的 `setStatus()`，但 `fuyu.permissions` 没声明 `"island:surface-status"`。请加进 `fuyu.permissions` 并在插件说明里写明用途；装好后默认关闭，需用户在插件详情页打开「全岛状态灯」，参与全岛单一状态灯仲裁并在停用或超时后释放。
 
+### `island-surface-status-blink-permission`
+
+调用 `island.surface/v1` 的 `setStatus({ blink: true })`，但 `fuyu.permissions` 没声明 `"island:surface-elevated"`。这是警告：调用不会报错，状态灯照常显示但保持常亮不闪烁；如需闪烁，请加进 `fuyu.permissions` 并由用户在插件详情页打开「高优先显示」。
+
 ### `process-experimental`
 
 写了 `fuyu.binaries` 或 `fuyu.runtimes`，或者源码调用了 `ctx.process`，但 `fuyu.experimental` 里没有 `"process"`。`ctx.process` 现在是实验接口，市场暂不收，转正后去掉这一条。

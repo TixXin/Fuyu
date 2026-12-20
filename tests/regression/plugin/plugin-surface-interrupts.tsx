@@ -9,9 +9,9 @@ import { I18nProvider, preloadI18n, useLocale, type LocaleCode } from "../../../
 import { savePluginSurfacePref } from "../../../src/desktop/ui/lib/plugin-surface-prefs/storage";
 import { notifyPluginSurfacePrefsChanged } from "../../../src/desktop/ui/lib/plugin-surface-prefs/usePluginSurfacePrefs";
 import { normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings";
-import { windowSlots } from "../../../src/desktop/ui/features/plugin-kernel/slots";
+import { defineSlot, windowSlots, type IslandNoticeMeta } from "../../../src/desktop/ui/features/plugin-kernel/slots";
 import { IslandSurfaceRunner } from "../../../src/desktop/ui/features/plugin-kernel/plugin/surfaceRunner";
-import { useIslandContributed } from "../../../src/desktop/ui/features/plugin-kernel/useIslandContributions";
+import { useIslandContributed, useIslandContributions } from "../../../src/desktop/ui/features/plugin-kernel/useIslandContributions";
 import { IslandShell } from "../../../src/desktop/ui/windows/island/IslandShell";
 import { IslandPages } from "../../../src/desktop/ui/windows/island/IslandPages";
 import { useIslandNotice } from "../../../src/desktop/ui/windows/island/islandNotice";
@@ -34,6 +34,11 @@ registry.add(
   { external: true },
 );
 
+const noticeSlot = defineSlot<object, IslandNoticeMeta<object>>("island.notice/v1");
+const BuiltinReminderNotice = () => <span className="test-builtin-reminder">内置待办提醒：提交周报</span>;
+const BuiltinReminderActions = () => null;
+noticeSlot.add({ id: "reminder", order: 60, component: BuiltinReminderNotice, actions: BuiltinReminderActions }, "timer");
+
 const FEATURES: IslandFeatures = {
   todo: true, music: false, clipboard: false, shelf: false, qq: false, wechat: false,
   qqMail: false, agents: true, translation: false, calendar: false, screenshots: false, timer: false,
@@ -47,6 +52,7 @@ let setAppLocale: (locale: LocaleCode) => void = noop;
 let setAppMode: (mode: IslandMode) => void = noop;
 let setAppPage: (page: IslandPage) => void = noop;
 let setBarWidth: (width: number) => void = noop;
+let setBuiltinReminder: (on: boolean) => void = noop;
 let readAppState: () => { mode: IslandMode; page: IslandPage } = () => ({ mode: "collapsed", page: "todo" });
 
 function NotchWingsPreview() {
@@ -65,18 +71,25 @@ function NotchWingsPreview() {
   );
 }
 
+function BuiltinReminderRunner({ active }: { active: boolean }) {
+  useIslandContributions("timer", "test-reminder", active ? [{ kind: "notice", item: "reminder", measure: "内置待办提醒" }] : []);
+  return null;
+}
+
 function HarnessBody({ width }: { width: number }) {
   const { setLocale } = useLocale();
   setAppLocale = setLocale;
   const [mode, setMode] = useState<IslandMode>("collapsed");
   const [page, setPage] = useState<IslandPage>("todo");
+  const [reminderOn, setReminderOn] = useState(false);
   setAppMode = setMode;
   setAppPage = setPage;
+  setBuiltinReminder = setReminderOn;
   readAppState = () => ({ mode, page });
 
   const contributed = useIslandContributed();
   const notice = useIslandNotice({ firstHints: emptyHints });
-  const grow = contributed.summaryGrow;
+  const grow = notice ? (notice.grow ?? null) : contributed.summaryGrow;
   const collapsedHeight = grow ? grow.height : 38;
   const collapsedWidth = width + (grow ? Math.min(80, grow.width) : 0);
 
@@ -101,6 +114,7 @@ function HarnessBody({ width }: { width: number }) {
         } as CSSProperties
       }
     >
+      <BuiltinReminderRunner active={reminderOn} />
       <IslandSurfaceRunner
         mode={mode}
         page={page}
@@ -185,7 +199,7 @@ try {
           updatedAt: now,
           expiresAt: now + 60_000,
         },
-        status: { state: "attention", label: "等待部署确认", priority: 70, updatedAt: now, expiresAt: now + 60_000 },
+        status: { state: "attention", label: "等待部署确认", priority: 70, blink: true, updatedAt: now, expiresAt: now + 60_000 },
       }),
     ],
     demotions: {},
@@ -196,23 +210,40 @@ try {
   const bannerEl = rootEl.querySelector<HTMLElement>(".plugin-surface-banner")!;
   const barEl = rootEl.querySelector<HTMLElement>(".island__collapsed")!;
   check(Boolean(bannerEl) && bannerEl.dataset.bannerGrow === "medium", "Renders unified banner with medium grow tier in zh-CN");
+  check(Boolean(bannerEl.querySelector('[data-plugin-source="@alice/alerts"]')), "Banner shows explicit plugin origin badge");
   check(bannerEl.getBoundingClientRect().right <= barEl.getBoundingClientRect().right + 1, "Banner stays inside narrow collapsed bar");
 
   const publishBtn = rootEl.querySelector<HTMLButtonElement>('[data-banner-action="publish"]')!;
   const closeBtn = rootEl.querySelector<HTMLButtonElement>('[data-banner-dismiss="@alice/alerts"]')!;
   check(Boolean(publishBtn) && Boolean(closeBtn), "Renders banner action buttons and dismiss button");
   check(closeBtn.getBoundingClientRect().right <= barEl.getBoundingClientRect().right + 1, "Banner buttons do not overflow narrow bar");
-  check(Boolean(rootEl.querySelector(".island__pulse--agent-attention")), "Renders plugin status light on collapsed bar");
+
+  const statusDot = rootEl.querySelector<HTMLElement>('.island__pulse--plugin[data-status-source="plugin"]')!;
+  check(Boolean(statusDot) && statusDot.dataset.statusPlugin === "@alice/alerts", "Renders distinct plugin status light with plugin origin metadata");
+  check(statusDot.dataset.statusBlink === undefined, "Plugin status light stays steady without elevated opt-in");
 
   await act(async () => {
-    publishBtn.click();
+    setBuiltinReminder(true);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  });
+  check(Boolean(rootEl.querySelector(".test-builtin-reminder")), "Built-in reminder takes priority over plugin banner");
+  check(rootEl.querySelector(".plugin-surface-banner") === null, "Plugin banner does not cover built-in reminder");
+  check(barEl.getBoundingClientRect().height <= 42, "Plugin banner grow does not expand built-in reminder height");
+
+  await act(async () => {
+    setBuiltinReminder(false);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  });
+
+  await act(async () => {
+    rootEl.querySelector<HTMLButtonElement>('[data-banner-action="publish"]')!.click();
     await new Promise((resolve) => setTimeout(resolve, 20));
   });
   check(host.commandLog.some((e) => e.plugin === "@alice/alerts" && e.command === "deploy.publish"), "Clicking banner action triggers declared plugin command");
   check(host.feedbackLog.some((e) => e.plugin === "@alice/alerts" && e.kind === "action"), "Clicking banner action reports action feedback");
 
   await act(async () => {
-    closeBtn.click();
+    rootEl.querySelector<HTMLButtonElement>('[data-banner-dismiss="@alice/alerts"]')!.click();
     await new Promise((resolve) => setTimeout(resolve, 20));
   });
   check(host.feedbackLog.some((e) => e.plugin === "@alice/alerts" && e.kind === "dismiss" && e.target === "banner"), "Clicking banner close reports banner dismissal");
@@ -225,7 +256,7 @@ try {
   await emitSnapshot({
     plugins: [
       basePluginEntry("@alice/alerts", {
-        wings: { left: { icon: "volume", tone: "info" }, right: { text: "82%" }, label: "Volume 82%", updatedAt: now + 100, expiresAt: now + 60_000 },
+        wings: { left: { icon: "sparkles", tone: "info" }, right: { text: "82%" }, label: "Sync 82%", updatedAt: now + 100, expiresAt: now + 60_000 },
       }),
     ],
     demotions: {},
@@ -234,10 +265,13 @@ try {
   });
 
   const popupWings = rootEl.querySelector<HTMLElement>(".plugin-surface-wing-popup")!;
-  const notchLeft = rootEl.querySelector<HTMLElement>(".test-notch-wing-left .plugin-surface-wing")!;
+  const wingsBar = rootEl.querySelector<HTMLElement>(".island__collapsed")!;
+  const notchLeft = rootEl.querySelector<HTMLElement>(".test-notch-wing-left .plugin-surface-wing-wrap")!;
   const notchRight = rootEl.querySelector<HTMLElement>(".test-notch-wing-right .plugin-surface-wing")!;
   check(Boolean(popupWings) && popupWings.textContent?.includes("82%"), "Renders flashWings fallback popup on non-notch collapsed bar");
-  check(Boolean(notchLeft) && Boolean(notchRight) && notchRight.textContent?.includes("82%"), "Renders flashWings left icon and right value in notch wings");
+  check(Boolean(popupWings.querySelector('[data-plugin-source="@alice/alerts"]')), "Non-notch wings fallback popup shows plugin origin badge");
+  check(popupWings.getBoundingClientRect().right <= wingsBar.getBoundingClientRect().right + 1, "Non-notch wings popup stays inside narrow bar");
+  check(Boolean(notchLeft?.querySelector('[data-plugin-wing-mark="true"]')) && Boolean(notchRight) && notchRight.textContent?.includes("82%"), "Renders flashWings plugin mark and value in notch wings");
   check(
     notchRight.getBoundingClientRect().right <= rootEl.querySelector<HTMLElement>(".test-notch-wings")!.getBoundingClientRect().right + 1,
     "Notch right wing stays inside wing bounds",
@@ -255,6 +289,7 @@ try {
   });
   check(readAppState().mode === "collapsed", "Rejects foreign/built-in pageRequest without expanding island");
 
+  const pageDismissBefore = host.feedbackLog.filter((e) => e.kind === "dismiss" && e.target === "pageRequest").length;
   await emitSnapshot({
     plugins: [
       basePluginEntry("@alice/alerts", {
@@ -267,6 +302,8 @@ try {
   });
   check(readAppState().mode === "expanded" && readAppState().page === "alice-approval", "Urgent requestPage expands island to the plugin's own page");
   check(Boolean(rootEl.querySelector(".test-alice-approval-page")), "Plugin approval page content renders inside expanded island");
+  const pageDismissOnOpen = host.feedbackLog.filter((e) => e.kind === "dismiss" && e.target === "pageRequest").length;
+  check(pageDismissOnOpen === pageDismissBefore, "Opening urgent page does not falsely report pageRequest dismissal");
 
   await act(async () => {
     setAppMode("collapsed");
@@ -274,6 +311,9 @@ try {
     setBarWidth(300);
     await new Promise((resolve) => setTimeout(resolve, 20));
   });
+  const pageDismissAfterClose = host.feedbackLog.filter((e) => e.kind === "dismiss" && e.target === "pageRequest").length;
+  check(pageDismissAfterClose === pageDismissBefore + 1, "Collapsing island after urgent page lands reports pageRequest dismissal once");
+
   await emitSnapshot({
     plugins: [
       basePluginEntry("@alice/alerts", {

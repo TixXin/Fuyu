@@ -147,11 +147,24 @@ export function checkSystemServices({ app, appKey, inject, permissions, sources 
         message: `using requestPage({ urgent: true }) on island.surface/v1 requires "island:surface-urgent-page" in ${appKey}.permissions`,
       });
     }
-    if (/\bsetStatus\s*\(/.test(sources) && !permissions.includes("island:surface-status")) {
+    const callsSurfaceStatus =
+      /\.\s*setStatus\s*\(/.test(sources) || /\bsetStatus\s*\(\s*\{[^)]*\bstate\s*:/s.test(sources);
+    if (callsSurfaceStatus && !permissions.includes("island:surface-status")) {
       errors.push({
         path: `${appKey}.permissions`,
         code: "island-surface-status-permission",
         message: `using setStatus() on island.surface/v1 requires "island:surface-status" in ${appKey}.permissions`,
+      });
+    }
+    if (
+      callsSurfaceStatus &&
+      /\bsetStatus\s*\([^)]*\bblink\s*:\s*true\b/s.test(sources) &&
+      !permissions.includes("island:surface-elevated")
+    ) {
+      warnings.push({
+        path: `${appKey}.permissions`,
+        code: "island-surface-status-blink-permission",
+        message: `setStatus({ blink: true }) only blinks when "island:surface-elevated" is declared in ${appKey}.permissions and enabled by the user; otherwise the status light stays steady`,
       });
     }
   }

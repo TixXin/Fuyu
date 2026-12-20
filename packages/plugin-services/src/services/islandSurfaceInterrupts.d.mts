@@ -17,6 +17,9 @@ export declare const ISLAND_SURFACE_DEFAULT_BANNER_TTL_MS: 5000;
 export declare const ISLAND_SURFACE_MAX_BANNER_TTL_MS: 15000;
 export declare const ISLAND_SURFACE_DEFAULT_WINGS_TTL_MS: 1500;
 export declare const ISLAND_SURFACE_MAX_WINGS_TTL_MS: 2000;
+export declare const ISLAND_SURFACE_WINGS_COOLDOWN_MS: 30000;
+export declare const ISLAND_SURFACE_STATUS_CHANGE_COOLDOWN_MS: 10000;
+export declare const ISLAND_SURFACE_FORBIDDEN_INTERRUPT_ICONS: readonly string[];
 export declare const ISLAND_SURFACE_DEFAULT_PAGE_REQUEST_TTL_MS: 10000;
 export declare const ISLAND_SURFACE_MAX_PAGE_REQUEST_TTL_MS: 30000;
 export declare const ISLAND_SURFACE_DEFAULT_STATUS_TTL_MS: 60000;
@@ -104,15 +107,17 @@ export interface IslandSurfaceWingsState {
 
 export interface IslandSurfaceWingsResult {
   accepted: boolean;
-  reason?: "disabled" | "demoted" | "dnd";
+  reason?: "disabled" | "demoted" | "dnd" | "rate-limited" | "quota-exceeded";
+  retryAfterMs?: number;
   ttlMs?: number;
   expiresAt?: number;
+  remainingQuota?: number;
 }
 
 export interface IslandSurfacePageRequestInput {
   /** Target island page id owned by the calling plugin. Opening built-in or other plugins' pages throws `forbidden`. */
   page?: string;
-  /** Urgent popup expansion; requires `island:surface-urgent-page` permission, user opt-in, and attention quota. */
+  /** Urgent popup expansion; requires `island:surface-urgent-page` permission, user opt-in, and attention quota. Non-urgent requests do not auto-expand a collapsed island; they mark the page as pending attention within TTL. */
   urgent?: boolean;
   /** Optional short reason shown in the popup header (clamped to 64 characters). */
   reason?: string;
@@ -123,6 +128,7 @@ export interface IslandSurfacePageRequestInput {
 export interface IslandSurfacePageRequestState {
   page: string;
   urgent: boolean;
+  pending?: boolean;
   reason?: string;
   updatedAt: number;
   expiresAt: number;
@@ -134,17 +140,20 @@ export interface IslandSurfacePageRequestResult {
   retryAfterMs?: number;
   page?: string;
   urgent?: boolean;
+  pending?: boolean;
   expiresAt?: number;
   remainingQuota?: number;
 }
 
 export interface IslandSurfaceStatusInput {
-  /** Semantic status light state (`"idle" | "running" | "waiting" | "attention"`). */
+  /** Semantic status light state (`"idle" | "running" | "waiting" | "attention"`). State transitions are rate-limited to at most once every 10 seconds per plugin. */
   state: IslandSurfaceStatusState;
-  /** Short accessible status description (clamped to 48 characters). */
+  /** Short accessible status description (clamped to 48 characters). Always displayed with the plugin's origin prefix. */
   label: string;
-  /** Optional priority within `1..79` for single-slot arbitration (L0 privacy indicators remain above 79). */
+  /** Optional priority within `1..79` for single-slot arbitration (L0 privacy indicators remain above 79). Same-tier/priority ties are first-come. */
   priority?: number;
+  /** Optional blink request. Takes effect only when `"island:surface-elevated"` is declared and the user has enabled high-priority display; otherwise rendered steady. */
+  blink?: boolean;
   /** Mandatory time-to-live in milliseconds (`1000..300000`, default `60000`). Released automatically when the plugin stops. */
   ttlMs?: number;
 }
@@ -153,16 +162,21 @@ export interface IslandSurfaceStatusStateEntry {
   state: IslandSurfaceStatusState;
   label: string;
   priority: number;
+  blink?: boolean;
+  claimedAt?: number;
   updatedAt: number;
   expiresAt: number;
 }
 
 export interface IslandSurfaceStatusResult {
   accepted: boolean;
-  reason?: "disabled" | "demoted" | "dnd";
+  reason?: "disabled" | "demoted" | "dnd" | "rate-limited";
+  retryAfterMs?: number;
   state?: IslandSurfaceStatusState;
   label?: string;
   priority?: number;
+  blink?: boolean;
+  blinkReason?: "permission-undeclared";
   expiresAt?: number;
   active?: boolean;
   winner?: string | null;

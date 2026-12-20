@@ -27,6 +27,7 @@ import { useIslandNotch } from "./notch";
 import { useHeaderTabFit } from "./useHeaderTabFit";
 import { usePageLabel } from "./usePageLabel";
 import { NotchHeaderMore, type NotchHeaderMoreItem } from "./NotchHeaderMore";
+import { IslandPluginStatusMark } from "./IslandPluginStatusMark";
 import { useNotchHeaderSplit } from "./useNotchHeaderSplit";
 import "./IslandHeader.css";
 
@@ -86,7 +87,8 @@ export function IslandHeader({
 }: IslandHeaderProps) {
   const t = useTranslation();
   const { builtinLabels, pageLabel } = usePageLabel();
-  const { hints } = useIslandContributed();
+  const { hints, status } = useIslandContributed();
+  const isPluginStatus = Boolean(status?.plugin);
   const editing = usePanelEditing() !== null;
   const hoverSwitch = usePageHoverSwitch(hoverSwitchPage && !editing && isExpanded, hoverSwitchDelayMs, page, onPageChange);
   const wheelTrackerRef = useRef<ReturnType<typeof createWheelPageSwitchTracker> | null>(null);
@@ -227,17 +229,14 @@ export function IslandHeader({
     />
   );
 
-  const agentStatusIconClassName = [
-    "island__agent-status-icon",
-    `island__agent-status-icon--${agentVisualState}`,
-  ].join(" ");
+  const agentStatusIconClassName = `island__agent-status-icon island__agent-status-icon--${isPluginStatus ? "idle" : agentVisualState}`;
 
   const renderAgentsButton = () => (
     <button
       key="agents"
       className={`island__agent-button${page === "agents" ? " island__agent-button--active" : ""}`}
       type="button"
-      aria-label={withShortcut(buttons, `${agentStatusLabel} · ${t.agent.sessions.open}`, "agents")}
+      aria-label={withShortcut(buttons, isPluginStatus ? t.agent.sessions.open : `${agentStatusLabel} · ${t.agent.sessions.open}`, "agents")}
       aria-pressed={page === "agents"}
       {...hoverSwitch("agents")}
       onClick={(event) => {
@@ -321,15 +320,8 @@ export function IslandHeader({
         <>
           {hasStaticNotchTitle && (
             <div ref={titleRef} className="island__title">
-              {!agentsShown && (
-                <Bot
-                  className={agentStatusIconClassName}
-                  size={16}
-                  strokeWidth={1.5}
-                  absoluteStrokeWidth
-                  aria-label={agentStatusLabel}
-                />
-              )}
+              {!agentsShown && <Bot className={agentStatusIconClassName} size={16} strokeWidth={1.5} absoluteStrokeWidth aria-label={isPluginStatus ? undefined : agentStatusLabel} />}
+              <IslandPluginStatusMark status={status} />
               {showTitle && <span>{t.island.appName}</span>}
             </div>
           )}
@@ -344,15 +336,8 @@ export function IslandHeader({
         <>
           <div ref={titleRef} className="island__title">
             {titleTabs.filter((entry) => visibleIds.has(entry.id)).map(renderTab)}
-            {!agentsShown && (
-              <Bot
-                className={agentStatusIconClassName}
-                size={16}
-                strokeWidth={1.5}
-                absoluteStrokeWidth
-                aria-label={agentStatusLabel}
-              />
-            )}
+            {!agentsShown && <Bot className={agentStatusIconClassName} size={16} strokeWidth={1.5} absoluteStrokeWidth aria-label={isPluginStatus ? undefined : agentStatusLabel} />}
+            <IslandPluginStatusMark status={status} />
             {showTitle && !compactTabs && <span>{t.island.appName}</span>}
           </div>
 

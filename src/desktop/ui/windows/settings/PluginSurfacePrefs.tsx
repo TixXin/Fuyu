@@ -169,6 +169,7 @@ export function PluginSurfacePrefs({ entry }: { entry: InstalledEntry }) {
             <SettingsSwitch
               id={urgentPageId}
               checked={resolved.urgentPage}
+              disabled={!resolved.surface}
               ariaLabel={text.urgentPageAria(entry.title)}
               onChange={(checked) => prefs.setPluginPref(entry.id, { urgentPage: checked })}
             />
@@ -183,6 +184,7 @@ export function PluginSurfacePrefs({ entry }: { entry: InstalledEntry }) {
             <SettingsSwitch
               id={statusId}
               checked={resolved.status}
+              disabled={!resolved.surface}
               ariaLabel={text.statusAria(entry.title)}
               onChange={(checked) => prefs.setPluginPref(entry.id, { status: checked })}
             />

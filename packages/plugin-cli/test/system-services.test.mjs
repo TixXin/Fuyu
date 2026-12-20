@@ -115,4 +115,11 @@ test("elevated island.surface/v1 placement and force reveal require explicit per
   const statusSrc = 'const s = ctx.services.get(islandSurfaceV1); s.setStatus({ state: "running", label: "Busy" });';
   assert.deepEqual(run(statusSrc, { inject: ["island.surface/v1"] }), { errors: ["island-surface-status-permission"], warnings: [] });
   assert.deepEqual(run(statusSrc, { inject: ["island.surface/v1"], permissions: ["island:surface-status"] }), { errors: [], warnings: [] });
+
+  const reactStateSrc = 'const s = ctx.services.get(islandSurfaceV1); s.setLine({ text: "Hi" }); const [status, setStatus] = useState("idle"); setStatus("done");';
+  assert.deepEqual(run(reactStateSrc, { inject: ["island.surface/v1"] }), { errors: [], warnings: [] });
+
+  const blinkSrc = 'const s = ctx.services.get(islandSurfaceV1); s.setStatus({ state: "attention", label: "Alert", blink: true });';
+  assert.deepEqual(run(blinkSrc, { inject: ["island.surface/v1"], permissions: ["island:surface-status"] }), { errors: [], warnings: ["island-surface-status-blink-permission"] });
+  assert.deepEqual(run(blinkSrc, { inject: ["island.surface/v1"], permissions: ["island:surface-status", "island:surface-elevated"] }), { errors: [], warnings: [] });
 });

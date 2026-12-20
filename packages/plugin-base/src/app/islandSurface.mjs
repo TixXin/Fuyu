@@ -31,10 +31,15 @@ import {
 } from "./islandSurfaceCommon.mjs";
 import {
   flashSurfaceWings,
+  reconcilePendingPageRequests,
   requestSurfacePage,
   setSurfaceStatus,
   showSurfaceBanner,
 } from "./islandSurfaceInterrupts.mjs";
+import {
+  ISLAND_SURFACE_STATUS_CHANGE_COOLDOWN_MS,
+  ISLAND_SURFACE_WINGS_COOLDOWN_MS,
+} from "./islandSurfaceInterruptValidate.mjs";
 import {
   MAX_HOLD_CONTINUOUS_MS,
   parseClearKinds,
@@ -63,6 +68,8 @@ export class IslandSurface {
     this.debounceMs = options.debounceMs ?? ISLAND_SURFACE_DEBOUNCE_MS;
     this.revealCooldownMs = options.revealCooldownMs ?? ISLAND_SURFACE_REVEAL_COOLDOWN_MS;
     this.holdCooldownMs = options.holdCooldownMs ?? ISLAND_SURFACE_HOLD_COOLDOWN_MS;
+    this.wingsCooldownMs = options.wingsCooldownMs ?? ISLAND_SURFACE_WINGS_COOLDOWN_MS;
+    this.statusChangeCooldownMs = options.statusChangeCooldownMs ?? ISLAND_SURFACE_STATUS_CHANGE_COOLDOWN_MS;
     this.maxHoldContinuousMs = options.maxHoldContinuousMs ?? ISLAND_SURFACE_MAX_HOLD_CONTINUOUS_MS;
     this.rateWindowMs = options.rateWindowMs ?? ISLAND_SURFACE_RATE_WINDOW_MS;
     this.rateMax = options.rateMax ?? ISLAND_SURFACE_RATE_MAX;
@@ -70,13 +77,13 @@ export class IslandSurface {
     this.attentionMax = options.attentionMax ?? ISLAND_SURFACE_ATTENTION_MAX;
     this.dismissDemoteThreshold = options.dismissDemoteThreshold ?? ISLAND_SURFACE_DISMISS_DEMOTE_THRESHOLD;
     this.declaredOverride = options.declaredOf ?? null;
-    this.ownedPagesOverride = options.ownedPagesOf ?? null;
+    this.interruptOwnedPagesOverride = options.interruptOwnedPagesOf ?? options.ownedPagesOf ?? null;
     this.ctx = null;
     this.handle = null;
     this.entries = new Map();
     this.attention = new Map();
     this.watchedFibers = new WeakSet();
-    this.policy = { allowReveal: true, defaultReveal: Boolean(options.defaultReveal ?? true), dnd: false, plugins: {}, pluginPages: null, idleTuckMs: options.idleTuckMs ?? ISLAND_SURFACE_DEFAULT_IDLE_TUCK_MS };
+    this.policy = { allowReveal: true, defaultReveal: Boolean(options.defaultReveal ?? true), dnd: false, plugins: {}, interruptPluginPages: null, idleTuckMs: options.idleTuckMs ?? ISLAND_SURFACE_DEFAULT_IDLE_TUCK_MS };
   }
 
   install(ctx) {
@@ -213,17 +220,18 @@ export class IslandSurface {
   }
 
   urgentPageAllowed(plugin) {
-    return this.policy.plugins?.[plugin]?.urgentPage === true && !this.demotionOf(plugin);
+    return this.surfaceAllowed(plugin) && this.policy.plugins?.[plugin]?.urgentPage === true && !this.demotionOf(plugin);
   }
 
   statusAllowed(plugin) {
-    return this.policy.plugins?.[plugin]?.status === true && !this.demotionOf(plugin);
+    return this.surfaceAllowed(plugin) && this.policy.plugins?.[plugin]?.status === true && !this.demotionOf(plugin);
   }
 
-  ownedPagesOf(plugin) {
-    if (typeof this.ownedPagesOverride === "function") return this.ownedPagesOverride(plugin);
-    if (this.policy.pluginPages && typeof this.policy.pluginPages === "object") {
-      return Array.isArray(this.policy.pluginPages[plugin]) ? this.policy.pluginPages[plugin] : [];
+  interruptOwnedPagesOf(plugin) {
+    if (typeof this.interruptOwnedPagesOverride === "function") return this.interruptOwnedPagesOverride(plugin) ?? null;
+    const synced = this.policy.interruptPluginPages;
+    if (synced && typeof synced === "object" && Object.hasOwn(synced, plugin)) {
+      return Array.isArray(synced[plugin]) ? synced[plugin] : [];
     }
     return null;
   }
@@ -336,7 +344,8 @@ export class IslandSurface {
     const prevDnd = this.policy.dnd;
     this.policy = normalizePolicyInput(params, this.policy, this.now());
     const demotionsChanged = syncPolicyDemotions(params.demotions, this.attention, (id) => this.attentionOf(id), this.entries);
-    if (demotionsChanged || this.policy.dnd !== prevDnd) this.emitNow();
+    const pagesChanged = reconcilePendingPageRequests(this.entries, this.policy.interruptPluginPages);
+    if (demotionsChanged || pagesChanged || this.policy.dnd !== prevDnd) this.emitNow();
     return { ok: true };
   }
 
@@ -365,6 +374,9 @@ export class IslandSurface {
   }
 
   release(plugin) {
+    if (this.policy.interruptPluginPages && Object.hasOwn(this.policy.interruptPluginPages, plugin)) {
+      delete this.policy.interruptPluginPages[plugin];
+    }
     const entry = this.entries.get(plugin);
     if (!entry) return;
     if (entry.hold) recordHoldEnded(entry, this.attentionOf(plugin), this.now());

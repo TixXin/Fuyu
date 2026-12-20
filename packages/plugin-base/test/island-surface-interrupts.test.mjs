@@ -186,14 +186,14 @@ test("flashWings enforces 2s hard cap, auto-retract, DND and release cleanup", a
     const caller = { plugin: "@alice/audio" };
     await assert.rejects(() => env.call("flashWings", {}, caller), { code: "bad-params" });
     await assert.rejects(() => env.call("flashWings", { left: {} }, caller), { code: "bad-params" });
-    await assert.rejects(() => env.call("flashWings", { left: { icon: "volume" }, ttlMs: 0 }, caller), { code: "bad-params" });
+    await assert.rejects(() => env.call("flashWings", { left: { icon: "sparkles" }, ttlMs: 0 }, caller), { code: "bad-params" });
     await assert.rejects(
-      () => env.call("flashWings", { left: { icon: "volume" } }, { plugin: "@alice/audio", window: PEER_WINDOW }),
+      () => env.call("flashWings", { left: { icon: "sparkles" } }, { plugin: "@alice/audio", window: PEER_WINDOW }),
       { code: "restricted" },
     );
 
     await env.call("setPolicy", { dnd: true }, { window: "island" });
-    assert.deepEqual(await env.call("flashWings", { left: { icon: "volume" }, right: { text: "80%" } }, caller), {
+    assert.deepEqual(await env.call("flashWings", { left: { icon: "sparkles" }, right: { text: "80%" } }, caller), {
       accepted: false,
       reason: "dnd",
     });
@@ -202,12 +202,13 @@ test("flashWings enforces 2s hard cap, auto-retract, DND and release cleanup", a
     const start = env.now();
     const res = await env.call(
       "flashWings",
-      { left: { icon: "volume", tone: "info" }, right: { text: "80%" }, label: "Volume 80%", ttlMs: 9_000 },
+      { left: { icon: "sparkles", tone: "info" }, right: { text: "80%" }, label: "Level 80%", ttlMs: 9_000 },
       caller,
     );
     assert.equal(res.accepted, true);
     assert.equal(res.ttlMs, 2_000);
     assert.equal(res.expiresAt, start + 2_000);
+    assert.equal(res.remainingQuota, 2);
 
     const liveSnap = await env.call("snapshot", null, { window: "island" });
     assert.equal(liveSnap.plugins[0].wings.right.text, "80%");
@@ -216,7 +217,9 @@ test("flashWings enforces 2s hard cap, auto-retract, DND and release cleanup", a
     const retractedSnap = await env.call("snapshot", null, { window: "island" });
     assert.equal(retractedSnap.plugins.length, 0);
 
-    await env.call("flashWings", { left: { text: "CAPS" } }, caller);
+    env.advance(30_000);
+    const second = await env.call("flashWings", { left: { text: "SYNC" } }, caller);
+    assert.equal(second.accepted, true);
     env.surface.release("@alice/audio");
     const afterRelease = await env.call("snapshot", null, { window: "island" });
     assert.equal(afterRelease.plugins.length, 0);

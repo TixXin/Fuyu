@@ -2,21 +2,16 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import {
   Activity,
   AlertCircle,
-  Battery,
-  Bell,
-  Bluetooth,
-  Calendar,
+  Blocks,
   Check,
   Clock,
   Info,
-  Lock,
-  Music,
   Play,
+  Puzzle,
   Rocket,
   Sparkles,
   Sun,
   Timer,
-  Volume2,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -27,28 +22,26 @@ import {
   type ActivePluginSurfaceBanner,
   type ActivePluginSurfaceWings,
 } from "../islandSurfaceBridge";
-import { pageRequestKeyOf } from "../islandSurfaceInterruptBridge";
+import {
+  createPluginPageRequestDismissTracker,
+  type PluginPageRequestDismissTracker,
+} from "../islandSurfaceDismiss";
 import { runIslandAction } from "../useIslandContributions";
 import "./surfaceInterruptViews.css";
 
 const INTERRUPT_ICONS: Readonly<Record<string, LucideIcon>> = {
   activity: Activity,
   alert: AlertCircle,
-  battery: Battery,
-  bell: Bell,
-  bluetooth: Bluetooth,
-  calendar: Calendar,
+  blocks: Blocks,
   check: Check,
   clock: Clock,
   info: Info,
-  lock: Lock,
-  music: Music,
   play: Play,
+  puzzle: Puzzle,
   rocket: Rocket,
   sparkles: Sparkles,
   sun: Sun,
   timer: Timer,
-  volume: Volume2,
 };
 
 let currentBanner: ActivePluginSurfaceBanner | null = null;
@@ -93,22 +86,36 @@ function renderIcon(name?: string, size = 14) {
   return Icon ? <Icon size={size} strokeWidth={2} aria-hidden="true" /> : null;
 }
 
+function PluginOriginTag({ plugin, sourceName }: { plugin: string; sourceName: string }) {
+  return (
+    <span className="plugin-surface-source" data-plugin-source={plugin} title={sourceName}>
+      <Puzzle size={10} strokeWidth={2} aria-hidden="true" />
+      <span className="plugin-surface-source__name">{sourceName}</span>
+    </span>
+  );
+}
+
 export function SurfaceBannerContent() {
   const banner = useSyncExternalStore(subscribeBanner, () => currentBanner, () => currentBanner);
   if (!banner) return null;
-  const icon = renderIcon(banner.icon ?? "bell", 14);
+  const icon = renderIcon(banner.icon ?? "puzzle", 14) ?? <Puzzle size={14} strokeWidth={2} aria-hidden="true" />;
+  const sourceName = banner.sourceName || banner.plugin;
   return (
     <span
       className={`plugin-surface-banner plugin-surface-banner--${banner.grow}`}
       role="status"
       aria-live="polite"
+      aria-label={`${sourceName} · ${banner.title}`}
       data-plugin={banner.plugin}
       data-banner-id={banner.id}
       data-banner-grow={banner.grow}
     >
-      {icon ? <span className={`plugin-surface-banner__icon${toneClass(banner.tone)}`}>{icon}</span> : null}
+      <span className={`plugin-surface-banner__icon${toneClass(banner.tone)}`}>{icon}</span>
       <span className="plugin-surface-banner__copy">
-        <span className="plugin-surface-banner__title">{banner.title}</span>
+        <span className="plugin-surface-banner__head">
+          <PluginOriginTag plugin={banner.plugin} sourceName={sourceName} />
+          <span className="plugin-surface-banner__title">{banner.title}</span>
+        </span>
         {banner.body && banner.grow !== "compact" ? (
           <span className="plugin-surface-banner__body">{banner.body}</span>
         ) : null}
@@ -173,9 +180,19 @@ function WingSlotContent({ slot, side }: { slot?: IslandSurfaceWingSlot; side: "
 
 export function SurfaceWingsLeading() {
   const wings = useSyncExternalStore(subscribeWings, () => currentWings, () => currentWings);
-  if (!wings?.left) return null;
+  if (!wings) return null;
+  const sourceName = wings.sourceName || wings.plugin;
   return (
-    <span className="notch-alert__icon" data-plugin-wings={wings.plugin}>
+    <span
+      className="notch-alert__icon plugin-surface-wing-wrap"
+      data-plugin-wings={wings.plugin}
+      data-plugin-source={wings.plugin}
+      title={sourceName}
+      aria-label={wings.label ? `${sourceName} · ${wings.label}` : sourceName}
+    >
+      <span className="plugin-surface-wing-mark" data-plugin-wing-mark="true" aria-hidden="true">
+        <Puzzle size={11} strokeWidth={2} />
+      </span>
       <WingSlotContent slot={wings.left} side="left" />
     </span>
   );
@@ -184,8 +201,14 @@ export function SurfaceWingsLeading() {
 export function SurfaceWingsTrailing() {
   const wings = useSyncExternalStore(subscribeWings, () => currentWings, () => currentWings);
   if (!wings?.right) return null;
+  const sourceName = wings.sourceName || wings.plugin;
   return (
-    <span className="notch-alert__value" data-plugin-wings={wings.plugin}>
+    <span
+      className="notch-alert__value plugin-surface-wing-wrap"
+      data-plugin-wings={wings.plugin}
+      data-plugin-source={wings.plugin}
+      title={sourceName}
+    >
       <WingSlotContent slot={wings.right} side="right" />
     </span>
   );
@@ -194,8 +217,17 @@ export function SurfaceWingsTrailing() {
 export function SurfaceWingsPopup() {
   const wings = useSyncExternalStore(subscribeWings, () => currentWings, () => currentWings);
   if (!wings) return null;
+  const sourceName = wings.sourceName || wings.plugin;
+  const accessible = wings.label ? `${sourceName} · ${wings.label}` : sourceName;
   return (
-    <span className="plugin-surface-wing-popup" role="status" aria-live="polite" data-plugin-wings={wings.plugin}>
+    <span
+      className="plugin-surface-wing-popup"
+      role="status"
+      aria-live="polite"
+      aria-label={accessible}
+      data-plugin-wings={wings.plugin}
+    >
+      <PluginOriginTag plugin={wings.plugin} sourceName={sourceName} />
       <WingSlotContent slot={wings.left} side="left" />
       {wings.label ? <span className="plugin-surface-wing-popup__label">{wings.label}</span> : null}
       <WingSlotContent slot={wings.right} side="right" />
@@ -209,7 +241,6 @@ export function usePluginPageRequestEffect({
   page,
   dnd,
   openPage,
-  collapseIsland,
   onDismiss,
 }: {
   request: ActivePluginPageRequest | null;
@@ -220,30 +251,19 @@ export function usePluginPageRequestEffect({
   collapseIsland?: () => void;
   onDismiss: (request: ActivePluginPageRequest) => void;
 }) {
-  const openedRef = useRef<{ key: string; page: string; plugin: string } | null>(null);
-  const requestKey = request ? pageRequestKeyOf(request) : null;
+  const trackerRef = useRef<PluginPageRequestDismissTracker | null>(null);
+  if (trackerRef.current === null) trackerRef.current = createPluginPageRequestDismissTracker();
 
   useEffect(() => {
-    if (!request || !request.urgent || dnd || !openPage) {
-      if (openedRef.current && !request && mode === "expanded" && page === openedRef.current.page) {
-        openedRef.current = null;
-        collapseIsland?.();
-      } else if (!request) {
-        openedRef.current = null;
-      }
-      return;
+    const tracker = trackerRef.current;
+    if (!tracker) return;
+    const activeRequest = request && request.urgent && !dnd ? request : null;
+    if (activeRequest && openPage && tracker.markOpened(activeRequest)) {
+      openPage(activeRequest.page);
     }
-    if (openedRef.current?.key === requestKey) return;
-    openedRef.current = { key: requestKey!, page: request.page, plugin: request.plugin };
-    openPage(request.page);
-  }, [request, requestKey, dnd, openPage, collapseIsland, mode, page]);
-
-  useEffect(() => {
-    const active = openedRef.current;
-    if (!active || !request || !request.urgent) return;
-    if (mode === "collapsed" || (page && page !== active.page)) {
-      openedRef.current = null;
-      onDismiss(request);
+    const dismissed = tracker.syncView(mode, page, activeRequest);
+    if (dismissed && activeRequest) {
+      onDismiss(activeRequest);
     }
-  }, [mode, page, request, onDismiss]);
+  }, [request, mode, page, dnd, openPage, onDismiss]);
 }

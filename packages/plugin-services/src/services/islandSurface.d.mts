@@ -320,6 +320,7 @@ export interface IslandSurfacePolicyInput {
   defaultReveal?: boolean;
   dnd?: boolean;
   plugins?: Readonly<Record<string, IslandSurfacePluginPolicy>>;
+  ownedPages?: Readonly<Record<string, readonly string[]>>;
   pluginPages?: Readonly<Record<string, readonly string[]>>;
   demotions?: Readonly<Record<string, IslandSurfaceDemotion>>;
   /** Set by Fuyu's island window when it tucked itself after being idle; releases the hold cooldown that follows a hold which reached its continuous limit. */

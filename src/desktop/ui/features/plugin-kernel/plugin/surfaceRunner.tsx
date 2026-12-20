@@ -50,7 +50,7 @@ const noticeSlot = defineSlot<object, IslandNoticeMeta<object>>("island.notice/v
 const alertSlot = defineSlot<object, IslandAlertMeta<object>>("island.alert/v1");
 
 lineSlot.add({ id: SURFACE_LINE_ITEM, component: SurfaceLineView });
-noticeSlot.add({ id: SURFACE_BANNER_ITEM, order: 35, component: SurfaceBannerContent, actions: SurfaceBannerActions });
+noticeSlot.add({ id: SURFACE_BANNER_ITEM, order: 90, component: SurfaceBannerContent, actions: SurfaceBannerActions });
 alertSlot.add({ id: SURFACE_WINGS_ITEM, order: 80, component: SurfaceWingsLeading, trailing: SurfaceWingsTrailing, popup: SurfaceWingsPopup });
 
 function ActionBinder({ id, binding }: { id: string; binding: SurfaceActionBinding }) {
@@ -73,7 +73,6 @@ export function IslandSurfaceRunner({
   mode,
   page,
   openEnabledPage,
-  collapseIsland,
 }: {
   quiet?: boolean;
   mode?: string;
@@ -136,7 +135,7 @@ export function IslandSurfaceRunner({
 
   useEffect(() => {
     const surface = windowServices.get(islandSurfaceV1);
-    const policy = { ...surfacePolicyOf(prefs, dnd), pluginPages: pluginPagesPolicy };
+    const policy = { ...surfacePolicyOf(prefs, dnd), ownedPages: pluginPagesPolicy };
     let cancelled = false;
     const push = () => {
       void surface
@@ -252,7 +251,6 @@ export function IslandSurfaceRunner({
     page,
     dnd,
     openPage: openEnabledPage,
-    collapseIsland,
     onDismiss: dismissPageRequest,
   });
 

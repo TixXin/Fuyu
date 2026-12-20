@@ -72,7 +72,7 @@ import { overlaySlot } from "./slots/overlay";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
 import type { IslandPage } from "./types";
 import { useHomePage } from "./useHomePage";
-import { noticeMeasure, urgentPopupPage } from "../../features/plugin-kernel/islandContributions";
+import { urgentPopupPage } from "../../features/plugin-kernel/islandContributions";
 import { FUYU_PAGE_ID } from "../../lib/settings/customPanels";
 import { IslandResize } from "./resize/IslandResize";
 import { useIslandResize } from "./resize/useIslandResize";
@@ -99,7 +99,7 @@ export function IslandApp() {
   const settings = useResolvedTheme(useSettingsWithBuiltinSwitches(storedSettings));
   useWindowSkin(settings);
   useTrayMark(settings.jellyfishStyle);
-  const { lines: contributedLines, alerts, popups, style, settled, preview: contributedPreview, reveal: contributedReveal, status: contributedStatus, summaryGrow, glow: contributedGlow, notices } = useIslandContributed();
+  const { lines: contributedLines, alerts, popups, style, settled, preview: contributedPreview, reveal: contributedReveal, status: contributedStatus, summaryGrow, glow: contributedGlow } = useIslandContributed();
   const onTaskbar = useIslandOnTaskbar();
   const notch = useIslandNotch();
   const barStays = taskbarBarStays(onTaskbar, side === null && notch === null);
@@ -136,7 +136,8 @@ export function IslandApp() {
   const notchModes = useNotchTextModes();
   const notchText = notch !== null && settings.showCollapsedText && anyNotchText(notchModes);
   const notchRow = useNotchTextRow();
-  const grow = barMode === "collapsed" && !isTucked && notch === null && side === null ? summaryGrow : null;
+  const islandNotice = useIslandNotice({ firstHints, v2Upgrade, layer: layerNotice, space: space.notice });
+  const grow = barMode === "collapsed" && !isTucked && notch === null && side === null ? (islandNotice ? (islandNotice.grow ?? null) : summaryGrow) : null;
   const effectiveWidthMode = notch || onTaskbar.docked ? "auto" : settings.collapsedWidthMode;
   const notchWingCap = useNotchWingCap(settings.collapsedScale, notch?.width);
   const notchWingLimit = notch ? Math.min(settings.notchWingMax, notchWingCap) : settings.notchWingMax;
@@ -147,7 +148,7 @@ export function IslandApp() {
   const textWidth = useCollapsedWidth({
     barText, showTitle: settings.showTitle, widthExtra: notch ? 0 : settings.collapsedWidthExtra,
     widthMode: effectiveWidthMode, fixedWidth: settings.collapsedFixedWidth, stripPercent: settings.collapsedStripPercent, collapsedScale: settings.collapsedScale,
-    noticeText: noticeMeasure(notices) ?? layerNotice.text ?? space.notice.text ?? v2Upgrade.text ?? (firstHints.current ? t.island.firstHint.tips[firstHints.current.id] : null),
+    noticeText: islandNotice ? (islandNotice.measure ?? layerNotice.text ?? space.notice.text ?? v2Upgrade.text ?? (firstHints.current ? t.island.firstHint.tips[firstHints.current.id] : null)) : null,
     peeking: contributedPreview !== null || contributedLines.some((line) => line.drop === true),
     slots: collapsedSlots, cap: widthCap, growWidth: grow?.width ?? 0,
   });
@@ -187,7 +188,6 @@ export function IslandApp() {
   const widestIslandWidth = notchPanelWidth(panelIslandWidth(widestPageWidth(settings), settings.expandedScale), notch, settings.expandedScale, false);
   const popupDragHeight = popupResizable ? (resizeModel.popupOverride.height ?? resizeModel.popupOverride.dragHeight) : null;
   const expandedIslandHeight = popup && popupDragHeight !== null ? Math.min(maxExpandedIslandHeight(settings.expandedScale), popupDragHeight) : baseExpandedHeight;
-  const islandNotice = useIslandNotice({ firstHints, v2Upgrade, layer: layerNotice, space: space.notice });
   const isDimmed = useIdleDim({
     enabled: settings.idleDim,
     seconds: settings.idleDimSeconds,
@@ -200,7 +200,7 @@ export function IslandApp() {
     hasOpenPopup,
     hasReveal: contributedReveal.always || contributedReveal.allowed || contributedReveal.pauseIdle,
     hasAgentInterjection: contributedLines.some((line) => line.interjection === true),
-    agentWaiting: contributedStatus?.state === "waiting",
+    agentWaiting: contributedStatus?.state === "waiting" && !contributedStatus?.plugin,
   });
   const islandOpacity = effectiveIslandOpacity(settings, { mode, isTucked, isDimmed });
   const look = useMemo(() => (mode !== "collapsed" ? surfaceThemeColors(settings, "panel") : notch ? notchLook(settings) : surfaceThemeColors(settings, "collapsed")), [mode, notch, settings]);

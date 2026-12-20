@@ -12,6 +12,13 @@ export const ISLAND_SURFACE_DEFAULT_BANNER_TTL_MS = 5_000;
 export const ISLAND_SURFACE_MAX_BANNER_TTL_MS = 15_000;
 export const ISLAND_SURFACE_DEFAULT_WINGS_TTL_MS = 1_500;
 export const ISLAND_SURFACE_MAX_WINGS_TTL_MS = 2_000;
+export const ISLAND_SURFACE_WINGS_COOLDOWN_MS = 30_000;
+export const ISLAND_SURFACE_STATUS_CHANGE_COOLDOWN_MS = 10_000;
+export const ISLAND_SURFACE_FORBIDDEN_INTERRUPT_ICONS = Object.freeze([
+  "volume", "volume-2", "volume-x", "mute", "brightness", "lock", "unlock", "caps-lock",
+  "battery", "battery-low", "bluetooth", "wifi", "mic", "microphone", "camera",
+  "bell", "calendar", "music", "bot", "agent", "message", "mail",
+]);
 export const ISLAND_SURFACE_DEFAULT_PAGE_REQUEST_TTL_MS = 10_000;
 export const ISLAND_SURFACE_MAX_PAGE_REQUEST_TTL_MS = 30_000;
 export const ISLAND_SURFACE_DEFAULT_STATUS_TTL_MS = 60_000;

@@ -4,12 +4,14 @@ import "./IslandSideEdge.css";
 type IslandSideHandleProps = {
   label: string;
   agentVisualState: string;
+  pluginStatus?: string | null;
+  statusBlink?: boolean;
   badge: boolean;
   onOpen: () => void;
   onWindowDragStart: () => void;
 };
 
-export function IslandSideHandle({ label, agentVisualState, badge, onOpen, onWindowDragStart }: IslandSideHandleProps) {
+export function IslandSideHandle({ label, agentVisualState, pluginStatus = null, statusBlink = false, badge, onOpen, onWindowDragStart }: IslandSideHandleProps) {
   const { didDragRef, prepareWindowDrag, cancelWindowDrag } =
     useWindowDragGesture(false, onWindowDragStart);
 
@@ -34,7 +36,16 @@ export function IslandSideHandle({ label, agentVisualState, badge, onOpen, onWin
         }
       }}
     >
-      <span className={`island__side-handle-dot island__pulse--agent-${agentVisualState}`} aria-hidden="true" />
+      <span
+        className={[
+          "island__side-handle-dot",
+          `island__pulse--agent-${agentVisualState}`,
+          pluginStatus ? "island__pulse--plugin" : "",
+          pluginStatus && statusBlink ? "island__pulse--plugin-blink" : "",
+        ].filter(Boolean).join(" ")}
+        data-status-source={pluginStatus ? "plugin" : undefined}
+        aria-hidden="true"
+      />
       {badge && <span className="island__side-handle-badge" aria-hidden="true" />}
     </div>
   );

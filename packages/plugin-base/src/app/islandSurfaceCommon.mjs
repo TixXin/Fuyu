@@ -4,6 +4,7 @@ import { ownerOf } from "../host/owner.mjs";
 import { SOURCE } from "../host/sources.mjs";
 import { serviceError } from "../host/services.mjs";
 import { ATTENTION_DISMISS_DEMOTE_THRESHOLD, clampLinePriority, recordAttentionDismiss } from "./islandSurfaceArbitration.mjs";
+import { cloneInterruptFields, normalizeInterruptPagesPolicy } from "./islandSurfaceInterrupts.mjs";
 
 export const SURFACE_SERVICE_NAME = "island.surface/v1";
 export const SURFACE_GLOW_TONES = Object.freeze(["accent", "success", "warning", "danger", "info"]);
@@ -276,15 +277,8 @@ export function normalizePolicyInput(params, current, at) {
       };
     }
   }
-  let pluginPages = current.pluginPages ?? null;
-  if (isSurfaceObject(params.pluginPages)) {
-    pluginPages = {};
-    for (const [id, list] of Object.entries(params.pluginPages)) {
-      if (!Array.isArray(list)) continue;
-      pluginPages[id] = list.filter((item) => typeof item === "string" && item.trim() !== "");
-    }
-  }
-  return { allowReveal, defaultReveal, dnd, plugins, pluginPages, lastIdleTuckAt, idleTuckMs };
+  const interruptPluginPages = normalizeInterruptPagesPolicy(params, current);
+  return { allowReveal, defaultReveal, dnd, plugins, interruptPluginPages, lastIdleTuckAt, idleTuckMs };
 }
 
 export function syncPolicyDemotions(rawDemotions, attention, attentionOf, entries) {
@@ -323,10 +317,7 @@ export function clonePluginState(plugin, entry, demotion) {
       : null,
     reveal: entry.reveal ? { ...entry.reveal } : null,
     hold: entry.hold ? { ...entry.hold } : null,
-    banner: entry.banner ? { ...entry.banner, actions: entry.banner.actions.map((a) => ({ ...a })) } : null,
-    wings: entry.wings ? { ...entry.wings, ...(entry.wings.left ? { left: { ...entry.wings.left } } : {}), ...(entry.wings.right ? { right: { ...entry.wings.right } } : {}) } : null,
-    pageRequest: entry.pageRequest ? { ...entry.pageRequest } : null,
-    status: entry.status ? { ...entry.status } : null,
+    ...cloneInterruptFields(entry),
     demotion: demotion ? { ...demotion } : null,
   };
 }

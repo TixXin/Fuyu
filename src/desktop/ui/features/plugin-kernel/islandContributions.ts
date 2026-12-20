@@ -31,7 +31,7 @@ export type IslandSummaryContribution = { kind: "summary"; item: string; grow?: 
 export type IslandRevealContribution = { kind: "reveal"; reveal?: "always" | "allowed"; pauseIdle?: boolean; pauseHover?: boolean; plugin?: string };
 export type IslandHoldContribution = { kind: "hold"; reason: string; recall?: boolean };
 export type IslandSideContribution = { kind: "side"; item: string; height: number; grow?: boolean };
-export type IslandStatusContribution = { kind: "status"; state: string; label: string; priority?: number };
+export type IslandStatusContribution = { kind: "status"; state: string; label: string; priority?: number; plugin?: string; blink?: boolean };
 export type IslandPopupContribution = { kind: "popup"; page: string; height?: number; width?: number; resizable?: boolean; expanded?: boolean; saving?: number; open?: boolean; wide?: boolean; urgent?: boolean; label?: string; icon?: "music" | "bell"; iconUrl?: string };
 export type IslandStyleContribution = { kind: "style"; vars?: Readonly<Record<string, string>>; className?: string; tint?: string };
 export type IslandBusyContribution = { kind: "busy" };
@@ -165,7 +165,6 @@ export function aggregateContributions(
         case "alert": alerts.add(item.item); break;
         case "notice":
           notices.set(item.item, item);
-          if (item.grow && summaryGrow === null) summaryGrow = item.grow;
           break;
         case "preview": preview ??= item; break;
         case "summary":

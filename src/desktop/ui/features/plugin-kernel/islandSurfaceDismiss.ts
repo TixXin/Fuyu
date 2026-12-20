@@ -5,8 +5,19 @@ export interface ActivePluginReveal {
   expiresAt: number;
 }
 
+export interface ActivePluginPageRequestEntry {
+  plugin: string;
+  page: string;
+  updatedAt: number;
+}
+
 export const REVEAL_DISMISS_WINDOW_MS = 30_000;
-const MAX_DISMISSED_REVEALS = 32;
+const MAX_DISMISSED_KEYS = 32;
+
+function appendDismissedKey(current: ReadonlySet<string>, key: string): Set<string> {
+  if (current.has(key)) return new Set(current);
+  return new Set([...current, key].slice(-MAX_DISMISSED_KEYS));
+}
 
 export interface PluginRevealDismissTracker {
   recordRevealActivated: (plugin: string, now?: number) => void;
@@ -18,8 +29,23 @@ export interface PluginRevealDismissTracker {
   releaseSuppression: () => void;
 }
 
+export interface PluginPageRequestDismissTracker {
+  markOpened: (request: ActivePluginPageRequestEntry) => boolean;
+  syncView: (
+    mode: string | undefined,
+    page: string | undefined,
+    currentRequest: ActivePluginPageRequestEntry | null,
+  ) => ActivePluginPageRequestEntry | null;
+  dismissedKeys: () => ReadonlySet<string>;
+  activeKey: () => string | null;
+}
+
 export function revealKeyOf(reveal: Pick<ActivePluginReveal, "plugin" | "requestedAt">): string {
   return `${reveal.plugin}:${reveal.requestedAt}`;
+}
+
+export function pageRequestKeyOf(request: Pick<ActivePluginPageRequestEntry, "plugin" | "updatedAt">): string {
+  return `${request.plugin}:${request.updatedAt}`;
 }
 
 export function createPluginRevealDismissTracker(): PluginRevealDismissTracker {
@@ -54,7 +80,7 @@ export function createPluginRevealDismissTracker(): PluginRevealDismissTracker {
       const key = revealKeyOf(lastActive);
       suppressed = plugin;
       if (dismissed.has(key)) return null;
-      dismissed = new Set([...dismissed, key].slice(-MAX_DISMISSED_REVEALS));
+      dismissed = appendDismissedKey(dismissed, key);
       return plugin;
     },
     dismissedRevealKeys: () => dismissed,
@@ -62,6 +88,44 @@ export function createPluginRevealDismissTracker(): PluginRevealDismissTracker {
     releaseSuppression() {
       suppressed = null;
     },
+  };
+}
+
+export function createPluginPageRequestDismissTracker(): PluginPageRequestDismissTracker {
+  let active: (ActivePluginPageRequestEntry & { key: string; landed: boolean }) | null = null;
+  let dismissed = new Set<string>();
+
+  return {
+    markOpened(request) {
+      const key = pageRequestKeyOf(request);
+      if (dismissed.has(key) || active?.key === key) return false;
+      active = { key, plugin: request.plugin, page: request.page, updatedAt: request.updatedAt, landed: false };
+      return true;
+    },
+    syncView(mode, page, currentRequest) {
+      if (!currentRequest) {
+        active = null;
+        return null;
+      }
+      if (!active || active.key !== pageRequestKeyOf(currentRequest)) return null;
+      if (mode === "expanded" && page === active.page) {
+        active.landed = true;
+        return null;
+      }
+      if (!active.landed) return null;
+      const target: ActivePluginPageRequestEntry = {
+        plugin: active.plugin,
+        page: active.page,
+        updatedAt: active.updatedAt,
+      };
+      const key = active.key;
+      active = null;
+      if (dismissed.has(key)) return null;
+      dismissed = appendDismissedKey(dismissed, key);
+      return target;
+    },
+    dismissedKeys: () => dismissed,
+    activeKey: () => active?.key ?? null,
   };
 }
 

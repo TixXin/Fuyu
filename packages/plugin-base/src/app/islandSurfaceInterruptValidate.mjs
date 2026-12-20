@@ -1,6 +1,6 @@
 import { serviceError } from "../host/services.mjs";
 import { SURFACE_GLOW_TONES, SURFACE_SERVICE_NAME, isSurfaceObject, surfaceFail } from "./islandSurfaceCommon.mjs";
-import { checkCommand, optionalText, parseTtl, requireSurfacePermission, requiredText } from "./islandSurfaceMedia.mjs";
+import { checkCommand, hasSurfacePermission, optionalText, parseTtl, requireSurfacePermission, requiredText } from "./islandSurfaceMedia.mjs";
 
 export const SURFACE_BANNER_GROWS = Object.freeze(["compact", "medium", "large"]);
 export const SURFACE_BANNER_GROW_SIZE = Object.freeze({
@@ -14,6 +14,34 @@ export const SURFACE_STATUS_TIER = Object.freeze({ idle: 1, running: 2, waiting:
 export const SURFACE_STATUS_PRIORITY = Object.freeze({ idle: 10, running: 50, waiting: 68, attention: 70 });
 export const SURFACE_URGENT_PAGE_PERMISSION = "island:surface-urgent-page";
 export const SURFACE_STATUS_PERMISSION = "island:surface-status";
+export const SURFACE_ELEVATED_PERMISSION = "island:surface-elevated";
+
+export const SURFACE_FORBIDDEN_INTERRUPT_ICONS = Object.freeze([
+  "volume",
+  "volume-2",
+  "volume-x",
+  "mute",
+  "brightness",
+  "lock",
+  "unlock",
+  "caps-lock",
+  "battery",
+  "battery-low",
+  "bluetooth",
+  "wifi",
+  "mic",
+  "microphone",
+  "camera",
+  "bell",
+  "calendar",
+  "music",
+  "bot",
+  "agent",
+  "message",
+  "mail",
+]);
+
+const FORBIDDEN_INTERRUPT_ICON_SET = new Set(SURFACE_FORBIDDEN_INTERRUPT_ICONS);
 
 export const MIN_BANNER_TTL_MS = 1_000;
 export const DEFAULT_BANNER_TTL_MS = 5_000;
@@ -21,6 +49,8 @@ export const MAX_BANNER_TTL_MS = 15_000;
 export const MIN_WINGS_TTL_MS = 300;
 export const DEFAULT_WINGS_TTL_MS = 1_500;
 export const MAX_WINGS_TTL_MS = 2_000;
+export const ISLAND_SURFACE_WINGS_COOLDOWN_MS = 30_000;
+export const ISLAND_SURFACE_STATUS_CHANGE_COOLDOWN_MS = 10_000;
 export const MIN_PAGE_REQUEST_TTL_MS = 1_000;
 export const DEFAULT_PAGE_REQUEST_TTL_MS = 10_000;
 export const MAX_PAGE_REQUEST_TTL_MS = 30_000;
@@ -40,27 +70,60 @@ const MAX_WING_LABEL = 48;
 const MAX_REASON = 64;
 const MAX_STATUS_LABEL = 48;
 
-const BUILTIN_RESERVED_PAGES = new Set([
+export const INTERRUPT_BUILTIN_PAGES = Object.freeze([
+  "settings",
   "todo",
-  "agents",
-  "qq",
-  "wechat",
   "calendar",
   "music",
-  "timer",
-  "search",
   "clipboard",
-  "translation",
+  "shelf",
   "file-shelf",
+  "screenshots",
+  "timer",
+  "qq",
+  "wechat",
+  "agents",
+  "translation",
   "fuyu",
+  "search",
+  "ask",
+  "actions",
+  "mail",
+  "messages",
 ]);
+
+const INTERRUPT_BUILTIN_PAGE_SET = new Set(INTERRUPT_BUILTIN_PAGES);
+
+export function pageOwnedByOtherPlugin(allPluginPages, plugin, page) {
+  if (!allPluginPages || typeof allPluginPages !== "object") return false;
+  for (const [owner, pages] of Object.entries(allPluginPages)) {
+    if (owner !== plugin && Array.isArray(pages) && pages.includes(page)) return true;
+  }
+  return false;
+}
 
 function parseOptionalIcon(value, method, field) {
   const icon = optionalText(value, method, field, 32);
-  if (icon !== undefined && !ICON_TOKEN.test(icon)) {
+  if (icon === undefined) return undefined;
+  if (!ICON_TOKEN.test(icon)) {
     throw surfaceFail(method, `${field} must be 1-32 letters, digits or '-'`);
   }
+  if (FORBIDDEN_INTERRUPT_ICON_SET.has(icon.toLowerCase())) {
+    throw serviceError(
+      "forbidden",
+      `${SURFACE_SERVICE_NAME} ${method}: ${field} ${JSON.stringify(icon)} is reserved for Fuyu built-in indicators`,
+    );
+  }
   return icon;
+}
+
+function rejectBuiltinCategory(params, method) {
+  if (params.category !== undefined && params.category !== null) {
+    throw serviceError(
+      "forbidden",
+      `${SURFACE_SERVICE_NAME} ${method}: category cannot be customized; plugin interrupts always show plugin origin`,
+    );
+  }
 }
 
 function parseOptionalTone(value, method, field, fallback = undefined) {
@@ -94,6 +157,7 @@ function parseBannerActions(value, declared) {
 
 export function parseBannerInput(params, { declared = null, at } = {}) {
   if (!isSurfaceObject(params)) throw surfaceFail("showBanner", "params must be an object");
+  rejectBuiltinCategory(params, "showBanner");
   const title = requiredText(params.title, "showBanner", "title", MAX_BANNER_TITLE);
   const body = optionalText(params.body, "showBanner", "body", MAX_BANNER_BODY);
   const icon = parseOptionalIcon(params.icon, "showBanner", "icon");
@@ -137,6 +201,7 @@ function parseWingSlot(value, field) {
 
 export function parseWingsInput(params, { at } = {}) {
   if (!isSurfaceObject(params)) throw surfaceFail("flashWings", "params must be an object");
+  rejectBuiltinCategory(params, "flashWings");
   const left = parseWingSlot(params.left, "left");
   const right = parseWingSlot(params.right, "right");
   if (!left && !right) throw surfaceFail("flashWings", "needs at least left or right wing content");
@@ -154,7 +219,10 @@ export function parseWingsInput(params, { at } = {}) {
   };
 }
 
-export function parsePageRequestInput(params, { declared = null, ownedPages = null, plugin = "", at } = {}) {
+export function parsePageRequestInput(
+  params,
+  { declared = null, ownedPages = null, allPluginPages = null, plugin = "", at } = {},
+) {
   if (params !== undefined && params !== null && !isSurfaceObject(params)) {
     throw surfaceFail("requestPage", "params must be an object");
   }
@@ -167,13 +235,32 @@ export function parsePageRequestInput(params, { declared = null, ownedPages = nu
   }
   const urgent = params?.urgent === true;
   if (urgent) requireSurfacePermission(declared, SURFACE_URGENT_PAGE_PERMISSION, "requestPage");
-  if (rawPage && BUILTIN_RESERVED_PAGES.has(rawPage)) {
+  if (declared && Array.isArray(declared.slots) && !declared.slots.includes("island.page/v1")) {
+    throw serviceError(
+      "forbidden",
+      `${SURFACE_SERVICE_NAME} requestPage: plugin ${plugin} does not declare "island.page/v1" in fuyu.slots`,
+    );
+  }
+  if (rawPage && INTERRUPT_BUILTIN_PAGE_SET.has(rawPage)) {
     throw serviceError(
       "forbidden",
       `${SURFACE_SERVICE_NAME} requestPage: page ${JSON.stringify(rawPage)} belongs to Fuyu and cannot be opened by ${plugin}`,
     );
   }
+  if (rawPage && pageOwnedByOtherPlugin(allPluginPages, plugin, rawPage)) {
+    throw serviceError(
+      "forbidden",
+      `${SURFACE_SERVICE_NAME} requestPage: page ${JSON.stringify(rawPage)} is owned by another plugin`,
+    );
+  }
+  if (rawPage && declared && Array.isArray(declared.pages) && !declared.pages.includes(rawPage)) {
+    throw serviceError(
+      "forbidden",
+      `${SURFACE_SERVICE_NAME} requestPage: page ${JSON.stringify(rawPage)} is not declared by ${plugin}`,
+    );
+  }
   let page = rawPage;
+  let pending = false;
   if (Array.isArray(ownedPages)) {
     if (ownedPages.length === 0) {
       throw serviceError(
@@ -188,6 +275,8 @@ export function parsePageRequestInput(params, { declared = null, ownedPages = nu
       );
     }
     page ??= ownedPages[0];
+  } else {
+    pending = true;
   }
   if (!page) {
     throw surfaceFail("requestPage", "page is required when owned pages have not yet synced");
@@ -202,9 +291,11 @@ export function parsePageRequestInput(params, { declared = null, ownedPages = nu
   );
   return {
     ttlMs,
+    pending,
     state: {
       page,
       urgent,
+      ...(pending ? { pending: true } : {}),
       ...(reason ? { reason } : {}),
       updatedAt: at,
       expiresAt: at + ttlMs,
@@ -212,7 +303,7 @@ export function parsePageRequestInput(params, { declared = null, ownedPages = nu
   };
 }
 
-export function parseStatusInput(params, { declared = null, at } = {}) {
+export function parseStatusInput(params, { declared = null, elevatedAllowed = false, demoted = false, at } = {}) {
   if (!isSurfaceObject(params)) throw surfaceFail("setStatus", "params must be an object");
   requireSurfacePermission(declared, SURFACE_STATUS_PERMISSION, "setStatus");
   if (typeof params.state !== "string" || !SURFACE_STATUS_STATES.includes(params.state)) {
@@ -222,16 +313,24 @@ export function parseStatusInput(params, { declared = null, at } = {}) {
   if (params.priority !== undefined && (typeof params.priority !== "number" || !Number.isFinite(params.priority))) {
     throw surfaceFail("setStatus", "priority must be a finite number");
   }
+  if (params.blink !== undefined && typeof params.blink !== "boolean") {
+    throw surfaceFail("setStatus", "blink must be a boolean");
+  }
+  const elevatedDeclared = hasSurfacePermission(declared, SURFACE_ELEVATED_PERMISSION);
+  const blink = params.blink === true && elevatedDeclared && elevatedAllowed && !demoted;
   const fallbackPriority = SURFACE_STATUS_PRIORITY[params.state];
   const rawPriority = params.priority !== undefined ? params.priority : fallbackPriority;
   const priority = Math.min(MAX_STATUS_PRIORITY, Math.max(1, Math.round(rawPriority)));
   const ttlMs = parseTtl(params.ttlMs, "setStatus", MIN_STATUS_TTL_MS, MAX_STATUS_TTL_MS, DEFAULT_STATUS_TTL_MS);
   return {
     ttlMs,
+    ...(params.blink === true && !elevatedDeclared ? { blinkReason: "permission-undeclared" } : {}),
     state: {
       state: params.state,
       label,
       priority,
+      blink,
+      claimedAt: at,
       updatedAt: at,
       expiresAt: at + ttlMs,
     },
@@ -243,7 +342,7 @@ export function compareStatusCandidates(a, b) {
   if (tierDelta !== 0) return tierDelta;
   const priorityDelta = (a.priority ?? 0) - (b.priority ?? 0);
   if (priorityDelta !== 0) return priorityDelta;
-  return (a.updatedAt ?? 0) - (b.updatedAt ?? 0);
+  return (b.claimedAt ?? b.updatedAt ?? 0) - (a.claimedAt ?? a.updatedAt ?? 0);
 }
 
 export function pickWinningStatus(entries, at) {

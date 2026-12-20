@@ -29,6 +29,62 @@
   flex: 1;
 }
 
+.plugin-surface-banner__head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.plugin-surface-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: 0 1 auto;
+  max-width: 88px;
+  padding: 1px 5px;
+  border-radius: var(--radius-pill, 999px);
+  border: 1px solid rgba(var(--overlay-rgb, 255, 255, 255), 0.14);
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.08);
+  color: rgba(var(--overlay-rgb, 255, 255, 255), 0.78);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.plugin-surface-source > svg {
+  flex: 0 0 auto;
+}
+
+.plugin-surface-source__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plugin-surface-wing-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.plugin-surface-wing-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.14);
+  color: rgba(var(--overlay-rgb, 255, 255, 255), 0.85);
+}
+
 .plugin-surface-banner__title {
   min-width: 0;
   overflow: hidden;

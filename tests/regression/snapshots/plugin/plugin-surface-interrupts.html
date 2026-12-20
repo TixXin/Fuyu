@@ -5,19 +5,27 @@
         <div class="island__surface">
           <div aria-hidden="false" class="island__collapsed" data-hiding="all">
             <span class="island__bar-unit" data-bar-items="status-light" data-bar-unit="status-light">
-              <span class="island__pulse island__pulse--agent-running" data-opens-bar=""></span>
+              <span aria-label="@alice/alerts · Release pipeline active" class="island__pulse island__pulse--agent-running island__pulse--plugin" data-opens-bar="" data-status-plugin="@alice/alerts" data-status-source="plugin" role="status" title="@alice/alerts · Release pipeline active"></span>
             </span>
             <button aria-controls="island-panel" aria-expanded="false" aria-label="Fuyu, click to expand" class="island__open-button" data-tooltip="" type="button">
               <span aria-atomic="true" aria-live="polite" class="island__summary" data-direction="restore" role="status">
                 <span class="island__summary-layer">
                   <span class="island__summary-row">
-                    <span aria-live="polite" class="plugin-surface-banner plugin-surface-banner--large" data-banner-grow="large" data-banner-id="deploy-en" data-plugin="@alice/alerts" role="status">
+                    <span aria-label="@alice/alerts · Release v0.3.19 ready for final sign-off" aria-live="polite" class="plugin-surface-banner plugin-surface-banner--large" data-banner-grow="large" data-banner-id="deploy-en" data-plugin="@alice/alerts" role="status">
                       <span class="plugin-surface-banner__icon plugin-surface-tone--info">
                         <svg aria-hidden="true" class="lucide lucide-rocket" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                       </span>
                       <span class="plugin-surface-banner__copy">
-                        <span class="plugin-surface-banner__title">
-                          Release v0.3.19 ready for final sign-off
+                        <span class="plugin-surface-banner__head">
+                          <span class="plugin-surface-source" data-plugin-source="@alice/alerts" title="@alice/alerts">
+                            <svg aria-hidden="true" class="lucide lucide-puzzle" fill="none" height="10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="10" xmlns="http://www.w3.org/2000/svg"></svg>
+                            <span class="plugin-surface-source__name">
+                              @alice/alerts
+                            </span>
+                          </span>
+                          <span class="plugin-surface-banner__title">
+                            Release v0.3.19 ready for final sign-off
+                          </span>
                         </span>
                         <span class="plugin-surface-banner__body">
                           All checks passed across Windows and macOS.
@@ -41,12 +49,15 @@
           </div>
           <div aria-hidden="true" class="island__expanded" id="island-panel" inert="">
             <header class="island__header">
-              <span aria-hidden="true" class="island__page-pill" data-dir="#" data-instant="false" data-shown="true" style="left: #px; right: #px; top: #px; height: #px"></span>
+              <span aria-hidden="true" class="island__page-pill" data-dir="#" data-instant="true" data-shown="true" style="left: #px; right: #px; top: #px; height: #px"></span>
               <div class="island__header-start">
                 <div class="island__title">
-                  <button aria-label="Release pipeline active · Show agent sessions (Alt+1)" aria-pressed="false" class="island__agent-button" type="button">
-                    <svg aria-hidden="true" class="lucide lucide-bot island__agent-status-icon island__agent-status-icon--running" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  <button aria-label="Show agent sessions (Alt+1)" aria-pressed="false" class="island__agent-button" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-bot island__agent-status-icon island__agent-status-icon--idle" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
                   </button>
+                  <span aria-label="@alice/alerts · Release pipeline active" class="island__plugin-status-mark" data-status-plugin="@alice/alerts" data-status-source="plugin" role="status" title="@alice/alerts · Release pipeline active">
+                    <span aria-hidden="true" class="island__plugin-status-dot island__pulse--agent-running"></span>
+                  </span>
                 </div>
                 <div aria-label="Island editor" class="editor-dots">
                   <button aria-label="Tasks (Alt+2)" aria-pressed="true" class="dot-button dot-button--todo dot-button--active" type="button">

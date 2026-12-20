@@ -89,9 +89,9 @@ test("bridge maps showBanner grow tiers, actions, flashWings expiry, requestPage
           expiresAt: 55_000,
         },
         wings: {
-          left: { icon: "volume", tone: "info" },
+          left: { icon: "sparkles", tone: "info" },
           right: { text: "75%" },
-          label: "Volume 75%",
+          label: "Sync 75%",
           updatedAt: 50_000,
           expiresAt: 52_000,
         },
@@ -164,7 +164,8 @@ test("bridge maps showBanner grow tiers, actions, flashWings expiry, requestPage
 
   const statusContrib = mapped.contributions.find((c) => c.kind === "status");
   assert.equal(statusContrib?.state, "attention");
-  assert.equal(statusContrib?.label, "Needs review");
+  assert.equal(statusContrib?.label, "@bob/urgent · Needs review");
+  assert.equal(statusContrib?.plugin, "@bob/urgent");
 
   const aggregated = aggregateContributions(
     [
@@ -174,8 +175,8 @@ test("bridge maps showBanner grow tiers, actions, flashWings expiry, requestPage
     true,
   );
   assert.equal(aggregated.status?.state, "attention");
-  assert.equal(aggregated.status?.label, "Needs review");
-  assert.deepEqual(aggregated.summaryGrow, { width: 80, height: 56 });
+  assert.equal(aggregated.status?.label, "@bob/urgent · Needs review");
+  assert.equal(aggregated.summaryGrow, null);
 
   const afterWingsExpiry = mapSurfaceSnapshot(snapshot, prefs, { now: 52_000, ownedPagesByPlugin });
   assert.equal(afterWingsExpiry.activeWings, null);
