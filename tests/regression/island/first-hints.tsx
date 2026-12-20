@@ -1,5 +1,6 @@
 import { act, StrictMode, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
+import { emit } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import "../../../src/desktop/ui/styles/tokens.css";
 import "../../../src/desktop/ui/styles/fonts.css";
@@ -14,8 +15,10 @@ import { FIRST_HINTS_STORAGE_KEY } from "../../../src/desktop/ui/windows/island/
 import { useFirstHints, type FirstHintsController } from "../../../src/desktop/ui/windows/island/first-hints/useFirstHints";
 import { collapsedWidth } from "../../../src/desktop/ui/windows/island/collapsedWidth";
 import { shouldDeferForActionZone } from "../../../src/desktop/ui/windows/island/hoverActionZone";
+import { useHoverExpand } from "../../../src/desktop/ui/windows/island/useHoverExpand";
 import { applyIslandNotch, notchFittedWidth } from "../../../src/desktop/ui/windows/island/notch";
-import type { IslandNotch } from "../../../src/desktop/ui/windows/island/api";
+import { ISLAND_HOVER_CHANGED_EVENT, type IslandNotch } from "../../../src/desktop/ui/windows/island/api";
+import { PluginNotificationActions } from "../../../src/desktop/ui/features/messages/island/PluginNotificationActions";
 import { applyDocumentSkin } from "../../../src/desktop/ui/lib/theme/useWindowSkin";
 
 type Locale = keyof typeof TRANSLATIONS;
@@ -66,18 +69,27 @@ window.clearTimeout = ((id?: number) => {
   realClearTimeout(id);
 }) as typeof window.clearTimeout;
 
-type State = { hintId: FirstHintId; skin: SkinId; notch: IslandNotch | null; liveMode: boolean; liveCanShow: boolean };
+type State = { hintId: FirstHintId; skin: SkinId; notch: IslandNotch | null; liveMode: boolean; liveCanShow: boolean; mode: "collapsed" | "expanded"; hoverExpand: boolean; hideNotice: boolean; pluginNotice: boolean };
 
 let change: (next: Partial<State>) => void;
 let changeLocale: (next: Locale) => void;
+let currentMode: "collapsed" | "expanded" = "collapsed";
 const triggeredActions: HintAction[] = [];
+const pluginActionsClicked: string[] = [];
 let dismissedCount = 0;
 
 function FixtureInner() {
   const { locale, setLocale } = useLocale();
   changeLocale = setLocale;
-  const [state, setState] = useState<State>({ hintId: "quietMode", skin: "default", notch: null, liveMode: false, liveCanShow: false });
+  const [state, setState] = useState<State>({ hintId: "quietMode", skin: "default", notch: null, liveMode: false, liveCanShow: false, mode: "collapsed", hoverExpand: false, hideNotice: false, pluginNotice: false });
+  currentMode = state.mode;
   change = (next) => setState((current) => ({ ...current, ...next }));
+
+  useHoverExpand({
+    expandOnHover: state.hoverExpand, collapseOnLeave: false, delayMs: 0, paused: false, collapseDelayMs: 120, mode: state.mode, isTucked: false,
+    onExpand: () => setState((current) => ({ ...current, mode: "expanded" })),
+    onCollapse: () => setState((current) => ({ ...current, mode: "collapsed" })),
+  });
 
   useEffect(() => {
     applyDocumentSkin(state.skin);
@@ -89,8 +101,8 @@ function FixtureInner() {
   }, [state.notch]);
 
   const liveHints = useFirstHints(
-    { signals: [], opened: false, context: { pageSwipe: true, islandExpandShortcut: "" } },
-    { canShow: state.liveMode && state.liveCanShow, paused: !state.liveMode },
+    { signals: [], opened: state.mode === "expanded", context: { pageSwipe: true, islandExpandShortcut: "" } },
+    { canShow: state.liveMode && state.liveCanShow && state.mode === "collapsed", paused: !state.liveMode },
   );
 
   const spec = FIRST_HINTS.find((item) => item.id === state.hintId) ?? FIRST_HINTS[0];
@@ -120,10 +132,19 @@ function FixtureInner() {
   });
   const width = notchFittedWidth(baseWidth, state.notch, 1);
 
-  const notice = useMemo(() => activeSpec ? ({
-    content: <FirstHintNotice key={activeSpec.id} hints={activeHints} />,
-    actions: <FirstHintActions hints={activeHints} onAction={(action) => { triggeredActions.push(action); }} />,
-  }) : null, [activeHints, activeSpec]);
+  const notice = useMemo(() => {
+    if (state.hideNotice) return null;
+    if (state.pluginNotice) {
+      return {
+        content: <span className="island-message-preview__body">新插件通知内容</span>,
+        actions: <PluginNotificationActions actions={[{ id: "open", title: "查看" }]} onAction={(id) => { pluginActionsClicked.push(id); }} />,
+      };
+    }
+    return activeSpec ? ({
+      content: <FirstHintNotice key={activeSpec.id} hints={activeHints} />,
+      actions: <FirstHintActions hints={activeHints} onAction={(action) => { triggeredActions.push(action); }} />,
+    }) : null;
+  }, [activeHints, activeSpec, state.hideNotice, state.pluginNotice]);
 
   return (
     <div
@@ -139,7 +160,7 @@ function FixtureInner() {
       } as CSSProperties}
     >
       <IslandShell
-        mode="collapsed"
+        mode={state.mode}
         page="todo"
         isTucked={false}
         isDetached={false}
@@ -292,8 +313,61 @@ async function runChecks() {
     });
     check(!document.querySelector(".first-hint"), "移开后满 8 秒提示消失");
 
+    const waitMs = (ms: number) => act(async () => { await new Promise((resolve) => realSetTimeout(resolve, ms)); });
+    const movePointer = (x: number, y: number) => act(async () => { window.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: x, clientY: y })); });
+    const emitHover = (inside: boolean) => act(async () => { await emit(ISLAND_HOVER_CHANGED_EVENT, inside); });
+    const sweep = async (points: [number, number][], stepMs: number) => {
+      for (let i = 0; i < points.length; i += 1) {
+        await movePointer(points[i][0], points[i][1]);
+        if (i + 1 < points.length) await waitMs(stepMs);
+      }
+    };
+
+    await set({ liveMode: false, mode: "collapsed", hoverExpand: true, hideNotice: false, pluginNotice: false, hintId: "quietMode" });
+    await waitStable();
+    const barBox = document.querySelector<HTMLElement>(".island__collapsed")!.getBoundingClientRect();
+    const quietBox = document.querySelector<HTMLElement>(".first-hint")!.getBoundingClientRect();
+    const settingsBtn = document.querySelector<HTMLButtonElement>("[data-hint-action='settings']")!;
+    const settingsBox = settingsBtn.getBoundingClientRect();
+    const barMidY = barBox.top + barBox.height / 2;
+
+    await emitHover(true);
+    await waitMs(40);
+    check(currentMode === "collapsed" && Boolean(document.querySelector(".first-hint")), "默认延时 0ms 下刚碰收起条下缘不立即展开");
+    await sweep([[quietBox.left + quietBox.width / 2, barBox.bottom - 1], [quietBox.left + quietBox.width / 2, quietBox.top + quietBox.height / 2]], 40);
+    await waitMs(280);
+    check(currentMode === "collapsed" && Boolean(document.querySelector(".first-hint")), "默认延时 0ms 下从下方移向小贴士正文岛不展开");
+    await emitHover(false);
+
+    triggeredActions.length = 0;
+    await emitHover(true);
+    await sweep([[barBox.left + 4, barMidY], [barBox.left + 48, barMidY], [settingsBox.left + settingsBox.width / 2, settingsBox.top + settingsBox.height / 2]], 60);
+    await waitMs(260);
+    check(currentMode === "collapsed" && Boolean(document.querySelector(".first-hint")), "默认延时 0ms 下从左侧移向小贴士箭头岛不展开");
+    await act(async () => { settingsBtn.click(); });
+    check(triggeredActions[triggeredActions.length - 1]?.kind === "settings", "默认延时 0ms 下能点到小贴士箭头按钮");
+    await emitHover(false);
+
+    pluginActionsClicked.length = 0;
+    await set({ pluginNotice: true, mode: "collapsed" });
+    const pluginBtn = document.querySelector<HTMLButtonElement>(".plugin-notification-action")!;
+    const pluginBox = pluginBtn.getBoundingClientRect();
+    await emitHover(true);
+    await sweep([[barBox.left + 12, barMidY], [barBox.left + 72, barMidY], [pluginBox.left + pluginBox.width / 2, pluginBox.top + pluginBox.height / 2]], 70);
+    await waitMs(260);
+    check(currentMode === "collapsed", "默认延时 0ms 下从左侧移向插件通知按钮岛不展开");
+    await act(async () => { pluginBtn.click(); });
+    check(pluginActionsClicked.includes("open"), "默认延时 0ms 下能点到插件通知按钮");
+    await emitHover(false);
+
+    await set({ pluginNotice: false, hideNotice: true, mode: "collapsed" });
+    await emitHover(true);
+    await waitMs(80);
+    check(currentMode === "expanded", "无提示时默认延时 0ms 悬停展开仍立即触发");
+    await emitHover(false);
+
     await setLocale("zh-CN");
-    await set({ skin: "default", notch: null, liveMode: false, hintId: "quietMode" });
+    await set({ skin: "default", notch: null, liveMode: false, mode: "collapsed", hoverExpand: false, hideNotice: false, pluginNotice: false, hintId: "quietMode" });
     await waitStable();
 
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;

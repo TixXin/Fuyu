@@ -4,6 +4,16 @@ export type PointerSample = {
   at: number;
 };
 
+export type PointerTrail = {
+  prev: PointerSample | null;
+  curr: PointerSample | null;
+};
+
+export const EMPTY_POINTER_TRAIL: PointerTrail = {
+  prev: null,
+  curr: null,
+};
+
 export type ActionRect = {
   left: number;
   top: number;
@@ -11,17 +21,20 @@ export type ActionRect = {
   bottom: number;
 };
 
-export type HoverZoneIntent = "action" | "heading-to-action" | "main";
+export type HoverZoneIntent = "action" | "heading-to-action" | "probing" | "main";
 
 export const ACTION_ZONE_PAD_X = 10;
 export const ACTION_ZONE_PAD_Y = 6;
 export const HEADING_WINDOW_MS = 260;
 export const HEADING_MIN_DELTA_PX = 2;
+export const ACTION_ZONE_PROBE_MS = 220;
+export const ACTION_ZONE_RECHECK_MS = 100;
 
 export const ACTION_ZONE_HOVER_SELECTOR = [
   "[data-hover-zone='actions']:hover",
   ".plugin-notification-action:hover",
   ".first-hint__actions:hover",
+  ".island-message-preview--scroll:hover",
   ".message-banner:hover",
   ".message-banner__actions:hover",
   ".island-hover-preview__actions:hover",
@@ -35,6 +48,7 @@ export const NOTICE_ACTION_HOVER_SELECTOR = [
   "[data-hover-zone='actions']:hover",
   ".plugin-notification-action:hover",
   ".first-hint__actions:hover",
+  ".island-message-preview--scroll:hover",
   ".message-banner:hover",
   ".message-banner__actions:hover",
   ".island-hover-preview__actions:hover",
@@ -46,6 +60,7 @@ export const ACTION_ZONE_TARGET_SELECTOR = [
   ".island__collapsed [data-hover-zone='actions']",
   ".island__collapsed .plugin-notification-action",
   ".island__collapsed .first-hint__actions",
+  ".island__collapsed .island-message-preview--scroll",
   ".message-banner",
 ].join(", ");
 
@@ -53,6 +68,39 @@ function squaredDistanceToRect(x: number, y: number, rect: ActionRect): number {
   const dx = x < rect.left ? rect.left - x : x > rect.right ? x - rect.right : 0;
   const dy = y < rect.top ? rect.top - y : y > rect.bottom ? y - rect.bottom : 0;
   return dx * dx + dy * dy;
+}
+
+export function advancePointerTrail(trail: PointerTrail, next: PointerSample): PointerTrail {
+  const { prev, curr } = trail;
+  if (!curr || next.at - curr.at > HEADING_WINDOW_MS) {
+    return { prev: null, curr: next };
+  }
+  const stepX = next.x - curr.x;
+  const stepY = next.y - curr.y;
+  const stepDistSq = stepX * stepX + stepY * stepY;
+  if (stepDistSq === 0) return trail;
+  if (!prev || next.at - prev.at > HEADING_WINDOW_MS) {
+    return { prev: curr, curr: next };
+  }
+  const prevDx = curr.x - prev.x;
+  const prevDy = curr.y - prev.y;
+  if (prevDx * stepX + prevDy * stepY < 0) {
+    return { prev: curr, curr: next };
+  }
+  if (stepDistSq >= HEADING_MIN_DELTA_PX * HEADING_MIN_DELTA_PX) {
+    return { prev: curr, curr: next };
+  }
+  return { prev, curr: next };
+}
+
+export function resolveHoverExpandDelay(
+  delayMs: number,
+  hasActionZones: boolean,
+  elapsedMs = 0,
+): number {
+  if (!hasActionZones) return delayMs;
+  const remainingProbe = Math.max(0, ACTION_ZONE_PROBE_MS - Math.max(0, elapsedMs));
+  return Math.max(delayMs, remainingProbe);
 }
 
 export function isPointInActionZone(
@@ -101,16 +149,20 @@ export function classifyHoverIntent({
   prevPoint,
   actionRects,
   now,
+  hoverEnteredAt = null,
 }: {
   overSelector: boolean;
   point: PointerSample | null;
   prevPoint: PointerSample | null;
   actionRects: readonly ActionRect[];
   now: number;
+  hoverEnteredAt?: number | null;
 }): HoverZoneIntent {
   if (overSelector) return "action";
+  if (actionRects.length === 0) return "main";
   if (point && isPointInActionZone(point, actionRects)) return "action";
   if (isHeadingTowardActionZone(prevPoint, point, actionRects, now)) return "heading-to-action";
+  if (hoverEnteredAt !== null && now - hoverEnteredAt < ACTION_ZONE_PROBE_MS) return "probing";
   return "main";
 }
 
@@ -126,11 +178,15 @@ function collectActionRects(doc: Document): ActionRect[] {
   return rects;
 }
 
+export function hasActionZoneTargets(doc: Document): boolean {
+  return collectActionRects(doc).length > 0;
+}
+
 export function shouldDeferForActionZone(
   doc: Document,
-  pointer: { prev: PointerSample | null; curr: PointerSample | null },
+  pointer: PointerTrail,
   now: number,
-  { noticeOnly = false }: { noticeOnly?: boolean } = {},
+  { noticeOnly = false, hoverEnteredAt = null }: { noticeOnly?: boolean; hoverEnteredAt?: number | null } = {},
 ): boolean {
   const selector = noticeOnly ? NOTICE_ACTION_HOVER_SELECTOR : ACTION_ZONE_HOVER_SELECTOR;
   const overSelector = Boolean(doc.querySelector(selector));
@@ -143,5 +199,6 @@ export function shouldDeferForActionZone(
     prevPoint: pointer.prev,
     actionRects,
     now,
+    hoverEnteredAt,
   }) !== "main";
 }

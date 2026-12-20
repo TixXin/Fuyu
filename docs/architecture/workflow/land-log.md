@@ -12,6 +12,9 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-20 | Mac | #2209 | 6 | 约 30 分 | 2 分 | 0 | 无 | 推手；纯文档 `--unverified`，按总管要求截在 D230（0c4f3d48a，手机远控路径等审）之前 |
+| 2026-12-20 | Mac | #2202 | 8 | 约 38 分 | 约 16 分 | 1 | 无 | autoland 验、推手审 diff 后推；受保护路径 scripts/release（D226 补修），总管已审；`--keep-open 2183,2164` 生效，只关了 #2198 |
+| 2026-12-20 | Mac | #2201 | 1 | 约 10 分 | 约 12 分（PR 开到合入），`pnpm release` 约 8 分（用了预构建） | 0 | PR 的 CI 又挂手机配对测试 S-06.4（`desktop left the relay`，beta.2 发版 PR 上也挂过），rerun 后过 | 推手；发版 0.3.19-beta.3（用户点名的主题测试版，总管定破例不受 4 小时 / 每天 2 个限制）；S-06.4 两次都挂在发版 PR 上，待派人修 |
 | 2026-12-20 | Mac | #2200 | 22 | 约 1 小时 30 分 | 约 16 分 | 1 | 无；land 时只 `--keep-open 2183`，漏了总管要留的 #2164（D219），PR 复用绿勾秒合，来不及改正文，合入后重新打开 | 推手；总管给上限 1ea24b62f；受保护路径（scripts/mq、scripts/release）总管派 Opus 审过；`--keep-open` 要对着 `closingIssuesReferences` 核一遍再推 |
 | 2026-12-20 | Mac | #2196 | 15 | 约 3 小时 50 分（D211 审查没过，挂 manual 报警停 autoland 等补修） | 约 1 小时 3 分 | 3 | CI 两次偶发各 rerun 一次后过：回归页 `tools/search-command-views` 暗色快照抓早了、rust-macos 的 `agent_status::dsh` 时间戳测试（同一提交上一轮过）；verify 三轮每轮挂的都是 winrel 负载（16–17/18 CPU）下不同的超时测试，挂过的两条单跑过，`--unverified` 推 | 推手；总管给上限 92e1753de；`--keep-open 2090,2183`；`pnpm release` 发版时也会按任务状态关 issue，要留的 issue 发完版再看一遍 |
 | 2026-12-20 | Mac | #2195 | 1 | 约 25 分 | 约 25 分（PR 开到合入），`pnpm release` 3 分（用了预构建） | 0 | 第一次 `release:open` 被拒：`release:version` 顺手清理了三个 tsx 里过期的 `since`，版本号提交只许改版本文件，从提交里拿掉后重开；PR 的 CI 挂一条手机配对测试 S-06.4（偶发，同代码在 #2187 过），`gh run rerun --failed` 后过；发版脚本自动关了总管要留着的 #2091、#2174、#2175，已重新打开 | 推手；发版 0.3.19-beta.2，从 origin/main 4daa93414 发，本地 main 的 D211 批不带；分享图按 `###` 分组才画成卡片 |

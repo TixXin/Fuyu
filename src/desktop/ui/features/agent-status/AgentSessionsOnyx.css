@@ -14,14 +14,19 @@
     .agent-session__time,
     .agent-session__age,
     .agent-session__elapsed,
+    .agent-session__todos,
     .agent-focused__status,
     .agent-v__count,
     .agent-minimal__tab-count,
     .agent-minimal__group-count,
     .agent-minimal__status,
+    .agent-projects__stat,
     .agent-projects__status,
     .agent-split__age,
+    .agent-bento__stat,
     .agent-bento__age,
+    .agent-subagent__time,
+    .agent-context__value,
     .agent-usage__value
   ) {
   font-variant-numeric: tabular-nums;
@@ -58,6 +63,199 @@
 :root[data-skin="onyx"] .agent-v__count--alert {
   background: rgba(var(--onyx-state-waiting), 0.18);
   color: var(--onyx-state-waiting-fg);
+}
+
+:root[data-skin="onyx"] .agent-minimal__tab--alert .agent-minimal__tab-count {
+  color: var(--onyx-state-waiting-fg);
+}
+
+:root[data-skin="onyx"] .agent-v__proj:not(.agent-v__proj--quiet) {
+  background: var(--onyx-chip);
+  border: 1px solid var(--onyx-detail-line);
+  border-radius: var(--onyx-radius-chip);
+  color: var(--onyx-text-2);
+}
+
+:root[data-skin="onyx"] .agent-v__remote {
+  background: rgba(var(--onyx-state-working), var(--onyx-state-fill-alpha));
+  border: 1px solid rgba(var(--onyx-state-working), var(--onyx-state-line-alpha));
+  border-radius: var(--onyx-radius-chip);
+  color: var(--onyx-state-working-fg);
+}
+
+:root[data-skin="onyx"] .agent-v__model-mode--bypass,
+:root[data-skin="onyx"] .agent-session__not-found {
+  color: var(--onyx-state-waiting-fg);
+}
+
+:root[data-skin="onyx"] .agent-v__activity:not(.agent-v__activity--minimal) {
+  background: var(--onyx-code);
+  border: 1px solid var(--onyx-code-line);
+  border-radius: var(--onyx-radius-code);
+}
+
+:root[data-skin="onyx"] .agent-v__activity--needs:not(.agent-v__activity--minimal) {
+  background: rgba(var(--onyx-state-waiting), var(--onyx-state-fill-alpha));
+  border-color: rgba(var(--onyx-state-waiting), var(--onyx-state-line-alpha));
+}
+
+:root[data-skin="onyx"] .agent-v__verb {
+  color: var(--onyx-state-working-fg);
+}
+
+:root[data-skin="onyx"] .agent-v__verb--needs,
+:root[data-skin="onyx"] .agent-v__verb--yourTurn,
+:root[data-skin="onyx"] .agent-v__verb--stale {
+  color: var(--onyx-state-waiting-fg);
+}
+
+:root[data-skin="onyx"] .agent-v__verb--failed {
+  color: var(--onyx-state-failed-fg);
+}
+
+:root[data-skin="onyx"] .agent-v__reply {
+  color: var(--onyx-text-2);
+}
+
+:root[data-skin="onyx"] .agent-session__tool-detail,
+:root[data-skin="onyx"] .agent-v__tool-inline {
+  color: var(--onyx-text-3);
+}
+
+:root[data-skin="onyx"] .agent-session__background {
+  background: rgba(var(--onyx-state-working), var(--onyx-state-fill-alpha));
+  border: 1px solid rgba(var(--onyx-state-working), var(--onyx-state-line-alpha));
+  color: var(--onyx-state-working-fg);
+}
+
+:root[data-skin="onyx"] .agent-session__background-dot {
+  background: rgb(var(--onyx-state-working));
+}
+
+:root[data-skin="onyx"] .agent-context__label {
+  color: var(--onyx-text-4);
+}
+
+:root[data-skin="onyx"] .agent-context__track {
+  background: var(--onyx-todo-track);
+}
+
+:root[data-skin="onyx"] .agent-context__fill {
+  background: var(--onyx-todo-fill);
+}
+
+:root[data-skin="onyx"] .agent-context--mid .agent-context__fill {
+  background: var(--onyx-quota-warn);
+}
+
+:root[data-skin="onyx"] .agent-context--high .agent-context__fill {
+  background: var(--onyx-quota-danger);
+}
+
+:root[data-skin="onyx"] .agent-context__value {
+  color: var(--onyx-text-3);
+}
+
+:root[data-skin="onyx"] .agent-context--high .agent-context__value {
+  color: var(--onyx-state-failed-fg);
+}
+
+:root[data-skin="onyx"] .agent-subagents__toggle {
+  background: var(--onyx-chip);
+  border: 1px solid var(--onyx-detail-line);
+  border-radius: var(--onyx-radius-chip);
+  color: var(--onyx-text-2);
+}
+
+:root[data-skin="onyx"] .agent-subagents__toggle:hover {
+  background: var(--onyx-chip-active);
+  border-color: var(--onyx-chip-line);
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .agent-subagents__list,
+:root[data-skin="onyx"] .agent-sessions__list > li.agent-session-child {
+  border-left-color: var(--onyx-detail-line);
+}
+
+:root[data-skin="onyx"] .agent-subagent__title {
+  color: var(--onyx-text-2);
+}
+
+:root[data-skin="onyx"] .agent-subagent__tag {
+  background: var(--onyx-chip);
+  border-color: var(--onyx-detail-line);
+  color: var(--onyx-text-3);
+}
+
+:root[data-skin="onyx"] .agent-subagent__tool-name {
+  background: rgba(var(--onyx-state-working), var(--onyx-state-fill-alpha));
+  color: var(--onyx-state-working-fg);
+}
+
+:root[data-skin="onyx"] .agent-subagent__tool-detail,
+:root[data-skin="onyx"] .agent-subagent__thinking,
+:root[data-skin="onyx"] .agent-subagent__time {
+  color: var(--onyx-text-3);
+}
+
+:root[data-skin="onyx"] .agent-session-children__ask--needs .agent-session-children__ask-dot,
+:root[data-skin="onyx"] .agent-session-children__ask--yourTurn .agent-session-children__ask-dot {
+  background: rgb(var(--onyx-state-waiting));
+}
+
+:root[data-skin="onyx"] .agent-session-children__ask--failed .agent-session-children__ask-dot {
+  background: rgb(var(--onyx-state-failed));
+}
+
+:root[data-skin="onyx"] .agent-git__chip {
+  color: var(--onyx-text-3);
+}
+
+:root[data-skin="onyx"] .agent-git__button {
+  background: var(--onyx-chip);
+  border: 1px solid var(--onyx-detail-line);
+  border-radius: var(--onyx-radius-chip);
+  color: var(--onyx-text-2);
+}
+
+:root[data-skin="onyx"] .agent-git__button:hover {
+  background: var(--onyx-chip-active);
+  border-color: var(--onyx-chip-line);
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .agent-git__dot {
+  background: var(--onyx-text-4);
+}
+
+:root[data-skin="onyx"] .agent-git__ci--passing .agent-git__dot {
+  background: var(--onyx-quota-ok);
+}
+
+:root[data-skin="onyx"] .agent-git__ci--pending .agent-git__dot {
+  background: var(--onyx-quota-warn);
+}
+
+:root[data-skin="onyx"] .agent-git__ci--failing .agent-git__dot {
+  background: var(--onyx-quota-danger);
+}
+
+:root[data-skin="onyx"] .agent-git__ci--failing .agent-git__status {
+  color: var(--onyx-state-failed-fg);
+}
+
+:root[data-skin="onyx"] .agent-session__archive,
+:root[data-skin="onyx"] .agent-session__more .island-list-icon-button {
+  color: var(--onyx-text-3);
+  border-radius: var(--radius-circle);
+}
+
+:root[data-skin="onyx"] .agent-session__archive:hover,
+:root[data-skin="onyx"] .agent-session__archive:focus-visible,
+:root[data-skin="onyx"] .agent-session__more .island-list-icon-button:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  color: var(--onyx-text-1);
+  background: var(--onyx-icon-btn-hover);
 }
 
 :root[data-skin="onyx"] .agent-sessions__list--focused {
@@ -106,33 +304,6 @@
   right: 12px;
 }
 
-:root[data-skin="onyx"] .agent-split__item {
-  border: 1px solid transparent;
-  border-radius: var(--onyx-radius-detail);
-}
-
-:root[data-skin="onyx"] .agent-split__item--selected {
-  background: var(--onyx-card-hover);
-  border-color: var(--onyx-card-line);
-  box-shadow: none;
-}
-
-:root[data-skin="onyx"] .agent-split__detail {
-  border-left-color: var(--onyx-detail-line);
-}
-
-:root[data-skin="onyx"] .agent-split__console {
-  background: var(--onyx-code);
-  border-color: var(--onyx-code-line);
-  border-radius: var(--onyx-radius-code);
-}
-
-:root[data-skin="onyx"] .agent-split__chip,
-:root[data-skin="onyx"] .agent-split__prompt {
-  background: var(--onyx-detail);
-  border-color: var(--onyx-detail-line);
-}
-
 :root[data-skin="onyx"] .agent-card__band,
 :root[data-skin="onyx"] .agent-card--sparkle.agent-card--lively::after,
 :root[data-skin="onyx"] .agent-card--gradient::before {
@@ -144,84 +315,6 @@
 :root[data-skin="onyx"] .agent-focused__row--active.agent-card--sparkle.agent-card--lively {
   box-shadow: none;
   overflow: hidden;
-}
-
-:root[data-skin="onyx"] .agent-sessions__list--bento .agent-card {
-  background: var(--onyx-card);
-  border: 1px solid var(--onyx-card-line);
-  border-radius: var(--onyx-radius-card);
-}
-
-:root[data-skin="onyx"] .agent-sessions__list--bento .agent-card:hover {
-  background: var(--onyx-card-hover);
-  border-color: var(--onyx-card-line-hover);
-}
-
-:root[data-skin="onyx"] .agent-sessions__list--bento .agent-card.agent-v--light-working {
-  --onyx-bento-state: var(--onyx-state-working);
-}
-
-:root[data-skin="onyx"] .agent-sessions__list--bento .agent-card:is(.agent-v--light-needs, .agent-v--light-yourTurn, .agent-v--light-stale) {
-  --onyx-bento-state: var(--onyx-state-waiting);
-}
-
-:root[data-skin="onyx"] .agent-sessions__list--bento .agent-card.agent-v--light-failed {
-  --onyx-bento-state: var(--onyx-state-failed);
-}
-
-:root[data-skin="onyx"] .agent-sessions__list--bento .agent-card:is(.agent-v--light-working, .agent-v--light-needs, .agent-v--light-yourTurn, .agent-v--light-stale, .agent-v--light-failed) {
-  background:
-    linear-gradient(135deg, rgba(var(--onyx-bento-state), var(--onyx-state-fill-alpha)), transparent 72%),
-    var(--onyx-card);
-  border-color: rgba(var(--onyx-bento-state), var(--onyx-state-line-alpha));
-}
-
-:root[data-skin="onyx"] .agent-sessions__list--bento .agent-card:is(.agent-v--light-working, .agent-v--light-needs, .agent-v--light-yourTurn, .agent-v--light-stale, .agent-v--light-failed):hover {
-  background:
-    linear-gradient(135deg, rgba(var(--onyx-bento-state), var(--onyx-state-fill-hover-alpha)), transparent 76%),
-    var(--onyx-card-hover);
-  border-color: rgba(var(--onyx-bento-state), var(--onyx-state-line-hover-alpha));
-}
-
-:root[data-skin="onyx"] .agent-sessions__list--bento .agent-bento__phase--working {
-  color: var(--onyx-state-working-fg);
-}
-
-:root[data-skin="onyx"] .agent-sessions__list--bento .agent-bento__phase--yourTurn {
-  color: var(--onyx-state-waiting-fg);
-}
-
-:root[data-skin="onyx"] .agent-sessions__list--bento .agent-bento__spot-tag {
-  color: var(--onyx-state-failed-fg);
-}
-
-:root[data-skin="onyx"] .agent-sessions__list--bento .agent-v--light-needs .agent-bento__spot-tag {
-  color: var(--onyx-state-waiting-fg);
-}
-
-:root[data-skin="onyx"] .agent-projects__head {
-  background: var(--onyx-detail);
-  border-color: var(--onyx-card-line);
-  border-radius: var(--onyx-radius-detail) var(--onyx-radius-detail) 0 0;
-}
-
-:root[data-skin="onyx"] .agent-projects__item {
-  background: var(--onyx-card);
-  border-color: var(--onyx-card-line);
-}
-
-:root[data-skin="onyx"] .agent-projects__item--last {
-  border-radius: 0 0 var(--onyx-radius-detail) var(--onyx-radius-detail);
-}
-
-:root[data-skin="onyx"] .agent-minimal__row {
-  border: 1px solid transparent;
-  border-radius: var(--onyx-radius-code);
-}
-
-:root[data-skin="onyx"] .agent-minimal__row:hover {
-  background: var(--onyx-card-hover);
-  border-color: var(--onyx-detail-line);
 }
 
 :root[data-skin="onyx"] .agent-usage-rings--dockTray {
