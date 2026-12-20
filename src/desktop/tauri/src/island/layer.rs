@@ -7,7 +7,8 @@ use std::{
     time::Duration,
 };
 
-use tauri::{AppHandle, Emitter};
+use fuyu_kernel::home_dir::zorder_log::{self, ZOrderEvent};
+use tauri::{AppHandle, Emitter, Manager};
 
 const LAYER_EVENT: &str = "island-layer-changed";
 const SHORTCUT_STATUS_EVENT: &str = "island-layer-shortcut-status";
@@ -23,8 +24,8 @@ pub(crate) fn allows_raise() -> bool {
     FRONT.load(Ordering::SeqCst) && !YIELDING.load(Ordering::SeqCst)
 }
 
-pub(crate) fn set_front(front: bool) {
-    FRONT.store(front, Ordering::SeqCst);
+pub(crate) fn set_front(front: bool) -> bool {
+    FRONT.swap(front, Ordering::SeqCst)
 }
 
 #[cfg_attr(not(test), allow(dead_code))]
@@ -61,8 +62,18 @@ fn toggle(app: &AppHandle) -> bool {
     front
 }
 
+fn record_zorder(app: &AppHandle, event: ZOrderEvent<'_>) {
+    if let Ok(home) = crate::home_dir::fuyu_home(app.path()) {
+        zorder_log::record(&home, env!("CARGO_PKG_VERSION"), event);
+    }
+}
+
 fn change(app: &AppHandle, front: bool) {
-    set_front(front);
+    if set_front(front) != front {
+        record_zorder(app, ZOrderEvent::LayerChange { front });
+    }
+    #[cfg(windows)]
+    super::topmost_guard::reset_state();
     let stamp = CHANGES.fetch_add(1, Ordering::SeqCst) + 1;
     let _ = app.emit(LAYER_EVENT, front);
     crate::tray::refresh_now(app);
@@ -101,15 +112,75 @@ fn apply(app: &AppHandle) {
 #[cfg(windows)]
 fn place(app: &AppHandle, raise: bool) {
     if let Ok(island) = super::main_window(app).and_then(|window| window.hwnd().map_err(|error| error.to_string())) {
-        if !crate::win32::z_order::set_topmost(island, raise) {
+        let ok = crate::win32::z_order::set_topmost(island, raise);
+        record_zorder(app, ZOrderEvent::LayerApply { front: raise, ok });
+        if !ok {
             eprintln!("could not move the island to the {} layer", if raise { "front" } else { "bottom" });
+        }
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum IslandPanelLayer {
+    AboveMenuBar,
+    Normal,
+}
+
+#[cfg(any(target_os = "macos", test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct LayerTransition {
+    pub(crate) layer: IslandPanelLayer,
+    pub(crate) restore_stage: bool,
+    pub(crate) order_front: bool,
+    pub(crate) order_back: bool,
+    pub(crate) invalidate_frame_cache: bool,
+}
+
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn plan_layer_transition(raise: bool, visible: bool, is_dragging: bool) -> LayerTransition {
+    if raise {
+        LayerTransition {
+            layer: IslandPanelLayer::AboveMenuBar,
+            restore_stage: !is_dragging,
+            order_front: visible,
+            order_back: false,
+            invalidate_frame_cache: true,
+        }
+    } else {
+        LayerTransition {
+            layer: IslandPanelLayer::Normal,
+            restore_stage: false,
+            order_front: false,
+            order_back: visible,
+            invalidate_frame_cache: true,
         }
     }
 }
 
 #[cfg(target_os = "macos")]
 fn place(app: &AppHandle, raise: bool) {
-    crate::macos::island_panel::set_island_front(app, super::WINDOW_LABEL, raise);
+    let state = super::state::read_window_state();
+    let visible = crate::macos::island_panel::is_panel_visible(app, super::WINDOW_LABEL);
+    let plan = plan_layer_transition(raise, visible, state.is_dragging);
+    let above_menu_bar = matches!(plan.layer, IslandPanelLayer::AboveMenuBar);
+    crate::macos::island_panel::set_island_panel_level(app, super::WINDOW_LABEL, above_menu_bar);
+    if plan.restore_stage {
+        if let Ok(window) = super::main_window(app) {
+            if let Err(error) = super::apply_stage_geometry(&window, state, false) {
+                eprintln!("could not restore the island position after raising its layer: {error}");
+            }
+        }
+    }
+    if plan.order_front {
+        crate::macos::island_panel::order_panel_front(app, super::WINDOW_LABEL);
+    } else if plan.order_back {
+        crate::macos::island_panel::order_panel_back(app, super::WINDOW_LABEL);
+    }
+    if plan.invalidate_frame_cache {
+        super::passthrough::note_main_window_dirty();
+    }
+    record_zorder(app, ZOrderEvent::LayerApply { front: raise, ok: true });
 }
 
 pub(super) fn report(problem: Option<&'static str>) {
@@ -172,5 +243,67 @@ mod tests {
         assert!(!is_behind(true, true));
         assert!(!is_behind(false, false));
         assert!(!is_behind(false, true));
+    }
+
+    #[test]
+    fn raising_the_island_restores_above_menu_bar_layer_and_stage_position() {
+        assert_eq!(
+            plan_layer_transition(true, true, false),
+            LayerTransition {
+                layer: IslandPanelLayer::AboveMenuBar,
+                restore_stage: true,
+                order_front: true,
+                order_back: false,
+                invalidate_frame_cache: true,
+            }
+        );
+    }
+
+    #[test]
+    fn raising_while_hidden_repositions_silently_without_showing_or_disturbing_drag() {
+        assert_eq!(
+            plan_layer_transition(true, false, false),
+            LayerTransition {
+                layer: IslandPanelLayer::AboveMenuBar,
+                restore_stage: true,
+                order_front: false,
+                order_back: false,
+                invalidate_frame_cache: true,
+            }
+        );
+        assert_eq!(
+            plan_layer_transition(true, true, true),
+            LayerTransition {
+                layer: IslandPanelLayer::AboveMenuBar,
+                restore_stage: false,
+                order_front: true,
+                order_back: false,
+                invalidate_frame_cache: true,
+            }
+        );
+    }
+
+    #[test]
+    fn lowering_the_island_drops_to_normal_layer_without_repositioning() {
+        assert_eq!(
+            plan_layer_transition(false, true, false),
+            LayerTransition {
+                layer: IslandPanelLayer::Normal,
+                restore_stage: false,
+                order_front: false,
+                order_back: true,
+                invalidate_frame_cache: true,
+            }
+        );
+        assert_eq!(
+            plan_layer_transition(false, false, false),
+            LayerTransition {
+                layer: IslandPanelLayer::Normal,
+                restore_stage: false,
+                order_front: false,
+                order_back: false,
+                invalidate_frame_cache: true,
+            }
+        );
     }
 }

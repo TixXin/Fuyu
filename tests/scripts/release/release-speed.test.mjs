@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { RELEASED_MARKER, tellIssues } from "../../../scripts/release/after-release.mjs";
+import { finishedIssues, RELEASED_MARKER, tellIssues } from "../../../scripts/release/after-release.mjs";
 import { betaTags, mergeBetaNotes, sectionItems } from "../../../scripts/release/beta-notes.mjs";
 import { draftNotes } from "../../../scripts/release/notes-draft.mjs";
 import { matchingPrebuild, readPrebuild } from "../../../scripts/release/prebuild.mjs";
@@ -84,7 +84,7 @@ test("issues are told a few at a time, in order, and once per release", async ()
   assert.match(lines[3], /#5: the comment failed: boom/);
 });
 
-test("a finished issue that is still open is closed after it is told", async () => {
+test("a finished issue that is still open is closed after it is told, while unfinished or keep-open issues stay open", async () => {
   const dir = mkdtempSync(join(tmpdir(), "fuyu-close-"));
   const calls = [];
   const gh = async (args) => {
@@ -93,10 +93,18 @@ test("a finished issue that is still open is closed after it is told", async () 
     if (args[1] === "view") return { status: 0, stdout: args[2] === "2" ? "CLOSED\n" : "OPEN\n", stderr: "" };
     return { status: 0, stdout: "", stderr: "" };
   };
-  const shipped = new Map([1, 2, 3].map((issue) => [issue, [{ id: `T${issue}`, path: `docs/tasks/T${issue}.md` }]]));
-  const lines = await tellIssues(shipped, { tag: "v1.0.0", url: "u", repo: "o/r", dir, gh, finished: new Set([1, 2]) });
+  const tasks = [
+    { id: "T1", issue: 1, status: "已完成", keepOpen: false, commits: [] },
+    { id: "T2", issue: 2, status: "已完成", keepOpen: false, commits: [] },
+    { id: "T3", issue: 3, status: "进行中", keepOpen: false, commits: [] },
+    { id: "T4", issue: 4, status: "已完成", keepOpen: true, commits: [] },
+  ];
+  const shipped = new Map([1, 2, 3, 4].map((issue) => [issue, [{ id: `T${issue}`, path: `docs/tasks/T${issue}.md` }]]));
+  const lines = await tellIssues(shipped, { tag: "v1.0.0", url: "u", repo: "o/r", dir, gh, finished: finishedIssues(tasks) });
   assert.ok(calls.includes("issue close 1"));
-  assert.ok(!calls.includes("issue close 2") && !calls.includes("issue view 3"));
+  assert.ok(!calls.includes("issue close 2"));
+  assert.ok(!calls.includes("issue view 3") && !calls.includes("issue close 3"));
+  assert.ok(!calls.includes("issue view 4") && !calls.includes("issue close 4"));
   assert.deepEqual(lines.filter((line) => line.includes("Closed")), ["✓ Closed #1: all its tasks are done."]);
 });
 

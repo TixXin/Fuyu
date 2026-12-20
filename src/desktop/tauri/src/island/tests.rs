@@ -1414,4 +1414,151 @@ mod stage_fit_tests {
             }
         }
     }
+
+    #[test]
+    fn tucked_island_on_any_edge_remains_assigned_to_its_display_across_multi_monitor_layouts() {
+        use fuyu_platform::fullscreen_match::{area_shares_display, Area};
+
+        let to_area = |display: FakeDisplay| Area {
+            x: f64::from(display.origin.0),
+            y: f64::from(display.origin.1),
+            width: f64::from(display.size.0),
+            height: f64::from(display.size.1),
+        };
+        let bounds_area = |placement: crate::island::stage_fit::StagePlacement, state: IslandWindowState| {
+            let positioned = placement.positioned_state(state, None);
+            let rect = island_bounds_for_state(
+                f64::from(placement.position.0),
+                f64::from(placement.position.1),
+                f64::from(placement.stage_size.0),
+                f64::from(placement.stage_size.1),
+                positioned,
+            );
+            Area { x: rect.left, y: rect.top, width: rect.width, height: rect.height }
+        };
+
+        let main = FakeDisplay {
+            name: "main-2x-points",
+            origin: (0, 0),
+            size: (3008, 1692),
+            work: (0, 25, 3008, 1600),
+            scale: 1.0,
+        };
+        let side = FakeDisplay {
+            name: "side-1x-points",
+            origin: (3008, 0),
+            size: (2560, 1440),
+            work: (3008, 25, 2560, 1415),
+            scale: 1.0,
+        };
+        let side_by_side = [to_area(main), to_area(side)];
+
+        for (own, other) in [(main, side), (side, main)] {
+            for tuck_style in [TuckStyle::Edge, TuckStyle::Line, TuckStyle::Hidden] {
+                let mut top_state = base_state(560.0, 320.0, 1.0);
+                top_state.under_menu_bar = false;
+                top_state.is_tucked = true;
+                top_state.tuck_style = tuck_style;
+                let placed = place_stage(top_state, own.input(top_state));
+                let area = bounds_area(placed, top_state);
+                assert!(area_shares_display(area, to_area(own), &side_by_side), "top {tuck_style:?} on {}", own.name);
+                assert!(!area_shares_display(area, to_area(other), &side_by_side), "top {tuck_style:?} not on {}", other.name);
+
+                let mut bottom_state = top_state;
+                bottom_state.attached_edge = Some(Edge::Bottom);
+                bottom_state.custom_position = Some(IslandPosition {
+                    x: own.centered_x(STAGE_WINDOW_WIDTH),
+                    y: own.work.1 + own.work.3 - STAGE_WINDOW_HEIGHT as i32,
+                    edge: Some(Edge::Bottom),
+                    along: None,
+                    taskbar: false,
+                });
+                let placed = place_stage(bottom_state, own.input(bottom_state));
+                let area = bounds_area(placed, bottom_state);
+                assert!(area_shares_display(area, to_area(own), &side_by_side), "bottom {tuck_style:?} on {}", own.name);
+                assert!(!area_shares_display(area, to_area(other), &side_by_side), "bottom {tuck_style:?} not on {}", other.name);
+            }
+        }
+
+        for (own, other, edge) in [(main, side, Edge::Left), (side, main, Edge::Right)] {
+            for tuck_style in [TuckStyle::Edge, TuckStyle::Line, TuckStyle::Hidden] {
+                for along in [0.0, 0.5, 1.0] {
+                    let mut side_state = base_state(560.0, 320.0, 1.0);
+                    side_state.is_tucked = true;
+                    side_state.tuck_style = tuck_style;
+                    side_state.attached_edge = Some(edge);
+                    side_state.custom_position = Some(IslandPosition {
+                        x: own.work.0,
+                        y: own.work.1,
+                        edge: Some(edge),
+                        along: Some(along),
+                        taskbar: false,
+                    });
+                    let placed = place_stage(side_state, own.input(side_state));
+                    let area = bounds_area(placed, side_state);
+                    assert!(area_shares_display(area, to_area(own), &side_by_side), "{edge:?} {tuck_style:?} along={along}");
+                    assert!(!area_shares_display(area, to_area(other), &side_by_side), "{edge:?} {tuck_style:?} along={along} other");
+                }
+            }
+        }
+
+        let upper = FakeDisplay {
+            name: "upper",
+            origin: (0, -1440),
+            size: (2560, 1440),
+            work: (0, -1415, 2560, 1415),
+            scale: 1.0,
+        };
+        let lower = FakeDisplay {
+            name: "lower",
+            origin: (0, 0),
+            size: (3008, 1692),
+            work: (0, 0, 3008, 1692),
+            scale: 1.0,
+        };
+        let stacked = [to_area(upper), to_area(lower)];
+
+        for tuck_style in [TuckStyle::Edge, TuckStyle::Line, TuckStyle::Hidden] {
+            let mut lower_top = base_state(560.0, 320.0, 1.0);
+            lower_top.under_menu_bar = false;
+            lower_top.is_tucked = true;
+            lower_top.tuck_style = tuck_style;
+            let mut input = lower.input(lower_top);
+            input.top_is_outer = false;
+            let placed = place_stage(lower_top, input);
+            let area = bounds_area(placed, lower_top);
+            assert!(area_shares_display(area, to_area(lower), &stacked), "stacked lower top {tuck_style:?}");
+            assert!(!area_shares_display(area, to_area(upper), &stacked), "stacked lower top {tuck_style:?} not upper");
+
+            let mut upper_bottom = lower_top;
+            upper_bottom.attached_edge = Some(Edge::Bottom);
+            upper_bottom.custom_position = Some(IslandPosition {
+                x: upper.centered_x(STAGE_WINDOW_WIDTH),
+                y: upper.work.1 + upper.work.3 - STAGE_WINDOW_HEIGHT as i32,
+                edge: Some(Edge::Bottom),
+                along: None,
+                taskbar: false,
+            });
+            let mut input = upper.input(upper_bottom);
+            input.bottom_is_outer = false;
+            let placed = place_stage(upper_bottom, input);
+            let area = bounds_area(placed, upper_bottom);
+            assert!(area_shares_display(area, to_area(upper), &stacked), "stacked upper bottom {tuck_style:?}");
+            assert!(!area_shares_display(area, to_area(lower), &stacked), "stacked upper bottom {tuck_style:?} not lower");
+
+            let mut upper_left_low = lower_top;
+            upper_left_low.attached_edge = Some(Edge::Left);
+            upper_left_low.custom_position = Some(IslandPosition {
+                x: upper.work.0,
+                y: upper.work.1,
+                edge: Some(Edge::Left),
+                along: Some(1.0),
+                taskbar: false,
+            });
+            let placed = place_stage(upper_left_low, upper.input(upper_left_low));
+            let area = bounds_area(placed, upper_left_low);
+            assert!(area_shares_display(area, to_area(upper), &stacked), "stacked upper left along=1 {tuck_style:?}");
+            assert!(!area_shares_display(area, to_area(lower), &stacked), "stacked upper left along=1 {tuck_style:?} not lower");
+        }
+    }
 }

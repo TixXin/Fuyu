@@ -1,4 +1,4 @@
-import { SlidersHorizontal } from "lucide-react";
+import { LayoutGrid, SlidersHorizontal } from "lucide-react";
 import { RowMenu, type RowMenuGroup, type RowMenuItem } from "../../components/list/RowMenu";
 import { ViewPillContent } from "../../components/list/ViewPill";
 import { useTranslation } from "../../i18n";
@@ -7,7 +7,7 @@ import { LAYOUT_CONTROLS, USAGE_SOURCE_LABELS, type UsageView } from "./usage";
 
 export type UsageViewChange = (patch: { agentUsageHidden?: AgentUsageItem[]; agentUsageTightest?: boolean; agentUsageReset?: AgentUsageReset; agentUsageLayout?: AgentUsageLayout; agentUsageStyle?: AgentUsageStyle; agentUsageShow?: AgentUsageShow; agentUsageRingStyle?: AgentUsageRingStyle }) => void;
 
-export function AgentUsageMenu({ view, sources, onChange }: { view: UsageView; sources: readonly AgentUsageSource[]; onChange: UsageViewChange }) {
+export function AgentUsageMenu({ view, sources, onChange, onOpenOverview }: { view: UsageView; sources: readonly AgentUsageSource[]; onChange: UsageViewChange; onOpenOverview?: () => void }) {
   const t = useTranslation();
   const text = t.agent.usage;
   const shown = (item: AgentUsageItem) => !view.hidden.includes(item);
@@ -92,6 +92,15 @@ export function AgentUsageMenu({ view, sources, onChange }: { view: UsageView; s
         ...(controls.reset ? [{ key: "reset", label: text.reset, selected: view.reset !== "off", onSelect: () => onChange({ agentUsageReset: view.reset === "off" ? "tightest" : "off" }) }] : []),
       ],
     },
+    ...(onOpenOverview ? [{
+      key: "overview",
+      items: [{
+        key: "open-overview",
+        label: text.overview,
+        icon: <LayoutGrid size={13} strokeWidth={2} aria-hidden="true" />,
+        onSelect: onOpenOverview,
+      }],
+    }] : []),
   ];
   const hasCustom = view.hidden.length > 0 || view.tightest || (view.show ?? "used") !== "used";
 

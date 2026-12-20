@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/system-monitor",
-  "version": "1.3.2",
+  "version": "1.4.0",
   "type": "module",
   "description": "CPU, GPU, memory, network, battery and the busiest programs on the island; the bar changes color when readings run high.",
   "keywords": [
@@ -13,6 +13,8 @@
     "内存",
     "网速",
     "电池",
+    "磁盘",
+    "硬盘",
     "温度",
     "system monitor",
     "performance",
@@ -20,6 +22,8 @@
     "RAM",
     "network speed",
     "battery",
+    "disk",
+    "storage",
     "task manager"
   ],
   "license": "MIT",
@@ -58,8 +62,8 @@
       {
         "path": "screenshots/bar.png",
         "caption": {
-          "zh-CN": "收起条：CPU、内存占用和网速",
-          "en": "Collapsed bar: CPU and memory use, network speed"
+          "zh-CN": "收起条：CPU、内存、网速、系统盘剩余与电池电量",
+          "en": "Collapsed bar: CPU, memory, network speed, system disk free space and battery"
         }
       }
     ],

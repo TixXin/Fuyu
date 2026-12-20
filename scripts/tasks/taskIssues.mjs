@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { REPO, tasksByIssue } from "../issues/issueFormat.mjs";
-import { CLOSED_STATUSES, compareIds, parseTask } from "./taskFile.mjs";
+import { CLOSED_STATUSES, compareIds, isKeepOpen, parseTask } from "./taskFile.mjs";
 import { ARCHIVE_DIR, readAll, taskPath, tryGit } from "./taskRepo.mjs";
 
 const exec = promisify(execFile);
@@ -30,6 +30,7 @@ export function issuesToClose(tasks, openNumbers) {
   const rows = [];
   for (const [issue, linked] of tasksByIssue(tasks)) {
     if (!open.has(issue)) continue;
+    if (linked.some((task) => isKeepOpen(task.fields))) continue;
     const done = linked.filter((task) => task.fields.status === "已完成");
     if (!done.length || linked.some((task) => !CLOSED_STATUSES.includes(task.fields.status))) continue;
     rows.push({ issue, ids: done.map((task) => task.fields.id).sort(compareIds), title: done[0].fields.title });

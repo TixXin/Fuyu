@@ -4,9 +4,46 @@ import { createHello, createIdentity, DesktopGateway, finishHello, HandshakeErro
 import { startDirectServer } from "../src/node/index.mjs";
 import { memoryLink, waitFor } from "./helpers.mjs";
 
+const BUSY_MACHINE = { timeoutMs: 10_000 };
+
+function createTimerRig() {
+  let nextId = 1;
+  const active = new Map();
+  return {
+    set(fn, ms) {
+      const id = nextId++;
+      active.set(id, { fn, ms });
+      return id;
+    },
+    clear(id) {
+      active.delete(id);
+    },
+    count(ms) {
+      let total = 0;
+      for (const entry of active.values()) {
+        if (entry.ms === ms) total += 1;
+      }
+      return total;
+    },
+    fire(ms) {
+      const batch = [...active.entries()].filter(([, entry]) => entry.ms === ms);
+      for (const [id, entry] of batch) {
+        if (!active.has(id)) continue;
+        active.delete(id);
+        entry.fn();
+      }
+      return batch.length;
+    },
+  };
+}
+
 function openRawJoiner(port, desktopId, deviceId) {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    let pongResolver = null;
+    const pong = new Promise((res) => {
+      pongResolver = res;
+    });
     const closed = new Promise((res) => {
       ws.onclose = (event) => res({ code: event.code, reason: event.reason });
     });
@@ -17,7 +54,9 @@ function openRawJoiner(port, desktopId, deviceId) {
     ws.onmessage = (event) => {
       const msg = JSON.parse(String(event.data));
       if (msg.type === "joined") {
-        resolve({ ws, closed });
+        resolve({ ws, closed, pong });
+      } else if (msg.type === "pong") {
+        pongResolver?.();
       }
     };
   });
@@ -26,6 +65,7 @@ function openRawJoiner(port, desktopId, deviceId) {
 test("S-07a: directServer evicts post-join connections that never complete a verified handshake while keeping active pair requests alive", async (t) => {
   const identity = await createIdentity();
   const desktopId = "desk-s07-timeout";
+  const timers = createTimerRig();
   let resolvePair = null;
   const gateway = new DesktopGateway({
     identity,
@@ -40,29 +80,30 @@ test("S-07a: directServer evicts post-join connections that never complete a ver
     desktopId,
     host: "127.0.0.1",
     handshakeTimeoutMs: 140,
+    setTimer: timers.set,
+    clearTimer: timers.clear,
   });
   t.after(() => server.close());
   const port = await server.ready;
   const desktop = { id: desktopId, publicKey: identity.publicKey };
   const candidates = [{ kind: "lan", url: `ws://127.0.0.1:${port}/ws` }];
 
-  const squatters = [];
-  for (let i = 0; i < 16; i += 1) {
-    squatters.push(await openRawJoiner(port, desktopId, `squatter-dev-${String(i).padStart(2, "0")}`));
-  }
-  const pinger = setInterval(() => {
-    for (const s of squatters) {
-      if (s.ws.readyState === WebSocket.OPEN) s.ws.send(JSON.stringify({ type: "ping" }));
-    }
-  }, 40);
+  const squatters = await Promise.all(
+    Array.from({ length: 16 }, (_, i) => openRawJoiner(port, desktopId, `squatter-dev-${String(i).padStart(2, "0")}`)),
+  );
   t.after(() => {
-    clearInterval(pinger);
     for (const s of squatters) s.ws.close();
   });
 
   assert.equal(server.connections(), 16);
+  for (const s of squatters) {
+    if (s.ws.readyState === WebSocket.OPEN) s.ws.send(JSON.stringify({ type: "ping" }));
+  }
+  await Promise.all(squatters.map((s) => s.pong));
+  assert.equal(timers.count(140), 16);
+  assert.equal(timers.fire(140), 16);
+
   const closes = await Promise.all(squatters.map((s) => s.closed));
-  clearInterval(pinger);
   for (const entry of closes) {
     assert.equal(entry.code, 4408);
   }
@@ -70,16 +111,45 @@ test("S-07a: directServer evicts post-join connections that never complete a ver
 
   const phone = new MobileClient({ identity: await createIdentity(), deviceId: "phone-legit-001", deviceName: "Legit", desktop });
   t.after(() => phone.close());
+  let connectError = null;
   const connecting = phone.connect(candidates, { pairRequest: true });
-  await waitFor(() => resolvePair !== null, { timeoutMs: 5000 });
-  await new Promise((resolve) => setTimeout(resolve, 320));
-  assert.equal(server.connections(), 1);
+  connecting.catch((err) => {
+    connectError = err;
+  });
+  await waitFor(() => {
+    if (connectError) throw connectError;
+    return resolvePair !== null;
+  }, BUSY_MACHINE);
+
+  for (let round = 0; round < 3; round += 1) {
+    assert.equal(timers.fire(140), 1);
+    assert.equal(server.connections(), 1);
+    assert.equal(timers.count(140), 1);
+  }
+
   resolvePair(true);
+  for (let tick = 0; tick < 8 && gateway.pairRequest !== null; tick += 1) {
+    await Promise.resolve();
+  }
+  assert.equal(gateway.pairRequest, null);
+  assert.equal(timers.fire(140), 1);
   const connected = await connecting;
   assert.equal(connected.kind, "lan");
   assert.deepEqual(await phone.request("echo", { ok: true }), { ok: true });
-  await new Promise((resolve) => setTimeout(resolve, 220));
+  timers.fire(140);
   assert.deepEqual(await phone.request("echo", { stillAlive: true }), { stillAlive: true });
+
+  const realServer = startDirectServer({
+    gateway: new DesktopGateway({ identity, desktop: { id: desktopId, name: "Mac" } }),
+    desktopId,
+    host: "127.0.0.1",
+    handshakeTimeoutMs: 60,
+  });
+  t.after(() => realServer.close());
+  const realPort = await realServer.ready;
+  const realSquatter = await openRawJoiner(realPort, desktopId, "squatter-real-01");
+  t.after(() => realSquatter.ws.close());
+  assert.equal((await realSquatter.closed).code, 4408);
 });
 
 test("S-07b: DesktopGateway does not record nonces from unauthenticated hello frames and caps seenNonces size", async () => {
@@ -161,10 +231,10 @@ test("S-07c: LAN pair requests enforce per-source cooldown and exponential rejec
   nextDecision = "wait";
   const slipping = await makePhone("phone-user-slip");
   const firstTry = slipping.connect(candidates, { pairRequest: true }).catch((err) => err);
-  await waitFor(() => asked === 1, { timeoutMs: 5000 });
+  await waitFor(() => asked === 1, BUSY_MACHINE);
   slipping.close();
   await firstTry;
-  await waitFor(() => pendingSignal?.aborted === true && gateway.pairRequest === null, { timeoutMs: 5000 });
+  await waitFor(() => pendingSignal?.aborted === true && gateway.pairRequest === null, BUSY_MACHINE);
   unblock?.(false);
 
   nextDecision = false;
@@ -212,4 +282,57 @@ test("S-07c: LAN pair requests enforce per-source cooldown and exponential rejec
   const pairConnected = await afterQrPhone.connect(candidates, { pairRequest: true });
   assert.equal(pairConnected.kind, "lan");
   assert.equal(asked, 4);
+});
+
+test("S-07d: MobileClient rejects connect when socket closes while finishHello is still in flight", async () => {
+  const desktopIdentity = await createIdentity();
+  const phoneIdentity = await createIdentity();
+  const desktopId = "desk-s07-close-race";
+  const desktop = { id: desktopId, publicKey: desktopIdentity.publicKey };
+  const gateway = new DesktopGateway({
+    identity: desktopIdentity,
+    desktop: { id: desktopId, name: "Mac" },
+    devices: [{ id: "phone-close-race", name: "Phone", publicKey: phoneIdentity.publicKey, pairedAt: 1, lastSeenAt: 1 }],
+  });
+
+  class CloseAfterWelcomeWebSocket {
+    constructor() {
+      this.readyState = 1;
+      queueMicrotask(() => this.onopen?.());
+    }
+
+    send(raw) {
+      const msg = JSON.parse(raw);
+      if (msg.type === "join") {
+        queueMicrotask(() => this.onmessage?.({ data: JSON.stringify({ type: "joined", deviceId: msg.deviceId, role: "mobile", peers: [{ deviceId: desktopId, role: "desktop" }] }) }));
+        return;
+      }
+      if (msg.type === "cipher") {
+        const link = memoryLink(gateway, { id: "close-race-link" });
+        void link.conn.receive(msg).then(() => {
+          const reply = link.sent.at(-1);
+          this.onmessage?.({ data: JSON.stringify(reply) });
+          this.readyState = 3;
+          this.onclose?.({ code: 4408, reason: "handshake timeout" });
+        });
+      }
+    }
+
+    close() {
+      this.readyState = 3;
+    }
+  }
+
+  const phone = new MobileClient({
+    identity: phoneIdentity,
+    deviceId: "phone-close-race",
+    deviceName: "Phone",
+    desktop,
+    WebSocketImpl: CloseAfterWelcomeWebSocket,
+  });
+  await assert.rejects(
+    phone.connect([{ kind: "lan", url: "ws://127.0.0.1:1/ws" }]),
+    (err) => err instanceof HandshakeError && err.code === "CLOSED",
+  );
+  assert.equal(phone.connected, false);
 });

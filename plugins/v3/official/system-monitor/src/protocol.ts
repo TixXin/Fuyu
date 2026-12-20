@@ -24,6 +24,12 @@ export interface BatteryReading {
   pluggedIn: boolean;
 }
 
+export interface DiskReading {
+  mount: string;
+  freeBytes: number;
+  totalBytes: number;
+}
+
 export type GpuEngineId = "3d" | "copy" | "decode" | "encode";
 
 export interface GpuEngine {
@@ -70,6 +76,7 @@ export interface MonitorSample {
   gpu: Reading<GpuReading>;
   network: Reading<NetworkReading>;
   battery: Reading<BatteryReading>;
+  disk: Reading<DiskReading>;
   programs: Reading<ProgramsReading>;
 }
 
@@ -80,6 +87,7 @@ export interface MonitorFeatures {
   gpuTemperature: boolean;
   network: boolean;
   battery: boolean;
+  disk: boolean;
   programs: boolean;
   programIcons: boolean;
   openTaskManager: boolean;
@@ -94,6 +102,8 @@ export interface MonitorConfig {
   barGpuTemperature: boolean;
   barVram: boolean;
   barNetwork: boolean;
+  barDisk: boolean;
+  barBattery: boolean;
   backgroundHistory: boolean;
   layout: Layout;
   locale: Locale;
@@ -135,6 +145,7 @@ export const IDLE_STOP_MS = 15_000;
 export const GPU_INTERVAL_MS = 2000;
 export const PROGRAMS_INTERVAL_MS = 3000;
 export const BATTERY_INTERVAL_MS = 10000;
+export const DISK_INTERVAL_MS = 30000;
 export const HISTORY_WINDOW_MS = 5 * 60 * 1000;
 export const HISTORY_LIMIT = 300;
 export const PROGRAMS_LIMIT = 10;
@@ -148,6 +159,8 @@ export const DEFAULT_CONFIG: MonitorConfig = {
   barGpuTemperature: false,
   barVram: false,
   barNetwork: false,
+  barDisk: false,
+  barBattery: false,
   backgroundHistory: false,
   layout: "auto",
   locale: "zh-CN",
@@ -184,6 +197,7 @@ export function featuresFor(platform: Platform): MonitorFeatures {
     gpuTemperature: windows,
     network: known,
     battery: known,
+    disk: known,
     programs: known,
     programIcons: windows,
     openTaskManager: known,

@@ -1,0 +1,362 @@
+:root[data-skin="onyx"] .agent-sessions {
+  --text-1: var(--onyx-text-1);
+  --text-2: var(--onyx-text-2);
+  --text-3: var(--onyx-text-3);
+  --text-placeholder: var(--onyx-text-4);
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .agent-sessions__usage {
+  border-bottom-color: var(--onyx-detail-line);
+}
+
+:root[data-skin="onyx"] .agent-sessions :is(
+    .agent-session__time,
+    .agent-session__age,
+    .agent-session__elapsed,
+    .agent-focused__status,
+    .agent-v__count,
+    .agent-minimal__tab-count,
+    .agent-minimal__group-count,
+    .agent-minimal__status,
+    .agent-projects__status,
+    .agent-split__age,
+    .agent-bento__age,
+    .agent-usage__value
+  ) {
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-skin="onyx"] .agent-v__tab,
+:root[data-skin="onyx"] .agent-minimal__tab {
+  border: 1px solid transparent;
+  border-radius: var(--onyx-radius-chip);
+  background: var(--onyx-chip);
+  color: var(--onyx-text-3);
+}
+
+:root[data-skin="onyx"] .agent-v__tab:hover,
+:root[data-skin="onyx"] .agent-minimal__tab:hover {
+  background: var(--onyx-icon-btn-hover);
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .agent-v__tab--on,
+:root[data-skin="onyx"] .agent-v__tab--on:hover,
+:root[data-skin="onyx"] .agent-minimal__tab--on,
+:root[data-skin="onyx"] .agent-minimal__tab--on:hover {
+  background: var(--onyx-chip-active);
+  border-color: var(--onyx-chip-line);
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .agent-v__count {
+  background: var(--onyx-chip);
+  color: var(--onyx-text-3);
+}
+
+:root[data-skin="onyx"] .agent-v__count--alert {
+  background: rgba(var(--onyx-state-waiting), 0.18);
+  color: var(--onyx-state-waiting-fg);
+}
+
+:root[data-skin="onyx"] .agent-sessions__list--focused {
+  gap: 8px;
+  padding: 2px 6px 10px;
+}
+
+:root[data-skin="onyx"] .agent-usage-box--clickable .agent-usage-layout {
+  cursor: pointer;
+}
+
+:root[data-skin="onyx"] .agent-usage__overview-trigger {
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 7px 0 9px;
+  border: 1px solid var(--onyx-chip-line);
+  border-radius: var(--onyx-radius-capsule);
+  background: var(--onyx-chip);
+  color: var(--onyx-text-2);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease),
+    color var(--motion-fast) var(--motion-ease);
+}
+
+:root[data-skin="onyx"] .agent-usage__overview-trigger:hover {
+  background: var(--onyx-chip-active);
+  border-color: var(--onyx-card-line-hover);
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .agent-usage__overview-trigger:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+
+:root[data-skin="onyx"] .agent-sessions__list--focused .agent-session__archive,
+:root[data-skin="onyx"] .agent-sessions__list--focused .agent-session__more {
+  top: 11px;
+  right: 12px;
+}
+
+:root[data-skin="onyx"] .agent-split__item {
+  border: 1px solid transparent;
+  border-radius: var(--onyx-radius-detail);
+}
+
+:root[data-skin="onyx"] .agent-split__item--selected {
+  background: var(--onyx-card-hover);
+  border-color: var(--onyx-card-line);
+  box-shadow: none;
+}
+
+:root[data-skin="onyx"] .agent-split__detail {
+  border-left-color: var(--onyx-detail-line);
+}
+
+:root[data-skin="onyx"] .agent-split__console {
+  background: var(--onyx-code);
+  border-color: var(--onyx-code-line);
+  border-radius: var(--onyx-radius-code);
+}
+
+:root[data-skin="onyx"] .agent-split__chip,
+:root[data-skin="onyx"] .agent-split__prompt {
+  background: var(--onyx-detail);
+  border-color: var(--onyx-detail-line);
+}
+
+:root[data-skin="onyx"] .agent-card__band,
+:root[data-skin="onyx"] .agent-card--sparkle.agent-card--lively::after,
+:root[data-skin="onyx"] .agent-card--gradient::before {
+  display: none;
+}
+
+:root[data-skin="onyx"] .agent-card--sparkle,
+:root[data-skin="onyx"] .agent-card--sparkle.agent-card--lively,
+:root[data-skin="onyx"] .agent-focused__row--active.agent-card--sparkle.agent-card--lively {
+  box-shadow: none;
+  overflow: hidden;
+}
+
+:root[data-skin="onyx"] .agent-sessions__list--bento .agent-card {
+  background: var(--onyx-card);
+  border: 1px solid var(--onyx-card-line);
+  border-radius: var(--onyx-radius-card);
+}
+
+:root[data-skin="onyx"] .agent-sessions__list--bento .agent-card:hover {
+  background: var(--onyx-card-hover);
+  border-color: var(--onyx-card-line-hover);
+}
+
+:root[data-skin="onyx"] .agent-sessions__list--bento .agent-card.agent-v--light-working {
+  --onyx-bento-state: var(--onyx-state-working);
+}
+
+:root[data-skin="onyx"] .agent-sessions__list--bento .agent-card:is(.agent-v--light-needs, .agent-v--light-yourTurn, .agent-v--light-stale) {
+  --onyx-bento-state: var(--onyx-state-waiting);
+}
+
+:root[data-skin="onyx"] .agent-sessions__list--bento .agent-card.agent-v--light-failed {
+  --onyx-bento-state: var(--onyx-state-failed);
+}
+
+:root[data-skin="onyx"] .agent-sessions__list--bento .agent-card:is(.agent-v--light-working, .agent-v--light-needs, .agent-v--light-yourTurn, .agent-v--light-stale, .agent-v--light-failed) {
+  background:
+    linear-gradient(135deg, rgba(var(--onyx-bento-state), var(--onyx-state-fill-alpha)), transparent 72%),
+    var(--onyx-card);
+  border-color: rgba(var(--onyx-bento-state), var(--onyx-state-line-alpha));
+}
+
+:root[data-skin="onyx"] .agent-sessions__list--bento .agent-card:is(.agent-v--light-working, .agent-v--light-needs, .agent-v--light-yourTurn, .agent-v--light-stale, .agent-v--light-failed):hover {
+  background:
+    linear-gradient(135deg, rgba(var(--onyx-bento-state), var(--onyx-state-fill-hover-alpha)), transparent 76%),
+    var(--onyx-card-hover);
+  border-color: rgba(var(--onyx-bento-state), var(--onyx-state-line-hover-alpha));
+}
+
+:root[data-skin="onyx"] .agent-sessions__list--bento .agent-bento__phase--working {
+  color: var(--onyx-state-working-fg);
+}
+
+:root[data-skin="onyx"] .agent-sessions__list--bento .agent-bento__phase--yourTurn {
+  color: var(--onyx-state-waiting-fg);
+}
+
+:root[data-skin="onyx"] .agent-sessions__list--bento .agent-bento__spot-tag {
+  color: var(--onyx-state-failed-fg);
+}
+
+:root[data-skin="onyx"] .agent-sessions__list--bento .agent-v--light-needs .agent-bento__spot-tag {
+  color: var(--onyx-state-waiting-fg);
+}
+
+:root[data-skin="onyx"] .agent-projects__head {
+  background: var(--onyx-detail);
+  border-color: var(--onyx-card-line);
+  border-radius: var(--onyx-radius-detail) var(--onyx-radius-detail) 0 0;
+}
+
+:root[data-skin="onyx"] .agent-projects__item {
+  background: var(--onyx-card);
+  border-color: var(--onyx-card-line);
+}
+
+:root[data-skin="onyx"] .agent-projects__item--last {
+  border-radius: 0 0 var(--onyx-radius-detail) var(--onyx-radius-detail);
+}
+
+:root[data-skin="onyx"] .agent-minimal__row {
+  border: 1px solid transparent;
+  border-radius: var(--onyx-radius-code);
+}
+
+:root[data-skin="onyx"] .agent-minimal__row:hover {
+  background: var(--onyx-card-hover);
+  border-color: var(--onyx-detail-line);
+}
+
+:root[data-skin="onyx"] .agent-usage-rings--dockTray {
+  background: var(--onyx-capsule-compact);
+  border: 1px solid var(--onyx-rim);
+}
+
+:root[data-skin="onyx"] .agent-sessions__list--notice {
+  padding: 2px;
+}
+
+:root[data-skin="onyx"] .agent-notice {
+  --onyx-notice-state: var(--onyx-state-waiting);
+  --notice-chip: var(--onyx-chip);
+  --notice-line: var(--onyx-detail-line);
+}
+
+:root[data-skin="onyx"] .agent-notice--tone-needs,
+:root[data-skin="onyx"] .agent-notice--tone-yourTurn {
+  --onyx-notice-state: var(--onyx-state-waiting);
+  --notice-tone: var(--onyx-state-waiting-fg);
+}
+
+:root[data-skin="onyx"] .agent-notice--tone-working {
+  --onyx-notice-state: var(--onyx-state-working);
+  --notice-tone: var(--onyx-state-working-fg);
+}
+
+:root[data-skin="onyx"] .agent-notice--tone-done {
+  --onyx-notice-state: var(--onyx-state-completed);
+  --notice-tone: var(--onyx-state-completed-fg);
+}
+
+:root[data-skin="onyx"] .agent-notice--tone-failed {
+  --onyx-notice-state: var(--onyx-state-failed);
+  --notice-tone: var(--onyx-state-failed-fg);
+}
+
+:root[data-skin="onyx"] .agent-notice:not(.agent-notice--wings) {
+  box-sizing: border-box;
+  border-radius: var(--onyx-radius-card);
+  background:
+    linear-gradient(135deg, rgba(var(--onyx-notice-state), var(--onyx-state-fill-alpha)), transparent 72%),
+    var(--onyx-card);
+  border: 1px solid rgba(var(--onyx-notice-state), var(--onyx-state-line-alpha));
+  box-shadow: var(--onyx-capsule-shadow);
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .agent-notice--status .agent-notice__title,
+:root[data-skin="onyx"] .agent-notice__title-prefix,
+:root[data-skin="onyx"] .agent-notice__meta {
+  color: var(--onyx-text-3);
+}
+
+:root[data-skin="onyx"] .agent-notice-message__text,
+:root[data-skin="onyx"] .agent-notice__wants {
+  color: var(--onyx-text-2);
+}
+
+:root[data-skin="onyx"] .agent-notice__corner {
+  width: 24px;
+  height: 24px;
+  color: var(--onyx-text-2);
+  background: var(--onyx-icon-btn);
+  border: 1px solid var(--onyx-icon-btn-line);
+  border-radius: var(--radius-circle);
+  box-shadow: var(--onyx-icon-btn-shadow);
+}
+
+:root[data-skin="onyx"] .agent-notice__corner:hover,
+:root[data-skin="onyx"] .agent-notice__corner:focus-visible {
+  color: var(--onyx-text-1);
+  background: var(--onyx-icon-btn-hover);
+  border-color: var(--onyx-card-line-hover);
+}
+
+:root[data-skin="onyx"] .agent-notice__command,
+:root[data-skin="onyx"] .agent-approval__preview {
+  background: var(--onyx-code);
+  border: 1px solid var(--onyx-code-line);
+  border-radius: var(--onyx-radius-code);
+  color: var(--onyx-text-2);
+}
+
+:root[data-skin="onyx"] .agent-approval__note {
+  color: var(--onyx-text-3);
+}
+
+:root[data-skin="onyx"] .agent-approval__copy {
+  color: var(--onyx-text-3);
+}
+
+:root[data-skin="onyx"] .agent-approval__copy:hover {
+  color: var(--onyx-text-1);
+  background: var(--onyx-chip-active);
+}
+
+:root[data-skin="onyx"] .agent-notice__button {
+  color: var(--onyx-text-1);
+  background: var(--onyx-chip);
+  border: 1px solid var(--onyx-chip-line);
+  border-radius: var(--onyx-radius-code);
+  box-shadow: var(--onyx-icon-btn-shadow);
+  transition:
+    background var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease),
+    color var(--motion-fast) var(--motion-ease);
+}
+
+:root[data-skin="onyx"] .agent-notice__button:hover:not(:disabled),
+:root[data-skin="onyx"] .agent-notice__button:focus-visible {
+  background: var(--onyx-chip-active);
+  border-color: var(--onyx-card-line-hover);
+}
+
+:root[data-skin="onyx"] .agent-notice__button--primary,
+:root[data-skin="onyx"] .agent-notice__button--primary:focus-visible {
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+  border-color: color-mix(in srgb, var(--color-accent) 72%, var(--onyx-rim));
+  box-shadow: var(--onyx-capsule-shadow);
+}
+
+:root[data-skin="onyx"] .agent-notice__button--primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-accent) 86%, rgb(var(--agent-ink)));
+  border-color: color-mix(in srgb, var(--color-accent) 78%, rgb(var(--agent-ink)));
+}
+
+:root[data-skin="onyx"] .agent-notice__button .agent-notice__key {
+  color: var(--onyx-text-3);
+  opacity: 1;
+}
+
+:root[data-skin="onyx"] .agent-notice__button--primary .agent-notice__key {
+  color: var(--color-on-accent);
+  opacity: 1;
+}

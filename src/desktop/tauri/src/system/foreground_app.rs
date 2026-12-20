@@ -66,7 +66,7 @@ fn on_island_monitor(app: &AppHandle) -> bool {
     let Some(display) = crate::macos::fullscreen::display_of_front_window() else {
         return true;
     };
-    super::fullscreen::island_anchor(app).is_none_or(|(x, y)| display.contains(x, y))
+    super::fullscreen::island_on_display(app, display)
 }
 
 #[cfg(target_os = "macos")]

@@ -1,5 +1,7 @@
 pub use fuyu_base;
 
+#[doc(hidden)]
+pub mod fullscreen_match;
 #[cfg(any(windows, target_os = "macos"))]
 pub mod logitech;
 #[cfg(target_os = "macos")]

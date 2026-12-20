@@ -8,7 +8,7 @@ export function FirstHintNotice({ hints }: { hints: FirstHintsController }) {
   const t = useTranslation().island.firstHint;
   if (!hints.current) return null;
   return (
-    <span className="first-hint" role="status" data-first-hint={hints.current.id} onPointerEnter={hints.hold} onPointerLeave={hints.release}>
+    <span className="first-hint" role="status" data-first-hint={hints.current.id} data-hover-zone="actions" onPointerEnter={hints.hold} onPointerLeave={hints.release}>
       <Lightbulb className="first-hint__icon" size={14} strokeWidth={2} aria-hidden="true" />
       <span className="first-hint__text">{t.tips[hints.current.id]}</span>
     </span>
@@ -26,7 +26,7 @@ export function FirstHintActions({ hints, onAction }: { hints: FirstHintsControl
   const action = current.action;
   const actionLabel = action?.kind === "connectTools" ? t.connectTools : t.openSettings;
   return (
-    <span className="first-hint__actions" onPointerEnter={hints.hold} onPointerLeave={hints.release}>
+    <span className="first-hint__actions" data-hover-zone="actions" onPointerEnter={hints.hold} onPointerLeave={hints.release}>
       {action ? (
         <button
           className="first-hint__action"

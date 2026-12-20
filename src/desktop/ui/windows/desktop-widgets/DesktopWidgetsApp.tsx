@@ -23,6 +23,7 @@ import { hexToRgba } from "../../lib/settings/settings";
 import { useIslandSettings } from "../../lib/settings/useIslandSettings";
 import { accentVariables, inkVariables, surfaceThemeColors } from "../../lib/theme/themeMode";
 import { useAccentColor } from "../../lib/theme/useAccentColor";
+import { useWindowSkin } from "../../lib/theme/useWindowSkin";
 import { useReducedMotion } from "../../lib/theme/useReducedMotion";
 import { useResolvedTheme } from "../../lib/theme/useResolvedTheme";
 import { isLightIsland } from "../../utils/color";
@@ -74,6 +75,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
   const { locale } = useLocale();
   const [storedSettings, setStoredSettings] = useIslandSettings();
   const islandSettings = useResolvedTheme(storedSettings);
+  useWindowSkin(islandSettings);
   const accent = useAccentColor(islandSettings);
   const reducedMotion = useReducedMotion();
   const instantMotion = reducedMotion || islandSettings.islandMotion === "none";

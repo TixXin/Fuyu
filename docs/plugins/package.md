@@ -71,7 +71,7 @@
 | `categories` | 是 | 市场分类，至少一个，从 `productivity`、`todos`、`developer`、`media`、`messages`、`information`、`utilities` 里选。**第一项是主分类**：市场的分类片按它计数和筛选，一个插件只算一次；搜索时所有分类都算 |
 | `screenshots` | 否 | 详情页的截图，最多 6 张，`{ path, caption? }`，图片是 `.png`、`.jpg`、`.jpeg` 或 `.webp`，说明按语言写。第一张也是市场卡片的封面：卡片顶上有一条高 104 css 像素的封面，把第一张图放在插件主色的浅底上，只露出图顶上的一段（792 × 360 的岛上页面露出上面约一半，16:10 的图约四成；宽高比大于 3.4 的图，例如收起条，整张显示）。所以第一张放最能说明用处的那张，要紧的内容放在图的上半截，不要放已经带彩色底的合成封面。见[截图和封面](screenshots.md#封面) |
 | `preview` | 否 | `true` 表示还不稳定，市场上标「预览」 |
-| `platforms` | 否 | 能用的系统：`windows`、`macos`、`linux`。不写就是都能用 |
+| `platforms` | 否 | 能用的系统：`windows`、`macos`、`linux`。不写就是都能用；双端开发时的 macOS 差异见[跨平台与 macOS 差异](#跨平台与-macos-差异) |
 | `host` | 否 | 宿主部分的入口（`.js` / `.mjs`），跑在 Node 里，可以用 Node 的接口。只加界面的插件可以没有 |
 | `isolation` | 否 | 第三方插件宿主代码的故障域：`"worker"`（默认，跑在有界 `worker_threads` 故障池，最多 4 个线程、单线程 48 MB 老生代堆配额与事件循环心跳）或 `"process"`（计算密集/大内存插件按需跑在独立 Node 子进程，192 MB 堆上限，须同时声明 `host`）。手动安装且未信任的插件始终强制跑在带 `--permission` 的受限子进程，写 `"process"` 也不能越权。`fuyu.inject` 里写了 `search.sources`、`translator.engines` 这类[扩展点](services-and-slots.md)的插件跑在主宿主，因为扩展点只在那里有；所以用到扩展点的一定写进 `fuyu.inject`（没写的会先在 Worker 里启动一次，再挪过去重新启动），并且不要同时写 `"process"`：独立进程和受限进程里够不到扩展点，诊断会报 `seam-out-of-reach` |
 | `client` | 否 | 各窗口的界面入口，键是窗口名；每个窗口只加载自己的那份 |
@@ -343,3 +343,44 @@ fuyu-signature.json   签名，可选，见下文
 - 写插件时按受限进程里也能跑来写：数据放 `ctx.dataDir`，用到上面不给的接口时先判断、给一句说明，别让整个插件起不来。
 - 插件页上它带「受限运行」标记。用户在插件详情里点「信任它」、再确认一次，它就回到主插件进程，文件和运行程序上和浮屿同权，联网仍只放行声明的域名；「取消信任」再放回来。信任没有审核兜底，只信自己认识的作者。
 - 开发时用 `npm run dev` 从文件夹加载，跑在主插件进程里，看不到这些限制。想看受限时的样子，用 `fuyu-plugin pack` 打出 `.fuyu` 手动装一次。
+
+## 跨平台与 macOS 差异
+
+浮屿的插件平台在 Windows 与 macOS 上使用同一套清单、宿主协议、服务和插槽，大多数只用到通用服务（待办、日历、AI 问答、定时、界面插槽）的插件不用写平台分支。用到系统快捷键、外部程序、桌面控制、通知或平台专有能力的插件，开发时注意下面这些差异（各功能的最新状态以 [platforms.md](../architecture/platforms.md) 为准）：
+
+### 目标平台与打包
+
+- **系统与架构**：浮屿 macOS 正式版要求 **macOS 15 及以上**且仅发布 **Apple 芯片**（`aarch64-apple-darwin`）。只在单个系统可用的插件应在 `fuyu.platforms` 明确声明 `["windows"]` 或 `["macos"]`；声明了 `fuyu.binaries` 时提供 `darwin-arm64` 目标（供自编 Intel Mac 使用可另附 `darwin-x64`）。
+- **包内禁令**：`.fuyu` 包按扩展名与文件头（PE / ELF / Mach-O）统一拒绝可执行文件和原生扩展，`.app`、`.dylib`、`.dmg`、`.node` 都不能打进包。
+
+### 宿主进程、目录与 `PATH`
+
+- **进程看管**：Windows 用作业对象（Job Object），macOS 将 Node 宿主放进独立进程组，浮屿退出或宿主重启时以 `killpg` 整组结束子进程。
+- **图形启动的 `PATH`**：macOS 上从「访达 / 应用程序」直接打开 `Fuyu.app` 时，环境变量 `PATH` 默认只有 `/usr/bin:/bin:/usr/sbin:/sbin`，不包含 `/opt/homebrew/bin`、`/usr/local/bin` 或 nvm / fnm 等目录。插件宿主代码若通过 `node:child_process` 调用本机命令行工具（如 `git`、`gh`），不要假定它们在默认 `PATH` 里；优先用 `fuyu.binaries`（`ctx.process`），或显式补充常见安装路径。（`mcp.client/v1` 拉起 stdio MCP 服务器时宿主已自动补齐登录 shell 的 `PATH`。）
+- **数据目录与命令行**：默认用户家目录为 `~/.fuyu`（插件在 `~/.fuyu/plugins-v3/`），应用数据目录（WebView 存储、日志等）在 `~/Library/Application Support/com.tixxin.fuyu`；隔离数据调试的启动命令见[调试插件](debugging.md#用单独一份数据开发)。随安装包分发的 `fuyu` 独立命令行在 `Fuyu.app/Contents/MacOS/fuyu-cli`（Windows 在安装目录的 `bin\fuyu.exe`）。
+
+### 快捷键与前台应用识别
+
+- **全局快捷键（`fuyu.commands[].keybinding`）**：macOS 走 Carbon `RegisterEventHotKey`（`global-hotkey`），无需系统权限，也不劫持系统组合键；**不支持 `F21`–`F24`**。设计默认快捷键时避开 macOS 系统组合键（例如 `Ctrl+Alt+Space` 会和切换输入法冲突，内置统一搜索在 Mac 上使用 `⌃⌥⌘Space`）。
+- **插槽内快捷键（`ctx.keys`）**：组合键里的 `Mod` 在 macOS 上自动对应 `⌘`（Command），在 Windows 上对应 `Ctrl`。
+- **前台应用标识**：`fuyu.commands[].when.app` 与 `system-context/v1` 的 `app.id` 在 macOS 上是应用包名（如 `Safari.app`），在 Windows 上是可执行文件名（如 `chrome.exe`），做应用条件过滤时两个平台都要写上。
+
+### 服务与能力在 macOS 上的差异
+
+| 能力 / 服务 | macOS 行为与系统权限 | 对比 Windows / 开发建议 |
+|---|---|---|
+| `secrets/v1`、`accounts/v1` | 凭据保存在 macOS 登录钥匙串 | Windows 保存在凭据管理器；已公证正式版跨版本保留钥匙串授权 |
+| `clipboard/v1`（`pasteText`）、`selection/v1`、`input/v1`、`computer-control/v1`、`commands[].captureSelection` | 需要系统**辅助功能**权限；未授权时 `permissions().osReady` 为 `false`，调用回 `not-ready` / `NO_PERMISSION`。`computer-control/v1` 走 `AXUIElement`（Electron 窗口自动开启 `AXManualAccessibility`），`input/v1` 的 `meta` 对应 `⌘` | Windows 无需额外系统权限（`computer-control/v1` 与 `selection/v1` 走 UI Automation，目标为管理员窗口时粘贴受限）；插件应先检查 `permissions()` 并提示用户去「设置 → 通用 → 系统权限」开启 |
+| `capture/v1`、`ocr/v1` | `capture/v1` 走 ScreenCaptureKit，需要**屏幕录制**权限（首次授权后需重启浮屿生效）；`ocr/v1` 走 Apple Vision，原生同时识别简繁中文、英文和日文（首次加载模型会慢几秒） | Windows 截屏无需单独系统权限，OCR 走系统自带引擎；调用 `capture/v1` 前检查 `permissions().osReady` |
+| `biometrics/v1` | 支持（0.3.18-beta.4 起）：走 `LocalAuthentication`（Touch ID / Face ID / Optic ID，默认允许系统登录密码回退，无需额外系统权限） | **Windows 暂不支持**（`available()` 返回 `false`，`authenticate()` 返回 `unavailable`）；调用前务必先查 `available()` 并做降级 |
+| `system-control/v1` | `setBrightness` 仅支持内建屏（私有 DisplayServices，不支持外接屏 DDC/CI，无内建屏时只读）；`radios()` / `setRadio()` 读写蓝牙需要**蓝牙**权限（未授权时蓝牙为 `null`），Wi-Fi 走 `networksetup`；`power` 支持锁屏、睡眠与关屏 | Windows 亮度支持笔记本内建屏（WMI）与开启 DDC/CI 的外接显示器，无线电控制需系统允许应用控制无线电；读不到亮度或无线状态时妥善处理 `null` |
+| `media/v1` | 通过内置 `MediaRemoteAdapter.framework`（私有接口）读取和控制播放，失败时降级为 AppleScript（仅 Apple Music / Spotify，首次需要**自动化**权限）；不支持多播放器切换与系统音频峰值 | Windows 走 SMTC；不要假定 `sessions()` 总能返回多个播放器 |
+| `notifications/v1`、`messages/v1.notify`（关岛后的系统通知） | 走 `UNUserNotificationCenter`，需要运行在 `.app` 包内且开启了浮屿的系统通知权限；未打包的开发二进制调用时 `shown` 为 `false` | Windows 走 WinRT Toast；`shown === false` 时视为未弹出并准备备用提示 |
+| `fuyu.fileHandlers` | `Info.plist` 声明了通配文档类型（`public.data`、`Alternate`），访达「打开方式」默认列出浮屿，无设置开关；**不做 macOS 服务菜单**，也不能按插件动态增减关联 | Windows 由用户在设置里手动开启总开关，按插件动态写入 HKCU 注册表并提供右键「用浮屿处理…」，详见[文件处理器](file-handlers.md) |
+| `ctx.windows` | 坐标直接使用 macOS 全局逻辑点；`nonActivating` / `aboveFullscreen` 转为非激活 `NSPanel`（支持跨 Space 与全屏上浮）；`layer: "desktop"` 置于 `kCGDesktopWindowLevel + 1`（不进 Mission Control、不抢焦点） | 跨屏或光标附近定位统一优先传 `displayId` / `anchor`，不要自行按缩放换算物理像素，详见[服务、接缝与插槽参考](services-and-slots.md#十一独立窗口ctxwindows) |
+
+### 窗口引擎差异
+
+- macOS 使用系统自带的 `WKWebView`（WebKit），Windows 使用 `WebView2`（Chromium）。
+- 界面 CSS 用到 `mask` 等特性时同时写 `-webkit-mask-*` 前缀；颜色统一使用 `--fuyu-plugin-*` 变量与 `light-dark()`，不要依赖 `@media (prefers-color-scheme)`。
+- macOS 的系统「文本大小」不会缩放 `WKWebView` 整页，但开发时仍应在窄面板和不同缩放屏下检查文字溢出。

@@ -4,7 +4,9 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   decodeVis,
+  parseDf,
   parseIoreg,
+  parseMacDisk,
   parseNetstat,
   parsePmset,
   parsePs,
@@ -23,7 +25,9 @@ import {
   parseNetCounters,
   parseNvidiaSmi,
   parseProcesses,
+  parseStatfs,
   parseThermal,
+  systemDriveFromEnv,
 } from "../../../plugins/v3/official/system-monitor/src/host/win/parse.ts";
 import { HELPER_ARGS, HELPER_SCRIPT } from "../../../plugins/v3/official/system-monitor/src/host/win/helperScript.ts";
 
@@ -98,6 +102,42 @@ test("ioreg: Apple GPU utilisation and memory in use", () => {
     memoryUsedBytes: 709558272,
   });
   assert.equal(parseIoreg(""), null);
+});
+
+test("macOS disk: Foundation JSON capacity and df -k / fallback", () => {
+  assert.deepEqual(parseMacDisk('{"total":494384795648,"free":94124244992}\n'), {
+    mount: "/",
+    freeBytes: 94124244992,
+    totalBytes: 494384795648,
+  });
+  assert.equal(parseMacDisk('{"total":0,"free":0}'), null);
+  assert.equal(parseMacDisk("not json"), null);
+
+  assert.deepEqual(parseDf(fixture("mac/df-root.txt")), {
+    mount: "/",
+    freeBytes: 87383260 * 1024,
+    totalBytes: 482797652 * 1024,
+  });
+  assert.equal(parseDf("garbage"), null);
+});
+
+test("Windows disk: system drive from env and statfs byte conversion", () => {
+  assert.equal(systemDriveFromEnv({ SystemDrive: "d:" }), "D:");
+  assert.equal(systemDriveFromEnv({ SYSTEMDRIVE: "E:\\" }), "E:");
+  assert.equal(systemDriveFromEnv({}), "C:");
+
+  assert.deepEqual(parseStatfs("C:", { bsize: 4096, blocks: 125_000_000, bavail: 48_000_000 }), {
+    mount: "C:",
+    freeBytes: 48_000_000 * 4096,
+    totalBytes: 125_000_000 * 4096,
+  });
+  assert.deepEqual(parseStatfs("C:", { bsize: 4096n, blocks: 1000n, bavail: 250n }), {
+    mount: "C:",
+    freeBytes: 250 * 4096,
+    totalBytes: 1000 * 4096,
+  });
+  assert.equal(parseStatfs("C:", { bsize: 0, blocks: 100, bavail: 10 }), null);
+  assert.equal(parseStatfs("C:", null), null);
 });
 
 test("rankPrograms merges processes by name and keeps the top entries of each order", () => {

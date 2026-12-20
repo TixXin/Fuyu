@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { betaTags, mergeBetaNotes } from "./beta-notes.mjs";
 import { baseTag, draftNotes } from "./notes-draft.mjs";
 import { isPrerelease } from "./channel.mjs";
-import { stampNextSince } from "./since.mjs";
+import { sourceNextSinceProblem, stampNextSince } from "./since.mjs";
 import { bumpProblem, VERSION_FILES, writeVersion } from "./versions.mjs";
 
 function git(args) {
@@ -24,6 +24,8 @@ git(["fetch", "--quiet", "--tags", "origin"]);
 const tags = git(["tag", "--list", "v*"]).split("\n").map((tag) => tag.trim()).filter(Boolean);
 const problem = bumpProblem(version, tags);
 if (problem) fail(problem);
+const nextSinceProblem = sourceNextSinceProblem(process.cwd(), version);
+if (nextSinceProblem) fail(nextSinceProblem);
 
 for (const [kind, path] of Object.entries(VERSION_FILES)) {
   try {
@@ -39,7 +41,10 @@ if (stamped.count > 0) {
   console.log(`✓ stamped ${stamped.count} since="next" setting(s) → ${version} (${stamped.files.join(", ")})`);
 }
 if (stamped.prunedCount > 0) {
-  console.log(`✓ pruned ${stamped.prunedCount} expired since entry(s): ${stamped.expired.join(", ")}`);
+  console.log(`✓ pruned ${stamped.prunedCount} expired since entry(s) in settings indices: ${stamped.expired.join(", ")}`);
+}
+if (stamped.sourceFiles.length > 0) {
+  console.log(`  skipped ${stamped.sourceFiles.length} source file(s) with expired since (${stamped.sourceFiles.join(", ")}); clean them anytime in a regular commit with pnpm settings:prune-since ${version}.`);
 }
 
 const notes = `docs/releases/v${version}.md`;

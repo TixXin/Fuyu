@@ -170,13 +170,13 @@
 1. **下载安装**：从 [Releases](https://github.com/TixXin/fuyu/releases/latest) 下载安装包并安装。
    - **Windows**：下载 `_x64-setup.exe`。当前安装包尚未启用代码签名，SmartScreen 提示时点「更多信息 → 仍要运行」；签名计划、审批机制与联网隐私披露见[代码签名政策](docs/CODE_SIGNING_POLICY.md)。
    - **Windows 便携版**：不想安装就下载 `_x64-portable.zip`，解压到可写的地方（别的盘、U 盘）双击 `fuyu.exe`，数据存在旁边的 `data` 文件夹。便携版不自动更新，说明见[家目录](docs/features/data-home.md)「便携模式」。
-   - **macOS**：下载 `_aarch64.dmg`，把 Fuyu 拖进「应用程序」，第一次打开点「打开」即可。一步步的说明见 [Mac 安装教程](https://fuyu.ing/zh/#mac-install)。
+   - **macOS**：支持 macOS 15 以上（Apple 芯片）。下载 `_aarch64.dmg`，把 Fuyu 拖进「应用程序」；安装包已由苹果 Developer ID 签名并公证，第一次打开按提示点「打开」即可（0.3.17 及更早的旧版需手动放行）。一步步的安装、权限与卸载说明见 [Mac 安装教程](https://fuyu.ing/zh/#mac-install) 或仓库内文档 [macos-install.md](docs/features/macos-install.md)。
    - **手机 App**（可选）：iPhone 在 [App Store](https://apps.apple.com/app/id6848802657) 安装；Android 从[手机 App 的发布页](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0)下载安装包，第一次安装要在系统里允许「安装未知来源应用」。然后在电脑的「设置 → 插件市场」里装「手机远控」，用手机扫码配对。
-2. **展开小岛**：鼠标移到屏幕顶部的岛上即可展开，点齿轮或托盘图标（Mac 上是菜单栏图标）打开设置。Mac 上新手引导会带你打开要用到的系统权限。
+2. **展开小岛**：鼠标移到屏幕顶部的岛上即可展开，点齿轮或托盘图标（Mac 上是菜单栏图标）打开设置。Mac 上首次打开时，新手引导会按你启用的功能带你打开系统权限（**辅助功能**用于剪贴板贴回、划词翻译、聊天软件角标未读数与桌面操控；**屏幕录制**用于截图、贴图与录屏，授权后需重开一次浮屿；**自动化**用于点击 AI 会话跳到终端标签页及媒体控制兜底；麦克风、蓝牙、本地网络与钥匙串在用到对应功能时按需询问），也可以稍后在「设置 → 通用 → 系统权限」随时补开。
 3. **功能文档**：邮箱、翻译、AI Agent、同步等功能的配置见各自说明：[邮箱](docs/features/mail.md)、[AI Agent](docs/features/agent-status-hooks.md)、[剪贴板](docs/features/clipboard.md)、[音乐与歌词](docs/features/music-and-lyrics.md)、[截图与录屏](docs/features/screenshot.md)、[跨设备同步](docs/features/sync.md)、[系统提示](docs/features/system-alerts.md)、[语音输入](docs/features/voice-input.md)、[手机推送](docs/features/cc-connect.md)。
 
 > [!NOTE]
-> 桌面端支持 Windows 10 / 11 和 macOS 15 以上（Apple 芯片）；手机 App 支持 iPhone 和 Android 7.0 以上。Mac 版有几处和 Windows 不同：QQ、微信只显示未读数，读不到消息内容；媒体控制和亮度用到了系统私有接口。每个功能在两个平台上的情况见 [platforms.md](docs/architecture/platforms.md)。
+> 桌面端支持 Windows 10 / 11 和 macOS 15 以上（Apple 芯片）；手机 App 支持 iPhone 和 Android 7.0 以上。Mac 版与 Windows 有几处差异：聊天软件（QQ、微信、Telegram、飞书等）只读程序坞角标未读数，不支持读取消息正文或镜像其他应用系统通知；媒体控制与内建屏亮度用到了系统私有接口（不支持外接屏亮度）；没有便携版和任务栏模式；Mac 另支持贴合真刘海、切换桌面刘海扫光、文件中转空格快速查看和触控板触感反馈。每个功能在两个平台上的完整情况见 [platforms.md](docs/architecture/platforms.md)。
 
 ## 插件
 

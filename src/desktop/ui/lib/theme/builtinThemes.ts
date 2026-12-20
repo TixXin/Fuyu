@@ -1,7 +1,7 @@
 import { activeTone, themeColors, withThemeColors, type ThemeColors, type ThemeTone } from "./themeMode.ts";
 import { DEFAULT_GLASS_SETTINGS, GLASS_SETTING_KEYS, type GlassSettingValues } from "../settings/glassSettings.ts";
 import { DEFAULT_SETTINGS } from "../settings/settingsDefaults.ts";
-import type { AccentMode, AppearanceMode, IslandCornerShape, IslandSettings } from "../settings/types";
+import type { AccentMode, AppearanceMode, IslandCornerShape, IslandSettings, UiSkin } from "../settings/types";
 import type { BuiltinFontStyle } from "./fonts.ts";
 
 export const BUILTIN_THEME_IDS = [
@@ -17,6 +17,7 @@ export const BUILTIN_THEME_IDS = [
   "sakuraCloud",
   "mossForest",
   "micaStudio",
+  "onyx",
 ] as const;
 
 export type BuiltinThemeId = (typeof BUILTIN_THEME_IDS)[number];
@@ -26,6 +27,7 @@ export type BuiltinThemeGlass = GlassSettingValues & { glassIntensity: number };
 export type BuiltinTheme = {
   tone: ThemeTone;
   appearanceMode: AppearanceMode;
+  uiSkin?: UiSkin;
   opacity: number;
   islandOpacity: number;
   fontFamily: BuiltinFontStyle;
@@ -279,6 +281,23 @@ export const BUILTIN_THEMES: Record<BuiltinThemeId, BuiltinTheme> = {
       glassBlur: 52, glassSaturation: 135, glassNoise: 3, glassIntensity: 81,
     }),
   },
+  onyx: {
+    tone: "dark",
+    appearanceMode: "classic",
+    uiSkin: "onyx",
+    opacity: 100,
+    islandOpacity: 100,
+    fontFamily: "system",
+    fontScale: 100,
+    islandCornerShape: "squircle",
+    islandCornerRadius: 25,
+    topFilletRadius: 8,
+    accentMode: "pick",
+    accentColor: "#5f55d8",
+    pulseBrightness: 115,
+    dark: { islandBackgroundColor: "#000000", taskTextColor: "#f3f3f5", pulseColor: "#935de4", inkColor: "#f3f3f5" },
+    light: { islandBackgroundColor: "#f5f8ff", taskTextColor: "#18191d", pulseColor: "#6e68bd", inkColor: "#18191d" },
+  },
 };
 
 export function withBuiltinTheme(settings: IslandSettings, id: BuiltinThemeId): IslandSettings {
@@ -291,6 +310,7 @@ export function withBuiltinTheme(settings: IslandSettings, id: BuiltinThemeId): 
     ...active,
     ...(theme.glass ?? {}),
     appearanceMode: theme.appearanceMode,
+    uiSkin: theme.uiSkin ?? "default",
     opacity: theme.opacity,
     islandOpacity: theme.islandOpacity,
     fontFamily: theme.fontFamily,
@@ -309,6 +329,7 @@ export function builtinThemeInUse(settings: IslandSettings): BuiltinThemeId | nu
   return BUILTIN_THEME_IDS.find((id) => {
     const theme = BUILTIN_THEMES[id];
     if (!STYLE_KEYS.every((key) => settings[key] === theme[key])) return false;
+    if (settings.uiSkin !== (theme.uiSkin ?? "default")) return false;
     if (theme.accentMode === "pick" && !sameHex(settings.accentColor, theme.accentColor)) return false;
     if (theme.glass && !sameGlass(settings, theme.glass)) return false;
     return (["light", "dark"] as const).every((tone) => sameColors(themeColors(settings, tone), theme[tone]));

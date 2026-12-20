@@ -7,6 +7,7 @@ import { BUILTIN_PLUGINS_CHANGED, type BuiltinPlugin } from "../../../src/deskto
 import { DEMO_CURRENT_VERSION } from "./updateDemo";
 import { agentConfigDirsMock } from "./agentConfigDirsMock";
 import { githubMirrorsMock } from "./githubMirrorsMock";
+import { systemPermissionsMock } from "./systemPermissionsMock";
 import { updateRuntimeMock } from "./updateRuntimeMock";
 
 let builtins: BuiltinPlugin[] | null = null;
@@ -370,11 +371,10 @@ mockIPC((command, payload) => {
     case "set_agent_config_dir":
     case "reset_agent_config_dirs":
       return agentConfigDirsMock(command, args);
-    default: return null;
+    default: return systemPermissionsMock(command, args) ?? null;
   }
 }, { shouldMockEvents: true });
 mockWindows("settings");
-
 export const islandEntries: { event: string; payload: unknown }[] = [];
 export const islandWindow = { open: true };
 type Invoke = (command: string, args?: unknown, options?: unknown) => Promise<unknown>;

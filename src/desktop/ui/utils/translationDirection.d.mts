@@ -24,6 +24,11 @@ export function translateWithAutoDirection(
   direction: string,
   run: (text: string, direction: string) => Promise<string>,
 ): Promise<string>;
+export function translateWithEngineDirection(
+  text: string,
+  direction: string,
+  run: (text: string, direction: string) => Promise<string>,
+): Promise<string>;
 export function translateBlocksWithAutoDirection(
   texts: readonly string[],
   direction: string,

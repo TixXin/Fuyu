@@ -121,7 +121,7 @@ export function apply(ctx) {
   assert.deepEqual(await translator.translate({ text: "hi" }), { text: "builtin:hi", engine: "siliconflow" });
 });
 
-test("machine-translation plugin engines receive resolved explicit directions for mixed auto-direction text (D221)", async () => {
+test("machine-translation plugin engines keep auto unless the text is split, and never claim English as the source (D221)", async () => {
   const dir = mkdtempSync(join(tmpdir(), "ai-services-mt-direction-"));
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, "plugins.yml"), "[]\n");
@@ -155,8 +155,8 @@ test("machine-translation plugin engines receive resolved explicit directions fo
     direction: "auto",
     engine: { engine: "mock-mt" },
   });
-  assert.deepEqual(seen[0], { text: "确定 取消 Save changes", direction: "en-zh" });
-  assert.equal(singleMixed.text, "[en-zh]确定 取消 Save changes");
+  assert.deepEqual(seen[0], { text: "确定 取消 Save changes", direction: "auto" });
+  assert.equal(singleMixed.text, "[auto]确定 取消 Save changes");
 
   seen.length = 0;
   const pureChinese = await translator.translate({
@@ -164,8 +164,8 @@ test("machine-translation plugin engines receive resolved explicit directions fo
     direction: "auto",
     engine: { engine: "mock-mt" },
   });
-  assert.deepEqual(seen[0], { text: "你好世界", direction: "zh-en" });
-  assert.equal(pureChinese.text, "[zh-en]你好世界");
+  assert.deepEqual(seen[0], { text: "你好世界", direction: "auto" });
+  assert.equal(pureChinese.text, "[auto]你好世界");
 
   seen.length = 0;
   const multilineMixed = await translator.translate({
@@ -175,9 +175,9 @@ test("machine-translation plugin engines receive resolved explicit directions fo
   });
   assert.deepEqual(seen, [
     { text: "系统设置 保存 取消", direction: "zh-en" },
-    { text: "Enable automatic updates", direction: "en-zh" },
+    { text: "Enable automatic updates", direction: "auto" },
   ]);
-  assert.equal(multilineMixed.text, "[zh-en]系统设置 保存 取消\n[en-zh]Enable automatic updates");
+  assert.equal(multilineMixed.text, "[zh-en]系统设置 保存 取消\n[auto]Enable automatic updates");
 
   seen.length = 0;
   await translator.translate({

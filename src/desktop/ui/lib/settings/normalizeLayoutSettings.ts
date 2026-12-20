@@ -79,6 +79,7 @@ export function normalizeLayoutSettings(settings: LegacyIslandSettings | null | 
       settings?.appearanceMode === "liquidGlass"
         ? settings.appearanceMode
         : "classic",
+    uiSkin: settings?.uiSkin === "onyx" ? "onyx" : "default",
     glassIntensity: clamp(
       Number(settings?.glassIntensity ?? DEFAULT_SETTINGS.glassIntensity),
       0,

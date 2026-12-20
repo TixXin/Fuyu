@@ -1,14 +1,14 @@
 use serde_json::json;
-use tauri::{
-    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Position, Size, WebviewUrl,
-    WebviewWindow, WebviewWindowBuilder, WindowEvent,
-};
+#[cfg(not(windows))]
+use tauri::{LogicalPosition, LogicalSize, Position, Size};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
-use crate::island::screen;
+#[path = "plugin_windows_bounds.rs"]
+mod bounds;
 
 use super::plugin_windows::{
     closed_payload, dispatch_window_event, effective_desktop_window_visible,
-    hit_test::{self, DisplayWorkArea},
+    hit_test,
     manager, plan_desktop_layer_sync, plan_layer_change_visibility, should_allow_driver_focus,
     should_allow_driver_show, window_url_with_options, CreateWindow, LayerVisibilityAction,
     WindowDriver, WindowPatch,
@@ -18,78 +18,6 @@ use super::plugin_windows::{
 use super::plugin_windows::{plan_reattach_desktop_window, ReattachAction};
 
 const CHROME_UPDATED_EVENT: &str = "plugin-window-chrome-updated";
-
-fn display_work_areas(app: &AppHandle) -> Vec<DisplayWorkArea> {
-    let monitors = app.available_monitors().unwrap_or_default();
-    let primary = app.primary_monitor().ok().flatten().map(|m| (*m.position(), *m.size()));
-    monitors
-        .iter()
-        .enumerate()
-        .map(|(index, monitor)| {
-            let raw_pos = *monitor.position();
-            let raw_size = *monitor.size();
-            let origin = screen::monitor_origin(monitor);
-            let size = screen::monitor_size(monitor);
-            let (wx, wy, ww, wh) = screen::monitor_work_rect(monitor);
-            let scale = screen::monitor_scale(monitor).max(1.0);
-            DisplayWorkArea {
-                id: format!("{index}:{}x{}@{},{}", raw_size.width, raw_size.height, raw_pos.x, raw_pos.y),
-                monitor_key: format!("{},{}:{}x{}", origin.x, origin.y, size.width, size.height),
-                name: monitor.name().cloned(),
-                primary: primary == Some((raw_pos, raw_size)),
-                bounds_x: f64::from(origin.x) / scale,
-                bounds_y: f64::from(origin.y) / scale,
-                bounds_width: f64::from(size.width) / scale,
-                bounds_height: f64::from(size.height) / scale,
-                work_x: f64::from(wx) / scale,
-                work_y: f64::from(wy) / scale,
-                work_width: f64::from(ww) / scale,
-                work_height: f64::from(wh) / scale,
-            }
-        })
-        .collect()
-}
-
-fn logical_cursor(app: &AppHandle) -> Option<(f64, f64)> {
-    let (cx, cy) = screen::cursor_position()?;
-    #[cfg(target_os = "macos")]
-    {
-        let _ = app;
-        Some((cx, cy))
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let monitors = app.available_monitors().unwrap_or_default();
-        let scale = monitors
-            .iter()
-            .find(|monitor| {
-                let pos = monitor.position();
-                let size = monitor.size();
-                cx >= f64::from(pos.x)
-                    && cx < f64::from(pos.x) + f64::from(size.width)
-                    && cy >= f64::from(pos.y)
-                    && cy < f64::from(pos.y) + f64::from(size.height)
-            })
-            .map(|monitor| monitor.scale_factor().max(1.0))
-            .unwrap_or(1.0);
-        Some((cx / scale, cy / scale))
-    }
-}
-
-fn resolve_position(
-    app: &AppHandle,
-    explicit: Option<(f64, f64)>,
-    anchor: Option<&str>,
-    display_id: Option<&str>,
-    size: (f64, f64),
-) -> Option<(f64, f64)> {
-    if anchor.is_none() && display_id.is_none() {
-        return explicit;
-    }
-    let displays = display_work_areas(app);
-    let cursor = if anchor == Some("cursor") { logical_cursor(app) } else { None };
-    hit_test::resolve_window_position(explicit, anchor, display_id, size, cursor, &displays)
-}
 
 #[cfg(windows)]
 fn apply_desktop_layer(window: &WebviewWindow, desktop: bool, click_through: bool) -> Result<(), String> {
@@ -145,6 +73,7 @@ fn apply_native_overlay(
         .run_on_main_thread(move || {
             if let Ok(hwnd) = target.hwnd() {
                 let handle = windows::Win32::Foundation::HWND(hwnd.0);
+                let _ = target.set_focusable(focusable && !non_activating);
                 crate::win32::window::set_no_activate(handle, non_activating || !focusable);
                 if above_fullscreen {
                     let _ = crate::win32::z_order::set_topmost(handle, true);
@@ -216,6 +145,7 @@ fn show_window(window: &WebviewWindow, activate: bool) -> Result<(), String> {
         .run_on_main_thread(move || {
             if let Ok(hwnd) = target.hwnd() {
                 let handle = windows::Win32::Foundation::HWND(hwnd.0);
+                let _ = crate::win32::window::show_keeping_inactive(handle, || target.show());
                 crate::win32::window::set_no_activate(handle, true);
                 crate::win32::window::show_without_activating(handle);
             }
@@ -254,6 +184,7 @@ fn show_desktop_window(window: &WebviewWindow) -> Result<(), String> {
         .run_on_main_thread(move || {
             if let Ok(hwnd) = target.hwnd() {
                 let handle = windows::Win32::Foundation::HWND(hwnd.0);
+                let _ = crate::win32::window::show_keeping_inactive(handle, || target.show());
                 let _ = crate::win32::desktop_layer::attach_to_desktop(handle);
                 crate::win32::window::show_without_activating(handle);
                 let _ = crate::win32::desktop_layer::send_to_bottom(handle);
@@ -279,6 +210,18 @@ fn show_desktop_window(window: &WebviewWindow) -> Result<(), String> {
 }
 
 fn hide_window(window: &WebviewWindow) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        let target = window.clone();
+        window
+            .run_on_main_thread(move || {
+                if let Ok(hwnd) = target.hwnd() {
+                    let handle = windows::Win32::Foundation::HWND(hwnd.0);
+                    let _ = crate::win32::window::keeping_extended_style(handle, || target.hide());
+                }
+            })
+            .map_err(|error| error.to_string())?;
+    }
     #[cfg(target_os = "macos")]
     {
         let target = window.clone();
@@ -290,7 +233,7 @@ fn hide_window(window: &WebviewWindow) -> Result<(), String> {
             })
             .map_err(|error| error.to_string())?;
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     window.hide().map_err(|error| error.to_string())?;
     Ok(())
 }
@@ -432,7 +375,17 @@ impl WindowDriver for TauriWindowDriver {
         let is_desktop = spec.layer == "desktop";
         let master_enabled = crate::desktop_widgets::is_desktop_layer_enabled();
         let should_show = effective_desktop_window_visible(&spec.layer, spec.visible, master_enabled);
+        let resolved_pos = bounds::resolve_position(
+            &self.app,
+            spec.x.zip(spec.y),
+            spec.anchor.as_deref(),
+            spec.display_id.as_deref(),
+            (spec.width, spec.height),
+        );
         let activate = !is_desktop && !spec.non_activating && spec.focusable;
+        #[cfg(windows)]
+        let defer_show = is_desktop || !activate || spec.above_fullscreen || resolved_pos.is_some();
+        #[cfg(not(windows))]
         let defer_show = is_desktop || !activate || spec.above_fullscreen;
         let url = window_url_with_options(
             &spec.plugin_id,
@@ -442,7 +395,7 @@ impl WindowDriver for TauriWindowDriver {
             spec.frameless,
             spec.opacity,
         );
-        let mut builder = WebviewWindowBuilder::new(&self.app, &spec.label, WebviewUrl::App(url.into()))
+        let builder = WebviewWindowBuilder::new(&self.app, &spec.label, WebviewUrl::App(url.into()))
             .title(&spec.title)
             .decorations(false)
             .transparent(true)
@@ -455,16 +408,22 @@ impl WindowDriver for TauriWindowDriver {
             .focusable(!is_desktop && spec.focusable)
             .accept_first_mouse(true)
             .inner_size(spec.width, spec.height);
-        if let Some((x, y)) = resolve_position(
-            &self.app,
-            spec.x.zip(spec.y),
-            spec.anchor.as_deref(),
-            spec.display_id.as_deref(),
-            (spec.width, spec.height),
-        ) {
-            builder = builder.position(x, y);
-        }
+        #[cfg(not(windows))]
+        let builder = match resolved_pos {
+            Some((x, y)) => builder.position(x, y),
+            None => builder,
+        };
         let window = builder.build().map_err(|error| error.to_string())?;
+        #[cfg(windows)]
+        if let Some((x, y)) = resolved_pos {
+            bounds::apply_window_bounds(
+                &self.app,
+                &window,
+                Some((x, y)),
+                Some((spec.width, spec.height)),
+                (spec.width, spec.height),
+            )?;
+        }
         if spec.content_protected {
             let _ = window.set_content_protected(true);
         }
@@ -519,22 +478,35 @@ impl WindowDriver for TauriWindowDriver {
         if let Some(title) = &patch.title {
             window.set_title(title).map_err(|error| error.to_string())?;
         }
-        if let Some((width, height)) = patch.size {
-            window
-                .set_size(Size::Logical(LogicalSize::new(width, height)))
-                .map_err(|error| error.to_string())?;
-        }
         let resolved_pos = if patch.anchor.is_some() || patch.display_id.is_some() {
             let anchor = patch.anchor.as_ref().and_then(|opt| opt.as_deref());
             let display_id = patch.display_id.as_ref().and_then(|opt| opt.as_deref());
-            resolve_position(&self.app, patch.position, anchor, display_id, patch.effective_size)
+            bounds::resolve_position(&self.app, patch.position, anchor, display_id, patch.effective_size)
         } else {
             patch.position
         };
-        if let Some((x, y)) = resolved_pos {
-            window
-                .set_position(Position::Logical(LogicalPosition::new(x, y)))
-                .map_err(|error| error.to_string())?;
+        #[cfg(windows)]
+        if resolved_pos.is_some() || patch.size.is_some() {
+            bounds::apply_window_bounds(
+                &self.app,
+                &window,
+                resolved_pos,
+                patch.size,
+                patch.effective_size,
+            )?;
+        }
+        #[cfg(not(windows))]
+        {
+            if let Some((width, height)) = patch.size {
+                window
+                    .set_size(Size::Logical(LogicalSize::new(width, height)))
+                    .map_err(|error| error.to_string())?;
+            }
+            if let Some((x, y)) = resolved_pos {
+                window
+                    .set_position(Position::Logical(LogicalPosition::new(x, y)))
+                    .map_err(|error| error.to_string())?;
+            }
         }
         if let Some(protected) = patch.content_protected {
             window.set_content_protected(protected).map_err(|error| error.to_string())?;
@@ -660,6 +632,7 @@ impl WindowDriver for TauriWindowDriver {
 
     fn close(&self, label: &str) {
         hit_test::remove_target(label);
+        bounds::forget_window(label);
         crate::webview_memory::forget(label);
         if let Some(window) = self.app.get_webview_window(label) {
             let _ = apply_desktop_layer(&window, false, false);
@@ -701,8 +674,14 @@ fn attach_events(window: &WebviewWindow, plugin_id: String, window_id: String, l
                 }))
             }
             WindowEvent::Moved(position) => {
-                let factor = scale();
-                let (x, y) = (f64::from(position.x) / factor, f64::from(position.y) / factor);
+                #[cfg(target_os = "macos")]
+                let (x, y) = {
+                    let factor = scale();
+                    (f64::from(position.x) / factor, f64::from(position.y) / factor)
+                };
+                #[cfg(not(target_os = "macos"))]
+                let (x, y) = bounds::display_space(tracked.app_handle())
+                    .physical_to_logical(f64::from(position.x), f64::from(position.y));
                 manager().on_moved(&plugin_id, &window_id, &label, x, y);
                 Some(json!({
                     "pluginId": plugin_id,
@@ -713,21 +692,56 @@ fn attach_events(window: &WebviewWindow, plugin_id: String, window_id: String, l
                     "y": y,
                 }))
             }
+            WindowEvent::ScaleFactorChanged { new_inner_size, .. } => {
+                #[cfg(windows)]
+                bounds::note_dpi_change(&label, new_inner_size.width, new_inner_size.height);
+                #[cfg(not(windows))]
+                let _ = new_inner_size;
+                None
+            }
             WindowEvent::Resized(size) => {
                 let factor = scale();
-                let (width, height) = (f64::from(size.width) / factor, f64::from(size.height) / factor);
-                manager().on_resized(&plugin_id, &window_id, &label, width, height);
-                Some(json!({
-                    "pluginId": plugin_id,
-                    "windowId": window_id,
-                    "label": label,
-                    "type": "resized",
-                    "width": width,
-                    "height": height,
-                }))
+                #[cfg(windows)]
+                let event_size = if size.width == 0 || size.height == 0 {
+                    None
+                } else {
+                    manager().info_by_label(&label).map(|info| {
+                        let stored = (info.width, info.height);
+                        if let Some((width, height)) = bounds::resolve_window_resize(
+                            &label,
+                            info.resizable,
+                            stored,
+                            size.width,
+                            size.height,
+                            factor,
+                        ) {
+                            manager().on_resized(&plugin_id, &window_id, &label, width, height);
+                            (width, height)
+                        } else {
+                            stored
+                        }
+                    })
+                };
+                #[cfg(not(windows))]
+                let event_size = {
+                    let (width, height) = (f64::from(size.width) / factor, f64::from(size.height) / factor);
+                    manager().on_resized(&plugin_id, &window_id, &label, width, height);
+                    Some((width, height))
+                };
+                event_size.map(|(width, height)| {
+                    json!({
+                        "pluginId": plugin_id,
+                        "windowId": window_id,
+                        "label": label,
+                        "type": "resized",
+                        "width": width,
+                        "height": height,
+                    })
+                })
             }
             WindowEvent::Destroyed => {
                 hit_test::remove_target(&label);
+                bounds::forget_window(&label);
                 crate::webview_memory::forget(&label);
                 manager()
                     .on_destroyed(&plugin_id, &window_id, &label)

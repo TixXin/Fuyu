@@ -45,9 +45,22 @@ export interface PluginWindowSpec {
   kind?: string;
   /** `"normal"` (default, minimizes on Win+D) or `"desktop"` (pinned to desktop; hidden only when the user turns off Desktop Widgets in Settings → General → What shows on the desktop → Desktop Widgets, reporting `suppressed: true`). */
   layer?: PluginWindowLayer;
+  /** Logical window width (48–4096). Remembered by the host across Windows mixed-DPI transitions; scaled to physical pixels using the window's actual OS DPI. */
   width?: number;
+  /** Logical window height (48–4096). Remembered by the host across Windows mixed-DPI transitions; scaled to physical pixels using the window's actual OS DPI. */
   height?: number;
+  /**
+   * Logical X coordinate in Fuyu's unified display space. Matches `physical / scaleFactor` on single displays,
+   * uniform-scale multi-monitor setups, and macOS (points). On Windows mixed-DPI setups, displays are stitched
+   * without overlap along shared physical edges from the primary display (continuous across shared full edges;
+   * coordinates in non-aligned gaps clamp to the nearest display's physical bounds). Prefer `displayId` / `anchor`
+   * over dividing `system-control/v1` `displays()` physical origins by `scaleFactor`.
+   */
   x?: number | null;
+  /**
+   * Logical Y coordinate in Fuyu's unified display space. See `x` for mixed-DPI multi-monitor mapping and
+   * legacy coordinate compatibility.
+   */
   y?: number | null;
   alwaysOnTop?: boolean;
   clickThrough?: boolean;
@@ -58,9 +71,13 @@ export interface PluginWindowSpec {
 export interface PluginWindowPatch {
   title?: string;
   layer?: PluginWindowLayer;
+  /** New logical width; omitting it keeps the host's stored logical width intact even across mixed-DPI boundaries. */
   width?: number;
+  /** New logical height; omitting it keeps the host's stored logical height intact even across mixed-DPI boundaries. */
   height?: number;
+  /** New logical X coordinate in Fuyu's unified display space (see `PluginWindowSpec.x`). */
   x?: number | null;
+  /** New logical Y coordinate in Fuyu's unified display space (see `PluginWindowSpec.y`). */
   y?: number | null;
   alwaysOnTop?: boolean;
   clickThrough?: boolean;
@@ -361,6 +378,11 @@ declare module "cordis" {
        * `visible: true` alongside read-only `suppressed: true`.
        */
       create(spec: PluginWindowSpec): Promise<PluginWindowState>;
+      /**
+       * Updates window properties. Position (`x`, `y`) uses Fuyu's stitched logical display space on Windows
+       * mixed-DPI setups (identical to `physical / scaleFactor` on single/uniform-scale setups and macOS);
+       * moving across DPI seams keeps the stored logical size intact.
+       */
       update(id: string, patch: PluginWindowPatch): Promise<PluginWindowState>;
       show(id: string): Promise<PluginWindowState>;
       hide(id: string): Promise<PluginWindowState>;

@@ -125,7 +125,11 @@ export type SystemRect = {
   height: number;
 };
 
-/** One screen; rectangles are in physical pixels on the desktop, `scaleFactor` turns them into logical ones. */
+/**
+ * One screen; `bounds` and `workArea` are in desktop physical pixels.
+ * Dividing by `scaleFactor` yields logical pixels on single displays and uniform-scale multi-monitor setups;
+ * on Windows mixed-DPI setups do not pass `bounds.x / scaleFactor` directly to `ctx.windows` (use `displayId` / `anchor` instead).
+ */
 export type SystemDisplay = {
   id: string;
   name: string | null;

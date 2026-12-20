@@ -74,6 +74,8 @@ test("resolveResizeStageOffset aligns stage from pending frame without window.sc
 
 test("cross-monitor drop maps physical cursor onto mixed-DPI target monitor preserving grab offset", () => {
   assert.equal(isPointOutsideViewport({ x: 1925, y: 200 }, { width: 1920, height: 1040 }), true);
+  assert.equal(isPointOutsideViewport({ x: -12, y: 200 }, { width: 1707, height: 1027 }), true);
+  assert.equal(isPointOutsideViewport({ x: 400, y: -8 }, { width: 1707, height: 1027 }), true);
   assert.equal(isPointOutsideViewport({ x: 100, y: 200 }, { width: 1920, height: 1040 }), false);
   const dropped = resolveCrossMonitorDrop(
     { monitorKey: "1920,0:2560x1600", logicalX: 600, logicalY: 300, workWidth: 1707, workHeight: 1027 },
@@ -81,4 +83,16 @@ test("cross-monitor drop maps physical cursor onto mixed-DPI target monitor pres
     { size: "m" },
   );
   assert.deepEqual(dropped, { monitorKey: "1920,0:2560x1600", x: 480, y: 288 });
+  const droppedLeft = resolveCrossMonitorDrop(
+    { monitorKey: "-1920,0:1920x1080", logicalX: 1620, logicalY: 220, workWidth: 1920, workHeight: 1040 },
+    { x: 100, y: 20 },
+    { size: "m" },
+  );
+  assert.deepEqual(droppedLeft, { monitorKey: "-1920,0:1920x1080", x: 1520, y: 208 });
+  const droppedTop = resolveCrossMonitorDrop(
+    { monitorKey: "0,-1080:1920x1080", logicalX: 300, logicalY: 980, workWidth: 1920, workHeight: 1040 },
+    { x: 40, y: 12 },
+    { size: "m" },
+  );
+  assert.deepEqual(droppedTop, { monitorKey: "0,-1080:1920x1080", x: 256, y: 848 });
 });

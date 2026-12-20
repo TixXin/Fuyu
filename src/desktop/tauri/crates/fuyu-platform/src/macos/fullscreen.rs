@@ -1,96 +1,103 @@
 use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGRect};
 use objc2_core_graphics::{
-    kCGWindowBounds, kCGWindowLayer, kCGWindowOwnerPID, CGDirectDisplayID, CGDisplayBounds, CGGetActiveDisplayList,
-    CGRectMakeWithDictionaryRepresentation, CGWindowListCopyWindowInfo, CGWindowListOption,
+    kCGWindowAlpha, kCGWindowBounds, kCGWindowLayer, kCGWindowOwnerPID, CGDirectDisplayID, CGDisplayBounds,
+    CGGetActiveDisplayList, CGRectMakeWithDictionaryRepresentation, CGWindowListCopyWindowInfo, CGWindowListOption,
 };
 
+use super::spaces;
+use crate::fullscreen_match::{
+    display_is_fullscreen_space, display_of_front, fullscreen_display, pick_front_window, DisplayInfo, WindowInfo,
+};
+
+pub use crate::fullscreen_match::{area_shares_display, covers, display_for_area, Area};
+
 const MAX_DISPLAYS: usize = 16;
-const EDGE_TOLERANCE: f64 = 1.0;
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Area {
-    pub x: f64,
-    pub y: f64,
-    pub width: f64,
-    pub height: f64,
+fn area_from_rect(rect: CGRect) -> Area {
+    Area { x: rect.origin.x, y: rect.origin.y, width: rect.size.width, height: rect.size.height }
 }
 
-impl Area {
-    pub fn contains(&self, x: f64, y: f64) -> bool {
-        x >= self.x && x < self.x + self.width && y >= self.y && y < self.y + self.height
-    }
-
-    fn from_rect(rect: CGRect) -> Self {
-        Self { x: rect.origin.x, y: rect.origin.y, width: rect.size.width, height: rect.size.height }
-    }
-}
-
-pub fn covers(window: Area, display: Area) -> bool {
-    let close = |a: f64, b: f64| (a - b).abs() <= EDGE_TOLERANCE;
-    close(window.x, display.x) && close(window.y, display.y) && close(window.width, display.width) && close(window.height, display.height)
-}
-
-fn displays() -> Vec<Area> {
+pub fn active_displays() -> Vec<Area> {
     let mut ids: [CGDirectDisplayID; MAX_DISPLAYS] = [0; MAX_DISPLAYS];
     let mut count: u32 = 0;
     let result = unsafe { CGGetActiveDisplayList(MAX_DISPLAYS as u32, ids.as_mut_ptr(), &mut count) };
     if result.0 != 0 {
         return Vec::new();
     }
-    ids.iter().take(count as usize).map(|&id| Area::from_rect(CGDisplayBounds(id))).collect()
+    ids.iter().take(count as usize).map(|&id| area_from_rect(CGDisplayBounds(id))).collect()
+}
+
+fn displays() -> Vec<DisplayInfo> {
+    let areas = active_displays();
+    if areas.is_empty() {
+        return Vec::new();
+    }
+    let space_states = spaces::fullscreen_displays();
+    areas
+        .into_iter()
+        .map(|area| {
+            let display_id = spaces::display_for_rect(area.x, area.y, area.width, area.height);
+            let fullscreen_space = display_is_fullscreen_space(&space_states, display_id.as_deref());
+            DisplayInfo { area, fullscreen_space }
+        })
+        .collect()
+}
+
+fn display_infos_without_spaces() -> Vec<DisplayInfo> {
+    active_displays()
+        .into_iter()
+        .map(|area| DisplayInfo { area, fullscreen_space: false })
+        .collect()
 }
 
 pub fn number(info: &CFDictionary<CFString, CFType>, key: &CFString) -> Option<i64> {
     info.get(key)?.downcast_ref::<CFNumber>()?.as_i64()
 }
 
+fn alpha(info: &CFDictionary<CFString, CFType>, key: &CFString) -> f64 {
+    info.get(key).and_then(|value| value.downcast_ref::<CFNumber>()?.as_f64()).unwrap_or(1.0)
+}
+
 pub fn bounds(info: &CFDictionary<CFString, CFType>, key: &CFString) -> Option<Area> {
     let value = info.get(key)?;
     let dictionary = value.downcast_ref::<CFDictionary>()?;
     let mut rect = CGRect::default();
-    unsafe { CGRectMakeWithDictionaryRepresentation(Some(dictionary), &mut rect) }.then(|| Area::from_rect(rect))
+    unsafe { CGRectMakeWithDictionaryRepresentation(Some(dictionary), &mut rect) }.then(|| area_from_rect(rect))
 }
 
-fn front_window(own_pid: i64) -> Option<Area> {
+fn other_windows(own_pid: i64) -> Vec<WindowInfo> {
     let options = CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements;
-    let list = CGWindowListCopyWindowInfo(options, 0)?;
+    let Some(list) = CGWindowListCopyWindowInfo(options, 0) else {
+        return Vec::new();
+    };
     let list: CFRetained<CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::cast_unchecked(list) };
-    let (layer_key, pid_key, bounds_key) = unsafe { (kCGWindowLayer, kCGWindowOwnerPID, kCGWindowBounds) };
-    list.iter().find_map(|info| {
-        if number(&info, layer_key) != Some(0) || number(&info, pid_key) == Some(own_pid) {
-            return None;
-        }
-        bounds(&info, bounds_key)
-    })
+    let (layer_key, pid_key, bounds_key, alpha_key) =
+        unsafe { (kCGWindowLayer, kCGWindowOwnerPID, kCGWindowBounds, kCGWindowAlpha) };
+    list.iter()
+        .filter_map(|info| {
+            if number(&info, layer_key) != Some(0) {
+                return None;
+            }
+            let pid = number(&info, pid_key)?;
+            if pid == own_pid {
+                return None;
+            }
+            Some(WindowInfo { pid, bounds: bounds(&info, bounds_key)?, alpha: alpha(&info, alpha_key) })
+        })
+        .collect()
 }
 
 pub fn front_window_of_others() -> Option<Area> {
-    front_window(i64::from(std::process::id()))
+    let windows = other_windows(i64::from(std::process::id()));
+    pick_front_window(&windows, &display_infos_without_spaces())
 }
 
 pub fn display_of_front_window() -> Option<Area> {
-    let window = front_window_of_others()?;
-    let (x, y) = (window.x + window.width / 2.0, window.y + window.height / 2.0);
-    displays().into_iter().find(|display| display.contains(x, y))
+    let windows = other_windows(i64::from(std::process::id()));
+    display_of_front(&windows, &display_infos_without_spaces())
 }
 
 pub fn fullscreen_display_in_front() -> Option<Area> {
-    let window = front_window_of_others()?;
-    displays().into_iter().find(|&display| covers(window, display))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{covers, Area};
-
-    #[test]
-    fn a_window_covers_a_display_only_when_its_edges_match() {
-        let display = Area { x: 0.0, y: 0.0, width: 1710.0, height: 1107.0 };
-        assert!(covers(Area { x: 0.0, y: 0.0, width: 1710.0, height: 1107.0 }, display));
-        assert!(covers(Area { x: 0.5, y: 0.0, width: 1709.5, height: 1107.0 }, display));
-        assert!(!covers(Area { x: 0.0, y: 33.0, width: 1710.0, height: 1074.0 }, display), "a zoomed window leaves the menu bar");
-        let right = Area { x: 1710.0, y: 0.0, width: 1920.0, height: 1080.0 };
-        assert!(!covers(Area { x: 0.0, y: 0.0, width: 1710.0, height: 1107.0 }, right));
-        assert!(right.contains(2000.0, 10.0) && !right.contains(100.0, 10.0));
-    }
+    let windows = other_windows(i64::from(std::process::id()));
+    fullscreen_display(&windows, &displays())
 }

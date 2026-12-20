@@ -14,14 +14,20 @@ function gpuReading(used, total, shared = false) {
   return { status: "ok", value };
 }
 
-function state(config = {}, network = { status: "ok", value: { downBytesPerSec: 1.2 * MB, upBytesPerSec: 35 * KB } }, gpu = { status: "pending" }) {
+function state(
+  config = {},
+  network = { status: "ok", value: { downBytesPerSec: 1.2 * MB, upBytesPerSec: 35 * KB } },
+  gpu = { status: "pending" },
+  extra = {},
+) {
+  const platform = extra.platform ?? "windows";
   return {
     config: { ...DEFAULT_CONFIG, ...config },
-    platform: "windows",
-    features: featuresFor("windows"),
+    platform,
+    features: featuresFor(platform),
     sample: {
       takenAt: 0,
-      platform: "windows",
+      platform,
       cpuPercent: 12,
       cores: [],
       cpuModel: "",
@@ -34,7 +40,8 @@ function state(config = {}, network = { status: "ok", value: { downBytesPerSec: 
       cpuTemperatureC: { status: "pending" },
       gpu,
       network,
-      battery: { status: "pending" },
+      battery: extra.battery ?? { status: "pending" },
+      disk: extra.disk ?? { status: "pending" },
       programs: { status: "pending" },
     },
     sampling: true,
@@ -120,5 +127,77 @@ test("the VRAM cell is off by default and shows the used amount with the total o
 test("the VRAM cell stays hidden until the GPU has been read", () => {
   for (const gpu of [{ status: "pending" }, { status: "absent" }, gpuReading(null, null)]) {
     assert.equal(vramCell(barCells(state({ barVram: true }, undefined, gpu), "en")), undefined);
+  }
+});
+
+const diskCell = (cells) => cells.find((cell) => cell.key === "disk");
+const batteryCell = (cells) => cells.find((cell) => cell.key === "battery");
+
+test("the disk cell is off by default, uses binary units on Windows and decimal units on macOS, and warns when almost full", () => {
+  assert.equal(DEFAULT_CONFIG.barDisk, false);
+  const winDisk = { status: "ok", value: { mount: "C:", freeBytes: 94.1 * GB, totalBytes: 476.9 * GB } };
+  assert.equal(diskCell(barCells(state({}, undefined, undefined, { disk: winDisk }), "zh-CN")), undefined);
+
+  const winZh = diskCell(barCells(state({ barDisk: true }, undefined, undefined, { disk: winDisk }), "zh-CN"));
+  assert.deepEqual(
+    [winZh.value, winZh.label, winZh.title, winZh.level],
+    ["94.1G", "磁盘", "系统盘 (C:) 可用 94.1 GB / 共 476.9 GB", "normal"],
+  );
+  const winEn = diskCell(barCells(state({ barDisk: true }, undefined, undefined, { disk: winDisk }), "en"));
+  assert.deepEqual([winEn.label, winEn.title], ["DISK", "System disk (C:) 94.1 GB free / 476.9 GB"]);
+
+  const macDisk = { status: "ok", value: { mount: "/", freeBytes: 94_120_000_000, totalBytes: 494_384_795_648 } };
+  const macZh = diskCell(barCells(state({ barDisk: true }, undefined, undefined, { platform: "macos", disk: macDisk }), "zh-CN"));
+  assert.deepEqual(
+    [macZh.value, macZh.label, macZh.title, macZh.level],
+    ["94.1G", "磁盘", "系统盘 可用 94.1 GB / 共 494.4 GB", "normal"],
+  );
+  const macEn = diskCell(barCells(state({ barDisk: true }, undefined, undefined, { platform: "macos", disk: macDisk }), "en"));
+  assert.equal(macEn.title, "System disk 94.1 GB free / 494.4 GB");
+
+  const warm = diskCell(barCells(state({ barDisk: true }, undefined, undefined, { disk: { status: "ok", value: { mount: "C:", freeBytes: 12 * GB, totalBytes: 100 * GB } } }), "en"));
+  assert.equal(warm.level, "warm");
+  const hot = diskCell(barCells(state({ barDisk: true }, undefined, undefined, { disk: { status: "ok", value: { mount: "C:", freeBytes: 4 * GB, totalBytes: 100 * GB } } }), "en"));
+  assert.equal(hot.level, "hot");
+});
+
+test("the disk cell stays hidden until a reading arrives or on unsupported platforms", () => {
+  for (const disk of [{ status: "pending" }, { status: "error", message: "x" }, { status: "unsupported" }]) {
+    assert.equal(diskCell(barCells(state({ barDisk: true }, undefined, undefined, { disk }), "en")), undefined);
+  }
+  const other = state({ barDisk: true }, undefined, undefined, { platform: "other", disk: { status: "ok", value: { mount: "/", freeBytes: 10, totalBytes: 100 } } });
+  assert.equal(diskCell(barCells(other, "en")), undefined);
+});
+
+test("the battery cell is off by default, hides on desktops without a battery, and warns on low unplugged charge", () => {
+  assert.equal(DEFAULT_CONFIG.barBattery, false);
+  const charging = { status: "ok", value: { percent: 86, charging: true, pluggedIn: true } };
+  assert.equal(batteryCell(barCells(state({}, undefined, undefined, { battery: charging }), "zh-CN")), undefined);
+
+  const zhCharging = batteryCell(barCells(state({ barBattery: true }, undefined, undefined, { battery: charging }), "zh-CN"));
+  assert.deepEqual(
+    [zhCharging.value, zhCharging.label, zhCharging.title, zhCharging.level],
+    ["⚡86%", "电量", "电池 ⚡86% · 充电中", "normal"],
+  );
+  const enPlugged = batteryCell(
+    barCells(state({ barBattery: true }, undefined, undefined, { battery: { status: "ok", value: { percent: 80, charging: false, pluggedIn: true } } }), "en"),
+  );
+  assert.deepEqual([enPlugged.value, enPlugged.label, enPlugged.title, enPlugged.level], ["80%", "BAT", "Battery 80% · plugged in", "normal"]);
+
+  const lowCharging = batteryCell(
+    barCells(state({ barBattery: true }, undefined, undefined, { battery: { status: "ok", value: { percent: 8, charging: true, pluggedIn: true } } }), "en"),
+  );
+  assert.equal(lowCharging.level, "normal");
+  const warm = batteryCell(
+    barCells(state({ barBattery: true }, undefined, undefined, { battery: { status: "ok", value: { percent: 18, charging: false, pluggedIn: false } } }), "en"),
+  );
+  assert.equal(warm.level, "warm");
+  const hot = batteryCell(
+    barCells(state({ barBattery: true }, undefined, undefined, { battery: { status: "ok", value: { percent: 9, charging: false, pluggedIn: false } } }), "en"),
+  );
+  assert.equal(hot.level, "hot");
+
+  for (const battery of [{ status: "absent" }, { status: "pending" }, { status: "error", message: "x" }, { status: "unsupported" }]) {
+    assert.equal(batteryCell(barCells(state({ barBattery: true }, undefined, undefined, { battery }), "en")), undefined, battery.status);
   }
 });

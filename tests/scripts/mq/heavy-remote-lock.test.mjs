@@ -13,22 +13,38 @@ const skip = PWSH.skip;
 const DRIVER = `param([string]$Lock, [string]$Mode, [string]$Dir, [int]$Count = 3, [int]$Rounds = 1, [int]$IntervalMs = 50)
 $ErrorActionPreference = "Stop"
 . $Lock
+function Invoke-IoRetry([scriptblock]$Action) {
+  for ($attempt = 0; $attempt -lt 20; $attempt += 1) {
+    try {
+      return & $Action
+    } catch [IO.IOException] {
+      if ($attempt -eq 19) { throw }
+      Start-Sleep -Milliseconds 25
+    }
+  }
+}
 if ($Mode -eq "race") {
-  Set-Content -Path (Join-Path $Dir "ready-$PID") -Value ""
+  Invoke-IoRetry { Set-Content -Path (Join-Path $Dir "ready-$PID") -Value "" } | Out-Null
   $go = Join-Path $Dir "go"
   while (-not (Test-Path $go)) { Start-Sleep -Milliseconds 20 }
-  $t0 = [long](Get-Content -Path $go)
+  $t0 = [long]((Invoke-IoRetry { [IO.File]::ReadAllText($go) }).Trim())
   $kept = @()
   $rows = foreach ($r in 0..($Rounds - 1)) {
     $target = $t0 + [long]$r * $IntervalMs * 10000
-    while ([DateTime]::UtcNow.Ticks -lt $target) { }
+    while ($true) {
+      $remaining = $target - [DateTime]::UtcNow.Ticks
+      if ($remaining -le 0) { break }
+      if ($remaining -gt 50000) { [Threading.Thread]::Sleep(1) }
+    }
     $taken = Enter-Checkout (Join-Path $Dir "r-$r") $Count
     $kept += $taken
     "$r $($taken.n)"
   }
-  Set-Content -Path (Join-Path $Dir "rows-$PID") -Value $rows
-  Rename-Item -Path (Join-Path $Dir "rows-$PID") -NewName "result-$PID"
+  $rowsPath = Join-Path $Dir "rows-$PID"
+  Invoke-IoRetry { Set-Content -Path $rowsPath -Value $rows } | Out-Null
+  Invoke-IoRetry { Rename-Item -Path $rowsPath -NewName "result-$PID" } | Out-Null
   while (-not (Test-Path (Join-Path $Dir "stop"))) { Start-Sleep -Milliseconds 20 }
+  foreach ($item in $kept) { $item.held.Dispose() }
   exit 0
 }
 $taken = Enter-Checkout $Dir $Count
@@ -47,7 +63,11 @@ function setUp() {
   const started = [];
   const closed = [];
   const start = (...args) => {
-    const child = spawn("pwsh", ["-NoProfile", "-NonInteractive", "-File", driver, "-Lock", LOCK, ...args.map(String)], { stdio: ["pipe", "pipe", "inherit"] });
+    const child = spawn("pwsh", ["-NoProfile", "-NonInteractive", "-File", driver, "-Lock", LOCK, ...args.map(String)], { stdio: ["pipe", "pipe", "pipe"] });
+    child.stderrText = "";
+    child.stderr.on("data", (chunk) => {
+      child.stderrText += chunk;
+    });
     closed.push(new Promise((resolve) => child.on("close", resolve)));
     started.push(child);
     return child;
@@ -55,7 +75,7 @@ function setUp() {
   const cleanUp = async () => {
     for (const child of started) if (child.exitCode === null) child.kill();
     await Promise.all(closed);
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   };
   return { dir, locks, start, cleanUp };
 }
@@ -75,7 +95,7 @@ function take(start, locks, count) {
     });
     child.on("close", (code) => {
       clearTimeout(stuck);
-      reject(new Error(`the job left with ${code} before taking a checkout`));
+      reject(new Error(`the job left with ${code} before taking a checkout: ${child.stderrText.trim()}`));
     });
   });
   return { slot, exited, finish: () => (child.stdin.end("\n"), exited), kill: () => (child.kill(), exited) };
@@ -100,12 +120,17 @@ test("jobs that reach the runner in the same instant each get a checkout of thei
   const jobs = 3;
   try {
     for (let r = 0; r < rounds; r += 1) mkdirSync(path.join(dir, `r-${r}`));
-    const children = Array.from({ length: jobs }, () => start("-Mode", "race", "-Dir", dir, "-Count", jobs, "-Rounds", rounds));
+    const children = Array.from({ length: jobs }, () => {
+      const child = start("-Mode", "race", "-Dir", dir, "-Count", jobs, "-Rounds", rounds);
+      child.stdout.resume();
+      return child;
+    });
+    const describe = () => children.map((child, i) => `#${i}(exit=${child.exitCode},sig=${child.signalCode},err=${child.stderrText.trim()})`).join("; ");
     const exits = children.map((child) => new Promise((resolve) => child.on("close", resolve)));
     const readyBy = deadline(60_000, "the jobs did not all start");
     while (readdirSync(dir).filter((name) => name.startsWith("ready-")).length < jobs) {
       readyBy();
-      assert.ok(children.every((child) => child.exitCode === null), "a job stopped before it was ready");
+      assert.ok(children.every((child) => child.exitCode === null), `a job stopped before it was ready: ${describe()}`);
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
     const ticks = BigInt(Date.now() + 300) * 10000n + 621355968000000000n;
@@ -115,7 +140,7 @@ test("jobs that reach the runner in the same instant each get a checkout of thei
     const doneBy = deadline(120_000, "the jobs did not finish every round");
     while (results().length < jobs) {
       doneBy();
-      assert.ok(children.every((child) => child.exitCode === null), "a job stopped before it had been through every round");
+      assert.ok(children.every((child) => child.exitCode === null), `a job stopped before it had been through every round: ${describe()}`);
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
     const taken = Array.from({ length: rounds }, () => []);

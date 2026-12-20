@@ -34,6 +34,7 @@ const KNOWN_EVENTS: &[&str] = &[
     "clipboard-links-changed",
     "clipboard-popup-first-frame",
     "clipboard-popup-opened",
+    "clipboard-popup-passive-click",
     "clipboard-preview-closing",
     "clipboard-preview-layout",
     "clipboard-preview-opened",

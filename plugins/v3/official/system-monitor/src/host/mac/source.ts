@@ -2,13 +2,33 @@ import type { Exec } from "../exec.ts";
 import { rankPrograms } from "../programs.ts";
 import { NetworkMeter } from "../rates.ts";
 import { ABSENT, PENDING, UNSUPPORTED, failed, ok, type Source } from "../source.ts";
-import { parseIoreg, parseNetstat, parsePmset, parsePs, parseVmStat } from "./parse.ts";
+import { parseDf, parseIoreg, parseMacDisk, parseNetstat, parsePmset, parsePs, parseVmStat } from "./parse.ts";
 
 export const MAC_COMMANDS = {
   vmStat: ["/usr/bin/vm_stat", []],
   netstat: ["/usr/sbin/netstat", ["-ibn"]],
   ps: ["/bin/ps", ["-Axo", "pid=,pcpu=,rss=,comm="]],
   pmset: ["/usr/bin/pmset", ["-g", "batt"]],
+  diskSpace: [
+    "/usr/bin/osascript",
+    [
+      "-l",
+      "JavaScript",
+      "-e",
+      'ObjC.import("Foundation")',
+      "-e",
+      'const u = $.NSURL.fileURLWithPath("/")',
+      "-e",
+      'const a = "NSURLVolumeTotalCapacityKey", b = "NSURLVolumeAvailableCapacityForImportantUsageKey", c = "NSURLVolumeAvailableCapacityKey"',
+      "-e",
+      "const r = u.resourceValuesForKeysError([a, b, c], null)",
+      "-e",
+      "const n = (k) => { const v = r ? r.objectForKey(k) : null; return v ? Number(v.js) : null; }",
+      "-e",
+      "JSON.stringify({ total: n(a), free: n(b) ?? n(c) })",
+    ],
+  ],
+  df: ["/bin/df", ["-k", "/"]],
   ioreg: ["/usr/sbin/ioreg", ["-r", "-d", "1", "-w", "0", "-c", "IOAccelerator"]],
   activityMonitor: ["/usr/bin/open", ["-b", "com.apple.ActivityMonitor"]],
 } as const satisfies Record<string, readonly [string, readonly string[]]>;
@@ -67,6 +87,16 @@ export function createMacSource(exec: Exec, cores: () => number, systemMemory: (
       try {
         const { battery } = parsePmset(await run("pmset"));
         return battery ? ok(battery) : ABSENT;
+      } catch (error) {
+        return failed(error);
+      }
+    },
+    async disk() {
+      const fromFoundation = await run("diskSpace").then(parseMacDisk, () => null);
+      if (fromFoundation) return ok(fromFoundation);
+      try {
+        const reading = parseDf(await run("df"));
+        return reading ? ok(reading) : failed(new Error("df: unexpected output"));
       } catch (error) {
         return failed(error);
       }

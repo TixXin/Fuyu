@@ -27,6 +27,7 @@ export const THEME_SETTING_KEYS = [
   "lightInkColor",
   "inkColor",
   "appearanceMode",
+  "uiSkin",
   "fontFamily",
   "fontScale",
   "customFontId",

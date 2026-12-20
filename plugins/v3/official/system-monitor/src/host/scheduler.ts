@@ -1,6 +1,7 @@
 import {
   BACKGROUND_INTERVAL_MS,
   BATTERY_INTERVAL_MS,
+  DISK_INTERVAL_MS,
   GPU_INTERVAL_MS,
   IDLE_STOP_MS,
   PAGE_INTERVAL_MS,
@@ -8,6 +9,7 @@ import {
   featuresFor,
   historyPoint,
   type BatteryReading,
+  type DiskReading,
   type GpuReading,
   type MonitorConfig,
   type MonitorFeatures,
@@ -47,12 +49,13 @@ interface Readings {
   gpu: Reading<GpuReading>;
   network: Reading<NetworkReading>;
   battery: Reading<BatteryReading>;
+  disk: Reading<DiskReading>;
   programs: Reading<ProgramsReading>;
 }
 
 type Plan = { page: boolean; bar: boolean; background: boolean };
 
-type Cadence = "gpu" | "programs" | "battery" | "bar" | "background";
+type Cadence = "gpu" | "programs" | "battery" | "disk" | "bar" | "background";
 
 export class Scheduler {
   readonly features: MonitorFeatures;
@@ -69,7 +72,7 @@ export class Scheduler {
   private hasActivity = false;
   private period = 0;
   private running: Promise<MonitorSample | null> | null = null;
-  private last: Record<Cadence, number> = { gpu: 0, programs: 0, battery: 0, bar: 0, background: 0 };
+  private last: Record<Cadence, number> = { gpu: 0, programs: 0, battery: 0, disk: 0, bar: 0, background: 0 };
 
   constructor(deps: SchedulerDeps) {
     this.deps = deps;
@@ -102,6 +105,8 @@ export class Scheduler {
       (config.barCpuTemperature && this.features.cpuTemperature) ||
       (config.barGpuTemperature && this.features.gpuTemperature) ||
       (config.barVram && this.features.gpu) ||
+      (config.barDisk && this.features.disk) ||
+      (config.barBattery && this.features.battery) ||
       this.barNetwork(config)
     );
   }
@@ -128,8 +133,11 @@ export class Scheduler {
   }
 
   setConfig(config: MonitorConfig): void {
+    const prev = this.config;
     const keptNetwork = this.keepsNetwork();
     this.config = config;
+    if (!prev.barDisk && config.barDisk) this.last.disk = 0;
+    if (!prev.barBattery && config.barBattery) this.last.battery = 0;
     if (keptNetwork && !this.keepsNetwork() && !this.pageOpen) this.forgetNetwork();
     this.sync();
   }
@@ -250,6 +258,10 @@ export class Scheduler {
     return now - this.last[key] >= every - SLACK_MS;
   }
 
+  private dueOrPending(key: "battery" | "disk", now: number, every: number): boolean {
+    return this.readings[key].status === "pending" || this.due(key, now, every);
+  }
+
   private plan(now: number, force: boolean): Plan {
     const page = this.pageOpen;
     const barOn = this.barDisplayed();
@@ -298,10 +310,6 @@ export class Scheduler {
         this.last.programs = now;
         read("programs", () => source.programs(now));
       }
-      if (features.battery && this.due("battery", now, BATTERY_INTERVAL_MS)) {
-        this.last.battery = now;
-        read("battery", () => source.battery());
-      }
     } else {
       const barCpuTemperature = plan.bar && config.barCpuTemperature && features.cpuTemperature;
       const barGpuTemperature = plan.bar && config.barGpuTemperature && features.gpuTemperature;
@@ -314,6 +322,14 @@ export class Scheduler {
         this.last.gpu = now;
         read("gpu", () => source.gpu({ detail: false, memory: barVram }));
       }
+    }
+    if (features.disk && (plan.page ? this.barDisplayed() : plan.bar) && config.barDisk && this.dueOrPending("disk", now, DISK_INTERVAL_MS)) {
+      this.last.disk = now;
+      read("disk", () => source.disk());
+    }
+    if (features.battery && (plan.page || (plan.bar && config.barBattery)) && this.dueOrPending("battery", now, BATTERY_INTERVAL_MS)) {
+      this.last.battery = now;
+      read("battery", () => source.battery());
     }
     const usedFromSource = await memory;
     await Promise.all(jobs);
@@ -356,13 +372,17 @@ export class Scheduler {
       gpu: f.gpu ? PENDING : UNSUPPORTED,
       network: f.network ? PENDING : UNSUPPORTED,
       battery: f.battery ? PENDING : UNSUPPORTED,
+      disk: f.disk ? PENDING : UNSUPPORTED,
       programs: f.programs ? PENDING : UNSUPPORTED,
     };
   }
 
   private pageClosed(): void {
+    const { battery, disk } = this.readings;
     this.source.resetPrograms();
     this.readings = this.freshReadings();
+    if (this.barDisplayed() && this.config.barBattery) this.readings.battery = battery;
+    if (this.barDisplayed() && this.config.barDisk) this.readings.disk = disk;
     if (!this.keepsNetwork()) this.forgetNetwork();
   }
 
