@@ -12,6 +12,7 @@ import { launchdPlist, stableNode, windowsTaskArgs } from "../../../scripts/mq/a
 for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
 
 const MINUTE = 60_000;
+const FIXED_NOW = Date.UTC(2026, 11, 20, 12, 0, 0);
 const LOG_HEAD = "# 推 PR 记录\n\n| 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |\n|---|---|---|---|---|---|---|---|---|\n| 2026-12-09 | Mac | #1877 | 2 | 约 10 分 | 13 分 | 1 | 无 | 无 |\n";
 
 test("autoland options: thresholds, dry run and schedule switches", () => {
@@ -97,7 +98,7 @@ test("the schedule runs mq.mjs autoland every 10 minutes from the repo, on both 
 
 test("an alert writes the json file and a selfcheck line, wakes the lander and keeps the next round quiet", (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), "autoland-alert-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   const sent = [];
   const { woke } = raiseAlert(dir, { kind: "failed", summary: "PR 的 CI 没过", pr: 1890, failed: ["rust"], log: "/tmp/x.log", batch: "a".repeat(40), commits: 3 }, {
     wake: (message, summary) => { sent.push([message, summary]); return { ok: false, tried: ["测试"], barked: true }; },
@@ -121,16 +122,21 @@ function gitIn(cwd, ...args) {
   return execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 }
 
-function repoWith(t, { files = {}, hold = false, ageMinutes = 90 } = {}) {
+function repoWith(t, { files = {}, hold = false, ageMinutes = 90, now = FIXED_NOW } = {}) {
   const base = realpathSync(mkdtempSync(path.join(tmpdir(), "autoland-repo-")));
-  t.after(() => rmSync(base, { recursive: true, force: true }));
+  t.after(() => rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   const origin = path.join(base, "origin.git");
   const root = path.join(base, "work");
   const dispatch = path.join(base, "dispatch");
+  const emptyHooks = path.join(base, "no-hooks");
+  mkdirSync(emptyHooks, { recursive: true });
   execFileSync("git", ["init", "-q", "--bare", "-b", "main", origin]);
   execFileSync("git", ["clone", "-q", origin, root], { stdio: "ignore" });
   gitIn(root, "config", "user.email", "t@t");
   gitIn(root, "config", "user.name", "t");
+  gitIn(root, "config", "commit.gpgsign", "false");
+  gitIn(root, "config", "core.autocrlf", "false");
+  gitIn(root, "config", "core.hooksPath", emptyHooks);
   const write = (rel, text) => {
     mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
     writeFileSync(path.join(root, rel), text);
@@ -140,16 +146,16 @@ function repoWith(t, { files = {}, hold = false, ageMinutes = 90 } = {}) {
   gitIn(root, "add", "-A");
   gitIn(root, "commit", "-qm", "base");
   gitIn(root, "push", "-q", "origin", "main");
-  const date = new Date(Date.now() - ageMinutes * MINUTE).toISOString();
+  const date = new Date(now - ageMinutes * MINUTE).toISOString();
   for (const [rel, text] of Object.entries(files)) {
     write(rel, text);
     gitIn(root, "add", rel);
     execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", `feat: ${rel}`], { cwd: root, env: { ...process.env, GIT_COMMITTER_DATE: date, GIT_AUTHOR_DATE: date } });
   }
-  return { root, dispatch, head: gitIn(root, "rev-parse", "--short=9", "HEAD") };
+  return { root, dispatch, now, head: gitIn(root, "rev-parse", "--short=9", "HEAD") };
 }
 
-async function runAutoland({ root, dispatch }, outputs = {}, options = {}) {
+async function runAutoland({ root, dispatch, now = FIXED_NOW }, outputs = {}, options = {}) {
   const calls = [];
   const alerts = [];
   const reviews = [];
@@ -158,6 +164,7 @@ async function runAutoland({ root, dispatch }, outputs = {}, options = {}) {
   const code = await autoland({ maxAgeMinutes: 60, maxCommits: 10, dryRun: false, ...flags }, {
     root,
     env: { FUYU_DISPATCH_DIR: dispatch },
+    now: () => now,
     log: () => {},
     platform: "darwin",
     run: async (_root, args, logFile) => {
@@ -191,7 +198,7 @@ test("a regular batch past the age threshold lands unverified, waits, closes iss
   assert.deepEqual(result.alerts, []);
   assert.match(result.landLog.split("\n")[4], /^\| \d{4}-\d{2}-\d{2} \| Mac \| #1890 \| 2 \| 约 1 小时 30 分 \| \d+ 分 \| 0 \| 无 \| autoland \|$/);
   assert.equal(execFileSync("git", ["status", "--porcelain", "--", "docs/architecture/workflow/land-log.md"], { cwd: repo.root, encoding: "utf8" }), "");
-  assert.match(execFileSync("git", ["log", "-1", "--format=%s", "--name-only"], { cwd: repo.root, encoding: "utf8" }), /log the autoland land\n\ndocs\/architecture\/workflow\/land-log\.md/);
+  assert.match(execFileSync("git", ["log", "-1", "--format=%s", "--name-only"], { cwd: repo.root, encoding: "utf8" }).replace(/\r\n/g, "\n"), /log the autoland land\n\ndocs\/architecture\/workflow\/land-log\.md/);
 });
 
 test("a commit that only touches land-log.md does not start a batch by itself", async (t) => {
