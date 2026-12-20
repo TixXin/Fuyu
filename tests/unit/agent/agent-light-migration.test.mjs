@@ -5,6 +5,7 @@ import {
   AGENT_LIGHT_JELLYFISH_MIGRATION_KEY,
   COLLAPSED_TEXT_DEFAULT_MIGRATION_KEY,
   GLASS_BACKDROP_DEFAULT_MIGRATION_KEY,
+  PANEL_FADE_FLOOR_DEFAULT_MIGRATION_KEY,
   STORAGE_KEY,
   loadSettings,
 } from "../../../src/desktop/ui/lib/settings/storage.ts";
@@ -29,7 +30,7 @@ function withStorage(entries, run) {
   }
 }
 
-const earlierDone = [[COLLAPSED_TEXT_DEFAULT_MIGRATION_KEY, "1"], [GLASS_BACKDROP_DEFAULT_MIGRATION_KEY, "1"]];
+const earlierDone = [[COLLAPSED_TEXT_DEFAULT_MIGRATION_KEY, "1"], [GLASS_BACKDROP_DEFAULT_MIGRATION_KEY, "1"], [PANEL_FADE_FLOOR_DEFAULT_MIGRATION_KEY, "1"]];
 
 test("new installs default to the jellyfish light and skip the migration", () => {
   assert.equal(DEFAULT_SETTINGS.agentLightStyle, "mark");
