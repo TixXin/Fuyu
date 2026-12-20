@@ -27,29 +27,20 @@ use windows::Win32::{
 
 use super::window;
 pub use state::{ArmMode, PassiveClick};
-use state::{ArmPlan, ClientHit, DisarmPlan, HookController, Modifiers, MouseInput, MouseOutcome};
+use state::{
+    ArmPlan, ClickDispatcher, ClickHandler, ClientHit, DisarmPlan, HookController, Modifiers,
+    MouseInput, MouseOutcome,
+};
 
 const DRAIN_MESSAGE: u32 = WM_APP + 0x74;
 const CANCEL_DRAIN_MESSAGE: u32 = WM_APP + 0x75;
 const REINSTALL_MESSAGE: u32 = WM_APP + 0x76;
 
 type ProtectFn = fn(isize) -> bool;
-type ClickHandler = Arc<dyn Fn(PassiveClick) + Send + Sync + 'static>;
 
 struct ActiveHook {
     thread_id: u32,
     alive: Arc<AtomicBool>,
-}
-
-struct DispatchItem {
-    click: PassiveClick,
-    handler: ClickHandler,
-}
-
-struct Dispatcher {
-    generation: u64,
-    tx: mpsc::Sender<DispatchItem>,
-    handler: ClickHandler,
 }
 
 struct ThreadExitGuard {
@@ -67,14 +58,14 @@ impl Drop for ThreadExitGuard {
             cleared && controller.is_idle()
         };
         if became_idle {
-            clear_dispatcher_for(self.generation);
+            DISPATCHER.clear_for(self.generation);
         }
     }
 }
 
 static LIFECYCLE: Mutex<Option<ActiveHook>> = Mutex::new(None);
 static CONTROLLER: Mutex<HookController> = Mutex::new(HookController::new());
-static DISPATCHER: Mutex<Option<Dispatcher>> = Mutex::new(None);
+static DISPATCHER: ClickDispatcher = ClickDispatcher::new();
 static ACTIVE_GENERATION: AtomicU64 = AtomicU64::new(0);
 static TARGET_WINDOW: AtomicIsize = AtomicIsize::new(0);
 static HAS_PENDING_DOWN: AtomicBool = AtomicBool::new(false);
@@ -91,49 +82,9 @@ fn sync_mirrors(controller: &HookController) {
 }
 
 fn ensure_dispatcher(generation: u64, handler: ClickHandler) -> windows::core::Result<()> {
-    let mut slot = DISPATCHER.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(dispatcher) = slot.as_mut() {
-        dispatcher.generation = generation;
-        dispatcher.handler = handler;
-        return Ok(());
-    }
-    let (tx, rx) = mpsc::channel::<DispatchItem>();
-    thread::Builder::new()
-        .name("fuyu-passive-click-dispatch".into())
-        .spawn(move || {
-            while let Ok(item) = rx.recv() {
-                (item.handler)(item.click);
-            }
-        })
-        .map_err(|_| windows::core::Error::from(E_FAIL))?;
-    *slot = Some(Dispatcher {
-        generation,
-        tx,
-        handler,
-    });
-    Ok(())
-}
-
-fn clear_dispatcher() {
-    *DISPATCHER.lock().unwrap_or_else(PoisonError::into_inner) = None;
-}
-
-fn clear_dispatcher_for(generation: u64) {
-    let mut slot = DISPATCHER.lock().unwrap_or_else(PoisonError::into_inner);
-    if slot.as_ref().is_some_and(|dispatcher| dispatcher.generation == generation) {
-        *slot = None;
-    }
-}
-
-fn dispatch_click(click: PassiveClick) {
-    if let Ok(guard) = DISPATCHER.try_lock() {
-        if let Some(dispatcher) = guard.as_ref() {
-            let _ = dispatcher.tx.send(DispatchItem {
-                click,
-                handler: Arc::clone(&dispatcher.handler),
-            });
-        }
-    }
+    DISPATCHER
+        .ensure(generation, handler)
+        .map_err(|_| windows::core::Error::from(E_FAIL))
 }
 
 fn is_down(key: VIRTUAL_KEY) -> bool {
@@ -150,7 +101,7 @@ fn read_protect_fn() -> Option<ProtectFn> {
 
 fn apply_mouse_input(generation: u64, input: MouseInput) -> MouseOutcome {
     let mut controller = CONTROLLER.lock().unwrap_or_else(PoisonError::into_inner);
-    let outcome = controller.handle_mouse_event(generation, input);
+    let outcome = controller.handle_mouse_event(generation, input, Instant::now());
     sync_mirrors(&controller);
     outcome
 }
@@ -174,20 +125,37 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
                             alt: is_down(VK_MENU),
                         },
                     };
-                    if let MouseOutcome::SwallowUp {
-                        emit,
-                        quit_hook,
-                        reinstall_hook,
-                    } = apply_mouse_input(generation, input)
-                    {
-                        if let Some(click) = emit {
-                            dispatch_click(click);
+                    match apply_mouse_input(generation, input) {
+                        MouseOutcome::SwallowUp {
+                            emit,
+                            quit_hook,
+                            reinstall_hook,
+                        } => {
+                            if let Some(click) = emit {
+                                let _ = DISPATCHER.dispatch(click);
+                            }
+                            if quit_hook {
+                                let _ = unsafe {
+                                    PostThreadMessageW(
+                                        GetCurrentThreadId(),
+                                        WM_QUIT,
+                                        WPARAM(0),
+                                        LPARAM(0),
+                                    )
+                                };
+                            } else if reinstall_hook {
+                                let _ = unsafe {
+                                    PostThreadMessageW(
+                                        GetCurrentThreadId(),
+                                        REINSTALL_MESSAGE,
+                                        WPARAM(0),
+                                        LPARAM(0),
+                                    )
+                                };
+                            }
+                            return LRESULT(1);
                         }
-                        if quit_hook {
-                            let _ = unsafe {
-                                PostThreadMessageW(GetCurrentThreadId(), WM_QUIT, WPARAM(0), LPARAM(0))
-                            };
-                        } else if reinstall_hook {
+                        MouseOutcome::PassThroughReinstall => {
                             let _ = unsafe {
                                 PostThreadMessageW(
                                     GetCurrentThreadId(),
@@ -197,45 +165,70 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
                                 )
                             };
                         }
-                        return LRESULT(1);
+                        MouseOutcome::PassThrough | MouseOutcome::SwallowDown => {}
                     }
                 }
             } else if message == WM_LBUTTONDOWN {
                 let target_raw = TARGET_WINDOW.load(Ordering::Acquire);
-                if target_raw != 0 {
+                let has_pending = HAS_PENDING_DOWN.load(Ordering::Acquire);
+                if target_raw != 0 || has_pending {
                     let event = unsafe { &*(lparam.0 as *const MSLLHOOKSTRUCT) };
                     let injected = event.flags & LLMHF_INJECTED != 0;
                     if !injected {
-                        let target = HWND(target_raw as *mut core::ffi::c_void);
-                        if let Some((x, y, width, height)) =
-                            window::client_hit(target, event.pt.x, event.pt.y)
-                        {
-                            let foreground = window::foreground_window();
-                            let foreground_is_target = !foreground.is_invalid()
-                                && (foreground == target
-                                    || unsafe { GetAncestor(foreground, GA_ROOT) } == target);
-                            let should_protect = !foreground_is_target
-                                && read_protect_fn()
-                                    .is_some_and(|protect| protect(foreground.0 as isize));
+                        let (hit, foreground, foreground_is_target, should_protect) =
+                            if target_raw != 0 {
+                                let target = HWND(target_raw as *mut core::ffi::c_void);
+                                if let Some((x, y, width, height)) =
+                                    window::client_hit(target, event.pt.x, event.pt.y)
+                                {
+                                    let foreground = window::foreground_window();
+                                    let foreground_is_target = !foreground.is_invalid()
+                                        && (foreground == target
+                                            || unsafe { GetAncestor(foreground, GA_ROOT) }
+                                                == target);
+                                    let should_protect = !foreground_is_target
+                                        && read_protect_fn()
+                                            .is_some_and(|protect| protect(foreground.0 as isize));
+                                    (
+                                        Some(ClientHit {
+                                            x,
+                                            y,
+                                            width,
+                                            height,
+                                        }),
+                                        foreground.0 as isize,
+                                        foreground_is_target,
+                                        should_protect,
+                                    )
+                                } else {
+                                    (None, 0, false, false)
+                                }
+                            } else {
+                                (None, 0, false, false)
+                            };
+                        if hit.is_some() || has_pending {
                             let input = MouseInput::LeftDown {
                                 injected: false,
                                 screen_x: event.pt.x,
                                 screen_y: event.pt.y,
-                                hit: Some(ClientHit {
-                                    x,
-                                    y,
-                                    width,
-                                    height,
-                                }),
-                                foreground: foreground.0 as isize,
+                                hit,
+                                foreground,
                                 foreground_is_target,
                                 should_protect,
                             };
-                            if matches!(
-                                apply_mouse_input(generation, input),
-                                MouseOutcome::SwallowDown
-                            ) {
-                                return LRESULT(1);
+                            match apply_mouse_input(generation, input) {
+                                MouseOutcome::SwallowDown => return LRESULT(1),
+                                MouseOutcome::PassThroughReinstall => {
+                                    let _ = unsafe {
+                                        PostThreadMessageW(
+                                            GetCurrentThreadId(),
+                                            REINSTALL_MESSAGE,
+                                            WPARAM(0),
+                                            LPARAM(0),
+                                        )
+                                    };
+                                }
+                                MouseOutcome::PassThrough | MouseOutcome::SwallowUp { .. } => {}
                             }
                         }
                     }
@@ -266,7 +259,7 @@ pub fn arm(
     let handler: ClickHandler = Arc::new(on_click);
     let plan = {
         let mut controller = CONTROLLER.lock().unwrap_or_else(PoisonError::into_inner);
-        let plan = controller.arm(target.0 as isize, mode, thread_alive);
+        let plan = controller.arm(target.0 as isize, mode, thread_alive, Instant::now());
         sync_mirrors(&controller);
         plan
     };
@@ -338,7 +331,7 @@ fn rollback_spawn(generation: u64) {
     controller.on_spawn_failed(generation);
     sync_mirrors(&controller);
     drop(controller);
-    clear_dispatcher_for(generation);
+    DISPATCHER.clear_for(generation);
 }
 
 pub fn disarm() {
@@ -350,7 +343,7 @@ pub fn disarm() {
         plan
     };
     PROTECT_FN.store(0, Ordering::Release);
-    clear_dispatcher();
+    DISPATCHER.clear();
     match plan {
         DisarmPlan::Noop => {
             if active
@@ -452,7 +445,10 @@ fn run_hook_thread(
                     sync_mirrors(&controller);
                     (true, None)
                 } else {
-                    (false, controller.remaining_drain_timeout(generation, Instant::now()))
+                    (
+                        false,
+                        controller.remaining_drain_timeout(generation, Instant::now()),
+                    )
                 }
             };
             if timed_out {
