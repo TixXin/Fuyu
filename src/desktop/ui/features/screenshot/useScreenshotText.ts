@@ -70,7 +70,7 @@ export function useScreenshotText() {
       const plan = settings.direction === "auto" ? planAutoTranslation(text) : null;
       const requestTranslation = plan && plan.mode === "split"
         ? translateWithAutoDirection(text, "auto", (chunk, direction) =>
-            translator.translate({ text: chunk, direction }).then((answer) => answer.text),
+            translator.translate({ text: chunk, direction: direction === "en-zh" ? "auto" : direction }).then((answer) => answer.text),
           ).then((translated) => ({ text: translated }))
         : translator.translate({ text });
       requestTranslation.then(

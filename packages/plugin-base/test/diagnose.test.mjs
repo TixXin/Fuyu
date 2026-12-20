@@ -211,6 +211,13 @@ test("every code has an English and a Chinese message and fix that use the same 
   }
 });
 
+test("diagnosis keeps a complete first sentence even when an Error line follows", () => {
+  assert.equal(
+    classifyFailure(null, "the plugin host exited (exit code: 1) before it was ready\nError: Access to this API has been restricted").error,
+    "the plugin host exited (exit code: 1) before it was ready",
+  );
+});
+
 test("diagnosis picks the xxxError line instead of Node's file:line header for ESM link failures", async () => {
   const linkStack = [
     "file:///tmp/packages/@ann/bad/dist/host.js?fuyu-v=1:1",

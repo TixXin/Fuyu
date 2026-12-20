@@ -12,10 +12,13 @@ const RANK = { running: 0, loading: 1, dormant: 1, waiting: 2, failed: 3, "auto-
 
 const ERROR_LINE = /^(?:[A-Za-z_$][\w$]*)?Error(?:\s+\[[^\]]+\])?:\s*\S/;
 
+const LOCATION_LINE = /^(?:file:\/\/\S*|\/\S*|[A-Za-z]:[\\/]\S*?)(?:\?\S*)?:\d+(?::\d+)?$/;
+
 function firstLine(text) {
   const value = String(text ?? "");
   const lines = value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  return lines.find((line) => ERROR_LINE.test(line)) ?? lines[0] ?? value.trim();
+  if (lines[0] && LOCATION_LINE.test(lines[0])) return lines.find((line) => ERROR_LINE.test(line)) ?? lines[0];
+  return lines[0] ?? value.trim();
 }
 
 function reasonOf(text) {

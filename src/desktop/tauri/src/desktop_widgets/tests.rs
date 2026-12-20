@@ -130,8 +130,8 @@ fn frame_is_clamped_into_the_work_area_with_a_minimum_size() {
 #[test]
 fn cursor_target_maps_physical_cursor_across_mixed_dpi_monitors() {
     let monitors = vec![
-        MonitorSample { key: "0,0:1920x1080".to_string(), work: (0, 0, 1920, 1040), scale: 1.0 },
-        MonitorSample { key: "1920,0:2560x1600".to_string(), work: (1920, 0, 2560, 1540), scale: 1.5 },
+        MonitorSample { key: "0,0:1920x1080".to_string(), bounds: (0, 0, 1920, 1080), work: (0, 0, 1920, 1040), scale: 1.0 },
+        MonitorSample { key: "1920,0:2560x1600".to_string(), bounds: (1920, 0, 2560, 1600), work: (1920, 0, 2560, 1540), scale: 1.5 },
     ];
     let on_secondary = resolve_cursor_target((2220.0, 150.0), &monitors).unwrap();
     assert_eq!(
@@ -150,6 +150,26 @@ fn cursor_target_maps_physical_cursor_across_mixed_dpi_monitors() {
     let on_taskbar = resolve_cursor_target((2070.0, 1580.0), &monitors).unwrap();
     assert_eq!(on_taskbar.monitor_key, "1920,0:2560x1600");
     assert_eq!(resolve_cursor_target((f64::NAN, 0.0), &monitors), None);
+}
+
+#[test]
+fn cursor_target_handles_negative_left_and_top_monitors_and_taskbar_boundaries() {
+    let stacked = vec![
+        MonitorSample { key: "0,-1080:1920x1080".to_string(), bounds: (0, -1080, 1920, 1080), work: (0, -1080, 1920, 1040), scale: 1.0 },
+        MonitorSample { key: "0,0:2560x1600".to_string(), bounds: (0, 0, 2560, 1600), work: (0, 0, 2560, 1540), scale: 1.5 },
+    ];
+    let on_top_taskbar = resolve_cursor_target((500.0, -10.0), &stacked).unwrap();
+    assert_eq!(on_top_taskbar.monitor_key, "0,-1080:1920x1080");
+    assert_eq!((on_top_taskbar.logical_x, on_top_taskbar.logical_y), (500.0, 1070.0));
+
+    let left_neg = vec![
+        MonitorSample { key: "-2560,0:2560x1600".to_string(), bounds: (-2560, 0, 2560, 1600), work: (-2560, 0, 2560, 1540), scale: 1.5 },
+        MonitorSample { key: "0,0:1920x1080".to_string(), bounds: (0, 0, 1920, 1080), work: (0, 0, 1920, 1040), scale: 1.0 },
+    ];
+    let on_left = resolve_cursor_target((-2260.0, 300.0), &left_neg).unwrap();
+    assert_eq!(on_left.monitor_key, "-2560,0:2560x1600");
+    assert!((on_left.logical_x - 200.0).abs() < 1e-6);
+    assert!((on_left.logical_y - 200.0).abs() < 1e-6);
 }
 
 #[test]
