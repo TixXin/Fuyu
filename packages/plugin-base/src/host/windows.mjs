@@ -20,6 +20,7 @@ import {
   normalizeOwnerWidgetInstanceId,
   readRulesFile,
   requireAboveFullscreenPermission,
+  syncSuppressed,
   writeRulesFile,
 } from "./windowsHelpers.mjs";
 
@@ -156,9 +157,10 @@ export class PluginWindows {
       };
     }, `ctx.windows.create(${id})`);
     record.stopEffect = stopEffect;
-    await this.callRpc("pluginKernel.windowOpen", { spec: buildOpenRpcSpec(owner, id, state) });
+    const opened = await this.callRpc("pluginKernel.windowOpen", { spec: buildOpenRpcSpec(owner, id, state) });
+    syncSuppressed(record, opened);
     this.emitChanged();
-    return { ...state };
+    return { ...record.state };
   }
 
   requireWindow(ctx, id) {
@@ -210,7 +212,8 @@ export class PluginWindows {
     if (typeof patch?.focusable === "boolean") record.desired.focusable = patch.focusable;
     record.state = applyGuardrails(record.desired, this.rulesFor(owner));
     const applied = buildUpdateRpcPatch(patch, record.state);
-    await this.callRpc("pluginKernel.windowControl", { pluginId: owner, windowId: id, action: "update", ...applied });
+    const updated = await this.callRpc("pluginKernel.windowControl", { pluginId: owner, windowId: id, action: "update", ...applied });
+    syncSuppressed(record, updated);
     this.emitChanged();
     return { ...record.state };
   }
@@ -220,7 +223,8 @@ export class PluginWindows {
     record.desired.visible = true;
     record.state = applyGuardrails(record.desired, this.rulesFor(owner));
     if (record.state.visible) {
-      await this.callRpc("pluginKernel.windowControl", { pluginId: owner, windowId: id, action: "show" });
+      const shown = await this.callRpc("pluginKernel.windowControl", { pluginId: owner, windowId: id, action: "show" });
+      syncSuppressed(record, shown);
     }
     this.emitChanged();
     return { ...record.state };
@@ -230,6 +234,7 @@ export class PluginWindows {
     const { owner, record } = this.requireWindow(ctx, id);
     record.desired.visible = false;
     record.state.visible = false;
+    delete record.state.suppressed;
     await this.callRpc("pluginKernel.windowControl", { pluginId: owner, windowId: id, action: "hide" });
     this.emitChanged();
     return { ...record.state };
@@ -238,7 +243,8 @@ export class PluginWindows {
   async focus(ctx, id) {
     const { owner, record } = this.requireWindow(ctx, id);
     if (record.state.visible) {
-      await this.callRpc("pluginKernel.windowControl", { pluginId: owner, windowId: id, action: "focus" });
+      const focused = await this.callRpc("pluginKernel.windowControl", { pluginId: owner, windowId: id, action: "focus" });
+      syncSuppressed(record, focused);
     }
     return { ...record.state };
   }
@@ -292,7 +298,7 @@ export class PluginWindows {
       void record.stopEffect?.();
       this.emitChanged();
     } else if (record) {
-      followUser(record, params);
+      if (followUser(record, params)) this.emitChanged();
     }
     const hooks = this.listeners.get(owner);
     if (!hooks) return void this.forward?.(owner, params);
@@ -333,11 +339,13 @@ export class PluginWindows {
       for (const record of bucket.values()) {
         const before = record.state;
         const after = applyGuardrails(record.desired, next);
+        if (before.suppressed === true && after.layer === "desktop" && after.visible) after.suppressed = true;
         record.state = after;
         if (next.hideAll && before.visible) {
           await this.callRpc("pluginKernel.windowControl", { pluginId: id, windowId: record.id, action: "hide" });
         } else if (!next.hideAll && !before.visible && after.visible) {
-          await this.callRpc("pluginKernel.windowControl", { pluginId: id, windowId: record.id, action: "show" });
+          const shown = await this.callRpc("pluginKernel.windowControl", { pluginId: id, windowId: record.id, action: "show" });
+          syncSuppressed(record, shown);
         }
         if (
           before.alwaysOnTop !== after.alwaysOnTop ||

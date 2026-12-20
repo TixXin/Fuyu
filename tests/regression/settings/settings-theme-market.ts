@@ -54,10 +54,14 @@ export async function checkThemeMarket(check: (condition: unknown, message: stri
   const themeCard = (label: string) => themeCards().find((found) => found.querySelector(".settings-cards__label")?.textContent === label)!;
   await act(async () => { themeCard("素灰陶瓷").click(); });
   const moreThemes = () => [...document.querySelectorAll<HTMLButtonElement>(".settings-link-button")].find((button) => button.textContent?.startsWith("再看"));
-  check(themeCards().length === 8 && moreThemes()?.textContent === "再看 9 套", "Two rows of themes show first and the rest are behind one button");
+  check(themeCards().length === 8 && moreThemes()?.textContent === "再看 10 套", "Two rows of themes show first and the rest are behind one button");
   await act(async () => { moreThemes()!.click(); });
-  check(activeCard() === "素灰陶瓷" && themeCards().length === 17 && getComputedStyle(themeCards()[0].parentElement!).gridTemplateColumns.split(" ").length === 4,
-    "The themes are the 12 built-in sets and the 5 liquid glass looks, 4 to a row, and a picked set is selected");
+  check(activeCard() === "素灰陶瓷" && themeCards().length === 18 && getComputedStyle(themeCards()[0].parentElement!).gridTemplateColumns.split(" ").length === 4,
+    "The themes are the 13 built-in sets and the 5 liquid glass looks, 4 to a row, and a picked set is selected");
+  await act(async () => { themeCard("曜石").click(); });
+  const onyxStored = JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { uiSkin?: string; appearanceMode?: string };
+  check(onyxStored.uiSkin === "onyx" && onyxStored.appearanceMode === "classic" && activeCard() === "曜石" && Boolean(themeCard("曜石").querySelector(".builtin-theme-art--onyx")),
+    "Onyx built-in theme enables the Onyx UI skin and shows its dedicated preview");
   await act(async () => { themeCard("流彩极光").click(); });
   const auroraStored = JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { appearanceMode?: string; fontFamily?: string; islandCornerRadius?: number; glassStyle?: string };
   check(auroraStored.appearanceMode === "liquidGlass" && auroraStored.fontFamily === "rounded" && auroraStored.islandCornerRadius === 32 && auroraStored.glassStyle === "aurora" && activeCard() === "流彩极光",
@@ -70,12 +74,12 @@ export async function checkThemeMarket(check: (condition: unknown, message: stri
   const glassStored = JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { appearanceMode?: string; glassBlur?: number };
   check(glassStored.appearanceMode === "liquidGlass" && glassStored.glassBlur === 60 && activeCard() === "Win11 Mica", "A liquid glass theme card switches to liquid glass with that look and is selected");
   await act(async () => { themeCard("曜石默认").click(); });
-  const backToDefault = JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { appearanceMode?: string; darkBackgroundColor?: string; themeMode?: string; fontFamily?: string };
-  check(activeCard() === "曜石默认" && themeCards()[0] === themeCard("曜石默认") && backToDefault.appearanceMode === "classic" && backToDefault.fontFamily === "system" && backToDefault.darkBackgroundColor === DEFAULT_SETTINGS.darkBackgroundColor,
+  const backToDefault = JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { appearanceMode?: string; uiSkin?: string; darkBackgroundColor?: string; themeMode?: string; fontFamily?: string };
+  check(activeCard() === "曜石默认" && themeCards()[0] === themeCard("曜石默认") && backToDefault.appearanceMode === "classic" && backToDefault.uiSkin === "default" && backToDefault.fontFamily === "system" && backToDefault.darkBackgroundColor === DEFAULT_SETTINGS.darkBackgroundColor,
     "The Obsidian default card comes first and brings back the look of a fresh install");
   await act(async () => { themeCard("素灰陶瓷").click(); });
   await act(async () => { cardButton("someone.dusk", "应用")!.click(); });
-  check(activeCard() === "自定义" && themeCards().length === 18, "Looks that match no theme card add a selected Custom card");
+  check(activeCard() === "自定义" && themeCards().length === 19, "Looks that match no theme card add a selected Custom card");
 
   const scrolled: Element[] = [];
   const scrollIntoView = Element.prototype.scrollIntoView;

@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { useSystemDark } from "../../lib/theme/useResolvedTheme";
 import { useWindowAccent } from "../../lib/theme/useWindowAccent";
+import { useWindowSkin } from "../../lib/theme/useWindowSkin";
 import { getDragGridState, HIDDEN_DRAG_GRID, listenDragGridState, type DragGridState } from "./api";
 import { DragGrid } from "./DragGrid";
 
 export function DragGridWindow() {
   const light = !useSystemDark();
   useWindowAccent();
+  useWindowSkin();
   const [state, setState] = useState<DragGridState>(HIDDEN_DRAG_GRID);
 
   useEffect(() => {

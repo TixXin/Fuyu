@@ -18,6 +18,7 @@ import type { IslandSettings } from "./types";
 export const DEFAULT_SETTINGS: IslandSettings = {
   topEdgeLayoutVersion: isMacOS ? 1 : 2,
   appearanceMode: "classic",
+  uiSkin: "default",
   fontFamily: "system",
   fontScale: DEFAULT_FONT_SCALE,
   customFontId: "",

@@ -5,8 +5,10 @@ use super::geometry::{
     resolve_cursor_target, suspend_due, window_label_for_slot, MonitorSample, WidgetRect,
 };
 use super::reattach::{
-    desktop_layer_enabled_from_settings, needs_reattach, select_reattach_targets,
-    should_keep_worker_running, CanvasPatrolState, PluginDesktopPatrolState,
+    collect_plugin_patrol_states, desktop_layer_enabled_from_settings, needs_desktop_owner_lookup,
+    needs_reattach, plan_canvas_round, select_reattach_targets, should_keep_worker_running,
+    should_probe_plugin_window, should_restart_worker_on_exit, CanvasPatrolState, CanvasRoundInput,
+    CanvasRoundStep, PluginDesktopPatrolState,
 };
 
 #[test]
@@ -173,10 +175,12 @@ fn desktop_widgets_declares_windows_background_in_builtins_catalog() {
 }
 
 #[test]
-fn desktop_layer_enabled_reads_builtin_and_master_switch_independent_of_widget_list() {
+fn desktop_layer_enabled_stays_on_when_key_missing_and_hides_only_when_disabled() {
+    assert!(!desktop_layer_enabled_from_settings(false, None));
     assert!(!desktop_layer_enabled_from_settings(false, Some(r#"{"enabled":true}"#)));
-    assert!(!desktop_layer_enabled_from_settings(true, None));
-    assert!(!desktop_layer_enabled_from_settings(true, Some("not-json")));
+    assert!(desktop_layer_enabled_from_settings(true, None));
+    assert!(desktop_layer_enabled_from_settings(true, Some("not-json")));
+    assert!(desktop_layer_enabled_from_settings(true, Some("{}")));
     assert!(!desktop_layer_enabled_from_settings(true, Some(r#"{"enabled":false}"#)));
     assert!(desktop_layer_enabled_from_settings(true, Some(r#"{"enabled":true,"widgets":[]}"#)));
     assert!(desktop_layer_enabled_from_settings(
@@ -293,4 +297,99 @@ fn worker_keeps_running_for_visible_plugin_desktop_windows_even_without_canvas_s
     assert!(should_keep_worker_running(false, 0, true, 1));
     assert!(should_keep_worker_running(true, 1, false, 0));
     assert!(should_keep_worker_running(true, 1, true, 2));
+}
+
+#[test]
+fn worker_exit_recheck_skips_restart_when_state_lock_is_poisoned_or_stopped() {
+    assert!(!should_restart_worker_on_exit(true, Some((true, 1)), true, 2));
+    assert!(!should_restart_worker_on_exit(false, None, true, 2));
+    assert!(!should_restart_worker_on_exit(false, None, false, 0));
+    assert!(!should_restart_worker_on_exit(false, Some((false, 0)), true, 0));
+    assert!(should_restart_worker_on_exit(false, Some((false, 0)), true, 1));
+    assert!(should_restart_worker_on_exit(false, Some((true, 1)), false, 0));
+}
+
+#[test]
+fn patrol_filters_before_probing_and_resolves_desktop_owner_only_when_needed() {
+    assert!(should_probe_plugin_window(true, true, true));
+    assert!(!should_probe_plugin_window(false, true, true));
+    assert!(!should_probe_plugin_window(true, false, true));
+    assert!(!should_probe_plugin_window(true, true, false));
+
+    let mut candidates = vec![
+        ("plugin-desktop-visible".to_string(), true, true),
+        ("plugin-desktop-hidden".to_string(), true, false),
+    ];
+    for index in 0..20 {
+        candidates.push((format!("plugin-normal-{index}"), false, true));
+    }
+
+    assert!(needs_desktop_owner_lookup(false, true, &candidates));
+    assert!(!needs_desktop_owner_lookup(false, false, &candidates));
+    assert!(needs_desktop_owner_lookup(true, false, &candidates));
+    let normal_only = vec![("plugin-normal-0".to_string(), false, true)];
+    assert!(!needs_desktop_owner_lookup(false, true, &normal_only));
+
+    let mut probed = Vec::new();
+    let states = collect_plugin_patrol_states(true, &candidates, Some(42isize), |label, owner| {
+        probed.push((label.to_string(), owner));
+        Some((false, false, true))
+    });
+    assert_eq!(probed, vec![("plugin-desktop-visible".to_string(), Some(42isize))]);
+    assert_eq!(states.len(), 1);
+    assert_eq!(states[0].label, "plugin-desktop-visible");
+
+    let mut probed_when_off = 0usize;
+    let states_off = collect_plugin_patrol_states(false, &candidates, Some(42isize), |_, _| {
+        probed_when_off += 1;
+        Some((false, false, true))
+    });
+    assert_eq!(probed_when_off, 0);
+    assert!(states_off.is_empty());
+}
+
+#[test]
+fn canvas_round_orders_keep_bottom_before_suspend_and_skips_reattach_when_already_suspended() {
+    let inputs = vec![
+        CanvasRoundInput {
+            label: "desktop-widgets-0".into(),
+            prev_occluded: true,
+            occluded: true,
+            suspended: false,
+            occluded_since_ms: Some(10_000),
+            probe: Some((false, false, true)),
+        },
+        CanvasRoundInput {
+            label: "desktop-widgets-1".into(),
+            prev_occluded: true,
+            occluded: true,
+            suspended: true,
+            occluded_since_ms: Some(10_000),
+            probe: Some((false, true, false)),
+        },
+        CanvasRoundInput {
+            label: "desktop-widgets-2".into(),
+            prev_occluded: true,
+            occluded: false,
+            suspended: true,
+            occluded_since_ms: Some(10_000),
+            probe: Some((false, false, true)),
+        },
+    ];
+    let (steps, updates) = plan_canvas_round(&inputs, 40_000, 30_000);
+    assert_eq!(
+        steps,
+        vec![
+            CanvasRoundStep::KeepBottom("desktop-widgets-0".into()),
+            CanvasRoundStep::Suspend("desktop-widgets-0".into()),
+            CanvasRoundStep::KeepBottom("desktop-widgets-2".into()),
+            CanvasRoundStep::Resume("desktop-widgets-2".into()),
+        ]
+    );
+    assert!(updates[0].next_suspended);
+    assert!(updates[0].visibility_changed);
+    assert!(updates[1].next_suspended);
+    assert!(!updates[1].visibility_changed);
+    assert!(!updates[2].next_suspended);
+    assert!(updates[2].visibility_changed);
 }

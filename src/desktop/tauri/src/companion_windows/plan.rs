@@ -10,6 +10,7 @@ const SIDE_DOCKS_VERSION: f64 = 1.0;
 pub(super) struct Inputs<'a> {
     pub(super) side_docks: Option<&'a str>,
     pub(super) desktop_widgets: Option<&'a str>,
+    pub(super) desktop_widgets_builtin: bool,
     pub(super) island_side: Option<SideDockEdge>,
     pub(super) quiet: bool,
     pub(super) taskbar_lyrics: bool,
@@ -75,10 +76,12 @@ impl Applied {
             }
             self.widgets = Some(widgets);
         }
-        let desktop_layer =
-            crate::desktop_widgets::reattach::desktop_layer_enabled_from_raw(inputs.desktop_widgets);
+        let desktop_layer = crate::desktop_widgets::reattach::desktop_layer_enabled_from_settings(
+            inputs.desktop_widgets_builtin,
+            inputs.desktop_widgets,
+        );
         if self.desktop_layer != Some(desktop_layer) {
-            if self.desktop_layer.is_some() || desktop_layer {
+            if self.desktop_layer.is_some() {
                 steps.push(Step::DesktopLayer { enabled: desktop_layer });
             }
             self.desktop_layer = Some(desktop_layer);

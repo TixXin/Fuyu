@@ -35,7 +35,7 @@ export interface PluginLocaleApi {
 /**
  * Window stacking layer:
  * - `"normal"` (default): regular window that follows system behavior and minimizes on Win+D / Win+M.
- * - `"desktop"`: stays on the desktop above wallpaper and below regular windows, reattaches across Win+D / Win+M / desktop host shifts on Windows, and follows the global Desktop Widgets switch.
+ * - `"desktop"`: stays on the desktop above wallpaper and below regular windows, and reattaches across Win+D / Win+M / desktop host shifts on Windows. Visible by default even for users who have never used Desktop Widgets; hidden only when the user explicitly turns off Desktop Widgets in Settings → General → What shows on the desktop → Desktop Widgets (or disables the built-in Desktop Widgets feature), in which case `create()` / `list()` report `visible: true` with `suppressed: true`.
  */
 export type PluginWindowLayer = "normal" | "desktop";
 
@@ -43,7 +43,7 @@ export interface PluginWindowSpec {
   id: string;
   title?: string;
   kind?: string;
-  /** `"normal"` (default, minimizes on Win+D) or `"desktop"` (pinned to desktop, follows the Desktop Widgets switch). */
+  /** `"normal"` (default, minimizes on Win+D) or `"desktop"` (pinned to desktop; hidden only when the user turns off Desktop Widgets in Settings → General → What shows on the desktop → Desktop Widgets, reporting `suppressed: true`). */
   layer?: PluginWindowLayer;
   width?: number;
   height?: number;
@@ -353,13 +353,25 @@ declare module "cordis" {
       fetch: HttpFetch;
     };
     windows: {
+      /**
+       * Creates (or updates) an independent plugin window and returns its current state.
+       * For `layer: "desktop"`, if the user explicitly turned off Desktop Widgets in
+       * Settings → General → What shows on the desktop → Desktop Widgets (or disabled the
+       * built-in Desktop Widgets feature), the window stays hidden and the returned state has
+       * `visible: true` alongside read-only `suppressed: true`.
+       */
       create(spec: PluginWindowSpec): Promise<PluginWindowState>;
       update(id: string, patch: PluginWindowPatch): Promise<PluginWindowState>;
       show(id: string): Promise<PluginWindowState>;
       hide(id: string): Promise<PluginWindowState>;
       focus(id: string): Promise<PluginWindowState>;
       close(id: string): Promise<{ closed: boolean }>;
+      /**
+       * Returns open windows owned by this plugin. A `layer: "desktop"` window hidden by the
+       * user's Desktop Widgets switch keeps `visible: true` and carries read-only `suppressed: true`.
+       */
       list(): PluginWindowState[];
+      /** Subscribes to window events (`focused`, `moved`, `resized`, `closed`, `suppressed`). */
       onEvent(listener: (event: PluginWindowEvent) => void): () => Promise<void>;
     };
     /**

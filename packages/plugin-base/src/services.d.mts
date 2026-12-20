@@ -427,7 +427,15 @@ export type PluginWindowState = {
   alwaysOnTop: boolean;
   clickThrough: boolean;
   resizable: boolean;
+  /** The plugin's logical visibility (stays `true` even while `suppressed` is `true`). */
   visible: boolean;
+  /**
+   * Read-only: `true` when this `layer: "desktop"` window is logically visible (`visible: true`)
+   * but hidden because the user explicitly turned off Desktop Widgets in Settings → General →
+   * What shows on the desktop → Desktop Widgets (or disabled the built-in Desktop Widgets feature).
+   * Omitted when not suppressed.
+   */
+  readonly suppressed?: boolean;
 };
 
 export type PluginWindowsMethods = {

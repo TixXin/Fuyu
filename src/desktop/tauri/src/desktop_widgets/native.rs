@@ -1,8 +1,12 @@
 #[cfg(windows)]
 mod imp {
     use tauri::{AppHandle, Manager, WebviewWindow};
+    use windows::Win32::Foundation::HWND;
 
-    use super::super::reattach::{select_reattach_targets, CanvasPatrolState, PluginDesktopPatrolState};
+    use super::super::reattach::{
+        collect_plugin_patrol_states, plan_canvas_round, select_reattach_targets, CanvasPatrolSlot,
+        CanvasRoundInput, CanvasRoundStep, CanvasSlotUpdate,
+    };
 
     pub(crate) fn attach_canvas(window: &WebviewWindow) -> Result<(), String> {
         if let Ok(hwnd) = window.hwnd() {
@@ -70,29 +74,64 @@ mod imp {
         });
     }
 
-    pub(crate) fn run_patrol(handle: &AppHandle, desktop_layer_enabled: bool, canvas_states: &[CanvasPatrolState]) {
-        let plugin_states: Vec<PluginDesktopPatrolState> =
-            crate::plugin_kernel::plugin_windows::desktop_layer_windows()
-                .into_iter()
-                .filter_map(|(label, layer_is_desktop, logical_visible)| {
-                    let window = handle.get_webview_window(&label)?;
-                    let hwnd = window.hwnd().ok()?;
-                    let (native_visible, minimized, owner_matches) =
-                        crate::win32::desktop_layer::probe_desktop_layer_state(hwnd)?;
-                    Some(PluginDesktopPatrolState {
-                        label,
-                        layer_is_desktop,
-                        logical_visible,
-                        native_visible,
-                        minimized,
-                        owner_matches,
-                    })
+    pub(crate) fn schedule_keep_canvas_bottom(app: &AppHandle, label: &str) {
+        run_on_window(app, label, |win| keep_canvas_bottom(&win));
+    }
+
+    pub(crate) fn run_canvas_patrol(
+        handle: &AppHandle,
+        own_pid: u32,
+        now_ms: u64,
+        suspend_after_ms: u64,
+        desktop_owner: Option<HWND>,
+        slots: &[CanvasPatrolSlot],
+    ) -> Vec<CanvasSlotUpdate> {
+        let inputs: Vec<CanvasRoundInput> = slots
+            .iter()
+            .filter_map(|slot| {
+                let window = handle.get_webview_window(&slot.label)?;
+                let occluded = is_canvas_occluded(&window, own_pid, slot.work_rect);
+                let probe = window.hwnd().ok().and_then(|hwnd| {
+                    crate::win32::desktop_layer::probe_desktop_layer_state_with_owner(hwnd, desktop_owner)
+                });
+                Some(CanvasRoundInput {
+                    label: slot.label.clone(),
+                    prev_occluded: slot.occluded,
+                    occluded,
+                    suspended: slot.suspended,
+                    occluded_since_ms: slot.occluded_since_ms,
+                    probe,
                 })
-                .collect();
-        let actions = select_reattach_targets(desktop_layer_enabled, canvas_states, &plugin_states);
-        for label in actions.canvas_reattach {
-            run_on_window(handle, &label, |win| keep_canvas_bottom(&win));
+            })
+            .collect();
+        let (steps, updates) = plan_canvas_round(&inputs, now_ms, suspend_after_ms);
+        for step in steps {
+            match step {
+                CanvasRoundStep::KeepBottom(label) => schedule_keep_canvas_bottom(handle, &label),
+                CanvasRoundStep::Suspend(label) => schedule_suspend_canvas(handle, &label),
+                CanvasRoundStep::Resume(label) => schedule_resume_canvas(handle, &label),
+            }
         }
+        updates
+    }
+
+    pub(crate) fn run_plugin_patrol(
+        handle: &AppHandle,
+        desktop_layer_enabled: bool,
+        desktop_owner: Option<HWND>,
+        candidates: &[(String, bool, bool)],
+    ) {
+        let plugin_states = collect_plugin_patrol_states(
+            desktop_layer_enabled,
+            candidates,
+            desktop_owner,
+            |label, owner| {
+                let window = handle.get_webview_window(label)?;
+                let hwnd = window.hwnd().ok()?;
+                crate::win32::desktop_layer::probe_desktop_layer_state_with_owner(hwnd, owner)
+            },
+        );
+        let actions = select_reattach_targets(desktop_layer_enabled, &[], &plugin_states);
         for label in actions.plugin_reattach {
             let app = handle.clone();
             let _ = handle.run_on_main_thread(move || {
