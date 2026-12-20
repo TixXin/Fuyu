@@ -1,4 +1,10 @@
 import {
+  setSurfaceBadge,
+  setSurfaceSideRow,
+  setSurfaceTint,
+  setSurfaceTrail,
+} from "./islandSurfaceAmbient.mjs";
+import {
   reportSurfaceFeedback,
   requestSurfaceReveal,
   restoreSurfacePlugin,
@@ -64,12 +70,13 @@ export class IslandSurface {
     this.attentionMax = options.attentionMax ?? ISLAND_SURFACE_ATTENTION_MAX;
     this.dismissDemoteThreshold = options.dismissDemoteThreshold ?? ISLAND_SURFACE_DISMISS_DEMOTE_THRESHOLD;
     this.declaredOverride = options.declaredOf ?? null;
+    this.ownedPagesOverride = options.ownedPagesOf ?? null;
     this.ctx = null;
     this.handle = null;
     this.entries = new Map();
     this.attention = new Map();
     this.watchedFibers = new WeakSet();
-    this.policy = { allowReveal: true, defaultReveal: Boolean(options.defaultReveal ?? true), dnd: false, plugins: {}, idleTuckMs: options.idleTuckMs ?? ISLAND_SURFACE_DEFAULT_IDLE_TUCK_MS };
+    this.policy = { allowReveal: true, defaultReveal: Boolean(options.defaultReveal ?? true), dnd: false, plugins: {}, idleTuckMs: options.idleTuckMs ?? ISLAND_SURFACE_DEFAULT_IDLE_TUCK_MS, ownedPages: null };
   }
 
   install(ctx) {
@@ -81,6 +88,10 @@ export class IslandSurface {
       setHoverCard: (p, c) => this.setHoverCard(p, c),
       setHold: (p, c) => this.setHold(p, c),
       requestReveal: (p, c) => this.requestReveal(p, c),
+      setTrail: (p, c) => this.setTrail(p, c),
+      setSideRow: (p, c) => this.setSideRow(p, c),
+      setBadge: (p, c) => this.setBadge(p, c),
+      setTint: (p, c) => this.setTint(p, c),
       clear: (p, c) => this.clear(p, c),
       snapshot: (_p, c) => this.snapshot(c),
       setPolicy: (p, c) => this.setPolicy(p, c),
@@ -100,6 +111,14 @@ export class IslandSurface {
 
   declaredOf(plugin) {
     return resolveDeclaredMetadata(this.ctx, plugin, this.declaredOverride);
+  }
+
+  ownedPagesOf(plugin) {
+    if (typeof this.ownedPagesOverride === "function") return this.ownedPagesOverride(plugin);
+    if (this.policy.ownedPages && typeof this.policy.ownedPages === "object") {
+      return this.policy.ownedPages[plugin] ?? [];
+    }
+    return null;
   }
 
   attentionOf(plugin) {
@@ -330,5 +349,21 @@ export class IslandSurface {
   releaseAll() {
     for (const entry of this.entries.values()) clearAllEntryTimers(entry);
     this.entries.clear();
+  }
+
+  setTrail(params, caller) {
+    return setSurfaceTrail(this, params, caller);
+  }
+
+  setSideRow(params, caller) {
+    return setSurfaceSideRow(this, params, caller);
+  }
+
+  setBadge(params, caller) {
+    return setSurfaceBadge(this, params, caller);
+  }
+
+  setTint(params, caller) {
+    return setSurfaceTint(this, params, caller);
   }
 }

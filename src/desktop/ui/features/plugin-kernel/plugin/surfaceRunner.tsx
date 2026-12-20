@@ -1,20 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
-  Activity,
-  AlertCircle,
-  Bell,
-  Calendar,
-  Check,
-  Clock,
-  Info,
-  Music,
-  Play,
-  Rocket,
-  Sparkles,
-  Timer,
-  type LucideIcon,
-} from "lucide-react";
-import {
   commandsV1,
   islandSurfaceV1,
   type IslandSurfaceGlowTone,
@@ -27,10 +12,12 @@ import { rememberSurfacePlugin, syncPluginSurfaceDemotions } from "../../../lib/
 import { notifyPluginSurfacePrefsChanged, usePluginSurfacePrefs } from "../../../lib/plugin-surface-prefs/usePluginSurfacePrefs";
 import {
   SURFACE_LINE_ITEM,
+  SURFACE_TRAIL_ITEM,
   mapSurfaceSnapshot,
   type ActivePluginSurfaceLine,
   type SurfaceActionBinding,
 } from "../islandSurfaceBridge";
+import { collectOwnedPluginPages } from "../islandSurfaceAmbient";
 import { subscribeIslandIdleTucked, subscribeIslandIdleTuckMs } from "../islandIdleTuck";
 import {
   clearPluginRevealActivated,
@@ -44,26 +31,17 @@ import { windowServices } from "../services";
 import { defineSlot } from "../slots";
 import { useIslandAction, useIslandContributions } from "../useIslandContributions";
 import { useSlotEntries } from "../useSlotEntries";
+import {
+  SURFACE_ICONS,
+  SurfaceTrailButton,
+  setActiveSurfaceSideRows,
+  setActiveSurfaceTrail,
+} from "./surfaceAmbientViews";
 import "./surfaceRunner.css";
 
 const OWNER = "plugin-kernel";
 const pageSlot = defineSlot("island.page/v1");
 const lineSlot = defineSlot("island.line/v1");
-
-const SEGMENT_ICONS: Readonly<Record<string, LucideIcon>> = {
-  activity: Activity,
-  alert: AlertCircle,
-  bell: Bell,
-  calendar: Calendar,
-  check: Check,
-  clock: Clock,
-  info: Info,
-  music: Music,
-  play: Play,
-  rocket: Rocket,
-  sparkles: Sparkles,
-  timer: Timer,
-};
 
 let currentLine: ActivePluginSurfaceLine | null = null;
 const lineListeners = new Set<() => void>();
@@ -132,7 +110,7 @@ function SurfaceLineView() {
       >
         {line.segments.map((segment, index) => {
           if (segment.kind === "icon") {
-            const Icon = SEGMENT_ICONS[segment.icon.toLowerCase()];
+            const Icon = SURFACE_ICONS[segment.icon.toLowerCase()];
             return (
               <span
                 key={`i-${index}`}
@@ -182,6 +160,7 @@ function SurfaceLineView() {
 }
 
 lineSlot.add({ id: SURFACE_LINE_ITEM, component: SurfaceLineView });
+lineSlot.add({ id: SURFACE_TRAIL_ITEM, component: SurfaceTrailButton });
 
 function ActionBinder({ id, binding }: { id: string; binding: SurfaceActionBinding }) {
   useIslandAction(id, () => {
@@ -206,13 +185,10 @@ export function IslandSurfaceRunner({ quiet }: { quiet?: boolean } = {}) {
   const [now, setNow] = useState(() => Date.now());
   const pages = useSlotEntries(pageSlot);
 
-  const pagesByPlugin = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const entry of pages) {
-      if (entry.external && entry.owner && !map.has(entry.owner)) map.set(entry.owner, entry.id);
-    }
-    return map;
-  }, [pages]);
+  const { pagesByPlugin, ownedPagesByPlugin, ownedPagesPolicy } = useMemo(
+    () => collectOwnedPluginPages(pages),
+    [pages],
+  );
 
   const policySyncedRef = useRef(false);
 
@@ -248,7 +224,7 @@ export function IslandSurfaceRunner({ quiet }: { quiet?: boolean } = {}) {
 
   useEffect(() => {
     const surface = windowServices.get(islandSurfaceV1);
-    const policy = surfacePolicyOf(prefs, dnd);
+    const policy = { ...surfacePolicyOf(prefs, dnd), ownedPages: ownedPagesPolicy };
     let cancelled = false;
     const push = () => {
       void surface
@@ -273,12 +249,12 @@ export function IslandSurfaceRunner({ quiet }: { quiet?: boolean } = {}) {
       cancelled = true;
       offServices();
     };
-  }, [prefs, dnd]);
+  }, [prefs, dnd, ownedPagesPolicy]);
 
   const [dismissedReveals, setDismissedReveals] = useState(dismissedPluginRevealKeys);
   const mapped = useMemo(
-    () => mapSurfaceSnapshot(snapshot, prefs, { now, pagesByPlugin, dnd, dismissedReveals }),
-    [snapshot, prefs, pagesByPlugin, now, dnd, dismissedReveals],
+    () => mapSurfaceSnapshot(snapshot, prefs, { now, pagesByPlugin, ownedPagesByPlugin, dnd, dismissedReveals }),
+    [snapshot, prefs, pagesByPlugin, ownedPagesByPlugin, now, dnd, dismissedReveals],
   );
 
   const lastActiveRevealRef = useRef<ActivePluginReveal | null>(null);
@@ -316,6 +292,16 @@ export function IslandSurfaceRunner({ quiet }: { quiet?: boolean } = {}) {
     setActiveSurfaceLine(mapped.activeLine);
     return () => setActiveSurfaceLine(null);
   }, [mapped.activeLine]);
+
+  useEffect(() => {
+    setActiveSurfaceTrail(mapped.activeTrail);
+    return () => setActiveSurfaceTrail(null);
+  }, [mapped.activeTrail]);
+
+  useEffect(() => {
+    setActiveSurfaceSideRows(mapped.sideRows);
+    return () => setActiveSurfaceSideRows([]);
+  }, [mapped.sideRows]);
 
   useEffect(() => {
     if (mapped.nextExpiryAt === null) return;

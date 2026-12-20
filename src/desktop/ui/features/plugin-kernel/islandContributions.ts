@@ -1,137 +1,24 @@
-export type IslandLineContribution = {
-  kind: "line";
-  item: string;
-  priority: number;
-  measure?: string;
-  extra?: number;
-  page?: string;
-  lead?: boolean;
-  handle?: boolean;
-  label?: string;
-  center?: boolean;
-  shareable?: boolean;
-  drop?: boolean;
-  always?: boolean;
-  bare?: boolean;
-  reserve?: boolean;
-  action?: string;
-  interjection?: boolean;
-  sticky?: boolean;
-};
+import type {
+  IslandBadgeContribution,
+  IslandContributed,
+  IslandContribution,
+  IslandContributionStore,
+  IslandGlow,
+  IslandHoverCardContribution,
+  IslandLineContribution,
+  IslandNoticeContribution,
+  IslandPlayback,
+  IslandPopupContribution,
+  IslandPreviewContribution,
+  IslandSideContribution,
+  IslandStatusContribution,
+  IslandSummaryGrow,
+  IslandTintSource,
+} from "./islandContributionTypes.ts";
 
-export type IslandTrailContribution = { kind: "trail"; item: string };
-
-export type IslandAlertContribution = { kind: "alert"; item: string };
-export type IslandNoticeContribution = { kind: "notice"; item: string; measure?: string };
-export type IslandPreviewContribution = { kind: "preview"; item: string; key?: string; label?: string; hot?: string; action?: string; open?: string };
-export type IslandSummaryGrow = { width: number; height: number };
-export type IslandSummaryContribution = { kind: "summary"; item: string; grow?: IslandSummaryGrow };
-export type IslandRevealContribution = { kind: "reveal"; reveal?: "always" | "allowed"; pauseIdle?: boolean; pauseHover?: boolean; plugin?: string };
-export type IslandHoldContribution = { kind: "hold"; reason: string; recall?: boolean };
-export type IslandSideContribution = { kind: "side"; item: string; height: number; grow?: boolean };
-export type IslandStatusContribution = { kind: "status"; state: string; label: string };
-export type IslandPopupContribution = { kind: "popup"; page: string; height?: number; width?: number; resizable?: boolean; expanded?: boolean; saving?: number; open?: boolean; wide?: boolean; urgent?: boolean; label?: string; icon?: "music" | "bell"; iconUrl?: string };
-export type IslandStyleContribution = { kind: "style"; vars?: Readonly<Record<string, string>>; className?: string; tint?: string };
-export type IslandBusyContribution = { kind: "busy" };
-export type IslandHintContribution = { kind: "hint"; key: string };
-export type IslandPageContribution = { kind: "page"; page: string; enabled: boolean };
-export type IslandBadgeContribution = { kind: "badge"; target: string; label: string; action?: string };
-export type IslandGlowContribution = { kind: "glow"; color: string; priority: number; reason: string; pulse?: boolean };
-export type IslandPlaybackContribution = { kind: "playback"; startedAt: number; durationMs: number };
-export type IslandHoverCardCategory = "agent" | "music" | "meeting" | "todo" | "unread" | "timer" | "plugin";
-export type IslandHoverCardActionIcon = "play" | "pause" | "next" | "open";
-export type IslandHoverCardContribution = {
-  kind: "hoverCard"; id: string; category: IslandHoverCardCategory; priority: number; urgent?: boolean;
-  page: string; title: string; subtitle: string; badge?: string; cover?: string | null; chips?: string;
-  actionId?: string; actionLabel?: string; actionIcon?: IslandHoverCardActionIcon;
-  secondaryActionId?: string; secondaryActionLabel?: string; secondaryActionIcon?: IslandHoverCardActionIcon;
-};
-export type IslandGlow = Omit<IslandGlowContribution, "kind">;
-export type IslandPlayback = Omit<IslandPlaybackContribution, "kind">;
-
-export type IslandContribution =
-  | IslandLineContribution
-  | IslandTrailContribution
-  | IslandAlertContribution
-  | IslandNoticeContribution
-  | IslandPreviewContribution
-  | IslandSummaryContribution
-  | IslandRevealContribution
-  | IslandHoldContribution
-  | IslandSideContribution
-  | IslandStatusContribution
-  | IslandPopupContribution
-  | IslandStyleContribution
-  | IslandBusyContribution
-  | IslandHintContribution
-  | IslandPageContribution
-  | IslandBadgeContribution
-  | IslandGlowContribution
-  | IslandPlaybackContribution
-  | IslandHoverCardContribution;
-
-export type IslandContributed = {
-  lines: readonly IslandLineContribution[];
-  trails: readonly string[];
-  alerts: ReadonlySet<string>;
-  notices: ReadonlyMap<string, IslandNoticeContribution>;
-  preview: IslandPreviewContribution | null;
-  summary: string | null;
-  summaryGrow: IslandSummaryGrow | null;
-  reveal: { always: boolean; allowed: boolean; pauseIdle: boolean; pauseHover: boolean };
-  revealPlugin: { always: string | null; allowed: string | null };
-  hold: boolean;
-  holdRecall: boolean;
-  side: ReadonlyMap<string, IslandSideContribution>;
-  status: IslandStatusContribution | null;
-  popups: ReadonlyMap<string, IslandPopupContribution>;
-  style: { vars: Readonly<Record<string, string>>; classNames: readonly string[]; tint: string | null };
-  busy: boolean;
-  hints: ReadonlySet<string>;
-  pages: Readonly<Record<string, boolean>>;
-  badges: ReadonlyMap<string, IslandBadgeContribution>;
-  glow: IslandGlow | null;
-  playback: IslandPlayback | null;
-  hoverCards: readonly IslandHoverCardContribution[];
-  settled: boolean;
-};
-
-export const GLOW_PRIORITY = {
-  camera: 90,
-  microphone: 80,
-  agentWaiting: 70,
-  message: 60,
-  agentDone: 50,
-} as const;
-
-export const ISLAND_SIDE_ROW_HEIGHT = 28;
-export const ISLAND_SIDE_COVER_HEIGHT = 40;
-
-export const LINE_PRIORITY = {
-  peek: 70,
-  screenshotPeek: 69,
-  meeting: 60,
-  activityWaiting: 52,
-  agentInterjection: 50,
-  lyricsFirst: 45,
-  agentTitle: 40,
-  lyrics: 35,
-  activity: 30,
-  todoTitle: 20,
-  todoCount: 10,
-} as const;
+export * from "./islandContributionTypes.ts";
 
 type Entry = { owner: string; id: string; seq: number; list: readonly IslandContribution[]; key: string };
-
-export interface IslandContributionStore {
-  set(owner: string, id: string, list: readonly IslandContribution[]): void;
-  remove(owner: string, id: string): void;
-  setDisabledOwners(owners: Iterable<string>): void;
-  settle(): void;
-  subscribe(listener: () => void): () => void;
-  snapshot(): IslandContributed;
-  byOwner(): Readonly<Record<string, readonly IslandContribution[]>>;
-}
 
 function sameRecord<T extends Record<string, unknown>>(a: T, b: T): boolean {
   const keysA = Object.keys(a);
@@ -176,9 +63,20 @@ export function aggregateContributions(
   const classNames: string[] = [];
   const reveal = { always: false, allowed: false, pauseIdle: false, pauseHover: false };
   const revealPlugin = { always: null as string | null, allowed: null as string | null };
-  let builtinAlways = false, builtinAllowed = false, hold = false, holdRecall = false, busy = false;
-  let preview: IslandPreviewContribution | null = null, summary: string | null = null, summaryGrow: IslandSummaryGrow | null = null;
-  let status: IslandStatusContribution | null = null, tint: string | null = null, glow: IslandGlow | null = null, playback: IslandPlayback | null = null;
+  let builtinAlways = false;
+  let builtinAllowed = false;
+  let hold = false;
+  let holdRecall = false;
+  let busy = false;
+  let preview: IslandPreviewContribution | null = null;
+  let summary: string | null = null;
+  let summaryGrow: IslandSummaryGrow | null = null;
+  let status: IslandStatusContribution | null = null;
+  let tint: string | null = null;
+  let tintStrength: number | undefined;
+  let tintSource: IslandTintSource | undefined;
+  let glow: IslandGlow | null = null;
+  let playback: IslandPlayback | null = null;
   const hoverCards: IslandHoverCardContribution[] = [];
   for (const list of lists) {
     for (const item of list) {
@@ -215,7 +113,11 @@ export function aggregateContributions(
         case "style":
           Object.assign(vars, item.vars);
           if (item.className) classNames.push(item.className);
-          if (item.tint) tint ??= item.tint;
+          if (item.tint && tint === null) {
+            tint = item.tint;
+            if (typeof item.tintStrength === "number") tintStrength = item.tintStrength;
+            if (item.tintSource) tintSource = item.tintSource;
+          }
           break;
         case "busy": busy = true; break;
         case "hint": hints.add(item.key); break;
@@ -231,8 +133,66 @@ export function aggregateContributions(
   }
   lines.sort((a, b) => b.priority - a.priority);
   hoverCards.sort((a, b) => Number(a.category === "plugin") - Number(b.category === "plugin") || Number(Boolean(b.urgent)) - Number(Boolean(a.urgent)) || b.priority - a.priority);
+
+  if (
+    !busy &&
+    (preview !== null ||
+      notices.size > 0 ||
+      alerts.size > 0 ||
+      reveal.always ||
+      reveal.allowed ||
+      lines.some((line) => line.drop === true) ||
+      status?.state === "waiting")
+  ) {
+    busy = true;
+  }
+  if (trails.length > 0) hints.add("surface.trail");
+  if (side.size > 0) hints.add("surface.side");
+  for (const target of badges.keys()) {
+    if (target !== "settings") {
+      hints.add("surface.badge");
+      break;
+    }
+  }
+  if (tint !== null) hints.add("surface.tint");
+
+  const buildStyle = (
+    nextVars: Readonly<Record<string, string>>,
+    nextClassNames: readonly string[],
+  ) => ({
+    vars: nextVars,
+    classNames: nextClassNames,
+    tint,
+    ...(tintStrength !== undefined ? { tintStrength } : {}),
+    ...(tintSource !== undefined ? { tintSource } : {}),
+  });
+
   if (!prev) {
-    return { lines, trails, alerts, notices, preview, summary, summaryGrow, reveal, revealPlugin, hold, holdRecall, side, status, popups, style: { vars, classNames, tint }, busy, hints, pages, badges, glow, playback, hoverCards, settled };
+    return {
+      lines,
+      trails,
+      alerts,
+      notices,
+      preview,
+      summary,
+      summaryGrow,
+      reveal,
+      revealPlugin,
+      hold,
+      holdRecall,
+      side,
+      status,
+      popups,
+      style: buildStyle(vars, classNames),
+      busy,
+      hints,
+      pages,
+      badges,
+      glow,
+      playback,
+      hoverCards,
+      settled,
+    };
   }
   const nextLines = sameArray(lines, prev.lines, sameRecord) ? prev.lines : lines;
   const nextTrails = sameArray(trails, prev.trails) ? prev.trails : trails;
@@ -253,9 +213,14 @@ export function aggregateContributions(
   const nextHoverCards = sameArray(hoverCards, prev.hoverCards, sameRecord) ? prev.hoverCards : hoverCards;
   const nextVars = sameRecord(vars, prev.style.vars) ? prev.style.vars : vars;
   const nextClassNames = sameArray(classNames, prev.style.classNames) ? prev.style.classNames : classNames;
-  const nextStyle = nextVars === prev.style.vars && nextClassNames === prev.style.classNames && tint === prev.style.tint
-    ? prev.style
-    : { vars: nextVars, classNames: nextClassNames, tint };
+  const nextStyle =
+    nextVars === prev.style.vars &&
+    nextClassNames === prev.style.classNames &&
+    tint === prev.style.tint &&
+    tintStrength === prev.style.tintStrength &&
+    tintSource === prev.style.tintSource
+      ? prev.style
+      : buildStyle(nextVars, nextClassNames);
   const next: IslandContributed = {
     lines: nextLines,
     trails: nextTrails,

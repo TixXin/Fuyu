@@ -1,11 +1,16 @@
 import type { CSSProperties } from "react";
+import { computeSafeIslandTint, type SafeIslandTintResult } from "../../features/plugin-kernel/islandSurfaceTint";
+import type { IslandContributedStyle } from "../../features/plugin-kernel/islandContributions";
 import { hexToRgba } from "../../lib/settings/settings";
+import { COLLAPSED_HEIGHT_PX } from "../../lib/settings/settingsLimits";
 import type { IslandSettings } from "../../lib/settings/types";
+import { islandMotionVariables } from "../../lib/theme/islandMotion";
 import { buildPanelFade } from "../../lib/theme/panelFade";
 import { accentVariables, inkVariables } from "../../lib/theme/themeMode";
 import { isLightIsland } from "../../utils/color";
 import type { IslandEdge } from "./api";
 import { drawnCornerShape } from "./islandOutline";
+import { COLLAPSED_ISLAND_HEIGHT } from "./layout";
 import type { IslandMode } from "./types";
 
 export function getIslandStageStyle(
@@ -77,3 +82,76 @@ export function getIslandStageStyle(
     ),
   }) as CSSProperties;
 }
+
+export function resolveSurfaceTint(
+  style: Pick<IslandContributedStyle, "tint" | "tintStrength" | "tintSource">,
+  look: Pick<IslandSettings, "islandBackgroundColor" | "opacity" | "appearanceMode">,
+  isLight: boolean,
+): SafeIslandTintResult | null {
+  if (!style.tint || style.tintSource !== "surface") return null;
+  return computeSafeIslandTint({
+    color: style.tint,
+    strength: style.tintStrength,
+    baseBackground: look.islandBackgroundColor,
+    opacity: look.opacity,
+    isLight,
+    appearanceMode: look.appearanceMode,
+  });
+}
+
+export function composeIslandStageStyle(params: {
+  look: IslandSettings;
+  settings: IslandSettings;
+  mode: IslandMode;
+  collapsedIslandWidth: number;
+  collapsedIslandHeight: number;
+  expandedIslandHeight: number;
+  expandedIslandWidth: number;
+  accent: string | null;
+  devicePixelRatio: number;
+  fadeEdge: IslandEdge | null;
+  reducedMotion: boolean;
+  fullTopStrip: boolean;
+  ringExtra: number;
+  islandOpacity: number;
+  popupDragHeight: number | null;
+  styleVars: Readonly<Record<string, string>>;
+  glassStyle: CSSProperties;
+  surfaceTint: SafeIslandTintResult | null;
+}): CSSProperties {
+  const {
+    look,
+    settings,
+    mode,
+    collapsedIslandWidth,
+    collapsedIslandHeight,
+    expandedIslandHeight,
+    expandedIslandWidth,
+    accent,
+    devicePixelRatio,
+    fadeEdge,
+    reducedMotion,
+    fullTopStrip,
+    ringExtra,
+    islandOpacity,
+    popupDragHeight,
+    styleVars,
+    glassStyle,
+    surfaceTint,
+  } = params;
+  return {
+    ...getIslandStageStyle(look, mode, collapsedIslandWidth, expandedIslandHeight, expandedIslandWidth, accent, devicePixelRatio, fadeEdge),
+    ...islandMotionVariables(settings.islandMotion, mode === "collapsed" ? "close" : "open", reducedMotion, settings.islandBounce, settings.islandMotionSpeed),
+    ...(collapsedIslandHeight !== COLLAPSED_ISLAND_HEIGHT ? { "--collapsed-island-height": `${collapsedIslandHeight}px` } : {}),
+    ...(fullTopStrip && mode === "collapsed" ? { "--island-top-fillet-size": 0 } : {}),
+    ...(ringExtra > 0 ? { "--island-notch-ring-extra": `${ringExtra}px` } : {}),
+    ...(islandOpacity < 1 ? { "--island-opacity": String(islandOpacity) } : {}),
+    ...(settings.islandMotion === "none" ? { "--island-opacity-duration": "0ms" } : {}),
+    ...(popupDragHeight !== null ? { "--notice-drag-height": `${popupDragHeight}px` } : {}),
+    ...styleVars,
+    ...glassStyle,
+    ...(surfaceTint ? surfaceTint.vars : {}),
+  } as CSSProperties;
+}
+
+export const COLLAPSED_HEIGHT_FALLBACK = COLLAPSED_HEIGHT_PX;

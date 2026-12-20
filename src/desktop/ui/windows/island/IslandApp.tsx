@@ -10,13 +10,12 @@ import { useIslandSettings } from "../../lib/settings/useIslandSettings";
 import { useMigrateLegacySwitches, useSettingsWithBuiltinSwitches } from "../../features/plugin-kernel/useLegacySwitches";
 import { IslandShell } from "./IslandShell";
 import { IslandTaskbarParts, type IslandShellBase } from "./IslandTaskbarParts";
-import { useTaskbarBarWidth, useTaskbarParts } from "./useTaskbarParts";
+import { useTaskbarBarWidth } from "./useTaskbarParts";
 import { taskbarBarMode, taskbarBarStays } from "./taskbarBar";
 import { useIslandWindow } from "./useIslandWindow";
 import { useNativeGlassSync } from "./useNativeGlassSync";
 import { getExpandedIslandHeight } from "./expandedHeight";
-import { getIslandStageStyle } from "./stageStyle";
-import { useDevicePixelRatio } from "./useDevicePixelRatio";
+import { useIslandAppearance } from "./useIslandAppearance";
 import { useGameMode } from "./useGameMode";
 import { useIslandKeyboard } from "./useIslandKeyboard";
 import { usePageArrowKeys } from "./usePageArrowKeys";
@@ -34,13 +33,8 @@ import { editGrowWidth, PANEL_EDIT_GROW, usePanelEditing } from "./custom-panels
 import { COLLAPSED_HEIGHT_PX } from "../../lib/settings/settingsLimits";
 import { COLLAPSED_ISLAND_HEIGHT, MIN_COLLAPSED_ISLAND_WIDTH, POPUP_ISLAND_WIDTH, grownCollapsedHeight, maxExpandedIslandHeight, panelIslandWidth } from "./layout";
 import { useResolvedTheme } from "../../lib/theme/useResolvedTheme";
-import { surfaceThemeColors } from "../../lib/theme/themeMode";
-import { islandMotionVariables } from "../../lib/theme/islandMotion";
-import { useReducedMotion } from "../../lib/theme/useReducedMotion";
 import { useIslandActivity } from "./useIslandActivity";
-import { useIslandGlass } from "./useIslandGlass";
 import { useIslandGlassStatus } from "./useIslandGlassStatus";
-import { useAccentColor } from "../../lib/theme/useAccentColor";
 import { useWindowSkin } from "../../lib/theme/useWindowSkin";
 import { useCollapsedGauges } from "./useCollapsedGauges";
 import { mergeIslandDecor, useIslandDecor } from "../../features/plugin-kernel/islandDecor";
@@ -59,7 +53,7 @@ import { notifyIslandManualTuck } from "../../features/plugin-kernel/islandSurfa
 import { IslandRunners } from "./IslandRunners";
 import { islandMarginY } from "./islandForm";
 import { useAutoIslandForm } from "./autoIslandForm";
-import { NOTCH_WING, hasNotchDrop, notchBarWidth, notchExpandedExtra, notchFittedWidth, notchLook, notchPanelWidth, useIslandNotch, useNotchDropSync, useNotchTextRow, useNotchWingNeed } from "./notch";
+import { NOTCH_WING, hasNotchDrop, notchBarWidth, notchExpandedExtra, notchFittedWidth, notchPanelWidth, useIslandNotch, useNotchDropSync, useNotchTextRow, useNotchWingNeed } from "./notch";
 import { anyNotchText } from "./notchText";
 import { useNotchTextModes } from "../../lib/settings/collapsedText";
 import "./IslandApp.css";
@@ -77,10 +71,6 @@ import { FUYU_PAGE_ID } from "../../lib/settings/customPanels";
 import { IslandResize } from "./resize/IslandResize";
 import { useIslandResize } from "./resize/useIslandResize";
 import { islandPageSize, widestPageWidth } from "./pageSize";
-import { useNotchRimView } from "./notch-rim/useNotchRimView";
-import { useNotchRingView } from "./notch-ring/useNotchRingView";
-import { ringLit } from "./notch-ring/ringPlan";
-import { notchRingExtra, notchRingLook } from "../../lib/settings/notchRingSettings";
 import { JellyfishStyleContext } from "../../components/jellyfish/jellyfishStyleContext";
 
 const openTranslator = () => {
@@ -203,35 +193,26 @@ export function IslandApp() {
     agentWaiting: contributedStatus?.state === "waiting",
   });
   const islandOpacity = effectiveIslandOpacity(settings, { mode, isTucked, isDimmed });
-  const look = useMemo(() => (mode !== "collapsed" ? surfaceThemeColors(settings, "panel") : notch ? notchLook(settings) : surfaceThemeColors(settings, "collapsed")), [mode, notch, settings]);
-  const accent = useAccentColor(settings);
-  const notchRim = useNotchRimView(settings, accent, game.quiet);
-  const notchRing = useNotchRingView(settings, accent, game.quiet, space.sweep);
-  const ringExtra = notch && !notch.simulated && mode === "collapsed" && !isTucked ? notchRingExtra(settings, ringLit(notchRingLook(settings, "Island"), contributedGlow), settings.collapsedScale) : 0;
-  const devicePixelRatio = useDevicePixelRatio();
-  const reducedMotion = useReducedMotion();
-  const { glass, glassStyle, layerState } = useIslandGlass({ settings, background: look.islandBackgroundColor, accent, cover: style.tint, mode, isTucked, quiet: game.quiet, reducedMotion });
-  const fadeEdge = onTaskbar.placed ? "bottom" : edge;
-  const taskbarParts = useTaskbarParts({
-    onTaskbar, settings, look, mode, docked: side === null && notch === null, accent, devicePixelRatio,
-    collapsedIslandWidth, expandedIslandHeight, expandedIslandWidth, edge: fadeEdge,
+  const { look, accent, notchRim, notchRing, ringExtra, taskbarParts, taskbarClear, lightStage, surfaceTint, glass, layerState, stageStyle } = useIslandAppearance({
+    settings,
+    mode,
+    notch,
+    side,
+    edge,
+    onTaskbar,
+    isTucked,
+    quiet: game.quiet,
+    spaceSweep: space.sweep,
+    contributedGlow,
+    style,
+    collapsedIslandWidth,
+    collapsedIslandHeight,
+    expandedIslandHeight,
+    expandedIslandWidth,
+    fullTopStrip,
+    islandOpacity,
+    popupDragHeight,
   });
-  const { taskbarClear, lightStage } = taskbarParts;
-  const stageStyle = useMemo(
-    () => ({
-      ...getIslandStageStyle(look, mode, collapsedIslandWidth, expandedIslandHeight, expandedIslandWidth, accent, devicePixelRatio, fadeEdge),
-      ...islandMotionVariables(settings.islandMotion, mode === "collapsed" ? "close" : "open", reducedMotion, settings.islandBounce, settings.islandMotionSpeed),
-      ...(collapsedIslandHeight !== COLLAPSED_ISLAND_HEIGHT ? { "--collapsed-island-height": `${collapsedIslandHeight}px` } : {}),
-      ...(fullTopStrip && mode === "collapsed" ? { "--island-top-fillet-size": 0 } : {}),
-      ...(ringExtra > 0 ? { "--island-notch-ring-extra": `${ringExtra}px` } : {}),
-      ...(islandOpacity < 1 ? { "--island-opacity": String(islandOpacity) } : {}),
-      ...(settings.islandMotion === "none" ? { "--island-opacity-duration": "0ms" } : {}),
-      ...(popupDragHeight !== null ? { "--notice-drag-height": `${popupDragHeight}px` } : {}),
-      ...style.vars,
-      ...glassStyle,
-    }),
-    [collapsedIslandWidth, collapsedIslandHeight, fullTopStrip, ringExtra, expandedIslandHeight, expandedIslandWidth, popupDragHeight, mode, look, accent, devicePixelRatio, fadeEdge, settings.islandMotion, settings.islandBounce, settings.islandMotionSpeed, reducedMotion, islandOpacity, style.vars, glassStyle],
-  );
 
   const openFromHoverPreview = useCallback(() => { openEnabledPage(homePage); markHoverOpen(); }, [homePage, markHoverOpen, openEnabledPage]);
   const hoverPreview = useIslandPreviewControl({
@@ -378,7 +359,11 @@ export function IslandApp() {
 
   return (
     <JellyfishStyleContext.Provider value={settings.jellyfishStyle}>
-      <main className={`stage stage--font-${settings.fontFamily}${lightStage ? " island-light" : ""}${taskbarClear ? " stage--taskbar-clear" : ""}${style.classNames.map((name) => ` ${name}`).join("")}`} style={stageStyle}>
+      <main
+        className={`stage stage--font-${settings.fontFamily}${lightStage ? " island-light" : ""}${taskbarClear ? " stage--taskbar-clear" : ""}${style.classNames.map((name) => ` ${name}`).join("")}`}
+        data-surface-tinted={surfaceTint ? "true" : undefined}
+        style={stageStyle}
+      >
         <IslandRunners mode={mode} barMode={barMode} page={page} isTucked={isTucked} quiet={game.quiet} barText={barText || notchText} setSettings={setSettings} openSettings={openSettingsWindow} takeClickFocus={takeIslandClickFocus} host={islandHost} demo={demo} background={look.islandBackgroundColor} accent={accent} settings={settings} features={features} openIslandPage={openIslandPage} setPage={setPage} isPeeking={navigation.isPeeking} minimizeToEdge={minimizeToEdge} openEnabledPage={openEnabledPage} collapseIsland={collapseIsland} tuckIsland={tuckIsland} revealIsland={revealIsland} />
         {taskbarParts.panelled ? (
           <IslandTaskbarParts shell={shell} mode={mode} parts={taskbarParts} lift={onTaskbar.lift}>

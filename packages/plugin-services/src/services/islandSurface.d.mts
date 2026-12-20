@@ -15,8 +15,8 @@ export type IslandSurfaceGlowLane = "active" | "elevated";
 /** Preset semantic tones allowed for the notch rim / ring glow and line segments. Arbitrary colors are not accepted. */
 export type IslandSurfaceGlowTone = "accent" | "success" | "warning" | "danger" | "info";
 
-/** Contribution kinds managed by `island.surface/v1`. */
-export type IslandSurfaceKind = "line" | "glow" | "progress" | "hoverCard" | "reveal" | "hold";
+/** Contribution kinds managed by `island.surface/v1`. Internal coordination kinds (`busy`, `hint`, `page`) are derived by Fuyu and are not exposed. */
+export type IslandSurfaceKind = "line" | "glow" | "progress" | "hoverCard" | "reveal" | "hold" | "trail" | "sideRow" | "badge" | "tint";
 
 /** Built-in icon glyphs available on hover preview card action buttons. */
 export type IslandSurfaceActionIcon = "play" | "pause" | "next" | "open";
@@ -251,6 +251,91 @@ export interface IslandSurfaceRevealResult {
   remainingQuota?: number;
 }
 
+export interface IslandSurfaceTrailInput {
+  /** Preset icon token (1-32 letters, digits or `-`) for the collapsed-bar trailing button. */
+  icon: string;
+  /** Accessible button label / tooltip (clamped to 24 characters). */
+  label: string;
+  /** Command id declared under `fuyu.commands` in `package.json`, executed on click. */
+  command: string;
+  /** Optional preset semantic tone (`accent`, `success`, `warning`, `danger`, `info`). */
+  tone?: IslandSurfaceGlowTone;
+  /** Optional time-to-live in milliseconds (`1000..3600000`). Omit to stay active until cleared or plugin stops. */
+  ttlMs?: number;
+}
+
+export interface IslandSurfaceTrailState {
+  icon: string;
+  label: string;
+  command: string;
+  tone?: IslandSurfaceGlowTone;
+  updatedAt: number;
+  expiresAt: number | null;
+}
+
+export interface IslandSurfaceSideRowInput {
+  /** Preset icon token (1-32 letters, digits or `-`) shown in the 28px-tall side-island row. */
+  icon: string;
+  /** Short text shown inside the 44px-wide side-island row (clamped to 12 characters). */
+  text: string;
+  /** Optional accessible label / tooltip (clamped to 40 characters). */
+  label?: string;
+  /** Optional command id declared under `fuyu.commands` in `package.json`; when omitted, clicking opens the plugin's own island page if present. */
+  command?: string;
+  /** Optional preset semantic tone (`accent`, `success`, `warning`, `danger`, `info`). */
+  tone?: IslandSurfaceGlowTone;
+  /** Optional time-to-live in milliseconds (`1000..3600000`). Omit to stay active until cleared or plugin stops. */
+  ttlMs?: number;
+}
+
+export interface IslandSurfaceSideRowState {
+  icon: string;
+  text: string;
+  label?: string;
+  command?: string;
+  tone?: IslandSurfaceGlowTone;
+  updatedAt: number;
+  expiresAt: number | null;
+}
+
+export interface IslandSurfaceBadgeInput {
+  /** Id of an `island.page/v1` page owned by the calling plugin. Built-in pages (e.g. `settings`, `todo`) and other plugins' pages are rejected with `forbidden`. */
+  page: string;
+  /** Optional short badge text or count (clamped to 6 characters). Omit to show a dot indicator. */
+  text?: string;
+  /** Optional accessible label / tooltip (clamped to 40 characters). */
+  label?: string;
+  /** Optional preset semantic tone (`accent`, `success`, `warning`, `danger`, `info`). */
+  tone?: IslandSurfaceGlowTone;
+  /** Optional time-to-live in milliseconds (`1000..3600000`). Omit to stay active until cleared or plugin stops. */
+  ttlMs?: number;
+}
+
+export interface IslandSurfaceBadgeState {
+  page: string;
+  text?: string;
+  label?: string;
+  tone?: IslandSurfaceGlowTone;
+  updatedAt: number;
+  expiresAt: number | null;
+}
+
+export interface IslandSurfaceTintInput {
+  /** Single hex tint color (`#RGB` or `#RRGGBB`). Fuyu computes and enforces readable text and control contrast across light, dark, and liquid-glass themes; arbitrary CSS classes or variables are forbidden. */
+  color: string;
+  /** Optional tint strength in `0..1` (default `0.24`, further clamped by Fuyu to preserve contrast). */
+  strength?: number;
+  /** Optional time-to-live in milliseconds (`1000..3600000`). Omit to stay active until cleared or plugin stops. */
+  ttlMs?: number;
+}
+
+export interface IslandSurfaceTintState {
+  color: string;
+  strength: number;
+  updatedAt: number;
+  expiresAt: number | null;
+}
+
 export interface IslandSurfaceClearInput {
   /** Kinds to clear; omit to clear every contribution owned by the calling plugin. */
   kinds?: readonly IslandSurfaceKind[];
@@ -264,6 +349,10 @@ export interface IslandSurfacePluginState {
   hoverCard: IslandSurfaceHoverCardState | null;
   reveal: IslandSurfaceRevealState | null;
   hold: IslandSurfaceHoldState | null;
+  trail?: IslandSurfaceTrailState | null;
+  sideRow?: IslandSurfaceSideRowState | null;
+  badge?: IslandSurfaceBadgeState | null;
+  tint?: IslandSurfaceTintState | null;
   demotion: IslandSurfaceDemotion | null;
 }
 
@@ -293,6 +382,8 @@ export interface IslandSurfacePolicyInput {
   idleTucked?: boolean;
   /** Set by Fuyu's island window: the configured idle-tuck duration in milliseconds, used to decide when a hold run restarts. */
   idleTuckMs?: number;
+  /** Set by Fuyu's island window: map of plugin id to owned `island.page/v1` page ids for `setBadge` authorization. */
+  ownedPages?: Readonly<Record<string, readonly string[]>>;
 }
 
 export interface IslandSurfaceFeedbackInput {
@@ -332,6 +423,41 @@ export type IslandSurfaceMethods = {
   setHold(params?: IslandSurfaceHoldInput): IslandSurfaceHoldResult;
   /** Requests a rate-limited, quota-governed, user-controlled reveal / brief hold of a tucked island. */
   requestReveal(params?: IslandSurfaceRevealInput): IslandSurfaceRevealResult;
+  /** Sets a single collapsed-bar trailing icon button bound to a declared `fuyu.commands` command. */
+  setTrail(params: IslandSurfaceTrailInput): {
+    accepted: true;
+    icon: string;
+    label: string;
+    command: string;
+    tone?: IslandSurfaceGlowTone;
+    expiresAt: number | null;
+  };
+  /** Sets a fixed-height (28px) side-island row with an icon, short text, and optional declared command. */
+  setSideRow(params: IslandSurfaceSideRowInput): {
+    accepted: true;
+    icon: string;
+    text: string;
+    label?: string;
+    command?: string;
+    tone?: IslandSurfaceGlowTone;
+    expiresAt: number | null;
+  };
+  /** Marks one of the calling plugin's own `island.page/v1` header tabs with a dot or short badge. */
+  setBadge(params: IslandSurfaceBadgeInput): {
+    accepted: true;
+    page: string;
+    text?: string;
+    label?: string;
+    tone?: IslandSurfaceGlowTone;
+    expiresAt: number | null;
+  };
+  /** Applies a single-color tint to the island shell with automatic contrast enforcement (arbitrary CSS classes/variables are rejected). */
+  setTint(params: IslandSurfaceTintInput): {
+    accepted: true;
+    color: string;
+    strength: number;
+    expiresAt: number | null;
+  };
   /** Clears all or specific surface contributions belonging to the calling plugin. */
   clear(params?: IslandSurfaceClearInput): { cleared: true };
   /** Returns the calling plugin's own active surface contributions (Fuyu's own windows receive all plugins and global DND state). */

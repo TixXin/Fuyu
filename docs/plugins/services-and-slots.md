@@ -917,7 +917,7 @@ export function apply(ctx) {
 
 ## 十三、受控岛体贡献（`island.surface/v1`）
 
-宿主侧声明式服务（0.3.18-beta.1 起，E125.10 升级四车道与防霸屏护栏）：纯 JSON 驱动灵动岛的收起条主行、刘海边缘呼吸灯、进度环、悬浮预览卡、进行中防收起与受控贴边探出，兼容 Tauri 与未来原生壳层，由浮屿统一排版、车道仲裁与防霸屏治理。
+宿主侧声明式服务（0.3.18-beta.1 起，E125.10 升级四车道与防霸屏护栏，E125.11 补齐行尾按钮、侧栏行、页角标与对比度染色）：纯 JSON 驱动灵动岛的收起条主行、行尾图标按钮、侧栏行、自有页角标、对比度受控单色染色、刘海边缘呼吸灯、进度环、悬浮预览卡、进行中防收起与受控贴边探出，兼容 Tauri 与未来原生壳层，由浮屿统一排版、车道仲裁与防霸屏治理。内部协调贡献（`busy`、`hint`、`page`）不对插件公开，由浮屿从公开贡献自动推导。
 
 1. `package.json` 的 `fuyu.inject` 写入 `"island.surface/v1"`（兼容老版本时写进 `optional`）。若需使用高优先车道（`lane: "elevated"`、`drop`、`always`）或强制探出（`requestReveal({ force: true })`），须在 `fuyu.permissions` 显式声明 `"island:surface-elevated"` 或 `"island:surface-force-reveal"`（市场审核标黄，且默认关闭，需用户在插件详情页手动打开）。
 2. **四车道仲裁**（同车道内新者优先）：
@@ -939,7 +939,11 @@ export function apply(ctx) {
 | `setHoverCard({ title, subtitle?, badge?, category?, cover?, chips?, urgent?, action?, secondaryAction?, ttlMs? })` | 悬浮预览卡，支持经授权的图片 `cover`（光栅 base64 `data:image/*`、本插件静态资源或 `fuyu.network` 内 `https://` 地址）；`category` 仅接受 `"plugin"` 或 `"plugin:<slug>"`（禁止冒用内置 `agent`/`music`/`unread` 等类别）；`urgent: true` 需 `island:surface-elevated` 权限加用户开关且带 30 秒默认 TTL，未声明权限时不报错，卡片照常显示但不加急（返回 `urgent: false`、`reason: "permission-undeclared"`），仅在插件卡间排序、绝不挤掉内置卡或改变展开默认页 |
 | `setHold({ reason?, ttlMs? })` | 独立「进行中」防收起状态：仅在岛已可见时暂停空闲贴边、绝不把已贴边的岛拉出来；单次默认 60 秒、累计保持最长 5 分钟（`clear` / 重开不清零），岛空闲贴边一次或间隔达到空闲贴边时长才重新计时，段间至少隔 30 秒，新阶段扣注意力额度，受勿扰、自动降档与插件页「进行中保持不收起」开关控制 |
 | `requestReveal({ reason?, holdMs?, force? })` | 受控贴边探出：30 秒冷静期（跨重启保留）、10 分钟 3 次注意力额度、`holdMs` 上限 10 秒，受用户开关与主体勿扰控制；`force: true` 须 `island:surface-force-reveal` 且用户打开「强制探出」（未开直接返回 `disabled` 不回退普通探出，打开后可绕过本插件普通探出开关与岛的 `revealOnMessage`，但仍受勿扰/冷却/额度约束） |
-| `clear({ kinds? })` | 清除全部或指定种类的贡献（含 `hold`）；插件停用/卸载时自动清空（不重置冷却、注意力额度与降档状态） |
+| `setTrail({ icon, label, command, tone?, ttlMs? })` | 收起条行尾单个预设图标按钮（限 24 字无障碍标签），`command` 必须已在 `fuyu.commands` 声明；可选语义色 `tone` 与到期时间 `ttlMs`（缺省常驻，插件停用自动清空） |
+| `setSideRow({ icon, text, label?, command?, tone?, ttlMs? })` | 侧边竖向岛常驻行（图标 + 短文字限 12 字，固定高度 28px、宽 44px 内截断不溢出）；`command` 须已在 `fuyu.commands` 声明（省略时点击打开插件自己的岛页） |
+| `setBadge({ page, text?, label?, tone?, ttlMs? })` | 展开态页头标签角标（圆点或 ≤6 字短文本）；仅允许标记本插件自己在 `island.page/v1` 注册的页面，未声明 `island.page/v1`、标记内置页（如 `settings` / `todo`）或他人页面均返回 `forbidden` |
+| `setTint({ color, strength?, ttlMs? })` | 单色岛体染色（仅接受严格 `#RGB` / `#RRGGBB` 色值与 `0..1` 强度，严禁传入 `className` / `vars` / `style` 等原始 CSS 字段，否则返回 `forbidden`）；主体按明暗主题与液态玻璃模式自动校正并强制保证主/次级文字与图标 WCAG 对比度，且不翻转主题明暗 |
+| `clear({ kinds? })` | 清除全部或指定种类的贡献（含 `hold`、`trail`、`sideRow`、`badge`、`tint`）；插件停用/卸载时自动清空（不重置冷却、注意力额度与降档状态） |
 | `snapshot()` + 事件 `changed` | 插件调用 `snapshot()` 仅返回自身条目与降档状态，不暴露其他插件或全局勿扰态（浮屿窗口获取全量快照；宿主按插件 ≥250 ms 防抖合并推送） |
 
 - 手动未信任的受限插件不可调用（返回 `forbidden` / `restricted`）；每插件 10 秒最多 30 次写入。
