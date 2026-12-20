@@ -67,13 +67,9 @@ pub fn require_trusted_import_window(label: &str) -> Result<(), UserError> {
     }
 }
 
-pub fn require_settings_window(label: &str) -> Result<(), UserError> {
-    require_trusted_import_window(label)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{guide_from, map_import_error, require_settings_window};
+    use super::{guide_from, map_import_error, require_trusted_import_window};
     use plugin_base::{official_download, ImportError};
     use std::path::PathBuf;
 
@@ -115,10 +111,10 @@ mod tests {
 
     #[test]
     fn allows_settings_and_onboarding_windows_to_import_node_and_rejects_others() {
-        assert!(require_settings_window("settings").is_ok());
-        assert!(require_settings_window("onboarding").is_ok());
+        assert!(require_trusted_import_window("settings").is_ok());
+        assert!(require_trusted_import_window("onboarding").is_ok());
         for rejected in ["plugin-window-1", "main", "", "Settings", "Onboarding", "onboarding-extra", "island"] {
-            assert!(require_settings_window(rejected).is_err(), "expected {rejected} to be rejected");
+            assert!(require_trusted_import_window(rejected).is_err(), "expected {rejected} to be rejected");
         }
     }
 }

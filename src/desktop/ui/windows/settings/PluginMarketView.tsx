@@ -104,7 +104,7 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
     setPackageError(null);
     offerFileRef.current(inspected, base64, fileName);
   }, []);
-  usePluginMarketPackage(host === "open", openedPackage, onConsumePackage, offerPackage, setPackageError);
+  usePluginMarketPackage(host === "open" && !flow.hasPending, openedPackage, onConsumePackage, offerPackage, setPackageError);
   useEffect(() => {
     if (host !== "open" || !snapshot || !requestedInstall) return;
     onConsumeInstall?.(requestedInstall);

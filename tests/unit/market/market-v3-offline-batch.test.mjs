@@ -141,6 +141,16 @@ test("offline inspectPackages and installFiles verify signatures, reject blocked
     await assert.rejects(
       () => service.installFiles({
         enableManual: true,
+        files: [{ fileName: "base.fuyu", base64: basePkg.zip.toString("base64") }],
+      }),
+      { code: "manual-disabled" },
+    );
+    assert.equal((await service.catalog()).manualAllowed, false);
+
+    await service.setManualAllowed({ allowed: true });
+
+    await assert.rejects(
+      () => service.installFiles({
         files: [
           { fileName: "base.fuyu", base64: basePkg.zip.toString("base64") },
           { fileName: "fake.fuyu", base64: unsignedOfficial.zip.toString("base64") },
@@ -152,7 +162,6 @@ test("offline inspectPackages and installFiles verify signatures, reject blocked
 
     await assert.rejects(
       () => service.installFiles({
-        enableManual: true,
         files: [{ fileName: "orphan.fuyu", base64: orphanPkg.zip.toString("base64") }],
       }),
       (err) => err.code === "missing-dependency" && Array.isArray(err.data?.missingDependencies) && err.data.missingDependencies[0].dependency === "@fuyu/not-here",
@@ -160,7 +169,7 @@ test("offline inspectPackages and installFiles verify signatures, reject blocked
     assert.equal(existsSync(join(pluginsDir, "packages", "@someone", "orphan")), false);
 
     const installed = await service.installFiles({
-      enableManual: true,
+      trusted: true,
       files: [
         { fileName: "child.fuyu", base64: childPkg.zip.toString("base64"), expectedSha256: childPkg.sha256 },
         { fileName: "base.fuyu", base64: basePkg.zip.toString("base64"), expectedSha256: basePkg.sha256 },
@@ -173,6 +182,14 @@ test("offline inspectPackages and installFiles verify signatures, reject blocked
     assert.equal(yml.get("@fuyu/base-demo")?.official, true);
     assert.equal(yml.get("@fuyu/base-demo")?.verified, true);
     assert.equal(yml.get("@someone/child")?.source, "manual");
+    assert.equal(yml.get("@someone/child")?.trusted, false);
+
+    const trustedPkg = makePluginZip({ name: "@someone/explicit-trust", version: "1.0.0" });
+    await service.installFiles({
+      files: [{ fileName: "trusted.fuyu", base64: trustedPkg.zip.toString("base64"), trusted: true }],
+    });
+    const ymlAfterTrust = readYmlEntries(join(pluginsDir, "plugins.yml"));
+    assert.equal(ymlAfterTrust.get("@someone/explicit-trust")?.trusted, true);
 
     const withMissing = await service.installFiles({
       allowMissingDependencies: true,
@@ -185,7 +202,85 @@ test("offline inspectPackages and installFiles verify signatures, reject blocked
   }
 });
 
-test("market/v1 allows onboarding and settings windows to call installFiles while blocking untrusted windows, plugins, and settings-only methods from onboarding", async () => {
+test("allowPartial transitively excludes dependents of excluded packages and reports cycles and duplicates in failed", async () => {
+  const root = mkdtempSync(join(tmpdir(), "fuyu-offline-partial-"));
+  const marketKey = generateSigningKey();
+  try {
+    const { pluginsDir, service } = createOfflineService(root, marketKey);
+    await service.setManualAllowed({ allowed: true });
+
+    const healthy = makeSignedOfficialZip(marketKey, { name: "@fuyu/healthy", version: "1.0.0" });
+    const healthyDup = makeSignedOfficialZip(marketKey, { name: "@fuyu/healthy", version: "1.1.0" });
+    const depB = makePluginZip({ name: "@someone/dep-b", version: "1.0.0", requires: { "@fuyu/missing-a": "^1.0.0" } });
+    const depC = makePluginZip({ name: "@someone/dep-c", version: "1.0.0", requires: { "@someone/dep-b": "^1.0.0" } });
+    const depD = makePluginZip({ name: "@someone/dep-d", version: "1.0.0", requires: { "@someone/dep-c": "^1.0.0" } });
+    const cyc1 = makePluginZip({ name: "@someone/cyc-1", version: "1.0.0", requires: { "@someone/cyc-2": "^1.0.0" } });
+    const cyc2 = makePluginZip({ name: "@someone/cyc-2", version: "1.0.0", requires: { "@someone/cyc-1": "^1.0.0" } });
+    const needsCyc = makePluginZip({ name: "@someone/needs-cyc", version: "1.0.0", requires: { "@someone/cyc-1": "^1.0.0" } });
+
+    const files = [
+      { fileName: "dep-d.fuyu", base64: depD.zip.toString("base64") },
+      { fileName: "dep-c.fuyu", base64: depC.zip.toString("base64") },
+      { fileName: "dep-b.fuyu", base64: depB.zip.toString("base64") },
+      { fileName: "healthy.fuyu", base64: healthy.zip.toString("base64") },
+      { fileName: "healthy-dup.fuyu", base64: healthyDup.zip.toString("base64") },
+      { fileName: "cyc-1.fuyu", base64: cyc1.zip.toString("base64") },
+      { fileName: "cyc-2.fuyu", base64: cyc2.zip.toString("base64") },
+      { fileName: "needs-cyc.fuyu", base64: needsCyc.zip.toString("base64") },
+    ];
+
+    const res = await service.installFiles({ allowPartial: true, files });
+
+    assert.deepEqual(res.installed.map((item) => item.id), ["@fuyu/healthy"]);
+    assert.equal(res.installed.length + res.failed.length, files.length);
+
+    for (const id of ["@someone/dep-b", "@someone/dep-c", "@someone/dep-d"]) {
+      assert.equal(existsSync(join(pluginsDir, "packages", "@someone", id.split("/")[1])), false, `${id} must not be installed`);
+      const failure = res.failed.find((item) => item.id === id);
+      assert.equal(failure?.code, "missing-dependency", `expected missing-dependency for ${id}`);
+    }
+    assert.match(res.failed.find((item) => item.id === "@someone/dep-c")?.message ?? "", /@someone\/dep-b/);
+    assert.match(res.failed.find((item) => item.id === "@someone/dep-d")?.message ?? "", /@someone\/dep-c/);
+
+    const dupFailure = res.failed.find((item) => item.fileName === "healthy-dup.fuyu");
+    assert.equal(dupFailure?.code, "duplicate-plugin");
+    assert.equal(dupFailure?.id, "@fuyu/healthy");
+
+    for (const id of ["@someone/cyc-1", "@someone/cyc-2", "@someone/needs-cyc"]) {
+      assert.equal(existsSync(join(pluginsDir, "packages", "@someone", id.split("/")[1])), false, `${id} must not be installed`);
+      const failure = res.failed.find((item) => item.id === id);
+      assert.equal(failure?.code, "circular-dependency", `expected circular-dependency for ${id}`);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("inspectPackages and installFiles enforce per-package 20 MB and batch 100 MB size limits", async () => {
+  const root = mkdtempSync(join(tmpdir(), "fuyu-offline-limits-"));
+  const marketKey = generateSigningKey();
+  try {
+    const { service } = createOfflineService(root, marketKey);
+    const overSingle = "A".repeat(28 * 1024 * 1024);
+    const singleRes = await service.inspectPackages({
+      files: [{ fileName: "huge.fuyu", base64: overSingle }],
+    });
+    assert.equal(singleRes.items[0].ok, false);
+    assert.equal(singleRes.items[0].code, "package-too-large");
+
+    const bigValidChunk = "A".repeat(24 * 1024 * 1024);
+    await assert.rejects(
+      () => service.inspectPackages({
+        files: Array.from({ length: 6 }, (_, i) => ({ fileName: `part-${i}.fuyu`, base64: bigValidChunk })),
+      }),
+      { code: "batch-too-large" },
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("market/v1 allows onboarding and settings windows to call inspectPackages and installFiles while blocking untrusted windows, plugins, and settings-only methods from onboarding", async () => {
   const root = mkdtempSync(join(tmpdir(), "fuyu-onboarding-offline-"));
   const builtinsDir = mkdtempSync(join(tmpdir(), "fuyu-onboarding-builtins-"));
   let host = null;
@@ -208,11 +303,13 @@ test("market/v1 allows onboarding and settings windows to call installFiles whil
     const fromPlugin = (plugin, method, params) => host.serviceHub.invoke(marketV1.name, method, params, { plugin });
 
     const pkg = makePluginZip({ name: "@localdev/offline-one", version: "1.0.0" });
-    const payload = { files: [{ fileName: "one.fuyu", base64: pkg.zip.toString("base64") }], enableManual: true };
+    const payload = { files: [{ fileName: "one.fuyu", base64: pkg.zip.toString("base64") }] };
 
     for (const badWindow of ["island", "plugin-window", "", "Settings", "Onboarding", "main"]) {
-      await assert.rejects(fromWindow(badWindow, "installFiles", payload), { code: "forbidden" }, badWindow);
+      await assert.rejects(fromWindow(badWindow, "inspectPackages", payload), { code: "forbidden" }, `inspect ${badWindow}`);
+      await assert.rejects(fromWindow(badWindow, "installFiles", payload), { code: "forbidden" }, `install ${badWindow}`);
     }
+    await assert.rejects(fromPlugin("@evil/thief", "inspectPackages", payload), { code: "forbidden" });
     await assert.rejects(fromPlugin("@evil/thief", "installFiles", payload), { code: "forbidden" });
     await assert.rejects(fromWindow("onboarding", "uninstall", { id: "@localdev/offline-one" }), { code: "forbidden" });
     await assert.rejects(fromWindow("onboarding", "addSource", { name: "x" }), { code: "forbidden" });
@@ -221,6 +318,10 @@ test("market/v1 allows onboarding and settings windows to call installFiles whil
     assert.equal(preview.items[0].ok, true, preview.items[0].message);
     assert.equal(preview.items[0].id, "@localdev/offline-one");
 
+    await assert.rejects(fromWindow("onboarding", "installFiles", { ...payload, enableManual: true }), { code: "manual-disabled" });
+    assert.equal((await fromWindow("settings", "catalog", {})).manualAllowed, false);
+
+    await fromWindow("settings", "setManualAllowed", { allowed: true });
     const installed = await fromWindow("onboarding", "installFiles", payload);
     assert.equal(installed.installed[0].id, "@localdev/offline-one");
     assert.ok(existsSync(join(root, "packages", "@localdev", "offline-one", "package.json")));

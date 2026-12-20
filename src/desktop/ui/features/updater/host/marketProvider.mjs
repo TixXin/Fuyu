@@ -7,7 +7,7 @@ export const SETTINGS_WINDOW = "settings";
 export const ONBOARDING_WINDOW = "onboarding";
 export const OFFLINE_IMPORT_WINDOWS = Object.freeze([SETTINGS_WINDOW, ONBOARDING_WINDOW]);
 export const SETTINGS_ONLY_METHODS = Object.freeze(["refresh", "installMarket", "installBundle", "installFile", "setManualAllowed", "setEnabled", "uninstall", "dismissAutoUpdated", "setBeta", "errorReports", "setErrorReports", "exportErrorReports", "clearErrorReports", "installAction", "uninstallAction", "tryPackage", "inspectSource", "addSource", "removeSource", "refreshSource"]);
-export const OFFLINE_IMPORT_METHODS = Object.freeze(["installFiles"]);
+export const OFFLINE_IMPORT_METHODS = Object.freeze(["inspectPackages", "installFiles"]);
 
 function describeCaller(caller) {
   return typeof caller?.plugin === "string"
@@ -60,7 +60,6 @@ export function provideMarketService(ctx, options = {}) {
     details: (params) => service.details(params),
     media: (params) => service.media(params),
     inspectPackage: (params) => service.inspectPackage(params),
-    inspectPackages: (params) => service.inspectPackages(params),
     actionDetails: (params) => service.actionDetails(params),
     ...Object.fromEntries(SETTINGS_ONLY_METHODS.map((method) => [method, (params, caller) => {
       assertSettingsWindow(method, caller);

@@ -15,9 +15,10 @@ use sha2::{Digest, Sha256};
 use zip::write::SimpleFileOptions;
 
 use super::{
-    import_node_archive, installed_node, parse_archive_identity, parse_content_range_start,
-    prepare_node, runtime_dir, should_retry_range, ArchiveKind, DownloadError, FailureCause,
-    ImportError, NodeArchive, NodeDownload, MARKER,
+    import_node_archive, installed_node, is_too_slow, parse_archive_identity,
+    parse_content_range_start, prepare_node, runtime_dir, should_retry_range, ArchiveKind,
+    DownloadError, FailureCause, ImportError, NodeArchive, NodeDownload, MARKER,
+    MIN_DOWNLOAD_BYTES_PER_SEC,
 };
 use crate::node::NodeVersion;
 
@@ -269,6 +270,26 @@ fn parses_content_range_and_decides_range_retry() {
     assert!(!should_retry_range(200, Some(200), 0));
     assert!(!should_retry_range(100, Some(200), 1));
     assert!(should_retry_range(100, None, 0));
+}
+
+#[test]
+fn detects_trickling_downloads_only_after_grace_window() {
+    let grace = Duration::from_secs(20);
+    assert!(!is_too_slow(1, Duration::from_secs(19), MIN_DOWNLOAD_BYTES_PER_SEC, grace));
+    assert!(is_too_slow(100, Duration::from_secs(20), MIN_DOWNLOAD_BYTES_PER_SEC, grace));
+    assert!(is_too_slow(
+        MIN_DOWNLOAD_BYTES_PER_SEC * 20 - 1,
+        Duration::from_secs(20),
+        MIN_DOWNLOAD_BYTES_PER_SEC,
+        grace
+    ));
+    assert!(!is_too_slow(
+        MIN_DOWNLOAD_BYTES_PER_SEC * 20,
+        Duration::from_secs(20),
+        MIN_DOWNLOAD_BYTES_PER_SEC,
+        grace
+    ));
+    assert!(!is_too_slow(0, Duration::from_secs(60), 0, grace));
 }
 
 #[test]

@@ -6,7 +6,10 @@ use std::{
 };
 
 use base64::{engine::general_purpose::STANDARD, Engine};
+use fuyu_base::user_error::UserError;
 use serde::Serialize;
+
+use super::node_import::require_trusted_import_window;
 
 pub const PLUGIN_PACKAGE_OPEN_EVENT: &str = "plugin-package-open";
 pub const MAX_PACKAGE_BYTES: u64 = 20 * 1024 * 1024;
@@ -32,8 +35,8 @@ pub fn validate_package_file(path: &Path) -> Option<PathBuf> {
     if !has_fuyu_extension(path) {
         return None;
     }
-    let metadata = std::fs::metadata(path).ok()?;
-    if !metadata.is_file() || metadata.len() > MAX_PACKAGE_BYTES {
+    let metadata = std::fs::symlink_metadata(path).ok()?;
+    if metadata.file_type().is_symlink() || !metadata.file_type().is_file() || metadata.len() > MAX_PACKAGE_BYTES {
         return None;
     }
     Some(path.to_path_buf())
@@ -152,17 +155,22 @@ pub fn store_pending_path(path: PathBuf) {
 }
 
 pub fn take_pending_path() -> Option<PathBuf> {
-    let mut queue = PENDING_PACKAGES.lock().unwrap_or_else(PoisonError::into_inner);
-    if queue.is_empty() {
-        None
-    } else {
-        Some(queue.remove(0))
-    }
+    take_pending_paths().into_iter().next()
 }
 
 pub fn take_pending_paths() -> Vec<PathBuf> {
     let mut queue = PENDING_PACKAGES.lock().unwrap_or_else(PoisonError::into_inner);
     std::mem::take(&mut *queue)
+}
+
+pub fn take_pending_path_for_window(label: &str) -> Result<Option<PathBuf>, UserError> {
+    require_trusted_import_window(label)?;
+    Ok(take_pending_path())
+}
+
+pub fn take_pending_paths_for_window(label: &str) -> Result<Vec<PathBuf>, UserError> {
+    require_trusted_import_window(label)?;
+    Ok(take_pending_paths())
 }
 
 pub fn encode_base64(bytes: &[u8]) -> String {
@@ -172,6 +180,14 @@ pub fn encode_base64(bytes: &[u8]) -> String {
 fn read_package_bytes(path: &Path) -> Result<(String, Vec<u8>), String> {
     if !has_fuyu_extension(path) {
         return Err("Only .fuyu plugin packages can be opened.".to_string());
+    }
+    let link_metadata = std::fs::symlink_metadata(path)
+        .map_err(|error| format!("Could not inspect plugin package {}: {error}", path.display()))?;
+    if link_metadata.file_type().is_symlink() {
+        return Err("Plugin package path cannot be a symbolic link.".to_string());
+    }
+    if !link_metadata.file_type().is_file() {
+        return Err("Plugin package path is not a regular file.".to_string());
     }
     let file = std::fs::File::open(path)
         .map_err(|error| format!("Could not open plugin package {}: {error}", path.display()))?;

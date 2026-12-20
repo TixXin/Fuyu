@@ -401,8 +401,22 @@ pub fn parse_content_range_start(value: &str) -> Option<u64> {
     start.trim().parse::<u64>().ok()
 }
 
+pub const MIN_DOWNLOAD_BYTES_PER_SEC: u64 = 16 * 1024;
+
 pub fn should_retry_range(downloaded: u64, total: Option<u64>, retries_used: u8) -> bool {
     downloaded > 0 && retries_used < 1 && total.is_none_or(|expected| downloaded < expected)
+}
+
+pub fn is_too_slow(downloaded: u64, elapsed: Duration, min_bytes_per_sec: u64, grace: Duration) -> bool {
+    if min_bytes_per_sec == 0 || elapsed < grace {
+        return false;
+    }
+    let elapsed_ms = elapsed.as_millis();
+    if elapsed_ms == 0 {
+        return false;
+    }
+    let expected_min = (u128::from(min_bytes_per_sec) * elapsed_ms) / 1000;
+    u128::from(downloaded) < expected_min
 }
 
 enum StreamEvent {
@@ -473,6 +487,7 @@ fn fetch(client: &reqwest::blocking::Client, url: &str, archive: &Path, download
     let mut expected_total: Option<u64> = None;
     let mut retries_used = 0u8;
     let idle_timeout = download.read_timeout;
+    let started_at = Instant::now();
 
     loop {
         let resuming = downloaded > 0;
@@ -519,6 +534,11 @@ fn fetch(client: &reqwest::blocking::Client, url: &str, archive: &Path, download
                     hasher.update(&chunk);
                     file.write_all(&chunk).map_err(|error| Fetch::Disk(error.to_string()))?;
                     progress(Progress { url, downloaded, total: expected_total });
+                    if is_too_slow(downloaded, started_at.elapsed(), MIN_DOWNLOAD_BYTES_PER_SEC, idle_timeout) {
+                        return Err(Fetch::Source(format!(
+                            "download speed fell below {MIN_DOWNLOAD_BYTES_PER_SEC} B/s after {downloaded} bytes"
+                        )));
+                    }
                 }
                 Ok(StreamEvent::End) => break,
                 Ok(StreamEvent::Error(reason)) => {

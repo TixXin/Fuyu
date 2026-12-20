@@ -103,6 +103,11 @@ mockIPC((command, payload) => {
     ipc.pendingPackage = null;
     return taken;
   }
+  if (command === "take_pending_plugin_packages") {
+    const taken = ipc.pendingPackage ? [ipc.pendingPackage] : [];
+    ipc.pendingPackage = null;
+    return taken;
+  }
   if (command === "take_pending_market_install") {
     const taken = ipc.pendingMarketInstall;
     ipc.pendingMarketInstall = null;

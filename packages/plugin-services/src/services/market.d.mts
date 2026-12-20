@@ -458,7 +458,7 @@ export type MarketMethods = {
   installMarket(params: { name: string; version?: string; source?: string; trusted?: boolean }): MarketInstallResult;
   installBundle(params: { id: string }): MarketBundleInstallResult;
   installFile(params: { base64: string; expectedSha256?: string; trusted?: boolean }): MarketInstallResult;
-  installFiles(params: { files: MarketOfflinePackageInput[]; trusted?: boolean; allowMissingDependencies?: boolean; allowPartial?: boolean; enableManual?: boolean }): MarketBatchInstallResult;
+  installFiles(params: { files: MarketOfflinePackageInput[]; allowMissingDependencies?: boolean; allowPartial?: boolean }): MarketBatchInstallResult;
   setManualAllowed(params: { allowed: boolean }): { manualAllowed: boolean };
   setEnabled(params: { id: string; enabled: boolean }): { id: string; enabled: boolean };
   uninstall(params: { id: string; removeData?: boolean }): { id: string; removed: true };

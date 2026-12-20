@@ -7,8 +7,8 @@ pub(crate) use fuyu_kernel::plugin_kernel::package_open::{
     find_all_in_args, PendingPluginPackage, PLUGIN_PACKAGE_OPEN_EVENT,
 };
 use fuyu_kernel::plugin_kernel::package_open::{
-    enqueue_pending_paths, read_package_file, read_package_files, take_pending_path,
-    take_pending_paths,
+    enqueue_pending_paths, read_package_file, read_package_files, take_pending_path_for_window,
+    take_pending_paths_for_window,
 };
 use tauri::{AppHandle, Emitter, WebviewWindow};
 
@@ -59,25 +59,33 @@ pub(crate) fn open_many(app: &AppHandle, paths: Vec<PathBuf>, cold_start: bool) 
 }
 
 #[tauri::command]
-pub(crate) async fn take_pending_plugin_package() -> Result<Option<PendingPluginPackage>, String> {
-    let Some(path) = take_pending_path() else {
+pub(crate) async fn take_pending_plugin_package(
+    window: WebviewWindow,
+) -> Result<Option<PendingPluginPackage>, UserError> {
+    let Some(path) = take_pending_path_for_window(window.label())? else {
         return Ok(None);
     };
-    tauri::async_runtime::spawn_blocking(move || read_package_file(&path))
-        .await
-        .map_err(|error| error.to_string())?
-        .map(Some)
+    tauri::async_runtime::spawn_blocking(move || {
+        read_package_file(&path).map_err(|reason| UserError::new("internal", reason))
+    })
+    .await
+    .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
+    .map(Some)
 }
 
 #[tauri::command]
-pub(crate) async fn take_pending_plugin_packages() -> Result<Vec<PendingPluginPackage>, String> {
-    let paths = take_pending_paths();
+pub(crate) async fn take_pending_plugin_packages(
+    window: WebviewWindow,
+) -> Result<Vec<PendingPluginPackage>, UserError> {
+    let paths = take_pending_paths_for_window(window.label())?;
     if paths.is_empty() {
         return Ok(Vec::new());
     }
-    tauri::async_runtime::spawn_blocking(move || read_package_files(&paths))
-        .await
-        .map_err(|error| error.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        read_package_files(&paths).map_err(|reason| UserError::new("internal", reason))
+    })
+    .await
+    .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }
 
 #[tauri::command]

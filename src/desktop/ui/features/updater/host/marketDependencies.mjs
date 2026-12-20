@@ -163,5 +163,32 @@ export function planOfflinePackageBatch(items, installedById = new Map()) {
     missingDependencies,
     missingByPlugin,
     batchDepsByPlugin,
+    dependents,
   };
+}
+
+export function excludeBrokenBatchEntries(order, missingByPlugin, batchDepsByPlugin) {
+  const excluded = new Map();
+  const keptIds = [];
+  for (const id of order) {
+    const directMissing = missingByPlugin.get(id) ?? [];
+    if (directMissing.length > 0) {
+      const detail = directMissing.map((dep) => `${dep.name}@${dep.range} (${dep.reason})`).join(", ");
+      excluded.set(id, {
+        code: "missing-dependency",
+        message: `Missing required dependencies for ${id}: ${detail}`,
+      });
+      continue;
+    }
+    const droppedDeps = (batchDepsByPlugin.get(id) ?? []).filter((dep) => excluded.has(dep));
+    if (droppedDeps.length > 0) {
+      excluded.set(id, {
+        code: "missing-dependency",
+        message: `Required dependency excluded from batch for ${id}: ${droppedDeps.join(", ")}`,
+      });
+      continue;
+    }
+    keptIds.push(id);
+  }
+  return { keptIds, excluded };
 }
