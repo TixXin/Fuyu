@@ -1,7 +1,10 @@
 use std::{
     fs::{self, File},
     path::PathBuf,
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Mutex, MutexGuard, PoisonError,
+    },
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -13,6 +16,28 @@ use super::{
     take_pending_path, take_pending_path_for_window, take_pending_paths,
     take_pending_paths_for_window, validate_package_file, MAX_BATCH_PACKAGES, MAX_PACKAGE_BYTES,
 };
+
+static PENDING_QUEUE_LOCK: Mutex<()> = Mutex::new(());
+
+struct PendingQueueGuard {
+    _guard: MutexGuard<'static, ()>,
+}
+
+impl PendingQueueGuard {
+    fn lock() -> Self {
+        let guard = PENDING_QUEUE_LOCK
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let _ = take_pending_paths();
+        Self { _guard: guard }
+    }
+}
+
+impl Drop for PendingQueueGuard {
+    fn drop(&mut self) {
+        let _ = take_pending_paths();
+    }
+}
 
 struct TempDir(PathBuf);
 
@@ -126,6 +151,7 @@ fn splits_opened_file_urls_from_other_urls_and_takes_pending_slot_once() {
     assert_eq!(found, Some(pkg_path.clone()));
     assert_eq!(rest, vec![zip_url, deep_link]);
 
+    let _pending_guard = PendingQueueGuard::lock();
     store_pending_path(pkg_path.clone());
     assert_eq!(take_pending_path(), Some(pkg_path));
     assert_eq!(take_pending_path(), None);
@@ -151,10 +177,12 @@ fn collects_and_reads_multiple_fuyu_packages_with_dedup_and_limits() {
     assert_eq!(urls_found, vec![first.clone(), second.clone()]);
     assert_eq!(rest, vec![other]);
 
-    let _ = take_pending_paths();
-    enqueue_pending_paths(vec![first.clone(), second.clone(), first.clone()]);
-    assert_eq!(take_pending_paths(), vec![first.clone(), second.clone()]);
-    assert!(take_pending_paths().is_empty());
+    {
+        let _pending_guard = PendingQueueGuard::lock();
+        enqueue_pending_paths(vec![first.clone(), second.clone(), first.clone()]);
+        assert_eq!(take_pending_paths(), vec![first.clone(), second.clone()]);
+        assert!(take_pending_paths().is_empty());
+    }
 
     let pkgs = read_package_files(&[first.clone(), second.clone(), first.clone()]).unwrap();
     assert_eq!(pkgs.len(), 2);
@@ -177,7 +205,7 @@ fn legacy_take_pending_path_drains_remaining_queue_so_old_packages_never_surface
     fs::write(&a, b"PK\x03\x04a").unwrap();
     fs::write(&b, b"PK\x03\x04b").unwrap();
 
-    let _ = take_pending_paths();
+    let _pending_guard = PendingQueueGuard::lock();
     enqueue_pending_paths(vec![a.clone(), b]);
     assert_eq!(take_pending_path(), Some(a));
     assert!(take_pending_paths().is_empty());
@@ -191,7 +219,7 @@ fn pending_package_take_rejects_untrusted_windows_without_consuming_queue() {
     fs::write(&a, b"PK\x03\x04a").unwrap();
     fs::write(&b, b"PK\x03\x04b").unwrap();
 
-    let _ = take_pending_paths();
+    let _pending_guard = PendingQueueGuard::lock();
     enqueue_pending_paths(vec![a.clone(), b.clone()]);
     for rejected in ["plugin-window-1", "island", "main", "", "Settings", "Onboarding"] {
         assert!(take_pending_paths_for_window(rejected).is_err(), "expected {rejected} to be rejected");

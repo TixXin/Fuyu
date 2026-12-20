@@ -285,6 +285,8 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
     ["biometrics:authenticate", "声明了系统生物识别验证权限（biometrics:authenticate），用户打开后可唤起 Touch ID / 系统密码验证框；插件说明里要写明为什么需要它", "biometrics-authenticate"],
     ["desktop:layout", "声明了全局桌面组件布局权限（desktop:layout），可查看、修改和删除其他插件及内置的桌面组件实例；仅操作本插件实例不需要该权限，插件说明里要写明为什么需要它", "desktop-layout"],
     ["agents:transcript", "声明了读取 AI 会话内容权限（agents:transcript），用户打开后可读本机 AI 编程助手的完整对话（提问、回复、命令和输出）；插件说明里要写明为什么需要它", "agents-transcript"],
+    ["island:surface-elevated", "声明了岛面高优先显示权限（island:surface-elevated），用户打开后可使用 50–79 高优先车道、下垂提示与常显状态行；插件说明里要写明为什么需要它", "island-surface-elevated"],
+    ["island:surface-force-reveal", "声明了岛面强制探出权限（island:surface-force-reveal），用户打开后可绕过收起静默设置主动探出（仍受勿扰和 10 分钟 3 次额度限制）；插件说明里要写明为什么需要它", "island-surface-force-reveal"],
   ];
   for (const [scope, message, kind] of systemWriteReviews) {
     if (facts.permissions.includes(scope)) {

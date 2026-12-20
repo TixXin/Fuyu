@@ -26,8 +26,8 @@ export type IslandNoticeContribution = { kind: "notice"; item: string; measure?:
 export type IslandPreviewContribution = { kind: "preview"; item: string; key?: string; label?: string; hot?: string; action?: string; open?: string };
 export type IslandSummaryGrow = { width: number; height: number };
 export type IslandSummaryContribution = { kind: "summary"; item: string; grow?: IslandSummaryGrow };
-export type IslandRevealContribution = { kind: "reveal"; reveal?: "always" | "allowed"; pauseIdle?: boolean; pauseHover?: boolean };
-export type IslandHoldContribution = { kind: "hold"; reason: string };
+export type IslandRevealContribution = { kind: "reveal"; reveal?: "always" | "allowed"; pauseIdle?: boolean; pauseHover?: boolean; plugin?: string };
+export type IslandHoldContribution = { kind: "hold"; reason: string; recall?: boolean };
 export type IslandSideContribution = { kind: "side"; item: string; height: number; grow?: boolean };
 export type IslandStatusContribution = { kind: "status"; state: string; label: string };
 export type IslandPopupContribution = { kind: "popup"; page: string; height?: number; width?: number; resizable?: boolean; expanded?: boolean; saving?: number; open?: boolean; wide?: boolean; urgent?: boolean; label?: string; icon?: "music" | "bell"; iconUrl?: string };
@@ -79,7 +79,9 @@ export type IslandContributed = {
   summary: string | null;
   summaryGrow: IslandSummaryGrow | null;
   reveal: { always: boolean; allowed: boolean; pauseIdle: boolean; pauseHover: boolean };
+  revealPlugin: { always: string | null; allowed: string | null };
   hold: boolean;
+  holdRecall: boolean;
   side: ReadonlyMap<string, IslandSideContribution>;
   status: IslandStatusContribution | null;
   popups: ReadonlyMap<string, IslandPopupContribution>;
@@ -173,15 +175,10 @@ export function aggregateContributions(
   const vars: Record<string, string> = {};
   const classNames: string[] = [];
   const reveal = { always: false, allowed: false, pauseIdle: false, pauseHover: false };
-  let preview: IslandPreviewContribution | null = null;
-  let summary: string | null = null;
-  let summaryGrow: IslandSummaryGrow | null = null;
-  let status: IslandStatusContribution | null = null;
-  let tint: string | null = null;
-  let hold = false;
-  let busy = false;
-  let glow: IslandGlow | null = null;
-  let playback: IslandPlayback | null = null;
+  const revealPlugin = { always: null as string | null, allowed: null as string | null };
+  let builtinAlways = false, builtinAllowed = false, hold = false, holdRecall = false, busy = false;
+  let preview: IslandPreviewContribution | null = null, summary: string | null = null, summaryGrow: IslandSummaryGrow | null = null;
+  let status: IslandStatusContribution | null = null, tint: string | null = null, glow: IslandGlow | null = null, playback: IslandPlayback | null = null;
   const hoverCards: IslandHoverCardContribution[] = [];
   for (const list of lists) {
     for (const item of list) {
@@ -198,12 +195,20 @@ export function aggregateContributions(
           }
           break;
         case "reveal":
-          if (item.reveal === "always") reveal.always = true;
-          if (item.reveal === "allowed") reveal.allowed = true;
+          if (item.reveal === "always") {
+            reveal.always = true;
+            if (item.plugin) { if (!builtinAlways) revealPlugin.always ??= item.plugin; }
+            else { builtinAlways = true; revealPlugin.always = null; }
+          }
+          if (item.reveal === "allowed") {
+            reveal.allowed = true;
+            if (item.plugin) { if (!builtinAllowed) revealPlugin.allowed ??= item.plugin; }
+            else { builtinAllowed = true; revealPlugin.allowed = null; }
+          }
           if (item.pauseIdle) reveal.pauseIdle = true;
           if (item.pauseHover) reveal.pauseHover = true;
           break;
-        case "hold": hold = true; break;
+        case "hold": hold = true; if (item.recall !== false) holdRecall = true; break;
         case "side": side.set(item.item, item); break;
         case "status": status ??= item; break;
         case "popup": popups.set(item.page, item); break;
@@ -225,9 +230,9 @@ export function aggregateContributions(
     }
   }
   lines.sort((a, b) => b.priority - a.priority);
-  hoverCards.sort((a, b) => Number(Boolean(b.urgent)) - Number(Boolean(a.urgent)) || b.priority - a.priority);
+  hoverCards.sort((a, b) => Number(a.category === "plugin") - Number(b.category === "plugin") || Number(Boolean(b.urgent)) - Number(Boolean(a.urgent)) || b.priority - a.priority);
   if (!prev) {
-    return { lines, trails, alerts, notices, preview, summary, summaryGrow, reveal, hold, side, status, popups, style: { vars, classNames, tint }, busy, hints, pages, badges, glow, playback, hoverCards, settled };
+    return { lines, trails, alerts, notices, preview, summary, summaryGrow, reveal, revealPlugin, hold, holdRecall, side, status, popups, style: { vars, classNames, tint }, busy, hints, pages, badges, glow, playback, hoverCards, settled };
   }
   const nextLines = sameArray(lines, prev.lines, sameRecord) ? prev.lines : lines;
   const nextTrails = sameArray(trails, prev.trails) ? prev.trails : trails;
@@ -239,6 +244,7 @@ export function aggregateContributions(
   const nextBadges = sameMap(badges, prev.badges) ? prev.badges : badges;
   const nextPages = sameRecord(pages, prev.pages) ? prev.pages : pages;
   const nextReveal = sameRecord(reveal, prev.reveal) ? prev.reveal : reveal;
+  const nextRevealPlugin = sameRecord(revealPlugin, prev.revealPlugin) ? prev.revealPlugin : revealPlugin;
   const nextPreview = preview && prev.preview && sameRecord(preview, prev.preview) ? prev.preview : preview;
   const nextSummaryGrow = summaryGrow && prev.summaryGrow && sameRecord(summaryGrow, prev.summaryGrow) ? prev.summaryGrow : summaryGrow;
   const nextStatus = status && prev.status && sameRecord(status, prev.status) ? prev.status : status;
@@ -259,7 +265,9 @@ export function aggregateContributions(
     summary,
     summaryGrow: nextSummaryGrow,
     reveal: nextReveal,
+    revealPlugin: nextRevealPlugin,
     hold,
+    holdRecall,
     side: nextSide,
     status: nextStatus,
     popups: nextPopups,

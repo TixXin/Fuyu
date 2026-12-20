@@ -160,6 +160,8 @@ test("fuyu.permissions validates known high-risk scopes and requires read scopes
     "drag:files",
     "biometrics:authenticate",
     "agents:transcript",
+    "island:surface-elevated",
+    "island:surface-force-reveal",
   ]);
 });
 

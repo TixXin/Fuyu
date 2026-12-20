@@ -441,7 +441,9 @@
               "ocr:read",
               "drag:files",
               "biometrics:authenticate",
-              "agents:transcript"
+              "agents:transcript",
+              "island:surface-elevated",
+              "island:surface-force-reveal"
             ]
           },
           "uniqueItems": true

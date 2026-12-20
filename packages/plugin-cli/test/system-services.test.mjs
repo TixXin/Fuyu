@@ -94,3 +94,17 @@ test("aboveFullscreen in ctx.windows requires windows:above-fullscreen permissio
   assert.deepEqual(run(src), { errors: ["windows-above-fullscreen-permission"], warnings: [] });
   assert.deepEqual(run(src, { permissions: ["windows:above-fullscreen"] }), { errors: [], warnings: [] });
 });
+
+test("elevated island.surface/v1 placement and force reveal require explicit permissions", () => {
+  const elevatedSrc = 'const s = ctx.services.get(islandSurfaceV1); s.setLine({ text: "Hi", lane: "elevated", drop: true });';
+  assert.deepEqual(run(elevatedSrc, { inject: ["island.surface/v1"] }), { errors: ["island-surface-elevated-permission"], warnings: [] });
+  assert.deepEqual(run(elevatedSrc, { inject: ["island.surface/v1"], permissions: ["island:surface-elevated"] }), { errors: [], warnings: [] });
+
+  const urgentCardSrc = 'const s = ctx.services.get(islandSurfaceV1); s.setHoverCard({ title: "Hi", urgent: true });';
+  assert.deepEqual(run(urgentCardSrc, { inject: ["island.surface/v1"] }), { errors: [], warnings: ["island-surface-urgent-card-permission"] });
+  assert.deepEqual(run(urgentCardSrc, { inject: ["island.surface/v1"], permissions: ["island:surface-elevated"] }), { errors: [], warnings: [] });
+
+  const forceSrc = 'const s = ctx.services.get(islandSurfaceV1); s.requestReveal({ force: true, reason: "alert" });';
+  assert.deepEqual(run(forceSrc, { inject: ["island.surface/v1"] }), { errors: ["island-surface-force-reveal-permission"], warnings: [] });
+  assert.deepEqual(run(forceSrc, { inject: ["island.surface/v1"], permissions: ["island:surface-force-reveal"] }), { errors: [], warnings: [] });
+});
