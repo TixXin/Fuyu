@@ -21,14 +21,19 @@ fn deliver(_dirs: &ControlDirs, _provider: &str, _session_id: &str, _text: &str,
 }
 
 #[cfg(target_os = "macos")]
-fn deliver(dirs: &ControlDirs, provider: &str, session_id: &str, text: &str, steer: bool) -> ControlSendResult {
+fn deliver_with_lock(run: impl FnOnce() -> Result<&'static str, &'static str>) -> ControlSendResult {
     let Some(_guard) = super::control::try_lock_desktop_send() else {
         return terminal_session::rejected("SESSION_BUSY");
     };
-    match macos::deliver(dirs, provider, session_id, text, steer) {
+    match run() {
         Ok(mode) => ControlSendResult::accepted_l2(mode),
         Err(code) => terminal_session::rejected(code),
     }
+}
+
+#[cfg(target_os = "macos")]
+fn deliver(dirs: &ControlDirs, provider: &str, session_id: &str, text: &str, steer: bool) -> ControlSendResult {
+    deliver_with_lock(|| macos::deliver(dirs, provider, session_id, text, steer))
 }
 
 #[cfg(target_os = "macos")]
@@ -40,12 +45,15 @@ mod macos {
 
     use fuyu_kernel::agent_status::{
         control::{
-            terminal_session::{self, TerminalPlan, TerminalTarget},
+            terminal_session::{self, AutomationPermission, FocusStep, TabScriptFailure, TerminalPlan, TerminalTarget},
             ControlDirs,
         },
         window_focus,
     };
-    use fuyu_platform::macos::{accessibility, apps, terminal_tabs};
+    use fuyu_platform::macos::{
+        accessibility, apps,
+        terminal_tabs::{self, TabScriptError},
+    };
 
     use super::super::paste_submit;
     use crate::platform::{input, session};
@@ -67,6 +75,10 @@ mod macos {
             return Err("NO_ACCESSIBILITY");
         }
         let pid = find_terminal_pid(&plan.target.app).ok_or("APP_NOT_RUNNING")?;
+        let permission = terminal_tabs::automation_status(&plan.target.app, Some(pid))
+            .map(AutomationPermission::from_os_status)
+            .unwrap_or(AutomationPermission::Unknown(-1));
+        terminal_session::automation_send_result(permission)?;
         focus_terminal(pid, &plan.target)?;
         let busy = terminal_session::ready_before_paste(
             || terminal_session::recheck_ready_in(dirs, provider, session_id, steer),
@@ -79,6 +91,17 @@ mod macos {
         wait_for_turn(dirs, provider, session_id, &plan, text).map(|()| terminal_session::MODE)
     }
 
+    fn map_script_failure(error: TabScriptError) -> TabScriptFailure {
+        match error {
+            TabScriptError::NotAuthorized => TabScriptFailure::NotAuthorized,
+            TabScriptError::TimedOut => TabScriptFailure::TimedOut,
+        }
+    }
+
+    fn map_script_error(error: TabScriptError) -> &'static str {
+        terminal_session::tab_script_error_code(map_script_failure(error))
+    }
+
     fn find_terminal_pid(app: &str) -> Option<i32> {
         apps::regular_apps().into_iter().find_map(|(pid, path)| {
             (terminal_session::normalize_app(&window_focus::app_name(&path)) == Some(app))
@@ -87,19 +110,32 @@ mod macos {
         })
     }
 
-    fn check_now(target: &TerminalTarget) -> Result<(), &'static str> {
+    fn check_step(target: &TerminalTarget) -> FocusStep {
         let front_app = apps::frontmost_path().map(|path| window_focus::app_name(&path));
         if terminal_session::check_terminal(front_app.as_deref(), Some(&target.tty), target).is_err() {
-            return Err("NOT_FRONT");
+            return FocusStep::RetryNotFront;
         }
-        let selected = terminal_tabs::selected_tty(&target.app);
-        terminal_session::check_terminal(front_app.as_deref(), selected.as_deref(), target)
+        let selected = terminal_tabs::selected_tty_checked(&target.app).map_err(map_script_failure);
+        terminal_session::evaluate_tab_check(
+            front_app.as_deref(),
+            selected.as_ref().map(|value| value.as_deref()).map_err(|error| *error),
+            target,
+        )
+    }
+
+    fn check_now(target: &TerminalTarget) -> Result<(), &'static str> {
+        match check_step(target) {
+            FocusStep::Ready => Ok(()),
+            FocusStep::Abort(code) => Err(code),
+            FocusStep::RetryNotFront => Err("NOT_FRONT"),
+            FocusStep::RetryWrongSession => Err("WRONG_SESSION"),
+        }
     }
 
     fn focus_terminal(pid: i32, target: &TerminalTarget) -> Result<(), &'static str> {
         apps::activate(pid);
         thread::sleep(SETTLE);
-        terminal_tabs::select(&target.app, &target.tty);
+        terminal_tabs::select_checked(&target.app, &target.tty).map_err(map_script_error)?;
         let started = Instant::now();
         let mut reselected = false;
         loop {
@@ -107,19 +143,21 @@ mod macos {
             if session::is_locked() {
                 return Err("SCREEN_LOCKED");
             }
-            let checked = check_now(target);
-            match checked {
-                Ok(()) => return Ok(()),
-                Err("NOT_FRONT") if started.elapsed() >= REFOCUS_AFTER => {
+            let step = check_step(target);
+            let elapsed = started.elapsed();
+            match step {
+                FocusStep::Ready => return Ok(()),
+                FocusStep::Abort(code) => return Err(code),
+                FocusStep::RetryNotFront if elapsed >= REFOCUS_AFTER && elapsed < FOCUS_WAIT => {
                     apps::activate(pid);
                 }
-                Err("WRONG_SESSION") if !reselected && started.elapsed() >= REFOCUS_AFTER => {
-                    reselected = terminal_tabs::select(&target.app, &target.tty);
+                FocusStep::RetryWrongSession if !reselected && elapsed >= REFOCUS_AFTER && elapsed < FOCUS_WAIT => {
+                    reselected = terminal_tabs::select_checked(&target.app, &target.tty).map_err(map_script_error)?;
                 }
                 _ => {}
             }
-            if started.elapsed() >= FOCUS_WAIT {
-                return Err(checked.err().unwrap_or("NOT_FRONT"));
+            if elapsed >= FOCUS_WAIT {
+                return Err(terminal_session::focus_timeout_code(step));
             }
         }
     }
@@ -201,5 +239,28 @@ mod tests {
         });
         assert_eq!(submit_with(&mut unlocked, "hello"), Ok(()));
         assert!(unlocked.events.contains(&"enter"));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn failed_or_timed_out_send_releases_desktop_send_lock() {
+        let denied = super::deliver_with_lock(|| Err("NO_AUTOMATION"));
+        assert!(!denied.accepted);
+        assert_eq!(denied.error_code.as_deref(), Some("NO_AUTOMATION"));
+
+        let timed_out = super::deliver_with_lock(|| Err("WRONG_SESSION"));
+        assert!(!timed_out.accepted);
+        assert_eq!(timed_out.error_code.as_deref(), Some("WRONG_SESSION"));
+
+        let held = crate::agent_status::control::try_lock_desktop_send();
+        assert!(held.is_some());
+        let busy = super::deliver_with_lock(|| Ok("terminal"));
+        assert!(!busy.accepted);
+        assert_eq!(busy.error_code.as_deref(), Some("SESSION_BUSY"));
+        drop(held);
+
+        let accepted = super::deliver_with_lock(|| Ok("terminal"));
+        assert!(accepted.accepted);
+        assert_eq!(accepted.mode.as_deref(), Some("terminal"));
     }
 }
