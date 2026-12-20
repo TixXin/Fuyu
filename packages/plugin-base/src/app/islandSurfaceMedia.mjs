@@ -223,10 +223,8 @@ export function parseHoverCardInput(
   if (params.urgent !== undefined && typeof params.urgent !== "boolean") {
     throw surfaceFail("setHoverCard", "urgent must be a boolean");
   }
-  if (params.urgent === true) {
-    requireSurfacePermission(declared, ELEVATED_PERMISSION, "setHoverCard");
-  }
-  const urgent = params.urgent === true && elevatedAllowed && !demoted;
+  const urgentDeclared = hasSurfacePermission(declared, ELEVATED_PERMISSION);
+  const urgent = params.urgent === true && urgentDeclared && elevatedAllowed && !demoted;
   const action = parseAction(params.action, "setHoverCard", "action", declared);
   const secondaryAction = parseAction(params.secondaryAction, "setHoverCard", "secondaryAction", declared);
   const ttlMs = urgent
@@ -234,6 +232,7 @@ export function parseHoverCardInput(
     : parseTtl(params.ttlMs, "setHoverCard", MIN_LINE_TTL_MS, MAX_LINE_TTL_MS, null);
   return {
     ttlMs,
+    ...(params.urgent === true && !urgentDeclared ? { urgentReason: "permission-undeclared" } : {}),
     state: {
       title,
       subtitle,
@@ -250,9 +249,12 @@ export function parseHoverCardInput(
   };
 }
 
+export function hasSurfacePermission(declared, permission) {
+  return Array.isArray(declared?.permissions) && declared.permissions.includes(permission);
+}
+
 export function requireSurfacePermission(declared, permission, method) {
-  const perms = Array.isArray(declared?.permissions) ? declared.permissions : [];
-  if (!perms.includes(permission)) {
+  if (!hasSurfacePermission(declared, permission)) {
     throw serviceError(
       "permission-undeclared",
       `${SURFACE_SERVICE_NAME} ${method}: requires "${permission}" in fuyu.permissions`,

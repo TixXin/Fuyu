@@ -3,7 +3,7 @@ import { defineService } from "../services.mjs";
 import { ownerOf } from "../host/owner.mjs";
 import { SOURCE } from "../host/sources.mjs";
 import { serviceError } from "../host/services.mjs";
-import { ATTENTION_DISMISS_DEMOTE_THRESHOLD, clampLinePriority } from "./islandSurfaceArbitration.mjs";
+import { ATTENTION_DISMISS_DEMOTE_THRESHOLD, clampLinePriority, recordAttentionDismiss } from "./islandSurfaceArbitration.mjs";
 
 export const SURFACE_SERVICE_NAME = "island.surface/v1";
 export const SURFACE_GLOW_TONES = Object.freeze(["accent", "success", "warning", "danger", "info"]);
@@ -147,13 +147,33 @@ export function enforceDemotionOnEntry(entry) {
   return changed;
 }
 
-export function recordHoldEnded(entry, att, at) {
-  if (!entry?.hold || !att) return;
-  const endedAt = Math.min(at, entry.hold.expiresAt ?? at);
+export function noteHoldEnded(att, hold, endedAt) {
   att.lastHoldEndedAt = Math.max(att.lastHoldEndedAt ?? -Infinity, endedAt);
+  if (typeof hold?.capAt === "number" && endedAt >= hold.capAt) {
+    att.holdCapAt = Math.max(att.holdCapAt ?? -Infinity, hold.capAt);
+  }
 }
 
-export function applyHoldRequest(entry, att, at, parsed, { holdCooldownMs, maxHoldContinuousMs, consumeQuota }) {
+export function recordHoldEnded(entry, att, at) {
+  if (!entry?.hold || !att) return;
+  noteHoldEnded(att, entry.hold, Math.min(at, entry.hold.expiresAt ?? at));
+}
+
+export function recordRevealDismiss(entry, current, at, options) {
+  let revealCleared = false;
+  if (entry?.reveal) {
+    clearEntryTimer(entry, "reveal");
+    entry.reveal = null;
+    revealCleared = true;
+  }
+  const lastRevealAt = current.lastRevealAt;
+  const fresh = typeof lastRevealAt === "number" && lastRevealAt > (current.lastDismissedRevealAt ?? -Infinity);
+  if (!fresh) return { state: current, demotedNow: false, revealCleared };
+  const { demotedNow, state } = recordAttentionDismiss(current, at, options);
+  return { state: { ...state, lastDismissedRevealAt: lastRevealAt }, demotedNow, revealCleared };
+}
+
+export function applyHoldRequest(entry, att, at, parsed, { holdCooldownMs, holdCapCooldownMs, lastIdleTuckAt, maxHoldContinuousMs, consumeQuota }) {
   if (entry.hold && entry.hold.expiresAt > at) {
     const sessionStartedAt = entry.hold.sessionStartedAt ?? entry.hold.updatedAt;
     const capAt = sessionStartedAt + maxHoldContinuousMs;
@@ -161,7 +181,7 @@ export function applyHoldRequest(entry, att, at, parsed, { holdCooldownMs, maxHo
       return {
         accepted: false,
         reason: "rate-limited",
-        retryAfterMs: Math.max(1, capAt + holdCooldownMs - at),
+        retryAfterMs: Math.max(1, capAt + holdCapCooldownMs - at),
       };
     }
     const expiresAt = Math.min(at + parsed.ttlMs, capAt);
@@ -171,14 +191,16 @@ export function applyHoldRequest(entry, att, at, parsed, { holdCooldownMs, maxHo
       ttlMs,
       expiresAt,
       capExpiresAt: capAt,
-      state: { ...parsed.state, sessionStartedAt, expiresAt },
+      state: { ...parsed.state, sessionStartedAt, capAt, expiresAt },
     };
   }
   if (entry.hold && entry.hold.expiresAt <= at) {
-    att.lastHoldEndedAt = Math.max(att.lastHoldEndedAt ?? -Infinity, entry.hold.expiresAt);
+    noteHoldEnded(att, entry.hold, entry.hold.expiresAt);
     clearEntryTimer(entry, "hold");
     entry.hold = null;
   }
+  const capWait = typeof att.holdCapAt === "number" && (lastIdleTuckAt ?? -Infinity) < att.holdCapAt ? holdCapCooldownMs - (at - att.holdCapAt) : 0;
+  if (capWait > 0) return { accepted: false, reason: "rate-limited", retryAfterMs: capWait };
   const elapsed = at - (att.lastHoldEndedAt ?? -Infinity);
   if (elapsed < holdCooldownMs) {
     return { accepted: false, reason: "rate-limited", retryAfterMs: holdCooldownMs - elapsed };
@@ -200,7 +222,7 @@ export function applyHoldRequest(entry, att, at, parsed, { holdCooldownMs, maxHo
     expiresAt,
     capExpiresAt: capAt,
     remainingQuota: quota.remaining,
-    state: { ...parsed.state, sessionStartedAt: at, expiresAt },
+    state: { ...parsed.state, sessionStartedAt: at, capAt, expiresAt },
   };
 }
 
@@ -214,11 +236,12 @@ export function normalizeDemotion(value) {
   return { reason: "consecutive-dismissals", at, count };
 }
 
-export function normalizePolicyInput(params, current) {
+export function normalizePolicyInput(params, current, at) {
   if (!isSurfaceObject(params)) throw surfaceFail("setPolicy", "params must be an object");
   const allowReveal = typeof params.allowReveal === "boolean" ? params.allowReveal : current.allowReveal;
   const defaultReveal = typeof params.defaultReveal === "boolean" ? params.defaultReveal : current.defaultReveal;
   const dnd = typeof params.dnd === "boolean" ? params.dnd : current.dnd;
+  const lastIdleTuckAt = params.idleTucked === true ? at : current.lastIdleTuckAt;
   const plugins = isSurfaceObject(params.plugins) ? {} : { ...current.plugins };
   if (isSurfaceObject(params.plugins)) {
     for (const [id, pref] of Object.entries(params.plugins)) {
@@ -233,7 +256,7 @@ export function normalizePolicyInput(params, current) {
       };
     }
   }
-  return { allowReveal, defaultReveal, dnd, plugins };
+  return { allowReveal, defaultReveal, dnd, plugins, lastIdleTuckAt };
 }
 
 export function syncPolicyDemotions(rawDemotions, attention, attentionOf, entries) {
@@ -299,7 +322,7 @@ export function pruneEntries(entries, at, attention) {
       if (entry[kind]?.expiresAt !== null && entry[kind]?.expiresAt !== undefined && entry[kind].expiresAt <= at) {
         if (kind === "hold" && attention) {
           const att = attention.get(entry.plugin);
-          if (att) att.lastHoldEndedAt = Math.max(att.lastHoldEndedAt ?? -Infinity, entry[kind].expiresAt);
+          if (att) noteHoldEnded(att, entry[kind], entry[kind].expiresAt);
         }
         clearEntryTimer(entry, kind);
         entry[kind] = null;

@@ -186,14 +186,22 @@ test("attention quota, button refund, 3 consecutive dismissals auto-demote, DND 
 
     await env.call("setPolicy", { dnd: false }, { window: "island" });
     await env.call("reportFeedback", { plugin: "@alice/alerts", kind: "action" }, { window: "island" });
-    await env.call("setLine", { text: "Elevated alert", lane: "elevated", drop: true }, caller);
-    await env.call("setGlow", { tone: "warning", lane: "elevated" }, caller);
-    const activeHold = await env.call("setHold", { reason: "busy" }, caller);
-    assert.equal(activeHold.accepted, true);
-
-    await env.call("reportFeedback", { plugin: "@alice/alerts", kind: "dismiss" }, { window: "island" });
-    await env.call("reportFeedback", { plugin: "@alice/alerts", kind: "dismiss" }, { window: "island" });
-    const thirdDismiss = await env.call("reportFeedback", { plugin: "@alice/alerts", kind: "dismiss" }, { window: "island" });
+    let thirdDismiss = null;
+    env.advance(600_000);
+    for (let i = 0; i < 3; i += 1) {
+      env.advance(31_000);
+      if (i === 2) {
+        await env.call("setLine", { text: "Elevated alert", lane: "elevated", drop: true }, caller);
+        await env.call("setGlow", { tone: "warning", lane: "elevated" }, caller);
+        const activeHold = await env.call("setHold", { reason: "busy" }, caller);
+        assert.equal(activeHold.accepted, true);
+      }
+      thirdDismiss = await env.call("reportFeedback", { plugin: "@alice/alerts", kind: "dismiss" }, { window: "island" });
+      if (i < 2) {
+        const again = await env.call("requestReveal", { reason: `dismiss-${i}` }, caller);
+        assert.equal(again.accepted, true);
+      }
+    }
     assert.equal(thirdDismiss.demoted, true);
     assert.equal(thirdDismiss.demotion.reason, "consecutive-dismissals");
     assert.equal(thirdDismiss.demotion.count, 3);

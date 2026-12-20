@@ -177,7 +177,7 @@ export interface IslandSurfaceHoverCardInput {
   cover?: string;
   /** Optional collapsed-item ids that bind this card as contextual hover preview. */
   chips?: string | readonly string[];
-  /** Marks the card as urgent among plugin cards (never evicts built-in cards). Requires `island:surface-elevated` permission and user opt-in; carries a mandatory default TTL of 30s (max 300s). */
+  /** Marks the card as urgent among plugin cards (never evicts built-in cards). Takes effect only with the `island:surface-elevated` permission and user opt-in, and then carries a mandatory default TTL of 30s (max 300s). Without the permission the card is still shown but not urgent (the result reports `urgent: false` and `reason: "permission-undeclared"`). */
   urgent?: boolean;
   /** Primary action button. */
   action?: IslandSurfaceHoverAction;
@@ -204,7 +204,7 @@ export interface IslandSurfaceHoverCardState {
 export interface IslandSurfaceHoldInput {
   /** Optional short reason for pausing automatic idle tucking while an activity is in progress (clamped to 64 characters). Never recalls an already-tucked island. */
   reason?: string;
-  /** Mandatory time-to-live in milliseconds (`1000..300000`, default `60000`). Continuous renewals are capped at 300000 ms per episode, followed by a 30s cooldown; new episodes share the 3-per-10-minute attention budget. */
+  /** Mandatory time-to-live in milliseconds (`1000..300000`, default `60000`). Continuous renewals last at most 300000 ms per episode, with at least 30s between episodes; after an episode that reached the 300000 ms limit, the next one waits until the island has idled into its tucked state once, or 10 minutes. New episodes share the 3-per-10-minute attention budget. */
   ttlMs?: number;
 }
 
@@ -289,6 +289,8 @@ export interface IslandSurfacePolicyInput {
   dnd?: boolean;
   plugins?: Readonly<Record<string, IslandSurfacePluginPolicy>>;
   demotions?: Readonly<Record<string, IslandSurfaceDemotion>>;
+  /** Set by Fuyu's island window when it tucked itself after being idle; releases the hold cooldown that follows a hold which reached its continuous limit. */
+  idleTucked?: boolean;
 }
 
 export interface IslandSurfaceFeedbackInput {
@@ -323,7 +325,7 @@ export type IslandSurfaceMethods = {
   /** Sets the calling plugin's progress ring contribution. */
   setProgress(params: IslandSurfaceProgressInput): { accepted: true; expiresAt: number | null };
   /** Sets the calling plugin's hover preview card contribution. */
-  setHoverCard(params: IslandSurfaceHoverCardInput): { accepted: true; expiresAt: number | null };
+  setHoverCard(params: IslandSurfaceHoverCardInput): { accepted: true; expiresAt: number | null; urgent: boolean; reason?: "permission-undeclared" };
   /** Sets an independent in-progress hold state with mandatory TTL to keep the island un-tucked while work is active. */
   setHold(params?: IslandSurfaceHoldInput): IslandSurfaceHoldResult;
   /** Requests a rate-limited, quota-governed, user-controlled reveal / brief hold of a tucked island. */

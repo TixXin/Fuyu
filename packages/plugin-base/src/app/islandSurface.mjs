@@ -1,16 +1,18 @@
 import {
+  reportSurfaceFeedback,
+  requestSurfaceReveal,
+  restoreSurfacePlugin,
+  setSurfaceHold,
+} from "./islandSurfaceAttention.mjs";
+import {
   ATTENTION_DISMISS_DEMOTE_THRESHOLD,
   ATTENTION_MAX_PER_WINDOW,
   ATTENTION_WINDOW_MS,
   consumeAttentionQuota,
   createAttentionState,
-  recordAttentionDismiss,
-  refundAttentionQuota,
-  restoreAttentionState,
 } from "./islandSurfaceArbitration.mjs";
 import {
   ISLAND_SURFACE_DEF,
-  applyHoldRequest,
   bindSurfaceLifecycle,
   buildSurfaceSnapshot,
   checkEntryRateLimit,
@@ -19,7 +21,6 @@ import {
   clearAllEntryTimers,
   clearEntryTimer,
   createSurfaceEntry,
-  enforceDemotionOnEntry,
   findLoaderEntry,
   hasAnyContent,
   normalizePolicyInput,
@@ -31,21 +32,17 @@ import {
 import {
   MAX_HOLD_CONTINUOUS_MS,
   parseClearKinds,
-  parseFeedbackInput,
   parseGlowInput,
-  parseHoldInput,
   parseHoverCardInput,
   parseLineInput,
   parseProgressInput,
-  parseRestoreInput,
-  parseRevealInput,
   surfacePluginCaller,
 } from "./islandSurfaceValidate.mjs";
 
-const MIN_REVEAL_MS = 1_500;
 export const ISLAND_SURFACE_DEBOUNCE_MS = 250;
 export const ISLAND_SURFACE_REVEAL_COOLDOWN_MS = 30_000;
 export const ISLAND_SURFACE_HOLD_COOLDOWN_MS = 30_000;
+export const ISLAND_SURFACE_HOLD_CAP_COOLDOWN_MS = 600_000;
 export const ISLAND_SURFACE_MAX_HOLD_CONTINUOUS_MS = MAX_HOLD_CONTINUOUS_MS;
 export const ISLAND_SURFACE_RATE_WINDOW_MS = 10_000;
 export const ISLAND_SURFACE_RATE_MAX = 30;
@@ -60,6 +57,7 @@ export class IslandSurface {
     this.debounceMs = options.debounceMs ?? ISLAND_SURFACE_DEBOUNCE_MS;
     this.revealCooldownMs = options.revealCooldownMs ?? ISLAND_SURFACE_REVEAL_COOLDOWN_MS;
     this.holdCooldownMs = options.holdCooldownMs ?? ISLAND_SURFACE_HOLD_COOLDOWN_MS;
+    this.holdCapCooldownMs = options.holdCapCooldownMs ?? ISLAND_SURFACE_HOLD_CAP_COOLDOWN_MS;
     this.maxHoldContinuousMs = options.maxHoldContinuousMs ?? ISLAND_SURFACE_MAX_HOLD_CONTINUOUS_MS;
     this.rateWindowMs = options.rateWindowMs ?? ISLAND_SURFACE_RATE_WINDOW_MS;
     this.rateMax = options.rateMax ?? ISLAND_SURFACE_RATE_MAX;
@@ -268,54 +266,15 @@ export class IslandSurface {
     entry.hoverCard = parsed.state;
     this.scheduleExpiry(entry, "hoverCard", parsed.ttlMs);
     this.scheduleEmit(entry);
-    return { accepted: true, expiresAt: parsed.state.expiresAt };
+    return { accepted: true, expiresAt: parsed.state.expiresAt, urgent: parsed.state.urgent, ...(parsed.urgentReason ? { reason: parsed.urgentReason } : {}) };
   }
 
   setHold(params, caller) {
-    const plugin = surfacePluginCaller("setHold", caller);
-    const entry = this.entryOf(plugin);
-    const at = this.checkRateLimit(entry, "setHold");
-    const parsed = parseHoldInput(params, at);
-    if (this.policy.dnd) return { accepted: false, reason: "dnd" };
-    if (this.demotionOf(plugin)) return { accepted: false, reason: "demoted" };
-    if (!this.holdAllowed(plugin)) return { accepted: false, reason: "disabled" };
-    const result = applyHoldRequest(entry, this.attentionOf(plugin), at, parsed, {
-      holdCooldownMs: this.holdCooldownMs,
-      maxHoldContinuousMs: this.maxHoldContinuousMs,
-      consumeQuota: () => this.consumeAttention(plugin, at),
-    });
-    if (!result.accepted) return result;
-    entry.hold = result.state;
-    this.scheduleExpiry(entry, "hold", result.ttlMs);
-    this.scheduleEmit(entry);
-    return {
-      accepted: true,
-      expiresAt: result.expiresAt,
-      capExpiresAt: result.capExpiresAt,
-      ...(result.remainingQuota !== undefined ? { remainingQuota: result.remainingQuota } : {}),
-    };
+    return setSurfaceHold(this, params, caller);
   }
 
   requestReveal(params, caller) {
-    const plugin = surfacePluginCaller("requestReveal", caller);
-    const entry = this.entryOf(plugin);
-    const at = this.checkRateLimit(entry, "requestReveal");
-    const { reason, holdMs, force } = parseRevealInput(params, { declared: this.declaredOf(plugin) });
-    if (this.policy.dnd) return { accepted: false, reason: "dnd" };
-    if (this.demotionOf(plugin)) return { accepted: false, reason: "demoted" };
-    if (!this.revealAllowed(plugin, force)) return { accepted: false, reason: "disabled" };
-    const att = this.attentionOf(plugin);
-    const elapsed = at - (att.lastRevealAt ?? -Infinity);
-    if (elapsed < this.revealCooldownMs) return { accepted: false, reason: "rate-limited", retryAfterMs: this.revealCooldownMs - elapsed };
-    const quota = this.consumeAttention(plugin, at);
-    if (!quota.allowed) return { accepted: false, reason: quota.reason, ...(quota.retryAfterMs ? { retryAfterMs: quota.retryAfterMs } : {}) };
-    const duration = Math.max(holdMs, MIN_REVEAL_MS);
-    const expiresAt = at + duration;
-    this.attentionOf(plugin).lastRevealAt = at;
-    entry.reveal = { ...(reason ? { reason } : {}), ...(force ? { force: true } : {}), holdMs, holdUntil: holdMs > 0 ? at + holdMs : 0, requestedAt: at, expiresAt };
-    this.scheduleExpiry(entry, "reveal", duration);
-    this.scheduleEmit(entry);
-    return { accepted: true, holdMs, expiresAt, remainingQuota: quota.remaining };
+    return requestSurfaceReveal(this, params, caller);
   }
 
   clear(params, caller) {
@@ -345,39 +304,18 @@ export class IslandSurface {
   setPolicy(params, caller) {
     checkSurfaceWindowOnly("setPolicy", caller);
     const prevDnd = this.policy.dnd;
-    this.policy = normalizePolicyInput(params, this.policy);
+    this.policy = normalizePolicyInput(params, this.policy, this.now());
     const demotionsChanged = syncPolicyDemotions(params.demotions, this.attention, (id) => this.attentionOf(id), this.entries);
     if (demotionsChanged || this.policy.dnd !== prevDnd) this.emitNow();
     return { ok: true };
   }
 
   reportFeedback(params, caller) {
-    checkSurfaceWindowOnly("reportFeedback", caller);
-    const { plugin, kind } = parseFeedbackInput(params);
-    const at = this.now();
-    const current = this.attentionOf(plugin);
-    if (kind === "action") {
-      const { state } = refundAttentionQuota(current, at, { windowMs: this.attentionWindowMs });
-      this.attention.set(plugin, state);
-      return { ok: true, demoted: Boolean(state.demoted), demotion: state.demoted ? { ...state.demoted } : null };
-    }
-    const { demotedNow, state } = recordAttentionDismiss(current, at, { threshold: this.dismissDemoteThreshold, windowMs: this.attentionWindowMs });
-    this.attention.set(plugin, state);
-    if (demotedNow) {
-      enforceDemotionOnEntry(this.entries.get(plugin));
-      this.emitNow(this.entries.get(plugin) ?? null);
-    }
-    return { ok: true, demoted: Boolean(state.demoted), demotion: state.demoted ? { ...state.demoted } : null };
+    return reportSurfaceFeedback(this, params, caller);
   }
 
   restorePlugin(params, caller) {
-    checkSurfaceWindowOnly("restorePlugin", caller);
-    const { plugin } = parseRestoreInput(params);
-    const current = this.attentionOf(plugin);
-    const wasDemoted = Boolean(current.demoted);
-    this.attention.set(plugin, restoreAttentionState(current, this.now()));
-    if (wasDemoted) this.emitNow(this.entries.get(plugin) ?? null);
-    return { ok: true, restored: wasDemoted };
+    return restoreSurfacePlugin(this, params, caller);
   }
 
   release(plugin) {

@@ -90,9 +90,14 @@ test("S1: setHold enforces DND, attention quota, cooldown across clear/restart, 
     assert.equal(tooSoonAfterExpiry.reason, "rate-limited");
 
     env.advance(30_000);
+    const stillCapped = await env.call("setHold", { reason: "ep2", ttlMs: 60_000 }, caller);
+    assert.equal(stillCapped.accepted, false);
+    assert.equal(stillCapped.reason, "rate-limited");
+
+    env.advance(580_000);
     const second = await env.call("setHold", { reason: "ep2", ttlMs: 60_000 }, caller);
     assert.equal(second.accepted, true);
-    assert.equal(second.remainingQuota, 1);
+    assert.equal(second.remainingQuota, 2);
 
     await env.call("clear", { kinds: ["hold"] }, caller);
     const tooSoonAfterClear = await env.call("setHold", { reason: "bypass", ttlMs: 60_000 }, caller);
@@ -102,12 +107,17 @@ test("S1: setHold enforces DND, attention quota, cooldown across clear/restart, 
     env.advance(30_000);
     const third = await env.call("setHold", { reason: "ep3", ttlMs: 10_000 }, caller);
     assert.equal(third.accepted, true);
-    assert.equal(third.remainingQuota, 0);
+    assert.equal(third.remainingQuota, 1);
 
     env.advance(45_000);
     const fourth = await env.call("setHold", { reason: "ep4", ttlMs: 10_000 }, caller);
-    assert.equal(fourth.accepted, false);
-    assert.equal(fourth.reason, "quota-exceeded");
+    assert.equal(fourth.accepted, true);
+    assert.equal(fourth.remainingQuota, 0);
+
+    env.advance(45_000);
+    const fifth = await env.call("setHold", { reason: "ep5", ttlMs: 10_000 }, caller);
+    assert.equal(fifth.accepted, false);
+    assert.equal(fifth.reason, "quota-exceeded");
   } finally {
     await env.stop();
   }
@@ -131,10 +141,10 @@ test("S2 & L4: hoverCard rejects built-in categories, gates urgent by elevated p
     }
 
     await env.call("setHoverCard", { title: "Custom", category: "plugin:deploy" }, plain);
-    await assert.rejects(
-      () => env.call("setHoverCard", { title: "Urgent spoof", urgent: true }, plain),
-      { code: "permission-undeclared" },
-    );
+    const spoof = await env.call("setHoverCard", { title: "Urgent spoof", urgent: true }, plain);
+    assert.equal(spoof.accepted, true);
+    assert.equal(spoof.urgent, false);
+    assert.equal(spoof.reason, "permission-undeclared");
 
     const beforeToggle = await env.call("setHoverCard", { title: "VIP alert", urgent: true }, vip);
     assert.equal(beforeToggle.accepted, true);

@@ -20,7 +20,7 @@ import {
   type IslandLineContribution,
   type IslandPlaybackContribution,
 } from "./islandContributions.ts";
-import type { ActivePluginReveal } from "./islandSurfaceDismiss.ts";
+import { revealKeyOf, type ActivePluginReveal } from "./islandSurfaceDismiss.ts";
 
 export const SURFACE_LINE_ITEM = "plugin-kernel.surface-line";
 export const SURFACE_LINE_ACTION = "plugin-kernel.surface-line.action";
@@ -181,7 +181,7 @@ function progressContribution(entry: IslandSurfacePluginState, now: number): Isl
 export function mapSurfaceSnapshot(
   snapshot: IslandSurfaceSnapshot | null,
   prefs: PluginSurfacePrefsState = DEFAULT_PLUGIN_SURFACE_PREFS_STATE,
-  options: { now?: number; pagesByPlugin?: ReadonlyMap<string, string>; defaultPage?: string; dnd?: boolean } = {},
+  options: { now?: number; pagesByPlugin?: ReadonlyMap<string, string>; defaultPage?: string; dnd?: boolean; dismissedReveals?: ReadonlySet<string> } = {},
 ): MappedIslandSurface {
   const now = options.now ?? Date.now();
   const defaultPage = options.defaultPage ?? "todo";
@@ -291,7 +291,13 @@ export function mapSurfaceSnapshot(
       holdReason ??= `plugin-surface.hold.${entry.plugin}`;
     }
 
-    if (!dnd && !demoted && entry.reveal && isLive(entry.reveal.expiresAt, now)) {
+    if (
+      !dnd &&
+      !demoted &&
+      entry.reveal &&
+      isLive(entry.reveal.expiresAt, now) &&
+      !options.dismissedReveals?.has(revealKeyOf({ plugin: entry.plugin, requestedAt: entry.reveal.requestedAt }))
+    ) {
       const wantsForce = entry.reveal.force === true;
       const allowed = wantsForce ? pref.forceReveal : pref.reveal;
       if (allowed) {

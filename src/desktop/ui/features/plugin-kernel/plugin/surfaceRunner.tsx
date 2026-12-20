@@ -31,9 +31,12 @@ import {
   type ActivePluginSurfaceLine,
   type SurfaceActionBinding,
 } from "../islandSurfaceBridge";
+import { subscribeIslandIdleTucked } from "../islandIdleTuck";
 import {
   clearPluginRevealActivated,
   consumeManualTuckDismiss,
+  dismissedPluginRevealKeys,
+  releasePluginRevealSuppression,
   subscribeIslandManualTuck,
   type ActivePluginReveal,
 } from "../islandSurfaceDismiss";
@@ -232,7 +235,10 @@ export function IslandSurfaceRunner({ quiet }: { quiet?: boolean } = {}) {
       void surface.snapshot().then(applySnapshot, () => undefined);
     };
     sync();
-    const offServices = windowServices.watch(sync);
+    const offServices = windowServices.watch(() => {
+      policySyncedRef.current = false;
+      sync();
+    });
     return () => {
       cancelled = true;
       off();
@@ -269,24 +275,33 @@ export function IslandSurfaceRunner({ quiet }: { quiet?: boolean } = {}) {
     };
   }, [prefs, dnd]);
 
+  const [dismissedReveals, setDismissedReveals] = useState(dismissedPluginRevealKeys);
   const mapped = useMemo(
-    () => mapSurfaceSnapshot(snapshot, prefs, { now, pagesByPlugin, dnd }),
-    [snapshot, prefs, pagesByPlugin, now, dnd],
+    () => mapSurfaceSnapshot(snapshot, prefs, { now, pagesByPlugin, dnd, dismissedReveals }),
+    [snapshot, prefs, pagesByPlugin, now, dnd, dismissedReveals],
   );
 
-  const activeRevealRef = useRef<ActivePluginReveal | null>(null);
+  const lastActiveRevealRef = useRef<ActivePluginReveal | null>(null);
   useEffect(() => {
-    activeRevealRef.current = mapped.activeReveal;
-  }, [mapped.activeReveal]);
+    if (mapped.activeReveal) lastActiveRevealRef.current = mapped.activeReveal;
+    else releasePluginRevealSuppression();
+  }, [mapped.activeReveal, dismissedReveals]);
 
   useEffect(() => {
     return subscribeIslandManualTuck(() => {
-      const dismissed = consumeManualTuckDismiss(activeRevealRef.current, Date.now());
+      const dismissed = consumeManualTuckDismiss(lastActiveRevealRef.current, Date.now());
+      setDismissedReveals(dismissedPluginRevealKeys());
       if (!dismissed) return;
       void windowServices
         .get(islandSurfaceV1)
         .reportFeedback({ plugin: dismissed, kind: "dismiss" })
         .catch(() => undefined);
+    });
+  }, []);
+
+  useEffect(() => {
+    return subscribeIslandIdleTucked(() => {
+      void windowServices.get(islandSurfaceV1).setPolicy({ idleTucked: true }).catch(() => undefined);
     });
   }, []);
 

@@ -5,16 +5,28 @@ export interface ActivePluginReveal {
   expiresAt: number;
 }
 
+export const REVEAL_DISMISS_WINDOW_MS = 30_000;
+const MAX_DISMISSED_REVEALS = 32;
+
 export interface PluginRevealDismissTracker {
   recordRevealActivated: (plugin: string, now?: number) => void;
   clearForPlugin: (plugin: string) => void;
   onTucked: () => void;
-  consumeManualTuck: (active: ActivePluginReveal | null, now?: number) => string | null;
+  consumeManualTuck: (lastActive: ActivePluginReveal | null, now?: number) => string | null;
+  dismissedRevealKeys: () => ReadonlySet<string>;
+  isRevealSuppressed: (plugin: string) => boolean;
+  releaseSuppression: () => void;
+}
+
+export function revealKeyOf(reveal: Pick<ActivePluginReveal, "plugin" | "requestedAt">): string {
+  return `${reveal.plugin}:${reveal.requestedAt}`;
 }
 
 export function createPluginRevealDismissTracker(): PluginRevealDismissTracker {
   let activatedPlugin: string | null = null;
   let activatedAt = 0;
+  let suppressed: string | null = null;
+  let dismissed = new Set<string>();
 
   return {
     recordRevealActivated(plugin, now = Date.now()) {
@@ -32,14 +44,23 @@ export function createPluginRevealDismissTracker(): PluginRevealDismissTracker {
       activatedPlugin = null;
       activatedAt = 0;
     },
-    consumeManualTuck(active, now = Date.now()) {
+    consumeManualTuck(lastActive, now = Date.now()) {
       const plugin = activatedPlugin;
       const since = activatedAt;
       activatedPlugin = null;
       activatedAt = 0;
-      if (!plugin || !active || active.plugin !== plugin) return null;
-      if (active.expiresAt <= now || since > active.expiresAt) return null;
+      if (!plugin || !lastActive || lastActive.plugin !== plugin) return null;
+      if (now - since > REVEAL_DISMISS_WINDOW_MS) return null;
+      const key = revealKeyOf(lastActive);
+      suppressed = plugin;
+      if (dismissed.has(key)) return null;
+      dismissed = new Set([...dismissed, key].slice(-MAX_DISMISSED_REVEALS));
       return plugin;
+    },
+    dismissedRevealKeys: () => dismissed,
+    isRevealSuppressed: (plugin) => suppressed === plugin,
+    releaseSuppression() {
+      suppressed = null;
     },
   };
 }
@@ -59,8 +80,20 @@ export function notifyIslandTucked(): void {
   defaultTracker.onTucked();
 }
 
-export function consumeManualTuckDismiss(active: ActivePluginReveal | null, now = Date.now()): string | null {
-  return defaultTracker.consumeManualTuck(active, now);
+export function consumeManualTuckDismiss(lastActive: ActivePluginReveal | null, now = Date.now()): string | null {
+  return defaultTracker.consumeManualTuck(lastActive, now);
+}
+
+export function dismissedPluginRevealKeys(): ReadonlySet<string> {
+  return defaultTracker.dismissedRevealKeys();
+}
+
+export function isPluginRevealSuppressed(plugin: string): boolean {
+  return defaultTracker.isRevealSuppressed(plugin);
+}
+
+export function releasePluginRevealSuppression(): void {
+  defaultTracker.releaseSuppression();
 }
 
 export function notifyIslandManualTuck(): void {

@@ -114,6 +114,7 @@ export const ISSUE_CODES = Object.freeze({
   "agents-transcript-inject": 'Add "agents.transcript/v1" to fuyu.inject.required or fuyu.inject.optional.',
   "agents-transcript-permission": 'Add "agents:transcript" to fuyu.permissions to read AI agent conversations via agents.transcript/v1; the user still has to switch it on in settings.',
   "island-surface-elevated-permission": 'Add "island:surface-elevated" to fuyu.permissions to use elevated lane, drop, or always-visible lines via island.surface/v1; the user still has to switch it on on the plugins page.',
+  "island-surface-urgent-card-permission": 'Add "island:surface-elevated" to fuyu.permissions if setHoverCard({ urgent: true }) should mark the card urgent; without it the card is shown as a normal plugin card.',
   "island-surface-force-reveal-permission": 'Add "island:surface-force-reveal" to fuyu.permissions to call island.surface/v1 requestReveal({ force: true }); the user still has to switch it on on the plugins page.',
   "binary-name": 'Name the binary in lowercase letters, digits and "-", starting with a letter, and not after a runtime such as python.',
   "binary-source": "Publish the program in a release of the plugin's own repository and set source to https://github.com/<owner>/<repo>/releases/download/<tag>/.",

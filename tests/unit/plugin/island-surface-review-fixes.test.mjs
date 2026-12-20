@@ -161,22 +161,25 @@ test("S2: plugin hover cards stay in plugin category, gate urgent on elevated to
 });
 
 test("M1: manual tuck attributes dismiss only to the single plugin that actually revealed a tucked island", () => {
-  const tracker = createPluginRevealDismissTracker();
   const activeA = { plugin: "@alice/a", mode: "allowed", requestedAt: 1_000, expiresAt: 6_000 };
 
+  let tracker = createPluginRevealDismissTracker();
   assert.equal(tracker.consumeManualTuck(activeA, 2_000), null);
 
   tracker.recordRevealActivated("@alice/a", 2_000);
   assert.equal(tracker.consumeManualTuck(activeA, 2_500), "@alice/a");
   assert.equal(tracker.consumeManualTuck(activeA, 2_600), null);
 
+  tracker = createPluginRevealDismissTracker();
   tracker.recordRevealActivated("@alice/a", 3_000);
-  assert.equal(tracker.consumeManualTuck(activeA, 6_500), null);
+  assert.equal(tracker.consumeManualTuck(activeA, 100_000), null);
 
+  tracker = createPluginRevealDismissTracker();
   tracker.recordRevealActivated("@alice/a", 3_000);
   tracker.clearForPlugin("@alice/a");
   assert.equal(tracker.consumeManualTuck(activeA, 3_500), null);
 
+  tracker = createPluginRevealDismissTracker();
   tracker.recordRevealActivated("@alice/a", 3_000);
   tracker.onTucked();
   assert.equal(tracker.consumeManualTuck(activeA, 3_500), null);

@@ -1,5 +1,7 @@
 import { useCallback, useEffect } from "react";
+import { notifyIslandIdleTucked } from "../../features/plugin-kernel/islandIdleTuck";
 import {
+  isPluginRevealSuppressed,
   notifyIslandTucked,
   recordPluginRevealActivated,
 } from "../../features/plugin-kernel/islandSurfaceDismiss";
@@ -25,16 +27,25 @@ export function useIslandTucking({ settings, navigation }: IslandTuckingOptions)
     [idleTuck, settings.autoTuckRetract, settings.autoTuckRetractDelayMs],
   );
   const revealFromAlways = useCallback(() => {
-    if (revealPlugin.always) recordPluginRevealActivated(revealPlugin.always);
+    if (revealPlugin.always) {
+      if (isPluginRevealSuppressed(revealPlugin.always)) return;
+      recordPluginRevealActivated(revealPlugin.always);
+    }
     revealIsland();
   }, [revealPlugin.always, revealIsland]);
   const revealFromAllowed = useCallback(() => {
-    if (revealPlugin.allowed) recordPluginRevealActivated(revealPlugin.allowed);
+    if (revealPlugin.allowed) {
+      if (isPluginRevealSuppressed(revealPlugin.allowed)) return;
+      recordPluginRevealActivated(revealPlugin.allowed);
+    }
     revealIsland();
   }, [revealPlugin.allowed, revealIsland]);
   useEffect(() => {
     if (isTucked) notifyIslandTucked();
   }, [isTucked]);
+  useEffect(() => {
+    if (isTucked && tuckSource === "idle") notifyIslandIdleTucked();
+  }, [isTucked, tuckSource]);
   useIdleTuck(settings.autoTuck && !onTaskbar && !reveal.pauseIdle && !hold, settings.autoTuckSeconds, isTucked, `${mode}:${page}`, tuckWhenIdle);
   useRevealOnMessage(reveal.always, isTucked, revealFromAlways);
   useRevealOnRequest(revealIsland);

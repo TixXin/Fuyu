@@ -115,13 +115,22 @@ export function checkSystemServices({ app, appKey, inject, permissions, sources 
   if (usesSurface) {
     const wantsElevated =
       /\b(?:lane|level)\s*:\s*["']elevated["']/.test(sources) ||
-      /\bsetLine\s*\([^)]*\b(?:drop|always)\s*:\s*true\b/s.test(sources) ||
-      /\bsetHoverCard\s*\([^)]*\burgent\s*:\s*true\b/s.test(sources);
+      /\bsetLine\s*\([^)]*\b(?:drop|always)\s*:\s*true\b/s.test(sources);
     if (wantsElevated && !permissions.includes("island:surface-elevated")) {
       errors.push({
         path: `${appKey}.permissions`,
         code: "island-surface-elevated-permission",
-        message: `using elevated island.surface/v1 placement (lane/level "elevated", drop, always or urgent hoverCard) requires "island:surface-elevated" in ${appKey}.permissions`,
+        message: `using elevated island.surface/v1 placement (lane/level "elevated", drop or always) requires "island:surface-elevated" in ${appKey}.permissions`,
+      });
+    }
+    if (
+      /\bsetHoverCard\s*\([^)]*\burgent\s*:\s*true\b/s.test(sources) &&
+      !permissions.includes("island:surface-elevated")
+    ) {
+      warnings.push({
+        path: `${appKey}.permissions`,
+        code: "island-surface-urgent-card-permission",
+        message: `setHoverCard({ urgent: true }) only marks the card urgent when "island:surface-elevated" is declared in ${appKey}.permissions; otherwise it is shown as a normal card`,
       });
     }
     if (/\brequestReveal\s*\([^)]*\bforce\s*:\s*true\b/s.test(sources) && !permissions.includes("island:surface-force-reveal")) {

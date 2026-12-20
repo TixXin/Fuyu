@@ -514,7 +514,11 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 ### `island-surface-elevated-permission`
 
-调用 `island.surface/v1` 使用了高优先车道（`lane: "elevated"` / `level: "elevated"`）、`setLine` 的下垂（`drop: true`）/ 常显（`always: true`），或 `setHoverCard` 的 `urgent: true`，但 `fuyu.permissions` 没声明 `"island:surface-elevated"`。请加进 `fuyu.permissions` 并在插件说明里写明用途；装好后默认关闭，需用户在插件详情页打开「高优先显示」才会生效。
+调用 `island.surface/v1` 使用了高优先车道（`lane: "elevated"` / `level: "elevated"`）、`setLine` 的下垂（`drop: true`）/ 常显（`always: true`），但 `fuyu.permissions` 没声明 `"island:surface-elevated"`。请加进 `fuyu.permissions` 并在插件说明里写明用途；装好后默认关闭，需用户在插件详情页打开「高优先显示」才会生效。
+
+### `island-surface-urgent-card-permission`
+
+调用 `island.surface/v1` 的 `setHoverCard({ urgent: true })`，但 `fuyu.permissions` 没声明 `"island:surface-elevated"`。这是警告：调用不会报错，悬浮卡照常显示，只是不加急（返回 `urgent: false`、`reason: "permission-undeclared"`）。想让卡片在插件卡里排前面，就加进 `fuyu.permissions`；装好后默认关闭，需用户在插件详情页打开「高优先显示」才会生效。
 
 ### `island-surface-force-reveal-permission`
 
