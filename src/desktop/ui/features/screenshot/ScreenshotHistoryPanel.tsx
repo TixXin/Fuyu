@@ -11,7 +11,9 @@ import { HistoryMarks } from "./HistoryMarks";
 import { searchHistory } from "./historySearch";
 import { useScreenshotHistory } from "./useScreenshotHistory";
 import "../../components/list/IslandList.css";
+import "../../components/list/IslandListOnyx.css";
 import "./ScreenshotHistoryPanel.css";
+import "./ScreenshotHistoryOnyx.css";
 
 const NOTICE_MS = 1800;
 const DRAG_DISTANCE = 5;

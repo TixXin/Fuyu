@@ -14,6 +14,7 @@ import { MessageFeedView } from "./layouts/MessageFeedView";
 import { mailBadgeCount, type MessageSource } from "./messagePreview";
 import { QQNotificationPanel, type QQNotificationsController } from "./qq-notifications/QQNotifications";
 import { WeChatReminderPanel, type WeChatRemindersController } from "./wechat/WeChatReminders";
+import "./MessagesOnyx.css";
 
 export type MessageView = MessageSource;
 

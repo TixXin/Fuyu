@@ -16,6 +16,7 @@ import { usePlayingLyrics, type PlayingLyrics } from "./lyrics/usePlayingLyrics"
 import type { LyricsViewPatch } from "./plugin/islandState";
 import { useTaskbarAvailable } from "./taskbar/useTaskbarAvailable";
 import "./MusicPlayerPanel.css";
+import "./MusicOnyx.css";
 
 const NO_LYRICS = { lyricsFolder: "", lyricsOnline: false, lyricsOffsetMs: 0 };
 const LYRICS_INTROS: readonly LyricsIntro[] = ["todo", "song", "note"];
