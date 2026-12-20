@@ -12,6 +12,8 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-20 | Mac | #2187 | 20 | 约 2 小时 21 分 | 约 1 小时 41 分 | 4 | 总管审批次（E126、E129 碰受保护路径）：autoland 验 1846e4ba6、084b69a36 各一轮，挂在 winrel 抖动（pack-npm-sdk 超时、dev-source-map 监听、icon-tooltip 超时）；推手验 4c9b928f5，CI 和 verify 挂三条真失败（E129 diagnose 取行、plugin-cli 边界误报、D221 自定义引擎收到 en-zh），作者改代码后 `--only verify,ci,regression` 重验 fadae0f6e 全过；合入后 `Closes` 自动关了总管要留着的 #2091、#2174、#2175，已重新打开 | 推手；总管给上限 fadae0f6e，不带 D211；pack-npm-sdk 118 秒贴近 120 秒上限，待修 |
+| 2026-12-20 | Mac | — | 3 | 约 41 分 | 44 分 | 1 | mq:verify 084b69a36 没过：verify；这一批到 084b69a36，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-20T06-19-58-269Z-084b69a36.log | autoland |
 | 2026-12-20 | Mac | #2180 | 3 | 约 39 分 | 2 分 | 0 | 无；同批的 1846e4ba6（E126）按总管要求暂不推，autoland 对它的验证在 winrel 上超时挂了（pack-npm-sdk 测试 120 秒、回归页 icon-tooltip-hidden），与本批无关 | 推手；总管给上限 fbbf33568，纯文档 `--unverified` |
 | 2026-12-20 | Mac | — | 4 | 约 16 分 | 22 分 | 1 | mq:verify 1846e4ba6 没过：verify、regression；这一批到 1846e4ba6，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-20T05-47-42-747Z-1846e4ba6.log | autoland |
 | 2026-12-19 | Mac | #2169 | 5 | 约 1 小时 | 约 25 分 | 1 | 无；发版后官网构建晚了几分钟，`pnpm release` 因此退出码 1，随后官网读回正常 | 推手；发版 0.3.19-beta.1 |
