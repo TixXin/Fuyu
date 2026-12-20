@@ -172,6 +172,7 @@ pub(super) fn send_text(
     title: Option<&str>,
     text: &str,
 ) -> Result<(), String> {
+    super::validate_terminal_text(text).map_err(|code| code.to_string())?;
     let payload = json!({
         "pids": pids,
         "title": title.unwrap_or(""),

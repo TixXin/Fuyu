@@ -1,9 +1,10 @@
-import { decodePairing, MobileClient, pairCheckCode, type DesktopInfo, type Endpoints, type LinkKind, type NetworkType } from "./client.ts";
+import type { DesktopInfo, Endpoints, LinkKind, NetworkType } from "./client.ts";
 import { DEMO_DESKTOP_ID, DemoSession, type DemoLang, type RpcEndpoint } from "./demo/index.ts";
 import { setDemoMode } from "./demoGuard.ts";
-import { ensureDevice, ensureIdentity, renameDevice } from "./identity.ts";
-import { candidatesOf, DesktopLink, errorCode, mergeEndpoints, type LinkHost, type LinkState } from "./link.ts";
-import { PendingUnpairQueue, readPairedList, readPendingUnpairs, requestRemoteUnpair, writePairedList, type PairedDesktop, type UnpairOutcome } from "./pairStore.ts";
+import { ensureDevice, renameDevice } from "./identity.ts";
+import { DesktopLink, type LinkHost, type LinkState } from "./link.ts";
+import { PairingController } from "./pairingFlow.ts";
+import { PendingUnpairQueue, readFocusId, readPairedList, readPendingUnpairs, requestRemoteUnpair, resolveInitialFocus, writeFocusId, writePairedList, type PairedDesktop, type UnpairOutcome } from "./pairStore.ts";
 import { resumeLog } from "./resumeLog.ts";
 import { DEFAULT_LINK, readLinkSettings, type LinkSettings } from "./selfHost.ts";
 import { readJson, writeJson } from "./storage.ts";
@@ -37,12 +38,6 @@ export class Connection {
   private links = new Map<string, DesktopLink>();
   private forgetting = new Set<string>();
   private focusId: string | null = null;
-  private pairing = false;
-  private pairingTargetId: string | null = null;
-  private pairError: string | null = null;
-  private checkCode: string | null = null;
-  private pairClient: MobileClient | null = null;
-  private pairAttempt = 0;
   private active = true;
   private hiddenAt: number | null = null;
   private network: NetworkType = "unknown";
@@ -54,6 +49,7 @@ export class Connection {
   private readonly demo = new DemoSession(() => ++this.epochs);
   private snap: ConnectionSnapshot;
   private readonly pendingUnpairs: PendingUnpairQueue;
+  private readonly pairingFlow: PairingController;
 
   private readonly host: LinkHost = {
     settings: () => this.linkSettings,
@@ -71,10 +67,26 @@ export class Connection {
       network: () => this.network,
       active: () => this.active && !this.demo.active,
       isPaired: (id) => this.links.has(id),
-      isPairingTarget: (id) => this.pairingTargetId === id,
+      isPairingTarget: (id) => this.pairingFlow.targetId === id,
       notify: () => this.publish(),
       persist: (task) => { this.saving = this.saving.then(task).catch(() => undefined); },
       awaitPersist: () => this.saving,
+    });
+    this.pairingFlow = new PairingController({
+      demoActive: () => this.demo.active,
+      settings: () => this.linkSettings,
+      network: () => this.network,
+      isPaired: (id) => this.links.has(id),
+      hasOnboarded: () => [...this.links.values()].some((link) => link.paired.onboarded),
+      pendingUnpairs: this.pendingUnpairs,
+      adoptPaired: (paired, client, kind) => {
+        this.links.get(paired.desktop.id)?.close();
+        const link = new DesktopLink(this.host, paired);
+        this.links.set(paired.desktop.id, link);
+        this.focusId ??= paired.desktop.id;
+        link.adopt(client, kind, paired);
+      },
+      publish: () => this.publish(),
     });
     this.snap = this.build();
   }
@@ -111,10 +123,10 @@ export class Connection {
     const focus = this.focused();
     const computers = [...this.links.values()].map((link): ComputerSnapshot => ({ id: link.id, paired: link.paired, state: link.state, link: link.kind, latencyMs: link.latencyMs, error: link.error, lastSeenAt: link.paired.lastSeenAt ?? null, epoch: link.epoch }));
     return {
-      loaded: this.loaded, paired: focus?.paired ?? null, state: focus ? focus.state : this.pairing ? "connecting" : "idle",
-      link: focus?.kind ?? null, latencyMs: focus?.latencyMs ?? null, error: this.pairError ?? focus?.error ?? null,
-      deviceName: this.deviceName, linkSettings: this.linkSettings, checkCode: this.checkCode, computers, focusId: focus?.id ?? null,
-      pairing: this.pairing, pairError: this.pairError, pendingUnpairIds: this.pendingUnpairs.ids(), forgettingIds: [...this.forgetting], demo: false,
+      loaded: this.loaded, paired: focus?.paired ?? null, state: focus ? focus.state : this.pairingFlow.pairing ? "connecting" : "idle",
+      link: focus?.kind ?? null, latencyMs: focus?.latencyMs ?? null, error: this.pairingFlow.error ?? focus?.error ?? null,
+      deviceName: this.deviceName, linkSettings: this.linkSettings, checkCode: this.pairingFlow.checkCode, computers, focusId: focus?.id ?? null,
+      pairing: this.pairingFlow.pairing, pairError: this.pairingFlow.error, pendingUnpairIds: this.pendingUnpairs.ids(), forgettingIds: [...this.forgetting], demo: false,
     };
   }
 
@@ -125,19 +137,20 @@ export class Connection {
 
   private save() {
     const list = [...this.links.values()].map((link) => link.paired);
-    this.saving = this.saving.then(() => writePairedList(list)).catch(() => undefined);
+    const focus = this.focusId;
+    this.saving = this.saving.then(() => Promise.all([writePairedList(list), writeFocusId(focus)]).then(() => undefined)).catch(() => undefined);
   }
 
   load(): Promise<void> {
     this.loading ??= (async () => {
-      const [list, device, link] = await Promise.all([readPairedList(), ensureDevice(), readJson<unknown>(LINK_KEY), resumeLog.load()]);
+      const [list, device, link, savedFocus] = await Promise.all([readPairedList(), ensureDevice(), readJson<unknown>(LINK_KEY), readFocusId(), resumeLog.load()]);
       const pairedIds = new Set(list.map((item) => item.desktop.id));
       const pending = await readPendingUnpairs(pairedIds);
       this.deviceName = device.name;
       this.linkSettings = readLinkSettings(link);
       for (const paired of list) this.links.set(paired.desktop.id, new DesktopLink(this.host, paired));
       this.pendingUnpairs.load(pending);
-      this.focusId = list[0]?.desktop.id ?? null;
+      this.focusId = resolveInitialFocus(list, savedFocus);
       this.loaded = true;
       this.publish();
       if (!this.demo.active) {
@@ -179,109 +192,19 @@ export class Connection {
     if (this.demo.active || !this.links.has(id) || this.focusId === id) return;
     this.focusId = id;
     this.publish();
+    this.saving = this.saving.then(() => writeFocusId(id)).catch(() => undefined);
   }
 
-  async pair(code: string): Promise<boolean> {
-    if (this.demo.active) return false;
-    let parsed: ReturnType<typeof decodePairing>;
-    try {
-      parsed = decodePairing(code.trim());
-    } catch (error) {
-      this.pairError = errorCode(error);
-      this.publish();
-      return false;
-    }
-    return this.connectNew(parsed.desktop, parsed.endpoints, { pairingToken: parsed.token });
+  pair(code: string): Promise<boolean> {
+    return this.pairingFlow.pair(code);
   }
 
-  async pairFound(found: { desktop: DesktopInfo; endpoints: Endpoints }): Promise<boolean> {
-    if (this.demo.active || this.pairing) return false;
-    const pending = this.pendingUnpairs.get(found.desktop.id);
-    if (pending) {
-      const merged: Endpoints = { lan: [...new Set([...found.endpoints.lan, ...pending.endpoints.lan])], tailscale: [...new Set([...found.endpoints.tailscale, ...pending.endpoints.tailscale])], relay: found.endpoints.relay ?? pending.endpoints.relay };
-      await this.pendingUnpairs.tryEntry({ ...pending, endpoints: merged });
-    }
-    const identity = await ensureIdentity();
-    const checkCode = await pairCheckCode(found.desktop.publicKey, identity.publicKey);
-    return this.connectNew(found.desktop, found.endpoints, { pairRequest: true }, checkCode);
+  pairFound(found: { desktop: DesktopInfo; endpoints: Endpoints }): Promise<boolean> {
+    return this.pairingFlow.pairFound(found);
   }
 
   cancelPairing() {
-    if (!this.pairing) return;
-    this.pairAttempt += 1;
-    const client = this.pairClient;
-    this.endPairing();
-    this.pairError = null;
-    this.publish();
-    client?.close();
-  }
-
-  private async connectNew(target: DesktopInfo, endpoints: Endpoints, options: { pairingToken?: string; pairRequest?: boolean }, checkCode: string | null = null): Promise<boolean> {
-    if (this.pairing) return false;
-    const attempt = ++this.pairAttempt;
-    this.pairing = true;
-    this.pairingTargetId = target.id;
-    this.pendingUnpairs.cancelClient(target.id);
-    this.pairError = null;
-    this.checkCode = checkCode;
-    this.publish();
-    let client: MobileClient | null = null;
-    const stale = () => this.pairAttempt !== attempt || !this.pairing;
-    try {
-      const [identity, device] = await Promise.all([ensureIdentity(), ensureDevice()]);
-      if (stale()) return false;
-      client = new MobileClient({ identity, deviceId: device.id, deviceName: device.name, desktop: target });
-      this.pairClient = client;
-      const result = await client.connect(candidatesOf(endpoints, this.linkSettings, this.network), options);
-      if (stale()) {
-        void this.undoCancelledPairing(client, desktopOf(target, result.welcome), endpoints, result);
-        return false;
-      }
-      const desktop = desktopOf(target, result.welcome);
-      const onboarded = [...this.links.values()].some((link) => link.paired.onboarded);
-      const paired: PairedDesktop = {
-        desktop, endpoints: mergeEndpoints(endpoints, result.welcome), pairedAt: Date.now(),
-        onboarded, lastLink: { kind: result.kind, url: result.url, network: this.network },
-      };
-      if (this.pendingUnpairs.delete(desktop.id)) this.pendingUnpairs.save();
-      this.links.get(desktop.id)?.close();
-      const link = new DesktopLink(this.host, paired);
-      this.links.set(desktop.id, link);
-      this.focusId ??= desktop.id;
-      this.endPairing();
-      link.adopt(client, result.kind, paired);
-      return true;
-    } catch (error) {
-      client?.close();
-      const cancelled = stale();
-      if (!cancelled) {
-        this.endPairing();
-        this.pairError = errorCode(error);
-        this.publish();
-      } else if (client && !this.links.has(target.id) && this.pairingTargetId !== target.id) {
-        void this.pendingUnpairs.tryEntry({ desktop: target, endpoints, requestedAt: Date.now() }, true);
-      }
-      this.pendingUnpairs.schedule();
-      return false;
-    }
-  }
-
-  private endPairing() {
-    this.pairClient = null;
-    this.pairing = false;
-    this.pairingTargetId = null;
-    this.checkCode = null;
-  }
-
-  private async undoCancelledPairing(client: MobileClient, desktop: DesktopInfo, endpoints: Endpoints, result: { kind: LinkKind; url: string; welcome: Record<string, unknown> }) {
-    client.close();
-    if (this.links.has(desktop.id) || this.pairingTargetId === desktop.id) return;
-    const entry = { desktop, endpoints: mergeEndpoints(endpoints, result.welcome), requestedAt: Date.now(), lastLink: { kind: result.kind, url: result.url, network: this.network } };
-    this.pendingUnpairs.enqueue(entry);
-    this.pendingUnpairs.save();
-    this.publish();
-    await this.pendingUnpairs.tryEntry(entry);
-    this.pendingUnpairs.schedule(true);
+    this.pairingFlow.cancel();
   }
 
   async reconnect(id?: string): Promise<void> {
@@ -381,17 +304,9 @@ export class Connection {
   }
 
   clearError() {
-    if (this.pairError) {
-      this.pairError = null;
-      this.publish();
-      return;
-    }
+    if (this.pairingFlow.clearError()) return;
     this.focused()?.clearError();
   }
-}
-
-function desktopOf(target: DesktopInfo, welcome: Record<string, unknown> | null): DesktopInfo {
-  return { ...target, name: target.name || String((welcome?.desktop as DesktopInfo | undefined)?.name ?? "") };
 }
 
 export const connection = new Connection();

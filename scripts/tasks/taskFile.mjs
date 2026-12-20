@@ -50,6 +50,12 @@ export function formatTask({ fields, body }) {
   return `---\n${lines.join("\n")}\n---\n${body ? `\n${body}\n` : ""}`;
 }
 
+export function formatAddBody(raw) {
+  const text = String(raw ?? "").replace(/\r\n/g, "\n").trim();
+  if (!text) return "";
+  return /^## /.test(text) ? text : `## 说明\n\n${text}`;
+}
+
 export function sectionName(heading) {
   return BODY_SECTIONS.find((section) => heading === section || heading.startsWith(`${section}（`)) ?? null;
 }

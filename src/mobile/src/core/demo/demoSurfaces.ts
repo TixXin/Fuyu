@@ -62,6 +62,7 @@ export function createDemoSurfaces(initial: DemoFixtures, now: () => number, emi
   let nextClipId = 100;
   let nextTimerId = 10;
   let nextTransferId = 1;
+  const uploads = new Map<string, { mime: string; bytes: number; width: number; height: number; received: number }>();
   const revoked = new Set<string>();
   const transfers = new Map<string, Uint8Array>();
 
@@ -75,7 +76,7 @@ export function createDemoSurfaces(initial: DemoFixtures, now: () => number, emi
   ];
 
   const surfaceDefs = (): SurfaceDef[] => [
-    { plugin: "builtin:clipboard", surface: "clipboard", title: { "zh-CN": "剪贴板", en: "Clipboard" }, card: null, methods: makeMethods(["history", "image", "imageOpen", "imageChunk", "imageDone"], ["copyText"], ["pasteText"]), events: ["captured"] },
+    { plugin: "builtin:clipboard", surface: "clipboard", title: { "zh-CN": "剪贴板", en: "Clipboard" }, card: null, methods: makeMethods(["history", "image", "imageOpen", "imageChunk", "imageDone"], ["copyText", "imagePut", "imagePutChunk", "imagePutDone", "imagePutCancel", "setFavorite", "remove"], ["pasteText"]), events: ["captured", "changed"] },
     { plugin: "builtin:media", surface: "media", title: { "zh-CN": "音乐", en: "Music" }, card: null, methods: makeMethods(["nowPlaying"], ["playPause", "next", "previous"]), events: [] },
     { plugin: "builtin:system", surface: "system", title: { "zh-CN": "声音与屏幕", en: "Sound and screen" }, card: null, methods: makeMethods(["snapshot"], [], ["setVolume", "setBrightness", "setMuted", "setKeepAwake"]), events: [] },
     { plugin: "builtin:timers", surface: "timers", title: { "zh-CN": "计时器", en: "Timers" }, card: null, methods: makeMethods(["list"], ["start", "pause", "resume", "extend", "remove", "dismissRinging"]), events: [] },
@@ -120,14 +121,14 @@ export function createDemoSurfaces(initial: DemoFixtures, now: () => number, emi
 
   const systemSnapshot = () => ({
     levels: { volume, muted, brightness, brightnessSettable: true },
-    keepAwake: { manualActive: awake },
+    keepAwake: { active: awake, manualActive: awake },
   });
 
   const dispatch: Record<string, Record<string, (params: Record<string, unknown>) => unknown>> = {
     "builtin:clipboard": {
       history: (params) => {
         const limit = typeof params.limit === "number" ? Math.max(1, Math.min(100, params.limit)) : 50;
-        return { items: clips.slice(0, limit), hidden: 1 };
+        return { items: clips.slice(0, limit), hidden: 1, maxImageBytes: 20 * 1024 * 1024 };
       },
       image: (params) => {
         const pic = demoClipPng();
@@ -139,12 +140,64 @@ export function createDemoSurfaces(initial: DemoFixtures, now: () => number, emi
         if (typeof params.transfer === "string") transfers.delete(params.transfer);
         return { ok: true };
       },
+      imagePut: (params) => {
+        const mime = params.mime === "image/png" || params.mime === "image/jpeg" ? params.mime : null;
+        const bytes = typeof params.bytes === "number" && Number.isInteger(params.bytes) && params.bytes > 0 ? params.bytes : 0;
+        if (!mime || !bytes) throw demoError("BAD_PARAMS");
+        if (bytes > 20 * 1024 * 1024) throw demoError("TOO_LARGE");
+        const upload = `demo-img-${nextTransferId++}`;
+        const width = typeof params.width === "number" && params.width > 0 ? Math.min(4096, Math.round(params.width)) : 1280;
+        const height = typeof params.height === "number" && params.height > 0 ? Math.min(4096, Math.round(params.height)) : 720;
+        uploads.set(upload, { mime, bytes, width, height, received: 0 });
+        return { upload, chunkBytes: CHUNK, chunks: Math.max(1, Math.ceil(bytes / CHUNK)), paceMs: 10, maxBytes: 20 * 1024 * 1024 };
+      },
+      imagePutChunk: (params) => {
+        const id = typeof params.upload === "string" ? params.upload : "";
+        const item = uploads.get(id);
+        if (!item) throw demoError("NOT_FOUND");
+        const data = typeof params.data === "string" ? params.data : "";
+        item.received = Math.min(item.bytes, item.received + Math.floor((data.length * 3) / 4));
+        return { received: item.received, paceMs: 10 };
+      },
+      imagePutDone: (params) => {
+        const id = typeof params.upload === "string" ? params.upload : "";
+        const item = uploads.get(id);
+        if (!item) throw demoError("NOT_FOUND");
+        uploads.delete(id);
+        const entry: DemoClip = { id: `demo-c-${nextClipId++}`, text: "", truncated: false, copiedAt: now(), favorite: false, kind: "image", image: { width: item.width, height: item.height, bytes: item.bytes } };
+        clips = [entry, ...clips].slice(0, 50);
+        emit("surfaces.changed", { plugin: "builtin:clipboard", surface: "clipboard", event: "captured", data: { item: entry } });
+        return { ok: true, id: entry.id, width: item.width, height: item.height, bytes: item.bytes };
+      },
+      imagePutCancel: (params) => {
+        if (typeof params.upload === "string") uploads.delete(params.upload);
+        return { cancelled: true };
+      },
       copyText: (params) => {
         const text = typeof params.text === "string" ? params.text : "";
         const entry: DemoClip = { id: `demo-c-${nextClipId++}`, text, truncated: false, copiedAt: now(), favorite: false, kind: "text" };
         clips = [entry, ...clips].slice(0, 50);
         emit("surfaces.changed", { plugin: "builtin:clipboard", surface: "clipboard", event: "captured", data: { item: entry } });
         return { ok: true, length: text.length };
+      },
+      setFavorite: (params) => {
+        const id = typeof params.id === "string" ? params.id : "";
+        const favorite = typeof params.favorite === "boolean" ? params.favorite : null;
+        if (!id || favorite === null) throw demoError("BAD_PARAMS");
+        if (!clips.some((item) => item.id === id)) throw demoError("NOT_FOUND");
+        clips = clips.map((item) => (item.id === id ? { ...item, favorite } : item));
+        emit("surfaces.changed", { plugin: "builtin:clipboard", surface: "clipboard", event: "changed", data: { at: now() } });
+        return { ok: true, id, favorite };
+      },
+      remove: (params) => {
+        const id = typeof params.id === "string" ? params.id : "";
+        if (!id) throw demoError("BAD_PARAMS");
+        const target = clips.find((item) => item.id === id);
+        if (!target) throw demoError("NOT_FOUND");
+        if (target.favorite) throw demoError("FAVORITE_PROTECTED");
+        clips = clips.filter((item) => item.id !== id);
+        emit("surfaces.changed", { plugin: "builtin:clipboard", surface: "clipboard", event: "changed", data: { at: now() } });
+        return { ok: true, id };
       },
       pasteText: (params) => {
         const text = typeof params.text === "string" ? params.text : "";
@@ -189,6 +242,7 @@ export function createDemoSurfaces(initial: DemoFixtures, now: () => number, emi
       },
       setKeepAwake: (params) => {
         awake = typeof params.active === "boolean" ? params.active : typeof params.value === "boolean" ? params.value : !awake;
+        emit("desktop.keepAwake", { active: awake, manualActive: awake });
         return systemSnapshot();
       },
     },

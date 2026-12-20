@@ -1,64 +1,54 @@
 import { router } from "expo-router";
 import { useEffect, useMemo, useState, type ReactElement } from "react";
-import { Pressable, RefreshControl, ScrollView, SectionList, StyleSheet, Text, TextInput, View } from "react-native";
+import { RefreshControl, ScrollView, SectionList, StyleSheet, Text, View } from "react-native";
 import { connection } from "../../core/connection.ts";
+import { localCache } from "../../core/localCache.ts";
+import { pickOldestSyncedAt, resolveCacheBannerTime } from "../../core/localCacheFormat.ts";
 import { pickRelayError, relayErrorNotice } from "../../core/selfHost.ts";
 import { markSessionsBusy } from "../../core/sendQueue.ts";
 import { useConnection } from "../../core/useConnection.ts";
-import { useFleetRpc } from "../../core/useFleetRpc.ts";
+import { useFleetRpc, type FleetRpcCache } from "../../core/useFleetRpc.ts";
 import { useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
 import { useApprovals } from "../approvals/useApprovals.ts";
-import { Icon } from "../Icon.tsx";
+import { CacheSyncBanner } from "../CacheSyncBanner.tsx";
+import { SkeletonCards } from "../SkeletonCards.tsx";
 import { StateNotice } from "../StateNotice.tsx";
 import { buildComputerGroups } from "./computerGroups.ts";
 import { ComputerSections } from "./ComputerSections.tsx";
 import { filterSessions, resolveMultiHomeState, resolveMultiOfflineBanner, resolveSingleHomeState, shouldShowSessionSearch } from "./homeState.ts";
+import { SessionFilterBar } from "./SessionFilterBar.tsx";
+import { applySessionFilter, countMultiComputerFilters, countSessionFilters, filterComputerGroups, shouldShowSessionFilters, type SessionFilter } from "./sessionFilters.ts";
+import { sessionFilterStore } from "./sessionFilterStore.ts";
+import { announceContent } from "../approvals/shiftClock.ts";
+import { HomeShiftWatch } from "./HomeShiftWatch.tsx";
 import { groupSessions, inlineApprovals, pendingBySession } from "./sessionGroups.ts";
 import { attentionBySession, pendingFromSessions, resolveSessionAttention } from "./sessionMeta.ts";
 import { SessionRow, type RowApprovalProps, type SessionEntry } from "./SessionRow.tsx";
+import { SessionSearchBar } from "./SessionSearchBar.tsx";
+import { useClock } from "./useClock.ts";
 
-const CLOCK_MS = 30_000;
-
-function useClock(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), CLOCK_MS);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
-}
-
-function SessionSearchBar({ palette, value, onChange }: { palette: Palette; value: string; onChange: (next: string) => void }) {
-  const t = useText();
-  return (
-    <View style={[styles.searchBox, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-      <Icon name="search" size={16} color={palette.subtle} />
-      <TextInput
-        value={value}
-        onChangeText={onChange}
-        placeholder={t("sessionsSearchPlaceholder")}
-        placeholderTextColor={palette.subtle}
-        accessibilityLabel={t("sessionsSearchPlaceholder")}
-        returnKeyType="search"
-        autoCorrect={false}
-        style={[styles.searchInput, { color: palette.text }]}
-      />
-      {value.length > 0 ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={t("sessionsSearchClear")} onPress={() => onChange("")} style={styles.clearBtn}>
-          <Icon name="close" size={15} color={palette.textMuted} />
-        </Pressable>
-      ) : null}
-    </View>
-  );
-}
+const SESSION_CACHE: FleetRpcCache<{ sessions?: SessionEntry[] }> = {
+  async read(desktopId) {
+    const snap = await localCache.readSessions<SessionEntry>(desktopId);
+    return snap ? { data: { sessions: snap.sessions }, syncedAt: snap.syncedAt } : null;
+  },
+  write(desktopId, data) {
+    if (Array.isArray(data?.sessions)) void localCache.saveSessions(desktopId, data.sessions);
+  },
+  onCleared: localCache.onCleared,
+};
 
 export function SessionList({ palette, header, onScan }: { palette: Palette; header?: ReactElement; onScan?: () => void }) {
   const t = useText();
-  const { computers } = useConnection();
-  const fleet = useFleetRpc<{ sessions?: SessionEntry[] }>("agents.sessions", ["agents.changed"]);
+  const { computers, demo } = useConnection();
+  const fleet = useFleetRpc<{ sessions?: SessionEntry[] }>("agents.sessions", ["agents.changed"], SESSION_CACHE);
   const { list: approvalList, approvals, deciding, decide } = useApprovals();
   const [query, setQuery] = useState("");
+  const filter = sessionFilterStore.useValue();
+  const setFilter = (next: SessionFilter) => {
+    void sessionFilterStore.set(next);
+  };
   const now = useClock();
 
   useEffect(() => {
@@ -77,7 +67,7 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
   const rowApproval = (id: string, sessionId: string): RowApprovalProps => ({
     ask: inlineApprovals(approvalsOf(id)).get(sessionId),
     deciding,
-    onDecide: (item, decision) => void decide(item, decision),
+    onDecide: (item, decision, options) => void decide(item, decision, options),
   });
 
   const renderRow = (id: string, online: boolean, beforeOffline: boolean, fallbackCounts: Map<string, number>, attentions: Map<string, ReturnType<typeof resolveSessionAttention>>, item: SessionEntry) => (
@@ -139,20 +129,48 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
     }
 
     const showSearch = shouldShowSessionSearch(totalLoaded, query);
+    const filterCounts = countMultiComputerFilters(
+      computers.map((item) => {
+        const list = fleet.byDesktop[item.id]?.sessions ?? [];
+        return { sessions: list, pending: pendingOf(item.id, list) };
+      }),
+    );
+    const showFilters = shouldShowSessionFilters(filterCounts, filter);
     const groups = buildComputerGroups(
       computers,
       (id) => {
         const list = fleet.byDesktop[id]?.sessions;
         if (!list) return fleet.byDesktop[id] ? [] : undefined;
-        return showSearch ? filterSessions(list, query) : list;
+        const queried = showSearch ? filterSessions(list, query) : list;
+        return applySessionFilter(queried, pendingOf(id, list), filter);
       },
       (id) => pendingOf(id, fleet.byDesktop[id]?.sessions),
     );
-    const filteredTotal = groups.reduce((sum, group) => sum + group.sessions.length, 0);
-    const searchingEmpty = query.trim().length > 0 && filteredTotal === 0;
+    const hasQuery = query.trim().length > 0;
+    const visibleGroups = filterComputerGroups(groups, {
+      filter,
+      hasQuery,
+      failed: fleet.failed,
+      timedOut: fleet.timedOut,
+    });
+    const filteredEmpty = (hasQuery || filter !== "all") && visibleGroups.length === 0;
+    const multiSyncedAt = pickOldestSyncedAt(
+      Object.fromEntries(
+        computers.map((item) => [
+          item.id,
+          resolveCacheBannerTime({
+            online: item.state === "online",
+            cachedAt: fleet.cachedAt[item.id],
+            lastSyncedAt: fleet.lastSyncedAt[item.id],
+            isDemo: demo,
+          }),
+        ]),
+      ),
+    );
     const multiHeader = (
       <View>
         {header}
+        {multiSyncedAt !== null ? <CacheSyncBanner syncedAt={multiSyncedAt} /> : null}
         {multiBanner.kind === "connecting" ? (
           <View style={styles.refreshNotice}>
             <StateNotice
@@ -186,6 +204,7 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
             />
           </View>
         ) : null}
+        {showFilters ? <SessionFilterBar palette={palette} value={filter} counts={filterCounts} onChange={setFilter} /> : null}
         {showSearch ? <SessionSearchBar palette={palette} value={query} onChange={setQuery} /> : null}
       </View>
     );
@@ -193,20 +212,31 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
     return (
       <ComputerSections
         palette={palette}
-        groups={searchingEmpty ? [] : groups}
+        groups={visibleGroups}
         header={multiHeader}
         hidePerSectionRevoked={multiBanner.kind === "all-revoked"}
         hidePerSectionRelay={Boolean(multiRelay)}
         onRepair={openPair}
+        isAsking={(item, id) => rowApproval(id, item.sessionId).ask?.item.key}
         emptyComponent={
-          searchingEmpty ? (
-            <StateNotice
-              kind="empty"
-              icon="search"
-              title={t("sessionsSearchEmptyTitle")}
-              body={t("sessionsSearchEmptyBody")}
-              action={{ label: t("stateClearSearch"), onPress: clearSearch }}
-            />
+          filteredEmpty ? (
+            hasQuery ? (
+              <StateNotice
+                kind="empty"
+                icon="search"
+                title={t("sessionsSearchEmptyTitle")}
+                body={t("sessionsSearchEmptyBody")}
+                action={{ label: t("stateClearSearch"), onPress: clearSearch }}
+              />
+            ) : (
+              <StateNotice
+                kind="empty"
+                icon="chat"
+                title={t("sessionsFilterEmptyTitle")}
+                body={t("sessionsFilterEmptyBody")}
+                action={{ label: t("sessionsFilterReset"), onPress: () => setFilter("all") }}
+              />
+            )
           ) : undefined
         }
         failed={fleet.failed}
@@ -249,7 +279,7 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
       >
         {header}
         {singleState.kind === "loading" ? (
-          <StateNotice kind="loading" title={t("sessionsLoadingTitle")} body={t("sessionsLoadingBody")} />
+          <SkeletonCards count={4} />
         ) : singleState.kind === "outdated" ? (
           <StateNotice
             kind="outdated"
@@ -278,14 +308,29 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
   }
 
   const showSearch = shouldShowSessionSearch(allSessions.length, query);
-  const visibleSessions = showSearch ? filterSessions(allSessions, query) : allSessions;
   const pending = pendingOf(only.id, allSessions);
+  const filterCounts = countSessionFilters(allSessions, pending);
+  const showFilters = shouldShowSessionFilters(filterCounts, filter);
+  const queriedSessions = showSearch ? filterSessions(allSessions, query) : allSessions;
+  const visibleSessions = applySessionFilter(queriedSessions, pending, filter);
   const fallbackCounts = pendingFromSessions(allSessions);
   const attentions = attentionMapOf(only.id);
   const sections = groupSessions(visibleSessions, pending);
+  const singleSyncedAt = resolveCacheBannerTime({
+    online,
+    cachedAt: fleet.cachedAt[only.id],
+    lastSyncedAt: fleet.lastSyncedAt[only.id],
+    isDemo: demo,
+  });
   const listHeader = (
     <View>
+      <HomeShiftWatch
+        groups={sections}
+        asking={(row) => rowApproval(only.id, row.sessionId).ask?.item.key}
+        extra={[showFilters, showSearch, singleState.refreshError, singleSyncedAt !== null].join(":")}
+      />
       {header}
+      {singleSyncedAt !== null ? <CacheSyncBanner syncedAt={singleSyncedAt} /> : null}
       {singleState.refreshError ? (
         <View style={styles.refreshNotice}>
           <StateNotice
@@ -297,12 +342,14 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
           />
         </View>
       ) : null}
+      {showFilters ? <SessionFilterBar palette={palette} value={filter} counts={filterCounts} onChange={setFilter} /> : null}
       {showSearch ? <SessionSearchBar palette={palette} value={query} onChange={setQuery} /> : null}
     </View>
   );
 
   return (
     <SectionList
+      onContentSizeChange={announceContent}
       sections={sections}
       keyExtractor={(item) => item.key}
       contentContainerStyle={styles.list}
@@ -313,13 +360,23 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
       renderSectionHeader={({ section }) => <Text accessibilityRole="header" style={[styles.section, { color: palette.textMuted }]}>{t(section.title)}</Text>}
       ItemSeparatorComponent={() => <View style={styles.gap} />}
       ListEmptyComponent={
-        <StateNotice
-          kind="empty"
-          icon="search"
-          title={t("sessionsSearchEmptyTitle")}
-          body={t("sessionsSearchEmptyBody")}
-          action={{ label: t("stateClearSearch"), onPress: clearSearch }}
-        />
+        query.trim().length > 0 ? (
+          <StateNotice
+            kind="empty"
+            icon="search"
+            title={t("sessionsSearchEmptyTitle")}
+            body={t("sessionsSearchEmptyBody")}
+            action={{ label: t("stateClearSearch"), onPress: clearSearch }}
+          />
+        ) : (
+          <StateNotice
+            kind="empty"
+            icon="chat"
+            title={t("sessionsFilterEmptyTitle")}
+            body={t("sessionsFilterEmptyBody")}
+            action={{ label: t("sessionsFilterReset"), onPress: () => setFilter("all") }}
+          />
+        )
       }
       renderItem={({ item }) => renderRow(only.id, online, false, fallbackCounts, attentions, item)}
     />
@@ -332,7 +389,4 @@ const styles = StyleSheet.create({
   section: { fontSize: 12, fontWeight: "700", letterSpacing: 0.4, marginTop: 14, marginBottom: 8, marginHorizontal: 6 },
   gap: { height: 8 },
   refreshNotice: { marginTop: 12 },
-  searchBox: { marginTop: 12, minHeight: 44, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, paddingLeft: 14, paddingRight: 4, flexDirection: "row", alignItems: "center", gap: 8 },
-  searchInput: { flex: 1, minHeight: 42, fontSize: 15, paddingVertical: 8 },
-  clearBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
 });

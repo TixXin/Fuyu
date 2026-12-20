@@ -3,17 +3,99 @@ use serde::Serialize;
 use super::host::HostServiceError;
 use super::transcript;
 
+pub mod antigravity_desktop;
+#[cfg(target_os = "macos")]
+pub mod antigravity_desktop_ax;
+pub mod claude_desktop;
+#[cfg(target_os = "macos")]
+pub mod claude_desktop_ax;
+mod cli_stdin;
 mod interrupt;
 mod l1;
+mod terminal_guard;
+pub mod terminal_session;
 mod vscode_bridge;
 
 pub use interrupt::{interrupt_in, ControlInterruptResult};
 pub use l1::{probe_in, send_l1_in, ControlDirs};
 
 #[cfg(test)]
+mod cli_stdin_tests;
+#[cfg(test)]
+mod terminal_guard_tests;
+#[cfg(test)]
 mod tests;
 
 pub(super) const MAX_PROMPT_BYTES: usize = 32 * 1024;
+pub const BAD_TEXT_CODE: &str = "BAD_TEXT";
+pub const BAD_TEXT_MESSAGE: &str = "This message contains control characters that cannot be pasted into a terminal.";
+const MATCH_CHARS: usize = 120;
+const TAIL_AFTER: usize = 20;
+
+pub fn validate_terminal_text(text: &str) -> Result<(), &'static str> {
+    if text.trim().is_empty() {
+        return Err(BAD_TEXT_CODE);
+    }
+    if text.chars().any(|ch| ch.is_control() && !matches!(ch, '\n' | '\t')) {
+        return Err(BAD_TEXT_CODE);
+    }
+    Ok(())
+}
+
+pub const STEER_PROVIDERS: &[&str] = &["claudeCode", "codex"];
+
+pub fn busy_for(phase: &str, closed: bool, steer: bool) -> Result<bool, &'static str> {
+    if closed {
+        return Ok(false);
+    }
+    match phase {
+        "waiting" => Err("SESSION_BUSY"),
+        "running" if steer => Ok(true),
+        "running" => Err("SESSION_BUSY"),
+        _ => Ok(false),
+    }
+}
+
+pub(super) fn latest_cursor_in(dirs: &ControlDirs, provider: &str, session_id: &str) -> Option<String> {
+    transcript::tail_in(dirs.home, dirs.app, dirs.agent, provider, session_id, Some(1), None)
+        .ok()
+        .filter(|tail| tail.mode == "full")
+        .and_then(|tail| tail.next_cursor)
+}
+
+pub fn turn_started_in(dirs: &ControlDirs, provider: &str, session_id: &str, cursor: &str, text: &str) -> bool {
+    transcript::tail_in(dirs.home, dirs.app, dirs.agent, provider, session_id, Some(TAIL_AFTER), Some(cursor))
+        .is_ok_and(|tail| turn_started(&tail.messages, text))
+}
+
+pub fn turn_started(messages: &[transcript::TranscriptMessage], text: &str) -> bool {
+    let wanted = fingerprint(text);
+    !wanted.is_empty()
+        && messages
+            .iter()
+            .filter(|message| message.role == "user")
+            .any(|message| collapse(&message_text(message)).contains(&wanted))
+}
+
+fn message_text(message: &transcript::TranscriptMessage) -> String {
+    message
+        .blocks
+        .iter()
+        .filter_map(|block| match block {
+            transcript::TranscriptBlock::Text { text } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+pub(super) fn collapse(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+pub(super) fn fingerprint(text: &str) -> String {
+    collapse(text).chars().take(MATCH_CHARS).collect::<String>().trim_end().to_string()
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
@@ -47,6 +129,13 @@ pub struct ControlProbe {
     #[cfg_attr(feature = "ts-rs", ts(optional))]
     pub host_app: Option<String>,
     pub running: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub desktop_app: Option<String>,
+    pub screen_locked: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub reason_code: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -72,6 +161,16 @@ impl ControlSendResult {
             accepted: true,
             tier_used: Some("L1".to_string()),
             mode: Some(mode),
+            error_code: None,
+            message: None,
+        }
+    }
+
+    pub fn accepted_l2(mode: &str) -> Self {
+        Self {
+            accepted: true,
+            tier_used: Some("L2".to_string()),
+            mode: Some(mode.to_string()),
             error_code: None,
             message: None,
         }

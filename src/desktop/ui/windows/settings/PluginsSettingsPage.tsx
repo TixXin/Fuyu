@@ -119,7 +119,7 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
     setGrantFor(blockedByGrant);
   }, [blockedByGrant, grantFor, grantAll, detail]);
   const grantEntry = grantFor && grantsOf ? entries.find((entry) => entry.id === grantFor) ?? null : null;
-  const grantList = grantEntry && grantsOf ? grantNeeds(grantEntry.plugin.permissions, grantsOf(grantEntry.id), grantEntry.plugin.tier) : [];
+  const grantList = grantEntry && grantsOf ? grantNeeds(grantEntry.plugin.permissions, grantsOf(grantEntry.id), grantEntry.plugin.tier, grantEntry.id, grantEntry.plugin.source) : [];
   const stale = !live;
   const selected = detail ? entries.find((entry) => entry.id === detail.id) ?? null : null;
   const devLogEntry = devLogFor && view.devTools ? entries.find((entry) => entry.id === devLogFor) ?? null : null;

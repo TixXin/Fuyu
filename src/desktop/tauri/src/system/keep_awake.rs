@@ -1,9 +1,32 @@
-use fuyu_kernel::system::keep_awake_service::{global, try_global};
+use std::collections::BTreeSet;
+
+use fuyu_kernel::{
+    background::BackgroundSettings,
+    settings::Stored,
+    system::keep_awake_service::{global, try_global},
+};
 pub(crate) use fuyu_kernel::system::keep_awake::PluginKeepAwakeSnapshot;
 pub use fuyu_kernel::system::keep_awake::KeepAwakeSnapshot;
 
 pub(crate) fn init() {
     crate::shell_hooks::install();
+    let _ = global().sync_policy_from_settings();
+}
+
+pub(crate) fn settings_changed(keys: &BTreeSet<&'static str>) {
+    if keys.contains(BackgroundSettings::KEY) {
+        let _ = global().sync_policy_from_settings();
+    }
+}
+
+pub(crate) fn sync_agent_busy(busy: bool) {
+    let _ = global().set_agent_busy(busy);
+}
+
+pub(crate) fn set_on_battery(on_battery: bool) {
+    if let Some(service) = try_global() {
+        let _ = service.set_on_battery(on_battery);
+    }
 }
 
 pub(crate) fn shutdown() {

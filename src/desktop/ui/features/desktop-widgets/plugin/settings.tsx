@@ -181,6 +181,20 @@ function DesktopWidgetsSettingsSection({ onOpenDesktopWidgetMarket }: { onOpenDe
           disabled={!supported}
           onChange={handleToggleEnabled}
         />
+        {supported && !settings.enabled && (
+          <SettingsRow
+            className="desktop-widgets-off-row"
+            title={t.offTitle}
+            description={t.offDescription}
+            indent
+            since="off"
+            control={(
+              <SettingsLinkButton onClick={() => handleToggleEnabled(true)}>
+                {t.offEnableAction}
+              </SettingsLinkButton>
+            )}
+          />
+        )}
         {supported && settings.enabled && (
           <>
             {monitors.length > 0 && (
@@ -279,7 +293,10 @@ function DesktopFormsWidgetsRow() {
       title={text.widgets}
       description={widgets.enabled && widgets.widgets.length === 0 ? text.widgetsEmpty : undefined}
       checked={widgets.enabled}
-      onChange={(enabled) => saveWidgets((current) => ({ ...current, enabled }))}
+      onChange={(enabled) => {
+        const next = saveWidgets((current) => ({ ...current, enabled }));
+        void setDesktopWidgetsEnabled(next.enabled && next.widgets.length > 0, next.monitorKey, requestedMonitorKeys(next)).catch(() => undefined);
+      }}
     />
   );
 }
@@ -304,9 +321,10 @@ registerDesktopWidgetsBridge({
   owner: OWNER,
   subscribe: (listener) => subscribeDesktopWidgetsSettings(() => listener()),
   snapshot: readPinSnapshot,
-  pinWidget(widgetId) {
-    const toggled = toggleDesktopWidget(loadDesktopWidgetsSettings(), widgetId, true);
+  pinWidget(widgetId, pluginId) {
+    const toggled = toggleDesktopWidget(loadDesktopWidgetsSettings(), widgetId, true, undefined, undefined, pluginId);
     const next = saveDesktopWidgetsSettings({ ...toggled, enabled: true });
+    if (pluginId) void wakePluginClient(pluginId, "desktop");
     void setDesktopWidgetsEnabled(true, next.monitorKey, requestedMonitorKeys(next)).catch(() => undefined);
   },
 });

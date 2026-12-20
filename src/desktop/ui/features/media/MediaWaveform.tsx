@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
+import { isPanelOpen, subscribePanelAwake } from "../../components/island-widget/panelAwake";
 import { useAudioPeak, useAudioSilent } from "./useAudioLevel";
 import "./MediaWaveform.css";
 
@@ -57,7 +58,7 @@ export function MediaWaveform({ playing, audioPeak }: { playing: boolean; audioP
       previousTime = 0;
       previousDraw = 0;
       draw();
-      if (active && visible && !document.hidden && !reducedMotion.matches) {
+      if (active && visible && isPanelOpen() && !document.hidden && !reducedMotion.matches) {
         frame = window.requestAnimationFrame(animate);
       }
     };
@@ -69,7 +70,9 @@ export function MediaWaveform({ playing, audioPeak }: { playing: boolean; audioP
     observer.observe(svg);
     document.addEventListener("visibilitychange", syncAnimation);
     reducedMotion.addEventListener("change", syncAnimation);
+    const stopAwake = subscribePanelAwake(syncAnimation);
     return () => {
+      stopAwake();
       window.cancelAnimationFrame(frame);
       observer.disconnect();
       document.removeEventListener("visibilitychange", syncAnimation);

@@ -27,20 +27,22 @@ export async function checkDesktopWidgetsSettings(
   await openPage("appearance");
   await until(() => Boolean(desktopGroup()));
   const enableToggle = rowInGroup("在桌面上显示组件")?.querySelector<HTMLInputElement>("input[type='checkbox']");
+  const offRow = rowInGroup("桌面组件已关闭");
+  const enableButton = offRow?.querySelector<HTMLButtonElement>("button");
   check(
-    Boolean(enableToggle) && enableToggle!.checked === false && !rowInGroup("卡片不透明度"),
-    "Desktop widgets starts off by default in Appearance and hides detail rows until enabled",
+    Boolean(enableToggle) && enableToggle!.checked === false && !rowInGroup("卡片不透明度") && Boolean(offRow) && Boolean(enableButton),
+    "Desktop widgets starts off by default in Appearance with an off notice and one-click enable button",
   );
 
   desktopWidgetsCalls.length = 0;
   try {
-    await act(async () => { enableToggle!.click(); });
-    await until(() => Boolean(rowInGroup("卡片不透明度") && rowInGroup("锁定桌面位置")));
+    await act(async () => { enableButton!.click(); });
+    await until(() => Boolean(rowInGroup("卡片不透明度") && rowInGroup("锁定桌面位置") && !rowInGroup("桌面组件已关闭")));
     check(
       storedDesktopWidgets().enabled === true
         && desktopWidgetsCalls.some((call) => call.enabled === true)
         && Boolean(rowInGroup("今天的待办") && rowInGroup("天气") && rowInGroup("系统监控")),
-      "Enabling desktop widgets persists state, invokes set_desktop_widgets_enabled, and shows starter widget toggles",
+      "Enabling desktop widgets via the off-state button persists state, invokes set_desktop_widgets_enabled, and shows starter widget toggles",
     );
 
     const monitorTrigger = rowInGroup("显示屏幕")?.querySelector<HTMLButtonElement>(".select-control__trigger");

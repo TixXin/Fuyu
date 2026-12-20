@@ -55,6 +55,34 @@ fn cache() -> &'static Mutex<Option<(i64, HoverUsage)>> {
     CACHE.get_or_init(|| Mutex::new(None))
 }
 
+pub(super) fn cached_at(now: i64) -> Option<HoverUsage> {
+    let (asked_at, usage) = cache().lock().unwrap_or_else(PoisonError::into_inner).clone()?;
+    if !super::is_cache_fresh(now, asked_at, usage.updated_at, false)
+        || super::is_credential_error(usage.error.as_ref())
+    {
+        let mut guard = cache().lock().unwrap_or_else(PoisonError::into_inner);
+        if guard.as_ref().is_some_and(|(at, _)| *at == asked_at) {
+            *guard = None;
+        }
+        return None;
+    }
+    Some(usage)
+}
+
+pub(super) fn cached() -> Option<HoverUsage> {
+    cached_at(now_ms())
+}
+
+#[cfg(test)]
+pub(crate) fn set_cache_for_test(usage: Option<HoverUsage>) {
+    set_cache_entry_for_test(now_ms(), usage);
+}
+
+#[cfg(test)]
+pub(super) fn set_cache_entry_for_test(asked_at: i64, usage: Option<HoverUsage>) {
+    *cache().lock().unwrap_or_else(PoisonError::into_inner) = usage.map(|item| (asked_at, item));
+}
+
 pub(super) async fn read(refresh: bool) -> HoverUsage {
     let now = now_ms();
     if let Some((asked_at, cached)) = cache().lock().unwrap_or_else(PoisonError::into_inner).clone() {

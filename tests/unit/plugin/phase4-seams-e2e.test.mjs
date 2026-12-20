@@ -289,6 +289,9 @@ test("any of the 6 service-backed seams can be replaced as a whole service and r
         image: () => ({ id: "r", size: "thumb", mime: "image/png", width: 1, height: 1, bytes: 0, data: "" }),
         copyText: () => ({ ok: true }),
         pasteText: () => ({ ok: true }),
+        copyImage: () => ({ ok: true, id: "r", width: 1, height: 1 }),
+        setFavorite: ({ id, favorite }) => ({ ok: true, id, favorite }),
+        remove: ({ id }) => ({ ok: true, id }),
       });
       ctx.services.provide(messagesV1, {
         sources: () => ({ sources: [{ id: "rep", label: "Rep", builtin: false, enabled: true, unreadCount: 9, pending: true, order: 1 }] }),

@@ -10,6 +10,7 @@ import { useText } from "../../i18n/useText.ts";
 import { font, space } from "../../theme/tokens.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { Icon } from "../Icon.tsx";
+import { SettingsDivider, SettingsIconBadge } from "./SettingsRow.tsx";
 
 interface UpdateCheckRowProps {
   demo: boolean;
@@ -76,7 +77,6 @@ export function UpdateCheckRow({ demo, currentVersion, onOpenUrl }: UpdateCheckR
   const subtitle = demo ? t("demoNotAvailable") : hint;
   return (
     <>
-      <View style={[styles.divider, { backgroundColor: palette.border }]} />
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t("updateCheckTitle")}
@@ -87,6 +87,7 @@ export function UpdateCheckRow({ demo, currentVersion, onOpenUrl }: UpdateCheckR
         }}
         style={({ pressed }) => [styles.actionRow, pressed ? { backgroundColor: palette.fill } : null]}
       >
+        <SettingsIconBadge icon="refresh" />
         <View style={styles.entryMain}>
           <Text style={[styles.label, { color: palette.text }]}>{t("updateCheckTitle")}</Text>
           {subtitle ? (
@@ -97,22 +98,22 @@ export function UpdateCheckRow({ demo, currentVersion, onOpenUrl }: UpdateCheckR
         </View>
         <Icon name="right" size={16} color={palette.subtle} />
       </Pressable>
+      <SettingsDivider />
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  divider: { height: StyleSheet.hairlineWidth, marginLeft: space.lg },
   actionRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     gap: space.md,
-    minHeight: 50,
-    paddingHorizontal: space.lg,
-    paddingVertical: space.md,
+    minHeight: 54,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
   },
-  entryMain: { flex: 1, minWidth: 0 },
-  label: { fontSize: font.body, flexShrink: 1 },
+  entryMain: { flex: 1, minWidth: 0, gap: 2 },
+  label: { fontSize: font.body, fontWeight: "500", flexShrink: 1 },
   hint: { fontSize: font.caption },
 });

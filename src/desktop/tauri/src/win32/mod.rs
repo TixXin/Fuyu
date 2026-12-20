@@ -50,6 +50,7 @@ pub(crate) use fuyu_platform::win32::{
     process_tree,
     radios,
     registry,
+    registry_watch,
     screen_capture,
     session,
     session_end,

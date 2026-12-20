@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useConnection } from "../../core/useConnection.ts";
 import { useText } from "../../i18n/useText.ts";
 import { pushController } from "../../push/index.ts";
+import { notificationsActive } from "../../push/notifyState.ts";
 import { usePushState } from "../../push/usePushState.ts";
 import { font, radius, space } from "../../theme/tokens.ts";
 import { useTheme } from "../../theme/useTheme.ts";
@@ -12,7 +13,7 @@ import { FONT_SCALE_CONTROL, FONT_SCALE_TITLE } from "../fontScale.ts";
 import { MODAL_MAX_WIDTH } from "../layout.ts";
 import { resolvePromptMaxHeight, resolvePromptMode, shouldStackPromptActions } from "./permissionPromptState.ts";
 
-const SHOWN_ON = new Set(["/", "/approvals", "/todos"]);
+const SHOWN_ON = new Set(["/", "/approvals", "/clipboard", "/computer", "/todos"]);
 
 export function PermissionPrompt() {
   const palette = useTheme();
@@ -41,7 +42,7 @@ export function PermissionPrompt() {
     ready: state.ready,
     supported: state.supported,
     permission: state.permission,
-    enabled: state.prefs.enabled,
+    enabled: notificationsActive(state.prefs, state.permission),
     promptDismissed: state.prefs.promptDismissed,
     sawApproval: state.prefs.sawApproval,
     onboarded: Boolean(snap.paired?.onboarded),

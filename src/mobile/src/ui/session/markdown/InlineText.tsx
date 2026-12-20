@@ -1,11 +1,13 @@
-import { Linking, Platform, Text, type StyleProp, type TextStyle } from "react-native";
+import { Platform, Text, type StyleProp, type TextStyle } from "react-native";
+import { useLang } from "../../../i18n/useText.ts";
 import { useTheme } from "../../../theme/useTheme.ts";
+import { openLink } from "../../openLink.ts";
 import type { Inline } from "./parse.ts";
 
 const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
-const SAFE_LINK = /^(https?:|mailto:)/i;
 
 function Pieces({ inline, tint }: { inline: Inline[]; tint: { code: string; link: string } }) {
+  const lang = useLang();
   return (
     <>
       {inline.map((item, index) => {
@@ -41,7 +43,7 @@ function Pieces({ inline, tint }: { inline: Inline[]; tint: { code: string; link
               <Text
                 key={index}
                 accessibilityRole="link"
-                onPress={SAFE_LINK.test(item.href) ? () => void Linking.openURL(item.href) : undefined}
+                onPress={() => openLink(item.href, lang)}
                 style={{ color: tint.link, textDecorationLine: "underline" }}
               >
                 <Pieces inline={item.children} tint={tint} />

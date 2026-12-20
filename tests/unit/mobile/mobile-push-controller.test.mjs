@@ -102,7 +102,11 @@ test("with alerts on, connecting registers the computer once with the system tok
   await settle();
   const register = calls("push.register");
   assert.equal(register.length, 1);
-  assert.deepEqual(register[0], { id: "desk-aaaaaa", method: "push.register", params: { platform: "apns", token: "tok-abcdefgh-1234", environment: "sandbox", language: "zh", kinds: ["approval", "done", "error"] } });
+  assert.deepEqual(register[0], {
+    id: "desk-aaaaaa",
+    method: "push.register",
+    params: { platform: "apns", token: "tok-abcdefgh-1234", environment: "sandbox", language: "zh", kinds: ["approval", "attention", "done", "error"], mutedSessions: [], prefsVersion: 2 },
+  });
   assert.deepEqual(calls("push.presence").map((item) => [item.id, item.params.foreground]), [["desk-aaaaaa", true]]);
   assert.equal(controller.getState().statuses["desk-aaaaaa"].state, "registered");
   assert.equal(controller.getState().statuses["desk-bbbbbb"].state, "offline");
@@ -176,8 +180,8 @@ test("a new token or a changed switch registers again, and one computer refusing
   await settle();
   assert.deepEqual(calls("push.register").slice(-2).map((item) => item.params.token), ["tok-rotated-5678", "tok-rotated-5678"]);
   await controller.setKind("desk-aaaaaa", "done", false);
-  assert.deepEqual(calls("push.register").at(-1).params.kinds, ["approval", "error"]);
-  assert.deepEqual(controller.getState().prefs.kinds["desk-aaaaaa"], { approval: true, done: false, error: true });
+  assert.deepEqual(calls("push.register").at(-1).params.kinds, ["approval", "attention", "error"]);
+  assert.deepEqual(controller.getState().prefs.kinds["desk-aaaaaa"], { approval: true, attention: true, done: false, error: true });
 });
 
 test("turning alerts off unregisters online computers and the offline ones the next time they connect", async () => {
@@ -316,10 +320,47 @@ test("no-gateway computers retry when returning to foreground or refreshing noti
 
 test("stored alert settings survive damage and default to everything on for a new computer", async () => {
   const { readPrefs, switchesOf, kindsOf } = await import("../../../src/mobile/src/push/prefs.ts");
-  assert.deepEqual(readPrefs(null), { enabled: false, keepAlive: false, promptDismissed: false, sawApproval: false, kinds: {}, pendingUnregister: [] });
-  const prefs = readPrefs({ enabled: true, kinds: { x: { done: false }, y: "junk" }, pendingUnregister: ["k", 3] });
-  assert.deepEqual(prefs.kinds.x, { approval: true, done: false, error: true });
+  assert.deepEqual(readPrefs(null), { version: 2, enabled: true, asked: false, keepAlive: true, promptDismissed: false, sawApproval: false, kinds: {}, mutedSessions: {}, pendingUnregister: [] });
+  const prefs = readPrefs({ enabled: true, kinds: { x: { done: false }, y: "junk" }, mutedSessions: { x: [{ provider: "claudeCode", sessionId: "s-1" }, { provider: "../bad", sessionId: "s-2" }] }, pendingUnregister: ["k", 3] });
+  assert.deepEqual(prefs.kinds.x, { approval: true, attention: true, done: false, error: true });
+  assert.deepEqual(prefs.mutedSessions.x, [{ provider: "claudeCode", sessionId: "s-1" }]);
   assert.deepEqual(prefs.pendingUnregister, ["k"]);
-  assert.deepEqual(kindsOf(prefs, "x"), ["approval", "error"]);
-  assert.deepEqual(switchesOf(prefs, "unknown"), { approval: true, done: true, error: true });
+  assert.deepEqual(kindsOf(prefs, "x"), ["approval", "attention", "error"]);
+  assert.deepEqual(switchesOf(prefs, "unknown"), { approval: true, attention: true, done: true, error: true });
+});
+
+test("a fresh install waits for the user's first allow: it neither asks the system nor registers on its own", async () => {
+  const { controller, calls, prefs } = rig({ stored: null, permission: "undetermined" });
+  await controller.start();
+  await settle();
+  assert.equal(prefs.get().enabled, true);
+  assert.equal(calls("system.request").length, 0);
+  assert.equal(calls("push.register").length, 0);
+  const { notificationsActive } = await import("../../../src/mobile/src/push/notifyState.ts");
+  assert.equal(notificationsActive(prefs.get(), controller.getState().permission), false);
+  assert.equal(prefs.get().asked, false);
+  assert.equal(await controller.enable(), "ok");
+  await settle();
+  assert.equal(calls("system.request").length, 1);
+  assert.equal(calls("push.register").length > 0, true);
+});
+
+test("a fresh install whose system permission was refused shows alerts off", async () => {
+  const { controller, calls, prefs } = rig({ stored: null, permission: "denied" });
+  await controller.start();
+  await settle();
+  assert.equal(prefs.get().enabled, false);
+  assert.equal(calls("push.register").length, 0);
+});
+
+test("a fresh install whose system already grants notifications (older Android) still registers nothing until the user turns alerts on", async () => {
+  const { controller, calls, prefs } = rig({ stored: null, permission: "granted" });
+  await controller.start();
+  await settle();
+  assert.equal(calls("push.register").length, 0);
+  assert.equal(calls("push.presence").length, 0);
+  assert.equal(await controller.enable(), "ok");
+  await settle();
+  assert.equal(prefs.get().asked, true);
+  assert.equal(calls("push.register").length > 0, true);
 });

@@ -3,7 +3,7 @@ export const CLIP_LIMIT = 50;
 
 export type ClipImage = { width: number; height: number; bytes: number };
 export type ClipEntry = { id: string; text: string; truncated: boolean; copiedAt: number; favorite: boolean; kind: "text" | "image"; image?: ClipImage };
-export type ClipHistory = { items: ClipEntry[]; hidden: number };
+export type ClipHistory = { items: ClipEntry[]; hidden: number; maxImageBytes?: number };
 export type ClipFilter = "all" | "text" | "links" | "images";
 export type ClipAllowed = { read: boolean; write: boolean; control: boolean };
 export type ClipPicture = { id: string; size: "thumb" | "original"; mime: string; width: number; height: number; bytes: number; data: string };
@@ -24,7 +24,15 @@ export function readEntry(value: unknown): ClipEntry | null {
 export function readHistory(value: unknown): ClipHistory {
   const items = isObject(value) && Array.isArray(value.items) ? value.items : [];
   const entries = items.map(readEntry).filter((entry): entry is ClipEntry => entry !== null);
-  return { items: entries, hidden: isObject(value) ? count(value.hidden) : 0 };
+  const maxImageBytes = isObject(value) && typeof value.maxImageBytes === "number" && Number.isInteger(value.maxImageBytes) && value.maxImageBytes > 0 ? value.maxImageBytes : undefined;
+  return { items: entries, hidden: isObject(value) ? count(value.hidden) : 0, ...(maxImageBytes !== undefined ? { maxImageBytes } : {}) };
+}
+
+export function readClipboardMethods(listed: unknown): string[] | null {
+  const surfaces = isObject(listed) && Array.isArray(listed.surfaces) ? listed.surfaces : [];
+  const mine = surfaces.find((item) => isObject(item) && item.plugin === CLIPBOARD.plugin && item.surface === CLIPBOARD.surface);
+  if (!isObject(mine) || !Array.isArray(mine.methods)) return null;
+  return mine.methods.flatMap((entry) => (isObject(entry) && typeof entry.name === "string" ? [entry.name] : []));
 }
 
 export function readAllowed(listed: unknown): ClipAllowed | null {
@@ -46,6 +54,10 @@ export function isListChange(event: unknown): boolean {
 
 export function isCaptured(event: unknown): boolean {
   return isObject(event) && event.plugin === CLIPBOARD.plugin && event.surface === CLIPBOARD.surface && event.event === "captured";
+}
+
+export function isChanged(event: unknown): boolean {
+  return isObject(event) && event.plugin === CLIPBOARD.plugin && event.surface === CLIPBOARD.surface && event.event === "changed";
 }
 
 export function isLink(text: string): boolean {

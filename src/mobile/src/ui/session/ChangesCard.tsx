@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useMemo, useState } from "react";
+import { FlatList, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
@@ -9,11 +9,12 @@ import { SHEET_MAX_WIDTH } from "../layout.ts";
 import { useFocusTarget, useModalFocus, type FocusTargetRef } from "../useModalFocus.ts";
 import { useReducedMotion } from "../useReducedMotion.ts";
 import { DiffLines } from "./DiffLines.tsx";
-import { blockDiff, diffBlocks } from "./diffView.ts";
-import type { FileChange } from "./turns.ts";
+import { diffBlocks } from "./diffView.ts";
+import { shownPath } from "./editsPath.ts";
+import type { Block } from "./MessageView.tsx";
+import { expandFileChange, type FileChange } from "./turnEdits.ts";
 
 const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
-const SHEET_LIMIT = 400;
 
 function Nums({ added, removed }: { added: number; removed: number }) {
   const palette = useTheme();
@@ -41,7 +42,33 @@ function shortPath(path: string): string {
   return parts.length > 3 ? `…/${parts.slice(-3).join("/")}` : parts.join("/") || path;
 }
 
-function ChangesSheet({ files, onClose, returnFocusRef }: { files: FileChange[]; onClose: () => void; returnFocusRef?: FocusTargetRef }) {
+function FileSection({ steps, file }: { steps: readonly Block[]; file: FileChange }) {
+  const palette = useTheme();
+  const t = useText();
+  const edits = useMemo(() => expandFileChange(steps, file), [steps, file]);
+  return (
+    <View style={[styles.file, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+      <View style={styles.fileHead}>
+        <Text selectable style={[styles.path, { color: palette.text }]}>
+          {shownPath(file.path, file.tag)}
+        </Text>
+        <Nums added={file.added} removed={file.removed} />
+      </View>
+      {edits.map((edit) =>
+        edit.lines.length > 0 ? (
+          <ScrollView key={edit.id} horizontal nestedScrollEnabled style={[styles.diff, { backgroundColor: palette.group }]} contentContainerStyle={styles.diffInner}>
+            <DiffLines lines={edit.lines} />
+          </ScrollView>
+        ) : null,
+      )}
+      {edits.some((edit) => edit.hidden > 0) ? (
+        <Text style={[styles.hidden, { color: palette.textMuted }]}>{t("editsHiddenLines", { count: edits.reduce((sum, edit) => sum + edit.hidden, 0) })}</Text>
+      ) : null}
+    </View>
+  );
+}
+
+function ChangesSheet({ files, steps, onClose, returnFocusRef }: { files: FileChange[]; steps: readonly Block[]; onClose: () => void; returnFocusRef?: FocusTargetRef }) {
   const palette = useTheme();
   const t = useText();
   const insets = useSafeAreaInsets();
@@ -59,34 +86,23 @@ function ChangesSheet({ files, onClose, returnFocusRef }: { files: FileChange[];
               <Icon name="close" size={22} color={palette.text} />
             </Pressable>
           </View>
-          <ScrollView contentContainerStyle={styles.sheetBody}>
-            {files.map((file) => (
-              <View key={file.path} style={[styles.file, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                <View style={styles.fileHead}>
-                  <Text selectable style={[styles.path, { color: palette.text }]}>
-                    {file.path}
-                  </Text>
-                  <Nums added={file.added} removed={file.removed} />
-                </View>
-                {file.edits.map((edit, index) => {
-                  const lines = blockDiff(edit);
-                  return lines && lines.length ? (
-                    <ScrollView key={index} horizontal nestedScrollEnabled style={[styles.diff, { backgroundColor: palette.group }]} contentContainerStyle={styles.diffInner}>
-                      <DiffLines lines={lines} limit={SHEET_LIMIT} />
-                    </ScrollView>
-                  ) : null;
-                })}
-              </View>
-            ))}
-            <Text style={[styles.foot, { color: palette.subtle }]}>{t("changesNote")}</Text>
-          </ScrollView>
+          <FlatList
+            data={files}
+            keyExtractor={(file) => file.id}
+            renderItem={({ item }) => <FileSection steps={steps} file={item} />}
+            initialNumToRender={3}
+            maxToRenderPerBatch={3}
+            windowSize={5}
+            contentContainerStyle={styles.sheetBody}
+            ListFooterComponent={<Text style={[styles.foot, { color: palette.subtle }]}>{t("changesNote")}</Text>}
+          />
         </View>
       </View>
     </Modal>
   );
 }
 
-export function ChangesCard({ files }: { files: FileChange[] }) {
+export function ChangesCard({ files, steps }: { files: FileChange[]; steps: readonly Block[] }) {
   const palette = useTheme();
   const t = useText();
   const [open, setOpen] = useState(false);
@@ -102,9 +118,9 @@ export function ChangesCard({ files }: { files: FileChange[] }) {
           <Nums added={added} removed={removed} />
         </View>
         {files.map((file) => (
-          <View key={file.path} style={styles.line}>
+          <View key={file.id} style={styles.line}>
             <Text numberOfLines={1} ellipsizeMode="head" style={[styles.linePath, { color: palette.textMuted }]}>
-              {shortPath(file.path)}
+              {shownPath(shortPath(file.path), file.tag)}
             </Text>
             <Nums added={file.added} removed={file.removed} />
             <Bar added={file.added} removed={file.removed} />
@@ -120,7 +136,7 @@ export function ChangesCard({ files }: { files: FileChange[] }) {
           <Text maxFontSizeMultiplier={FONT_SCALE_CONTROL} style={[styles.allText, { color: palette.text }]}>{t("changesSeeAll")}</Text>
         </Pressable>
       </View>
-      {open ? <ChangesSheet files={files} onClose={() => setOpen(false)} returnFocusRef={triggerRef} /> : null}
+      {open ? <ChangesSheet files={files} steps={steps} onClose={() => setOpen(false)} returnFocusRef={triggerRef} /> : null}
     </View>
   );
 }
@@ -148,5 +164,6 @@ const styles = StyleSheet.create({
   path: { flex: 1, fontFamily: MONO, fontSize: 12.5, fontWeight: "600" },
   diff: { borderRadius: 8 },
   diffInner: { padding: 8 },
+  hidden: { fontSize: 12, lineHeight: 17 },
   foot: { fontSize: 12, lineHeight: 17, textAlign: "center", paddingVertical: 8 },
 });

@@ -55,6 +55,13 @@ const SYSTEM_SERVICES = [
     code: "desktop-widgets",
     read: null,
   },
+  {
+    service: "agents.transcript/v1",
+    symbol: "agentsTranscriptV1",
+    code: "agents-transcript",
+    read: "agents:transcript",
+    readLabel: "read AI agent conversations",
+  },
 ];
 
 export const SYSTEM_SERVICE_NAMES = Object.freeze(SYSTEM_SERVICES.map((entry) => entry.service));

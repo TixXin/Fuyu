@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use super::claude_desktop;
+use super::{claude_desktop, workbuddy_focus};
 
 const SESSION_LINK: &str = "claude://claude.ai/epitaxy/";
 const LOCAL_PREFIX: &str = "local_";
@@ -15,6 +15,26 @@ pub fn session_link(local_id: &str) -> Option<String> {
 pub fn link_for(home_dir: &Path, cli_session_id: &str) -> Option<String> {
     let sessions = claude_desktop::sessions(home_dir, 0);
     sessions.get(cli_session_id)?.local_id.as_deref().and_then(session_link)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DesktopTarget {
+    pub link: String,
+    pub title: Option<String>,
+    pub cli_session_id: String,
+}
+
+pub fn target_for(home_dir: &Path, session_id: &str) -> Option<DesktopTarget> {
+    let sessions = claude_desktop::sessions(home_dir, 0);
+    let found = sessions
+        .get(session_id)
+        .or_else(|| sessions.values().find(|session| session.local_id.as_deref() == Some(session_id)))?;
+    let link = found.local_id.as_deref().and_then(session_link)?;
+    Some(DesktopTarget { link, title: found.title.clone(), cli_session_id: found.cli_session_id.clone() })
+}
+
+pub fn open(target: &DesktopTarget) -> bool {
+    workbuddy_focus::open_session(&target.link)
 }
 
 #[cfg(test)]
@@ -50,6 +70,11 @@ mod tests {
         assert_eq!(link_for(&home, "cli-2"), None);
         assert_eq!(link_for(&home, "cli-3"), None);
         assert_eq!(link_for(&home, "terminal-only"), None);
+        let target = target_for(&home, "local_7a1d-01").unwrap();
+        assert_eq!(target.link, "claude://claude.ai/epitaxy/local_7a1d-01");
+        assert_eq!(target.cli_session_id, "cli-1");
+        assert_eq!(target_for(&home, "cli-1"), Some(target));
+        assert_eq!(target_for(&home, "cli-2"), None);
         let _ = fs::remove_dir_all(&home);
     }
 }

@@ -268,7 +268,7 @@ export function listenIslandPluginSpotlight(handler: (request: IslandSpotlightRe
   });
 }
 
-export type SystemControlScope = "audio" | "display" | "power" | "apps" | "computer" | "windows-read" | "windows-write" | "radio" | "input" | "capture-screen" | "drag-files" | "biometrics";
+export type SystemControlScope = "audio" | "display" | "power" | "apps" | "computer" | "windows-read" | "windows-write" | "radio" | "input" | "capture-screen" | "drag-files" | "biometrics" | "agents-transcript";
 
 export type PluginSystemGrant = {
   pluginId: string;

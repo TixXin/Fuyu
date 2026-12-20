@@ -33,6 +33,7 @@ export const CAPTURE_PERMISSIONS = ["capture:screen"];
 export const OCR_PERMISSIONS = ["ocr:read"];
 export const DRAG_PERMISSIONS = ["drag:files"];
 export const BIOMETRICS_PERMISSIONS = ["biometrics:authenticate"];
+export const AGENT_TRANSCRIPT_PERMISSIONS = ["agents:transcript"];
 export const PERMISSIONS = [
   "approvals:read",
   "approvals:decide",
@@ -52,6 +53,7 @@ export const PERMISSIONS = [
   ...OCR_PERMISSIONS,
   ...DRAG_PERMISSIONS,
   ...BIOMETRICS_PERMISSIONS,
+  ...AGENT_TRANSCRIPT_PERMISSIONS,
 ];
 export const MAX_SCREENSHOTS = 6;
 export const MOBILE_LEVELS = ["read", "write", "control"];

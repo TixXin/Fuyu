@@ -53,7 +53,7 @@ type RowMenuProps = {
 
 const MENU_WIDTH = 200;
 const EDGE = 8;
-const MENU_AREA = ".island__surface, .translation-window";
+const MENU_AREA = ".island__surface, .side-dock-drawer, .translation-window";
 const MENU_ITEM_SELECTOR = "[role='menuitem']:not(:disabled), [role='menuitemradio']:not(:disabled), [role='menuitemcheckbox']:not(:disabled)";
 
 function menuArea(anchor: HTMLElement) {

@@ -46,10 +46,10 @@ test("a bold 等…修完 line under 当前状态 holds the batch; other section
 });
 
 test("Rust batches are verified first, protected paths are verified and left for review", () => {
-  assert.deepEqual(batchKind(["src/desktop/ui/App.tsx", "docs/a.md"]), { verify: false, review: false, protectedFiles: [] });
-  assert.deepEqual(batchKind(["src/desktop/tauri/src/lib.rs"]), { verify: true, review: false, protectedFiles: [] });
+  assert.deepEqual(batchKind(["src/desktop/ui/App.tsx", "docs/a.md"]), { verify: false, review: false, protectedFiles: [], gatedFiles: [] });
+  assert.deepEqual(batchKind(["src/desktop/tauri/src/lib.rs"]), { verify: true, review: false, protectedFiles: [], gatedFiles: [] });
   for (const file of [".github/workflows/ci.yml", "scripts/mq/land.mjs", "scripts/heavy/heavy.mjs", "scripts/release/x.mjs", "scripts/gate/gate.mjs", "scripts/githooks/pre-push", "src/desktop/tauri/capabilities/default.json"]) {
-    assert.deepEqual(batchKind([file]), { verify: true, review: true, protectedFiles: [file] }, file);
+    assert.deepEqual(batchKind([file]), { verify: true, review: true, protectedFiles: [file], gatedFiles: file.includes("capabilities/") ? [file] : [] }, file);
   }
   assert.equal(batchKind(["scripts/mqx/a.mjs"]).review, false);
 });
@@ -252,4 +252,15 @@ test("an open release PR, or not being able to list PRs, keeps the round from la
   assert.deepEqual((await runAutoland(repo, {}, { openPrs: [{ number: 6, headRefName: "land/TixXin/release-1.4.0" }] })).calls, []);
   assert.deepEqual((await runAutoland(repo, {}, { openPrs: new Error("gh: offline") })).calls, []);
   assert.deepEqual((await runAutoland(repo, {}, { openPrs: [{ number: 5, headRefName: "land/TixXin/mac-main" }] })).calls.length, 2);
+});
+
+test("batches that touch remote control or plugin gates wait for the dispatcher's review", async (t) => {
+  for (const file of ["src/desktop/ui/features/agent-status/host/a.mjs", "src/desktop/ui/features/clipboard/host/a.mjs", "packages/plugin-base/src/host/a.mjs", "plugins/v3/official/mobile-bridge/src/a.ts"]) {
+    assert.deepEqual(batchKind([file]).gatedFiles, [file], file);
+  }
+  assert.deepEqual(batchKind(["src/desktop/ui/features/agent-status/view.ts", "src/mobile/src/a.ts"]).gatedFiles, []);
+  const repo = repoWith(t, { files: { "src/desktop/tauri/src/a.rs": "#[host_service(\"a.b\")]\nfn b() {}\n" }, ageMinutes: 2 });
+  const result = await runAutoland(repo);
+  assert.deepEqual(result.calls, [`verify ${repo.head}`]);
+  assert.deepEqual(result.alerts.map((alert) => [alert.kind, alert.files]), [["manual", ["src/desktop/tauri/src/a.rs"]], ["manual", ["src/desktop/tauri/src/a.rs"]]]);
 });

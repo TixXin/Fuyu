@@ -6,13 +6,17 @@ use plugin_base::{host_service, ServeError};
 pub(crate) use fuyu_kernel::agent_status::host::{
     AgentFocus, AgentRemoteHosts, AgentSessions, AgentUsages, AgentWatch,
 };
-pub(super) use fuyu_kernel::agent_status::host::{local_and_remote, notify_changed};
-use fuyu_kernel::agent_status::host::{
-    dirs as kernel_dirs, is_watching, label, on_host_disconnected, report_usage, session_window_ms,
-    sessions_for_host_in, set_watching_for_connection, switched_on as kernel_switched_on, HostServiceError,
+pub(super) use fuyu_kernel::agent_status::host::{notify_changed, session_window_ms, SHARED_MAX_AGE_MS};
+use fuyu_kernel::agent_status::{
+    codex_oauth_usage,
+    host::{
+        dirs as kernel_dirs, is_watching, label, on_host_disconnected, read_extra_usages,
+        mark_hidden, read_usage_prefs, report_usage, sessions_for_host_shared,
+        set_watching_for_connection, switched_on as kernel_switched_on, HostServiceError,
+    },
 };
 
-use super::{codex_usage, focus, merged_usage, remote_sessions, sessions::AgentSessionSummary};
+use super::{focus, merged_usage, remote_sessions, sessions::AgentSessionSummary};
 use crate::system::windows_home_dir;
 
 pub(super) fn to_serve_error(error: HostServiceError) -> ServeError {
@@ -31,8 +35,30 @@ pub(super) fn dirs() -> Result<(std::path::PathBuf, std::path::PathBuf), ServeEr
 }
 
 pub(super) fn observe_scan(raw_sessions: &[AgentSessionSummary], agent_dir: &Path, window_ms: i64) {
-    super::notices::feed(raw_sessions, window_ms);
+    let busy = raw_sessions.iter().any(|session| matches!(session.phase, "running" | "waiting"))
+        || fuyu_kernel::agent_approval::has_pending();
+    crate::system::keep_awake::sync_agent_busy(busy);
     fuyu_kernel::agent_status::host::observe_scan(raw_sessions, agent_dir, window_ms);
+}
+
+fn hidden_providers() -> Vec<String> {
+    match crate::todos::try_kernel() {
+        Some(kernel) => kernel.foundation().background_settings().agent_hidden_providers,
+        None => crate::kernel::settings().read::<fuyu_kernel::background::BackgroundSettings>().agent_hidden_providers,
+    }
+}
+
+pub(super) fn listen_for_hidden_providers() {
+    static LISTENING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if LISTENING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    use crate::kernel::settings::Stored;
+    crate::kernel::on_settings(|_, change| {
+        if change.keys.contains(fuyu_kernel::background::BackgroundSettings::KEY) {
+            notify_changed();
+        }
+    });
 }
 
 #[host_service("agents.sessions")]
@@ -40,7 +66,12 @@ fn sessions_for_host() -> Result<AgentSessions, ServeError> {
     switched_on()?;
     let (app_dir, agent_dir) = dirs()?;
     let home_dir = windows_home_dir().map_err(|error| ServeError::new("failed", error))?;
-    Ok(sessions_for_host_in(&home_dir, &app_dir, &agent_dir, session_window_ms()))
+    let snapshot = mark_hidden(sessions_for_host_shared(&home_dir, &app_dir, &agent_dir, session_window_ms()), &hidden_providers());
+    let busy = snapshot.sessions.iter().any(|session| matches!(session.phase.as_str(), "running" | "waiting"))
+        || snapshot.others.iter().any(|other| matches!(other.phase.as_str(), "running" | "waiting"))
+        || fuyu_kernel::agent_approval::has_pending();
+    crate::system::keep_awake::sync_agent_busy(busy);
+    Ok(snapshot)
 }
 
 #[host_service("agents.watch")]
@@ -58,16 +89,33 @@ fn watch_for_host(call: &plugin_base::Call, watching: bool, seq: Option<u64>) ->
 }
 
 #[host_service("agents.usage", timeout_ms = 60000)]
-async fn usage_for_host() -> Result<AgentUsages, ServeError> {
+async fn usage_for_host(refresh: Option<bool>) -> Result<AgentUsages, ServeError> {
     switched_on()?;
+    let force = refresh.unwrap_or(false);
     let home_dir = windows_home_dir().map_err(|error| ServeError::new("failed", error))?;
     let agent_dir = dirs().ok().map(|(_, agent_dir)| agent_dir);
-    let claude = merged_usage::claude_usage(&home_dir, agent_dir.as_deref())
+    let (prefs, ask_codex_openai) = read_usage_prefs();
+    if force {
+        let _ = fuyu_kernel::claude_usage::refresh_claude_usage().await;
+    }
+    let claude_home = home_dir.clone();
+    let claude_dir = agent_dir.clone();
+    let claude_task = tauri::async_runtime::spawn(async move { merged_usage::claude_usage(&claude_home, claude_dir.as_deref()).await });
+    let codex_task = tauri::async_runtime::spawn(async move { codex_oauth_usage::read_merged(&home_dir, ask_codex_openai, force).await });
+    let extra_task = tauri::async_runtime::spawn(read_extra_usages(force));
+    let claude = claude_task
         .await
+        .map_err(|error| ServeError::new("failed", error.to_string()))?
         .map_err(|error| ServeError::new("failed", error))?
         .map(|usage| report_usage(usage, |error| label(&error.kind)));
-    let codex = codex_usage::read_usage(&home_dir).map(|usage| report_usage(usage, |()| String::new()));
-    Ok(AgentUsages { claude, codex })
+    let codex = codex_task
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .flatten()
+        .map(|usage| report_usage(usage, |()| String::new()));
+    let extra = extra_task.await.ok().flatten();
+    Ok(AgentUsages { claude, codex, extra, prefs: Some(prefs) })
 }
 
 #[host_service("agents.focus")]

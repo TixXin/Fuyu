@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { visibilityInterval } from "../../lib/useVisibilityInterval";
 import { AGENT_USAGE_SOURCES, type AgentUsageSource } from "./agentSettings";
 import { getAgentCost, getAgentUsage, getAntigravityUsage, getCodexUsage, getCursorUsage, getHoverUsage, getPlanUsage, type AgentUsage, type HoverUsage } from "./api";
@@ -43,31 +43,47 @@ async function readUsages(sources: readonly AgentUsageSource[], withCost: boolea
   return result;
 }
 
-export function useAgentUsages(enabled: boolean, sources: readonly AgentUsageSource[] = AGENT_USAGE_SOURCES, withCost = true): AgentUsages {
+export function useAgentUsages(enabled: boolean, sources: readonly AgentUsageSource[] = AGENT_USAGE_SOURCES, withCost = true, active = true): AgentUsages {
   const [usages, setUsages] = useState<AgentUsages>(EMPTY_USAGES);
   const [resetSettings] = useOfficialResetSettings();
   const askCodexOpenai = resetSettings.codexOfficialUsage;
   const key = sources.join(",");
+  const readAt = useRef(0);
+  const readConfig = useRef("");
+  const config = `${key}|${withCost}|${askCodexOpenai}`;
 
   useEffect(() => {
     if (!enabled || !key) {
+      readAt.current = 0;
+      readConfig.current = "";
       setUsages(EMPTY_USAGES);
       return;
     }
+    const fresh = readAt.current > 0 && readConfig.current === config;
+    if (!active && fresh) return;
     let cancelled = false;
     const wanted = key.split(",") as AgentUsageSource[];
     const refresh = () => {
       void readUsages(wanted, withCost, askCodexOpenai).then((next) => {
-        if (!cancelled) setUsages(next);
+        if (cancelled) return;
+        readAt.current = next.readAt;
+        readConfig.current = config;
+        setUsages(next);
       });
     };
-    refresh();
+    if (!active) {
+      refresh();
+      return () => {
+        cancelled = true;
+      };
+    }
+    if (!fresh || Date.now() - readAt.current >= REFRESH_MS) refresh();
     const stop = visibilityInterval(refresh, REFRESH_MS);
     return () => {
       cancelled = true;
       stop();
     };
-  }, [enabled, key, withCost, askCodexOpenai]);
+  }, [enabled, key, withCost, askCodexOpenai, active, config]);
 
   return usages;
 }

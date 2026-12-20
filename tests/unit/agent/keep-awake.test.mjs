@@ -7,6 +7,7 @@ import {
   remainingMinutes,
   selectedManualOption,
   shouldKeepAwakeForAgents,
+  shouldKeepAwakeForAgentsPolicy,
 } from "../../../src/desktop/ui/features/agent-status/keep-awake/model.ts";
 import { normalizeAgentSettings } from "../../../src/desktop/ui/lib/settings/agentSettings.ts";
 
@@ -89,12 +90,103 @@ test("manualOptionPayload and selectedManualOption map presets cleanly", () => {
   assert.equal(selectedManualOption({ active: true, agentActive: false, manualActive: true, keepDisplay: false, manualExpiresAt: now + 115 * 60_000 }, now), "120");
 });
 
-test("normalizeAgentSettings defaults keep-awake toggles to false and preserves true", () => {
+test("shouldKeepAwakeForAgentsPolicy gates on scope, phone connection and battery", () => {
+  const running = [{ phase: "running" }];
+  assert.equal(
+    shouldKeepAwakeForAgentsPolicy({
+      sessions: running,
+      enabled: true,
+      scope: "mobileConnected",
+      allowOnBattery: false,
+      phoneConnected: false,
+      onBattery: false,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldKeepAwakeForAgentsPolicy({
+      sessions: running,
+      enabled: true,
+      scope: "mobileConnected",
+      allowOnBattery: false,
+      phoneConnected: true,
+      onBattery: false,
+    }),
+    true,
+  );
+  assert.equal(
+    shouldKeepAwakeForAgentsPolicy({
+      sessions: running,
+      enabled: true,
+      scope: "mobileConnected",
+      allowOnBattery: false,
+      phoneConnected: true,
+      onBattery: true,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldKeepAwakeForAgentsPolicy({
+      sessions: running,
+      enabled: true,
+      scope: "mobileConnected",
+      allowOnBattery: true,
+      phoneConnected: true,
+      onBattery: true,
+    }),
+    true,
+  );
+  assert.equal(
+    shouldKeepAwakeForAgentsPolicy({
+      sessions: running,
+      enabled: true,
+      scope: "always",
+      allowOnBattery: false,
+      phoneConnected: false,
+      onBattery: false,
+    }),
+    true,
+  );
+  assert.equal(
+    shouldKeepAwakeForAgentsPolicy({
+      sessions: running,
+      enabled: true,
+      scope: "always",
+      allowOnBattery: false,
+      phoneConnected: false,
+      onBattery: true,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldKeepAwakeForAgentsPolicy({
+      sessions: [],
+      enabled: true,
+      scope: "mobileConnected",
+      allowOnBattery: false,
+      phoneConnected: true,
+      onBattery: false,
+      approvalPending: true,
+    }),
+    true,
+  );
+});
+
+test("normalizeAgentSettings defaults keep-awake on for mobileConnected, migrates legacy true to always, and preserves explicit values", () => {
   const defaults = normalizeAgentSettings(undefined);
-  assert.equal(defaults.agentKeepAwake, false);
+  assert.equal(defaults.agentKeepAwake, true);
+  assert.equal(defaults.agentKeepAwakeScope, "mobileConnected");
+  assert.equal(defaults.agentKeepAwakeOnBattery, false);
   assert.equal(defaults.agentKeepAwakeDisplay, false);
 
-  const enabled = normalizeAgentSettings({ agentKeepAwake: true, agentKeepAwakeDisplay: true });
-  assert.equal(enabled.agentKeepAwake, true);
-  assert.equal(enabled.agentKeepAwakeDisplay, true);
+  const legacyEnabled = normalizeAgentSettings({ agentKeepAwake: true, agentKeepAwakeDisplay: true });
+  assert.equal(legacyEnabled.agentKeepAwake, true);
+  assert.equal(legacyEnabled.agentKeepAwakeScope, "always");
+  assert.equal(legacyEnabled.agentKeepAwakeOnBattery, false);
+  assert.equal(legacyEnabled.agentKeepAwakeDisplay, true);
+
+  const explicitOff = normalizeAgentSettings({ agentKeepAwake: false, agentKeepAwakeScope: "always", agentKeepAwakeOnBattery: true });
+  assert.equal(explicitOff.agentKeepAwake, false);
+  assert.equal(explicitOff.agentKeepAwakeScope, "always");
+  assert.equal(explicitOff.agentKeepAwakeOnBattery, true);
 });

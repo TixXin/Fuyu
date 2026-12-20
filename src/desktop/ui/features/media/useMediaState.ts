@@ -11,7 +11,7 @@ import { useMediaSessionChanges } from "./useMediaSessionChanges";
 import { pickEffectiveMediaTarget } from "./sourcePriority";
 import { useMusicSourcePriority } from "./useMusicSourcePriority";
 
-const FALLBACK_POLL_MS = 30_000;
+const FALLBACK_POLL_MS = 60_000;
 
 export function useMediaState(enabled = true) {
   const errorText = useErrorText();

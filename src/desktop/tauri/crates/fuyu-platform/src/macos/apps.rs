@@ -65,6 +65,13 @@ pub fn path_for_bundle_id(id: &str) -> Option<String> {
     })
 }
 
+pub fn pid_for_bundle_id(id: &str) -> Option<i32> {
+    autoreleasepool(|_| {
+        let running = NSRunningApplication::runningApplicationsWithBundleIdentifier(&NSString::from_str(id));
+        running.iter().find(|app| !app.isTerminated()).map(|app| app.processIdentifier())
+    })
+}
+
 pub fn path(pid: i32) -> Option<String> {
     autoreleasepool(|_| NSRunningApplication::runningApplicationWithProcessIdentifier(pid).as_deref().and_then(path_of))
 }

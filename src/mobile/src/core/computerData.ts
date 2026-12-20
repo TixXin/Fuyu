@@ -1,5 +1,5 @@
 export type Track = { available: boolean; playing: boolean; title: string | null; artist: string | null; sourceApp: string | null; canNext: boolean; canPrevious: boolean };
-export type SystemState = { volume: number | null; muted: boolean; brightness: number | null; brightnessSettable: boolean; keepAwake: boolean };
+export type SystemState = { volume: number | null; muted: boolean; brightness: number | null; brightnessSettable: boolean; keepAwake: boolean; keepAwakeActive?: boolean };
 export type TimerInfo = { id: string; kind: "countdown" | "stopwatch"; durationMs: number; elapsedMs: number; runningSince: number | null; alerted: boolean };
 export type ShelfFile = { id: string; name: string; isDir: boolean; size: number; missing: boolean };
 export type ActionInfo = { id: string; title: { "zh-CN"?: string; en?: string }; risk: string };
@@ -20,13 +20,28 @@ export function readSystem(value: unknown): SystemState | null {
   if (!isObject(value)) return null;
   const levels = isObject(value.levels) ? value.levels : value;
   const keep = isObject(value.keepAwake) ? value.keepAwake : null;
-  return { volume: percent(levels.volume), muted: levels.muted === true, brightness: percent(levels.brightness), brightnessSettable: levels.brightnessSettable === true, keepAwake: keep?.manualActive === true };
+  const keepAwakeActive = typeof keep?.active === "boolean" ? keep.active : undefined;
+  return {
+    volume: percent(levels.volume),
+    muted: levels.muted === true,
+    brightness: percent(levels.brightness),
+    brightnessSettable: levels.brightnessSettable === true,
+    keepAwake: keep?.manualActive === true,
+    ...(keepAwakeActive === undefined ? {} : { keepAwakeActive }),
+  };
 }
 
 export function mergeSystem(current: SystemState | null, value: unknown): SystemState | null {
   const next = readSystem(value);
   if (!next) return current;
-  return isObject(value) && !isObject(value.keepAwake) && current ? { ...next, keepAwake: current.keepAwake } : next;
+  if (isObject(value) && !isObject(value.keepAwake) && current) {
+    return {
+      ...next,
+      keepAwake: current.keepAwake,
+      ...(current.keepAwakeActive === undefined ? {} : { keepAwakeActive: current.keepAwakeActive }),
+    };
+  }
+  return next;
 }
 
 export function readTimers(value: unknown): TimerInfo[] {

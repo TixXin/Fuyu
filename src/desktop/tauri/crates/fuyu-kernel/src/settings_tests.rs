@@ -32,6 +32,8 @@ fn a_bad_or_missing_field_falls_back_alone() {
         "agentAlertSeconds": 15,
         "agentAlertStarted": "sometimes",
         "agentKeepAwake": "yes",
+        "agentKeepAwakeScope": "sometimes",
+        "agentKeepAwakeOnBattery": 1,
         "agentCostBudgetDaily": 12.5,
         "gameModeApps": [{ "process": "game.exe", "name": "Game", "action": "quiet" }],
         "calendarRemindMinutes": -5,
@@ -39,7 +41,9 @@ fn a_bad_or_missing_field_falls_back_alone() {
     }));
     assert_eq!(read["agentAlertSeconds"], 15);
     assert_eq!(read["agentAlertStarted"], "off");
-    assert_eq!(read["agentKeepAwake"], false);
+    assert_eq!(read["agentKeepAwake"], true);
+    assert_eq!(read["agentKeepAwakeScope"], "mobileConnected");
+    assert_eq!(read["agentKeepAwakeOnBattery"], false);
     assert_eq!(read["agentCostBudgetDaily"], 12.5);
     assert_eq!(read["gameModeApps"][0]["process"], "game.exe");
     assert_eq!(read["calendarRemindMinutes"], 10);

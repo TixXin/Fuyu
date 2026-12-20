@@ -289,7 +289,7 @@ export interface Host extends AppHost {
   status(): PluginStatus[];
   diagnose(): PluginDiagnosis[];
   diagnose(plugin: string): PluginDiagnosis | null;
-  watchStatus(onChange: (status: PluginStatus[]) => void, tickMs?: number): () => void;
+  watchStatus(onChange: (status: PluginStatus[]) => void, tickMs?: number, tickWhen?: (() => boolean) | null): () => void;
   info(): HostInfo;
   sampleMemory(): Promise<Map<string, number> | null>;
   builtins(): { id: string; kind: Exclude<PluginKind, "third-party"> }[];
@@ -352,7 +352,7 @@ export interface WindowSocketOptions {
 }
 
 export function openWindowSocket(options: WindowSocketOptions): Promise<WindowSocket>;
-export function watchStatus(ctx: Context, logs: LogEntry[], onChange: (status: PluginStatus[]) => void, options?: { delayMs?: number; tickMs?: number }): () => void;
+export function watchStatus(ctx: Context, logs: LogEntry[], onChange: (status: PluginStatus[]) => void, options?: { delayMs?: number; tickMs?: number; tickWhen?: (() => boolean) | null }): () => void;
 
 export interface PluginWindowFile {
   window: string;

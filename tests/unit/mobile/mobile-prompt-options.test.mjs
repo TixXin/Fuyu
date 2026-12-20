@@ -48,3 +48,10 @@ test("permission modes come from the session, in a fixed order, and never includ
   assert.deepEqual(choice, {});
   assert.deepEqual(promptParams({ provider: "claude", sessionId: "a1" }, "hi", fitChoice({ permission: "plan" }, [], [], ["default", "plan"])), { provider: "claude", sessionId: "a1", text: "hi", permissionMode: "plan" });
 });
+
+test("a reply that brings Claude to the front carries the phone's consent, others do not", () => {
+  const ref = { provider: "claudeCode", sessionId: "cli-1" };
+  assert.equal(promptParams(ref, "hi", {}, { bringsToFront: true }).allowForegroundFallback, true);
+  assert.equal("allowForegroundFallback" in promptParams(ref, "hi", {}, { channel: "tmux" }), false);
+  assert.equal("allowForegroundFallback" in promptParams(ref, "hi", {}), false);
+});

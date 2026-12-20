@@ -74,6 +74,34 @@ fn lists_recent_threads_without_archived_or_subagents() {
     assert_eq!(threads[0].rollout, None);
     assert_eq!(threads[0].updated_at, 2_000_000);
     assert_eq!(threads[0].first_prompt.as_deref(), Some("run tests"));
+
+    let exact: Vec<_> = read_threads(&db, 2_000_000).unwrap().unwrap().into_iter().map(|t| t.id).collect();
+    assert_eq!(exact, ["b"]);
+    let just_past = read_threads(&db, 2_000_001).unwrap().unwrap();
+    assert!(just_past.is_empty());
+}
+
+#[test]
+fn lists_threads_using_updated_at_index_on_legacy_schema_without_ms_column() {
+    let dir = temp_dir("legacy-updated-at");
+    let path = dir.join(STATE_DB);
+    let conn = Connection::open(&path).unwrap();
+    conn.execute_batch(
+        "CREATE TABLE threads (
+            id TEXT PRIMARY KEY, rollout_path TEXT NOT NULL, updated_at INTEGER NOT NULL,
+            archived INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX idx_threads_updated_at ON threads(updated_at DESC, id DESC);
+        INSERT INTO threads VALUES
+            ('old', '/old.jsonl', 1000, 0),
+            ('new', '/new.jsonl', 2000, 0),
+            ('arch', '/arch.jsonl', 3000, 1);",
+    )
+    .unwrap();
+    let ids: Vec<_> = read_threads(&path, 1_000_001).unwrap().unwrap().into_iter().map(|t| t.id).collect();
+    assert_eq!(ids, ["new"]);
+    let both: Vec<_> = read_threads(&path, 1_000_000).unwrap().unwrap().into_iter().map(|t| t.id).collect();
+    assert_eq!(both, ["new", "old"]);
 }
 
 #[test]

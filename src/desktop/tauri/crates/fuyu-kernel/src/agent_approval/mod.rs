@@ -12,6 +12,7 @@ pub mod host;
 mod http;
 pub mod lane_file;
 pub mod opencode;
+pub mod question;
 pub mod queue;
 mod rule_text;
 pub mod server;

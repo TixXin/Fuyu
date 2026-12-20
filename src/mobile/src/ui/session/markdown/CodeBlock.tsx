@@ -40,7 +40,7 @@ export function CodeBlock({ lang, file, text }: Props) {
           <Text style={[styles.copyText, { color: palette.textMuted }]}>{copied ? t("mdCopied") : t("mdCopy")}</Text>
         </Pressable>
       </View>
-      <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator contentContainerStyle={styles.scrollInner}>
+      <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator style={styles.scroll} contentContainerStyle={styles.scrollInner}>
         <Text selectable style={[styles.code, { color: palette.text }]}>
           {shown}
         </Text>
@@ -56,12 +56,13 @@ export function CodeBlock({ lang, file, text }: Props) {
 }
 
 const styles = StyleSheet.create({
-  box: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
+  box: { width: "100%", maxWidth: "100%", borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
   bar: { flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 10, paddingRight: 4, minHeight: 44, borderBottomWidth: StyleSheet.hairlineWidth },
   lang: { fontFamily: MONO, fontSize: 11.5, fontWeight: "700" },
   file: { flex: 1, minWidth: 0, fontFamily: MONO, fontSize: 11.5 },
   copy: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 44, paddingHorizontal: 8 },
   copyText: { fontSize: 12, fontWeight: "600" },
+  scroll: { flexGrow: 0, flexShrink: 0, maxWidth: "100%" },
   scrollInner: { paddingHorizontal: 12, paddingVertical: 10 },
   code: { fontFamily: MONO, fontSize: 12.5, lineHeight: 18 },
   more: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, minHeight: 44, borderTopWidth: StyleSheet.hairlineWidth },

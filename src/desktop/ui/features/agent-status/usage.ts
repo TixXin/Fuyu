@@ -139,9 +139,10 @@ export function usageLineCount(usages: AgentUsages): number {
 export type UsageWindowCell = { key: string; label: string; window: UsageWindow };
 
 export function usageWindows(usage: AgentUsage, labels: { fiveHour: string; sevenDay: string; names?: Readonly<Record<string, string>> }): UsageWindowCell[] {
+  const nameOf = (window: UsageWindow, fallback: string) => (window.name && labels.names?.[window.name]) || fallback;
   return [
-    ...(usage.fiveHour ? [{ key: "fiveHour", label: labels.fiveHour, window: usage.fiveHour }] : []),
-    ...(usage.sevenDay ? [{ key: "sevenDay", label: labels.sevenDay, window: usage.sevenDay }] : []),
+    ...(usage.fiveHour ? [{ key: "fiveHour", label: nameOf(usage.fiveHour, labels.fiveHour), window: usage.fiveHour }] : []),
+    ...(usage.sevenDay ? [{ key: "sevenDay", label: nameOf(usage.sevenDay, labels.sevenDay), window: usage.sevenDay }] : []),
     ...usage.models.map((model, index) => ({ key: `model:${index}`, label: labels.names?.[model.name] ?? model.name, window: model })),
   ];
 }

@@ -6,18 +6,24 @@
 
   <p><b>Una isla que recoge el desorden de tu escritorio</b></p>
 
-  <p>Con instalar solo esta aplicación te basta: las herramientas de todos los días (tareas, portapapeles, mensajes de Telegram, Discord, WhatsApp y más, traducción, música y el estado de tus agentes de IA) viven en una pequeña isla en la parte superior de la pantalla, y si pasa algo en segundo plano, es la isla la que viene a avisarte. Para Windows y macOS, gratis y de código abierto.</p>
+  <p>Con instalar solo esta aplicación te basta: las herramientas de todos los días (tareas, portapapeles, mensajes de Telegram, Discord, WhatsApp y más, traducción, música y el estado de tus agentes de IA) viven en una pequeña isla en la parte superior de la pantalla, y si pasa algo en segundo plano, es la isla la que viene a avisarte. Para Windows y macOS, con una app complementaria para iPhone y Android, gratis y de código abierto.</p>
 
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-windows.svg" alt="Descargar para Windows (x64)" width="156" height="38"></a>
     &nbsp;
-    <a href="https://github.com/TixXin/fuyu/releases"><img src="../assets/readme/download-macos.svg" alt="Descargar para macOS (Apple silicon)" width="156" height="38"></a>
+    <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-macos.svg" alt="Descargar para macOS (Apple silicon)" width="156" height="38"></a>
     <br>
     <a href="https://fuyu.ing/#mac-install"><img src="../assets/readme/mac-guide-en.svg" alt="Guía de instalación en Mac: unos 3 minutos siguiendo los pasos" width="114" height="22"></a>
   </p>
 
   <p>
-    <a href="https://github.com/TixXin/fuyu/releases/latest"><img alt="Version" src="https://flat.badgen.net/github/release/TixXin/fuyu/stable?label=version&color=3d444d&labelColor=1b1f24"></a>
+    <a href="https://apps.apple.com/app/id6848802657"><img src="../assets/readme/download-ios.svg" alt="iPhone · App Store" width="156" height="38"></a>
+    &nbsp;
+    <a href="https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0"><img src="../assets/readme/download-android.svg" alt="Android · APK" width="156" height="38"></a>
+  </p>
+
+  <p>
+    <a href="https://github.com/TixXin/fuyu/releases/latest"><img alt="Version" src="https://img.shields.io/github/v/release/TixXin/fuyu?filter=v*&label=version&style=flat-square&color=3d444d&labelColor=1b1f24"></a>
     <img alt="Platform" src="https://flat.badgen.net/badge/platform/Windows%2010%20%2F%2011%20%7C%20macOS%2015%2B/3d444d?labelColor=1b1f24">
     <img alt="Tauri" src="https://flat.badgen.net/badge/Tauri/2/3d444d?labelColor=1b1f24">
     <a href="../../LICENSE"><img alt="License" src="https://flat.badgen.net/badge/license/AGPL-3.0/3d444d?labelColor=1b1f24"></a>
@@ -111,7 +117,7 @@ Fuyu (浮屿, «islote flotante») es una isla flotante ligera, sin bordes y sie
 
 <details>
 <summary><b>06 · Agentes de IA</b></summary>
-<p>Compatible con 21 agentes de IA como Claude Code, Codex, Cursor, WorkBuddy, Antigravity, TRAE, Qwen Code, Kimi Code y Copilot CLI: consulta el estado y uso de sesiones en la isla, aprueba solicitudes al instante, salta a la ventana correspondiente con un clic, supervisa equipos por SSH y recibe alertas en Telegram, Discord, Feishu o Bark.</p>
+<p>Compatible con 21 agentes de IA como Claude Code, Codex, Cursor, WorkBuddy, Antigravity, TRAE, Qwen Code, Kimi Code y Copilot CLI: consulta el estado y uso de sesiones en la isla, aprueba solicitudes al instante, salta a la ventana correspondiente con un clic, supervisa equipos por SSH y, cuando no estés delante, sigue y aprueba desde la app de Fuyu para el teléfono (mira el punto 12 más abajo) o recibe alertas en Telegram, Discord, Feishu o Bark.</p>
 <p><a href="https://fuyu.ing/#agent"><img src="../assets/readme/agents-en.webp" alt="Una solicitud de aprobación de Claude Code en la isla: el comando que quiere ejecutar y los botones Rechazar y Permitir" width="800" height="450"></a></p>
 </details>
 
@@ -140,7 +146,12 @@ Fuyu (浮屿, «islote flotante») es una isla flotante ligera, sin bordes y sie
 <p>Amplía la isla desde el mercado de plugins (compilados desde el código fuente con revisión por versión), elige temas visuales y sincroniza datos entre equipos con cifrado de extremo a extremo mediante carpeta compartida o WebDAV.</p>
 </details>
 
-El aspecto, el tamaño, la forma de recogerse, los atajos y cada función se ajustan en la ventana de Configuración, y la app se actualiza sola. De forma predeterminada, tus datos se quedan en tu computadora.
+<details>
+<summary><b>12 · App para el teléfono</b></summary>
+<p>Sigue desde un iPhone o un teléfono Android los agentes de IA de tu computadora: mira el progreso, aprueba o rechaza sus solicitudes, responde sus preguntas y contesta. También muestra el portapapeles, las tareas, lo que suena, el volumen y la pantalla de la computadora. Instala el plugin «Phone remote» en la computadora y escanea el código para emparejar; la conexión entre el teléfono y la computadora va cifrada de extremo a extremo. Esta versión funciona en la misma red Wi‑Fi (fuera de casa necesitas tu propio relay) y todavía no tiene avisos en la pantalla de bloqueo; sin computadora cerca, toca «Try interactive demo» en la primera pantalla. Consíguela: <a href="https://apps.apple.com/app/id6848802657">App Store</a> · <a href="https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0">APK para Android</a></p>
+</details>
+
+El aspecto, el tamaño, la forma de recogerse, los atajos y cada función se ajustan en la ventana de Configuración, y la app se actualiza sola. Si prefieres no tener la isla siempre en pantalla, apágala en Configuración; los avisos y las funciones en segundo plano siguen funcionando. De forma predeterminada, tus datos se quedan en tu computadora.
 
 ## Consumo de recursos
 
@@ -159,12 +170,13 @@ Cómo se midió y los datos completos: [idle-usage.md](../investigations/perform
 1. **Descarga e instala**: baja el instalador desde [Releases](https://github.com/TixXin/fuyu/releases/latest).
    - **Windows**: descarga el `_x64-setup.exe`. Los instaladores no tienen firma de código; si SmartScreen muestra un aviso, elige «Más información → Ejecutar de todas formas».
    - **Windows, portátil**: ¿prefieres no instalar? Descarga el `_x64-portable.zip`, descomprímelo en un lugar donde puedas escribir (otra unidad, una memoria USB) y haz doble clic en `fuyu.exe`; los datos se guardan en la carpeta `data` de al lado. La versión portátil no se actualiza sola; consulta la sección «便携模式» (modo portátil) de [data-home.md](../features/data-home.md) (en chino).
-   - **macOS**: en la [lista de releases](https://github.com/TixXin/fuyu/releases), descarga el `_aarch64.dmg` de la versión más reciente que lo tenga (si la última versión estable no lo trae, búscalo en la versión de prueba que aparece encima) y arrastra Fuyu a Aplicaciones. La primera vez basta con hacer clic en «Abrir». La 0.3.17 y las anteriores no están certificadas por Apple: abre Configuración del Sistema → Privacidad y seguridad y haz clic en «Abrir de todos modos»; los pasos uno por uno están en la [guía de instalación en Mac](https://fuyu.ing/#mac-install).
+   - **macOS**: descarga el `_aarch64.dmg`, arrastra Fuyu a Aplicaciones y la primera vez haz clic en «Abrir». Los pasos uno por uno están en la [guía de instalación en Mac](https://fuyu.ing/#mac-install).
+   - **App para el teléfono** (opcional): en iPhone, instálala desde la [App Store](https://apps.apple.com/app/id6848802657); en Android, descarga el APK desde la [página de la versión de la app](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0) y permite instalar apps desconocidas cuando Android lo pida. Después instala el plugin «Phone remote» en Configuración → Mercado de plugins en la computadora y escanea el código con el teléfono.
 2. **Despliega la isla**: pasa el puntero sobre la isla en la parte superior de la pantalla para desplegarla; el botón del engranaje o el ícono de la bandeja del sistema (en Mac, el ícono de la barra de menús) abre la Configuración. En Mac, la guía de bienvenida te lleva a activar los permisos del sistema que hacen falta.
 3. **Documentación de funciones**: cómo configurar el correo, la traducción, los agentes de IA, la sincronización y más está en la guía de cada una: [correo](../features/mail.md), [agentes de IA](../features/agent-status-hooks.md), [portapapeles](../features/clipboard.md), [música y letras](../features/music-and-lyrics.md), [capturas y grabación](../features/screenshot.md), [sincronización entre dispositivos](../features/sync.md), [avisos del sistema](../features/system-alerts.md), [dictado por voz](../features/voice-input.md) y [avisos en el teléfono](../features/cc-connect.md) (en chino).
 
 > [!NOTE]
-> Funciona en Windows 10 / 11 y en macOS 15 o posterior (Apple silicon). En Mac hay algunas diferencias con Windows: QQ y WeChat solo muestran el número de mensajes no leídos, no su contenido, y el control multimedia y el brillo usan interfaces privadas del sistema. En [platforms.md](../architecture/platforms.md) está el estado de cada función en las dos plataformas (en chino).
+> La app de escritorio funciona en Windows 10 / 11 y en macOS 15 o posterior (Apple silicon); la app para el teléfono, en iPhone y en Android 7.0 o posterior. En Mac hay algunas diferencias con Windows: QQ y WeChat solo muestran el número de mensajes no leídos, no su contenido, y el control multimedia y el brillo usan interfaces privadas del sistema. En [platforms.md](../architecture/platforms.md) está el estado de cada función en las dos plataformas (en chino).
 
 ## Plugins
 

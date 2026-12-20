@@ -139,10 +139,10 @@ test("the phone sees windows, captures one, presses through a fresh snapshot and
 
     const audit = (await phone.request("surfaces.audit")).entries.filter((entry) => entry.plugin === OWNER);
     const methods = new Set(audit.map((entry) => entry.method));
-    for (const method of ["capture", "act", "stop"]) assert.ok(methods.has(method), `${method} is in the log`);
+    for (const method of ["windows", "snapshot", "capture", "act", "stop"]) assert.ok(methods.has(method), `${method} is in the log`);
     assert.ok(audit.some((entry) => entry.method === "act" && entry.outcome === "succeeded"));
     assert.ok(audit.some((entry) => entry.method === "act" && entry.outcome === "failed"));
-    assert.ok(!audit.some((entry) => ["status", "windows", "snapshot"].includes(entry.method) && entry.outcome !== "denied"), "looking around is not logged once granted");
+    assert.ok(!audit.some((entry) => entry.method === "status" && entry.outcome !== "denied"), "the plain status check is not logged once granted");
 
     assert.deepEqual(await phone.request("surfaces.revoke", { plugin: OWNER, level: "read" }), { allowed: { read: false, write: false, control: false } });
     await assert.rejects(desktop("windows"), (error) => error.code === "NOT_GRANTED", "turning it off on the phone closes the whole view");

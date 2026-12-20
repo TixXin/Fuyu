@@ -7,6 +7,9 @@ export interface ControlSessionContext {
   title: string | null;
   hostApp: string | null;
   running: boolean;
+  desktopApp?: string | null;
+  screenLocked?: boolean;
+  reasonCode?: string;
 }
 
 export interface ControlAdapterMatch {
@@ -14,6 +17,8 @@ export interface ControlAdapterMatch {
   canSwitchEffort?: boolean;
   effortOptions?: string[];
   needsUnlock?: boolean;
+  bringsToFront?: boolean;
+  reasonCode?: string;
 }
 
 export interface ControlAdapterSendParams extends ControlSessionContext {
@@ -21,6 +26,7 @@ export interface ControlAdapterSendParams extends ControlSessionContext {
   effort: string | null;
   model: string | null;
   allowForegroundFallback: boolean;
+  steer?: boolean;
 }
 
 export interface ControlAdapterSendOutcome {
@@ -62,6 +68,7 @@ export declare function normalizeSendPromptParams(params: unknown): {
   effort: string | null;
   model: string | null;
   allowForegroundFallback: boolean;
+  steer: boolean;
 };
 export declare function createControlAdapterRegistry(): ControlAdapterRegistry;
 export declare function provideControlService(ctx: unknown, registry?: ControlAdapterRegistry): unknown;

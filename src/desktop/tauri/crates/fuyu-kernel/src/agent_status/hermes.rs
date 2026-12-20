@@ -396,6 +396,7 @@ pub fn read_database(db: &Path, profile: Option<&str>, since: i64) -> rusqlite::
                 context_tokens: None,
                 context_percent: None,
                 parent_id: None,
+                failure_reason: None,
             },
             state,
         });

@@ -75,6 +75,7 @@ mockWindows("side-right", "side-left");
 const { pageSlot } = await import("../../../src/desktop/ui/windows/island/slots/pageSlot");
 const { sideDockActionSlot } = await import("../../../src/desktop/ui/windows/side-dock/sideDockActionSlot");
 const { SideDockWindow } = await import("../../../src/desktop/ui/windows/side-dock/SideDockWindow");
+const { ClipboardHistoryPanel } = await import("../../../src/desktop/ui/features/clipboard/ClipboardHistoryPanel");
 
 for (const id of [...PAGES.left, ...PAGES.right]) {
   pageSlot.add({ id, title: PAGE_TEXT[id], icon: PAGE_ICON[id], order: 900, component: () => <div className="sd-test-page" data-page={id}>{PAGE_TEXT[id]}</div> });
@@ -172,6 +173,103 @@ async function checkPluginStops() {
   await until(() => frames.filter((frame) => frame.state !== "handle").every((frame) => within(frame, ".side-dock-strip__btn--action")));
 }
 
+async function checkNarrowClipboardHeader() {
+  const host = document.createElement("div");
+  host.className = "side-dock-root";
+  host.dataset.density = "compact";
+  host.style.cssText = "position:relative;width:300px;height:460px;--side-drawer-w:300px;--side-drawer-h:460px;";
+  document.body.append(host);
+  const root = createRoot(host);
+  const now = Date.now();
+  const snapshot = {
+    settings: { shortcutEnabled: true, shortcut: "Ctrl+Shift+W", secrets: "mask", pinFavorites: true },
+    items: [
+      { id: "c1", kind: "text" as const, hash: "h1", createdAt: now, copiedAt: now, favorite: false, preview: "第一条剪贴内容", tags: ["设置"] },
+      { id: "c2", kind: "text" as const, hash: "h2", createdAt: now, copiedAt: now - 1000, favorite: true, preview: "第二条剪贴内容" },
+    ],
+  };
+  try {
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <section className="side-dock-drawer" style={{ width: 300, height: 460 }}>
+            <div className="side-dock-drawer__inner">
+              <div className="side-dock-drawer__body">
+                <div className="plugin-slot">
+                  <ClipboardHistoryPanel
+                    snapshot={snapshot as never}
+                    extraView={{ label: "截图", content: <div data-extra-shots>截图记录</div> }}
+                    onCopyItem={() => true}
+                    onToggleFavorite={() => {}}
+                    onUpdateNote={() => true}
+                    onDeleteItem={() => {}}
+                    onClear={() => {}}
+                    onUpdateSettings={() => {}}
+                  />
+                </div>
+              </div>
+            </div>
+          </section>
+        </I18nProvider>,
+      );
+    });
+    const bar = host.querySelector<HTMLElement>(".island-list-bar")!;
+    const chips = host.querySelector<HTMLElement>(".island-list-chips")!;
+    await until(() => Boolean(host.querySelector("[data-chips-scroll='next']")));
+    const nextCue = host.querySelector<HTMLButtonElement>("[data-chips-scroll='next']")!;
+    const count = host.querySelector<HTMLElement>(".island-list-count")!;
+    const viewPill = host.querySelector<HTMLButtonElement>(".clipboard-view-pill")!;
+    const moreBtn = host.querySelector<HTMLButtonElement>(".island-list-icon-button[aria-haspopup='menu']")!;
+    const barBox = bar.getBoundingClientRect();
+    const chipsBox = chips.getBoundingClientRect();
+    const nextBox = nextCue.getBoundingClientRect();
+    const countBox = count.getBoundingClientRect();
+    const viewBox = viewPill.getBoundingClientRect();
+    const moreBox = moreBtn.getBoundingClientRect();
+    check(
+      chips.scrollWidth > chips.clientWidth
+        && chips.dataset.fadeEnd === "true"
+        && nextBox.width > 0,
+      "300px 窄侧边翼剪贴板顶栏在标签溢出时显示右侧渐隐与翻页箭头",
+    );
+    check(
+      countBox.left >= nextBox.right - 1
+        && viewBox.left >= countBox.right - 1
+        && moreBox.left >= viewBox.right - 1
+        && moreBox.right <= barBox.right + 1
+        && bar.scrollWidth <= bar.clientWidth + 1
+        && chipsBox.right <= nextBox.left + 1,
+      "300px 窄侧边翼下右侧条数、筛选与更多按钮不溢出也不被标签遮挡",
+    );
+    const wheelEvent = new WheelEvent("wheel", { deltaY: 120, bubbles: true, cancelable: true });
+    await act(async () => { chips.dispatchEvent(wheelEvent); });
+    await until(() => chips.scrollLeft > 0 && Boolean(host.querySelector("[data-chips-scroll='prev']")));
+    check(
+      wheelEvent.defaultPrevented && chips.scrollLeft > 0 && chips.dataset.fadeStart === "true",
+      "在标签行上竖向滚轮可横向滚动并显示左侧回滚箭头与渐隐",
+    );
+    await click(viewPill);
+    const menu = document.querySelector<HTMLElement>(".row-menu");
+    const drawerBox = host.querySelector<HTMLElement>(".side-dock-drawer")!.getBoundingClientRect();
+    const menuBox = menu?.getBoundingClientRect();
+    check(
+      Boolean(menuBox) && menuBox!.left >= drawerBox.left && menuBox!.right <= drawerBox.right + 1,
+      "窄侧边翼剪贴板筛选菜单可正常打开且完整落在抽屉范围内",
+    );
+    await click(viewPill);
+    const linksChip = [...chips.querySelectorAll<HTMLButtonElement>(".island-list-chip")].find((btn) => btn.textContent === "书签");
+    await click(linksChip ?? null);
+    check(linksChip?.getAttribute("aria-pressed") === "true", "滚到末尾可正常点击「书签」栏目");
+    const allChip = [...chips.querySelectorAll<HTMLButtonElement>(".island-list-chip")].find((btn) => btn.textContent === "全部");
+    await click(allChip ?? null);
+    const restoredMore = host.querySelector<HTMLButtonElement>(".island-list-icon-button[aria-haspopup='menu']")!.getBoundingClientRect();
+    check(restoredMore.right <= bar.getBoundingClientRect().right + 1, "切回「全部」后右侧操作按钮依然完整可见");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+}
+
 async function run() {
   for (const frame of frames) await mount(frame);
   const results = document.getElementById("results")!;
@@ -186,6 +284,7 @@ async function run() {
       if (frame.state === "drawer") await checkDrawer(frame);
     }
     await checkPluginStops();
+    await checkNarrowClipboardHeader();
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
     results.dataset.result = "passed";
   } catch (error) {

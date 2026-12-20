@@ -1,4 +1,5 @@
 import type { TextKey } from "../../i18n/zh.ts";
+import { planCallProgress } from "./planCall.ts";
 
 type Kind = { verb: TextKey; keys: string[]; base?: boolean };
 
@@ -12,7 +13,7 @@ const KINDS: [RegExp, Kind][] = [
   [/^(webfetch|web_fetch|fetch|read_url|open_url)$/i, { verb: "toolFetched", keys: ["url"] }],
   [/^(websearch|web_search|google_search|search_web)$/i, { verb: "toolWebSearched", keys: ["query", "q"] }],
   [/^(task|agent|spawn_agent|subagent)$/i, { verb: "toolAgent", keys: ["description", "prompt"] }],
-  [/^(todowrite|update_plan|todo_write|write_todos)$/i, { verb: "toolTodos", keys: [] }],
+  [/^(todowrite|update_plan|todo_write|write_todos|update_steps|mcp__ccd_turn__update_plan|taskcreate|taskupdate)$/i, { verb: "toolTodos", keys: [] }],
 ];
 
 const ANY_KEYS = ["command", "file_path", "path", "url", "pattern", "query", "description", "prompt"];
@@ -64,8 +65,9 @@ export function toolVerbKey(verb: TextKey | null, running: boolean): TextKey | n
 
 export type ToolLabel = { verb: TextKey | null; name: string; target: string | null };
 
-export function toolLabel(name: string, input: string | undefined): ToolLabel {
+export function toolLabel(name: string, input: string | undefined, result?: { output: string }): ToolLabel {
   const kind = KINDS.find(([pattern]) => pattern.test(name))?.[1];
+  if (kind?.verb === "toolTodos") return { verb: kind.verb, name, target: planCallProgress(name, input, result?.output) };
   if (!kind) return { verb: null, name, target: pick(input, ANY_KEYS)?.split("\n")[0] ?? null };
   const raw = pick(input, kind.keys);
   const target = raw ? (kind.base ? baseName(raw) : raw.split("\n")[0]) : null;

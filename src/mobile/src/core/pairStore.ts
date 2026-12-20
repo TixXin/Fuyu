@@ -1,4 +1,4 @@
-import { MobileClient, type DesktopInfo, type Endpoints, type LastLink, type NetworkType } from "./client.ts";
+import { MobileClient, readWakeTargets, type DesktopInfo, type Endpoints, type LastLink, type NetworkType, type WakeTarget } from "./client.ts";
 import { ensureDevice, ensureIdentity } from "./identity.ts";
 import { candidatesOf, errorCode } from "./link.ts";
 import { syncPushKeys } from "./pushKeys.ts";
@@ -8,11 +8,12 @@ import { readJson, removeKey, writeJson } from "./storage.ts";
 export const PAIRED_LIST_KEY = "fuyu.paired.v2";
 export const PAIRED_LEGACY_KEY = "fuyu.paired.v1";
 export const PENDING_UNPAIR_KEY = "fuyu.pending-unpair.v1";
+export const FOCUS_KEY = "fuyu.focus.v1";
 
 const UNPAIR_TIMEOUT_MS = 5000;
 const UNPAIR_RETRY_MS = [1000, 3000, 8000, 15000, 30000];
 
-export type PairedDesktop = { desktop: DesktopInfo; endpoints: Endpoints; pairedAt: number; onboarded: boolean; lastLink?: LastLink; lastSeenAt?: number };
+export type PairedDesktop = { desktop: DesktopInfo; endpoints: Endpoints; pairedAt: number; onboarded: boolean; lastLink?: LastLink; lastSeenAt?: number; wake?: WakeTarget[] };
 export type PendingUnpair = { desktop: DesktopInfo; endpoints: Endpoints; requestedAt: number; lastLink?: LastLink };
 export type UnpairOutcome = "removed" | "queued" | "slow" | "unsupported";
 export type UnpairAction = "done" | "retry" | "unsupported";
@@ -54,7 +55,15 @@ export function parsePairedList(list: unknown, legacy: unknown): PairedDesktop[]
   for (const item of source) {
     if (!validPaired(item) || seen.has(item.desktop.id)) continue;
     seen.add(item.desktop.id);
-    out.push(item);
+    const wake = readWakeTargets(item.wake);
+    if (wake.length > 0) {
+      out.push({ ...item, wake });
+    } else if ("wake" in item) {
+      const { wake: _drop, ...rest } = item;
+      out.push(rest);
+    } else {
+      out.push(item);
+    }
   }
   return out;
 }
@@ -104,6 +113,24 @@ export async function readPairedList(): Promise<PairedDesktop[]> {
 export async function writePairedList(list: readonly PairedDesktop[]): Promise<void> {
   await writeJson(PAIRED_LIST_KEY, list);
   void syncPushKeys(list);
+}
+
+export function resolveInitialFocus(list: readonly PairedDesktop[], storedId: unknown): string | null {
+  if (typeof storedId === "string" && list.some((item) => item.desktop.id === storedId)) return storedId;
+  return list[0]?.desktop.id ?? null;
+}
+
+export async function readFocusId(): Promise<string | null> {
+  const raw = await readJson<unknown>(FOCUS_KEY);
+  return typeof raw === "string" && raw ? raw : null;
+}
+
+export async function writeFocusId(id: string | null): Promise<void> {
+  if (!id) {
+    await removeKey(FOCUS_KEY);
+    return;
+  }
+  await writeJson(FOCUS_KEY, id);
 }
 
 export async function readPendingUnpairs(pairedIds?: ReadonlySet<string>): Promise<PendingUnpair[]> {

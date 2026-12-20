@@ -191,7 +191,7 @@
      ```
 3. **出签名好的 APK 与 AAB**（详情见 [build-and-release-checklist.md](build-and-release-checklist.md)）：
    - 先演练：`node scripts/mobile/android-release.mjs --dry-run`
-   - 设置环境变量 `FUYU_ANDROID_KEYSTORE_PATH`、`FUYU_ANDROID_KEY_ALIAS`、`FUYU_ANDROID_KEYSTORE_PASSWORD`、`FUYU_ANDROID_KEY_PASSWORD`（以及可选 `FUYU_GOOGLE_SERVICES_FILE`），运行 `node scripts/mobile/android-release.mjs`（在 winrel 上编出已签名且校验通过的 `app-release.apk` 和 `app-release.aab`）。
+   - 设置环境变量 `FUYU_ANDROID_KEYSTORE_PATH`、`FUYU_ANDROID_KEY_ALIAS`、`FUYU_ANDROID_KEYSTORE_PASSWORD`、`FUYU_ANDROID_KEY_PASSWORD`（以及可选 `FUYU_GOOGLE_SERVICES_FILE`），**在 winrel 的终端里**运行 `node scripts/mobile/android-release.mjs --local`（签名库文件也放在 winrel 上；从 Mac 跑不行，口令和签名库不会带过去），编出已签名且校验通过的 `app-release.apk` 和 `app-release.aab`。
    - **GitHub Releases 直接分发**：把 `app-release.apk` 重命名为 `fuyu-mobile-v0.1.0-release.apk`，算好 SHA-256 一并上传到 `mobile-v0.1.0` Release。
 
 ---
@@ -207,6 +207,6 @@
    - **Store listing**：从 [store-listing.md](store-listing.md) 复制中英文名称、简短说明、完整描述与截图。
    - **App content → Privacy policy**：填 `https://fuyu.ing/privacy`。
    - **App content → Data safety**：按 [privacy-and-compliance.md](privacy-and-compliance.md) 第三节勾选。
-   - **App content → Foreground service permissions**：对 `FOREGROUND_SERVICE_CONNECTED_DEVICE` 勾选对应说明，写明「默认关闭的可选保持连接开关，用于无谷歌服务设备或用户主动开启时维持与自己电脑的加密连接」，按提示附一段简短录屏。
+   - **App content → Foreground service permissions**：对 `FOREGROUND_SERVICE_CONNECTED_DEVICE` 勾选对应说明，写明「保持连接开关（2026-12-17 起新装（含从没存过提醒设置的老用户）默认开，设置里可随时关，配对电脑且 App 在前台后启动并常驻一条通知），用于无谷歌服务设备或需要实时提醒时维持与自己电脑的加密连接」，按提示附一段简短录屏。
 5. **完成个人账号 14 天封闭测试**：
    - 在 **Closed testing** 轨道上传 AAB，邀请至少 **12 名测试者**连续保持加入满 **14 天**后，点击申请开放 **Production（正式版）**发布。

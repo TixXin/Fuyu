@@ -84,13 +84,26 @@ fn deny_only_blocks_allow_with_not_permitted_and_records_audit() {
         check(&mut store, "@ann/guard", Decision::Allow, 2, None, 1_200),
         Err(DecideCheckError::NotPermitted)
     );
+    assert_eq!(
+        check(&mut store, "@ann/guard", Decision::Answer, 3, None, 1_250),
+        Err(DecideCheckError::NotPermitted)
+    );
 
     let audit = store.audit();
-    assert_eq!(audit.len(), 1);
+    assert_eq!(audit.len(), 2);
     assert_eq!(audit[0].plugin_id, "@ann/guard");
-    assert_eq!(audit[0].approval_id, 2);
-    assert_eq!(audit[0].decision, Decision::Allow);
+    assert_eq!(audit[0].approval_id, 3);
+    assert_eq!(audit[0].decision, Decision::Answer);
     assert_eq!(audit[0].outcome, PluginApprovalAuditOutcome::NotPermitted);
+    assert_eq!(audit[1].approval_id, 2);
+    assert_eq!(audit[1].decision, Decision::Allow);
+    assert_eq!(audit[1].outcome, PluginApprovalAuditOutcome::NotPermitted);
+
+    store.set("@ann/guard", Some(ApprovalGrantLevel::AllowAndDeny), 1_300).unwrap();
+    assert_eq!(
+        check(&mut store, "@ann/guard", Decision::Answer, 4, None, 1_350),
+        Ok(ApprovalGrantLevel::AllowAndDeny)
+    );
 
     let _ = fs::remove_dir_all(path.parent().unwrap());
 }

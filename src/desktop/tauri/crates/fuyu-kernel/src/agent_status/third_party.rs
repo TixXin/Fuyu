@@ -346,6 +346,16 @@ fn read_json_session(provider: &'static str, path: &Path, now: i64, window_ms: i
         _ => TurnState::Done,
     };
     let _ = state;
+    let final_phase = if closed && matches!(phase, "running" | "waiting") { "completed" } else { phase };
+    let failure_reason = (final_phase == "failed")
+        .then(|| {
+            record["failureReason"]
+                .as_str()
+                .or_else(|| record["failure_reason"].as_str())
+                .and_then(super::failure_reason::parse_reason)
+                .or_else(|| super::failure_reason::classify_error_value(&record["error"], None))
+        })
+        .flatten();
     Some(AgentSessionSummary {
         provider,
         session_id,
@@ -354,7 +364,7 @@ fn read_json_session(provider: &'static str, path: &Path, now: i64, window_ms: i
         title_source,
         model: str_field("model"),
         effort: str_field("effort").or_else(|| str_field("thinkingLevel")),
-        phase: if closed && matches!(phase, "running" | "waiting") { "completed" } else { phase },
+        phase: final_phase,
         last_message: str_field("lastMessage").or_else(|| str_field("message")),
         reply_marker: None,
         reply_asks: false,
@@ -373,6 +383,7 @@ fn read_json_session(provider: &'static str, path: &Path, now: i64, window_ms: i
         context_tokens: record["contextTokens"].as_u64(),
         context_percent: None,
         parent_id: None,
+        failure_reason,
     })
 }
 

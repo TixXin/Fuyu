@@ -21,6 +21,10 @@ export interface AgentControlCapabilities {
   needsUnlock: boolean;
   channel?: string;
   adapterId?: string;
+  bringsToFront?: boolean;
+  canSteer?: boolean;
+  needsDesktopControl?: boolean;
+  reasonCode?: string;
 }
 
 export type AgentPermissionMode = "default" | "acceptEdits" | "plan";
@@ -33,6 +37,7 @@ export interface AgentSendPromptParams {
   model?: string;
   permissionMode?: AgentPermissionMode;
   allowForegroundFallback?: boolean;
+  steer?: boolean;
 }
 
 export interface AgentSendPromptResult {
@@ -48,6 +53,21 @@ export interface AgentInterruptResult {
   mode?: string;
   errorCode?: string;
   message?: string;
+}
+
+export type AgentSlashCommandSource = "builtin" | "project" | "user";
+
+export interface AgentSlashCommand {
+  name: string;
+  description: string;
+  descriptions?: { "zh-CN": string; en: string };
+  source: AgentSlashCommandSource;
+}
+
+export interface AgentSlashCommandsResult {
+  provider: string;
+  sessionId: string;
+  commands: AgentSlashCommand[];
 }
 
 export interface AgentControlAdapterInfo {
@@ -70,6 +90,7 @@ export interface AgentsControlV1Methods {
   capabilities(params: AgentControlCapabilitiesParams): AgentControlCapabilities;
   sendPrompt(params: AgentSendPromptParams): AgentSendPromptResult;
   interrupt(params: AgentControlCapabilitiesParams): AgentInterruptResult;
+  slashCommands(params: AgentControlCapabilitiesParams): AgentSlashCommandsResult;
   listAdapters(): AgentControlAdaptersList;
 }
 

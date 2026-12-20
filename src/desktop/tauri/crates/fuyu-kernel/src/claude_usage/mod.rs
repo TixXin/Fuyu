@@ -14,7 +14,86 @@ mod source;
 mod workbuddy;
 mod workbuddy_plan;
 #[cfg(test)]
+mod cache_tests;
+#[cfg(test)]
 mod tests;
+
+pub(super) const MAX_CACHED_AGE_MS: i64 = 15 * 60_000;
+pub(crate) const MISSING_KEY_CACHE_MS: i64 = 5 * 60_000;
+
+pub(super) fn read_cached_secret<K, T, C, F>(
+    cache: &Mutex<std::collections::HashMap<K, C>>,
+    key: K,
+    now: i64,
+    get_state: impl Fn(&C) -> (u64, Option<i64>),
+    set_missing: impl Fn(&mut C, Option<i64>),
+    read_secret: F,
+) -> Result<Option<T>, fuyu_base::user_error::UserError>
+where
+    K: Eq + std::hash::Hash + Copy,
+    C: Default,
+    F: FnOnce() -> Result<Option<T>, fuyu_base::user_error::UserError>,
+{
+    let generation = {
+        let guard = cache.lock().unwrap_or_else(PoisonError::into_inner);
+        match guard.get(&key) {
+            Some(slot) => {
+                let (generation, missing_at) = get_state(slot);
+                if missing_at.is_some_and(|at| now >= at && now.saturating_sub(at) < MISSING_KEY_CACHE_MS) {
+                    return Ok(None);
+                }
+                generation
+            }
+            None => 0,
+        }
+    };
+    let value = read_secret()?;
+    let mut guard = cache.lock().unwrap_or_else(PoisonError::into_inner);
+    let slot = guard.entry(key).or_default();
+    if get_state(slot).0 == generation {
+        set_missing(slot, value.is_none().then_some(now));
+    }
+    Ok(value)
+}
+
+pub(super) fn sha256_parts(parts: &[&[u8]]) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    for (idx, part) in parts.iter().enumerate() {
+        if idx > 0 {
+            hasher.update(b"\n");
+        }
+        hasher.update(part);
+    }
+    hasher.finalize().into()
+}
+
+pub(super) fn is_cache_fresh(now: i64, asked_at: i64, updated_at: Option<i64>, check_updated_at: bool) -> bool {
+    if now.saturating_sub(asked_at) > MAX_CACHED_AGE_MS {
+        return false;
+    }
+    if check_updated_at {
+        if let Some(at) = updated_at {
+            if now.saturating_sub(at) > MAX_CACHED_AGE_MS {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+pub(super) fn is_credential_error(error: Option<&UsageError>) -> bool {
+    error.is_some_and(|err| {
+        matches!(
+            err.kind,
+            UsageErrorKind::NoCredentials
+                | UsageErrorKind::TokenExpired
+                | UsageErrorKind::LoginRequired
+                | UsageErrorKind::Forbidden
+                | UsageErrorKind::CustomEndpoint
+        )
+    })
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UsageSecret {
@@ -36,7 +115,63 @@ pub type AgentUsage = crate::agent_status::usage::AgentUsage<UsageError>;
 pub async fn antigravity_usage(refresh: bool) -> AgentUsage {
     antigravity::read(refresh).await
 }
-pub use background::init;
+
+pub fn cached_antigravity_usage() -> Option<AgentUsage> {
+    antigravity::cached()
+}
+
+pub fn cached_cursor_usage() -> Option<AgentUsage> {
+    cursor::cached()
+}
+
+pub fn cached_plan_usage(provider: plan::PlanProvider) -> Option<AgentUsage> {
+    plan::cached(provider)
+}
+
+pub fn cached_hover_usage(provider: &str) -> Option<HoverUsage> {
+    match provider {
+        "workbuddy" => workbuddy::cached(),
+        "dsh" => dsh::cached(),
+        "openrouter" => relay::cached(relay::RelayProvider::OpenRouter),
+        "newapi" => relay::cached(relay::RelayProvider::NewApi),
+        "sub2api" => relay::cached(relay::RelayProvider::Sub2Api),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+#[derive(Default)]
+pub(crate) struct ExtraUsageCaches {
+    pub antigravity: Option<AgentUsage>,
+    pub cursor: Option<AgentUsage>,
+    pub glm: Option<AgentUsage>,
+    pub kimi: Option<AgentUsage>,
+    pub workbuddy: Option<HoverUsage>,
+    pub dsh: Option<HoverUsage>,
+    pub openrouter: Option<HoverUsage>,
+    pub newapi: Option<HoverUsage>,
+    pub sub2api: Option<HoverUsage>,
+}
+
+#[cfg(test)]
+pub(crate) fn cache_test_lock() -> MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    LOCK.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(test)]
+pub(crate) fn set_extra_caches_for_test(caches: ExtraUsageCaches) {
+    antigravity::set_cache_for_test(caches.antigravity);
+    cursor::set_cache_for_test(caches.cursor);
+    plan::set_cache_for_test(plan::PlanProvider::Glm, caches.glm);
+    plan::set_cache_for_test(plan::PlanProvider::Kimi, caches.kimi);
+    workbuddy::set_cache_for_test(caches.workbuddy);
+    dsh::set_cache_for_test(caches.dsh);
+    relay::set_cache_for_test(relay::RelayProvider::OpenRouter, caches.openrouter);
+    relay::set_cache_for_test(relay::RelayProvider::NewApi, caches.newapi);
+    relay::set_cache_for_test(relay::RelayProvider::Sub2Api, caches.sub2api);
+}
+pub use background::{init, PLUGIN_ID};
 pub use cached::read as cached_usage;
 pub use fallback::usage as fallback_usage;
 use serde::Serialize;
@@ -312,6 +447,8 @@ fn apply(state: &mut State, api: Result<Limits, FetchError>, now_ms: u64, now: I
 pub async fn refresh_claude_usage() -> Result<(), String> {
     if current().is_some() {
         refresh(true).await;
+    } else {
+        fallback::force_refresh().await;
     }
     Ok(())
 }

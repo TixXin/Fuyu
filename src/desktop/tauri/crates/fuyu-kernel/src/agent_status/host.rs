@@ -14,10 +14,15 @@ use crate::system::power_mode::{self, PowerMode, PowerRuntimeState};
 
 use super::{
     env::{self, windows_home_dir},
-    notifications, remote_sessions, session_host, session_scan,
+    failure_reason::SessionFailureReason,
+    notifications, remote_sessions, scan_hub, session_host, session_scan,
     sessions::AgentSessionSummary,
     snapshot::{self, AgentStatusSnapshot},
-    usage,
+};
+pub use super::host_usage::{
+    cached_extra_usages, read_extra_usages, read_usage_prefs, report_cached_usage,
+    report_hover_usage, report_usage, AgentUsageBalance, AgentUsageCredits, AgentUsagePrefs,
+    AgentUsageReport, AgentUsageWallet, AgentUsageWindow, AgentUsages,
 };
 
 pub const HOST_CHANGED_EVENT: &str = "agents.changed";
@@ -72,6 +77,12 @@ pub struct AgentSessionEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-rs", ts(optional, type = "number"))]
     pub turn_started_at: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub failure_reason: Option<SessionFailureReason>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub model: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -91,38 +102,9 @@ pub struct AgentReportEntry {
 pub struct AgentSessions {
     pub sessions: Vec<AgentSessionEntry>,
     pub others: Vec<AgentReportEntry>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub struct AgentUsageWindow {
-    pub name: String,
-    pub used: f64,
-    #[cfg_attr(feature = "ts-rs", ts(type = "number | null"))]
-    pub resets_at: Option<i64>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub struct AgentUsageReport {
-    #[cfg_attr(feature = "ts-rs", ts(type = "number | null"))]
-    pub updated_at: Option<i64>,
-    pub five_hour: Option<AgentUsageWindow>,
-    pub seven_day: Option<AgentUsageWindow>,
-    pub models: Vec<AgentUsageWindow>,
-    pub plan: Option<String>,
-    pub source: String,
-    pub error: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub struct AgentUsages {
-    pub claude: Option<AgentUsageReport>,
-    pub codex: Option<AgentUsageReport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub hidden_providers: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -158,6 +140,8 @@ struct SessionDigest {
     compacting: Option<bool>,
     last_reply: Option<String>,
     turn_started_at: Option<i64>,
+    failure_reason: Option<SessionFailureReason>,
+    model: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -212,8 +196,8 @@ pub fn local_and_remote(home_dir: &Path, app_dir: &Path, agent_dir: &Path, windo
 }
 
 fn scan_sessions(home_dir: &Path, app_dir: &Path, agent_dir: &Path, window_ms: i64, with_hosts: bool) -> Vec<AgentSessionSummary> {
-    let waiting = notifications::waiting_notifications(agent_dir);
-    let mut sessions = session_scan::list_sessions(home_dir, Some(agent_dir), &waiting, window_ms);
+    let notified = notifications::notified(agent_dir, snapshot::current_unix_millis());
+    let mut sessions = session_scan::list_sessions_notified(home_dir, agent_dir, &notified, window_ms);
     if with_hosts {
         session_host::attach_hosts(home_dir, Some(agent_dir), &mut sessions);
     }
@@ -293,6 +277,8 @@ fn entry_ref(session: &AgentSessionSummary) -> AgentSessionEntry {
         compacting: session.compacting.then_some(true),
         last_reply: session.last_message.as_deref().and_then(one_line),
         turn_started_at: session.turn_started_at,
+        failure_reason: (session.phase == "failed").then_some(session.failure_reason).flatten(),
+        model: session.model.as_deref().map(str::trim).filter(|model| !model.is_empty()).map(str::to_owned),
     }
 }
 
@@ -316,7 +302,12 @@ pub fn session_window_ms() -> i64 {
 pub fn sessions_in(home_dir: &Path, app_dir: &Path, agent_dir: &Path, window_ms: i64) -> AgentSessions {
     let sessions = scan_sessions(home_dir, app_dir, agent_dir, window_ms, false).into_iter().map(entry).collect();
     let others = others_from(super::read_agent_status_in(agent_dir));
-    AgentSessions { sessions, others }
+    AgentSessions { sessions, others, hidden_providers: None }
+}
+
+pub fn mark_hidden(mut answer: AgentSessions, hidden_providers: &[String]) -> AgentSessions {
+    answer.hidden_providers = (!hidden_providers.is_empty()).then(|| hidden_providers.to_vec());
+    answer
 }
 
 fn digest_of(answer: &AgentSessions) -> HostDigest {
@@ -335,6 +326,8 @@ fn digest_of(answer: &AgentSessions) -> HostDigest {
                 compacting: session.compacting,
                 last_reply: session.last_reply.clone(),
                 turn_started_at: session.turn_started_at,
+                failure_reason: session.failure_reason,
+                model: session.model.clone(),
             })
             .collect(),
         others: answer
@@ -387,9 +380,13 @@ pub fn observe_scan(raw_sessions: &[AgentSessionSummary], agent_dir: &Path, wind
     if !WATCHING.load(Ordering::Relaxed) {
         return;
     }
+    observe(&answer_from(raw_sessions, agent_dir));
+}
+
+fn answer_from(raw_sessions: &[AgentSessionSummary], agent_dir: &Path) -> AgentSessions {
     let sessions = raw_sessions.iter().map(entry_ref).collect();
     let others = others_from(super::read_agent_status_in(agent_dir));
-    observe(&AgentSessions { sessions, others });
+    AgentSessions { sessions, others, hidden_providers: None }
 }
 
 fn watch_interval_ms(busy: bool, last_active_ms: i64, now: i64, power: PowerRuntimeState) -> i64 {
@@ -445,7 +442,8 @@ fn run_watcher(stop: &AtomicBool) {
             let recent_scan = now.saturating_sub(LAST_SCAN_MS.load(Ordering::Relaxed)) < interval_ms;
             if !recent_scan && now.saturating_sub(last_session_check_ms) >= interval_ms {
                 last_session_check_ms = now;
-                observe(&sessions_in(&home_dir, &app_dir, &agent_dir, session_window_ms()));
+                let read = scan_hub::read(&home_dir, &app_dir, &agent_dir, session_window_ms(), interval_ms);
+                observe(&answer_from(&read.scanned.raw, &agent_dir));
             }
         }
         if !stop.load(Ordering::SeqCst) {
@@ -566,24 +564,19 @@ pub fn label<T: Serialize>(value: &T) -> String {
     serde_json::to_value(value).ok().and_then(|value| value.as_str().map(str::to_owned)).unwrap_or_default()
 }
 
-fn window(window: usage::UsageWindow) -> AgentUsageWindow {
-    AgentUsageWindow { name: window.name, used: window.used, resets_at: window.resets_at }
-}
-
-pub fn report_usage<E>(usage: usage::AgentUsage<E>, error_label: impl FnOnce(E) -> String) -> AgentUsageReport {
-    AgentUsageReport {
-        updated_at: usage.updated_at,
-        five_hour: usage.five_hour.map(window),
-        seven_day: usage.seven_day.map(window),
-        models: usage.models.into_iter().map(window).collect(),
-        plan: usage.plan,
-        source: label(&usage.source),
-        error: usage.error.map(error_label),
-    }
-}
-
 pub fn sessions_for_host_in(home_dir: &Path, app_dir: &Path, agent_dir: &Path, window_ms: i64) -> AgentSessions {
     let current = sessions_in(home_dir, app_dir, agent_dir, window_ms);
+    if WATCHING.load(Ordering::Relaxed) {
+        observe(&current);
+    }
+    current
+}
+
+pub const SHARED_MAX_AGE_MS: i64 = 2_000;
+
+pub fn sessions_for_host_shared(home_dir: &Path, app_dir: &Path, agent_dir: &Path, window_ms: i64) -> AgentSessions {
+    let read = scan_hub::read(home_dir, app_dir, agent_dir, window_ms, SHARED_MAX_AGE_MS);
+    let current = answer_from(&read.scanned.raw, agent_dir);
     if WATCHING.load(Ordering::Relaxed) {
         observe(&current);
     }

@@ -1,3 +1,4 @@
+export { AGENT_DISPLAY_NAMES, AGENT_NAME_ALIASES, USAGE_DISPLAY_NAMES, agentDisplayName } from "./agentNames.mjs";
 export { ChannelError, CHANNEL_ALG, DIRECTION, SecureChannel, frameIv, openFrame, sealFrame } from "./channel.mjs";
 export { HANDSHAKE_TIMEOUT_MS, MobileClient, PAIR_REQUEST_TIMEOUT_MS, dialWebSocket } from "./client.mjs";
 export { createIdentity, exportPublicKey, fingerprint, loadIdentity, pairCheckCode, randomBytes } from "./crypto.mjs";
@@ -13,3 +14,4 @@ export { DIRECT_TIMEOUT_MS, OVERALL_TIMEOUT_MS, RaceError, raceLinks } from "./r
 export { connectDesktopRelay } from "./relayLink.mjs";
 export { ROOM_V2_PREFIX, createRoomProof, createRoomSecret, deriveRoomId, isProvedRoomId } from "./roomProof.mjs";
 export { RPC_TIMEOUT_MS, RpcClient, RpcError, createRpcError, isRequest } from "./rpc.mjs";
+export { MAX_WAKE_TARGETS, broadcastIpv4, decodeWakeTargets, encodeWakeTargets, isWakeBroadcast, mergeWakeTargets, normalizeMac, normalizeWakeTarget, readWakeTargets } from "./wake.mjs";

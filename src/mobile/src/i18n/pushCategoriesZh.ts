@@ -1,0 +1,18 @@
+export const pushCategoriesZh = {
+  pushKindApprovalHint: "有操作要你同意，或有问题等你回答时（单条会话静音后仍会提醒）",
+  pushKindAttention: "等你回复",
+  pushKindAttentionHint: "这一轮结束、停下来等你说话时",
+  pushKindDoneTitle: "任务完成",
+  pushKindDoneHint: "代理把这一轮做完时",
+  pushKindErrorTitle: "出错或额度用完",
+  pushKindErrorHint: "中途报错停下，或额度用完时",
+  pushMutedSessionsCount: "已静音 {count} 条会话",
+  pushMutedSessionsOne: "已静音 1 条会话",
+  pushMutedApprovalNote: "静音只关闭回复、完成和出错提醒，需要你批准的操作仍会提醒。",
+  pushClearMuted: "全部恢复提醒",
+  pushClearMutedA11y: "{computer}，恢复所有已静音会话的提醒",
+  sessionMute: "静音这条会话",
+  sessionUnmute: "取消静音这条会话",
+  sessionMutedToast: "已静音这条会话（需要你批准时仍会提醒）",
+  sessionUnmutedToast: "已恢复这条会话的锁屏提醒",
+} as const;

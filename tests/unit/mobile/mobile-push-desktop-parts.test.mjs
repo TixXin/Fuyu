@@ -10,6 +10,8 @@ import { normalizeConfig } from "../../../plugins/v3/official/mobile-bridge/src/
 import { createPushQueue, MAX_WAITING, RETRY_DELAYS_MS } from "../../../plugins/v3/official/mobile-bridge/src/pushQueue.ts";
 import { readRegisterParams } from "../../../plugins/v3/official/mobile-bridge/src/pushRecord.ts";
 import { isAway, transition } from "../../../plugins/v3/official/mobile-bridge/src/pushNotifier.ts";
+import { approvalNotice, sessionNotice } from "../../../plugins/v3/official/mobile-bridge/src/pushText.ts";
+import { AGENTS as DESKTOP_AGENTS } from "../../../src/desktop/ui/features/agent-status/agents.ts";
 import { readBook, writeBook } from "../../../plugins/v3/official/mobile-bridge/src/store.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "fuyu-push-parts-"));
@@ -105,7 +107,7 @@ test("a phone's push registration survives a restart, and a damaged one is dropp
 });
 
 test("register params are checked before anything reaches the gateway", () => {
-  assert.deepEqual(readRegisterParams({ platform: "fcm", token: "tok:".padEnd(40, "x") }), { platform: "fcm", token: "tok:".padEnd(40, "x"), environment: "production", language: "en", kinds: ["approval", "done", "error"] });
+  assert.deepEqual(readRegisterParams({ platform: "fcm", token: "tok:".padEnd(40, "x") }), { platform: "fcm", token: "tok:".padEnd(40, "x"), environment: "production", language: "en", kinds: ["approval", "attention", "done", "error"] });
   assert.deepEqual(readRegisterParams({ platform: "apns", token: "a".repeat(64), environment: "sandbox", language: "zh-CN", kinds: ["done", "spam"] }).kinds, ["done"]);
   for (const bad of [{ platform: "apns", token: "short" }, { platform: "apns", token: "a b c d e f g h" }, { platform: "apns", token: "a".repeat(64), environment: "dev" }, { platform: "apns", token: "a".repeat(64), kinds: "approval" }]) {
     assert.throws(() => readRegisterParams(bad), { code: "BAD_PARAMS" });
@@ -120,4 +122,93 @@ test("only a finished turn, a reply wait or a new failure counts, and presence d
   assert.equal(isAway([session("p", [["pushForeground", false]])], "p"), true);
   assert.equal(isAway([session("p", [])], "p"), false);
   assert.equal(isAway([session("other", [])], "p"), true);
+});
+
+test("question approval lock-screen pushes show the first question text, redact secrets, and avoid raw AskUserQuestion", () => {
+  const normalized = approvalNotice(
+    {
+      id: 91,
+      kind: "question",
+      agent: "claude",
+      sessionId: "s-q1",
+      toolName: "AskUserQuestion",
+      toolInput: {},
+      questions: [{ question: "把配置文件放到哪？", multiSelect: false, allowCustom: true, options: [{ label: "根目录" }] }],
+    },
+    "Studio Mac",
+    "zh",
+  );
+  assert.equal(normalized.title, "Studio Mac · Claude Code 有问题问你");
+  assert.equal(normalized.body, "把配置文件放到哪？");
+  assert.equal(normalized.body.includes("AskUserQuestion"), false);
+
+  const legacyInput = approvalNotice(
+    {
+      id: 92,
+      kind: "question",
+      agent: "claude",
+      sessionId: "s-q2",
+      toolName: "AskUserQuestion",
+      toolInput: { questions: [{ question: "Which database should we migrate first?" }] },
+    },
+    "Studio Mac",
+    "en",
+  );
+  assert.equal(legacyInput.body, "Which database should we migrate first?");
+
+  const leakedKey = ["sk", "proj", "secretQuestionToken1234567890"].join("-");
+  const redacted = approvalNotice(
+    {
+      id: 93,
+      kind: "question",
+      agent: "claude",
+      sessionId: "s-q3",
+      toolName: "AskUserQuestion",
+      toolInput: {},
+      questions: [{ question: `Use key ${leakedKey} for staging?` }],
+    },
+    "Studio Mac",
+    "en",
+  );
+  assert.equal(redacted.body.includes(leakedKey), false);
+  assert.ok(redacted.body.includes("[REDACTED]"));
+
+  const emptyZh = approvalNotice(
+    { id: 94, kind: "question", agent: "claude", sessionId: "s-q4", toolName: "AskUserQuestion", toolInput: {} },
+    "Studio Mac",
+    "zh",
+  );
+  const emptyEn = approvalNotice(
+    { id: 95, kind: "question", agent: "claude", sessionId: "s-q5", toolName: "AskUserQuestion", toolInput: {} },
+    "Studio Mac",
+    "en",
+  );
+  assert.equal(emptyZh.body, "点开回答");
+  assert.equal(emptyEn.body, "Tap to answer");
+});
+
+test("Q-28: push titles resolve every desktop agent provider from the shared desktop agent list plus legacy aliases", () => {
+  for (const [provider, info] of Object.entries(DESKTOP_AGENTS)) {
+    const notice = approvalNotice(
+      { id: 101, kind: "permission", agent: provider, sessionId: "s-1", toolName: "Bash", toolInput: {} },
+      "Studio",
+      "zh",
+    );
+    assert.equal(notice.title, `Studio · ${info.label} 等你批准`, `provider ${provider}`);
+  }
+  const sessionMimo = sessionNotice(
+    "done",
+    { provider: "mimo", sessionId: "s-mimo", title: null },
+    "Studio",
+    "en",
+  );
+  assert.equal(sessionMimo.title, "Studio · MiMo Code finished this turn");
+  for (const [alias, expected] of [["claude", "Claude Code"], ["claude-code", "Claude Code"], ["agy", "Antigravity"], ["gemini", "Gemini"], ["deepseek", "DeepSeek"]]) {
+    const notice = approvalNotice(
+      { id: 102, kind: "permission", agent: alias, sessionId: "s-2", toolName: "Bash", toolInput: {} },
+      "Studio",
+      "en",
+    );
+    assert.equal(notice.title, `Studio · ${expected} needs your approval`, `alias ${alias}`);
+  }
 });

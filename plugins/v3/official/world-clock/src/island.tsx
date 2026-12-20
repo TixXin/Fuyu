@@ -116,8 +116,9 @@ export default function apply(ctx: Context) {
     useSyncExternalStore(onLocaleChange, currentLocale);
     const { state } = useWorldClock(ctx);
     const { settings } = state;
-    const now = useNow(settings.showSeconds);
     const city = primaryCity(state.cities);
+    const shown = settings.showInBar && (Boolean(city) || settings.showLocal);
+    const now = useNow(settings.showSeconds, shown);
     if (!settings.showInBar || (!city && !settings.showLocal)) return null;
     const timeZone = city ? city.timeZone : localTimeZone();
     const info = zoneInfo(now, timeZone);

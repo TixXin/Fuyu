@@ -1,3 +1,7 @@
+import { attachmentZh } from "./attachmentZh.ts";
+import { quickReplyZh } from "./quickReplyZh.ts";
+import { replyReasonZh } from "./replyReasonZh.ts";
+
 export const sessionZh = {
   sessionsGroupNeeds: "等你处理",
   sessionsGroupRunning: "运行中",
@@ -36,7 +40,7 @@ export const sessionZh = {
   toolFetched: "打开了",
   toolWebSearched: "搜索网页",
   toolAgent: "派了子代理",
-  toolTodos: "更新了待办",
+  toolTodos: "更新了计划",
   toolListed: "列出了",
   approvalShowAll: "展开全部",
   mdCopyCode: "复制代码",
@@ -98,7 +102,29 @@ export const sessionZh = {
   workingToolFetch: "正在打开",
   workingToolWebSearch: "正在搜索网页",
   workingToolAgent: "正在运行子代理",
-  workingToolTodos: "正在更新待办",
+  workingToolTodos: "正在更新计划",
   workingToolList: "正在列出目录",
   workingToolOther: "正在调用 {name}",
+  sessionBringsToFront: "发出后会把电脑上这个会话的窗口拉到前台再输入",
+  sessionNeedsDesktopControl: "在电脑上打开浮屿手机远控设置里的「允许远程控制桌面」后，才能回复这个桌面会话",
+  replyErrLocked: "电脑锁屏了，解锁后再发",
+  replyErrAccess: "浮屿没有辅助功能权限，没法在这个窗口里输入",
+  replyErrNoApp: "电脑上对应的窗口没开，或没找到这个会话",
+  replyErrBusy: "电脑上的代理还在忙这个会话，等它做完再发",
+  replyErrFocus: "没能切到这个会话的窗口或输入位置，什么也没输入",
+  replyErrDraft: "输入框里已有草稿，为免混在一起没有输入",
+  replyErrPaste: "文字没粘进输入框，没有发出",
+  replyErrFocusLost: "发送前这个窗口失去焦点，文字留在了输入框里",
+  replyErrNotStarted: "电脑上的代理没开始处理这条消息，请到电脑上看一下",
+  replyErrUnsupported: "这台电脑暂不支持从手机回复这类桌面会话",
+  replyErrNotGranted: "电脑没让手机远控在这个窗口里输入，什么也没输入。在电脑上检查手机远控插件和「允许远程控制桌面」",
+  replyErrBadText: "消息里含有控制字符，不能发到终端里",
+  replyErrNoApprove: "电脑没有让手机批准改动，所以这一轮不能设成「自动接受编辑」。把权限模式换成「默认」或「计划」再发，或在电脑上给手机桥开放批准权限",
+  ...replyReasonZh,
+  ...attachmentZh,
+  ...quickReplyZh,
+  outboxSteerNow: "现在插话",
+  outboxStopAndSend: "停下并发送",
+  outboxStopping: "正在停下这一轮，停下就发",
+  outboxStopFailed: "没能停下这一轮，消息还在排队，等这一轮结束再发",
 };

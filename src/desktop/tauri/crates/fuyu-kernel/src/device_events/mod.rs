@@ -365,6 +365,9 @@ pub(super) fn watch_with_source(
         if power_read.is_none_or(|at| at.elapsed() >= intervals.power) {
             power_read = Some(Instant::now());
             let (plugged_in, battery) = source.power_source();
+            if let Some(service) = crate::system::keep_awake_service::try_global() {
+                let _ = service.set_on_battery(plugged_in == Some(false));
+            }
             if let Some(alert) = power_tracker.update(plugged_in, battery) {
                 host.emit_alert(alert);
             }

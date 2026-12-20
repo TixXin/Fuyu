@@ -11,6 +11,24 @@ use fuyu_kernel::agent_status::control::{
 use super::host::{dirs, switched_on, to_serve_error};
 use crate::system::windows_home_dir;
 
+#[cfg(target_os = "macos")]
+pub(super) struct DesktopSendGuard;
+
+#[cfg(target_os = "macos")]
+static DESKTOP_SENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(target_os = "macos")]
+impl Drop for DesktopSendGuard {
+    fn drop(&mut self) {
+        DESKTOP_SENDING.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub(super) fn try_lock_desktop_send() -> Option<DesktopSendGuard> {
+    (!DESKTOP_SENDING.swap(true, std::sync::atomic::Ordering::SeqCst)).then_some(DesktopSendGuard)
+}
+
 #[host_service("agents.control.probe")]
 pub(crate) fn probe(provider: String, session_id: String) -> Result<ControlProbe, ServeError> {
     switched_on()?;

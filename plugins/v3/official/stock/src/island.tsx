@@ -132,7 +132,7 @@ export default function apply(ctx: Context) {
     const { settings } = state;
     const [index, setIndex] = useState(0);
     const count = settings.stocks.length;
-    const rotate = settings.barMode === "rotate" && count > 1;
+    const rotate = settings.showInBar && settings.barMode === "rotate" && count > 1;
 
     useEffect(() => {
       if (!rotate) return;

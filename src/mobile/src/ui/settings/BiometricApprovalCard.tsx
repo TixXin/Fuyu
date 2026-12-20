@@ -7,8 +7,9 @@ import { font, radius, space } from "../../theme/tokens.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { toggleBiometricSetting, type BiometricAvailability } from "../approvals/biometricGate.ts";
 import { SwitchRow } from "../notifications/SwitchRow.tsx";
+import { SettingsDivider, SettingsIconBadge } from "./SettingsRow.tsx";
 
-export function BiometricApprovalCard() {
+export function BiometricApprovalCard({ embedded = false }: { embedded?: boolean } = {}) {
   const palette = useTheme();
   const t = useText();
   const { demo } = useConnection();
@@ -79,6 +80,20 @@ export function BiometricApprovalCard() {
       .finally(() => setBusy(false));
   };
 
+  if (embedded) {
+    return (
+      <>
+        <View style={styles.embedded}>
+          <SettingsIconBadge icon="lock" />
+          <View style={styles.embeddedBody}>
+            <SwitchRow title={t("biometricTitle")} hint={hint} value={displayed} disabled={disabled} onChange={onChange} />
+          </View>
+        </View>
+        <SettingsDivider />
+      </>
+    );
+  }
+
   return (
     <>
       <Text accessibilityRole="header" style={[styles.section, { color: palette.textMuted }]}>
@@ -94,4 +109,6 @@ export function BiometricApprovalCard() {
 const styles = StyleSheet.create({
   section: { fontSize: font.caption, fontWeight: "600", textTransform: "uppercase" },
   card: { borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: space.lg, paddingVertical: space.md },
+  embedded: { flexDirection: "row", alignItems: "center", gap: space.md, paddingHorizontal: 14, paddingVertical: 11 },
+  embeddedBody: { flex: 1, minWidth: 0 },
 });

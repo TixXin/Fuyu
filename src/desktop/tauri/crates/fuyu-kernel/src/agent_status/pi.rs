@@ -312,6 +312,7 @@ pub fn summary(
         parent_id: None,
         context_tokens: tail.context_tokens,
         context_percent: None,
+        failure_reason: tail.failure_reason,
     }
 }
 
@@ -400,6 +401,13 @@ fn shape_message(record: &Value) -> Value {
             .or_else(|| message["stop_reason"].as_str());
         if stop == Some("error") || record["isError"] == Value::Bool(true) || message["isError"] == Value::Bool(true) {
             shaped["isApiErrorMessage"] = Value::Bool(true);
+            if !record["error"].is_null() {
+                shaped["error"] = record["error"].clone();
+            } else if !message["error"].is_null() {
+                shaped["error"] = message["error"].clone();
+            } else if let Some(err_msg) = record["errorMessage"].as_str().or_else(|| message["errorMessage"].as_str()) {
+                shaped["error"] = Value::String(err_msg.to_string());
+            }
         }
         let calls_tool = content
             .as_array()

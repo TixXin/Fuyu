@@ -1,7 +1,7 @@
 use objc2::{
     msg_send,
     rc::{autoreleasepool, Retained},
-    runtime::ProtocolObject,
+    runtime::{AnyClass, AnyObject, ProtocolObject},
     ClassType,
 };
 use objc2_app_kit::{NSPasteboard, NSPasteboardWriting};
@@ -125,6 +125,88 @@ pub fn write_text(text: &str) -> bool {
         };
         board.clearContents();
         board.setString_forType(&NSString::from_str(text), &NSString::from_str(TEXT_TYPE))
+    })
+}
+
+pub fn write_transient_text(text: &str) -> bool {
+    autoreleasepool(|_| {
+        let Some(board) = general_pasteboard() else {
+            return false;
+        };
+        board.clearContents();
+        board.setString_forType(&NSString::from_str(text), &NSString::from_str(TEXT_TYPE))
+            && board.setData_forType(Some(&NSData::new()), &NSString::from_str(PRIVATE_TYPES[1]))
+    })
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SavedContents {
+    items: Vec<Vec<(String, Vec<u8>)>>,
+}
+
+impl SavedContents {
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+}
+
+pub fn save_contents() -> SavedContents {
+    autoreleasepool(|_| {
+        let Some(board) = general_pasteboard() else {
+            return SavedContents::default();
+        };
+        let items: Option<Retained<NSArray<AnyObject>>> = unsafe { msg_send![&*board, pasteboardItems] };
+        let items = items
+            .map(|items| {
+                items
+                    .iter()
+                    .map(|item| {
+                        let kinds: Option<Retained<NSArray<NSString>>> = unsafe { msg_send![&*item, types] };
+                        kinds
+                            .map(|kinds| {
+                                kinds
+                                    .iter()
+                                    .filter_map(|kind| {
+                                        let data: Option<Retained<NSData>> = unsafe { msg_send![&*item, dataForType: &*kind] };
+                                        Some((kind.to_string(), data?.to_vec()))
+                                    })
+                                    .collect()
+                            })
+                            .unwrap_or_default()
+                    })
+                    .filter(|entries: &Vec<(String, Vec<u8>)>| !entries.is_empty())
+                    .collect()
+            })
+            .unwrap_or_default();
+        SavedContents { items }
+    })
+}
+
+pub fn restore_contents(saved: &SavedContents) -> bool {
+    autoreleasepool(|_| {
+        let Some(board) = general_pasteboard() else {
+            return false;
+        };
+        board.clearContents();
+        if saved.items.is_empty() {
+            return true;
+        }
+        let Some(class) = AnyClass::get(c"NSPasteboardItem") else {
+            return false;
+        };
+        let objects: Vec<Retained<AnyObject>> = saved
+            .items
+            .iter()
+            .map(|entries| {
+                let item: Retained<AnyObject> = unsafe { msg_send![class, new] };
+                for (kind, data) in entries {
+                    let _: bool = unsafe { msg_send![&*item, setData: &*NSData::with_bytes(data), forType: &*NSString::from_str(kind)] };
+                }
+                item
+            })
+            .collect();
+        let objects = NSArray::from_retained_slice(&objects);
+        unsafe { msg_send![&*board, writeObjects: &*objects] }
     })
 }
 

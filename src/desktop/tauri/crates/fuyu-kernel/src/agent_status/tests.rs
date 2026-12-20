@@ -370,6 +370,104 @@ fn codex_session_tail_and_meta() {
 }
 
 #[test]
+fn codex_0173_session_tail_and_prompt_title() {
+    use super::sessions::{codex_user_prompt, parse_codex_tail, TurnState};
+
+    let injected_user = line(json!({
+        "type": "response_item",
+        "timestamp": "2026-12-15T08:00:00Z",
+        "payload": {
+            "type": "message",
+            "role": "user",
+            "content": [
+                {"type": "input_text", "text": "# AGENTS.md instructions for /work/demo\n\n<INSTRUCTIONS>\nrules\n</INSTRUCTIONS>"},
+                {"type": "input_text", "text": "<environment_context>\n<cwd>/work/demo</cwd>\n</environment_context>"}
+            ]
+        }
+    }));
+    let developer_msg = line(json!({
+        "type": "response_item",
+        "timestamp": "2026-12-15T08:00:00Z",
+        "payload": {
+            "type": "message",
+            "role": "developer",
+            "content": [{"type": "input_text", "text": "internal developer prompt"}]
+        }
+    }));
+    let real_user = line(json!({
+        "type": "response_item",
+        "timestamp": "2026-12-15T08:00:01Z",
+        "payload": {
+            "type": "message",
+            "role": "user",
+            "content": [{"type": "input_text", "text": "# 检查新版日志格式"}]
+        }
+    }));
+    let user_item_completed = line(json!({
+        "type": "event_msg",
+        "timestamp": "2026-12-15T08:00:01Z",
+        "payload": {
+            "type": "item_completed",
+            "item": {
+                "type": "UserMessage",
+                "content": [{"type": "text", "text": "# 检查新版日志格式"}]
+            }
+        }
+    }));
+    assert_eq!(codex_user_prompt(&injected_user), None);
+    assert_eq!(codex_user_prompt(&developer_msg), None);
+    assert_eq!(codex_user_prompt(&real_user).as_deref(), Some("检查新版日志格式"));
+    assert_eq!(codex_user_prompt(&user_item_completed).as_deref(), Some("检查新版日志格式"));
+
+    let active_tail = [
+        line(json!({"type": "event_msg", "timestamp": "2026-12-15T08:00:00Z", "payload": {"type": "task_started"}})),
+        developer_msg,
+        injected_user,
+        line(json!({"type": "turn_context", "timestamp": "2026-12-15T08:00:00Z", "payload": {"model": "gpt-5.4-codex", "effort": "high", "cwd": "/work/demo"}})),
+        real_user,
+        user_item_completed,
+        line(json!({
+            "type": "response_item",
+            "timestamp": "2026-12-15T08:00:02Z",
+            "payload": {
+                "type": "message",
+                "role": "assistant",
+                "phase": "commentary",
+                "content": [{"type": "output_text", "text": "正在查看记录结构。"}]
+            }
+        })),
+    ]
+    .concat();
+    let active = parse_codex_tail(&active_tail);
+    assert_eq!(active.state, TurnState::Working);
+    assert_eq!(active.last_prompt.as_deref(), Some("检查新版日志格式"));
+    assert_eq!(active.last_message.as_deref(), Some("正在查看记录结构。"));
+    assert_eq!(active.model.as_deref(), Some("gpt-5.4-codex"));
+    assert_eq!(active.effort.as_deref(), Some("high"));
+
+    let done_tail = [
+        active_tail,
+        line(json!({
+            "type": "response_item",
+            "timestamp": "2026-12-15T08:00:05Z",
+            "payload": {
+                "type": "message",
+                "role": "assistant",
+                "phase": "final_answer",
+                "content": [{"type": "output_text", "text": "已经完成核对。\n\n✓"}]
+            }
+        })),
+        line(json!({"type": "event_msg", "timestamp": "2026-12-15T08:00:06Z", "payload": {"type": "task_complete", "error": null}})),
+    ]
+    .concat();
+    let done = parse_codex_tail(&done_tail);
+    assert_eq!(done.state, TurnState::Done);
+    assert_eq!(done.last_prompt.as_deref(), Some("检查新版日志格式"));
+    assert_eq!(done.last_message.as_deref(), Some("已经完成核对。"));
+    assert_eq!(done.reply_marker, Some("done"));
+}
+
+#[test]
 fn session_phase_turns_stale_after_the_limit() {
     use super::sessions::{session_phase, TurnState};
     assert_eq!(session_phase(TurnState::Working, 1_000, 600_000), "running");
@@ -820,10 +918,12 @@ fn a_codex_turn_thinking_past_ten_minutes_keeps_running_while_its_process_lives(
     let done = line(json!({"type": "event_msg", "payload": {"type": "task_complete", "last_agent_message": "改好了", "error": null}}));
     fs::write(&rollout, format!("{started}{done}")).unwrap();
     quiet_for(&rollout, 11);
+    super::session_files::clear_cache();
     assert_eq!(phase("c-think"), "completed");
 
     fs::write(&rollout, &started).unwrap();
     quiet_for(&rollout, 12);
+    super::session_files::clear_cache();
     assert_eq!(phase("c-think"), "running");
     fs::write(records.join("c-think.json"), r#"{"provider":"codex","startedAt":1,"pid":4294967292}"#).unwrap();
     assert_eq!(phase("c-think"), "completed", "a process that exited ends the turn");
@@ -1704,6 +1804,16 @@ fn codex_usage_comes_from_the_newest_token_count_with_a_window() {
     let usage = parse_rollout(&swapped).unwrap();
     assert_eq!((usage.five_hour.unwrap().used, usage.seven_day.unwrap().used), (5.0, 40.0));
 
+    let monthly = count(at, json!({
+        "secondary": { "used_percent": 6.0, "window_minutes": 43200, "resets_in_seconds": 1_728_000 },
+        "plan_type": "go"
+    }));
+    let monthly_usage = parse_rollout(&monthly).unwrap();
+    assert_eq!(monthly_usage.seven_day, None);
+    assert_eq!(monthly_usage.models.len(), 1);
+    assert_eq!(monthly_usage.models[0].name, "month");
+    assert_eq!(monthly_usage.models[0].used, 6.0);
+
     let empty = count("2026-11-07T04:00:00Z", json!({ "limit_id": "premium", "primary": null, "secondary": null, "plan_type": "pro" }));
     let mixed = [full.clone(), empty.clone(), line(json!({ "type": "event_msg", "payload": { "type": "agent_message" } }))].concat();
     assert_eq!(parse_rollout(&mixed).unwrap().updated_at, Some(at_ms));
@@ -2161,6 +2271,7 @@ fn stale_or_closed_background_sessions_settle_to_done_and_long_turns_keep_start_
         context_tokens: None,
         context_percent: None,
         parent_id: None,
+        failure_reason: None,
     };
     expire_stale_background(&mut stale_bg, now, AGENT_RUNNING_STALE_AFTER_MS);
     assert_eq!(stale_bg.reply_marker, None);

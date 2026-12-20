@@ -367,6 +367,10 @@ html.island-resizing .island {
   display: none;
 }
 
+.island--collapsed .island__content > .plugin-slot[data-slot="island.page/v1"] * {
+  animation-play-state: paused !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .island {
     --island-opacity-duration: var(--motion-base);

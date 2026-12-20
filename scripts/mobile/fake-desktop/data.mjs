@@ -5,7 +5,7 @@ export function localDay(at = Date.now()) {
   return new Date(at - date.getTimezoneOffset() * MINUTE).toISOString().slice(0, 10);
 }
 
-export const SCENARIOS = ["normal", "empty", "many", "long", "errors", "no-permission", "old", "slow"];
+export const SCENARIOS = ["normal", "empty", "many", "long", "errors", "no-permission", "old", "slow", "edits", "plan"];
 
 const session = (now, id, provider, title, cwd, phase, light, ago, extra = {}) => ({
   key: `${provider}:${id}`,

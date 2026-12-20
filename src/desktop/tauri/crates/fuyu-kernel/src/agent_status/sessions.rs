@@ -3,6 +3,7 @@ use std::collections::HashSet;
 use serde::Serialize;
 use serde_json::Value;
 
+use super::failure_reason::{classify_error_value, SessionFailureReason};
 use super::session_host::SessionHost;
 use super::session_mode::{claude_permission_mode, claude_subagent_calls, claude_tool_results, codex_permission_mode};
 use super::background_tasks::{ended_tasks, started_tasks};
@@ -43,6 +44,8 @@ pub struct AgentSessionSummary {
     pub context_percent: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parent_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failure_reason: Option<SessionFailureReason>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -80,6 +83,7 @@ pub struct SessionTail {
     todos_seen: bool,
     pub context_tokens: Option<u64>,
     pub context_percent: Option<u8>,
+    pub failure_reason: Option<SessionFailureReason>,
 }
 
 impl SessionTail {
@@ -94,6 +98,9 @@ impl SessionTail {
         if !matches!(self.state, TurnState::Working | TurnState::AwaitingUser) {
             self.current_tool = None;
             self.subagents = 0;
+        }
+        if self.state != TurnState::Failed {
+            self.failure_reason = None;
         }
         self
     }
@@ -285,6 +292,10 @@ pub fn parse_claude_tail(tail: &str) -> SessionTail {
         }
         if result.state == TurnState::Unknown {
             result.state = claude_turn_state(kind, &record);
+            if result.state == TurnState::Failed {
+                let fallback = text_blocks(&message["content"]);
+                result.failure_reason = classify_error_value(&record, fallback.as_deref());
+            }
         }
         if kind == "user" {
             if result.last_prompt.is_none() {
@@ -376,14 +387,32 @@ pub fn parse_codex_tail(tail: &str) -> SessionTail {
                 result.permission_mode = codex_permission_mode(payload);
             }
         }
-        if kind == "response_item" && result.current_tool.is_none() && result.last_prompt.is_none() {
-            result.current_tool = codex_tool_call(payload);
-        }
-        if kind == "response_item" && !result.todos_seen {
-            if let Some(plan) = codex_plan(payload) {
-                result.todos_seen = true;
-                result.todos = unfinished(Some(plan));
+        if kind == "response_item" {
+            if result.current_tool.is_none() && result.last_prompt.is_none() {
+                result.current_tool = codex_tool_call(payload);
             }
+            if !result.todos_seen {
+                if let Some(plan) = codex_plan(payload) {
+                    result.todos_seen = true;
+                    result.todos = unfinished(Some(plan));
+                }
+            }
+            if payload_kind == "message" {
+                match payload["role"].as_str() {
+                    Some("user") if result.last_prompt.is_none() => {
+                        result.last_prompt = codex_message_content_text(&payload["content"], true)
+                            .as_deref()
+                            .and_then(prompt_title);
+                    }
+                    Some("assistant") if result.last_message.is_none() => {
+                        if let Some(text) = codex_message_content_text(&payload["content"], false) {
+                            result.take_reply(&text);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            continue;
         }
         if kind != "event_msg" {
             continue;
@@ -393,20 +422,32 @@ pub fn parse_codex_tail(tail: &str) -> SessionTail {
             result.context_tokens = info["last_token_usage"]["total_tokens"].as_u64();
             result.context_percent = result.context_tokens.zip(info["model_context_window"].as_u64()).and_then(|(tokens, window)| codex_percent(tokens, window));
         }
-        if result.last_prompt.is_none() && payload_kind == "user_message" {
-            result.last_prompt = payload["message"].as_str().and_then(prompt_title);
+        let item_type = payload["item"]["type"].as_str().unwrap_or_default();
+        let is_user_item = payload_kind == "item_completed" && item_type == "UserMessage";
+        let is_agent_item = payload_kind == "item_completed" && item_type == "AgentMessage";
+        if result.last_prompt.is_none() {
+            if payload_kind == "user_message" {
+                result.last_prompt = payload["message"].as_str().and_then(prompt_title);
+            } else if is_user_item {
+                result.last_prompt = codex_message_content_text(&payload["item"]["content"], true)
+                    .as_deref()
+                    .and_then(prompt_title);
+            }
         }
         if result.last_message.is_none() {
+            let owned = is_agent_item
+                .then(|| codex_message_content_text(&payload["item"]["content"], false))
+                .flatten();
             let text = match payload_kind {
                 "agent_message" => payload["message"].as_str(),
                 "task_complete" => payload["last_agent_message"].as_str(),
-                _ => None,
+                _ => owned.as_deref(),
             };
             if let Some(text) = text {
                 result.take_reply(text);
             }
         }
-        if result.turn_started_at.is_none() && matches!(payload_kind, "user_message" | "task_started") {
+        if result.turn_started_at.is_none() && (is_user_item || matches!(payload_kind, "user_message" | "task_started")) {
             result.turn_started_at = record["timestamp"].as_str().and_then(parse_timestamp_ms);
         }
         if result.state == TurnState::Unknown {
@@ -414,8 +455,12 @@ pub fn parse_codex_tail(tail: &str) -> SessionTail {
                 "task_complete" if !payload["error"].is_null() => TurnState::Failed,
                 "task_complete" | "turn_aborted" => TurnState::Done,
                 "task_started" | "user_message" => TurnState::Working,
+                _ if is_user_item => TurnState::Working,
                 _ => TurnState::Unknown,
             };
+            if result.state == TurnState::Failed {
+                result.failure_reason = classify_error_value(&payload["error"], payload["last_agent_message"].as_str());
+            }
         }
     }
     result.settle()
@@ -442,16 +487,71 @@ pub fn codex_originator(first_line: &str) -> Option<String> {
         .flatten()
 }
 
+pub(crate) fn is_codex_injected_user_text(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    if trimmed.starts_with("# AGENTS.md instructions") && trimmed.contains("<INSTRUCTIONS>") {
+        return true;
+    }
+    const WRAPPERS: [(&str, &str); 7] = [
+        ("<INSTRUCTIONS>", "</INSTRUCTIONS>"),
+        ("<environment_context>", "</environment_context>"),
+        ("<user_instructions>", "</user_instructions>"),
+        ("<permissions instructions>", "</permissions instructions>"),
+        ("<collaboration_mode>", "</collaboration_mode>"),
+        ("<skills_instructions>", "</skills_instructions>"),
+        ("<turn_aborted>", "</turn_aborted>"),
+    ];
+    WRAPPERS.iter().any(|(open, close)| trimmed.starts_with(open) && trimmed.ends_with(close))
+}
+
+pub(crate) fn codex_message_content_text(content: &Value, is_user: bool) -> Option<String> {
+    if let Some(raw) = content.as_str() {
+        if is_user && is_codex_injected_user_text(raw) {
+            return None;
+        }
+        let trimmed = raw.trim();
+        return (!trimmed.is_empty()).then(|| trimmed.to_string());
+    }
+    let parts = content.as_array()?;
+    let collected: Vec<&str> = parts
+        .iter()
+        .filter(|part| {
+            matches!(
+                part["type"].as_str(),
+                None | Some("text" | "Text" | "input_text" | "output_text")
+            )
+        })
+        .filter_map(|part| part["text"].as_str())
+        .filter(|text| !is_user || !is_codex_injected_user_text(text))
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .collect();
+    (!collected.is_empty()).then(|| collected.join("\n"))
+}
+
 pub fn codex_user_prompt(line: &str) -> Option<String> {
-    if !line.contains("\"user_message\"") {
+    let maybe_legacy = line.contains("\"user_message\"");
+    let maybe_item = line.contains("\"UserMessage\"");
+    let maybe_response = line.contains("\"response_item\"") && line.contains("\"user\"");
+    if !maybe_legacy && !maybe_item && !maybe_response {
         return None;
     }
     let record = serde_json::from_str::<Value>(line).ok()?;
     let payload = &record["payload"];
-    (record["type"] == "event_msg" && payload["type"] == "user_message")
-        .then(|| payload["message"].as_str())
-        .flatten()
-        .and_then(super::title::prompt_title)
+    let raw = match (record["type"].as_str(), payload["type"].as_str()) {
+        (Some("event_msg"), Some("user_message")) => payload["message"].as_str().map(str::to_string),
+        (Some("event_msg"), Some("item_completed")) if payload["item"]["type"] == "UserMessage" => {
+            codex_message_content_text(&payload["item"]["content"], true)
+        }
+        (Some("response_item"), Some("message")) if payload["role"] == "user" => {
+            codex_message_content_text(&payload["content"], true)
+        }
+        _ => None,
+    }?;
+    super::title::prompt_title(&raw)
 }
 
 pub fn record_cwd(line: &str) -> Option<String> {

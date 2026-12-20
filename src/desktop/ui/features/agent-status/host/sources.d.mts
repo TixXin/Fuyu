@@ -1,4 +1,4 @@
-import type { AgentFocus, AgentReportEntry, AgentSessionEntry, AgentSessions, AgentUsageReport, AgentsUsageResult } from "@fuyu/plugin-services";
+import type { AgentFocus, AgentReportEntry, AgentSessionEntry, AgentSessions, AgentUsageReport, AgentsUsageResult, SessionFailureReason } from "@fuyu/plugin-services";
 
 export type CustomAgentSessionInput = {
   key?: string;
@@ -13,6 +13,8 @@ export type CustomAgentSessionInput = {
   listed?: boolean;
   unseen?: boolean;
   compacting?: boolean;
+  failureReason?: SessionFailureReason;
+  model?: string | null;
 };
 
 export type CustomAgentSourceSpec = {
@@ -28,7 +30,7 @@ export type AgentSourceRegistry = {
   has(provider: unknown): boolean;
   get(provider: unknown): unknown;
   mergeSessions(base: AgentSessions): Promise<AgentSessions>;
-  mergeUsage(base: { claude: AgentUsageReport | null; codex: AgentUsageReport | null }): Promise<AgentsUsageResult>;
+  mergeUsage(base: { claude: AgentUsageReport | null; codex: AgentUsageReport | null; extra?: Record<string, AgentUsageReport | null> }): Promise<AgentsUsageResult>;
   tryFocus(params: { provider: string; sessionId: string | null; cwd: string | null; title: string | null }): Promise<AgentFocus | null>;
   subscribe(listener: () => void): () => void;
 };

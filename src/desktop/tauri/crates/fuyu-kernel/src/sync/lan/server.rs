@@ -22,6 +22,7 @@ pub const DEFAULT_PORT: u16 = 47321;
 pub const IO_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_CONNECTIONS: usize = 8;
 const ACCEPT_PAUSE: Duration = Duration::from_millis(150);
+const WAKE_TIMEOUT: Duration = Duration::from_millis(500);
 
 type Tls = StreamOwned<ServerConnection, TcpStream>;
 
@@ -38,6 +39,8 @@ impl Listener {
 
     pub fn stop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
+        let wake = std::net::SocketAddr::from(([127, 0, 0, 1], self.port));
+        let _ = TcpStream::connect_timeout(&wake, WAKE_TIMEOUT);
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
@@ -59,7 +62,6 @@ fn bind(port: u16) -> io::Result<TcpListener> {
 
 pub fn listen(host: Arc<Host>, port: u16) -> io::Result<Listener> {
     let socket = bind(port)?;
-    socket.set_nonblocking(true)?;
     let port = socket.local_addr()?.port();
     let pins_host = host.clone();
     let config = server_config(&host.identity, Arc::new(move |fingerprint: &str| pins_host.admits(fingerprint))).map_err(io::Error::other)?;
@@ -74,6 +76,9 @@ fn accept_loop(socket: &TcpListener, host: &Arc<Host>, config: &Arc<ServerConfig
     while !stop.load(Ordering::SeqCst) {
         match socket.accept() {
             Ok((stream, _)) => {
+                if stop.load(Ordering::SeqCst) {
+                    break;
+                }
                 if active.fetch_add(1, Ordering::SeqCst) >= MAX_CONNECTIONS {
                     active.fetch_sub(1, Ordering::SeqCst);
                     continue;
@@ -87,7 +92,6 @@ fn accept_loop(socket: &TcpListener, host: &Arc<Host>, config: &Arc<ServerConfig
                     active.fetch_sub(1, Ordering::SeqCst);
                 }
             }
-            Err(error) if error.kind() == ErrorKind::WouldBlock => thread::sleep(ACCEPT_PAUSE),
             Err(_) => thread::sleep(ACCEPT_PAUSE),
         }
     }

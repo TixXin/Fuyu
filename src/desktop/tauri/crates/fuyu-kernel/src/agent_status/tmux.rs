@@ -248,13 +248,21 @@ fn run_with_stdin(cli: &Path, socket: Option<&Path>, args: &[&str], bytes: &[u8]
     child.wait().is_ok_and(|status| status.success())
 }
 
+#[cfg(any(target_os = "macos", test))]
+pub fn prepare_send_text(text: &str) -> Result<&str, &'static str> {
+    super::control::validate_terminal_text(text)?;
+    let trimmed = text.trim_end_matches('\n');
+    if trimmed.trim().is_empty() {
+        return Err(super::control::BAD_TEXT_CODE);
+    }
+    Ok(trimmed)
+}
+
 #[cfg(target_os = "macos")]
 pub fn send_text(target: &TmuxTarget, text: &str) -> bool {
-    let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
-    let trimmed = normalized.trim_end_matches('\n');
-    if trimmed.is_empty() {
+    let Ok(trimmed) = prepare_send_text(text) else {
         return false;
-    }
+    };
     let delivered = if uses_paste_buffer(trimmed) {
         run_with_stdin(&target.cli, target.socket.as_deref(), &["load-buffer", "-"], trimmed.as_bytes())
             && run(&target.cli, target.socket.as_deref(), &["paste-buffer", "-p", "-d", "-t", &target.pane_id]).is_some()
@@ -343,5 +351,26 @@ mod tests {
             })
         );
         assert_eq!(find_client(clients, "detached"), None);
+    }
+
+    #[test]
+    fn prepare_send_text_rejects_control_characters_and_keeps_multiline_cjk_and_emoji() {
+        assert_eq!(
+            prepare_send_text("第一行：检查单测\n第二行：\t确认结果 🎉🚀👨‍👩‍👧‍👦\n"),
+            Ok("第一行：检查单测\n第二行：\t确认结果 🎉🚀👨‍👩‍👧‍👦")
+        );
+        for bad in [
+            "stop\x03",
+            "hello\x1b[201~rm -rf /",
+            "hello\x1b[31mred",
+            "csi\u{009b}201~cmd",
+            "hello\rworld",
+            "eof\x04",
+            "nul\0byte",
+            "del\x7f",
+            "   \n\t ",
+        ] {
+            assert_eq!(prepare_send_text(bad), Err("BAD_TEXT"), "{bad:?}");
+        }
     }
 }

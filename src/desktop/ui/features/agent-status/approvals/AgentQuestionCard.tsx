@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Send } from "lucide-react";
+import { Check, Send, ShieldOff } from "lucide-react";
 import { handBackLabel } from "./handBackLabel";
 import { useTranslation } from "../../../i18n";
 import { focusAgentWindow, type AgentSessionSummary } from "../api";
@@ -30,11 +30,12 @@ export function AgentQuestionCard({
   statusInBand?: boolean;
 }) {
   const t = useTranslation();
-  const request = approvals.current;
+  const receipt = approvals.receipt ?? null;
+  const request = receipt?.request ?? approvals.current;
   const id = request?.id;
   const questions = useMemo(() => parseQuestions(request?.toolInput), [request?.toolInput]);
   const [picks, setPicks] = useState<QuestionPick[]>([]);
-  const { armed, cardRef, actRef } = useApprovalCard(approvals, QUESTION_HOTKEYS, !preview);
+  const { armed, cardRef, actRef } = useApprovalCard(approvals, QUESTION_HOTKEYS, !preview && !receipt);
 
   useEffect(() => {
     setPicks([]);
@@ -73,7 +74,7 @@ export function AgentQuestionCard({
 
   const activeIndex = Math.max(0, questions.findIndex((_, index) => !answerOf(picks[index])));
   useEffect(() => {
-    if (!armed || preview) return;
+    if (!armed || preview || receipt) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.altKey || event.metaKey) return;
       if (event.target instanceof HTMLElement && event.target.matches("input, textarea")) return;
@@ -88,33 +89,59 @@ export function AgentQuestionCard({
 
   if (!request) return null;
   const labels = t.agent.question;
+  const approvalLabels = t.agent.approval;
   const project = sessionProject(cwd);
   const title = session?.title ?? project ?? AGENT_PROVIDER_LABELS[request.agent];
   const prefix = [request.remoteHost, project && project !== title ? project : null].filter(Boolean).join(" · ") || null;
   const terminalKey = options.showKeys ? QUESTION_HOTKEYS[0]?.shortcut : undefined;
-  const actions: NoticeAction[] = [
-    { id: "terminal", ...handBackLabel(session?.host, t.agent.approval), disabled: !armed, shortcut: terminalKey, onClick: toTerminal },
-    ...(!instant || picks.some((item) => item?.text.trim())
-      ? [{ id: "submit", label: labels.submit, icon: Send, disabled: !armed || !answers, primary: true, onClick: submit }]
-      : []),
-  ];
+  const receiptAllowed = receipt ? receipt.decision !== "deny" : false;
+  const receiptLabel = receipt
+    ? receipt.decision === "answer"
+      ? approvalLabels.pluginReceipt.answered(receipt.decidedBy.displayName)
+      : receipt.decision === "allowSession"
+        ? approvalLabels.pluginReceipt.allowedSession(receipt.decidedBy.displayName)
+        : receipt.decision === "allow"
+          ? approvalLabels.pluginReceipt.allowed(receipt.decidedBy.displayName)
+          : approvalLabels.pluginReceipt.denied(receipt.decidedBy.displayName)
+    : null;
+  const actions: NoticeAction[] = receipt
+    ? [
+      { id: "revoke", label: approvalLabels.pluginReceipt.revoke, icon: ShieldOff, onClick: () => approvals.revokePluginGrant?.(receipt.decidedBy.pluginId) },
+      { id: "dismiss", label: approvalLabels.pluginReceipt.dismiss, icon: Check, primary: true, onClick: () => approvals.dismissReceipt?.() },
+    ]
+    : [
+      { id: "terminal", ...handBackLabel(session?.host, approvalLabels), disabled: !armed, shortcut: terminalKey, onClick: toTerminal },
+      ...(!instant || picks.some((item) => item?.text.trim())
+        ? [{ id: "submit", label: labels.submit, icon: Send, disabled: !armed || !answers, primary: true, onClick: submit }]
+        : []),
+    ];
 
   return (
     <AgentNoticeCard
-      key={request.id}
+      key={receipt ? `receipt-${request.id}` : request.id}
       className="agent-approval agent-question"
       noticeStyle={options.style}
-      tone="yourTurn"
+      tone={receipt ? (receiptAllowed ? "done" : "failed") : "yourTurn"}
       provider={request.agent}
       headline={statusInBand ? "" : t.agentNotice.headline.question}
-      state={t.agentNotice.state.question}
+      state={receiptLabel ?? t.agentNotice.state.question}
       title={title}
       titlePrefix={prefix}
       scrollbar={options.scrollbar}
-      count={approvals.queued > 0 ? t.agent.approval.more(approvals.queued) : null}
+      count={approvals.queued > 0 ? approvalLabels.more(approvals.queued) : null}
       role="alertdialog"
-      ariaLabel={`${title} · ${labels.label}`}
+      ariaLabel={receiptLabel ? `${title} · ${receiptLabel}` : `${title} · ${labels.label}`}
       cardRef={cardRef}
+      meta={receipt && receiptLabel ? (
+        <p
+          className={`agent-approval__receipt agent-approval__receipt--${receiptAllowed ? "allow" : "deny"}`}
+          data-plugin-receipt={receipt.decidedBy.pluginId}
+          data-plugin-decision={receipt.decision}
+          title={receipt.decidedBy.pluginId}
+        >
+          {receiptLabel}
+        </p>
+      ) : undefined}
       body={questions.map((question, index) => {
         const current = picks[index] ?? EMPTY_PICK;
         return (
@@ -133,10 +160,10 @@ export function AgentQuestionCard({
                     type="button"
                     role={question.multiSelect ? "checkbox" : "radio"}
                     aria-checked={chosen}
-                    disabled={!armed}
+                    disabled={!armed || Boolean(receipt)}
                     onClick={() => pick(index, option.label)}
                   >
-                    {index === activeIndex && optionKey(at) && <span className="agent-question__key" aria-hidden="true">{optionKey(at)}</span>}
+                    {!receipt && index === activeIndex && optionKey(at) && <span className="agent-question__key" aria-hidden="true">{optionKey(at)}</span>}
                     <span className="agent-question__option-text">
                       <span className="agent-question__option-label">{option.label}</span>
                       {option.description && <span className="agent-question__option-desc">{option.description}</span>}
@@ -145,17 +172,19 @@ export function AgentQuestionCard({
                 );
               })}
             </div>
-            <input
-              className="agent-question__other"
-              type="text"
-              value={current.text}
-              placeholder={labels.other}
-              aria-label={`${question.question} · ${labels.other}`}
-              onChange={(event) => update(index, (pick) => ({ ...pick, text: event.target.value }))}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") submit();
-              }}
-            />
+            {!receipt && (
+              <input
+                className="agent-question__other"
+                type="text"
+                value={current.text}
+                placeholder={labels.other}
+                aria-label={`${question.question} · ${labels.other}`}
+                onChange={(event) => update(index, (pick) => ({ ...pick, text: event.target.value }))}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") submit();
+                }}
+              />
+            )}
           </fieldset>
         );
       })}

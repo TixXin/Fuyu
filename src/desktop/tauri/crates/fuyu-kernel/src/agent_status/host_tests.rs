@@ -33,6 +33,7 @@ fn summary(phase: &'static str) -> AgentSessionSummary {
         parent_id: None,
         context_tokens: None,
         context_percent: None,
+        failure_reason: None,
     }
 }
 
@@ -72,11 +73,37 @@ fn a_session_entry_carries_a_one_line_reply_and_the_turn_start_only_when_known()
 #[test]
 fn a_new_reply_or_turn_counts_as_a_change_for_the_phone() {
     let mut seen = None;
-    let at = |reply: &str, started: i64| AgentSessions { sessions: vec![entry(AgentSessionSummary { last_message: Some(reply.into()), turn_started_at: Some(started), ..summary("completed") })], others: vec![] };
+    let at = |reply: &str, started: i64| AgentSessions { sessions: vec![entry(AgentSessionSummary { last_message: Some(reply.into()), turn_started_at: Some(started), ..summary("completed") })], others: vec![], hidden_providers: None };
     assert!(!record_change(&mut seen, digest_of(&at("one", 1))));
     assert!(record_change(&mut seen, digest_of(&at("two", 1))));
     assert!(record_change(&mut seen, digest_of(&at("two", 2))));
     assert!(!record_change(&mut seen, digest_of(&at("two", 2))));
+}
+
+#[test]
+fn failure_reason_only_serializes_for_failed_sessions_and_triggers_digest_changes() {
+    let ok_json = serde_json::to_value(entry(AgentSessionSummary {
+        failure_reason: Some(SessionFailureReason::Quota),
+        ..summary("completed")
+    }))
+    .unwrap_or_default();
+    assert!(ok_json.get("failureReason").is_none());
+
+    let unknown_failed = serde_json::to_value(entry(summary("failed"))).unwrap_or_default();
+    assert!(unknown_failed.get("failureReason").is_none());
+
+    let quota_failed = entry(AgentSessionSummary {
+        failure_reason: Some(SessionFailureReason::Quota),
+        ..summary("failed")
+    });
+    assert_eq!(serde_json::to_value(&quota_failed).unwrap_or_default().get("failureReason"), Some(&json!("quota")));
+
+    let mut seen = None;
+    let first = AgentSessions { sessions: vec![entry(summary("failed"))], others: vec![], hidden_providers: None };
+    let second = AgentSessions { sessions: vec![quota_failed], others: vec![], hidden_providers: None };
+    assert!(!record_change(&mut seen, digest_of(&first)));
+    assert!(record_change(&mut seen, digest_of(&second)));
+    assert!(!record_change(&mut seen, digest_of(&second)));
 }
 
 #[test]
@@ -99,16 +126,19 @@ fn host_digest_ignores_timestamps_and_reports_only_real_transitions_after_baseli
     let first = AgentSessions {
         sessions: vec![entry(summary("running"))],
         others: vec![AgentReportEntry { id: "ext/a".into(), name: "A".into(), phase: "running".into(), updated_at: 10 }],
+        hidden_providers: None,
     };
     assert!(!record_change(&mut seen, digest_of(&first)));
     let timestamp_only = AgentSessions {
         sessions: vec![entry(AgentSessionSummary { updated_at: 9_999, ..summary("running") })],
         others: vec![AgentReportEntry { id: "ext/a".into(), name: "A".into(), phase: "running".into(), updated_at: 9_999 }],
+        hidden_providers: None,
     };
     assert!(!record_change(&mut seen, digest_of(&timestamp_only)));
     let waiting = AgentSessions {
         sessions: vec![entry(summary("waiting"))],
         others: timestamp_only.others,
+        hidden_providers: None,
     };
     assert!(record_change(&mut seen, digest_of(&waiting)));
     assert!(!record_change(&mut seen, digest_of(&waiting)));
@@ -356,4 +386,25 @@ fn sessions_in_reads_others_from_agent_dir_and_preserves_external_sources() {
         others.contains(&("test.host-others/desk-pet".into(), "Desk Pet Companion".into(), "waiting".into())),
         "missing external status reported via local API / external::current(): {others:?}"
     );
+}
+
+#[test]
+fn a_session_entry_carries_the_model_only_when_known() {
+    let bare = serde_json::to_value(entry(summary("running"))).unwrap_or_default();
+    assert!(bare.get("model").is_none());
+    let blank = serde_json::to_value(entry(AgentSessionSummary { model: Some("  ".into()), ..summary("running") })).unwrap_or_default();
+    assert!(blank.get("model").is_none());
+    let told = entry(AgentSessionSummary { model: Some(" Opus 5 ".into()), ..summary("running") });
+    assert_eq!(told.model.as_deref(), Some("Opus 5"));
+}
+
+#[test]
+fn the_hidden_agents_are_named_beside_the_sessions_that_stay_listed() {
+    let answer = AgentSessions { sessions: vec![entry(summary("running"))], others: Vec::new(), hidden_providers: None };
+    let plain = serde_json::to_value(mark_hidden(answer.clone(), &[])).unwrap_or_default();
+    assert!(plain.get("hiddenProviders").is_none());
+    let marked = mark_hidden(answer, &["codex".to_owned()]);
+    assert_eq!(marked.sessions.len(), 1);
+    let json = serde_json::to_value(&marked).unwrap_or_default();
+    assert_eq!(json.get("hiddenProviders"), Some(&serde_json::json!(["codex"])));
 }

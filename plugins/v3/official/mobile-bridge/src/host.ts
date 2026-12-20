@@ -1,8 +1,10 @@
 import { hostname } from "node:os";
+import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
-import { clipboardV1, messagesV1, mobileGrantsV1, secretsV1 } from "@fuyu/plugin-services";
+import { defineService } from "@fuyu/plugin-base/services";
+import { messagesV1, mobileGrantsV1, secretsV1 } from "@fuyu/plugin-services";
 import { fingerprint, PAIRING_TTL_MS, type PairedDevice } from "../../../../../packages/mobile-client/src/index.mjs";
-import { clipboardOriginals, clipboardSurface, forwardClipboard, type ClipboardClient } from "./clipboardSurface.ts";
+import { clipboardOriginals, clipboardSurface, clipboardUploads, forwardClipboard, type ClipboardClient } from "./clipboardSurface.ts";
 import { addBuiltinSurfaces } from "./builtinSurfaces.ts";
 import { bridgeServices } from "./handlers.ts";
 import { METHODS, TOPICS, normalizeConfig, pushGatewayOf, type BridgeConfig, type BridgeState } from "./model.ts";
@@ -11,8 +13,13 @@ import { bindLocale } from "./locale.ts";
 import { createPairPrompt, type PairNotices } from "./pairPrompt.ts";
 import { ensureRoomController, type RoomController } from "./roomState.ts";
 import { startRuntime, type Runtime } from "./runtime.ts";
+import { ATTACHMENT_SWEEP_MS, SessionAttachmentStore } from "./sessionAttachments.ts";
 import { SurfaceHub, type GrantsClient } from "./surfaces.ts";
 import { ensureIdentity, readBook, readConfig, SECRET_ACCESS_CODE, writeBook, writeConfig, type SecretStore } from "./store.ts";
+import { bridgeVersions } from "./versionInfo.ts";
+import { waitUpTo } from "./waitUpTo.ts";
+
+const DISPOSE_WAIT_MS = 10_000;
 
 export const name = "@fuyu/mobile-bridge";
 export const inject = {
@@ -26,6 +33,7 @@ export const inject = {
   "agents.control/v1": { required: false },
   "approvals/v1": { required: false },
   "todos/v1": { required: false },
+  "system-context/v1": { required: false },
   "system-control/v1": { required: false },
   "appearance/v1": { required: false },
   "clipboard/v1": { required: false },
@@ -38,6 +46,10 @@ export const inject = {
 };
 
 const RESTART_KEYS: (keyof BridgeConfig)[] = ["enabled", "port", "lan", "discoverable", "relayMode", "relayUrl"];
+const clipboardExtendedV1 = defineService("clipboard/v1", {
+  methods: { history: true, image: true, copyText: true, pasteText: true, copyImage: true, setFavorite: true, remove: true },
+  events: { captured: true, changed: true },
+});
 
 function errorCode(error: unknown): string {
   const code = (error as { code?: unknown })?.code;
@@ -48,10 +60,19 @@ export function apply(ctx: Context) {
   bindLocale(ctx);
   const services = bridgeServices(ctx);
   const hub = new SurfaceHub(ctx.services.get(mobileGrantsV1) as unknown as GrantsClient);
-  const clipboard = ctx.services.get(clipboardV1) as unknown as ClipboardClient;
+  const clipboard = ctx.services.get(clipboardExtendedV1) as unknown as ClipboardClient;
   const originals = clipboardOriginals(clipboard);
-  hub.addBuiltin(clipboardSurface(clipboard, originals));
-  const offOriginals = ctx.setInterval(() => originals.sweep(), 15_000);
+  const uploads = clipboardUploads(clipboard);
+  const attachments = new SessionAttachmentStore(join(ctx.dataDir, "session-attachments"));
+  hub.addBuiltin(clipboardSurface(clipboard, originals, uploads));
+  const offOriginals = ctx.setInterval(() => {
+    originals.sweep();
+    uploads.sweep();
+    attachments.sweepUploads();
+  }, 15_000);
+  const offAttachments = ctx.setInterval(() => {
+    attachments.sweep();
+  }, ATTACHMENT_SWEEP_MS);
   const offBuiltins = addBuiltinSurfaces(ctx, hub);
   provideFuyuMobile(ctx, hub);
   const secrets = ctx.services.get(secretsV1) as unknown as SecretStore;
@@ -64,6 +85,7 @@ export function apply(ctx: Context) {
   let print: string | null = null;
   let hasAccessCode = false;
   let chain: Promise<unknown> = Promise.resolve();
+  let disposed = false;
 
   const desktopName = () => config.desktopName || hostname().replace(/\.local$/, "").slice(0, 64) || "Fuyu";
 
@@ -92,6 +114,7 @@ export function apply(ctx: Context) {
     fingerprint: print,
     hasAccessCode,
     push: { gateway: Boolean(pushGatewayOf(config)), registered: runtime?.pushRegistered() ?? 0 },
+    keepAwakeBlocked: runtime?.keepAwakeBlocked() ?? false,
     updatedAt: Date.now(),
   });
 
@@ -141,9 +164,11 @@ export function apply(ctx: Context) {
       devices: book.devices,
       config: () => config,
       desktopName,
+      versions: bridgeVersions(),
       accessCode,
       services,
       hub,
+      attachments,
       schedule: (fn, ms) => ctx.setTimeout(fn, ms),
       saveDevices,
       askToPair: (request) => prompt.ask(request),
@@ -156,9 +181,10 @@ export function apply(ctx: Context) {
     chain = chain.then(async () => {
       await stop();
       error = null;
-      if (config.enabled) {
+      if (config.enabled && !disposed) {
         try {
           await start();
+          if (disposed) await stop();
         } catch (failure) {
           error = errorCode(failure);
           await stop();
@@ -250,10 +276,14 @@ export function apply(ctx: Context) {
   ctx.effect(() => () => {
     void offClipboard();
     offOriginals();
+    offAttachments();
     originals.stop();
+    uploads.stop();
+    attachments.stop();
     void offBuiltins();
     void offGrants?.();
-    void stop();
+    disposed = true;
+    void waitUpTo(chain, DISPOSE_WAIT_MS).then(() => stop()).catch(() => undefined);
   });
 
   if (config.enabled) void restart();

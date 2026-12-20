@@ -2,6 +2,7 @@ import { setPluginPointerGrant, setPluginSystemGrant } from "../../features/plug
 import { setPluginSelectionGrant } from "../../features/plugin-kernel/selection/api";
 import { grantableHere, type GrantNeed } from "./pluginGrantNeeds";
 import { restartPlugin } from "./pluginMarketActions";
+import { grantApprovalLevel } from "./usePluginGrants";
 
 function grant(pluginId: string, need: GrantNeed): Promise<unknown> {
   switch (need.kind) {
@@ -12,7 +13,7 @@ function grant(pluginId: string, need: GrantNeed): Promise<unknown> {
     case "selection":
       return setPluginSelectionGrant(pluginId, true);
     case "approvals":
-      return Promise.resolve();
+      return need.level ? grantApprovalLevel(pluginId, need.level) : Promise.resolve();
   }
 }
 

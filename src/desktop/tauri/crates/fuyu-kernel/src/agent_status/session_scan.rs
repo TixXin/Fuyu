@@ -13,7 +13,7 @@ use super::context_window::claude_percent;
 use super::codex;
 use super::codex_threads::{self, Thread};
 use super::markers::AGENT_RUNNING_STALE_AFTER_MS;
-use super::notifications::{compacting_sessions, is_waiting, SavedNotifications, WaitingNotifications};
+use super::notifications::{compacting_sessions, is_waiting, Notified, SavedNotifications, WaitingNotifications};
 use super::session_host::codex_host;
 use super::session_process::running_sessions_in;
 use super::session_files;
@@ -29,8 +29,10 @@ use super::workbuddy;
 
 pub const ACTIVE_WINDOW_MS: i64 = 2 * 60 * 60 * 1000;
 const MAX_SESSIONS: usize = 12;
-const MAX_CACHED_SESSIONS: usize = 128;
+const MAX_CACHED_SESSIONS: usize = 2048;
+const MAX_PARSED_FILES: usize = 2000;
 const SESSION_CACHE_TTL_MS: i64 = 10 * 60 * 1000;
+const SETTLED_BEFORE_READ_MS: i64 = 2_000;
 const REGISTRY_GRACE_MS: i64 = 30_000;
 const TAIL_BYTES: u64 = 256 * 1024;
 const TURN_START_TAIL_BYTES: u64 = 2 * 1024 * 1024;
@@ -50,7 +52,16 @@ pub fn list_sessions(
     window_ms: i64,
 ) -> Vec<AgentSessionSummary> {
     let compacting = app_dir.map(|dir| compacting_sessions(dir, current_unix_millis())).unwrap_or_default();
-    scan(home_dir, app_dir, waiting, &compacting, window_ms, None)
+    let extra = app_dir.map(saved_waiting_in).unwrap_or_default();
+    scan(home_dir, app_dir, waiting, &compacting, &extra, window_ms, None)
+}
+
+fn saved_waiting_in(app_dir: &Path) -> WaitingNotifications {
+    super::notifications::saved_notifications(&app_dir.join(super::notifications::NOTIFICATIONS_DIR), current_unix_millis(), false).waiting
+}
+
+pub fn list_sessions_notified(home_dir: &Path, app_dir: &Path, notified: &Notified, window_ms: i64) -> Vec<AgentSessionSummary> {
+    scan(home_dir, Some(app_dir), &notified.waiting, &notified.compacting, &notified.saved_waiting, window_ms, None)
 }
 
 pub fn list_mirrored_sessions(
@@ -59,7 +70,7 @@ pub fn list_mirrored_sessions(
     window_ms: i64,
     registry: Option<HashSet<String>>,
 ) -> Vec<AgentSessionSummary> {
-    scan(home_dir, None, &saved.waiting, &saved.compacting, window_ms, registry)
+    scan(home_dir, None, &saved.waiting, &saved.compacting, &WaitingNotifications::new(), window_ms, registry)
 }
 
 fn scan(
@@ -67,6 +78,7 @@ fn scan(
     app_dir: Option<&Path>,
     waiting: &WaitingNotifications,
     compacting: &HashMap<String, i64>,
+    extra_waiting: &WaitingNotifications,
     window_ms: i64,
     registry: Option<HashSet<String>>,
 ) -> Vec<AgentSessionSummary> {
@@ -81,10 +93,12 @@ fn scan(
     let desktop = claude_desktop::sessions(home_dir, now - window_ms);
     let statusline = app_dir.and_then(claude_statusline::read_context_window);
     let mut live_claude = registry;
+    let mut claude_registry = None;
     let mut live_workbuddy = None;
     let mut workbuddy_running = None;
-    let files = recent_session_files(home_dir, local, now, window_ms, &threads);
+    let files = newest_files(recent_session_files(home_dir, local, now, window_ms, &threads), waiting);
     let scanned: HashSet<PathBuf> = files.iter().map(|(_, path, _)| path.clone()).collect();
+    let recorded = app_dir.map(recorded_sessions);
     {
         let mut cache = SESSION_CACHE.lock().unwrap_or_else(PoisonError::into_inner);
         for (provider, path, modified) in files {
@@ -106,11 +120,17 @@ fn scan(
                     _ => {}
                 }
                 let asked_user = is_waiting(waiting, &summary.session_id, summary.updated_at);
-                let ended = has_ended(app_dir, &summary.session_id);
+                let ended = has_ended(app_dir, recorded.as_ref(), &summary.session_id);
                 summary.closed = ended.unwrap_or_else(|| match summary.provider {
-                    "claudeCode" => left_registry(std::slice::from_ref(&claude_home), &summary, now, &mut live_claude),
+                    "claudeCode" => left_registry(
+                        std::slice::from_ref(&claude_home),
+                        &summary,
+                        now,
+                        &mut live_claude,
+                        &mut claude_registry,
+                    ),
                     workbuddy::PROVIDER => {
-                        left_registry(&workbuddy::data_dirs(home_dir), &summary, now, &mut live_workbuddy)
+                        left_registry(&workbuddy::data_dirs(home_dir), &summary, now, &mut live_workbuddy, &mut None)
                             && !*workbuddy_running.get_or_insert_with(workbuddy::app_running)
                     }
                     _ => false,
@@ -133,14 +153,14 @@ fn scan(
         );
         summary.title = title;
         summary.title_source = title_source;
-        let ended = has_ended(app_dir, &summary.session_id);
+        let ended = has_ended(app_dir, recorded.as_ref(), &summary.session_id);
         summary.closed = ended.unwrap_or(false);
         let asked_user = is_waiting(waiting, &summary.session_id, summary.updated_at);
         settle(&mut summary, state, asked_user, compacting, now, ended == Some(false));
         sessions.push(summary);
     }
     let roots = ScanRoots { home_dir, local_app_dir: app_dir };
-    sessions.extend(harness::extra_sessions(&roots, now, window_ms));
+    sessions.extend(harness::extra_sessions_with(&roots, now, window_ms, extra_waiting));
     for session in &mut sessions {
         expire_stale_background(session, now, AGENT_RUNNING_STALE_AFTER_MS);
     }
@@ -179,6 +199,9 @@ fn settle(
     } else {
         session_phase(state, now - summary.updated_at, stale_after_ms)
     };
+    if summary.phase != "failed" {
+        summary.failure_reason = None;
+    }
     expire_stale_background(summary, now, stale_after_ms);
 }
 
@@ -201,7 +224,19 @@ fn merge_thread(summary: &mut AgentSessionSummary, thread: Option<&Thread>) {
     }
 }
 
-fn has_ended(app_dir: Option<&Path>, session_id: &str) -> Option<bool> {
+fn recorded_sessions(app_dir: &Path) -> HashSet<String> {
+    fs::read_dir(app_dir.join(session_records::DIR_NAME))
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter_map(|entry| entry.path().file_stem().map(|stem| stem.to_string_lossy().into_owned()))
+        .collect()
+}
+
+fn has_ended(app_dir: Option<&Path>, recorded: Option<&HashSet<String>>, session_id: &str) -> Option<bool> {
+    if recorded.is_some_and(|recorded| !recorded.contains(session_id)) {
+        return None;
+    }
     let record = app_dir.and_then(|dir| session_records::read(dir, session_id))?;
     if record.has_ended() {
         return Some(true);
@@ -214,16 +249,29 @@ fn left_registry(
     summary: &AgentSessionSummary,
     now: i64,
     live: &mut Option<HashSet<String>>,
+    present: &mut Option<bool>,
 ) -> bool {
     let registries: Vec<PathBuf> = agent_dirs.iter().map(|dir| dir.join("sessions")).collect();
     now - summary.updated_at > REGISTRY_GRACE_MS
-        && (live.is_some() || registries.iter().any(|registry| registry.is_dir()))
+        && (live.is_some() || *present.get_or_insert_with(|| registries.iter().any(|registry| registry.is_dir())))
         && !live
             .get_or_insert_with(|| registries.iter().flat_map(|registry| running_sessions_in(registry).into_keys()).collect())
             .contains(&summary.session_id)
 }
 
 type SessionFile = (&'static str, PathBuf, i64);
+
+fn newest_files(mut files: Vec<SessionFile>, waiting: &WaitingNotifications) -> Vec<SessionFile> {
+    if files.len() <= MAX_PARSED_FILES {
+        return files;
+    }
+    files.sort_by_key(|file| std::cmp::Reverse(file.2));
+    let older = files.split_off(MAX_PARSED_FILES);
+    files.extend(older.into_iter().filter(|(_, path, _)| {
+        path.file_stem().is_some_and(|stem| waiting.contains_key(stem.to_string_lossy().as_ref()))
+    }));
+    files
+}
 
 fn recent_session_files(home_dir: &Path, local: bool, now: i64, window_ms: i64, threads: &[Thread]) -> Vec<SessionFile> {
     let mut files = session_files::recent_session_files_for(home_dir, local, now, window_ms);
@@ -245,6 +293,7 @@ struct CachedSession {
     state: TurnState,
     head: SessionHead,
     last_seen_ms: i64,
+    read_at_ms: i64,
 }
 
 #[derive(Clone, Default)]
@@ -276,10 +325,13 @@ impl SessionCache {
         codex_index: Option<&str>,
         now: i64,
     ) -> Option<(AgentSessionSummary, TurnState)> {
-        let metadata = fs::metadata(path).ok()?;
-        let stamp = (metadata.len(), metadata.modified().ok());
         let sessions = self.sessions.get_or_insert_with(HashMap::new);
-        if let Some(cached) = sessions.get(path).filter(|cached| cached.stamp == stamp) {
+        let settled = sessions.get(path).filter(|cached| {
+            cached.summary.updated_at == modified && cached.read_at_ms - modified >= SETTLED_BEFORE_READ_MS
+        });
+        let metadata = if settled.is_some() { None } else { Some(fs::metadata(path).ok()?) };
+        let stamp = metadata.as_ref().map(|metadata| (metadata.len(), metadata.modified().ok()));
+        if let Some(cached) = settled.or_else(|| sessions.get(path).filter(|cached| Some(cached.stamp) == stamp)) {
             let mut summary = cached.summary.clone();
             if provider == "codex" {
                 if let Some(name) =
@@ -291,6 +343,7 @@ impl SessionCache {
             }
             return Some((summary, cached.state));
         }
+        let (metadata, stamp) = (metadata?, stamp?);
 
         let cached_entry = sessions.get(path);
         let known_turn_start = cached_entry.map(|cached| (cached.state, cached.summary.turn_started_at));
@@ -380,6 +433,7 @@ impl SessionCache {
                 state,
                 head,
                 last_seen_ms: now,
+                read_at_ms: now,
             },
         );
         Some((summary, state))
@@ -400,10 +454,11 @@ impl SessionCache {
             if cached.last_seen_ms > now {
                 cached.last_seen_ms = now;
             }
-            if path.starts_with(home_dir)
-                && listed
-                    .iter()
-                    .any(|session| session.session_id == cached.summary.session_id)
+            if scanned.contains(path)
+                || path.starts_with(home_dir)
+                    && listed
+                        .iter()
+                        .any(|session| session.session_id == cached.summary.session_id)
             {
                 cached.last_seen_ms = now;
             }
@@ -485,6 +540,7 @@ fn summary_from(
         context_percent: parsed.context_percent,
         remote_host: None,
         parent_id: None,
+        failure_reason: parsed.failure_reason,
     }
 }
 
@@ -556,129 +612,5 @@ fn read_tail_bytes(path: &Path, max_bytes: u64) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn fake_summary(id: &str) -> AgentSessionSummary {
-        summary_from("claudeCode", id.to_string(), None, None, SessionTail::default(), 0)
-    }
-
-    fn insert_cached(cache: &mut SessionCache, path: PathBuf, id: &str, last_seen_ms: i64) {
-        cache.sessions.get_or_insert_with(HashMap::new).insert(
-            path,
-            CachedSession {
-                stamp: (1, None),
-                summary: fake_summary(id),
-                state: TurnState::Done,
-                head: SessionHead::default(),
-                last_seen_ms,
-            },
-        );
-    }
-
-    #[test]
-    fn session_cache_prunes_deleted_local_unlisted_and_stale_remote_entries() {
-        let mut cache = SessionCache::new();
-        let home = PathBuf::from("/local/home");
-        let remote = PathBuf::from("/app/remote-sessions/devbox");
-        let top_path = home.join("top.jsonl");
-        let extra_path = home.join("extra.jsonl");
-        let deleted_path = home.join("deleted.jsonl");
-        let remote_path = remote.join("ssh.jsonl");
-
-        let t0 = 1_000_000;
-        insert_cached(&mut cache, top_path.clone(), "top", t0);
-        insert_cached(&mut cache, extra_path.clone(), "extra", t0);
-        insert_cached(&mut cache, deleted_path.clone(), "deleted", t0);
-        insert_cached(&mut cache, remote_path.clone(), "ssh", t0);
-
-        let scanned = HashSet::from([top_path.clone(), extra_path.clone()]);
-        let listed = vec![fake_summary("top")];
-
-        cache.prune(&home, &scanned, &listed, t0 + 5_000, 0);
-        let map = cache.sessions.as_ref().expect("cache map");
-        assert!(!map.contains_key(&deleted_path));
-        assert!(map.contains_key(&top_path));
-        assert!(map.contains_key(&extra_path));
-        assert!(map.contains_key(&remote_path));
-
-        cache.prune(&home, &scanned, &listed, t0 + SESSION_CACHE_TTL_MS + 1, 0);
-        let map = cache.sessions.as_ref().expect("cache map");
-        assert!(map.contains_key(&top_path));
-        assert!(!map.contains_key(&extra_path));
-        assert!(!map.contains_key(&remote_path));
-    }
-
-    #[test]
-    fn a_shorter_scan_keeps_entries_that_only_fell_outside_its_window() {
-        let mut cache = SessionCache::new();
-        let home = PathBuf::from("/local/home");
-        let hour = 60 * 60 * 1000;
-        let now = 50 * hour;
-        let at = |ms: i64| SystemTime::UNIX_EPOCH + std::time::Duration::from_millis(ms as u64);
-        for (name, modified) in [("older.jsonl", now - 5 * hour), ("gone.jsonl", now - hour / 6)] {
-            insert_cached(&mut cache, home.join(name), name, now);
-            if let Some(cached) = cache.sessions.as_mut().and_then(|map| map.get_mut(&home.join(name))) {
-                cached.stamp = (1, Some(at(modified)));
-            }
-        }
-        cache.prune(&home, &HashSet::new(), &[], now, now - 2 * hour);
-        let map = cache.sessions.as_ref().expect("cache map");
-        assert!(map.contains_key(&home.join("older.jsonl")), "a 2 h scan must not evict what a 24 h scan cached");
-        assert!(!map.contains_key(&home.join("gone.jsonl")));
-    }
-
-    #[test]
-    fn session_cache_evicts_oldest_entries_above_capacity() {
-        let mut cache = SessionCache::new();
-        let home = PathBuf::from("/local/home");
-        let mut scanned = HashSet::new();
-        for index in 0..(MAX_CACHED_SESSIONS + 10) {
-            let path = home.join(format!("s-{index:03}.jsonl"));
-            scanned.insert(path.clone());
-            insert_cached(&mut cache, path, &format!("s-{index:03}"), index as i64 + 1);
-        }
-        cache.prune(&home, &scanned, &[], (MAX_CACHED_SESSIONS + 20) as i64, 0);
-        let map = cache.sessions.as_ref().expect("cache map");
-        assert_eq!(map.len(), MAX_CACHED_SESSIONS);
-        assert!(!map.contains_key(&home.join("s-000.jsonl")));
-        assert!(!map.contains_key(&home.join("s-009.jsonl")));
-        assert!(map.contains_key(&home.join("s-010.jsonl")));
-    }
-
-    #[test]
-    fn reuses_four_mb_head_when_appending_and_rescans_when_truncated() {
-        let dir = std::env::temp_dir().join(format!("fuyu-session-head-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("big.jsonl");
-        let pad = "a".repeat(1024);
-        let line = format!(r#"{{"type":"assistant","sessionId":"s1","message":{{"stop_reason":"end_turn","content":[{{"type":"text","text":"{pad}"}}]}}}}"#);
-        let count = (HEAD_BYTES as usize / (line.len() + 1)) + 2;
-        let mut body = String::with_capacity(count * (line.len() + 1));
-        for _ in 0..count {
-            body.push_str(&line);
-            body.push('\n');
-        }
-        fs::write(&path, &body).unwrap();
-        let mut cache = SessionCache::new();
-        let t0 = 1_770_000_000_000;
-        let first = cache.summary("claudeCode", &path, t0, None, t0).unwrap();
-        assert_eq!(first.0.title, None);
-        assert_eq!(cache.head_scans, 1);
-
-        body.push_str(&line);
-        body.push('\n');
-        fs::write(&path, &body).unwrap();
-        let second = cache.summary("claudeCode", &path, t0 + 1_000, None, t0 + 1_000).unwrap();
-        assert_eq!(second.0.title, None);
-        assert_eq!(cache.head_scans, 1, "appending past 4 MB must not rescan the head");
-
-        let user = r#"{"type":"user","sessionId":"s1","message":{"role":"user","content":"new prompt after rewrite"}}"#;
-        fs::write(&path, format!("{user}\n")).unwrap();
-        let rewritten = cache.summary("claudeCode", &path, t0 + 2_000, None, t0 + 2_000).unwrap();
-        assert_eq!(rewritten.0.title.as_deref(), Some("new prompt after rewrite"));
-        assert_eq!(cache.head_scans, 2, "truncating and rewriting must rescan the head");
-        fs::remove_dir_all(&dir).ok();
-    }
-}
+#[path = "session_scan_tests.rs"]
+mod tests;

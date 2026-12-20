@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { columnWidths, foldCode } from "../../../src/mobile/src/ui/session/markdown/layout.ts";
+import { richTranscript } from "../../../scripts/mobile/fake-desktop/data.mjs";
+import { columnWidths, foldCode, hasWideBlock, hasWideMarkdown } from "../../../src/mobile/src/ui/session/markdown/layout.ts";
 import { nextCut, paceChunk, PACE_MAX_MS, PACE_STEP_MS } from "../../../src/mobile/src/ui/session/markdown/pace.ts";
 import { parseInline, parseMarkdown, plainText } from "../../../src/mobile/src/ui/session/markdown/parse.ts";
+import { cleanTranscriptMessages } from "../../../src/mobile/src/ui/session/messageClean.ts";
+import { pairTools } from "../../../src/mobile/src/ui/session/pairTools.ts";
+import { buildTurns } from "../../../src/mobile/src/ui/session/turns.ts";
 
 test("a fenced block keeps its language, file name and every line, untouched by inline rules", () => {
   const [block] = parseMarkdown("```rust resize.rs\nlet a = **b**;\n\n// `x`\n```");
@@ -94,4 +98,52 @@ test("paced text always reaches the end within the time cap and never splits a s
     steps += 1;
   }
   assert.ok(steps <= Math.ceil(PACE_MAX_MS / PACE_STEP_MS) + 1);
+});
+
+test("s-run richTranscript pure pipeline preserves the trailing markdown message with wide blocks", () => {
+  const raw = richTranscript(1_700_000_000_000);
+  const cleaned = cleanTranscriptMessages(raw);
+  const paired = pairTools(cleaned);
+  const rows = buildTurns(paired, true, null).reverse();
+  assert.equal(rows[0].kind, "message");
+  assert.equal(rows[0].message.role, "assistant");
+  assert.equal(rows[0].message.blocks.length, 1);
+  assert.equal(rows[0].message.blocks[0].kind, "text");
+
+  const blocks = parseMarkdown(rows[0].message.blocks[0].text.trim());
+  assert.deepEqual(
+    blocks.map((block) => block.kind),
+    ["heading", "paragraph", "list", "code", "table", "quote"],
+  );
+  assert.equal(hasWideBlock(blocks), true);
+  assert.equal(hasWideMarkdown(rows[0].message.blocks[0].text), true);
+
+  const code = blocks[3];
+  assert.equal(code.kind, "code");
+  assert.equal(foldCode(code.text, 12).hidden, 0);
+
+  const table = blocks[4];
+  assert.equal(table.kind, "table");
+  const widths = columnWidths(
+    table.head.map((title, column) => [plainText(title), ...table.rows.map((row) => plainText(row[column] ?? []))]),
+    13.5 * 1.05,
+    72,
+    240,
+    26,
+  );
+  assert.equal(widths.length, 4);
+  assert.ok(widths.every((width) => Number.isFinite(width) && width >= 72 && width <= 240));
+
+  const roundTripped = JSON.parse(JSON.stringify(raw));
+  const afterReload = buildTurns(pairTools(cleanTranscriptMessages(roundTripped)), true, null).reverse();
+  assert.deepEqual(afterReload[0], rows[0]);
+});
+
+test("hasWideMarkdown distinguishes code/table/rule/nested-wide-quote from plain markdown", () => {
+  assert.equal(hasWideMarkdown("## Title\n\nPlain paragraph with `inline` code."), false);
+  assert.equal(hasWideMarkdown("- item 1\n- item 2\n\n> simple quote"), false);
+  assert.equal(hasWideMarkdown("```ts\nconst x = 1;\n```"), true);
+  assert.equal(hasWideMarkdown("| A | B |\n|---|---|\n| 1 | 2 |"), true);
+  assert.equal(hasWideMarkdown("---"), true);
+  assert.equal(hasWideMarkdown("> ```js\n> alert(1)\n> ```"), true);
 });

@@ -1,5 +1,7 @@
 use std::sync::{atomic::Ordering, PoisonError};
 
+use plugin_base::ServeError;
+
 use super::super::{
     current_unix_millis,
     deletion::{put_back, take_items},
@@ -267,6 +269,73 @@ impl HistoryCore {
         *self.last_edit.lock().unwrap_or_else(PoisonError::into_inner) = Some(edit);
         self.emit_changed();
         Ok(ImageReplaced { snapshot, ocr_path: ocr.then_some(image.original_path), old_image })
+    }
+
+    pub fn set_favorite_for_plugin(&self, id: &str, favorite: bool) -> Result<(), ServeError> {
+        let mut state = self.lock().map_err(|error| ServeError::new("failed", error))?;
+        let state_ref = &mut *state;
+        let item = state_ref
+            .items
+            .iter_mut()
+            .find(|item| item.id == id)
+            .ok_or_else(|| ServeError::new("not-found", "That clipboard entry is gone."))?;
+        if item.masked || item.private {
+            return Err(ServeError::new("masked", "That clipboard entry is marked sensitive."));
+        }
+        if item.favorite == favorite {
+            return Ok(());
+        }
+        item.favorite = favorite;
+        let sync_changed = clock::with(|clock, wall| favorites_sync::on_favorite_toggled(item, &mut state_ref.favorite_tombstones, clock, wall));
+        self.persist_locked(&state).map_err(|error| ServeError::new("failed", error))?;
+        drop(state);
+
+        self.emit_changed();
+        if sync_changed {
+            self.sync_changed();
+        }
+        Ok(())
+    }
+
+    pub fn remove_for_plugin(&self, id: &str) -> Result<(), ServeError> {
+        let mut state = self.lock().map_err(|error| ServeError::new("failed", error))?;
+        let state_ref = &mut *state;
+        let target = state_ref
+            .items
+            .iter()
+            .find(|item| item.id == id)
+            .ok_or_else(|| ServeError::new("not-found", "That clipboard entry is gone."))?;
+        if target.masked || target.private {
+            return Err(ServeError::new("masked", "That clipboard entry is marked sensitive."));
+        }
+        if target.favorite {
+            return Err(ServeError::new("favorite", "Unfavorite that clipboard entry before removing it."));
+        }
+        let ids = [id.to_string()];
+        let removed = take_items(&mut state_ref.items, &ids);
+        let mut sync_changed = false;
+        if !removed.is_empty() {
+            sync_changed = clock::with(|clock, wall| favorites_sync::on_items_removed(&removed, &state_ref.items, &mut state_ref.favorite_tombstones, clock, wall));
+            for (earlier, _) in std::mem::replace(&mut state_ref.recently_deleted, removed) {
+                remove_item_files(&earlier);
+            }
+            self.persist_locked(&state).map_err(|error| ServeError::new("failed", error))?;
+            let generation = self.delete_generation.fetch_add(1, Ordering::SeqCst) + 1;
+            let me = self.me.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(UNDO_DELETE_WINDOW);
+                if let Some(core) = me.upgrade() {
+                    core.forget_deleted(generation);
+                }
+            });
+        }
+        drop(state);
+
+        self.emit_changed();
+        if sync_changed {
+            self.sync_changed();
+        }
+        Ok(())
     }
 
     pub fn dismiss_storage_notice(&self) -> Result<ClipboardHistorySnapshot, String> {

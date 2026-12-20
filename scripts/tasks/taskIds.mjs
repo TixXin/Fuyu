@@ -162,6 +162,17 @@ export function nextId(prefix, used) {
   return `${prefix}.${largest(ids, new RegExp(`^${parent}\\.([0-9]+)(?:\\.|$)`)) + 1}`;
 }
 
+export function parseAddTarget(raw) {
+  const value = String(raw ?? "");
+  if (/^[A-Z]$/.test(value)) return { mode: "group", prefix: value };
+  if (value.endsWith(".next")) {
+    const prefix = value.slice(0, -5);
+    if (isTaskId(prefix)) return { mode: "child", prefix };
+  }
+  if (isTaskId(value)) return { mode: "exact", id: value };
+  return null;
+}
+
 export function createFileExclusive(file, text) {
   mkdirSync(path.dirname(file), { recursive: true });
   const fd = openSync(file, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY, 0o666);

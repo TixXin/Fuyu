@@ -4,6 +4,23 @@
 
 **兼容规则**：新字段一律可选，拿不到就不出现（不写 `null`）。老手机不认识的字段直接忽略；新手机遇到老电脑时，字段都不在，界面照旧显示。
 
+## 电脑信息：`desktop.about`
+
+返回 `{ name, protocol, desktopVersion?, bridgeVersion?, controlAllowed, keepAwake, methods, features? }`：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `name` | string | 电脑显示名 |
+| `protocol` | number | 协议版本号（目前为 `1`） |
+| `desktopVersion?` | string | 可选，浮屿电脑端版本号（从插件宿主启动参数 `--app-version` 读取，读不到时省略） |
+| `bridgeVersion?` | string | 可选，手机远控插件（`@fuyu/mobile-bridge`）版本号（来自 `package.json`，读不到时省略） |
+| `controlAllowed` | boolean | 是否开启「允许远程控制桌面」 |
+| `keepAwake` | boolean | 是否开启「手机连着时不让电脑休眠」 |
+| `methods` | string[] | 当前手机桥支持的方法名列表（排序） |
+| `features?` | string[] | 可选能力标记（如 `transcript.before`、`transcript.stream`） |
+
+老版手机 App 忽略 `desktopVersion` 与 `bridgeVersion`；新版手机诊断页遇到老版电脑（缺少这两个字段）时退回 `unknown`。
+
 ## 会话列表：`agents.sessions`
 
 返回 `{ sessions, others }`，和桌面的 `agents/v1` `sessions()` 一样（见 [v3-services.md](v3-services.md)「agents/v1」），手机桥另外按会话数了待审批。每项：
@@ -14,10 +31,11 @@
 | `lastReply?` | string | 最后一条助手回复，压成一行，最多 120 个字符（超出时第 120 个字是 `…`） | 桌面扫描会话时算的最后一条回复（Rust `last_message`，原本截到 200 字） |
 | `turnStartedAt?` | number（毫秒） | 当前这一轮（没在跑时是上一轮）开始的时间，即最后一条用户消息的时间 | Rust `turn_started_at`；大多数代理都有，第三方来源可以自己给 |
 | `pendingApprovals?` | number | 这个会话等你处理的审批数，没有时不出现 | 手机桥把 `approvals/v1` 的 `list()` 按 `(agent, sessionId)` 分组数出来；读不到审批时不给 |
+| `failureReason?` | `"quota" \| "rateLimit" \| "network" \| "stopped" \| "other"` | 可选，会话失败时的原因码（E113.19.39）；只在 `phase` 为 `failed` 且能从各家会话记录判断出来时出现，无法判断或老版电脑不出现 | 桌面 `agents/v1`（`failure_reason.rs`），手机桥原样透传 |
 
 手机上「运行 N 分钟」只在 `light` 是 `working` 且有 `turnStartedAt` 时显示，不足一分钟算 1 分钟。
 
-**变化通知**：`lastReply`、`turnStartedAt` 变了算会话变化，照常推 `agents.changed`（Rust 的 `SessionDigest` 和宿主 `changeKey` 都带上了这两个字段）。审批到达或结束时，手机桥除了 `approvals.arrived` / `approvals.closed`，再推一条 `agents.changed`（`{ approvals: true }`），手机据此重读列表、刷新待审批数。
+**变化通知**：`lastReply`、`turnStartedAt`、`failureReason` 变了算会话变化，照常推 `agents.changed`（Rust 的 `SessionDigest` 和宿主 `changeKey` 都带上了这些字段）。审批到达或结束时，手机桥除了 `approvals.arrived` / `approvals.closed`，再推一条 `agents.changed`（`{ approvals: true }`），手机据此重读列表、刷新待审批数。
 
 **没给的：改动行数。** 桌面端只读分支和未推送数（`git_state.rs`），没有 diff 统计；按会话目录跑 `git diff` 会把同一仓库里别的会话、手工改动都算进来，数字不对应这个会话，所以不给。以后能从会话记录按轮累计（例如 Claude Code 每次改文件的行级补丁）时再加 `changedLines?`。
 
@@ -102,13 +120,25 @@ interface TranscriptStreamEvent {
 - **推送**：只给订阅了这个 `(provider, sessionId)` 的手机推（订阅表在 `transcript/watch.rs`，订阅集合一变就换一个版本号，流发现版本变了就用 `mode: "replace"` 重发整段，晚订阅或重连的手机能追上）；每 100 ms 最多一次，遇到块结束、消息结束、`result` 立刻补发；累计原文脱敏后再发（完整的行脱敏一次后不再重算，只重算最后一行），前文被打码时发 `replace`；每包正文不超过 4 KB，按字符边界切；流缓冲每个字段最多 512 KB。
 - **接线**：Rust 事件 `agents.transcript.stream` → 桌面宿主 `agents.transcript/v1` 的 `stream` 事件 → 手机桥按 `fanout.devicesFor` 过滤后发 `transcript.stream`。类型见 `packages/plugin-services/src/services/agentsTranscript.d.mts`。
 
+### 电脑端活跃订阅尾部增量推送（E113.19.21）
+
+- **覆盖范围**：除 `claude-cli` 管道逐 token 增量外，对有订阅的活跃 JSONL 会话（Codex、Antigravity、Cursor、Claude 桌面版 / 终端 Claude Code、WorkBuddy）启用基于字节偏移的尾部增量读取（`transcript/watch.rs`），不新增对外事件名，继续沿用 `agents.transcript.stream` 与 `agents.transcript.appended`。
+- **共用解析与流式封装**：全量分页解析与增量逐行解析共用 `line_parser::LineParser` 与 `parsers.rs` 的单条记录解析（延续 `seq`、工具耗时与 Codex `ResultDetail` 配对，并识别轮次结束）；助手思考与回复正文经 `stream::StreamRelay` 复用同一套脱敏、4 KB UTF-8 切片与订阅同步逻辑推送 `agents.transcript.stream`，工具开始（`ToolUse`）与工具结束（`ToolResult`）及正式消息经 `agents.transcript.appended` 实时推送。当 `claude-cli` 管道正在对该会话推流时，文件尾读自动避让 `stream`，仅保留快速 `appended`。
+- **大文件与空闲资源控制**：已定位路径按会话缓存，大文件（> 1 MB）只 `seek` 到上次完整行偏移读取新增字节，半截未写完的 JSON 行不推进偏移、等下一轮落盘补齐；活跃写入期以 50 ms 检查元数据与新增字节，连续 5 秒无写入自动回落到 500 ms 慢轮询；所有订阅取消或连接断开后立即退出监控线程并清空尾读状态，零常驻线程与定时器。
+- **不适用代理**：DeepSeek Harness（`dsh`）读取的是整份覆写的 JSON 检查点文件，非行追加格式，继续沿用原有 `paging::read_page` 轮询回退。
+- **兼容性**：老版手机忽略 `transcript.stream`，直接受益于低延迟 `transcript.appended`；老版电脑继续按原 500 ms 轮询工作，新手机无需变更即可兼容。
+
 ## 发消息：`control.sendPrompt` 和离线排队
 
 参数 `{ provider, sessionId, text, effort?, model?, permissionMode?, allowForegroundFallback?, clientId? }`，返回 `{ accepted, errorCode?, message? }`。
 
-**权限模式**：`permissionMode` 只能是 `default`、`acceptEdits`、`plan`，没有「跳过权限」（`bypassPermissions`），手机桥和电脑都会拒绝别的值。目前只有 `claude-cli` 通道用它（作为 `claude --resume … --permission-mode <模式>`），所以 `control.capabilities` 只在这个通道返回 `permissionModes`；别的通道收到了也不用。手机只在拿到 `permissionModes` 时显示权限模式，换模式要再确认一次，从下一条消息起生效。
+**权限模式**：`permissionMode` 只能是 `default`、`acceptEdits`、`plan`，没有「跳过权限」（`bypassPermissions`），手机桥和电脑都会拒绝别的值。目前 `claude-cli`（`--permission-mode <模式>`）和 `agy-cli`（`acceptEdits` → `--mode accept-edits`、`plan` → `--mode plan`、`default` 不传）通道支持它，所以 `control.capabilities` 只在这两条通道返回 `permissionModes`；别的通道收到了也不用。手机只在拿到 `permissionModes` 时显示权限模式，换模式要再确认一次，从下一条消息起生效。
 
 **Agent 在跑时发的消息**：手机把 `agents.sessions` 里 `light` 是 `working` 的会话记下来，这时发的消息留在队列里（界面写「等这一轮结束再发」），等这个会话不再是 `working` 再发；别的会话不受影响。
+
+**马上发出（E113.19.45）**：代理在跑时排着的消息上有两个按钮。
+- 「现在插话」：只在 `control.capabilities` 给 `canSteer: true` 时出现（老版电脑不给，就不出现）。点了以后这一条和同一会话里排在它前面的消息带上 `steer: true`，不等这一轮结束就发出，顺序不变。电脑收到后把消息送进代理自己的输入队列，这一轮不停：Claude 桌面版按 ⌘⏎，跑在终端里的 Claude Code、Codex 照常回车（它们自己会排队），成功的 `mode` 带 `-queued`。代理在等你批准或回答问题时仍回 `SESSION_BUSY`，免得这条消息被当成对授权框的回答。目前给 `canSteer` 的：Claude 桌面版；tmux、WezTerm、VS Code 终端，以及系统终端、iTerm2、Ghostty 里的 Claude Code、Codex。Antigravity 和别家没核实，不给。
+- 「停下并发送」：只在 `canInterrupt` 时出现。先发 `control.interrupt` 停下这一轮，消息留在队列里，标「正在停下这一轮，停下就发」；会话不再是 `working` 时照常自动发出。停不下（`stopped` 不是 `true` 或出错）或 20 秒内还在跑，改标「没能停下这一轮」，消息不丢，仍等这一轮结束。
 
 **幂等 id**：`clientId` 可选，最长 64 个字符，由手机给每条消息生成一次，重发时不变。手机桥按「哪台手机 + `clientId`」记住最近处理过的消息（最多 500 条、24 小时）：同一个 id 再来，不再执行，直接回上次的结果；还在执行时再来，等同一个结果。只有 `accepted: true` 的才记住，没被接受或出错的允许原 id 重试（那次并没有执行）。不带 `clientId` 的老手机照旧每次都执行。手机桥重启后记录清空。
 
@@ -117,14 +147,130 @@ interface TranscriptStreamEvent {
 - 每条消息先进队列，再按顺序发出；断线时停在队列里，界面上写「等连上再发」，可以取消。
 - 重连后自动按进队顺序一条一条发。同一个会话里，前面一条卡住（没发出去、等确认）时，后面的跟着等，不插队；别的会话不受影响。
 - 发出去后链路断了、没收到回复（`DISCONNECTED`、`TIMEOUT`）的，退回队列，重连后用同一个 `clientId` 重发，电脑上只执行一次。电脑回「没接受」或别的错，标成「没发出去」，用户点重试或取消。
-- 队列写在 App 的文档目录里（`fuyu-outbox.json`）。App 被杀掉重启后，没发出去的消息一律变成「上次没发出去」，要用户点「发送」才发，免得隔了很久突然发出一条过期的指令。
+- 队列加密写在 App 不进系统备份的缓存目录里（`Paths.cache/fuyu-outbox-v1/fuyu-outbox.enc`，AES-256-GCM 密文信封，独立密钥存在钥匙串 `fuyu.outbox.key.v1`，串行等待落盘；首次读取旧明文 `Documents/fuyu-outbox.json` 后自动迁移并删除）。App 被杀掉重启后，没发出去的消息一律变成「上次没发出去」，要用户点「发送」才发，免得隔了很久突然发出一条过期的指令。
 - 每条消息记着当时配对的电脑，换了电脑不会发到另一台上。
+
+## 不能回复的原因码与锁屏排队补发（E113.19.27）
+
+`control.capabilities` 新增可选字段 `reasonCode`（不出现时不写 `null`），与已有错误码对齐，便于手机向用户说明具体原因和下一步操作；老版电脑没有该字段且没有 `needsDesktopControl` / `needsUnlock` 时，手机退回原有提示「这个会话不支持从手机回复」。
+
+| `reasonCode` | 含义 | 来源 | 手机端表现 |
+|---|---|---|---|
+| `DESKTOP_CONTROL_NOT_GRANTED` | 未开「允许远程控制桌面」或调用方未获控制授权 | 手机桥 `capabilitiesForPhone`（`allowDesktopControl` 关闭，保留 `needsDesktopControl: true` 兼容老 App）或 `controlHost` `lockedCapabilities` | 禁输，提示去电脑「设置 → 插件 → 手机远控」打开，附「重新检查」按钮 |
+| `UNSUPPORTED` | 该代理、远程会话或当前平台暂不支持手机直接回复 | Rust `probe_in`（GUI 代理无适配器、远程 SSH、非 CLI 续接代理等） | 禁输，提示在电脑上直接回复，并可跳「查看电脑桌面」 |
+| `NO_ACCESSIBILITY` | macOS 上缺少辅助功能权限 | Rust `probe_in`（命中 macOS 桌面/终端 L2 目标：Claude 桌面版、Antigravity 桌面版或系统终端/iTerm2/Ghostty，但未获辅助功能授权） | 禁输，提示去电脑「系统设置 → 隐私与安全性 → 辅助功能」勾选浮屿，附「重新检查」按钮 |
+| `NEEDS_IDE_EXTENSION` | 会话运行在 VS Code / Cursor / Windsurf 等编辑器终端里，但未安装或未连上浮屿扩展 | Rust `probe_in`（编辑器终端进程且 `vscode_bridge::probe` 未命中） | 禁输，提示去电脑浮屿「设置 → 编辑器与标记 → 编辑器扩展」安装，附「重新检查」按钮 |
+| `NO_CONTROL_CHANNEL` | 支持的 CLI 代理（Claude Code / Codex / Antigravity CLI）运行在无静默/桌面通道的终端或缺少续接条件 | Rust `probe_in` | 禁输，提示在电脑上直接回复或换用支持遥控的终端，附「重新检查」按钮 |
+| `SCREEN_LOCKED` | 电脑锁屏中（仅需前台解锁的 L2 会话；L1 终端/CLI 不受锁屏影响） | `controlHost`（L2 适配器命中且 `needsUnlock: true` 且 `screenLocked: true`）；老版电脑只给 `canSendPrompt: true, needsUnlock: true` 时同样按锁屏处理 | **输入框保持可用**；发出的消息进待发队列并标明「电脑解锁后自动发」，提供「检查是否已解锁」按钮 |
+| `DESKTOP_TOO_OLD`（以及 `UNKNOWN_METHOD` / 缺 `control.sendPrompt`） | 电脑端浮屿或手机远控插件版本太旧 | 手机桥缺少 `agents.control/v1` 服务，或 `desktop.about.methods` 缺少 `control.sendPrompt` / `control.capabilities` 返回方法不存在 | 禁输，提示去电脑浮屿「设置 → 关于」更新，附「查看电脑状态」按钮 |
+
+**锁屏事件与解锁自动补发**：
+
+- 手机桥可选注入 `system-context/v1`，订阅 `lock` 事件并向手机推送可选事件 `desktop.lock`（`{ locked: boolean }`）。老版手机忽略未知事件；连着没有 `system-context/v1` 的老版浮屿时手机桥不报错，手机在重连或 `control.capabilities` 变为解锁时同样触发补发。
+- 锁屏期间发出的消息沿用现有 `Outbox` 与加密待发队列存储（`Paths.cache/fuyu-outbox-v1/fuyu-outbox.enc`），不写明文；由每条消息固定的 `clientId` 配合手机桥 `sendOnce` 保证每条最多执行一次。电脑解锁后按进队顺序逐条发送，失败项留在队列中显示具体错误，可重试或删除；App 被杀掉重开后队列仍在（按现有 Outbox 恢复约定变为待确认，防止隔很久自动发出过期指令）。
+
+## 会话里发图片、截图和文件（E113.19.19）
+
+手机会话输入栏在当前会话可回复且电脑端支持附件能力时，左侧显示「＋」入口（相册、拍照、文件）。选好后在输入栏上方展示横向缩略图条，可预览、可删；支持纯附件（无文字）发送；断网或电脑锁屏时附件副本（暂存在不进系统备份的 `Paths.cache/fuyu-outbox-v1/files/`）与文字一起进入加密待发队列，重连或解锁后先上传附件再发 prompt，发完或取消即删本地副本。
+
+### 能力判断与兼容
+
+- `desktop.about` 在新版手机桥的 `methods` 中暴露 `control.uploadStart`、`control.uploadChunk`、`control.uploadDone`、`control.uploadCancel`，并在 `features` 中附带 `"control.attachments"`。
+- 老版电脑缺少这 4 个方法时，手机输入栏隐藏「＋」入口；老版手机不调用上传方法也不在 `control.sendPrompt` 中传 `attachments`，双方完全兼容。
+- 手机会按电脑记住最近一次在线时拿到的附件支持状态，避免连着新版电脑时刚断网就隐藏离线发附件入口；连着老版电脑或未确认支持时始终隐藏。
+
+### 分块上传方法与安全边界
+
+沿用手机远控现有的端到端加密通道（与 `builtin:file-shelf` 相同的 64 KiB 分块和节流规则，无需打开文件中转站权限，权限与 `control.sendPrompt` 一致）：
+
+| 方法 | 参数 | 返回 / 规则 |
+|---|---|---|
+| `control.uploadStart` | `{ provider, sessionId, name, bytes, mime?, kind?: "image" \| "file" }` | 返回 `{ upload, chunkBytes, chunks, paceMs, maxBytes }`；先过电脑端「允许远程控制桌面」与 `agents.control/v1` 授权（未开控制回 `DESKTOP_CONTROL_NOT_GRANTED`），校验 `provider` / `sessionId` 为电脑端当前已知会话（否则回 `NOT_FOUND`），并核对单文件上限、单设备并发未完成上传上限（3，含并行占位与 0 字节文件）与字节/文件数磁盘配额 |
+| `control.uploadChunk` | `{ upload, index, data /* base64url */ }` | 先过电脑端控制授权（未开控制回 `DESKTOP_CONTROL_NOT_GRANTED`）；返回 `{ received, paceMs }`；核对调用方 `deviceId`、顺序递增块号与精确字节数，链路降级超限时立即中止并删 `.part-*` |
+| `control.uploadDone` | `{ upload }` | 先过电脑端控制授权（未开控制回 `DESKTOP_CONTROL_NOT_GRANTED`）；原子重命名为电脑端重新生成的随机文件名，返回 `{ attachment: { id, name, bytes, kind }, item: { id, name, size } }` |
+| `control.uploadCancel` | `{ upload }` | 先过电脑端控制授权（未开控制回 `DESKTOP_CONTROL_NOT_GRANTED`）；核对归属后关闭句柄并删除 `.part-*`，返回 `{ cancelled: true }` |
+
+### 电脑端临时目录、命名、配额与清理
+
+- **位置**：插件数据目录下的 `session-attachments/`（`<家目录>/plugins-v3/data/@fuyu/mobile-bridge/session-attachments/`），按会话分目录：`s-<SHA-256("session-attachments|" + provider + "\0" + sessionId) 前 32 位十六进制>/`。
+- **文件名重生成**：手机发来的 `name` 当作不可信输入，仅剥离路径段、剔除控制字符/非法字符与 Windows 保留名后截断到 120 字符作展示用；落盘文件名由电脑端重新生成 `<YYYYMMDD-HHMMSS>-<16位随机十六进制><安全扩展名>`（仅放行白名单内的图片、PDF 与常见纯文本/数据扩展名，无扩展名时才按安全 MIME 映射，其余扩展名如 `.exe`、`.bat`、`.ps1`、`.lnk`、`.sh`、`.svg`、`.html` 等一律改落盘为 `.bin`），并经 `resolve` 二次确认严格落在 `session-attachments/` 内。
+- **大小与数量上限**：
+  - 单文件上限：局域网 / Tailscale 直连 **20 MiB**，中继 **5 MiB**（超限回 `TOO_LARGE`）；
+  - 单条消息最多 **5 个**附件（超限回 `BAD_PARAMS`）；
+  - 单会话临时目录上限 **50 MiB** / **50 个文件**，全电脑所有会话临时附件总上限 **200 MiB** / **200 个文件**（0 字节文件同样计入，超限时先自动淘汰 5 分钟活跃宽限期以外的最旧文件，仍不够回 `QUOTA_EXCEEDED`）。
+- **清理周期**：附件保留 **24 小时**，手机桥每 **15 分钟**自动清理过期文件与空会话目录；未完成的分块上传超过 **60 秒**无活跃自动中止删 `.part-*`，启动与停机时一并清理残留 `.part-*`。
+
+### `control.sendPrompt` 附件引用与代理通道
+
+- `control.sendPrompt` 新增可选字段 `attachments?: { id: string; name?: string }[]`（最多 5 项）。带有非空 `attachments` 时允许 `text` 为空字符串；不带 `attachments` 时 `text` 仍须非空。
+- 手机只能传服务端签发的不透明 `id`（绝不接受手机传入的电脑端路径）。手机桥核对每个 `id` 均属于当前 `deviceId` 且与目标 `(provider, sessionId)` 一致、且对应文件仍在受管目录内（否则回 `ATTACHMENT_NOT_FOUND` 或 `ATTACHMENT_EXPIRED`）。
+- **各代理通道实测结论**：当前电脑端 `agents.control/v1` 的全部 L1（`tmux`、`wezterm`、`vscode`、`claude-cli`、`codex-cli`、`agy-cli`）与 L2（`claude-desktop`、`antigravity-desktop`、`terminal`）通道均只接受纯文本 `text`，不直接接收结构化图片参数。因此手机桥在核对归属后，将电脑端绝对路径按一行一个附加到 prompt 末尾（有文字时以空行分隔，无文字时仅路径行），由各代理按路径读取图片或文件内容；拼接后总字节数仍受 32 KiB 限制。
+- **图片压缩与 HEIC**：手机端相册/拍照经 `expo-image-picker` 的 `Compatible` 模式自动将 HEIC 转为 JPEG 并以 `quality: 0.8` 压缩去 EXIF；手机端当前未安装 `expo-image-manipulator` 原生模块，像素级缩放到长边 ≤ 2048 的钩子已预留（`preparePickedAttachment`），待后续重编原生包安装缩图模块后接入。
+
+## 谁能发指令、停下一轮（E113.19.16）
+
+`agents.control/v1` 是公开服务，发指令等于替用户在终端里打字、让代理改仓库，所以 `controlHost` 按调用方插件把关（宿主填的 `caller`，不看请求字段），规则在 `host/desktopControlGate.mjs`，L1、L2 一样：
+
+- **放行**：手机远控 `@fuyu/mobile-bridge` 的宿主部分（来源是市场、开发或内置，不在受限宿主里）；声明了 `computer:control` 又在电脑上拿到「能控制电脑」授权（`systemControl.grantStatus` 的 `computer`）的插件宿主部分。
+- **别的调用方**（没授权的插件、手动安装的受限插件、窗口部分、浮屿自己的窗口、没有调用方）：`sendPrompt` 回 `accepted: false`、`DESKTOP_CONTROL_NOT_GRANTED`，`interrupt` 回 `stopped: false` 和同一个码，都不调 Rust 的 `sendL1` / `sendDesktop` / `interrupt`，也不碰第三方适配器；`capabilities` 照常探测，但回 L3、`canSendPrompt: false`、不报 `canInterrupt` 和 `channel`。`listAdapters` 只读，不把关。
+- **接缝上的适配器**（`agents.controls/v1`）：只有登记它的插件（接缝条目的 `plugin`）同样放行时才参与匹配，所以没授权的插件登记 `provider: "*"` 也拿不到发给别的会话的提示词。旧入口 `agents.controls` 登记的算在宿主 `agents` 名下，不参与匹配。
+- **剪贴板写操作沿用同一把关思路**（`clipboard/v1` 的 `copyImage` / `setFavorite` / `remove`，E113.19.35，规则在 `src/desktop/ui/features/clipboard/host/writeGate.mjs`）：仅放行内置插件、市场/开发/内置来源的 `@fuyu/mobile-bridge` 宿主，或声明 `computer:control` 且已获授权的第三方插件宿主；受限宿主、窗口调用和未授权调用方一律拒（未声明回 `permission-undeclared`，其余回 `forbidden`，不调 Rust）。
+- 岛自己的界面不经过这个服务，不受影响。
+
+## 回复 Claude 桌面版的会话（L2，E113.19.15）
+
+Claude 桌面版 Code 页里的会话没有终端可注入（L1 不给），由内置 agent-status 的 L2 适配器 `fuyu.claude-desktop` 接手，只在 macOS 上有。
+
+- **能力**：电脑能把这条会话对上桌面版的记录（`claude-code-sessions/…/local_<id>.json`，按钩子 id 找 `cliSessionId`）时，`agents.control.probe` 多给 `desktopApp: "claude"`，`control.capabilities` 回 `controlTier: "L2"`、`canSendPrompt: true`、`bringsToFront: true`、`adapterId: "fuyu.claude-desktop"`，不给强度、模型和权限模式；屏幕锁着时 `needsUnlock: true`。
+- **「允许远程控制桌面」**：2026-12-17 起默认开（用户定，原来默认关，要用户亲手打开）。老用户：手机桥 `config.json` 多了可选字段 `configVersion`，有配置文件的老用户保留已存的值（缺这一项的按旧默认关），没有配置文件（装了没点过设置）的更新后是开。手机桥的 `allowDesktopControl` 关着时（用户关掉，或老配置里本来就是关），`control.capabilities` 把带 `bringsToFront` 的结果改成 `canSendPrompt: false` 加 `needsDesktopControl: true`，手机在输入框处写明去哪里打开；`control.sendPrompt` 的 `allowForegroundFallback` 照旧只有这个开关开着才传到电脑。
+- **只认两种调用方**：和所有会话一样，见上一节「谁能发指令、停下一轮」。手机远控的「允许远程控制桌面」开关仍由手机桥把关：关着时它不传 `allowForegroundFallback`。
+- **手机要显式同意拉前台**：手机看到 `bringsToFront` 时，在输入框上方写「发出后会把电脑上的 Claude 窗口拉到前台」，发消息时带 `allowForegroundFallback: true`；没带的老版 App（看不到这句提示）在「允许远程控制桌面」开着时由手机桥替它补上：桥先查一次 `capabilities`，是 `bringsToFront` 的会话就传 `allowForegroundFallback: true`，因为这个开关本身就是用户的同意；开关关着时谁都不传。电脑这边收到不带的请求，适配器回 `FOREGROUND_NOT_ALLOWED`，一个键都不按。
+- **电脑上怎么送**（`agents.control.sendDesktop`，Rust 在 `src/desktop/tauri/src/agent_status/claude_desktop_send.rs`，判断都在内核 `agent_status/control/claude_desktop.rs`）：
+  1. 屏幕锁着回 `SCREEN_LOCKED`；会话正在跑或在等你（`running` / `waiting`）回 `SESSION_BUSY`；没有会话记录回 `NO_TRANSCRIPT`；没有辅助功能权限回 `NO_ACCESSIBILITY`；桌面版没开回 `APP_NOT_RUNNING`。
+  2. 把 Claude 调到前台，再发 `claude://claude.ai/epitaxy/local_<id>` 切到这条会话。
+  3. 用辅助功能核对：前台是 Claude（`com.anthropic.claudefordesktop`）、焦点是 Code 输入框（`AXTextArea`，DOM class 含 `ProseMirror`）、这个网页的标题是「<会话标题> - Claude Code」（标题被截短时按前缀比）。4 秒内对不上，按情况回 `NOT_FRONT`、`NOT_IN_INPUT`、`WRONG_SESSION`；焦点不在输入框时，窗口里只有一个输入框才替它聚焦一次，分屏有两个就不猜。输入框里已有草稿回 `INPUT_NOT_EMPTY`，不和用户的草稿混在一起。
+  4. 粘贴前再次查锁屏（已锁直接回 `SCREEN_LOCKED`，不碰剪贴板也不粘贴）；随后存下剪贴板的全部内容（每一项的每种类型），写入要发的文字（带 `org.nspasteboard.TransientType`，浮屿自己的剪贴板历史这几秒也不记），按 ⌘V；1.5 秒内轮询核对输入框出现这段文字且期间未锁屏（锁屏回 `SCREEN_LOCKED`，未落入回 `PASTE_FAILED`）。
+  5. 回车前再查锁屏（已锁回 `SCREEN_LOCKED`）并核对前台、焦点、标题和输入框里的文字（不对回 `FOCUS_LOST`），任一未过均还原未被他人改动的剪贴板且不按回车；全部通过再按回车并还原未被改动的剪贴板。
+  6. 回车后 12 秒内在这条会话的记录里看到一条用户消息含这段文字（空白归一后比前 120 个字），才回 `accepted: true`、`mode: "claude-desktop"`；看不到回 `DELIVERY_FAILED`。
+- **手机上的错误文案**：手机把上面的错误码翻成中英文（`src/mobile/src/ui/session/desktopReply.ts`），排队里那条显示「没发出去 · <原因>」；不认识的码照旧显示电脑给的 `message`。
+- **还没做**：Windows（UI Automation 找输入框）没做，那边 `sendDesktop` 回 `UNSUPPORTED`、`probe` 不给 `desktopApp`；Antigravity、WorkBuddy、Cursor 等其他桌面 App 往后排。
+
+## 回复普通终端里的会话（L2，E113.19.28）
+
+Claude Code、Codex、Antigravity CLI（`agy`）、opencode 等命令行代理**正在跑**，且跑在系统「终端」（Terminal）、iTerm2 或 Ghostty 里、没有 L1 静默通道（不在 tmux / WezTerm / VS Code 里）时，由内置 agent-status 的 L2 适配器 `fuyu.terminal` 接手，只在 macOS 上有。
+
+- **支持的终端**：系统「终端」（`Terminal.app`）、iTerm2、Ghostty（三者均可通过 AppleScript 按 tty 切换标签并读取最前窗口当前选中标签/终端的 tty：Terminal 读 `tty of selected tab of front window`，iTerm2 读 `tty of current session of current window`，Ghostty 读 `tty of focused terminal of selected tab of front window`）。其他终端不支持。
+- **能力**：会话在本机（非远程）、进程链非空（正在跑）、没有 L1 通道、宿主程序为上述三种终端之一且拿得到合法 `/dev/tty…` 时，`agents.control.probe` 在没有命中 Claude 桌面版的前提下给 `desktopApp: "terminal"`；`fuyu.terminal`（`provider: "*"`）匹配后回 `controlTier: "L2"`、`canSendPrompt: true`、`bringsToFront: true`、`adapterId: "fuyu.terminal"`，屏幕锁着时 `needsUnlock: true`。同样受「允许远程控制桌面」开关、调用方权限把关与 `allowForegroundFallback: true` 约束；没带 `allowForegroundFallback: true` 时回 `FOREGROUND_NOT_ALLOWED`，一个键都不按。
+- **安全与控制字符**：L1 终端注入通道（`tmux`、`wezterm`、`vscode`）与 L2 终端通道共用同一套文字校验（`validate_terminal_text`）：除 `\n`、`\t` 外，消息里出现任何控制字符（包括 ESC `\x1b`、括号粘贴结束序列 `\x1b[201~` / `\u{009b}201~`、`\r`、`\x03`、`\x04`、`DEL`、C1 控制字符等）或纯空白一律拒绝，回 `BAD_TEXT`，避免终端把它们当按键或转义序列执行；正常多行文字、中文与表情均放行。
+- **电脑上怎么送**（`agents.control.sendTerminal`，Rust 在 `src/desktop/tauri/src/agent_status/terminal_send.rs`，与 `claude_desktop_send.rs` 共用同一个发送互斥；纯判断在内核 `agent_status/control/terminal_session.rs`）：
+  1. 屏幕锁着回 `SCREEN_LOCKED`；消息含禁用控制字符回 `BAD_TEXT`；会话不在受支持的本机终端里回 `NO_DESKTOP_SESSION`；会话正在跑或在等你（`running` / `waiting` 且未关闭）回 `SESSION_BUSY`；没有完整会话记录游标回 `NO_TRANSCRIPT`；没有辅助功能或发按键权限回 `NO_ACCESSIBILITY`；对应终端未运行回 `APP_NOT_RUNNING`。
+  2. 激活对应终端并调用 `terminal_tabs::select` 切到该会话的 tty 标签，4 秒内轮询核对：前台应用必须是目标终端，且最前窗口当前选中标签/终端的 tty 必须与会话 tty 一致；4 秒内对不上分别回 `NOT_FRONT` 或 `WRONG_SESSION`，不打字。
+  3. 粘贴前再次查锁屏（已锁直接回 `SCREEN_LOCKED`，不碰剪贴板也不粘贴）；随后暂停剪贴板历史捕获，存下剪贴板全部内容，写入带 `org.nspasteboard.TransientType` 的临时文字后按 ⌘V；稍等后回车前再查锁屏（已锁回 `SCREEN_LOCKED`）并核对前台与选中 tty（不对回 `FOCUS_LOST`），任一未过均还原未被他人改动的剪贴板且**不按回车**；全部通过再按回车并还原未被改动的剪贴板。
+  4. 回车后 12 秒内按对应 `provider` 从会话记录核对是否出现含这段文字的用户消息（与 Claude 桌面版共用游标与匹配逻辑），看到才回 `accepted: true`、`mode: "terminal"`，否则回 `DELIVERY_FAILED`。
+- **限制**：
+  - **看不到草稿**：普通终端不暴露输入行草稿，无法像 Claude 桌面版那样检查 `INPUT_NOT_EMPTY`；若用户在终端输入行里留着未发出的字，粘贴的内容会接在后面。
+  - **仅 macOS**：Windows 上 `sendTerminal` 回 `UNSUPPORTED`，`probe` 不给终端 `desktopApp`。
+
+## 回复 Antigravity 桌面版的会话（L2，E113.19.28）
+
+Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.antigravity`，`antigravity_focus::Product::Desktop`）的会话属于 GUI 会话（L1 不给；Antigravity CLI 关闭后走 L1 `agy-cli`，运行在受支持终端里时走 L2 `fuyu.terminal`），由内置 agent-status 的 L2 适配器 `fuyu.antigravity-desktop` 接手，只在 macOS 上有。Antigravity IDE（`Product::Ide`）界面属 VS Code 类编辑器，暂不接入。
+
+- **能力**：会话在本机（非远程）、`provider` 为 `antigravity` 且 `antigravity_focus::session_product` 判定为 `Desktop` 时，`agents.control.probe` 在未命中 Claude 桌面版的前提下给 `desktopApp: "antigravity"`；`fuyu.antigravity-desktop` 匹配后回 `controlTier: "L2"`、`canSendPrompt: true`、`bringsToFront: true`、`adapterId: "fuyu.antigravity-desktop"`，屏幕锁着时 `needsUnlock: true`。同样受「允许远程控制桌面」开关、调用方权限把关与 `allowForegroundFallback: true` 约束；没带 `allowForegroundFallback: true` 时回 `FOREGROUND_NOT_ALLOWED`，一个键都不按。
+- **电脑上怎么送**（`agents.control.sendAntigravity`，Rust 在 `src/desktop/tauri/src/agent_status/antigravity_desktop_send.rs`，与 `claude_desktop_send.rs` / `terminal_send.rs` 共用同一个发送互斥；纯判断在内核 `agent_status/control/antigravity_desktop.rs`，Mac 无障碍读取在 `agent_status/control/antigravity_desktop_ax.rs`）：
+  1. 屏幕锁着回 `SCREEN_LOCKED`；非本机 Antigravity 桌面版会话回 `NO_DESKTOP_SESSION`；会话正在跑或在等你（`running` / `waiting` 且未关闭）回 `SESSION_BUSY`；没有完整会话记录游标回 `NO_TRANSCRIPT`；没有辅助功能或发按键权限回 `NO_ACCESSIBILITY`；Antigravity 桌面版未运行回 `APP_NOT_RUNNING`。
+  2. 把 Antigravity 调到前台，并复用 `antigravity_focus::select_session` 经无障碍树按 `/c/<会话 id>` 切到目标对话（找不到对应窗口或侧栏链接时回 `WRONG_SESSION`）。
+  3. 4 秒内用辅助功能（`AXManualAccessibility`）核对：前台是 Antigravity（`com.google.antigravity`）、焦点是消息输入框（`AXTextArea` 且 `AXDescription` 为 `Message input`）、焦点向上找到的 `AXWebArea` 的 `AXURL` 经 `antigravity_focus::conversation_url_matches` 对得上这条会话 id。4 秒内对不上分别回 `NOT_FRONT`、`NOT_IN_INPUT`、`WRONG_SESSION`；焦点不在输入框时，窗口里只有一个输入框才替它聚焦一次。输入框里已有草稿回 `INPUT_NOT_EMPTY`，不打字。
+  4. 粘贴前再次查锁屏（已锁直接回 `SCREEN_LOCKED`，不碰剪贴板也不粘贴）；随后暂停剪贴板历史捕获，存下剪贴板全部内容，写入带 `org.nspasteboard.TransientType` 的临时文字后按 ⌘V；1.5 秒内轮询核对输入框已落入这段文字且期间未锁屏（锁屏回 `SCREEN_LOCKED`，未落入回 `PASTE_FAILED`）。
+  5. 回车前再查锁屏（已锁回 `SCREEN_LOCKED`）并核对前台、输入框、URL 与文字（不对回 `FOCUS_LOST`），任一未过均还原未被他人改动的剪贴板且不按回车；全部通过再按回车并还原未被改动的剪贴板。
+  6. 回车后 12 秒内从该会话记录核对是否出现含这段文字的用户消息（与 Claude 桌面版共用游标与匹配逻辑），看到才回 `accepted: true`、`mode: "antigravity-desktop"`，否则回 `DELIVERY_FAILED`。
+- **限制**：
+  - **仅 macOS 桌面版**：Windows 上 `sendAntigravity` 回 `UNSUPPORTED`，`probe` 不给 `desktopApp: "antigravity"`；Antigravity IDE（`Product::Ide`）暂不支持。
 
 ## 停下这一轮：`control.interrupt`
 
 参数 `{ provider, sessionId }`，返回 `{ stopped, mode?, errorCode?, message? }`。只停当前这一轮，不关会话：
 
-- 手机经 `claude-cli` / `codex-cli` 通道起的那次运行（电脑记着它起的子进程）：结束这个进程（Windows 上连子进程一起），`mode` 是 `cli`。
+- 手机经 `claude-cli` / `codex-cli` / `agy-cli` 通道起的那次运行（电脑记着它起的子进程）：结束这个进程（Windows 上连子进程一起），`mode` 是 `cli`。
 - 在 tmux / WezTerm 里正在跑的会话：往那个窗格发一个 Esc，`mode` 是 `tmux` / `wezterm`。
 - 会话没在跑回 `NOT_RUNNING`，没有能停的通道回 `NO_INTERRUPT_CHANNEL`，发不出去回 `DELIVERY_FAILED`。
 
@@ -189,8 +335,8 @@ interface TranscriptStreamEvent {
 - `approvals/v1` 的 `ApprovalGrantLevel` 保留原有两档含义不变，新增第三档 `"allow-session-and-deny"`：
   - `"deny-only"`：只允许 `"deny"`；
   - `"allow-and-deny"`：只允许 `"allow"` 与 `"deny"`，调用 `"allowSession"` 回 `not-permitted`（手机桥映射为 `NOT_PERMITTED`）并记入审计；**存量已授过权的用户停留在原档位，不会自动多出按会话放行能力**；
-  - `"allow-session-and-deny"`：由用户在电脑「插件详情 › 概览」明确切换到这一档后，才允许调用 `"allowSession"`。
-- 手机桥在 `approvals.list` 返回与 `approvals.arrived` 推送前读取 `approvals.permission()`：当 `decideGrant !== "allow-session-and-deny"`（包括连着没有该能力的老版浮屿，或用户尚未打开第三档）时，手机桥剥离 `sessionAllow`，手机界面不显示该选项。
+  - `"allow-session-and-deny"`：由用户在电脑「插件详情 › 概览」明确切换到这一档后，才允许调用 `"allowSession"`；2026-12-17 起用户定，装完后的「允许」框里「手机可以批准 AI 代理的操作」默认勾选（对应这一档，只对 `@fuyu/mobile-bridge` 且来源是市场、开发或内置的插件列出，可取消勾选），用户点「允许选中的 N 项」即授予，原来审批不在安装弹窗里、要在详情里手动选；设置页的批量「一键允许全部」不带审批。存量已授过权的用户仍停在原档位，不自动升级。
+- 手机桥在 `approvals.list` 返回与 `approvals.arrived` 推送前读取 `approvals.permission()`：当 `decideGrant !== "allow-session-and-deny"`（包括连着没有该能力的老版浮屿，或用户尚未授予第三档，包括没点「允许」框的新装用户）时，手机桥剥离 `sessionAllow`，手机界面不显示该选项。
 - 电脑端审计记录（`PluginApprovalAuditEntry`）写明 `decision: "allowSession"` 与放行范围（`scope`；精确命令和手机传来但对不上的范围超过 32 个字时，只留开头加一段哈希，不把整条命令记下来）。
 
 ### 手机界面的确认约定
@@ -223,6 +369,155 @@ interface TranscriptStreamEvent {
 | **Cursor**（`cursor`） | **不支持，不给** | 无 `PermissionRequest`，`canDecide` 恒为 `false` | 钩子放行后仍需在 Cursor 窗口确认，不支持手机远程批准 | 不适用 | 官方文档 <https://cursor.com/docs/hooks>；本机 `src/desktop/tauri/crates/fuyu-kernel/src/agent_approval/decision.rs`（`can_approve_provider`）、`host.rs` |
 | **Antigravity**（`antigravity`） | **不支持，不给** | 原生仅 `PreToolUse`；由 `@fuyu/antigravity-approval` 经 `approvals/v1` `submit` 逐条提交单次请求 | `submit` 仅返回单次 `"allow"` \| `"deny"` \| `"ask"`，原生钩子无会话级规则回包 | 不适用（不替代理自己记状态放行） | 官方文档 <https://antigravity.google/docs/hooks/>；本机 `src/desktop/tauri/crates/fuyu-kernel/src/agent_approval/submit.rs`、`plugins/v3/official/antigravity-approval/src/host.ts` |
 | **Kimi Code / Grok CLI / 其他仅状态代理**（`kimiCode`、`grok` 等） | **不支持，不给** | 未接入审批队列（`PermissionRequest` 为只读通知或无此事件，`PreToolUse` 不能代批） | 不进入 `approvals/v1` | 不适用 | 本仓 `docs/research/agent/agent-harnesses.md`、`src/desktop/tauri/crates/fuyu-kernel/src/agent_approval/decision.rs` |
+
+## 手机上直接回答 AI 提问：`approvals.list` / `approvals.decide`（E113.19.26）
+
+已归一的 AI 提问（目前为 Claude Code、OpenCode、MiMo、ZCode 四家经 `AskUserQuestion` / 问题钩子上报的 `kind: "question"` 请求）由电脑端附上可选字段 `questions`，并置 `canDecide: true`；没有归一的代理或结构不完整时，不附带 `questions` 且 `canDecide: false`，手机退回「这类提问请在电脑上回答」。
+
+### 待审项字段：`ApprovalItem.questions?`
+
+每题：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `question` | string | 问题正文（同一条请求内不重复，最长 4000 字符） |
+| `header?` | string | 可选短标题（最长 200 字符） |
+| `multiSelect` | boolean | 是否多选；多选答案按选项顺序用 `", "` 拼成一条字符串 |
+| `allowCustom` | boolean | 是否允许自定义输入一句；OpenCode / MiMo 显式传 `custom: false` 时为 `false`，否则为 `true` |
+| `options` | `{ label: string; description?: string }[]` | 候选项列表（最多 32 项）；`allowCustom: false` 时至少有一项 |
+
+### 提交回答：`approvals.decide`
+
+- 参数：`{ id, decision: "answer", answers: Record<string, string> }`（不得同时传 `message` 或 `sessionAllowId`）。
+- 电脑端校验：`answers` 必须覆盖每一题的 `question`、不得含多余键或空值；`allowCustom: false` 的题目只接受选项标签（多选时为合法标签按 `", "` 拼接），`allowCustom: true` 的自定义文本滤除控制字符并限制 2000 字符内。
+- 回写路径：直接走电脑端内核已有的 `Queue::decide` + `question_reply`，与在桌面岛上点选或输入完全同一条路径（Claude Code / ZCode 回 `PreToolUse` `updatedInput.answers`，OpenCode / MiMo 回 `{ answers: string[][] }`）。
+- 授权、安全与兼容：
+  - 回答与「允许」同级：须插件已获 `"allow-and-deny"` 或 `"allow-session-and-deny"` 授权，`"deny-only"` 与未授权返回 `not-permitted` / `permission-denied` 并记审计；受同一套 10 秒 5 次限速约束；岛关闭时已报到且获授权的插件同样接住提问。
+  - 手机端回答走「批准前验证」（面容 / 指纹），沿用「看全问题与选项再答」、800 ms 防误触；标题、问题、选项与说明作为不可信内容全部经不可见字符显式标记处理。
+  - 老版电脑不下发 `questions` 且 `canDecide: false`，新版手机自动退回「请在电脑上回答」；老版手机忽略 `questions`，照常显示「请在电脑上回答」。
+
+## 输入栏快捷回复与斜杠命令：`control.slashCommands`（E113.19.31）
+
+手机在可回复的会话输入栏上方展示单行横滑快捷回复条，并在输入框开头输入 `/` 时弹出该会话可用的斜杠命令清单（仅在电脑端有数据时显示）。
+
+### 手机端快捷回复本机存储
+
+- 快捷回复存在 App 文档目录 `Paths.document/fuyu-quick-replies-v1.json`（Web 端用 `localStorage` 键 `fuyu.quickReplies.v1`），不走网络也不依赖电脑端；重装前不丢失。
+- 未自定义前按界面语言提供默认项（中文：`继续`、`重试`、`解释一下你的思路`、`先停下等我确认`；英文：`Continue`、`Retry`、`Explain your reasoning`、`Pause and wait for my confirmation`）；用户可在「设置 → 快捷回复」或输入栏快捷条末尾入口增、删、改、排序或恢复默认。
+- 演示模式下的修改仅留内存，退出演示后自动恢复用户原有列表，不污染真实数据。
+
+### 斜杠命令清单：`control.slashCommands`（可选）
+
+- **能力判断与兼容**：新版手机桥在 `desktop.about.methods` 中列出 `control.slashCommands`。老版电脑没有该方法时，手机不调用、输入 `/` 不弹清单；新版手机桥连着老版浮屿（桌面 `agents.control/v1` 尚无 `slashCommands` 方法）时自动回退为空清单；老版手机 App 不调用该方法，双方完全兼容。
+- **参数与校验**：`{ provider, sessionId }`（只接受合法会话标识，手机传入的额外字段如 `cwd` / 路径一律忽略或拒绝，由电脑端通过已核验会话的 `agents.control.probe` 获取本机工作目录）。
+- **返回**：`{ provider, sessionId, commands: AgentSlashCommand[] }`，每项 `{ name, description, descriptions?: { "zh-CN", en }, source?: "builtin" | "project" | "user" }`。
+- **电脑端来源与安全边界**（`src/desktop/ui/features/agent-status/host/slashCommands.mjs`）：
+  - 调用方与 `agents.control/v1` 其余控制方法同受 `desktopControlAllowed` 授权把关，窗口调用、受限宿主与未授权插件一律拒绝（`forbidden`）。
+  - 目前仅对 Claude Code（`claudeCode` / `claude`）返回内置常用命令与项目（`<cwd>/.claude/commands`）及用户（`$CLAUDE_CONFIG_DIR/commands` 或 `~/.claude/commands`）自定义 `.md` 命令的名称和 frontmatter `description`；其余代理不扫盘，直接返回空清单。
+  - 自定义命令扫描从会话目录（`cwd`）或用户配置根目录逐级校验到 `commands`（任意一级目录或内部子目录、文件为符号链接一律跳过），`realpath` 校验严格限定在基准目录与 `commands` 根目录内，递归深度上限 2、最多 60 条；每个 `.md` 文件仅读取前 512 字节提取闭合 YAML frontmatter 中的顶层 `description`，没有则留空，**绝不退回读取或回传文件正文首行**。
+
+## AI 用量与额度：`agents.usage` 与 `agents.quotaAlert`（E113.19.30）
+
+手机桥新增可选只读方法 `agents.usage` 及可选事件 `agents.usageChanged`、`agents.quotaAlert`，将电脑端现有 `agents/v1` 的用量与额度数据透传给手机，供电脑页「AI 额度」卡片、会话页头部提醒及后续推送分类（E113.19.23）使用。数字一律来自电脑端，手机不自己估算。
+
+### 读取各代理额度：`agents.usage`（可选）
+
+- **能力判断与兼容**：新版手机桥在 `desktop.about.methods` 中列出 `agents.usage`。老版电脑没有该方法时，手机不调用、电脑页不显示「AI 额度」卡片、会话页不显示额度提示；新版手机桥连着缺少 `agents.usage` 的老版浮屿时自动回退为空清单；老版手机 App 不调用该方法并忽略新事件，双方完全兼容。
+- **参数**：无参或可选 `{ refresh?: boolean }`（`refresh: true` 时透传给电脑端 `agents/v1.usage({ refresh: true })` 触发真实刷新；老版电脑端拒绝参数时手机端自动回退为无参重试）。
+- **返回**：`{ agents: PhoneAgentUsage[], readAt: number, prefs?: { warnPercent: number, show: "used" | "remaining", hidden?: string[], codexOfficialUsage?: boolean } }`。每项 `PhoneAgentUsage`：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `provider` | string | 代理标识（`claude` 归一为 `claudeCode`，`kimi` 归一为 `kimiCode`，`codex`、`antigravity`、`cursor`、`glm`、`workbuddy`、`dsh`、`openrouter`、`newapi`、`sub2api` 与接缝 `extra` 保留合法标识） |
+| `updatedAt` | number \| null | 电脑端最近采集时间（毫秒时间戳） |
+| `fiveHour` | `{ name, used, resetsAt } \| null` | 短周期窗口已用比例（0–100）与刷新时间（毫秒时间戳或 `null`；如 `gemini5h`、`day`）；跨过 `resetsAt` 的过期窗口自动过滤 |
+| `sevenDay` | `{ name, used, resetsAt } \| null` | 每周窗口已用比例（0–100）与刷新时间（如 `gemini7d`）；同样过滤过期窗口 |
+| `models?` | `{ name, used, resetsAt }[]` | 可选，按模型分池或计费周期窗口列表（如 `month`、`3p5h`、`3p7d`、`cursorAuto`、`cursorApi`、`mcpMonth`），无数据时省略 |
+| `balance?` | `{ available?, wallets?, credits? }` | 可选，余额/积分型来源（E113.19.39）：`available?: boolean`、`wallets?: { currency, total, toppedUp?, granted? }[]`、`credits?: { today, sevenDay, total, totalTokens, sessions }`；无有效余额或积分时省略 |
+| `plan?` | string | 可选，套餐名称（如 `Max` / `Plus` / `Pro` / WorkBuddy `free` 等），无值时省略 |
+| `stale?` | boolean | 可选，距 `updatedAt` 超过 15 分钟时为 `true`，否则省略 |
+| `staleReason?` | string | 可选，仅在 `stale` 为 `true` 时附带原因码（`codexLocalOnly` / `codex` / `hud` / `statusline`），让手机端给出针对性指引 |
+| `error?` | string | 可选，可操作的读取错误码（如 `tokenExpired`、`loginRequired`、`rateLimited`、`network`），未安装/未配置类错误（`noCredentials`、`noSessions`、`customEndpoint`）不下发 |
+
+- **无空壳原则**：过滤过期窗口后，既无 `fiveHour`、又无 `sevenDay`、又无 `models`、又无有效 `balance`、又无可操作 `error` 的代理直接省略，不下发空壳。
+- **电脑端覆盖范围**：直接读取桌面 `agents/v1.usage(params?)`，涵盖 Claude Code、Codex（遵循桌面 `codexOfficialUsage` 合并本地与 OAuth 用量）、Antigravity、Cursor、GLM、Kimi、WorkBuddy、DeepSeek Harness、OpenRouter、New API、Sub2API 以及通过 `agents.sources/v1` 注册的插件来源；支持 `{ refresh: true }` 强制刷新，并下发电脑端预警阈值、已用/剩余显示口径与桌面隐藏代理偏好。
+
+### 变化通知与额度提醒事件：`agents.usageChanged`、`agents.quotaAlert`（可选）
+
+- **监控策略**：手机桥仅在有手机在线连接或存在内部告警订阅者（供 E113.19.23 推送分类接入 `runtime.onQuotaAlert`）时，结合 `agents.changed`（最短 30 秒节流）与 60 秒轮询拉取 `agents/v1.usage()`；无连接且无订阅者时停止定时器。
+- **`agents.usageChanged`**：`{ readAt: number }`，当轮询检测到任意代理的用量窗口变化时推送，手机端自动刷新电脑页与会话页。
+- **`agents.quotaAlert`**：`{ provider, level: "low" | "exhausted", window: "fiveHour" | "sevenDay" | "model", windowName?, used, resetsAt, at }`：
+  - 达到或超过 **80%** 发一次 `"low"`，达到 **100%** 发一次 `"exhausted"`；
+  - 首次启动采集建立基线不重复播报旧状态，同一重置周期内每档最多触发一次；进入下一个重置周期（`resetsAt` 变化超过 60 秒）或回落到 **75%** 以下后重新武装。
+
+### 手机端展示与「因额度用完停下」判断
+
+- **电脑页**：在 `desktop.about.methods` 含 `agents.usage`（或本地存在加密缓存快照）时显示「AI 额度」宽卡（卡片展示精简摘要，下拉刷新会联动强制刷新，离线/冷启动时展示上次加密缓存并标明缓存时间）；点开详情可查看全部窗口、余额明细、WorkBuddy 积分说明、针对性过时指引、真实手动刷新，以及在「显示设置」里按电脑独立勾选与置顶 AI 代理、切换默认/最紧迫排序和已用/剩余口径（持久化在手机本地 `fuyu.usagePrefs.v1`）。
+- **会话页头部**：当前会话代理最紧窗口已用比例达到或超过阈值时，头部右侧显示 44 pt 点按热区的提示胶囊（自动跟随已用/剩余口径），点开查看详情并可直接切换百分比口径。
+- **失败原因与额度用完停下提示**（E113.19.39 升级）：会话为 `failed` 时，手机优先读取电脑端 `AgentSessionEntry.failureReason`：
+  - `"quota"`：明确展示「额度用完，X 点刷新」（无 `resetsAt` 时写「额度用完，等待刷新」；余额类耗尽时写「账户余额已用完」），可点开查看额度详情；
+  - `"rateLimit"`：展示「请求太频繁，X 点后再试 / 暂时停下了」，可查看额度详情；
+  - `"network"`：展示「网络连接中断，这一轮停下了」，提示检查电脑网络后发消息重试；
+  - `"stopped"`：展示「这一轮已手动停止」，提示直接发下一条消息继续；
+  - `"other"`：保持普通失败表现，不误报成额度用完。
+  - 连着没有 `failureReason` 的老版电脑（或该次失败无法判断原因）时，退回 E113.19.30 的判断：仅当电脑端用量显示该代理有未过期且 `used >= 100` 的窗口、余额已耗尽，或末条报错明确命中额度关键词时才提示额度用完，其余保持普通失败表现。
+
+## 推送分类、按会话静音与正在看会话过滤（E113.19.23）
+
+推送在原有「要审批（`approval`）」之外补齐「等你回复（`attention`，`working -> yourTurn`）」「任务完成（`done`，`working -> done`）」「出错中断（`error`，进入 `failed` 或电脑端 `Runtime.onQuotaAlert` 触发的 `exhausted` 额度用完事件）」共四类，全部沿用同一套端到端加密（`sealPush`）与盲服务器固定文案（`fuyu.push.title` / `fuyu.push.body`），服务器和推送通道看不到会话标题、代理名、正文或真实会话标识。
+
+### 事实来源与同步：`push.register` / `push.setPrefs`
+
+- **唯一事实来源在手机**：每台电脑的四类开关与已静音会话名单持久化在手机本机 `fuyu.push.v1`（按 `desktopId` 分组；2026-12-17 起新装（含从没存过这条记录的老用户）的总开关和保持连接默认开，登记要等用户点过说明卡，数据多可选字段 `version`，详见 [mobile-push.md](mobile-push.md)；四类默认全开，可按电脑分别关闭；每台电脑最多 200 条静音会话）。电脑端只按调用方 `deviceId` 缓存该手机下发的副本在 `devices.json` 对应设备的 `push` 字段内；手机取消推送登记（`push.unregister`）、解除配对（`device.unpair`）或在电脑端吊销（`revoke`）时，电脑端整条删除该设备的 `push` 记录，换手机或重装后无残留。
+- **`push.register`**：在原有 `{ platform, token, environment?, language?, kinds? }` 之外新增可选字段：
+  - `kinds?`：支持 `["approval", "attention", "done", "error"]`（省略时默认全四类）；
+  - `mutedSessions?`：`{ provider: string; sessionId: string }[]`（最多 200 项，校验合法字符集与长度、拒绝路径穿越与控制字符并去重；静音仅抑制 `attention` / `done` / `error` 三类，始终放行会卡住代理的 `approval` 推送，除非用户显式关闭该电脑的「等你批准」总开关）；
+  - `prefsVersion?`：新版手机传 `2`，用于区分「用户显式关掉 `attention`」与「老版手机不认识 `attention`」。
+- **`push.setPrefs`（可选轻量更新）**：参数 `{ kinds?, mutedSessions?, prefsVersion? }`（至少给一项，只修改当前加密信道所属 `deviceId` 自己的记录，不访问外部推送网关、不重签 grant），用于在会话页切换静音或恢复静音时即时同步给电脑端。
+- **零空转额度监听**：手机桥仅在至少有一台已注册推送且开启 `error` 分类的手机时订阅 `Runtime.onQuotaAlert`（仅对 `level: "exhausted"` 推送 E113.19.30 文案的加密通知，80% `low` 不触发中断推送）；无此类设备时自动取消订阅。
+
+### 正在看的会话不重复提醒：`push.presence`
+
+- 参数：`{ foreground: boolean, viewing?: { provider: string; sessionId: string } | null }`。
+- `foreground: false`（切后台）时电脑端自动清除该连接的 `viewing`；`foreground: true` 且带具体 `viewing`（正在会话页看某条会话）时，电脑端仅抑制该会话本身（`claude` / `claudeCode` 等别名归一匹配）的锁屏提醒，其余会话仍可正常推送，同时手机前台通知策略仅对非当前会话放行顶部横幅、对当前会话保持静默并自动清理该会话旧通知；`foreground: true` 且不带 `viewing`（或 `viewing: null`，例如首页、审批页或老版手机）时保持原有全局前台抑制。
+
+### 状态合并与防连响
+
+- 同一条会话的状态推送（`attention` / `done` / `error`）先进入 **1.5 秒**发送前合并窗口，短时间内连续变化只保留最新状态发出；若窗口内会话恢复 `working` 或新到同会话审批，直接取消该条待发缓冲。
+- 每条会话在电脑端内存中分配不透明随机 `collapseId`（绝不含明文 `provider` 或 `sessionId`）；同一会话在 **15 秒**冷却期内再次推送时复用该 `collapseId` 并将唤醒类型降为 `"update"`（原地静默替换，不连响）。
+
+### 双向兼容
+
+- **新版手机连老版电脑**：老版 `push.register` 白名单忽略未知分类 `"attention"` 与多余字段 `mutedSessions` / `prefsVersion`；老版 `push.presence` 忽略 `viewing`；老版没有 `push.setPrefs` 时返回 `UNKNOWN_METHOD`，手机静默忽略不报错。
+- **老版手机连新版电脑**：老版手机注册时未传 `prefsVersion: 2` 且开启 `done` 时，电脑端自动将 `attention` 跟随 `done` 推送；老版手机不传 `viewing` 时保持原全前台抑制行为。
+
+## 手机上的「本次编辑」（E113.19.42，取代 E113.19.32 的 `git.status` / `git.diff`）
+
+电脑端不再有 `git.status` / `git.diff`：手机桥 0.35.0 删掉了全部相关代码，`desktop.about.methods` 里没有这两个方法，手机桥里没有任何调用 `git`、启动进程或按会话目录读文件的实现。旧版（0.30.0 到 0.31.1）曾经提供，因可被仓库内容诱导执行命令或越权读文件，0.32.6 起关闭，现在整体删除，理由和复审见 [方案](../mobile-session-changes-redesign.md)。
+
+手机上的「本次编辑」不新增任何电脑端方法，也不新增数据：只把手机已经通过 `transcript.tail` / `transcript.subscribe` 收到的会话块里 `toolUse.edit`（见上文字段表，内核已做密钥打码并把每段文本截到 2 KiB）按文件归并。
+
+- **范围**：只统计手机已加载的那部分对话；清单页写明这一点，并复用会话页「加载更早的」分页取更早的记录，不在后台翻完整条。默认只算上一次用户发言之后的编辑，可切换为整条已加载的对话。入口只在已加载的对话里有编辑时出现，并受手机端单一开关 `SESSION_EDITS_ENABLED` 控制。
+- **归并**：按 `edit.path` 归到文件，失败的工具调用（结果 `isError`）不算；Codex 的 `apply_patch` 一个补丁改多个文件时，内核只给第一个文件的 `path`，手机端按补丁里的文件头（`*** Update File:` / `*** Add File:` / `*** Delete File:` 与 `diff --git`）拆到各自文件名下，`*** Move to:` 记在新路径名下并标「由原路径改名而来」。增减行数从 `oldText` / `newText` 或 `patch` 数出来。
+- **上限**：文件最多 200 个、每个文件最多保留 50 次编辑，超出标「还有更多」；路径只当文字显示：不可见、控制和方向覆盖字符显示成可见转义（如 `\u{200B}`）而不是删掉，归并按原始路径，所以只差一个不可见字符的两个文件不会并成一行；过长的名字中间截断；路径不拿去请求或打开任何东西。每条编辑最多留 400 行、整个清单最多留 20,000 行，超出的只计数；手机端单段文本再按 4096 字符兜底。
+- **截断**：内核截断时在文本末尾追加 `\n...[truncated]`，手机端据此标「内容较长，已截断」，数行数前先去掉这个标记。
+- **不覆盖**：代理用命令行（`sed`、格式化工具、生成代码）间接改的文件不在这里；页面底部写明。
+- **双向兼容**：老版手机 App 连新版电脑时，没有 `git.status` 声明，「改动」入口自然不出现；新版手机 App 连任何版本的电脑都能用，只要电脑发来的会话块带 `edit`，没有时入口不出现。
+
+## 代理运行时防休眠、状态标记与唤醒地址准备（E113.19.33）
+
+电脑端复用 `fuyu-kernel` 的 `system::keep_awake`（C243）实现：仅当代理会话处于活跃态（`running` / `waiting` / `approval`）且满足范围策略（默认「有手机连着时」，可在设置 → AI Agent → 防休眠切换为「只要有代理在跑」），且供电满足电池策略（笔记本用电池时默认不阻止，可在设置里开启「用电池时也保持唤醒」）时阻止系统睡眠（默认允许屏幕熄灭）。全程事件驱动，不新增轮询：代理状态由会话扫描同步，手机连接态复用审批在场登记（`@fuyu/mobile-bridge` 的 `approvals/v1 attend`），电源状态复用 `device_events` / `system_context` 的现有电源读取。浮屿正常退出或进程异常崩溃时，Windows `SetThreadExecutionState` 随线程释放、macOS `IOPMAssertion` 由 `powerd` 随进程回收，不会残留防休眠锁。
+
+### 协议字段与事件
+
+- **握手 `welcome`（可选 `wake`），配对码 `wk` 已停发（2026-12-17 起，安全复审 N-04）**：配对码会被截图和转发，网卡 MAC 可用来长期追踪设备，所以新版手机桥只经加密的 `welcome.wake` 下发，不再写进配对码；手机解码配对码时仍接受老码里的 `wk`。电脑端从非回环、非虚拟局域网 IPv4 网卡提取 `{ mac, broadcast }`（最多 4 项，仅接受合法单播 MAC 与私有网段定向广播 / `255.255.255.255`），供后续原生包接入局域网唤醒（E113.19.29）。手机端将校验通过的条目持久化到 `PairedDesktop.wake`，重连时优先用 `welcome.wake` 覆盖刷新。
+- **`desktop.about.keepAwakeActive?: boolean`**：新版手机桥从 `system-control/v1.keepAwakeStatus()` 读取当前实际防休眠状态并附在 `desktop.about` 中；老版 `keepAwake` 字段继续表示手机桥自己的手动开关。
+- **`desktop.keepAwake`（可选事件）**：载荷 `{ active: boolean, agentActive?: boolean, manualActive?: boolean }`。手机桥订阅 `system-control/v1` 的 `changed` 事件（仅响应 `kind === "keepAwake"`），状态变化时去重推送。手机电脑页在线且 `active === true` 时显示「保持唤醒中」标记；离线时提示「电脑可能睡眠或关机了」并指引去电脑端「设置 › AI Agent › 防休眠」查看。
+
+### 双向兼容
+
+- **新版手机连老版电脑**：老版没有 `wk` / `welcome.wake` 时手机跳过保存；老版没有 `keepAwakeActive` 与 `desktop.keepAwake` 时，手机退回读 `builtin:system` 的 `keepAwake` 或 `desktop.about.keepAwake`，离线提示照常工作。
+- **老版手机连新版电脑**：新版配对码不再带 `wk`，老版手机本来就只在握手 `welcome.wake` 到达后才刷新，没有 `wk` 时照常；老版忽略握手中的 `wake`、`desktop.about.keepAwakeActive` 以及未知事件 `desktop.keepAwake`，一切照常。
 
 ## 类型
 

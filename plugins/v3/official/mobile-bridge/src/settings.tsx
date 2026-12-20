@@ -21,6 +21,7 @@ const INITIAL: BridgeState = {
   fingerprint: null,
   hasAccessCode: false,
   push: { gateway: false, registered: 0 },
+  keepAwakeBlocked: false,
   updatedAt: 0,
 };
 
@@ -175,6 +176,7 @@ export default function apply(ctx: Context) {
     };
 
     const { config, pairing } = state;
+    const loaded = state.updatedAt > 0;
     const remaining = pairing ? Math.max(0, Math.round((pairing.expiresAt - now) / 1000)) : 0;
     const status = state.error ? copy.errors[state.error] ?? copy.errors.START_FAILED : state.running ? copy.statusOn(state.port) : copy.statusOff;
     const addresses = [...state.endpoints.lan, ...state.endpoints.tailscale];
@@ -187,7 +189,7 @@ export default function apply(ctx: Context) {
     return (
       <section className="fuyu-mobile-bridge">
         <Group title={copy.bridgeTitle} hint={copy.bridgeHint}>
-          <Check label={copy.enabled} checked={config.enabled} onChange={(enabled) => patch({ enabled })} />
+          <Check label={copy.enabled} checked={loaded && config.enabled} disabled={!loaded} onChange={(enabled) => patch({ enabled })} />
           <p className={state.error ? "fuyu-mobile-bridge__status is-error" : "fuyu-mobile-bridge__status"}>{status}</p>
           <Field label={copy.desktopName} value={config.desktopName} placeholder={copy.desktopNamePlaceholder} onCommit={(desktopName) => patch({ desktopName })} />
         </Group>
@@ -317,8 +319,9 @@ export default function apply(ctx: Context) {
         </Group>
 
         <Group title={copy.safetyTitle}>
-          <Check label={copy.allowControl} hint={copy.allowControlHint} checked={config.allowDesktopControl} onChange={(allowDesktopControl) => patch({ allowDesktopControl })} />
-          <Check label={copy.keepAwake} hint={copy.keepAwakeHint} checked={config.keepAwake} onChange={(keepAwake) => patch({ keepAwake })} />
+          <Check label={copy.allowControl} hint={copy.allowControlHint} checked={loaded && config.allowDesktopControl} disabled={!loaded} onChange={(allowDesktopControl) => patch({ allowDesktopControl })} />
+          <Check label={copy.keepAwake} hint={copy.keepAwakeHint} checked={loaded && config.keepAwake} disabled={!loaded} onChange={(keepAwake) => patch({ keepAwake })} />
+          {loaded && config.keepAwake && state.keepAwakeBlocked && <p className="fuyu-mobile-bridge__status is-error fuyu-mobile-bridge__indent">{copy.keepAwakeBlocked}</p>}
         </Group>
 
         {error && <p className="fuyu-mobile-bridge__status is-error">{error}</p>}

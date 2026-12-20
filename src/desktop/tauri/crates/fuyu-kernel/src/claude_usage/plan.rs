@@ -98,9 +98,16 @@ impl GlmPlatform {
 }
 
 #[derive(Debug, PartialEq)]
-pub(super) struct SavedKey {
+pub(crate) struct SavedKey {
     key: String,
     platform: Option<GlmPlatform>,
+}
+
+#[cfg(test)]
+impl SavedKey {
+    pub(crate) fn key(&self) -> &str {
+        &self.key
+    }
 }
 
 #[derive(Deserialize)]
@@ -276,36 +283,84 @@ fn encode_saved(provider: PlanProvider, key: &str, platform: Option<GlmPlatform>
     }
 }
 
-fn read_key(provider: PlanProvider) -> Result<Option<SavedKey>, UserError> {
-    match crate::shell_hooks::current().read_usage_secret(UsageSecret::Plan, provider.id())? {
-        Some(text) => Ok(decode_saved(provider, &text)),
-        None => Ok(None),
-    }
+pub(crate) fn read_key_with(
+    provider: PlanProvider,
+    now: i64,
+    read_secret: impl FnOnce() -> Result<Option<String>, UserError>,
+) -> Result<Option<SavedKey>, UserError> {
+    super::read_cached_secret(
+        cache(),
+        provider,
+        now,
+        |slot| (slot.generation, slot.missing_key_at),
+        |slot, missing| slot.missing_key_at = missing,
+        || Ok(read_secret()?.and_then(|text| decode_saved(provider, &text))),
+    )
 }
 
-pub fn save_key(provider: PlanProvider, key: &str, platform: Option<&str>) -> Result<bool, UserError> {
+fn read_key(provider: PlanProvider) -> Result<Option<SavedKey>, UserError> {
+    read_key_with(provider, now_ms(), || {
+        crate::shell_hooks::current().read_usage_secret(UsageSecret::Plan, provider.id())
+    })
+}
+
+pub(crate) fn save_key_with(
+    provider: PlanProvider,
+    key: &str,
+    platform: Option<&str>,
+    read_secret: impl FnOnce() -> Result<Option<String>, UserError>,
+    save_secret: impl FnOnce(&str) -> Result<(), UserError>,
+    delete_secret: impl FnOnce() -> Result<(), UserError>,
+) -> Result<bool, UserError> {
     let platform = platform.map(GlmPlatform::parse).transpose()?;
     let key = key.trim();
-    let hooks = crate::shell_hooks::current();
-    cache().lock().unwrap_or_else(PoisonError::into_inner).remove(&provider);
+    invalidate_cache(provider);
     if key.is_empty() {
         if let (PlanProvider::Glm, Some(platform)) = (provider, platform) {
-            let Some(saved) = read_key(provider)? else { return Ok(false) };
-            hooks.save_usage_secret(UsageSecret::Plan, provider.id(), &encode_saved(provider, &saved.key, Some(platform)))?;
+            let Some(saved) = read_secret()?.and_then(|text| decode_saved(provider, &text)) else {
+                invalidate_cache(provider);
+                return Ok(false);
+            };
+            save_secret(&encode_saved(provider, &saved.key, Some(platform)))?;
+            invalidate_cache(provider);
             return Ok(true);
         }
-        hooks.delete_usage_secret(UsageSecret::Plan, provider.id())?;
+        delete_secret()?;
+        invalidate_cache(provider);
         return Ok(false);
     }
     if key.chars().any(char::is_whitespace) || key.len() > 512 {
         return Err(UserError::new("planUsage.key", "That does not look like an API key."));
     }
-    hooks.save_usage_secret(UsageSecret::Plan, provider.id(), &encode_saved(provider, key, platform))?;
+    save_secret(&encode_saved(provider, key, platform))?;
+    invalidate_cache(provider);
     Ok(true)
 }
 
+pub fn save_key(provider: PlanProvider, key: &str, platform: Option<&str>) -> Result<bool, UserError> {
+    let hooks = crate::shell_hooks::current();
+    save_key_with(
+        provider,
+        key,
+        platform,
+        || hooks.read_usage_secret(UsageSecret::Plan, provider.id()),
+        |secret| hooks.save_usage_secret(UsageSecret::Plan, provider.id(), secret),
+        || hooks.delete_usage_secret(UsageSecret::Plan, provider.id()),
+    )
+}
+
+pub(crate) fn has_key_with(
+    provider: PlanProvider,
+    now: i64,
+    read_secret: impl FnOnce() -> Result<Option<String>, UserError>,
+) -> Result<bool, UserError> {
+    read_key_with(provider, now, read_secret).map(|key| key.is_some())
+}
+
 pub fn has_key(provider: PlanProvider) -> Result<bool, UserError> {
-    read_key(provider).map(|key| key.is_some())
+    has_key_with(provider, now_ms(), || {
+        crate::shell_hooks::current().read_usage_secret(UsageSecret::Plan, provider.id())
+    })
 }
 
 pub fn key_state(provider: PlanProvider) -> Result<PlanKeyState, UserError> {
@@ -323,7 +378,7 @@ fn choose(provider: PlanProvider, saved: Option<SavedKey>, found: impl FnOnce() 
         .or_else(|| found().map(|found| (found.key, found.url.unwrap_or_else(|| provider.url()))))
 }
 
-fn fingerprint(url: &str, key: &str) -> [u8; 32] {
+pub(super) fn fingerprint(url: &str, key: &str) -> [u8; 32] {
     let mut hasher = Sha256::new();
     hasher.update(url.as_bytes());
     hasher.update(b"\n");
@@ -331,11 +386,87 @@ fn fingerprint(url: &str, key: &str) -> [u8; 32] {
     hasher.finalize().into()
 }
 
-type Cached = (i64, Option<[u8; 32]>, AgentUsage);
+#[derive(Clone)]
+struct CachedEntry {
+    asked_at: i64,
+    print: Option<[u8; 32]>,
+    usage: AgentUsage,
+}
 
-fn cache() -> &'static Mutex<HashMap<PlanProvider, Cached>> {
-    static CACHE: OnceLock<Mutex<HashMap<PlanProvider, Cached>>> = OnceLock::new();
+#[derive(Default)]
+struct ProviderCache {
+    generation: u64,
+    entry: Option<CachedEntry>,
+    missing_key_at: Option<i64>,
+}
+
+fn cache() -> &'static Mutex<HashMap<PlanProvider, ProviderCache>> {
+    static CACHE: OnceLock<Mutex<HashMap<PlanProvider, ProviderCache>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn invalidate_cache(provider: PlanProvider) {
+    let mut guard = cache().lock().unwrap_or_else(PoisonError::into_inner);
+    let slot = guard.entry(provider).or_default();
+    slot.generation = slot.generation.wrapping_add(1);
+    slot.entry = None;
+    slot.missing_key_at = None;
+}
+
+fn current_fingerprint(provider: PlanProvider) -> Option<[u8; 32]> {
+    let saved = read_key(provider).ok().flatten();
+    choose(provider, saved, || plan_config::find(provider)).map(|(key, url)| fingerprint(url, &key))
+}
+
+pub(super) fn cached_with(
+    provider: PlanProvider,
+    now: i64,
+    current_print: impl FnOnce() -> Option<[u8; 32]>,
+) -> Option<AgentUsage> {
+    let (generation, entry) = {
+        let guard = cache().lock().unwrap_or_else(PoisonError::into_inner);
+        let slot = guard.get(&provider)?;
+        (slot.generation, slot.entry.clone()?)
+    };
+    let valid_age = super::is_cache_fresh(now, entry.asked_at, entry.usage.updated_at, true);
+    let valid_error = !super::is_credential_error(entry.usage.error.as_ref());
+    let valid_key = match entry.print {
+        Some(expected) => current_print() == Some(expected),
+        None => true,
+    };
+    if !valid_age || !valid_error || !valid_key {
+        let mut guard = cache().lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(slot) = guard.get_mut(&provider) {
+            if slot.generation == generation {
+                slot.entry = None;
+            }
+        }
+        return None;
+    }
+    Some(entry.usage)
+}
+
+pub(super) fn cached(provider: PlanProvider) -> Option<AgentUsage> {
+    cached_with(provider, now_ms(), || current_fingerprint(provider))
+}
+
+#[cfg(test)]
+pub(crate) fn set_cache_for_test(provider: PlanProvider, usage: Option<AgentUsage>) {
+    set_cache_entry_for_test(provider, now_ms(), None, usage);
+}
+
+#[cfg(test)]
+pub(super) fn set_cache_entry_for_test(
+    provider: PlanProvider,
+    asked_at: i64,
+    print: Option<[u8; 32]>,
+    usage: Option<AgentUsage>,
+) {
+    let mut guard = cache().lock().unwrap_or_else(PoisonError::into_inner);
+    let slot = guard.entry(provider).or_default();
+    slot.generation = slot.generation.wrapping_add(1);
+    slot.entry = usage.map(|usage| CachedEntry { asked_at, print, usage });
+    slot.missing_key_at = None;
 }
 
 fn now_ms() -> i64 {
@@ -348,10 +479,13 @@ fn empty(provider: PlanProvider) -> AgentUsage {
 
 pub(super) async fn read(provider: PlanProvider, refresh: bool) -> AgentUsage {
     let now = now_ms();
-    let previous = cache().lock().unwrap_or_else(PoisonError::into_inner).get(&provider).cloned();
-    if let Some((asked_at, _, usage)) = &previous {
-        if now - asked_at < if refresh { REFRESH_GAP_MS } else { CACHE_MS } {
-            return usage.clone();
+    let (generation, previous) = {
+        let guard = cache().lock().unwrap_or_else(PoisonError::into_inner);
+        guard.get(&provider).map_or((0, None), |slot| (slot.generation, slot.entry.clone()))
+    };
+    if let Some(entry) = &previous {
+        if now - entry.asked_at < if refresh { REFRESH_GAP_MS } else { CACHE_MS } {
+            return entry.usage.clone();
         }
     }
     let saved = match tokio::task::spawn_blocking(move || read_key(provider)).await {
@@ -361,7 +495,7 @@ pub(super) async fn read(provider: PlanProvider, refresh: bool) -> AgentUsage {
     let failed = saved.as_ref().err().map(ToString::to_string);
     let chosen = choose(provider, saved.ok().flatten(), || plan_config::find(provider));
     let print = chosen.as_ref().map(|(key, url)| fingerprint(url, key));
-    let previous = previous.filter(|(_, previous_print, _)| *previous_print == print);
+    let previous = previous.filter(|entry| entry.print == print);
     let usage = match chosen {
         None => {
             let message = failed.unwrap_or_else(|| "No API key saved or found in the Claude Code settings.".to_string());
@@ -376,10 +510,25 @@ pub(super) async fn read(provider: PlanProvider, refresh: bool) -> AgentUsage {
                 plan: windows.plan,
                 ..empty(provider)
             },
-            Err(failure) => AgentUsage { error: Some(failure), ..previous.map(|(_, _, usage)| usage).unwrap_or_else(|| empty(provider)) },
+            Err(failure) => {
+                let base = if super::is_credential_error(Some(&failure)) {
+                    empty(provider)
+                } else {
+                    previous.map(|entry| entry.usage).unwrap_or_else(|| empty(provider))
+                };
+                AgentUsage { error: Some(failure), ..base }
+            }
         },
     };
-    cache().lock().unwrap_or_else(PoisonError::into_inner).insert(provider, (now, print, usage.clone()));
+    let mut guard = cache().lock().unwrap_or_else(PoisonError::into_inner);
+    let slot = guard.entry(provider).or_default();
+    if slot.generation == generation {
+        slot.entry = Some(CachedEntry {
+            asked_at: now,
+            print,
+            usage: usage.clone(),
+        });
+    }
     usage
 }
 

@@ -4,14 +4,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { boardLines, blockers, index, jsonRows, nextLines, relationLines } from "./taskBoard.mjs";
 import {
-  CLOSED_STATUSES, OPEN_STATUSES, addLine, claimState, claimText, claimed, filesInScope, formatTask, isPlaceholderTask,
+  CLOSED_STATUSES, OPEN_STATUSES, addLine, claimState, claimText, claimed, filesInScope, formatAddBody, formatTask, isPlaceholderTask,
   isTaskId, parseTask, scopeOverlap, splitList, unclaimed,
 } from "./taskFile.mjs";
-import { syncTaskIssues } from "../issues/labelSync.mjs";
 import { thisMachine } from "../mq/machine-name.mjs";
 import { dirtyLines, dirtyReport, readDirty } from "./taskDirty.mjs";
 import { closeReminder } from "./taskIssues.mjs";
-import { createFileExclusive, reserveNextId, usedIds, verifyIssueTitleId } from "./taskIds.mjs";
+import { createFileExclusive, parseAddTarget, reserveNextId, usedIds, verifyIssueTitleId } from "./taskIds.mjs";
+import { syncLabelsForTaskAction } from "./taskLabels.mjs";
 import { hostReminders, landingProblems, orphanLines, orphanPlaceholders } from "./taskLanding.mjs";
 import {
   checkTasks, findTask, git, load, nowText, readAll, readGroups, save, staleOf, taskOnMain, taskPath, todayText, tryGit,
@@ -20,7 +20,7 @@ import {
 export { checkTasks } from "./taskRepo.mjs";
 export { staleReason } from "./taskRepo.mjs";
 
-const FLAGS = ["--all", "--json", "--takeover", "--no-commit", "--claim", "--force"];
+const FLAGS = ["--all", "--json", "--takeover", "--no-commit", "--claim", "--force", "--no-labels"];
 const VALUE_COMMIT_COMMANDS = new Set(["done"]);
 
 export function parseArgs(argv, command = "") {
@@ -143,26 +143,38 @@ function isLocalPlaceholder(file) {
 }
 
 async function add(root, options) {
-  let [id = ""] = options._;
-  if (!(isTaskId(id) || /^[A-Z]$/.test(id)) || !options.title) throw new Error("用法：pnpm tasks add <编号 | 分组字母> --title .. [--parent ..] [--depends a,b] [--needs user] [--issue 13] [--body ..] [--claim] [--commit]");
+  const target = parseAddTarget(options._[0]);
+  if (!target || !options.title) throw new Error("用法：pnpm tasks add <编号 | 分组字母 | 父编号.next> --title .. [--parent ..] [--depends a,b] [--needs user] [--issue 13] [--body ..] [--claim] [--commit] [--no-labels]");
+  let id = target.mode === "exact" ? target.id : target.prefix;
   checkPrefix(root, id);
-  if (options.parent && !findTask(root, options.parent)) throw new Error(`没有父任务 ${options.parent}`);
+  if (target.mode === "child") {
+    if (!findTask(root, target.prefix)) throw new Error(`没有父任务 ${target.prefix}`);
+    if (options.parent && options.parent !== target.prefix) throw new Error(`${options._[0]} 的父任务是 ${target.prefix}，和 --parent ${options.parent} 不一致`);
+  } else if (options.parent && !findTask(root, options.parent)) {
+    throw new Error(`没有父任务 ${options.parent}`);
+  }
+  const parent = target.mode === "child" ? target.prefix : options.parent;
   const depends = splitList(options.depends);
   for (const other of depends) if (!findTask(root, other)) throw new Error(`没有任务 ${other}`);
   const status = options.status ?? "待做";
   if (!OPEN_STATUSES.includes(status)) throw new Error(`新任务的状态只能是 ${OPEN_STATUSES.join(" / ")}`);
-  const existing = id.length > 1 ? findTask(root, id) : null;
+  const existing = target.mode === "exact" ? findTask(root, id) : null;
   const reusingPlaceholder = Boolean(existing && isLocalPlaceholder(existing));
-  if (existing && !reusingPlaceholder) throw new Error(`${id} 已经存在`);
-  if (id.length > 1 && options.issue) await verifyIssueTitleId(id, options.issue);
+  if (existing && !reusingPlaceholder) {
+    const dot = id.lastIndexOf(".");
+    const hint = dot > 0 ? `；自动取下一个子编号：pnpm tasks add ${id.slice(0, dot)}.next --title ...` : "";
+    throw new Error(`${id} 已经存在${hint}`);
+  }
+  if (target.mode === "exact" && options.issue) await verifyIssueTitleId(id, options.issue);
   const used = await usedIds(root, {
     skipIssue: Number(options.issue) || undefined,
     skipLocalId: reusingPlaceholder ? id : undefined,
   });
-  const baseFields = { title: options.title, status, scope: [], depends, parent: options.parent, needs: options.needs, issue: options.issue };
-  const body = options.body ? `## 说明\n\n${options.body}` : "";
-  if (id.length === 1) {
-    const reserved = reserveNextId(root, id, used, {
+  const baseFields = { title: options.title, status, scope: [], depends, parent, needs: options.needs, issue: options.issue };
+  const body = formatAddBody(options.body);
+  if (target.mode !== "exact") {
+    const reserved = reserveNextId(root, target.prefix, used, {
+      parent,
       content: (picked) => formatTask({ fields: { id: picked, ...baseFields }, body }),
     });
     id = reserved.id;
@@ -289,8 +301,8 @@ function landing(root) {
   return problems.length ? 1 : 0;
 }
 
-function withLabels(root, options, code) {
-  if (code === 0) syncTaskIssues(root, options._);
+function withLabels(root, action, options, code) {
+  if (code === 0) syncLabelsForTaskAction(root, action, options);
   return code;
 }
 
@@ -316,15 +328,15 @@ async function main(argv) {
     case "show":
       return show(root, options._[0]);
     case "claim":
-      return withLabels(root, options, await claim(root, options));
+      return withLabels(root, action, options, await claim(root, options));
     case "add":
-      return withLabels(root, options, await add(root, options));
+      return withLabels(root, action, options, await add(root, options));
     case "id":
       return pickId(root, options);
     case "done":
-      return withLabels(root, options, close(root, options, "已完成"));
+      return withLabels(root, action, options, close(root, options, "已完成"));
     case "drop":
-      return withLabels(root, options, close(root, options, "不做"));
+      return withLabels(root, action, options, close(root, options, "不做"));
     case "note": {
       const [id, ...words] = options._;
       const task = load(root, id);
@@ -338,7 +350,7 @@ async function main(argv) {
       return 0;
     }
     case "release":
-      return withLabels(root, options, release(root, options));
+      return withLabels(root, action, options, release(root, options));
     case "stale": {
       const list = readAll(root).filter((task) => stale(task));
       for (const task of list) console.log(`${task.fields.id}  ${task.fields.owner}：${stale(task)}`);

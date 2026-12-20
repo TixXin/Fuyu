@@ -15,7 +15,7 @@ const DESKTOP_ID = "self-check-desktop";
 export function runtimeFeatures(): RuntimeFeatures {
   let url = false;
   try {
-    const parsed = new URL("ws://192.168.1.2:47821/ws");
+    const parsed = new URL("ws://example.invalid:47821/ws");
     url = parsed.protocol === "ws:" && parsed.port === "47821";
   } catch {
     url = false;

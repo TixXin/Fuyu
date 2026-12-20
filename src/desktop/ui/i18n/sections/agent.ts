@@ -245,6 +245,7 @@ export type AgentText = {
       allowed: (name: string) => string;
       allowedSession: (name: string) => string;
       denied: (name: string) => string;
+      answered: (name: string) => string;
       revoke: string;
       dismiss: string;
     };
@@ -482,7 +483,7 @@ export const zhCN: AgentText = {
     creditsUnit: "积分 · 7 天",
     creditsToday: (today) => `今日 ${today}`,
     balanceUnit: "余额",
-    windowNames: { month: "本月", cursorAuto: "Auto", cursorApi: "指定模型", mcpMonth: "MCP 本月", "3p5h": "Claude / GPT 5 小时", "3p7d": "Claude / GPT 7 天" },
+    windowNames: { day: "每日", month: "本月", cursorAuto: "Auto", cursorApi: "指定模型", mcpMonth: "MCP 本月", gemini5h: "Gemini 5 小时", gemini7d: "Gemini 7 天", "3p5h": "Claude / GPT 5 小时", "3p7d": "Claude / GPT 7 天" },
     layouts: { strip: "极简细条", chips: "一行胶囊", rings: "紧凑圆环", tiles: "小方块", lead: "最紧的领头", ruler: "刻度条", table: "表格" },
     styles: { number: "数字", bar: "进度条", ring: "圆环" },
     shows: { used: "已用", remaining: "剩余" },
@@ -570,6 +571,7 @@ export const zhCN: AgentText = {
       allowed: (name) => `由插件「${name}」已允许`,
       allowedSession: (name) => `由插件「${name}」已允许（本会话）`,
       denied: (name) => `由插件「${name}」已拒绝`,
+      answered: (name) => `由插件「${name}」已回答`,
       revoke: "撤销授权",
       dismiss: "知道了",
     },
@@ -812,7 +814,7 @@ export const en: AgentText = {
     creditsUnit: "credits · 7d",
     creditsToday: (today) => `${today} today`,
     balanceUnit: "balance",
-    windowNames: { month: "This month", cursorAuto: "Auto", cursorApi: "Named models", mcpMonth: "MCP this month", "3p5h": "Claude / GPT 5h", "3p7d": "Claude / GPT 7d" },
+    windowNames: { day: "Daily", month: "This month", cursorAuto: "Auto", cursorApi: "Named models", mcpMonth: "MCP this month", gemini5h: "Gemini 5h", gemini7d: "Gemini 7d", "3p5h": "Claude / GPT 5h", "3p7d": "Claude / GPT 7d" },
     layouts: { strip: "Minimal strip", chips: "Chips", rings: "Compact rings", tiles: "Tiles", lead: "Tightest first", ruler: "Ruler", table: "Table" },
     styles: { number: "Numbers", bar: "Bars", ring: "Rings" },
     shows: { used: "Used", remaining: "Remaining" },
@@ -899,6 +901,7 @@ export const en: AgentText = {
       allowed: (name) => `Allowed by plugin "${name}"`,
       allowedSession: (name) => `Allowed for this session by plugin "${name}"`,
       denied: (name) => `Denied by plugin "${name}"`,
+      answered: (name) => `Answered by plugin "${name}"`,
       revoke: "Revoke access",
       dismiss: "Dismiss",
     },

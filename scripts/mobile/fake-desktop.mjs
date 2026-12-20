@@ -7,11 +7,18 @@ import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { connectDesktopRelay, createIdentity, DesktopGateway, encodePairing, loadIdentity, toBase64Url, randomBytes } from "../../packages/mobile-client/src/index.mjs";
 import { lanAddresses, startAnnouncer, startDirectServer } from "../../packages/mobile-client/src/node/index.mjs";
+import { fakeWelcomePayload, runAwakeCommand } from "./fake-desktop/awake.mjs";
 import { createRelayServer } from "../../packages/mobile-relay/src/relay.mjs";
 import { APPROVAL_KINDS } from "./fake-desktop/approvals.mjs";
 import { SCENARIOS } from "./fake-desktop/data.mjs";
 import { addApproval, appendBlocks, appendMessage, createHandlers, createState, lastSeqOf, resetScenario } from "./fake-desktop/handlers.mjs";
 import { OUTPUT_MODES, runStream, STREAM_ENDINGS } from "./fake-desktop/live.mjs";
+import { PLAN_ACTIONS, runPlan } from "./fake-desktop/plan.mjs";
+import { bumpCommand, steerCommand, STOP_FAIL_CODES } from "./fake-desktop/steer.mjs";
+import { REPLY_MODES } from "./fake-desktop/reply.mjs";
+import { buildFakePushEvent, formatPushResults, PUSH_EVENT_KINDS } from "./fake-desktop/push.mjs";
+import { SLASH_MODES } from "./fake-desktop/slashCommands.mjs";
+import { quotaAlertForMode, USAGE_MODES } from "./fake-desktop/usage.mjs";
 
 const HELP = `假电脑：给手机 App 走查和验收用。
 启动  node scripts/mobile/fake-desktop.mjs [场景] [--port 47899] [--control 47898] [--relay-port 8787] [--lan] [--announce] [--state <文件>] [--name <电脑名>]
@@ -23,11 +30,28 @@ const HELP = `假电脑：给手机 App 走查和验收用。
   scenario <场景>            换场景（手机会收到刷新事件）
   approve [种类]              来一条新审批（pair 是同一会话连着两条）
                             ${APPROVAL_KINDS.join(" | ")}
+  last-answers              查看最近一次从手机收到的提问回答
   close-approval            电脑上处理掉最早一条
   append <sessionId> <文字>   往会话里追加一条回复
   output <${OUTPUT_MODES.join("|")}>   之后「看完整输出」拿到什么
   stream [sessionId] [${STREAM_ENDINGS.join("|")}]  边写边显示一条回复（默认 s-run，drop 是中途断线）
+  plan [会话] [${PLAN_ACTIONS.join("|")}]  推进手机上的清单（plan 场景；默认 s-plan-desk；会话 s-plan-desk/far/todo/long）
   tool [sessionId] [秒]        挂一个正在跑的命令，到时出结果（默认 s-run、30 秒）
+  reply <${REPLY_MODES.join("|")}> [错误码]  模拟各种回复能力与原因码
+  steer <on|off> [ok|fail] [${STOP_FAIL_CODES.join("|")}]  代理在跑时能不能「现在插话」，以及「停下」成不成功和失败码（成功后那条会话变成完成）
+  bump [会话]               让一条没有审批的会话更新并插到「需要你」最上面（默认 s-ask）
+  slash <${SLASH_MODES.join("|")}>       切换斜杠命令清单（默认 Claude 有命令、其余代理为空）
+  usage <${USAGE_MODES.join("|")}>  切换 AI 额度状态（warn 超过 80%、exhausted 用完、multi 多代理与余额、reasons 各种失败原因码、empty 隐藏空壳）
+  push-state                查看手机上报的四类推送开关、静音会话和正在看的会话
+  push-event <${PUSH_EVENT_KINDS.join("|")}> [sessionId]  模拟四类推送事件（含额度用完）并检查拦截或加密投递
+  push-burst [sessionId]    模拟同一会话短时间多次状态变化合并为一条
+  push-log                  查看最近的推送投递与拦截记录
+  lock <on|off>             模拟电脑锁屏 / 解锁（推 desktop.lock 事件并刷新能力）
+  awake <on|off>            模拟电脑端保持唤醒状态（推 desktop.keepAwake 事件，电脑页显示/隐藏小标记）
+  sent                      查看假电脑实际收到的回复记录（按顺序，含附件路径）
+  attachments               查看假电脑收到的会话附件列表与落盘路径
+  clip-grant <none|read|write|control>  切换剪贴板授权档位（read 可测只读隐藏按钮并拒绝写操作）
+  clip-list                 查看当前假电脑的剪贴板历史（含收藏状态与发来的图片）
   history <on|off>           off 装成不能翻更早的老电脑（drop 一下生效）
   slow <毫秒>                每个请求都拖这么久，0 关掉
   fail <方法> [错误码] | off   指定方法报错
@@ -96,6 +120,7 @@ const gateway = new DesktopGateway({
   identity,
   desktop,
   devices,
+  welcome: () => fakeWelcomePayload(state),
   onDevicesChanged: (list) => {
     devices = list.map(({ link, ...device }) => device);
     persist();
@@ -115,6 +140,10 @@ const events = {
     void gateway.emit("agents.changed", { approvals: true });
   },
   todos: () => void gateway.emit("todos.changed", {}),
+  sessions: () => void gateway.emit("agents.changed", {}),
+  clipboardCaptured: (item) => void gateway.emit("surfaces.changed", { plugin: "builtin:clipboard", surface: "clipboard", event: "captured", data: { id: item.id, kind: item.kind, copiedAt: item.copiedAt, bytes: item.image?.bytes ?? 0, item } }),
+  clipboardChanged: () => void gateway.emit("surfaces.changed", { plugin: "builtin:clipboard", surface: "clipboard", event: "changed", data: { at: Date.now() } }),
+  keepAwake: (payload) => void gateway.emit("desktop.keepAwake", payload),
 };
 
 function providerOf(sessionId) {
@@ -147,7 +176,7 @@ function refresh() {
 function pairingCode() {
   const { token, expiresAt } = gateway.createPairingToken();
   const lan = [`ws://127.0.0.1:${port}/ws`, ...(values.lan ? lanAddresses().map((address) => `ws://${address}:${port}/ws`) : [])];
-  return encodePairing({ desktop: { id: desktop.id, publicKey: identity.publicKey, name: desktop.name }, endpoints: { lan, relay: relayUrl ? { url: relayUrl, room } : null }, token, expiresAt });
+  return encodePairing({ desktop: { id: desktop.id, publicKey: identity.publicKey, name: desktop.name }, endpoints: { lan, relay: relayUrl ? { url: relayUrl, room } : null }, token, expiresAt, ...fakeWelcomePayload(state) });
 }
 
 const commands = {
@@ -166,10 +195,14 @@ const commands = {
   approve: (kind = "command") => {
     if (!APPROVAL_KINDS.includes(kind)) return `没有这种审批：${kind}（${APPROVAL_KINDS.join(" | ")}）`;
     const items = addApproval(state, kind);
-    for (const item of items) void gateway.emit("approvals.arrived", item);
+    for (const item of items) {
+      const payload = state.scenario === "old" && item.kind === "question" ? (({ questions: _q, ...rest }) => ({ ...rest, canDecide: false }))(item) : item;
+      void gateway.emit("approvals.arrived", payload);
+    }
     void gateway.emit("agents.changed", { approvals: true });
     return `新审批 ${items.map((item) => `#${item.id} ${item.toolName}`).join("、")}`;
   },
+  "last-answers": () => (state.lastAnswers ? JSON.stringify(state.lastAnswers, null, 2) : "还没有收到提问回答"),
   output: (mode) => {
     if (!OUTPUT_MODES.includes(mode)) return `没有这种输出：${mode}（${OUTPUT_MODES.join(" | ")}）`;
     state.outputMode = mode;
@@ -191,6 +224,7 @@ const commands = {
     });
     return `开始往 ${sessionId} 推（${ending}，约 16 秒）`;
   },
+  plan: (sessionId, action) => runPlan({ state, events, append: (id, role, blocks) => appendBlocks(state, id, role, blocks), sessionId, action }),
   tool: (sessionId = "s-run", seconds = "30") => {
     const callId = `run-${Date.now()}`;
     events.appended(sessionId, appendBlocks(state, sessionId, "assistant", [{ kind: "toolUse", callId, name: "Bash", input: JSON.stringify({ command: "pnpm test:changed" }) }]));
@@ -207,6 +241,97 @@ const commands = {
     events.appended(sessionId, appendMessage(state, sessionId, words.join(" ")));
     return "ok";
   },
+  reply: (mode = "cli", code = "INPUT_NOT_EMPTY") => {
+    if (!REPLY_MODES.includes(mode)) return `没有这种回复方式：${mode}（${REPLY_MODES.join(" | ")}）`;
+    const wasLocked = state.reply.mode === "locked";
+    state.reply = { mode, code };
+    if (mode === "locked") void gateway.emit("desktop.lock", { locked: true });
+    else if (wasLocked) void gateway.emit("desktop.lock", { locked: false });
+    refresh();
+    return mode === "fail" ? `回复 Claude 桌面版时报 ${code}` : `回复方式 ${mode}`;
+  },
+  steer: (mode, stop, code) => steerCommand(state, refresh, mode, stop, code),
+  bump: (sessionId) => bumpCommand(state, refresh, sessionId),
+  slash: (mode = "default") => {
+    if (!SLASH_MODES.includes(mode)) return `没有这种斜杠命令模式：${mode}（${SLASH_MODES.join(" | ")}）`;
+    state.slashMode = mode;
+    refresh();
+    return `斜杠命令模式 ${mode}`;
+  },
+  usage: (mode = "normal") => {
+    if (!USAGE_MODES.includes(mode)) return `没有这种额度模式：${mode}（${USAGE_MODES.join(" | ")}）`;
+    state.usageMode = mode;
+    const now = Date.now();
+    void gateway.emit("agents.usageChanged", { readAt: now });
+    const alert = quotaAlertForMode(mode, now);
+    if (alert) void gateway.emit("agents.quotaAlert", alert);
+    void gateway.emit("agents.changed", {});
+    return `AI 额度模式 ${mode}${alert ? `（已推 ${alert.level} 事件）` : ""}`;
+  },
+  "push-state": () => state.push.formatState(),
+  "push-log": () => state.push.formatLog(),
+  "push-event": (kind = "attention", sessionId) => {
+    if (!PUSH_EVENT_KINDS.includes(kind)) return `没有这种推送事件：${kind}（${PUSH_EVENT_KINDS.join(" | ")}）`;
+    const sid = sessionId ?? { approval: "s-need", attention: "s-ask", done: "s-done", error: "s-fail", quota: "s-quota" }[kind];
+    const provider = kind === "quota" ? "claudeCode" : providerOf(sid);
+    if (kind === "approval") commands.approve("command");
+    else if (kind === "quota") commands.usage("exhausted");
+    else void gateway.emit("agents.changed", {});
+    return formatPushResults(state.push.simulateEvent(buildFakePushEvent(kind, desktop.name, provider, sid)));
+  },
+  "push-burst": (sessionId = "s-run") => {
+    const event = { ...buildFakePushEvent("error", desktop.name, providerOf(sessionId), sessionId), coalesced: 3 };
+    void gateway.emit("agents.changed", {});
+    return formatPushResults(state.push.simulateEvent(event));
+  },
+  "clip-grant": (level = "write") => {
+    const levels = ["none", "read", "write", "control"];
+    if (!levels.includes(level)) return `没有这个档位：${level}（${levels.join(" | ")}）`;
+    for (const item of ["read", "write", "control"]) state.revoked.delete(`builtin:clipboard:${item}`);
+    if (level === "none") {
+      state.revoked.add("builtin:clipboard:read");
+      state.revoked.add("builtin:clipboard:write");
+      state.revoked.add("builtin:clipboard:control");
+    } else if (level === "read") {
+      state.revoked.add("builtin:clipboard:write");
+      state.revoked.add("builtin:clipboard:control");
+    } else if (level === "write") {
+      state.revoked.add("builtin:clipboard:control");
+    }
+    void gateway.emit("surfaces.changed", { list: true });
+    return `剪贴板档位 ${level}`;
+  },
+  "clip-list": () => {
+    const items = state.clipsInitialized ? state.clips : [];
+    if (!items.length) return "剪贴板尚未初始化或为空";
+    return items.map((item) => `${item.id} ${item.favorite ? "★" : "☆"} [${item.kind}] ${item.kind === "image" ? `${item.image?.width}x${item.image?.height} (${item.image?.bytes}B)` : item.text.slice(0, 40)}`).join("\n");
+  },
+  lock: (mode = "on") => {
+    if (mode !== "on" && mode !== "off") return "用法：lock <on|off>";
+    if (mode === "on") {
+      if (state.reply.mode !== "locked") state.unlockedReply = { ...state.reply };
+      state.reply = { mode: "locked" };
+      void gateway.emit("desktop.lock", { locked: true });
+      refresh();
+      return "电脑已锁屏（已推 desktop.lock）";
+    }
+    state.reply = state.unlockedReply ? { ...state.unlockedReply } : { mode: "desktop" };
+    state.unlockedReply = null;
+    void gateway.emit("desktop.lock", { locked: false });
+    refresh();
+    return `电脑已解锁，恢复为 ${state.reply.mode}（已推 desktop.lock）`;
+  },
+  awake: (mode = "on") => runAwakeCommand(state, events, mode),
+  sent: () =>
+    state.sentLog.length
+      ? state.sentLog
+          .map((item, index) => `${index + 1}. [${item.sessionId}]${item.attachments?.length ? ` (+${item.attachments.length} 附件)` : ""} ${item.text}`)
+          .join("\n")
+      : "还没有收到回复",
+  attachments: () =>
+    state.attachmentsLog.length
+      ? state.attachmentsLog.map((item, index) => `${index + 1}. [${item.sessionId}] ${item.name} (${item.bytes}B) -> ${item.path}`).join("\n")
+      : "还没有收到附件",
   history: (mode = "on") => {
     state.history = mode !== "off";
     return state.history ? "能翻更早的" : "只给最近 200 条（断开重连后生效）";

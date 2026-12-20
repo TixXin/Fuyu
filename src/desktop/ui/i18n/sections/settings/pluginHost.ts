@@ -185,6 +185,7 @@ export type SettingsPluginHostText = {
       "capture-screen": { title: string; description: string };
       "drag-files": { title: string; description: string };
       biometrics: { title: string; description: string };
+      "agents-transcript": { title: string; description: string };
     };
   };
   pointerGrant: PluginPointerGrantText;
@@ -464,6 +465,10 @@ export const zhCN: SettingsPluginHostText = {
         title: "生物识别验证（Touch ID）",
         description: "系统通过指纹或登录密码确认身份。验证框会标明插件 ID 和名称，插件只收到验证结果。",
       },
+      "agents-transcript": {
+        title: "读取 AI 会话内容",
+        description: "读取本机 AI 编程助手的完整对话：你的提问、AI 的回复、运行的命令和输出。常见的密钥会打码，其余内容原样可见。",
+      },
     },
   },
   pointerGrant: zhPointerGrant,
@@ -742,6 +747,10 @@ export const en: SettingsPluginHostText = {
       biometrics: {
         title: "Biometric verification (Touch ID)",
         description: "The system verifies your fingerprint or login password and shows the plugin ID and name. The plugin receives only the result.",
+      },
+      "agents-transcript": {
+        title: "Read AI conversations",
+        description: "Read the full conversations of the AI coding assistants on this computer: your prompts, the replies, the commands they ran and their output. Common secrets are masked; everything else is visible.",
       },
     },
   },

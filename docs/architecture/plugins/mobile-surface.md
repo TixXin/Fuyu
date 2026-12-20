@@ -31,7 +31,7 @@
 | # | 决定 | 理由 |
 |---|---|---|
 | 1 | 不把这些功能塞进 `E113.6`，另开三个任务（见文末）。`E113.6` 只把网关的接口改成可登记新功能的结构 | `E113.6` 的验收是会话、审批、待办加两条链路实测，范围不再扩大 |
-| 2 | 剪贴板做第一个示范：双向；看历史和发到电脑默认开，粘到光标处默认关（2026-12-11 用户改定） | 群友点名要的；双向（读历史 + 发到电脑 + 粘到光标处）是手机端独有的价值 |
+| 2 | 剪贴板做第一个示范：双向；看历史和发到电脑默认开（2026-12-11 用户改定），粘到光标处也默认开（2026-12-17 用户改定，原来默认关） | 群友点名要的；双向（读历史 + 发到电脑 + 粘到光标处）是手机端独有的价值 |
 | 3 | 遥控器（音乐、系统、计时器）合成一个「电脑」页，不加顶栏图标 | 首页顶栏已有 4 个图标，再加就挤；电脑胶囊本来就代表「这台电脑」 |
 | 4 | 第三方插件通过清单声明 + 运行时登记上手机，手机端用通用卡片渲染，不开网页视图 | 回答群友「插件能否远程」；通用卡片不执行插件代码，安全、不用审核 UI |
 | 5 | 授权沿用 [`system-control/v1` 的分级授权](system-control.md) 的做法：授权表存在插件数据目录外，只有设置窗口能授予 | 不另造一套权限，第三方插件不能自己给自己开权限 |
@@ -54,8 +54,8 @@
 - `surfaces.list()` 返回 `{ surfaces: [{ plugin, surface, title, card, methods: [{ name, level }], events, allowed: { read, write, control } }] }`。没授权的也列出，手机据 `allowed` 画灰；第三方插件要在运行中登记过才出现。
 - `surfaces.call({ plugin, surface, method, params? })` 的错误码：`UNKNOWN_SURFACE`（没有这个面板）、`NOT_DECLARED`（方法不在清单或适配器里）、`NOT_GRANTED`（这一档没授权）、`RATE_LIMITED`、`TIMEOUT`（插件 15 秒没回）、`UNAVAILABLE`（授权关口或插件不在），插件自己 `respond` 的错误码原样转发。
 - 订阅也要只读档；`surfaces.changed` 有两种：`{ plugin, surface, event, data }`（只发给订阅了这个面板且插件仍有只读授权的手机）和 `{ list: true }`（面板登记、撤销或授权变了，手机重新 `surfaces.list`）。
-- 剪贴板适配器（`mobile-bridge` 0.5.0 起）：`history`（只读，文字和图片都列，条目 `{ id, text, truncated, copiedAt, favorite, kind: "text" | "image", image?: { width, height, bytes } }`，带 `masked` 的条目整条不传，`hidden` 给出被跳过的条数）、`image({ id, size?: "thumb" | "original" })`（只读，回 `{ id, size, mime, width, height, bytes, data }`，`data` 是 base64；上限按这台手机当前的链路：缩略图局域网 / Tailscale 256 KB、中继 20 KB（缩略图最长边 128 px，实际只有几 KB），链路不明按中继算；超出回 `TOO_LARGE`，没有这张图或是敏感条目回 `NOT_FOUND`。`mobile-bridge` 0.7.1 起 `image` 取原图只给一帧装得下的（≤ 96 KB），更大的回 `TOO_LARGE`，要走下面的分块取）、原图分块取（`E113.16` 修 `E113.13` 的问题：以前原图整张放进一帧，超过约 140 KB 就超出单帧 256 KB 的上限，哪条链路都传不过去）：`imageOpen({ id })`（只读，照常限流）回 `{ transfer, id, name, mime, width, height, bytes, chunkBytes, chunks, paceMs }`；`imageChunk({ transfer, index })`（只读，`stream`）回 `{ index, data, paceMs }`，`data` 是 base64url；`imageDone({ transfer })`（只读，`stream`）。块大小、中继间隔、闲置丢弃和每台手机最多 3 个都和文件中转一样，原图上限局域网 / Tailscale 20 MB、中继 5 MB，每块都重查当前链路；错误码 `TOO_LARGE`、`NOT_FOUND`、`BUSY`、`BAD_PARAMS`、`FAILED`、`copyText`（可写）、`pasteText`（控制）；事件 `captured` 带 `{ id, kind, copiedAt, bytes, item? }`，`item` 是和 `history` 同格式的新条目（取不到时省略），敏感条目和文件不发，只在有手机订阅时才去取。
-- `clipboard/v1` 为此加了：历史条目的 `masked`、`kind`、`image` 字段；`history({ images: true })` 才列图片（默认照旧只列文字）；`image({ id, size?, maxBytes? })` 取缩略图（128 px，PNG 超过 `maxBytes` 时转 JPEG）或原图 PNG，`maxBytes` 1 KB 到 20 MB、默认 20 MB，错误码 `not-found`、`masked`、`too-large`。
+- 剪贴板适配器（`mobile-bridge` 0.5.0 起）：`history`（只读，文字和图片都列，条目 `{ id, text, truncated, copiedAt, favorite, kind: "text" | "image", image?: { width, height, bytes } }`，带 `masked` 的条目整条不传，`hidden` 给出被跳过的条数，`mobile-bridge` 0.23.0 起附加可选 `maxImageBytes` 表示当前链路图片大小上限）、`image({ id, size?: "thumb" | "original" })`（只读，回 `{ id, size, mime, width, height, bytes, data }`，`data` 是 base64；上限按这台手机当前的链路：缩略图局域网 / Tailscale 256 KB、中继 20 KB（缩略图最长边 128 px，实际只有几 KB），链路不明按中继算；超出回 `TOO_LARGE`，没有这张图或是敏感条目回 `NOT_FOUND`。`mobile-bridge` 0.7.1 起 `image` 取原图只给一帧装得下的（≤ 96 KB），更大的回 `TOO_LARGE`，要走下面的分块取）、原图分块取（`E113.16` 修 `E113.13` 的问题：以前原图整张放进一帧，超过约 140 KB 就超出单帧 256 KB 的上限，哪条链路都传不过去）：`imageOpen({ id })`（只读，照常限流）回 `{ transfer, id, name, mime, width, height, bytes, chunkBytes, chunks, paceMs }`；`imageChunk({ transfer, index })`（只读，`stream`）回 `{ index, data, paceMs }`，`data` 是 base64url；`imageDone({ transfer })`（只读，`stream`）。块大小、中继间隔、闲置丢弃和每台手机最多 3 个都和文件中转一样，原图上限局域网 / Tailscale 20 MB、中继 5 MB，每块都重查当前链路；错误码 `TOO_LARGE`、`NOT_FOUND`、`BUSY`、`BAD_PARAMS`、`FAILED`。手机发图片到电脑剪贴板（`mobile-bridge` 0.23.0 起，可写档）：`imagePut({ mime, bytes, width?, height? })`（只收 `image/png` / `image/jpeg`，单边 ≤ 4096 px，上限同原图：局域网 / Tailscale 20 MB、中继 5 MB，过授权关口、限速并记审计）回 `{ upload, chunkBytes, chunks, paceMs, maxBytes }`；`imagePutChunk({ upload, index, data })`（可写，`stream`，按序收 base64url 块并每块重查链路与写权限）回 `{ received, paceMs }`；`imagePutDone({ upload })`（可写，`stream`，在内存校验真实 PNG/JPEG 文件头与 ≤ 4096 像素尺寸后调桌面 `clipboard/v1.copyImage`，桌面端尚无该方法时回 `UNSUPPORTED`）回 `{ ok: true, id?, width, height, bytes }`；`imagePutCancel({ upload })`（可写，`stream`）。其余方法：`copyText`（可写）、`setFavorite({ id, favorite })`（`mobile-bridge` 0.24.0 起，可写，单条收藏 / 取消收藏，只读档位拒绝，敏感或不存在的条目回 `NOT_FOUND`，桌面 `clipboard/v1` 尚未提供时回 `UNSUPPORTED`）、`remove({ id })`（`mobile-bridge` 0.24.0 起，可写，删除单条记录，权限与错误码同上；`mobile-bridge` 0.32.7 起遇到收藏条目回 `FAVORITE_PROTECTED`，要求先取消收藏再删除）、`pasteText`（控制）；事件 `captured` 带 `{ id, kind, copiedAt, bytes, item? }`，`item` 是和 `history` 同格式的新条目（取不到时省略），敏感条目和文件不发，只在有手机订阅时才去取；事件 `changed`（`mobile-bridge` 0.24.0 起）在桌面 `clipboard/v1` 触发 `changed` 时向正在看剪贴板的手机推 `{ at }`，用于同步电脑端的收藏和删除。
+- `clipboard/v1` 为此加了：历史条目的 `masked`、`kind`、`image` 字段；`history({ images: true })` 才列图片（默认照旧只列文字）；`image({ id, size?, maxBytes? })` 取缩略图（128 px，PNG 超过 `maxBytes` 时转 JPEG）或原图 PNG，`maxBytes` 1 KB 到 20 MB、默认 20 MB，错误码 `not-found`、`masked`、`too-large`；以及写操作 `copyImage({ data, mime, width?, height? })`（PNG/JPEG base64，≤ 20 MB，长边超 4096 px 时在电脑端等比缩小，解码前限制 ≤ 16384 px 且 ≤ 6400 万像素，全局解码并发上限 2 个，写入系统剪贴板并进历史，返回 `{ ok, id?, width, height }`）、`setFavorite({ id, favorite })`（幂等收藏/取消收藏，敏感或隐私条目回 `masked`，不存在回 `not-found`）、`remove({ id })`（删单条，敏感或隐私条目回 `masked`，不存在回 `not-found`，收藏条目回 `favorite` 要求先取消收藏，仅限插件通道不影响岛上自己的删除）。三个写方法按宿主 `caller` 把关（E113.19.35）：只放行内置插件、市场/开发/内置来源的 `@fuyu/mobile-bridge` 宿主，或声明并获授 `computer:control` 的第三方插件宿主；受限宿主与窗口调用一律拒。`mobile-bridge` 0.24.1 起 `imagePut` / `imagePutDone` 放宽文件头尺寸上限到 16384 px / 6400 万像素，把 > 4096 px 大图交给电脑端 `copyImage` 缩小并回传实际尺寸。
 
 - 电脑页的内置适配器（`mobile-bridge` 0.6.0 起，返回的都是给手机裁剪过的字段）：
   - `builtin:media` / `media`：`nowPlaying`（只读）；`playPause`、`next`、`previous`、`seek({ positionMs })`（可写）；事件 `changed` 带新的曲目。
@@ -70,7 +70,7 @@
     - 手机端（`src/mobile/app/files.tsx`）：文件中转格子点进去，「照片和视频」用 `expo-image-picker`（iOS 转成兼容格式，最多 10 个），「文件」用 `expo-file-system` 的 `File.pickFileAsync`；传输一次一个排队，显示进度、能取消；点文件架上的文件取回到手机缓存目录，取完弹系统分享（`expo-sharing`，iOS 在这里存到「文件」或相册），还能预览，安卓多一个「存到文件夹」。超过 `maxBytes` 的不发，直接提示回到同一网络再传。
   - `builtin:actions` / `actions`：`list`（只读，只列开着、这台电脑能跑、没被撤回、不缺密钥、不要输入文字的动作）、`run({ id })`（控制，按 `island` 入口跑，不替用户确认：要确认的动作回 `state: "needs-confirm"`，先在电脑上跑一次）。
 - 手机上的「插件权限」和「手机做过的事」（`mobile-bridge` 0.6.0 起）：`surfaces.revoke({ plugin, level })` 只能关（关只读连带关另两档），回 `{ allowed }`；`surfaces.audit()` 回 `{ entries: [{ at, device, plugin, level, method, outcome }] }`，和电脑设置页是同一份。没有开某一档的方法。
-- 桌面视图（E113.9，`mobile-bridge` 0.8.0 起）：`builtin:desktop` / `desktop`，把 `computer-control/v1` 接到手机，方法全是「能控制电脑」档，默认关，在电脑设置「手机远控」详情里单独打开（打开时连带只读，收回时整组关）：
+- 桌面视图（E113.9，`mobile-bridge` 0.8.0 起）：`builtin:desktop` / `desktop`，把 `computer-control/v1` 接到手机，方法全是「能控制电脑」档，默认开（2026-12-17 用户定，原来默认关；老用户已存的选择不变），可在电脑设置「手机远控」详情里关掉（打开时连带只读，收回时整组关）：
   - `status`：回 `{ available, canAct, stoppedMs }`（`stoppedMs` 是急停还剩的毫秒数，手机按自己的时钟换成截止时间，不受两台机器时钟差影响）。`canAct` 是本插件在详情里是否允许了「桌面操控」（`computer-control/v1` 的第二道授权）；没允许时手机降成「仅查看」。
   - `windows`：回 `{ windows: [{ windowId, app, title, focused, minimized, restricted, width, height }] }`，前台窗口排第一，最多 60 个，太小或没名字的窗口不列；受保护的（密码管理器等）照列但 `restricted: true`，手机上点不开。
   - `capture({ windowId })`：只在手机调用时截一张，不轮询；回 `{ windowId, mime, width, height, bytes, data, at }`，`data` 是 base64 JPEG。按链路限大小：局域网 / Tailscale 先按 1600 宽、质量 70 截，上限 2 MB；中继或链路不明依次试 960 / 720 / 480 宽，上限 120 KB（中继单帧 256 KB），都超出回 `TOO_LARGE`。
@@ -126,14 +126,14 @@
 
 | 档位 | 能做什么 | 例子 | 默认 |
 |---|---|---|---|
-| **只读** | 读数据、收事件 | 剪贴板历史、正在播放、计时器、日程、系统状态 | 内置：打开，剪贴板除外（剪贴板见下）；第三方：关 |
-| **可写** | 改浮屿自己的数据，不碰别的应用 | 发文字到电脑剪贴板、新建计时器、文件放上文件架、暂停音乐 | 关 |
-| **能控制电脑** | 影响别的应用或系统 | 粘到当前光标处、调音量亮度、启动应用、运行动作 | 关，打开时二次确认 |
+| **只读** | 读数据、收事件 | 剪贴板历史、正在播放、计时器、日程、系统状态 | 内置：打开（含剪贴板、桌面视图）；第三方：关 |
+| **可写** | 改浮屿自己的数据，不碰别的应用 | 发文字到电脑剪贴板、新建计时器、文件放上文件架、暂停音乐 | 内置：打开（音乐、计时器、文件中转、剪贴板；2026-12-17 用户定，原来默认关）；第三方：关 |
+| **能控制电脑** | 影响别的应用或系统 | 粘到当前光标处、调音量亮度、启动应用、运行动作 | 内置：打开（音量亮度防休眠、运行动作、粘到光标处、桌面视图；2026-12-17 用户定，原来默认关），在电脑上关；第三方：关，打开时二次确认。默认开不经二次确认，手动打开时照旧弹确认；岛上提示、限速、写死的拒绝规则不变 |
 
 - 授权按「插件 × 档位」记，所有已配对手机共用。授权表放 `<fuyuHome>/mobile-surface-grants.json`，写法照 `system_control_grants.rs`：只有设置窗口能授予，岛只能撤销，插件窗口都不行。内置面板记成 `builtin:<名字>`（如 `builtin:clipboard`）。打开可写或控制时连带打开只读，关只读时一并关掉另两档。
 - 网关不直接碰授权表：内置插件 `device-events` 提供授权关口 `mobile-grants/v1`（不可被第三方 `replaces`），`authorize` / `record` / `revoke` 只认 `@fuyu/mobile-bridge` 的宿主代码，限速、审计和岛上提示都在这一侧做。电脑上的授权页在设置窗口「手机远控」插件的详情里（`windows/settings/MobileSurfaceGrantGroup.tsx`）。
 - 手机上只能看和关，不能开。手机的「插件权限」页写明「在电脑上授权」。
-- 剪贴板的只读和可写（看历史、发到电脑）默认开，在电脑上可以关；「粘到光标处」属于控制档，默认关，单独打开并二次确认。打码（敏感）条目照旧不传。用户在电脑上关掉过的会记住，不会被默认值改回去。
+- 剪贴板的只读和可写（看历史、发到电脑）默认开，在电脑上可以关；「粘到光标处」属于控制档，2026-12-17 起用户定改为默认开（原来默认关），手动打开仍二次确认，可单独关。打码（敏感）条目照旧不传。用户在电脑上关掉过的会记住，不会被默认值改回去。
 - 「能控制电脑」档的调用在岛上提示：第一次立即弹，之后同一台手机、同一插件 1 分钟内的合并成一条（例如「手机 1 分钟内粘了 3 次文字」）。审计照旧逐条记。
 - 审计：最近 100 条写操作和控制操作（时间、手机名、插件、方法、结果，不记剪贴板明文），在电脑设置页和手机「插件权限」页都能看。
 - 限速沿用 `system-control/v1` 的数字：连续操作（音量、亮度）10 秒 40 次，离散操作 10 秒 5 次。
@@ -143,7 +143,7 @@
 
 - **读**：只传文字条目和图片缩略图。带 `masked` 的条目（密码、验证码等）永远不传，手机上显示「敏感内容，没有同步」。图片原图点开时再取：局域网和 Tailscale 直接传，走中继时单张不超过 5 MB（可调）。服务现在只返回文字历史，图片要给 `clipboardV1` 加一个 `image({ id, size })` 方法。
 - **发到电脑**：`copyText` 写进电脑剪贴板（可写档）。
-- **粘到光标处**：`pasteText` 直接打到电脑当前窗口（控制档）。配合手机的「按住说话」，手机就成了电脑的语音键盘。
+- **粘到光标处**：`pasteText` 直接打到电脑当前窗口（控制档）；可以带回车（`enter`），焦点在终端时等于输入一行并执行。它不需要「桌面操控」授权，只看这一档的开关（2026-12-17 起默认开）。配合手机的「按住说话」，手机就成了电脑的语音键盘。
 - **实时**：App 在前台时，电脑每复制一条，手机列表顶部立刻出现。「自动放进手机剪贴板」默认关：iOS 每次读写剪贴板都会弹提示，而且 App 在后台时系统不让读写。
 - **反方向**：手机复制的内容不会自动传到电脑，只在用户点「发到电脑」时传，避免泄露。
 
@@ -206,6 +206,20 @@ AI 代理会话（列表、会话记录、工具调用）走的方法和字段�
 
 ## 已拍板（2026-12-10）
 
-1. **剪贴板怎么开**：只读和可写默认开（2026-12-11 用户改定，原来默认关），一个开关管「看历史」「发到电脑」；「粘到光标处」（控制档）默认关，单独打开并二次确认。
+1. **剪贴板怎么开**：只读和可写默认开（2026-12-11 用户改定，原来默认关），一个开关管「看历史」「发到电脑」；「粘到光标处」（控制档）2026-12-11 定为默认关，2026-12-17 用户改定为默认开，可单独关；手动打开仍二次确认。
 2. **控制档的岛上提示**：第一次立即提示，之后同一台手机、同一插件 1 分钟内合并成一条；审计逐条记，不合并。
 3. **市场审核**：声明了 `fuyu.mobile` 的第三方插件在市场审核时单独标出：只有只读面板标黄；含可写或控制档的标红，必须人工看过源码才能上架。
+
+
+## 默认值变更（2026-12-17，用户定，E113.19.63）
+
+用户确认「按这套方案改默认值」。落地后的事实：
+
+- 内置面板：音乐、计时器、文件中转（可写）和剪贴板粘到光标处、音量与亮度防休眠、动作、桌面视图（控制）默认开；手机面板里没有待办或笔记这一项，原清单里的「待办与笔记」按计时器处理。第三方插件的手机面板仍默认关。「用电池时也保持唤醒」没有改，仍默认关。
+- 老用户（2026-12-17 用户定，已配对的老用户也变成开）：`mobile-surface-grants.json` 多了可选字段 `defaultsEpoch`，`GRANTS_VERSION` 没改。授权文件不存在：吃新默认并写下 `defaultsEpoch: 1`（授权表可为空），和有没有配对设备无关；可读但没有 `defaultsEpoch`：文件里明确存着的条目原样保留（存着关的继续关，存着开的继续开），没存的项一律按新默认开，并写下 `defaultsEpoch: 1`；已有 `defaultsEpoch`：不再处理。内核不读手机桥的 `devices.json`，也不区分文件里有没有记录。
+- 各类用户的结果：新装、已配对但没动过设置的老用户、文件里只有第三方记录或只有旧默认开的记录的老用户：七项全开。保持不变的只有旧文件里明确存下来的条目。已知后果：旧版 `prune` 会删掉和旧默认相同的条目，所以「手动关过某个旧默认关的项」和「从没动过」在文件里分不出来，这次都会变成开；旧默认开的项被整个关掉（只读档关，连带写和控制）会存下来，因此保持关。授权文件在但坏了、读不出或 `version` 不对：按旧默认（关）处理且不改写原文件。
+- 需要用户点一次的授权放在装完后的「允许」框，只对手机远控（`@fuyu/mobile-bridge`）列出五项：手机可以批准 AI 代理的操作（审批最高档）、桌面操控（替你点击、输入，看窗口列表、界面文字和截图不需要它）、手机连着时电脑不休眠、手机可以调音量和声音输出、手机可以调屏幕亮度。每项默认勾选、可逐项取消，点「允许选中的 N 项」才生效；已授过的项不再列出，已有审批档不升级。设置页的批量「一键允许全部」不带审批。没点允许就仍是未授权。
+- 授权文件在但坏了、读不出或版本不对：按旧默认（关）处理，且不改写原文件；文件不存在才算没有文件。手机桥 `config.json` 存在但坏了、是数组或空值、是目录或读不出时，三项（开启、允许远程控制桌面、保持唤醒）同样按旧默认关，不改写原文件；只有文件不存在才算新装、按新默认。App 的 `fuyu.push.v1` 值不是对象时当作新装；读存储抛错时 App 按关处理。
+- 系统层的辅助功能和屏幕录制（macOS）仍只能用户在系统里点。
+
+依据和逐项清单见 [remote-control-defaults.md](../../investigations/mobile/remote-control-defaults.md)。

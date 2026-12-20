@@ -50,14 +50,27 @@ export function approvalGate(detail: ApprovalDetail, view: { expanded: boolean; 
 }
 
 export function followKey(previous: TapGuard | null, key: string, now: number): TapGuard {
-  return previous && previous.key === key ? previous : { key, since: now };
+  return previous && previous.key === key && previous.since <= now + TAP_GAP_MS ? previous : { key, since: now };
 }
 
-export function tapWait(guard: TapGuard, key: string, now: number, lastTap: number): number {
+export function tapWait(guard: TapGuard, key: string, now: number, lastTap: number, shiftedAt = 0): number {
   if (guard.key !== key) return TAP_GAP_MS;
-  return Math.max(0, guard.since + TAP_GAP_MS - now, lastTap + TAP_GAP_MS - now);
+  const left = (from: number) => Math.min(TAP_GAP_MS, from + TAP_GAP_MS - now);
+  return Math.max(0, left(guard.since), left(lastTap), shiftedAt > 0 ? left(shiftedAt) : 0);
 }
 
-export function canTap(guard: TapGuard, key: string, now: number, lastTap: number, busy: boolean): boolean {
-  return !busy && tapWait(guard, key, now, lastTap) === 0;
+export function canTap(guard: TapGuard, key: string, now: number, lastTap: number, busy: boolean, shiftedAt = 0): boolean {
+  return !busy && tapWait(guard, key, now, lastTap, shiftedAt) === 0;
+}
+
+export function placeMoved(previous: number | null, next: number): boolean {
+  return previous !== null && Math.abs(previous - next) >= 1;
+}
+
+export function noteShift(current: number, now: number): number {
+  return current > now + TAP_GAP_MS ? now : Math.max(current, now);
+}
+
+export function approvalTapKey(identity: string, expanded: boolean, text: string): string {
+  return `${identity}\u0000${expanded ? "open" : "shut"}\u0000${text}`;
 }

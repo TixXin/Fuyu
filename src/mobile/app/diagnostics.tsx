@@ -1,12 +1,20 @@
+import * as Clipboard from "expo-clipboard";
+import Constants from "expo-constants";
 import { router } from "expo-router";
-import { useSyncExternalStore } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { diagnosticErrors } from "../src/core/diagnosticErrors.ts";
+import { buildDemoDiagnosticsInput, buildDiagnosticsInputForComputer, formatDiagnosticsReport } from "../src/core/diagnosticsReport.ts";
 import { resumeLog, type ResumeSample } from "../src/core/resumeLog.ts";
 import { linkKey, useConnection } from "../src/core/useConnection.ts";
+import { useRpc } from "../src/core/useRpc.ts";
 import { useText } from "../src/i18n/useText.ts";
 import { font, radius, space } from "../src/theme/tokens.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
+import { ComputerSwitcher } from "../src/ui/computer/ComputerSwitcher.tsx";
 import { isLargeFontScale } from "../src/ui/fontScale.ts";
+import { hapticError, hapticSuccess } from "../src/ui/haptics.ts";
+import { Icon } from "../src/ui/Icon.tsx";
 import { Screen } from "../src/ui/Screen.tsx";
 import { TechnicalCheckCard } from "../src/ui/settings/TechnicalCheckCard.tsx";
 
@@ -24,6 +32,45 @@ export default function DiagnosticsScreen() {
   const large = isLargeFontScale(useWindowDimensions().fontScale);
   const row = [styles.row, large && styles.stacked];
   const samples = useSyncExternalStore(resumeLog.subscribe, resumeLog.snapshot);
+  const recentErrors = useSyncExternalStore(diagnosticErrors.subscribe, diagnosticErrors.snapshot);
+  const about = useRpc<{ protocol?: number; version?: string; desktopVersion?: string; bridgeVersion?: string }>(
+    "desktop.about",
+    undefined,
+    [],
+    snap.state === "online" && !snap.demo,
+  );
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    setCopied(false);
+  }, [snap.focusId]);
+
+  useEffect(() => {
+    if (!copied) return undefined;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  const copyDiagnostics = async () => {
+    const appVersion = Constants.expoConfig?.version ?? null;
+    const input = snap.demo
+      ? buildDemoDiagnosticsInput(appVersion, Platform.OS)
+      : buildDiagnosticsInputForComputer({
+          snap,
+          about: about.data,
+          recentErrors,
+          appVersion,
+          platform: Platform.OS,
+        });
+    try {
+      await Clipboard.setStringAsync(formatDiagnosticsReport(input));
+      hapticSuccess();
+      setCopied(true);
+    } catch {
+      hapticError();
+      Alert.alert(t("diagCopyButton"), t("diagCopyFailed"));
+    }
+  };
   const times = samples.map((sample) => sample.ms);
   const max = times.some((ms) => ms === null) ? null : Math.max(0, ...(times as number[]));
   const slow = times.filter((ms) => ms === null || ms >= LIMIT_MS).length;
@@ -33,6 +80,7 @@ export default function DiagnosticsScreen() {
 
   return (
     <Screen title={t("diagTitle")} onBack={() => router.back()}>
+      <ComputerSwitcher />
       <ScrollView contentContainerStyle={styles.content}>
         <Text accessibilityRole="header" style={[styles.section, { color: palette.textMuted }]}>{t("diagCurrent")}</Text>
         <View style={card}>
@@ -46,6 +94,18 @@ export default function DiagnosticsScreen() {
               <Text style={[styles.value, large && styles.leading, { color: palette.textMuted }]}>{snap.latencyMs} ms</Text>
             </View>
           ) : null}
+          <View style={[styles.copyWrap, { borderTopColor: palette.border }]}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={copied ? t("diagCopied") : t("diagCopyButton")}
+              onPress={() => void copyDiagnostics()}
+              style={({ pressed }) => [styles.copyButton, { backgroundColor: palette.ink, opacity: pressed ? 0.85 : 1 }]}
+            >
+              <Icon name={copied ? "check" : "copy"} size={16} color={palette.onInk} />
+              <Text style={[styles.copyButtonText, { color: palette.onInk }]}>{copied ? t("diagCopied") : t("diagCopyButton")}</Text>
+            </Pressable>
+            <Text style={[styles.hint, { color: palette.textMuted }]}>{snap.demo ? t("diagCopyDemoHint") : t("diagCopyHint")}</Text>
+          </View>
         </View>
         <Text accessibilityRole="header" style={[styles.section, { color: palette.textMuted }]}>{t("diagResume")}</Text>
         <View style={card}>
@@ -95,4 +155,7 @@ const styles = StyleSheet.create({
   detail: { flex: 1, fontSize: font.caption },
   ms: { minWidth: 64, textAlign: "right" },
   clear: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center", paddingRight: space.md },
+  copyWrap: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: space.md, gap: space.sm },
+  copyButton: { minHeight: 44, borderRadius: 22, paddingVertical: 10, paddingHorizontal: space.lg, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm },
+  copyButtonText: { fontSize: font.body, fontWeight: "600", flexShrink: 1, textAlign: "center" },
 });

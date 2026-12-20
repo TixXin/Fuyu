@@ -53,6 +53,7 @@ import { useIslandWidgets } from "../island/custom-panels/useIslandWidgets";
 import "../island/slots/builtins";
 import { DesktopArrangeOverlay } from "./DesktopArrangeOverlay";
 import { DesktopWidgetCard } from "./DesktopWidgetCard";
+import { DesktopWidgetRemovedToast } from "./DesktopWidgetRemovedToast";
 import { DesktopWidgetsRunners } from "./DesktopWidgetsRunners";
 import { combineHitRects, measureOverlayHits, sameHitRects } from "./overlayHitRects";
 import { useArrangePreview, useDesktopArrangement } from "./useDesktopArrangement";
@@ -111,6 +112,8 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
   const { state: frameState, setState: setFrameState, viewport } = useCanvasFrameState();
   const [popoverId, setPopoverId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [removedNotice, setRemovedNotice] = useState<{ id: number; name: string } | null>(null);
+  const dismissRemovedNotice = useCallback(() => setRemovedNotice(null), []);
   const cardRefs = useRef(new Map<string, HTMLDivElement>());
   const rootRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -224,7 +227,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
   const boundsFns = useDesktopWidgetBounds({ cards, layout, locked: settings.locked, viewport, save });
   useStageOriginSync(stageRef, pendingFrameRef);
   const layoutRects = useMemo(() => [...layout.values()], [layout]);
-  useCanvasFramePlanner({ state: frameState, setState: setFrameState, rects: layoutRects, expanded: Boolean(drag || resize || popoverId), pendingFrameRef });
+  useCanvasFramePlanner({ state: frameState, setState: setFrameState, rects: layoutRects, expanded: Boolean(drag || resize || popoverId || removedNotice), pendingFrameRef });
 
   const needsWallpaper = useMemo(
     () => visibleWidgets.some((item) => item.appearance?.material === "liquid-glass"),
@@ -377,6 +380,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
             onRemove={() => {
               if (popoverId === item.id) setPopoverId(null);
               void closeWidgetPluginWindows(item.id).catch(() => undefined);
+              setRemovedNotice((prev) => ({ id: (prev?.id ?? 0) + 1, name: entry?.name ?? wid }));
               save((prev) => removeDesktopWidgetInstance(prev, item.id));
             }}
             onMoveMonitor={() => {
@@ -391,6 +395,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
         );
       })}
       </div>
+      <DesktopWidgetRemovedToast notice={removedNotice} onDismiss={dismissRemovedNotice} />
     </div>
   );
 }

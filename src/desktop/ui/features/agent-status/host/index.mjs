@@ -1,12 +1,14 @@
 import { agentsV1 } from "@fuyu/plugin-services";
 import { defineBuiltinSeam } from "../../../../../../packages/plugin-base/src/app/builtinSeam.mjs";
 import { CHANGE_SETTLE_MS, changeKey, changedEvent, createAgentsFeed } from "./agentsFeed.mjs";
+import { agentsError, focusParams, fromRust, reportEntry, sessionEntry, usageReport } from "./answers.mjs";
 import { provideApprovalsService } from "./approvalsHost.mjs";
 import { provideControlService } from "./controlHost.mjs";
 import { normalizeReportEntry, normalizeSessionEntry, normalizeUsageReport } from "./sources.mjs";
+import { isRestrictedCaller } from "./transcriptGate.mjs";
 import { provideTranscriptService } from "./transcriptHost.mjs";
 
-export { CHANGE_SETTLE_MS, changeKey, changedEvent, createAgentsFeed };
+export { CHANGE_SETTLE_MS, changeKey, changedEvent, createAgentsFeed, focusParams, fromRust, reportEntry, sessionEntry, usageReport };
 
 export const name = "agents";
 export const inject = { commands: null };
@@ -15,51 +17,15 @@ export const NEXT_WAITING_COMMAND = "next-waiting";
 export const NEXT_WAITING_KEYBINDING = "Alt+Shift+W";
 const NEXT_WAITING_TITLE = Object.freeze({ "zh-CN": "跳到下一个等你的 Agent 会话", en: "Jump to the next agent session waiting on you" });
 
-const PASSED = new Set(["bad-params", "timeout", "peer-gone"]);
-const FOCUS_FIELDS = new Set(["provider", "sessionId", "cwd", "title"]);
 const PROVIDER_ID = /^[a-zA-Z][a-zA-Z0-9._-]{0,62}$/;
 
 let lastWatchSeq = 0;
 const nextWatchSeq = () => (lastWatchSeq = Math.max(lastWatchSeq + 1, Math.floor((performance.timeOrigin + performance.now()) * 1000)));
 
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-const text = (value) => (typeof value === "string" && value.length > 0 ? value : null);
+const withoutContent = (session) => ({ ...session, title: null, cwd: null, ...("lastReply" in session ? { lastReply: null } : {}) });
+const withoutTitles = (result) => ({ ...result, sessions: result.sessions.map(withoutContent) });
 const providerOf = (entry) => (typeof entry?.data?.provider === "string" && entry.data.provider ? entry.data.provider : entry.id);
-
-function agentsError(code, message, data) {
-  return Object.assign(new Error(message), { code, ...(data ? { data } : {}) });
-}
-
-export function fromRust(error) {
-  const reason = typeof error?.code === "string" ? error.code : "failed";
-  const code = PASSED.has(reason) ? reason : reason === "inactive" ? "peer-gone" : "failed";
-  const data = { reason };
-  if (isObject(error?.data?.args)) data.args = error.data.args;
-  if (typeof error?.data?.detail === "string") data.detail = error.data.detail;
-  return agentsError(code, String(error?.message ?? error), data);
-}
-
-export function focusParams(params) {
-  const read = isObject(params) ? params : {};
-  const fields = Object.keys(read);
-  const strings = fields.every((field) => FOCUS_FIELDS.has(field) && (read[field] === undefined || typeof read[field] === "string"));
-  if (!strings || !text(read.provider)) {
-    throw agentsError("bad-params", "agents/v1 focus takes { provider, sessionId?, cwd?, title? }, all strings");
-  }
-  return { provider: read.provider, sessionId: text(read.sessionId), cwd: text(read.cwd), title: text(read.title) };
-}
-
-export function sessionEntry(session, { listed, unseen, light }) {
-  return normalizeSessionEntry({ ...session, listed: listed === true, unseen: unseen === true, light: text(light) ?? "done" });
-}
-
-export function reportEntry(report) {
-  return normalizeReportEntry(report);
-}
-
-export function usageReport(usage) {
-  return normalizeUsageReport(usage);
-}
 
 function toAgentSourceContribution(spec, _caller, handle) {
   if (!isObject(spec) || typeof spec.provider !== "string" || !PROVIDER_ID.test(spec.provider)) {
@@ -118,7 +84,8 @@ export function apply(ctx) {
     const entries = seam.list();
     const baseSessions = Array.isArray(base?.sessions) ? base.sessions : [];
     const baseOthers = Array.isArray(base?.others) ? base.others : [];
-    if (!entries.length) return { sessions: baseSessions, others: baseOthers };
+    const hidden = Array.isArray(base?.hiddenProviders) ? { hiddenProviders: base.hiddenProviders } : {};
+    if (!entries.length) return { sessions: baseSessions, others: baseOthers, ...hidden };
     const extraSessions = [];
     const extraOthers = [];
     await Promise.all(
@@ -156,37 +123,48 @@ export function apply(ctx) {
         mergedSessions.push(item);
       }
     }
-    return { sessions: mergedSessions, others: [...baseOthers, ...extraOthers] };
+    return { sessions: mergedSessions, others: [...baseOthers, ...extraOthers], ...hidden };
   };
 
   const mergeUsage = async (base) => {
     const entries = seam.list().filter((entry) => entry.invoke && entry.data?.hasUsage === true);
-    const claude = base?.claude ?? null;
-    const codex = base?.codex ?? null;
-    if (!entries.length) return { claude, codex };
-    let nextClaude = claude;
-    let nextCodex = codex;
+    let nextClaude = base?.claude ?? null;
+    let nextCodex = base?.codex ?? null;
     const extra = {};
-    await Promise.all(
-      entries.map(async (entry) => {
-        const prov = providerOf(entry);
-        try {
-          const report = normalizeUsageReport(await entry.invoke({ op: "usage" }));
-          if (prov === "claude" || prov === "claudeCode") {
-            if (report) nextClaude = report;
-          } else if (prov === "codex") {
-            if (report) nextCodex = report;
-          } else {
-            extra[prov] = report;
+    if (isObject(base?.extra)) {
+      for (const [key, value] of Object.entries(base.extra)) {
+        const report = normalizeUsageReport(value);
+        if (report) extra[key] = report;
+      }
+    }
+    if (entries.length) {
+      await Promise.all(
+        entries.map(async (entry) => {
+          const prov = providerOf(entry);
+          try {
+            const report = normalizeUsageReport(await entry.invoke({ op: "usage" }));
+            if (prov === "claude" || prov === "claudeCode") {
+              if (report) nextClaude = report;
+            } else if (prov === "codex") {
+              if (report) nextCodex = report;
+            } else {
+              extra[prov] = report;
+            }
+          } catch {
+            if (prov !== "claude" && prov !== "claudeCode" && prov !== "codex") {
+              extra[prov] = null;
+            }
           }
-        } catch {
-          if (prov !== "claude" && prov !== "claudeCode" && prov !== "codex") {
-            extra[prov] = null;
-          }
-        }
-      }),
-    );
-    return Object.keys(extra).length > 0 ? { claude: nextClaude, codex: nextCodex, extra } : { claude: nextClaude, codex: nextCodex };
+        }),
+      );
+    }
+    const prefs = isObject(base?.prefs) ? base.prefs : undefined;
+    return {
+      claude: nextClaude,
+      codex: nextCodex,
+      ...(Object.keys(extra).length > 0 ? { extra } : {}),
+      ...(prefs ? { prefs } : {}),
+    };
   };
 
   const tryFocus = async (params) => {
@@ -206,8 +184,14 @@ export function apply(ctx) {
   const readSessions = async () => mergeSessions(await call("sessions", null));
 
   const provider = ctx.services.provide(agentsV1, {
-    sessions: () => readSessions(),
-    usage: async () => mergeUsage(await call("usage", null)),
+    sessions: async (_params, caller) => {
+      const result = await readSessions();
+      return isRestrictedCaller(ctx, caller) ? withoutTitles(result) : result;
+    },
+    usage: async (params, caller) => {
+      const rustParams = isObject(params) && params.refresh === true && !isRestrictedCaller(ctx, caller) ? { refresh: true } : null;
+      return mergeUsage(await call("usage", rustParams));
+    },
     focus: async (params) => {
       const normalized = focusParams(params);
       const custom = await tryFocus(normalized);

@@ -50,6 +50,20 @@ fn parses_wham_usage_windows_and_additional_model_limits() {
     assert_eq!(usage.models.len(), 1);
     assert_eq!(usage.models[0].name, "Codex Spark");
     assert_eq!(usage.models[0].used, 15.0);
+
+    let monthly_payload = r#"{
+        "plan_type": "go",
+        "rate_limit": {
+            "secondary_window": {"used_percent": 6.0, "limit_window_seconds": 2592000, "reset_after_seconds": 1728000}
+        }
+    }"#;
+    let monthly = parse_wham_usage(monthly_payload, now).unwrap();
+    assert_eq!(monthly.plan.as_deref(), Some("Go"));
+    assert_eq!(monthly.five_hour, None);
+    assert_eq!(monthly.seven_day, None);
+    assert_eq!(monthly.models.len(), 1);
+    assert_eq!(monthly.models[0].name, "month");
+    assert_eq!(monthly.models[0].used, 6.0);
 }
 
 #[test]

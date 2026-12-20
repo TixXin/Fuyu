@@ -35,6 +35,10 @@
   .tile li { font-size: 26px; line-height: 1.35; font-weight: 600; color: #E8F4FF; padding-left: 26px; position: relative; }
   .tile li::before { content: ""; position: absolute; left: 0; top: 14px; width: 10px; height: 10px; border-radius: 50%; background: #6CC4FF; box-shadow: 0 0 12px #6CC4FF; }
   .tile li .chip { font-size: 15px; padding: 1px 8px; background: rgba(255,255,255,.1); color: #BFD8EE; vertical-align: 3px; margin-left: 6px; }
+  .tile.wide ul { display: block; column-count: 2; column-gap: 40px; }
+  .tile.wide li { break-inside: avoid; margin-bottom: 12px; }
+  .tile li.long { font-weight: 400; font-size: 22px; color: #BFD8EE; }
+  .tile li.long::before { top: 12px; }
   .tile.fix { background: rgba(57,224,143,.07); border-color: rgba(127,240,192,.25); }
   .tile.fix h3 { color: #7FF0C0; }
   .tile.fix li { font-weight: 400; font-size: 22px; color: #BFD8EE; }
@@ -55,25 +59,30 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 const L = DATA.labels;
 const [base, pre] = DATA.version.split(/-(.*)/s);
 const chip = (it) => (it.platform ? `<span class="chip">${it.platform}</span>` : "");
-const line = (it, fix) => (fix ? `<li>${esc(it.title)}${it.desc ? ` ${esc(it.desc)}` : ""}${chip(it)}</li>` : `<li>${esc(it.title)}${chip(it)}</li>`);
-const tile = (s) => {
+const line = (it, fix) => (!it.desc && it.title.length > 40 ? `<li class="long">${esc(it.title)}${chip(it)}</li>` : fix ? `<li>${esc(it.title)}${it.desc ? ` ${esc(it.desc)}` : ""}${chip(it)}</li>` : `<li>${esc(it.title)}${chip(it)}</li>`);
+const tile = (s, extra = "") => {
   const title = s.fix ? `${L.fixes} · ${s.items.length}` : s.title || L.section;
   const dense = s.fix && s.items.length > 10 ? " dense" : "";
-  return `<div class="tile${s.fix ? " fix" : ""}${dense}"><h3>${esc(title)}</h3><ul>${s.items.map((it) => line(it, s.fix)).join("")}</ul></div>`;
+  return `<div class="tile${s.fix ? " fix" : ""}${dense}${extra}"><h3>${esc(title)}</h3><ul>${s.items.map((it) => line(it, s.fix)).join("")}</ul></div>`;
 };
 const normal = DATA.sections.filter((s) => !s.fix);
 const fixes = DATA.sections.filter((s) => s.fix);
+const weight = (it) => it.title.length + (it.desc ? it.desc.length : 0) + 24;
+const tileWeight = (s) => s.items.reduce((a, it) => a + weight(it), 0);
+const total = normal.reduce((sum, s) => sum + tileWeight(s), 0);
+const wide = normal.length < 2 ? [] : normal.filter((s) => tileWeight(s) > total * 0.35);
+const pieces = normal.filter((s) => !wide.includes(s));
 const card = document.getElementById("card");
 card.innerHTML = `
   <div class="island"><span class="icon">${ICON}</span><div><div class="t">${esc(L.updated)}</div><div class="v">v${esc(base)}${pre ? `<span class="chip">${esc(pre)}</span>` : ""}</div></div><span class="dot"></span></div>
   <div class="sub">${esc(DATA.date)} · ${esc(L.notes)}</div>
-  <div class="sections">${normal.length ? `<div class="grid${normal.length < 2 ? " one" : ""}" id="grid">${normal.length < 2 ? normal.map(tile).join("") : `<div class="col" id="col0"></div><div class="col" id="col1"></div>`}</div>` : ""}${fixes.map(tile).join("")}</div>
+  <div class="sections">${normal.length ? `<div class="grid${normal.length < 2 ? " one" : ""}" id="grid">${normal.length < 2 ? normal.map(tile).join("") : `<div class="col" id="col0"></div><div class="col" id="col1"></div>`}</div>` : ""}${wide.map((w) => tile(w, " wide")).join("")}${fixes.map((f) => tile(f, " wide")).join("")}</div>
   <div class="foot"><span><b>fuyu.ing</b> · github.com/TixXin/fuyu</span><span>${esc(L.update)}</span></div>`;
 if (normal.length >= 2) {
   const grid = document.getElementById("grid");
   const cols = [document.getElementById("col0"), document.getElementById("col1")];
   const heights = [0, 0];
-  for (const s of normal) {
+  for (const s of pieces) {
     const idx = heights[0] <= heights[1] ? 0 : 1;
     cols[idx].insertAdjacentHTML("beforeend", tile(s));
     const added = cols[idx].lastElementChild;

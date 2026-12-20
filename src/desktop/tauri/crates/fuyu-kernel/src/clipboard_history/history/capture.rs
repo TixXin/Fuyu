@@ -151,6 +151,11 @@ impl HistoryCore {
         state.items.iter().find(|item| item.id == id).cloned().ok_or_else(|| "Clipboard history item was not found.".to_string())
     }
 
+    pub fn find_id_by_hash(&self, hash: &str) -> Option<String> {
+        let state = self.lock().ok()?;
+        state.items.iter().find(|item| item.hash == hash).map(|item| item.id.clone())
+    }
+
     pub fn note_copied(&self, item: &ClipboardHistoryItem) -> Result<ClipboardHistorySnapshot, String> {
         let mut state = self.lock()?;
         state.last_capture_hash = Some(item.hash.clone());

@@ -2,7 +2,11 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
+import { hapticTap } from "../haptics.ts";
 import { Icon, type IconName } from "../Icon.tsx";
+import { animateLayout } from "../motion.ts";
+import { PulseDot } from "../PulseDot.tsx";
+import { useReducedMotion } from "../useReducedMotion.ts";
 import { Markdown } from "./markdown/Markdown.tsx";
 import type { Block } from "./MessageView.tsx";
 import { ThinkingRow } from "./ThinkingRow.tsx";
@@ -56,6 +60,7 @@ function Step({ block }: { block: Block }) {
 export function WorkGroupCard({ group }: { group: WorkGroup }) {
   const palette = useTheme();
   const t = useText();
+  const reduced = useReducedMotion();
   const [manual, setManual] = useState<boolean | null>(null);
   useEffect(() => setManual(null), [group.live]);
   const open = manual ?? group.live;
@@ -66,12 +71,26 @@ export function WorkGroupCard({ group }: { group: WorkGroup }) {
   const title = group.live ? t("workRunning") : group.files.length > 0 ? t("workDoneFiles", { tools: group.tools, files: group.files.length }) : t("workDone", { tools: group.tools });
   const sub = [group.live ? t("workUsed", { tools: group.tools }) : null, timeText, group.failed > 0 ? t("workFailed", { n: group.failed }) : null].filter(Boolean).join(" · ");
   const icons = group.live ? [] : stepIcons(group.steps);
+  const toggle = () => {
+    hapticTap();
+    animateLayout(reduced);
+    setManual(!open);
+  };
   return (
     <View style={styles.row}>
       <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={sub ? `${title}，${sub}` : title} accessibilityState={{ expanded: open }} onPress={() => setManual(!open)} style={styles.head}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={sub ? `${title}，${sub}` : title}
+          accessibilityState={{ expanded: open }}
+          onPress={toggle}
+          style={({ pressed }) => [styles.head, pressed ? { backgroundColor: palette.fill } : null]}
+        >
           {group.live ? (
-            <ActivityIndicator size="small" color={palette.run} />
+            <View style={styles.liveLead}>
+              <PulseDot color={palette.run} size={7} active />
+              {reduced ? null : <ActivityIndicator size="small" color={palette.run} />}
+            </View>
           ) : (
             <View style={styles.icons}>
               {(icons.length ? icons : (["box"] as IconName[])).map((name) => (
@@ -109,6 +128,7 @@ const styles = StyleSheet.create({
   row: { paddingHorizontal: 14, paddingVertical: 4 },
   card: { borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
   head: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, minHeight: 52, paddingVertical: 8 },
+  liveLead: { flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 2 },
   icons: { flexDirection: "row", gap: 3 },
   iconBox: { width: 22, height: 22, borderRadius: 7, alignItems: "center", justifyContent: "center" },
   headText: { flex: 1, minWidth: 0 },

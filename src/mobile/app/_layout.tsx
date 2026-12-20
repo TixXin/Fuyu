@@ -6,8 +6,10 @@ import { AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { biometricApproval } from "../src/core/biometricAuth.ts";
 import { connection } from "../src/core/connection.ts";
+import { startLocalCache } from "../src/core/localCache.ts";
 import { useConnection } from "../src/core/useConnection.ts";
 import { watchNetwork } from "../src/core/network.ts";
+import { quickRepliesStore } from "../src/core/quickRepliesStore.ts";
 import { startSendQueue } from "../src/core/sendQueue.ts";
 import { pushController } from "../src/push/index.ts";
 import { registerKeepAliveTask } from "../src/push/keepAlive.ts";
@@ -31,7 +33,9 @@ export default function RootLayout() {
   useStatusAnnouncements();
   useEffect(() => {
     void connection.load().then(() => pushController.start()).catch(() => undefined);
+    startLocalCache();
     startSendQueue();
+    void quickRepliesStore.load();
     const subscription = AppState.addEventListener("change", (state) => {
       const active = state === "active";
       if (!active) biometricApproval.invalidate();
@@ -51,8 +55,9 @@ export default function RootLayout() {
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.background } }}>
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="session" />
-            <Stack.Screen name="clipboard" />
-            <Stack.Screen name="computer" />
+            <Stack.Screen name="session-edits" />
+            <Stack.Screen name="session-edit-file" />
+            <Stack.Screen name="todos" />
             <Stack.Screen name="computers" />
             <Stack.Screen name="plugin-card" />
             <Stack.Screen name="files" />
@@ -62,6 +67,7 @@ export default function RootLayout() {
             <Stack.Screen name="diagnostics" />
             <Stack.Screen name="self-host" />
             <Stack.Screen name="notifications" />
+            <Stack.Screen name="quick-replies" />
             <Stack.Screen name="push" />
             <Stack.Screen name="scan" options={{ presentation: "fullScreenModal", statusBarStyle: "light", statusBarAnimation: "fade", contentStyle: { backgroundColor: "#000000" } }} />
           </Stack>

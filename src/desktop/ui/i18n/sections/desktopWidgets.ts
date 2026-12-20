@@ -3,6 +3,9 @@ export type DesktopWidgetsText = {
   description: string;
   enableTitle: string;
   enableDescription: string;
+  offTitle: string;
+  offDescription: string;
+  offEnableAction: string;
   unsupportedNote: string;
   monitorTitle: string;
   monitorDescription: string;
@@ -43,6 +46,9 @@ export type DesktopWidgetsText = {
     unlockAria: string;
     removeAria: (name: string) => string;
     openSettingsAria: string;
+    removedNotice: (name: string) => string;
+    openSettingsAction: string;
+    dismissNotice: string;
     unavailableWidget: (name: string) => string;
     weatherUnavailableHint: string;
   };
@@ -74,6 +80,9 @@ export const zhCN: DesktopWidgetsText = {
   description: "把小组件直接放在桌面壁纸上方、普通窗口下方，回到桌面即可一眼查看。",
   enableTitle: "在桌面上显示组件",
   enableDescription: "关闭时不创建窗口、不占内存；空白桌面点击照常穿透，不抢占输入焦点。",
+  offTitle: "桌面组件已关闭",
+  offDescription: "开启后可把待办、天气、日历和插件小组件添加到桌面。",
+  offEnableAction: "立即开启",
   unsupportedNote: "当前系统暂不支持桌面组件桌面层。",
   monitorTitle: "显示屏幕",
   monitorDescription: "选择桌面组件所在的显示器（默认主屏）。",
@@ -114,6 +123,9 @@ export const zhCN: DesktopWidgetsText = {
     unlockAria: "解锁位置",
     removeAria: (name) => `从桌面移除「${name}」`,
     openSettingsAria: "打开桌面组件设置",
+    removedNotice: (name) => `已移除「${name}」，可在设置 → 外观 → 桌面组件或插件详情中加回`,
+    openSettingsAction: "去设置",
+    dismissNotice: "关闭提示",
     unavailableWidget: (name) => `「${name}」暂未加载`,
     weatherUnavailableHint: "请先在插件市场安装并启用官方天气插件",
   },
@@ -145,6 +157,9 @@ export const en: DesktopWidgetsText = {
   description: "Pin Fuyu widgets directly above your desktop wallpaper and below normal windows.",
   enableTitle: "Show widgets on desktop",
   enableDescription: "Uses zero memory when off; blank desktop areas stay click-through and never steal keyboard focus.",
+  offTitle: "Desktop widgets are off",
+  offDescription: "Turn on to add todos, weather, calendar, and plugin widgets to your desktop.",
+  offEnableAction: "Turn on",
   unsupportedNote: "Desktop widgets are not supported on this platform yet.",
   monitorTitle: "Target display",
   monitorDescription: "Choose which display hosts the desktop widget canvas (defaults to primary).",
@@ -185,6 +200,9 @@ export const en: DesktopWidgetsText = {
     unlockAria: "Unlock positions",
     removeAria: (name) => `Remove ${name} from desktop`,
     openSettingsAria: "Open desktop widget settings",
+    removedNotice: (name) => `Removed “${name}”. Add it back in Settings › Appearance › Desktop widgets or Plugin details.`,
+    openSettingsAction: "Settings",
+    dismissNotice: "Dismiss notice",
     unavailableWidget: (name) => `${name} is not loaded`,
     weatherUnavailableHint: "Install and enable the official Weather plugin in Plugin Market",
   },

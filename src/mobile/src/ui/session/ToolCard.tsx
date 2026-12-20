@@ -50,10 +50,10 @@ export function ToolCard({ block }: { block: ToolBlock }) {
   const [refetching, setRefetching] = useState(false);
   const [missingCallId, setMissingCallId] = useState(false);
   const label = useMemo(() => {
-    const found = toolLabel(block.name, block.input);
+    const found = toolLabel(block.name, block.input, block.result);
     const path = block.edit?.path.split(/[\\/]/).filter(Boolean).at(-1);
     return found.target || !path ? found : { ...found, verb: found.verb ?? "toolEdited", target: path };
-  }, [block.name, block.input, block.edit]);
+  }, [block.name, block.input, block.edit, block.result]);
   const editing = label.verb === "toolEdited" || label.verb === "toolWrote" || Boolean(block.edit);
   const diff = useMemo(() => (editing ? blockDiff(block) : null), [editing, block]);
   const counts = useMemo(() => (editing ? toolCounts(block) : null), [editing, block]);

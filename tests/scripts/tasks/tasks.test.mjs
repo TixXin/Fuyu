@@ -7,7 +7,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { boardLines, claimable, jsonRows, nextLines, relationLines } from "../../../scripts/tasks/taskBoard.mjs";
 import {
-  addHandoff, addLine, claimState, claimText, claimed, filesInScope, formatTask, parseTask, placeholderTask,
+  addHandoff, addLine, claimState, claimText, claimed, filesInScope, formatAddBody, formatTask, parseTask, placeholderTask,
   scopeOverlap, sectionItems, unclaimed,
 } from "../../../scripts/tasks/taskFile.mjs";
 import { doneProblems, placeholderProblems } from "../../../scripts/tasks/taskLanding.mjs";
@@ -241,6 +241,7 @@ test("parseArgs treats --commit as a boolean flag except for done where it colle
   assert.deepEqual(parseArgs(["--commit", "F1", "--as", "s"], "claim"), { _: ["F1"], commit: true, as: "s" });
   assert.deepEqual(parseArgs(["F1", "下一步", "--commit"], "note"), { _: ["F1", "下一步"], commit: true });
   assert.deepEqual(parseArgs(["F1", "--commit", "feat: a", "--commit", "fix: b"], "done"), { _: ["F1"], commit: ["feat: a", "fix: b"] });
+  assert.deepEqual(parseArgs(["F1", "--no-labels", "--title", "新任务"], "add"), { _: ["F1"], commit: false, "no-labels": true, title: "新任务" });
 });
 
 test("claim, add --claim and note skip standalone commits by default and commit only when --commit is passed", () => {
@@ -288,6 +289,42 @@ test("claim, add --claim and note skip standalone commits by default and commit 
     cli("done", "F1", "--commit", "feat(tasks): finish F1");
     assert.equal(existsSync(path.join(root, "docs/tasks/0-archive/F/F1.md")), true);
     assert.match(readFileSync(path.join(root, "docs/tasks/0-archive/F/F1.md"), "utf8"), /`feat\(tasks\): finish F1`/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("tasks add --body avoids duplicating ## 说明 when the body already starts with a section heading", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "tasks-body-"));
+  try {
+    const env = { ...process.env, GH_CONFIG_DIR: path.join(root, ".gh-empty"), GH_TOKEN: "", GITHUB_TOKEN: "" };
+    const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: "pipe" }).trim();
+    const cli = (...args) => execFileSync(process.execPath, [TASKS_SCRIPT, ...args], { cwd: root, env, encoding: "utf8", stdio: "pipe" });
+    git("init", "-q", "-b", "main");
+    git("config", "user.email", "t@t");
+    git("config", "user.name", "t");
+    mkdirSync(path.join(root, "docs/tasks/F"), { recursive: true });
+    writeFileSync(path.join(root, "docs/tasks/README.md"), README);
+    git("add", ".");
+    git("commit", "-qm", "init");
+
+    cli("add", "F1", "--title", "普通正文", "--body", "第一段内容", "--no-labels");
+    assert.equal(parseTask(readFileSync(path.join(root, "docs/tasks/F/F1.md"), "utf8")).body, "## 说明\n\n第一段内容");
+
+    cli("add", "F2", "--title", "自带说明标题", "--body", "\r\n## 说明\r\n\r\n已有标题\r\n\r\n## 验收\r\n\r\n- [ ] 过测试\r\n", "--no-labels");
+    const f2 = readFileSync(path.join(root, "docs/tasks/F/F2.md"), "utf8");
+    assert.equal((f2.match(/^## 说明$/gm) ?? []).length, 1);
+    assert.equal(parseTask(f2).body, "## 说明\n\n已有标题\n\n## 验收\n\n- [ ] 过测试");
+
+    cli("add", "F3", "--title", "仅给验收", "--body", "## 验收\n\n- [ ] 过测试", "--no-labels");
+    assert.equal(parseTask(readFileSync(path.join(root, "docs/tasks/F/F3.md"), "utf8")).body, "## 验收\n\n- [ ] 过测试");
+
+    assert.equal(formatAddBody(""), "");
+    assert.equal(formatAddBody("   \n  "), "");
+    assert.equal(formatAddBody("### 细节\n\n内容"), "## 说明\n\n### 细节\n\n内容");
+    assert.equal(formatAddBody("## 说明（背景）\n\n内容"), "## 说明（背景）\n\n内容");
+
+    assert.deepEqual(checkTasks(root), []);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

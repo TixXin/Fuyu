@@ -1,9 +1,7 @@
 import type { Block, Message, ToolBlock } from "./MessageView.tsx";
-import { toolCounts } from "./diffView.ts";
-import { toolLabel } from "./toolLabel.ts";
+import { fileChanges, type FileChange } from "./turnEdits.ts";
+import { startsTurn } from "./turnStart.ts";
 import type { StreamDraft } from "./transcriptStream.ts";
-
-export type FileChange = { path: string; added: number; removed: number; edits: ToolBlock[] };
 
 export type WorkGroup = {
   kind: "work";
@@ -20,45 +18,14 @@ export type WorkGroup = {
 export type TurnRow =
   | { kind: "message"; id: string; message: Message }
   | WorkGroup
-  | { kind: "changes"; id: string; files: FileChange[] }
+  | { kind: "changes"; id: string; files: FileChange[]; steps: Block[] }
   | { kind: "stream"; id: string; draft: StreamDraft };
 
 type Item = { block: Block; message: Message };
 
 const WORK_KINDS = new Set<Block["kind"]>(["tool", "toolUse", "toolResult", "thinking"]);
 
-function startsTurn(message: Message): boolean {
-  return message.role === "user" && message.blocks.some((block) => block.kind === "text" && block.text.trim().length > 0);
-}
-
-export function editPath(block: ToolBlock): string | null {
-  if (block.edit?.path) return block.edit.path;
-  const label = toolLabel(block.name, block.input);
-  if (label.verb !== "toolEdited" && label.verb !== "toolWrote") return null;
-  try {
-    const record = block.input ? (JSON.parse(block.input) as Record<string, unknown>) : null;
-    const path = record?.file_path ?? record?.path ?? record?.filePath ?? record?.target_file ?? record?.notebook_path;
-    return typeof path === "string" && path ? path : label.target;
-  } catch {
-    return label.target;
-  }
-}
-
-export function fileChanges(steps: Block[]): FileChange[] {
-  const files = new Map<string, FileChange>();
-  for (const step of steps) {
-    if (step.kind !== "tool" || step.result?.isError) continue;
-    const path = editPath(step);
-    if (!path) continue;
-    const counts = toolCounts(step);
-    const entry = files.get(path) ?? { path, added: 0, removed: 0, edits: [] };
-    entry.added += counts?.added ?? 0;
-    entry.removed += counts?.removed ?? 0;
-    entry.edits.push(step);
-    files.set(path, entry);
-  }
-  return [...files.values()];
-}
+export { startsTurn };
 
 function messageRows(items: Item[], suffix: string): TurnRow[] {
   const rows: TurnRow[] = [];
@@ -110,7 +77,7 @@ function turnRows(lead: Message | null, items: Item[], last: boolean, working: b
   };
   rows.push(group, ...messageRows(items.slice(lastWork + 1), ":answer"));
   if (last && streamDraft) rows.push(streamRow(streamDraft, ":answer"));
-  if (files.length > 0 && !group.live) rows.push({ kind: "changes", id: `changes:${group.id}`, files });
+  if (files.length > 0 && !group.live) rows.push({ kind: "changes", id: `changes:${group.id}`, files, steps });
   return rows;
 }
 

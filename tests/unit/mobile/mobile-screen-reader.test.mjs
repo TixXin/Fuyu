@@ -87,7 +87,7 @@ test("send failure tracker ignores restored failures and announces each new fail
   assert.equal(tracker.update([{ id: "old", state: "failed", problem: "OFFLINE" }, { id: "m1", state: "sending" }]), null);
   assert.deepEqual(
     tracker.update([{ id: "old", state: "failed", problem: "OFFLINE" }, { id: "m1", state: "failed", problem: "TIMEOUT" }]),
-    { kind: "sendFailed", reason: "TIMEOUT" },
+    { kind: "sendFailed", reason: "TIMEOUT", entryId: "m1" },
   );
   assert.equal(
     tracker.update([{ id: "old", state: "failed", problem: "OFFLINE" }, { id: "m1", state: "failed", problem: "TIMEOUT" }]),
@@ -140,10 +140,12 @@ test("every mobile route exposes a header role and every modal manages accessibi
   for (const file of routes) {
     const sf = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
     let hasHeader = false;
+    const tags = [];
     const visit = (node) => {
       if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
         const tag = node.tagName.getText();
-        if (tag === "Screen" || tag === "PairedHome" || tag === "EmptyHome") hasHeader = true;
+        tags.push(tag);
+        if (tag === "Screen" || tag === "PairedHome" || tag === "EmptyHome" || tag === "SessionHeader") hasHeader = true;
         for (const prop of node.attributes.properties) {
           if (
             ts.isJsxAttribute(prop) &&
@@ -159,6 +161,7 @@ test("every mobile route exposes a header role and every modal manages accessibi
       ts.forEachChild(node, visit);
     };
     visit(sf);
+    if (tags.length === 1 && tags[0] === "Redirect") continue;
     if (!hasHeader) missingHeader.push(path.relative(root, file).replace(/\\/g, "/"));
   }
   assert.deepEqual(missingHeader, []);

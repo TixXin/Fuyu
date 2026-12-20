@@ -1,3 +1,5 @@
+import { parseMarkdown, type MdBlock } from "./parse.ts";
+
 export type CodeFold = { head: string; hidden: number };
 
 export function foldCode(text: string, keep: number): CodeFold {
@@ -16,4 +18,16 @@ export function textWidth(text: string, fontSize: number): number {
 
 export function columnWidths(columns: string[][], fontSize: number, min: number, max: number, padding: number): number[] {
   return columns.map((cells) => Math.round(Math.min(max, Math.max(min, Math.max(0, ...cells.map((cell) => textWidth(cell, fontSize))) + padding))));
+}
+
+export function hasWideBlock(blocks: readonly MdBlock[]): boolean {
+  for (const block of blocks) {
+    if (block.kind === "code" || block.kind === "table" || block.kind === "rule") return true;
+    if (block.kind === "quote" && hasWideBlock(block.blocks)) return true;
+  }
+  return false;
+}
+
+export function hasWideMarkdown(source: string): boolean {
+  return hasWideBlock(parseMarkdown(source));
 }

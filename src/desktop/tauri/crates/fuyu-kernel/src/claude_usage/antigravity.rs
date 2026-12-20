@@ -21,6 +21,8 @@ const CLOUD_TIMEOUT: Duration = Duration::from_secs(8);
 const CACHE_MS: i64 = 60_000;
 const REFRESH_GAP_MS: i64 = 10_000;
 const MAX_TOKEN_FILE_BYTES: u64 = 64 * 1024;
+const GEMINI_5H: &str = "gemini5h";
+const GEMINI_7D: &str = "gemini7d";
 const THIRD_PARTY_5H: &str = "3p5h";
 const THIRD_PARTY_7D: &str = "3p7d";
 const CLOUD_BASES: [&str; 2] = [
@@ -55,56 +57,75 @@ fn now_ms() -> i64 {
 }
 
 fn empty(source: UsageSource) -> AgentUsage {
-    AgentUsage {
-        updated_at: None,
-        five_hour: None,
-        seven_day: None,
-        models: Vec::new(),
-        plan: None,
-        source,
-        error: None,
-        reset_credits: Vec::new(),
-    }
+    AgentUsage { updated_at: None, five_hour: None, seven_day: None, models: Vec::new(), plan: None, source, error: None, reset_credits: Vec::new() }
 }
 
-fn cache() -> &'static Mutex<Option<(i64, AgentUsage)>> {
-    static CACHE: OnceLock<Mutex<Option<(i64, AgentUsage)>>> = OnceLock::new();
+#[derive(Clone)]
+struct CachedEntry {
+    asked_at: i64,
+    token_hash: Option<[u8; 32]>,
+    usage: AgentUsage,
+}
+
+fn cache() -> &'static Mutex<Option<CachedEntry>> {
+    static CACHE: OnceLock<Mutex<Option<CachedEntry>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(None))
+}
+
+pub(super) fn cached_with(now: i64, current_hash: impl FnOnce() -> Option<[u8; 32]>) -> Option<AgentUsage> {
+    let entry = cache().lock().unwrap_or_else(PoisonError::into_inner).clone()?;
+    let valid = super::is_cache_fresh(now, entry.asked_at, entry.usage.updated_at, true)
+        && !super::is_credential_error(entry.usage.error.as_ref())
+        && entry.token_hash.is_none_or(|expected| current_hash() == Some(expected));
+    if !valid {
+        let mut guard = cache().lock().unwrap_or_else(PoisonError::into_inner);
+        if guard.as_ref().is_some_and(|cur| cur.asked_at == entry.asked_at && cur.token_hash == entry.token_hash) {
+            *guard = None;
+        }
+        return None;
+    }
+    Some(entry.usage)
+}
+
+pub(super) fn cached() -> Option<AgentUsage> {
+    let now = now_ms();
+    cached_with(now, || read_saved_token(now).ok().map(|t| super::sha256_parts(&[t.as_bytes()])))
+}
+
+#[cfg(test)]
+pub(crate) fn set_cache_for_test(usage: Option<AgentUsage>) {
+    set_cache_entry_for_test(now_ms(), None, usage);
+}
+
+#[cfg(test)]
+pub(super) fn set_cache_entry_for_test(asked_at: i64, token_hash: Option<[u8; 32]>, usage: Option<AgentUsage>) {
+    *cache().lock().unwrap_or_else(PoisonError::into_inner) = usage.map(|usage| CachedEntry { asked_at, token_hash, usage });
 }
 
 pub(super) async fn read(refresh: bool) -> AgentUsage {
     let now = now_ms();
     let previous = cache().lock().unwrap_or_else(PoisonError::into_inner).clone();
-    if let Some((asked_at, usage)) = &previous {
-        let ttl = if refresh { REFRESH_GAP_MS } else { CACHE_MS };
-        if now.saturating_sub(*asked_at) < ttl {
-            return usage.clone();
+    if let Some(entry) = &previous {
+        if now.saturating_sub(entry.asked_at) < if refresh { REFRESH_GAP_MS } else { CACHE_MS } {
+            return entry.usage.clone();
         }
     }
-    let usage = match fetch(now).await {
-        Ok((source, windows)) => AgentUsage {
-            updated_at: Some(now),
-            five_hour: windows.five_hour,
-            seven_day: windows.seven_day,
-            models: windows.models,
-            plan: windows.plan,
-            source,
-            error: None,
-            reset_credits: Vec::new(),
-        },
+    let (token_hash, usage) = match fetch(now).await {
+        Ok((source, token_hash, windows)) => (
+            token_hash,
+            AgentUsage { updated_at: Some(now), five_hour: windows.five_hour, seven_day: windows.seven_day, models: windows.models, plan: windows.plan, source, error: None, reset_credits: Vec::new() },
+        ),
         Err((source, failure)) => {
-            let mut base = previous
-                .map(|(_, cached)| cached)
-                .unwrap_or_else(|| empty(source));
+            let mut base = previous.filter(|_| !super::is_credential_error(Some(&failure))).map(|entry| entry.usage).unwrap_or_else(|| empty(source));
             base.error = Some(failure);
-            base
+            (None, base)
         }
     };
-    *cache().lock().unwrap_or_else(PoisonError::into_inner) = Some((now, usage.clone()));
+    *cache().lock().unwrap_or_else(PoisonError::into_inner) = Some(CachedEntry { asked_at: now, token_hash, usage: usage.clone() });
     usage
 }
 
-async fn fetch(now: i64) -> Result<(UsageSource, QuotaWindows), (UsageSource, UsageError)> {
+async fn fetch(now: i64) -> Result<(UsageSource, Option<[u8; 32]>, QuotaWindows), (UsageSource, UsageError)> {
     let servers = tokio::task::spawn_blocking(discover_servers)
         .await
         .unwrap_or_default();
@@ -118,7 +139,7 @@ async fn fetch(now: i64) -> Result<(UsageSource, QuotaWindows), (UsageSource, Us
         for server in &servers {
             for &port in &server.ports {
                 match query_language_server(&client, port, &server.csrf).await {
-                    Ok(Some(windows)) => return Ok((UsageSource::Antigravity, windows)),
+                    Ok(Some(windows)) => return Ok((UsageSource::Antigravity, None, windows)),
                     Ok(None) => {}
                     Err(()) => ls_endpoint_changed = true,
                 }
@@ -136,10 +157,13 @@ async fn fetch(now: i64) -> Result<(UsageSource, QuotaWindows), (UsageSource, Us
         })?;
 
     match token {
-        Ok(token) => fetch_cloud_code(&token)
-            .await
-            .map(|windows| (UsageSource::AntigravityCloud, windows))
-            .map_err(|failure| (UsageSource::AntigravityCloud, failure)),
+        Ok(token) => {
+            let hash = Some(super::sha256_parts(&[token.as_bytes()]));
+            fetch_cloud_code(&token)
+                .await
+                .map(|windows| (UsageSource::AntigravityCloud, hash, windows))
+                .map_err(|failure| (UsageSource::AntigravityCloud, failure))
+        }
         Err(_) if ls_endpoint_changed => Err((
             UsageSource::Antigravity,
             error(
@@ -474,8 +498,8 @@ pub(super) fn parse_quota_summary(text: &str, now: i64) -> Option<QuotaWindows> 
                 continue;
             };
             let (slot, name) = match bucket["bucketId"].as_str() {
-                Some("gemini-5h") => (&mut out.five_hour, ""),
-                Some("gemini-weekly") => (&mut out.seven_day, ""),
+                Some("gemini-5h") => (&mut out.five_hour, GEMINI_5H),
+                Some("gemini-weekly") => (&mut out.seven_day, GEMINI_7D),
                 Some("3p-5h") => (&mut third_party_5h, THIRD_PARTY_5H),
                 Some("3p-weekly") => (&mut third_party_7d, THIRD_PARTY_7D),
                 _ => match bucket["window"].as_str() {
@@ -524,7 +548,7 @@ fn pool_model_configs<'a>(configs: impl Iterator<Item = (&'a str, &'a Value)>, n
     }
     let mut out = QuotaWindows::default();
     if let Some((remaining, reset)) = gemini {
-        out.five_hour = window("", remaining, reset);
+        out.five_hour = window(GEMINI_5H, remaining, reset);
     }
     if let Some((remaining, reset)) = third_party {
         let target = window(THIRD_PARTY_5H, remaining, reset);

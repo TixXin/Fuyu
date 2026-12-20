@@ -10,6 +10,7 @@ import { DEFAULT_AGENT_NOTICE_OPTIONS } from "../../../src/desktop/ui/features/a
 import { until } from "../shared/pollUntil";
 import "../../../src/desktop/ui/styles/tokens.css";
 import { checkAlwaysAllow } from "./alwaysAllowChecks";
+import { checkPluginReceipts } from "./pluginReceiptChecks";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 const copied: string[] = [];
@@ -333,62 +334,19 @@ try {
   await click(button("回到 Claude"));
   await until(() => last(decisions) === "a5:terminal" && current() === null && island.mode === "collapsed");
 
-  await send(request("p-plugin", "s1"));
-  await until(() => island.mode === "expanded" && current() === "p-plugin");
-  await act(async () => {
-    await emit("agent-approval-closed", {
-      id: idOf("p-plugin"),
-      reason: "decided",
-      decision: "allow",
-      decidedBy: { kind: "plugin", pluginId: "@ann/auto-guard", displayName: "自动守卫" },
-    });
+  await checkPluginReceipts({
+    idOf,
+    request,
+    send,
+    current,
+    islandMode: () => island.mode,
+    revokedGrants,
+    button,
+    click,
+    until,
+    check,
+    drinkQuestion: drink,
   });
-  await until(() => Boolean(document.querySelector("#fixture [data-plugin-receipt='@ann/auto-guard']")));
-  const receiptBadge = document.querySelector<HTMLElement>("#fixture [data-plugin-receipt='@ann/auto-guard']");
-  check(
-    receiptBadge?.dataset.pluginDecision === "allow"
-      && receiptBadge.textContent?.includes("自动守卫")
-      && Boolean(document.querySelector("#fixture .agent-approval__preview")),
-    "正在查看的原卡被插件裁决时，回执卡覆盖原卡并标明插件名与命令预览",
-  );
-  await click(button("撤销授权"));
-  await until(() => revokedGrants.includes("@ann/auto-guard:null") && island.mode === "collapsed");
-  check(revokedGrants.includes("@ann/auto-guard:null") && island.mode === "collapsed", "回执卡点「撤销授权」立即撤销该插件权限并收起卡片");
-
-  const fastReq = request("p-fast", "s1", { toolInput: { command: "echo fast-plugin" } });
-  await act(async () => {
-    await emit("agent-approval-closed", {
-      id: fastReq.id,
-      reason: "decided",
-      decision: "deny",
-      decidedBy: { kind: "plugin", pluginId: "@ann/fast-guard", displayName: "极速守卫" },
-      request: fastReq,
-    });
-  });
-  await until(() => Boolean(document.querySelector("#fixture [data-plugin-receipt='@ann/fast-guard']")));
-  const fastBadge = document.querySelector<HTMLElement>("#fixture [data-plugin-receipt='@ann/fast-guard']");
-  check(
-    fastBadge?.dataset.pluginDecision === "deny"
-      && fastBadge.textContent?.includes("极速守卫")
-      && Boolean(document.querySelector("#fixture .agent-approval__preview")?.textContent?.includes("echo fast-plugin")),
-    "插件在卡片打开前已完成裁决时，仍附带原命令预览弹出拒绝回执卡",
-  );
-  await click(button("知道了"));
-  await until(() => current() === null && island.mode === "collapsed");
-  check(current() === null && island.mode === "collapsed", "回执卡点「知道了」立即关闭并收起岛屿");
-
-  const sessionReq = request("p-session", "s1", { toolInput: { command: "npm test" } });
-  await act(async () => {
-    await emit("agent-approval-closed", {
-      id: sessionReq.id, reason: "decided", decision: "allowSession",
-      decidedBy: { kind: "plugin", pluginId: "@fuyu/mobile-bridge", displayName: "手机远控" }, request: sessionReq,
-    });
-  });
-  await until(() => Boolean(document.querySelector("#fixture [data-plugin-receipt='@fuyu/mobile-bridge']")));
-  const sessionBadge = document.querySelector<HTMLElement>("#fixture [data-plugin-receipt='@fuyu/mobile-bridge']");
-  check(sessionBadge?.dataset.pluginDecision === "allowSession" && sessionBadge.textContent?.includes("已允许（本会话）"), "按会话放行的插件裁决显示本会话回执标签");
-  await click(button("知道了"));
-  await until(() => current() === null && island.mode === "collapsed");
 
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
   results.dataset.result = "passed";

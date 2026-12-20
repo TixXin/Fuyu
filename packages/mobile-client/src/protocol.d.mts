@@ -1,3 +1,28 @@
+export interface DesktopAboutAnswer {
+  name: string;
+  protocol: number;
+  desktopVersion?: string;
+  bridgeVersion?: string;
+  controlAllowed: boolean;
+  keepAwake: boolean;
+  keepAwakeActive?: boolean;
+  methods: string[];
+  features?: string[];
+}
+
+export type SessionFailureReason = "quota" | "rateLimit" | "network" | "stopped" | "other";
+
+export interface WakeTarget {
+  mac: string;
+  broadcast: string;
+}
+
+export interface DesktopKeepAwakeEvent {
+  active: boolean;
+  agentActive?: boolean;
+  manualActive?: boolean;
+}
+
 export interface AgentSessionEntry {
   key: string;
   provider: string;
@@ -14,6 +39,7 @@ export interface AgentSessionEntry {
   lastReply?: string;
   turnStartedAt?: number;
   pendingApprovals?: number;
+  failureReason?: SessionFailureReason;
 }
 
 export interface AgentSessionsAnswer {
@@ -45,9 +71,22 @@ export interface ToolOutputAnswer {
   truncated: boolean;
 }
 
-export type MobileApprovalDecision = "allow" | "deny" | "allowSession";
+export type MobileApprovalDecision = "allow" | "deny" | "allowSession" | "answer";
 
 export type MobileApprovalSessionAllowKind = "commandPrefix" | "commandExact" | "path" | "tool" | "acceptEdits";
+
+export interface MobileApprovalQuestionOption {
+  label: string;
+  description?: string;
+}
+
+export interface MobileApprovalQuestion {
+  question: string;
+  header?: string;
+  multiSelect: boolean;
+  allowCustom: boolean;
+  options: MobileApprovalQuestionOption[];
+}
 
 export interface MobileApprovalSessionAllow {
   id: string;
@@ -68,6 +107,7 @@ export interface MobileApprovalItem {
   remoteHost?: string;
   canDecide: boolean;
   sessionAllow?: MobileApprovalSessionAllow;
+  questions?: MobileApprovalQuestion[];
 }
 
 export interface MobileApprovalsListAnswer {
@@ -80,10 +120,96 @@ export interface MobileApprovalDecideParams {
   decision: MobileApprovalDecision;
   message?: string;
   sessionAllowId?: string;
+  answers?: Record<string, string>;
 }
 
 export interface MobileApprovalDecideAnswer {
   accepted: true;
   id: number;
   decision: MobileApprovalDecision;
+}
+
+export type AgentSlashCommandSource = "builtin" | "project" | "user";
+
+export interface AgentSlashCommand {
+  name: string;
+  description: string;
+  descriptions?: { "zh-CN": string; en: string };
+  source?: AgentSlashCommandSource;
+}
+
+export interface AgentSlashCommandsAnswer {
+  provider: string;
+  sessionId: string;
+  commands: AgentSlashCommand[];
+}
+
+export interface PhoneUsageWindow {
+  name: string;
+  used: number;
+  resetsAt: number | null;
+}
+
+export interface PhoneUsageWallet {
+  currency: string;
+  total: string;
+  toppedUp?: string;
+  granted?: string;
+}
+
+export interface PhoneUsageCredits {
+  today: number;
+  sevenDay: number;
+  total: number;
+  totalTokens: number;
+  sessions: number;
+}
+
+export interface PhoneUsageBalance {
+  available?: boolean;
+  wallets?: PhoneUsageWallet[];
+  credits?: PhoneUsageCredits;
+}
+
+export interface PhoneUsagePrefs {
+  warnPercent: number;
+  show: "used" | "remaining";
+  hidden?: string[];
+  codexOfficialUsage?: boolean;
+}
+
+export interface PhoneAgentUsage {
+  provider: string;
+  updatedAt: number | null;
+  fiveHour: PhoneUsageWindow | null;
+  sevenDay: PhoneUsageWindow | null;
+  models?: PhoneUsageWindow[];
+  balance?: PhoneUsageBalance;
+  plan?: string;
+  stale?: boolean;
+  staleReason?: string;
+  error?: string;
+}
+
+export interface PhoneUsageAnswer {
+  agents: PhoneAgentUsage[];
+  readAt: number;
+  prefs?: PhoneUsagePrefs;
+}
+
+export interface AgentsUsageChangedEvent {
+  readAt: number;
+}
+
+export type QuotaAlertLevel = "low" | "exhausted";
+export type QuotaWindowKind = "fiveHour" | "sevenDay" | "model";
+
+export interface QuotaAlertEvent {
+  provider: string;
+  level: QuotaAlertLevel;
+  window: QuotaWindowKind;
+  windowName?: string;
+  used: number;
+  resetsAt: number | null;
+  at: number;
 }

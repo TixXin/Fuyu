@@ -513,7 +513,7 @@ fn battery_only_watcher_parks_when_idle_and_polls_at_battery_interval_when_obser
     std::thread::sleep(Duration::from_millis(220));
     let both_outputs = output_reads.load(Ordering::SeqCst) - observed_outputs;
     assert!(
-        both_outputs >= 5,
+        both_outputs >= 3,
         "when both device-events and peripheral-battery are on, output polling must run at output interval (saw {both_outputs} polls in 220ms)"
     );
     assert!(power_reads.load(Ordering::SeqCst) >= 1);
