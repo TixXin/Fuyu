@@ -112,8 +112,6 @@ fn run_scan_worker(home_dir: PathBuf, fuyu_home: Option<PathBuf>, started_ms: i6
         if dirty || removed || pruned || has_missing {
             state.store.updated_at = finished_ms;
         }
-        state.last_scan_finished_ms = finished_ms;
-        state.scanning = false;
         let should_persist = (dirty || removed || pruned)
             && (!state.store.days.is_empty() || !state.store.files.is_empty() || removed);
         should_persist.then(|| state.store.clone())
@@ -124,6 +122,12 @@ fn run_scan_worker(home_dir: PathBuf, fuyu_home: Option<PathBuf>, started_ms: i6
             eprintln!("Failed to save agent token history: {error}");
         }
     }
+
+    let mut state = runtime().lock().unwrap_or_else(PoisonError::into_inner);
+    if state.generation == generation {
+        state.last_scan_finished_ms = finished_ms;
+        state.scanning = false;
+    }
 }
 
 pub fn read(home_dir: &Path, fuyu_home: Option<&Path>, now_ms: i64) -> TokenHistoryResponse {
@@ -133,7 +137,7 @@ pub fn read(home_dir: &Path, fuyu_home: Option<&Path>, now_ms: i64) -> TokenHist
         state.store = fuyu_owned
             .as_deref()
             .map(HistoryStore::load)
-            .unwrap_or_else(HistoryStore::new);
+            .unwrap_or_default();
         state.home = fuyu_owned.clone();
         state.loaded = true;
         state.scanning = false;

@@ -40,14 +40,17 @@ fn local_rfc3339(date: NaiveDate, hour: u32, min: u32, sec: u32) -> (String, i64
     (dt.to_rfc3339(), dt.timestamp_millis())
 }
 
-fn claude_line(id: &str, req: &str, at: &str, input: u64, output: u64, cw: u64, cwh: u64, cr: u64) -> String {
+fn claude_line(id: &str, req: &str, at: &str, counts: [u64; 5]) -> String {
+    let [input, output, cw, cwh, cr] = counts;
     let total_cw = cw + cwh;
     format!(
         r#"{{"type":"assistant","timestamp":"{at}","requestId":"{req}","message":{{"id":"{id}","model":"claude-opus-5-5","usage":{{"input_tokens":{input},"output_tokens":{output},"cache_creation_input_tokens":{total_cw},"cache_read_input_tokens":{cr},"cache_creation":{{"ephemeral_1h_input_tokens":{cwh},"ephemeral_5m_input_tokens":{cw}}}}}}}}}"#
     )
 }
 
-fn codex_line(at: &str, total_in: u64, cached: u64, written: u64, out: u64, last_in: u64, last_cached: u64, last_written: u64, last_out: u64) -> String {
+fn codex_line(at: &str, total: [u64; 4], last: [u64; 4]) -> String {
+    let [total_in, cached, written, out] = total;
+    let [last_in, last_cached, last_written, last_out] = last;
     format!(
         r#"{{"timestamp":"{at}","type":"event_msg","payload":{{"type":"token_count","info":{{"total_token_usage":{{"input_tokens":{total_in},"cached_input_tokens":{cached},"cache_write_input_tokens":{written},"output_tokens":{out}}},"last_token_usage":{{"input_tokens":{last_in},"cached_input_tokens":{last_cached},"cache_write_input_tokens":{last_written},"output_tokens":{last_out}}}}}}}}}"#
     )
@@ -84,17 +87,17 @@ fn local_date_buckets_split_across_local_midnight_and_dedup_claude_requests() {
         &home,
         "proj/a.jsonl",
         &[
-            claude_line("m1", "r1", &before_mid, 100, 50, 20, 30, 10),
-            claude_line("m1", "r1", &before_mid, 100, 50, 20, 30, 10),
-            claude_line("m2", "r2", &after_mid, 200, 80, 10, 5, 40),
+            claude_line("m1", "r1", &before_mid, [100, 50, 20, 30, 10]),
+            claude_line("m1", "r1", &before_mid, [100, 50, 20, 30, 10]),
+            claude_line("m2", "r2", &after_mid, [200, 80, 10, 5, 40]),
         ],
     );
     write_codex_log(
         &home,
         "2026/b.jsonl",
         &[
-            codex_line(&before_mid, 1000, 600, 100, 25, 1000, 600, 100, 25),
-            codex_line(&after_mid, 1500, 800, 100, 45, 500, 200, 0, 20),
+            codex_line(&before_mid, [1000, 600, 100, 25], [1000, 600, 100, 25]),
+            codex_line(&after_mid, [1500, 800, 100, 45], [500, 200, 0, 20]),
         ],
     );
 
@@ -130,14 +133,14 @@ fn incremental_scan_skips_unchanged_files_and_recomputes_grown_files() {
     let (at1, now_ms) = local_rfc3339(today, 10, 0, 0);
     let (at2, _) = local_rfc3339(today, 10, 5, 0);
 
-    let line1 = claude_line("m1", "r1", &at1, 120, 30, 0, 0, 50);
+    let line1 = claude_line("m1", "r1", &at1, [120, 30, 0, 0, 50]);
     let log = write_claude_log(&home, "proj/s1.jsonl", std::slice::from_ref(&line1));
 
     let mut store = HistoryStore::new();
     assert_eq!(sync_store(&mut store, &home, now_ms, 100), 1);
     assert_eq!(sync_store(&mut store, &home, now_ms + 1_000, 100), 0);
 
-    let line2 = claude_line("m2", "r2", &at2, 80, 20, 10, 0, 150);
+    let line2 = claude_line("m2", "r2", &at2, [80, 20, 10, 0, 150]);
     fs::write(&log, format!("{line1}\n{line2}\n")).unwrap();
 
     assert_eq!(sync_store(&mut store, &home, now_ms + 2_000, 100), 1);
@@ -164,8 +167,8 @@ fn deleting_log_file_keeps_past_days_frozen_and_drops_today_contribution() {
         &home,
         "proj/old.jsonl",
         &[
-            claude_line("m1", "r1", &at_y, 500, 100, 25, 0, 300),
-            claude_line("m2", "r2", &at_t, 70, 30, 0, 0, 10),
+            claude_line("m1", "r1", &at_y, [500, 100, 25, 0, 300]),
+            claude_line("m2", "r2", &at_t, [70, 30, 0, 0, 10]),
         ],
     );
 
@@ -239,9 +242,11 @@ fn prunes_days_beyond_400_and_enforces_file_entry_and_byte_caps() {
     assert_eq!(store.days.get(&today_key).unwrap().claude.input, 101 + 102 + 103 + 104);
 
     let expected_days = store.days.clone();
-    store.save(&fuyu, 420).unwrap();
+    let uncapped_len = serde_json::to_vec(&store).unwrap().len();
+    assert!(uncapped_len > 750, "uncapped size should exceed byte cap, got {uncapped_len}");
+    store.save(&fuyu, 750).unwrap();
     let saved_len = fs::metadata(fuyu.join(HISTORY_FILE_NAME)).unwrap().len() as usize;
-    assert!(saved_len <= 420, "saved history should stay within byte cap, got {saved_len}");
+    assert!(saved_len <= 750, "saved history should stay within byte cap, got {saved_len}");
     let reloaded = HistoryStore::load(&fuyu);
     assert_eq!(reloaded.days, expected_days);
 
@@ -282,7 +287,7 @@ fn background_read_persists_scanned_history_and_throttles_repeat_scans() {
     let today = local_date(now_ms).unwrap();
     let (at, _) = local_rfc3339(today, 8, 30, 0);
 
-    write_claude_log(&home, "proj/bg.jsonl", &[claude_line("m1", "r1", &at, 321, 65, 10, 0, 99)]);
+    write_claude_log(&home, "proj/bg.jsonl", &[claude_line("m1", "r1", &at, [321, 65, 10, 0, 99])]);
 
     let _initial = read(&home, Some(&fuyu), now_ms);
     let mut final_res = read(&home, Some(&fuyu), now_ms + 50);

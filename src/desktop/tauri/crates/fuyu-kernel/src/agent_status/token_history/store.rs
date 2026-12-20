@@ -287,6 +287,13 @@ impl HistoryStore {
             self.rebuild_days();
             bytes = serde_json::to_vec(self).map_err(|error| error.to_string())?;
         }
+        while bytes.len() > max_bytes && !self.frozen.is_empty() {
+            if let Some(oldest) = self.frozen.keys().next().cloned() {
+                self.frozen.remove(&oldest);
+            }
+            self.rebuild_days();
+            bytes = serde_json::to_vec(self).map_err(|error| error.to_string())?;
+        }
         Ok(bytes)
     }
 

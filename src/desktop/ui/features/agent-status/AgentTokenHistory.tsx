@@ -15,7 +15,7 @@ import {
   type TokenHistoryRange,
   type TokenHistorySource,
 } from "./tokenHistory";
-import type { TokenHistoryResponse } from "./token-history/api";
+import type { TokenHistoryDay, TokenHistoryResponse } from "./token-history/api";
 import "./AgentTokenHistory.css";
 
 const SOURCE_NAMES: Record<TokenHistorySource, string> = {
@@ -29,6 +29,7 @@ const SOURCE_COLORS: Record<TokenHistorySource, string> = {
 };
 
 const MAX_HEATMAP_WEEKS = 53;
+const EMPTY_DAYS: readonly TokenHistoryDay[] = [];
 
 type TokenHistoryText = ReturnType<typeof useTranslation>["agent"]["usage"]["tokenHistory"];
 
@@ -82,7 +83,7 @@ export function AgentTokenHistory({
   const heatmapRef = useRef<HTMLDivElement>(null);
   const radioRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
-  const days = history?.days ?? [];
+  const days = history?.days ?? EMPTY_DAYS;
   const hasData = days.length > 0;
   const todayKey = localDateKey(nowMs && nowMs > 0 ? nowMs : Date.now());
 

@@ -82,7 +82,8 @@ export function dayTotalTokens(day: TokenHistoryDay): number {
 }
 
 function formatScaled(value: number, unit: string): string {
-  const fixed = value.toFixed(1);
+  const rounded = Math.round((value + Number.EPSILON) * 10) / 10;
+  const fixed = rounded.toFixed(1);
   return `${fixed.endsWith(".0") ? fixed.slice(0, -2) : fixed}${unit}`;
 }
 

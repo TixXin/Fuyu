@@ -5,7 +5,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use chrono::Local;
 use ruzstd::decoding::StreamingDecoder;
 
 use super::super::cost::{
@@ -13,10 +12,7 @@ use super::super::cost::{
     ledger::{is_zst, modified_millis, read_capped_line, Kind, MAX_ARCHIVE_BYTES, MAX_LINE_BYTES},
     listed_files,
 };
-use super::store::{
-    cutoff_date_key, cutoff_millis, format_date, local_date, local_date_key, FileRecord,
-    HistoryStore, TokenCounts, TokenSource,
-};
+use super::store::{local_date_key, FileRecord, HistoryStore, TokenCounts, TokenSource};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FileMeta {
@@ -168,12 +164,15 @@ pub fn parse_batch(batch: &[FileMeta], cutoff_date: &str) -> Vec<(String, FileRe
     parsed
 }
 
+#[cfg(test)]
 pub fn sync_store(
     store: &mut HistoryStore,
     home_dir: &Path,
     now_ms: i64,
     max_files: usize,
 ) -> usize {
+    use chrono::Local;
+    use super::store::{cutoff_date_key, cutoff_millis, format_date, local_date};
     let today = local_date(now_ms).unwrap_or_else(|| Local::now().date_naive());
     let today_key = format_date(today);
     let cutoff = cutoff_date_key(today);

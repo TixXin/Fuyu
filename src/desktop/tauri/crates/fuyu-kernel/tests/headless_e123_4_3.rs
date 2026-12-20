@@ -392,7 +392,7 @@ fn headless_agent_status_commands_dispatch_without_tauri() {
 
     let mut table = CommandTable::new();
     status_commands::register(&mut table, env).expect("register agent_status commands");
-    assert_eq!(table.names().len(), 41);
+    assert_eq!(table.names().len(), 42);
 
     let resets_at = chrono::Utc::now().timestamp_millis() + 60_000;
     let subs = json!([{ "agent": "codex", "window": "sevenDay", "resetsAt": resets_at, "createdAt": 1 }]);
@@ -439,6 +439,12 @@ fn headless_agent_status_commands_dispatch_without_tauri() {
             .len(),
         TIDE_SLOTS
     );
+
+    let token_history = table
+        .call("get_agent_token_history", json!({}))
+        .expect("get_agent_token_history");
+    assert!(token_history["days"].is_array());
+    assert!(token_history["scanning"].is_boolean());
 
     let effort_labels = table
         .call("list_agent_effort_labels", json!({}))
