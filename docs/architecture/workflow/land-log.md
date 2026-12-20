@@ -12,6 +12,7 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-20 | Mac | #2216 | 4 | 约 1 小时 6 分 | 8 分 | 0 | 无 | autoland |
 | 2026-12-20 | Mac | #2215 | 1 | 无 | 约 6 分（PR 开到合入），`pnpm release` 约 15 分（用了预构建） | 0 | 无 | 推手；发版 0.3.19-beta.4（总管定破例：当天第 4 个，距 beta.3 已过 4 小时）；只改版本号和文档，没验证 |
 | 2026-12-20 | Mac | #2213 | 10 | 约 1 小时（autoland 验 3d7069caa 挂了，等作者补 819fbce37） | 约 35 分 | 2 | 第 1 轮：C285.6 改了迁移标记，迁移单测和快照没跟上（真问题，作者补修）；第 2 轮：verify 挂 `mobile-reconnect` 的 LAN 切换计时（2053 ms），单跑 48 ms 过；首次 land 时 `gh pr ready` TLS 超时，重跑过了 | 推手；`--unverified`（满载计时抖动），exe 沿用上一轮结果；`--keep-open 2183`，关了 #2186 |
 | 2026-12-20 | Mac | — | 9 | 约 31 分 | 35 分 | 1 | mq:verify 3d7069caa 没过：verify、regression、ci；这一批到 3d7069caa，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-20T15-22-08-028Z-3d7069caa.log | autoland |
