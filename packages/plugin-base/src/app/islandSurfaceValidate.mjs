@@ -80,7 +80,7 @@ const MAX_GLOW_TTL_MS = 300_000;
 const MIN_HOLD_TTL_MS = 1_000;
 const MAX_HOLD_TTL_MS = 300_000;
 
-export function parseLineInput(params, { declared = null, elevatedAllowed = false, demoted = false, dnd = false, at } = {}) {
+export function parseLineInput(params, { declared = null, elevatedAllowed = false, demoted = false, at } = {}) {
   if (!isSurfaceObject(params)) throw surfaceFail("setLine", "params must be an object");
   const segments = parseSegments(params.segments, "setLine");
   const rawText = optionalText(params.text, "setLine", "text", MAX_TEXT);
@@ -114,8 +114,8 @@ export function parseLineInput(params, { declared = null, elevatedAllowed = fals
   const defaultPriority = requestedLane === "elevated" ? SURFACE_LINE_PRIORITY.elevated : SURFACE_LINE_PRIORITY[level];
   const rawPriority = params.priority !== undefined ? params.priority : defaultPriority;
   const priority = clampLinePriority(lane, rawPriority);
-  const drop = !dnd && lane === "elevated" && params.drop === true;
-  const always = !dnd && lane === "elevated" && params.always === true;
+  const drop = lane === "elevated" && params.drop === true;
+  const always = lane === "elevated" && params.always === true;
   const ttlFallback = lane === "background" ? null : lane === "elevated" ? DEFAULT_ELEVATED_LINE_TTL_MS : DEFAULT_LINE_TTL_MS;
   const ttlMax = lane === "elevated" ? MAX_ELEVATED_LINE_TTL_MS : MAX_LINE_TTL_MS;
   const ttlMs = parseTtl(params.ttlMs, "setLine", MIN_LINE_TTL_MS, ttlMax, ttlFallback);
@@ -245,7 +245,11 @@ export function parseFeedbackInput(params) {
   if (params.kind !== "action" && params.kind !== "dismiss") {
     throw surfaceFail("reportFeedback", 'kind must be "action" or "dismiss"');
   }
-  return { plugin, kind: params.kind };
+  const target = params.target === undefined || params.target === null ? "reveal" : params.target;
+  if (target !== "reveal" && target !== "banner" && target !== "pageRequest") {
+    throw surfaceFail("reportFeedback", 'target must be "reveal", "banner", or "pageRequest"');
+  }
+  return { plugin, kind: params.kind, target };
 }
 
 export function parseRestoreInput(params) {

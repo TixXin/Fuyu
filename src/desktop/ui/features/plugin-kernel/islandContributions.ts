@@ -1,3 +1,5 @@
+import { sameArray, sameMap, sameRecord, sameSet, statusRank } from "./islandContributionEq.ts";
+
 export type IslandLineContribution = {
   kind: "line";
   item: string;
@@ -22,14 +24,14 @@ export type IslandLineContribution = {
 export type IslandTrailContribution = { kind: "trail"; item: string };
 
 export type IslandAlertContribution = { kind: "alert"; item: string };
-export type IslandNoticeContribution = { kind: "notice"; item: string; measure?: string };
+export type IslandNoticeContribution = { kind: "notice"; item: string; measure?: string; grow?: IslandSummaryGrow };
 export type IslandPreviewContribution = { kind: "preview"; item: string; key?: string; label?: string; hot?: string; action?: string; open?: string };
 export type IslandSummaryGrow = { width: number; height: number };
 export type IslandSummaryContribution = { kind: "summary"; item: string; grow?: IslandSummaryGrow };
 export type IslandRevealContribution = { kind: "reveal"; reveal?: "always" | "allowed"; pauseIdle?: boolean; pauseHover?: boolean; plugin?: string };
 export type IslandHoldContribution = { kind: "hold"; reason: string; recall?: boolean };
 export type IslandSideContribution = { kind: "side"; item: string; height: number; grow?: boolean };
-export type IslandStatusContribution = { kind: "status"; state: string; label: string };
+export type IslandStatusContribution = { kind: "status"; state: string; label: string; priority?: number };
 export type IslandPopupContribution = { kind: "popup"; page: string; height?: number; width?: number; resizable?: boolean; expanded?: boolean; saving?: number; open?: boolean; wide?: boolean; urgent?: boolean; label?: string; icon?: "music" | "bell"; iconUrl?: string };
 export type IslandStyleContribution = { kind: "style"; vars?: Readonly<Record<string, string>>; className?: string; tint?: string };
 export type IslandBusyContribution = { kind: "busy" };
@@ -133,31 +135,6 @@ export interface IslandContributionStore {
   byOwner(): Readonly<Record<string, readonly IslandContribution[]>>;
 }
 
-function sameRecord<T extends Record<string, unknown>>(a: T, b: T): boolean {
-  const keysA = Object.keys(a);
-  const keysB = Object.keys(b);
-  return keysA.length === keysB.length && keysA.every((key) => Object.prototype.hasOwnProperty.call(b, key) && Object.is(a[key], b[key]));
-}
-
-function sameArray<T>(a: readonly T[], b: readonly T[], eq: (x: T, y: T) => boolean = Object.is): boolean {
-  return a.length === b.length && a.every((item, index) => eq(item, b[index]));
-}
-
-function sameSet<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): boolean {
-  if (a.size !== b.size) return false;
-  for (const item of a) if (!b.has(item)) return false;
-  return true;
-}
-
-function sameMap<K, V extends Record<string, unknown>>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>): boolean {
-  if (a.size !== b.size) return false;
-  for (const [key, value] of a) {
-    const other = b.get(key);
-    if (!other || !sameRecord(value, other)) return false;
-  }
-  return true;
-}
-
 export function aggregateContributions(
   lists: readonly (readonly IslandContribution[])[],
   settled: boolean,
@@ -186,7 +163,10 @@ export function aggregateContributions(
         case "line": lines.push(item); break;
         case "trail": trails.push(item.item); break;
         case "alert": alerts.add(item.item); break;
-        case "notice": notices.set(item.item, item); break;
+        case "notice":
+          notices.set(item.item, item);
+          if (item.grow && summaryGrow === null) summaryGrow = item.grow;
+          break;
         case "preview": preview ??= item; break;
         case "summary":
           if (summary === null) {
@@ -210,7 +190,9 @@ export function aggregateContributions(
           break;
         case "hold": hold = true; if (item.recall !== false) holdRecall = true; break;
         case "side": side.set(item.item, item); break;
-        case "status": status ??= item; break;
+        case "status":
+          if (!status || statusRank(item) > statusRank(status)) status = item;
+          break;
         case "popup": popups.set(item.page, item); break;
         case "style":
           Object.assign(vars, item.vars);

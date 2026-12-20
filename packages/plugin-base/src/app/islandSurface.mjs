@@ -30,6 +30,12 @@ import {
   syncPolicyDemotions,
 } from "./islandSurfaceCommon.mjs";
 import {
+  flashSurfaceWings,
+  requestSurfacePage,
+  setSurfaceStatus,
+  showSurfaceBanner,
+} from "./islandSurfaceInterrupts.mjs";
+import {
   MAX_HOLD_CONTINUOUS_MS,
   parseClearKinds,
   parseGlowInput,
@@ -64,12 +70,13 @@ export class IslandSurface {
     this.attentionMax = options.attentionMax ?? ISLAND_SURFACE_ATTENTION_MAX;
     this.dismissDemoteThreshold = options.dismissDemoteThreshold ?? ISLAND_SURFACE_DISMISS_DEMOTE_THRESHOLD;
     this.declaredOverride = options.declaredOf ?? null;
+    this.ownedPagesOverride = options.ownedPagesOf ?? null;
     this.ctx = null;
     this.handle = null;
     this.entries = new Map();
     this.attention = new Map();
     this.watchedFibers = new WeakSet();
-    this.policy = { allowReveal: true, defaultReveal: Boolean(options.defaultReveal ?? true), dnd: false, plugins: {}, idleTuckMs: options.idleTuckMs ?? ISLAND_SURFACE_DEFAULT_IDLE_TUCK_MS };
+    this.policy = { allowReveal: true, defaultReveal: Boolean(options.defaultReveal ?? true), dnd: false, plugins: {}, pluginPages: null, idleTuckMs: options.idleTuckMs ?? ISLAND_SURFACE_DEFAULT_IDLE_TUCK_MS };
   }
 
   install(ctx) {
@@ -86,6 +93,10 @@ export class IslandSurface {
       setPolicy: (p, c) => this.setPolicy(p, c),
       reportFeedback: (p, c) => this.reportFeedback(p, c),
       restorePlugin: (p, c) => this.restorePlugin(p, c),
+      showBanner: (p, c) => this.showBanner(p, c),
+      flashWings: (p, c) => this.flashWings(p, c),
+      requestPage: (p, c) => this.requestPage(p, c),
+      setStatus: (p, c) => this.setStatus(p, c),
     });
     const offLifecycle = bindSurfaceLifecycle(ctx, this);
     return () => {
@@ -196,6 +207,27 @@ export class IslandSurface {
     return override && typeof override.reveal === "boolean" ? override.reveal : this.policy.defaultReveal;
   }
 
+  surfaceAllowed(plugin) {
+    const override = this.policy.plugins?.[plugin];
+    return override && typeof override.surface === "boolean" ? override.surface : true;
+  }
+
+  urgentPageAllowed(plugin) {
+    return this.policy.plugins?.[plugin]?.urgentPage === true && !this.demotionOf(plugin);
+  }
+
+  statusAllowed(plugin) {
+    return this.policy.plugins?.[plugin]?.status === true && !this.demotionOf(plugin);
+  }
+
+  ownedPagesOf(plugin) {
+    if (typeof this.ownedPagesOverride === "function") return this.ownedPagesOverride(plugin);
+    if (this.policy.pluginPages && typeof this.policy.pluginPages === "object") {
+      return Array.isArray(this.policy.pluginPages[plugin]) ? this.policy.pluginPages[plugin] : [];
+    }
+    return null;
+  }
+
   consumeAttention(plugin, at) {
     if (this.policy.dnd) return { allowed: false, reason: "dnd" };
     const res = consumeAttentionQuota(this.attentionOf(plugin), at, { windowMs: this.attentionWindowMs, max: this.attentionMax });
@@ -211,7 +243,6 @@ export class IslandSurface {
       declared: this.declaredOf(plugin),
       elevatedAllowed: this.elevatedAllowed(plugin),
       demoted: Boolean(this.demotionOf(plugin)),
-      dnd: this.policy.dnd,
       at,
     });
     entry.line = parsed.state;
@@ -315,6 +346,22 @@ export class IslandSurface {
 
   restorePlugin(params, caller) {
     return restoreSurfacePlugin(this, params, caller);
+  }
+
+  showBanner(params, caller) {
+    return showSurfaceBanner(this, params, caller);
+  }
+
+  flashWings(params, caller) {
+    return flashSurfaceWings(this, params, caller);
+  }
+
+  requestPage(params, caller) {
+    return requestSurfacePage(this, params, caller);
+  }
+
+  setStatus(params, caller) {
+    return setSurfaceStatus(this, params, caller);
   }
 
   release(plugin) {

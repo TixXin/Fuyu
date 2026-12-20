@@ -336,7 +336,7 @@ ctx.slots.add("island.header/v1", { id: "world-clock-refresh", component: Refres
 
 - **尺寸**：`component` 画左翼、`trailing` 画右翼，和收起条同高（约 28px），宽度按内容；`popup`（必填）是岛下面的详情框，宽度跟岛走。
 - **props**：三个组件都拿 `IslandAlertSlotProps`，没有字段。
-- **现状**：仅限内置功能使用（`builtinOnly`），第三方声明会被 `fuyu-plugin check` 拦下并引导改用 `island.surface/v1`、`messages/v1.notify` 或 `ctx.activities`。
+- **现状**：过渡期弃用（`builtinOnly` + `deprecated`，自 `0.3.19-beta.4` 起），仅保留给尚未迁出的内置功能使用；第三方声明会被 `fuyu-plugin check` 与 `@fuyu/plugin-review` 拦下，请改用 `island.surface/v1.flashWings`。
 
 ```tsx
 ctx.slots.add("island.alert/v1", { id: "quota", component: QuotaWing, trailing: QuotaPercent, popup: QuotaDetails });
@@ -348,7 +348,7 @@ ctx.slots.add("island.alert/v1", { id: "quota", component: QuotaWing, trailing: 
 
 - **尺寸**：和收起条同高（约 28px）。`component` 是左边的文字，建议 14px 图标加一行字，放不下时省略号；`actions`（必填）是右端的按钮，图标 13px。
 - **props**：两个组件都拿 `IslandNoticeSlotProps`，没有字段。
-- **现状**：仅限内置功能使用（`builtinOnly`），第三方声明会被 `fuyu-plugin check` 拦下并引导改用 `island.surface/v1`、`messages/v1.notify` 或 `ctx.activities`。
+- **现状**：过渡期弃用（`builtinOnly` + `deprecated`，自 `0.3.19-beta.4` 起），仅保留给尚未迁出的内置功能使用；第三方声明会被 `fuyu-plugin check` 与 `@fuyu/plugin-review` 拦下，请改用 `island.surface/v1.showBanner`。
 
 ```tsx
 ctx.slots.add("island.notice/v1", { id: "sync-done", active: () => store.done, component: SyncDoneText, actions: SyncDoneButtons });
@@ -360,7 +360,7 @@ ctx.slots.add("island.notice/v1", { id: "sync-done", active: () => store.done, c
 
 - **尺寸**：收起条的文字区，高约 28px，宽度跟收起条（最宽 520px 或用户拉宽后的宽度）。内容只占一行，放不下用省略号。
 - **props**：`IslandLineSlotProps`，没有字段。
-- **现状**：仅限内置功能使用（`builtinOnly`），第三方声明会被 `fuyu-plugin check` 拦下；要在收起条主行展示文本请用 `island.surface/v1.setLine`，要在收起条放小格请用 `island.collapsed/v1`。
+- **现状**：过渡期弃用（`builtinOnly` + `deprecated`，自 `0.3.19-beta.4` 起），仅保留给尚未迁出的内置功能使用；第三方声明会被 `fuyu-plugin check` 与 `@fuyu/plugin-review` 拦下；要在收起条主行展示文本请用 `island.surface/v1.setLine`，要在收起条放小格请用 `island.collapsed/v1`。
 
 ```tsx
 ctx.slots.add("island.line/v1", { id: "lyric-line", component: LyricLine });
@@ -372,7 +372,7 @@ ctx.slots.add("island.line/v1", { id: "lyric-line", component: LyricLine });
 
 - **尺寸**：竖条宽 44px，每项默认高 28px，项之间 6px，整列最高 300px；放不下的收成「+N」。
 - **props**：`IslandSideSlotProps`，没有字段。
-- **现状**：仅限内置功能使用（`builtinOnly`），第三方声明会被 `fuyu-plugin check` 拦下；贴边时的探出与状态提示请用 `island.surface/v1`。
+- **现状**：过渡期弃用（`builtinOnly` + `deprecated`，自 `0.3.19-beta.4` 起），仅保留给尚未迁出的内置功能使用；第三方声明会被 `fuyu-plugin check` 与 `@fuyu/plugin-review` 拦下；侧栏行与贴边提示请用 `island.surface/v1`。
 
 ```tsx
 ctx.slots.add("island.side/v1", { id: "unread", component: UnreadDot });
@@ -919,7 +919,7 @@ export function apply(ctx) {
 
 宿主侧声明式服务（0.3.18-beta.1 起，E125.10 升级四车道与防霸屏护栏）：纯 JSON 驱动灵动岛的收起条主行、刘海边缘呼吸灯、进度环、悬浮预览卡、进行中防收起与受控贴边探出，兼容 Tauri 与未来原生壳层，由浮屿统一排版、车道仲裁与防霸屏治理。
 
-1. `package.json` 的 `fuyu.inject` 写入 `"island.surface/v1"`（兼容老版本时写进 `optional`）。若需使用高优先车道（`lane: "elevated"`、`drop`、`always`）或强制探出（`requestReveal({ force: true })`），须在 `fuyu.permissions` 显式声明 `"island:surface-elevated"` 或 `"island:surface-force-reveal"`（市场审核标黄，且默认关闭，需用户在插件详情页手动打开）。
+1. `package.json` 的 `fuyu.inject` 写入 `"island.surface/v1"`（兼容老版本时写进 `optional`）。若需使用高优先车道（`lane: "elevated"`、`drop`、`always`）、强制探出（`requestReveal({ force: true })`）、紧急弹起自有页（`requestPage({ urgent: true })`）或全岛状态灯（`setStatus`），须在 `fuyu.permissions` 显式声明对应的 `"island:surface-elevated"`、`"island:surface-force-reveal"`、`"island:surface-urgent-page"` 或 `"island:surface-status"`（市场审核均标黄，且默认关闭，需用户在插件详情页手动打开）。
 2. **四车道仲裁**（同车道内新者优先）：
    - **隐私/系统**（L0 专用，呼吸灯 80–90）：仅主体可用，插件传入 `lane: "privacy"` 返回 `forbidden`。
    - **高优先权限档**（`elevated`，主行与呼吸灯 50–79）：需声明 `"island:surface-elevated"` 且用户开启「高优先显示」，未授权时自动降级到进行中档并剥离 `drop` / `always`。
@@ -928,7 +928,7 @@ export function apply(ctx) {
 3. **防霸屏三护栏**：
    - **除背景档外强制期限（TTL）**：非背景 `line`（默认 60s，高优先 30s）、`glow`（默认 15s）、`progress`（静态默认 120s）、`urgent` 悬浮卡（默认 30s、上限 5 分钟）、`hold`（单次默认 60s、累计保持时间最长 5 分钟，插件自己 `clear` 或重开不会清零；岛真正空闲贴边过一次，或两次 hold 的间隔达到空闲贴边时长（取设置值，默认 120 秒）才重新计时；段与段之间至少隔 30 秒）与 `reveal` 均强制带到期时间，插件停用/崩溃立即清空。注意兼容差异：未传 `ttlMs` 的 `active` 主行 60 秒后会自动到期；同车道内按「新者优先」仲裁，`level: "urgent"`（48）不再自动压过更新的 `level: "active"`（32）主行。
    - **注意力额度与自动降档**：横幅、探出与新的 `hold` 阶段共享 10 分钟内最多 3 次注意力额度，额度、关闭计数与降档都按插件各自计算，一个插件用光额度不影响其他插件（`hold` 在单段 5 分钟内的续期不重复扣额度）；用户点击按钮返还 1 次并清零连续关闭计数；仅当插件探出真正将贴边岛拉出后被用户手动收起时计入关闭，同一次探出里手动收起多次只记 1 次（收起时这次探出立即取消，岛不再被拉出来），连续 3 次不同的探出被关后自动降到背景档并在插件详情页展示原因，用户可手动恢复。
-   - **统一遵守勿扰**：全屏游戏/演示勿扰与主体 `notice_pause`（暂停提醒）状态下，所有打断类入口均自动静默——`requestReveal`（含 `force: true`）、`setHold`、`setGlow` 返回 `{ accepted: false, reason: "dnd" }`，主行剥离 `drop`/`always` 并降为背景档，悬浮卡剥离 `urgent`，插件无法绕过。
+   - **统一遵守勿扰**：全屏游戏/演示勿扰与主体 `notice_pause`（暂停提醒）状态下，所有打断类入口均自动静默——`requestReveal`（含 `force: true`）、`setHold`、`setGlow`、`showBanner`、`flashWings`、`requestPage`、`setStatus` 返回 `{ accepted: false, reason: "dnd" }`；勿扰期间写入的高优先主行（`drop`/`always`）在宿主侧保留声明、勿扰期间由桥接降为背景档不生效，勿扰结束且仍在 TTL 内时自动恢复；悬浮卡勿扰期间不加急，插件无法绕过。
 4. 宿主代码通过 `ctx.services.get(islandSurfaceV1)` 调用：
 
 | 方法 | 说明 |
@@ -939,7 +939,11 @@ export function apply(ctx) {
 | `setHoverCard({ title, subtitle?, badge?, category?, cover?, chips?, urgent?, action?, secondaryAction?, ttlMs? })` | 悬浮预览卡，支持经授权的图片 `cover`（光栅 base64 `data:image/*`、本插件静态资源或 `fuyu.network` 内 `https://` 地址）；`category` 仅接受 `"plugin"` 或 `"plugin:<slug>"`（禁止冒用内置 `agent`/`music`/`unread` 等类别）；`urgent: true` 需 `island:surface-elevated` 权限加用户开关且带 30 秒默认 TTL，未声明权限时不报错，卡片照常显示但不加急（返回 `urgent: false`、`reason: "permission-undeclared"`），仅在插件卡间排序、绝不挤掉内置卡或改变展开默认页 |
 | `setHold({ reason?, ttlMs? })` | 独立「进行中」防收起状态：仅在岛已可见时暂停空闲贴边、绝不把已贴边的岛拉出来；单次默认 60 秒、累计保持最长 5 分钟（`clear` / 重开不清零），岛空闲贴边一次或间隔达到空闲贴边时长才重新计时，段间至少隔 30 秒，新阶段扣注意力额度，受勿扰、自动降档与插件页「进行中保持不收起」开关控制 |
 | `requestReveal({ reason?, holdMs?, force? })` | 受控贴边探出：30 秒冷静期（跨重启保留）、10 分钟 3 次注意力额度、`holdMs` 上限 10 秒，受用户开关与主体勿扰控制；`force: true` 须 `island:surface-force-reveal` 且用户打开「强制探出」（未开直接返回 `disabled` 不回退普通探出，打开后可绕过本插件普通探出开关与岛的 `revealOnMessage`，但仍受勿扰/冷却/额度约束） |
-| `clear({ kinds? })` | 清除全部或指定种类的贡献（含 `hold`）；插件停用/卸载时自动清空（不重置冷却、注意力额度与降档状态） |
+| `showBanner({ id?, title, body?, icon?, tone?, grow?, actions?, ttlMs? })` | 统一横幅（合并原内置 `notice`、`preview`、`summary`）：标题限 64 字、正文限 140 字、最多 2 个绑定 `fuyu.commands` 的按钮、`grow` 仅允许 `"compact"` / `"medium"` / `"large"` 三档枚举尺寸（禁止任意宽高）、默认 5 秒最长 15 秒 TTL；强制消耗注意力额度，用户点击按钮返还 1 次额度并收起横幅，直接关闭计入连续关闭次数；受勿扰与降档门控 |
+| `flashWings({ left?, right?, label?, ttlMs? })` | 刘海双翼短提示（对应原内置 `alert`，如音量、大写锁定、外设提示）：左右翼各支持一个预设图标或短数值（限 16 字），无刘海屏自动回落胶囊单行提示；强制 TTL 上限 2 秒（默认 1.5 秒）并自动收回；受勿扰与降档门控 |
+| `requestPage({ page?, urgent?, reason?, ttlMs? })` | 请求展开插件自己拥有的 `island.page/v1` 页面（对应原内置 `popup`）：宿主与前端双重校验所有权，尝试打开内置页或其他插件页一律报 `forbidden`；`urgent: true` 须声明 `"island:surface-urgent-page"` 且用户在插件详情打开「紧急弹起页面」，并消耗注意力额度 |
+| `setStatus({ state, label, priority?, ttlMs? })` | 全岛单一状态灯仲裁（对应原内置 `status`）：支持 `"idle"` / `"running"` / `"waiting"` / `"attention"`，须声明 `"island:surface-status"` 且用户在插件详情打开「全岛状态灯」（不设写死授予表）；按严重度 → 优先级（1–79）→ 更新时间单槽位仲裁，停用、清除或到期立即释放 |
+| `clear({ kinds? })` | 清除全部或指定种类的贡献（含 `hold`、`banner`、`wings`、`pageRequest`、`status`）；插件停用/卸载时自动清空（不重置冷却、注意力额度与降档状态） |
 | `snapshot()` + 事件 `changed` | 插件调用 `snapshot()` 仅返回自身条目与降档状态，不暴露其他插件或全局勿扰态（浮屿窗口获取全量快照；宿主按插件 ≥250 ms 防抖合并推送） |
 
 - 手动未信任的受限插件不可调用（返回 `forbidden` / `restricted`）；每插件 10 秒最多 30 次写入。
@@ -1011,4 +1015,4 @@ export function apply(ctx) {
 | 0.3.18-beta.3 | `fuyu.desktop-widgets/v1`（实验接口） | | |
 | 0.3.18-beta.4 | `biometrics/v1` | | |
 
-弃用的接口在类型声明里标 `@deprecated`，`check` 给告警 `deprecated` 并写着换成什么；现在没有弃用的接口。表的出处是 `@fuyu/plugin-base/protocol` 的 `INTERFACES`（npm 包里是 `fuyu-plugin/protocol`），每项有 `kind`、`since`，实验接口有 `experimental`，弃用的有 `deprecated: { since, use }`。浮屿新加服务、插槽、`ctx` 成员或接缝时，在 `packages/plugin-base/src/app/interfaces.mjs` 登记，`since` 写下一个要发的版本，服务的 `.d.mts` 写同样的 `@since`，再改这张表；测试会核对三处一致。
+弃用的接口在类型声明里标 `@deprecated`，`check` 给告警 `deprecated` 并写着换成什么；当前过渡期弃用的内部插槽为 `island.alert/v1`、`island.notice/v1`、`island.line/v1`、`island.side/v1`（均导向 `island.surface/v1`）。表的出处是 `@fuyu/plugin-base/protocol` 的 `INTERFACES`（npm 包里是 `fuyu-plugin/protocol`），每项有 `kind`、`since`，实验接口有 `experimental`，弃用的有 `deprecated: { since, use }`。浮屿新加服务、插槽、`ctx` 成员或接缝时，在 `packages/plugin-base/src/app/interfaces.mjs` 登记，`since` 写下一个要发的版本，服务的 `.d.mts` 写同样的 `@since`，再改这张表；测试会核对三处一致。

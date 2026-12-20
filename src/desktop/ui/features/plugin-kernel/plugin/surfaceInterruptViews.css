@@ -1,0 +1,184 @@
+.plugin-surface-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  flex: 1;
+}
+
+.plugin-surface-banner--medium,
+.plugin-surface-banner--large {
+  align-items: flex-start;
+  padding: 4px 0;
+}
+
+.plugin-surface-banner__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.plugin-surface-banner__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.plugin-surface-banner__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.plugin-surface-banner__body {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: rgba(var(--overlay-rgb, 255, 255, 255), 0.76);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
+
+.plugin-surface-banner--large .plugin-surface-banner__body {
+  -webkit-line-clamp: 2;
+}
+
+.plugin-surface-banner__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  margin-left: 4px;
+}
+
+.plugin-surface-banner__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 92px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill, 999px);
+  border: 1px solid rgba(var(--overlay-rgb, 255, 255, 255), 0.16);
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.1);
+  color: var(--text-1, inherit);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.plugin-surface-banner__btn:hover {
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.18);
+}
+
+.plugin-surface-banner__btn:focus-visible,
+.plugin-surface-banner__close:focus-visible {
+  outline: 2px solid var(--color-focus-ring-soft);
+  outline-offset: 2px;
+}
+
+.plugin-surface-banner__btn--primary {
+  border-color: color-mix(in srgb, var(--color-accent) 44%, transparent);
+  background: color-mix(in srgb, var(--color-accent) 18%, transparent);
+  color: var(--text-1, inherit);
+}
+
+.plugin-surface-banner__btn--danger {
+  border-color: color-mix(in srgb, var(--error-text) 44%, transparent);
+  background: color-mix(in srgb, var(--error-text) 16%, transparent);
+  color: var(--error-text);
+}
+
+.plugin-surface-banner__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: var(--radius-pill, 999px);
+  border: 0;
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.1);
+  color: rgba(var(--overlay-rgb, 255, 255, 255), 0.78);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.plugin-surface-banner__close:hover {
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.2);
+}
+
+.plugin-surface-wing {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.plugin-surface-wing__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plugin-surface-wing-popup {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.plugin-surface-wing-popup__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: rgba(var(--overlay-rgb, 255, 255, 255), 0.78);
+  font-weight: 500;
+}
+
+.plugin-surface-tone--accent {
+  color: var(--color-accent, #5ac8fa);
+}
+
+.plugin-surface-tone--success {
+  color: var(--mint-text, #30d158);
+}
+
+.plugin-surface-tone--warning {
+  color: var(--warning-text, #ff9f0a);
+}
+
+.plugin-surface-tone--danger {
+  color: var(--error-text, #ff453a);
+}
+
+.plugin-surface-tone--info {
+  color: var(--info-text, #64d2ff);
+}

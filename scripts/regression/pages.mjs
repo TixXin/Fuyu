@@ -65,6 +65,7 @@ export const PAGES = [
   "plugin/plugin-detail-settings.html",
   "plugin/plugin-grants.html",
   "plugin/plugin-island-page.html",
+  "plugin/plugin-surface-interrupts.html",
   "island/widget-entrance.html",
   "plugin/plugin-collapsed-width.html",
   "plugin/plugin-ui.html",

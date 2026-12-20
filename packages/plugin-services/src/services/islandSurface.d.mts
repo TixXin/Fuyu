@@ -1,4 +1,20 @@
 import type { ServiceDefinition } from "../define.mjs";
+import type {
+  IslandSurfaceBannerInput,
+  IslandSurfaceBannerResult,
+  IslandSurfaceBannerState,
+  IslandSurfacePageRequestInput,
+  IslandSurfacePageRequestResult,
+  IslandSurfacePageRequestState,
+  IslandSurfaceStatusInput,
+  IslandSurfaceStatusResult,
+  IslandSurfaceStatusStateEntry,
+  IslandSurfaceWingsInput,
+  IslandSurfaceWingsResult,
+  IslandSurfaceWingsState,
+} from "./islandSurfaceInterrupts.mjs";
+
+export * from "./islandSurfaceInterrupts.mjs";
 
 /** Semantic importance of a collapsed-bar line contributed by a plugin. `"elevated"` requires `island:surface-elevated` permission and user opt-in. */
 export type IslandSurfaceLevel = "ambient" | "active" | "urgent" | "elevated";
@@ -16,7 +32,17 @@ export type IslandSurfaceGlowLane = "active" | "elevated";
 export type IslandSurfaceGlowTone = "accent" | "success" | "warning" | "danger" | "info";
 
 /** Contribution kinds managed by `island.surface/v1`. */
-export type IslandSurfaceKind = "line" | "glow" | "progress" | "hoverCard" | "reveal" | "hold";
+export type IslandSurfaceKind =
+  | "line"
+  | "glow"
+  | "progress"
+  | "hoverCard"
+  | "reveal"
+  | "hold"
+  | "banner"
+  | "wings"
+  | "pageRequest"
+  | "status";
 
 /** Built-in icon glyphs available on hover preview card action buttons. */
 export type IslandSurfaceActionIcon = "play" | "pause" | "next" | "open";
@@ -264,6 +290,10 @@ export interface IslandSurfacePluginState {
   hoverCard: IslandSurfaceHoverCardState | null;
   reveal: IslandSurfaceRevealState | null;
   hold: IslandSurfaceHoldState | null;
+  banner?: IslandSurfaceBannerState | null;
+  wings?: IslandSurfaceWingsState | null;
+  pageRequest?: IslandSurfacePageRequestState | null;
+  status?: IslandSurfaceStatusStateEntry | null;
   demotion: IslandSurfaceDemotion | null;
 }
 
@@ -281,6 +311,8 @@ export interface IslandSurfacePluginPolicy {
   hold?: boolean;
   elevated?: boolean;
   forceReveal?: boolean;
+  urgentPage?: boolean;
+  status?: boolean;
 }
 
 export interface IslandSurfacePolicyInput {
@@ -288,6 +320,7 @@ export interface IslandSurfacePolicyInput {
   defaultReveal?: boolean;
   dnd?: boolean;
   plugins?: Readonly<Record<string, IslandSurfacePluginPolicy>>;
+  pluginPages?: Readonly<Record<string, readonly string[]>>;
   demotions?: Readonly<Record<string, IslandSurfaceDemotion>>;
   /** Set by Fuyu's island window when it tucked itself after being idle; releases the hold cooldown that follows a hold which reached its continuous limit. */
   idleTucked?: boolean;
@@ -298,6 +331,7 @@ export interface IslandSurfacePolicyInput {
 export interface IslandSurfaceFeedbackInput {
   plugin: string;
   kind: "action" | "dismiss";
+  target?: "reveal" | "banner" | "pageRequest";
 }
 
 export interface IslandSurfaceRestoreInput {
@@ -342,6 +376,14 @@ export type IslandSurfaceMethods = {
   reportFeedback(params: IslandSurfaceFeedbackInput): { ok: true; demoted: boolean; demotion: IslandSurfaceDemotion | null };
   /** Only Fuyu's own app windows may manually restore a demoted plugin back to normal lane eligibility; plugins receive `forbidden`. */
   restorePlugin(params: IslandSurfaceRestoreInput): { ok: true; restored: boolean };
+  /** Shows a unified banner (merging notice, preview and summary with 3 fixed `grow` tiers and up to 2 command actions), subject to attention quota and DND. */
+  showBanner(params: IslandSurfaceBannerInput): IslandSurfaceBannerResult;
+  /** Flashes short left/right notch wing indicators with a hard 2-second auto-retract ceiling. */
+  flashWings(params: IslandSurfaceWingsInput): IslandSurfaceWingsResult;
+  /** Requests expanding one of the calling plugin's own island pages; urgent expansion requires `island:surface-urgent-page` permission and user opt-in. */
+  requestPage(params?: IslandSurfacePageRequestInput): IslandSurfacePageRequestResult;
+  /** Participates in single-slot global island status light arbitration; requires `island:surface-status` permission and user opt-in. */
+  setStatus(params: IslandSurfaceStatusInput): IslandSurfaceStatusResult;
 };
 
 export type IslandSurfaceEvents = {

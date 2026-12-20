@@ -107,4 +107,12 @@ test("elevated island.surface/v1 placement and force reveal require explicit per
   const forceSrc = 'const s = ctx.services.get(islandSurfaceV1); s.requestReveal({ force: true, reason: "alert" });';
   assert.deepEqual(run(forceSrc, { inject: ["island.surface/v1"] }), { errors: ["island-surface-force-reveal-permission"], warnings: [] });
   assert.deepEqual(run(forceSrc, { inject: ["island.surface/v1"], permissions: ["island:surface-force-reveal"] }), { errors: [], warnings: [] });
+
+  const urgentPageSrc = 'const s = ctx.services.get(islandSurfaceV1); s.requestPage({ page: "mine", urgent: true });';
+  assert.deepEqual(run(urgentPageSrc, { inject: ["island.surface/v1"] }), { errors: ["island-surface-urgent-page-permission"], warnings: [] });
+  assert.deepEqual(run(urgentPageSrc, { inject: ["island.surface/v1"], permissions: ["island:surface-urgent-page"] }), { errors: [], warnings: [] });
+
+  const statusSrc = 'const s = ctx.services.get(islandSurfaceV1); s.setStatus({ state: "running", label: "Busy" });';
+  assert.deepEqual(run(statusSrc, { inject: ["island.surface/v1"] }), { errors: ["island-surface-status-permission"], warnings: [] });
+  assert.deepEqual(run(statusSrc, { inject: ["island.surface/v1"], permissions: ["island:surface-status"] }), { errors: [], warnings: [] });
 });

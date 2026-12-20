@@ -84,7 +84,7 @@ test("keyboard simulation and radio switching are yellow, never green and never 
   const dir = variant("input-radio", (root) => {
     const path = join(root, "package.json");
     const manifest = JSON.parse(readFileSync(path, "utf8"));
-    manifest.fuyu.permissions = ["system:read", "system:radio", "input:simulate", "windows:above-fullscreen", "clipboard:rich", "capture:screen", "ocr:read", "drag:files", "biometrics:authenticate", "desktop:layout", "agents:transcript", "island:surface-elevated", "island:surface-force-reveal"];
+    manifest.fuyu.permissions = ["system:read", "system:radio", "input:simulate", "windows:above-fullscreen", "clipboard:rich", "capture:screen", "ocr:read", "drag:files", "biometrics:authenticate", "desktop:layout", "agents:transcript", "island:surface-elevated", "island:surface-force-reveal", "island:surface-urgent-page", "island:surface-status"];
     writeFileSync(path, JSON.stringify(manifest, null, 2));
   });
   const report = compare(dir);
@@ -101,6 +101,20 @@ test("keyboard simulation and radio switching are yellow, never green and never 
   assert.ok(has(report, (f) => f.tier === "yellow" && f.detail === "agents:transcript" && f.kind === "agents-transcript"));
   assert.ok(has(report, (f) => f.tier === "yellow" && f.detail === "island:surface-elevated" && f.kind === "island-surface-elevated"));
   assert.ok(has(report, (f) => f.tier === "yellow" && f.detail === "island:surface-force-reveal" && f.kind === "island-surface-force-reveal"));
+  assert.ok(has(report, (f) => f.tier === "yellow" && f.detail === "island:surface-urgent-page" && f.kind === "island-surface-urgent-page"));
+  assert.ok(has(report, (f) => f.tier === "yellow" && f.detail === "island:surface-status" && f.kind === "island-surface-status"));
+});
+
+test("deprecated builtin-only island slots are flagged red in review", () => {
+  const dir = variant("deprecated-slot", (root) => {
+    const path = join(root, "package.json");
+    const manifest = JSON.parse(readFileSync(path, "utf8"));
+    manifest.fuyu.slots = ["island.notice/v1"];
+    writeFileSync(path, JSON.stringify(manifest, null, 2));
+  });
+  const report = compare(dir);
+  assert.equal(report.tier, "red");
+  assert.ok(has(report, (f) => f.tier === "red" && f.check === "manifest" && f.detail === "island.notice/v1"));
 });
 
 test("obfuscated code is red", () => {

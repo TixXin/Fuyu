@@ -15,7 +15,8 @@
   color: var(--color-agent-running);
 }
 
-.island__agent-status-icon--attention {
+.island__agent-status-icon--attention,
+.island__agent-status-icon--waiting {
   color: var(--color-warning);
 }
 
@@ -27,7 +28,8 @@
   color: var(--color-agent-running);
 }
 
-.island__title .island__agent-status-icon--attention {
+.island__title .island__agent-status-icon--attention,
+.island__title .island__agent-status-icon--waiting {
   color: var(--color-warning);
 }
 

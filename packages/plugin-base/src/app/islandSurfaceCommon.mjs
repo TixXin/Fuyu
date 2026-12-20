@@ -7,7 +7,7 @@ import { ATTENTION_DISMISS_DEMOTE_THRESHOLD, clampLinePriority, recordAttentionD
 
 export const SURFACE_SERVICE_NAME = "island.surface/v1";
 export const SURFACE_GLOW_TONES = Object.freeze(["accent", "success", "warning", "danger", "info"]);
-export const SURFACE_KINDS = Object.freeze(["line", "glow", "progress", "hoverCard", "reveal", "hold"]);
+export const SURFACE_KINDS = Object.freeze(["line", "glow", "progress", "hoverCard", "reveal", "hold", "banner", "wings", "pageRequest", "status"]);
 
 export const ISLAND_SURFACE_DEF = defineService(SURFACE_SERVICE_NAME, {
   methods: {
@@ -22,6 +22,10 @@ export const ISLAND_SURFACE_DEF = defineService(SURFACE_SERVICE_NAME, {
     setPolicy: true,
     reportFeedback: true,
     restorePlugin: true,
+    showBanner: true,
+    flashWings: true,
+    requestPage: true,
+    setStatus: true,
   },
   events: { changed: true },
 });
@@ -104,8 +108,12 @@ export function createSurfaceEntry(plugin) {
     hoverCard: null,
     reveal: null,
     hold: null,
+    banner: null,
+    wings: null,
+    pageRequest: null,
+    status: null,
     writes: [],
-    timers: { line: null, glow: null, progress: null, hoverCard: null, reveal: null, hold: null },
+    timers: { line: null, glow: null, progress: null, hoverCard: null, reveal: null, hold: null, banner: null, wings: null, pageRequest: null, status: null },
     emitTimer: null,
     lastEmitAt: -Infinity,
   };
@@ -129,7 +137,7 @@ export function clearAllEntryTimers(entry) {
 export function enforceDemotionOnEntry(entry) {
   if (!entry) return false;
   let changed = false;
-  for (const kind of ["reveal", "glow", "hold"]) {
+  for (const kind of ["reveal", "glow", "hold", "banner", "wings", "pageRequest", "status"]) {
     clearEntryTimer(entry, kind);
     if (entry[kind] !== null) {
       entry[kind] = null;
@@ -263,10 +271,20 @@ export function normalizePolicyInput(params, current, at) {
         ...(typeof pref.hold === "boolean" ? { hold: pref.hold } : {}),
         ...(typeof pref.elevated === "boolean" ? { elevated: pref.elevated } : {}),
         ...(typeof pref.forceReveal === "boolean" ? { forceReveal: pref.forceReveal } : {}),
+        ...(typeof pref.urgentPage === "boolean" ? { urgentPage: pref.urgentPage } : {}),
+        ...(typeof pref.status === "boolean" ? { status: pref.status } : {}),
       };
     }
   }
-  return { allowReveal, defaultReveal, dnd, plugins, lastIdleTuckAt, idleTuckMs };
+  let pluginPages = current.pluginPages ?? null;
+  if (isSurfaceObject(params.pluginPages)) {
+    pluginPages = {};
+    for (const [id, list] of Object.entries(params.pluginPages)) {
+      if (!Array.isArray(list)) continue;
+      pluginPages[id] = list.filter((item) => typeof item === "string" && item.trim() !== "");
+    }
+  }
+  return { allowReveal, defaultReveal, dnd, plugins, pluginPages, lastIdleTuckAt, idleTuckMs };
 }
 
 export function syncPolicyDemotions(rawDemotions, attention, attentionOf, entries) {
@@ -305,12 +323,16 @@ export function clonePluginState(plugin, entry, demotion) {
       : null,
     reveal: entry.reveal ? { ...entry.reveal } : null,
     hold: entry.hold ? { ...entry.hold } : null,
+    banner: entry.banner ? { ...entry.banner, actions: entry.banner.actions.map((a) => ({ ...a })) } : null,
+    wings: entry.wings ? { ...entry.wings, ...(entry.wings.left ? { left: { ...entry.wings.left } } : {}), ...(entry.wings.right ? { right: { ...entry.wings.right } } : {}) } : null,
+    pageRequest: entry.pageRequest ? { ...entry.pageRequest } : null,
+    status: entry.status ? { ...entry.status } : null,
     demotion: demotion ? { ...demotion } : null,
   };
 }
 
 export function hasAnyContent(entry) {
-  return Boolean(entry.line || entry.glow || entry.progress || entry.hoverCard || entry.reveal || entry.hold);
+  return Boolean(entry.line || entry.glow || entry.progress || entry.hoverCard || entry.reveal || entry.hold || entry.banner || entry.wings || entry.pageRequest || entry.status);
 }
 
 export function checkEntryRateLimit(entry, method, at, rateWindowMs, rateMax) {

@@ -19,6 +19,12 @@ export type SettingsPluginSurfaceText = {
   forceRevealLabel: string;
   forceRevealHint: string;
   forceRevealAria: (name: string) => string;
+  urgentPageLabel: string;
+  urgentPageHint: string;
+  urgentPageAria: (name: string) => string;
+  statusLabel: string;
+  statusHint: string;
+  statusAria: (name: string) => string;
   revealDisabledNote: string;
   demotedReason: (count: number) => string;
   restoreLabel: string;
@@ -46,6 +52,12 @@ export const zhCN: SettingsPluginSurfaceText = {
   forceRevealLabel: "强制探出",
   forceRevealHint: "允许插件绕过收起静默设置主动探出；仍受全屏勿扰、暂停提醒和 10 分钟 3 次额度限制。默认关闭。",
   forceRevealAria: (name) => `允许 ${name} 强制探出灵动岛`,
+  urgentPageLabel: "紧急弹起页面",
+  urgentPageHint: "允许插件在紧急事件时自动展开它自己的岛页面；不能打开其他插件或系统页面，且受勿扰与注意力额度限制。默认关闭。",
+  urgentPageAria: (name) => `允许 ${name} 紧急弹起它的岛页面`,
+  statusLabel: "全岛状态灯",
+  statusHint: "允许插件参与全岛唯一状态灯仲裁（停用或超时后自动释放）。默认关闭。",
+  statusAria: (name) => `允许 ${name} 驱动全岛状态灯`,
   revealDisabledNote: "所有插件的自动探出都关着。",
   demotedReason: (count) => `连续 ${count} 次被你直接关闭，已自动降为背景显示（暂不点亮呼吸灯或探出）。`,
   restoreLabel: "恢复正常",
@@ -73,6 +85,12 @@ export const en: SettingsPluginSurfaceText = {
   forceRevealLabel: "Force peek out",
   forceRevealHint: "Allow this plugin to bring out the island even when standard peek is quiet; still respects Do Not Disturb and the 3-per-10-minute budget. Off by default.",
   forceRevealAria: (name) => `Allow ${name} to force the island to peek out`,
+  urgentPageLabel: "Urgent page pop-up",
+  urgentPageHint: "Allow this plugin to expand its own island page for urgent events; cannot open other plugins' or system pages, and respects Do Not Disturb and attention budget. Off by default.",
+  urgentPageAria: (name) => `Allow ${name} to pop up its own island page`,
+  statusLabel: "Island status light",
+  statusHint: "Allow this plugin to compete for the island's single status light (released automatically when stopped or expired). Off by default.",
+  statusAria: (name) => `Allow ${name} to drive the island status light`,
   revealDisabledNote: "Peeking out is off for all plugins.",
   demotedReason: (count) => `Dismissed ${count} times in a row, so it was lowered to background display (no glow or peek).`,
   restoreLabel: "Restore",

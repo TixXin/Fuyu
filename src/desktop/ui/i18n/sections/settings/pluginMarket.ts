@@ -5,7 +5,7 @@ export type PluginMarketDetailTab = "readme" | "changelog" | "versions";
 export type PluginCapabilityKind = "replaces" | "reads" | "controls" | "network" | "runPrograms" | "files" | "nodeSensitive" | "nodeApis";
 export type PluginAbility =
   | "app" | "clipboard" | "paste" | "todos" | "editTodos" | "calendar" | "media" | "playback" | "agents" | "transcripts" | "promptAgents" | "accounts" | "fileShelf"
-  | "approvals" | "decideApprovals" | "submitApprovals" | "systemState" | "volume" | "brightness" | "keepAwake" | "apps" | "pointerRegion" | "pointerGlobal" | "windows" | "arrangeWindows" | "radios" | "typing" | "mcpServers" | "screenCapture" | "ocr" | "dragFiles" | "biometrics" | "islandSurfaceElevated" | "islandSurfaceForceReveal";
+  | "approvals" | "decideApprovals" | "submitApprovals" | "systemState" | "volume" | "brightness" | "keepAwake" | "apps" | "pointerRegion" | "pointerGlobal" | "windows" | "arrangeWindows" | "radios" | "typing" | "mcpServers" | "screenCapture" | "ocr" | "dragFiles" | "biometrics" | "islandSurfaceElevated" | "islandSurfaceForceReveal" | "islandSurfaceUrgentPage" | "islandSurfaceStatus";
 
 export type SettingsPluginMarketText = {
   count: (count: number) => string;
@@ -514,6 +514,8 @@ export const zhCN: SettingsPluginMarketText = {
       mcpServers: "调用你允许的 MCP 服务器",
       islandSurfaceElevated: "在岛上使用高优先显示、下垂提示或紧急预览卡（需手动开启）",
       islandSurfaceForceReveal: "在岛贴边时请求强制探出（需手动开启）",
+      islandSurfaceUrgentPage: "在紧急事件时自动弹起自己的岛页面（需手动开启）",
+      islandSurfaceStatus: "参与全岛单一状态灯显示（需手动开启）",
     },
     moduleHint: (list) => `用到的 Node 模块：${list}`,
     note: "这是插件自己说明的，浮屿不保证它只做这些。",
@@ -918,6 +920,8 @@ export const en: SettingsPluginMarketText = {
       mcpServers: "call the MCP servers you allow",
       islandSurfaceElevated: "use high-priority island placement, drop-down rows, or urgent preview cards (off by default)",
       islandSurfaceForceReveal: "request forced peek-out when the island is tucked (off by default)",
+      islandSurfaceUrgentPage: "pop up its own island page for urgent events (off by default)",
+      islandSurfaceStatus: "drive the island's single status light (off by default)",
     },
     moduleHint: (list) => `Node modules it uses: ${list}`,
     note: "This is what the plugin says about itself; Fuyu can't guarantee it does nothing else.",

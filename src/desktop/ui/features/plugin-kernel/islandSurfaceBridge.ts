@@ -20,7 +20,31 @@ import {
   type IslandLineContribution,
   type IslandPlaybackContribution,
 } from "./islandContributions.ts";
+import { isSafeSurfaceCoverUrl } from "./islandSurfaceCover.ts";
 import { revealKeyOf, type ActivePluginReveal } from "./islandSurfaceDismiss.ts";
+import {
+  SURFACE_BANNER_ACTION_PREFIX,
+  SURFACE_BANNER_GROW_SIZE,
+  SURFACE_BANNER_ITEM,
+  SURFACE_WINGS_ITEM,
+  mapInterruptContributions,
+  type ActivePluginPageRequest,
+  type ActivePluginSurfaceBanner,
+  type ActivePluginSurfaceStatus,
+  type ActivePluginSurfaceWings,
+} from "./islandSurfaceInterruptBridge.ts";
+
+export {
+  isSafeSurfaceCoverUrl,
+  SURFACE_BANNER_ACTION_PREFIX,
+  SURFACE_BANNER_GROW_SIZE,
+  SURFACE_BANNER_ITEM,
+  SURFACE_WINGS_ITEM,
+  type ActivePluginPageRequest,
+  type ActivePluginSurfaceBanner,
+  type ActivePluginSurfaceStatus,
+  type ActivePluginSurfaceWings,
+};
 
 export const SURFACE_LINE_ITEM = "plugin-kernel.surface-line";
 export const SURFACE_LINE_ACTION = "plugin-kernel.surface-line.action";
@@ -39,8 +63,6 @@ const MAX_ELEVATED_GLOW_PRIORITY = GLOW_PRIORITY.microphone - 1;
 const FIXED_PROGRESS_WINDOW_MS = 10_000_000;
 const CARD_BASE_PRIORITY = 20;
 const CARD_URGENT_PRIORITY = 38;
-const RASTER_DATA_IMAGE_RE = /^data:image\/(?:png|jpeg|jpg|gif|webp|avif);base64,[A-Za-z0-9+/=]+$/i;
-const ENCODED_TRAVERSAL_RE = /%(?:2e|2f|5c|00|25)/i;
 
 const LANE_RANK: Readonly<Record<IslandSurfacePluginLane, number>> = Object.freeze({
   background: 0,
@@ -79,6 +101,10 @@ export interface MappedIslandSurface {
   actions: Readonly<Record<string, SurfaceActionBinding>>;
   activeReveal: ActivePluginReveal | null;
   activeRevealPlugins: readonly string[];
+  activeBanner: ActivePluginSurfaceBanner | null;
+  activeWings: ActivePluginSurfaceWings | null;
+  activePageRequest: ActivePluginPageRequest | null;
+  activeStatus: ActivePluginSurfaceStatus | null;
   nextExpiryAt: number | null;
 }
 
@@ -126,41 +152,6 @@ function beatsCandidate(
   return next.priority > current.priority;
 }
 
-export function isSafeSurfaceCoverUrl(cover: string | undefined | null, plugin: string): string | undefined {
-  if (typeof cover !== "string") return undefined;
-  const trimmed = cover.trim();
-  if (!trimmed || /[\r\n\0]/.test(trimmed)) return undefined;
-  if (RASTER_DATA_IMAGE_RE.test(trimmed)) return trimmed;
-  let parsed: URL;
-  try {
-    parsed = new URL(trimmed);
-  } catch {
-    return undefined;
-  }
-  if (parsed.username || parsed.password) return undefined;
-  if (parsed.protocol === "https:") return trimmed;
-  const isPluginHost =
-    (parsed.protocol === "fuyu-plugin:" && parsed.hostname === "localhost") ||
-    (parsed.protocol === "http:" && parsed.hostname === "fuyu-plugin.localhost");
-  if (isPluginHost) {
-    const rawPath = parsed.pathname;
-    if (ENCODED_TRAVERSAL_RE.test(rawPath)) return undefined;
-    let decoded: string;
-    try {
-      decoded = decodeURIComponent(rawPath);
-    } catch {
-      return undefined;
-    }
-    for (const path of [rawPath, decoded]) {
-      if (path.includes("\\") || path.includes("\0")) return undefined;
-      if (path.split("/").some((part) => part === ".." || part === ".")) return undefined;
-    }
-    const prefix = `/packages/${plugin}/`;
-    if (rawPath.startsWith(prefix) && decoded.startsWith(prefix) && decoded.length > prefix.length) return trimmed;
-  }
-  return undefined;
-}
-
 function progressContribution(entry: IslandSurfacePluginState, now: number): IslandPlaybackContribution | null {
   const progress = entry.progress;
   if (!progress || !isLive(progress.expiresAt, now)) return null;
@@ -181,13 +172,32 @@ function progressContribution(entry: IslandSurfacePluginState, now: number): Isl
 export function mapSurfaceSnapshot(
   snapshot: IslandSurfaceSnapshot | null,
   prefs: PluginSurfacePrefsState = DEFAULT_PLUGIN_SURFACE_PREFS_STATE,
-  options: { now?: number; pagesByPlugin?: ReadonlyMap<string, string>; defaultPage?: string; dnd?: boolean; dismissedReveals?: ReadonlySet<string> } = {},
+  options: {
+    now?: number;
+    pagesByPlugin?: ReadonlyMap<string, string>;
+    ownedPagesByPlugin?: ReadonlyMap<string, ReadonlySet<string>>;
+    defaultPage?: string;
+    dnd?: boolean;
+    dismissedReveals?: ReadonlySet<string>;
+    dismissedPageRequests?: ReadonlySet<string>;
+  } = {},
 ): MappedIslandSurface {
   const now = options.now ?? Date.now();
   const defaultPage = options.defaultPage ?? "todo";
   const dnd = options.dnd === true || snapshot?.dnd === true;
   if (!snapshot || !Array.isArray(snapshot.plugins) || snapshot.plugins.length === 0) {
-    return { contributions: [], activeLine: null, actions: {}, activeReveal: null, activeRevealPlugins: [], nextExpiryAt: null };
+    return {
+      contributions: [],
+      activeLine: null,
+      actions: {},
+      activeReveal: null,
+      activeRevealPlugins: [],
+      activeBanner: null,
+      activeWings: null,
+      activePageRequest: null,
+      activeStatus: null,
+      nextExpiryAt: null,
+    };
   }
 
   let bestLine: (ActivePluginSurfaceLine & { updatedAt: number }) | null = null;
@@ -361,12 +371,26 @@ export function mapSurfaceSnapshot(
   if (activeReveal) contributions.push({ kind: "reveal", reveal: activeReveal.mode, plugin: activeReveal.plugin });
   if (holdReason) contributions.push({ kind: "hold", reason: holdReason, recall: false });
 
+  const interrupts = mapInterruptContributions(snapshot, prefs, {
+    now,
+    dnd,
+    ownedPagesByPlugin: options.ownedPagesByPlugin,
+    dismissedPageRequests: options.dismissedPageRequests,
+  });
+  contributions.push(...interrupts.contributions);
+  Object.assign(actions, interrupts.actions);
+  nextExpiryAt = earliest(nextExpiryAt, interrupts.nextExpiryAt, now);
+
   return {
     contributions,
     activeLine,
     actions,
     activeReveal,
     activeRevealPlugins: activeReveal ? [activeReveal.plugin] : [],
+    activeBanner: interrupts.activeBanner,
+    activeWings: interrupts.activeWings,
+    activePageRequest: interrupts.activePageRequest,
+    activeStatus: interrupts.activeStatus,
     nextExpiryAt,
   };
 }

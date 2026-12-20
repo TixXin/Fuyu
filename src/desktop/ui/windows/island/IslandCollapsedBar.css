@@ -50,7 +50,8 @@
   box-shadow: 0 0 14px rgba(61, 139, 255, 0.72);
 }
 
-.island__pulse--agent-attention {
+.island__pulse--agent-attention,
+.island__pulse--agent-waiting {
   background: var(--color-warning);
   box-shadow: 0 0 14px rgba(255, 209, 102, 0.72);
 }

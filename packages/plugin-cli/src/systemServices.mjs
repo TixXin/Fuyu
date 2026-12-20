@@ -140,6 +140,20 @@ export function checkSystemServices({ app, appKey, inject, permissions, sources 
         message: `using requestReveal({ force: true }) on island.surface/v1 requires "island:surface-force-reveal" in ${appKey}.permissions`,
       });
     }
+    if (/\brequestPage\s*\([^)]*\burgent\s*:\s*true\b/s.test(sources) && !permissions.includes("island:surface-urgent-page")) {
+      errors.push({
+        path: `${appKey}.permissions`,
+        code: "island-surface-urgent-page-permission",
+        message: `using requestPage({ urgent: true }) on island.surface/v1 requires "island:surface-urgent-page" in ${appKey}.permissions`,
+      });
+    }
+    if (/\bsetStatus\s*\(/.test(sources) && !permissions.includes("island:surface-status")) {
+      errors.push({
+        path: `${appKey}.permissions`,
+        code: "island-surface-status-permission",
+        message: `using setStatus() on island.surface/v1 requires "island:surface-status" in ${appKey}.permissions`,
+      });
+    }
   }
   return { errors, warnings };
 }
