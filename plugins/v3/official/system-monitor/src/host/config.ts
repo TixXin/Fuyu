@@ -8,6 +8,8 @@ const BOOLEAN_KEYS = [
   "barGpuTemperature",
   "barVram",
   "barNetwork",
+  "barDisk",
+  "barBattery",
   "backgroundHistory",
 ] as const;
 

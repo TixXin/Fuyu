@@ -95,7 +95,7 @@ export class PowerShellHelper {
       stderr?.destroy?.();
       child.unref?.();
     } catch {
-      undefined;
+      this.buffer = "";
     }
     try {
       child.kill();

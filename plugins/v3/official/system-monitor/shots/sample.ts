@@ -30,7 +30,10 @@ const state = {
     barMemory: true,
     barCpuTemperature: false,
     barGpuTemperature: false,
+    barVram: false,
     barNetwork: true,
+    barDisk: true,
+    barBattery: true,
     backgroundHistory: false,
     layout: "auto",
     locale: "zh-CN",
@@ -43,6 +46,7 @@ const state = {
     gpuTemperature: true,
     network: true,
     battery: true,
+    disk: true,
     programs: true,
     programIcons: true,
     openTaskManager: true,
@@ -80,6 +84,7 @@ const state = {
     },
     network: { status: "ok", value: { downBytesPerSec: points[299].down, upBytesPerSec: points[299].up } },
     battery: { status: "ok", value: { percent: 86, charging: true, pluggedIn: true } },
+    disk: { status: "ok", value: { mount: "C:", freeBytes: 186.4 * GB, totalBytes: 476.9 * GB } },
     programs: {
       status: "ok",
       value: {
