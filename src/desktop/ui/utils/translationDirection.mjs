@@ -143,6 +143,13 @@ export async function translateWithAutoDirection(text, direction, run) {
   return plan.runs.map((entry, index) => `${outputs[index]}${entry.sep}`).join("");
 }
 
+export async function translateWithEngineDirection(text, direction, run) {
+  if (direction !== "auto" || planAutoTranslation(text).mode === "single") {
+    return run(text, direction);
+  }
+  return translateWithAutoDirection(text, direction, (chunk, dir) => run(chunk, dir === "zh-en" ? "zh-en" : "auto"));
+}
+
 export async function translateBlocksWithAutoDirection(texts, direction, run) {
   if (texts.length === 0) return [];
   const translateBatch = async (batch, dir) => {

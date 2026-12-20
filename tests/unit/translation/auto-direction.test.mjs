@@ -5,6 +5,7 @@ import {
   resolveAutoSegmentDirection,
   translateBlocksWithAutoDirection,
   translateWithAutoDirection,
+  translateWithEngineDirection,
 } from "../../../src/desktop/ui/utils/translationDirection.mjs";
 
 test("resolveAutoSegmentDirection keeps English with stray Chinese translating to Chinese and pure/dominant Chinese to English", () => {
@@ -92,5 +93,24 @@ test("translateBlocksWithAutoDirection separates Chinese and English blocks whil
     "[zh-en]系统设置 保存 取消",
     "[en-zh]Enable automatic updates",
     "[en-zh]确定 取消 Save changes",
+  ]);
+});
+
+test("translateWithEngineDirection passes auto through unless split, and labels only the Chinese-led batch", async () => {
+  const calls = [];
+  const run = async (text, direction) => {
+    calls.push({ text, direction });
+    return text;
+  };
+  await translateWithEngineDirection("こんにちは", "auto", run);
+  await translateWithEngineDirection("你好世界", "auto", run);
+  await translateWithEngineDirection("系统设置 保存 取消\nEnable automatic updates", "auto", run);
+  await translateWithEngineDirection("你好", "ja-zh", run);
+  assert.deepEqual(calls, [
+    { text: "こんにちは", direction: "auto" },
+    { text: "你好世界", direction: "auto" },
+    { text: "系统设置 保存 取消", direction: "zh-en" },
+    { text: "Enable automatic updates", direction: "auto" },
+    { text: "你好", direction: "ja-zh" },
   ]);
 });

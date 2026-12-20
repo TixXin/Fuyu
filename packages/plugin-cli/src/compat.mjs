@@ -123,7 +123,7 @@ function deprecation(use, interfaces) {
 }
 
 function subject(use) {
-  if (use.importName) return `${use.scope} code imports "${use.importName}" from "${use.module}", which`;
+  if (use.importName) return `${use.scope} code imports "${use.importName}" from ${JSON.stringify(use.module)}, which`;
   return use.module ? `window code imports "${use.module}" (${use.name}), which` : `"${use.name}"`;
 }
 

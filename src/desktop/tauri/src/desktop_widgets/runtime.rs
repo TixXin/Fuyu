@@ -152,26 +152,26 @@ use super::native::{
     schedule_resume_canvas, set_canvas_click_through,
 };
 
+#[cfg(windows)]
+fn set_win32_bounds(window: &WebviewWindow, x: i32, y: i32, w: u32, h: u32) -> bool {
+    let Ok(hwnd) = window.hwnd() else { return false };
+    let ok = crate::win32::window::set_bounds(hwnd, x, y, w, h);
+    if ok
+        && screen::window_position(window)
+            .ok()
+            .zip(screen::window_size(window).ok())
+            .is_some_and(|(p, s)| (p.x, p.y, s.width, s.height) != (x, y, w, h))
+    {
+        let _ = crate::win32::window::set_bounds(hwnd, x, y, w, h);
+    }
+    ok
+}
+
 fn position_window_to_monitor(window: &WebviewWindow, monitor: &Monitor) -> Result<(i32, i32, i32, i32), String> {
     let (x, y, width, height) = screen::monitor_work_rect(monitor);
-    let w = width.max(1) as u32;
-    let h = height.max(1) as u32;
+    let (w, h) = (width.max(1) as u32, height.max(1) as u32);
     #[cfg(windows)]
-    let applied = if let Ok(hwnd) = window.hwnd() {
-        let ok = crate::win32::window::set_bounds(hwnd, x, y, w, h);
-        if ok {
-            let drifted = screen::window_position(window)
-                .ok()
-                .zip(screen::window_size(window).ok())
-                .is_some_and(|(pos, size)| (pos.x, pos.y, size.width, size.height) != (x, y, w, h));
-            if drifted {
-                let _ = crate::win32::window::set_bounds(hwnd, x, y, w, h);
-            }
-        }
-        ok
-    } else {
-        false
-    };
+    let applied = set_win32_bounds(window, x, y, w, h);
     #[cfg(not(windows))]
     let applied = false;
     if !applied {
@@ -428,7 +428,11 @@ pub(crate) fn cursor_target(app: &AppHandle) -> Option<DesktopCursorTarget> {
     let monitors = app.available_monitors().ok()?;
     let entries: Vec<MonitorSample> = monitors
         .iter()
-        .map(|monitor| MonitorSample { key: monitor_key_of(monitor), work: screen::monitor_work_rect(monitor), scale: screen::monitor_scale(monitor) })
+        .map(|monitor| {
+            let origin = screen::monitor_origin(monitor);
+            let size = screen::monitor_size(monitor);
+            MonitorSample { key: monitor_key_of(monitor), bounds: (origin.x, origin.y, size.width as i32, size.height as i32), work: screen::monitor_work_rect(monitor), scale: screen::monitor_scale(monitor) }
+        })
         .collect();
     resolve_cursor_target(cursor, &entries)
 }
@@ -447,10 +451,8 @@ pub(crate) fn set_frame(window: &WebviewWindow, frame: CanvasFrame) -> Result<Op
         return Ok(current_frame(window, work));
     }
     #[cfg(windows)]
-    if let Ok(hwnd) = window.hwnd() {
-        if crate::win32::window::set_bounds(hwnd, x, y, width, height) {
-            return Ok(current_frame(window, work));
-        }
+    if set_win32_bounds(window, x, y, width, height) {
+        return Ok(current_frame(window, work));
     }
     let growing = width > size.width || height > size.height;
     if growing {

@@ -9,9 +9,11 @@ use std::{
 use plugin_base::ServeError;
 use serde_json::Value;
 
+pub mod coords;
 pub mod hit_test;
 pub mod types;
 
+pub use coords::{plan_window_bounds_update, DisplaySpace, MappedDisplay, PhysicalBounds, PhysicalMonitor};
 pub use hit_test::{DisplayWorkArea, InteractiveRect};
 pub use types::{
     closed_payload, encode_query_component, window_url, window_url_with_options, ControlRequest,

@@ -41,6 +41,7 @@ test("a startup failure card prefers the xxxError line over Node's leading file:
     "Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'missing'",
   );
   assert.equal(firstLine("plain failure\nsecond line"), "plain failure");
+  assert.equal(firstLine("the plugin host exited (exit code: 1) before it was ready\nError: Access denied"), "the plugin host exited (exit code: 1) before it was ready");
 });
 
 test("a development plugin whose package.json is rejected says which fields are wrong", () => {
