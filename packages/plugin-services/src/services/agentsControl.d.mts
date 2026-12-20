@@ -86,12 +86,103 @@ export interface AgentControlChangedEvent {
   adapters: number;
 }
 
+export interface AgentNewSessionOptionsParams {
+  deviceId: string;
+}
+
+export interface AgentNewSessionDirOption {
+  id: string;
+  label: string;
+  path: string;
+}
+
+export interface AgentNewSessionAgentOption {
+  provider: string;
+  permissionModes: AgentPermissionMode[];
+  effortOptions?: string[];
+}
+
+export interface AgentNewSessionLimits {
+  minIntervalMs: number;
+  perTenMinutes: number;
+  perDay: number;
+  maxRunning: number;
+}
+
+export interface AgentNewSessionOptionsResult {
+  allowed: boolean;
+  dirs?: AgentNewSessionDirOption[];
+  agents?: AgentNewSessionAgentOption[];
+  limits?: AgentNewSessionLimits;
+}
+
+export interface AgentStartSessionParams {
+  deviceId: string;
+  pairedName: string;
+  dirId: string;
+  provider: string;
+  text: string;
+  permissionMode?: AgentPermissionMode;
+  effort?: string;
+  clientId: string;
+}
+
+export interface AgentStartSessionResult {
+  accepted: boolean;
+  provider?: string;
+  sessionId?: string;
+  pending?: boolean;
+  errorCode?: string;
+  message?: string;
+  retryAfterMs?: number;
+}
+
+export interface AgentForgetDeviceParams {
+  deviceId: string;
+}
+
+export interface AgentForgetDeviceResult {
+  removed: boolean;
+}
+
+export interface AgentNewSessionLogParams {
+  deviceId: string;
+  limit?: number;
+}
+
+export interface AgentNewSessionLogEntry {
+  at: number;
+  deviceId: string;
+  pairedName: string;
+  dirId: string;
+  dirLabel: string;
+  dirPath: string;
+  provider: string;
+  permissionMode: string;
+  sessionId?: string;
+  accepted: boolean;
+  pending: boolean;
+  errorCode?: string;
+  retryAfterMs?: number;
+  textBytes: number;
+  textSha256Prefix: string;
+  clientId: string;
+}
+
+export interface AgentNewSessionLogResult {
+  entries: AgentNewSessionLogEntry[];
+}
+
 export interface AgentsControlV1Methods {
   capabilities(params: AgentControlCapabilitiesParams): AgentControlCapabilities;
   sendPrompt(params: AgentSendPromptParams): AgentSendPromptResult;
   interrupt(params: AgentControlCapabilitiesParams): AgentInterruptResult;
   slashCommands(params: AgentControlCapabilitiesParams): AgentSlashCommandsResult;
   listAdapters(): AgentControlAdaptersList;
+  newSessionOptions(params: AgentNewSessionOptionsParams): AgentNewSessionOptionsResult;
+  startSession(params: AgentStartSessionParams): AgentStartSessionResult;
+  forgetDevice(params: AgentForgetDeviceParams): AgentForgetDeviceResult;
+  newSessionLog(params: AgentNewSessionLogParams): AgentNewSessionLogResult;
 }
 
 export interface AgentsControlV1Events {

@@ -278,6 +278,30 @@
       }
     },
     {
+      "page": "agents",
+      "since": "next",
+      "zh-CN": {
+        "group": "手机新建会话",
+        "title": "允许手机在这台电脑上新建 AI 会话"
+      },
+      "en": {
+        "group": "Start sessions from phone",
+        "title": "Allow phones to start new AI sessions on this computer"
+      }
+    },
+    {
+      "page": "agents",
+      "since": "next",
+      "zh-CN": {
+        "group": "手机新建会话",
+        "title": "权限最多到哪一档"
+      },
+      "en": {
+        "group": "Start sessions from phone",
+        "title": "Highest permission level"
+      }
+    },
+    {
       "page": "pluginsV3",
       "since": "0.3.18-beta.1",
       "zh-CN": {

@@ -519,6 +519,39 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
 - **新版手机连老版电脑**：老版没有 `wk` / `welcome.wake` 时手机跳过保存；老版没有 `keepAwakeActive` 与 `desktop.keepAwake` 时，手机退回读 `builtin:system` 的 `keepAwake` 或 `desktop.about.keepAwake`，离线提示照常工作。
 - **老版手机连新版电脑**：新版配对码不再带 `wk`，老版手机本来就只在握手 `welcome.wake` 到达后才刷新，没有 `wk` 时照常；老版忽略握手中的 `wake`、`desktop.about.keepAwakeActive` 以及未知事件 `desktop.keepAwake`，一切照常。
 
+## 手机上新建会话（E113.19.20）
+
+允许已配对手机在电脑后台无界面启动新的 AI 会话（首版仅支持 Claude Code），详细威胁分析与安全模型见 [mobile-new-session-design.md](../mobile-new-session-design.md)。
+
+### 能力声明与三层把关
+
+- `desktop.about.features` 新增可选标记 `"agents.newSession"`，`methods` 列出 `agents.newSessionOptions`、`agents.newSession` 与 `agents.newSessionLog`。是否真正可用以 `agents.newSessionOptions` 返回 `allowed: true` 且至少有一个目录和一个代理为准。
+- **默认全关，三层把关**：
+  1. **Rust 内核**（`fuyu-kernel/src/plugin_kernel/mobile_new_session_grants.rs` 与 `agent_status/control/new_session.rs`）：开关、已允许的手机 `deviceId` 名单、已允许的目录清单（128 位随机不透明 `id`、最多 20 个）、已允许代理清单与权限档上限（默认 `default`，仅放行 `default` / `plan`；电脑端可显式调高至 `acceptEdits`，绝不接受 `bypassPermissions` / `auto` / `dontAsk`）均存于内核 `mobile-new-session-grants.json`；文件损坏或版本不对按全关处理且不覆写；仅 `settings` 窗口可开启或扩大授权（`main` 仅允许关停或撤销）。勾选及每次启动前重新 `canonicalize` 路径并核对非根目录/家目录/系统目录/浮屿数据目录/代理配置目录/网络路径、核对未发生符号链接替换、核对已在 `~/.claude.json` 信任。
+  2. **桌面控制服务**（`agents.control/v1` 的 `newSessionOptions` / `startSession` / `forgetDevice` / `newSessionLog`）：通过 `mobileGatewayOnly` 仅放行来自 `market` / `dev` / `builtin` 且不在受限宿主的 `@fuyu/mobile-bridge` 宿主，其他调用方（含获 `computer:control` 授权的第三方插件和所有窗口）一律拒绝且不调 Rust。
+  3. **手机桥**（`@fuyu/mobile-bridge` 0.37.0+）：严格字段白名单拒绝 `path` / `cwd` 等多余字段、要求必填 `clientId`、强制校验审批权限（不能批准改动的手机无法使用 `acceptEdits`）、传配对时确认的 `pairedName`、并在解除配对（`revoke` / `device.unpair`）时通知内核移出名单。
+
+### RPC 方法
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `agents.newSessionOptions` | `{}`（不接受多余字段） | `{ allowed: false }`（未开、本机不在名单或无可用目录/代理时，不泄露任何清单）或 `{ allowed: true, dirs: { id, label, path }[], agents: { provider, permissionModes, effortOptions? }[], limits: { minIntervalMs, perTenMinutes, perDay, maxRunning } }`（`path` 仅用于显示，家目录前缀已替换为 `~`） |
+| `agents.newSession` | `{ dirId, provider, text, permissionMode?, effort?, clientId }`（`dirId` ≤ 64，`provider` ≤ 32，`text` 非空 ≤ 32 KB 且不含 `\n`/`\t` 以外控制字符，`clientId` 必填 ≤ 64；出现任何额外字段回 `BAD_PARAMS`） | `{ accepted: true, provider, sessionId, pending?: true }` 或 `{ accepted: false, errorCode, message?, retryAfterMs? }` |
+| `agents.newSessionLog` | `{ limit?: number }`（1–50） | `{ entries }`，仅返回当前调用手机 `deviceId` 自己的记录（不含首句正文，只记字节数和 SHA-256 前 16 位） |
+
+### 错误码、限流与留痕
+
+- 错误码：`NEW_SESSION_NOT_ALLOWED`、`DEVICE_NOT_ALLOWED`、`DIR_NOT_ALLOWED`、`DIR_CHANGED`、`DIR_GONE`、`DIR_NOT_TRUSTED`、`AGENT_NOT_ALLOWED`、`AGENT_NOT_INSTALLED`、`PERMISSION_MODE_NOT_ALLOWED`、`BAD_TEXT`、`BAD_PARAMS`、`RATE_LIMITED`、`TOO_MANY_RUNNING`、`SPAWN_FAILED`、`DESKTOP_TOO_OLD`、`PERMISSION_DENIED`。
+- 限流与并发：单台手机两次新建间隔 ≥ 30 秒、10 分钟最多 3 次、24 小时最多 20 次；整台电脑同时运行的手机新建进程最多 2 个；24 小时内同一 `(deviceId, clientId)` 持久化幂等去重。
+- 进程与留痕：内核按固定常量参数表起 `claude -p --session-id <uuid-v4> --output-format stream-json --verbose --include-partial-messages --permission-mode <mode>`，首句走标准输入写入后关闭管道，不进命令行与环境变量；Windows 只认 `claude.exe` 不认 `.cmd`/`.bat`；Unix 独立进程组（`process_group(0)`）以便 `control.interrupt` 和关停选项整组结束；每次新建在岛上弹非抢焦点提醒并写入滚动上限 200 条的 `mobile-new-sessions.json`（不存正文）。
+- 手机端：单页表单仅从电脑清单选目录（无路径输入），提交前始终强制系统生物/锁屏认证（不受审批设置开关影响），断线禁用且**永不进入离线待发队列**；入口受 `NEW_SESSION_ENABLED` 开关常量门控（待独立安全审查通过后开启）。
+
+### 双向兼容
+
+- **新版手机连老版电脑**：老版 `desktop.about.features` 不含 `"agents.newSession"` 且无新方法，手机端入口隐藏、操作记录页静默跳过 `agents.newSessionLog`。
+- **新版手机桥连老版浮屿**：桌面 `agents.control/v1` 缺少 `startSession` 时，`agents.newSessionOptions` 回 `{ allowed: false }`，`agents.newSession` 回 `{ accepted: false, errorCode: "DESKTOP_TOO_OLD" }`。
+- **老版手机连新版电脑**：老版不调新方法，一切照常。
+
 ## 类型
 
 手机和手机桥共用的类型在 `packages/mobile-client/src/protocol.d.mts`（从 `mobile-client` 的入口导出），桌面那份由 Rust 生成（`packages/plugin-services/src/generated/rust.d.mts`）。

@@ -7,6 +7,7 @@ import { BUILTIN_PLUGINS_CHANGED, type BuiltinPlugin } from "../../../src/deskto
 import { DEMO_CURRENT_VERSION } from "./updateDemo";
 import { agentConfigDirsMock } from "./agentConfigDirsMock";
 import { githubMirrorsMock } from "./githubMirrorsMock";
+import { mobileNewSessionMock } from "./mobileNewSessionMock";
 import { systemPermissionsMock } from "./systemPermissionsMock";
 import { updateRuntimeMock } from "./updateRuntimeMock";
 
@@ -371,7 +372,7 @@ mockIPC((command, payload) => {
     case "set_agent_config_dir":
     case "reset_agent_config_dirs":
       return agentConfigDirsMock(command, args);
-    default: return systemPermissionsMock(command, args) ?? null;
+    default: return mobileNewSessionMock(command, args) ?? systemPermissionsMock(command, args) ?? null;
   }
 }, { shouldMockEvents: true });
 mockWindows("settings");

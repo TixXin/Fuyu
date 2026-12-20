@@ -8,6 +8,7 @@ import { clipboardOriginals, clipboardSurface, clipboardUploads, forwardClipboar
 import { addBuiltinSurfaces } from "./builtinSurfaces.ts";
 import { bridgeServices } from "./handlers.ts";
 import { METHODS, TOPICS, normalizeConfig, pushGatewayOf, type BridgeConfig, type BridgeState } from "./model.ts";
+import { forgetNewSessionDevice } from "./newSession.ts";
 import { provideFuyuMobile } from "./mobileService.ts";
 import { bindLocale } from "./locale.ts";
 import { createPairPrompt, type PairNotices } from "./pairPrompt.ts";
@@ -261,6 +262,7 @@ export function apply(ctx: Context) {
     const id = typeof params?.id === "string" ? params.id : "";
     if (runtime) await runtime.revoke(id);
     else {
+      void forgetNewSessionDevice(services.control, id);
       const before = book.devices.length;
       saveDevices(book.devices.filter((device) => device.id !== id));
       if (book.devices.length !== before) {

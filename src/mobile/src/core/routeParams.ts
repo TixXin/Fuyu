@@ -17,9 +17,11 @@ export type SessionRouteParams = {
   title?: string;
   light?: string;
   cwd?: string;
+  pending?: boolean;
 };
 
 export function normalizeSessionParams(raw: Record<string, unknown> | null | undefined): SessionRouteParams {
+  const pending = firstParam(raw?.pending, 8) === "1";
   return {
     desktopId: firstParam(raw?.desktopId, 128),
     provider: firstParam(raw?.provider, 40) ?? "",
@@ -27,6 +29,7 @@ export function normalizeSessionParams(raw: Record<string, unknown> | null | und
     title: firstParam(raw?.title, 200),
     light: firstParam(raw?.light, 32),
     cwd: firstParam(raw?.cwd, 512),
+    ...(pending ? { pending: true } : {}),
   };
 }
 

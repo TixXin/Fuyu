@@ -54,6 +54,7 @@ export default function RootLayout() {
         <RootErrorBoundary>
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.background } }}>
             <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="new-session" />
             <Stack.Screen name="session" />
             <Stack.Screen name="session-edits" />
             <Stack.Screen name="session-edit-file" />

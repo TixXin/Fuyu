@@ -4,6 +4,7 @@ import { createClaudeDesktopAdapter, matchBuiltinAdapter } from "./claudeDesktop
 import { createControlAdapterRegistry } from "./controlAdapters.mjs";
 import { DESKTOP_CONTROL_NOT_GRANTED, desktopControlAllowed } from "./desktopControlGate.mjs";
 import { createExtensionControlRegistry } from "./controlSeam.mjs";
+import { createNewSessionControlMethods } from "./newSessionHost.mjs";
 import { isClaudeProvider, readClaudeSlashCommands } from "./slashCommands.mjs";
 import { createTerminalAdapter } from "./terminalAdapter.mjs";
 
@@ -352,6 +353,7 @@ export function provideControlService(ctx, explicitRegistry = null) {
     },
 
     listAdapters: () => ({ adapters: registry.list() }),
+    ...createNewSessionControlMethods(ctx, callRust),
   });
 
   if (useExternalRegistry) {

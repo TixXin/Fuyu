@@ -97,7 +97,7 @@ function TranscriptSlot({
 export default function SessionScreen() {
   const palette = useTheme();
   const t = useText();
-  const { desktopId: paramDesktopId, provider, sessionId, title, light, cwd: paramCwd } = normalizeSessionParams(useLocalSearchParams());
+  const { desktopId: paramDesktopId, provider, sessionId, title, light, cwd: paramCwd, pending } = normalizeSessionParams(useLocalSearchParams());
   const snap = useConnection();
   const computer = computerOf(snap, paramDesktopId);
   const desktopId = computer?.id ?? null;
@@ -191,7 +191,7 @@ export default function SessionScreen() {
     messages,
     problem,
     loadingTimedOut,
-    hasLiveOverlay: Boolean(streamDraft || live.working || pinned.length),
+    hasLiveOverlay: Boolean(streamDraft || (!pending && live.working) || pinned.length),
     about: about.data,
   });
   useEffect(() => {
@@ -272,12 +272,7 @@ export default function SessionScreen() {
       {bodyState === "ready" ? <View style={styles.column}><ConnectionBanner state={link} desktopId={desktopId} /></View> : null}
       <View style={styles.body} onLayout={(event) => setBodyHeight(event.nativeEvent.layout.height)}>
         {bodyState !== "ready" ? (
-          <SessionBodyNotice
-            state={bodyState}
-            problem={problem}
-            onRetry={retryTranscript}
-            onReconnect={() => void connection.reconnect(desktopId ?? undefined)}
-          />
+          <SessionBodyNotice state={bodyState} problem={problem} pending={pending} sessionKey={sessionKey} onRetry={retryTranscript} onReconnect={() => void connection.reconnect(desktopId ?? undefined)} />
         ) : (
           <View style={styles.listPane}>
             <ToolOutputProvider
