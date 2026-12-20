@@ -1,15 +1,11 @@
-use std::{
-    panic,
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        mpsc, Arc, Mutex, PoisonError,
-    },
-    thread,
-};
+use std::time::{Duration, Instant};
 
 pub(super) const CLICK_MOVE_THRESHOLD_PX: i32 = 6;
-
-pub(super) type ClickHandler = Arc<dyn Fn(PassiveClick) + Send + Sync + 'static>;
+pub(super) const DRAIN_POLL_INTERVAL: Duration = Duration::from_millis(500);
+pub(super) const DRAIN_RELEASE_GRACE: Duration = Duration::from_millis(400);
+pub(super) const DRAIN_HARD_TIMEOUT: Duration = Duration::from_secs(10);
+pub(super) const STALE_PENDING_DOWN_GRACE: Duration = Duration::from_secs(1);
+pub(super) const PENDING_DOWN_HARD_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ArmMode {
@@ -52,6 +48,7 @@ pub(super) struct PendingDown {
     pub(super) screen_x: i32,
     pub(super) screen_y: i32,
     pub(super) hit: ClientHit,
+    pub(super) down_at: Instant,
     pub(super) emit_on_up: bool,
 }
 
@@ -89,8 +86,14 @@ pub(super) enum MouseOutcome {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ArmPlan {
-    Reuse { generation: u64 },
-    Spawn { generation: u64, quit_previous: bool },
+    Reuse {
+        generation: u64,
+        cancel_drain: bool,
+    },
+    Spawn {
+        generation: u64,
+        quit_previous: bool,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -98,6 +101,13 @@ pub(super) enum DisarmPlan {
     Noop,
     QuitImmediately,
     WaitForUp,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum DrainPollOutcome {
+    KeepWaiting,
+    StopTimer,
+    QuitHook,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -112,6 +122,8 @@ pub(super) enum HookPhase {
     Draining {
         generation: u64,
         pending_down: PendingDown,
+        entered_at: Instant,
+        released_since: Option<Instant>,
     },
 }
 
@@ -135,30 +147,58 @@ fn next_generation_after(current: u64) -> u64 {
     }
 }
 
+fn spawn_armed(
+    last_generation: u64,
+    target: isize,
+    quit_previous: bool,
+) -> (HookPhase, u64, ArmPlan) {
+    let generation = next_generation_after(last_generation);
+    (
+        HookPhase::Armed {
+            generation,
+            target,
+            pending_down: None,
+            reinstall_after_up: false,
+        },
+        generation,
+        ArmPlan::Spawn {
+            generation,
+            quit_previous,
+        },
+    )
+}
+
+fn is_stale_pending_down(down: PendingDown, now: Instant, left_button_down: bool) -> bool {
+    let elapsed = now.saturating_duration_since(down.down_at);
+    (!left_button_down && elapsed >= STALE_PENDING_DOWN_GRACE)
+        || elapsed >= PENDING_DOWN_HARD_TIMEOUT
+}
+
+fn is_stale_draining(
+    pending_down: PendingDown,
+    entered_at: Instant,
+    released_since: Option<Instant>,
+    now: Instant,
+    left_button_down: bool,
+) -> bool {
+    is_stale_pending_down(pending_down, now, left_button_down)
+        || now.saturating_duration_since(entered_at) >= DRAIN_HARD_TIMEOUT
+        || released_since.is_some_and(|since| {
+            left_button_down || now.saturating_duration_since(since) >= DRAIN_RELEASE_GRACE
+        })
+}
+
 pub(super) fn transition_arm(
     phase: HookPhase,
     last_generation: u64,
     target: isize,
     mode: ArmMode,
     thread_alive: bool,
+    now: Instant,
+    left_button_down: bool,
 ) -> (HookPhase, u64, ArmPlan) {
     match phase {
-        HookPhase::Idle => {
-            let generation = next_generation_after(last_generation);
-            (
-                HookPhase::Armed {
-                    generation,
-                    target,
-                    pending_down: None,
-                    reinstall_after_up: false,
-                },
-                generation,
-                ArmPlan::Spawn {
-                    generation,
-                    quit_previous: false,
-                },
-            )
-        }
+        HookPhase::Idle => spawn_armed(last_generation, target, false),
         HookPhase::Armed {
             generation,
             pending_down,
@@ -166,68 +206,46 @@ pub(super) fn transition_arm(
             ..
         } => {
             if !thread_alive {
-                let next = next_generation_after(last_generation);
-                return (
-                    HookPhase::Armed {
-                        generation: next,
-                        target,
-                        pending_down: None,
-                        reinstall_after_up: false,
-                    },
-                    next,
-                    ArmPlan::Spawn {
-                        generation: next,
-                        quit_previous: false,
-                    },
-                );
+                return spawn_armed(last_generation, target, false);
             }
-            let need_reinstall = reinstall_after_up || mode == ArmMode::Reinstall;
-            if need_reinstall && pending_down.is_none() {
-                let next = next_generation_after(last_generation);
-                return (
-                    HookPhase::Armed {
-                        generation: next,
-                        target,
-                        pending_down: None,
-                        reinstall_after_up: false,
-                    },
-                    next,
-                    ArmPlan::Spawn {
-                        generation: next,
-                        quit_previous: true,
-                    },
-                );
+            let stale_pending = pending_down
+                .is_some_and(|down| is_stale_pending_down(down, now, left_button_down));
+            let active_pending = if stale_pending { None } else { pending_down };
+            let need_reinstall = stale_pending || reinstall_after_up || mode == ArmMode::Reinstall;
+            if need_reinstall && active_pending.is_none() {
+                return spawn_armed(last_generation, target, true);
             }
             (
                 HookPhase::Armed {
                     generation,
                     target,
-                    pending_down,
-                    reinstall_after_up: pending_down.is_some() && need_reinstall,
+                    pending_down: active_pending,
+                    reinstall_after_up: active_pending.is_some() && need_reinstall,
                 },
                 last_generation,
-                ArmPlan::Reuse { generation },
+                ArmPlan::Reuse {
+                    generation,
+                    cancel_drain: false,
+                },
             )
         }
         HookPhase::Draining {
             generation,
             pending_down,
+            entered_at,
+            released_since,
         } => {
             if !thread_alive {
-                let next = next_generation_after(last_generation);
-                return (
-                    HookPhase::Armed {
-                        generation: next,
-                        target,
-                        pending_down: None,
-                        reinstall_after_up: false,
-                    },
-                    next,
-                    ArmPlan::Spawn {
-                        generation: next,
-                        quit_previous: false,
-                    },
-                );
+                return spawn_armed(last_generation, target, false);
+            }
+            if is_stale_draining(
+                pending_down,
+                entered_at,
+                released_since,
+                now,
+                left_button_down,
+            ) {
+                return spawn_armed(last_generation, target, true);
             }
             (
                 HookPhase::Armed {
@@ -237,13 +255,16 @@ pub(super) fn transition_arm(
                     reinstall_after_up: mode == ArmMode::Reinstall,
                 },
                 last_generation,
-                ArmPlan::Reuse { generation },
+                ArmPlan::Reuse {
+                    generation,
+                    cancel_drain: true,
+                },
             )
         }
     }
 }
 
-pub(super) fn transition_disarm(phase: HookPhase) -> (HookPhase, DisarmPlan) {
+pub(super) fn transition_disarm(phase: HookPhase, now: Instant) -> (HookPhase, DisarmPlan) {
     match phase {
         HookPhase::Idle => (HookPhase::Idle, DisarmPlan::Noop),
         HookPhase::Armed {
@@ -259,20 +280,73 @@ pub(super) fn transition_disarm(phase: HookPhase) -> (HookPhase, DisarmPlan) {
                 HookPhase::Draining {
                     generation,
                     pending_down: down,
+                    entered_at: now,
+                    released_since: None,
                 },
                 DisarmPlan::WaitForUp,
             )
         }
+        HookPhase::Draining { .. } => (phase, DisarmPlan::WaitForUp),
+    }
+}
+
+pub(super) fn transition_drain_poll(
+    phase: HookPhase,
+    generation: u64,
+    now: Instant,
+    left_button_down: bool,
+) -> (HookPhase, DrainPollOutcome) {
+    match phase {
+        HookPhase::Idle => (HookPhase::Idle, DrainPollOutcome::QuitHook),
+        HookPhase::Armed {
+            generation: current,
+            ..
+        } => {
+            if current == generation {
+                (phase, DrainPollOutcome::StopTimer)
+            } else {
+                (phase, DrainPollOutcome::QuitHook)
+            }
+        }
         HookPhase::Draining {
-            generation,
+            generation: current,
             pending_down,
-        } => (
-            HookPhase::Draining {
-                generation,
-                pending_down,
-            },
-            DisarmPlan::WaitForUp,
-        ),
+            entered_at,
+            released_since,
+        } => {
+            if current != generation {
+                return (phase, DrainPollOutcome::QuitHook);
+            }
+            if now.saturating_duration_since(entered_at) >= DRAIN_HARD_TIMEOUT {
+                return (HookPhase::Idle, DrainPollOutcome::QuitHook);
+            }
+            match released_since {
+                Some(since) => {
+                    if left_button_down
+                        || now.saturating_duration_since(since) >= DRAIN_RELEASE_GRACE
+                    {
+                        (HookPhase::Idle, DrainPollOutcome::QuitHook)
+                    } else {
+                        (phase, DrainPollOutcome::KeepWaiting)
+                    }
+                }
+                None => {
+                    if left_button_down {
+                        (phase, DrainPollOutcome::KeepWaiting)
+                    } else {
+                        (
+                            HookPhase::Draining {
+                                generation: current,
+                                pending_down,
+                                entered_at,
+                                released_since: Some(now),
+                            },
+                            DrainPollOutcome::KeepWaiting,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -280,6 +354,7 @@ pub(super) fn transition_mouse_event(
     phase: HookPhase,
     generation: u64,
     input: MouseInput,
+    now: Instant,
 ) -> (HookPhase, MouseOutcome) {
     match input {
         MouseInput::LeftDown {
@@ -325,6 +400,7 @@ pub(super) fn transition_mouse_event(
                                     screen_x,
                                     screen_y,
                                     hit,
+                                    down_at: now,
                                     emit_on_up: true,
                                 }),
                                 reinstall_after_up,
@@ -440,16 +516,30 @@ impl HookController {
         }
     }
 
-    pub(super) fn arm(&mut self, target: isize, mode: ArmMode, thread_alive: bool) -> ArmPlan {
-        let (phase, next_generation, plan) =
-            transition_arm(self.phase, self.next_generation, target, mode, thread_alive);
+    pub(super) fn arm(
+        &mut self,
+        target: isize,
+        mode: ArmMode,
+        thread_alive: bool,
+        now: Instant,
+        left_button_down: bool,
+    ) -> ArmPlan {
+        let (phase, next_generation, plan) = transition_arm(
+            self.phase,
+            self.next_generation,
+            target,
+            mode,
+            thread_alive,
+            now,
+            left_button_down,
+        );
         self.phase = phase;
         self.next_generation = next_generation;
         plan
     }
 
-    pub(super) fn disarm(&mut self) -> DisarmPlan {
-        let (phase, plan) = transition_disarm(self.phase);
+    pub(super) fn disarm(&mut self, now: Instant) -> DisarmPlan {
+        let (phase, plan) = transition_disarm(self.phase, now);
         self.phase = phase;
         plan
     }
@@ -458,10 +548,32 @@ impl HookController {
         &mut self,
         generation: u64,
         input: MouseInput,
+        now: Instant,
     ) -> MouseOutcome {
-        let (phase, outcome) = transition_mouse_event(self.phase, generation, input);
+        let (phase, outcome) = transition_mouse_event(self.phase, generation, input, now);
         self.phase = phase;
         outcome
+    }
+
+    pub(super) fn poll_drain(
+        &mut self,
+        generation: u64,
+        now: Instant,
+        left_button_down: bool,
+    ) -> DrainPollOutcome {
+        let (phase, outcome) = transition_drain_poll(self.phase, generation, now, left_button_down);
+        self.phase = phase;
+        outcome
+    }
+
+    pub(super) fn is_draining(&self, generation: u64) -> bool {
+        matches!(
+            self.phase,
+            HookPhase::Draining {
+                generation: current,
+                ..
+            } if current == generation
+        )
     }
 
     pub(super) fn on_thread_exit(&mut self, generation: u64) -> bool {
@@ -504,240 +616,5 @@ impl HookController {
 
     pub(super) fn is_idle(&self) -> bool {
         matches!(self.phase, HookPhase::Idle)
-    }
-}
-
-struct DispatchItem {
-    click: PassiveClick,
-    handler: ClickHandler,
-}
-
-struct DispatchWorker {
-    tx: mpsc::Sender<DispatchItem>,
-    cancelled: Arc<AtomicBool>,
-    alive: Arc<AtomicBool>,
-}
-
-impl DispatchWorker {
-    fn is_alive(&self) -> bool {
-        self.alive.load(Ordering::Acquire)
-    }
-
-    fn cancel(&self) {
-        self.cancelled.store(true, Ordering::Release);
-    }
-}
-
-struct DispatchSlot {
-    generation: u64,
-    handler: ClickHandler,
-    worker: Option<DispatchWorker>,
-}
-
-struct WorkerAliveGuard(Arc<AtomicBool>);
-
-impl Drop for WorkerAliveGuard {
-    fn drop(&mut self) {
-        self.0.store(false, Ordering::Release);
-    }
-}
-
-pub(super) struct ClickDispatcher {
-    slot: Mutex<Option<DispatchSlot>>,
-}
-
-impl ClickDispatcher {
-    pub(super) const fn new() -> Self {
-        Self {
-            slot: Mutex::new(None),
-        }
-    }
-
-    fn spawn_worker() -> std::io::Result<DispatchWorker> {
-        let (tx, rx) = mpsc::channel::<DispatchItem>();
-        let cancelled = Arc::new(AtomicBool::new(false));
-        let alive = Arc::new(AtomicBool::new(true));
-        let worker_cancelled = Arc::clone(&cancelled);
-        let worker_alive = Arc::clone(&alive);
-        thread::Builder::new()
-            .name("fuyu-passive-click-dispatch".into())
-            .spawn(move || {
-                let _guard = WorkerAliveGuard(worker_alive);
-                while let Ok(item) = rx.recv() {
-                    if worker_cancelled.load(Ordering::Acquire) {
-                        break;
-                    }
-                    let _ = panic::catch_unwind(panic::AssertUnwindSafe(|| {
-                        (item.handler)(item.click);
-                    }));
-                }
-            })?;
-        Ok(DispatchWorker {
-            tx,
-            cancelled,
-            alive,
-        })
-    }
-
-    pub(super) fn ensure(&self, generation: u64, handler: ClickHandler) -> std::io::Result<()> {
-        {
-            let mut guard = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
-            if let Some(slot) = guard.as_mut() {
-                if slot.worker.as_ref().is_some_and(DispatchWorker::is_alive) {
-                    slot.generation = generation;
-                    slot.handler = handler;
-                    return Ok(());
-                }
-                if let Some(dead) = slot.worker.take() {
-                    dead.cancel();
-                }
-            }
-        }
-        let worker = Self::spawn_worker()?;
-        let mut guard = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(slot) = guard.as_mut() {
-            if slot.worker.as_ref().is_some_and(DispatchWorker::is_alive) {
-                worker.cancel();
-                slot.generation = generation;
-                slot.handler = handler;
-                return Ok(());
-            }
-            if let Some(dead) = slot.worker.take() {
-                dead.cancel();
-            }
-            slot.generation = generation;
-            slot.handler = handler;
-            slot.worker = Some(worker);
-        } else {
-            *guard = Some(DispatchSlot {
-                generation,
-                handler,
-                worker: Some(worker),
-            });
-        }
-        Ok(())
-    }
-
-    pub(super) fn clear(&self) {
-        let removed = {
-            let mut guard = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
-            if let Some(worker) = guard.as_ref().and_then(|slot| slot.worker.as_ref()) {
-                worker.cancel();
-            }
-            guard.take()
-        };
-        drop(removed);
-    }
-
-    pub(super) fn clear_for(&self, generation: u64) {
-        let removed = {
-            let mut guard = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
-            if guard
-                .as_ref()
-                .is_some_and(|slot| slot.generation == generation)
-            {
-                let removed = guard.take();
-                if let Some(worker) = removed.as_ref().and_then(|slot| slot.worker.as_ref()) {
-                    worker.cancel();
-                }
-                removed
-            } else {
-                None
-            }
-        };
-        drop(removed);
-    }
-
-    pub(super) fn dispatch(&self, click: PassiveClick) -> bool {
-        let retry = {
-            let mut guard = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
-            let Some(slot) = guard.as_mut() else {
-                return false;
-            };
-            let item = DispatchItem {
-                click,
-                handler: Arc::clone(&slot.handler),
-            };
-            if let Some(worker) = slot.worker.as_ref() {
-                if worker.is_alive() {
-                    match worker.tx.send(item) {
-                        Ok(()) => return true,
-                        Err(mpsc::SendError(unsent)) => {
-                            if let Some(dead) = slot.worker.take() {
-                                dead.cancel();
-                            }
-                            (slot.generation, unsent)
-                        }
-                    }
-                } else {
-                    if let Some(dead) = slot.worker.take() {
-                        dead.cancel();
-                    }
-                    (slot.generation, item)
-                }
-            } else {
-                (slot.generation, item)
-            }
-        };
-        let (generation, item) = retry;
-        let Ok(new_worker) = Self::spawn_worker() else {
-            return false;
-        };
-        let mut guard = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
-        let Some(slot) = guard.as_mut() else {
-            new_worker.cancel();
-            return false;
-        };
-        if slot.generation != generation {
-            new_worker.cancel();
-            return false;
-        }
-        if let Some(existing) = slot.worker.as_ref() {
-            if existing.is_alive() {
-                new_worker.cancel();
-                return existing.tx.send(item).is_ok();
-            }
-            if let Some(dead) = slot.worker.take() {
-                dead.cancel();
-            }
-        }
-        let sent = new_worker.tx.send(item).is_ok();
-        if sent {
-            slot.worker = Some(new_worker);
-        } else {
-            new_worker.cancel();
-        }
-        sent
-    }
-
-    #[cfg(test)]
-    pub(super) fn hold_lock_for_test<R>(&self, f: impl FnOnce() -> R) -> R {
-        let _guard = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
-        f()
-    }
-
-    #[cfg(test)]
-    pub(super) fn inject_dead_worker_for_test(
-        &self,
-        generation: u64,
-        handler: ClickHandler,
-        marked_alive: bool,
-    ) {
-        let (tx, rx) = mpsc::channel::<DispatchItem>();
-        drop(rx);
-        let dead = DispatchWorker {
-            tx,
-            cancelled: Arc::new(AtomicBool::new(false)),
-            alive: Arc::new(AtomicBool::new(marked_alive)),
-        };
-        let mut guard = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(old) = guard.as_ref().and_then(|slot| slot.worker.as_ref()) {
-            old.cancel();
-        }
-        *guard = Some(DispatchSlot {
-            generation,
-            handler,
-            worker: Some(dead),
-        });
     }
 }

@@ -178,22 +178,25 @@ pub(super) fn hide(app: &AppHandle) -> Result<(), String> {
     let foreground_is_popup = hwnd.is_some_and(win32::window::foreground_belongs_to);
     let keep_foreground = should_hide_without_activating(was_passive, foreground_is_popup);
     super::popup_passive::disarm();
-    if !keep_foreground {
-        window.hide().map_err(|error| error.to_string())?;
-    }
-    if let Some(hwnd) = hwnd {
-        if keep_foreground {
+    let hide_result = if keep_foreground {
+        if let Some(hwnd) = hwnd {
             win32::window::hide_without_activating(hwnd);
-        } else {
-            win32::window::hide_window(hwnd);
         }
-    }
-    if keep_foreground {
-        let _ = window.hide();
-    }
+        window.hide().map_err(|error| error.to_string())
+    } else {
+        let result = window.hide().map_err(|error| error.to_string());
+        if result.is_ok() {
+            if let Some(hwnd) = hwnd {
+                win32::window::hide_window(hwnd);
+            }
+        }
+        result
+    };
     super::popup_passive::end(None);
-    crate::webview_memory::hidden_auxiliary(&window);
-    Ok(())
+    if hide_result.is_ok() {
+        crate::webview_memory::hidden_auxiliary(&window);
+    }
+    hide_result
 }
 
 pub(super) fn hide_on_blur(app: &AppHandle) -> Result<(), String> {

@@ -4,13 +4,18 @@ use std::{
         mpsc, Arc, Mutex,
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
-use super::state::{
-    transition_arm, transition_disarm, transition_mouse_event, within_click_threshold, ArmMode,
-    ArmPlan, ClickDispatcher, ClickHandler, ClientHit, DisarmPlan, HookController, HookPhase,
-    Modifiers, MouseInput, MouseOutcome, PassiveClick, CLICK_MOVE_THRESHOLD_PX,
+use super::{
+    dispatch::{ClickDispatcher, ClickHandler},
+    state::{
+        transition_arm, transition_disarm, transition_drain_poll, transition_mouse_event,
+        within_click_threshold, ArmMode, ArmPlan, ClientHit, DisarmPlan, DrainPollOutcome,
+        HookController, HookPhase, Modifiers, MouseInput, MouseOutcome, PassiveClick,
+        CLICK_MOVE_THRESHOLD_PX, DRAIN_HARD_TIMEOUT, DRAIN_POLL_INTERVAL, DRAIN_RELEASE_GRACE,
+        PENDING_DOWN_HARD_TIMEOUT, STALE_PENDING_DOWN_GRACE,
+    },
 };
 
 const TARGET: isize = 0x1001;
@@ -80,7 +85,16 @@ impl Drop for DropSignal {
 
 #[test]
 fn pure_state_transitions_pair_swallowed_down_and_reset_on_lost_up() {
-    let (phase, gen1, plan) = transition_arm(HookPhase::Idle, 0, TARGET, ArmMode::Reinstall, false);
+    let t0 = Instant::now();
+    let (phase, gen1, plan) = transition_arm(
+        HookPhase::Idle,
+        0,
+        TARGET,
+        ArmMode::Reinstall,
+        false,
+        t0,
+        false,
+    );
     assert_eq!(gen1, 1);
     assert_eq!(
         plan,
@@ -90,13 +104,18 @@ fn pure_state_transitions_pair_swallowed_down_and_reset_on_lost_up() {
         }
     );
 
-    let (phase, outcome) = transition_mouse_event(phase, 1, down(300, 300));
+    let (phase, outcome) = transition_mouse_event(phase, 1, down(300, 300), t0);
     assert_eq!(outcome, MouseOutcome::SwallowDown);
 
-    let (draining, disarm_plan) = transition_disarm(phase);
+    let (draining, disarm_plan) = transition_disarm(phase, t0 + Duration::from_millis(50));
     assert_eq!(disarm_plan, DisarmPlan::WaitForUp);
 
-    let (idle_from_up, up_outcome) = transition_mouse_event(draining, 1, up(300, 300, no_mods()));
+    let (idle_from_up, up_outcome) = transition_mouse_event(
+        draining,
+        1,
+        up(300, 300, no_mods()),
+        t0 + Duration::from_secs(2),
+    );
     assert_eq!(idle_from_up, HookPhase::Idle);
     assert_eq!(
         up_outcome,
@@ -119,15 +138,347 @@ fn pure_state_transitions_pair_swallowed_down_and_reset_on_lost_up() {
             foreground_is_target: false,
             should_protect: false,
         },
+        t0 + Duration::from_millis(200),
     );
     assert_eq!(idle_from_down, HookPhase::Idle);
     assert_eq!(down_outcome, MouseOutcome::PassThroughQuit);
 }
 
 #[test]
-fn repeated_arm_reuses_live_hook_without_spawning_a_second_hook() {
+fn draining_keeps_waiting_while_left_button_is_held_and_swallows_late_up() {
+    let t0 = Instant::now();
     let mut controller = HookController::new();
-    let first = controller.arm(TARGET, ArmMode::Reuse, false);
+    controller.arm(TARGET, ArmMode::Reinstall, false, t0, false);
+    assert_eq!(
+        controller.handle_mouse_event(1, down(300, 300), t0),
+        MouseOutcome::SwallowDown
+    );
+    let disarm_at = t0 + Duration::from_millis(40);
+    assert_eq!(controller.disarm(disarm_at), DisarmPlan::WaitForUp);
+    assert!(controller.is_draining(1));
+
+    for step in 1..=10 {
+        let poll_at = disarm_at + DRAIN_POLL_INTERVAL * step;
+        assert_eq!(
+            controller.poll_drain(1, poll_at, true),
+            DrainPollOutcome::KeepWaiting
+        );
+        assert!(controller.is_draining(1));
+    }
+
+    assert_eq!(
+        controller.handle_mouse_event(1, up(300, 300, no_mods()), disarm_at + Duration::from_secs(6)),
+        MouseOutcome::SwallowUp {
+            emit: None,
+            quit_hook: true,
+            reinstall_hook: false,
+        }
+    );
+    assert!(controller.is_idle());
+}
+
+#[test]
+fn draining_exits_without_passthrough_after_left_button_released_with_grace() {
+    let t0 = Instant::now();
+    let (phase, _, _) = transition_arm(
+        HookPhase::Idle,
+        0,
+        TARGET,
+        ArmMode::Reinstall,
+        false,
+        t0,
+        false,
+    );
+    let (phase, _) = transition_mouse_event(phase, 1, down(300, 300), t0);
+    let disarm_at = t0 + Duration::from_millis(50);
+    let (draining, _) = transition_disarm(phase, disarm_at);
+
+    let first_poll = disarm_at + DRAIN_POLL_INTERVAL;
+    let (observed_release, first_outcome) = transition_drain_poll(draining, 1, first_poll, false);
+    assert_eq!(first_outcome, DrainPollOutcome::KeepWaiting);
+
+    let (swallowed_phase, in_flight_up) = transition_mouse_event(
+        observed_release,
+        1,
+        up(300, 300, no_mods()),
+        first_poll + Duration::from_millis(20),
+    );
+    assert_eq!(swallowed_phase, HookPhase::Idle);
+    assert_eq!(
+        in_flight_up,
+        MouseOutcome::SwallowUp {
+            emit: None,
+            quit_hook: true,
+            reinstall_hook: false,
+        }
+    );
+
+    let (after_repressed, repressed_outcome) = transition_drain_poll(
+        observed_release,
+        1,
+        first_poll + Duration::from_millis(50),
+        true,
+    );
+    assert_eq!(after_repressed, HookPhase::Idle);
+    assert_eq!(repressed_outcome, DrainPollOutcome::QuitHook);
+
+    let (still_waiting, before_grace) = transition_drain_poll(
+        observed_release,
+        1,
+        first_poll + DRAIN_RELEASE_GRACE - Duration::from_millis(1),
+        false,
+    );
+    assert_eq!(before_grace, DrainPollOutcome::KeepWaiting);
+
+    let (idle_phase, after_grace) =
+        transition_drain_poll(still_waiting, 1, first_poll + DRAIN_RELEASE_GRACE, false);
+    assert_eq!(idle_phase, HookPhase::Idle);
+    assert_eq!(after_grace, DrainPollOutcome::QuitHook);
+
+    let (_, gen2, next_arm) = transition_arm(
+        idle_phase,
+        1,
+        TARGET,
+        ArmMode::Reinstall,
+        false,
+        first_poll + DRAIN_RELEASE_GRACE + Duration::from_millis(10),
+        false,
+    );
+    assert_eq!(gen2, 2);
+    assert_eq!(
+        next_arm,
+        ArmPlan::Spawn {
+            generation: 2,
+            quit_previous: false,
+        }
+    );
+}
+
+#[test]
+fn draining_hard_timeout_quits_hook_even_if_async_key_state_stays_down() {
+    let t0 = Instant::now();
+    let mut controller = HookController::new();
+    controller.arm(TARGET, ArmMode::Reinstall, false, t0, false);
+    assert_eq!(
+        controller.handle_mouse_event(1, down(300, 300), t0),
+        MouseOutcome::SwallowDown
+    );
+    let disarm_at = t0 + Duration::from_millis(20);
+    assert_eq!(controller.disarm(disarm_at), DisarmPlan::WaitForUp);
+
+    assert_eq!(
+        controller.poll_drain(
+            1,
+            disarm_at + DRAIN_HARD_TIMEOUT - Duration::from_millis(1),
+            true,
+        ),
+        DrainPollOutcome::KeepWaiting
+    );
+    assert_eq!(
+        controller.poll_drain(1, disarm_at + DRAIN_HARD_TIMEOUT, true),
+        DrainPollOutcome::QuitHook
+    );
+    assert!(controller.is_idle());
+    assert_eq!(controller.active_generation(), 0);
+}
+
+#[test]
+fn arm_reinstall_spawns_fresh_hook_when_pending_down_or_draining_becomes_stale() {
+    let t0 = Instant::now();
+    let mut controller = HookController::new();
+    assert_eq!(
+        controller.arm(TARGET, ArmMode::Reinstall, false, t0, false),
+        ArmPlan::Spawn {
+            generation: 1,
+            quit_previous: false,
+        }
+    );
+    assert_eq!(
+        controller.handle_mouse_event(1, down(300, 300), t0),
+        MouseOutcome::SwallowDown
+    );
+
+    assert_eq!(
+        controller.arm(
+            TARGET,
+            ArmMode::Reinstall,
+            true,
+            t0 + STALE_PENDING_DOWN_GRACE - Duration::from_millis(100),
+            false,
+        ),
+        ArmPlan::Reuse {
+            generation: 1,
+            cancel_drain: false,
+        }
+    );
+    assert_eq!(
+        controller.arm(
+            TARGET,
+            ArmMode::Reinstall,
+            true,
+            t0 + STALE_PENDING_DOWN_GRACE + Duration::from_millis(500),
+            true,
+        ),
+        ArmPlan::Reuse {
+            generation: 1,
+            cancel_drain: false,
+        }
+    );
+    assert_eq!(
+        controller.arm(
+            TARGET,
+            ArmMode::Reinstall,
+            true,
+            t0 + STALE_PENDING_DOWN_GRACE + Duration::from_millis(600),
+            false,
+        ),
+        ArmPlan::Spawn {
+            generation: 2,
+            quit_previous: true,
+        }
+    );
+    assert!(!controller.has_pending_down());
+
+    let t1 = t0 + Duration::from_secs(3);
+    assert_eq!(
+        controller.handle_mouse_event(2, down(320, 320), t1),
+        MouseOutcome::SwallowDown
+    );
+    assert_eq!(
+        controller.arm(
+            TARGET,
+            ArmMode::Reinstall,
+            true,
+            t1 + PENDING_DOWN_HARD_TIMEOUT,
+            true,
+        ),
+        ArmPlan::Spawn {
+            generation: 3,
+            quit_previous: true,
+        }
+    );
+
+    let t2 = t1 + PENDING_DOWN_HARD_TIMEOUT + Duration::from_secs(1);
+    assert_eq!(
+        controller.handle_mouse_event(3, down(340, 340), t2),
+        MouseOutcome::SwallowDown
+    );
+    assert_eq!(
+        controller.disarm(t2 + Duration::from_millis(50)),
+        DisarmPlan::WaitForUp
+    );
+    assert_eq!(
+        controller.arm(
+            TARGET,
+            ArmMode::Reinstall,
+            true,
+            t2 + Duration::from_millis(200),
+            false,
+        ),
+        ArmPlan::Reuse {
+            generation: 3,
+            cancel_drain: true,
+        }
+    );
+    assert_eq!(
+        controller.arm(
+            TARGET,
+            ArmMode::Reinstall,
+            true,
+            t2 + STALE_PENDING_DOWN_GRACE + Duration::from_millis(100),
+            false,
+        ),
+        ArmPlan::Spawn {
+            generation: 4,
+            quit_previous: true,
+        }
+    );
+
+    let t3 = t2 + Duration::from_secs(2);
+    assert_eq!(
+        controller.handle_mouse_event(4, down(360, 360), t3),
+        MouseOutcome::SwallowDown
+    );
+    assert_eq!(
+        controller.disarm(t3 + Duration::from_millis(50)),
+        DisarmPlan::WaitForUp
+    );
+    assert_eq!(
+        controller.arm(
+            TARGET,
+            ArmMode::Reinstall,
+            true,
+            t3 + STALE_PENDING_DOWN_GRACE,
+            false,
+        ),
+        ArmPlan::Spawn {
+            generation: 5,
+            quit_previous: true,
+        }
+    );
+}
+
+#[test]
+fn drain_poll_stops_timer_after_rearm_and_quits_stale_or_idle_generation() {
+    let t0 = Instant::now();
+    let mut controller = HookController::new();
+    controller.arm(TARGET, ArmMode::Reinstall, false, t0, false);
+    assert_eq!(
+        controller.handle_mouse_event(1, down(100, 100), t0),
+        MouseOutcome::SwallowDown
+    );
+    assert_eq!(
+        controller.disarm(t0 + Duration::from_millis(50)),
+        DisarmPlan::WaitForUp
+    );
+    assert_eq!(
+        controller.arm(
+            TARGET_2,
+            ArmMode::Reinstall,
+            true,
+            t0 + Duration::from_millis(100),
+            true,
+        ),
+        ArmPlan::Reuse {
+            generation: 1,
+            cancel_drain: true,
+        }
+    );
+    assert_eq!(
+        controller.poll_drain(1, t0 + Duration::from_millis(600), true),
+        DrainPollOutcome::StopTimer
+    );
+    assert_eq!(
+        controller.poll_drain(999, t0 + Duration::from_millis(600), true),
+        DrainPollOutcome::QuitHook
+    );
+    assert_eq!(
+        controller.handle_mouse_event(
+            1,
+            up(100, 100, no_mods()),
+            t0 + Duration::from_millis(700)
+        ),
+        MouseOutcome::SwallowUp {
+            emit: None,
+            quit_hook: false,
+            reinstall_hook: true,
+        }
+    );
+    assert_eq!(
+        controller.disarm(t0 + Duration::from_millis(800)),
+        DisarmPlan::QuitImmediately
+    );
+    assert_eq!(
+        controller.poll_drain(1, t0 + Duration::from_millis(900), false),
+        DrainPollOutcome::QuitHook
+    );
+}
+
+#[test]
+fn repeated_arm_reuses_live_hook_without_spawning_a_second_hook() {
+    let t0 = Instant::now();
+    let mut controller = HookController::new();
+    let first = controller.arm(TARGET, ArmMode::Reuse, false, t0, false);
     assert_eq!(
         first,
         ArmPlan::Spawn {
@@ -136,17 +487,24 @@ fn repeated_arm_reuses_live_hook_without_spawning_a_second_hook() {
         }
     );
 
-    let second = controller.arm(TARGET_2, ArmMode::Reuse, true);
-    assert_eq!(second, ArmPlan::Reuse { generation: 1 });
+    let second = controller.arm(TARGET_2, ArmMode::Reuse, true, t0, false);
+    assert_eq!(
+        second,
+        ArmPlan::Reuse {
+            generation: 1,
+            cancel_drain: false,
+        }
+    );
     assert_eq!(controller.active_generation(), 1);
     assert_eq!(controller.armed_target(), TARGET_2);
 }
 
 #[test]
 fn arm_reinstalls_when_thread_died_or_popup_reopens() {
+    let t0 = Instant::now();
     let mut controller = HookController::new();
     assert_eq!(
-        controller.arm(TARGET, ArmMode::Reinstall, false),
+        controller.arm(TARGET, ArmMode::Reinstall, false, t0, false),
         ArmPlan::Spawn {
             generation: 1,
             quit_previous: false
@@ -154,7 +512,7 @@ fn arm_reinstalls_when_thread_died_or_popup_reopens() {
     );
 
     assert_eq!(
-        controller.arm(TARGET, ArmMode::Reinstall, true),
+        controller.arm(TARGET, ArmMode::Reinstall, true, t0, false),
         ArmPlan::Spawn {
             generation: 2,
             quit_previous: true
@@ -163,7 +521,7 @@ fn arm_reinstalls_when_thread_died_or_popup_reopens() {
     assert_eq!(controller.active_generation(), 2);
 
     assert_eq!(
-        controller.arm(TARGET, ArmMode::Reuse, false),
+        controller.arm(TARGET, ArmMode::Reuse, false, t0, false),
         ArmPlan::Spawn {
             generation: 3,
             quit_previous: false
@@ -173,12 +531,13 @@ fn arm_reinstalls_when_thread_died_or_popup_reopens() {
 }
 
 #[test]
-fn click_is_emitted_on_up_only_when_within_threshold_and_carries_target_hwnd() {
+fn click_is_emitted_on_up_only_when_within_threshold_and_supports_long_hold() {
+    let t0 = Instant::now();
     let mut controller = HookController::new();
-    controller.arm(TARGET, ArmMode::Reinstall, false);
+    controller.arm(TARGET, ArmMode::Reinstall, false, t0, false);
 
     assert_eq!(
-        controller.handle_mouse_event(1, down(500, 400)),
+        controller.handle_mouse_event(1, down(500, 400), t0),
         MouseOutcome::SwallowDown
     );
     assert!(controller.has_pending_down());
@@ -195,7 +554,8 @@ fn click_is_emitted_on_up_only_when_within_threshold_and_carries_target_hwnd() {
                 500 + CLICK_MOVE_THRESHOLD_PX,
                 400 - CLICK_MOVE_THRESHOLD_PX,
                 mods
-            )
+            ),
+            t0 + Duration::from_secs(5),
         ),
         MouseOutcome::SwallowUp {
             emit: Some(PassiveClick {
@@ -218,15 +578,20 @@ fn click_is_emitted_on_up_only_when_within_threshold_and_carries_target_hwnd() {
 
 #[test]
 fn movement_beyond_threshold_swallows_up_without_emitting_click() {
+    let t0 = Instant::now();
     let mut controller = HookController::new();
-    controller.arm(TARGET, ArmMode::Reinstall, false);
+    controller.arm(TARGET, ArmMode::Reinstall, false, t0, false);
 
     assert_eq!(
-        controller.handle_mouse_event(1, down(500, 400)),
+        controller.handle_mouse_event(1, down(500, 400), t0),
         MouseOutcome::SwallowDown
     );
     assert_eq!(
-        controller.handle_mouse_event(1, up(500 + CLICK_MOVE_THRESHOLD_PX + 1, 400, no_mods())),
+        controller.handle_mouse_event(
+            1,
+            up(500 + CLICK_MOVE_THRESHOLD_PX + 1, 400, no_mods()),
+            t0 + Duration::from_millis(50),
+        ),
         MouseOutcome::SwallowUp {
             emit: None,
             quit_hook: false,
@@ -241,15 +606,22 @@ fn movement_beyond_threshold_swallows_up_without_emitting_click() {
 
 #[test]
 fn disarm_between_down_and_up_drains_and_swallows_matching_up_before_quitting() {
+    let t0 = Instant::now();
     let mut controller = HookController::new();
-    controller.arm(TARGET, ArmMode::Reinstall, false);
+    controller.arm(TARGET, ArmMode::Reinstall, false, t0, false);
 
     assert_eq!(
-        controller.handle_mouse_event(1, down(300, 300)),
+        controller.handle_mouse_event(1, down(300, 300), t0),
         MouseOutcome::SwallowDown
     );
-    assert_eq!(controller.disarm(), DisarmPlan::WaitForUp);
-    assert_eq!(controller.disarm(), DisarmPlan::WaitForUp);
+    assert_eq!(
+        controller.disarm(t0 + Duration::from_millis(20)),
+        DisarmPlan::WaitForUp
+    );
+    assert_eq!(
+        controller.disarm(t0 + Duration::from_millis(30)),
+        DisarmPlan::WaitForUp
+    );
     assert_eq!(controller.armed_target(), 0);
     assert_eq!(controller.active_generation(), 1);
     assert!(controller.has_pending_down());
@@ -265,7 +637,8 @@ fn disarm_between_down_and_up_drains_and_swallows_matching_up_before_quitting() 
                 foreground: FOREGROUND,
                 foreground_is_target: false,
                 should_protect: false,
-            }
+            },
+            t0 + Duration::from_millis(40),
         ),
         MouseOutcome::PassThrough
     );
@@ -277,18 +650,19 @@ fn disarm_between_down_and_up_drains_and_swallows_matching_up_before_quitting() 
                 screen_x: 300,
                 screen_y: 300,
                 modifiers: no_mods(),
-            }
+            },
+            t0 + Duration::from_millis(50),
         ),
         MouseOutcome::PassThrough
     );
     assert_eq!(
-        controller.handle_mouse_event(999, down(305, 305)),
+        controller.handle_mouse_event(999, down(305, 305), t0 + Duration::from_millis(60)),
         MouseOutcome::PassThrough
     );
     assert!(controller.has_pending_down());
 
     assert_eq!(
-        controller.handle_mouse_event(1, up(300, 300, no_mods())),
+        controller.handle_mouse_event(1, up(300, 300, no_mods()), t0 + Duration::from_secs(2)),
         MouseOutcome::SwallowUp {
             emit: None,
             quit_hook: true,
@@ -302,13 +676,17 @@ fn disarm_between_down_and_up_drains_and_swallows_matching_up_before_quitting() 
 
 #[test]
 fn draining_resets_and_quits_on_next_real_left_down_so_following_click_is_never_swallowed() {
+    let t0 = Instant::now();
     let mut controller = HookController::new();
-    controller.arm(TARGET, ArmMode::Reinstall, false);
+    controller.arm(TARGET, ArmMode::Reinstall, false, t0, false);
     assert_eq!(
-        controller.handle_mouse_event(1, down(200, 200)),
+        controller.handle_mouse_event(1, down(200, 200), t0),
         MouseOutcome::SwallowDown
     );
-    assert_eq!(controller.disarm(), DisarmPlan::WaitForUp);
+    assert_eq!(
+        controller.disarm(t0 + Duration::from_millis(20)),
+        DisarmPlan::WaitForUp
+    );
 
     let next_down = MouseInput::LeftDown {
         injected: false,
@@ -320,34 +698,47 @@ fn draining_resets_and_quits_on_next_real_left_down_so_following_click_is_never_
         should_protect: false,
     };
     assert_eq!(
-        controller.handle_mouse_event(1, next_down),
+        controller.handle_mouse_event(1, next_down, t0 + Duration::from_millis(100)),
         MouseOutcome::PassThroughQuit
     );
     assert!(controller.is_idle());
     assert_eq!(controller.active_generation(), 0);
     assert!(!controller.has_pending_down());
     assert_eq!(
-        controller.handle_mouse_event(1, up(500, 500, no_mods())),
+        controller.handle_mouse_event(1, up(500, 500, no_mods()), t0 + Duration::from_millis(150)),
         MouseOutcome::PassThrough
     );
 }
 
 #[test]
 fn rearm_during_drain_keeps_pairing_swallows_cancelled_up_and_defers_reinstall() {
+    let t0 = Instant::now();
     let mut controller = HookController::new();
-    controller.arm(TARGET, ArmMode::Reinstall, false);
+    controller.arm(TARGET, ArmMode::Reinstall, false, t0, false);
     assert_eq!(
-        controller.handle_mouse_event(1, down(100, 100)),
+        controller.handle_mouse_event(1, down(100, 100), t0),
         MouseOutcome::SwallowDown
     );
-    assert_eq!(controller.disarm(), DisarmPlan::WaitForUp);
+    assert_eq!(
+        controller.disarm(t0 + Duration::from_millis(20)),
+        DisarmPlan::WaitForUp
+    );
 
     assert_eq!(
-        controller.arm(TARGET_2, ArmMode::Reinstall, true),
-        ArmPlan::Reuse { generation: 1 }
+        controller.arm(
+            TARGET_2,
+            ArmMode::Reinstall,
+            true,
+            t0 + Duration::from_millis(50),
+            true,
+        ),
+        ArmPlan::Reuse {
+            generation: 1,
+            cancel_drain: true,
+        }
     );
     assert_eq!(
-        controller.handle_mouse_event(1, up(100, 100, no_mods())),
+        controller.handle_mouse_event(1, up(100, 100, no_mods()), t0 + Duration::from_millis(900)),
         MouseOutcome::SwallowUp {
             emit: None,
             quit_hook: false,
@@ -359,11 +750,12 @@ fn rearm_during_drain_keeps_pairing_swallows_cancelled_up_and_defers_reinstall()
 
 #[test]
 fn ordinary_injected_outside_unmatched_and_stale_events_pass_through() {
+    let t0 = Instant::now();
     let mut controller = HookController::new();
-    controller.arm(TARGET, ArmMode::Reinstall, false);
+    controller.arm(TARGET, ArmMode::Reinstall, false, t0, false);
 
     assert_eq!(
-        controller.handle_mouse_event(1, up(10, 10, no_mods())),
+        controller.handle_mouse_event(1, up(10, 10, no_mods()), t0),
         MouseOutcome::PassThrough
     );
     assert_eq!(
@@ -377,7 +769,8 @@ fn ordinary_injected_outside_unmatched_and_stale_events_pass_through() {
                 foreground: FOREGROUND,
                 foreground_is_target: false,
                 should_protect: true,
-            }
+            },
+            t0,
         ),
         MouseOutcome::PassThrough
     );
@@ -392,7 +785,8 @@ fn ordinary_injected_outside_unmatched_and_stale_events_pass_through() {
                 foreground: TARGET,
                 foreground_is_target: true,
                 should_protect: true,
-            }
+            },
+            t0,
         ),
         MouseOutcome::PassThrough
     );
@@ -407,7 +801,8 @@ fn ordinary_injected_outside_unmatched_and_stale_events_pass_through() {
                 foreground: FOREGROUND,
                 foreground_is_target: false,
                 should_protect: false,
-            }
+            },
+            t0,
         ),
         MouseOutcome::PassThrough
     );
@@ -422,24 +817,26 @@ fn ordinary_injected_outside_unmatched_and_stale_events_pass_through() {
                 foreground: FOREGROUND,
                 foreground_is_target: false,
                 should_protect: true,
-            }
+            },
+            t0,
         ),
         MouseOutcome::PassThrough
     );
     assert_eq!(
-        controller.handle_mouse_event(999, down(10, 10)),
+        controller.handle_mouse_event(999, down(10, 10), t0),
         MouseOutcome::PassThrough
     );
-    assert_eq!(controller.disarm(), DisarmPlan::QuitImmediately);
-    assert_eq!(controller.disarm(), DisarmPlan::Noop);
+    assert_eq!(controller.disarm(t0), DisarmPlan::QuitImmediately);
+    assert_eq!(controller.disarm(t0), DisarmPlan::Noop);
 }
 
 #[test]
 fn non_swallowed_left_down_clears_stale_pending_down_and_flushes_reinstall() {
+    let t0 = Instant::now();
     let mut controller = HookController::new();
-    controller.arm(TARGET, ArmMode::Reinstall, false);
+    controller.arm(TARGET, ArmMode::Reinstall, false, t0, false);
     assert_eq!(
-        controller.handle_mouse_event(1, down(400, 300)),
+        controller.handle_mouse_event(1, down(400, 300), t0),
         MouseOutcome::SwallowDown
     );
     assert!(controller.has_pending_down());
@@ -455,7 +852,8 @@ fn non_swallowed_left_down_clears_stale_pending_down_and_flushes_reinstall() {
                 foreground: FOREGROUND,
                 foreground_is_target: false,
                 should_protect: false,
-            }
+            },
+            t0 + Duration::from_millis(10),
         ),
         MouseOutcome::PassThrough
     );
@@ -472,23 +870,34 @@ fn non_swallowed_left_down_clears_stale_pending_down_and_flushes_reinstall() {
                 foreground: FOREGROUND,
                 foreground_is_target: false,
                 should_protect: true,
-            }
+            },
+            t0 + Duration::from_millis(20),
         ),
         MouseOutcome::PassThrough
     );
     assert!(!controller.has_pending_down());
     assert_eq!(
-        controller.handle_mouse_event(1, up(402, 302, no_mods())),
+        controller.handle_mouse_event(1, up(402, 302, no_mods()), t0 + Duration::from_millis(30)),
         MouseOutcome::PassThrough
     );
 
+    let t1 = t0 + Duration::from_millis(40);
     assert_eq!(
-        controller.handle_mouse_event(1, down(410, 310)),
+        controller.handle_mouse_event(1, down(410, 310), t1),
         MouseOutcome::SwallowDown
     );
     assert_eq!(
-        controller.arm(TARGET, ArmMode::Reinstall, true),
-        ArmPlan::Reuse { generation: 1 }
+        controller.arm(
+            TARGET,
+            ArmMode::Reinstall,
+            true,
+            t1 + Duration::from_millis(20),
+            true,
+        ),
+        ArmPlan::Reuse {
+            generation: 1,
+            cancel_drain: false,
+        }
     );
     assert_eq!(
         controller.handle_mouse_event(
@@ -501,36 +910,47 @@ fn non_swallowed_left_down_clears_stale_pending_down_and_flushes_reinstall() {
                 foreground: FOREGROUND,
                 foreground_is_target: false,
                 should_protect: false,
-            }
+            },
+            t1 + Duration::from_millis(30),
         ),
         MouseOutcome::PassThroughReinstall
     );
     assert!(!controller.has_pending_down());
     assert_eq!(
-        controller.handle_mouse_event(1, up(410, 310, no_mods())),
+        controller.handle_mouse_event(1, up(410, 310, no_mods()), t1 + Duration::from_millis(40)),
         MouseOutcome::PassThrough
     );
 }
 
 #[test]
 fn new_swallowed_down_replaces_lost_up_without_losing_deferred_reinstall() {
+    let t0 = Instant::now();
     let mut controller = HookController::new();
-    controller.arm(TARGET, ArmMode::Reinstall, false);
+    controller.arm(TARGET, ArmMode::Reinstall, false, t0, false);
 
     assert_eq!(
-        controller.handle_mouse_event(1, down(300, 300)),
+        controller.handle_mouse_event(1, down(300, 300), t0),
         MouseOutcome::SwallowDown
     );
     assert_eq!(
-        controller.arm(TARGET, ArmMode::Reinstall, true),
-        ArmPlan::Reuse { generation: 1 }
+        controller.arm(
+            TARGET,
+            ArmMode::Reinstall,
+            true,
+            t0 + Duration::from_millis(50),
+            true,
+        ),
+        ArmPlan::Reuse {
+            generation: 1,
+            cancel_drain: false,
+        }
     );
     assert_eq!(
-        controller.handle_mouse_event(1, down(340, 340)),
+        controller.handle_mouse_event(1, down(340, 340), t0 + Duration::from_millis(100)),
         MouseOutcome::SwallowDown
     );
     assert_eq!(
-        controller.handle_mouse_event(1, up(340, 340, no_mods())),
+        controller.handle_mouse_event(1, up(340, 340, no_mods()), t0 + Duration::from_millis(150)),
         MouseOutcome::SwallowUp {
             emit: Some(PassiveClick {
                 target: TARGET,
