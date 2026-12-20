@@ -64,14 +64,18 @@ export function createLoader(options) {
   async function mountContext(entry) {
     const experimental = Array.isArray(entry.experimental) ? entry.experimental : [];
     const permissions = Array.isArray(entry.permissions) ? entry.permissions : [];
-    const shared = experimental.length === 0 && permissions.length === 0;
+    const hasDeclaredSlotPoints = (entry.slotPoints && typeof entry.slotPoints === "object" && !Array.isArray(entry.slotPoints)) || typeof entry.token === "string";
+    const slotPoints = hasDeclaredSlotPoints ? (entry.slotPoints && typeof entry.slotPoints === "object" && !Array.isArray(entry.slotPoints) ? entry.slotPoints : {}) : null;
+    const official = entry.official === true;
+    const slotOptions = { registry, experimental, permissions, slotPoints, official };
+    const shared = experimental.length === 0 && permissions.length === 0 && slotPoints === null && !official;
     if (!connectPlugin) {
       if (shared) {
         await ready;
         return { host: root, inject: baseInject, close: null };
       }
       const isolated = new Context();
-      const tasks = [isolated.plugin(Slots, { registry, experimental, permissions }), isolated.plugin(Keys), ...installApp(isolated), isolated.plugin(PluginLocale, locale), bridge ? isolated.plugin(HostBridge, bridge) : null];
+      const tasks = [isolated.plugin(Slots, slotOptions), isolated.plugin(Keys), ...installApp(isolated), isolated.plugin(PluginLocale, locale), bridge ? isolated.plugin(HostBridge, bridge) : null];
       await Promise.all(tasks);
       return {
         host: isolated,
@@ -88,7 +92,7 @@ export function createLoader(options) {
         return { host: root, inject: baseInject, close: null };
       }
       const isolated = new Context();
-      const tasks = [isolated.plugin(Slots, { registry, experimental, permissions }), isolated.plugin(Keys), ...installApp(isolated), isolated.plugin(PluginLocale, locale), bridge ? isolated.plugin(HostBridge, bridge) : null];
+      const tasks = [isolated.plugin(Slots, slotOptions), isolated.plugin(Keys), ...installApp(isolated), isolated.plugin(PluginLocale, locale), bridge ? isolated.plugin(HostBridge, bridge) : null];
       await Promise.all(tasks);
       return {
         host: isolated,
@@ -99,7 +103,7 @@ export function createLoader(options) {
       };
     }
     const isolated = new Context();
-    const tasks = [isolated.plugin(Slots, { registry, experimental, permissions }), isolated.plugin(Keys), ...installApp(isolated), isolated.plugin(PluginLocale, locale)];
+    const tasks = [isolated.plugin(Slots, slotOptions), isolated.plugin(Keys), ...installApp(isolated), isolated.plugin(PluginLocale, locale)];
     const inject = ["slots", "keys", ...appNames, "locale"];
     const pluginBridge = scoped.bridge ?? bridge;
     if (pluginBridge) {
@@ -195,7 +199,8 @@ export function createLoader(options) {
         const next = wanted.get(id);
         const sameExp = JSON.stringify(next?.experimental ?? []) === JSON.stringify(current.entry.experimental ?? []);
         const samePerms = JSON.stringify(next?.permissions ?? []) === JSON.stringify(current.entry.permissions ?? []);
-        if (!next || next.version !== current.entry.version || next.path !== current.entry.path || next.token !== current.entry.token || !sameExp || !samePerms) {
+        const sameSlotPoints = JSON.stringify(next?.slotPoints ?? null) === JSON.stringify(current.entry.slotPoints ?? null);
+        if (!next || next.version !== current.entry.version || next.path !== current.entry.path || next.token !== current.entry.token || !sameExp || !samePerms || !sameSlotPoints) {
           tasks.push(unload(id));
         } else if (next.stylePath !== current.entry.stylePath || next.styleVersion !== current.entry.styleVersion) {
           current.entry = next;

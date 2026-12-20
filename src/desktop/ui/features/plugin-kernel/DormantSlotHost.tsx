@@ -4,13 +4,32 @@ import type { SlotRegistry } from "@fuyu/plugin-base/client/slots";
 import { Spinner } from "@fuyu/plugin-base/client/ui";
 import { isPluginWaking, shouldRemoveDormantPlaceholder } from "./dormantSlots.ts";
 import { PluginIcon } from "./PluginIcon";
+import { slotSurfaceOf, type SlotSurface } from "./slotPointsRegistry.ts";
 import { localizedTitle } from "./slotTitle";
 import { useLocale, useTranslation } from "../../i18n";
 
 const PAGE_SLOT = "island.page/v1";
 const HEADER_SLOT = "island.header/v1";
+const SIDE_DOCK_ACTION_SLOT = "side-dock.action/v1";
+
+const SKIPPED_PLACEHOLDER_SLOTS = new Set<string>([
+  "island.collapsed/v1",
+  "island.collapsed-center/v1",
+  "island.runner/v1",
+  "island.overlay/v1",
+  "island.dev/v1",
+  "settings.runner/v1",
+  "settings.category/v1",
+  "settings.section/v1",
+  "settings.layout/v1",
+]);
 
 type WakeFn = (plugin: string) => Promise<boolean>;
+
+export interface DormantPlaceholderOptions {
+  surfaces?: readonly SlotSurface[];
+  targetWindow?: string;
+}
 
 interface PlaceholderRecord {
   key: string;
@@ -20,8 +39,8 @@ interface PlaceholderRecord {
   dispose: () => void;
 }
 
-function createDormantPageComponent(plugin: string, wake: WakeFn) {
-  return function DormantPagePlaceholder() {
+function createDormantViewComponent(plugin: string, wake: WakeFn) {
+  return function DormantViewPlaceholder() {
     const text = useTranslation().island;
     useEffect(() => {
       void wake(plugin);
@@ -64,7 +83,21 @@ function createDormantHeaderComponent(entry: DormantSlotEntry, wake: WakeFn) {
   };
 }
 
-export function createDormantPlaceholderSync(registry: SlotRegistry, wake: WakeFn) {
+function createDormantSideDockIcon(entry: DormantSlotEntry) {
+  return function DormantSideDockIcon({ size = 16, strokeWidth = 1.8 }: { size?: number | string; strokeWidth?: number | string }) {
+    const { locale } = useLocale();
+    const label = localizedTitle(entry.displayName, locale) ?? entry.plugin;
+    return <PluginIcon icon={undefined} label={label} size={typeof size === "number" ? size : 16} strokeWidth={typeof strokeWidth === "number" ? strokeWidth : 1.8} owner={entry.plugin} />;
+  };
+}
+
+export function createDormantPlaceholderSync(
+  registry: SlotRegistry,
+  wake: WakeFn,
+  options: DormantPlaceholderOptions = {},
+) {
+  const allowedSurfaces = new Set<SlotSurface>(options.surfaces ?? ["island", "side-dock"]);
+  const targetWindow = options.targetWindow ?? "island";
   const active = new Map<string, PlaceholderRecord>();
   const localWaking = new Set<string>();
   let latest: {
@@ -93,17 +126,36 @@ export function createDormantPlaceholderSync(registry: SlotRegistry, wake: WakeF
     });
   };
 
+  const canPlaceInSlot = (slot: string): boolean => {
+    if (SKIPPED_PLACEHOLDER_SLOTS.has(slot)) return false;
+    const surface = slotSurfaceOf(slot, registry);
+    if (!surface || !allowedSurfaces.has(surface)) return false;
+    const rule = registry.rule(slot);
+    if (rule?.builtinOnly === true || rule?.groupBy !== undefined) return false;
+    if (rule?.accepts && !rule.accepts.includes("react")) return false;
+    return true;
+  };
+
   const ensure = (slot: string, entry: DormantSlotEntry) => {
     const key = `${slot}:${entry.plugin}`;
     if (active.has(key)) return;
     if (registry.items(slot).some((item) => item.external && item.owner === entry.plugin)) return;
-    const component = slot === PAGE_SLOT
-      ? createDormantPageComponent(entry.plugin, trackWake)
-      : createDormantHeaderComponent(entry, trackWake);
+    const component = slot === HEADER_SLOT
+      ? createDormantHeaderComponent(entry, trackWake)
+      : slot === SIDE_DOCK_ACTION_SLOT
+        ? createDormantSideDockIcon(entry)
+        : createDormantViewComponent(entry.plugin, trackWake);
     const item = slot === PAGE_SLOT
       ? { id: entry.plugin, title: entry.displayName ?? entry.plugin, headerDot: true, component }
-      : { id: entry.plugin, component };
-    const dispose = registry.add(slot, item, entry.plugin, { external: true });
+      : slot === SIDE_DOCK_ACTION_SLOT
+        ? { id: entry.plugin, label: entry.displayName ?? entry.plugin, run: () => trackWake(entry.plugin).then(() => undefined), component }
+        : { id: entry.plugin, title: entry.displayName ?? entry.plugin, component };
+    let dispose: () => void;
+    try {
+      dispose = registry.add(slot, item, entry.plugin, { external: true });
+    } catch {
+      return;
+    }
     active.set(key, { key, slot, plugin: entry.plugin, component, dispose });
   };
 
@@ -111,16 +163,16 @@ export function createDormantPlaceholderSync(registry: SlotRegistry, wake: WakeF
     latest = { dormant, activeClients, loaderStatus };
     const wantedKeys = new Set<string>();
     for (const entry of dormant) {
-      if (!entry.windows.includes("island")) continue;
-      if (entry.slots.includes(PAGE_SLOT)) {
-        const key = `${PAGE_SLOT}:${entry.plugin}`;
+      const hasMatchingWindow = entry.windows.includes(targetWindow) || entry.slots.some((slot) => {
+        const surface = slotSurfaceOf(slot, registry);
+        return Boolean(surface && allowedSurfaces.has(surface));
+      });
+      if (!hasMatchingWindow) continue;
+      for (const slot of entry.slots) {
+        if (!canPlaceInSlot(slot)) continue;
+        const key = `${slot}:${entry.plugin}`;
         wantedKeys.add(key);
-        ensure(PAGE_SLOT, entry);
-      }
-      if (entry.slots.includes(HEADER_SLOT)) {
-        const key = `${HEADER_SLOT}:${entry.plugin}`;
-        wantedKeys.add(key);
-        ensure(HEADER_SLOT, entry);
+        ensure(slot, entry);
       }
     }
     for (const [key, record] of [...active.entries()]) {
@@ -132,6 +184,7 @@ export function createDormantPlaceholderSync(registry: SlotRegistry, wake: WakeF
           activeClients,
           loaderStatus,
           plugin: record.plugin,
+          targetWindow,
         })
       ) {
         remove(key);

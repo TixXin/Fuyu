@@ -78,6 +78,7 @@ export function previewModel(dir, options = {}) {
     license: text(pkg.license),
     engines: text(pkg.engines?.fuyu),
     platforms: Array.isArray(app.platforms) ? app.platforms.filter((item) => typeof item === "string") : [],
+    slotPoints: isObject(app.slotPoints) ? Object.keys(app.slotPoints) : [],
     links: { repository, homepage: webUrl(pkg.homepage), bugs: webUrl(pkg.bugs), funding: webUrl(Array.isArray(pkg.funding) ? pkg.funding[0] : pkg.funding) },
     readme: Object.fromEntries(PREVIEW_LOCALES.map((locale) => [locale, readme(root, locale)])),
   };

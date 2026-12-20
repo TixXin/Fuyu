@@ -133,8 +133,8 @@ function checkSchemaNode(node, path, report, depth) {
   }
 }
 
-export function checkExtensionSchema(schema, path, check) {
-  const report = (at, message) => check.error(at, "extension-point-schema", message);
+export function checkExtensionSchema(schema, path, check, code = "extension-point-schema") {
+  const report = (at, message) => check.error(at, code, message);
   if (!isObject(schema)) return report(path, `${path} must be a JSON Schema object`);
   if (jsonBytes(schema) > MAX_EXTENSION_SCHEMA_BYTES) return report(path, `${path} exceeds maximum size of ${MAX_EXTENSION_SCHEMA_BYTES} bytes`);
   checkSchemaNode(schema, path, report, 0);

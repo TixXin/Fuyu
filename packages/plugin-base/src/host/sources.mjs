@@ -1,6 +1,6 @@
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import { activationOf, contributesOf, extensionPointsOf, fileHandlersOf, idleUnloadOf, mascotsOf, soundPacksOf, themesOf, validateManifest } from "@fuyu/plugin-manifest";
+import { activationOf, contributesOf, extensionPointsOf, fileHandlersOf, idleUnloadOf, mascotsOf, slotPointsOf, soundPacksOf, themesOf, validateManifest } from "@fuyu/plugin-manifest";
 import { dataDirOf } from "./data.mjs";
 import { SOURCE } from "./sources-key.mjs";
 import { versionedUrl } from "./versioned.mjs";
@@ -49,6 +49,7 @@ function declaredOf(app) {
     binaries: app.binaries && typeof app.binaries === "object" ? { ...app.binaries } : {},
     runtimes: app.runtimes && typeof app.runtimes === "object" ? { ...app.runtimes } : {},
     mobile: Array.isArray(app.mobile?.surfaces) ? app.mobile.surfaces.map((surface) => ({ ...surface, methods: [...(surface.methods ?? [])], events: [...(surface.events ?? [])] })) : [],
+    slotPoints: slotPointsOf(app),
     extensionPoints: extensionPointsOf(app),
     contributes: contributesOf(app),
     themes: themesOf(app),

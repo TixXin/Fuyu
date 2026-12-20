@@ -268,9 +268,71 @@ export interface SlotMetaMap {
   "plugin-window.view/v1": PluginWindowViewSlotMeta;
 }
 
-export type SlotItemFor<Name extends SlotName> = SlotMetaMap[Name] & {
+export type SlotItemFor<Name extends keyof SlotPropsMap> = (Name extends keyof SlotMetaMap ? SlotMetaMap[Name] : Record<string, unknown>) & {
   id: string;
   order?: number;
   component: ComponentType<SlotPropsMap[Name]>;
   [meta: string]: unknown;
 };
+
+export interface DynamicSlotItemInput {
+  id: string;
+  order?: number;
+  component?: ComponentType<any>;
+  view?: Readonly<Record<string, unknown>>;
+  [meta: string]: unknown;
+}
+
+export type SlotAcceptMode = "view" | "react";
+
+export interface SlotRule {
+  surface?: string | null;
+  owner?: string;
+  kind?: "single" | "list";
+  max?: number;
+  perPlugin?: number;
+  groupBy?: string;
+  accepts?: readonly SlotAcceptMode[];
+  meta?: readonly string[] | Readonly<Record<string, unknown>>;
+  props?: readonly string[];
+  permission?: string | null;
+  experimental?: boolean;
+  builtinOnly?: boolean;
+  keyByOwner?: boolean;
+  protectedIds?: readonly string[];
+}
+
+export interface PublicSlotContribution {
+  readonly id: string;
+  readonly plugin: string;
+  readonly order: number;
+  readonly replaces: readonly string[];
+  readonly meta: Readonly<Record<string, unknown>>;
+}
+
+export interface SlotBoundaryFailure {
+  readonly slot: string;
+  readonly id: string;
+  readonly plugin: string;
+  readonly error: unknown;
+}
+
+export interface DefinedSlotRenderOptions {
+  group?: string;
+  id?: string;
+  props?: Readonly<Record<string, unknown>>;
+  select?: (entries: readonly PublicSlotContribution[]) => readonly PublicSlotContribution[];
+  fallback?: (error: unknown, entry: PublicSlotContribution) => unknown;
+  onError?: (failure: SlotBoundaryFailure) => void;
+}
+
+export interface DefinedSlotHandle {
+  readonly slot: string;
+  readonly owner: string;
+  readonly active: boolean;
+  list(group?: string): readonly PublicSlotContribution[];
+  onChange(listener: (entries: readonly PublicSlotContribution[]) => void): () => Promise<void>;
+  render(options?: DefinedSlotRenderOptions): unknown[];
+  readonly Slot: (props: DefinedSlotRenderOptions) => unknown;
+  dispose(): Promise<void>;
+}

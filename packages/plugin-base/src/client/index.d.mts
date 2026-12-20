@@ -43,11 +43,29 @@ export declare class HostCallError extends Error {
 
 export function connectHost<Snapshot = unknown>(options: ConnectOptions<Snapshot>): HostConnection;
 
-export { BUILTIN, createSlots, SlotError, slotWindow, type SlotAddOptions, type SlotErrorCode, type SlotItem, type SlotItemInput, type SlotRegistry, type SlotRule } from "./slots.mjs";
-import type { SlotItemInput, SlotRegistry } from "./slots.mjs";
+export {
+  BUILTIN,
+  createSlots,
+  sanitizeSlotProps,
+  SlotError,
+  slotWindow,
+  type DefinedSlotHandle,
+  type DefinedSlotRenderOptions,
+  type PublicSlotContribution,
+  type SlotAcceptMode,
+  type SlotAddOptions,
+  type SlotBoundaryFailure,
+  type SlotErrorCode,
+  type SlotItem,
+  type SlotItemInput,
+  type SlotRegistry,
+  type SlotRule,
+} from "./slots.mjs";
+import type { DefinedSlotHandle, SlotItemInput, SlotRegistry, SlotRule } from "./slots.mjs";
 
 export declare class Slots {
   add(name: string, item: SlotItemInput): () => Promise<void>;
+  define(name: string, spec?: SlotRule): DefinedSlotHandle;
 }
 
 export interface DesktopWidgetManifestMeta {
@@ -67,6 +85,8 @@ export interface ClientEntry {
   styleVersion?: string;
   token?: string;
   slots?: readonly string[];
+  slotPoints?: Readonly<Record<string, SlotRule>>;
+  official?: boolean;
   desktopWidgets?: DesktopWidgetManifestMeta;
   experimental?: readonly string[];
   permissions?: readonly string[];

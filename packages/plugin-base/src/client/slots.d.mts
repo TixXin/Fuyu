@@ -1,18 +1,26 @@
-export interface SlotRule {
-  kind?: "single" | "list";
-  max?: number;
-  perPlugin?: number;
-  groupBy?: string;
-  meta?: readonly string[];
-  experimental?: boolean;
-  builtinOnly?: boolean;
-  protectedIds?: readonly string[];
-}
+import type {
+  DefinedSlotHandle,
+  DefinedSlotRenderOptions,
+  PublicSlotContribution,
+  SlotAcceptMode,
+  SlotBoundaryFailure,
+  SlotRule,
+} from "../slot-props.mjs";
+
+export type {
+  DefinedSlotHandle,
+  DefinedSlotRenderOptions,
+  PublicSlotContribution,
+  SlotAcceptMode,
+  SlotBoundaryFailure,
+  SlotRule,
+};
 
 export interface SlotItemInput {
   id: string;
   order?: number;
-  component: unknown;
+  component?: unknown;
+  view?: Readonly<Record<string, unknown>>;
   [key: string]: unknown;
 }
 
@@ -32,17 +40,18 @@ export interface SlotAddOptions {
 }
 
 export interface SlotRegistry {
-  define(name: string, rule?: SlotRule): void;
+  define(name: string, rule?: SlotRule): () => void;
+  undefine(name: string, owner?: string): boolean;
   add(name: string, item: SlotItemInput, owner?: string, options?: SlotAddOptions): () => void;
   items(name: string, group?: string): SlotItem[];
   setDisabledOwners(owners: Iterable<string>): void;
   disabledOwners(): string[];
-  names(): string[];
-  rule(name: string): Required<Pick<SlotRule, "kind" | "max" | "perPlugin">> & SlotRule | undefined;
+  names(surface?: string): string[];
+  rule(name: string): (Required<Pick<SlotRule, "kind" | "max" | "perPlugin">> & SlotRule) | undefined;
   subscribe(listener: (name: string) => void): () => void;
 }
 
-export type SlotErrorCode = "no-slot" | "bad-name" | "bad-rule" | "bad-item" | "too-many" | "forbidden";
+export type SlotErrorCode = "no-slot" | "bad-name" | "bad-rule" | "bad-item" | "too-many" | "forbidden" | "already-defined";
 
 export declare class SlotError extends Error {
   constructor(code: SlotErrorCode, message: string);
@@ -52,5 +61,7 @@ export declare class SlotError extends Error {
 export declare const BUILTIN: "builtin";
 
 export function slotWindow(name: string): string | null;
+
+export function sanitizeSlotProps(source: unknown, allowlist?: readonly string[] | null): Record<string, unknown>;
 
 export function createSlots(definitions?: Record<string, SlotRule>): SlotRegistry;

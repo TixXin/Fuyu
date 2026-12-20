@@ -1010,5 +1010,6 @@ export function apply(ctx) {
 | 0.3.18-beta.1 | `capture/v1`、`drag/v1`、`intents/v1`、`island.surface/v1`、`mcp.client/v1`、`ocr/v1`、`sound/v1` | `tray-menu.card/v1` | `extensions`、`tray`，以及不写进 `inject` 的 `ctx.lifecycle`；`fuyu.activation` 的 `extends:` 条件 |
 | 0.3.18-beta.3 | `fuyu.desktop-widgets/v1`（实验接口） | | |
 | 0.3.18-beta.4 | `biometrics/v1` | | |
+| 0.3.19-beta.4 | | | `fuyu.slotPoints`、`ctx.slots.define` |
 
 弃用的接口在类型声明里标 `@deprecated`，`check` 给告警 `deprecated` 并写着换成什么；现在没有弃用的接口。表的出处是 `@fuyu/plugin-base/protocol` 的 `INTERFACES`（npm 包里是 `fuyu-plugin/protocol`），每项有 `kind`、`since`，实验接口有 `experimental`，弃用的有 `deprecated: { since, use }`。浮屿新加服务、插槽、`ctx` 成员或接缝时，在 `packages/plugin-base/src/app/interfaces.mjs` 登记，`since` 写下一个要发的版本，服务的 `.d.mts` 写同样的 `@since`，再改这张表；测试会核对三处一致。

@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { EXPERIMENTAL_MODULES, EXPERIMENTAL_SERVICES, HOST_SLOTS, INJECTABLE, SERVICE_NAME, SLOTS } from "@fuyu/plugin-base/protocol";
+import { EXPERIMENTAL_MODULES, EXPERIMENTAL_SERVICES, INJECTABLE, SERVICE_NAME, SLOTS } from "@fuyu/plugin-base/protocol";
 import { isValidRange, satisfies, validateExtensionValue } from "@fuyu/plugin-manifest";
 import { review } from "@fuyu/plugin-review";
 import { APP_ENGINE, APP_LATEST_VERSION } from "./app/engines.mjs";
@@ -10,6 +10,7 @@ import { BuildError } from "./errors.mjs";
 import { explainIssue } from "./issue-codes.mjs";
 import { lintListing } from "./lint.mjs";
 import { readSources } from "./lint/source.mjs";
+import { checkDeclaredSlots, checkDependencyCycles, discoverDependencyManifests } from "./slotPointsCheck.mjs";
 import { createScratch, snapshotDirectory } from "./sources.mjs";
 import { SYSTEM_SERVICE_NAMES, checkSystemServices } from "./systemServices.mjs";
 import { checkCommandViews } from "./commandViews.mjs";
@@ -17,7 +18,6 @@ import { checkProcess } from "./processCheck.mjs";
 import { checkKeyBindings } from "./lint/keys.mjs";
 import { checkSeamInject } from "./seamInject.mjs";
 
-const KNOWN_SLOTS = Object.freeze([...Object.keys(SLOTS), ...HOST_SLOTS]);
 const KNOWN_INJECT_SET = new Set(INJECTABLE);
 const STILL_EXPERIMENTAL = new Set([...EXPERIMENTAL_SERVICES, ...Object.values(EXPERIMENTAL_MODULES)]);
 const STABLE_NAMES = new Set([...stableNames(), ...Object.keys(SLOTS).filter((slot) => SLOTS[slot].experimental !== true)].filter((name) => !STILL_EXPERIMENTAL.has(name)));
@@ -44,42 +44,11 @@ function safeReadManifest(dir) {
   }
 }
 
-function checkInterfaces(pkg, appKey, allowExperimental) {
+function checkInterfaces(pkg, appKey, allowExperimental, targetManifests) {
   const app = pkg?.[appKey];
   if (!app || typeof app !== "object" || Array.isArray(app)) return [];
   const experimental = new Set(Array.isArray(app.experimental) ? app.experimental.filter((item) => typeof item === "string") : []);
-  const issues = [];
-  if (Array.isArray(app.slots)) {
-    app.slots.forEach((slot, index) => {
-      if (typeof slot !== "string" || slot.trim() === "") return;
-      if (HOST_SLOTS.includes(slot)) return;
-      if (Object.hasOwn(SLOTS, slot)) {
-        if (SLOTS[slot].builtinOnly === true) {
-          issues.push({
-            path: `${appKey}.slots[${index}]`,
-            code: "builtin-only-slot",
-            message: `"${slot}" is reserved for Fuyu's built-in features and does not render for third-party plugins; use the "island.surface/v1" service instead`,
-          });
-          return;
-        }
-        if (SLOTS[slot].experimental === true) {
-          if (allowExperimental && experimental.has(slot)) return;
-          issues.push({
-            path: `${appKey}.slots[${index}]`,
-            code: "experimental",
-            message: `"${slot}" is an experimental slot and requires ${appKey}.experimental to include "${slot}"`,
-          });
-        }
-        return;
-      }
-      if (allowExperimental && experimental.has(slot)) return;
-      issues.push({
-        path: `${appKey}.slots[${index}]`,
-        code: "unknown-slot",
-        message: `"${slot}" is not a known slot (known slots: ${KNOWN_SLOTS.join(", ")})`,
-      });
-    });
-  }
+  const issues = [...checkDeclaredSlots(pkg, appKey, allowExperimental, targetManifests)];
   for (const field of ["provides", "replaces"]) {
     const list = app[field];
     if (!Array.isArray(list)) continue;
@@ -354,15 +323,26 @@ export async function check(dir, options = {}) {
       errors.push({ code: "build", message: error.message }, ...error.issues);
     }
     const source = manifest ?? safeReadManifest(root);
+    const targetManifests = discoverDependencyManifests(root, source, appKey, options.dependencyManifests);
     const compat = checkCompat(source, { appKey, modules: sharedModules, features: usedFeatures(readSources(root).join("\n")), imports: namedImports });
     const privileged = checkPrivilegedServices(root, source, appKey);
     const processes = checkProcess(root, source, appKey);
     const assets = checkAssets(root, source, appKey);
-    errors.push(...checkInterfaces(source, appKey, allowExperimental), ...checkModules(sharedModules, source, appKey, allowExperimental), ...checkEngines(source, appKey), ...compat.errors, ...privileged.errors, ...processes.errors, ...assets, ...checkKeyBindings(root));
+    errors.push(
+      ...checkInterfaces(source, appKey, allowExperimental, targetManifests),
+      ...checkDependencyCycles(source, appKey, targetManifests),
+      ...checkModules(sharedModules, source, appKey, allowExperimental),
+      ...checkEngines(source, appKey),
+      ...compat.errors,
+      ...privileged.errors,
+      ...processes.errors,
+      ...assets,
+      ...checkKeyBindings(root),
+    );
     warnings.push(...checkAccounts(source, appKey), ...checkStableExperimental(source, appKey), ...compat.warnings, ...privileged.warnings, ...processes.warnings, ...checkSeamInject(root, source, appKey));
     const listing = options.listing ?? "off";
     if (listing !== "off") (listing === "error" ? errors : warnings).push(...lintListing(root, source, { appKey }));
-    const report = review({ newDir: snapshotDirectory(root, scratch.dir("source")), newBuilt: built });
+    const report = review({ newDir: snapshotDirectory(root, scratch.dir("source")), newBuilt: built, dependencyManifests: targetManifests });
     const listed = new Set(report.summary.dependencies.added.map((item) => `${item.name}@${item.versions.join(", ")}`));
     const domains = new Set(warnings.filter((issue) => issue.code === "undeclared-domain").map((issue) => issue.domain));
     const undeclared = new Set(report.summary.network.undeclared);

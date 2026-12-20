@@ -20,9 +20,13 @@ export function engineFloor(engine = APP_ENGINE) {
 }
 
 const LIFECYCLE = /\blifecycle\s*\??\.\s*(?:onSuspend|onResume)\b/;
+const SLOTS_DEFINE = /\bslots\s*\??\.\s*define\s*\(/;
 
 export function usedFeatures(sources) {
-  return LIFECYCLE.test(sources) ? ["ctx.lifecycle"] : [];
+  const out = [];
+  if (LIFECYCLE.test(sources)) out.push("ctx.lifecycle");
+  if (SLOTS_DEFINE.test(sources)) out.push("ctx.slots.define");
+  return out;
 }
 
 function parseImportNames(block) {
@@ -93,12 +97,14 @@ export function interfaceUses(pkg, { appKey = "fuyu", modules = [], features = [
   if (!app || typeof app !== "object" || Array.isArray(app)) return [];
   const inject = app.inject && typeof app.inject === "object" && !Array.isArray(app.inject) ? app.inject : {};
   const byModule = new Map(Object.entries(interfaces).flatMap(([name, item]) => (item.module ? [[item.module, name]] : [])));
+  const hasSlotPoints = app.slotPoints && typeof app.slotPoints === "object" && !Array.isArray(app.slotPoints) && Object.keys(app.slotPoints).length > 0;
   return [
     ...named(inject.required, `${appKey}.inject.required`).map((use) => ({ ...use, required: true, injected: true })),
     ...named(inject.optional, `${appKey}.inject.optional`).map((use) => ({ ...use, required: false, injected: true })),
     ...named(app.slots, `${appKey}.slots`).map((use) => ({ ...use, required: true })),
     ...activationUses(app.activation, `${appKey}.activation`),
-    ...features.map((name) => ({ name, path: `${appKey}.host`, required: true })),
+    ...(hasSlotPoints ? [{ name: "fuyu.slotPoints", path: `${appKey}.slotPoints`, required: true }] : []),
+    ...features.map((name) => ({ name, path: name === "ctx.slots.define" ? `${appKey}.client` : `${appKey}.host`, required: true })),
     ...modules.filter((specifier) => byModule.has(specifier)).map((specifier) => ({ name: byModule.get(specifier), path: `${appKey}.client`, required: true, module: specifier })),
   ].filter((use) => Object.hasOwn(interfaces, use.name));
 }

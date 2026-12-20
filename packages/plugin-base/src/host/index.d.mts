@@ -4,6 +4,7 @@ import type { LocaleId, LocalizedText, ServiceCallName } from "../protocol.mjs";
 import type { ServiceEntry } from "../services.mjs";
 import type { AppHost, AppPluginStatus } from "../app/host.mjs";
 import type { DiagnosisProblem, PluginDiagnosis } from "../diagnosis.mjs";
+import type { SlotRule } from "../slot-props.mjs";
 
 export * from "../app/host.mjs";
 export type { HostContext, HostIslandApi } from "../index.mjs";
@@ -298,6 +299,7 @@ export interface Host extends AppHost {
   bisect(off: string[]): BisectAnswer;
   clients(window?: string): ClientEntry[];
   dormantSlots(window?: string): DormantSlotEntry[];
+  slotPoints(): Record<string, SlotRule & { owner: string; active: boolean }>;
   wakeClient(plugin: string, window?: string): Promise<ClientWakeResult>;
   timers(): Record<string, number>;
   rustListeners(): Record<string, number>;

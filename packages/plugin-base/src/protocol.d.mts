@@ -57,6 +57,8 @@ export type SlotName =
   | "plugin-window.view/v1";
 export declare const HOST_SLOTS: readonly ["tray-menu.card/v1"];
 export declare const SLOTS: { readonly [Name in SlotName]: SlotDefinition };
+export declare const SLOT_SURFACES: { readonly [Name in SlotName]: string };
+export declare const SLOT_PROPS: { readonly [Name in SlotName]: readonly string[] };
 export type InterfaceKind = "service" | "slot" | "ctx" | "seam" | "module" | "feature";
 export interface InterfaceInfo {
   readonly kind: InterfaceKind;

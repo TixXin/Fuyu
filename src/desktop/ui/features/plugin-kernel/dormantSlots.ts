@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { ClientEntry, ClientStatus, DormantSlotEntry } from "@fuyu/plugin-base/client";
 import { clientsSettled } from "./islandClients.ts";
+import { slotSurfaceOf, windowForSurface, type SlotSurface } from "./slotPointsRegistry.ts";
 
 export type ClientWaker = (plugin: string) => Promise<boolean>;
 
@@ -33,14 +34,31 @@ export function dormantSlotOf(plugin: string): DormantSlotEntry | null {
   return entries.find((entry) => entry.plugin === plugin) ?? null;
 }
 
+export function dormantSlotsForSurface(surface: SlotSurface, list: readonly DormantSlotEntry[] = entries): readonly DormantSlotEntry[] {
+  const targetWindow = windowForSurface(surface);
+  return list.filter(
+    (entry) =>
+      entry.windows.includes(surface) ||
+      entry.slots.some((slot) => slotSurfaceOf(slot) === surface) ||
+      (surface === "desktop" && Boolean(entry.desktopWidgets)) ||
+      (entry.windows.includes(targetWindow) && entry.slots.length === 0 && targetWindow === surface),
+  );
+}
+
 export function dormantDesktopWidgets(list: readonly DormantSlotEntry[] = entries): readonly DormantSlotEntry[] {
   return list.filter(
-    (entry) => entry.slots.includes("desktop.widget/v1") || entry.slots.includes("island.widget/v1") || Boolean(entry.desktopWidgets),
+    (entry) =>
+      entry.slots.some((slot) => slotSurfaceOf(slot) === "desktop" || slot === "island.widget/v1") ||
+      Boolean(entry.desktopWidgets),
   );
 }
 
 export function dormantSectionOwners(list: readonly DormantSlotEntry[] = entries): ReadonlySet<string> {
-  return new Set(list.filter((entry) => entry.slots.includes("settings.section/v1")).map((entry) => entry.plugin));
+  return new Set(
+    list
+      .filter((entry) => entry.slots.some((slot) => slot === "settings.section/v1" || (slotSurfaceOf(slot) === "settings" && slot !== "settings.runner/v1")))
+      .map((entry) => entry.plugin),
+  );
 }
 
 export function registerClientWaker(window: string, waker: ClientWaker): () => void {
@@ -105,6 +123,7 @@ export function shouldRemoveDormantPlaceholder({
   activeClients,
   loaderStatus,
   plugin,
+  targetWindow = "island",
 }: {
   wanted: boolean;
   hasRealItem: boolean;
@@ -112,12 +131,13 @@ export function shouldRemoveDormantPlaceholder({
   activeClients: readonly ClientEntry[];
   loaderStatus: ReadonlyMap<string, ClientStatus>;
   plugin: string;
+  targetWindow?: string;
 }): boolean {
   if (wanted) return false;
   if (hasRealItem) return true;
   if (pluginWaking) return false;
-  const hasIslandClient = activeClients.some((entry) => entry.plugin === plugin && entry.window === "island");
-  return !hasIslandClient || clientsSettled(plugin, activeClients, loaderStatus);
+  const hasTargetClient = activeClients.some((entry) => entry.plugin === plugin && entry.window === targetWindow);
+  return !hasTargetClient || clientsSettled(plugin, activeClients, loaderStatus);
 }
 
 export function useDormantSlots(): readonly DormantSlotEntry[] {

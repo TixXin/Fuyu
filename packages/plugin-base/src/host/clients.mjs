@@ -2,6 +2,7 @@ import { realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Service } from "cordis";
+import { SLOT_SURFACES } from "../protocol.mjs";
 import { runAs } from "./access.mjs";
 import { fiberEntry } from "./owner.mjs";
 
@@ -71,18 +72,21 @@ export class Clients extends Service {
 
   recheck() {
     const key = JSON.stringify([
-      this.declared().map(({ id, path, version, stylePath, styleVersion, slots, desktopWidgets, experimental, permissions }) => [
+      this.declared().map(({ id, path, version, stylePath, styleVersion, slots, slotPoints, official, desktopWidgets, experimental, permissions }) => [
         id,
         path,
         version,
         stylePath ?? null,
         styleVersion ?? null,
         slots ?? [],
+        slotPoints ?? null,
+        official ?? false,
         desktopWidgets ?? null,
         experimental ?? [],
         permissions ?? [],
       ]),
       this.dormantSlots(),
+      this.slotPoints(),
       this.unreachable(),
     ]);
     if (key === this.declaredKey) return;
@@ -90,16 +94,47 @@ export class Clients extends Service {
     this.changed();
   }
 
+  slotSurfaces() {
+    const map = new Map(Object.entries(SLOT_SURFACES));
+    for (const source of this.sources()) {
+      const declared = source.slotPoints;
+      if (!declared || typeof declared !== "object") continue;
+      for (const [slotName, spec] of Object.entries(declared)) {
+        if (spec && typeof spec.surface === "string" && !map.has(slotName)) {
+          map.set(slotName, spec.surface);
+        }
+      }
+    }
+    return map;
+  }
+
+  slotPoints() {
+    const out = {};
+    for (const source of this.sources()) {
+      if (!source.active && !source.dormant) continue;
+      const declared = source.slotPoints;
+      if (!declared || typeof declared !== "object") continue;
+      for (const [slotName, spec] of Object.entries(declared)) {
+        if (spec && typeof spec.surface === "string" && !Object.hasOwn(out, slotName)) {
+          out[slotName] = { ...spec, owner: source.id, active: Boolean(source.active) };
+        }
+      }
+    }
+    return out;
+  }
+
   declaredFiles() {
     return this.sources()
       .filter((source) => source.active)
-      .flatMap(({ id, clients, slots = [], desktopWidgets = null, experimental = [], permissions = [] }) =>
+      .flatMap(({ id, clients, slots = [], slotPoints = {}, official = false, desktopWidgets = null, experimental = [], permissions = [] }) =>
         clients.map(({ window, file }) => ({
           plugin: id,
           window,
           file,
           path: this.locate(file),
           slots: [...slots],
+          slotPoints: { ...slotPoints },
+          official: Boolean(official),
           desktopWidgets,
           experimental: [...experimental],
           permissions: clientPermissions(permissions),
@@ -107,7 +142,7 @@ export class Clients extends Service {
   }
 
   declared() {
-    return this.declaredFiles().flatMap(({ plugin, window, file, path, slots, desktopWidgets, experimental, permissions }) => {
+    return this.declaredFiles().flatMap(({ plugin, window, file, path, slots, slotPoints, official, desktopWidgets, experimental, permissions }) => {
       if (!path) return [];
       let stat;
       try {
@@ -125,6 +160,8 @@ export class Clients extends Service {
           version: `${stat.size}-${Math.round(stat.mtimeMs)}`,
           ...style,
           ...(slots.length ? { slots } : {}),
+          ...(slotPoints && Object.keys(slotPoints).length ? { slotPoints } : {}),
+          ...(official ? { official: true } : {}),
           ...(desktopWidgets ? { desktopWidgets } : {}),
           ...(experimental.length ? { experimental } : {}),
           ...(permissions.length ? { permissions } : {}),
@@ -134,6 +171,7 @@ export class Clients extends Service {
   }
 
   dormantSlots(window) {
+    const surfaces = this.slotSurfaces();
     return this.sources()
       .filter((source) => source.dormant)
       .flatMap((source) => {
@@ -143,7 +181,8 @@ export class Clients extends Service {
         if (window) {
           const matchesWindow =
             windows.includes(window) ||
-            (window === "desktop" && (slots.includes("desktop.widget/v1") || Boolean(source.desktopWidgets)));
+            slots.some((slot) => surfaces.get(slot) === window) ||
+            (window === "desktop" && Boolean(source.desktopWidgets));
           if (!matchesWindow) return [];
         }
         return [
