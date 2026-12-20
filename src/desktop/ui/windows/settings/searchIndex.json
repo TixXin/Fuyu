@@ -148,8 +148,7 @@
         "group": "GitHub acceleration",
         "title": "Enable GitHub acceleration",
         "description": "Accelerate GitHub downloads through available mirrors and fall back sequentially to other mirrors and direct access"
-      },
-      "since": "0.3.16-beta.11"
+      }
     },
     {
       "page": "generalNetwork",
@@ -170,8 +169,7 @@
           "Auto fastest",
           "Fixed mirror"
         ]
-      },
-      "since": "0.3.16-beta.11"
+      }
     },
     {
       "page": "generalData",
@@ -1004,7 +1002,7 @@
           "Onyx"
         ]
       },
-      "since": "next"
+      "since": "0.3.19-beta.2"
     },
     {
       "page": "themeStyle",
@@ -1633,8 +1631,7 @@
           "Hover",
           "Off"
         ]
-      },
-      "since": "0.3.16-beta.2"
+      }
     },
     {
       "page": "appearance",
@@ -1647,8 +1644,7 @@
         "group": "Collapsed island",
         "title": "Show width while dragging",
         "description": "Shows \"Bar width +N\" and the step name below the collapsed island while you drag its edges."
-      },
-      "since": "0.3.16-beta.2"
+      }
     },
     {
       "page": "appearance",
@@ -1721,8 +1717,7 @@
         "group": "Desktop widgets",
         "title": "Show widgets on desktop",
         "description": "Uses zero memory when off; blank desktop areas stay click-through and never steal keyboard focus."
-      },
-      "since": "0.3.16-beta.12"
+      }
     },
     {
       "page": "appearance",
@@ -2246,8 +2241,7 @@
         "group": "Open and close",
         "title": "Animation speed",
         "description": "Applies to all open and close presets; ignored when the system reduces motion"
-      },
-      "since": "0.3.16-beta.9"
+      }
     },
     {
       "page": "behaviorMotion",
@@ -2645,8 +2639,7 @@
         "group": "Window auto-tuck",
         "title": "Tuck when the front window is maximized",
         "description": "Tucks to the top edge while the foreground window on the island's screen is maximized, and restores afterwards."
-      },
-      "since": "0.3.16-beta.12"
+      }
     },
     {
       "page": "behaviorPower",
@@ -2659,8 +2652,7 @@
         "group": "Window auto-tuck",
         "title": "Tuck while a browser is in front",
         "description": "Tucks to the top edge while a browser is active on the island's screen, and restores when you switch away."
-      },
-      "since": "0.3.16-beta.12"
+      }
     },
     {
       "page": "behaviorPower",
@@ -2673,8 +2665,7 @@
         "group": "By app",
         "title": "Recently used apps",
         "description": "Click one to add it. Only apps you switched to while Fuyu was running show up."
-      },
-      "since": "0.3.16-beta.8"
+      }
     },
     {
       "page": "behaviorPower",
@@ -2687,8 +2678,7 @@
         "group": "By app",
         "title": "Add by name",
         "description": "Type the process name from the Details tab of Task Manager, such as cs2.exe, and press Enter."
-      },
-      "since": "0.3.16-beta.8"
+      }
     },
     {
       "page": "behaviorPower",
@@ -2711,8 +2701,7 @@
           "Smart",
           "Power saver"
         ]
-      },
-      "since": "0.3.16-beta.9"
+      }
     },
     {
       "page": "sideDocks",
@@ -3494,8 +3483,7 @@
         "group": "When and how to remind",
         "title": "Coming up",
         "description": "Reminds this long before the time or deadline."
-      },
-      "since": "0.3.16-beta.9"
+      }
     },
     {
       "page": "todosReminders",
@@ -3508,8 +3496,7 @@
         "group": "When and how to remind",
         "title": "On time or on the day",
         "description": "At the time you wrote, or on the deadline day."
-      },
-      "since": "0.3.16-beta.9"
+      }
     },
     {
       "page": "todosReminders",
@@ -3522,8 +3509,7 @@
         "group": "When and how to remind",
         "title": "Past due",
         "description": "Reminds again this long after, while it is still open."
-      },
-      "since": "0.3.16-beta.9"
+      }
     },
     {
       "page": "todosReminders",
@@ -3769,8 +3755,7 @@
         "group": "Shown on the island",
         "title": "Low battery alert",
         "description": "Shows a one-time alert on the collapsed island when a peripheral drops to or below the threshold while not charging; rearms after charging or rising 10% above the threshold"
-      },
-      "since": "0.3.16-beta.12"
+      }
     },
     {
       "page": "behaviorAlerts",
@@ -4581,8 +4566,7 @@
         "group": "Events to leave out",
         "title": "Merge duplicate events",
         "description": "Combine events from multiple calendars with the same title, start/end time, and all-day status (unless both list different locations) into one, showing all sources and reminding once."
-      },
-      "since": "0.3.16-beta.9"
+      }
     },
     {
       "page": "calendar",
@@ -4747,8 +4731,7 @@
         "group": "More chat apps",
         "title": "LINE",
         "description": "LINE uses its own popups by default, so Fuyu only sees the taskbar flash and shows 'New reminder'. Switch the notification style to Windows notifications and turn on showing message content under LINE Settings > Notifications, and allow LINE under Windows Settings > System > Notifications, to show the sender and message."
-      },
-      "since": "0.3.16-beta.12"
+      }
     },
     {
       "page": "messagesIm",
@@ -5010,8 +4993,7 @@
         "group": "Lyrics",
         "title": "Adaptive vocal lead by player",
         "description": "Advances lyrics by 0.38 s for browsers and 0.28 s for native players to compensate for system timeline lag. You can also switch to App at the music page's top right to remember a custom offset per player."
-      },
-      "since": "0.3.16-beta.12"
+      }
     },
     {
       "page": "musicLyrics",
@@ -5636,8 +5618,7 @@
           "Database",
           "JSON file"
         ]
-      },
-      "since": "0.3.16-beta.6"
+      }
     },
     {
       "page": "clipboardHistory",
@@ -5716,8 +5697,7 @@
         "group": "After capturing",
         "title": "After choosing a region",
         "description": "What a plain screenshot (its shortcut, the tray or the island's scissors) does once the region is chosen. Copy or save skips the annotation toolbar; switch back to Show the toolbar to annotate. Other screenshot shortcuts are not affected."
-      },
-      "since": "0.3.16-beta.6"
+      }
     },
     {
       "page": "screenshot",
@@ -5743,8 +5723,7 @@
         "group": "After capturing",
         "title": "File name",
         "description": "The name for saved files. Use {date}, {time}, {app} (the app in front when you took it) and {title} (its window title); empty means Fuyu_{date}_{time}. Pins have no app or title. Names already taken get _2, _3."
-      },
-      "since": "0.3.16-beta.6"
+      }
     },
     {
       "page": "screenshot",
@@ -5757,8 +5736,7 @@
         "group": "After capturing",
         "title": "Save as",
         "description": "The file format for saved screenshots. Copies, pins and the screenshot history stay PNG."
-      },
-      "since": "0.3.16-beta.5"
+      }
     },
     {
       "page": "screenshot",
@@ -5850,8 +5828,7 @@
         "title": "Recognition languages",
         "description": "Text is read by Windows' own text recognition, in the languages Windows has installed."
       },
-      "os": "windows",
-      "since": "0.3.16-beta.8"
+      "os": "windows"
     },
     {
       "page": "screenshot",
@@ -6031,8 +6008,7 @@
         "group": "Using it",
         "title": "AI service for translation",
         "description": "Not set up yet"
-      },
-      "since": "0.3.16-beta.9"
+      }
     },
     {
       "page": "voiceInput",
@@ -6189,8 +6165,7 @@
         "group": "Default service",
         "title": "Reasoning effort",
         "description": "Not sent by default for full API compatibility; set to Off for reasoning models such as Qwen3.5 or Gemma 4 to answer faster. Services that don't know this parameter return an error. Applies only to this service and model; pick again after changing the model"
-      },
-      "since": "0.3.16-beta.9"
+      }
     },
     {
       "page": "aiServices",
@@ -6229,8 +6204,7 @@
         "group": "Override by purpose",
         "title": "Translation",
         "description": "Quick translation, selection translation, widget, screenshot translation and host calls"
-      },
-      "since": "0.3.16-beta.12"
+      }
     },
     {
       "page": "aiServices",
@@ -6243,8 +6217,7 @@
         "group": "Override by purpose",
         "title": "Ask and rewrite",
         "description": "Quick ask, selection AI actions, clipboard rewrite, note title generation and host ask calls"
-      },
-      "since": "0.3.16-beta.12"
+      }
     },
     {
       "page": "aiServices",
@@ -6257,8 +6230,7 @@
         "group": "Override by purpose",
         "title": "Vision",
         "description": "No vision models available yet: turn on 'This model can see pictures' above for a configured provider Ask AI on screenshots and image prompts; lists only models marked as able to see pictures"
-      },
-      "since": "0.3.16-beta.12"
+      }
     },
     {
       "page": "aiServices",
@@ -6397,8 +6369,7 @@
         "group": "Keep awake",
         "title": "Also keep display awake",
         "description": "By default the display may still turn off while the system stays awake; turn this on to prevent display sleep too."
-      },
-      "since": "0.3.16-beta.12"
+      }
     },
     {
       "page": "agents",
@@ -6425,8 +6396,7 @@
           "2h",
           "Always"
         ]
-      },
-      "since": "0.3.16-beta.12"
+      }
     },
     {
       "page": "agentConnect",
@@ -6895,8 +6865,7 @@
         "group": "Help",
         "title": "Show tips on the island",
         "description": "Now and then the collapsed island mentions something you may not know about: at most one a day, each only two or three times, and never again once you tick it. You can also turn them off from the bell on a tip."
-      },
-      "since": "0.3.16-beta.8"
+      }
     },
     {
       "page": "aboutHelp",
@@ -6922,8 +6891,7 @@
         "group": "Help",
         "title": "Memory monitor",
         "description": "Now: CPU Measuring · memory 40.0 MB CPU and memory used by Fuyu's main program and plugin engine."
-      },
-      "since": "0.3.16-beta.8"
+      }
     },
     {
       "page": "islandLayout",
