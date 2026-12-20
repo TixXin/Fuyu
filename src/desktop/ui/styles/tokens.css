@@ -134,3 +134,138 @@
   --mint-border: rgba(47, 174, 116, 0.45);
   color: var(--text-1);
 }
+
+:root[data-skin="onyx"] {
+  --onyx-shell: #000000;
+  --onyx-rim: rgba(255, 255, 255, 0.17);
+  --onyx-rim-shadow:
+    inset 1px 1px 0.5px -0.5px rgba(255, 255, 255, 0.46),
+    inset -1px -1px 0.5px -0.5px rgba(255, 255, 255, 0.24),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.12),
+    inset 0 6px 8px -6px rgba(255, 255, 255, 0.24),
+    inset 4px 0 8px -6px rgba(255, 255, 255, 0.12),
+    inset -4px 0 8px -6px rgba(255, 255, 255, 0.08),
+    0 4px 14px rgba(0, 0, 0, 0.22);
+  --onyx-card: rgba(12, 12, 15, 0.76);
+  --onyx-card-hover: rgba(28, 28, 32, 0.82);
+  --onyx-card-line: rgba(255, 255, 255, 0.16);
+  --onyx-card-line-hover: rgba(255, 255, 255, 0.28);
+  --onyx-card-completed: rgba(8, 24, 16, 0.72);
+  --onyx-detail: rgba(15, 15, 19, 0.82);
+  --onyx-detail-line: rgba(255, 255, 255, 0.09);
+  --onyx-code: #0c0c10;
+  --onyx-code-line: rgba(255, 255, 255, 0.08);
+  --onyx-code-head: rgba(255, 255, 255, 0.024);
+  --onyx-data-card: rgba(18, 18, 20, 0.88);
+  --onyx-data-line: rgba(255, 255, 255, 0.125);
+  --onyx-chip: rgba(255, 255, 255, 0.04);
+  --onyx-chip-active: rgba(255, 255, 255, 0.12);
+  --onyx-chip-line: rgba(255, 255, 255, 0.16);
+  --onyx-capsule: #1a1a1e;
+  --onyx-capsule-compact: rgba(255, 255, 255, 0.075);
+  --onyx-capsule-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --onyx-icon-btn: rgba(255, 255, 255, 0.067);
+  --onyx-icon-btn-hover: rgba(255, 255, 255, 0.14);
+  --onyx-icon-btn-line: rgba(255, 255, 255, 0.15);
+  --onyx-icon-btn-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.1);
+  --onyx-icon-btn-active-bg: rgba(255, 255, 255, 0.88);
+  --onyx-icon-btn-active-fg: #141414;
+  --onyx-text-1: #f3f3f5;
+  --onyx-text-2: #d2d2da;
+  --onyx-text-3: #96969f;
+  --onyx-text-4: #858590;
+  --onyx-state-thinking: 147, 93, 228;
+  --onyx-state-working: 52, 178, 230;
+  --onyx-state-waiting: 240, 155, 41;
+  --onyx-state-completed: 62, 191, 117;
+  --onyx-state-failed: 235, 93, 84;
+  --onyx-state-thinking-fg: #b18aec;
+  --onyx-state-working-fg: #86cbe9;
+  --onyx-state-waiting-fg: #ffb656;
+  --onyx-state-completed-fg: #8ed4ac;
+  --onyx-state-failed-fg: #e58c87;
+  --onyx-state-fill-alpha: 0.12;
+  --onyx-state-fill-hover-alpha: 0.18;
+  --onyx-state-line-alpha: 0.42;
+  --onyx-state-line-hover-alpha: 0.62;
+  --onyx-quota-ok: #62d66a;
+  --onyx-quota-warn: #e4b849;
+  --onyx-quota-danger: #ec7770;
+  --onyx-quota-track: rgba(128, 128, 128, 0.25);
+  --onyx-settings-bg: #1e1e20;
+  --onyx-settings-bar: #232325;
+  --onyx-settings-sidebar: #272729;
+  --onyx-settings-card: rgba(255, 255, 255, 0.03);
+  --onyx-settings-line: rgba(255, 255, 255, 0.085);
+  --onyx-settings-hover: rgba(255, 255, 255, 0.06);
+  --onyx-settings-active: rgba(255, 255, 255, 0.12);
+  --onyx-settings-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
+  --onyx-radius-card: 17px;
+  --onyx-radius-detail: 16px;
+  --onyx-radius-code: 10px;
+  --onyx-radius-data: 18px;
+  --onyx-radius-chip: 22px;
+  --onyx-radius-capsule: 30px;
+}
+
+:root[data-skin="onyx"].island-light,
+:root[data-skin="onyx"] .island-light,
+:root[data-skin="onyx"] .settings-stage--light {
+  --onyx-shell: rgba(245, 248, 255, 0.94);
+  --onyx-rim: rgba(24, 25, 29, 0.14);
+  --onyx-rim-shadow:
+    inset 1px 1px 0.5px -0.5px rgba(255, 255, 255, 0.92),
+    inset -1px -1px 0.5px -0.5px rgba(24, 25, 29, 0.08),
+    inset 0 0 0 0.5px rgba(24, 25, 29, 0.12),
+    inset 0 6px 8px -6px rgba(255, 255, 255, 0.8),
+    0 4px 14px rgba(0, 0, 0, 0.1);
+  --onyx-card: rgba(255, 255, 255, 0.86);
+  --onyx-card-hover: rgba(255, 255, 255, 0.96);
+  --onyx-card-line: rgba(24, 25, 29, 0.13);
+  --onyx-card-line-hover: rgba(24, 25, 29, 0.24);
+  --onyx-card-completed: rgba(235, 248, 240, 0.92);
+  --onyx-detail: rgba(255, 255, 255, 0.92);
+  --onyx-detail-line: rgba(24, 25, 29, 0.1);
+  --onyx-code: #eef1f7;
+  --onyx-code-line: rgba(24, 25, 29, 0.1);
+  --onyx-code-head: rgba(24, 25, 29, 0.04);
+  --onyx-data-card: rgba(255, 255, 255, 0.94);
+  --onyx-data-line: rgba(24, 25, 29, 0.12);
+  --onyx-chip: rgba(24, 25, 29, 0.05);
+  --onyx-chip-active: rgba(24, 25, 29, 0.12);
+  --onyx-chip-line: rgba(24, 25, 29, 0.15);
+  --onyx-capsule: rgba(244, 247, 255, 0.94);
+  --onyx-capsule-compact: rgba(24, 25, 29, 0.06);
+  --onyx-capsule-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --onyx-icon-btn: rgba(24, 25, 29, 0.06);
+  --onyx-icon-btn-hover: rgba(24, 25, 29, 0.12);
+  --onyx-icon-btn-line: rgba(24, 25, 29, 0.16);
+  --onyx-icon-btn-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.7);
+  --onyx-icon-btn-active-bg: #18191d;
+  --onyx-icon-btn-active-fg: #f5f8ff;
+  --onyx-text-1: #18191d;
+  --onyx-text-2: #383942;
+  --onyx-text-3: #545560;
+  --onyx-text-4: #60616c;
+  --onyx-state-thinking-fg: #6b38b8;
+  --onyx-state-working-fg: #0b6b96;
+  --onyx-state-waiting-fg: #945200;
+  --onyx-state-completed-fg: #1b7843;
+  --onyx-state-failed-fg: #b82d25;
+  --onyx-state-fill-alpha: 0.08;
+  --onyx-state-fill-hover-alpha: 0.13;
+  --onyx-state-line-alpha: 0.34;
+  --onyx-state-line-hover-alpha: 0.5;
+  --onyx-quota-ok: #1b7f46;
+  --onyx-quota-warn: #8a6400;
+  --onyx-quota-danger: #c42b2b;
+  --onyx-quota-track: rgba(24, 25, 29, 0.14);
+  --onyx-settings-bg: #f3f3f5;
+  --onyx-settings-bar: #ededf0;
+  --onyx-settings-sidebar: #f8f8fa;
+  --onyx-settings-card: #ffffff;
+  --onyx-settings-line: rgba(24, 25, 29, 0.1);
+  --onyx-settings-hover: rgba(24, 25, 29, 0.05);
+  --onyx-settings-active: rgba(24, 25, 29, 0.1);
+  --onyx-settings-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+}

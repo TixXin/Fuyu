@@ -41,6 +41,7 @@ import { useIslandActivity } from "./useIslandActivity";
 import { useIslandGlass } from "./useIslandGlass";
 import { useIslandGlassStatus } from "./useIslandGlassStatus";
 import { useAccentColor } from "../../lib/theme/useAccentColor";
+import { useWindowSkin } from "../../lib/theme/useWindowSkin";
 import { useCollapsedGauges } from "./useCollapsedGauges";
 import { mergeIslandDecor, useIslandDecor } from "../../features/plugin-kernel/islandDecor";
 import { useTrayLanguage } from "./useTrayLanguage";
@@ -94,6 +95,7 @@ export function IslandApp() {
   const [storedSettings, setSettings] = useIslandSettings();
   useMigrateLegacySwitches(storedSettings);
   const settings = useResolvedTheme(useSettingsWithBuiltinSwitches(storedSettings));
+  useWindowSkin(settings);
   useTrayMark(settings.jellyfishStyle);
   const { lines: contributedLines, alerts, popups, style, settled, preview: contributedPreview, reveal: contributedReveal, status: contributedStatus, summaryGrow, glow: contributedGlow, notices } = useIslandContributed();
   const onTaskbar = useIslandOnTaskbar();

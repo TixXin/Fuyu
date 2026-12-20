@@ -63,6 +63,18 @@
     },
     {
       "page": "themeStyle",
+      "since": "next",
+      "zh-CN": {
+        "group": "质感与形状",
+        "title": "界面风格"
+      },
+      "en": {
+        "group": "Look and shape",
+        "title": "Interface style"
+      }
+    },
+    {
+      "page": "themeStyle",
       "since": "0.3.17",
       "zh-CN": {
         "group": "字体",

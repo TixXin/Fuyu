@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useLocale, useTranslation } from "../../i18n";
 import { useWindowLight } from "../../lib/theme/useWindowLight";
+import { useWindowSkin } from "../../lib/theme/useWindowSkin";
 import type { TryTheme } from "./api";
 import { readTryQuery, tryFrameHeight, tryPageUrl } from "./tryPage";
 import "./PluginTryWindow.css";
@@ -10,6 +11,7 @@ export function PluginTryWindow() {
   const copy = useTranslation().settings.pluginHost.marketPage.detail.try;
   const { locale } = useLocale();
   const light = useWindowLight();
+  useWindowSkin();
   const query = useMemo(() => readTryQuery(window.location.search), []);
   const frame = useRef<HTMLIFrameElement>(null);
   const [theme, setTheme] = useState<TryTheme>(query.theme);

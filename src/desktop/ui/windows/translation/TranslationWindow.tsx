@@ -21,6 +21,7 @@ import { useTranslatorEngines } from "../../features/ai-services/useTranslatorEn
 import { attachWindowHostServices } from "../../features/plugin-kernel/hostServicesProxy";
 import { useWindowAccent } from "../../lib/theme/useWindowAccent";
 import { useWindowLight } from "../../lib/theme/useWindowLight";
+import { useWindowSkin } from "../../lib/theme/useWindowSkin";
 import { openSettingsWindow } from "../settings/api";
 import { useAutoTranslate } from "../../features/translation/useAutoTranslate";
 import { useTranslationRequest } from "../../features/translation/useTranslationRequest";
@@ -35,6 +36,7 @@ export function TranslationWindow() {
   useAiServiceSync(settings.customBaseUrl);
   useEffect(() => attachWindowHostServices("translation"), []);
   useWindowAccent();
+  useWindowSkin();
   const light = useWindowLight();
   const [input, setInput] = useState("");
   const [clipboardPreview, setClipboardPreview] = useState("");

@@ -23,6 +23,7 @@ import { DEFAULT_SETTINGS, withLayoutFrom, withThemeFrom } from "../../lib/setti
 import { useIslandSettings } from "../../lib/settings/useIslandSettings";
 import type { IslandSettings } from "../../lib/settings/types";
 import { useWindowAccent } from "../../lib/theme/useWindowAccent";
+import { useWindowSkin } from "../../lib/theme/useWindowSkin";
 import { ResetAppearanceButton } from "./sections/ResetAppearanceButton";
 import { useSettingPresets } from "../../lib/settings/useSettingPresets";
 import { isBuiltinEnabled, switchBuiltinPlugin } from "../../features/plugin-kernel/builtinSwitches";
@@ -56,6 +57,7 @@ import { useFoundRow, type FoundRow } from "./useFoundRow";
 import { useSettingsLayoutProps } from "./useSettingsLayoutProps";
 import { WindowControls } from "./WindowControls";
 import "./SettingsWindow.css";
+import "./SettingsOnyx.css";
 
 const SETTINGS_DARK_FILL = "#131417";
 const SETTINGS_LIGHT_FILL = "#eceef2";
@@ -67,6 +69,7 @@ export function SettingsWindow() {
   const [recentSettings, setSettings] = useRecentSettings(storeSettings);
   const settings = useSettingsWithBuiltinSwitches(storedSettings);
   useWindowAccent(settings);
+  useWindowSkin(settings);
   useSettingsPowerMode(settings.powerMode);
   const systemDark = useSystemDark();
   const presets = useSettingPresets(settings, setSettings);

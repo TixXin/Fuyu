@@ -1,0 +1,748 @@
+<body>
+  <div id="root">
+    <main class="settings-stage stage--font-system settings-stage--light">
+      <div class="settings-layout" data-tauri-drag-region="true">
+        <div class="window-buttons">
+          <button aria-label="最小化" class="window-buttons__button" type="button">
+            <svg aria-hidden="true" class="lucide lucide-minus" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.4" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-label="最大化" class="window-buttons__button" type="button">
+            <svg aria-hidden="true" class="lucide lucide-square" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.4" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-label="关闭" class="window-buttons__button window-buttons__button--close" type="button">
+            <svg aria-hidden="true" class="lucide lucide-x" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.4" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+        </div>
+        <div class="settings-sidebar-card" data-tauri-drag-region="true">
+          <nav aria-label="设置分类" class="settings-sidebar">
+            <div class="settings-sidebar__search">
+              <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+              <input aria-label="搜索设置" placeholder="搜索设置" spellcheck="false" type="text" value="">
+            </div>
+            <div class="settings-sidebar__list">
+              <ul class="settings-sidebar__top">
+                <li>
+                  <button class="settings-sidebar__item" data-category="overview" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-compass" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                    <span>
+                      概览
+                    </span>
+                  </button>
+                </li>
+              </ul>
+              <section aria-label="基础" class="settings-sidebar__group">
+                <button aria-expanded="true" aria-label="折叠「基础」" class="settings-sidebar__folder settings-sidebar__folder--holds-active" data-group="basics" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-settings2 lucide-settings-2" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  <span>
+                    基础
+                  </span>
+                  <svg aria-hidden="true" class="lucide lucide-chevron-right settings-sidebar__chevron" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                </button>
+                <ul class="settings-sidebar__children">
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="general" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-sliders-horizontal" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        通用
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button aria-current="page" class="settings-sidebar__item settings-sidebar__item--nested settings-sidebar__item--active" data-category="islandLayout" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-layout-dashboard" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        岛
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="noticeCenter" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-bell" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        通知中心
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="shortcuts" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-keyboard" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        快捷键
+                      </span>
+                    </button>
+                  </li>
+                </ul>
+              </section>
+              <section aria-label="功能" class="settings-sidebar__group">
+                <button aria-expanded="true" aria-label="折叠「功能」" class="settings-sidebar__folder" data-group="features" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-layout-grid" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  <span>
+                    功能
+                  </span>
+                  <svg aria-hidden="true" class="lucide lucide-chevron-right settings-sidebar__chevron" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                </button>
+                <ul class="settings-sidebar__children">
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="todos" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-list-todo" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        待办
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="calendar" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-calendar-days" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        日历
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="messagesIm" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-message-circle" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        消息
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="timer" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-timer" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        计时器
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="music" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-music" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        音乐
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="clipboard" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-clipboard-list" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        剪贴板
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="translation" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-languages" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        翻译与语音
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="shelf" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-inbox" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        文件中转
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested settings-sidebar__more" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-plus" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        开启更多功能
+                      </span>
+                    </button>
+                  </li>
+                </ul>
+              </section>
+              <section aria-label="智能与扩展" class="settings-sidebar__group">
+                <button aria-expanded="true" aria-label="折叠「智能与扩展」" class="settings-sidebar__folder" data-group="extensions" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-blocks" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                  <span>
+                    智能与扩展
+                  </span>
+                  <svg aria-hidden="true" class="lucide lucide-chevron-right settings-sidebar__chevron" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                </button>
+                <ul class="settings-sidebar__children">
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="aiServices" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-brain-circuit" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        AI 服务
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="agents" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-bot" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        AI Agent
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="settings-sidebar__item settings-sidebar__item--nested" data-category="pluginsV3" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-blocks" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span>
+                        插件
+                      </span>
+                    </button>
+                  </li>
+                </ul>
+              </section>
+            </div>
+            <div class="settings-sidebar__footer">
+              <ul>
+                <li>
+                  <button class="settings-sidebar__item" data-category="about" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                    <span>
+                      关于
+                    </span>
+                  </button>
+                </li>
+              </ul>
+            </div>
+          </nav>
+        </div>
+        <div class="settings-content" data-page="themeStyle" data-page-width="standard">
+          <div class="settings-page__header" data-tauri-drag-region="true">
+            <h1 class="settings-page__title" data-tauri-drag-region="true">
+              岛
+            </h1>
+            <div class="settings-page__actions">
+              <button class="appearance-reset" type="button">
+                <svg aria-hidden="true" class="lucide lucide-rotate-ccw" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span>
+                  恢复默认主题
+                </span>
+              </button>
+            </div>
+          </div>
+          <div aria-label="岛" class="settings-tabs" data-tauri-drag-region="true" role="tablist">
+            <button aria-selected="true" class="settings-tabs__tab settings-tabs__tab--active" data-tab="theme" role="tab" tabindex="0" type="button">
+              样子
+            </button>
+            <button aria-selected="false" class="settings-tabs__tab" data-tab="islandLayout" role="tab" tabindex="-1" type="button">
+              布局
+            </button>
+            <button aria-selected="false" class="settings-tabs__tab" data-tab="appearance" role="tab" tabindex="-1" type="button">
+              位置与尺寸
+            </button>
+            <button aria-selected="false" class="settings-tabs__tab" data-tab="behavior" role="tab" tabindex="-1" type="button">
+              展开与贴边
+            </button>
+            <button aria-selected="false" class="settings-tabs__tab" data-tab="sideDocks" role="tab" tabindex="-1" type="button">
+              侧边翼
+            </button>
+          </div>
+          <div class="settings-subtabs" data-tauri-drag-region="true">
+            <div aria-label="样子" class="settings-subtabs__track" role="tablist">
+              <button aria-selected="false" class="settings-subtabs__tab" data-subtab="theme" role="tab" tabindex="-1" type="button">
+                主题与配色
+              </button>
+              <button aria-selected="true" class="settings-subtabs__tab settings-subtabs__tab--active" data-subtab="themeStyle" role="tab" tabindex="0" type="button">
+                材质与圆角
+              </button>
+            </div>
+          </div>
+          <div class="editor-panel">
+            <div class="sticky-island-preview__sentinel">
+              <figure aria-label="按当前设置画出的岛" class="island-preview island-preview--font-system island-preview--spots" style="--preview-glass: 0.25; --preview-radius: 25px; --preview-radius-px: 25; --preview-corner-shape: squircle; --preview-pulse-brightness: 115%; --preview-collapsed-scale: 1; --preview-expanded-scale: 1">
+                <div class="island-preview__desktop">
+                  <button aria-label="收起时的位置和大小" class="preview-spot preview-spot--bar" data-spot="bar" type="button"></button>
+                  <div class="island-preview__island island-preview__island--collapsed" style="--preview-fill: rgba(0, 0, 0, 1); --preview-pulse: #935de4; --preview-pulse-glow: rgba(147, 93, 228, 0.72); --preview-text: #f3f3f5; --preview-ink: 243, 243, 245">
+                    <button aria-label="状态灯的颜色" class="preview-spot preview-spot--light" data-spot="light" type="button">
+                      <span class="island-preview__pulse"></span>
+                    </button>
+                    <button aria-label="左边显示什么" class="preview-spot preview-spot--left" data-spot="left" type="button">
+                      <img alt="" class="island-preview__provider" draggable="false" src="/src/desktop/ui/assets/brands/claude-code.png">
+                    </button>
+                    <button aria-label="中间的文字" class="preview-spot preview-spot--text" data-spot="text" type="button">
+                      <span class="island-preview__task">
+                        设置页切换动画
+                      </span>
+                    </button>
+                    <button aria-label="右边显示什么" class="preview-spot preview-spot--right" data-spot="right" type="button">
+                      <span class="island-preview__ring">
+                        1
+                      </span>
+                    </button>
+                  </div>
+                  <button aria-label="左侧边翼" class="preview-spot preview-spot--leftDock" data-spot="leftDock" type="button"></button>
+                  <button aria-label="右侧边翼" class="preview-spot preview-spot--rightDock" data-spot="rightDock" type="button"></button>
+                  <span aria-hidden="true" class="preview-spot__name">
+                    点哪一块，就去改哪一块
+                  </span>
+                  <figcaption class="island-preview__caption">
+                    收起
+                  </figcaption>
+                </div>
+                <div class="island-preview__desktop">
+                  <div class="island-preview__island island-preview__island--expanded" style="--preview-fill: rgba(0, 0, 0, 1); --preview-pulse: #935de4; --preview-pulse-glow: rgba(147, 93, 228, 0.72); --preview-text: #f3f3f5; --preview-ink: 243, 243, 245">
+                    <div aria-hidden="true" class="agent-page-preview">
+                      <span class="agent-page-preview__header">
+                        <svg aria-hidden="true" class="lucide lucide-circle-dot agent-page-preview__light" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.272727272727273" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+                        <span class="agent-page-preview__dots">
+                          <span class="agent-page-preview__page agent-page-preview__page--todo"></span>
+                          <span class="agent-page-preview__page agent-page-preview__page--music"></span>
+                          <span class="agent-page-preview__page agent-page-preview__page--calendar"></span>
+                          <span class="agent-page-preview__page agent-page-preview__page--clipboard"></span>
+                          <span class="agent-page-preview__page agent-page-preview__page--shelf"></span>
+                          <svg aria-hidden="true" class="lucide lucide-list-checks" fill="none" height="10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="10" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </span>
+                        <span class="agent-page-preview__buttons">
+                          <span class="agent-page-preview__button">
+                            <svg aria-hidden="true" class="lucide lucide-settings" fill="none" height="10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="10" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </span>
+                          <span class="agent-page-preview__button">
+                            <svg aria-hidden="true" class="lucide lucide-bell" fill="none" height="10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="10" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </span>
+                          <span class="agent-page-preview__button">
+                            <svg aria-hidden="true" class="lucide lucide-languages" fill="none" height="10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="10" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </span>
+                          <span class="agent-page-preview__button">
+                            <svg aria-hidden="true" class="lucide lucide-rotate-ccw" fill="none" height="10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="10" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </span>
+                          <span class="agent-page-preview__button">
+                            <svg aria-hidden="true" class="lucide lucide-minus" fill="none" height="10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="10" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </span>
+                        </span>
+                      </span>
+                      <span class="agent-page-preview__usage">
+                        <img alt="" class="agent-page-preview__provider" draggable="false" src="/src/desktop/ui/assets/brands/claude-code.png">
+                        <span>
+                          5 小时
+                          <b class="agent-page-preview__usage-low">
+                            4%
+                          </b>
+                        </span>
+                        <span class="agent-page-preview__usage-rule"></span>
+                        <span>
+                          7 天
+                          <b class="agent-page-preview__usage-mid">
+                            59%
+                          </b>
+                        </span>
+                        <span class="agent-page-preview__usage-reset">
+                          4 天 16 小时后重置
+                        </span>
+                      </span>
+                      <span class="agent-page-preview__list">
+                        <span class="agent-page-preview__row agent-page-preview__row--needs">
+                          <span class="agent-page-preview__dot"></span>
+                          <span class="agent-page-preview__main">
+                            <span class="agent-page-preview__heading">
+                              <span class="agent-page-preview__title">
+                                Fuyu
+                                ·
+                                设置页切换动画
+                              </span>
+                              <span class="agent-page-preview__model">
+                                Opus 5.5 · Xhigh
+                              </span>
+                              <span class="agent-page-preview__status">
+                                等待确认 · 1m
+                              </span>
+                              <img alt="" class="agent-page-preview__provider" draggable="false" src="/src/desktop/ui/assets/brands/claude-code.png">
+                              <svg aria-hidden="true" class="lucide lucide-archive agent-page-preview__archive" fill="none" height="9" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="9" xmlns="http://www.w3.org/2000/svg"></svg>
+                            </span>
+                            <span class="agent-page-preview__tool">
+                              <span class="agent-page-preview__tool-name">
+                                PowerShell
+                              </span>
+                              pnpm verify
+                            </span>
+                          </span>
+                        </span>
+                        <span class="agent-page-preview__row agent-page-preview__row--your-turn">
+                          <span class="agent-page-preview__dot"></span>
+                          <span class="agent-page-preview__main">
+                            <span class="agent-page-preview__heading">
+                              <span class="agent-page-preview__title">
+                                notes
+                                ·
+                                整理周报大纲
+                              </span>
+                              <span class="agent-page-preview__status">
+                                等你回复 · 1m
+                              </span>
+                              <img alt="" class="agent-page-preview__provider" draggable="false" src="/src/desktop/ui/assets/brands/claude-code.png">
+                              <svg aria-hidden="true" class="lucide lucide-archive agent-page-preview__archive" fill="none" height="9" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="9" xmlns="http://www.w3.org/2000/svg"></svg>
+                            </span>
+                          </span>
+                        </span>
+                        <span class="agent-page-preview__row agent-page-preview__row--done">
+                          <span class="agent-page-preview__dot"></span>
+                          <span class="agent-page-preview__main">
+                            <span class="agent-page-preview__heading">
+                              <span class="agent-page-preview__title">
+                                api-server
+                                ·
+                                修复登录超时
+                              </span>
+                              <span class="agent-page-preview__status">
+                                16m
+                              </span>
+                              <img alt="" class="agent-page-preview__provider" draggable="false" src="/src/desktop/ui/assets/brands/claude-code.png">
+                              <svg aria-hidden="true" class="lucide lucide-archive agent-page-preview__archive" fill="none" height="9" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="9" xmlns="http://www.w3.org/2000/svg"></svg>
+                            </span>
+                          </span>
+                        </span>
+                      </span>
+                    </div>
+                    <button aria-label="面板的大小" class="preview-spot preview-spot--panel" data-spot="panel" type="button"></button>
+                    <button aria-label="页签的名称、图标和顺序" class="preview-spot preview-spot--tabs" data-spot="tabs" type="button"></button>
+                  </div>
+                  <span aria-hidden="true" class="preview-spot__name">
+                    点哪一块，就去改哪一块
+                  </span>
+                  <figcaption class="island-preview__caption">
+                    展开
+                  </figcaption>
+                </div>
+              </figure>
+            </div>
+            <section class="settings-group">
+              <div class="settings-group__header">
+                <h2 class="settings-group__title">
+                  质感与形状
+                </h2>
+              </div>
+              <div class="settings-group__card">
+                <div class="settings-row" data-search-hint="曜石为近黑底、玻璃细边、按状态着色的卡片风格，可与任意配色搭配。">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__heading">
+                        <span class="settings-row__title">
+                          界面风格
+                        </span>
+                        <span aria-label="改过，和默认值不一样" class="settings-row__changed" role="img" title="改过，和默认值不一样"></span>
+                        <span class="settings-info-hint">
+                          <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                            <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
+                        </span>
+                      </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <div aria-label="界面风格" class="settings-choice" role="group">
+                        <button aria-pressed="false" class="settings-choice__option" type="button">
+                          标准
+                        </button>
+                        <button aria-pressed="true" class="settings-choice__option settings-choice__option--active" type="button">
+                          曜石
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__title">
+                        外观模式
+                      </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <div aria-label="外观模式" class="settings-choice" role="group">
+                        <button aria-pressed="true" class="settings-choice__option settings-choice__option--active" type="button">
+                          经典
+                        </button>
+                        <button aria-pressed="false" class="settings-choice__option" type="button">
+                          液态玻璃
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__title">
+                        圆角样式
+                      </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <div aria-label="圆角样式" class="settings-choice" role="group">
+                        <button aria-pressed="true" class="settings-choice__option settings-choice__option--active" type="button">
+                          方圆
+                        </button>
+                        <button aria-pressed="false" class="settings-choice__option" type="button">
+                          圆角
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row settings-row--slider">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__heading">
+                        <label class="settings-row__title" for="_id1_">
+                          岛的圆角
+                        </label>
+                        <span aria-label="改过，和默认值不一样" class="settings-row__changed" role="img" title="改过，和默认值不一样"></span>
+                      </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <button aria-label="恢复默认值" class="settings-slider__reset" type="button">
+                        <svg aria-hidden="true" class="lucide lucide-rotate-ccw" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      </button>
+                      <input class="settings-slider" id="_id1_" max="40" min="16" step="1" style="--settings-slider-fill: 37.5%" type="range" value="25">
+                      <output class="settings-slider__value" for="_id1_">
+                        25 px
+                      </output>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row settings-row--slider">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <label class="settings-row__title" for="_id2_">
+                        贴边圆角
+                      </label>
+                    </div>
+                    <div class="settings-row__control">
+                      <input class="settings-slider" id="_id2_" max="12" min="0" step="1" style="--settings-slider-fill: 66.66666666666666%" type="range" value="8">
+                      <output class="settings-slider__value" for="_id2_">
+                        8 px
+                      </output>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+            <section class="settings-group">
+              <div class="settings-group__header">
+                <h2 class="settings-group__title settings-group__title--hinted">
+                  字体
+                  <span class="settings-info-hint">
+                    <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </button>
+                  </span>
+                </h2>
+              </div>
+              <div class="settings-group__card">
+                <div class="settings-row">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__title">
+                        字体样式
+                      </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <div aria-label="字体" class="settings-choice" role="group">
+                        <button aria-pressed="true" class="settings-choice__option settings-choice__option--active" type="button">
+                          默认
+                        </button>
+                        <button aria-pressed="false" class="settings-choice__option" type="button">
+                          像素
+                        </button>
+                        <button aria-pressed="false" class="settings-choice__option" type="button">
+                          圆润
+                        </button>
+                        <button aria-pressed="false" class="settings-choice__option" type="button">
+                          衬线
+                        </button>
+                        <button aria-pressed="false" class="settings-choice__option" type="button">
+                          等宽
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row settings-row--slider" data-search-hint="按比例调整岛与设置页的文字大小。">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__heading">
+                        <label class="settings-row__title" for="_id3_">
+                          字体大小
+                        </label>
+                        <span class="settings-info-hint">
+                          <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                            <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
+                        </span>
+                      </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <input class="settings-slider" id="_id3_" max="125" min="85" step="1" style="--settings-slider-fill: 37.5%" type="range" value="100">
+                      <output class="settings-slider__value" for="_id3_">
+                        100%
+                      </output>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row" data-search-hint="直接用这台电脑已经安装的字体显示岛和设置页，不用导入文件。换到没装这个字体的电脑上会回退默认字体。">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__heading">
+                        <span class="settings-row__title">
+                          电脑上的字体
+                        </span>
+                        <span class="settings-info-hint">
+                          <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                            <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
+                        </span>
+                      </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <div class="settings-select">
+                        <div class="select-control">
+                          <button aria-controls="_id4_" aria-expanded="false" aria-haspopup="listbox" aria-label="电脑上的字体" class="select-control__trigger" role="combobox" type="button">
+                            <span>
+                              选择字体…
+                            </span>
+                            <svg aria-hidden="true" class="lucide lucide-chevron-down select-control__chevron" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row" data-search-hint="导入字体文件后马上能用；文件丢了会换回默认字体。">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__heading">
+                        <span class="settings-row__title">
+                          导入的字体
+                        </span>
+                        <span class="settings-info-hint">
+                          <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                            <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
+                        </span>
+                      </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <span class="font-settings__actions">
+                        <button class="settings-link-button" type="button">
+                          <svg aria-hidden="true" class="lucide lucide-upload" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          导入字体
+                        </button>
+                        <button class="settings-link-button" type="button">
+                          <svg aria-hidden="true" class="lucide lucide-folder-open" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          打开文件夹
+                        </button>
+                        <input accept=".ttf,.otf,.woff,.woff2" aria-label="导入字体" class="font-settings__input" type="file">
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="settings-group__footer"></div>
+            </section>
+            <section class="settings-group">
+              <div class="settings-group__header">
+                <h2 class="settings-group__title">
+                  透明度
+                </h2>
+              </div>
+              <div class="settings-group__card">
+                <div class="opacity-cards">
+                  <div class="opacity-cards__grid">
+                    <div class="settings-row settings-row--slider opacity-card" data-search-hint="只淡底色，字和图标照常">
+                      <div class="settings-row__main">
+                        <div class="settings-row__text">
+                          <span class="settings-row__heading">
+                            <label class="settings-row__title" for="_id5_">
+                              底色不透明度
+                            </label>
+                            <span class="settings-info-hint">
+                              <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                                <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                              </button>
+                            </span>
+                          </span>
+                        </div>
+                        <div class="settings-row__control">
+                          <input class="settings-slider" id="_id5_" max="100" min="50" step="1" style="--settings-slider-fill: 100%" type="range" value="100">
+                          <output class="settings-slider__value" for="_id5_">
+                            100%
+                          </output>
+                        </div>
+                      </div>
+                      <span aria-hidden="true" class="opacity-card__art" style="--opacity-art-fill: 100%; --opacity-art-whole: 1; --opacity-art-bg: #000000">
+                        <span class="opacity-card__island">
+                          <span class="opacity-card__dot"></span>
+                          <span class="opacity-card__time">
+                            9:41
+                          </span>
+                        </span>
+                      </span>
+                    </div>
+                    <div class="settings-row settings-row--slider opacity-card" data-search-hint="连字、图标和面板一起淡">
+                      <div class="settings-row__main">
+                        <div class="settings-row__text">
+                          <span class="settings-row__heading">
+                            <label class="settings-row__title" for="_id6_">
+                              整体不透明度
+                            </label>
+                            <span class="settings-info-hint">
+                              <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                                <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                              </button>
+                            </span>
+                          </span>
+                        </div>
+                        <div class="settings-row__control">
+                          <input class="settings-slider" id="_id6_" max="100" min="20" step="1" style="--settings-slider-fill: 100%" type="range" value="100">
+                          <output class="settings-slider__value" for="_id6_">
+                            100%
+                          </output>
+                        </div>
+                      </div>
+                      <span aria-hidden="true" class="opacity-card__art" style="--opacity-art-fill: 100%; --opacity-art-whole: 1; --opacity-art-bg: #000000">
+                        <span class="opacity-card__island">
+                          <span class="opacity-card__dot"></span>
+                          <span class="opacity-card__time">
+                            9:41
+                          </span>
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+            <section class="settings-group">
+              <div class="settings-group__header">
+                <h2 class="settings-group__title">
+                  闲置变淡
+                </h2>
+              </div>
+              <div class="settings-group__card">
+                <div class="settings-row" data-search-hint="收起状态下长时间无操作时自动让整个岛变淡，变淡期间点它会点到下面的窗口；光标靠近或有新提醒时立即恢复。">
+                  <div class="settings-row__main">
+                    <div class="settings-row__text">
+                      <span class="settings-row__heading">
+                        <label class="settings-row__title" for="_id7_">
+                          闲置时自动变淡
+                        </label>
+                        <span class="settings-info-hint">
+                          <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                            <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          </button>
+                        </span>
+                      </span>
+                    </div>
+                    <div class="settings-row__control">
+                      <span class="settings-switch">
+                        <input id="_id7_" role="switch" type="checkbox">
+                        <span aria-hidden="true" class="settings-switch__track"></span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</body>

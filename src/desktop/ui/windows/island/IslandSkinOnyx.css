@@ -1,0 +1,166 @@
+:root[data-skin="onyx"] .island--appearance-classic:not(.island--tucked-hidden) {
+  --island-shell-fill: var(--onyx-shell);
+  background: var(--onyx-shell);
+  border: 1px solid var(--onyx-rim);
+  box-shadow: var(--onyx-rim-shadow);
+}
+
+:root[data-skin="onyx"] .stage--taskbar-clear .island--collapsed.island--appearance-classic {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+:root[data-skin="onyx"] .island--appearance-liquidGlass:not(.island--tucked-hidden) {
+  border: 1px solid var(--onyx-rim);
+  box-shadow: var(--onyx-rim-shadow);
+}
+
+:root[data-skin="onyx"] .island--appearance-liquidGlass .island__glass-refraction {
+  border-color: var(--onyx-rim);
+}
+
+:root[data-skin="onyx"] .island--expanded {
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .island__header {
+  gap: 6px;
+}
+
+:root[data-skin="onyx"] .island__header .window-actions {
+  gap: 6px;
+}
+
+:root[data-skin="onyx"] .island__header .window-actions .icon-button,
+:root[data-skin="onyx"] .island__header .island__title .icon-button,
+:root[data-skin="onyx"] .island__header .editor-dots .icon-button {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  padding: 0;
+  color: var(--onyx-text-2);
+  background: var(--onyx-icon-btn);
+  border: 1px solid var(--onyx-icon-btn-line);
+  border-radius: var(--radius-circle);
+  box-shadow: var(--onyx-icon-btn-shadow);
+  transition:
+    color var(--motion-fast) var(--motion-ease),
+    background var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease);
+}
+
+:root[data-skin="onyx"] .island__header .window-actions .icon-button > svg,
+:root[data-skin="onyx"] .island__header .island__title .icon-button > svg,
+:root[data-skin="onyx"] .island__header .editor-dots .icon-button > svg {
+  width: 12px;
+  height: 12px;
+}
+
+:root[data-skin="onyx"] .island__header .window-actions .icon-button:hover,
+:root[data-skin="onyx"] .island__header .island__title .icon-button:hover,
+:root[data-skin="onyx"] .island__header .editor-dots .icon-button:hover {
+  color: var(--onyx-text-1);
+  background: var(--onyx-icon-btn-hover);
+  border-color: var(--onyx-card-line-hover);
+}
+
+:root[data-skin="onyx"] .island__header .window-actions .icon-button[aria-pressed="true"],
+:root[data-skin="onyx"] .island__header .window-actions .icon-button.island-translate-button--active,
+:root[data-skin="onyx"] .island__header .island__title .icon-button[aria-pressed="true"],
+:root[data-skin="onyx"] .island__header .editor-dots .icon-button[aria-pressed="true"] {
+  color: var(--onyx-icon-btn-active-fg);
+  background: var(--onyx-icon-btn-active-bg);
+  border-color: var(--onyx-icon-btn-active-bg);
+}
+
+:root[data-skin="onyx"] .island__header .island__page-pill {
+  background: var(--onyx-chip-active);
+  box-shadow: inset 0 0 0 1px var(--onyx-chip-line);
+}
+
+:root[data-skin="onyx"] .island__header .dot-button,
+:root[data-skin="onyx"] .island__header .island__agent-button {
+  color: var(--onyx-text-3);
+}
+
+:root[data-skin="onyx"] .island__header .dot-button:hover,
+:root[data-skin="onyx"] .island__header .island__agent-button:hover {
+  color: var(--onyx-text-1);
+  background: var(--onyx-chip);
+}
+
+:root[data-skin="onyx"] .island__header .dot-button--active,
+:root[data-skin="onyx"] .island__header .dot-button--active:hover,
+:root[data-skin="onyx"] .island__header .island__agent-button--active,
+:root[data-skin="onyx"] .island__header .island__agent-button--active:hover {
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .island__collapsed .island__gauge-slot {
+  gap: 6px;
+}
+
+:root[data-skin="onyx"] .island__collapsed .claude-usage-gauge {
+  height: 24px;
+  min-width: 24px;
+  padding: 0 3px;
+  border: 1px solid var(--onyx-rim);
+  border-radius: var(--onyx-radius-capsule);
+  background: var(--onyx-capsule-compact);
+  box-shadow: var(--onyx-capsule-shadow);
+  color: var(--onyx-text-1);
+  transition:
+    background var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease);
+}
+
+:root[data-skin="onyx"] .island__collapsed .claude-usage-gauge:hover {
+  background: var(--onyx-icon-btn-hover);
+  border-color: var(--onyx-card-line-hover);
+}
+
+:root[data-skin="onyx"] .island__collapsed .compact-usage-bar {
+  height: 24px;
+  max-width: none;
+  padding: 0 9px;
+  gap: 6px;
+  border: 1px solid var(--onyx-rim);
+  border-radius: var(--onyx-radius-capsule);
+  background: var(--onyx-capsule);
+  box-shadow: var(--onyx-capsule-shadow);
+  color: var(--onyx-text-1);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-skin="onyx"] .island__collapsed .compact-usage-bar:hover {
+  background: var(--onyx-card-hover);
+  border-color: var(--onyx-card-line-hover);
+}
+
+:root[data-skin="onyx"] .island__collapsed .compact-usage-bar__track {
+  background: var(--onyx-quota-track);
+}
+
+:root[data-skin="onyx"] .island__collapsed .compact-usage-bar[data-level="warn"] {
+  border-color: var(--onyx-quota-warn);
+  color: var(--onyx-quota-warn);
+}
+
+:root[data-skin="onyx"] .island__collapsed .compact-usage-bar[data-level="danger"] {
+  border-color: var(--onyx-quota-danger);
+  color: var(--onyx-quota-danger);
+}
+
+:root[data-skin="onyx"] .island__collapsed .island-agent-count {
+  height: 22px;
+  min-width: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--onyx-rim);
+  border-radius: var(--onyx-radius-capsule);
+  background: var(--onyx-capsule-compact);
+  box-shadow: var(--onyx-capsule-shadow);
+  color: var(--onyx-text-1);
+  font-variant-numeric: tabular-nums;
+}
