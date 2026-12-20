@@ -56,7 +56,7 @@ export function surfaceThemeColors(settings: IslandSettings, surface: DarkSurfac
 }
 
 export function notchLook(settings: IslandSettings): IslandSettings {
-  return { ...settings, ...themeColors(settings, "dark"), islandBackgroundColor: "#000000", opacity: 100 };
+  return { ...settings, ...themeColors(settings, "dark"), islandBackgroundColor: "#000000", opacity: 100, panelFade: false };
 }
 
 export function surfaceTone(settings: Pick<IslandSettings, "themeMode" | "collapsedDark" | "panelDark" | "windowsDark">, systemDark: boolean, surface: DarkSurface): ThemeTone {

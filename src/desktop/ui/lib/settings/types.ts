@@ -2,6 +2,7 @@ import type { AgentSettingValues } from "./agentSettings";
 import type { CalendarSettingValues } from "./calendarSettings";
 import type { GameModeApp } from "./gameModeApps";
 import type { GlassSettingValues } from "./glassSettings";
+import type { PanelFadeSettingValues } from "./panelFadeSettings";
 import type { HoverPreviewEmptyAction, HoverPreviewLayout, HoverPreviewSettingValues, HoverPreviewSource } from "./hoverPreviewSettings";
 import type { PeripheralBatterySettingValues } from "./peripheralBatterySettings";
 import type { NotchRimSettingValues } from "./notchRimSettings";
@@ -59,6 +60,7 @@ export type PowerMode = "normal" | "smart" | "saver";
 
 export type IslandSettings = CalendarSettingValues &
   GlassSettingValues &
+  PanelFadeSettingValues &
   HoverPreviewSettingValues &
   PeripheralBatterySettingValues &
   NotchRimSettingValues &

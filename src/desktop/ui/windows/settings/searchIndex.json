@@ -1158,6 +1158,171 @@
     {
       "page": "themeStyle",
       "zh-CN": {
+        "group": "面板渐隐",
+        "title": "开启面板渐隐",
+        "description": "靠近贴边的一侧实心，往外逐渐透出背景。经典外观背后没有模糊，透得越多越能看到壁纸纹理"
+      },
+      "en": {
+        "group": "Panel fade",
+        "title": "Enable panel fade",
+        "description": "Solid along the docked edge, fading gradually towards transparent. Classic mode has no backdrop blur, so lower opacity reveals more of the wallpaper underneath."
+      },
+      "since": "next"
+    },
+    {
+      "page": "themeStyle",
+      "zh-CN": {
+        "group": "面板渐隐",
+        "title": "档位",
+        "options": [
+          "轻",
+          "中",
+          "通透",
+          "自定义"
+        ]
+      },
+      "en": {
+        "group": "Panel fade",
+        "title": "Strength",
+        "options": [
+          "Subtle",
+          "Medium",
+          "Airy",
+          "Custom"
+        ]
+      }
+    },
+    {
+      "page": "themeStyle",
+      "zh-CN": {
+        "group": "面板渐隐",
+        "title": "渐隐起点"
+      },
+      "en": {
+        "group": "Panel fade",
+        "title": "Fade start"
+      }
+    },
+    {
+      "page": "themeStyle",
+      "zh-CN": {
+        "group": "面板渐隐",
+        "title": "渐隐终点"
+      },
+      "en": {
+        "group": "Panel fade",
+        "title": "Fade end"
+      }
+    },
+    {
+      "page": "themeStyle",
+      "zh-CN": {
+        "group": "面板渐隐",
+        "title": "经典底部不透明度"
+      },
+      "en": {
+        "group": "Panel fade",
+        "title": "Classic bottom opacity"
+      }
+    },
+    {
+      "page": "themeStyle",
+      "zh-CN": {
+        "group": "面板渐隐",
+        "title": "液态玻璃底部不透明度"
+      },
+      "en": {
+        "group": "Panel fade",
+        "title": "Liquid glass bottom opacity"
+      }
+    },
+    {
+      "page": "themeStyle",
+      "zh-CN": {
+        "group": "面板渐隐",
+        "title": "过渡曲线",
+        "options": [
+          "线性",
+          "缓入",
+          "缓出",
+          "平滑"
+        ]
+      },
+      "en": {
+        "group": "Panel fade",
+        "title": "Curve",
+        "options": [
+          "Linear",
+          "Ease in",
+          "Ease out",
+          "Smooth"
+        ]
+      }
+    },
+    {
+      "page": "themeStyle",
+      "zh-CN": {
+        "group": "面板渐隐",
+        "title": "渐隐方向",
+        "options": [
+          "自动",
+          "向下",
+          "向上"
+        ]
+      },
+      "en": {
+        "group": "Panel fade",
+        "title": "Direction",
+        "options": [
+          "Auto",
+          "Down",
+          "Up"
+        ]
+      }
+    },
+    {
+      "page": "themeStyle",
+      "zh-CN": {
+        "group": "面板渐隐",
+        "title": "淡出底色",
+        "options": [
+          "跟随主题",
+          "自定义"
+        ]
+      },
+      "en": {
+        "group": "Panel fade",
+        "title": "Fade tint",
+        "options": [
+          "Follow theme",
+          "Custom"
+        ]
+      }
+    },
+    {
+      "page": "themeStyle",
+      "zh-CN": {
+        "group": "面板渐隐",
+        "title": "作用范围",
+        "options": [
+          "仅展开面板",
+          "含收起条",
+          "含侧边翼"
+        ]
+      },
+      "en": {
+        "group": "Panel fade",
+        "title": "Applies to",
+        "options": [
+          "Expanded panel",
+          "Plus bar",
+          "Plus side dock"
+        ]
+      }
+    },
+    {
+      "page": "themeStyle",
+      "zh-CN": {
         "group": "闲置变淡",
         "title": "闲置时自动变淡",
         "description": "收起状态下长时间无操作时自动让整个岛变淡，变淡期间点它会点到下面的窗口；光标靠近或有新提醒时立即恢复。"

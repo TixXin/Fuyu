@@ -3,6 +3,7 @@ import { normalizeAgentSettings } from "./agentSettings.ts";
 import { normalizeBehaviorSettings } from "./normalizeBehaviorSettings.ts";
 import { normalizeLayoutSettings } from "./normalizeLayoutSettings.ts";
 import { GLASS_SETTING_KEYS } from "./glassSettings.ts";
+import { PANEL_FADE_SETTING_KEYS } from "./panelFadeSettings.ts";
 import { DEFAULT_SETTINGS } from "./settingsDefaults.ts";
 import { JELLYFISH_STYLES, MAX_CUSTOM_SETTING_PRESETS } from "./settingsLimits.ts";
 import type { IslandPreset, IslandSettings, JellyfishStyle, LegacyIslandSettings } from "./types";
@@ -34,6 +35,7 @@ export const THEME_SETTING_KEYS = [
   "installedFontName",
   "glassIntensity",
   ...GLASS_SETTING_KEYS,
+  ...PANEL_FADE_SETTING_KEYS,
   "opacity",
   "islandOpacity",
   "topFilletRadius",

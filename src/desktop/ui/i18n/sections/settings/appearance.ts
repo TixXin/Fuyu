@@ -50,6 +50,31 @@ export type SettingsAppearanceText = {
     seconds: string;
     opacity: string;
   };
+  panelFade: {
+    title: string;
+    enable: string;
+    enableHint: string;
+    reset: string;
+    preset: string;
+    presets: Record<"subtle" | "medium" | "airy" | "custom", string>;
+    start: string;
+    end: string;
+    floor: string;
+    floorGlass: string;
+    curve: string;
+    curves: Record<"linear" | "easeIn" | "easeOut" | "smooth", string>;
+    direction: string;
+    directions: Record<"auto" | "down" | "up", string>;
+    tint: string;
+    tints: Record<"follow" | "custom", string>;
+    tintDark: string;
+    tintLight: string;
+    tintDarkAria: string;
+    tintLightAria: string;
+    scope: string;
+    scopes: Record<"expanded" | "expandedAndCollapsed" | "all", string>;
+    previewLabel: string;
+  };
   glass: {
     title: string;
     refractionTitle: string;
@@ -159,6 +184,31 @@ export const zhCN: SettingsAppearanceText = {
     enableHint: "收起状态下长时间无操作时自动让整个岛变淡，变淡期间点它会点到下面的窗口；光标靠近或有新提醒时立即恢复。",
     seconds: "闲置多久后变淡",
     opacity: "变淡后的不透明度",
+  },
+  panelFade: {
+    title: "面板渐隐",
+    enable: "开启面板渐隐",
+    enableHint: "靠近贴边的一侧实心，往外逐渐透出背景。经典外观背后没有模糊，透得越多越能看到壁纸纹理",
+    reset: "恢复默认",
+    preset: "档位",
+    presets: { subtle: "轻", medium: "中", airy: "通透", custom: "自定义" },
+    start: "渐隐起点",
+    end: "渐隐终点",
+    floor: "经典底部不透明度",
+    floorGlass: "液态玻璃底部不透明度",
+    curve: "过渡曲线",
+    curves: { linear: "线性", easeIn: "缓入", easeOut: "缓出", smooth: "平滑" },
+    direction: "渐隐方向",
+    directions: { auto: "自动", down: "向下", up: "向上" },
+    tint: "淡出底色",
+    tints: { follow: "跟随主题", custom: "自定义" },
+    tintDark: "深色",
+    tintLight: "浅色",
+    tintDarkAria: "深色自定义底色",
+    tintLightAria: "浅色自定义底色",
+    scope: "作用范围",
+    scopes: { expanded: "仅展开面板", expandedAndCollapsed: "含收起条", all: "含侧边翼" },
+    previewLabel: "面板渐隐实时预览",
   },
   glass: {
     title: "液态玻璃",
@@ -280,6 +330,31 @@ export const en: SettingsAppearanceText = {
     enableHint: "Dims the collapsed island after a while without activity and lets mouse clicks pass through to windows underneath; restores at once when the pointer comes near or an alert arrives.",
     seconds: "Idle time before dimming",
     opacity: "Dimmed opacity",
+  },
+  panelFade: {
+    title: "Panel fade",
+    enable: "Enable panel fade",
+    enableHint: "Solid along the docked edge, fading gradually towards transparent. Classic mode has no backdrop blur, so lower opacity reveals more of the wallpaper underneath.",
+    reset: "Restore defaults",
+    preset: "Strength",
+    presets: { subtle: "Subtle", medium: "Medium", airy: "Airy", custom: "Custom" },
+    start: "Fade start",
+    end: "Fade end",
+    floor: "Classic bottom opacity",
+    floorGlass: "Liquid glass bottom opacity",
+    curve: "Curve",
+    curves: { linear: "Linear", easeIn: "Ease in", easeOut: "Ease out", smooth: "Smooth" },
+    direction: "Direction",
+    directions: { auto: "Auto", down: "Down", up: "Up" },
+    tint: "Fade tint",
+    tints: { follow: "Follow theme", custom: "Custom" },
+    tintDark: "Dark",
+    tintLight: "Light",
+    tintDarkAria: "Custom dark fade tint",
+    tintLightAria: "Custom light fade tint",
+    scope: "Applies to",
+    scopes: { expanded: "Expanded panel", expandedAndCollapsed: "Plus bar", all: "Plus side dock" },
+    previewLabel: "Live panel fade preview",
   },
   glass: {
     title: "Liquid glass",

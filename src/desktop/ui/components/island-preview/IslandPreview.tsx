@@ -3,6 +3,7 @@ import claudeCodeIcon from "../../assets/brands/claude-code.png";
 import { useTranslation } from "../../i18n";
 import { AgentPagePreview } from "./AgentPagePreview";
 import { glassPalette, glassPaused, glassVariables } from "../../lib/theme/glassPalette";
+import { buildPanelFade } from "../../lib/theme/panelFade";
 import { DEFAULT_FONT_SCALE, hexToRgba } from "../../lib/settings/settings";
 import { fontScaleCssValue, isValidCustomFontId, previewFontStackFor } from "../../lib/theme/fonts";
 import { ensureCustomFontLoaded, getLoadedCustomFontIds, isCustomFontLoaded, subscribeLoadedCustomFonts } from "../../lib/theme/windowFont";
@@ -49,8 +50,8 @@ export function IslandPreview({ settings, compact = false, notch = false, spots 
   } as CSSProperties;
   const paused = glassPaused(settings, { mode: "expanded", isTucked: false, quiet: false, hidden: false, reducedMotion: false });
   const panelLook = surfaceThemeColors(settings, "panel");
-  const collapsedStyle = surfaceStyle(notch ? notchLook(settings) : surfaceThemeColors(settings, "collapsed"));
-  const expandedStyle = surfaceStyle(panelLook);
+  const collapsedStyle = surfaceStyle(notch ? notchLook(settings) : surfaceThemeColors(settings, "collapsed"), "collapsed");
+  const expandedStyle = surfaceStyle(panelLook, "expanded");
   const islandClass = [
     "island-preview__island",
     glass && "island-preview__island--glass",
@@ -114,9 +115,19 @@ function GlassLayers({ rim }: { rim: boolean }) {
   );
 }
 
-function surfaceStyle(settings: IslandSettings) {
+function surfaceStyle(settings: IslandSettings, target: "collapsed" | "expanded") {
+  const panelFade = buildPanelFade({
+    settings,
+    backgroundColor: settings.islandBackgroundColor,
+    opacity: settings.opacity,
+    appearanceMode: settings.appearanceMode,
+    isLight: isLightIsland(settings.islandBackgroundColor),
+    edge: null,
+    target,
+  });
   return {
     "--preview-fill": hexToRgba(settings.islandBackgroundColor, settings.opacity / 100),
+    ...(panelFade ? { "--preview-panel-fade": panelFade } : {}),
     "--preview-pulse": settings.pulseColor,
     "--preview-pulse-glow": hexToRgba(settings.pulseColor, 0.72),
     "--preview-text": settings.taskTextColor,

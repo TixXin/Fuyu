@@ -53,7 +53,7 @@ import { useV2UpgradeNotice } from "./useV2UpgradeNotice";
 import { useIslandLayerNotice } from "./useIslandLayerNotice";
 import { useSpaceSwitch } from "./useSpaceSwitch";
 import { useIslandNotice } from "./islandNotice";
-import { useIslandSide } from "./useIslandSide";
+import { islandSideOf, useIslandEdge } from "./useIslandSide";
 import { sideColumnTarget } from "./sideColumn";
 import { IslandRunners } from "./IslandRunners";
 import { islandMarginY } from "./islandForm";
@@ -91,7 +91,8 @@ export function IslandApp() {
   useTrayLanguage();
   const navigation = useIslandNavigation();
   const { mode, isTucked, page, setPage, collapseIsland, tuckIsland, revealIsland, minimizeToEdge, openIslandPage, markHoverOpen } = navigation;
-  const side = useIslandSide();
+  const edge = useIslandEdge();
+  const side = islandSideOf(edge);
   const [storedSettings, setSettings] = useIslandSettings();
   useMigrateLegacySwitches(storedSettings);
   const settings = useResolvedTheme(useSettingsWithBuiltinSwitches(storedSettings));
@@ -209,14 +210,15 @@ export function IslandApp() {
   const devicePixelRatio = useDevicePixelRatio();
   const reducedMotion = useReducedMotion();
   const { glass, glassStyle, layerState } = useIslandGlass({ settings, background: look.islandBackgroundColor, accent, cover: style.tint, mode, isTucked, quiet: game.quiet, reducedMotion });
+  const fadeEdge = onTaskbar.placed ? "bottom" : edge;
   const taskbarParts = useTaskbarParts({
     onTaskbar, settings, look, mode, docked: side === null && notch === null, accent, devicePixelRatio,
-    collapsedIslandWidth, expandedIslandHeight, expandedIslandWidth,
+    collapsedIslandWidth, expandedIslandHeight, expandedIslandWidth, edge: fadeEdge,
   });
   const { taskbarClear, lightStage } = taskbarParts;
   const stageStyle = useMemo(
     () => ({
-      ...getIslandStageStyle(look, mode, collapsedIslandWidth, expandedIslandHeight, expandedIslandWidth, accent, devicePixelRatio),
+      ...getIslandStageStyle(look, mode, collapsedIslandWidth, expandedIslandHeight, expandedIslandWidth, accent, devicePixelRatio, fadeEdge),
       ...islandMotionVariables(settings.islandMotion, mode === "collapsed" ? "close" : "open", reducedMotion, settings.islandBounce, settings.islandMotionSpeed),
       ...(collapsedIslandHeight !== COLLAPSED_ISLAND_HEIGHT ? { "--collapsed-island-height": `${collapsedIslandHeight}px` } : {}),
       ...(fullTopStrip && mode === "collapsed" ? { "--island-top-fillet-size": 0 } : {}),
@@ -227,7 +229,7 @@ export function IslandApp() {
       ...style.vars,
       ...glassStyle,
     }),
-    [collapsedIslandWidth, collapsedIslandHeight, fullTopStrip, ringExtra, expandedIslandHeight, expandedIslandWidth, popupDragHeight, mode, look, accent, devicePixelRatio, settings.islandMotion, settings.islandBounce, settings.islandMotionSpeed, reducedMotion, islandOpacity, style.vars, glassStyle],
+    [collapsedIslandWidth, collapsedIslandHeight, fullTopStrip, ringExtra, expandedIslandHeight, expandedIslandWidth, popupDragHeight, mode, look, accent, devicePixelRatio, fadeEdge, settings.islandMotion, settings.islandBounce, settings.islandMotionSpeed, reducedMotion, islandOpacity, style.vars, glassStyle],
   );
 
   const openFromHoverPreview = useCallback(() => { openEnabledPage(homePage); markHoverOpen(); }, [homePage, markHoverOpen, openEnabledPage]);

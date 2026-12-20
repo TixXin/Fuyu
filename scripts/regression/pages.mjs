@@ -38,6 +38,7 @@ export const PAGES = [
   "island/island-colors.html?test=1",
   "island/onyx-skin.html?test=1",
   "island/onyx-pages.html?test=1",
+  "island/panel-fade.html?test=1",
   "messages/message-banner.html?test=1",
   "messages/message-panel.html?test=1",
   "todo/track-notice.html?test=1",

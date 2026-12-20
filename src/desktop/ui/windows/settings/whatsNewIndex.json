@@ -62,6 +62,18 @@
       }
     },
     {
+      "page": "themeStyle",
+      "since": "next",
+      "zh-CN": {
+        "group": "面板渐隐",
+        "title": "开启面板渐隐"
+      },
+      "en": {
+        "group": "Panel fade",
+        "title": "Enable panel fade"
+      }
+    },
+    {
       "page": "appearance",
       "since": "0.3.18-beta.2",
       "zh-CN": {

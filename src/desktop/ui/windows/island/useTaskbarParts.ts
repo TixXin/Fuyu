@@ -2,6 +2,7 @@ import { useMemo, useState, type CSSProperties } from "react";
 import type { IslandSettings } from "../../lib/settings/types";
 import { surfaceThemeColors } from "../../lib/theme/themeMode";
 import { isLightIsland } from "../../utils/color";
+import type { IslandEdge } from "./api";
 import { getIslandStageStyle } from "./stageStyle";
 import { taskbarBarStays } from "./taskbarBar";
 import type { IslandMode } from "./types";
@@ -18,6 +19,7 @@ type TaskbarPartsInput = {
   collapsedIslandWidth: number;
   expandedIslandHeight: number;
   expandedIslandWidth: number;
+  edge?: IslandEdge | null;
 };
 
 export type TaskbarParts = {
@@ -55,14 +57,15 @@ export function useTaskbarParts({
   collapsedIslandWidth,
   expandedIslandHeight,
   expandedIslandWidth,
+  edge = null,
 }: TaskbarPartsInput): TaskbarParts {
   const panelled = taskbarBarStays(onTaskbar, docked);
   const clear = onTaskbar.placed && settings.taskbarLook === "transparent";
   const taskbarClear = clear && (panelled || mode === "collapsed");
   const barLook = useMemo(() => (panelled ? surfaceThemeColors(settings, "collapsed") : null), [panelled, settings]);
   const barStyle = useMemo(
-    () => (barLook ? getIslandStageStyle(barLook, "collapsed", collapsedIslandWidth, expandedIslandHeight, expandedIslandWidth, accent, devicePixelRatio) : {}),
-    [barLook, collapsedIslandWidth, expandedIslandHeight, expandedIslandWidth, accent, devicePixelRatio],
+    () => (barLook ? getIslandStageStyle(barLook, "collapsed", collapsedIslandWidth, expandedIslandHeight, expandedIslandWidth, accent, devicePixelRatio, edge) : {}),
+    [barLook, collapsedIslandWidth, expandedIslandHeight, expandedIslandWidth, accent, devicePixelRatio, edge],
   );
   const panelLight = isLightIsland(look.islandBackgroundColor);
   const shift = panelled ? Math.round(panelShift(expandedIslandWidth * settings.expandedScale, onTaskbar.roomLeft, onTaskbar.roomRight)) : 0;

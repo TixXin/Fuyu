@@ -170,7 +170,7 @@
   width: var(--side-strip-w);
   max-height: calc(var(--side-drawer-h) - 16px);
   border: 1px solid rgba(var(--side-overlay-rgb), 0.14);
-  background: var(--side-surface-fill);
+  background: var(--island-panel-fade, var(--side-surface-fill));
   padding: 8px 0;
   display: flex;
   flex-direction: column;
@@ -268,7 +268,7 @@
   margin: 0;
   border: 1px solid rgba(var(--side-overlay-rgb), 0.14);
   border-radius: var(--side-outer-r);
-  background: var(--side-surface-fill);
+  background: var(--island-panel-fade, var(--side-surface-fill));
   overflow: hidden;
   opacity: 1;
   transition:
@@ -466,7 +466,7 @@
 .side-dock-root .side-dock-drawer.island--appearance-liquidGlass.island--glass-active,
 .side-dock-root .side-dock-drawer.island--appearance-liquidGlass[data-glass-live] {
   --glass-frost-alpha: min(0.95, max(var(--glass-intensity, 0.25), var(--glass-live-frost, 0)));
-  background: color-mix(in srgb, var(--island-background-color) calc(var(--glass-frost-alpha) * 100%), transparent);
+  background: var(--island-panel-fade, color-mix(in srgb, var(--island-background-color) calc(var(--glass-frost-alpha) * 100%), transparent));
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
