@@ -18,7 +18,6 @@ import {
   TINY_DISPLAY,
   createMockDesktopRust,
   pluginManifest,
-  sleep,
   until,
   writeJson,
 } from "./desktop-widgets-service-harness.mjs";
@@ -114,7 +113,8 @@ test("fuyu.desktop-widgets/v1 is experimental, non-replaceable, works headlessly
   const placed1 = await call("@ann/own-a", "add", { widgetId: "card", size: "s", config: { note: "first" } });
   assert.equal(placed1.placed, true);
   assert.equal(placed1.instance.ownerPlugin, "@ann/own-a");
-  assert.equal(placed1.instance.display, RETINA_DISPLAY.id);
+  assert.notEqual(placed1.instance.display, RETINA_DISPLAY.id);
+  assert.equal(placed1.instance.display.startsWith("disp_"), true);
   assert.deepEqual(placed1.instance.config, { note: "first" });
   assert.equal(bridge.grantPrompts.length, 2);
 
@@ -139,7 +139,7 @@ test("fuyu.desktop-widgets/v1 is experimental, non-replaceable, works headlessly
   const parsedLocked = JSON.parse(bridge.getRaw());
   parsedLocked.locked = true;
   bridge.setExternalRaw(JSON.stringify(parsedLocked));
-  await sleep(40);
+  assert.ok(await until(async () => (await call("@ann/own-a", "status")).locked === true));
 
   assert.deepEqual(await call("@ann/own-a", "update", { instanceId: placed1.instanceId, bounds: { x: 64, y: 64 } }), { updated: false, reason: "locked" });
   assert.deepEqual(await call("@ann/layout-mgr", "update", { instanceId: placed1.instanceId, display: SECOND_DISPLAY.id }), { updated: false, reason: "locked" });
@@ -151,7 +151,16 @@ test("fuyu.desktop-widgets/v1 is experimental, non-replaceable, works headlessly
 
   const mgrRemoved = await call("@ann/layout-mgr", "remove", { instanceId: placed1.instanceId });
   assert.deepEqual(mgrRemoved, { removed: true });
-  await sleep(40);
+  assert.ok(
+    await until(async () => {
+      const a = await call("@ann/own-a", "events");
+      const m = await call("@ann/layout-mgr", "events");
+      return (
+        a.some((e) => e.type === "instanceRemoved" && e.data.instanceId === placed1.instanceId) &&
+        m.some((e) => e.type === "instanceRemoved" && e.data.instanceId === placed1.instanceId)
+      );
+    }),
+  );
 
   const ownAEvents = await call("@ann/own-a", "events");
   const ownBEvents = await call("@ann/own-b", "events");

@@ -17,6 +17,7 @@ export interface PluginDesktopWidgetsMeta {
   resizable?: boolean;
   supportsFrameless?: boolean;
   lockChrome?: boolean;
+  widgets?: string[];
 }
 
 export type SystemControlWritePermission = "system:audio" | "system:display" | "system:power" | "system:apps" | "system:radio";

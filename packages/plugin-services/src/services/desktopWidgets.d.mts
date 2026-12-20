@@ -29,6 +29,7 @@ export type DesktopWidgetInstance = {
   instanceId: string;
   widgetId: string;
   ownerPlugin: string;
+  /** Matches `DesktopDisplay.id` when the caller declares `"system:read"`; otherwise a stable opaque identifier per display. */
   display: string;
   size: DesktopWidgetSize;
   bounds: DesktopWidgetBounds;
@@ -47,7 +48,7 @@ export type DesktopWidgetsStatusResult = {
   displays?: DesktopDisplay[];
 };
 
-export type DesktopWidgetAddFailureReason = "limit" | "no-space" | "denied" | "unknown-widget";
+export type DesktopWidgetAddFailureReason = "limit" | "no-space" | "denied" | "not-foreground" | "unknown-widget";
 
 export type DesktopWidgetAddParams = {
   widgetId: string;

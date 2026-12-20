@@ -181,7 +181,7 @@ export async function openWindowSocket({ origins, snapshot, onCall, onPeerClose 
         if (client.socket.readyState !== 1) continue;
         if (peerOnly !== Boolean(client.peer) && (peerOnly || privilegedOnly || targetPlugin)) continue;
         if (peerOnly && peerPlugin && client.peerScope !== null && client.peerScope !== peerPlugin) continue;
-        if (client.peer && data && typeof data === "object" && typeof data.plugin === "string" && data.plugin && client.peerScope !== null && client.peerScope !== data.plugin) continue;
+        if (!peerOnly && client.peer && data && typeof data === "object" && typeof data.plugin === "string" && data.plugin && client.peerScope !== null && client.peerScope !== data.plugin) continue;
         if (privilegedOnly && client.plugin !== undefined) continue;
         if (targetPlugin && client.plugin !== undefined && client.plugin !== targetPlugin) continue;
         client.seq += 1;

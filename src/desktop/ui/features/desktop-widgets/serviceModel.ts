@@ -1,14 +1,25 @@
 import { measureWidgetConfigBytes, utf8ByteLength } from "./appearance.ts";
 import {
-  DESKTOP_CANVAS_MARGIN,
+  MAX_DESKTOP_PLUGIN_CONFIG_BYTES,
   MAX_DESKTOP_WIDGETS_LAYOUT_BYTES,
   MAX_DESKTOP_WIDGET_CONFIG_BYTES,
 } from "./constants.ts";
 import {
-  parseDesktopWidgetsSettings,
   desktopWidgetDimensions,
+  parseDesktopWidgetsSettings,
   widgetIdOf,
 } from "./model.ts";
+import {
+  desiredOriginForAnchor,
+  fitsDesktopCanvas,
+  logicError,
+  resolveDisplayByMonitorKey,
+  resolveRequestedDisplay,
+  toPublicDisplays,
+  type HostDisplayRecord,
+  type PublicDesktopDisplay,
+  type ResolvedDisplay,
+} from "./serviceDisplays.ts";
 import {
   STARTER_DESKTOP_WIDGETS,
   type DesktopWidgetItem,
@@ -16,6 +27,18 @@ import {
   type DesktopWidgetSize,
   type DesktopWidgetsSettings,
 } from "./types.ts";
+
+export {
+  desiredOriginForAnchor,
+  fitsDesktopCanvas,
+  logicError,
+  resolveDisplayByMonitorKey,
+  resolveRequestedDisplay,
+  toPublicDisplays,
+  type HostDisplayRecord,
+  type PublicDesktopDisplay,
+  type ResolvedDisplay,
+};
 
 export const BUILTIN_DESKTOP_WIDGETS_OWNER = "desktop-widgets";
 export const MAX_WIDGETS_PER_PLUGIN = 8;
@@ -54,27 +77,6 @@ export const BUILTIN_WIDGET_IDS: ReadonlySet<string> = new Set([
   "usage:kimi",
   "usage:cursor",
 ]);
-
-export type HostDisplayRecord = {
-  id: string;
-  monitorKey: string;
-  name: string | null;
-  primary: boolean;
-  bounds: { x: number; y: number; width: number; height: number };
-  workArea: { x: number; y: number; width: number; height: number };
-  scaleFactor: number;
-  logicalWorkWidth: number;
-  logicalWorkHeight: number;
-};
-
-export type PublicDesktopDisplay = {
-  id: string;
-  name: string | null;
-  primary: boolean;
-  bounds: { x: number; y: number; width: number; height: number };
-  workArea: { x: number; y: number; width: number; height: number };
-  scaleFactor: number;
-};
 
 export type PublicDesktopWidgetInstance = {
   instanceId: string;
@@ -115,17 +117,6 @@ export type InstanceDiffEvent =
       };
     };
 
-export type ResolvedDisplay = {
-  displayId: string;
-  monitorKey: string | null;
-  canvasWidth: number;
-  canvasHeight: number;
-};
-
-export function logicError(code: string, message: string, data?: Record<string, unknown>): Error {
-  return Object.assign(new Error(message), { code, ...(data ? { data } : {}) });
-}
-
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -142,6 +133,28 @@ export function assertConfigSize(config: Record<string, unknown> | undefined): v
   }
 }
 
+export function assertPluginConfigBudgets(
+  settings: DesktopWidgetsSettings,
+  knownPluginIds: readonly string[] = [],
+  ownedWidgetsByPlugin?: ReadonlyMap<string, ReadonlySet<string>>,
+): void {
+  const totals = new Map<string, number>();
+  for (const item of settings.widgets) {
+    if (!item.config) continue;
+    const owner = ownerPluginOfItem(item, knownPluginIds, ownedWidgetsByPlugin);
+    if (owner === BUILTIN_DESKTOP_WIDGETS_OWNER) continue;
+    const next = (totals.get(owner) ?? 0) + measureWidgetConfigBytes(item.config);
+    if (next > MAX_DESKTOP_PLUGIN_CONFIG_BYTES) {
+      throw logicError(
+        "too-large",
+        `plugin "${owner}" widget configs total ${next} bytes, exceeding the ${MAX_DESKTOP_PLUGIN_CONFIG_BYTES}-byte per-plugin budget`,
+        { pluginId: owner, bytes: next, limit: MAX_DESKTOP_PLUGIN_CONFIG_BYTES },
+      );
+    }
+    totals.set(owner, next);
+  }
+}
+
 export function assertLayoutSize(raw: string): void {
   const bytes = utf8ByteLength(raw);
   if (bytes > MAX_DESKTOP_WIDGETS_LAYOUT_BYTES) {
@@ -153,36 +166,6 @@ export function assertLayoutSize(raw: string): void {
   }
 }
 
-export function fitsDesktopCanvas(width: number, height: number, canvasWidth: number, canvasHeight: number): boolean {
-  return (
-    width + DESKTOP_CANVAS_MARGIN * 2 <= canvasWidth &&
-    height + DESKTOP_CANVAS_MARGIN * 2 <= canvasHeight
-  );
-}
-
-export function desiredOriginForAnchor(
-  anchor: string,
-  width: number,
-  height: number,
-  canvasWidth: number,
-  canvasHeight: number,
-): { x: number; y: number } {
-  const rightX = Math.max(DESKTOP_CANVAS_MARGIN, canvasWidth - width - 32);
-  const bottomY = Math.max(DESKTOP_CANVAS_MARGIN, canvasHeight - height - 32);
-  switch (anchor) {
-    case "top-left":
-      return { x: DESKTOP_CANVAS_MARGIN, y: 32 };
-    case "bottom-left":
-      return { x: DESKTOP_CANVAS_MARGIN, y: bottomY };
-    case "bottom-right":
-      return { x: rightX, y: bottomY };
-    case "center":
-      return { x: (canvasWidth - width) / 2, y: (canvasHeight - height) / 2 };
-    default:
-      return { x: rightX, y: 32 };
-  }
-}
-
 export function ownerPluginOfItem(
   item: Pick<DesktopWidgetItem, "id" | "widgetId" | "pluginId">,
   knownPluginIds: readonly string[] = [],
@@ -191,13 +174,23 @@ export function ownerPluginOfItem(
   if (item.pluginId && item.pluginId.trim() !== "") return item.pluginId.trim();
   const wid = widgetIdOf(item);
   if (BUILTIN_WIDGET_IDS.has(wid)) return BUILTIN_DESKTOP_WIDGETS_OWNER;
+  const candidates = new Set<string>();
   if (ownedWidgetsByPlugin) {
     for (const [pluginId, widgetIds] of ownedWidgetsByPlugin.entries()) {
-      if (pluginId !== BUILTIN_DESKTOP_WIDGETS_OWNER && widgetIds.has(wid)) return pluginId;
+      if (pluginId !== BUILTIN_DESKTOP_WIDGETS_OWNER && widgetIds.has(wid)) {
+        candidates.add(pluginId);
+      }
     }
   }
-  const exact = knownPluginIds.find((id) => id !== BUILTIN_DESKTOP_WIDGETS_OWNER && wid === id);
-  return exact ?? BUILTIN_DESKTOP_WIDGETS_OWNER;
+  for (const id of knownPluginIds) {
+    if (id !== BUILTIN_DESKTOP_WIDGETS_OWNER && wid === id) {
+      candidates.add(id);
+    }
+  }
+  if (candidates.size === 1) {
+    for (const soleOwner of candidates) return soleOwner;
+  }
+  return BUILTIN_DESKTOP_WIDGETS_OWNER;
 }
 
 export function isWidgetOwnedByCaller(input: {
@@ -213,69 +206,6 @@ export function isWidgetOwnedByCaller(input: {
   }
   if (!input.ownedWidgetIds) return false;
   return input.ownedWidgetIds.has(input.widgetId);
-}
-
-export function toPublicDisplays(displays: readonly HostDisplayRecord[]): PublicDesktopDisplay[] {
-  return displays.map((d) => ({
-    id: d.id,
-    name: d.name ?? null,
-    primary: Boolean(d.primary),
-    bounds: { ...d.bounds },
-    workArea: { ...d.workArea },
-    scaleFactor: d.scaleFactor,
-  }));
-}
-
-export function resolveDisplayByMonitorKey(
-  itemMonitorKey: string | null | undefined,
-  fallbackMonitorKey: string | null,
-  displays: readonly HostDisplayRecord[],
-): ResolvedDisplay {
-  const preferred = itemMonitorKey ?? fallbackMonitorKey;
-  if (displays.length === 0) {
-    return {
-      displayId: preferred ?? "primary",
-      monitorKey: preferred ?? null,
-      canvasWidth: 1280,
-      canvasHeight: 800,
-    };
-  }
-  const found =
-    (preferred ? displays.find((d) => d.monitorKey === preferred) : undefined) ??
-    displays.find((d) => d.primary) ??
-    displays[0];
-  return {
-    displayId: found.id,
-    monitorKey: found.monitorKey,
-    canvasWidth: found.logicalWorkWidth > 0 ? found.logicalWorkWidth : 1280,
-    canvasHeight: found.logicalWorkHeight > 0 ? found.logicalWorkHeight : 800,
-  };
-}
-
-export function resolveRequestedDisplay(
-  requestedDisplayId: string | undefined,
-  fallbackMonitorKey: string | null,
-  displays: readonly HostDisplayRecord[],
-): ResolvedDisplay {
-  if (requestedDisplayId === undefined) {
-    return resolveDisplayByMonitorKey(undefined, fallbackMonitorKey, displays);
-  }
-  const trimmed = requestedDisplayId.trim();
-  if (!trimmed) throw logicError("bad-params", "display must be a non-empty display id");
-  if (displays.length === 0) {
-    if (trimmed === "primary") {
-      return { displayId: "primary", monitorKey: fallbackMonitorKey, canvasWidth: 1280, canvasHeight: 800 };
-    }
-    throw logicError("bad-params", `unknown display "${trimmed}"`, { display: trimmed });
-  }
-  const found = displays.find((d) => d.id === trimmed);
-  if (!found) throw logicError("bad-params", `unknown display "${trimmed}"`, { display: trimmed });
-  return {
-    displayId: found.id,
-    monitorKey: found.monitorKey,
-    canvasWidth: found.logicalWorkWidth > 0 ? found.logicalWorkWidth : 1280,
-    canvasHeight: found.logicalWorkHeight > 0 ? found.logicalWorkHeight : 800,
-  };
 }
 
 export function toPublicInstance(

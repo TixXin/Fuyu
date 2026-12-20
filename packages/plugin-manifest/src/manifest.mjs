@@ -81,6 +81,7 @@ const isObject = (value) => value !== null && typeof value === "object" && !Arra
 const isText = (value) => typeof value === "string" && value.trim() !== "";
 const HOSTNAME = /^(?:\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,62}$|^localhost$/;
 const SPEC = /^[A-Za-z0-9@][A-Za-z0-9@._/:-]*$/;
+const DESKTOP_WIDGET_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 
 export function isSafeRelativePath(path) {
   if (!isText(path) || path.includes("\\") || path.includes("\0") || path.startsWith("/") || /^[A-Za-z]:/.test(path)) return false;
@@ -215,7 +216,15 @@ function checkDesktopWidgets(value, path, check) {
   if (value.lockChrome !== undefined && typeof value.lockChrome !== "boolean") {
     check.error(`${path}.lockChrome`, "type", `${path}.lockChrome must be true or false`);
   }
-  check.unknown(value, ["defaultSize", "resizable", "supportsFrameless", "lockChrome"], `${path}.`);
+  if (value.widgets !== undefined) {
+    check.strings(
+      value.widgets,
+      `${path}.widgets`,
+      (item) => typeof item === "string" && DESKTOP_WIDGET_ID.test(item),
+      "a widget id of 1-64 letters, digits, ., _, : or -",
+    );
+  }
+  check.unknown(value, ["defaultSize", "resizable", "supportsFrameless", "lockChrome", "widgets"], `${path}.`);
 }
 
 function checkMobileMembers(value, path, check, required) {

@@ -1,9 +1,6 @@
-import { utf8ByteLength } from "./appearance.ts";
-import {
-  DESKTOP_WIDGETS_SAVE_DEBOUNCE_MS,
-  MAX_DESKTOP_WIDGETS_LAYOUT_BYTES,
-} from "./constants.ts";
+import { DESKTOP_WIDGETS_SAVE_DEBOUNCE_MS } from "./constants.ts";
 import { normalizeDesktopWidgetsSettings, parseDesktopWidgetsSettings } from "./model.ts";
+import { assertUserDesktopWidgetsSize, rebaseDesktopWidgetsSettings } from "./storageRebase.ts";
 import type { DesktopWidgetsSettings } from "./types.ts";
 
 export type HostSettingsSnapshot = {
@@ -35,6 +32,8 @@ export type StorageSyncOptions = {
   setTimer?: (callback: () => void, ms: number) => ReturnType<typeof setTimeout>;
   clearTimer?: (id: ReturnType<typeof setTimeout>) => void;
 };
+
+const MAX_CONFLICT_REBASE_ATTEMPTS = 4;
 
 function parseIncomingPayload(payload: HostSettingsSnapshot | string | null): HostSettingsSnapshot | null {
   if (payload === null || payload === undefined) return null;
@@ -75,6 +74,8 @@ export function createDesktopWidgetsStorageSync(options: StorageSyncOptions) {
   let knownVersion = 0;
   let hostSynced = false;
   let lastConfirmedRaw: string | null = null;
+  let editBaseRaw: string | null = null;
+  let editBaseVersion: number | null = null;
   let memoryRaw: string | null = null;
   let localQuotaFailed = false;
   let pendingRaw: string | null = null;
@@ -93,6 +94,11 @@ export function createDesktopWidgetsStorageSync(options: StorageSyncOptions) {
       options.onError("quota", error);
       return false;
     }
+  };
+
+  const resetEditBaseline = (): void => {
+    editBaseRaw = null;
+    editBaseVersion = null;
   };
 
   const applyAuthoritative = (raw: string | null, version: number): void => {
@@ -133,36 +139,98 @@ export function createDesktopWidgetsStorageSync(options: StorageSyncOptions) {
     }
   };
 
+  const readCurrentLocalRaw = (): string | null => {
+    try {
+      return localQuotaFailed ? memoryRaw : options.readLocal();
+    } catch {
+      return memoryRaw;
+    }
+  };
+
   const drain = async (): Promise<void> => {
     if (inFlight || pendingRaw === null || !options.hasHost()) return;
-    const rawToSave = pendingRaw;
+    let targetLocalRaw = pendingRaw;
     pendingRaw = null;
     inFlight = true;
-    const expectedVersion = hostSynced ? knownVersion : null;
-    const before = hostSynced ? lastConfirmedRaw : null;
+    const baseRaw = editBaseRaw ?? (hostSynced ? lastConfirmedRaw : null);
+    const baseVersion = editBaseVersion ?? (hostSynced ? knownVersion : null);
+    let attemptRaw = targetLocalRaw;
+    let attemptBefore = baseRaw;
+    let attemptExpectedVersion = baseVersion;
     try {
-      const response = parseSaveResult(
-        await options.saveHost(rawToSave, {
-          expectedVersion,
-          before,
-          source: options.sourceId,
-        }),
-      );
-      if (response) {
+      for (let attempt = 0; attempt < MAX_CONFLICT_REBASE_ATTEMPTS; attempt += 1) {
+        const response = parseSaveResult(
+          await options.saveHost(attemptRaw, {
+            expectedVersion: attemptExpectedVersion,
+            before: attemptBefore,
+            source: options.sourceId,
+          }),
+        );
+        if (!response) {
+          resetEditBaseline();
+          break;
+        }
         hostSynced = true;
-        if (response.conflict) {
+        if (!response.conflict) {
+          const committedRaw = response.raw ?? attemptRaw;
+          if (response.version > knownVersion) knownVersion = response.version;
+          lastConfirmedRaw = committedRaw;
+          if (pendingRaw !== null) {
+            const nextMerged = rebaseDesktopWidgetsSettings(targetLocalRaw, pendingRaw, committedRaw);
+            const nextRaw = JSON.stringify(nextMerged);
+            pendingRaw = nextRaw;
+            editBaseRaw = committedRaw;
+            editBaseVersion = knownVersion;
+            mirrorLocal(nextRaw);
+            options.onChange(nextMerged);
+          } else {
+            resetEditBaseline();
+            if (committedRaw !== targetLocalRaw) {
+              mirrorLocal(committedRaw);
+              options.onChange(parseDesktopWidgetsSettings(committedRaw));
+            }
+          }
+          break;
+        }
+
+        if (response.version > knownVersion) knownVersion = response.version;
+        lastConfirmedRaw = response.raw;
+        if (pendingRaw !== null) {
+          targetLocalRaw = pendingRaw;
+          pendingRaw = null;
+        }
+        if (attempt + 1 >= MAX_CONFLICT_REBASE_ATTEMPTS) {
           options.onError("conflict", new Error("desktop widgets settings conflict"));
           pendingRaw = null;
+          resetEditBaseline();
           clearDebounce();
           applyAuthoritative(response.raw, response.version);
           return;
         }
-        if (response.version > knownVersion) knownVersion = response.version;
-        lastConfirmedRaw = response.raw ?? rawToSave;
+        const rebased = rebaseDesktopWidgetsSettings(baseRaw, targetLocalRaw, response.raw);
+        const rebasedRaw = JSON.stringify(rebased);
+        const sizeError = assertUserDesktopWidgetsSize(rebased, rebasedRaw);
+        if (sizeError) {
+          options.onError("size", sizeError);
+          pendingRaw = null;
+          resetEditBaseline();
+          clearDebounce();
+          applyAuthoritative(response.raw, response.version);
+          return;
+        }
+        if (rebasedRaw === response.raw) {
+          resetEditBaseline();
+          applyAuthoritative(response.raw, response.version);
+          return;
+        }
+        attemptRaw = rebasedRaw;
+        attemptBefore = response.raw;
+        attemptExpectedVersion = response.version;
       }
     } catch (error) {
       options.onError("save-failed", error);
       pendingRaw = null;
+      resetEditBaseline();
       clearDebounce();
       await revertToAuthoritative();
       return;
@@ -185,26 +253,22 @@ export function createDesktopWidgetsStorageSync(options: StorageSyncOptions) {
 
   return {
     load(): DesktopWidgetsSettings {
-      try {
-        const local = options.readLocal();
-        const raw = localQuotaFailed ? memoryRaw : local;
-        if (raw !== null && lastConfirmedRaw === null) lastConfirmedRaw = raw;
-        return parseDesktopWidgetsSettings(raw);
-      } catch {
-        return parseDesktopWidgetsSettings(memoryRaw);
-      }
+      const raw = readCurrentLocalRaw();
+      if (raw !== null && lastConfirmedRaw === null) lastConfirmedRaw = raw;
+      return parseDesktopWidgetsSettings(raw);
     },
 
     save(next: DesktopWidgetsSettings): DesktopWidgetsSettings {
       const normalized = normalizeDesktopWidgetsSettings(next);
       const raw = JSON.stringify(normalized);
-      const bytes = utf8ByteLength(raw);
-      if (bytes > MAX_DESKTOP_WIDGETS_LAYOUT_BYTES) {
-        options.onError(
-          "size",
-          new Error(`desktop widgets layout (${bytes} bytes) exceeds ${MAX_DESKTOP_WIDGETS_LAYOUT_BYTES}-byte limit`),
-        );
+      const sizeError = assertUserDesktopWidgetsSize(normalized, raw);
+      if (sizeError) {
+        options.onError("size", sizeError);
         return this.load();
+      }
+      if (options.hasHost() && pendingRaw === null && !inFlight && editBaseRaw === null && editBaseVersion === null) {
+        editBaseRaw = hostSynced ? lastConfirmedRaw : readCurrentLocalRaw();
+        editBaseVersion = hostSynced ? knownVersion : null;
       }
       mirrorLocal(raw);
       options.onChange(normalized);
@@ -231,11 +295,14 @@ export function createDesktopWidgetsStorageSync(options: StorageSyncOptions) {
         if (snapshot.raw === null) {
           if (snapshot.version > knownVersion) knownVersion = snapshot.version;
           const local = options.readLocal();
-          if (local !== null && local.trim() !== "" && pendingRaw === null) {
-            const normalizedLocal = JSON.stringify(parseDesktopWidgetsSettings(local));
-            if (utf8ByteLength(normalizedLocal) <= MAX_DESKTOP_WIDGETS_LAYOUT_BYTES) {
+          if (local !== null && local.trim() !== "" && pendingRaw === null && !inFlight) {
+            const parsedLocal = parseDesktopWidgetsSettings(local);
+            const normalizedLocal = JSON.stringify(parsedLocal);
+            if (!assertUserDesktopWidgetsSize(parsedLocal, normalizedLocal)) {
               pendingRaw = normalizedLocal;
               lastConfirmedRaw = null;
+              editBaseRaw = null;
+              editBaseVersion = knownVersion;
               await drain();
             }
           }
@@ -260,8 +327,6 @@ export function createDesktopWidgetsStorageSync(options: StorageSyncOptions) {
         return;
       }
       if (pendingRaw !== null || inFlight) {
-        if (incoming.version > knownVersion) knownVersion = incoming.version;
-        lastConfirmedRaw = incoming.raw;
         return;
       }
       hostSynced = true;
@@ -269,7 +334,7 @@ export function createDesktopWidgetsStorageSync(options: StorageSyncOptions) {
     },
 
     state() {
-      return { knownVersion, hostSynced, lastConfirmedRaw, pendingRaw, inFlight };
+      return { knownVersion, hostSynced, lastConfirmedRaw, editBaseRaw, editBaseVersion, pendingRaw, inFlight };
     },
   };
 }

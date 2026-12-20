@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     fs,
     path::{Path, PathBuf},
 };
@@ -14,6 +14,16 @@ use crate::{
 
 use super::system_control_grants::valid_plugin_id;
 
+#[path = "desktop_widgets_owner.rs"]
+mod owner;
+pub use owner::{
+    confirm_add_text, is_builtin_widget_id, owner_plugin_of_widget, sanitize_plugin_display_name,
+    validate_desktop_widgets_payload, validate_plugin_widgets_payload, validate_user_widgets_payload,
+    PayloadSizeError, BUILTIN_DESKTOP_WIDGETS_OWNER, BUILTIN_WIDGET_IDS, MAX_LAYOUT_BYTES,
+    MAX_PLUGIN_CONFIG_BYTES, MAX_PLUGIN_DISPLAY_NAME_CHARS, MAX_USER_STORAGE_CEILING_BYTES,
+    MAX_WIDGET_CONFIG_BYTES,
+};
+
 pub const GRANTS_FILE_NAME: &str = "desktop-widgets-plugin-grants.json";
 pub const GRANTS_CHANGED_EVENT: &str = "desktop-widgets-plugin-grants-changed";
 pub const SETTINGS_CHANGED_WINDOW_EVENT: &str = "desktop-widgets-settings-changed";
@@ -21,8 +31,6 @@ pub const GRANT_DECISION_HOST_EVENT: &str = "desktopWidgets.grantDecision";
 pub const DENY_COOLDOWN_MS: i64 = 5 * 60 * 1000;
 pub const PROMPT_PENDING_TTL_MS: i64 = 2 * 60 * 1000;
 pub const MAX_PENDING_PROMPTS: usize = 16;
-pub const MAX_LAYOUT_BYTES: usize = 256 * 1024;
-pub const MAX_WIDGET_CONFIG_BYTES: usize = 16 * 1024;
 const GRANTS_VERSION: u32 = 1;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -88,25 +96,6 @@ pub struct DesktopWidgetsWriteOutcome {
     pub written: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PayloadSizeError {
-    LayoutTooLarge { bytes: usize, limit: usize },
-    ConfigTooLarge { widget_id: String, bytes: usize, limit: usize },
-}
-
-impl std::fmt::Display for PayloadSizeError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::LayoutTooLarge { bytes, limit } => {
-                write!(f, "Desktop widgets layout is {bytes} bytes, exceeding the {limit}-byte limit.")
-            }
-            Self::ConfigTooLarge { widget_id, bytes, limit } => {
-                write!(f, "Desktop widget \"{widget_id}\" config is {bytes} bytes, exceeding the {limit}-byte limit.")
-            }
-        }
-    }
-}
-
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct StoredFile {
@@ -115,18 +104,36 @@ struct StoredFile {
     grants: BTreeMap<String, i64>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     denied: BTreeMap<String, i64>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    owned_widgets: BTreeMap<String, BTreeSet<String>>,
 }
 
 pub struct GrantStore {
     path: PathBuf,
     grants: BTreeMap<String, i64>,
     denied: BTreeMap<String, i64>,
+    owned_widgets: BTreeMap<String, BTreeSet<String>>,
+}
+
+fn valid_widget_id(raw: &str) -> bool {
+    let bytes = raw.as_bytes();
+    if bytes.is_empty() || bytes.len() > 64 || !bytes[0].is_ascii_alphanumeric() {
+        return false;
+    }
+    bytes
+        .iter()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'-'))
 }
 
 impl GrantStore {
     pub fn load(path: PathBuf) -> Self {
-        let (grants, denied) = read_file(&path);
-        Self { path, grants, denied }
+        let loaded = read_file(&path);
+        Self {
+            path,
+            grants: loaded.grants,
+            denied: loaded.denied,
+            owned_widgets: loaded.owned_widgets,
+        }
     }
 
     pub fn list(&self) -> Vec<PluginDesktopWidgetGrant> {
@@ -141,6 +148,51 @@ impl GrantStore {
 
     pub fn is_granted(&self, plugin_id: &str) -> bool {
         self.grants.contains_key(plugin_id)
+    }
+
+    pub fn owned_widgets(&self) -> &BTreeMap<String, BTreeSet<String>> {
+        &self.owned_widgets
+    }
+
+    pub fn known_plugin_ids(&self) -> BTreeSet<String> {
+        let mut out = BTreeSet::new();
+        for id in self.grants.keys() {
+            out.insert(id.clone());
+        }
+        for id in self.denied.keys() {
+            out.insert(id.clone());
+        }
+        for id in self.owned_widgets.keys() {
+            out.insert(id.clone());
+        }
+        out
+    }
+
+    pub fn sync_owned_widgets(
+        &mut self,
+        incoming: BTreeMap<String, BTreeSet<String>>,
+    ) -> Result<bool, String> {
+        let mut cleaned = BTreeMap::new();
+        for (plugin_id, ids) in incoming {
+            let trimmed = plugin_id.trim();
+            if !valid_plugin_id(trimmed) {
+                continue;
+            }
+            let valid_ids: BTreeSet<String> = ids
+                .into_iter()
+                .map(|item| item.trim().to_owned())
+                .filter(|item| valid_widget_id(item))
+                .collect();
+            if !valid_ids.is_empty() {
+                cleaned.insert(trimmed.to_owned(), valid_ids);
+            }
+        }
+        if cleaned == self.owned_widgets {
+            return Ok(false);
+        }
+        self.owned_widgets = cleaned;
+        self.save()?;
+        Ok(true)
     }
 
     pub fn cooldown_remaining_ms(&self, plugin_id: &str, now_ms: i64, cooldown_ms: i64) -> Option<i64> {
@@ -177,7 +229,7 @@ impl GrantStore {
             self.denied.remove(trimmed);
         } else {
             self.grants.remove(trimmed);
-            self.denied.remove(trimmed);
+            self.denied.insert(trimmed.to_owned(), now_ms);
         }
         self.save()?;
         Ok(self.grants.get(trimmed).map(|updated_at| PluginDesktopWidgetGrant {
@@ -186,11 +238,23 @@ impl GrantStore {
         }))
     }
 
+    pub fn revoke(&mut self, plugin_id: &str, now_ms: i64) -> Result<bool, String> {
+        let trimmed = plugin_id.trim();
+        if !valid_plugin_id(trimmed) {
+            return Err("Invalid plugin id.".to_owned());
+        }
+        let removed_grant = self.grants.remove(trimmed).is_some();
+        self.denied.insert(trimmed.to_owned(), now_ms);
+        self.save()?;
+        Ok(removed_grant)
+    }
+
     pub fn clear(&mut self, plugin_id: &str) -> Result<bool, String> {
         let trimmed = plugin_id.trim();
         let removed_grant = self.grants.remove(trimmed).is_some();
         let removed_denial = self.denied.remove(trimmed).is_some();
-        if !removed_grant && !removed_denial {
+        let removed_owned = self.owned_widgets.remove(trimmed).is_some();
+        if !removed_grant && !removed_denial && !removed_owned {
             return Ok(false);
         }
         self.save()?;
@@ -206,6 +270,7 @@ impl GrantStore {
             version: GRANTS_VERSION,
             grants: self.grants.clone(),
             denied: self.denied.clone(),
+            owned_widgets: self.owned_widgets.clone(),
         };
         let body = serde_json::to_vec_pretty(&file)
             .map_err(|error| format!("Could not encode desktop widget grants: {error}"))?;
@@ -217,9 +282,10 @@ impl GrantStore {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PendingPrompt {
     pub plugin_id: String,
-    pub plugin_name: String,
+    pub plugin_name: Option<String>,
     pub request_id: u64,
     pub started_at_ms: i64,
+    pub cancelled: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -244,14 +310,7 @@ impl GrantPromptCoordinator {
         Self::default()
     }
 
-    fn prune_stale(&mut self, now_ms: i64) {
-        if self
-            .active
-            .as_ref()
-            .is_some_and(|item| now_ms.saturating_sub(item.started_at_ms) >= PROMPT_PENDING_TTL_MS)
-        {
-            self.active = None;
-        }
+    fn prune_stale_queue(&mut self, now_ms: i64) {
         self.queue
             .retain(|item| now_ms.saturating_sub(item.started_at_ms) < PROMPT_PENDING_TTL_MS);
     }
@@ -265,12 +324,12 @@ impl GrantPromptCoordinator {
         &mut self,
         store: &GrantStore,
         plugin_id: &str,
-        plugin_name: String,
+        plugin_name: Option<String>,
         allow_prompt: bool,
         now_ms: i64,
         cooldown_ms: i64,
     ) -> BeginPromptOutcome {
-        self.prune_stale(now_ms);
+        self.prune_stale_queue(now_ms);
         if store.is_granted(plugin_id) {
             return BeginPromptOutcome::AlreadyGranted;
         }
@@ -292,6 +351,7 @@ impl GrantPromptCoordinator {
             plugin_name,
             request_id: self.next_request_id,
             started_at_ms: now_ms,
+            cancelled: false,
         };
         if self.active.is_none() {
             self.active = Some(prompt.clone());
@@ -310,23 +370,29 @@ impl GrantPromptCoordinator {
         request_id: u64,
         accepted: bool,
         now_ms: i64,
-    ) -> Result<Option<PendingPrompt>, String> {
+    ) -> Result<(bool, Option<PendingPrompt>), String> {
+        let mut was_cancelled = false;
         if self
             .active
             .as_ref()
             .is_some_and(|item| item.plugin_id == plugin_id && item.request_id == request_id)
         {
+            was_cancelled = self.active.as_ref().is_some_and(|item| item.cancelled);
             self.active = None;
         } else {
             self.queue
                 .retain(|item| !(item.plugin_id == plugin_id && item.request_id == request_id));
         }
-        if accepted {
+        let effective_granted = if was_cancelled {
+            false
+        } else if accepted {
             store.set(plugin_id, true, now_ms)?;
+            true
         } else {
             store.record_denial(plugin_id, now_ms)?;
-        }
-        Ok(self.take_next_for_show(now_ms))
+            false
+        };
+        Ok((effective_granted, self.take_next_for_show(now_ms)))
     }
 
     pub fn cancel(&mut self, plugin_id: &str, request_id: u64, now_ms: i64) -> Option<PendingPrompt> {
@@ -343,16 +409,18 @@ impl GrantPromptCoordinator {
         self.take_next_for_show(now_ms)
     }
 
-    pub fn clear_plugin(&mut self, plugin_id: &str, now_ms: i64) -> Option<PendingPrompt> {
+    pub fn clear_plugin(&mut self, plugin_id: &str, _now_ms: i64) -> Option<PendingPrompt> {
         self.queue.retain(|item| item.plugin_id != plugin_id);
-        if self.active.as_ref().is_some_and(|item| item.plugin_id == plugin_id) {
-            self.active = None;
+        if let Some(active) = self.active.as_mut() {
+            if active.plugin_id == plugin_id {
+                active.cancelled = true;
+            }
         }
-        self.take_next_for_show(now_ms)
+        None
     }
 
     fn take_next_for_show(&mut self, now_ms: i64) -> Option<PendingPrompt> {
-        self.prune_stale(now_ms);
+        self.prune_stale_queue(now_ms);
         if self.active.is_some() {
             return None;
         }
@@ -360,40 +428,6 @@ impl GrantPromptCoordinator {
         self.active = Some(next.clone());
         Some(next)
     }
-}
-
-pub fn validate_desktop_widgets_payload(raw: &str) -> Result<(), PayloadSizeError> {
-    if raw.len() > MAX_LAYOUT_BYTES {
-        return Err(PayloadSizeError::LayoutTooLarge {
-            bytes: raw.len(),
-            limit: MAX_LAYOUT_BYTES,
-        });
-    }
-    let Ok(Value::Object(root)) = serde_json::from_str::<Value>(raw) else {
-        return Ok(());
-    };
-    let Some(Value::Array(widgets)) = root.get("widgets") else {
-        return Ok(());
-    };
-    for entry in widgets {
-        let Some(obj) = entry.as_object() else { continue };
-        let Some(config) = obj.get("config") else { continue };
-        if let Ok(encoded) = serde_json::to_string(config) {
-            if encoded.len() > MAX_WIDGET_CONFIG_BYTES {
-                let widget_id = obj
-                    .get("id")
-                    .and_then(Value::as_str)
-                    .unwrap_or("unknown")
-                    .to_owned();
-                return Err(PayloadSizeError::ConfigTooLarge {
-                    widget_id,
-                    bytes: encoded.len(),
-                    limit: MAX_WIDGET_CONFIG_BYTES,
-                });
-            }
-        }
-    }
-    Ok(())
 }
 
 pub fn is_desktop_widgets_window(label: &str) -> bool {
@@ -424,28 +458,6 @@ pub fn authorize_read_window(label: &str) -> Result<(), String> {
     Err("This window is not allowed to read plugin desktop widget grants.".to_owned())
 }
 
-pub fn confirm_add_text(locale: &str, name: &str) -> (String, String, String, String) {
-    if locale.starts_with("zh") {
-        (
-            "放到桌面".to_owned(),
-            format!(
-                "插件「{name}」想在桌面画布上放一张组件卡片。\n\n允许后，该插件最多可以放置自己的 8 张卡片（不会挤动已有卡片），以后可在设置的插件详情里撤销。"
-            ),
-            "允许".to_owned(),
-            "拒绝".to_owned(),
-        )
-    } else {
-        (
-            "Place on Desktop".to_owned(),
-            format!(
-                "The plugin \u{201c}{name}\u{201d} wants to place a widget card on your desktop canvas.\n\nIf you allow this, the plugin can place up to 8 of its own cards without moving existing ones. You can revoke this later in Settings > Plugins."
-            ),
-            "Allow".to_owned(),
-            "Deny".to_owned(),
-        )
-    }
-}
-
 pub fn read_desktop_widgets_in(home: &Path) -> Result<Option<String>, String> {
     let _writing = settings_file::lock();
     if !home.join(settings_file::FILE_NAME).exists() {
@@ -463,6 +475,16 @@ pub fn mutate_desktop_widgets_unlocked(
     check_cas: bool,
 ) -> Result<DesktopWidgetsWriteOutcome, String> {
     validate_desktop_widgets_payload(&after).map_err(|error| error.to_string())?;
+    write_desktop_widgets_unlocked(home, switches, before, after, check_cas)
+}
+
+pub fn write_desktop_widgets_unlocked(
+    home: &Path,
+    switches: Option<&Switches>,
+    before: Option<String>,
+    after: String,
+    check_cas: bool,
+) -> Result<DesktopWidgetsWriteOutcome, String> {
     if home.join(settings_file::FILE_NAME).exists() {
         let keys = settings_file::store::current_keys(home)?.ok_or_else(settings_file::unreadable)?;
         let current = keys.get(DESKTOP_WIDGETS_KEY).and_then(Value::as_str).map(str::to_owned);
@@ -523,9 +545,14 @@ pub fn remove_plugin_widgets_unlocked(
     home: &Path,
     switches: Option<&Switches>,
     plugin_id: &str,
+    known_plugins: &BTreeSet<String>,
+    owned_widgets: &BTreeMap<String, BTreeSet<String>>,
 ) -> Result<(usize, DesktopWidgetsWriteOutcome), String> {
     let trimmed = plugin_id.trim();
-    if trimmed.is_empty() || !home.join(settings_file::FILE_NAME).exists() {
+    if trimmed.is_empty()
+        || trimmed == BUILTIN_DESKTOP_WIDGETS_OWNER
+        || !home.join(settings_file::FILE_NAME).exists()
+    {
         return Ok((
             0,
             DesktopWidgetsWriteOutcome {
@@ -570,8 +597,10 @@ pub fn remove_plugin_widgets_unlocked(
             },
         ));
     };
+    let mut all_known = known_plugins.clone();
+    all_known.insert(trimmed.to_owned());
     let before_len = widgets.len();
-    widgets.retain(|entry| !widget_belongs_to_plugin(entry, trimmed));
+    widgets.retain(|entry| owner_plugin_of_widget(entry, &all_known, owned_widgets) != trimmed);
     let removed = before_len.saturating_sub(widgets.len());
     if removed == 0 {
         return Ok((
@@ -586,37 +615,26 @@ pub fn remove_plugin_widgets_unlocked(
     }
     let next_raw = serde_json::to_string(&parsed)
         .map_err(|error| format!("Could not encode desktop widgets settings: {error}"))?;
-    let outcome = mutate_desktop_widgets_unlocked(home, switches, Some(current_raw), next_raw, true)?;
+    let outcome = write_desktop_widgets_unlocked(home, switches, Some(current_raw), next_raw, true)?;
     Ok((removed, outcome))
 }
 
-fn widget_belongs_to_plugin(entry: &Value, plugin_id: &str) -> bool {
-    let Some(obj) = entry.as_object() else {
-        return false;
-    };
-    if let Some(owner) = obj.get("pluginId").and_then(Value::as_str).map(str::trim) {
-        if !owner.is_empty() {
-            return owner == plugin_id;
-        }
-    }
-    let widget_id = obj
-        .get("widgetId")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .or_else(|| obj.get("id").and_then(Value::as_str).map(str::trim));
-    widget_id == Some(plugin_id)
+#[derive(Default)]
+struct LoadedGrants {
+    grants: BTreeMap<String, i64>,
+    denied: BTreeMap<String, i64>,
+    owned_widgets: BTreeMap<String, BTreeSet<String>>,
 }
 
-fn read_file(path: &PathBuf) -> (BTreeMap<String, i64>, BTreeMap<String, i64>) {
+fn read_file(path: &Path) -> LoadedGrants {
     let Ok(raw) = fs::read_to_string(path) else {
-        return (BTreeMap::new(), BTreeMap::new());
+        return LoadedGrants::default();
     };
     let Ok(parsed) = serde_json::from_str::<StoredFile>(&raw) else {
-        return (BTreeMap::new(), BTreeMap::new());
+        return LoadedGrants::default();
     };
     if parsed.version != GRANTS_VERSION {
-        return (BTreeMap::new(), BTreeMap::new());
+        return LoadedGrants::default();
     }
     let grants = parsed
         .grants
@@ -628,7 +646,21 @@ fn read_file(path: &PathBuf) -> (BTreeMap<String, i64>, BTreeMap<String, i64>) {
         .into_iter()
         .filter(|(id, _)| valid_plugin_id(id))
         .collect();
-    (grants, denied)
+    let owned_widgets = parsed
+        .owned_widgets
+        .into_iter()
+        .filter(|(id, _)| valid_plugin_id(id))
+        .map(|(id, set)| {
+            let clean: BTreeSet<String> = set.into_iter().filter(|w| valid_widget_id(w)).collect();
+            (id, clean)
+        })
+        .filter(|(_, set)| !set.is_empty())
+        .collect();
+    LoadedGrants {
+        grants,
+        denied,
+        owned_widgets,
+    }
 }
 
 #[cfg(test)]

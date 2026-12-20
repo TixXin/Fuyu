@@ -282,7 +282,7 @@ test("a command can open a view, be a fallback and carry keywords; at most two f
 test("fuyu.kind and fuyu.desktopWidgets validate allowed values", () => {
   const ok = validateManifest(withApp((app) => {
     app.kind = "desktop-widget";
-    app.desktopWidgets = { defaultSize: "m", resizable: true, supportsFrameless: true, lockChrome: true };
+    app.desktopWidgets = { defaultSize: "m", resizable: true, supportsFrameless: true, lockChrome: true, widgets: ["card-a", "card_b:1"] };
   }));
   assert.equal(ok.ok, true);
   assert.deepEqual(ok.warnings, []);
@@ -290,8 +290,8 @@ test("fuyu.kind and fuyu.desktopWidgets validate allowed values", () => {
     app.kind = "sidebar";
   }), "fuyu.kind:type");
   fails(withApp((app) => {
-    app.desktopWidgets = { defaultSize: "xxl", resizable: "yes", lockChrome: "always" };
-  }), "fuyu.desktopWidgets.defaultSize:type", "fuyu.desktopWidgets.resizable:type", "fuyu.desktopWidgets.lockChrome:type");
+    app.desktopWidgets = { defaultSize: "xxl", resizable: "yes", lockChrome: "always", widgets: ["bad id!"] };
+  }), "fuyu.desktopWidgets.defaultSize:type", "fuyu.desktopWidgets.resizable:type", "fuyu.desktopWidgets.lockChrome:type", "fuyu.desktopWidgets.widgets[0]:type");
 });
 
 test("selection, window and notification permissions are known, and windows:write needs windows:read", () => {

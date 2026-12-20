@@ -83,9 +83,11 @@ test("Issue 3: rapid slider saves are debounced into a single host write and own
   assert.deepEqual(errors, []);
 });
 
-test("Issue 3: CAS conflict from host preserves concurrent plugin card and reconciles UI", async () => {
+test("Issue 3: CAS conflict from host rebases local edits onto concurrent plugin card without losing either side, and surfaces conflict only when retries exhaust", async () => {
   const timers = fakeTimers();
   let local = JSON.stringify(makeSettings(84));
+  let hostRaw = local;
+  let hostVersion = 3;
   const pluginCardRaw = JSON.stringify(
     makeSettings(84, [
       { id: "todos", size: "m", x: 32, y: 32 },
@@ -94,6 +96,7 @@ test("Issue 3: CAS conflict from host preserves concurrent plugin card and recon
   );
   const errors = [];
   let latestUi = null;
+  let alwaysConflict = false;
 
   const sync = createDesktopWidgetsStorageSync({
     sourceId: "win-canvas-1",
@@ -103,10 +106,14 @@ test("Issue 3: CAS conflict from host preserves concurrent plugin card and recon
     writeLocal: (raw) => {
       local = raw;
     },
-    loadHost: async () => ({ raw: local, version: 3, source: null }),
-    saveHost: async (_raw, opts) => {
-      assert.equal(opts.expectedVersion, 3);
-      return { saved: false, conflict: true, raw: pluginCardRaw, version: 4 };
+    loadHost: async () => ({ raw: hostRaw, version: hostVersion, source: null }),
+    saveHost: async (raw, opts) => {
+      if (alwaysConflict || opts.expectedVersion !== hostVersion) {
+        return { saved: false, conflict: true, raw: hostRaw, version: hostVersion };
+      }
+      hostVersion += 1;
+      hostRaw = raw;
+      return { saved: true, conflict: false, raw: hostRaw, version: hostVersion };
     },
     onChange: (settings) => {
       latestUi = settings;
@@ -117,13 +124,21 @@ test("Issue 3: CAS conflict from host preserves concurrent plugin card and recon
   });
 
   await sync.hydrate();
+  hostRaw = pluginCardRaw;
+  hostVersion = 4;
   sync.save(makeSettings(50));
   await sync.flush();
 
-  assert.equal(errors.some((e) => e.kind === "conflict"), true);
+  assert.deepEqual(errors, []);
+  assert.equal(latestUi.opacity, 50);
   assert.equal(latestUi.widgets.length, 2);
   assert.ok(latestUi.widgets.some((w) => w.id === "card" && w.pluginId === "@ann/own-a"));
-  assert.equal(sync.state().knownVersion, 4);
+  assert.equal(sync.state().knownVersion, 5);
+
+  alwaysConflict = true;
+  sync.save(makeSettings(30));
+  await sync.flush();
+  assert.equal(errors.some((e) => e.kind === "conflict"), true);
 });
 
 test("Issue 3: host write failure is logged and rolls UI back to authoritative value", async () => {
@@ -242,4 +257,123 @@ test("Suspicious (e): hydrate seeds host from pre-existing localStorage when set
   assert.equal(hostVersion, 1);
   assert.equal(JSON.parse(hostRaw).widgets.length, 2);
   assert.equal(JSON.parse(hostRaw).opacity, 72);
+});
+
+test("New-1: plugin add() and update(config) echoes during debounce do not overwrite CAS baseline and rebase preserves both plugin card/config and user dragged positions", async () => {
+  const timers = fakeTimers();
+  let hostVersion = 1;
+  let hostRaw = JSON.stringify(
+    makeSettings(84, [
+      { id: "todos", size: "m", x: 32, y: 32 },
+      { id: "note", pluginId: "@ann/own-a", size: "s", x: 384, y: 32, config: { count: 1 } },
+    ]),
+  );
+  let local = hostRaw;
+  let latestUi = null;
+  const errors = [];
+
+  const sync = createDesktopWidgetsStorageSync({
+    sourceId: "win-canvas-1",
+    debounceMs: 120,
+    hasHost: () => true,
+    readLocal: () => local,
+    writeLocal: (raw) => {
+      local = raw;
+    },
+    loadHost: async () => ({ raw: hostRaw, version: hostVersion, source: null }),
+    saveHost: async (raw, opts) => {
+      if (opts.expectedVersion !== hostVersion || opts.before !== hostRaw) {
+        return { saved: false, conflict: true, raw: hostRaw, version: hostVersion };
+      }
+      hostVersion += 1;
+      hostRaw = raw;
+      return { saved: true, conflict: false, raw: hostRaw, version: hostVersion };
+    },
+    onChange: (settings) => {
+      latestUi = settings;
+    },
+    onError: (kind, error) => errors.push({ kind, error }),
+    setTimer: timers.setTimer,
+    clearTimer: timers.clearTimer,
+  });
+
+  await sync.hydrate();
+
+  sync.save(
+    makeSettings(84, [
+      { id: "todos", size: "m", x: 160, y: 96 },
+      { id: "note", pluginId: "@ann/own-a", size: "s", x: 416, y: 64, config: { count: 1 } },
+    ]),
+  );
+
+  hostVersion = 2;
+  hostRaw = JSON.stringify(
+    makeSettings(84, [
+      { id: "todos", size: "m", x: 32, y: 32 },
+      { id: "note", pluginId: "@ann/own-a", size: "s", x: 384, y: 32, config: { count: 9, tag: "live" } },
+      { id: "card2", pluginId: "@ann/own-a", size: "s", x: 640, y: 32, config: { fresh: true } },
+    ]),
+  );
+  sync.onIncoming({ raw: hostRaw, version: hostVersion, source: "host" });
+
+  await sync.flush();
+
+  assert.deepEqual(errors, []);
+  const committed = JSON.parse(hostRaw);
+  assert.equal(committed.widgets.length, 3);
+  const todos = committed.widgets.find((w) => w.id === "todos");
+  const note = committed.widgets.find((w) => w.id === "note");
+  const card2 = committed.widgets.find((w) => w.id === "card2");
+  assert.deepEqual({ x: todos.x, y: todos.y }, { x: 160, y: 96 });
+  assert.deepEqual({ x: note.x, y: note.y }, { x: 416, y: 64 });
+  assert.deepEqual(note.config, { count: 9, tag: "live" });
+  assert.ok(card2);
+  assert.deepEqual(card2.config, { fresh: true });
+  assert.equal(latestUi.widgets.length, 3);
+});
+
+test("New-5: user canvas edits succeed even when external plugin configs already occupy 256 KiB", async () => {
+  const timers = fakeTimers();
+  const pluginCards = Array.from({ length: 18 }, (_, i) => ({
+    id: `ext-${i}`,
+    pluginId: `@third/p${i}`,
+    size: "s",
+    x: 16,
+    y: 16,
+    hidden: true,
+    config: { payload: "p".repeat(15 * 1024) },
+  }));
+  let hostRaw = JSON.stringify(makeSettings(84, [{ id: "todos", size: "m", x: 32, y: 32 }, ...pluginCards]));
+  let hostVersion = 1;
+  let local = hostRaw;
+  const errors = [];
+
+  const sync = createDesktopWidgetsStorageSync({
+    sourceId: "win-canvas-1",
+    debounceMs: 120,
+    hasHost: () => true,
+    readLocal: () => local,
+    writeLocal: (raw) => {
+      local = raw;
+    },
+    loadHost: async () => ({ raw: hostRaw, version: hostVersion, source: null }),
+    saveHost: async (raw) => {
+      hostVersion += 1;
+      hostRaw = raw;
+      return { saved: true, conflict: false, raw: hostRaw, version: hostVersion };
+    },
+    onChange: () => {},
+    onError: (kind, error) => errors.push({ kind, error }),
+    setTimer: timers.setTimer,
+    clearTimer: timers.clearTimer,
+  });
+
+  await sync.hydrate();
+  sync.save(makeSettings(62, [{ id: "todos", size: "m", x: 128, y: 128 }, ...pluginCards]));
+  await sync.flush();
+
+  assert.equal(errors.some((e) => e.kind === "size"), false);
+  assert.equal(hostVersion, 2);
+  assert.equal(JSON.parse(hostRaw).opacity, 62);
+  assert.equal(JSON.parse(hostRaw).widgets[0].x, 128);
 });

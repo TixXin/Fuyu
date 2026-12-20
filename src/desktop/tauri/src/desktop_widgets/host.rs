@@ -1,4 +1,5 @@
 use std::{
+    collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicU64, Ordering},
@@ -114,6 +115,11 @@ fn prompt_coordinator() -> &'static Mutex<GrantPromptCoordinator> {
     PROMPTS.get_or_init(|| Mutex::new(GrantPromptCoordinator::new()))
 }
 
+fn ownership_snapshot() -> (BTreeSet<String>, BTreeMap<String, BTreeSet<String>>) {
+    let store = grants_store().lock().unwrap_or_else(PoisonError::into_inner);
+    (store.known_plugin_ids(), store.owned_widgets().clone())
+}
+
 fn is_bootstrapping(app: Option<&AppHandle>, raw: Option<&String>) -> bool {
     if raw.is_some() || crate::settings_file::is_window_synced() {
         return false;
@@ -168,7 +174,7 @@ fn dispatch_grant_prompt(app: &AppHandle, prompt: PendingPrompt) {
                 "pluginId": prompt.plugin_id,
                 "requestId": prompt.request_id,
                 "granted": false,
-                "reason": "background",
+                "reason": "not-foreground",
             }),
         );
         if let Some(next_prompt) = next {
@@ -177,7 +183,8 @@ fn dispatch_grant_prompt(app: &AppHandle, prompt: PendingPrompt) {
         return;
     };
     let locale = fuyu_kernel::plugin_kernel::main_host::current_locale();
-    let (title, body, allow, deny) = grants::confirm_add_text(&locale, &prompt.plugin_name);
+    let (title, body, allow, deny) =
+        grants::confirm_add_text(&locale, &prompt.plugin_id, prompt.plugin_name.as_deref());
     let app_for_cb = app.clone();
     let plugin_id = prompt.plugin_id.clone();
     let request_id = prompt.request_id;
@@ -194,14 +201,14 @@ fn dispatch_grant_prompt(app: &AppHandle, prompt: PendingPrompt) {
 
 fn finish_grant_prompt(app: &AppHandle, plugin_id: &str, request_id: u64, accepted: bool) {
     let now = unix_millis();
-    let (next_prompt, updated_grants) = {
+    let (effective_granted, next_prompt, updated_grants) = {
         let mut coord = prompt_coordinator().lock().unwrap_or_else(PoisonError::into_inner);
         let mut store = grants_store().lock().unwrap_or_else(PoisonError::into_inner);
         match coord.finish(&mut store, plugin_id, request_id, accepted, now) {
-            Ok(next) => (next, accepted.then(|| store.list())),
+            Ok((effective, next)) => (effective, next, effective.then(|| store.list())),
             Err(error) => {
                 eprintln!("[desktop-widgets] could not persist grant decision for {plugin_id}: {error}");
-                (None, None)
+                (false, None, None)
             }
         }
     };
@@ -213,7 +220,7 @@ fn finish_grant_prompt(app: &AppHandle, plugin_id: &str, request_id: u64, accept
         json!({
             "pluginId": plugin_id,
             "requestId": request_id,
-            "granted": accepted,
+            "granted": effective_granted,
         }),
     );
     if let Some(next) = next_prompt {
@@ -316,6 +323,7 @@ struct CommitRequest {
     check_cas: bool,
     source: Option<String>,
     notify_settings_client: bool,
+    from_plugin: bool,
 }
 
 fn commit_desktop_widgets(
@@ -330,8 +338,16 @@ fn commit_desktop_widgets(
         check_cas,
         source,
         notify_settings_client,
+        from_plugin,
     } = request;
-    grants::validate_desktop_widgets_payload(&after).map_err(|error| error.to_string())?;
+    let (known_plugins, owned_widgets) = ownership_snapshot();
+    if from_plugin {
+        grants::validate_plugin_widgets_payload(&after, &known_plugins, &owned_widgets)
+            .map_err(|error| error.to_string())?;
+    } else {
+        grants::validate_user_widgets_payload(&after, &known_plugins, &owned_widgets)
+            .map_err(|error| error.to_string())?;
+    }
     let writing = settings_file::lock();
     let current_before = if home.join(settings_file::FILE_NAME).exists() {
         settings_file::store::current_keys(home)?
@@ -355,7 +371,7 @@ fn commit_desktop_widgets(
         current,
         previous,
         written,
-    } = grants::mutate_desktop_widgets_unlocked(home, switches.as_ref(), before, after, check_cas)?;
+    } = grants::write_desktop_widgets_unlocked(home, switches.as_ref(), before, after, check_cas)?;
     if conflict {
         return Ok(HostDesktopWidgetsMutateResult {
             conflict: true,
@@ -385,10 +401,22 @@ fn commit_desktop_widgets(
     })
 }
 
-fn remove_plugin_widgets(home: &Path, app: Option<&AppHandle>, plugin_id: &str) -> Result<usize, String> {
+fn remove_plugin_widgets(
+    home: &Path,
+    app: Option<&AppHandle>,
+    plugin_id: &str,
+    known_plugins: &BTreeSet<String>,
+    owned_widgets: &BTreeMap<String, BTreeSet<String>>,
+) -> Result<usize, String> {
     let writing = settings_file::lock();
     let switches = settings_file::switches_for_settings();
-    let (removed, outcome) = grants::remove_plugin_widgets_unlocked(home, switches.as_ref(), plugin_id)?;
+    let (removed, outcome) = grants::remove_plugin_widgets_unlocked(
+        home,
+        switches.as_ref(),
+        plugin_id,
+        known_plugins,
+        owned_widgets,
+    )?;
     let Some(text) = outcome.written else {
         return Ok(removed);
     };
@@ -439,7 +467,8 @@ fn host_state() -> Result<HostDesktopWidgetsState, ServeError> {
 
 #[host_service("desktopWidgets.mutate")]
 fn host_mutate(before: Option<String>, after: String) -> Result<HostDesktopWidgetsMutateResult, ServeError> {
-    if let Err(error) = grants::validate_desktop_widgets_payload(&after) {
+    let (known_plugins, owned_widgets) = ownership_snapshot();
+    if let Err(error) = grants::validate_plugin_widgets_payload(&after, &known_plugins, &owned_widgets) {
         return Err(ServeError::new("too-large", error.to_string()));
     }
     let app = APP.get();
@@ -460,9 +489,23 @@ fn host_mutate(before: Option<String>, after: String) -> Result<HostDesktopWidge
             check_cas: true,
             source: Some("host".to_owned()),
             notify_settings_client: true,
+            from_plugin: true,
         },
     )
     .map_err(|message| ServeError::new("failed", message))
+}
+
+#[host_service("desktopWidgets.syncOwnedWidgets")]
+fn host_sync_owned_widgets(owned_widgets: BTreeMap<String, Vec<String>>) -> Result<bool, ServeError> {
+    let mapped: BTreeMap<String, BTreeSet<String>> = owned_widgets
+        .into_iter()
+        .map(|(plugin_id, list)| (plugin_id, list.into_iter().collect()))
+        .collect();
+    grants_store()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .sync_owned_widgets(mapped)
+        .map_err(|message| ServeError::new("failed", message))
 }
 
 #[host_service("desktopWidgets.grantStatus")]
@@ -487,18 +530,19 @@ fn host_ensure_add_grant(
     prompt: Option<bool>,
 ) -> Result<HostDesktopWidgetGrantStatus, ServeError> {
     let plugin_id = require_plugin_id(&plugin_id)?;
-    let display = plugin_name
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .unwrap_or(plugin_id)
-        .to_owned();
     let allow_prompt = prompt.unwrap_or(false) && APP.get().is_some();
     let now = unix_millis();
     let outcome = {
         let store = grants_store().lock().unwrap_or_else(PoisonError::into_inner);
         let mut coord = prompt_coordinator().lock().unwrap_or_else(PoisonError::into_inner);
-        coord.begin(&store, plugin_id, display, allow_prompt, now, grants::DENY_COOLDOWN_MS)
+        coord.begin(
+            &store,
+            plugin_id,
+            plugin_name,
+            allow_prompt,
+            now,
+            grants::DENY_COOLDOWN_MS,
+        )
     };
     match outcome {
         BeginPromptOutcome::AlreadyGranted => Ok(HostDesktopWidgetGrantStatus {
@@ -537,7 +581,7 @@ fn host_ensure_add_grant(
                     .cancel(&pending.plugin_id, pending.request_id, unix_millis());
                 return Ok(HostDesktopWidgetGrantStatus {
                     granted: false,
-                    status: Some("denied".to_owned()),
+                    status: Some("not-foreground".to_owned()),
                     request_id: None,
                     retry_after_ms: None,
                 });
@@ -552,7 +596,7 @@ fn host_ensure_add_grant(
                 }
                 return Ok(HostDesktopWidgetGrantStatus {
                     granted: false,
-                    status: Some("background".to_owned()),
+                    status: Some("not-foreground".to_owned()),
                     request_id: None,
                     retry_after_ms: None,
                 });
@@ -582,10 +626,12 @@ fn host_clear_grant(plugin_id: String) -> Result<HostDesktopWidgetGrantClear, Se
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .clear_plugin(trimmed, unix_millis());
-    let (cleared, all) = {
+    let (known_before, owned_before, cleared, all) = {
         let mut store = grants_store().lock().unwrap_or_else(PoisonError::into_inner);
+        let known = store.known_plugin_ids();
+        let owned = store.owned_widgets().clone();
         let cleared = store.clear(trimmed).map_err(|error| ServeError::new("failed", error))?;
-        (cleared, store.list())
+        (known, owned, cleared, store.list())
     };
     let app = APP.get();
     if cleared {
@@ -597,7 +643,7 @@ fn host_clear_grant(plugin_id: String) -> Result<HostDesktopWidgetGrantClear, Se
         dispatch_grant_prompt(app, prompt);
     }
     let removed_widgets = match resolve_home(app) {
-        Ok(home) => match remove_plugin_widgets(&home, app, trimmed) {
+        Ok(home) => match remove_plugin_widgets(&home, app, trimmed, &known_before, &owned_before) {
             Ok(count) => count,
             Err(error) => {
                 eprintln!("[desktop-widgets] could not remove widgets for uninstalled plugin {trimmed}: {error}");
@@ -660,6 +706,7 @@ pub async fn save_desktop_widgets_settings(
                 check_cas,
                 source,
                 notify_settings_client: false,
+                from_plugin: false,
             },
         )?;
         Ok(DesktopWidgetsSaveResult {
@@ -690,6 +737,12 @@ pub fn set_plugin_desktop_widget_grant(
     granted: bool,
 ) -> Result<Option<PluginDesktopWidgetGrant>, String> {
     grants::authorize_grant_window(window.label(), granted)?;
+    if !granted {
+        let _ = prompt_coordinator()
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear_plugin(plugin_id.trim(), unix_millis());
+    }
     let (updated, all) = {
         let mut store = grants_store().lock().unwrap_or_else(PoisonError::into_inner);
         let updated = store.set(&plugin_id, granted, unix_millis())?;
@@ -706,13 +759,17 @@ pub fn revoke_plugin_desktop_widget_grants(
     plugin_id: String,
 ) -> Result<bool, String> {
     grants::authorize_grant_window(window.label(), false)?;
-    let (cleared, all) = {
+    let _ = prompt_coordinator()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clear_plugin(plugin_id.trim(), unix_millis());
+    let (revoked, all) = {
         let mut store = grants_store().lock().unwrap_or_else(PoisonError::into_inner);
-        let cleared = store.clear(&plugin_id)?;
-        (cleared, store.list())
+        let revoked = store.revoke(&plugin_id, unix_millis())?;
+        (revoked, store.list())
     };
-    if cleared {
+    if revoked {
         emit_grants_changed(&app, &all);
     }
-    Ok(cleared)
+    Ok(revoked)
 }

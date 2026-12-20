@@ -13,6 +13,7 @@ import {
   SECOND_DISPLAY,
   createMockDesktopRust,
   pluginManifest,
+  until,
   writeJson,
 } from "./desktop-widgets-service-harness.mjs";
 
@@ -245,7 +246,7 @@ test("Issue 1: concurrent add() from same plugin rejects immediately with pendin
   const call = (method, params = {}) => host.ctx.clients.call("@ann/own-a", method, params, "desktop");
 
   const firstAdd = call("add", { widgetId: "card", size: "s" });
-  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.ok(await until(() => promptCalls === 1 && lastRequestId !== null));
 
   await assert.rejects(
     () => call("add", { widgetId: "card", size: "s" }),
@@ -285,6 +286,7 @@ test("Suspicious (e): add() waits for startup settings bootstrap instead of over
   let bootstrapping = true;
   const handlers = new Map();
   let mutateCalls = 0;
+  let stateReads = 0;
 
   const rpc = {
     handle(method, fn) {
@@ -293,6 +295,7 @@ test("Suspicious (e): add() waits for startup settings bootstrap instead of over
     },
     async call(method, params = {}) {
       if (method === "desktopWidgets.state") {
+        stateReads += 1;
         return {
           supported: true,
           open: false,
@@ -332,9 +335,10 @@ test("Suspicious (e): add() waits for startup settings bootstrap instead of over
   await host.settle();
 
   const call = (method, params = {}) => host.ctx.clients.call("@ann/own-a", method, params, "desktop");
+  const initialReads = stateReads;
   const addPromise = call("add", { widgetId: "card", size: "s" });
 
-  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.ok(await until(() => stateReads > initialReads));
   raw = JSON.stringify({
     enabled: true,
     monitorKey: RETINA_DISPLAY.monitorKey,

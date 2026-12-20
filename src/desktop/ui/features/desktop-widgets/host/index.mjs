@@ -3,9 +3,7 @@ import { parseDesktopWidgetsSettings } from "../model.ts";
 import {
   BUILTIN_DESKTOP_WIDGETS_OWNER,
   MAX_WIDGETS_PER_PLUGIN,
-  diffDesktopWidgetInstances,
   isWidgetOwnedByCaller,
-  listPublicInstances,
   logicError,
   ownerPluginOfItem,
   planAddWidget,
@@ -14,9 +12,16 @@ import {
   toPublicDisplays,
   validateAddParams,
 } from "../serviceLogic.ts";
-import { buildEntryInfo, buildOwnedWidgetsMap } from "./ownedWidgets.mjs";
+import {
+  formatInstanceForCaller,
+  maskDisplayIdWithSalt,
+  resolveDisplaySalt,
+} from "./displayIds.mjs";
+import { buildEntryInfo } from "./ownedWidgets.mjs";
+import { BOOTSTRAP_POLL_MS, createDesktopWidgetsStateSync } from "./stateSync.mjs";
 
 export const name = "desktop-widgets";
+export const inject = { clients: { required: false } };
 
 const SOURCE = Symbol.for("fuyu.plugin-source");
 const TIER = Symbol.for("fuyu.plugin-tier");
@@ -24,126 +29,57 @@ const STORAGE_KEY = "fuyu-desktop-widgets";
 const GRANT_DECISION_EVENT = "desktopWidgets.grantDecision";
 const MAX_CAS_RETRIES = 4;
 const GRANT_WAIT_TIMEOUT_MS = 60_000;
-const BOOTSTRAP_WAIT_TIMEOUT_MS = 2_000;
-const BOOTSTRAP_POLL_MS = 40;
 
-function loaderEntries(ctx) {
+function readLoaderEntries(ctx) {
   return ctx?.loader && typeof ctx.loader.entries === "function" ? [...ctx.loader.entries()] : [];
-}
-
-function entryInfo(entry, callerWindow = null, locale = "zh-CN") {
-  return buildEntryInfo(entry, {
-    sourceSymbol: SOURCE,
-    tierSymbol: TIER,
-    builtinOwner: BUILTIN_DESKTOP_WIDGETS_OWNER,
-    callerWindow,
-    locale,
-  });
-}
-
-function requirePluginCaller(ctx, caller) {
-  const pluginId = typeof caller?.plugin === "string" && caller.plugin ? caller.plugin : null;
-  if (!pluginId) {
-    throw logicError("forbidden", "fuyu.desktop-widgets/v1 requires a plugin caller");
-  }
-  const entry = loaderEntries(ctx).find((item) => item?.options?.id === pluginId) ?? null;
-  const locale = typeof ctx?.locale?.current === "function" ? ctx.locale.current() : "zh-CN";
-  return { ...entryInfo(entry, caller?.window ?? null, locale), pluginId };
-}
-
-function statusHasSystemRead(ctx, caller) {
-  const pluginId = typeof caller?.plugin === "string" && caller.plugin ? caller.plugin : null;
-  if (!pluginId) return Boolean(caller?.window);
-  const entry = loaderEntries(ctx).find((item) => item?.options?.id === pluginId) ?? null;
-  return entryInfo(entry, caller?.window ?? null).hasSystemRead;
 }
 
 export function apply(ctx) {
   const logger = ctx.logger("desktop-widgets");
-  let initialized = false;
-  let lastRaw = null;
-  let lastInstances = [];
+  const displaySalt = resolveDisplaySalt(ctx?.dataDir);
+  const maskDisplayId = (rawDisplayId) => maskDisplayIdWithSalt(rawDisplayId, displaySalt);
   const pendingGrants = new Map();
-  const bootstrapWaiters = new Set();
-
-  const callRust = (method, params) => ctx.rust.call(`desktopWidgets.${method}`, params);
-
   let provider = null;
 
-  const recipientsForOwner = (ownerPlugin) => {
-    const targets = new Set();
-    for (const entry of loaderEntries(ctx)) {
-      const info = entryInfo(entry);
-      if (!info.pluginId || !info.active) continue;
-      if (info.pluginId === ownerPlugin || info.hasLayoutPermission) {
-        targets.add(info.pluginId);
-      }
-    }
-    return targets;
-  };
+  const callRust = (method, params) => ctx.rust.call(`desktopWidgets.${method}`, params);
+  const loaderEntries = () => readLoaderEntries(ctx);
 
-  const observeState = (state, emitEvents = true) => {
-    const raw = typeof state?.raw === "string" ? state.raw : null;
-    const displays = Array.isArray(state?.displays) ? state.displays : [];
-    const entries = loaderEntries(ctx);
-    const pluginIds = entries
-      .map((entry) => entry?.options?.id)
-      .filter((id) => typeof id === "string" && id.length > 0);
-    const ownedMap = buildOwnedWidgetsMap(entries, SOURCE);
-    const nextInstances = listPublicInstances(raw, displays, pluginIds, ownedMap);
-    if (!initialized) {
-      initialized = true;
-      lastRaw = raw;
-      lastInstances = nextInstances;
-      return { raw, displays, pluginIds, ownedMap, instances: nextInstances };
-    }
-    if (raw === lastRaw) {
-      return { raw, displays, pluginIds, ownedMap, instances: lastInstances };
-    }
-    const events = emitEvents ? diffDesktopWidgetInstances(lastInstances, nextInstances) : [];
-    lastRaw = raw;
-    lastInstances = nextInstances;
-    if (provider && events.length > 0) {
-      for (const ev of events) {
-        for (const targetPlugin of recipientsForOwner(ev.ownerPlugin)) {
-          provider.emitOwn(ev.type, ev.payload, targetPlugin);
-        }
-      }
-    }
-    return { raw, displays, pluginIds, ownedMap, instances: nextInstances };
-  };
-
-  const readState = async (emitEvents = true) => {
-    const state = await callRust("state", null);
-    const observed = observeState(state, emitEvents);
-    return { state, ...observed };
-  };
-
-  const waitForBootstrapStep = (ms) =>
-    new Promise((resolve) => {
-      const done = () => {
-        clearTimeout(timer);
-        bootstrapWaiters.delete(done);
-        resolve();
-      };
-      const timer = setTimeout(done, ms);
-      timer.unref?.();
-      bootstrapWaiters.add(done);
+  let stateSync = null;
+  const entryInfo = (entry, callerWindow = null, locale = "zh-CN") =>
+    buildEntryInfo(entry, {
+      sourceSymbol: SOURCE,
+      tierSymbol: TIER,
+      builtinOwner: BUILTIN_DESKTOP_WIDGETS_OWNER,
+      callerWindow,
+      locale,
+      runtimeOwnedMap: stateSync ? stateSync.mergedRuntimeOwnedMap() : null,
     });
 
-  const wakeBootstrapWaiters = () => {
-    for (const done of [...bootstrapWaiters]) done();
+  stateSync = createDesktopWidgetsStateSync({
+    ctx,
+    sourceSymbol: SOURCE,
+    callRust,
+    loaderEntries,
+    entryInfo,
+    maskDisplayId,
+    getProvider: () => provider,
+  });
+
+  const requirePluginCaller = (caller) => {
+    const pluginId = typeof caller?.plugin === "string" && caller.plugin ? caller.plugin : null;
+    if (!pluginId) {
+      throw logicError("forbidden", "fuyu.desktop-widgets/v1 requires a plugin caller");
+    }
+    const entry = loaderEntries().find((item) => item?.options?.id === pluginId) ?? null;
+    const locale = typeof ctx?.locale?.current === "function" ? ctx.locale.current() : "zh-CN";
+    return { ...entryInfo(entry, caller?.window ?? null, locale), pluginId };
   };
 
-  const readBootstrappedState = async () => {
-    const deadline = Date.now() + BOOTSTRAP_WAIT_TIMEOUT_MS;
-    while (true) {
-      const current = await readState(true);
-      if (current.raw !== null || current.state?.bootstrapping !== true) return current;
-      const remaining = deadline - Date.now();
-      if (remaining <= 0) return current;
-      await waitForBootstrapStep(Math.min(BOOTSTRAP_POLL_MS, remaining));
-    }
+  const statusHasSystemRead = (caller) => {
+    const pluginId = typeof caller?.plugin === "string" && caller.plugin ? caller.plugin : null;
+    if (!pluginId) return Boolean(caller?.window);
+    const entry = loaderEntries().find((item) => item?.options?.id === pluginId) ?? null;
+    return entryInfo(entry, caller?.window ?? null).hasSystemRead;
   };
 
   const ensureAddGrant = async (info) => {
@@ -151,11 +87,7 @@ export function apply(ctx) {
       throw logicError("pending-confirmation", "waiting for user confirmation to place desktop widgets");
     }
     let waiter = null;
-    pendingGrants.set(info.pluginId, {
-      requestId: null,
-      settle: null,
-      timer: null,
-    });
+    pendingGrants.set(info.pluginId, { requestId: null, settle: null, timer: null });
     try {
       let grant;
       try {
@@ -170,19 +102,22 @@ export function apply(ctx) {
         }
         throw error;
       }
-      if (grant?.granted === true) return true;
+      if (grant?.granted === true) return "granted";
       if (grant?.status === "pending") {
         throw logicError("pending-confirmation", "waiting for user confirmation to place desktop widgets");
       }
+      if (grant?.status === "not-foreground" || grant?.status === "background") {
+        return "not-foreground";
+      }
       if (grant?.status === "prompting" && typeof grant.requestId === "number") {
         return await new Promise((resolve) => {
-          const timer = setTimeout(() => resolve(false), GRANT_WAIT_TIMEOUT_MS);
+          const timer = setTimeout(() => resolve("denied"), GRANT_WAIT_TIMEOUT_MS);
           timer.unref?.();
           waiter = { requestId: grant.requestId, settle: resolve, timer };
           pendingGrants.set(info.pluginId, waiter);
         });
       }
-      return false;
+      return "denied";
     } finally {
       if (waiter?.timer) clearTimeout(waiter.timer);
       const current = pendingGrants.get(info.pluginId);
@@ -190,10 +125,12 @@ export function apply(ctx) {
     }
   };
 
+  stateSync.registerSyncSlotOwners();
+
   provider = ctx.services.provide(fuyuDesktopWidgetsV1, {
     status: async (_params, caller) => {
-      const hasSystemRead = statusHasSystemRead(ctx, caller);
-      const { state, raw, displays } = await readState(true);
+      const hasSystemRead = statusHasSystemRead(caller);
+      const { state, raw, displays } = await stateSync.readState(true);
       const settings = parseDesktopWidgetsSettings(raw);
       const supported = state?.supported !== false;
       const enabled = supported && state?.builtinEnabled !== false && settings.enabled;
@@ -207,16 +144,18 @@ export function apply(ctx) {
     },
 
     list: async (_params, caller) => {
-      const info = requirePluginCaller(ctx, caller);
-      const { instances } = await readState(true);
+      const info = requirePluginCaller(caller);
+      const { instances } = await stateSync.readState(true);
       const visible = info.hasLayoutPermission
         ? instances
         : instances.filter((item) => item.ownerPlugin === info.pluginId);
-      return { instances: visible };
+      return {
+        instances: visible.map((item) => formatInstanceForCaller(item, info.hasSystemRead, maskDisplayId)),
+      };
     },
 
     add: async (params, caller) => {
-      const info = requirePluginCaller(ctx, caller);
+      const info = requirePluginCaller(caller);
       const validated = validateAddParams(params);
       if (
         !validated.validWidgetFormat ||
@@ -230,7 +169,7 @@ export function apply(ctx) {
         return { placed: false, reason: "unknown-widget" };
       }
 
-      const initial = await readBootstrappedState();
+      const initial = await stateSync.readBootstrappedState();
       const initialSettings = initial.raw ? parseDesktopWidgetsSettings(initial.raw) : null;
       const ownInitialCount = initialSettings
         ? initialSettings.widgets.filter(
@@ -241,13 +180,13 @@ export function apply(ctx) {
         return { placed: false, reason: "limit" };
       }
 
-      const granted = await ensureAddGrant(info);
-      if (!granted) {
-        return { placed: false, reason: "denied" };
+      const grantDecision = await ensureAddGrant(info);
+      if (grantDecision !== "granted") {
+        return { placed: false, reason: grantDecision };
       }
 
       for (let attempt = 0; attempt < MAX_CAS_RETRIES; attempt += 1) {
-        const current = await readBootstrappedState();
+        const current = await stateSync.readBootstrappedState();
         const plan = planAddWidget({
           raw: current.raw,
           callerPlugin: info.pluginId,
@@ -256,6 +195,7 @@ export function apply(ctx) {
           displays: current.displays,
           knownPluginIds: current.pluginIds,
           ownedWidgetsByPlugin: current.ownedMap,
+          maskDisplayId,
         });
         if (!plan.ok) return { placed: false, reason: plan.reason };
         let committed;
@@ -263,23 +203,24 @@ export function apply(ctx) {
           committed = await callRust("mutate", { before: current.raw, after: plan.afterRaw });
         } catch (error) {
           if (error?.code === "not-ready") {
-            await waitForBootstrapStep(BOOTSTRAP_POLL_MS);
+            await stateSync.waitForBootstrapStep(BOOTSTRAP_POLL_MS);
             continue;
           }
           throw error;
         }
         if (!committed?.conflict) {
-          observeState({ ...current.state, raw: committed?.current ?? plan.afterRaw }, true);
-          return { placed: true, instanceId: plan.instance.instanceId, instance: plan.instance };
+          stateSync.observeState({ ...current.state, raw: committed?.current ?? plan.afterRaw }, true);
+          const formatted = formatInstanceForCaller(plan.instance, info.hasSystemRead, maskDisplayId);
+          return { placed: true, instanceId: formatted.instanceId, instance: formatted };
         }
       }
       throw logicError("failed", "could not save desktop widgets layout due to concurrent modifications");
     },
 
     update: async (params, caller) => {
-      const info = requirePluginCaller(ctx, caller);
+      const info = requirePluginCaller(caller);
       for (let attempt = 0; attempt < MAX_CAS_RETRIES; attempt += 1) {
-        const current = await readState(true);
+        const current = await stateSync.readState(true);
         const plan = planUpdateWidget({
           raw: current.raw,
           callerPlugin: info.pluginId,
@@ -288,21 +229,25 @@ export function apply(ctx) {
           displays: current.displays,
           knownPluginIds: current.pluginIds,
           ownedWidgetsByPlugin: current.ownedMap,
+          maskDisplayId,
         });
         if (!plan.ok) return { updated: false, reason: plan.reason };
         const committed = await callRust("mutate", { before: current.raw, after: plan.afterRaw });
         if (!committed?.conflict) {
-          observeState({ ...current.state, raw: committed?.current ?? plan.afterRaw }, true);
-          return { updated: true, instance: plan.instance };
+          stateSync.observeState({ ...current.state, raw: committed?.current ?? plan.afterRaw }, true);
+          return {
+            updated: true,
+            instance: formatInstanceForCaller(plan.instance, info.hasSystemRead, maskDisplayId),
+          };
         }
       }
       throw logicError("failed", "could not save desktop widgets layout due to concurrent modifications");
     },
 
     remove: async (params, caller) => {
-      const info = requirePluginCaller(ctx, caller);
+      const info = requirePluginCaller(caller);
       for (let attempt = 0; attempt < MAX_CAS_RETRIES; attempt += 1) {
-        const current = await readState(true);
+        const current = await stateSync.readState(true);
         const plan = planRemoveWidget({
           raw: current.raw,
           callerPlugin: info.pluginId,
@@ -314,7 +259,7 @@ export function apply(ctx) {
         if (!plan.ok) return { removed: false };
         const committed = await callRust("mutate", { before: current.raw, after: plan.afterRaw });
         if (!committed?.conflict) {
-          observeState({ ...current.state, raw: committed?.current ?? plan.afterRaw }, true);
+          stateSync.observeState({ ...current.state, raw: committed?.current ?? plan.afterRaw }, true);
           return { removed: true };
         }
       }
@@ -323,13 +268,17 @@ export function apply(ctx) {
   });
 
   if (typeof ctx?.rust?.call === "function") {
-    void readState(false).catch((error) => logger.warn(`could not initialize desktop widgets state: ${error?.message ?? error}`));
+    void stateSync
+      .readState(false)
+      .catch((error) => logger.warn(`could not initialize desktop widgets state: ${error?.message ?? error}`));
   }
   if (typeof ctx?.rust?.on === "function") {
     const offSettings = ctx.rust.on("settings.changed", (payload) => {
       if (Array.isArray(payload?.keys) && payload.keys.includes(STORAGE_KEY)) {
-        wakeBootstrapWaiters();
-        void readState(true).catch((error) => logger.warn(`could not refresh desktop widgets state: ${error?.message ?? error}`));
+        stateSync.wakeBootstrapWaiters();
+        void stateSync
+          .readState(true)
+          .catch((error) => logger.warn(`could not refresh desktop widgets state: ${error?.message ?? error}`));
       }
     });
     const offGrant = ctx.rust.on(GRANT_DECISION_EVENT, (payload) => {
@@ -337,7 +286,13 @@ export function apply(ctx) {
       const waiter = pendingGrants.get(pluginId);
       if (!waiter || typeof waiter.settle !== "function") return;
       if (typeof payload?.requestId === "number" && waiter.requestId !== null && payload.requestId !== waiter.requestId) return;
-      waiter.settle(payload?.granted === true);
+      const decision =
+        payload?.granted === true
+          ? "granted"
+          : payload?.reason === "not-foreground" || payload?.reason === "background"
+            ? "not-foreground"
+            : "denied";
+      waiter.settle(decision);
     });
     if (typeof ctx.effect === "function") {
       ctx.effect(
@@ -346,10 +301,10 @@ export function apply(ctx) {
           offGrant();
           for (const waiter of pendingGrants.values()) {
             if (waiter.timer) clearTimeout(waiter.timer);
-            waiter.settle?.(false);
+            waiter.settle?.("denied");
           }
           pendingGrants.clear();
-          wakeBootstrapWaiters();
+          stateSync.wakeBootstrapWaiters();
         },
         "desktop-widgets.settings.sync",
       );

@@ -23,6 +23,7 @@ import {
   MAX_WIDGETS_PER_PLUGIN,
   assertConfigSize,
   assertLayoutSize,
+  assertPluginConfigBudgets,
   desiredOriginForAnchor,
   fitsDesktopCanvas,
   isPlainObject,
@@ -45,6 +46,7 @@ export {
   BUILTIN_DESKTOP_WIDGETS_OWNER,
   BUILTIN_WIDGET_IDS,
   MAX_WIDGETS_PER_PLUGIN,
+  assertPluginConfigBudgets,
   diffDesktopWidgetInstances,
   isWidgetOwnedByCaller,
   listPublicInstances,
@@ -193,6 +195,7 @@ export function planAddWidget(input: {
   displays: readonly HostDisplayRecord[];
   knownPluginIds: readonly string[];
   ownedWidgetsByPlugin?: ReadonlyMap<string, ReadonlySet<string>>;
+  maskDisplayId?: (rawDisplayId: string) => string;
 }):
   | { ok: true; afterRaw: string; instance: PublicDesktopWidgetInstance }
   | { ok: false; reason: "limit" | "no-space" } {
@@ -205,7 +208,7 @@ export function planAddWidget(input: {
   ).length;
   if (ownCount >= MAX_WIDGETS_PER_PLUGIN) return { ok: false, reason: "limit" };
 
-  const target = resolveRequestedDisplay(input.validated.display, base.monitorKey, input.displays);
+  const target = resolveRequestedDisplay(input.validated.display, base.monitorKey, input.displays, input.maskDisplayId);
   const size = input.validated.size ?? input.defaultSize ?? starterDesktopWidgetSizeFor(input.validated.widgetId);
   const dims = desktopWidgetDimensions(size, input.validated.dimensions);
   const origin = input.validated.position ?? desiredOriginForAnchor(input.validated.anchor, dims.width, dims.height, target.canvasWidth, target.canvasHeight);
@@ -230,9 +233,11 @@ export function planAddWidget(input: {
     ...base,
     widgets: [...base.widgets, item],
   };
+  assertPluginConfigBudgets(nextSettings, input.knownPluginIds, input.ownedWidgetsByPlugin);
   const afterRaw = serializeDesktopWidgetsSettings(nextSettings);
   assertLayoutSize(afterRaw);
   const saved = parseDesktopWidgetsSettings(afterRaw);
+  assertPluginConfigBudgets(saved, input.knownPluginIds, input.ownedWidgetsByPlugin);
   const savedItem = saved.widgets.find((entry) => entry.id === id) ?? item;
   return {
     ok: true,
@@ -249,6 +254,7 @@ export function planUpdateWidget(input: {
   displays: readonly HostDisplayRecord[];
   knownPluginIds: readonly string[];
   ownedWidgetsByPlugin?: ReadonlyMap<string, ReadonlySet<string>>;
+  maskDisplayId?: (rawDisplayId: string) => string;
 }):
   | { ok: true; afterRaw: string; instance: PublicDesktopWidgetInstance }
   | { ok: false; reason: "not-found" | "locked" | "no-space" } {
@@ -289,7 +295,7 @@ export function planUpdateWidget(input: {
 
   if (wantsGeometry) {
     const targetDisplay = display !== undefined
-      ? resolveRequestedDisplay(display, settings.monitorKey, input.displays)
+      ? resolveRequestedDisplay(display, settings.monitorKey, input.displays, input.maskDisplayId)
       : resolveDisplayByMonitorKey(nextItem.monitorKey, settings.monitorKey, input.displays);
     const curDims = desktopWidgetDimensions(nextItem.size, nextItem);
     const rawW = bounds && bounds.width !== undefined ? bounds.width : curDims.width;
@@ -326,9 +332,11 @@ export function planUpdateWidget(input: {
     ...settings,
     widgets: settings.widgets.map((entry) => (entry.id === instanceId ? nextItem : entry)),
   };
+  assertPluginConfigBudgets(nextSettings, input.knownPluginIds, input.ownedWidgetsByPlugin);
   const afterRaw = serializeDesktopWidgetsSettings(nextSettings);
   assertLayoutSize(afterRaw);
   const saved = parseDesktopWidgetsSettings(afterRaw);
+  assertPluginConfigBudgets(saved, input.knownPluginIds, input.ownedWidgetsByPlugin);
   const savedItem = saved.widgets.find((entry) => entry.id === instanceId) ?? nextItem;
   return {
     ok: true,

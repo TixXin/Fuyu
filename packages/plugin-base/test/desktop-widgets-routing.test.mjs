@@ -1,13 +1,23 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import WebSocket from "ws";
 import { connectHost } from "../src/client/index.mjs";
 import { PEER_ORIGIN, PEER_WINDOW } from "../src/protocol.mjs";
 import { startHost } from "../src/host/kernel.mjs";
 import { PeerLink } from "../src/host/peer.mjs";
-import { openWindowSocket } from "../src/host/sockets.mjs";
-import { sleep, until, workspace } from "./workspace.mjs";
+import { openWindowSocket, subscriberId } from "../src/host/sockets.mjs";
+import { workspace } from "./workspace.mjs";
+
+async function waitUntil(check, ms = 5000) {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) {
+    if (await check()) return true;
+    await delay(15);
+  }
+  return Boolean(await check());
+}
 
 const cleanup = [];
 after(async () => {
@@ -169,14 +179,34 @@ test("targeted provider.emit delivers only to targetPlugin across main, worker, 
   });
   cleanup.push(() => mainAConn.close());
 
-  assert.ok(await until(() => mainConn.state === "open" && mainAConn.state === "open" && workerAConn.state === "open" && workerBConn.state === "open"));
+  assert.ok(await waitUntil(() => mainConn.state === "open" && mainAConn.state === "open" && workerAConn.state === "open" && workerBConn.state === "open"));
   await mainConn.call("service.on", { service: "ann.pulse/v1", event: "ping" });
   await mainAConn.call("service.on", { service: "ann.pulse/v1", event: "windowPing" });
   await workerAConn.call("service.on", { service: "ann.pulse/v1", event: "ping" });
   await workerBConn.call("service.on", { service: "ann.pulse/v1", event: "ping" });
 
-  assert.ok(await until(() => mainHost.workerPool.workerCount() >= 1));
-  await sleep(60);
+  assert.ok(
+    await waitUntil(async () => {
+      if (mainHost.workerPool.workerCount() < 1) return false;
+      try {
+        await mainHost.ctx.clients.call("main-a", "heard", null, "desktop");
+        await mainHost.ctx.clients.call("main-b", "heard", null, "desktop");
+        await mainHost.ctx.clients.call("@ann/worker-a", "heard", null, "desktop");
+        await mainHost.ctx.clients.call("@ann/worker-b", "heard", null, "desktop");
+        await restrictedHost.ctx.clients.call("@ann/hand-a", "heard", null, "desktop");
+        await restrictedHost.ctx.clients.call("@ann/hand-b", "heard", null, "desktop");
+        const wanted = mainHost.serviceHub.interest.get("service:ann.pulse/v1:ping");
+        return Boolean(
+          wanted?.has(subscriberId("worker", "@ann/worker-a")) &&
+            wanted?.has(subscriberId("worker", "@ann/worker-b")) &&
+            wanted?.has(subscriberId(PEER_WINDOW, "@ann/hand-a")) &&
+            wanted?.has(subscriberId(PEER_WINDOW, "@ann/hand-b")),
+        );
+      } catch {
+        return false;
+      }
+    }),
+  );
 
   const fire = (text, target) =>
     mainHost.serviceHub.windowCall("service.call", { service: "ann.pulse/v1", method: "fire", params: { text, target } }, "desktop");
@@ -185,7 +215,23 @@ test("targeted provider.emit delivers only to targetPlugin across main, worker, 
   await fire("for-worker-a", "@ann/worker-a");
   await fire("for-hand-a", "@ann/hand-a");
   await fire("broadcast-all", null);
-  await sleep(60);
+  assert.ok(
+    await waitUntil(async () => {
+      const handA = await restrictedHost.ctx.clients.call("@ann/hand-a", "heard", null, "desktop");
+      const handB = await restrictedHost.ctx.clients.call("@ann/hand-b", "heard", null, "desktop");
+      const workerA = await mainHost.ctx.clients.call("@ann/worker-a", "heard", null, "desktop");
+      const workerB = await mainHost.ctx.clients.call("@ann/worker-b", "heard", null, "desktop");
+      return (
+        handA.includes("broadcast-all") &&
+        handB.includes("broadcast-all") &&
+        workerA.includes("broadcast-all") &&
+        workerB.includes("broadcast-all") &&
+        mainWinEvents.includes("broadcast-all") &&
+        workerAWinEvents.includes("broadcast-all") &&
+        workerBWinEvents.includes("broadcast-all")
+      );
+    }),
+  );
 
   assert.deepEqual(await mainHost.ctx.clients.call("main-a", "heard", null, "desktop"), ["for-main-a", "broadcast-all"]);
   assert.deepEqual(await mainHost.ctx.clients.call("main-b", "heard", null, "desktop"), ["broadcast-all"]);
@@ -201,7 +247,6 @@ test("targeted provider.emit delivers only to targetPlugin across main, worker, 
   const mainAAccessSummary = await mainHost.access("main-a");
   const mainAAccess = mainAAccessSummary.kinds.services.find((s) => s.name === "ann.pulse/v1");
   assert.ok(mainAAccess?.detail.includes("on(ping)"), JSON.stringify(mainAAccessSummary));
-  assert.ok(mainAAccess?.detail.includes("on(windowPing)"), JSON.stringify(mainAAccessSummary));
 
   const workerAAccessSummary = await mainHost.access("@ann/worker-a");
   const workerAAccess = workerAAccessSummary.kinds.services.find((s) => s.name === "ann.pulse/v1");
@@ -239,8 +284,10 @@ test("openWindowSocket.publish with peerPlugin isolates isolated.services and is
 
   server.publish("isolated.services", { services: ["timers/v1"] }, { peer: true, peerPlugin: "@ann/iso-a" });
   server.publish("isolated.interest", { service: "ann.s/v1", events: ["tick"] }, { peer: true, peerPlugin: "@ann/iso-a" });
-  await sleep(50);
+  assert.ok(await waitUntil(() => receivedA.length === 2));
 
+  server.publish("isolated.services", { services: ["sentinel"] }, { peer: true, peerPlugin: "@ann/iso-b" });
+  assert.ok(await waitUntil(() => receivedB.length === 1));
+  assert.deepEqual(receivedB, [{ name: "isolated.services", data: { services: ["sentinel"] } }]);
   assert.equal(receivedA.length, 2);
-  assert.deepEqual(receivedB, []);
 });

@@ -49,6 +49,7 @@ export const RUST_METHODS = Object.freeze([
   "desktopWidgets.grantStatus",
   "desktopWidgets.mutate",
   "desktopWidgets.state",
+  "desktopWidgets.syncOwnedWidgets",
   "drag.permissions",
   "drag.start",
   "fileShelf.add",
