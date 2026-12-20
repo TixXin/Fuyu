@@ -362,6 +362,8 @@ export function createPushNotifier(options: NotifierOptions) {
     register,
     setPrefs,
     setLiveToken,
+    nextLiveOrder: () => live.nextOrder(),
+    liveResync: () => void live.resync(),
     unregister,
     status,
     approvalArrived,

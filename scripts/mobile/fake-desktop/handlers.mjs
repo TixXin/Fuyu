@@ -27,7 +27,7 @@ export function readFakeBridgeVersion(manifestPath = BRIDGE_MANIFEST) {
 
 const FAKE_BRIDGE_VERSION = readFakeBridgeVersion();
 
-const OLD_MISSING = ["agents.usage", "agents.newSessionOptions", "agents.newSession", "agents.newSessionLog", "appearance.get", "control.interrupt", "control.slashCommands", "control.uploadStart", "control.uploadChunk", "control.uploadDone", "control.uploadCancel", "transcript.toolOutput", "device.unpair", "surfaces.list", "surfaces.call", "surfaces.subscribe", "surfaces.unsubscribe", "surfaces.audit", "surfaces.revoke", "push.register", "push.setPrefs", "push.liveToken", "push.unregister", "push.status", "push.presence"];
+const OLD_MISSING = ["agents.usage", "agents.newSessionOptions", "agents.newSession", "agents.newSessionLog", "appearance.get", "control.interrupt", "control.slashCommands", "control.uploadStart", "control.uploadChunk", "control.uploadDone", "control.uploadCancel", "transcript.toolOutput", "device.unpair", "surfaces.list", "surfaces.call", "surfaces.subscribe", "surfaces.unsubscribe", "surfaces.audit", "surfaces.revoke", "push.register", "push.setPrefs", "push.liveToken", "push.liveOrder", "push.unregister", "push.status", "push.presence"];
 const fail = (code, message) => Object.assign(new Error(message ?? code), { code });
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -271,6 +271,7 @@ export function createHandlers(state, events) {
     "push.register": (params, context) => state.push.register(context?.deviceId, params),
     "push.setPrefs": (params, context) => state.push.setPrefs(context?.deviceId, params),
     "push.liveToken": (params, context) => handleFakeLiveToken(state, context?.deviceId, params),
+    "push.liveOrder": () => ({ boot: "fake-desktop-boot", seq: (state.liveOrderSeq = (state.liveOrderSeq ?? 0) + 1) }),
     "push.unregister": (_params, context) => state.push.unregister(context?.deviceId),
     "push.status": (_params, context) => state.push.status(context?.deviceId),
     "push.presence": (params, context) => state.push.presence(context?.deviceId, params),

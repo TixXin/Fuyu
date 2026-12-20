@@ -105,6 +105,7 @@ class FuyuPushModule : Module() {
     obj.put("kind", "live")
     obj.put("ts", (raw["ts"] as? Number)?.toLong() ?: System.currentTimeMillis())
     (raw["seq"] as? Number)?.toLong()?.takeIf { it > 0L }?.let { obj.put("seq", it) }
+    (raw["boot"] as? String)?.takeIf { it.isNotEmpty() }?.let { obj.put("boot", it) }
     obj.put("state", raw["state"] as? String ?: "working")
     obj.put("agent", raw["agent"] as? String ?: "")
     obj.put("category", raw["category"] as? String ?: "working")

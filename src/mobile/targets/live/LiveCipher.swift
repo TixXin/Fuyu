@@ -24,6 +24,7 @@ struct LiveDecodedPayload: Codable, Hashable {
 enum LiveCipher {
   static let version = 1
   static let maxAgeMilliseconds = 30.0 * 60 * 1000
+  static let maxLifetimeMilliseconds = 12.0 * 60 * 60 * 1000
   static let maxSkewMilliseconds = 10.0 * 60 * 1000
 
   static func data(base64Url text: String) -> Data? {
@@ -54,8 +55,12 @@ enum LiveCipher {
       !payload.agent.isEmpty,
       !payload.computer.isEmpty
     else { return nil }
-    if now - payload.ts > maxAgeMilliseconds || payload.ts - now > maxSkewMilliseconds { return nil }
+    if now - payload.ts > maxLifetimeMilliseconds || payload.ts - now > maxSkewMilliseconds { return nil }
     return payload
+  }
+
+  static func isStale(_ payload: LiveDecodedPayload, now: Double = Date().timeIntervalSince1970 * 1000) -> Bool {
+    now - payload.ts > maxAgeMilliseconds
   }
 
   static func fromLocal(_ local: LiveLocalState) -> LiveDecodedPayload {
@@ -136,6 +141,10 @@ enum LiveText {
 
   static func appName(zh: Bool = isChinese()) -> String {
     zh ? "浮屿" : "Fuyu"
+  }
+
+  static func staleHint(zh: Bool = isChinese()) -> String {
+    zh ? "可能已过期" : "May be out of date"
   }
 
   static func fallbackBody(zh: Bool = isChinese()) -> String {

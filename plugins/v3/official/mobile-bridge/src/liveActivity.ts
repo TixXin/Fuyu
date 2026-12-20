@@ -5,6 +5,7 @@ import type {
   PairedDevice,
   PushRegistration,
 } from "../../../../../packages/mobile-client/src/index.mjs";
+import { createLiveOrder, type LiveOrder } from "./liveOrder.ts";
 import type { Schedule } from "./pushQueue.ts";
 import {
   buildLivePayload,
@@ -39,7 +40,7 @@ export type LiveDeliverOutcome =
 interface DeviceLiveState {
   last: LiveSnapshot | null;
   lastSentBySession: Map<string, number>;
-  seq: number;
+  resumed: boolean;
   highPriorityAt: number[];
   pending: LiveSnapshot | null;
   cancelTimer: (() => void) | null;
@@ -56,6 +57,7 @@ export interface LiveDeliveryDeps {
   activeDevices: () => { device: PairedDevice; push: PushRegistration }[];
   isDeviceConnected?: (deviceId: string) => boolean;
   remoteMinIntervalMs?: number;
+  order?: LiveOrder;
   deliverApns: (device: PairedDevice, payload: LivePushPayload, meta: LiveWakeMeta) => Promise<LiveDeliverOutcome>;
   deliverFcm: (device: PairedDevice, payload: LivePushPayload) => Promise<LiveDeliverOutcome>;
 }
@@ -80,6 +82,7 @@ function recordSessionSent(map: Map<string, number>, key: string, at: number): v
 export function createLiveActivityController(deps: LiveDeliveryDeps) {
   const states = new Map<string, DeviceLiveState>();
   const minIntervalMs = deps.remoteMinIntervalMs ?? LIVE_REMOTE_MIN_INTERVAL_MS;
+  const order = deps.order ?? createLiveOrder(deps.newId);
   let lastSessions: LiveSessionInput[] = [];
   let lastApprovals: LiveApprovalInput[] = [];
   let running = false;
@@ -91,7 +94,7 @@ export function createLiveActivityController(deps: LiveDeliveryDeps) {
       entry = {
         last: null,
         lastSentBySession: new Map(),
-        seq: 0,
+        resumed: false,
         highPriorityAt: [],
         pending: null,
         cancelTimer: null,
@@ -127,7 +130,7 @@ export function createLiveActivityController(deps: LiveDeliveryDeps) {
     const tsSec = Math.floor(at / 1000);
     const priority = priorityFor(entry, next.state, at);
     const waiting = next.state === "waiting" || next.state === "question" || next.state === "yourTurn";
-    const seq = entry.seq + 1;
+    const stamp = order.next();
     let outcome: LiveDeliverOutcome = { status: "failed" };
 
     if (push.platform === "apns") {
@@ -135,9 +138,9 @@ export function createLiveActivityController(deps: LiveDeliveryDeps) {
       const meta: LiveWakeMeta = ending
         ? { event: "end", timestamp: tsSec, dismissalDate: tsSec + LIVE_DISMISSAL_SECONDS, priority }
         : { event: "update", timestamp: tsSec, staleDate: tsSec + LIVE_STALE_SECONDS, relevanceScore: waiting ? 95 : 70, priority };
-      outcome = await deps.deliverApns(device, buildLivePayload(next, at, { seq }), meta);
+      outcome = await deps.deliverApns(device, buildLivePayload(next, at, { ...stamp }), meta);
     } else if (push.platform === "fcm") {
-      outcome = await deps.deliverFcm(device, buildLivePayload(next, at, { id: deps.newId(), seq }));
+      outcome = await deps.deliverFcm(device, buildLivePayload(next, at, { id: deps.newId(), ...stamp }));
     }
 
     if (outcome.status === "relay-unsupported") {
@@ -152,11 +155,14 @@ export function createLiveActivityController(deps: LiveDeliveryDeps) {
       entry.backoffAttempts += 1;
       entry.backoffUntil = at + delay;
       clearTimer(entry);
+      entry.cancelTimer = deps.schedule(() => {
+        entry.cancelTimer = null;
+        return drainSync().catch(() => undefined);
+      }, delay);
       return;
     }
     if (outcome.status === "ok") {
       const sk = sessionKeyOf(next);
-      entry.seq = seq;
       if (ending) entry.lastSentBySession.delete(sk);
       else recordSessionSent(entry.lastSentBySession, sk, at);
       entry.backoffAttempts = 0;
@@ -171,6 +177,7 @@ export function createLiveActivityController(deps: LiveDeliveryDeps) {
     if (entry.relayUnsupported) return;
     if (deps.isDeviceConnected?.(device.id)) {
       clearTimer(entry);
+      entry.resumed = true;
       return;
     }
     const at = deps.now();
@@ -200,7 +207,9 @@ export function createLiveActivityController(deps: LiveDeliveryDeps) {
       return;
     }
 
-    if (entry.last && entry.last.signature === next.signature) return;
+    const resumed = entry.resumed;
+    entry.resumed = false;
+    if (!resumed && entry.last && entry.last.signature === next.signature) return;
 
     const sk = sessionKeyOf(next);
     const prevSent = entry.lastSentBySession.get(sk) ?? 0;
@@ -211,11 +220,8 @@ export function createLiveActivityController(deps: LiveDeliveryDeps) {
         if (!entry.cancelTimer) {
           entry.cancelTimer = deps.schedule(() => {
             entry.cancelTimer = null;
-            const queued = entry.pending;
             entry.pending = null;
-            if (!queued) return;
-            const live = deps.activeDevices().find((item) => item.device.id === device.id);
-            if (live) void pushToDevice(live.device, live.push, queued, false);
+            return drainSync().catch(() => undefined);
           }, waitMs);
         }
         return;
@@ -261,7 +267,13 @@ export function createLiveActivityController(deps: LiveDeliveryDeps) {
     enqueue(sessions: readonly LiveSessionInput[], approvals: readonly LiveApprovalInput[]): void {
       lastSessions = [...sessions];
       lastApprovals = [...approvals];
-      void drainSync();
+      void drainSync().catch(() => undefined);
+    },
+    async resync(): Promise<void> {
+      await drainSync().catch(() => undefined);
+    },
+    nextOrder(): { boot: string; seq: number } {
+      return order.next();
     },
     async syncOne(device: PairedDevice, push: PushRegistration): Promise<void> {
       const entry = stateOf(device.id);

@@ -11,6 +11,7 @@ export type LiveNativePayload = {
   desktopId: string;
   ts?: number;
   seq?: number;
+  boot?: string;
   state: "working" | "waiting" | "question" | "yourTurn" | "done" | "error";
   agent: string;
   category: "reading" | "editing" | "running" | "searching" | "thinking" | "working";

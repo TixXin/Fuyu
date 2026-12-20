@@ -4,6 +4,10 @@
 
 - 支持手机锁屏与灵动岛实时进度推送：`push.register` / `push.setPrefs` 新增可选 `live` 开关与隐私级别（默认仅一级信息，不含会话标题），新增 `push.liveToken` 登记 iOS 实时活动更新令牌（经中继用途隔离的 `la` 授权码，与普通推送隔离）；安卓沿用 FCM 密文数据通道发送进行中进度；所有密文与现有推送使用同一端到端密钥；老版中继返回 400 时自动降级停发并标记，老版手机与老版电脑照常兼容。
 
+- 实时进度的序号改由电脑统一发放：新增 `push.liveOrder`，手机本地更新与电脑远程推送共用同一个单调序号，并带电脑本次启动的 `boot` 标识，手机断开或电脑重启后远程进度照常显示；手机在后台时也走远程推送，转后台或断开会补发一次。
+
+- Live progress ordering is now issued by the computer: new `push.liveOrder` gives phone-local updates and remote pushes one monotonic sequence plus a per-launch `boot` id, so remote progress keeps working after the phone disconnects or the computer restarts; a phone in the background also receives remote pushes, with one catch-up push when it goes to background or disconnects.
+
 - Added encrypted Live Activity and Android live progress push support: `push.register` and `push.setPrefs` accept optional `live` toggle and privacy level (basic level by default without session titles), and new `push.liveToken` registers iOS Live Activity update tokens with purpose-isolated relay grants (`la`); Android receives encrypted live progress over FCM data messages; older relays degrade gracefully on 400 and older phones/desktops stay compatible.
 
 ## 0.37.0

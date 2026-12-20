@@ -39,6 +39,7 @@ export interface LivePushPayload {
   id?: string;
   kind?: "live";
   seq?: number;
+  boot?: string;
   ts: number;
   state: LiveActivityState;
   agent: string;

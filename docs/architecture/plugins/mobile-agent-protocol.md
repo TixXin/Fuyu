@@ -560,11 +560,13 @@ Antigravity 桌面版（`/Applications/Antigravity.app`，bundle `com.google.ant
 
 - **`agents.sessions`（可选字段 `activityKind`）与内核 `activity` 订阅**：电脑端内核仅在 `light === "working"` 时将当前工具名归类为枚举 `"reading" | "editing" | "running" | "searching" | "thinking"`（其余省略，手机端回退 `"working"` /「处理中」），不透传工具名和参数。工具类别变化仅在有手机订阅实时进度（`agents/v1` 的 `activity` 事件经 `agents.watch` 传 `activity: true`）时触发且按会话至少去抖 5 秒，无人订阅时零额外事件。
 - **`push.register` / `push.setPrefs`（可选字段 `live`）**：`live?: { enabled: boolean; level?: "basic" | "title"; supported?: boolean }`。完整 `push.register` 未传 `live` 时不沿用旧值；默认仅一级（`level: "basic"`，不含会话标题）；选 `level: "title"` 时电脑端和手机本地启动路径共用 `redactPushText` 先经密钥打码再截断至 24 字。`supported` 由手机原生能力 `readLiveSupport().supported` 动态上报。
+- **`push.liveOrder`（新增方法）**：无参数，返回 `{ boot: string, seq: number }`。`boot` 是手机桥本次启动生成的随机标识，`seq` 从 1 起单调递增，与远程实时进度推送共用同一个计数器；手机本地更新实时进度前先取一个并随载荷带上（`boot` 与 `seq` 要同时出现才算有序），安卓按（电脑，会话）记水位，`boot` 变化即重置。老电脑回 `UNKNOWN_METHOD` 时手机退回按 `ts` 判断。远程载荷同样带 `boot`。手机桥只把「连着且手机 App 在前台」当作本地通道，手机转后台或断开时对最新状态补发一次远程更新（仍受同会话 5 分钟节流）。
 - **`push.liveToken`（新增方法）**：参数 `{ activityId, token, environment?, frequentPushes? }`。手机前台本地启动 iOS Live Activity 后上报更新令牌，电脑向中继 `/v1/push/grant` 申请用途隔离的 `purpose: "la"` 授权码（普通推送授权与实时活动授权互不串用，混用回 403 `GRANT_PURPOSE_MISMATCH`）；活动结束、切换网关或关闭开关时吊销并清除旧授权。
 - **中继 `/v1/wake`**：
   - iOS：`kind: "la-update" | "la-end"`，带入签名保护的 `live: { event, timestamp, staleDate?, dismissalDate?, relevanceScore?, priority?, alert? }`，由中继拼装 APNs `apns-push-type: liveactivity`、`apns-topic: <bundle>.push-type.liveactivity`、`content-state: { e: envelope }`，不带 `apns-collapse-id`；普通更新与等你状态不带重复响铃的 `alert`；APNs 普通授权传 `kind: "live"` 直接返回 400。
   - Android：沿用现有 FCM 纯数据消息，支持 `kind: "live"`（高优先级），密文载荷含 `kind: "live"`、单调序号 `seq` 与状态枚举，由原生 `Notices.kt` 按 `seq`（兜底 `ts`）丢弃乱序旧包，在 `fuyu.live` 渠道静默渲染进行中进度通知（10 分钟无更新自动超时撤掉，关闭开关或会话结束立即撤掉，Android 16 起申请提升显示，用户划掉后同轮不重复弹）。
   - 自托管 webhook 收到 `la-update / la-end / live` 时仅在显式带 `live.alert` 时附带文案，不误当普通告警。
+- **中继配置提示**：实时进度桶与审批/告警桶各自按 `maxPushPerDevicePerWindow` 计窗口额度，同一授权的总吞吐是两者之和；FCM 实时进度不受每日上限约束，只受 `FUYU_PUSH_MAX_LIVE_PER_DEVICE_PER_HOUR` 约束，设为 0 即不限量；撞到小时上限时 429 的 `retryAfter` 仍是窗口秒数，手机桥靠指数退避兜底。
 - **额度隔离、节流与优先级**：中继对实时进度（`la-update`、`la-end`、`live`）使用完全独立的限流桶（不消耗审批/告警的每日和每分钟额度）；手机桥中实时进度走独立异步队列，普通审批始终优先且不等待实时进度。手机已连着电脑时走加密本地通道更新、不发远程推送；断开时同一会话远程更新最多每 5 分钟一条（`done` / `error` 立即结束）；收到中继 429 时按 `Retry-After` 指数退避，退避期间审批推送照常发送。常规更新 `priority: 5`，等你 / 出错 / 完成用 `priority: 10`（每小时每设备最多 6 条高优，超限降级为 5）。
 
 ### 双向兼容

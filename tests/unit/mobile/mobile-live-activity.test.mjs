@@ -13,7 +13,6 @@ import {
 } from "../../../packages/mobile-client/src/index.mjs";
 
 const {
-  acceptLiveOrder,
   buildPreviewSteps,
   decideLiveTransition,
   normalizeLiveCategory,
@@ -215,27 +214,4 @@ test("live push envelope uses domain-separated AAD and cannot be opened as a reg
     },
   });
   await assert.rejects(() => openPush({ key: phoneKey, deviceId: "phone-12345678", envelope: live }), { code: "DECRYPT" });
-});
-
-test("acceptLiveOrder drops out-of-order updates by seq and falls back to ts, allowing forced local restart", () => {
-  const s1 = acceptLiveOrder({ seq: 0, ts: 0 }, { seq: 5, ts: 1000 });
-  assert.equal(s1.accepted, true);
-  assert.deepEqual(s1.state, { seq: 5, ts: 1000 });
-
-  const staleSeq = acceptLiveOrder(s1.state, { seq: 4, ts: 2000 });
-  assert.equal(staleSeq.accepted, false);
-
-  const dupSeq = acceptLiveOrder(s1.state, { seq: 5, ts: 2000 });
-  assert.equal(dupSeq.accepted, false);
-
-  const nextSeq = acceptLiveOrder(s1.state, { seq: 6, ts: 1500 });
-  assert.equal(nextSeq.accepted, true);
-  assert.deepEqual(nextSeq.state, { seq: 6, ts: 1500 });
-
-  const noSeqOlderTs = acceptLiveOrder({ seq: 0, ts: 5000 }, { ts: 4000 });
-  assert.equal(noSeqOlderTs.accepted, false);
-
-  const forced = acceptLiveOrder(nextSeq.state, { seq: 1, ts: 900 }, true);
-  assert.equal(forced.accepted, true);
-  assert.deepEqual(forced.state, { seq: 1, ts: 900 });
 });

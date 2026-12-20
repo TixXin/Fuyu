@@ -152,15 +152,17 @@ export function selectLiveSnapshot(input: {
   };
 }
 
-export function buildLivePayload(snapshot: LiveSnapshot, now: number, options?: { id?: string; seq?: number } | string): LivePushPayload {
+export function buildLivePayload(snapshot: LiveSnapshot, now: number, options?: { id?: string; seq?: number; boot?: string } | string): LivePushPayload {
   const id = typeof options === "string" ? options : options?.id;
   const seq = typeof options === "object" ? options?.seq : undefined;
+  const boot = typeof options === "object" ? options?.boot : undefined;
   const open = snapshot.approvalId
     ? { screen: "approval", provider: snapshot.provider, sessionId: snapshot.sessionId, approvalId: snapshot.approvalId }
     : { screen: "session", provider: snapshot.provider, sessionId: snapshot.sessionId };
   return {
     ...(id ? { id, kind: "live" as const } : {}),
     ...(seq !== undefined ? { seq } : {}),
+    ...(boot ? { boot } : {}),
     ts: now,
     state: snapshot.state,
     agent: snapshot.agent,

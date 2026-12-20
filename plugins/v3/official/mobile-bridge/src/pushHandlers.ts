@@ -9,6 +9,7 @@ export function pushHandlers(notifier: PushNotifier): Record<string, Handler> {
     "push.register": (params, { deviceId }) => notifier.register(deviceId, readRegisterParams(params)),
     "push.setPrefs": (params, { deviceId }) => notifier.setPrefs(deviceId, readSetPrefsParams(params)),
     "push.liveToken": (params, { deviceId }) => notifier.setLiveToken(deviceId, readLiveTokenParams(params)),
+    "push.liveOrder": () => notifier.nextLiveOrder(),
     "push.unregister": (_params, { deviceId }) => notifier.unregister(deviceId),
     "push.status": (_params, { deviceId }) => notifier.status(deviceId),
     "push.presence": (params, { session }) => {
@@ -23,6 +24,7 @@ export function pushHandlers(notifier: PushNotifier): Record<string, Handler> {
       } else if (viewing !== undefined) {
         session.data.set(VIEWING, viewing);
       }
+      notifier.liveResync();
       if (!foreground || viewing !== undefined) void notifier.backfill();
       return viewing === undefined ? { foreground } : { foreground, viewing: foreground ? viewing : null };
     },

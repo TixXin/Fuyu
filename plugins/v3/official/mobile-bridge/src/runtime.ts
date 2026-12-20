@@ -193,6 +193,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
       if (relayPool) relayPool.onSessionsChanged(sessions);
       else options.rooms.confirm(sessions);
       void notifier.backfill();
+      notifier.liveResync();
       syncKeepAwake();
       void attendance.sync();
       usageMonitor.sync();

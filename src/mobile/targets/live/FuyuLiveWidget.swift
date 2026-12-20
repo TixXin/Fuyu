@@ -2,19 +2,24 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
+struct ResolvedLive {
+  let payload: LiveDecodedPayload?
+  let stale: Bool
+}
+
 @available(iOS 16.2, *)
-private func resolvePayload(desktopId: String, state: FuyuLiveAttributes.ContentState) -> LiveDecodedPayload? {
+private func resolvePayload(desktopId: String, state: FuyuLiveAttributes.ContentState) -> ResolvedLive {
   if let envelope = state.e,
     let store = LiveKeyStore(),
     let found = store.key(for: envelope.d),
     let decoded = LiveCipher.open(envelope, key: found.key, deviceId: found.deviceId)
   {
-    return decoded
+    return ResolvedLive(payload: decoded, stale: LiveCipher.isStale(decoded))
   }
   if let local = state.local {
-    return LiveCipher.fromLocal(local)
+    return ResolvedLive(payload: LiveCipher.fromLocal(local), stale: false)
   }
-  return nil
+  return ResolvedLive(payload: nil, stale: false)
 }
 
 private func isWaiting(_ state: String) -> Bool {
@@ -47,6 +52,7 @@ private func tintColor(_ state: String) -> Color {
 struct FuyuLiveLockView: View {
   let desktopId: String
   let payload: LiveDecodedPayload?
+  let stale: Bool
 
   var body: some View {
     let zh = LiveText.isChinese()
@@ -95,7 +101,14 @@ struct FuyuLiveLockView: View {
           .foregroundStyle(.secondary)
           .lineLimit(1)
       }
+      if stale {
+        Text(LiveText.staleHint(zh: zh))
+          .font(.caption2.weight(.semibold))
+          .foregroundStyle(.secondary)
+          .lineLimit(1)
+      }
     }
+    .opacity(stale ? 0.6 : 1)
     .padding(.horizontal, 16)
     .padding(.vertical, 12)
     .widgetURL(LiveText.deepLink(desktopId: desktopId, open: payload?.open))
@@ -106,9 +119,12 @@ struct FuyuLiveLockView: View {
 struct FuyuLiveActivityWidget: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: FuyuLiveAttributes.self) { context in
-      FuyuLiveLockView(desktopId: context.attributes.d, payload: resolvePayload(desktopId: context.attributes.d, state: context.state))
+      let resolved = resolvePayload(desktopId: context.attributes.d, state: context.state)
+      FuyuLiveLockView(desktopId: context.attributes.d, payload: resolved.payload, stale: resolved.stale)
     } dynamicIsland: { context in
-      let payload = resolvePayload(desktopId: context.attributes.d, state: context.state)
+      let resolved = resolvePayload(desktopId: context.attributes.d, state: context.state)
+      let payload = resolved.payload
+      let stale = resolved.stale
       let zh = LiveText.isChinese()
       let currentState = payload?.state ?? "working"
       let startDate = Date(timeIntervalSince1970: (payload?.startedAt ?? Date().timeIntervalSince1970 * 1000) / 1000)
@@ -163,7 +179,14 @@ struct FuyuLiveActivityWidget: Widget {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
             }
+            if stale {
+              Text(LiveText.staleHint(zh: zh))
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            }
           }
+          .opacity(stale ? 0.6 : 1)
         }
       } compactLeading: {
         Image(systemName: symbolName(currentState))

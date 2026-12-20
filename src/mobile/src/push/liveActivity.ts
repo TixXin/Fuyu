@@ -32,11 +32,13 @@ export function readLiveSupport(): LiveSupportInfo {
   return { supported: false, enabled: false, frequentPushes: false };
 }
 
-function toNativePayload(desktopId: string, snapshot: PhoneLiveSnapshot, usePushToken: boolean, now: number, seq?: number): LiveNativePayload {
+type LiveOrderStamp = { boot?: string; seq?: number };
+
+function toNativePayload(desktopId: string, snapshot: PhoneLiveSnapshot, usePushToken: boolean, now: number, order: LiveOrderStamp = {}): LiveNativePayload {
   return {
     desktopId,
     ts: now,
-    ...(seq !== undefined ? { seq } : {}),
+    ...(order.seq !== undefined && order.boot ? { seq: order.seq, boot: order.boot } : {}),
     state: snapshot.state,
     agent: snapshot.agent,
     category: snapshot.category,
@@ -55,7 +57,6 @@ function toNativePayload(desktopId: string, snapshot: PhoneLiveSnapshot, usePush
 class LiveActivityManager {
   private started = false;
   private active = new Map<string, ActiveEntry>();
-  private seqs = new Map<string, number>();
   private idleCleaned = new Set<string>();
   private offs = new Map<string, Array<() => void>>();
   private epochs = new Map<string, number>();
@@ -63,10 +64,14 @@ class LiveActivityManager {
   private previewTimers: Array<ReturnType<typeof setTimeout>> = [];
   private previewStopCb: (() => void) | null = null;
 
-  private nextSeq(desktopId: string): number {
-    const next = (this.seqs.get(desktopId) ?? 0) + 1;
-    this.seqs.set(desktopId, next);
-    return next;
+  private async stamp(desktopId: string): Promise<LiveOrderStamp> {
+    const rpc = connection.rpcFor(desktopId);
+    if (!rpc || connection.snapshot().demo) return {};
+    const answer = await rpc.request<{ boot?: unknown; seq?: unknown }>("push.liveOrder").catch(() => null);
+    if (answer && typeof answer.boot === "string" && answer.boot && typeof answer.seq === "number" && Number.isSafeInteger(answer.seq) && answer.seq > 0) {
+      return { boot: answer.boot, seq: answer.seq };
+    }
+    return {};
   }
 
   start(): void {
@@ -205,18 +210,18 @@ class LiveActivityManager {
     const usePushToken = !snap.demo;
     if (action === "start" && next) {
       this.idleCleaned.delete(desktopId);
-      const payload = toNativePayload(desktopId, next, usePushToken, now, this.nextSeq(desktopId));
+      const payload = toNativePayload(desktopId, next, usePushToken, now, await this.stamp(desktopId));
       const started = await fuyuPush?.startLiveActivity?.(payload).catch(() => null);
       if (started?.ok && started.activityId) {
         this.active.set(desktopId, { desktopId, activityId: started.activityId, signature: next.signature, lastSnapshot: next, usePushToken });
       }
     } else if (action === "update" && next && current) {
-      await fuyuPush?.updateLiveActivity?.(toNativePayload(desktopId, next, current.usePushToken, now, this.nextSeq(desktopId))).catch(() => false);
+      await fuyuPush?.updateLiveActivity?.(toNativePayload(desktopId, next, current.usePushToken, now, await this.stamp(desktopId))).catch(() => false);
       this.active.set(desktopId, { ...current, signature: next.signature, lastSnapshot: next });
     } else if ((action === "end-done" || action === "end-error") && current) {
       const finalSnap: PhoneLiveSnapshot = next ?? { ...current.lastSnapshot, state: "done", category: "working", count: 0 };
       const dismissAfterSeconds = Platform.OS === "android" ? 0 : 600;
-      await fuyuPush?.endLiveActivity?.({ ...toNativePayload(desktopId, finalSnap, current.usePushToken, now, this.nextSeq(desktopId)), dismissAfterSeconds }).catch(() => false);
+      await fuyuPush?.endLiveActivity?.({ ...toNativePayload(desktopId, finalSnap, current.usePushToken, now, await this.stamp(desktopId)), dismissAfterSeconds }).catch(() => false);
       this.active.delete(desktopId);
       this.idleCleaned.add(desktopId);
       if (current.usePushToken) void this.clearRemoteToken(desktopId, current.activityId);

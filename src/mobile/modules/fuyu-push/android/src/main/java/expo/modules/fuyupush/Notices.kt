@@ -123,7 +123,8 @@ internal object Notices {
     val manager = NotificationManagerCompat.from(context)
     val seq = if (payload.has("seq")) payload.optLong("seq", 0L).takeIf { it > 0L } else null
     val ts = payload.optLong("ts", System.currentTimeMillis())
-    if (!LiveDismissReceiver.acceptOrder(context, desktopId, seq, ts, force)) {
+    val orderSession = payload.optJSONObject("open")?.optString("sessionId").orEmpty()
+    if (!LiveDismissReceiver.acceptOrder(context, desktopId, orderSession, payload.optString("boot"), seq, ts, force)) {
       return false
     }
     val state = payload.optString("state", "working")

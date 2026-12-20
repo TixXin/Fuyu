@@ -81,7 +81,7 @@ ContentState（动态）：{ e: { v, d, n, c } }                  // 就是 seal
 - 计时用系统的 `Text(timerInterval:)`，传 `startedAt`，系统自己走字，**不需要每秒推送**。
 - 钥匙串项当前是 `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`（见 `targets/notify/PushStore.swift`），锁屏时扩展可读，**但锁屏渲染时小组件扩展能否读取共享钥匙串，没有实机验证**（模拟器不能代表），列入真机必验项。
 - 密文与普通推送域分离：使用独立 AAD `fuyu-live/1|<desktopId>|<deviceId>`（与普通推送的 `fuyu-push/1|...` 隔离），防止密文跨用途互解。
-- 新鲜度：`PushCipher.judge` 里的防重放要写钥匙串，小组件里不做；改用 APNs `timestamp` 字段（系统保证只显示最新的）和密文内的 `ts` 比较，超过 30 分钟（与 `staleDate` 一致）的不渲染。手机本地启动的实时活动同样复用共享密钥打码函数 `redactPushText` 处理会话标题。
+- 新鲜度：`PushCipher.judge` 里的防重放要写钥匙串，小组件里不做；改用 APNs `timestamp` 字段（系统保证只显示最新的）和密文内的 `ts` 比较，超过 30 分钟（与 `staleDate` 一致）的**不翻成兜底文案**：保留解出来的状态和文案，只把视图标成「可能已过期 / May be out of date」并调暗（系统自己在 `staleDate` 重绘，渲染时判断；超过 12 小时的密文才丢弃，防中继重放）。手机本地启动的实时活动同样复用共享密钥打码函数 `redactPushText` 处理会话标题。
 - 总大小：苹果规定静态加动态数据合计不得超过 4 KB（官方文档原文）；上面这些约 300 字节密文，余量足够。现有网关的信封校验是 `c` 最长 3300 个字符，沿用。
 
 ### 2.3 启动、更新、结束的两条路
@@ -137,7 +137,7 @@ ContentState（动态）：{ e: { v, d, n, c } }                  // 就是 seal
 
 现状（已核对）：安卓端 FCM 是**纯数据消息**（`packages/mobile-relay/src/fcm.mjs` 的 `fcmMessage` 只带 `data.fuyu` 信封，没有 `notification` 块），`FuyuMessagingService` 收到后由原生 `Notices.kt` 解密并自己发通知；另有 `FuyuKeepAliveService` 前台服务（类型 `connectedDevice`）用于「保持连接」。
 
-方案：同一条 FCM 数据消息通道，信封使用独立 AAD `fuyu-live/1|<desktopId>|<deviceId>`，解密后的字段含 `kind: "live"`、`seq`、`state / agent / category / count / startedAt / computer`（与 iOS 同结构）。`Notices.kt` 用固定通知 tag 发布或更新一条静默的**进行中（ongoing）通知**，带不定长进度条和计时器，按 `seq`（兜底 `ts`）丢弃乱序旧包，设置 10 分钟无更新自动超时撤掉（`setTimeoutAfter(10 * 60_000)`），用户关闭开关或会话结束立即撤掉（不依赖 JS 内存态）。**不用前台服务**：这条通知不需要让进程常驻，FCM 高优先级消息能让 App 短暂运行并发出通知；用前台服务会多出 Play 商店的类型声明和随之而来的审核问题。
+方案：同一条 FCM 数据消息通道，信封使用独立 AAD `fuyu-live/1|<desktopId>|<deviceId>`，解密后的字段含 `kind: "live"`、`seq`、`state / agent / category / count / startedAt / computer`（与 iOS 同结构）。`Notices.kt` 用固定通知 tag 发布或更新一条静默的**进行中（ongoing）通知**，带不定长进度条和计时器，按电脑统一发放的序号丢弃乱序旧包：电脑端手机桥按本次启动生成 `boot` 标识和单调递增的 `seq`（`push.liveOrder` 给手机本地更新用，远程推送自己取，两路同一个计数器），安卓水位按（电脑，会话）记 `{boot, seq}`，`boot` 变了（电脑重启）就重置水位，没有序号时兜底比 `ts`；手机在前台且连着时走本地通道，转后台或断开时补发一次远程更新，设置 10 分钟无更新自动超时撤掉（`setTimeoutAfter(10 * 60_000)`），用户关闭开关或会话结束立即撤掉（不依赖 JS 内存态）。**不用前台服务**：这条通知不需要让进程常驻，FCM 高优先级消息能让 App 短暂运行并发出通知；用前台服务会多出 Play 商店的类型声明和随之而来的审核问题。
 
 ### 3.2 各版本表现
 

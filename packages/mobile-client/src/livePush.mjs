@@ -41,6 +41,9 @@ function readLivePayload(value) {
   if (value.seq !== undefined && (!Number.isSafeInteger(value.seq) || value.seq < 0)) {
     throw new PushError("BAD_PAYLOAD", "live payload seq is invalid");
   }
+  if (value.boot !== undefined && (typeof value.boot !== "string" || !value.boot || [...value.boot].length > 64)) {
+    throw new PushError("BAD_PAYLOAD", "live payload boot is invalid");
+  }
   if (value.title !== undefined && (typeof value.title !== "string" || [...value.title].length > 48)) {
     throw new PushError("BAD_PAYLOAD", "live payload title is invalid");
   }

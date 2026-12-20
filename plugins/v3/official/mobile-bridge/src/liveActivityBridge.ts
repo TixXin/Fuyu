@@ -3,6 +3,7 @@ import type {
   PushRegistration,
 } from "../../../../../packages/mobile-client/src/index.mjs";
 import { createLiveActivityController, isLiveEnabledFor, type LiveDeliveryDeps } from "./liveActivity.ts";
+import { FOREGROUND } from "./pushPrefs.ts";
 import type { Schedule } from "./pushQueue.ts";
 
 export interface LiveGrantResult {
@@ -89,7 +90,7 @@ export async function applyLiveToken(options: {
 export function createLiveBridge(options: {
   gateway: () => {
     listDevices(): PairedDevice[];
-    activeSessions(): { deviceId: string }[];
+    activeSessions(): { deviceId: string; data: Map<string, unknown> }[];
     patchDevice(id: string, patch: Partial<PairedDevice>): PairedDevice | null;
   } | null;
   room: string | (() => string);
@@ -115,7 +116,7 @@ export function createLiveBridge(options: {
     now: options.now,
     newId: options.delivery.newId,
     desktopName: options.desktopName,
-    isDeviceConnected: (deviceId) => (options.gateway()?.activeSessions() ?? []).some((session) => session.deviceId === deviceId),
+    isDeviceConnected: (deviceId) => (options.gateway()?.activeSessions() ?? []).some((session) => session.deviceId === deviceId && session.data.get(FOREGROUND) !== false),
     activeDevices: () => {
       const gatewayUrl = options.delivery.url();
       const list = options.gateway()?.listDevices() ?? [];
