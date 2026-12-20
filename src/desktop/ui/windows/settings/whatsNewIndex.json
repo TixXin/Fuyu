@@ -63,7 +63,7 @@
     },
     {
       "page": "themeStyle",
-      "since": "next",
+      "since": "0.3.19-beta.4",
       "zh-CN": {
         "group": "面板渐隐",
         "title": "开启面板渐隐"
@@ -275,6 +275,30 @@
       "en": {
         "group": "Keep awake",
         "title": "Keep computer awake while an agent is running"
+      }
+    },
+    {
+      "page": "agents",
+      "since": "next",
+      "zh-CN": {
+        "group": "手机新建会话",
+        "title": "允许手机在这台电脑上新建 AI 会话"
+      },
+      "en": {
+        "group": "Start sessions from phone",
+        "title": "Allow phones to start new AI sessions on this computer"
+      }
+    },
+    {
+      "page": "agents",
+      "since": "next",
+      "zh-CN": {
+        "group": "手机新建会话",
+        "title": "权限最多到哪一档"
+      },
+      "en": {
+        "group": "Start sessions from phone",
+        "title": "Highest permission level"
       }
     },
     {

@@ -16,6 +16,8 @@ test("an unknown or machine code in the outbox falls back to plain text, never t
 test("a too large message names the size problem, with or without an attachment", () => {
   assert.equal(outboxProblemKey({ problemCode: "TOO_LARGE", attachments: [] }), "outboxErrTooLarge");
   assert.equal(outboxProblemKey({ problemCode: "TOO_LARGE" }), "outboxErrTooLarge");
+  assert.equal(outboxProblemKey({ problemCode: "TOO_LARGE", attachments: [{ name: "a.bin" }] }, "lan"), "outboxErrTooLarge");
+  assert.equal(outboxProblemKey({ problemCode: "TOO_LARGE", attachments: [{ name: "a.bin" }] }, "relay"), "attachOutboxTooLargeRelay");
 });
 
 test("pairing and connection codes thrown while sending keep their own explanation", () => {
@@ -48,7 +50,16 @@ test("a failed stop never shows the computer's English message", () => {
 });
 
 test("the new texts exist in both languages and show no codes", () => {
-  for (const key of ["outboxErrGeneric", "outboxErrTooLarge", "composerStopFailedRetry", "composerStopNotRunning", "composerStopNoChannel"]) {
+  for (const key of [
+    "outboxErrGeneric",
+    "outboxErrTooLarge",
+    "attachOutboxTooLargeRelay",
+    "attachPreparing",
+    "attachCameraUnavailable",
+    "composerStopFailedRetry",
+    "composerStopNotRunning",
+    "composerStopNoChannel",
+  ]) {
     for (const table of [zh, en]) {
       assert.ok(table[key] && table[key].length > 5, key);
       assert.doesNotMatch(table[key], raw);

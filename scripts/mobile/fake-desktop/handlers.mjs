@@ -8,6 +8,7 @@ import { createFakeAttachments } from "./attachments.mjs";
 import { toolOutput } from "./live.mjs";
 import { replyCaps, replyRefusal } from "./reply.mjs";
 import { createFakePush } from "./push.mjs";
+import { fakeNewSessionLog, fakeNewSessionOptions, handleFakeNewSession } from "./newSession.mjs";
 import { fakeSlashCommands } from "./slashCommands.mjs";
 import { createSurfaces } from "./surfaces.mjs";
 import { exhaustedQuotaSession, failureReasonSessions, failureReasonTranscript, fakeUsage } from "./usage.mjs";
@@ -25,12 +26,12 @@ export function readFakeBridgeVersion(manifestPath = BRIDGE_MANIFEST) {
 
 const FAKE_BRIDGE_VERSION = readFakeBridgeVersion();
 
-const OLD_MISSING = ["agents.usage", "appearance.get", "control.interrupt", "control.slashCommands", "control.uploadStart", "control.uploadChunk", "control.uploadDone", "control.uploadCancel", "transcript.toolOutput", "device.unpair", "surfaces.list", "surfaces.call", "surfaces.subscribe", "surfaces.unsubscribe", "surfaces.audit", "surfaces.revoke", "push.register", "push.setPrefs", "push.unregister", "push.status", "push.presence"];
+const OLD_MISSING = ["agents.usage", "agents.newSessionOptions", "agents.newSession", "agents.newSessionLog", "appearance.get", "control.interrupt", "control.slashCommands", "control.uploadStart", "control.uploadChunk", "control.uploadDone", "control.uploadCancel", "transcript.toolOutput", "device.unpair", "surfaces.list", "surfaces.call", "surfaces.subscribe", "surfaces.unsubscribe", "surfaces.audit", "surfaces.revoke", "push.register", "push.setPrefs", "push.unregister", "push.status", "push.presence"];
 const fail = (code, message) => Object.assign(new Error(message ?? code), { code });
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function createState(scenario, name) {
-  const state = { name, scenario, slowMs: 0, failing: new Map(), revoked: new Set(), clips: [], clipsInitialized: false, files: [], audit: [], playing: true, volume: 40, muted: false, brightness: 70, awake: false, keepAwakeActive: scenario !== "empty", approvals: [], lastAnswers: null, todos: [], transcripts: new Map(), appended: new Set(), nextApproval: 1, nextTodo: 100, reply: { mode: "cli" }, steer: { on: false, stop: "ok", code: "NOT_RUNNING" }, bumped: new Map(), stopped: new Set(), unlockedReply: null, slashMode: "default", usageMode: "normal", sentLog: [], attachmentsLog: [], push: null };
+  const state = { name, scenario, slowMs: 0, failing: new Map(), revoked: new Set(), clips: [], clipsInitialized: false, files: [], audit: [], playing: true, volume: 40, muted: false, brightness: 70, awake: false, keepAwakeActive: scenario !== "empty", approvals: [], lastAnswers: null, todos: [], transcripts: new Map(), appended: new Set(), nextApproval: 1, nextTodo: 100, reply: { mode: "cli" }, steer: { on: false, stop: "ok", code: "NOT_RUNNING" }, bumped: new Map(), stopped: new Set(), unlockedReply: null, slashMode: "default", usageMode: "normal", sentLog: [], attachmentsLog: [], push: null, newSessionMode: "off", createdSessions: [], newSessionLogs: [], newSessionClientIds: new Map(), nextNewSession: 1 };
   state.push = createFakePush(state);
   resetScenario(state, scenario);
   return state;
@@ -49,6 +50,8 @@ export function resetScenario(state, scenario) {
   state.transcripts.clear();
   state.bumped.clear();
   state.planProgress?.clear();
+  state.createdSessions = [];
+  state.newSessionClientIds.clear();
   state.usageMode = scenario === "empty" ? "empty" : "normal";
   state.keepAwakeActive = scenario !== "empty";
   state.todos = scenario === "empty" ? [] : baseTodos(now);
@@ -65,8 +68,8 @@ export function addApproval(state, kind) {
 
 function sessionsOf(state) {
   const now = Date.now();
-  if (state.scenario === "empty") return [];
-  const list = state.scenario === "many" ? [...baseSessions(now), ...manySessions(now)] : baseSessions(now);
+  if (state.scenario === "empty") return [...state.createdSessions];
+  const list = [...state.createdSessions, ...(state.scenario === "many" ? [...baseSessions(now), ...manySessions(now)] : baseSessions(now))];
   if (state.usageMode === "exhausted") list.unshift(exhaustedQuotaSession(now));
   if (state.usageMode === "reasons") list.unshift(...failureReasonSessions(now));
   if (state.scenario === "edits") list.unshift(editsSession(now), editsBigSession(now));
@@ -147,9 +150,12 @@ export function createHandlers(state, events) {
       methods: Object.keys(handlers)
         .filter((method) => (state.scenario !== "old" || !OLD_MISSING.includes(method)))
         .sort(),
-      features: state.scenario === "old" ? [] : [...(state.history ? ["transcript.before"] : []), "transcript.stream", "control.attachments"],
+      features: state.scenario === "old" ? [] : [...(state.history ? ["transcript.before"] : []), "transcript.stream", "control.attachments", "agents.newSession"],
     }),
     "agents.sessions": () => ({ sessions: sessionsOf(state), others: [] }),
+    "agents.newSessionOptions": () => fakeNewSessionOptions(state),
+    "agents.newSession": (params, context) => handleFakeNewSession(state, params, context, events, appendMessage),
+    "agents.newSessionLog": () => fakeNewSessionLog(state),
     "agents.usage": () => fakeUsage(state.usageMode, Date.now()),
     "appearance.get": () => ({ jellyfishStyle: "vector" }),
     "transcript.tail": (params) => tail(state, params),

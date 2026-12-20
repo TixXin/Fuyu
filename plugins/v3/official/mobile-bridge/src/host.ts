@@ -8,6 +8,7 @@ import { clipboardOriginals, clipboardSurface, clipboardUploads, forwardClipboar
 import { addBuiltinSurfaces } from "./builtinSurfaces.ts";
 import { bridgeServices } from "./handlers.ts";
 import { METHODS, TOPICS, normalizeConfig, pushGatewayOf, type BridgeConfig, type BridgeState } from "./model.ts";
+import { forgetNewSessionDevice } from "./newSession.ts";
 import { provideFuyuMobile } from "./mobileService.ts";
 import { bindLocale } from "./locale.ts";
 import { createPairPrompt, type PairNotices } from "./pairPrompt.ts";
@@ -263,6 +264,7 @@ export function apply(ctx: Context) {
     else {
       const before = book.devices.length;
       saveDevices(book.devices.filter((device) => device.id !== id));
+      await forgetNewSessionDevice(services.control, id, (message) => console.warn(`[mobile-bridge] ${message}`));
       if (book.devices.length !== before) {
         const rooms = await loadRooms();
         await rooms.rotate(book.devices.map((device) => device.id));

@@ -213,3 +213,76 @@ export interface QuotaAlertEvent {
   resetsAt: number | null;
   at: number;
 }
+
+export type NewSessionPermissionMode = "default" | "plan" | "acceptEdits";
+
+export interface NewSessionDirOption {
+  id: string;
+  label: string;
+  path: string;
+}
+
+export interface NewSessionAgentOption {
+  provider: string;
+  permissionModes: NewSessionPermissionMode[];
+  effortOptions?: string[];
+}
+
+export interface NewSessionLimits {
+  minIntervalMs: number;
+  perTenMinutes: number;
+  perDay: number;
+  maxRunning: number;
+}
+
+export interface NewSessionOptionsAnswer {
+  allowed: boolean;
+  dirs?: NewSessionDirOption[];
+  agents?: NewSessionAgentOption[];
+  limits?: NewSessionLimits;
+}
+
+export interface NewSessionParams {
+  dirId: string;
+  provider: string;
+  text: string;
+  permissionMode?: NewSessionPermissionMode;
+  effort?: string;
+  clientId: string;
+}
+
+export type NewSessionErrorCode =
+  | "NEW_SESSION_NOT_ALLOWED"
+  | "DEVICE_NOT_ALLOWED"
+  | "DIR_NOT_ALLOWED"
+  | "DIR_CHANGED"
+  | "DIR_GONE"
+  | "DIR_NOT_TRUSTED"
+  | "AGENT_NOT_ALLOWED"
+  | "AGENT_NOT_INSTALLED"
+  | "PERMISSION_MODE_NOT_ALLOWED"
+  | "BAD_TEXT"
+  | "BAD_PARAMS"
+  | "RATE_LIMITED"
+  | "TOO_MANY_RUNNING"
+  | "SPAWN_FAILED"
+  | "DESKTOP_TOO_OLD";
+
+export type NewSessionAnswer =
+  | { accepted: true; provider: string; sessionId: string; pending?: true }
+  | { accepted: false; errorCode: string; message?: string; retryAfterMs?: number };
+
+export interface NewSessionLogEntry {
+  at: number;
+  dirLabel: string;
+  dirPath: string;
+  provider: string;
+  permissionMode: string;
+  accepted: boolean;
+  pending: boolean;
+  errorCode?: string;
+}
+
+export interface NewSessionLogAnswer {
+  entries: NewSessionLogEntry[];
+}

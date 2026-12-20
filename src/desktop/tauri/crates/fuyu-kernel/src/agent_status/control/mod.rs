@@ -12,15 +12,28 @@ pub mod claude_desktop_ax;
 mod cli_stdin;
 mod interrupt;
 mod l1;
+pub mod new_session;
+mod new_session_spawn;
 mod terminal_guard;
 pub mod terminal_session;
 mod vscode_bridge;
 
-pub use interrupt::{interrupt_in, ControlInterruptResult};
+pub use interrupt::{
+    interrupt_in, running_mobile_new_session_count, stop_all_mobile_new_sessions,
+    stop_mobile_new_sessions_for_device, stop_tracked_mobile_new_session, ControlInterruptResult,
+};
 pub use l1::{probe_in, send_l1_in, ControlDirs};
+pub use new_session::{
+    build_claude_new_session_args, find_strict_cli_binary, find_strict_cli_binary_in_paths,
+    new_session_log_for_phone, new_session_options_in, start_session_in, NewSessionAgentOption,
+    NewSessionDirOption, NewSessionLimits, NewSessionOptionsResult, StartSessionRequest,
+    StartSessionResult,
+};
 
 #[cfg(test)]
 mod cli_stdin_tests;
+#[cfg(test)]
+mod new_session_tests;
 #[cfg(test)]
 mod terminal_guard_tests;
 #[cfg(test)]

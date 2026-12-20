@@ -19,6 +19,7 @@ pub mod main_host;
 pub mod market_link;
 pub mod mcp_tools;
 pub mod message_notices;
+pub mod mobile_new_session_grants;
 pub mod mobile_surface_grants;
 pub mod node_import;
 pub mod node_status;

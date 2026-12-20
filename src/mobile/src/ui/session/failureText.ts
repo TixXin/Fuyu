@@ -1,3 +1,4 @@
+import type { LinkKind } from "../../core/client.ts";
 import type { TextKey } from "../../i18n/zh.ts";
 import { attachmentErrorKey } from "../../core/sessionAttachments.ts";
 import { replyErrorKey } from "./desktopReply.ts";
@@ -17,12 +18,14 @@ const STOP_CODES: Record<string, TextKey> = {
   DESKTOP_CONTROL_NOT_GRANTED: "replyReasonControlOffBody",
 };
 
-export function outboxProblemKey(entry: ProblemEntry): TextKey {
+export function outboxProblemKey(entry: ProblemEntry, linkKind: LinkKind | null = null): TextKey {
   const code = entry.problemCode;
   if (!code) return "outboxErrGeneric";
   const reply = replyErrorKey(code);
   if (reply) return reply;
-  if (code === "TOO_LARGE") return "outboxErrTooLarge";
+  if (code === "TOO_LARGE") {
+    return entry.attachments?.length && linkKind === "relay" ? "attachOutboxTooLargeRelay" : "outboxErrTooLarge";
+  }
   if (code === "BUSY" && entry.attachments?.length) return "attachErrBusy";
   const connection = CONNECTION_CODES[code];
   if (connection) return connection;

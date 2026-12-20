@@ -9,6 +9,16 @@ pub fn resume(_process_id: u32) -> Result<(), String> {
     Ok(())
 }
 
+pub fn kill_process_group(process_id: u32) -> bool {
+    let Ok(group) = i32::try_from(process_id) else {
+        return false;
+    };
+    if group <= 0 {
+        return false;
+    }
+    unsafe { libc::killpg(group, libc::SIGKILL) == 0 }
+}
+
 pub struct Job {
     group: AtomicI32,
 }

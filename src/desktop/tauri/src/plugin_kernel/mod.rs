@@ -18,6 +18,7 @@ pub(crate) mod host_service_call;
 pub(crate) mod keybindings;
 pub(crate) mod market_link;
 mod methods;
+pub(crate) mod mobile_new_session;
 pub(crate) mod mobile_surface;
 pub(crate) mod mobile_surface_grants;
 pub(crate) mod node_import;
@@ -522,6 +523,7 @@ pub(crate) fn init(app: &AppHandle) -> Result<(), String> {
     selection::init(app);
     notifications::init(app);
     plugin_link::init(app);
+    mobile_new_session::init(app);
     mobile_surface::init(app);
     accounts::init(app);
     if !switched_on() {
@@ -687,6 +689,10 @@ macro_rules! tauri_commands {
             crate::plugin_kernel::selection::set_plugin_selection_grant,
             crate::plugin_kernel::selection::revoke_plugin_selection_grants,
             crate::plugin_kernel::selection::get_plugin_selection_audit,
+            crate::plugin_kernel::mobile_new_session::get_mobile_new_session_grant,
+            crate::plugin_kernel::mobile_new_session::set_mobile_new_session_grant,
+            crate::plugin_kernel::mobile_new_session::clear_mobile_new_session_log,
+            crate::plugin_kernel::mobile_new_session::stop_mobile_new_sessions,
             crate::plugin_kernel::mobile_surface::get_mobile_surface_grants,
             crate::plugin_kernel::mobile_surface::set_mobile_surface_grant,
             crate::plugin_kernel::mobile_surface::revoke_mobile_surface_grants,

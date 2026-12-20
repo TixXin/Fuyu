@@ -24,7 +24,17 @@ function TopIcon({ name, label, palette, onPress }: { name: IconName; label: str
   );
 }
 
-export function HomeTopbar({ palette, onScan, onSettings }: { palette: Palette; onScan: () => void; onSettings?: () => void }) {
+export function HomeTopbar({
+  palette,
+  onScan,
+  onSettings,
+  onNewSession,
+}: {
+  palette: Palette;
+  onScan: () => void;
+  onSettings?: () => void;
+  onNewSession?: () => void;
+}) {
   const t = useText();
   return (
     <View style={styles.topbar}>
@@ -35,6 +45,26 @@ export function HomeTopbar({ palette, onScan, onSettings }: { palette: Palette; 
         </Text>
       </View>
       <View style={styles.actions}>
+        {onNewSession ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t("newSessionEntryA11y")}
+            onPress={() => {
+              hapticTap();
+              onNewSession();
+            }}
+            style={({ pressed }) => [
+              styles.newButton,
+              { backgroundColor: palette.surface, borderColor: palette.border },
+              pressed && styles.pressed,
+            ]}
+          >
+            <Icon name="plus" size={16} color={palette.accent} />
+            <Text numberOfLines={1} maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.newButtonText, { color: palette.accent }]}>
+              {t("newSessionEntry")}
+            </Text>
+          </Pressable>
+        ) : null}
         <TopIcon name="scan" label={t("homeScan")} palette={palette} onPress={onScan} />
         {onSettings ? <TopIcon name="gear" label={t("tabSettings")} palette={palette} onPress={onSettings} /> : null}
       </View>
@@ -80,6 +110,8 @@ const styles = StyleSheet.create({
   brand: { flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 6 },
   brandText: { fontSize: 22, fontWeight: "800", letterSpacing: -0.4 },
   actions: { flexDirection: "row", alignItems: "center", gap: 4 },
+  newButton: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 44, paddingHorizontal: 12, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth },
+  newButtonText: { fontSize: 13, fontWeight: "700" },
   topIcon: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   meta: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, paddingHorizontal: 24, paddingTop: 2 },
   metaNarrow: { paddingHorizontal: 16 },

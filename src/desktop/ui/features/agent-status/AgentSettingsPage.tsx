@@ -4,6 +4,7 @@ import { SettingsRow } from "../../components/settings/SettingsRow";
 import { SettingsToggleRow } from "../../components/settings/SettingsToggleRow";
 import { AgentHooksOptions } from "./AgentHooksOptions";
 import { AgentKeepAwakeSettings } from "./AgentKeepAwakeSettings";
+import { AgentMobileNewSessionSettings } from "./AgentMobileNewSessionSettings";
 import { AgentProviderSwitches } from "./AgentProviderSwitches";
 import { AgentCostSettings } from "./AgentCostSettings";
 import { AgentUsagePageSettings } from "./AgentUsagePageSettings";
@@ -73,6 +74,7 @@ const sections = settingsSections<AgentSectionProps, AgentTab>();
 
 sections.add({ id: "agents.hooks", category: "agents", order: 10, component: HooksAndProvidersSection });
 sections.add({ id: "agents.keep-awake", category: "agents", order: 25, component: AgentKeepAwakeSettings });
+sections.add({ id: "agents.mobile-new-session", category: "agents", order: 30, component: AgentMobileNewSessionSettings });
 sections.add({ id: "agentAppearance.session-title", category: "agentAppearance", order: 20, component: SessionTitleSection });
 sections.add({ id: "agentRings.page-usage", category: "agentRings", order: 30, component: AgentUsagePageSettings });
 sections.add({ id: "agentRings.cost", category: "agentRings", order: 35, component: AgentCostSettings });
