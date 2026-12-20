@@ -167,7 +167,7 @@ Mac 上的 `~/.tauri/fuyu/release.json` 不写 `passwordFile`，改写 `keychain
    pnpm release:version 0.3.4          # 测试版写 0.3.4-beta.1
    ```
 
-   它一次改好四处版本号（`package.json`、`src/desktop/tauri/tauri.conf.json`、`src/desktop/tauri/Cargo.toml`，以及 `src/desktop/tauri/Cargo.lock` 里岛屿自己那一项），先确认新版本号比已发布的都新。`docs/releases/v<版本号>.md` 还不存在时，它会写一份草稿：测试版或正式版固定的开头和下载说明，再加上一条注释，列出上一个版本以来面向用户的 feat / fix / perf 提交。测试版从上一个任意版本算起，正式版从上一个正式版算起，所以正式版的说明会包含它之前的几个测试版。不要再手动改版本号。这样的提交 land 时只跑 `pnpm check`：Rust 那几个文件除了岛屿版本号没有别的变化时，`land-check.mjs` 不跑 `cargo test`。
+   它一次改好四处版本号（`package.json`、`src/desktop/tauri/tauri.conf.json`、`src/desktop/tauri/Cargo.toml`，以及 `src/desktop/tauri/Cargo.lock` 里岛屿自己那一项），先确认新版本号比已发布的都新，并把 `searchIndex.json` / `whatsNewIndex.json` 中的 `since: "next"` 盖成当前版本号、清理索引中过期的旧 `since`（不改 `.tsx` 等源码文件，避免与 `pnpm release:open` 禁止版本号提交改代码文件的规则冲突；源码中残留的 `since` 另在普通提交里用 `pnpm settings:prune-since` 清理）。`docs/releases/v<版本号>.md` 还不存在时，它会写一份草稿：测试版或正式版固定的开头和下载说明，再加上一条注释，列出上一个版本以来面向用户的 feat / fix / perf 提交。测试版从上一个任意版本算起，正式版从上一个正式版算起，所以正式版的说明会包含它之前的几个测试版。不要再手动改版本号。这样的提交 land 时只跑 `pnpm check`：Rust 那几个文件除了岛屿版本号没有别的变化时，`land-check.mjs` 不跑 `cargo test`。
 2. 把草稿改写成面向用户的中英文说明（写法见 [docs/releases/README.md](/docs/releases/README.md)），删掉开头的 `<!-- release-notes-draft -->` 标记和提交列表。标记还在时 `pnpm release` 会拒绝发布。发布说明会成为 `latest.json` 里的 `notes`，同时作为 Release 正文。
 3. Windows 发布机器配置一次上述本机凭据即可；其他机器或 CI 设置发布环境变量：
 

@@ -7,7 +7,7 @@
 - 先看已发布的：`gh release list --repo TixXin/fuyu --limit 5` 和 `package.json` 的 `version`。
 - 当前是正式版 `X.Y.Z`，下一个测试版是 `X.Y.(Z+1)-beta.1`；当前是 `X.Y.Z-beta.N`，下一个测试版是 `X.Y.Z-beta.(N+1)`，正式版是 `X.Y.Z`。
 - 用户没说就发测试版；正式版要用户明说。
-- 用 `pnpm release:version <版本号>` 改，它会检查比已发布的都新，并写出草稿。
+- 用 `pnpm release:version <版本号>` 改，它会检查比已发布的都新，更新 `searchIndex.json` / `whatsNewIndex.json` 的 `since` 标记并写出草稿；它不修改 `.tsx` 等源码文件（与 `pnpm release:open` 禁止版本号提交改代码文件的规则一致），源码中残留的过期 `since` 在普通提交里用 `pnpm settings:prune-since` 清理。
 
 ## 草稿给的材料
 
