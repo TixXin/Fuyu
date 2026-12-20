@@ -95,7 +95,7 @@ last_reviewed: 2026-12-20
 |---|---|---|
 | `status()` | 允许（返回画布开关、可见性与锁定态；仅同时声明 `"system:read"` 时才返回 `displays` 显示器名称与坐标） | 同左（`displays` 同样需要 `"system:read"`） |
 | `list()` | **仅返回 `ownerPlugin === 调用方插件` 的实例**（无 `"system:read"` 时 `instance.display` 为稳定不透明 ID） | 返回桌面上全部实例（含内置与其他插件；无 `"system:read"` 时 `instance.display` 同样为不透明 ID） |
-| `add()` | 服务端仅按清单 `fuyu.desktopWidgets.widgets` 与画布/岛运行时槽位注册表映射（`syncSlotOwners` 仅采信真实 `caller.window`）校验 `widgetId` 属于调用方自身（不扫源码、不打入编译器依赖，禁止内置 `todos` 等 ID）；不强制改 `enabled: true`；单卡 `config` ≤ 16 KiB、单插件 `config` 总预算 ≤ 32 KiB、整份布局 ≤ 256 KiB；**单插件最多 8 个实例**；**首次 `add` 需用户同意一次**（应用不在前台时回 `reason: "not-foreground"` 且不计冷却）；**放不下回 `no-space` 绝不挤走已有卡片** | 同左（`add` 始终只能放自己插件的组件） |
+| `add()` | 服务端仅按清单 `fuyu.desktopWidgets.widgets` 声明与画布/岛运行时槽位注册表登记（`syncSlotOwners` 仅采信真实 `caller.window`）校验 `widgetId` 属于调用方自身（第三方插件应在清单里声明 `fuyu.desktopWidgets.widgets`，否则要等画布或岛登记了槽位才能 `add()`；不扫源码、不打入编译器依赖，禁止内置 `todos` 等 ID）；不强制改 `enabled: true`；单卡 `config` ≤ 16 KiB、单插件 `config` 总预算 ≤ 32 KiB、整份布局 ≤ 256 KiB；**单插件最多 8 个实例**；**首次 `add` 需用户同意一次**（应用不在前台时回 `reason: "not-foreground"` 且不计冷却）；**放不下回 `no-space` 绝不挤走已有卡片** | 同左（`add` 始终只能放自己插件的组件） |
 | `update()` | 仅能修改本插件实例（动他人实例抛 `forbidden`）；单卡 `config` ≤ 16 KiB、单插件 `config` 总预算 ≤ 32 KiB、布局 ≤ 256 KiB；`locked === true` 时传 `bounds` 或 `display` 拒绝并回 `{ updated: false, reason: "locked" }`，改 `config` / `hidden` 允许 | 可修改任意插件实例；`locked === true` 时同样遵守用户锁定保护，拒绝改 `bounds` / `display` |
 | `remove()` | 仅能删除本插件实例（删他人实例抛 `forbidden`） | 可删除任意实例 |
 | `instanceAdded` / `instanceRemoved` / `instanceChanged` | **仅收到 `ownerPlugin === 调用方插件` 的事件**（按接收方是否有 `"system:read"` 独立脱敏 `instance.display`） | 收到全部实例的生命周期事件（按接收方是否有 `"system:read"` 独立脱敏 `instance.display`） |

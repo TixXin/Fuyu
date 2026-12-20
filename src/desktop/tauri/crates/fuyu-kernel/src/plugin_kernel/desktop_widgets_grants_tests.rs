@@ -461,3 +461,50 @@ fn round3_new_c_and_name_sanitization_and_10m_active_prompt_timeout() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn round4_queued_prompt_started_at_uses_actual_show_time_and_extra_invisible_chars_are_stripped() {
+    assert_eq!(
+        sanitize_plugin_display_name(
+            "\u{034F}\u{17B4}\u{17B5}\u{180B}\u{180C}\u{180D}\u{180F}\u{2800}\u{FE00}\u{FE0F}\u{FFF9}\u{FFFA}\u{FFFB}\u{1D173}\u{1D17A}"
+        ),
+        ""
+    );
+    assert_eq!(
+        sanitize_plugin_display_name("Clean\u{034F}\u{2800}\u{FE0F}\u{1D173}Name"),
+        "CleanName"
+    );
+
+    let dir = scratch("r4-show-time");
+    let mut store = GrantStore::load(dir.join(GRANTS_FILE_NAME));
+    let mut coord = GrantPromptCoordinator::new();
+
+    let first = coord.begin(&store, "@ann/first", None, true, 1_000, DENY_COOLDOWN_MS);
+    assert!(matches!(
+        first,
+        BeginPromptOutcome::ShowNow(PendingPrompt {
+            request_id: 1,
+            started_at_ms: 1_000,
+            ..
+        })
+    ));
+
+    let second = coord.begin(&store, "@ann/second", None, true, 2_000, DENY_COOLDOWN_MS);
+    assert_eq!(second, BeginPromptOutcome::Queued { request_id: 2 });
+
+    let (_, promoted) = coord.finish(&mut store, "@ann/first", 1, true, 92_000).unwrap();
+    let promoted = promoted.unwrap();
+    assert_eq!(promoted.plugin_id, "@ann/second");
+    assert_eq!(promoted.started_at_ms, 92_000);
+
+    assert!(coord
+        .expire_stale_active(92_000 + ACTIVE_PROMPT_TIMEOUT_MS - 1)
+        .is_none());
+    let (expired, next) = coord
+        .expire_stale_active(92_000 + ACTIVE_PROMPT_TIMEOUT_MS)
+        .unwrap();
+    assert_eq!(expired.plugin_id, "@ann/second");
+    assert!(next.is_none());
+
+    let _ = fs::remove_dir_all(&dir);
+}

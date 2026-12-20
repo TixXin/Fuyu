@@ -285,6 +285,7 @@ pub struct PendingPrompt {
     pub plugin_id: String,
     pub plugin_name: Option<String>,
     pub request_id: u64,
+    pub queued_at_ms: i64,
     pub started_at_ms: i64,
     pub cancelled: bool,
 }
@@ -313,7 +314,7 @@ impl GrantPromptCoordinator {
 
     fn prune_stale_queue(&mut self, now_ms: i64) {
         self.queue
-            .retain(|item| now_ms.saturating_sub(item.started_at_ms) < PROMPT_PENDING_TTL_MS);
+            .retain(|item| now_ms.saturating_sub(item.queued_at_ms) < PROMPT_PENDING_TTL_MS);
     }
 
     fn has_pending(&self, plugin_id: &str) -> bool {
@@ -347,20 +348,37 @@ impl GrantPromptCoordinator {
             return BeginPromptOutcome::AlreadyPending;
         }
         self.next_request_id = self.next_request_id.saturating_add(1);
-        let prompt = PendingPrompt {
-            plugin_id: plugin_id.to_owned(),
-            plugin_name,
-            request_id: self.next_request_id,
-            started_at_ms: now_ms,
-            cancelled: false,
-        };
         if self.active.is_none() {
+            let prompt = PendingPrompt {
+                plugin_id: plugin_id.to_owned(),
+                plugin_name,
+                request_id: self.next_request_id,
+                queued_at_ms: now_ms,
+                started_at_ms: now_ms,
+                cancelled: false,
+            };
             self.active = Some(prompt.clone());
             BeginPromptOutcome::ShowNow(prompt)
         } else {
+            let prompt = PendingPrompt {
+                plugin_id: plugin_id.to_owned(),
+                plugin_name,
+                request_id: self.next_request_id,
+                queued_at_ms: now_ms,
+                started_at_ms: 0,
+                cancelled: false,
+            };
             let request_id = prompt.request_id;
             self.queue.push_back(prompt);
             BeginPromptOutcome::Queued { request_id }
+        }
+    }
+
+    pub fn mark_active_shown(&mut self, request_id: u64, shown_at_ms: i64) {
+        if let Some(active) = self.active.as_mut() {
+            if active.request_id == request_id {
+                active.started_at_ms = shown_at_ms;
+            }
         }
     }
 
@@ -464,7 +482,8 @@ impl GrantPromptCoordinator {
         if self.active.is_some() {
             return None;
         }
-        let next = self.queue.pop_front()?;
+        let mut next = self.queue.pop_front()?;
+        next.started_at_ms = now_ms;
         self.active = Some(next.clone());
         Some(next)
     }
