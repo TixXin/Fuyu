@@ -252,7 +252,7 @@ Cursor 读取器原来每秒把三个 SQLite 库整表读一遍（`state.vscdb` 
 
 外部报告：会话文件多的机器上收起闲置 `fuyu.exe` 约占单核 23%。根因是 `session_scan.rs` 的解析缓存最多留 128 个文件，时间窗内文件超过 128 个时每轮淘汰、下一轮整段重读。合成数据（`idle_probe` 的 `probe_many_recent_session_files_cost`，winrel）400 个近期文件时 24 小时窗每轮 1676.7 ms，1 小时窗 11.1 ms。修法（D218.1）：本轮扫到的文件都刷新「最近用过」，缓存上限放到 2048 条，窗内超过 2000 个文件时只解析最新的 2000 个加上等你回复的；读之前已静止 2 秒、修改时间没变的文件直接用缓存，不再查一次文件信息；`agent-sessions/` 记录目录和 Claude 注册表目录每轮只查一次。修后同一探针（winrel，debug 测试构建，两次）400 个文件 24 小时窗 20.5 / 19.8 ms，200 个 10.9 ms，120 个 3.6–3.9 ms。剩下的主要是目录列表每轮给窗内每个文件 `fs::metadata` 一次，归 D218.2 的增量目录通知。
 
-这一轮的全量盘点（会话扫描重复、Rust 常驻轮询、前端与插件宿主）和分批任务见 [idle-optimization-plan.md](idle-optimization-plan.md)，总任务 [D218](/docs/tasks/D/D218.md)。
+这一轮的全量盘点（会话扫描重复、Rust 常驻轮询、前端与插件宿主）和分批任务见 [idle-optimization-plan.md](idle-optimization-plan.md)，总任务 [D218](/docs/tasks/0-archive/D/D218.md)。
 
 ### D218.2：会话扫描收成一个调度源（2026-12-17）
 

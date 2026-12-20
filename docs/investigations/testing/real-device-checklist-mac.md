@@ -34,7 +34,7 @@
 
 ## Agent
 
-- [ ] [A11](/docs/tasks/A/A11.md) (#676) 点击 Antigravity 会话能激活 `Antigravity IDE.app`，并核对 `~/.fuyu/agent-focus.log` 末几行
+- [ ] [A11](/docs/tasks/0-archive/A/A11.md) (#676) 点击 Antigravity 会话能激活 `Antigravity IDE.app`，并核对 `~/.fuyu/agent-focus.log` 末几行
 - [x] [A13](/docs/tasks/A/A13.md) (#765) 已授「辅助功能」时，单窗口 VS Code 点击会话置顶且日志记 `ax-window=raised`（2026-12-07，`0.3.16-beta.7`，mac-agy-2）
 - [ ] [A13](/docs/tasks/A/A13.md) (#765) Ghostty 开多标签或分屏跑 Claude Code / Codex，点会话并在首次「自动化」授权点允许后切到对应标签/分屏（日志 `mac-tab=selected`）
 - [ ] [A13](/docs/tasks/A/A13.md) (#765) Cursor 或 VS Code 同开两个不同项目窗口，已授「辅助功能」时点会话置顶对应项目窗口（`ax-window=raised`）；未授权时不弹权限提示且正常激活整个应用
@@ -42,12 +42,12 @@
 - [ ] [A13](/docs/tasks/A/A13.md) (#765) 装有 `tmux` 时在 Alacritty 或 Ghostty 经 `tmux` 跑会话，点击激活外层终端并切到对应 `tmux` window/pane（日志 `tmux=selected`）
 - [ ] [A19](/docs/tasks/A/A19.md) (#968) WorkBuddy 国内版（如有）点会话打开那一条；WorkBuddy AI 收起窗口后在岛上点会话拿出窗口并停在那一条
 - [ ] [A19](/docs/tasks/A/A19.md) (#968) Claude 桌面版（A20）开两条以上 Code 会话，点非当前条切到那一条且不出「已切到窗口，请选会话」（日志 `app-link=sent`），岛上回话后再点同效；完全退出后点会话确认启动后停在该条还是首页
-- [x] [B47](/docs/tasks/B/B47.md) (#179) WorkBuddy AI 5.8.4 会话开着正常、退出约 35 秒后变「已退出」（2026-11-15，B37/B49）
-- [x] [B47](/docs/tasks/B/B47.md) (#179) Grok CLI 1.0.77 headless 钩子与真实会话读取通过（2026-11-15，B57）
-- [ ] [B47](/docs/tasks/B/B47.md) (#179) 通用与设置页/回复标记核对（详见 [agent-harness-manual-tests.md](/docs/investigations/testing/agent-harness-manual-tests.md)）：开发版只读与无旧版提醒、显示哪些 Agent 开关、窄窗浅色、老设置迁移、回复标记迁移/写入/删段/软链与悬空软链/↩⋯✓ 识别、各家图标名称筛选跳转
-- [ ] [B47](/docs/tasks/B/B47.md) (#179) 本机已装代理实测（详见 [agent-harness-manual-tests.md](/docs/investigations/testing/agent-harness-manual-tests.md)）：DeepSeek Harness（列表/插件安装/三态/审批/卡片）、Antigravity（App/IDE/CLI 钩子/审批/TURBO/卡片）、WorkBuddy AI（对话三态/钩子/回复标记/跳转）、Grok CLI（安装/交互式 TUI/等你/回复标记/子代理/跳转）、Codex 与 Claude 桌面 App（标题/旧会话/无 wal/改名）
-- [ ] [B47](/docs/tasks/B/B47.md) (#179) 本机未装代理（装上后按 [agent-harness-manual-tests.md](/docs/investigations/testing/agent-harness-manual-tests.md) 逐家测）：opencode（1.x 插件与 2.x）、Qoder / CodeBuddy Code / Qwen Code、TRAE / TRAE CN、ZCode、Kimi Code、MiMo Code、GitHub Copilot CLI、Droid
-- [ ] [B47](/docs/tasks/B/B47.md) (#179) Linux SSH 远程实测（详见 [agent-harness-manual-tests.md](/docs/investigations/testing/agent-harness-manual-tests.md) B26/B35/B36）：远端 DSH、`$DSH_HOME`、大检查点、CentOS 7、`agy` 钩子与远程审批、远程回复标记与软链、远程 opencode 1.x/2.x
+- [x] [B47](/docs/tasks/0-archive/B/B47.md) (#179) WorkBuddy AI 5.8.4 会话开着正常、退出约 35 秒后变「已退出」（2026-11-15，B37/B49）
+- [x] [B47](/docs/tasks/0-archive/B/B47.md) (#179) Grok CLI 1.0.77 headless 钩子与真实会话读取通过（2026-11-15，B57）
+- [ ] [B47](/docs/tasks/0-archive/B/B47.md) (#179) 通用与设置页/回复标记核对（详见 [agent-harness-manual-tests.md](/docs/investigations/testing/agent-harness-manual-tests.md)）：开发版只读与无旧版提醒、显示哪些 Agent 开关、窄窗浅色、老设置迁移、回复标记迁移/写入/删段/软链与悬空软链/↩⋯✓ 识别、各家图标名称筛选跳转
+- [ ] [B47](/docs/tasks/0-archive/B/B47.md) (#179) 本机已装代理实测（详见 [agent-harness-manual-tests.md](/docs/investigations/testing/agent-harness-manual-tests.md)）：DeepSeek Harness（列表/插件安装/三态/审批/卡片）、Antigravity（App/IDE/CLI 钩子/审批/TURBO/卡片）、WorkBuddy AI（对话三态/钩子/回复标记/跳转）、Grok CLI（安装/交互式 TUI/等你/回复标记/子代理/跳转）、Codex 与 Claude 桌面 App（标题/旧会话/无 wal/改名）
+- [ ] [B47](/docs/tasks/0-archive/B/B47.md) (#179) 本机未装代理（装上后按 [agent-harness-manual-tests.md](/docs/investigations/testing/agent-harness-manual-tests.md) 逐家测）：opencode（1.x 插件与 2.x）、Qoder / CodeBuddy Code / Qwen Code、TRAE / TRAE CN、ZCode、Kimi Code、MiMo Code、GitHub Copilot CLI、Droid
+- [ ] [B47](/docs/tasks/0-archive/B/B47.md) (#179) Linux SSH 远程实测（详见 [agent-harness-manual-tests.md](/docs/investigations/testing/agent-harness-manual-tests.md) B26/B35/B36）：远端 DSH、`$DSH_HOME`、大检查点、CentOS 7、`agy` 钩子与远程审批、远程回复标记与软链、远程 opencode 1.x/2.x
 - [ ] [B82](/docs/tasks/B/B82.md) (#909) Cursor「安装/修复」与「移除钩子」（保留第三方钩子）、shell 审批提醒与岛离线回 `ask`、三态、模型胶囊、点会话跳回 Cursor（双端完成后更新 `platforms.md`）
 - [x] [C137.5](/docs/tasks/C/C137.5.md) (#1021) 深色岛三套样式、多会话三种堆叠与紧急排序、Mac 真刘海两翼标题带与审批卡落在刘海下、审批按钮顺序切换与「恢复默认」（2026-12-07，`0.3.16-beta.7`，mac-agy-2）
 - [ ] [C137.5](/docs/tasks/C/C137.5.md) (#1021) 多会话悬停展开列表、点击切换会话、移开收起且岛高度随之变化
@@ -121,9 +121,9 @@
 - [ ] [E36](/docs/tasks/0-archive/E/E36.md) (#289) 启动按住 Shift 进安全模式（第三方插件不启动、「退出安全模式」恢复）；挪走本机 Node 测试断网/联网下载 `runtime/` 与重试、中途退出无残留（详见 [manual-checks.md](/docs/architecture/plugins/v3-progress/manual-checks.md)）
 - [ ] [E36](/docs/tasks/0-archive/E/E36.md) (#289) 服务替换与依赖等待（第 4 阶段 7 个接缝）、脚手架 `create-fuyu-plugin` / `fuyu-plugin dev` / 二分排查 / 手动装 `.fuyu` 包与撤销名单（第 5 阶段）
 - [ ] [E36](/docs/tasks/0-archive/E/E36.md) (#289) 7 个官方 v3 插件在深浅色主题下完整功能验证、旧第 2 版数据迁移一次性提示与配置保留、本地接口令牌复制不进浮屿剪贴板历史
-- [x] [G1.8](/docs/tasks/G/G1.8.md) 第 3 版插件自动起独立进程组宿主并运行中；插件声明全局快捷键触发正常；退出浮屿后 `ps` 无残留 Node 宿主进程（2026-12-07，`0.3.16-beta.10`，mac-agy-2）
-- [ ] [G1.8](/docs/tasks/G/G1.8.md) 插件宿主重启后 `ps` 无残留 Node 宿主进程
-- [ ] [G1.8](/docs/tasks/G/G1.8.md) Mac 本机 cc-connect（G1.28，#569）：设置 → AI Agent → 提醒点「下载 cc-connect」并开「由岛启动 cc-connect」，关开关或退出岛后 `ps` 无残留；设置页与新手引导对「本机」做飞书扫码建机器人、手机发话后发测试消息收到推送
+- [x] [G1.8](/docs/tasks/0-archive/G/G1.8.md) 第 3 版插件自动起独立进程组宿主并运行中；插件声明全局快捷键触发正常；退出浮屿后 `ps` 无残留 Node 宿主进程（2026-12-07，`0.3.16-beta.10`，mac-agy-2）
+- [ ] [G1.8](/docs/tasks/0-archive/G/G1.8.md) 插件宿主重启后 `ps` 无残留 Node 宿主进程
+- [ ] [G1.8](/docs/tasks/0-archive/G/G1.8.md) Mac 本机 cc-connect（G1.28，#569）：设置 → AI Agent → 提醒点「下载 cc-connect」并开「由岛启动 cc-connect」，关开关或退出岛后 `ps` 无残留；设置页与新手引导对「本机」做飞书扫码建机器人、手机发话后发测试消息收到推送
 
 ## 系统与安装
 
@@ -134,7 +134,7 @@
 - [ ] [G1.4](/docs/tasks/0-archive/G/G1.4.md) 复查开机自启：打包后 `.app` 在设置里打开自启，「系统设置 → 通用 → 登录项」出现浮屿，重新登录后岛自动启动；关掉后登录项消失
 - [ ] [G1.34](/docs/tasks/0-archive/G/G1.34.md) (#891) 复查开发版签名：`pnpm tauri dev` 输出 `[dev-signing] signed … with Apple Development: …`，钥匙串首次点「始终允许」后改一行 Rust 重编两次不再弹，`codesign -dv src/desktop/tauri/target/debug/fuyu` 含 `TeamIdentifier`
 - [ ] [G1.12](/docs/tasks/0-archive/G/G1.12.md) 准备 Apple 个人开发者账号（99 美元/年）、导出 Developer ID Application `.p12` 证书与 App Store Connect `.p8` API key 并填入仓库 Secrets
-- [ ] [G1.13](/docs/tasks/G/G1.13.md) 签名、公证后的 dmg 在一台没装过浮屿的 Mac 上首次打开（等 G1.12 证书）
+- [ ] [G1.13](/docs/tasks/0-archive/G/G1.13.md) 签名、公证后的 dmg 在一台没装过浮屿的 Mac 上首次打开（等 G1.12 证书）
 
 ## 怎么用
 

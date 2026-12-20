@@ -23,6 +23,7 @@ pub(super) use fuyu_kernel::plugin_kernel::plugin_windows::{
 
 static MANAGER: OnceLock<WindowManager> = OnceLock::new();
 static DRIVER: OnceLock<Arc<dyn WindowDriver>> = OnceLock::new();
+static APP: OnceLock<AppHandle> = OnceLock::new();
 static EVENT_TX: OnceLock<mpsc::Sender<Value>> = OnceLock::new();
 
 pub(super) fn manager() -> &'static WindowManager {
@@ -50,7 +51,50 @@ pub(super) fn dispatch_window_event(payload: Value) {
 }
 
 pub(crate) fn init(app: &AppHandle) {
+    let _ = APP.set(app.clone());
     let _ = DRIVER.set(Arc::new(TauriWindowDriver { app: app.clone() }));
+}
+
+pub(crate) fn sync_desktop_layer_enabled(app: &AppHandle, enabled: bool) {
+    super::plugin_windows_driver::sync_desktop_layer_enabled(app, enabled);
+}
+
+#[cfg(windows)]
+pub(crate) fn desktop_layer_windows() -> Vec<(String, bool, bool)> {
+    manager()
+        .list(None)
+        .into_iter()
+        .map(|info| (info.label, info.layer == "desktop", info.visible))
+        .collect()
+}
+
+#[cfg(windows)]
+pub(crate) fn visible_desktop_layer_count() -> usize {
+    manager()
+        .list(None)
+        .into_iter()
+        .filter(|info| info.layer == "desktop" && info.visible)
+        .count()
+}
+
+#[cfg(windows)]
+pub(crate) fn reattach_desktop_window(app: &AppHandle, label: &str) {
+    super::plugin_windows_driver::reattach_desktop_window(app, label);
+}
+
+fn after_window_change(info: &PluginWindowInfo) {
+    let Some(app) = APP.get() else {
+        return;
+    };
+    if info.layer == "desktop" && info.visible {
+        if crate::desktop_widgets::is_desktop_layer_enabled() {
+            crate::desktop_widgets::ensure_desktop_layer_watch(app);
+        } else {
+            super::plugin_windows_driver::enforce_desktop_window_hidden(app, &info.label);
+        }
+    } else {
+        crate::desktop_widgets::notify_desktop_layer_watch();
+    }
 }
 
 pub(crate) fn close_all(app: &AppHandle) {
@@ -108,7 +152,9 @@ pub(crate) fn close_widget_plugin_windows(
 
 #[host_service("pluginKernel.windowOpen")]
 pub(crate) fn window_open(spec: PluginWindowOpenSpec) -> Result<PluginWindowInfo, ServeError> {
-    manager().open(driver()?, spec)
+    let info = manager().open(driver()?, spec)?;
+    after_window_change(&info);
+    Ok(info)
 }
 
 #[host_service("pluginKernel.windowControl")]
@@ -164,6 +210,10 @@ pub(crate) fn window_control(
     )?;
     for event in events {
         dispatch_window_event(event);
+    }
+    match &info {
+        Some(item) => after_window_change(item),
+        None => crate::desktop_widgets::notify_desktop_layer_watch(),
     }
     Ok(info)
 }

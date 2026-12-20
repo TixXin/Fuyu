@@ -92,14 +92,22 @@ fn apply_desktop_owner_and_styles(hwnd: HWND) {
     }
 }
 
-pub(crate) fn needs_desktop_reattach(hwnd: HWND) -> bool {
+pub(crate) fn probe_desktop_layer_state(hwnd: HWND) -> Option<(bool, bool, bool)> {
     if hwnd.is_invalid() {
-        return false;
+        return None;
     }
-    if !window::is_visible(hwnd) || window::is_minimized(hwnd) {
-        return true;
-    }
-    desktop_owner_hwnd().is_some_and(|owner| unsafe { GetWindowLongPtrW(hwnd, GWLP_HWNDPARENT) } != owner.0 as isize)
+    let visible = window::is_visible(hwnd);
+    let minimized = window::is_minimized(hwnd);
+    let owner_matches = desktop_owner_hwnd()
+        .is_none_or(|owner| unsafe { GetWindowLongPtrW(hwnd, GWLP_HWNDPARENT) } == owner.0 as isize);
+    Some((visible, minimized, owner_matches))
+}
+
+#[cfg(test)]
+pub(crate) fn needs_desktop_reattach(hwnd: HWND) -> bool {
+    probe_desktop_layer_state(hwnd).is_some_and(|(visible, minimized, owner_matches)| {
+        crate::desktop_widgets::reattach::needs_reattach(visible, minimized, owner_matches)
+    })
 }
 
 pub(crate) fn send_to_bottom(hwnd: HWND) -> bool {

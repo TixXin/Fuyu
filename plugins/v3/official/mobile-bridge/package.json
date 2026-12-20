@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/mobile-bridge",
-  "version": "0.36.2",
+  "version": "0.36.3",
   "type": "module",
   "description": "Pair a phone to answer AI sessions, approvals and todos, end-to-end encrypted.",
   "keywords": [
@@ -24,7 +24,7 @@
   "author": "TixXin",
   "repository": "https://github.com/TixXin/fuyu",
   "engines": {
-    "fuyu": ">=0.3.17-beta.2"
+    "fuyu": ">=0.3.18-beta.4"
   },
   "scripts": {
     "dev": "node ../../../../scripts/plugins-v3/dev-official.mjs mobile-bridge",

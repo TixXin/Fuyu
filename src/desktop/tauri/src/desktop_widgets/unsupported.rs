@@ -56,4 +56,8 @@ pub(crate) fn worker_running() -> bool {
     false
 }
 
+pub(crate) fn ensure_desktop_layer_watch(_app: &AppHandle) {}
+
+pub(crate) fn notify_desktop_layer_watch() {}
+
 pub(crate) fn shutdown() {}

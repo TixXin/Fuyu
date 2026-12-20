@@ -72,6 +72,8 @@ export interface InterfaceInfo {
 }
 /** Every service, slot, `ctx` member, extension point and shared module the app offers plugins, by name. */
 export declare const INTERFACES: Readonly<Record<string, InterfaceInfo>>;
+/** First app version that provides each named export of host and window shared modules. */
+export declare const HOST_EXPORTS: Readonly<Record<string, Readonly<Record<string, string>>>>;
 export declare const EXPERIMENTAL_SERVICES: readonly string[];
 /** Shared modules that are experimental, with the name a plugin lists in `fuyu.experimental` to import them. */
 export declare const EXPERIMENTAL_MODULES: Readonly<Record<string, string>>;

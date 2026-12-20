@@ -61,6 +61,15 @@ fn run(app: &AppHandle, step: Step) -> Result<(), String> {
         Step::ShowDock { edge, visible } => crate::side_dock::set_visible(app, edge, visible),
         Step::Widgets(widgets) => crate::desktop_widgets::set_enabled(app.clone(), widgets.open, widgets.monitor_key, Some(widgets.monitor_keys))
             .map_err(|error| error.to_string()),
+        Step::DesktopLayer { enabled } => {
+            crate::plugin_kernel::plugin_windows::sync_desktop_layer_enabled(app, enabled);
+            if enabled {
+                crate::desktop_widgets::ensure_desktop_layer_watch(app);
+            } else {
+                crate::desktop_widgets::notify_desktop_layer_watch();
+            }
+            Ok(())
+        }
         Step::TaskbarLyrics { open } => crate::taskbar_lyrics::set_open(app, open),
     }
 }

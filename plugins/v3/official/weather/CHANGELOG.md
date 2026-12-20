@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.9.2
+
+- 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题。
+
+- Fixed startup failures on older Fuyu versions caused by statically importing newer host service exports.
+
 ## 1.9.1
 
 - 修复并发刷新时降雨与极端天气提醒可能在静默窗口落盘前重复推送的问题。

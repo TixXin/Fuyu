@@ -32,12 +32,18 @@ export interface PluginLocaleApi {
   pick(map: LocalizedText | null | undefined): string;
 }
 
+/**
+ * Window stacking layer:
+ * - `"normal"` (default): regular window that follows system behavior and minimizes on Win+D / Win+M.
+ * - `"desktop"`: stays on the desktop above wallpaper and below regular windows, reattaches across Win+D / Win+M / desktop host shifts on Windows, and follows the global Desktop Widgets switch.
+ */
 export type PluginWindowLayer = "normal" | "desktop";
 
 export interface PluginWindowSpec {
   id: string;
   title?: string;
   kind?: string;
+  /** `"normal"` (default, minimizes on Win+D) or `"desktop"` (pinned to desktop, follows the Desktop Widgets switch). */
   layer?: PluginWindowLayer;
   width?: number;
   height?: number;

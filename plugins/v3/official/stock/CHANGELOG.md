@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.6.3
+
+- 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题。
+
+- Fixed startup failures on older Fuyu versions caused by statically importing newer host service exports.
+
 ## 1.6.2
 
 - 不在收起条显示时，行情收起条组件不再轮换计时。
