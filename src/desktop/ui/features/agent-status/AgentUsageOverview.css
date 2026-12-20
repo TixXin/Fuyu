@@ -122,6 +122,7 @@
 
 .island-hover-card__anchor.usage-overview__hover {
   display: grid;
+  align-items: stretch;
   min-width: 0;
 }
 

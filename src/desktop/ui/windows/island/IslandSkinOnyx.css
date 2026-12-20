@@ -5,6 +5,10 @@
   box-shadow: var(--onyx-rim-shadow);
 }
 
+:root[data-skin="onyx"] .island--expanded.island--appearance-classic:not(.island--tucked-hidden) {
+  background: var(--onyx-panel-fill);
+}
+
 :root[data-skin="onyx"] .stage--taskbar-clear .island--collapsed.island--appearance-classic {
   background: transparent;
   border-color: transparent;
