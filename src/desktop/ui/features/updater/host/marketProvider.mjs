@@ -6,8 +6,10 @@ import { marketError } from "./marketStore.mjs";
 export const SETTINGS_WINDOW = "settings";
 export const ONBOARDING_WINDOW = "onboarding";
 export const OFFLINE_IMPORT_WINDOWS = Object.freeze([SETTINGS_WINDOW, ONBOARDING_WINDOW]);
-export const SETTINGS_ONLY_METHODS = Object.freeze(["refresh", "installMarket", "installBundle", "installFile", "setManualAllowed", "setEnabled", "uninstall", "dismissAutoUpdated", "setBeta", "errorReports", "setErrorReports", "exportErrorReports", "clearErrorReports", "installAction", "uninstallAction", "tryPackage", "inspectSource", "addSource", "removeSource", "refreshSource"]);
+export const TRUSTED_MARKET_WINDOWS = OFFLINE_IMPORT_WINDOWS;
+export const SETTINGS_ONLY_METHODS = Object.freeze(["installFile", "setEnabled", "uninstall", "dismissAutoUpdated", "setBeta", "errorReports", "setErrorReports", "exportErrorReports", "clearErrorReports", "installAction", "uninstallAction", "tryPackage", "inspectSource", "addSource", "removeSource", "refreshSource"]);
 export const OFFLINE_IMPORT_METHODS = Object.freeze(["inspectPackages", "installFiles"]);
+export const ONBOARDING_MARKET_METHODS = Object.freeze(["refresh", "installMarket", "installBundle", "setManualAllowed", ...OFFLINE_IMPORT_METHODS]);
 
 function describeCaller(caller) {
   return typeof caller?.plugin === "string"
@@ -65,7 +67,7 @@ export function provideMarketService(ctx, options = {}) {
       assertSettingsWindow(method, caller);
       return service[method](params);
     }])),
-    ...Object.fromEntries(OFFLINE_IMPORT_METHODS.map((method) => [method, (params, caller) => {
+    ...Object.fromEntries(ONBOARDING_MARKET_METHODS.map((method) => [method, (params, caller) => {
       assertOfflineImportWindow(method, caller);
       return service[method](params);
     }])),

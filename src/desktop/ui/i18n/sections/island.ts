@@ -129,6 +129,14 @@ export type IslandText = {
   layerNotice: (shortcut: string | null) => string;
   spaceNotice: (desktop: number) => string;
   pageArrow: { previous: (page: string) => string; next: (page: string) => string };
+  emptyGreeting: {
+    helloTitle: string;
+    helloBody: string;
+    readyTitle: string;
+    readyBody: string;
+    openGuide: string;
+    gotIt: string;
+  };
   sideDock: {
     title: string;
     openAria: string;
@@ -287,6 +295,14 @@ export const zhCN: IslandText = {
   layerNotice: (shortcut) => (shortcut ? `岛退到窗口下面，再按 ${shortcut} 回来` : "岛退到窗口下面，点托盘图标可以叫回来"),
   spaceNotice: (desktop) => `桌面 ${desktop}`,
   pageArrow: { previous: (page) => `上一页：${page}`, next: (page) => `下一页：${page}` },
+  emptyGreeting: {
+    helloTitle: "你好，这是浮屿",
+    helloBody: "空岛已就绪，点一下打开引导或插件市场",
+    readyTitle: "浮屿已就绪",
+    readyBody: "随时可以点开岛屿或在设置里装插件",
+    openGuide: "打开新手引导",
+    gotIt: "知道了",
+  },
   sideDock: {
     title: "侧边翼",
     openAria: "展开侧边翼",
@@ -445,6 +461,14 @@ export const en: IslandText = {
   layerNotice: (shortcut) => (shortcut ? `Going behind windows; press ${shortcut} to bring it back` : "Going behind windows; the tray icon brings it back"),
   spaceNotice: (desktop) => `Desktop ${desktop}`,
   pageArrow: { previous: (page) => `Previous: ${page}`, next: (page) => `Next: ${page}` },
+  emptyGreeting: {
+    helloTitle: "Hi, this is Fuyu",
+    helloBody: "Empty island ready — open the guide or market",
+    readyTitle: "Fuyu is ready",
+    readyBody: "Open the island or install plugins in Settings anytime",
+    openGuide: "Open welcome guide",
+    gotIt: "Got it",
+  },
   sideDock: {
     title: "Side dock",
     openAria: "Open side dock",

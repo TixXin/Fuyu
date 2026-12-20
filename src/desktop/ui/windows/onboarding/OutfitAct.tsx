@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Bot,
   Calendar,
@@ -7,6 +7,7 @@ import {
   ClipboardList,
   FolderInput,
   Languages,
+  Layers,
   ListTodo,
   Mail,
   Mic,
@@ -16,9 +17,12 @@ import {
   Timer,
   type LucideIcon,
 } from "lucide-react";
-import { useTranslation } from "../../i18n";
+import { useLocale, useTranslation } from "../../i18n";
+import { bundleText, type RecommendedBundle } from "../../lib/onboarding-bundle/recommend";
 import type { IslandPage } from "../island/types";
 import { ActHeading } from "./ActHeading";
+import { bundlesForPersonas } from "./marketInstallQueue";
+import { OnboardingBundleInstaller } from "./OnboardingBundleInstaller";
 import {
   MODULES,
   MODULE_PREVIEW_PAGES,
@@ -31,6 +35,7 @@ import {
   type PersonaAnswer,
 } from "./personas";
 import { SideDockSplitCard } from "./SideDockSplitCard";
+import type { OnboardingRuntimeController } from "./useOnboardingRuntime";
 import "./OutfitAct.css";
 
 const MODULE_ICONS: Record<OnboardingModule, LucideIcon> = {
@@ -50,6 +55,8 @@ const MODULE_ICONS: Record<OnboardingModule, LucideIcon> = {
 export function OutfitAct({
   modules,
   answer,
+  bundles = [],
+  runtime,
   onAnswerChange,
   onModulesChange,
   onPreviewPage,
@@ -59,6 +66,8 @@ export function OutfitAct({
 }: {
   modules: ReadonlySet<OnboardingModule>;
   answer: PersonaAnswer;
+  bundles?: readonly RecommendedBundle[];
+  runtime?: OnboardingRuntimeController;
   onAnswerChange: (answer: PersonaAnswer) => void;
   onModulesChange: (modules: ReadonlySet<OnboardingModule>) => void;
   onPreviewPage: (page: IslandPage) => void;
@@ -66,12 +75,20 @@ export function OutfitAct({
   onUserInteract: () => void;
   onWingsPreview?: (open: boolean) => void;
 }) {
-  const text = useTranslation().onboarding.outfit;
+  const { locale } = useLocale();
+  const onboardingText = useTranslation().onboarding;
+  const text = onboardingText.outfit;
+  const bundleOriginText = onboardingText.origin.bundles;
   const [focused, setFocused] = useState<OnboardingModule>("agents");
   const [touring, setTouring] = useState(false);
   const timerRef = useRef<number>(0);
   const names = (list: readonly OnboardingModule[]) => text.list(list.map((module) => text.modules[module]));
   const removed = takenOff(answer, modules);
+  const matchedBundleIds = useMemo(() => bundlesForPersonas(answer.personas, bundles), [answer.personas, bundles]);
+  const matchedBundles = useMemo(
+    () => bundles.filter((bundle) => matchedBundleIds.includes(bundle.id)),
+    [bundles, matchedBundleIds],
+  );
 
   useEffect(() => {
     const onVisibility = () => {
@@ -166,6 +183,40 @@ export function OutfitAct({
         })}
       </div>
 
+      {runtime && answer.personas.length > 0 && (matchedBundles.length > 0 || !runtime.nodeReady) && (
+        <div className="outfit-act__market" data-outfit-market>
+          <div className="outfit-act__market-head">
+            <span className="outfit-act__market-title">
+              <Layers size={14} aria-hidden="true" />
+              {matchedBundles.length > 0
+                ? bundleOriginText.personaMatchHint(matchedBundles.length)
+                : onboardingText.runtime.queuedBanner}
+            </span>
+            <button
+              type="button"
+              className="onboarding__chip-btn onboarding__chip-btn--active"
+              data-action="outfit-install-persona-bundles"
+              onClick={() => runtime.queueBundles(matchedBundleIds, answer.personas, bundles)}
+            >
+              {matchedBundles.length > 0
+                ? runtime.nodeReady
+                  ? bundleOriginText.personaQueueAction(matchedBundles.length)
+                  : bundleOriginText.queueInstall(matchedBundles.length)
+                : bundleOriginText.queueInstall(answer.personas.length)}
+            </button>
+          </div>
+          {matchedBundles.length > 0 && (
+            <div className="outfit-act__market-tags">
+              {matchedBundles.map((bundle) => (
+                <span key={bundle.id} className="outfit-act__market-tag">
+                  {bundleText(bundle.displayName, locale)}
+                </span>
+              ))}
+            </div>
+          )}
+          <OnboardingBundleInstaller runtime={runtime} />
+        </div>
+      )}
       <div className="outfit-act__split">
         <div>
           <div className="outfit-act__sticker-head">

@@ -65,6 +65,54 @@
   color: var(--color-accent);
 }
 
+.outfit-act__market {
+  display: grid;
+  gap: var(--space-sm);
+  margin: calc(var(--space-sm) * -1) 0 var(--space-lg);
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--color-accent) 8%, var(--color-white-a04));
+  border: 1px solid color-mix(in srgb, var(--color-accent) 24%, transparent);
+  border-radius: var(--radius-lg);
+}
+
+.outfit-act__market-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.outfit-act__market-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text);
+  min-width: 0;
+}
+
+.outfit-act__market-title svg {
+  color: var(--color-accent);
+  flex: none;
+}
+
+.outfit-act__market-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.outfit-act__market-tag {
+  padding: 2px 8px;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  background: var(--color-white-a06);
+  border: 1px solid var(--color-white-a08);
+  border-radius: var(--radius-pill);
+}
+
 .outfit-act__split {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.85fr);

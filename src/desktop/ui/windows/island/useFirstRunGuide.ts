@@ -1,8 +1,13 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { islandRanBefore } from "../../lib/settings/installState";
 import { runIslandAction } from "../../features/plugin-kernel/useIslandContributions";
 import { useTranslation } from "../../i18n";
-import { getGuideAppVersion, openFirstRunOnboardingWindow, openWhatsNewOnboardingWindow } from "../onboarding/api";
+import {
+  getGuideAppVersion,
+  openFirstRunOnboardingWindow,
+  openOnboardingWindow,
+  openWhatsNewOnboardingWindow,
+} from "../onboarding/api";
 import {
   ONBOARDING_DIRECTOR_STORAGE_KEY,
   ONBOARDING_WELCOME_STORAGE_KEY,
@@ -11,8 +16,10 @@ import {
   parseWelcome,
   readGuideSeenVersion,
   writeGuideSeenVersion,
+  type WelcomeKind,
 } from "../onboarding/storage";
-import type { IslandPage } from "./types";
+import { formatCollapsedGreeting, resolveEmptyIslandGreeting } from "./emptyIsland";
+import type { IslandMode, IslandPage } from "./types";
 
 const OPEN_DELAY_MS = 1_200;
 const WELCOME_MS = 6_000;
@@ -28,11 +35,31 @@ export type IslandDirectorHandlers = {
   revealIsland: () => void;
 };
 
-export function useFirstRunGuide(director?: IslandDirectorHandlers) {
+export type EmptyGreetingNoticeController = {
+  active: boolean;
+  text: string | null;
+  openGuide: () => void;
+  dismiss: () => void;
+};
+
+export function useFirstRunGuide(
+  director?: IslandDirectorHandlers,
+  mode: IslandMode = "collapsed",
+  isEmptyIsland = false,
+): EmptyGreetingNoticeController {
   const t = useTranslation();
   const [firstRun] = useState(() => !islandRanBefore());
-  const text = t.onboarding.greeting;
-  const name = t.onboarding.islandName;
+  const [welcome, setWelcome] = useState<WelcomeKind | null>(null);
+  const [dismissed, setDismissed] = useState(false);
+  const greetingText = t.island.emptyGreeting;
+  const name = t.island.appName;
+
+  useEffect(() => {
+    if (mode === "expanded") {
+      setDismissed(true);
+      setWelcome(null);
+    }
+  }, [mode]);
 
   useEffect(() => {
     if (opened) return;
@@ -68,19 +95,31 @@ export function useFirstRunGuide(director?: IslandDirectorHandlers) {
   }, [firstRun]);
 
   useEffect(() => {
+    if (!welcome) return;
+    const timer = window.setTimeout(() => setWelcome(null), WELCOME_MS);
+    return () => window.clearTimeout(timer);
+  }, [welcome]);
+
+  useEffect(() => {
     const onStorage = (event: StorageEvent) => {
       if (event.key === ONBOARDING_WELCOME_STORAGE_KEY) {
         const kind = parseWelcome(event.newValue);
         if (!kind) return;
-        runIslandAction("notify", {
+        const title = kind === "hello" ? greetingText.helloTitle : greetingText.readyTitle;
+        const body = kind === "hello" ? greetingText.helloBody : greetingText.readyBody;
+        const delivered = runIslandAction("notify", {
           pluginId: WELCOME_SOURCE,
           pluginName: { "zh-CN": name, en: name },
-          title: text[kind].title,
-          body: text[kind].body,
+          title,
+          body,
           durationMs: WELCOME_MS,
           actions: [],
           layout: "card",
         });
+        if (!delivered) {
+          setDismissed(false);
+          setWelcome(kind);
+        }
         return;
       }
       if (event.key === ONBOARDING_DIRECTOR_STORAGE_KEY && director) {
@@ -113,5 +152,28 @@ export function useFirstRunGuide(director?: IslandDirectorHandlers) {
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [text, name, director]);
+  }, [greetingText, name, director]);
+
+  const dismiss = useCallback(() => {
+    setDismissed(true);
+    setWelcome(null);
+  }, []);
+
+  const openGuide = useCallback(() => {
+    dismiss();
+    openOnboardingWindow();
+  }, [dismiss]);
+
+  return useMemo(() => {
+    const active = resolveEmptyIslandGreeting({ firstRun, isEmptyIsland, welcome, dismissed });
+    if (!active) return { active: false, text: null, openGuide, dismiss };
+    const title = active.kind === "hello" ? greetingText.helloTitle : greetingText.readyTitle;
+    const body = active.kind === "hello" ? greetingText.helloBody : greetingText.readyBody;
+    return {
+      active: true,
+      text: formatCollapsedGreeting(title, body),
+      openGuide,
+      dismiss,
+    };
+  }, [dismiss, dismissed, firstRun, greetingText, isEmptyIsland, openGuide, welcome]);
 }

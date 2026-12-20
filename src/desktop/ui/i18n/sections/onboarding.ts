@@ -198,8 +198,78 @@ export type OnboardingText = {
     hint: string;
     sync: { label: string; desc: string; action: string };
     profile: { label: string; desc: string; action: string; pickTitle: string; note: string };
-    bundles: { label: string; desc: string; pickHint: string; install: (count: number) => string; pickFirst: string; note: string };
+    bundles: {
+      label: string;
+      desc: string;
+      pickHint: string;
+      install: (count: number) => string;
+      queueInstall: (count: number) => string;
+      pickFirst: string;
+      note: string;
+      openMarket: string;
+      loadingCatalog: string;
+      refreshCatalog: string;
+      emptyCatalog: string;
+      personaMatchHint: (count: number) => string;
+      personaQueueAction: (count: number) => string;
+    };
+    offline: {
+      label: string;
+      desc: string;
+      title: string;
+      hint: string;
+      importNodeTitle: string;
+      importNodeDesc: string;
+      importNodeAction: string;
+      importingNode: string;
+      importNodeDone: string;
+      importNodeGuideToggle: string;
+      importNodeFile: string;
+      importNodeUrls: string;
+      importNodeSha256: string;
+      copy: string;
+      copied: string;
+      importFuyuTitle: string;
+      importFuyuDesc: string;
+      importFuyuNeedsNode: string;
+      manualToggleLabel: string;
+      manualToggleHint: string;
+      importFuyuPick: string;
+      importFuyuInspecting: string;
+      importFuyuConfirm: (count: number) => string;
+      importFuyuInstalling: string;
+      importFuyuDone: (installed: number, failed: number) => string;
+      importFuyuBlocked: string;
+      importFuyuMissingDeps: (deps: string) => string;
+      emptyIslandAction: string;
+      emptyIslandDesc: string;
+    };
     skip: { label: string; desc: string };
+  };
+  runtime: {
+    checking: string;
+    downloading: string;
+    mirror: (source: string) => string;
+    size: (doneMb: string, totalMb: string) => string;
+    sizeUnknown: (doneMb: string) => string;
+    failed: string;
+    retry: string;
+    openOffline: string;
+    queuedSummary: (count: number) => string;
+    installingSummary: (done: number, total: number) => string;
+    failedSummary: (failed: number) => string;
+    doneSummary: (count: number) => string;
+    itemWaitingNode: string;
+    itemQueued: string;
+    itemInstalling: string;
+    itemPhaseDownload: string;
+    itemPhaseInstall: string;
+    itemPhaseStart: string;
+    itemInstalled: string;
+    itemFailed: string;
+    itemRetry: string;
+    queuedBanner: string;
+    allDoneBanner: (count: number) => string;
   };
   release: {
     title: string;
@@ -538,13 +608,76 @@ export const zhCN: OnboardingText = {
     },
     bundles: {
       label: "按身份装插件",
-      desc: "选几个合你用法的套装，一次装好",
-      pickHint: "可以多选",
-      install: (count) => `一键装 ${count} 个套装`,
+      desc: "选几个合你用法的套装，直接在引导里装好",
+      pickHint: "可以多选，选好后直接在引导内安装",
+      install: (count) => `立即安装 ${count} 个套装`,
+      queueInstall: (count) => `排队安装 ${count} 个套装`,
       pickFirst: "先选一个套装",
-      note: "会结束引导并打开插件市场，确认后才安装；每个插件都能先试用。",
+      note: "无需离开引导页；运行环境未就绪时会先排队，就绪后自动开始安装，装完即在岛上亮起。",
+      openMarket: "去插件市场查看更多",
+      loadingCatalog: "正在读取市场套装目录…",
+      refreshCatalog: "重新获取目录",
+      emptyCatalog: "当前还没拉到市场目录，可以重试或直接走下面的离线入口。",
+      personaMatchHint: (count) => `已按当前身份匹配 ${count} 个推荐市场套装`,
+      personaQueueAction: (count) => `引导内安装这 ${count} 个套装`,
     },
-    skip: { label: "跳过", desc: "先用默认的，以后再说" },
+    offline: {
+      label: "离线导入 / 空岛开始",
+      desc: "断网或镜像不可用时，离线导入运行环境、.fuyu 包或先用空岛",
+      title: "离线或无网络出口",
+      hint: "以下三种方式都可以直接继续使用浮屿，不会卡在加载界面。",
+      importNodeTitle: "1. 离线导入 Node 运行环境",
+      importNodeDesc: "选择已下载的 Node.js 官方压缩包，校验通过后自动启动插件宿主并续装排队中的套装。",
+      importNodeAction: "选择 Node 离线包…",
+      importingNode: "正在校验并导入…",
+      importNodeDone: "运行环境已导入，正在启动插件宿主…",
+      importNodeGuideToggle: "查看离线包文件名与校验值",
+      importNodeFile: "文件名",
+      importNodeUrls: "镜像地址",
+      importNodeSha256: "SHA-256",
+      copy: "复制",
+      copied: "已复制",
+      importFuyuTitle: "2. 离线导入 .fuyu 插件包",
+      importFuyuDesc: "可一次选择多个本地 .fuyu 包，先检查签名与依赖再确认安装。",
+      importFuyuNeedsNode: "请先完成上方 Node 运行环境准备，宿主就绪后即可导入 .fuyu 插件包。",
+      manualToggleLabel: "允许手动安装本地 .fuyu 插件包",
+      manualToggleHint: "本地插件包未经市场审核，开启后才能安装你主动选择的 .fuyu 文件。",
+      importFuyuPick: "选择 .fuyu 插件包…",
+      importFuyuInspecting: "正在检查插件包…",
+      importFuyuConfirm: (count) => `确认安装 ${count} 个插件包`,
+      importFuyuInstalling: "正在安装插件包…",
+      importFuyuDone: (installed, failed) => (failed > 0 ? `已装好 ${installed} 个，${failed} 个未能安装` : `已装好 ${installed} 个插件包`),
+      importFuyuBlocked: "官方包签名未通过，已阻止安装",
+      importFuyuMissingDeps: (deps) => `缺少依赖：${deps}`,
+      emptyIslandAction: "先以空岛开始",
+      emptyIslandDesc: "暂不安装任何插件，直接进入轻盈空岛，以后随时可以在设置里装。",
+    },
+    skip: { label: "先以空岛开始", desc: "暂不装套装，直接进入空岛，以后随时在设置里装" },
+  },
+  runtime: {
+    checking: "正在后台检查运行环境（Node.js）…",
+    downloading: "正在后台准备运行环境（Node.js）",
+    mirror: (source) => `当前镜像源：${source}`,
+    size: (doneMb, totalMb) => `${doneMb} / ${totalMb} MB`,
+    sizeUnknown: (doneMb) => `已下载 ${doneMb} MB`,
+    failed: "运行环境准备失败，可重试或改用离线导入",
+    retry: "一键重试",
+    openOffline: "使用离线入口",
+    queuedSummary: (count) => `已排队 ${count} 个插件，等运行环境就绪后自动开装`,
+    installingSummary: (done, total) => `正在引导内安装插件：${done} / ${total}`,
+    failedSummary: (failed) => `有 ${failed} 个插件安装失败，可单独重试`,
+    doneSummary: (count) => `已装好 ${count} 个插件，岛上对应功能已就绪`,
+    itemWaitingNode: "等待运行环境",
+    itemQueued: "排队中",
+    itemInstalling: "安装中",
+    itemPhaseDownload: "下载中",
+    itemPhaseInstall: "写入中",
+    itemPhaseStart: "启动中",
+    itemInstalled: "已安装",
+    itemFailed: "失败",
+    itemRetry: "重试",
+    queuedBanner: "运行环境仍在后台准备，就绪后会自动依次安装下面这些插件。",
+    allDoneBanner: (count) => `已安装 ${count} 个插件，岛上对应页面与项目已亮起。`,
   },
   release: {
     title: "浮屿已就绪",
@@ -886,13 +1019,76 @@ export const en: OnboardingText = {
     },
     bundles: {
       label: "Plugins for how I work",
-      desc: "Pick the bundles that fit you and install them in one go",
-      pickHint: "Pick any",
-      install: (count) => (count === 1 ? "Install 1 bundle" : `Install ${count} bundles`),
+      desc: "Pick bundles that match your workflow and install them right here",
+      pickHint: "Pick any — installs directly inside the guide",
+      install: (count) => (count === 1 ? "Install 1 bundle now" : `Install ${count} bundles now`),
+      queueInstall: (count) => (count === 1 ? "Queue 1 bundle" : `Queue ${count} bundles`),
       pickFirst: "Pick a bundle first",
-      note: "Ends the guide and opens the plugin market; nothing installs until you confirm, and you can try each plugin first.",
+      note: "Stays inside onboarding. If the runtime is still preparing, selected bundles queue automatically and start once ready.",
+      openMarket: "Browse full plugin market",
+      loadingCatalog: "Loading market bundles…",
+      refreshCatalog: "Retry catalog",
+      emptyCatalog: "Market bundles are unavailable right now. Retry or use the offline options below.",
+      personaMatchHint: (count) => `${count} matching market ${count === 1 ? "bundle" : "bundles"} for your role`,
+      personaQueueAction: (count) => `Install ${count} ${count === 1 ? "bundle" : "bundles"} here`,
     },
-    skip: { label: "Skip", desc: "Keep the defaults for now" },
+    offline: {
+      label: "Offline import / Empty island",
+      desc: "Offline or mirror failed? Import Node, .fuyu packages, or start with an empty island",
+      title: "Offline & fallback options",
+      hint: "Choose any of the three exits below so onboarding never gets stuck.",
+      importNodeTitle: "1. Offline import Node runtime",
+      importNodeDesc: "Pick an official Node.js archive to verify and install locally; queued bundles start right after.",
+      importNodeAction: "Choose Node archive…",
+      importingNode: "Verifying & importing…",
+      importNodeDone: "Runtime imported. Starting the plugin host…",
+      importNodeGuideToggle: "Show archive filename & SHA-256",
+      importNodeFile: "Filename",
+      importNodeUrls: "Mirror URLs",
+      importNodeSha256: "SHA-256",
+      copy: "Copy",
+      copied: "Copied",
+      importFuyuTitle: "2. Offline import .fuyu packages",
+      importFuyuDesc: "Select one or more local .fuyu packages to inspect signatures and dependencies before installing.",
+      importFuyuNeedsNode: "Import or finish preparing the Node runtime above before installing .fuyu packages.",
+      manualToggleLabel: "Allow manual installation of local .fuyu packages",
+      manualToggleHint: "Local packages are unreviewed by the market. Enable this switch explicitly before importing .fuyu files.",
+      importFuyuPick: "Choose .fuyu packages…",
+      importFuyuInspecting: "Inspecting packages…",
+      importFuyuConfirm: (count) => `Install ${count} ${count === 1 ? "package" : "packages"}`,
+      importFuyuInstalling: "Installing packages…",
+      importFuyuDone: (installed, failed) => (failed > 0 ? `Installed ${installed}, ${failed} failed` : `Installed ${installed} ${installed === 1 ? "package" : "packages"}`),
+      importFuyuBlocked: "Official signature check failed; blocked",
+      importFuyuMissingDeps: (deps) => `Missing dependencies: ${deps}`,
+      emptyIslandAction: "Start with empty island",
+      emptyIslandDesc: "Skip plugin installation for now and enter a clean empty island immediately.",
+    },
+    skip: { label: "Start with empty island", desc: "Enter the empty island now and install plugins later in Settings" },
+  },
+  runtime: {
+    checking: "Checking runtime environment (Node.js) in background…",
+    downloading: "Preparing runtime environment (Node.js)",
+    mirror: (source) => `Mirror: ${source}`,
+    size: (doneMb, totalMb) => `${doneMb} / ${totalMb} MB`,
+    sizeUnknown: (doneMb) => `${doneMb} MB downloaded`,
+    failed: "Runtime download failed. Retry or import offline.",
+    retry: "Retry",
+    openOffline: "Offline options",
+    queuedSummary: (count) => `${count} ${count === 1 ? "plugin" : "plugins"} queued — will install once runtime is ready`,
+    installingSummary: (done, total) => `Installing plugins in guide: ${done} / ${total}`,
+    failedSummary: (failed) => `${failed} ${failed === 1 ? "plugin" : "plugins"} failed — retry individually`,
+    doneSummary: (count) => `Installed ${count} ${count === 1 ? "plugin" : "plugins"} — live on the island`,
+    itemWaitingNode: "Waiting for runtime",
+    itemQueued: "Queued",
+    itemInstalling: "Installing",
+    itemPhaseDownload: "Downloading",
+    itemPhaseInstall: "Installing",
+    itemPhaseStart: "Starting",
+    itemInstalled: "Installed",
+    itemFailed: "Failed",
+    itemRetry: "Retry",
+    queuedBanner: "Runtime is still preparing in the background; these plugins will install automatically once ready.",
+    allDoneBanner: (count) => `Installed ${count} ${count === 1 ? "plugin" : "plugins"}; new tabs and items are now active on the island.`,
   },
   release: {
     title: "You're all set",

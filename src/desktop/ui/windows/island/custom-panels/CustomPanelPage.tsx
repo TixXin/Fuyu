@@ -1,13 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { Sparkles, Store } from "lucide-react";
 import { PanelTemplateButtons } from "../../../components/island-widget/PanelTemplateButtons";
 import { skipAbsentWidgets, useAbsentWidgets } from "../../../features/plugin-kernel/absentWidgets";
+import { useSlotEntries } from "../../../features/plugin-kernel/useSlotEntries";
 import { useTranslation } from "../../../i18n";
-import { cellsToPx, fuyuPanel, fuyuPanels, GRID_UNIT_PX, removePanelItem, setPanelMode, type CustomPanel, type PanelItem } from "../../../lib/settings/customPanels";
+import { cellsToPx, FUYU_PAGE_ID, fuyuPanel, fuyuPanels, GRID_UNIT_PX, removePanelItem, setPanelMode, type CustomPanel, type PanelItem } from "../../../lib/settings/customPanels";
 import { applyPanelTemplate } from "../../../lib/settings/panelTemplates";
 import { useCustomPanels } from "../../../lib/settings/useCustomPanels";
 import type { WidgetEntrance } from "../../../lib/settings/types";
 import { useReducedMotion } from "../../../lib/theme/useReducedMotion";
+import { openOnboardingWindow } from "../../onboarding/api";
+import { openSettingsWindow } from "../../settings/api";
+import { isEmptyIslandState } from "../emptyIsland";
 import { useIslandNotch } from "../notch";
+import { pageSlot } from "../slots/pageSlot";
 import type { Board } from "./boardDrag";
 import { PanelBoard } from "./PanelBoard";
 import { PanelDock, type Removed } from "./PanelDock";
@@ -87,10 +93,16 @@ export function CustomPanelPage({ panelId, entrance = "fade", dataMotion = false
   const t = useTranslation().islandWidgets.panel;
   const { panels, save } = useCustomPanels();
   const library = useIslandWidgets();
+  const pageEntries = useSlotEntries(pageSlot);
   const editing = usePanelEditing() === panelId;
   const sizesOf = skipAbsentWidgets((id: string) => library.find(id)?.sizes ?? null, useAbsentWidgets());
   const { ref, room, scale, board, panel, pages, pageStepPx } = useStrip(fuyuPanel(panels, library.widgets.length > 0 ? sizesOf : undefined), editing);
-  const empty = panel.items.length === 0;
+  const bareIsland = !editing && isEmptyIslandState({
+    widgetCount: library.widgets.length,
+    pageIds: pageEntries.map((entry) => entry.id),
+    homePageId: FUYU_PAGE_ID,
+  });
+  const empty = bareIsland || panel.items.length === 0;
   const grid = panel.mode === "grid";
   const reducedMotion = useReducedMotion();
   const notch = useIslandNotch();
@@ -174,11 +186,38 @@ export function CustomPanelPage({ panelId, entrance = "fade", dataMotion = false
       <div className="custom-panel__stage">
         <div className={pages > 0 ? "custom-panel__scroll custom-panel__scroll--paged" : "custom-panel__scroll"} ref={ref} style={pageInset(room, viewWidth * scale, pages > 0 && !editing)}>
           {empty ? (
-            <div className="custom-panel__empty">
-              <p>{t.empty}</p>
-              {editing ? null : <PanelTemplateButtons onPick={(template) => change(applyPanelTemplate(panel, template, sizesOf))} />}
-              <span className="custom-panel__hint">{editing ? t.emptyEditing : t.templateHint}</span>
-            </div>
+            bareIsland ? (
+              <div className="custom-panel__empty custom-panel__empty--island" data-empty-island>
+                <p className="custom-panel__empty-title">{t.emptyIslandTitle}</p>
+                <span className="custom-panel__empty-desc">{t.emptyIslandHint}</span>
+                <div className="custom-panel__empty-actions">
+                  <button
+                    type="button"
+                    className="custom-panel__empty-btn custom-panel__empty-btn--primary"
+                    data-action="empty-island-open-guide"
+                    onClick={openOnboardingWindow}
+                  >
+                    <Sparkles size={13} aria-hidden="true" />
+                    {t.emptyIslandGuide}
+                  </button>
+                  <button
+                    type="button"
+                    className="custom-panel__empty-btn"
+                    data-action="empty-island-open-market"
+                    onClick={() => openSettingsWindow("pluginMarket")}
+                  >
+                    <Store size={13} aria-hidden="true" />
+                    {t.emptyIslandMarket}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="custom-panel__empty">
+                <p>{t.empty}</p>
+                {editing ? null : <PanelTemplateButtons onPick={(template) => change(applyPanelTemplate(panel, template, sizesOf))} />}
+                <span className="custom-panel__hint">{editing ? t.emptyEditing : t.templateHint}</span>
+              </div>
+            )
           ) : (
             <div className="custom-panel__zoom" style={{ zoom: scale }}>
               <PanelBoard
