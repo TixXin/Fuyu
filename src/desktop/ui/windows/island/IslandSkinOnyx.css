@@ -1,27 +1,47 @@
-:root[data-skin="onyx"] .island--appearance-classic:not(.island--tucked-hidden) {
+:root[data-skin="onyx"]:not([data-island-notch]) .island--appearance-classic:not(.island--tucked-hidden),
+:root[data-skin="onyx"][data-island-notch] .island--expanded.island--appearance-classic:not(.island--tucked-hidden) {
   --island-shell-fill: var(--onyx-shell);
   background: var(--onyx-shell);
-  border: 1px solid var(--onyx-rim);
-  box-shadow: var(--onyx-rim-shadow);
 }
 
 :root[data-skin="onyx"] .island--expanded.island--appearance-classic:not(.island--tucked-hidden) {
   background: var(--onyx-panel-fill);
 }
 
-:root[data-skin="onyx"] .stage--taskbar-clear .island--collapsed.island--appearance-classic {
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
-}
-
-:root[data-skin="onyx"] .island--appearance-liquidGlass:not(.island--tucked-hidden) {
+:root[data-skin="onyx"]:not([data-island-top-edge="attached"]):not([data-island-edge="bottom"]):not([data-island-notch]) .island--detached:not(.island--side):not(.island--tucked-hidden).island--appearance-classic,
+:root[data-skin="onyx"]:not([data-island-top-edge="attached"]):not([data-island-edge="bottom"]):not([data-island-notch]) .island--detached:not(.island--side):not(.island--tucked-hidden).island--appearance-liquidGlass {
   border: 1px solid var(--onyx-rim);
   box-shadow: var(--onyx-rim-shadow);
 }
 
-:root[data-skin="onyx"] .island--appearance-liquidGlass .island__glass-refraction {
+:root[data-skin="onyx"]:not([data-island-top-edge="attached"]):not([data-island-edge="bottom"]):not([data-island-notch]) .island--detached:not(.island--side).island--appearance-liquidGlass .island__glass-refraction {
   border-color: var(--onyx-rim);
+}
+
+:root[data-skin="onyx"][data-island-top-edge="attached"] .island--appearance-classic.island--expanded:not(.island--tucked-hidden),
+:root[data-skin="onyx"]:not([data-island-top-edge]) .island--docked.island--appearance-classic.island--expanded:not(.island--tucked-hidden) {
+  --island-top-fillet-rim: var(--onyx-rim);
+  box-shadow: var(--island-edge-lines,
+    inset 0 -1px 0 var(--onyx-rim),
+    inset 1px 0 0 var(--onyx-rim),
+    inset -1px 0 0 var(--onyx-rim));
+}
+
+@supports (clip-path: shape(from 0 0, line to 1px 1px, close)) {
+  :root[data-skin="onyx"][data-island-top-edge="attached"]:not([data-island-notch]) .island--appearance-classic:not(.island--tucked-hidden),
+  :root[data-skin="onyx"]:not([data-island-top-edge]):not([data-island-notch]) .island--docked.island--appearance-classic:not(.island--tucked-hidden),
+  :root[data-skin="onyx"][data-island-notch] .island--expanded.island--appearance-classic:not(.island--tucked-hidden):not(:has(> .notch-rim:not([data-style="off"]))),
+  :root[data-skin="onyx"][data-island-edge="bottom"]:not([data-island-taskbar="placed"]) .island--appearance-classic:not(.island--tucked-hidden),
+  :root[data-skin="onyx"] .island--side.island--appearance-classic:not(.island--tucked-hidden) {
+    --island-rim-paint: linear-gradient(var(--onyx-rim) 0 0);
+  }
+}
+
+:root[data-skin="onyx"] .stage--taskbar-clear .island--collapsed.island--appearance-classic {
+  --island-rim-paint: none;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
 }
 
 :root[data-skin="onyx"] .island--expanded {
@@ -99,6 +119,40 @@
 :root[data-skin="onyx"] .island__header .island__agent-button--active,
 :root[data-skin="onyx"] .island__header .island__agent-button--active:hover {
   color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .island--appearance-liquidGlass .island__header .dot-button,
+:root[data-skin="onyx"] .island--appearance-liquidGlass .island__header .island__agent-button,
+:root[data-skin="onyx"] .island--appearance-liquidGlass .island__header .island__agent-button .island__agent-status-icon,
+:root[data-skin="onyx"] .island--appearance-liquidGlass .island__header .island__header-more {
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .island--appearance-liquidGlass .island__header .dot-button:hover,
+:root[data-skin="onyx"] .island--appearance-liquidGlass .island__header .island__agent-button:hover {
+  color: var(--onyx-text-1);
+  background: var(--onyx-icon-btn-hover);
+}
+
+:root[data-skin="onyx"] .island--appearance-liquidGlass .island__header .window-actions .icon-button:not([aria-pressed="true"]):not(.island-translate-button--active),
+:root[data-skin="onyx"] .island--appearance-liquidGlass .island__header .island__title .icon-button:not([aria-pressed="true"]),
+:root[data-skin="onyx"] .island--appearance-liquidGlass .island__header .editor-dots .icon-button:not([aria-pressed="true"]) {
+  color: var(--onyx-text-1);
+  background: var(--onyx-icon-btn-hover);
+  border-color: var(--onyx-card-line-hover);
+}
+
+:root[data-skin="onyx"] .island--appearance-liquidGlass .island__header .window-actions .icon-button:not([aria-pressed="true"]):not(.island-translate-button--active):hover,
+:root[data-skin="onyx"] .island--appearance-liquidGlass .island__header .island__title .icon-button:not([aria-pressed="true"]):hover,
+:root[data-skin="onyx"] .island--appearance-liquidGlass .island__header .editor-dots .icon-button:not([aria-pressed="true"]):hover {
+  color: var(--onyx-text-1);
+  background: var(--onyx-chip-active);
+  border-color: var(--onyx-card-line-hover);
+}
+
+:root[data-skin="onyx"] .island--appearance-liquidGlass .island__header .island__page-pill {
+  background: var(--color-white-a16);
+  box-shadow: inset 0 0 0 1px var(--onyx-card-line-hover);
 }
 
 :root[data-skin="onyx"] .island__collapsed .island__gauge-slot {

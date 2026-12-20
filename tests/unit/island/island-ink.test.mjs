@@ -5,6 +5,7 @@ import { GLASS_SETTING_KEYS } from "../../../src/desktop/ui/lib/settings/glassSe
 import { DEFAULT_SETTINGS, normalizeSettings, THEME_SETTING_KEYS } from "../../../src/desktop/ui/lib/settings/settings.ts";
 import { buildTheme, parseTheme } from "../../../src/desktop/ui/lib/theme/theme.ts";
 import { autoInkHex, inkVariables, resolveThemeColors, surfaceThemeColors } from "../../../src/desktop/ui/lib/theme/themeMode.ts";
+import { inkOn, relativeLuminance } from "../../../src/desktop/ui/utils/color.ts";
 
 test("auto ink keeps the old black-or-white text (C33.9)", () => {
   assert.deepEqual(inkVariables({ islandBackgroundColor: "#030303", inkColor: "" }), { "--island-ink-rgb": "241, 240, 246" });
@@ -96,6 +97,12 @@ test("built-in themes carry full style sets, keep following the system, and dete
   assert.equal(onyxFile.appearance.uiSkin, "onyx");
   const onyxBack = parseTheme(JSON.stringify(onyxFile), DEFAULT_SETTINGS);
   assert.ok("settings" in onyxBack && onyxBack.settings.uiSkin === "onyx");
+  const onyxAccent = BUILTIN_THEMES.onyx.accentColor;
+  assert.equal(inkOn(onyxAccent), "241, 240, 246");
+  const accentLum = relativeLuminance(onyxAccent);
+  const onAccentLum = relativeLuminance("#f1f0f6");
+  assert.ok((onAccentLum + 0.05) / (accentLum + 0.05) >= 4.5, "onyx accent keeps >= 4.5:1 contrast with white ink");
+  assert.ok((accentLum + 0.05) / 0.05 >= 3, "onyx accent keeps >= 3:1 contrast on black");
 });
 
 test("legacy saved settings from pre-C120 built-in themes keep their exact appearance", () => {

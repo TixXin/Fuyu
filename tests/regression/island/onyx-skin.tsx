@@ -5,6 +5,7 @@ import "../../../src/desktop/ui/styles/tokens.css";
 import "../../../src/desktop/ui/styles/fonts.css";
 import "../../../src/desktop/ui/styles/base.css";
 import "../../../src/desktop/ui/windows/island/IslandApp.css";
+import "../../../src/desktop/ui/windows/island/IslandTopEdge.css";
 import { I18nProvider } from "../../../src/desktop/ui/i18n";
 import { IslandShell } from "../../../src/desktop/ui/windows/island/IslandShell";
 import { AgentSessionsPanel } from "../../../src/desktop/ui/features/agent-status/AgentSessionsPanel";
@@ -112,6 +113,20 @@ function Fixture() {
 
   return (
     <>
+      <div className="onyx-stage onyx-stage--collapsed onyx-stage--docked" style={{ "--collapsed-island-width": `${260 + sideWidth}px`, "--island-corner-radius-size": "25" } as CSSProperties}>
+        <IslandShell
+          mode="collapsed" page="agents" isTucked={false} isDetached={false} showTitle={false}
+          showCollapsedText={true} appearanceMode="classic" nativeGlassState="disabled"
+          features={FEATURES}
+          collapsedSlots={{ gauges, sideWidth }}
+          onOpenPage={() => {}} onPageChange={() => {}} onWindowDragStart={() => {}} onCollapse={() => {}}
+          onResetPosition={() => {}} minimizesToTray onMinimize={() => {}} onOpenSettings={() => {}}
+          onOpenTranslator={() => {}} onTuck={() => {}} onReveal={() => {}}
+          pageDigitModifiers="Alt" hoverSwitchPage={false} hoverSwitchDelayMs={0}
+        >
+          <span />
+        </IslandShell>
+      </div>
       <div className="onyx-stage onyx-stage--collapsed" style={{ "--collapsed-island-width": `${260 + sideWidth}px`, "--island-corner-radius-size": "25" } as CSSProperties}>
         <IslandShell
           mode="collapsed" page="agents" isTucked={false} isDetached={true} showTitle={false}
@@ -174,11 +189,18 @@ async function runChecks() {
     await until(() => document.querySelectorAll(".onyx-card").length === 5, 5000);
     check(document.documentElement.dataset.skin === "onyx", "页面根元素挂上了 data-skin=onyx");
 
-    const collapsedIsland = document.querySelector<HTMLElement>(".onyx-stage--collapsed .island")!;
+    const dockedIsland = document.querySelector<HTMLElement>(".onyx-stage--docked .island")!;
+    const dockedStyle = getComputedStyle(dockedIsland);
+    check(
+      dockedStyle.borderTopWidth === "0px" && dockedStyle.borderTopStyle === "none" && !dockedStyle.boxShadow.includes("inset"),
+      `贴顶岛在曜石下顶边无 border 且不套浮动外框阴影：borderTop=${dockedStyle.borderTopWidth} ${dockedStyle.borderTopStyle}`,
+    );
+
+    const collapsedIsland = document.querySelector<HTMLElement>(".onyx-stage--collapsed:not(.onyx-stage--docked) .island")!;
     const collapsedStyle = getComputedStyle(collapsedIsland);
     check(collapsedStyle.backgroundColor === "rgb(0, 0, 0)" && collapsedStyle.boxShadow.includes("inset"), "收起岛在曜石下为近黑底与玻璃细边阴影");
 
-    const capsule = document.querySelector<HTMLElement>(".onyx-stage--collapsed .compact-usage-bar")!;
+    const capsule = document.querySelector<HTMLElement>(".onyx-stage--collapsed:not(.onyx-stage--docked) .compact-usage-bar")!;
     const capsuleStyle = getComputedStyle(capsule);
     check(capsule.getBoundingClientRect().height >= 24 && capsuleStyle.borderRadius === "30px", `收起条用量胶囊高 ${Math.round(capsule.getBoundingClientRect().height)}px、圆角 ${capsuleStyle.borderRadius}`);
 
