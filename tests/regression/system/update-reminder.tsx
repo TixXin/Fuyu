@@ -4,7 +4,6 @@ import { act, StrictMode, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 import "../../../src/desktop/ui/styles/tokens.css";
 import "../../../src/desktop/ui/windows/island/IslandApp";
-import { ensureIslandBuiltins } from "../../../src/desktop/ui/windows/island/slots/builtins";
 import { IslandShell } from "../../../src/desktop/ui/windows/island/IslandShell";
 import type { IslandMode } from "../../../src/desktop/ui/windows/island/types";
 import { SettingsWindow } from "../../../src/desktop/ui/windows/settings/SettingsWindow";
@@ -63,7 +62,7 @@ function Island({ mode }: { mode: IslandMode }) {
 const results = document.getElementById("results")!;
 
 async function mount() {
-  await Promise.all([ensureIslandBuiltins(), ensureSettingsBuiltins()]);
+  await ensureSettingsBuiltins();
   requestSettingsFocus("updates");
   await update(() => {
     createRoot(document.getElementById("collapsed")!).render(<StrictMode><Island mode="collapsed" /></StrictMode>);

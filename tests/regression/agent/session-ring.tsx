@@ -3,7 +3,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import "../../../src/desktop/ui/styles/tokens.css";
 import "../../../src/desktop/ui/windows/island/IslandApp";
-import { ensureIslandBuiltins } from "../../../src/desktop/ui/windows/island/slots/builtins";
 import { IslandShell } from "../../../src/desktop/ui/windows/island/IslandShell";
 import { useLatestMessagePreview } from "../../../src/desktop/ui/features/messages/island/useLatestMessagePreview";
 import type { PluginNotificationsController } from "../../../src/desktop/ui/features/messages/island/usePluginNotifications";
@@ -110,7 +109,6 @@ async function freezeLive() {
 }
 
 async function mount(caption: string, agents: boolean, count = 2) {
-  await ensureIslandBuiltins();
   await freezeLive();
   let slots: CollapsedSlots = {};
   const box = document.createElement("div");

@@ -36,8 +36,6 @@ import { IslandBackContext } from "../../lib/island-back/useIslandBack";
 import { useBlankCollapse } from "./useBlankCollapse";
 import { useCollapseOverlays } from "./useCollapseOverlays";
 import { setPanelAwake } from "../../components/island-widget/panelAwake";
-import { FUYU_PAGE_ID } from "../../lib/settings/customPanels";
-import { ensureIslandBuiltins, prewarmHomePanelWidgets } from "./slots/builtins";
 import "./IslandOutline.css";
 import { IslandTaskbarHandle, type TaskbarHandleShow } from "./IslandTaskbarHandle";
 import { NotchRim, type NotchRimView } from "./notch-rim/NotchRim";
@@ -218,8 +216,6 @@ export function IslandShell({
   const sideHotIndex = sideLayout.shown.findIndex((row) => row.id === sideHot);
   const activeAlert = useActiveAlert();
   const sideBubble = side && !isExpanded && !isTucked && Boolean(contributed.preview || activeAlert);
-  useEffect(() => { void ensureIslandBuiltins(); }, []);
-  useEffect(() => { if ((isPreparing || prewarm.isPrewarmed || isExpanded) && (homePage === FUYU_PAGE_ID || page === FUYU_PAGE_ID)) void prewarmHomePanelWidgets(); }, [homePage, isExpanded, isPreparing, page, prewarm.isPrewarmed]);
   useEffect(() => setPanelAwake(isExpanded), [isExpanded]);
   useShellMotionGuard(shellRef, mode);
   const preview = hoverPreview?.open === true;

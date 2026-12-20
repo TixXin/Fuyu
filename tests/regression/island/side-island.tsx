@@ -4,7 +4,6 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import "../../../src/desktop/ui/styles/tokens.css";
 import "../../../src/desktop/ui/windows/island/IslandApp";
-import { ensureIslandBuiltins } from "../../../src/desktop/ui/windows/island/slots/builtins";
 import "../../../src/desktop/ui/windows/island/topEdge";
 import { IslandShell } from "../../../src/desktop/ui/windows/island/IslandShell";
 import type { PluginNotificationsController } from "../../../src/desktop/ui/features/messages/island/usePluginNotifications";
@@ -268,7 +267,6 @@ async function runChecks() {
   }
 }
 
-await ensureIslandBuiltins();
 document.documentElement.dataset.islandEdge = "left";
 document.documentElement.dataset.islandTopEdge = "detached";
 await act(async () => { createRoot(document.getElementById("fixture")!).render(<StrictMode><Fixture /></StrictMode>); });

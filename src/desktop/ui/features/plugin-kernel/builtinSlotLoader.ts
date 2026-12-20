@@ -34,7 +34,6 @@ export interface BuiltinModuleLoader {
   ): Promise<boolean>;
   hasLoaded(root: string): boolean;
   loadedRoots(): ReadonlySet<string>;
-  markLoaded(roots: Iterable<string>): void;
 }
 
 const FEATURE_PLUGIN_PATH = /(?:^|\/)features\/([^/]+)\/plugin\//;
@@ -147,11 +146,6 @@ export function createBuiltinModuleLoader(
     },
     loadedRoots() {
       return new Set(loaded);
-    },
-    markLoaded(roots) {
-      for (const root of roots) {
-        if (byRoot.has(root)) loaded.add(root);
-      }
     },
   };
 }

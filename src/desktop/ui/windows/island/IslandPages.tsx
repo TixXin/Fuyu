@@ -19,9 +19,8 @@ import {
   KEEP_WARM_AFTER_CLOSE_MS,
   syncPanelAwakeState,
 } from "./panelAwake";
-import { FUYU_PAGE_ID } from "../../lib/settings/customPanels";
 import { pageSlot } from "./slots/pageSlot";
-import { prewarmHomePanelWidgets } from "./slots/builtins";
+import "./slots/builtins";
 import { useFollowDisplayRate } from "./useFollowDisplayRate";
 
 export type IslandPagesProps = {
@@ -87,9 +86,6 @@ export function IslandPages(props: IslandPagesProps): ReactNode {
     KEEP_WARM_AFTER_CLOSE_MS,
   );
   useFollowDisplayRate(mode === "expanded" || isPrewarmed);
-  useEffect(() => {
-    if (awake && page === FUYU_PAGE_ID) void prewarmHomePanelWidgets();
-  }, [awake, page]);
   if (!awake) return null;
   const pageProps: IslandPageProps = {
     ...props,

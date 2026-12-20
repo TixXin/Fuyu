@@ -3,12 +3,20 @@ import type { IslandHost } from "../../features/plugin-kernel/islandHost";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
 import { defineSlot } from "../../features/plugin-kernel/slots";
 import { useWindowPowerMode } from "../../lib/refresh-scheduler/usePowerMode";
+import { fuyuPanel } from "../../lib/settings/customPanels";
 import type { IslandSettings } from "../../lib/settings/types";
+import { useCustomPanels } from "../../lib/settings/useCustomPanels";
 import { openSettingsWindow } from "../settings/api";
 import type { IslandFeatures } from "../island/features";
 import type { IslandRunnerProps } from "../island/IslandRunners";
+import { ensureDesktopBuiltins } from "../island/slots/desktopBuiltins";
 import { ensureFeatureRunners, registerBuiltinRunners } from "../island/slots/runnerBuiltins";
-import { sideDockRunnerIdsFor, sideDockRunnerRootsFor } from "../island/slots/runnerManifest";
+import {
+  desktopRunnerIdsFor,
+  desktopRunnerRootsFor,
+  sideDockRunnerIdsFor,
+  sideDockRunnerRootsFor,
+} from "../island/slots/runnerManifest";
 import type { IslandPage } from "../island/types";
 
 const runnerSlot = defineSlot<IslandRunnerProps>("island.runner/v1");
@@ -59,15 +67,27 @@ export const SideDockRunners = memo(function SideDockRunners({
   onReveal,
 }: SideDockRunnersProps) {
   useWindowPowerMode(settings.powerMode, expanded);
+  const { panels } = useCustomPanels();
+  const hasCustomPanel = useMemo(() => pageIds.some((id) => id.startsWith("panel:")), [pageIds]);
+  const panelWidgetIds = useMemo(
+    () => (hasCustomPanel ? fuyuPanel(panels).items.map((item) => item.widget) : []),
+    [hasCustomPanel, panels],
+  );
 
-  const neededIds = useMemo(
-    () => sideDockRunnerIdsFor(pageIds, Boolean(features.clipboardScreenshots)),
-    [features.clipboardScreenshots, pageIds],
-  );
-  const neededRoots = useMemo(
-    () => sideDockRunnerRootsFor(pageIds, Boolean(features.clipboardScreenshots)),
-    [features.clipboardScreenshots, pageIds],
-  );
+  const neededIds = useMemo(() => {
+    const ids = sideDockRunnerIdsFor(pageIds, Boolean(features.clipboardScreenshots));
+    for (const id of desktopRunnerIdsFor(panelWidgetIds)) ids.add(id);
+    return ids;
+  }, [features.clipboardScreenshots, pageIds, panelWidgetIds]);
+  const neededRoots = useMemo(() => {
+    const roots = sideDockRunnerRootsFor(pageIds, Boolean(features.clipboardScreenshots));
+    for (const root of desktopRunnerRootsFor(panelWidgetIds)) roots.add(root);
+    return roots;
+  }, [features.clipboardScreenshots, pageIds, panelWidgetIds]);
+
+  useEffect(() => {
+    if (panelWidgetIds.length > 0) void ensureDesktopBuiltins(panelWidgetIds);
+  }, [panelWidgetIds]);
 
   useEffect(() => {
     if (neededRoots.size === 0) return;

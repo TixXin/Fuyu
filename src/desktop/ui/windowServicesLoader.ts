@@ -1,5 +1,4 @@
 import { createCatalogModuleLoader, createWatchedBuiltinLoader } from "./features/plugin-kernel/LazyBuiltinSlot";
-import { cachedBuiltinSwitches, shouldDeferBuiltinSwitchesSync } from "./features/plugin-kernel/builtinSwitches";
 import { serviceFeaturesForWindow } from "./windowServicesMap";
 
 const serviceModules = import.meta.glob("./features/*/plugin/services.ts");
@@ -7,7 +6,7 @@ const serviceLoader = createCatalogModuleLoader(serviceModules, "services");
 const watchers = new Map<string, ReturnType<typeof createWatchedBuiltinLoader>>();
 
 function usesBuiltinSwitchGating(kind: string | null): boolean {
-  return kind === null || kind === "side" || kind === "desktop-widgets" || kind === "settings";
+  return kind === "side" || kind === "desktop-widgets" || kind === "settings";
 }
 
 export async function loadWindowServicesFor(kind: string | null): Promise<void> {
@@ -29,6 +28,5 @@ export async function loadWindowServicesFor(kind: string | null): Promise<void> 
     watcher = createWatchedBuiltinLoader([serviceLoader], () => roots);
     watchers.set(key, watcher);
   }
-  const useCacheBeforeReady = shouldDeferBuiltinSwitchesSync(kind, cachedBuiltinSwitches());
-  await watcher.ensure({ useCacheBeforeReady });
+  await watcher.ensure();
 }

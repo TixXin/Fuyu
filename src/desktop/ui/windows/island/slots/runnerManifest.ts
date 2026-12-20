@@ -4,43 +4,13 @@ export interface RunnerManifestEntry {
 }
 
 export const RUNNER_REGS_BY_ROOT: Readonly<Record<string, readonly RunnerManifestEntry[]>> = {
-  actions: [{ id: "actions.island", owner: "actions" }],
   "agent-status": [{ id: "agent-status.runner", owner: "agents" }],
-  "app-notices": [{ id: "app-notices.runner", owner: "app-notices" }],
-  ask: [{ id: "ask.runner", owner: "ask" }],
   calendar: [{ id: "calendar.runner", owner: "calendar" }],
-  "caps-lock": [{ id: "caps-lock.alert", owner: "caps-lock" }],
-  "center-pattern": [
-    { id: "center-pattern.runner", owner: "center-pattern" },
-    { id: "status-light.runner", owner: null },
-  ],
-  "claude-usage": [{ id: "claude-usage.rings", owner: "claude-usage" }],
   clipboard: [{ id: "clipboard.runner", owner: "clipboard" }],
-  "daily-widgets": [{ id: "daily-widgets.pomodoro", owner: "daily-widgets" }],
-  "device-events": [{ id: "device-events.alert", owner: "device-events" }],
-  "device-use": [{ id: "device-use.runner", owner: "device-use" }],
   "file-shelf": [{ id: "file-shelf.runner", owner: "file-shelf" }],
   media: [{ id: "media.runner", owner: "music" }],
   messages: [{ id: "messages.runner", owner: "messages" }],
-  "peripheral-battery": [
-    { id: "peripheral-battery.chip", owner: "peripheral-battery" },
-    { id: "peripheral-battery.low-alert", owner: "peripheral-battery" },
-  ],
-  "plugin-kernel": [
-    { id: "plugin-kernel.bar-usage", owner: null },
-    { id: "plugin-kernel.bar-mirror", owner: null },
-    { id: "plugin-kernel.surface", owner: null },
-    { id: "plugin-kernel.collapsed-center", owner: null },
-    { id: "local-api.activities", owner: "messages" },
-    { id: "local-api.dev-island-actions", owner: null },
-    { id: "local-api.bridge", owner: null },
-  ],
   screenshot: [{ id: "screenshot.runner", owner: "screenshot" }],
-  search: [{ id: "search.runner", owner: "search" }],
-  "session-ring": [{ id: "session-ring.runner", owner: "session-ring" }],
-  "system-levels": [{ id: "system-levels.alert", owner: "system-levels" }],
-  "system-widgets": [{ id: "system-widgets.battery-presence", owner: "system-widgets" }],
-  "text-actions": [{ id: "text-actions.runner", owner: "text-actions" }],
   timer: [
     { id: "timer.engine", owner: "timer" },
     { id: "timer.island", owner: "timer" },
@@ -50,40 +20,7 @@ export const RUNNER_REGS_BY_ROOT: Readonly<Record<string, readonly RunnerManifes
     { id: "translation.wiring", owner: "translation" },
     { id: "translation.peek", owner: "translation" },
   ],
-  updater: [{ id: "updater.runner", owner: "updater" }],
-  "voice-input": [{ id: "voice-input.runner", owner: "voice-input" }],
 };
-
-export const ISLAND_MODULE_OWNERS_BY_ROOT: ReadonlyMap<string, readonly (string | null)[]> = new Map([
-  ["plugin-kernel", ["messages"]],
-]);
-
-export const LINE_MODULE_OWNERS_BY_ROOT: ReadonlyMap<string, readonly (string | null)[]> = new Map([
-  ["plugin-kernel", ["messages"]],
-]);
-
-export interface TiedSlotOrderEntry {
-  readonly slot: "island.collapsed/v1" | "island.notice/v1";
-  readonly id: string;
-  readonly order: number;
-  readonly root: string;
-  readonly owner: string;
-}
-
-export const TIED_SLOT_ORDER: readonly TiedSlotOrderEntry[] = [
-  { slot: "island.collapsed/v1", id: "usage:claudeCode", order: 70, root: "claude-usage", owner: "claude-usage" },
-  { slot: "island.collapsed/v1", id: "usage:codex", order: 70, root: "claude-usage", owner: "claude-usage" },
-  { slot: "island.collapsed/v1", id: "usage:antigravity", order: 70, root: "claude-usage", owner: "claude-usage" },
-  { slot: "island.collapsed/v1", id: "usage:glm", order: 70, root: "claude-usage", owner: "claude-usage" },
-  { slot: "island.collapsed/v1", id: "usage:kimi", order: 70, root: "claude-usage", owner: "claude-usage" },
-  { slot: "island.collapsed/v1", id: "usage:cursor", order: 70, root: "claude-usage", owner: "claude-usage" },
-  { slot: "island.collapsed/v1", id: "usage:hover", order: 70, root: "claude-usage", owner: "claude-usage" },
-  { slot: "island.collapsed/v1", id: "timer", order: 70, root: "timer", owner: "timer" },
-  { slot: "island.notice/v1", id: "voice", order: 20, root: "voice-input", owner: "voice-input" },
-  { slot: "island.notice/v1", id: "local-api.activity", order: 40, root: "plugin-kernel", owner: "messages" },
-  { slot: "island.notice/v1", id: "screenshot", order: 40, root: "screenshot", owner: "screenshot" },
-  { slot: "island.notice/v1", id: "reminder", order: 60, root: "timer", owner: "timer" },
-];
 
 export const DESKTOP_WIDGET_RUNNERS: Readonly<Record<string, readonly string[]>> = {
   todos: ["todos.runner"],

@@ -50,7 +50,7 @@ import { useReducedMotion } from "../../lib/theme/useReducedMotion";
 import { useResolvedTheme } from "../../lib/theme/useResolvedTheme";
 import { isLightIsland } from "../../utils/color";
 import { useIslandWidgets } from "../island/custom-panels/useIslandWidgets";
-import "../island/slots/desktopBuiltins";
+import { ensureDesktopBuiltins } from "../island/slots/desktopBuiltins";
 import { DesktopArrangeOverlay } from "./DesktopArrangeOverlay";
 import { DesktopWidgetCard } from "./DesktopWidgetCard";
 import { DesktopWidgetsRunners } from "./DesktopWidgetsRunners";
@@ -273,6 +273,9 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
   }, []);
 
   const runnerWidgetIds = useMemo(() => visibleWidgets.map((item) => widgetIdOf(item)), [visibleWidgets]);
+  useEffect(() => {
+    if (runnerWidgetIds.length > 0) void ensureDesktopBuiltins(runnerWidgetIds);
+  }, [runnerWidgetIds]);
 
   const rootStyle = useMemo(
     () =>

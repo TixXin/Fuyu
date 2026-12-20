@@ -1,13 +1,16 @@
-import { createLazySlotComponent, ownerForFeatureRoot } from "../../../features/plugin-kernel/LazyBuiltinSlot";
+import { createCatalogModuleLoader, createLazySlotComponent, ownerForFeatureRoot } from "../../../features/plugin-kernel/LazyBuiltinSlot";
 import { rootOfPluginPath } from "../../../features/plugin-kernel/builtinSlotLoader";
 import { builtinPlugins, builtinSwitchesSettled, cachedBuiltinSwitches } from "../../../features/plugin-kernel/builtinSwitches";
 import type { IslandPageMeta } from "../../../features/plugin-kernel/slots";
 import type { IslandFeatures } from "../features";
 import type { BuiltinPage } from "../types";
 import { pageSlot } from "./pageSlot";
-import { islandLoader, islandModules } from "./pluginFiles";
 
-export { islandLoader, islandModules };
+export const islandModules = import.meta.glob(
+  "../../../features/{actions,agent-status,ask,calendar,clipboard,file-shelf,media,messages,screenshot,search,text-actions,timer,todos,translation}/plugin/island.tsx",
+);
+
+export const islandLoader = createCatalogModuleLoader(islandModules, "island-page");
 
 type PageMeta = IslandPageMeta<IslandFeatures, BuiltinPage> & { id: string; order: number };
 

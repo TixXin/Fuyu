@@ -1,7 +1,6 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { fontScaleCssPlugin } from "../../../scripts/vite/font-scale.mjs";
-import { createManualChunks, pluginBundlesPlugin } from "../../../scripts/vite/plugin-bundles.mjs";
 import { releaseDatesPlugin } from "../../../scripts/vite/release-dates.mjs";
 import { createWatchIgnored } from "../../../scripts/vite/watch-ignored.mjs";
 
@@ -62,7 +61,7 @@ function stripDevI18nPlugin() {
 const host = process.env.TAURI_DEV_HOST;
 
 export default defineConfig(async () => ({
-  plugins: [pluginBundlesPlugin(), desktopEntryPlugin(), stripDevI18nPlugin(), fontScaleCssPlugin(), react(), releaseDatesPlugin()],
+  plugins: [desktopEntryPlugin(), stripDevI18nPlugin(), fontScaleCssPlugin(), react(), releaseDatesPlugin()],
 
   optimizeDeps: {
     entries: [ENTRY, "tests/regression/**/*.html", "scripts/island-lab/index.html"],
@@ -73,7 +72,19 @@ export default defineConfig(async () => ({
     rollupOptions: {
       input: ENTRY,
       output: {
-        manualChunks: createManualChunks(),
+        manualChunks(id) {
+          const clean = id.replace(/\\/g, "/");
+          if (
+            clean.includes("/src/desktop/ui/i18n/sections/") &&
+            !clean.includes("/src/desktop/ui/i18n/sections/settings/") &&
+            !clean.endsWith("/src/desktop/ui/i18n/sections/onboarding.ts") &&
+            !clean.endsWith("/src/desktop/ui/i18n/sections/screenshot.ts") &&
+            !clean.endsWith("/src/desktop/ui/i18n/sections/common.ts")
+          ) {
+            return "i18n-core";
+          }
+          return undefined;
+        },
       },
     },
   },

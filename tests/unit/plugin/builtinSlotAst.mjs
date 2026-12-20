@@ -43,6 +43,7 @@ export function getObjectProp(obj, name) {
   if (!obj || !ts.isObjectLiteralExpression(obj)) return null;
   for (const prop of obj.properties) {
     if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name) && prop.name.text === name) return prop.initializer;
+    if (ts.isShorthandPropertyAssignment(prop) && prop.name.text === name) return prop.name;
   }
   return null;
 }

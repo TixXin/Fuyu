@@ -6,12 +6,9 @@ import test from "node:test";
 import { ownerMapFromCatalog } from "../../../src/desktop/ui/features/plugin-kernel/builtinSlotLoader.ts";
 import {
   DESKTOP_WIDGET_RUNNERS,
-  ISLAND_MODULE_OWNERS_BY_ROOT,
-  LINE_MODULE_OWNERS_BY_ROOT,
   RUNNER_REGS_BY_ROOT,
   RUNNER_ROOT_BY_ID,
   SIDE_DOCK_PAGE_RUNNERS,
-  TIED_SLOT_ORDER,
   runnerOwnersByRoot,
 } from "../../../src/desktop/ui/windows/island/slots/runnerManifest.ts";
 import {
@@ -34,6 +31,13 @@ function featureRoots() {
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
     .sort();
+}
+
+function parseBraceGlobRoots(filePath) {
+  const text = readFileSync(filePath, "utf8");
+  const match = /import\.meta\.glob\(\s*"\.\.\/\.\.\/\.\.\/features\/\{([^}]+)\}\/plugin\//.exec(text);
+  assert.ok(match, `expected brace-scoped features glob in ${filePath}`);
+  return match[1].split(",").map((part) => part.trim()).sort();
 }
 
 test("AST extractor tracks imported slot handles and fails on unknown slots, unknown add targets, or hidden wrappers", () => {
@@ -106,46 +110,54 @@ test("AST extractor tracks imported slot handles and fails on unknown slots, unk
   );
 });
 
-test("RUNNER_REGS_BY_ROOT matches every features/*/plugin/runners.tsx registration id and owner", () => {
-  const actual = {};
+test("RUNNER_REGS_BY_ROOT and runnerBuiltins glob cover only lazy window runner roots and match runners.tsx", () => {
+  const neededRunnerIds = new Set([
+    ...Object.values(DESKTOP_WIDGET_RUNNERS).flat(),
+    ...Object.values(SIDE_DOCK_PAGE_RUNNERS).flat(),
+  ]);
+  const expectedRoots = new Set();
   for (const root of featureRoots()) {
     const file = join(FEATURES_DIR, root, "plugin", "runners.tsx");
     if (!existsSync(file)) continue;
     const regs = extractSlotRegistrations(file);
+    if (regs.some((reg) => neededRunnerIds.has(reg.id))) expectedRoots.add(root);
+  }
+
+  const manifestRoots = Object.keys(RUNNER_REGS_BY_ROOT).sort();
+  assert.deepEqual(manifestRoots, [...expectedRoots].sort());
+  assert.deepEqual(parseBraceGlobRoots(join(WINDOWS_DIR, "island", "slots", "runnerBuiltins.ts")), manifestRoots);
+
+  for (const root of manifestRoots) {
+    const file = join(FEATURES_DIR, root, "plugin", "runners.tsx");
+    const regs = extractSlotRegistrations(file);
     for (const reg of regs) {
       assert.equal(reg.slot, "island.runner/v1", `${root}/plugin/runners.tsx registered unexpected slot ${reg.slot}`);
     }
-    actual[root] = regs.map(({ id, owner }) => ({ id, owner }));
-  }
-
-  assert.deepEqual(Object.keys(RUNNER_REGS_BY_ROOT).sort(), Object.keys(actual).sort());
-  for (const root of Object.keys(actual)) {
-    assert.deepEqual(RUNNER_REGS_BY_ROOT[root], actual[root], `runner manifest mismatch for ${root}`);
+    assert.deepEqual(
+      RUNNER_REGS_BY_ROOT[root],
+      regs.map(({ id, owner }) => ({ id, owner })),
+      `runner manifest mismatch for ${root}`,
+    );
   }
 });
 
-test("every plugin/{island,line,side,overlay,widget}.tsx owner is covered by its loader owners", () => {
-  const kinds = [
-    { file: "island.tsx", overrides: ISLAND_MODULE_OWNERS_BY_ROOT },
-    { file: "line.tsx", overrides: LINE_MODULE_OWNERS_BY_ROOT },
-    { file: "side.tsx", overrides: new Map() },
-    { file: "overlay.tsx", overrides: new Map() },
-    { file: "widget.tsx", overrides: new Map() },
-  ];
-  for (const { file: fileName, overrides } of kinds) {
-    for (const root of featureRoots()) {
-      const file = join(FEATURES_DIR, root, "plugin", fileName);
-      if (!existsSync(file)) continue;
-      const regs = extractSlotRegistrations(file, { allowDynamicIds: fileName === "island.tsx" });
-      const declaredOwners = overrides.get(root) ?? [ownerByRoot.get(root) ?? null];
-      for (const reg of regs) {
-        assert.ok(
-          declaredOwners.includes(reg.owner),
-          `${root}/plugin/${fileName} registers ${reg.slot}:${reg.id} with owner=${String(reg.owner)} not covered by ${JSON.stringify(declaredOwners)}`,
-        );
-      }
+test("pageBuiltins glob and owners match every features/*/plugin/page.ts and its island.tsx page registration", () => {
+  const pageRoots = [];
+  for (const root of featureRoots()) {
+    const pageMetaFile = join(FEATURES_DIR, root, "plugin", "page.ts");
+    if (!existsSync(pageMetaFile)) continue;
+    pageRoots.push(root);
+    const islandFile = join(FEATURES_DIR, root, "plugin", "island.tsx");
+    assert.ok(existsSync(islandFile), `${root}/plugin/page.ts exists without island.tsx`);
+    const regs = extractSlotRegistrations(islandFile, { allowDynamicIds: true });
+    const pageRegs = regs.filter((reg) => reg.slot === "island.page/v1");
+    assert.ok(pageRegs.length > 0, `${root}/plugin/island.tsx did not register island.page/v1`);
+    const expectedOwner = ownerByRoot.get(root) ?? null;
+    for (const reg of pageRegs) {
+      assert.equal(reg.owner, expectedOwner, `${root}/plugin/island.tsx page owner mismatch`);
     }
   }
+  assert.deepEqual(parseBraceGlobRoots(join(WINDOWS_DIR, "island", "slots", "pageBuiltins.ts")), pageRoots);
 });
 
 test("widgets.ts ids and owners match every features/*/plugin/widget.tsx registration", () => {
@@ -171,90 +183,14 @@ test("widgets.ts ids and owners match every features/*/plugin/widget.tsx registr
   }
 });
 
-test("TIED_SLOT_ORDER covers every cross-root and window order tie in lazy-loaded slots in directory order", () => {
-  const lazyEntries = [];
-  for (const root of featureRoots()) {
-    for (const fileName of ["island.tsx", "side.tsx", "overlay.tsx"]) {
-      const file = join(FEATURES_DIR, root, "plugin", fileName);
-      if (!existsSync(file)) continue;
-      const regs = extractSlotRegistrations(file, { allowDynamicIds: fileName === "island.tsx" });
-      for (const reg of regs) {
-        if (reg.slot === "island.page/v1" || reg.order === null) continue;
-        lazyEntries.push({ slot: reg.slot, id: reg.id, order: reg.order, root, owner: reg.owner, source: `feature:${root}` });
-      }
-    }
-  }
-
-  const windowFiles = [
-    { file: join(WINDOWS_DIR, "island", "islandNotice.tsx"), source: "window:islandNotice" },
-    { file: join(WINDOWS_DIR, "island", "slots", "collapsed.tsx"), source: "window:collapsed" },
-  ];
-  const windowEntries = [];
-  for (const { file, source } of windowFiles) {
-    const regs = extractSlotRegistrations(file);
-    for (const reg of regs) {
-      windowEntries.push({ slot: reg.slot, id: reg.id, order: reg.order, root: null, owner: reg.owner, source });
-    }
-  }
-
-  const bySlotOrder = new Map();
-  for (const entry of [...lazyEntries, ...windowEntries]) {
-    const key = `${entry.slot}\0${entry.order}`;
-    const list = bySlotOrder.get(key) ?? [];
-    list.push(entry);
-    bySlotOrder.set(key, list);
-  }
-
-  const expectedTies = [];
-  for (const [, group] of [...bySlotOrder.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
-    const sources = new Set(group.map((entry) => entry.source));
-    if (sources.size < 2) continue;
-    for (const entry of group) {
-      if (entry.root === null) continue;
-      expectedTies.push({ slot: entry.slot, id: entry.id, order: entry.order, root: entry.root, owner: entry.owner });
-    }
-  }
-
-  expectedTies.sort((a, b) =>
-    a.slot < b.slot ? -1 : a.slot > b.slot ? 1 : a.order - b.order || (a.root < b.root ? -1 : a.root > b.root ? 1 : 0),
-  );
-  assert.deepEqual(TIED_SLOT_ORDER, expectedTies);
-
-  const settingsSharedByGroupOrder = new Map();
-  for (const root of featureRoots()) {
-    const file = join(FEATURES_DIR, root, "plugin", "settings.tsx");
-    if (!existsSync(file)) continue;
-    for (const reg of extractSlotRegistrations(file)) {
-      if (!["shortcutSections", "shortcutReferences", "noticeSources"].includes(reg.exportName ?? "")) continue;
-      const key = `${reg.exportName}\0${reg.category}\0${reg.order}`;
-      const list = settingsSharedByGroupOrder.get(key) ?? [];
-      list.push(`${root}:${reg.id}`);
-      settingsSharedByGroupOrder.set(key, list);
-    }
-  }
-  for (const { file, label } of [
-    { file: join(WINDOWS_DIR, "settings", "ShortcutsSettingsPage.tsx"), label: "window:ShortcutsSettingsPage" },
-    { file: join(WINDOWS_DIR, "settings", "notice-center", "NoticeCenterPage.tsx"), label: "window:NoticeCenterPage" },
-  ]) {
-    for (const reg of extractSlotRegistrations(file)) {
-      if (!["shortcutSections", "shortcutReferences", "noticeSources"].includes(reg.exportName ?? "")) continue;
-      const key = `${reg.exportName}\0${reg.category}\0${reg.order}`;
-      const list = settingsSharedByGroupOrder.get(key) ?? [];
-      list.push(`${label}:${reg.id}`);
-      settingsSharedByGroupOrder.set(key, list);
-    }
-  }
-  const settingsTies = [...settingsSharedByGroupOrder.entries()].filter(([, list]) => list.length > 1);
-  assert.deepEqual(settingsTies, [], `unexpected un-placeholdered settings order ties: ${JSON.stringify(settingsTies)}`);
-});
-
-test("settingsManifest matches every features/*/plugin/settings.tsx registration and PAGE_ONLY_SETTINGS_ROOTS", () => {
+test("settingsManifest matches every features/*/plugin/settings.tsx registration, PAGE_ONLY_SETTINGS_ROOTS, and has no un-placeholdered order ties", () => {
   const actualCategories = [];
   const actualSections = [];
   const actualStyles = [];
   const actualRunners = [];
   const actualPageOnly = [];
   const ownersMap = settingsOwnersByRoot();
+  const settingsSharedByGroupOrder = new Map();
 
   for (const root of featureRoots()) {
     const file = join(FEATURES_DIR, root, "plugin", "settings.tsx");
@@ -278,6 +214,10 @@ test("settingsManifest matches every features/*/plugin/settings.tsx registration
         actualStyles.push({ item: reg.styleItem, order: reg.order, root, owner: reg.owner });
       } else if (reg.exportName === "shortcutSections" || reg.exportName === "shortcutReferences" || reg.exportName === "noticeSources") {
         hasSharedSlot = true;
+        const key = `${reg.exportName}\0${reg.category}\0${reg.order}`;
+        const list = settingsSharedByGroupOrder.get(key) ?? [];
+        list.push(`${root}:${reg.id}`);
+        settingsSharedByGroupOrder.set(key, list);
       } else if (reg.slot === "settings.section/v1") {
         hasSharedSlot = true;
         assert.ok(reg.id && reg.category && reg.order !== null, `incomplete settingsSections entry in ${root}/plugin/settings.tsx`);
@@ -296,6 +236,21 @@ test("settingsManifest matches every features/*/plugin/settings.tsx registration
       );
     }
   }
+
+  for (const { file, label } of [
+    { file: join(WINDOWS_DIR, "settings", "ShortcutsSettingsPage.tsx"), label: "window:ShortcutsSettingsPage" },
+    { file: join(WINDOWS_DIR, "settings", "notice-center", "NoticeCenterPage.tsx"), label: "window:NoticeCenterPage" },
+  ]) {
+    for (const reg of extractSlotRegistrations(file)) {
+      if (!["shortcutSections", "shortcutReferences", "noticeSources"].includes(reg.exportName ?? "")) continue;
+      const key = `${reg.exportName}\0${reg.category}\0${reg.order}`;
+      const list = settingsSharedByGroupOrder.get(key) ?? [];
+      list.push(`${label}:${reg.id}`);
+      settingsSharedByGroupOrder.set(key, list);
+    }
+  }
+  const settingsTies = [...settingsSharedByGroupOrder.entries()].filter(([, list]) => list.length > 1);
+  assert.deepEqual(settingsTies, [], `unexpected un-placeholdered settings order ties: ${JSON.stringify(settingsTies)}`);
 
   assert.deepEqual(SETTINGS_CATEGORY_REGISTRATIONS, actualCategories);
   assert.deepEqual(SETTINGS_SECTION_REGISTRATIONS, actualSections);
@@ -354,6 +309,6 @@ test("window runner maps reconcile against real widgets.ts ids, non-onDemand pag
     }
   }
 
-  assert.deepEqual(runnerOwnersByRoot().get("center-pattern"), ["center-pattern", null]);
-  assert.deepEqual(runnerOwnersByRoot().get("plugin-kernel"), [null, "messages"]);
+  assert.deepEqual(runnerOwnersByRoot().get("todos"), ["todos"]);
+  assert.deepEqual(runnerOwnersByRoot().get("media"), ["music"]);
 });

@@ -4,7 +4,6 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import "../../../src/desktop/ui/styles/tokens.css";
 import "../../../src/desktop/ui/windows/island/IslandApp";
-import { ensureIslandBuiltins } from "../../../src/desktop/ui/windows/island/slots/builtins";
 import { IslandShell } from "../../../src/desktop/ui/windows/island/IslandShell";
 import { useLatestMessagePreview } from "../../../src/desktop/ui/features/messages/island/useLatestMessagePreview";
 import { useIslandMessagePanel } from "../../../src/desktop/ui/features/messages/island/useIslandMessagePanel";
@@ -382,7 +381,6 @@ async function runChecks() {
   }
 }
 
-await ensureIslandBuiltins();
 await act(async () => { createRoot(document.getElementById("fixture")!).render(<StrictMode><Fixture /></StrictMode>); });
 if (automated) await runChecks();
 else {

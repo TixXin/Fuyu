@@ -1,5 +1,5 @@
 import { BUILTIN } from "@fuyu/plugin-base/client/slots";
-import { createLazySlotComponent, ownerForFeatureRoot } from "../../../features/plugin-kernel/LazyBuiltinSlot";
+import { createCatalogModuleLoader, createLazySlotComponent, ownerForFeatureRoot } from "../../../features/plugin-kernel/LazyBuiltinSlot";
 import {
   builtinPlugins,
   builtinSwitchesSettled,
@@ -7,10 +7,13 @@ import {
   whenBuiltinSwitchesReady,
 } from "../../../features/plugin-kernel/builtinSwitches";
 import { defineSlot } from "../../../features/plugin-kernel/slots";
-import { runnerLoader, runnerModules } from "./pluginFiles";
-import { RUNNER_REGS_BY_ROOT } from "./runnerManifest";
+import { RUNNER_REGS_BY_ROOT, runnerOwnersByRoot } from "./runnerManifest";
 
-export { runnerLoader, runnerModules };
+export const runnerModules = import.meta.glob(
+  "../../../features/{agent-status,calendar,clipboard,file-shelf,media,messages,screenshot,timer,todos,translation}/plugin/runners.tsx",
+);
+
+export const runnerLoader = createCatalogModuleLoader(runnerModules, "runner", runnerOwnersByRoot());
 
 type RunnerStubProps = Record<string, unknown>;
 

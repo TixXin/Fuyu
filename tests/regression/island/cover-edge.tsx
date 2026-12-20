@@ -3,7 +3,6 @@ import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import "../../../src/desktop/ui/styles/tokens.css";
 import "../../../src/desktop/ui/windows/island/IslandApp";
-import { ensureIslandBuiltins } from "../../../src/desktop/ui/windows/island/slots/builtins";
 import "../../../src/desktop/ui/windows/island/IslandTopEdge.css";
 import { I18nProvider } from "../../../src/desktop/ui/i18n";
 import { IslandShell } from "../../../src/desktop/ui/windows/island/IslandShell";
@@ -130,7 +129,6 @@ async function runChecks() {
   }
 }
 
-await ensureIslandBuiltins();
 if (automated) await runChecks();
 else {
   await render(look);

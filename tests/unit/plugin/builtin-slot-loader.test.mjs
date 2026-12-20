@@ -14,7 +14,6 @@ import {
   shouldLoadBuiltinModule,
   waitWithTimeout,
 } from "../../../src/desktop/ui/features/plugin-kernel/builtinSlotLoader.ts";
-import { shouldDeferBuiltinSwitchesSync } from "../../../src/desktop/ui/features/plugin-kernel/builtinSwitches.ts";
 import { normalizeCachedBuiltinSwitches } from "../../../src/desktop/ui/features/plugin-kernel/storage.ts";
 import {
   desktopRunnerIdsFor,
@@ -70,7 +69,7 @@ test("module with mixed owners loads when any registered owner is builtin or ena
       "../../../features/media/plugin/runners.tsx": makeLoader("media:runners"),
     },
     ownerByRoot,
-    { ownersByRoot: runnerOwnersByRoot() },
+    { ownersByRoot: new Map([["center-pattern", ["center-pattern", null]]]) },
   );
   const islandLoader = createBuiltinModuleLoader(
     {
@@ -104,7 +103,7 @@ test("disabled built-in features are never loaded until re-enabled, while cached
       "../../../features/plugin-kernel/plugin/runners.tsx": makeLoader("plugin-kernel"),
     },
     ownerByRoot,
-    { ownersByRoot: runnerOwnersByRoot() },
+    { ownersByRoot: new Map([["center-pattern", ["center-pattern", null]]]) },
   );
 
   const cached = { todos: true, music: false, agents: false };
@@ -228,15 +227,11 @@ test("waitWithTimeout falls back cleanly when switches IPC stalls and resolves f
   assert.deepEqual(fast, { value: "ok", timedOut: false });
 });
 
-test("cached switch normalization and main-window deferral policy", () => {
+test("cached switch normalization", () => {
   assert.equal(normalizeCachedBuiltinSwitches(null), null);
   assert.equal(normalizeCachedBuiltinSwitches([]), null);
   assert.equal(normalizeCachedBuiltinSwitches({}), null);
   assert.deepEqual(normalizeCachedBuiltinSwitches({ music: false, todos: true, bad: "yes" }), { music: false, todos: true });
-  assert.equal(shouldDeferBuiltinSwitchesSync(null, { music: false }), true);
-  assert.equal(shouldDeferBuiltinSwitchesSync(null, null), false);
-  assert.equal(shouldDeferBuiltinSwitchesSync("settings", { music: false }), false);
-  assert.equal(shouldDeferBuiltinSwitchesSync("desktop-widgets", { music: false }), false);
 });
 
 function createFakeSwitches(initialCache = null) {

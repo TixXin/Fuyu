@@ -153,7 +153,6 @@ function createEnv(hooks = {}) {
         if (spec.includes("plugin-kernel/useIslandContributions")) {
           return { runIslandAction() {}, useIslandContributed: () => ({ status: null, preview: null, lines: [], hints: new Set(), popups: new Map(), glow: null, playback: false, summary: null }) };
         }
-        if (spec.endsWith("/slots/builtins")) return { ensureIslandBuiltins: async () => undefined, prewarmHomePanelWidgets: async () => undefined };
         if (spec.endsWith("/api") || spec.endsWith("/api.ts")) return new Proxy({}, { get: () => () => Promise.resolve(() => {}) });
         return spec.startsWith(".") ? load(path.posix.normalize(`${dir}/${spec}`), mocks) : stubMod;
       },

@@ -83,13 +83,6 @@ export function cachedBuiltinSwitches(): Readonly<Record<string, boolean>> | nul
   return loadCachedBuiltinSwitches();
 }
 
-export function shouldDeferBuiltinSwitchesSync(
-  windowKind: string | null,
-  cached: Readonly<Record<string, boolean>> | null,
-): boolean {
-  return windowKind === null && cached !== null;
-}
-
 export function startBuiltinSwitches() {
   if (!hasTauriBridge()) {
     markSettled();

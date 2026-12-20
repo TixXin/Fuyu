@@ -1,4 +1,3 @@
-import { settingsFeatureModules } from "virtual:fuyu-settings-bundles";
 import {
   createCatalogModuleLoader,
   createLazySlotComponent,
@@ -16,6 +15,8 @@ import {
   settingsOwnersByRoot,
   type SettingsSectionSlotCategory,
 } from "./settingsManifest";
+
+const settingsFeatureModules = import.meta.glob("../../../features/*/plugin/settings.tsx");
 
 export const settingsLoader = createCatalogModuleLoader(settingsFeatureModules, "settings", settingsOwnersByRoot());
 
