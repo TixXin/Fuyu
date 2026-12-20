@@ -5,10 +5,12 @@ use super::geometry::{
     resolve_cursor_target, suspend_due, window_label_for_slot, MonitorSample, WidgetRect,
 };
 use super::reattach::{
-    collect_plugin_patrol_states, desktop_layer_enabled_from_settings, needs_desktop_owner_lookup,
-    needs_reattach, plan_canvas_round, select_reattach_targets, should_keep_worker_running,
-    should_probe_plugin_window, should_restart_worker_on_exit, CanvasPatrolState, CanvasRoundInput,
-    CanvasRoundStep, PluginDesktopPatrolState,
+    classify_z_order_role, collect_plugin_patrol_states, desktop_layer_enabled_from_settings,
+    is_desktop_z_order_valid, needs_desktop_owner_lookup, needs_reattach, plan_canvas_round,
+    plan_window_pos_changing, resolve_desktop_insert_target, select_reattach_targets,
+    should_keep_worker_running, should_probe_plugin_window, should_restart_worker_on_exit,
+    CanvasPatrolState, CanvasRoundInput, CanvasRoundStep, DesktopInsertTarget, DesktopLayerProbe,
+    DesktopZOrderAction, PluginDesktopPatrolState, ZOrderRole, ZOrderWindow,
 };
 
 #[test]
@@ -211,10 +213,11 @@ fn desktop_layer_enabled_stays_on_when_key_missing_and_hides_only_when_disabled(
 
 #[test]
 fn reattach_patrol_reattaches_hidden_minimized_and_drifted_desktop_plugin_windows() {
-    assert!(!needs_reattach(true, false, true));
-    assert!(needs_reattach(false, false, true));
-    assert!(needs_reattach(true, true, true));
-    assert!(needs_reattach(true, false, false));
+    assert!(!needs_reattach(true, false, true, true));
+    assert!(needs_reattach(false, false, true, true));
+    assert!(needs_reattach(true, true, true, true));
+    assert!(needs_reattach(true, false, false, true));
+    assert!(needs_reattach(true, false, true, false));
 
     let canvases = vec![
         CanvasPatrolState {
@@ -224,6 +227,7 @@ fn reattach_patrol_reattaches_hidden_minimized_and_drifted_desktop_plugin_window
             visible: true,
             minimized: false,
             owner_matches: true,
+            z_order_ok: true,
         },
         CanvasPatrolState {
             label: "desktop-widgets-1".into(),
@@ -232,6 +236,7 @@ fn reattach_patrol_reattaches_hidden_minimized_and_drifted_desktop_plugin_window
             visible: true,
             minimized: false,
             owner_matches: false,
+            z_order_ok: true,
         },
         CanvasPatrolState {
             label: "desktop-widgets-2".into(),
@@ -240,6 +245,16 @@ fn reattach_patrol_reattaches_hidden_minimized_and_drifted_desktop_plugin_window
             visible: false,
             minimized: true,
             owner_matches: false,
+            z_order_ok: false,
+        },
+        CanvasPatrolState {
+            label: "desktop-widgets-3".into(),
+            occluded: false,
+            suspended: false,
+            visible: true,
+            minimized: false,
+            owner_matches: true,
+            z_order_ok: false,
         },
     ];
     let plugins = vec![
@@ -250,6 +265,7 @@ fn reattach_patrol_reattaches_hidden_minimized_and_drifted_desktop_plugin_window
             native_visible: true,
             minimized: false,
             owner_matches: true,
+            z_order_ok: true,
         },
         PluginDesktopPatrolState {
             label: "plugin-window-win-d".into(),
@@ -258,6 +274,7 @@ fn reattach_patrol_reattaches_hidden_minimized_and_drifted_desktop_plugin_window
             native_visible: false,
             minimized: false,
             owner_matches: true,
+            z_order_ok: true,
         },
         PluginDesktopPatrolState {
             label: "plugin-window-win-m".into(),
@@ -266,6 +283,7 @@ fn reattach_patrol_reattaches_hidden_minimized_and_drifted_desktop_plugin_window
             native_visible: true,
             minimized: true,
             owner_matches: true,
+            z_order_ok: true,
         },
         PluginDesktopPatrolState {
             label: "plugin-window-owner-drift".into(),
@@ -274,6 +292,16 @@ fn reattach_patrol_reattaches_hidden_minimized_and_drifted_desktop_plugin_window
             native_visible: true,
             minimized: false,
             owner_matches: false,
+            z_order_ok: true,
+        },
+        PluginDesktopPatrolState {
+            label: "plugin-window-behind-progman".into(),
+            layer_is_desktop: true,
+            logical_visible: true,
+            native_visible: true,
+            minimized: false,
+            owner_matches: true,
+            z_order_ok: false,
         },
         PluginDesktopPatrolState {
             label: "plugin-window-hidden-by-plugin".into(),
@@ -282,6 +310,7 @@ fn reattach_patrol_reattaches_hidden_minimized_and_drifted_desktop_plugin_window
             native_visible: false,
             minimized: true,
             owner_matches: false,
+            z_order_ok: false,
         },
         PluginDesktopPatrolState {
             label: "plugin-window-normal".into(),
@@ -290,22 +319,30 @@ fn reattach_patrol_reattaches_hidden_minimized_and_drifted_desktop_plugin_window
             native_visible: false,
             minimized: true,
             owner_matches: false,
+            z_order_ok: false,
         },
     ];
 
     let enabled_actions = select_reattach_targets(true, &canvases, &plugins);
-    assert_eq!(enabled_actions.canvas_reattach, vec!["desktop-widgets-1"]);
+    assert_eq!(
+        enabled_actions.canvas_reattach,
+        vec!["desktop-widgets-1", "desktop-widgets-3"]
+    );
     assert_eq!(
         enabled_actions.plugin_reattach,
         vec![
             "plugin-window-win-d",
             "plugin-window-win-m",
             "plugin-window-owner-drift",
+            "plugin-window-behind-progman",
         ]
     );
 
     let disabled_actions = select_reattach_targets(false, &canvases, &plugins);
-    assert_eq!(disabled_actions.canvas_reattach, vec!["desktop-widgets-1"]);
+    assert_eq!(
+        disabled_actions.canvas_reattach,
+        vec!["desktop-widgets-1", "desktop-widgets-3"]
+    );
     assert!(disabled_actions.plugin_reattach.is_empty());
 }
 
@@ -353,7 +390,12 @@ fn patrol_filters_before_probing_and_resolves_desktop_owner_only_when_needed() {
     let mut probed = Vec::new();
     let states = collect_plugin_patrol_states(true, &candidates, Some(42isize), |label, owner| {
         probed.push((label.to_string(), owner));
-        Some((false, false, true))
+        Some(DesktopLayerProbe {
+            visible: false,
+            minimized: false,
+            owner_matches: true,
+            z_order_ok: true,
+        })
     });
     assert_eq!(probed, vec![("plugin-desktop-visible".to_string(), Some(42isize))]);
     assert_eq!(states.len(), 1);
@@ -362,7 +404,12 @@ fn patrol_filters_before_probing_and_resolves_desktop_owner_only_when_needed() {
     let mut probed_when_off = 0usize;
     let states_off = collect_plugin_patrol_states(false, &candidates, Some(42isize), |_, _| {
         probed_when_off += 1;
-        Some((false, false, true))
+        Some(DesktopLayerProbe {
+            visible: false,
+            minimized: false,
+            owner_matches: true,
+            z_order_ok: true,
+        })
     });
     assert_eq!(probed_when_off, 0);
     assert!(states_off.is_empty());
@@ -377,7 +424,12 @@ fn canvas_round_orders_keep_bottom_before_suspend_and_skips_reattach_when_alread
             occluded: true,
             suspended: false,
             occluded_since_ms: Some(10_000),
-            probe: Some((false, false, true)),
+            probe: Some(DesktopLayerProbe {
+                visible: false,
+                minimized: false,
+                owner_matches: true,
+                z_order_ok: true,
+            }),
         },
         CanvasRoundInput {
             label: "desktop-widgets-1".into(),
@@ -385,7 +437,12 @@ fn canvas_round_orders_keep_bottom_before_suspend_and_skips_reattach_when_alread
             occluded: true,
             suspended: true,
             occluded_since_ms: Some(10_000),
-            probe: Some((false, true, false)),
+            probe: Some(DesktopLayerProbe {
+                visible: false,
+                minimized: true,
+                owner_matches: false,
+                z_order_ok: false,
+            }),
         },
         CanvasRoundInput {
             label: "desktop-widgets-2".into(),
@@ -393,7 +450,25 @@ fn canvas_round_orders_keep_bottom_before_suspend_and_skips_reattach_when_alread
             occluded: false,
             suspended: true,
             occluded_since_ms: Some(10_000),
-            probe: Some((false, false, true)),
+            probe: Some(DesktopLayerProbe {
+                visible: false,
+                minimized: false,
+                owner_matches: true,
+                z_order_ok: true,
+            }),
+        },
+        CanvasRoundInput {
+            label: "desktop-widgets-3".into(),
+            prev_occluded: false,
+            occluded: false,
+            suspended: false,
+            occluded_since_ms: None,
+            probe: Some(DesktopLayerProbe {
+                visible: true,
+                minimized: false,
+                owner_matches: true,
+                z_order_ok: false,
+            }),
         },
     ];
     let (steps, updates) = plan_canvas_round(&inputs, 40_000, 30_000);
@@ -404,6 +479,7 @@ fn canvas_round_orders_keep_bottom_before_suspend_and_skips_reattach_when_alread
             CanvasRoundStep::Suspend("desktop-widgets-0".into()),
             CanvasRoundStep::KeepBottom("desktop-widgets-2".into()),
             CanvasRoundStep::Resume("desktop-widgets-2".into()),
+            CanvasRoundStep::KeepBottom("desktop-widgets-3".into()),
         ]
     );
     assert!(updates[0].next_suspended);
@@ -412,4 +488,141 @@ fn canvas_round_orders_keep_bottom_before_suspend_and_skips_reattach_when_alread
     assert!(!updates[1].visibility_changed);
     assert!(!updates[2].next_suspended);
     assert!(updates[2].visibility_changed);
+    assert!(!updates[3].next_suspended);
+    assert!(!updates[3].visibility_changed);
+}
+
+fn z_window(hwnd: isize, role: ZOrderRole) -> ZOrderWindow {
+    ZOrderWindow {
+        hwnd,
+        topmost: false,
+        visible: true,
+        minimized: false,
+        cloaked: false,
+        role,
+    }
+}
+
+#[test]
+fn desktop_layer_z_order_keeps_canvas_above_progman_and_below_normal_windows() {
+    let taskbar = ZOrderWindow { topmost: true, ..z_window(1, ZOrderRole::Normal) };
+    let chrome = z_window(2, ZOrderRole::Normal);
+    let notepad = z_window(3, ZOrderRole::Normal);
+    let canvas = z_window(4, ZOrderRole::DesktopLayer);
+    let progman = z_window(5, ZOrderRole::DesktopShell);
+
+    let valid_stack = [taskbar, chrome, notepad, canvas, progman];
+    assert!(is_desktop_z_order_valid(&valid_stack, canvas.hwnd));
+    assert_eq!(resolve_desktop_insert_target(&valid_stack, canvas.hwnd), DesktopInsertTarget::After(notepad.hwnd));
+    assert_eq!(plan_window_pos_changing(&valid_stack, canvas.hwnd, true), DesktopZOrderAction::KeepNoZOrder);
+    assert_eq!(
+        plan_window_pos_changing(&valid_stack, canvas.hwnd, false),
+        DesktopZOrderAction::Place(DesktopInsertTarget::After(notepad.hwnd))
+    );
+
+    let behind_progman = [taskbar, chrome, notepad, progman, canvas];
+    assert!(!is_desktop_z_order_valid(&behind_progman, canvas.hwnd));
+    assert_eq!(
+        plan_window_pos_changing(&behind_progman, canvas.hwnd, true),
+        DesktopZOrderAction::Place(DesktopInsertTarget::After(notepad.hwnd))
+    );
+
+    let above_chrome = [taskbar, canvas, chrome, notepad, progman];
+    assert!(!is_desktop_z_order_valid(&above_chrome, canvas.hwnd));
+    assert_eq!(
+        plan_window_pos_changing(&above_chrome, canvas.hwnd, true),
+        DesktopZOrderAction::Place(DesktopInsertTarget::After(notepad.hwnd))
+    );
+
+    let topmost_canvas = ZOrderWindow { topmost: true, ..canvas };
+    let topmost_stack = [taskbar, topmost_canvas, chrome, progman];
+    assert!(!is_desktop_z_order_valid(&topmost_stack, canvas.hwnd));
+}
+
+#[test]
+fn desktop_layer_z_order_stays_above_progman_during_win_d_and_on_drag_resize() {
+    let taskbar = ZOrderWindow { topmost: true, ..z_window(10, ZOrderRole::Normal) };
+    let island = ZOrderWindow { topmost: true, ..z_window(11, ZOrderRole::Normal) };
+    let canvas = z_window(12, ZOrderRole::DesktopLayer);
+    let progman = z_window(13, ZOrderRole::DesktopShell);
+    let chrome = z_window(14, ZOrderRole::Normal);
+    let settings = z_window(15, ZOrderRole::Normal);
+
+    let win_d_stack = [taskbar, island, canvas, progman, chrome];
+    assert!(is_desktop_z_order_valid(&win_d_stack, canvas.hwnd));
+    assert_eq!(resolve_desktop_insert_target(&win_d_stack, canvas.hwnd), DesktopInsertTarget::Top);
+    assert_eq!(plan_window_pos_changing(&win_d_stack, canvas.hwnd, true), DesktopZOrderAction::KeepNoZOrder);
+    assert_eq!(
+        plan_window_pos_changing(&win_d_stack, canvas.hwnd, false),
+        DesktopZOrderAction::Place(DesktopInsertTarget::Top)
+    );
+
+    let dropped_in_win_d = [taskbar, island, progman, chrome, canvas];
+    assert!(!is_desktop_z_order_valid(&dropped_in_win_d, canvas.hwnd));
+    assert_eq!(
+        plan_window_pos_changing(&dropped_in_win_d, canvas.hwnd, true),
+        DesktopZOrderAction::Place(DesktopInsertTarget::Top)
+    );
+    assert_eq!(
+        plan_window_pos_changing(&dropped_in_win_d, canvas.hwnd, false),
+        DesktopZOrderAction::Place(DesktopInsertTarget::Top)
+    );
+
+    let win_d_with_new_window = [taskbar, island, settings, canvas, progman, chrome];
+    assert!(is_desktop_z_order_valid(&win_d_with_new_window, canvas.hwnd));
+    assert_eq!(
+        resolve_desktop_insert_target(&win_d_with_new_window, canvas.hwnd),
+        DesktopInsertTarget::After(settings.hwnd)
+    );
+}
+
+#[test]
+fn desktop_layer_z_order_tracks_workerw_icon_layer_and_ignores_non_barriers() {
+    assert_eq!(classify_z_order_role(true, false, "Tauri", false), ZOrderRole::DesktopLayer);
+    assert_eq!(classify_z_order_role(false, true, "Custom", false), ZOrderRole::DesktopShell);
+    assert_eq!(classify_z_order_role(false, false, "Progman", false), ZOrderRole::DesktopShell);
+    assert_eq!(classify_z_order_role(false, false, "WorkerW", true), ZOrderRole::DesktopShell);
+    assert_eq!(classify_z_order_role(false, false, "WorkerW", false), ZOrderRole::ShellHelper);
+    assert_eq!(classify_z_order_role(false, false, "Chrome_WidgetWin_1", false), ZOrderRole::Normal);
+
+    let taskbar = ZOrderWindow { topmost: true, ..z_window(20, ZOrderRole::Normal) };
+    let hidden_app = ZOrderWindow { visible: false, ..z_window(21, ZOrderRole::Normal) };
+    let minimized_app = ZOrderWindow { minimized: true, ..z_window(22, ZOrderRole::Normal) };
+    let cloaked_uwp = ZOrderWindow { cloaked: true, ..z_window(23, ZOrderRole::Normal) };
+    let helper_workerw = z_window(24, ZOrderRole::ShellHelper);
+    let sibling_canvas = z_window(25, ZOrderRole::DesktopLayer);
+    let canvas = z_window(26, ZOrderRole::DesktopLayer);
+    let icon_workerw = z_window(27, ZOrderRole::DesktopShell);
+    let lowered_chrome = z_window(28, ZOrderRole::Normal);
+    let progman = z_window(29, ZOrderRole::DesktopShell);
+
+    let workerw_win_d = [
+        taskbar,
+        hidden_app,
+        minimized_app,
+        cloaked_uwp,
+        helper_workerw,
+        sibling_canvas,
+        canvas,
+        icon_workerw,
+        lowered_chrome,
+        progman,
+    ];
+    assert!(is_desktop_z_order_valid(&workerw_win_d, canvas.hwnd));
+    assert!(is_desktop_z_order_valid(&workerw_win_d, sibling_canvas.hwnd));
+    assert_eq!(resolve_desktop_insert_target(&workerw_win_d, canvas.hwnd), DesktopInsertTarget::Top);
+
+    let behind_icon_workerw = [taskbar, icon_workerw, canvas, lowered_chrome, progman];
+    assert!(!is_desktop_z_order_valid(&behind_icon_workerw, canvas.hwnd));
+    assert_eq!(resolve_desktop_insert_target(&behind_icon_workerw, canvas.hwnd), DesktopInsertTarget::Top);
+
+    let no_shell_with_app = [taskbar, lowered_chrome, canvas];
+    assert!(is_desktop_z_order_valid(&no_shell_with_app, canvas.hwnd));
+    assert_eq!(
+        resolve_desktop_insert_target(&no_shell_with_app, canvas.hwnd),
+        DesktopInsertTarget::After(lowered_chrome.hwnd)
+    );
+
+    let no_shell_empty = [taskbar, canvas];
+    assert_eq!(resolve_desktop_insert_target(&no_shell_empty, canvas.hwnd), DesktopInsertTarget::Bottom);
 }
