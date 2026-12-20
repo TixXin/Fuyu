@@ -5,6 +5,7 @@ export const DEFAULT_BUILTIN_RETRY_DELAYS_MS: readonly number[] = [1_000, 3_000]
 export interface BuiltinCatalogEntry {
   readonly id: string;
   readonly root: string;
+  readonly defaultOff?: boolean;
 }
 
 export type BuiltinModuleLoaderFn = () => Promise<unknown>;
@@ -20,18 +21,8 @@ export interface BuiltinModuleRecord {
 
 export interface BuiltinModuleLoader {
   readonly records: readonly BuiltinModuleRecord[];
-  sync(
-    plugins: readonly BuiltinPlugin[] | null,
-    settled: boolean,
-    roots?: ReadonlySet<string>,
-    cachedSwitches?: BuiltinSwitchCache | null,
-  ): Promise<boolean>;
-  loadRoot(
-    root: string,
-    plugins: readonly BuiltinPlugin[] | null,
-    settled: boolean,
-    cachedSwitches?: BuiltinSwitchCache | null,
-  ): Promise<boolean>;
+  sync(plugins: readonly BuiltinPlugin[] | null, settled: boolean, roots?: ReadonlySet<string>, cachedSwitches?: BuiltinSwitchCache | null): Promise<boolean>;
+  loadRoot(root: string, plugins: readonly BuiltinPlugin[] | null, settled: boolean, cachedSwitches?: BuiltinSwitchCache | null): Promise<boolean>;
   hasLoaded(root: string): boolean;
   loadedRoots(): ReadonlySet<string>;
 }
@@ -49,17 +40,22 @@ export function ownerMapFromCatalog(plugins: readonly BuiltinCatalogEntry[]): Re
   return new Map(plugins.map((plugin) => [plugin.root, plugin.id]));
 }
 
+export function defaultOffSetFromCatalog(plugins: readonly BuiltinCatalogEntry[]): ReadonlySet<string> {
+  return new Set(plugins.filter((plugin) => plugin.defaultOff === true).map((plugin) => plugin.id));
+}
+
 export function shouldLoadBuiltinFeature(
   owner: string | null,
   plugins: readonly BuiltinPlugin[] | null,
   settled: boolean,
   cachedSwitches?: BuiltinSwitchCache | null,
+  defaultOffIds?: ReadonlySet<string>,
 ): boolean {
   if (owner === null) return true;
-  if (plugins !== null) return plugins.find((plugin) => plugin.id === owner)?.enabled ?? true;
-  if (cachedSwitches) return cachedSwitches[owner] !== false;
-  if (settled) return true;
-  return false;
+  const enabledByDefault = !(defaultOffIds?.has(owner) ?? false);
+  if (plugins !== null) return plugins.find((plugin) => plugin.id === owner)?.enabled ?? enabledByDefault;
+  if (cachedSwitches) return cachedSwitches[owner] ?? enabledByDefault;
+  return settled;
 }
 
 export function shouldLoadBuiltinModule(
@@ -67,9 +63,10 @@ export function shouldLoadBuiltinModule(
   plugins: readonly BuiltinPlugin[] | null,
   settled: boolean,
   cachedSwitches?: BuiltinSwitchCache | null,
+  defaultOffIds?: ReadonlySet<string>,
 ): boolean {
   if (owners.length === 0) return true;
-  return owners.some((owner) => shouldLoadBuiltinFeature(owner, plugins, settled, cachedSwitches));
+  return owners.some((owner) => shouldLoadBuiltinFeature(owner, plugins, settled, cachedSwitches, defaultOffIds));
 }
 
 export function indexBuiltinModules(
@@ -94,6 +91,7 @@ export function createBuiltinModuleLoader(
   ownerByRoot: ReadonlyMap<string, string>,
   options?: {
     ownersByRoot?: ReadonlyMap<string, readonly (string | null)[]>;
+    defaultOffIds?: ReadonlySet<string>;
     onError?: (root: string, error: unknown) => void;
   },
 ): BuiltinModuleLoader {
@@ -128,7 +126,7 @@ export function createBuiltinModuleLoader(
       const wanted: BuiltinModuleRecord[] = [];
       for (const record of records) {
         if (roots && !roots.has(record.root)) continue;
-        if (!shouldLoadBuiltinModule(record.owners, plugins, settled, cachedSwitches)) continue;
+        if (!shouldLoadBuiltinModule(record.owners, plugins, settled, cachedSwitches, options?.defaultOffIds)) continue;
         wanted.push(record);
       }
       if (wanted.length > 0) await Promise.all(wanted.map((record) => trigger(record)));
@@ -137,7 +135,7 @@ export function createBuiltinModuleLoader(
     async loadRoot(root, plugins, settled, cachedSwitches) {
       const record = byRoot.get(root);
       if (!record) return false;
-      if (!shouldLoadBuiltinModule(record.owners, plugins, settled, cachedSwitches)) return false;
+      if (!shouldLoadBuiltinModule(record.owners, plugins, settled, cachedSwitches, options?.defaultOffIds)) return false;
       await trigger(record);
       return loaded.has(root);
     },
@@ -289,17 +287,12 @@ export function createWatchedBuiltinLoaderWith(
   const unsubscribers: Array<() => void> = [];
 
   const clearRetry = () => {
-    if (cancelRetryTimer !== null) {
-      cancelRetryTimer();
-      cancelRetryTimer = null;
-    }
+    if (cancelRetryTimer !== null) { cancelRetryTimer(); cancelRetryTimer = null; }
   };
 
   const trackSync = (promise: Promise<void>): Promise<void> => {
     activeSyncs.add(promise);
-    return promise.finally(() => {
-      activeSyncs.delete(promise);
-    });
+    return promise.finally(() => { activeSyncs.delete(promise); });
   };
 
   const syncNow = async (cachedOverride?: BuiltinSwitchCache | null): Promise<void> => {

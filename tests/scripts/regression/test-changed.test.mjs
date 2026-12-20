@@ -327,14 +327,21 @@ test("scan-test rules respect directory boundaries, file extensions, Windows sep
   }
 });
 
-test("dist window smoke is scheduled when plugin slots, lazy loaders, builtins catalog, or vite chunking files change", () => {
+test("dist window smoke is scheduled when plugin slots, feature plugin files, window shells, builtins catalog, or vite chunking files change", () => {
   for (const hit of [
     "src/desktop/ui/features/plugin-kernel/builtinSlotLoader.ts",
     "src/desktop/ui/features/builtins.json",
+    "src/desktop/ui/features/calendar/plugin/runners.tsx",
+    "src/desktop/ui/features/todos/plugin/islandState.ts",
+    "src/desktop/ui/features/todos/plugin/sub/helper.ts",
     "src/desktop/ui/windows/island/slots/runnerBuiltins.ts",
     "src/desktop/ui/windows/settings/slots/featureSettings.ts",
-    "src/desktop/ui/windows/desktop-widgets/preloadDesktopBuiltins.ts",
+    "src/desktop/ui/windows/settings/SettingsWindow.tsx",
+    "src/desktop/ui/windows/desktop-widgets/DesktopWidgetsApp.tsx",
+    "src/desktop/ui/windows/desktop-widgets/DesktopWidgetsRunners.tsx",
+    "src/desktop/ui/windows/side-dock/SideDockWindow.tsx",
     "src/desktop/ui/windows/side-dock/SideDockRunners.tsx",
+    "src/desktop/ui/windows/screenshot/ScreenshotOverlay.tsx",
     "src/desktop/ui/main.tsx",
     "src/desktop/ui/windowServicesLoader.ts",
     "src/desktop/ui/vite.config.ts",

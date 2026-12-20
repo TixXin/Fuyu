@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, type Dispatch, type SetStateAction } from "react";
+import { memo, useCallback, useMemo, type Dispatch, type SetStateAction } from "react";
 import { openDesktopWidgetIslandPage } from "./api";
 import type { IslandHost } from "../../features/plugin-kernel/islandHost";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
@@ -7,7 +7,7 @@ import type { IslandSettings } from "../../lib/settings/types";
 import { openSettingsWindow } from "../settings/api";
 import type { IslandFeatures } from "../island/features";
 import type { IslandRunnerProps } from "../island/IslandRunners";
-import { ensureFeatureRunners, registerBuiltinRunners } from "../island/slots/runnerBuiltins";
+import { registerBuiltinRunners } from "../island/slots/runnerBuiltins";
 import { desktopRunnerIdsFor, desktopRunnerRootsFor } from "../island/slots/runnerManifest";
 import type { IslandPage } from "../island/types";
 
@@ -69,12 +69,7 @@ export const DesktopWidgetsRunners = memo(function DesktopWidgetsRunners({
 }: DesktopWidgetsRunnersProps) {
   const neededIds = useMemo(() => desktopRunnerIdsFor(widgetIds), [widgetIds]);
   const neededRoots = useMemo(() => desktopRunnerRootsFor(widgetIds), [widgetIds]);
-
-  useEffect(() => {
-    if (neededRoots.size === 0) return;
-    registerBuiltinRunners(neededRoots);
-    void ensureFeatureRunners(neededRoots);
-  }, [neededRoots]);
+  if (neededRoots.size > 0) registerBuiltinRunners(neededRoots);
 
   const openPageInIsland = useCallback((page: IslandPage) => {
     const mapped = PAGE_TO_TRAY_NAME[page] ?? page;

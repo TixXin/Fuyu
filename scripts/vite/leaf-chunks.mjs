@@ -1,257 +1,201 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import {
+  ASSET_LEAF_RE,
+  DEFAULT_REPO_ROOT,
+  DESKTOP_REL_ROOTS,
+  ISLAND_FIRST_FRAME_REL_ROOTS,
+  ISLAND_MAIN_REL_ROOTS,
+  KERNEL_ONLY_DIRS,
+  PLUGIN_ENTRY_SET,
+  SCRIPT_RE,
+  SECONDARY_SHELL_REL_ROOTS,
+  SETTINGS_REL_ROOTS,
+  analyzeLeafGroups,
+  assignLatticeChunk,
+  inspectFeatureCatalog,
+  isEligibleUtilCandidate,
+  isI18nCoreModule,
+  isLucideBarrel,
+  isLucideSharedRuntime,
+  isPureRuntimeVirtual,
+  isVendorCoreCandidate,
+  normPath,
+  pruneIncompleteDeps,
+} from "./leaf-catalog.mjs";
 
-export const DEFAULT_REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+export { DEFAULT_REPO_ROOT, analyzeLeafGroups, inspectFeatureCatalog, isI18nCoreModule };
 
-const KERNEL_ONLY_DIRS = new Set(["plugin-kernel"]);
-const PLUGIN_ENTRY_FILES = ["island.tsx", "runners.tsx", "line.tsx", "side.tsx", "overlay.tsx", "widget.tsx", "widgets.ts", "page.ts", "settings.tsx", "services.ts", "onboarding.tsx"];
-const ISLAND_FIRST_FRAME_REL_ROOTS = [
-  "windows/island/IslandApp.tsx", "windows/island/topEdge.ts", "windows/island/notch.ts", "windows/island/autoIslandForm.ts",
-  "features/todos/TodosGate.tsx", "features/todos/todoMigration.ts", "windowServicesLoader.ts",
-  "lib/settings-backup/startSettingsClient.ts", "lib/theme/windowFont.ts", "i18n/locales/core-zh-CN.ts",
-];
-const DESKTOP_REL_ROOTS = [
-  "windows/desktop-widgets/DesktopWidgetsApp.tsx", "windows/desktop-widgets/preloadDesktopBuiltins.ts",
-  "features/todos/TodosGate.tsx", "windowServicesLoader.ts",
-  "lib/settings-backup/startSettingsClient.ts", "lib/theme/windowFont.ts", "i18n/locales/core-zh-CN.ts",
-];
-const SETTINGS_REL_ROOTS = [
-  "windows/settings/SettingsWindow.tsx", "windows/settings/slots/featureSettings.ts",
-  "windowServicesLoader.ts", "lib/settings-backup/startSettingsClient.ts",
-  "lib/theme/windowFont.ts", "i18n/locales/zh-CN.ts",
-];
-
-export function isI18nCoreModule(cleanId) {
-  return (
-    cleanId.includes("/src/desktop/ui/i18n/sections/") &&
-    !cleanId.includes("/src/desktop/ui/i18n/sections/settings/") &&
-    !cleanId.endsWith("/src/desktop/ui/i18n/sections/onboarding.ts") &&
-    !cleanId.endsWith("/src/desktop/ui/i18n/sections/screenshot.ts") &&
-    !cleanId.endsWith("/src/desktop/ui/i18n/sections/common.ts")
-  );
+function isAssignedDownstream(rawId, chunkByRaw) {
+  if (chunkByRaw.has(rawId)) return true;
+  if (rawId.startsWith("\0")) return false;
+  return isI18nCoreModule(normPath(rawId));
 }
 
-function normPath(p) {
-  return p.split("?")[0].replace(/\\/g, "/");
+function isZeroImportScopedAsset(rawId, scopedPrefixes, meta) {
+  if (rawId.startsWith("\0")) return false;
+  const clean = normPath(rawId);
+  if (!ASSET_LEAF_RE.test(clean) || !scopedPrefixes.some((p) => clean.startsWith(p))) return false;
+  const info = meta.getModuleInfo(rawId);
+  return Boolean(info) && (info.importedIds?.length ?? 0) === 0 && (info.dynamicallyImportedIds?.length ?? 0) === 0;
 }
 
-function walkUiFiles(dir, onFile) {
-  if (!existsSync(dir)) return;
-  for (const ent of readdirSync(dir, { withFileTypes: true })) {
-    if (ent.name === "dist" || ent.name === "node_modules") continue;
-    const full = path.join(dir, ent.name);
-    if (ent.isDirectory()) walkUiFiles(full, onFile);
-    if (/\.(?:ts|tsx|mjs)$/.test(ent.name)) onFile(full, ent.name);
-  }
-}
-
-function parseLucideBarrelMap(rootDir) {
-  const nameToIconFile = new Map();
-  for (const rel of ["node_modules/lucide-react/dist/esm/icons/index.mjs", "node_modules/lucide-react/dist/esm/lucide-react.mjs"]) {
-    const barrel = path.join(rootDir, rel);
-    if (!existsSync(barrel)) continue;
-    const text = readFileSync(barrel, "utf8");
-    for (const match of text.matchAll(/export\s*\{([^}]+)\}\s*from\s*['"]\.(?:\/icons)?\/([^'"]+)['"]/g)) {
-      const iconFile = match[2];
-      for (const alias of match[1].matchAll(/\bdefault\s+as\s+(\w+)/g)) {
-        nameToIconFile.set(alias[1], iconFile);
-      }
-    }
-  }
-  return nameToIconFile;
-}
-
-function parseServiceList(text, constName) {
-  const re = new RegExp(`${constName}(?:\\s*:[^=]+)?\\s*=\\s*\\[([\\s\\S]*?)\\]`);
-  const match = re.exec(text);
-  return match ? [...match[1].matchAll(/["']([^"']+)["']/g)].map((m) => m[1]) : [];
-}
-
-function resolveRelativeScript(fromFile, spec) {
-  const cleanSpec = spec.split("?")[0];
-  if (!cleanSpec.startsWith(".")) return null;
-  const base = path.resolve(path.dirname(fromFile), cleanSpec);
-  for (const ext of ["", ".ts", ".mjs", "/index.ts", "/index.mjs"]) {
-    const cand = base + ext;
-    if (existsSync(cand) && statSync(cand).isFile()) return normPath(cand);
-  }
-  return null;
-}
-
-function pruneIncompleteDeps(depMap) {
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const [file, deps] of depMap) {
-      if (deps.some((d) => !depMap.has(d))) { depMap.delete(file); changed = true; }
-    }
-  }
-  return depMap;
-}
-
-function collectPureUtilFiles(uiDir) {
-  const candidates = new Map();
-  for (const sub of ["utils", "lib"]) {
-    walkUiFiles(path.join(uiDir, sub), (full, name) => {
-      if (!name.endsWith(".ts") && !name.endsWith(".mjs")) return;
-      const norm = normPath(full);
-      const text = readFileSync(full, "utf8");
-      const deps = [];
-      let impure = false;
-      for (const m of text.matchAll(/\bimport\s+(?:type\s+[^;]+|(?:[^"']*?from\s+)?["']([^"']+)["'])|\bimport\(\s*["']([^"']+)["']\s*\)/g)) {
-        const spec = m[1] ?? m[2];
-        if (!spec) continue;
-        if (m[2]) { impure = true; break; }
-        if (spec.startsWith(".")) {
-          const resolved = resolveRelativeScript(full, spec);
-          if (!resolved || (!resolved.includes("/src/desktop/ui/utils/") && !resolved.includes("/src/desktop/ui/lib/"))) { impure = true; break; }
-          deps.push(resolved);
-        } else if (spec !== "react" && !spec.startsWith("@tauri-apps/")) {
-          impure = true;
-          break;
-        }
-      }
-      if (!impure) candidates.set(norm, deps);
-    });
-  }
-  return pruneIncompleteDeps(candidates);
-}
-
-export function inspectFeatureCatalog(rootDir = DEFAULT_REPO_ROOT) {
-  const uiDir = path.join(rootDir, "src/desktop/ui");
-  const featuresDir = path.join(uiDir, "features");
-  const catalogPath = path.join(featuresDir, "builtins.json");
-  const catalog = existsSync(catalogPath) ? JSON.parse(readFileSync(catalogPath, "utf8")).plugins : [];
-  const pluginByRoot = new Map(catalog.map((p) => [p.root, p]));
-  const featureDirs = existsSync(featuresDir)
-    ? readdirSync(featuresDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort()
-    : [];
-  const unmappedFeatureDirs = featureDirs.filter((dir) => !pluginByRoot.has(dir) && !KERNEL_ONLY_DIRS.has(dir));
-  const missingCatalogDirs = catalog.map((p) => p.root).filter((root) => !featureDirs.includes(root));
-  const entriesByRoot = new Map();
-  for (const dir of featureDirs) {
-    const pluginDir = path.join(featuresDir, dir, "plugin");
-    const files = new Set();
-    if (existsSync(pluginDir)) {
-      for (const name of PLUGIN_ENTRY_FILES) {
-        if (existsSync(path.join(pluginDir, name))) files.add(name);
-      }
-    }
-    entriesByRoot.set(dir, files);
-  }
-  return {
-    rootDir: normPath(rootDir),
-    catalog,
-    pluginByRoot,
-    featureDirs,
-    unmappedFeatureDirs,
-    missingCatalogDirs,
-    entriesByRoot,
-    desktopWidgetRoots: featureDirs.filter((dir) => entriesByRoot.get(dir)?.has("widget.tsx")),
-    sideDockPageRoots: featureDirs.filter((dir) => entriesByRoot.get(dir)?.has("page.ts")),
-    settingsRoots: featureDirs.filter((dir) => entriesByRoot.get(dir)?.has("settings.tsx")),
-    serviceRoots: featureDirs.filter((dir) => entriesByRoot.get(dir)?.has("services.ts")),
-  };
-}
-
-export function analyzeLeafGroups(rootDir = DEFAULT_REPO_ROOT) {
-  const uiDir = path.join(rootDir, "src/desktop/ui");
-  const catalogInfo = inspectFeatureCatalog(rootDir);
-  const nameToIconFile = parseLucideBarrelMap(rootDir);
-  const iconsBySourceFile = new Map();
-  const usedIconFiles = new Set();
-  const namespaceLucideFiles = [];
-
-  walkUiFiles(uiDir, (full) => {
-    const text = readFileSync(full, "utf8");
-    if (!text.includes("lucide-react")) return;
-    const norm = normPath(full);
-    if (/import\s+\*\s+as\s+\w+\s+from\s*["']lucide-react["']/.test(text)) namespaceLucideFiles.push(norm);
-    const fileIcons = new Set();
-    for (const match of text.matchAll(/(?:import|export)\s*\{([^}]+)\}\s*from\s*["']lucide-react["']/g)) {
-      for (const part of match[1].split(",")) {
-        const name = part.replace(/^\s*type\s+/, "").trim().split(/\s+as\s+/)[0]?.trim();
-        const mapped = name ? nameToIconFile.get(name) : undefined;
-        if (mapped) { fileIcons.add(mapped); usedIconFiles.add(mapped); }
-      }
-    }
-    if (fileIcons.size > 0) iconsBySourceFile.set(norm, [...fileIcons].sort());
-  });
-
-  const svcFile = path.join(uiDir, "windowServicesMap.ts");
-  const svcText = existsSync(svcFile) ? readFileSync(svcFile, "utf8") : "";
-  return {
-    ...catalogInfo,
-    uiPrefix: `${normPath(uiDir)}/`,
-    mainServiceRoots: parseServiceList(svcText, "ALL_SERVICE_FEATURES"),
-    desktopServiceRoots: parseServiceList(svcText, "DESKTOP_WIDGETS_SERVICE_FEATURES"),
-    settingsServiceRoots: parseServiceList(svcText, "SETTINGS_SERVICE_FEATURES"),
-    pureUtilDeps: collectPureUtilFiles(uiDir),
-    iconsBySourceFile,
-    usedIconFiles,
-    namespaceLucideFiles,
-  };
-}
-
-function isLucideBarrel(clean) {
-  return /\/node_modules\/lucide-react\/dist\/esm\/(?:lucide-react|dynamicIconImports|icons\/index)\.mjs$/.test(clean);
-}
-
-function isLucideSharedRuntime(clean) {
-  return (
-    /\/node_modules\/lucide-react\/dist\/esm\/(?:createLucideIcon|Icon|context|defaultAttributes)\.mjs$/.test(clean) ||
-    clean.includes("/node_modules/lucide-react/dist/esm/shared/")
-  );
-}
-
-function isSafeExternalVendor(clean) {
-  return (
-    clean.includes("/node_modules/react/") ||
-    clean.includes("/node_modules/scheduler/") ||
-    clean.includes("/node_modules/@tauri-apps/") ||
-    isLucideSharedRuntime(clean)
-  );
-}
-
-function isEligibleSinkCandidate(clean, rootPrefix, uiPrefix) {
-  if (!clean.endsWith(".ts") && !clean.endsWith(".mjs")) return false;
-  if (
-    clean.startsWith(`${uiPrefix}utils/`) ||
-    clean.startsWith(`${uiPrefix}lib/`) ||
-    clean.startsWith(`${uiPrefix}features/plugin-kernel/`) ||
-    clean.startsWith(`${rootPrefix}packages/plugin-base/src/`)
-  ) {
-    return true;
-  }
-  return clean.startsWith(`${uiPrefix}features/`) && clean.endsWith("/plugin/owner.ts");
-}
-
-function collectSinkModules(rootPrefix, uiPrefix, allIds, meta, pureUtilDeps) {
+function collectLayerSinks(allIds, meta, islandSet, chunkByRaw, isCandidate, scopedPrefixes) {
   const sinkDeps = new Map();
   for (const rawId of allIds) {
-    if (rawId.startsWith("\0")) continue;
-    const clean = normPath(rawId);
-    if (!isEligibleSinkCandidate(clean, rootPrefix, uiPrefix) && !pureUtilDeps.has(clean)) continue;
+    if (chunkByRaw.has(rawId) || isPureRuntimeVirtual(rawId)) continue;
+    const clean = normPath(rawId.replace(/^\0+/, ""));
+    if (!islandSet.has(rawId) || !isCandidate(clean)) continue;
     const info = meta.getModuleInfo(rawId);
-    if (!info || info.isEntry || (info.dynamicallyImportedIds?.length ?? 0) > 0) continue;
+    if (!info || info.isEntry) continue;
     const deps = [];
     let ok = true;
     for (const imp of info.importedIds ?? []) {
-      if (imp.startsWith("\0")) continue;
-      const impClean = normPath(imp);
-      if (isSafeExternalVendor(impClean)) continue;
-      if (!isEligibleSinkCandidate(impClean, rootPrefix, uiPrefix) && !pureUtilDeps.has(impClean)) { ok = false; break; }
-      deps.push(impClean);
+      if (isAssignedDownstream(imp, chunkByRaw)) continue;
+      if (scopedPrefixes && isZeroImportScopedAsset(imp, scopedPrefixes, meta)) continue;
+      const impClean = normPath(imp.replace(/^\0+/, ""));
+      if (!islandSet.has(imp) || !isCandidate(impClean)) { ok = false; break; }
+      deps.push(imp);
     }
-    if (ok) sinkDeps.set(clean, deps);
+    if (ok) sinkDeps.set(rawId, deps);
   }
   return pruneIncompleteDeps(sinkDeps);
 }
 
+function assignFeatureChunks({ featureDirs, uiPrefix }, meta, allIds, rawByClean, entryIds, idsForRels, staticClosure, inIsland, settingsSet, panelLazySet, chunkByRaw) {
+  const inSecondaryShell = new Set([...staticClosure([...entryIds, ...idsForRels(SECONDARY_SHELL_REL_ROOTS)])].map(normPath));
+  const allDynamicRaws = new Set();
+  const allDynamicCleans = new Set();
+  for (const rawId of allIds) {
+    if (rawId.startsWith("\0")) continue;
+    for (const dynId of meta.getModuleInfo(rawId)?.dynamicallyImportedIds ?? []) {
+      if (!dynId.startsWith("\0")) { allDynamicRaws.add(dynId); allDynamicCleans.add(normPath(dynId)); }
+    }
+  }
+  const islandMainSeeds = idsForRels(ISLAND_MAIN_REL_ROOTS);
+  const islandMainCleanSet = new Set(ISLAND_MAIN_REL_ROOTS.map((rel) => `${uiPrefix}${rel}`));
+  const rwSeedsByRoot = new Map();
+  const rwSeedCleans = new Set();
+
+  for (const root of featureDirs) {
+    if (KERNEL_ONLY_DIRS.has(root)) continue;
+    const featPrefix = `${uiPrefix}features/${root}/`;
+    const cands = [];
+    for (const entryName of ["runners.tsx", "widget.tsx"]) {
+      const raw = rawByClean.get(`${featPrefix}plugin/${entryName}`);
+      if (!raw || !allDynamicRaws.has(raw) || inSecondaryShell.has(normPath(raw))) continue;
+      const clos = new Set([...staticClosure([raw])].map(normPath));
+      if (clos.has(`${featPrefix}plugin/island.tsx`) || clos.has(`${featPrefix}plugin/settings.tsx`)) continue;
+      cands.push(raw);
+    }
+    if (cands.length > 0) {
+      rwSeedsByRoot.set(root, cands);
+      for (const raw of cands) rwSeedCleans.add(normPath(raw));
+    }
+  }
+
+  const tokenSeeds = [];
+  if (entryIds.length > 0) tokenSeeds.push(["entry", entryIds, false]);
+  if (islandMainSeeds.length > 0) tokenSeeds.push(["island", islandMainSeeds, false]);
+  for (const [root, seeds] of rwSeedsByRoot) tokenSeeds.push([`rw:${root}`, seeds, true]);
+  for (const dynRaw of allDynamicRaws) {
+    const dynClean = normPath(dynRaw);
+    if (!islandMainCleanSet.has(dynClean) && !rwSeedCleans.has(dynClean)) tokenSeeds.push([`dyn:${dynClean}`, [dynRaw], false]);
+  }
+
+  const tokensByClean = new Map();
+  for (const [token, seeds] of tokenSeeds) {
+    for (const rawId of staticClosure(seeds)) {
+      const clean = normPath(rawId);
+      let list = tokensByClean.get(clean);
+      if (!list) { list = []; tokensByClean.set(clean, list); }
+      list.push(token);
+    }
+  }
+  const sigKeyOf = (clean) => (tokensByClean.get(clean) ?? []).join("|");
+  const singleEntrySigKeys = new Set();
+  for (const [, seeds, isRw] of tokenSeeds) {
+    if (isRw) continue;
+    for (const seedRaw of seeds) {
+      const sk = sigKeyOf(normPath(seedRaw));
+      if (sk) singleEntrySigKeys.add(sk);
+    }
+  }
+
+  for (const root of featureDirs) {
+    if (KERNEL_ONLY_DIRS.has(root)) continue;
+    const featPrefix = `${uiPrefix}features/${root}/`;
+    const pluginPrefix = `${featPrefix}plugin/`;
+    const isPluginEntry = (clean) => clean.startsWith(pluginPrefix) && PLUGIN_ENTRY_SET.has(clean.slice(pluginPrefix.length));
+    const rwAllowed = new Set(["island", `rw:${root}`]);
+    const validRwCleans = new Set((rwSeedsByRoot.get(root) ?? []).map(normPath).filter((c) => (tokensByClean.get(c) ?? []).every((t) => rwAllowed.has(t))));
+    const rwSigKeys = new Set([...validRwCleans].map(sigKeyOf).filter(Boolean));
+    const featEntries = [...rawByClean.entries()].filter(([c]) => c.startsWith(featPrefix) && SCRIPT_RE.test(c));
+
+    const strictIntraDeps = (rawId, allowSet) => {
+      const info = meta.getModuleInfo(rawId);
+      if (!info || info.isEntry) return null;
+      const deps = [];
+      for (const imp of info.importedIds ?? []) {
+        if (isAssignedDownstream(imp, chunkByRaw) || (allowSet && allowSet.has(imp))) continue;
+        if (isZeroImportScopedAsset(imp, [featPrefix], meta)) continue;
+        if (imp.startsWith("\0")) return null;
+        const impClean = normPath(imp);
+        if (!impClean.startsWith(featPrefix) || !SCRIPT_RE.test(impClean) || inSecondaryShell.has(impClean)) return null;
+        deps.push(imp);
+      }
+      return deps;
+    };
+
+    const stgDeps = new Map();
+    for (const [clean, rawId] of featEntries) {
+      if (!inIsland.has(clean) || inSecondaryShell.has(clean) || !settingsSet.has(rawId) || chunkByRaw.has(rawId)) continue;
+      if (isPluginEntry(clean) || allDynamicCleans.has(clean)) continue;
+      const sk = sigKeyOf(clean);
+      if (!sk || singleEntrySigKeys.has(sk) || rwSigKeys.has(sk)) continue;
+      const deps = strictIntraDeps(rawId, null);
+      if (deps !== null) stgDeps.set(rawId, deps);
+    }
+    pruneIncompleteDeps(stgDeps);
+    const assignedCoreRaws = new Set();
+    if (stgDeps.size >= 2) {
+      for (const rawId of stgDeps.keys()) { chunkByRaw.set(rawId, `feat-${root}-shared`); assignedCoreRaws.add(rawId); }
+    }
+
+    const coreDeps = new Map();
+    for (const [clean, rawId] of featEntries) {
+      if (!inIsland.has(clean) || inSecondaryShell.has(clean) || settingsSet.has(rawId) || chunkByRaw.has(rawId)) continue;
+      if (clean.endsWith(".tsx") && panelLazySet.has(rawId)) continue;
+      if (isPluginEntry(clean) || allDynamicCleans.has(clean)) continue;
+      const sk = sigKeyOf(clean);
+      if (!sk || singleEntrySigKeys.has(sk) || rwSigKeys.has(sk)) continue;
+      const deps = strictIntraDeps(rawId, assignedCoreRaws);
+      if (deps !== null) coreDeps.set(rawId, deps);
+    }
+    pruneIncompleteDeps(coreDeps);
+    if (coreDeps.size >= 2) {
+      for (const rawId of coreDeps.keys()) { chunkByRaw.set(rawId, `feat-${root}-core`); assignedCoreRaws.add(rawId); }
+    }
+
+    if (validRwCleans.size > 0) {
+      const rwDeps = new Map();
+      for (const [clean, rawId] of featEntries) {
+        if (!inIsland.has(clean) || inSecondaryShell.has(clean) || chunkByRaw.has(rawId) || assignedCoreRaws.has(rawId)) continue;
+        if (!validRwCleans.has(clean) && (isPluginEntry(clean) || allDynamicCleans.has(clean))) continue;
+        const toks = tokensByClean.get(clean) ?? [];
+        if (!toks.includes(`rw:${root}`) || !toks.every((t) => rwAllowed.has(t))) continue;
+        const deps = strictIntraDeps(rawId, assignedCoreRaws);
+        if (deps !== null) rwDeps.set(rawId, deps);
+      }
+      pruneIncompleteDeps(rwDeps);
+      if (rwDeps.size >= 2) {
+        for (const rawId of rwDeps.keys()) chunkByRaw.set(rawId, `feat-${root}-rw`);
+      }
+    }
+  }
+}
+
 function buildLeafPlan(staticInfo, meta) {
   const {
-    rootDir, uiPrefix, catalog, desktopWidgetRoots, settingsRoots,
+    rootDir, uiPrefix, catalog, desktopWidgetRoots, settingsRoots, settingsRunnerRoots,
     mainServiceRoots, desktopServiceRoots, settingsServiceRoots,
     pureUtilDeps, iconsBySourceFile, usedIconFiles,
   } = staticInfo;
@@ -274,26 +218,24 @@ function buildLeafPlan(staticInfo, meta) {
   const staticNeighbors = (rawId) => {
     let cached = neighborsCache.get(rawId);
     if (cached) return cached;
+    if (rawId.startsWith("\0")) {
+      const vNext = [...(meta.getModuleInfo(rawId)?.importedIds ?? [])];
+      neighborsCache.set(rawId, vNext);
+      return vNext;
+    }
     const clean = normPath(rawId);
     if (isLucideBarrel(clean)) { neighborsCache.set(rawId, lucideRuntimeIds); return lucideRuntimeIds; }
     const info = meta.getModuleInfo(rawId);
     const next = [];
     if (info) {
-      for (const imp of info.importedIds) {
-        if (imp.startsWith("\0")) continue;
-        if (isLucideBarrel(normPath(imp))) {
-          for (const rt of lucideRuntimeIds) next.push(rt);
-        } else {
-          next.push(imp);
-        }
+      for (const imp of info.importedIds ?? []) {
+        if (!imp.startsWith("\0") && isLucideBarrel(normPath(imp))) for (const rt of lucideRuntimeIds) next.push(rt);
+        else next.push(imp);
       }
     }
     const directIcons = iconsBySourceFile.get(clean);
     if (directIcons) {
-      for (const iconFile of directIcons) {
-        const iconRaw = iconIdByFile.get(iconFile);
-        if (iconRaw) next.push(iconRaw);
-      }
+      for (const iconFile of directIcons) { const iconRaw = iconIdByFile.get(iconFile); if (iconRaw) next.push(iconRaw); }
       for (const rt of lucideRuntimeIds) next.push(rt);
     }
     neighborsCache.set(rawId, next);
@@ -312,6 +254,7 @@ function buildLeafPlan(staticInfo, meta) {
   };
 
   const entryIds = allIds.filter((rawId) => {
+    if (rawId.startsWith("\0")) return false;
     const clean = normPath(rawId);
     return meta.getModuleInfo(rawId)?.isEntry || clean === `${uiPrefix}main.tsx` || clean === `${uiPrefix}index.html`;
   });
@@ -322,68 +265,118 @@ function buildLeafPlan(staticInfo, meta) {
   defaultOnRoots.add("plugin-kernel");
 
   const islandSet = staticClosure([...entryIds, ...idsForRels(ISLAND_FIRST_FRAME_REL_ROOTS), ...serviceIds(mainServiceRoots)]);
-
+  const desktopShellSet = staticClosure([...entryIds, ...idsForRels(DESKTOP_REL_ROOTS), ...serviceIds(desktopServiceRoots)]);
   const desktopDynamic = [
     ...desktopWidgetRoots.map((r) => rawByClean.get(`${uiPrefix}features/${r}/plugin/widget.tsx`)),
     ...desktopWidgetRoots.map((r) => rawByClean.get(`${uiPrefix}features/${r}/plugin/runners.tsx`)),
   ].filter(Boolean);
-  const desktopSet = staticClosure([...entryIds, ...idsForRels(DESKTOP_REL_ROOTS), ...serviceIds(desktopServiceRoots), ...desktopDynamic]);
-
-  const settingsDynamic = settingsRoots
-    .filter((r) => defaultOnRoots.has(r))
+  const desktopSet = staticClosure([...desktopShellSet, ...desktopDynamic]);
+  const startupSettingsRoots = (settingsRunnerRoots?.length ? settingsRunnerRoots : settingsRoots).filter((r) => defaultOnRoots.has(r));
+  const settingsDynamic = startupSettingsRoots
     .map((r) => rawByClean.get(`${uiPrefix}features/${r}/plugin/settings.tsx`))
     .filter(Boolean);
   const settingsSet = staticClosure([...entryIds, ...idsForRels(SETTINGS_REL_ROOTS), ...serviceIds(settingsServiceRoots), ...settingsDynamic]);
 
-  const cleanInSet = (set) => new Set([...set].map(normPath));
-  const inIsland = cleanInSet(islandSet);
-  const inDesktop = cleanInSet(desktopSet);
-  const inSettings = cleanInSet(settingsSet);
+  const inIsland = new Set([...islandSet].filter((id) => !id.startsWith("\0")).map(normPath));
+  const lazyPanelSeeds = [];
+  for (const rawId of allIds) {
+    if (rawId.startsWith("\0")) continue;
+    for (const dynId of meta.getModuleInfo(rawId)?.dynamicallyImportedIds ?? []) {
+      if (dynId.startsWith("\0")) continue;
+      const dynClean = normPath(dynId);
+      if (dynClean.startsWith(`${uiPrefix}features/`) && !/\/features\/[^/]+\/plugin\/[^/]+$/.test(dynClean)) {
+        lazyPanelSeeds.push(dynId);
+      }
+    }
+  }
+  const panelLazySet = staticClosure(lazyPanelSeeds);
+  const isCoreVendorReachable = (rawId) =>
+    isPureRuntimeVirtual(rawId) || (islandSet.has(rawId) && desktopShellSet.has(rawId) && settingsSet.has(rawId));
 
-  const chunkByClean = new Map();
-  for (const rt of lucideRuntimeIds) chunkByClean.set(normPath(rt), "lucide-core-icons");
+  const chunkByRaw = new Map();
+  for (const rt of lucideRuntimeIds) chunkByRaw.set(rt, "lucide-core-icons");
+
+  const vendorDeps = new Map();
+  for (const rawId of allIds) {
+    if (chunkByRaw.has(rawId) || !isVendorCoreCandidate(rawId) || !isCoreVendorReachable(rawId)) continue;
+    const info = meta.getModuleInfo(rawId);
+    if (!info || info.isEntry) continue;
+    const deps = [];
+    let ok = true;
+    for (const imp of info.importedIds ?? []) {
+      if (chunkByRaw.has(imp)) continue;
+      if (!isVendorCoreCandidate(imp) || !isCoreVendorReachable(imp)) { ok = false; break; }
+      deps.push(imp);
+    }
+    if (ok) vendorDeps.set(rawId, deps);
+  }
+  pruneIncompleteDeps(vendorDeps);
+  for (const rawId of vendorDeps.keys()) chunkByRaw.set(rawId, "vendor-core");
 
   for (const [iconFile, rawId] of iconIdByFile) {
+    const isl = islandSet.has(rawId), dsk = desktopSet.has(rawId), stg = settingsSet.has(rawId);
+    if (isl && dsk && stg) chunkByRaw.set(rawId, "lucide-core-icons");
+    else if (isl && dsk) chunkByRaw.set(rawId, "lucide-desktop-icons");
+    else if (isl && stg) chunkByRaw.set(rawId, "lucide-app-icons");
+    else if (isl) chunkByRaw.set(rawId, "lucide-island-icons");
+    else if (stg && !dsk && iconFile) chunkByRaw.set(rawId, "lucide-settings-icons");
+    else chunkByRaw.set(rawId, "lucide-extra-icons");
+  }
+  for (const rawId of allIds) {
+    if (rawId.startsWith("\0") || chunkByRaw.has(rawId)) continue;
     const clean = normPath(rawId);
-    const isl = inIsland.has(clean);
-    const dsk = inDesktop.has(clean);
-    const stg = inSettings.has(clean);
-    if (isl && dsk && stg) chunkByClean.set(clean, "lucide-core-icons");
-    else if (isl && dsk) chunkByClean.set(clean, "lucide-desktop-icons");
-    else if (isl && stg) chunkByClean.set(clean, "lucide-app-icons");
-    else if (isl) chunkByClean.set(clean, "lucide-island-icons");
-    else if (stg && !dsk && iconFile) chunkByClean.set(clean, "lucide-settings-icons");
+    if (isLucideBarrel(clean) || clean.includes("/node_modules/lucide-react/dist/esm/icons/")) {
+      chunkByRaw.set(rawId, "lucide-unused");
+    }
   }
 
-  const sinkModules = collectSinkModules(rootPrefix, uiPrefix, allIds, meta, pureUtilDeps);
-  for (const sinkClean of sinkModules.keys()) {
-    const isl = inIsland.has(sinkClean);
-    if (!isl) continue;
-    const dsk = inDesktop.has(sinkClean);
-    const stg = inSettings.has(sinkClean);
-    if (dsk && stg) chunkByClean.set(sinkClean, "utils-core");
-    else if (dsk) chunkByClean.set(sinkClean, "utils-desktop");
-    else if (stg) chunkByClean.set(sinkClean, "utils-app");
-    else chunkByClean.set(sinkClean, "utils-island");
+  const LATTICE_NAMES = {
+    core: "utils-core", desktopShell: "utils-desktop", shared: "utils-shared",
+    desktop: "ui-widgets", app: "utils-app", island: "utils-island",
+  };
+  const utilAssetPrefixes = [`${uiPrefix}lib/`, `${uiPrefix}features/plugin-kernel/`];
+  const utilSinks = collectLayerSinks(
+    allIds, meta, islandSet, chunkByRaw,
+    (clean) => isEligibleUtilCandidate(clean, rootPrefix, uiPrefix) || pureUtilDeps.has(clean),
+    utilAssetPrefixes,
+  );
+  for (const rawId of utilSinks.keys()) {
+    chunkByRaw.set(rawId, assignLatticeChunk(desktopShellSet.has(rawId), desktopSet.has(rawId), settingsSet.has(rawId), LATTICE_NAMES));
   }
 
+  const componentsPrefix = `${uiPrefix}components/`;
+  const uiSinks = collectLayerSinks(
+    allIds, meta, islandSet, chunkByRaw,
+    (clean) => {
+      if (!clean.startsWith(componentsPrefix) || !SCRIPT_RE.test(clean)) return false;
+      const rawId = rawByClean.get(clean);
+      if (!rawId || (clean.endsWith(".tsx") && panelLazySet.has(rawId))) return false;
+      return true;
+    },
+    [componentsPrefix],
+  );
+  for (const rawId of uiSinks.keys()) {
+    chunkByRaw.set(rawId, assignLatticeChunk(desktopShellSet.has(rawId), desktopSet.has(rawId), settingsSet.has(rawId), LATTICE_NAMES));
+  }
+
+  assignFeatureChunks(staticInfo, meta, allIds, rawByClean, entryIds, idsForRels, staticClosure, inIsland, settingsSet, panelLazySet, chunkByRaw);
+
+  const chunkByClean = new Map();
+  for (const [rawId, group] of chunkByRaw) {
+    chunkByClean.set(rawId, group);
+    if (!rawId.startsWith("\0")) chunkByClean.set(normPath(rawId), group);
+  }
   return chunkByClean;
 }
 
 export function createLeafChunker(rootDir = DEFAULT_REPO_ROOT) {
   const staticInfo = analyzeLeafGroups(rootDir);
   const planByInfoFn = new WeakMap();
-  return function leafChunkFor(cleanId, meta) {
-    const clean = normPath(cleanId);
-    if (isLucideSharedRuntime(clean)) return "lucide-core-icons";
-    if (!meta || typeof meta.getModuleInfo !== "function" || typeof meta.getModuleIds !== "function") {
-      return undefined;
-    }
+  return function leafChunkFor(rawOrCleanId, meta) {
+    if (!rawOrCleanId.startsWith("\0") && isLucideSharedRuntime(normPath(rawOrCleanId))) return "lucide-core-icons";
+    if (!meta || typeof meta.getModuleInfo !== "function" || typeof meta.getModuleIds !== "function") return undefined;
     let plan = planByInfoFn.get(meta.getModuleInfo);
-    if (!plan) {
-      plan = buildLeafPlan(staticInfo, meta);
-      planByInfoFn.set(meta.getModuleInfo, plan);
-    }
-    return plan.get(clean);
+    if (!plan) { plan = buildLeafPlan(staticInfo, meta); planByInfoFn.set(meta.getModuleInfo, plan); }
+    return plan.get(rawOrCleanId) ?? (rawOrCleanId.startsWith("\0") ? undefined : plan.get(normPath(rawOrCleanId)));
   };
 }

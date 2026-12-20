@@ -1,6 +1,7 @@
 import { registerBackupSwitches, type BuiltinSwitchSnapshot } from "../../lib/settings-backup/storage.ts";
+import catalog from "../builtins.json" with { type: "json" };
 import { getBuiltinPlugins, onBuiltinPluginsChanged, setBuiltinPluginConfig, setBuiltinPluginEnabled, type BuiltinConfigValue, type BuiltinPlugin } from "./api.ts";
-import { waitWithTimeout } from "./builtinSlotLoader.ts";
+import { defaultOffSetFromCatalog, waitWithTimeout } from "./builtinSlotLoader.ts";
 import { loadCachedBuiltinSwitches, loadMigratedSwitches, saveCachedBuiltinSwitches, saveMigratedSwitches } from "./storage.ts";
 
 type Listener = (plugins: readonly BuiltinPlugin[] | null) => void;
@@ -79,17 +80,25 @@ export function builtinConfigBoolean(plugins: readonly BuiltinPlugin[] | null, i
   return typeof value === "boolean" ? value : undefined;
 }
 
+const DEFAULT_OFF_BUILTIN_IDS = defaultOffSetFromCatalog(catalog.plugins);
+
 export function cachedBuiltinSwitches(): Readonly<Record<string, boolean>> | null {
   return loadCachedBuiltinSwitches();
 }
 
 export function cachedDisabledBuiltinIds(
   cached: Readonly<Record<string, boolean>> | null = cachedBuiltinSwitches(),
+  defaultOffIds: ReadonlySet<string> = DEFAULT_OFF_BUILTIN_IDS,
 ): string[] {
   if (!cached) return [];
-  return Object.entries(cached)
-    .filter(([, enabled]) => enabled === false)
-    .map(([id]) => id);
+  const disabled = new Set<string>();
+  for (const [id, enabled] of Object.entries(cached)) {
+    if (enabled === false) disabled.add(id);
+  }
+  for (const id of defaultOffIds) {
+    if (cached[id] !== true) disabled.add(id);
+  }
+  return [...disabled];
 }
 
 export function startBuiltinSwitches() {

@@ -46,6 +46,7 @@ const {
   builtinPlugins,
   builtinSwitchesSettled,
   cachedBuiltinSwitches,
+  cachedDisabledBuiltinIds,
   subscribeBuiltinPlugins,
   subscribeBuiltinSwitchesReady,
   whenBuiltinSwitchesReady,
@@ -58,12 +59,14 @@ const {
 
 const plugin = (id, enabled) => ({ id, kind: "builtin", enabled, background: [], config: {} });
 
-test("secondary window cached first frame skips IPC wait, timeout honors cache, and real switches reconcile added and removed items", async (t) => {
+test("secondary window cached first frame skips IPC wait, treats missing defaultOff keys as disabled, and reconciles when real switches arrive", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   assert.equal(BUILTIN_SWITCHES_TIMEOUT_MS, 1500);
+  assert.equal(cachedDisabledBuiltinIds().includes("claude-usage"), true);
   const registry = createSlots({ "island.page/v1": {}, "island.widget/v1": {} });
   registry.add("island.page/v1", { id: "music", component: () => null }, "music", { external: false });
   registry.add("island.page/v1", { id: "agents", component: () => null }, "agents", { external: false });
+  registry.add("island.page/v1", { id: "ask", component: () => null }, "ask", { external: false });
   registry.add("island.page/v1", { id: "todo", component: () => null }, "todos", { external: false });
   followBuiltinSwitches(registry);
   assert.deepEqual(registry.items("island.page/v1").map((item) => item.id), ["todo"]);
@@ -73,6 +76,7 @@ test("secondary window cached first frame skips IPC wait, timeout honors cache, 
     ["todos", "todos"],
     ["media", "music"],
     ["agent-status", "agents"],
+    ["claude-usage", "claude-usage"],
   ]);
   const widgetLoader = createBuiltinModuleLoader(
     {
@@ -88,8 +92,13 @@ test("secondary window cached first frame skips IPC wait, timeout honors cache, 
         calls.push("agent-status");
         registry.add("island.widget/v1", { id: "agents.card", component: () => null }, "agents", { external: false });
       },
+      "../../../features/claude-usage/plugin/widget.tsx": async () => {
+        calls.push("claude-usage");
+        registry.add("island.widget/v1", { id: "claude-usage.card", component: () => null }, "claude-usage", { external: false });
+      },
     },
     ownerByRoot,
+    { defaultOffIds: new Set(["claude-usage"]) },
   );
 
   const watcher = createWatchedBuiltinLoaderWith([widgetLoader], {
@@ -116,6 +125,7 @@ test("secondary window cached first frame skips IPC wait, timeout honors cache, 
   assert.deepEqual(calls, ["todos"]);
   assert.equal(widgetLoader.hasLoaded("media"), false);
   assert.equal(widgetLoader.hasLoaded("agent-status"), false);
+  assert.equal(widgetLoader.hasLoaded("claude-usage"), false);
 
   assert.equal(typeof resolvePlugins, "function");
   const nextPublished = new Promise((resolve) => {
@@ -125,13 +135,14 @@ test("secondary window cached first frame skips IPC wait, timeout honors cache, 
       resolve(list);
     });
   });
-  resolvePlugins([plugin("todos", false), plugin("music", false), plugin("agents", true)]);
+  resolvePlugins([plugin("todos", false), plugin("music", false), plugin("agents", true), plugin("ask", true), plugin("claude-usage", true)]);
   await nextPublished;
   await watcher.whenIdle();
 
-  assert.deepEqual(registry.items("island.page/v1").map((item) => item.id), ["agents"]);
-  assert.deepEqual(registry.items("island.widget/v1").map((item) => item.id), ["agents.card"]);
+  assert.deepEqual(registry.items("island.page/v1").map((item) => item.id), ["agents", "ask"]);
+  assert.deepEqual(registry.items("island.widget/v1").map((item) => item.id), ["agents.card", "claude-usage.card"]);
   assert.equal(widgetLoader.hasLoaded("agent-status"), true);
+  assert.equal(widgetLoader.hasLoaded("claude-usage"), true);
   assert.equal(widgetLoader.hasLoaded("media"), false);
   watcher.dispose();
 });

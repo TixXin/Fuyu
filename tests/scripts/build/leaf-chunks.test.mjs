@@ -48,7 +48,7 @@ test("inspectFeatureCatalog reconciles every features/* directory against featur
   assert.ok(info.settingsRoots.includes("sync"));
 });
 
-test("createLeafChunker partitions pure lucide icon and utils leaves by window reachability and never groups features/* modules", () => {
+test("createLeafChunker partitions lucide/utils leaves and consolidates per-feature core and runners+widget chunks without shell leaks", () => {
   const info = analyzeLeafGroups(ROOT);
   const ui = `${ROOT.replace(/\\/g, "/")}/src/desktop/ui`;
   const lucide = `${ROOT.replace(/\\/g, "/")}/node_modules/lucide-react/dist/esm`;
@@ -65,15 +65,62 @@ test("createLeafChunker partitions pure lucide icon and utils leaves by window r
       dynamicallyImportedIds: [
         `${ui}/windows/island/IslandApp.tsx`,
         `${ui}/windows/desktop-widgets/DesktopWidgetsApp.tsx`,
+        `${ui}/windows/side-dock/SideDockWindow.tsx`,
         `${ui}/windows/settings/SettingsWindow.tsx`,
+        `${ui}/features/todos/TodosGate.tsx`,
       ],
     }],
     [utilFile, { importedIds: [], dynamicallyImportedIds: [] }],
-    [`${ui}/windows/island/IslandApp.tsx`, { importedIds: [islandFile], dynamicallyImportedIds: [] }],
+    [`${ui}/features/todos/TodosGate.tsx`, { importedIds: [`${ui}/features/todos/todoMigration.ts`], dynamicallyImportedIds: [] }],
+    [`${ui}/features/todos/todoMigration.ts`, { importedIds: [], dynamicallyImportedIds: [] }],
+    [`${ui}/windows/island/IslandApp.tsx`, {
+      importedIds: [
+        islandFile,
+        `${ui}/features/todos/plugin/island.tsx`,
+        `${ui}/features/todos/plugin/runners.tsx`,
+        `${ui}/features/todos/plugin/widget.tsx`,
+      ],
+      dynamicallyImportedIds: [],
+    }],
     [islandFile, { importedIds: [`${lucide}/lucide-react.mjs`], dynamicallyImportedIds: [] }],
-    [`${ui}/windows/desktop-widgets/DesktopWidgetsApp.tsx`, { importedIds: [], dynamicallyImportedIds: [] }],
-    [`${ui}/windows/settings/SettingsWindow.tsx`, { importedIds: [settingsFile], dynamicallyImportedIds: [] }],
+    [`${ui}/windows/desktop-widgets/DesktopWidgetsApp.tsx`, {
+      importedIds: [],
+      dynamicallyImportedIds: [
+        `${ui}/features/todos/plugin/runners.tsx`,
+        `${ui}/features/todos/plugin/widget.tsx`,
+      ],
+    }],
+    [`${ui}/windows/side-dock/SideDockWindow.tsx`, {
+      importedIds: [],
+      dynamicallyImportedIds: [
+        `${ui}/features/todos/plugin/island.tsx`,
+        `${ui}/features/todos/plugin/runners.tsx`,
+      ],
+    }],
+    [`${ui}/windows/settings/SettingsWindow.tsx`, {
+      importedIds: [settingsFile],
+      dynamicallyImportedIds: [`${ui}/features/todos/plugin/settings.tsx`],
+    }],
     [settingsFile, { importedIds: [`${lucide}/lucide-react.mjs`], dynamicallyImportedIds: [] }],
+    [`${ui}/features/todos/plugin/island.tsx`, {
+      importedIds: [`${ui}/features/todos/plugin/islandState.ts`, `${ui}/features/todos/plugin/todoLines.ts`, `${ui}/features/todos/TodoPanel.tsx`],
+      dynamicallyImportedIds: [],
+    }],
+    [`${ui}/features/todos/TodoPanel.tsx`, { importedIds: [`${ui}/features/todos/storage.ts`], dynamicallyImportedIds: [] }],
+    [`${ui}/features/todos/plugin/runners.tsx`, {
+      importedIds: [`${ui}/features/todos/plugin/islandState.ts`, `${ui}/features/todos/plugin/todoLines.ts`, `${ui}/features/todos/storage.ts`, `${ui}/features/todos/api.ts`],
+      dynamicallyImportedIds: [],
+    }],
+    [`${ui}/features/todos/plugin/widget.tsx`, {
+      importedIds: [`${ui}/features/todos/plugin/islandState.ts`, `${ui}/features/todos/TodoCard.tsx`],
+      dynamicallyImportedIds: [],
+    }],
+    [`${ui}/features/todos/TodoCard.tsx`, { importedIds: [`${ui}/features/todos/storage.ts`], dynamicallyImportedIds: [] }],
+    [`${ui}/features/todos/plugin/settings.tsx`, { importedIds: [`${ui}/features/todos/storage.ts`, `${ui}/features/todos/api.ts`], dynamicallyImportedIds: [] }],
+    [`${ui}/features/todos/plugin/islandState.ts`, { importedIds: [], dynamicallyImportedIds: [] }],
+    [`${ui}/features/todos/plugin/todoLines.ts`, { importedIds: [], dynamicallyImportedIds: [] }],
+    [`${ui}/features/todos/storage.ts`, { importedIds: [], dynamicallyImportedIds: [] }],
+    [`${ui}/features/todos/api.ts`, { importedIds: [], dynamicallyImportedIds: [] }],
     [`${lucide}/lucide-react.mjs`, {
       importedIds: [`${lucide}/createLucideIcon.mjs`, `${lucide}/icons/${islandIcon}`, `${lucide}/icons/${settingsIcon}`, `${lucide}/icons/__unused_icon__.mjs`],
       dynamicallyImportedIds: [],
@@ -91,13 +138,23 @@ test("createLeafChunker partitions pure lucide icon and utils leaves by window r
   const chunkOf = createLeafChunker(ROOT);
 
   assert.equal(chunkOf(`${lucide}/createLucideIcon.mjs`, meta), "lucide-core-icons");
-  assert.equal(chunkOf(`${lucide}/lucide-react.mjs`, meta), undefined);
-  assert.equal(chunkOf(`${lucide}/icons/__unused_icon__.mjs`, meta), undefined);
+  assert.equal(chunkOf(`${lucide}/lucide-react.mjs`, meta), "lucide-unused");
+  assert.equal(chunkOf(`${lucide}/icons/__unused_icon__.mjs`, meta), "lucide-unused");
   assert.equal(chunkOf(`${lucide}/icons/${islandIcon}`, meta), islandIcon === settingsIcon ? "lucide-app-icons" : "lucide-island-icons");
   if (settingsIcon !== islandIcon) {
     assert.equal(chunkOf(`${lucide}/icons/${settingsIcon}`, meta), "lucide-settings-icons");
   }
   assert.equal(chunkOf(utilFile, meta), "utils-core");
-  assert.equal(chunkOf(`${ui}/features/todos/plugin/islandState.ts`, meta), undefined);
-  assert.equal(chunkOf(`${ui}/features/todos/storage.ts`, meta), undefined);
+  assert.equal(chunkOf(`${ui}/features/todos/TodosGate.tsx`, meta), undefined);
+  assert.equal(chunkOf(`${ui}/features/todos/todoMigration.ts`, meta), undefined);
+  assert.equal(chunkOf(`${ui}/features/todos/plugin/island.tsx`, meta), undefined);
+  assert.equal(chunkOf(`${ui}/features/todos/TodoPanel.tsx`, meta), undefined);
+  assert.equal(chunkOf(`${ui}/features/todos/plugin/settings.tsx`, meta), undefined);
+  assert.equal(chunkOf(`${ui}/features/todos/plugin/islandState.ts`, meta), "feat-todos-core");
+  assert.equal(chunkOf(`${ui}/features/todos/plugin/todoLines.ts`, meta), "feat-todos-core");
+  assert.equal(chunkOf(`${ui}/features/todos/storage.ts`, meta), "feat-todos-shared");
+  assert.equal(chunkOf(`${ui}/features/todos/api.ts`, meta), "feat-todos-shared");
+  assert.equal(chunkOf(`${ui}/features/todos/plugin/runners.tsx`, meta), "feat-todos-rw");
+  assert.equal(chunkOf(`${ui}/features/todos/plugin/widget.tsx`, meta), "feat-todos-rw");
+  assert.equal(chunkOf(`${ui}/features/todos/TodoCard.tsx`, meta), "feat-todos-rw");
 });

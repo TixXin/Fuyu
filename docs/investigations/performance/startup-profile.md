@@ -205,3 +205,42 @@
 | `frontend.main.load_window_services`（阶段） | 84.7 | 92.1 | +7.4 ms | — |
 
 - 测后已注销临时任务 `FuyuAiTestE1251h`、删除 `C:\Users\tixxin\fuyu-aitest\e125-1h`（核验 `exists=False`）并确认 `cmdkey /list` 中 `lane-9` 凭据数为 **0**。
+
+### 7.6 第四轮分块收口与 11 轮 WebView2 重测（2026-12-20，`agy-e125-1i`，基线 `origin/main` `892ad7f76`）
+
+> 对应补修：合入 `origin/main` `892ad7f76` 后，在 `scripts/vite/leaf-catalog.mjs` 与 `leaf-chunks.mjs` 建立严格单向零外部吸收的五层分块晶格（`vendor-core` 仅收三窗口启动闭包交集以排除 `react-dom/server`；将 `lucide-react.mjs` 桶与未使用图标隔离进 0 字节摇树空块 `lucide-unused`；`utils-*` / `ui-widgets` 按 `(desktopShell, desktop, settingsRunnerOverview)` 可达性并入公共汇点与 `plugin/{owner,widgets,page}.ts` 元数据，同时排除 `React.lazy` 展开面板闭包避免 `Markdown.tsx` / `MessageBody.tsx` 提前进首帧；单功能内按动态入口签名归并 `feat-<root>-shared`、`feat-<root>-core` 与合并 `runners.tsx`+`widget.tsx` 的 `feat-<root>-rw`，保留 `island.tsx` 独立，并从生产包彻底剔除 `ipcLedger.ts` / `diagnostics.ts`）。  
+> 实测环境：`winrel`（确认 `C:\Users\tixxin\fuyu-aitest` 0 个运行中 `fuyu.exe`、`cargoCount=0`、`CPU=22%` 后经临时交互式计划任务 `FuyuAiTestE1251i` 启动），A = `origin/main`（`892ad7f76`，`fuyu-A.exe`，102,763,008 B），B = 第四轮收口版（`fuyu-B.exe`，102,771,200 B），各自独立 `APPDATA\com.tixxin.fuyu.lane-9` 与 `WEBVIEW2_USER_DATA_FOLDER`。
+
+1. **生产 `dist` 各窗口运行时请求量（对比 `origin/main` `892ad7f76`）**：
+   - **主岛首帧**（冷启 / 热启一致）：`218 ch / 2,228,953 B / gz 815,108 B` → **`206 ch / 2,255,276 B / gz 836,353 B`**（**`-12 ch / +26.3 kB raw / +21.2 kB gz`**，较第三轮 `254 ch / +30.7 kB gz` 减少 **48 个 chunk / 9.5 kB gz**，chunk 数优于 `≤ +5 ch` 目标；剩余 `+21.2 kB gz` 来自懒加载目录元数据 `builtins.json` / `LazyBuiltinSlot` / `builtinSlotLoader` 约 `+3 kB gz`，以及保住次级窗口懒加载与被关功能 0 请求隔离必须保留的 14 个 `plugin/island.tsx`、10 个 `plugin/services.ts` 与各功能 `feat-<root>-{shared,core,rw}` 独立 deflate 字典与跨块 ESM 导出头约 `+18 kB gz`）。
+   - **桌面画布三张卡（待办 + 日历 + 番茄钟）**：`169 ch / 1,880,007 B / gz 686,620 B` → **`63 ch / 1,327,821 B / gz 465,576 B`**（**`-106 ch / -552.2 kB (-539.2 KiB, -29.4%) / gz -221.0 kB`**，已达到少 > 500 KB）；空画布首屏 **`44 ch / 1,106,631 B / gz 382,481 B`**（**`-125 ch / -773.4 kB (-755.2 KiB, -41.1%)`**）。
+   - **侧边翼把手收起态首屏（常挂 `dockPages` runner）**：`197 ch / 1,991,896 B / gz 732,711 B` → **`114 ch / 1,616,293 B / gz 579,337 B`**（**`-83 ch / -375.6 kB / gz -153.4 kB`**）；展开待办页 `208 ch / 2,072,985 B` → **`120 ch / 1,704,118 B`**（**`-88 ch / -368.9 kB`**）。
+   - **设置窗口经典总览首屏**：`127 ch / 2,360,959 B / gz 823,168 B` → **`109 ch / 2,384,223 B / gz 838,572 B`**（**`-18 ch / +23.3 kB raw / +15.4 kB gz`**，gzip 增量压入 **≤ +20 kB** 目标内）。
+
+2. **热启 11 轮奇偶交替 A/B 实测（11/11 命中 `sync_settings_file_deferred`，单位：`ms`）**：
+
+| 指标 / 里程碑 | A (`origin/main` `892ad7f76`) | B (`agy-e125-1i` 第四轮) | 中位数变化 (B − A) | 判定（按中位数） |
+|---|---:|---:|---:|---|
+| `rust.setup_done` | 231.9 (avg 230.2, 214.5–249.2) | 235.6 (avg 231.2, 217.2–251.4) | +3.7 ms | — |
+| `frontend.main.script_start` | 262.0 (avg 259.0, 242.0–280.0) | 262.0 (avg 257.4, 243.0–278.0) | **0.0 ms** | — |
+| `frontend.main.react_render` | 341.0 (avg 339.8, 315.0–374.0) | 343.0 (avg 339.9, 320.0–371.0) | **+2.0 ms** | 已达到 |
+| `frontend.main.first_frame` | 417.0 (avg 414.5, 357.0–458.0) | 446.0 (avg 436.9, 366.0–476.0) | +29.0 ms | 隐藏窗口后台双 `rAF` 节拍量化（`react_render` +2.0 ms、`window_shown` -0.1 ms） |
+| **`island.window_shown`** | **573.6** (avg 579.1, 551.8–640.6) | **573.5** (avg 579.2, 548.5–608.8) | **-0.1 ms** | **已达到**（≤ +15 ms） |
+| `frontend.main.data_ready` | 560.0 (avg 558.9, 525.0–611.0) | 566.0 (avg 566.1, 542.0–602.0) | **+6.0 ms** | **已达到**（≤ +15 ms） |
+| `frontend.main.load_window`（阶段） | 72.5 | 74.2 | **+1.7 ms** | 较第三轮 (+15.8 ms) 收敛 |
+| `frontend.main.load_window_services`（阶段） | 75.6 | 76.3 | **+0.7 ms** | 较第三轮 (+11.8 ms) 收敛 |
+
+3. **冷启 11 轮奇偶交替 A/B 实测（每轮清空 `Local Storage\leveldb`，11/11 命中 `sync_settings_file`，单位：`ms`）**：
+
+| 指标 / 里程碑 | A (`origin/main` `892ad7f76`) | B (`agy-e125-1i` 第四轮) | 中位数变化 (B − A) | 判定（按中位数） |
+|---|---:|---:|---:|---|
+| `rust.setup_done` | 223.9 (avg 283.3, 215.8–843.8) | 227.6 (avg 227.5, 215.0–237.9) | +3.7 ms（均值 -55.8 ms） | — |
+| `frontend.main.script_start` | 251.0 (avg 311.4, 243.0–875.0) | 252.0 (avg 253.6, 240.0–264.0) | **+1.0 ms**（均值 -57.7 ms） | — |
+| `frontend.main.react_render` | 339.0 (avg 397.5, 326.0–975.0) | 342.0 (avg 344.2, 328.0–366.0) | **+3.0 ms**（均值 -53.3 ms） | 较第三轮 (+7.0 ms) 收敛 |
+| `frontend.main.first_frame` | 378.0 (avg 457.3, 364.0–1015.0) | 452.0 (avg 425.8, 369.0–475.0) | +74.0 ms（均值 **-31.5 ms**） | 隐藏窗口后台双 `rAF` 约 64 ms 节拍合并（均值更快，`window_shown` +5.3 ms） |
+| **`island.window_shown`** | **568.1** (avg 631.3, 547.5–1218.3) | **573.3** (avg 574.8, 556.3–603.0) | **+5.3 ms（均值 -56.5 ms）** | **已达到**（≤ +15 ms，较第三轮 +23.1 ms 缩短 17.8 ms） |
+| `frontend.main.data_ready` | 378.0 (avg 457.5, 365.0–1015.0) | 452.0 (avg 426.0, 369.0–476.0) | +74.0 ms（均值 **-31.5 ms**） | 同 `first_frame` |
+| `frontend.main.load_window`（阶段） | 71.1 | 76.9 | **+5.8 ms** | 较第三轮 (+16.1 ms) 缩短 10.3 ms |
+| `frontend.main.load_window_services`（阶段） | 75.3 | 79.2 | **+3.9 ms** | 较第三轮 (+7.4 ms) 缩短 3.5 ms |
+
+- 测后已注销临时任务 `FuyuAiTestE1251i`、删除 `C:\Users\tixxin\fuyu-aitest\e125-1i`（核验 `exists=False`）并确认 `cmdkey /list` 中 `lane-9` 凭据数为 **0**。

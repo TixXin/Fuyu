@@ -140,18 +140,18 @@ mockIPC((command, payload) => {
 }, { shouldMockEvents: true });
 mockWindows("desktop-widgets", "main");
 
-const [{ DesktopWidgetsApp }, { preloadDesktopBuiltins }] = await Promise.all([
+const [{ DesktopWidgetsApp }, { ensureDesktopBuiltins }] = await Promise.all([
   import("../../../src/desktop/ui/windows/desktop-widgets/DesktopWidgetsApp"),
-  import("../../../src/desktop/ui/windows/desktop-widgets/preloadDesktopBuiltins"),
+  import("../../../src/desktop/ui/windows/island/slots/desktopBuiltins"),
 ]);
-await Promise.all([preloadDesktopBuiltins(), import("../../../src/desktop/ui/features/desktop-widgets/plugin/settings")]);
-const { settingsSections } = await import("../../../src/desktop/ui/features/plugin-kernel/settingsSlots");
-const { SlotView } = await import("../../../src/desktop/ui/features/plugin-kernel/SlotView");
-
+await Promise.all([ensureDesktopBuiltins(INITIAL_DESKTOP_SETTINGS.widgets.map((item) => item.id)), import("../../../src/desktop/ui/features/desktop-widgets/plugin/settings")]);
+const [{ settingsSections }, { SlotView }] = await Promise.all([
+  import("../../../src/desktop/ui/features/plugin-kernel/settingsSlots"),
+  import("../../../src/desktop/ui/features/plugin-kernel/SlotView"),
+]);
 const stage = document.getElementById("stage")!;
 const narrow = document.getElementById("narrow")!;
 const results = document.getElementById("results")!;
-
 const stageRoot = createRoot(stage);
 const narrowRoot = createRoot(narrow);
 

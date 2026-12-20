@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { BUILTIN } from "@fuyu/plugin-base/client/slots";
-import catalog from "../builtins.json";
+import catalog from "../builtins.json" with { type: "json" };
 import { markLazySlotPlaceholder } from "./slots";
 import {
   builtinPlugins,
@@ -15,6 +15,7 @@ import {
   createBuiltinModuleLoader,
   createLazyRetryController,
   createWatchedBuiltinLoaderWith,
+  defaultOffSetFromCatalog,
   ownerMapFromCatalog,
   shouldLoadBuiltinFeature,
   type BuiltinModuleLoader,
@@ -24,6 +25,7 @@ import {
 import { useBuiltinPlugins } from "./useBuiltinPlugins";
 
 export const BUILTIN_OWNER_BY_ROOT: ReadonlyMap<string, string> = ownerMapFromCatalog(catalog.plugins);
+export const BUILTIN_DEFAULT_OFF_IDS: ReadonlySet<string> = defaultOffSetFromCatalog(catalog.plugins);
 
 export function ownerForFeatureRoot(root: string): string | null {
   return BUILTIN_OWNER_BY_ROOT.get(root) ?? null;
@@ -44,6 +46,7 @@ export function createCatalogModuleLoader(
 ): BuiltinModuleLoader {
   return createBuiltinModuleLoader(modules, BUILTIN_OWNER_BY_ROOT, {
     ownersByRoot,
+    defaultOffIds: BUILTIN_DEFAULT_OFF_IDS,
     onError: (root, error) => console.error(`Failed to load ${label} module for ${root}`, error),
   });
 }
@@ -89,7 +92,7 @@ export function createLazySlotComponent<Props extends object>(
     const settled = useBuiltinSwitchesSettled();
     const cached = plugins === null ? cachedBuiltinSwitches() : null;
     const allowed =
-      shouldLoadBuiltinFeature(gatedOwner, plugins, settled, cached) &&
+      shouldLoadBuiltinFeature(gatedOwner, plugins, settled, cached, BUILTIN_DEFAULT_OFF_IDS) &&
       (options?.shouldLoad ? options.shouldLoad(props) : true);
 
     useEffect(() => {

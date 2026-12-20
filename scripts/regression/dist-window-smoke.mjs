@@ -144,6 +144,12 @@ export async function runDistWindowSmoke({ rootDir = ROOT, distDir, collectMetri
     if (cycles.length > 0) {
       failures.push(`bundle static chunk graph has ${cycles.length} circular import cycle(s): ${cycles.slice(0, 3).map((c) => c.join(" -> ")).join(" | ")}`);
     }
+    const devOnlyLeaks = Object.entries(chunkIndex)
+      .filter(([, info]) => (info?.modules ?? []).some((m) => /\/src\/desktop\/ui\/features\/plugin-kernel\/(?:ipcLedger|diagnostics)\.ts$/.test(m)))
+      .map(([chunk]) => chunk);
+    if (devOnlyLeaks.length > 0) {
+      failures.push(`production bundle retained DEV-only plugin diagnostics module(s) in [${devOnlyLeaks.join(", ")}]`);
+    }
   }
 
   try {

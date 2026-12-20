@@ -7,6 +7,7 @@ import {
   createBuiltinModuleLoader,
   createLazyRetryController,
   createWatchedBuiltinLoaderWith,
+  defaultOffSetFromCatalog,
   indexBuiltinModules,
   ownerMapFromCatalog,
   rootOfPluginPath,
@@ -26,6 +27,7 @@ import {
 const BUILTINS_DIR = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
 const catalog = JSON.parse(readFileSync(join(BUILTINS_DIR, "builtins.json"), "utf8"));
 const ownerByRoot = ownerMapFromCatalog(catalog.plugins);
+const defaultOffIds = defaultOffSetFromCatalog(catalog.plugins);
 
 const plugin = (id, enabled) => ({ id, kind: "builtin", enabled, background: [], config: {} });
 
@@ -48,7 +50,11 @@ test("shouldLoadBuiltinFeature handles switches, local cache, settled fallback, 
   assert.equal(shouldLoadBuiltinFeature("todos", null, false), false);
   assert.equal(shouldLoadBuiltinFeature("todos", null, false, cached), true);
   assert.equal(shouldLoadBuiltinFeature("music", null, false, cached), false);
-  assert.equal(shouldLoadBuiltinFeature("timer", null, false, cached), true);
+  assert.equal(shouldLoadBuiltinFeature("timer", null, false, cached, defaultOffIds), true);
+  assert.equal(shouldLoadBuiltinFeature("claude-usage", null, false, cached, defaultOffIds), false);
+  assert.equal(shouldLoadBuiltinFeature("claude-usage", null, true, cached, defaultOffIds), false);
+  assert.equal(shouldLoadBuiltinFeature("claude-usage", null, false, { ...cached, "claude-usage": true }, defaultOffIds), true);
+  assert.equal(shouldLoadBuiltinFeature("claude-usage", null, true, null, defaultOffIds), true);
   assert.equal(shouldLoadBuiltinFeature("music", null, true, cached), false);
   assert.equal(shouldLoadBuiltinFeature("music", null, true, null), true);
   assert.equal(shouldLoadBuiltinFeature("music", null, true), true);
