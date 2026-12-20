@@ -3,6 +3,7 @@ import { serviceError } from "./services.mjs";
 import { SOURCE } from "./sources-key.mjs";
 
 export const TIERS = ["all", "main", "restricted", "worker", "process"];
+export const LAYERS = Object.freeze(["essential", "foundation", "official", "third-party"]);
 export const TIER = Symbol.for("fuyu.plugin-tier");
 export const RESTRICTED_REASON = "installed by hand, so it runs in the restricted plugin host";
 export const UNAVAILABLE = ["windows", "island", "settings", "activities", "mcp", "tray", "uri", "process"];
@@ -50,26 +51,60 @@ function matchesOnly(id, onlyPlugin) {
   return id === onlyPlugin;
 }
 
-function isThirdPartyOption(options) {
-  return options?.kind !== "essential" && options?.kind !== "builtin";
+export function isFoundationPackageId(id) {
+  return typeof id === "string" && id.startsWith("@fuyu/base-");
+}
+
+export function isVerifiedOfficialOption(options) {
+  if (options === null || typeof options !== "object" || restrictedEntry(options)) return false;
+  const meta = options[SOURCE];
+  if (meta?.rejected) return false;
+  const id = typeof options.id === "string" ? options.id : typeof meta?.package === "string" ? meta.package : "";
+  if (!id.startsWith("@fuyu/")) return false;
+  if (meta) return meta.official === true && (typeof meta.package !== "string" || meta.package === id);
+  if (options.source === "dev") return true;
+  if (options.official !== true) return false;
+  return (options.source === "market" && options.unreviewed !== true) || (options.source === "manual" && options.verified === true);
+}
+
+export function layerOf(options) {
+  if (options?.kind === "essential") return "essential";
+  if (options?.kind === "foundation") return "foundation";
+  if (options?.kind === "builtin") return options.layer === "foundation" ? "foundation" : "official";
+  if (isVerifiedOfficialOption(options)) {
+    const id = typeof options.id === "string" ? options.id : options[SOURCE]?.package;
+    return isFoundationPackageId(id) || options[SOURCE]?.layer === "foundation" ? "foundation" : "official";
+  }
+  return "third-party";
+}
+
+function canRunInSubTier(options, tier, hasExplicitFilter) {
+  if (restrictedEntry(options)) return false;
+  const layer = layerOf(options);
+  if (layer === "essential" || options?.kind === "builtin") return false;
+  if (tier === "process") return true;
+  if (hasExplicitFilter || layer === "third-party") return true;
+  return (options?.isolation ?? options?.[SOURCE]?.isolation) === "worker";
 }
 
 export function withTier(entries, tier, onlyPlugin = null, { enableWorkerPool = true } = {}) {
   if (!Array.isArray(entries) || tier === "all") return entries;
   if (tier === "restricted") return entries.filter((options) => restrictedEntry(options) && matchesOnly(options?.id, onlyPlugin));
   if (tier === "worker" || tier === "process") {
-    return entries.filter((options) => !restrictedEntry(options) && isThirdPartyOption(options) && matchesOnly(options?.id, onlyPlugin));
+    return entries.filter((options) => canRunInSubTier(options, tier, Boolean(onlyPlugin)) && matchesOnly(options?.id, onlyPlugin));
   }
   return entries.map((options) => {
     if (restrictedEntry(options)) return { ...options, [TIER]: "restricted" };
-    if (!isThirdPartyOption(options)) return options;
+    const layer = layerOf(options);
+    if (layer === "essential" || options?.kind === "builtin") return options;
     const meta = options?.[SOURCE];
     if (meta?.rejected) return options;
     const hasHost = Boolean(meta?.host || options?.host || (!options?.source && options?.name));
     if (!hasHost) return options;
-    const iso = options?.isolation ?? meta?.isolation ?? "worker";
-    if (iso === "process") return { ...options, [TIER]: "process" };
-    if (!enableWorkerPool || declaredSeams(meta).length > 0) return options;
+    const explicitIso = options?.isolation ?? meta?.isolation ?? null;
+    if (explicitIso === "process") return { ...options, [TIER]: "process" };
+    const iso = explicitIso ?? (layer === "third-party" ? "worker" : "main");
+    if (iso !== "worker" || !enableWorkerPool || declaredSeams(meta).length > 0) return options;
     return { ...options, [TIER]: "worker" };
   });
 }

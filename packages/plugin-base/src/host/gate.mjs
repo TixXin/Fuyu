@@ -1,10 +1,15 @@
 import { satisfies } from "@fuyu/plugin-manifest";
 import { RpcError } from "./rpc.mjs";
-import { RESTRICTED_REASON, TIER } from "./tiers.mjs";
+import { LAYERS, RESTRICTED_REASON, TIER, layerOf } from "./tiers.mjs";
 import { SOURCE } from "./sources.mjs";
 
+export { LAYERS, layerOf };
 export const KINDS = ["essential", "builtin", "third-party"];
-export const SAFE_MODES = { "third-party": ["essential", "builtin"], minimal: ["essential"] };
+export const SAFE_MODES = Object.freeze({
+  "third-party": Object.freeze(["essential", "foundation", "official"]),
+  foundation: Object.freeze(["essential", "foundation"]),
+  minimal: Object.freeze(["essential"]),
+});
 export const FAULT_LIMIT = { errors: 5, windowMs: 60_000 };
 export const BISECT_REASON = "switched off for this run by the plugin bisect, which looks for the plugin behind a problem; it comes back when the bisect moves on or ends";
 
@@ -30,7 +35,7 @@ function describeMissing({ id, range, found, off }) {
 
 export class Gate {
   constructor({ safe = null, limit = FAULT_LIMIT, internal = new Set(), bisect = [], activation = null } = {}) {
-    if (safe !== null && !Object.hasOwn(SAFE_MODES, safe)) throw new Error(`unknown safe mode ${safe}; use ${Object.keys(SAFE_MODES).join(" or ")}`);
+    if (safe !== null && !Object.hasOwn(SAFE_MODES, safe)) throw new Error(`unknown safe mode ${safe}; use ${Object.keys(SAFE_MODES).join(", ")}`);
     this.safe = safe;
     this.limit = { ...FAULT_LIMIT, ...limit };
     this.internal = internal;
@@ -90,8 +95,9 @@ export class Gate {
     if (entry.options[TIER] === "restricted") return { state: "restricted", blocked: { by: "tier", tier: "restricted" }, reason: RESTRICTED_REASON };
     const blocked = this.blocked.get(id);
     if (blocked) return blocked;
-    if (this.safe && !SAFE_MODES[this.safe].includes(kindOf(entry.options))) {
-      return { state: "safe-mode", blocked: { by: "safe-mode", mode: this.safe }, reason: `safe mode "${this.safe}" keeps only ${SAFE_MODES[this.safe].join(" and ")} plugins; this one is ${kindOf(entry.options)}` };
+    const layer = layerOf(entry.options);
+    if (this.safe && !SAFE_MODES[this.safe].includes(layer)) {
+      return { state: "safe-mode", blocked: { by: "safe-mode", mode: this.safe }, reason: `safe mode "${this.safe}" keeps only ${SAFE_MODES[this.safe].join(", ")} plugins; this one is ${layer}` };
     }
     if (this.off.has(id) && kindOf(entry.options) === "third-party") return { state: "bisect", blocked: { by: "bisect" }, reason: BISECT_REASON };
     const missing = this.missing(entry);
@@ -128,7 +134,7 @@ export class Gate {
     if (!meta || meta.rejected) return false;
     if (target.options[TIER] === "restricted") return false;
     if (this.blocked.has(id)) return false;
-    if (this.safe && !SAFE_MODES[this.safe].includes(kindOf(target.options))) return false;
+    if (this.safe && !SAFE_MODES[this.safe].includes(layerOf(target.options))) return false;
     if (this.off.has(id) && kindOf(target.options) === "third-party") return false;
     if (this.missing(target).length > 0) return false;
     const fiber = target.innerFiber ?? target.outerFiber;

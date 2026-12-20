@@ -2,7 +2,7 @@ import { pathToFileURL } from "node:url";
 import { ownsService, serviceScope } from "@fuyu/plugin-manifest/names";
 import { EXPERIMENTAL_SERVICES, PEER_WINDOW } from "../protocol.mjs";
 import { entryOf } from "./owner.mjs";
-import { RESTRICTED_BLOCKED_SERVICE_SET, TIER, restrictedServiceError } from "./tiers.mjs";
+import { RESTRICTED_BLOCKED_SERVICE_SET, TIER, isVerifiedOfficialOption, restrictedServiceError } from "./tiers.mjs";
 import { serviceError } from "./services.mjs";
 import { SOURCE } from "./sources.mjs";
 
@@ -105,6 +105,25 @@ export function hostInfo(startedAt, safe, dev, configError = null) {
   };
 }
 
+const listOf = (value) => (Array.isArray(value) ? value.filter((item) => typeof item === "string") : []);
+
+export function declaredPermissionsOf(entry, meta = entry?.options?.[SOURCE]) {
+  return listOf(meta?.declared?.permissions ?? meta?.permissions ?? entry?.options?.permissions);
+}
+
+export function declaredExperimentalOf(entry, meta = entry?.options?.[SOURCE]) {
+  return listOf(meta?.declared?.experimental ?? meta?.experimental ?? entry?.options?.experimental);
+}
+
+export function declaredReplacesOf(entry, meta = entry?.options?.[SOURCE]) {
+  return [...new Set([...listOf(meta?.declared?.replaces), ...listOf(meta?.replaces), ...listOf(entry?.options?.replaces)])];
+}
+
+export function canOwnEssentialService(options, meta, name) {
+  if (!options || options.kind === "essential" || options.kind === "builtin") return true;
+  return Boolean(meta?.package && isVerifiedOfficialOption(options) && ownsService(meta.package, name));
+}
+
 export function installServicePolicy(services, ctx, { restricted = false } = {}) {
   services.allowed = (who, name) => {
     const entry = who.ctx
@@ -116,76 +135,71 @@ export function installServicePolicy(services, ctx, { restricted = false } = {})
     if (RESTRICTED_BLOCKED_SERVICE_SET.has(name) && (who.window === PEER_WINDOW || entry?.options?.[TIER] === "restricted" || (restricted && who.event))) {
       throw restrictedServiceError(name);
     }
-    if (name === "approvals/v1") {
-      if (who.event) {
-        const isBuiltin = meta?.source === "builtin";
-        const isAppWindow = Boolean(who.window && !who.plugin);
-        if (!isBuiltin && !isAppWindow) {
-          const declared = meta?.declared?.permissions ?? entry?.options?.permissions ?? [];
-          if (!declared.includes("approvals:read")) {
-            throw serviceError("permission-undeclared", 'approvals/v1 requires "approvals:read" in fuyu.permissions', {
-              service: name,
-              permission: "approvals:read",
-            });
-          }
-        }
+    const isAppWindow = Boolean(who.window && !who.plugin);
+    if (name === "approvals/v1" && who.event && !isAppWindow) {
+      if (!declaredPermissionsOf(entry, meta).includes("approvals:read")) {
+        throw serviceError("permission-undeclared", 'approvals/v1 requires "approvals:read" in fuyu.permissions', {
+          service: name,
+          permission: "approvals:read",
+        });
       }
     }
-    if (name === "system-control/v1" && who.event) {
-      const isBuiltin = meta?.source === "builtin";
-      const isAppWindow = Boolean(who.window && !who.plugin);
-      if (!isBuiltin && !isAppWindow) {
-        const declared = meta?.declared?.permissions ?? entry?.options?.permissions ?? [];
-        if (!declared.includes("system:read")) {
-          throw serviceError("permission-undeclared", 'system-control/v1 requires "system:read" in fuyu.permissions', {
-            service: name,
-            permission: "system:read",
-          });
-        }
+    if (name === "system-control/v1" && who.event && !isAppWindow) {
+      if (!declaredPermissionsOf(entry, meta).includes("system:read")) {
+        throw serviceError("permission-undeclared", 'system-control/v1 requires "system:read" in fuyu.permissions', {
+          service: name,
+          permission: "system:read",
+        });
       }
     }
-    if (name === "pointer-monitor/v1") {
-      if (who.event) {
-        if (who.window && !OWN_HOST_WINDOWS.has(who.window)) {
-          throw serviceError("forbidden", "pointer-monitor/v1 events are only available to a plugin's host part", { service: name });
-        }
-        const isBuiltin = meta?.source === "builtin";
-        if (!isBuiltin) {
-          const declared = meta?.declared?.permissions ?? entry?.options?.permissions ?? [];
-          const needsRegion = who.event === "regionEnter" || who.event === "regionLeave";
-          const needsGlobal = who.event === "move";
-          const ok = needsRegion
-            ? declared.includes("pointer:region")
-            : needsGlobal
-              ? declared.includes("pointer:global")
-              : declared.includes("pointer:region") || declared.includes("pointer:global");
-          if (!ok) {
-            const needed = needsRegion ? "pointer:region" : needsGlobal ? "pointer:global" : "pointer:region";
-            throw serviceError("permission-undeclared", `pointer-monitor/v1 requires "${needed}" in fuyu.permissions`, {
-              service: name,
-              permission: needed,
-            });
-          }
-        }
+    if (name === "pointer-monitor/v1" && who.event) {
+      if (who.window && !OWN_HOST_WINDOWS.has(who.window)) {
+        throw serviceError("forbidden", "pointer-monitor/v1 events are only available to a plugin's host part", { service: name });
+      }
+      const declared = declaredPermissionsOf(entry, meta);
+      const needsRegion = who.event === "regionEnter" || who.event === "regionLeave";
+      const needsGlobal = who.event === "move";
+      const ok = needsRegion
+        ? declared.includes("pointer:region")
+        : needsGlobal
+          ? declared.includes("pointer:global")
+          : declared.includes("pointer:region") || declared.includes("pointer:global");
+      if (!ok) {
+        const needed = needsRegion ? "pointer:region" : needsGlobal ? "pointer:global" : "pointer:region";
+        throw serviceError("permission-undeclared", `pointer-monitor/v1 requires "${needed}" in fuyu.permissions`, {
+          service: name,
+          permission: needed,
+        });
       }
     }
     if (!EXPERIMENTAL_SERVICES.includes(name)) return;
-    if (!meta || meta.source === "builtin" || (meta.declared?.experimental ?? []).includes(name)) return;
+    if (!meta || declaredExperimentalOf(entry, meta).includes(name)) return;
     throw serviceError("experimental-required", `${name} is experimental; add "${name}" to fuyu.experimental in package.json to use it`, {
       service: name,
     });
   };
 
   services.mayProvide = (who, name) => {
-    const meta = entryOf(who)?.options?.[SOURCE];
-    if (!meta?.package || meta.source === "builtin" || ownsService(meta.package, name) || (meta.declared?.replaces ?? []).includes(name)) {
-      return;
+    const entry = entryOf(who);
+    const meta = entry?.options?.[SOURCE];
+    if (!meta) return;
+    const replaces = services.essential?.has(name) ? [] : declaredReplacesOf(entry, meta);
+    if (meta.package) {
+      if (ownsService(meta.package, name) || replaces.includes(name)) return;
+      const scope = serviceScope(meta.package);
+      const rule = scope ? `its services are named ${scope}.<name>/v1` : "only a plugin named @scope/name can provide services";
+      throw serviceError(
+        "service-scope",
+        `${meta.package} cannot provide ${name}: ${rule}; to replace a built-in service, list it in fuyu.replaces`,
+        { service: name },
+      );
     }
-    const scope = serviceScope(meta.package);
-    const rule = scope ? `its services are named ${scope}.<name>/v1` : "only a plugin named @scope/name can provide services";
+    if (!Array.isArray(meta.provides) && !Array.isArray(meta.replaces)) return;
+    if ((meta.provides ?? []).includes(name) || replaces.includes(name)) return;
+    const label = entry?.options?.id ?? "plugin";
     throw serviceError(
       "service-scope",
-      `${meta.package} cannot provide ${name}: ${rule}; to replace a built-in service, list it in fuyu.replaces`,
+      `${label} cannot provide ${name}: list it in provides or replaces`,
       { service: name },
     );
   };

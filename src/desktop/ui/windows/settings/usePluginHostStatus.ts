@@ -47,7 +47,7 @@ export interface PluginStatus {
   replacedServices?: { service: string; by: string }[];
   error?: string;
   reason?: string;
-  blocked?: { by: "errors"; errors: number; windowMs: number } | { by: "safe-mode"; mode: "third-party" | "minimal" } | { by: "requires"; missing: RequiredPlugin[] };
+  blocked?: { by: "errors"; errors: number; windowMs: number } | { by: "safe-mode"; mode: "third-party" | "foundation" | "minimal" } | { by: "requires"; missing: RequiredPlugin[] };
   lastError?: { at: number; text: string };
   devLog?: { unseenErrors: number; lastErrorAt: number | null };
   tier?: "restricted";
@@ -60,7 +60,7 @@ export interface HostInfo {
   pid: number;
   node: string;
   startedAt: number;
-  safe: "third-party" | "minimal" | null;
+  safe: "third-party" | "foundation" | "minimal" | null;
   dev: boolean;
   rssBytes: number;
   heapUsedBytes: number;

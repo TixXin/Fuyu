@@ -152,7 +152,10 @@ export function sourceOf(options, { dir, appVersion }) {
     return { source, root, official: String(id).startsWith("@fuyu/"), ...readManifest(root, { allowExperimental: true, official: true }) };
   }
   const root = installedRoot(id, join(dir, PACKAGES_DIR));
-  const official = (source === "market" || (source === "manual" && options.verified === true)) && options.official === true;
+  const official =
+    ((source === "market" && options.unreviewed !== true) || (source === "manual" && options.verified === true)) &&
+    options.official === true &&
+    String(id).startsWith("@fuyu/");
   const manifest = readManifest(root, { allowExperimental: false, appVersion, official });
   if (manifest.package !== id) throw rejection(`the package in ${root} is ${manifest.package}, not ${id}`);
   return { source, root, official, ...manifest };

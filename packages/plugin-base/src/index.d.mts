@@ -286,6 +286,8 @@ export interface KeysApi {
 
 export interface HostIslandApi {
   open(page?: string): Promise<void>;
+  openBuiltin?(page: "todo" | "calendar" | "timer" | "agent" | "music" | "search"): Promise<void>;
+  isListening?(service: string, event: string): boolean;
 }
 
 export interface WindowIslandApi extends HostIslandApi {
@@ -418,9 +420,10 @@ declare module "cordis" {
      */
     searchSources: SearchSourcesApi;
     /**
-     * Calls into the app's Rust side and hears its events (host only, built-in plugins only: for any other plugin
-     * `call` and `on` fail with `forbidden`, and it uses services instead). Calls fail with `peer-gone` when Rust is
-     * not there and with `inactive` when this plugin stops; listeners go away with the plugin.
+     * Calls into the app's Rust side and hears its events (host only, reserved for `kind: "essential"` kernel
+     * modules; for ordinary official and third-party plugins `call` and `on` fail with `forbidden`, and plugins
+     * go through versioned services instead). Calls fail with `peer-gone` when Rust is not there and with `inactive`
+     * when this plugin stops; listeners go away with the plugin.
      */
     rust: RustApi;
     host: {

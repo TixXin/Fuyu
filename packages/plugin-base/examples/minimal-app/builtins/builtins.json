@@ -3,7 +3,7 @@
   "plugins": [
     {
       "id": "notes",
-      "kind": "builtin",
+      "kind": "essential",
       "root": "notes",
       "host": "host.mjs"
     }

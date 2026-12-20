@@ -158,6 +158,7 @@ test("sub-host window.publish drops forged privileged events while ctx.island.op
     "data/plugins.yml": '- id: "@fuyu/launcher"\n  source: market\n  official: true\n',
     "data/packages/@fuyu/launcher/package.json": manifest("@fuyu/launcher", {
       host: "host.mjs",
+      isolation: "worker",
       commands: [{ id: "open", title: { "zh-CN": "打开", en: "Open" } }],
     }),
     "data/packages/@fuyu/launcher/icon.svg": "<svg/>",
@@ -211,7 +212,7 @@ test("activityPressed and windowEvent reach worker plugins and workerData.shared
   const probeV1 = defineService("fuyu.probe/v1", { methods: { state: true }, events: {} });
   const space = makeWorkspace({
     "data/plugins.yml": '- id: "@fuyu/probe"\n  source: market\n  official: true\n',
-    "data/packages/@fuyu/probe/package.json": manifest("@fuyu/probe", { host: "host.mjs", provides: ["fuyu.probe/v1"], client: { island: "ui.mjs" } }),
+    "data/packages/@fuyu/probe/package.json": manifest("@fuyu/probe", { host: "host.mjs", isolation: "worker", provides: ["fuyu.probe/v1"], client: { island: "ui.mjs" } }),
     "data/packages/@fuyu/probe/icon.svg": "<svg/>",
     "data/packages/@fuyu/probe/ui.mjs": "export default () => null;\n",
     "data/packages/@fuyu/probe/host.mjs": [

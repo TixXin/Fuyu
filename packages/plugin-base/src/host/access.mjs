@@ -47,6 +47,10 @@ export function noteProgram(plugin, name, detail = null) {
   active?.note(plugin, "programs", name, detail);
 }
 
+export function noteService(plugin, name, detail = null) {
+  active?.service(plugin, name, detail);
+}
+
 export const ACCESS_FILE = "access.json";
 export const ACCESS_KINDS = ["services", "network", "files", "programs"];
 export const SAVE_AFTER_MS = 30_000;

@@ -23,9 +23,11 @@
 |---|---|
 | `format` | 清单的格式版本，现在是 `1` |
 | `id` | 插件的 id，也是 `plugins.yml` 里给它记开关用的 id。小写字母、数字、`.`、`-`，不带 `/`（第三方插件的 `@作用域/名字` 和它撞不上） |
-| `kind` | `builtin`（默认）或 `essential`。安全模式按它拦（[边界](v3-boundary.md)「安全模式」） |
+| `kind` | `builtin`（默认）或 `essential`。对外状态契约用，`essential` 代表 L0 极简内核模块 |
+| `layer` | 可选（2026-12-20 起，E125.7）：`foundation` 或 `official`（默认 `official`；`kind: "essential"` 固定为 `essential`）。安全模式按分层 `layerOf` 逐档放行（[边界](v3-boundary.md)「安全模式」） |
 | `root` | 插件的根目录，相对清单所在目录。界面文件的地址、开发版的热重载都按它算 |
 | `host` | 宿主入口，相对 `root` |
+| `provides` / `replaces` / `permissions` / `experimental` / `network` | 可选（E125.7 起）：与市场插件 `package.json` 的 `fuyu.*` 同义，宿主按同一套权限声明、实验接口与服务作用域规则校验，内置插件不再靠 `source === "builtin"` 免检 |
 | `background` | 可选（2026-11-15 起，E36.3.23）：这个插件在 Rust 里登记的后台的名字。`[]` 是没有后台；不写是还没迁完，开关表不检查。宿主不读它 |
 
 - 路径只能是用 `/` 分隔、不带 `..` 的相对路径；解析成真实路径后 `root` 必须在清单目录里、`host` 必须在 `root` 里，文件要存在。不满足、`format` 不对、id 重复时宿主起不来（`fatal`）：清单随程序发布，坏了就是程序的 bug，不该悄悄少几个功能。
@@ -46,7 +48,7 @@ Rust 拉宿主时传 `--builtins`：开发版是 `<仓库>/src/desktop/ui/featur
 
 1. 清单里的每个插件按清单的顺序排在最前面：`{ id, name: <宿主入口的 file URL>, kind }`。
 2. `plugins.yml` 里 id 和内置插件相同的条目，只取 `disabled` 和 `config` 合进去；它写的 `name`、`kind`、`inject` 等一律不用（不能换掉内置插件的代码）。
-3. 其余条目原样跟在后面，但去掉 `kind`（分组里的条目也去掉），所以都是 `third-party`。分组里出现内置插件的 id 时那一条被丢掉并记一条警告（加载器里 id 全局唯一，留着会和内置的抢同一个条目）。
+3. 其余条目原样跟在后面，但去掉 `kind` 和 `layer`（分组里的条目也去掉），所以 `kind` 都是 `third-party`（安全模式与执行分域按宿主验签的来源与包名算 `layerOf`）。分组里出现内置插件的 id 时那一条被丢掉并记一条警告（加载器里 id 全局唯一，留着会和内置的抢同一个条目）。
 4. 只写了 `id` 和 `disabled` / `config`、又没有对应内置插件的条目（多半是程序更新后去掉了这个内置插件，留下的开关）忽略，记一条警告，不报错。
 
 | 想做的事 | `plugins.yml` 里写 |

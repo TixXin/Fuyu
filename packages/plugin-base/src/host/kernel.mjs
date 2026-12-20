@@ -50,7 +50,7 @@ export async function startHost({
   fetchImpl = globalThis.fetch, useRealTransport = undefined, upstreamProxy = null, blockedPorts = () => [], resolveExternalToken = null,
   interceptNet = false, strictNet = false, clock = globalThis, now = Date.now, tier = "all", onlyPlugin = null, remote = null,
   memorySampling = true, idleCheckMs = undefined, upgradeTimeoutMs = undefined, suspendTimeoutMs = undefined, maxSnapshotBytes = undefined,
-  enableWorkerPool = true, workerPoolOptions = {}, initialSnapshots = null,
+  enableWorkerPool = true, workerPoolOptions = {}, initialSnapshots = null, rustAllowlist = undefined,
 } = {}) {
   if (!dir) throw new Error("startHost needs the directory that holds the plugin configuration");
   if (!TIERS.includes(tier)) throw new Error(`unknown tier ${tier}; use ${TIERS.join(", ")}`);
@@ -161,7 +161,7 @@ export async function startHost({
     }
     usage.touched = (plugin) => unloading.touch(plugin);
     if (devLog && devTools) ctx.effect(() => devTools.recordCalls(services, devLog), "development call records");
-    const rust = new RustBridge(usage);
+    const rust = new RustBridge(usage, rustAllowlist === undefined ? undefined : { allowBuiltins: rustAllowlist });
     rust.install(ctx);
     if (rpc) rust.attach(rpc);
     const localServices = isSubHost ? null : services;
