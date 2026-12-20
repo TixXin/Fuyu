@@ -20,7 +20,7 @@ export function setSurfaceHold(surface, params, caller) {
   if (!surface.holdAllowed(plugin)) return { accepted: false, reason: "disabled" };
   const result = applyHoldRequest(entry, surface.attentionOf(plugin), at, parsed, {
     holdCooldownMs: surface.holdCooldownMs,
-    holdCapCooldownMs: surface.holdCapCooldownMs,
+    idleTuckMs: surface.policy.idleTuckMs,
     lastIdleTuckAt: surface.policy.lastIdleTuckAt,
     maxHoldContinuousMs: surface.maxHoldContinuousMs,
     consumeQuota: () => surface.consumeAttention(plugin, at),

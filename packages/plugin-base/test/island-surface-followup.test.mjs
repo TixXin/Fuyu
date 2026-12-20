@@ -101,7 +101,7 @@ test("N2: setHoverCard urgent without island:surface-elevated degrades silently 
   }
 });
 
-test("N3: after a hold reaches the 5-minute cap, the next hold waits for a real idle tuck or 10 minutes", async () => {
+test("N3: after a hold reaches the 5-minute cap, the next hold waits for a real idle tuck or the idle-tuck gap", async () => {
   const env = setupSurface();
   try {
     const caller = { plugin: "@alice/holder" };
@@ -126,19 +126,62 @@ test("N3: after a hold reaches the 5-minute cap, the next hold waits for a real 
   }
 });
 
-test("N3: without an idle tuck the cooldown after the cap ends 10 minutes later", async () => {
+test("N3: without an idle tuck the run restarts once the gap reaches the idle-tuck duration", async () => {
   const env = setupSurface();
   try {
     const caller = { plugin: "@alice/holder" };
     await env.call("setHold", { reason: "build", ttlMs: 300_000 }, caller);
     env.advance(300_000);
-    env.advance(599_000);
+    env.advance(119_000);
     const early = await env.call("setHold", { reason: "again", ttlMs: 60_000 }, caller);
     assert.equal(early.accepted, false);
     assert.ok(early.retryAfterMs > 0 && early.retryAfterMs <= 1_000);
     env.advance(1_500);
     const later = await env.call("setHold", { reason: "again", ttlMs: 60_000 }, caller);
     assert.equal(later.accepted, true);
+  } finally {
+    await env.stop();
+  }
+});
+
+test("N3: clearing at 4:59 and reopening immediately does not restart the 5-minute run", async () => {
+  const env = setupSurface();
+  try {
+    const caller = { plugin: "@alice/holder" };
+    await env.call("setHold", { reason: "build", ttlMs: 299_000 }, caller);
+    env.advance(299_000);
+    await env.call("clear", { kinds: ["hold"] }, caller);
+    env.advance(31_000);
+    const reopenAt = env.now();
+    const reopened = await env.call("setHold", { reason: "build", ttlMs: 60_000 }, caller);
+    assert.equal(reopened.accepted, true);
+    assert.equal(reopened.expiresAt, reopenAt + 1_000);
+    env.advance(32_000);
+    const again = await env.call("setHold", { reason: "build", ttlMs: 60_000 }, caller);
+    assert.equal(again.accepted, false);
+    assert.equal(again.reason, "rate-limited");
+    await env.call("setPolicy", { idleTucked: true }, ISLAND);
+    const afterTuck = await env.call("setHold", { reason: "build", ttlMs: 60_000 }, caller);
+    assert.equal(afterTuck.accepted, true);
+    assert.equal(afterTuck.expiresAt, env.now() + 60_000);
+  } finally {
+    await env.stop();
+  }
+});
+
+test("N3: the gap that restarts a hold run follows the idle-tuck duration from the policy", async () => {
+  const env = setupSurface();
+  try {
+    const caller = { plugin: "@alice/holder" };
+    await env.call("setPolicy", { idleTuckMs: 45_000 }, ISLAND);
+    await env.call("setHold", { reason: "build", ttlMs: 300_000 }, caller);
+    env.advance(300_000);
+    env.advance(31_000);
+    const afterShortGap = await env.call("setHold", { reason: "again", ttlMs: 60_000 }, caller);
+    assert.equal(afterShortGap.accepted, false);
+    env.advance(15_000);
+    const afterGap = await env.call("setHold", { reason: "again", ttlMs: 60_000 }, caller);
+    assert.equal(afterGap.accepted, true);
   } finally {
     await env.stop();
   }

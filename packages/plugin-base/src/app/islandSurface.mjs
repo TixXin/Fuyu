@@ -42,7 +42,7 @@ import {
 export const ISLAND_SURFACE_DEBOUNCE_MS = 250;
 export const ISLAND_SURFACE_REVEAL_COOLDOWN_MS = 30_000;
 export const ISLAND_SURFACE_HOLD_COOLDOWN_MS = 30_000;
-export const ISLAND_SURFACE_HOLD_CAP_COOLDOWN_MS = 600_000;
+export const ISLAND_SURFACE_DEFAULT_IDLE_TUCK_MS = 120_000;
 export const ISLAND_SURFACE_MAX_HOLD_CONTINUOUS_MS = MAX_HOLD_CONTINUOUS_MS;
 export const ISLAND_SURFACE_RATE_WINDOW_MS = 10_000;
 export const ISLAND_SURFACE_RATE_MAX = 30;
@@ -57,7 +57,6 @@ export class IslandSurface {
     this.debounceMs = options.debounceMs ?? ISLAND_SURFACE_DEBOUNCE_MS;
     this.revealCooldownMs = options.revealCooldownMs ?? ISLAND_SURFACE_REVEAL_COOLDOWN_MS;
     this.holdCooldownMs = options.holdCooldownMs ?? ISLAND_SURFACE_HOLD_COOLDOWN_MS;
-    this.holdCapCooldownMs = options.holdCapCooldownMs ?? ISLAND_SURFACE_HOLD_CAP_COOLDOWN_MS;
     this.maxHoldContinuousMs = options.maxHoldContinuousMs ?? ISLAND_SURFACE_MAX_HOLD_CONTINUOUS_MS;
     this.rateWindowMs = options.rateWindowMs ?? ISLAND_SURFACE_RATE_WINDOW_MS;
     this.rateMax = options.rateMax ?? ISLAND_SURFACE_RATE_MAX;
@@ -70,7 +69,7 @@ export class IslandSurface {
     this.entries = new Map();
     this.attention = new Map();
     this.watchedFibers = new WeakSet();
-    this.policy = { allowReveal: true, defaultReveal: Boolean(options.defaultReveal ?? true), dnd: false, plugins: {} };
+    this.policy = { allowReveal: true, defaultReveal: Boolean(options.defaultReveal ?? true), dnd: false, plugins: {}, idleTuckMs: options.idleTuckMs ?? ISLAND_SURFACE_DEFAULT_IDLE_TUCK_MS };
   }
 
   install(ctx) {

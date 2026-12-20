@@ -31,7 +31,7 @@ import {
   type ActivePluginSurfaceLine,
   type SurfaceActionBinding,
 } from "../islandSurfaceBridge";
-import { subscribeIslandIdleTucked } from "../islandIdleTuck";
+import { subscribeIslandIdleTucked, subscribeIslandIdleTuckMs } from "../islandIdleTuck";
 import {
   clearPluginRevealActivated,
   consumeManualTuckDismiss,
@@ -296,6 +296,13 @@ export function IslandSurfaceRunner({ quiet }: { quiet?: boolean } = {}) {
         .get(islandSurfaceV1)
         .reportFeedback({ plugin: dismissed, kind: "dismiss" })
         .catch(() => undefined);
+    });
+  }, []);
+
+  useEffect(() => {
+    return subscribeIslandIdleTuckMs((ms) => {
+      if (ms === null || ms <= 0) return;
+      void windowServices.get(islandSurfaceV1).setPolicy({ idleTuckMs: ms }).catch(() => undefined);
     });
   }, []);
 

@@ -149,9 +149,9 @@ export function enforceDemotionOnEntry(entry) {
 
 export function noteHoldEnded(att, hold, endedAt) {
   att.lastHoldEndedAt = Math.max(att.lastHoldEndedAt ?? -Infinity, endedAt);
-  if (typeof hold?.capAt === "number" && endedAt >= hold.capAt) {
-    att.holdCapAt = Math.max(att.holdCapAt ?? -Infinity, hold.capAt);
-  }
+  const startedAt = hold?.sessionStartedAt ?? hold?.updatedAt ?? endedAt;
+  att.holdRunMs = (att.holdRunMs ?? 0) + Math.max(0, endedAt - startedAt);
+  att.holdRunEndedAt = Math.max(att.holdRunEndedAt ?? -Infinity, endedAt);
 }
 
 export function recordHoldEnded(entry, att, at) {
@@ -173,15 +173,15 @@ export function recordRevealDismiss(entry, current, at, options) {
   return { state: { ...state, lastDismissedRevealAt: lastRevealAt }, demotedNow, revealCleared };
 }
 
-export function applyHoldRequest(entry, att, at, parsed, { holdCooldownMs, holdCapCooldownMs, lastIdleTuckAt, maxHoldContinuousMs, consumeQuota }) {
+export function applyHoldRequest(entry, att, at, parsed, { holdCooldownMs, idleTuckMs, lastIdleTuckAt, maxHoldContinuousMs, consumeQuota }) {
   if (entry.hold && entry.hold.expiresAt > at) {
     const sessionStartedAt = entry.hold.sessionStartedAt ?? entry.hold.updatedAt;
-    const capAt = sessionStartedAt + maxHoldContinuousMs;
+    const capAt = entry.hold.capAt ?? sessionStartedAt + maxHoldContinuousMs;
     if (entry.hold.expiresAt >= capAt || at >= capAt) {
       return {
         accepted: false,
         reason: "rate-limited",
-        retryAfterMs: Math.max(1, capAt + holdCapCooldownMs - at),
+        retryAfterMs: Math.max(1, capAt + idleTuckMs - at),
       };
     }
     const expiresAt = Math.min(at + parsed.ttlMs, capAt);
@@ -199,11 +199,17 @@ export function applyHoldRequest(entry, att, at, parsed, { holdCooldownMs, holdC
     clearEntryTimer(entry, "hold");
     entry.hold = null;
   }
-  const capWait = typeof att.holdCapAt === "number" && (lastIdleTuckAt ?? -Infinity) < att.holdCapAt ? holdCapCooldownMs - (at - att.holdCapAt) : 0;
-  if (capWait > 0) return { accepted: false, reason: "rate-limited", retryAfterMs: capWait };
   const elapsed = at - (att.lastHoldEndedAt ?? -Infinity);
   if (elapsed < holdCooldownMs) {
     return { accepted: false, reason: "rate-limited", retryAfterMs: holdCooldownMs - elapsed };
+  }
+  const runEndedAt = att.holdRunEndedAt ?? -Infinity;
+  if ((lastIdleTuckAt ?? -Infinity) >= runEndedAt || at - runEndedAt >= idleTuckMs) {
+    att.holdRunMs = 0;
+  }
+  const runRemaining = maxHoldContinuousMs - (att.holdRunMs ?? 0);
+  if (runRemaining <= 0) {
+    return { accepted: false, reason: "rate-limited", retryAfterMs: Math.max(1, idleTuckMs - (at - runEndedAt)) };
   }
   const quota = consumeQuota();
   if (!quota.allowed) {
@@ -213,7 +219,7 @@ export function applyHoldRequest(entry, att, at, parsed, { holdCooldownMs, holdC
       ...(quota.retryAfterMs ? { retryAfterMs: quota.retryAfterMs } : {}),
     };
   }
-  const capAt = at + maxHoldContinuousMs;
+  const capAt = at + runRemaining;
   const expiresAt = Math.min(at + parsed.ttlMs, capAt);
   const ttlMs = Math.max(1, expiresAt - at);
   return {
@@ -242,6 +248,10 @@ export function normalizePolicyInput(params, current, at) {
   const defaultReveal = typeof params.defaultReveal === "boolean" ? params.defaultReveal : current.defaultReveal;
   const dnd = typeof params.dnd === "boolean" ? params.dnd : current.dnd;
   const lastIdleTuckAt = params.idleTucked === true ? at : current.lastIdleTuckAt;
+  const idleTuckMs =
+    typeof params.idleTuckMs === "number" && Number.isFinite(params.idleTuckMs) && params.idleTuckMs > 0
+      ? Math.round(params.idleTuckMs)
+      : current.idleTuckMs;
   const plugins = isSurfaceObject(params.plugins) ? {} : { ...current.plugins };
   if (isSurfaceObject(params.plugins)) {
     for (const [id, pref] of Object.entries(params.plugins)) {
@@ -256,7 +266,7 @@ export function normalizePolicyInput(params, current, at) {
       };
     }
   }
-  return { allowReveal, defaultReveal, dnd, plugins, lastIdleTuckAt };
+  return { allowReveal, defaultReveal, dnd, plugins, lastIdleTuckAt, idleTuckMs };
 }
 
 export function syncPolicyDemotions(rawDemotions, attention, attentionOf, entries) {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from "react";
-import { notifyIslandIdleTucked } from "../../features/plugin-kernel/islandIdleTuck";
+import { notifyIslandIdleTucked, setIslandIdleTuckMs } from "../../features/plugin-kernel/islandIdleTuck";
 import {
   isPluginRevealSuppressed,
   notifyIslandTucked,
@@ -43,6 +43,9 @@ export function useIslandTucking({ settings, navigation }: IslandTuckingOptions)
   useEffect(() => {
     if (isTucked) notifyIslandTucked();
   }, [isTucked]);
+  useEffect(() => {
+    setIslandIdleTuckMs(settings.autoTuck ? Math.round(settings.autoTuckSeconds * 1000) : null);
+  }, [settings.autoTuck, settings.autoTuckSeconds]);
   useEffect(() => {
     if (isTucked && tuckSource === "idle") notifyIslandIdleTucked();
   }, [isTucked, tuckSource]);

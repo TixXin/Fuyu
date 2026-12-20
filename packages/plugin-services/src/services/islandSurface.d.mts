@@ -204,7 +204,7 @@ export interface IslandSurfaceHoverCardState {
 export interface IslandSurfaceHoldInput {
   /** Optional short reason for pausing automatic idle tucking while an activity is in progress (clamped to 64 characters). Never recalls an already-tucked island. */
   reason?: string;
-  /** Mandatory time-to-live in milliseconds (`1000..300000`, default `60000`). Continuous renewals last at most 300000 ms per episode, with at least 30s between episodes; after an episode that reached the 300000 ms limit, the next one waits until the island has idled into its tucked state once, or 10 minutes. New episodes share the 3-per-10-minute attention budget. */
+  /** Mandatory time-to-live in milliseconds (`1000..300000`, default `60000`). Held time accumulates toward a 300000 ms limit that is not reset by `clear()` or reopening; it restarts only after the island has idled into its tucked state once, or after the gap between holds reaches the idle-tuck duration (default 120s). Episodes are at least 30s apart. New episodes share the 3-per-10-minute attention budget. */
   ttlMs?: number;
 }
 
@@ -291,6 +291,8 @@ export interface IslandSurfacePolicyInput {
   demotions?: Readonly<Record<string, IslandSurfaceDemotion>>;
   /** Set by Fuyu's island window when it tucked itself after being idle; releases the hold cooldown that follows a hold which reached its continuous limit. */
   idleTucked?: boolean;
+  /** Set by Fuyu's island window: the configured idle-tuck duration in milliseconds, used to decide when a hold run restarts. */
+  idleTuckMs?: number;
 }
 
 export interface IslandSurfaceFeedbackInput {
