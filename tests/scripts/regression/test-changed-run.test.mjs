@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import test from "node:test";
+import { mobileDepsStampPath, mobileExpoTsconfigPath } from "../../../scripts/regression/mobile-deps.mjs";
 import { exitCodeOf, summaryLines } from "../../../scripts/regression/plan-run.mjs";
 import { runPlan } from "../../../scripts/regression/test-changed.mjs";
 
@@ -72,4 +76,45 @@ test("distSmoke runs dist-window-smoke.mjs and fails the plan when it exits non-
   assert.equal(calls.length, 1);
   assert.ok(calls[0].includes("scripts/regression/dist-window-smoke.mjs"));
   assert.equal(exitCodeOf(steps), 3);
+});
+
+test("mobile typecheck reinstalls when lockfile hash changes, skips when stamp matches, and skips writing stamp on failure", (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), "test-changed-mobile-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const lockfile = path.join(root, "src", "mobile", "pnpm-lock.yaml");
+  mkdirSync(path.dirname(lockfile), { recursive: true });
+  writeFileSync(lockfile, "lockfileVersion: '9.0'\nimporters:\n  .:\n    expo: 1\n");
+  mkdirSync(path.dirname(mobileExpoTsconfigPath(root)), { recursive: true });
+  writeFileSync(mobileExpoTsconfigPath(root), "{}\n");
+
+  const mobilePlan = { docs: [], size: [], lint: [], tsc: ["src/mobile/tsconfig.json"], tests: [], pages: [], rust: null, rustTests: [], clippy: false };
+
+  const failed = fakeSpawn(["install --frozen-lockfile"]);
+  const failSteps = runPlan(mobilePlan, failed.spawn, { root });
+  assert.equal(exitCodeOf(failSteps), 3);
+  assert.equal(existsSync(mobileDepsStampPath(root)), false, "failed install must not write stamp");
+  assert.equal(failed.calls.some((line) => line.includes("typecheck")), false);
+
+  const first = fakeSpawn([]);
+  const firstSteps = runPlan(mobilePlan, first.spawn, { root });
+  assert.equal(exitCodeOf(firstSteps), 0);
+  assert.equal(first.calls.length, 2);
+  assert.ok(first.calls[0].includes("--dir src/mobile install --frozen-lockfile"));
+  assert.ok(first.calls[1].includes("--dir src/mobile typecheck"));
+  const stamp = readFileSync(mobileDepsStampPath(root), "utf8").trim();
+  assert.match(stamp, /^[0-9a-f]{64}$/);
+
+  const second = fakeSpawn([]);
+  const secondSteps = runPlan(mobilePlan, second.spawn, { root });
+  assert.equal(exitCodeOf(secondSteps), 0);
+  assert.equal(second.calls.length, 1);
+  assert.ok(second.calls[0].includes("--dir src/mobile typecheck"));
+
+  writeFileSync(lockfile, "lockfileVersion: '9.0'\nimporters:\n  .:\n    expo: 1\n    expo-speech-recognition: 1\n");
+  const third = fakeSpawn([]);
+  const thirdSteps = runPlan(mobilePlan, third.spawn, { root });
+  assert.equal(exitCodeOf(thirdSteps), 0);
+  assert.equal(third.calls.length, 2);
+  assert.ok(third.calls[0].includes("--dir src/mobile install --frozen-lockfile"));
+  assert.notEqual(readFileSync(mobileDepsStampPath(root), "utf8").trim(), stamp);
 });

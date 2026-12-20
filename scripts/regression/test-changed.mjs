@@ -9,6 +9,7 @@ import { moduleOf, rustSourceRoots, sourceOwner, TAURI_DIR, workspaceMembers } f
 import { HEAVY_ENV } from "../heavy/queue.mjs";
 import { remoteConfig } from "../heavy/remote.mjs";
 import { builtinsOffReached, featureOfFile, isBuiltinsOffPage } from "./builtins-off-pages.mjs";
+import { inspectMobileDeps, writeMobileDepsStamp } from "./mobile-deps.mjs";
 import { createRunner, exitCodeOf, summaryLines } from "./plan-run.mjs";
 import { PAGES } from "./run-regression.mjs";
 import { selectByCoverage } from "./coverageSelect.mjs";
@@ -294,24 +295,28 @@ export const planIsEmpty = (plan) => !plan.lint.length && !plan.tests.length && 
 
 export const CLIPPY_ARGS = ["cargo", "clippy", "--manifest-path", "src/desktop/tauri/Cargo.toml", "--all-targets", "--", "-D", "warnings"];
 
-export function runPlan({ docs = [], size = [], lint, tsc = [], tests, pages, rust, clippy = false, rustTests = [], distSmoke = false }, spawn = spawnSync) {
+export function runPlan({ docs = [], size = [], lint, tsc = [], tests, pages, rust, clippy = false, rustTests = [], distSmoke = false }, spawn = spawnSync, { root = ROOT } = {}) {
   const { run, fail, steps } = createRunner(spawn);
-  const inherit = { cwd: ROOT, stdio: "inherit" };
+  const inherit = { cwd: root, stdio: "inherit" };
   const shell = { ...inherit, shell: WINDOWS };
   const heavy = (label, args) => run(label, "pnpm", ["heavy", "--label", "test:changed", "--", ...args], shell);
   for (const check of docs) run(check, process.execPath, check.split(" "), inherit);
   if (size.length) run("行数上限", process.execPath, ["scripts/check/check-file-size.mjs", ...size], inherit);
   for (const [dir, files] of lint) {
     const batches = argBatches(files);
-    batches.forEach((batch, index) => run(`ESLint ${dir || "."}${batches.length > 1 ? ` ${index + 1}/${batches.length}` : ""}`, "pnpm", ["exec", "eslint", "--no-warn-ignored", ...batch], { cwd: path.join(ROOT, dir), shell: WINDOWS, stdio: "inherit" }));
+    batches.forEach((batch, index) => run(`ESLint ${dir || "."}${batches.length > 1 ? ` ${index + 1}/${batches.length}` : ""}`, "pnpm", ["exec", "eslint", "--no-warn-ignored", ...batch], { cwd: path.join(root, dir), shell: WINDOWS, stdio: "inherit" }));
   }
   for (const project of tsc) {
     const command = tscCommand(project);
-    if (project === MOBILE_TSCONFIG && !existsSync(path.join(ROOT, "src", "mobile", "node_modules", "expo", "tsconfig.base.json"))) {
-      console.log("[test:changed] installing src/mobile dependencies");
-      if (run("安装 src/mobile 依赖", "pnpm", ["--dir", "src/mobile", "install", "--frozen-lockfile", "--prefer-offline", "--reporter=silent"], shell)) {
-        fail(command.label, "依赖没装上，没跑");
-        continue;
+    if (project === MOBILE_TSCONFIG) {
+      const mobile = inspectMobileDeps(root);
+      if (mobile.needed) {
+        console.log("[test:changed] installing src/mobile dependencies");
+        if (run("安装 src/mobile 依赖", "pnpm", ["--dir", "src/mobile", "install", "--frozen-lockfile", "--prefer-offline", "--reporter=silent"], shell)) {
+          fail(command.label, "依赖没装上，没跑");
+          continue;
+        }
+        writeMobileDepsStamp(root, mobile.expectedHash);
       }
     }
     console.log(`[test:changed] ${command.label}`);

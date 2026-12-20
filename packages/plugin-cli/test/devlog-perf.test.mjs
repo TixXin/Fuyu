@@ -12,13 +12,42 @@ import { capture, copyFixture, tempDir } from "./helpers.mjs";
 const at = new Date(2026, 11, 4, 9, 5, 7).getTime();
 const slow = (ms, label = 'ctx.on("clipboard/changed")') => ({ at, kind: "perf", type: "slow", level: "warn", label, ms, thresholdMs: 50, where: "dist/host.js:14:7" });
 
-async function until(check, ms = 15000) {
-  const deadline = Date.now() + ms;
-  while (Date.now() < deadline) {
-    if (check()) return true;
-    await new Promise((done) => setTimeout(done, 25));
-  }
-  return check();
+function watchCapture(cwd) {
+  const base = capture(cwd);
+  const listeners = new Set();
+  const notify = () => {
+    for (const check of [...listeners]) check();
+  };
+  const wrap = (stream) => ({
+    write: (text) => {
+      stream.write(text);
+      notify();
+    },
+  });
+  return {
+    io: { ...base.io, stdout: wrap(base.io.stdout), stderr: wrap(base.io.stderr) },
+    stdout: base.stdout,
+    stderr: base.stderr,
+    notify,
+    waitFor(check, failWith) {
+      return new Promise((resolve, reject) => {
+        const inspect = () => {
+          const failure = failWith?.();
+          if (failure) {
+            listeners.delete(inspect);
+            reject(failure);
+            return;
+          }
+          if (check()) {
+            listeners.delete(inspect);
+            resolve();
+          }
+        };
+        listeners.add(inspect);
+        inspect();
+      });
+    },
+  };
 }
 
 test("perf records read as start, slow and lag lines, and slow ones are yellow", () => {
@@ -107,14 +136,24 @@ test("dev shows how long the plugin took to start and which code blocked the hos
   });
   const dataDir = tempDir();
   const session = await dev(dir, { dataDir, once: true });
-  const out = capture(dir);
+  const out = watchCapture(dir);
   const shown = showDevLog({ dataDir, id: session.id, io: out.io, out: { out: (text) => out.io.stdout.write(`${text}\n`), show: (path) => path } });
   const host = await startHost({ dir: dataDir, watch: true });
+  let failure = null;
+  const offStatus = host.watchStatus((list) => {
+    const entry = list.find((item) => item.id === session.id);
+    if (entry?.state === "failed") failure = new Error(entry.error ?? "plugin failed");
+    shown.tick();
+    out.notify();
+  });
+  const failWith = () => failure;
   try {
     await host.settle();
-    assert.ok(await until(() => /start +started in [\d.]+ ms \(import [\d.]+ ms, (waiting for services [\d.]+ ms, )?apply [\d.]+ ms\)/.test(out.stdout())), out.stdout() + out.stderr());
-    assert.ok(await until(() => /slow +apply at \S+ blocked the plugin host for \d{3}(\.\d)? ms \(limit 50 ms\)/.test(out.stderr())), out.stdout() + out.stderr());
+    shown.tick();
+    await out.waitFor(() => /start +started in [\d.]+ ms \(import [\d.]+ ms, (waiting for services [\d.]+ ms, )?apply [\d.]+ ms\)/.test(out.stdout()), failWith);
+    await out.waitFor(() => /slow +apply at \S+ blocked the plugin host for \d{3,}(\.\d)? ms \(limit 50 ms\)/.test(out.stderr()), failWith);
   } finally {
+    offStatus();
     shown.close();
     await session.close({ clean: true });
     await host.stop();

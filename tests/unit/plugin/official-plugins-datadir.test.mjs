@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createTestHost } from "@fuyu/plugin-base/testing";
 import { build } from "@fuyu/plugin-cli";
@@ -24,11 +24,12 @@ import { METHODS as TODO_RING } from "../../../plugins/v3/official/todo-ring/src
 import { METHODS as WORLD_CLOCK } from "../../../plugins/v3/official/world-clock/src/model.ts";
 
 const OFFICIAL_DIR = fileURLToPath(new URL("../../../plugins/v3/official/", import.meta.url));
+const BUILD_CONCURRENCY = 4;
 const scratch = mkdtempSync(join(tmpdir(), "fuyu-official-datadir-"));
-
-after(() => {
-  rmSync(scratch, { recursive: true, force: true });
-});
+const builtDirs = new Map();
+let prevExt;
+let prevLauncher;
+let prevLauncherDirs;
 
 const CASES = [
   {
@@ -217,61 +218,74 @@ async function openPluginHost(outDir) {
   return host;
 }
 
-test("official plugins writing settings to ctx.dataDir create missing folders and surface write failures instead of swallowing them", async () => {
-  const prevExt = process.env.FUYU_EXTERNAL_STORAGE_DRY_RUN;
-  const prevLauncher = process.env.FUYU_LAUNCHER_DRY_RUN;
-  const prevLauncherDirs = process.env.FUYU_LAUNCHER_APP_DIRS;
+before(async () => {
+  prevExt = process.env.FUYU_EXTERNAL_STORAGE_DRY_RUN;
+  prevLauncher = process.env.FUYU_LAUNCHER_DRY_RUN;
+  prevLauncherDirs = process.env.FUYU_LAUNCHER_APP_DIRS;
   const emptyApps = join(scratch, "empty-apps");
   mkdirSync(emptyApps, { recursive: true });
   process.env.FUYU_EXTERNAL_STORAGE_DRY_RUN = "1";
   process.env.FUYU_LAUNCHER_DRY_RUN = "1";
   process.env.FUYU_LAUNCHER_APP_DIRS = emptyApps;
 
-  try {
-    for (const item of CASES) {
+  const queue = [...CASES];
+  const worker = async () => {
+    while (queue.length > 0) {
+      const item = queue.shift();
       const built = await build(join(OFFICIAL_DIR, item.slug), {
         official: true,
         allowExperimental: false,
         outDir: join(scratch, "built", item.slug),
       });
-
-      const freshHost = await openPluginHost(built.outDir);
-      try {
-        assert.equal(existsSync(freshHost.dataDir), false, `${item.slug}: dataDir must not pre-exist`);
-        const saved = await freshHost.call(item.set, item.patch, { window: "settings" });
-        assert.equal(item.pick(saved), item.expected, `${item.slug}: saved response value`);
-        assert.equal(existsSync(join(freshHost.dataDir, item.file)), true, `${item.slug}: ${item.file} created`);
-        assert.deepEqual(
-          readdirSync(freshHost.dataDir).filter((name) => name.endsWith(".tmp")),
-          [],
-          `${item.slug}: no .tmp leftover`,
-        );
-      } finally {
-        await freshHost.stop();
-      }
-
-      const failHost = await openPluginHost(built.outDir);
-      try {
-        const before = item.pick(await failHost.call(item.get, undefined, { window: "settings" }));
-        assert.notEqual(before, item.expected, `${item.slug}: patch must differ from default`);
-        mkdirSync(join(failHost.dir, "data", "@fuyu"), { recursive: true });
-        writeFileSync(failHost.dataDir, "blocker", "utf8");
-        await assert.rejects(
-          failHost.call(item.set, item.patch, { window: "settings" }),
-          `${item.slug}: setSettings must reject when ctx.dataDir write fails`,
-        );
-        const afterFail = item.pick(await failHost.call(item.get, undefined, { window: "settings" }));
-        assert.equal(afterFail, before, `${item.slug}: failed write must not mutate in-memory settings`);
-      } finally {
-        await failHost.stop();
-      }
+      builtDirs.set(item.slug, built.outDir);
     }
-  } finally {
-    if (prevExt === undefined) delete process.env.FUYU_EXTERNAL_STORAGE_DRY_RUN;
-    else process.env.FUYU_EXTERNAL_STORAGE_DRY_RUN = prevExt;
-    if (prevLauncher === undefined) delete process.env.FUYU_LAUNCHER_DRY_RUN;
-    else process.env.FUYU_LAUNCHER_DRY_RUN = prevLauncher;
-    if (prevLauncherDirs === undefined) delete process.env.FUYU_LAUNCHER_APP_DIRS;
-    else process.env.FUYU_LAUNCHER_APP_DIRS = prevLauncherDirs;
-  }
+  };
+  await Promise.all(Array.from({ length: Math.min(BUILD_CONCURRENCY, CASES.length) }, worker));
 });
+
+after(() => {
+  if (prevExt === undefined) delete process.env.FUYU_EXTERNAL_STORAGE_DRY_RUN;
+  else process.env.FUYU_EXTERNAL_STORAGE_DRY_RUN = prevExt;
+  if (prevLauncher === undefined) delete process.env.FUYU_LAUNCHER_DRY_RUN;
+  else process.env.FUYU_LAUNCHER_DRY_RUN = prevLauncher;
+  if (prevLauncherDirs === undefined) delete process.env.FUYU_LAUNCHER_APP_DIRS;
+  else process.env.FUYU_LAUNCHER_APP_DIRS = prevLauncherDirs;
+  rmSync(scratch, { recursive: true, force: true });
+});
+
+for (const item of CASES) {
+  test(`${item.slug}: creates missing ctx.dataDir and surfaces write failures`, async () => {
+    const outDir = builtDirs.get(item.slug);
+
+    const freshHost = await openPluginHost(outDir);
+    try {
+      assert.equal(existsSync(freshHost.dataDir), false, `${item.slug}: dataDir must not pre-exist`);
+      const saved = await freshHost.call(item.set, item.patch, { window: "settings" });
+      assert.equal(item.pick(saved), item.expected, `${item.slug}: saved response value`);
+      assert.equal(existsSync(join(freshHost.dataDir, item.file)), true, `${item.slug}: ${item.file} created`);
+      assert.deepEqual(
+        readdirSync(freshHost.dataDir).filter((name) => name.endsWith(".tmp")),
+        [],
+        `${item.slug}: no .tmp leftover`,
+      );
+    } finally {
+      await freshHost.stop();
+    }
+
+    const failHost = await openPluginHost(outDir);
+    try {
+      const beforeValue = item.pick(await failHost.call(item.get, undefined, { window: "settings" }));
+      assert.notEqual(beforeValue, item.expected, `${item.slug}: patch must differ from default`);
+      mkdirSync(join(failHost.dir, "data", "@fuyu"), { recursive: true });
+      writeFileSync(failHost.dataDir, "blocker", "utf8");
+      await assert.rejects(
+        failHost.call(item.set, item.patch, { window: "settings" }),
+        `${item.slug}: setSettings must reject when ctx.dataDir write fails`,
+      );
+      const afterFail = item.pick(await failHost.call(item.get, undefined, { window: "settings" }));
+      assert.equal(afterFail, beforeValue, `${item.slug}: failed write must not mutate in-memory settings`);
+    } finally {
+      await failHost.stop();
+    }
+  });
+}
