@@ -538,9 +538,9 @@ impl DisplaySpace {
         };
         let mut px = display.phys_bounds.0 + ((logical_x - display.logical_x) * display.scale).round() as i32;
         let mut py = display.phys_bounds.1 + ((logical_y - display.logical_y) * display.scale).round() as i32;
+        let max_px = display.phys_bounds.0 + display.phys_bounds.2.max(1) - 1;
+        let max_py = display.phys_bounds.1 + display.phys_bounds.3.max(1) - 1;
         if inside {
-            let max_px = display.phys_bounds.0 + display.phys_bounds.2.max(1) - 1;
-            let max_py = display.phys_bounds.1 + display.phys_bounds.3.max(1) - 1;
             if px > max_px || py > max_py {
                 let (back_x, back_y) = self.physical_to_logical(f64::from(px), f64::from(py));
                 if (back_x - logical_x).abs() * display.scale > 1.0 + OVERLAP_EPS
@@ -550,6 +550,9 @@ impl DisplaySpace {
                     py = py.clamp(display.phys_bounds.1, max_py);
                 }
             }
+        } else {
+            px = px.clamp(display.phys_bounds.0, max_px);
+            py = py.clamp(display.phys_bounds.1, max_py);
         }
         (px, py, display.scale)
     }
@@ -558,6 +561,44 @@ impl DisplaySpace {
         self.display_for_physical(phys_x, phys_y)
             .map(|display| display.scale)
             .unwrap_or(1.0)
+    }
+}
+
+const MAX_EXPECTED_PHYSICAL_SIZES: usize = 8;
+
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct ExpectedPhysicalSizes {
+    entries: Vec<(u32, u32)>,
+}
+
+impl ExpectedPhysicalSizes {
+    pub fn record(&mut self, width: u32, height: u32) {
+        if width == 0 || height == 0 {
+            return;
+        }
+        if let Some(pos) = self.entries.iter().position(|&item| item == (width, height)) {
+            self.entries.remove(pos);
+        }
+        if self.entries.len() >= MAX_EXPECTED_PHYSICAL_SIZES {
+            self.entries.remove(0);
+        }
+        self.entries.push((width, height));
+    }
+
+    pub fn consume_matching(&mut self, phys_width: u32, phys_height: u32) -> bool {
+        if let Some(pos) = self
+            .entries
+            .iter()
+            .position(|&(ew, eh)| phys_width.abs_diff(ew) <= 1 && phys_height.abs_diff(eh) <= 1)
+        {
+            self.entries.remove(pos);
+            return true;
+        }
+        false
+    }
+
+    pub fn clear(&mut self) {
+        self.entries.clear();
     }
 }
 
@@ -583,6 +624,20 @@ pub fn plan_window_bounds_for_scale(
     let (px, py, _) = space.logical_to_physical(logical_pos.0, logical_pos.1);
     let (width, height) = physical_size_for_scale(logical_size, window_scale);
     PhysicalBounds { x: px, y: py, width, height }
+}
+
+pub fn plan_window_move_preserving_size(
+    space: &DisplaySpace,
+    current_phys: PhysicalBounds,
+    next_pos: (f64, f64),
+) -> PhysicalBounds {
+    let (px, py, _) = space.logical_to_physical(next_pos.0, next_pos.1);
+    PhysicalBounds {
+        x: px,
+        y: py,
+        width: current_phys.width.max(1),
+        height: current_phys.height.max(1),
+    }
 }
 
 pub fn plan_window_bounds_update(
@@ -624,4 +679,27 @@ pub fn resolve_resized_logical_size(
         return None;
     }
     Some(logical_size_from_physical(phys_width, phys_height, window_scale))
+}
+
+pub fn classify_window_resize(
+    expected: &mut ExpectedPhysicalSizes,
+    resizable: bool,
+    stored_logical_size: (f64, f64),
+    phys_width: u32,
+    phys_height: u32,
+    window_scale: f64,
+) -> Option<(f64, f64)> {
+    let matched_expected = expected.consume_matching(phys_width, phys_height);
+    let resolved = resolve_resized_logical_size(
+        resizable,
+        matched_expected,
+        stored_logical_size,
+        phys_width,
+        phys_height,
+        window_scale,
+    );
+    if resolved.is_some() {
+        expected.clear();
+    }
+    resolved
 }

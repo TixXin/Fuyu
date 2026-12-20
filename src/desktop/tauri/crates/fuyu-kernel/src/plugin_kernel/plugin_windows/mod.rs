@@ -14,8 +14,9 @@ pub mod hit_test;
 pub mod types;
 
 pub use coords::{
-    logical_size_from_physical, physical_size_for_scale, plan_window_bounds_for_scale,
-    plan_window_bounds_update, resolve_resized_logical_size, DisplaySpace, MappedDisplay,
+    classify_window_resize, logical_size_from_physical, physical_size_for_scale,
+    plan_window_bounds_for_scale, plan_window_bounds_update, plan_window_move_preserving_size,
+    resolve_resized_logical_size, DisplaySpace, ExpectedPhysicalSizes, MappedDisplay,
     PhysicalBounds, PhysicalMonitor,
 };
 pub use hit_test::{DisplayWorkArea, InteractiveRect};
@@ -199,6 +200,18 @@ impl WindowManager {
             focusable,
         };
 
+        let prev_reused_size = if reusing && driver.exists(&label) {
+            let mut entries = self.lock();
+            entries.get_mut(&pair).map(|entry| {
+                let prev = (entry.info.width, entry.info.height);
+                entry.info.width = width;
+                entry.info.height = height;
+                prev
+            })
+        } else {
+            None
+        };
+
         let applied = if reusing && driver.exists(&label) {
             let patch = WindowPatch::from_create(&create_spec);
             driver.update(&label, &patch).and_then(|()| {
@@ -219,6 +232,11 @@ impl WindowManager {
         if let Err(error) = applied {
             if !reusing {
                 self.lock().remove(&pair);
+            } else if let Some((prev_w, prev_h)) = prev_reused_size {
+                let _ = self.mutate(&pair, |info| {
+                    info.width = prev_w;
+                    info.height = prev_h;
+                });
             }
             return Err(ServeError::new("failed", error));
         }
@@ -450,7 +468,22 @@ impl WindowManager {
             effective_size,
             effective_interactive_rects: effective_rects,
         };
-        driver.update(&current.label, &patch).map_err(|error| ServeError::new("failed", error))?;
+        let prev_size = (current.width, current.height);
+        if let Some((w, h)) = size {
+            let _ = self.mutate(pair, |info| {
+                info.width = w;
+                info.height = h;
+            });
+        }
+        if let Err(error) = driver.update(&current.label, &patch) {
+            if size.is_some() {
+                let _ = self.mutate(pair, |info| {
+                    info.width = prev_size.0;
+                    info.height = prev_size.1;
+                });
+            }
+            return Err(ServeError::new("failed", error));
+        }
         let info = self.mutate(pair, |info| {
             if let Some(title) = req.title {
                 info.title = title;

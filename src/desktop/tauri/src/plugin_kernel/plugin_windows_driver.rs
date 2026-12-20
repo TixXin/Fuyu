@@ -692,28 +692,43 @@ fn attach_events(window: &WebviewWindow, plugin_id: String, window_id: String, l
                     "y": y,
                 }))
             }
-            WindowEvent::ScaleFactorChanged { .. } => {
+            WindowEvent::ScaleFactorChanged { new_inner_size, .. } => {
                 #[cfg(windows)]
-                bounds::note_dpi_change(&label);
+                bounds::note_dpi_change(&label, new_inner_size.width, new_inner_size.height);
+                #[cfg(not(windows))]
+                let _ = new_inner_size;
                 None
             }
             WindowEvent::Resized(size) => {
                 let factor = scale();
                 #[cfg(windows)]
-                let resized = manager().info_by_label(&label).and_then(|info| {
-                    bounds::resolve_window_resize(
-                        &label,
-                        info.resizable,
-                        (info.width, info.height),
-                        size.width,
-                        size.height,
-                        factor,
-                    )
-                });
+                let event_size = if size.width == 0 || size.height == 0 {
+                    None
+                } else {
+                    manager().info_by_label(&label).map(|info| {
+                        let stored = (info.width, info.height);
+                        if let Some((width, height)) = bounds::resolve_window_resize(
+                            &label,
+                            info.resizable,
+                            stored,
+                            size.width,
+                            size.height,
+                            factor,
+                        ) {
+                            manager().on_resized(&plugin_id, &window_id, &label, width, height);
+                            (width, height)
+                        } else {
+                            stored
+                        }
+                    })
+                };
                 #[cfg(not(windows))]
-                let resized = Some((f64::from(size.width) / factor, f64::from(size.height) / factor));
-                resized.map(|(width, height)| {
+                let event_size = {
+                    let (width, height) = (f64::from(size.width) / factor, f64::from(size.height) / factor);
                     manager().on_resized(&plugin_id, &window_id, &label, width, height);
+                    Some((width, height))
+                };
+                event_size.map(|(width, height)| {
                     json!({
                         "pluginId": plugin_id,
                         "windowId": window_id,

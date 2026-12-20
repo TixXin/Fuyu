@@ -5,8 +5,9 @@ use std::{
 
 use super::{
     coords::{
-        logical_size_from_physical, physical_size_for_scale, plan_window_bounds_for_scale,
-        plan_window_bounds_update, resolve_resized_logical_size, DisplaySpace, PhysicalBounds,
+        classify_window_resize, logical_size_from_physical, physical_size_for_scale,
+        plan_window_bounds_for_scale, plan_window_bounds_update, plan_window_move_preserving_size,
+        resolve_resized_logical_size, DisplaySpace, ExpectedPhysicalSizes, PhysicalBounds,
         PhysicalMonitor,
     },
     hit_test::{resolve_window_position, DisplayWorkArea, InteractiveRect, MAX_INTERACTIVE_RECTS},
@@ -1152,5 +1153,250 @@ fn single_and_uniform_scale_displays_match_legacy_pixel_for_pixel() {
                 assert!((out_scale - scale).abs() < 1e-9, "{name}");
             }
         }
+    }
+}
+
+#[test]
+fn update_commits_new_logical_size_before_driver_update_and_rolls_back_on_error() {
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    };
+
+    struct InspectUpdateDriver {
+        manager: Arc<WindowManager>,
+        seen_size_during_update: Mutex<Option<(f64, f64)>>,
+        fail_update: AtomicBool,
+    }
+
+    impl WindowDriver for InspectUpdateDriver {
+        fn exists(&self, _label: &str) -> bool {
+            true
+        }
+        fn create(&self, _spec: &CreateWindow) -> Result<(), String> {
+            Ok(())
+        }
+        fn update(&self, label: &str, _patch: &WindowPatch) -> Result<(), String> {
+            if let Some(info) = self.manager.info_by_label(label) {
+                *self.seen_size_during_update.lock().unwrap_or_else(PoisonError::into_inner) =
+                    Some((info.width, info.height));
+            }
+            if self.fail_update.load(Ordering::SeqCst) {
+                Err("update failed".to_owned())
+            } else {
+                Ok(())
+            }
+        }
+        fn show(&self, _label: &str, _focusable: bool) -> Result<(), String> {
+            Ok(())
+        }
+        fn hide(&self, _label: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn focus(&self, _label: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn close(&self, _label: &str) {}
+    }
+
+    let manager = Arc::new(WindowManager::new());
+    let driver = InspectUpdateDriver {
+        manager: Arc::clone(&manager),
+        seen_size_during_update: Mutex::new(None),
+        fail_update: AtomicBool::new(false),
+    };
+    let mut s = spec("@alice/resize", "w1", "overlay");
+    s.width = 400.0;
+    s.height = 240.0;
+    s.resizable = Some(true);
+    let opened = manager.open(&driver, s).unwrap();
+
+    let (updated, _) = manager
+        .control(
+            &driver,
+            ControlRequest {
+                plugin_id: "@alice/resize".into(),
+                window_id: Some("w1".into()),
+                action: "update".into(),
+                x: Some(1800.0),
+                y: Some(100.0),
+                width: Some(500.0),
+                height: Some(300.0),
+                ..ControlRequest::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        *driver.seen_size_during_update.lock().unwrap_or_else(PoisonError::into_inner),
+        Some((500.0, 300.0))
+    );
+    let updated = updated.unwrap();
+    assert_eq!((updated.width, updated.height), (500.0, 300.0));
+
+    driver.fail_update.store(true, Ordering::SeqCst);
+    let err = manager
+        .control(
+            &driver,
+            ControlRequest {
+                plugin_id: "@alice/resize".into(),
+                window_id: Some("w1".into()),
+                action: "update".into(),
+                width: Some(640.0),
+                height: Some(360.0),
+                ..ControlRequest::default()
+            },
+        )
+        .unwrap_err();
+    assert_eq!(err.code, "failed");
+    let rolled_back = manager.info_by_label(&opened.label).unwrap();
+    assert_eq!((rolled_back.width, rolled_back.height), (500.0, 300.0));
+}
+
+#[test]
+fn resizable_window_move_and_resize_across_150_to_100_seam_keeps_target_size_when_events_are_buffered() {
+    let monitors = vec![
+        phys_mon("p150", true, (0, 0, 2560, 1600), (0, 0, 2560, 1540), 1.5),
+        phys_mon("r100", false, (2560, 0, 1920, 1080), (2560, 0, 1920, 1040), 1.0),
+    ];
+    let space = DisplaySpace::from_monitors(&monitors);
+
+    let mut phys = PhysicalBounds { x: 1800, y: 150, width: 600, height: 360 };
+    let mut window_scale = 1.5;
+    let target_pos = (1800.0, 100.0);
+    let target_size = (500.0, 300.0);
+    let mut stored_logical_size = target_size;
+    let mut expected = ExpectedPhysicalSizes::default();
+    let mut buffered_resized: Vec<(u32, u32)> = Vec::new();
+    let mut buffered_sfc: Vec<(u32, u32)> = Vec::new();
+
+    let move_target = plan_window_move_preserving_size(&space, phys, target_pos);
+    assert_eq!((move_target.width, move_target.height), (600, 360));
+    let next_scale_1 = monitor_scale_for_phys_rect(&monitors, move_target);
+    if (next_scale_1 - window_scale).abs() > 1e-6 {
+        let ratio = next_scale_1 / window_scale;
+        window_scale = next_scale_1;
+        phys = PhysicalBounds {
+            x: move_target.x,
+            y: move_target.y,
+            width: (f64::from(move_target.width) * ratio).round().max(1.0) as u32,
+            height: (f64::from(move_target.height) * ratio).round().max(1.0) as u32,
+        };
+        buffered_sfc.push((phys.width, phys.height));
+        buffered_resized.push((phys.width, phys.height));
+        expected.record(phys.width, phys.height);
+    } else {
+        phys = move_target;
+    }
+
+    let target_2 = plan_window_bounds_update(
+        &space,
+        phys,
+        window_scale,
+        Some(target_pos),
+        Some(target_size),
+        stored_logical_size,
+    )
+    .unwrap();
+    assert_eq!((target_2.width, target_2.height), (500, 300));
+    expected.record(target_2.width, target_2.height);
+    if (target_2.width, target_2.height) != (phys.width, phys.height) {
+        buffered_resized.push((target_2.width, target_2.height));
+    }
+    phys = target_2;
+
+    assert!(!buffered_resized.contains(&(750, 450)));
+
+    for (ev_w, ev_h) in buffered_resized {
+        if let Some(updated) = classify_window_resize(
+            &mut expected,
+            true,
+            stored_logical_size,
+            ev_w,
+            ev_h,
+            window_scale,
+        ) {
+            stored_logical_size = updated;
+        }
+        assert!(
+            (stored_logical_size.0 - 500.0).abs() < 1e-6 && (stored_logical_size.1 - 300.0).abs() < 1e-6,
+            "buffered Resized({ev_w}, {ev_h}) corrupted logical size to {stored_logical_size:?}"
+        );
+    }
+    for (sfc_w, sfc_h) in buffered_sfc {
+        expected.record(sfc_w, sfc_h);
+    }
+
+    assert_eq!(window_scale, 1.0);
+    assert_eq!((phys.width, phys.height), (500, 300));
+
+    expected.record(500, 300);
+    let user_drag = classify_window_resize(
+        &mut expected,
+        true,
+        stored_logical_size,
+        620,
+        380,
+        window_scale,
+    );
+    assert_eq!(user_drag, Some((620.0, 380.0)));
+}
+
+#[test]
+fn non_aligned_multi_display_gap_clamps_to_selected_display_and_shared_edges_stay_continuous() {
+    let monitors = vec![
+        phys_mon("a-100", true, (0, 0, 1920, 1080), (0, 0, 1920, 1040), 1.0),
+        phys_mon("b-200", false, (1920, 0, 3840, 2160), (1920, 0, 3840, 2080), 2.0),
+        phys_mon("c-100", false, (1920, 2160, 1920, 1080), (1920, 2160, 1920, 1040), 1.0),
+        phys_mon("e-100", false, (3840, 2160, 1920, 1080), (3840, 2160, 1920, 1040), 1.0),
+    ];
+    let space = DisplaySpace::from_monitors(&monitors);
+
+    let in_any_monitor = |px: i32, py: i32| {
+        monitors.iter().any(|m| {
+            px >= m.bounds.0
+                && px < m.bounds.0 + m.bounds.2
+                && py >= m.bounds.1
+                && py < m.bounds.1 + m.bounds.3
+        })
+    };
+
+    let (gx, gy, _) = space.logical_to_physical(4000.0, 900.0);
+    assert!(
+        in_any_monitor(gx, gy),
+        "gap point (4000, 900) mapped outside all physical monitors: ({gx}, {gy})"
+    );
+    assert_eq!((gx, gy), (5759, 1800));
+
+    for step in 0..=40 {
+        let ly = 1200.0 - f64::from(step) * 10.0;
+        let (px, py, _) = space.logical_to_physical(4000.0, ly);
+        assert!(
+            in_any_monitor(px, py),
+            "drag from E into gap at y={ly} mapped outside all monitors: ({px}, {py})"
+        );
+    }
+
+    let mut prev_y: Option<f64> = None;
+    for step in 0..=40 {
+        let ly = 1240.0 - f64::from(step) * 8.0;
+        let (px, py, _) = space.logical_to_physical(2400.0, ly);
+        assert!(in_any_monitor(px, py));
+        let (_, back_y) = space.physical_to_logical(f64::from(px), f64::from(py));
+        if let Some(prev) = prev_y {
+            assert!(back_y <= prev + 1e-6 && prev - back_y <= 10.0, "C->B seam jump: {prev} -> {back_y}");
+        }
+        prev_y = Some(back_y);
+    }
+
+    let mut prev_x: Option<f64> = None;
+    for step in 0..=40 {
+        let lx = 3680.0 + f64::from(step) * 8.0;
+        let (px, py, _) = space.logical_to_physical(lx, 1500.0);
+        assert!(in_any_monitor(px, py));
+        let (back_x, _) = space.physical_to_logical(f64::from(px), f64::from(py));
+        if let Some(prev) = prev_x {
+            assert!(back_x >= prev - 1e-6 && back_x - prev <= 10.0, "C->E seam jump: {prev} -> {back_x}");
+        }
+        prev_x = Some(back_x);
     }
 }
