@@ -10,10 +10,11 @@ pub(crate) use fuyu_kernel::agent_status::control::{
 };
 use fuyu_kernel::{
     agent_status::control::{
-        interrupt_in, new_session_options_in, probe_in, send_l1_in, start_session_in,
-        validate_identity, validate_send_inputs, ControlDirs, StartSessionRequest,
+        interrupt_in, new_session_log_for_phone, new_session_options_in, probe_in, send_l1_in,
+        start_session_in, stop_mobile_new_sessions_for_device, validate_identity,
+        validate_send_inputs, ControlDirs, StartSessionRequest,
     },
-    plugin_kernel::mobile_new_session_grants::NewSessionLogEntry,
+    plugin_kernel::mobile_new_session_grants::PhoneNewSessionLogEntry,
 };
 
 use super::host::{dirs, switched_on, to_serve_error};
@@ -33,7 +34,7 @@ pub(crate) struct HostForgetMobileDevice {
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct HostNewSessionLog {
-    pub(super) entries: Vec<NewSessionLogEntry>,
+    pub(super) entries: Vec<PhoneNewSessionLogEntry>,
 }
 
 #[cfg(target_os = "macos")]
@@ -143,7 +144,7 @@ pub(crate) fn start_session(
     let home_dir = windows_home_dir().map_err(|error| ServeError::new("failed", error))?;
     let req = StartSessionRequest {
         device_id,
-        paired_name: paired_name.clone(),
+        paired_name,
         dir_id,
         provider,
         text,
@@ -151,23 +152,21 @@ pub(crate) fn start_session(
         effort,
         client_id,
     };
-    let result = {
-        let mut guard = mobile_new_session::store().lock().unwrap_or_else(PoisonError::into_inner);
-        start_session_in(
-            &mut guard,
-            ControlDirs {
-                home: &home_dir,
-                app: &app_dir,
-                agent: &agent_dir,
-            },
-            req,
-            unix_millis(),
-        )
-    };
+    let result = start_session_in(
+        mobile_new_session::store(),
+        ControlDirs {
+            home: &home_dir,
+            app: &app_dir,
+            agent: &agent_dir,
+        },
+        req,
+        unix_millis(),
+    );
     if result.accepted {
         if let (Some(provider), Some(session_id)) = (result.provider.as_deref(), result.session_id.as_deref()) {
             let dir_label = result.dir_label.as_deref().unwrap_or("");
-            mobile_new_session::notify_session_started(&paired_name, dir_label, provider, session_id);
+            let safe_name = result.paired_name.as_deref().unwrap_or("");
+            mobile_new_session::notify_session_started(safe_name, dir_label, provider, session_id);
         }
     }
     Ok(result)
@@ -175,6 +174,7 @@ pub(crate) fn start_session(
 
 #[host_service("agents.control.forgetMobileDevice")]
 pub(crate) fn forget_mobile_device(device_id: String) -> Result<HostForgetMobileDevice, ServeError> {
+    let _ = stop_mobile_new_sessions_for_device(&device_id);
     let (removed, grant) = {
         let mut guard = mobile_new_session::store().lock().unwrap_or_else(PoisonError::into_inner);
         let removed = guard
@@ -191,9 +191,11 @@ pub(crate) fn forget_mobile_device(device_id: String) -> Result<HostForgetMobile
 #[host_service("agents.control.newSessionLog")]
 pub(crate) fn new_session_log(device_id: String, limit: Option<u32>) -> Result<HostNewSessionLog, ServeError> {
     switched_on()?;
+    let (app_dir, _agent_dir) = dirs()?;
+    let home_dir = windows_home_dir().map_err(|error| ServeError::new("failed", error))?;
     let max = limit.unwrap_or(20).clamp(1, 50) as usize;
     let guard = mobile_new_session::store().lock().unwrap_or_else(PoisonError::into_inner);
     Ok(HostNewSessionLog {
-        entries: guard.logs_for_device(&device_id, max),
+        entries: new_session_log_for_phone(&guard, &home_dir, &app_dir, &device_id, max),
     })
 }

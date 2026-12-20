@@ -1,9 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createHello, createIdentity, DesktopGateway } from "../../../packages/mobile-client/src/index.mjs";
 import { createHandlers, TranscriptFanout } from "../../../plugins/v3/official/mobile-bridge/src/handlers.ts";
 import { DEFAULT_CONFIG } from "../../../plugins/v3/official/mobile-bridge/src/model.ts";
+import {
+  createDeviceIdentityTracker,
+  forgetNewSessionDevice,
+  NEW_SESSION_READ_MAX_PER_MIN,
+  NEW_SESSION_RPC_MAX_PER_MIN,
+  NEW_SESSION_RPC_WINDOW_MS,
+  newSessionHandlers,
+} from "../../../plugins/v3/official/mobile-bridge/src/newSession.ts";
 import { unpairHandlers } from "../../../plugins/v3/official/mobile-bridge/src/unpairHandler.ts";
-import { forgetNewSessionDevice } from "../../../plugins/v3/official/mobile-bridge/src/newSession.ts";
 
 function fakeContext(deviceId = "dev-1", devices = [{ id: "dev-1", name: "Renamed", pairedName: "Original iPhone" }]) {
   return {
@@ -65,7 +73,7 @@ function makeHandlers(controlOverrides = {}, approvalsOverrides = {}) {
     appearance: { get: async () => ({}), on: () => () => undefined },
   };
   const handlers = createHandlers(services, new TranscriptFanout(services), () => DEFAULT_CONFIG, () => "My Mac");
-  return { handlers, calls, control };
+  return { handlers, calls, control, services };
 }
 
 test("agents.newSession rejects extra fields like path/cwd, missing clientId and invalid permissionMode", async () => {
@@ -118,9 +126,129 @@ test("agents.newSession uses pairedName from device book and gracefully handles 
   assert.equal(oldStart.errorCode, "DESKTOP_TOO_OLD");
 });
 
-test("unpair and forgetNewSessionDevice notify control.forgetDevice", async () => {
+test("agents.newSessionLog strips internal fields and only returns phone-safe summary", async () => {
+  const { handlers } = makeHandlers({
+    newSessionLog: async () => ({
+      entries: [
+        {
+          at: 1_000,
+          deviceId: "dev-1",
+          pairedName: "My iPhone",
+          dirId: "dir-1",
+          dirLabel: "repo",
+          dirPath: "~/repo",
+          provider: "claudeCode",
+          permissionMode: "default",
+          sessionId: "sess-1",
+          accepted: true,
+          pending: false,
+          textBytes: 12,
+          textSha256Prefix: "deadbeef01234567",
+          clientId: "cid-1",
+        },
+      ],
+    }),
+  });
+  const res = await handlers["agents.newSessionLog"]({ limit: 10 }, fakeContext());
+  assert.deepEqual(res, {
+    entries: [
+      {
+        at: 1_000,
+        dirLabel: "repo",
+        dirPath: "~/repo",
+        provider: "claudeCode",
+        permissionMode: "default",
+        accepted: true,
+        pending: false,
+      },
+    ],
+  });
+});
+
+test("bridge rate limits agents.newSession and read methods deterministically per device", async () => {
+  let clock = 100_000;
+  const { calls, services } = makeHandlers();
+  const handlers = newSessionHandlers(services, { now: () => clock });
+  const badPayload = { dirId: "dir-1", provider: "claudeCode", text: "   ", clientId: "cid-bad" };
+
+  for (let i = 0; i < NEW_SESSION_RPC_MAX_PER_MIN; i += 1) {
+    clock += 100;
+    await assert.rejects(() => handlers["agents.newSession"](badPayload, fakeContext("dev-spam")), { code: "BAD_PARAMS" });
+  }
+  const throttled = await handlers["agents.newSession"](
+    { dirId: "dir-1", provider: "claudeCode", text: "hello", clientId: "cid-over" },
+    fakeContext("dev-spam"),
+  );
+  assert.equal(throttled.accepted, false);
+  assert.equal(throttled.errorCode, "RATE_LIMITED");
+  assert.equal(typeof throttled.retryAfterMs, "number");
+  assert.equal(calls.length, 0);
+
+  const otherPhone = await handlers["agents.newSession"](
+    { dirId: "dir-1", provider: "claudeCode", text: "hello", clientId: "cid-other" },
+    fakeContext("dev-other"),
+  );
+  assert.equal(otherPhone.accepted, true);
+
+  clock += NEW_SESSION_RPC_WINDOW_MS + 1;
+  const recovered = await handlers["agents.newSession"](
+    { dirId: "dir-1", provider: "claudeCode", text: "hello", clientId: "cid-after" },
+    fakeContext("dev-spam"),
+  );
+  assert.equal(recovered.accepted, true);
+
+  for (let i = 0; i < NEW_SESSION_READ_MAX_PER_MIN; i += 1) {
+    const opts = await handlers["agents.newSessionOptions"]({}, fakeContext("dev-read"));
+    assert.equal(opts.allowed, true);
+  }
+  assert.deepEqual(await handlers["agents.newSessionOptions"]({}, fakeContext("dev-read")), { allowed: false });
+  assert.deepEqual(await handlers["agents.newSessionLog"]({}, fakeContext("dev-read")), { entries: [] });
+});
+
+test("unpair, forgetNewSessionDevice failure warning, and pairing-code key swap trigger forgetDevice", async () => {
   const { calls, control } = makeHandlers();
   const unpair = unpairHandlers({ forget: () => undefined }, () => undefined, (id) => forgetNewSessionDevice(control, id));
   await unpair["device.unpair"]({}, fakeContext("dev-9"));
   assert.deepEqual(calls, [{ method: "forgetDevice", params: { deviceId: "dev-9" } }]);
+
+  const warnings = [];
+  const ok = await forgetNewSessionDevice(
+    { forgetDevice: async () => { throw new Error("timeout"); } },
+    "dev-fail",
+    (msg) => warnings.push(msg),
+  );
+  assert.equal(ok, false);
+  assert.equal(warnings.length, 1);
+
+  const desktopId = await createIdentity();
+  const phoneOld = await createIdentity();
+  const phoneNew = await createIdentity();
+  let clock = 50_000;
+  const forgotten = [];
+  const initialDevices = [
+    { id: "dev-rekey", name: "Original Phone", publicKey: phoneOld.publicKey, pairedAt: 10_000, lastSeenAt: 10_000 },
+  ];
+  const tracker = createDeviceIdentityTracker(initialDevices, (id) => forgotten.push(id));
+  const gateway = new DesktopGateway({
+    identity: desktopId,
+    desktop: { id: "desk-1", name: "My Mac" },
+    devices: initialDevices,
+    now: () => clock,
+    onDevicesChanged: (list) => {
+      tracker.update(list);
+    },
+  });
+  const { token } = gateway.createPairingToken();
+  const link = { id: "lan-1", kind: "lan", shared: false, send: () => undefined, close: () => undefined };
+  const attached = gateway.attach(link);
+  const { envelope } = await createHello({
+    identity: phoneNew,
+    desktop: { id: "desk-1", publicKey: desktopId.publicKey, name: "My Mac" },
+    deviceId: "dev-rekey",
+    deviceName: "Replacement Phone",
+    pairingToken: token,
+    now: clock,
+  });
+  await attached.receive(envelope);
+  assert.deepEqual(forgotten, ["dev-rekey"]);
 });

@@ -6568,12 +6568,12 @@
       "zh-CN": {
         "group": "手机新建会话",
         "title": "允许手机在这台电脑上新建 AI 会话",
-        "description": "仅对下面勾选的手机和文件夹生效，每次新建都会写进记录并在岛上提醒。"
+        "description": "仅对下面勾选的手机和文件夹生效，每次新建都会写进记录并在岛上提醒；取消勾选或解除配对会立刻停止该手机正在运行的新建会话。"
       },
       "en": {
         "group": "Start sessions from phone",
         "title": "Allow phones to start new AI sessions on this computer",
-        "description": "Applies only to the phones and folders checked below; every launch is logged and shown on the island."
+        "description": "Applies only to the phones and folders checked below; every launch is logged and shown on the island. Unchecking or unpairing a phone stops running sessions started by it right away."
       },
       "since": "next"
     },
@@ -6582,7 +6582,7 @@
       "zh-CN": {
         "group": "手机新建会话",
         "title": "权限最多到哪一档",
-        "description": "默认只允许「每步都问」和只读计划模式；调高到「允许自动改文件」后，手机新建的会话在项目文件夹内修改、删除或移动文件时不再逐次询问。",
+        "description": "默认只允许「每步都问」和只读计划模式；调高到「允许自动改文件」后，手机新建的会话在项目文件夹内修改、删除或移动文件时不再逐次询问。注意：已在该目录或全局 Claude 设置里允许过的命令规则与钩子仍会直接生效，不会再问。",
         "options": [
           "每步都问",
           "允许自动改文件"
@@ -6591,7 +6591,7 @@
       "en": {
         "group": "Start sessions from phone",
         "title": "Highest permission level",
-        "description": "Defaults to asking every step (and read-only plan mode). Raising this to Auto-accept edits lets phone-started sessions edit, delete and move files inside the project folder without asking.",
+        "description": "Defaults to asking every step (and read-only plan mode). Raising this to Auto-accept edits lets phone-started sessions edit, delete and move files inside the project folder without asking. Note: commands already allowed in global or folder Claude settings and configured hooks still run without prompting again.",
         "options": [
           "Ask every step",
           "Auto-accept edits"

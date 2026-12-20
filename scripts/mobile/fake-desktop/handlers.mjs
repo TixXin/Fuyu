@@ -8,7 +8,7 @@ import { createFakeAttachments } from "./attachments.mjs";
 import { toolOutput } from "./live.mjs";
 import { replyCaps, replyRefusal } from "./reply.mjs";
 import { createFakePush } from "./push.mjs";
-import { fakeNewSessionOptions, handleFakeNewSession } from "./newSession.mjs";
+import { fakeNewSessionLog, fakeNewSessionOptions, handleFakeNewSession } from "./newSession.mjs";
 import { fakeSlashCommands } from "./slashCommands.mjs";
 import { createSurfaces } from "./surfaces.mjs";
 import { exhaustedQuotaSession, failureReasonSessions, failureReasonTranscript, fakeUsage } from "./usage.mjs";
@@ -155,7 +155,7 @@ export function createHandlers(state, events) {
     "agents.sessions": () => ({ sessions: sessionsOf(state), others: [] }),
     "agents.newSessionOptions": () => fakeNewSessionOptions(state),
     "agents.newSession": (params, context) => handleFakeNewSession(state, params, context, events, appendMessage),
-    "agents.newSessionLog": () => ({ entries: state.newSessionLogs }),
+    "agents.newSessionLog": () => fakeNewSessionLog(state),
     "agents.usage": () => fakeUsage(state.usageMode, Date.now()),
     "appearance.get": () => ({ jellyfishStyle: "vector" }),
     "transcript.tail": (params) => tail(state, params),

@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, BTreeSet, VecDeque},
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
 };
@@ -7,37 +7,36 @@ use std::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+#[path = "mobile_new_session_log.rs"]
+mod log;
 #[path = "mobile_new_session_paths.rs"]
 mod paths;
 
-pub use paths::{
-    claude_dir_trusted, display_path_for_phone, validate_allowed_dir_path, verify_allowed_dir_for_launch,
-    DirValidationError,
+pub use log::{
+    clip_display_name, format_new_session_reminder_title, sanitize_reminder_label, text_sha256_prefix,
+    IdempotencyRecord, NewSessionLogEntry, PhoneNewSessionLogEntry, RateLimitHit, BUSY_RETRY_AFTER_MS,
+    DENIED_LOG_COOLDOWN_MS, DENIED_WINDOW_MS, IDEMPOTENCY_WINDOW_MS, LOG_FILE_NAME, MAX_DENIED_PER_MINUTE,
+    MAX_IDEMPOTENCY_ENTRIES, MAX_LOG_ENTRIES, MAX_REJECTED_LOG_ENTRIES, MAX_RUNNING, MIN_INTERVAL_MS,
+    ONE_DAY_MS, PER_DAY, PER_TEN_MINUTES, TEN_MINUTES_MS,
 };
+pub use paths::{
+    claude_dir_trusted, display_path_for_phone, is_other_user_home_key, validate_allowed_dir_path,
+    verify_allowed_dir_for_launch, DirValidationError,
+};
+pub(crate) use paths::strip_verbatim_prefix;
+use log::MobileNewSessionLedger;
 use paths::path_compare_key;
 
 pub const GRANTS_FILE_NAME: &str = "mobile-new-session-grants.json";
-pub const LOG_FILE_NAME: &str = "mobile-new-sessions.json";
 pub const GRANTS_CHANGED_EVENT: &str = "mobile-new-session-grants-changed";
 pub const SUPPORTED_AGENTS: &[&str] = &["claudeCode"];
 pub const MAX_DIRS: usize = 20;
 pub const MAX_DEVICES: usize = 32;
-pub const MAX_LOG_ENTRIES: usize = 200;
-pub const MIN_INTERVAL_MS: i64 = 30_000;
-pub const TEN_MINUTES_MS: i64 = 10 * 60 * 1000;
-pub const PER_TEN_MINUTES: usize = 3;
-pub const ONE_DAY_MS: i64 = 24 * 60 * 60 * 1000;
-pub const PER_DAY: usize = 20;
-pub const MAX_RUNNING: usize = 2;
-pub const IDEMPOTENCY_WINDOW_MS: i64 = 24 * 60 * 60 * 1000;
-pub const BUSY_RETRY_AFTER_MS: i64 = 10_000;
 
 const GRANTS_VERSION: u32 = 1;
-const LOG_VERSION: u32 = 1;
 const MAX_ID_CHARS: usize = 64;
 const MAX_DEVICE_ID_CHARS: usize = 128;
 const MAX_LABEL_CHARS: usize = 80;
-const MAX_NAME_CHARS: usize = 64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
 #[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
@@ -103,40 +102,45 @@ pub struct SetNewSessionGrantInput {
     pub max_permission_mode: NewSessionPermissionCap,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PairedDeviceRecord {
+    pub id: String,
+    pub display_name: String,
+    pub fingerprint: String,
+    pub paired_at: i64,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-#[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
-pub struct NewSessionLogEntry {
-    #[cfg_attr(feature = "ts-rs", ts(type = "number"))]
-    pub at: i64,
-    pub device_id: String,
-    pub paired_name: String,
-    pub dir_id: String,
-    pub dir_label: String,
-    pub dir_path: String,
-    pub provider: String,
-    pub permission_mode: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "ts-rs", ts(optional))]
-    pub session_id: Option<String>,
-    pub accepted: bool,
-    pub pending: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "ts-rs", ts(optional))]
-    pub error_code: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "ts-rs", ts(optional, type = "number"))]
-    pub retry_after_ms: Option<i64>,
-    #[cfg_attr(feature = "ts-rs", ts(type = "number"))]
-    pub text_bytes: usize,
-    pub text_sha256_prefix: String,
-    pub client_id: String,
+pub struct DeviceIdentityBinding {
+    pub fingerprint: String,
+    pub paired_at: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RateLimitHit {
-    pub code: &'static str,
-    pub retry_after_ms: i64,
+pub enum PairedBookError {
+    Corrupt,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredBridgeBook {
+    #[serde(default)]
+    devices: Vec<StoredBridgeDevice>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredBridgeDevice {
+    id: String,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    paired_name: Option<String>,
+    #[serde(default)]
+    public_key: String,
+    #[serde(default)]
+    paired_at: i64,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -148,6 +152,8 @@ struct StoredGrantsFile {
     #[serde(default)]
     allowed_devices: Vec<String>,
     #[serde(default)]
+    device_bindings: BTreeMap<String, DeviceIdentityBinding>,
+    #[serde(default)]
     dirs: Vec<AllowedNewSessionDir>,
     #[serde(default)]
     agents: Vec<String>,
@@ -157,38 +163,54 @@ struct StoredGrantsFile {
     updated_at: i64,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct StoredLogsFile {
-    version: u32,
-    #[serde(default)]
-    entries: Vec<NewSessionLogEntry>,
+#[derive(Debug, Clone)]
+struct InFlightLaunch {
+    device_id: String,
+    client_id: String,
 }
 
 pub struct MobileNewSessionStore {
-    grants_path: PathBuf,
-    logs_path: PathBuf,
+    grants_path: Option<PathBuf>,
     grant: NewSessionGrant,
-    logs: VecDeque<NewSessionLogEntry>,
-    launch_times: BTreeMap<String, VecDeque<i64>>,
+    device_bindings: BTreeMap<String, DeviceIdentityBinding>,
+    ledger: MobileNewSessionLedger,
+    in_flight: BTreeMap<u64, InFlightLaunch>,
+    next_in_flight_id: u64,
 }
 
 impl MobileNewSessionStore {
-    pub fn load(grants_path: PathBuf, logs_path: PathBuf) -> Self {
-        let grant = read_grants_file(&grants_path);
-        let logs = read_logs_file(&logs_path);
-        let mut launch_times: BTreeMap<String, VecDeque<i64>> = BTreeMap::new();
-        for entry in logs.iter().rev() {
-            if entry.accepted || entry.error_code.as_deref() == Some("SPAWN_FAILED") {
-                launch_times.entry(entry.device_id.clone()).or_default().push_back(entry.at);
-            }
-        }
+    pub fn disabled_in_memory() -> Self {
         Self {
-            grants_path,
-            logs_path,
+            grants_path: None,
+            grant: NewSessionGrant::default(),
+            device_bindings: BTreeMap::new(),
+            ledger: MobileNewSessionLedger::disabled(),
+            in_flight: BTreeMap::new(),
+            next_in_flight_id: 1,
+        }
+    }
+
+    pub fn load(grants_path: PathBuf, logs_path: PathBuf) -> Self {
+        Self::load_at(grants_path, logs_path, 0)
+    }
+
+    pub fn load_at(grants_path: PathBuf, logs_path: PathBuf, now_ms: i64) -> Self {
+        let (grant, device_bindings) = read_grants_file(&grants_path);
+        let ledger = MobileNewSessionLedger::load(logs_path, now_ms);
+        Self {
+            grants_path: Some(grants_path),
             grant,
-            logs,
-            launch_times,
+            device_bindings,
+            ledger,
+            in_flight: BTreeMap::new(),
+            next_in_flight_id: 1,
+        }
+    }
+
+    pub fn load_optional(paths: Option<(PathBuf, PathBuf)>, now_ms: i64) -> Self {
+        match paths {
+            Some((grants_path, logs_path)) => Self::load_at(grants_path, logs_path, now_ms),
+            None => Self::disabled_in_memory(),
         }
     }
 
@@ -196,49 +218,162 @@ impl MobileNewSessionStore {
         &self.grant
     }
 
-    pub fn logs(&self) -> Vec<NewSessionLogEntry> {
-        self.logs.iter().cloned().collect()
+    pub fn device_binding(&self, device_id: &str) -> Option<&DeviceIdentityBinding> {
+        self.device_bindings.get(device_id.trim())
     }
 
-    pub fn logs_for_device(&self, device_id: &str, limit: usize) -> Vec<NewSessionLogEntry> {
-        let trimmed = device_id.trim();
-        if trimmed.is_empty() {
+    pub fn logs(&self) -> Vec<NewSessionLogEntry> {
+        self.ledger.combined_logs(MAX_LOG_ENTRIES)
+    }
+
+    pub fn accepted_logs(&self) -> Vec<NewSessionLogEntry> {
+        self.ledger.accepted_logs()
+    }
+
+    pub fn rejected_logs(&self) -> Vec<NewSessionLogEntry> {
+        self.ledger.rejected_logs()
+    }
+
+    pub fn phone_logs_for_device(
+        &self,
+        device_id: &str,
+        home_dir: &Path,
+        paired_book: Option<&[PairedDeviceRecord]>,
+        limit: usize,
+    ) -> Vec<PhoneNewSessionLogEntry> {
+        if !self.grant.enabled || self.is_device_authorized(device_id, paired_book).is_none() {
             return Vec::new();
         }
-        self.logs
-            .iter()
-            .filter(|entry| entry.device_id == trimmed)
-            .take(limit)
-            .cloned()
-            .collect()
+        self.ledger.phone_logs_for_device(device_id, home_dir, limit)
     }
 
-    pub fn is_device_allowed(&self, device_id: &str) -> bool {
+    pub fn has_device_grant(&self, device_id: &str) -> bool {
         let trimmed = device_id.trim();
-        !trimmed.is_empty() && self.grant.allowed_devices.iter().any(|item| item == trimmed)
+        !trimmed.is_empty()
+            && self.grant.allowed_devices.iter().any(|item| item == trimmed)
+            && self.device_bindings.contains_key(trimmed)
+    }
+
+    pub fn is_device_authorized<'a>(
+        &self,
+        device_id: &str,
+        paired_book: Option<&'a [PairedDeviceRecord]>,
+    ) -> Option<&'a PairedDeviceRecord> {
+        let trimmed = device_id.trim();
+        if trimmed.is_empty() || !self.grant.allowed_devices.iter().any(|item| item == trimmed) {
+            return None;
+        }
+        let binding = self.device_bindings.get(trimmed)?;
+        if binding.fingerprint.is_empty() || binding.paired_at <= 0 {
+            return None;
+        }
+        let devices = paired_book?;
+        devices.iter().find(|record| {
+            record.id == trimmed
+                && !record.fingerprint.is_empty()
+                && record.paired_at > 0
+                && record.fingerprint == binding.fingerprint
+                && record.paired_at == binding.paired_at
+        })
     }
 
     pub fn find_dir(&self, dir_id: &str) -> Option<&AllowedNewSessionDir> {
         self.grant.dirs.iter().find(|dir| dir.id == dir_id)
     }
 
-    pub fn apply_update(
+    pub fn prune_unpaired_devices(
         &mut self,
+        paired_book: &[PairedDeviceRecord],
+        now_ms: i64,
+    ) -> Result<Vec<String>, String> {
+        let mut removed = Vec::new();
+        let mut next_allowed = Vec::new();
+        let mut next_bindings = BTreeMap::new();
+        for id in &self.grant.allowed_devices {
+            if self.is_device_authorized(id, Some(paired_book)).is_some() {
+                if let Some(binding) = self.device_bindings.get(id) {
+                    next_allowed.push(id.clone());
+                    next_bindings.insert(id.clone(), binding.clone());
+                    continue;
+                }
+            }
+            removed.push(id.clone());
+        }
+        let bindings_changed = next_bindings != self.device_bindings;
+        if removed.is_empty() && !bindings_changed {
+            return Ok(Vec::new());
+        }
+        self.grant.allowed_devices = next_allowed;
+        self.device_bindings = next_bindings;
+        self.grant.updated_at = now_ms;
+        if let Some(path) = self.grants_path.as_deref() {
+            save_grants_file(path, &self.grant, &self.device_bindings)?;
+        }
+        Ok(removed)
+    }
+
+    pub fn apply_authorized_update(
+        &mut self,
+        window_label: &str,
         input: SetNewSessionGrantInput,
+        paired_book: &[PairedDeviceRecord],
         home_dir: &Path,
         app_dir: &Path,
         now_ms: i64,
-    ) -> Result<NewSessionGrant, String> {
+    ) -> Result<(NewSessionGrant, Vec<String>), String> {
+        let escalating = is_grant_escalation(&self.grant, &input);
+        authorize_grant_window(window_label, escalating)?;
+        self.apply_update_with_paired(input, paired_book, home_dir, app_dir, now_ms)
+    }
+
+    pub fn apply_update_with_paired(
+        &mut self,
+        input: SetNewSessionGrantInput,
+        paired_book: &[PairedDeviceRecord],
+        home_dir: &Path,
+        app_dir: &Path,
+        now_ms: i64,
+    ) -> Result<(NewSessionGrant, Vec<String>), String> {
+        let Some(grants_path) = self.grants_path.clone() else {
+            return Err("Fuyu data directory is unavailable.".to_owned());
+        };
         if input.dirs.len() > MAX_DIRS {
             return Err(format!("At most {MAX_DIRS} folders may be allowed."));
         }
+        let previous_devices: BTreeSet<String> = self.grant.allowed_devices.iter().cloned().collect();
+        let paired_by_id: BTreeMap<&str, &PairedDeviceRecord> = paired_book
+            .iter()
+            .filter(|record| !record.fingerprint.is_empty() && record.paired_at > 0)
+            .map(|record| (record.id.as_str(), record))
+            .collect();
+
         let mut allowed_devices = Vec::new();
+        let mut device_bindings = BTreeMap::new();
         let mut seen_devices = BTreeSet::new();
         for raw in input.allowed_devices {
             let cleaned = clean_device_id(&raw).ok_or_else(|| "Invalid device id.".to_owned())?;
-            if seen_devices.insert(cleaned.clone()) && allowed_devices.len() < MAX_DEVICES {
-                allowed_devices.push(cleaned);
+            if !seen_devices.insert(cleaned.clone()) || allowed_devices.len() >= MAX_DEVICES {
+                continue;
             }
+            let Some(paired) = paired_by_id.get(cleaned.as_str()) else {
+                if previous_devices.contains(&cleaned) {
+                    continue;
+                }
+                return Err("Selected phone is not currently paired.".to_owned());
+            };
+            if let Some(existing) = self.device_bindings.get(&cleaned) {
+                if existing.fingerprint != paired.fingerprint || existing.paired_at != paired.paired_at {
+                    continue;
+                }
+            }
+            allowed_devices.push(cleaned.clone());
+            device_bindings.insert(
+                cleaned,
+                DeviceIdentityBinding {
+                    fingerprint: paired.fingerprint.clone(),
+                    paired_at: paired.paired_at,
+                },
+            );
         }
 
         let mut agents = Vec::new();
@@ -299,123 +434,153 @@ impl MobileNewSessionStore {
             max_permission_mode: input.max_permission_mode,
             updated_at: now_ms,
         };
-        save_grants_file(&self.grants_path, &next)?;
+        save_grants_file(&grants_path, &next, &device_bindings)?;
+        let next_set: BTreeSet<&str> = next.allowed_devices.iter().map(String::as_str).collect();
+        let removed_devices: Vec<String> = previous_devices
+            .into_iter()
+            .filter(|id| !next_set.contains(id.as_str()))
+            .collect();
         self.grant = next.clone();
-        Ok(next)
+        self.device_bindings = device_bindings;
+        Ok((next, removed_devices))
     }
 
     pub fn forget_device(&mut self, device_id: &str, now_ms: i64) -> Result<bool, String> {
         let trimmed = device_id.trim();
         let before = self.grant.allowed_devices.len();
         self.grant.allowed_devices.retain(|item| item != trimmed);
-        if self.grant.allowed_devices.len() == before {
+        let removed_binding = self.device_bindings.remove(trimmed).is_some();
+        if self.grant.allowed_devices.len() == before && !removed_binding {
             return Ok(false);
         }
         self.grant.updated_at = now_ms;
-        save_grants_file(&self.grants_path, &self.grant)?;
+        let Some(path) = self.grants_path.as_deref() else {
+            return Err("Fuyu data directory is unavailable.".to_owned());
+        };
+        save_grants_file(path, &self.grant, &self.device_bindings)?;
         Ok(true)
     }
 
     pub fn clear_logs(&mut self) -> Result<(), String> {
-        self.logs.clear();
-        save_logs_file(&self.logs_path, &self.logs)
+        self.ledger.clear_display_logs()
     }
 
-    pub fn find_idempotent(&self, device_id: &str, client_id: &str, now_ms: i64) -> Option<&NewSessionLogEntry> {
-        let cutoff = now_ms.saturating_sub(IDEMPOTENCY_WINDOW_MS);
-        self.logs.iter().find(|entry| {
-            entry.at >= cutoff
-                && entry.accepted
-                && entry.device_id == device_id
-                && entry.client_id == client_id
-                && entry.session_id.is_some()
-        })
+    pub fn find_idempotent(&self, device_id: &str, client_id: &str, now_ms: i64) -> Option<&IdempotencyRecord> {
+        self.ledger.find_idempotent(device_id, client_id, now_ms)
     }
 
-    pub fn check_rate_limit(&mut self, device_id: &str, running_count: usize, now_ms: i64) -> Result<(), RateLimitHit> {
-        if running_count >= MAX_RUNNING {
-            return Err(RateLimitHit {
-                code: "TOO_MANY_RUNNING",
-                retry_after_ms: BUSY_RETRY_AFTER_MS,
-            });
-        }
-        let day_cutoff = now_ms.saturating_sub(ONE_DAY_MS);
-        self.launch_times.retain(|_, times| {
-            while times.front().is_some_and(|at| *at < day_cutoff) {
-                times.pop_front();
-            }
-            !times.is_empty()
-        });
-        let Some(times) = self.launch_times.get(device_id) else {
-            return Ok(());
-        };
-        if let Some(&last) = times.back() {
-            let elapsed = now_ms.saturating_sub(last);
-            if elapsed < MIN_INTERVAL_MS {
-                return Err(RateLimitHit {
-                    code: "RATE_LIMITED",
-                    retry_after_ms: (MIN_INTERVAL_MS - elapsed).max(1),
-                });
-            }
-        }
-        let ten_cutoff = now_ms.saturating_sub(TEN_MINUTES_MS);
-        let mut ten_count = 0usize;
-        let mut oldest_ten: Option<i64> = None;
-        for &at in times {
-            if at >= ten_cutoff {
-                if oldest_ten.is_none() {
-                    oldest_ten = Some(at);
-                }
-                ten_count += 1;
-            }
-        }
-        if ten_count >= PER_TEN_MINUTES {
-            let retry = oldest_ten
-                .map(|at| at.saturating_add(TEN_MINUTES_MS).saturating_sub(now_ms))
-                .unwrap_or(MIN_INTERVAL_MS)
-                .max(1);
-            return Err(RateLimitHit {
-                code: "RATE_LIMITED",
-                retry_after_ms: retry,
-            });
-        }
-        if times.len() >= PER_DAY {
-            let retry = times
-                .front()
-                .map(|at| at.saturating_add(ONE_DAY_MS).saturating_sub(now_ms))
-                .unwrap_or(MIN_INTERVAL_MS)
-                .max(1);
-            return Err(RateLimitHit {
-                code: "RATE_LIMITED",
-                retry_after_ms: retry,
-            });
-        }
-        Ok(())
+    pub fn check_denied_rate_limit(&mut self, device_id: &str, now_ms: i64) -> Result<(), RateLimitHit> {
+        self.ledger.check_denied_rate_limit(device_id, now_ms)
     }
 
-    pub fn record_attempt(&mut self, entry: NewSessionLogEntry, counts_as_launch: bool) {
-        if counts_as_launch {
-            self.launch_times
-                .entry(entry.device_id.clone())
-                .or_default()
-                .push_back(entry.at);
-        }
-        self.logs.push_front(entry);
-        while self.logs.len() > MAX_LOG_ENTRIES {
-            self.logs.pop_back();
-        }
-        let _ = save_logs_file(&self.logs_path, &self.logs);
+    pub fn check_rate_limit(
+        &mut self,
+        device_id: &str,
+        running_count: usize,
+        now_ms: i64,
+    ) -> Result<(), RateLimitHit> {
+        self.ledger
+            .check_launch_rate_limit(device_id, running_count.saturating_add(self.in_flight.len()), now_ms)
+    }
+
+    pub fn in_flight_count(&self) -> usize {
+        self.in_flight.len()
+    }
+
+    pub fn has_in_flight_client(&self, device_id: &str, client_id: &str) -> bool {
+        self.in_flight
+            .values()
+            .any(|item| item.device_id == device_id && item.client_id == client_id)
+    }
+
+    pub fn reserve_launch(&mut self, device_id: &str, client_id: &str, now_ms: i64) -> u64 {
+        let token = self.next_in_flight_id;
+        self.next_in_flight_id = self.next_in_flight_id.saturating_add(1);
+        self.in_flight.insert(
+            token,
+            InFlightLaunch {
+                device_id: device_id.to_owned(),
+                client_id: client_id.to_owned(),
+            },
+        );
+        self.ledger.reserve_launch_time(device_id, now_ms);
+        token
+    }
+
+    pub fn release_in_flight(&mut self, token: u64) {
+        self.in_flight.remove(&token);
+    }
+
+    pub fn record_accepted(&mut self, entry: NewSessionLogEntry, already_reserved: bool) {
+        self.ledger.record_accepted(entry, already_reserved);
+    }
+
+    pub fn record_denied(
+        &mut self,
+        entry: NewSessionLogEntry,
+        unauthorized: bool,
+        counts_as_launch: bool,
+        already_reserved: bool,
+    ) -> bool {
+        self.ledger
+            .record_denied(entry, unauthorized, counts_as_launch, already_reserved)
     }
 }
 
-pub fn text_sha256_prefix(text: &str) -> String {
-    let digest = Sha256::digest(text.as_bytes());
-    let mut hex = String::with_capacity(16);
-    for byte in &digest[..8] {
+pub fn public_key_fingerprint(public_key: &str) -> String {
+    let trimmed = public_key.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let digest = Sha256::digest(trimmed.as_bytes());
+    let mut hex = String::with_capacity(64);
+    for byte in digest {
         use std::fmt::Write;
         let _ = write!(&mut hex, "{byte:02x}");
     }
     hex
+}
+
+pub fn paired_device_book_path(app_dir: &Path) -> PathBuf {
+    app_dir
+        .join("plugins-v3")
+        .join("data")
+        .join("@fuyu")
+        .join("mobile-bridge")
+        .join("devices.json")
+}
+
+pub fn read_paired_device_book(app_dir: &Path) -> Result<Vec<PairedDeviceRecord>, PairedBookError> {
+    let book_path = paired_device_book_path(app_dir);
+    let raw = match fs::read_to_string(&book_path) {
+        Ok(raw) => raw,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(_) => return Err(PairedBookError::Corrupt),
+    };
+    let book = serde_json::from_str::<StoredBridgeBook>(&raw).map_err(|_| PairedBookError::Corrupt)?;
+    let mut out = Vec::new();
+    for device in book.devices {
+        let Some(id) = clean_device_id(&device.id) else {
+            continue;
+        };
+        let fingerprint = public_key_fingerprint(&device.public_key);
+        if fingerprint.is_empty() || device.paired_at <= 0 {
+            continue;
+        }
+        let raw_name = device
+            .paired_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .unwrap_or(device.name.trim());
+        out.push(PairedDeviceRecord {
+            id,
+            display_name: clip_display_name(raw_name),
+            fingerprint,
+            paired_at: device.paired_at,
+        });
+    }
+    Ok(out)
 }
 
 pub fn generate_random_dir_id() -> Result<String, String> {
@@ -493,20 +658,6 @@ pub fn clean_device_id(raw: &str) -> Option<String> {
     Some(trimmed.to_owned())
 }
 
-pub fn clip_display_name(raw: &str) -> String {
-    let cleaned: String = raw
-        .trim()
-        .chars()
-        .filter(|ch| !ch.is_control())
-        .take(MAX_NAME_CHARS)
-        .collect();
-    if cleaned.is_empty() {
-        "Phone".to_owned()
-    } else {
-        cleaned
-    }
-}
-
 fn clean_dir_label(raw: Option<&str>, path: &Path) -> String {
     let candidate = raw
         .map(str::trim)
@@ -529,21 +680,43 @@ fn valid_dir_id(id: &str) -> bool {
         && id.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_')
 }
 
-fn read_grants_file(path: &Path) -> NewSessionGrant {
+fn read_grants_file(path: &Path) -> (NewSessionGrant, BTreeMap<String, DeviceIdentityBinding>) {
     let Ok(raw) = fs::read_to_string(path) else {
-        return NewSessionGrant::default();
+        return (NewSessionGrant::default(), BTreeMap::new());
     };
     let Ok(parsed) = serde_json::from_str::<StoredGrantsFile>(&raw) else {
-        return NewSessionGrant::default();
+        return (NewSessionGrant::default(), BTreeMap::new());
     };
     if parsed.version != GRANTS_VERSION {
-        return NewSessionGrant::default();
+        return (NewSessionGrant::default(), BTreeMap::new());
     }
-    let allowed_devices = parsed
+    let allowed_devices: Vec<String> = parsed
         .allowed_devices
         .into_iter()
         .filter_map(|id| clean_device_id(&id))
         .take(MAX_DEVICES)
+        .collect();
+    let allowed_set: BTreeSet<&str> = allowed_devices.iter().map(String::as_str).collect();
+    let device_bindings: BTreeMap<String, DeviceIdentityBinding> = parsed
+        .device_bindings
+        .into_iter()
+        .filter_map(|(id, binding)| {
+            let cleaned = clean_device_id(&id)?;
+            if !allowed_set.contains(cleaned.as_str()) {
+                return None;
+            }
+            let fp = binding.fingerprint.trim().to_ascii_lowercase();
+            if fp.len() != 64 || !fp.chars().all(|c| c.is_ascii_hexdigit()) || binding.paired_at <= 0 {
+                return None;
+            }
+            Some((
+                cleaned,
+                DeviceIdentityBinding {
+                    fingerprint: fp,
+                    paired_at: binding.paired_at,
+                },
+            ))
+        })
         .collect();
     let agents = parsed
         .agents
@@ -556,17 +729,24 @@ fn read_grants_file(path: &Path) -> NewSessionGrant {
         .filter(|dir| valid_dir_id(&dir.id) && !dir.path.trim().is_empty() && !dir.path.contains('\0'))
         .take(MAX_DIRS)
         .collect();
-    NewSessionGrant {
-        enabled: parsed.enabled,
-        allowed_devices,
-        dirs,
-        agents,
-        max_permission_mode: parsed.max_permission_mode,
-        updated_at: parsed.updated_at,
-    }
+    (
+        NewSessionGrant {
+            enabled: parsed.enabled,
+            allowed_devices,
+            dirs,
+            agents,
+            max_permission_mode: parsed.max_permission_mode,
+            updated_at: parsed.updated_at,
+        },
+        device_bindings,
+    )
 }
 
-fn save_grants_file(path: &Path, grant: &NewSessionGrant) -> Result<(), String> {
+fn save_grants_file(
+    path: &Path,
+    grant: &NewSessionGrant,
+    device_bindings: &BTreeMap<String, DeviceIdentityBinding>,
+) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| format!("Could not create grants directory: {error}"))?;
     }
@@ -574,6 +754,7 @@ fn save_grants_file(path: &Path, grant: &NewSessionGrant) -> Result<(), String> 
         version: GRANTS_VERSION,
         enabled: grant.enabled,
         allowed_devices: grant.allowed_devices.clone(),
+        device_bindings: device_bindings.clone(),
         dirs: grant.dirs.clone(),
         agents: grant.agents.clone(),
         max_permission_mode: grant.max_permission_mode,
@@ -583,33 +764,6 @@ fn save_grants_file(path: &Path, grant: &NewSessionGrant) -> Result<(), String> 
         .map_err(|error| format!("Could not encode mobile new-session grants: {error}"))?;
     fuyu_base::fs_write::replace_file(path, &body)
         .map_err(|error| format!("Could not write mobile new-session grants: {error}"))
-}
-
-fn read_logs_file(path: &Path) -> VecDeque<NewSessionLogEntry> {
-    let Ok(raw) = fs::read_to_string(path) else {
-        return VecDeque::new();
-    };
-    let Ok(parsed) = serde_json::from_str::<StoredLogsFile>(&raw) else {
-        return VecDeque::new();
-    };
-    if parsed.version != LOG_VERSION {
-        return VecDeque::new();
-    }
-    parsed.entries.into_iter().take(MAX_LOG_ENTRIES).collect()
-}
-
-fn save_logs_file(path: &Path, entries: &VecDeque<NewSessionLogEntry>) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| format!("Could not create logs directory: {error}"))?;
-    }
-    let stored = StoredLogsFile {
-        version: LOG_VERSION,
-        entries: entries.iter().cloned().collect(),
-    };
-    let body = serde_json::to_vec_pretty(&stored)
-        .map_err(|error| format!("Could not encode mobile new-session log: {error}"))?;
-    fuyu_base::fs_write::replace_file(path, &body)
-        .map_err(|error| format!("Could not write mobile new-session log: {error}"))
 }
 
 #[cfg(test)]

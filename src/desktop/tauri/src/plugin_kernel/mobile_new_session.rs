@@ -1,6 +1,5 @@
 use std::{
     collections::BTreeSet,
-    fs,
     path::{Path, PathBuf},
     sync::{Mutex, OnceLock, PoisonError},
 };
@@ -10,20 +9,21 @@ use fuyu_kernel::{
         auto_hooks::provider_label,
         control::{
             find_strict_cli_binary, running_mobile_new_session_count, stop_all_mobile_new_sessions,
+            stop_mobile_new_sessions_for_device,
         },
         host as agent_host,
         notices::toast,
     },
     plugin_kernel::mobile_new_session_grants::{
-        authorize_grant_window, authorize_read_window, claude_dir_trusted, is_grant_escalation,
+        authorize_grant_window, authorize_read_window, claude_dir_trusted,
+        format_new_session_reminder_title, read_paired_device_book, sanitize_reminder_label,
         validate_allowed_dir_path, MobileNewSessionStore, NewSessionGrant, NewSessionLogEntry,
         SetNewSessionGrantInput, GRANTS_CHANGED_EVENT, GRANTS_FILE_NAME, LOG_FILE_NAME,
         SUPPORTED_AGENTS,
     },
-    locale::Locale,
     reminders::{Reminder, ReminderIcon},
 };
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
 use super::system_control_grants::unix_millis;
@@ -73,41 +73,21 @@ pub struct MobileNewSessionState {
     pub running_count: usize,
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct StoredBridgeBook {
-    #[serde(default)]
-    devices: Vec<StoredBridgeDevice>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct StoredBridgeDevice {
-    id: String,
-    name: String,
-    #[serde(default)]
-    paired_name: Option<String>,
-    #[serde(default)]
-    paired_at: i64,
-}
-
-fn data_paths(app: Option<&AppHandle>) -> (PathBuf, PathBuf) {
-    let base = app
-        .and_then(|app| crate::home_dir::fuyu_home(app.path()).ok())
-        .unwrap_or_else(std::env::temp_dir);
-    (base.join(GRANTS_FILE_NAME), base.join(LOG_FILE_NAME))
+fn data_paths(app: Option<&AppHandle>) -> Option<(PathBuf, PathBuf)> {
+    let base = app.and_then(|app| crate::home_dir::fuyu_home(app.path()).ok())?;
+    Some((base.join(GRANTS_FILE_NAME), base.join(LOG_FILE_NAME)))
 }
 
 pub(super) fn init(app: &AppHandle) {
     let _ = APP.set(app.clone());
-    let (grants_path, logs_path) = data_paths(Some(app));
-    let _ = STORE.set(Mutex::new(MobileNewSessionStore::load(grants_path, logs_path)));
+    let paths = data_paths(Some(app));
+    let _ = STORE.set(Mutex::new(MobileNewSessionStore::load_optional(paths, unix_millis())));
 }
 
 pub(crate) fn store() -> &'static Mutex<MobileNewSessionStore> {
     STORE.get_or_init(|| {
-        let (grants_path, logs_path) = data_paths(APP.get());
-        Mutex::new(MobileNewSessionStore::load(grants_path, logs_path))
+        let paths = data_paths(APP.get());
+        Mutex::new(MobileNewSessionStore::load_optional(paths, unix_millis()))
     })
 }
 
@@ -121,53 +101,19 @@ pub(crate) fn broadcast_grant(grant: &NewSessionGrant) {
 pub(crate) fn notify_session_started(paired_name: &str, dir_label: &str, provider: &str, session_id: &str) {
     let agent = provider_label(provider);
     let locale = crate::kernel::locale();
-    let title = match locale {
-        Locale::Chinese => format!("手机「{paired_name}」在 {dir_label} 里新建了 {agent} 会话"),
-        Locale::English => format!("Phone \"{paired_name}\" started a {agent} session in {dir_label}"),
-    };
+    let title = format_new_session_reminder_title(locale, paired_name, dir_label, agent);
+    let safe_dir = sanitize_reminder_label(dir_label, 32, "—");
     let reminder = Reminder {
         id: toast::reminder_id(&format!("{provider}:{session_id}")),
         source: toast::SOURCE.to_owned(),
         icon: ReminderIcon::Bell,
         title,
-        detail: Some(dir_label.to_owned()),
+        detail: Some(safe_dir),
         snoozable: false,
         completable: true,
         owner_snoozes: false,
     };
     crate::kernel::outlet::push(reminder);
-}
-
-fn read_paired_devices(app_dir: &Path) -> Vec<PairedPhoneSummary> {
-    let book_path = app_dir
-        .join("plugins-v3")
-        .join("data")
-        .join("@fuyu")
-        .join("mobile-bridge")
-        .join("devices.json");
-    let Ok(raw) = fs::read_to_string(&book_path) else {
-        return Vec::new();
-    };
-    let Ok(book) = serde_json::from_str::<StoredBridgeBook>(&raw) else {
-        return Vec::new();
-    };
-    book.devices
-        .into_iter()
-        .filter(|device| !device.id.trim().is_empty())
-        .map(|device| {
-            let label = device
-                .paired_name
-                .as_deref()
-                .map(str::trim)
-                .filter(|v| !v.is_empty())
-                .unwrap_or(device.name.trim());
-            PairedPhoneSummary {
-                id: device.id,
-                name: if label.is_empty() { "Phone".to_owned() } else { label.to_owned() },
-                paired_at: device.paired_at,
-            }
-        })
-        .collect()
 }
 
 fn read_recent_dirs(home_dir: &Path, app_dir: &Path, agent_dir: &Path) -> Vec<RecentDirCandidate> {
@@ -181,7 +127,7 @@ fn read_recent_dirs(home_dir: &Path, app_dir: &Path, agent_dir: &Path) -> Vec<Re
         let Some(raw) = session.cwd.as_deref().map(str::trim).filter(|v| !v.is_empty()) else {
             continue;
         };
-        let key = if cfg!(windows) {
+        let key = if cfg!(any(windows, target_os = "macos")) {
             raw.replace('\\', "/").to_ascii_lowercase()
         } else {
             raw.to_owned()
@@ -243,26 +189,60 @@ pub async fn get_mobile_new_session_grant(app: AppHandle, window: WebviewWindow)
     let app_dir = crate::home_dir::fuyu_home(app.path()).map_err(|error| error.to_string())?;
     let agent_dir = crate::home_dir::agent_home(app.path()).map_err(|error| error.to_string())?;
     let home_dir = windows_home_dir()?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let (grant, logs) = {
-            let guard = store().lock().unwrap_or_else(PoisonError::into_inner);
-            (guard.grant().clone(), guard.logs().into_iter().take(MAX_UI_LOGS).collect())
+    let (state, pruned_grant) = tauri::async_runtime::spawn_blocking(move || {
+        let paired_book = read_paired_device_book(&app_dir);
+        let (grant, logs, pruned_ids, pruned_grant) = {
+            let mut guard = store().lock().unwrap_or_else(PoisonError::into_inner);
+            let mut pruned_ids = Vec::new();
+            let mut pruned_grant = None;
+            if let Ok(records) = &paired_book {
+                if let Ok(removed) = guard.prune_unpaired_devices(records, unix_millis()) {
+                    if !removed.is_empty() {
+                        pruned_ids = removed;
+                        pruned_grant = Some(guard.grant().clone());
+                    }
+                }
+            }
+            (
+                guard.grant().clone(),
+                guard.logs().into_iter().take(MAX_UI_LOGS).collect(),
+                pruned_ids,
+                pruned_grant,
+            )
         };
-        let paired_devices = read_paired_devices(&app_dir);
+        for removed_id in pruned_ids {
+            let _ = stop_mobile_new_sessions_for_device(&removed_id);
+        }
+        let paired_devices: Vec<PairedPhoneSummary> = paired_book
+            .unwrap_or_default()
+            .into_iter()
+            .map(|record| PairedPhoneSummary {
+                id: record.id,
+                name: record.display_name,
+                paired_at: record.paired_at,
+            })
+            .collect();
         let recent_dirs = read_recent_dirs(&home_dir, &app_dir, &agent_dir);
         let installed_agents = read_installed_agents(&home_dir);
         let running_count = running_mobile_new_session_count();
-        MobileNewSessionState {
-            grant,
-            logs,
-            paired_devices,
-            recent_dirs,
-            installed_agents,
-            running_count,
-        }
+        (
+            MobileNewSessionState {
+                grant,
+                logs,
+                paired_devices,
+                recent_dirs,
+                installed_agents,
+                running_count,
+            },
+            pruned_grant,
+        )
     })
     .await
-    .map_err(|error| format!("Failed to read mobile new-session grants: {error}"))
+    .map_err(|error| format!("Failed to read mobile new-session grants: {error}"))?;
+    if let Some(updated) = pruned_grant {
+        broadcast_grant(&updated);
+    }
+    Ok(state)
 }
 
 #[tauri::command]
@@ -273,15 +253,18 @@ pub async fn set_mobile_new_session_grant(
     stop_running: Option<bool>,
 ) -> Result<NewSessionGrant, String> {
     let label = window.label().to_owned();
-    let current = store().lock().unwrap_or_else(PoisonError::into_inner).grant().clone();
-    let escalating = is_grant_escalation(&current, &input);
-    authorize_grant_window(&label, escalating)?;
     let app_dir = crate::home_dir::fuyu_home(app.path()).map_err(|error| error.to_string())?;
     let home_dir = windows_home_dir()?;
     let updated = tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = store().lock().unwrap_or_else(PoisonError::into_inner);
-        let next = guard.apply_update(input, &home_dir, &app_dir, unix_millis())?;
-        drop(guard);
+        let paired_book = read_paired_device_book(&app_dir)
+            .map_err(|_| "Could not read paired phone list.".to_owned())?;
+        let (next, removed_devices) = {
+            let mut guard = store().lock().unwrap_or_else(PoisonError::into_inner);
+            guard.apply_authorized_update(&label, input, &paired_book, &home_dir, &app_dir, unix_millis())?
+        };
+        for removed_id in removed_devices {
+            let _ = stop_mobile_new_sessions_for_device(&removed_id);
+        }
         if !next.enabled && stop_running == Some(true) {
             let _ = stop_all_mobile_new_sessions();
         }

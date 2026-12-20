@@ -212,7 +212,7 @@ export type HostMobileAuthorized = { allowed: boolean, };
 
 export type HostMobileGrants = { grants: Array<MobileSurfaceGrant>, };
 
-export type HostNewSessionLog = { entries: Array<NewSessionLogEntry>, };
+export type HostNewSessionLog = { entries: Array<PhoneNewSessionLogEntry>, };
 
 export type HostNotificationClosed = { closed: boolean, };
 
@@ -316,8 +316,6 @@ export type NewSessionDirOption = { id: string, label: string, path: string, };
 
 export type NewSessionLimits = { minIntervalMs: number, perTenMinutes: number, perDay: number, maxRunning: number, };
 
-export type NewSessionLogEntry = { at: number, deviceId: string, pairedName: string, dirId: string, dirLabel: string, dirPath: string, provider: string, permissionMode: string, sessionId?: string, accepted: boolean, pending: boolean, errorCode?: string, retryAfterMs?: number, textBytes: number, textSha256Prefix: string, clientId: string, };
-
 export type NewSessionOptionsResult = { allowed: boolean, dirs?: Array<NewSessionDirOption>, agents?: Array<NewSessionAgentOption>, limits?: NewSessionLimits, };
 
 export type NotificationButton = { id: string, title: string, };
@@ -331,6 +329,8 @@ export type OcrQrCode = { text: string, x: number, y: number, width: number, hei
 export type OcrQrResult = { texts: Array<string>, codes: Array<OcrQrCode>, };
 
 export type OcrRecognizeResult = { text: string, blocks: Array<OcrBlock>, };
+
+export type PhoneNewSessionLogEntry = { at: number, dirLabel: string, dirPath: string, provider: string, permissionMode: string, accepted: boolean, pending: boolean, errorCode?: string, };
 
 export type PlatformSupport = { os: string, unsupported: Array<string>, devBuild: boolean, storePackage: boolean, };
 
@@ -384,7 +384,7 @@ export type SignInStatus = { account: string, signedIn: boolean, expiresAt: numb
 
 export type SignedResponse = { status: number, contentType: string | null, body: string, };
 
-export type StartSessionResult = { accepted: boolean, provider?: string, sessionId?: string, pending?: boolean, errorCode?: string, message?: string, retryAfterMs?: number, dirLabel?: string, };
+export type StartSessionResult = { accepted: boolean, provider?: string, sessionId?: string, pending?: boolean, errorCode?: string, message?: string, retryAfterMs?: number, dirLabel?: string, pairedName?: string, };
 
 export type SystemLevels = { volume: number | null, muted: boolean, brightness: number | null, brightnessSettable: boolean, };
 

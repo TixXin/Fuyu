@@ -23,9 +23,12 @@ const FORBIDDEN_HOME_SUBDIRS: &[&str] = &[
     ".ssh",
     ".gnupg",
     ".aws",
+    ".config",
+    ".kube",
+    ".docker",
+    "Library",
+    "AppData",
 ];
-
-const FORBIDDEN_HOME_NESTED_SUBDIRS: &[(&str, &str)] = &[(".config", "opencode")];
 
 const UNIX_FORBIDDEN_PREFIXES: &[&str] = &[
     "/System",
@@ -210,32 +213,29 @@ pub(crate) fn path_compare_key(path: &Path) -> String {
     {
         normalized.pop();
     }
-    if cfg!(windows) {
+    if cfg!(any(windows, target_os = "macos")) {
         normalized.to_ascii_lowercase()
     } else {
         normalized
     }
 }
 
-fn is_network_path_raw(raw: &str) -> bool {
-    if raw.to_ascii_lowercase().starts_with(r"\\?\unc\") {
-        return true;
+pub fn is_other_user_home_key(cand_key: &str, home_key: &str) -> bool {
+    let Some((parent, _)) = home_key.rsplit_once('/') else {
+        return false;
+    };
+    let is_users_root = parent.eq_ignore_ascii_case("/users")
+        || parent.eq_ignore_ascii_case("/home")
+        || (parent.len() == 8
+            && parent.as_bytes().get(1) == Some(&b':')
+            && parent[2..].eq_ignore_ascii_case("/users"));
+    if !is_users_root {
+        return false;
     }
-    if let Some(rest) = raw.strip_prefix(r"\\?\") {
-        if rest.as_bytes().get(1) == Some(&b':') {
-            return false;
-        }
-        return true;
-    }
-    raw.starts_with(r"\\")
-        || raw.starts_with("//")
-        || raw == "/net"
-        || raw.starts_with("/net/")
-        || raw == "/Network"
-        || raw.starts_with("/Network/")
+    is_same_or_inside(cand_key, parent) && !is_same_or_inside(cand_key, home_key)
 }
 
-fn strip_verbatim_prefix(path: &Path) -> Option<PathBuf> {
+pub(crate) fn strip_verbatim_prefix(path: &Path) -> Option<PathBuf> {
     let text = path.to_string_lossy();
     if text.to_ascii_lowercase().starts_with(r"\\?\unc\") {
         return None;
@@ -246,6 +246,41 @@ fn strip_verbatim_prefix(path: &Path) -> Option<PathBuf> {
         }
     }
     Some(path.to_path_buf())
+}
+
+fn rule_key(raw: &str) -> String {
+    if cfg!(any(windows, target_os = "macos")) {
+        raw.to_ascii_lowercase()
+    } else {
+        raw.to_owned()
+    }
+}
+
+fn is_network_path_raw(raw: &str) -> bool {
+    let lower = raw.to_ascii_lowercase();
+    if lower.starts_with(r"\\?\unc\") {
+        return true;
+    }
+    if let Some(rest) = raw.strip_prefix(r"\\?\") {
+        if rest.as_bytes().get(1) == Some(&b':') {
+            return false;
+        }
+        return true;
+    }
+    if raw.starts_with(r"\\") || raw.starts_with("//") {
+        return true;
+    }
+    if cfg!(target_os = "macos") {
+        lower == "/net"
+            || lower.starts_with("/net/")
+            || lower == "/network"
+            || lower.starts_with("/network/")
+    } else {
+        raw == "/net"
+            || raw.starts_with("/net/")
+            || raw == "/Network"
+            || raw.starts_with("/Network/")
+    }
 }
 
 fn is_same_or_inside(candidate: &str, base: &str) -> bool {
@@ -288,6 +323,9 @@ fn is_forbidden_dir(candidate: &Path, home_dir: &Path, app_dir: &Path) -> bool {
     if is_same_or_inside(&home_key, &cand_key) {
         return true;
     }
+    if is_other_user_home_key(&cand_key, &home_key) {
+        return true;
+    }
 
     let app_resolved = fs::canonicalize(app_dir)
         .ok()
@@ -304,25 +342,19 @@ fn is_forbidden_dir(candidate: &Path, home_dir: &Path, app_dir: &Path) -> bool {
             return true;
         }
     }
-    for (first, second) in FORBIDDEN_HOME_NESTED_SUBDIRS {
-        let sub_key = path_compare_key(&home_resolved.join(first).join(second));
-        if is_same_or_inside(&cand_key, &sub_key) {
-            return true;
-        }
-    }
 
     if cfg!(windows) {
-        return is_windows_system_dir(&cand_key);
+        return is_windows_system_dir(&cand_key, &home_key);
     }
-    if UNIX_FORBIDDEN_EXACT.iter().any(|exact| cand_key == *exact) {
+    if UNIX_FORBIDDEN_EXACT.iter().any(|exact| cand_key == rule_key(exact)) {
         return true;
     }
     UNIX_FORBIDDEN_PREFIXES
         .iter()
-        .any(|prefix| is_same_or_inside(&cand_key, prefix))
+        .any(|prefix| is_same_or_inside(&cand_key, &rule_key(prefix)))
 }
 
-fn is_windows_system_dir(cand_key: &str) -> bool {
+fn is_windows_system_dir(cand_key: &str, home_key: &str) -> bool {
     let Some(rest) = cand_key.get(2..) else {
         return false;
     };
@@ -344,6 +376,14 @@ fn is_windows_system_dir(cand_key: &str) -> bool {
         let sys_key = path_compare_key(Path::new(&sys_root));
         if !sys_key.is_empty() && is_same_or_inside(cand_key, &sys_key) {
             return true;
+        }
+    }
+    for var in ["APPDATA", "LOCALAPPDATA"] {
+        if let Ok(val) = std::env::var(var) {
+            let key = path_compare_key(Path::new(&val));
+            if !key.is_empty() && is_same_or_inside(&key, home_key) && is_same_or_inside(cand_key, &key) {
+                return true;
+            }
         }
     }
     false

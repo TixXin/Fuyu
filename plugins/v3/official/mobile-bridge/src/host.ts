@@ -262,9 +262,9 @@ export function apply(ctx: Context) {
     const id = typeof params?.id === "string" ? params.id : "";
     if (runtime) await runtime.revoke(id);
     else {
-      void forgetNewSessionDevice(services.control, id);
       const before = book.devices.length;
       saveDevices(book.devices.filter((device) => device.id !== id));
+      await forgetNewSessionDevice(services.control, id, (message) => console.warn(`[mobile-bridge] ${message}`));
       if (book.devices.length !== before) {
         const rooms = await loadRooms();
         await rooms.rotate(book.devices.map((device) => device.id));

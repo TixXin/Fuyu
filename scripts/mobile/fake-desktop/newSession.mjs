@@ -44,6 +44,13 @@ export function fakeNewSessionOptions(state) {
   };
 }
 
+export function fakeNewSessionLog(state) {
+  if (state.scenario === "no-permission" || state.newSessionMode === "off" || state.newSessionMode === "deny-device") {
+    return { entries: [] };
+  }
+  return { entries: state.newSessionLogs };
+}
+
 export function handleFakeNewSession(state, params, context, events, appendMessage) {
   if (!params || typeof params !== "object" || Array.isArray(params)) {
     throw fail("BAD_PARAMS", "params must be an object");
@@ -70,21 +77,13 @@ export function handleFakeNewSession(state, params, context, events, appendMessa
     const dir = FAKE_DIRS.find((item) => item.id === dirId);
     state.newSessionLogs.unshift({
       at: Date.now(),
-      deviceId,
-      pairedName: "Fake iPhone",
-      dirId,
       dirLabel: dir?.label ?? dirId,
       dirPath: dir?.path ?? "",
       provider,
       permissionMode,
       accepted,
       pending: Boolean(extra.pending),
-      ...(extra.sessionId ? { sessionId: extra.sessionId } : {}),
       ...(extra.errorCode ? { errorCode: extra.errorCode } : {}),
-      ...(typeof extra.retryAfterMs === "number" ? { retryAfterMs: extra.retryAfterMs } : {}),
-      textBytes: Buffer.byteLength(text, "utf8"),
-      textSha256Prefix: "0123456789abcdef",
-      clientId,
     });
     if (state.newSessionLogs.length > 50) state.newSessionLogs.length = 50;
   };

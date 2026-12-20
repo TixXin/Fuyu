@@ -50,6 +50,7 @@ struct TrackedChild {
     #[cfg(not(windows))]
     process_group: bool,
     mobile_new_session: bool,
+    started_by_device: Option<String>,
 }
 
 fn children() -> MutexGuard<'static, HashMap<String, TrackedChild>> {
@@ -78,13 +79,15 @@ pub(super) fn track(provider: &str, session_id: &str, child: Child) {
             #[cfg(not(windows))]
             process_group: false,
             mobile_new_session: false,
+            started_by_device: None,
         },
     );
 }
 
-pub(super) fn track_mobile_new_session(provider: &str, session_id: &str, child: Child) {
+pub(super) fn track_mobile_new_session(provider: &str, session_id: &str, device_id: &str, child: Child) {
     let mut map = children();
     map.retain(|_, item| alive(item));
+    let trimmed = device_id.trim();
     map.insert(
         key(provider, session_id),
         TrackedChild {
@@ -92,6 +95,7 @@ pub(super) fn track_mobile_new_session(provider: &str, session_id: &str, child: 
             #[cfg(not(windows))]
             process_group: true,
             mobile_new_session: true,
+            started_by_device: (!trimmed.is_empty()).then(|| trimmed.to_owned()),
         },
     );
 }
@@ -103,11 +107,33 @@ pub fn running_mobile_new_session_count() -> usize {
 }
 
 pub fn stop_all_mobile_new_sessions() -> usize {
+    stop_matching_mobile_new_sessions(|item| item.mobile_new_session)
+}
+
+fn matches_device_session(mobile_new_session: bool, started_by_device: Option<&str>, target_device_id: &str) -> bool {
+    let trimmed = target_device_id.trim();
+    !trimmed.is_empty() && mobile_new_session && started_by_device == Some(trimmed)
+}
+
+pub fn stop_mobile_new_sessions_for_device(device_id: &str) -> usize {
+    if device_id.trim().is_empty() {
+        return 0;
+    }
+    stop_matching_mobile_new_sessions(|item| {
+        matches_device_session(item.mobile_new_session, item.started_by_device.as_deref(), device_id)
+    })
+}
+
+pub fn stop_tracked_mobile_new_session(provider: &str, session_id: &str) -> bool {
+    stop_tracked(provider, session_id).unwrap_or(false)
+}
+
+fn stop_matching_mobile_new_sessions(predicate: impl Fn(&TrackedChild) -> bool) -> usize {
     let to_stop: Vec<TrackedChild> = {
         let mut map = children();
         let keys: Vec<String> = map
             .iter()
-            .filter(|(_, item)| item.mobile_new_session)
+            .filter(|(_, item)| predicate(item))
             .map(|(k, _)| k.clone())
             .collect();
         keys.into_iter().filter_map(|k| map.remove(&k)).collect()
@@ -191,5 +217,20 @@ pub fn interrupt_in(dirs: ControlDirs<'_>, provider: &str, session_id: &str) -> 
             }
         }
         _ => ControlInterruptResult::failed("NO_INTERRUPT_CHANNEL", "no terminal channel can stop this session"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::matches_device_session;
+
+    #[test]
+    fn device_session_filter_matches_only_target_mobile_new_sessions() {
+        assert!(matches_device_session(true, Some("dev-1"), "dev-1"));
+        assert!(matches_device_session(true, Some("dev-1"), "  dev-1  "));
+        assert!(!matches_device_session(true, Some("dev-2"), "dev-1"));
+        assert!(!matches_device_session(false, Some("dev-1"), "dev-1"));
+        assert!(!matches_device_session(true, None, "dev-1"));
+        assert!(!matches_device_session(true, Some("dev-1"), "   "));
     }
 }

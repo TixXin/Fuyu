@@ -152,21 +152,13 @@ export interface AgentNewSessionLogParams {
 
 export interface AgentNewSessionLogEntry {
   at: number;
-  deviceId: string;
-  pairedName: string;
-  dirId: string;
   dirLabel: string;
   dirPath: string;
   provider: string;
   permissionMode: string;
-  sessionId?: string;
   accepted: boolean;
   pending: boolean;
   errorCode?: string;
-  retryAfterMs?: number;
-  textBytes: number;
-  textSha256Prefix: string;
-  clientId: string;
 }
 
 export interface AgentNewSessionLogResult {
