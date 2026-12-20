@@ -4,6 +4,7 @@ import { Check, MoreHorizontal } from "lucide-react";
 import { useIslandOverlayDismiss } from "../../lib/island-overlay/dismissOverlays";
 import { computeRowMenuPosition, type RowMenuAlign } from "./rowMenuPlace.ts";
 import "./RowMenu.css";
+import "./IslandListOnyx.css";
 
 export type RowMenuSelection = "radio" | "checkbox";
 export type RowMenuItemRole = "menuitem" | "menuitemradio" | "menuitemcheckbox";

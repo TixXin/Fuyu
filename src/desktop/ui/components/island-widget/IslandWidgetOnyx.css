@@ -1,0 +1,35 @@
+:root[data-skin="onyx"] .island-widget {
+  --widget-text-1: var(--onyx-text-1);
+  --widget-text-2: var(--onyx-text-2);
+  --widget-text-3: var(--onyx-text-3);
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .island-widget__head {
+  color: var(--onyx-text-3);
+}
+
+:root[data-skin="onyx"] .island-widget__aside,
+:root[data-skin="onyx"] .island-widget__big,
+:root[data-skin="onyx"] .island-widget__time {
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-skin="onyx"] .island-widget__sub,
+:root[data-skin="onyx"] .island-widget__aside,
+:root[data-skin="onyx"] .island-widget__time {
+  color: var(--onyx-text-2);
+}
+
+:root[data-skin="onyx"] .island-widget__empty {
+  color: var(--onyx-text-3);
+}
+
+:root[data-skin="onyx"] .island-widget-open {
+  color: var(--onyx-text-3);
+}
+
+:root[data-skin="onyx"] .island-widget-open:hover {
+  color: var(--onyx-text-1);
+  background: var(--onyx-icon-btn-hover);
+}

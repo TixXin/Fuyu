@@ -1,0 +1,15 @@
+:root[data-skin="onyx"] .sys-ring__track {
+  stroke: var(--onyx-quota-track);
+}
+
+:root[data-skin="onyx"] .sys-ring__label {
+  color: var(--onyx-text-3);
+}
+
+:root[data-skin="onyx"] .sys-battery__bar {
+  background: var(--onyx-todo-track);
+}
+
+:root[data-skin="onyx"] .sys-network__rows b {
+  color: var(--onyx-text-1);
+}

@@ -12,6 +12,7 @@ import { TodayWidget } from "../TodayWidget";
 import { COUNTDOWN_WIDGET, FOCUS_WIDGET, HABITS_WIDGET, NOTE_WIDGET, POMODORO_WIDGET, STREAK_WIDGET, SUN_WIDGET, TODAY_WIDGET, WATER_WIDGET, WORLD_CLOCK_WIDGET, YEAR_WIDGET } from "./widgets.ts";
 import "../dailyWidgets.css";
 import "../dailyEditing.css";
+import "../DailyWidgetsOnyx.css";
 
 const widgetSlot = defineSlot<IslandWidgetProps, IslandWidgetMeta>("island.widget/v1");
 

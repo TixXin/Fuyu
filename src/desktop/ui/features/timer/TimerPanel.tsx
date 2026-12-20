@@ -12,7 +12,9 @@ import { extendedRunningByMs, pushRecentMinutes, type TimerLayout } from "./time
 import { MAX_TIMERS, parseDuration, type Timer } from "./timers.ts";
 import { useTimerConfig } from "./useTimerConfig";
 import "../../components/list/IslandList.css";
+import "../../components/list/IslandListOnyx.css";
 import "./TimerPanel.css";
+import "./TimerOnyx.css";
 
 const TICK_MS = 250;
 const FAST_TICK_MS = 100;
