@@ -12,6 +12,8 @@ export const GLASS_BACKDROP_DEFAULT_MIGRATION_KEY =
   "fuyu-glass-backdrop-default-v1";
 export const AGENT_LIGHT_JELLYFISH_MIGRATION_KEY =
   "fuyu-agent-light-jellyfish-v1";
+export const PANEL_FADE_FLOOR_DEFAULT_MIGRATION_KEY =
+  "fuyu-panel-fade-floor-default-v1";
 export const SETTINGS_PRESETS_STORAGE_KEY = "fuyu-setting-presets";
 
 const ONE_TIME_MIGRATIONS: {
@@ -34,6 +36,13 @@ const ONE_TIME_MIGRATIONS: {
     apply: (settings) =>
       settings.agentLightStyle === "dot"
         ? { ...settings, agentLightStyle: "mark" }
+        : settings,
+  },
+  {
+    key: PANEL_FADE_FLOOR_DEFAULT_MIGRATION_KEY,
+    apply: (settings) =>
+      settings.panelFadeFloor === 86
+        ? { ...settings, panelFadeFloor: 100 }
         : settings,
   },
 ];
