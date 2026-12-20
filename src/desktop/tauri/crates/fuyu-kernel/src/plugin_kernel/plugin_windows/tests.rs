@@ -4,6 +4,7 @@ use std::{
 };
 
 use super::{
+    coords::{plan_window_bounds_update, DisplaySpace, PhysicalBounds, PhysicalMonitor},
     hit_test::{resolve_window_position, DisplayWorkArea, InteractiveRect, MAX_INTERACTIVE_RECTS},
     window_url, window_url_with_options, ControlRequest, CreateWindow, PluginWindowOpenSpec,
     WindowDriver, WindowManager, WindowPatch, MAX_PER_PLUGIN, MAX_TOTAL,
@@ -446,4 +447,277 @@ fn resolve_window_position_anchors_to_cursor_and_clamps_within_work_area() {
 
     let by_id = resolve_window_position(None, None, Some("0:1920x1080@0,0"), (320.0, 200.0), None, &displays);
     assert_eq!(by_id, Some((800.0, 432.0)));
+}
+
+#[test]
+fn hide_clears_logical_visibility_before_calling_driver_and_rolls_back_on_error() {
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    };
+
+    struct InspectHideDriver {
+        manager: Arc<WindowManager>,
+        visible_during_hide: AtomicBool,
+        fail_hide: AtomicBool,
+    }
+
+    impl WindowDriver for InspectHideDriver {
+        fn exists(&self, _label: &str) -> bool {
+            true
+        }
+        fn create(&self, _spec: &CreateWindow) -> Result<(), String> {
+            Ok(())
+        }
+        fn update(&self, _label: &str, _patch: &WindowPatch) -> Result<(), String> {
+            Ok(())
+        }
+        fn show(&self, _label: &str, _focusable: bool) -> Result<(), String> {
+            Ok(())
+        }
+        fn hide(&self, label: &str) -> Result<(), String> {
+            let visible = self
+                .manager
+                .info_by_label(label)
+                .map(|info| info.visible)
+                .unwrap_or(false);
+            self.visible_during_hide.store(visible, Ordering::SeqCst);
+            if self.fail_hide.load(Ordering::SeqCst) {
+                Err("hide failed".to_owned())
+            } else {
+                Ok(())
+            }
+        }
+        fn focus(&self, _label: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn close(&self, _label: &str) {}
+    }
+
+    let manager = Arc::new(WindowManager::new());
+    let driver = InspectHideDriver {
+        manager: Arc::clone(&manager),
+        visible_during_hide: AtomicBool::new(true),
+        fail_hide: AtomicBool::new(false),
+    };
+    let mut s = spec("@alice/desk", "w1", "widget");
+    s.layer = Some("desktop".to_owned());
+    let opened = manager.open(&driver, s).expect("desktop window opens");
+    assert!(opened.visible);
+
+    let (hidden, _) = manager
+        .control(
+            &driver,
+            ControlRequest {
+                plugin_id: "@alice/desk".to_owned(),
+                window_id: Some("w1".to_owned()),
+                action: "hide".to_owned(),
+                ..ControlRequest::default()
+            },
+        )
+        .expect("hide succeeds");
+    assert!(!driver.visible_during_hide.load(Ordering::SeqCst));
+    assert!(!hidden.unwrap().visible);
+
+    let _ = manager
+        .control(
+            &driver,
+            ControlRequest {
+                plugin_id: "@alice/desk".to_owned(),
+                window_id: Some("w1".to_owned()),
+                action: "show".to_owned(),
+                ..ControlRequest::default()
+            },
+        )
+        .expect("show succeeds");
+    driver.fail_hide.store(true, Ordering::SeqCst);
+    let err = manager
+        .control(
+            &driver,
+            ControlRequest {
+                plugin_id: "@alice/desk".to_owned(),
+                window_id: Some("w1".to_owned()),
+                action: "hide".to_owned(),
+                ..ControlRequest::default()
+            },
+        )
+        .unwrap_err();
+    assert_eq!(err.code, "failed");
+    assert!(manager.info_by_label(&opened.label).unwrap().visible);
+}
+
+fn phys_mon(
+    id: &str,
+    primary: bool,
+    bounds: (i32, i32, i32, i32),
+    work: (i32, i32, i32, i32),
+    scale: f64,
+) -> PhysicalMonitor {
+    PhysicalMonitor {
+        id: id.to_owned(),
+        monitor_key: format!("{},{}:{}x{}", bounds.0, bounds.1, bounds.2, bounds.3),
+        name: Some(id.to_owned()),
+        primary,
+        bounds,
+        work,
+        scale,
+    }
+}
+
+#[test]
+fn mixed_dpi_100_primary_with_150_right_secondary_keeps_drag_continuous_without_overlap() {
+    let monitors = vec![
+        phys_mon("primary-100", true, (0, 0, 1920, 1080), (0, 0, 1920, 1040), 1.0),
+        phys_mon("right-150", false, (1920, 0, 2560, 1600), (1920, 0, 2560, 1540), 1.5),
+    ];
+    let space = DisplaySpace::from_monitors(&monitors);
+    let areas = space.work_areas();
+    assert_eq!(areas.len(), 2);
+    assert!((areas[0].bounds_x - 0.0).abs() < 1e-6);
+    assert!((areas[0].bounds_width - 1920.0).abs() < 1e-6);
+    assert!((areas[1].bounds_x - 1920.0).abs() < 1e-6);
+    assert!((areas[1].bounds_width - 2560.0 / 1.5).abs() < 1e-6);
+
+    let cursor_on_secondary = space.physical_to_logical(2220.0, 150.0);
+    assert!((cursor_on_secondary.0 - 2120.0).abs() < 1e-6);
+    assert!((cursor_on_secondary.1 - 100.0).abs() < 1e-6);
+    let anchored = resolve_window_position(
+        None,
+        Some("cursor"),
+        None,
+        (300.0, 200.0),
+        Some(cursor_on_secondary),
+        &areas,
+    )
+    .unwrap();
+    assert!(anchored.0 >= 1920.0);
+
+    let before_edge = space.physical_to_logical(1919.0, 0.0);
+    let after_edge = space.physical_to_logical(1921.0, 0.0);
+    assert!((before_edge.0 - 1919.0).abs() < 1e-6);
+    assert!((after_edge.0 - (1920.0 + 1.0 / 1.5)).abs() < 1e-6);
+    assert!(after_edge.0 > before_edge.0);
+    assert!((after_edge.0 - before_edge.0) < 3.0);
+
+    let entering_secondary = plan_window_bounds_update(
+        &space,
+        PhysicalBounds { x: 1800, y: 100, width: 320, height: 200 },
+        1.0,
+        Some((1950.0, 100.0)),
+        None,
+        (320.0, 200.0),
+    )
+    .unwrap();
+    assert_eq!(
+        entering_secondary,
+        PhysicalBounds {
+            x: 1920 + ((30.0f64) * 1.5).round() as i32,
+            y: 150,
+            width: 480,
+            height: 300,
+        }
+    );
+
+    let moved_in_secondary = plan_window_bounds_update(
+        &space,
+        entering_secondary,
+        1.5,
+        Some((1951.0, 100.0)),
+        None,
+        (320.0, 200.0),
+    )
+    .unwrap();
+    assert_eq!(moved_in_secondary.x, 1920 + ((31.0f64) * 1.5).round() as i32);
+    assert_eq!(moved_in_secondary.y, 150);
+    assert_eq!((moved_in_secondary.width, moved_in_secondary.height), (480, 300));
+
+    let back_to_primary = plan_window_bounds_update(
+        &space,
+        moved_in_secondary,
+        1.5,
+        Some((1500.0, 100.0)),
+        None,
+        (320.0, 200.0),
+    )
+    .unwrap();
+    assert_eq!(back_to_primary, PhysicalBounds { x: 1500, y: 100, width: 320, height: 200 });
+}
+
+#[test]
+fn mixed_dpi_150_primary_with_100_right_secondary_has_no_gap_and_round_trips() {
+    let monitors = vec![
+        phys_mon("primary-150", true, (0, 0, 2560, 1600), (0, 0, 2560, 1540), 1.5),
+        phys_mon("right-100", false, (2560, 0, 1920, 1080), (2560, 0, 1920, 1040), 1.0),
+    ];
+    let space = DisplaySpace::from_monitors(&monitors);
+    let areas = space.work_areas();
+    let expected_right_x = 2560.0 / 1.5;
+    assert!((areas[1].bounds_x - expected_right_x).abs() < 1e-6);
+
+    let before_edge = space.physical_to_logical(2559.0, 0.0);
+    let after_edge = space.physical_to_logical(2561.0, 0.0);
+    assert!(after_edge.0 > before_edge.0);
+    assert!((after_edge.0 - before_edge.0) < 3.0);
+
+    for &(px, py) in &[(150, 300), (2550, 150), (2560, 0), (2860, 240), (4400, 900)] {
+        let (lx, ly) = space.physical_to_logical(f64::from(px), f64::from(py));
+        let (back_x, back_y, _) = space.logical_to_physical(lx, ly);
+        assert!((back_x - px).abs() <= 1, "px mismatch for ({px},{py}): got {back_x}");
+        assert!((back_y - py).abs() <= 1, "py mismatch for ({px},{py}): got {back_y}");
+    }
+}
+
+#[test]
+fn mixed_dpi_left_and_top_negative_origin_secondaries_round_trip_and_drag_smoothly() {
+    let left_monitors = vec![
+        phys_mon("primary-150", true, (0, 0, 2560, 1600), (0, 0, 2560, 1540), 1.5),
+        phys_mon("left-100", false, (-1920, 0, 1920, 1080), (-1920, 0, 1920, 1040), 1.0),
+    ];
+    let left_space = DisplaySpace::from_monitors(&left_monitors);
+    let left_areas = left_space.work_areas();
+    assert!((left_areas[1].bounds_x - (-1920.0)).abs() < 1e-6);
+    assert!((left_areas[1].bounds_x + left_areas[1].bounds_width - 0.0).abs() < 1e-6);
+    let (px, py, scale) = left_space.logical_to_physical(-400.0, 120.0);
+    assert_eq!((px, py), (-400, 120));
+    assert!((scale - 1.0).abs() < 1e-6);
+
+    let left_scaled_monitors = vec![
+        phys_mon("primary-100", true, (0, 0, 1920, 1080), (0, 0, 1920, 1040), 1.0),
+        phys_mon("left-150", false, (-2560, 0, 2560, 1600), (-2560, 0, 2560, 1540), 1.5),
+    ];
+    let left_scaled_space = DisplaySpace::from_monitors(&left_scaled_monitors);
+    let left_scaled_areas = left_scaled_space.work_areas();
+    assert!((left_scaled_areas[1].bounds_x - (-2560.0 / 1.5)).abs() < 1e-6);
+    let (lpx, lpy, lscale) = left_scaled_space.logical_to_physical(-100.0, 200.0);
+    assert_eq!((lpx, lpy), (-150, 300));
+    assert!((lscale - 1.5).abs() < 1e-6);
+    let back = left_scaled_space.physical_to_logical(-150.0, 300.0);
+    assert!((back.0 - (-100.0)).abs() < 1e-6);
+    assert!((back.1 - 200.0).abs() < 1e-6);
+
+    let top_monitors = vec![
+        phys_mon("primary-150", true, (0, 0, 2560, 1600), (0, 0, 2560, 1540), 1.5),
+        phys_mon("top-100", false, (320, -1080, 1920, 1080), (320, -1080, 1920, 1040), 1.0),
+    ];
+    let top_space = DisplaySpace::from_monitors(&top_monitors);
+    let top_areas = top_space.work_areas();
+    assert!((top_areas[1].bounds_y - (-1080.0)).abs() < 1e-6);
+    assert!((top_areas[1].bounds_y + top_areas[1].bounds_height - 0.0).abs() < 1e-6);
+    let (tpx, tpy, tscale) = top_space.logical_to_physical(top_areas[1].bounds_x + 200.0, -300.0);
+    assert_eq!((tpx, tpy), (520, -300));
+    assert!((tscale - 1.0).abs() < 1e-6);
+    let top_back = top_space.physical_to_logical(520.0, -300.0);
+    assert!((top_back.0 - (top_areas[1].bounds_x + 200.0)).abs() < 1e-6);
+    assert!((top_back.1 - (-300.0)).abs() < 1e-6);
+
+    let cross_to_top = plan_window_bounds_update(
+        &top_space,
+        PhysicalBounds { x: 450, y: 150, width: 480, height: 300 },
+        1.5,
+        Some((top_areas[1].bounds_x + 100.0, -400.0)),
+        None,
+        (320.0, 200.0),
+    )
+    .unwrap();
+    assert_eq!(cross_to_top, PhysicalBounds { x: 420, y: -400, width: 320, height: 200 });
 }

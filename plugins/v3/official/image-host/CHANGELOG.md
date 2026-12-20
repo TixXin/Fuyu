@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.0.4
+
+- 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题。
+
+- Fixed startup failures on older Fuyu versions caused by statically importing newer host service exports.
+
 ## 1.0.3
 
 - 保存存储设置时改为经临时文件原子替换写入 `config.json`；写入失败时不再静默吞掉错误，会回滚输入框并在设置页显示具体原因。

@@ -15,12 +15,10 @@ use windows::Win32::{
 const FRAME_STEP: Duration = Duration::from_millis(8);
 static ANIMATION_TOKEN: AtomicU64 = AtomicU64::new(0);
 
-pub(crate) fn place_physical(
+pub(crate) fn place_initial(
     window: &WebviewWindow,
-    x: i32,
-    y: i32,
-    width: i32,
-    height: i32,
+    (x, y, width, height): (i32, i32, i32, i32),
+    _logical: (f64, f64, f64, f64),
 ) -> Result<(), String> {
     let hwnd = HWND(window.hwnd().map_err(|error| error.to_string())?.0);
     apply_rect(hwnd, (x, y, width.max(1), height.max(1)))

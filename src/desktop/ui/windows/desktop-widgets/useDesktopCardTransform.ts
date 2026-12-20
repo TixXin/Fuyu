@@ -155,12 +155,24 @@ export function useDesktopCardTransform({
   );
 
   const finishDrag = useCallback(
-    (commit: boolean) => {
+    (commit: boolean, event?: { clientX: number; clientY: number }) => {
       if (!dragActiveRef.current) return;
       dragActiveRef.current = false;
-      const snapshot = dragRef.current;
+      const baseSnapshot = dragRef.current;
       dragRef.current = null;
       setDrag(null);
+      const snapshot = commit && baseSnapshot && event
+        ? (() => {
+            const point = stagePoint(event);
+            return {
+              ...baseSnapshot,
+              lastStageX: point.x,
+              lastStageY: point.y,
+              dx: point.x - baseSnapshot.startStageX,
+              dy: point.y - baseSnapshot.startStageY,
+            };
+          })()
+        : baseSnapshot;
       if (commit && snapshot) {
         const crossed =
           canCrossMonitor
@@ -182,7 +194,7 @@ export function useDesktopCardTransform({
       }
       void setDesktopWidgetsInteractive(false).catch(() => undefined);
     },
-    [canCrossMonitor, canvasMonitorKey, commitLocalDrop, onDropToMonitor, viewport],
+    [canCrossMonitor, canvasMonitorKey, commitLocalDrop, onDropToMonitor, stagePoint, viewport],
   );
 
   const beginResize = useCallback(

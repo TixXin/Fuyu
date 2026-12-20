@@ -23,6 +23,27 @@ test("a plugin that failed to start shows the first line of its last error and n
   assert.ok(status.attention);
 });
 
+test("a startup failure card prefers the xxxError line over Node's leading file:line snippet", () => {
+  const linkStack = [
+    "file:///C:/Users/demo/AppData/Roaming/com.tixxin.fuyu/plugins-v3/packages/@fuyu/countdown/dist/host.js?fuyu-v=1:111",
+    'import { BIOMETRICS_TIMEOUT_SECONDS, biometricsV1 } from "@fuyu/plugin-base/services";',
+    "                                     ^^^^^^^^^^^^",
+    "SyntaxError: The requested module '@fuyu/plugin-base/services' does not provide an export named 'biometricsV1'",
+    "    at ModuleJobSync.instantiateSync (node:internal/modules/esm/module_job:635:19)",
+  ].join("\n");
+  const status = pluginRowStatus(plugin({ state: "failed", lastError: { at: 1, text: linkStack } }), market(), live);
+  assert.deepEqual(status.note, {
+    kind: "failed",
+    text: "SyntaxError: The requested module '@fuyu/plugin-base/services' does not provide an export named 'biometricsV1'",
+  });
+  assert.equal(
+    firstLine("file:///plugin/dist/host.js:1\nError [ERR_MODULE_NOT_FOUND]: Cannot find package 'missing'\n    at load"),
+    "Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'missing'",
+  );
+  assert.equal(firstLine("plain failure\nsecond line"), "plain failure");
+  assert.equal(firstLine("the plugin host exited (exit code: 1) before it was ready\nError: Access denied"), "the plugin host exited (exit code: 1) before it was ready");
+});
+
 test("a development plugin whose package.json is rejected says which fields are wrong", () => {
   const reason = "its package.json does not pass the check: license is required (an SPDX id such as MIT); engines.fuyu is required";
   const status = pluginRowStatus(plugin({ state: "failed", source: "dev", reason, blocked: { by: "manifest", errors: [{ path: "license", code: "required", message: "license is required" }] } }), market(), live);

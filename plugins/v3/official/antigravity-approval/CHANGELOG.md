@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.4.2
+
+- 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题，并按实际用到的接口与权限修正最低版本要求（>=0.3.17-beta.4）。
+
+- Fixed startup failures on older Fuyu versions caused by statically importing newer host service exports, and aligned engines.fuyu (>=0.3.17-beta.4) with the interfaces and permissions actually required.
+
 ## 0.4.1
 
 - 修复全新安装（尚无数据目录）时保存设置报 `ENOENT` 且被设置页静默吞掉、导致审批模式存不下且本地端口不开启的问题：写入 `config.json` 前自动创建数据目录，改用先写临时文件再原子替换以防半截损坏；写入失败时不改动当前生效配置，并将错误报回设置页回滚界面状态、显示「没保存成功」和具体原因。

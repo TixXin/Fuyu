@@ -10,13 +10,19 @@ const ACTIVE = 2;
 const DETAIL_LIMIT = 2000;
 const RANK = { running: 0, loading: 1, dormant: 1, waiting: 2, failed: 3, "auto-disabled": 3 };
 
+const ERROR_LINE = /^(?:[A-Za-z_$][\w$]*)?Error(?:\s+\[[^\]]+\])?:\s*\S/;
+
+const LOCATION_LINE = /^(?:file:\/\/\S*|\/\S*|[A-Za-z]:[\\/]\S*?)(?:\?\S*)?:\d+(?::\d+)?$/;
+
 function firstLine(text) {
   const value = String(text ?? "");
-  return (value.split(/\r?\n/).find((line) => line.trim() !== "") ?? value).trim();
+  const lines = value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  if (lines[0] && LOCATION_LINE.test(lines[0])) return lines.find((line) => ERROR_LINE.test(line)) ?? lines[0];
+  return lines[0] ?? value.trim();
 }
 
 function reasonOf(text) {
-  return firstLine(text).replace(/^(?:[A-Z][A-Za-z]*)?Error: /, "");
+  return firstLine(text).replace(/^(?:[A-Za-z_$][\w$]*)?Error(?:\s+\[[^\]]+\])?: /, "");
 }
 
 function problem(code, params = {}) {

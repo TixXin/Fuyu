@@ -11,19 +11,19 @@ use windows::{
         Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
         Graphics::{
             Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED},
-            Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST},
+            Gdi::{GetMonitorInfoW, MonitorFromWindow, ScreenToClient, MONITORINFO, MONITOR_DEFAULTTONEAREST},
         },
         System::Threading::{AttachThreadInput, GetCurrentProcessId, GetCurrentThreadId},
         UI::{
             Input::KeyboardAndMouse::{GetAsyncKeyState, IsWindowEnabled, VK_LBUTTON},
             Shell::{Shell_NotifyIconGetRect, NOTIFYICONIDENTIFIER},
             WindowsAndMessaging::{
-                AllowSetForegroundWindow, BringWindowToTop, CallWindowProcW, DefWindowProcW, EnumChildWindows, EnumWindows, FlashWindowEx, GetAncestor, GetGUIThreadInfo, IsGUIThread,
+                AllowSetForegroundWindow, BringWindowToTop, CallWindowProcW, DefWindowProcW, EnumChildWindows, EnumWindows, FlashWindowEx, GetAncestor, GetClientRect, GetGUIThreadInfo, IsGUIThread,
                 FLASHWINFO, FLASHW_ALL, FLASHW_STOP, FLASHW_TIMERNOFG, GA_PARENT, GA_ROOT, GUITHREADINFO, GetClassNameW, GetCursorPos,
                 GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowPlacement,
                 GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, GWLP_WNDPROC, IsIconic, IsWindowVisible, IsZoomed, MA_NOACTIVATE, SendMessageTimeoutW,
-                SetForegroundWindow, SetWindowDisplayAffinity, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WDA_EXCLUDEFROMCAPTURE, WDA_NONE, GW_OWNER, SMTO_ABORTIFHUNG,
-                SMTO_BLOCK, SMTO_ERRORONEXIT, SW_HIDE, SW_RESTORE, SW_SHOW, SW_SHOWNOACTIVATE, WINDOWPLACEMENT, WM_MOUSEACTIVATE, WM_NCDESTROY, WM_NULL,
+                SetForegroundWindow, SetWindowDisplayAffinity, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WDA_EXCLUDEFROMCAPTURE, WDA_NONE, GW_OWNER, SMTO_ABORTIFHUNG,
+                SMTO_BLOCK, SMTO_ERRORONEXIT, SW_HIDE, SW_RESTORE, SW_SHOW, SW_SHOWNOACTIVATE, WINDOWPLACEMENT, WindowFromPoint, WM_MOUSEACTIVATE, WM_NCDESTROY, WM_NULL,
                 WNDPROC, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
             },
         },
@@ -71,6 +71,17 @@ pub fn class_name(window: HWND) -> String {
     String::from_utf16_lossy(&class[..length])
 }
 
+fn gui_focus_for(thread_id: u32) -> Option<HWND> {
+    let mut info = GUITHREADINFO {
+        cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
+        ..Default::default()
+    };
+    if unsafe { GetGUIThreadInfo(thread_id, &mut info) }.is_err() || info.hwndFocus.is_invalid() {
+        return None;
+    }
+    Some(info.hwndFocus)
+}
+
 pub fn focused_control_class_chain(window: HWND) -> Vec<String> {
     if window.is_invalid() {
         return Vec::new();
@@ -79,16 +90,14 @@ pub fn focused_control_class_chain(window: HWND) -> Vec<String> {
     if thread_id == 0 {
         return Vec::new();
     }
-    let mut info = GUITHREADINFO {
-        cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
-        ..Default::default()
-    };
-    if unsafe { GetGUIThreadInfo(thread_id, &mut info) }.is_err() || info.hwndFocus.is_invalid() {
+    let focused = gui_focus_for(thread_id).or_else(|| {
+        gui_focus_for(0).filter(|hwnd| *hwnd == window || unsafe { GetAncestor(*hwnd, GA_ROOT) } == window)
+    });
+    let Some(mut current) = focused else {
         return Vec::new();
-    }
+    };
     let mut classes = Vec::new();
-    let mut current = info.hwndFocus;
-    for _ in 0..16 {
+    for _ in 0..24 {
         let name = class_name(current);
         if !name.is_empty() {
             classes.push(name);
@@ -318,6 +327,48 @@ pub fn hide_window(window: HWND) {
     let _ = unsafe { ShowWindow(window, SW_HIDE) };
 }
 
+pub fn hide_without_activating(window: HWND) {
+    let _ = unsafe {
+        SetWindowPos(
+            window,
+            None,
+            0,
+            0,
+            0,
+            0,
+            SWP_HIDEWINDOW | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        )
+    };
+    if is_visible(window) {
+        hide_window(window);
+    }
+}
+
+pub fn client_hit(window: HWND, screen_x: i32, screen_y: i32) -> Option<(i32, i32, i32, i32)> {
+    if window.is_invalid() || !is_visible(window) {
+        return None;
+    }
+    let mut client = RECT::default();
+    unsafe { GetClientRect(window, &mut client) }.ok()?;
+    let width = client.right - client.left;
+    let height = client.bottom - client.top;
+    if width <= 0 || height <= 0 {
+        return None;
+    }
+    let mut point = POINT { x: screen_x, y: screen_y };
+    if !unsafe { ScreenToClient(window, &mut point) }.as_bool() {
+        return None;
+    }
+    if point.x < 0 || point.x >= width || point.y < 0 || point.y >= height {
+        return None;
+    }
+    let hit = unsafe { WindowFromPoint(POINT { x: screen_x, y: screen_y }) };
+    if hit.is_invalid() || (hit != window && unsafe { GetAncestor(hit, GA_ROOT) } != window) {
+        return None;
+    }
+    Some((point.x, point.y, width, height))
+}
+
 pub fn set_no_activate(window: HWND, enabled: bool) {
     unsafe {
         let style = GetWindowLongPtrW(window, GWL_EXSTYLE);
@@ -494,6 +545,7 @@ mod tests {
         assert!(!is_maximized(HWND::default()));
         assert!(!notify_icon_exists(HWND::default(), 1));
         assert!(focused_control_class_chain(HWND::default()).is_empty());
+        assert_eq!(client_hit(HWND::default(), 0, 0), None);
     }
 
     #[test]
@@ -546,6 +598,9 @@ mod tests {
         ALLOW.store(false, Ordering::SeqCst);
         set_no_activate(hwnd, true);
         assert!(has_visible_style(hwnd));
+        assert_ne!(unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32 & WS_EX_NOACTIVATE.0, 0);
+        hide_without_activating(hwnd);
+        assert!(!has_visible_style(hwnd));
         assert_ne!(unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32 & WS_EX_NOACTIVATE.0, 0);
         assert!(!foreground_belongs_to(HWND::default()));
         let key = hwnd.0 as isize;

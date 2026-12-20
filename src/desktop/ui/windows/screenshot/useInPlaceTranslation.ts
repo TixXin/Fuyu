@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Annotation, CoverAnnotation } from "../../features/screenshot/annotations";
 import type { OcrWord } from "../../features/screenshot/redact";
-import { coversFor, splitTranslation, translationBlocks, type PicturePixels, type TranslationBlock } from "../../features/screenshot/translateInPlace";
+import { coversFor, translationBlocks, type PicturePixels, type TranslationBlock } from "../../features/screenshot/translateInPlace";
 import { hasTranslationSecret, translateText } from "../../features/ai-services/api";
 import { isLoopbackCustomBaseUrl } from "../../lib/ai-services/providers";
 import { loadSettings, reasoningEffortFor, resolvePurposeEngine } from "../../lib/ai-services/storage";
+import { translateBlocksWithAutoDirection } from "../../utils/translationDirection.mjs";
 
 export type InPlaceState = "idle" | "busy" | "shown" | "original";
 
@@ -30,9 +31,9 @@ async function translateBlocks(blocks: readonly TranslationBlock[]) {
     reasoningEffort: reasoningEffortFor(settings, provider, model),
   };
   const texts = blocks.map((block) => block.text);
-  const together = splitTranslation(texts.length, await translateText(texts.join("\n"), settings.direction, service));
-  if (together) return together;
-  return Promise.all(texts.map((text) => translateText(text, settings.direction, service).then((result) => result.replace(/\s*\n\s*/g, " ").trim())));
+  return translateBlocksWithAutoDirection(texts, settings.direction, (chunk, direction) =>
+    translateText(chunk, direction, service),
+  );
 }
 
 export function useInPlaceTranslation(scope: string, items: readonly Annotation[], deps: InPlaceDeps) {

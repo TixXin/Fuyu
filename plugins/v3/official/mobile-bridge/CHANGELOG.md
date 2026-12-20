@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.36.3
+
+- 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题，并按实际用到的接口与权限修正最低版本要求（>=0.3.18-beta.4）。
+
+- Fixed startup failures on older Fuyu versions caused by statically importing newer host service exports, and aligned engines.fuyu (>=0.3.18-beta.4) with the interfaces and permissions actually required.
+
 ## 0.36.2
 
 - 在电脑上给本插件点了「允许」电源权限之后，「手机连着时不让电脑休眠」会马上重试生效，设置页里那行「还没生效」的提示也随之消失，不用等手机重新连。没有手机连着时，这行提示不再显示。

@@ -48,7 +48,7 @@ fn has_shell_def_view(hwnd: HWND) -> bool {
         .is_some_and(|child| !child.is_invalid())
 }
 
-fn desktop_owner_hwnd() -> Option<HWND> {
+pub(crate) fn current_desktop_owner() -> Option<HWND> {
     let progman = progman_hwnd();
     if progman.is_some_and(has_shell_def_view) {
         return progman;
@@ -74,7 +74,7 @@ fn apply_desktop_owner_and_styles(hwnd: HWND) {
         if next != style {
             let _ = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
         }
-        if let Some(owner) = desktop_owner_hwnd() {
+        if let Some(owner) = current_desktop_owner() {
             let target = owner.0 as isize;
             if GetWindowLongPtrW(hwnd, GWLP_HWNDPARENT) != target {
                 let _ = SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, target);
@@ -92,14 +92,27 @@ fn apply_desktop_owner_and_styles(hwnd: HWND) {
     }
 }
 
-pub(crate) fn needs_desktop_reattach(hwnd: HWND) -> bool {
+pub(crate) fn probe_desktop_layer_state_with_owner(
+    hwnd: HWND,
+    expected_owner: Option<HWND>,
+) -> Option<(bool, bool, bool)> {
     if hwnd.is_invalid() {
-        return false;
+        return None;
     }
-    if !window::is_visible(hwnd) || window::is_minimized(hwnd) {
-        return true;
-    }
-    desktop_owner_hwnd().is_some_and(|owner| unsafe { GetWindowLongPtrW(hwnd, GWLP_HWNDPARENT) } != owner.0 as isize)
+    let visible = window::is_visible(hwnd);
+    let minimized = window::is_minimized(hwnd);
+    let owner_matches = expected_owner
+        .is_none_or(|owner| unsafe { GetWindowLongPtrW(hwnd, GWLP_HWNDPARENT) } == owner.0 as isize);
+    Some((visible, minimized, owner_matches))
+}
+
+#[cfg(test)]
+pub(crate) fn needs_desktop_reattach(hwnd: HWND) -> bool {
+    probe_desktop_layer_state_with_owner(hwnd, current_desktop_owner()).is_some_and(
+        |(visible, minimized, owner_matches)| {
+            crate::desktop_widgets::reattach::needs_reattach(visible, minimized, owner_matches)
+        },
+    )
 }
 
 pub(crate) fn send_to_bottom(hwnd: HWND) -> bool {
@@ -269,7 +282,18 @@ unsafe extern "system" fn on_message(hwnd: HWND, message: u32, wparam: WPARAM, l
             return LRESULT(0);
         }
         WM_DISPLAYCHANGE | WM_DPICHANGED => {
+            let result = if let Some(state) = entry {
+                if state.prev_proc != 0 {
+                    let prev: WNDPROC = unsafe { std::mem::transmute::<isize, WNDPROC>(state.prev_proc) };
+                    unsafe { CallWindowProcW(prev, hwnd, message, wparam, lparam) }
+                } else {
+                    unsafe { DefWindowProcW(hwnd, message, wparam, lparam) }
+                }
+            } else {
+                unsafe { DefWindowProcW(hwnd, message, wparam, lparam) }
+            };
             let _ = send_to_bottom(hwnd);
+            return result;
         }
         WM_NCDESTROY => {
             if let Some(state) = entry {

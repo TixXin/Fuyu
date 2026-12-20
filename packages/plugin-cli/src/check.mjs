@@ -341,18 +341,20 @@ export async function check(dir, options = {}) {
     let built = null;
     let manifest = null;
     let sharedModules = [];
+    let namedImports = [];
     try {
       const result = await build(root, { ...options, outDir: scratch.dir("package") });
       warnings.push(...result.warnings);
       built = result.outDir;
       manifest = result.manifest;
       sharedModules = result.sharedModules;
+      namedImports = result.namedImports ?? [];
     } catch (error) {
       if (!(error instanceof BuildError)) throw error;
       errors.push({ code: "build", message: error.message }, ...error.issues);
     }
     const source = manifest ?? safeReadManifest(root);
-    const compat = checkCompat(source, { appKey, modules: sharedModules, features: usedFeatures(readSources(root).join("\n")) });
+    const compat = checkCompat(source, { appKey, modules: sharedModules, features: usedFeatures(readSources(root).join("\n")), imports: namedImports });
     const privileged = checkPrivilegedServices(root, source, appKey);
     const processes = checkProcess(root, source, appKey);
     const assets = checkAssets(root, source, appKey);

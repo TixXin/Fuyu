@@ -2,7 +2,7 @@ use serde::Serialize;
 use std::{
     sync::{
         atomic::{AtomicBool, Ordering},
-        Mutex, OnceLock,
+        Condvar, Mutex, OnceLock, PoisonError,
     },
     thread,
     time::{Duration, Instant},
@@ -18,12 +18,13 @@ use super::{
         point_in_widget_rects, resolve_active_monitor_keys, resolve_cursor_target, window_label_for_slot,
         CanvasFrame, CanvasFramePayload, DesktopCursorTarget, MonitorSample, WidgetRect,
     },
+    reattach::{should_keep_worker_running, should_restart_worker_on_exit},
     DesktopMonitorInfo, DesktopWidgetsStatus,
 };
 use crate::{island::screen, user_error::UserError};
 
 #[cfg(windows)]
-use super::geometry::suspend_due;
+use super::reattach::{needs_desktop_owner_lookup, CanvasPatrolSlot};
 
 const VISIBILITY_EVENT: &str = "desktop-widgets-visibility";
 const FRAME_EVENT: &str = "desktop-widgets-frame";
@@ -70,9 +71,34 @@ struct RuntimeState {
 static STATE: OnceLock<Mutex<RuntimeState>> = OnceLock::new();
 static WORKER_RUNNING: AtomicBool = AtomicBool::new(false);
 static WORKER_STOP: AtomicBool = AtomicBool::new(false);
+static WORKER_WAKE: OnceLock<(Mutex<bool>, Condvar)> = OnceLock::new();
 
 fn state_lock() -> &'static Mutex<RuntimeState> {
     STATE.get_or_init(|| Mutex::new(RuntimeState::default()))
+}
+
+fn worker_wake() -> &'static (Mutex<bool>, Condvar) {
+    WORKER_WAKE.get_or_init(|| (Mutex::new(false), Condvar::new()))
+}
+
+fn notify_worker() {
+    let (lock, cvar) = worker_wake();
+    let mut flag = lock.lock().unwrap_or_else(PoisonError::into_inner);
+    *flag = true;
+    cvar.notify_all();
+}
+
+fn wait_worker(duration: Duration) {
+    let (lock, cvar) = worker_wake();
+    let mut guard = lock.lock().unwrap_or_else(PoisonError::into_inner);
+    if *guard {
+        *guard = false;
+        return;
+    }
+    let (mut guard, _) = cvar
+        .wait_timeout(guard, duration)
+        .unwrap_or_else(PoisonError::into_inner);
+    *guard = false;
 }
 
 fn platform_name() -> &'static str {
@@ -121,142 +147,31 @@ pub(crate) fn list_monitors(app: &AppHandle) -> Vec<DesktopMonitorInfo> {
         .collect()
 }
 
+use super::native::{
+    attach_canvas, canvas_click_through_is, detach_canvas, keep_canvas_bottom,
+    schedule_resume_canvas, set_canvas_click_through,
+};
+
 #[cfg(windows)]
-fn attach_canvas(window: &WebviewWindow) -> Result<(), String> {
-    if let Ok(hwnd) = window.hwnd() {
-        let _ = crate::win32::desktop_layer::attach_to_desktop(hwnd);
-        let _ = crate::win32::desktop_layer::set_click_through(hwnd, true);
-        crate::win32::window::show_without_activating(hwnd);
-        let _ = crate::win32::desktop_layer::send_to_bottom(hwnd);
+fn set_win32_bounds(window: &WebviewWindow, x: i32, y: i32, w: u32, h: u32) -> bool {
+    let Ok(hwnd) = window.hwnd() else { return false };
+    let ok = crate::win32::window::set_bounds(hwnd, x, y, w, h);
+    if ok
+        && screen::window_position(window)
+            .ok()
+            .zip(screen::window_size(window).ok())
+            .is_some_and(|(p, s)| (p.x, p.y, s.width, s.height) != (x, y, w, h))
+    {
+        let _ = crate::win32::window::set_bounds(hwnd, x, y, w, h);
     }
-    Ok(())
+    ok
 }
-
-#[cfg(target_os = "macos")]
-fn attach_canvas(window: &WebviewWindow) -> Result<(), String> {
-    crate::macos::desktop_layer::attach_to_desktop(window)
-}
-
-#[cfg(windows)]
-fn keep_canvas_bottom(window: &WebviewWindow) {
-    if let Ok(hwnd) = window.hwnd() {
-        let _ = crate::win32::desktop_layer::attach_to_desktop(hwnd);
-        if !crate::win32::window::is_visible(hwnd) || crate::win32::window::is_minimized(hwnd) {
-            crate::win32::window::show_without_activating(hwnd);
-        }
-        let _ = crate::win32::desktop_layer::send_to_bottom(hwnd);
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn keep_canvas_bottom(window: &WebviewWindow) {
-    let _ = crate::macos::desktop_layer::send_to_bottom(window);
-}
-
-#[cfg(windows)]
-fn detach_canvas(window: &WebviewWindow) {
-    if let Ok(hwnd) = window.hwnd() {
-        crate::win32::desktop_layer::detach_from_desktop(hwnd);
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn detach_canvas(window: &WebviewWindow) {
-    crate::macos::desktop_layer::detach_from_desktop(window);
-}
-
-#[cfg(windows)]
-fn set_canvas_click_through(window: &WebviewWindow, through: bool) -> bool {
-    window
-        .hwnd()
-        .is_ok_and(|hwnd| crate::win32::desktop_layer::set_click_through(hwnd, through))
-}
-
-#[cfg(target_os = "macos")]
-fn set_canvas_click_through(window: &WebviewWindow, through: bool) -> bool {
-    crate::macos::desktop_layer::set_click_through(window, through)
-}
-
-#[cfg(windows)]
-fn canvas_click_through_is(window: &WebviewWindow, through: bool, _cached: bool) -> bool {
-    window
-        .hwnd()
-        .is_ok_and(|hwnd| crate::win32::desktop_layer::is_click_through(hwnd) == through)
-}
-
-#[cfg(target_os = "macos")]
-fn canvas_click_through_is(_window: &WebviewWindow, through: bool, cached: bool) -> bool {
-    cached == through
-}
-
-#[cfg(windows)]
-fn is_canvas_occluded(window: &WebviewWindow, own_pid: u32, work: (i32, i32, i32, i32)) -> bool {
-    window
-        .hwnd()
-        .is_ok_and(|hwnd| crate::win32::desktop_layer::is_work_area_occluded(hwnd, own_pid, work))
-}
-
-#[cfg(target_os = "macos")]
-fn is_canvas_occluded(_window: &WebviewWindow, own_pid: u32, work: (i32, i32, i32, i32)) -> bool {
-    crate::macos::desktop_layer::is_work_area_occluded(own_pid, work)
-}
-
-#[cfg(windows)]
-fn schedule_suspend_canvas(app: &AppHandle, label: &str) {
-    let handle = app.clone();
-    let label = label.to_string();
-    let _ = app.run_on_main_thread(move || {
-        if let Some(win) = handle.get_webview_window(&label) {
-            let _ = crate::win32::desktop_layer::suspend_window_webview(&win);
-        }
-    });
-}
-
-#[cfg(windows)]
-fn schedule_keep_canvas_bottom(app: &AppHandle, label: &str) {
-    let handle = app.clone();
-    let label = label.to_string();
-    let _ = app.run_on_main_thread(move || {
-        if let Some(win) = handle.get_webview_window(&label) {
-            keep_canvas_bottom(&win);
-        }
-    });
-}
-
-#[cfg(windows)]
-fn schedule_resume_canvas(app: &AppHandle, label: &str) {
-    let handle = app.clone();
-    let label = label.to_string();
-    let _ = app.run_on_main_thread(move || {
-        if let Some(win) = handle.get_webview_window(&label) {
-            let _ = crate::win32::desktop_layer::resume_window_webview(&win);
-        }
-    });
-}
-
-#[cfg(not(windows))]
-fn schedule_resume_canvas(_app: &AppHandle, _label: &str) {}
 
 fn position_window_to_monitor(window: &WebviewWindow, monitor: &Monitor) -> Result<(i32, i32, i32, i32), String> {
     let (x, y, width, height) = screen::monitor_work_rect(monitor);
-    let w = width.max(1) as u32;
-    let h = height.max(1) as u32;
+    let (w, h) = (width.max(1) as u32, height.max(1) as u32);
     #[cfg(windows)]
-    let applied = if let Ok(hwnd) = window.hwnd() {
-        let ok = crate::win32::window::set_bounds(hwnd, x, y, w, h);
-        if ok {
-            let drifted = screen::window_position(window)
-                .ok()
-                .zip(screen::window_size(window).ok())
-                .is_some_and(|(pos, size)| (pos.x, pos.y, size.width, size.height) != (x, y, w, h));
-            if drifted {
-                let _ = crate::win32::window::set_bounds(hwnd, x, y, w, h);
-            }
-        }
-        ok
-    } else {
-        false
-    };
+    let applied = set_win32_bounds(window, x, y, w, h);
     #[cfg(not(windows))]
     let applied = false;
     if !applied {
@@ -364,7 +279,6 @@ fn close_canvas_window(app: &AppHandle, label: &str) {
 }
 
 fn destroy_all_windows(app: &AppHandle) {
-    WORKER_STOP.store(true, Ordering::SeqCst);
     let labels: Vec<String> = state_lock()
         .lock()
         .map(|mut guard| {
@@ -375,6 +289,7 @@ fn destroy_all_windows(app: &AppHandle) {
     for label in labels {
         close_canvas_window(app, &label);
     }
+    notify_worker();
 }
 
 fn emit_visibility(app: &AppHandle, label: &str, occluded: bool, suspended: bool) {
@@ -513,7 +428,11 @@ pub(crate) fn cursor_target(app: &AppHandle) -> Option<DesktopCursorTarget> {
     let monitors = app.available_monitors().ok()?;
     let entries: Vec<MonitorSample> = monitors
         .iter()
-        .map(|monitor| MonitorSample { key: monitor_key_of(monitor), work: screen::monitor_work_rect(monitor), scale: screen::monitor_scale(monitor) })
+        .map(|monitor| {
+            let origin = screen::monitor_origin(monitor);
+            let size = screen::monitor_size(monitor);
+            MonitorSample { key: monitor_key_of(monitor), bounds: (origin.x, origin.y, size.width as i32, size.height as i32), work: screen::monitor_work_rect(monitor), scale: screen::monitor_scale(monitor) }
+        })
         .collect();
     resolve_cursor_target(cursor, &entries)
 }
@@ -532,10 +451,8 @@ pub(crate) fn set_frame(window: &WebviewWindow, frame: CanvasFrame) -> Result<Op
         return Ok(current_frame(window, work));
     }
     #[cfg(windows)]
-    if let Ok(hwnd) = window.hwnd() {
-        if crate::win32::window::set_bounds(hwnd, x, y, width, height) {
-            return Ok(current_frame(window, work));
-        }
+    if set_win32_bounds(window, x, y, width, height) {
+        return Ok(current_frame(window, work));
     }
     let growing = width > size.width || height > size.height;
     if growing {
@@ -568,6 +485,7 @@ fn slot_hit(window: &WebviewWindow, rects: &[WidgetRect], cursor: Option<(f64, f
 fn start_worker(app: &AppHandle) {
     WORKER_STOP.store(false, Ordering::SeqCst);
     if WORKER_RUNNING.swap(true, Ordering::SeqCst) {
+        notify_worker();
         return;
     }
     let handle = app.clone();
@@ -584,109 +502,169 @@ fn start_worker(app: &AppHandle) {
                 Ok(guard) => (guard.enabled, guard.slots.clone(), guard.last_monitors.clone()),
                 Err(_) => break,
             };
-            if !enabled || slots.is_empty() {
+            #[cfg(windows)]
+            let (desktop_layer_enabled, plugin_desktop_count) = (
+                super::is_desktop_layer_enabled(),
+                crate::plugin_kernel::plugin_windows::visible_desktop_layer_count(),
+            );
+            #[cfg(not(windows))]
+            let (desktop_layer_enabled, plugin_desktop_count) = (false, 0);
+            if !should_keep_worker_running(enabled, slots.len(), desktop_layer_enabled, plugin_desktop_count) {
                 break;
             }
+            let has_canvas = enabled && !slots.is_empty();
             let now_ms = started.elapsed().as_millis() as u64;
-            let cursor = screen::cursor_position();
-            let resting = rest.observe(cursor);
             let mut any_active = false;
+            let mut resting = true;
 
-            for slot in &slots {
-                let Some(window) = handle.get_webview_window(&slot.label) else {
-                    continue;
-                };
-                let hit = slot.interactive || slot_hit(&window, &slot.rects, cursor);
-                if hit || slot.interactive {
-                    any_active = true;
-                }
-                let should_pass_through = !hit;
-                if !canvas_click_through_is(&window, should_pass_through, slot.click_through)
-                    && set_canvas_click_through(&window, should_pass_through)
-                {
-                    if let Ok(mut guard) = state_lock().lock() {
-                        if let Some(target) = guard.slots.iter_mut().find(|item| item.label == slot.label) {
-                            target.click_through = should_pass_through;
+            if has_canvas {
+                let cursor = screen::cursor_position();
+                resting = rest.observe(cursor);
+                for slot in &slots {
+                    let Some(window) = handle.get_webview_window(&slot.label) else {
+                        continue;
+                    };
+                    let hit = slot.interactive || slot_hit(&window, &slot.rects, cursor);
+                    if hit || slot.interactive {
+                        any_active = true;
+                    }
+                    let should_pass_through = !hit;
+                    if !canvas_click_through_is(&window, should_pass_through, slot.click_through)
+                        && set_canvas_click_through(&window, should_pass_through)
+                    {
+                        if let Ok(mut guard) = state_lock().lock() {
+                            if let Some(target) = guard.slots.iter_mut().find(|item| item.label == slot.label) {
+                                target.click_through = should_pass_through;
+                            }
                         }
                     }
-                }
-                if hit && slot.suspended {
-                    schedule_resume_canvas(&handle, &slot.label);
-                    if let Ok(mut guard) = state_lock().lock() {
-                        if let Some(target) = guard.slots.iter_mut().find(|item| item.label == slot.label) {
-                            target.suspended = false;
-                            target.occluded = false;
-                            target.occluded_since_ms = None;
+                    if hit && slot.suspended {
+                        schedule_resume_canvas(&handle, &slot.label);
+                        if let Ok(mut guard) = state_lock().lock() {
+                            if let Some(target) = guard.slots.iter_mut().find(|item| item.label == slot.label) {
+                                target.suspended = false;
+                                target.occluded = false;
+                                target.occluded_since_ms = None;
+                            }
                         }
+                        emit_visibility(&handle, &slot.label, false, false);
                     }
-                    emit_visibility(&handle, &slot.label, false, false);
                 }
             }
 
             if now_ms.saturating_sub(last_occlusion_ms) >= OCCLUSION_CHECK_MS {
                 last_occlusion_ms = now_ms;
-                let current_monitors = list_monitors(&handle);
-                let work_changed = handle.available_monitors().ok().is_some_and(|monitors| {
-                    slots.iter().any(|slot| {
-                        monitors
-                            .iter()
-                            .find(|mon| monitor_key_of(mon) == slot.monitor_key)
-                            .is_none_or(|mon| screen::monitor_work_rect(mon) != slot.work_rect)
-                    })
-                });
-                if current_monitors != last_monitors || work_changed {
-                    let sync_handle = handle.clone();
-                    let _ = handle.run_on_main_thread(move || {
-                        let _ = reconcile_windows(&sync_handle, true);
+                #[cfg(windows)]
+                let plugin_candidates = if desktop_layer_enabled {
+                    crate::plugin_kernel::plugin_windows::desktop_layer_windows()
+                } else {
+                    Vec::new()
+                };
+                #[cfg(windows)]
+                let desktop_owner =
+                    needs_desktop_owner_lookup(has_canvas, desktop_layer_enabled, &plugin_candidates)
+                        .then(crate::win32::desktop_layer::current_desktop_owner)
+                        .flatten();
+                if has_canvas {
+                    let current_monitors = list_monitors(&handle);
+                    let work_changed = handle.available_monitors().ok().is_some_and(|monitors| {
+                        slots.iter().any(|slot| {
+                            monitors
+                                .iter()
+                                .find(|mon| monitor_key_of(mon) == slot.monitor_key)
+                                .is_none_or(|mon| screen::monitor_work_rect(mon) != slot.work_rect)
+                        })
                     });
-                }
+                    if current_monitors != last_monitors || work_changed {
+                        let sync_handle = handle.clone();
+                        let _ = handle.run_on_main_thread(move || {
+                            let _ = reconcile_windows(&sync_handle, true);
+                        });
+                    }
 
-                for slot in &slots {
-                    let Some(window) = handle.get_webview_window(&slot.label) else {
-                        continue;
-                    };
-                    let occluded = is_canvas_occluded(&window, own_pid, slot.work_rect);
                     #[cfg(windows)]
-                    if (!occluded || !slot.suspended)
-                        && window
-                            .hwnd()
-                            .is_ok_and(crate::win32::desktop_layer::needs_desktop_reattach)
                     {
-                        schedule_keep_canvas_bottom(&handle, &slot.label);
+                        let slot_args: Vec<CanvasPatrolSlot> = slots
+                            .iter()
+                            .map(|s| CanvasPatrolSlot { label: s.label.clone(), work_rect: s.work_rect, occluded: s.occluded, suspended: s.suspended, occluded_since_ms: s.occluded_since_ms })
+                            .collect();
+                        for update in super::native::run_canvas_patrol(
+                            &handle,
+                            own_pid,
+                            now_ms,
+                            SUSPEND_AFTER_MS,
+                            desktop_owner,
+                            &slot_args,
+                        ) {
+                            if update.visibility_changed {
+                                emit_visibility(&handle, &update.label, update.occluded, update.next_suspended);
+                            }
+                            if let Ok(mut guard) = state_lock().lock() {
+                                if let Some(target) = guard.slots.iter_mut().find(|item| item.label == update.label) {
+                                    target.occluded = update.occluded;
+                                    target.suspended = update.next_suspended;
+                                    target.occluded_since_ms = update.next_since;
+                                }
+                            }
+                        }
                     }
-                    let next_since = if occluded { slot.occluded_since_ms.or(Some(now_ms)) } else { None };
-                    #[cfg(windows)]
-                    let next_suspended = if occluded && !slot.suspended && suspend_due(next_since, now_ms, SUSPEND_AFTER_MS) {
-                        schedule_suspend_canvas(&handle, &slot.label);
-                        true
-                    } else if !occluded && slot.suspended {
-                        schedule_resume_canvas(&handle, &slot.label);
-                        false
-                    } else {
-                        slot.suspended
-                    };
                     #[cfg(not(windows))]
-                    let next_suspended = slot.suspended;
-                    if occluded != slot.occluded || next_suspended != slot.suspended {
-                        emit_visibility(&handle, &slot.label, occluded, next_suspended);
-                    }
-                    if let Ok(mut guard) = state_lock().lock() {
-                        if let Some(target) = guard.slots.iter_mut().find(|item| item.label == slot.label) {
-                            target.occluded = occluded;
-                            target.suspended = next_suspended;
-                            target.occluded_since_ms = next_since;
+                    for slot in &slots {
+                        let Some(window) = handle.get_webview_window(&slot.label) else {
+                            continue;
+                        };
+                        let occluded = super::native::is_canvas_occluded(&window, own_pid, slot.work_rect);
+                        let next_since = if occluded { slot.occluded_since_ms.or(Some(now_ms)) } else { None };
+                        if occluded != slot.occluded {
+                            emit_visibility(&handle, &slot.label, occluded, slot.suspended);
+                        }
+                        if let Ok(mut guard) = state_lock().lock() {
+                            if let Some(target) = guard.slots.iter_mut().find(|item| item.label == slot.label) {
+                                target.occluded = occluded;
+                                target.occluded_since_ms = next_since;
+                            }
                         }
                     }
                 }
+                #[cfg(windows)]
+                super::native::run_plugin_patrol(&handle, desktop_layer_enabled, desktop_owner, &plugin_candidates);
             }
 
-            thread::sleep(Duration::from_millis(match (any_active, resting) {
-                (true, _) => ACTIVE_POLL_MS,
-                (false, true) => RESTING_POLL_MS,
-                (false, false) => IDLE_POLL_MS,
-            }));
+            let delay = if !has_canvas {
+                OCCLUSION_CHECK_MS
+            } else {
+                match (any_active, resting) {
+                    (true, _) => ACTIVE_POLL_MS,
+                    (false, true) => RESTING_POLL_MS,
+                    (false, false) => IDLE_POLL_MS,
+                }
+            };
+            wait_worker(Duration::from_millis(delay));
         }
         WORKER_RUNNING.store(false, Ordering::SeqCst);
+        let stop_requested = WORKER_STOP.load(Ordering::SeqCst);
+        let canvas_state = (!stop_requested)
+            .then(|| state_lock().lock().ok().map(|guard| (guard.enabled, guard.slots.len())))
+            .flatten();
+        #[cfg(windows)]
+        let (desktop_layer_enabled, plugin_desktop_count) = if canvas_state.is_some() {
+            (
+                super::is_desktop_layer_enabled(),
+                crate::plugin_kernel::plugin_windows::visible_desktop_layer_count(),
+            )
+        } else {
+            (false, 0)
+        };
+        #[cfg(not(windows))]
+        let (desktop_layer_enabled, plugin_desktop_count) = (false, 0);
+        if should_restart_worker_on_exit(
+            stop_requested,
+            canvas_state,
+            desktop_layer_enabled,
+            plugin_desktop_count,
+        ) {
+            start_worker(&handle);
+        }
     });
 }
 
@@ -772,6 +750,7 @@ pub(crate) fn set_interactive(label: &str, interactive: bool) {
 
 pub(crate) fn disable(app: &AppHandle) {
     WORKER_STOP.store(true, Ordering::SeqCst);
+    notify_worker();
     let labels: Vec<String> = state_lock()
         .lock()
         .map(|mut guard| {
@@ -785,7 +764,27 @@ pub(crate) fn disable(app: &AppHandle) {
             close_canvas_window(&handle, &label);
         }
         crate::plugin_kernel::plugin_windows::close_for_widget_instance(None);
+        crate::plugin_kernel::plugin_windows::sync_desktop_layer_enabled(&handle, false);
     });
+}
+
+pub(crate) fn ensure_desktop_layer_watch(app: &AppHandle) {
+    #[cfg(windows)]
+    {
+        if super::is_desktop_layer_enabled()
+            && crate::plugin_kernel::plugin_windows::visible_desktop_layer_count() > 0
+        {
+            start_worker(app);
+            return;
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = app;
+    notify_worker();
+}
+
+pub(crate) fn notify_desktop_layer_watch() {
+    notify_worker();
 }
 
 pub(crate) fn worker_running() -> bool {
@@ -794,4 +793,5 @@ pub(crate) fn worker_running() -> bool {
 
 pub(crate) fn shutdown() {
     WORKER_STOP.store(true, Ordering::SeqCst);
+    notify_worker();
 }

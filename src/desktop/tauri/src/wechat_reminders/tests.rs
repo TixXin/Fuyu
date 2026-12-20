@@ -70,32 +70,72 @@ fn repeated_flashes_create_one_reminder_and_activation_acknowledges_it() {
 }
 
 #[test]
-fn repeated_flashes_after_cooldown_remind_again_while_pending() {
+fn repeated_flashes_after_quiet_period_remind_again_while_pending() {
     let mut state = ReminderState::default();
     state.set_enabled(true);
     let generation = state.generation;
-    assert!(state.apply(generation, ReminderSignal::Attention, None, 1000));
+    assert!(state.apply(generation, ReminderSignal::Attention, None, 1_000));
     let first_revision = state.snapshot.revision;
-    assert!(!state.apply(generation, ReminderSignal::Attention, None, 5999));
+    assert!(!state.apply(generation, ReminderSignal::Attention, None, 5_999));
+    assert!(!state.apply(generation, ReminderSignal::Attention, None, 10_999));
     assert_eq!(state.snapshot.revision, first_revision);
-    assert!(state.apply(generation, ReminderSignal::Attention, None, 6000));
-    assert_eq!(state.snapshot.last_attention_at, Some(6000));
+    assert!(!state.apply(generation, ReminderSignal::Attention, None, 20_998));
+    assert_eq!(state.snapshot.revision, first_revision);
+    assert!(state.apply(generation, ReminderSignal::Attention, None, 30_998));
+    assert_eq!(state.snapshot.last_attention_at, Some(30_998));
     assert_eq!(state.snapshot.revision, first_revision + 1);
     assert_eq!(state.snapshot.items.len(), 2);
-    assert!(!state.apply(generation, ReminderSignal::Attention, None, 7000));
+    assert!(!state.apply(generation, ReminderSignal::Attention, None, 35_000));
     let message = ChatMessage {
         chat: "a".into(),
         contact: "a".into(),
         preview: "hi".into(),
         unread: Some(1),
-        at: 10_000,
+        at: 40_000,
         account: None,
     };
     assert!(state.receive(generation, message));
-    assert_eq!(state.snapshot.last_attention_at, Some(10_000));
-    assert!(!state.remind(generation, 14_999, Some(PlainReason::Tray), None));
-    assert!(state.remind(generation, 15_000, Some(PlainReason::Tray), None));
-    assert_eq!(state.snapshot.last_attention_at, Some(15_000));
+    assert_eq!(state.snapshot.last_attention_at, Some(40_000));
+    assert!(!state.remind(generation, 49_999, Some(PlainReason::Tray), None));
+    assert!(!state.remind(generation, 55_000, Some(PlainReason::Tray), None));
+    assert!(state.remind(generation, 65_000, Some(PlainReason::Tray), None));
+    assert_eq!(state.snapshot.last_attention_at, Some(65_000));
+}
+
+#[test]
+fn continuous_taskbar_flashes_for_a_minute_remind_only_once_until_quiet() {
+    let mut state = ReminderState::default();
+    state.set_enabled(true);
+    let generation = state.generation;
+    assert!(state.remind(generation, 1_000, Some(PlainReason::Unchanged), None));
+    let first_revision = state.snapshot.revision;
+    for step in 1..=30 {
+        let now = 1_000 + step * 2_000;
+        assert!(
+            !state.remind(generation, now, Some(PlainReason::Unchanged), None),
+            "flash at {now}ms should stay merged into the ongoing reminder"
+        );
+    }
+    assert_eq!(state.snapshot.revision, first_revision);
+    assert_eq!(state.snapshot.items.len(), 1);
+    assert_eq!(state.snapshot.last_attention_at, Some(1_000));
+
+    let message = ChatMessage {
+        chat: "a".into(),
+        contact: "Alice".into(),
+        preview: "real message".into(),
+        unread: Some(1),
+        at: 62_000,
+        account: None,
+    };
+    assert!(state.receive(generation, message));
+    assert_eq!(state.snapshot.items.len(), 2);
+    assert_eq!(state.snapshot.last_attention_at, Some(62_000));
+    assert!(!state.remind(generation, 65_000, Some(PlainReason::Unchanged), None));
+    assert!(!state.remind(generation, 74_999, Some(PlainReason::Unchanged), None));
+    assert!(state.remind(generation, 85_000, Some(PlainReason::Unchanged), None));
+    assert_eq!(state.snapshot.items.len(), 3);
+    assert_eq!(state.snapshot.last_attention_at, Some(85_000));
 }
 
 #[test]

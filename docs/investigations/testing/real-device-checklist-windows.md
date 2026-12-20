@@ -25,24 +25,24 @@
 
 ## Agent
 
-- [x] [A11](/docs/tasks/A/A11.md) (#676) 对照项：现有 Antigravity CLI 会话点击聚焦目标窗口并记录 `%USERPROFILE%\.fuyu\agent-focus.log`（2026-12-07，`0.3.16-beta.9`，win-agy-6）
-- [ ] [A11](/docs/tasks/A/A11.md) (#676) `Antigravity IDE.exe` 2.x 单窗会话跳到对应窗口、IDE 与 2.0 同开时跳到 IDE、IDE 两个项目窗口跳对，并附 `agent-focus.log` 末几行（本机未装时可请 #646 报告人验证）
+- [x] [A11](/docs/tasks/0-archive/A/A11.md) (#676) 对照项：现有 Antigravity CLI 会话点击聚焦目标窗口并记录 `%USERPROFILE%\.fuyu\agent-focus.log`（2026-12-07，`0.3.16-beta.9`，win-agy-6）
+- [ ] [A11](/docs/tasks/0-archive/A/A11.md) (#676) `Antigravity IDE.exe` 2.x 单窗会话跳到对应窗口、IDE 与 2.0 同开时跳到 IDE、IDE 两个项目窗口跳对，并附 `agent-focus.log` 末几行（本机未装时可请 #646 报告人验证）
 - [ ] [A19](/docs/tasks/A/A19.md) (#968) WorkBuddy（国内版 / WorkBuddy AI，均 `WorkBuddy.exe`，国内版协议 `workbuddy://`）开着时点非当前会话切前台并切到那条、不出「已切到窗口，请选会话」（日志 `app-link=sent`）；右键「跳到窗口」同效
 - [ ] [A19](/docs/tasks/A/A19.md) (#968) WorkBuddy 关窗口收进托盘后点另一条会话唤出并停在那一条；完全退出后点会话启动并打开那一条
 - [ ] [A19](/docs/tasks/A/A19.md) (#968) Claude 桌面版（A20，普通安装与 MSIX 安装各测）开两条以上 Code 会话，点非当前条切到那一条且不出提示（`app-link=sent`），岛上回话后再点同效；完全退出后点会话确认启动后停在该条还是首页
-- [ ] [B47](/docs/tasks/B/B47.md) (#179) 通用与设置页/回复标记核对（详见 [agent-harness-manual-tests.md](/docs/investigations/testing/agent-harness-manual-tests.md)）：开发版只读与无旧版提醒、显示哪些 Agent 开关、窄窗浅色、老设置迁移、回复标记迁移/写入/删段/软链与悬空软链/↩⋯✓ 识别、各家图标名称筛选跳转
-- [ ] [B47](/docs/tasks/B/B47.md) (#179) WorkBuddy & WorkBuddy AI 与 Antigravity（详见 [agent-harness-manual-tests.md](/docs/investigations/testing/agent-harness-manual-tests.md)）：WorkBuddy 钩子/审批/cmd 转义/退出判断/卡片进度与用量积分卡片；Antigravity 钩子/审批与 PEB 环回端口用量环（关闭退回 Cloud Code）
-- [ ] [B47](/docs/tasks/B/B47.md) (#179) DeepSeek Harness 与 opencode（详见 [agent-harness-manual-tests.md](/docs/investigations/testing/agent-harness-manual-tests.md)）：DSH 插件加载/余额卡片/11 种数据目录与镜像目录；opencode 2.3 与 1.19.x（TUI/桌面/服务/审批/插件反斜杠转义）
-- [ ] [B47](/docs/tasks/B/B47.md) (#179) Codex & Claude 桌面 App 及其他 CLI（详见 [agent-harness-manual-tests.md](/docs/investigations/testing/agent-harness-manual-tests.md)）：Claude Code 页 `cliSessionId` 对照、Store 版 Codex、Qoder / CodeBuddy / Qwen / TRAE / ZCode / Kimi / MiMo / Grok / Copilot / Droid 的 `.cmd`/`.ps1`/Git Bash 实测
-- [ ] [B47](/docs/tasks/B/B47.md) (#179) Linux SSH 远程实测（详见 [agent-harness-manual-tests.md](/docs/investigations/testing/agent-harness-manual-tests.md) B26/B35/B36）：远端 DSH、`$DSH_HOME`、大检查点、CentOS 7、`agy` 钩子与远程审批、远程回复标记与软链、远程 opencode 1.x/2.x
+- [ ] [B47](/docs/tasks/0-archive/B/B47.md) (#179) 通用与设置页/回复标记核对（详见 [agent-harness-manual-tests.md](/docs/investigations/testing/agent-harness-manual-tests.md)）：开发版只读与无旧版提醒、显示哪些 Agent 开关、窄窗浅色、老设置迁移、回复标记迁移/写入/删段/软链与悬空软链/↩⋯✓ 识别、各家图标名称筛选跳转
+- [ ] [B47](/docs/tasks/0-archive/B/B47.md) (#179) WorkBuddy & WorkBuddy AI 与 Antigravity（详见 [agent-harness-manual-tests.md](/docs/investigations/testing/agent-harness-manual-tests.md)）：WorkBuddy 钩子/审批/cmd 转义/退出判断/卡片进度与用量积分卡片；Antigravity 钩子/审批与 PEB 环回端口用量环（关闭退回 Cloud Code）
+- [ ] [B47](/docs/tasks/0-archive/B/B47.md) (#179) DeepSeek Harness 与 opencode（详见 [agent-harness-manual-tests.md](/docs/investigations/testing/agent-harness-manual-tests.md)）：DSH 插件加载/余额卡片/11 种数据目录与镜像目录；opencode 2.3 与 1.19.x（TUI/桌面/服务/审批/插件反斜杠转义）
+- [ ] [B47](/docs/tasks/0-archive/B/B47.md) (#179) Codex & Claude 桌面 App 及其他 CLI（详见 [agent-harness-manual-tests.md](/docs/investigations/testing/agent-harness-manual-tests.md)）：Claude Code 页 `cliSessionId` 对照、Store 版 Codex、Qoder / CodeBuddy / Qwen / TRAE / ZCode / Kimi / MiMo / Grok / Copilot / Droid 的 `.cmd`/`.ps1`/Git Bash 实测
+- [ ] [B47](/docs/tasks/0-archive/B/B47.md) (#179) Linux SSH 远程实测（详见 [agent-harness-manual-tests.md](/docs/investigations/testing/agent-harness-manual-tests.md) B26/B35/B36）：远端 DSH、`$DSH_HOME`、大检查点、CentOS 7、`agy` 钩子与远程审批、远程回复标记与软链、远程 opencode 1.x/2.x
 - [ ] [B60](/docs/tasks/B/B60.md) (#607) Claude 桌面版（普通与 MSIX）按 #607 5 步核实会话路径与 `spawnedFrom`、子会话挂父行下、展开收起与方向键、收起时子会话等确认父行有提示、父会话归档后子会话单独显示
 - [x] [B82](/docs/tasks/B/B82.md) (#909) 设置 → AI Agent → 钩子与代理 开关 Cursor、移除/重装六条浮屿钩子并保留第三方钩子（2026-12-07，`0.3.16-beta.9`，win-agy-6）
 - [x] [B82](/docs/tasks/B/B82.md) (#909) `beforeShellExecution` 弹「等你确认 · Shell」提醒卡（含命令/复制/去 Cursor）并回 `{"permission":"ask"}`，岛离线时脚本退出 0 回 `ask`（2026-12-07，`0.3.16-beta.9`，win-agy-6）
 - [x] [B82](/docs/tasks/B/B82.md) (#909) 脚本触发 `running → completed → idle` 三态准确，Cursor 用量胶囊正常显示（2026-12-07，`0.3.16-beta.9`，win-agy-6）
 - [ ] [B82](/docs/tasks/B/B82.md) (#909) 真实 Cursor Agent 发消息出模型胶囊，并点实时会话跳回 Cursor 窗口（双端完成后更新 `platforms.md`）
-- [x] [B92](/docs/tasks/B/B92.md) (#1232) 自动补装接管 `statusLine`、无原状态栏不报错、「全部移除」还原并保留用户设置与「全部重装」恢复（2026-11-27，winrel）
-- [x] [B92](/docs/tasks/B/B92.md) (#1232) B95 后 Git Bash 与 PowerShell 下 bash 语法原状态栏正常输出（中文与 `✓` 无空行），模拟输入正确转存 `claude-statusline.json`；过期胶囊点「修复」重装成功（2026-12-07，`0.3.16-beta.9`，win-agy-6）
-- [ ] [B92](/docs/tasks/B/B92.md) (#1232) 用真实 Claude 官方账号额度跑一轮确认 `claude-statusline.json` 真实转存更新（此前为模拟输入）
+- [x] [B92](/docs/tasks/0-archive/B/B92.md) (#1232) 自动补装接管 `statusLine`、无原状态栏不报错、「全部移除」还原并保留用户设置与「全部重装」恢复（2026-11-27，winrel）
+- [x] [B92](/docs/tasks/0-archive/B/B92.md) (#1232) B95 后 Git Bash 与 PowerShell 下 bash 语法原状态栏正常输出（中文与 `✓` 无空行），模拟输入正确转存 `claude-statusline.json`；过期胶囊点「修复」重装成功（2026-12-07，`0.3.16-beta.9`，win-agy-6）
+- [ ] [B92](/docs/tasks/0-archive/B/B92.md) (#1232) 用真实 Claude 官方账号额度跑一轮确认 `claude-statusline.json` 真实转存更新（此前为模拟输入）
 - [x] [C137.5](/docs/tasks/C/C137.5.md) (#1021) 深浅色岛三套样式五种状态、多会话三种堆叠与悬停列表切换、长消息卡内滚动到底不切页不收起、提醒 16 项设置联动与「恢复默认」、审批 `Ctrl+Alt+Y` / `Ctrl+Alt+N` 与按钮顺序切换（2026-12-07，`0.3.16-beta.9`，win-agy-6）
 - [ ] [C137.5](/docs/tasks/C/C137.5.md) (#1021) 待 #1701（与划词翻译 `Ctrl+Alt+T` 冲突）修完复测审批「到终端」快捷键
 - [ ] [C137.5](/docs/tasks/C/C137.5.md) (#1021) 系统开启减少动画 / 关闭动画效果时，列表和滚动条不淡入淡出
@@ -91,8 +91,8 @@
 
 ## 截图与翻译
 
-- [ ] [C204.16](/docs/tasks/C/C204.16.md) (#1560) 接两块不同缩放屏：两块屏各截一次图，选区窗口位置和画面都对
-- [ ] [C204.16](/docs/tasks/C/C204.16.md) (#1560) 截过一次后插拔一块屏再截按新布局重建；改其中一屏缩放再截画面不模糊不错位；测量双屏耗时填入 [screenshot-latency.md](/docs/investigations/performance/screenshot-latency.md)
+- [ ] [C204.16](/docs/tasks/0-archive/C/C204.16.md) (#1560) 接两块不同缩放屏：两块屏各截一次图，选区窗口位置和画面都对
+- [ ] [C204.16](/docs/tasks/0-archive/C/C204.16.md) (#1560) 截过一次后插拔一块屏再截按新布局重建；改其中一屏缩放再截画面不模糊不错位；测量双屏耗时填入 [screenshot-latency.md](/docs/investigations/performance/screenshot-latency.md)
 - [x] [C204.17](/docs/tasks/0-archive/C/C204.17.md) (#1567) 仅中文识别器时「设置 → 截图 → 识别语言」提示文案、「打开语言设置」按钮跳 Windows「语言和区域」及首次英文 OCR 岛上一次性提示（第二次不再出）（2026-12-07，`0.3.16-beta.12`，win-agy-6）
 - [x] [C204.17](/docs/tasks/0-archive/C/C204.17.md) (#1567) 装了英语 OCR 语言包的中文 Windows 上：英文段落不拆词不掉词，中文页和中英混排页中文行不变，结果记入 [screenshot-v5-acceptance.md](/docs/investigations/testing/screenshot-v5-acceptance.md)（2026-12-09，`0.3.17-beta.1`，win-orca）
 - [x] [D104](/docs/tasks/D/D104.md) (#835) 翻译设「岛上页面」快捷键打开保持焦点并 Esc 归还（D99）；清空单条翻译热键立即释放与免密钥本机 Ollama 快捷翻译/划词翻译/改写（C110）；岛上和独立窗口打开/清空翻译页不往下跳（C123）（2026-12-07，`0.3.16-beta.9`，win-agy-6）

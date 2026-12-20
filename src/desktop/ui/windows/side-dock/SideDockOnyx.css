@@ -1,0 +1,17 @@
+:root[data-skin="onyx"] .side-dock-root[data-material="solid"] .side-dock-drawer,
+:root[data-skin="onyx"] .side-dock-root[data-material="solid"] .side-dock-strip {
+  background: var(--onyx-data-card);
+  border-color: var(--onyx-rim);
+  box-shadow: var(--onyx-rim-shadow);
+}
+
+:root[data-skin="onyx"] .side-dock-root[data-material="glass"] .side-dock-drawer,
+:root[data-skin="onyx"] .side-dock-root[data-material="glass"] .side-dock-strip {
+  border-color: var(--onyx-rim);
+  box-shadow: var(--onyx-rim-shadow);
+}
+
+:root[data-skin="onyx"] .side-dock-root .side-dock-handle {
+  background: var(--onyx-shell);
+  border-color: var(--onyx-rim);
+}

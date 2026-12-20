@@ -3,7 +3,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { EXPERIMENTAL_MODULES, EXPERIMENTAL_SERVICES, EXTENSION_POINTS, CTX_MEMBERS, HOST_SLOTS, INTERFACES, SHARED_MODULES, SLOTS } from "@fuyu/plugin-base/protocol";
+import { EXPERIMENTAL_MODULES, EXPERIMENTAL_SERVICES, EXTENSION_POINTS, CTX_MEMBERS, HOST_EXPORTS, HOST_SLOTS, INTERFACES, SHARED_MODULES, SLOTS } from "@fuyu/plugin-base/protocol";
+import * as baseEntry from "@fuyu/plugin-base";
+import * as baseServices from "@fuyu/plugin-base/services";
+import * as baseUi from "../../../packages/plugin-base/src/client/ui.mjs";
 import { APP_ENGINE } from "../../../packages/plugin-manifest/src/app/engines.mjs";
 import { compareVersions, isValidVersion, minVersion } from "../../../packages/plugin-manifest/src/index.mjs";
 import * as services from "@fuyu/plugin-services";
@@ -86,4 +89,22 @@ test("the reference page lists every interface newer than the first Fuyu with pl
   }
   const expected = Object.fromEntries(Object.entries(INTERFACES).filter(([, item]) => item.since !== FIRST).map(([name, item]) => [name, item.since]));
   assert.deepEqual(listed, expected);
+});
+
+test("HOST_EXPORTS records the since version of every runtime export of host and UI shared modules", () => {
+  const modules = [
+    ["@fuyu/plugin-base", Object.keys(baseEntry)],
+    ["fuyu-plugin", Object.keys(baseEntry)],
+    ["@fuyu/plugin-base/services", Object.keys(baseServices)],
+    ["fuyu-plugin/ui", Object.keys(baseUi)],
+  ];
+  for (const [specifier, exported] of modules) {
+    const table = HOST_EXPORTS[specifier];
+    assert.ok(table, `HOST_EXPORTS missing ${specifier}`);
+    assert.deepEqual(Object.keys(table).sort(), [...exported].sort(), specifier);
+    for (const [name, since] of Object.entries(table)) {
+      assert.ok(isValidVersion(since), `${specifier}#${name}: ${since}`);
+      assert.ok(compareVersions(since, FIRST) >= 0, `${specifier}#${name}: ${since} before ${FIRST}`);
+    }
+  }
 });

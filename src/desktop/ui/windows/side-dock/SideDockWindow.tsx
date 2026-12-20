@@ -14,6 +14,7 @@ import { playPageSwitch, type PageSwitchHandle } from "../../lib/theme/playPageS
 import { useAccentColor } from "../../lib/theme/useAccentColor";
 import { useReducedMotion } from "../../lib/theme/useReducedMotion";
 import { useResolvedTheme } from "../../lib/theme/useResolvedTheme";
+import { useWindowSkin } from "../../lib/theme/useWindowSkin";
 import { openSettingsWindow } from "../settings/api";
 import { IslandGlassLayer } from "../island/IslandGlassLayer";
 import type { IslandPageProps } from "../island/IslandPages";
@@ -42,6 +43,7 @@ import { useSideDockSwipe } from "./useSideDockSwipe";
 import "../../features/plugin-kernel/PluginSlot.css";
 import "./SideDockWindow.css";
 import "./SideDockPages.css";
+import "./SideDockOnyx.css";
 
 function parseEdge(): SideDockEdge {
   return new URLSearchParams(window.location.search).get("edge") === "left" ? "left" : "right";
@@ -58,6 +60,7 @@ export function SideDockWindow() {
   const instantMotion = reducedMotion || settings.islandMotion === "none";
   const { layout: pageLayout } = useIslandPages();
   const { settings: sideDocks, save: saveSideDocks } = useSideDocks();
+  useWindowSkin(sideDocks.appearance === "follow" ? settings.uiSkin : "default");
   const { pageLabel } = usePageLabel();
   const contributed = useIslandContributed();
   const sideConfig = sideDocks[edge];
@@ -73,19 +76,9 @@ export function SideDockWindow() {
   const showStrip = sideDocks.stages === 3 && stripCount > 0;
 
   const {
-    visualState,
-    phase,
-    drawerPhase,
-    activePage,
-    handleHovered,
-    openOnTrigger,
-    selectPage,
-    hoverStripPage,
-    cancelStripHover,
-    togglePin,
-    dismiss,
-    handleHoverChange,
-    clearTimers,
+    visualState, phase, drawerPhase, activePage, handleHovered,
+    openOnTrigger, selectPage, hoverStripPage, cancelStripHover,
+    togglePin, dismiss, handleHoverChange, clearTimers,
   } = useSideDockState({ edge, sideDocks, saveSideDocks, stripCount, instantMotion });
 
   const handleDrag = useSideDockHandleDrag(edge, sideDocks, saveSideDocks, clearTimers, openOnTrigger);

@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.6.2
+
+- 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题。
+
+- Fixed startup failures on older Fuyu versions caused by statically importing newer host service exports.
+
 ## 1.6.1
 
 - 优化倒计时与跨日对表开销：计时运行中宿主不再每秒向窗口广播快照，跨日检查改为每分钟分段对表，界面读秒仅在收起条开启或展开页可见时运行。

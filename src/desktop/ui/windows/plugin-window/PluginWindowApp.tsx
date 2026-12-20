@@ -9,6 +9,7 @@ import { useTranslation } from "../../i18n";
 import { isMacOS } from "../../lib/platform";
 import { useWindowAccent } from "../../lib/theme/useWindowAccent";
 import { useWindowLight } from "../../lib/theme/useWindowLight";
+import { useWindowSkin } from "../../lib/theme/useWindowSkin";
 import { listenPluginWindowChrome } from "./api";
 import "./PluginWindowApp.css";
 
@@ -42,6 +43,7 @@ function findViewEntry<P extends object>(
 export function PluginWindowApp() {
   const t = useTranslation();
   useWindowAccent();
+  useWindowSkin();
   const light = useWindowLight();
 
   const query = useMemo(() => {

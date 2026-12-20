@@ -50,7 +50,7 @@ fn toggle_on_main(
     let window = popup_window(app)?;
     if window.is_visible().unwrap_or(false) {
         if super::popup_passive::active() {
-            super::popup_passive::take_focus(&window);
+            super::popup_passive::take_focus(app, &window);
             trace.mark("focus");
             return Ok(());
         }
@@ -87,11 +87,11 @@ fn toggle_on_main(
                 (position, size)
             }
         });
-        super::popup_passive::show(app, &window, passive)?;
-        settle(&window, placed);
         if settings.popup_pinned {
             let _ = window.set_skip_taskbar(false);
         }
+        super::popup_passive::show(app, &window, passive, settings.popup_pinned)?;
+        settle(&window, placed);
         trace.shown();
         trace.mark("show");
         return Ok(());
@@ -101,6 +101,7 @@ fn toggle_on_main(
     if settings.popup_pinned {
         let _ = window.set_skip_taskbar(false);
     }
+    super::popup_passive::sync_click_guard(app, &window, settings.popup_pinned, win32::passive_click::ArmMode::Reinstall);
     trace.shown();
     trace.mark("show");
     let _ = window.set_focus();
@@ -165,19 +166,25 @@ pub(super) fn hide(app: &AppHandle) -> Result<(), String> {
     super::background::schedule_preview_close_after_popup(app);
     super::background::popup_hidden(app);
     let Some(window) = app.get_webview_window(WINDOW_LABEL) else {
+        super::popup_passive::disarm();
         return Ok(());
     };
     let was_passive = super::popup_passive::active();
+    super::popup_passive::disarm();
     if !was_passive {
         window.hide().map_err(|error| error.to_string())?;
     }
     if let Ok(hwnd) = window.hwnd() {
-        win32::window::hide_window(hwnd);
+        if was_passive {
+            win32::window::hide_without_activating(hwnd);
+        } else {
+            win32::window::hide_window(hwnd);
+        }
     }
     if was_passive {
         let _ = window.hide();
     }
-    super::popup_passive::end();
+    super::popup_passive::end(None);
     crate::webview_memory::hidden_auxiliary(&window);
     Ok(())
 }
@@ -205,18 +212,30 @@ pub(super) fn outer_position(app: &AppHandle) -> Option<(i32, i32)> {
 pub(super) fn sync_taskbar(app: &AppHandle, pinned: bool) {
     if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
         let _ = window.set_skip_taskbar(!pinned);
+        super::popup_passive::sync_click_guard(app, &window, pinned, win32::passive_click::ArmMode::Reuse);
+    }
+}
+
+pub(super) fn choose_target_window(own: isize, foreground: isize) -> Option<isize> {
+    (foreground != 0 && foreground != own).then_some(foreground)
+}
+
+pub(super) fn note_target_for_own(own: isize, foreground: isize) {
+    let Some(next) = choose_target_window(own, foreground) else {
+        return;
+    };
+    if let Ok(mut target) = TARGET_WINDOW.lock() {
+        *target = Some(next);
     }
 }
 
 pub(super) fn note_target(app: &AppHandle) {
-    let own = popup_window(app).ok().and_then(|window| window.hwnd().ok()).map(|hwnd| hwnd.0 as isize).unwrap_or_default();
     let foreground = win32::window::foreground_window();
-    if foreground.is_invalid() || foreground.0 as isize == own {
+    if foreground.is_invalid() {
         return;
     }
-    if let Ok(mut target) = TARGET_WINDOW.lock() {
-        *target = Some(foreground.0 as isize);
-    }
+    let own = popup_window(app).ok().and_then(|window| window.hwnd().ok()).map(|hwnd| hwnd.0 as isize).unwrap_or_default();
+    note_target_for_own(own, foreground.0 as isize);
 }
 
 fn peek_target() -> Option<HWND> {
@@ -329,4 +348,16 @@ fn paste_into(target: Option<HWND>, auto_paste: bool, enter: bool, keys: Keys) -
         }
     });
     PasteOutcome::Sent
+}
+
+#[cfg(test)]
+mod tests {
+    use super::choose_target_window;
+
+    #[test]
+    fn target_window_skips_zero_and_own_popup_handle() {
+        assert_eq!(choose_target_window(0x100, 0), None);
+        assert_eq!(choose_target_window(0x100, 0x100), None);
+        assert_eq!(choose_target_window(0x100, 0x200), Some(0x200));
+    }
 }

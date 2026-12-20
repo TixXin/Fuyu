@@ -1,21 +1,17 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { useIslandContributed } from "../../features/plugin-kernel/useIslandContributions";
 import { useReducedMotion } from "../../lib/theme/useReducedMotion";
 import { useActiveAlert } from "./NotchAlert";
 import {
+  INITIAL_NOTICE_PULSE_STATE,
   NOTICE_PULSE_MS,
   NOTICE_PULSE_STATIC_MS,
+  expireNoticePulse,
   noticePulseSignal,
-  shouldTriggerNoticePulse,
+  reconcileNoticePulse,
+  type NoticePulseState,
 } from "./noticePulse";
 import "./NoticeRimPulse.css";
-
-type PulseState = {
-  id: number;
-  active: boolean;
-  color: string | null;
-  staticOnly: boolean;
-};
 
 function isStageMotionDisabled(): boolean {
   const island = document.querySelector<HTMLElement>(".island");
@@ -36,37 +32,31 @@ export function NoticeRimPulse({ enabled }: { enabled: boolean }) {
     : null;
   const signature = signal?.signature ?? null;
   const color = signal?.color ?? null;
-  const lastSignatureRef = useRef<string | null>(signature);
-  const [pulse, setPulse] = useState<PulseState>({ id: 0, active: false, color: null, staticOnly: false });
+  const [pulse, setPulse] = useState<NoticePulseState>(() => ({
+    ...INITIAL_NOTICE_PULSE_STATE,
+    lastSignature: signature,
+  }));
 
   useEffect(() => {
-    if (!enabled) {
-      lastSignatureRef.current = null;
-      setPulse((current) => (current.active ? { ...current, active: false } : current));
-      return;
-    }
     const nextSignal = signature ? { signature, color } : null;
-    const prevSignature = lastSignatureRef.current;
-    lastSignatureRef.current = signature;
-    if (!shouldTriggerNoticePulse(prevSignature, nextSignal)) {
-      if (!nextSignal) {
-        setPulse((current) => (current.active ? { ...current, active: false } : current));
-      }
-      return;
-    }
-    const staticOnly = reducedMotion || isStageMotionDisabled();
-    setPulse((current) => ({
-      id: current.id + 1,
-      active: true,
-      color: nextSignal?.color ?? null,
-      staticOnly,
-    }));
+    setPulse((current) =>
+      reconcileNoticePulse(current, {
+        enabled,
+        signal: nextSignal,
+        staticOnly: reducedMotion || isStageMotionDisabled(),
+      }),
+    );
+  }, [color, enabled, reducedMotion, signature]);
+
+  useEffect(() => {
+    if (!pulse.active) return;
+    const pulseId = pulse.id;
     const timer = window.setTimeout(
-      () => setPulse((current) => (current.active ? { ...current, active: false } : current)),
-      staticOnly ? NOTICE_PULSE_STATIC_MS : NOTICE_PULSE_MS,
+      () => setPulse((current) => expireNoticePulse(current, pulseId)),
+      pulse.staticOnly ? NOTICE_PULSE_STATIC_MS : NOTICE_PULSE_MS,
     );
     return () => window.clearTimeout(timer);
-  }, [color, enabled, reducedMotion, signature]);
+  }, [pulse.active, pulse.id, pulse.staticOnly]);
 
   if (!enabled || !pulse.active) return null;
 

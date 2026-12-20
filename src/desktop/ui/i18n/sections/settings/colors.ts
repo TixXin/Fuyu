@@ -31,8 +31,8 @@ export type SettingsColorsText = {
   builtinTitle: string;
   builtin: string;
   builtinHint: string;
-  builtinNames: Record<"default" | "swissChalk" | "arcticFrost" | "warmPaper" | "midnightIndigo" | "retroPixel" | "liquidAurora" | "monoTerminal" | "amberVinyl" | "sakuraCloud" | "mossForest" | "micaStudio", string>;
-  builtinHints: Record<"default" | "swissChalk" | "arcticFrost" | "warmPaper" | "midnightIndigo" | "retroPixel" | "liquidAurora" | "monoTerminal" | "amberVinyl" | "sakuraCloud" | "mossForest" | "micaStudio", string>;
+  builtinNames: Record<"default" | "swissChalk" | "arcticFrost" | "warmPaper" | "midnightIndigo" | "retroPixel" | "liquidAurora" | "monoTerminal" | "amberVinyl" | "sakuraCloud" | "mossForest" | "micaStudio" | "onyx", string>;
+  builtinHints: Record<"default" | "swissChalk" | "arcticFrost" | "warmPaper" | "midnightIndigo" | "retroPixel" | "liquidAurora" | "monoTerminal" | "amberVinyl" | "sakuraCloud" | "mossForest" | "micaStudio" | "onyx", string>;
   builtinGlassHints: Record<"clear" | "tinted" | "flow" | "material" | "mica", string>;
   builtinCustom: string;
   builtinCustomHint: string;
@@ -68,7 +68,7 @@ export const zhCN: SettingsColorsText = {
   inkLowContrast: (ratio) => `和底色的对比度只有 ${ratio}:1，小字可能看不清。`,
   builtinTitle: "主题",
   builtin: "内置主题",
-  builtinHint: "前十二套是风格各异的完整主题，同时调好材质、深浅配色、字体、圆角与透明度（跟随系统时保持自动切换）。后面五套液态玻璃只换材质，颜色与圆角不变。之后还可以在下面继续微调。",
+  builtinHint: "前十三套是风格各异的完整主题，同时调好材质、深浅配色、字体、圆角与透明度（跟随系统时保持自动切换）。后面五套液态玻璃只换材质，颜色与圆角不变。之后还可以在下面继续微调。",
   builtinNames: {
     default: "曜石默认",
     swissChalk: "素灰陶瓷",
@@ -82,6 +82,7 @@ export const zhCN: SettingsColorsText = {
     sakuraCloud: "樱雾云朵",
     mossForest: "松林苔藓",
     micaStudio: "云母浅霜",
+    onyx: "曜石",
   },
   builtinHints: {
     default: "装机纯黑基准，简洁无干扰",
@@ -96,6 +97,7 @@ export const zhCN: SettingsColorsText = {
     sakuraCloud: "超大柔角与圆润字，粉紫慢流动",
     mossForest: "低饱和松绿与抹茶，久看护眼",
     micaStudio: "重模糊低饱和原生云母质感",
+    onyx: "近黑底、玻璃细边、按状态着色的卡片",
   },
   builtinGlassHints: { clear: "液态玻璃，几乎全透", tinted: "液态玻璃，带一层着色", flow: "液态玻璃，颜色缓缓流动", material: "液态玻璃，中等模糊", mica: "液态玻璃，重模糊" },
   builtinCustom: "自定义",
@@ -136,7 +138,7 @@ export const en: SettingsColorsText = {
   inkLowContrast: (ratio) => `Only ${ratio}:1 against the island background; small text may be hard to read.`,
   builtinTitle: "Themes",
   builtin: "Built-in themes",
-  builtinHint: "The first twelve are complete themes with tuned material, dark & light colors, font, corners and opacity (Follow system stays on). The five liquid glass cards change only the material. You can keep adjusting below.",
+  builtinHint: "The first thirteen are complete themes with tuned material, dark & light colors, font, corners and opacity (Follow system stays on). The five liquid glass cards change only the material. You can keep adjusting below.",
   builtinNames: {
     default: "Obsidian",
     swissChalk: "Swiss Chalk",
@@ -150,6 +152,7 @@ export const en: SettingsColorsText = {
     sakuraCloud: "Sakura Cloud",
     mossForest: "Moss Forest",
     micaStudio: "Mica Studio",
+    onyx: "Onyx",
   },
   builtinHints: {
     default: "Pure black baseline, blends into bezels",
@@ -164,6 +167,7 @@ export const en: SettingsColorsText = {
     sakuraCloud: "Extra-soft corners, gentle rose drift",
     mossForest: "Calm pine & matcha for long focus",
     micaStudio: "Heavy blur, low-saturation native glass",
+    onyx: "Near-black glass with state-tinted cards",
   },
   builtinGlassHints: { clear: "Liquid glass, almost clear", tinted: "Liquid glass with a tint", flow: "Liquid glass, colors drift", material: "Liquid glass, medium blur", mica: "Liquid glass, heavy blur" },
   builtinCustom: "Custom",

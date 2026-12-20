@@ -88,6 +88,8 @@ impl Background for Windows {
     fn stop(&self) {
         WINDOWS_ACTIVE.store(false, Ordering::Release);
         WINDOWS_GENERATION.fetch_add(1, Ordering::SeqCst);
+        #[cfg(windows)]
+        super::popup_passive::disarm();
         cancel_preview_destroy();
         preview_window::forget();
         for label in LABELS {

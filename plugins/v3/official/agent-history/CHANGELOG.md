@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.3.1
+
+- 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题。
+
+- Fixed startup failures on older Fuyu versions caused by statically importing newer host service exports.
+
 ## 0.3.0
 
 - 默认跟随岛上隐藏的代理：在岛的代理设置里隐藏的代理，不再记录、历史页也不显示（已记下的保留，取消隐藏后重新出现）；岛上改了隐藏，历史页跟着变。设置里新增「跟随岛上隐藏的代理」，关掉就记录全部代理。

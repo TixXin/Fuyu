@@ -19,6 +19,7 @@ import { useIslandPreparing } from "./useIslandPreparing";
 import { usePageSwitchMotion } from "./usePageSwitchMotion";
 import { FADE_PAGE_SWITCH, type PageSwitchMotion } from "../../lib/theme/pageSwitch";
 import "./IslandShell.css";
+import "./IslandSkinOnyx.css";
 import "./islandMotionVars.css";
 import { IslandGlassLayer } from "./IslandGlassLayer";
 import type { IslandGlassView } from "./useIslandGlass";

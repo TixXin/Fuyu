@@ -35,6 +35,9 @@ export type SettingsAppearanceText = {
   title: string;
   classic: string;
   liquidGlass: string;
+  uiSkin: string;
+  uiSkinHint: string;
+  uiSkins: Record<"default" | "onyx", string>;
   glassStrength: string;
   styleTitle: string;
   opacityTitle: string;
@@ -142,6 +145,9 @@ export const zhCN: SettingsAppearanceText = {
   title: "外观模式",
   classic: "经典",
   liquidGlass: "液态玻璃",
+  uiSkin: "界面风格",
+  uiSkinHint: "曜石为近黑底、玻璃细边、按状态着色的卡片风格，可与任意配色搭配。",
+  uiSkins: { default: "标准", onyx: "曜石" },
   glassStrength: "玻璃强度",
   styleTitle: "质感与形状",
   opacityTitle: "透明度",
@@ -260,6 +266,9 @@ export const en: SettingsAppearanceText = {
   title: "Appearance",
   classic: "Classic",
   liquidGlass: "Liquid glass",
+  uiSkin: "Interface style",
+  uiSkinHint: "Onyx uses near-black glass with crisp rims and state-tinted cards; pairs with any palette.",
+  uiSkins: { default: "Standard", onyx: "Onyx" },
   glassStrength: "Glass strength",
   styleTitle: "Look and shape",
   opacityTitle: "Transparency",

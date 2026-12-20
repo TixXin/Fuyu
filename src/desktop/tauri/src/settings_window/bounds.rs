@@ -103,6 +103,114 @@ impl SavedBounds {
 
 pub(super) type WorkArea = (i32, i32, u32, u32);
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct ScreenMetrics {
+    pub work_area: WorkArea,
+    pub scale: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct InitialPlacement {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub logical_x: f64,
+    pub logical_y: f64,
+    pub logical_width: f64,
+    pub logical_height: f64,
+}
+
+fn safe_scale(scale: f64) -> f64 {
+    if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    }
+}
+
+pub(super) fn normalize_work_area(raw: WorkArea, scale: f64, use_points: bool) -> (WorkArea, f64) {
+    let scale = safe_scale(scale);
+    if !use_points {
+        return (raw, scale);
+    }
+    let (x, y, width, height) = raw;
+    (
+        (
+            (f64::from(x) / scale).round() as i32,
+            (f64::from(y) / scale).round() as i32,
+            (f64::from(width) / scale).round().max(1.0) as u32,
+            (f64::from(height) / scale).round().max(1.0) as u32,
+        ),
+        1.0,
+    )
+}
+
+pub(super) fn normalize_window_position(x: i32, y: i32, scale: f64, use_points: bool) -> (i32, i32) {
+    if !use_points {
+        return (x, y);
+    }
+    let scale = safe_scale(scale);
+    (
+        (f64::from(x) / scale).round() as i32,
+        (f64::from(y) / scale).round() as i32,
+    )
+}
+
+pub(super) fn match_screen(bounds: &SavedBounds, screens: &[ScreenMetrics], use_points: bool) -> Option<usize> {
+    screens
+        .iter()
+        .position(|screen| {
+            let (area, scale) = normalize_work_area(screen.work_area, screen.scale, use_points);
+            let center_x = bounds
+                .x
+                .saturating_add((bounds.width * scale / 2.0).round() as i32);
+            let center_y = bounds
+                .y
+                .saturating_add((bounds.height * scale / 2.0).round() as i32);
+            point_in_area(center_x, center_y, area)
+        })
+        .or_else(|| {
+            screens.iter().position(|screen| {
+                let (area, _) = normalize_work_area(screen.work_area, screen.scale, use_points);
+                title_bar_on_screen(bounds.x, bounds.y, &[area])
+            })
+        })
+}
+
+pub(super) fn plan_initial_placement(
+    saved_xy: Option<(i32, i32)>,
+    size: Size,
+    screen: ScreenMetrics,
+    use_points: bool,
+) -> InitialPlacement {
+    let (work_area, coord_scale) = normalize_work_area(screen.work_area, screen.scale, use_points);
+    let width = (size.width * coord_scale).round().max(1.0) as i32;
+    let height = (size.height * coord_scale).round().max(1.0) as i32;
+    let (x, y) = match saved_xy {
+        Some((saved_x, saved_y)) => clamp_position(saved_x, saved_y, width, height, work_area),
+        None => {
+            let offset = |available: u32, length: f64| {
+                ((f64::from(available) - length * coord_scale) / 2.0).max(0.0) as i32
+            };
+            (
+                work_area.0 + offset(work_area.2, size.width),
+                work_area.1 + offset(work_area.3, size.height),
+            )
+        }
+    };
+    InitialPlacement {
+        x,
+        y,
+        width,
+        height,
+        logical_x: f64::from(x) / coord_scale,
+        logical_y: f64::from(y) / coord_scale,
+        logical_width: size.width.max(1.0),
+        logical_height: size.height.max(1.0),
+    }
+}
+
 pub(super) fn load(app: &AppHandle) -> Option<SavedBounds> {
     let path = crate::home_dir::fuyu_home(app.path())
         .ok()?
@@ -140,24 +248,14 @@ pub(super) fn write(app: &AppHandle, bounds: &SavedBounds) {
 }
 
 pub(super) fn screen_of<'a>(bounds: &SavedBounds, monitors: &'a [Monitor]) -> Option<&'a Monitor> {
-    monitors
+    let screens: Vec<ScreenMetrics> = monitors
         .iter()
-        .find(|monitor| {
-            let area = work_area_tuple(monitor);
-            let scale = monitor.scale_factor();
-            let center_x = bounds
-                .x
-                .saturating_add((bounds.width * scale / 2.0).round() as i32);
-            let center_y = bounds
-                .y
-                .saturating_add((bounds.height * scale / 2.0).round() as i32);
-            point_in_area(center_x, center_y, area)
+        .map(|monitor| ScreenMetrics {
+            work_area: work_area_tuple(monitor),
+            scale: monitor.scale_factor(),
         })
-        .or_else(|| {
-            monitors.iter().find(|monitor| {
-                title_bar_on_screen(bounds.x, bounds.y, &[work_area_tuple(monitor)])
-            })
-        })
+        .collect();
+    match_screen(bounds, &screens, cfg!(target_os = "macos")).and_then(|index| monitors.get(index))
 }
 
 pub(super) fn work_area_tuple(monitor: &Monitor) -> WorkArea {

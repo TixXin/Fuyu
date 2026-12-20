@@ -36,6 +36,7 @@ export function BuiltinThemesSection({ settings, shown, onApply }: {
           radius={theme.islandCornerRadius}
           cornerShape={theme.islandCornerShape}
           rim={theme.glass?.glassRim}
+          onyx={theme.uiSkin === "onyx"}
           accent={theme.accentMode === "pick" ? theme.accentColor : undefined}
         />
       ),
@@ -98,13 +99,14 @@ const FIRST_THEMES = 8;
 
 type ThemeCard = BuiltinThemeId | `glass-${GlassLookId}` | "custom";
 
-function ThemeArt({ colors, opacity, blur, radius = 24, cornerShape = "squircle", rim = false, accent }: {
+function ThemeArt({ colors, opacity, blur, radius = 24, cornerShape = "squircle", rim = false, onyx = false, accent }: {
   colors: ThemeColors;
   opacity: number;
   blur?: number;
   radius?: number;
   cornerShape?: IslandCornerShape;
   rim?: boolean;
+  onyx?: boolean;
   accent?: string;
 }) {
   const style = {
@@ -120,6 +122,7 @@ function ThemeArt({ colors, opacity, blur, radius = 24, cornerShape = "squircle"
     "builtin-theme-art",
     blur !== undefined ? "builtin-theme-art--glass" : "",
     rim ? "builtin-theme-art--rim" : "",
+    onyx ? "builtin-theme-art--onyx" : "",
   ].filter(Boolean).join(" ");
   return (
     <span className={className} style={style}>

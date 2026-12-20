@@ -1,0 +1,139 @@
+:root[data-skin="onyx"] .settings-stage {
+  --settings-bg: var(--onyx-settings-bg);
+  --settings-card: var(--onyx-settings-sidebar);
+  --settings-card-line: var(--onyx-settings-line);
+  --color-text: var(--onyx-text-1);
+  --color-page-text: var(--onyx-text-1);
+  --color-text-strong: var(--onyx-text-1);
+  --color-text-muted: var(--onyx-text-3);
+  --color-text-subtle: var(--onyx-text-4);
+  --text-1: var(--onyx-text-1);
+  --text-2: var(--onyx-text-2);
+  --text-3: var(--onyx-text-3);
+  background: var(--onyx-settings-bg);
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .settings-stage.settings-stage--mac {
+  --settings-mac-content: var(--onyx-settings-bg);
+}
+
+:root[data-skin="onyx"] .settings-stage .settings-sidebar-card {
+  background: var(--onyx-settings-sidebar);
+  box-shadow:
+    0 0 0 1px var(--onyx-settings-line),
+    var(--onyx-settings-shadow);
+}
+
+:root[data-skin="onyx"] .settings-stage .settings-sidebar__search input {
+  background: var(--onyx-chip);
+  border-color: var(--onyx-settings-line);
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .settings-stage .settings-sidebar__item,
+:root[data-skin="onyx"] .settings-stage .settings-sidebar__folder {
+  color: var(--onyx-text-2);
+}
+
+:root[data-skin="onyx"] .settings-stage .settings-sidebar__item:hover,
+:root[data-skin="onyx"] .settings-stage .settings-sidebar__folder:hover:not(:disabled) {
+  color: var(--onyx-text-1);
+  background: var(--onyx-settings-hover);
+}
+
+:root[data-skin="onyx"] .settings-stage .settings-sidebar__item--active,
+:root[data-skin="onyx"] .settings-stage .settings-sidebar__item--active:hover {
+  color: var(--onyx-text-1);
+  background: color-mix(in srgb, var(--color-accent) 14%, var(--onyx-settings-active));
+}
+
+:root[data-skin="onyx"] .settings-stage .settings-sidebar__footer {
+  border-top-color: var(--onyx-settings-line);
+}
+
+:root[data-skin="onyx"] .settings-stage .settings-group__card,
+:root[data-skin="onyx"] .settings-stage .settings-section:not(.settings-section--list) {
+  background: var(--onyx-data-card);
+  border-color: var(--onyx-data-line);
+}
+
+:root[data-skin="onyx"] .settings-stage .settings-group__card > * + *::before,
+:root[data-skin="onyx"] .settings-stage .settings-advanced__body > *::before {
+  border-top-color: var(--onyx-settings-line);
+}
+
+:root[data-skin="onyx"] .settings-stage .settings-choice {
+  background: var(--onyx-chip);
+  border: 1px solid var(--onyx-settings-line);
+}
+
+:root[data-skin="onyx"] .settings-stage .settings-choice__option {
+  color: var(--onyx-text-3);
+}
+
+:root[data-skin="onyx"] .settings-stage .settings-choice__option:hover:not(:disabled) {
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .settings-stage .settings-choice__option--active {
+  background: var(--onyx-chip-active);
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .settings-stage .settings-cards__card {
+  background: var(--onyx-settings-card);
+  border-color: var(--onyx-settings-line);
+  color: var(--onyx-text-2);
+}
+
+:root[data-skin="onyx"] .settings-stage .settings-cards__card:hover {
+  background: var(--onyx-settings-hover);
+  border-color: var(--onyx-card-line-hover);
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .settings-stage .settings-cards__card--active,
+:root[data-skin="onyx"] .settings-stage .settings-cards__card--active:hover {
+  background: color-mix(in srgb, var(--color-accent) 12%, var(--onyx-settings-active));
+  border-color: color-mix(in srgb, var(--color-accent) 70%, var(--onyx-rim));
+  color: var(--onyx-text-1);
+}
+
+:root[data-skin="onyx"] .settings-stage .isf {
+  --isf-line: var(--onyx-settings-line);
+  --isf-soft: var(--onyx-settings-card);
+  --isf-hover: var(--onyx-settings-hover);
+  --isf-active: var(--onyx-settings-active);
+  background: var(--onyx-settings-bg);
+}
+
+:root[data-skin="onyx"] .settings-stage .isf-bar {
+  background: var(--onyx-settings-bar);
+  border-bottom-color: var(--onyx-settings-line);
+}
+
+:root[data-skin="onyx"] .settings-stage .isf-side {
+  background: var(--onyx-settings-sidebar);
+  border-right-color: var(--onyx-settings-line);
+}
+
+:root[data-skin="onyx"] .settings-stage .isf-search__list {
+  background: var(--onyx-settings-sidebar);
+  border-color: var(--onyx-data-line);
+}
+
+:root[data-skin="onyx"] .settings-stage.settings-stage--light :is(
+    .settings-group__card,
+    .settings-section:not(.settings-section--list),
+    .plugin-card,
+    .plugin-market__item,
+    .theme-market__item,
+    .settings-overview__feature,
+    .settings-overview__tile,
+    .settings-overview__next-tile,
+    .agent-provider-card
+  ) {
+  background: var(--onyx-data-card);
+  border-color: var(--onyx-data-line);
+}

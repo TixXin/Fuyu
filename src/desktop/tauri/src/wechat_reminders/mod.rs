@@ -87,7 +87,7 @@ pub struct ReminderItem {
 }
 
 const MAX_ITEMS: usize = 20;
-const PLAIN_REMIND_COOLDOWN_MS: u64 = 5_000;
+const PLAIN_REMIND_QUIET_MS: u64 = 10_000;
 
 impl Default for ReminderSnapshot {
     fn default() -> Self {
@@ -116,6 +116,7 @@ struct ReminderState {
     generation: u64,
     auto_clear: bool,
     contact_filter: filter::ContactFilter,
+    last_flash_at: Option<u64>,
 }
 
 impl ReminderState {
@@ -124,6 +125,7 @@ impl ReminderState {
             return false;
         }
         self.generation += 1;
+        self.last_flash_at = None;
         self.snapshot = ReminderSnapshot {
             revision: self.snapshot.revision + 1,
             enabled,
@@ -207,6 +209,7 @@ impl ReminderState {
                 return self.remind(generation, now, None, None);
             }
             ReminderSignal::Activated => {
+                self.last_flash_at = None;
                 let acknowledged = std::mem::replace(&mut self.snapshot.pending, false);
                 let forgot = self.auto_clear && self.forget_before(now, account);
                 if !acknowledged && !forgot {
@@ -225,6 +228,7 @@ impl ReminderState {
         }
         self.snapshot.items.clear();
         self.snapshot.pending = false;
+        self.last_flash_at = None;
         self.snapshot.revision += 1;
         true
     }
@@ -258,16 +262,16 @@ impl ReminderState {
         if !self.snapshot.enabled || self.generation != generation {
             return false;
         }
+        let recent_at = self.last_flash_at.or(self.snapshot.last_attention_at);
         if self.snapshot.pending
-            && self
-                .snapshot
-                .last_attention_at
-                .is_some_and(|at| now.saturating_sub(at) < PLAIN_REMIND_COOLDOWN_MS)
+            && recent_at.is_some_and(|at| now.saturating_sub(at) < PLAIN_REMIND_QUIET_MS)
         {
+            self.last_flash_at = Some(now);
             return false;
         }
         self.snapshot.pending = true;
         self.snapshot.last_attention_at = Some(now);
+        self.last_flash_at = Some(now);
         self.remember(ReminderItem {
             at: now,
             message: None,
@@ -289,6 +293,7 @@ impl ReminderState {
         }
         self.snapshot.pending = true;
         self.snapshot.last_attention_at = Some(message.at);
+        self.last_flash_at = Some(message.at);
         self.remember(ReminderItem {
             at: message.at,
             message: Some(message.clone()),

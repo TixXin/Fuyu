@@ -9,9 +9,11 @@ use std::{
 use plugin_base::ServeError;
 use serde_json::Value;
 
+pub mod coords;
 pub mod hit_test;
 pub mod types;
 
+pub use coords::{plan_window_bounds_update, DisplaySpace, MappedDisplay, PhysicalBounds, PhysicalMonitor};
 pub use hit_test::{DisplayWorkArea, InteractiveRect};
 pub use types::{
     closed_payload, encode_query_component, window_url, window_url_with_options, ControlRequest,
@@ -144,6 +146,7 @@ impl WindowManager {
                             x: spec.x,
                             y: spec.y,
                             visible,
+                            suppressed: false,
                             focused,
                             always_on_top,
                             above_fullscreen,
@@ -231,6 +234,7 @@ impl WindowManager {
             x: next_x,
             y: next_y,
             visible,
+            suppressed: false,
             focused,
             always_on_top,
             above_fullscreen,
@@ -311,11 +315,19 @@ impl WindowManager {
                 Ok((Some(info), Vec::new()))
             }
             "hide" => {
-                driver.hide(&current.label).map_err(|error| ServeError::new("failed", error))?;
+                let prev_visible = current.visible;
+                let prev_focused = current.focused;
                 let info = self.mutate(&pair, |info| {
                     info.visible = false;
                     info.focused = false;
                 })?;
+                if let Err(error) = driver.hide(&current.label) {
+                    let _ = self.mutate(&pair, |info| {
+                        info.visible = prev_visible;
+                        info.focused = prev_focused;
+                    });
+                    return Err(ServeError::new("failed", error));
+                }
                 Ok((Some(info), Vec::new()))
             }
             "focus" => {
@@ -522,6 +534,11 @@ impl WindowManager {
             .values()
             .find(|entry| entry.info.label == label)
             .map(|entry| entry.info.clone())
+    }
+
+    pub fn layer_of(&self, plugin_id: &str, window_id: &str) -> Option<String> {
+        let pair = (plugin_id.trim().to_owned(), window_id.trim().to_owned());
+        self.lock().get(&pair).map(|entry| entry.info.layer.clone())
     }
 
     pub fn drain_labels(&self) -> Vec<String> {

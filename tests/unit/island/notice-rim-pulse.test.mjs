@@ -3,9 +3,12 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { MOTION_SLOW_MS } from "../../../src/desktop/ui/lib/theme/motionTokens.ts";
 import {
+  INITIAL_NOTICE_PULSE_STATE,
   NOTICE_PULSE_CYCLES,
   NOTICE_PULSE_MS,
+  expireNoticePulse,
   noticePulseSignal,
+  reconcileNoticePulse,
   shouldTriggerNoticePulse,
 } from "../../../src/desktop/ui/windows/island/noticePulse.ts";
 import { normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
@@ -59,13 +62,96 @@ test("shouldTriggerNoticePulse fires once per new notice signature and does not 
   assert.equal(shouldTriggerNoticePulse(second.signature, null), false);
 });
 
-test("NoticeRimPulse.css uses motion tokens and honors prefers-reduced-motion", () => {
+test("NoticeRimPulse.css uses motion tokens, fills both ends to stay transparent after finishing, and honors prefers-reduced-motion", () => {
   const css = readFileSync(new URL("../../../src/desktop/ui/windows/island/NoticeRimPulse.css", import.meta.url), "utf8");
   assert.match(css, /var\(--motion-slow\)/);
   assert.match(css, /var\(--motion-ease-out\)/);
+  assert.match(css, /islandNoticeEdgeFlash[\s\S]*?\b2\s+both\b/);
+  assert.match(css, /islandNoticeWaveSweep[\s\S]*?\b2\s+both\b/);
+  assert.doesNotMatch(css, /islandNoticeEdgeFlash[\s\S]*?\bbackwards\b/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
   assert.doesNotMatch(css, /cubic-bezier\(/);
   assert.doesNotMatch(css, /will-change/);
+});
+
+test("reconcileNoticePulse updates color without restarting or breaking expiration, and preserves signature across disable/enable", () => {
+  const first = { signature: "preview:qq:1", color: "#12b7f5" };
+  const started = reconcileNoticePulse(INITIAL_NOTICE_PULSE_STATE, {
+    enabled: true,
+    signal: first,
+    staticOnly: false,
+  });
+  assert.equal(started.id, 1);
+  assert.equal(started.active, true);
+  assert.equal(started.color, "#12b7f5");
+
+  const recolored = reconcileNoticePulse(started, {
+    enabled: true,
+    signal: { signature: "preview:qq:1", color: "#ff9f43" },
+    staticOnly: false,
+  });
+  assert.equal(recolored.id, 1);
+  assert.equal(recolored.active, true);
+  assert.equal(recolored.color, "#ff9f43");
+
+  const finished = expireNoticePulse(recolored, 1);
+  assert.equal(finished.active, false);
+  assert.equal(finished.lastSignature, "preview:qq:1");
+
+  const expanded = reconcileNoticePulse(finished, {
+    enabled: false,
+    signal: null,
+    staticOnly: false,
+  });
+  assert.equal(expanded.active, false);
+  assert.equal(expanded.lastSignature, "preview:qq:1");
+
+  const collapsedSame = reconcileNoticePulse(expanded, {
+    enabled: true,
+    signal: first,
+    staticOnly: false,
+  });
+  assert.equal(collapsedSame.id, 1);
+  assert.equal(collapsedSame.active, false);
+
+  const collapsedDifferent = reconcileNoticePulse(expanded, {
+    enabled: true,
+    signal: { signature: "preview:qq:2", color: "#12b7f5" },
+    staticOnly: false,
+  });
+  assert.equal(collapsedDifferent.id, 2);
+  assert.equal(collapsedDifferent.active, true);
+
+  const interrupted = reconcileNoticePulse(collapsedDifferent, {
+    enabled: false,
+    signal: null,
+    staticOnly: false,
+  });
+  assert.equal(interrupted.active, false);
+  assert.equal(interrupted.lastSignature, "preview:qq:2");
+
+  const collapsedAfterInterrupt = reconcileNoticePulse(interrupted, {
+    enabled: true,
+    signal: { signature: "preview:qq:2", color: "#12b7f5" },
+    staticOnly: false,
+  });
+  assert.equal(collapsedAfterInterrupt.id, 2);
+  assert.equal(collapsedAfterInterrupt.active, false);
+
+  const cleared = reconcileNoticePulse(collapsedAfterInterrupt, {
+    enabled: true,
+    signal: null,
+    staticOnly: false,
+  });
+  assert.equal(cleared.lastSignature, null);
+
+  const retriggeredAfterClear = reconcileNoticePulse(cleared, {
+    enabled: true,
+    signal: { signature: "preview:qq:2", color: "#12b7f5" },
+    staticOnly: false,
+  });
+  assert.equal(retriggeredAfterClear.id, 3);
+  assert.equal(retriggeredAfterClear.active, true);
 });
 
 test("the notice glow is on for new and old settings and stays off once switched off", () => {
