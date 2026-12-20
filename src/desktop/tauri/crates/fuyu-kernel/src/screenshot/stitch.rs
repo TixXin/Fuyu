@@ -1,4 +1,4 @@
-const EDGE: u32 = 20;
+const EDGE_POINTS: f64 = 24.0;
 const DETAIL: i32 = 10;
 const MIN_MATCHES: usize = 6;
 
@@ -18,13 +18,14 @@ pub enum Step {
 pub struct Stitcher {
     width: u32,
     height: u32,
+    edge: u32,
     fixed: Option<(u32, u32)>,
     rows: Vec<Row>,
     last: Vec<u8>,
     body: Vec<u8>,
 }
 
-fn rows(rgba: &[u8], width: u32, height: u32) -> Vec<Row> {
+fn rows(rgba: &[u8], width: u32, height: u32, edge: u32) -> Vec<Row> {
     let Some(row_bytes) = (width as usize).checked_mul(4).filter(|&bytes| bytes > 0) else {
         return Vec::new();
     };
@@ -34,7 +35,7 @@ fn rows(rgba: &[u8], width: u32, height: u32) -> Vec<Row> {
     if height == 0 || rgba.len() < expected {
         return Vec::new();
     }
-    let skip = if width > EDGE * 4 { EDGE } else { 0 };
+    let skip = if width > edge.saturating_mul(4) { edge } else { 0 };
     (0..height as usize)
         .map(|y| {
             let line = &rgba[y * row_bytes + skip as usize * 4..(y + 1) * row_bytes - skip as usize * 4];
@@ -47,6 +48,11 @@ fn rows(rgba: &[u8], width: u32, height: u32) -> Vec<Row> {
             Row { hash, detail }
         })
         .collect()
+}
+
+fn edge_pixels(density: f64) -> u32 {
+    let density = if density.is_finite() && density > 0.0 { density } else { 1.0 };
+    (EDGE_POINTS * density).round() as u32
 }
 
 fn fixed_bands(before: &[Row], after: &[Row]) -> Option<(u32, u32)> {
@@ -113,7 +119,14 @@ pub fn transpose(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
 
 impl Stitcher {
     pub fn new(width: u32, height: u32, first: Vec<u8>) -> Self {
-        Self { width, height, fixed: None, rows: rows(&first, width, height), body: Vec::new(), last: first }
+        let edge = edge_pixels(1.0);
+        Self { width, height, edge, fixed: None, rows: rows(&first, width, height, edge), body: Vec::new(), last: first }
+    }
+
+    pub fn with_density(mut self, density: f64) -> Self {
+        self.edge = edge_pixels(density);
+        self.rows = rows(&self.last, self.width, self.height, self.edge);
+        self
     }
 
     pub fn height(&self) -> u32 {
@@ -129,7 +142,7 @@ impl Stitcher {
         if !super::picture::pixels_fit(frame.len(), self.width, self.height) || frame.len() != self.last.len() {
             return Step::Lost;
         }
-        let next = rows(&frame, self.width, self.height);
+        let next = rows(&frame, self.width, self.height, self.edge);
         if next == self.rows {
             return Step::Unchanged;
         }

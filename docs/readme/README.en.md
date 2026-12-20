@@ -6,20 +6,26 @@
 
   <p><b>One island for your desktop</b></p>
 
-  <p>Install this one and you're set: the everyday tools (tasks, clipboard, messages from Telegram, Discord, WhatsApp and more, translation, music and AI status) live on one small island at the top of your screen, and anything happening in the background comes to find you there. Windows and macOS, free and open source.</p>
+  <p>Install this one and you're set: the everyday tools (tasks, clipboard, messages from Telegram, Discord, WhatsApp and more, translation, music and AI status) live on one small island at the top of your screen, and anything happening in the background comes to find you there. Windows and macOS, with a companion app for iPhone and Android, free and open source.</p>
 
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-windows.svg" alt="Download for Windows (x64)" width="156" height="38"></a>
     &nbsp;
     <a href="https://apps.microsoft.com/detail/9NBVDB94KX37"><img src="../assets/readme/download-msstore.svg" alt="Get it from Microsoft Store (Windows x64)" width="156" height="38"></a>
     &nbsp;
-    <a href="https://github.com/TixXin/fuyu/releases"><img src="../assets/readme/download-macos.svg" alt="Download for macOS (Apple silicon)" width="156" height="38"></a>
+    <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-macos.svg" alt="Download for macOS (Apple silicon)" width="156" height="38"></a>
     <br>
     <a href="https://fuyu.ing/#mac-install"><img src="../assets/readme/mac-guide-en.svg" alt="Mac install guide: about 3 minutes, step by step" width="114" height="22"></a>
   </p>
 
   <p>
-    <a href="https://github.com/TixXin/fuyu/releases/latest"><img alt="Version" src="https://flat.badgen.net/github/release/TixXin/fuyu/stable?label=version&color=3d444d&labelColor=1b1f24"></a>
+    <a href="https://apps.apple.com/app/id6848802657"><img src="../assets/readme/download-ios.svg" alt="Get the iPhone app on the App Store" width="156" height="38"></a>
+    &nbsp;
+    <a href="https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0"><img src="../assets/readme/download-android.svg" alt="Download the Android app (APK)" width="156" height="38"></a>
+  </p>
+
+  <p>
+    <a href="https://github.com/TixXin/fuyu/releases/latest"><img alt="Version" src="https://img.shields.io/github/v/release/TixXin/fuyu?filter=v*&label=version&style=flat-square&color=3d444d&labelColor=1b1f24"></a>
     <img alt="Platform" src="https://flat.badgen.net/badge/platform/Windows%2010%20%2F%2011%20%7C%20macOS%2015%2B/3d444d?labelColor=1b1f24">
     <img alt="Tauri" src="https://flat.badgen.net/badge/Tauri/2/3d444d?labelColor=1b1f24">
     <a href="../../LICENSE"><img alt="License" src="https://flat.badgen.net/badge/license/AGPL-3.0/3d444d?labelColor=1b1f24"></a>
@@ -113,7 +119,7 @@ Fuyu (浮屿, "floating islet") is a lightweight, borderless, always-on-top floa
 
 <details>
 <summary><b>06 · AI agents</b></summary>
-<p>Supports 21 AI coding agents including Claude Code, Codex, Cursor, WorkBuddy, Antigravity, TRAE, Qwen Code, Kimi Code and Copilot CLI: see session status and plan usage on the island, approve tool requests directly on the island, jump to the terminal or editor in one click, monitor SSH remote hosts, and get alerts on Telegram, Discord, Feishu or Bark while you are away.</p>
+<p>Supports 21 AI coding agents including Claude Code, Codex, Cursor, WorkBuddy, Antigravity, TRAE, Qwen Code, Kimi Code and Copilot CLI: see session status and plan usage on the island, approve tool requests directly on the island, jump to the terminal or editor in one click, monitor SSH remote hosts, and keep following and approving from the Fuyu phone app while you are away (see item 12 below), or get alerts on Telegram, Discord, Feishu or Bark.</p>
 <p><a href="https://fuyu.ing/#agent"><img src="../assets/readme/agents-en.webp" alt="An approval request from Claude Code on the island: the command it wants to run, with Deny and Allow buttons" width="800" height="450"></a></p>
 </details>
 
@@ -142,7 +148,12 @@ Fuyu (浮屿, "floating islet") is a lightweight, borderless, always-on-top floa
 <p>Extend the island from the plugin market (built from source with per-version review and a cooling-off period), pick ready-made looks from the theme market, and sync your data across machines with end-to-end encryption via a shared folder or WebDAV.</p>
 </details>
 
-The look, size, tucking, shortcuts and every feature can be adjusted in the Settings window, and the app updates itself. Your data stays on your computer by default.
+<details>
+<summary><b>12 · Phone app</b></summary>
+<p>Follow your computer's AI agents from an iPhone or Android phone: see progress, approve or deny requests, answer their questions and reply. It also shows the computer's clipboard, todos, what is playing, volume and screen. Install the Phone remote plugin on the computer and scan the code to pair; the link between phone and computer is end-to-end encrypted. This version works on the same Wi‑Fi (away from home you need your own relay) and has no lock-screen alerts yet; with no computer nearby, tap "Try interactive demo" on the first screen. Get it: <a href="https://apps.apple.com/app/id6848802657">App Store</a> · <a href="https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0">Android APK</a>.</p>
+</details>
+
+The look, size, tucking, shortcuts and every feature can be adjusted in the Settings window, and the app updates itself. If you would rather not have the island on screen all the time, turn it off in Settings; alerts and background features keep working. Your data stays on your computer by default.
 
 ## Resource use
 
@@ -161,12 +172,13 @@ How it was measured, with the numbers: [idle-usage.md](../investigations/perform
 1. **Download and install**: get the installer from [Releases](https://github.com/TixXin/fuyu/releases/latest).
    - **Windows**: get the `_x64-setup.exe`. Installers are not yet code-signed; if SmartScreen warns, choose "More info → Run anyway". See the [Code Signing Policy](../CODE_SIGNING_POLICY.md) for the signing roadmap, approval roles, and network/privacy disclosures.
    - **Windows, portable**: rather not install? Get the `_x64-portable.zip`, unzip it somewhere you can write to (another drive, a USB stick) and run `fuyu.exe`; data stays in the `data` folder next to it. The portable version does not update itself; see the "便携模式" section of [data-home.md](../features/data-home.md) (in Chinese).
-   - **macOS**: in the [release list](https://github.com/TixXin/fuyu/releases), get the `_aarch64.dmg` from the newest release that has one (a pre-release above the latest stable one, if the stable one has none) and drag Fuyu into Applications. The first time, just click Open; 0.3.17 and earlier are not notarized by Apple, so open System Settings > Privacy & Security and click "Open Anyway". See the [Mac install guide](https://fuyu.ing/#mac-install) for every step.
+   - **macOS**: get the `_aarch64.dmg`, drag Fuyu into Applications, and click Open the first time. See the [Mac install guide](https://fuyu.ing/#mac-install) for every step.
+   - **Phone app** (optional): on an iPhone, install it from the [App Store](https://apps.apple.com/app/id6848802657); on Android, download the APK from the [phone app's release page](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0) and allow installing unknown apps when Android asks. Then install the Phone remote plugin from Settings → Plugin market on the computer and scan the code with the phone.
 2. **Open the island**: move the pointer onto the island at the top of the screen to expand it; the gear button or the tray icon (the menu bar icon on a Mac) opens Settings. On a Mac the welcome guide walks you through the system permissions Fuyu needs.
 3. **Feature docs**: see [mail](../features/mail.md), [AI agents](../features/agent-status-hooks.md), [clipboard](../features/clipboard.md), [music and lyrics](../features/music-and-lyrics.md), [screenshots](../features/screenshot.md), [cross-device sync](../features/sync.md), [system hints](../features/system-alerts.md), [voice input](../features/voice-input.md) and [phone alerts](../features/cc-connect.md) (in Chinese).
 
 > [!NOTE]
-> Fuyu runs on Windows 10 and 11 and on macOS 15 or later (Apple silicon). A few things differ on the Mac: QQ and WeChat show only unread counts, not message text, and media control and brightness use private system APIs. [platforms.md](../architecture/platforms.md) lists every feature on both systems (in Chinese).
+> The desktop app runs on Windows 10 and 11 and on macOS 15 or later (Apple silicon); the phone app runs on iPhone and on Android 7.0 or later. A few things differ on the Mac: QQ and WeChat show only unread counts, not message text, and media control and brightness use private system APIs. [platforms.md](../architecture/platforms.md) lists every feature on both systems (in Chinese).
 
 ## Plugins
 

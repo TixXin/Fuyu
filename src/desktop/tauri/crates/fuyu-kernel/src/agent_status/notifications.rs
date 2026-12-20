@@ -51,6 +51,31 @@ pub fn is_waiting(
         .is_some_and(|notified_at| *notified_at + TRANSCRIPT_WRITE_SLACK_MS >= updated_at)
 }
 
+#[derive(Debug, Default)]
+pub struct Notified {
+    pub waiting: WaitingNotifications,
+    pub compacting: HashMap<String, i64>,
+    pub saved_waiting: WaitingNotifications,
+}
+
+pub fn notified(app_dir: &Path, now: i64) -> Notified {
+    let (mut waiting, mut compacting): (WaitingNotifications, HashMap<String, i64>) = {
+        let mut log = NOTIFICATIONS.lock().unwrap_or_else(PoisonError::into_inner);
+        log.refresh_all(app_dir);
+        let waiting = log.sessions.iter().cloned().collect();
+        let compacting = log.compacting.iter().filter(|(_, started_at)| now - started_at < COMPACTION_LIMIT_MS).cloned().collect();
+        (waiting, compacting)
+    };
+    let saved = saved_notifications(&app_dir.join(NOTIFICATIONS_DIR), now, super::may_change_hook_files());
+    for (session_id, notified_at) in &saved.waiting {
+        let known = waiting.entry(session_id.clone()).or_insert(*notified_at);
+        *known = (*known).max(*notified_at);
+    }
+    compacting.retain(|session_id, _| !saved.sessions.contains(session_id));
+    compacting.extend(saved.compacting);
+    Notified { waiting, compacting, saved_waiting: saved.waiting }
+}
+
 pub fn waiting_notifications(app_dir: &Path) -> WaitingNotifications {
     let mut waiting: WaitingNotifications = {
         let mut log = NOTIFICATIONS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -275,5 +300,23 @@ mod held_tests {
         assert!(!saved_notifications(&dir, later, false).waiting.contains_key("d1"));
         assert!(saved_notifications(&dir, later + NOTIFICATION_MAX_AGE_MS, true).waiting.is_empty());
         fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn one_pass_gives_the_same_answer_as_the_separate_reads() {
+        let app = std::env::temp_dir().join(format!("fuyu-notified-{}", std::process::id()));
+        let dir = app.join(NOTIFICATIONS_DIR);
+        fs::remove_dir_all(&app).ok();
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("claudeCode-1.json"), r#"{"hook_event_name":"PermissionRequest","session_id":"w1"}"#).unwrap();
+        fs::write(dir.join("claudeCode-2.json"), r#"{"hook_event_name":"PreCompact","session_id":"k1"}"#).unwrap();
+        let now = current_unix_millis();
+
+        let one = notified(&app, now);
+        assert_eq!(one.waiting, waiting_notifications(&app));
+        assert_eq!(one.compacting, compacting_sessions(&app, now));
+        assert_eq!(one.saved_waiting, saved_notifications(&dir, now, false).waiting);
+        assert!(one.compacting.contains_key("k1"));
+        fs::remove_dir_all(&app).ok();
     }
 }

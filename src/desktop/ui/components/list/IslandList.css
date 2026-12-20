@@ -26,14 +26,56 @@
   align-items: center;
   gap: 2px;
   min-width: 0;
+  max-width: 100%;
 }
 
 .island-list-chips {
-  flex: 1;
+  flex: 1 1 0;
   min-width: 0;
   display: flex;
   gap: 2px;
   overflow: hidden;
+}
+
+.island-list-chips[data-fade-start],
+.island-list-chips[data-fade-end] {
+  --chips-fade-start: 0px;
+  --chips-fade-end: 0px;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--chips-fade-start), #000 calc(100% - var(--chips-fade-end)), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 var(--chips-fade-start), #000 calc(100% - var(--chips-fade-end)), transparent);
+}
+
+.island-list-chips[data-fade-start] {
+  --chips-fade-start: 18px;
+}
+
+.island-list-chips[data-fade-end] {
+  --chips-fade-end: 18px;
+}
+
+.island-list-chips-cue {
+  flex: none;
+  width: 18px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--text-2);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
+}
+
+.island-list-chips-cue:hover {
+  color: var(--text-1);
+  background: rgba(var(--list-ink), 0.1);
+}
+
+.island-list-chips-cue:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--list-accent) 80%, transparent);
+  outline-offset: -1px;
 }
 
 .island-list-chip {

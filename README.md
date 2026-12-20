@@ -6,20 +6,26 @@
 
   <p><b>一座岛，收下桌面的零碎</b></p>
 
-  <p>装这一个就够了：待办、剪贴板、消息、翻译、音乐和 AI 状态这些常用的小工具，都在屏幕顶上这座岛里，后台有事它来找你。Windows 和 macOS 都有，免费开源。</p>
+  <p>装这一个就够了：待办、剪贴板、消息、翻译、音乐和 AI 状态这些常用的小工具，都在屏幕顶上这座岛里，后台有事它来找你。Windows 和 macOS 都有，还有配套的 iPhone 和 Android 手机 App，免费开源。</p>
 
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="docs/assets/readme/download-windows.svg" alt="下载 Windows 版（x64）" width="156" height="38"></a>
     &nbsp;
     <a href="https://apps.microsoft.com/detail/9NBVDB94KX37"><img src="docs/assets/readme/download-msstore.svg" alt="从 Microsoft Store 获取（Windows x64）" width="156" height="38"></a>
     &nbsp;
-    <a href="https://github.com/TixXin/fuyu/releases"><img src="docs/assets/readme/download-macos.svg" alt="下载 macOS 版（Apple 芯片）" width="156" height="38"></a>
+    <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="docs/assets/readme/download-macos.svg" alt="下载 macOS 版（Apple 芯片）" width="156" height="38"></a>
     <br>
     <a href="https://fuyu.ing/zh/#mac-install"><img src="docs/assets/readme/mac-guide-zh.svg" alt="Mac 安装教程：照着做约 3 分钟" width="94" height="22"></a>
   </p>
 
   <p>
-    <a href="https://github.com/TixXin/fuyu/releases/latest"><img alt="Version" src="https://flat.badgen.net/github/release/TixXin/fuyu/stable?label=version&color=3d444d&labelColor=1b1f24"></a>
+    <a href="https://apps.apple.com/app/id6848802657"><img src="docs/assets/readme/download-ios.svg" alt="在 App Store 获取 iPhone 版手机 App" width="156" height="38"></a>
+    &nbsp;
+    <a href="https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0"><img src="docs/assets/readme/download-android.svg" alt="下载 Android 版手机 App（安装包）" width="156" height="38"></a>
+  </p>
+
+  <p>
+    <a href="https://github.com/TixXin/fuyu/releases/latest"><img alt="Version" src="https://img.shields.io/github/v/release/TixXin/fuyu?filter=v*&label=version&style=flat-square&color=3d444d&labelColor=1b1f24"></a>
     <img alt="Platform" src="https://flat.badgen.net/badge/platform/Windows%2010%20%2F%2011%20%7C%20macOS%2015%2B/3d444d?labelColor=1b1f24">
     <img alt="Tauri" src="https://flat.badgen.net/badge/Tauri/2/3d444d?labelColor=1b1f24">
     <a href="LICENSE"><img alt="License" src="https://flat.badgen.net/badge/license/AGPL-3.0/3d444d?labelColor=1b1f24"></a>
@@ -111,7 +117,7 @@
 
 <details>
 <summary><b>06 · AI Agent</b></summary>
-<p>支持 Claude Code、Codex、Cursor、WorkBuddy、Antigravity、TRAE、Qwen Code、Kimi Code、Copilot CLI 等 21 家主流 AI 代理：在岛上查看运行状态、会话列表与额度用量，需要确认时直接在岛上批准，点一下切到对应终端或编辑器，支持 SSH 远程主机监控；离开电脑时通过 Telegram、Discord、飞书机器人或 iPhone Bark 推送到手机，还能在聊天里接着指挥 Agent。</p>
+<p>支持 Claude Code、Codex、Cursor、WorkBuddy、Antigravity、TRAE、Qwen Code、Kimi Code、Copilot CLI 等 21 家主流 AI 代理：在岛上查看运行状态、会话列表与额度用量，需要确认时直接在岛上批准，点一下切到对应终端或编辑器，支持 SSH 远程主机监控；离开电脑时用浮屿手机 App 接着看、接着批（见下面第 12 项），也可以通过 Telegram、Discord、飞书机器人或 iPhone Bark 推送到手机，在聊天里接着指挥 Agent。</p>
 <p><a href="https://fuyu.ing/zh/#agent"><img src="docs/assets/readme/agents-zh.webp" alt="岛上弹出 Claude Code 的审批请求：要运行的命令，以及拒绝和允许两个按钮" width="800" height="450"></a></p>
 </details>
 
@@ -140,7 +146,12 @@
 <p>从插件市场安装插件来扩展岛屿（源码构建、逐版审核与冷静期），在主题市场挑选外观，并可通过共享文件夹或 WebDAV 端到端加密同步多台设备的数据。</p>
 </details>
 
-岛屿的外观、大小、收起方式、快捷键和每个功能都可以在设置窗口里调整，支持应用内自动更新。数据默认保存在本机。
+<details>
+<summary><b>12 · 手机 App</b></summary>
+<p>在 iPhone 或 Android 手机上看电脑里 AI 代理的进度，批准或拒绝它的请求、回答它的提问、接着回复；还能看电脑的剪贴板、待办、正在播放的音乐、音量和桌面画面。电脑上装「手机远控」插件后扫码配对，手机和电脑之间端到端加密。现在的版本在同一个 Wi‑Fi 下使用，出门用要自己搭中继，还没有锁屏提醒；没有电脑也可以在首页点「试试演示」先看看。下载：<a href="https://apps.apple.com/app/id6848802657">App Store</a> · <a href="https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0">Android 安装包</a>。</p>
+</details>
+
+岛屿的外观、大小、收起方式、快捷键和每个功能都可以在设置窗口里调整，支持应用内自动更新。不想让岛一直挂在屏幕上，也可以在设置里关掉它，提醒和后台功能照常工作。数据默认保存在本机。
 
 ## 占用
 
@@ -159,12 +170,13 @@
 1. **下载安装**：从 [Releases](https://github.com/TixXin/fuyu/releases/latest) 下载安装包并安装。
    - **Windows**：下载 `_x64-setup.exe`。当前安装包尚未启用代码签名，SmartScreen 提示时点「更多信息 → 仍要运行」；签名计划、审批机制与联网隐私披露见[代码签名政策](docs/CODE_SIGNING_POLICY.md)。
    - **Windows 便携版**：不想安装就下载 `_x64-portable.zip`，解压到可写的地方（别的盘、U 盘）双击 `fuyu.exe`，数据存在旁边的 `data` 文件夹。便携版不自动更新，说明见[家目录](docs/features/data-home.md)「便携模式」。
-   - **macOS**：在 [Releases 列表](https://github.com/TixXin/fuyu/releases)里找最新一个带 `_aarch64.dmg` 的版本下载（最新正式版里没有时，在它上面的测试版里），把 Fuyu 拖进「应用程序」。第一次打开点「打开」即可；0.3.17 和更早的版本没有苹果公证，要在「系统设置 → 隐私与安全性」里点「仍要打开」。一步步的说明见 [Mac 安装教程](https://fuyu.ing/zh/#mac-install)。
+   - **macOS**：下载 `_aarch64.dmg`，把 Fuyu 拖进「应用程序」，第一次打开点「打开」即可。一步步的说明见 [Mac 安装教程](https://fuyu.ing/zh/#mac-install)。
+   - **手机 App**（可选）：iPhone 在 [App Store](https://apps.apple.com/app/id6848802657) 安装；Android 从[手机 App 的发布页](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0)下载安装包，第一次安装要在系统里允许「安装未知来源应用」。然后在电脑的「设置 → 插件市场」里装「手机远控」，用手机扫码配对。
 2. **展开小岛**：鼠标移到屏幕顶部的岛上即可展开，点齿轮或托盘图标（Mac 上是菜单栏图标）打开设置。Mac 上新手引导会带你打开要用到的系统权限。
 3. **功能文档**：邮箱、翻译、AI Agent、同步等功能的配置见各自说明：[邮箱](docs/features/mail.md)、[AI Agent](docs/features/agent-status-hooks.md)、[剪贴板](docs/features/clipboard.md)、[音乐与歌词](docs/features/music-and-lyrics.md)、[截图与录屏](docs/features/screenshot.md)、[跨设备同步](docs/features/sync.md)、[系统提示](docs/features/system-alerts.md)、[语音输入](docs/features/voice-input.md)、[手机推送](docs/features/cc-connect.md)。
 
 > [!NOTE]
-> 支持 Windows 10 / 11 和 macOS 15 以上（Apple 芯片）。Mac 版有几处和 Windows 不同：QQ、微信只显示未读数，读不到消息内容；媒体控制和亮度用到了系统私有接口。每个功能在两个平台上的情况见 [platforms.md](docs/architecture/platforms.md)。
+> 桌面端支持 Windows 10 / 11 和 macOS 15 以上（Apple 芯片）；手机 App 支持 iPhone 和 Android 7.0 以上。Mac 版有几处和 Windows 不同：QQ、微信只显示未读数，读不到消息内容；媒体控制和亮度用到了系统私有接口。每个功能在两个平台上的情况见 [platforms.md](docs/architecture/platforms.md)。
 
 ## 插件
 

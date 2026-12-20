@@ -7,11 +7,12 @@ use serde::Serialize;
 use serde_json::{json, Value};
 
 use super::{
-    decision::{Agent, Decision, Kind},
+    decision::{Agent, Answers, Decision, Kind},
     grants::{
         self, ApprovalGrantLevel, DecideCheck, DecideCheckError, GrantStore, PluginApprovalAuditEntry,
         PluginApprovalAuditOutcome,
     },
+    question::{validate_answers, HostApprovalQuestion, MAX_QUESTIONS},
     queue::{ApprovalRequest, CloseReason, DecideError, Outcome},
     server::{ApprovalEvent, Shared},
     session_allow::{shortened, SessionAllow},
@@ -46,11 +47,18 @@ pub struct HostApprovalItem {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-rs", ts(optional))]
     pub(super) session_allow: Option<SessionAllow>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-rs", ts(optional))]
+    pub(super) questions: Option<Vec<HostApprovalQuestion>>,
 }
 
 impl HostApprovalItem {
     pub(super) fn from_request(request: &ApprovalRequest) -> Self {
-        let can_decide = request.kind == Kind::Permission && request.agent != Agent::Cursor;
+        let questions = (request.kind == Kind::Question).then(|| request.questions.clone()).flatten();
+        let can_decide = match request.kind {
+            Kind::Permission => request.agent != Agent::Cursor,
+            Kind::Question => questions.is_some(),
+        };
         Self {
             id: request.id,
             kind: match request.kind {
@@ -65,7 +73,10 @@ impl HostApprovalItem {
             received_at: request.received_at,
             remote_host: request.remote_host.clone(),
             can_decide,
-            session_allow: can_decide.then(|| request.session_allow.clone()).flatten(),
+            session_allow: (request.kind == Kind::Permission && can_decide)
+                .then(|| request.session_allow.clone())
+                .flatten(),
+            questions,
         }
     }
 }
@@ -129,7 +140,8 @@ fn decision_str(decision: Decision) -> Option<&'static str> {
         Decision::Allow | Decision::AllowAlways | Decision::AcceptEdits => Some("allow"),
         Decision::AllowSession => Some("allowSession"),
         Decision::Deny => Some("deny"),
-        Decision::Terminal | Decision::Answer => None,
+        Decision::Answer => Some("answer"),
+        Decision::Terminal => None,
     }
 }
 
@@ -257,9 +269,10 @@ fn parse_decision(raw: &str) -> Result<Decision, ApprovalServeError> {
         "allow" => Ok(Decision::Allow),
         "deny" => Ok(Decision::Deny),
         "allowSession" => Ok(Decision::AllowSession),
+        "answer" => Ok(Decision::Answer),
         _ => Err(ApprovalServeError::new(
             "bad-params",
-            "approvals/v1 decide only accepts \"allow\", \"deny\", or \"allowSession\".",
+            "approvals/v1 decide only accepts \"allow\", \"deny\", \"allowSession\", or \"answer\".",
         )),
     }
 }
@@ -296,6 +309,31 @@ fn sanitize_scope_id(decision: Decision, raw: Option<String>) -> Result<Option<S
     Ok(None)
 }
 
+fn check_answers_shape(decision: Decision, raw: Option<Answers>, has_message: bool) -> Result<Option<Answers>, ApprovalServeError> {
+    if decision == Decision::Answer {
+        if has_message {
+            return Err(ApprovalServeError::new(
+                "bad-params",
+                "approvals/v1 decide message is not accepted when decision is answer.",
+            ));
+        }
+        let Some(map) = raw.filter(|map| !map.is_empty() && map.len() <= MAX_QUESTIONS) else {
+            return Err(ApprovalServeError::new(
+                "bad-params",
+                "approvals/v1 decide with answer requires non-empty answers.",
+            ));
+        };
+        return Ok(Some(map));
+    }
+    if raw.is_some() {
+        return Err(ApprovalServeError::new(
+            "bad-params",
+            "approvals/v1 decide answers is only accepted when decision is answer.",
+        ));
+    }
+    Ok(None)
+}
+
 pub(super) struct DecideInput<'a> {
     pub(super) plugin_id: &'a str,
     pub(super) display_name: &'a str,
@@ -303,6 +341,7 @@ pub(super) struct DecideInput<'a> {
     pub(super) decision: &'a str,
     pub(super) message: Option<String>,
     pub(super) session_allow_id: Option<String>,
+    pub(super) answers: Option<Answers>,
     pub(super) now_ms: i64,
 }
 
@@ -311,7 +350,7 @@ pub(super) fn decide_in(
     grants: &mut GrantStore,
     input: DecideInput<'_>,
 ) -> Result<HostApprovalDecideResult, ApprovalServeError> {
-    let DecideInput { plugin_id, display_name, id, decision, message, session_allow_id, now_ms } = input;
+    let DecideInput { plugin_id, display_name, id, decision, message, session_allow_id, answers, now_ms } = input;
     let plugin = plugin_id.trim();
     if plugin.is_empty() {
         return Err(ApprovalServeError::new("forbidden", "approvals/v1 decide requires a caller plugin identity."));
@@ -322,6 +361,7 @@ pub(super) fn decide_in(
     let parsed_decision = parse_decision(decision)?;
     let clean_message = sanitize_message(message)?;
     let clean_scope_id = sanitize_scope_id(parsed_decision, session_allow_id)?;
+    let raw_answers = check_answers_shape(parsed_decision, answers, clean_message.is_some())?;
 
     let Some(level) = grants.level_of(plugin) else {
         return Err(ApprovalServeError::new("permission-denied", "This plugin is not authorized to decide agent approvals."));
@@ -363,9 +403,23 @@ pub(super) fn decide_in(
     if already_decided {
         return Err(ApprovalServeError::new("already-decided", "This approval request has already been decided."));
     }
-    if request.kind != Kind::Permission || request.agent == Agent::Cursor {
-        return Err(ApprovalServeError::new("unsupported-kind", "This approval request cannot be decided by a plugin."));
-    }
+    let validated_answers = if parsed_decision == Decision::Answer {
+        if request.kind != Kind::Question {
+            return Err(ApprovalServeError::new("unsupported-kind", "Only question requests accept answer."));
+        }
+        let Some(questions) = request.questions.as_deref() else {
+            return Err(ApprovalServeError::new("unsupported-kind", "This question cannot be answered by a plugin."));
+        };
+        let Some(submitted) = raw_answers.as_ref() else {
+            return Err(ApprovalServeError::new("bad-params", "approvals/v1 decide with answer requires non-empty answers."));
+        };
+        Some(validate_answers(questions, submitted).map_err(|msg| ApprovalServeError::new("bad-params", msg))?)
+    } else {
+        if request.kind != Kind::Permission || request.agent == Agent::Cursor {
+            return Err(ApprovalServeError::new("unsupported-kind", "This approval request cannot be decided by a plugin."));
+        }
+        None
+    };
 
     let request_scope = (parsed_decision == Decision::AllowSession)
         .then(|| {
@@ -400,13 +454,16 @@ pub(super) fn decide_in(
 
     let label = display_name.trim();
     let label = if label.is_empty() { plugin } else { label };
-    let outcome = Outcome::plugin_scoped(
-        parsed_decision,
-        clean_message,
-        plugin.to_owned(),
-        label.to_owned(),
-        clean_scope_id.clone(),
-    );
+    let outcome = match validated_answers {
+        Some(answers) => Outcome::plugin_answered(answers, plugin.to_owned(), label.to_owned()),
+        None => Outcome::plugin_scoped(
+            parsed_decision,
+            clean_message,
+            plugin.to_owned(),
+            label.to_owned(),
+            clean_scope_id.clone(),
+        ),
+    };
     match shared.decide_typed(id, outcome) {
         Ok(()) => {
             grants.record_audit(PluginApprovalAuditEntry {
@@ -417,7 +474,7 @@ pub(super) fn decide_in(
                 tool_name: request.tool_name,
                 decision: parsed_decision,
                 outcome: match parsed_decision {
-                    Decision::Allow | Decision::AllowSession => PluginApprovalAuditOutcome::Allowed,
+                    Decision::Allow | Decision::AllowSession | Decision::Answer => PluginApprovalAuditOutcome::Allowed,
                     _ => PluginApprovalAuditOutcome::Denied,
                 },
                 scope: request_scope,
@@ -474,6 +531,7 @@ pub fn host_decide(
     decision: &str,
     message: Option<String>,
     session_allow_id: Option<String>,
+    answers: Option<Answers>,
 ) -> Result<HostApprovalDecideResult, ApprovalServeError> {
     let service = require_ready()?;
     let mut grants = service.grants.lock().unwrap_or_else(PoisonError::into_inner);
@@ -487,6 +545,7 @@ pub fn host_decide(
             decision,
             message,
             session_allow_id,
+            answers,
             now_ms: grants::unix_millis(),
         },
     )

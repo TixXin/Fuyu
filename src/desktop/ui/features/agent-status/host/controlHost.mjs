@@ -1,6 +1,11 @@
 import { agentsControlV1 } from "@fuyu/plugin-services";
+import { createAntigravityDesktopAdapter } from "./antigravityDesktopAdapter.mjs";
+import { createClaudeDesktopAdapter, matchBuiltinAdapter } from "./claudeDesktopAdapter.mjs";
 import { createControlAdapterRegistry } from "./controlAdapters.mjs";
+import { DESKTOP_CONTROL_NOT_GRANTED, desktopControlAllowed } from "./desktopControlGate.mjs";
 import { createExtensionControlRegistry } from "./controlSeam.mjs";
+import { isClaudeProvider, readClaudeSlashCommands } from "./slashCommands.mjs";
+import { createTerminalAdapter } from "./terminalAdapter.mjs";
 
 export { createControlAdapterRegistry };
 
@@ -8,7 +13,9 @@ const MAX_PROMPT_BYTES = 32 * 1024;
 const EFFORT_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$/;
 const MODEL_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,127}$/;
 const CAPABILITIES_FIELDS = new Set(["provider", "sessionId"]);
-const SEND_FIELDS = new Set(["provider", "sessionId", "text", "effort", "model", "permissionMode", "allowForegroundFallback"]);
+const SEND_FIELDS = new Set(["provider", "sessionId", "text", "effort", "model", "permissionMode", "allowForegroundFallback", "steer"]);
+const STEER_CHANNELS = new Set(["tmux", "wezterm", "vscode"]);
+const STEER_PROVIDERS = new Set(["claudeCode", "codex"]);
 const PERMISSION_MODES = new Set(["default", "acceptEdits", "plan"]);
 const PASSED = new Set(["bad-params", "timeout", "peer-gone", "not-ready"]);
 
@@ -50,7 +57,7 @@ export function normalizeCapabilitiesParams(params) {
 
 export function normalizeSendPromptParams(params) {
   if (!isObject(params) || !Object.keys(params).every((key) => SEND_FIELDS.has(key))) {
-    throw controlError("bad-params", "agents.control/v1 sendPrompt takes { provider, sessionId, text, effort?, model?, permissionMode?, allowForegroundFallback? }");
+    throw controlError("bad-params", "agents.control/v1 sendPrompt takes { provider, sessionId, text, effort?, model?, permissionMode?, allowForegroundFallback?, steer? }");
   }
   const provider = typeof params.provider === "string" ? params.provider.trim() : "";
   const sessionId = typeof params.sessionId === "string" ? params.sessionId.trim() : "";
@@ -85,6 +92,9 @@ export function normalizeSendPromptParams(params) {
   if (params.allowForegroundFallback !== undefined && typeof params.allowForegroundFallback !== "boolean") {
     throw controlError("bad-params", "agents.control/v1 sendPrompt allowForegroundFallback must be a boolean");
   }
+  if (params.steer !== undefined && typeof params.steer !== "boolean") {
+    throw controlError("bad-params", "agents.control/v1 sendPrompt steer must be a boolean");
+  }
   return {
     provider,
     sessionId,
@@ -93,6 +103,7 @@ export function normalizeSendPromptParams(params) {
     model,
     permissionMode,
     allowForegroundFallback: params.allowForegroundFallback === true,
+    steer: params.steer === true,
   };
 }
 
@@ -112,9 +123,15 @@ function publicCapabilities(probe, matched) {
       ...interrupt,
       needsUnlock: false,
       ...(probe.channel ? { channel: probe.channel } : {}),
+      ...(STEER_CHANNELS.has(probe.channel) && STEER_PROVIDERS.has(probe.provider) ? { canSteer: true } : {}),
     };
   }
   if (matched) {
+    const reasonCode = typeof matched.reasonCode === "string" && matched.reasonCode
+      ? matched.reasonCode
+      : matched.needsUnlock === true && probe.screenLocked === true
+        ? "SCREEN_LOCKED"
+        : null;
     return {
       provider: probe.provider,
       sessionId: probe.sessionId,
@@ -127,8 +144,18 @@ function publicCapabilities(probe, matched) {
       ...interrupt,
       needsUnlock: matched.needsUnlock === true,
       adapterId: matched.adapter.id,
+      ...(matched.bringsToFront === true ? { bringsToFront: true } : {}),
+      ...(matched.canSteer === true ? { canSteer: true } : {}),
+      ...(reasonCode ? { reasonCode } : {}),
     };
   }
+  const fallbackReason = typeof probe.reasonCode === "string" && probe.reasonCode
+    ? probe.reasonCode
+    : probe.desktopApp === "terminal"
+      ? "NO_CONTROL_CHANNEL"
+      : probe.desktopApp
+        ? "UNSUPPORTED"
+        : null;
   return {
     provider: probe.provider,
     sessionId: probe.sessionId,
@@ -139,7 +166,21 @@ function publicCapabilities(probe, matched) {
     canSwitchEffort: false,
     ...interrupt,
     needsUnlock: probe.needsUnlock === true,
+    ...(fallbackReason ? { reasonCode: fallbackReason } : {}),
   };
+}
+
+const NOT_GRANTED_MESSAGE = "only the phone remote, or a plugin granted computer control, may prompt or stop AI sessions";
+
+function lockedCapabilities(probe) {
+  return publicCapabilities({
+    ...probe,
+    controlTier: "L3",
+    canSendPrompt: false,
+    canInterrupt: false,
+    needsUnlock: false,
+    reasonCode: DESKTOP_CONTROL_NOT_GRANTED,
+  }, null);
 }
 
 export function provideControlService(ctx, explicitRegistry = null) {
@@ -150,6 +191,10 @@ export function provideControlService(ctx, explicitRegistry = null) {
     ctx.rust.call(method, params).catch((error) => {
       throw fromRust(error);
     });
+  const builtinAdapters = [createClaudeDesktopAdapter(callRust), createAntigravityDesktopAdapter(callRust), createTerminalAdapter(callRust)];
+  const callerAllowed = (caller) => desktopControlAllowed(ctx, caller);
+  const ownerAllowed = (plugin) => desktopControlAllowed(ctx, { plugin });
+  const matchAdapter = async (sessionCtx) => (await matchBuiltinAdapter(builtinAdapters, sessionCtx)) ?? registry.matchAdapter(sessionCtx, ownerAllowed);
 
   const probeSession = async (provider, sessionId) => {
     const probe = await callRust("agents.control.probe", { provider, sessionId });
@@ -162,23 +207,29 @@ export function provideControlService(ctx, explicitRegistry = null) {
         title: probe.title ?? null,
         hostApp: probe.hostApp ?? null,
         running: probe.running === true,
+        desktopApp: probe.desktopApp ?? null,
+        screenLocked: probe.screenLocked === true,
+        ...(typeof probe.reasonCode === "string" && probe.reasonCode ? { reasonCode: probe.reasonCode } : {}),
       },
     };
   };
 
   provider = ctx.services.provide(agentsControlV1, {
-    capabilities: async (params) => {
+    capabilities: async (params, caller) => {
       const normalized = normalizeCapabilitiesParams(params);
       const { probe, sessionCtx } = await probeSession(normalized.provider, normalized.sessionId);
+      if (!(await callerAllowed(caller))) return lockedCapabilities(probe);
       if (probe.controlTier === "L1" && probe.canSendPrompt) {
         return publicCapabilities(probe, null);
       }
-      const matched = await registry.matchAdapter(sessionCtx);
-      return publicCapabilities(probe, matched);
+      return publicCapabilities(probe, await matchAdapter(sessionCtx));
     },
 
-    sendPrompt: async (params) => {
+    sendPrompt: async (params, caller) => {
       const normalized = normalizeSendPromptParams(params);
+      if (!(await callerAllowed(caller))) {
+        return { accepted: false, tierUsed: null, errorCode: DESKTOP_CONTROL_NOT_GRANTED, message: NOT_GRANTED_MESSAGE };
+      }
       const { probe, sessionCtx } = await probeSession(normalized.provider, normalized.sessionId);
       if (probe.controlTier === "L1" && probe.canSendPrompt) {
         const l1Result = await callRust("agents.control.sendL1", {
@@ -196,7 +247,7 @@ export function provideControlService(ctx, explicitRegistry = null) {
             ...(l1Result.mode ? { mode: l1Result.mode } : {}),
           };
         }
-        if (!normalized.allowForegroundFallback) {
+        if (l1Result?.errorCode === "BAD_TEXT" || !normalized.allowForegroundFallback) {
           return {
             accepted: false,
             tierUsed: null,
@@ -206,7 +257,7 @@ export function provideControlService(ctx, explicitRegistry = null) {
         }
       }
 
-      const matched = await registry.matchAdapter(sessionCtx);
+      const matched = await matchAdapter(sessionCtx);
       if (!matched) {
         return {
           accepted: false,
@@ -215,7 +266,6 @@ export function provideControlService(ctx, explicitRegistry = null) {
           message: "no L1 terminal/CLI channel or L2 adapter is available for this session",
         };
       }
-
       if (normalized.effort && matched.adapter.switchEffort) {
         try {
           const switched = await matched.adapter.switchEffort({
@@ -247,6 +297,7 @@ export function provideControlService(ctx, explicitRegistry = null) {
           effort: normalized.effort,
           model: normalized.model,
           allowForegroundFallback: normalized.allowForegroundFallback,
+          steer: normalized.steer,
         });
         if (outcome?.accepted === true) {
           return {
@@ -271,14 +322,32 @@ export function provideControlService(ctx, explicitRegistry = null) {
       }
     },
 
-    interrupt: async (params) => {
+    interrupt: async (params, caller) => {
       const normalized = normalizeCapabilitiesParams(params);
+      if (!(await callerAllowed(caller))) return { stopped: false, errorCode: DESKTOP_CONTROL_NOT_GRANTED, message: NOT_GRANTED_MESSAGE };
       const result = await callRust("agents.control.interrupt", normalized);
       return {
         stopped: result?.stopped === true,
         ...(typeof result?.mode === "string" ? { mode: result.mode } : {}),
         ...(typeof result?.errorCode === "string" ? { errorCode: result.errorCode } : {}),
         ...(typeof result?.message === "string" ? { message: result.message } : {}),
+      };
+    },
+
+    slashCommands: async (params, caller) => {
+      const normalized = normalizeCapabilitiesParams(params);
+      if (!(await callerAllowed(caller))) {
+        throw controlError("forbidden", NOT_GRANTED_MESSAGE);
+      }
+      if (!isClaudeProvider(normalized.provider)) {
+        return { provider: normalized.provider, sessionId: normalized.sessionId, commands: [] };
+      }
+      const probed = await probeSession(normalized.provider, normalized.sessionId).catch(() => null);
+      const cwd = typeof probed?.probe?.cwd === "string" ? probed.probe.cwd : null;
+      return {
+        provider: normalized.provider,
+        sessionId: normalized.sessionId,
+        commands: readClaudeSlashCommands({ cwd }),
       };
     },
 

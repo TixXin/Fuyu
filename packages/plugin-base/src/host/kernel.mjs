@@ -330,7 +330,7 @@ export async function startHost({
     return {
       ctx, logs, status,
       diagnose: (plugin) => (!devTools ? (typeof plugin === "string" ? null : []) : typeof plugin === "string" ? (diagnoseAll().find((item) => item.id === plugin) ?? null) : diagnoseAll()),
-      watchStatus: (onChange, tickMs = 0) => watchStatus(ctx, logs, (list) => onChange(mergeTiers(list)), { ...extras, tickMs }),
+      watchStatus: (onChange, tickMs = 0, tickWhen = null) => watchStatus(ctx, logs, (list) => onChange(mergeTiers(list)), { ...extras, tickMs, tickWhen }),
       info: () => hostInfo(startedAt, safe, dev, includeSubtree()?.configError ?? null),
       sampleMemory,
       builtins: () => catalog?.plugins.map(({ id: bid, kind }) => ({ id: bid, kind })) ?? [],

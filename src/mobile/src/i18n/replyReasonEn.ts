@@ -1,0 +1,28 @@
+import type { replyReasonZh } from "./replyReasonZh.ts";
+
+export const replyReasonEn: Record<keyof typeof replyReasonZh, string> = {
+  replyReasonControlOffTitle: "Remote desktop control is off",
+  replyReasonControlOffBody: "Open Fuyu on your computer, go to Settings → Plugins → Phone remote, and turn on “Allow remote control of the desktop”.",
+  replyReasonUnsupportedTitle: "{agent} can't take phone replies yet",
+  replyReasonUnsupportedBody: "Messages can't be sent directly to this session yet. Reply on your computer, or open Desktop view to see the window.",
+  replyReasonAccessTitle: "Accessibility access is needed",
+  replyReasonAccessBody: "On your computer, open System Settings → Privacy & Security → Accessibility, turn on Fuyu, then check again.",
+  replyReasonExtensionTitle: "Editor extension is not installed",
+  replyReasonExtensionBody: "Open Fuyu on your computer, go to Settings → Editors and marker → Editor extension to install it, then check again.",
+  replyReasonChannelTitle: "Can't type into this terminal directly",
+  replyReasonChannelBody: "Reply on your computer for now, or run future sessions in a supported terminal or an editor terminal with the Fuyu extension.",
+  replyReasonOldDesktopTitle: "Fuyu on your computer is too old",
+  replyReasonOldDesktopBody: "Open Fuyu on your computer, go to Settings → About to check for updates, and update the Phone remote plugin.",
+  replyActionRecheck: "Check again",
+  replyActionRechecking: "Checking…",
+  replyActionOpenDesktop: "Open desktop view",
+  replyActionOpenComputers: "View computers",
+  replyActionRecheckHint: "Check with the computer whether replies are available now",
+  replyActionOpenDesktopHint: "Open desktop view to see the computer window from your phone",
+  replyActionOpenComputersHint: "Open your paired computers list",
+  composerLockedHint: "Your computer is locked: you can type now and messages will send in order once it unlocks.",
+  composerQueueUnlock: "Queue until unlocked",
+  composerCheckUnlock: "Check unlock",
+  outboxWaitUnlock: "Sends automatically when unlocked",
+  a11yReplyRecheckDone: "Reply status updated",
+};

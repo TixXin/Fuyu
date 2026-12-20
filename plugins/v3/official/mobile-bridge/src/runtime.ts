@@ -1,6 +1,8 @@
 import { DesktopGateway, encodePairing, type DeviceStatus, type Identity, type PairedDevice, type PairRequest, type RelayStatus } from "../../../../../packages/mobile-client/src/index.mjs";
-import { localEndpoints, startAnnouncer, startDirectServer, type Announcer } from "../../../../../packages/mobile-client/src/node/index.mjs";
+import { localEndpoints, startAnnouncer, startDirectServer, wakeTargets, type Announcer } from "../../../../../packages/mobile-client/src/node/index.mjs";
+import { createUsageMonitor, readUsageForPhone, type QuotaAlertEvent } from "./agentUsage.ts";
 import { createAttendance } from "./attendance.ts";
+import { applyKeepAwake, retryKeepAwakeOnGrants } from "./keepAwakeBridge.ts";
 import { createHandlers, forwardEvents, TranscriptFanout, type BridgeServices } from "./handlers.ts";
 import { relayActive, relayUrlOf, type BridgeConfig } from "./model.ts";
 import { pushHandlers } from "./pushHandlers.ts";
@@ -8,8 +10,10 @@ import { createPushNotifier } from "./pushNotifier.ts";
 import type { Schedule } from "./pushQueue.ts";
 import { createRelayPool, type RelayPool } from "./relayPool.ts";
 import type { RoomController } from "./roomState.ts";
+import type { SessionAttachmentStore } from "./sessionAttachments.ts";
 import type { SurfaceHub } from "./surfaces.ts";
 import { unpairHandlers } from "./unpairHandler.ts";
+import type { BridgeVersions } from "./versionInfo.ts";
 
 export interface RuntimeOptions {
   identity: Identity;
@@ -18,9 +22,11 @@ export interface RuntimeOptions {
   devices: PairedDevice[];
   config: () => BridgeConfig;
   desktopName: () => string;
+  versions?: BridgeVersions;
   accessCode: string | null;
   services: BridgeServices;
   hub: SurfaceHub;
+  attachments?: SessionAttachmentStore;
   schedule: Schedule;
   fetchImpl?: typeof fetch;
   host?: string;
@@ -43,6 +49,8 @@ export interface Runtime {
   rename(): void;
   syncKeepAwake(): void;
   pushRegistered(): number;
+  keepAwakeBlocked(): boolean;
+  onQuotaAlert(listener: (event: QuotaAlertEvent) => void): () => void;
   stop(): Promise<void>;
 }
 
@@ -61,6 +69,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
   let relayStatus: RelayStatus | null = null;
   let relayPool: RelayPool | null = null;
   let awake = false;
+  let keepAwakeBlocked = false;
   let port: number | null = null;
 
   const endpoints = () => (port === null ? { lan: [], tailscale: [] } : localEndpoints(port));
@@ -73,14 +82,35 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
 
   const syncKeepAwake = () => {
     const want = config().keepAwake && gateway.activeSessions().length > 0;
+    if (!want && keepAwakeBlocked) {
+      keepAwakeBlocked = false;
+      options.changed();
+    }
     if (want === awake) return;
     awake = want;
-    services.system.setKeepAwake({ active: want }).catch(() => {
-      awake = !want;
+    void applyKeepAwake(services.system, want, (value) => {
+      if (value === keepAwakeBlocked) return;
+      keepAwakeBlocked = value;
+      options.changed();
+    }).then((ok) => {
+      if (!ok) awake = !want;
     });
   };
 
   let current: DesktopGateway | null = null;
+  let offQuotaPush: (() => void) | null = null;
+  let usageMonitorRef: ReturnType<typeof createUsageMonitor> | null = null;
+  const syncQuotaPush = (needed: boolean) => {
+    if (needed) {
+      if (!offQuotaPush && usageMonitorRef) {
+        offQuotaPush = usageMonitorRef.onQuotaAlert((event) => void notifier.quotaAlert(event));
+      }
+    } else if (offQuotaPush) {
+      const off = offQuotaPush;
+      offQuotaPush = null;
+      off();
+    }
+  };
   const notifier = createPushNotifier({
     gateway: () => current,
     identity: options.identity,
@@ -92,6 +122,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     sessions: () => services.agents.sessions(),
     pending: async () => ((await services.approvals.list())?.approvals ?? []).map((item) => item.id),
     schedule: options.schedule,
+    onNeedsQuota: syncQuotaPush,
     fetchImpl: options.fetchImpl,
   });
 
@@ -101,6 +132,14 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
   };
 
   const attendance = createAttendance((params) => services.approvals.attend(params), () => gateway.activeSessions().length);
+  const usageMonitor = createUsageMonitor({
+    read: () => readUsageForPhone(services.agents),
+    emitUsageChanged: (data) => void current?.emit("agents.usageChanged", data),
+    emitQuotaAlert: (event) => void current?.emit("agents.quotaAlert", event),
+    active: () => (current?.activeSessions().length ?? 0) > 0,
+    schedule: options.schedule,
+  });
+  usageMonitorRef = usageMonitor;
 
   const gateway: DesktopGateway = new DesktopGateway({
     identity: options.identity,
@@ -110,8 +149,11 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
       ...hub.handlers(),
       ...pushHandlers(notifier),
       ...unpairHandlers(notifier, rotateAfterUnpair),
-    }),
-    welcome: () => ({ endpoints: { ...endpoints(), relay: activeRelayEndpoint() } }),
+    }, options.versions, options.attachments, (answer) => usageMonitor.observe(answer)),
+    welcome: () => {
+      const wake = wakeTargets();
+      return { endpoints: { ...endpoints(), relay: activeRelayEndpoint() }, ...(wake.length > 0 ? { wake } : {}) };
+    },
     onDevicesChanged: (list) => options.saveDevices(list),
     onPairRequest: (request) => (config().lan && config().discoverable ? options.askToPair(request) : false),
     onSessionsChanged: () => {
@@ -121,6 +163,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
       void notifier.backfill();
       syncKeepAwake();
       void attendance.sync();
+      usageMonitor.sync();
       const active = new Set(sessions.map((session) => session.deviceId));
       void fanout.keepOnly(active);
       hub.keepOnly(active);
@@ -129,6 +172,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
   });
 
   current = gateway;
+  if (notifier.wantsQuota()) syncQuotaPush(true);
 
   let server: ReturnType<typeof startDirectServer> | null = null;
   if (config().lan) {
@@ -175,6 +219,11 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     services.approvals.on("arrived", (data) => void notifier.approvalArrived(data)),
     services.approvals.on("closed", (data) => void notifier.approvalClosed(data)),
     services.agents.on("changed", () => void notifier.agentsChanged()),
+    services.agents.on("changed", () => usageMonitor.nudge()),
+    retryKeepAwakeOnGrants(services.system, () => keepAwakeBlocked, () => {
+      awake = false;
+      syncKeepAwake();
+    }),
   ];
   hub.gateway = gateway;
 
@@ -208,6 +257,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     async revoke(deviceId) {
       void notifier.forget(gateway.listDevices().find((device) => device.id === deviceId));
       const existed = gateway.revoke(deviceId);
+      syncQuotaPush(notifier.wantsQuota());
       if (existed) await rotateAfterUnpair();
       return existed;
     },
@@ -215,9 +265,13 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     rename: () => announcer?.rename(options.desktopName()),
     syncKeepAwake,
     pushRegistered: () => notifier.registered(),
+    keepAwakeBlocked: () => keepAwakeBlocked,
+    onQuotaAlert: (listener) => usageMonitor.onQuotaAlert(listener),
     async stop() {
       gateway.cancelPairing();
+      syncQuotaPush(false);
       notifier.stop();
+      usageMonitor.stop();
       if (hub.gateway === gateway) hub.gateway = null;
       hub.keepOnly(new Set());
       await Promise.all(offs.map((off) => Promise.resolve(off()).catch(() => undefined)));

@@ -29,6 +29,7 @@ pub(in super::super) fn session(id: &str, phase: &'static str) -> AgentSessionSu
         context_tokens: None,
         context_percent: None,
         parent_id: None,
+        failure_reason: None,
     }
 }
 

@@ -1,4 +1,4 @@
-import type { DesktopGateway, LinkKind } from "../index.mjs";
+import type { DesktopGateway, LinkKind, WakeTarget } from "../index.mjs";
 
 export declare function isTailscaleAddress(address: string): boolean;
 export declare function linkKind(remote: string | undefined): LinkKind;
@@ -17,8 +17,9 @@ export declare class ServerSocket {
 export declare function guardSocket(socket: unknown): void;
 export declare function upgrade(req: unknown, socket: unknown, headOrOptions?: Uint8Array | { maxFrameBytes?: number }, options?: { maxFrameBytes?: number }): ServerSocket | null;
 
-type Interfaces = Record<string, { address: string; family: string | number; internal: boolean }[] | undefined>;
+type Interfaces = Record<string, { address: string; netmask?: string; mac?: string; family: string | number; internal: boolean }[] | undefined>;
 export declare function lanAddresses(interfaces?: Interfaces): string[];
+export declare function wakeTargets(interfaces?: Interfaces): WakeTarget[];
 
 export { DISCOVERY_PROTOCOL, discoveryTxt } from "../index.mjs";
 export interface Announcer {

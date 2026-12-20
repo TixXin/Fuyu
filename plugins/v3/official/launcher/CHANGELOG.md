@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.2.5
+
+- 修复应用启动台搜索框在撑满面板高度时被 `flex: 1` 垂直拉高的问题，改为固定单行高度并由应用列表占满剩余空间，同时锁定标题与列表项不随容器伸缩变形。
+
+- Fixed the launcher search input stretching vertically inside the full-height island panel by switching it to `flex: none` so the search bar stays single-line while the app list fills the remaining space, and locked headings and list items against unwanted flex stretching.
+
 ## 1.2.4
 
 - 保存设置与启动台状态时改为经临时文件原子替换写入 `launcher.json`；保存设置或清理记录失败时不再静默吞掉错误或改动当前配置，并将原因返回给界面展示。

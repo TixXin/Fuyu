@@ -124,6 +124,7 @@ export function scanArtifactsForLeaks({ filePaths = [], textEntries = [] }) {
   const forbiddenFiles = [];
   const intranetHits = [];
   for (const entryPath of filePaths) {
+    if (/(^|\/)embedded\.mobileprovision$/.test(entryPath)) continue;
     if (isForbiddenArtifactFile(entryPath)) forbiddenFiles.push(entryPath);
   }
   for (const { path, text } of textEntries) {

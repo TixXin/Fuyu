@@ -111,6 +111,10 @@
   padding-right: 0;
 }
 
+.side-dock-drawer__body .island-list-bar {
+  overflow: hidden;
+}
+
 .side-dock-drawer__body .island-list-chips {
   overflow-x: auto;
   scrollbar-width: none;
@@ -155,6 +159,14 @@
 }
 
 @container (max-width: 350px) {
+  .side-dock-drawer__body .island-list-chip {
+    padding: 4px 7px;
+  }
+
+  .side-dock-drawer__body .island-list-count {
+    margin-right: 2px;
+  }
+
   .side-dock-drawer__body .focus-card__keys {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

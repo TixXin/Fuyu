@@ -24,6 +24,7 @@ pub(super) fn create_shell_kernel(sink: Arc<dyn EventSink>, initial: Settings) -
     kernel.on_settings(|_, _| crate::timer::refresh());
     kernel.on_settings(|_, change| crate::todos::settings_changed(&change.keys));
     kernel.on_settings(|_, change| crate::agent_status::settings_changed(&change.keys));
+    kernel.on_settings(|_, change| crate::system::keep_awake::settings_changed(&change.keys));
     kernel.on_settings(|_, change| crate::system::update_background::settings_changed(&change.keys));
     kernel.on_settings(|_, change| crate::messages_plugin::settings_changed(&change.keys));
     kernel.on_settings(|_, change| crate::translation::settings_changed(&change.keys));

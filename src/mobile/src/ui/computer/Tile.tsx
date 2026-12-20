@@ -3,6 +3,7 @@ import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
 import { FONT_SCALE_CONTROL } from "../fontScale.ts";
+import { hapticTap } from "../haptics.ts";
 import { Icon, type IconName } from "../Icon.tsx";
 import { useLayoutMetrics } from "../layout.ts";
 
@@ -60,7 +61,19 @@ export function Tile({ icon, title, palette, off = false, wide = false, onPress,
 
 export function RoundButton({ icon, label, palette, onPress, ink = false, dim = false }: { icon: IconName; label: string; palette: Palette; onPress: () => void; ink?: boolean; dim?: boolean }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.round, { backgroundColor: ink ? palette.ink : pressed ? palette.fill : palette.group, opacity: dim ? 0.4 : 1 }]}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={() => {
+        hapticTap();
+        onPress();
+      }}
+      style={({ pressed }) => [
+        styles.round,
+        { backgroundColor: ink ? palette.ink : pressed ? palette.fill : palette.group, opacity: dim ? 0.4 : 1 },
+        pressed ? styles.pressed : null,
+      ]}
+    >
       <Icon name={icon} size={16} color={ink ? palette.onInk : palette.text} />
     </Pressable>
   );
@@ -72,8 +85,15 @@ export function Chip({ label, a11yLabel, palette, on = false, dim = false, onPre
       accessibilityRole="button"
       accessibilityLabel={a11yLabel ?? label}
       accessibilityState={{ selected: on }}
-      onPress={onPress}
-      style={({ pressed }) => [styles.chip, { backgroundColor: on ? palette.ink : pressed ? palette.fill : palette.group, opacity: dim ? 0.45 : 1 }]}
+      onPress={() => {
+        hapticTap();
+        onPress();
+      }}
+      style={({ pressed }) => [
+        styles.chip,
+        { backgroundColor: on ? palette.ink : pressed ? palette.fill : palette.group, opacity: dim ? 0.45 : 1 },
+        pressed ? styles.pressed : null,
+      ]}
     >
       <Text numberOfLines={2} style={[styles.chipText, { color: on ? palette.onInk : palette.text }]}>
         {label}
@@ -94,5 +114,6 @@ const styles = StyleSheet.create({
   lockedBody: { fontSize: 12, lineHeight: 16 },
   round: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   chip: { minHeight: 44, maxWidth: "100%", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 22, alignItems: "center", justifyContent: "center" },
+  pressed: { transform: [{ scale: 0.94 }] },
   chipText: { fontSize: 13, fontWeight: "600", textAlign: "center" },
 });

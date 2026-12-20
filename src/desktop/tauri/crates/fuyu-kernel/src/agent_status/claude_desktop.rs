@@ -3,7 +3,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::{Mutex, PoisonError},
-    time::SystemTime,
+    time::{Duration, Instant, SystemTime},
 };
 
 use serde_json::Value;
@@ -27,9 +27,19 @@ pub struct DesktopSession {
     pub parent_id: Option<String>,
 }
 
+const ROOTS_TTL: Duration = Duration::from_secs(30);
+const MAX_CACHED_HOMES: usize = 16;
+
 type DesktopCache = HashMap<PathBuf, (SystemTime, Option<DesktopSession>)>;
 
+struct CachedRoots {
+    checked_at: Instant,
+    packages_mtime: Option<SystemTime>,
+    roots: Vec<PathBuf>,
+}
+
 static CACHE: Mutex<Option<DesktopCache>> = Mutex::new(None);
+static ROOTS: Mutex<Option<HashMap<PathBuf, CachedRoots>>> = Mutex::new(None);
 
 pub fn app_dir(home_dir: &Path) -> PathBuf {
     let base = if cfg!(target_os = "macos") {
@@ -42,10 +52,22 @@ pub fn app_dir(home_dir: &Path) -> PathBuf {
     base.join("Claude")
 }
 
-fn session_roots(home_dir: &Path) -> Vec<PathBuf> {
+fn packages_dir(home_dir: &Path) -> PathBuf {
+    home_dir.join("AppData").join("Local").join("Packages")
+}
+
+fn packages_mtime(home_dir: &Path) -> Option<SystemTime> {
+    if cfg!(any(windows, test, feature = "test-support")) {
+        fs::metadata(packages_dir(home_dir)).ok().and_then(|meta| meta.modified().ok())
+    } else {
+        None
+    }
+}
+
+fn scan_session_roots(home_dir: &Path) -> Vec<PathBuf> {
     let mut roots = vec![app_dir(home_dir).join(SESSIONS_DIR)];
     if cfg!(any(windows, test, feature = "test-support")) {
-        let packages = fs::read_dir(home_dir.join("AppData").join("Local").join("Packages"));
+        let packages = fs::read_dir(packages_dir(home_dir));
         roots.extend(
             packages
                 .into_iter()
@@ -59,14 +81,29 @@ fn session_roots(home_dir: &Path) -> Vec<PathBuf> {
     roots
 }
 
+fn session_roots(home_dir: &Path) -> Vec<PathBuf> {
+    let now = Instant::now();
+    let mtime = packages_mtime(home_dir);
+    let mut guard = ROOTS.lock().unwrap_or_else(PoisonError::into_inner);
+    let map = guard.get_or_insert_with(HashMap::new);
+    if let Some(cached) = map.get(home_dir) {
+        if cached.packages_mtime == mtime && now.saturating_duration_since(cached.checked_at) < ROOTS_TTL {
+            return cached.roots.clone();
+        }
+    }
+    let roots = scan_session_roots(home_dir);
+    if !map.contains_key(home_dir) && map.len() >= MAX_CACHED_HOMES {
+        map.clear();
+    }
+    map.insert(home_dir.to_path_buf(), CachedRoots { checked_at: now, packages_mtime: mtime, roots: roots.clone() });
+    roots
+}
+
 pub fn sessions(home_dir: &Path, since: i64) -> HashMap<String, DesktopSession> {
     let mut found = HashMap::new();
     let mut cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
     let cache = cache.get_or_insert_with(HashMap::new);
-    for path in session_roots(home_dir).iter().flat_map(|root| session_files(root)) {
-        let Some(modified) = fs::metadata(&path).ok().and_then(|meta| meta.modified().ok()) else {
-            continue;
-        };
+    for (path, modified) in session_roots(home_dir).iter().flat_map(|root| session_files(root)) {
         if system_time_to_unix_millis(modified).is_none_or(|at| at < since) {
             continue;
         }
@@ -102,17 +139,18 @@ fn link_parents(found: &mut HashMap<String, DesktopSession>) {
     }
 }
 
-fn session_files(root: &Path) -> Vec<PathBuf> {
-    let read = |dir: &Path| -> Vec<PathBuf> {
-        fs::read_dir(dir).map(|entries| entries.flatten().map(|entry| entry.path()).collect()).unwrap_or_default()
-    };
+fn session_files(root: &Path) -> Vec<(PathBuf, SystemTime)> {
+    let read = |dir: &Path| -> Vec<fs::DirEntry> { fs::read_dir(dir).map(|entries| entries.flatten().collect()).unwrap_or_default() };
     read(root)
         .iter()
-        .flat_map(|org| read(org))
-        .flat_map(|account| read(&account))
-        .filter(|path| {
-            path.extension().is_some_and(|ext| ext == "json")
-                && path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("local_"))
+        .flat_map(|org| read(&org.path()))
+        .flat_map(|account| read(&account.path()))
+        .filter_map(|entry| {
+            let path = entry.path();
+            let wanted = path.extension().is_some_and(|ext| ext == "json")
+                && path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("local_"));
+            let modified = wanted.then(|| entry.metadata().ok().and_then(|meta| meta.modified().ok())).flatten()?;
+            Some((path, modified))
         })
         .collect()
 }
@@ -199,6 +237,7 @@ mod tests {
             context_percent: None,
             remote_host: None,
             parent_id: None,
+            failure_reason: None,
         };
         let mut session = parse(SAMPLE).unwrap();
         session.user_titled = true;

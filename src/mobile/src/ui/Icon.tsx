@@ -1,6 +1,6 @@
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 
-export type IconName = "scan" | "gear" | "laptop" | "copy" | "right" | "lock" | "share" | "chat" | "shield" | "list" | "send" | "check" | "close" | "plus" | "trash" | "left" | "clip" | "image" | "search" | "music" | "volume" | "sun" | "timer" | "folder" | "zap" | "play" | "pause" | "prev" | "next" | "minus" | "cloud" | "box" | "monitor" | "stop" | "refresh" | "down" | "file" | "edit" | "term" | "mic" | "globe" | "bell" | "info";
+export type IconName = "scan" | "camera" | "gear" | "laptop" | "copy" | "right" | "lock" | "share" | "chat" | "shield" | "list" | "send" | "check" | "close" | "plus" | "trash" | "left" | "clip" | "image" | "search" | "music" | "volume" | "sun" | "timer" | "folder" | "zap" | "play" | "pause" | "prev" | "next" | "minus" | "cloud" | "box" | "monitor" | "stop" | "refresh" | "up" | "down" | "file" | "edit" | "term" | "mic" | "globe" | "bell" | "bellOff" | "info" | "star" | "starFilled" | "diff" | "branch";
 
 function Shape({ name }: { name: IconName }) {
   switch (name) {
@@ -11,6 +11,13 @@ function Shape({ name }: { name: IconName }) {
           <Rect x={7} y={7} width={4} height={4} rx={0.5} />
           <Rect x={13} y={7} width={4} height={4} rx={0.5} />
           <Rect x={7} y={13} width={4} height={4} rx={0.5} />
+        </>
+      );
+    case "camera":
+      return (
+        <>
+          <Path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+          <Circle cx={12} cy={13} r={3} />
         </>
       );
     case "gear":
@@ -63,6 +70,8 @@ function Shape({ name }: { name: IconName }) {
       return <Path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />;
     case "left":
       return <Path d="m15 18-6-6 6-6" />;
+    case "up":
+      return <Path d="m18 15-6-6-6 6" />;
     case "down":
       return <Path d="m6 9 6 6 6-6" />;
     case "clip":
@@ -177,6 +186,8 @@ function Shape({ name }: { name: IconName }) {
       );
     case "bell":
       return <Path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" />;
+    case "bellOff":
+      return <Path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7M10.3 21a1.94 1.94 0 0 0 3.4 0M2 2l20 20" />;
     case "info":
       return (
         <>
@@ -184,12 +195,27 @@ function Shape({ name }: { name: IconName }) {
           <Path d="M12 16v-4M12 8h.01" />
         </>
       );
+    case "star":
+      return <Path d="m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />;
+    case "starFilled":
+      return <Path d="m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />;
+    case "diff":
+      return <Path d="M12 3v14M5 10h14M5 21h14" />;
+    case "branch":
+      return (
+        <>
+          <Circle cx={6} cy={6} r={2.5} />
+          <Circle cx={6} cy={18} r={2.5} />
+          <Circle cx={18} cy={8} r={2.5} />
+          <Path d="M6 8.5v7M18 10.5c0 4-3 5.5-12 5.5" />
+        </>
+      );
   }
 }
 
 export function Icon({ name, size = 20, color }: { name: IconName; size?: number; color: string }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill={name === "starFilled" ? color : "none"} stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
       <Shape name={name} />
     </Svg>
   );

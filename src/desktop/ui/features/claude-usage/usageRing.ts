@@ -111,7 +111,8 @@ export function usageCardLines(
   const stale = isUsageStale(usage, now);
   const lines: HoverCardLine[] = [];
   const named = usage.models.map((window) => [text.windowNames[window.name] ?? window.name, window] as const);
-  for (const [label, limit] of [[text.fiveHour, usage.fiveHour], [text.sevenDay, usage.sevenDay], ...named] as const) {
+  const labelFor = (limit: UsageWindow | null, fallback: string) => (limit?.name && text.windowNames[limit.name]) || fallback;
+  for (const [label, limit] of [[labelFor(usage.fiveHour, text.fiveHour), usage.fiveHour], [labelFor(usage.sevenDay, text.sevenDay), usage.sevenDay], ...named] as const) {
     if (limit) {
       const percent = Math.round(shownPercent(limit.used, remaining));
       const format = remaining ? text.windowLeft : text.window;

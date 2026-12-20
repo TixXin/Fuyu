@@ -1,5 +1,7 @@
 use std::{
+    collections::HashMap,
     io::{self, BufRead, BufReader, Read},
+    sync::{Mutex, PoisonError},
     thread,
     time::Instant,
 };
@@ -59,6 +61,10 @@ impl Field {
             sent: String::new(),
             need: Need::Nothing,
         }
+    }
+
+    fn is_empty_raw(&self) -> bool {
+        self.raw.is_empty()
     }
 
     fn push(&mut self, piece: &str) {
@@ -198,6 +204,57 @@ impl StreamRelay {
         out
     }
 
+    pub(super) fn is_finished(&self) -> bool {
+        self.finished
+    }
+
+    pub(super) fn push_assistant_blocks(
+        &mut self,
+        message_id: &str,
+        thinking: Option<&str>,
+        text: Option<&str>,
+        now_ms: u64,
+        subscription: Option<u64>,
+    ) -> Vec<TranscriptStreamEvent> {
+        if self.finished {
+            return Vec::new();
+        }
+        if self.message_id.as_deref() != Some(message_id) {
+            self.message_id = Some(message_id.to_string());
+            self.text.reset();
+            self.thinking.reset();
+        }
+        if let Some(piece) = thinking.filter(|value| !value.is_empty()) {
+            if !self.thinking.is_empty_raw() {
+                self.thinking.push("\n");
+            }
+            self.thinking.push(piece);
+            self.pending = true;
+        }
+        if let Some(piece) = text.filter(|value| !value.is_empty()) {
+            if !self.text.is_empty_raw() {
+                self.text.push("\n");
+            }
+            self.text.push(piece);
+            self.pending = true;
+        }
+        self.flush(now_ms, subscription)
+    }
+
+    pub(super) fn finish_turn(
+        &mut self,
+        abort: bool,
+        now_ms: u64,
+        subscription: Option<u64>,
+    ) -> Vec<TranscriptStreamEvent> {
+        if self.finished {
+            return Vec::new();
+        }
+        let mut out = self.flush(now_ms, subscription);
+        out.extend(self.finish(if abort { "abort" } else { "done" }, subscription));
+        out
+    }
+
     fn on_event(&mut self, event: &Value, now_ms: u64, subscription: Option<u64>) -> Vec<TranscriptStreamEvent> {
         match event["type"].as_str() {
             Some("message_start") => {
@@ -334,6 +391,49 @@ pub fn run_relay<R: Read>(
     }
 }
 
+type PipeKey = (String, String);
+
+static ACTIVE_PIPE_STREAMS: Mutex<Option<HashMap<PipeKey, usize>>> = Mutex::new(None);
+
+struct PipeStreamGuard {
+    key: PipeKey,
+}
+
+impl PipeStreamGuard {
+    fn enter(provider: &str, session_id: &str) -> Self {
+        let key = (provider.to_string(), session_id.to_string());
+        let mut guard = ACTIVE_PIPE_STREAMS.lock().unwrap_or_else(PoisonError::into_inner);
+        *guard.get_or_insert_with(HashMap::new).entry(key.clone()).or_insert(0) += 1;
+        Self { key }
+    }
+}
+
+impl Drop for PipeStreamGuard {
+    fn drop(&mut self) {
+        let mut guard = ACTIVE_PIPE_STREAMS.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(map) = guard.as_mut() {
+            if let Some(count) = map.get_mut(&self.key) {
+                *count = count.saturating_sub(1);
+                if *count == 0 {
+                    map.remove(&self.key);
+                }
+            }
+        }
+    }
+}
+
+pub(super) fn has_active_pipe_stream(provider: &str, session_id: &str) -> bool {
+    let guard = ACTIVE_PIPE_STREAMS.lock().unwrap_or_else(PoisonError::into_inner);
+    guard
+        .as_ref()
+        .is_some_and(|map| map.get(&(provider.to_string(), session_id.to_string())).copied().unwrap_or(0) > 0)
+}
+
+#[cfg(test)]
+pub(super) fn enter_pipe_stream_for_test(provider: &str, session_id: &str) -> impl Drop {
+    PipeStreamGuard::enter(provider, session_id)
+}
+
 pub fn start_relay<R: Read + Send + 'static>(provider: &str, session_id: &str, reader: R) {
     let stream_id = format!(
         "{session_id}-{}",
@@ -346,6 +446,7 @@ pub fn start_relay<R: Read + Send + 'static>(provider: &str, session_id: &str, r
     let provider = provider.to_string();
     let session_id = session_id.to_string();
     let _ = thread::Builder::new().name("fuyu-claude-stream".to_string()).spawn(move || {
+        let _active = PipeStreamGuard::enter(&provider, &session_id);
         let key = (provider, session_id);
         run_relay(
             reader,

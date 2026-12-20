@@ -39,6 +39,7 @@ const BY_PERMISSION = new Map<string, readonly PluginAbility[]>([
   ["ocr:read", ["ocr"]],
   ["drag:files", ["dragFiles"]],
   ["biometrics:authenticate", ["biometrics"]],
+  ["agents:transcript", ["transcripts"]],
 ]);
 
 const READS: readonly PluginAbility[] = ["app", "windows", "screenCapture", "ocr", "pointerGlobal", "pointerRegion", "clipboard", "transcripts", "agents", "approvals", "systemState", "calendar", "todos", "media", "fileShelf"];

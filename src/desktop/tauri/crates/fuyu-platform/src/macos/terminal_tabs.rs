@@ -42,6 +42,21 @@ const GHOSTTY: &str = r#"tell application "Ghostty"
   end repeat
 end tell"#;
 
+const TERMINAL_SELECTED_TTY: &str = r#"tell application "Terminal"
+  if (count of windows) is 0 then return ""
+  return tty of selected tab of front window
+end tell"#;
+
+const ITERM_SELECTED_TTY: &str = r#"tell application "iTerm2"
+  if (count of windows) is 0 then return ""
+  return tty of current session of current window
+end tell"#;
+
+const GHOSTTY_SELECTED_TTY: &str = r#"tell application "Ghostty"
+  if (count of windows) is 0 then return ""
+  return tty of focused terminal of selected tab of front window
+end tell"#;
+
 pub fn is_tty_path(tty: &str) -> bool {
     tty.strip_prefix("/dev/tty").is_some_and(|rest| !rest.is_empty() && rest.chars().all(|c| c.is_ascii_alphanumeric()))
 }
@@ -55,8 +70,32 @@ pub fn script_for(app: &str) -> Option<&'static str> {
     }
 }
 
+pub fn selected_tty_script_for(app: &str) -> Option<&'static str> {
+    match app {
+        "terminal" => Some(TERMINAL_SELECTED_TTY),
+        "iterm" | "iterm2" => Some(ITERM_SELECTED_TTY),
+        "ghostty" => Some(GHOSTTY_SELECTED_TTY),
+        _ => None,
+    }
+}
+
 pub fn supports(app: &str) -> bool {
     script_for(app).is_some()
+}
+
+fn parse_tty_output(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    is_tty_path(trimmed).then(|| trimmed.to_string())
+}
+
+pub fn selected_tty(app: &str) -> Option<String> {
+    let script = selected_tty_script_for(app)?;
+    let output = Command::new("/usr/bin/osascript").arg("-e").arg(script).output().ok()?;
+    output
+        .status
+        .success()
+        .then(|| parse_tty_output(&String::from_utf8_lossy(&output.stdout)))
+        .flatten()
 }
 
 pub fn select(app: &str, tty: &str) -> bool {
@@ -75,7 +114,7 @@ pub fn select(app: &str, tty: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_tty_path, script_for, supports};
+    use super::{is_tty_path, parse_tty_output, script_for, selected_tty, selected_tty_script_for, supports};
 
     #[test]
     fn only_real_tty_paths_reach_the_script() {
@@ -93,5 +132,22 @@ mod tests {
         assert!(!supports("alacritty"));
         let ghostty = script_for("ghostty").unwrap();
         assert!(ghostty.contains("select tab t") && ghostty.contains("focus s"));
+    }
+
+    #[test]
+    fn selected_tty_scripts_and_output_validation_cover_each_terminal() {
+        assert!(selected_tty_script_for("terminal").unwrap().contains("tty of selected tab of front window"));
+        assert!(selected_tty_script_for("iterm").unwrap().contains("tty of current session of current window"));
+        assert!(selected_tty_script_for("iterm2").unwrap().contains("tty of current session of current window"));
+        assert!(selected_tty_script_for("ghostty").unwrap().contains("tty of focused terminal of selected tab of front window"));
+        assert_eq!(selected_tty_script_for("alacritty"), None);
+        assert_eq!(selected_tty_script_for(""), None);
+        assert_eq!(selected_tty("alacritty"), None);
+
+        assert_eq!(parse_tty_output(" /dev/ttys012\n").as_deref(), Some("/dev/ttys012"));
+        assert_eq!(parse_tty_output(""), None);
+        assert_eq!(parse_tty_output("/dev/tty"), None);
+        assert_eq!(parse_tty_output("/dev/ttys012; rm -rf /"), None);
+        assert_eq!(parse_tty_output("missing value"), None);
     }
 }

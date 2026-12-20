@@ -51,7 +51,18 @@ export function PluginMarketInstalled({ plugins, open, onToggle, categoryName, h
                   <span>{sub}</span>
                 </div>
                 <span className="market-card__action">
-                  <PluginMarketCardAction plugin={plugin} compact onInstall={handlers.onInstall} onManage={handlers.onManage} onGoUpdate={handlers.onGoUpdate} canOpenOnIsland={handlers.canOpenOnIsland} onOpenOnIsland={handlers.onOpenOnIsland} />
+                  <PluginMarketCardAction
+                    plugin={plugin}
+                    compact
+                    onInstall={handlers.onInstall}
+                    onManage={handlers.onManage}
+                    onGoUpdate={handlers.onGoUpdate}
+                    canOpenOnIsland={handlers.canOpenOnIsland}
+                    onOpenOnIsland={handlers.onOpenOnIsland}
+                    canAddToDesktop={handlers.canAddToDesktop}
+                    isOnDesktop={handlers.isOnDesktop}
+                    onAddToDesktop={handlers.onAddToDesktop}
+                  />
                 </span>
               </div>
             );

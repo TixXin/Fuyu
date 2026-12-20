@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { AGENTS as DESKTOP_AGENTS } from "../../../src/desktop/ui/features/agent-status/agents.ts";
 import { providerBrandKey, providerName } from "../../../src/mobile/src/ui/agents.ts";
+import { applySessionFilter, countSessionFilters, shouldShowSessionFilters } from "../../../src/mobile/src/ui/home/sessionFilters.ts";
 import { replyLine } from "../../../src/mobile/src/ui/home/sessionMeta.ts";
 import {
   cleanAssistantMessageText,
@@ -96,6 +98,23 @@ test("provider brand keys map aliases and every bundled brand PNG asset exists",
   assert.equal(providerBrandKey("unknown-agent"), null);
   assert.equal(providerName("agy"), "Antigravity");
   assert.equal(providerName("kimiCode"), "Kimi Code");
+  for (const [provider, info] of Object.entries(DESKTOP_AGENTS)) {
+    assert.equal(providerName(provider), info.label, `Q-45 mismatch for ${provider}`);
+  }
+  for (const [alias, expected] of [
+    ["claude", "Claude Code"],
+    ["claude-code", "Claude Code"],
+    ["kimi", "Kimi Code"],
+    ["kimi-code", "Kimi Code"],
+    ["glm", "GLM"],
+    ["openrouter", "OpenRouter"],
+    ["newapi", "New API"],
+    ["sub2api", "Sub2API"],
+    ["gemini", "Gemini CLI"],
+    ["deepseek", "DeepSeek"],
+  ]) {
+    assert.equal(providerName(alias), expected, `Q-45 alias ${alias}`);
+  }
 
   const expectedAssets = [
     "antigravity.png",
@@ -122,4 +141,27 @@ test("provider brand keys map aliases and every bundled brand PNG asset exists",
   for (const name of expectedAssets) {
     assert.ok(existsSync(path.resolve("src/mobile/assets/brands", name)), `missing brand asset ${name}`);
   }
+});
+
+test("session filters count and narrow sessions by waiting and running groups", () => {
+  const sessions = [
+    { sessionId: "s1", light: "working" },
+    { sessionId: "s2", light: "yourTurn" },
+    { sessionId: "s3", light: "done" },
+    { sessionId: "s4", light: "done" },
+  ];
+  const pending = new Map([["s4", 1]]);
+  const counts = countSessionFilters(sessions, pending);
+  assert.deepEqual(counts, { all: 4, needs: 2, running: 1 });
+  assert.equal(shouldShowSessionFilters(counts, "all"), true);
+  assert.equal(shouldShowSessionFilters({ all: 2, needs: 1, running: 0 }, "all"), false);
+  assert.equal(shouldShowSessionFilters({ all: 2, needs: 0, running: 0 }, "needs"), true);
+  assert.deepEqual(
+    applySessionFilter(sessions, pending, "needs").map((item) => item.sessionId),
+    ["s2", "s4"],
+  );
+  assert.deepEqual(
+    applySessionFilter(sessions, pending, "running").map((item) => item.sessionId),
+    ["s1"],
+  );
 });

@@ -1,20 +1,30 @@
 export type AgentFocus = { found: boolean, };
 
+export type AgentKeepAwakeScope = "mobileConnected" | "always";
+
 export type AgentRemoteHosts = { hosts: Array<RemoteHostStatus>, };
 
 export type AgentReportEntry = { id: string, name: string, phase: string, updatedAt: number, };
 
-export type AgentSessionEntry = { key: string, provider: string, sessionId: string, title: string | null, cwd: string | null, phase: string, light: string, updatedAt: number, remoteHost: string | null, listed: boolean, unseen: boolean, compacting?: boolean, lastReply?: string, turnStartedAt?: number, };
+export type AgentSessionEntry = { key: string, provider: string, sessionId: string, title: string | null, cwd: string | null, phase: string, light: string, updatedAt: number, remoteHost: string | null, listed: boolean, unseen: boolean, compacting?: boolean, lastReply?: string, turnStartedAt?: number, failureReason?: SessionFailureReason, model?: string, };
 
-export type AgentSessions = { sessions: Array<AgentSessionEntry>, others: Array<AgentReportEntry>, };
+export type AgentSessions = { sessions: Array<AgentSessionEntry>, others: Array<AgentReportEntry>, hiddenProviders?: Array<string>, };
 
 export type AgentStartedAlert = "everyTurn" | "newSession" | "off" | "hidden";
 
-export type AgentUsageReport = { updatedAt: number | null, fiveHour: AgentUsageWindow | null, sevenDay: AgentUsageWindow | null, models: Array<AgentUsageWindow>, plan: string | null, source: string, error: string | null, };
+export type AgentUsageBalance = { available?: boolean, wallets?: Array<AgentUsageWallet>, credits?: AgentUsageCredits, };
+
+export type AgentUsageCredits = { today: number, sevenDay: number, total: number, totalTokens: number, sessions: number, };
+
+export type AgentUsagePrefs = { warnPercent: number, show: string, hidden?: Array<string>, codexOfficialUsage?: boolean, };
+
+export type AgentUsageReport = { updatedAt: number | null, fiveHour: AgentUsageWindow | null, sevenDay: AgentUsageWindow | null, models: Array<AgentUsageWindow>, plan: string | null, source: string, error: string | null, balance?: AgentUsageBalance, };
+
+export type AgentUsageWallet = { currency: string, total: string, toppedUp?: string, granted?: string, };
 
 export type AgentUsageWindow = { name: string, used: number, resetsAt: number | null, };
 
-export type AgentUsages = { claude: AgentUsageReport | null, codex: AgentUsageReport | null, };
+export type AgentUsages = { claude: AgentUsageReport | null, codex: AgentUsageReport | null, extra?: { [key in string]: AgentUsageReport }, prefs?: AgentUsagePrefs, };
 
 export type AgentWatch = { watching: boolean, };
 
@@ -30,7 +40,7 @@ export type AudioOutputDevice = { id: string, name: string, kind: AudioOutputKin
 
 export type AudioOutputKind = "bluetooth" | "headphones" | "headset" | "speaker" | "monitor" | "usb" | "other";
 
-export type BackgroundSettings = { agentAlertCompleted: boolean, agentAlertFailed: boolean, agentAlertApproval: boolean, agentAlertQuestion: boolean, agentAlertStarted: AgentStartedAlert, agentAlertSeconds: number, agentRemindSeconds: number, agentSessionHours: number, agentQuotaAlertPercent: number, agentCostBudgetDaily: number, agentCostBudgetWeekly: number, agentHiddenProviders: Array<string>, agentHooksAutoInstall: boolean, agentHooksAutoUpdate: boolean, agentKeepAwake: boolean, agentKeepAwakeDisplay: boolean, calendarRemindMinutes: number, calendarShowTitle: boolean, carryOverIncompleteTodos: boolean, messageNotice: MessageNoticeStyle, gameDoNotDisturb: boolean, gameModeApps: Array<GameModeApp>, peripheralLowBatteryAlert: boolean, peripheralLowBatteryThreshold: number, musicEnabled: boolean, lyricsTaskbar: boolean, islandExpandShortcut: string, islandLayerShortcut: string, islandLayerShortcutChosen: boolean, };
+export type BackgroundSettings = { agentAlertCompleted: boolean, agentAlertFailed: boolean, agentAlertApproval: boolean, agentAlertQuestion: boolean, agentAlertStarted: AgentStartedAlert, agentAlertSeconds: number, agentRemindSeconds: number, agentSessionHours: number, agentQuotaAlertPercent: number, agentCostBudgetDaily: number, agentCostBudgetWeekly: number, agentHiddenProviders: Array<string>, agentHooksAutoInstall: boolean, agentHooksAutoUpdate: boolean, agentKeepAwake: boolean, agentKeepAwakeScope: AgentKeepAwakeScope, agentKeepAwakeOnBattery: boolean, agentKeepAwakeDisplay: boolean, calendarRemindMinutes: number, calendarShowTitle: boolean, carryOverIncompleteTodos: boolean, messageNotice: MessageNoticeStyle, gameDoNotDisturb: boolean, gameModeApps: Array<GameModeApp>, peripheralLowBatteryAlert: boolean, peripheralLowBatteryThreshold: number, musicEnabled: boolean, lyricsTaskbar: boolean, islandExpandShortcut: string, islandLayerShortcut: string, islandLayerShortcutChosen: boolean, };
 
 export type Battery = { level: number | null, pluggedIn: boolean, charging: boolean, remainingMinutes: number | null, timeToFullMinutes: number | null, currentMwh: number | null, fullChargeMwh: number | null, designMwh: number | null, healthPercent: number | null, rateMw: number | null, };
 
@@ -60,11 +70,17 @@ export type CaptureTarget = { id: number, x: number, y: number, width: number, h
 
 export type CaptureTargets = { targets: Array<CaptureTarget>, };
 
+export type ClipboardCopiedImage = { ok: boolean, id?: string, width: number, height: number, };
+
 export type ClipboardDone = { ok: boolean, };
+
+export type ClipboardFavoriteResult = { ok: boolean, id: string, favorite: boolean, };
 
 export type ClipboardImage = { id: string, size: "thumb" | "original", mime: "image/png" | "image/jpeg", width: number, height: number, bytes: number, data: string, };
 
 export type ClipboardImageInfo = { width: number, height: number, bytes: number, };
+
+export type ClipboardRemoved = { ok: boolean, id: string, };
 
 export type ClipboardText = { id: string, text: string, truncated: boolean, copiedAt: number, favorite: boolean, masked: boolean, kind: "text" | "image" | "files" | "html", image?: ClipboardImageInfo, files?: Array<string>, html?: string, note?: string, sourceApp?: string, pinned?: boolean, };
 
@@ -90,7 +106,7 @@ export type ContextSnapshot = { app: ContextApp | null, idle: ContextIdle, locke
 
 export type ControlInterruptResult = { stopped: boolean, mode?: string, errorCode?: string, message?: string, };
 
-export type ControlProbe = { provider: string, sessionId: string, controlTier: string, canReadHistory: boolean, canApprove: boolean, canSendPrompt: boolean, canSwitchEffort: boolean, effortOptions?: Array<string>, permissionModes?: Array<string>, canInterrupt: boolean, needsUnlock: boolean, channel?: string, cwd?: string, title?: string, hostApp?: string, running: boolean, };
+export type ControlProbe = { provider: string, sessionId: string, controlTier: string, canReadHistory: boolean, canApprove: boolean, canSendPrompt: boolean, canSwitchEffort: boolean, effortOptions?: Array<string>, permissionModes?: Array<string>, canInterrupt: boolean, needsUnlock: boolean, channel?: string, cwd?: string, title?: string, hostApp?: string, running: boolean, desktopApp?: string, screenLocked: boolean, reasonCode?: string, };
 
 export type ControlSendResult = { accepted: boolean, tierUsed: string | null, mode?: string, errorCode?: string, message?: string, };
 
@@ -126,9 +142,13 @@ export type HostApprovalGrantClear = { cleared: boolean, };
 
 export type HostApprovalGrantStatus = { grant: string, };
 
-export type HostApprovalItem = { id: number, kind: string, agent: string, sessionId: string, cwd: string | null, toolName: string, toolInput: unknown, receivedAt: number, remoteHost?: string, canDecide: boolean, sessionAllow?: SessionAllow, };
+export type HostApprovalItem = { id: number, kind: string, agent: string, sessionId: string, cwd: string | null, toolName: string, toolInput: unknown, receivedAt: number, remoteHost?: string, canDecide: boolean, sessionAllow?: SessionAllow, questions?: Array<HostApprovalQuestion>, };
 
 export type HostApprovalList = { approvals: Array<HostApprovalItem>, at: number, };
+
+export type HostApprovalQuestion = { question: string, header?: string, multiSelect: boolean, allowCustom: boolean, options: Array<HostApprovalQuestionOption>, };
+
+export type HostApprovalQuestionOption = { label: string, description?: string, };
 
 export type HostApprovalSubmitted = { id: number, };
 
@@ -220,7 +240,7 @@ export type HostSoundPlayed = { played: boolean, reason: string | null, };
 
 export type HostSystemGrantClear = { cleared: boolean, };
 
-export type HostSystemGrantStatus = { audio: boolean, display: boolean, power: boolean, apps: boolean, computer: boolean, radio: boolean, input: boolean, };
+export type HostSystemGrantStatus = { audio: boolean, display: boolean, power: boolean, apps: boolean, computer: boolean, radio: boolean, input: boolean, transcript: boolean, };
 
 export type HostSystemSnapshot = { levels: SystemLevels, audioOutputs: Array<AudioOutputDevice>, stats: SystemStats, keepAwake: PluginKeepAwakeSnapshot, at: number, };
 
@@ -328,6 +348,8 @@ export type SessionAllowKind = "commandPrefix" | "commandExact" | "path" | "tool
 
 export type SessionAllowSummary = { "zh-CN": string, en: string, };
 
+export type SessionFailureReason = "quota" | "rateLimit" | "network" | "stopped" | "other";
+
 export type ShellIntegrationStatus = { supported: boolean, active: boolean, extensions: Array<string>, };
 
 export type SignInProvider = { authorizeUrl: string, exchangeUrl: string, clientId: string, scopes: Array<string>, extraParams: { [key in string]: string }, };
@@ -363,14 +385,17 @@ export type TranslatorEngines = { engines: Array<EngineSecret>, };
 export type RustMethods = {
   "agents.control.interrupt": { params: { provider: string; sessionId: string }; result: ControlInterruptResult };
   "agents.control.probe": { params: { provider: string; sessionId: string }; result: ControlProbe };
+  "agents.control.sendAntigravity": { params: { provider: string; sessionId: string; text: string }; result: ControlSendResult };
+  "agents.control.sendDesktop": { params: { provider: string; sessionId: string; text: string; steer?: boolean | null }; result: ControlSendResult };
   "agents.control.sendL1": { params: { provider: string; sessionId: string; text: string; effort?: string | null; model?: string | null; permissionMode?: string | null }; result: ControlSendResult };
+  "agents.control.sendTerminal": { params: { provider: string; sessionId: string; text: string; steer?: boolean | null }; result: ControlSendResult };
   "agents.focus": { params: { provider: string; sessionId?: string | null; cwd?: string | null; title?: string | null }; result: AgentFocus };
   "agents.remoteHosts": { params: Record<string, never> | null; result: AgentRemoteHosts };
   "agents.sessions": { params: Record<string, never> | null; result: AgentSessions };
   "agents.transcript.tail": { params: { provider: string; sessionId: string; limit?: number | null; cursor?: string | null; before?: string | null }; result: TranscriptTail };
   "agents.transcript.toolOutput": { params: { provider: string; sessionId: string; callId: string; maxBytes?: number | null }; result: ToolOutput };
   "agents.transcript.watch": { params: { subscriptions: Array<TranscriptWatchEntry> }; result: TranscriptWatch };
-  "agents.usage": { params: Record<string, never> | null; result: AgentUsages };
+  "agents.usage": { params: { refresh?: boolean | null }; result: AgentUsages };
   "agents.watch": { params: { watching: boolean; seq?: number | null }; result: AgentWatch };
   "app.echo": { params: { value: JsonValue }; result: AppEcho };
   "app.platformSupport": { params: Record<string, never> | null; result: PlatformSupport };
@@ -378,7 +403,7 @@ export type RustMethods = {
   "appearance.current": { params: Record<string, never> | null; result: HostAppearance };
   "approvals.attend": { params: { plugins: Array<string>; seq: number }; result: HostApprovalAttendance };
   "approvals.clearGrant": { params: { pluginId: string }; result: HostApprovalGrantClear };
-  "approvals.decide": { params: { pluginId: string; displayName: string; id: number; decision: string; message?: string | null; sessionAllowId?: string | null }; result: HostApprovalDecideResult };
+  "approvals.decide": { params: { pluginId: string; displayName: string; id: number; decision: string; message?: string | null; sessionAllowId?: string | null; answers?: { [key in string]: string } | null }; result: HostApprovalDecideResult };
   "approvals.grantStatus": { params: { pluginId: string }; result: HostApprovalGrantStatus };
   "approvals.list": { params: Record<string, never> | null; result: HostApprovalList };
   "approvals.submit": { params: { pluginId: string; displayName: string; agent: string; sessionId: string; cwd?: string | null; toolName: string; toolInput: JsonValue }; result: HostApprovalSubmitted };
@@ -390,10 +415,13 @@ export type RustMethods = {
   "capture.displays": { params: { pluginId: string; restricted?: boolean | null }; result: CaptureDisplays };
   "capture.permissions": { params: { pluginId: string; restricted?: boolean | null }; result: CapturePermissions };
   "capture.targets": { params: { pluginId: string; restricted?: boolean | null }; result: CaptureTargets };
+  "clipboard.copyImage": { params: { data: string; mime: string; width?: number | null; height?: number | null }; result: ClipboardCopiedImage };
   "clipboard.copyText": { params: { text: string }; result: ClipboardDone };
   "clipboard.history": { params: { limit?: number | null; images?: boolean | null; includeRich?: boolean | null }; result: ClipboardTexts };
   "clipboard.image": { params: { id: string; size?: string | null; maxBytes?: number | null }; result: ClipboardImage };
   "clipboard.pasteText": { params: { text: string; enter?: boolean | null }; result: ClipboardDone };
+  "clipboard.remove": { params: { id: string }; result: ClipboardRemoved };
+  "clipboard.setFavorite": { params: { id: string; favorite: boolean }; result: ClipboardFavoriteResult };
   "clipboard.watch": { params: { enabled: boolean }; result: ClipboardWatchResult };
   "computerControl.act": { params: { pluginId: string; restricted?: boolean | null; generationId: string; windowId: number; reference: string; action: string; value?: string | null }; result: HostComputerActResult };
   "computerControl.captureWindow": { params: { windowId: number; maxWidth?: number | null; quality?: number | null }; result: HostComputerCapture };
@@ -518,4 +546,4 @@ export type RustMethods = {
   "windowsManage.snap": { params: { pluginId: string; restricted?: boolean | null; id: string; layout: string; display?: string | null }; result: ManagedWindow };
 };
 
-export declare const RUST_METHODS: readonly ["agents.control.interrupt", "agents.control.probe", "agents.control.sendL1", "agents.focus", "agents.remoteHosts", "agents.sessions", "agents.transcript.tail", "agents.transcript.toolOutput", "agents.transcript.watch", "agents.usage", "agents.watch", "app.echo", "app.platformSupport", "app.version", "appearance.current", "approvals.attend", "approvals.clearGrant", "approvals.decide", "approvals.grantStatus", "approvals.list", "approvals.submit", "approvals.watch", "builtins.follow", "calendar.events", "calendar.sources", "capture.capture", "capture.displays", "capture.permissions", "capture.targets", "clipboard.copyText", "clipboard.history", "clipboard.image", "clipboard.pasteText", "clipboard.watch", "computerControl.act", "computerControl.captureWindow", "computerControl.listWindows", "computerControl.snapshot", "computerControl.stop", "drag.permissions", "drag.start", "fileShelf.add", "fileShelf.drag", "fileShelf.list", "inputControl.keyTap", "inputControl.typeText", "island.pluginRequest", "lyrics.lookup", "mcpClient.connect", "mcpClient.record", "mcpClient.servers", "media.next", "media.nowPlaying", "media.playPause", "media.previous", "media.seek", "media.sessions", "messages.notify", "mobileSurface.audit", "mobileSurface.authorize", "mobileSurface.grants", "mobileSurface.record", "mobileSurface.revoke", "notifications.clearPlugin", "notifications.close", "notifications.permissions", "notifications.show", "ocr.readQr", "ocr.recognize", "pluginKernel.accountRequest", "pluginKernel.accountSignIn", "pluginKernel.accountSignOut", "pluginKernel.accountStatus", "pluginKernel.activityClear", "pluginKernel.activityList", "pluginKernel.activityPut", "pluginKernel.activityRemove", "pluginKernel.biometricsAuthenticate", "pluginKernel.biometricsAvailable", "pluginKernel.biometricsPermissions", "pluginKernel.secretClear", "pluginKernel.secretGet", "pluginKernel.secretList", "pluginKernel.secretRemove", "pluginKernel.secretSet", "pluginKernel.syncHotkeys", "pluginKernel.trayCardClear", "pluginKernel.trayCardSet", "pluginKernel.windowControl", "pluginKernel.windowList", "pluginKernel.windowOpen", "pluginLink.clearApproval", "pointerMonitor.clearGrant", "pointerMonitor.grantStatus", "pointerMonitor.releasePlugin", "pointerMonitor.setRegions", "pointerMonitor.subscribe", "pointerMonitor.unsubscribe", "reminders.push", "selection.clearGrant", "selection.get", "selection.grantStatus", "settings.background", "settings.openPlugin", "settings.readKey", "settings.writeKey", "shellIntegration.sync", "sounds.packs", "sounds.play", "systemContext.snapshot", "systemContext.watch", "systemControl.audioOutputs", "systemControl.clearGrant", "systemControl.displays", "systemControl.grantStatus", "systemControl.keepAwakeStatus", "systemControl.launchApp", "systemControl.levels", "systemControl.power", "systemControl.radios", "systemControl.releasePlugin", "systemControl.setAudioOutput", "systemControl.setBrightness", "systemControl.setKeepAwake", "systemControl.setMuted", "systemControl.setRadio", "systemControl.setVolume", "systemControl.snapshot", "systemControl.stats", "systemControl.topMemoryApps", "systemControl.trimMemoryApps", "systemControl.watch", "timers.ringing", "todos.add", "todos.creditFocus", "todos.days", "todos.list", "todos.note", "todos.remove", "todos.setHolidayMarks", "todos.setNote", "todos.update", "translator.ask", "translator.askStatus", "translator.defaultEngine", "translator.engines", "translator.rewrite", "translator.translate", "windowsManage.focus", "windowsManage.list", "windowsManage.minimize", "windowsManage.move", "windowsManage.permissions", "windowsManage.resize", "windowsManage.snap"];
+export declare const RUST_METHODS: readonly ["agents.control.interrupt", "agents.control.probe", "agents.control.sendAntigravity", "agents.control.sendDesktop", "agents.control.sendL1", "agents.control.sendTerminal", "agents.focus", "agents.remoteHosts", "agents.sessions", "agents.transcript.tail", "agents.transcript.toolOutput", "agents.transcript.watch", "agents.usage", "agents.watch", "app.echo", "app.platformSupport", "app.version", "appearance.current", "approvals.attend", "approvals.clearGrant", "approvals.decide", "approvals.grantStatus", "approvals.list", "approvals.submit", "approvals.watch", "builtins.follow", "calendar.events", "calendar.sources", "capture.capture", "capture.displays", "capture.permissions", "capture.targets", "clipboard.copyImage", "clipboard.copyText", "clipboard.history", "clipboard.image", "clipboard.pasteText", "clipboard.remove", "clipboard.setFavorite", "clipboard.watch", "computerControl.act", "computerControl.captureWindow", "computerControl.listWindows", "computerControl.snapshot", "computerControl.stop", "drag.permissions", "drag.start", "fileShelf.add", "fileShelf.drag", "fileShelf.list", "inputControl.keyTap", "inputControl.typeText", "island.pluginRequest", "lyrics.lookup", "mcpClient.connect", "mcpClient.record", "mcpClient.servers", "media.next", "media.nowPlaying", "media.playPause", "media.previous", "media.seek", "media.sessions", "messages.notify", "mobileSurface.audit", "mobileSurface.authorize", "mobileSurface.grants", "mobileSurface.record", "mobileSurface.revoke", "notifications.clearPlugin", "notifications.close", "notifications.permissions", "notifications.show", "ocr.readQr", "ocr.recognize", "pluginKernel.accountRequest", "pluginKernel.accountSignIn", "pluginKernel.accountSignOut", "pluginKernel.accountStatus", "pluginKernel.activityClear", "pluginKernel.activityList", "pluginKernel.activityPut", "pluginKernel.activityRemove", "pluginKernel.biometricsAuthenticate", "pluginKernel.biometricsAvailable", "pluginKernel.biometricsPermissions", "pluginKernel.secretClear", "pluginKernel.secretGet", "pluginKernel.secretList", "pluginKernel.secretRemove", "pluginKernel.secretSet", "pluginKernel.syncHotkeys", "pluginKernel.trayCardClear", "pluginKernel.trayCardSet", "pluginKernel.windowControl", "pluginKernel.windowList", "pluginKernel.windowOpen", "pluginLink.clearApproval", "pointerMonitor.clearGrant", "pointerMonitor.grantStatus", "pointerMonitor.releasePlugin", "pointerMonitor.setRegions", "pointerMonitor.subscribe", "pointerMonitor.unsubscribe", "reminders.push", "selection.clearGrant", "selection.get", "selection.grantStatus", "settings.background", "settings.openPlugin", "settings.readKey", "settings.writeKey", "shellIntegration.sync", "sounds.packs", "sounds.play", "systemContext.snapshot", "systemContext.watch", "systemControl.audioOutputs", "systemControl.clearGrant", "systemControl.displays", "systemControl.grantStatus", "systemControl.keepAwakeStatus", "systemControl.launchApp", "systemControl.levels", "systemControl.power", "systemControl.radios", "systemControl.releasePlugin", "systemControl.setAudioOutput", "systemControl.setBrightness", "systemControl.setKeepAwake", "systemControl.setMuted", "systemControl.setRadio", "systemControl.setVolume", "systemControl.snapshot", "systemControl.stats", "systemControl.topMemoryApps", "systemControl.trimMemoryApps", "systemControl.watch", "timers.ringing", "todos.add", "todos.creditFocus", "todos.days", "todos.list", "todos.note", "todos.remove", "todos.setHolidayMarks", "todos.setNote", "todos.update", "translator.ask", "translator.askStatus", "translator.defaultEngine", "translator.engines", "translator.rewrite", "translator.translate", "windowsManage.focus", "windowsManage.list", "windowsManage.minimize", "windowsManage.move", "windowsManage.permissions", "windowsManage.resize", "windowsManage.snap"];

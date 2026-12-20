@@ -31,6 +31,7 @@ const MONITORS_CHANGED_EVENT: &str = "desktop-widgets-monitors-changed";
 const SETTINGS_WINDOW_LABEL: &str = "settings";
 const ACTIVE_POLL_MS: u64 = 24;
 const IDLE_POLL_MS: u64 = 52;
+const RESTING_POLL_MS: u64 = 120;
 const OCCLUSION_CHECK_MS: u64 = 2_000;
 #[cfg(windows)]
 const SUSPEND_AFTER_MS: u64 = 30_000;
@@ -574,6 +575,7 @@ fn start_worker(app: &AppHandle) {
         let started = Instant::now();
         let mut last_occlusion_ms: u64 = 0;
         let own_pid = std::process::id();
+        let mut rest = crate::cursor_rest::CursorRest::default();
         loop {
             if WORKER_STOP.load(Ordering::SeqCst) {
                 break;
@@ -587,6 +589,7 @@ fn start_worker(app: &AppHandle) {
             }
             let now_ms = started.elapsed().as_millis() as u64;
             let cursor = screen::cursor_position();
+            let resting = rest.observe(cursor);
             let mut any_active = false;
 
             for slot in &slots {
@@ -677,7 +680,11 @@ fn start_worker(app: &AppHandle) {
                 }
             }
 
-            thread::sleep(Duration::from_millis(if any_active { ACTIVE_POLL_MS } else { IDLE_POLL_MS }));
+            thread::sleep(Duration::from_millis(match (any_active, resting) {
+                (true, _) => ACTIVE_POLL_MS,
+                (false, true) => RESTING_POLL_MS,
+                (false, false) => IDLE_POLL_MS,
+            }));
         }
         WORKER_RUNNING.store(false, Ordering::SeqCst);
     });

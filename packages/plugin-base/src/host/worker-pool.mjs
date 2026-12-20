@@ -44,11 +44,12 @@ export class WorkerPoolHub {
       activeIds: () => [], entryOfId: () => null, gate: null, moves: null, serviceHub: null, netGateway: null, lifecycle: null,
       departures: new Departures((id) => void (this.stopped || this.moves?.arrived(id))), left: [],
       logs: null, onClientMessage: null, extensions: null, rpc: null, powerPolicy: null,
-      offServicesWatch: null, syncing: null, syncQueued: false, stopped: false,
+      offServicesWatch: null, syncing: null, syncQueued: false, stopped: false, watchdog: null,
     });
-    this.watchdog = setInterval(() => this.checkHeartbeats(), this.heartbeatMs);
-    this.watchdog.unref?.();
   }
+
+  armWatchdog() { if (!this.stopped) this.watchdog ??= setInterval(() => this.checkHeartbeats(), this.heartbeatMs).unref(); }
+  disarmWatchdog() { clearInterval(this.watchdog); this.watchdog = null; }
 
   attach(deps) {
     this.offServicesWatch?.();
@@ -217,7 +218,7 @@ export class WorkerPoolHub {
     }
     slot.stall = new WorkerStall({ heartbeatMs: this.heartbeatMs, hangTimeoutMs: this.hangTimeoutMs });
     slot.stall.reset(performance.now(), Atomics.load(slot.sharedView, 0));
-    this.slots.set(id, slot);
+    this.slots.set(id, slot); this.armWatchdog();
     if (this.powerPolicy) void slot.call("power", this.powerPolicy).catch(() => null);
     return slot;
   }
@@ -363,7 +364,7 @@ export class WorkerPoolHub {
     const slot = this.slots.get(slotId);
     if (!slot || slot.terminated) return;
     slot.terminated = true;
-    this.slots.delete(slotId);
+    this.slots.delete(slotId); if (this.slots.size === 0) this.disarmWatchdog();
     const left = [...slot.assigned].map((plugin) => this.departures.begin(plugin));
     for (const plugin of slot.assigned) {
       if (this.pluginToSlot.get(plugin) === slotId) this.pluginToSlot.delete(plugin);
@@ -393,7 +394,7 @@ export class WorkerPoolHub {
     this.stopped = true;
     this.offServicesWatch?.();
     this.offServicesWatch = null;
-    clearInterval(this.watchdog);
+    this.disarmWatchdog();
     await Promise.all([...this.slots.keys()].map((id) => this.terminateSlot(id)));
   }
 }

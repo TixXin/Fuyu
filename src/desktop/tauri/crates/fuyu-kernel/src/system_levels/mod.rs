@@ -22,6 +22,8 @@ pub const AUDIO_OUTPUTS_CHANGED_EVENT: &str = "audio-outputs-changed";
 
 const VOLUME_POLL: Duration = Duration::from_millis(100);
 const BRIGHTNESS_POLL: Duration = Duration::from_millis(400);
+const BRIGHTNESS_RESTING_POLL: Duration = Duration::from_secs(1);
+const BRIGHTNESS_RESTING_AFTER: Duration = Duration::from_secs(20);
 const ENDPOINT_CHECK: Duration = Duration::from_secs(1);
 const DEVICE_REFRESH: Duration = Duration::from_secs(5);
 const BRIGHTNESS_RETRY: Duration = Duration::from_secs(60);
@@ -56,6 +58,16 @@ pub trait LevelSink: Send + Sync + 'static {
     fn stopped(&self);
 }
 
+fn brightness_wait(has_brightness: bool, unchanged_for: Duration) -> Duration {
+    if !has_brightness {
+        BRIGHTNESS_RETRY
+    } else if unchanged_for >= BRIGHTNESS_RESTING_AFTER {
+        BRIGHTNESS_RESTING_POLL
+    } else {
+        BRIGHTNESS_POLL
+    }
+}
+
 pub fn watch(sink: &Arc<dyn LevelSink>, wait_for: impl Fn(Duration) -> bool) {
     let Some(mut thread) = start_thread() else {
         return;
@@ -69,6 +81,7 @@ pub fn watch(sink: &Arc<dyn LevelSink>, wait_for: impl Fn(Duration) -> bool) {
     let brightness = open_brightness();
     let mut brightness_read = Instant::now() - BRIGHTNESS_POLL;
     let mut has_brightness = true;
+    let mut brightness_changed_at = Instant::now();
     loop {
         if should_reopen_volume(
             &mut thread,
@@ -118,12 +131,13 @@ pub fn watch(sink: &Arc<dyn LevelSink>, wait_for: impl Fn(Duration) -> bool) {
                 }
             }
         }
-        let wait = if has_brightness { BRIGHTNESS_POLL } else { BRIGHTNESS_RETRY };
+        let wait = brightness_wait(has_brightness, brightness_changed_at.elapsed());
         if brightness_read.elapsed() >= wait {
             brightness_read = Instant::now();
             let percent = brightness.as_ref().and_then(brightness_percent);
             has_brightness = percent.is_some();
             if let Some(percent) = percent.filter(|&percent| brightness_tracker.changed(percent)) {
+                brightness_changed_at = Instant::now();
                 emit(LevelChange::Brightness { level: percent as f32 / 100.0 });
             }
         }
@@ -176,6 +190,13 @@ mod tests {
         assert!(tracker.changed((42, true)));
         tracker.reset();
         assert!(!tracker.changed((10, false)));
+    }
+
+    #[test]
+    fn brightness_polling_slows_down_while_nothing_changes() {
+        assert_eq!(brightness_wait(true, Duration::from_secs(1)), BRIGHTNESS_POLL);
+        assert_eq!(brightness_wait(true, BRIGHTNESS_RESTING_AFTER), BRIGHTNESS_RESTING_POLL);
+        assert_eq!(brightness_wait(false, Duration::ZERO), BRIGHTNESS_RETRY);
     }
 
     #[test]

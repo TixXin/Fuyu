@@ -1,11 +1,23 @@
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, LayoutGrid } from "lucide-react";
 import { requestIslandPluginPage } from "../../features/plugin-kernel/api";
+import { useDesktopWidgetsBridge } from "../../features/plugin-kernel/desktopWidgetsBridge";
 import { useTranslation } from "../../i18n";
 import { usePluginNoticeMutes } from "../../lib/plugin-notice-mutes/usePluginNoticeMutes";
 import type { InstalledEntry } from "./pluginEntries";
+import { isDesktopWidgetPlugin } from "./pluginMarketModel";
 
 export function canOpenOnIsland(entry: InstalledEntry, stale: boolean): boolean {
   return entry.places.includes("page") && entry.enabled && !stale;
+}
+
+export function desktopWidgetIdFor(pluginId: string): string {
+  return pluginId === "@fuyu/weather" ? "weather" : pluginId;
+}
+
+export function hasDesktopWidgetSlot(entry: InstalledEntry): boolean {
+  const slots = entry.reach?.slots ?? [];
+  if (slots.includes("desktop.widget/v1") || slots.includes("island.widget/v1")) return true;
+  return Boolean(entry.market && isDesktopWidgetPlugin(entry.market));
 }
 
 export function openOnIsland(entry: InstalledEntry) {
@@ -49,18 +61,44 @@ export function PluginPlaceTags({ entry, stale, onOpenSettings }: { entry: Insta
 
 export function PluginWhereLine({ entry, stale, onOpenSettings }: { entry: InstalledEntry; stale: boolean; onOpenSettings: () => void }) {
   const text = useTranslation().settings.pluginHost.page;
-  if (entry.places.length === 0) return null;
+  const desktopWidgets = useDesktopWidgetsBridge();
+  const widgetId = desktopWidgetIdFor(entry.id);
+  const canPinDesktop = desktopWidgets.available
+    && entry.enabled
+    && !stale
+    && entry.revocation?.level !== "disable"
+    && hasDesktopWidgetSlot(entry);
+  const pinnedOnDesktop = desktopWidgets.enabled && desktopWidgets.widgetIds.includes(widgetId);
+  if (entry.places.length === 0 && !canPinDesktop) return null;
   return (
     <div className="plugin-where" data-where={entry.id}>
-      <span className="plugin-where__label">{text.detail.where}</span>
-      <PluginPlaceTags entry={entry} stale={stale} onOpenSettings={onOpenSettings} />
-      <span className="plugin-dialog__grow" />
-      {canOpenOnIsland(entry, stale) ? (
-        <button className="plugin-btn plugin-btn--sm" type="button" data-action="open-on-island" onClick={() => openOnIsland(entry)}>
-          <ArrowUpRight size={13} strokeWidth={2.2} aria-hidden="true" />
-          {text.detail.openOnIsland}
-        </button>
+      {entry.places.length > 0 ? (
+        <>
+          <span className="plugin-where__label">{text.detail.where}</span>
+          <PluginPlaceTags entry={entry} stale={stale} onOpenSettings={onOpenSettings} />
+        </>
       ) : null}
+      <span className="plugin-dialog__grow" />
+      <span className="plugin-where__actions">
+        {canPinDesktop ? (
+          <button
+            className="plugin-btn plugin-btn--sm"
+            type="button"
+            data-action="add-to-desktop"
+            title={text.detail.addToDesktopTitle(entry.title)}
+            onClick={() => desktopWidgets.pinWidget(widgetId, entry.id)}
+          >
+            <LayoutGrid size={13} strokeWidth={2.2} aria-hidden="true" />
+            {pinnedOnDesktop ? text.detail.addedToDesktop : text.detail.addToDesktop}
+          </button>
+        ) : null}
+        {canOpenOnIsland(entry, stale) ? (
+          <button className="plugin-btn plugin-btn--sm" type="button" data-action="open-on-island" onClick={() => openOnIsland(entry)}>
+            <ArrowUpRight size={13} strokeWidth={2.2} aria-hidden="true" />
+            {text.detail.openOnIsland}
+          </button>
+        ) : null}
+      </span>
     </div>
   );
 }

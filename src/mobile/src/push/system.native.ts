@@ -2,6 +2,7 @@ import { getLocales } from "expo-localization";
 import { Linking, Platform } from "react-native";
 import { language } from "../i18n/language.ts";
 import { resolveLang } from "../i18n/format.ts";
+import { decideForegroundPresentation, getActiveViewing } from "./foregroundPolicy.ts";
 import type { Permission, PushSystem } from "./systemTypes.ts";
 
 type Notifications = typeof import("expo-notifications");
@@ -24,7 +25,8 @@ function permissionOf(state: { granted?: boolean; canAskAgain?: boolean } | null
 export function installForegroundHandler(): void {
   try {
     load()?.setNotificationHandler({
-      handleNotification: async () => ({ shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false }),
+      handleNotification: async (notification) =>
+        decideForegroundPresentation(notification?.request?.content?.data, getActiveViewing()),
     });
   } catch {
     return;

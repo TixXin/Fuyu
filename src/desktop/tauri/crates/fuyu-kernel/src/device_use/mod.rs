@@ -2,10 +2,12 @@ use serde::Serialize;
 
 #[cfg(debug_assertions)]
 pub mod dev_override;
+pub mod watch;
 
 #[cfg(debug_assertions)]
 pub fn set_dev_override(value: Option<(Vec<String>, Vec<String>)>) {
     dev_override::set(value);
+    watch::wake_global();
 }
 
 #[cfg(debug_assertions)]
@@ -69,14 +71,16 @@ pub fn register(
     table: &mut crate::commands::CommandTable,
     read_device_use: impl Fn() -> DeviceUse + Send + Sync + 'static,
 ) -> Result<(), String> {
-    table.register_typed("get_device_use", move |_: serde_json::Value, _| {
-        #[cfg(debug_assertions)]
-        if let Some((camera, microphone)) = get_dev_override() {
-            return Ok(DeviceUse { camera, microphone });
-        }
-        Ok(read_device_use())
-    })?;
+    table.register_typed("get_device_use", move |_: serde_json::Value, _| Ok(current(&read_device_use)))?;
     Ok(())
+}
+
+pub fn current(read_device_use: &dyn Fn() -> DeviceUse) -> DeviceUse {
+    #[cfg(debug_assertions)]
+    if let Some((camera, microphone)) = get_dev_override() {
+        return DeviceUse { camera, microphone };
+    }
+    read_device_use()
 }
 
 #[cfg(test)]

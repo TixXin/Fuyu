@@ -1,8 +1,9 @@
 import type { Lang } from "../../i18n/format.ts";
 import type { TextKey } from "../../i18n/zh.ts";
+import { readQuestions, validateSubmittedAnswers, type QuestionAnswers } from "./questionModel.ts";
 import { visible } from "./visibleText.ts";
 
-export type ApprovalDecisionChoice = "allow" | "deny" | "allowSession";
+export type ApprovalDecisionChoice = "allow" | "deny" | "allowSession" | "answer";
 
 export type SessionAllowKind = "commandPrefix" | "commandExact" | "path" | "tool" | "acceptEdits";
 
@@ -16,10 +17,20 @@ export type SessionAllow = {
 export type DecideOptions = {
   message?: string;
   sessionAllowId?: string;
+  answers?: QuestionAnswers;
 };
 
 export type DecideRequestBuild =
-  | { ok: true; payload: { id: number; decision: ApprovalDecisionChoice; message?: string; sessionAllowId?: string } }
+  | {
+      ok: true;
+      payload: {
+        id: number;
+        decision: ApprovalDecisionChoice;
+        message?: string;
+        sessionAllowId?: string;
+        answers?: QuestionAnswers;
+      };
+    }
   | { ok: false; errorKey: TextKey };
 
 const ALLOWED_KINDS = new Set<SessionAllowKind>(["commandPrefix", "commandExact", "path", "tool", "acceptEdits"]);
@@ -78,18 +89,32 @@ export function buildSessionAllowConfirm(
 }
 
 export function buildDecideRequest(
-  item: { id: number; sessionAllow?: unknown } | null | undefined,
+  item: { id: number; sessionAllow?: unknown; questions?: unknown } | null | undefined,
   decision: ApprovalDecisionChoice,
   options?: DecideOptions,
 ): DecideRequestBuild {
   if (!item || !Number.isInteger(item.id) || item.id < 0) {
-    return { ok: false, errorKey: "approvalScopeChanged" };
+    return { ok: false, errorKey: decision === "answer" ? "questionExpired" : "approvalScopeChanged" };
   }
   if (decision === "allow" || decision === "deny") {
     const message = options?.message?.trim();
     return {
       ok: true,
       payload: message ? { id: item.id, decision, message } : { id: item.id, decision },
+    };
+  }
+  if (decision === "answer") {
+    const questions = readQuestions(item.questions);
+    if (!questions) {
+      return { ok: false, errorKey: "approvalAnswerOnComputer" };
+    }
+    const answers = validateSubmittedAnswers(questions, options?.answers);
+    if (!answers) {
+      return { ok: false, errorKey: "questionAnswerIncomplete" };
+    }
+    return {
+      ok: true,
+      payload: { id: item.id, decision: "answer", answers },
     };
   }
   const allow = readSessionAllow(item.sessionAllow);
@@ -103,8 +128,16 @@ export function buildDecideRequest(
   };
 }
 
-export function approvalErrorKey(code: string | null): TextKey | null {
+export function approvalErrorKey(code: string | null, decision?: ApprovalDecisionChoice): TextKey | null {
   if (!code) return null;
+  if (decision === "answer") {
+    if (code === "NOT_PERMITTED" || code === "PERMISSION_DENIED") return "questionNotGranted";
+    if (code === "UNSUPPORTED_KIND") return "approvalAnswerOnComputer";
+    if (code === "ALREADY_DECIDED") return "questionAlreadyAnswered";
+    if (code === "NOT_FOUND") return "questionExpired";
+    if (code === "BAD_PARAMS") return "questionAnswerIncomplete";
+    return null;
+  }
   if (code === "SCOPE_MISMATCH" || code === "NOT_FOUND") return "approvalScopeChanged";
   if (code === "NOT_PERMITTED" || code === "PERMISSION_DENIED") return "approvalSessionNotGranted";
   if (code === "ALREADY_DECIDED") return "approvalAlreadyDecided";

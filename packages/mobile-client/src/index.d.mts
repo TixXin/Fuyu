@@ -149,8 +149,18 @@ export declare class PairingError extends Error {
 export declare const LINK_KINDS: readonly LinkKind[];
 export declare const PAIRING_PREFIX: string;
 export declare const PAIRING_TTL_MS: number;
-export declare function encodePairing(options: { desktop: DesktopInfo; endpoints: Partial<Endpoints>; token: string; expiresAt: number }): string;
-export declare function decodePairing(text: string, now?: number): { desktop: Required<DesktopInfo>; endpoints: Endpoints; token: string; expiresAt: number };
+export declare const MAX_WAKE_TARGETS: number;
+export declare function normalizeMac(value: unknown): string | null;
+export declare function isWakeBroadcast(value: unknown): boolean;
+export declare function broadcastIpv4(address: string, netmask: string): string | null;
+export declare function normalizeWakeTarget(value: unknown): import("./protocol.mjs").WakeTarget | null;
+export declare function readWakeTargets(list: unknown): import("./protocol.mjs").WakeTarget[];
+export declare function encodeWakeTargets(list: unknown): { m: string; b: string }[];
+export declare function decodeWakeTargets(list: unknown): import("./protocol.mjs").WakeTarget[];
+export declare function mergeWakeTargets(stored: unknown, welcome: unknown): import("./protocol.mjs").WakeTarget[] | undefined;
+
+export declare function encodePairing(options: { desktop: DesktopInfo; endpoints: Partial<Endpoints>; token: string; expiresAt: number; wake?: import("./protocol.mjs").WakeTarget[] }): string;
+export declare function decodePairing(text: string, now?: number): { desktop: Required<DesktopInfo>; endpoints: Endpoints; token: string; expiresAt: number; wake?: import("./protocol.mjs").WakeTarget[] };
 export declare function candidatesFor(endpoints: Partial<Endpoints>): Candidate[];
 export type NetworkType = "wifi" | "cellular" | "unknown";
 export interface LastLink {
@@ -260,6 +270,8 @@ export declare class DesktopGateway {
   createPairingToken(ttlMs?: number): { token: string; expiresAt: number };
   cancelPairing(): void;
   hasPendingPairingTokens(): boolean;
+  trackHello(linkId: string): () => void;
+  hasHelloInFlight(linkId: string): boolean;
   listDevices(): DeviceStatus[];
   revoke(deviceId: string): boolean;
   revokeSelf(session: GatewaySession): boolean;
@@ -324,17 +336,38 @@ export declare function connectDesktopRelay(options: {
   onStatus?: (status: RelayStatus) => void;
 }): { status(): RelayStatus; close(): void };
 
+export { AGENT_DISPLAY_NAMES, AGENT_NAME_ALIASES, USAGE_DISPLAY_NAMES, agentDisplayName } from "./agentNames.mjs";
 export type {
   AgentSessionEntry,
   AgentSessionsAnswer,
+  AgentSlashCommand,
+  AgentSlashCommandsAnswer,
+  AgentSlashCommandSource,
+  AgentsUsageChangedEvent,
+  DesktopAboutAnswer,
+  DesktopKeepAwakeEvent,
   MobileApprovalDecideAnswer,
   MobileApprovalDecideParams,
   MobileApprovalDecision,
   MobileApprovalItem,
+  MobileApprovalQuestion,
+  MobileApprovalQuestionOption,
   MobileApprovalsListAnswer,
   MobileApprovalSessionAllow,
   MobileApprovalSessionAllowKind,
+  PhoneAgentUsage,
+  PhoneUsageAnswer,
+  PhoneUsageBalance,
+  PhoneUsageCredits,
+  PhoneUsagePrefs,
+  PhoneUsageWallet,
+  PhoneUsageWindow,
+  QuotaAlertEvent,
+  QuotaAlertLevel,
+  QuotaWindowKind,
+  SessionFailureReason,
   ToolEdit,
   ToolOutputAnswer,
   ToolResultDetail,
+  WakeTarget,
 } from "./protocol.mjs";

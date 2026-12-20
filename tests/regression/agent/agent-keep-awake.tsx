@@ -120,10 +120,18 @@ async function runChecks() {
     check(trigger().getAttribute("aria-pressed") === "true" && status()?.includes("30 分钟"), "手动限时防休眠激活并显示剩余时间");
 
     const switches = [...menu()!.querySelectorAll<HTMLButtonElement>('[role="switch"]')];
-    await act(async () => { switches[0].click(); });
+    check(switches[0].getAttribute("aria-checked") === "true", "默认开启有代理运行时自动防休眠");
     await act(async () => { setRunning(true); });
     await wait(20);
     check(lastCall("set_keep_awake_policy")?.payload.agentActive === true, "开启自动防休眠且有 Agent 运行时同步 agentActive=true");
+
+    await act(async () => { switches[0].click(); });
+    await wait(20);
+    check(lastCall("set_keep_awake_policy")?.payload.agentActive === false, "关闭自动防休眠后同步 agentActive=false");
+
+    await act(async () => { switches[0].click(); });
+    await wait(20);
+    check(lastCall("set_keep_awake_policy")?.payload.agentActive === true, "重新开启自动防休眠后恢复 agentActive=true");
 
     await act(async () => { switches[1].click(); });
     await wait(20);

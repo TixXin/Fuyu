@@ -20,7 +20,7 @@ test("moving windows through windows.manage/v1 asks for windows:write on top of 
 });
 
 test("no third-party plugin may replace the new system services", () => {
-  assert.deepEqual(SYSTEM_SERVICE_NAMES, ["selection/v1", "windows.manage/v1", "notifications/v1", "capture/v1", "ocr/v1", "drag/v1", "biometrics/v1"]);
+  assert.deepEqual(SYSTEM_SERVICE_NAMES, ["selection/v1", "windows.manage/v1", "notifications/v1", "capture/v1", "ocr/v1", "drag/v1", "biometrics/v1", "agents.transcript/v1"]);
   assert.deepEqual(run("", { replaces: ["windows.manage/v1", "capture/v1", "ocr/v1", "drag/v1", "biometrics/v1", "weather/v1"] }).errors, [
     "non-replaceable",
     "non-replaceable",
@@ -40,6 +40,12 @@ test("capture/v1, ocr/v1, drag/v1 and biometrics/v1 require injection and permis
   assert.deepEqual(run("ctx.services.get(biometricsV1).authenticate({ reason: 'Unlock' })"), { errors: ["biometrics-inject", "biometrics-permission"], warnings: [] });
   assert.deepEqual(run("", { inject: ["biometrics/v1"] }), { errors: ["biometrics-permission"], warnings: [] });
   assert.deepEqual(run("ctx.services.get(biometricsV1).authenticate({ reason: 'Unlock' })", { inject: ["biometrics/v1"], permissions: ["biometrics:authenticate"] }), { errors: [], warnings: [] });
+});
+
+test("reading AI conversations through agents.transcript/v1 requires agents:transcript", () => {
+  assert.deepEqual(run("ctx.services.get(agentsTranscriptV1).tail({ provider, sessionId })"), { errors: ["agents-transcript-inject", "agents-transcript-permission"], warnings: [] });
+  assert.deepEqual(run("", { inject: ["agents.transcript/v1"] }), { errors: ["agents-transcript-permission"], warnings: [] });
+  assert.deepEqual(run("ctx.services.get(agentsTranscriptV1).tail({ provider, sessionId })", { inject: ["agents.transcript/v1"], permissions: ["agents:transcript"] }), { errors: [], warnings: [] });
 });
 
 test("aboveFullscreen in ctx.windows requires windows:above-fullscreen permission", () => {

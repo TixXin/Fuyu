@@ -9,6 +9,9 @@ use serde::{Deserialize, Serialize};
 use super::host::{local_and_remote, HostServiceError};
 
 mod clean;
+mod codex_failure;
+mod codex_parser;
+mod line_parser;
 mod locate;
 mod paging;
 mod parsers;
@@ -16,6 +19,7 @@ mod stream;
 mod tool_detail;
 mod tool_output;
 mod watch;
+mod watch_tail;
 
 pub use stream::start_relay;
 #[cfg(test)]
@@ -30,6 +34,8 @@ mod paging_tests;
 mod stream_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod watch_tests;
 
 pub(super) const MAX_TOOL_RESULT_BYTES: usize = 8 * 1024;
 pub(super) const MAX_TOOL_INPUT_BYTES: usize = 4 * 1024;

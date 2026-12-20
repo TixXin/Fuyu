@@ -4,9 +4,12 @@ mod ledger;
 mod prices;
 mod totals;
 #[cfg(test)]
+mod archive_tests;
+#[cfg(test)]
 mod tests;
 
 use std::{
+    collections::HashSet,
     env,
     path::{Path, PathBuf},
     sync::{Mutex, OnceLock, PoisonError},
@@ -60,10 +63,28 @@ fn claude_roots(home_dir: &Path) -> Vec<PathBuf> {
     roots.into_iter().map(|root| root.join("projects")).collect()
 }
 
+fn is_uuid(text: &str) -> bool {
+    text.len() == 36 && text.char_indices().all(|(index, ch)| if matches!(index, 8 | 13 | 18 | 23) { ch == '-' } else { ch.is_ascii_hexdigit() })
+}
+
+fn session_key(path: &Path) -> Option<String> {
+    let name = path.file_name()?.to_str()?;
+    let name = name.strip_suffix(".zst").unwrap_or(name);
+    let stem = name.strip_suffix(".jsonl").unwrap_or(name);
+    let tail = stem.len().checked_sub(36).and_then(|start| stem.get(start..));
+    Some(tail.filter(|id| is_uuid(id)).map_or_else(|| name.to_string(), str::to_ascii_lowercase))
+}
+
+fn codex_files(codex_home: &Path, since_ms: i64) -> Vec<PathBuf> {
+    let mut files = jsonl_files(&codex_home.join("sessions"), since_ms, true);
+    let live: HashSet<String> = files.iter().filter_map(|path| session_key(path)).collect();
+    files.extend(jsonl_files(&codex_home.join("archived_sessions"), since_ms, true).into_iter().filter(|path| session_key(path).is_some_and(|key| !live.contains(&key))));
+    files
+}
+
 fn listed_files(home_dir: &Path, since_ms: i64) -> Vec<(PathBuf, Kind)> {
     let claude = claude_roots(home_dir).into_iter().flat_map(|root| jsonl_files(&root, since_ms, false)).map(|path| (path, Kind::Claude));
-    let codex_sessions = super::codex_usage::codex_home(home_dir).join("sessions");
-    let codex = jsonl_files(&codex_sessions, since_ms, true).into_iter().map(|path| (path, Kind::Codex));
+    let codex = codex_files(&super::codex_usage::codex_home(home_dir), since_ms).into_iter().map(|path| (path, Kind::Codex));
     let mut files: Vec<(PathBuf, Kind)> = claude.chain(codex).collect();
     files.sort_by(|a, b| a.0.cmp(&b.0));
     files.dedup_by(|a, b| a.0 == b.0);

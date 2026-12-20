@@ -2,10 +2,11 @@ use std::{
     fs::{self, OpenOptions},
     io::Write,
     path::PathBuf,
+    sync::{Mutex, MutexGuard, PoisonError},
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
 
-use super::{tail_before_in, tail_in, TranscriptTail};
+use super::{paging::last_scan_start_for_test, tail_before_in, tail_in, TranscriptBlock, TranscriptTail};
 
 fn temp_dir(label: &str) -> PathBuf {
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
@@ -24,7 +25,10 @@ fn line(index: usize, with_uuid: bool, pad: usize) -> String {
     }
 }
 
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
 struct Fixture {
+    _serial: MutexGuard<'static, ()>,
     root: PathBuf,
     home: PathBuf,
     app: PathBuf,
@@ -32,6 +36,7 @@ struct Fixture {
 }
 
 fn fixture(label: &str, count: usize, with_uuid: bool, pad: usize) -> Fixture {
+    let serial = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
     let root = temp_dir(label);
     let home = root.join("home");
     let app = root.join("app");
@@ -44,7 +49,7 @@ fn fixture(label: &str, count: usize, with_uuid: bool, pad: usize) -> Fixture {
         text.push('\n');
     }
     fs::write(&file, text).unwrap();
-    Fixture { root, home, app, file }
+    Fixture { _serial: serial, root, home, app, file }
 }
 
 impl Fixture {
@@ -193,6 +198,85 @@ fn fallback_ids_stay_unique_across_chunks_of_a_large_file() {
     ids.sort();
     ids.dedup();
     assert_eq!(ids.len(), 5000);
+    let _ = fs::remove_dir_all(&fx.root);
+}
+
+impl Fixture {
+    fn rewrite(&self, keep: usize, count: usize, pad: usize) {
+        let mut text = String::new();
+        for index in 1..=count {
+            text.push_str(&line(index, true, if index <= keep { 1100 } else { pad }));
+            text.push('\n');
+        }
+        fs::write(&self.file, text).unwrap();
+    }
+}
+
+fn texts(tail: &TranscriptTail) -> Vec<String> {
+    tail.messages
+        .iter()
+        .flat_map(|item| item.blocks.iter())
+        .filter_map(|block| match block {
+            TranscriptBlock::Text { text } => Some(text.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn expected_text(index: usize, pad: usize) -> String {
+    format!("message {index} {}", "x".repeat(pad))
+}
+
+#[test]
+fn a_file_overwritten_with_longer_unrelated_content_is_reindexed_not_paged_from_the_old_index() {
+    let fx = fixture("overwrite", 3000, true, 1100);
+    let old_len = fs::metadata(&fx.file).unwrap().len();
+    assert_eq!(seqs(&fx.latest(50))[0], 2951);
+    assert_eq!(seqs(&fx.before(2951, 50))[0], 2901);
+
+    fx.rewrite(0, 4200, 1300);
+    assert!(fs::metadata(&fx.file).unwrap().len() > old_len);
+    let latest = fx.latest(50);
+    assert_eq!(seqs(&latest), (4151..=4200).collect::<Vec<_>>());
+    assert_eq!(texts(&latest).last().unwrap(), &expected_text(4200, 1300));
+    let older = fx.before(4151, 50);
+    assert_eq!(seqs(&older), (4101..=4150).collect::<Vec<_>>());
+    assert!(texts(&older).iter().zip(4101..).all(|(text, index)| text == &expected_text(index, 1300)));
+    let _ = fs::remove_dir_all(&fx.root);
+}
+
+#[test]
+fn an_overwrite_that_keeps_the_start_reuses_only_the_chunks_that_still_match() {
+    let fx = fixture("keepstart", 3000, true, 1100);
+    assert_eq!(seqs(&fx.latest(20))[0], 2981);
+
+    fx.rewrite(1500, 4200, 1300);
+    let latest = fx.latest(20);
+    assert_eq!(seqs(&latest), (4181..=4200).collect::<Vec<_>>());
+    assert_eq!(texts(&latest).last().unwrap(), &expected_text(4200, 1300));
+    let scan_from = last_scan_start_for_test(&fx.file).unwrap();
+    assert!(scan_from > 0, "the unchanged start should still be reused");
+    assert!(scan_from < 1500 * 1150, "chunks past the first difference must be scanned again");
+    let middle = fx.before(1501, 10);
+    assert_eq!(seqs(&middle), (1491..=1500).collect::<Vec<_>>());
+    assert_eq!(texts(&middle)[0], expected_text(1491, 1100));
+    let after_junction = fx.after(1500, 3);
+    assert_eq!(texts(&after_junction), (1501..=1503).map(|index| expected_text(index, 1300)).collect::<Vec<_>>());
+    let _ = fs::remove_dir_all(&fx.root);
+}
+
+#[test]
+fn appending_keeps_the_index_and_only_the_open_tail_is_scanned_again() {
+    let fx = fixture("append", 5000, true, 1100);
+    let before_len = fs::metadata(&fx.file).unwrap().len();
+    assert_eq!(seqs(&fx.latest(10))[0], 4991);
+    assert_eq!(last_scan_start_for_test(&fx.file), Some(0));
+
+    fx.append(5001, 5100, 1100);
+    assert_eq!(seqs(&fx.latest(10)), (5091..=5100).collect::<Vec<_>>());
+    let scan_from = last_scan_start_for_test(&fx.file).unwrap();
+    assert!(scan_from > 0);
+    assert!(scan_from + 300 * 1024 >= before_len, "scan restarted at {scan_from} of {before_len}");
     let _ = fs::remove_dir_all(&fx.root);
 }
 

@@ -17,7 +17,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  flex: 1;
+  flex: none;
   min-width: 0;
   padding: 5px 8px;
   border: 1px solid var(--fuyu-plugin-border);
@@ -72,6 +72,7 @@
 }
 
 .fuyu-launcher__heading {
+  flex: none;
   margin: 0;
   padding: 0 2px;
   font-size: 11px;
@@ -96,7 +97,12 @@
   display: none;
 }
 
+.fuyu-launcher__list > li {
+  flex: none;
+}
+
 .fuyu-launcher__item {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -179,6 +185,9 @@
 }
 
 .fuyu-launcher__empty {
+  flex: 1;
+  display: grid;
+  place-items: center;
   margin: 0;
   padding: 18px 8px;
   text-align: center;
@@ -187,6 +196,7 @@
 }
 
 .fuyu-launcher__note {
+  flex: none;
   margin: 0;
   font-size: 12px;
   color: var(--fuyu-plugin-text-muted);

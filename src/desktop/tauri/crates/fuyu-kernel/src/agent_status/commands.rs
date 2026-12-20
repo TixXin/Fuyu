@@ -21,7 +21,7 @@ use super::{
     may_change_hook_files, mcp_config, merged_usage, per_agent_hooks, push_detail,
     quota::{alerts::QuotaWindowSub, runner as quota_runner}, read_agent_hooks_state_in,
     read_agent_status_in, remote_hosts, remote_sessions, reply_marker, session_scan, snapshot,
-    sound_packs, subagents, third_party, tide, uninstall,
+    scan_hub, sound_packs, third_party, tide, uninstall,
 };
 
 #[derive(Deserialize)]
@@ -324,20 +324,13 @@ pub fn register(table: &mut CommandTable, env: AgentStatusCommandEnv) -> Result<
     let agent_home = env.agent_home.clone();
     let home_dir = Arc::clone(&env.home_dir);
     table.register_typed("list_agent_sessions", move |params: ListSessionsParams, _| {
-        let island_window = params
-            .window_hours
-            .map(|hours| i64::from(hours.clamp(1, 24)) * 60 * 60 * 1000);
-        let window_ms = island_window.unwrap_or(session_scan::ACTIVE_WINDOW_MS);
+        let window_ms = params.window_hours.map(|hours| i64::from(hours.clamp(1, 24)) * 60 * 60 * 1000).unwrap_or_else(host::session_window_ms);
         let home = home_dir().map_err(CommandError::failed)?;
-        let sessions = host::local_and_remote(&home, &fuyu_home, &agent_home, window_ms);
-        if island_window.is_some() {
-            host::observe_scan(&sessions, &agent_home, window_ms);
+        let read = scan_hub::read(&home, &fuyu_home, &agent_home, window_ms, host::SHARED_MAX_AGE_MS);
+        if read.fresh {
+            host::observe_scan(&read.scanned.raw, &agent_home, window_ms);
         }
-        Ok(subagents::with_subagents(
-            &home,
-            sessions,
-            snapshot::current_unix_millis(),
-        ))
+        Ok(read.scanned.listed.clone())
     })?;
 
     table.register_typed("list_agent_effort_labels", move |_: EmptyParams, _| {

@@ -3,6 +3,7 @@ use serde_json::Value;
 
 use super::{
     decision::{Activity, Agent, Answers, Decision, HookInput, Kind, Settled},
+    question::{extract_questions, HostApprovalQuestion},
     session_allow::{extract_session_allow, Asked, SessionAllow},
 };
 
@@ -26,6 +27,8 @@ pub struct ApprovalRequest {
     pub submitted_by: Option<SubmittedBy>,
     #[serde(skip)]
     pub(super) session_allow: Option<SessionAllow>,
+    #[serde(skip)]
+    pub(super) questions: Option<Vec<HostApprovalQuestion>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -90,6 +93,16 @@ impl Outcome {
             session_allow_id,
         }
     }
+
+    pub fn plugin_answered(answers: Answers, plugin_id: String, display_name: String) -> Self {
+        Self {
+            decision: Decision::Answer,
+            message: None,
+            answers: Some(answers),
+            decided_by: DecidedBy::Plugin { plugin_id, display_name },
+            session_allow_id: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -129,8 +142,10 @@ pub(super) struct Queue {
 }
 
 impl Queue {
+    #[cfg(test)]
     pub fn push(&mut self, agent: Agent, kind: Kind, input: HookInput, received_at: i64) -> (ApprovalRequest, bool) {
-        self.push_from(agent, kind, input, received_at, None)
+        let questions = extract_questions(agent, kind, &input.tool_input);
+        self.push_entry(agent, kind, input, received_at, None, questions)
     }
 
     pub fn push_from(
@@ -140,6 +155,30 @@ impl Queue {
         input: HookInput,
         received_at: i64,
         submitted_by: Option<SubmittedBy>,
+    ) -> (ApprovalRequest, bool) {
+        let questions = extract_questions(agent, kind, &input.tool_input);
+        self.push_entry(agent, kind, input, received_at, submitted_by, questions)
+    }
+
+    pub fn push_with_questions(
+        &mut self,
+        agent: Agent,
+        kind: Kind,
+        input: HookInput,
+        received_at: i64,
+        questions: Option<Vec<HostApprovalQuestion>>,
+    ) -> (ApprovalRequest, bool) {
+        self.push_entry(agent, kind, input, received_at, None, questions)
+    }
+
+    fn push_entry(
+        &mut self,
+        agent: Agent,
+        kind: Kind,
+        input: HookInput,
+        received_at: i64,
+        submitted_by: Option<SubmittedBy>,
+        questions: Option<Vec<HostApprovalQuestion>>,
     ) -> (ApprovalRequest, bool) {
         self.last_id += 1;
         let session_allow = extract_session_allow(&Asked {
@@ -163,6 +202,7 @@ impl Queue {
             remote_host: input.remote_host,
             submitted_by,
             session_allow,
+            questions,
         };
         let shown = !self.entries.iter().any(|entry| same_session(&entry.request, &request));
         self.entries.push(Entry { request: request.clone(), outcome: None, elsewhere: false });

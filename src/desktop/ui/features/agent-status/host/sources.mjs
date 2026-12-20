@@ -1,4 +1,5 @@
 const PROVIDER_ID = /^[a-zA-Z][a-zA-Z0-9._-]{0,62}$/;
+const FAILURE_REASONS = new Set(["quota", "rateLimit", "network", "stopped", "other"]);
 
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const text = (value) => (typeof value === "string" && value.length > 0 ? value : null);
@@ -21,14 +22,18 @@ function sourceError(code, message, data) {
 export function normalizeSessionEntry(session, fallbackProvider = "") {
   const provider = String(session?.provider || fallbackProvider || "");
   const sessionId = String(session?.sessionId ?? "");
+  const phase = String(session?.phase ?? "completed");
+  const light = text(session?.light) ?? (session?.phase === "running" ? "working" : "done");
+  const rawReason = text(session?.failureReason);
+  const failureReason = (phase === "failed" || light === "failed") && rawReason && FAILURE_REASONS.has(rawReason) ? rawReason : null;
   return {
     key: typeof session?.key === "string" && session.key ? session.key : `${provider}:${sessionId}`,
     provider,
     sessionId,
     title: text(session?.title),
     cwd: text(session?.cwd),
-    phase: String(session?.phase ?? "completed"),
-    light: text(session?.light) ?? (session?.phase === "running" ? "working" : "done"),
+    phase,
+    light,
     updatedAt: number(session?.updatedAt) ?? 0,
     remoteHost: text(session?.remoteHost),
     listed: session?.listed !== false,
@@ -36,6 +41,8 @@ export function normalizeSessionEntry(session, fallbackProvider = "") {
     ...(session?.compacting === true ? { compacting: true } : {}),
     ...(oneLine(session?.lastReply ?? session?.lastMessage) ? { lastReply: oneLine(session?.lastReply ?? session?.lastMessage) } : {}),
     ...(number(session?.turnStartedAt) !== null ? { turnStartedAt: session.turnStartedAt } : {}),
+    ...(failureReason ? { failureReason } : {}),
+    ...(text(session?.model) ? { model: text(session.model) } : {}),
   };
 }
 
@@ -51,8 +58,53 @@ export function normalizeReportEntry(report, fallbackId = "") {
 const usageWindow = (window) =>
   isObject(window) ? { name: String(window.name ?? ""), used: number(window.used) ?? 0, resetsAt: number(window.resetsAt) } : null;
 
+const usageWallet = (wallet) => {
+  if (!isObject(wallet)) return null;
+  const currency = text(wallet.currency);
+  const total = text(wallet.total);
+  if (!currency || !total) return null;
+  const toppedUp = text(wallet.toppedUp);
+  const granted = text(wallet.granted);
+  return {
+    currency,
+    total,
+    ...(toppedUp ? { toppedUp } : {}),
+    ...(granted ? { granted } : {}),
+  };
+};
+
+const usageCredits = (credits) => {
+  if (!isObject(credits)) return null;
+  const today = number(credits.today);
+  const sevenDay = number(credits.sevenDay);
+  const total = number(credits.total);
+  const totalTokens = number(credits.totalTokens);
+  const sessions = number(credits.sessions);
+  if (today === null || sevenDay === null || total === null) return null;
+  return {
+    today,
+    sevenDay,
+    total,
+    totalTokens: totalTokens ?? 0,
+    sessions: sessions ?? 0,
+  };
+};
+
+const usageBalance = (balance) => {
+  if (!isObject(balance)) return undefined;
+  const wallets = Array.isArray(balance.wallets) ? balance.wallets.map(usageWallet).filter(Boolean) : [];
+  const credits = usageCredits(balance.credits);
+  if (wallets.length === 0 && !credits) return undefined;
+  return {
+    ...(typeof balance.available === "boolean" ? { available: balance.available } : {}),
+    ...(wallets.length > 0 ? { wallets } : {}),
+    ...(credits ? { credits } : {}),
+  };
+};
+
 export function normalizeUsageReport(usage) {
   if (!isObject(usage)) return null;
+  const balance = usageBalance(usage.balance);
   return {
     updatedAt: number(usage.updatedAt),
     fiveHour: usageWindow(usage.fiveHour),
@@ -61,6 +113,7 @@ export function normalizeUsageReport(usage) {
     plan: text(usage.plan),
     source: text(usage.source) ?? "hud",
     error: text(usage.error?.kind ?? usage.error),
+    ...(balance ? { balance } : {}),
   };
 }
 
@@ -128,7 +181,8 @@ export function createAgentSourceRegistry() {
       const entries = [...sources.values()];
       const baseSessions = Array.isArray(base?.sessions) ? base.sessions : [];
       const baseOthers = Array.isArray(base?.others) ? base.others : [];
-      if (!entries.length) return { sessions: baseSessions, others: baseOthers };
+      const hidden = Array.isArray(base?.hiddenProviders) ? { hiddenProviders: base.hiddenProviders } : {};
+      if (!entries.length) return { sessions: baseSessions, others: baseOthers, ...hidden };
       const extraSessions = [];
       const extraOthers = [];
       await Promise.all(
@@ -168,35 +222,41 @@ export function createAgentSourceRegistry() {
       return {
         sessions: mergedSessions,
         others: [...baseOthers, ...extraOthers],
+        ...hidden,
       };
     },
 
     async mergeUsage(base) {
       const entries = [...sources.values()].filter((entry) => entry.usage);
-      const claude = base?.claude ?? null;
-      const codex = base?.codex ?? null;
-      if (!entries.length) return { claude, codex };
-      let nextClaude = claude;
-      let nextCodex = codex;
+      let nextClaude = base?.claude ?? null;
+      let nextCodex = base?.codex ?? null;
       const extra = {};
-      await Promise.all(
-        entries.map(async (entry) => {
-          try {
-            const report = normalizeUsageReport(await entry.usage());
-            if (entry.provider === "claude" || entry.provider === "claudeCode") {
-              if (report) nextClaude = report;
-            } else if (entry.provider === "codex") {
-              if (report) nextCodex = report;
-            } else {
-              extra[entry.provider] = report;
+      if (isObject(base?.extra)) {
+        for (const [key, value] of Object.entries(base.extra)) {
+          const report = normalizeUsageReport(value);
+          if (report) extra[key] = report;
+        }
+      }
+      if (entries.length) {
+        await Promise.all(
+          entries.map(async (entry) => {
+            try {
+              const report = normalizeUsageReport(await entry.usage());
+              if (entry.provider === "claude" || entry.provider === "claudeCode") {
+                if (report) nextClaude = report;
+              } else if (entry.provider === "codex") {
+                if (report) nextCodex = report;
+              } else {
+                extra[entry.provider] = report;
+              }
+            } catch {
+              if (entry.provider !== "claude" && entry.provider !== "claudeCode" && entry.provider !== "codex") {
+                extra[entry.provider] = null;
+              }
             }
-          } catch {
-            if (entry.provider !== "claude" && entry.provider !== "claudeCode" && entry.provider !== "codex") {
-              extra[entry.provider] = null;
-            }
-          }
-        }),
-      );
+          }),
+        );
+      }
       return Object.keys(extra).length > 0 ? { claude: nextClaude, codex: nextCodex, extra } : { claude: nextClaude, codex: nextCodex };
     },
 

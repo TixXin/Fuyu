@@ -1,7 +1,8 @@
-import type { PushKind, PushPlatform, PushRegistration } from "../../../../../packages/mobile-client/src/index.mjs";
+import type { PushKind, PushPlatform, PushRegistration, PushSessionRef } from "../../../../../packages/mobile-client/src/index.mjs";
 import { ParamError } from "./model.ts";
+import { readMutedSessions, readPrefsVersion, sanitizeMutedSessions } from "./pushPrefs.ts";
 
-export const PUSH_KINDS: readonly PushKind[] = ["approval", "done", "error"];
+export const PUSH_KINDS: readonly PushKind[] = ["approval", "attention", "done", "error"];
 const TOKEN = /^[A-Za-z0-9._:+/=-]{8,512}$/;
 const B64URL = /^[A-Za-z0-9_-]+$/;
 
@@ -11,6 +12,14 @@ export interface RegisterParams {
   environment: "production" | "sandbox";
   language: "zh" | "en";
   kinds: PushKind[];
+  mutedSessions?: PushSessionRef[];
+  prefsVersion?: number;
+}
+
+export interface SetPrefsParams {
+  kinds?: PushKind[];
+  mutedSessions?: PushSessionRef[];
+  prefsVersion?: number;
 }
 
 export function languageOf(value: unknown): "zh" | "en" {
@@ -19,7 +28,7 @@ export function languageOf(value: unknown): "zh" | "en" {
 
 export function kindsOf(value: unknown): PushKind[] {
   if (value === undefined) return [...PUSH_KINDS];
-  if (!Array.isArray(value)) throw new ParamError("kinds must list approval, done or error");
+  if (!Array.isArray(value)) throw new ParamError("kinds must list approval, attention, done or error");
   return PUSH_KINDS.filter((kind) => value.includes(kind));
 }
 
@@ -29,7 +38,34 @@ export function readRegisterParams(params: Record<string, unknown>): RegisterPar
   if (typeof params.token !== "string" || !TOKEN.test(params.token)) throw new ParamError("token must be the push token from the system");
   const environment = params.environment ?? "production";
   if (environment !== "production" && environment !== "sandbox") throw new ParamError("environment must be production or sandbox");
-  return { platform, token: params.token, environment, language: languageOf(params.language), kinds: kindsOf(params.kinds) };
+  const mutedSessions = readMutedSessions(params.mutedSessions);
+  const prefsVersion = readPrefsVersion(params.prefsVersion);
+  return {
+    platform,
+    token: params.token,
+    environment,
+    language: languageOf(params.language),
+    kinds: kindsOf(params.kinds),
+    ...(mutedSessions !== undefined ? { mutedSessions } : {}),
+    ...(prefsVersion !== undefined ? { prefsVersion } : {}),
+  };
+}
+
+export function readSetPrefsParams(params: Record<string, unknown>): SetPrefsParams {
+  if (!params || typeof params !== "object" || Array.isArray(params)) {
+    throw new ParamError("prefs must be an object");
+  }
+  const kinds = params.kinds === undefined ? undefined : kindsOf(params.kinds);
+  const mutedSessions = readMutedSessions(params.mutedSessions);
+  const prefsVersion = readPrefsVersion(params.prefsVersion);
+  if (kinds === undefined && mutedSessions === undefined && prefsVersion === undefined) {
+    throw new ParamError("at least one of kinds, mutedSessions or prefsVersion is required");
+  }
+  return {
+    ...(kinds !== undefined ? { kinds } : {}),
+    ...(mutedSessions !== undefined ? { mutedSessions } : {}),
+    ...(prefsVersion !== undefined ? { prefsVersion } : {}),
+  };
 }
 
 export function readRegistration(value: unknown): PushRegistration | null {
@@ -44,11 +80,15 @@ export function readRegistration(value: unknown): PushRegistration | null {
     && typeof record.gateway === "string"
     && Number.isFinite(record.expiresAt) && Number.isFinite(record.registeredAt);
   if (!valid) return null;
+  const mutedSessions = sanitizeMutedSessions(record.mutedSessions);
+  const prefsVersion = Number.isInteger(record.prefsVersion) && (record.prefsVersion as number) >= 1 ? (record.prefsVersion as number) : undefined;
   return {
     platform: record.platform as PushPlatform,
     environment: record.environment as "production" | "sandbox",
     language: record.language as "zh" | "en",
     kinds: PUSH_KINDS.filter((kind) => (record.kinds as unknown[]).includes(kind)),
+    ...(mutedSessions !== undefined ? { mutedSessions } : {}),
+    ...(prefsVersion !== undefined ? { prefsVersion } : {}),
     grant: record.grant as string,
     salt: record.salt as string,
     gateway: record.gateway as string,

@@ -2,7 +2,7 @@ import { pathToFileURL } from "node:url";
 import { ownsService, serviceScope } from "@fuyu/plugin-manifest/names";
 import { EXPERIMENTAL_SERVICES, PEER_WINDOW } from "../protocol.mjs";
 import { entryOf } from "./owner.mjs";
-import { TIER } from "./tiers.mjs";
+import { RESTRICTED_BLOCKED_SERVICE_SET, TIER, restrictedServiceError } from "./tiers.mjs";
 import { serviceError } from "./services.mjs";
 import { SOURCE } from "./sources.mjs";
 
@@ -113,14 +113,10 @@ export function installServicePolicy(services, ctx, { restricted = false } = {})
         ? [...ctx.loader.entries()].find((item) => item.options.id === who.plugin)
         : null;
     const meta = entry?.options?.[SOURCE];
+    if (RESTRICTED_BLOCKED_SERVICE_SET.has(name) && (who.window === PEER_WINDOW || entry?.options?.[TIER] === "restricted" || (restricted && who.event))) {
+      throw restrictedServiceError(name);
+    }
     if (name === "approvals/v1") {
-      if (restricted || who.window === PEER_WINDOW || entry?.options?.[TIER] === "restricted") {
-        throw serviceError(
-          "forbidden",
-          "a plugin installed by hand cannot access approvals/v1; install it from the market or trust it on the plugins page",
-          { service: name },
-        );
-      }
       if (who.event) {
         const isBuiltin = meta?.source === "builtin";
         const isAppWindow = Boolean(who.window && !who.plugin);
@@ -149,13 +145,6 @@ export function installServicePolicy(services, ctx, { restricted = false } = {})
       }
     }
     if (name === "pointer-monitor/v1") {
-      if (restricted || who.window === PEER_WINDOW || entry?.options?.[TIER] === "restricted") {
-        throw serviceError(
-          "forbidden",
-          "a plugin installed by hand cannot access pointer-monitor/v1; install it from the market or trust it on the plugins page",
-          { service: name },
-        );
-      }
       if (who.event) {
         if (who.window && !OWN_HOST_WINDOWS.has(who.window)) {
           throw serviceError("forbidden", "pointer-monitor/v1 events are only available to a plugin's host part", { service: name });

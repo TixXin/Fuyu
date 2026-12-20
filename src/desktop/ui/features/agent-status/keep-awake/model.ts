@@ -1,3 +1,4 @@
+import type { AgentKeepAwakeScope } from "../agentSettings";
 import type { KeepAwakeSnapshot } from "./api";
 
 export const KEEP_AWAKE_PRESET_MINUTES = [30, 60, 120] as const;
@@ -25,6 +26,20 @@ export function shouldKeepAwakeForAgents(
   if (!enabled) return false;
   if (approvalPending) return true;
   return sessions.some((session) => session.phase === "running" || session.phase === "waiting");
+}
+
+export function shouldKeepAwakeForAgentsPolicy(input: {
+  sessions: readonly { phase: string }[];
+  enabled: boolean;
+  scope: AgentKeepAwakeScope;
+  allowOnBattery: boolean;
+  phoneConnected: boolean;
+  onBattery: boolean;
+  approvalPending?: boolean;
+}): boolean {
+  if (!shouldKeepAwakeForAgents(input.sessions, input.enabled, input.approvalPending)) return false;
+  if (input.onBattery && !input.allowOnBattery) return false;
+  return input.scope === "always" || input.phoneConnected;
 }
 
 export function remainingMinutes(expiresAt: number | null, nowMs: number): number | null {

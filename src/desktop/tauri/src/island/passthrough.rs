@@ -2,6 +2,7 @@ use serde::Serialize;
 use std::{
     sync::atomic::{AtomicBool, Ordering},
     thread,
+    time::Duration,
 };
 use tauri::{Emitter, WebviewWindow};
 use windows::Win32::Foundation::HWND;
@@ -51,6 +52,8 @@ pub fn set_island_cursor_tracking(enabled: bool) {
     CURSOR_TRACKING.store(enabled, Ordering::Relaxed);
 }
 
+const RESTING_TICK: Duration = Duration::from_millis(120);
+
 pub(super) fn start_cursor_passthrough_loop(window: WebviewWindow, generation: u64) {
     let _ = thread::Builder::new().name("island-passthrough".into()).spawn(move || {
         let mut ignoring_cursor = false;
@@ -62,6 +65,7 @@ pub(super) fn start_cursor_passthrough_loop(window: WebviewWindow, generation: u
         let mut dim_wake = DimWakeTracker::default();
         let mut external_drag_guard = ExternalDragGuard::default();
         let mut linger = HoverLinger::default();
+        let mut rest = crate::cursor_rest::CursorRest::default();
 
         while super::lifecycle::alive(generation) {
             let visible = hwnd.map_or_else(|| window.is_visible().unwrap_or(true), win32::window::is_visible);
@@ -126,7 +130,8 @@ pub(super) fn start_cursor_passthrough_loop(window: WebviewWindow, generation: u
             }
 
             let active = is_inside || is_on_banner || held || near;
-            thread::sleep(passthrough_sleep_duration(true, active));
+            let resting = rest.observe(pointer.map(|p| (p.cursor_x, p.cursor_y)));
+            thread::sleep(if resting && !active { RESTING_TICK } else { passthrough_sleep_duration(true, active) });
         }
     });
 }

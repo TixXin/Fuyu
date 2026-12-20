@@ -28,9 +28,9 @@ impl ApprovalGrantLevel {
     pub fn allows(self, decision: Decision) -> bool {
         match self {
             Self::DenyOnly => matches!(decision, Decision::Deny),
-            Self::AllowAndDeny => matches!(decision, Decision::Allow | Decision::Deny),
+            Self::AllowAndDeny => matches!(decision, Decision::Allow | Decision::Deny | Decision::Answer),
             Self::AllowSessionAndDeny => {
-                matches!(decision, Decision::Allow | Decision::AllowSession | Decision::Deny)
+                matches!(decision, Decision::Allow | Decision::AllowSession | Decision::Deny | Decision::Answer)
             }
         }
     }

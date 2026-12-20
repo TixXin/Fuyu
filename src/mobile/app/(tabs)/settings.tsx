@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { Alert, Linking, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { connection } from "../../src/core/connection.ts";
+import { useQuickReplies } from "../../src/core/quickRepliesStore.ts";
 import { useConnection } from "../../src/core/useConnection.ts";
 import { useLangChoice } from "../../src/i18n/language.ts";
 import { useLang, useText } from "../../src/i18n/useText.ts";
@@ -16,6 +17,7 @@ import { Screen } from "../../src/ui/Screen.tsx";
 import { useFocusTarget } from "../../src/ui/useModalFocus.ts";
 import { GITHUB_ISSUES_URL, OFFICIAL_WEBSITE_URL, PRIVACY_POLICY_URL } from "../../src/ui/settings/aboutLinks.ts";
 import { BiometricApprovalCard } from "../../src/ui/settings/BiometricApprovalCard.tsx";
+import { ClearCacheRow } from "../../src/ui/settings/ClearCacheRow.tsx";
 import { confirmUnpair } from "../../src/ui/settings/confirmUnpair.ts";
 import { JELLY_LOOK_NAMES, JellyLookGrid } from "../../src/ui/settings/JellyLookGrid.tsx";
 import { LanguageCard } from "../../src/ui/settings/LanguageCard.tsx";
@@ -39,6 +41,7 @@ export default function SettingsScreen() {
   const lang = useLang();
   const langChoice = useLangChoice();
   const look = useJellyLook();
+  const quickReplies = useQuickReplies(lang);
   const snap = useConnection();
   const [licensesOpen, setLicensesOpen] = useState(false);
   const [modeOpen, setModeOpen] = useState(false);
@@ -161,6 +164,14 @@ export default function SettingsScreen() {
             value={langValue}
             onPress={() => setLangOpen(true)}
           />
+          <SettingsDivider />
+          <SettingsRow
+            icon="chat"
+            title={t("quickReplyTitle")}
+            subtitle={t("quickReplySubtitle")}
+            value={t("quickReplyCount", { count: quickReplies.items.length })}
+            onPress={() => router.push("/quick-replies")}
+          />
         </SettingsGroup>
 
         <SettingsGroup title={t("settingsSectionTools")}>
@@ -169,6 +180,7 @@ export default function SettingsScreen() {
             title={t("diagTitle")}
             onPress={() => router.push("/diagnostics")}
           />
+          <ClearCacheRow demo={snap.demo} />
           <SettingsDivider />
           <SettingsRow
             icon="play"

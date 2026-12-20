@@ -396,8 +396,7 @@ fn build_cached_item(
         closed: false,
         remote_host: None,
         parent_id: None,
-        context_tokens,
-        context_percent,
+        context_tokens, context_percent, failure_reason: None,
     };
     CachedSessionItem {
         at: saved.at,

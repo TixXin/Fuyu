@@ -94,12 +94,14 @@ export class Services {
         return this.leave(provider);
       };
     }, `ctx.services.provide(${definition.name})`);
+    const emitTo = (event, data, targetPlugin, owned) => {
+      const res = this.emit(provider, event, data, targetPlugin, owned);
+      if (res) this.remote?.onLocalEmit?.(provider.plugin, definition.name, event, data, targetPlugin ?? owned?.plugin);
+      return res;
+    };
     return Object.freeze({
-      emit: (event, data, targetPlugin) => {
-        const res = this.emit(provider, event, data, targetPlugin);
-        if (res) this.remote?.onLocalEmit?.(provider.plugin, definition.name, event, data, targetPlugin);
-        return res;
-      },
+      emit: (event, data, targetPlugin) => emitTo(event, data, targetPlugin),
+      emitOwn: (event, data, owner) => emitTo(event, data, null, { plugin: owner, filter: ownerOrHost(owner) }),
       onInterest: (listener) => ctx.effect(() => this.watchInterest(provider, listener), `onInterest(${definition.name})`),
       dispose: () => Promise.resolve(unregister()).then(() => {}),
     });

@@ -30,6 +30,28 @@ export function normalizeSessionParams(raw: Record<string, unknown> | null | und
   };
 }
 
+export function buildSessionRouteParams(input: {
+  desktopId: string;
+  provider: string;
+  sessionId: string;
+  title?: string | null;
+  light?: string | null;
+  cwd?: string | null;
+}): Record<string, string> {
+  const params: Record<string, string> = {
+    desktopId: input.desktopId,
+    provider: input.provider,
+    sessionId: input.sessionId,
+  };
+  const title = firstParam(input.title, 200);
+  if (title) params.title = title;
+  const light = firstParam(input.light, 32);
+  if (light) params.light = light;
+  const cwd = firstParam(input.cwd, 512);
+  if (cwd) params.cwd = cwd;
+  return params;
+}
+
 export type PluginCardRouteParams = {
   plugin?: string;
   surface?: string;

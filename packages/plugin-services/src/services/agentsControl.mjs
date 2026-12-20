@@ -5,6 +5,7 @@ export const agentsControlV1 = defineService("agents.control/v1", {
     capabilities: { timeoutMs: 10_000 },
     sendPrompt: { timeoutMs: 30_000 },
     interrupt: { timeoutMs: 10_000 },
+    slashCommands: { timeoutMs: 5_000 },
     listAdapters: { timeoutMs: 5_000 },
   },
   events: {

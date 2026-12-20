@@ -134,7 +134,6 @@ export function VoiceBar({
       nestedScrollEnabled
       style={[styles.cardScroll, { maxHeight, backgroundColor: palette.surface, borderColor: cancelArmed ? palette.danger : palette.border }]}
       contentContainerStyle={styles.cardInner}
-      accessibilityLiveRegion="polite"
     >
       <View style={styles.topRow}>
         <View style={styles.meterWrap}>
@@ -149,7 +148,7 @@ export function VoiceBar({
               })}
             </View>
           )}
-          <Text numberOfLines={2} maxFontSizeMultiplier={BODY_FONT_MAX} style={[styles.statusText, { color: cancelArmed ? palette.danger : palette.textMuted }]}>
+          <Text accessibilityLiveRegion="polite" numberOfLines={2} maxFontSizeMultiplier={BODY_FONT_MAX} style={[styles.statusText, { color: cancelArmed ? palette.danger : palette.textMuted }]}>
             {statusLabel}
           </Text>
         </View>

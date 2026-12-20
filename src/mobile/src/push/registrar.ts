@@ -1,8 +1,16 @@
-import type { PushKindName } from "./prefs.ts";
+import type { MutedSessionRef, PushKindName } from "./prefs.ts";
 
 export type RegState = "off" | "registering" | "registered" | "offline" | "no-gateway" | "unsupported" | "failed" | "rejected";
 export type RegStatus = { state: RegState; expiresAt?: number; code?: string };
-export type RegConfig = { platform: "apns" | "fcm"; token: string; environment: "production" | "sandbox"; language: "zh" | "en"; kinds: (id: string) => PushKindName[] };
+export type RegConfig = {
+  platform: "apns" | "fcm";
+  token: string;
+  environment: "production" | "sandbox";
+  language: "zh" | "en";
+  kinds: (id: string) => PushKindName[];
+  mutedSessions?: (id: string) => MutedSessionRef[];
+  prefsVersion?: number;
+};
 
 export type RegDeps = {
   now: () => number;
@@ -52,7 +60,16 @@ export function createRegistrar(deps: RegDeps) {
   async function attempt(id: string, current: RegConfig): Promise<void> {
     set(id, { state: "registering", ...(statuses.get(id)?.expiresAt ? { expiresAt: statuses.get(id)?.expiresAt } : {}) });
     try {
-      const answer = (await deps.request(id, "push.register", { platform: current.platform, token: current.token, environment: current.environment, language: current.language, kinds: current.kinds(id) })) as { registered?: boolean; reason?: string; expiresAt?: number } | null;
+      const params: Record<string, unknown> = {
+        platform: current.platform,
+        token: current.token,
+        environment: current.environment,
+        language: current.language,
+        kinds: current.kinds(id),
+        ...(current.mutedSessions ? { mutedSessions: current.mutedSessions(id) } : {}),
+        ...(current.prefsVersion !== undefined ? { prefsVersion: current.prefsVersion } : {}),
+      };
+      const answer = (await deps.request(id, "push.register", params)) as { registered?: boolean; reason?: string; expiresAt?: number } | null;
       if (config !== current) return;
       if (answer?.registered) {
         attempts.delete(id);

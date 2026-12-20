@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.6.2
+
+- 不在收起条显示时，行情收起条组件不再轮换计时。
+
+- The collapsed bar chip no longer runs its rotation timer while it is not shown in the bar.
+
 ## 1.6.1
 
 - 保存自选股与显示设置时改为经临时文件原子替换写入 `config.json`；写入失败时不再静默吞掉错误或改动当前设置，并将原因返回给界面展示。

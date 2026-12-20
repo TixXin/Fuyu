@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, connect as tcpConnect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -83,16 +83,14 @@ async function until(check, timeoutMs = 5000) {
   return null;
 }
 
-test("mobile-bridge config: off by default, junk ignored, relay needs a ws address", () => {
-  assert.equal(DEFAULT_CONFIG.enabled, false);
-  assert.equal(DEFAULT_CONFIG.allowDesktopControl, false);
-  assert.equal(DEFAULT_CONFIG.keepAwake, false);
+test("mobile-bridge config: on by default, junk ignored, relay needs a ws address", () => {
+  assert.deepEqual([DEFAULT_CONFIG.enabled, DEFAULT_CONFIG.allowDesktopControl, DEFAULT_CONFIG.keepAwake], [true, true, true]);
   assert.equal(DEFAULT_CONFIG.relayMode, "off");
   const config = normalizeConfig({ port: 80, relayMode: "official", relayUrl: "https://x.example.com", enabled: "yes", desktopName: ` ${"n".repeat(80)} ` });
   assert.equal(config.port, DEFAULT_CONFIG.port);
   assert.equal(config.relayMode, "off");
   assert.equal(config.relayUrl, "");
-  assert.equal(config.enabled, false);
+  assert.equal(config.enabled, true);
   assert.equal(config.desktopName.length, 64);
   assert.equal(normalizeConfig({ relayUrl: "wss://relay.example.com/ws?room=1" }).relayUrl, "");
   assert.equal(normalizeConfig({ relayUrl: "wss://relay.example.com/ws" }).relayUrl, "wss://relay.example.com/ws");
@@ -209,7 +207,7 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
   const result = await check(PLUGIN_DIR, { official: true, allowExperimental: false });
   assert.deepEqual(result.errors, []);
   const packed = await pack(PLUGIN_DIR, { official: true, allowExperimental: false, outDir: join(scratch, "built"), packDir: join(scratch, "packed") });
-  assert.deepEqual(packed.manifest.fuyu.permissions, ["approvals:read", "approvals:decide", "system:read", "system:power", "system:audio", "system:display", "computer:read", "computer:control"]);
+  assert.deepEqual(packed.manifest.fuyu.permissions, ["approvals:read", "approvals:decide", "system:read", "system:power", "system:audio", "system:display", "computer:read", "computer:control", "agents:transcript"]);
   const hostDir = join(scratch, "host");
   mkdirSync(hostDir, { recursive: true });
   installPackage(packed.file, { dir: hostDir, source: "market", official: true, expectedSha256: packed.sha256 });
@@ -221,6 +219,8 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
   const awake = [];
   const decided = [];
   const attending = [];
+  mkdirSync(join(hostDir, "data", "@fuyu", "mobile-bridge"), { recursive: true });
+  writeFileSync(join(hostDir, "data", "@fuyu", "mobile-bridge", "config.json"), JSON.stringify({ configVersion: 1, enabled: false, allowDesktopControl: false, keepAwake: false }));
   const host = await startHost({ dir: hostDir, appVersion: "0.4.0", rpc: rust.rpc });
   try {
     host.ctx.services.provide(todosV1, {
@@ -254,11 +254,9 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
     host.ctx.services.provide(agentsControlV1, {
       capabilities: async () => ({ canSendPrompt: true }),
       listAdapters: async () => ({ adapters: [] }),
-      sendPrompt: async (params) => {
-        prompts.push(params.permissionMode ? `${params.text} [${params.permissionMode}]` : params.text);
-        return { accepted: true };
-      },
+      sendPrompt: async (params) => (prompts.push(params.permissionMode ? `${params.text} [${params.permissionMode}]` : params.text), { accepted: true }),
       interrupt: async (params) => ({ stopped: params.sessionId === "s1", mode: "tmux" }),
+      slashCommands: async (params) => ({ ...params, commands: params.provider === "claude" ? [{ name: "/compact", description: "Compact", source: "builtin" }] : [] }),
     });
     const waitingApprovals = [{ id: 7, agent: "claude", sessionId: "s1" }, { id: 8, agent: "claude", sessionId: "s1" }, { id: 9, agent: "codex", sessionId: "s1" }];
     const approvals = host.ctx.services.provide(approvalsV1, {
@@ -320,7 +318,7 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
     assert.equal(about.controlAllowed, false);
     assert.ok(about.methods.includes("approvals.decide"));
     assert.ok(about.methods.includes("appearance.get"));
-    assert.deepEqual(about.features, ["transcript.before", "transcript.stream"]);
+    assert.deepEqual(about.features, ["transcript.before", "transcript.stream", "control.attachments"]);
     assert.deepEqual(await phone.request("appearance.get"), { jellyfishStyle: "neon", at: 1 });
     const looked = new Promise((resolve) => phone.on("appearance.changed", resolve));
     appearance.emit("changed", { jellyfishStyle: "chunky", at: 2 });
@@ -353,6 +351,7 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
     assert.equal(prompts.at(-1), "plan it [plan]");
     await assert.rejects(phone.request("control.sendPrompt", { provider: "claude", sessionId: "s1", text: "go", permissionMode: "bypassPermissions" }), (error) => error.code === "BAD_PARAMS");
     assert.deepEqual(await phone.request("control.interrupt", { provider: "claude", sessionId: "s1" }), { stopped: true, mode: "tmux" });
+    assert.deepEqual((await phone.request("control.slashCommands", { provider: "claude", sessionId: "s1" })).commands.map((c) => c.name), ["/compact"]);
     const whole = await phone.request("transcript.toolOutput", { provider: "claude", sessionId: "s1", callId: "toolu_1", maxBytes: 1024 * 1024 });
     assert.deepEqual([whole.output, whole.maxBytes], ["all of it", 256 * 1024], "a LAN phone gets at most 256 KiB however much it asks for");
     await assert.rejects(phone.request("transcript.toolOutput", { provider: "claude", sessionId: "s1" }), (error) => error.code === "BAD_PARAMS");

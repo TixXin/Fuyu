@@ -2,13 +2,13 @@ export const ANNOUNCE_COOLDOWN_MS = 4_000;
 
 export type ConnectionItem = { id: string; name: string; state: string };
 export type ApprovalBrief = { key: string; toolName: string };
-export type OutboxBrief = { id: string; state: string; problem?: string | null };
+export type OutboxBrief = { id: string; state: string; problem?: string | null; problemCode?: string };
 
 export type StatusEvent =
   | { kind: "connected"; name: string }
   | { kind: "disconnected"; name: string }
   | { kind: "approvals"; count: number; toolName?: string }
-  | { kind: "sendFailed"; reason?: string | null };
+  | { kind: "sendFailed"; reason?: string | null; entryId?: string };
 
 export function createAnnouncementDeduper(cooldownMs = ANNOUNCE_COOLDOWN_MS, now: () => number = () => Date.now()) {
   let lastMessage = "";
@@ -134,7 +134,7 @@ export function createSendFailureTracker() {
       for (const id of [...failedIds]) {
         if (!currentIds.has(id)) failedIds.delete(id);
       }
-      return fresh ? { kind: "sendFailed", reason: fresh.problem } : null;
+      return fresh ? { kind: "sendFailed", reason: fresh.problem, entryId: fresh.id } : null;
     },
   };
 }

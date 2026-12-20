@@ -107,6 +107,7 @@ fn tick(events: &BTreeSet<String>, seen: &mut Seen, count: u32) {
     }
     if wants("power") {
         if let Some(power) = changed(&mut seen.power, power_now()) {
+            crate::system::keep_awake::set_on_battery(power.on_battery == Some(true));
             emit("power", json!(power));
         }
     }

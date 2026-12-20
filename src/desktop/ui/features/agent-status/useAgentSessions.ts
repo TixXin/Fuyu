@@ -1,17 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import type { RefreshScheduleSpec } from "../../lib/refresh-scheduler/policy";
-import { refreshScheduler } from "../../lib/refresh-scheduler/scheduler";
-import { listAgentSessions, listenAgentStatusChanged, type AgentSessionSummary } from "./api";
+import { listenAgentSessionsChanged, listAgentSessions, listenAgentStatusChanged, type AgentSessionSummary } from "./api";
 import { sameAgentSessions } from "./sessionList";
 
 const NO_SESSIONS: AgentSessionSummary[] = [];
 
-export function useAgentSessions(
-  enabled: boolean,
-  spec: RefreshScheduleSpec,
-  windowHours?: number,
-  idleIntervalMs = spec.normalMs,
-) {
+export function useAgentSessions(enabled: boolean, windowHours?: number) {
   const [sessions, setSessions] = useState<AgentSessionSummary[]>(NO_SESSIONS);
   const isLoading = useRef(false);
 
@@ -21,36 +14,36 @@ export function useAgentSessions(
       return;
     }
     let cancelled = false;
-    let lastReadAt = 0;
-    let busy = false;
+    let again = false;
     const refresh = async () => {
-      if (isLoading.current) return;
+      if (isLoading.current) {
+        again = true;
+        return;
+      }
       isLoading.current = true;
-      lastReadAt = Date.now();
-      refreshScheduler.markRan(spec.id);
       try {
         const next = await listAgentSessions(windowHours);
-        busy = next.some((session) => session.phase === "running" || session.phase === "waiting");
         if (!cancelled) setSessions((current) => (sameAgentSessions(current, next) ? current : next));
       } catch (error) {
         console.error("Failed to list agent sessions", error);
       } finally {
         isLoading.current = false;
+        if (again && !cancelled) {
+          again = false;
+          void refresh();
+        }
       }
     };
-    const tick = () => {
-      if (busy || Date.now() - lastReadAt >= idleIntervalMs) void refresh();
-    };
-    const stop = refreshScheduler.register(spec, tick, { runImmediately: true });
-    const unlisten = listenAgentStatusChanged(() => {
+    const onChange = () => {
       if (!cancelled) void refresh();
-    }).catch(() => undefined);
+    };
+    const unlisten = Promise.all([listenAgentSessionsChanged(onChange), listenAgentStatusChanged(onChange)]).catch(() => undefined);
+    void refresh();
     return () => {
       cancelled = true;
-      stop();
-      void unlisten.then((stopListening) => stopListening?.());
+      void unlisten.then((stops) => stops?.forEach((stop) => stop()));
     };
-  }, [enabled, spec, windowHours, idleIntervalMs]);
+  }, [enabled, windowHours]);
 
   return sessions;
 }

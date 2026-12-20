@@ -4,7 +4,19 @@ import type { Palette } from "../../theme/tokens.ts";
 import { Icon } from "../Icon.tsx";
 import type { OriginalJob } from "./useOriginal.ts";
 
-export function OriginalBar({ job, palette, bottom, onCancel }: { job: OriginalJob; palette: Palette; bottom: number; onCancel: () => void }) {
+export function OriginalBar({
+  job,
+  palette,
+  bottom,
+  labelKey = "clipFetching",
+  onCancel,
+}: {
+  job: OriginalJob;
+  palette: Palette;
+  bottom: number;
+  labelKey?: "clipFetching" | "clipSendingImage";
+  onCancel: () => void;
+}) {
   const t = useText();
   const percent = job.total ? Math.min(100, Math.floor((job.done * 100) / job.total)) : 0;
   return (
@@ -12,7 +24,7 @@ export function OriginalBar({ job, palette, bottom, onCancel }: { job: OriginalJ
       <View style={styles.head}>
         <Icon name="image" size={16} color={palette.textMuted} />
         <Text numberOfLines={1} style={[styles.label, { color: palette.text }]}>
-          {t("clipFetching", { percent })}
+          {t(labelKey, { percent })}
         </Text>
         <Pressable accessibilityRole="button" accessibilityLabel={t("clipCancel")} onPress={onCancel} style={styles.cancelBtn}>
           <Icon name="close" size={18} color={palette.textMuted} />

@@ -40,21 +40,24 @@ export function TableBlock({ head, rows, align }: Props) {
     </View>
   );
   return (
-    <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator style={[styles.box, { borderColor: palette.border }]}>
-      <View>
-        <View style={[styles.row, { backgroundColor: palette.group }]}>{head.map((content, column) => cell(content, column, true, rows.length === 0))}</View>
-        {rows.map((row, index) => (
-          <View key={index} style={styles.row}>
-            {row.map((content, column) => cell(content, column, false, index === rows.length - 1))}
-          </View>
-        ))}
-      </View>
-    </ScrollView>
+    <View style={[styles.frame, { borderColor: palette.border }]}>
+      <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator style={styles.scroll}>
+        <View>
+          <View style={[styles.row, { backgroundColor: palette.group }]}>{head.map((content, column) => cell(content, column, true, rows.length === 0))}</View>
+          {rows.map((row, index) => (
+            <View key={index} style={styles.row}>
+              {row.map((content, column) => cell(content, column, false, index === rows.length - 1))}
+            </View>
+          ))}
+        </View>
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  box: { borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, flexGrow: 0, maxWidth: "100%" },
+  frame: { width: "100%", maxWidth: "100%", borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
+  scroll: { flexGrow: 0, flexShrink: 0, maxWidth: "100%" },
   row: { flexDirection: "row" },
   cell: { paddingHorizontal: 10, paddingVertical: 7, borderRightWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
   lastColumn: { borderRightWidth: 0 },

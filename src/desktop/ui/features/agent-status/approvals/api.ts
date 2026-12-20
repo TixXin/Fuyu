@@ -62,7 +62,7 @@ export type AgentApprovalCloseReason = "decided" | "timeout" | "disconnected" | 
 export type AgentApprovalClosed = {
   id: number;
   reason: AgentApprovalCloseReason;
-  decision?: "allow" | "allowSession" | "deny";
+  decision?: "allow" | "allowSession" | "deny" | "answer";
   decidedBy?: AgentApprovalDecidedBy;
   request?: AgentApprovalRequest;
 };

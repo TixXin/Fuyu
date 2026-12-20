@@ -52,7 +52,7 @@ export function PluginSettingsHubView({ view, hostOff = false, onOpenPage }: { v
   const selected = entries.find((entry) => entry.id === selectedId) ?? null;
 
   const grantEntry = grantFor && grantsOf ? entries.find((entry) => entry.id === grantFor) ?? null : null;
-  const grantList = grantEntry && grantsOf ? grantNeeds(grantEntry.plugin.permissions, grantsOf(grantEntry.id), grantEntry.plugin.tier) : [];
+  const grantList = grantEntry && grantsOf ? grantNeeds(grantEntry.plugin.permissions, grantsOf(grantEntry.id), grantEntry.plugin.tier, grantEntry.id, grantEntry.plugin.source) : [];
 
   const requestDisable = (entry: InstalledEntry) => {
     const dependents = findPluginDependents(entry.id, entries, "disable");

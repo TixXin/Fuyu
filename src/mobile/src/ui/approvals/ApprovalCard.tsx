@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useLang, useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
@@ -6,12 +6,17 @@ import { AgentLogo } from "../AgentLogo.tsx";
 import { folderName, providerName } from "../agents.ts";
 import { confirmAction } from "../confirm.ts";
 import { FONT_SCALE_CAPSULE, FONT_SCALE_COMPACT_BODY, FONT_SCALE_CONTROL, FONT_SCALE_TITLE } from "../fontScale.ts";
+import { hapticSuccess, hapticTap, hapticWarn } from "../haptics.ts";
 import { Icon } from "../Icon.tsx";
 import { Jellyfish } from "../jelly/Jellyfish.tsx";
 import { useLayoutMetrics } from "../layout.ts";
+import { animateLayout } from "../motion.ts";
 import { useAgo } from "../useAgo.ts";
+import { useReducedMotion } from "../useReducedMotion.ts";
 import { CARD_LINES } from "./approvalGate.ts";
 import { ApprovalBody, CARD_FONT, CARD_INSET } from "./ApprovalBody.tsx";
+import { QuestionForm } from "./QuestionForm.tsx";
+import { buildQuestionViewModel, readQuestions, type ApprovalQuestion } from "./questionModel.ts";
 import { useApprovalView } from "./useApprovalView.ts";
 import { useTapGuard } from "./useTapGuard.ts";
 import {
@@ -35,6 +40,7 @@ export type Approval = {
   remoteHost?: string;
   canDecide: boolean;
   sessionAllow?: SessionAllow;
+  questions?: ApprovalQuestion[];
 };
 
 const KEYS = ["command", "file_path", "path", "url", "pattern", "query", "description", "prompt", "question"];
@@ -67,12 +73,18 @@ export function ApprovalCard({ item, computer, computerLabel, sessionTitle, busy
   const t = useText();
   const lang = useLang();
   const ago = useAgo();
+  const reduced = useReducedMotion();
   const { singleColumn } = useLayoutMetrics();
   const rowStyle = [styles.row, singleColumn ? styles.rowStack : null];
   const buttonStyle = [styles.button, singleColumn ? styles.buttonStack : null];
   const tool = item.toolName;
   const place = [computer, providerName(item.agent), folderName(item.cwd), item.remoteHost].filter(Boolean).join(" · ");
   const question = item.kind === "question";
+  const parsedQuestions = useMemo(() => (question ? readQuestions(item.questions) : null), [question, item.questions]);
+  const readOnlyQuestionModel = useMemo(
+    () => (parsedQuestions && !item.canDecide ? buildQuestionViewModel(parsedQuestions, { toolInput: item.toolInput, item }) : null),
+    [parsedQuestions, item],
+  );
   const locked = busy || disabled || !item.canDecide;
   const [reason, setReason] = useState<string | null>(null);
   const [whole, setWhole] = useState(false);
@@ -105,7 +117,7 @@ export function ApprovalCard({ item, computer, computerLabel, sessionTitle, busy
   };
 
   return (
-    <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+    <View ref={guard.viewRef} collapsable={false} onLayout={guard.onLayout} style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
       <View style={styles.top}>
         <Jellyfish mood="waiting" height={26} light={palette.scheme === "light"} still />
         <View style={styles.main}>
@@ -121,13 +133,55 @@ export function ApprovalCard({ item, computer, computerLabel, sessionTitle, busy
         </View>
         <Text maxFontSizeMultiplier={FONT_SCALE_CAPSULE} style={[styles.time, { color: palette.subtle }]}>{ago(item.receivedAt)}</Text>
       </View>
-      {question ? (
+      {question && parsedQuestions && item.canDecide ? (
+        <QuestionForm
+          item={item}
+          questions={parsedQuestions}
+          limit={CARD_LINES}
+          busy={busy}
+          disabled={disabled}
+          onAnswer={(answers) => onDecide("answer", { answers })}
+          onNoteFocus={onNoteFocus}
+        />
+      ) : question && readOnlyQuestionModel ? (
+        <View style={[styles.code, { backgroundColor: palette.group }]}>
+          <Text numberOfLines={whole ? undefined : 8} selectable style={[styles.questionText, { color: palette.text }]}>
+            {readOnlyQuestionModel.fullText}
+          </Text>
+          {readOnlyQuestionModel.invisible ? <Text style={[styles.noticeBody, { color: palette.wait }]}>{t("approvalInvisible")}</Text> : null}
+          {readOnlyQuestionModel.fullText.split("\n").length > 8 || readOnlyQuestionModel.fullText.length > 320 ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={whole ? t("sessionShowLess") : t("approvalShowAll")}
+              hitSlop={8}
+              onPress={() => {
+                hapticTap();
+                animateLayout(reduced);
+                setWhole(!whole);
+              }}
+              style={styles.more}
+            >
+              <Text style={[styles.moreText, { color: palette.textMuted }]}>{whole ? t("sessionShowLess") : t("approvalShowAll")}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : question ? (
         <View style={[styles.code, { backgroundColor: palette.group }]}>
           <Text numberOfLines={whole ? undefined : 8} selectable style={[styles.questionText, { color: palette.text }]}>
             {body}
           </Text>
           {long ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={whole ? t("sessionShowLess") : t("approvalShowAll")} hitSlop={8} onPress={() => setWhole(!whole)} style={styles.more}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={whole ? t("sessionShowLess") : t("approvalShowAll")}
+              hitSlop={8}
+              onPress={() => {
+                hapticTap();
+                animateLayout(reduced);
+                setWhole(!whole);
+              }}
+              style={styles.more}
+            >
               <Text style={[styles.moreText, { color: palette.textMuted }]}>{whole ? t("sessionShowLess") : t("approvalShowAll")}</Text>
             </Pressable>
           ) : null}
@@ -135,7 +189,7 @@ export function ApprovalCard({ item, computer, computerLabel, sessionTitle, busy
       ) : (
         <ApprovalBody view={view} />
       )}
-      {question ? (
+      {question && parsedQuestions && item.canDecide ? null : question && !parsedQuestions ? (
         <View style={[styles.noticeBox, { backgroundColor: palette.group, borderColor: palette.border }]}>
           <Icon name="chat" size={16} color={palette.textMuted} />
           <Text style={[styles.noticeBody, { color: palette.textMuted }]}>{t("approvalQuestionBody")}</Text>
@@ -150,17 +204,49 @@ export function ApprovalCard({ item, computer, computerLabel, sessionTitle, busy
         </View>
       ) : (
         <View style={rowStyle}>
-          <Pressable accessibilityRole="button" accessibilityLabel={t("a11yDenyTool", { tool })} disabled={held} onPress={() => guard.tap(() => onDecide("deny"))} style={[buttonStyle, { backgroundColor: palette.fill, opacity: held ? 0.5 : 1 }]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t("a11yDenyTool", { tool })}
+            disabled={held}
+            onPress={() =>
+              guard.tap(() => {
+                hapticWarn();
+                onDecide("deny");
+              })
+            }
+            style={({ pressed }) => [buttonStyle, { backgroundColor: palette.fill, opacity: held ? 0.5 : pressed ? 0.8 : 1 }]}
+          >
             <Icon name="close" size={17} color={palette.danger} />
             <Text maxFontSizeMultiplier={FONT_SCALE_CONTROL} style={[styles.buttonText, { color: palette.danger }]}>{t("approvalDeny")}</Text>
           </Pressable>
           {view.gate === "computer" ? null : view.gate === "expand" ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={t("approvalExpandToAllow")} disabled={locked} onPress={view.expand} style={[buttonStyle, { backgroundColor: palette.ink, opacity: locked ? 0.5 : 1 }]}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("approvalExpandToAllow")}
+              disabled={locked}
+              onPress={() => {
+                hapticTap();
+                animateLayout(reduced);
+                view.expand();
+              }}
+              style={({ pressed }) => [buttonStyle, { backgroundColor: palette.ink, opacity: locked ? 0.5 : pressed ? 0.85 : 1 }]}
+            >
               <Icon name="down" size={17} color={palette.onInk} />
               <Text maxFontSizeMultiplier={FONT_SCALE_CONTROL} style={[styles.buttonText, { color: palette.onInk }]}>{t("approvalExpandToAllow")}</Text>
             </Pressable>
           ) : (
-            <Pressable accessibilityRole="button" accessibilityLabel={sessionAllow ? `${allowLabel} ${tool}` : t("a11yAllowTool", { tool })} disabled={held} onPress={() => guard.tap(() => onDecide("allow"))} style={[buttonStyle, { backgroundColor: palette.ink, opacity: held ? 0.5 : 1 }]}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={sessionAllow ? `${allowLabel} ${tool}` : t("a11yAllowTool", { tool })}
+              disabled={held}
+              onPress={() =>
+                guard.tap(() => {
+                  hapticSuccess();
+                  onDecide("allow");
+                })
+              }
+              style={({ pressed }) => [buttonStyle, { backgroundColor: palette.ink, opacity: held ? 0.5 : pressed ? 0.85 : 1 }]}
+            >
               {busy ? <ActivityIndicator color={palette.onInk} /> : <Icon name="check" size={17} color={palette.onInk} />}
               <Text maxFontSizeMultiplier={FONT_SCALE_CONTROL} style={[styles.buttonText, { color: palette.onInk }]}>{allowLabel}</Text>
             </Pressable>
@@ -183,7 +269,18 @@ export function ApprovalCard({ item, computer, computerLabel, sessionTitle, busy
         </View>
       ) : null}
       {question || !item.canDecide ? null : reason === null ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={t("approvalDenyWithReason")} disabled={locked} hitSlop={6} onPress={() => setReason("")} style={styles.reasonLink}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t("approvalDenyWithReason")}
+          disabled={locked}
+          hitSlop={6}
+          onPress={() => {
+            hapticTap();
+            animateLayout(reduced);
+            setReason("");
+          }}
+          style={styles.reasonLink}
+        >
           <Text maxFontSizeMultiplier={FONT_SCALE_CONTROL} style={[styles.reasonLinkText, { color: palette.textMuted }]}>{t("approvalDenyWithReason")}</Text>
         </Pressable>
       ) : (

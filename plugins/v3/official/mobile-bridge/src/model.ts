@@ -34,18 +34,20 @@ export interface BridgeConfig {
 }
 
 export const DEFAULT_CONFIG: BridgeConfig = {
-  enabled: false,
+  enabled: true,
   port: DEFAULT_PORT,
   lan: true,
   discoverable: true,
-  relayMode: hostedAvailable() ? "hosted" : "off",
+  relayMode: "off",
   relayUrl: "",
-  allowDesktopControl: false,
-  keepAwake: false,
+  allowDesktopControl: true,
+  keepAwake: true,
   desktopName: "",
   pushGatewayUrl: "",
-  pushMode: hostedAvailable() ? "hosted" : "custom",
+  pushMode: "custom",
 };
+
+export const LEGACY_DEFAULT_FLAGS = { enabled: false, allowDesktopControl: false, keepAwake: false } as const;
 
 export interface DeviceView {
   id: string;
@@ -77,6 +79,7 @@ export interface BridgeState {
   fingerprint: string | null;
   hasAccessCode: boolean;
   push: { gateway: boolean; registered: number };
+  keepAwakeBlocked: boolean;
   updatedAt: number;
 }
 

@@ -1,5 +1,5 @@
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     ffi::OsString,
     fs,
     path::{Path, PathBuf},
@@ -54,11 +54,33 @@ const DB_CACHE_TTL: Duration = Duration::from_secs(30 * 60);
 
 type Stamp = (u64, Option<std::time::SystemTime>, u64, Option<std::time::SystemTime>);
 
+#[derive(Clone, PartialEq, Eq)]
+struct SessionFingerprint {
+    title: Option<String>,
+    directory: Option<String>,
+    model: Option<String>,
+    updated: i64,
+    busy: Option<i64>,
+    idle: Option<i64>,
+    outcome: Option<String>,
+    agent: Option<String>,
+    latest_message: Option<(String, Option<i64>)>,
+}
+
+#[derive(Clone)]
+struct CachedSession {
+    fingerprint: SessionFingerprint,
+    stored: Stored,
+}
+
+type SessionCache = HashMap<String, CachedSession>;
+
 struct CachedDb {
     path: PathBuf,
     stamp: Stamp,
     since: i64,
     rows: Vec<Stored>,
+    sessions: SessionCache,
     touched_at: Instant,
 }
 
@@ -97,6 +119,7 @@ fn store_cache(
     stamp: Stamp,
     since: i64,
     rows: Vec<Stored>,
+    sessions: SessionCache,
     now: Instant,
 ) {
     prune_cache(cache, now);
@@ -105,7 +128,7 @@ fn store_cache(
         cache.sort_by_key(|entry| entry.touched_at);
         cache.drain(..cache.len() + 1 - MAX_CACHED_DBS);
     }
-    cache.push(CachedDb { path: db, stamp, since, rows, touched_at: now });
+    cache.push(CachedDb { path: db, stamp, since, rows, sessions, touched_at: now });
 }
 
 pub fn running_app() -> Option<String> {
@@ -131,15 +154,16 @@ pub fn cached_rows(db: &Path, since: i64) -> Vec<Stored> {
         cache.retain(|entry| entry.path != db);
         return Vec::new();
     };
-    {
+    let previous = {
         let mut cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(rows) = lookup_cache(&mut cache, db, &stamp, since, now) {
             return rows;
         }
-    }
-    let rows = read_database(db, since).unwrap_or_default();
+        cache.iter().find(|entry| entry.path == db).map(|entry| entry.sessions.clone())
+    };
+    let (rows, sessions) = read_database_with_cache(db, since, previous.as_ref()).unwrap_or_default();
     let mut cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
-    store_cache(&mut cache, db.to_path_buf(), stamp, since, rows.clone(), Instant::now());
+    store_cache(&mut cache, db.to_path_buf(), stamp, since, rows.clone(), sessions, Instant::now());
     rows
 }
 
@@ -214,23 +238,40 @@ pub fn finish(stored: Vec<Stored>, service: Service, now: i64) -> Vec<AgentSessi
 }
 
 pub fn read_database(db: &Path, since: i64) -> rusqlite::Result<Vec<Stored>> {
+    read_database_with_cache(db, since, None).map(|(rows, _)| rows)
+}
+
+fn read_database_with_cache(
+    db: &Path,
+    since: i64,
+    previous: Option<&SessionCache>,
+) -> rusqlite::Result<(Vec<Stored>, SessionCache)> {
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let conn = Connection::open_with_flags(db, flags)?;
     conn.busy_timeout(Duration::from_millis(250))?;
     let mut rows = Vec::new();
+    let mut sessions = SessionCache::new();
     let mut seen = HashSet::new();
     if let Some(columns) = columns(&conn, "session_v2")? {
-        for row in read_v2(&conn, &columns, since)? {
-            seen.insert(row.summary.session_id.clone());
-            rows.push(row);
+        for cached in read_v2(&conn, &columns, since, previous)? {
+            let id = cached.stored.summary.session_id.clone();
+            seen.insert(id.clone());
+            rows.push(cached.stored.clone());
+            sessions.insert(id, cached);
         }
     }
-    if let (Some(columns), Some(_)) = (columns(&conn, "session")?, columns(&conn, "message")?) {
+    if let (Some(columns), Some(message_columns)) = (columns(&conn, "session")?, columns(&conn, "message")?) {
         if columns.contains("title") && columns.contains("directory") {
-            rows.extend(read_v1(&conn, &columns, since)?.into_iter().filter(|row| !seen.contains(&row.summary.session_id)));
+            for cached in read_v1(&conn, &columns, &message_columns, since, previous)? {
+                let id = cached.stored.summary.session_id.clone();
+                if seen.insert(id.clone()) {
+                    rows.push(cached.stored.clone());
+                    sessions.insert(id, cached);
+                }
+            }
         }
     }
-    Ok(rows)
+    Ok((rows, sessions))
 }
 
 fn columns(conn: &Connection, table: &str) -> rusqlite::Result<Option<HashSet<String>>> {
@@ -288,11 +329,50 @@ fn session_rows(conn: &Connection, table: &str, columns: &HashSet<String>, since
     rows.collect()
 }
 
-fn read_v2(conn: &Connection, columns: &HashSet<String>, since: i64) -> rusqlite::Result<Vec<Stored>> {
+impl SessionRow {
+    fn fingerprint(&self, latest_message: Option<(String, Option<i64>)>) -> SessionFingerprint {
+        SessionFingerprint {
+            title: self.title.clone(),
+            directory: self.directory.clone(),
+            model: self.model.clone(),
+            updated: self.updated,
+            busy: self.busy,
+            idle: self.idle,
+            outcome: self.outcome.clone(),
+            agent: self.agent.clone(),
+            latest_message,
+        }
+    }
+}
+
+fn reusable<'a>(previous: Option<&'a SessionCache>, id: &str, fingerprint: &SessionFingerprint) -> Option<&'a Stored> {
+    let cached = previous?.get(id)?;
+    (cached.stored.state != TurnState::Working && cached.fingerprint == *fingerprint).then_some(&cached.stored)
+}
+
+fn read_v2(
+    conn: &Connection,
+    columns: &HashSet<String>,
+    since: i64,
+    previous: Option<&SessionCache>,
+) -> rusqlite::Result<Vec<CachedSession>> {
     let has_parts = columns_exist(conn, "session_part")?;
-    let has_messages = columns_exist(conn, "session_message")?;
+    let msg_cols = self::columns(conn, "session_message")?;
+    let has_messages = msg_cols.is_some();
+    let msg_updated = msg_cols.as_ref().map_or("NULL", |cols| column(cols, "time_updated"));
+    let latest_sql = format!("SELECT id, {msg_updated} FROM session_message WHERE session_id = ?1 ORDER BY seq DESC LIMIT 1");
     let mut out = Vec::new();
     for row in session_rows(conn, "session_v2", columns, since)? {
+        let latest_message = if has_messages {
+            conn.query_row(&latest_sql, [&row.id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<i64>>(1)?))).optional()?
+        } else {
+            None
+        };
+        let fingerprint = row.fingerprint(latest_message);
+        if let Some(stored) = reusable(previous, &row.id, &fingerprint) {
+            out.push(CachedSession { fingerprint, stored: stored.clone() });
+            continue;
+        }
         let messages = if has_messages { v2_messages(conn, &row.id, has_parts)? } else { Turn::default() };
         let state = match (row.busy, row.idle) {
             (Some(busy), idle) if busy > idle.unwrap_or(0) => TurnState::Working,
@@ -303,23 +383,44 @@ fn read_v2(conn: &Connection, columns: &HashSet<String>, since: i64) -> rusqlite
             (None, None) => messages.state,
         };
         let updated = [Some(row.updated), row.busy, row.idle, messages.at].into_iter().flatten().max().unwrap_or(row.updated);
-        out.push(Stored { summary: summary(&row, &messages, updated, state), state, from_service: true });
+        let stored = Stored { summary: summary(&row, &messages, updated, state), state, from_service: true };
+        out.push(CachedSession { fingerprint, stored });
     }
     Ok(out)
 }
 
-fn read_v1(conn: &Connection, columns: &HashSet<String>, since: i64) -> rusqlite::Result<Vec<Stored>> {
+fn read_v1(
+    conn: &Connection,
+    columns: &HashSet<String>,
+    message_columns: &HashSet<String>,
+    since: i64,
+    previous: Option<&SessionCache>,
+) -> rusqlite::Result<Vec<CachedSession>> {
     let has_parts = columns_exist(conn, "part")?;
     let has_todos = columns_exist(conn, "todo")?;
-    let main_only = self::columns(conn, "message")?.is_some_and(|columns| columns.contains("agent_id"));
+    let main_only = message_columns.contains("agent_id");
+    let agent = if main_only { "AND coalesce(agent_id, 'main') = 'main'" } else { "" };
+    let msg_updated = column(message_columns, "time_updated");
+    let latest_sql = format!(
+        "SELECT id, {msg_updated} FROM message WHERE session_id = ?1 {agent} ORDER BY time_created DESC, id DESC LIMIT 1"
+    );
     let mut out = Vec::new();
     for row in session_rows(conn, "session", columns, since)? {
+        let latest_message = conn
+            .query_row(&latest_sql, [&row.id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<i64>>(1)?)))
+            .optional()?;
+        let fingerprint = row.fingerprint(latest_message);
+        if let Some(stored) = reusable(previous, &row.id, &fingerprint) {
+            out.push(CachedSession { fingerprint, stored: stored.clone() });
+            continue;
+        }
         let mut messages = v1_messages(conn, &row.id, has_parts, main_only)?;
         if has_todos {
             messages.todos = v1_todos(conn, &row.id)?;
         }
         let updated = [Some(row.updated), messages.at].into_iter().flatten().max().unwrap_or(row.updated);
-        out.push(Stored { summary: summary(&row, &messages, updated, messages.state), state: messages.state, from_service: false });
+        let stored = Stored { summary: summary(&row, &messages, updated, messages.state), state: messages.state, from_service: false };
+        out.push(CachedSession { fingerprint, stored });
     }
     Ok(out)
 }
@@ -343,6 +444,7 @@ struct Turn {
     todos: Option<TodoProgress>,
     seen_assistant: bool,
     seen_todos: bool,
+    failure_reason: Option<super::failure_reason::SessionFailureReason>,
 }
 
 impl Turn {
@@ -355,11 +457,7 @@ impl Turn {
         }
         if !self.seen_assistant {
             self.seen_assistant = true;
-            self.tool = tools
-                .iter()
-                .rev()
-                .find(|tool| tool["state"]["status"].as_str().is_some_and(|status| ACTIVE_TOOL.contains(&status)))
-                .and_then(opencode_tool_call);
+            self.tool = tools.iter().rev().find(|tool| is_active_tool(tool)).and_then(opencode_tool_call);
         }
         if !self.seen_todos {
             if let Some(call) = tools.iter().rev().find(|tool| tool_name(tool) == Some(TODO_TOOL) && tool["state"]["input"]["todos"].is_array()) {
@@ -368,6 +466,10 @@ impl Turn {
             }
         }
     }
+}
+
+fn is_active_tool(tool: &Value) -> bool {
+    tool["state"]["status"].as_str().is_some_and(|status| ACTIVE_TOOL.contains(&status))
 }
 
 fn tool_name(tool: &Value) -> Option<&str> {
@@ -418,9 +520,6 @@ fn v2_messages(conn: &Connection, session: &str, has_parts: bool) -> rusqlite::R
                 state.get_or_insert(TurnState::Working);
             }
             "assistant" => {
-                if state.is_none() {
-                    state = Some(assistant_state(&data));
-                }
                 if turn.model.is_none() {
                     turn.model = text(&data["model"]["id"]).or_else(|| text(&data["model"]["modelID"]));
                 }
@@ -430,6 +529,13 @@ fn v2_messages(conn: &Connection, session: &str, has_parts: bool) -> rusqlite::R
                 let mut tools = tools_in(&data["content"]);
                 if tools.is_empty() && has_parts {
                     tools = v2_part_tools(conn, &id)?;
+                }
+                if state.is_none() {
+                    let next_state = assistant_state(&data, &tools);
+                    if next_state == TurnState::Failed {
+                        turn.failure_reason = super::failure_reason::classify_error_value(&data["error"], None);
+                    }
+                    state = Some(next_state);
                 }
                 turn.take_assistant(&data, &tools);
             }
@@ -486,9 +592,6 @@ fn v1_messages(conn: &Connection, session: &str, has_parts: bool, main_only: boo
                 state.get_or_insert(TurnState::Working);
             }
             Some("assistant") => {
-                if state.is_none() {
-                    state = Some(assistant_state(&data));
-                }
                 if turn.model.is_none() {
                     turn.model = text(&data["modelID"]).or_else(|| text(&data["modelId"]));
                 }
@@ -496,6 +599,13 @@ fn v1_messages(conn: &Connection, session: &str, has_parts: bool, main_only: boo
                     turn.reply = v1_text(&parts);
                 }
                 let tools: Vec<Value> = parts.into_iter().filter(|part| part["type"] == "tool").collect();
+                if state.is_none() {
+                    let next_state = assistant_state(&data, &tools);
+                    if next_state == TurnState::Failed {
+                        turn.failure_reason = super::failure_reason::classify_error_value(&data["error"], None);
+                    }
+                    state = Some(next_state);
+                }
                 turn.take_assistant(&data, &tools);
             }
             _ => {}
@@ -509,7 +619,9 @@ fn v1_messages(conn: &Connection, session: &str, has_parts: bool, main_only: boo
 }
 
 fn v1_parts(conn: &Connection, message: &str) -> rusqlite::Result<Vec<Value>> {
-    let mut statement = conn.prepare("SELECT data FROM part WHERE message_id = ?1 ORDER BY id")?;
+    let mut statement = conn.prepare(
+        "SELECT data FROM part WHERE message_id = ?1 AND json_valid(data) AND json_extract(data, '$.type') IN ('text', 'tool') ORDER BY id",
+    )?;
     let parts = statement.query_map([message], |row| row.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(parts.iter().map(|data| json(data)).collect())
 }
@@ -523,10 +635,13 @@ fn v1_text(parts: &[Value]) -> Option<String> {
     )
 }
 
-fn assistant_state(data: &Value) -> TurnState {
+fn assistant_state(data: &Value, tools: &[Value]) -> TurnState {
     if !data["error"].is_null() {
         TurnState::Failed
-    } else if data["time"]["completed"].is_null() {
+    } else if data["time"]["completed"].is_null()
+        || data["finish"].as_str() == Some("tool-calls")
+        || tools.iter().any(is_active_tool)
+    {
         TurnState::Working
     } else {
         TurnState::Done
@@ -587,6 +702,7 @@ fn summary(row: &SessionRow, turn: &Turn, updated: i64, state: TurnState) -> Age
         parent_id: None,
         context_tokens: turn.tokens,
         context_percent: None,
+        failure_reason: (state == TurnState::Failed).then_some(turn.failure_reason).flatten(),
     }
 }
 
@@ -617,7 +733,7 @@ mod cache_tests {
         let mut cache = Vec::new();
         let t0 = Instant::now();
         let stamp: Stamp = (10, None, 0, None);
-        store_cache(&mut cache, PathBuf::from("/tmp/old.db"), stamp, 0, Vec::new(), t0);
+        store_cache(&mut cache, PathBuf::from("/tmp/old.db"), stamp, 0, Vec::new(), SessionCache::new(), t0);
         assert!(lookup_cache(&mut cache, Path::new("/tmp/old.db"), &stamp, 0, t0 + Duration::from_secs(5)).is_some());
 
         let expired = t0 + DB_CACHE_TTL + Duration::from_secs(6);
@@ -626,7 +742,15 @@ mod cache_tests {
 
         for index in 0..(MAX_CACHED_DBS + 3) {
             let at = expired + Duration::from_secs(index as u64 + 1);
-            store_cache(&mut cache, PathBuf::from(format!("/tmp/db-{index}.sqlite")), stamp, 0, Vec::new(), at);
+            store_cache(
+                &mut cache,
+                PathBuf::from(format!("/tmp/db-{index}.sqlite")),
+                stamp,
+                0,
+                Vec::new(),
+                SessionCache::new(),
+                at,
+            );
         }
         assert_eq!(cache.len(), MAX_CACHED_DBS);
         assert!(!cache.iter().any(|entry| entry.path == Path::new("/tmp/db-0.sqlite")));

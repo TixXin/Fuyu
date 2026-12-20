@@ -350,10 +350,10 @@ fn transcript_files(cursor_home: &Path) -> Vec<(String, PathBuf)> {
             continue;
         };
         for session in sessions.flatten() {
-            let dir = session.path();
-            if !dir.is_dir() {
+            if !super::session_files::is_dir_entry(&session) {
                 continue;
             }
+            let dir = session.path();
             let name = session.file_name().to_string_lossy().into_owned();
             let file = dir.join(format!("{name}.jsonl"));
             if file.is_file() {
@@ -419,6 +419,7 @@ fn read_session(project: &str, file: &Path, meta: &TitleMeta, now: i64, window_m
         context_percent: None,
         remote_host: None,
         parent_id: None,
+        failure_reason: (state == TurnState::Failed).then_some(parsed.failure_reason).flatten(),
     })
 }
 
@@ -427,13 +428,20 @@ struct Parsed {
     last_prompt: Option<String>,
     last_message: Option<String>,
     tool: Option<ToolCall>,
+    failure_reason: Option<super::failure_reason::SessionFailureReason>,
 }
 
 fn parse_transcript(tail: &str) -> Parsed {
-    let mut parsed = Parsed { state: TurnState::Unknown, last_prompt: None, last_message: None, tool: None };
+    let mut parsed = Parsed { state: TurnState::Unknown, last_prompt: None, last_message: None, tool: None, failure_reason: None };
     for value in tail.lines().filter_map(|line| serde_json::from_str::<Value>(line).ok()) {
         if value["type"] == "turn_ended" {
             parsed.state = if value["status"] == "error" { TurnState::Failed } else { TurnState::Done };
+            parsed.failure_reason = if parsed.state == TurnState::Failed {
+                let detail = value["message"].as_str().or_else(|| value["reason"].as_str());
+                super::failure_reason::classify_error_value(&value["error"], detail)
+            } else {
+                None
+            };
             parsed.tool = None;
             continue;
         }
@@ -443,6 +451,7 @@ fn parse_transcript(tail: &str) -> Parsed {
                     parsed.last_prompt = shorten(&text, 160);
                 }
                 parsed.state = TurnState::Working;
+                parsed.failure_reason = None;
                 parsed.tool = None;
             }
             Some("assistant") => {
@@ -452,8 +461,10 @@ fn parse_transcript(tail: &str) -> Parsed {
                 if let Some(tool) = tool_call(&value) {
                     parsed.tool = Some(tool);
                     parsed.state = TurnState::Working;
+                    parsed.failure_reason = None;
                 } else if parsed.last_message.is_some() {
                     parsed.state = TurnState::Done;
+                    parsed.failure_reason = None;
                     parsed.tool = None;
                 }
             }
@@ -731,7 +742,7 @@ pub fn resolve_workspace(root: &Path, dashed: &str) -> Option<PathBuf> {
 fn longest_child(dir: &Path, rest: &str) -> Option<String> {
     let mut best: Option<String> = None;
     for entry in fs::read_dir(dir).ok()?.flatten() {
-        if !entry.path().is_dir() {
+        if !super::session_files::is_dir_entry(&entry) {
             continue;
         }
         let name = entry.file_name().to_string_lossy().into_owned();

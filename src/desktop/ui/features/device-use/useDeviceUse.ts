@@ -1,9 +1,6 @@
 import { useEffect, useState } from "react";
-import { visibilityInterval } from "../../lib/useVisibilityInterval";
-import { getDeviceUse, type DeviceUse } from "./api";
-import { sameDeviceUse } from "./deviceUse";
-
-const POLL_MS = 2000;
+import { getDeviceUse, listenDeviceUseChanged, unwatchDeviceUse, watchDeviceUse, type DeviceUse } from "./api";
+import { normalizeDeviceUse, sameDeviceUse } from "./deviceUse";
 
 export const NO_DEVICE_USE: DeviceUse = { camera: [], microphone: [] };
 
@@ -12,20 +9,30 @@ export function useDeviceUse(): DeviceUse {
 
   useEffect(() => {
     let cancelled = false;
-    const refresh = async () => {
+    let unlisten: (() => void) | undefined;
+    const apply = (reply: DeviceUse | null | undefined) => {
+      const next = normalizeDeviceUse(reply, NO_DEVICE_USE);
+      if (!cancelled) setDeviceUse((current) => (sameDeviceUse(current, next) ? current : next));
+    };
+    const start = async () => {
       try {
-        const reply = await getDeviceUse();
-        const next = Array.isArray(reply?.camera) && Array.isArray(reply?.microphone) ? reply : NO_DEVICE_USE;
-        if (!cancelled) setDeviceUse((current) => (sameDeviceUse(current, next) ? current : next));
+        const stop = await listenDeviceUseChanged(apply);
+        if (cancelled) {
+          stop();
+          return;
+        }
+        unlisten = stop;
+        await watchDeviceUse();
+        apply(await getDeviceUse());
       } catch (error) {
-        console.error("Failed to read camera and microphone use", error);
+        console.error("Failed to watch camera and microphone use", error);
       }
     };
-    void refresh();
-    const stop = visibilityInterval(() => void refresh(), POLL_MS);
+    void start();
     return () => {
       cancelled = true;
-      stop();
+      unlisten?.();
+      void unwatchDeviceUse().catch(() => undefined);
     };
   }, []);
 

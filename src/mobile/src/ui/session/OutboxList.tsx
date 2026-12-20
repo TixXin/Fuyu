@@ -1,38 +1,70 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import type { OutboxEntry } from "../../core/outbox.ts";
-import { sendQueue } from "../../core/sendQueue.ts";
+import { sendQueue, stopAndSend } from "../../core/sendQueue.ts";
 import { useText } from "../../i18n/useText.ts";
 import type { TextKey } from "../../i18n/zh.ts";
 import { useTheme } from "../../theme/useTheme.ts";
 import { Icon } from "../Icon.tsx";
+import { outboxProblemKey } from "./failureText.ts";
 
 function statusKey(entry: OutboxEntry, online: boolean): TextKey {
-  if (entry.state === "sending") return "outboxSending";
+  if (entry.state === "sending") return entry.attachments?.length ? "attachSendingCount" : "outboxSending";
   if (entry.state === "held") return "outboxHeld";
   if (entry.state === "failed") return "outboxFailed";
   if (!online) return "outboxWaiting";
-  return sendQueue.waitsForTurn(entry) ? "outboxAfterTurn" : "outboxQueued";
+  if (sendQueue.waitsForUnlock(entry)) return "outboxWaitUnlock";
+  if (!sendQueue.waitsForTurn(entry)) return "outboxQueued";
+  if (entry.stopping) return "outboxStopping";
+  return entry.stopFailed ? "outboxStopFailed" : "outboxAfterTurn";
 }
 
-export function OutboxList({ entries, online }: { entries: OutboxEntry[]; online: boolean }) {
+export type OutboxCaps = { canSteer?: boolean; canInterrupt?: boolean } | null | undefined;
+
+export function OutboxList({ entries, online, caps }: { entries: OutboxEntry[]; online: boolean; caps?: OutboxCaps }) {
   const palette = useTheme();
   const t = useText();
   if (!entries.length) return null;
   return (
     <View style={[styles.wrap, { borderTopColor: palette.border, backgroundColor: palette.background }]}>
       {entries.map((entry) => {
-        const snippet = entry.params.text.trim().slice(0, 24);
+        const attCount = entry.attachments?.length ?? 0;
+        const primaryText = entry.params.text.trim()
+          ? entry.params.text
+          : attCount > 0
+            ? entry.attachments!.map((item) => item.name).join("、")
+            : "";
+        const snippet = primaryText.trim().slice(0, 24);
         const action = entry.state === "held" ? { label: t("sessionSend"), run: () => void sendQueue.confirm(entry.id) } : entry.state === "failed" ? { label: t("outboxRetry"), run: () => void sendQueue.retry(entry.id) } : null;
-        const note = entry.state === "failed" && entry.problem && entry.problem !== "FAILED" ? `${t(statusKey(entry, online))} · ${entry.problem}` : t(statusKey(entry, online));
+        const problem = entry.state === "failed" ? t(outboxProblemKey(entry)) : null;
+        const attTag = attCount > 0 ? t("attachCountTag", { count: attCount }) : null;
+        const statusText = t(statusKey(entry, online));
+        const baseNote = attTag && entry.params.text.trim() ? `${attTag} · ${statusText}` : statusText;
+        const note = entry.state === "failed" && problem ? `${baseNote} · ${problem}` : baseNote;
+        const waiting = online && entry.state === "queued" && sendQueue.waitsForTurn(entry) && !sendQueue.waitsForUnlock(entry) && !entry.stopping;
+        const nowActions = waiting
+          ? [
+              ...(caps?.canSteer ? [{ key: "steer", label: t("outboxSteerNow"), run: () => void sendQueue.steer(entry.id) }] : []),
+              ...(caps?.canInterrupt ? [{ key: "stop", label: t("outboxStopAndSend"), run: () => void stopAndSend(entry) }] : []),
+            ]
+          : [];
         return (
           <View key={entry.id} style={[styles.row, { backgroundColor: palette.surface, borderColor: entry.state === "failed" ? palette.danger : palette.border }]}>
             <View style={styles.main}>
               <Text numberOfLines={2} style={[styles.text, { color: palette.text }]}>
-                {entry.params.text}
+                {primaryText}
               </Text>
-              <Text numberOfLines={2} style={[styles.note, { color: entry.state === "failed" ? palette.danger : palette.textMuted }]}>
+              <Text style={[styles.note, { color: entry.state === "failed" ? palette.danger : palette.textMuted }]}>
                 {note}
               </Text>
+              {nowActions.length ? (
+                <View style={styles.nowRow}>
+                  {nowActions.map((item) => (
+                    <Pressable key={item.key} accessibilityRole="button" accessibilityLabel={snippet ? `${item.label}：${snippet}` : item.label} onPress={item.run} style={[styles.nowBtn, { borderColor: palette.border, backgroundColor: palette.background }]}>
+                      <Text style={[styles.nowText, { color: palette.text }]}>{item.label}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
             </View>
             {entry.state === "sending" ? <ActivityIndicator color={palette.textMuted} /> : null}
             {action ? (
@@ -61,4 +93,7 @@ const styles = StyleSheet.create({
   action: { minHeight: 44, minWidth: 44, borderRadius: 22, paddingHorizontal: 14, paddingVertical: 8, alignItems: "center", justifyContent: "center" },
   actionText: { fontSize: 12.5, fontWeight: "700" },
   cancelBtn: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
+  nowRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 6 },
+  nowBtn: { minHeight: 44, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, alignItems: "center", justifyContent: "center" },
+  nowText: { fontSize: 12.5, fontWeight: "600" },
 });

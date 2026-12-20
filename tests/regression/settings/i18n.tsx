@@ -241,8 +241,11 @@ else if (translation) {
     window.dispatchEvent(tabOutsideInput);
     check(!tabOutsideInput.defaultPrevented, "Tab navigation outside the translation input is not hijacked");
 
-    await act(async () => { directionTrigger.click(); });
-    const sourceMenu = await waitFor(() => document.querySelector<HTMLElement>(".row-menu[role='menu']"), "translation source menu");
+    const sourceMenu = await waitFor(() => {
+      const open = document.querySelector<HTMLElement>(".row-menu[role='menu']");
+      if (!open && !directionTrigger.disabled && directionTrigger.getAttribute("aria-expanded") !== "true") directionTrigger.click();
+      return open;
+    }, "translation source menu");
     const windowBox = document.querySelector(".translation-window")!.getBoundingClientRect();
     const sourceMenuBox = sourceMenu.getBoundingClientRect();
     check(

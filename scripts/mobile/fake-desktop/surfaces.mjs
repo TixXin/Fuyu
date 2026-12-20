@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { deflateSync } from "node:zlib";
 
 const CHUNK = 48 * 1024;
+const VIEW_PROTOCOL = "fuyu-view/v1";
 const CRC = Array.from({ length: 256 }, (_, n) => {
   let value = n;
   for (let bit = 0; bit < 8; bit += 1) value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
@@ -46,7 +47,7 @@ const methods = (read = [], write = [], control = []) => [
 ];
 
 const DEFS = [
-  ["builtin:clipboard", "clipboard", "剪贴板", "Clipboard", methods(["history", "image", "imageOpen", "imageChunk", "imageDone"], ["copyText"], ["pasteText"]), ["captured"]],
+  ["builtin:clipboard", "clipboard", "剪贴板", "Clipboard", methods(["history", "image", "imageOpen", "imageChunk", "imageDone"], ["copyText", "imagePut", "imagePutChunk", "imagePutDone", "imagePutCancel", "setFavorite", "remove"], ["pasteText"]), ["captured", "changed"]],
   ["builtin:media", "media", "音乐", "Music", methods(["nowPlaying"], ["playPause", "next", "previous"]), []],
   ["builtin:system", "system", "声音与屏幕", "Sound and screen", methods(["snapshot"], [], ["setVolume", "setBrightness", "setMuted", "setKeepAwake"]), []],
   ["builtin:timers", "timers", "计时器", "Timers", methods(["list"], ["start", "pause", "resume", "extend", "remove", "dismissRinging"]), []],
@@ -55,8 +56,10 @@ const DEFS = [
   ["builtin:desktop", "desktop", "桌面视图", "Desktop view", methods([], [], ["status", "windows", "snapshot", "capture", "act", "stop"]), []],
 ];
 
-export function createSurfaces(state) {
+export function createSurfaces(state, events = {}) {
   const uploads = new Map();
+  const clipUploads = new Map();
+  const clipImages = new Map();
   const transfers = new Map();
   const picture = png(1280, 720);
   const thumb = png(320, 180);
@@ -70,9 +73,56 @@ export function createSurfaces(state) {
     events: [],
   };
 
+  const cleanup = {
+    plugin: "fuyu.cleanup",
+    surface: "downloads",
+    title: { "zh-CN": "清理", en: "Cleanup" },
+    card: null,
+    view: {
+      protocol: VIEW_PROTOCOL,
+      title: { "zh-CN": "下载文件夹", en: "Downloads" },
+      block: {
+        type: "metric",
+        value: "3.2 GB",
+        label: { "zh-CN": "占用", en: "Used" },
+        actions: [
+          { id: "refresh", title: { "zh-CN": "刷新", en: "Refresh" }, dispatch: { kind: "callback", action: "refresh" } },
+          { id: "wipe", title: { "zh-CN": "清空", en: "Empty" }, destructive: true, dispatch: { kind: "callback", action: "wipe" } },
+        ],
+      },
+    },
+    methods: methods(["get"], ["refresh", "wipe"]),
+    events: [],
+  };
+
+  const links = {
+    plugin: "fuyu.links",
+    surface: "docs",
+    title: { "zh-CN": "链接", en: "Links" },
+    card: null,
+    view: {
+      protocol: VIEW_PROTOCOL,
+      title: { "zh-CN": "常用链接", en: "Links" },
+      block: {
+        type: "list",
+        items: [
+          ["plain", "官网", "https://example.com/docs?a=1"],
+          ["cyrillic", "西里尔字母 apple", "https://аpple.com/login"],
+          ["dots", "全角句点", "https://google.com。evil.com/x"],
+          ["fullwidth", "全角字母", "https://ｇｏｏｇｌｅ.com/"],
+          ["persian", "波斯语路径", "https://fa.wikipedia.org/wiki/می\u200cخواهم"],
+        ].map(([id, title, url]) => ({ id, title, actions: [{ id: `open-${id}`, title: { "zh-CN": "打开", en: "Open" }, dispatch: { kind: "openUrl", url } }] })),
+      },
+    },
+    methods: methods(["get"]),
+    events: [],
+  };
+
   const defs = () => [
     ...DEFS.map(([plugin, surface, zh, en, list, events]) => ({ plugin, surface, title: { "zh-CN": zh, en }, card: null, methods: list, events })),
     card,
+    cleanup,
+    links,
   ];
 
   const allowedFor = (plugin) => {
@@ -83,17 +133,26 @@ export function createSurfaces(state) {
 
   const list = () => ({ surfaces: defs().map((item) => ({ ...item, allowed: allowedFor(item.plugin), updatedAt: Date.now() - 60_000 })) });
 
-  const clips = () => {
-    if (state.scenario === "empty") return [];
+  const defaultClips = () => {
     const item = (id, text, ago, extra = {}) => ({ id, text, truncated: false, copiedAt: Date.now() - ago * 60_000, favorite: false, kind: "text", ...extra });
     return [
-      ...state.clips,
       item("c1", "wss://relay.example.com/ws", 1),
       item("c2", "把截图偏移的修复合进去，顺便看一下多屏缩放的单测。这一条故意很长，看列表里怎么截断、点开能不能看全文。".repeat(3), 2, { truncated: true }),
       item("c3", "", 5, { kind: "image", image: { width: 1280, height: 720, bytes: picture.length }, favorite: true }),
       item("c4", "let origin = monitor.position().to_logical(scale);", 12),
     ];
   };
+
+  const ensureClips = () => {
+    if (state.scenario === "empty") return [];
+    if (!state.clipsInitialized) {
+      state.clips = [...state.clips, ...defaultClips()];
+      state.clipsInitialized = true;
+    }
+    return state.clips;
+  };
+
+  const clips = () => ensureClips();
 
   const files = () => {
     if (state.scenario === "empty") return [];
@@ -116,15 +175,74 @@ export function createSurfaces(state) {
 
   const calls = {
     "builtin:clipboard": {
-      history: ({ limit = 50 }) => ({ items: clips().slice(0, limit), hidden: state.scenario === "empty" ? 0 : 1 }),
+      history: ({ limit = 50 }) => ({ items: clips().slice(0, limit), hidden: state.scenario === "empty" ? 0 : 1, maxImageBytes: 20 * 1024 * 1024 }),
       image: ({ id, size }) => {
+        const stored = clipImages.get(id);
+        if (stored) {
+          return { id, size, mime: stored.mime, width: stored.width, height: stored.height, bytes: stored.data.length, data: stored.data.toString("base64") };
+        }
         const data = size === "original" ? picture : thumb;
         return { id, size, mime: "image/png", width: size === "original" ? 1280 : 320, height: size === "original" ? 720 : 180, bytes: data.length, data: data.toString("base64") };
       },
-      imageOpen: () => open(picture, "clipboard.png"),
+      imageOpen: ({ id }) => {
+        const stored = clipImages.get(id);
+        return open(stored ? stored.data : picture, stored?.mime === "image/jpeg" ? "clipboard.jpg" : "clipboard.png");
+      },
       imageChunk: (params) => chunk(params),
       imageDone: () => ({ ok: true }),
+      imagePut: ({ mime, bytes, width = 1280, height = 720 }) => {
+        if (mime !== "image/png" && mime !== "image/jpeg") throw Object.assign(new Error("bad mime"), { code: "BAD_PARAMS" });
+        if (!Number.isInteger(bytes) || bytes <= 0) throw Object.assign(new Error("bad bytes"), { code: "BAD_PARAMS" });
+        if (bytes > 20 * 1024 * 1024) throw Object.assign(new Error("too large"), { code: "TOO_LARGE" });
+        const upload = `cu${clipUploads.size + 1}`;
+        clipUploads.set(upload, { mime, bytes, width, height, parts: [] });
+        return { upload, chunkBytes: CHUNK, chunks: Math.max(1, Math.ceil(bytes / CHUNK)), paceMs: 50, maxBytes: 20 * 1024 * 1024 };
+      },
+      imagePutChunk: ({ upload, data }) => {
+        const entry = clipUploads.get(upload);
+        if (!entry) throw Object.assign(new Error("unknown upload"), { code: "NOT_FOUND" });
+        const buf = Buffer.from(String(data ?? ""), "base64url");
+        entry.parts.push(buf);
+        const received = entry.parts.reduce((sum, part) => sum + part.length, 0);
+        return { received, paceMs: 50 };
+      },
+      imagePutDone: ({ upload }) => {
+        const entry = clipUploads.get(upload);
+        if (!entry) throw Object.assign(new Error("unknown upload"), { code: "NOT_FOUND" });
+        clipUploads.delete(upload);
+        const raw = Buffer.concat(entry.parts);
+        const id = `c-img-${Date.now().toString(36)}-${clipImages.size + 1}`;
+        clipImages.set(id, { mime: entry.mime, width: entry.width, height: entry.height, data: raw });
+        const item = { id, text: "", truncated: false, copiedAt: Date.now(), favorite: false, kind: "image", image: { width: entry.width, height: entry.height, bytes: raw.length } };
+        ensureClips();
+        state.clips.unshift(item);
+        events.clipboardCaptured?.(item);
+        return { ok: true, id, width: entry.width, height: entry.height, bytes: raw.length };
+      },
+      imagePutCancel: ({ upload }) => {
+        clipUploads.delete(upload);
+        return { cancelled: true };
+      },
       copyText: ({ text }) => ({ ok: true, length: String(text ?? "").length }),
+      setFavorite: ({ id, favorite }) => {
+        if (typeof id !== "string" || !id || typeof favorite !== "boolean") throw Object.assign(new Error("bad params"), { code: "BAD_PARAMS" });
+        const list = ensureClips();
+        const found = list.find((item) => item.id === id);
+        if (!found) throw Object.assign(new Error("not found"), { code: "NOT_FOUND" });
+        found.favorite = favorite;
+        events.clipboardChanged?.();
+        return { ok: true, id, favorite };
+      },
+      remove: ({ id }) => {
+        if (typeof id !== "string" || !id) throw Object.assign(new Error("bad params"), { code: "BAD_PARAMS" });
+        const list = ensureClips();
+        const index = list.findIndex((item) => item.id === id);
+        if (index < 0) throw Object.assign(new Error("not found"), { code: "NOT_FOUND" });
+        if (list[index].favorite) throw Object.assign(new Error("unfavorite this clipboard item before removing it"), { code: "FAVORITE_PROTECTED" });
+        list.splice(index, 1);
+        events.clipboardChanged?.();
+        return { ok: true, id };
+      },
       pasteText: () => ({ ok: true, app: "VS Code" }),
     },
     "builtin:media": {
@@ -137,11 +255,16 @@ export function createSurfaces(state) {
       previous: () => calls["builtin:media"].nowPlaying(),
     },
     "builtin:system": {
-      snapshot: () => ({ levels: { volume: state.volume, muted: state.muted, brightness: state.brightness, brightnessSettable: true }, keepAwake: { manualActive: state.awake } }),
+      snapshot: () => ({ levels: { volume: state.volume, muted: state.muted, brightness: state.brightness, brightnessSettable: true }, keepAwake: { active: state.awake || state.keepAwakeActive, manualActive: state.awake } }),
       setVolume: ({ value, volume }) => set("volume", value ?? volume),
       setBrightness: ({ value, brightness }) => set("brightness", value ?? brightness),
       setMuted: ({ muted, value }) => set("muted", muted ?? value),
-      setKeepAwake: ({ active, value }) => set("awake", active ?? value),
+      setKeepAwake: ({ active, value }) => {
+        const next = active ?? value;
+        const snapshot = set("awake", next);
+        events.keepAwake?.({ active: Boolean(state.awake || state.keepAwakeActive), agentActive: Boolean(state.keepAwakeActive), manualActive: Boolean(state.awake) });
+        return snapshot;
+      },
     },
     "builtin:timers": {
       list: () => ({ timers: timers() }),
@@ -194,6 +317,7 @@ export function createSurfaces(state) {
       stop: () => ({ stoppedMs: 30_000 }),
     },
     "fuyu.weather": { get: () => ({}), refresh: () => ({ ok: true }) },
+    "fuyu.cleanup": { get: () => ({}), refresh: () => ({ ok: true }), wipe: () => ({ ok: true }) },
   };
 
   function set(key, value) {
@@ -217,7 +341,7 @@ export function createSurfaces(state) {
     const info = defs().find((item) => item.plugin === plugin && item.surface === surface);
     const entry = info?.methods.find((item) => item.name === method);
     if (!entry) throw Object.assign(new Error("not declared"), { code: "NOT_DECLARED" });
-    if (!allowedFor(plugin)[entry.level]) throw Object.assign(new Error("denied"), { code: "DENIED" });
+    if (!allowedFor(plugin)[entry.level]) throw Object.assign(new Error("denied"), { code: "NOT_GRANTED" });
     const answer = calls[plugin][method](params ?? {});
     if (entry.level !== "read" && !QUIET.has(method)) state.audit.unshift({ at: Date.now(), device: "iPhone 17", plugin, level: entry.level, method, outcome: "succeeded" });
     return answer;

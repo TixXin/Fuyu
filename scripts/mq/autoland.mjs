@@ -42,6 +42,10 @@ function changedFiles(root, sha) {
   return tryGit(["diff", "--name-only", `origin/${INTEGRATION_BRANCH}...${sha}`], root).out.split("\n").filter(Boolean);
 }
 
+function declaresHostService(root, sha, file) {
+  return [sha, `origin/${INTEGRATION_BRANCH}`].some((ref) => tryGit(["show", `${ref}:${file}`], root).out.includes("#[host_service"));
+}
+
 function runMq(root, args, logFile, timeoutMs) {
   return new Promise((resolve) => {
     const log = createWriteStream(logFile, { flags: "a" });
@@ -132,7 +136,8 @@ export async function autoland(options, deps = {}) {
   }
   if (!options.dryRun) tryGit(["fetch", "origin", INTEGRATION_BRANCH, "--quiet"], root);
   const commits = pendingBatch(root);
-  const kind = commits.length ? batchKind(changedFiles(root, commits.at(-1).sha)) : null;
+  const head = commits.at(-1)?.sha;
+  const kind = head ? batchKind(changedFiles(root, head), { hostService: (file) => declaresHostService(root, head, file) }) : null;
   const due = batchDue(commits.filter((commit) => !commit.logOnly), options, now(), kind);
   log(`[autoland] ${due.reason}`);
   if (!due.due) return 0;
@@ -170,11 +175,13 @@ export async function autoland(options, deps = {}) {
     log(`[autoland] 发版 PR #${release.number}（${release.headRefName}）还开着，这一轮不推，免得它预先打的包作废。`);
     return 0;
   }
+  const gated = kind.gatedFiles.length > 0;
   const steps = [
     ...(kind.verify ? [["verify", short]] : []),
-    ...(kind.review ? [] : [["land", "--yes", ...(kind.verify ? [] : ["--unverified"]), "--upto", short], ["wait"]]),
+    ...(kind.review || gated ? [] : [["land", "--yes", ...(kind.verify ? [] : ["--unverified"]), "--upto", short], ["wait"]]),
   ];
-  log(`[autoland] 这一批 ${commits.length} 个提交，到 ${short}：${kind.review ? `碰了受保护路径（${kind.protectedFiles.slice(0, 5).join("、")}${kind.protectedFiles.length > 5 ? " …" : ""}），开始验证时叫推手审 diff，验过也不推` : kind.verify ? "改了 Rust，先验再推" : "常规改动，直接推"}`);
+  const named = (files) => `${files.slice(0, 5).join("、")}${files.length > 5 ? " …" : ""}`;
+  log(`[autoland] 这一批 ${commits.length} 个提交，到 ${short}：${gated ? `要总管审（${named(kind.gatedFiles)}），先挂报警，验过也不推` : kind.review ? `碰了受保护路径（${named(kind.protectedFiles)}），开始验证时叫推手审 diff，验过也不推` : kind.verify ? "改了 Rust，先验再推" : "常规改动，直接推"}`);
   for (const step of steps) log(`  pnpm mq:${step.join(" ")}`);
   if (options.dryRun) return 0;
   const lock = takeLandLock({ file: path.join(common, "fuyu-autoland.lock"), isAlive });
@@ -194,6 +201,8 @@ export async function autoland(options, deps = {}) {
     return 1;
   };
   const startedAt = new Date(started).toISOString();
+  const askGm = (summary, extra = {}) => alert(dir, { kind: "manual", summary, batch: target, commits: commits.length, log: logFile, failed: [], files: [...new Set([...kind.gatedFiles, ...kind.protectedFiles])], startedAt, waitMinutes: due.ageMinutes, ...extra }, { log });
+  if (gated) askGm(`等总管审：这一批到 ${short}，把提交号发总管，拿到上限再推（正在验证）`);
   if (kind.review) {
     review(dir, { summary: `这一批碰了受保护路径，开始验证 ${short}，请先审 diff`, batch: target, base: `origin/${INTEGRATION_BRANCH}`, commits: commits.length, files: kind.protectedFiles, startedAt, waitMinutes: due.ageMinutes, log: logFile }, { log });
   }
@@ -208,6 +217,10 @@ export async function autoland(options, deps = {}) {
       if (name === "land") return fail("mq:land 没推上去（冲突或推前检查没过）", { pr, failed: ["land"] });
       const checks = failedChecks(result.output);
       return fail(checks.length ? "PR 的 CI 没过" : "mq:wait 没等到合入（冲突、被关或超时）", { pr, failed: checks.length ? checks : ["wait"] });
+    }
+    if (gated) {
+      askGm(`等总管审：${short} 已验过，拿到上限再推`, { verifyMinutes: minutes(now() - started) });
+      return 0;
     }
     if (kind.review) {
       alert(dir, { kind: "review", summary: `这一批碰了受保护路径，${short} 已验过，等推手审 diff 后推`, batch: target, commits: commits.length, log: logFile, failed: [], files: kind.protectedFiles, startedAt, waitMinutes: due.ageMinutes, verifyMinutes: minutes(now() - started) }, { log });

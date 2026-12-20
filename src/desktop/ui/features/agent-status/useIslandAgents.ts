@@ -13,7 +13,7 @@ import type { AgentSessionSummary } from "./api";
 const QUOTA_SOURCES: readonly AgentUsageSource[] = ["claudeCode", "codex"];
 const NO_SESSIONS: AgentSessionSummary[] = [];
 
-export function useIslandAgents(settings: IslandSettings, demoSessions: AgentSessionSummary[] = NO_SESSIONS) {
+export function useIslandAgents(settings: IslandSettings, demoSessions: AgentSessionSummary[] = NO_SESSIONS, usageActive = true) {
   const agentStatus = useAgentStatus(settings.agentStatusEnabled);
   const sessions = useIslandAgentSessions(settings, agentStatus.others, demoSessions);
   const others = useMemo(() => agentStatus.others?.filter((report) => !isRemoteSessionReport(report)), [agentStatus.others]);
@@ -35,7 +35,7 @@ export function useIslandAgents(settings: IslandSettings, demoSessions: AgentSes
   const usageSources = settings.agentShowUsage
     ? AGENT_USAGE_SOURCES.filter((source) => QUOTA_SOURCES.includes(source) || !settings.agentHiddenProviders.includes(source))
     : QUOTA_SOURCES;
-  const agentUsages = useAgentUsages(settings.agentStatusEnabled && settings.agentShowUsage, usageSources, settings.agentShowUsage);
+  const agentUsages = useAgentUsages(settings.agentStatusEnabled && settings.agentShowUsage, usageSources, settings.agentShowUsage, usageActive);
 
   return { agentStatus, ...sessions, agentSession, agentInterjection, agentActivity, agentOthers: others, agentUsages };
 }

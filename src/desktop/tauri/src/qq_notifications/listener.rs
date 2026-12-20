@@ -3,7 +3,7 @@ use crate::system::CommandExt;
 use std::{
     path::PathBuf,
     process::{Command, Stdio},
-    sync::{Arc, PoisonError},
+    sync::{Arc, Mutex, PoisonError},
     thread,
     time::{Duration, Instant},
 };
@@ -20,6 +20,10 @@ use crate::user_error::UserError;
 use crate::win32;
 
 pub(super) const QQ_APP_ID: &str = "QQ";
+
+const CHANNEL_CHECK_TTL: Duration = Duration::from_secs(60);
+
+static CHANNEL_CHECK: Mutex<Option<(u64, Instant, Option<UserError>)>> = Mutex::new(None);
 
 const REGISTRATION_REPAIR: &str = include_str!("repair-qq-notification-registration.ps1");
 
@@ -86,6 +90,17 @@ pub(super) fn handle_poll(service: &Arc<NotificationService>, poll: ToastPoll) {
 }
 
 fn check_channel_error(service: &NotificationService, generation: u64) -> Option<UserError> {
+    if let Some((cached, at, error)) = CHANNEL_CHECK.lock().unwrap_or_else(PoisonError::into_inner).as_ref() {
+        if *cached == generation && at.elapsed() < CHANNEL_CHECK_TTL {
+            return error.clone();
+        }
+    }
+    let error = check_channel_error_now(service, generation);
+    *CHANNEL_CHECK.lock().unwrap_or_else(PoisonError::into_inner) = Some((generation, Instant::now(), error.clone()));
+    error
+}
+
+fn check_channel_error_now(service: &NotificationService, generation: u64) -> Option<UserError> {
     let setting = qq_notification_setting();
     let needs_repair = {
         let mut repair = service

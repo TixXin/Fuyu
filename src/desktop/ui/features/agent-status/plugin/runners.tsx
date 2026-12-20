@@ -46,7 +46,7 @@ function AgentRunner({ mode, quiet, page, settings, setSettings, features, demo,
   const t = useTranslation();
   const demoSessions = useMemo(() => (demo.active ? demoAgentSessions(t.onboarding.demo, demo.startedAt) : NO_SESSIONS), [demo.active, demo.startedAt, t]);
   const { agentStatus, agentSessions, listedAgentSessions, activeAgentSessionCount, unseenAgentSessions, agentRemoval, agentSession, agentInterjection, agentActivity, agentOthers, agentUsages } =
-    useIslandAgents(settings, demoSessions);
+    useIslandAgents(settings, demoSessions, mode === "expanded");
   const openAgentPage = useCallback(() => openIslandPage("agents"), [openIslandPage]);
   useNextWaitingJump({ sessions: listedAgentSessions, unseen: unseenAgentSessions, enabled: features.agents && settings.agentStatusEnabled && !demo.active, openAgentPage });
   const officialResetFeed = useOfficialResetFeed({

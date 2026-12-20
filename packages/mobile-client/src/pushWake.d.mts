@@ -1,12 +1,18 @@
 import type { PushEnvelope } from "./index.mjs";
 
 export type PushPlatform = "apns" | "fcm";
-export type PushKind = "approval" | "done" | "error";
+export type PushKind = "approval" | "attention" | "done" | "error";
+export interface PushSessionRef {
+  provider: string;
+  sessionId: string;
+}
 export interface PushRegistration {
   platform: PushPlatform;
   environment: "production" | "sandbox";
   language: "zh" | "en";
   kinds: PushKind[];
+  mutedSessions?: PushSessionRef[];
+  prefsVersion?: number;
   grant: string;
   salt: string;
   gateway: string;

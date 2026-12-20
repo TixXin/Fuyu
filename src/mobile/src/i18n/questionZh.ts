@@ -1,0 +1,16 @@
+export const questionZh = {
+  questionExpandToAnswer: "看全问题再回答",
+  questionSubmit: "提交回答",
+  questionSubmitProgress: "已答 {done}/{total} 题",
+  questionMultiHint: "可多选",
+  questionCustomPlaceholder: "或输入你自己的回答",
+  questionCustomOnlyPlaceholder: "输入你的回答",
+  questionCustomLabel: "自定义回答",
+  questionStep: "第 {n}/{total} 题",
+  questionNotGranted: "还没在电脑上打开批准权限：去电脑上的浮屿，设置 → 插件 → 手机远控 → 详情里开启「允许和拒绝」。",
+  questionAlreadyAnswered: "这个问题已经在别处回答过了。",
+  questionExpired: "这个问题已经结束了，不用再答。",
+  questionAnswerIncomplete: "请先把每一题都选好或填好，再提交。",
+  biometricPromptAnswer: "验证身份以发送你的回答",
+  a11yQuestionSubmit: "提交回答",
+};

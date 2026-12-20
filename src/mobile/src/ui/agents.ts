@@ -1,3 +1,4 @@
+import { agentDisplayName } from "../core/client.ts";
 import { firstParam } from "../core/routeParams.ts";
 import type { TextKey } from "../i18n/zh.ts";
 import type { JellyMood } from "./jelly/jellyShape.ts";
@@ -24,36 +25,6 @@ export type BrandKey =
   | "hermes"
   | "pi";
 
-const PROVIDER: Record<string, string> = {
-  claude: "Claude Code",
-  claudeCode: "Claude Code",
-  "claude-code": "Claude Code",
-  codex: "Codex",
-  antigravity: "Antigravity",
-  agy: "Antigravity",
-  cursor: "Cursor",
-  copilot: "Copilot",
-  gemini: "Gemini CLI",
-  grok: "Grok",
-  opencode: "OpenCode",
-  qwen: "Qwen Code",
-  kimi: "Kimi Code",
-  kimiCode: "Kimi Code",
-  "kimi-code": "Kimi Code",
-  trae: "Trae",
-  traeCn: "Trae CN",
-  qoder: "Qoder",
-  droid: "Droid",
-  dsh: "DSH",
-  mimo: "MiMo",
-  zcode: "ZCode",
-  workbuddy: "WorkBuddy",
-  codebuddy: "CodeBuddy",
-  doubao: "Doubao",
-  hermes: "Hermes",
-  pi: "Pi",
-};
-
 const BRAND_ALIAS: Record<string, BrandKey> = {
   claude: "claudeCode",
   claudecode: "claudeCode",
@@ -79,6 +50,7 @@ const BRAND_ALIAS: Record<string, BrandKey> = {
   grok: "grok",
   mimo: "mimo",
   zcode: "zcode",
+  glm: "zcode",
   workbuddy: "workbuddy",
   codebuddy: "codebuddy",
   doubao: "doubao",
@@ -95,7 +67,7 @@ export function lightKey(light: string): TextKey | null {
 }
 
 export function providerName(provider: string): string {
-  return PROVIDER[provider] ?? provider;
+  return agentDisplayName(provider);
 }
 
 export function providerBrandKey(provider: string): BrandKey | null {

@@ -121,3 +121,17 @@ fn window_authorization_blocks_plugin_windows_and_non_settings_grants() {
     assert!(authorize_read_window("desktop-widgets", false).is_ok());
     assert!(authorize_read_window("plugin-window-1", false).is_err());
 }
+
+#[test]
+fn transcript_grant_is_stored_as_agents_transcript_and_survives_reload() {
+    let path = temp_grants_path();
+    let mut store = GrantStore::load(path.clone());
+    assert!(!store.has_scope("@bob/notes", SystemControlScope::AgentsTranscript));
+    store
+        .set_scope("@bob/notes", SystemControlScope::AgentsTranscript, true, 1_000)
+        .unwrap();
+    assert!(fs::read_to_string(&path).unwrap().contains("\"agents-transcript\""));
+    let reloaded = GrantStore::load(path);
+    assert!(reloaded.has_scope("@bob/notes", SystemControlScope::AgentsTranscript));
+    assert!(!reloaded.has_scope("@bob/notes", SystemControlScope::Computer));
+}

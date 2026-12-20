@@ -43,7 +43,7 @@ const BUILTIN_ACTIONS = {
     dismissRinging: ["关掉响铃", "stop the alarm"],
   },
   "builtin:actions": { run: ["运行动作", "run an action"] },
-  "builtin:desktop": { capture: ["看窗口截图", "view a window"], act: ["点选窗口里的控件", "use a control in a window"], stop: ["急停", "emergency stop"] },
+  "builtin:desktop": { windows: ["看窗口列表", "list the windows"], snapshot: ["读窗口里的界面文字", "read the text in a window"], capture: ["看窗口截图", "view a window"], act: ["点选窗口里的控件", "use a control in a window"], stop: ["急停", "emergency stop"] },
 };
 
 const NOTICE_TEXT = {

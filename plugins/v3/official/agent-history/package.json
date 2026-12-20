@@ -1,0 +1,76 @@
+{
+  "name": "@fuyu/agent-history",
+  "version": "0.3.0",
+  "type": "module",
+  "description": "Browse the AI agent sessions of past days, recorded from the session list the island already has.",
+  "keywords": [
+    "会话历史",
+    "AI 代理",
+    "历史记录",
+    "Claude Code",
+    "Codex",
+    "session history",
+    "agent",
+    "history"
+  ],
+  "license": "MIT",
+  "author": "TixXin",
+  "repository": "https://github.com/TixXin/fuyu",
+  "engines": {
+    "fuyu": ">=0.3.17-beta.2"
+  },
+  "scripts": {
+    "dev": "node ../../../../scripts/plugins-v3/dev-official.mjs agent-history",
+    "build": "fuyu-plugin build --official --out ../../../../node_modules/.cache/fuyu-plugin-build/agent-history/package",
+    "check": "fuyu-plugin check --official --market",
+    "package": "fuyu-plugin pack --official --out ../../../../node_modules/.cache/fuyu-plugin-build/agent-history/agent-history.fuyu",
+    "typecheck": "tsc",
+    "lint": "eslint ."
+  },
+  "fuyu": {
+    "manifest": 1,
+    "displayName": {
+      "zh-CN": "会话历史",
+      "en": "Session history"
+    },
+    "description": {
+      "zh-CN": "记下岛上看到过的 AI 代理会话，按天回看几天前的会话，可搜索、可跳转。",
+      "en": "Browse the AI agent sessions of past days, recorded from the session list the island already has."
+    },
+    "icon": "assets/icon.svg",
+    "categories": [
+      "productivity",
+      "developer"
+    ],
+    "platforms": [
+      "windows",
+      "macos"
+    ],
+    "host": "dist/host.js",
+    "client": {
+      "island": "dist/island.js",
+      "settings": "dist/settings.js"
+    },
+    "inject": {
+      "required": [
+        "agents/v1"
+      ],
+      "optional": [
+        "settings"
+      ]
+    },
+    "slots": [
+      "island.page/v1",
+      "settings.section/v1"
+    ],
+    "screenshots": [
+      {
+        "path": "screenshots/page.png",
+        "caption": {
+          "zh-CN": "岛上页面：按天分组的会话历史，可搜索、可筛代理",
+          "en": "Island page: session history grouped by day, with search and an agent filter"
+        }
+      }
+    ]
+  }
+}

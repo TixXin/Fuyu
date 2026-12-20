@@ -229,6 +229,9 @@ export type SettingsPluginPageText = {
     };
     where: string;
     openOnIsland: string;
+    addToDesktop: string;
+    addedToDesktop: string;
+    addToDesktopTitle: (name: string) => string;
     newerThanMarket: (local: string, market: string) => string;
     technical: string;
     noSettings: string;
@@ -659,6 +662,9 @@ export const zhCN: SettingsPluginPageText = {
     },
     where: "出现在",
     openOnIsland: "在岛上打开",
+    addToDesktop: "放到桌面",
+    addedToDesktop: "已在桌面",
+    addToDesktopTitle: (name) => `把「${name}」添加到桌面组件画布`,
     newerThanMarket: (local, market) => `这个版本是从文件装的，比市场上的 v${market} 新。文件没经过市场核对，所以名字旁边没有官方对勾。市场上出了比 v${local} 更新的版本时，插件页这一行会提示你更新。`,
     technical: "细节",
     noSettings: "这个插件没有可以改的设置。",
@@ -1093,6 +1099,9 @@ export const en: SettingsPluginPageText = {
     },
     where: "Shows up in",
     openOnIsland: "Open on the island",
+    addToDesktop: "Pin to desktop",
+    addedToDesktop: "On desktop",
+    addToDesktopTitle: (name) => `Pin “${name}” to your desktop widget canvas`,
     newerThanMarket: (local, market) => `This version was installed from a file and is newer than v${market} in the market. Files aren't checked by the market, so there is no official check mark. When the market has something newer than v${local}, this plugin's row will offer the update.`,
     technical: "Details",
     noSettings: "This plugin has no settings.",

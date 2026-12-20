@@ -1,9 +1,10 @@
-use std::sync::OnceLock;
+use std::{sync::{Arc, OnceLock}, time::Duration};
 
 use fuyu_kernel::commands::CommandTable;
 #[cfg(debug_assertions)]
 pub(crate) use fuyu_kernel::device_use::set_dev_override;
 pub use fuyu_kernel::device_use::DeviceUse;
+use fuyu_kernel::device_use::watch::{PollWaiter, Source};
 use fuyu_kernel::device_use::{in_use_by_someone, macos_privacy_page, sorted, UNKNOWN_APP};
 use serde_json::Value;
 
@@ -27,6 +28,16 @@ fn read_device_use() -> DeviceUse {
     DeviceUse { camera: in_use_by_someone(camera::in_use()), microphone: microphone_apps() }
 }
 
+const POLL: Duration = Duration::from_secs(2);
+
+pub(super) fn source() -> Source {
+    Source {
+        read: Arc::new(|| fuyu_kernel::device_use::current(&|| objc2::rc::autoreleasepool(|_| read_device_use()))),
+        make_waiter: Arc::new(|| Box::new(PollWaiter::new())),
+        safety_recheck: POLL,
+    }
+}
+
 fn table() -> &'static CommandTable {
     static TABLE: OnceLock<CommandTable> = OnceLock::new();
     TABLE.get_or_init(|| {
@@ -37,6 +48,9 @@ fn table() -> &'static CommandTable {
         table
     })
 }
+
+pub(crate) mod watch;
+pub(crate) use watch::shutdown;
 
 #[tauri::command]
 pub async fn get_device_use() -> Value {
@@ -56,6 +70,8 @@ macro_rules! tauri_commands {
         $next!([$($done)*
             crate::device_use::get_device_use,
             crate::device_use::open_device_privacy_settings,
+            crate::device_use::watch::watch_device_use,
+            crate::device_use::watch::unwatch_device_use,
         ] $($rest)*)
     };
 }

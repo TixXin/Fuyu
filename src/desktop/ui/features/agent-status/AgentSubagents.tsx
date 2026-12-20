@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type CSSProperties } from "react";
 import { ChevronRight } from "lucide-react";
-import { visibilityInterval } from "../../lib/useVisibilityInterval";
+import { panelInterval } from "../../components/island-widget/panelAwake";
 import { useTranslation } from "../../i18n";
 import type { AgentSessionSummary, AgentSubagent } from "./api";
 import { durationParts } from "./sessionList";
@@ -29,7 +29,7 @@ export function AgentSubagents({
   useEffect(() => {
     if (!open) return;
     setNow(Date.now());
-    return visibilityInterval(() => setNow(Date.now()), 1000);
+    return panelInterval(() => setNow(Date.now()), 1000);
   }, [open]);
 
   if (agents.length === 0) return null;

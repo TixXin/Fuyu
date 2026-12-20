@@ -25,8 +25,8 @@ fn parses_quota_summary_buckets_and_plan() {
         }
     }"#;
     let parsed = parse_quota_summary(raw, NOW).expect("quota summary");
-    assert_eq!(parsed.five_hour.as_ref().map(|w| w.used.round()), Some(35.0));
-    assert_eq!(parsed.seven_day.as_ref().map(|w| w.used.round()), Some(18.0));
+    assert_eq!(parsed.five_hour.as_ref().map(|w| (w.name.as_str(), w.used.round())), Some(("gemini5h", 35.0)));
+    assert_eq!(parsed.seven_day.as_ref().map(|w| (w.name.as_str(), w.used.round())), Some(("gemini7d", 18.0)));
     assert_eq!(
         parsed.models.iter().map(|w| (w.name.as_str(), w.used.round())).collect::<Vec<_>>(),
         vec![("3p5h", 25.0), ("3p7d", 10.0)]

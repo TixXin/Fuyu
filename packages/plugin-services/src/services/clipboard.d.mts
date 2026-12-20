@@ -1,7 +1,15 @@
 import type { ServiceDefinition } from "../define.mjs";
-import type { ClipboardImage, ClipboardTexts } from "../generated/rust.mjs";
+import type { ClipboardCopiedImage, ClipboardFavoriteResult, ClipboardImage, ClipboardRemoved, ClipboardTexts } from "../generated/rust.mjs";
 
-export type { ClipboardImage, ClipboardImageInfo, ClipboardText, ClipboardTexts } from "../generated/rust.mjs";
+export type {
+  ClipboardCopiedImage,
+  ClipboardFavoriteResult,
+  ClipboardImage,
+  ClipboardImageInfo,
+  ClipboardRemoved,
+  ClipboardText,
+  ClipboardTexts,
+} from "../generated/rust.mjs";
 
 export type ClipboardMethods = {
   /** Newest entries first: text only, or text and images with `images: true` (`kind: "image"`, empty `text`, size in `image`). With `includeRich: true` (requires `"clipboard:rich"` in `fuyu.permissions`, refused for restricted plugins), also includes file entries (`kind: "files"`, `files`) and optional metadata (`html`, `note`, `sourceApp`, `pinned`). Entries Fuyu marked sensitive come with `masked: true`, only their masked preview as `text`, and never expose raw `html`, `files` or `note`. */
@@ -14,6 +22,25 @@ export type ClipboardMethods = {
   image(params: { id: string; size?: "thumb" | "original"; maxBytes?: number }): ClipboardImage;
   copyText(params: { text: string }): { ok: true };
   pasteText(params: { text: string; enter?: boolean }): { ok: true };
+  /**
+   * Copy a PNG or JPEG image (standard base64 in `data`, up to 20 MB) to the system clipboard and record it in clipboard history.
+   * Images whose longest side exceeds 4096 px are scaled down proportionally on the computer; the returned `width` and `height` reflect the stored image.
+   * Only available to authorized plugin hosts (built-in plugins, `@fuyu/mobile-bridge` from market/dev/builtin, or plugins that declare `"computer:control"` and have been granted computer control). Refused for restricted plugins and windows.
+   * @since 0.3.18-beta.1
+   */
+  copyImage(params: { data: string; mime: "image/png" | "image/jpeg"; width?: number; height?: number }): ClipboardCopiedImage;
+  /**
+   * Set or clear the favorite flag on a clipboard history entry. Idempotent when the entry already matches `favorite`.
+   * Fails with `not-found` or `masked` (marked sensitive). Same caller gate as `copyImage`.
+   * @since 0.3.18-beta.1
+   */
+  setFavorite(params: { id: string; favorite: boolean }): ClipboardFavoriteResult;
+  /**
+   * Remove one entry from clipboard history.
+   * Fails with `not-found` or `masked` (marked sensitive). Same caller gate as `copyImage`.
+   * @since 0.3.18-beta.1
+   */
+  remove(params: { id: string }): ClipboardRemoved;
 };
 
 /** Sent each time the history records a new entry. Carries no content, not even for plugins that may read the history: call `history` for the text. Entries Fuyu skipped, private ones and ones from sync are not announced. */

@@ -31,6 +31,7 @@ export function alertMessage(alert) {
     alert.failed?.length ? `挂的项：${alert.failed.join("、")}` : null,
     alert.batch ? `这一批：${alert.commits} 个提交，到 ${alert.batch.slice(0, 9)}` : null,
     alert.startedAt ? `开始验证：${alert.startedAt}；land-log「等待」写约 ${formatMinutes(alert.waitMinutes ?? 0)}，「用时」从开始验证算到合入` : null,
+    alert.kind === "manual" && alert.files?.length ? `要审的文件：${alert.files.slice(0, 20).join("、")}${alert.files.length > 20 ? ` 等 ${alert.files.length} 个` : ""}` : null,
     alert.log ? `日志：${alert.log}` : null,
     `报警文件：${alert.file}（处理完删掉它，autoland 下一轮自动恢复）`,
   ].filter(Boolean).join("\n");

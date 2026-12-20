@@ -114,7 +114,7 @@ test(
     const mail = make(appsDir, "Mail");
 
     const packed = await pack(PLUGIN_DIR, { official: true, allowExperimental: false, outDir: join(scratch, "built"), packDir: join(scratch, "packed") });
-    assert.equal(packed.manifest.version, "1.2.4");
+    assert.equal(packed.manifest.version, "1.2.5");
     assert.deepEqual(packed.manifest.fuyu.commands.map((item) => item.id), ["open", "rescan"]);
     assert.equal(packed.manifest.fuyu.displayName.en, "App launcher");
     const hostDir = join(scratch, "host");
@@ -196,4 +196,19 @@ test("C191.5 the unified search lists apps that are not excluded and opens them 
   const source = launcherSearchSource(() => items, async (path) => launched.push(path));
   await source.run(source.items()[0]);
   assert.deepEqual(launched, ["/Applications/WeChat.app"]);
+});
+
+test("D213 launcher stylesheet keeps the search input single-line while the list fills remaining height", () => {
+  const css = readFileSync(join(PLUGIN_DIR, "src", "styles.css"), "utf8");
+  const block = (selector) => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const match = css.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`));
+    assert.ok(match, `expected CSS block for ${selector}`);
+    return match[1];
+  };
+  assert.match(block(".fuyu-launcher__input-wrap"), /\bflex\s*:\s*none\b/);
+  assert.doesNotMatch(block(".fuyu-launcher__input-wrap"), /\bflex\s*:\s*1\b/);
+  assert.match(block(".fuyu-launcher__heading"), /\bflex\s*:\s*none\b/);
+  assert.match(block(".fuyu-launcher__list"), /\bflex\s*:\s*1\b/);
+  assert.match(block(".fuyu-launcher__list > li"), /\bflex\s*:\s*none\b/);
 });

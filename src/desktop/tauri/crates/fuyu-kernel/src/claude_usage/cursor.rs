@@ -26,6 +26,7 @@ const MEMBERSHIP_KEY: &str = "cursorAuth/stripeMembershipType";
 
 pub(super) struct Login {
     token: String,
+    raw_hash: [u8; 32],
     plan: Option<String>,
 }
 
@@ -52,36 +53,83 @@ fn empty() -> AgentUsage {
     }
 }
 
-fn cache() -> &'static Mutex<Option<(i64, AgentUsage)>> {
-    static CACHE: OnceLock<Mutex<Option<(i64, AgentUsage)>>> = OnceLock::new();
+#[derive(Clone)]
+struct CachedEntry {
+    asked_at: i64,
+    token_hash: Option<[u8; 32]>,
+    usage: AgentUsage,
+}
+
+fn cache() -> &'static Mutex<Option<CachedEntry>> {
+    static CACHE: OnceLock<Mutex<Option<CachedEntry>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(None))
+}
+
+fn read_raw_token_hash() -> Option<[u8; 32]> {
+    let path = state_db().filter(|path| path.is_file())?;
+    let conn = open_read_only(&path)?;
+    let raw = item(&conn, TOKEN_KEY)?;
+    (!raw.trim().is_empty()).then(|| super::sha256_parts(&[raw.as_bytes()]))
+}
+
+pub(super) fn cached_with(now: i64, current_hash: impl FnOnce() -> Option<[u8; 32]>) -> Option<AgentUsage> {
+    let entry = cache().lock().unwrap_or_else(PoisonError::into_inner).clone()?;
+    let valid_age = super::is_cache_fresh(now, entry.asked_at, entry.usage.updated_at, true);
+    let valid_error = !super::is_credential_error(entry.usage.error.as_ref());
+    let valid_key = entry.token_hash.is_none_or(|expected| current_hash() == Some(expected));
+    if !valid_age || !valid_error || !valid_key {
+        let mut guard = cache().lock().unwrap_or_else(PoisonError::into_inner);
+        if guard.as_ref().is_some_and(|cur| cur.asked_at == entry.asked_at && cur.token_hash == entry.token_hash) {
+            *guard = None;
+        }
+        return None;
+    }
+    Some(entry.usage)
+}
+
+pub(super) fn cached() -> Option<AgentUsage> {
+    cached_with(now_ms(), read_raw_token_hash)
+}
+
+#[cfg(test)]
+pub(crate) fn set_cache_for_test(usage: Option<AgentUsage>) {
+    set_cache_entry_for_test(now_ms(), None, usage);
+}
+
+#[cfg(test)]
+pub(super) fn set_cache_entry_for_test(asked_at: i64, token_hash: Option<[u8; 32]>, usage: Option<AgentUsage>) {
+    *cache().lock().unwrap_or_else(PoisonError::into_inner) = usage.map(|usage| CachedEntry { asked_at, token_hash, usage });
 }
 
 pub(super) async fn read(refresh: bool) -> AgentUsage {
     let now = now_ms();
     let previous = cache().lock().unwrap_or_else(PoisonError::into_inner).clone();
-    if let Some((asked_at, usage)) = &previous {
+    if let Some(entry) = &previous {
         let ttl = if refresh { REFRESH_GAP_MS } else { CACHE_MS };
-        if now.saturating_sub(*asked_at) < ttl {
-            return usage.clone();
+        if now.saturating_sub(entry.asked_at) < ttl {
+            return entry.usage.clone();
         }
     }
-    let usage = match fetch(now).await {
-        Ok(usage) => usage,
+    let (token_hash, usage) = match fetch(now).await {
+        Ok((raw_hash, usage)) => (Some(raw_hash), usage),
         Err(failure) => {
             let mut base = previous
-                .map(|(_, cached)| cached)
-                .filter(|_| !matches!(failure.kind, UsageErrorKind::NoCredentials | UsageErrorKind::LoginRequired))
+                .filter(|_| !super::is_credential_error(Some(&failure)))
+                .map(|entry| entry.usage)
                 .unwrap_or_else(empty);
             base.error = Some(failure);
-            base
+            (None, base)
         }
     };
-    *cache().lock().unwrap_or_else(PoisonError::into_inner) = Some((now, usage.clone()));
+    *cache().lock().unwrap_or_else(PoisonError::into_inner) = Some(CachedEntry {
+        asked_at: now,
+        token_hash,
+        usage: usage.clone(),
+    });
     usage
 }
 
-async fn fetch(now: i64) -> Result<AgentUsage, UsageError> {
+async fn fetch(now: i64) -> Result<([u8; 32], AgentUsage), UsageError> {
     let login = tokio::task::spawn_blocking(read_login)
         .await
         .map_err(|_| error(UsageErrorKind::NoCredentials, "Could not inspect the Cursor login."))??;
@@ -90,16 +138,19 @@ async fn fetch(now: i64) -> Result<AgentUsage, UsageError> {
         .map_err(|_| error(UsageErrorKind::InvalidResponse, "Cursor's usage answer is not JSON."))?;
     let models = parse_usage(&value)
         .ok_or_else(|| error(UsageErrorKind::InvalidResponse, "Cursor's usage answer has no plan usage."))?;
-    Ok(AgentUsage {
-        updated_at: Some(now),
-        five_hour: None,
-        seven_day: None,
-        models,
-        plan: login.plan,
-        source: UsageSource::Cursor,
-        error: None,
-        reset_credits: Vec::new(),
-    })
+    Ok((
+        login.raw_hash,
+        AgentUsage {
+            updated_at: Some(now),
+            five_hour: None,
+            seven_day: None,
+            models,
+            plan: login.plan,
+            source: UsageSource::Cursor,
+            error: None,
+            reset_credits: Vec::new(),
+        },
+    ))
 }
 
 async fn request(token: &str) -> Result<String, UsageError> {
@@ -167,12 +218,14 @@ fn read_login() -> Result<Login, UsageError> {
     let missing = || error(UsageErrorKind::NoCredentials, "Cursor is not installed or not signed in.");
     let path = state_db().filter(|path| path.is_file()).ok_or_else(missing)?;
     let conn = open_read_only(&path).ok_or_else(missing)?;
-    let stored = item(&conn, TOKEN_KEY).and_then(|raw| cursor_token::classify(&raw)).ok_or_else(missing)?;
+    let raw = item(&conn, TOKEN_KEY).ok_or_else(missing)?;
+    let raw_hash = super::sha256_parts(&[raw.as_bytes()]);
+    let stored = cursor_token::classify(&raw).ok_or_else(missing)?;
     let plan = item(&conn, MEMBERSHIP_KEY).and_then(|raw| plan_label(&raw));
     drop(conn);
     let token = cursor_token::reveal(stored)
         .ok_or_else(|| error(UsageErrorKind::NoCredentials, "Could not unlock the Cursor login saved in Safe Storage."))?;
-    Ok(Login { token, plan })
+    Ok(Login { token, raw_hash, plan })
 }
 
 fn open_read_only(path: &Path) -> Option<Connection> {

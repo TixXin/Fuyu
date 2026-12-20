@@ -12,6 +12,10 @@ export function imageParamsOf(params: unknown): { id: string; size: "thumb" | "o
 export function serviceImage(answer: unknown): ClipboardImage;
 export function copyParamsOf(params: unknown): { text: string };
 export function pasteParamsOf(params: unknown): { text: string; enter: boolean };
+export function copyImageParamsOf(params: unknown): { data: string; mime: "image/png" | "image/jpeg"; width?: number; height?: number };
+export function setFavoriteParamsOf(params: unknown): { id: string; favorite: boolean };
+export function removeParamsOf(params: unknown): { id: string };
+export function windowWriteForbidden(method: string): Error & { code: ServiceErrorCode };
 export function serviceTexts(answer: unknown): ClipboardTexts;
 export function capturedOf(message: unknown): ClipboardCaptured | null;
 export function changedOf(message: unknown): ClipboardChanged | null;

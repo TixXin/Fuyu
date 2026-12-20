@@ -11,8 +11,13 @@ use super::workbuddy;
 use fuyu_platform::platform::tree_watch::TreeWatch;
 
 pub const FULL_RESCAN: Duration = Duration::from_secs(10);
+const HOT_WINDOW_MS: i64 = 10 * 60 * 1000;
 const MAX_HOMES: usize = 16;
 const CODEX_DAYS: usize = 2;
+
+pub fn is_dir_entry(entry: &fs::DirEntry) -> bool {
+    entry.file_type().is_ok_and(|kind| kind.is_dir() || (kind.is_symlink() && entry.path().is_dir()))
+}
 
 pub type ListedFile = (PathBuf, i64);
 pub type Lister = fn(&Path) -> Vec<ListedFile>;
@@ -26,9 +31,19 @@ pub struct TreeListing {
 }
 
 impl TreeListing {
-    fn recent(&mut self, root: &Path, list: Lister, now: i64, window_ms: i64) -> Vec<ListedFile> {
+    pub(super) fn recent_with(
+        &mut self,
+        root: &Path,
+        list: impl Fn(&Path) -> Vec<ListedFile>,
+        now: i64,
+        window_ms: i64,
+    ) -> Vec<ListedFile> {
         let changed = self.take_changed(root);
-        self.refresh(changed, Instant::now(), root, list, now, window_ms)
+        self.refresh_with(changed, Instant::now(), root, list, now, window_ms)
+    }
+
+    fn recent(&mut self, root: &Path, list: Lister, now: i64, window_ms: i64) -> Vec<ListedFile> {
+        self.recent_with(root, list, now, window_ms)
     }
 
     fn take_changed(&mut self, root: &Path) -> bool {
@@ -53,13 +68,25 @@ impl TreeListing {
         now: i64,
         window_ms: i64,
     ) -> Vec<ListedFile> {
+        self.refresh_with(changed, at, root, list, now, window_ms)
+    }
+
+    fn refresh_with(
+        &mut self,
+        changed: bool,
+        at: Instant,
+        root: &Path,
+        list: impl Fn(&Path) -> Vec<ListedFile>,
+        now: i64,
+        window_ms: i64,
+    ) -> Vec<ListedFile> {
         let due = self.listed_at.is_none_or(|listed| at.saturating_duration_since(listed) >= FULL_RESCAN);
         if changed || due {
             self.files = list(root);
             self.listed_at = Some(at);
         } else {
             self.files.retain_mut(|(path, modified)| {
-                if now - *modified > window_ms {
+                if now - *modified > window_ms.min(HOT_WINDOW_MS) {
                     return true;
                 }
                 match modified_ms(path, None) {

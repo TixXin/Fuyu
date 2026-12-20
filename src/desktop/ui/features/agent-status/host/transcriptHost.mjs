@@ -1,4 +1,5 @@
 import { agentsTranscriptV1 } from "@fuyu/plugin-services";
+import { TRANSCRIPT_PERMISSION, transcriptAccess } from "./transcriptGate.mjs";
 
 const TAIL_FIELDS = new Set(["provider", "sessionId", "limit", "cursor", "before"]);
 const SUB_FIELDS = new Set(["provider", "sessionId", "cursor"]);
@@ -110,10 +111,25 @@ export function normalizeToolOutputParams(params) {
   return { provider, sessionId, callId, ...(params.maxBytes === undefined ? {} : { maxBytes: params.maxBytes }) };
 }
 
+function callerPlugin(caller) {
+  return typeof caller?.plugin === "string" && caller.plugin ? caller.plugin : "";
+}
+
 function callerKey(caller) {
-  const plugin = typeof caller?.plugin === "string" && caller.plugin ? caller.plugin : "";
   const win = typeof caller?.window === "string" && caller.window ? caller.window : "";
-  return `${win}::${plugin}`;
+  return `${win}::${callerPlugin(caller)}`;
+}
+
+const sessionKey = (provider, sessionId) => `${provider}\0${sessionId}`;
+
+async function requireAccess(ctx, caller) {
+  const access = await transcriptAccess(ctx, caller);
+  if (access === "undeclared") {
+    throw transcriptError("permission-undeclared", `agents.transcript/v1 requires "${TRANSCRIPT_PERMISSION}" in fuyu.permissions`, { permission: TRANSCRIPT_PERMISSION });
+  }
+  if (access !== "allowed") {
+    throw transcriptError("forbidden", "the user has not allowed this plugin to read AI agent conversations; it can be turned on in the plugin's details", { permission: TRANSCRIPT_PERMISSION });
+  }
 }
 
 export function provideTranscriptService(ctx) {
@@ -146,12 +162,19 @@ export function provideTranscriptService(ctx) {
   };
 
   const provider = ctx.services.provide(agentsTranscriptV1, {
-    tail: (params) => call("tail", normalizeTailParams(params)),
-    toolOutput: (params) => call("toolOutput", normalizeToolOutputParams(params)),
-    subscribe: (params, caller) => {
+    tail: async (params, caller) => {
+      await requireAccess(ctx, caller);
+      return call("tail", normalizeTailParams(params));
+    },
+    toolOutput: async (params, caller) => {
+      await requireAccess(ctx, caller);
+      return call("toolOutput", normalizeToolOutputParams(params));
+    },
+    subscribe: async (params, caller) => {
+      await requireAccess(ctx, caller);
       const normalized = normalizeSubscribeParams(params);
       const cKey = callerKey(caller);
-      const sKey = `${normalized.provider}\0${normalized.sessionId}`;
+      const sKey = sessionKey(normalized.provider, normalized.sessionId);
       let map = byCaller.get(cKey);
       if (!map) {
         map = new Map();
@@ -167,7 +190,7 @@ export function provideTranscriptService(ctx) {
     unsubscribe: (params, caller) => {
       const normalized = normalizeUnsubscribeParams(params);
       const cKey = callerKey(caller);
-      const sKey = `${normalized.provider}\0${normalized.sessionId}`;
+      const sKey = sessionKey(normalized.provider, normalized.sessionId);
       const map = byCaller.get(cKey);
       if (map) {
         map.delete(sKey);
@@ -185,15 +208,34 @@ export function provideTranscriptService(ctx) {
     void syncRust().catch(() => {});
   });
 
-  ctx.rust.on("agents.transcript.appended", (payload) => {
-    if (!isObject(payload)) return;
-    provider.emit("appended", payload);
-  });
+  const deliverNow = async (event, payload) => {
+    const sKey = sessionKey(payload.provider, payload.sessionId);
+    const owners = new Set();
+    for (const [cKey, entries] of byCaller) {
+      const owner = cKey.slice(cKey.indexOf("::") + 2);
+      if (owner && entries.has(sKey)) owners.add(owner);
+    }
+    let dropped = false;
+    for (const owner of owners) {
+      if ((await transcriptAccess(ctx, { plugin: owner })) === "allowed") {
+        provider.emitOwn(event, payload, owner);
+        continue;
+      }
+      for (const cKey of [...byCaller.keys()]) {
+        if (cKey.endsWith(`::${owner}`)) dropped = byCaller.delete(cKey) || dropped;
+      }
+    }
+    if (dropped) await syncRust().catch(() => {});
+  };
 
-  ctx.rust.on("agents.transcript.stream", (payload) => {
-    if (!isObject(payload)) return;
-    provider.emit("stream", payload);
-  });
+  let delivering = Promise.resolve();
+  const deliver = (event, payload) => {
+    if (!isObject(payload) || typeof payload.provider !== "string" || typeof payload.sessionId !== "string") return;
+    delivering = delivering.then(() => deliverNow(event, payload)).catch(() => {});
+  };
+
+  ctx.rust.on("agents.transcript.appended", (payload) => deliver("appended", payload));
+  ctx.rust.on("agents.transcript.stream", (payload) => deliver("stream", payload));
 
   ctx.effect(
     () => async () => {

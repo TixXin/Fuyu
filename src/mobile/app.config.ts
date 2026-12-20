@@ -32,9 +32,12 @@ const reasons = (type: string, ...codes: string[]) => ({ NSPrivacyAccessedAPITyp
 
 const release = {
   version: "0.1.0",
-  iosBuildNumber: 1,
+  iosBuildNumber: 2,
   androidVersionCode: 1,
 };
+
+const isWebBuild = process.argv.some((arg) => arg === "web" || arg === "--web" || arg === "--platform=web");
+const webBaseUrl = process.env.FUYU_WEB_BASE_URL ?? (isWebBuild ? "/remote" : undefined);
 
 const config: ExpoConfig = {
   name: "Fuyu",
@@ -98,10 +101,11 @@ const config: ExpoConfig = {
     output: "single",
   },
   experiments: {
-    baseUrl: process.env.FUYU_WEB_BASE_URL ?? "/remote",
+    ...(webBaseUrl ? { baseUrl: webBaseUrl } : {}),
     typedRoutes: true,
   },
   plugins: [
+    ["expo-dev-client", { addGeneratedScheme: process.env.FUYU_STORE_BUILD !== "1" }],
     ["expo-router", { sitemap: false }],
     "expo-localization",
     "expo-secure-store",

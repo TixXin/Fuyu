@@ -2,6 +2,16 @@ import { clipboardActionsV1, clipboardV1 } from "@fuyu/plugin-services";
 import { createClipboardActionSeam } from "./actionSeam.mjs";
 import { clipboardActionsService } from "./actionService.mjs";
 import { clipboardSearchSource } from "./searchSource.mjs";
+import {
+  copyImageParamsOf,
+  removeParamsOf,
+  requireClipboardWriteAccess,
+  serviceCopiedImage,
+  setFavoriteParamsOf,
+  windowWriteForbidden,
+} from "./writeGate.mjs";
+
+export { copyImageParamsOf, removeParamsOf, setFavoriteParamsOf, windowWriteForbidden };
 
 export const name = "clipboard";
 
@@ -11,7 +21,7 @@ const SOURCE = Symbol.for("fuyu.plugin-source");
 const TIER = Symbol.for("fuyu.plugin-tier");
 const PEER_WINDOW = "peer";
 const RICH_PERMISSION = "clipboard:rich";
-const PASSED = new Set(["bad-params", "timeout", "peer-gone", "not-found", "masked", "too-large"]);
+const PASSED = new Set(["bad-params", "timeout", "peer-gone", "not-found", "masked", "too-large", "favorite"]);
 
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -227,6 +237,31 @@ export function apply(ctx) {
         throw fromRust(error);
       });
       return { ok: true };
+    },
+    copyImage: async (params, caller) => {
+      await requireClipboardWriteAccess(ctx, caller, "copyImage");
+      const validated = copyImageParamsOf(params);
+      return serviceCopiedImage(
+        await ctx.rust.call("clipboard.copyImage", validated).catch((error) => {
+          throw fromRust(error);
+        }),
+      );
+    },
+    setFavorite: async (params, caller) => {
+      await requireClipboardWriteAccess(ctx, caller, "setFavorite");
+      const { id, favorite } = setFavoriteParamsOf(params);
+      await ctx.rust.call("clipboard.setFavorite", { id, favorite }).catch((error) => {
+        throw fromRust(error);
+      });
+      return { ok: true, id, favorite };
+    },
+    remove: async (params, caller) => {
+      await requireClipboardWriteAccess(ctx, caller, "remove");
+      const { id } = removeParamsOf(params);
+      await ctx.rust.call("clipboard.remove", { id }).catch((error) => {
+        throw fromRust(error);
+      });
+      return { ok: true, id };
     },
   });
   let watchingChanged = false;

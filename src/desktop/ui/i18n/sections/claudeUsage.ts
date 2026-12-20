@@ -171,8 +171,11 @@ export const zhCN: ClaudeUsageText = {
     dsh: "暂无 DeepSeek Harness 余额（需要先在 DSH 中登录或配置官方 API Key）",
   },
   windowNames: {
+    day: "每日",
     month: "本月",
     mcpMonth: "MCP 本月",
+    gemini5h: "Gemini 5 小时",
+    gemini7d: "Gemini 7 天",
     "3p5h": "Claude / GPT 5 小时",
     "3p7d": "Claude / GPT 7 天",
     cursorAuto: "Auto 本月",
@@ -396,8 +399,11 @@ export const en: ClaudeUsageText = {
     dsh: "No DeepSeek Harness balance yet (sign in or set an official API key in DSH first)",
   },
   windowNames: {
+    day: "Daily",
     month: "Month",
     mcpMonth: "MCP month",
+    gemini5h: "Gemini 5h",
+    gemini7d: "Gemini 7d",
     "3p5h": "Claude / GPT 5h",
     "3p7d": "Claude / GPT 7d",
     cursorAuto: "Auto this month",

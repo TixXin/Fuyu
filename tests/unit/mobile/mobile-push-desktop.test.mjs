@@ -61,7 +61,11 @@ async function setup({ gatewayUrl = relay.base, sessions = [], pending } = {}) {
     accessCode: () => null,
     sessions: async () => ({ sessions: state.sessions }),
     ...(pending ? { pending: async () => (state.pending instanceof Error ? Promise.reject(state.pending) : state.pending) } : {}),
-    schedule: () => () => undefined,
+    schedule: (fn, ms) => {
+      const timer = setTimeout(fn, ms);
+      return () => clearTimeout(timer);
+    },
+    coalesceMs: 0,
     fetchImpl,
   });
   const handlers = pushHandlers(notifier);
@@ -257,4 +261,26 @@ test("held back approvals stay quiet when the list of waiting ones cannot be rea
   await notifier.approvalClosed({ id: 61, reason: "decided", decision: "allow", at: 3 });
   await waitFor(() => apns.received.length === start + 2, "the closing push");
   assert.equal((await open(apns.received[start + 1])).kind, "closed");
+});
+
+test("question approvals preserve top-level questions through pushNotifier so the lock screen shows the prompt", async () => {
+  const { notifier, call, open } = await setup();
+  await call("push.register", { platform: "apns", token: "31".repeat(32), environment: "production", language: "zh-CN", kinds: ["approval"] });
+  const start = apns.received.length;
+  await notifier.approvalArrived({
+    approval: {
+      id: 71,
+      kind: "question",
+      agent: "claude",
+      sessionId: "sess-q-1",
+      toolName: "AskUserQuestion",
+      toolInput: {},
+      questions: [{ question: "本次发布要不要跳过构建缓存？", multiSelect: false, allowCustom: true, options: [{ label: "跳过" }] }],
+    },
+    at: 1,
+  });
+  await waitFor(() => apns.received.length === start + 1, "the question push");
+  const shown = await open(apns.received[start]);
+  assert.equal(shown.title, "Tixxin-MacBook-Pro · Claude Code 有问题问你");
+  assert.equal(shown.body, "本次发布要不要跳过构建缓存？");
 });

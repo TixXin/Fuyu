@@ -66,6 +66,8 @@
         "agentHideFinished": "sync",
         "agentHideClosed": "sync",
         "agentKeepAwake": "local",
+        "agentKeepAwakeScope": "local",
+        "agentKeepAwakeOnBattery": "local",
         "agentKeepAwakeDisplay": "local",
         "agentShowElapsed": "sync",
         "agentShowModel": "sync",

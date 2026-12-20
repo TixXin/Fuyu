@@ -43,6 +43,7 @@ pub mod process_times;
 pub mod process_tree;
 pub mod radios;
 pub mod registry;
+pub mod registry_watch;
 pub mod screen_capture;
 pub mod session;
 pub mod session_end;

@@ -1,4 +1,5 @@
-import { SlidersHorizontal, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, SlidersHorizontal, Trash2 } from "lucide-react";
 import { RowMenu, type RowMenuGroup } from "../../components/list/RowMenu";
 import { ViewPillContent } from "../../components/list/ViewPill";
 import { useTranslation } from "../../i18n";
@@ -6,6 +7,11 @@ import type { ClipboardHistorySettings, ClipboardSecretHandling } from "./api";
 import type { ClipboardView } from "./useClipboardHistoryList";
 
 const SECRET_MODES: readonly ClipboardSecretHandling[] = ["mask", "skip", "keep"];
+
+function isScrollableX(node: HTMLElement): boolean {
+  const overflowX = window.getComputedStyle(node).overflowX;
+  return overflowX === "auto" || overflowX === "scroll";
+}
 
 export function ClipboardPanelHeader({
   view,
@@ -34,9 +40,12 @@ export function ClipboardPanelHeader({
 }) {
   const t = useTranslation();
   const text = t.clipboard;
+  const chipsRef = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ start: false, end: false });
   const views: [ClipboardView, string][] = [["all", text.all], ["favorites", text.favorites], ["images", text.images], ["files", text.files]];
   const tagQuery = query.trim().toLowerCase();
-  const inExtra = extras.some((extra) => extra.pressed);
+  const activeExtra = extras.find((extra) => extra.pressed)?.key ?? "";
+  const inExtra = activeExtra.length > 0;
   const secrets = settings?.secrets ?? "mask";
   const pinFavorites = settings?.pinFavorites !== false;
   const viewMenu = text.viewMenu;
@@ -71,9 +80,88 @@ export function ClipboardPanelHeader({
   const hasCustomView = secrets !== "mask" || !pinFavorites;
   const viewSummary = `${viewMenu.label} · ${viewMenu.secretsShort[secrets]}`;
 
+  useEffect(() => {
+    const node = chipsRef.current;
+    if (!node) return;
+    let frame = 0;
+    const measure = () => {
+      if (!isScrollableX(node)) {
+        setEdges((old) => (old.start || old.end ? { start: false, end: false } : old));
+        return;
+      }
+      const box = node.getBoundingClientRect();
+      const first = node.firstElementChild?.getBoundingClientRect();
+      const last = node.lastElementChild?.getBoundingClientRect();
+      const start = first ? first.left < box.left - 1 : false;
+      const end = last ? last.right > box.right + 1 : false;
+      setEdges((old) => (old.start === start && old.end === end ? old : { start, end }));
+    };
+    const scheduleMeasure = () => {
+      if (frame !== 0) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        measure();
+      });
+    };
+    const onWheel = (event: WheelEvent) => {
+      if (!isScrollableX(node) || node.scrollWidth <= node.clientWidth + 1) return;
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      event.preventDefault();
+      node.scrollLeft += event.deltaY;
+      scheduleMeasure();
+    };
+    measure();
+    node.addEventListener("scroll", scheduleMeasure, { passive: true });
+    node.addEventListener("wheel", onWheel, { passive: false });
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => {
+      if (frame !== 0) window.cancelAnimationFrame(frame);
+      node.removeEventListener("scroll", scheduleMeasure);
+      node.removeEventListener("wheel", onWheel);
+      observer.disconnect();
+    };
+  }, [extras.length, inExtra, tags.length]);
+
+  useEffect(() => {
+    const node = chipsRef.current;
+    if (!node || !isScrollableX(node)) return;
+    node.querySelector<HTMLElement>("[aria-pressed='true']")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [activeExtra, tagQuery, view]);
+
+  const scrollChips = useCallback((direction: -1 | 1) => {
+    const node = chipsRef.current;
+    if (!node) return;
+    const step = Math.max(96, Math.round(node.clientWidth * 0.72)) * direction;
+    const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced || typeof node.scrollBy !== "function") {
+      node.scrollLeft += step;
+      return;
+    }
+    node.scrollBy({ left: step, behavior: "smooth" });
+  }, []);
+
   return (
     <header className="island-list-bar">
-      <div className="island-list-chips" role="group" aria-label={text.segments}>
+      {edges.start && (
+        <button
+          type="button"
+          className="island-list-chips-cue"
+          data-chips-scroll="prev"
+          aria-label={text.scrollTabsPrev}
+          onClick={() => scrollChips(-1)}
+        >
+          <ChevronLeft size={13} strokeWidth={2.2} aria-hidden="true" />
+        </button>
+      )}
+      <div
+        ref={chipsRef}
+        className="island-list-chips"
+        role="group"
+        aria-label={text.segments}
+        data-fade-start={edges.start || undefined}
+        data-fade-end={edges.end || undefined}
+      >
         {views.map(([key, label]) => (
           <button key={key} className="island-list-chip" type="button" aria-pressed={!inExtra && view === key && !tagQuery.startsWith("#")} onClick={() => onViewChange(key)}>
             {label}
@@ -90,6 +178,17 @@ export function ClipboardPanelHeader({
           </button>
         ))}
       </div>
+      {edges.end && (
+        <button
+          type="button"
+          className="island-list-chips-cue"
+          data-chips-scroll="next"
+          aria-label={text.scrollTabsNext}
+          onClick={() => scrollChips(1)}
+        >
+          <ChevronRight size={13} strokeWidth={2.2} aria-hidden="true" />
+        </button>
+      )}
       {!inExtra && <span className="island-list-count">{itemCount}</span>}
       {!inExtra && onUpdateSettings && (
         <RowMenu label={viewSummary} groups={viewGroups} buttonClassName="island-view-pill clipboard-view-pill">

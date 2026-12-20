@@ -253,12 +253,16 @@ fn question(value: &Value) -> Option<Value> {
         .filter(|option| option["label"].as_str().is_some_and(|label| !label.trim().is_empty()))
         .map(|option| json!({ "label": text(option, "label"), "description": text(option, "description") }))
         .collect();
-    Some(json!({
+    let mut item = json!({
         "question": asked,
         "header": text(value, "header"),
         "multiSelect": value["multiple"].as_bool().unwrap_or(false),
         "options": options,
-    }))
+    });
+    if value["custom"].as_bool() == Some(false) {
+        item["custom"] = json!(false);
+    }
+    Some(item)
 }
 
 pub(super) fn question_response(answers: Option<&Answers>, tool_input: &Value) -> String {
@@ -270,8 +274,8 @@ pub(super) fn question_response(answers: Option<&Answers>, tool_input: &Value) -
         .into_iter()
         .flatten()
         .map(|question| {
-            let answer = answers.get(question["question"].as_str()?)?.trim();
-            (!answer.is_empty()).then(|| labels_of(question, answer))
+            let raw_answer = answers.get(question["question"].as_str()?)?;
+            (!raw_answer.trim().is_empty()).then(|| labels_of(question, raw_answer))
         })
         .collect();
     match picked.filter(|picked| !picked.is_empty()) {
@@ -280,18 +284,22 @@ pub(super) fn question_response(answers: Option<&Answers>, tool_input: &Value) -
     }
 }
 
-fn labels_of(question: &Value, answer: &str) -> Vec<String> {
-    let options: Vec<&str> = question["options"].as_array().into_iter().flatten().filter_map(|option| option["label"].as_str()).collect();
-    if options.contains(&answer) {
-        return vec![answer.to_string()];
+fn labels_of(question: &Value, raw_answer: &str) -> Vec<String> {
+    let options: Vec<(&str, &str)> = question["options"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|option| {
+            let raw = option["label"].as_str()?;
+            let norm = super::question::normalize_option_label(raw)?;
+            Some((raw, norm))
+        })
+        .collect();
+    let multi_select = question["multiSelect"].as_bool() == Some(true);
+    if let Some(matched) = super::question::match_option_labels(&options, multi_select, raw_answer) {
+        return matched.into_iter().map(str::to_string).collect();
     }
-    if question["multiSelect"].as_bool() == Some(true) {
-        let parts: Vec<&str> = answer.split(", ").collect();
-        if parts.iter().all(|part| options.contains(part)) {
-            return parts.into_iter().map(str::to_string).collect();
-        }
-    }
-    vec![answer.to_string()]
+    vec![raw_answer.trim().to_string()]
 }
 
 pub(super) fn plugin_response(decision: Option<Decision>, message: Option<&str>) -> String {

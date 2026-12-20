@@ -376,8 +376,7 @@
         "group": "Access",
         "title": "Allow live activities",
         "description": "Lets scripts and other programs put ongoing work (downloads, builds, CI) on the island with progress and buttons; the button you press is sent back. When off, it answers 403 and clears the activities on the island."
-      },
-      "since": "0.3.15-beta.3"
+      }
     },
     {
       "page": "generalApi",
@@ -390,8 +389,7 @@
         "group": "For AI tools (MCP)",
         "title": "fuyu command",
         "description": "For other tools that support MCP, use this path as the command and mcp as the argument."
-      },
-      "since": "0.3.15-beta.3"
+      }
     },
     {
       "page": "islandLayout",
@@ -1428,8 +1426,7 @@
         "group": "Tab name and icon · Home",
         "title": "Name",
         "description": "What this page is called on its tab, in the side docks and in the More menu. Up to 16 characters; leave it empty for the default \"Home\""
-      },
-      "since": "0.3.15-beta.1"
+      }
     },
     {
       "page": "islandPanel",
@@ -1635,6 +1632,17 @@
       "page": "appearance",
       "zh-CN": {
         "group": "展开的面板",
+        "title": "展开面板大小"
+      },
+      "en": {
+        "group": "Expanded panel",
+        "title": "Expanded panel scale"
+      }
+    },
+    {
+      "page": "appearance",
+      "zh-CN": {
+        "group": "展开的面板",
         "title": "所有页面跟随首页尺寸",
         "description": "拖动首页或任一普通页面的边缘，所有页面一起调整宽高。通知弹窗保持独立。关闭后，各页恢复原先保存的尺寸。"
       },
@@ -1649,24 +1657,11 @@
       "page": "appearance",
       "zh-CN": {
         "group": "展开的面板",
-        "title": "展开面板大小"
+        "title": "面板宽度"
       },
       "en": {
         "group": "Expanded panel",
-        "title": "Expanded panel scale"
-      }
-    },
-    {
-      "page": "appearance",
-      "zh-CN": {
-        "group": "展开的面板",
-        "title": "面板宽度",
-        "description": "所有页面默认都用这个宽度和基础高度（AI Agent、剪贴板、待办、日历及部分官方插件页会在此高度上按内容默认更高）。首页也跟着变：组件固定两行，面板更宽时多显示几列，窄到放不下 6 列时组件整体缩小。在岛上改过尺寸的页面记着自己的尺寸，不跟这两项，见下面。"
-      },
-      "en": {
-        "group": "Expanded panel",
-        "title": "Panel width",
-        "description": "Pages use this width and base height by default (AI Agent, Clipboard, To-do, Calendar and some official plugin pages open taller by default relative to this height). The Home page follows too: two rows of widgets, more columns when the panel is wider, and smaller widgets when it is too narrow for 6 columns. Pages resized on the island keep their own size instead, listed below."
+        "title": "Panel width"
       }
     },
     {
@@ -1678,19 +1673,6 @@
       "en": {
         "group": "Expanded panel",
         "title": "Panel height"
-      }
-    },
-    {
-      "page": "appearance",
-      "zh-CN": {
-        "group": "展开的面板",
-        "title": "各页面的尺寸",
-        "description": "在岛上改过尺寸的页面记着自己的尺寸，不跟上面的面板宽度和高度，都列在下面；恢复后回到默认。没有列出页面时，所有页面都用默认尺寸。"
-      },
-      "en": {
-        "group": "Expanded panel",
-        "title": "Page sizes",
-        "description": "Pages resized on the island keep their own size, ignoring the panel width and height above, and are listed below; reset them to go back to the defaults. With none listed, every page uses the defaults."
       }
     },
     {
@@ -1719,6 +1701,19 @@
         "description": "Uses zero memory when off; blank desktop areas stay click-through and never steal keyboard focus."
       },
       "since": "0.3.16-beta.12"
+    },
+    {
+      "page": "appearance",
+      "zh-CN": {
+        "group": "桌面组件",
+        "title": "桌面组件已关闭",
+        "description": "开启后可把待办、天气、日历和插件小组件添加到桌面。"
+      },
+      "en": {
+        "group": "Desktop widgets",
+        "title": "Desktop widgets are off",
+        "description": "Turn on to add todos, weather, calendar, and plugin widgets to your desktop."
+      }
     },
     {
       "page": "islandDisplay",
@@ -1987,12 +1982,12 @@
       "zh-CN": {
         "group": "显示内容",
         "title": "刘海两侧最宽",
-        "description": "贴合刘海时每一侧最多占多宽。每侧至少放得下两项，放不下时自动变宽（最宽 170）；调宽能多放几个项目，也会盖住更多菜单栏。"
+        "description": "贴合刘海时每一侧最多占多宽。每侧至少放得下两项，放不下时自动变宽（自动最宽 170）；手动调宽可拉到显示器放得下为止，调宽能多放几个项目，也会盖住更多菜单栏。"
       },
       "en": {
         "group": "Display",
         "title": "Widest each side of the notch",
-        "description": "How wide each side may grow when the island sits around the notch. Each side always fits two items and widens for them if needed (up to 170); wider fits more items and covers more of the menu bar."
+        "description": "How wide each side may grow when the island sits around the notch. Each side always fits two items and widens automatically if needed (up to 170); dragging wider stretches up to what the display fits, fitting more items while covering more of the menu bar."
       },
       "os": "mac"
     },
@@ -2026,12 +2021,12 @@
       "zh-CN": {
         "group": "展开",
         "title": "收起方式",
-        "description": "控制展开后的岛什么时候自动收起；选「只点收起按钮或快捷键」时，展开后的页头右上角会显示收起按钮，按 Esc 或展开快捷键也能收起"
+        "description": "控制展开后的岛什么时候自动收起；选「点岛外才收起」时，悬停展开后没点过岛的，鼠标离开仍会收起；选「只点收起按钮或快捷键」时，展开后的页头右上角会显示收起按钮，按 Esc 或展开快捷键也能收起"
       },
       "en": {
         "group": "Opening",
         "title": "Close the island by",
-        "description": "Choose when the open island closes on its own. With Only via button or shortcut, a close button appears at the top-right of the open island, and Esc or the open shortcut still closes it"
+        "description": "Choose when the open island closes on its own. With When clicking outside, an island opened by hover that you never clicked still closes when the pointer leaves. With Only via button or shortcut, a close button appears at the top-right of the open island, and Esc or the open shortcut still closes it"
       },
       "since": "0.3.18-beta.2"
     },
@@ -3726,8 +3721,7 @@
         "group": "Shown on the island",
         "title": "Device batteries on the open panel",
         "description": "Keeps the battery of connected devices on the Fuyu page of the open panel. Works with Bluetooth headphones, Bluetooth mice and keyboards, and mice and keyboards on a Logitech Unifying, Bolt or Lightspeed receiver. Not other brands' 2.4 GHz receivers, wired devices, or devices whose battery Windows doesn't show under Bluetooth & devices."
-      },
-      "since": "0.3.15-beta.2"
+      }
     },
     {
       "page": "behaviorAlerts",
@@ -4745,8 +4739,7 @@
         "group": "Other apps' notifications",
         "title": "Show on the island",
         "description": "When a ticked app sends a Windows notification, it pops up on the island; notifications are only shown, never saved"
-      },
-      "since": "0.3.15-beta.3"
+      }
     },
     {
       "page": "messagesIm",
@@ -5821,8 +5814,7 @@
         "group": "Ask AI about a screenshot",
         "title": "Show Ask AI on the selection toolbar",
         "description": "Nothing is sent until you click it. The model set in Settings > AI services answers, and you can follow up, copy or save a to-do. If that model is not marked as able to see pictures, only the text read on this computer is sent; if it is, the selected area is sent, and you are asked first the first time it would go to a cloud service."
-      },
-      "since": "0.3.15-beta.3"
+      }
     },
     {
       "page": "screenshot",
@@ -6328,15 +6320,49 @@
       "page": "agents",
       "zh-CN": {
         "group": "防休眠",
-        "title": "有 Agent 运行或等待时自动防休眠",
-        "description": "任一 AI Agent 正在运行、等你回复或待审批时阻止电脑进入睡眠，全部空闲后自动恢复。"
+        "title": "有代理运行时保持电脑唤醒",
+        "description": "任一 AI 代理正在运行、等你回复或待审批时阻止电脑进入睡眠（屏幕照常可以关），空闲后自动恢复。"
       },
       "en": {
         "group": "Keep awake",
-        "title": "Prevent sleep while an Agent is active",
-        "description": "Keep the computer awake while any AI Agent is running, waiting for your reply, or waiting for approval, and release automatically once idle."
+        "title": "Keep computer awake while an agent is running",
+        "description": "Prevents system sleep while any AI agent is running, waiting for your reply, or waiting for approval (the screen can still turn off), and releases automatically once idle."
       },
-      "since": "0.3.16-beta.12"
+      "since": "0.3.18"
+    },
+    {
+      "page": "agents",
+      "zh-CN": {
+        "group": "防休眠",
+        "title": "生效范围",
+        "description": "默认仅在手机连着且代理在跑时保持唤醒，避免不用手机时电脑一直不睡；也可以改成只要有代理在跑就保持唤醒。",
+        "options": [
+          "有手机连着时",
+          "只要有代理在跑"
+        ]
+      },
+      "en": {
+        "group": "Keep awake",
+        "title": "When to keep awake",
+        "description": "By default, only keeps the computer awake when a phone is connected and an agent is running. Switch to whenever an agent is running to apply without a phone.",
+        "options": [
+          "Phone connected & agent running",
+          "Whenever an agent runs"
+        ]
+      }
+    },
+    {
+      "page": "agents",
+      "zh-CN": {
+        "group": "防休眠",
+        "title": "笔记本用电池时也保持唤醒",
+        "description": "默认关。笔记本不插电源时允许电脑照常休眠，避免离开后把电耗光。"
+      },
+      "en": {
+        "group": "Keep awake",
+        "title": "Also keep awake on battery",
+        "description": "Off by default so a laptop running on battery can still sleep instead of draining power."
+      }
     },
     {
       "page": "agents",
@@ -6577,12 +6603,12 @@
       "zh-CN": {
         "group": "会话列表",
         "title": "列出多久内的会话",
-        "description": "最后一次活动在这段时间内的会话才会列出。"
+        "description": "这是岛上的显示范围：最后一次活动在这段时间内的会话才会列出，后台提醒和手机端也按它取会话。想回看更早的多日历史，请安装并使用「会话历史」插件。"
       },
       "en": {
         "group": "Session list",
         "title": "List sessions from the last",
-        "description": "Only sessions active within this time are listed."
+        "description": "This is the island's display range: only sessions active within this time are listed, and background alerts and the phone use it too. For multi-day history, install and use the Session history plugin."
       }
     },
     {
@@ -6680,8 +6706,7 @@
         "group": "Spend estimate and budget",
         "title": "Spent so far",
         "description": "No price for these models, so they are left out: gpt-9-preview"
-      },
-      "since": "0.3.15-beta.3"
+      }
     },
     {
       "page": "agentRings",
@@ -6694,8 +6719,7 @@
         "group": "Spend estimate and budget",
         "title": "Daily budget",
         "description": "Alert once on the island when today's spend goes over; 0 turns it off"
-      },
-      "since": "0.3.15-beta.3"
+      }
     },
     {
       "page": "agentRings",
@@ -6708,8 +6732,7 @@
         "group": "Spend estimate and budget",
         "title": "Weekly budget",
         "description": "Counted from Monday midnight; alert once when it goes over; 0 turns it off"
-      },
-      "since": "0.3.15-beta.3"
+      }
     },
     {
       "page": "agentRings",
@@ -6924,6 +6947,19 @@
           "Left",
           "Center"
         ]
+      }
+    },
+    {
+      "page": "appearance",
+      "zh-CN": {
+        "group": "展开的面板",
+        "title": "各页面的尺寸",
+        "description": "在岛上改过尺寸的页面记着自己的尺寸，不跟上面的面板宽度和高度，都列在下面；恢复后回到默认。没有列出页面时，所有页面都用默认尺寸。"
+      },
+      "en": {
+        "group": "Expanded panel",
+        "title": "Page sizes",
+        "description": "Pages resized on the island keep their own size, ignoring the panel width and height above, and are listed below; reset them to go back to the defaults. With none listed, every page uses the defaults."
       }
     },
     {

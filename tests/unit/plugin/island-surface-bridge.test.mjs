@@ -195,7 +195,8 @@ test("externalSlotProps strips internal host/settings/features props while prese
     onOpenSettings: () => {},
     t: { island: {} },
   };
-  assert.deepEqual(externalSlotProps("island.collapsed/v1", internalProps), {});
+  assert.deepEqual(externalSlotProps("island.collapsed/v1", internalProps), { paused: false });
+  assert.deepEqual(externalSlotProps("island.collapsed/v1", { onOpenSettings: () => {} }), {});
   assert.deepEqual(externalSlotProps("island.header/v1", internalProps), { page: "todo" });
   assert.deepEqual(externalSlotProps("island.collapsed-center/v1", internalProps), { paused: false, size: 22 });
   assert.deepEqual(externalSlotProps("island.runner/v1", internalProps), { quiet: true });
