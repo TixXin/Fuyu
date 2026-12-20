@@ -212,6 +212,11 @@
   --onyx-quota-warn: #e4b849;
   --onyx-quota-danger: #ec7770;
   --onyx-quota-track: rgba(128, 128, 128, 0.25);
+  --onyx-heat-0: rgba(255, 255, 255, 0.06);
+  --onyx-heat-1: rgba(255, 255, 255, 0.22);
+  --onyx-heat-2: rgba(255, 255, 255, 0.42);
+  --onyx-heat-3: rgba(255, 255, 255, 0.66);
+  --onyx-heat-4: rgba(255, 255, 255, 0.94);
   --onyx-settings-bg: #1e1e20;
   --onyx-settings-bar: #232325;
   --onyx-settings-sidebar: #272729;
@@ -288,6 +293,11 @@
   --onyx-quota-warn: #8a6400;
   --onyx-quota-danger: #c42b2b;
   --onyx-quota-track: rgba(24, 25, 29, 0.14);
+  --onyx-heat-0: rgba(24, 25, 29, 0.06);
+  --onyx-heat-1: rgba(24, 25, 29, 0.2);
+  --onyx-heat-2: rgba(24, 25, 29, 0.38);
+  --onyx-heat-3: rgba(24, 25, 29, 0.6);
+  --onyx-heat-4: rgba(24, 25, 29, 0.86);
   --onyx-settings-bg: #f3f3f5;
   --onyx-settings-bar: #ededf0;
   --onyx-settings-sidebar: #f8f8fa;
