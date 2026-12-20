@@ -408,3 +408,54 @@ fn the_hidden_agents_are_named_beside_the_sessions_that_stay_listed() {
     let json = serde_json::to_value(&marked).unwrap_or_default();
     assert_eq!(json.get("hiddenProviders"), Some(&serde_json::json!(["codex"])));
 }
+
+#[test]
+fn activity_kind_only_exposes_category_enum_while_working_and_debounces_only_when_subscribed() {
+    use crate::agent_status::tool_call::ToolCall;
+
+    let running_with = |sid: &str, name: &str| {
+        entry(AgentSessionSummary {
+            session_id: sid.into(),
+            current_tool: Some(ToolCall { name: name.into(), detail: Some("/secret/path.rs".into()) }),
+            ..summary("running")
+        })
+    };
+    assert_eq!(running_with("abc", "Read").activity_kind.as_deref(), Some("reading"));
+    assert_eq!(running_with("abc", "apply_patch").activity_kind.as_deref(), Some("editing"));
+    assert_eq!(running_with("abc", "Bash").activity_kind.as_deref(), Some("running"));
+    assert_eq!(running_with("abc", "grep_search").activity_kind.as_deref(), Some("searching"));
+    assert_eq!(running_with("abc", "update_plan").activity_kind.as_deref(), Some("thinking"));
+    assert_eq!(running_with("abc", "custom_mcp_tool").activity_kind, None);
+
+    let serialized = serde_json::to_value(running_with("abc", "Bash")).unwrap_or_default();
+    assert_eq!(serialized.get("activityKind"), Some(&json!("running")));
+    assert!(!serialized.to_string().contains("secret"));
+    assert!(!serialized.to_string().contains("Bash"));
+
+    let completed = serde_json::to_value(entry(AgentSessionSummary {
+        current_tool: Some(ToolCall { name: "Bash".into(), detail: None }),
+        ..summary("completed")
+    }))
+    .unwrap_or_default();
+    assert!(completed.get("activityKind").is_none());
+
+    let mut seen = None;
+    let first = AgentSessions { sessions: vec![running_with("s1", "Read")], others: vec![], hidden_providers: None };
+    let second = AgentSessions { sessions: vec![running_with("s1", "Bash")], others: vec![], hidden_providers: None };
+    assert!(!record_change(&mut seen, digest_of(&first)));
+    assert!(!record_change(&mut seen, digest_of(&second)));
+
+    let mut sub_seen = None;
+    let mut emitted = Vec::new();
+    let s_read = AgentSessions { sessions: vec![running_with("s1", "Read"), running_with("s2", "Read")], others: vec![], hidden_providers: None };
+    let s_edit = AgentSessions { sessions: vec![running_with("s1", "Edit"), running_with("s2", "Read")], others: vec![], hidden_providers: None };
+    let s_bash = AgentSessions { sessions: vec![running_with("s1", "Bash"), running_with("s2", "Read")], others: vec![], hidden_providers: None };
+    let s_other_session = AgentSessions { sessions: vec![running_with("s1", "Bash"), running_with("s2", "Edit")], others: vec![], hidden_providers: None };
+
+    assert!(!record_change_at(&mut sub_seen, digest_of(&s_read), true, &mut emitted, 1_000));
+    assert!(record_change_at(&mut sub_seen, digest_of(&s_edit), true, &mut emitted, 2_000));
+    assert!(!record_change_at(&mut sub_seen, digest_of(&s_bash), true, &mut emitted, 2_000 + ACTIVITY_DEBOUNCE_MS - 1));
+    assert!(record_change_at(&mut sub_seen, digest_of(&s_other_session), true, &mut emitted, 2_000 + ACTIVITY_DEBOUNCE_MS - 1));
+    assert!(record_change_at(&mut sub_seen, digest_of(&s_other_session), true, &mut emitted, 2_000 + ACTIVITY_DEBOUNCE_MS));
+    assert!(!record_change_at(&mut sub_seen, digest_of(&s_other_session), true, &mut emitted, 2_000 + ACTIVITY_DEBOUNCE_MS + 10_000));
+}

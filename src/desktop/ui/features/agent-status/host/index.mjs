@@ -1,6 +1,6 @@
 import { agentsV1 } from "@fuyu/plugin-services";
 import { defineBuiltinSeam } from "../../../../../../packages/plugin-base/src/app/builtinSeam.mjs";
-import { CHANGE_SETTLE_MS, changeKey, changedEvent, createAgentsFeed } from "./agentsFeed.mjs";
+import { activityKey, CHANGE_SETTLE_MS, changeKey, changedEvent, createAgentsFeed } from "./agentsFeed.mjs";
 import { agentsError, focusParams, fromRust, reportEntry, sessionEntry, usageReport } from "./answers.mjs";
 import { provideApprovalsService } from "./approvalsHost.mjs";
 import { provideControlService } from "./controlHost.mjs";
@@ -8,7 +8,7 @@ import { normalizeReportEntry, normalizeSessionEntry, normalizeUsageReport } fro
 import { isRestrictedCaller } from "./transcriptGate.mjs";
 import { provideTranscriptService } from "./transcriptHost.mjs";
 
-export { CHANGE_SETTLE_MS, changeKey, changedEvent, createAgentsFeed, focusParams, fromRust, reportEntry, sessionEntry, usageReport };
+export { activityKey, CHANGE_SETTLE_MS, changeKey, changedEvent, createAgentsFeed, focusParams, fromRust, reportEntry, sessionEntry, usageReport };
 
 export const name = "agents";
 export const inject = { commands: null };
@@ -204,38 +204,48 @@ export function apply(ctx) {
   feed = createAgentsFeed({
     read: readSessions,
     emit: (event) => provider.emit("changed", event),
+    emitActivity: (event) => provider.emit("activity", event),
   });
   ctx.effect(() => feed.stop, "agents.changed.feed");
 
   let lastWatching = false;
+  let lastActivity = false;
   let watchSeq = 0;
   let inFlight = 0;
-  const tellRust = (watching) => {
+  const tellRust = (watching, activity) => {
     const seq = nextWatchSeq();
     watchSeq = seq;
     inFlight += 1;
     return ctx.rust
-      .call("agents.watch", { watching, seq })
+      .call("agents.watch", { watching, seq, activity })
       .catch(() => {
-        if (watchSeq === seq) lastWatching = null;
+        if (watchSeq === seq) {
+          lastWatching = null;
+          lastActivity = null;
+        }
       })
       .finally(() => {
         inFlight -= 1;
       });
   };
   provider.onInterest?.((events) => {
-    const watching = events.includes("changed");
-    feed.setActive(watching);
-    if (watching === lastWatching) return;
+    const changed = events.includes("changed");
+    const activity = events.includes("activity");
+    const watching = changed || activity;
+    feed.setActive(changed);
+    feed.setActivityActive(activity);
+    if (watching === lastWatching && activity === lastActivity) return;
     lastWatching = watching;
-    void tellRust(watching);
+    lastActivity = activity;
+    void tellRust(watching, activity);
   });
   ctx.effect(
     () => async () => {
-      const shouldStop = lastWatching !== false || inFlight > 0;
+      const shouldStop = lastWatching !== false || lastActivity !== false || inFlight > 0;
       lastWatching = false;
+      lastActivity = false;
       feed.stop();
-      if (shouldStop) await tellRust(false);
+      if (shouldStop) await tellRust(false, false);
     },
     "agents.watch",
   );

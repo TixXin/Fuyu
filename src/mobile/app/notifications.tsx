@@ -1,17 +1,18 @@
-import { Redirect, router } from "expo-router";
-import { useEffect } from "react";
+import { router } from "expo-router";
+import { useEffect, useState } from "react";
 import { AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useConnection } from "../src/core/useConnection.ts";
 import { useText } from "../src/i18n/useText.ts";
 import { pushController } from "../src/push/index.ts";
 import { notificationsActive } from "../src/push/notifyState.ts";
-import { mutedSessionsOf, switchesOf } from "../src/push/prefs.ts";
+import { DEFAULT_LIVE_PREFS, livePrefsOf, mutedSessionsOf, switchesOf, type LiveActivityPrefs } from "../src/push/prefs.ts";
 import { usePushState } from "../src/push/usePushState.ts";
 import { font, radius, space } from "../src/theme/tokens.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
 import { EmptyState } from "../src/ui/EmptyState.tsx";
 import { Screen } from "../src/ui/Screen.tsx";
 import { ComputerPushCard } from "../src/ui/notifications/ComputerPushCard.tsx";
+import { LiveActivityCard } from "../src/ui/notifications/LiveActivityCard.tsx";
 import { SwitchRow } from "../src/ui/notifications/SwitchRow.tsx";
 
 export default function NotificationsScreen() {
@@ -21,6 +22,7 @@ export default function NotificationsScreen() {
   const snap = useConnection();
   const enabled = notificationsActive(state.prefs, state.permission);
   const denied = state.permission === "denied";
+  const [demoLive, setDemoLive] = useState<LiveActivityPrefs>(DEFAULT_LIVE_PREFS);
 
   useEffect(() => {
     if (snap.demo) return undefined;
@@ -35,50 +37,74 @@ export default function NotificationsScreen() {
     return () => subscription.remove();
   }, [snap.demo]);
 
-  if (snap.demo) return <Redirect href="/" />;
-
   const card = [styles.card, { backgroundColor: palette.surface, borderColor: palette.border }];
   const note = (text: string) => <Text style={{ color: palette.textMuted, fontSize: font.caption, lineHeight: 17 }}>{text}</Text>;
 
   return (
     <Screen title={t("pushTitle")} onBack={() => router.back()}>
       <ScrollView contentContainerStyle={styles.content}>
-        {!state.supported ? (
+        {!state.supported && !snap.demo ? (
           <EmptyState message={t("pushWebOnly")} />
         ) : (
           <>
-            <View style={card}>
-              <SwitchRow title={t("pushMasterTitle")} hint={t("pushMasterHint")} value={enabled} onChange={(on) => void (on ? pushController.enable() : pushController.disable())} />
-              {Platform.OS === "ios" ? note(t("pushLockPreviewIos")) : null}
-              {denied ? (
-                <>
-                  {note(t("pushDenied"))}
-                  <Pressable accessibilityLabel={t("pushOpenSettings")} accessibilityRole="button" onPress={() => void pushController.openSettings()} style={[styles.button, { backgroundColor: palette.ink }]}>
-                    <Text style={{ color: palette.onInk, fontSize: font.body, fontWeight: "600" }}>{t("pushOpenSettings")}</Text>
-                  </Pressable>
-                </>
-              ) : null}
-              {enabled && state.token === "none" ? note(t(state.keepAliveAvailable ? "pushNoTokenAndroid" : "pushNoToken")) : null}
-            </View>
-            <Text accessibilityRole="header" style={[styles.section, { color: palette.textMuted }]}>{t("pushComputers")}</Text>
+            {snap.demo ? (
+              <View style={card}>
+                {note(t("livePreviewDemoNote"))}
+              </View>
+            ) : (
+              <>
+                <View style={card}>
+                  <SwitchRow title={t("pushMasterTitle")} hint={t("pushMasterHint")} value={enabled} onChange={(on) => void (on ? pushController.enable() : pushController.disable())} />
+                  {Platform.OS === "ios" ? note(t("pushLockPreviewIos")) : null}
+                  {denied ? (
+                    <>
+                      {note(t("pushDenied"))}
+                      <Pressable accessibilityLabel={t("pushOpenSettings")} accessibilityRole="button" onPress={() => void pushController.openSettings()} style={[styles.button, { backgroundColor: palette.ink }]}>
+                        <Text style={{ color: palette.onInk, fontSize: font.body, fontWeight: "600" }}>{t("pushOpenSettings")}</Text>
+                      </Pressable>
+                    </>
+                  ) : null}
+                  {enabled && state.token === "none" ? note(t(state.keepAliveAvailable ? "pushNoTokenAndroid" : "pushNoToken")) : null}
+                </View>
+                <Text accessibilityRole="header" style={[styles.section, { color: palette.textMuted }]}>{t("pushComputers")}</Text>
+                {snap.computers.length ? (
+                  snap.computers.map((computer) => (
+                    <ComputerPushCard
+                      key={computer.id}
+                      name={computer.paired.desktop.name || t("settingsComputer")}
+                      enabled={enabled && state.token !== "none"}
+                      status={state.statuses[computer.id]}
+                      switches={switchesOf(state.prefs, computer.id)}
+                      mutedCount={mutedSessionsOf(state.prefs, computer.id).length}
+                      onKind={(kind, on) => void pushController.setKind(computer.id, kind, on)}
+                      onRetry={() => void pushController.retry(computer.id)}
+                      onClearMuted={() => void pushController.clearMutedSessions(computer.id)}
+                    />
+                  ))
+                ) : (
+                  note(t("pushNoComputers"))
+                )}
+              </>
+            )}
+
+            <Text accessibilityRole="header" style={[styles.section, { color: palette.textMuted }]}>{t("liveSectionTitle")}</Text>
+            {note(t("liveSectionHint"))}
             {snap.computers.length ? (
               snap.computers.map((computer) => (
-                <ComputerPushCard
-                  key={computer.id}
-                  name={computer.paired.desktop.name || t("settingsComputer")}
-                  enabled={enabled && state.token !== "none"}
-                  status={state.statuses[computer.id]}
-                  switches={switchesOf(state.prefs, computer.id)}
-                  mutedCount={mutedSessionsOf(state.prefs, computer.id).length}
-                  onKind={(kind, on) => void pushController.setKind(computer.id, kind, on)}
-                  onRetry={() => void pushController.retry(computer.id)}
-                  onClearMuted={() => void pushController.clearMutedSessions(computer.id)}
+                <LiveActivityCard
+                  key={`live-${computer.id}`}
+                  desktopName={computer.paired.desktop.name || t("settingsComputer")}
+                  prefs={snap.demo ? demoLive : livePrefsOf(state.prefs, computer.id)}
+                  onToggle={(on) => (snap.demo ? setDemoLive((prev) => ({ ...prev, enabled: on })) : void pushController.setLive(computer.id, { enabled: on }))}
+                  onLevel={(level) => (snap.demo ? setDemoLive((prev) => ({ ...prev, level })) : void pushController.setLive(computer.id, { level }))}
+                  onOpenSettings={() => void pushController.openSettings()}
                 />
               ))
             ) : (
               note(t("pushNoComputers"))
             )}
-            {state.keepAliveAvailable ? (
+
+            {!snap.demo && state.keepAliveAvailable ? (
               <View style={card}>
                 <SwitchRow title={t("pushKeepTitle")} hint={t("pushKeepHint")} value={state.prefs.keepAlive} onChange={(on) => void pushController.setKeepAlive(on)} />
                 {state.keepAliveRunning ? note(t("pushKeepRunning")) : null}

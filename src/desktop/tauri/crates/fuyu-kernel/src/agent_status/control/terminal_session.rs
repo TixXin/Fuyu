@@ -95,7 +95,7 @@ pub fn check_terminal(front_app: Option<&str>, selected_tty: Option<&str>, targe
 
 fn check_summary_ready(summary: Option<&AgentSessionSummary>, steer: bool) -> Result<bool, &'static str> {
     let Some(summary) = summary else {
-        return Ok(false);
+        return Err("SESSION_BUSY");
     };
     if summary.remote_host.is_some() {
         return Err("NO_DESKTOP_SESSION");
@@ -130,7 +130,7 @@ fn resolve_target_fields(
 }
 
 pub(super) fn terminal_target_from_ctx(ctx: &l1::SessionContext, has_l1: bool) -> Option<TerminalTarget> {
-    if !supported() {
+    if !supported() || ctx.codex_gui {
         return None;
     }
     resolve_target_fields(
@@ -173,6 +173,20 @@ pub fn plan_in(dirs: &ControlDirs, provider: &str, session_id: &str, text: &str,
     let busy = check_summary_ready(summary.as_ref(), steer)?;
     let cursor = super::latest_cursor_in(dirs, provider, session_id).ok_or("NO_TRANSCRIPT")?;
     Ok(TerminalPlan { target, cursor, busy })
+}
+
+pub fn recheck_ready_in(dirs: &ControlDirs, provider: &str, session_id: &str, steer: bool) -> Result<bool, &'static str> {
+    let summary = l1::find_summary(dirs.home, dirs.app, dirs.agent, provider, session_id);
+    check_summary_ready(summary.as_ref(), steer)
+}
+
+pub fn ready_before_paste(
+    recheck: impl FnOnce() -> Result<bool, &'static str>,
+    check_target: impl FnOnce() -> Result<(), &'static str>,
+) -> Result<bool, &'static str> {
+    let busy = recheck()?;
+    check_target()?;
+    Ok(busy)
 }
 
 pub fn turn_started_in(dirs: &ControlDirs, provider: &str, session_id: &str, cursor: &str, text: &str) -> bool {

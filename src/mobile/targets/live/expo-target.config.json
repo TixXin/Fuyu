@@ -1,0 +1,11 @@
+{
+  "type": "widget",
+  "name": "FuyuLive",
+  "displayName": "Fuyu",
+  "bundleIdentifier": ".live",
+  "deploymentTarget": "16.4",
+  "frameworks": ["ActivityKit", "CryptoKit", "Security", "SwiftUI", "WidgetKit"],
+  "entitlements": {
+    "keychain-access-groups": ["$(AppIdentifierPrefix)com.tixxin.fuyu.mobile.shared"]
+  }
+}

@@ -43,13 +43,57 @@ let crowded = (0..<600).map { PushSeen(id: "n\\($0)", at: ts + Double($0)) }
 let kept = PushCipher.remember(crowded, "n0", now: ts + 700)
 check(kept.count == PushCipher.seenLimit && kept.last?.id == "n0", "keeps a bounded list")
 check(PushCipher.remember(crowded, "x", now: ts + PushCipher.maxAgeMilliseconds + 5000).map { $0.id } == ["x"], "drops entries older than the window")
+
+let liveKey = try LiveCipher.deriveKey(privateScalar: scalar, peerPublicKey: PushCipher.data(base64Url: desktop["publicKey"] as! String)!)
+check(liveKey.withUnsafeBytes { Data($0) } == PushCipher.data(base64Url: vector["key"] as! String)!, "live cipher derives the same key")
+let liveJson = try JSONSerialization.data(withJSONObject: [
+  "ts": ts,
+  "state": "working",
+  "agent": "Claude Code",
+  "category": "running",
+  "count": 2,
+  "startedAt": ts - 30000,
+  "computer": "Mac Studio",
+])
+let liveNonce = Data(repeating: 7, count: 12)
+let liveSealed = try AES.GCM.seal(liveJson, using: liveKey, nonce: AES.GCM.Nonce(data: liveNonce), authenticating: Data("fuyu-live/1|\\(envelope.desktopId)|\\(deviceId)".utf8))
+let liveCombined = liveSealed.ciphertext + liveSealed.tag
+func b64u(_ data: Data) -> String {
+  data.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+}
+let liveEnv = LiveEnvelopeData(v: 1, d: envelope.desktopId, n: b64u(liveNonce), c: b64u(liveCombined))
+let liveOpened = LiveCipher.open(liveEnv, key: liveKey, deviceId: deviceId, now: ts)
+check(liveOpened?.agent == "Claude Code" && liveOpened?.category == "running" && liveOpened?.count == 2, "live cipher opens encrypted state")
+check(LiveCipher.open(liveEnv, key: liveKey, deviceId: "m-other-device", now: ts) == nil, "live cipher refuses wrong device")
+check(LiveCipher.maxAgeMilliseconds == 30.0 * 60 * 1000, "live cipher uses a 30-minute freshness window")
+let staleNow = ts + LiveCipher.maxAgeMilliseconds + 1
+let staleOpened = LiveCipher.open(liveEnv, key: liveKey, deviceId: deviceId, now: staleNow)
+check(staleOpened != nil && staleOpened?.state == "working" && LiveCipher.isStale(staleOpened!, now: staleNow), "live cipher keeps state but marks it stale after 30 minutes")
+check(!LiveCipher.isStale(liveOpened!, now: ts + LiveCipher.maxAgeMilliseconds), "live cipher is fresh inside 30 minutes")
+check(LiveCipher.open(liveEnv, key: liveKey, deviceId: deviceId, now: ts + LiveCipher.maxLifetimeMilliseconds + 1) == nil, "live cipher drops state past the activity lifetime")
+check(LiveText.staleHint(zh: true) == "可能已过期" && LiveText.staleHint(zh: false) == "May be out of date", "stale hint is bilingual")
+let wrongDomainSealed = try AES.GCM.seal(liveJson, using: liveKey, nonce: AES.GCM.Nonce(data: liveNonce), authenticating: Data("fuyu-push/1|\\(envelope.desktopId)|\\(deviceId)".utf8))
+let wrongDomainEnv = LiveEnvelopeData(v: 1, d: envelope.desktopId, n: b64u(liveNonce), c: b64u(wrongDomainSealed.ciphertext + wrongDomainSealed.tag))
+check(LiveCipher.open(wrongDomainEnv, key: liveKey, deviceId: deviceId, now: ts) == nil, "live cipher rejects regular push AAD")
+let liveAsPush = PushEnvelope(["v": 1, "d": envelope.desktopId, "n": b64u(liveNonce), "c": b64u(liveCombined)])!
+check(PushCipher.open(liveAsPush, key: key, deviceId: deviceId) == nil, "push cipher rejects live AAD")
+check(LiveText.statusLine(liveOpened!, zh: true) == "Claude Code 正在跑命令", "formats zh live status")
+check(LiveText.statusLine(liveOpened!, zh: false) == "Claude Code is running", "formats en live status")
+
+let magic = FuyuWakeLan.buildMagicPacket("AA:BB:CC:DD:EE:FF")
+check(magic?.count == 102 && magic?.prefix(6) == ArraySlice([0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]) && magic?.suffix(6) == ArraySlice([0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF]), "builds 102-byte magic packet")
+check(FuyuWakeLan.buildMagicPacket("00:00:00:00:00:00") == nil && FuyuWakeLan.buildMagicPacket("FF:FF:FF:FF:FF:FF") == nil, "rejects zero and broadcast mac")
+check(FuyuWakeLan.isAllowedBroadcast("192.168.1.255") && FuyuWakeLan.isAllowedBroadcast("255.255.255.255") && !FuyuWakeLan.isAllowedBroadcast("8.8.8.8"), "restricts wake broadcast to LAN")
 `;
 
 const folder = mkdtempSync(join(tmpdir(), "fuyu-push-swift-"));
 try {
   writeFileSync(join(folder, "main.swift"), main);
   copyFileSync(join(root, "src/mobile/targets/notify/PushCipher.swift"), join(folder, "PushCipher.swift"));
-  execFileSync("xcrun", ["swiftc", "-o", join(folder, "check"), join(folder, "PushCipher.swift"), join(folder, "main.swift")], { stdio: "inherit" });
+  copyFileSync(join(root, "src/mobile/targets/live/FuyuLiveAttributes.swift"), join(folder, "FuyuLiveAttributes.swift"));
+  copyFileSync(join(root, "src/mobile/targets/live/LiveCipher.swift"), join(folder, "LiveCipher.swift"));
+  copyFileSync(join(root, "src/mobile/modules/fuyu-push/ios/FuyuWakeLan.swift"), join(folder, "FuyuWakeLan.swift"));
+  execFileSync("xcrun", ["swiftc", "-o", join(folder, "check"), join(folder, "PushCipher.swift"), join(folder, "FuyuLiveAttributes.swift"), join(folder, "LiveCipher.swift"), join(folder, "FuyuWakeLan.swift"), join(folder, "main.swift")], { stdio: "inherit" });
   execFileSync(join(folder, "check"), [join(root, "packages/mobile-client/test/push-vector.json")], { stdio: "inherit" });
 } finally {
   rmSync(folder, { recursive: true, force: true });

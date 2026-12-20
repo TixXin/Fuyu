@@ -150,6 +150,8 @@ export declare const LINK_KINDS: readonly LinkKind[];
 export declare const PAIRING_PREFIX: string;
 export declare const PAIRING_TTL_MS: number;
 export declare const MAX_WAKE_TARGETS: number;
+export declare const WAKE_PORT: number;
+export declare const MAGIC_PACKET_BYTES: number;
 export declare function normalizeMac(value: unknown): string | null;
 export declare function isWakeBroadcast(value: unknown): boolean;
 export declare function broadcastIpv4(address: string, netmask: string): string | null;
@@ -158,6 +160,8 @@ export declare function readWakeTargets(list: unknown): import("./protocol.mjs")
 export declare function encodeWakeTargets(list: unknown): { m: string; b: string }[];
 export declare function decodeWakeTargets(list: unknown): import("./protocol.mjs").WakeTarget[];
 export declare function mergeWakeTargets(stored: unknown, welcome: unknown): import("./protocol.mjs").WakeTarget[] | undefined;
+export declare function buildMagicPacket(mac: unknown): Uint8Array | null;
+export declare function planWakePackets(targets: unknown): { mac: string; broadcast: string; port: number }[];
 
 export declare function encodePairing(options: { desktop: DesktopInfo; endpoints: Partial<Endpoints>; token: string; expiresAt: number; wake?: import("./protocol.mjs").WakeTarget[] }): string;
 export declare function decodePairing(text: string, now?: number): { desktop: Required<DesktopInfo>; endpoints: Endpoints; token: string; expiresAt: number; wake?: import("./protocol.mjs").WakeTarget[] };
@@ -205,6 +209,11 @@ export declare class PushError extends Error {
 export declare function derivePushKey(privateKey: CryptoKey, peerPublicKey: string): Promise<Uint8Array>;
 export declare function sealPush(options: { key: Uint8Array; desktopId: string; deviceId: string; payload: PushPayload; nonce?: Uint8Array }): Promise<PushEnvelope>;
 export declare function openPush(options: { key: Uint8Array; deviceId: string; envelope: PushEnvelope }): Promise<PushPayload>;
+export declare const LIVE_STATES: readonly import("./pushWake.mjs").LiveActivityState[];
+export declare const LIVE_CATEGORIES: readonly import("./pushWake.mjs").LiveActivityCategory[];
+export declare function sealLivePush(options: { key: Uint8Array; desktopId: string; deviceId: string; payload: import("./pushWake.mjs").LivePushPayload; nonce?: Uint8Array }): Promise<PushEnvelope>;
+export declare function openLivePush(options: { key: Uint8Array; deviceId: string; envelope: PushEnvelope }): Promise<import("./pushWake.mjs").LivePushPayload>;
+export declare function redactPushText(input: string): string;
 export interface PushSeen { id: string; at: number }
 export declare function judgePush(payload: PushPayload, options?: { now?: number; seen?: readonly (PushSeen | string)[] }): "fresh" | "stale" | "replay";
 export declare function rememberPush(seen: readonly (PushSeen | string)[], id: string, now?: number): PushSeen[];

@@ -1,0 +1,150 @@
+.onboarding-installer {
+  display: grid;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.onboarding-installer__banner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 7px 10px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--color-text);
+  background: color-mix(in srgb, var(--color-accent) 10%, var(--color-white-a04));
+  border: 1px solid color-mix(in srgb, var(--color-accent) 26%, transparent);
+  border-radius: var(--radius-md);
+}
+
+.onboarding-installer__banner--done {
+  background: color-mix(in srgb, var(--mint-text, #7ee2b8) 12%, var(--color-white-a04));
+  border-color: color-mix(in srgb, var(--mint-text, #7ee2b8) 32%, transparent);
+  color: var(--mint-text, #7ee2b8);
+}
+
+.onboarding-installer__list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.onboarding-installer__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+  padding: 8px 10px;
+  background: var(--color-white-a04);
+  border: 1px solid var(--color-white-a08);
+  border-radius: var(--radius-md);
+}
+
+.onboarding-installer__item--installed {
+  border-color: color-mix(in srgb, var(--mint-text, #7ee2b8) 28%, transparent);
+}
+
+.onboarding-installer__item--failed {
+  border-color: color-mix(in srgb, var(--error-text, #ff8a80) 32%, transparent);
+}
+
+.onboarding-installer__icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.onboarding-installer__item--installing .onboarding-installer__icon {
+  color: var(--color-accent);
+}
+
+.onboarding-installer__item--installed .onboarding-installer__icon {
+  color: var(--mint-text, #7ee2b8);
+}
+
+.onboarding-installer__item--failed .onboarding-installer__icon {
+  color: var(--error-text, #ff8a80);
+}
+
+.onboarding-installer__info {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 160px;
+}
+
+.onboarding-installer__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.onboarding-installer__name {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.onboarding-installer__state {
+  font-size: 11px;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.onboarding-installer__item--installed .onboarding-installer__state {
+  color: var(--mint-text, #7ee2b8);
+}
+
+.onboarding-installer__item--failed .onboarding-installer__state {
+  color: var(--error-text, #ff8a80);
+}
+
+.onboarding-installer__bar {
+  height: 3px;
+  overflow: hidden;
+  background: var(--color-white-a08);
+  border-radius: var(--radius-pill);
+}
+
+.onboarding-installer__fill {
+  display: block;
+  height: 100%;
+  background: var(--color-accent);
+  border-radius: var(--radius-pill);
+  transition: width var(--motion-fast) var(--motion-ease);
+}
+
+.onboarding-installer__error {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--error-text, #ff8a80);
+  overflow-wrap: anywhere;
+}
+
+.onboarding-installer__spin {
+  animation: onboardingInstallerSpin 1s linear infinite;
+}
+
+@keyframes onboardingInstallerSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-installer__spin {
+    animation: none;
+  }
+}

@@ -11,6 +11,7 @@ import { ActionsTile } from "../../src/ui/computer/ActionsTile.tsx";
 import { ComputerSwitcher } from "../../src/ui/computer/ComputerSwitcher.tsx";
 import { resolveComputerViewState } from "../../src/ui/computer/computerState.ts";
 import { KeepAwakeBadge } from "../../src/ui/computer/KeepAwakeBadge.tsx";
+import { WakeComputerCard } from "../../src/ui/computer/WakeComputerCard.tsx";
 import { MediaTile } from "../../src/ui/computer/MediaTile.tsx";
 import { PluginCard } from "../../src/ui/computer/PluginCard.tsx";
 import { ShelfTile } from "../../src/ui/computer/ShelfTile.tsx";
@@ -118,6 +119,18 @@ export default function ComputerScreen() {
       {view.kind !== "ready" ? (
         <ScrollView contentContainerStyle={styles.fill} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={retry} tintColor={palette.textMuted} />}>
           {renderNonReady()}
+          {view.kind === "offline" ? (
+            <View style={styles.offlineWake}>
+              <WakeComputerCard
+                paired={snap.paired}
+                network={snap.network}
+                online={online}
+                connecting={connecting}
+                demo={snap.demo}
+                onReconnect={reconnect}
+              />
+            </View>
+          ) : null}
           {desktopId ? (
             <View style={styles.offlineUsage}>
               <UsageTile palette={palette} online={false} about={about} desktopId={desktopId} />
@@ -132,13 +145,23 @@ export default function ComputerScreen() {
       ) : (
         <ScrollView contentContainerStyle={styles.body} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={retry} tintColor={palette.textMuted} />}>
           {!online ? (
-            <StateNotice
-              compact
-              kind="offline"
-              title={relayNotice ? t(relayNotice.titleKey) : t("pcOfflineTitle")}
-              body={relayNotice ? t(relayNotice.bodyKey) : t("pcOfflineSleepBanner")}
-              action={{ label: t("stateReconnect"), onPress: reconnect }}
-            />
+            <>
+              <StateNotice
+                compact
+                kind="offline"
+                title={relayNotice ? t(relayNotice.titleKey) : t("pcOfflineTitle")}
+                body={relayNotice ? t(relayNotice.bodyKey) : t("pcOfflineSleepBanner")}
+                action={{ label: t("stateReconnect"), onPress: reconnect }}
+              />
+              <WakeComputerCard
+                paired={snap.paired}
+                network={snap.network}
+                online={online}
+                connecting={connecting}
+                demo={snap.demo}
+                onReconnect={reconnect}
+              />
+            </>
           ) : null}
           {online && keepAwakeActive ? <KeepAwakeBadge palette={palette} /> : null}
           {view.refreshError ? (
@@ -221,6 +244,7 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 32, gap: 12 },
   skeletonWrap: { paddingHorizontal: 16 },
   offlineUsage: { paddingHorizontal: 16, marginTop: 8 },
+  offlineWake: { paddingHorizontal: 16, marginBottom: 8 },
   offlineSettings: { paddingHorizontal: 16, marginTop: 8 },
   settingsWrap: { marginTop: 6 },
   grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10 },

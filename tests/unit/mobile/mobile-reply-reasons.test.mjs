@@ -99,7 +99,7 @@ test("new user-facing copy contains no protocol names, method names, or English 
 });
 
 test("fake-desktop covers every reply reason mode and omits reasonCode in old scenario", () => {
-  for (const mode of ["desktop-off", "unsupported", "accessibility", "extension", "no-channel", "locked", "old-desktop", "legacy-off"]) {
+  for (const mode of ["desktop-off", "unsupported", "accessibility", "extension", "no-channel", "locked", "old-desktop", "legacy-off", "terminal", "antigravity", "agy-cli"]) {
     assert.ok(REPLY_MODES.includes(mode), mode);
   }
   assert.equal(replyCaps({ mode: "desktop-off" }, false).reasonCode, "DESKTOP_CONTROL_NOT_GRANTED");
@@ -112,6 +112,29 @@ test("fake-desktop covers every reply reason mode and omits reasonCode in old sc
   assert.equal(replyCaps({ mode: "legacy-off" }, false).reasonCode, undefined);
   assert.equal(replyCaps({ mode: "unsupported" }, false, { oldScenario: true }).reasonCode, undefined);
   assert.equal(replyRefusal({ mode: "locked" }, { allowForegroundFallback: true }).errorCode, "SCREEN_LOCKED");
+
+  const terminal = replyCaps({ mode: "terminal" }, false);
+  assert.equal(terminal.controlTier, "L2");
+  assert.equal(terminal.adapterId, "fuyu.terminal");
+  assert.equal(terminal.bringsToFront, true);
+  assert.equal(terminal.canSteer, true);
+  assert.equal(replyRefusal({ mode: "terminal" }, { allowForegroundFallback: false }).errorCode, "FOREGROUND_NOT_ALLOWED");
+  assert.equal(replyRefusal({ mode: "terminal" }, { allowForegroundFallback: true }), null);
+
+  const antigravity = replyCaps({ mode: "antigravity" }, false);
+  assert.equal(antigravity.controlTier, "L2");
+  assert.equal(antigravity.adapterId, "fuyu.antigravity-desktop");
+  assert.equal(antigravity.bringsToFront, true);
+  assert.equal(antigravity.canSteer, undefined);
+  assert.equal(replyRefusal({ mode: "antigravity" }, { allowForegroundFallback: false }).errorCode, "FOREGROUND_NOT_ALLOWED");
+  assert.equal(replyRefusal({ mode: "antigravity" }, { allowForegroundFallback: true }), null);
+
+  const agyCli = replyCaps({ mode: "agy-cli" }, false);
+  assert.equal(agyCli.controlTier, "L1");
+  assert.equal(agyCli.channel, "agy-cli");
+  assert.deepEqual(agyCli.effortOptions, ["none", "low", "medium", "high", "xhigh", "max"]);
+  assert.deepEqual(agyCli.permissionModes, ["default", "acceptEdits", "plan"]);
+  assert.equal(replyRefusal({ mode: "agy-cli" }, {}), null);
 });
 
 test("mobile-bridge forwards system-context lock events as desktop.lock and works without context service", () => {

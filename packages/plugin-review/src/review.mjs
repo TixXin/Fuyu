@@ -39,6 +39,11 @@ const LAYOUT_REDLINE_LABELS = {
   "layout-dom-observer": "设置布局插件使用 MutationObserver 监控设置窗口 DOM",
   "layout-hide-guard": "设置布局插件试图用样式隐藏宿主布局切换或护栏提示",
 };
+const SURFACE_FINDING_LABELS = {
+  "island-surface-tint-css": "岛面染色 setTint 试图传入自定义 CSS 类名、变量或样式",
+  "island-surface-badge-builtin": "岛面角标 setBadge 试图标记内置岛页面（仅允许标记插件自有页面）",
+  "island-surface-tint": "调用了岛面单色染色 setTint，会改变全岛底色，需核对用途",
+};
 
 function where(locations, limit = 5) {
   return locations.slice(0, limit).map(({ file, line }) => ({ file, line }));
@@ -327,6 +332,18 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
 
   const dependencies = dependencyChecks(base, next, firstRelease, add);
   sensitiveChecks(base, next, add);
+  const surfaceBefore = new Map();
+  for (const item of base.surfaceFindings ?? []) {
+    const key = `${item.kind}\u0000${item.file}`;
+    surfaceBefore.set(key, (surfaceBefore.get(key) ?? 0) + 1);
+  }
+  const surfaceSeen = new Map();
+  for (const item of next.surfaceFindings ?? []) {
+    const key = `${item.kind}\u0000${item.file}`;
+    surfaceSeen.set(key, (surfaceSeen.get(key) ?? 0) + 1);
+    if (item.tier === "yellow" && surfaceSeen.get(key) <= (surfaceBefore.get(key) ?? 0)) continue;
+    add(item.tier, "sensitive", SURFACE_FINDING_LABELS[item.kind] ?? item.kind, { file: item.file, line: item.line, snippet: item.snippet, kind: item.kind });
+  }
   fileChecks(base, next, add);
   const dryRun = compareDryRuns(firstRelease ? null : oldDryRun, newDryRun, add);
   const lines = lineStats(base, next);

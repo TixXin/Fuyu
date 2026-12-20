@@ -14,7 +14,19 @@ export async function pushRoomTag(room) {
 
 export function wakeMessage(fields) {
   const { v, d, n, c } = fields.envelope;
-  return ["fuyu-push-wake/1", fields.grant, String(fields.ts), fields.nonce, fields.kind, String(v), d, n, c, fields.collapseId ?? "", String(fields.ttlSeconds)].join("\n");
+  const base = ["fuyu-push-wake/1", fields.grant, String(fields.ts), fields.nonce, fields.kind, String(v), d, n, c, fields.collapseId ?? "", String(fields.ttlSeconds)];
+  if (!fields.live) return base.join("\n");
+  const live = fields.live;
+  return [
+    ...base,
+    live.event,
+    String(live.timestamp),
+    live.priority === undefined ? "" : String(live.priority),
+    live.staleDate === undefined ? "" : String(live.staleDate),
+    live.dismissalDate === undefined ? "" : String(live.dismissalDate),
+    live.relevanceScore === undefined ? "" : String(live.relevanceScore),
+    live.alert ? "1" : "",
+  ].join("\n");
 }
 
 export function revokeMessage(fields) {
@@ -67,14 +79,17 @@ export function createPushGatewayClient({ url, accessCode = null, fetchImpl = gl
 
   return {
     base,
-    async grant({ platform, token, environment, language, wakeKey, room }) {
-      const result = await post("/v1/push/grant", { platform, token, environment, language, wakeKey: toBase64Url(wakeKey), room });
+    async grant({ platform, token, environment, language, wakeKey, room, purpose }) {
+      const payload = { platform, token, environment, language, wakeKey: toBase64Url(wakeKey), room };
+      if (purpose && purpose !== "push") payload.purpose = purpose;
+      const result = await post("/v1/push/grant", payload);
       if (result.ok && (typeof result.body.grant !== "string" || !Number.isFinite(result.body.expiresAt))) return { ok: false, status: result.status, code: "BAD_ANSWER", retryable: false };
       return result.ok ? { ok: true, grant: result.body.grant, expiresAt: result.body.expiresAt } : result;
     },
-    async wake({ grant, wakeKey, kind, envelope, collapseId, ttlSeconds }) {
+    async wake({ grant, wakeKey, kind, envelope, collapseId, ttlSeconds, live }) {
       const fields = { grant, ts: now(), nonce: toBase64Url(randomBytes(16)), kind, envelope, ttlSeconds };
       if (collapseId) fields.collapseId = collapseId;
+      if (live) fields.live = live;
       return post("/v1/wake", { ...fields, mac: await hmac(wakeKey, wakeMessage(fields)) });
     },
     async revoke({ grant, wakeKey }) {
