@@ -113,13 +113,14 @@ const SENSITIVE_CODE = [
   ["eval", new RegExp(`(?<![\\w$.])(?:${anyOf(STRING_CODE_CALLS)})\\s*\\(\\s*["'\`]`, "g")],
   ["native-binding", new RegExp(`\\bprocess\\s*\\.\\s*(?:${anyOf(PROCESS_INTERNALS)})\\s*\\(`, "g")],
   callPattern("home-dir"),
-  ["ctx-rust", /(?:\?\.|\.)\s*rust\s*(?:\?\.|\.)\s*(?:call|on)\b/g],
+  ["ctx-rust", /(?:\?\.|\.)\s*rust\b(?!\s*:)/g],
   ["ctx-rust", /\b(?:const|let|var)\s*\{(?:[^{}\n]*[,\s])?\s*rust\s*(?=[:,}=])[^{}\n]*\}\s*=/g],
 ];
 const HOME_NAMES = [anyOf(HOME_ENV), ...HOME_ENV_PREFIXES.map((prefix) => `${prefix}[A-Z_]+`)].join("|");
 const SENSITIVE_STRIPPED = [
   ["home-dir", new RegExp(`\\bprocess\\s*\\.\\s*env\\s*(?:\\.\\s*|\\[\\s*["'\`])(?:${HOME_NAMES})\\b`, "g")],
   ["ctx-rust", /\[\s*["'`]rust["'`]\s*\]/g],
+  ["ctx-rust", /\bReflect\s*\.\s*get\s*\([^()\n]*,\s*["'`]rust["'`]\s*(?:,|\))/g],
 ];
 const ABSOLUTE_PATH = /^(?:\/(?:Users|home|etc|var|tmp|private|Library|System|usr|opt|root|Applications|Volumes)(?:\/|$)|[A-Za-z]:[\\/]|\\\\[^\\]|~[\\/])/;
 const HOME_IN_STRING = /(?:^|[\s"'=:])~[\\/]|\$HOME\b|%(?:USERPROFILE|APPDATA|LOCALAPPDATA)%|(?:^|[\\/])\.ssh(?:[\\/]|$)/i;

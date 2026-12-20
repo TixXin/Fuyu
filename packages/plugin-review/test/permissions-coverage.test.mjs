@@ -47,6 +47,8 @@ test("any plugin code attempting to touch kernel-only ctx.rust is flagged red in
   for (const snippet of [
     'export const apply = (ctx) => ctx.rust.call("app.version");\n',
     'export const apply = (ctx) => ctx?.rust?.on("settings.changed", () => {});\n',
+    'export const apply = (ctx) => { const b = ctx.rust; return b.call("app.version"); };\n',
+    'export const apply = (ctx) => Reflect.get(ctx, "rust").call("app.version");\n',
   ]) {
     const dir = makePluginDir(t, { code: snippet });
     const result = review({ newDir: dir });

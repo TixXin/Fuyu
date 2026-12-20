@@ -30,7 +30,7 @@ export type HostNodeStatus =
   | { state: "ready" };
 
 export interface HostSafeMode {
-  mode: "third-party" | "minimal";
+  mode: "third-party" | "foundation" | "minimal";
   cause: "variable" | "shift" | "failures";
   failures: number;
 }

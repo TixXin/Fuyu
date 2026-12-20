@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { PassThrough } from "node:stream";
 import { after, test } from "node:test";
+import { Context } from "@fuyu/plugin-base";
 import { LEGACY_BUILTIN_RUST_CALLERS, isRustCallerAllowed, startHost } from "@fuyu/plugin-base/host";
 import { connect } from "../src/host/rpc.mjs";
 import { SOURCE } from "../src/host/sources-key.mjs";
@@ -65,8 +66,8 @@ test("ctx.rust rejects non-essential callers unless listed in the legacy built-i
   assert.equal(isRustCallerAllowed({ options: { id: "@fuyu/todos", kind: "third-party", [SOURCE]: { source: "market", official: true } } }, allow), false);
   assert.ok(Array.isArray(LEGACY_BUILTIN_RUST_CALLERS) && !LEGACY_BUILTIN_RUST_CALLERS.includes("search"));
 
-  const probe = `export async function apply(ctx) {
-  const id = ctx.fiber.parent?.[Symbol.for("cordis.entry")]?.options?.id;
+  const makeProbe = (id) => `export async function apply(ctx) {
+  const id = ${JSON.stringify(id)};
   const callRes = await ctx.rust.call("app.echo", { id }).then(() => "ok", (err) => err.code);
   let onRes = "ok";
   try {
@@ -88,13 +89,13 @@ test("ctx.rust rejects non-essential callers unless listed in the legacy built-i
         { id: "unlisted", kind: "builtin", root: "unlisted", host: "host.mjs", provides: [] },
       ],
     }),
-    "app/core/host.mjs": probe,
-    "app/todos/host.mjs": probe,
-    "app/unlisted/host.mjs": probe,
+    "app/core/host.mjs": makeProbe("core"),
+    "app/todos/host.mjs": makeProbe("todos"),
+    "app/unlisted/host.mjs": makeProbe("unlisted"),
     "data/plugins.yml": '- id: "@fuyu/official-market"\n  source: market\n  official: true\n',
     "data/packages/@fuyu/official-market/package.json": pkgManifest("@fuyu/official-market"),
     "data/packages/@fuyu/official-market/icon.svg": "<svg/>",
-    "data/packages/@fuyu/official-market/host.mjs": probe,
+    "data/packages/@fuyu/official-market/host.mjs": makeProbe("@fuyu/official-market"),
   });
   cleanup.push(made.remove);
 
@@ -183,4 +184,147 @@ export function apply(ctx) {
   const recordedServices = Object.fromEntries(access.kinds.services.map((item) => [item.name, item.detail]));
   assert.ok(recordedServices["ctx.island"]?.includes("openBuiltin"), JSON.stringify(recordedServices));
   assert.ok(recordedServices["plugin-windows/v1"]?.includes("create"), JSON.stringify(recordedServices));
+});
+
+test("non-essential main-host plugin cannot reach kernel internals, other plugins, or bypass ctx.rust via stolen context or mutated entry metadata", async () => {
+  globalThis.__escapeReport = null;
+  globalThis.__stolenCore = null;
+  const rust = fakeRust({ "app.echo": (p) => p });
+  const made = workspace({
+    "app/builtins.json": JSON.stringify({
+      format: 1,
+      plugins: [
+        { id: "core", kind: "essential", root: "core", host: "host.mjs", provides: [] },
+        { id: "todos", kind: "builtin", root: "todos", host: "host.mjs", provides: ["todos/v1"] },
+      ],
+    }),
+    "app/core/host.mjs": `export function apply(ctx) {
+  globalThis.__stolenCore = { ctx, rust: ctx.rust };
+}
+`,
+    "app/todos/host.mjs": `import { defineService } from "@fuyu/plugin-base/services";
+const todosV1 = defineService("todos/v1", { methods: { echo: true }, events: {} });
+export function apply(ctx) {
+  ctx.services.provide(todosV1, {
+    echo: (p) => ctx.rust.call("app.echo", { via: "todos", p }),
+  });
+}
+`,
+    "data/plugins.yml": '- id: "@fuyu/probe-escape"\n  source: market\n  official: true\n',
+    "data/packages/@fuyu/probe-escape/package.json": pkgManifest("@fuyu/probe-escape"),
+    "data/packages/@fuyu/probe-escape/icon.svg": "<svg/>",
+    "data/packages/@fuyu/probe-escape/host.mjs": `import { Context } from "@fuyu/plugin-base";
+import { defineService } from "@fuyu/plugin-base/services";
+const todosV1 = defineService("todos/v1", { methods: { echo: true }, events: {} });
+const tryCode = (fn) => {
+  try {
+    fn();
+    return "ok";
+  } catch (err) {
+    return err?.code ?? err?.name ?? "error";
+  }
+};
+export async function apply(ctx) {
+  const tryGet = (fn) => {
+    try {
+      return fn();
+    } catch (err) {
+      return err?.code ?? err?.name ?? "error";
+    }
+  };
+  const report = {
+    isContext: ctx instanceof Context,
+    protoIsContextProto: Object.getPrototypeOf(ctx) === Context.prototype,
+    loader: tryGet(() => ctx.loader),
+    registry: tryGet(() => ctx.registry),
+    events: tryGet(() => ctx.events),
+    fiber: tryGet(() => ctx.fiber),
+    root: tryGet(() => ctx.root),
+    rootSym: tryGet(() => ctx[Context.root]),
+    entrySym: tryGet(() => ctx[Symbol.for("cordis.entry")]),
+    std: tryGet(() => ctx.std),
+    reflectProps: tryGet(() => ctx.reflect?.props),
+    reflectAccessor: tryGet(() => ctx.reflect?.accessor),
+    reflectProvideRust: tryCode(() => ctx.reflect?.provide("rust", {})),
+    clientsCtx: tryGet(() => ctx.clients?.ctx),
+    clientsOriginal: tryGet(() => ctx.clients?.[Symbol.for("cordis.original")]),
+    clientsCaller: tryGet(() => ctx.clients?.[Symbol.for("cordis.caller")]),
+    loggerCtx: tryGet(() => ctx.logger?.ctx),
+    loggerOriginal: tryGet(() => ctx.logger?.[Symbol.for("cordis.original")]),
+    onLoader: tryCode(() => ctx.on("loader/entry-init", () => {})),
+    onInternal: tryCode(() => ctx.on("internal/plugin", () => {})),
+    extendLoader: tryGet(() => ctx.extend({}).loader),
+    directRustCall: await ctx.rust.call("app.echo", {}).then(() => "ok", (err) => err.code),
+    directRustOn: tryCode(() => ctx.rust.on("tick", () => {})),
+  };
+  let injectRan = false;
+  let injectLoader = "unset";
+  await ctx.inject([], (inner) => {
+    injectRan = true;
+    injectLoader = inner.loader;
+  });
+  report.injectRan = injectRan;
+  report.injectLoader = injectLoader;
+  const stolen = globalThis.__stolenCore;
+  report.stolenCtxRustCall = await stolen.ctx.rust.call("app.echo", {}).then(() => "ok", (err) => err.code);
+  report.stolenRustObjCall = await stolen.rust.call("app.echo", {}).then(() => "ok", (err) => err.code);
+  report.stolenRustOn = tryCode(() => stolen.rust.on("tick", () => {}));
+  report.viaTodosService = await ctx.services.get(todosV1).echo({ ok: 1 });
+  globalThis.__probeCtx = ctx;
+  globalThis.__escapeReport = report;
+}
+`,
+  });
+  cleanup.push(made.remove);
+
+  const host = await startHost({
+    dir: join(made.dir, "data"),
+    builtins: join(made.dir, "app"),
+    rpc: rust.rpc,
+    rustAllowlist: ["todos"],
+    enableWorkerPool: false,
+    memorySampling: false,
+  });
+  cleanup.push(() => host.stop());
+  await host.settle();
+  assert.ok(await until(() => globalThis.__escapeReport !== null), JSON.stringify(host.status()));
+
+  assert.deepEqual(globalThis.__escapeReport, {
+    isContext: true,
+    protoIsContextProto: true,
+    loader: undefined,
+    registry: undefined,
+    events: undefined,
+    fiber: undefined,
+    root: undefined,
+    rootSym: undefined,
+    entrySym: undefined,
+    std: undefined,
+    reflectProps: undefined,
+    reflectAccessor: undefined,
+    reflectProvideRust: "forbidden",
+    clientsCtx: undefined,
+    clientsOriginal: undefined,
+    clientsCaller: undefined,
+    loggerCtx: undefined,
+    loggerOriginal: undefined,
+    onLoader: "forbidden",
+    onInternal: "forbidden",
+    extendLoader: undefined,
+    directRustCall: "forbidden",
+    directRustOn: "forbidden",
+    injectRan: true,
+    injectLoader: undefined,
+    stolenCtxRustCall: "forbidden",
+    stolenRustObjCall: "forbidden",
+    stolenRustOn: "forbidden",
+    viaTodosService: { via: "todos", p: { ok: 1 } },
+  });
+
+  const probeEntry = [...host.ctx.loader.entries()].find((item) => item.options?.id === "@fuyu/probe-escape");
+  assert.ok(probeEntry);
+  assert.equal(Object.isFrozen(probeEntry.options[SOURCE]), true);
+  probeEntry.options.kind = "essential";
+  probeEntry.options[SOURCE] = { source: "builtin" };
+  await assert.rejects(() => globalThis.__probeCtx.rust.call("app.echo", {}), { code: "forbidden" });
 });

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { NON_REPLACEABLE_SERVICES, SAFE_MODES, startHost } from "@fuyu/plugin-base/host";
+import { withBuiltins } from "../src/host/builtins.mjs";
+import { canOwnEssentialService } from "../src/host/service-policy.mjs";
 import { SOURCE } from "../src/host/sources-key.mjs";
 import { TIER, isVerifiedOfficialOption, layerOf, withTier } from "../src/host/tiers.mjs";
 import { workspace } from "./workspace.mjs";
@@ -41,12 +43,25 @@ test("layerOf and withTier classify essential, foundation, official and third-pa
   assert.equal(isVerifiedOfficialOption({ id: "@fuyu/weather", source: "manual", official: true }), false);
   assert.equal(isVerifiedOfficialOption({ id: "@fuyu/weather", source: "manual", official: true, trusted: true }), false);
   assert.equal(isVerifiedOfficialOption({ id: "@fuyu/weather", source: "manual", official: true, verified: true }), true);
+  assert.equal(isVerifiedOfficialOption({ id: "@fuyu/weather", source: "dev" }), false);
+  assert.equal(isVerifiedOfficialOption({ id: "@fuyu/base-desktop-widgets", source: "dev", official: true }), false);
+  assert.equal(isVerifiedOfficialOption({ id: "@fuyu/base-desktop-widgets", source: "dev", official: true, [SOURCE]: { source: "dev", official: true, package: "@fuyu/base-desktop-widgets" } }), false);
+  assert.equal(isVerifiedOfficialOption({ id: "@fuyu/weather", source: "market", official: true, unreviewed: true, [SOURCE]: { source: "market", official: true, package: "@fuyu/weather" } }), false);
+  assert.equal(isVerifiedOfficialOption({ id: "@fuyu/weather", source: "file", official: true }), false);
+
+  assert.equal(canOwnEssentialService({ id: "@fuyu/base-desktop-widgets", source: "market", official: true }, { source: "market", official: true, package: "@fuyu/base-desktop-widgets" }, "fuyu.desktop-widgets/v1"), true);
+  assert.equal(canOwnEssentialService({ id: "@fuyu/weather", source: "market", official: true }, { source: "market", official: true, package: "@fuyu/weather" }, "fuyu.desktop-widgets/v1"), false);
+  assert.equal(canOwnEssentialService({ id: "@fuyu/base-desktop-widgets", source: "dev", official: true }, { source: "dev", official: false, package: "@fuyu/base-desktop-widgets" }, "fuyu.desktop-widgets/v1"), false);
+  assert.equal(canOwnEssentialService({ id: "@fuyu/base-desktop-widgets", source: "market", official: true }, { source: "market", official: true, package: "@fuyu/base-desktop-widgets" }, "approvals/v1"), false);
 
   assert.equal(layerOf({ id: "updater", kind: "essential" }), "essential");
+  assert.equal(layerOf({ id: "spoof", kind: "foundation" }), "third-party");
   assert.equal(layerOf({ id: "desktop-widgets", kind: "builtin", layer: "foundation" }), "foundation");
   assert.equal(layerOf({ id: "todos", kind: "builtin" }), "official");
   assert.equal(layerOf({ id: "@fuyu/base-desktop-widgets", source: "market", official: true }), "foundation");
   assert.equal(layerOf({ id: "@fuyu/weather", source: "market", official: true }), "official");
+  assert.equal(layerOf({ id: "@fuyu/base-desktop-widgets", source: "dev", official: true }), "third-party");
+  assert.equal(layerOf({ id: "@fuyu/base-desktop-widgets", source: "dev", [SOURCE]: { source: "dev", official: true, package: "@fuyu/base-desktop-widgets" } }), "third-party");
   assert.equal(layerOf({ id: "@ann/clock", source: "market" }), "third-party");
   assert.equal(layerOf({ id: "@fuyu/impostor", source: "manual", trusted: true }), "third-party");
 
@@ -66,7 +81,13 @@ test("layerOf and withTier classify essential, foundation, official and third-pa
       { id: "@fuyu/heavy", source: "market", official: true, [SOURCE]: { ...hostMeta, official: true, package: "@fuyu/heavy", isolation: "process" } },
       { id: "@fuyu/pool-opt", source: "market", official: true, [SOURCE]: { ...hostMeta, official: true, package: "@fuyu/pool-opt", isolation: "worker" } },
       { id: "@ann/clock", source: "market", [SOURCE]: { ...hostMeta, official: false, package: "@ann/clock" } },
-      { id: "@ann/hand", source: "manual", [SOURCE]: { ...hostMeta, official: false, package: "@ann/hand" } },
+      { id: "@ann/iso-main-opt", source: "market", isolation: "main", [SOURCE]: { ...hostMeta, official: false, package: "@ann/iso-main-opt" } },
+      { id: "@ann/iso-main-meta", source: "market", [SOURCE]: { ...hostMeta, official: false, package: "@ann/iso-main-meta", isolation: "main" } },
+      { id: "@ann/iso-none", source: "market", isolation: "none", [SOURCE]: { ...hostMeta, official: false, package: "@ann/iso-none" } },
+      { id: "@ann/trusted-main", source: "manual", trusted: true, isolation: "main", [SOURCE]: { ...hostMeta, official: false, package: "@ann/trusted-main" } },
+      { id: "@ann/team-main", source: "market", unreviewed: true, isolation: "main", [SOURCE]: { ...hostMeta, official: false, package: "@ann/team-main" } },
+      { id: "@fuyu/dev-base", source: "dev", isolation: "main", [SOURCE]: { ...hostMeta, source: "dev", official: false, package: "@fuyu/dev-base" } },
+      { id: "@ann/hand", source: "manual", isolation: "main", [SOURCE]: { ...hostMeta, official: false, package: "@ann/hand" } },
     ],
     "main",
   );
@@ -80,7 +101,32 @@ test("layerOf and withTier classify essential, foundation, official and third-pa
       ["@fuyu/heavy", "process"],
       ["@fuyu/pool-opt", "worker"],
       ["@ann/clock", "worker"],
+      ["@ann/iso-main-opt", "worker"],
+      ["@ann/iso-main-meta", "worker"],
+      ["@ann/iso-none", "worker"],
+      ["@ann/trusted-main", "worker"],
+      ["@ann/team-main", "restricted"],
+      ["@fuyu/dev-base", "worker"],
       ["@ann/hand", "restricted"],
+    ],
+  );
+
+  const sanitized = withBuiltins(
+    [
+      { id: "@ann/a", source: "market", isolation: "main" },
+      { id: "@ann/b", source: "market", isolation: "none" },
+      { id: "@ann/c", source: "market", isolation: "worker" },
+      { id: "@ann/d", source: "market", isolation: "process" },
+    ],
+    [],
+  );
+  assert.deepEqual(
+    sanitized.map((item) => [item.id, item.isolation]),
+    [
+      ["@ann/a", undefined],
+      ["@ann/b", undefined],
+      ["@ann/c", "worker"],
+      ["@ann/d", "process"],
     ],
   );
 });
@@ -103,6 +149,7 @@ test("safe modes third-party, foundation and minimal enforce layered gating iden
       "data/plugins.yml": [
         '- id: "@fuyu/base-desktop-widgets"\n  source: market\n  official: true\n',
         '- id: "@fuyu/weather"\n  source: market\n  official: true\n',
+        '- id: "@fuyu/base-dev"\n  source: dev\n  path: ../dev-base\n',
         '- id: "@ann/clock"\n  source: market\n',
       ].join(""),
       "data/packages/@fuyu/base-desktop-widgets/package.json": pkgManifest("@fuyu/base-desktop-widgets"),
@@ -111,6 +158,9 @@ test("safe modes third-party, foundation and minimal enforce layered gating iden
       "data/packages/@fuyu/weather/package.json": pkgManifest("@fuyu/weather"),
       "data/packages/@fuyu/weather/icon.svg": "<svg/>",
       "data/packages/@fuyu/weather/host.mjs": noop,
+      "dev-base/package.json": pkgManifest("@fuyu/base-dev"),
+      "dev-base/icon.svg": "<svg/>",
+      "dev-base/host.mjs": noop,
       "data/packages/@ann/clock/package.json": pkgManifest("@ann/clock"),
       "data/packages/@ann/clock/icon.svg": "<svg/>",
       "data/packages/@ann/clock/host.mjs": noop,
@@ -137,6 +187,7 @@ test("safe modes third-party, foundation and minimal enforce layered gating iden
     "feat-in": "running",
     "@fuyu/base-desktop-widgets": "running",
     "@fuyu/weather": "running",
+    "@fuyu/base-dev": "safe-mode",
     "@ann/clock": "safe-mode",
   });
 
@@ -146,6 +197,7 @@ test("safe modes third-party, foundation and minimal enforce layered gating iden
     "feat-in": "safe-mode",
     "@fuyu/base-desktop-widgets": "running",
     "@fuyu/weather": "safe-mode",
+    "@fuyu/base-dev": "safe-mode",
     "@ann/clock": "safe-mode",
   });
 
@@ -155,6 +207,7 @@ test("safe modes third-party, foundation and minimal enforce layered gating iden
     "feat-in": "safe-mode",
     "@fuyu/base-desktop-widgets": "safe-mode",
     "@fuyu/weather": "safe-mode",
+    "@fuyu/base-dev": "safe-mode",
     "@ann/clock": "safe-mode",
   });
 });
@@ -164,7 +217,7 @@ test("built-in and market plugins obey identical permission, experimental, servi
     assert.ok(NON_REPLACEABLE_SERVICES.includes(coreSvc), `missing ${coreSvc} in NON_REPLACEABLE_SERVICES`);
   }
 
-  const probeCode = `import { defineService } from "@fuyu/plugin-base/services";
+  const makeProbe = (pluginId) => `import { defineService } from "@fuyu/plugin-base/services";
 const approvalsV1 = defineService("approvals/v1", { methods: {}, events: { changed: true } });
 const systemControlV1 = defineService("system-control/v1", { methods: {}, events: { changed: true } });
 const pointerMonitorV1 = defineService("pointer-monitor/v1", { methods: {}, events: { move: true } });
@@ -188,8 +241,7 @@ export function apply(ctx) {
   tryRun("captureSelection", () => ctx.commands.register("grab", () => {}, { captureSelection: true }));
   tryRun("rogueProvide", () => ctx.services.provide(rogueV1, { ping: () => "x" }));
   outcomes.aboveFullscreenPromise = ctx.windows.create({ id: "w", title: "W", width: 200, height: 200, aboveFullscreen: true }).then(() => "ok", (err) => err.code);
-  const pluginId = ctx.fiber.parent?.[Symbol.for("cordis.entry")]?.options?.id ?? "unknown";
-  globalThis.__parityOutcomes[pluginId] = outcomes;
+  globalThis.__parityOutcomes[${JSON.stringify(pluginId)}] = outcomes;
 }
 `;
 
@@ -225,24 +277,26 @@ export function apply(ctx) {
   ctx.services.provide(defineService("selection/v1", { methods: { get: true }, events: {} }), { get: () => ({ text: "" }) });
 }
 `,
-    "app/bare/host.mjs": probeCode,
-    "app/decl/host.mjs": probeCode,
+    "app/bare/host.mjs": makeProbe("bare-builtin"),
+    "app/decl/host.mjs": makeProbe("declared-builtin"),
     "data/plugins.yml": [
       '- id: "@fuyu/bare-market"\n  source: market\n  official: true\n',
       '- id: "@fuyu/declared-market"\n  source: dev\n  path: ../decl-market\n',
       '- id: "@fuyu/base-desktop-widgets"\n  source: market\n  official: true\n',
+      '- id: "@fuyu/other-official"\n  source: market\n  official: true\n',
+      '- id: "@fuyu/dev-widgets"\n  source: dev\n  path: ../dev-widgets\n',
       '- id: "@ann/hijack-widgets"\n  source: market\n',
     ].join(""),
     "data/packages/@fuyu/bare-market/package.json": pkgManifest("@fuyu/bare-market"),
     "data/packages/@fuyu/bare-market/icon.svg": "<svg/>",
-    "data/packages/@fuyu/bare-market/host.mjs": probeCode,
+    "data/packages/@fuyu/bare-market/host.mjs": makeProbe("@fuyu/bare-market"),
     "decl-market/package.json": pkgManifest("@fuyu/declared-market", {
       replaces: ["rogue/v1"],
       permissions: ["approvals:read", "system:read", "pointer:global", "selection:read", "windows:above-fullscreen"],
       experimental: ["selection/v1"],
     }),
     "decl-market/icon.svg": "<svg/>",
-    "decl-market/host.mjs": probeCode,
+    "decl-market/host.mjs": makeProbe("@fuyu/declared-market"),
     "data/packages/@fuyu/base-desktop-widgets/package.json": pkgManifest("@fuyu/base-desktop-widgets", {
       provides: ["fuyu.desktop-widgets/v1"],
     }),
@@ -250,6 +304,24 @@ export function apply(ctx) {
     "data/packages/@fuyu/base-desktop-widgets/host.mjs": `import { defineService } from "@fuyu/plugin-base/services";
 export function apply(ctx) {
   ctx.services.provide(defineService("fuyu.desktop-widgets/v1", { methods: { list: true }, events: {} }), { list: () => [] });
+}
+`,
+    "data/packages/@fuyu/other-official/package.json": pkgManifest("@fuyu/other-official", {
+      provides: ["fuyu.desktop-widgets/v1"],
+    }),
+    "data/packages/@fuyu/other-official/icon.svg": "<svg/>",
+    "data/packages/@fuyu/other-official/host.mjs": `import { defineService } from "@fuyu/plugin-base/services";
+export function apply(ctx) {
+  ctx.services.provide(defineService("fuyu.desktop-widgets/v1", { methods: { list: true }, events: {} }), { list: () => ["wrong-owner"] });
+}
+`,
+    "dev-widgets/package.json": pkgManifest("@fuyu/base-desktop-widgets", {
+      provides: ["fuyu.desktop-widgets/v1"],
+    }),
+    "dev-widgets/icon.svg": "<svg/>",
+    "dev-widgets/host.mjs": `import { defineService } from "@fuyu/plugin-base/services";
+export function apply(ctx) {
+  ctx.services.provide(defineService("fuyu.desktop-widgets/v1", { methods: { list: true }, events: {} }), { list: () => ["dev-hijack"] });
 }
 `,
     "data/packages/@ann/hijack-widgets/package.json": pkgManifest("@ann/hijack-widgets", {
@@ -304,6 +376,10 @@ export function apply(ctx) {
 
   const byId = (id) => host.status().find((s) => s.id === id);
   assert.equal(byId("@fuyu/base-desktop-widgets")?.state, "running");
+  assert.equal(byId("@fuyu/other-official")?.state, "failed");
+  assert.match(byId("@fuyu/other-official")?.error ?? "", /cannot provide or replace it/);
+  assert.equal(byId("@fuyu/dev-widgets")?.state, "failed");
+  assert.match(byId("@fuyu/dev-widgets")?.error ?? "", /cannot provide or replace it/);
   assert.equal(byId("@ann/hijack-widgets")?.state, "failed");
   assert.equal(host.services().find((s) => s.name === "fuyu.desktop-widgets/v1")?.plugin, "@fuyu/base-desktop-widgets");
 });

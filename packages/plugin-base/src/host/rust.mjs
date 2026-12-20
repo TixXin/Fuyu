@@ -1,3 +1,4 @@
+import { currentPlugin } from "./access.mjs";
 import { entryOf } from "./owner.mjs";
 import { PEER_GONE, RpcError } from "./rpc.mjs";
 import { SOURCE } from "./sources.mjs";
@@ -28,30 +29,34 @@ export function rustError(code, message, data) {
   return new RpcError(code, message, data);
 }
 
+function isRustIdentityAllowed(identity, allowBuiltins = DEFAULT_ALLOW_SET) {
+  if (!identity || identity.source !== RUST_SOURCE) return false;
+  if (identity.kind === "essential") return true;
+  if (identity.kind !== "builtin" || typeof identity.id !== "string") return false;
+  const set = allowBuiltins instanceof Set ? allowBuiltins : new Set(allowBuiltins ?? []);
+  return set.has(identity.id);
+}
+
 export function isRustCallerAllowed(entry, allowBuiltins = DEFAULT_ALLOW_SET) {
   const options = entry?.options;
-  if (!options || options[SOURCE]?.source !== RUST_SOURCE) return false;
-  if (options.kind === "essential") return true;
-  if (options.kind !== "builtin" || typeof options.id !== "string") return false;
-  const set = allowBuiltins instanceof Set ? allowBuiltins : new Set(allowBuiltins ?? []);
-  return set.has(options.id);
+  if (!options) return false;
+  return isRustIdentityAllowed(
+    { id: options.id ?? null, kind: options.kind ?? null, source: options[SOURCE]?.source ?? null },
+    allowBuiltins,
+  );
 }
 
 function checkName(kind, name) {
   if (typeof name !== "string" || !NAME.test(name)) throw rustError("bad-params", `${String(name)} is not the name of a Rust ${kind}`);
 }
 
-function rustCaller(ctx, allowBuiltins) {
-  const entry = entryOf(ctx);
-  const source = entry?.options?.[SOURCE]?.source ?? null;
-  return { plugin: entry?.options?.id ?? null, source, allowed: isRustCallerAllowed(entry, allowBuiltins) };
-}
-
-function checkCaller(ctx, what, allowBuiltins) {
-  const caller = rustCaller(ctx, allowBuiltins);
-  if (caller.allowed) return;
-  const who = caller.plugin ? `${caller.plugin} (${caller.source ?? "no source"})` : "code outside any plugin";
-  throw rustError(FORBIDDEN, `${what}: ctx.rust is reserved for essential kernel plugins; ${who} goes through services instead`, { plugin: caller.plugin, source: caller.source });
+function snapshotOptions(options) {
+  if (!options || typeof options !== "object") return null;
+  return Object.freeze({
+    id: typeof options.id === "string" ? options.id : null,
+    kind: typeof options.kind === "string" ? options.kind : null,
+    source: typeof options[SOURCE]?.source === "string" ? options[SOURCE].source : null,
+  });
 }
 
 export class RustBridge {
@@ -60,11 +65,60 @@ export class RustBridge {
     this.usage = usage;
     this.allowBuiltins = allowBuiltins instanceof Set ? allowBuiltins : new Set(allowBuiltins ?? []);
     this.listeners = new Map();
+    this.trustedEntries = new WeakMap();
+    this.trustedById = new Map();
+    this.tracking = false;
+  }
+
+  recordSnapshot(entry, options, force = false) {
+    if (!entry || !options || typeof options !== "object") return;
+    if (!force && this.trustedEntries.has(entry)) return;
+    const snap = snapshotOptions(options);
+    if (!snap || !snap.id) return;
+    this.trustedEntries.set(entry, snap);
+    this.trustedById.set(snap.id, snap);
+  }
+
+  recordEntry(entry, force = false) {
+    this.recordSnapshot(entry, entry?.options, force);
+  }
+
+  rustCaller(ctx) {
+    const entry = entryOf(ctx);
+    const active = currentPlugin();
+    const ctxSnap = this.tracking ? (entry ? (this.trustedEntries.get(entry) ?? null) : null) : snapshotOptions(entry?.options);
+    if (!ctxSnap || !isRustIdentityAllowed(ctxSnap, this.allowBuiltins)) {
+      return { plugin: active ?? ctxSnap?.id ?? entry?.options?.id ?? null, source: ctxSnap?.source ?? null, allowed: false };
+    }
+    if (active) {
+      const activeSnap = this.trustedById.get(active) ?? null;
+      const ok = Boolean(active === ctxSnap.id && activeSnap && isRustIdentityAllowed(activeSnap, this.allowBuiltins));
+      if (!ok) return { plugin: active, source: activeSnap?.source ?? null, allowed: false };
+    }
+    return { plugin: ctxSnap.id, source: ctxSnap.source, allowed: true };
+  }
+
+  checkCaller(ctx, what) {
+    const caller = this.rustCaller(ctx);
+    if (caller.allowed) return caller;
+    const who = caller.plugin ? `${caller.plugin} (${caller.source ?? "no source"})` : "code outside any plugin";
+    throw rustError(FORBIDDEN, `${what}: ctx.rust is reserved for essential kernel plugins; ${who} goes through services instead`, { plugin: caller.plugin, source: caller.source });
   }
 
   install(ctx) {
     const bridge = this;
-    return ctx.reflect.accessor("rust", {
+    const offInit = ctx.on("loader/entry-init", (entry) => {
+      bridge.tracking = true;
+      bridge.recordEntry(entry);
+      const originalUpdate = entry.update;
+      entry.update = function (options, create, ...rest) {
+        if (create && options && typeof options === "object") {
+          bridge.recordSnapshot(entry, options);
+        }
+        return originalUpdate.call(this, options, create, ...rest);
+      };
+    });
+    const unaccess = ctx.reflect.accessor("rust", {
       get() {
         const caller = this;
         return Object.freeze({
@@ -73,6 +127,10 @@ export class RustBridge {
         });
       },
     });
+    return () => {
+      offInit();
+      return unaccess();
+    };
   }
 
   attach(rpc) {
@@ -105,7 +163,7 @@ export class RustBridge {
 
   call(ctx, method, params, options = {}) {
     try {
-      checkCaller(ctx, `ctx.rust.call(${String(method)})`, this.allowBuiltins);
+      this.checkCaller(ctx, `ctx.rust.call(${String(method)})`);
       checkName("method", method);
     } catch (error) {
       return Promise.reject(error);
@@ -124,10 +182,10 @@ export class RustBridge {
   }
 
   on(ctx, event, listener) {
-    checkCaller(ctx, `ctx.rust.on(${String(event)})`, this.allowBuiltins);
+    const caller = this.checkCaller(ctx, `ctx.rust.on(${String(event)})`);
     checkName("event", event);
     if (typeof listener !== "function") throw rustError("bad-params", `ctx.rust.on(${event}) needs a listener`);
-    const owner = entryOf(ctx).options.id;
+    const owner = caller.plugin;
     const run = this.usage ? this.usage.wrap(owner, listener, `ctx.rust.on(${event})`) : listener;
     return ctx.effect(() => {
       const hook = { ctx, owner, run, removed: false };

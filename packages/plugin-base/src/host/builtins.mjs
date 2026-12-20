@@ -181,7 +181,7 @@ export function builtinEntries(plugins = []) {
     ...(permissions?.length ? { permissions: [...permissions] } : {}),
     ...(experimental?.length ? { experimental: [...experimental] } : {}),
     ...(replaces?.length ? { replaces: [...replaces] } : {}),
-    [SOURCE]: {
+    [SOURCE]: Object.freeze({
       source: "builtin",
       ...(pkg ? { package: pkg } : {}),
       root,
@@ -198,7 +198,7 @@ export function builtinEntries(plugins = []) {
       ...(network !== undefined ? { network: [...network] } : {}),
       ...(activation ? { activation } : {}),
       ...(idleUnload ? { idleUnload } : {}),
-    },
+    }),
   }));
 }
 
@@ -220,6 +220,9 @@ function thirdParty(options, builtinIds, essential, warn, nested) {
     return [];
   }
   const { kind, layer, ...rest } = options;
+  if (rest.isolation !== undefined && rest.isolation !== "worker" && rest.isolation !== "process") {
+    delete rest.isolation;
+  }
   if (Array.isArray(rest.replaces)) {
     const refused = rest.replaces.filter((service) => essential.has(service));
     if (refused.length) {

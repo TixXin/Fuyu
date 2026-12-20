@@ -23,6 +23,7 @@ import { recordLogs } from "./logs.mjs";
 import { installNetGuard, netRestricted } from "./net-guard.mjs";
 import { installInjectableAccessor } from "./owner.mjs";
 import { PluginConfig } from "./plugin-config.mjs";
+import { installPluginContextIsolation, isPrivilegedHostEntry, wrapPluginContext } from "./plugin-context.mjs";
 import { PluginStorage } from "./plugin-storage.mjs";
 import { RustBridge } from "./rust.mjs";
 import { createStatusExtras, hostInfo, installServicePolicy, networkRulesOf, selectHostExtensions, watchConfig } from "./service-policy.mjs";
@@ -116,6 +117,8 @@ export async function startHost({
       return gate.fault(plugin, error);
     };
     const usage = new Usage(fault);
+    const rust = new RustBridge(usage, rustAllowlist === undefined ? undefined : { allowBuiltins: rustAllowlist });
+    ctx.effect(() => installPluginContextIsolation(ctx), "plugin context isolation");
     usage.install(ctx);
     const timers = new Timers(usage, clock);
     timers.install(ctx);
@@ -161,7 +164,6 @@ export async function startHost({
     }
     usage.touched = (plugin) => unloading.touch(plugin);
     if (devLog && devTools) ctx.effect(() => devTools.recordCalls(services, devLog), "development call records");
-    const rust = new RustBridge(usage, rustAllowlist === undefined ? undefined : { allowBuiltins: rustAllowlist });
     rust.install(ctx);
     if (rpc) rust.attach(rpc);
     const localServices = isSubHost ? null : services;
@@ -231,7 +233,13 @@ export async function startHost({
     trackImportErrors(ctx);
     if (devLog && devTools) ctx.effect(() => new devTools.DevPerf({ devLog, usage }).install(ctx), "development performance");
     gate.install(ctx);
-    const upgrade = new PluginUpgrade({ dir, pluginConfig, timeoutMs: upgradeTimeoutMs, persist: !isSubHost });
+    const upgrade = new PluginUpgrade({
+      dir,
+      pluginConfig,
+      timeoutMs: upgradeTimeoutMs,
+      persist: !isSubHost,
+      contextForPlugin: (fiber, entry) => (isPrivilegedHostEntry(entry) ? fiber.ctx : wrapPluginContext(fiber.ctx)),
+    });
     ctx.effect(() => upgrade.install(ctx), "plugin upgrade");
     activation.install(ctx);
     ctx.effect(() => unloading.install(ctx), "idle unload");
@@ -323,7 +331,10 @@ export async function startHost({
       for (const next of entries) {
         if (!next?.[SOURCE]) continue;
         const found = entryOfId(next.id);
-        if (found) found.options[SOURCE] = next[SOURCE];
+        if (found) {
+          found.options[SOURCE] = next[SOURCE];
+          rust.recordEntry(found, true);
+        }
       }
     };
     started = true;

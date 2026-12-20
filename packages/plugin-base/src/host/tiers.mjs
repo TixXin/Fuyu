@@ -59,17 +59,17 @@ export function isVerifiedOfficialOption(options) {
   if (options === null || typeof options !== "object" || restrictedEntry(options)) return false;
   const meta = options[SOURCE];
   if (meta?.rejected) return false;
+  const source = meta?.source ?? options.source;
+  const verifiedSource = (source === "market" && options.unreviewed !== true) || (source === "manual" && options.verified === true);
+  if (!verifiedSource) return false;
   const id = typeof options.id === "string" ? options.id : typeof meta?.package === "string" ? meta.package : "";
   if (!id.startsWith("@fuyu/")) return false;
   if (meta) return meta.official === true && (typeof meta.package !== "string" || meta.package === id);
-  if (options.source === "dev") return true;
-  if (options.official !== true) return false;
-  return (options.source === "market" && options.unreviewed !== true) || (options.source === "manual" && options.verified === true);
+  return options.official === true;
 }
 
 export function layerOf(options) {
   if (options?.kind === "essential") return "essential";
-  if (options?.kind === "foundation") return "foundation";
   if (options?.kind === "builtin") return options.layer === "foundation" ? "foundation" : "official";
   if (isVerifiedOfficialOption(options)) {
     const id = typeof options.id === "string" ? options.id : options[SOURCE]?.package;
@@ -103,7 +103,7 @@ export function withTier(entries, tier, onlyPlugin = null, { enableWorkerPool = 
     if (!hasHost) return options;
     const explicitIso = options?.isolation ?? meta?.isolation ?? null;
     if (explicitIso === "process") return { ...options, [TIER]: "process" };
-    const iso = explicitIso ?? (layer === "third-party" ? "worker" : "main");
+    const iso = layer === "third-party" ? "worker" : explicitIso === "worker" ? "worker" : "main";
     if (iso !== "worker" || !enableWorkerPool || declaredSeams(meta).length > 0) return options;
     return { ...options, [TIER]: "worker" };
   });

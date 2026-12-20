@@ -1,6 +1,7 @@
 import { pathToFileURL } from "node:url";
 import { ownsService, serviceScope } from "@fuyu/plugin-manifest/names";
 import { EXPERIMENTAL_SERVICES, PEER_WINDOW } from "../protocol.mjs";
+import { currentPlugin } from "./access.mjs";
 import { entryOf } from "./owner.mjs";
 import { RESTRICTED_BLOCKED_SERVICE_SET, TIER, isVerifiedOfficialOption, restrictedServiceError } from "./tiers.mjs";
 import { serviceError } from "./services.mjs";
@@ -119,9 +120,15 @@ export function declaredReplacesOf(entry, meta = entry?.options?.[SOURCE]) {
   return [...new Set([...listOf(meta?.declared?.replaces), ...listOf(meta?.replaces), ...listOf(entry?.options?.replaces)])];
 }
 
+export const ESSENTIAL_SERVICE_OWNERS = Object.freeze({
+  "fuyu.desktop-widgets/v1": "@fuyu/base-desktop-widgets",
+});
+
 export function canOwnEssentialService(options, meta, name) {
   if (!options || options.kind === "essential" || options.kind === "builtin") return true;
-  return Boolean(meta?.package && isVerifiedOfficialOption(options) && ownsService(meta.package, name));
+  const expected = Object.hasOwn(ESSENTIAL_SERVICE_OWNERS, name) ? ESSENTIAL_SERVICE_OWNERS[name] : null;
+  if (!expected) return false;
+  return Boolean(meta?.package === expected && isVerifiedOfficialOption(options));
 }
 
 export function installServicePolicy(services, ctx, { restricted = false } = {}) {
@@ -181,6 +188,10 @@ export function installServicePolicy(services, ctx, { restricted = false } = {})
 
   services.mayProvide = (who, name) => {
     const entry = entryOf(who);
+    const active = currentPlugin();
+    if (!entry && active) {
+      throw serviceError("forbidden", `${active} cannot provide ${name} through the root host context`, { service: name, plugin: active });
+    }
     const meta = entry?.options?.[SOURCE];
     if (!meta) return;
     const replaces = services.essential?.has(name) ? [] : declaredReplacesOf(entry, meta);

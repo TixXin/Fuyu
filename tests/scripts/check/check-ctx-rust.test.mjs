@@ -17,18 +17,22 @@ function writeFiles(root, files) {
   }
 }
 
-test("countCtxRustCalls detects direct, optional-chained, multiline and destructured ctx.rust usages while ignoring comments and string literals", () => {
+test("countCtxRustCalls detects direct, optional-chained, multiline, aliased, Reflect.get and destructured ctx.rust usages while ignoring comments and string literals", () => {
   const sample = [
     "// ctx.rust.call('ignored')",
     "/* ctx.rust.on('ignored', fn) */",
     'const label = "ctx.rust.call is kernel-only";',
+    "const cfg = { rust: true };",
     "await ctx.rust.call('todos.list', null);",
     "const off = ctx?.rust?.on('settings.changed', () => {});",
     "await inner.rust",
     "  .call('todos.save', {});",
     "const { rust } = ctx;",
+    "const bridge = ctx.rust;",
+    "bridge.call('todos.extra', {});",
+    "const ref = Reflect.get(ctx, 'rust');",
   ].join("\n");
-  assert.equal(countCtxRustCalls(sample), 4);
+  assert.equal(countCtxRustCalls(sample), 6);
 });
 
 test("real repository passes checkCtxRust and runtime LEGACY_BUILTIN_RUST_CALLERS matches allowlist", () => {
@@ -90,4 +94,12 @@ test("checkCtxRust allows essential L0 builtins and fails on new callers, extra 
     "src/desktop/ui/features/todos/host/index.mjs": "export function apply(ctx) { ctx.rust.call('a'); }\n",
   });
   assert.ok(checkCtxRust(root, { runtimeCallers: ["todos"] }).some((msg) => /todos\/host\/index\.mjs/.test(msg)));
+
+  writeFiles(root, {
+    "src/desktop/ui/features/todos/host/index.mjs": "export function apply(ctx) { ctx.rust.call('a'); ctx.rust.on('b', () => {}); }\n",
+    "src/desktop/ui/features/search/host/test/sneaky.mjs": "export const run = (ctx) => { const b = ctx.rust; return b.call('x'); };\n",
+  });
+  assert.ok(
+    checkCtxRust(root, { runtimeCallers: ["todos"] }).some((msg) => /search\/host\/test\/sneaky\.mjs/.test(msg)),
+  );
 });

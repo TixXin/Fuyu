@@ -8,9 +8,18 @@ export const ALLOWLIST_PATH = "scripts/check/ctx-rust-allowlist.json";
 export const BUILTINS_PATH = "src/desktop/ui/features/builtins.json";
 
 const CODE_EXTENSIONS = new Set([".mjs", ".js", ".cjs", ".ts", ".tsx", ".mts", ".cts"]);
-const SKIPPED_DIRECTORIES = new Set(["node_modules", "target", "dist", "gen", "test", "tests", "examples"]);
+const ALWAYS_SKIPPED_DIRS = new Set(["node_modules", "target"]);
 const EXEMPT_FILES = new Set(["packages/plugin-base/src/host/rust.mjs"]);
 const FEATURE_HOST_RE = /^src\/desktop\/ui\/features\/([^/]+)\/host\/.+$/;
+
+function shouldSkipDirectory(name, relPath) {
+  if (ALWAYS_SKIPPED_DIRS.has(name)) return true;
+  if (relPath === "src/desktop/tauri/gen") return true;
+  if (/^packages\/[^/]+\/(?:test|tests|examples|dist)$/.test(relPath)) return true;
+  if (/^plugins\/.+\/(?:test|tests|dist)$/.test(relPath)) return true;
+  if (/^src\/[^/]+\/(?:dist|build)$/.test(relPath)) return true;
+  return false;
+}
 
 function stripCommentsAndStrings(source) {
   let out = "";
@@ -130,13 +139,14 @@ function stripCommentsAndStrings(source) {
 
 export function countCtxRustCalls(source) {
   const cleaned = stripCommentsAndStrings(source);
-  const memberMatches = cleaned.match(/(?:\?\.|\.)\s*rust\s*(?:\?\.|\.)\s*(?:call|on)\b/g) ?? [];
+  const memberMatches = cleaned.match(/(?:\?\.|\.)\s*rust\b(?!\s*:)/g) ?? [];
   const bracketMatches = cleaned.match(/\[\s*["']rust["']\s*\]/g) ?? [];
+  const reflectMatches = cleaned.match(/\bReflect\s*\.\s*get\s*\([^()\n]*,\s*["']rust["']\s*(?:,|\))/g) ?? [];
   const destructureMatches =
     cleaned.match(
       /(?:\b(?:const|let|var)\s*\{(?:[^{}\n]*[,\s])?\s*rust\s*(?=[:,}=])[^{}\n]*\}\s*=|\(\s*\{(?:[^{}\n]*[,\s])?\s*rust\s*(?=[:,}=])[^{}\n]*\}\s*\)\s*(?:=>|\{))/g,
     ) ?? [];
-  return memberMatches.length + bracketMatches.length + destructureMatches.length;
+  return memberMatches.length + bracketMatches.length + reflectMatches.length + destructureMatches.length;
 }
 
 function shouldCheckFile(relPath) {
@@ -158,10 +168,10 @@ export function collectCtxRustCounts(root, scanRoots = SCAN_ROOTS) {
     }
     for (const entry of entries) {
       const fullPath = join(dir, entry.name);
+      const relPath = relative(root, fullPath).split(sep).join("/");
       if (entry.isDirectory()) {
-        if (!SKIPPED_DIRECTORIES.has(entry.name)) visit(fullPath);
+        if (!shouldSkipDirectory(entry.name, relPath)) visit(fullPath);
       } else if (entry.isFile()) {
-        const relPath = relative(root, fullPath).split(sep).join("/");
         if (!shouldCheckFile(relPath)) continue;
         const count = countCtxRustCalls(readFileSync(fullPath, "utf8"));
         if (count > 0) counts.set(relPath, count);
