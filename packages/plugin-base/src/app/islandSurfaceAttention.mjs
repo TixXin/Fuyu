@@ -87,6 +87,9 @@ export function restoreSurfacePlugin(surface, params, caller) {
   const current = surface.attentionOf(plugin);
   const wasDemoted = Boolean(current.demoted);
   surface.attention.set(plugin, restoreAttentionState(current, surface.now()));
-  if (wasDemoted) surface.emitNow(surface.entries.get(plugin) ?? null);
+  if (wasDemoted) {
+    surface.flushVisual(plugin);
+    surface.emitNow(surface.entries.get(plugin) ?? null);
+  }
   return { ok: true, restored: wasDemoted };
 }

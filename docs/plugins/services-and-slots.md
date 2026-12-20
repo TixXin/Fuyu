@@ -943,7 +943,7 @@ export function apply(ctx) {
 | `setSideRow({ icon, text, label?, command?, tone?, ttlMs? })` | 侧边竖向岛常驻行（图标 + 短文字限 12 字，固定高度 28px、宽 44px 内截断不溢出）；`command` 须已在 `fuyu.commands` 声明（省略时点击打开插件自己的岛页）；点击不退还探出额度；勿扰与降档下常驻行照常显示但 `tone` 静默 |
 | `setBadge({ page, text?, label?, tone?, ttlMs? })` | 展开态页头标签角标（圆点或 ≤6 字短文本）；仅允许标记本插件自己在 `island.page/v1` 注册的页面，未声明 `island.page/v1`、标记内置页（如 `settings` / `todo`）或他人页面均返回 `forbidden`；插件刚启动或重启而岛窗口尚未同步其页面时会先暂存（`pending: true`），页面同步后再校验应用；勿扰与降档下基础角标保留、`tone` 静默 |
 | `setTint({ color, strength?, lane?, ttlMs? })` | 单色岛体染色（仅接受严格 `#RGB` / `#RRGGBB` 色值与 `0..1` 强度，严禁传入 `className` / `vars` / `style` 等原始 CSS 字段，否则返回 `forbidden`）；同一插件每 30 秒最多变更一次颜色/强度（与常驻 `tone` 变更共享 30 秒频控，超频返回 `{ accepted: false, reason: "rate-limited", retryAfterMs }`）；受勿扰、自动降档、插件呼吸灯开关与岛动效/光效开关约束（关闭时回落主题默认）；全岛只有一个染色槽位，按车道优先级 + 先到者占位，且内置染色（如音乐封面取色）一律优先于插件染色；主体按明暗主题、液态玻璃与用户文字色自动校正并强制保证 WCAG 对比度 |
-| `clear({ kinds? })` | 清除全部或指定种类的贡献（含 `hold`、`trail`、`sideRow`、`badge`、`tint`）；插件停用/卸载时自动清空（不重置冷却、注意力额度与降档状态） |
+| `clear({ kinds? })` | 清除全部或指定种类的贡献（含 `hold`、`trail`、`sideRow`、`badge`、`tint`）；行尾按钮、侧栏行和角标（`trail`、`sideRow`、`badge`）的图标、文字、tone、出现与清除按槽位限频：同一槽位两次可见变化至少隔 5 秒，更快的调用返回 `accepted: true, deferred: true` 并只保留最后一次值、到点再应用，勿扰与自动降档期间冻结可见变化、结束后再应用；插件停用/卸载时自动清空（不重置冷却、注意力额度与降档状态） |
 | `snapshot()` + 事件 `changed` | 插件调用 `snapshot()` 仅返回自身条目与降档状态，不暴露其他插件或全局勿扰态（浮屿窗口获取全量快照；宿主按插件 ≥250 ms 防抖合并推送） |
 
 - 手动未信任的受限插件不可调用（返回 `forbidden` / `restricted`）；每插件 10 秒最多 30 次写入。

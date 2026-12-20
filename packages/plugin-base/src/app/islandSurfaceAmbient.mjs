@@ -1,5 +1,6 @@
 import { compareAmbientIncumbency } from "./islandSurfaceArbitration.mjs";
 import { clearEntryTimer, surfacePluginCaller } from "./islandSurfaceCommon.mjs";
+import { gateVisualChange, isLiveState } from "./islandSurfaceVisualGate.mjs";
 import {
   DEFAULT_TINT_STRENGTH,
   MAX_BADGE_LABEL,
@@ -35,10 +36,6 @@ export {
 
 export const ISLAND_SURFACE_TINT_COOLDOWN_MS = 30_000;
 
-function isLiveState(state, at) {
-  return Boolean(state && (state.expiresAt === null || state.expiresAt === undefined || state.expiresAt > at));
-}
-
 function checkToneChangeCooldown(surface, plugin, kind, nextTone, hasLivePrev, at) {
   const att = surface.attentionOf(plugin);
   const history = att.toneHistory ?? (att.toneHistory = {});
@@ -53,6 +50,10 @@ function checkToneChangeCooldown(surface, plugin, kind, nextTone, hasLivePrev, a
     return { allowed: false, retryAfterMs: surface.tintCooldownMs - elapsed };
   }
   return { allowed: true, changed: true, att, history, normalized };
+}
+
+function shifted(state, shift) {
+  return shift && state.expiresAt !== null && state.expiresAt !== undefined ? { ...state, expiresAt: state.expiresAt + shift } : state;
 }
 
 function recordToneHistory(check, kind, at) {
@@ -122,14 +123,17 @@ export function setSurfaceTrail(surface, params, caller) {
   const hasLivePrev = isLiveState(entry.trail, at);
   const toneCheck = checkToneChangeCooldown(surface, plugin, "trail", parsed.state.tone, hasLivePrev, at);
   if (!toneCheck.allowed) return { accepted: false, reason: "rate-limited", retryAfterMs: toneCheck.retryAfterMs };
-  recordToneHistory(toneCheck, "trail", at);
   const claimedAt = hasLivePrev ? (entry.trail.claimedAt ?? entry.trail.updatedAt) : at;
   const nextState = { ...parsed.state, claimedAt };
   const incumbent = findAmbientIncumbent(surface, "trail", plugin, { plugin, ...nextState }, at);
-  entry.trail = nextState;
-  surface.scheduleExpiry(entry, "trail", parsed.ttlMs);
-  surface.scheduleEmit(entry);
+  const gate = gateVisualChange(surface, entry, "trail", nextState, (shift) => {
+    recordToneHistory(toneCheck, "trail", at + shift);
+    entry.trail = shifted(nextState, shift);
+    surface.scheduleExpiry(entry, "trail", parsed.ttlMs);
+    surface.scheduleEmit(entry);
+  }, at);
   return {
+    ...(gate.deferred ? { deferred: true, retryAfterMs: gate.retryAfterMs } : {}),
     accepted: true,
     icon: nextState.icon,
     label: nextState.label,
@@ -149,11 +153,14 @@ export function setSurfaceSideRow(surface, params, caller) {
   const hasLivePrev = isLiveState(entry.sideRow, at);
   const toneCheck = checkToneChangeCooldown(surface, plugin, "sideRow", parsed.state.tone, hasLivePrev, at);
   if (!toneCheck.allowed) return { accepted: false, reason: "rate-limited", retryAfterMs: toneCheck.retryAfterMs };
-  recordToneHistory(toneCheck, "sideRow", at);
-  entry.sideRow = parsed.state;
-  surface.scheduleExpiry(entry, "sideRow", parsed.ttlMs);
-  surface.scheduleEmit(entry);
+  const gate = gateVisualChange(surface, entry, "sideRow", parsed.state, (shift) => {
+    recordToneHistory(toneCheck, "sideRow", at + shift);
+    entry.sideRow = shifted(parsed.state, shift);
+    surface.scheduleExpiry(entry, "sideRow", parsed.ttlMs);
+    surface.scheduleEmit(entry);
+  }, at);
   return {
+    ...(gate.deferred ? { deferred: true, retryAfterMs: gate.retryAfterMs } : {}),
     accepted: true,
     icon: parsed.state.icon,
     text: parsed.state.text,
@@ -178,11 +185,14 @@ export function setSurfaceBadge(surface, params, caller) {
   const hasLivePrev = isLiveState(entry.badge, at);
   const toneCheck = checkToneChangeCooldown(surface, plugin, "badge", parsed.state.tone, hasLivePrev, at);
   if (!toneCheck.allowed) return { accepted: false, reason: "rate-limited", retryAfterMs: toneCheck.retryAfterMs };
-  recordToneHistory(toneCheck, "badge", at);
-  entry.badge = parsed.state;
-  surface.scheduleExpiry(entry, "badge", parsed.ttlMs);
-  surface.scheduleEmit(entry);
+  const gate = gateVisualChange(surface, entry, "badge", parsed.state, (shift) => {
+    recordToneHistory(toneCheck, "badge", at + shift);
+    entry.badge = shifted(parsed.state, shift);
+    surface.scheduleExpiry(entry, "badge", parsed.ttlMs);
+    surface.scheduleEmit(entry);
+  }, at);
   return {
+    ...(gate.deferred ? { deferred: true, retryAfterMs: gate.retryAfterMs } : {}),
     accepted: true,
     page: parsed.state.page,
     ...(parsed.state.text ? { text: parsed.state.text } : {}),

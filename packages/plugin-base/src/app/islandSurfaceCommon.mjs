@@ -1,3 +1,4 @@
+import { clearVisualTimers } from "./islandSurfaceVisualGate.mjs";
 import { PEER_WINDOW } from "../protocol.mjs";
 import { defineService } from "../services.mjs";
 import { ownerOf } from "../host/owner.mjs";
@@ -114,6 +115,7 @@ export function createSurfaceEntry(plugin) {
     tint: null,
     writes: [],
     timers: { line: null, glow: null, progress: null, hoverCard: null, reveal: null, hold: null, trail: null, sideRow: null, badge: null, tint: null },
+    visual: {},
     emitTimer: null,
     lastEmitAt: -Infinity,
   };
@@ -128,6 +130,7 @@ export function clearEntryTimer(entry, kind) {
 
 export function clearAllEntryTimers(entry) {
   for (const kind of SURFACE_KINDS) clearEntryTimer(entry, kind);
+  clearVisualTimers(entry);
   if (entry.emitTimer !== null && entry.emitTimer !== undefined) {
     clearTimeout(entry.emitTimer);
     entry.emitTimer = null;

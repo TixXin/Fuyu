@@ -37,6 +37,7 @@ import {
   resolveSnapshotScope,
   syncPolicyDemotions,
 } from "./islandSurfaceCommon.mjs";
+import { ISLAND_SURFACE_VISUAL_GAP_MS, flushAllVisual, flushEntryVisual, gateVisualClear } from "./islandSurfaceVisualGate.mjs";
 import {
   MAX_HOLD_CONTINUOUS_MS,
   parseClearKinds,
@@ -67,6 +68,7 @@ export class IslandSurface {
     this.revealCooldownMs = options.revealCooldownMs ?? ISLAND_SURFACE_REVEAL_COOLDOWN_MS;
     this.holdCooldownMs = options.holdCooldownMs ?? ISLAND_SURFACE_HOLD_COOLDOWN_MS;
     this.tintCooldownMs = options.tintCooldownMs ?? ISLAND_SURFACE_TINT_COOLDOWN_MS;
+    this.visualGapMs = options.visualGapMs ?? ISLAND_SURFACE_VISUAL_GAP_MS;
     this.maxHoldContinuousMs = options.maxHoldContinuousMs ?? ISLAND_SURFACE_MAX_HOLD_CONTINUOUS_MS;
     this.rateWindowMs = options.rateWindowMs ?? ISLAND_SURFACE_RATE_WINDOW_MS;
     this.rateMax = options.rateMax ?? ISLAND_SURFACE_RATE_MAX;
@@ -313,6 +315,12 @@ export class IslandSurface {
     if (!entry) return { cleared: true };
     let changed = false;
     for (const kind of kinds) {
+      const gated = gateVisualClear(this, entry, kind);
+      if (gated === "deferred") continue;
+      if (gated === "applied") {
+        changed = true;
+        continue;
+      }
       if (entry[kind] !== null) {
         if (kind === "hold") recordHoldEnded(entry, this.attentionOf(plugin), this.now());
         entry[kind] = null;
@@ -337,8 +345,15 @@ export class IslandSurface {
     this.policy = normalizePolicyInput(params, this.policy, this.now());
     const demotionsChanged = syncPolicyDemotions(params.demotions, this.attention, (id) => this.attentionOf(id), this.entries);
     const badgesChanged = reconcilePendingBadges(this.entries, this.policy.ownedPages);
-    if (demotionsChanged || badgesChanged || this.policy.dnd !== prevDnd || this.policy.allowTint !== prevAllowTint) this.emitNow();
+    if (flushAllVisual(this) || demotionsChanged || badgesChanged || this.policy.dnd !== prevDnd || this.policy.allowTint !== prevAllowTint) this.emitNow();
     return { ok: true };
+  }
+
+  flushVisual(plugin = null) {
+    const entry = plugin ? this.entries.get(plugin) : null;
+    const applied = plugin ? Boolean(entry) && flushEntryVisual(this, entry) : flushAllVisual(this);
+    if (applied) this.emitNow(entry);
+    return applied;
   }
 
   reportFeedback(params, caller) {

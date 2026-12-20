@@ -159,12 +159,6 @@ export function parseBadgeInput(params, { plugin, declared = null, ownedPages = 
       `${SURFACE_SERVICE_NAME} setBadge: page ${JSON.stringify(page)} is owned by another plugin`,
     );
   }
-  if (declared && Array.isArray(declared.pages) && !declared.pages.includes(page)) {
-    throw serviceError(
-      "forbidden",
-      `${SURFACE_SERVICE_NAME} setBadge: page ${JSON.stringify(page)} is not declared by ${plugin}`,
-    );
-  }
   let pending = false;
   if (Array.isArray(ownedPages)) {
     if (!ownedPages.includes(page)) {

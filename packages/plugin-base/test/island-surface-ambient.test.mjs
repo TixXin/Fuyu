@@ -67,6 +67,7 @@ test("setTrail validates icon, label, declared command, tone, TTL and clears cle
     assert.equal(snap.plugins[0].trail.icon, "video");
     assert.equal(snap.plugins[0].trail.command, "join-meeting");
 
+    env.advance(5_000);
     await env.call("clear", { kinds: ["trail"] }, caller);
     const cleared = await env.call("snapshot", null, { window: "island" });
     assert.equal(cleared.plugins.length, 0);
