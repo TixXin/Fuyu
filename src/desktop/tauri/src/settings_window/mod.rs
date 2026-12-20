@@ -1,4 +1,4 @@
-mod bounds;
+pub(crate) mod bounds;
 #[cfg(target_os = "macos")]
 mod dock_icon;
 mod focus;
@@ -142,7 +142,12 @@ fn open_at(app: &AppHandle, focus: Option<Focus>) -> Result<(), String> {
     let screen = saved_screen.cloned().or_else(|| island_screen(app));
     let screen_size = screen.as_ref().map(logical_work_area);
 
-    let saved_layout_size = saved.as_ref().and_then(|saved| saved.size_for(&layout));
+    let saved_sizes = saved
+        .as_ref()
+        .map(|saved| saved.sizes.clone())
+        .unwrap_or_default()
+        .repaired_for_min(min);
+    let saved_layout_size = saved_sizes.get(&layout);
     let size = resolve_size(saved_layout_size, &layout, None, min, screen_size);
     config.width = size.width;
     config.height = size.height;
@@ -172,10 +177,7 @@ fn open_at(app: &AppHandle, focus: Option<Focus>) -> Result<(), String> {
     {
         let mut tracker = lock_tracker();
         tracker.layout = layout;
-        tracker.sizes = saved
-            .as_ref()
-            .map(|saved| saved.sizes.clone())
-            .unwrap_or_default();
+        tracker.sizes = saved_sizes;
         tracker.maximized = saved.as_ref().is_some_and(|saved| saved.maximized);
         tracker.pending_maximize = tracker.maximized;
         tracker.last_applied_size = Some(size);
@@ -324,17 +326,7 @@ fn sample_normal_rect(window: &WebviewWindow) -> Option<NormalRect> {
     ) else {
         return None;
     };
-    if size.width == 0 || size.height == 0 || !scale.is_finite() || scale <= 0.0 {
-        return None;
-    }
-    let logical = size.to_logical::<f64>(scale);
-    let candidate = Size {
-        width: logical.width,
-        height: logical.height,
-    };
-    if !candidate.is_valid() {
-        return None;
-    }
+    let candidate = bounds::logical_size_from_physical(size.width, size.height, scale)?;
     let (x, y) = bounds::normalize_window_position(
         position.x,
         position.y,
@@ -344,8 +336,8 @@ fn sample_normal_rect(window: &WebviewWindow) -> Option<NormalRect> {
     Some(NormalRect {
         x,
         y,
-        width: logical.width,
-        height: logical.height,
+        width: candidate.width,
+        height: candidate.height,
     })
 }
 

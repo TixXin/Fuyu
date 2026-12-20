@@ -8,8 +8,16 @@ use tauri::WebviewWindow;
 use windows::Win32::{
     Foundation::{HWND, RECT},
     UI::WindowsAndMessaging::{
-        GetWindowRect, SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER,
+        GetClientRect, GetWindowRect, SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER,
     },
+};
+
+use crate::settings_window::{
+    bounds::{
+        frame_insets, outer_rect_for_inner, plan_win32_resize_target, win32_settled_rect,
+        work_area_tuple, ScreenMetrics,
+    },
+    Size,
 };
 
 const FRAME_STEP: Duration = Duration::from_millis(8);
@@ -17,11 +25,20 @@ static ANIMATION_TOKEN: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn place_initial(
     window: &WebviewWindow,
-    (x, y, width, height): (i32, i32, i32, i32),
+    physical: (i32, i32, i32, i32),
     _logical: (f64, f64, f64, f64),
 ) -> Result<(), String> {
     let hwnd = HWND(window.hwnd().map_err(|error| error.to_string())?.0);
-    apply_rect(hwnd, (x, y, width.max(1), height.max(1)))
+    let initial = outer_rect_for_inner(physical, window_frame_insets(hwnd));
+    apply_rect(hwnd, initial)?;
+    if let Some(settled) = win32_settled_rect(
+        physical,
+        current_window_rect(hwnd),
+        window_frame_insets(hwnd),
+    ) {
+        apply_rect(hwnd, settled)?;
+    }
+    Ok(())
 }
 
 pub(crate) fn resize_to_logical(
@@ -40,48 +57,33 @@ pub(crate) fn resize_to_logical(
         return Ok(());
     }
     let hwnd = HWND(window.hwnd().map_err(|error| error.to_string())?.0);
-    let mut rect = RECT::default();
-    unsafe { GetWindowRect(hwnd, &mut rect) }.map_err(|error| error.to_string())?;
-    let current = (
-        rect.left,
-        rect.top,
-        (rect.right - rect.left).max(1),
-        (rect.bottom - rect.top).max(1),
-    );
+    let current =
+        current_window_rect(hwnd).ok_or_else(|| "Failed to read window rect.".to_string())?;
+    let insets = window_frame_insets(hwnd);
     let monitor = window
         .current_monitor()
         .ok()
         .flatten()
-        .or_else(|| window.primary_monitor().ok().flatten());
-    let target = match monitor {
-        Some(monitor) => {
-            let scale = monitor.scale_factor();
-            let work = monitor.work_area();
-            let usable_w = f64::from(work.size.width) / scale;
-            let usable_h = f64::from(work.size.height) / scale;
-            let logical_w = wanted_width.min(usable_w - screen_margin * 2.0).max(min_width);
-            let logical_h = wanted_height.min(usable_h - screen_margin * 2.0).max(min_height);
-            let width = (logical_w * scale).round().max(1.0) as i32;
-            let height = (logical_h * scale).round().max(1.0) as i32;
-            let right = work
-                .position
-                .x
-                .saturating_add(i32::try_from(work.size.width).unwrap_or(i32::MAX));
-            let bottom = work
-                .position
-                .y
-                .saturating_add(i32::try_from(work.size.height).unwrap_or(i32::MAX));
-            let x = current.0.min(right.saturating_sub(width)).max(work.position.x);
-            let y = current.1.min(bottom.saturating_sub(height)).max(work.position.y);
-            (x, y, width, height)
-        }
-        None => {
-            let scale = window.scale_factor().unwrap_or(1.0);
-            let width = (wanted_width.max(min_width) * scale).round().max(1.0) as i32;
-            let height = (wanted_height.max(min_height) * scale).round().max(1.0) as i32;
-            (current.0, current.1, width, height)
-        }
-    };
+        .or_else(|| window.primary_monitor().ok().flatten())
+        .map(|monitor| ScreenMetrics {
+            work_area: work_area_tuple(&monitor),
+            scale: monitor.scale_factor(),
+        });
+    let target = plan_win32_resize_target(
+        current,
+        insets,
+        Size {
+            width: wanted_width,
+            height: wanted_height,
+        },
+        Size {
+            width: min_width,
+            height: min_height,
+        },
+        screen_margin,
+        monitor,
+        window.scale_factor().unwrap_or(1.0),
+    );
     let token = ANIMATION_TOKEN.fetch_add(1, Ordering::SeqCst) + 1;
     if current == target {
         return Ok(());
@@ -115,6 +117,31 @@ pub(crate) fn resize_to_logical(
         }
     });
     Ok(())
+}
+
+fn current_window_rect(hwnd: HWND) -> Option<(i32, i32, i32, i32)> {
+    let mut rect = RECT::default();
+    unsafe { GetWindowRect(hwnd, &mut rect) }.ok()?;
+    Some((
+        rect.left,
+        rect.top,
+        (rect.right - rect.left).max(1),
+        (rect.bottom - rect.top).max(1),
+    ))
+}
+
+fn window_frame_insets(hwnd: HWND) -> (i32, i32) {
+    let mut outer = RECT::default();
+    let mut inner = RECT::default();
+    if unsafe { GetWindowRect(hwnd, &mut outer) }.is_err()
+        || unsafe { GetClientRect(hwnd, &mut inner) }.is_err()
+    {
+        return (0, 0);
+    }
+    frame_insets(
+        (outer.right - outer.left, outer.bottom - outer.top),
+        (inner.right - inner.left, inner.bottom - inner.top),
+    )
 }
 
 fn apply_rect(hwnd: HWND, (x, y, width, height): (i32, i32, i32, i32)) -> Result<(), String> {

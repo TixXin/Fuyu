@@ -1,7 +1,8 @@
 use super::bounds::{
-    clamp_position, match_screen, normalize_window_position, normalize_work_area, parse,
-    plan_initial_placement, title_bar_on_screen, LayoutSizes, SavedBounds, ScreenMetrics,
-    MAX_LAYOUT_SIZES,
+    clamp_position, frame_insets, logical_size_from_physical, match_screen,
+    normalize_window_position, normalize_work_area, outer_rect_for_inner, parse,
+    plan_initial_placement, plan_win32_resize_target, title_bar_on_screen, win32_settled_rect,
+    LayoutSizes, SavedBounds, ScreenMetrics, BOUNDS_VERSION, MAX_LAYOUT_SIZES,
 };
 use super::resolve_size;
 use super::sizing::{
@@ -319,4 +320,297 @@ fn windows_mixed_scale_keeps_physical_pixel_coordinates_and_sizes() {
     assert_eq!(placed.height, 1440);
     assert_eq!(placed.x, 940);
     assert_eq!(placed.y, 320);
+}
+
+fn simulate_win32_reopen_cycle(
+    saved: Option<SavedBounds>,
+    layout: &SettingsLayout,
+    screen: ScreenMetrics,
+    insets: (i32, i32),
+) -> (SavedBounds, (i32, i32, i32, i32), (i32, i32)) {
+    let screen_logical = size(
+        f64::from(screen.work_area.2) / screen.scale,
+        f64::from(screen.work_area.3) / screen.scale,
+    );
+    let mut sizes = saved
+        .as_ref()
+        .map(|entry| entry.sizes.clone())
+        .unwrap_or_default()
+        .repaired_for_min(MIN);
+    let saved_layout_size = sizes.get(layout);
+    let resolved = resolve_size(saved_layout_size, layout, None, MIN, Some(screen_logical));
+    let placement = plan_initial_placement(
+        saved.as_ref().map(|entry| (entry.x, entry.y)),
+        resolved,
+        screen,
+        false,
+    );
+    let outer = outer_rect_for_inner(
+        (placement.x, placement.y, placement.width, placement.height),
+        insets,
+    );
+    let actual_inner_w = (outer.2 - insets.0).max(1);
+    let actual_inner_h = (outer.3 - insets.1).max(1);
+    let sampled = logical_size_from_physical(
+        u32::try_from(actual_inner_w).unwrap(),
+        u32::try_from(actual_inner_h).unwrap(),
+        screen.scale,
+    )
+    .unwrap();
+    if !resolved.approx_eq(sampled) {
+        sizes.set(layout, sampled);
+    }
+    let (saved_x, saved_y) = normalize_window_position(outer.0, outer.1, screen.scale, false);
+    let next_saved = SavedBounds {
+        version: BOUNDS_VERSION,
+        x: saved_x,
+        y: saved_y,
+        width: sampled.width,
+        height: sampled.height,
+        maximized: false,
+        layout: Some(layout.clone()),
+        sizes,
+    };
+    (next_saved, outer, (actual_inner_w, actual_inner_h))
+}
+
+#[test]
+fn windows_repeated_close_and_reopen_preserves_size_at_100_percent_scale() {
+    let screen = ScreenMetrics {
+        work_area: (0, 0, 1920, 1040),
+        scale: 1.0,
+    };
+    let insets = frame_insets((996, 729), (980, 720));
+    assert_eq!(insets, (16, 9));
+
+    let layout = SettingsLayout::classic();
+    let mut saved = None;
+    let mut expected_outer = None;
+    for _ in 0..5 {
+        let (next_saved, outer, inner) =
+            simulate_win32_reopen_cycle(saved, &layout, screen, insets);
+        assert_eq!(inner, (980, 720));
+        assert_eq!((outer.2, outer.3), (996, 729));
+        assert_eq!(next_saved.width, 980.0);
+        assert_eq!(next_saved.height, 720.0);
+        assert_eq!(next_saved.size_for(&layout), None);
+        if let Some(first_outer) = expected_outer {
+            assert_eq!(outer, first_outer);
+        } else {
+            expected_outer = Some(outer);
+        }
+        saved = Some(next_saved);
+    }
+
+    let mut custom_sizes = LayoutSizes::default();
+    custom_sizes.set(&layout, size(1140.0, 810.0));
+    let mut custom_saved = Some(SavedBounds {
+        version: BOUNDS_VERSION,
+        x: 180,
+        y: 90,
+        width: 1140.0,
+        height: 810.0,
+        maximized: false,
+        layout: Some(layout.clone()),
+        sizes: custom_sizes,
+    });
+    for _ in 0..3 {
+        let (next_saved, outer, inner) =
+            simulate_win32_reopen_cycle(custom_saved, &layout, screen, insets);
+        assert_eq!(inner, (1140, 810));
+        assert_eq!(outer, (180, 90, 1156, 819));
+        assert_eq!(next_saved.size_for(&layout), Some(size(1140.0, 810.0)));
+        custom_saved = Some(next_saved);
+    }
+}
+
+#[test]
+fn windows_repeated_close_and_reopen_preserves_size_at_fractional_and_high_dpi() {
+    let cases = [
+        (
+            ScreenMetrics {
+                work_area: (0, 0, 2560, 1400),
+                scale: 1.25,
+            },
+            (20, 11),
+            size(980.8, 720.8),
+            (1226, 901),
+        ),
+        (
+            ScreenMetrics {
+                work_area: (0, 0, 2880, 1560),
+                scale: 1.5,
+            },
+            (24, 13),
+            CLASSIC_WANTED,
+            (1470, 1080),
+        ),
+        (
+            ScreenMetrics {
+                work_area: (0, 0, 3840, 2080),
+                scale: 2.0,
+            },
+            (32, 18),
+            ISLAND_WANTED,
+            (2240, 1520),
+        ),
+    ];
+
+    for (screen, insets, target_size, expected_inner) in cases {
+        let layout = SettingsLayout::classic();
+        let mut sizes = LayoutSizes::default();
+        sizes.set(&layout, target_size);
+        let mut saved = Some(SavedBounds {
+            version: BOUNDS_VERSION,
+            x: 120,
+            y: 80,
+            width: target_size.width,
+            height: target_size.height,
+            maximized: false,
+            layout: Some(layout.clone()),
+            sizes,
+        });
+        for _ in 0..3 {
+            let (next_saved, outer, inner) =
+                simulate_win32_reopen_cycle(saved, &layout, screen, insets);
+            assert_eq!(inner, expected_inner);
+            assert_eq!(
+                (outer.2, outer.3),
+                (expected_inner.0 + insets.0, expected_inner.1 + insets.1)
+            );
+            assert!((next_saved.width - target_size.width).abs() < 1e-6);
+            assert!((next_saved.height - target_size.height).abs() < 1e-6);
+            saved = Some(next_saved);
+        }
+    }
+}
+
+#[test]
+fn windows_layout_resize_accounts_for_frame_insets_without_shrinking() {
+    let screen_100 = ScreenMetrics {
+        work_area: (0, 0, 1920, 1040),
+        scale: 1.0,
+    };
+    let insets_100 = (16, 9);
+    let current_classic = (470, 160, 996, 729);
+    let target_island = plan_win32_resize_target(
+        current_classic,
+        insets_100,
+        ISLAND_WANTED,
+        MIN,
+        0.0,
+        Some(screen_100),
+        1.0,
+    );
+    assert_eq!(target_island, (470, 160, 1136, 769));
+    let same_classic = plan_win32_resize_target(
+        current_classic,
+        insets_100,
+        CLASSIC_WANTED,
+        MIN,
+        0.0,
+        Some(screen_100),
+        1.0,
+    );
+    assert_eq!(same_classic, current_classic);
+
+    let screen_150 = ScreenMetrics {
+        work_area: (0, 0, 2880, 1560),
+        scale: 1.5,
+    };
+    let insets_150 = (24, 13);
+    let target_150 = plan_win32_resize_target(
+        (200, 100, 1494, 1093),
+        insets_150,
+        ISLAND_WANTED,
+        MIN,
+        0.0,
+        Some(screen_150),
+        1.5,
+    );
+    assert_eq!(target_150, (200, 100, 1680 + 24, 1140 + 13));
+}
+
+#[test]
+fn previously_shrunk_saved_bounds_below_minimum_recover_and_persist_cleanly() {
+    let screen = ScreenMetrics {
+        work_area: (0, 0, 1920, 1040),
+        scale: 1.0,
+    };
+    let insets = (16, 9);
+    let layout = SettingsLayout::classic();
+
+    let shrunk_v2 = parse(
+        r#"{"version":2,"x":200,"y":120,"width":640.0,"height":390.0,"layout":"classic","sizes":{"classic":{"width":640.0,"height":390.0},"island":{"width":500.0,"height":300.0}}}"#,
+    )
+    .unwrap();
+    let mut saved = Some(shrunk_v2);
+    for _ in 0..3 {
+        let (next_saved, outer, inner) =
+            simulate_win32_reopen_cycle(saved, &layout, screen, insets);
+        assert_eq!(inner, (680, 420));
+        assert_eq!((outer.2, outer.3), (696, 429));
+        assert_eq!(next_saved.size_for(&layout), Some(MIN));
+        assert_eq!(next_saved.size_for(&SettingsLayout::island()), Some(MIN));
+        saved = Some(next_saved);
+    }
+
+    let shrunk_v1 =
+        parse(r#"{"x":150,"y":90,"width":610.0,"height":405.0,"layout":"classic"}"#).unwrap();
+    let (repaired_v1, _, inner_v1) =
+        simulate_win32_reopen_cycle(Some(shrunk_v1), &layout, screen, insets);
+    assert_eq!(inner_v1, (680, 420));
+    assert_eq!(repaired_v1.size_for(&layout), Some(MIN));
+}
+
+#[test]
+fn frame_insets_ignores_invalid_or_minimized_dimensions() {
+    assert_eq!(frame_insets((996, 729), (980, 720)), (16, 9));
+    assert_eq!(frame_insets((980, 720), (980, 720)), (0, 0));
+    assert_eq!(frame_insets((160, 28), (0, 0)), (0, 0));
+    assert_eq!(frame_insets((0, 0), (980, 720)), (0, 0));
+    assert_eq!(frame_insets((900, 700), (980, 720)), (0, 0));
+}
+
+#[test]
+fn win32_settled_rect_skips_same_dpi_and_corrects_cross_dpi_insets() {
+    let target_inner = (2465, 160, 1470, 1080);
+    assert_eq!(
+        win32_settled_rect(target_inner, Some((2465, 160, 1494, 1093)), (24, 13)),
+        None
+    );
+    assert_eq!(
+        win32_settled_rect(target_inner, Some((2465, 160, 1486, 1089)), (24, 13)),
+        Some((2465, 160, 1494, 1093))
+    );
+    assert_eq!(
+        win32_settled_rect(target_inner, None, (24, 13)),
+        Some((2465, 160, 1494, 1093))
+    );
+}
+
+#[test]
+fn macos_repeated_close_and_reopen_remains_unchanged_in_points() {
+    let side_1x = ScreenMetrics {
+        work_area: (-2560, 248, 2560, 1410),
+        scale: 1.0,
+    };
+    let layout = SettingsLayout::classic();
+    let mut saved_xy = None;
+    let mut saved_size = None;
+    for _ in 0..3 {
+        let resolved = resolve_size(saved_size, &layout, None, MIN, Some(size(2560.0, 1410.0)));
+        let placed = plan_initial_placement(saved_xy, resolved, side_1x, true);
+        assert_eq!(placed.logical_width, 980.0);
+        assert_eq!(placed.logical_height, 720.0);
+        assert_eq!(placed.logical_x, -1770.0);
+        assert_eq!(placed.logical_y, 593.0);
+        saved_xy = Some(normalize_window_position(
+            placed.logical_x.round() as i32,
+            placed.logical_y.round() as i32,
+            side_1x.scale,
+            true,
+        ));
+        saved_size = Some(size(placed.logical_width, placed.logical_height));
+    }
 }
