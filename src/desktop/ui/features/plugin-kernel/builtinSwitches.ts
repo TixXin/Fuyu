@@ -83,6 +83,15 @@ export function cachedBuiltinSwitches(): Readonly<Record<string, boolean>> | nul
   return loadCachedBuiltinSwitches();
 }
 
+export function cachedDisabledBuiltinIds(
+  cached: Readonly<Record<string, boolean>> | null = cachedBuiltinSwitches(),
+): string[] {
+  if (!cached) return [];
+  return Object.entries(cached)
+    .filter(([, enabled]) => enabled === false)
+    .map(([id]) => id);
+}
+
 export function startBuiltinSwitches() {
   if (!hasTauriBridge()) {
     markSettled();

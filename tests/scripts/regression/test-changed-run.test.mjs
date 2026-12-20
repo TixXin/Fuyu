@@ -65,3 +65,11 @@ test("an empty run has no summary and exit code 0", () => {
   assert.deepEqual(summaryLines([]), []);
   assert.equal(exitCodeOf([]), 0);
 });
+
+test("distSmoke runs dist-window-smoke.mjs and fails the plan when it exits non-zero", () => {
+  const { calls, spawn } = fakeSpawn(["dist-window-smoke.mjs"]);
+  const steps = runPlan({ docs: [], size: [], lint: [], tsc: [], tests: [], pages: [], rust: null, rustTests: [], clippy: false, distSmoke: true }, spawn);
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].includes("scripts/regression/dist-window-smoke.mjs"));
+  assert.equal(exitCodeOf(steps), 3);
+});

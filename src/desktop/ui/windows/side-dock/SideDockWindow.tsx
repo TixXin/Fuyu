@@ -209,7 +209,7 @@ export function SideDockWindow() {
   const { drawerRef, nativeState, captureSource } = useSideDockGlass({ edge, surface, settings, stages: sideDocks.stages, open: drawerOpen });
   const rootStyle = useMemo(() => ({ ...surface.style, ...(surface.isGlass ? glassStyle : {}) }), [glassStyle, surface.isGlass, surface.style]);
 
-  const activeRunnerPageIds = useMemo(() => (visualState === "drawer" && currentEntry ? [currentEntry.id] : []), [currentEntry, visualState]);
+  const pageIds = useMemo(() => dockPages.map((entry) => entry.id), [dockPages]);
 
   const pageProps = useMemo<IslandPageProps | null>(() => {
     if (!currentEntry) return null;
@@ -242,7 +242,7 @@ export function SideDockWindow() {
   return (
     <JellyfishStyleContext.Provider value={settings.jellyfishStyle}>
       <SideDockRunners
-        pageIds={activeRunnerPageIds}
+        pageIds={pageIds}
         activePage={(currentEntry?.id ?? "todo") as IslandPage}
         expanded={visualState === "drawer"}
         isLight={surface.isLight}

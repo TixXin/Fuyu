@@ -2,7 +2,7 @@ import type { ComponentType } from "react";
 import { BUILTIN, createSlots, SlotError, slotWindow, type SlotItem, type SlotRegistry, type SlotRule } from "@fuyu/plugin-base/client/slots";
 import { SLOTS, type SlotName } from "@fuyu/plugin-base/protocol";
 import type { Translations } from "../../i18n";
-import { disabledBuiltinIds, subscribeBuiltinPlugins } from "./builtinSwitches.ts";
+import { builtinPlugins, cachedDisabledBuiltinIds, disabledBuiltinIds, subscribeBuiltinPlugins } from "./builtinSwitches.ts";
 import { installIpcLedger, type IpcInternals } from "./ipcLedger.ts";
 import type { SlotTitle } from "./slotTitle.ts";
 
@@ -223,6 +223,10 @@ export function windowSlots(window: SlotWindow): SlotRegistry {
 }
 
 export function followBuiltinSwitches(registry: SlotRegistry): () => void {
+  if (builtinPlugins() === null) {
+    const cachedDisabled = cachedDisabledBuiltinIds();
+    if (cachedDisabled.length > 0) registry.setDisabledOwners(cachedDisabled);
+  }
   return subscribeBuiltinPlugins((plugins) => registry.setDisabledOwners(disabledBuiltinIds(plugins)));
 }
 
@@ -239,7 +243,7 @@ function startDiagnostics() {
 if (typeof window !== "undefined") {
   for (const registry of Object.values(registries)) followBuiltinSwitches(registry);
   // eslint-disable-next-line no-restricted-syntax
-  if (import.meta.env.DEV) {
+  if (import.meta.env?.DEV) {
     try {
       startDiagnostics();
     } catch (error) {

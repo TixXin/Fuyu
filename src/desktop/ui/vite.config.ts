@@ -1,7 +1,8 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { fontScaleCssPlugin } from "../../../scripts/vite/font-scale.mjs";
-import { createLeafChunker } from "../../../scripts/vite/leaf-chunks.mjs";
+import { createLeafChunker, isI18nCoreModule } from "../../../scripts/vite/leaf-chunks.mjs";
 import { releaseDatesPlugin } from "../../../scripts/vite/release-dates.mjs";
 import { createWatchIgnored } from "../../../scripts/vite/watch-ignored.mjs";
 
@@ -60,7 +61,8 @@ function stripDevI18nPlugin() {
 
 // @ts-expect-error process is a nodejs global
 const host = process.env.TAURI_DEV_HOST;
-const leafChunkFor = createLeafChunker();
+const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
+const leafChunkFor = createLeafChunker(REPO_ROOT);
 
 export default defineConfig(async () => ({
   plugins: [desktopEntryPlugin(), stripDevI18nPlugin(), fontScaleCssPlugin(), react(), releaseDatesPlugin()],
@@ -74,18 +76,12 @@ export default defineConfig(async () => ({
     rollupOptions: {
       input: ENTRY,
       output: {
-        manualChunks(id) {
+        manualChunks(id, meta) {
           const clean = id.replace(/\\/g, "/");
-          if (
-            clean.includes("/src/desktop/ui/i18n/sections/") &&
-            !clean.includes("/src/desktop/ui/i18n/sections/settings/") &&
-            !clean.endsWith("/src/desktop/ui/i18n/sections/onboarding.ts") &&
-            !clean.endsWith("/src/desktop/ui/i18n/sections/screenshot.ts") &&
-            !clean.endsWith("/src/desktop/ui/i18n/sections/common.ts")
-          ) {
+          if (isI18nCoreModule(clean)) {
             return "i18n-core";
           }
-          return leafChunkFor(clean);
+          return leafChunkFor(clean, meta);
         },
       },
     },

@@ -1,12 +1,11 @@
 import { BUILTIN } from "@fuyu/plugin-base/client/slots";
-import { createCatalogModuleLoader, createLazySlotComponent } from "../../../features/plugin-kernel/LazyBuiltinSlot";
-import { rootOfPluginPath } from "../../../features/plugin-kernel/builtinSlotLoader";
 import {
-  builtinPlugins,
-  builtinSwitchesSettled,
-  cachedBuiltinSwitches,
-  whenBuiltinSwitchesReady,
-} from "../../../features/plugin-kernel/builtinSwitches";
+  createCatalogModuleLoader,
+  createLazySlotComponent,
+  createWatchedBuiltinLoader,
+} from "../../../features/plugin-kernel/LazyBuiltinSlot";
+import { rootOfPluginPath } from "../../../features/plugin-kernel/builtinSlotLoader";
+import { builtinPlugins, builtinSwitchesSettled, cachedBuiltinSwitches } from "../../../features/plugin-kernel/builtinSwitches";
 import type { BuiltinWidget } from "../../../features/plugin-kernel/widgetCatalog";
 import { widgetSlot } from "./widget";
 
@@ -53,19 +52,14 @@ export function widgetRootsForIds(widgetIds: readonly string[]): Set<string> {
   return roots;
 }
 
+const requestedWidgetRoots = new Set<string>();
+const widgetWatcher = createWatchedBuiltinLoader([widgetLoader], () => requestedWidgetRoots);
+
 export async function ensureWidgetsForIds(widgetIds: readonly string[]): Promise<void> {
   const roots = widgetRootsForIds(widgetIds);
   if (roots.size === 0) return;
-  if (builtinPlugins() === null && !builtinSwitchesSettled()) {
-    const cached = cachedBuiltinSwitches();
-    if (cached) {
-      void whenBuiltinSwitchesReady();
-      await widgetLoader.sync(null, false, roots, cached);
-      return;
-    }
-    await whenBuiltinSwitchesReady();
-  }
-  await widgetLoader.sync(builtinPlugins(), builtinSwitchesSettled(), roots, cachedBuiltinSwitches());
+  for (const root of roots) requestedWidgetRoots.add(root);
+  await widgetWatcher.ensure();
 }
 
 registerBuiltinWidgets();

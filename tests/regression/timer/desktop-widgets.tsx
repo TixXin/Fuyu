@@ -7,11 +7,7 @@ import "../../../src/desktop/ui/styles/base.css";
 import { isPanelOpen } from "../../../src/desktop/ui/components/island-widget/panelAwake";
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
 import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settings";
-import {
-  DESKTOP_WIDGETS_STORAGE_KEY,
-  type DesktopWidgetRect,
-  type DesktopWidgetsSettings,
-} from "../../../src/desktop/ui/features/desktop-widgets/types";
+import { DESKTOP_WIDGETS_STORAGE_KEY, type DesktopWidgetRect, type DesktopWidgetsSettings } from "../../../src/desktop/ui/features/desktop-widgets/types";
 import { DESKTOP_GRID_STEP } from "../../../src/desktop/ui/features/desktop-widgets/layout";
 import { DESKTOP_WIDGETS_VISIBILITY_EVENT } from "../../../src/desktop/ui/features/desktop-widgets/api";
 import { TodosGate } from "../../../src/desktop/ui/features/todos/TodosGate";
@@ -144,8 +140,11 @@ mockIPC((command, payload) => {
 }, { shouldMockEvents: true });
 mockWindows("desktop-widgets", "main");
 
-const { DesktopWidgetsApp } = await import("../../../src/desktop/ui/windows/desktop-widgets/DesktopWidgetsApp");
-await import("../../../src/desktop/ui/features/desktop-widgets/plugin/settings");
+const [{ DesktopWidgetsApp }, { preloadDesktopBuiltins }] = await Promise.all([
+  import("../../../src/desktop/ui/windows/desktop-widgets/DesktopWidgetsApp"),
+  import("../../../src/desktop/ui/windows/desktop-widgets/preloadDesktopBuiltins"),
+]);
+await Promise.all([preloadDesktopBuiltins(), import("../../../src/desktop/ui/features/desktop-widgets/plugin/settings")]);
 const { settingsSections } = await import("../../../src/desktop/ui/features/plugin-kernel/settingsSlots");
 const { SlotView } = await import("../../../src/desktop/ui/features/plugin-kernel/SlotView");
 

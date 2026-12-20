@@ -25,10 +25,10 @@ import {
   DEFAULT_DESKTOP_OPACITY,
   MAX_DESKTOP_OPACITY,
   MIN_DESKTOP_OPACITY,
-  requestedMonitorKeys,
   resetDesktopWidgetLayout,
   toggleDesktopWidget,
 } from "../layout";
+import { requestedMonitorKeys } from "../monitors";
 import {
   loadDesktopWidgetsSettings,
   saveDesktopWidgetsSettings,

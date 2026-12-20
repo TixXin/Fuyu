@@ -51,6 +51,7 @@
     "task:claim": "node scripts/tasks/tasks.mjs claim",
     "verify": "node scripts/heavy/heavy.mjs --label verify --lane target:agents -- node scripts/mq/land-check.mjs",
     "test:changed": "node scripts/regression/test-changed.mjs",
+    "test:dist-smoke": "node scripts/heavy/heavy.mjs --label test:dist-smoke -- node scripts/regression/dist-window-smoke.mjs",
     "test:regression": "node scripts/heavy/heavy.mjs --label test:regression -- node scripts/regression/run-regression.mjs",
     "test:regression:matrix": "node scripts/heavy/heavy.mjs --label test:regression:matrix -- node scripts/regression/run-regression.mjs --matrix",
     "lab": "node scripts/island-lab/server.mjs",

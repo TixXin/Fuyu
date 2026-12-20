@@ -62,8 +62,8 @@ function Island({ mode }: { mode: IslandMode }) {
 const results = document.getElementById("results")!;
 
 async function mount() {
-  await ensureSettingsBuiltins();
   requestSettingsFocus("updates");
+  await ensureSettingsBuiltins();
   await update(() => {
     createRoot(document.getElementById("collapsed")!).render(<StrictMode><Island mode="collapsed" /></StrictMode>);
     createRoot(document.getElementById("expanded")!).render(<StrictMode><Island mode="expanded" /></StrictMode>);

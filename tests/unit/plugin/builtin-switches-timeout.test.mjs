@@ -46,11 +46,11 @@ const {
   builtinPlugins,
   builtinSwitchesSettled,
   cachedBuiltinSwitches,
-  disabledBuiltinIds,
   subscribeBuiltinPlugins,
   subscribeBuiltinSwitchesReady,
   whenBuiltinSwitchesReady,
 } = await import("../../../src/desktop/ui/features/plugin-kernel/builtinSwitches.ts");
+const { followBuiltinSwitches } = await import("../../../src/desktop/ui/features/plugin-kernel/slots.ts");
 const {
   createBuiltinModuleLoader,
   createWatchedBuiltinLoaderWith,
@@ -58,10 +58,15 @@ const {
 
 const plugin = (id, enabled) => ({ id, kind: "builtin", enabled, background: [], config: {} });
 
-test("cached startup skips IPC wait, timeout honors cache without full-loading disabled features, and late IPC retracts disabled slots", async () => {
+test("secondary window cached first frame skips IPC wait, timeout honors cache, and real switches reconcile added and removed items", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   assert.equal(BUILTIN_SWITCHES_TIMEOUT_MS, 1500);
-  const registry = createSlots({ "island.page/v1": {}, "island.line/v1": {} });
-  subscribeBuiltinPlugins((list) => registry.setDisabledOwners(disabledBuiltinIds(list)));
+  const registry = createSlots({ "island.page/v1": {}, "island.widget/v1": {} });
+  registry.add("island.page/v1", { id: "music", component: () => null }, "music", { external: false });
+  registry.add("island.page/v1", { id: "agents", component: () => null }, "agents", { external: false });
+  registry.add("island.page/v1", { id: "todo", component: () => null }, "todos", { external: false });
+  followBuiltinSwitches(registry);
+  assert.deepEqual(registry.items("island.page/v1").map((item) => item.id), ["todo"]);
 
   const calls = [];
   const ownerByRoot = new Map([
@@ -69,52 +74,64 @@ test("cached startup skips IPC wait, timeout honors cache without full-loading d
     ["media", "music"],
     ["agent-status", "agents"],
   ]);
-  const lineLoader = createBuiltinModuleLoader(
+  const widgetLoader = createBuiltinModuleLoader(
     {
-      "../../../features/todos/plugin/line.tsx": async () => {
+      "../../../features/todos/plugin/widget.tsx": async () => {
         calls.push("todos");
-        registry.add("island.line/v1", { id: "todos.title", component: () => null }, "todos", { external: false });
+        registry.add("island.widget/v1", { id: "todos.card", component: () => null }, "todos", { external: false });
       },
-      "../../../features/media/plugin/line.tsx": async () => {
+      "../../../features/media/plugin/widget.tsx": async () => {
         calls.push("media");
-        registry.add("island.line/v1", { id: "media.lyric", component: () => null }, "music", { external: false });
+        registry.add("island.widget/v1", { id: "media.card", component: () => null }, "music", { external: false });
       },
-      "../../../features/agent-status/plugin/line.tsx": async () => {
+      "../../../features/agent-status/plugin/widget.tsx": async () => {
         calls.push("agent-status");
-        registry.add("island.line/v1", { id: "agent-status.session", component: () => null }, "agents", { external: false });
+        registry.add("island.widget/v1", { id: "agents.card", component: () => null }, "agents", { external: false });
       },
     },
     ownerByRoot,
   );
 
-  const watcher = createWatchedBuiltinLoaderWith([lineLoader], {
+  const watcher = createWatchedBuiltinLoaderWith([widgetLoader], {
     builtinPlugins,
     builtinSwitchesSettled,
     cachedBuiltinSwitches,
     subscribeBuiltinPlugins,
     subscribeBuiltinSwitchesReady,
-    whenBuiltinSwitchesReady: () => whenBuiltinSwitchesReady(40),
+    whenBuiltinSwitchesReady: () => whenBuiltinSwitchesReady(BUILTIN_SWITCHES_TIMEOUT_MS),
   });
 
-  await watcher.ensure({ useCacheBeforeReady: true });
+  await watcher.ensure();
   assert.deepEqual(calls, ["todos"]);
+  assert.deepEqual(registry.items("island.widget/v1").map((item) => item.id), ["todos.card"]);
   assert.equal(builtinSwitchesSettled(), false);
   assert.equal(builtinPlugins(), null);
 
-  const timedOutResult = await whenBuiltinSwitchesReady(40);
+  const pendingReady = whenBuiltinSwitchesReady(BUILTIN_SWITCHES_TIMEOUT_MS);
+  t.mock.timers.tick(BUILTIN_SWITCHES_TIMEOUT_MS);
+  const timedOutResult = await pendingReady;
   assert.equal(timedOutResult, null);
   assert.equal(builtinSwitchesSettled(), true);
-  await new Promise((resolve) => setTimeout(resolve, 25));
+  await watcher.whenIdle();
   assert.deepEqual(calls, ["todos"]);
-  assert.equal(lineLoader.hasLoaded("media"), false);
-  assert.equal(lineLoader.hasLoaded("agent-status"), false);
+  assert.equal(widgetLoader.hasLoaded("media"), false);
+  assert.equal(widgetLoader.hasLoaded("agent-status"), false);
 
   assert.equal(typeof resolvePlugins, "function");
+  const nextPublished = new Promise((resolve) => {
+    const off = subscribeBuiltinPlugins((list) => {
+      if (!list) return;
+      off();
+      resolve(list);
+    });
+  });
   resolvePlugins([plugin("todos", false), plugin("music", false), plugin("agents", true)]);
-  await new Promise((resolve) => setTimeout(resolve, 30));
+  await nextPublished;
+  await watcher.whenIdle();
 
-  assert.deepEqual(registry.items("island.line/v1").map((item) => item.id), ["agent-status.session"]);
-  assert.equal(lineLoader.hasLoaded("agent-status"), true);
-  assert.equal(lineLoader.hasLoaded("media"), false);
+  assert.deepEqual(registry.items("island.page/v1").map((item) => item.id), ["agents"]);
+  assert.deepEqual(registry.items("island.widget/v1").map((item) => item.id), ["agents.card"]);
+  assert.equal(widgetLoader.hasLoaded("agent-status"), true);
+  assert.equal(widgetLoader.hasLoaded("media"), false);
   watcher.dispose();
 });

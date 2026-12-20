@@ -247,12 +247,19 @@ export interface WatchedBuiltinLoaderOptions {
   roots?: () => ReadonlySet<string> | undefined;
   retryDelaysMs?: readonly number[];
   addWakeListener?: (handler: () => void) => () => void;
+  setTimer?: (handler: () => void, delayMs: number) => () => void;
 }
 
 export interface WatchedBuiltinLoader {
-  ensure(options?: { useCacheBeforeReady?: boolean }): Promise<void>;
+  ensure(): Promise<void>;
   refresh(cached?: BuiltinSwitchCache | null): Promise<void>;
+  whenIdle(): Promise<void>;
   dispose(): void;
+}
+
+function defaultSetTimer(handler: () => void, delayMs: number): () => void {
+  const handle = setTimeout(handler, delayMs);
+  return () => clearTimeout(handle);
 }
 
 function defaultWakeListener(handler: () => void): () => void {
@@ -272,18 +279,27 @@ export function createWatchedBuiltinLoaderWith(
 ): WatchedBuiltinLoader {
   const retryDelays = options?.retryDelaysMs ?? DEFAULT_BUILTIN_RETRY_DELAYS_MS;
   const addWakeListener = options?.addWakeListener ?? defaultWakeListener;
+  const setTimer = options?.setTimer ?? defaultSetTimer;
   let watching = false;
   let disposed = false;
   let hasFailed = false;
   let attemptIndex = 0;
-  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let cancelRetryTimer: (() => void) | null = null;
+  const activeSyncs = new Set<Promise<void>>();
   const unsubscribers: Array<() => void> = [];
 
   const clearRetry = () => {
-    if (retryTimer !== null) {
-      clearTimeout(retryTimer);
-      retryTimer = null;
+    if (cancelRetryTimer !== null) {
+      cancelRetryTimer();
+      cancelRetryTimer = null;
     }
+  };
+
+  const trackSync = (promise: Promise<void>): Promise<void> => {
+    activeSyncs.add(promise);
+    return promise.finally(() => {
+      activeSyncs.delete(promise);
+    });
   };
 
   const syncNow = async (cachedOverride?: BuiltinSwitchCache | null): Promise<void> => {
@@ -302,13 +318,13 @@ export function createWatchedBuiltinLoaderWith(
       return;
     }
     hasFailed = true;
-    if (retryTimer === null) {
+    if (cancelRetryTimer === null) {
       const delay = retryDelays[attemptIndex];
       if (delay !== undefined) {
         attemptIndex += 1;
-        retryTimer = setTimeout(() => {
-          retryTimer = null;
-          void syncNow();
+        cancelRetryTimer = setTimer(() => {
+          cancelRetryTimer = null;
+          void trackSync(syncNow());
         }, delay);
       }
     }
@@ -323,14 +339,14 @@ export function createWatchedBuiltinLoaderWith(
         if (subscribing) return;
         clearRetry();
         attemptIndex = 0;
-        void syncNow();
+        void trackSync(syncNow());
       }),
     );
     subscribing = false;
     unsubscribers.push(
       switches.subscribeBuiltinSwitchesReady(() => {
         if (switches.builtinPlugins() !== null) return;
-        void syncNow();
+        void trackSync(syncNow());
       }),
     );
     unsubscribers.push(
@@ -338,33 +354,38 @@ export function createWatchedBuiltinLoaderWith(
         if (disposed || !hasFailed) return;
         clearRetry();
         attemptIndex = 0;
-        void syncNow();
+        void trackSync(syncNow());
       }),
     );
   };
 
   return {
-    async ensure(ensureOptions) {
+    async ensure() {
       startWatch();
       if (switches.builtinSwitchesSettled()) {
-        await syncNow();
+        await trackSync(syncNow());
         return;
       }
-      if (ensureOptions?.useCacheBeforeReady && switches.builtinPlugins() === null) {
+      if (switches.builtinPlugins() === null) {
         const cached = switches.cachedBuiltinSwitches();
         if (cached) {
           void switches.whenBuiltinSwitchesReady();
-          await syncNow(cached);
+          await trackSync(syncNow(cached));
           return;
         }
       }
-      await syncNow();
+      await trackSync(syncNow());
       await switches.whenBuiltinSwitchesReady();
-      await syncNow();
+      await trackSync(syncNow());
     },
     refresh(cached) {
       startWatch();
-      return syncNow(cached);
+      return trackSync(syncNow(cached));
+    },
+    async whenIdle() {
+      while (activeSyncs.size > 0) {
+        await Promise.all([...activeSyncs]);
+      }
     },
     dispose() {
       disposed = true;

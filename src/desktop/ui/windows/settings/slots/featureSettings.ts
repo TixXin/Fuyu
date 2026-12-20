@@ -6,8 +6,9 @@ import {
 import { builtinPlugins, builtinSwitchesSettled, cachedBuiltinSwitches } from "../../../features/plugin-kernel/builtinSwitches";
 import { addSettingsCategory } from "../../../features/plugin-kernel/settingsCategories";
 import { islandItemStyleId, islandItemStyles, settingsRunners, settingsSections } from "../../../features/plugin-kernel/settingsSlots";
+import { settingsCategoryFor } from "../categories";
+import { aboutTabPage, peekFocusRequest } from "../storage";
 import {
-  PAGE_ONLY_SETTINGS_ROOTS,
   SETTINGS_CATEGORY_REGISTRATIONS,
   SETTINGS_RUNNER_REGISTRATIONS,
   SETTINGS_SECTION_REGISTRATIONS,
@@ -20,9 +21,7 @@ const settingsFeatureModules = import.meta.glob("../../../features/*/plugin/sett
 
 export const settingsLoader = createCatalogModuleLoader(settingsFeatureModules, "settings", settingsOwnersByRoot());
 
-const sharedRoots = new Set(
-  settingsLoader.records.map((record) => record.root).filter((root) => !PAGE_ONLY_SETTINGS_ROOTS.has(root)),
-);
+const runnerRoots = new Set(SETTINGS_RUNNER_REGISTRATIONS.map((item) => item.root));
 
 const anySettingsSections = settingsSections<object, SettingsSectionSlotCategory>();
 let registered = false;
@@ -58,7 +57,31 @@ export function registerBuiltinSettingsCategories(): void {
   }
 }
 
-const settingsWatcher = createWatchedBuiltinLoader([settingsLoader], () => sharedRoots);
+function startupSettingsRoots(): ReadonlySet<string> {
+  if (typeof window === "undefined") return runnerRoots;
+  const req = peekFocusRequest();
+  if (!req) return runnerRoots;
+  const target =
+    req.section === "updates"
+      ? aboutTabPage(req.tab ?? "overview")
+      : req.section === "savePath"
+        ? "todosArchive"
+        : settingsCategoryFor(req.section);
+  if (!target) return runnerRoots;
+  const roots = new Set(runnerRoots);
+  for (const item of SETTINGS_CATEGORY_REGISTRATIONS) {
+    if (item.id === target) roots.add(item.root);
+  }
+  for (const item of SETTINGS_SECTION_REGISTRATIONS) {
+    if (item.category === target) roots.add(item.root);
+  }
+  if (target === "islandLayout") {
+    for (const item of SETTINGS_STYLE_REGISTRATIONS) roots.add(item.root);
+  }
+  return roots;
+}
+
+const settingsWatcher = createWatchedBuiltinLoader([settingsLoader], startupSettingsRoots);
 
 export function ensureSettingsBuiltins(): Promise<void> {
   return settingsWatcher.ensure();

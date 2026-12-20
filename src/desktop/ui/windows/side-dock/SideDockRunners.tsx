@@ -9,8 +9,8 @@ import { useCustomPanels } from "../../lib/settings/useCustomPanels";
 import { openSettingsWindow } from "../settings/api";
 import type { IslandFeatures } from "../island/features";
 import type { IslandRunnerProps } from "../island/IslandRunners";
-import { ensureDesktopBuiltins } from "../island/slots/desktopBuiltins";
 import { ensureFeatureRunners, registerBuiltinRunners } from "../island/slots/runnerBuiltins";
+import { ensureWidgetsForIds } from "../island/slots/widgetBuiltins";
 import {
   desktopRunnerIdsFor,
   desktopRunnerRootsFor,
@@ -86,8 +86,10 @@ export const SideDockRunners = memo(function SideDockRunners({
   }, [features.clipboardScreenshots, pageIds, panelWidgetIds]);
 
   useEffect(() => {
-    if (panelWidgetIds.length > 0) void ensureDesktopBuiltins(panelWidgetIds);
-  }, [panelWidgetIds]);
+    if (expanded && activePage.startsWith("panel:") && panelWidgetIds.length > 0) {
+      void ensureWidgetsForIds(panelWidgetIds);
+    }
+  }, [activePage, expanded, panelWidgetIds]);
 
   useEffect(() => {
     if (neededRoots.size === 0) return;

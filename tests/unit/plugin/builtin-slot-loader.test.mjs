@@ -58,23 +58,20 @@ test("shouldLoadBuiltinFeature handles switches, local cache, settled fallback, 
   assert.equal(shouldLoadBuiltinFeature("timer", switches, true), true);
 });
 
+const makeTestLoader = (calls, name) => async () => { calls.push(name); };
+
 test("module with mixed owners loads when any registered owner is builtin or enabled", async () => {
   const calls = [];
-  const makeLoader = (name) => async () => {
-    calls.push(name);
-  };
   const runnerLoader = createBuiltinModuleLoader(
     {
-      "../../../features/center-pattern/plugin/runners.tsx": makeLoader("center-pattern:runners"),
-      "../../../features/media/plugin/runners.tsx": makeLoader("media:runners"),
+      "../../../features/center-pattern/plugin/runners.tsx": makeTestLoader(calls, "center-pattern:runners"),
+      "../../../features/media/plugin/runners.tsx": makeTestLoader(calls, "media:runners"),
     },
     ownerByRoot,
     { ownersByRoot: new Map([["center-pattern", ["center-pattern", null]]]) },
   );
   const islandLoader = createBuiltinModuleLoader(
-    {
-      "../../../features/center-pattern/plugin/island.tsx": makeLoader("center-pattern:island"),
-    },
+    { "../../../features/center-pattern/plugin/island.tsx": makeTestLoader(calls, "center-pattern:island") },
     ownerByRoot,
   );
   const switches = [plugin("center-pattern", false), plugin("music", false)];
@@ -90,17 +87,14 @@ test("module with mixed owners loads when any registered owner is builtin or ena
   assert.equal(islandLoader.hasLoaded("center-pattern"), false);
 });
 
-test("disabled built-in features are never loaded until re-enabled, while cached main startup skips IPC wait", async () => {
+test("disabled built-in features are never loaded until re-enabled, while cached secondary-window startup skips IPC wait", async () => {
   const calls = [];
-  const makeLoader = (name) => async () => {
-    calls.push(name);
-  };
   const loader = createBuiltinModuleLoader(
     {
-      "../../../features/todos/plugin/runners.tsx": makeLoader("todos"),
-      "../../../features/media/plugin/runners.tsx": makeLoader("media"),
-      "../../../features/agent-status/plugin/runners.tsx": makeLoader("agent-status"),
-      "../../../features/plugin-kernel/plugin/runners.tsx": makeLoader("plugin-kernel"),
+      "../../../features/todos/plugin/runners.tsx": makeTestLoader(calls, "todos"),
+      "../../../features/media/plugin/runners.tsx": makeTestLoader(calls, "media"),
+      "../../../features/agent-status/plugin/runners.tsx": makeTestLoader(calls, "agent-status"),
+      "../../../features/plugin-kernel/plugin/runners.tsx": makeTestLoader(calls, "plugin-kernel"),
     },
     ownerByRoot,
     { ownersByRoot: new Map([["center-pattern", ["center-pattern", null]]]) },
@@ -143,27 +137,15 @@ test("indexBuiltinModules sorts records deterministically by feature directory n
 
 test("window root filters derive from single runner manifests and respect off switches", async () => {
   const calls = [];
-  const makeLoader = (name) => async () => {
-    calls.push(name);
-  };
-  const modules = {
-    "../../../features/todos/plugin/runners.tsx": makeLoader("todos"),
-    "../../../features/calendar/plugin/runners.tsx": makeLoader("calendar"),
-    "../../../features/timer/plugin/runners.tsx": makeLoader("timer"),
-    "../../../features/agent-status/plugin/runners.tsx": makeLoader("agent-status"),
-    "../../../features/messages/plugin/runners.tsx": makeLoader("messages"),
-    "../../../features/screenshot/plugin/runners.tsx": makeLoader("screenshot"),
-    "../../../features/clipboard/plugin/runners.tsx": makeLoader("clipboard"),
-  };
-
+  const modules = Object.fromEntries(
+    ["todos", "calendar", "timer", "agent-status", "messages", "screenshot", "clipboard"].map((root) => [
+      `../../../features/${root}/plugin/runners.tsx`,
+      makeTestLoader(calls, root),
+    ]),
+  );
   const switches = [
-    plugin("todos", false),
-    plugin("calendar", true),
-    plugin("timer", true),
-    plugin("agents", true),
-    plugin("messages", true),
-    plugin("screenshot", true),
-    plugin("clipboard", true),
+    plugin("todos", false), plugin("calendar", true), plugin("timer", true),
+    plugin("agents", true), plugin("messages", true), plugin("screenshot", true), plugin("clipboard", true),
   ];
 
   assert.deepEqual([...desktopRunnerIdsFor(["todos", "next-meeting", "system-status"])].sort(), ["calendar.runner", "todos.runner"]);
@@ -218,12 +200,15 @@ test("lazy retry controller recovers from both false returns and rejected loads"
   assert.equal(attempts, 3);
 });
 
-test("waitWithTimeout falls back cleanly when switches IPC stalls and resolves fast when ready", async () => {
+test("waitWithTimeout falls back cleanly when switches IPC stalls and resolves fast when ready", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const stalled = new Promise(() => undefined);
-  const timedOut = await waitWithTimeout(stalled, 20, null);
+  const pendingTimeout = waitWithTimeout(stalled, 1500, null);
+  t.mock.timers.tick(1500);
+  const timedOut = await pendingTimeout;
   assert.deepEqual(timedOut, { value: null, timedOut: true });
 
-  const fast = await waitWithTimeout(Promise.resolve("ok"), 500, null);
+  const fast = await waitWithTimeout(Promise.resolve("ok"), 1500, null);
   assert.deepEqual(fast, { value: "ok", timedOut: false });
 });
 
@@ -241,6 +226,7 @@ function createFakeSwitches(initialCache = null) {
   const pluginListeners = new Set();
   const readyListeners = new Set();
   const waiters = [];
+  const waitingResolvers = [];
   const notifyReady = () => {
     for (const resolve of waiters.splice(0)) resolve(plugins);
     for (const listener of readyListeners) listener();
@@ -259,7 +245,17 @@ function createFakeSwitches(initialCache = null) {
         readyListeners.add(listener);
         return () => readyListeners.delete(listener);
       },
-      whenBuiltinSwitchesReady: () => (settled ? Promise.resolve(plugins) : new Promise((resolve) => waiters.push(resolve))),
+      whenBuiltinSwitchesReady: () => {
+        if (settled) return Promise.resolve(plugins);
+        return new Promise((resolve) => {
+          waiters.push(resolve);
+          for (const notify of waitingResolvers.splice(0)) notify();
+        });
+      },
+    },
+    whenWaiting() {
+      if (waiters.length > 0) return Promise.resolve();
+      return new Promise((resolve) => waitingResolvers.push(resolve));
     },
     settleTimeout() {
       settled = true;
@@ -277,88 +273,86 @@ function createFakeSwitches(initialCache = null) {
   };
 }
 
-test("watched loader falls back to full load on timeout only when no cache exists, and honors cache when cache exists", async () => {
+test("watched loader waits without cache, resolves immediately from cache, and reconciles when real switches arrive", async () => {
   const noCache = createFakeSwitches(null);
   const callsNoCache = [];
   const loaderNoCache = createBuiltinModuleLoader(
     {
-      "../../../features/media/plugin/side.tsx": async () => { callsNoCache.push("media"); },
-      "../../../features/todos/plugin/side.tsx": async () => { callsNoCache.push("todos"); },
+      "../../../features/media/plugin/widget.tsx": async () => { callsNoCache.push("media"); },
+      "../../../features/todos/plugin/widget.tsx": async () => { callsNoCache.push("todos"); },
     },
     ownerByRoot,
   );
   const watcherNoCache = createWatchedBuiltinLoaderWith([loaderNoCache], noCache.source);
-  const pendingNoCache = watcherNoCache.ensure({ useCacheBeforeReady: true });
-  await new Promise((resolve) => setTimeout(resolve, 10));
+  const pendingNoCache = watcherNoCache.ensure();
+  await noCache.whenWaiting();
   assert.deepEqual(callsNoCache, []);
   noCache.settleTimeout();
   await pendingNoCache;
   assert.deepEqual(callsNoCache, ["media", "todos"]);
   watcherNoCache.dispose();
 
-  const withCache = createFakeSwitches({ music: false, todos: true });
+  const withCache = createFakeSwitches({ music: false, todos: true, calendar: false });
   const callsWithCache = [];
   const loaderWithCache = createBuiltinModuleLoader(
     {
-      "../../../features/media/plugin/side.tsx": async () => { callsWithCache.push("media"); },
-      "../../../features/todos/plugin/side.tsx": async () => { callsWithCache.push("todos"); },
+      "../../../features/calendar/plugin/widget.tsx": async () => { callsWithCache.push("calendar"); },
+      "../../../features/media/plugin/widget.tsx": async () => { callsWithCache.push("media"); },
+      "../../../features/todos/plugin/widget.tsx": async () => { callsWithCache.push("todos"); },
     },
     ownerByRoot,
   );
   const watcherWithCache = createWatchedBuiltinLoaderWith([loaderWithCache], withCache.source);
-  await watcherWithCache.ensure({ useCacheBeforeReady: true });
+  await watcherWithCache.ensure();
   assert.deepEqual(callsWithCache, ["todos"]);
   withCache.settleTimeout();
-  await new Promise((resolve) => setTimeout(resolve, 15));
+  await watcherWithCache.whenIdle();
   assert.deepEqual(callsWithCache, ["todos"]);
+  withCache.publish([plugin("todos", false), plugin("music", false), plugin("calendar", true)]);
+  await watcherWithCache.whenIdle();
+  assert.deepEqual(callsWithCache, ["todos", "calendar"]);
   assert.equal(loaderWithCache.hasLoaded("media"), false);
   watcherWithCache.dispose();
 });
 
-test("watched loader retries failed line, side, overlay, and pageless island modules with a cap and skips disabled retries", async () => {
+test("watched loader retries failed modules deterministically with fake timers and skips disabled retries", async () => {
   const switches = createFakeSwitches();
   switches.publish([plugin("todos", true), plugin("music", true), plugin("messages", true), plugin("updater", true)]);
   const counts = { line: 0, side: 0, overlay: 0, island: 0 };
   const lineLoader = createBuiltinModuleLoader(
-    {
-      "../../../features/todos/plugin/line.tsx": async () => {
-        counts.line += 1;
-        if (counts.line < 2) throw new Error("line transient");
-      },
-    },
+    { "../../../features/todos/plugin/line.tsx": async () => { counts.line += 1; if (counts.line < 2) throw new Error("line transient"); } },
     ownerByRoot,
   );
   const sideLoader = createBuiltinModuleLoader(
-    {
-      "../../../features/media/plugin/side.tsx": async () => {
-        counts.side += 1;
-        throw new Error("side permanent");
-      },
-    },
+    { "../../../features/media/plugin/side.tsx": async () => { counts.side += 1; throw new Error("side permanent"); } },
     ownerByRoot,
   );
   const overlayLoader = createBuiltinModuleLoader(
-    {
-      "../../../features/messages/plugin/overlay.tsx": async () => {
-        counts.overlay += 1;
-        throw new Error("overlay until off");
-      },
-    },
+    { "../../../features/messages/plugin/overlay.tsx": async () => { counts.overlay += 1; throw new Error("overlay until off"); } },
     ownerByRoot,
   );
   const islandLoader = createBuiltinModuleLoader(
-    {
-      "../../../features/updater/plugin/island.tsx": async () => {
-        counts.island += 1;
-        if (counts.island < 3) throw new Error("island transient");
-      },
-    },
+    { "../../../features/updater/plugin/island.tsx": async () => { counts.island += 1; if (counts.island < 3) throw new Error("island transient"); } },
     ownerByRoot,
   );
 
   const wakeListeners = new Map();
+  const scheduled = [];
+  const drainFakeTimers = async () => {
+    while (scheduled.length > 0) {
+      const next = scheduled.shift();
+      if (next.cancelled) continue;
+      next.handler();
+      await watcher.whenIdle();
+    }
+  };
   const watcher = createWatchedBuiltinLoaderWith([lineLoader, sideLoader, overlayLoader, islandLoader], switches.source, {
-    retryDelaysMs: [15, 25],
+    retryDelaysMs: [1000, 3000],
+    setTimer: (handler, delayMs) => {
+      const entry = { handler, delayMs, cancelled: false };
+      scheduled.push(entry);
+      return () => { entry.cancelled = true; };
+    },
     addWakeListener: (handler) => {
       wakeListeners.set("wake", handler);
       return () => wakeListeners.delete("wake");
@@ -366,28 +360,26 @@ test("watched loader retries failed line, side, overlay, and pageless island mod
   });
 
   await watcher.ensure();
-  assert.equal(counts.line, 1);
-  assert.equal(counts.side, 1);
-  assert.equal(counts.overlay, 1);
-  assert.equal(counts.island, 1);
+  assert.deepEqual(counts, { line: 1, side: 1, overlay: 1, island: 1 });
+  assert.equal(scheduled.filter((item) => !item.cancelled).length, 1);
+  assert.equal(scheduled[0].delayMs, 1000);
 
-  await new Promise((resolve) => setTimeout(resolve, 120));
+  await drainFakeTimers();
   assert.equal(lineLoader.hasLoaded("todos"), true);
-  assert.equal(counts.line, 2);
   assert.equal(islandLoader.hasLoaded("updater"), true);
-  assert.equal(counts.island, 3);
   assert.equal(sideLoader.hasLoaded("media"), false);
-  assert.equal(counts.side, 3);
   assert.equal(overlayLoader.hasLoaded("messages"), false);
-  assert.equal(counts.overlay, 3);
+  assert.deepEqual(counts, { line: 2, side: 3, overlay: 3, island: 3 });
 
   switches.publish([plugin("todos", true), plugin("music", true), plugin("messages", false), plugin("updater", true)]);
-  await new Promise((resolve) => setTimeout(resolve, 120));
+  await watcher.whenIdle();
+  await drainFakeTimers();
   assert.equal(counts.overlay, 3);
   assert.equal(counts.side, 6);
 
   wakeListeners.get("wake")?.();
-  await new Promise((resolve) => setTimeout(resolve, 120));
+  await watcher.whenIdle();
+  await drainFakeTimers();
   assert.equal(counts.side, 9);
   assert.equal(counts.overlay, 3);
   watcher.dispose();

@@ -277,22 +277,24 @@ export function tscCommand(project) {
 }
 
 const DOC_CHECKS = ["scripts/tasks/tasks.mjs check", "scripts/check/check-doc-links.mjs", "scripts/check/check-doc-index.mjs", "scripts/check/check-doc-paths.mjs"];
+const DIST_SMOKE_PATTERN = /^(?:src\/desktop\/ui\/features\/plugin-kernel\/|src\/desktop\/ui\/features\/builtins\.json$|src\/desktop\/ui\/windows\/[^/]+\/slots\/|src\/desktop\/ui\/windows\/desktop-widgets\/(?:preloadDesktopBuiltins\.ts|DesktopWidgetsRunners\.tsx)$|src\/desktop\/ui\/windows\/side-dock\/(?:SideDockRunners\.tsx|sideDockActionSlot\.ts)$|src\/desktop\/ui\/windows\/onboarding\/pluginOnboarding\.ts$|src\/desktop\/ui\/(?:main\.tsx|windowServicesLoader\.ts|windowServicesMap\.ts)$|packages\/plugin-base\/|scripts\/vite\/|(?:.*\/)?vite\.config\.[^/]+$|scripts\/regression\/(?:dist-window-smoke|distWindowSmokeEnv)\.mjs$)/;
 
+export const needsDistSmoke = (changed) => changed.some((file) => DIST_SMOKE_PATTERN.test(file.replaceAll("\\", "/")));
 export const docChecks = (changed, exists = existsSync) => (changed.some((file) => file.endsWith(".md") || file.startsWith("docs/") || !exists(path.join(ROOT, file))) ? DOC_CHECKS : []);
 
-export function buildPlan({ changed, linted, tests, pages, rust, importPages = [], rustTests = [] }) {
-  return { rustTests, docs: docChecks(changed), size: sizeTargets(changed), lint: [...lintGroups(linted)], tsc: tscProjects(changed, importPages.length > 0), tests, pages: pages.map(pageWord), rust, clippy: rust !== null };
+export function buildPlan({ changed, linted, tests, pages, rust, importPages = [], rustTests = [], distSmoke = needsDistSmoke(changed) }) {
+  return { rustTests, docs: docChecks(changed), size: sizeTargets(changed), lint: [...lintGroups(linted)], tsc: tscProjects(changed, importPages.length > 0), tests, pages: pages.map(pageWord), rust, clippy: rust !== null, ...(distSmoke ? { distSmoke: true } : {}) };
 }
 
 const pageWord = (page) => (isBuiltinsOffPage(page) ? page : page.split("?")[0]);
 
 export const encodePlan = (plan) => deflateRawSync(JSON.stringify(plan)).toString("base64url");
 export const decodePlan = (text) => JSON.parse(inflateRawSync(Buffer.from(text, "base64url")).toString("utf8"));
-export const planIsEmpty = (plan) => !plan.lint.length && !plan.tests.length && !plan.pages.length && !plan.rust && !plan.rustTests?.length && !plan.size?.length && !plan.docs?.length && !plan.tsc?.length && !plan.clippy;
+export const planIsEmpty = (plan) => !plan.lint.length && !plan.tests.length && !plan.pages.length && !plan.rust && !plan.rustTests?.length && !plan.size?.length && !plan.docs?.length && !plan.tsc?.length && !plan.clippy && !plan.distSmoke;
 
 export const CLIPPY_ARGS = ["cargo", "clippy", "--manifest-path", "src/desktop/tauri/Cargo.toml", "--all-targets", "--", "-D", "warnings"];
 
-export function runPlan({ docs = [], size = [], lint, tsc = [], tests, pages, rust, clippy = false, rustTests = [] }, spawn = spawnSync) {
+export function runPlan({ docs = [], size = [], lint, tsc = [], tests, pages, rust, clippy = false, rustTests = [], distSmoke = false }, spawn = spawnSync) {
   const { run, fail, steps } = createRunner(spawn);
   const inherit = { cwd: ROOT, stdio: "inherit" };
   const shell = { ...inherit, shell: WINDOWS };
@@ -317,6 +319,7 @@ export function runPlan({ docs = [], size = [], lint, tsc = [], tests, pages, ru
   }
   if (tests.length) run("单元测试", process.execPath, ["--test", "--test-timeout=120000", ...tests], inherit);
   if (pages.length) run("回归页", "pnpm", ["test:regression", "--jobs", String(Math.min(REGRESSION_JOBS, pages.length)), ...pages], shell);
+  if (distSmoke) run("生产构建窗口冒烟", process.execPath, ["scripts/regression/dist-window-smoke.mjs"], inherit);
   if (rust) heavy("Rust 单元测试", ["cargo", "test", "--manifest-path", "src/desktop/tauri/Cargo.toml", "--lib", "--", ...rust]);
   if (rustTests.length) heavy("Rust 集成测试", ["cargo", "test", "--manifest-path", "src/desktop/tauri/Cargo.toml", ...rustTests.flatMap((name) => ["--test", name])]);
   if (clippy) heavy("Rust clippy", CLIPPY_ARGS);
@@ -368,6 +371,7 @@ function main(args, env = process.env) {
   if (plan.size.length) console.log(`[test:changed] 行数上限查改动的 ${plan.size.length} 个文件`);
   if (plan.docs.length) console.log("[test:changed] 任务文件、文档链接、索引、路径和节名");
   for (const project of plan.tsc) console.log(`[test:changed] 类型检查 ${tscCommand(project).label}`);
+  if (plan.distSmoke) console.log("[test:changed] 生产构建窗口冒烟 scripts/regression/dist-window-smoke.mjs");
   if (plan.clippy) console.log(`[test:changed] Rust 另跑 ${CLIPPY_ARGS.join(" ")}`);
   if (dryRun) return 0;
   if (planIsEmpty(plan)) return report([]);

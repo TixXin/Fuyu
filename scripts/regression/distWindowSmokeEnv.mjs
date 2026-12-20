@@ -7,18 +7,70 @@ import { gzipSync } from "node:zlib";
 import { analyzeModule, extractSlotRegistrations } from "../../tests/unit/plugin/builtinSlotAst.mjs";
 import { BUILTIN_CATEGORIES } from "../../src/desktop/ui/features/plugin-kernel/settingsCategories.ts";
 
+export const CHUNK_INDEX_FILE = ".fuyu-chunk-modules.json";
+
 const MIME = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".woff2": "font/woff2",
-  ".woff": "font/woff",
-  ".ttf": "font/ttf",
+  ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml",
+  ".png": "image/png", ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf",
 };
+
+export function loadChunkIndex(distDir) {
+  const file = path.join(distDir, CHUNK_INDEX_FILE);
+  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
+}
+
+export function findChunkCycles(chunkIndex) {
+  if (!chunkIndex) return [];
+  const state = new Map();
+  const stack = [];
+  const cycles = [];
+  const seenKeys = new Set();
+  const visit = (node) => {
+    state.set(node, 1);
+    stack.push(node);
+    for (const dep of chunkIndex[node]?.imports ?? []) {
+      if (!(dep in chunkIndex)) continue;
+      const st = state.get(dep) ?? 0;
+      if (st === 1) {
+        const cycle = [...stack.slice(stack.indexOf(dep)), dep];
+        const minNode = [...cycle.slice(0, -1)].sort()[0];
+        const rotIdx = cycle.indexOf(minNode);
+        const canonical = [...cycle.slice(rotIdx, -1), ...cycle.slice(0, rotIdx), minNode].join(" -> ");
+        if (!seenKeys.has(canonical)) { seenKeys.add(canonical); cycles.push(cycle); }
+      } else if (st === 0) visit(dep);
+    }
+    stack.pop();
+    state.set(node, 2);
+  };
+  for (const node of Object.keys(chunkIndex).sort()) if ((state.get(node) ?? 0) === 0) visit(node);
+  return cycles;
+}
+
+export function featureOwnedChunksFor(chunkIndex, root, { includeShellTodosGate = true } = {}) {
+  const owned = new Set();
+  if (!chunkIndex) return owned;
+  const shellClosure = new Set();
+  if (!includeShellTodosGate && root === "todos") {
+    const queue = Object.entries(chunkIndex)
+      .filter(([, info]) => (info?.modules ?? []).some((m) => /\/src\/desktop\/ui\/features\/todos\/(?:TodosGate\.tsx|todoMigration\.ts)$/.test(m)))
+      .map(([p]) => p);
+    for (const p of queue) shellClosure.add(p);
+    while (queue.length > 0) {
+      const cur = queue.pop();
+      for (const dep of chunkIndex[cur]?.imports ?? []) {
+        if (!shellClosure.has(dep) && dep in chunkIndex) { shellClosure.add(dep); queue.push(dep); }
+      }
+    }
+  }
+  const marker = `/src/desktop/ui/features/${root}/`;
+  const eagerMetaRe = new RegExp(`/src/desktop/ui/features/${root}/plugin/(?:widgets|page|owner)\\.ts$`);
+  for (const [chunkPath, info] of Object.entries(chunkIndex)) {
+    if (shellClosure.has(chunkPath)) continue;
+    if ((info?.modules ?? []).some((mod) => mod.includes(marker) && !eagerMetaRe.test(mod))) owned.add(chunkPath);
+  }
+  return owned;
+}
 
 export function createDistServer(distDir) {
   const requests = [];
@@ -38,66 +90,34 @@ export function createDistServer(distDir) {
   };
   const summarize = (paths) => {
     const seen = new Set();
-    let rawBytes = 0;
-    let gzipBytes = 0;
+    let rawBytes = 0, gzipBytes = 0;
     for (const p of paths) {
       if (seen.has(p)) continue;
       const info = readInfo(p);
-      if (!info || !info.isJs) continue;
-      seen.add(p);
-      rawBytes += info.rawBytes;
-      gzipBytes += info.gzipBytes;
+      if (!info?.isJs) continue;
+      seen.add(p); rawBytes += info.rawBytes; gzipBytes += info.gzipBytes;
     }
     return { chunks: seen.size, rawBytes, gzipBytes };
   };
-  const uniqueJsPaths = (paths) => {
-    const seen = new Set();
-    for (const p of paths) {
-      const info = readInfo(p);
-      if (info?.isJs) seen.add(p);
-    }
-    return [...seen].sort();
-  };
+  const uniqueJsPaths = (paths) => [...new Set(paths.filter((p) => readInfo(p)?.isJs))].sort();
   const server = createServer((req, res) => {
     const rawUrl = req.url ?? "/";
     const q = rawUrl.indexOf("?");
     const pathname = decodeURIComponent(q === -1 ? rawUrl : rawUrl.slice(0, q));
-    if (pathname === "/__milestone/first_frame") {
-      firstFrameRequests ??= [...requests];
-      res.writeHead(204);
-      res.end();
-      return;
-    }
+    if (pathname === "/__milestone/first_frame") { firstFrameRequests ??= [...requests]; res.writeHead(204); res.end(); return; }
     const info = readInfo(pathname);
-    if (!info) {
-      res.writeHead(404);
-      res.end("Not found");
-      return;
-    }
+    if (!info) { res.writeHead(404); res.end("Not found"); return; }
     requests.push(pathname);
     res.writeHead(200, { "content-type": MIME[info.ext] ?? "application/octet-stream", "cache-control": "no-store" });
     res.end(info.body);
   });
   return {
-    resetRequests() {
-      requests.length = 0;
-      firstFrameRequests = null;
-    },
+    resetRequests() { requests.length = 0; firstFrameRequests = null; },
     jsPaths() { return uniqueJsPaths(requests); },
     jsMetrics() { return summarize(requests); },
     firstFrameJsMetrics() { return summarize(firstFrameRequests ?? requests); },
-    listen() {
-      return new Promise((resolve, reject) => {
-        server.once("error", reject);
-        server.listen(0, "127.0.0.1", () => resolve(`http://127.0.0.1:${server.address().port}`));
-      });
-    },
-    close() {
-      return new Promise((resolve) => {
-        server.closeAllConnections?.();
-        server.close(() => resolve());
-      });
-    },
+    listen: () => new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", () => resolve(`http://127.0.0.1:${server.address().port}`)); }),
+    close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }),
   };
 }
 
@@ -186,15 +206,30 @@ export function computeExpectedDefaultSlots(rootDir) {
   addIsland("island.header/v1", "panel-layout");
 
   const settingsRunners = new Set(["plugins.shortcut-owners"]);
+  const settingsRunnerRoots = new Set();
   const settingsCategories = new Set(BUILTIN_CATEGORIES.map((c) => c.id));
-  for (const dir of dirs) {
+  const settingsSections = new Set();
+  const settingsLazySectionIds = new Set();
+  const settingsLazyCategoryIds = new Set();
+  const settingsByDir = dirs.flatMap((dir) => {
     const file = path.join(featuresDir, dir, "plugin", "settings.tsx");
-    if (!existsSync(file)) continue;
-    for (const reg of extractSlotRegistrations(file, { allowTopLevelHelpers: true })) {
+    return existsSync(file) ? [{ dir, regs: extractSlotRegistrations(file, { allowTopLevelHelpers: true }) }] : [];
+  });
+  for (const { dir, regs } of settingsByDir) {
+    if (regs.some((r) => r.slot === "settings.runner/v1" && isEnabled(r.owner))) settingsRunnerRoots.add(dir);
+  }
+  for (const { dir, regs } of settingsByDir) {
+    const lazyRoot = !settingsRunnerRoots.has(dir);
+    for (const reg of regs) {
       if (reg.kind === "settingsCategory") {
         if (!isEnabled(reg.owner)) settingsCategories.delete(reg.id);
-      } else if (reg.slot === "settings.runner/v1" && isEnabled(reg.owner)) {
-        settingsRunners.add(reg.id);
+        else if (lazyRoot) settingsLazyCategoryIds.add(reg.id);
+      } else if (reg.slot === "settings.runner/v1" && isEnabled(reg.owner)) settingsRunners.add(reg.id);
+      else if (reg.exportName === "islandItemStyles" && reg.styleItem && isEnabled(reg.owner)) {
+        const sid = `islandLayout.item.${reg.styleItem}`;
+        settingsSections.add(sid); if (lazyRoot) settingsLazySectionIds.add(sid);
+      } else if (reg.slot === "settings.section/v1" && reg.id && isEnabled(reg.owner)) {
+        settingsSections.add(reg.id); if (lazyRoot) settingsLazySectionIds.add(reg.id);
       }
     }
   }
@@ -203,10 +238,13 @@ export function computeExpectedDefaultSlots(rootDir) {
     islandBySlot: Object.fromEntries([...islandSlots.entries()].map(([slot, set]) => [slot, [...set].sort()])),
     settingsRunners: [...settingsRunners].sort(),
     settingsCategories: [...settingsCategories].sort(),
+    settingsSections: [...settingsSections].sort(),
+    settingsLazyCategoryIds: [...settingsLazyCategoryIds].sort(),
+    settingsLazySectionIds: [...settingsLazySectionIds].sort(),
   };
 }
 
-export function buildInitScript({ catalog, windowLabel, storage = {}, focusSection = null, disabledIds = [] }) {
+export function buildInitScript({ catalog, windowLabel, storage = {}, focusSection = null, disabledIds = [], agentActive = false }) {
   const disabledSet = new Set(disabledIds);
   const defaultPlugins = catalog.map((p) => ({
     id: p.id,
@@ -228,6 +266,7 @@ export function buildInitScript({ catalog, windowLabel, storage = {}, focusSecti
       if (${JSON.stringify(focusSection)}) localStorage.setItem("fuyu-settings-focus", JSON.stringify({ section: ${JSON.stringify(focusSection)}, requestedAt: now }));
     } catch {}
     const plugins = ${JSON.stringify(defaultPlugins)};
+    const agentOn = ${JSON.stringify(agentActive)};
     const listeners = new Map();
     const callbacks = new Map();
     let nextCb = 1;
@@ -264,8 +303,8 @@ export function buildInitScript({ catalog, windowLabel, storage = {}, focusSecti
         case "get_default_todo_save_directory": return "";
         case "get_data_home": return { home: "C:\\\\Users\\\\demo\\\\.fuyu", defaultHome: "C:\\\\Users\\\\demo\\\\.fuyu", source: "default" };
         case "get_clipboard_history": return { settings: { enabled: true, captureImages: true, maxItems: 100, shortcut: "Ctrl+Shift+V", shortcutEnabled: true }, items: [] };
-        case "list_agent_sessions": return [];
-        case "get_agent_status": return { codex: { phase: "idle", updatedAt: 0 }, claudeCode: { phase: "idle", updatedAt: 0 }, updatedAt: 0, statusPath: "" };
+        case "list_agent_sessions": return agentOn ? [{ id: "smoke-agent-1", provider: "claudeCode", phase: "waiting", title: "等待确认", cwd: "/repo", updatedAt: now }] : [];
+        case "get_agent_status": return { codex: { phase: "idle", updatedAt: 0 }, claudeCode: { phase: agentOn ? "running" : "idle", updatedAt: agentOn ? now : 0 }, updatedAt: agentOn ? now : 0, statusPath: "" };
         case "get_media_state": return media;
         case "get_audio_level": return { active: false, peak: 0, updatedAt: 0 };
         case "get_foreground_fullscreen": return { active: false, onIslandMonitor: false };
@@ -286,11 +325,13 @@ export function buildInitScript({ catalog, windowLabel, storage = {}, focusSecti
         case "get_sync_lan_state": return { running: false, address: null, peers: [], pairing: null, clipPush: false };
         case "update_backup_list": return { backups: [], brokenFiles: [], pendingRestore: null };
         case "get_system_low_power_mode": return false;
+        case "screenshot_session": return null;
+        case "screenshot_frame": return new ArrayBuffer(16);
         case "screenshot_delay_status": return { active: false, remaining: 0, total: 0 };
         case "screen_recording_status": return { active: false, paused: false, startedAt: null, outputPath: null, mode: null };
         case "screenshot_shortcut_status": return [];
         case "screenshot_history": return [];
-        case "plugin:app|version": return "0.3.18";
+        case "plugin:app|version": return "0.3.19-beta.1";
         case "plugin:window|is_visible": return true;
         case "plugin:window|scale_factor": return 1;
         case "plugin:window|outer_position":
@@ -351,7 +392,8 @@ export function buildInitScript({ catalog, windowLabel, storage = {}, focusSecti
           registeredBySlot[name] = items.map((item) => ({ id: item.id, owner: item.owner, placeholder: isPlaceholder(item.component) }));
         }
       }
-      return { ready: rootEl.childElementCount > 0, crashed: Boolean(document.querySelector(".window-crash")), bodyText: document.body?.innerText ?? "", registeredBySlot, mountedBySlot, boundaryErrors };
+      const handleDotStatus = document.querySelector(".side-dock-handle__dot")?.getAttribute("data-status") ?? null;
+      return { ready: rootEl.childElementCount > 0, crashed: Boolean(document.querySelector(".window-crash")), bodyText: document.body?.innerText ?? "", handleDotStatus, registeredBySlot, mountedBySlot, boundaryErrors };
     };
   })();`;
 }

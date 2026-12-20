@@ -1,21 +1,8 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type MouseEvent as ReactMouseEvent,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import { setPanelAwake } from "../../components/island-widget/panelAwake";
 import {
-  closeWidgetPluginWindows,
-  listDesktopWidgetMonitors,
-  listenDesktopWidgetsMonitors,
-  listenDesktopWidgetsVisibility,
-  openDesktopWidgetIslandPage,
-  setDesktopWidgetRects,
+  closeWidgetPluginWindows, listDesktopWidgetMonitors, listenDesktopWidgetsMonitors,
+  listenDesktopWidgetsVisibility, openDesktopWidgetIslandPage, setDesktopWidgetRects,
 } from "../../features/desktop-widgets/api";
 import { resolveCrossMonitorDrop, type DesktopCursorTarget } from "../../features/desktop-widgets/dragCoords";
 import type { CanvasFrame } from "../../features/desktop-widgets/frame";
@@ -24,21 +11,14 @@ import {
   clampDesktopWidgetPosition,
   cycleDesktopWidgetSize,
   desktopWidgetDimensions,
-  nextMonitorKey,
   removeDesktopWidgetInstance,
-  resolveWidgetMonitorKey,
-  setDesktopWidgetMonitor,
   updateDesktopWidgetAppearance,
   updateDesktopWidgetConfig,
   widgetIdOf,
-  widgetsForMonitor,
 } from "../../features/desktop-widgets/layout";
+import { nextMonitorKey, resolveWidgetMonitorKey, setDesktopWidgetMonitor, widgetsForMonitor } from "../../features/desktop-widgets/monitors";
 import { useDesktopWidgetsSettings } from "../../features/desktop-widgets/storage";
-import type {
-  DesktopMonitorInfo,
-  DesktopWidgetRect,
-  DesktopWidgetSize,
-} from "../../features/desktop-widgets/types";
+import type { DesktopMonitorInfo, DesktopWidgetRect, DesktopWidgetSize } from "../../features/desktop-widgets/types";
 import type { DesktopWidgetSlotProps } from "../../features/plugin-kernel/slots";
 import { localizedTitle } from "../../features/plugin-kernel/slotTitle";
 import { useLocale } from "../../i18n";
