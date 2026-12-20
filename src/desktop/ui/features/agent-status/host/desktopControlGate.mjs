@@ -12,6 +12,14 @@ export function declaredPermissions(entry) {
   return Array.isArray(entry.options?.permissions) ? entry.options.permissions : [];
 }
 
+export function mobileGatewayOnly(ctx, caller) {
+  const pluginId = typeof caller?.plugin === "string" && caller.plugin ? caller.plugin : null;
+  if (!pluginId || caller?.window || pluginId !== MOBILE_GATEWAY_PLUGIN) return false;
+  const entry = ctx.loader ? [...ctx.loader.entries()].find((item) => item.options?.id === pluginId) : null;
+  if (!entry || entry.options?.[TIER] === "restricted") return false;
+  return GATEWAY_SOURCES.has(entry.options?.[SOURCE]?.source);
+}
+
 export async function desktopControlAllowed(ctx, caller) {
   const pluginId = typeof caller?.plugin === "string" && caller.plugin ? caller.plugin : null;
   if (!pluginId || caller?.window) return false;

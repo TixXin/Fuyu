@@ -1,4 +1,5 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import type { LinkKind } from "../../core/client.ts";
 import type { OutboxEntry } from "../../core/outbox.ts";
 import { sendQueue, stopAndSend } from "../../core/sendQueue.ts";
 import { useText } from "../../i18n/useText.ts";
@@ -20,7 +21,7 @@ function statusKey(entry: OutboxEntry, online: boolean): TextKey {
 
 export type OutboxCaps = { canSteer?: boolean; canInterrupt?: boolean } | null | undefined;
 
-export function OutboxList({ entries, online, caps }: { entries: OutboxEntry[]; online: boolean; caps?: OutboxCaps }) {
+export function OutboxList({ entries, online, linkKind = null, caps }: { entries: OutboxEntry[]; online: boolean; linkKind?: LinkKind | null; caps?: OutboxCaps }) {
   const palette = useTheme();
   const t = useText();
   if (!entries.length) return null;
@@ -35,7 +36,7 @@ export function OutboxList({ entries, online, caps }: { entries: OutboxEntry[]; 
             : "";
         const snippet = primaryText.trim().slice(0, 24);
         const action = entry.state === "held" ? { label: t("sessionSend"), run: () => void sendQueue.confirm(entry.id) } : entry.state === "failed" ? { label: t("outboxRetry"), run: () => void sendQueue.retry(entry.id) } : null;
-        const problem = entry.state === "failed" ? t(outboxProblemKey(entry)) : null;
+        const problem = entry.state === "failed" ? t(outboxProblemKey(entry, linkKind)) : null;
         const attTag = attCount > 0 ? t("attachCountTag", { count: attCount }) : null;
         const statusText = t(statusKey(entry, online));
         const baseNote = attTag && entry.params.text.trim() ? `${attTag} · ${statusText}` : statusText;

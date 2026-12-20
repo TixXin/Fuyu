@@ -6,6 +6,7 @@ import { fromBase64Url, toBase64Url } from "../../../packages/mobile-client/src/
 
 const CHUNK_BYTES = 64 * 1024;
 const DIRECT_LIMIT = 20 * 1024 * 1024;
+const RELAY_LIMIT = 5 * 1024 * 1024;
 const MAX_PER_PROMPT = 5;
 const UNSAFE = /[\u0000-\u001f\u007f<>:"/\\|?*]/g;
 const SAFE_EXT = /^\.[a-z0-9]{1,10}$/i;
@@ -57,12 +58,14 @@ export function createFakeAttachments(state, rootDir = join(tmpdir(), "fuyu-fake
   }
 
   return {
-    start({ provider, sessionId, name, bytes, mime = "application/octet-stream", kind = "file" }, { deviceId }) {
+    start({ provider, sessionId, name, bytes, mime = "application/octet-stream", kind = "file" }, context) {
+      const deviceId = context.deviceId;
+      const limit = context?.session?.link?.kind === "relay" ? RELAY_LIMIT : DIRECT_LIMIT;
       if (!provider || !sessionId || !SAFE_SESSION.test(sessionId) || sessionId.includes("..")) {
         throw fail("BAD_PARAMS", "invalid session ref");
       }
       if (!Number.isInteger(bytes) || bytes < 0) throw fail("BAD_PARAMS", "invalid bytes");
-      if (bytes > DIRECT_LIMIT) throw fail("TOO_LARGE", `attachments over ${DIRECT_LIMIT} bytes are rejected`);
+      if (bytes > limit) throw fail("TOO_LARGE", `attachments over ${limit} bytes are rejected`);
       const dir = assertInside(join(root, sessionDirName(provider, sessionId)));
       const id = toBase64Url(randomBytes(12));
       const part = assertInside(join(dir, `.part-${id}`));
@@ -84,7 +87,7 @@ export function createFakeAttachments(state, rootDir = join(tmpdir(), "fuyu-fake
         fd,
         part,
       });
-      return { upload: id, chunkBytes: CHUNK_BYTES, chunks: Math.ceil(bytes / CHUNK_BYTES), paceMs: 0, maxBytes: DIRECT_LIMIT };
+      return { upload: id, chunkBytes: CHUNK_BYTES, chunks: Math.ceil(bytes / CHUNK_BYTES), paceMs: 0, maxBytes: limit };
     },
 
     chunk({ upload, index, data }, { deviceId }) {

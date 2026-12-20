@@ -5,6 +5,7 @@ export const ATTACHMENT_MAX_COUNT = 5;
 export const ATTACHMENT_DIRECT_MAX_BYTES = 20 * 1024 * 1024;
 export const ATTACHMENT_RELAY_MAX_BYTES = 5 * 1024 * 1024;
 export const ATTACHMENT_IMAGE_MAX_SIDE = 2048;
+export const ATTACHMENT_IMAGE_JPEG_QUALITY = 0.85;
 
 export const ATTACHMENT_UPLOAD_METHODS: SendMethods = {
   start: "control.uploadStart",
@@ -50,6 +51,7 @@ export type ImageResizeInput = {
   width: number;
   height: number;
   maxSide: number;
+  quality?: number;
   convertToJpeg: boolean;
 };
 
@@ -63,6 +65,16 @@ export type ImageResizeResult = {
 };
 
 export type ImageResizer = (input: ImageResizeInput) => Promise<ImageResizeResult>;
+
+export type PrepareAttachmentOptions = {
+  maxSide?: number;
+  quality?: number;
+  maxBytes?: number;
+  forceIfUnknownDimensions?: boolean;
+  cleanupUri?: (uri: string) => void;
+};
+
+export type PickerFailureStatus = "cancelled" | "photoDenied" | "cameraDenied" | "cameraUnavailable" | "failed";
 
 export function supportsSessionAttachments(about: { methods?: string[] } | null | undefined): boolean {
   if (!about || !Array.isArray(about.methods)) return false;
@@ -104,6 +116,38 @@ export function isImageAttachment(mime: string | null | undefined, name: string 
   return /\.(png|jpe?g|webp|gif|heic|heif|bmp)$/.test(candidate);
 }
 
+export function isGifAttachment(mime: string | null | undefined, name: string | null | undefined, uri: string): boolean {
+  const cleanMime = typeof mime === "string" ? mime.trim().toLowerCase() : "";
+  if (cleanMime === "image/gif") return true;
+  const candidate = (name || uri || "").split(/[?#]/)[0].toLowerCase();
+  return candidate.endsWith(".gif");
+}
+
+export function replaceFileExtension(name: string, ext: string): string {
+  const cleanExt = ext.startsWith(".") ? ext : `.${ext}`;
+  const trimmed = name.trim() || "photo";
+  const dot = trimmed.lastIndexOf(".");
+  if (dot > 0 && dot < trimmed.length - 1 && !trimmed.slice(dot + 1).includes("/")) {
+    return `${trimmed.slice(0, dot)}${cleanExt}`;
+  }
+  return `${trimmed}${cleanExt}`;
+}
+
+export function classifyPickerError(choice: "album" | "camera" | "file", error: unknown): PickerFailureStatus {
+  const code = typeof (error as { code?: unknown } | null)?.code === "string" ? String((error as { code: string }).code) : "";
+  const message = typeof (error as { message?: unknown } | null)?.message === "string" ? String((error as { message: string }).message) : "";
+  const combined = `${code} ${message}`.toLowerCase();
+  if (/\bcancel(l)?ed\b|err_canceled|user_canceled/.test(combined)) return "cancelled";
+  if (/permission|denied|not authorized|unauthorized|access.*restrict/.test(combined)) {
+    if (choice === "camera") return "cameraDenied";
+    if (choice === "album") return "photoDenied";
+  }
+  if (choice === "camera" && /simulator|not available|no camera|unavailable|camera.*missing/.test(combined)) {
+    return "cameraUnavailable";
+  }
+  return "failed";
+}
+
 export function computeScaledDimensions(
   width: number,
   height: number,
@@ -125,36 +169,78 @@ export function computeScaledDimensions(
 export async function preparePickedAttachment(
   raw: DraftAttachment,
   resizer?: ImageResizer,
+  options: PrepareAttachmentOptions = {},
 ): Promise<DraftAttachment> {
   if (raw.kind !== "image" || !resizer) return raw;
+  if (isGifAttachment(raw.mime, raw.name, raw.uri)) return raw;
+  const maxSide = options.maxSide ?? ATTACHMENT_IMAGE_MAX_SIDE;
+  const quality = options.quality ?? ATTACHMENT_IMAGE_JPEG_QUALITY;
   const heic = isHeicAttachment(raw.mime, raw.name, raw.uri);
-  const scaled = computeScaledDimensions(raw.width ?? 0, raw.height ?? 0, ATTACHMENT_IMAGE_MAX_SIDE);
-  if (!heic && !scaled.scaled) return raw;
-  const next = await resizer({
-    uri: raw.uri,
-    name: raw.name,
-    mime: raw.mime,
-    width: raw.width ?? 0,
-    height: raw.height ?? 0,
-    maxSide: ATTACHMENT_IMAGE_MAX_SIDE,
-    convertToJpeg: heic,
-  });
-  return {
-    ...raw,
-    uri: next.uri,
-    name: next.name,
-    mime: next.mime,
-    bytes: next.bytes,
-    width: next.width,
-    height: next.height,
-  };
+  const hasDims = typeof raw.width === "number" && raw.width > 0 && typeof raw.height === "number" && raw.height > 0;
+  const scaled = hasDims ? computeScaledDimensions(raw.width!, raw.height!, maxSide) : { width: 0, height: 0, scaled: false };
+  const overBytes = typeof options.maxBytes === "number" && options.maxBytes > 0 && raw.bytes > options.maxBytes;
+  const probeUnknown = !hasDims && options.forceIfUnknownDimensions !== false;
+  if (!heic && !scaled.scaled && !overBytes && !probeUnknown) return raw;
+  try {
+    const next = await resizer({
+      uri: raw.uri,
+      name: raw.name,
+      mime: raw.mime,
+      width: raw.width ?? 0,
+      height: raw.height ?? 0,
+      maxSide,
+      quality,
+      convertToJpeg: true,
+    });
+    if (next.uri === raw.uri) {
+      return {
+        ...raw,
+        ...(next.width > 0 ? { width: next.width } : {}),
+        ...(next.height > 0 ? { height: next.height } : {}),
+        ...(next.bytes >= 0 ? { bytes: next.bytes } : {}),
+      };
+    }
+    if (!Number.isInteger(next.bytes) || next.bytes < 0) {
+      if (next.uri !== raw.uri) options.cleanupUri?.(next.uri);
+      return raw;
+    }
+    const likelyScaled = !hasDims && (next.width >= maxSide || next.height >= maxSide);
+    const keepResized = heic || scaled.scaled || likelyScaled || raw.bytes <= 0 || next.bytes < raw.bytes;
+    if (!keepResized) {
+      options.cleanupUri?.(next.uri);
+      return {
+        ...raw,
+        ...(next.width > 0 ? { width: next.width } : {}),
+        ...(next.height > 0 ? { height: next.height } : {}),
+      };
+    }
+    return {
+      ...raw,
+      uri: next.uri,
+      name: next.name,
+      mime: next.mime,
+      bytes: next.bytes,
+      width: next.width,
+      height: next.height,
+    };
+  } catch {
+    return raw;
+  }
 }
 
 export type AddAttachmentsResult = {
   accepted: DraftAttachment[];
   rejectedTooLarge: DraftAttachment | null;
+  rejectedUnreadable: DraftAttachment | null;
   overflowed: boolean;
 };
+
+export function findOversizedAttachment(items: readonly DraftAttachment[], maxBytes: number): DraftAttachment | null {
+  for (const item of items) {
+    if (Number.isInteger(item.bytes) && item.bytes > maxBytes) return item;
+  }
+  return null;
+}
 
 export function validateAttachmentsToAdd(
   existing: readonly DraftAttachment[],
@@ -163,6 +249,7 @@ export function validateAttachmentsToAdd(
 ): AddAttachmentsResult {
   const accepted: DraftAttachment[] = [];
   let rejectedTooLarge: DraftAttachment | null = null;
+  let rejectedUnreadable: DraftAttachment | null = null;
   let overflowed = false;
   let remaining = Math.max(0, ATTACHMENT_MAX_COUNT - existing.length);
 
@@ -171,7 +258,11 @@ export function validateAttachmentsToAdd(
       overflowed = true;
       break;
     }
-    if (!Number.isInteger(item.bytes) || item.bytes < 0 || item.bytes > maxBytes) {
+    if (!Number.isInteger(item.bytes) || item.bytes < 0) {
+      rejectedUnreadable ??= item;
+      continue;
+    }
+    if (item.bytes > maxBytes) {
       rejectedTooLarge ??= item;
       continue;
     }
@@ -179,7 +270,7 @@ export function validateAttachmentsToAdd(
     remaining -= 1;
   }
 
-  return { accepted, rejectedTooLarge, overflowed };
+  return { accepted, rejectedTooLarge, rejectedUnreadable, overflowed };
 }
 
 export type AttachmentErrorKey =

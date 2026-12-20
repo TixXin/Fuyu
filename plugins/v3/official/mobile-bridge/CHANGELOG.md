@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.37.0
+
+- 支持「手机上新建会话」首版协议：`desktop.about.features` 新增 `agents.newSession`，新增 `agents.newSessionOptions`、`agents.newSession` 与 `agents.newSessionLog` 三个方法；默认完全关闭，仅电脑端浮屿设置显式开启并勾选手机、受信任目录与代理后才生效。严格拒绝 `path` / `cwd` 等多余字段，要求必填 `clientId`，解除配对时同步从电脑端允许名单移除该手机；老版电脑与老版手机 App 照常兼容。
+
+- Added first-version protocol support for starting new AI sessions from a phone: `desktop.about.features` now advertises `agents.newSession` with `agents.newSessionOptions`, `agents.newSession` and `agents.newSessionLog`. Off by default until explicitly enabled in desktop Fuyu settings for specific paired phones, trusted folders and agents. Strictly rejects unknown fields such as `path` / `cwd`, requires `clientId`, and removes revoked devices from the desktop allowlist; older computers and phone apps remain compatible.
+
 ## 0.36.4
 
 - 修复插件停止或卸载瞬间，异步状态回调仍尝试向已销毁上下文发布状态导致的未捕获异常；若在途防休眠请求晚于停止完成，也会再次释放防休眠；同时修复直连链路已验证后再发新握手时未重新设置握手超时的问题。

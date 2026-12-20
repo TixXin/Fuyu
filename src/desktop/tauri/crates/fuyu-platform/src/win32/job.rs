@@ -16,6 +16,10 @@ use super::process::ProcessHandle;
 
 pub const START_SUSPENDED: u32 = CREATE_SUSPENDED.0;
 
+pub fn kill_process_group(_process_id: u32) -> bool {
+    false
+}
+
 pub fn resume(process_id: u32) -> Result<(), String> {
     let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0) }
         .map(ProcessHandle)

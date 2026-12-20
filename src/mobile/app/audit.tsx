@@ -7,14 +7,20 @@ import { useConnection } from "../src/core/useConnection.ts";
 import { useLang, useText } from "../src/i18n/useText.ts";
 import type { TextKey } from "../src/i18n/zh.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
+import { providerName } from "../src/ui/agents.ts";
 import { auditName } from "../src/ui/computer/auditName.ts";
 import { gatewayCall } from "../src/ui/computer/useSurfaces.ts";
 import { isLargeFontScale } from "../src/ui/fontScale.ts";
+import { parseNewSessionLog, type NewSessionLogItem } from "../src/ui/newSession/newSessionState.ts";
 import { Screen } from "../src/ui/Screen.tsx";
 import { ScreenState, useAboutMethods, useLoadTimeout } from "../src/ui/settings/ScreenState.tsx";
 import { resolveScreenState } from "../src/ui/settings/screenState.ts";
 
 const OUTCOMES: Record<string, TextKey> = { succeeded: "auditDone", denied: "auditDenied", rateLimited: "auditLimited", failed: "auditFailed" };
+
+type CombinedRow =
+  | { kind: "surface"; at: number; item: AuditEntry }
+  | { kind: "newSession"; at: number; item: NewSessionLogItem };
 
 const clock = (at: number) => {
   const date = new Date(at);
@@ -28,7 +34,7 @@ export default function AuditScreen() {
   const aboutMethods = useAboutMethods(online);
   const lang = useLang();
   const large = isLargeFontScale(useWindowDimensions().fontScale);
-  const [entries, setEntries] = useState<AuditEntry[] | null>(null);
+  const [rows, setRows] = useState<CombinedRow[] | null>(null);
   const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -37,8 +43,14 @@ export default function AuditScreen() {
 
   const load = useCallback(async () => {
     try {
-      const [audit, listed] = await Promise.all([gatewayCall("surfaces.audit"), gatewayCall("surfaces.list").catch(() => null)]);
-      setEntries(readAudit(audit));
+      const [audit, listed, newSessionRaw] = await Promise.all([
+        gatewayCall("surfaces.audit"),
+        gatewayCall("surfaces.list").catch(() => null),
+        gatewayCall("agents.newSessionLog", { limit: 20 }).catch(() => null),
+      ]);
+      const surfaceRows: CombinedRow[] = readAudit(audit).map((item) => ({ kind: "surface", at: item.at, item }));
+      const launchRows: CombinedRow[] = parseNewSessionLog(newSessionRaw).map((item) => ({ kind: "newSession", at: item.at, item }));
+      setRows([...surfaceRows, ...launchRows].sort((a, b) => b.at - a.at));
       setNames(new Map(readSurfaces(listed).map((item) => [item.plugin, titleText(item.title, lang, item.plugin)])));
       setError(null);
     } catch (failure) {
@@ -57,11 +69,11 @@ export default function AuditScreen() {
     setRefreshing(false);
   };
 
-  const timedOut = useLoadTimeout(online && entries === null && !error, retryTick);
+  const timedOut = useLoadTimeout(online && rows === null && !error, retryTick);
   const state = resolveScreenState({
     online,
-    hasData: entries !== null,
-    isEmpty: entries !== null && entries.length === 0,
+    hasData: rows !== null,
+    isEmpty: rows !== null && rows.length === 0,
     error,
     timedOut,
     requiredMethod: "surfaces.audit",
@@ -80,11 +92,35 @@ export default function AuditScreen() {
         <ScreenState kind="loading" message={t("auditLoading")} />
       ) : (
         <FlatList
-          data={entries ?? []}
-          keyExtractor={(item, index) => `${item.at}-${index}`}
-          contentContainerStyle={entries && entries.length ? styles.list : styles.grow}
+          data={rows ?? []}
+          keyExtractor={(row, index) => `${row.kind}-${row.at}-${index}`}
+          contentContainerStyle={rows && rows.length ? styles.list : styles.grow}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={palette.textMuted} />}
-          renderItem={({ item }) => {
+          renderItem={({ item: row }) => {
+            if (row.kind === "newSession") {
+              const entry = row.item;
+              const bad = !entry.accepted;
+              const statusText = entry.accepted
+                ? entry.pending
+                  ? t("newSessionAuditPending")
+                  : t("newSessionAuditStarted")
+                : t("newSessionAuditDenied");
+              const title = t("newSessionAuditTitle", { agent: providerName(entry.provider), dir: entry.dirLabel });
+              return (
+                <View style={[styles.row, large && styles.stacked, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                  <View style={large ? styles.wide : styles.main}>
+                    <Text numberOfLines={large ? 6 : 3} style={[styles.what, { color: bad ? palette.danger : palette.text }]}>
+                      {title} · {statusText}
+                    </Text>
+                    <Text numberOfLines={1} style={[styles.who, { color: palette.textMuted }]}>
+                      {entry.permissionMode}
+                    </Text>
+                  </View>
+                  <Text style={[styles.time, { color: palette.subtle }]}>{clock(entry.at)}</Text>
+                </View>
+              );
+            }
+            const item = row.item;
             const bad = item.outcome !== "succeeded";
             return (
               <View style={[styles.row, large && styles.stacked, { backgroundColor: palette.surface, borderColor: palette.border }]}>

@@ -1,6 +1,7 @@
+import { router } from "expo-router";
 import { StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { connection, type ConnectionSnapshot } from "../../core/connection.ts";
+import { computerOf, connection, type ConnectionSnapshot } from "../../core/connection.ts";
 import { relayErrorNotice } from "../../core/selfHost.ts";
 import { errorKey, linkKey } from "../../core/useConnection.ts";
 import { useText } from "../../i18n/useText.ts";
@@ -12,6 +13,8 @@ import { onlineSummary } from "./computerGroups.ts";
 import { isRevokedError, resolveSingleOfflineNotice } from "./homeState.ts";
 import { HomeTopbar, StatusRow } from "./HomeTopbar.tsx";
 import { SessionList } from "./SessionList.tsx";
+import { NEW_SESSION_ROUTE } from "../newSession/newSessionState.ts";
+import { useNewSessionOptions } from "../newSession/useNewSessionEntry.ts";
 
 type Props = { snap: ConnectionSnapshot; onScan: () => void };
 
@@ -32,6 +35,11 @@ export function PairedHome({ snap, onScan }: Props) {
   const meta = !multi && online && snap.latencyMs != null ? `${snap.latencyMs} ms` : t("homeEncrypted");
   const problem = errorKey(snap.error);
   const relayNotice = relayErrorNotice(snap.error);
+  const focusedComputer = computerOf(snap, snap.focusId);
+  const newSessionEntry = useNewSessionOptions(focusedComputer, snap.demo);
+  const openNewSession = newSessionEntry.available
+    ? () => router.push({ pathname: NEW_SESSION_ROUTE, params: snap.focusId ? { desktopId: snap.focusId } : {} })
+    : undefined;
 
   const header = (
     <View style={styles.header}>
@@ -73,7 +81,7 @@ export function PairedHome({ snap, onScan }: Props) {
   return (
     <View style={[styles.screen, { backgroundColor: palette.background, paddingTop: insets.top }]}>
       <View style={styles.column}>
-        <HomeTopbar palette={palette} onScan={onScan} />
+        <HomeTopbar palette={palette} onScan={onScan} onNewSession={openNewSession} />
         <StatusRow palette={palette} label={label} tone={tone} meta={meta} />
         <SessionList palette={palette} header={header} onScan={onScan} />
       </View>

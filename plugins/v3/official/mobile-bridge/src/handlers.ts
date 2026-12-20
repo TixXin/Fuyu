@@ -6,6 +6,7 @@ import { arrivedApprovalForPhone, decideApprovalForPhone, listApprovalsForPhone 
 import { assertPermissionModeAllowed, phoneCanAcceptEdits, withoutAcceptEdits } from "./editApproval.ts";
 import { forwardKeepAwake, readKeepAwakeStatus } from "./keepAwakeBridge.ts";
 import { bool, integer, ParamError, sessionRef, text, type BridgeConfig } from "./model.ts";
+import { newSessionHandlers } from "./newSession.ts";
 import { withPendingApprovals } from "./sessionCounts.ts";
 import { createSendOnce } from "./sendOnce.ts";
 import { ATTACHMENT_MAX_PER_PROMPT, composePromptWithAttachments, validateAttachmentSessionRef, type SessionAttachmentStore } from "./sessionAttachments.ts";
@@ -15,7 +16,7 @@ import { toolOutputLimit } from "./toolOutput.ts";
 import type { BridgeVersions } from "./versionInfo.ts";
 
 export const BRIDGE_VERSION = 1;
-export const BRIDGE_FEATURES = ["transcript.before", "transcript.stream", "control.attachments"] as const;
+export const BRIDGE_FEATURES = ["transcript.before", "transcript.stream", "control.attachments", "agents.newSession"] as const;
 
 export function bridgeServices(ctx: Context) {
   return {
@@ -212,6 +213,7 @@ export function createHandlers(
   const handlers: Record<string, Handler> = {
     ...extra,
     ...attachmentHandlers,
+    ...newSessionHandlers(services),
     "desktop.about": async () => {
       const keepAwakeStatus = await readKeepAwakeStatus(services.system);
       return {

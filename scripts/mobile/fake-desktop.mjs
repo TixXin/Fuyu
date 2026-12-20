@@ -17,6 +17,7 @@ import { PLAN_ACTIONS, runPlan } from "./fake-desktop/plan.mjs";
 import { bumpCommand, steerCommand, STOP_FAIL_CODES } from "./fake-desktop/steer.mjs";
 import { REPLY_MODES } from "./fake-desktop/reply.mjs";
 import { buildFakePushEvent, formatPushResults, PUSH_EVENT_KINDS } from "./fake-desktop/push.mjs";
+import { NEW_SESSION_MODES, runNewSessionCommand } from "./fake-desktop/newSession.mjs";
 import { SLASH_MODES } from "./fake-desktop/slashCommands.mjs";
 import { quotaAlertForMode, USAGE_MODES } from "./fake-desktop/usage.mjs";
 
@@ -41,6 +42,7 @@ const HELP = `假电脑：给手机 App 走查和验收用。
   steer <on|off> [ok|fail] [${STOP_FAIL_CODES.join("|")}]  代理在跑时能不能「现在插话」，以及「停下」成不成功和失败码（成功后那条会话变成完成）
   bump [会话]               让一条没有审批的会话更新并插到「需要你」最上面（默认 s-ask）
   slash <${SLASH_MODES.join("|")}>       切换斜杠命令清单（默认 Claude 有命令、其余代理为空）
+  newsession <${NEW_SESSION_MODES.join("|")}>  切换手机新建会话授权与返回状态（默认 off）
   usage <${USAGE_MODES.join("|")}>  切换 AI 额度状态（warn 超过 80%、exhausted 用完、multi 多代理与余额、reasons 各种失败原因码、empty 隐藏空壳）
   push-state                查看手机上报的四类推送开关、静音会话和正在看的会话
   push-event <${PUSH_EVENT_KINDS.join("|")}> [sessionId]  模拟四类推送事件（含额度用完）并检查拦截或加密投递
@@ -258,6 +260,7 @@ const commands = {
     refresh();
     return `斜杠命令模式 ${mode}`;
   },
+  newsession: (mode) => runNewSessionCommand(state, refresh, mode),
   usage: (mode = "normal") => {
     if (!USAGE_MODES.includes(mode)) return `没有这种额度模式：${mode}（${USAGE_MODES.join(" | ")}）`;
     state.usageMode = mode;

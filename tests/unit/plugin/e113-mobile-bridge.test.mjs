@@ -252,6 +252,7 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
     });
     const prompts = [];
     host.ctx.services.provide(agentsControlV1, {
+      ...Object.fromEntries(["newSessionOptions", "startSession", "forgetDevice", "newSessionLog"].map((name) => [name, async () => ({})])),
       capabilities: async () => ({ canSendPrompt: true }),
       listAdapters: async () => ({ adapters: [] }),
       sendPrompt: async (params) => (prompts.push(params.permissionMode ? `${params.text} [${params.permissionMode}]` : params.text), { accepted: true }),
@@ -318,7 +319,7 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
     assert.equal(about.controlAllowed, false);
     assert.ok(about.methods.includes("approvals.decide"));
     assert.ok(about.methods.includes("appearance.get"));
-    assert.deepEqual(about.features, ["transcript.before", "transcript.stream", "control.attachments"]);
+    assert.deepEqual(about.features, ["transcript.before", "transcript.stream", "control.attachments", "agents.newSession"]);
     assert.deepEqual(await phone.request("appearance.get"), { jellyfishStyle: "neon", at: 1 });
     const looked = new Promise((resolve) => phone.on("appearance.changed", resolve));
     appearance.emit("changed", { jellyfishStyle: "chunky", at: 2 });

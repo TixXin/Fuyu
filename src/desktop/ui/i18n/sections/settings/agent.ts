@@ -322,6 +322,45 @@ export type SettingsAgentText = {
     displayHint: string;
     manualTitle: string;
   };
+  mobileNewSession: {
+    title: string;
+    hint: string;
+    enableToggle: string;
+    enableWarning: string;
+    confirmEnableTitle: string;
+    confirmEnableBody: string;
+    confirmEnableAction: string;
+    confirmDisableTitle: string;
+    confirmDisableStopRunning: (count: number) => string;
+    confirmDisableAction: string;
+    cancel: string;
+    permissionCapTitle: string;
+    permissionCapHint: string;
+    permissionCapAcceptEditsWarn: string;
+    permissionCapOptions: Record<"default" | "acceptEdits", string>;
+    devicesTitle: string;
+    devicesEmpty: string;
+    agentsTitle: string;
+    agentInstalled: string;
+    agentNotInstalled: string;
+    dirsTitle: (count: number) => string;
+    dirsTrustNote: string;
+    dirsEmpty: string;
+    addDirButton: string;
+    addDirTitle: string;
+    allowDir: string;
+    removeDir: string;
+    removeDirAria: (name: string) => string;
+    recentDirsTitle: string;
+    dirForbidden: string;
+    dirUntrusted: string;
+    logsTitle: string;
+    logsEmpty: string;
+    clearLogs: string;
+    logStarted: string;
+    logPending: string;
+    logDenied: (code: string) => string;
+  };
   replyMarker: {
     title: string;
     toggle: string;
@@ -731,6 +770,45 @@ export const zhCN: SettingsAgentText = {
     displayHint: "默认允许息屏，仅保持系统与网络运行；开启后同时阻止自动息屏。",
     manualTitle: "手动限时防休眠",
   },
+  mobileNewSession: {
+    title: "手机新建会话",
+    hint: "默认关闭。只有在这里亲手开启并勾选手机、文件夹和代理后，手机才能在这台电脑后台发起新的 AI 会话；手机无法输入任意路径，也不能选跳过审批的模式。",
+    enableToggle: "允许手机在这台电脑上新建 AI 会话",
+    enableWarning: "仅对下面勾选的手机和文件夹生效，每次新建都会写进记录并在岛上提醒；取消勾选或解除配对会立刻停止该手机正在运行的新建会话。",
+    confirmEnableTitle: "确认允许手机新建 AI 会话？",
+    confirmEnableBody: "手机将能在你下面勾选的文件夹里启动所选代理并替你发第一句话。代理可以读写这些文件夹并执行命令（按权限档要求你批准；注意：你在电脑 ~/.claude/settings.json 或该目录 .claude/settings*.json 中已允许过的命令规则与已配置钩子照样生效，命中允许规则的命令不会再问）；如果在手机上同时批准操作，等同于在这些文件夹里执行命令。手机丢失请立刻在这里关闭或解除配对。",
+    confirmEnableAction: "确认开启",
+    confirmDisableTitle: "关闭手机新建会话？",
+    confirmDisableStopRunning: (count) => `同时停止手机新建且仍在运行的会话（${count} 个）`,
+    confirmDisableAction: "关闭",
+    cancel: "取消",
+    permissionCapTitle: "权限最多到哪一档",
+    permissionCapHint: "默认只允许「每步都问」和只读计划模式；调高到「允许自动改文件」后，手机新建的会话在项目文件夹内修改、删除或移动文件时不再逐次询问。注意：已在该目录或全局 Claude 设置里允许过的命令规则与钩子仍会直接生效，不会再问。",
+    permissionCapAcceptEditsWarn: "注意：允许自动改文件会放行项目文件夹内的修改、删除和移动。",
+    permissionCapOptions: { default: "每步都问", acceptEdits: "允许自动改文件" },
+    devicesTitle: "哪些手机可以",
+    devicesEmpty: "还没有已配对的手机。请先在「插件 → 手机远控」配对手机，新配对的手机默认不会自动获得这项权限。",
+    agentsTitle: "可以起哪些代理",
+    agentInstalled: "已检测到",
+    agentNotInstalled: "未检测到命令行",
+    dirsTitle: (count) => `可以在哪些文件夹里起（${count}/20）`,
+    dirsTrustNote: "只勾选你信任的项目文件夹。家目录、根目录、系统目录、浮屿数据目录和代理配置目录不允许勾选，且文件夹须先在电脑终端里用 Claude Code 打开并点过信任。",
+    dirsEmpty: "还没勾选任何文件夹。",
+    addDirButton: "添加文件夹…",
+    addDirTitle: "选择允许手机新建会话的文件夹",
+    allowDir: "允许",
+    removeDir: "移除",
+    removeDirAria: (name) => `移除文件夹 ${name}`,
+    recentDirsTitle: "最近会话目录候选",
+    dirForbidden: "受保护目录，不允许勾选",
+    dirUntrusted: "需先在电脑终端用 Claude Code 打开并信任",
+    logsTitle: "最近从手机新建的会话",
+    logsEmpty: "还没有记录。",
+    clearLogs: "清空记录",
+    logStarted: "已启动",
+    logPending: "启动中",
+    logDenied: (code) => `已拒绝（${code}）`,
+  },
   replyMarker: {
     title: "回复状态标记",
     toggle: "让 AI 代理在回复末尾标出在等什么（推荐打开）",
@@ -1139,6 +1217,45 @@ export const en: SettingsAgentText = {
     displayToggle: "Also keep display awake",
     displayHint: "By default the display may still turn off while the system stays awake; turn this on to prevent display sleep too.",
     manualTitle: "Manual timed lock",
+  },
+  mobileNewSession: {
+    title: "Start sessions from phone",
+    hint: "Off by default. A phone can start a new AI session in the background only after you turn this on here and pick the phones, folders and agents explicitly. Phones cannot type arbitrary paths or choose permission-bypass modes.",
+    enableToggle: "Allow phones to start new AI sessions on this computer",
+    enableWarning: "Applies only to the phones and folders checked below; every launch is logged and shown on the island. Unchecking or unpairing a phone stops running sessions started by it right away.",
+    confirmEnableTitle: "Allow phones to start new AI sessions?",
+    confirmEnableBody: "Checked phones will be able to launch the chosen agent in the folders below and send the first message for you. The agent can read and edit files or run commands in those folders (subject to the permission limit; note that commands already allowed in ~/.claude/settings.json or the folder's .claude/settings*.json and configured hooks still take effect without prompting again). If a phone is lost, turn this off or unpair it right away.",
+    confirmEnableAction: "Turn on",
+    confirmDisableTitle: "Turn off starting sessions from phones?",
+    confirmDisableStopRunning: (count) => `Also stop phone-started sessions still running (${count})`,
+    confirmDisableAction: "Turn off",
+    cancel: "Cancel",
+    permissionCapTitle: "Highest permission level",
+    permissionCapHint: "Defaults to asking every step (and read-only plan mode). Raising this to Auto-accept edits lets phone-started sessions edit, delete and move files inside the project folder without asking. Note: commands already allowed in global or folder Claude settings and configured hooks still run without prompting again.",
+    permissionCapAcceptEditsWarn: "Caution: Auto-accept edits allows edits, deletions and moves inside the project folder without asking.",
+    permissionCapOptions: { default: "Ask every step", acceptEdits: "Auto-accept edits" },
+    devicesTitle: "Allowed phones",
+    devicesEmpty: "No paired phones yet. Pair a phone in Plugins → Phone remote first; newly paired phones are never allowed automatically.",
+    agentsTitle: "Allowed agents",
+    agentInstalled: "Installed",
+    agentNotInstalled: "CLI not found",
+    dirsTitle: (count) => `Allowed folders (${count}/20)`,
+    dirsTrustNote: "Only allow project folders you trust. Home, root, system, Fuyu data and agent config folders are blocked, and folders must first be opened and trusted in Claude Code on this computer.",
+    dirsEmpty: "No folders allowed yet.",
+    addDirButton: "Add folder…",
+    addDirTitle: "Choose a folder phones may start sessions in",
+    allowDir: "Allow",
+    removeDir: "Remove",
+    removeDirAria: (name) => `Remove folder ${name}`,
+    recentDirsTitle: "Recent session folders",
+    dirForbidden: "Protected location, cannot be allowed",
+    dirUntrusted: "Open and trust in Claude Code on this computer first",
+    logsTitle: "Recent sessions started from phones",
+    logsEmpty: "No records yet.",
+    clearLogs: "Clear log",
+    logStarted: "Started",
+    logPending: "Starting",
+    logDenied: (code) => `Blocked (${code})`,
   },
   replyMarker: {
     title: "Reply status marker",

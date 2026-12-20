@@ -1,22 +1,49 @@
+import { router } from "expo-router";
+import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet } from "react-native";
 import { errorKey } from "../../core/useConnection.ts";
 import { useText } from "../../i18n/useText.ts";
+import { NEW_SESSION_PENDING_TIMEOUT_MS } from "../newSession/newSessionState.ts";
 import { StateNotice } from "../StateNotice.tsx";
 import type { SessionBodyState } from "./sessionControl.ts";
 
 type Props = {
   state: Exclude<SessionBodyState, "ready">;
   problem: string | null;
+  pending?: boolean;
+  sessionKey?: string;
   onRetry: () => void;
   onReconnect: () => void;
 };
 
-export function SessionBodyNotice({ state, problem, onRetry, onReconnect }: Props) {
+export function SessionBodyNotice({ state, problem, pending, sessionKey, onRetry, onReconnect }: Props) {
   const t = useText();
+  const [pendingTimedOut, setPendingTimedOut] = useState(false);
+
+  useEffect(() => {
+    setPendingTimedOut(false);
+    if (!pending || (state !== "empty" && state !== "loading")) return undefined;
+    const timer = setTimeout(() => setPendingTimedOut(true), NEW_SESSION_PENDING_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [pending, state, sessionKey]);
+
   const specificError = problem ? errorKey(problem) : null;
   const errorBody = specificError && specificError !== "errFAILED" ? t(specificError) : t("sessionErrorBody");
 
   const notice = (() => {
+    if (pending && (state === "empty" || state === "loading")) {
+      if (pendingTimedOut) {
+        return (
+          <StateNotice
+            kind="empty"
+            title={t("newSessionPendingTimeoutTitle")}
+            body={t("newSessionPendingTimeoutBody")}
+            action={{ label: t("newSessionPendingCheckDesktop"), onPress: () => router.push("/desktop") }}
+          />
+        );
+      }
+      return <StateNotice kind="loading" title={t("newSessionPendingTitle")} body={t("newSessionPendingBody")} />;
+    }
     switch (state) {
       case "loading":
         return <StateNotice kind="loading" title={t("sessionLoadingTitle")} body={t("sessionLoadingBody")} />;

@@ -5,6 +5,7 @@ import { createAttendance } from "./attendance.ts";
 import { applyKeepAwake, retryKeepAwakeOnGrants } from "./keepAwakeBridge.ts";
 import { createHandlers, forwardEvents, TranscriptFanout, type BridgeServices } from "./handlers.ts";
 import { relayActive, relayUrlOf, type BridgeConfig } from "./model.ts";
+import { createDeviceIdentityTracker, forgetNewSessionDevice } from "./newSession.ts";
 import { pushHandlers } from "./pushHandlers.ts";
 import { createPushNotifier } from "./pushNotifier.ts";
 import type { Schedule } from "./pushQueue.ts";
@@ -147,6 +148,10 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
   });
   usageMonitorRef = usageMonitor;
 
+  const identityTracker = createDeviceIdentityTracker(options.devices, (deviceId) => {
+    void forgetNewSessionDevice(services.control, deviceId, options.warn);
+  });
+
   const gateway: DesktopGateway = new DesktopGateway({
     identity: options.identity,
     desktop: { id: options.desktopId, name: options.desktopName() },
@@ -154,13 +159,16 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     handlers: createHandlers(services, fanout, config, options.desktopName, {
       ...hub.handlers(),
       ...pushHandlers(notifier),
-      ...unpairHandlers(notifier, rotateAfterUnpair),
+      ...unpairHandlers(notifier, rotateAfterUnpair, (deviceId) => forgetNewSessionDevice(services.control, deviceId, options.warn)),
     }, options.versions, options.attachments, (answer) => usageMonitor.observe(answer)),
     welcome: () => {
       const wake = wakeTargets();
       return { endpoints: { ...endpoints(), relay: activeRelayEndpoint() }, ...(wake.length > 0 ? { wake } : {}) };
     },
-    onDevicesChanged: (list) => options.saveDevices(list),
+    onDevicesChanged: (list) => {
+      options.saveDevices(list);
+      identityTracker.update(list);
+    },
     onPairRequest: (request) => (config().lan && config().discoverable ? options.askToPair(request) : false),
     onSessionsChanged: () => {
       if (stopped) return;
@@ -265,6 +273,7 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
     async revoke(deviceId) {
       void notifier.forget(gateway.listDevices().find((device) => device.id === deviceId));
       const existed = gateway.revoke(deviceId);
+      await forgetNewSessionDevice(services.control, deviceId, options.warn);
       syncQuotaPush(notifier.wantsQuota());
       if (existed) await rotateAfterUnpair();
       return existed;

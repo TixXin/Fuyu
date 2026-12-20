@@ -710,6 +710,7 @@ fn relay_claude_stream(provider: &str, session_id: &str, child: &mut Child) {
     }
 }
 
+#[derive(Clone, Copy)]
 pub struct ControlDirs<'a> {
     pub home: &'a Path,
     pub app: &'a Path,
