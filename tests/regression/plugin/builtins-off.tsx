@@ -10,6 +10,7 @@ import { defineSlot } from "../../../src/desktop/ui/features/plugin-kernel/slots
 import { islandContributions, useIslandContributions } from "../../../src/desktop/ui/features/plugin-kernel/useIslandContributions";
 import { IslandApp } from "../../../src/desktop/ui/windows/island/IslandApp";
 import { SettingsWindow } from "../../../src/desktop/ui/windows/settings/SettingsWindow";
+import { ensureSettingsBuiltins } from "../../../src/desktop/ui/windows/settings/slots/featureSettings";
 import { saveSettingsLayout } from "../../../src/desktop/ui/windows/settings/island-first/storage";
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
 
@@ -60,10 +61,13 @@ function LeftBehind() {
 }
 
 let root: Root | null = null;
-const mount = () => act(async () => {
-  root = createRoot(document.getElementById("root")!);
-  root.render(<StrictMode><I18nProvider><IslandApp /><SettingsWindow /></I18nProvider></StrictMode>);
-});
+const mount = async () => {
+  await ensureSettingsBuiltins();
+  await act(async () => {
+    root = createRoot(document.getElementById("root")!);
+    root.render(<StrictMode><I18nProvider><IslandApp /><SettingsWindow /></I18nProvider></StrictMode>);
+  });
+};
 const unmount = () => act(async () => {
   root?.unmount();
   root = null;

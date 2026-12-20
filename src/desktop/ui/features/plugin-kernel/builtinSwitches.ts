@@ -1,14 +1,37 @@
 import { registerBackupSwitches, type BuiltinSwitchSnapshot } from "../../lib/settings-backup/storage.ts";
+import catalog from "../builtins.json" with { type: "json" };
 import { getBuiltinPlugins, onBuiltinPluginsChanged, setBuiltinPluginConfig, setBuiltinPluginEnabled, type BuiltinConfigValue, type BuiltinPlugin } from "./api.ts";
-import { loadMigratedSwitches, saveMigratedSwitches } from "./storage.ts";
+import { defaultOffSetFromCatalog, waitWithTimeout } from "./builtinSlotLoader.ts";
+import { loadCachedBuiltinSwitches, loadMigratedSwitches, saveCachedBuiltinSwitches, saveMigratedSwitches } from "./storage.ts";
 
 type Listener = (plugins: readonly BuiltinPlugin[] | null) => void;
+type ReadyListener = () => void;
+
+export const BUILTIN_SWITCHES_TIMEOUT_MS = 1_500;
 
 let current: readonly BuiltinPlugin[] | null = null;
 let listening = false;
 let loading = false;
+let settled = false;
 let version = 0;
 const listeners = new Set<Listener>();
+const readyListeners = new Set<ReadyListener>();
+let readyWaiters: Array<(plugins: readonly BuiltinPlugin[] | null) => void> = [];
+
+function hasTauriBridge(): boolean {
+  if (typeof window === "undefined") return false;
+  const internals = (window as unknown as { __TAURI_INTERNALS__?: { invoke?: unknown } }).__TAURI_INTERNALS__;
+  return typeof internals?.invoke === "function";
+}
+
+function markSettled() {
+  if (settled) return;
+  settled = true;
+  const waiters = readyWaiters;
+  readyWaiters = [];
+  for (const resolve of waiters) resolve(current);
+  for (const listener of readyListeners) listener();
+}
 
 export function normalizeBuiltinPlugins(value: unknown): BuiltinPlugin[] | null {
   if (!Array.isArray(value)) return null;
@@ -38,6 +61,8 @@ function publish(value: unknown) {
   if (!next) return;
   version += 1;
   current = next;
+  saveCachedBuiltinSwitches(next);
+  markSettled();
   for (const listener of listeners) listener(next);
 }
 
@@ -55,7 +80,32 @@ export function builtinConfigBoolean(plugins: readonly BuiltinPlugin[] | null, i
   return typeof value === "boolean" ? value : undefined;
 }
 
+const DEFAULT_OFF_BUILTIN_IDS = defaultOffSetFromCatalog(catalog.plugins);
+
+export function cachedBuiltinSwitches(): Readonly<Record<string, boolean>> | null {
+  return loadCachedBuiltinSwitches();
+}
+
+export function cachedDisabledBuiltinIds(
+  cached: Readonly<Record<string, boolean>> | null = cachedBuiltinSwitches(),
+  defaultOffIds: ReadonlySet<string> = DEFAULT_OFF_BUILTIN_IDS,
+): string[] {
+  if (!cached) return [];
+  const disabled = new Set<string>();
+  for (const [id, enabled] of Object.entries(cached)) {
+    if (enabled === false) disabled.add(id);
+  }
+  for (const id of defaultOffIds) {
+    if (cached[id] !== true) disabled.add(id);
+  }
+  return [...disabled];
+}
+
 export function startBuiltinSwitches() {
+  if (!hasTauriBridge()) {
+    markSettled();
+    return;
+  }
   if (!listening) {
     listening = true;
     void Promise.resolve()
@@ -71,8 +121,11 @@ export function startBuiltinSwitches() {
       .then(() => getBuiltinPlugins())
       .then((plugins) => {
         if (version === asked) publish(plugins);
+        markSettled();
       })
-      .catch(() => undefined)
+      .catch(() => {
+        markSettled();
+      })
       .finally(() => {
         loading = false;
       });
@@ -81,6 +134,31 @@ export function startBuiltinSwitches() {
 
 export function builtinPlugins(): readonly BuiltinPlugin[] | null {
   return current;
+}
+
+export function builtinSwitchesSettled(): boolean {
+  return settled;
+}
+
+export function subscribeBuiltinSwitchesReady(listener: ReadyListener): () => void {
+  startBuiltinSwitches();
+  readyListeners.add(listener);
+  return () => {
+    readyListeners.delete(listener);
+  };
+}
+
+export async function whenBuiltinSwitchesReady(
+  timeoutMs = BUILTIN_SWITCHES_TIMEOUT_MS,
+): Promise<readonly BuiltinPlugin[] | null> {
+  startBuiltinSwitches();
+  if (settled) return current;
+  const pending = new Promise<readonly BuiltinPlugin[] | null>((resolve) => {
+    readyWaiters.push(resolve);
+  });
+  const { value, timedOut } = await waitWithTimeout(pending, timeoutMs, null);
+  if (timedOut) markSettled();
+  return value;
 }
 
 export function subscribeBuiltinPlugins(listener: Listener): () => void {

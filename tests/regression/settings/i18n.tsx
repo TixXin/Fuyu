@@ -5,6 +5,7 @@ import "../../../src/desktop/ui/styles/tokens.css";
 import { IslandApp } from "../../../src/desktop/ui/windows/island/IslandApp";
 import { TranslationWindow } from "../../../src/desktop/ui/windows/translation/TranslationWindow";
 import { SettingsWindow } from "../../../src/desktop/ui/windows/settings/SettingsWindow";
+import { ensureSettingsBuiltins } from "../../../src/desktop/ui/windows/settings/slots/featureSettings";
 import { saveSettingsLayout } from "../../../src/desktop/ui/windows/settings/island-first/storage";
 import { I18nProvider, LOCALE_STORAGE_KEY, preloadI18n, TRANSLATIONS, useLocale } from "../../../src/desktop/ui/i18n";
 
@@ -173,7 +174,7 @@ else if (translation) {
     check(document.querySelector(".first-hint__text")?.textContent?.includes("检测到 1 个旧版插件") === true, "Island old-plugin migration notice renders without settings slice");
     await click(".first-hint__action:last-child");
     v2MigrationIslandPending = false;
-    await preloadI18n("zh-CN", "settings");
+    await Promise.all([preloadI18n("zh-CN", "settings"), ensureSettingsBuiltins()]);
     await act(async () => { toggleExtraUi({ settings: true }); });
     await click(".island__open-button");
     await waitForSelector(LANGUAGE_TRIGGER);
@@ -220,9 +221,14 @@ else if (translation) {
     await act(async () => { localStorage.setItem(LOCALE_STORAGE_KEY, "en"); window.dispatchEvent(new StorageEvent("storage", { key: LOCALE_STORAGE_KEY, newValue: "en", storageArea: localStorage })); });
     check(document.documentElement.lang === "en", "The provider accepts language changes from another window");
     await act(async () => { root?.unmount(); });
+    window.scrollTo(0, 0);
     clipboardText = "";
     const translationRoot = createRoot(document.getElementById("root")!);
     await act(async () => { translationRoot.render(<I18nProvider><TranslationWindow /></I18nProvider>); });
+    await waitFor(() => document.activeElement === document.querySelector("#translation-input"), "translation input initial focus");
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    });
     check(document.querySelector("h1")?.textContent === "Quick translation", "A fresh translation window loads the persisted language");
     await click(".translation-window__translate");
     check(document.querySelector("[role='alert']")?.textContent?.includes("Enter source text"), "Translation validation follows the interface language");

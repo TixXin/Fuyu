@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { matchesScanRule, SCAN_TESTS } from "../../../scripts/regression/scan-tests.mjs";
-import { argBatches, buildPlan, CLIPPY_ARGS, closure, decodePlan, docChecks, encodePlan, lintGroups, lintable, planIsEmpty, rustFilters, rustIntegrationTests, rustReaders, select, specifiers, tscCommand, tscProjects } from "../../../scripts/regression/test-changed.mjs";
+import { argBatches, buildPlan, CLIPPY_ARGS, closure, decodePlan, docChecks, encodePlan, lintGroups, lintable, needsDistSmoke, planIsEmpty, rustFilters, rustIntegrationTests, rustReaders, select, specifiers, tscCommand, tscProjects } from "../../../scripts/regression/test-changed.mjs";
 
 const REPO = path.resolve(import.meta.dirname, "..", "..", "..");
 
@@ -325,4 +325,34 @@ test("scan-test rules respect directory boundaries, file extensions, Windows sep
       assert.equal(existsSync(path.join(REPO, dir)), true, `missing dir in SCAN_TESTS: ${dir} (${entry.test})`);
     }
   }
+});
+
+test("dist window smoke is scheduled when plugin slots, feature plugin files, window shells, builtins catalog, or vite chunking files change", () => {
+  for (const hit of [
+    "src/desktop/ui/features/plugin-kernel/builtinSlotLoader.ts",
+    "src/desktop/ui/features/builtins.json",
+    "src/desktop/ui/features/calendar/plugin/runners.tsx",
+    "src/desktop/ui/features/todos/plugin/islandState.ts",
+    "src/desktop/ui/features/todos/plugin/sub/helper.ts",
+    "src/desktop/ui/windows/island/slots/runnerBuiltins.ts",
+    "src/desktop/ui/windows/settings/slots/featureSettings.ts",
+    "src/desktop/ui/windows/settings/SettingsWindow.tsx",
+    "src/desktop/ui/windows/desktop-widgets/DesktopWidgetsApp.tsx",
+    "src/desktop/ui/windows/desktop-widgets/DesktopWidgetsRunners.tsx",
+    "src/desktop/ui/windows/side-dock/SideDockWindow.tsx",
+    "src/desktop/ui/windows/side-dock/SideDockRunners.tsx",
+    "src/desktop/ui/windows/screenshot/ScreenshotOverlay.tsx",
+    "src/desktop/ui/main.tsx",
+    "src/desktop/ui/windowServicesLoader.ts",
+    "src/desktop/ui/vite.config.ts",
+    "scripts/vite/leaf-chunks.mjs",
+    "packages/plugin-base/src/client/slots.mjs",
+    "scripts\\regression\\dist-window-smoke.mjs",
+  ]) {
+    assert.equal(needsDistSmoke([hit]), true, hit);
+    const plan = buildPlan({ changed: [hit], linted: [], tests: [], pages: [], rust: null });
+    assert.equal(plan.distSmoke, true, hit);
+    assert.equal(planIsEmpty(plan), false, hit);
+  }
+  assert.equal(needsDistSmoke(["src/desktop/ui/features/todos/TodoPanel.tsx", "docs/README.md"]), false);
 });

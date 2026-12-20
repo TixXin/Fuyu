@@ -57,15 +57,7 @@ export function rememberAboutPage(page: string) {
   if (tab !== null && readString(ABOUT_TAB_STORAGE_KEY) !== tab) writeString(ABOUT_TAB_STORAGE_KEY, tab);
 }
 
-export function takeFocusRequest(): SettingsFocusRequest | null {
-  const stored = window.localStorage.getItem(SETTINGS_FOCUS_STORAGE_KEY);
-
-  if (stored === null) {
-    return null;
-  }
-
-  window.localStorage.removeItem(SETTINGS_FOCUS_STORAGE_KEY);
-
+function parseFocusRequest(stored: string): SettingsFocusRequest | null {
   try {
     const request = JSON.parse(stored) as {
       section?: unknown;
@@ -94,6 +86,18 @@ export function takeFocusRequest(): SettingsFocusRequest | null {
   } catch {
     return null;
   }
+}
+
+export function peekFocusRequest(): SettingsFocusRequest | null {
+  const stored = window.localStorage.getItem(SETTINGS_FOCUS_STORAGE_KEY);
+  return stored === null ? null : parseFocusRequest(stored);
+}
+
+export function takeFocusRequest(): SettingsFocusRequest | null {
+  const stored = window.localStorage.getItem(SETTINGS_FOCUS_STORAGE_KEY);
+  if (stored === null) return null;
+  window.localStorage.removeItem(SETTINGS_FOCUS_STORAGE_KEY);
+  return parseFocusRequest(stored);
 }
 
 const MAX_FOCUS_BUNDLES = 6;

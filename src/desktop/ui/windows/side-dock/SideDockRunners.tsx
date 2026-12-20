@@ -1,29 +1,25 @@
-import { memo, useMemo, type Dispatch, type SetStateAction } from "react";
+import { memo, useEffect, useMemo, type Dispatch, type SetStateAction } from "react";
 import type { IslandHost } from "../../features/plugin-kernel/islandHost";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
 import { defineSlot } from "../../features/plugin-kernel/slots";
 import { useWindowPowerMode } from "../../lib/refresh-scheduler/usePowerMode";
+import { fuyuPanel } from "../../lib/settings/customPanels";
 import type { IslandSettings } from "../../lib/settings/types";
+import { useCustomPanels } from "../../lib/settings/useCustomPanels";
 import { openSettingsWindow } from "../settings/api";
 import type { IslandFeatures } from "../island/features";
 import type { IslandRunnerProps } from "../island/IslandRunners";
+import { ensureFeatureRunners, registerBuiltinRunners } from "../island/slots/runnerBuiltins";
+import { ensureWidgetsForIds } from "../island/slots/widgetBuiltins";
+import {
+  desktopRunnerIdsFor,
+  desktopRunnerRootsFor,
+  sideDockRunnerIdsFor,
+  sideDockRunnerRootsFor,
+} from "../island/slots/runnerManifest";
 import type { IslandPage } from "../island/types";
-import "../island/slots/builtins";
 
 const runnerSlot = defineSlot<IslandRunnerProps>("island.runner/v1");
-
-const PAGE_TO_RUNNERS: Readonly<Record<string, readonly string[]>> = {
-  todo: ["todos.runner"],
-  clipboard: ["clipboard.runner"],
-  shelf: ["file-shelf.runner"],
-  agents: ["agent-status.runner"],
-  music: ["media.runner"],
-  calendar: ["calendar.runner"],
-  timer: ["timer.island"],
-  qq: ["messages.runner"],
-  screenshots: ["screenshot.runner"],
-  translation: ["translation.peek"],
-};
 
 const noopUnlisten = async () => () => undefined;
 const noopAsync = async () => undefined;
@@ -71,19 +67,35 @@ export const SideDockRunners = memo(function SideDockRunners({
   onReveal,
 }: SideDockRunnersProps) {
   useWindowPowerMode(settings.powerMode, expanded);
+  const { panels } = useCustomPanels();
+  const hasCustomPanel = useMemo(() => pageIds.some((id) => id.startsWith("panel:")), [pageIds]);
+  const panelWidgetIds = useMemo(
+    () => (hasCustomPanel ? fuyuPanel(panels).items.map((item) => item.widget) : []),
+    [hasCustomPanel, panels],
+  );
 
   const neededIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const pageId of pageIds) {
-      const runners = PAGE_TO_RUNNERS[pageId];
-      if (!runners) continue;
-      for (const runnerId of runners) ids.add(runnerId);
-      if (pageId === "clipboard" && features.clipboardScreenshots) {
-        ids.add("screenshot.runner");
-      }
-    }
+    const ids = sideDockRunnerIdsFor(pageIds, Boolean(features.clipboardScreenshots));
+    for (const id of desktopRunnerIdsFor(panelWidgetIds)) ids.add(id);
     return ids;
-  }, [features.clipboardScreenshots, pageIds]);
+  }, [features.clipboardScreenshots, pageIds, panelWidgetIds]);
+  const neededRoots = useMemo(() => {
+    const roots = sideDockRunnerRootsFor(pageIds, Boolean(features.clipboardScreenshots));
+    for (const root of desktopRunnerRootsFor(panelWidgetIds)) roots.add(root);
+    return roots;
+  }, [features.clipboardScreenshots, pageIds, panelWidgetIds]);
+
+  useEffect(() => {
+    if (expanded && activePage.startsWith("panel:") && panelWidgetIds.length > 0) {
+      void ensureWidgetsForIds(panelWidgetIds);
+    }
+  }, [activePage, expanded, panelWidgetIds]);
+
+  useEffect(() => {
+    if (neededRoots.size === 0) return;
+    registerBuiltinRunners(neededRoots);
+    void ensureFeatureRunners(neededRoots);
+  }, [neededRoots]);
 
   const effectiveSettings = useMemo<IslandSettings>(
     () => (settings.shelfExpandOnDrop === dragDropShelf ? settings : { ...settings, shelfExpandOnDrop: dragDropShelf }),

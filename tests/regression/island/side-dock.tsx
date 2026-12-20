@@ -62,9 +62,19 @@ function sizeFrame(frame: Frame, state: SideDockVisualState) {
   frame.element.style.height = `${size.height}px`;
 }
 
+let mockAgentActive = false;
+
 mockIPC((command, payload) => {
   if (command === "get_plugin_host_connection") return { enabled: false, port: null, token: null, generation: 0 };
   if (command === "list_plugin_views") return { views: [], status: [] };
+  if (command === "get_builtin_plugins") return [{ id: "agents", kind: "builtin", enabled: true, background: [], config: {} }];
+  if (command === "get_agent_status") {
+    const phase = mockAgentActive ? "running" : "idle";
+    return { codex: { phase: "idle", updatedAt: 0 }, claudeCode: { phase, updatedAt: mockAgentActive ? 1 : 0 }, updatedAt: mockAgentActive ? 1 : 0, statusPath: "" };
+  }
+  if (command === "list_agent_sessions") {
+    return mockAgentActive ? [{ id: "s1", provider: "claudeCode", phase: "waiting", title: "等待确认", cwd: "/repo", updatedAt: Date.now() }] : [];
+  }
   if (command === "set_side_dock_geometry") {
     geometry.push(payload as Geometry);
   }
@@ -270,6 +280,46 @@ async function checkNarrowClipboardHeader() {
   }
 }
 
+async function checkCollapsedHandleAgentDot() {
+  const prevPages = localStorage.getItem(ISLAND_PAGES_KEY);
+  const prevDocks = localStorage.getItem(SIDE_DOCKS_KEY);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  mockAgentActive = true;
+  localStorage.setItem(SIDE_DOCKS_KEY, JSON.stringify({
+    version: 1,
+    ...SIDE_DOCKS,
+    handleDot: true,
+    right: { ...SIDE_DOCKS.right, enabled: true, pinned: false, lastPage: "agents" },
+  }));
+  localStorage.setItem(ISLAND_PAGES_KEY, JSON.stringify({
+    version: 1,
+    order: ["agents"],
+    hidden: [],
+    placement: { agents: "right" },
+  }));
+  history.replaceState(null, "", `${location.pathname}?${automated ? "test=1&" : ""}edge=right`);
+  try {
+    await act(async () => {
+      root.render(<I18nProvider><SideDockWindow /></I18nProvider>);
+    });
+    await until(() => host.querySelector<HTMLElement>(".side-dock-root")?.dataset.state === "handle");
+    await until(() => host.querySelector<HTMLElement>(".side-dock-handle__dot")?.dataset.status === "running");
+    check(
+      host.querySelector<HTMLElement>(".side-dock-root")?.dataset.state === "handle"
+        && host.querySelector<HTMLElement>(".side-dock-handle__dot")?.dataset.status === "running",
+      "收起把手态照常挂载 agent-status.runner 并随 Agent 等待/运行状态变色",
+    );
+  } finally {
+    mockAgentActive = false;
+    await act(async () => root.unmount());
+    host.remove();
+    if (prevPages !== null) localStorage.setItem(ISLAND_PAGES_KEY, prevPages);
+    if (prevDocks !== null) localStorage.setItem(SIDE_DOCKS_KEY, prevDocks);
+  }
+}
+
 async function run() {
   for (const frame of frames) await mount(frame);
   const results = document.getElementById("results")!;
@@ -285,6 +335,7 @@ async function run() {
     }
     await checkPluginStops();
     await checkNarrowClipboardHeader();
+    await checkCollapsedHandleAgentDot();
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
     results.dataset.result = "passed";
   } catch (error) {

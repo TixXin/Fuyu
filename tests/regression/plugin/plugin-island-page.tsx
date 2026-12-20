@@ -57,27 +57,17 @@ const noop = () => {};
 let goTo: (page: IslandPage) => void = noop;
 let setHeaderIcons: (icons: { layout: IslandPagesLayout | null; legacy: boolean }) => void = noop;
 const opened: IslandPage[] = [];
-const openFromBar = (page: IslandPage) => {
-  opened.push(page);
-  goTo(page);
-};
+const openFromBar = (page: IslandPage) => { opened.push(page); goTo(page); };
 const warnings: string[] = [];
 const warn = console.warn;
-console.warn = (...args: unknown[]) => {
-  warnings.push(args.map(String).join(" "));
-  warn(...args);
-};
+console.warn = (...args: unknown[]) => { warnings.push(args.map(String).join(" ")); warn(...args); };
 
-function CustomPanelPages() {
-  useCustomPanelPages();
-  return null;
-}
+function CustomPanelPages() { useCustomPanelPages(); return null; }
 
 function Expanded() {
   const [page, setPage] = useState<IslandPage>("todo");
   const [icons, setIcons] = useState<{ layout: IslandPagesLayout | null; legacy: boolean }>({ layout: null, legacy: false });
-  goTo = setPage;
-  setHeaderIcons = setIcons;
+  goTo = setPage; setHeaderIcons = setIcons;
   const features = icons.layout ? withPageLayout(FEATURES, icons.layout) : FEATURES;
   return <div className="stage stage--expanded">
     <CustomPanelPages />
@@ -145,9 +135,7 @@ const pointer = (type: string, target: EventTarget, x = 20, y = 20) =>
 async function checkPanelEditing() {
   const panel = () => expandedRoot.querySelector<HTMLElement>(".custom-panel");
   await act(async () => expandedRoot.querySelector<HTMLButtonElement>(".custom-panel__edit")!.click());
-  check(panel()?.classList.contains("custom-panel--editing") && panel()?.dataset.windowDrag === "false" && expandedRoot.querySelectorAll(".custom-panel__remove").length === 3
-    && expandedRoot.querySelectorAll(".custom-panel__strip").length === 3 && expandedRoot.querySelector(".custom-panel__edit")?.getAttribute("aria-pressed") === "true"
-    && expandedRoot.querySelector(".custom-panel__dock .custom-panel__picker"), "点布局按钮进入编辑模式：面板不再拖岛，每个组件有 × 和标签条，底部常驻组件栏");
+  check(panel()?.classList.contains("custom-panel--editing") && panel()?.dataset.windowDrag === "false" && expandedRoot.querySelectorAll(".custom-panel__remove").length === 3 && expandedRoot.querySelectorAll(".custom-panel__strip").length === 3 && expandedRoot.querySelector(".custom-panel__edit")?.getAttribute("aria-pressed") === "true" && expandedRoot.querySelector(".custom-panel__dock .custom-panel__picker"), "点布局按钮进入编辑模式：面板不再拖岛，每个组件有 × 和标签条，底部常驻组件栏");
   const shield = expandedRoot.querySelector<HTMLElement>(".custom-panel__cell[data-widget='next-meeting'] .custom-panel__shield")!;
   await act(async () => { pointer("pointerdown", shield); pointer("pointerup", window); });
   check(storedItems()?.items.find((item) => item.widget === "next-meeting")?.size === "l", "网格面板里点一下组件，换到它的下一档大小");
@@ -295,10 +283,7 @@ async function runChecks() {
   await act(async () => goTo("more-9"));
   await frame();
   await checkHeaderMoreMenu(headerHelpers(header));
-  await act(async () => {
-    for (const remove of extra) remove();
-    goTo("todo");
-  });
+  await act(async () => { for (const remove of extra) remove(); goTo("todo"); });
   await checkHeaderTabFit(headerHelpers(header));
 
   const bar = () => collapsedRoot.querySelector<HTMLElement>(".island__collapsed")!;

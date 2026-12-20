@@ -14,6 +14,7 @@ import { ISLAND_HOME } from "./island-first/groups";
 import { LayoutSwitch } from "./island-first/LayoutSwitch";
 import { loadSettingsLayout } from "./island-first/storage";
 import "./slots/categories";
+import { ensureSettingsBuiltins } from "./slots/featureSettings";
 import "./slots/layouts";
 import "./slots/runners";
 import { BuiltinSettingsLayoutContext } from "./slots/builtinLayoutContext";
@@ -92,6 +93,7 @@ export function SettingsWindow() {
   const whatsNew = useSettingsWhatsNew(page, features.hiddenPages, unsupported, isMacOS);
   const resetWhatsNewSession = whatsNew.resetSession;
   const changed = useChangedSettings({ settings, recent: recentSettings, page, hidden: features.hiddenPages, available });
+  useEffect(() => { void ensureSettingsBuiltins(); }, []);
   useEffect(() => {
     rememberAboutPage(category);
   }, [category]);

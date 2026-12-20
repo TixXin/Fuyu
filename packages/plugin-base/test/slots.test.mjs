@@ -150,6 +150,30 @@ test("the same owner adding the same id again swaps its own item, and the old re
   assert.deepEqual(item.replaces, [BUILTIN]);
 });
 
+test("same owner replacing its own item preserves its original slot position regardless of arrival order", () => {
+  const slots = createSlots({ "island.runner/v1": {} });
+  const Stub = () => null;
+  const RealA = () => "a";
+  const RealB = () => "b";
+  const RealC = () => "c";
+  slots.add("island.runner/v1", { id: "a", component: Stub }, "a", { external: false });
+  slots.add("island.runner/v1", { id: "b", component: Stub }, "b", { external: false });
+  slots.add("island.runner/v1", { id: "c", component: Stub }, "c", { external: false });
+  const initialSeqs = new Map(slots.items("island.runner/v1").map((entry) => [entry.id, entry.seq]));
+
+  slots.add("island.runner/v1", { id: "c", component: RealC }, "c", { external: false });
+  slots.add("island.runner/v1", { id: "a", component: RealA }, "a", { external: false });
+  slots.add("island.runner/v1", { id: "b", component: RealB }, "b", { external: false });
+
+  const items = slots.items("island.runner/v1");
+  assert.deepEqual(ids(items), ["a", "b", "c"]);
+  assert.deepEqual(items.map((entry) => entry.component), [RealA, RealB, RealC]);
+  for (const entry of items) {
+    assert.ok(entry.seq > initialSeqs.get(entry.id));
+    assert.equal("rankSeq" in entry, false);
+  }
+});
+
 test("a grouped slot lists each group on its own, counts shares per group, and needs the group field", () => {
   const slots = createSlots({ "settings.section/v1": { groupBy: "category", perPlugin: 1 } });
   slots.add("settings.section/v1", { id: "language", category: "general", component: View });

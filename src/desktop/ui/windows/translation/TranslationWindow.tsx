@@ -47,6 +47,7 @@ export function TranslationWindow() {
   const [secretCheck, setSecretCheck] = useState(0);
   const [didCopy, setDidCopy] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const focusFrameRef = useRef<number | null>(null);
   const requestId = useRef(0);
   const clipboardRequestId = useRef(0);
   const pasteOnOpenRef = useRef(settings.pasteClipboardOnOpen);
@@ -120,7 +121,11 @@ export function TranslationWindow() {
       skipAutoSource.current = null;
       void readClipboard(pasteOnOpenRef.current, false);
     }
-    window.requestAnimationFrame(() => inputRef.current?.focus());
+    if (focusFrameRef.current !== null) window.cancelAnimationFrame(focusFrameRef.current);
+    focusFrameRef.current = window.requestAnimationFrame(() => {
+      focusFrameRef.current = null;
+      inputRef.current?.focus({ preventScroll: true });
+    });
   }, [readClipboard]);
 
   useEffect(() => {
@@ -138,7 +143,14 @@ export function TranslationWindow() {
         if (!didCancel && visible) handleOpened();
       })
       .catch((error: unknown) => console.error("Failed to check translation window visibility", error));
-    return () => { didCancel = true; unlisten?.(); };
+    return () => {
+      didCancel = true;
+      unlisten?.();
+      if (focusFrameRef.current !== null) {
+        window.cancelAnimationFrame(focusFrameRef.current);
+        focusFrameRef.current = null;
+      }
+    };
   }, [handleOpened]);
 
   useEffect(() => {

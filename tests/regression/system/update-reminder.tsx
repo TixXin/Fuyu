@@ -7,6 +7,7 @@ import "../../../src/desktop/ui/windows/island/IslandApp";
 import { IslandShell } from "../../../src/desktop/ui/windows/island/IslandShell";
 import type { IslandMode } from "../../../src/desktop/ui/windows/island/types";
 import { SettingsWindow } from "../../../src/desktop/ui/windows/settings/SettingsWindow";
+import { ensureSettingsBuiltins } from "../../../src/desktop/ui/windows/settings/slots/featureSettings";
 import { saveSettingsLayout } from "../../../src/desktop/ui/windows/settings/island-first/storage";
 import { unfoldSettingsSidebar } from "../settings/unfoldSidebar";
 import { until } from "../shared/pollUntil";
@@ -62,6 +63,7 @@ const results = document.getElementById("results")!;
 
 async function mount() {
   requestSettingsFocus("updates");
+  await ensureSettingsBuiltins();
   await update(() => {
     createRoot(document.getElementById("collapsed")!).render(<StrictMode><Island mode="collapsed" /></StrictMode>);
     createRoot(document.getElementById("expanded")!).render(<StrictMode><Island mode="expanded" /></StrictMode>);

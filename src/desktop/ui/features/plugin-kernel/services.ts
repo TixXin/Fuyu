@@ -1,6 +1,6 @@
 import { createWindowServices } from "@fuyu/plugin-base/client/window-services";
 import type { ServiceProxy } from "@fuyu/plugin-base/client";
-import { disabledBuiltinIds, subscribeBuiltinPlugins } from "./builtinSwitches.ts";
+import { builtinPlugins, cachedDisabledBuiltinIds, disabledBuiltinIds, subscribeBuiltinPlugins } from "./builtinSwitches.ts";
 
 const raw = createWindowServices();
 let syncing = false;
@@ -9,6 +9,10 @@ let layers: ServiceProxy[] = [];
 function ensureSync() {
   if (syncing || typeof window === "undefined") return;
   syncing = true;
+  if (builtinPlugins() === null) {
+    const cachedDisabled = cachedDisabledBuiltinIds();
+    if (cachedDisabled.length > 0) raw.setDisabledOwners(cachedDisabled);
+  }
   subscribeBuiltinPlugins((plugins) => raw.setDisabledOwners(disabledBuiltinIds(plugins)));
 }
 

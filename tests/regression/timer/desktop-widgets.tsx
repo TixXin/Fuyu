@@ -7,11 +7,7 @@ import "../../../src/desktop/ui/styles/base.css";
 import { isPanelOpen } from "../../../src/desktop/ui/components/island-widget/panelAwake";
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
 import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settings";
-import {
-  DESKTOP_WIDGETS_STORAGE_KEY,
-  type DesktopWidgetRect,
-  type DesktopWidgetsSettings,
-} from "../../../src/desktop/ui/features/desktop-widgets/types";
+import { DESKTOP_WIDGETS_STORAGE_KEY, type DesktopWidgetRect, type DesktopWidgetsSettings } from "../../../src/desktop/ui/features/desktop-widgets/types";
 import { DESKTOP_GRID_STEP } from "../../../src/desktop/ui/features/desktop-widgets/layout";
 import { DESKTOP_WIDGETS_VISIBILITY_EVENT } from "../../../src/desktop/ui/features/desktop-widgets/api";
 import { TodosGate } from "../../../src/desktop/ui/features/todos/TodosGate";
@@ -144,15 +140,18 @@ mockIPC((command, payload) => {
 }, { shouldMockEvents: true });
 mockWindows("desktop-widgets", "main");
 
-const { DesktopWidgetsApp } = await import("../../../src/desktop/ui/windows/desktop-widgets/DesktopWidgetsApp");
-await import("../../../src/desktop/ui/features/desktop-widgets/plugin/settings");
-const { settingsSections } = await import("../../../src/desktop/ui/features/plugin-kernel/settingsSlots");
-const { SlotView } = await import("../../../src/desktop/ui/features/plugin-kernel/SlotView");
-
+const [{ DesktopWidgetsApp }, { ensureDesktopBuiltins }] = await Promise.all([
+  import("../../../src/desktop/ui/windows/desktop-widgets/DesktopWidgetsApp"),
+  import("../../../src/desktop/ui/windows/island/slots/desktopBuiltins"),
+]);
+await Promise.all([ensureDesktopBuiltins(INITIAL_DESKTOP_SETTINGS.widgets.map((item) => item.id)), import("../../../src/desktop/ui/features/desktop-widgets/plugin/settings")]);
+const [{ settingsSections }, { SlotView }] = await Promise.all([
+  import("../../../src/desktop/ui/features/plugin-kernel/settingsSlots"),
+  import("../../../src/desktop/ui/features/plugin-kernel/SlotView"),
+]);
 const stage = document.getElementById("stage")!;
 const narrow = document.getElementById("narrow")!;
 const results = document.getElementById("results")!;
-
 const stageRoot = createRoot(stage);
 const narrowRoot = createRoot(narrow);
 
@@ -253,6 +252,7 @@ async function run() {
       "再次点击移屏按钮切回主屏",
     );
 
+    await until(() => Boolean(card("todos")?.querySelector(".todo-widget__add")));
     const addTodoBtn = card("todos")!.querySelector<HTMLButtonElement>(".todo-widget__add");
     check(Boolean(addTodoBtn), "待办卡片渲染真实内置组件及添加按钮");
     await act(async () => { addTodoBtn!.click(); });

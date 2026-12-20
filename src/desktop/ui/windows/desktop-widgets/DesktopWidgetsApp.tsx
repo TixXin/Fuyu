@@ -1,7 +1,4 @@
-import {
-  useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
-  type CSSProperties, type MouseEvent as ReactMouseEvent,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import { setPanelAwake } from "../../components/island-widget/panelAwake";
 import {
   closeWidgetPluginWindows, listDesktopWidgetMonitors, listenDesktopWidgetsMonitors,
@@ -11,9 +8,9 @@ import type { CanvasFrame } from "./canvasFrame";
 import { resolveCrossMonitorDrop, type DesktopCursorTarget } from "./dragCoords";
 import {
   addDesktopWidgetInstance, clampDesktopWidgetPosition, cycleDesktopWidgetSize, desktopWidgetDimensions,
-  nextMonitorKey, removeDesktopWidgetInstance, resolveWidgetMonitorKey, setDesktopWidgetMonitor,
-  updateDesktopWidgetAppearance, updateDesktopWidgetConfig, widgetIdOf, widgetsForMonitor,
+  removeDesktopWidgetInstance, updateDesktopWidgetAppearance, updateDesktopWidgetConfig, widgetIdOf,
 } from "../../features/desktop-widgets/layout";
+import { nextMonitorKey, resolveWidgetMonitorKey, setDesktopWidgetMonitor, widgetsForMonitor } from "../../features/desktop-widgets/monitors";
 import { useDesktopWidgetsSettings } from "../../features/desktop-widgets/storage";
 import type { DesktopMonitorInfo, DesktopWidgetRect, DesktopWidgetSize } from "../../features/desktop-widgets/types";
 import type { DesktopWidgetSlotProps } from "../../features/plugin-kernel/slots";
@@ -28,7 +25,7 @@ import { useReducedMotion } from "../../lib/theme/useReducedMotion";
 import { useResolvedTheme } from "../../lib/theme/useResolvedTheme";
 import { isLightIsland } from "../../utils/color";
 import { useIslandWidgets } from "../island/custom-panels/useIslandWidgets";
-import "../island/slots/builtins";
+import { ensureDesktopBuiltins } from "../island/slots/desktopBuiltins";
 import { DesktopArrangeOverlay } from "./DesktopArrangeOverlay";
 import { DesktopWidgetCard } from "./DesktopWidgetCard";
 import { DesktopWidgetRemovedToast } from "./DesktopWidgetRemovedToast";
@@ -264,6 +261,9 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
   }, []);
 
   const runnerWidgetIds = useMemo(() => visibleWidgets.map((item) => widgetIdOf(item)), [visibleWidgets]);
+  useEffect(() => {
+    if (runnerWidgetIds.length > 0) void ensureDesktopBuiltins(runnerWidgetIds);
+  }, [runnerWidgetIds]);
 
   const rootStyle = useMemo(
     () =>
