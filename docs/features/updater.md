@@ -167,7 +167,7 @@ Mac 上的 `~/.tauri/fuyu/release.json` 不写 `passwordFile`，改写 `keychain
    pnpm release:version 0.3.4          # 测试版写 0.3.4-beta.1
    ```
 
-   它一次改好四处版本号（`package.json`、`src/desktop/tauri/tauri.conf.json`、`src/desktop/tauri/Cargo.toml`，以及 `src/desktop/tauri/Cargo.lock` 里岛屿自己那一项），先确认新版本号比已发布的都新，并把 `searchIndex.json` / `whatsNewIndex.json` 中的 `since: "next"` 盖成当前版本号、清理索引中过期的旧 `since`（不改 `.tsx` 等源码文件，避免与 `pnpm release:open` 禁止版本号提交改代码文件的规则冲突；源码中残留的 `since` 另在普通提交里用 `pnpm settings:prune-since` 清理）。`docs/releases/v<版本号>.md` 还不存在时，它会写一份草稿：测试版或正式版固定的开头和下载说明，再加上一条注释，列出上一个版本以来面向用户的 feat / fix / perf 提交。测试版从上一个任意版本算起，正式版从上一个正式版算起，所以正式版的说明会包含它之前的几个测试版。不要再手动改版本号。这样的提交 land 时只跑 `pnpm check`：Rust 那几个文件除了岛屿版本号没有别的变化时，`land-check.mjs` 不跑 `cargo test`。
+   它一次改好四处版本号（`package.json`、`src/desktop/tauri/tauri.conf.json`、`src/desktop/tauri/Cargo.toml`，以及 `src/desktop/tauri/Cargo.lock` 里岛屿自己那一项），先确认新版本号比已发布的都新，并把 `searchIndex.json` / `whatsNewIndex.json` 中的 `since: "next"` 盖成当前版本号、清理索引中过期的旧 `since`（不改 `.tsx` 等源码文件，避免与 `pnpm release:open` 禁止版本号提交改代码文件的规则冲突；若源码里还有显式 `since="next"` 会直接报错退出不改文件，由发版人在发版目录先跑 `pnpm settings:prune-since <版本号>` 并单独提交 `chore(settings): stamp since="<版本号>"` 后再重跑 `release:version`；源码里只剩过期旧版本 `since` 时不拦发版，可在普通提交里带版本号清理）。`docs/releases/v<版本号>.md` 还不存在时，它会写一份草稿：测试版或正式版固定的开头和下载说明，再加上一条注释，列出上一个版本以来面向用户的 feat / fix / perf 提交。测试版从上一个任意版本算起，正式版从上一个正式版算起，所以正式版的说明会包含它之前的几个测试版。不要再手动改版本号。这样的提交 land 时只跑 `pnpm check`：Rust 那几个文件除了岛屿版本号没有别的变化时，`land-check.mjs` 不跑 `cargo test`。
 2. 把草稿改写成面向用户的中英文说明（写法见 [docs/releases/README.md](/docs/releases/README.md)），删掉开头的 `<!-- release-notes-draft -->` 标记和提交列表。标记还在时 `pnpm release` 会拒绝发布。发布说明会成为 `latest.json` 里的 `notes`，同时作为 Release 正文。
 3. Windows 发布机器配置一次上述本机凭据即可；其他机器或 CI 设置发布环境变量：
 
@@ -201,7 +201,7 @@ Mac 上的 `~/.tauri/fuyu/release.json` 不写 `passwordFile`，改写 `keychain
    - 把刚发布的 `fuyu.exe` 复制到主工作区的 `src/desktop/tauri/target/release`（和 `pnpm build:exe` 一样：正在运行的旧 exe 先改名挪开，等它的构建锁）；不改桌面快捷方式，设了 `FUYU_SYNC_SHORTCUT=1` 才改。本机跑的就是用户拿到的那一份，不用再花几分钟重编；复制失败只打印提示，不影响发布；
    - 刷新 beta 通道的清单；
    - 用 `gh` 读回两个通道的 `latest.json`（直接用 curl 访问下载地址，GitHub 有时返回 504），确认正式版两个通道都是新版本，测试版只有 beta 通道是新版本、稳定通道不是。GitHub 切换 Latest 可能要几秒，读不对时隔 5 秒重试，最多 4 次，还不对就报错并指向下面的「撤回有问题的版本」；
-   - 找出这次发布的提交范围里完成的任务（任务文件的 `issue` 字段和「提交」列表），在对应的 GitHub issue 下留言「已随 vX.Y.Z 发布」，附 Release 地址和任务文档。每个 issue 每个版本只留一次（留言里有标记），所以重跑不会重复。这一步只留言，不自动关闭 issue，避免误关需要保留（如等真机验证）的 issue。不想留言时加 `--no-issue-comments`。
+   - 找出这次发布的提交范围里完成的任务（任务文件的 `issue` 字段和「提交」列表），在对应的 GitHub issue 下留言「已随 vX.Y.Z 发布」，附 Release 地址和任务文档。每个 issue 每个版本只留一次（留言里有标记），所以重跑不会重复。留言之后，如果这个 issue 关联的任务都已完成（或不做）、均未标 `keep-open` 而 issue 还开着，就把它关掉（作为合入漏关的兜底；标了 `keep-open` 的跳过不关）。不想留言或关闭时加 `--no-issue-comments`。
    - 生成这一版的分享图（`pnpm release:share <版本号>`，见 [docs/releases/README.md](../releases/README.md)「分享图」）：中英文各一张，写到主工作区的 `src/desktop/tauri/target/release-share/v<版本号>/`，中文那张复制进剪贴板并打开文件夹。画图失败只打印提示，不影响发布；不想要时加 `--no-share-image`。
 
    只出包不上传用 `pnpm release --no-upload`；安装包走镜像分发用 `pnpm release --base-url "https://..."`。

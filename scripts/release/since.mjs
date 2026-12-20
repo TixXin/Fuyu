@@ -4,7 +4,6 @@ import { pathToFileURL } from "node:url";
 import { compareVersions } from "./channel.mjs";
 
 const JSX_NEXT_SINCE = /\bsince=(?:"next"|\{"next"\})/g;
-const JSON_NEXT_SINCE = /("since"\s*:\s*)"next"/g;
 const JSX_ANY_SINCE = /\bsince=(?:"([^"]+)"|\{"([^"]+)"\})/g;
 const SEMVER = /^(\d+\.\d+\.\d+)(?:-beta\.\d+)?$/;
 
@@ -28,15 +27,6 @@ export function pruneSinceText(text, expiredSet) {
     if (!expiredSet.has(version)) return match;
     count += 1;
     return "";
-  });
-  return { text: next, count };
-}
-
-export function stampSinceJson(text, version) {
-  let count = 0;
-  const next = text.replace(JSON_NEXT_SINCE, (_, prefix) => {
-    count += 1;
-    return `${prefix}"${version}"`;
   });
   return { text: next, count };
 }
@@ -92,6 +82,16 @@ function collectSourceInfo(rootDir) {
     entries.push({ file, rel, original, hasNext, foundVersions });
   }
   return { entries, versions };
+}
+
+export function findSourceNextSince(rootDir) {
+  return collectSourceInfo(rootDir).entries.filter((entry) => entry.hasNext).map((entry) => entry.rel);
+}
+
+export function sourceNextSinceProblem(rootDir, version) {
+  const files = findSourceNextSince(rootDir);
+  if (files.length === 0) return null;
+  return `Source files still contain explicit since="next" (${files.join(", ")}). Run \`pnpm settings:prune-since ${version}\` first, commit them as \`chore(settings): stamp since="${version}"\`, then run \`pnpm release:version ${version}\` again.`;
 }
 
 export function stampNextSince(rootDir, version, keepBases = 3) {
@@ -199,31 +199,27 @@ export function pruneSourceSince(rootDir, version, keepBases = 3) {
   return { files, stampedCount, prunedCount, expired };
 }
 
-function readPackageVersion(rootDir) {
-  const pkgPath = path.join(rootDir, "package.json");
-  if (!existsSync(pkgPath)) return "";
-  try {
-    const parsed = JSON.parse(readFileSync(pkgPath, "utf8"));
-    return typeof parsed.version === "string" ? parsed.version : "";
-  } catch {
-    return "";
-  }
+export function parsePruneSinceVersion(argv) {
+  const raw = argv[0];
+  if (!raw) return { error: "Missing version. Usage: pnpm settings:prune-since <version>" };
+  const version = raw.replace(/^v/, "");
+  if (!SEMVER.test(version)) return { error: `Invalid version "${raw}". Usage: pnpm settings:prune-since <version>` };
+  return { version };
 }
 
 function runCli(argv) {
   if (argv.includes("--help") || argv.includes("-h")) {
-    console.log("Usage: pnpm settings:prune-since [<version>]");
-    console.log("  Stamps since=\"next\" and removes expired since props from src/desktop/ui source files.");
-    console.log("  Defaults to the current version in package.json.");
+    console.log("Usage: pnpm settings:prune-since <version>");
+    console.log('  Stamps since="next" and removes expired since props from src/desktop/ui source files.');
     return;
   }
-  const rootDir = process.cwd();
-  const version = (argv[0] ?? readPackageVersion(rootDir)).replace(/^v/, "");
-  if (!SEMVER.test(version)) {
-    console.error(`✗ Invalid version "${version || "(empty)"}". Usage: pnpm settings:prune-since [<version>]`);
+  const parsed = parsePruneSinceVersion(argv);
+  if (parsed.error) {
+    console.error(`✗ ${parsed.error}`);
     process.exit(1);
   }
-  const result = pruneSourceSince(rootDir, version);
+  const { version } = parsed;
+  const result = pruneSourceSince(process.cwd(), version);
   if (result.files.length === 0) {
     console.log(`No source files needed since updates for ${version}.`);
     return;

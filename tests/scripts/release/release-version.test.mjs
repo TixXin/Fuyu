@@ -1,14 +1,25 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { applyAutoSince } from "../../../scripts/build/settings-search-index.mjs";
 import { channelProblems, darwinProblems, finishedIssues, parseTask, RELEASED_MARKER, releasedComment, shippedIssues } from "../../../scripts/release/after-release.mjs";
 import { commandLine, quoteArg } from "../../../scripts/release/command-line.mjs";
 import { baseTag, commitNotes, commitPlatform, downloadLinks, DRAFT_MARKER, draftNotes, userFacingCommits } from "../../../scripts/release/notes-draft.mjs";
-import { expiredSinceVersions, pruneSinceText, pruneSourceSince, stampNextSince, stampSinceJson, stampSinceText } from "../../../scripts/release/since.mjs";
+import { expiredSinceVersions, findSourceNextSince, parsePruneSinceVersion, pruneSinceText, pruneSourceSince, sourceNextSinceProblem, stampNextSince, stampSinceText } from "../../../scripts/release/since.mjs";
 import { versionCommitProblem } from "../../../scripts/release/open-pr.mjs";
 import { bumpProblem, readVersion, VERSION_FILES, writeVersion } from "../../../scripts/release/versions.mjs";
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+const BUMP_SCRIPT = path.join(REPO_ROOT, "scripts/release/bump.mjs");
+const SINCE_SCRIPT = path.join(REPO_ROOT, "scripts/release/since.mjs");
+
+function cleanGitEnv() {
+  return Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")));
+}
 
 test("the four version files of this repository agree and can be read", () => {
   const found = Object.entries(VERSION_FILES).map(([kind, path]) => readVersion(kind, readFileSync(path, "utf8")));
@@ -100,7 +111,9 @@ test("a channel that offers this version must carry a Mac entry with a real sign
 
 test("issues whose task has a commit in the release are told, once per release", () => {
   const task = parseTask("---\nid: D13\ntitle: x\nstatus: 已完成\nissue: 18\n---\n\n## 说明\n\ny\n\n## 提交\n\n- `fix(mail): links in a mail open again when clicked`\n- 88b47ae\n\n## 备注\n\n- `not a commit`\n");
-  assert.deepEqual(task, { id: "D13", status: "已完成", issue: 18, commits: ["fix(mail): links in a mail open again when clicked", "88b47ae"] });
+  assert.deepEqual(task, { id: "D13", status: "已完成", issue: 18, keepOpen: false, commits: ["fix(mail): links in a mail open again when clicked", "88b47ae"] });
+  assert.equal(parseTask("---\nid: D14\nstatus: 已完成\nissue: 19\nkeep-open: 等真机验证\n---\n").keepOpen, true);
+  assert.equal(parseTask("---\nid: D15\nstatus: 已完成\nissue: 20\nkeep-open: false\n---\n").keepOpen, false);
   const other = { id: "C12", issue: 17, commits: ["feat(island): something else"] };
   const none = { id: "F1", issue: null, commits: ["fix(mail): links in a mail open again when clicked"] };
   const bySubject = shippedIssues([task, other, none], [{ hash: "ffff", subject: "fix(mail): links in a mail open again when clicked" }]);
@@ -111,9 +124,19 @@ test("issues whose task has a commit in the release are told, once per release",
   assert.ok(comment.includes("测试版") && comment.includes("docs/tasks/0-archive/D/D13.md") && comment.trimEnd().endsWith(RELEASED_MARKER("v0.3.4-beta.1")));
 });
 
-test("an issue is finished only when all its tasks are done or dropped and one is done", () => {
-  const t = (id, issue, status) => ({ id, issue, status, commits: [] });
-  const finished = finishedIssues([t("A1", 1, "已完成"), t("A2", 1, "不做"), t("B1", 2, "已完成"), t("B2", 2, "进行中"), t("C1", 3, "不做"), t("D1", null, "已完成")]);
+test("an issue is finished only when all its tasks are done or dropped, one is done, and none is keep-open", () => {
+  const t = (id, issue, status, keepOpen = false) => ({ id, issue, status, keepOpen, commits: [] });
+  const finished = finishedIssues([
+    t("A1", 1, "已完成"),
+    t("A2", 1, "不做"),
+    t("B1", 2, "已完成"),
+    t("B2", 2, "进行中"),
+    t("C1", 3, "不做"),
+    t("D1", null, "已完成"),
+    t("E1", 4, "已完成", true),
+    t("F1", 5, "已完成"),
+    t("F2", 5, "已完成", true),
+  ]);
   assert.deepEqual([...finished], [1]);
 });
 
@@ -164,11 +187,10 @@ test("release bumping updates since only in settings indices, never source files
     text: '<SettingsRow title="Old" /><SettingsRow title="Keep" since="0.3.13" />',
     count: 1,
   });
-  assert.deepEqual(stampSinceJson('{"page":"general","since": "next","other":"next"}', "0.3.14"), {
-    text: '{"page":"general","since": "0.3.14","other":"next"}',
-    count: 1,
-  });
   assert.deepEqual(expiredSinceVersions(["0.3.10", "0.3.11", "0.3.12", "0.3.13", "0.3.14-beta.1", "0.3.14"], "0.3.14", 3), ["0.3.10", "0.3.11"]);
+  assert.match(parsePruneSinceVersion([]).error, /Missing version/);
+  assert.match(parsePruneSinceVersion(["not-a-version"]).error, /Invalid version/);
+  assert.deepEqual(parsePruneSinceVersion(["v0.3.14-beta.2"]), { version: "0.3.14-beta.2" });
 
   const dir = mkdtempSync(path.join(tmpdir(), "fuyu-since-"));
   try {
@@ -230,6 +252,8 @@ test("release bumping updates since only in settings indices, never source files
     ]);
 
     const searchSnapshot = readFileSync(path.join(dir, "src/desktop/ui/windows/settings/searchIndex.json"), "utf8");
+    assert.deepEqual(findSourceNextSince(dir), ["src/desktop/ui/windows/settings/sections/Demo.tsx"]);
+    assert.match(sourceNextSinceProblem(dir, "0.3.14-beta.2"), /pnpm settings:prune-since 0\.3\.14-beta\.2/);
     const pruned = pruneSourceSince(dir, "0.3.14-beta.2");
     assert.deepEqual(pruned.files, ["src/desktop/ui/windows/settings/sections/Demo.tsx"]);
     assert.equal(pruned.stampedCount, 1);
@@ -238,8 +262,86 @@ test("release bumping updates since only in settings indices, never source files
     const demoText = readFileSync(demoPath, "utf8");
     assert.match(demoText, /since="0\.3\.14-beta\.2"/);
     assert.doesNotMatch(demoText, /0\.3\.10/);
+    assert.equal(sourceNextSinceProblem(dir, "0.3.14-beta.2"), null);
     assert.equal(readFileSync(path.join(dir, "src/desktop/ui/windows/settings/searchIndex.json"), "utf8"), searchSnapshot);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("release:version fails when source has explicit since=\"next\", requires explicit prune-since version, and keeps stamped version across settings:index", () => {
+  const base = mkdtempSync(path.join(tmpdir(), "fuyu-bump-next-"));
+  const originDir = path.join(base, "origin.git");
+  const repoDir = path.join(base, "repo");
+  const env = cleanGitEnv();
+  const runGit = (cwd, args) => {
+    const res = spawnSync("git", args, { cwd, env, encoding: "utf8", windowsHide: true });
+    assert.equal(res.status, 0, `git ${args.join(" ")} failed: ${res.stderr}`);
+  };
+  try {
+    mkdirSync(originDir, { recursive: true });
+    mkdirSync(path.join(repoDir, "src/desktop/tauri"), { recursive: true });
+    mkdirSync(path.join(repoDir, "src/desktop/ui/windows/settings/sections"), { recursive: true });
+    mkdirSync(path.join(repoDir, "docs/releases"), { recursive: true });
+    runGit(originDir, ["init", "--bare"]);
+    runGit(repoDir, ["init"]);
+    runGit(repoDir, ["config", "user.name", "tester"]);
+    runGit(repoDir, ["config", "user.email", "tester@example.com"]);
+    runGit(repoDir, ["config", "commit.gpgsign", "false"]);
+    runGit(repoDir, ["remote", "add", "origin", originDir]);
+
+    const pkgPath = path.join(repoDir, "package.json");
+    const demoPath = path.join(repoDir, "src/desktop/ui/windows/settings/sections/Demo.tsx");
+    const searchPath = path.join(repoDir, "src/desktop/ui/windows/settings/searchIndex.json");
+    const whatsNewPath = path.join(repoDir, "src/desktop/ui/windows/settings/whatsNewIndex.json");
+    writeFileSync(pkgPath, '{\n  "name": "fuyu",\n  "version": "0.3.13"\n}\n');
+    writeFileSync(path.join(repoDir, "src/desktop/tauri/tauri.conf.json"), '{\n  "version": "0.3.13"\n}\n');
+    writeFileSync(path.join(repoDir, "src/desktop/tauri/Cargo.toml"), '[package]\nname = "fuyu"\nversion = "0.3.13"\n');
+    writeFileSync(path.join(repoDir, "src/desktop/tauri/Cargo.lock"), '[[package]]\nname = "fuyu"\nversion = "0.3.13"\n');
+    writeFileSync(demoPath, '<SettingsRow title="New Row" since="next" />\n');
+    const initialSearch = JSON.stringify({
+      version: 1,
+      entries: [{ page: "general", since: "next", "zh-CN": { group: "常规", title: "新选项" }, en: { group: "General", title: "New Row" } }],
+    }, null, 2) + "\n";
+    writeFileSync(searchPath, initialSearch);
+    writeFileSync(whatsNewPath, initialSearch);
+    runGit(repoDir, ["add", "."]);
+    runGit(repoDir, ["commit", "-m", "chore: seed"]);
+    runGit(repoDir, ["tag", "v0.3.13"]);
+    runGit(repoDir, ["push", "origin", "HEAD", "--tags"]);
+
+    const noVersionPrune = spawnSync(process.execPath, [SINCE_SCRIPT], { cwd: repoDir, env, encoding: "utf8", windowsHide: true });
+    assert.notEqual(noVersionPrune.status, 0);
+    assert.match(noVersionPrune.stderr, /Missing version/);
+
+    const blocked = spawnSync(process.execPath, [BUMP_SCRIPT, "0.3.14-beta.2"], { cwd: repoDir, env, encoding: "utf8", windowsHide: true });
+    assert.notEqual(blocked.status, 0);
+    assert.match(blocked.stderr, /pnpm settings:prune-since 0\.3\.14-beta\.2/);
+    assert.match(blocked.stderr, /chore\(settings\): stamp since="0\.3\.14-beta\.2"/);
+    assert.equal(readVersion("package", readFileSync(pkgPath, "utf8")), "0.3.13");
+    assert.equal(readFileSync(searchPath, "utf8"), initialSearch);
+
+    const pruned = spawnSync(process.execPath, [SINCE_SCRIPT, "0.3.14-beta.2"], { cwd: repoDir, env, encoding: "utf8", windowsHide: true });
+    assert.equal(pruned.status, 0, pruned.stderr);
+    const stampedDemo = readFileSync(demoPath, "utf8");
+    assert.match(stampedDemo, /since="0\.3\.14-beta\.2"/);
+    assert.doesNotMatch(stampedDemo, /since="next"/);
+    runGit(repoDir, ["add", "src/desktop/ui/windows/settings/sections/Demo.tsx"]);
+    runGit(repoDir, ["commit", "-m", 'chore(settings): stamp since="0.3.14-beta.2"']);
+
+    const bumped = spawnSync(process.execPath, [BUMP_SCRIPT, "0.3.14-beta.2"], { cwd: repoDir, env, encoding: "utf8", windowsHide: true });
+    assert.equal(bumped.status, 0, bumped.stderr);
+    assert.equal(readVersion("package", readFileSync(pkgPath, "utf8")), "0.3.14-beta.2");
+    const searchDoc = JSON.parse(readFileSync(searchPath, "utf8"));
+    assert.equal(searchDoc.entries[0].since, "0.3.14-beta.2");
+
+    const explicitAfterStamp = stampedDemo.match(/since="([^"]+)"/)?.[1];
+    const reindexed = applyAutoSince(
+      [{ page: "general", since: explicitAfterStamp, "zh-CN": { group: "常规", title: "新选项" }, en: { group: "General", title: "New Row" } }],
+      { baseEntries: searchDoc.entries, currentEntries: searchDoc.entries, currentVersion: "0.3.14-beta.2" },
+    );
+    assert.equal(reindexed.entries[0].since, "0.3.14-beta.2");
+  } finally {
+    rmSync(base, { recursive: true, force: true });
   }
 });

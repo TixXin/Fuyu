@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isPrerelease } from "./channel.mjs";
+import { isKeepOpen } from "../tasks/taskFile.mjs";
 
 export function ghAsync(args) {
   return new Promise((resolve) => {
@@ -23,18 +24,27 @@ async function postComment({ issue, tasks, tag, url, repo, dir, gh }) {
     : { told: false, line: `  #${issue}: the comment failed: ${posted.stderr.trim()}` };
 }
 
-async function tellOne({ issue, ...rest }) {
-  const { line } = await postComment({ issue, ...rest });
-  return [line].filter(Boolean);
+async function closeIfOpen({ issue, repo, gh }) {
+  const state = await gh(["issue", "view", String(issue), "--repo", repo, "--json", "state", "--jq", ".state"]);
+  if (state.status !== 0) return `  #${issue}: could not read its state, so it was left open.`;
+  if (state.stdout.trim() !== "OPEN") return null;
+  const closed = await gh(["issue", "close", String(issue), "--repo", repo]);
+  return closed.status === 0 ? `✓ Closed #${issue}: all its tasks are done.` : `  #${issue}: closing failed: ${closed.stderr.trim()}`;
 }
 
-export async function tellIssues(shipped, { tag, url, repo, dir, gh = ghAsync, limit = 6 }) {
+async function tellOne({ issue, finished, ...rest }) {
+  const { told, line } = await postComment({ issue, ...rest });
+  const closing = told && finished.has(issue) ? await closeIfOpen({ issue, repo: rest.repo, gh: rest.gh }) : null;
+  return [line, closing].filter(Boolean);
+}
+
+export async function tellIssues(shipped, { tag, url, repo, dir, gh = ghAsync, limit = 6, finished = new Set() }) {
   const queue = [...shipped];
   const lines = new Map();
   const worker = async () => {
     while (queue.length) {
       const [issue, tasks] = queue.shift();
-      lines.set(issue, await tellOne({ issue, tasks, tag, url, repo, dir, gh }));
+      lines.set(issue, await tellOne({ issue, tasks, tag, url, repo, dir, gh, finished }));
     }
   };
   await Promise.all(Array.from({ length: Math.min(limit, queue.length) }, worker));
@@ -76,7 +86,8 @@ export function parseTask(text) {
     .filter(Boolean)
     .map((match) => match[1] ?? match[2]);
   const issue = Number(field("issue"));
-  return { id: field("id"), status: field("status"), issue: Number.isInteger(issue) && issue > 0 ? issue : null, commits };
+  const keepOpen = isKeepOpen({ "keep-open": field("keep-open") });
+  return { id: field("id"), status: field("status"), issue: Number.isInteger(issue) && issue > 0 ? issue : null, keepOpen, commits };
 }
 
 export function shippedIssues(tasks, commits) {
@@ -101,6 +112,7 @@ export function finishedIssues(tasks) {
   }
   const finished = new Set();
   for (const [issue, linked] of byIssue) {
+    if (linked.some((task) => task.keepOpen)) continue;
     if (linked.every((task) => CLOSED_STATUSES.has(task.status)) && linked.some((task) => task.status === "已完成")) finished.add(issue);
   }
   return finished;
