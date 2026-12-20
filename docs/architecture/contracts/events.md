@@ -36,6 +36,7 @@ last_reviewed: 2026-12-08
 | `clipboard-history-shortcut` | `clipboard_history/service.rs`（常量在 `hotkey.rs`） | `main`（2026-12-13 起，经岛的入口队列） |
 | `shortcut-captured`（载荷为字符串，如 `Ctrl+Shift+1`：设置窗口录快捷键期间按下了浮屿已注册的全局快捷键，这次不执行它，改发给录制按钮；2026-11-13） | `shortcut_capture.rs` | 广播 |
 | `clipboard-history-shortcut-status`（载荷 `"taken"`（被别的程序或另一个浮屿占着、或系统不让注册）/ `"invalid"`（Mac 上不能当全局快捷键的组合）/ `null`（成功或关闭）；D135（2026-12-01）之前是一句拼了系统原话的中文；最近一次结果也可用 `get_clipboard_shortcut_error` 读取） | `clipboard_history/hotkey.rs` | 广播 |
+| `clipboard-popup-passive-click`（仅 Windows，载荷 `{ clientX, clientY, clientWidth, clientHeight, shiftKey, ctrlKey, altKey }`：Windows 内联重命名或开始菜单/搜索浮层受保护期间，拦截落在剪贴板弹窗客户区内的左键按下与成对抬起，抬起时物理像素位移不超过 6 时发出客户区物理坐标与修饰键状态，前端按视口比例映射并合成冒泡 `click` 而不聚焦输入框；D222，2026-12-19 起） | `clipboard_history/popup_passive.rs` | `clipboard` |
 | `qq-mail-changed` | `mail/service.rs`（常量在 `mod.rs`） | 广播 |
 | `qq-notifications-changed` | `qq_notifications/mod.rs` | `main`、`settings` |
 | `wechat-reminder-changed` | `wechat_reminders/mod.rs` | `main`、`settings` |

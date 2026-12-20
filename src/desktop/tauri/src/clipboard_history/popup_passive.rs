@@ -97,7 +97,12 @@ pub(super) fn should_arm_click_guard(visible: bool, passive: bool, pinned: bool)
     visible && (passive || pinned)
 }
 
-pub(super) fn sync_click_guard(app: &AppHandle, window: &WebviewWindow, pinned: bool) {
+pub(super) fn sync_click_guard(
+    app: &AppHandle,
+    window: &WebviewWindow,
+    pinned: bool,
+    mode: win32::passive_click::ArmMode,
+) {
     let visible = window.is_visible().unwrap_or(false);
     if !should_arm_click_guard(visible, active(), pinned) {
         win32::passive_click::disarm();
@@ -108,8 +113,8 @@ pub(super) fn sync_click_guard(app: &AppHandle, window: &WebviewWindow, pinned: 
         return;
     };
     let handle = app.clone();
-    if let Err(error) = win32::passive_click::arm(hwnd, should_protect_foreground, move |click| {
-        super::popup::note_target_hwnd(&handle, click.foreground);
+    if let Err(error) = win32::passive_click::arm(hwnd, mode, should_protect_foreground, move |click| {
+        super::popup::note_target_for_own(click.target, click.foreground);
         let payload = PassiveClickPayload {
             client_x: click.client_x,
             client_y: click.client_y,
@@ -176,7 +181,7 @@ pub(super) fn show(app: &AppHandle, window: &WebviewWindow, mode: PassiveMode, p
     win32::window::install_no_activate_guard(hwnd, &ALLOW_ACTIVATE);
     win32::window::show_without_activating(hwnd);
     PASSIVE_WINDOW.store(hwnd.0 as isize, Ordering::SeqCst);
-    sync_click_guard(app, window, pinned);
+    sync_click_guard(app, window, pinned, win32::passive_click::ArmMode::Reinstall);
     watch(app.clone(), hwnd.0 as isize, mode);
     Ok(())
 }
@@ -189,7 +194,7 @@ pub(super) fn end(app: Option<&AppHandle>) {
     }
     if let Some(app) = app {
         if let Some(popup) = app.get_webview_window(super::popup::WINDOW_LABEL) {
-            sync_click_guard(app, &popup, super::popup_pinned());
+            sync_click_guard(app, &popup, super::popup_pinned(), win32::passive_click::ArmMode::Reuse);
             return;
         }
     }

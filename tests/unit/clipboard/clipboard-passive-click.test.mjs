@@ -27,6 +27,30 @@ test("mapPassiveClickPoint scales physical client coordinates into CSS viewport 
     ),
     null,
   );
+  assert.deepEqual(
+    mapPassiveClickPoint(
+      { clientX: 379, clientY: 559, clientWidth: 380, clientHeight: 560, shiftKey: false, ctrlKey: false, altKey: false },
+      380,
+      560,
+    ),
+    { x: 379, y: 559 },
+  );
+  assert.equal(
+    mapPassiveClickPoint(
+      { clientX: 10, clientY: 560, clientWidth: 380, clientHeight: 560, shiftKey: false, ctrlKey: false, altKey: false },
+      380,
+      560,
+    ),
+    null,
+  );
+  assert.equal(
+    mapPassiveClickPoint(
+      { clientX: 10, clientY: 10, clientWidth: 380, clientHeight: 560, shiftKey: false, ctrlKey: false, altKey: false },
+      0,
+      560,
+    ),
+    null,
+  );
   assert.equal(
     mapPassiveClickPoint(
       { clientX: 10, clientY: 10, clientWidth: 0, clientHeight: 560, shiftKey: false, ctrlKey: false, altKey: false },
@@ -104,6 +128,7 @@ test("dispatchPassiveClick fires a bubbling click without focusing the target or
   assert.equal(dispatched[0].init.cancelable, true);
   assert.equal(dispatched[0].init.clientX, 190);
   assert.equal(dispatched[0].init.clientY, 280);
+  assert.equal(dispatched[0].init.button, 0);
   assert.equal(dispatched[0].init.shiftKey, true);
   assert.equal(dispatched[0].init.ctrlKey, false);
   assert.equal(dispatched[0].init.altKey, true);
@@ -120,5 +145,44 @@ test("dispatchPassiveClick fires a bubbling click without focusing the target or
   });
   assert.equal(skipped, false);
   assert.equal(focusCalls, 0);
+  assert.equal(dispatched.length, 1);
+
+  const editableChild = {
+    tagName: "SPAN",
+    closest(selector) {
+      return selector.includes("contenteditable") ? editableChild : null;
+    },
+    dispatchEvent(event) {
+      dispatched.push(event);
+      return true;
+    },
+  };
+  hit = editableChild;
+  assert.equal(
+    dispatchPassiveClick(fakeDocument, fakeWindow, {
+      clientX: 100,
+      clientY: 40,
+      clientWidth: 380,
+      clientHeight: 560,
+      shiftKey: false,
+      ctrlKey: false,
+      altKey: false,
+    }),
+    false,
+  );
+
+  hit = null;
+  assert.equal(
+    dispatchPassiveClick(fakeDocument, fakeWindow, {
+      clientX: 100,
+      clientY: 40,
+      clientWidth: 380,
+      clientHeight: 560,
+      shiftKey: false,
+      ctrlKey: false,
+      altKey: false,
+    }),
+    false,
+  );
   assert.equal(dispatched.length, 1);
 });
