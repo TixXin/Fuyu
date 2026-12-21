@@ -161,6 +161,12 @@ export function PluginInstallConfirmModal({ pending, busy, error, onConfirm, onC
               <div><span>{copy.facts.version}</span><b>{`v${version}`}</b></div>
               {pending.sha256 ? <div><span>{copy.facts.sha256}</span><b className="market-mono" title={pending.sha256}>{shortHash(pending.sha256)}</b></div> : null}
             </div>
+            {!fileBlocked && confirmation.signerChanged ? (
+              <div className="plugin-callout plugin-callout--warn" role="alert" data-callout="signer-changed">
+                <KeyRound size={15} strokeWidth={2.2} aria-hidden="true" />
+                <div><b>{copy.signerChangedTitle}</b><br />{copy.signerChangedBody}</div>
+              </div>
+            ) : null}
             {fileBlocked ? null : (
               <p className="plugin-callout" data-callout="manual">
                 <Info size={15} strokeWidth={2.2} aria-hidden="true" />

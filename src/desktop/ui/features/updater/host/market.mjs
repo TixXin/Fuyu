@@ -20,6 +20,7 @@ import { createPrivateSources } from "./marketSourceMethods.mjs";
 import { originOf, pinMismatch, pinnedOrigin, pinsAfter, sourceIdOfPlugin } from "./marketSourcePins.mjs";
 import { createMarketMedia } from "./marketMedia.mjs";
 import { createManualPackageHandler } from "./marketPackageSignature.mjs";
+import { forgetPluginGrants, pickPluginForgets } from "./marketSignerChange.mjs";
 import { createMarketTry } from "./marketTry.mjs";
 import { readSignedCachedIndex, reconcileOfficialMarketFlags } from "./marketOfficialMigration.mjs";
 import { attachStage1MigrationSnapshot, clearMigrationTargetUninstalled, markMigrationTargetUninstalled, reconcileBuiltinMigrationsFromMarket } from "./builtinMigrationSync.mjs";
@@ -53,9 +54,7 @@ export function createMarketService(options = {}) {
   const revokedUrl = options.revokedUrl ?? DEFAULT_REVOKED_URL;
   const nowFn = typeof options.now === "function" ? options.now : () => options.now ?? Date.now();
   const onConfigChanged = typeof options.onConfigChanged === "function" ? options.onConfigChanged : null;
-  const forgetSecrets = typeof options.forgetSecrets === "function" ? options.forgetSecrets : null;
-  const forgetApprovalGrant = typeof options.forgetApprovalGrant === "function" ? options.forgetApprovalGrant : null;
-  const forgetSystemGrant = typeof options.forgetSystemGrant === "function" ? options.forgetSystemGrant : null;
+  const forgets = pickPluginForgets(options);
   const listeners = new Set();
 
   const notifyProgress = typeof options.onInstallProgress === "function" ? options.onInstallProgress : () => undefined;
@@ -83,8 +82,8 @@ export function createMarketService(options = {}) {
     if (onConfigChanged) await onConfigChanged();
     notifyChanged();
   };
-  const manualHandler = createManualPackageHandler({ dataDir, pluginsDir, appVersion, trust, nowFn, announceInstalled });
-  const offlineBatch = createOfflineBatchInstaller({ dataDir, pluginsDir, appVersion, trust, nowFn, announceInstalled });
+  const manualHandler = createManualPackageHandler({ dataDir, pluginsDir, appVersion, trust, nowFn, announceInstalled, forgets });
+  const offlineBatch = createOfflineBatchInstaller({ dataDir, pluginsDir, appVersion, trust, nowFn, announceInstalled, forgets });
 
   const installOne = async (params, { announce = true } = {}) => {
     if (!isObject(params) || typeof params.name !== "string" || !params.name || (params.source !== undefined && typeof params.source !== "string")) {
@@ -373,9 +372,7 @@ export function createMarketService(options = {}) {
         delete nextPluginSources[params.id];
         writeState(dataDir, { ...state, revokedDisabled: nextRevokedDisabled, manualSignatures: nextManualSignatures, pluginSources: nextPluginSources });
       }
-      if (params.removeData === true && forgetSecrets) await Promise.resolve(forgetSecrets(params.id)).catch(() => undefined);
-      if (forgetApprovalGrant) await Promise.resolve(forgetApprovalGrant(params.id)).catch(() => undefined);
-      if (forgetSystemGrant) await Promise.resolve(forgetSystemGrant(params.id)).catch(() => undefined);
+      await forgetPluginGrants(forgets, params.id, { secrets: params.removeData === true });
       markMigrationTargetUninstalled(pluginsDir, params.id, options.migrationSpecs, () => toTimestamp(nowFn()));
       if (onConfigChanged) await onConfigChanged({ removedId: params.id });
       notifyChanged();

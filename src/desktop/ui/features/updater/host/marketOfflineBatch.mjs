@@ -4,6 +4,7 @@ import { commitStaged, discardStaged, inspectPackage as inspectFuyuPackage, stag
 import { excludeBrokenBatchEntries, planOfflinePackageBatch } from "./marketDependencies.mjs";
 import { installedSignatureRecord, readOfflineVerificationContext, repositoryOfManifest, verifyManualPackageSignature } from "./marketPackageSignature.mjs";
 import { checkPackageRevocation } from "./marketRevocations.mjs";
+import { fileSignerChanged, forgetPluginGrants } from "./marketSignerChange.mjs";
 import { decodeBase64, isObject, marketError, readInstalledPackages, readState, readYmlEntries, writeState } from "./marketStore.mjs";
 
 export const MAX_OFFLINE_BATCH_FILES = 32;
@@ -103,12 +104,13 @@ function selectBatchOutcomes(parsed, plan, { allowMissing = false } = {}) {
   return { orderedIds, entryById, failed, skippedByIndex };
 }
 
-export function createOfflineBatchInstaller({ dataDir, pluginsDir, appVersion, trust, nowFn, announceInstalled }) {
+export function createOfflineBatchInstaller({ dataDir, pluginsDir, appVersion, trust, nowFn, announceInstalled, forgets = null }) {
   const parseEntries = (files, state, context) => {
     const { doc, indexKeyId, revocations, revocationCheck } = context;
     if (!Array.isArray(files) || files.length === 0) throw marketError("bad-params", "files must be a non-empty array");
     if (files.length > MAX_OFFLINE_BATCH_FILES) throw marketError("too-many-files", `Cannot process more than ${MAX_OFFLINE_BATCH_FILES} .fuyu packages at once`);
     const ymlEntries = readYmlEntries(join(pluginsDir, "plugins.yml"));
+    const installedById = new Map(readInstalledPackages(pluginsDir).map((item) => [item.id, item]));
     let totalBytes = 0;
     const entries = [];
     for (let index = 0; index < files.length; index += 1) {
@@ -137,7 +139,8 @@ export function createOfflineBatchInstaller({ dataDir, pluginsDir, appVersion, t
         const inspected = inspectFuyuPackage(buf, { source: "manual", allowManual: true, appVersion, official: signature.officialScope });
         const rev = checkPackageRevocation(revocations, inspected.id, inspected.version);
         const fuyu = isObject(inspected.manifest?.fuyu) ? inspected.manifest.fuyu : {};
-        const alreadyTrusted = signature.status !== "verified-market" && ymlEntries.get(inspected.id)?.trusted === true;
+        const signerChanged = fileSignerChanged({ installed: installedById.get(inspected.id), manualSignatures: state.manualSignatures, signature, id: inspected.id, doc });
+        const alreadyTrusted = !signerChanged && signature.status !== "verified-market" && ymlEntries.get(inspected.id)?.trusted === true;
         entries.push({
           index,
           fileName,
@@ -146,6 +149,7 @@ export function createOfflineBatchInstaller({ dataDir, pluginsDir, appVersion, t
           manifest,
           expectedSha256: typeof file.expectedSha256 === "string" ? file.expectedSha256 : undefined,
           trusted: file.trusted === true,
+          signerChanged,
           id: inspected.id,
           version: inspected.version,
           sha256: inspected.sha256,
@@ -158,6 +162,7 @@ export function createOfflineBatchInstaller({ dataDir, pluginsDir, appVersion, t
             official: signature.officialScope && signature.status === "verified-market",
             network: Array.isArray(fuyu.network) ? [...fuyu.network] : [],
             ...(alreadyTrusted ? { alreadyTrusted: true } : {}),
+            ...(signerChanged ? { signerChanged: true } : {}),
           },
         });
       } catch (error) {
@@ -271,7 +276,7 @@ export function createOfflineBatchInstaller({ dataDir, pluginsDir, appVersion, t
         const entry = entryById.get(id);
         const verified = entry.signature.status === "verified-market";
         const official = entry.signature.officialScope && verified;
-        const trusted = entry.trusted ? true : undefined;
+        const trusted = entry.trusted ? true : entry.signerChanged ? false : undefined;
         const stagedPkg = stagePackage(entry.buf, {
           dir: pluginsDir,
           source: "manual",
@@ -279,7 +284,7 @@ export function createOfflineBatchInstaller({ dataDir, pluginsDir, appVersion, t
           appVersion,
           official,
           verified,
-          ...(trusted ? { trusted: true } : {}),
+          ...(trusted !== undefined ? { trusted } : {}),
           expectedSha256: entry.expectedSha256,
           revocations,
         });
@@ -332,6 +337,7 @@ export function createOfflineBatchInstaller({ dataDir, pluginsDir, appVersion, t
 
     if (installed.length > 0) {
       writeState(dataDir, { ...state, trustedAuthors: nextTrustedAuthors, manualSignatures: nextManualSignatures });
+      for (const { entry } of stagedEntries.filter((item) => item.entry.signerChanged)) await forgetPluginGrants(forgets, entry.id);
       await announceInstalled();
     }
     return { installed, failed, missingDependencies: plan.missingDependencies };

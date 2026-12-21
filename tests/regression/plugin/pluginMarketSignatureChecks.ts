@@ -59,6 +59,7 @@ export async function checkManualSignatureModals(args: {
       provides: [],
       replaces: [],
       slots: [],
+      signerChanged: true,
     },
   };
   market.inspected = thirdPartyMismatch;
@@ -71,6 +72,11 @@ export async function checkManualSignatureModals(args: {
     mismatchModal.querySelector("[data-callout='unreviewed'][data-signature-status='mismatch']")
       && mismatchModal.querySelector("[data-action='confirm-install']")?.textContent === text.confirm.confirmFile,
     "A third-party package with a mismatched signature warns clearly and still lets the user install anyway",
+  );
+  check(
+    mismatchModal.querySelector("[data-callout='signer-changed']")?.textContent?.includes(text.confirm.signerChangedTitle)
+      && !blockedModal.querySelector("[data-callout='signer-changed']"),
+    "A file signed differently from the installed copy says its earlier trust and permissions will be cleared",
   );
   check(
     mismatchModal.querySelector("[data-callout='restricted-preview']") && !mismatchModal.querySelector("[data-install-note]"),
