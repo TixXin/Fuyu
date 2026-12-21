@@ -1,7 +1,6 @@
 {
   "name": "@fuyu/base-desktop-widgets",
   "version": "1.0.0",
-  "private": true,
   "type": "module",
   "description": "Pin Fuyu and plugin widget cards onto your desktop wallpaper with multi-display layouts and presets.",
   "keywords": [
@@ -22,7 +21,7 @@
   "author": "TixXin",
   "repository": "https://github.com/TixXin/fuyu",
   "engines": {
-    "fuyu": ">=0.3.19-beta.7"
+    "fuyu": ">=0.3.19"
   },
   "scripts": {
     "dev": "node ../../../../scripts/plugins-v3/dev-official.mjs base-desktop-widgets",
