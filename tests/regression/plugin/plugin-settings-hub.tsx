@@ -4,8 +4,8 @@ import "../../../src/desktop/ui/styles/tokens.css";
 import "../../../src/desktop/ui/styles/fonts.css";
 import "../../../src/desktop/ui/styles/base.css";
 import "../../../src/desktop/ui/windows/settings/SettingsWindow.css";
-import { configCalls, HOST, ipc, PLUGIN, held, market } from "./pluginPageMocks";
-import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import { configCalls, HOST, ipc, locale, PLUGIN, held, market } from "./pluginPageMocks";
+import { I18nProvider, TRANSLATIONS } from "../../../src/desktop/ui/i18n";
 import type { PluginHostView, PluginStatus } from "../../../src/desktop/ui/windows/settings/usePluginHostStatus";
 
 const { PluginSettingsHubView } = await import("../../../src/desktop/ui/windows/settings/PluginSettingsHubPage");
@@ -15,11 +15,12 @@ market.reach = true;
 const open = (plugins: PluginStatus[]): PluginHostView => ({ connection: "open", plugins, host: HOST, memory: null, safeMode: null });
 const INSTALLED: PluginStatus[] = [{ ...PLUGIN.weather, setup: { hint: { "zh-CN": "选一个城市", en: "Pick a city" } } }, PLUGIN.clock, PLUGIN.gadget, PLUGIN.pomodoro, PLUGIN.feeds];
 
-interface Stage { key: string; title: string; view: PluginHostView; hostOff?: boolean; narrow?: boolean }
+interface Stage { key: string; title: string; view: PluginHostView; hostOff?: boolean; narrow?: boolean; stagedMigration?: boolean }
 const STAGES: Stage[] = [
   { key: "wide", title: "宽窗口 / Wide", view: open(INSTALLED) },
   { key: "narrow", title: "窄窗口 / Narrow", view: open(INSTALLED), narrow: true },
   { key: "safe", title: "安全模式 / Safe mode", view: { ...open(INSTALLED.map(held)), host: { ...HOST, safe: "third-party" }, safeMode: { mode: "third-party", cause: "failures", failures: 2 } } },
+  { key: "staged", title: "迁移预装 / Staged builtin migration", view: open(INSTALLED), stagedMigration: true },
   { key: "empty", title: "没装插件 / Empty", view: open([PLUGIN.counter]) },
   { key: "hostOff", title: "插件功能被关掉 / Plugins off", view: { connection: "closed", plugins: [], host: null, memory: null, safeMode: null }, hostOff: true },
 ];
@@ -61,6 +62,7 @@ async function mount(item: Stage) {
   gallery.append(host);
   const root = createRoot(body);
   roots.set(item.key, root);
+  market.stagedMigrations = Boolean(item.stagedMigration);
   await act(async () => {
     root.render(
       <StrictMode>
@@ -71,6 +73,7 @@ async function mount(item: Stage) {
     );
   });
   await settle(80);
+  market.stagedMigrations = false;
 }
 
 try {
@@ -137,6 +140,27 @@ try {
   if (beforeSafe) gallery.insertBefore(stage("safe"), beforeSafe);
 
   check(within("empty", "[data-hub='empty']"), "With no plugins installed the page points to the market");
+  const stagedCopy = TRANSLATIONS[locale].settings.pluginHost;
+  const expectedStagedHubText = stagedCopy.page.stagedMigration.status(stagedCopy.builtinNames["desktop-widgets"]);
+  const stagedItem = within("staged", "[data-group='staged-migration'] .plugin-hub__item[data-plugin='@fuyu/base-desktop-widgets']");
+  check(
+    Boolean(stagedItem)
+      && Boolean(stagedItem?.textContent?.includes(expectedStagedHubText))
+      && item("staged", "@fuyu/weather")?.getAttribute("aria-current") === "true"
+      && !within("wide", "[data-group='staged-migration']"),
+    "Plugin settings hub lists stage-1 pending builtin migration targets in a separate bottom group with their built-in status",
+  );
+  await click(stagedItem);
+  await settle();
+  const stagedDetail = within("staged", "[data-hub-staged='desktop-widgets']");
+  check(
+    Boolean(stagedDetail)
+      && Boolean(stagedDetail?.textContent?.includes(expectedStagedHubText))
+      && !within("staged", ".plugin-hub__detail .settings-switch"),
+    "Selecting a stage-1 migration target in Plugin settings explains that the built-in feature runs it without an enable switch",
+  );
+  await click(stagedDetail?.querySelector("[data-action='manage-staged-builtin']"));
+  check(opened.includes("staged:appearance"), "Manage in Plugin settings hub jumps to the built-in Desktop widgets settings page");
   const emptyCta = within("empty", "[data-hub='empty'] button");
   if (emptyCta) await click(emptyCta);
   check(opened.some((entry) => entry.startsWith("empty:")), "Empty state CTA navigates to the plugin market");

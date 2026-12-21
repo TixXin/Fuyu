@@ -3,6 +3,7 @@ import { ArrowUpRight, Check, LayoutGrid } from "lucide-react";
 import type { MarketCatalogPlugin } from "@fuyu/plugin-services";
 import { useLocale, useTranslation } from "../../i18n";
 import { OfficialMark } from "./OfficialMark";
+import { builtinDisplayName, marketPluginStage1Migration } from "./pluginBuiltinMigration";
 import { iconSources } from "./pluginIconSources";
 import { PluginLogo } from "./PluginLogo";
 import { PluginMarketCover } from "./PluginMarketCover";
@@ -24,7 +25,11 @@ export interface MarketCardHandlers {
 
 export function PluginMarketCardAction({ plugin, compact = false, onInstall, onManage, onGoUpdate, canOpenOnIsland, onOpenOnIsland, canAddToDesktop, isOnDesktop, onAddToDesktop }: Omit<MarketCardHandlers, "onOpen"> & { plugin: MarketCatalogPlugin; compact?: boolean }) {
   const { locale } = useLocale();
-  const text = useTranslation().settings.pluginHost.marketPage.card;
+  const tHost = useTranslation().settings.pluginHost;
+  const text = tHost.marketPage.card;
+  const title = localized(plugin.displayName, locale, plugin.name);
+  const migration = marketPluginStage1Migration(plugin);
+  const builtinLabel = migration ? builtinDisplayName(migration.builtinId, tHost.builtinNames, title) : null;
   const stop = (event: MouseEvent, run: () => void) => {
     event.stopPropagation();
     run();
@@ -43,6 +48,22 @@ export function PluginMarketCardAction({ plugin, compact = false, onInstall, onM
     return <button className="plugin-btn plugin-btn--sm plugin-btn--primary" type="button" data-action="market-update" onClick={(event) => stop(event, () => onInstall(plugin))}>{text.update(action.candidate.version)}</button>;
   }
   if (plugin.installedVersion) {
+    if (migration && builtinLabel) {
+      return (
+        <>
+          {compact ? null : (
+            <span className="market-card__staged" title={text.stagedMigration(builtinLabel)}>
+              {text.stagedBadge}
+            </span>
+          )}
+          {onManage ? (
+            <button className="plugin-btn plugin-btn--sm" type="button" data-action="market-manage" title={text.manageBuiltinTitle(builtinLabel)} onClick={(event) => stop(event, () => onManage(plugin))}>
+              {text.manage}
+            </button>
+          ) : null}
+        </>
+      );
+    }
     return (
       <>
         {compact ? null : <span className="market-card__installed"><Check size={13} strokeWidth={2.4} aria-hidden="true" />{text.installed}</span>}
@@ -52,7 +73,7 @@ export function PluginMarketCardAction({ plugin, compact = false, onInstall, onM
             className="plugin-btn plugin-btn--sm market-card__island"
             type="button"
             data-action="market-add-to-desktop"
-            title={text.addToDesktopTitle(localized(plugin.displayName, locale, plugin.name))}
+            title={text.addToDesktopTitle(title)}
             aria-label={isOnDesktop?.(plugin) ? text.addedToDesktop : text.addToDesktop}
             onClick={(event) => stop(event, () => onAddToDesktop(plugin))}
           >
@@ -61,7 +82,7 @@ export function PluginMarketCardAction({ plugin, compact = false, onInstall, onM
           </button>
         ) : null}
         {onOpenOnIsland && canOpenOnIsland?.(plugin) ? (
-          <button className="plugin-btn plugin-btn--sm market-card__island" type="button" data-action="market-open-on-island" title={text.openOnIslandTitle(localized(plugin.displayName, locale, plugin.name))} aria-label={text.openOnIsland} onClick={(event) => stop(event, () => onOpenOnIsland(plugin))}>
+          <button className="plugin-btn plugin-btn--sm market-card__island" type="button" data-action="market-open-on-island" title={text.openOnIslandTitle(title)} aria-label={text.openOnIsland} onClick={(event) => stop(event, () => onOpenOnIsland(plugin))}>
             <ArrowUpRight size={13} strokeWidth={2.2} aria-hidden="true" />
             <span className="market-card__island-label">{text.openOnIsland}</span>
           </button>
@@ -76,8 +97,11 @@ export function PluginMarketCardAction({ plugin, compact = false, onInstall, onM
 
 export function PluginMarketCard({ plugin, categoryName, isNew = false, recentUpdateVersion = null, ...handlers }: MarketCardHandlers & { plugin: MarketCatalogPlugin; categoryName: (id: string) => string; isNew?: boolean; recentUpdateVersion?: string | null }) {
   const { locale } = useLocale();
-  const text = useTranslation().settings.pluginHost.marketPage.card;
+  const tHost = useTranslation().settings.pluginHost;
+  const text = tHost.marketPage.card;
   const title = localized(plugin.displayName, locale, plugin.name);
+  const migration = marketPluginStage1Migration(plugin);
+  const builtinLabel = migration ? builtinDisplayName(migration.builtinId, tHost.builtinNames, title) : null;
   const description = localized(plugin.description, locale, "");
   const candidate = offeredCandidate(plugin);
   const updating = hasUpdate(plugin);
@@ -124,6 +148,11 @@ export function PluginMarketCard({ plugin, categoryName, isNew = false, recentUp
         <p className={description ? "market-card__desc" : "market-card__desc market-card__desc--empty"}>
           {description || text.noDescription}
         </p>
+        {migration && builtinLabel ? (
+          <p className="market-card__migration-note" data-market-migration-note={migration.builtinId}>
+            {text.stagedMigration(builtinLabel)}
+          </p>
+        ) : null}
       </div>
       <div className="market-card__foot">
         <span className="market-card__tags" data-market-tags>

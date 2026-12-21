@@ -266,9 +266,11 @@ test("runContributorsUpdate --commit commits only data/ changes with added names
   assert.equal(subject, COMMIT_SUBJECT);
   assert.match(body, /Added contributors:/);
   assert.match(body, /newcomer/);
-  assert.ok(committedFiles.every((file) => file.startsWith(`${DATA_REL_DIR}/`)));
+  assert.ok(committedFiles.every((file) => file.startsWith(`${DATA_REL_DIR}/`) || file.startsWith("docs/assets/contributors/")));
   assert.ok(committedFiles.some((file) => file.endsWith("gh-newcomer.png")));
   assert.ok(committedFiles.some((file) => file.endsWith("gh-removed.png")));
+  assert.ok(committedFiles.some((file) => file === "docs/assets/contributors/isles-dark.svg"));
+  assert.ok(committedFiles.some((file) => file === "docs/assets/contributors/isles-light.svg"));
   assert.match(gitIn(repo.root, "status", "--porcelain", "--", "README.md"), /M README\.md/);
 
   const headBeforeNoop = gitIn(repo.root, "rev-parse", "HEAD");

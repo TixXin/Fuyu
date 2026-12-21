@@ -22,7 +22,7 @@ import { createMarketMedia } from "./marketMedia.mjs";
 import { createManualPackageHandler } from "./marketPackageSignature.mjs";
 import { createMarketTry } from "./marketTry.mjs";
 import { readSignedCachedIndex, reconcileOfficialMarketFlags } from "./marketOfficialMigration.mjs";
-import { clearMigrationTargetUninstalled, markMigrationTargetUninstalled, reconcileBuiltinMigrationsFromMarket } from "./builtinMigrationSync.mjs";
+import { attachStage1MigrationSnapshot, clearMigrationTargetUninstalled, markMigrationTargetUninstalled, reconcileBuiltinMigrationsFromMarket } from "./builtinMigrationSync.mjs";
 import { REVOKED_FILE, REVOKED_SIG_FILE, refreshRevocations } from "./marketRevocations.mjs";
 import { createMarketDownloader, MIRRORS_FILE_NAME } from "./marketSources.mjs";
 import {
@@ -66,7 +66,7 @@ export function createMarketService(options = {}) {
   const direct = new Set();
   const downloader = createMarketDownloader({ fetchImpl, now: () => toTimestamp(nowFn()), mirrorsFile, policy: options.mirrorPolicy ?? null, directOnly: (url) => direct.has(url) });
   const privates = createPrivateSources({ dataDir, pluginsDir, sourcesFile: options.sourcesFile, trust, downloader, direct, nowFn });
-  const snapshot = () => buildMarketSnapshot({ dataDir, pluginsDir, appVersion, platform, trust, now: nowFn(), lastSource: downloader.last(), catalog: privates.compose() });
+  const snapshot = () => attachStage1MigrationSnapshot(buildMarketSnapshot({ dataDir, pluginsDir, appVersion, platform, trust, now: nowFn(), lastSource: downloader.last(), catalog: privates.compose() }), pluginsDir, options.migrationSpecs);
   const media = createMarketMedia({ dataDir, downloader, readDoc: () => privates.compose().doc });
   const tryPackages = createMarketTry({ dataDir, downloader, context: () => { const catalog = privates.compose(); return { doc: catalog.doc, appVersion, platform, now: nowFn(), revocations: catalog.revocations }; } });
   const marketActions = createMarketActions({

@@ -133,7 +133,7 @@ export function formatDiffSummary(diff, { dryRun = false } = {}) {
   return lines;
 }
 
-export function formatCommitBody(diff, avatarChanges = 0) {
+export function formatCommitBody(diff, avatarChanges = 0, bannerChanges = 0) {
   const lines = [];
   if (diff.hasAdded) {
     lines.push("Added contributors:");
@@ -157,6 +157,9 @@ export function formatCommitBody(diff, avatarChanges = 0) {
   }
   if (lines.length === 0 && avatarChanges > 0) {
     lines.push(`Refreshed ${avatarChanges} contributor avatar file(s).`);
+  }
+  if (lines.length === 0 && bannerChanges > 0) {
+    lines.push(`Refreshed ${bannerChanges} contributor banner file(s).`);
   }
   return lines.join("\n");
 }
@@ -188,16 +191,18 @@ export function parsePorcelainZ(output) {
   return entries;
 }
 
-export function listDataChanges(root, dataRelDir = DATA_REL_DIR, spawn = spawnSync) {
-  const res = runGit(["status", "--porcelain", "-z", "--untracked-files=all", "--", dataRelDir], root, spawn);
+export function listDataChanges(root, dataRelDirs = DATA_REL_DIR, spawn = spawnSync) {
+  const dirs = Array.isArray(dataRelDirs) ? dataRelDirs.filter(Boolean) : [dataRelDirs];
+  const res = runGit(["status", "--porcelain", "-z", "--untracked-files=all", "--", ...dirs], root, spawn);
   if (!res.ok) {
     throw new Error(`git status failed (${res.status}): ${res.err.trim()}`);
   }
   return parsePorcelainZ(res.out);
 }
 
-export function commitDataChanges({ root, dataRelDir = DATA_REL_DIR, diff, spawn = spawnSync }) {
-  const changes = listDataChanges(root, dataRelDir, spawn);
+export function commitDataChanges({ root, dataRelDir = DATA_REL_DIR, extraRelDirs = [], diff, spawn = spawnSync }) {
+  const dirs = [dataRelDir, ...extraRelDirs].filter(Boolean);
+  const changes = listDataChanges(root, dirs, spawn);
   if (changes.length === 0) {
     return { committed: false, files: [] };
   }
@@ -210,7 +215,8 @@ export function commitDataChanges({ root, dataRelDir = DATA_REL_DIR, diff, spawn
   }
   const allFiles = changes.map((item) => item.file);
   const avatarChanges = allFiles.filter((file) => file.includes("/avatars/")).length;
-  const body = formatCommitBody(diff, avatarChanges);
+  const bannerChanges = allFiles.filter((file) => file.endsWith(".svg")).length;
+  const body = formatCommitBody(diff, avatarChanges, bannerChanges);
   const args = ["commit", "-m", COMMIT_SUBJECT];
   if (body) args.push("-m", body);
   args.push("--", ...allFiles);

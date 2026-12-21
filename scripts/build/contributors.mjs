@@ -3,6 +3,10 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  BANNER_REL_DIR,
+  generateContributorBanners,
+} from "./contributorsBanner.mjs";
+import {
   commitDataChanges,
   computeContributorsDiff,
   contributorsUsage,
@@ -117,6 +121,9 @@ export async function runContributorsUpdate(options = {}, deps = {}) {
     notesPath = NOTES_PATH,
     dataDir = DATA_DIR,
     dataRelDir = DATA_REL_DIR,
+    bannerDir = path.join(root, BANNER_REL_DIR),
+    bannerRelDir = BANNER_REL_DIR,
+    generateBanners = generateContributorBanners,
     today = () => new Date().toISOString().slice(0, 10),
     fetchGitHub = () => fetchGitHubData(OFFICIAL_PLUGINS_DIR),
     fetchGroup = fetchGroupMembers,
@@ -131,9 +138,9 @@ export async function runContributorsUpdate(options = {}, deps = {}) {
   const avatarsDir = path.join(dataDir, "avatars");
 
   if (commit && !dryRun) {
-    const dirty = listDataChanges(root, dataRelDir, spawn);
+    const dirty = listDataChanges(root, [dataRelDir, bannerRelDir], spawn);
     if (dirty.length > 0) {
-      error(`[contributors] error: uncommitted changes exist under ${dataRelDir}; refusing to overwrite or commit:`);
+      error(`[contributors] error: uncommitted changes exist under ${dataRelDir} or ${bannerRelDir}; refusing to overwrite or commit:`);
       for (const item of dirty) error(`  ${item.status} ${item.file}`);
       return { ok: false, exitCode: 1, committed: false };
     }
@@ -186,16 +193,28 @@ export async function runContributorsUpdate(options = {}, deps = {}) {
     writeFileSync(outputPath, `${JSON.stringify(candidate, null, 2)}\n`);
   }
 
+  const banners = generateBanners({
+    dataset: candidate,
+    avatarsDir,
+    outDir: bannerDir,
+    dryRun: false,
+  });
+
   for (const line of formatDiffSummary(diff, { dryRun: false })) log(line);
   log(
     `[contributors] ${candidate.codeContributors.length} code contributor(s), ${candidate.reporters.length} reporter(s), ${groupResult.members.length} group member(s) -> ${path.relative(root, outputPath)}`,
   );
+  if (banners?.darkBytes != null) {
+    log(
+      `[contributors] banners -> ${path.relative(root, bannerDir)} (dark ${(banners.darkBytes / 1024).toFixed(1)} KB, light ${(banners.lightBytes / 1024).toFixed(1)} KB)`,
+    );
+  }
 
   if (!commit) {
     return { ok: true, exitCode: 0, diff, committed: false };
   }
 
-  const commitResult = commitDataChanges({ root, dataRelDir, diff, spawn });
+  const commitResult = commitDataChanges({ root, dataRelDir, extraRelDirs: [bannerRelDir], diff, spawn });
   if (!commitResult.committed) {
     log("[contributors] no file changes to commit.");
     return { ok: true, exitCode: 0, diff, committed: false };

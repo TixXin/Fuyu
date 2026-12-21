@@ -1,11 +1,12 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
-import { BadgeCheck, ExternalLink, LoaderCircle, Play, X } from "lucide-react";
+import { BadgeCheck, ExternalLink, Info, LoaderCircle, Play, X } from "lucide-react";
 import type { MarketCatalogPlugin, MarketPluginDetails } from "@fuyu/plugin-services";
 import type { PluginMarketDetailTab } from "../../i18n/sections/settings/pluginMarket";
 import { useErrorText, useLocale, useTranslation } from "../../i18n";
 import { PluginMarketCardAction, type MarketCardHandlers } from "./PluginMarketCard";
 import { PluginMarketDetailTabBody } from "./PluginMarketDetailTabs";
 import { OfficialMark } from "./OfficialMark";
+import { builtinDisplayName, marketPluginStage1Migration } from "./pluginBuiltinMigration";
 import { iconSources } from "./pluginIconSources";
 import { PluginLogo } from "./PluginLogo";
 import { PluginMarketBeta } from "./PluginMarketBeta";
@@ -29,7 +30,8 @@ export function PluginMarketDetailModal({ plugin, curated = false, isNew = false
   onClose: () => void;
 }) {
   const { locale } = useLocale();
-  const text = useTranslation().settings.pluginHost.marketPage;
+  const tHost = useTranslation().settings.pluginHost;
+  const text = tHost.marketPage;
   const copy = text.detail;
   const errorText = useErrorText();
   const [details, setDetails] = useState<MarketPluginDetails | null>(null);
@@ -49,6 +51,8 @@ export function PluginMarketDetailModal({ plugin, curated = false, isNew = false
   }, [errorText, locale, plugin.name]);
 
   const title = localized(details?.displayName, locale, localized(plugin.displayName, locale, plugin.name));
+  const migration = marketPluginStage1Migration(plugin);
+  const builtinLabel = migration ? builtinDisplayName(migration.builtinId, tHost.builtinNames, title) : null;
   const fallback = localized(details?.description, locale, localized(plugin.description, locale, ""));
   const candidate = offeredCandidate(plugin);
   const latest = details?.latestVersion ?? candidate?.version ?? plugin.installedVersion;
@@ -141,6 +145,12 @@ export function PluginMarketDetailModal({ plugin, curated = false, isNew = false
             {showFreshTag ? <span className="market-tag market-tag--warn" data-detail-tag="fresh" title={text.card.freshTagTitle}>{text.card.freshTag}</span> : null}
           </div>
         </div>
+        {migration && builtinLabel ? (
+          <div className="plugin-callout plugin-callout--info" data-detail-staged={migration.builtinId}>
+            <Info size={15} strokeWidth={2} aria-hidden="true" />
+            <div>{copy.stagedMigrationBody(builtinLabel)}</div>
+          </div>
+        ) : null}
         {showCurationCallout ? (
           <div className="plugin-callout plugin-callout--info" data-detail-curation={curationTier}>
             <BadgeCheck size={15} strokeWidth={2} aria-hidden="true" />

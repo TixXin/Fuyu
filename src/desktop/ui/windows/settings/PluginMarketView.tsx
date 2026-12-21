@@ -10,6 +10,7 @@ import { useDesktopWidgetsBridge } from "../../features/plugin-kernel/desktopWid
 import { useLocale, useTranslation } from "../../i18n";
 import type { SettingsCategory } from "./categories";
 import { PluginBundleModal } from "./PluginBundleModal";
+import { marketPluginStage1Migration, openBuiltinMigrationSettings } from "./pluginBuiltinMigration";
 import { PluginMarketBrowse } from "./PluginMarketBrowse";
 import { PluginMarketDetailModal } from "./PluginMarketDetailModal";
 import { PluginMarketEmpty } from "./PluginMarketEmpty";
@@ -156,14 +157,19 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
     },
     onManage: onOpenPage
       ? (plugin: MarketCatalogPlugin) => {
+          const migration = marketPluginStage1Migration(plugin);
+          if (migration && openBuiltinMigrationSettings(migration.builtinId, onOpenPage)) {
+            setDetailName(null);
+            return;
+          }
           requestPluginDetail(plugin.name);
           onOpenPage("pluginsV3");
         }
       : undefined,
     onGoUpdate: onOpenPage ? () => onOpenPage("about") : undefined,
-    canOpenOnIsland: (plugin: MarketCatalogPlugin) => plugin.enabled && !plugin.revoked && islandPages.has(plugin.name),
+    canOpenOnIsland: (plugin: MarketCatalogPlugin) => !marketPluginStage1Migration(plugin) && plugin.enabled && !plugin.revoked && islandPages.has(plugin.name),
     onOpenOnIsland: (plugin: MarketCatalogPlugin) => void requestIslandPluginPage(plugin.name).catch((error: unknown) => console.error(`Failed to open ${plugin.name} on the island`, error)),
-    canAddToDesktop: (plugin: MarketCatalogPlugin) => desktopWidgets.available && plugin.enabled && !plugin.revoked && isDesktopWidgetPlugin(plugin),
+    canAddToDesktop: (plugin: MarketCatalogPlugin) => !marketPluginStage1Migration(plugin) && desktopWidgets.available && plugin.enabled && !plugin.revoked && isDesktopWidgetPlugin(plugin),
     isOnDesktop: (plugin: MarketCatalogPlugin) => desktopWidgets.enabled && desktopWidgetIds.has(targetWidgetIdFor(plugin)),
     onAddToDesktop: pinPluginToDesktop,
   };

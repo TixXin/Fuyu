@@ -1,0 +1,52 @@
+name: Contributors showcase issue
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - src/desktop/ui/features/updater/contributors/data/contributors.json
+      - docs/assets/contributors/isles-dark.svg
+      - docs/assets/contributors/isles-light.svg
+      - scripts/build/contributors-notes.json
+      - scripts/build/contributorsIssue*.mjs
+      - scripts/build/contributorsBanner*.mjs
+  schedule:
+    - cron: '30 21 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Only preview updates and @-mention batches without editing GitHub'
+        type: boolean
+        default: true
+
+concurrency:
+  group: contributors-issue
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  sync:
+    if: github.repository == 'TixXin/fuyu'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Sync pinned contributors showcase issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.dry_run }}" = "true" ]; then
+            node scripts/build/contributorsIssue.mjs --dry-run
+          else
+            node scripts/build/contributorsIssue.mjs --apply
+          fi

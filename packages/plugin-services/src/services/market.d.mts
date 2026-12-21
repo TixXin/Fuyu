@@ -89,6 +89,13 @@ export type MarketDesktopWidgetsMeta = {
   lockChrome?: boolean;
 };
 
+export type MarketPendingBuiltinMigrationPhase = "stage1-verified" | "stage1-pending";
+
+export type MarketPendingBuiltinMigration = {
+  builtinId: string;
+  phase: MarketPendingBuiltinMigrationPhase;
+};
+
 export type MarketCatalogPlugin = {
   name: string;
   official: boolean;
@@ -113,6 +120,7 @@ export type MarketCatalogPlugin = {
   installedVersion: string | null;
   enabled: boolean;
   source: "market" | "manual" | null;
+  pendingBuiltinMigration?: MarketPendingBuiltinMigration | null;
   revoked: boolean;
   revocation?: MarketRevocation | null;
   blocked?: { reason: "engines" | "platform"; range?: string } | null;
@@ -154,6 +162,7 @@ export type InstalledMarketPlugin = {
   version: string;
   source: "market" | "manual";
   enabled: boolean;
+  pendingBuiltinMigration?: MarketPendingBuiltinMigration | null;
   revocation?: MarketRevocation | null;
   displayName?: MarketLocalizedText | string;
   description?: MarketLocalizedText | string;

@@ -528,6 +528,170 @@
         </div>
       </div>
     </section>
+    <section class="gallery__stage settings-stage settings-stage--light" data-stage="staged">
+      <h2 class="gallery__title">
+        迁移预装 / Staged builtin migration
+      </h2>
+      <div>
+        <div class="plugin-page" data-plugin-hub="open">
+          <div class="plugin-hub">
+            <div class="plugin-hub__grid" data-view="detail">
+              <nav aria-label="已安装的插件" class="plugin-hub__list">
+                <label class="plugin-search">
+                  <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  <input aria-label="搜索插件" placeholder="搜索插件" type="search" value="">
+                </label>
+                <ul class="plugin-hub__items">
+                  <li>
+                    <button class="plugin-hub__item" data-dot="ok" data-plugin="@fuyu/weather" type="button">
+                      <span aria-hidden="true" class="plugin-icon plugin-icon--sm plugin-icon--img">
+                        <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                        <span class="plugin-icon__dot plugin-icon__dot--ok"></span>
+                      </span>
+                      <span class="plugin-hub__item-copy">
+                        <span class="plugin-hub__item-name">
+                          天气
+                        </span>
+                        <span class="plugin-hub__item-state">
+                          运行中
+                        </span>
+                      </span>
+                      <span class="plugin-badge plugin-badge--setup" data-badge="setup">
+                        待设置
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="plugin-hub__item" data-dot="off" data-plugin="@me/gadget" type="button">
+                      <span aria-hidden="true" class="plugin-icon plugin-icon--sm plugin-icon--dim">
+                        G
+                        <span class="plugin-icon__dot plugin-icon__dot--off"></span>
+                      </span>
+                      <span class="plugin-hub__item-copy">
+                        <span class="plugin-hub__item-name">
+                          Gadget
+                        </span>
+                        <span class="plugin-hub__item-state">
+                          已停用
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="plugin-hub__item" data-dot="bad" data-plugin="@someone/feeds" type="button">
+                      <span aria-hidden="true" class="plugin-icon plugin-icon--sm plugin-icon--dim">
+                        R
+                        <span class="plugin-icon__dot plugin-icon__dot--bad"></span>
+                      </span>
+                      <span class="plugin-hub__item-copy">
+                        <span class="plugin-hub__item-name">
+                          RSS feeds
+                        </span>
+                        <span class="plugin-hub__item-state">
+                          启动失败
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                </ul>
+                <p class="plugin-hub__group">
+                  没有设置项
+                </p>
+                <ul class="plugin-hub__items plugin-hub__items--muted" data-group="no-settings">
+                  <li>
+                    <button class="plugin-hub__item" data-dot="ok" data-plugin="@fuyu/pomodoro" type="button">
+                      <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
+                        番
+                        <span class="plugin-icon__dot plugin-icon__dot--ok"></span>
+                      </span>
+                      <span class="plugin-hub__item-copy">
+                        <span class="plugin-hub__item-name">
+                          番茄钟
+                        </span>
+                        <span class="plugin-hub__item-state">
+                          运行中
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <button class="plugin-hub__item" data-dot="ok" data-plugin="@someone/clock" type="button">
+                      <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
+                        世
+                        <span class="plugin-icon__dot plugin-icon__dot--ok"></span>
+                      </span>
+                      <span class="plugin-hub__item-copy">
+                        <span class="plugin-hub__item-name">
+                          世界时钟
+                        </span>
+                        <span class="plugin-hub__item-state">
+                          运行中
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                </ul>
+                <p class="plugin-hub__group">
+                  暂由内置功能运行
+                </p>
+                <ul class="plugin-hub__items plugin-hub__items--muted" data-group="staged-migration">
+                  <li>
+                    <button aria-current="true" class="plugin-hub__item" data-dot="wait" data-plugin="@fuyu/base-desktop-widgets" type="button">
+                      <span aria-hidden="true" class="plugin-icon plugin-icon--sm plugin-icon--dim">
+                        桌
+                        <span class="plugin-icon__dot plugin-icon__dot--wait"></span>
+                      </span>
+                      <span class="plugin-hub__item-copy">
+                        <span class="plugin-hub__item-name">
+                          桌面组件
+                        </span>
+                        <span class="plugin-hub__item-state" title="已准备好，暂由内置桌面组件运行">
+                          已准备好，暂由内置桌面组件运行
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                </ul>
+              </nav>
+              <section aria-label="桌面组件" class="plugin-hub__detail" data-plugin="@fuyu/base-desktop-widgets">
+                <button class="plugin-hub__back" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-chevron-left" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                  返回插件列表
+                </button>
+                <header class="plugin-hub__head">
+                  <span aria-hidden="true" class="plugin-icon plugin-icon--dim">
+                    桌
+                    <span class="plugin-icon__dot plugin-icon__dot--wait"></span>
+                  </span>
+                  <div class="plugin-hub__title">
+                    <h3>
+                      桌面组件
+                    </h3>
+                    <p title="v1.0.0 · 把小组件固定在桌面壁纸上方">
+                      v1.0.0 · 把小组件固定在桌面壁纸上方
+                    </p>
+                  </div>
+                </header>
+                <div class="plugin-callout plugin-callout--info plugin-staged-callout" data-hub-staged="desktop-widgets">
+                  <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                  <div class="plugin-staged-callout__body">
+                    <b>
+                      已准备好，暂由内置桌面组件运行
+                    </b>
+                    <p>
+                      新版插件包已提前下载准备好，当前功能与设置仍由浮屿内置桌面组件负责。
+                    </p>
+                    <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="manage-staged-builtin" title="前往内置「桌面组件」设置" type="button">
+                      管理
+                    </button>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
     <section class="gallery__stage settings-stage settings-stage--light" data-stage="empty">
       <h2 class="gallery__title">
         没装插件 / Empty

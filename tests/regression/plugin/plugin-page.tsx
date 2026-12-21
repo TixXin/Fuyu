@@ -6,7 +6,7 @@ import "../../../src/desktop/ui/styles/base.css";
 import "../../../src/desktop/ui/windows/settings/SettingsWindow.css";
 import "../../../src/desktop/ui/windows/settings/SettingsOnyx.css";
 import { marketV1 } from "@fuyu/plugin-services";
-import { ipc, locale, market, configCalls, windowServices, PLUGIN, NORMAL, HOST, MB, REASON, held } from "./pluginPageMocks";
+import { ipc, locale, market, marketSnapshot, configCalls, windowServices, PLUGIN, NORMAL, HOST, MB, REASON, held } from "./pluginPageMocks";
 import { I18nProvider, TRANSLATIONS } from "../../../src/desktop/ui/i18n";
 import type { HostNodeStatus } from "../../../src/desktop/ui/features/plugin-kernel/api";
 import type { PluginHostView, PluginStatus } from "../../../src/desktop/ui/windows/settings/usePluginHostStatus";
@@ -107,8 +107,9 @@ const results = document.getElementById("results")!;
 const liveViews = new Map<string, (view: PluginHostView) => void>();
 function LiveStage({ item }: { item: Stage }) {
   const [view, setView] = useState(item.view);
+  const [snap] = useState(() => (item.migration ? marketSnapshot() : undefined));
   useEffect(() => { liveViews.set(item.key, setView); }, [item.key]);
-  return <PluginsView view={view} hostOff={item.hostOff} node={item.node ?? null} builtins={item.builtins ?? ipc.builtins} initialDetail={item.detail ?? null} barUsage={item.bar} onOpenPage={(page) => opened.push(`${item.key}:${page}`)} />;
+  return <PluginsView view={view} hostOff={item.hostOff} node={item.node ?? null} builtins={item.builtins ?? ipc.builtins} snapshot={snap} initialDetail={item.detail ?? null} barUsage={item.bar} onOpenPage={(page) => opened.push(`${item.key}:${page}`)} />;
 }
 const showView = (key: string, view: PluginHostView) => act(async () => liveViews.get(key)!(view));
 
@@ -122,7 +123,7 @@ async function mount(item: Stage) {
   const body = document.createElement("div");
   host.append(title, body);
   gallery.append(host);
-  ipc.migrationPending = Boolean(item.migration);
+  ipc.migrationPending = market.stagedMigrations = Boolean(item.migration);
   ipc.shellIntegration = { supported: !item.shellUnsupported, active: false, extensions: [] };
   await act(async () => {
     createRoot(body).render(
@@ -135,7 +136,7 @@ async function mount(item: Stage) {
     );
   });
   await settle(80);
-  ipc.migrationPending = false;
+  ipc.migrationPending = market.stagedMigrations = false;
   ipc.shellIntegration = { supported: true, active: false, extensions: [] };
 }
 
@@ -331,7 +332,7 @@ try {
   market.revokeOnEnable = null;
   check(row("revocation", "@me/gadget")?.querySelector(".plugin-row__switch[data-error]")?.getAttribute("title")?.includes(REASON.shady[locale]), "If turning a plugin on is refused as revoked, the switch gives the market's reason");
 
-  await checkMigration({ check, click, within, opened, takeMarketViewRequest, text: t.migration });
+  await checkMigration({ check, click, within, opened, takeMarketViewRequest, text: t.migration, stagedText: t.stagedMigration, builtinName: TRANSLATIONS[locale].settings.pluginHost.builtinNames["desktop-widgets"] });
 
   await checkNodeImport({ check, click, settle, within });
 

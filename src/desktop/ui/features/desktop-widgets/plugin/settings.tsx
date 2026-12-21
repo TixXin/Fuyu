@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { SettingsFootnote } from "../../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsLinkButton } from "../../../components/settings/SettingsLinkButton";
@@ -9,6 +9,7 @@ import { SettingsToggleRow } from "../../../components/settings/SettingsToggleRo
 import { useFlash } from "../../../components/settings/useFlash";
 import { useLocale, useTranslation } from "../../../i18n";
 import { isMacOS } from "../../../lib/platform";
+import { onSectionFocus, takePendingSection } from "../../../lib/settings/sectionFocus";
 import { registerDesktopWidgetsBridge, type DesktopWidgetsPinSnapshot } from "../../plugin-kernel/desktopWidgetsBridge";
 import { dormantDesktopWidgets, useDormantSlots, wakePluginClient } from "../../plugin-kernel/dormantSlots";
 import { desktopFormRows, settingsRunners, settingsSections } from "../../plugin-kernel/settingsSlots";
@@ -62,6 +63,15 @@ function DesktopWidgetsSettingsSection({ onOpenDesktopWidgetMarket }: { onOpenDe
   const [monitors, setMonitors] = useState<DesktopMonitorInfo[]>([]);
   const [pluginWidgets, setPluginWidgets] = useState<PluginDesktopWidgetInfo[]>([]);
   const [resetFlashed, flashReset] = useFlash<boolean>();
+  const sectionRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const scroll = () => sectionRef.current?.scrollIntoView?.({ block: "start" });
+    if (takePendingSection(OWNER)) scroll();
+    return onSectionFocus((section) => {
+      if (section === OWNER) scroll();
+    });
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -169,7 +179,7 @@ function DesktopWidgetsSettingsSection({ onOpenDesktopWidgetMarket }: { onOpenDe
   };
 
   return (
-    <div className="desktop-widgets-settings">
+    <div ref={sectionRef} className="desktop-widgets-settings">
       <SettingsGroup
         title={t.title}
         footer={supported && settings.enabled ? <SettingsFootnote text={t.weatherPluginNote} /> : undefined}
