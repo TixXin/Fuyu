@@ -45,9 +45,17 @@ export function apply(ctx) {
     }
     for (const entry of entries) {
       const key = `${entry.plugin}:${entry.id}`;
-      if (mirrored.has(key)) continue;
       const data = entry.data && typeof entry.data === "object" ? entry.data : {};
       const id = searchIdOf(entry);
+      const rev = typeof data.rev === "number" ? data.rev : 0;
+      const prev = mirrored.get(key);
+      if (prev) {
+        if (prev.rev !== rev) {
+          prev.rev = rev;
+          registry.changed(prev.sourceId);
+        }
+        continue;
+      }
       const label = data.label && typeof data.label === "object" ? data.label : { "zh-CN": id, en: id };
       const hasItems = data.hasItems === true;
       const hasSearch = data.hasSearch === true || (!hasItems && data.hasSearch !== false);
@@ -72,7 +80,7 @@ export function apply(ctx) {
           : null;
       try {
         const off = registry.register(proxySpec, owner);
-        mirrored.set(key, { sourceId: id, off });
+        mirrored.set(key, { sourceId: id, off, rev });
       } catch {}
     }
   };

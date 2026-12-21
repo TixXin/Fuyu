@@ -35,7 +35,7 @@ function pkgManifest(name, app = {}) {
   });
 }
 
-test("layerOf and withTier classify essential, foundation, official and third-party without source === builtin, keeping official plugins in main host and untrusted in restricted", () => {
+test("layerOf and withTier classify essential, foundation, official and third-party without source === builtin, sending official plugins to worker by default and untrusted to restricted", () => {
   assert.equal(isVerifiedOfficialOption({ id: "@fuyu/weather", source: "market", official: true }), true);
   assert.equal(isVerifiedOfficialOption({ id: "@fuyu/weather", source: "market" }), false);
   assert.equal(isVerifiedOfficialOption({ id: "@fuyu/weather", source: "market", official: true, unreviewed: true }), false);
@@ -96,8 +96,8 @@ test("layerOf and withTier classify essential, foundation, official and third-pa
     [
       ["updater", "main"],
       ["todos", "main"],
-      ["@fuyu/base-desktop-widgets", "main"],
-      ["@fuyu/weather", "main"],
+      ["@fuyu/base-desktop-widgets", "worker"],
+      ["@fuyu/weather", "worker"],
       ["@fuyu/heavy", "process"],
       ["@fuyu/pool-opt", "worker"],
       ["@ann/clock", "worker"],
@@ -110,6 +110,18 @@ test("layerOf and withTier classify essential, foundation, official and third-pa
       ["@ann/hand", "restricted"],
     ],
   );
+
+  const allowlistedOfficial = withTier(
+    [
+      { id: "@fuyu/base-desktop-widgets", source: "market", official: true, [SOURCE]: { ...hostMeta, official: true, package: "@fuyu/base-desktop-widgets" } },
+      { id: "@fuyu/weather", source: "market", official: true, [SOURCE]: { ...hostMeta, official: true, package: "@fuyu/weather" } },
+    ],
+    "main", null, { mainHostOfficialAllowlist: ["@fuyu/base-desktop-widgets"] },
+  );
+  assert.deepEqual(allowlistedOfficial.map((item) => [item.id, item[TIER] ?? "main"]), [
+    ["@fuyu/base-desktop-widgets", "main"],
+    ["@fuyu/weather", "worker"],
+  ]);
 
   const sanitized = withBuiltins(
     [

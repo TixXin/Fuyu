@@ -113,22 +113,18 @@ export class Services {
     if (listOf(entry?.options?.disabledServices).includes(definition.name)) {
       return Object.freeze({ emit: () => false, onInterest: () => () => {}, dispose: () => Promise.resolve() });
     }
-    if (this.essential.has(definition.name)) throw serviceError("reserved", `${definition.name} is provided by the app itself`, { service: definition.name });
+    if (this.essential.has(definition.name) && !canOwnEssentialService(entry?.options, entry?.options?.[SOURCE], definition.name)) {
+      throw serviceError("reserved", `${definition.name} is provided by the app itself, and a third-party plugin cannot provide or replace it`, { service: definition.name });
+    }
     const methods = {};
     for (const method of Object.keys(definition.methods)) methods[method] = impl[method];
     const provider = { definition, impl, methods, plugin, ctx: this.root, entry, kind: "third-party", replacing, pending: new Set(), active: true, unprovide: null };
     this.enter(provider);
-    let disposed = false;
-    let offInterest = null;
+    let disposed = false, offInterest = null;
     return Object.freeze({
       emit: (event, data, targetPlugin) => this.emit(provider, event, data, targetPlugin),
       onInterest: (listener) => ((offInterest = this.watchInterest(provider, listener)), offInterest),
-      dispose: () => {
-        if (disposed) return Promise.resolve();
-        disposed = true;
-        offInterest?.();
-        return Promise.resolve(this.leave(provider)).then(() => {});
-      },
+      dispose: () => (disposed ? Promise.resolve() : ((disposed = true), offInterest?.(), Promise.resolve(this.leave(provider)).then(() => {}))),
     });
   }
 

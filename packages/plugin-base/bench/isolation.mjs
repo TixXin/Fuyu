@@ -171,8 +171,43 @@ async function measureSubprocessTier(tier) {
   }
 }
 
+async function measureOfficialSharedDomain(pluginCount, workerPoolOptions = {}) {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "fuyu-iso-bench-off-")));
+  try {
+    const yml = [];
+    for (let i = 0; i < pluginCount; i += 1) {
+      const id = `@fuyu/off${i}`;
+      const pkgDir = join(dir, "packages", "@fuyu", `off${i}`);
+      mkdirSync(pkgDir, { recursive: true });
+      writeFileSync(join(pkgDir, "icon.svg"), "<svg/>");
+      writeFileSync(join(pkgDir, "package.json"), makeManifest(id, { provides: [`fuyu.off${i}/v1`] }).replace("bench/plugins", "TixXin/fuyu-plugins"));
+      writeFileSync(
+        join(pkgDir, "host.mjs"),
+        `import { defineService } from "@fuyu/plugin-base/services";\nconst svc = defineService("fuyu.off${i}/v1", { methods: { ping: true }, events: {} });\nexport function apply(ctx) { ctx.services.provide(svc, { ping: ({ x }) => ({ x }) }); }\n`,
+      );
+      yml.push(`- id: "${id}"\n  source: market\n  official: true\n`);
+    }
+    writeFileSync(join(dir, "plugins.yml"), yml.length ? yml.join("") : "[]\n");
+    const host = await startHost({ dir, tier: "main", memorySampling: false, workerPoolOptions });
+    await host.settle();
+    if (pluginCount > 0) {
+      const deadline = Date.now() + 10_000;
+      while (Date.now() < deadline && host.status().filter((s) => s.state === "running").length < pluginCount) await sleep(25);
+    }
+    await sleep(1500);
+    const mem = mb(memoryBytesOf(process.pid));
+    const officialWorkers = host.workerPool?.workerCount("official") ?? 0;
+    const thirdPartyWorkers = host.workerPool?.workerCount("third-party") ?? 0;
+    await host.stop();
+    return { plugins: pluginCount, officialWorkers, thirdPartyWorkers, hostMB: mem };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 const wp0 = await measureWorkerPool(0);
 const wp4 = await measureWorkerPool(8);
+const officialShared18 = await measureOfficialSharedDomain(18);
 const restricted = await measureSubprocessTier("restricted");
 const isolated = await measureSubprocessTier("process");
-process.stdout.write(`${JSON.stringify({ platform: process.platform, node: process.versions.node, measure: WINDOWS ? "private-working-set" : "phys-footprint", workerPool0: wp0, workerPool8: wp4, restrictedProcess: restricted, isolatedProcess: isolated })}\n`);
+process.stdout.write(`${JSON.stringify({ platform: process.platform, node: process.versions.node, measure: WINDOWS ? "private-working-set" : "phys-footprint", workerPool0: wp0, workerPool8: wp4, officialShared18, restrictedProcess: restricted, isolatedProcess: isolated })}\n`);

@@ -51,7 +51,7 @@ export async function startHost({
   fetchImpl = globalThis.fetch, useRealTransport = undefined, upstreamProxy = null, blockedPorts = () => [], resolveExternalToken = null,
   interceptNet = false, strictNet = false, clock = globalThis, now = Date.now, tier = "all", onlyPlugin = null, remote = null,
   memorySampling = true, idleCheckMs = undefined, upgradeTimeoutMs = undefined, suspendTimeoutMs = undefined, maxSnapshotBytes = undefined,
-  enableWorkerPool = true, workerPoolOptions = {}, initialSnapshots = null, rustAllowlist = undefined,
+  enableWorkerPool = true, workerPoolOptions = {}, initialSnapshots = null, rustAllowlist = undefined, mainHostOfficialAllowlist = undefined,
 } = {}) {
   if (!dir) throw new Error("startHost needs the directory that holds the plugin configuration");
   if (!TIERS.includes(tier)) throw new Error(`unknown tier ${tier}; use ${TIERS.join(", ")}`);
@@ -292,7 +292,7 @@ export async function startHost({
     if (!isWorker) {
       const id = await ctx.loader.create({
         name: PLUGINS_FILE,
-        config: { path: config, builtins: catalog?.plugins ?? [], dir, appVersion, tier, onlyPlugin, enableWorkerPool: workerPoolEnabled },
+        config: { path: config, builtins: catalog?.plugins ?? [], dir, appVersion, tier, onlyPlugin, enableWorkerPool: workerPoolEnabled, mainHostOfficialAllowlist },
       });
       includeSubtree = () => [...ctx.loader.entries()].find((entry) => entry.id === id)?.subtree;
       if (rpc && !isSubHost && catalog) void includeSubtree()?.followWith((report) => rpc.call("builtins.follow", report).catch(() => null));

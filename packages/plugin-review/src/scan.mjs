@@ -1,4 +1,5 @@
 import { builtinModules } from "node:module";
+import { isHostInternalSpecifier, scanEscapeVectors } from "./escapeScan.mjs";
 import { lex, lineAt, lineStarts } from "./lexer.mjs";
 import { APP_DATA } from "./app/data.mjs";
 import { HOME_ENV, HOME_ENV_PREFIXES, PROCESS_INTERNALS, SENSITIVE_CALLS, STRING_CODE_CALLS, sensitiveModule } from "./rules.mjs";
@@ -142,6 +143,10 @@ export function scanCode(text) {
   const specifierStrings = new Set();
   for (const { specifier, start, string } of moduleSpecifiers(masked, strings)) {
     specifierStrings.add(string);
+    if (isHostInternalSpecifier(specifier)) {
+      push("host-internal-module", start, specifier.slice(0, 80));
+      continue;
+    }
     const name = builtinName(specifier);
     if (!name) continue;
     modules.push({ name, specifier, line: at(start) });
@@ -149,9 +154,11 @@ export function scanCode(text) {
     if (kind) push(kind, start, specifier);
   }
 
+  const chainsList = chains(masked, strings);
   dynamicLoads(masked, strings, push);
   for (const [kind, pattern] of SENSITIVE_CODE) for (const match of masked.matchAll(pattern)) push(kind, match.index);
   for (const [kind, pattern] of SENSITIVE_STRIPPED) for (const match of stripped.matchAll(pattern)) push(kind, match.index);
+  scanEscapeVectors({ masked, stripped, chainsList, push });
 
   for (const s of strings) {
     if (specifierStrings.has(s)) continue;
@@ -165,7 +172,7 @@ export function scanCode(text) {
 
   const domains = [];
   const seen = new Set();
-  for (const chain of chains(masked, strings)) {
+  for (const chain of chainsList) {
     if (chain.parts.length === 1 && specifierStrings.has(chain.parts[0])) continue;
     const joined = chain.parts.length > 1;
     for (const host of hostsIn(chain.value, !joined || chain.value.length < 80)) {

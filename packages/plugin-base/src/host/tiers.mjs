@@ -1,9 +1,10 @@
-import { declaredSeams } from "./seams.mjs";
-import { serviceError } from "./services.mjs";
 import { SOURCE } from "./sources-key.mjs";
+import { serviceError } from "./services.mjs";
 
 export const TIERS = ["all", "main", "restricted", "worker", "process"];
 export const LAYERS = Object.freeze(["essential", "foundation", "official", "third-party"]);
+export const WORKER_DOMAINS = Object.freeze(["official", "third-party"]);
+export const MAIN_HOST_OFFICIAL_PACKAGES = Object.freeze([]);
 export const TIER = Symbol.for("fuyu.plugin-tier");
 export const RESTRICTED_REASON = "installed by hand, so it runs in the restricted plugin host";
 export const UNAVAILABLE = ["windows", "island", "settings", "activities", "mcp", "tray", "uri", "process"];
@@ -71,6 +72,21 @@ export function isVerifiedOfficialOption(options) {
   return options.official === true;
 }
 
+export function workerDomainOf(options) {
+  return isVerifiedOfficialOption(options) ? "official" : "third-party";
+}
+
+export function isMainHostOfficialAllowed(options, allowlist = MAIN_HOST_OFFICIAL_PACKAGES) {
+  if (!isVerifiedOfficialOption(options) || !allowlist) return false;
+  const meta = options[SOURCE];
+  const id = typeof options.id === "string" ? options.id : typeof meta?.package === "string" ? meta.package : "";
+  if (!id) return false;
+  if (allowlist instanceof Set) return allowlist.has(id);
+  if (Array.isArray(allowlist)) return allowlist.includes(id);
+  for (const item of allowlist) if (item === id) return true;
+  return false;
+}
+
 export function layerOf(options) {
   if (options?.kind === "essential") return "essential";
   if (options?.kind === "builtin") return options.layer === "foundation" ? "foundation" : "official";
@@ -86,11 +102,17 @@ function canRunInSubTier(options, tier, hasExplicitFilter) {
   const layer = layerOf(options);
   if (layer === "essential" || options?.kind === "builtin") return false;
   if (tier === "process") return true;
-  if (hasExplicitFilter || layer === "third-party") return true;
-  return (options?.isolation ?? options?.[SOURCE]?.isolation) === "worker";
+  const explicitIso = options?.isolation ?? options?.[SOURCE]?.isolation ?? null;
+  if (!hasExplicitFilter && explicitIso === "process") return false;
+  return true;
 }
 
-export function withTier(entries, tier, onlyPlugin = null, { enableWorkerPool = true } = {}) {
+export function withTier(
+  entries,
+  tier,
+  onlyPlugin = null,
+  { enableWorkerPool = true, mainHostOfficialAllowlist = MAIN_HOST_OFFICIAL_PACKAGES } = {},
+) {
   if (!Array.isArray(entries) || tier === "all") return entries;
   if (tier === "restricted") return entries.filter((options) => restrictedEntry(options) && matchesOnly(options?.id, onlyPlugin));
   if (tier === "worker" || tier === "process") {
@@ -106,8 +128,8 @@ export function withTier(entries, tier, onlyPlugin = null, { enableWorkerPool = 
     if (!hasHost) return options;
     const explicitIso = options?.isolation ?? meta?.isolation ?? null;
     if (explicitIso === "process") return { ...options, [TIER]: "process" };
-    const iso = layer === "third-party" ? "worker" : explicitIso === "worker" ? "worker" : "main";
-    if (iso !== "worker" || !enableWorkerPool || declaredSeams(meta).length > 0) return options;
+    if (!enableWorkerPool) return options;
+    if (explicitIso !== "worker" && isMainHostOfficialAllowed(options, mainHostOfficialAllowlist)) return options;
     return { ...options, [TIER]: "worker" };
   });
 }

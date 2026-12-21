@@ -167,14 +167,14 @@ test("the packed image host puts its button on the screenshot card and answers a
   assert.match(pressed.message, /Set up the image host first/);
 });
 
-test("verified official plugins and third-party plugins using a built-in seam stay in main host, while other third-party plugins use the worker pool", async () => {
+test("verified official plugins and third-party plugins using a built-in seam run in worker tiers instead of the main host", async () => {
   await waitFor(async () => (await statusOf(`@fuyu/${WORKER_PLUGIN}`))?.state === "running", "the world clock to run");
   await waitFor(async () => (await statusOf("@ann/seam-direct"))?.state === "running", "the seam-direct third-party plugin to run");
-  assert.equal(await tierOf(`@fuyu/${WORKER_PLUGIN}`), "main");
-  assert.equal(await tierOf("@ann/seam-direct"), "main");
+  assert.equal(await tierOf(`@fuyu/${WORKER_PLUGIN}`), "worker");
+  assert.equal(await tierOf("@ann/seam-direct"), "worker");
   for (const name of SEAM_PLUGINS) {
     const status = await statusOf(`@fuyu/${name}`);
-    assert.deepEqual([name, status.state, status.tier ?? "main"], [name, "running", "main"]);
+    assert.deepEqual([name, status.state, status.tier ?? "main"], [name, "running", "worker"]);
   }
 });
 

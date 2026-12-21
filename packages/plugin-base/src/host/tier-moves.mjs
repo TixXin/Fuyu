@@ -1,5 +1,4 @@
-import { seamsIn } from "./seams.mjs";
-import { TIER, restrictedEntry } from "./tiers.mjs";
+import { TIER } from "./tiers.mjs";
 
 const DISPOSED = 4;
 const DISPOSE_WAIT_MS = 5_000;
@@ -42,7 +41,7 @@ export async function disposed(entries) {
 
 export class TierMoves {
   constructor({ gate, pool, entryOf }) {
-    Object.assign(this, { gate, pool, entryOf, ctx: null, bound: new Set(), leaving: new Set(), telling: null });
+    Object.assign(this, { gate, pool, entryOf, ctx: null, leaving: new Set(), telling: null });
   }
 
   install(ctx) {
@@ -50,7 +49,6 @@ export class TierMoves {
     const offInit = ctx.on("loader/entry-init", (entry) => {
       const update = entry.update;
       entry.update = (options, create, force) => {
-        if (create && options?.[TIER] === "worker" && this.bound.has(options.id)) delete options[TIER];
         const task = update.call(entry, options, create, force);
         this.updated(entry);
         return task;
@@ -86,16 +84,6 @@ export class TierMoves {
 
   holds(entry) {
     return !entry.options[TIER] && Boolean(this.pool?.holds(entry.options.id));
-  }
-
-  bringHome(plugin, reported) {
-    const entry = this.entryOf(plugin);
-    const seams = seamsIn(reported);
-    if (seams.length === 0 || entry?.options[TIER] !== "worker" || restrictedEntry(entry.options)) return;
-    this.bound.add(plugin);
-    delete entry.options[TIER];
-    this.ctx.logger(plugin).warn(`${plugin} uses ${seams.join(", ")}, which only the main plugin host has, so it moves there; list it in fuyu.inject to start there at once`);
-    this.tell();
   }
 
   arrived(plugin) {
