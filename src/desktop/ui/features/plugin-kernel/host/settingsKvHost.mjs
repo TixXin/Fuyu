@@ -1,9 +1,9 @@
 import { settingsKvV1 } from "@fuyu/plugin-services";
+import { SOURCE, TIER, isFoundationLayer } from "./callerLayer.mjs";
 
-const SOURCE = Symbol.for("fuyu.plugin-source");
-const TIER = Symbol.for("fuyu.plugin-tier");
 const PEER_WINDOW = "peer";
 const DESKTOP_WIDGETS_KEY = "fuyu-desktop-widgets";
+export const MAX_SETTINGS_KV_BYTES = 256 * 1024;
 const PASSED = new Set(["permission-denied", "permission-undeclared", "forbidden", "bad-params", "not-ready", "too-large", "timeout"]);
 
 export const SETTINGS_KV_KEY_PERMISSIONS = Object.freeze({
@@ -69,6 +69,14 @@ export function normalizeSettingsCasParams(params) {
   if (typeof params.after !== "string") {
     throw settingsKvError("bad-params", "settings.kv/v1 cas requires { after: string }");
   }
+  const byteLength = Buffer.byteLength(params.after, "utf8");
+  if (byteLength > MAX_SETTINGS_KV_BYTES) {
+    throw settingsKvError(
+      "too-large",
+      `settings.kv/v1 cas value is ${byteLength} bytes, exceeding the ${MAX_SETTINGS_KV_BYTES}-byte limit`,
+      { bytes: byteLength, limit: MAX_SETTINGS_KV_BYTES },
+    );
+  }
   if (params.before !== undefined && params.before !== null && typeof params.before !== "string") {
     throw settingsKvError("bad-params", "settings.kv/v1 cas before must be string or null");
   }
@@ -92,9 +100,11 @@ export function normalizeSettingsCasParams(params) {
 function lookupCaller(ctx, caller) {
   const pluginId = typeof caller?.plugin === "string" && caller.plugin ? caller.plugin : null;
   const entry = pluginId && ctx.loader ? [...ctx.loader.entries()].find((item) => item?.options?.id === pluginId) : null;
+  const isRestricted = caller?.window === PEER_WINDOW || entry?.options?.[TIER] === "restricted";
   return {
     pluginId,
-    isRestricted: caller?.window === PEER_WINDOW || entry?.options?.[TIER] === "restricted",
+    isRestricted,
+    isFoundation: !isRestricted && Boolean(entry) && isFoundationLayer(entry.options),
     permissions: declaredPermissionsOfEntry(entry, SOURCE),
   };
 }
@@ -108,6 +118,18 @@ function requireHostCaller(ctx, caller, method) {
     throw settingsKvError("forbidden", `settings.kv/v1 ${method} is only available to a plugin's host part; its window asks its own host part instead`);
   }
   return info;
+}
+
+function requireFoundationCaller(info, method, key = null) {
+  if (!info.isFoundation) {
+    throw settingsKvError(
+      "forbidden",
+      key
+        ? `settings.kv/v1 ${method} on "${key}" is restricted to foundation plugins`
+        : `settings.kv/v1 ${method} is restricted to foundation plugins`,
+      key ? { key } : undefined,
+    );
+  }
 }
 
 export function provideSettingsKvService(ctx) {
@@ -126,6 +148,7 @@ export function provideSettingsKvService(ctx) {
           { permission: ALL_KV_PERMISSIONS[0] },
         );
       }
+      requireFoundationCaller(info, "keys");
       return {
         keys: Object.entries(SETTINGS_KV_KEY_PERMISSIONS).map(([key, permission]) => ({
           key,
@@ -139,6 +162,10 @@ export function provideSettingsKvService(ctx) {
       const info = requireHostCaller(ctx, caller, "get");
       const { key } = normalizeSettingsGetParams(params);
       authorizeSettingsKvKey(key, info.permissions);
+      requireFoundationCaller(info, "get", key);
+      if (key !== DESKTOP_WIDGETS_KEY) {
+        throw settingsKvError("forbidden", `settings.kv/v1 has no reader for setting key "${key}"`, { key });
+      }
       const st = await callRust("desktopWidgets.state", null);
       return {
         key,
@@ -152,10 +179,17 @@ export function provideSettingsKvService(ctx) {
       const info = requireHostCaller(ctx, caller, "cas");
       const normalized = normalizeSettingsCasParams(params);
       authorizeSettingsKvKey(normalized.key, info.permissions);
+      requireFoundationCaller(info, "cas", normalized.key);
+      if (normalized.key !== DESKTOP_WIDGETS_KEY) {
+        throw settingsKvError("forbidden", `settings.kv/v1 has no writer for setting key "${normalized.key}"`, {
+          key: normalized.key,
+        });
+      }
       const committed = await callRust("desktopWidgets.mutate", {
         before: normalized.before,
         ...(normalized.expectedVersion !== undefined ? { expectedVersion: normalized.expectedVersion } : {}),
         after: normalized.after,
+        settingKey: normalized.key,
       });
       return {
         conflict: committed?.conflict === true,
@@ -174,6 +208,7 @@ export function provideSettingsKvService(ctx) {
     for (const entry of ctx.loader.entries()) {
       const pluginId = typeof entry?.options?.id === "string" ? entry.options.id : null;
       if (!pluginId || entry?.options?.[TIER] === "restricted") continue;
+      if (!isFoundationLayer(entry.options)) continue;
       const perms = declaredPermissionsOfEntry(entry, SOURCE);
       const allowedKeys = exposed.filter((k) => perms.includes(SETTINGS_KV_KEY_PERMISSIONS[k]));
       if (allowedKeys.length > 0) {

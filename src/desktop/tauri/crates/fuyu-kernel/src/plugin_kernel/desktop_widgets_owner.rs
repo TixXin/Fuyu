@@ -52,6 +52,7 @@ pub const BUILTIN_WIDGET_IDS: &[&str] = &[
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PayloadSizeError {
+    InvalidJson,
     LayoutTooLarge { bytes: usize, limit: usize },
     ConfigTooLarge { widget_id: String, bytes: usize, limit: usize },
     PluginConfigTooLarge { plugin_id: String, bytes: usize, limit: usize },
@@ -60,6 +61,9 @@ pub enum PayloadSizeError {
 impl std::fmt::Display for PayloadSizeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::InvalidJson => {
+                write!(f, "Desktop widgets payload must be a valid JSON object.")
+            }
             Self::LayoutTooLarge { bytes, limit } => {
                 write!(f, "Desktop widgets layout is {bytes} bytes, exceeding the {limit}-byte limit.")
             }
@@ -221,7 +225,7 @@ pub fn validate_plugin_widgets_payload(
         });
     }
     let Ok(Value::Object(root)) = serde_json::from_str::<Value>(raw) else {
-        return Ok(());
+        return Err(PayloadSizeError::InvalidJson);
     };
     let Some(Value::Array(widgets)) = root.get("widgets") else {
         return Ok(());

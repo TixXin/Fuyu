@@ -3,7 +3,7 @@ import { ownsService, serviceScope } from "@fuyu/plugin-manifest/names";
 import { EXPERIMENTAL_SERVICES, PEER_WINDOW } from "../protocol.mjs";
 import { currentPlugin } from "./access.mjs";
 import { entryOf } from "./owner.mjs";
-import { RESTRICTED_BLOCKED_SERVICE_SET, TIER, isVerifiedOfficialOption, restrictedServiceError } from "./tiers.mjs";
+import { RESTRICTED_BLOCKED_SERVICE_SET, TIER, isVerifiedOfficialOption, layerOf, restrictedServiceError } from "./tiers.mjs";
 import { serviceError } from "./services.mjs";
 import { SOURCE } from "./sources.mjs";
 
@@ -199,6 +199,10 @@ export function installServicePolicy(services, ctx, { restricted = false } = {})
           service: name,
           permission: "settings:desktop-widgets",
         });
+      }
+      const layer = layerOf(entry?.options);
+      if (layer !== "essential" && layer !== "foundation") {
+        throw serviceError("forbidden", "settings.kv/v1 events are restricted to foundation plugins", { service: name });
       }
     }
     if (!EXPERIMENTAL_SERVICES.includes(name)) return;

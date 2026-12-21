@@ -127,11 +127,16 @@ export function checkSystemServices({ app, appKey, inject, permissions, sources 
         message: `using desktop.canvas/v1 requires at least one of "desktop:bounds", "desktop:layout", or "desktop:media" in ${appKey}.permissions`,
       });
     }
-    if (usesCanvasRef && /\.\s*displays\s*\(/.test(sources) && !permissions.includes("desktop:bounds") && !permissions.includes("desktop:layout")) {
+    if (
+      usesCanvasRef &&
+      /\.\s*displays\s*\(/.test(sources) &&
+      ((!permissions.includes("desktop:bounds") && !permissions.includes("desktop:layout")) ||
+        !permissions.includes("system:read"))
+    ) {
       errors.push({
         path: `${appKey}.permissions`,
         code: "desktop-canvas-bounds-permission",
-        message: `calling displays() on desktop.canvas/v1 requires "desktop:bounds" or "desktop:layout" in ${appKey}.permissions`,
+        message: `calling displays() on desktop.canvas/v1 requires "system:read" together with "desktop:bounds" or "desktop:layout" in ${appKey}.permissions`,
       });
     }
     if (

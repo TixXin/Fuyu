@@ -74,6 +74,13 @@ test("desktop.canvas/v1 and settings.kv/v1 enforce all 4 pillars (equal-rights p
       inject: ["desktop.canvas/v1"],
       permissions: ["desktop:bounds"],
     }),
+    { errors: ["desktop-canvas-bounds-permission"], warnings: [] },
+  );
+  assert.deepEqual(
+    cliCheck("ctx.services.get(desktopCanvasV1).displays()", {
+      inject: ["desktop.canvas/v1"],
+      permissions: ["desktop:bounds", "system:read"],
+    }),
     { errors: [], warnings: [] },
   );
   assert.deepEqual(
@@ -178,7 +185,7 @@ test("desktop.canvas/v1 and settings.kv/v1 enforce all 4 pillars (equal-rights p
       withClient: false,
       desktopWidgets: null,
       experimental: [],
-      permissions: ["desktop:bounds", "desktop:media"],
+      permissions: ["desktop:bounds", "desktop:media", "system:read"],
     }),
   );
   writeJson(join(dataDir, "packages/@ann/bounds-media"), "icon.svg", "<svg/>");

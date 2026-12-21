@@ -113,7 +113,7 @@ export const ISSUE_CODES = Object.freeze({
   "biometrics-permission": 'Add "biometrics:authenticate" to fuyu.permissions to prompt for native biometric verification via biometrics/v1; the user still has to switch it on in settings.',
   "desktop-canvas-inject": 'Add "desktop.canvas/v1" to fuyu.inject.required or fuyu.inject.optional.',
   "desktop-canvas-permission": 'Add "desktop:bounds", "desktop:layout", or "desktop:media" to fuyu.permissions to call desktop.canvas/v1.',
-  "desktop-canvas-bounds-permission": 'Add "desktop:bounds" (or "desktop:layout") to fuyu.permissions to query displays() or own grantStatus() via desktop.canvas/v1.',
+  "desktop-canvas-bounds-permission": 'Add "system:read" together with "desktop:bounds" (or "desktop:layout") to fuyu.permissions to call displays() via desktop.canvas/v1.',
   "desktop-canvas-layout-permission": 'Add "desktop:layout" to fuyu.permissions to read global desktop canvas state, sync widget ownership, or request placement grants via desktop.canvas/v1.',
   "desktop-canvas-media-permission": 'Add "desktop:media" to fuyu.permissions to pick, list, or remove user-selected desktop media grants via desktop.canvas/v1.',
   "settings-kv-inject": 'Add "settings.kv/v1" to fuyu.inject.required or fuyu.inject.optional.',

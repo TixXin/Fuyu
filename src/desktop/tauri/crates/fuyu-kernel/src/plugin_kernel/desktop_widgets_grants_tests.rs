@@ -508,3 +508,14 @@ fn round4_queued_prompt_started_at_uses_actual_show_time_and_extra_invisible_cha
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn plugin_widgets_payload_rejects_non_json_and_non_object_values() {
+    let known = BTreeSet::new();
+    let owned = BTreeMap::new();
+    assert!(validate_plugin_widgets_payload("not-json", &known, &owned).is_err());
+    assert!(validate_plugin_widgets_payload("[1,2,3]", &known, &owned).is_err());
+    assert!(validate_plugin_widgets_payload("42", &known, &owned).is_err());
+    assert!(validate_plugin_widgets_payload("\"text\"", &known, &owned).is_err());
+    assert!(validate_plugin_widgets_payload(r#"{"enabled":true,"widgets":[]}"#, &known, &owned).is_ok());
+}

@@ -210,6 +210,8 @@ export type HostMcpServer = { id: string, name: string, transport: McpTransport,
 
 export type HostMcpServers = { servers: Array<HostMcpServer>, };
 
+export type HostMediaPickStarted = { requestId: number, };
+
 export type HostMobileAudit = { entries: Array<MobileSurfaceAuditEntry>, };
 
 export type HostMobileAuthorized = { allowed: boolean, };
@@ -467,10 +469,10 @@ export type RustMethods = {
   "desktopWidgets.clearGrant": { params: { pluginId: string }; result: HostDesktopWidgetGrantClear };
   "desktopWidgets.ensureAddGrant": { params: { pluginId: string; pluginName?: string | null; prompt?: boolean | null }; result: HostDesktopWidgetGrantStatus };
   "desktopWidgets.grantStatus": { params: { pluginId: string }; result: HostDesktopWidgetGrantStatus };
-  "desktopWidgets.listMedia": { params: { grantId: string }; result: DesktopMediaGrantInfo };
-  "desktopWidgets.mutate": { params: { before?: string | null; expectedVersion?: number | null; after: string }; result: HostDesktopWidgetsMutateResult };
-  "desktopWidgets.pickMedia": { params: { pluginId: string; mode: DesktopMediaMode }; result: DesktopMediaGrantInfo | null };
-  "desktopWidgets.removeMedia": { params: { grantId: string }; result: boolean };
+  "desktopWidgets.listMedia": { params: { grantId: string; pluginId: string; isFoundation?: boolean | null }; result: DesktopMediaGrantInfo };
+  "desktopWidgets.mutate": { params: { before?: string | null; expectedVersion?: number | null; after: string; settingKey?: string | null }; result: HostDesktopWidgetsMutateResult };
+  "desktopWidgets.pickMedia": { params: { pluginId: string; pluginName?: string | null; mode: DesktopMediaMode }; result: HostMediaPickStarted };
+  "desktopWidgets.removeMedia": { params: { grantId: string; pluginId: string; isFoundation?: boolean | null }; result: boolean };
   "desktopWidgets.state": { params: Record<string, never> | null; result: HostDesktopWidgetsState };
   "desktopWidgets.syncOwnedWidgets": { params: { ownedWidgets: { [key in string]: Array<string> } }; result: boolean };
   "drag.permissions": { params: { pluginId: string; restricted?: boolean | null }; result: DragPermissions };

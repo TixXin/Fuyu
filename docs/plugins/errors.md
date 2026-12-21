@@ -514,7 +514,7 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 ### `desktop-canvas-bounds-permission`
 
-调用 `desktop.canvas/v1` 的 `displays()` 或查询自身 `grantStatus()`，但 `fuyu.permissions` 没声明 `"desktop:bounds"`（或 `"desktop:layout"`）。把 `"desktop:bounds"` 加进 `fuyu.permissions`。
+调用 `desktop.canvas/v1` 的 `displays()`，但 `fuyu.permissions` 没同时声明 `"system:read"` 与 `"desktop:bounds"`（或 `"desktop:layout"`）。补齐对应权限后再调用。
 
 ### `desktop-canvas-layout-permission`
 

@@ -9,6 +9,7 @@ use std::{
 };
 
 use fuyu_kernel::{
+    plugin_kernel::settings_kv,
     settings::DESKTOP_WIDGETS_KEY,
     settings_file,
 };
@@ -28,20 +29,14 @@ use crate::plugin_kernel::{
     system_control_grants::{unix_millis, valid_plugin_id},
 };
 
-use super::{
-    media::{DesktopMediaGrantInfo, DesktopMediaMode},
-    prompt_dialog::{dispatch_grant_prompt, expire_stale_active_if_any, prompt_parent_window},
-};
+use super::prompt_dialog::{dispatch_grant_prompt, expire_stale_active_if_any, prompt_parent_window};
 
 const STARTUP_BOOTSTRAP_GRACE: Duration = Duration::from_millis(1_500);
-const MEDIA_PICK_LIMIT: usize = 3;
-const MEDIA_PICK_WINDOW_MS: i64 = 10_000;
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static STARTED_AT: OnceLock<Instant> = OnceLock::new();
 static GRANTS: OnceLock<Mutex<GrantStore>> = OnceLock::new();
 static PROMPTS: OnceLock<Mutex<GrantPromptCoordinator>> = OnceLock::new();
-static MEDIA_PICK_HISTORY: OnceLock<Mutex<BTreeMap<String, Vec<i64>>>> = OnceLock::new();
 static SETTINGS_VERSION: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -96,7 +91,11 @@ pub(super) fn init(app: &AppHandle) {
     }
 }
 
-fn resolve_home(app: Option<&AppHandle>) -> Result<PathBuf, String> {
+pub(super) fn app_handle() -> Option<&'static AppHandle> {
+    APP.get()
+}
+
+pub(super) fn resolve_home(app: Option<&AppHandle>) -> Result<PathBuf, String> {
     if let Some(kernel) = crate::todos::try_kernel() {
         return Ok(kernel.foundation().dir().to_path_buf());
     }
@@ -146,31 +145,13 @@ pub(super) fn emit_grants_changed(app: &AppHandle, list: &[PluginDesktopWidgetGr
     let _ = app.emit(grants::GRANTS_CHANGED_EVENT, list);
 }
 
-fn require_plugin_id(plugin_id: &str) -> Result<&str, ServeError> {
+pub(super) fn require_plugin_id(plugin_id: &str) -> Result<&str, ServeError> {
     let trimmed = plugin_id.trim();
     if valid_plugin_id(trimmed) {
         Ok(trimmed)
     } else {
         Err(ServeError::new("forbidden", "A valid plugin id is required."))
     }
-}
-
-fn allow_media_pick(
-    history: &mut BTreeMap<String, Vec<i64>>,
-    plugin_id: &str,
-    now_ms: i64,
-) -> bool {
-    let cutoff = now_ms.saturating_sub(MEDIA_PICK_WINDOW_MS);
-    history.retain(|_, list| {
-        list.retain(|ts| *ts > cutoff);
-        !list.is_empty()
-    });
-    let timestamps = history.entry(plugin_id.to_owned()).or_default();
-    if timestamps.len() >= MEDIA_PICK_LIMIT {
-        return false;
-    }
-    timestamps.push(now_ms);
-    true
 }
 
 #[cfg(any(windows, target_os = "macos"))]
@@ -415,10 +396,23 @@ fn host_mutate(
     before: Option<String>,
     expected_version: Option<u64>,
     after: String,
+    setting_key: Option<String>,
 ) -> Result<HostDesktopWidgetsMutateResult, ServeError> {
+    if let Some(ref key) = setting_key {
+        if settings_kv::permission_for_settings_kv_key(key).is_none() {
+            return Err(ServeError::new(
+                "forbidden",
+                format!("settings.kv/v1 does not expose setting key \"{key}\"."),
+            ));
+        }
+    }
     let (known_plugins, owned_widgets) = ownership_snapshot();
     if let Err(error) = grants::validate_plugin_widgets_payload(&after, &known_plugins, &owned_widgets) {
-        return Err(ServeError::new("too-large", error.to_string()));
+        let code = match error {
+            grants::PayloadSizeError::InvalidJson => "bad-params",
+            _ => "too-large",
+        };
+        return Err(ServeError::new(code, error.to_string()));
     }
     let app = APP.get();
     let home = resolve_home(app).map_err(|message| ServeError::new("failed", message))?;
@@ -442,62 +436,6 @@ fn host_mutate(
         },
     )
     .map_err(|message| ServeError::new("failed", message))
-}
-
-#[host_service("desktopWidgets.pickMedia", timeout_ms = 60_000)]
-fn host_pick_media(
-    plugin_id: String,
-    mode: DesktopMediaMode,
-) -> Result<Option<DesktopMediaGrantInfo>, ServeError> {
-    let plugin_id = require_plugin_id(&plugin_id)?;
-    let Some(app) = APP.get() else {
-        return Err(ServeError::new(
-            "not-foreground",
-            "Media selection requires an active foreground Fuyu window.",
-        ));
-    };
-    if prompt_parent_window(app).is_none() {
-        return Err(ServeError::new(
-            "not-foreground",
-            "Media selection requires an active foreground Fuyu window.",
-        ));
-    }
-    let allowed = {
-        let mut history = MEDIA_PICK_HISTORY
-            .get_or_init(|| Mutex::new(BTreeMap::new()))
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        allow_media_pick(&mut history, plugin_id, unix_millis())
-    };
-    if !allowed {
-        return Err(ServeError::new(
-            "rate-limited",
-            "Too many desktop media picker requests from this plugin.",
-        ));
-    }
-    let home = resolve_home(Some(app)).map_err(|message| ServeError::new("failed", message))?;
-    super::media::pick_media_blocking(app, &home, mode)
-        .map_err(|error| ServeError::new("failed", error.to_string()))
-}
-
-#[host_service("desktopWidgets.listMedia")]
-fn host_list_media(grant_id: String) -> Result<DesktopMediaGrantInfo, ServeError> {
-    if !super::media::is_valid_grant_id(&grant_id) {
-        return Err(ServeError::new("bad-params", "Invalid desktop media grant id."));
-    }
-    let home = resolve_home(APP.get()).map_err(|message| ServeError::new("failed", message))?;
-    super::media::list_grant_in(&home, &grant_id)
-        .map_err(|error| ServeError::new("not-found", error.to_string()))
-}
-
-#[host_service("desktopWidgets.removeMedia")]
-fn host_remove_media(grant_id: String) -> Result<bool, ServeError> {
-    if !super::media::is_valid_grant_id(&grant_id) {
-        return Err(ServeError::new("bad-params", "Invalid desktop media grant id."));
-    }
-    let home = resolve_home(APP.get()).map_err(|message| ServeError::new("failed", message))?;
-    super::media::remove_grant_in(&home, &grant_id)
-        .map_err(|error| ServeError::new("failed", error.to_string()))
 }
 
 #[host_service("desktopWidgets.syncOwnedWidgets")]
@@ -778,20 +716,4 @@ pub fn revoke_plugin_desktop_widget_grants(
         emit_grants_changed(&app, &all);
     }
     Ok(revoked)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn media_pick_rate_limiter_enforces_three_calls_per_ten_seconds_per_plugin() {
-        let mut history = BTreeMap::new();
-        assert!(allow_media_pick(&mut history, "@ann/a", 1_000));
-        assert!(allow_media_pick(&mut history, "@ann/a", 2_000));
-        assert!(allow_media_pick(&mut history, "@ann/a", 5_000));
-        assert!(!allow_media_pick(&mut history, "@ann/a", 10_999));
-        assert!(allow_media_pick(&mut history, "@ann/b", 10_999));
-        assert!(allow_media_pick(&mut history, "@ann/a", 11_001));
-    }
 }

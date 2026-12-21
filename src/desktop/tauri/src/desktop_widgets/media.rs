@@ -7,6 +7,7 @@ use std::time::UNIX_EPOCH;
 
 use image::imageops::FilterType;
 use image::{GenericImageView, ImageFormat};
+use ring::hmac;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tauri::AppHandle;
@@ -18,12 +19,15 @@ use crate::home_dir;
 use crate::user_error::UserError;
 
 const GRANTS_FILE: &str = "desktop-widget-media.json";
+pub(super) const SECRET_FILE: &str = "desktop-widget-media.key";
+const SECRET_LEN: usize = 32;
+const BUILTIN_MEDIA_OWNER: &str = "desktop-widgets";
 const CACHE_DIR: &str = "desktop-widget-media-cache";
 const MAX_FOLDER_IMAGES: usize = 500;
 const MAX_IMAGE_BYTES: u64 = 20 * 1024 * 1024;
 const MAX_PASSTHROUGH_GIF_BYTES: u64 = 6 * 1024 * 1024;
 const MAX_CACHE_DIMENSION: u32 = 1280;
-const ALLOWED_EXTS: [&str; 6] = ["png", "jpg", "jpeg", "webp", "gif", "bmp"];
+pub(super) const ALLOWED_EXTS: [&str; 6] = ["png", "jpg", "jpeg", "webp", "gif", "bmp"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -40,6 +44,8 @@ struct StoredGrant {
     mode: DesktopMediaMode,
     root_path: String,
     label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    owner_plugin: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -148,20 +154,77 @@ pub(crate) fn collect_grant_files(mode: DesktopMediaMode, root: &Path) -> Vec<Pa
     }
 }
 
-fn grant_id_for(mode: DesktopMediaMode, canonical: &Path) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(match mode {
-        DesktopMediaMode::File => b"file\0" as &[u8],
-        DesktopMediaMode::Folder => b"folder\0" as &[u8],
-    });
-    hasher.update(canonical.to_string_lossy().as_bytes());
-    let digest = hasher.finalize();
-    let mut hex = String::with_capacity(16);
-    for byte in &digest[..8] {
+fn decode_hex_secret(raw: &str) -> Option<[u8; SECRET_LEN]> {
+    let trimmed = raw.trim();
+    if trimmed.len() != SECRET_LEN * 2 {
+        return None;
+    }
+    let mut out = [0u8; SECRET_LEN];
+    for (idx, slot) in out.iter_mut().enumerate() {
+        let pair = trimmed.get(idx * 2..idx * 2 + 2)?;
+        *slot = u8::from_str_radix(pair, 16).ok()?;
+    }
+    Some(out)
+}
+
+fn encode_hex(bytes: &[u8]) -> String {
+    let mut hex = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
         use std::fmt::Write;
         let _ = write!(hex, "{byte:02x}");
     }
     hex
+}
+
+fn load_or_create_secret(home: &Path) -> Result<[u8; SECRET_LEN], UserError> {
+    let secret_path = home.join(SECRET_FILE);
+    if let Ok(raw) = fs::read_to_string(&secret_path) {
+        if let Some(secret) = decode_hex_secret(&raw) {
+            return Ok(secret);
+        }
+    }
+    let mut secret = [0u8; SECRET_LEN];
+    getrandom::fill(&mut secret)
+        .map_err(|error| UserError::from(format!("Could not generate desktop media secret: {error}")))?;
+    fs::create_dir_all(home).map_err(|error| UserError::from(error.to_string()))?;
+    let encoded = encode_hex(&secret);
+    replace_file(&secret_path, encoded.as_bytes()).map_err(|error| UserError::from(error.to_string()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&secret_path, fs::Permissions::from_mode(0o600));
+    }
+    Ok(secret)
+}
+
+fn grant_id_for(
+    secret: &[u8; SECRET_LEN],
+    owner_plugin: &str,
+    mode: DesktopMediaMode,
+    canonical: &Path,
+) -> String {
+    let key = hmac::Key::new(hmac::HMAC_SHA256, secret);
+    let mut ctx = hmac::Context::with_key(&key);
+    ctx.update(b"v2\0");
+    ctx.update(owner_plugin.as_bytes());
+    ctx.update(b"\0");
+    ctx.update(match mode {
+        DesktopMediaMode::File => b"file\0" as &[u8],
+        DesktopMediaMode::Folder => b"folder\0" as &[u8],
+    });
+    ctx.update(canonical.to_string_lossy().as_bytes());
+    let tag = ctx.sign();
+    encode_hex(&tag.as_ref()[..8])
+}
+
+fn grant_visible_to(grant: &StoredGrant, caller_plugin: Option<&str>, allow_all: bool) -> bool {
+    if allow_all {
+        return true;
+    }
+    let Some(caller) = caller_plugin.map(str::trim).filter(|id| !id.is_empty()) else {
+        return false;
+    };
+    grant.owner_plugin.as_deref() == Some(caller)
 }
 
 fn display_label_for(path: &Path) -> String {
@@ -193,11 +256,16 @@ fn relative_paths_for(grant_id: &str, count: usize) -> Vec<String> {
         .collect()
 }
 
-pub(crate) fn register_grant_in(
+pub(crate) fn register_grant_for_plugin_in(
     home: &Path,
+    owner_plugin: &str,
     mode: DesktopMediaMode,
     raw_path: &Path,
 ) -> Result<DesktopMediaGrantInfo, UserError> {
+    let owner = owner_plugin.trim();
+    if owner.is_empty() {
+        return Err(UserError::from("A valid plugin id is required."));
+    }
     let canonical = fs::canonicalize(raw_path)
         .map_err(|error| UserError::from(format!("Could not access selected media path: {error}")))?;
     let files = collect_grant_files(mode, &canonical);
@@ -206,9 +274,10 @@ pub(crate) fn register_grant_in(
             "No supported images (PNG, JPG, WebP, GIF, BMP up to 20 MB) were found.",
         ));
     }
-    let grant_id = grant_id_for(mode, &canonical);
     let label = display_label_for(&canonical);
     let _guard = lock_store();
+    let secret = load_or_create_secret(home)?;
+    let grant_id = grant_id_for(&secret, owner, mode, &canonical);
     let mut store = read_store(home);
     store.grants.insert(
         grant_id.clone(),
@@ -217,6 +286,7 @@ pub(crate) fn register_grant_in(
             mode,
             root_path: canonical.to_string_lossy().into_owned(),
             label: label.clone(),
+            owner_plugin: Some(owner.to_owned()),
         },
     );
     write_store(home, &store)?;
@@ -230,13 +300,29 @@ pub(crate) fn register_grant_in(
     })
 }
 
-pub(crate) fn list_grant_in(home: &Path, grant_id: &str) -> Result<DesktopMediaGrantInfo, UserError> {
+pub(crate) fn register_grant_in(
+    home: &Path,
+    mode: DesktopMediaMode,
+    raw_path: &Path,
+) -> Result<DesktopMediaGrantInfo, UserError> {
+    register_grant_for_plugin_in(home, BUILTIN_MEDIA_OWNER, mode, raw_path)
+}
+
+pub(crate) fn list_grant_for_plugin_in(
+    home: &Path,
+    grant_id: &str,
+    caller_plugin: Option<&str>,
+    allow_all: bool,
+) -> Result<DesktopMediaGrantInfo, UserError> {
     if !is_valid_grant_id(grant_id) {
         return Err(UserError::from("Invalid desktop media grant id."));
     }
     let grant = {
         let _guard = lock_store();
-        read_store(home).grants.remove(grant_id)
+        read_store(home)
+            .grants
+            .remove(grant_id)
+            .filter(|entry| grant_visible_to(entry, caller_plugin, allow_all))
     }
     .ok_or_else(|| UserError::from("Desktop media grant not found."))?;
     let files = collect_grant_files(grant.mode, Path::new(&grant.root_path));
@@ -250,17 +336,37 @@ pub(crate) fn list_grant_in(home: &Path, grant_id: &str) -> Result<DesktopMediaG
     })
 }
 
-pub(crate) fn remove_grant_in(home: &Path, grant_id: &str) -> Result<bool, UserError> {
+pub(crate) fn list_grant_in(home: &Path, grant_id: &str) -> Result<DesktopMediaGrantInfo, UserError> {
+    list_grant_for_plugin_in(home, grant_id, Some(BUILTIN_MEDIA_OWNER), true)
+}
+
+pub(crate) fn remove_grant_for_plugin_in(
+    home: &Path,
+    grant_id: &str,
+    caller_plugin: Option<&str>,
+    allow_all: bool,
+) -> Result<bool, UserError> {
     if !is_valid_grant_id(grant_id) {
         return Ok(false);
     }
     let _guard = lock_store();
     let mut store = read_store(home);
+    let can_remove = store
+        .grants
+        .get(grant_id)
+        .is_some_and(|entry| grant_visible_to(entry, caller_plugin, allow_all));
+    if !can_remove {
+        return Ok(false);
+    }
     let removed = store.grants.remove(grant_id).is_some();
     if removed {
         write_store(home, &store)?;
     }
     Ok(removed)
+}
+
+pub(crate) fn remove_grant_in(home: &Path, grant_id: &str) -> Result<bool, UserError> {
+    remove_grant_for_plugin_in(home, grant_id, Some(BUILTIN_MEDIA_OWNER), true)
 }
 
 fn cache_key(path: &Path, len: u64, modified_secs: u64) -> String {
@@ -271,12 +377,7 @@ fn cache_key(path: &Path, len: u64, modified_secs: u64) -> String {
     hasher.update(modified_secs.to_le_bytes());
     hasher.update(MAX_CACHE_DIMENSION.to_le_bytes());
     let digest = hasher.finalize();
-    let mut hex = String::with_capacity(32);
-    for byte in &digest[..16] {
-        use std::fmt::Write;
-        let _ = write!(hex, "{byte:02x}");
-    }
-    hex
+    encode_hex(&digest[..16])
 }
 
 pub(crate) fn load_downsampled_image(home: &Path, path: &Path) -> Option<(&'static str, Vec<u8>)> {
@@ -357,7 +458,7 @@ pub(crate) fn read_media_asset(grant_id: &str, index: usize) -> Option<(&'static
     read_media_asset_in(home, grant_id, index)
 }
 
-fn file_path_to_pathbuf(value: FilePath) -> Option<PathBuf> {
+pub(super) fn file_path_to_pathbuf(value: FilePath) -> Option<PathBuf> {
     match value {
         FilePath::Path(path) => Some(path),
         FilePath::Url(url) => url.to_file_path().ok(),
@@ -382,17 +483,6 @@ fn prompt_media_selection(app: &AppHandle, mode: DesktopMediaMode) -> Option<Pat
         }
     }
     rx.recv().ok().flatten().and_then(file_path_to_pathbuf)
-}
-
-pub(super) fn pick_media_blocking(
-    app: &AppHandle,
-    home: &Path,
-    mode: DesktopMediaMode,
-) -> Result<Option<DesktopMediaGrantInfo>, UserError> {
-    let Some(selected) = prompt_media_selection(app, mode) else {
-        return Ok(None);
-    };
-    register_grant_in(home, mode, &selected).map(Some)
 }
 
 pub(crate) async fn pick_media(
