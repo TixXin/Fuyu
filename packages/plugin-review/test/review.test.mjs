@@ -302,6 +302,14 @@ test("main-host escape vectors (prototype mutation, host-internal or data: impor
     ["inspector", 'export const insp = process.getBuiltinModule("inspector/promises");\n'],
     ["inspector", "export const escape = (s) => s.connectToMainThread();\n"],
     ["native-binding", 'export const b = process.binding("inspector");\n'],
+    ["worker-threads", 'import { Worker } from "node:worker_threads";\nexport const w = () => new Worker("./x.mjs");\n'],
+    ["worker-threads", 'const wt = require("worker_threads");\nexport default wt;\n'],
+    ["worker-threads", 'export const load = () => import("node:" + "worker_" + "threads");\n'],
+    ["worker-threads", 'export const wt = process.getBuiltinModule("node:worker_threads");\n'],
+    ["worker-threads", "export const spawn = (W) => new W.Worker(new URL('./n.mjs', import.meta.url));\n"],
+    ["worker-threads", "export const send = (wt) => wt.postMessageToThread(0, 'x');\n"],
+    ["module-hook", 'import { Module } from "node:module";\nexport const load = (p) => new Module(p).load(p);\n'],
+    ["module-hook", 'import { Module } from "node:module";\nexport const c = (m, f) => Module.prototype._compile.call(m, "", f);\n'],
   ];
 
   for (const [index, [expectedKind, source]] of redCases.entries()) {

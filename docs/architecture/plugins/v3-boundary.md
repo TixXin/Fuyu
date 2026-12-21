@@ -77,9 +77,22 @@
 - 拦不住的还有：改 `Object.prototype` / `Promise.prototype` 等全局原型影响宿主代码、`Context.prototype` 等 cordis 共享类、读写宿主进程能碰的文件和环境，也没有堆配额和死循环看门狗。
 
 因此，同堆白名单代理仅作防误用与开发开关下的纵深防御；对正式运行的官方包与第三方包，隔离分层如下：
-- **Worker 双域线程隔离（故障隔离 + 跨堆防误用，非完整进程级安全边界）**：官方域与第三方域分线程不混堆、各自拥有独立 V8 Isolate 与老生代堆配额、线程边界只放 `verifyRpcOwnership` 白名单 RPC，并在 `worker-child` 启动时（加载任何插件前，且剥离 `--expose-internals` / `--inspect*`）封死 `node:inspector` / `inspector/promises`（含 `Session.prototype.connectToMainThread`、加载器钩子、`Module._load`、`process.getBuiltinModule`）、封死 `process.binding` / `process._linkedBinding`、抹除导出的 `parentPort` / `workerData`，并在子宿主启动后锁死非宿主代码对 `src/host/*` 内部文件的导入。线程隔离阻断了同堆直接访问与单插件故障扩散，但由于 `worker_threads` 仍与主宿主共处同一操作系统进程（共享进程级文件系统与子进程能力，无进程级 `--permission`），它**不是对抗恶意代码的完整安全边界**。
-- **受限子进程（完整进程级安全边界）**：未信任手动包与未审团队源包运行在独立子进程，启用 Node `--permission`、仅放行本插件包目录只读与本插件 `data/<id>` 读写、零 `--allow-net`，构成完整的操作系统进程级安全边界。
-- **市场静态审核与访问记录**：针对进入 Worker 域的市场包，市场审核（`packages/plugin-review`）将篡改内置原型、导入宿主内部路径或 `data:` / `blob:` / `http(s):` 模块、访问 `node:inspector` / `connectToMainThread`、调用 `process.binding` / `_linkedBinding` / `dlopen`、`module.registerHooks` / `module.register`、`createRequire` 伪造父路径与 `node:vm` 一律标红拦截，运行时配合访问记录（`access`）审计。
+- **Worker 双域线程（防误用 + 故障隔离，不是完整安全边界）**：官方域与第三方域分线程不混堆、各自有独立的 V8 Isolate 与老生代堆配额，线程边界只放 `verifyRpcOwnership` 白名单 RPC。`worker-child` 在加载任何插件之前先跑 `worker-lockdown.mjs`（2026-12-21 E125.19 第三轮补全）：
+  - `node:inspector` / `inspector/promises`、`node:worker_threads` 和 `internal/*`：静态和动态 `import`、`require`、`createRequire`、`process.getBuiltinModule`、`Module._load` 一律回 `forbidden`；模块对象上的 `Session.prototype.connectToMainThread`、`Worker`、`BroadcastChannel`、`postMessageToThread` 和全局 `BroadcastChannel` 换成抛错，`parentPort` / `workerData` 读到 `null`。插件不能再开嵌套 Worker，也就没有一个不受封锁的新线程去连主线程。
+  - `process.binding`、`process._linkedBinding`、`process.dlopen` 抛 `forbidden`（Worker 里不加载原生扩展）。
+  - 模块钩子：宿主自己的钩子经 `module-hooks.mjs` 预先取到的原函数注册，装完后 `module.registerHooks` / `module.register` 封死，插件不能再挂一层先于守卫执行的钩子。
+  - 宿主内部文件（`src/host/` 下除公开入口外的文件，发布版为宿主打包目录里的块文件）：`import-guard.mjs` 在加载插件前就锁定，只放行「以 `import` 方式、且发起文件本身是宿主代码」的解析；`require` / `createRequire` 解析宿主内部文件一律拒绝，不看传入的父路径。会让 V8 把别的文件名当成发起方的入口也封了：`node:vm` 各入口不收 `USE_MAIN_CONTEXT_DEFAULT_LOADER`、不收宿主文件名，`Module.prototype._compile` 不能以宿主文件名编译别的内容，`Module.prototype.load` / `Module._extensions` 不能直接载入宿主内部文件。
+  - 和主宿主的通道（`parentPort`）、共享归因内存只存在 `worker-child` 的私有闭包里，`lockdownWorkerChild()` 只在第一次调用时交出，再调回 `null`。
+  - Worker 的启动开关从主进程里只继承 `--(no-)experimental-strip-types`、`--(no-)experimental-transform-types`、`--enable-source-maps`（`worker-slot.mjs` 的 `workerExecArgv`），丢掉 `--expose-internals`、`--inspect*` 等；V8 开关（`--disallow-code-generation-from-strings`、堆大小）本来就对整个进程生效。
+
+  这些都是 JS 层的封堵：同一线程里的插件代码和宿主代码权限相同，Worker 又和主宿主在同一个操作系统进程里（共享文件系统、子进程和网络能力，没有 `--permission`），所以 Worker 域挡的是误用、意外和已知的逃逸写法，加上单插件故障不扩散，**不是对抗恶意代码的完整安全边界**。已知在 JS 层封不死的残余面：
+  - `child_process` 仍可用（插件合法需要运行程序，审核标黄人工看）：可以起一个新的 node 对浮屿主进程 `process._debugProcess(pid)`（Windows）或发 `SIGUSR1`（macOS / Linux）打开主进程调试端口再连上去，效果等于 inspector；也可以起任意程序绕开网络闸门。可在 Rust 启动参数补 `--disable-sigusr1`，Windows 上 `_debugProcess` 是否同被禁要实测。
+  - 文件：Worker 里的插件和宿主同权限，能读写宿主进程能碰的文件（别的插件的 `data/`、宿主代码目录、用户目录）。
+  - 同一个 Worker 槽里的插件共享一个 V8 堆和全局对象：能改内置原型、拿到别的插件交给它的回调；卡死、超内存的归因依赖同线程写入的活动插件编号，恶意代码仍可能设法在别人的作用域里跑代码，把一次故障记到同槽别人头上。
+  - 以后 Node 新增的「以任意文件名编译代码」的入口、公开 SDK 入口里若出现按调用方给的说明符做 `import()` 的函数，都会绕过「发起文件是不是宿主代码」的判定，新增时要同步封。
+  - 拼接出来的模块名（`import("node:" + 变量)`）市场审核只能标黄「非字面量的动态 import()」，靠运行时封堵兜底。
+- **受限子进程（完整进程级安全边界）**：不受信任的代码一律走这里：手动安装且没验签（`source: "manual"` 且没有 `verified: true`）、团队源未审（`unreviewed: true`）的包（`official-option.mjs` 的 `restrictedEntry`），只有用户在插件页显式「信任」（`trusted: true`）后才离开受限进程进第三方 Worker 域。每个受限插件一个子进程，启用 Node `--permission`，只放行本插件包目录只读与本插件 `data/<id>` 读写，零 `--allow-net`、不给 `--allow-worker` / `--allow-child-process` / `--allow-addons` / `--allow-inspector`，构成操作系统进程级的安全边界。开发文件夹（`source: "dev"`）是开发者自己的代码，进第三方 Worker 域。
+- **市场静态审核与访问记录**：针对进入 Worker 域的市场包，市场审核（`packages/plugin-review`）将篡改内置原型、导入宿主内部路径或 `data:` / `blob:` / `http(s):` 模块、访问 `node:inspector` / `connectToMainThread`、使用 `node:worker_threads` / `new Worker` / `postMessageToThread`、调用 `process.binding` / `_linkedBinding` / `dlopen`、`module.registerHooks` / `module.register` / `Module._load` / `new Module().load` / `Module.prototype._compile`、`createRequire` 伪造父路径与 `node:vm` 一律标红拦截，运行时配合访问记录（`access`）审计。
 
 Rust 的方法是标了 `#[plugin_base::host_service("<方法>")]` 的领域函数，`Serve::registered()` 读出全部（宏的写法见 [v3-services.md](v3-services.md)「Rust 那条路」，E36.3.4）。现在有：
 

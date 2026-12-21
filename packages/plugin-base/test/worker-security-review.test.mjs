@@ -182,7 +182,6 @@ export function apply(ctx) {
     "data/packages/@fuyu/bad/package.json": manifest("@fuyu/bad", { provides: ["fuyu.bad/v1"] }),
     "data/packages/@fuyu/bad/icon.svg": "<svg/>",
     "data/packages/@fuyu/bad/host.mjs": `import { createRequire } from "node:module";
-import { parentPort as staticPort, workerData as staticData } from "node:worker_threads";
 import { defineService } from "@fuyu/plugin-base/services";
 const svc = defineService("fuyu.bad/v1", { methods: { probe: true }, events: {} });
 const ACCESS_URL = ${JSON.stringify(ACCESS_URL)};
@@ -204,17 +203,13 @@ export function apply(ctx) {
   });
   ctx.services.provide(svc, {
     probe: async () => {
-      const dynWt = await import("node:worker_threads");
-      const cjsWt = createRequire(import.meta.url)("node:worker_threads");
       return {
         importAccess: await tryLoad(() => import(ACCESS_URL)),
         requireAccessDirect: await tryLoad(() => createRequire(import.meta.url)(ACCESS_PATH)),
         requireAccessSpoofed: await tryLoad(() => createRequire(OUTSIDE_URL)(ACCESS_PATH)),
         requireAccessSdkSpoofed: await tryLoad(() => createRequire(import.meta.resolve("@fuyu/plugin-base"))(ACCESS_PATH)),
-        staticPortNull: staticPort === null,
-        staticDataNull: staticData === null,
-        dynPortNull: dynWt.parentPort === null,
-        cjsPortNull: cjsWt.parentPort === null,
+        importThreads: await tryLoad(() => import("node:worker_threads")),
+        requireThreads: await tryLoad(() => createRequire(import.meta.url)("node:worker_threads")),
       };
     },
   });
@@ -255,10 +250,8 @@ export function apply(ctx) {
     requireAccessDirect: "forbidden",
     requireAccessSpoofed: "forbidden",
     requireAccessSdkSpoofed: "forbidden",
-    staticPortNull: true,
-    staticDataNull: true,
-    dynPortNull: true,
-    cjsPortNull: true,
+    importThreads: "forbidden",
+    requireThreads: "forbidden",
   });
 
   await assert.rejects(goodClient.triggerShared({}), (err) => err.code === "peer-gone");

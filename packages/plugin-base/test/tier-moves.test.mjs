@@ -9,6 +9,7 @@ import { TIER, withTier } from "../src/host/tiers.mjs";
 import { eventually, launch, window as openWindow } from "./peer-harness.mjs";
 import { sleep, workspace } from "./workspace.mjs";
 
+globalThis.__threadTag = 0;
 const cleanup = [];
 after(async () => {
   for (const step of cleanup.splice(0).reverse()) await step();
@@ -59,9 +60,8 @@ function pkg(id, version, { app, use, timers = true }) {
     [`${root}/icon.svg`]: "<svg/>",
     [`${root}/host.mjs`]: `import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { isMainThread } from "node:worker_threads";
 const tag = ${JSON.stringify(`${id}@${version}`)};
-const where = isMainThread ? "main" : "worker";
+const where = globalThis.__threadTag === 0 ? "main" : "worker";
 export function apply(ctx) {
   mkdirSync(ctx.dataDir, { recursive: true });
   const note = (what) => appendFileSync(join(ctx.dataDir, "life.log"), [what, tag, where].join(" ") + "\\n");

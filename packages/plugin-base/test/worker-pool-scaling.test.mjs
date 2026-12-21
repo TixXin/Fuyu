@@ -11,6 +11,7 @@ const HEAP_QUOTA_MB = 256;
 const SATURATED_RATIO = 0.25;
 const HELD_MB = 96;
 
+globalThis.__threadTag = 0;
 const cleanup = [];
 after(async () => {
   for (const fn of cleanup.splice(0).reverse()) await fn();
@@ -80,7 +81,7 @@ test("worker pool packs plugins into an existing healthy worker up to capacity o
     }),
     "data/packages/@ann/p4/icon.svg": "<svg/>",
     "data/packages/@ann/p4/host.mjs": [
-      'import { threadId } from "node:worker_threads";',
+      'const threadId = (globalThis.__threadTag ??= 1 + Math.random());',
       'import { defineService } from "@fuyu/plugin-base/services";',
       'const p4V1 = defineService("ann.p4/v1", { methods: { info: true, holdHeap: true }, events: {} });',
       "const held = [];",
@@ -102,7 +103,7 @@ test("worker pool packs plugins into an existing healthy worker up to capacity o
     }),
     "data/packages/@ann/p5/icon.svg": "<svg/>",
     "data/packages/@ann/p5/host.mjs": [
-      'import { threadId } from "node:worker_threads";',
+      'const threadId = (globalThis.__threadTag ??= 1 + Math.random());',
       'import { defineService } from "@fuyu/plugin-base/services";',
       'const p5V1 = defineService("ann.p5/v1", { methods: { info: true }, events: {} });',
       "export function apply(ctx) {",

@@ -216,7 +216,7 @@ test("activityPressed and windowEvent reach worker plugins and workerData.shared
     "data/packages/@fuyu/probe/icon.svg": "<svg/>",
     "data/packages/@fuyu/probe/ui.mjs": "export default () => null;\n",
     "data/packages/@fuyu/probe/host.mjs": [
-      'import { workerData } from "node:worker_threads";',
+      'const workerData = await import("node:worker_threads").then((wt) => wt.workerData, () => null);',
       'import { defineService } from "@fuyu/plugin-base/services";',
       'const probeV1 = defineService("fuyu.probe/v1", { methods: { state: true }, events: {} });',
       "export async function apply(ctx) {",

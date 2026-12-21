@@ -25,7 +25,8 @@ const DUNDER_PROTO_ASSIGN_RE = new RegExp(
   "g",
 );
 
-const MODULE_HOOK_CALL_RE = /\bregisterHooks\s*\(|\b(?:module|Module)\s*\.\s*register\s*\(|\b(?:module|Module)\s*\.\s*_(?:load|resolveFilename|extensions|cache|compile)\b/g;
+const MODULE_HOOK_CALL_RE = /\bregisterHooks\s*\(|\b(?:module|Module)\s*\.\s*register\s*\(|\b(?:module|Module)\s*\.\s*_(?:load|resolveFilename|extensions|cache|compile)\b|\bnew\s+Module\s*\(|\bModule\s*\.\s*prototype\s*\.\s*(?:_compile|load)\b/g;
+const WORKER_THREAD_RE = /\bnew\s+(?:[\w$]+\s*\.\s*)?Worker\s*\(|\bpostMessageToThread\b/g;
 const INSPECTOR_MAIN_THREAD_RE = /\bconnectToMainThread\b/g;
 const GET_BUILTIN_MODULE_PREFIX_RE = /\bgetBuiltinModule\s*\(\s*$/;
 const NON_LOCAL_MODULE_RE = /^(?:data|blob|https?):/i;
@@ -40,6 +41,7 @@ function redlineBuiltinOf(specifier) {
   const head = bare.split("/")[0];
   if (head === "inspector") return "inspector";
   if (head === "vm") return "vm";
+  if (head === "worker_threads") return "worker-threads";
   return null;
 }
 
@@ -129,6 +131,7 @@ export function scanEscapeVectors({ masked, stripped, chainsList, push }) {
   for (const match of stripped.matchAll(DUNDER_PROTO_ASSIGN_RE)) markProto(match.index);
   for (const match of masked.matchAll(MODULE_HOOK_CALL_RE)) push("module-hook", match.index);
   for (const match of stripped.matchAll(INSPECTOR_MAIN_THREAD_RE)) push("inspector", match.index, "connectToMainThread");
+  for (const match of masked.matchAll(WORKER_THREAD_RE)) push("worker-threads", match.index);
   scanCreateRequireSpoof(masked, stripped, push);
   for (const chain of chainsList) {
     const before = masked.slice(Math.max(0, chain.start - 40), chain.start);

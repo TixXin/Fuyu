@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import module from "node:module";
+import { registerHostHooks } from "./module-hooks.mjs";
 import { isAbsolute, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -95,7 +95,7 @@ function withToken(url, token) {
 function install() {
   if (installed) return;
   installed = true;
-  module.registerHooks({
+  registerHostHooks({
     resolve(specifier, context, next) {
       const result = next(specifier, context);
       const token = tokenOf(context.parentURL);

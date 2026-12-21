@@ -16,6 +16,7 @@ import {
 import { selectHealthyWorkerSlot } from "../src/host/worker-slot.mjs";
 import { until, workspace } from "./workspace.mjs";
 
+globalThis.__threadTag = 0;
 const cleanup = [];
 after(async () => {
   for (const fn of cleanup.splice(0).reverse()) await fn();
@@ -224,8 +225,9 @@ export function apply(ctx) {
       inject: { optional: ["search.sources"] },
     }),
     "data/packages/@fuyu/probe-a/icon.svg": "<svg/>",
-    "data/packages/@fuyu/probe-a/host.mjs": `import { isMainThread, threadId } from "node:worker_threads";
-import { defineService } from "@fuyu/plugin-base/services";
+    "data/packages/@fuyu/probe-a/host.mjs": `import { defineService } from "@fuyu/plugin-base/services";
+const threadId = (globalThis.__threadTag ??= 1 + Math.random());
+const isMainThread = threadId === 0;
 const svc = defineService("fuyu.probe-a/v1", { methods: { info: true }, events: {} });
 export function apply(ctx) {
   ctx.services.provide(svc, { info: () => ({ isMainThread, threadId }) });
@@ -242,8 +244,9 @@ export function apply(ctx) {
       provides: ["fuyu.probe-b/v1"],
     }),
     "data/packages/@fuyu/probe-b/icon.svg": "<svg/>",
-    "data/packages/@fuyu/probe-b/host.mjs": `import { isMainThread, threadId } from "node:worker_threads";
-import { defineService } from "@fuyu/plugin-base/services";
+    "data/packages/@fuyu/probe-b/host.mjs": `import { defineService } from "@fuyu/plugin-base/services";
+const threadId = (globalThis.__threadTag ??= 1 + Math.random());
+const isMainThread = threadId === 0;
 const svc = defineService("fuyu.probe-b/v1", { methods: { info: true }, events: {} });
 export function apply(ctx) {
   ctx.services.provide(svc, { info: () => ({ isMainThread, threadId }) });
@@ -253,8 +256,9 @@ export function apply(ctx) {
       provides: ["fuyu.desktop-widgets/v1"],
     }),
     "data/packages/@fuyu/base-desktop-widgets/icon.svg": "<svg/>",
-    "data/packages/@fuyu/base-desktop-widgets/host.mjs": `import { isMainThread, threadId } from "node:worker_threads";
-import { defineService } from "@fuyu/plugin-base/services";
+    "data/packages/@fuyu/base-desktop-widgets/host.mjs": `import { defineService } from "@fuyu/plugin-base/services";
+const threadId = (globalThis.__threadTag ??= 1 + Math.random());
+const isMainThread = threadId === 0;
 const svc = defineService("fuyu.desktop-widgets/v1", { methods: { info: true }, events: {} });
 export function apply(ctx) {
   ctx.services.provide(svc, { info: () => ({ isMainThread, threadId }) });
@@ -265,8 +269,9 @@ export function apply(ctx) {
       inject: { required: ["search.sources"] },
     }),
     "data/packages/@ann/probe/icon.svg": "<svg/>",
-    "data/packages/@ann/probe/host.mjs": `import { isMainThread, threadId } from "node:worker_threads";
-import { defineService } from "@fuyu/plugin-base/services";
+    "data/packages/@ann/probe/host.mjs": `import { defineService } from "@fuyu/plugin-base/services";
+const threadId = (globalThis.__threadTag ??= 1 + Math.random());
+const isMainThread = threadId === 0;
 const svc = defineService("ann.probe/v1", { methods: { info: true }, events: {} });
 export const inject = ["search.sources"];
 export function apply(ctx) {

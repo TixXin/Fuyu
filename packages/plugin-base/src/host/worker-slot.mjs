@@ -201,11 +201,17 @@ export async function pickOrSpawnDomainSlot(pool, plugin) {
   return fallback ?? pool.spawnSlot(domain);
 }
 
+const WORKER_SAFE_FLAGS = /^--(?:(?:no-)?experimental-(?:strip|transform)-types|enable-source-maps)$/;
+
+export function workerExecArgv(execArgv = process.execArgv) {
+  return execArgv.filter((arg) => WORKER_SAFE_FLAGS.test(arg));
+}
+
 export async function createWorkerSlot({ id, domain = "third-party", workerData, resourceLimits, timeoutMs, onNotify, onCall, onCrash }) {
   const sharedBuffer = new SharedArrayBuffer(64);
   const sharedView = new Int32Array(sharedBuffer);
   const worker = new Worker(WORKER_CHILD_URL, {
-    execArgv: [],
+    execArgv: workerExecArgv(),
     workerData: { ...workerData, sharedBuffer },
     resourceLimits,
   });

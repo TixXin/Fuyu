@@ -5,7 +5,6 @@ import { getHeapStatistics } from "node:v8";
 import { installRemoteSeams, invokeRemoteCallback } from "../app/host.mjs";
 import { currentPlugin, setScopeHooks } from "./access.mjs";
 import { blame } from "./blame.mjs";
-import { lockHostInternals } from "./import-guard.mjs";
 import { startHost } from "./kernel.mjs";
 import { installNetGuard, officialPlugin } from "./net-guard.mjs";
 import { serviceError } from "./services.mjs";
@@ -322,7 +321,6 @@ host = await startHost({
     notifyParent("worker.log", plugin ? { ...entry, plugin } : entry);
   },
 });
-lockHostInternals();
 remoteLink.host = host;
 remoteSeams = installRemoteSeams(host.ctx, remoteLink);
 for (const ext of host.extensions) {

@@ -129,12 +129,12 @@ test("a closed island is asked for through Rust, and the plugin gets the island'
   assert.ok(!dock.includes("island.request"), "a side dock is not the island");
 });
 
-test("a dormant plugin kept in the main host for its seam opens its page with the island open or closed, and its settings", async () => {
+test("a dormant seam plugin in the worker pool opens its page with the island open or closed, and its settings", async () => {
   const started = await start();
   const island = await openIsland(started);
   assert.equal(await started.run("@ann/finder"), "opened");
   const status = (await island.call("status")).find((item) => item.id === "@ann/finder");
-  assert.deepEqual([status.state, status.tier], ["running", undefined]);
+  assert.deepEqual([status.state, status.tier], ["running", "worker"]);
   assert.deepEqual(island.requests.map(({ action, plugin: id, page }) => [action, id, page]), [["open", "@ann/finder", "calc-page"]]);
   await island.call.close();
   started.onSummon(async ({ id }) => {
