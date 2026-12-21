@@ -12,6 +12,7 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-21 | Mac | #2285 | 3 | 无 | 约 12 分 | 0 | 无 | 推手；D243 修 winrel 满载下的计时测试，连带 d34139ae3（plugin-review 不把 .db 当域名），`--unverified` 走 CI；关了 #2283 |
 | 2026-12-21 | Mac | #2284 | 2 | 约 6 分 | 约 55 分 | 1 | winrel 满载：verify 只挂 Phase 5 lifecycle E2E 60 秒超时，CI frontend 跑同一测试过了，`--unverified`；推到含 land-log 的提交，CI 重跑一轮 | 推手；E125.22 碰了宿主，autoland 验过、报「等总管审」，总管已放行；关了 #2278 |
 | 2026-12-21 | Mac | — | 3 | 约 6 分 | 25 分 | 1 | mq:verify 61f16c1fb 没过：verify；这一批到 61f16c1fb，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-21T09-54-01-310Z-61f16c1fb.log | autoland |
 | 2026-12-21 | Mac | #2279 | 2 | 无 | 约 5 分 | 0 | 无 | 推手；C289 只改 CSS、样式和回归页，`--unverified` 走 CI；关了 #2275；后面的 61f16c1fb 没带 |
