@@ -8,13 +8,22 @@ const EXTRA_PRIVATE_PREFIXES: &[&str] = &[
     "approval-plugin-grants",
     "plugin-secrets",
     "sync-lan-peers",
-    "mobile-",
-    "todo",
+    "mobile-new-session",
+    "mobile-surface-grants",
 ];
 
-fn is_private_entry(name: &str) -> bool {
+const EXTRA_PRIVATE_NAMES: &[&str] = &["todo"];
+
+const COMMON_NAMES_LEFT_IN_PICKED_FOLDERS: &[&str] = &["models", "fonts", "runtime", "pets", "plugins", "sound-packs"];
+
+fn is_private_entry(name: &str, owned: bool) -> bool {
     let lower = name.to_ascii_lowercase();
-    crate::uninstall_cleanup::is_managed_home_entry(&lower) || EXTRA_PRIVATE_PREFIXES.iter().any(|prefix| lower.starts_with(prefix))
+    if !owned && COMMON_NAMES_LEFT_IN_PICKED_FOLDERS.contains(&lower.as_str()) {
+        return false;
+    }
+    crate::uninstall_cleanup::is_managed_home_entry(&lower)
+        || EXTRA_PRIVATE_NAMES.contains(&lower.as_str())
+        || EXTRA_PRIVATE_PREFIXES.iter().any(|prefix| lower.starts_with(prefix))
 }
 
 pub fn tighten_own_dir(dir: &Path) {
@@ -35,7 +44,7 @@ pub fn tighten_home(home: &Path, owned: bool) -> usize {
     };
     entries
         .flatten()
-        .filter(|entry| entry.file_name().to_str().is_some_and(is_private_entry))
+        .filter(|entry| entry.file_name().to_str().is_some_and(|name| is_private_entry(name, owned)))
         .filter(|entry| tighten(&entry.path()).unwrap_or(false))
         .count()
 }
@@ -64,8 +73,10 @@ mod tests {
         }
         fs::write(home.join("fuyu-agent-status.sh"), b"#!/bin/sh").unwrap();
         open_up(&home.join("fuyu-agent-status.sh"), 0o755);
-        fs::create_dir(home.join("my-photos")).unwrap();
-        open_up(&home.join("my-photos"), 0o755);
+        for folder in ["my-photos", "fonts", "todo"] {
+            fs::create_dir(home.join(folder)).unwrap();
+            open_up(&home.join(folder), 0o755);
+        }
         open_up(&home.join("agent-notifications"), 0o755);
         open_up(&home, 0o755);
         home
@@ -81,6 +92,8 @@ mod tests {
         }
         assert_eq!(mode(&home.join("agent-notifications")), 0o700);
         assert_eq!(mode(&home.join("fuyu-agent-status.sh")), 0o700);
+        assert_eq!(mode(&home.join("fonts")), 0o700);
+        assert_eq!(mode(&home.join("my-photos")), 0o755);
         fs::remove_dir_all(&home).unwrap();
     }
 
@@ -91,9 +104,11 @@ mod tests {
         assert_eq!(mode(&home), 0o755);
         assert_eq!(mode(&home.join("my-own-notes.txt")), 0o644);
         assert_eq!(mode(&home.join("my-photos")), 0o755);
+        assert_eq!(mode(&home.join("fonts")), 0o755);
+        assert_eq!(mode(&home.join("todo")), 0o700);
         assert_eq!(mode(&home.join("local-api.json")), 0o600);
         assert_eq!(mode(&home.join("agent-notifications")), 0o700);
-        assert_eq!(changed, 7);
+        assert_eq!(changed, 8);
         assert_eq!(tighten_home(&home, false), 0);
         fs::remove_dir_all(&home).unwrap();
     }

@@ -58,7 +58,10 @@ pub fn install(gemini_dir: &Path, app_dir: &Path) -> Result<(), String> {
     let next_path = app_dir.join(NEXT_FILE_NAME);
     match previous.as_deref() {
         Some(previous) if is_ours(previous) => {}
-        Some(previous) => write_text_file(&next_path, previous)?,
+        Some(previous) => {
+            write_text_file(&next_path, previous)?;
+            let _ = fuyu_base::private_files::tighten(&next_path);
+        }
         None => {
             if next_path.exists() {
                 fs::remove_file(&next_path).map_err(|error| format!("Failed to remove {}: {error}", next_path.display()))?;

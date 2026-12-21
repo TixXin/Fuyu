@@ -9,14 +9,15 @@ const OWNER_ONLY_FILE: u32 = 0o600;
 const OTHERS_BITS: u32 = 0o077;
 
 pub fn write(path: &Path, content: &[u8]) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
     let mut options = fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
+    options.write(true).create_new(true);
     #[cfg(unix)]
     options.mode(OWNER_ONLY_FILE);
-    let mut file = options.open(path)?;
-    #[cfg(unix)]
-    file.set_permissions(fs::Permissions::from_mode(OWNER_ONLY_FILE))?;
-    file.write_all(content)
+    options.open(path)?.write_all(content)
 }
 
 #[cfg(unix)]
@@ -77,6 +78,29 @@ mod tests {
         write(&path, b"new").unwrap();
         assert_eq!(mode(&path), 0o600);
         assert_eq!(fs::read(&path).unwrap(), b"new");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_stale_file_or_symlink_in_the_way_is_replaced_not_reused() {
+        let dir = temp_dir("stale");
+        let stale = dir.join("token.json.tmp");
+        fs::write(&stale, b"old").unwrap();
+        fs::set_permissions(&stale, fs::Permissions::from_mode(0o644)).unwrap();
+        let held = fs::File::open(&stale).unwrap();
+        write(&stale, b"secret").unwrap();
+        let mut seen = String::new();
+        std::io::Read::read_to_string(&mut &held, &mut seen).unwrap();
+        assert_eq!(seen, "old");
+        assert_eq!(mode(&stale), 0o600);
+        let target = dir.join("elsewhere");
+        fs::write(&target, b"keep").unwrap();
+        let link = dir.join("link.tmp");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        write(&link, b"secret").unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"keep");
+        assert!(!is_symlink(&link));
+        assert_eq!(mode(&link), 0o600);
         fs::remove_dir_all(&dir).unwrap();
     }
 
