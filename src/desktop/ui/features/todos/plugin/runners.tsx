@@ -83,6 +83,7 @@ function TodosRunner({ mode, page, isTucked, barText, settings, setSettings, ope
   const previewing = useIslandContributed().preview !== null;
   const {
     collapsedTaskTitle: title,
+    collapsedTaskKey: titleKey,
     collapsedTodoCount: count,
     titleAlertStage: alertStage,
     countAlertStage,
@@ -94,8 +95,8 @@ function TodosRunner({ mode, page, isTucked, barText, settings, setSettings, ope
     date,
   );
   const line = useMemo(
-    () => ({ title, count, alertStage, countAlertStage }),
-    [alertStage, count, countAlertStage, title],
+    () => ({ title, titleKey, count, alertStage, countAlertStage }),
+    [alertStage, count, countAlertStage, title, titleKey],
   );
   todoLine.useProvide(line);
   const inProgress = useMemo(() => activeTodoId !== null && todos.some((todo) => todo.id === activeTodoId && !todo.completed), [activeTodoId, todos]);

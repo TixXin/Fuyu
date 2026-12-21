@@ -7,6 +7,7 @@ import {
   NOTICE_PULSE_CYCLES,
   NOTICE_PULSE_MS,
   expireNoticePulse,
+  initialNoticePulse,
   noticePulseSignal,
   reconcileNoticePulse,
   shouldTriggerNoticePulse,
@@ -145,13 +146,51 @@ test("reconcileNoticePulse updates color without restarting or breaking expirati
   });
   assert.equal(cleared.lastSignature, null);
 
-  const retriggeredAfterClear = reconcileNoticePulse(cleared, {
+  const sameAfterClear = reconcileNoticePulse(cleared, {
     enabled: true,
     signal: { signature: "preview:qq:2", color: "#12b7f5" },
     staticOnly: false,
   });
-  assert.equal(retriggeredAfterClear.id, 3);
-  assert.equal(retriggeredAfterClear.active, true);
+  assert.equal(sameAfterClear.id, 2);
+  assert.equal(sameAfterClear.active, false);
+
+  const nextMessage = reconcileNoticePulse(sameAfterClear, {
+    enabled: true,
+    signal: { signature: "preview:qq:3", color: "#12b7f5" },
+    staticOnly: false,
+  });
+  assert.equal(nextMessage.id, 3);
+  assert.equal(nextMessage.active, true);
+});
+
+test("a preview that drops out and comes back keeps quiet, so a flapping notice does not flash the rim again", () => {
+  const preview = { signature: "preview:plugin:weather-1", color: "#12b7f5" };
+  let state = reconcileNoticePulse(INITIAL_NOTICE_PULSE_STATE, { enabled: true, signal: preview, staticOnly: false });
+  assert.equal(state.id, 1);
+  state = expireNoticePulse(state, 1);
+  for (let round = 0; round < 10; round += 1) {
+    state = reconcileNoticePulse(state, { enabled: true, signal: null, staticOnly: false });
+    state = reconcileNoticePulse(state, { enabled: true, signal: preview, staticOnly: false });
+  }
+  assert.equal(state.id, 1);
+  assert.equal(state.active, false);
+  assert.equal(state.lastSignature, preview.signature);
+});
+
+test("alerts reuse their id for every occurrence, so an alert that clears and comes back still flashes", () => {
+  const alert = { signature: "alert:caps-lock", color: null };
+  let state = reconcileNoticePulse(INITIAL_NOTICE_PULSE_STATE, { enabled: true, signal: alert, staticOnly: false });
+  state = reconcileNoticePulse(expireNoticePulse(state, 1), { enabled: true, signal: null, staticOnly: false });
+  state = reconcileNoticePulse(state, { enabled: true, signal: alert, staticOnly: false });
+  assert.equal(state.id, 2);
+  assert.equal(state.active, true);
+});
+
+test("a remounted rim treats the preview already on screen as seen", () => {
+  const state = reconcileNoticePulse(initialNoticePulse("preview:qq:9"), { enabled: true, signal: null, staticOnly: false });
+  const back = reconcileNoticePulse(state, { enabled: true, signal: { signature: "preview:qq:9", color: null }, staticOnly: false });
+  assert.equal(back.active, false);
+  assert.equal(back.id, 0);
 });
 
 test("the notice glow is on for new and old settings and stays off once switched off", () => {
