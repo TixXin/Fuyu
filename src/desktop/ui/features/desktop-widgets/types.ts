@@ -89,19 +89,3 @@ export type DesktopMediaGrantInfo = {
   count: number;
   paths: string[];
 };
-
-export type StarterDesktopWidgetSpec = {
-  id: string;
-  textKey: "todos" | "nextMeeting" | "monthCalendar" | "weather" | "timer" | "systemStatus";
-  defaultSize: DesktopWidgetSize;
-  sizes: readonly DesktopWidgetSize[];
-};
-
-export const STARTER_DESKTOP_WIDGETS: readonly StarterDesktopWidgetSpec[] = [
-  { id: "todos", textKey: "todos", defaultSize: "m", sizes: ["m", "l"] },
-  { id: "next-meeting", textKey: "nextMeeting", defaultSize: "m", sizes: ["m", "l"] },
-  { id: "month-calendar", textKey: "monthCalendar", defaultSize: "l", sizes: ["l"] },
-  { id: "weather", textKey: "weather", defaultSize: "m", sizes: ["s", "m", "l"] },
-  { id: "timer", textKey: "timer", defaultSize: "s", sizes: ["s"] },
-  { id: "system-status", textKey: "systemStatus", defaultSize: "s", sizes: ["s"] },
-];

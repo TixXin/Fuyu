@@ -1,0 +1,208 @@
+{
+  "name": "@fuyu/base-desktop-widgets",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Pin Fuyu and plugin widget cards onto your desktop wallpaper with multi-display layouts and presets.",
+  "keywords": [
+    "桌面组件",
+    "桌面小组件",
+    "桌面卡片",
+    "画布",
+    "壁纸组件",
+    "布局预设",
+    "多屏组件",
+    "desktop widgets",
+    "desktop cards",
+    "desktop canvas",
+    "layout presets",
+    "wallpaper widgets"
+  ],
+  "license": "MIT",
+  "author": "TixXin",
+  "repository": "https://github.com/TixXin/fuyu",
+  "engines": {
+    "fuyu": ">=0.3.19-beta.7"
+  },
+  "scripts": {
+    "dev": "node ../../../../scripts/plugins-v3/dev-official.mjs base-desktop-widgets",
+    "build": "fuyu-plugin build --official --out ../../../../node_modules/.cache/fuyu-plugin-build/base-desktop-widgets/package",
+    "check": "fuyu-plugin check --official --market --strict",
+    "package": "fuyu-plugin pack --official --out ../../../../node_modules/.cache/fuyu-plugin-build/base-desktop-widgets/base-desktop-widgets.fuyu",
+    "typecheck": "tsc",
+    "lint": "eslint ."
+  },
+  "fuyu": {
+    "manifest": 1,
+    "displayName": {
+      "zh-CN": "桌面组件",
+      "en": "Desktop widgets"
+    },
+    "description": {
+      "zh-CN": "把浮屿与插件小组件固定在桌面壁纸上方，支持多屏布局、材质外观与布局预设。",
+      "en": "Pin Fuyu and plugin widget cards onto your desktop wallpaper with multi-display layouts and presets."
+    },
+    "icon": "assets/icon.svg",
+    "screenshots": [
+      {
+        "path": "screenshots/settings.png",
+        "caption": {
+          "zh-CN": "桌面组件设置：目标屏幕、不透明度、位置锁定与布局预设",
+          "en": "Desktop widgets settings: target display, opacity, position lock and layout presets"
+        }
+      }
+    ],
+    "categories": [
+      "utilities",
+      "productivity"
+    ],
+    "platforms": [
+      "windows",
+      "macos"
+    ],
+    "host": "dist/host.js",
+    "client": {
+      "desktop": "dist/desktop.js",
+      "settings": "dist/settings.js"
+    },
+    "inject": {
+      "required": [
+        "desktop.canvas/v1",
+        "settings.kv/v1"
+      ],
+      "optional": [
+        "clients",
+        "commands",
+        "locale",
+        "settings"
+      ]
+    },
+    "provides": [
+      "fuyu.desktop-widgets/v1"
+    ],
+    "permissions": [
+      "desktop:layout",
+      "desktop:media",
+      "settings:desktop-widgets",
+      "system:read"
+    ],
+    "slots": [
+      "settings.section/v1"
+    ],
+    "slotPoints": {
+      "desktop.widget/v1": {
+        "surface": "desktop",
+        "kind": "list",
+        "perPlugin": 8,
+        "accepts": [
+          "view",
+          "react"
+        ],
+        "description": {
+          "zh-CN": "桌面壁纸画布上的小组件卡片",
+          "en": "Widget cards pinned to the desktop wallpaper canvas"
+        },
+        "meta": {
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": [
+                "string",
+                "object"
+              ]
+            },
+            "description": {
+              "type": [
+                "string",
+                "object"
+              ]
+            },
+            "icon": {},
+            "sizes": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "s",
+                  "m",
+                  "l",
+                  "w",
+                  "xl"
+                ]
+              }
+            },
+            "defaultSize": {
+              "type": "string",
+              "enum": [
+                "s",
+                "m",
+                "l",
+                "w",
+                "xl"
+              ]
+            },
+            "resizable": {
+              "type": [
+                "boolean",
+                "object"
+              ]
+            },
+            "defaultChrome": {
+              "type": "string",
+              "enum": [
+                "card",
+                "glass",
+                "frameless"
+              ]
+            },
+            "lockChrome": {
+              "type": "boolean"
+            },
+            "allowCustomBackdrop": {
+              "type": "boolean"
+            },
+            "multipleInstances": {
+              "type": "boolean"
+            },
+            "configSchema": {
+              "type": "object"
+            }
+          }
+        },
+        "props": [
+          "instanceId",
+          "width",
+          "height",
+          "size",
+          "surface",
+          "visible",
+          "reducedMotion",
+          "powerMode",
+          "chrome",
+          "config",
+          "updateConfig",
+          "x",
+          "y",
+          "locked",
+          "requestBounds"
+        ]
+      }
+    },
+    "commands": [
+      {
+        "id": "toggle-enabled",
+        "title": {
+          "zh-CN": "切换桌面组件显示",
+          "en": "Toggle desktop widgets"
+        }
+      },
+      {
+        "id": "toggle-locked",
+        "title": {
+          "zh-CN": "锁定或解锁桌面组件位置",
+          "en": "Lock or unlock desktop widget positions"
+        }
+      }
+    ]
+  }
+}

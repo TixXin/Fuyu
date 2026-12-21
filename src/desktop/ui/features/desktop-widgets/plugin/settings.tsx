@@ -35,10 +35,10 @@ import {
   subscribeDesktopWidgetsSettings,
   useDesktopWidgetsSettings,
 } from "../storage";
-import {
-  STARTER_DESKTOP_WIDGETS,
-  type DesktopMonitorInfo,
-  type DesktopWidgetsStatus,
+import { starterDesktopWidgetsFromManifest } from "../manifestCatalog";
+import type {
+  DesktopMonitorInfo,
+  DesktopWidgetsStatus,
 } from "../types";
 import { OWNER } from "./owner.ts";
 import "./settings.css";
@@ -100,7 +100,8 @@ function DesktopWidgetsSettingsSection({ onOpenDesktopWidgetMarket }: { onOpenDe
     };
   }, []);
 
-  const starterIds = useMemo(() => new Set(STARTER_DESKTOP_WIDGETS.map((item) => item.id)), []);
+  const starterWidgets = useMemo(() => starterDesktopWidgetsFromManifest(), []);
+  const starterIds = useMemo(() => new Set(starterWidgets.map((item) => item.id)), [starterWidgets]);
   const externalPluginWidgets = useMemo(() => {
     const out = pluginWidgets.filter((item) => !starterIds.has(item.id));
     const seenOwners = new Set(out.map((item) => item.owner));
@@ -233,7 +234,7 @@ function DesktopWidgetsSettingsSection({ onOpenDesktopWidgetMarket }: { onOpenDe
             checked={settings.locked}
             onChange={(locked) => save((current) => ({ ...current, locked }))}
           />
-          {STARTER_DESKTOP_WIDGETS.map((widget) => {
+          {starterWidgets.map((widget) => {
             const copy = t.starters[widget.textKey];
             return (
               <SettingsToggleRow

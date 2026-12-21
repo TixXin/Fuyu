@@ -30,3 +30,23 @@ export function listenPluginDesktopWidgetGrantsChanged(
     handler(event.payload),
   );
 }
+
+export function saveDesktopWidgetsCanvasSettings(
+  raw: string,
+  before: string | null,
+): Promise<unknown> {
+  return invoke("save_desktop_widgets_settings", {
+    raw,
+    expectedVersion: null,
+    before,
+    source: "settings",
+  });
+}
+
+export function setDesktopWidgetsCanvasEnabled(
+  enabled: boolean,
+  monitorKey: string | null,
+  monitorKeys: string[],
+): Promise<unknown> {
+  return invoke("set_desktop_widgets_enabled", { enabled, monitorKey, monitorKeys });
+}

@@ -138,6 +138,67 @@ fn a_damaged_index_reads_as_empty_and_is_rewritten() {
     assert_eq!(index(dir.path())[PLUGIN], serde_json::json!(["n"]));
 }
 
+fn hand_over_to_target(plugins_dir: &Path, owner: &str) {
+    use crate::plugin_kernel::builtin_migration::{write_migration_state, MigrationState};
+    fs::create_dir_all(plugins_dir).expect("plugins dir");
+    fs::write(
+        plugins_dir.join("plugins.yml"),
+        "- id: desktop-widgets\n- id: \"@fuyu/base-desktop-widgets\"\n  source: market\n  official: true\n",
+    )
+    .expect("yml");
+    let mut state = MigrationState::default();
+    let mut entry = Map::new();
+    entry.insert("target".to_owned(), Value::from("@fuyu/base-desktop-widgets"));
+    entry.insert("activeOwner".to_owned(), Value::from(owner));
+    state.entries.insert("desktop-widgets".to_owned(), entry);
+    write_migration_state(plugins_dir, &state).expect("state");
+}
+
+#[test]
+fn renamed_builtin_secret_falls_back_only_after_a_trusted_takeover_and_stays_removed() {
+    const TARGET: &str = "@fuyu/base-desktop-widgets";
+    let dir = home();
+    let plugins = dir.path().join("plugins-v3");
+    let vault = MemoryVault::default();
+    set_in(dir.path(), &vault, "desktop-widgets", "api-token", "legacy-secret").expect("set old");
+
+    hand_over_to_target(&plugins, "desktop-widgets");
+    assert!(list_migrated_in(dir.path(), &plugins, TARGET).expect("list").names.is_empty());
+    assert_eq!(get_migrated_in(dir.path(), &plugins, &vault, TARGET, "api-token").expect("get").value, None);
+
+    hand_over_to_target(&plugins, TARGET);
+    assert_eq!(names(&list_migrated_in(dir.path(), &plugins, TARGET).expect("list")), ["api-token"]);
+    assert_eq!(get_migrated_in(dir.path(), &plugins, &vault, TARGET, "missing").expect("missing").value, None);
+    assert_eq!(
+        get_migrated_in(dir.path(), &plugins, &vault, TARGET, "api-token").expect("migrated").value.as_deref(),
+        Some("legacy-secret")
+    );
+    assert_eq!(get_in(&vault, TARGET, "api-token").expect("backfilled").value.as_deref(), Some("legacy-secret"));
+    assert_eq!(get_in(&vault, "desktop-widgets", "api-token").expect("old").value.as_deref(), Some("legacy-secret"));
+
+    remove_migrated_in(dir.path(), &plugins, &vault, TARGET, "api-token").expect("remove");
+    assert_eq!(get_migrated_in(dir.path(), &plugins, &vault, TARGET, "api-token").expect("gone").value, None);
+    assert!(list_migrated_in(dir.path(), &plugins, TARGET).expect("list").names.is_empty());
+    assert_eq!(get_in(&vault, "desktop-widgets", "api-token").expect("old kept").value.as_deref(), Some("legacy-secret"));
+}
+
+#[test]
+fn renamed_builtin_secret_does_not_fall_back_to_an_untrusted_owner() {
+    const TARGET: &str = "@fuyu/base-desktop-widgets";
+    let dir = home();
+    let plugins = dir.path().join("plugins-v3");
+    let vault = MemoryVault::default();
+    set_in(dir.path(), &vault, "desktop-widgets", "api-token", "legacy-secret").expect("set old");
+    hand_over_to_target(&plugins, TARGET);
+    fs::write(
+        plugins.join("plugins.yml"),
+        "- id: desktop-widgets\n- id: \"@fuyu/base-desktop-widgets\"\n  source: dev\n  path: ../x\n",
+    )
+    .expect("yml");
+    assert_eq!(get_migrated_in(dir.path(), &plugins, &vault, TARGET, "api-token").expect("get").value, None);
+    assert_eq!(get_in(&vault, TARGET, "api-token").expect("not backfilled").value, None);
+}
+
 #[test]
 #[ignore = "writes to the real system credential store; run by hand with --ignored"]
 fn the_system_store_keeps_replaces_and_forgets_a_secret() {

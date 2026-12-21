@@ -1,22 +1,8 @@
-import {
-  CopyPlus,
-  GripHorizontal,
-  Lock,
-  Maximize2,
-  Monitor,
-  SlidersHorizontal,
-  Unlock,
-  X,
-} from "lucide-react";
+import { CopyPlus, GripHorizontal, Lock, Maximize2, Monitor, SlidersHorizontal, Unlock, X } from "lucide-react";
 import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import { Spinner } from "@fuyu/plugin-base/client/ui";
 import type { DesktopResizeDirection } from "../../features/desktop-widgets/layout";
-import type {
-  DesktopWidgetAppearance,
-  DesktopWidgetItem,
-  DesktopWidgetMaterial,
-  DesktopWidgetSize,
-} from "../../features/desktop-widgets/types";
+import type { DesktopWidgetAppearance, DesktopWidgetItem, DesktopWidgetMaterial, DesktopWidgetSize } from "../../features/desktop-widgets/types";
 import type { DesktopWidgetChrome, DesktopWidgetSlotMeta, DesktopWidgetSlotProps } from "../../features/plugin-kernel/slots";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
 import { useLocale, useTranslation } from "../../i18n";
@@ -28,6 +14,7 @@ import { widgetSlot } from "../island/slots/widget";
 import { desktopIslandWidgetSlot, desktopWidgetSlot } from "./desktopWidgetSlot";
 import { DesktopWidgetBackdrop } from "./DesktopWidgetBackdrop";
 import { DesktopWidgetAppearancePopover, hasDesktopWidgetConfigSchema } from "./DesktopWidgetAppearancePopover";
+import { resolveEffectiveDesktopMaterial } from "./configSchemaFields";
 import { DesktopWidgetResizeHandles } from "./DesktopWidgetResizeHandles";
 
 const CARD_PADDING_X = 14;
@@ -147,7 +134,13 @@ export function DesktopWidgetCard({
   const name = entry?.name ?? localizedTitle(entry?.desktopMeta?.label, locale) ?? widgetId;
   const defaultMaterial = defaultMaterialFor(entry?.desktopMeta);
   const chromeLocked = Boolean(entry?.desktopMeta?.lockChrome && entry.desktopMeta.defaultChrome === "frameless");
-  const material: DesktopWidgetMaterial = chromeLocked ? "frameless" : (item.appearance?.material ?? defaultMaterial);
+  const allowCustomBackdrop = entry?.desktopMeta?.allowCustomBackdrop !== false;
+  const material = resolveEffectiveDesktopMaterial({
+    itemMaterial: item.appearance?.material,
+    defaultMaterial,
+    chromeLocked,
+    allowCustomBackdrop,
+  });
   const opacity = item.appearance?.opacity ?? globalOpacity;
   const frameless = material === "frameless";
   const canResize = !locked && (entry?.sizes.length ?? 0) > 1;
@@ -206,15 +199,17 @@ export function DesktopWidgetCard({
       onPointerEnter={externalBar ? () => onHoverChange(true) : undefined}
       onPointerLeave={externalBar ? () => onHoverChange(false) : undefined}
     >
-      <DesktopWidgetBackdrop
-        material={material}
-        appearance={item.appearance}
-        visible={visible}
-        reducedMotion={reducedMotion}
-        cardRect={cardScreenRect}
-        wallpapers={wallpapers}
-        wallpaperSizes={wallpaperSizes}
-      />
+      {allowCustomBackdrop ? (
+        <DesktopWidgetBackdrop
+          material={material}
+          appearance={item.appearance}
+          visible={visible}
+          reducedMotion={reducedMotion}
+          cardRect={cardScreenRect}
+          wallpapers={wallpapers}
+          wallpaperSizes={wallpaperSizes}
+        />
+      ) : null}
       {showBar && (
         <div className={`desktop-widget-card__bar${externalBar ? " desktop-widget-card__bar--external" : ""}`}>
           {!locked && (
@@ -387,6 +382,7 @@ export function DesktopWidgetCard({
           globalOpacity={globalOpacity}
           defaultMaterial={defaultMaterial}
           chromeLocked={chromeLocked}
+          allowCustomBackdrop={allowCustomBackdrop}
           configSchema={entry?.desktopMeta?.configSchema}
           onPatchAppearance={onPatchAppearance}
           onPatchConfig={onPatchConfig}

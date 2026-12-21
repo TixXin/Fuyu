@@ -1,0 +1,47 @@
+.desktop-widget-config {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.desktop-widget-config__field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.desktop-widget-config__object {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  border: 1px solid rgba(var(--overlay-rgb, 255, 255, 255), 0.12);
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.04);
+}
+
+.desktop-widget-config__input,
+.desktop-widget-config__select {
+  width: 100%;
+  box-sizing: border-box;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 7px;
+  border: 1px solid rgba(var(--overlay-rgb, 255, 255, 255), 0.16);
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.06);
+  color: var(--island-text);
+  font: inherit;
+  font-size: 11px;
+}
+
+.desktop-widget-config__input:focus-visible,
+.desktop-widget-config__select:focus-visible {
+  outline: 1.5px solid color-mix(in srgb, var(--color-accent) 75%, transparent);
+  outline-offset: 1px;
+}
+
+.desktop-widget-config__hint {
+  color: rgba(var(--island-ink-rgb), 0.62);
+  font-size: 10.5px;
+  line-height: 1.3;
+}

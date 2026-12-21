@@ -364,7 +364,7 @@ fn host_state() -> Result<HostDesktopWidgetsState, ServeError> {
     let raw = grants::read_desktop_widgets_in(&home).map_err(|message| ServeError::new("failed", message))?;
     let version = current_version_for(raw.as_ref());
     let bootstrapping = is_bootstrapping(app, raw.as_ref());
-    let builtin_enabled = builtins::is_enabled(super::PLUGIN_ID);
+    let builtin_enabled = builtins::is_feature_enabled(super::PLUGIN_ID);
     if let Some(app) = app {
         let runtime_status = super::imp::status(app);
         Ok(HostDesktopWidgetsState {

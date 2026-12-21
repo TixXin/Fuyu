@@ -8,9 +8,9 @@ use tauri::{AppHandle, Emitter};
 
 #[allow(unused_imports)]
 pub(crate) use fuyu_kernel::builtins::{
-    catalog, config, configure, is_enabled, list, parse_catalog, read_config, read_disabled, register, rewrite,
-    switch, write_config, write_switch, Action, Background, Builtin, BuiltinPlugin, Kind, Step, CHANGED_EVENT, DIR,
-    FILE,
+    catalog, config, configure, is_enabled, is_feature_enabled, list, parse_catalog, read_config, read_disabled,
+    register, rewrite, switch, write_config, write_switch, Action, Background, Builtin, BuiltinPlugin, Kind, Step,
+    CHANGED_EVENT, DIR, FILE,
 };
 
 use crate::user_error::UserError;
@@ -61,6 +61,11 @@ fn host_follow(content: String, intact: bool, certain: bool, found: BTreeMap<Str
     let followed = fuyu_kernel::builtins::follow(&content, Reading { intact, certain, found });
     let switches = followed.switches.into_iter().map(|(id, switch)| (id, HostBuiltinSwitch { enabled: switch.enabled, config: switch.config.into_iter().collect() })).collect();
     HostBuiltinSwitches { stale: followed.stale, switches }
+}
+
+#[host_service("builtins.migrationSync")]
+fn host_migration_sync() -> bool {
+    fuyu_kernel::builtins::sync_migration()
 }
 
 #[tauri::command]

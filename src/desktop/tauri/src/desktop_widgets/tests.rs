@@ -626,3 +626,22 @@ fn desktop_layer_z_order_tracks_workerw_icon_layer_and_ignores_non_barriers() {
     let no_shell_empty = [taskbar, canvas];
     assert_eq!(resolve_desktop_insert_target(&no_shell_empty, canvas.hwnd), DesktopInsertTarget::Bottom);
 }
+
+#[test]
+fn open_desktop_widget_island_page_validates_caller_window_and_dynamic_page_ids() {
+    assert!(super::can_open_island_page_from_window("desktop-widgets"));
+    assert!(super::can_open_island_page_from_window("desktop-widgets-0"));
+    assert!(super::can_open_island_page_from_window("main"));
+    assert!(!super::can_open_island_page_from_window("plugin-window-evil"));
+    assert!(!super::can_open_island_page_from_window("settings"));
+
+    assert!(super::is_valid_island_page_id("todo"));
+    assert!(super::is_valid_island_page_id("file-shelf"));
+    assert!(super::is_valid_island_page_id("@fuyu/weather:forecast"));
+    assert!(!super::is_valid_island_page_id(""));
+    assert!(!super::is_valid_island_page_id("../escape"));
+    assert!(!super::is_valid_island_page_id("/root"));
+    assert!(!super::is_valid_island_page_id("bad space"));
+    assert!(!super::is_valid_island_page_id(&"x".repeat(129)));
+}
+

@@ -47,6 +47,8 @@ export interface BuiltinPlugin {
   id: string;
   kind: BuiltinPluginKind;
   enabled: boolean;
+  supersededBy?: string;
+  retired?: boolean;
   background: BackgroundStatus[];
   config: Readonly<Record<string, unknown>>;
 }

@@ -211,3 +211,42 @@ fn config_is_saved_in_plugins_yml() {
     assert_eq!(write_config(&file, "timer", "sound", Some(&json!(true))).unwrap_err().code(), "pluginsV3.builtinConfigSave");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn superseded_builtin_disables_ui_slot_flag_while_keeping_feature_background_following_target() {
+    let catalog = vec![plugin("desktop-widgets", Kind::Builtin, Some(&["windows"]))];
+    let mut table = Table::new(catalog, BTreeSet::new());
+    let bg = Arc::new(Fake::default());
+    register(&mut table, "desktop-widgets", "windows", &bg);
+    assert!(table.enabled("desktop-widgets"));
+    assert!(table.feature_enabled("desktop-widgets"));
+    assert!(bg.running());
+
+    let mut snap = MigrationSnapshot::default();
+    snap.superseded
+        .insert("desktop-widgets".to_owned(), "@fuyu/base-desktop-widgets".to_owned());
+    let (changed, actions) = table.sync_migration(snap.clone());
+    assert!(changed);
+    run_all(actions);
+    assert!(!table.enabled("desktop-widgets"));
+    assert!(table.feature_enabled("desktop-widgets"));
+    assert!(bg.running());
+    assert_eq!(
+        serde_json::to_value(table.list()).unwrap()[0]["supersededBy"],
+        json!("@fuyu/base-desktop-widgets")
+    );
+
+    snap.external_disabled
+        .insert("@fuyu/base-desktop-widgets".to_owned());
+    let (_, actions2) = table.sync_migration(snap);
+    run_all(actions2);
+    assert!(!table.feature_enabled("desktop-widgets"));
+    assert!(!bg.running());
+
+    let (_, actions3) = table.sync_migration(MigrationSnapshot::default());
+    run_all(actions3);
+    assert!(table.enabled("desktop-widgets"));
+    assert!(table.feature_enabled("desktop-widgets"));
+    assert!(bg.running());
+}
+
