@@ -5,8 +5,8 @@ import { check } from "../src/index.mjs";
 import { checkSystemServices, SYSTEM_SERVICE_NAMES } from "../src/systemServices.mjs";
 import { copyFixture, editJson, writeFiles } from "./helpers.mjs";
 
-const run = (sources, { inject = [], permissions = [], replaces } = {}) => {
-  const result = checkSystemServices({ app: { replaces }, appKey: "fuyu", inject, permissions, sources });
+const run = (sources, { inject = [], permissions = [], replaces, slots } = {}) => {
+  const result = checkSystemServices({ app: { replaces, slots }, appKey: "fuyu", inject, permissions, sources });
   return { errors: result.errors.map((issue) => issue.code), warnings: result.warnings.map((issue) => issue.code) };
 };
 
@@ -107,4 +107,35 @@ test("elevated island.surface/v1 placement and force reveal require explicit per
   const forceSrc = 'const s = ctx.services.get(islandSurfaceV1); s.requestReveal({ force: true, reason: "alert" });';
   assert.deepEqual(run(forceSrc, { inject: ["island.surface/v1"] }), { errors: ["island-surface-force-reveal-permission"], warnings: [] });
   assert.deepEqual(run(forceSrc, { inject: ["island.surface/v1"], permissions: ["island:surface-force-reveal"] }), { errors: [], warnings: [] });
+
+  const urgentPageSrc = 'const s = ctx.services.get(islandSurfaceV1); s.requestPage({ page: "mine", urgent: true });';
+  assert.deepEqual(run(urgentPageSrc, { inject: ["island.surface/v1"] }), { errors: ["island-surface-urgent-page-permission"], warnings: [] });
+  assert.deepEqual(run(urgentPageSrc, { inject: ["island.surface/v1"], permissions: ["island:surface-urgent-page"] }), { errors: [], warnings: [] });
+
+  const statusSrc = 'const s = ctx.services.get(islandSurfaceV1); s.setStatus({ state: "running", label: "Busy" });';
+  assert.deepEqual(run(statusSrc, { inject: ["island.surface/v1"] }), { errors: ["island-surface-status-permission"], warnings: [] });
+  assert.deepEqual(run(statusSrc, { inject: ["island.surface/v1"], permissions: ["island:surface-status"] }), { errors: [], warnings: [] });
+
+  const reactStateSrc = 'const s = ctx.services.get(islandSurfaceV1); s.setLine({ text: "Hi" }); const [status, setStatus] = useState("idle"); setStatus("done");';
+  assert.deepEqual(run(reactStateSrc, { inject: ["island.surface/v1"] }), { errors: [], warnings: [] });
+
+  const blinkSrc = 'const s = ctx.services.get(islandSurfaceV1); s.setStatus({ state: "attention", label: "Alert", blink: true });';
+  assert.deepEqual(run(blinkSrc, { inject: ["island.surface/v1"], permissions: ["island:surface-status"] }), { errors: [], warnings: ["island-surface-status-blink-permission"] });
+  assert.deepEqual(run(blinkSrc, { inject: ["island.surface/v1"], permissions: ["island:surface-status", "island:surface-elevated"] }), { errors: [], warnings: [] });
+});
+
+test("ambient island.surface/v1 methods require injection, island.page/v1 slot for setBadge, and forbid CSS in setTint", () => {
+  const trailSrc = 'const s = ctx.services.get(islandSurfaceV1); s.setTrail({ icon: "video", label: "Join", command: "join" });';
+  assert.deepEqual(run(trailSrc), { errors: ["island-surface-inject"], warnings: [] });
+  assert.deepEqual(run(trailSrc, { inject: ["island.surface/v1"] }), { errors: [], warnings: [] });
+
+  const badgeSrc = 'const s = ctx.services.get(islandSurfaceV1); s.setBadge({ page: "my-page", label: "New" });';
+  assert.deepEqual(run(badgeSrc, { inject: ["island.surface/v1"] }), { errors: ["island-surface-badge-slot"], warnings: [] });
+  assert.deepEqual(run(badgeSrc, { inject: ["island.surface/v1"], slots: ["island.page/v1"] }), { errors: [], warnings: [] });
+
+  const badTintSrc = 'const s = ctx.services.get(islandSurfaceV1); s.setTint({ color: "#2266ff", className: "custom" });';
+  assert.deepEqual(run(badTintSrc, { inject: ["island.surface/v1"] }), { errors: ["island-surface-tint-css"], warnings: [] });
+
+  const badTintVarsSrc = 'const s = ctx.services.get(islandSurfaceV1); s.setTint({ color: "#2266ff", vars: { "--x": "1" } });';
+  assert.deepEqual(run(badTintVarsSrc, { inject: ["island.surface/v1"] }), { errors: ["island-surface-tint-css"], warnings: [] });
 });

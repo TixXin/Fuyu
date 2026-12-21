@@ -3,6 +3,7 @@ import type { TextKey } from "../../i18n/zh.ts";
 const REPLY_ERRORS: Record<string, TextKey> = {
   SCREEN_LOCKED: "replyErrLocked",
   NO_ACCESSIBILITY: "replyErrAccess",
+  NO_AUTOMATION: "replyErrAutomation",
   APP_NOT_RUNNING: "replyErrNoApp",
   NO_DESKTOP_SESSION: "replyErrNoApp",
   SESSION_BUSY: "replyErrBusy",

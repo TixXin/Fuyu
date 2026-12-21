@@ -41,7 +41,7 @@ export type AgentsChanged = {
   failed?: number;
 };
 
-export type AgentsEvents = { changed: AgentsChanged; nextWaiting: Record<string, never> };
+export type AgentsEvents = { changed: AgentsChanged; activity: AgentsChanged; nextWaiting: Record<string, never> };
 
 /** @since 0.3.11 */
 export const agentsV1: ServiceDefinition<AgentsMethods, AgentsEvents, {}>;

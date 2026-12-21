@@ -10,6 +10,13 @@ export const LINE_THRESHOLD = 300;
 const TIER_ORDER = { red: 0, yellow: 1, info: 2 };
 const COMPUTER_CONTROL_ALLOWED = new Set(["@fuyu/mobile-bridge"]);
 
+const DEPRECATED_BUILTIN_ISLAND_SLOTS = Object.freeze([
+  "island.alert/v1",
+  "island.notice/v1",
+  "island.line/v1",
+  "island.side/v1",
+]);
+
 const SENSITIVE_LABELS = {
   "child-process": "运行程序（child_process）",
   vm: "vm 模块",
@@ -23,6 +30,7 @@ const SENSITIVE_LABELS = {
   "parent-path": "带 .. 的路径",
   "app-data": "浮屿或别的插件的数据目录",
   "dynamic-url": "运行时拼出来的网址",
+  "ctx-rust": "插件代码直接访问内核专用 ctx.rust 桥接（市场与普通插件一律禁止）",
 };
 const OBFUSCATION_LABELS = {
   "obfuscator-names": "混淆器风格的变量名（_0x…）",
@@ -38,6 +46,11 @@ const LAYOUT_REDLINE_LABELS = {
   "layout-capture-snoop": "设置布局插件在捕获阶段全局监听键盘/输入/粘贴事件",
   "layout-dom-observer": "设置布局插件使用 MutationObserver 监控设置窗口 DOM",
   "layout-hide-guard": "设置布局插件试图用样式隐藏宿主布局切换或护栏提示",
+};
+const SURFACE_FINDING_LABELS = {
+  "island-surface-tint-css": "岛面染色 setTint 试图传入自定义 CSS 类名、变量或样式",
+  "island-surface-badge-builtin": "岛面角标 setBadge 试图标记内置岛页面（仅允许标记插件自有页面）",
+  "island-surface-tint": "调用了岛面单色染色 setTint，会改变全岛底色，需核对用途",
 };
 
 function where(locations, limit = 5) {
@@ -120,12 +133,13 @@ function dependencyChecks(previous, next, firstRelease, add) {
 
 function sensitiveChecks(previous, next, add) {
   for (const [key, occurrences] of next.sensitive) {
-    const before = previous.sensitive.get(key)?.length ?? 0;
-    if (occurrences.length <= before) continue;
     const kind = key.slice(0, key.indexOf("\u0000"));
+    const isRedline = kind === "ctx-rust";
+    const before = previous.sensitive.get(key)?.length ?? 0;
+    if (!isRedline && occurrences.length <= before) continue;
     const first = occurrences[0];
     const detail = before ? `${before} → ${occurrences.length} 处` : occurrences.length > 1 ? `${occurrences.length} 处` : undefined;
-    add("yellow", "sensitive", SENSITIVE_LABELS[kind] ?? kind, { file: first.file, line: first.line, snippet: first.snippet, detail, kind, lines: occurrences.map((o) => o.line).slice(0, 10) });
+    add(isRedline ? "red" : "yellow", "sensitive", SENSITIVE_LABELS[kind] ?? kind, { file: first.file, line: first.line, snippet: first.snippet, detail, kind, lines: occurrences.map((o) => o.line).slice(0, 10) });
   }
   const count = (list) => {
     const map = new Map();
@@ -229,6 +243,14 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
 
   const facts = next.facts;
   if (facts.experimental.length) add("red", "manifest", "用了实验接口（fuyu.experimental 不为空），市场不收", { file: "package.json", detail: facts.experimental.join(", ") });
+  for (const slot of facts.slots) {
+    if (DEPRECATED_BUILTIN_ISLAND_SLOTS.includes(slot)) {
+      add("red", "manifest", `声明了已弃用的内置岛面插槽（${slot}），第三方请改用公开服务 island.surface/v1`, {
+        file: "package.json",
+        detail: slot,
+      });
+    }
+  }
   const usesSettingsLayout = facts.slots.includes("settings.layout/v1") || next.referencesSettingsLayout;
   if (usesSettingsLayout) {
     add("yellow", "manifest", "声明了设置窗口布局插槽（settings.layout/v1），将包裹全部设置页容器，需重点人工复核", { file: "package.json", detail: "settings.layout/v1" });
@@ -286,9 +308,16 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
     ["drag:files", "声明了原生文件拖出权限（drag:files），用户打开后可从当前窗口向系统其他应用发起文件拖拽；插件说明里要写明为什么需要它", "drag-files"],
     ["biometrics:authenticate", "声明了系统生物识别验证权限（biometrics:authenticate），用户打开后可唤起 Touch ID / 系统密码验证框；插件说明里要写明为什么需要它", "biometrics-authenticate"],
     ["desktop:layout", "声明了全局桌面组件布局权限（desktop:layout），可查看、修改和删除其他插件及内置的桌面组件实例；仅操作本插件实例不需要该权限，插件说明里要写明为什么需要它", "desktop-layout"],
+    ["desktop:bounds", "声明了桌面几何边界读取权限（desktop:bounds），可读取显示器尺寸、工作区可用边界与缩放比例", "desktop-bounds"],
+    ["pointer:region", "声明了指针区域监听权限（pointer:region），可在鼠标进出指定屏幕矩形区域时收到事件；插件说明里要写明为什么需要它", "pointer-region"],
+    ["pointer:global", "声明了全局指针监听权限（pointer:global），用户在设置里打开后可按限频接收全局鼠标位置移动事件；插件说明里要写明为什么需要它", "pointer-global"],
+    ["selection:read", "声明了选中文字读取权限（selection:read），用户在设置里打开后可在命令触发时读取前台应用选中的文字；插件说明里要写明为什么需要它", "selection-read"],
+    ["notifications:show", "声明了系统通知发送权限（notifications:show），可向操作系统通知中心发送横幅通知", "notifications-show"],
     ["agents:transcript", "声明了读取 AI 会话内容权限（agents:transcript），用户打开后可读本机 AI 编程助手的完整对话（提问、回复、命令和输出）；插件说明里要写明为什么需要它", "agents-transcript"],
     ["island:surface-elevated", "声明了岛面高优先显示权限（island:surface-elevated），用户打开后可使用 50–79 高优先车道、下垂提示与常显状态行；插件说明里要写明为什么需要它", "island-surface-elevated"],
     ["island:surface-force-reveal", "声明了岛面强制探出权限（island:surface-force-reveal），用户打开后可绕过收起静默设置主动探出（仍受勿扰和 10 分钟 3 次额度限制）；插件说明里要写明为什么需要它", "island-surface-force-reveal"],
+    ["island:surface-urgent-page", "声明了岛面紧急弹起页面权限（island:surface-urgent-page），用户打开后可在收到紧急事件时主动弹起本插件的岛页面（仍受勿扰和 10 分钟 3 次额度限制）；插件说明里要写明为什么需要它", "island-surface-urgent-page"],
+    ["island:surface-status", "声明了全岛状态灯权限（island:surface-status），用户打开后可参与全岛单一状态灯仲裁；插件说明里要写明为什么需要它", "island-surface-status"],
   ];
   for (const [scope, message, kind] of systemWriteReviews) {
     if (facts.permissions.includes(scope)) {
@@ -322,6 +351,18 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
 
   const dependencies = dependencyChecks(base, next, firstRelease, add);
   sensitiveChecks(base, next, add);
+  const surfaceBefore = new Map();
+  for (const item of base.surfaceFindings ?? []) {
+    const key = `${item.kind}\u0000${item.file}`;
+    surfaceBefore.set(key, (surfaceBefore.get(key) ?? 0) + 1);
+  }
+  const surfaceSeen = new Map();
+  for (const item of next.surfaceFindings ?? []) {
+    const key = `${item.kind}\u0000${item.file}`;
+    surfaceSeen.set(key, (surfaceSeen.get(key) ?? 0) + 1);
+    if (item.tier === "yellow" && surfaceSeen.get(key) <= (surfaceBefore.get(key) ?? 0)) continue;
+    add(item.tier, "sensitive", SURFACE_FINDING_LABELS[item.kind] ?? item.kind, { file: item.file, line: item.line, snippet: item.snippet, kind: item.kind });
+  }
   fileChecks(base, next, add);
   const dryRun = compareDryRuns(firstRelease ? null : oldDryRun, newDryRun, add);
   const lines = lineStats(base, next);

@@ -1,62 +1,38 @@
-import { planCleanup } from "./cleanup.ts";
-import { sameViewingTarget, viewingParamFor, type ViewingTarget } from "./foregroundPolicy.ts";
-import { createPendingWatch, type PendingItem } from "./pendingWatch.ts";
+import { sameViewingTarget, type ViewingTarget } from "./foregroundPolicy.ts";
+import { notificationsActive } from "./notifyState.ts";
+import { createPendingWatch } from "./pendingWatch.ts";
 import {
   allKinds,
   isSessionMutedInPrefs,
   kindsOf,
+  livePrefsOf,
   mutedSessionsOf,
-  switchesOf,
+  withLivePrefs,
   withMutedSession,
   withoutMutedSessions,
+  type LiveActivityLevel,
   type MutedSessionRef,
-  type PrefsStore,
   type PushKindName,
-  type PushPrefs,
 } from "./prefs.ts";
-import { notificationsActive } from "./notifyState.ts";
-import { createRegistrar, type RegStatus } from "./registrar.ts";
-import type { Permission, PushSystem } from "./systemTypes.ts";
+import {
+  notifyBackgroundApprovals,
+  PREFS_VERSION_V2,
+  runPresentedCleanup,
+  sendPresence,
+  syncDesktopPrefs,
+  syncKeepAliveService,
+  syncOnlineComputers,
+  type ControllerDeps,
+  type EnableResult,
+  type PushState,
+} from "./pushSync.ts";
+import { createRegistrar } from "./registrar.ts";
+import type { Permission } from "./systemTypes.ts";
 
-export type RpcLike = { request(method: string, params?: Record<string, unknown>): Promise<unknown>; on(event: string, listener: () => void): () => void };
-export type ComputerLike = { id: string; state: string; epoch: number; name: string };
-export type ConnectionLike = {
-  subscribe(listener: () => void): () => void;
-  computers(): ComputerLike[];
-  rpcFor(id: string): RpcLike | null;
-  isDemo?: () => boolean;
-};
-export type KeepAliveNative = { start(): void; stop(): void; running(): boolean };
-export type AppLike = { state(): string; subscribe(listener: (state: string) => void): () => void };
-export type LocalText = (language: "zh" | "en", computer: string, item: PendingItem) => { title: string; body: string };
-
-export type ControllerDeps = {
-  connection: ConnectionLike;
-  system: PushSystem | null;
-  prefs: PrefsStore;
-  keepAlive: KeepAliveNative | null;
-  app: AppLike;
-  now: () => number;
-  schedule: (run: () => void, ms: number) => () => void;
-  localText: LocalText;
-};
-
-export type EnableResult = "ok" | "denied" | "unavailable";
-export type PushState = {
-  ready: boolean;
-  supported: boolean;
-  permission: Permission | "unknown";
-  token: "unknown" | "ok" | "none";
-  prefs: PushPrefs;
-  statuses: Record<string, RegStatus>;
-  keepAliveAvailable: boolean;
-  keepAliveRunning: boolean;
-};
+export type { AppLike, ComputerLike, ConnectionLike, ControllerDeps, EnableResult, KeepAliveNative, LocalText, PushState, RpcLike } from "./pushSync.ts";
 
 const UNREGISTER_WAIT_MS = 2500;
-const KEEP_SETTLE_MS = 500;
 const RENEW_CHECK_MS = 6 * 60 * 60 * 1000;
-const PREFS_VERSION_V2 = 2;
 
 export function createPushController(deps: ControllerDeps) {
   const { connection, system, prefs, app } = deps;
@@ -72,12 +48,15 @@ export function createPushController(deps: ControllerDeps) {
   let viewing: ViewingTarget | null = null;
   let snap: PushState;
 
+  const isLiveSupported = () => (deps.liveSupported ? deps.liveSupported() : true);
   const online = (id: string) => connection.computers().some((item) => item.id === id && item.state === "online");
   const isDemo = () => connection.isDemo?.() === true;
   const onlineIds = () => connection.computers().filter((item) => item.state === "online").map((item) => item.id);
   const rpc = (id: string, method: string, params: Record<string, unknown> = {}) => {
     const client = connection.rpcFor(id);
-    return client ? client.request(method, params) : Promise.reject(Object.assign(new Error("offline"), { code: "OFFLINE" }));
+    return client
+      ? client.request(method, params)
+      : Promise.reject(Object.assign(new Error("offline"), { code: "OFFLINE" }));
   };
 
   const registrar = createRegistrar({ now: deps.now, schedule: deps.schedule, online, request: rpc });
@@ -111,39 +90,31 @@ export function createPushController(deps: ControllerDeps) {
       language: system.language(),
       kinds: (id) => kindsOf(prefs.get(), id),
       mutedSessions: (id) => mutedSessionsOf(prefs.get(), id),
+      live: (id) => ({ ...livePrefsOf(prefs.get(), id), supported: isLiveSupported() }),
       prefsVersion: PREFS_VERSION_V2,
     });
   }
 
   function presence(id: string, foreground: boolean, explicitClear = false) {
-    if (!notificationsActive(prefs.get(), permission)) return;
-    if (!foreground) {
-      void rpc(id, "push.presence", { foreground: false }).catch(() => undefined);
-      return;
-    }
-    const active = viewingParamFor(viewing, id);
-    const params: Record<string, unknown> = active ? { foreground: true, viewing: active } : explicitClear ? { foreground: true, viewing: null } : { foreground: true };
-    void rpc(id, "push.presence", params).catch(() => undefined);
+    sendPresence({ prefs: prefs.get(), permission, viewing, desktopId: id, foreground, explicitClear, rpc });
   }
 
   function syncPrefs(desktopId: string) {
     if (isDemo() || !online(desktopId)) return Promise.resolve();
-    const current = prefs.get();
-    return rpc(desktopId, "push.setPrefs", {
-      kinds: kindsOf(current, desktopId),
-      mutedSessions: mutedSessionsOf(current, desktopId),
-      prefsVersion: PREFS_VERSION_V2,
-    }).catch(() => undefined);
+    return syncDesktopPrefs({ desktopId, prefs: prefs.get(), liveSupported: isLiveSupported(), rpc });
   }
 
   async function cleanup() {
-    if (!system || !notificationsActive(prefs.get(), permission) || app.state() !== "active") return;
-    const computers = connection.computers();
-    const known = watch.idsFor(computers.filter((item) => item.state === "online").map((item) => item.id));
-    const plan = planCleanup(await system.presented().catch(() => []), { known, paired: computers.map((item) => item.id) }, system.platform === "fcm", viewing);
-    if (plan.dismissAll) await system.dismissAll().catch(() => undefined);
-    else if (plan.dismiss.length) await system.dismiss(plan.dismiss);
-    if (plan.badge !== null) await system.setBadge(plan.badge);
+    await runPresentedCleanup({
+      system,
+      prefs: prefs.get(),
+      permission,
+      appState: app.state(),
+      computers: connection.computers(),
+      knownIds: (ids) => watch.idsFor(ids),
+      viewing,
+      onDismissAll: deps.onDismissAll,
+    });
   }
 
   async function refreshPending(id: string) {
@@ -154,12 +125,16 @@ export function createPushController(deps: ControllerDeps) {
     if (!result) return;
     const active = app.state() === "active";
     if (active && result.all.length && !prefs.get().sawApproval) void prefs.update({ sawApproval: true });
-    if (!active && result.added.length && keepAliveRunning() && system && switchesOf(current, id).approval) {
-      const name = connection.computers().find((item) => item.id === id)?.name ?? "";
-      for (const item of result.added) {
-        const text = deps.localText(system.language(), name, item);
-        await system.showLocal({ ...text, data: { desktopId: id, screen: "approval", approvalId: String(item.id), ...(item.agent && item.sessionId ? { provider: item.agent, sessionId: item.sessionId } : {}) } }).catch(() => undefined);
-      }
+    if (!active && keepAliveRunning()) {
+      const computerName = connection.computers().find((item) => item.id === id)?.name ?? "";
+      await notifyBackgroundApprovals({
+        desktopId: id,
+        computerName,
+        prefs: current,
+        added: result.added,
+        system,
+        localText: deps.localText,
+      });
     }
     if (active) await cleanup();
   }
@@ -167,30 +142,44 @@ export function createPushController(deps: ControllerDeps) {
   function attach(id: string) {
     for (const off of offs.get(id) ?? []) off();
     const client = connection.rpcFor(id);
-    offs.set(id, client ? [client.on("approvals.arrived", () => void refreshPending(id)), client.on("approvals.closed", () => void refreshPending(id))] : []);
+    offs.set(
+      id,
+      client
+        ? [
+            client.on("approvals.arrived", () => void refreshPending(id)),
+            client.on("approvals.closed", () => void refreshPending(id)),
+          ]
+        : [],
+    );
   }
 
   function onConnected(id: string) {
     attach(id);
     presence(id, app.state() === "active");
-    if (registrar.isConfigured()) void registrar.sync(id, true);
-    else if (prefs.get().pendingUnregister.includes(id)) void rpc(id, "push.unregister").catch(() => undefined).then(() => prefs.update((current) => ({ pendingUnregister: current.pendingUnregister.filter((item) => item !== id) })));
-    else if (mutedSessionsOf(prefs.get(), id).length > 0) void syncPrefs(id);
+    if (registrar.isConfigured()) {
+      void registrar.sync(id, true);
+    } else if (prefs.get().pendingUnregister.includes(id)) {
+      void rpc(id, "push.unregister")
+        .catch(() => undefined)
+        .then(() =>
+          prefs.update((current) => ({
+            pendingUnregister: current.pendingUnregister.filter((item) => item !== id),
+          })),
+        );
+    } else if (mutedSessionsOf(prefs.get(), id).length > 0) {
+      void syncPrefs(id);
+    }
     void refreshPending(id);
   }
 
   function syncKeepAlive() {
-    const native = deps.keepAlive;
-    if (!native) return;
-    const want = prefs.get().keepAlive && connection.computers().length > 0;
-    if (!want && native.running()) {
-      native.stop();
-      deps.schedule(emit, KEEP_SETTLE_MS);
-    } else if (want && !native.running() && app.state() === "active") {
-      native.start();
-      deps.schedule(emit, KEEP_SETTLE_MS);
-    }
-    emit();
+    syncKeepAliveService({
+      native: deps.keepAlive,
+      want: prefs.get().keepAlive && connection.computers().length > 0,
+      appState: app.state(),
+      schedule: deps.schedule,
+      emit,
+    });
   }
 
   function onConnection() {
@@ -218,25 +207,26 @@ export function createPushController(deps: ControllerDeps) {
     syncKeepAlive();
   }
 
-  const STALE_RETRY = new Set(["no-gateway", "failed"]);
-  async function syncOnline(retryRejected: boolean): Promise<void> {
-    if (!registrar.isConfigured()) return;
-    const map = registrar.statuses();
-    await Promise.all(
-      onlineIds().map((id) => {
-        const state = map.get(id)?.state;
-        const force = state !== undefined && (STALE_RETRY.has(state) || (retryRejected && state === "rejected"));
-        return registrar.sync(id, force);
-      }),
-    );
+  function syncOnline(retryRejected: boolean): Promise<void> {
+    return syncOnlineComputers({
+      isConfigured: () => registrar.isConfigured(),
+      statuses: () => registrar.statuses(),
+      onlineIds,
+      sync: (id, force) => registrar.sync(id, force),
+      retryRejected,
+    });
+  }
+
+  function refreshAll() {
+    for (const id of onlineIds()) {
+      presence(id, true);
+      void refreshPending(id);
+    }
   }
 
   function onApp(state: string) {
     if (state === "active") {
-      for (const id of onlineIds()) {
-        presence(id, true);
-        void refreshPending(id);
-      }
+      refreshAll();
       void syncOnline(false);
       syncKeepAlive();
     } else if (state === "background") {
@@ -259,10 +249,7 @@ export function createPushController(deps: ControllerDeps) {
       : null;
     configure();
     if (connectedNow) {
-      for (const id of onlineIds()) {
-        presence(id, app.state() === "active");
-        void refreshPending(id);
-      }
+      refreshAll();
       void registrar.syncAll(onlineIds(), true);
     }
     emit();
@@ -270,7 +257,7 @@ export function createPushController(deps: ControllerDeps) {
 
   const wait = (ms: number) => new Promise<void>((resolve) => void deps.schedule(resolve, ms));
 
-  const api = {
+  return {
     getState: () => snap,
     currentViewing: () => viewing,
     subscribe(listener: () => void) {
@@ -285,7 +272,9 @@ export function createPushController(deps: ControllerDeps) {
       await prefs.load();
       if (system) {
         permission = await system.permission().catch(() => "unknown" as const);
-        if (prefs.get().enabled && permission !== "granted" && permission !== "undetermined") await prefs.update({ enabled: false });
+        if (prefs.get().enabled && permission !== "granted" && permission !== "undetermined") {
+          await prefs.update({ enabled: false });
+        }
         if (notificationsActive(prefs.get(), permission)) await activate(false);
       }
       ready = true;
@@ -327,15 +316,25 @@ export function createPushController(deps: ControllerDeps) {
       await Promise.race([registrar.unregisterAll(onlineIds()), wait(UNREGISTER_WAIT_MS)]);
       registrar.configure(null);
       const offline = connection.computers().filter((item) => item.state !== "online").map((item) => item.id);
-      await prefs.update((current) => ({ enabled: false, pendingUnregister: [...new Set([...current.pendingUnregister, ...offline])] }));
+      await prefs.update((current) => ({
+        enabled: false,
+        pendingUnregister: [...new Set([...current.pendingUnregister, ...offline])],
+      }));
       if (system) await system.setBadge(0);
       emit();
     },
     async setKind(desktopId: string, kind: PushKindName, on: boolean): Promise<void> {
       if (isDemo()) return;
-      await prefs.update((current) => ({ kinds: { ...current.kinds, [desktopId]: { ...(current.kinds[desktopId] ?? allKinds()), [kind]: on } } }));
+      await prefs.update((current) => ({
+        kinds: { ...current.kinds, [desktopId]: { ...(current.kinds[desktopId] ?? allKinds()), [kind]: on } },
+      }));
       if (registrar.isConfigured()) await registrar.sync(desktopId, true);
       else await syncPrefs(desktopId);
+    },
+    async setLive(desktopId: string, patch: { enabled?: boolean; level?: LiveActivityLevel }): Promise<void> {
+      if (isDemo()) return;
+      await prefs.update((current) => withLivePrefs(current, desktopId, patch));
+      await syncPrefs(desktopId);
     },
     async setSessionMuted(desktopId: string, ref: MutedSessionRef, muted: boolean): Promise<void> {
       if (isDemo() || !desktopId) return;
@@ -390,7 +389,6 @@ export function createPushController(deps: ControllerDeps) {
       return items ? items.map((item) => item.id) : null;
     },
   };
-  return api;
 }
 
 export type PushController = ReturnType<typeof createPushController>;

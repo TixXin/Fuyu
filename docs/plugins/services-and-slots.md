@@ -336,7 +336,7 @@ ctx.slots.add("island.header/v1", { id: "world-clock-refresh", component: Refres
 
 - **尺寸**：`component` 画左翼、`trailing` 画右翼，和收起条同高（约 28px），宽度按内容；`popup`（必填）是岛下面的详情框，宽度跟岛走。
 - **props**：三个组件都拿 `IslandAlertSlotProps`，没有字段。
-- **现状**：仅限内置功能使用（`builtinOnly`），第三方声明会被 `fuyu-plugin check` 拦下并引导改用 `island.surface/v1`、`messages/v1.notify` 或 `ctx.activities`。
+- **现状**：过渡期弃用（`builtinOnly` + `deprecated`，自 `0.3.19-beta.4` 起），仅保留给尚未迁出的内置功能使用；第三方声明会被 `fuyu-plugin check` 与 `@fuyu/plugin-review` 拦下，请改用 `island.surface/v1.flashWings`。
 
 ```tsx
 ctx.slots.add("island.alert/v1", { id: "quota", component: QuotaWing, trailing: QuotaPercent, popup: QuotaDetails });
@@ -348,7 +348,7 @@ ctx.slots.add("island.alert/v1", { id: "quota", component: QuotaWing, trailing: 
 
 - **尺寸**：和收起条同高（约 28px）。`component` 是左边的文字，建议 14px 图标加一行字，放不下时省略号；`actions`（必填）是右端的按钮，图标 13px。
 - **props**：两个组件都拿 `IslandNoticeSlotProps`，没有字段。
-- **现状**：仅限内置功能使用（`builtinOnly`），第三方声明会被 `fuyu-plugin check` 拦下并引导改用 `island.surface/v1`、`messages/v1.notify` 或 `ctx.activities`。
+- **现状**：过渡期弃用（`builtinOnly` + `deprecated`，自 `0.3.19-beta.4` 起），仅保留给尚未迁出的内置功能使用；第三方声明会被 `fuyu-plugin check` 与 `@fuyu/plugin-review` 拦下，请改用 `island.surface/v1.showBanner`。
 
 ```tsx
 ctx.slots.add("island.notice/v1", { id: "sync-done", active: () => store.done, component: SyncDoneText, actions: SyncDoneButtons });
@@ -360,7 +360,7 @@ ctx.slots.add("island.notice/v1", { id: "sync-done", active: () => store.done, c
 
 - **尺寸**：收起条的文字区，高约 28px，宽度跟收起条（最宽 520px 或用户拉宽后的宽度）。内容只占一行，放不下用省略号。
 - **props**：`IslandLineSlotProps`，没有字段。
-- **现状**：仅限内置功能使用（`builtinOnly`），第三方声明会被 `fuyu-plugin check` 拦下；要在收起条主行展示文本请用 `island.surface/v1.setLine`，要在收起条放小格请用 `island.collapsed/v1`。
+- **现状**：过渡期弃用（`builtinOnly` + `deprecated`，自 `0.3.19-beta.4` 起），仅保留给尚未迁出的内置功能使用；第三方声明会被 `fuyu-plugin check` 与 `@fuyu/plugin-review` 拦下；要在收起条主行展示文本请用 `island.surface/v1.setLine`，要在收起条放小格请用 `island.collapsed/v1`。
 
 ```tsx
 ctx.slots.add("island.line/v1", { id: "lyric-line", component: LyricLine });
@@ -372,7 +372,7 @@ ctx.slots.add("island.line/v1", { id: "lyric-line", component: LyricLine });
 
 - **尺寸**：竖条宽 44px，每项默认高 28px，项之间 6px，整列最高 300px；放不下的收成「+N」。
 - **props**：`IslandSideSlotProps`，没有字段。
-- **现状**：仅限内置功能使用（`builtinOnly`），第三方声明会被 `fuyu-plugin check` 拦下；贴边时的探出与状态提示请用 `island.surface/v1`。
+- **现状**：过渡期弃用（`builtinOnly` + `deprecated`，自 `0.3.19-beta.4` 起），仅保留给尚未迁出的内置功能使用；第三方声明会被 `fuyu-plugin check` 与 `@fuyu/plugin-review` 拦下；侧栏行与贴边提示请用 `island.surface/v1`。
 
 ```tsx
 ctx.slots.add("island.side/v1", { id: "unread", component: UnreadDot });
@@ -917,9 +917,9 @@ export function apply(ctx) {
 
 ## 十三、受控岛体贡献（`island.surface/v1`）
 
-宿主侧声明式服务（0.3.18-beta.1 起，E125.10 升级四车道与防霸屏护栏）：纯 JSON 驱动灵动岛的收起条主行、刘海边缘呼吸灯、进度环、悬浮预览卡、进行中防收起与受控贴边探出，兼容 Tauri 与未来原生壳层，由浮屿统一排版、车道仲裁与防霸屏治理。
+宿主侧声明式服务（0.3.18-beta.1 起，E125.10 升级四车道与防霸屏护栏，E125.11 补齐行尾按钮、侧栏行、页角标与对比度染色）：纯 JSON 驱动灵动岛的收起条主行、行尾图标按钮、侧栏行、自有页角标、对比度受控单色染色、刘海边缘呼吸灯、进度环、悬浮预览卡、进行中防收起与受控贴边探出，兼容 Tauri 与未来原生壳层，由浮屿统一排版、车道仲裁与防霸屏治理。内部协调贡献（`busy`、`hint`、`page`）不对插件公开，由浮屿从公开贡献自动推导。
 
-1. `package.json` 的 `fuyu.inject` 写入 `"island.surface/v1"`（兼容老版本时写进 `optional`）。若需使用高优先车道（`lane: "elevated"`、`drop`、`always`）或强制探出（`requestReveal({ force: true })`），须在 `fuyu.permissions` 显式声明 `"island:surface-elevated"` 或 `"island:surface-force-reveal"`（市场审核标黄，且默认关闭，需用户在插件详情页手动打开）。
+1. `package.json` 的 `fuyu.inject` 写入 `"island.surface/v1"`（兼容老版本时写进 `optional`）。若需使用高优先车道（`lane: "elevated"`、`drop`、`always`）、强制探出（`requestReveal({ force: true })`）、紧急弹起自有页（`requestPage({ urgent: true })`）或全岛状态灯（`setStatus`），须在 `fuyu.permissions` 显式声明对应的 `"island:surface-elevated"`、`"island:surface-force-reveal"`、`"island:surface-urgent-page"` 或 `"island:surface-status"`（市场审核均标黄，且默认关闭，需用户在插件详情页手动打开）。
 2. **四车道仲裁**（同车道内新者优先）：
    - **隐私/系统**（L0 专用，呼吸灯 80–90）：仅主体可用，插件传入 `lane: "privacy"` 返回 `forbidden`。
    - **高优先权限档**（`elevated`，主行与呼吸灯 50–79）：需声明 `"island:surface-elevated"` 且用户开启「高优先显示」，未授权时自动降级到进行中档并剥离 `drop` / `always`。
@@ -927,8 +927,8 @@ export function apply(ctx) {
    - **背景**（`background`，主行 1–29，不亮呼吸灯）：对应 `level: "ambient"`，或连续 3 次被直接关闭后的自动降档落点。
 3. **防霸屏三护栏**：
    - **除背景档外强制期限（TTL）**：非背景 `line`（默认 60s，高优先 30s）、`glow`（默认 15s）、`progress`（静态默认 120s）、`urgent` 悬浮卡（默认 30s、上限 5 分钟）、`hold`（单次默认 60s、累计保持时间最长 5 分钟，插件自己 `clear` 或重开不会清零；岛真正空闲贴边过一次，或两次 hold 的间隔达到空闲贴边时长（取设置值，默认 120 秒）才重新计时；段与段之间至少隔 30 秒）与 `reveal` 均强制带到期时间，插件停用/崩溃立即清空。注意兼容差异：未传 `ttlMs` 的 `active` 主行 60 秒后会自动到期；同车道内按「新者优先」仲裁，`level: "urgent"`（48）不再自动压过更新的 `level: "active"`（32）主行。
-   - **注意力额度与自动降档**：横幅、探出与新的 `hold` 阶段共享 10 分钟内最多 3 次注意力额度，额度、关闭计数与降档都按插件各自计算，一个插件用光额度不影响其他插件（`hold` 在单段 5 分钟内的续期不重复扣额度）；用户点击按钮返还 1 次并清零连续关闭计数；仅当插件探出真正将贴边岛拉出后被用户手动收起时计入关闭，同一次探出里手动收起多次只记 1 次（收起时这次探出立即取消，岛不再被拉出来），连续 3 次不同的探出被关后自动降到背景档并在插件详情页展示原因，用户可手动恢复。
-   - **统一遵守勿扰**：全屏游戏/演示勿扰与主体 `notice_pause`（暂停提醒）状态下，所有打断类入口均自动静默——`requestReveal`（含 `force: true`）、`setHold`、`setGlow` 返回 `{ accepted: false, reason: "dnd" }`，主行剥离 `drop`/`always` 并降为背景档，悬浮卡剥离 `urgent`，插件无法绕过。
+   - **注意力额度与自动降档**：横幅、双翼短提示、探出、紧急弹起页与新的 `hold` 阶段共享 10 分钟内最多 3 次注意力额度，额度、关闭计数与降档都按插件各自计算，一个插件用光额度不影响其他插件（`hold` 在单段 5 分钟内的续期不重复扣额度）；用户点击横幅按钮或探出（`reveal`）本身的动作按钮返还 1 次并清零连续关闭计数，点击常驻行尾按钮或侧栏行只记作常规交互，不退还额度也不清零关闭计数；仅当插件探出或紧急弹起页真正显示后被用户主动关闭/切走时计入关闭，同一次请求里关闭多次只记 1 次（紧急弹起页到期不会强行收起用户的岛），连续 3 次被关后自动降到背景档并在插件详情页展示原因，用户可手动恢复。
+   - **统一遵守勿扰**：全屏游戏/演示勿扰与主体 `notice_pause`（暂停提醒）状态下，所有打断类入口与视觉染色均自动静默——`requestReveal`（含 `force: true`）、`setHold`、`setGlow`、`showBanner`、`flashWings`、`requestPage`、`setStatus`、`setTint` 返回 `{ accepted: false, reason: "dnd" }`；勿扰期间写入的高优先主行（`drop`/`always`）在宿主侧保留声明、勿扰期间由桥接降为背景档不生效，勿扰结束且仍在 TTL 内时自动恢复；悬浮卡勿扰期间不加急，插件染色回落主题默认且常驻项 `tone` 静默，插件无法绕过。
 4. 宿主代码通过 `ctx.services.get(islandSurfaceV1)` 调用：
 
 | 方法 | 说明 |
@@ -939,7 +939,15 @@ export function apply(ctx) {
 | `setHoverCard({ title, subtitle?, badge?, category?, cover?, chips?, urgent?, action?, secondaryAction?, ttlMs? })` | 悬浮预览卡，支持经授权的图片 `cover`（光栅 base64 `data:image/*`、本插件静态资源或 `fuyu.network` 内 `https://` 地址）；`category` 仅接受 `"plugin"` 或 `"plugin:<slug>"`（禁止冒用内置 `agent`/`music`/`unread` 等类别）；`urgent: true` 需 `island:surface-elevated` 权限加用户开关且带 30 秒默认 TTL，未声明权限时不报错，卡片照常显示但不加急（返回 `urgent: false`、`reason: "permission-undeclared"`），仅在插件卡间排序、绝不挤掉内置卡或改变展开默认页 |
 | `setHold({ reason?, ttlMs? })` | 独立「进行中」防收起状态：仅在岛已可见时暂停空闲贴边、绝不把已贴边的岛拉出来；单次默认 60 秒、累计保持最长 5 分钟（`clear` / 重开不清零），岛空闲贴边一次或间隔达到空闲贴边时长才重新计时，段间至少隔 30 秒，新阶段扣注意力额度，受勿扰、自动降档与插件页「进行中保持不收起」开关控制 |
 | `requestReveal({ reason?, holdMs?, force? })` | 受控贴边探出：30 秒冷静期（跨重启保留）、10 分钟 3 次注意力额度、`holdMs` 上限 10 秒，受用户开关与主体勿扰控制；`force: true` 须 `island:surface-force-reveal` 且用户打开「强制探出」（未开直接返回 `disabled` 不回退普通探出，打开后可绕过本插件普通探出开关与岛的 `revealOnMessage`，但仍受勿扰/冷却/额度约束） |
-| `clear({ kinds? })` | 清除全部或指定种类的贡献（含 `hold`）；插件停用/卸载时自动清空（不重置冷却、注意力额度与降档状态） |
+| `showBanner({ id?, title, body?, icon?, tone?, grow?, actions?, ttlMs? })` | 统一横幅（合并原内置 `notice`、`preview`、`summary`）：标题限 64 字、正文限 140 字、最多 2 个绑定 `fuyu.commands` 的按钮、`grow` 仅允许 `"compact"` / `"medium"` / `"large"` 三档枚举尺寸（禁止任意宽高）、默认 5 秒最长 15 秒 TTL；永远排在所有内置提醒之后，固定带插件来源标记，禁止传入内置类别或系统提示图标（如 `volume`、`lock`、`battery`、`bluetooth`、`bell`、`camera` 等，命中报 `forbidden`）；仅在岛可见时展示（不会主动拉出贴边岛），强制消耗注意力额度，同级先到先得，用户点击按钮返还 1 次额度并收起横幅，直接关闭计入连续关闭次数；受总开关、勿扰与降档门控 |
+| `flashWings({ left?, right?, label?, ttlMs? })` | 刘海双翼短提示（对应原内置 `alert`）：左右翼各支持一个中性预设图标或短数值（限 16 字），固定带插件来源标记且禁止使用内置系统提示图标（命中报 `forbidden`），无刘海屏自动回落带插件名的胶囊单行提示；强制 TTL 上限 2 秒（默认 1.5 秒）并自动收回；每次消耗共享注意力额度且同一插件两次之间至少间隔 30 秒冷却（重启/清除不重置），同级先到先得；受总开关、勿扰与降档门控 |
+| `requestPage({ page?, urgent?, reason?, ttlMs? })` | 请求关注插件自己拥有的 `island.page/v1` 页面（对应原内置 `popup`）：宿主与前端双重校验所有权，尝试打开内置页或其他插件页一律报 `forbidden`；插件刚启动尚未完成页面同步时先暂存（`pending: true`），同步后自动校验转正或撤销；非紧急档（`urgent: false`）不自动展开岛，仅在 TTL 内标记待看；`urgent: true` 须声明 `"island:surface-urgent-page"` 且用户在插件详情打开「紧急弹起页面」与岛面总开关，并消耗注意力额度，仅在页面落地显示后被用户主动收起/切走才记关闭（请求到期不强行收起岛） |
+| `setStatus({ state, label, priority?, blink?, ttlMs? })` | 全岛单一状态灯仲裁（对应原内置 `status`）：支持 `"idle"` / `"running"` / `"waiting"` / `"attention"`，须声明 `"island:surface-status"` 且用户在插件详情打开「全岛状态灯」与岛面总开关（不设写死授予表）；按严重度 → 优先级（1–79）→ 先到先得单槽位仲裁，状态切换每插件至少间隔 10 秒（同状态改文案不限频）；`blink: true` 仅在同时声明 `"island:surface-elevated"` 且用户开启「高优先显示」时闪烁，否则常亮；固定展示插件专属形状与来源标签，不冒充内置 AI 会话灯，停用、清除或到期立即释放 |
+| `setTrail({ icon, label, command, lane?, tone?, ttlMs? })` | 收起条行尾单个预设图标按钮（限 24 字无障碍标签），`command` 必须已在 `fuyu.commands` 声明；全岛只有一个插件行尾位置，按车道优先级 + 先到者占位仲裁（同优先级下不能靠刷新顶掉在期占位者，后来者排队并带 `queued: true`）；点击只记为常规交互、不退还探出额度；`tone` 变更共享 30 秒频控且勿扰/降档/关呼吸灯时静默 |
+| `setSideRow({ icon, text, label?, command?, tone?, ttlMs? })` | 侧边竖向岛常驻行（图标 + 短文字限 12 字，固定高度 28px、宽 44px 内截断不溢出）；`command` 须已在 `fuyu.commands` 声明（省略时点击打开插件自己的岛页）；点击不退还探出额度；勿扰与降档下常驻行照常显示但 `tone` 静默 |
+| `setBadge({ page, text?, label?, tone?, ttlMs? })` | 展开态页头标签角标（圆点或 ≤6 字短文本）；仅允许标记本插件自己在 `island.page/v1` 注册的页面，未声明 `island.page/v1`、标记内置页（如 `settings` / `todo`）或他人页面均返回 `forbidden`；插件刚启动或重启而岛窗口尚未同步其页面时会先暂存（`pending: true`），页面同步后再校验应用；勿扰与降档下基础角标保留、`tone` 静默 |
+| `setTint({ color, strength?, lane?, ttlMs? })` | 单色岛体染色（仅接受严格 `#RGB` / `#RRGGBB` 色值与 `0..1` 强度，严禁传入 `className` / `vars` / `style` 等原始 CSS 字段，否则返回 `forbidden`）；同一插件每 30 秒最多变更一次颜色/强度（与常驻 `tone` 变更共享 30 秒频控，超频返回 `{ accepted: false, reason: "rate-limited", retryAfterMs }`）；受勿扰、自动降档、插件呼吸灯开关与岛动效/光效开关约束（关闭时回落主题默认）；全岛只有一个染色槽位，按车道优先级 + 先到者占位，且内置染色（如音乐封面取色）一律优先于插件染色；主体按明暗主题、液态玻璃与用户文字色自动校正并强制保证 WCAG 对比度 |
+| `clear({ kinds? })` | 清除全部或指定种类的贡献（含 `hold`、`banner`、`wings`、`pageRequest`、`status`、`trail`、`sideRow`、`badge`、`tint`）；行尾按钮、侧栏行和角标（`trail`、`sideRow`、`badge`）的图标、文字、tone、出现与清除按槽位限频：同一槽位两次可见变化至少隔 5 秒，更快的调用返回 `accepted: true, deferred: true` 并只保留最后一次值、到点再应用，勿扰与自动降档期间冻结可见变化、结束后再应用；插件停用/卸载时自动清空（不重置冷却、注意力额度与降档状态） |
 | `snapshot()` + 事件 `changed` | 插件调用 `snapshot()` 仅返回自身条目与降档状态，不暴露其他插件或全局勿扰态（浮屿窗口获取全量快照；宿主按插件 ≥250 ms 防抖合并推送） |
 
 - 手动未信任的受限插件不可调用（返回 `forbidden` / `restricted`）；每插件 10 秒最多 30 次写入。
@@ -1045,4 +1053,4 @@ export function apply(ctx) {
 | 0.3.18-beta.4 | `biometrics/v1` | | |
 | 0.3.19-beta.4 | | | `fuyu.slotPoints`、`ctx.slots.define` |
 
-弃用的接口在类型声明里标 `@deprecated`，`check` 给告警 `deprecated` 并写着换成什么；现在没有弃用的接口。表的出处是 `@fuyu/plugin-base/protocol` 的 `INTERFACES`（npm 包里是 `fuyu-plugin/protocol`），每项有 `kind`、`since`，实验接口有 `experimental`，弃用的有 `deprecated: { since, use }`。浮屿新加服务、插槽、`ctx` 成员或接缝时，在 `packages/plugin-base/src/app/interfaces.mjs` 登记，`since` 写下一个要发的版本，服务的 `.d.mts` 写同样的 `@since`，再改这张表；测试会核对三处一致。
+弃用的接口在类型声明里标 `@deprecated`，`check` 给告警 `deprecated` 并写着换成什么；当前过渡期弃用的内部插槽为 `island.alert/v1`、`island.notice/v1`、`island.line/v1`、`island.side/v1`（均导向 `island.surface/v1`）。表的出处是 `@fuyu/plugin-base/protocol` 的 `INTERFACES`（npm 包里是 `fuyu-plugin/protocol`），每项有 `kind`、`since`，实验接口有 `experimental`，弃用的有 `deprecated: { since, use }`。浮屿新加服务、插槽、`ctx` 成员或接缝时，在 `packages/plugin-base/src/app/interfaces.mjs` 登记，`since` 写下一个要发的版本，服务的 `.d.mts` 写同样的 `@since`，再改这张表；测试会核对三处一致。

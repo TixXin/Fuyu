@@ -73,6 +73,16 @@ export function pickWinningCandidate(candidates) {
   return best;
 }
 
+export function compareAmbientIncumbency(next, current) {
+  const laneDelta = laneRank(next.lane ?? "active") - laneRank(current.lane ?? "active");
+  if (laneDelta !== 0) return laneDelta;
+  const nextClaim = next.claimedAt ?? next.updatedAt ?? 0;
+  const currentClaim = current.claimedAt ?? current.updatedAt ?? 0;
+  if (nextClaim !== currentClaim) return currentClaim - nextClaim;
+  if (next.plugin !== current.plugin) return next.plugin < current.plugin ? 1 : -1;
+  return 0;
+}
+
 export function createAttentionState(demoted = null) {
   return {
     timestamps: [],
@@ -81,6 +91,10 @@ export function createAttentionState(demoted = null) {
     restoredAt: 0,
     lastRevealAt: -Infinity,
     lastHoldEndedAt: -Infinity,
+    lastTintChangeAt: -Infinity,
+    lastToneChangeAt: -Infinity,
+    toneHistory: {},
+    lastInteractAt: -Infinity,
   };
 }
 

@@ -122,12 +122,13 @@ export async function installMainCredentials({ isSubHost, restricted, ctx, servi
     const meta = entry.options?.[SOURCE] ?? null;
     const permissions = Array.isArray(meta?.declared?.permissions)
       ? meta.declared.permissions
-      : Array.isArray(entry.options?.permissions)
-        ? entry.options.permissions
-        : [];
+      : Array.isArray(meta?.permissions)
+        ? meta.permissions
+        : Array.isArray(entry.options?.permissions)
+          ? entry.options.permissions
+          : [];
     return {
       restricted: Boolean(TIER && entry.options?.[TIER] === "restricted"),
-      builtin: meta?.source === "builtin",
       permissions,
       displayName: meta?.displayName ?? null,
     };

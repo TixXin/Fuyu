@@ -299,6 +299,8 @@ export function IslandShell({
             <IslandSideHandle
               label={collapsedLabel}
               agentVisualState={agentVisualState}
+              pluginStatus={status?.plugin ?? null}
+              statusBlink={Boolean(status?.plugin && status?.blink)}
               badge={contributed.hints.has("side.badge")}
               onOpen={() => onOpenPage(lead?.handle ? leadPage : homePage)}
               onWindowDragStart={onWindowDragStart}
@@ -343,7 +345,7 @@ export function IslandShell({
             onPointerDown={onPanelPointerDown}
             onClick={onPanelClick}
           >
-            {popup && notch && <NotchPopupBand page={page} heading={contributed.popups.get(page)} agentVisualState={agentVisualState} onCollapse={onCollapse} />}
+            {popup && notch && <NotchPopupBand page={page} heading={contributed.popups.get(page)} agentVisualState={status?.plugin ? "idle" : agentVisualState} onCollapse={onCollapse} />}
             <IslandHeader
               page={page}
               isExpanded={isExpanded}

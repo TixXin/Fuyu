@@ -76,6 +76,16 @@ pub fn path(pid: i32) -> Option<String> {
     autoreleasepool(|_| NSRunningApplication::runningApplicationWithProcessIdentifier(pid).as_deref().and_then(path_of))
 }
 
+pub fn bundle_id(pid: i32) -> Option<String> {
+    autoreleasepool(|_| {
+        Some(
+            NSRunningApplication::runningApplicationWithProcessIdentifier(pid)?
+                .bundleIdentifier()?
+                .to_string(),
+        )
+    })
+}
+
 pub fn activate(pid: i32) -> bool {
     autoreleasepool(|_| {
         NSRunningApplication::runningApplicationWithProcessIdentifier(pid)

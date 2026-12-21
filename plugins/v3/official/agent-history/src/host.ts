@@ -18,8 +18,13 @@ export const inject = { clients: null, "agents/v1": null, settings: { required: 
 
 const SYNC_DELAY_MS = 3000;
 
-export function apply(ctx: Context) {
+export interface HostDeps {
+  now?: () => number;
+}
+
+export function apply(ctx: Context, deps: HostDeps = {}) {
   bindLocale(ctx);
+  const now = typeof deps?.now === "function" ? deps.now : () => Date.now();
   const agents = ctx.services.get(agentsV1);
   const store = new HistoryStore(ctx.dataDir);
   let settings = normalizeSettings(readSettingsFile(ctx.dataDir), DEFAULT_SETTINGS);
@@ -47,14 +52,14 @@ export function apply(ctx: Context) {
     return {
       settings,
       records: settings.followHidden ? records.filter((record) => !hiddenProviders.has(record.provider)) : records,
-      at: Date.now(),
+      at: now(),
     };
   };
 
   const publish = () => {
     if (disposed) return;
     try {
-      ctx.clients.publish(TOPICS.changed, { at: Date.now() });
+      ctx.clients.publish(TOPICS.changed, { at: now() });
     } catch {
       return;
     }
@@ -71,12 +76,12 @@ export function apply(ctx: Context) {
     if (disposed || syncing) return;
     syncing = true;
     try {
-      const now = Date.now();
-      purgeIfNeeded(now);
+      const current = now();
+      purgeIfNeeded(current);
       if (settings.retentionDays === 0) return;
       const answer = await agents.sessions();
       let changed = rememberHidden(answer);
-      const limit = cutoffDay(now, settings.retentionDays);
+      const limit = cutoffDay(current, settings.retentionDays);
       const skipped = new Set(settings.excludedProviders);
       for (const entry of answer.sessions) {
         if (skipped.has(entry.provider)) continue;
@@ -95,7 +100,7 @@ export function apply(ctx: Context) {
           phase: entry.phase,
           model: typeof entry.model === "string" && entry.model ? entry.model : null,
           remoteHost: entry.remoteHost,
-          firstSeen: now,
+          firstSeen: current,
           updatedAt: entry.updatedAt,
         });
         changed = changed || done;
@@ -131,7 +136,7 @@ export function apply(ctx: Context) {
     }
   };
   syncSubscription();
-  purgeIfNeeded(Date.now());
+  purgeIfNeeded(now());
 
   const knowHidden = async () => {
     if (!settings.followHidden || hiddenKnown) return;
@@ -154,7 +159,7 @@ export function apply(ctx: Context) {
     if (before.recordTitle && !settings.recordTitle) store.scrubTitles();
     if (settings.retentionDays !== before.retentionDays) {
       purgedDay = "";
-      purgeIfNeeded(Date.now());
+      purgeIfNeeded(now());
     }
     syncSubscription();
     schedule();

@@ -92,7 +92,8 @@ fn refuses_busy_sessions_and_remote_sessions() {
     assert_eq!(check_summary_ready(Some(&summary("running", true, None)), false), Ok(false));
     assert_eq!(check_summary_ready(Some(&summary("completed", false, None)), false), Ok(false));
     assert_eq!(check_summary_ready(Some(&summary("completed", false, Some("prod"))), false), Err("NO_DESKTOP_SESSION"));
-    assert_eq!(check_summary_ready(None, false), Ok(false));
+    assert_eq!(check_summary_ready(None, false), Err("SESSION_BUSY"));
+    assert_eq!(check_summary_ready(None, true), Err("SESSION_BUSY"));
     assert_eq!(check_summary_ready(Some(&summary("running", false, None)), true), Ok(true));
     assert_eq!(check_summary_ready(Some(&summary("waiting", false, None)), true), Err("SESSION_BUSY"));
     let agy = AgentSessionSummary { provider: "antigravity", ..summary("running", false, None) };
@@ -153,6 +154,7 @@ fn every_error_code_has_its_own_message() {
         "NO_TRANSCRIPT",
         "BAD_TEXT",
         "NO_ACCESSIBILITY",
+        "NO_AUTOMATION",
         "APP_NOT_RUNNING",
         "NOT_FRONT",
         "WRONG_SESSION",
@@ -194,6 +196,7 @@ fn desktop_app_from_ctx_routes_antigravity_desktop_and_keeps_cli_terminal() {
         wezterm_pane_env: None,
         remote: false,
         antigravity_product: None,
+        codex_gui: false,
         phase: None,
         closed: false,
     };
@@ -223,4 +226,82 @@ fn desktop_app_from_ctx_routes_antigravity_desktop_and_keeps_cli_terminal() {
     assert_eq!(desktop_app_from_ctx(&home, "antigravity", "conv-1", &ag_cli_terminal), expected_term);
 
     let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn ready_before_paste_checks_target_after_the_slow_recheck_and_uses_its_busy_state() {
+    let order = std::cell::RefCell::new(Vec::new());
+    let result = ready_before_paste(
+        || {
+            order.borrow_mut().push("recheck");
+            Ok(true)
+        },
+        || {
+            order.borrow_mut().push("target");
+            Ok(())
+        },
+    );
+    assert_eq!(result, Ok(true));
+    assert_eq!(*order.borrow(), vec!["recheck", "target"]);
+
+    assert_eq!(ready_before_paste(|| Ok(false), || Ok(())), Ok(false));
+}
+
+#[test]
+fn ready_before_paste_fails_closed_when_focus_moved_or_session_unreadable() {
+    assert_eq!(ready_before_paste(|| Ok(false), || Err("FOCUS_LOST")), Err("FOCUS_LOST"));
+    assert_eq!(ready_before_paste(|| Ok(false), || Err("NOT_FRONT")), Err("NOT_FRONT"));
+
+    let target_checked = std::cell::Cell::new(false);
+    let result = ready_before_paste(
+        || Err("SESSION_BUSY"),
+        || {
+            target_checked.set(true);
+            Ok(())
+        },
+    );
+    assert_eq!(result, Err("SESSION_BUSY"));
+    assert!(!target_checked.get());
+}
+
+#[test]
+fn automation_permission_maps_os_status_to_probe_and_send_outcomes() {
+    assert_eq!(AutomationPermission::from_os_status(0), AutomationPermission::Granted);
+    assert_eq!(AutomationPermission::from_os_status(-1743), AutomationPermission::Denied);
+    assert_eq!(AutomationPermission::from_os_status(-1744), AutomationPermission::NotDetermined);
+    assert_eq!(AutomationPermission::from_os_status(-600), AutomationPermission::NotRunning);
+    assert_eq!(AutomationPermission::from_os_status(-50), AutomationPermission::Unknown(-50));
+
+    assert_eq!(automation_probe_reason(AutomationPermission::Granted), None);
+    assert_eq!(automation_probe_reason(AutomationPermission::Denied), Some("NO_AUTOMATION"));
+    assert_eq!(automation_probe_reason(AutomationPermission::NotDetermined), Some("NO_AUTOMATION"));
+    assert_eq!(automation_probe_reason(AutomationPermission::NotRunning), Some("NO_CONTROL_CHANNEL"));
+    assert_eq!(automation_probe_reason(AutomationPermission::Unknown(-1)), Some("NO_AUTOMATION"));
+
+    assert_eq!(automation_send_result(AutomationPermission::Granted), Ok(()));
+    assert_eq!(automation_send_result(AutomationPermission::Denied), Err("NO_AUTOMATION"));
+    assert_eq!(automation_send_result(AutomationPermission::NotDetermined), Err("NO_AUTOMATION"));
+    assert_eq!(automation_send_result(AutomationPermission::NotRunning), Err("APP_NOT_RUNNING"));
+    assert_eq!(automation_send_result(AutomationPermission::Unknown(-1)), Err("NO_AUTOMATION"));
+}
+
+#[test]
+fn evaluate_tab_check_aborts_on_automation_denial_or_timeout_without_retry() {
+    let term = target("terminal", "/dev/ttys004");
+    assert_eq!(evaluate_tab_check(Some("Terminal"), Ok(Some("/dev/ttys004")), &term), FocusStep::Ready);
+    assert_eq!(evaluate_tab_check(Some("Ghostty"), Ok(Some("/dev/ttys004")), &term), FocusStep::RetryNotFront);
+    assert_eq!(evaluate_tab_check(Some("Terminal"), Ok(Some("/dev/ttys009")), &term), FocusStep::RetryWrongSession);
+    assert_eq!(
+        evaluate_tab_check(Some("Terminal"), Err(TabScriptFailure::NotAuthorized), &term),
+        FocusStep::Abort("NO_AUTOMATION")
+    );
+    assert_eq!(
+        evaluate_tab_check(Some("Terminal"), Err(TabScriptFailure::TimedOut), &term),
+        FocusStep::Abort("WRONG_SESSION")
+    );
+
+    assert_eq!(focus_timeout_code(FocusStep::Abort("NO_AUTOMATION")), "NO_AUTOMATION");
+    assert_eq!(focus_timeout_code(FocusStep::Abort("WRONG_SESSION")), "WRONG_SESSION");
+    assert_eq!(focus_timeout_code(FocusStep::RetryWrongSession), "WRONG_SESSION");
+    assert_eq!(focus_timeout_code(FocusStep::RetryNotFront), "NOT_FRONT");
 }

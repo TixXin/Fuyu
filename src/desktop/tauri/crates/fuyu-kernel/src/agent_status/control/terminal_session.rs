@@ -20,6 +20,94 @@ pub struct TerminalPlan {
     pub busy: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AutomationPermission {
+    Granted,
+    Denied,
+    NotDetermined,
+    NotRunning,
+    Unknown(i32),
+}
+
+impl AutomationPermission {
+    pub fn from_os_status(status: i32) -> Self {
+        match status {
+            0 => Self::Granted,
+            -1743 => Self::Denied,
+            -1744 => Self::NotDetermined,
+            -600 => Self::NotRunning,
+            other => Self::Unknown(other),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TabScriptFailure {
+    NotAuthorized,
+    TimedOut,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FocusStep {
+    Ready,
+    RetryNotFront,
+    RetryWrongSession,
+    Abort(&'static str),
+}
+
+pub fn automation_probe_reason(permission: AutomationPermission) -> Option<&'static str> {
+    match permission {
+        AutomationPermission::Granted => None,
+        AutomationPermission::NotRunning => Some("NO_CONTROL_CHANNEL"),
+        AutomationPermission::Denied
+        | AutomationPermission::NotDetermined
+        | AutomationPermission::Unknown(_) => Some("NO_AUTOMATION"),
+    }
+}
+
+pub fn automation_send_result(permission: AutomationPermission) -> Result<(), &'static str> {
+    match permission {
+        AutomationPermission::Granted => Ok(()),
+        AutomationPermission::NotRunning => Err("APP_NOT_RUNNING"),
+        AutomationPermission::Denied
+        | AutomationPermission::NotDetermined
+        | AutomationPermission::Unknown(_) => Err("NO_AUTOMATION"),
+    }
+}
+
+pub fn tab_script_error_code(failure: TabScriptFailure) -> &'static str {
+    match failure {
+        TabScriptFailure::NotAuthorized => "NO_AUTOMATION",
+        TabScriptFailure::TimedOut => "WRONG_SESSION",
+    }
+}
+
+pub fn evaluate_tab_check(
+    front_app: Option<&str>,
+    selected_tty: Result<Option<&str>, TabScriptFailure>,
+    target: &TerminalTarget,
+) -> FocusStep {
+    if check_terminal(front_app, Some(&target.tty), target).is_err() {
+        return FocusStep::RetryNotFront;
+    }
+    match selected_tty {
+        Ok(tty) => match check_terminal(front_app, tty, target) {
+            Ok(()) => FocusStep::Ready,
+            Err("NOT_FRONT") => FocusStep::RetryNotFront,
+            Err(_) => FocusStep::RetryWrongSession,
+        },
+        Err(failure) => FocusStep::Abort(tab_script_error_code(failure)),
+    }
+}
+
+pub fn focus_timeout_code(last: FocusStep) -> &'static str {
+    match last {
+        FocusStep::Abort(code) => code,
+        FocusStep::RetryWrongSession => "WRONG_SESSION",
+        FocusStep::RetryNotFront | FocusStep::Ready => "NOT_FRONT",
+    }
+}
+
 pub fn supported() -> bool {
     cfg!(target_os = "macos")
 }
@@ -67,6 +155,7 @@ pub fn message_for(code: &str) -> &'static str {
         "NO_TRANSCRIPT" => "This session has no history yet, so the reply could not be checked.",
         "BAD_TEXT" => super::BAD_TEXT_MESSAGE,
         "NO_ACCESSIBILITY" => "Fuyu needs Accessibility access to type into the terminal.",
+        "NO_AUTOMATION" => "Fuyu needs Automation access to control the terminal.",
         "APP_NOT_RUNNING" => "The terminal app is not running.",
         "NOT_FRONT" => "The terminal window did not come to the front, so nothing was typed.",
         "WRONG_SESSION" => "The terminal did not switch to this session's tab, so nothing was typed.",
@@ -95,7 +184,7 @@ pub fn check_terminal(front_app: Option<&str>, selected_tty: Option<&str>, targe
 
 fn check_summary_ready(summary: Option<&AgentSessionSummary>, steer: bool) -> Result<bool, &'static str> {
     let Some(summary) = summary else {
-        return Ok(false);
+        return Err("SESSION_BUSY");
     };
     if summary.remote_host.is_some() {
         return Err("NO_DESKTOP_SESSION");
@@ -130,7 +219,7 @@ fn resolve_target_fields(
 }
 
 pub(super) fn terminal_target_from_ctx(ctx: &l1::SessionContext, has_l1: bool) -> Option<TerminalTarget> {
-    if !supported() {
+    if !supported() || ctx.codex_gui {
         return None;
     }
     resolve_target_fields(
@@ -173,6 +262,20 @@ pub fn plan_in(dirs: &ControlDirs, provider: &str, session_id: &str, text: &str,
     let busy = check_summary_ready(summary.as_ref(), steer)?;
     let cursor = super::latest_cursor_in(dirs, provider, session_id).ok_or("NO_TRANSCRIPT")?;
     Ok(TerminalPlan { target, cursor, busy })
+}
+
+pub fn recheck_ready_in(dirs: &ControlDirs, provider: &str, session_id: &str, steer: bool) -> Result<bool, &'static str> {
+    let summary = l1::find_summary(dirs.home, dirs.app, dirs.agent, provider, session_id);
+    check_summary_ready(summary.as_ref(), steer)
+}
+
+pub fn ready_before_paste(
+    recheck: impl FnOnce() -> Result<bool, &'static str>,
+    check_target: impl FnOnce() -> Result<(), &'static str>,
+) -> Result<bool, &'static str> {
+    let busy = recheck()?;
+    check_target()?;
+    Ok(busy)
 }
 
 pub fn turn_started_in(dirs: &ControlDirs, provider: &str, session_id: &str, cursor: &str, text: &str) -> bool {

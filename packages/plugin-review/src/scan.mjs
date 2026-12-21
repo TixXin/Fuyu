@@ -113,9 +113,15 @@ const SENSITIVE_CODE = [
   ["eval", new RegExp(`(?<![\\w$.])(?:${anyOf(STRING_CODE_CALLS)})\\s*\\(\\s*["'\`]`, "g")],
   ["native-binding", new RegExp(`\\bprocess\\s*\\.\\s*(?:${anyOf(PROCESS_INTERNALS)})\\s*\\(`, "g")],
   callPattern("home-dir"),
+  ["ctx-rust", /(?:\?\.|\.)\s*rust\b(?!\s*:)/g],
+  ["ctx-rust", /\b(?:const|let|var)\s*\{(?:[^{}\n]*[,\s])?\s*rust\s*(?=[:,}=])[^{}\n]*\}\s*=/g],
 ];
 const HOME_NAMES = [anyOf(HOME_ENV), ...HOME_ENV_PREFIXES.map((prefix) => `${prefix}[A-Z_]+`)].join("|");
-const SENSITIVE_STRIPPED = [["home-dir", new RegExp(`\\bprocess\\s*\\.\\s*env\\s*(?:\\.\\s*|\\[\\s*["'\`])(?:${HOME_NAMES})\\b`, "g")]];
+const SENSITIVE_STRIPPED = [
+  ["home-dir", new RegExp(`\\bprocess\\s*\\.\\s*env\\s*(?:\\.\\s*|\\[\\s*["'\`])(?:${HOME_NAMES})\\b`, "g")],
+  ["ctx-rust", /\[\s*["'`]rust["'`]\s*\]/g],
+  ["ctx-rust", /\bReflect\s*\.\s*get\s*\([^()\n]*,\s*["'`]rust["'`]\s*(?:,|\))/g],
+];
 const ABSOLUTE_PATH = /^(?:\/(?:Users|home|etc|var|tmp|private|Library|System|usr|opt|root|Applications|Volumes)(?:\/|$)|[A-Za-z]:[\\/]|\\\\[^\\]|~[\\/])/;
 const HOME_IN_STRING = /(?:^|[\s"'=:])~[\\/]|\$HOME\b|%(?:USERPROFILE|APPDATA|LOCALAPPDATA)%|(?:^|[\\/])\.ssh(?:[\\/]|$)/i;
 const PARENT_PATH = /(?:^|[\\/])\.\.(?:[\\/]|$)/;
@@ -240,5 +246,26 @@ export function scanSettingsLayoutCss(text) {
       findings.push({ kind: "layout-hide-guard", line, snippet: (lines[line - 1] ?? "").trim().slice(0, 160), detail: selector.trim().slice(0, 80) });
     }
   }
+  return findings;
+}
+
+const SURFACE_TINT_CALL = /\bsetTint\s*\(/g;
+const SURFACE_TINT_CSS_CALL = /\bsetTint\s*\([^)]{0,240}\b(?:className|classNames|vars|style|css|variables)\s*:/gs;
+const SURFACE_BADGE_BUILTIN_CALL = /\bsetBadge\s*\([^)]{0,240}\bpage\s*:\s*["'`](?:settings|todo|calendar|music|clipboard|shelf|screenshots|timer|qq|wechat|agents|translation|fuyu|search|ask|actions|mail|messages)["'`]/gs;
+
+export function scanIslandSurfaceCode(text) {
+  const { masked, stripped } = lex(text);
+  const starts = lineStarts(text);
+  const lines = text.split(/\r?\n/);
+  const at = (offset) => lineAt(starts, offset);
+  const snippet = (line) => (lines[line - 1] ?? "").trim().slice(0, 160);
+  const findings = [];
+  const push = (kind, tier, offset) => {
+    const line = at(offset);
+    findings.push({ kind, tier, line, snippet: snippet(line) });
+  };
+  for (const match of masked.matchAll(SURFACE_TINT_CSS_CALL)) push("island-surface-tint-css", "red", match.index);
+  for (const match of stripped.matchAll(SURFACE_BADGE_BUILTIN_CALL)) push("island-surface-badge-builtin", "yellow", match.index);
+  for (const match of masked.matchAll(SURFACE_TINT_CALL)) push("island-surface-tint", "yellow", match.index);
   return findings;
 }

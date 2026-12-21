@@ -33,6 +33,7 @@ export interface SlotDefinition {
   readonly meta: readonly string[];
   readonly experimental?: boolean;
   readonly builtinOnly?: boolean;
+  readonly deprecated?: { readonly since: string; readonly use?: string; readonly note?: string };
   readonly protectedIds?: readonly string[];
 }
 export type SlotName =

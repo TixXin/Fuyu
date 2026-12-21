@@ -21,7 +21,9 @@ export type PluginState = "disabled" | "loading" | "waiting" | "running" | "fail
 
 export type PluginKind = "essential" | "builtin" | "third-party";
 
-export type SafeMode = "third-party" | "minimal";
+export type PluginLayer = "essential" | "foundation" | "official" | "third-party";
+
+export type SafeMode = "third-party" | "foundation" | "minimal";
 
 export interface PluginUsage {
   cpuMs: number;
@@ -188,8 +190,11 @@ export interface HostRpc {
 }
 
 export const RUST_TIMEOUT_MS: number;
+export const LEGACY_BUILTIN_RUST_CALLERS: readonly string[];
+export function isRustCallerAllowed(entry: { options?: Record<string, unknown> } | null | undefined, allowBuiltins?: Iterable<string>): boolean;
 export function rustError(code: string, message: string, data?: unknown): ServiceError;
 export class RustBridge {
+  constructor(usage?: unknown, options?: { allowBuiltins?: Iterable<string> });
   install(ctx: Context): () => void;
   attach(rpc: HostRpc): void;
   counts(): Record<string, number>;
@@ -249,6 +254,7 @@ export interface HostOptions {
   enableWorkerPool?: boolean;
   workerPoolOptions?: Record<string, unknown>;
   initialSnapshots?: Record<string, unknown> | null;
+  rustAllowlist?: Iterable<string>;
   remote?: { remoteService(name: string, method: string, params: unknown, caller: { plugin?: string | null }): Promise<unknown>; listen(name: string, event: string, plugin?: string | null): (() => void) | void } | null;
 }
 
@@ -329,8 +335,12 @@ export function classifyFailure(error: unknown, text: string, ctx?: Context | nu
 export declare const HOST_PROVIDER: "host";
 export const FAULT_LIMIT: FaultLimit;
 export const KINDS: readonly PluginKind[];
-export const SAFE_MODES: Record<SafeMode, readonly PluginKind[]>;
+export const LAYERS: readonly PluginLayer[];
+export const SAFE_MODES: Record<SafeMode, readonly PluginLayer[]>;
 export function kindOf(options: { kind?: unknown } | undefined): PluginKind;
+export function layerOf(options: Record<string, unknown> | undefined): PluginLayer;
+export function isFoundationPackageId(id: unknown): boolean;
+export function isVerifiedOfficialOption(options: Record<string, unknown> | undefined): boolean;
 export function shareModules(entries: Record<string, string>): void;
 
 export interface WindowSocket {
@@ -374,6 +384,7 @@ export interface DeclaredUse {
 export interface BuiltinPlugin {
   id: string;
   kind: Exclude<PluginKind, "third-party">;
+  layer?: "foundation" | "official";
   root: string;
   host: string | null;
   clients: PluginWindowFile[];
@@ -410,6 +421,7 @@ export interface BuiltinCatalog {
 export const BUILTINS_FILE: "builtins.json";
 export const BUILTINS_FORMAT: 1;
 export const BUILTIN_PREFIX: "builtin";
+export const NON_REPLACEABLE_SERVICES: readonly string[];
 export function readBuiltins(dir: string): BuiltinCatalog;
 export const DATA_DIR: "data";
 export function dataDirOf(root: string, id: string): string;

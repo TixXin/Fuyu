@@ -1,7 +1,9 @@
+import { noteService } from "../host/access.mjs";
 import { pluginId } from "../host/clients.mjs";
-import { kindOf } from "../host/gate.mjs";
 import { entryOf, installInjectableAccessor } from "../host/owner.mjs";
 import { serviceError } from "../host/services.mjs";
+import { SOURCE } from "../host/sources.mjs";
+import { layerOf } from "../host/tiers.mjs";
 
 export const ISLAND_REQUEST_EVENT = "island.request";
 export const ISLAND_WINDOW = "island";
@@ -13,6 +15,8 @@ export const ISLAND_SUMMON_LIMIT = 3;
 export const ISLAND_SUMMON_WINDOW_MS = 60_000;
 const RELAY_GRACE_MS = 2_000;
 export const BUILTIN_ISLAND_PAGES = Object.freeze(["todo", "calendar", "timer", "agent", "music", "search"]);
+export const LEGACY_ISLAND_NOTICE_CALLERS = Object.freeze(["messages", "timer"]);
+const LEGACY_NOTICE_SET = new Set(LEGACY_ISLAND_NOTICE_CALLERS);
 const BUILTIN_PAGE_SET = new Set(BUILTIN_ISLAND_PAGES);
 const BUILTIN_OPEN_COOLDOWN_MS = 1_000;
 const ACTIONS = new Set(["open", "openBuiltin", "collapse"]);
@@ -22,7 +26,10 @@ const NOTICE_MISSED = Object.freeze({ "not-ready": "away", "peer-gone": "away", 
 
 const goodPage = (page) => page === undefined || page === null || (typeof page === "string" && page !== "");
 const goodName = (value) => typeof value === "string" && value !== "";
-const ownedByApp = (caller) => kindOf(entryOf(caller)?.options) !== "third-party";
+const canUseLegacyNotices = (caller) => {
+  const options = entryOf(caller)?.options;
+  return Boolean(options?.[SOURCE]?.source === "builtin" && (options.kind === "essential" || LEGACY_NOTICE_SET.has(options.id)));
+};
 
 export class IslandControl {
   constructor({ services = null, timeoutMs = ISLAND_TIMEOUT_MS, noticeTimeoutMs = ISLAND_NOTICE_TIMEOUT_MS, summonTimeoutMs = ISLAND_SUMMON_TIMEOUT_MS } = {}) {
@@ -51,11 +58,12 @@ export class IslandControl {
       const caller = this;
       const open = (page) => control.request("open", pluginId(caller), page).then(() => undefined);
       const openBuiltin = (page) => control.request("openBuiltin", pluginId(caller), page).then(() => undefined);
-      if (!ownedByApp(caller)) return Object.freeze({ open, openBuiltin });
+      const isListening = (service, event) => control.canInspectListener(caller, service) && control.hasListener(service, event);
+      if (!canUseLegacyNotices(caller)) return Object.freeze({ open, openBuiltin, isListening });
       return Object.freeze({
         open,
         openBuiltin,
-        isListening: (service, event) => control.hasListener(service, event),
+        isListening,
         notify: (notice) => control.notify(notice),
         offer: (notice) => control.offer(notice),
         onNoticeAction: (listener) => {
@@ -80,11 +88,12 @@ export class IslandControl {
   request(action, plugin, page) {
     if (!ACTIONS.has(action)) return Promise.reject(serviceError("bad-params", `the island cannot ${action}`));
     if (!goodName(plugin)) return Promise.reject(serviceError("bad-params", "the island needs the id of the calling plugin"));
+    noteService(plugin, "ctx.island", action);
     if (action === "openBuiltin") {
       if (typeof page !== "string" || !BUILTIN_PAGE_SET.has(page)) {
         return Promise.reject(serviceError("bad-params", `target must be one of ${BUILTIN_ISLAND_PAGES.join(", ")}`));
       }
-      if (!this.isAppPlugin(plugin)) {
+      if (!this.isCoreLayerPlugin(plugin)) {
         const now = Date.now();
         const prev = this.builtinOpenAt.get(plugin) ?? 0;
         if (now - prev < BUILTIN_OPEN_COOLDOWN_MS) {
@@ -134,7 +143,7 @@ export class IslandControl {
   summon(payload) {
     const { action, plugin } = payload;
     if (action === "open" && !this.hasIslandClient(plugin)) return Promise.reject(serviceError("no-page", `${plugin} has no island page right now`));
-    if (!this.isAppPlugin(plugin)) {
+    if (!this.isCoreLayerPlugin(plugin)) {
       const now = Date.now();
       const recent = (this.summonedAt.get(plugin) ?? []).filter((at) => now - at < ISLAND_SUMMON_WINDOW_MS);
       if (recent.length >= ISLAND_SUMMON_LIMIT) {
@@ -147,13 +156,23 @@ export class IslandControl {
     });
   }
 
-  isAppPlugin(plugin) {
+  isCoreLayerPlugin(plugin) {
     const entries = this.ctx?.loader?.entries?.();
     if (!entries) return false;
     for (const entry of entries) {
-      if (entry?.options?.id === plugin) return kindOf(entry.options) !== "third-party";
+      if (entry?.options?.id === plugin) {
+        const layer = layerOf(entry.options);
+        return layer === "essential" || layer === "foundation";
+      }
     }
     return false;
+  }
+
+  canInspectListener(caller, service) {
+    if (typeof service !== "string" || !service) return false;
+    if (entryOf(caller)?.options?.kind === "essential") return true;
+    const id = pluginId(caller);
+    return Boolean(id && this.services?.list?.().some((item) => item.name === service && item.plugin === id));
   }
 
   hasListener(service, event) {

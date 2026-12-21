@@ -6,6 +6,8 @@ export const MAX_MUTED_SESSIONS = 200;
 export type PushKindName = (typeof PUSH_KIND_NAMES)[number];
 export type KindSwitches = Record<PushKindName, boolean>;
 export type MutedSessionRef = { provider: string; sessionId: string };
+export type LiveActivityLevel = "basic" | "title";
+export type LiveActivityPrefs = { enabled: boolean; level: LiveActivityLevel };
 export const PUSH_DEFAULTS_VERSION = 2;
 export type PushPrefs = {
   version: number;
@@ -16,8 +18,11 @@ export type PushPrefs = {
   sawApproval: boolean;
   kinds: Record<string, KindSwitches>;
   mutedSessions: Record<string, MutedSessionRef[]>;
+  live: Record<string, LiveActivityPrefs>;
   pendingUnregister: string[];
 };
+
+export const DEFAULT_LIVE_PREFS: LiveActivityPrefs = { enabled: true, level: "basic" };
 
 export const DEFAULT_PREFS: PushPrefs = {
   version: PUSH_DEFAULTS_VERSION,
@@ -28,6 +33,7 @@ export const DEFAULT_PREFS: PushPrefs = {
   sawApproval: false,
   kinds: {},
   mutedSessions: {},
+  live: {},
   pendingUnregister: [],
 };
 
@@ -98,7 +104,7 @@ export function prefsNeedStamp(value: unknown): boolean {
 }
 
 export function readPrefs(value: unknown): PushPrefs {
-  if (!hasStoredRecord(value)) return { ...DEFAULT_PREFS, kinds: {}, mutedSessions: {}, pendingUnregister: [] };
+  if (!hasStoredRecord(value)) return { ...DEFAULT_PREFS, kinds: {}, mutedSessions: {}, live: {}, pendingUnregister: [] };
   const current = storedVersion(value) >= PUSH_DEFAULTS_VERSION;
   const record = (value && typeof value === "object" ? value : {}) as Partial<Record<keyof PushPrefs, unknown>>;
   const kinds: Record<string, KindSwitches> = {};
@@ -120,6 +126,17 @@ export function readPrefs(value: unknown): PushPrefs {
       if (list.length > 0) mutedSessions[id] = list;
     }
   }
+  const live: Record<string, LiveActivityPrefs> = {};
+  if (record.live && typeof record.live === "object" && !Array.isArray(record.live)) {
+    for (const [id, raw] of Object.entries(record.live as Record<string, unknown>)) {
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+      const item = raw as Record<string, unknown>;
+      live[id] = {
+        enabled: item.enabled !== false,
+        level: item.level === "title" ? "title" : "basic",
+      };
+    }
+  }
   return {
     version: PUSH_DEFAULTS_VERSION,
     enabled: current ? record.enabled !== false : record.enabled === true,
@@ -129,7 +146,25 @@ export function readPrefs(value: unknown): PushPrefs {
     sawApproval: record.sawApproval === true,
     kinds,
     mutedSessions,
+    live,
     pendingUnregister: Array.isArray(record.pendingUnregister) ? record.pendingUnregister.filter((id): id is string => typeof id === "string") : [],
+  };
+}
+
+export function livePrefsOf(prefs: PushPrefs, desktopId: string): LiveActivityPrefs {
+  return prefs.live[desktopId] ?? DEFAULT_LIVE_PREFS;
+}
+
+export function withLivePrefs(current: PushPrefs, desktopId: string, patch: Partial<LiveActivityPrefs>): Partial<PushPrefs> {
+  const before = livePrefsOf(current, desktopId);
+  return {
+    live: {
+      ...current.live,
+      [desktopId]: {
+        enabled: patch.enabled ?? before.enabled,
+        level: patch.level ?? before.level,
+      },
+    },
   };
 }
 

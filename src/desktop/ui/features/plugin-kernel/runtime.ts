@@ -13,6 +13,7 @@ import { getPluginHostConnection } from "./api";
 import { createDormantPlaceholderSync } from "./DormantSlotHost";
 import { registerClientWaker, subscribeDormantSlots, updateDormantSlots, wakePluginClient } from "./dormantSlots.ts";
 import { clientsSettled, islandClientsChanged, trackIslandClients } from "./islandClients.ts";
+import { setIslandHostState, updateIslandHostConnection, updateIslandHostPlugins, type HostPluginSummary } from "./islandHostState.ts";
 import { answerIslandRequest, attachIslandHost, islandControlFor } from "./islandControl.ts";
 import { PLUGIN_BASE } from "./pluginBase.ts";
 import { updatePluginNames, type PluginNameInput } from "./pluginNames.ts";
@@ -42,13 +43,15 @@ function waitingText() {
   return (getLoadedI18n(loadLocale()) ?? getLoadedI18n(FALLBACK_LOCALE))?.island.pluginWaiting ?? null;
 }
 
-async function target() {
+async function target(window: SlotWindow) {
   const connection = await getPluginHostConnection();
+  if (window === "island") updateIslandHostConnection(connection);
   return connection.port !== null && connection.token !== null ? { port: connection.port, token: connection.token } : null;
 }
 
 async function start(window: SlotWindow, options?: PluginRuntimeOptions): Promise<PluginRuntime | null> {
   const first = await getPluginHostConnection();
+  if (window === "island") updateIslandHostConnection(first);
   if (!first.enabled) return null;
   const { bindDocumentLocale, connectHost, createBridge, createLoader, createLocaleStore, createServiceProxy, DEV_LOG_METHOD, HostCallError } = await import("@fuyu/plugin-base/client");
   ui.installPortal(createPortal);
@@ -196,10 +199,18 @@ async function start(window: SlotWindow, options?: PluginRuntimeOptions): Promis
     clientFilter = next;
     sync();
   };
-  connection = connectHost<{ clients?: ClientEntry[]; dormantSlots?: DormantSlotEntry[]; slotPoints?: Record<string, Partial<DeclaredSlotPoint>>; services?: ServiceEntry[]; plugins?: WaitingPluginInput[]; locale?: string }>({
-    resolve: target,
+  connection = connectHost<{ clients?: ClientEntry[]; dormantSlots?: DormantSlotEntry[]; slotPoints?: Record<string, Partial<DeclaredSlotPoint>>; services?: ServiceEntry[]; plugins?: (WaitingPluginInput & HostPluginSummary)[]; locale?: string }>({
+    resolve: () => target(window),
     window,
     surface,
+    onState: (nextState, detail) => {
+      if (window !== "island") return;
+      if (nextState === "open") {
+        setIslandHostState({ phase: "connected", error: null });
+      } else if (nextState === "failed") {
+        setIslandHostState({ phase: "error", error: detail ?? null });
+      }
+    },
     onSnapshot: (snapshot, { fresh }) => {
       if (typeof snapshot.locale === "string") localeStore.set(snapshot.locale);
       clients = snapshot.clients ?? [];
@@ -210,6 +221,7 @@ async function start(window: SlotWindow, options?: PluginRuntimeOptions): Promis
       if (snapshot.plugins) {
         waitingMonitor?.update(snapshot.plugins);
         updatePluginNames(snapshot.plugins);
+        if (window === "island") updateIslandHostPlugins(snapshot.plugins);
       }
       if (fresh) {
         lastReportedSlotOwners = "";
@@ -230,6 +242,7 @@ async function start(window: SlotWindow, options?: PluginRuntimeOptions): Promis
       if (name === "plugins" && Array.isArray(data)) {
         waitingMonitor?.update(data as WaitingPluginInput[]);
         updatePluginNames(data as PluginNameInput[]);
+        if (window === "island") updateIslandHostPlugins(data as HostPluginSummary[]);
       }
       if (name === "slotPoints" && data && typeof data === "object" && !Array.isArray(data)) {
         updateDeclaredSlotPoints(data as Record<string, Partial<DeclaredSlotPoint>>, allWindowRegistries());

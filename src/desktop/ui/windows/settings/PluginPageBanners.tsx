@@ -133,7 +133,7 @@ export function SafeBanner({ view, onFindCulprit }: { view: PluginHostView; onFi
       }
     >
       {cause}
-      {mode === "minimal" ? ` ${text.safeMinimal}` : null}
+      {mode === "minimal" || mode === "foundation" ? ` ${text.safeMinimal}` : null}
     </PluginBanner>
   );
 }

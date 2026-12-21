@@ -1,10 +1,29 @@
 <resources>
   <string name="fuyu_channel_approval">等你批准</string>
-  <string name="fuyu_channel_activity">会话和回复</string>
+  <string name="fuyu_channel_attention">等你回复</string>
+  <string name="fuyu_channel_error">出错中断与额度</string>
+  <string name="fuyu_channel_activity">任务完成</string>
+  <string name="fuyu_channel_live">锁屏实时进度</string>
   <string name="fuyu_channel_link">和电脑的连接</string>
   <string name="fuyu_push_title">浮屿</string>
   <string name="fuyu_push_body">电脑上有事等你处理</string>
   <string name="fuyu_push_locked_body">浮屿有一条新提醒，解锁查看</string>
   <string name="fuyu_link_title">保持和电脑的连接</string>
   <string name="fuyu_link_body">没有谷歌服务时，审批也能送到这台手机</string>
+  <string name="fuyu_live_cat_reading">读文件</string>
+  <string name="fuyu_live_cat_editing">改文件</string>
+  <string name="fuyu_live_cat_running">跑命令</string>
+  <string name="fuyu_live_cat_searching">搜索</string>
+  <string name="fuyu_live_cat_thinking">思考</string>
+  <string name="fuyu_live_cat_working">处理中</string>
+  <string name="fuyu_live_working">%1$s 正在%2$s</string>
+  <string name="fuyu_live_waiting">%1$s 等你批准</string>
+  <string name="fuyu_live_question">%1$s 有问题问你</string>
+  <string name="fuyu_live_your_turn">%1$s 等你回复</string>
+  <string name="fuyu_live_done">%1$s 这一轮做完了</string>
+  <string name="fuyu_live_error">%1$s 出错了</string>
+  <string name="fuyu_live_more">另有 %1$d 条在跑</string>
+  <string name="fuyu_live_chip_waiting">等你</string>
+  <string name="fuyu_live_chip_working">运行中</string>
+  <string name="fuyu_live_fallback">有会话在运行</string>
 </resources>

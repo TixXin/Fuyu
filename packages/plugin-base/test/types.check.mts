@@ -209,6 +209,10 @@ void hostCtx.keys;
 void hostCtx.host;
 // @ts-expect-error HostContext island has no collapse
 void hostCtx.island.collapse;
+// @ts-expect-error HostContext hides the kernel's fibers
+void hostCtx.runtime;
+// @ts-expect-error HostContext hides cordis accessors
+void hostCtx.accessor;
 
 const winCollapse: Promise<boolean> = winCtx.island.collapse();
 const winHas: boolean = winCtx.services.has("timers/v1");

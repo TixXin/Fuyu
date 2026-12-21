@@ -1,7 +1,7 @@
 import { companionFacts } from "./companions.mjs";
 import { CODE_EXTENSIONS, readTree } from "./files.mjs";
 import { readLockfile } from "./lockfile.mjs";
-import { scanCode, scanSettingsLayoutCode, scanSettingsLayoutCss } from "./scan.mjs";
+import { scanCode, scanIslandSurfaceCode, scanSettingsLayoutCode, scanSettingsLayoutCss } from "./scan.mjs";
 
 const DEPENDENCY_FIELDS = ["dependencies", "optionalDependencies", "peerDependencies", "devDependencies"];
 const INSTALL_HOOKS = ["preinstall", "install", "postinstall", "prepare", "prepublish", "preprepare", "postprepare"];
@@ -66,6 +66,7 @@ function aggregate(tree, prefix, withObfuscation) {
   const sensitive = new Map();
   const obfuscation = [];
   const layoutRedlines = [];
+  const surfaceFindings = [];
   const unsafeSvgs = [];
   let hasCodeFiles = false;
   let referencesSettingsLayout = false;
@@ -93,8 +94,9 @@ function aggregate(tree, prefix, withObfuscation) {
     for (const item of scan.sensitive) add(sensitive, `${item.kind}\u0000${path}`, { ...item, file: path });
     if (withObfuscation) for (const item of scan.obfuscation) obfuscation.push({ ...item, file: path });
     for (const item of scanSettingsLayoutCode(file.text)) layoutRedlines.push({ ...item, file: path });
+    for (const item of scanIslandSurfaceCode(file.text)) surfaceFindings.push({ ...item, file: path });
   }
-  return { modules, domains, sensitive, obfuscation, layoutRedlines, referencesSettingsLayout, hasCodeFiles, unsafeSvgs };
+  return { modules, domains, sensitive, obfuscation, layoutRedlines, surfaceFindings, referencesSettingsLayout, hasCodeFiles, unsafeSvgs };
 }
 
 export function scanVersion(dir, builtDir) {
@@ -120,6 +122,7 @@ export function scanVersion(dir, builtDir) {
     sensitive: merge("sensitive"),
     obfuscation: source.obfuscation,
     layoutRedlines: [...source.layoutRedlines, ...(builtScan?.layoutRedlines ?? [])],
+    surfaceFindings: [...source.surfaceFindings, ...(builtScan?.surfaceFindings ?? [])],
     referencesSettingsLayout: source.referencesSettingsLayout || Boolean(builtScan?.referencesSettingsLayout),
     hasCodeFiles: source.hasCodeFiles || Boolean(builtScan?.hasCodeFiles),
     unsafeSvgs: [...source.unsafeSvgs, ...(builtScan?.unsafeSvgs ?? [])],
@@ -140,6 +143,7 @@ export function emptyVersion() {
     sensitive: new Map(),
     obfuscation: [],
     layoutRedlines: [],
+    surfaceFindings: [],
     referencesSettingsLayout: false,
     hasCodeFiles: false,
     unsafeSvgs: [],

@@ -11,7 +11,7 @@ export function createTerminalAdapter(callRust) {
     switchEffort: null,
     match(session) {
       if (session?.desktopApp !== DESKTOP_APP) return false;
-      if (session.reasonCode === "NO_ACCESSIBILITY") return false;
+      if (session.reasonCode === "NO_ACCESSIBILITY" || session.reasonCode === "NO_AUTOMATION") return false;
       const locked = session.screenLocked === true;
       const canSteer = session.provider === "claudeCode" || session.provider === "codex";
       return { matched: true, needsUnlock: locked, bringsToFront: true, ...(canSteer ? { canSteer: true } : {}), ...(locked ? { reasonCode: "SCREEN_LOCKED" } : {}) };

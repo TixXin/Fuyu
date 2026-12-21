@@ -35,7 +35,12 @@ export const OCR_PERMISSIONS = ["ocr:read"];
 export const DRAG_PERMISSIONS = ["drag:files"];
 export const BIOMETRICS_PERMISSIONS = ["biometrics:authenticate"];
 export const AGENT_TRANSCRIPT_PERMISSIONS = ["agents:transcript"];
-export const ISLAND_SURFACE_PERMISSIONS = ["island:surface-elevated", "island:surface-force-reveal"];
+export const ISLAND_SURFACE_PERMISSIONS = [
+  "island:surface-elevated",
+  "island:surface-force-reveal",
+  "island:surface-urgent-page",
+  "island:surface-status",
+];
 export const PERMISSIONS = [
   "approvals:read",
   "approvals:decide",

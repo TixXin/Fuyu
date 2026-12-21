@@ -26,7 +26,7 @@
 
 | 方法 | 参数 | 什么时候 |
 |---|---|---|
-| `ready` | `{ protocol, pid, node, plugins, safe, windows: { port, token } }`，`protocol` 是 `2`，`plugins` 是每个插件的状态，`safe` 是安全模式（`null`、`third-party` 或 `minimal`），`windows` 是给窗口连的本机 WebSocket（见下一节） | 内核和配置里的插件都加载完（成功或失败都算） |
+| `ready` | `{ protocol, pid, node, plugins, safe, windows: { port, token } }`，`protocol` 是 `2`，`plugins` 是每个插件的状态，`safe` 是安全模式（`null`、`third-party`、`foundation` 或 `minimal`），`windows` 是给窗口连的本机 WebSocket（见下一节） | 内核和配置里的插件都加载完（成功或失败都算） |
 | `log` | `{ at, type, name, text }`，只有 `error` 和 `warn` | 内核记了错误或警告，例如插件启动失败 |
 | `fatal` | `{ message }` | 内核本身起不来；发完宿主以退出码 1 退出 |
 | `clients` | `{ paths, roots }`：`paths` 是去重后的界面文件路径（和窗口拿到的 `clients` 列表里的 `path` 相同）；`roots` 是 `[{ prefix, dir }]`，`paths` 里用到的每个 `dev/<id>` 前缀对应的开发文件夹（宿主解析好的绝对路径，2026-11-19 起，E63.9） | `ready` 之前一次，之后界面登记每变一次就发一次，每次整份换掉。Rust 的 `fuyu-plugin` 协议按它决定窗口能读哪些文件（见下面的「窗口能读的文件」）。宿主重启、退出时 Rust 清空。2026-11-15 起，E36.3.22 |
@@ -67,7 +67,16 @@
 
 宿主里的插件用 `ctx.rust.call(方法, 参数, { timeoutMs?, onProgress? })`（`Context` 上的 `rust`，类型 `RustApi`）。方法名是点分的小驼峰（`app.version`），参数是一个 JSON 值，没有就是 `null`。
 
-**只有内置插件能用 `ctx.rust`**（2026-11-15 起，E36.3.18）：`call` 和 `on` 先沿插件的上下文找到它在宿主里的加载项，看宿主加载它时记下的来源（`sources.mjs` 的 `SOURCE`，插件自己报的不算），是 `builtin` 才放行。市场、手动安装、开发文件夹的插件，`plugins.yml` 里直接写文件的插件，以及不属于任何加载项的代码，一律回 `forbidden`（`data` 是 `{ plugin, source }`），它们经内置插件提供的服务用 Rust 的能力。Rust 的事件也只交给 `ctx.rust.on` 的监听器（见上表 `event`），第三方插件用 `ctx.on("rust:…")` 听不到：以后 Rust 推的系统事件（媒体、通知、热键）要经服务、按权限给第三方。同一个进程里没有真正的隔离，这是减损，不是沙箱（见 [v3-secrets.md](v3-secrets.md)）。
+**只有 `kind: "essential"` 的内核模块能用 `ctx.rust`**（E36.3.18 初版限 `source === "builtin"`；2026-12-20 起 E125.7 收口）：`call` 和 `on` 先沿插件上下文找到宿主加载项，查宿主在 `loader/entry-init` 时记下的身份快照（`{ id, kind, source }`），再核对当前调用栈的插件身份（`currentPlugin()`），仅放行 `source === "builtin"` 且 `kind === "essential"` 的内核模块（阶段 3 尚未拆完的存量内置模块由 `rust.mjs` 的 `LEGACY_BUILTIN_RUST_CALLERS` 与 `scripts/check/ctx-rust-allowlist.json` 做只减不增过渡白名单，`pnpm check:ctx-rust` 禁止新增调用文件、使用 `.rust` 别名或 `Reflect.get(..., "rust")`、或在白名单文件内新增调用）。未在过渡白名单内的内置插件、官方市场插件（`@fuyu/*`、`@fuyu/base-*`）、第三方市场/手动安装/开发文件夹插件、`plugins.yml` 直接写模块的插件，以及不属于任何加载项的代码，一律回 `forbidden`（`data` 是 `{ plugin, source }`），统一经版本化服务使用底层能力。Rust 的事件也只交给 `ctx.rust.on` 的监听器（见上表 `event`），普通插件用 `ctx.on("rust:…")` 听不到：系统事件经服务、按权限分发。
+
+**主宿主里的这些闸门是防误用，不是安全边界**（2026-12-20 起，E125.7 第三轮）。留在主宿主的非内置插件（验签官方包，以及清单 `fuyu.inject` 写了内置接缝的第三方包，见下面「用到内置接缝的插件留在主宿主」；`FUYU_PLUGIN_WORKER_POOL=0` 时是全部第三方）和内核同一个 V8 堆、同一份全局对象和模块缓存，几层闸门只能让按文档写的插件碰不到内核：
+
+- 上下文是白名单代理（`plugin-context.mjs`）：只给插件文档公开的成员（`CTX_MEMBERS`、接缝名和接缝访问器、`dataDir`、`services`、`lifecycle`、`rust`、计时器，以及 `on`、`once`、`emit`、`parallel`、`serial`、`bail`、`effect`、`provide`、`inject`、`plugin`、`use`、`get`、`logger`、`reflect.provide`），加上别的非内置插件用 `ctx.provide` 给出的名字，和插件自己 `inject` 里写了的宿主扩展成员（应用扩展用 `installInjectableAccessor` 加的、审核试跑补的接缝桩；内核名单上的名字和带 `/` 的服务名写进 `inject` 也不给）；函数成员包成固定 `this` 的代理再给；`loader`、`registry`、`events`、`fiber`、`runtime`、`set`、`accessor`、`mixin`、`extend`、`isolate`、`intercept` 和所有 symbol 键（`Context.isolate` 等）一律读到 `undefined`，`ctx.get(名字)` 走同一张表。事件名和服务名先要求是原始字符串（事件名也可以是 symbol），`new String(…)`、数组直接回 `forbidden`；`internal/*`、`loader/*`、`plugin-base/*` 事件回 `forbidden`；插件给 `emit` 传的 `this` 对象被丢掉，监听器收到的上下文参数换成同样的代理。
+- 身份表、代理缓存和名单查表用模块加载时缓存的原生方法（`primordials.mjs`：`WeakMap`、`WeakSet`、`Map`、`Set`、`String`、`Function.prototype.bind`、`Reflect`、`AsyncLocalStorage` 的方法），插件事后改这些原型不影响判定。
+- 模块解析钩子（`import-guard.mjs`，`module.registerHooks`）拦插件包里的代码 `import` / `require` 宿主自己的文件（开发版的 `src/host/`，发布版的宿主打包目录，三个公开入口 `@fuyu/plugin-base`、`fuyu-plugin`、`@fuyu/plugin-base/services` 除外）和 `data:`、`blob:`、`http(s):` 模块，回 `forbidden`。它按「发起导入的文件在不在某个插件包目录里」判断，所以拦不住：插件把文件写到包外再导入、用 `createRequire` 伪造父路径、自己再注册一层模块钩子、`node:vm` 之类。
+- 拦不住的还有：改 `Object.prototype` / `Promise.prototype` 等全局原型影响宿主代码、`Context.prototype` 等 cordis 共享类、读写宿主进程能碰的文件和环境，也没有 48 MB 堆配额和死循环看门狗。
+
+所以，「主宿主里的非 essential 插件拿不到 `ctx.rust` 和内核对象」只对不刻意绕过的代码成立；对恶意或被投毒的包，真正的隔离靠 Worker 池（线程边界只放 `verifyRpcOwnership` 白名单 RPC）和受限子进程（`--permission`）。能留在主宿主的范围因此只靠市场审核和官方签名把关；把验签官方包和接缝例外移出主宿主是 [E125.19](../../tasks/E/E125.19.md)（同堆风险与建议方向写在那里）。
 
 Rust 的方法是标了 `#[plugin_base::host_service("<方法>")]` 的领域函数，`Serve::registered()` 读出全部（宏的写法见 [v3-services.md](v3-services.md)「Rust 那条路」，E36.3.4）。现在有：
 
@@ -140,7 +149,7 @@ Rust 怎么跑：
 
 ### 反复出错与故障域自动停用
 
-主宿主（`--tier main`）按三域隔离执行插件宿主代码（2026-12-13 起，E122.16）：内置与核心模块跑在主宿主核心域；常规市场/已信任第三方插件跑在惰性有界 `worker_threads` 故障池（用到内置接缝的例外，留在主宿主，见下面「用到内置接缝的插件留在主宿主」）（`WorkerPoolHub`，默认上限 4 个线程、单线程 V8 老生代 `48 MB` / 新生代 `4 MB` 配额、`SharedArrayBuffer` 活跃插件索引归因与事件循环心跳看门狗；纯界面或休眠插件占 `0` 个线程）；声明 `fuyu.isolation: "process"` 的重型第三方插件按需跑在独立子进程；手动安装且未信任的插件跑在按插件独立 `--permission`（仅开放本插件包只读与本插件 `data/<id>` 读写，零 `--allow-net`）的受限子进程。
+主宿主（`--tier main`）按三域隔离执行插件宿主代码（2026-12-13 起 E122.16；2026-12-20 起 E125.7 明确官方插件分域）：内置模块以及经官方市场已审或手动公钥验签的官方插件（`@fuyu/*`、`@fuyu/base-*`，不含 `source: "dev"`、未审团队源或未验签手动包，除非清单显式声明 `fuyu.isolation: "worker" \| "process"`）默认留在主宿主执行，避免常驻拉起 Worker 池带来约 100 MB 内存基线开销；留在主宿主的官方插件在权限声明、实验接口、服务作用域与 `ctx.rust` 拦截上与第三方插件走同一套鉴权，上下文是只给公开成员的白名单代理；这些在同一个堆里是防误用，不是安全边界（见上面「主宿主里的这些闸门是防误用，不是安全边界」一段），同堆执行也不提供 48 MB 堆配额与死循环看门狗隔离。常规第三方市场插件、开发插件与已信任手动插件（在 `plugins.yml` 或清单里写 `isolation: "main"` 一律忽略）跑在惰性有界 `worker_threads` 故障池（用到内置接缝的例外，留在主宿主，见下面「用到内置接缝的插件留在主宿主」）（`WorkerPoolHub`，默认上限 4 个线程、单线程 V8 老生代 `48 MB` / 新生代 `4 MB` 配额、`SharedArrayBuffer` 活跃插件索引归因与事件循环心跳看门狗；纯界面或休眠插件占 `0` 个线程）；声明 `fuyu.isolation: "process"` 的重型插件按需跑在独立子进程；手动安装且未信任（或团队源 `unreviewed`）的插件跑在按插件独立 `--permission`（仅开放本插件包只读与本插件 `data/<id>` 读写，零 `--allow-net`）的受限子进程。服务提供作用域检查（`mayProvide`）统一读取清单 `fuyu.replaces` 与 `plugins.yml` 中的 `replaces`，不可替换核心服务（`NON_REPLACEABLE_SERVICES`）不受 `replaces` 放行，仅内置模块或 `ESSENTIAL_SERVICE_OWNERS` 中登记的精确验签官方包可提供。
 
 - **用到内置接缝的插件留在主宿主**（2026-12-13 起）：`search.sources`、`translator.engines`、`screenshot.actions` 这类接缝由内置插件用 `ctx.provide` 直接给出函数，只在主宿主里有，过不了线程边界。名单只有一份：`packages/plugin-base/src/app/interfaces.mjs` 里 `kind` 是 `seam` 的条目（`EXTENSION_POINTS` 从它算出；内置插件真起来后多给了名单外的名字，`plugin-extension-points.test.mjs` 会失败）。
   - 清单的 `fuyu.inject`（`required` 或 `optional`）写了其中任何一个，本来进 Worker 池的插件就不打 `worker` 标记，直接在主宿主启动（`tiers.mjs` 的 `withTier`）。`isolation: "worker"` 是默认值，写了也一样。只写服务（`search/v1`）的、用 `ctx.extensions.contribute("search.sources/v1", …)` 登记的不算，它们过得了边界，照旧进 Worker。
@@ -158,19 +167,21 @@ Rust 怎么跑：
 
 ### 安全模式
 
-宿主带 `--safe <档>` 启动时，按 `kind` 拦下插件，被拦下的状态是 `safe-mode`、`reason` 写明是哪一档：
+宿主带 `--safe <档>` 启动时，按插件分层 `layerOf`（`essential`、`foundation`、`official`、`third-party`，不依赖 `source === "builtin"`，2026-12-20 起 E125.7）拦下插件，被拦下的状态是 `safe-mode`、`reason` 写明是哪一档：
 
 | 档 | 留下 |
 |---|---|
-| `third-party` | `essential` 和 `builtin` |
+| `third-party` | `essential`、`foundation` 和 `official`（停用全部第三方插件，保留内核、基础插件与官方功能插件） |
+| `foundation` | `essential` 和 `foundation`（在停用第三方基础上进一步停用官方业务功能插件，仅保留内核与内置 `layer: "foundation"` / 官方 `@fuyu/base-*` 基础插件） |
 | `minimal` | 只有 `essential` |
 
-Rust 每次拉起宿主（包括自动重启）都重新决定带不带 `--safe`、带哪一档（2026-11-15 起，E36.2.11），依次看：
+Rust 每次拉起宿主（包括自动重启）都重新决定带不带 `--safe`、带哪一档（2026-11-15 起 E36.2.11；2026-12-20 起 E125.7 增加 `foundation` 档），依次看：
 
 | 入口 | 档 | 什么时候退出 |
 |---|---|---|
-| 环境变量 `FUYU_PLUGINS_V3_SAFE`（开发版，值是上面两档之一） | 变量的值 | 去掉变量后重启浮屿。插件页不给「退出安全模式」按钮 |
+| 环境变量 `FUYU_PLUGINS_V3_SAFE`（开发版，值是上面三档之一） | 变量的值 | 去掉变量后重启浮屿。插件页不给「退出安全模式」按钮 |
 | 连续 4 次启动失败 | `minimal` | 同下 |
+| 连续 3 次启动失败 | `foundation` | 同下 |
 | 插件内核启动时按着 Shift | `third-party` | 只管这一次运行；或点插件页的「退出安全模式」 |
 | 连续 2 次启动失败 | `third-party` | 宿主在安全模式下连续跑满 60 秒，计数清零，下一次启动照常；或点「退出安全模式」（清零并按正常模式重启宿主） |
 

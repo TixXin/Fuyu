@@ -67,6 +67,19 @@ test("terminal and Antigravity adapters step aside without Accessibility and rep
     assert.deepEqual(await adapter.match({ ...session, screenLocked: true }), { matched: true, needsUnlock: true, bringsToFront: true, reasonCode: "SCREEN_LOCKED" }, adapter.id);
     assert.deepEqual(await adapter.match(session), { matched: true, needsUnlock: false, bringsToFront: true }, adapter.id);
   }
+
+  const terminal = createTerminalAdapter(never);
+  assert.equal(await terminal.match({ provider: "codex", desktopApp: "terminal", reasonCode: "NO_AUTOMATION" }), false);
+
+  const noAuto = harness({ desktopApp: "terminal", reasonCode: "NO_AUTOMATION" });
+  const caps = await noAuto.impl.capabilities({ provider: "codex", sessionId: "s-1" }, BRIDGE);
+  assert.equal(caps.controlTier, "L3");
+  assert.equal(caps.canSendPrompt, false);
+  assert.equal(caps.reasonCode, "NO_AUTOMATION");
+  const send = await noAuto.impl.sendPrompt({ provider: "codex", sessionId: "s-1", text: "hi", allowForegroundFallback: true }, BRIDGE);
+  assert.equal(send.accepted, false);
+  assert.equal(send.errorCode, "NO_AUTOMATION");
+  assert.deepEqual(noAuto.sends(), []);
 });
 
 test("talking to a busy agent is offered only where its own queue takes it, and steer reaches Rust", async () => {

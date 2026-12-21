@@ -145,18 +145,27 @@ function devRoot(path, dir) {
   }
 }
 
+function freezeMeta(meta) {
+  if (!meta || typeof meta !== "object") return meta;
+  if (meta.declared && typeof meta.declared === "object") Object.freeze(meta.declared);
+  return Object.freeze(meta);
+}
+
 export function sourceOf(options, { dir, appVersion }) {
   const { source, id } = options;
   if (!SOURCES.includes(source)) throw rejection(`source is ${JSON.stringify(source)}; use ${SOURCES.join(", ")}`);
   if (source === "dev") {
     const root = devRoot(options.path, dir);
-    return { source, root, official: String(id).startsWith("@fuyu/"), ...readManifest(root, { allowExperimental: true, official: true }) };
+    return freezeMeta({ source, root, official: false, ...readManifest(root, { allowExperimental: true, official: true }) });
   }
   const root = installedRoot(id, join(dir, PACKAGES_DIR));
-  const official = (source === "market" || (source === "manual" && options.verified === true)) && options.official === true;
+  const official =
+    ((source === "market" && options.unreviewed !== true) || (source === "manual" && options.verified === true)) &&
+    options.official === true &&
+    String(id).startsWith("@fuyu/");
   const manifest = readManifest(root, { allowExperimental: false, appVersion, official });
   if (manifest.package !== id) throw rejection(`the package in ${root} is ${manifest.package}, not ${id}`);
-  return { source, root, official, ...manifest };
+  return freezeMeta({ source, root, official, ...manifest });
 }
 
 function hostUrl(meta) {
@@ -171,7 +180,7 @@ export function withSource(options, context) {
     const meta = sourceOf(options, context);
     return { ...rest, name: hostUrl(meta), [SOURCE]: meta };
   } catch (error) {
-    return { ...rest, name: CLIENT_ONLY, [SOURCE]: { source: options.source, rejected: { reason: error.message, errors: error.errors ?? [], ...(error.missing ? { missing: true } : {}) } } };
+    return { ...rest, name: CLIENT_ONLY, [SOURCE]: freezeMeta({ source: options.source, rejected: Object.freeze({ reason: error.message, errors: error.errors ?? [], ...(error.missing ? { missing: true } : {}) }) }) };
   }
 }
 

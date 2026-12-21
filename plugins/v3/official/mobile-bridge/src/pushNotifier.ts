@@ -7,6 +7,8 @@ import type {
   PushSessionRef,
 } from "../../../../../packages/mobile-client/src/index.mjs";
 import type { QuotaAlertEvent } from "./agentUsage.ts";
+import { isLiveEnabledFor } from "./liveActivity.ts";
+import { createLiveBridge } from "./liveActivityBridge.ts";
 import type { BridgeConfig } from "./model.ts";
 import { createSessionCoalescer, SESSION_COALESCE_MS, SESSION_COOLDOWN_MS } from "./pushCoalesce.ts";
 import { createPushDelivery, PUSH_TTL_SECONDS } from "./pushDelivery.ts";
@@ -21,7 +23,7 @@ import {
   VIEWING,
 } from "./pushPrefs.ts";
 import type { Schedule } from "./pushQueue.ts";
-import { activeRegistration, type RegisterParams, type SetPrefsParams } from "./pushRecord.ts";
+import { activeRegistration, createPushNeedTracker, type LiveTokenParams, type RegisterParams, type SetPrefsParams } from "./pushRecord.ts";
 import { approvalNotice, closedNotice, quotaAlertNotice, sessionNotice } from "./pushText.ts";
 
 export { FOREGROUND, isAway, PUSH_TTL_SECONDS, SESSION_COALESCE_MS, SESSION_COOLDOWN_MS, shouldSuppressForPresence, VIEWING };
@@ -31,7 +33,7 @@ interface ApprovalItem { id: number; kind?: string; agent?: string; sessionId?: 
 interface ApprovalEvent { approval?: ApprovalItem }
 interface ApprovalEntry { approval: { id: number; kind: string; agent: string; sessionId: string; toolName: string; toolInput: unknown; questions?: unknown }; pushId: string; collapseId: string; devices: Set<string> }
 interface ClosedEvent { id?: number; decision?: string }
-interface SessionEntry { key: string; provider: string; sessionId: string; title: string | null; light: string; lastReply?: string }
+interface SessionEntry { key: string; provider: string; sessionId: string; title: string | null; light: string; lastReply?: string; turnStartedAt?: number; updatedAt?: number; activityKind?: string; pendingApprovals?: number }
 interface PendingSessionNotice { kind: "attention" | "done" | "error"; session: SessionEntry }
 
 export interface NotifierOptions {
@@ -49,6 +51,7 @@ export interface NotifierOptions {
   coalesceMs?: number;
   cooldownMs?: number;
   onNeedsQuota?: (needed: boolean) => void;
+  onNeedsActivity?: (needed: boolean) => void;
   fetchImpl?: typeof fetch;
 }
 
@@ -72,7 +75,6 @@ export function createPushNotifier(options: NotifierOptions) {
   let dirty = false;
   let backfilling = false;
   let backfillAgain = false;
-  let quotaNeeded: boolean | null = null;
 
   const devices = () => options.gateway()?.listDevices() ?? [];
   const delivery = createPushDelivery({
@@ -85,24 +87,23 @@ export function createPushNotifier(options: NotifierOptions) {
     fetchImpl: options.fetchImpl,
     onGone: (deviceId) => {
       void options.gateway()?.patchDevice(deviceId, { push: undefined });
-      syncQuotaNeed();
+      needs.sync();
     },
   });
 
-  function wantsQuota(): boolean {
-    const gatewayUrl = delivery.url();
-    return Boolean(gatewayUrl) && devices().some((device) => {
-      const push = activeRegistration(device.push, gatewayUrl, now());
-      return Boolean(push && kindEnabledFor(push, "error"));
-    });
-  }
+  const needs = createPushNeedTracker({
+    devices,
+    gatewayUrl: delivery.url,
+    now,
+    isErrorEnabled: (push) => kindEnabledFor(push, "error"),
+    isSessionEnabled: (push) => kindEnabledFor(push, "attention") || kindEnabledFor(push, "done") || kindEnabledFor(push, "error"),
+    isLiveEnabled: isLiveEnabledFor,
+    onNeedsQuota: options.onNeedsQuota,
+    onNeedsActivity: options.onNeedsActivity,
+  });
 
-  function syncQuotaNeed(): void {
-    const needed = wantsQuota();
-    if (needed === quotaNeeded) return;
-    quotaNeeded = needed;
-    options.onNeedsQuota?.(needed);
-  }
+  const live = createLiveBridge({ gateway: options.gateway, room: options.room, desktopName: options.desktopName, schedule: options.schedule, now, delivery, activeRegistration });
+  const enqueueLive = () => live.enqueue(lastSessions, [...approvals.values()].map((item) => item.approval));
 
   const coalescer = createSessionCoalescer<PendingSessionNotice>({
     schedule: options.schedule,
@@ -149,6 +150,7 @@ export function createPushNotifier(options: NotifierOptions) {
       if (approvals.size > MAX_APPROVALS) approvals.delete(approvals.keys().next().value as number);
     }
     await sendApproval(entry);
+    enqueueLive();
   }
 
   async function sendApproval(entry: ApprovalEntry): Promise<void> {
@@ -196,42 +198,40 @@ export function createPushNotifier(options: NotifierOptions) {
     if (!event || typeof event.id !== "number") return;
     const entry = approvals.get(event.id);
     approvals.delete(event.id);
-    if (!entry || entry.devices.size === 0) return;
-    const live = options.gateway()?.activeSessions() ?? [];
+    if (!entry || entry.devices.size === 0) {
+      enqueueLive();
+      return;
+    }
+    const activeSessions = options.gateway()?.activeSessions() ?? [];
     for (const device of devices()) {
-      if (!entry.devices.has(device.id) || !isAway(live, device.id)) continue;
+      if (!entry.devices.has(device.id) || !isAway(activeSessions, device.id)) continue;
       await delivery.deliver(device, closedNotice(event.decision, device.push?.language ?? "en"), { kind: "update", collapseId: entry.collapseId, closes: entry.pushId });
     }
-  }
-
-  function wantsSessions(): boolean {
-    const gatewayUrl = delivery.url();
-    return Boolean(gatewayUrl) && devices().some((device) => {
-      const push = activeRegistration(device.push, gatewayUrl, now());
-      return Boolean(push && (kindEnabledFor(push, "attention") || kindEnabledFor(push, "done") || kindEnabledFor(push, "error")));
-    });
+    enqueueLive();
   }
 
   async function compare(list: SessionEntry[]): Promise<void> {
     lastSessions = list;
     const previous = baseline;
     baseline = new Map(list.map((session) => [session.key, session.light]));
-    if (!previous) return;
-    for (const session of list) {
-      const trackKey = sessionMuteKey(session);
-      if (session.light === "working") {
-        coalescer.cancel(trackKey);
-        continue;
+    if (previous) {
+      for (const session of list) {
+        const trackKey = sessionMuteKey(session);
+        if (session.light === "working") {
+          coalescer.cancel(trackKey);
+          continue;
+        }
+        const before = previous.get(session.key);
+        const kind = before === undefined ? null : transition(before, session.light);
+        if (!kind) continue;
+        await coalescer.queue(trackKey, { kind, session });
       }
-      const before = previous.get(session.key);
-      const kind = before === undefined ? null : transition(before, session.light);
-      if (!kind) continue;
-      await coalescer.queue(trackKey, { kind, session });
     }
+    enqueueLive();
   }
 
   async function agentsChanged(): Promise<void> {
-    if (!wantsSessions()) {
+    if (!needs.wantsSessions()) {
       baseline = null;
       return;
     }
@@ -286,6 +286,7 @@ export function createPushNotifier(options: NotifierOptions) {
     if (!result.ok || !result.grant || !result.expiresAt) {
       throw failure(result.retryable ? "GATEWAY_UNAVAILABLE" : "GATEWAY_REJECTED", `push gateway answered ${result.status}${result.code ? ` ${result.code}` : ""}`);
     }
+    const keepLiveActivity = device.push?.liveActivity && device.push.liveActivity.gateway === gatewayUrl && params.live?.enabled === true;
     const push: PushRegistration = {
       platform: params.platform,
       environment: params.environment,
@@ -293,6 +294,8 @@ export function createPushNotifier(options: NotifierOptions) {
       kinds: params.kinds,
       ...(params.mutedSessions !== undefined ? { mutedSessions: params.mutedSessions } : {}),
       ...(params.prefsVersion !== undefined ? { prefsVersion: params.prefsVersion } : {}),
+      ...(params.live !== undefined ? { live: params.live } : {}),
+      ...(keepLiveActivity ? { liveActivity: device.push!.liveActivity } : {}),
       grant: result.grant,
       salt,
       gateway: gatewayUrl,
@@ -302,7 +305,11 @@ export function createPushNotifier(options: NotifierOptions) {
     const previous = device.push;
     gateway.patchDevice(deviceId, { push });
     if (previous && previous.grant !== push.grant) void delivery.revokeGrant(device, previous);
-    syncQuotaNeed();
+    if (previous?.liveActivity && !keepLiveActivity) {
+      void delivery.revokeLiveGrant(device, previous.liveActivity);
+      live.drop(deviceId);
+    }
+    needs.sync();
     return { registered: true, kinds: push.kinds, expiresAt: push.expiresAt };
   }
 
@@ -316,20 +323,26 @@ export function createPushNotifier(options: NotifierOptions) {
       ...(params.kinds !== undefined ? { kinds: params.kinds } : {}),
       ...(params.mutedSessions !== undefined ? { mutedSessions: params.mutedSessions } : {}),
       ...(params.prefsVersion !== undefined ? { prefsVersion: params.prefsVersion } : {}),
+      ...(params.live !== undefined ? { live: params.live } : {}),
     };
     gateway.patchDevice(deviceId, { push: next });
-    syncQuotaNeed();
-    return { ok: true, registered: true, kinds: next.kinds, mutedSessions: next.mutedSessions ?? [] };
+    if (params.live?.enabled === false) live.drop(deviceId);
+    needs.sync();
+    return { ok: true, registered: true, kinds: next.kinds, mutedSessions: next.mutedSessions ?? [], ...(next.live ? { live: next.live } : {}) };
   }
+
+  const setLiveToken = (deviceId: string, params: LiveTokenParams) => live.setToken(deviceId, params);
 
   function unregister(deviceId: string) {
     const gateway = options.gateway();
     const device = gateway?.listDevices().find((item) => item.id === deviceId);
     if (gateway && device?.push) {
       void delivery.revokeGrant(device, device.push);
+      if (device.push.liveActivity) void delivery.revokeLiveGrant(device, device.push.liveActivity);
       gateway.patchDevice(deviceId, { push: undefined });
     }
-    syncQuotaNeed();
+    live.drop(deviceId);
+    needs.sync();
     return { registered: false };
   }
 
@@ -340,13 +353,17 @@ export function createPushNotifier(options: NotifierOptions) {
     return {
       gateway: Boolean(gatewayUrl),
       registered: Boolean(push),
-      ...(push ? { kinds: push.kinds, expiresAt: push.expiresAt, ...(mutedCount > 0 ? { mutedCount } : {}) } : {}),
+      ...(push ? { kinds: push.kinds, expiresAt: push.expiresAt, ...(mutedCount > 0 ? { mutedCount } : {}), ...(push.live ? { live: push.live } : {}) } : {}),
+      ...(live.isRelayUnsupported(deviceId) ? { liveRelayUnsupported: true } : {}),
     };
   }
 
   return {
     register,
     setPrefs,
+    setLiveToken,
+    nextLiveOrder: () => live.nextOrder(),
+    liveResync: () => void live.resync(),
     unregister,
     status,
     approvalArrived,
@@ -354,22 +371,23 @@ export function createPushNotifier(options: NotifierOptions) {
     agentsChanged,
     quotaAlert,
     backfill,
-    wantsQuota,
+    wantsQuota: needs.wantsQuota,
+    wantsActivity: needs.wantsActivity,
     forget: (device: PairedDevice | undefined) => {
-      syncQuotaNeed();
-      return device?.push ? delivery.revokeGrant(device, device.push) : Promise.resolve();
+      if (device) live.drop(device.id);
+      needs.sync();
+      const jobs = [device?.push ? delivery.revokeGrant(device, device.push) : null, device?.push?.liveActivity ? delivery.revokeLiveGrant(device, device.push.liveActivity) : null].filter(Boolean) as Promise<void>[];
+      return Promise.all(jobs).then(() => undefined);
     },
     registered: () => devices().filter((device) => activeRegistration(device.push, delivery.url(), now())).length,
     stop() {
+      live.stop();
       delivery.stop();
       coalescer.clear();
       approvals.clear();
       baseline = null;
       lastSessions = [];
-      if (quotaNeeded !== false) {
-        quotaNeeded = false;
-        options.onNeedsQuota?.(false);
-      }
+      needs.stop();
     },
   };
 }

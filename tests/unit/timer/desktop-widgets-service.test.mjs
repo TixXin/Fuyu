@@ -178,7 +178,7 @@ test("fuyu.desktop-widgets/v1 is experimental, non-replaceable, works headlessly
   }
 });
 
-test("Pillar 2 & 3: worker-tier official @fuyu/* and restricted-tier manual plugins run through full permission, grant, and ownership checks with no shortcuts", async (t) => {
+test("Pillar 2 & 3: verified official @fuyu/* stays in main host without worker-pool overhead while restricted-tier manual plugins and official plugins both run through full permission, grant, and ownership checks with no shortcuts", async (t) => {
   const cleanup = [];
   t.after(async () => {
     for (const step of cleanup.splice(0).reverse()) await step();
@@ -191,6 +191,12 @@ test("Pillar 2 & 3: worker-tier official @fuyu/* and restricted-tier manual plug
   writeJson(root, "official-probe/icon.svg", "<svg/>");
   writeJson(root, "official-probe/host.mjs", PROBE_HOST);
   writeJson(root, "official-probe/desktop.mjs", PROBE_DESKTOP);
+
+  const verifiedMainManifest = pluginManifest("@fuyu/verified-main-probe", { experimental: [], withClient: false, slots: [] });
+  verifiedMainManifest.fuyu.inject = { required: ["clients"] };
+  writeJson(root, "data/packages/@fuyu/verified-main-probe/package.json", verifiedMainManifest);
+  writeJson(root, "data/packages/@fuyu/verified-main-probe/icon.svg", "<svg/>");
+  writeJson(root, "data/packages/@fuyu/verified-main-probe/host.mjs", "export function apply() {}\n");
 
   const manualHostCode = `import { fuyuDesktopWidgetsV1 } from ${JSON.stringify(SERVICES)};
 export const inject = ["clients"];
@@ -216,6 +222,7 @@ export function apply(ctx) {
     root,
     "data/plugins.yml",
     [
+      '- id: "@fuyu/verified-main-probe"\n  source: market\n  official: true\n',
       '- id: "@fuyu/official-widget-probe"\n  source: dev\n  path: ../official-probe\n',
       '- id: "@ann/manual-sneaky"\n  source: manual\n',
     ].join(""),
@@ -272,7 +279,12 @@ export function apply(ctx) {
   link.host = restrictedHost;
   await restrictedHost.settle();
 
-  await until(() => mainHost.workerPool.workerCount() >= 1);
+  const mainStatuses = mainHost.status();
+  assert.equal(mainStatuses.find((s) => s.id === "@fuyu/verified-main-probe")?.state, "running");
+  assert.equal(mainStatuses.find((s) => s.id === "@fuyu/verified-main-probe")?.tier ?? "main", "main");
+  assert.equal(mainHost.workerPool.workerCount(), 1);
+  assert.equal(mainHost.workerPool.running("@fuyu/official-widget-probe"), true);
+  assert.equal(mainHost.workerPool.running("@fuyu/verified-main-probe"), false);
 
   const callOfficial = (method, params = {}) => mainHost.ctx.clients.call("@fuyu/official-widget-probe", method, params, "desktop");
 

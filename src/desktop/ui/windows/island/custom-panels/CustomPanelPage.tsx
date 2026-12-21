@@ -1,13 +1,22 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { AlertCircle, RefreshCw, Settings, Sparkles, Store } from "lucide-react";
 import { PanelTemplateButtons } from "../../../components/island-widget/PanelTemplateButtons";
 import { skipAbsentWidgets, useAbsentWidgets } from "../../../features/plugin-kernel/absentWidgets";
+import { retryPluginHostNode } from "../../../features/plugin-kernel/api";
+import { refreshIslandHostConnection, useIslandHostState } from "../../../features/plugin-kernel/islandHostState";
+import { useSlotEntries } from "../../../features/plugin-kernel/useSlotEntries";
 import { useTranslation } from "../../../i18n";
-import { cellsToPx, fuyuPanel, fuyuPanels, GRID_UNIT_PX, removePanelItem, setPanelMode, type CustomPanel, type PanelItem } from "../../../lib/settings/customPanels";
+import { cellsToPx, FUYU_PAGE_ID, fuyuPanel, fuyuPanels, GRID_UNIT_PX, removePanelItem, setPanelMode, type CustomPanel, type PanelItem } from "../../../lib/settings/customPanels";
+import { islandRanBefore } from "../../../lib/settings/installState";
 import { applyPanelTemplate } from "../../../lib/settings/panelTemplates";
 import { useCustomPanels } from "../../../lib/settings/useCustomPanels";
 import type { WidgetEntrance } from "../../../lib/settings/types";
 import { useReducedMotion } from "../../../lib/theme/useReducedMotion";
+import { openOnboardingWindow } from "../../onboarding/api";
+import { openSettingsWindow } from "../../settings/api";
+import { getIslandFirstRunSession, resolveIslandPanelView } from "../emptyIsland";
 import { useIslandNotch } from "../notch";
+import { pageSlot } from "../slots/pageSlot";
 import type { Board } from "./boardDrag";
 import { PanelBoard } from "./PanelBoard";
 import { PanelDock, type Removed } from "./PanelDock";
@@ -87,10 +96,35 @@ export function CustomPanelPage({ panelId, entrance = "fade", dataMotion = false
   const t = useTranslation().islandWidgets.panel;
   const { panels, save } = useCustomPanels();
   const library = useIslandWidgets();
+  const pageEntries = useSlotEntries(pageSlot);
+  const hostState = useIslandHostState();
+  const [firstRun] = useState(() => getIslandFirstRunSession(() => !islandRanBefore()));
   const editing = usePanelEditing() === panelId;
   const sizesOf = skipAbsentWidgets((id: string) => library.find(id)?.sizes ?? null, useAbsentWidgets());
-  const { ref, room, scale, board, panel, pages, pageStepPx } = useStrip(fuyuPanel(panels, library.widgets.length > 0 ? sizesOf : undefined), editing);
-  const empty = panel.items.length === 0;
+  const savedPanelItemCount = useMemo(() => panels.reduce((sum, item) => sum + item.items.length, 0), [panels]);
+  const { ref, room, scale, board, panel, pages, pageStepPx } = useStrip(fuyuPanel(panels, sizesOf), editing);
+
+  useEffect(() => {
+    if (hostState.phase === "unknown") void refreshIslandHostConnection();
+  }, [hostState.phase]);
+
+  const panelView = resolveIslandPanelView({
+    editing,
+    panelItemCount: panel.items.length,
+    savedPanelItemCount,
+    widgetCount: library.widgets.length,
+    pageIds: pageEntries.map((entry) => entry.id),
+    homePageId: FUYU_PAGE_ID,
+    installedMarketPluginCount: hostState.installedMarketPluginCount,
+    hostStatus: hostState.phase,
+    firstRun,
+  });
+  const empty = panelView !== "board";
+  const retryHost = () => {
+    void retryPluginHostNode()
+      .catch(() => false)
+      .then(() => refreshIslandHostConnection());
+  };
   const grid = panel.mode === "grid";
   const reducedMotion = useReducedMotion();
   const notch = useIslandNotch();
@@ -172,13 +206,82 @@ export function CustomPanelPage({ panelId, entrance = "fade", dataMotion = false
       onPointerDown={editing ? undefined : onPointerDown}
     >
       <div className="custom-panel__stage">
+        {panelView === "board" && hostState.phase === "error" && (
+          <div className="custom-panel__host-banner" role="status" data-island-host-error-banner>
+            <AlertCircle size={13} aria-hidden="true" />
+            <span className="custom-panel__host-banner-text">{hostState.error ? `${t.hostErrorTitle}: ${hostState.error}` : t.hostErrorTitle}</span>
+            <button type="button" className="custom-panel__host-banner-btn" data-action="island-host-error-retry" onClick={retryHost}>
+              <RefreshCw size={11} aria-hidden="true" />
+              {t.hostErrorRetry}
+            </button>
+            <button type="button" className="custom-panel__host-banner-btn" data-action="island-host-error-settings" onClick={() => openSettingsWindow("pluginsV3")}>
+              <Settings size={11} aria-hidden="true" />
+              {t.hostErrorSettings}
+            </button>
+          </div>
+        )}
         <div className={pages > 0 ? "custom-panel__scroll custom-panel__scroll--paged" : "custom-panel__scroll"} ref={ref} style={pageInset(room, viewWidth * scale, pages > 0 && !editing)}>
           {empty ? (
-            <div className="custom-panel__empty">
-              <p>{t.empty}</p>
-              {editing ? null : <PanelTemplateButtons onPick={(template) => change(applyPanelTemplate(panel, template, sizesOf))} />}
-              <span className="custom-panel__hint">{editing ? t.emptyEditing : t.templateHint}</span>
-            </div>
+            panelView === "host-error" ? (
+              <div className="custom-panel__empty custom-panel__empty--island" role="alert" data-island-host-error>
+                <p className="custom-panel__empty-title custom-panel__empty-title--error">
+                  <AlertCircle size={15} aria-hidden="true" />
+                  {t.hostErrorTitle}
+                </p>
+                <span className="custom-panel__empty-desc">{hostState.error ?? t.hostErrorHint}</span>
+                <div className="custom-panel__empty-actions">
+                  <button
+                    type="button"
+                    className="custom-panel__empty-btn custom-panel__empty-btn--primary"
+                    data-action="island-host-error-retry"
+                    onClick={retryHost}
+                  >
+                    <RefreshCw size={13} aria-hidden="true" />
+                    {t.hostErrorRetry}
+                  </button>
+                  <button
+                    type="button"
+                    className="custom-panel__empty-btn"
+                    data-action="island-host-error-settings"
+                    onClick={() => openSettingsWindow("pluginsV3")}
+                  >
+                    <Settings size={13} aria-hidden="true" />
+                    {t.hostErrorSettings}
+                  </button>
+                </div>
+              </div>
+            ) : panelView === "empty-island" ? (
+              <div className="custom-panel__empty custom-panel__empty--island" data-empty-island>
+                <p className="custom-panel__empty-title">{t.emptyIslandTitle}</p>
+                <span className="custom-panel__empty-desc">{t.emptyIslandHint}</span>
+                <div className="custom-panel__empty-actions">
+                  <button
+                    type="button"
+                    className="custom-panel__empty-btn custom-panel__empty-btn--primary"
+                    data-action="empty-island-open-guide"
+                    onClick={openOnboardingWindow}
+                  >
+                    <Sparkles size={13} aria-hidden="true" />
+                    {t.emptyIslandGuide}
+                  </button>
+                  <button
+                    type="button"
+                    className="custom-panel__empty-btn"
+                    data-action="empty-island-open-market"
+                    onClick={() => openSettingsWindow("pluginMarket")}
+                  >
+                    <Store size={13} aria-hidden="true" />
+                    {t.emptyIslandMarket}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="custom-panel__empty">
+                <p>{t.empty}</p>
+                {editing ? null : <PanelTemplateButtons onPick={(template) => change(applyPanelTemplate(panel, template, sizesOf))} />}
+                <span className="custom-panel__hint">{editing ? t.emptyEditing : t.templateHint}</span>
+              </div>
+            )
           ) : (
             <div className="custom-panel__zoom" style={{ zoom: scale }}>
               <PanelBoard

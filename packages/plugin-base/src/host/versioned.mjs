@@ -9,7 +9,10 @@ const MAX_CONTENT_HASH_BYTES = 2 * 1024 * 1024;
 const SKIPPED = (name) => name === "node_modules" || name.startsWith(".");
 
 const roots = new Map();
+const pluginRoots = new Set();
 const nonces = new Map();
+const caseless = process.platform === "win32";
+const rootKey = (href) => (caseless ? href.toLowerCase() : href);
 let installed = false;
 
 function realRoot(root) {
@@ -108,5 +111,13 @@ export function versionedUrl(root, file, version, options) {
   const token = hostToken(root, version, options);
   const base = pathToFileURL(root).href;
   roots.set(token, base.endsWith("/") ? base : `${base}/`);
+  for (const href of [base, pathToFileURL(realRoot(root)).href]) pluginRoots.add(rootKey(href.endsWith("/") ? href : `${href}/`));
   return withToken(pathToFileURL(file).href, token);
+}
+
+export function insidePluginRoot(url) {
+  if (typeof url !== "string" || !url.startsWith("file:")) return false;
+  const file = rootKey(url.replace(/[?#].*$/, ""));
+  for (const root of pluginRoots) if (file.startsWith(root)) return true;
+  return false;
 }

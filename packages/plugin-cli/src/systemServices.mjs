@@ -111,7 +111,16 @@ export function checkSystemServices({ app, appKey, inject, permissions, sources 
       message: `using aboveFullscreen in ctx.windows requires "windows:above-fullscreen" in ${appKey}.permissions`,
     });
   }
-  const usesSurface = /\bislandSurfaceV1\b|["']island\.surface\/v1["']/.test(sources) || inject.includes("island.surface/v1");
+  const usesSurfaceRef = /\bislandSurfaceV1\b|["']island\.surface\/v1["']/.test(sources);
+  const usesSurface = usesSurfaceRef || inject.includes("island.surface/v1");
+  const slots = Array.isArray(app.slots) ? app.slots : [];
+  if (usesSurfaceRef && !inject.includes("island.surface/v1")) {
+    errors.push({
+      path: `${appKey}.inject`,
+      code: "island-surface-inject",
+      message: `code uses island.surface/v1: add "island.surface/v1" to ${appKey}.inject.required or ${appKey}.inject.optional`,
+    });
+  }
   if (usesSurface) {
     const wantsElevated =
       /\b(?:lane|level)\s*:\s*["']elevated["']/.test(sources) ||
@@ -138,6 +147,47 @@ export function checkSystemServices({ app, appKey, inject, permissions, sources 
         path: `${appKey}.permissions`,
         code: "island-surface-force-reveal-permission",
         message: `using requestReveal({ force: true }) on island.surface/v1 requires "island:surface-force-reveal" in ${appKey}.permissions`,
+      });
+    }
+    if (/\brequestPage\s*\([^)]*\burgent\s*:\s*true\b/s.test(sources) && !permissions.includes("island:surface-urgent-page")) {
+      errors.push({
+        path: `${appKey}.permissions`,
+        code: "island-surface-urgent-page-permission",
+        message: `using requestPage({ urgent: true }) on island.surface/v1 requires "island:surface-urgent-page" in ${appKey}.permissions`,
+      });
+    }
+    const callsSurfaceStatus =
+      /\.\s*setStatus\s*\(/.test(sources) || /\bsetStatus\s*\(\s*\{[^)]*\bstate\s*:/s.test(sources);
+    if (callsSurfaceStatus && !permissions.includes("island:surface-status")) {
+      errors.push({
+        path: `${appKey}.permissions`,
+        code: "island-surface-status-permission",
+        message: `using setStatus() on island.surface/v1 requires "island:surface-status" in ${appKey}.permissions`,
+      });
+    }
+    if (
+      callsSurfaceStatus &&
+      /\bsetStatus\s*\([^)]*\bblink\s*:\s*true\b/s.test(sources) &&
+      !permissions.includes("island:surface-elevated")
+    ) {
+      warnings.push({
+        path: `${appKey}.permissions`,
+        code: "island-surface-status-blink-permission",
+        message: `setStatus({ blink: true }) only blinks when "island:surface-elevated" is declared in ${appKey}.permissions and enabled by the user; otherwise the status light stays steady`,
+      });
+    }
+    if (/\bsetBadge\s*\(/.test(sources) && !slots.includes("island.page/v1")) {
+      errors.push({
+        path: `${appKey}.slots`,
+        code: "island-surface-badge-slot",
+        message: `using setBadge on island.surface/v1 requires declaring "island.page/v1" in ${appKey}.slots (only a plugin's own island pages may be badged)`,
+      });
+    }
+    if (/\bsetTint\s*\([^)]*\b(?:className|classNames|vars|style|css|variables)\s*:/s.test(sources)) {
+      errors.push({
+        path: `${appKey}.inject`,
+        code: "island-surface-tint-css",
+        message: "setTint on island.surface/v1 only accepts a single hex color and optional strength; raw CSS classes and variables are forbidden",
       });
     }
   }

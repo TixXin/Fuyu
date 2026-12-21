@@ -110,11 +110,17 @@ export function IslandCollapsedBar({
   const notch = useIslandNotch();
   const { didDragRef, prepareWindowDrag, cancelWindowDrag } =
     useWindowDragGesture(isTucked, onWindowDragStart);
+  const contributed = useIslandContributed();
+  const pluginStatus = contributed.status?.plugin ?? null;
+  const pluginStatusBlink = Boolean(pluginStatus && contributed.status?.blink);
   const pulseClassName = [
     "island__pulse",
     `island__pulse--agent-${agentVisualState}`,
-  ].join(" ");
-  const contributed = useIslandContributed();
+    pluginStatus ? "island__pulse--plugin" : "",
+    pluginStatusBlink ? "island__pulse--plugin-blink" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
   const preview = contributed.preview;
   const activeAlert = useActiveAlert();
   const alertSources = NO_SOURCES;
@@ -134,7 +140,20 @@ export function IslandCollapsedBar({
     t,
     statusLight: slots.statusLight
       ? <span className="island__mark-light" {...{ [OPENS_BAR]: "" }}>{slots.statusLight}</span>
-      : <span className={pulseClassName} {...{ [OPENS_BAR]: "" }} />,
+      : pluginStatus
+        ? (
+          <span
+            className={pulseClassName}
+            role="status"
+            data-status-source="plugin"
+            data-status-plugin={pluginStatus}
+            data-status-blink={pluginStatusBlink ? "true" : undefined}
+            title={contributed.status?.label}
+            aria-label={contributed.status?.label}
+            {...{ [OPENS_BAR]: "" }}
+          />
+        )
+        : <span className={pulseClassName} {...{ [OPENS_BAR]: "" }} />,
     hints: contributed.hints,
     slots,
     onOpenPage,

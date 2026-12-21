@@ -389,7 +389,7 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 ### `builtin-only-slot`
 
-`island.alert/v1`、`island.notice/v1`、`island.line/v1`、`island.side/v1` 仅限内置功能使用，第三方插件不会在岛上渲染。请从 `fuyu.slots` 移除，改用声明式公开服务 `island.surface/v1`（`setLine` / `setGlow` / `setProgress` / `setHoverCard` / `requestReveal`）。
+`island.alert/v1`、`island.notice/v1`、`island.line/v1`、`island.side/v1` 已标为过渡期弃用且仅限内置功能使用，第三方插件不会在岛上渲染。请从 `fuyu.slots` 移除，改用声明式公开服务 `island.surface/v1`（`setLine` / `setGlow` / `setProgress` / `setHoverCard` / `setHold` / `requestReveal` / `showBanner` / `flashWings` / `requestPage` / `setStatus`）。
 
 ### `service-name`
 
@@ -552,6 +552,18 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 注入或使用了 `agents.transcript/v1`，但 `fuyu.permissions` 没声明 `"agents:transcript"`。读 AI 会话全文需要它；装好后默认关，要用户在插件详情里打开「读取 AI 会话内容」。没声明时调用回 `permission-undeclared`，声明了没打开回 `forbidden`。
 
+### `island-surface-inject`
+
+源码用到了 `islandSurfaceV1` / `"island.surface/v1"`，但 `fuyu.inject` 里没声明。把 `"island.surface/v1"` 加进 `fuyu.inject.required` 或 `fuyu.inject.optional`。
+
+### `island-surface-badge-slot`
+
+调用 `island.surface/v1` 的 `setBadge()`，但 `fuyu.slots` 里没声明 `"island.page/v1"`。角标只允许标记本插件自己注册的岛页面，不能标记内置页或其他插件的页面。
+
+### `island-surface-tint-css`
+
+调用 `island.surface/v1` 的 `setTint()` 时传入了 `className`、`vars`、`style` 等原始 CSS 字段。`setTint()` 只接受单个 `#RGB` / `#RRGGBB` 十六进制色值与可选 `strength`，主体会自动计算并保证明暗双主题与液态玻璃下的文字对比度。
+
 ### `island-surface-elevated-permission`
 
 调用 `island.surface/v1` 使用了高优先车道（`lane: "elevated"` / `level: "elevated"`）、`setLine` 的下垂（`drop: true`）/ 常显（`always: true`），但 `fuyu.permissions` 没声明 `"island:surface-elevated"`。请加进 `fuyu.permissions` 并在插件说明里写明用途；装好后默认关闭，需用户在插件详情页打开「高优先显示」才会生效。
@@ -563,6 +575,18 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 ### `island-surface-force-reveal-permission`
 
 调用 `island.surface/v1` 的 `requestReveal({ force: true })`，但 `fuyu.permissions` 没声明 `"island:surface-force-reveal"`。请加进 `fuyu.permissions` 并在插件说明里写明用途；装好后默认关闭，需用户在插件详情页打开「强制探出」，且仍受主体勿扰与 10 分钟 3 次注意力额度限制。
+
+### `island-surface-urgent-page-permission`
+
+调用 `island.surface/v1` 的 `requestPage({ urgent: true })`，但 `fuyu.permissions` 没声明 `"island:surface-urgent-page"`。请加进 `fuyu.permissions` 并在插件说明里写明用途；装好后默认关闭，需用户在插件详情页打开「紧急弹起页面」，仅可展开本插件拥有的岛页面且受勿扰与注意力额度限制。
+
+### `island-surface-status-permission`
+
+调用 `island.surface/v1` 的 `setStatus()`，但 `fuyu.permissions` 没声明 `"island:surface-status"`。请加进 `fuyu.permissions` 并在插件说明里写明用途；装好后默认关闭，需用户在插件详情页打开「全岛状态灯」，参与全岛单一状态灯仲裁并在停用或超时后释放。
+
+### `island-surface-status-blink-permission`
+
+调用 `island.surface/v1` 的 `setStatus({ blink: true })`，但 `fuyu.permissions` 没声明 `"island:surface-elevated"`。这是警告：调用不会报错，状态灯照常显示但保持常亮不闪烁；如需闪烁，请加进 `fuyu.permissions` 并由用户在插件详情页打开「高优先显示」。
 
 ### `process-experimental`
 

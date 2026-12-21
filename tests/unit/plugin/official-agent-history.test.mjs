@@ -21,11 +21,13 @@ const scratch = mkdtempSync(join(tmpdir(), "fuyu-agent-history-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
 let counter = 0;
+const NOON = new Date(2026, 11, 17, 12, 0, 0).getTime();
 
-function setup({ sessions, settings } = {}) {
+function setup({ sessions, settings, now = NOON } = {}) {
   const dataDir = join(scratch, `case-${counter++}`);
   mkdirSync(dataDir, { recursive: true });
   if (settings) writeFileSync(join(dataDir, "config.json"), JSON.stringify(settings), "utf8");
+  let clock = now;
   const handlers = new Map();
   const timers = [];
   const listeners = [];
@@ -56,14 +58,25 @@ function setup({ sessions, settings } = {}) {
     },
     setInterval: () => async () => {},
   };
-  apply(ctx);
+  apply(ctx, { now: () => clock });
   const runTimers = async () => {
     while (timers.length) {
       timers.shift()();
       await new Promise((resolve) => setImmediate(resolve));
     }
   };
-  return { dataDir, state, listeners, timers, runTimers, call: (method, params) => handlers.get(method)(params) };
+  return {
+    dataDir,
+    state,
+    listeners,
+    timers,
+    runTimers,
+    now: () => clock,
+    setNow: (ms) => {
+      clock = ms;
+    },
+    call: (method, params) => handlers.get(method)(params),
+  };
 }
 
 const entry = (id, extra = {}) => ({
@@ -74,7 +87,7 @@ const entry = (id, extra = {}) => ({
   cwd: "work/app",
   phase: "done",
   light: "green",
-  updatedAt: Date.now() - 60_000,
+  updatedAt: NOON - 60_000,
   remoteHost: null,
   listed: true,
   unseen: false,
@@ -82,6 +95,14 @@ const entry = (id, extra = {}) => ({
 });
 
 const files = (dataDir) => (existsSync(join(dataDir, "history")) ? readdirSync(join(dataDir, "history")).sort() : []);
+const readAllLines = (dataDir) =>
+  files(dataDir).flatMap((file) =>
+    readFileSync(join(dataDir, "history", file), "utf8")
+      .trim()
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => ({ file, ...JSON.parse(line) })),
+  );
 
 test("settings normalize: retention must be one of the options, extra keys dropped", () => {
   assert.equal(DEFAULT_SETTINGS.retentionDays, 7);
@@ -118,7 +139,7 @@ test("host: change push is coalesced, records are written once per day and dedup
   assert.match(file, /^\d{4}-\d{2}-\d{2}\.jsonl$/);
   const lines = readFileSync(join(h.dataDir, "history", file), "utf8").trim().split("\n");
   assert.equal(lines.length, 2);
-  h.state.sessions = [entry("a", { phase: "running", updatedAt: Date.now() }), entry("b")];
+  h.state.sessions = [entry("a", { phase: "running", updatedAt: h.now() }), entry("b")];
   h.listeners[0]();
   await h.runTimers();
   const after = readFileSync(join(h.dataDir, "history", file), "utf8").trim().split("\n").map((line) => JSON.parse(line));
@@ -126,6 +147,45 @@ test("host: change push is coalesced, records are written once per day and dedup
   assert.equal(after.find((r) => r.sessionId === "a").phase, "running");
   const state = await h.call(METHODS.getState);
   assert.equal(state.records.length, 2);
+});
+
+test("host: records around 23:59:30 and 00:00:30 land in separate day files without failing across midnight", async () => {
+  const beforeMidnight = new Date(2026, 11, 17, 23, 59, 30).getTime();
+  const afterMidnight = beforeMidnight + 60_000;
+  const h = setup({
+    now: beforeMidnight,
+    sessions: [entry("a", { updatedAt: beforeMidnight })],
+  });
+  await h.runTimers();
+  assert.deepEqual(files(h.dataDir), ["2026-12-17.jsonl"]);
+  h.setNow(afterMidnight);
+  h.state.sessions = [
+    entry("a", { phase: "running", updatedAt: afterMidnight }),
+    entry("b", { updatedAt: afterMidnight }),
+  ];
+  h.listeners[0]();
+  await h.runTimers();
+  assert.deepEqual(files(h.dataDir), ["2026-12-17.jsonl", "2026-12-18.jsonl"]);
+  const stored = readAllLines(h.dataDir);
+  assert.equal(stored.length, 3);
+  assert.equal(stored.find((r) => r.file === "2026-12-17.jsonl" && r.sessionId === "a").phase, "done");
+  assert.equal(stored.find((r) => r.file === "2026-12-18.jsonl" && r.sessionId === "a").phase, "running");
+  assert.equal(stored.find((r) => r.file === "2026-12-18.jsonl" && r.sessionId === "b").phase, "done");
+  const state = await h.call(METHODS.getState);
+  assert.equal(state.records.length, 3);
+  assert.deepEqual(groupByDay(state.records).map((g) => g.day), ["2026-12-18", "2026-12-17"]);
+
+  const sameBatch = setup({
+    now: afterMidnight,
+    sessions: [entry("prev", { updatedAt: afterMidnight - 60_000 }), entry("curr", { updatedAt: afterMidnight })],
+  });
+  await sameBatch.runTimers();
+  assert.deepEqual(files(sameBatch.dataDir), ["2026-12-17.jsonl", "2026-12-18.jsonl"]);
+  const batchState = await sameBatch.call(METHODS.getState);
+  assert.deepEqual(
+    batchState.records.map((r) => `${r.day}:${r.sessionId}`),
+    ["2026-12-18:curr", "2026-12-17:prev"],
+  );
 });
 
 test("host: scope settings skip excluded agents and remote sessions", async () => {
@@ -182,7 +242,7 @@ test("package passes the official check", async () => {
 
 test("host: the model is recorded, kept when a later push has none, and old files without it still load", async () => {
   const h = setup({ sessions: [entry("a", { model: "Opus 5" }), entry("b")] });
-  const day = dayKey(Date.now() - 60_000);
+  const day = dayKey(NOON);
   mkdirSync(join(h.dataDir, "history"), { recursive: true });
   writeFileSync(
     join(h.dataDir, "history", `${day}.jsonl`),
@@ -195,7 +255,7 @@ test("host: the model is recorded, kept when a later push has none, and old file
   assert.equal(byId("a").model, "Opus 5");
   assert.equal(byId("b").model, null);
   assert.equal(byId("old").model, null);
-  h.state.sessions = [entry("a", { updatedAt: Date.now() }), entry("b", { model: "GPT-6" })];
+  h.state.sessions = [entry("a", { updatedAt: h.now() }), entry("b", { model: "GPT-6" })];
   h.listeners[0]();
   await h.runTimers();
   state = await h.call(METHODS.getState);

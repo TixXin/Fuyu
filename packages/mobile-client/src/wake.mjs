@@ -83,3 +83,39 @@ export function mergeWakeTargets(stored, welcome) {
   const kept = readWakeTargets(stored);
   return kept.length > 0 ? kept : undefined;
 }
+
+export const WAKE_PORT = 9;
+export const MAGIC_PACKET_BYTES = 102;
+const LIMITED_BROADCAST = "255.255.255.255";
+
+export function buildMagicPacket(mac) {
+  const normalized = normalizeMac(mac);
+  if (!normalized) return null;
+  const octets = normalized.split(":").map((hex) => Number.parseInt(hex, 16));
+  const packet = new Uint8Array(MAGIC_PACKET_BYTES);
+  packet.fill(0xff, 0, 6);
+  for (let i = 0; i < 16; i += 1) {
+    packet.set(octets, 6 + i * 6);
+  }
+  return packet;
+}
+
+export function planWakePackets(targets) {
+  const cleaned = readWakeTargets(targets);
+  if (!cleaned.length) return [];
+  const seen = new Set();
+  const plan = [];
+  const push = (mac, broadcast) => {
+    const key = `${mac}|${broadcast}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    plan.push({ mac, broadcast, port: WAKE_PORT });
+  };
+  for (const target of cleaned) {
+    push(target.mac, target.broadcast);
+    if (target.broadcast !== LIMITED_BROADCAST) {
+      push(target.mac, LIMITED_BROADCAST);
+    }
+  }
+  return plan;
+}

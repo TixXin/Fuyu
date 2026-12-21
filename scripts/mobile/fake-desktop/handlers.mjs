@@ -8,6 +8,7 @@ import { createFakeAttachments } from "./attachments.mjs";
 import { toolOutput } from "./live.mjs";
 import { replyCaps, replyRefusal } from "./reply.mjs";
 import { createFakePush } from "./push.mjs";
+import { applyFakeLiveToSession, createFakeLiveState, handleFakeLiveToken } from "./liveActivity.mjs";
 import { fakeNewSessionLog, fakeNewSessionOptions, handleFakeNewSession } from "./newSession.mjs";
 import { fakeSlashCommands } from "./slashCommands.mjs";
 import { createSurfaces } from "./surfaces.mjs";
@@ -26,13 +27,14 @@ export function readFakeBridgeVersion(manifestPath = BRIDGE_MANIFEST) {
 
 const FAKE_BRIDGE_VERSION = readFakeBridgeVersion();
 
-const OLD_MISSING = ["agents.usage", "agents.newSessionOptions", "agents.newSession", "agents.newSessionLog", "appearance.get", "control.interrupt", "control.slashCommands", "control.uploadStart", "control.uploadChunk", "control.uploadDone", "control.uploadCancel", "transcript.toolOutput", "device.unpair", "surfaces.list", "surfaces.call", "surfaces.subscribe", "surfaces.unsubscribe", "surfaces.audit", "surfaces.revoke", "push.register", "push.setPrefs", "push.unregister", "push.status", "push.presence"];
+const OLD_MISSING = ["agents.usage", "agents.newSessionOptions", "agents.newSession", "agents.newSessionLog", "appearance.get", "control.interrupt", "control.slashCommands", "control.uploadStart", "control.uploadChunk", "control.uploadDone", "control.uploadCancel", "transcript.toolOutput", "device.unpair", "surfaces.list", "surfaces.call", "surfaces.subscribe", "surfaces.unsubscribe", "surfaces.audit", "surfaces.revoke", "push.register", "push.setPrefs", "push.liveToken", "push.liveOrder", "push.unregister", "push.status", "push.presence"];
 const fail = (code, message) => Object.assign(new Error(message ?? code), { code });
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function createState(scenario, name) {
   const state = { name, scenario, slowMs: 0, failing: new Map(), revoked: new Set(), clips: [], clipsInitialized: false, files: [], audit: [], playing: true, volume: 40, muted: false, brightness: 70, awake: false, keepAwakeActive: scenario !== "empty", approvals: [], lastAnswers: null, todos: [], transcripts: new Map(), appended: new Set(), nextApproval: 1, nextTodo: 100, reply: { mode: "cli" }, steer: { on: false, stop: "ok", code: "NOT_RUNNING" }, bumped: new Map(), stopped: new Set(), unlockedReply: null, slashMode: "default", usageMode: "normal", sentLog: [], attachmentsLog: [], push: null, newSessionMode: "off", createdSessions: [], newSessionLogs: [], newSessionClientIds: new Map(), nextNewSession: 1 };
   state.push = createFakePush(state);
+  state.live = createFakeLiveState();
   resetScenario(state, scenario);
   return state;
 }
@@ -66,7 +68,7 @@ export function addApproval(state, kind) {
   return items;
 }
 
-function sessionsOf(state) {
+export function sessionsOf(state) {
   const now = Date.now();
   if (state.scenario === "empty") return [...state.createdSessions];
   const list = [...state.createdSessions, ...(state.scenario === "many" ? [...baseSessions(now), ...manySessions(now)] : baseSessions(now))];
@@ -79,12 +81,13 @@ function sessionsOf(state) {
     const pending = state.approvals.filter((approval) => approval.sessionId === item.sessionId).length;
     const bumpedAt = state.bumped.get(item.sessionId);
     const light = bumpedAt ? "yourTurn" : state.stopped.has(item.sessionId) && item.light === "working" ? "done" : item.light;
-    const next = { ...item, ...(bumpedAt ? { updatedAt: bumpedAt } : {}), ...(pending ? { pendingApprovals: pending, light: "needs" } : { pendingApprovals: 0, light: light === "needs" ? "working" : light }) };
+    const next = applyFakeLiveToSession(state, { ...item, ...(bumpedAt ? { updatedAt: bumpedAt } : {}), ...(pending ? { pendingApprovals: pending, light: "needs" } : { pendingApprovals: 0, light: light === "needs" ? "working" : light }) });
     if (state.scenario !== "old") return next;
     delete next.pendingApprovals;
     delete next.lastReply;
     delete next.turnStartedAt;
     delete next.failureReason;
+    delete next.activityKind;
     return next;
   });
 }
@@ -267,6 +270,8 @@ export function createHandlers(state, events) {
     },
     "push.register": (params, context) => state.push.register(context?.deviceId, params),
     "push.setPrefs": (params, context) => state.push.setPrefs(context?.deviceId, params),
+    "push.liveToken": (params, context) => handleFakeLiveToken(state, context?.deviceId, params),
+    "push.liveOrder": () => ({ boot: "fake-desktop-boot", seq: (state.liveOrderSeq = (state.liveOrderSeq ?? 0) + 1) }),
     "push.unregister": (_params, context) => state.push.unregister(context?.deviceId),
     "push.status": (_params, context) => state.push.status(context?.deviceId),
     "push.presence": (params, context) => state.push.presence(context?.deviceId, params),

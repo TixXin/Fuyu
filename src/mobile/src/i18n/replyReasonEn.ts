@@ -7,6 +7,8 @@ export const replyReasonEn: Record<keyof typeof replyReasonZh, string> = {
   replyReasonUnsupportedBody: "Messages can't be sent directly to this session yet. Reply on your computer, or open Desktop view to see the window.",
   replyReasonAccessTitle: "Accessibility access is needed",
   replyReasonAccessBody: "On your computer, open System Settings → Privacy & Security → Accessibility, turn on Fuyu, then check again.",
+  replyReasonAutomationTitle: "Automation access is needed",
+  replyReasonAutomationBody: "On your computer, open System Settings → Privacy & Security → Automation, allow Fuyu to control this terminal, then check again.",
   replyReasonExtensionTitle: "Editor extension is not installed",
   replyReasonExtensionBody: "Open Fuyu on your computer, go to Settings → Editors and marker → Editor extension to install it, then check again.",
   replyReasonChannelTitle: "Can't type into this terminal directly",

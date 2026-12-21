@@ -30,6 +30,7 @@ import { usageExtraEn } from "./usageExtraEn.ts";
 import { keepAwakeEn } from "./keepAwakeEn.ts";
 import { failureReasonEn } from "./failureReasonEn.ts";
 import { newSessionEn } from "./newSessionEn.ts";
+import { liveActivityEn } from "./liveActivityEn.ts";
 import type { TextKey } from "./zh.ts";
 
 export const en: Record<TextKey, string> = {
@@ -170,4 +171,5 @@ export const en: Record<TextKey, string> = {
   ...keepAwakeEn,
   ...failureReasonEn,
   ...newSessionEn,
+  ...liveActivityEn,
 };

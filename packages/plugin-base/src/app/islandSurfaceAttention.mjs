@@ -6,6 +6,11 @@ import {
   recordRevealDismiss,
   surfacePluginCaller,
 } from "./islandSurfaceCommon.mjs";
+import {
+  clearBannerOnAction,
+  recordBannerDismiss,
+  recordPageRequestDismiss,
+} from "./islandSurfaceInterrupts.mjs";
 import { parseFeedbackInput, parseHoldInput, parseRestoreInput, parseRevealInput } from "./islandSurfaceValidate.mjs";
 
 const MIN_REVEAL_MS = 1_500;
@@ -61,20 +66,31 @@ export function requestSurfaceReveal(surface, params, caller) {
 
 export function reportSurfaceFeedback(surface, params, caller) {
   checkSurfaceWindowOnly("reportFeedback", caller);
-  const { plugin, kind } = parseFeedbackInput(params);
+  const { plugin, kind, target } = parseFeedbackInput(params);
   const at = surface.now();
   const current = surface.attentionOf(plugin);
+  const entry = surface.entries.get(plugin);
+  if (kind === "interact") {
+    current.lastInteractAt = at;
+    return { ok: true, demoted: Boolean(current.demoted), demotion: current.demoted ? { ...current.demoted } : null };
+  }
   if (kind === "action") {
     const { state } = refundAttentionQuota(current, at, { windowMs: surface.attentionWindowMs });
     surface.attention.set(plugin, state);
+    if (clearBannerOnAction(entry)) surface.emitNow(entry ?? null);
     return { ok: true, demoted: Boolean(state.demoted), demotion: state.demoted ? { ...state.demoted } : null };
   }
-  const entry = surface.entries.get(plugin);
-  const { demotedNow, revealCleared, state } = recordRevealDismiss(entry, current, at, { threshold: surface.dismissDemoteThreshold, windowMs: surface.attentionWindowMs });
-  surface.attention.set(plugin, state);
-  if (demotedNow) enforceDemotionOnEntry(entry);
-  if (demotedNow || revealCleared) surface.emitNow(entry ?? null);
-  return { ok: true, demoted: Boolean(state.demoted), demotion: state.demoted ? { ...state.demoted } : null };
+  const dismissOpts = { threshold: surface.dismissDemoteThreshold, windowMs: surface.attentionWindowMs };
+  const result =
+    target === "banner"
+      ? recordBannerDismiss(entry, current, at, dismissOpts)
+      : target === "pageRequest"
+        ? recordPageRequestDismiss(entry, current, at, dismissOpts)
+        : recordRevealDismiss(entry, current, at, dismissOpts);
+  surface.attention.set(plugin, result.state);
+  if (result.demotedNow) enforceDemotionOnEntry(entry);
+  if (result.demotedNow || result.revealCleared || result.cleared) surface.emitNow(entry ?? null);
+  return { ok: true, demoted: Boolean(result.state.demoted), demotion: result.state.demoted ? { ...result.state.demoted } : null };
 }
 
 export function restoreSurfacePlugin(surface, params, caller) {
@@ -83,6 +99,9 @@ export function restoreSurfacePlugin(surface, params, caller) {
   const current = surface.attentionOf(plugin);
   const wasDemoted = Boolean(current.demoted);
   surface.attention.set(plugin, restoreAttentionState(current, surface.now()));
-  if (wasDemoted) surface.emitNow(surface.entries.get(plugin) ?? null);
+  if (wasDemoted) {
+    surface.flushVisual(plugin);
+    surface.emitNow(surface.entries.get(plugin) ?? null);
+  }
   return { ok: true, restored: wasDemoted };
 }

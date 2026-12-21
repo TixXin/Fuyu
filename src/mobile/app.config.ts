@@ -56,6 +56,8 @@ const config: ExpoConfig = {
       ...usage.en,
       NSBonjourServices: ["_fuyu-remote._tcp"],
       NSAppTransportSecurity: { NSAllowsLocalNetworking: true },
+      NSSupportsLiveActivities: true,
+      NSSupportsLiveActivitiesFrequentUpdates: true,
       FuyuKeychainOwnGroup: ownKeychain,
       FuyuKeychainSharedGroup: sharedKeychain,
     },
