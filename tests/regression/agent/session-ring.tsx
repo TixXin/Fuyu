@@ -98,10 +98,25 @@ function check(condition: unknown, label: string) {
 
 let live: { root: Root; box: HTMLElement } | null = null;
 
+function isSettled(box: HTMLElement) {
+  const island = box.querySelector<HTMLElement>(".island");
+  if (!island || island.classList.contains("island--preparing")) return false;
+  if (!island.style.getPropertyValue("--island-hover-lift")) return false;
+  return box.querySelector<HTMLElement>(".island__page-pill")?.dataset.shown === "true";
+}
+
+async function waitSettled(box: HTMLElement, timeoutMs = 5000) {
+  const deadline = Date.now() + timeoutMs;
+  while (!isSettled(box)) {
+    if (Date.now() >= deadline) throw new Error("session-ring fixture did not settle");
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+  }
+}
+
 async function freezeLive() {
   if (!live) return;
   const { root, box } = live;
-  for (let tries = 0; tries < 50 && box.querySelector(".island--preparing"); tries += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+  await waitSettled(box);
   const html = box.innerHTML;
   await act(async () => root.unmount());
   box.innerHTML = html;
@@ -122,7 +137,7 @@ async function mount(caption: string, agents: boolean, count = 2) {
   await act(async () => {
     root.render(<StrictMode><Island agents={agents} count={count} list={sessions} ring={pluginOn} report={(next) => { slots = next; }} look={corners} /></StrictMode>);
   });
-  for (let frame = 0; frame < 10; frame += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 16)); });
+  await waitSettled(box);
   return [box.querySelector<HTMLElement>(".island__collapsed")!, slots] as const;
 }
 
@@ -219,6 +234,7 @@ async function runChecks() {
     sessions = BUSY;
     [bar] = await mount("插件停用：照旧显示蓝色数字", true);
     check(bar.querySelector(".island-agent-count")?.textContent === "2" && !bar.querySelector(".session-ring"), "插件停用（runner 被注册表拿掉、不交装饰）时照旧显示蓝色会话数");
+    await freezeLive();
 
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
     results.dataset.result = "passed";
@@ -250,5 +266,6 @@ else {
     pluginSettings = { style, showCount: false };
     await mount(`${name}：关掉「显示会话数」`, true);
   }
+  await freezeLive();
   results.textContent = "演示：收起条上的 Agent 会话环。加 ?test=1 运行检查。";
 }
