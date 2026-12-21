@@ -47,7 +47,7 @@ test("end-to-end startHost + window loader pair runs contributor-first, host dis
       type: "module",
       license: "MIT",
       repository: "github:alice/deck",
-      engines: { fuyu: ">=0.3.19-beta.7" },
+      engines: { fuyu: ">=0.3.19-beta.6" },
       fuyu: {
         manifest: 1,
         displayName: { "zh-CN": "卡组基座", en: "Deck Base" },
@@ -84,7 +84,7 @@ test("end-to-end startHost + window loader pair runs contributor-first, host dis
       type: "module",
       license: "MIT",
       repository: "github:bob/card",
-      engines: { fuyu: ">=0.3.19-beta.7" },
+      engines: { fuyu: ">=0.3.19-beta.6" },
       fuyu: {
         manifest: 1,
         displayName: { "zh-CN": "Bob 卡片", en: "Bob Card" },
@@ -115,7 +115,7 @@ test("end-to-end startHost + window loader pair runs contributor-first, host dis
       type: "module",
       license: "MIT",
       repository: "github:carol/dormant",
-      engines: { fuyu: ">=0.3.19-beta.7" },
+      engines: { fuyu: ">=0.3.19-beta.6" },
       fuyu: {
         manifest: 1,
         displayName: { "zh-CN": "休眠卡", en: "Dormant Card" },

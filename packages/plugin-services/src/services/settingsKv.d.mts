@@ -37,5 +37,5 @@ export type SettingsKvEvents = {
   changed: SettingsKvChangedEvent;
 };
 
-/** @since 0.3.19-beta.7 */
+/** @since 0.3.19-beta.6 */
 export const settingsKvV1: ServiceDefinition<SettingsKvMethods, SettingsKvEvents, {}>;

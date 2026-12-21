@@ -83,5 +83,5 @@ export type DesktopCanvasEvents = {
   grantDecision: DesktopCanvasGrantDecisionEvent;
 };
 
-/** @since 0.3.19-beta.7 */
+/** @since 0.3.19-beta.6 */
 export const desktopCanvasV1: ServiceDefinition<DesktopCanvasMethods, DesktopCanvasEvents, {}>;

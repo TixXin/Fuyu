@@ -35,7 +35,7 @@ test("fuyu-plugin check validates host slotPoints, resolves contributor non-buil
     (pkg) => {
       pkg.name = "@someone/deck";
       pkg.repository = "github:someone/deck";
-      pkg.engines.fuyu = ">=0.3.19-beta.7";
+      pkg.engines.fuyu = ">=0.3.19-beta.6";
       pkg.fuyu.slots = ["island.page/v1"];
       pkg.fuyu.slotPoints = {
         "someone.cards/v1": {
@@ -76,7 +76,7 @@ test("fuyu-plugin check validates host slotPoints, resolves contributor non-buil
     (pkg) => {
       pkg.name = "@bob/card";
       pkg.repository = "github:bob/card";
-      pkg.engines.fuyu = ">=0.3.19-beta.7";
+      pkg.engines.fuyu = ">=0.3.19-beta.6";
       pkg.fuyu.enhances = { "@someone/deck": "^0.1.0" };
       pkg.fuyu.permissions = ["system:read"];
       pkg.fuyu.slots = ["someone.cards/v1"];
@@ -96,7 +96,7 @@ test("fuyu-plugin check validates host slotPoints, resolves contributor non-buil
     (pkg) => {
       pkg.name = "@bob/card-no-perm";
       pkg.repository = "github:bob/card-no-perm";
-      pkg.engines.fuyu = ">=0.3.19-beta.7";
+      pkg.engines.fuyu = ">=0.3.19-beta.6";
       pkg.fuyu.requires = { "@someone/deck": "^0.1.0" };
       pkg.fuyu.slots = ["someone.cards/v1"];
     },
@@ -144,7 +144,7 @@ test("fuyu-plugin check reports scope conflict, unknown non-builtin slots, engin
     (pkg) => {
       pkg.name = "@bob/unknown";
       pkg.repository = "github:bob/unknown";
-      pkg.engines.fuyu = ">=0.3.19-beta.7";
+      pkg.engines.fuyu = ">=0.3.19-beta.6";
       pkg.fuyu.enhances = { "@someone/low-engine": "^0.1.0" };
       pkg.fuyu.slots = ["someone.nonexistent/v1"];
     },
@@ -162,13 +162,13 @@ test("fuyu-plugin check reports scope conflict, unknown non-builtin slots, engin
   const cycleADir = cloneHello(join(ws, "cycle-a"), (pkg) => {
     pkg.name = "@alice/cycle-a";
     pkg.repository = "github:alice/cycle-a";
-    pkg.engines.fuyu = ">=0.3.19-beta.7";
+    pkg.engines.fuyu = ">=0.3.19-beta.6";
     pkg.fuyu.requires = { "@bob/cycle-b": "^0.1.0" };
   });
   cloneHello(join(ws, "cycle-b"), (pkg) => {
     pkg.name = "@bob/cycle-b";
     pkg.repository = "github:bob/cycle-b";
-    pkg.engines.fuyu = ">=0.3.19-beta.7";
+    pkg.engines.fuyu = ">=0.3.19-beta.6";
     pkg.fuyu.requires = { "@alice/cycle-a": "^0.1.0" };
   });
   const cycleRes = await check(cycleADir);
