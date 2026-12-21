@@ -318,6 +318,8 @@
                       "notifications:show",
                       "desktop:bounds",
                       "desktop:layout",
+                      "desktop:media",
+                      "settings:desktop-widgets",
                       "clipboard:rich",
                       "capture:screen",
                       "ocr:read",
