@@ -12,6 +12,8 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-21 | Mac | #2325 | 3 | 约 70 分 | 约 40 分 | 1 | CI 回归 agent/session-ring「snapshot settled late」（这批没改会话环界面，本地验证这页过了），重跑没过的任务后通过 | 推手；E113.19.67 手机会话权限封顶（Rust，Fable 复审）、095ad0acc 搬迁，总管审闸门路径给上限 fb8c149fb；`mq:verify --no-ci` 三项过；#2319 已自动关，#2317 `--keep-open` |
+| 2026-12-21 | Mac | #2321 | 2 | 约 60 分 | 约 12 分 | 0 | 无 | 推手；手机远控止血 mobile-bridge 0.38.1（局域网配对默认关），总管审过，单独切一批 `--unverified` 优先推；#2317 `--keep-open` |
 | 2026-12-21 | Mac | #2318 | 4 | 约 20 分 | 约 60 分 | 2 | 第一次 CI 的 rust-macos 没排到机器被取消，draft 被「Update behind PRs」顶掉重跑；autoland 并行验的 7c12c0525 挂 2 条 Rust 授权测试（selection、windows_manage，未改到，判全局状态偶发） | 推手；C293（Rust）`mq:verify 799e826e6` 回归、exe、verify 过，ci 没记成已过，所以 `--unverified --upto 799e826e6` 先推，手机远控批次留着等总管审；#2315 已自动关 |
 | 2026-12-21 | Mac | — | 5 | 约 22 分 | 18 分 | 1 | mq:verify 7c12c0525 没过：verify；这一批到 7c12c0525，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-21T18-57-34-317Z-7c12c0525.log | autoland |
 | 2026-12-21 | Mac | #2316 | 2 | 约 6 分 | 约 8 分 | 0 | 无 | 推手；贡献者交叉审查修复（重复 @、移除群友、excluded 大小写），`--unverified` 走 CI；#2307 早已关 |
