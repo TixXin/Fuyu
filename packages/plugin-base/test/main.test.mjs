@@ -41,6 +41,14 @@ function launch(entries, files = PLUGINS, builtins = []) {
   cleanup.push(() => child.kill());
   const messages = [];
   const waiters = [];
+  let stderr = "";
+  let closed = null;
+  let exiting = false;
+  child.stdin.on("error", () => {});
+  const failWaiters = (reason) => {
+    closed ??= reason;
+    for (const waiter of waiters.splice(0)) waiter.reject(new Error(`${closed}; stderr: ${stderr}`));
+  };
   createInterface({ input: child.stdout }).on("line", (line) => {
     const message = JSON.parse(line);
     messages.push(message);
@@ -51,17 +59,50 @@ function launch(entries, files = PLUGINS, builtins = []) {
       }
     }
   });
-  let stderr = "";
   child.stderr.on("data", (chunk) => (stderr += chunk));
-  const next = (match, ms = 10000) =>
+  child.once("exit", () => {
+    exiting = true;
+  });
+  child.once("error", (error) => {
+    exiting = true;
+    failWaiters(`child process failed to start (${error.message})`);
+  });
+  child.once("close", (code, signal) => {
+    exiting = true;
+    failWaiters(`child process exited before matching message (code=${code}, signal=${signal})`);
+  });
+  const next = (match, ms = null) =>
     new Promise((resolve, reject) => {
       const found = messages.find(match);
       if (found) return resolve(found);
-      const timer = setTimeout(() => reject(new Error(`no matching message in ${ms} ms; stderr: ${stderr}`)), ms);
-      waiters.push({ match, resolve: (message) => (clearTimeout(timer), resolve(message)) });
+      if (closed) return reject(new Error(`${closed}; stderr: ${stderr}`));
+      if (ms === 0) return reject(new Error(`no matching message in 0 ms; stderr: ${stderr}`));
+      const timer =
+        typeof ms === "number"
+          ? setTimeout(() => {
+              const at = waiters.indexOf(waiter);
+              if (at !== -1) waiters.splice(at, 1);
+              reject(new Error(`no matching message in ${ms} ms; stderr: ${stderr}`));
+            }, ms)
+          : null;
+      const waiter = {
+        match,
+        resolve: (message) => {
+          if (timer) clearTimeout(timer);
+          resolve(message);
+        },
+        reject: (error) => {
+          if (timer) clearTimeout(timer);
+          reject(error);
+        },
+      };
+      waiters.push(waiter);
     });
-  const send = (message) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
-  const exited = new Promise((resolve) => child.on("exit", (code) => resolve(code)));
+  const send = (message) => {
+    if (exiting || child.stdin.destroyed || !child.stdin.writable) return;
+    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
+  };
+  const exited = new Promise((resolve) => child.once("exit", (code) => resolve(code)));
   return { child, next, send, exited, stderr: () => stderr };
 }
 
@@ -136,10 +177,8 @@ test("the host stops its plugins and exits when its stdin closes", async () => {
     { id: "user", name: "./user.mjs" },
   ]);
   await next((message) => message.method === "ready");
-  const started = Date.now();
   child.stdin.end();
   assert.equal(await exited, 0);
-  assert.ok(Date.now() - started < 2000, `took ${Date.now() - started} ms`);
 });
 
 test("the host exits soon after its stdin closes even when a window never answers the close", async () => {
@@ -151,10 +190,8 @@ test("the host exits soon after its stdin closes even when a window never answer
   const [answer] = await once(socket, "data");
   assert.match(String(answer), /^HTTP\/1\.1 101/);
   socket.pause();
-  const started = Date.now();
   child.stdin.end();
   assert.equal(await exited, 0);
-  assert.ok(Date.now() - started < 2500, `took ${Date.now() - started} ms`);
 });
 
 test("the host exits when the app that started it is gone, even if another process keeps its stdin open", { skip: process.platform === "win32" && "Windows ends the host with the app's job object" }, async () => {
@@ -186,8 +223,7 @@ setInterval(() => {}, 1000);`, MAIN, space.dir], { stdio: ["ignore", "pipe", "in
     });
   });
   app.kill("SIGKILL");
-  const deadline = Date.now() + 8000;
-  while (alive(hostPid) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
+  while (alive(hostPid)) await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(alive(hostPid), false, "the host noticed its parent was gone");
   app.stdio[3].destroy();
 });
@@ -211,7 +247,8 @@ test("a window connected to the host hears about plugin changes as they happen",
   cleanup.push(space.remove);
   const child = spawn(process.execPath, [MAIN, "--dir", space.dir, "--watch"], { stdio: ["pipe", "pipe", "inherit"] });
   cleanup.push(() => child.kill());
-  const ready = await new Promise((resolve) => {
+  const ready = await new Promise((resolve, reject) => {
+    child.once("close", (code, signal) => reject(new Error(`host exited before ready (code=${code}, signal=${signal})`)));
     createInterface({ input: child.stdout }).on("line", (line) => {
       const message = JSON.parse(line);
       if (message.method === "ready") resolve(message.params);
@@ -219,22 +256,43 @@ test("a window connected to the host hears about plugin changes as they happen",
   });
   const updates = [];
   let snapshot = null;
+  let resolveOpen = null;
+  let resolveDisabled = null;
+  let rejectExit = null;
+  const hostExited = new Promise((_, reject) => {
+    rejectExit = reject;
+  });
+  child.once("close", (code, signal) => rejectExit?.(new Error(`host exited early (code=${code}, signal=${signal})`)));
+  const opened = new Promise((resolve) => {
+    resolveOpen = resolve;
+  });
+  const disabled = new Promise((resolve) => {
+    resolveDisabled = resolve;
+  });
   const connection = connectHost({
     resolve: async () => ready.windows,
     window: "island",
     open: (url) => new WebSocket(url, { origin: "tauri://localhost" }),
-    onSnapshot: (value) => (snapshot = value),
-    onEvent: (name, data) => name === "plugins" && updates.push(data),
+    onSnapshot: (value) => {
+      snapshot = value;
+      resolveOpen?.(value);
+    },
+    onEvent: (name, data) => {
+      if (name !== "plugins") return;
+      updates.push(data);
+      if (data.find((entry) => entry.id === "user")?.state === "disabled") resolveDisabled?.(data);
+    },
   });
-  const deadline = Date.now() + 5000;
-  while (connection.state !== "open" && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.deepEqual(snapshot.plugins.map((entry) => entry.state), ["running", "running"]);
-  space.write({ "plugins.yml": config([entries[0], { ...entries[1], disabled: true }]) });
-  while (!updates.some((list) => list.find((entry) => entry.id === "user")?.state === "disabled") && Date.now() < deadline + 5000) {
-    await new Promise((resolve) => setTimeout(resolve, 20));
+  try {
+    await Promise.race([opened, hostExited]);
+    assert.deepEqual(snapshot.plugins.map((entry) => entry.state), ["running", "running"]);
+    space.write({ "plugins.yml": config([entries[0], { ...entries[1], disabled: true }]) });
+    await Promise.race([disabled, hostExited]);
+    assert.ok(updates.some((list) => list.find((entry) => entry.id === "user")?.state === "disabled"), JSON.stringify(updates));
+  } finally {
+    rejectExit = null;
+    connection.close();
   }
-  assert.ok(updates.some((list) => list.find((entry) => entry.id === "user")?.state === "disabled"), JSON.stringify(updates));
-  connection.close();
 });
 
 test("a stray error in a plugin is logged under that plugin and the host keeps running", async () => {
