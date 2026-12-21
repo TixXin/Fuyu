@@ -176,6 +176,7 @@ export function apply(ctx: Context) {
       schedule: (fn, ms) => ctx.setTimeout(fn, ms),
       saveDevices,
       askToPair: (request) => prompt.ask(request),
+      outdatedPairRequest: (request) => prompt.outdated(request),
       changed: publish,
       warn: (message) => console.warn(`[mobile-bridge] ${message}`),
     });

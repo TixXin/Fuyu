@@ -1,7 +1,9 @@
 use std::{
     fs,
+    io::ErrorKind,
     path::PathBuf,
     sync::atomic::{AtomicU64, Ordering},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use super::super::selection_grants::{
@@ -12,16 +14,40 @@ use super::{check_error, truncate, MAX_CHARS};
 
 static COUNTER: AtomicU64 = AtomicU64::new(1);
 
-fn temp_grants_path() -> PathBuf {
-    let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("fuyu-selection-grants-{}-{seq}", std::process::id()));
-    let _ = fs::create_dir_all(&dir);
-    dir.join("grants.json")
+struct TempGrantDir(PathBuf);
+
+impl TempGrantDir {
+    fn new() -> Self {
+        let base = std::env::temp_dir();
+        let _ = fs::create_dir_all(&base);
+        let pid = std::process::id();
+        loop {
+            let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+            let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
+            let dir = base.join(format!("fuyu-selection-grants-{pid}-{stamp}-{seq}"));
+            match fs::create_dir(&dir) {
+                Ok(()) => return Self(dir),
+                Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
+                Err(error) => panic!("failed to create temp grants dir {}: {error}", dir.display()),
+            }
+        }
+    }
+
+    fn grants_path(&self) -> PathBuf {
+        self.0.join("grants.json")
+    }
+}
+
+impl Drop for TempGrantDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
 }
 
 #[test]
 fn reading_is_refused_until_the_user_grants_it_and_the_refusal_is_recorded() {
-    let mut store = GrantStore::load(temp_grants_path());
+    let dir = TempGrantDir::new();
+    let mut store = GrantStore::load(dir.grants_path());
     assert!(!store.is_granted("@alice/ask"));
     assert_eq!(store.check_read("@alice/ask", 1_000), Err(ReadCheckError::PermissionDenied));
     let audit = store.audit();
@@ -33,7 +59,8 @@ fn reading_is_refused_until_the_user_grants_it_and_the_refusal_is_recorded() {
 
 #[test]
 fn grants_persist_and_revoking_refuses_again() {
-    let path = temp_grants_path();
+    let dir = TempGrantDir::new();
+    let path = dir.grants_path();
     let mut store = GrantStore::load(path.clone());
     let granted = store.set("@alice/ask", true, 2_000).expect("grant").expect("present");
     assert_eq!((granted.plugin_id.as_str(), granted.updated_at), ("@alice/ask", 2_000));
@@ -54,7 +81,8 @@ fn grants_persist_and_revoking_refuses_again() {
 
 #[test]
 fn reads_are_rate_limited_per_plugin_within_the_window() {
-    let mut store = GrantStore::load(temp_grants_path());
+    let dir = TempGrantDir::new();
+    let mut store = GrantStore::load(dir.grants_path());
     store.set("@alice/ask", true, 0).expect("grant alice");
     store.set("@bob/ask", true, 0).expect("grant bob");
     for index in 0..RATE_LIMIT_MAX {

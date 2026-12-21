@@ -83,6 +83,7 @@ export class DemoSession {
       deviceName: client.phoneName,
       linkSettings,
       checkCode: null,
+      codePending: false,
       computers: [computer],
       focusId: DEMO_DESKTOP_ID,
       pairing: false,

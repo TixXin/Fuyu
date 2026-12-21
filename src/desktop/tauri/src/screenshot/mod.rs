@@ -7,7 +7,6 @@ mod capture;
 mod clipboard;
 mod delay;
 mod deliver;
-#[cfg(target_os = "macos")]
 mod early_escape;
 mod errors;
 mod file_name;

@@ -57,6 +57,8 @@ export interface Copy {
   requestBody: (code: string) => string;
   requestAllow: string;
   requestDeny: string;
+  outdatedTitle: (name: string) => string;
+  outdatedBody: string;
   pushTitle: string;
   pushGateway: string;
   pushOff: string;
@@ -127,9 +129,11 @@ const ZH: Copy = {
   discoverableHint: "默认关，扫码或粘贴配对码不受影响。打开后手机打开浮屿就能看到这台电脑，点连接后这里会弹出确认。",
   discoverableRisk: "只在家里这类可信的网络里临时打开，配好就关；扫码配对更安全。",
   requestTitle: (name) => `「${name}」想连接这台电脑`,
-  requestBody: (code) => `核对码 ${code}，和手机上显示的一样再点允许。`,
-  requestAllow: "允许",
+  requestBody: (code) => `核对码 ${code}。手机上显示的码一样、手机上也点了「核对码一致」，再点「码一致，允许」。`,
+  requestAllow: "码一致，允许",
   requestDeny: "拒绝",
+  outdatedTitle: (name) => `「${name}」用旧版手机 App 请求配对，已拒绝`,
+  outdatedBody: "请先升级手机上的浮屿，或者改用扫码配对。",
   pushTitle: "锁屏提醒",
   pushGateway: "推送网关",
   pushOff: "没填推送网关，所以不发锁屏提醒：App 被系统关掉后，电脑上来了审批手机也不会响。填自托管中继的 https 地址（中继要打开推送），或选「官方托管」。",
@@ -200,9 +204,11 @@ const EN: Copy = {
   discoverableHint: "Off by default; scanning or pasting a pairing code still works. When on, phones running Fuyu see this computer and tapping Connect asks you here first.",
   discoverableRisk: "Turn it on only briefly on a network you trust, such as at home, and off again once paired; scanning the pairing code is safer.",
   requestTitle: (name) => `"${name}" wants to connect to this computer`,
-  requestBody: (code) => `Check code ${code}. Allow only if the phone shows the same code.`,
-  requestAllow: "Allow",
+  requestBody: (code) => `Check code ${code}. Allow only if the phone shows the same code and you tapped "Codes match" there too.`,
+  requestAllow: "Codes match, allow",
   requestDeny: "Deny",
+  outdatedTitle: (name) => `"${name}" asked to pair from an old phone app and was turned down`,
+  outdatedBody: "Update Fuyu on the phone first, or pair by scanning the code instead.",
   pushTitle: "Lock screen alerts",
   pushGateway: "Push gateway",
   pushOff: "No push gateway, so no lock screen alerts: once the system closes the app, the phone stays silent when an approval comes up. Enter your self-hosted relay's https address (with push turned on there), or choose Fuyu hosted.",

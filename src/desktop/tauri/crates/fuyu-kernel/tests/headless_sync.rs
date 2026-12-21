@@ -398,6 +398,23 @@ fn headless_encryption_lifecycle_via_command_table() {
 }
 
 #[test]
+fn a_missing_sync_folder_reports_a_coded_error_with_its_path() {
+    let root = temp_dir("folder-missing");
+    let folder = root.join("cloud");
+    fs::create_dir_all(&folder).expect("cloud dir");
+    let (table, svc, _, _) = setup_node(&root, "gone", "devgone", empty_todos());
+    let config = json!({ "folder": folder.to_string_lossy(), "categories": ["todos"], "optionalGroups": [] });
+    table.call("set_sync_config", config).expect("configure");
+    fs::remove_dir_all(&folder).expect("remove cloud dir");
+
+    svc.run_round_blocking().expect("round");
+    let status = table.call("get_sync_status", json!({})).expect("status");
+    assert_eq!(status["phase"], "folderMissing");
+    assert_eq!(status["error"]["code"], "sync.folderMissing");
+    assert_eq!(status["error"]["args"]["path"], folder.to_string_lossy().as_ref());
+}
+
+#[test]
 fn headless_sync_validation_and_unstarted_lan_errors() {
     let root = temp_dir("errors");
     let (table, _, _, _) = setup_node(&root, "err", "deverr", empty_todos());

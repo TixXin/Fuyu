@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { createIdentity, DesktopGateway, encodePairing, MobileClient } from "../../../packages/mobile-client/src/index.mjs";
 import { startDirectServer } from "../../../packages/mobile-client/src/node/index.mjs";
 import { unpairHandlers } from "../../../plugins/v3/official/mobile-bridge/src/unpairHandler.ts";
-import { loadPhone, phoneNetwork, secureStore } from "./phoneRuntime.mjs";
+import { confirmCodes, loadPhone, phoneNetwork, secureStore } from "./phoneRuntime.mjs";
 
 const { Connection, resumeLog } = await loadPhone();
 const {
@@ -77,6 +77,7 @@ async function freshPhone(t) {
   resumeLog.clear();
   phoneNetwork.set("WIFI");
   const phone = new Connection();
+  confirmCodes(phone);
   await phone.load();
   t.after(async () => {
     phone.setActive(false);

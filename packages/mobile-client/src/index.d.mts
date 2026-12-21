@@ -108,7 +108,13 @@ export declare function createIdentity(): Promise<Identity>;
 export declare function loadIdentity(stored: StoredIdentity): Promise<Identity>;
 export declare function exportPublicKey(key: CryptoKey): Promise<string>;
 export declare function fingerprint(publicKey: string): Promise<string>;
-export declare function pairCheckCode(desktopPublicKey: string, phonePublicKey: string): Promise<string>;
+export declare const PAIR_PROTOCOL: 2;
+export declare const PAIR_WINDOW_MS: number;
+export declare function createPairNonce(): string;
+export declare function pairCommit(role: "phone" | "desktop", publicKey: string, nonce: string): Promise<string>;
+export declare function checkPairCommit(role: "phone" | "desktop", publicKey: string, nonce: unknown, commit: unknown): Promise<boolean>;
+export declare function pairSasCode(options: { desktopPublicKey: string; phonePublicKey: string; phoneNonce: string; desktopNonce: string }): Promise<string>;
+export declare function runPhonePairing(client: MobileClient, options: { nonce: string; confirmCode(code: string): boolean | Promise<boolean>; timeoutMs?: number }): Promise<{ code: string; welcome: Record<string, unknown> }>;
 
 export declare const DISCOVERY_PROTOCOL: string;
 export declare const DISCOVERY_SERVICE: string;
@@ -132,7 +138,7 @@ export declare class HandshakeError extends Error {
 export declare const HELLO_ALG: string;
 export declare const MAX_CLOCK_SKEW_MS: number;
 export declare function handshakeKind(envelope: unknown): string | null;
-export declare function createHello(options: { identity: Identity; desktop: DesktopInfo; deviceId: string; deviceName?: string; pairingToken?: string; request?: boolean; now?: number }): Promise<{ envelope: CipherEnvelope; state: unknown }>;
+export declare function createHello(options: { identity: Identity; desktop: DesktopInfo; deviceId: string; deviceName?: string; pairingToken?: string; request?: boolean; pairCommit?: string; now?: number }): Promise<{ envelope: CipherEnvelope; state: unknown }>;
 export declare function finishHello(state: unknown, envelope: CipherEnvelope): Promise<{ channel: SecureChannel; welcome: Record<string, unknown> }>;
 export declare function acceptHello(options: {
   identity: Identity;
@@ -164,6 +170,7 @@ export declare function buildMagicPacket(mac: unknown): Uint8Array | null;
 export declare function planWakePackets(targets: unknown): { mac: string; broadcast: string; port: number }[];
 
 export declare function encodePairing(options: { desktop: DesktopInfo; endpoints: Partial<Endpoints>; token: string; expiresAt: number; wake?: import("./protocol.mjs").WakeTarget[] }): string;
+export declare function readEndpoints(body: { lan?: unknown; ts?: unknown; rl?: unknown }): Endpoints;
 export declare function decodePairing(text: string, now?: number): { desktop: Required<DesktopInfo>; endpoints: Endpoints; token: string; expiresAt: number; wake?: import("./protocol.mjs").WakeTarget[] };
 export declare function candidatesFor(endpoints: Partial<Endpoints>): Candidate[];
 export type NetworkType = "wifi" | "cellular" | "unknown";
@@ -252,9 +259,15 @@ export interface PairRequest {
   deviceId: string;
   name: string;
   publicKey: string;
+  fingerprint: string;
   code: string;
   link: LinkKind;
   signal: AbortSignal;
+}
+
+export interface OutdatedPairRequest {
+  name: string;
+  link: LinkKind;
 }
 
 export declare const MAX_SEEN_NONCES: number;
@@ -270,6 +283,8 @@ export declare class DesktopGateway {
     onDevicesChanged?: (devices: DeviceStatus[]) => void;
     onSessionsChanged?: (devices: DeviceStatus[]) => void;
     onPairRequest?: ((request: PairRequest) => boolean | Promise<boolean>) | null;
+    onOutdatedPairRequest?: ((request: OutdatedPairRequest) => void) | null;
+    pairWindowMs?: number;
     maxSeenNonces?: number;
     pairBackoffMs?: readonly number[];
   });
@@ -307,7 +322,7 @@ export declare class MobileClient {
   constructor(options: { identity: Identity; deviceId: string; deviceName?: string; desktop: DesktopInfo; WebSocketImpl?: unknown; handshakeTimeoutMs?: number });
   readonly deviceId: string;
   readonly connected: boolean;
-  connect(candidates: Candidate[], options?: { pairingToken?: string; pairRequest?: boolean; directTimeoutMs?: number; overallTimeoutMs?: number; dial?(candidate: Candidate, signal: AbortSignal): Promise<{ kind: LinkKind; url: string; ws: MobileSocket }> }): Promise<{ kind: LinkKind; url: string; welcome: Record<string, unknown> }>;
+  connect(candidates: Candidate[], options?: { pairingToken?: string; pairRequest?: boolean; confirmCode?(code: string): boolean | Promise<boolean>; directTimeoutMs?: number; overallTimeoutMs?: number; dial?(candidate: Candidate, signal: AbortSignal): Promise<{ kind: LinkKind; url: string; ws: MobileSocket }> }): Promise<{ kind: LinkKind; url: string; welcome: Record<string, unknown>; checkCode?: string }>;
   request<T = unknown>(method: string, params?: Record<string, unknown>, options?: { timeoutMs?: number }): Promise<T>;
   on(event: string, listener: (data: unknown) => void): () => void;
   onClose(listener: (error: Error) => void): () => void;

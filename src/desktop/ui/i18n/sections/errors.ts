@@ -375,6 +375,7 @@ export type ErrorCode =
   | "sync.cryptoNewerVersion"
   | "sync.cryptoRandom"
   | "sync.cryptoWrapFailed"
+  | "sync.folderMissing"
   | "sync.lanBadAddress"
   | "sync.lanCodeExpired"
   | "sync.lanListen"
@@ -876,6 +877,7 @@ export const zhCN: ErrorsText = {
     "sync.cryptoNewerVersion": "远端加密使用了更新的格式，请先更新浮屿。",
     "sync.cryptoRandom": "无法生成加密所需的随机密钥。",
     "sync.cryptoWrapFailed": "封装同步数据密钥失败。",
+    "sync.folderMissing": ({ path }) => `找不到同步文件夹 ${path}，请确认网盘已挂载或移动硬盘已连接。`,
     "sync.lanBadAddress": "请填写像 192.168.1.20 或 192.168.1.20:47321 这样的地址。",
     "sync.lanCodeExpired": "对方没有在显示配对码，或配对码已过期。请在那台设备上重新显示配对码再试。",
     "sync.lanListen": "没能打开局域网直连用的端口，请检查防火墙或安全软件后再试。",
@@ -1374,6 +1376,7 @@ export const en: ErrorsText = {
     "sync.cryptoNewerVersion": "Remote encryption uses a newer format; update Fuyu first.",
     "sync.cryptoRandom": "Could not generate a random encryption key.",
     "sync.cryptoWrapFailed": "Could not wrap the sync data key.",
+    "sync.folderMissing": ({ path }) => `The sync folder ${path} cannot be found. Check that the cloud drive is mounted or the external drive is connected.`,
     "sync.lanBadAddress": "Enter an address like 192.168.1.20 or 192.168.1.20:47321.",
     "sync.lanCodeExpired": "That device is not showing a pairing code, or the code has expired. Show a new code there and try again.",
     "sync.lanListen": "Could not open a port for the local network link; check the firewall or security software and try again.",

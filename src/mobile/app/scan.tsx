@@ -15,6 +15,7 @@ import { InputSheet } from "../src/ui/InputSheet.tsx";
 import { CONTENT_MAX_WIDTH } from "../src/ui/layout.ts";
 import { useFocusTarget } from "../src/ui/useModalFocus.ts";
 import { PasteCodeButton } from "../src/ui/PasteCodeButton.tsx";
+import { pairWithCode } from "../src/ui/pairWithCode.ts";
 
 const FRAME = 248;
 
@@ -63,7 +64,7 @@ export default function ScanScreen() {
     setPasteOpen(true);
   };
   const pairPasted = async (code: string) => {
-    if (await connection.pair(code)) router.back();
+    if (await pairWithCode(code, t)) router.back();
   };
   const openSettings = () => {
     void Linking.openSettings().catch(() => Alert.alert(t("settingsOpenFailed")));

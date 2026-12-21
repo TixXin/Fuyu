@@ -8,7 +8,7 @@ import { createInterface } from "node:readline";
 import { PassThrough } from "node:stream";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { createIdentity, decodePairing, HandshakeError, MobileClient, pairCheckCode } from "../../../packages/mobile-client/src/index.mjs";
+import { createIdentity, decodePairing, HandshakeError, MobileClient } from "../../../packages/mobile-client/src/index.mjs";
 import { createRelayServer } from "../../../packages/mobile-relay/src/relay.mjs";
 import { startHost } from "../../../packages/plugin-base/src/host/kernel.mjs";
 import { connect } from "../../../packages/plugin-base/src/host/rpc.mjs";
@@ -373,12 +373,12 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
     await assert.rejects(phone.connect([{ kind: "lan", url: `ws://127.0.0.1:${port}/ws` }]), (error) => error instanceof HandshakeError && error.code === "DENIED");
 
     const found = new MobileClient({ identity: await createIdentity(), deviceId: "phone-e113-found", deviceName: "Found phone", desktop: code.desktop });
-    const asking = found.connect([{ kind: "lan", url: `ws://127.0.0.1:${port}/ws` }], { pairRequest: true });
+    const asking = found.connect([{ kind: "lan", url: `ws://127.0.0.1:${port}/ws` }], { pairRequest: true, confirmCode: () => true });
     const waiting = await until(async () => (await call("state")).pairRequest);
     assert.equal(waiting.name, "Found phone");
-    assert.equal(waiting.code, await pairCheckCode(code.desktop.publicKey, found.identity.publicKey));
+    assert.match(waiting.code, /^\d{6}$/);
     await call("answerPairRequest", { allow: true });
-    assert.equal((await asking).kind, "lan");
+    assert.deepEqual(await asking.then(({ kind, checkCode }) => [kind, checkCode]), ["lan", waiting.code], "both sides showed the same check code");
     assert.equal((await call("state")).pairRequest, null);
     assert.ok(await until(async () => (await call("state")).devices.some((device) => device.id === "phone-e113-found")));
     found.close();

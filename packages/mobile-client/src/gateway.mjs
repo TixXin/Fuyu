@@ -11,7 +11,7 @@ const MAX_PENDING_TOKENS = 4;
 export const MAX_SEEN_NONCES = 4096;
 
 export class DesktopGateway {
-  constructor({ identity, desktop, devices = [], handlers = {}, welcome = () => ({}), now = () => Date.now(), onDevicesChanged = () => {}, onSessionsChanged = () => {}, onPairRequest = null, maxSeenNonces = MAX_SEEN_NONCES, pairBackoffMs }) {
+  constructor({ identity, desktop, devices = [], handlers = {}, welcome = () => ({}), now = () => Date.now(), onDevicesChanged = () => {}, onSessionsChanged = () => {}, onPairRequest = null, onOutdatedPairRequest = null, maxSeenNonces = MAX_SEEN_NONCES, pairBackoffMs, pairWindowMs }) {
     this.identity = identity;
     this.desktop = desktop;
     this.devices = new Map(devices.map((device) => [device.id, { ...device }]));
@@ -22,7 +22,7 @@ export class DesktopGateway {
     this.onSessionsChanged = onSessionsChanged;
     this.hellos = new Map();
     this.maxSeenNonces = Math.max(1, maxSeenNonces);
-    this.pairs = new PairRequests(this, { onPairRequest, pairBackoffMs });
+    this.pairs = new PairRequests(this, { onPairRequest, onOutdatedPairRequest, pairBackoffMs, pairWindowMs });
     this.tokens = new Map();
     this.seenNonces = new Map();
     this.sessions = new Map();
@@ -158,7 +158,17 @@ export class DesktopGateway {
     return device;
   }
 
+  dropPendingPairs(deviceId) {
+    for (const [key, session] of this.sessions) {
+      if (session.deviceId !== deviceId || !session.pairing) continue;
+      this.sessions.delete(key);
+      session.pairing.controller.abort();
+      if (!session.link.shared) session.link.close(4403, "replaced");
+    }
+  }
+
   addDevice(hello) {
+    this.dropPendingPairs(hello.deviceId);
     const name = hello.name || hello.deviceId.slice(0, 8);
     const prev = this.devices.get(hello.deviceId);
     const pairedName = prev?.pairedName ?? prev?.name;
@@ -191,7 +201,7 @@ export class DesktopGateway {
       this.pairs.clearDenial(hello, link);
       return { ok: true, device: this.addDevice(hello) };
     }
-    if (!known && hello.request) return this.pairs.ask(hello, link);
+    if (!known && hello.request) return this.pairs.begin(hello, link);
     if (!known || !timingSafeEqualText(known.publicKey, hello.publicKey)) return { ok: false, reason: "not-paired" };
     this.recordNonce(hello.nonce);
     if (hello.name && hello.name !== known.name) {
@@ -220,9 +230,14 @@ export class DesktopGateway {
       else this.stats.rejected++;
       return;
     }
+    if (session.pairing) {
+      if (isRequest(message)) await this.pairs.handle(session, message);
+      return;
+    }
     const device = this.devices.get(session.deviceId);
-    if (!device) {
+    if (!device || !timingSafeEqualText(device.publicKey, session.publicKey)) {
       this.sessions.delete(`${link.id}:${session.deviceId}`);
+      if (!link.shared) link.close(4403, "not-paired");
       return;
     }
     device.lastSeenAt = this.now();
@@ -256,16 +271,16 @@ export class DesktopGateway {
         envelope,
         now: this.now(),
         authorize: (hello) => this.authorize(hello, link),
-        welcome: { desktop: this.desktop, ...this.welcome() },
+        welcome: (decision) => ({ desktop: this.desktop, ...(decision.pending ? decision.welcome : this.welcome()) }),
       });
     } catch (error) {
       this.stats.rejected++;
       if (!link.shared && error instanceof HandshakeError) link.close(4401, error.code);
       return;
     }
-    const asked = result.ok && this.pairs.asked.delete(result.deviceId);
-    if (asked && !this.links.has(link.id)) {
-      this.revoke(result.deviceId);
+    const pairing = result.ok ? result.pending ?? null : null;
+    if (pairing && (!this.links.has(link.id) || pairing.controller.signal.aborted)) {
+      pairing.controller.abort();
       return;
     }
     link.send(result.reply);
@@ -273,8 +288,16 @@ export class DesktopGateway {
       if (!link.shared) link.close(4403, result.reason);
       return;
     }
-    if (!link.shared) for (const [key, session] of this.sessions) if (session.link.id === link.id) this.sessions.delete(key);
-    this.sessions.set(`${link.id}:${result.deviceId}`, { deviceId: result.deviceId, link, channel: result.channel, verified: false, seq: ++this.sessionSeq, data: new Map() });
+    if (!link.shared) {
+      for (const [key, session] of this.sessions) {
+        if (session.link.id !== link.id) continue;
+        this.sessions.delete(key);
+        session.pairing?.controller.abort();
+      }
+    }
+    const session = { deviceId: result.deviceId, publicKey: result.publicKey, link, channel: result.channel, verified: false, seq: ++this.sessionSeq, data: new Map(), pairing };
+    if (pairing) pairing.session = session;
+    this.sessions.set(`${link.id}:${result.deviceId}`, session);
   }
 
   async handleRequest(session, request) {
@@ -304,7 +327,8 @@ export class DesktopGateway {
   }
 
   async sendTo(session, message) {
-    if (!this.devices.has(session.deviceId)) return false;
+    const device = this.devices.get(session.deviceId);
+    if (session.pairing || !device || !timingSafeEqualText(device.publicKey, session.publicKey)) return false;
     const envelope = await session.channel.seal(message, session.link.shared ? { to: session.deviceId } : {});
     session.link.send(envelope);
     return true;

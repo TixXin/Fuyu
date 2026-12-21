@@ -1,4 +1,4 @@
-import { candidatesFor, mergeWakeTargets, MobileClient, orderCandidates, type Endpoints, type LastLink, type LinkKind, type NetworkType, type RelayEndpoint } from "./client.ts";
+import { candidatesFor, mergeWakeTargets, MobileClient, orderCandidates, readEndpoints, type Endpoints, type LastLink, type LinkKind, type NetworkType, type RelayEndpoint } from "./client.ts";
 import { diagnosticErrors } from "./diagnosticErrors.ts";
 import { ensureDevice, ensureIdentity } from "./identity.ts";
 import type { PairedDesktop } from "./pairStore.ts";
@@ -42,6 +42,10 @@ export function errorCode(error: unknown): string {
   if (/too-many-devices/.test(message)) return "TOO_MANY";
   if (/^rejected$/.test(message)) return "REJECTED";
   if (/^busy$/.test(message)) return "BUSY";
+  if (/^(pair-closed|upgrade-required)$/.test(message)) return "PAIR_SCAN";
+  if (/^rate-limited$/.test(message)) return "PAIR_LIMIT";
+  if (/^cancelled$/.test(message) || (error as { code?: unknown })?.code === "PAIR_COMMIT") return "PAIR_MISMATCH";
+  if (/^timeout$/.test(message)) return "TIMEOUT";
   const code = (error as { code?: unknown })?.code;
   if (typeof code === "string" && relayErrorKey(code)) return code;
   const relayFailure = relayFailureCode(error);
@@ -52,16 +56,28 @@ export function errorCode(error: unknown): string {
 
 export function mergeEndpoints(stored: Endpoints, welcome: unknown): Endpoints {
   const fresh = (welcome as { endpoints?: Partial<Endpoints> } | null)?.endpoints;
-  if (!fresh) return stored;
-  const pick = (list: unknown, fallback: string[]) => (Array.isArray(list) && list.every((item) => typeof item === "string") ? (list as string[]) : fallback);
-  return { lan: pick(fresh.lan, stored.lan), tailscale: pick(fresh.tailscale, stored.tailscale), relay: "relay" in fresh ? readRelay(fresh.relay, stored.relay) : stored.relay };
+  if (!fresh || typeof fresh !== "object") return stored;
+  return { lan: readList(fresh.lan, stored.lan), tailscale: readList(fresh.tailscale, stored.tailscale), relay: "relay" in fresh ? readRelay(fresh.relay, stored.relay) : stored.relay };
+}
+
+function readList(list: unknown, fallback: string[]): string[] {
+  if (!Array.isArray(list)) return fallback;
+  try {
+    return readEndpoints({ lan: list }).lan;
+  } catch {
+    return fallback;
+  }
 }
 
 function readRelay(value: unknown, fallback: RelayEndpoint | null): RelayEndpoint | null {
   if (value === null) return null;
   const relay = value as Partial<RelayEndpoint> | undefined;
-  if (typeof relay?.url !== "string" || !/^wss?:\/\//.test(relay.url) || typeof relay.room !== "string" || !relay.room) return fallback;
-  return { url: relay.url, room: relay.room, ...(typeof relay.accessCode === "string" && relay.accessCode ? { accessCode: relay.accessCode } : {}) };
+  if (!relay || typeof relay !== "object") return fallback;
+  try {
+    return readEndpoints({ rl: { u: relay.url, r: relay.room, a: relay.accessCode } }).relay ?? fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 export function candidatesOf(endpoints: Endpoints, settings: LinkSettings, network: NetworkType, last?: LastLink) {

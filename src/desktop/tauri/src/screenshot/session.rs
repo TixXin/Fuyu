@@ -133,15 +133,10 @@ fn replay_dropped(app: &AppHandle, within: Duration) {
     }
 }
 
-#[cfg(target_os = "macos")]
 fn watch_early_escape(app: &AppHandle, id: u64) {
     super::early_escape::watch(app, id);
 }
 
-#[cfg(not(target_os = "macos"))]
-fn watch_early_escape(_app: &AppHandle, _id: u64) {}
-
-#[cfg(target_os = "macos")]
 pub(super) fn cancel_early(app: &AppHandle, id: u64) {
     let open = {
         let guard = session();
@@ -153,7 +148,6 @@ pub(super) fn cancel_early(app: &AppHandle, id: u64) {
     }
 }
 
-#[cfg(target_os = "macos")]
 pub(super) fn is_over(id: u64) -> bool {
     match session().as_ref() {
         Some(session) => session.id != id,
@@ -550,7 +544,7 @@ pub(crate) fn overlay_ready(window: &WebviewWindow, id: u64) {
 }
 
 #[cfg(target_os = "macos")]
-fn focus_overlay(window: &WebviewWindow, id: u64) {
+fn focus_overlay(window: &WebviewWindow, _id: u64) {
     let (app, label) = (window.app_handle().clone(), window.label().to_string());
     let target = window.clone();
     let _ = window.run_on_main_thread(move || {
@@ -560,9 +554,6 @@ fn focus_overlay(window: &WebviewWindow, id: u64) {
         let webview: &tauri::Webview = target.as_ref();
         let _ = webview.set_focus();
         let key = crate::macos::island_panel::is_panel_key(&app, &label);
-        if key {
-            super::early_escape::keyed(id);
-        }
         super::timing::opened(&format!("focused {label} {}", if key { "key" } else { "not-key" }));
     });
 }

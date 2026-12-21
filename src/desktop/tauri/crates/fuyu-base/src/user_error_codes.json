@@ -392,6 +392,7 @@
   "sync.cryptoNewerVersion",
   "sync.cryptoRandom",
   "sync.cryptoWrapFailed",
+  "sync.folderMissing",
   "sync.lanBadAddress",
   "sync.lanCodeExpired",
   "sync.lanListen",

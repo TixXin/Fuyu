@@ -1,4 +1,4 @@
-import { decodePairing, mergeWakeTargets, MobileClient, pairCheckCode, type DesktopInfo, type Endpoints, type LinkKind, type NetworkType, type WakeTarget } from "./client.ts";
+import { decodePairing, mergeWakeTargets, MobileClient, type DesktopInfo, type Endpoints, type LinkKind, type NetworkType, type WakeTarget } from "./client.ts";
 import { ensureDevice, ensureIdentity } from "./identity.ts";
 import { candidatesOf, errorCode, mergeEndpoints } from "./link.ts";
 import type { PairedDesktop, PendingUnpairQueue } from "./pairStore.ts";
@@ -9,6 +9,8 @@ export type PairingHost = {
   settings: () => LinkSettings;
   network: () => NetworkType;
   isPaired: (id: string) => boolean;
+  pairedKey: (id: string) => string | null;
+  forget: (id: string) => Promise<unknown>;
   hasOnboarded: () => boolean;
   pendingUnpairs: PendingUnpairQueue;
   adoptPaired: (paired: PairedDesktop, client: MobileClient, kind: LinkKind) => void;
@@ -20,6 +22,8 @@ export class PairingController {
   targetId: string | null = null;
   error: string | null = null;
   checkCode: string | null = null;
+  codePending = false;
+  private codeAnswer: ((same: boolean) => void) | null = null;
   private client: MobileClient | null = null;
   private attempt = 0;
   private readonly host: PairingHost;
@@ -28,7 +32,17 @@ export class PairingController {
     this.host = host;
   }
 
-  async pair(code: string): Promise<boolean> {
+  replacementFor(code: string): { id: string; name: string } | null {
+    try {
+      const { desktop } = decodePairing(code.trim());
+      const known = this.host.pairedKey(desktop.id);
+      return known !== null && known !== desktop.publicKey ? { id: desktop.id, name: desktop.name } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async pair(code: string, options: { replace?: string } = {}): Promise<boolean> {
     if (this.host.demoActive()) return false;
     let parsed: ReturnType<typeof decodePairing>;
     try {
@@ -38,11 +52,28 @@ export class PairingController {
       this.host.publish();
       return false;
     }
-    return this.connectNew(parsed.desktop, parsed.endpoints, { pairingToken: parsed.token }, null, parsed.wake);
+    if (this.conflicts(parsed.desktop)) {
+      if (options.replace !== parsed.desktop.id || this.pairing) return this.fail("REPLACE_NEEDED");
+      await this.host.forget(parsed.desktop.id);
+      if (this.conflicts(parsed.desktop)) return this.fail("REPLACE_NEEDED");
+    }
+    return this.connectNew(parsed.desktop, parsed.endpoints, { pairingToken: parsed.token }, parsed.wake);
+  }
+
+  private conflicts(desktop: DesktopInfo): boolean {
+    const known = this.host.pairedKey(desktop.id);
+    return known !== null && known !== desktop.publicKey;
+  }
+
+  private fail(code: string): false {
+    this.error = code;
+    this.host.publish();
+    return false;
   }
 
   async pairFound(found: { desktop: DesktopInfo; endpoints: Endpoints }): Promise<boolean> {
     if (this.host.demoActive() || this.pairing) return false;
+    if (this.conflicts(found.desktop)) return this.fail("REPLACE_NEEDED");
     const pending = this.host.pendingUnpairs.get(found.desktop.id);
     if (pending) {
       const merged: Endpoints = {
@@ -52,9 +83,31 @@ export class PairingController {
       };
       await this.host.pendingUnpairs.tryEntry({ ...pending, endpoints: merged });
     }
-    const identity = await ensureIdentity();
-    const checkCode = await pairCheckCode(found.desktop.publicKey, identity.publicKey);
-    return this.connectNew(found.desktop, found.endpoints, { pairRequest: true }, checkCode);
+    return this.connectNew(found.desktop, found.endpoints, { pairRequest: true, confirmCode: (code) => this.askCode(code) });
+  }
+
+  answerCode(same: boolean): boolean {
+    const answer = this.codeAnswer;
+    if (!answer) return false;
+    answer(same);
+    return true;
+  }
+
+  private askCode(code: string): Promise<boolean> {
+    this.codeAnswer?.(false);
+    return new Promise<boolean>((resolve) => {
+      const answer = (same: boolean) => {
+        if (this.codeAnswer !== answer) return;
+        this.codeAnswer = null;
+        this.codePending = false;
+        this.host.publish();
+        resolve(same);
+      };
+      this.codeAnswer = answer;
+      this.checkCode = code;
+      this.codePending = true;
+      this.host.publish();
+    });
   }
 
   cancel() {
@@ -74,14 +127,14 @@ export class PairingController {
     return true;
   }
 
-  private async connectNew(target: DesktopInfo, endpoints: Endpoints, options: { pairingToken?: string; pairRequest?: boolean }, checkCode: string | null = null, initialWake?: WakeTarget[]): Promise<boolean> {
+  private async connectNew(target: DesktopInfo, endpoints: Endpoints, options: { pairingToken?: string; pairRequest?: boolean; confirmCode?: (code: string) => Promise<boolean> }, initialWake?: WakeTarget[]): Promise<boolean> {
     if (this.pairing) return false;
     const attempt = ++this.attempt;
     this.pairing = true;
     this.targetId = target.id;
     this.host.pendingUnpairs.cancelClient(target.id);
     this.error = null;
-    this.checkCode = checkCode;
+    this.checkCode = null;
     this.host.publish();
     let client: MobileClient | null = null;
     const stale = () => this.attempt !== attempt || !this.pairing;
@@ -111,7 +164,7 @@ export class PairingController {
       const cancelled = stale();
       if (!cancelled) {
         this.end();
-        this.error = errorCode(error);
+        this.error = pairErrorCode(error, Boolean(options.pairRequest));
         this.host.publish();
       } else if (client && !this.host.isPaired(target.id) && this.targetId !== target.id) {
         void this.host.pendingUnpairs.tryEntry({ desktop: target, endpoints, requestedAt: Date.now() }, true);
@@ -122,6 +175,7 @@ export class PairingController {
   }
 
   private end() {
+    this.codeAnswer?.(false);
     this.client = null;
     this.pairing = false;
     this.targetId = null;
@@ -138,6 +192,11 @@ export class PairingController {
     await this.host.pendingUnpairs.tryEntry(entry);
     this.host.pendingUnpairs.schedule(true);
   }
+}
+
+function pairErrorCode(error: unknown, requested: boolean): string {
+  const code = errorCode(error);
+  return requested && code === "NOT_PAIRED" ? "PAIR_SCAN" : code;
 }
 
 function desktopOf(target: DesktopInfo, welcome: Record<string, unknown> | null): DesktopInfo {

@@ -1,5 +1,5 @@
 import type { Context } from "@fuyu/plugin-base";
-import type { PairRequest } from "../../../../../packages/mobile-client/src/index.mjs";
+import type { OutdatedPairRequest, PairRequest } from "../../../../../packages/mobile-client/src/index.mjs";
 import { currentLocale } from "./locale.ts";
 import { TEXT } from "./text.ts";
 
@@ -18,6 +18,7 @@ export interface PairRequestView {
 
 export interface PairPrompt {
   ask(request: PairRequest): Promise<boolean>;
+  outdated(request: OutdatedPairRequest): void;
   answer(allow: boolean): boolean;
   view(): PairRequestView | null;
 }
@@ -114,6 +115,11 @@ export function createPairPrompt(ctx: Context, changed: () => void, notices: Pai
         void show(request);
         changed();
       });
+    },
+    outdated(request) {
+      if (!notices) return;
+      const copy = TEXT[currentLocale()];
+      quietly(() => notices.notify({ source: PAIR_NOTICE_SOURCE, pluginId: PLUGIN_ID, title: copy.outdatedTitle(request.name).slice(0, 120), body: copy.outdatedBody, durationMs: PAIR_REQUEST_WAIT_MS, actions: [] }));
     },
     answer,
     view: () => (pending ? { name: pending.name, code: pending.code, expiresAt: pending.expiresAt } : null),

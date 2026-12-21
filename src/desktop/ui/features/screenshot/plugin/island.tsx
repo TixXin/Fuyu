@@ -9,6 +9,7 @@ import { DelayNotice, DelayNoticeActions } from "../DelayNotice";
 import { RecordingNotice, RecordingNoticeActions } from "../RecordingNotice";
 import { RecordingPreviewCard } from "../RecordingPreviewCard";
 import { ScreenshotNotice, ScreenshotNoticeActions } from "../ScreenshotNotice";
+import { panelShownSince, pressedAsPanelOpened } from "../freshPanelClick";
 import { DELAY_SECONDS } from "../settings";
 import { islandPage } from "./page.ts";
 import { screenshotIsland } from "./islandState";
@@ -70,7 +71,13 @@ function ScreenshotButton() {
   const [place, setPlace] = useState<MenuPlace | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const shownAtRef = useRef<number | null>(null);
+  const pressedAtRef = useRef<number | null>(null);
   const open = place !== null && Boolean(startDelayed);
+
+  useEffect(() => panelShownSince(buttonRef.current?.closest(".island__expanded") ?? null, () => performance.now(), (at) => {
+    shownAtRef.current = at;
+  }), []);
 
   const hide = useCallback(() => setPlace(null), []);
   useIslandOverlayDismiss(open, hide);
@@ -151,10 +158,14 @@ function ScreenshotButton() {
         title={t.screenshot.delay.buttonHint}
         aria-haspopup="menu"
         aria-expanded={open}
-        onPointerDown={(event) => event.stopPropagation()}
+        onPointerDown={(event) => {
+          event.stopPropagation();
+          pressedAtRef.current = performance.now();
+        }}
         onClick={(event) => {
           event.stopPropagation();
           hide();
+          if (event.detail > 0 && pressedAsPanelOpened(shownAtRef.current, pressedAtRef.current)) return;
           runIslandAction("screenshot.start");
         }}
         onContextMenu={(event) => {

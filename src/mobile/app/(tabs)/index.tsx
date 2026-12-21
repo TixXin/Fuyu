@@ -7,10 +7,12 @@ import { errorKey, linkKey, useConnection } from "../../src/core/useConnection.t
 import { useLang, useText } from "../../src/i18n/useText.ts";
 import { useTheme } from "../../src/theme/useTheme.ts";
 import { EmptyHome, type FoundComputer } from "../../src/ui/home/EmptyHome.tsx";
+import type { FoundChoice } from "../../src/ui/home/FoundComputers.tsx";
 import { resolveSingleOfflineNotice } from "../../src/ui/home/homeState.ts";
 import { PairedHome } from "../../src/ui/home/PairedHome.tsx";
 import { InputSheet } from "../../src/ui/InputSheet.tsx";
 import { PasteCodeButton } from "../../src/ui/PasteCodeButton.tsx";
+import { pairWithCode } from "../../src/ui/pairWithCode.ts";
 
 function hostOf(url: string | undefined): string {
   return /^wss?:\/\/([^/:]+)/.exec(url ?? "")?.[1] ?? "";
@@ -26,7 +28,13 @@ export default function SessionsScreen() {
   const busy = snap.pairing && !snap.paired;
   const problem = errorKey(snap.error);
   const found = useFoundDesktops(snap.loaded && !snap.paired && !snap.demo);
-  const target = found[0];
+  const [pickedKey, setPickedKey] = useState<string | null>(null);
+  const [askedFound, setAskedFound] = useState(false);
+  const target = found.find((item) => item.key === pickedKey) ?? found[0];
+
+  useEffect(() => {
+    if (!busy) setAskedFound(false);
+  }, [busy]);
 
   useEffect(() => {
     if (pasteOpen && snap.paired) setPasteOpen(false);
@@ -69,8 +77,8 @@ export default function SessionsScreen() {
         confirm={t("pasteConnect")}
         busy={busy}
         error={pasteOpen && problem ? t(problem) : null}
-        extra={<PasteCodeButton palette={palette} onText={(code) => void connection.pair(code)} />}
-        onSubmit={(code) => void connection.pair(code)}
+        extra={<PasteCodeButton palette={palette} onText={(code) => void pairWithCode(code, t)} />}
+        onSubmit={(code) => void pairWithCode(code, t)}
         onClose={() => setPasteOpen(false)}
       />
       <InputSheet
@@ -97,7 +105,10 @@ export default function SessionsScreen() {
     );
   }
 
-  const showFound = !snap.paired && Boolean(target) && (!busy || Boolean(snap.checkCode));
+  const showFound = !snap.paired && Boolean(target) && (!busy || askedFound);
+  const choices: FoundChoice[] = showFound
+    ? (busy ? found.filter((item) => item === target) : found).map((item) => ({ key: item.key, name: item.desktop.name || t("settingsComputer"), detail: t("homeFoundMeta", { address: hostOf(item.endpoints.lan[0]) }), fingerprint: item.fingerprint }))
+    : [];
   const computer: FoundComputer | undefined = snap.paired
     ? { name: snap.paired.desktop.name || t("settingsComputer"), latencyMs: snap.latencyMs ?? undefined }
     : showFound && target
@@ -114,15 +125,21 @@ export default function SessionsScreen() {
         discovering={discoverySupported}
         busy={busy}
         checkCode={snap.checkCode}
+        codePending={snap.codePending}
+        choices={choices}
+        selectedKey={target?.key ?? null}
         notice={!pasteOpen && problem ? t(problem) : null}
         onScan={scan}
         onPaste={pasteFlow}
         onConnect={() => {
           if (!target) return;
           connection.clearError();
+          setAskedFound(true);
           void connection.pairFound(target);
         }}
         onCancel={() => connection.cancelPairing()}
+        onSelect={setPickedKey}
+        onCodeAnswer={(same) => connection.answerCheckCode(same)}
         onStart={() => void connection.finishOnboarding()}
         onNamePhone={() => setRenameOpen(true)}
         onSettings={settings}

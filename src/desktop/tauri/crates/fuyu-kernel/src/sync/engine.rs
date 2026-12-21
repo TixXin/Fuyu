@@ -119,6 +119,13 @@ pub fn resolve_webdav_password_for_saved(
     ))
 }
 
+fn folder_missing_error(result: &RoundResult, folder: &str) -> Option<UserError> {
+    let RoundResult::FolderMissing(message) = result else {
+        return None;
+    };
+    Some(UserError::new("sync.folderMissing", message.clone()).arg("path", folder.to_string()))
+}
+
 impl SyncService {
     pub fn new(
         service_config: SyncServiceConfig,
@@ -304,7 +311,8 @@ impl SyncService {
                 let backend = FolderBackend::new(PathBuf::from(folder));
                 let out =
                     self.run_with_backend(&config, &backend, &me, options, unlocked_key.as_ref());
-                (out, None)
+                let error = folder_missing_error(&out, folder);
+                (out, error)
             }
             SyncBackendKind::Webdav => {
                 let Some(webdav_cfg) = config.webdav.as_ref() else {

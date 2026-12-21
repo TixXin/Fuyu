@@ -1,4 +1,4 @@
-import { DesktopGateway, encodePairing, type DeviceStatus, type Identity, type PairedDevice, type PairRequest, type RelayStatus } from "../../../../../packages/mobile-client/src/index.mjs";
+import { DesktopGateway, encodePairing, type DeviceStatus, type Identity, type OutdatedPairRequest, type PairedDevice, type PairRequest, type RelayStatus } from "../../../../../packages/mobile-client/src/index.mjs";
 import { localEndpoints, startAnnouncer, startDirectServer, wakeTargets, type Announcer } from "../../../../../packages/mobile-client/src/node/index.mjs";
 import { createUsageMonitor, readUsageForPhone, type QuotaAlertEvent } from "./agentUsage.ts";
 import { createAttendance } from "./attendance.ts";
@@ -33,6 +33,7 @@ export interface RuntimeOptions {
   host?: string;
   saveDevices(devices: PairedDevice[]): void;
   askToPair(request: PairRequest): Promise<boolean>;
+  outdatedPairRequest?(request: OutdatedPairRequest): void;
   changed(): void;
   warn?(message: string): void;
 }
@@ -186,7 +187,8 @@ export async function startRuntime(options: RuntimeOptions): Promise<Runtime> {
       options.saveDevices(list);
       identityTracker.update(list);
     },
-    onPairRequest: (request) => (config().lan && config().discoverable ? options.askToPair(request) : false),
+    onPairRequest: start.lan && start.discoverable ? (request) => options.askToPair(request) : null,
+    onOutdatedPairRequest: start.lan && start.discoverable ? (request) => options.outdatedPairRequest?.(request) : null,
     onSessionsChanged: () => {
       if (stopped) return;
       const sessions = gateway.activeSessions();

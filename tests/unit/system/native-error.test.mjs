@@ -24,6 +24,12 @@ test("an unknown code falls back to its English message, and plain errors show a
   assert.equal(isNativeError({ code: 1, message: "x" }), false);
 });
 
+test("a missing sync folder is worded in the island's language with its path", () => {
+  const error = { code: "sync.folderMissing", args: { path: "/Volumes/NAS/fuyu" }, message: "The sync folder /Volumes/NAS/fuyu is not there: No such file or directory (os error 2)" };
+  assert.equal(errorText(error, zh), "找不到同步文件夹 /Volumes/NAS/fuyu，请确认网盘已挂载或移动硬盘已连接。");
+  assert.match(errorText(error, en), /^The sync folder \/Volumes\/NAS\/fuyu cannot be found\./);
+});
+
 test("English text for logs reads the native error too", () => {
   assert.equal(getErrorMessage({ code: "bark.status", detail: "busy", message: "Bark answered 500." }), "Bark answered 500: busy");
   assert.equal(getErrorMessage("plain"), "plain");

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createIdentity, DesktopGateway, encodePairing } from "../../../packages/mobile-client/src/index.mjs";
 import { startDirectServer } from "../../../packages/mobile-client/src/node/index.mjs";
-import { loadPhone, secureStore } from "./phoneRuntime.mjs";
+import { confirmCodes, loadPhone, secureStore } from "./phoneRuntime.mjs";
 
 const { Connection, resumeLog } = await loadPhone();
 
@@ -50,6 +50,7 @@ async function phoneWithFirst(t) {
   resumeLog.clear();
   const first = await desk(t, "desk-cancel-first", "First");
   const phone = new Connection();
+  confirmCodes(phone);
   await phone.load();
   t.after(() => phone.forget());
   assert.equal(await phone.pair(first.code()), true);
@@ -151,6 +152,7 @@ test("cancelling a stalled pairing ends pairing state immediately and allows pai
   secureStore.clear();
   resumeLog.clear();
   const phone = new Connection();
+  confirmCodes(phone);
   await phone.load();
   t.after(() => phone.forget());
   const stalled = await desk(t, "desk-stalled", "Stalled", () => new Promise(() => {}));
