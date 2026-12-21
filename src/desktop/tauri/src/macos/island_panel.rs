@@ -454,13 +454,13 @@ fn pin_to_top_space(window: &WebviewWindow) {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct MakeKeyHoverPlan {
     clear_before_make_key: bool,
-    restore_if_not_real_key: bool,
+    restore_after_make_key: bool,
 }
 
 fn plan_make_island_key(was_hovered: bool) -> MakeKeyHoverPlan {
     MakeKeyHoverPlan {
         clear_before_make_key: was_hovered,
-        restore_if_not_real_key: was_hovered,
+        restore_after_make_key: was_hovered,
     }
 }
 
@@ -485,7 +485,7 @@ pub(crate) fn make_island_key<R: tauri::Runtime>(app: &tauri::AppHandle<R>, labe
         swap_hover_key_look(key, false);
     }
     panel.make_key_window();
-    if plan.restore_if_not_real_key && !panel_has_real_key(panel.as_panel()) {
+    if plan.restore_after_make_key {
         swap_hover_key_look(key, true);
     }
     Ok(())
@@ -612,14 +612,14 @@ mod tests {
     }
 
     #[test]
-    fn make_island_key_clears_hover_look_first_and_restores_on_suppression() {
+    fn make_island_key_clears_hover_look_first_and_restores_it_after() {
         assert_eq!(
             plan_make_island_key(true),
-            MakeKeyHoverPlan { clear_before_make_key: true, restore_if_not_real_key: true }
+            MakeKeyHoverPlan { clear_before_make_key: true, restore_after_make_key: true }
         );
         assert_eq!(
             plan_make_island_key(false),
-            MakeKeyHoverPlan { clear_before_make_key: false, restore_if_not_real_key: false }
+            MakeKeyHoverPlan { clear_before_make_key: false, restore_after_make_key: false }
         );
     }
 
