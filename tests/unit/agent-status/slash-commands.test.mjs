@@ -20,7 +20,7 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 function makeControlCtx(options = {}) {
   const {
     probes = new Map(),
-    entries = [{ options: { id: "@fuyu/mobile-bridge", [SOURCE]: { source: "market" } } }],
+    entries = [{ options: { id: "@fuyu/mobile-bridge", [SOURCE]: { source: "market", official: true } } }],
     grantedPlugins = new Set(),
   } = options;
   let impl = null;

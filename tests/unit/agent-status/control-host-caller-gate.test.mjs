@@ -7,12 +7,12 @@ const TIER = Symbol.for("fuyu.plugin-tier");
 const BRIDGE = { plugin: "@fuyu/mobile-bridge" };
 const CONTROL_METHODS = new Set(["agents.control.sendL1", "agents.control.sendDesktop", "agents.control.interrupt"]);
 
-function plugin(id, source, { permissions = [], restricted = false } = {}) {
-  return { options: { id, [SOURCE]: { source, declared: { permissions } }, ...(restricted ? { [TIER]: "restricted" } : {}) } };
+function plugin(id, source, { permissions = [], restricted = false, official = false } = {}) {
+  return { options: { id, [SOURCE]: { source, official, declared: { permissions } }, ...(restricted ? { [TIER]: "restricted" } : {}) } };
 }
 
 const PLUGINS = [
-  plugin("@fuyu/mobile-bridge", "market"),
+  plugin("@fuyu/mobile-bridge", "market", { official: true }),
   plugin("granted-tool", "market", { permissions: ["computer:control"] }),
   plugin("ungranted-tool", "market", { permissions: ["computer:control"] }),
   plugin("undeclared-tool", "market"),
@@ -155,4 +155,29 @@ test("an adapter from a granted plugin is matched for the phone remote", async (
   const answer = await h.impl.sendPrompt({ provider: "antigravity", sessionId: "gui-1", text: "continue" }, BRIDGE);
   assert.deepEqual(answer, { accepted: true, tierUsed: "L2", mode: "granted-tool" });
   assert.deepEqual(h.delivered.map((item) => item.owner), ["granted-tool"]);
+});
+
+test("a same-named phone remote that is not the verified official package cannot prompt or start sessions", async () => {
+  const { desktopControlAllowed, mobileGatewayOnly } = await import("../../../src/desktop/ui/features/agent-status/host/desktopControlGate.mjs");
+  const { trustedGatewayEntry } = await import("../../../src/desktop/ui/features/plugin-kernel/host/callerLayer.mjs");
+  const lookalikes = [
+    plugin("@fuyu/mobile-bridge", "market"),
+    plugin("@fuyu/mobile-bridge", "dev"),
+    plugin("@fuyu/mobile-bridge", "dev", { official: true }),
+    { options: { ...plugin("@fuyu/mobile-bridge", "market", { official: true }).options, unreviewed: true } },
+  ];
+  for (const entry of lookalikes) {
+    const ctx = { loader: { entries: () => [entry] }, rust: { call: async () => ({ computer: true }) } };
+    const label = `${entry.options[SOURCE].source} official=${entry.options[SOURCE].official} unreviewed=${entry.options.unreviewed === true}`;
+    assert.equal(await desktopControlAllowed(ctx, BRIDGE), false, label);
+    assert.equal(mobileGatewayOnly(ctx, BRIDGE), false, label);
+  }
+  const official = plugin("@fuyu/mobile-bridge", "market", { official: true });
+  const ctx = { loader: { entries: () => [official] }, rust: { call: async () => null } };
+  assert.equal(await desktopControlAllowed(ctx, BRIDGE), true);
+  assert.equal(mobileGatewayOnly(ctx, BRIDGE), true);
+  assert.equal(trustedGatewayEntry(plugin("@fuyu/mobile-bridge", "dev"), true), true, "a development build may run the bridge from source");
+  assert.equal(trustedGatewayEntry(plugin("@fuyu/mobile-bridge", "dev"), false), false);
+  assert.equal(trustedGatewayEntry(plugin("@fuyu/mobile-bridge", "builtin"), false), true);
+  assert.equal(trustedGatewayEntry(plugin("@fuyu/mobile-bridge", "market", { official: true, restricted: true }), false), false);
 });

@@ -57,4 +57,5 @@ pub mod system_stats;
 pub mod terminal_tabs;
 pub mod top_space;
 pub mod tree_watch;
+pub mod volume;
 pub mod webview_crash;

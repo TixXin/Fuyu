@@ -680,13 +680,12 @@ pub fn start_session_in(
     now_ms: i64,
 ) -> StartSessionResult {
     let paired_book = read_paired_device_book(dirs.app).ok();
-    let running = interrupt::running_mobile_new_session_count();
     start_session_locked(
         store,
         dirs,
         paired_book.as_deref(),
         req,
-        running,
+        interrupt::running_mobile_new_session_count,
         now_ms,
         find_strict_cli_binary,
         |cli, cwd, args, provider, session_id, device_id, stdin_text| {
@@ -704,7 +703,7 @@ pub fn start_session_locked(
     dirs: ControlDirs<'_>,
     paired_book: Option<&[PairedDeviceRecord]>,
     req: StartSessionRequest,
-    running_count: usize,
+    running_count: impl FnOnce() -> usize,
     now_ms: i64,
     find_cli: impl Fn(&Path, &str) -> Option<PathBuf>,
     mut spawn_and_wait: impl FnMut(&Path, &Path, &[String], &str, &str, &str, String) -> Result<SpawnOutcome, String>,
@@ -712,7 +711,8 @@ pub fn start_session_locked(
 ) -> StartSessionResult {
     let prepared = {
         let mut guard = store.lock().unwrap_or_else(PoisonError::into_inner);
-        match prepare_start_session(&mut guard, dirs, paired_book, req, running_count, now_ms, find_cli) {
+        let running = running_count();
+        match prepare_start_session(&mut guard, dirs, paired_book, req, running, now_ms, find_cli) {
             PrepareStartOutcome::Immediate(result) => return result,
             PrepareStartOutcome::Ready(prepared) => prepared,
         }

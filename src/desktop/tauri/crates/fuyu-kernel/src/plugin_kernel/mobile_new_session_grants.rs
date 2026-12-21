@@ -16,8 +16,8 @@ pub use log::{
     clip_display_name, format_new_session_reminder_title, sanitize_reminder_label, text_sha256_prefix,
     IdempotencyRecord, NewSessionLogEntry, PhoneNewSessionLogEntry, RateLimitHit, BUSY_RETRY_AFTER_MS,
     DENIED_LOG_COOLDOWN_MS, DENIED_WINDOW_MS, IDEMPOTENCY_WINDOW_MS, LOG_FILE_NAME, MAX_DENIED_PER_MINUTE,
-    MAX_IDEMPOTENCY_ENTRIES, MAX_LOG_ENTRIES, MAX_REJECTED_LOG_ENTRIES, MAX_RUNNING, MIN_INTERVAL_MS,
-    ONE_DAY_MS, PER_DAY, PER_TEN_MINUTES, TEN_MINUTES_MS,
+    MAX_IDEMPOTENCY_ENTRIES, MAX_LOG_ENTRIES, MAX_PHONE_SESSIONS, MAX_REJECTED_LOG_ENTRIES, MAX_RUNNING,
+    MIN_INTERVAL_MS, ONE_DAY_MS, PER_DAY, PER_TEN_MINUTES, PhoneSessionRecord, TEN_MINUTES_MS,
 };
 pub use paths::{
     claude_dir_trusted, display_path_for_phone, is_other_user_home_key, validate_allowed_dir_path,
@@ -277,6 +277,14 @@ impl MobileNewSessionStore {
         })
     }
 
+    pub fn phone_session(&self, provider: &str, session_id: &str) -> Option<&PhoneSessionRecord> {
+        self.ledger.find_phone_session(provider, session_id)
+    }
+
+    fn binding_of(&self, device_id: &str) -> Option<(String, i64)> {
+        self.device_bindings.get(device_id).map(|item| (item.fingerprint.clone(), item.paired_at))
+    }
+
     pub fn find_dir(&self, dir_id: &str) -> Option<&AllowedNewSessionDir> {
         self.grant.dirs.iter().find(|dir| dir.id == dir_id)
     }
@@ -298,6 +306,9 @@ impl MobileNewSessionStore {
                 }
             }
             removed.push(id.clone());
+        }
+        for id in &removed {
+            self.ledger.forget_device(id);
         }
         let bindings_changed = next_bindings != self.device_bindings;
         if removed.is_empty() && !bindings_changed {
@@ -363,6 +374,7 @@ impl MobileNewSessionStore {
             };
             if let Some(existing) = self.device_bindings.get(&cleaned) {
                 if existing.fingerprint != paired.fingerprint || existing.paired_at != paired.paired_at {
+                    self.ledger.forget_device(&cleaned);
                     continue;
                 }
             }
@@ -447,6 +459,7 @@ impl MobileNewSessionStore {
 
     pub fn forget_device(&mut self, device_id: &str, now_ms: i64) -> Result<bool, String> {
         let trimmed = device_id.trim();
+        self.ledger.forget_device(trimmed);
         let before = self.grant.allowed_devices.len();
         self.grant.allowed_devices.retain(|item| item != trimmed);
         let removed_binding = self.device_bindings.remove(trimmed).is_some();
@@ -512,7 +525,8 @@ impl MobileNewSessionStore {
     }
 
     pub fn record_accepted(&mut self, entry: NewSessionLogEntry, already_reserved: bool) {
-        self.ledger.record_accepted(entry, already_reserved);
+        let binding = self.binding_of(&entry.device_id);
+        self.ledger.record_accepted(entry, already_reserved, binding);
     }
 
     pub fn record_denied(
@@ -522,8 +536,9 @@ impl MobileNewSessionStore {
         counts_as_launch: bool,
         already_reserved: bool,
     ) -> bool {
+        let binding = self.binding_of(&entry.device_id);
         self.ledger
-            .record_denied(entry, unauthorized, counts_as_launch, already_reserved)
+            .record_denied(entry, unauthorized, counts_as_launch, already_reserved, binding)
     }
 }
 

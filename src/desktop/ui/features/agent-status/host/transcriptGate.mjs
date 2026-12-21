@@ -1,5 +1,6 @@
 import { MOBILE_GATEWAY_PLUGIN } from "@fuyu/plugin-services";
-import { GATEWAY_SOURCES, declaredPermissions } from "./desktopControlGate.mjs";
+import { trustedGatewayEntry } from "../../plugin-kernel/host/callerLayer.mjs";
+import { declaredPermissions } from "./desktopControlGate.mjs";
 
 export const TRANSCRIPT_PERMISSION = "agents:transcript";
 
@@ -23,7 +24,7 @@ export async function transcriptAccess(ctx, caller) {
   if (!entry || entry.options?.[TIER] === "restricted") return "denied";
   const source = entry.options?.[SOURCE]?.source;
   if (source === "builtin") return "allowed";
-  if (pluginId === MOBILE_GATEWAY_PLUGIN && GATEWAY_SOURCES.has(source)) return "allowed";
+  if (pluginId === MOBILE_GATEWAY_PLUGIN && trustedGatewayEntry(entry)) return "allowed";
   if (!declaredPermissions(entry).includes(TRANSCRIPT_PERMISSION)) return "undeclared";
   const status = await ctx.rust.call("systemControl.grantStatus", { pluginId }).catch(() => null);
   return status?.transcript === true ? "allowed" : "denied";

@@ -1,18 +1,17 @@
 import { acceptHello, handshakeKind, HandshakeError, MAX_CLOCK_SKEW_MS } from "./handshake.mjs";
-import { pairCheckCode, randomBytes, timingSafeEqualText } from "./crypto.mjs";
+import { randomBytes, timingSafeEqualText } from "./crypto.mjs";
 import { toBase64Url } from "./encoding.mjs";
 import { PAIRING_TTL_MS } from "./pairing.mjs";
+import { MAX_DEVICES, PairRequests } from "./pairRequest.mjs";
 import { createRpcError, isRequest } from "./rpc.mjs";
 
-const MAX_DEVICES = 16;
+export { DEFAULT_PAIR_BACKOFF_MS } from "./pairRequest.mjs";
+
 const MAX_PENDING_TOKENS = 4;
 export const MAX_SEEN_NONCES = 4096;
-export const DEFAULT_PAIR_BACKOFF_MS = Object.freeze([15_000, 300_000, 900_000]);
-const MAX_PAIR_DENIALS = 256;
-const PAIR_DENIAL_RESET_MS = 30 * 60_000;
 
 export class DesktopGateway {
-  constructor({ identity, desktop, devices = [], handlers = {}, welcome = () => ({}), now = () => Date.now(), onDevicesChanged = () => {}, onSessionsChanged = () => {}, onPairRequest = null, maxSeenNonces = MAX_SEEN_NONCES, pairBackoffMs = DEFAULT_PAIR_BACKOFF_MS }) {
+  constructor({ identity, desktop, devices = [], handlers = {}, welcome = () => ({}), now = () => Date.now(), onDevicesChanged = () => {}, onSessionsChanged = () => {}, onPairRequest = null, maxSeenNonces = MAX_SEEN_NONCES, pairBackoffMs }) {
     this.identity = identity;
     this.desktop = desktop;
     this.devices = new Map(devices.map((device) => [device.id, { ...device }]));
@@ -22,12 +21,8 @@ export class DesktopGateway {
     this.onDevicesChanged = onDevicesChanged;
     this.onSessionsChanged = onSessionsChanged;
     this.hellos = new Map();
-    this.onPairRequest = onPairRequest;
     this.maxSeenNonces = Math.max(1, maxSeenNonces);
-    this.pairBackoffMs = Array.isArray(pairBackoffMs) && pairBackoffMs.length > 0 ? pairBackoffMs : DEFAULT_PAIR_BACKOFF_MS;
-    this.pairRequest = null;
-    this.pairDenials = new Map();
-    this.askedDevices = new Set();
+    this.pairs = new PairRequests(this, { onPairRequest, pairBackoffMs });
     this.tokens = new Map();
     this.seenNonces = new Map();
     this.sessions = new Map();
@@ -62,9 +57,11 @@ export class DesktopGateway {
     const now = this.now();
     for (const [token, expiresAt] of this.tokens) if (expiresAt <= now) this.tokens.delete(token);
     for (const [nonce, expiresAt] of this.seenNonces) if (expiresAt <= now) this.seenNonces.delete(nonce);
-    for (const [key, entry] of this.pairDenials) {
-      if (now - entry.lastAt >= PAIR_DENIAL_RESET_MS && entry.until <= now) this.pairDenials.delete(key);
-    }
+    this.pairs.prune(now);
+  }
+
+  get pairRequest() {
+    return this.pairs.current;
   }
 
   recordNonce(nonce) {
@@ -76,44 +73,6 @@ export class DesktopGateway {
     this.seenNonces.set(nonce, this.now() + 2 * MAX_CLOCK_SKEW_MS);
   }
 
-  pairSourceKeys(hello, link) {
-    const keys = [];
-    if (link?.source) keys.push(`ip:${link.source}`);
-    if (hello?.deviceId) keys.push(`dev:${hello.deviceId}`);
-    return keys;
-  }
-
-  isPairCoolingDown(hello, link) {
-    this.pruneTokens();
-    const now = this.now();
-    for (const key of this.pairSourceKeys(hello, link)) {
-      const entry = this.pairDenials.get(key);
-      if (entry && entry.until > now) return true;
-    }
-    return false;
-  }
-
-  recordPairDenial(hello, link) {
-    this.pruneTokens();
-    const now = this.now();
-    for (const key of this.pairSourceKeys(hello, link)) {
-      const prev = this.pairDenials.get(key);
-      const count = (prev?.count ?? 0) + 1;
-      const delay = this.pairBackoffMs[Math.min(count - 1, this.pairBackoffMs.length - 1)] ?? 0;
-      if (prev) this.pairDenials.delete(key);
-      while (this.pairDenials.size >= MAX_PAIR_DENIALS) {
-        this.pairDenials.delete(this.pairDenials.keys().next().value);
-      }
-      this.pairDenials.set(key, { count, until: now + delay, lastAt: now });
-    }
-  }
-
-  clearPairDenial(hello, link) {
-    for (const key of this.pairSourceKeys(hello, link)) {
-      this.pairDenials.delete(key);
-    }
-  }
-
   isLinkVerified(link) {
     if (!link) return false;
     for (const session of this.sessions.values()) {
@@ -123,7 +82,7 @@ export class DesktopGateway {
   }
 
   isAwaitingPair(link) {
-    return Boolean(link && this.pairRequest?.linkId === link.id);
+    return this.pairs.isAwaiting(link);
   }
 
   consumeToken(token) {
@@ -173,7 +132,7 @@ export class DesktopGateway {
 
   detach(link) {
     this.links.delete(link.id);
-    if (this.pairRequest?.linkId === link.id) this.pairRequest.controller.abort();
+    this.pairs.abortFor(link);
     let changed = false;
     for (const [key, session] of this.sessions) {
       if (session.link.id === link.id) {
@@ -186,42 +145,6 @@ export class DesktopGateway {
 
   dropPeer(link, deviceId) {
     if (this.sessions.delete(`${link.id}:${deviceId}`)) this.onSessionsChanged(this.listDevices());
-  }
-
-  async askToPair(hello, link) {
-    if (!this.onPairRequest || !link || link.shared) return { ok: false, reason: "not-paired" };
-    if (!this.links.has(link.id)) return { ok: false, reason: "rejected" };
-    if (this.isPairCoolingDown(hello, link)) return { ok: false, reason: "rejected" };
-    if (this.pairRequest) return { ok: false, reason: "busy" };
-    if (this.devices.size >= MAX_DEVICES) return { ok: false, reason: "too-many-devices" };
-    const controller = new AbortController();
-    this.pairRequest = { linkId: link.id, controller };
-    let approved = false;
-    const withdrawn = new Promise((resolve) => controller.signal.addEventListener("abort", () => resolve(false), { once: true }));
-    try {
-      const code = await pairCheckCode(this.identity.publicKey, hello.publicKey);
-      if (controller.signal.aborted) return { ok: false, reason: "rejected" };
-      const asked = Promise.resolve(this.onPairRequest({ deviceId: hello.deviceId, name: hello.name || hello.deviceId.slice(0, 8), publicKey: hello.publicKey, code, link: link.kind, signal: controller.signal }));
-      approved = (await Promise.race([asked, withdrawn])) === true;
-    } catch {
-      approved = false;
-    } finally {
-      if (this.pairRequest?.controller === controller) this.pairRequest = null;
-    }
-    if (controller.signal.aborted) return { ok: false, reason: "rejected" };
-    if (!approved) {
-      this.recordPairDenial(hello, link);
-      return { ok: false, reason: "rejected" };
-    }
-    if (this.seenNonces.has(hello.nonce)) {
-      this.stats.replayed++;
-      return { ok: false, reason: "replayed" };
-    }
-    if (this.devices.has(hello.deviceId) || this.devices.size >= MAX_DEVICES) return { ok: false, reason: "too-many-devices" };
-    this.recordNonce(hello.nonce);
-    this.clearPairDenial(hello, link);
-    this.askedDevices.add(hello.deviceId);
-    return { ok: true, device: this.addDevice(hello) };
   }
 
   patchDevice(deviceId, patch) {
@@ -265,10 +188,10 @@ export class DesktopGateway {
       if (!this.consumeToken(hello.token)) return { ok: false, reason: "pairing-expired" };
       if (!known && this.devices.size >= MAX_DEVICES) return { ok: false, reason: "too-many-devices" };
       this.recordNonce(hello.nonce);
-      this.clearPairDenial(hello, link);
+      this.pairs.clearDenial(hello, link);
       return { ok: true, device: this.addDevice(hello) };
     }
-    if (!known && hello.request) return this.askToPair(hello, link);
+    if (!known && hello.request) return this.pairs.ask(hello, link);
     if (!known || !timingSafeEqualText(known.publicKey, hello.publicKey)) return { ok: false, reason: "not-paired" };
     this.recordNonce(hello.nonce);
     if (hello.name && hello.name !== known.name) {
@@ -340,7 +263,7 @@ export class DesktopGateway {
       if (!link.shared && error instanceof HandshakeError) link.close(4401, error.code);
       return;
     }
-    const asked = result.ok && this.askedDevices.delete(result.deviceId);
+    const asked = result.ok && this.pairs.asked.delete(result.deviceId);
     if (asked && !this.links.has(link.id)) {
       this.revoke(result.deviceId);
       return;

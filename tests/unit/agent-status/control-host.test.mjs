@@ -19,7 +19,7 @@ function fakeCtx(probes = new Map(), sendHandler = null) {
   let providedImpl = null;
 
   const ctx = {
-    loader: { entries: () => [{ options: { id: "@fuyu/mobile-bridge", [SOURCE]: { source: "market" } } }] },
+    loader: { entries: () => [{ options: { id: "@fuyu/mobile-bridge", [SOURCE]: { source: "market", official: true } } }] },
     rust: {
       call: async (method, params) => {
         rustCalls.push({ method, params });

@@ -26,6 +26,7 @@ pub const BUSY_RETRY_AFTER_MS: i64 = 10_000;
 pub const DENIED_WINDOW_MS: i64 = 60_000;
 pub const MAX_DENIED_PER_MINUTE: usize = 10;
 pub const DENIED_LOG_COOLDOWN_MS: i64 = 60_000;
+pub const MAX_PHONE_SESSIONS: usize = 1024;
 
 const LOG_VERSION_V1: u32 = 1;
 const LOG_VERSION_V2: u32 = 2;
@@ -92,6 +93,19 @@ pub struct IdempotencyRecord {
     pub dir_label: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhoneSessionRecord {
+    pub provider: String,
+    pub session_id: String,
+    pub device_id: String,
+    #[serde(default)]
+    pub fingerprint: String,
+    #[serde(default)]
+    pub paired_at: i64,
+    pub at: i64,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RateLimitHit {
     pub code: &'static str,
@@ -112,6 +126,8 @@ struct StoredLogsFile {
     rate_limits: BTreeMap<String, Vec<i64>>,
     #[serde(default)]
     idempotency: Vec<IdempotencyRecord>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    phone_sessions: Vec<PhoneSessionRecord>,
 }
 
 pub(crate) struct MobileNewSessionLedger {
@@ -120,6 +136,7 @@ pub(crate) struct MobileNewSessionLedger {
     rejected: VecDeque<NewSessionLogEntry>,
     launch_times: BTreeMap<String, VecDeque<i64>>,
     idempotency: VecDeque<IdempotencyRecord>,
+    phone_sessions: VecDeque<PhoneSessionRecord>,
     denied_times: BTreeMap<String, VecDeque<i64>>,
     last_denied_log: BTreeMap<(String, String), i64>,
     startup_cooldown_until: Option<i64>,
@@ -133,6 +150,7 @@ impl MobileNewSessionLedger {
             rejected: VecDeque::new(),
             launch_times: BTreeMap::new(),
             idempotency: VecDeque::new(),
+            phone_sessions: VecDeque::new(),
             denied_times: BTreeMap::new(),
             last_denied_log: BTreeMap::new(),
             startup_cooldown_until: None,
@@ -155,12 +173,14 @@ impl MobileNewSessionLedger {
                 rejected,
                 launch_times,
                 idempotency,
+                phone_sessions,
             } => Self {
                 path: Some(path),
                 accepted,
                 rejected,
                 launch_times,
                 idempotency,
+                phone_sessions,
                 denied_times: BTreeMap::new(),
                 last_denied_log: BTreeMap::new(),
                 startup_cooldown_until: None,
@@ -231,13 +251,46 @@ impl MobileNewSessionLedger {
         self.accepted.clear();
         self.rejected.clear();
         self.last_denied_log.clear();
-        save_logs_file(
-            path,
-            &self.accepted,
-            &self.rejected,
-            &self.launch_times,
-            &self.idempotency,
-        )
+        save_logs_file(path, self)
+    }
+
+    pub fn find_phone_session(&self, provider: &str, session_id: &str) -> Option<&PhoneSessionRecord> {
+        self.phone_sessions
+            .iter()
+            .find(|item| item.provider == provider && item.session_id == session_id)
+    }
+
+    pub fn forget_device(&mut self, device_id: &str) {
+        let trimmed = device_id.trim();
+        if trimmed.is_empty() {
+            return;
+        }
+        self.accepted.retain(|entry| entry.device_id != trimmed);
+        self.rejected.retain(|entry| entry.device_id != trimmed);
+        self.idempotency.retain(|entry| entry.device_id != trimmed);
+        self.launch_times.remove(trimmed);
+        self.denied_times.remove(trimmed);
+        self.last_denied_log.retain(|(device, _), _| device != trimmed);
+        self.persist();
+    }
+
+    fn register_phone_session(&mut self, entry: &NewSessionLogEntry, binding: Option<(String, i64)>) {
+        let Some(session_id) = entry.session_id.as_deref() else {
+            return;
+        };
+        if self.find_phone_session(&entry.provider, session_id).is_some() {
+            return;
+        }
+        let (fingerprint, paired_at) = binding.unwrap_or_default();
+        self.phone_sessions.push_front(PhoneSessionRecord {
+            provider: entry.provider.clone(),
+            session_id: session_id.to_owned(),
+            device_id: entry.device_id.clone(),
+            fingerprint,
+            paired_at,
+            at: entry.at,
+        });
+        self.phone_sessions.truncate(MAX_PHONE_SESSIONS);
     }
 
     pub fn find_idempotent(&self, device_id: &str, client_id: &str, now_ms: i64) -> Option<&IdempotencyRecord> {
@@ -354,7 +407,8 @@ impl MobileNewSessionLedger {
             .push_back(now_ms);
     }
 
-    pub fn record_accepted(&mut self, entry: NewSessionLogEntry, already_reserved: bool) {
+    pub fn record_accepted(&mut self, entry: NewSessionLogEntry, already_reserved: bool, binding: Option<(String, i64)>) {
+        self.register_phone_session(&entry, binding);
         if !already_reserved {
             self.reserve_launch_time(&entry.device_id, entry.at);
         }
@@ -389,7 +443,9 @@ impl MobileNewSessionLedger {
         unauthorized: bool,
         counts_as_launch: bool,
         already_reserved: bool,
+        binding: Option<(String, i64)>,
     ) -> bool {
+        self.register_phone_session(&entry, binding);
         let cutoff = entry.at.saturating_sub(DENIED_WINDOW_MS);
         let times = self.denied_times.entry(entry.device_id.clone()).or_default();
         while times.front().is_some_and(|at| *at < cutoff) {
@@ -431,13 +487,7 @@ impl MobileNewSessionLedger {
 
     fn persist(&self) {
         if let Some(path) = self.path.as_deref() {
-            let _ = save_logs_file(
-                path,
-                &self.accepted,
-                &self.rejected,
-                &self.launch_times,
-                &self.idempotency,
-            );
+            let _ = save_logs_file(path, self);
         }
     }
 }
@@ -450,7 +500,39 @@ enum LoadedLogs {
         rejected: VecDeque<NewSessionLogEntry>,
         launch_times: BTreeMap<String, VecDeque<i64>>,
         idempotency: VecDeque<IdempotencyRecord>,
+        phone_sessions: VecDeque<PhoneSessionRecord>,
     },
+}
+
+fn known_phone_sessions(
+    stored: Vec<PhoneSessionRecord>,
+    accepted: &VecDeque<NewSessionLogEntry>,
+    idempotency: &VecDeque<IdempotencyRecord>,
+) -> VecDeque<PhoneSessionRecord> {
+    let mut out: VecDeque<PhoneSessionRecord> = stored.into_iter().take(MAX_PHONE_SESSIONS).collect();
+    let from_log = accepted
+        .iter()
+        .filter_map(|entry| Some((entry.provider.as_str(), entry.session_id.as_deref()?, entry.device_id.as_str(), entry.at)));
+    let from_keys = idempotency
+        .iter()
+        .map(|item| (item.provider.as_str(), item.session_id.as_str(), item.device_id.as_str(), item.at));
+    for (provider, session_id, device_id, at) in from_log.chain(from_keys) {
+        if out.len() >= MAX_PHONE_SESSIONS {
+            break;
+        }
+        if out.iter().any(|item| item.provider == provider && item.session_id == session_id) {
+            continue;
+        }
+        out.push_back(PhoneSessionRecord {
+            provider: provider.to_owned(),
+            session_id: session_id.to_owned(),
+            device_id: device_id.to_owned(),
+            fingerprint: String::new(),
+            paired_at: 0,
+            at,
+        });
+    }
+    out
 }
 
 fn read_logs_file(path: &Path) -> LoadedLogs {
@@ -495,15 +577,17 @@ fn read_logs_file(path: &Path) -> LoadedLogs {
                     rejected.push_back(entry);
                 }
             }
+            let phone_sessions = known_phone_sessions(Vec::new(), &accepted, &idempotency);
             LoadedLogs::Valid {
                 accepted,
                 rejected,
                 launch_times,
                 idempotency,
+                phone_sessions,
             }
         }
         LOG_VERSION_V2 => {
-            let accepted = parsed.accepted_entries.into_iter().take(MAX_LOG_ENTRIES).collect();
+            let accepted: VecDeque<NewSessionLogEntry> = parsed.accepted_entries.into_iter().take(MAX_LOG_ENTRIES).collect();
             let rejected = parsed.rejected_entries.into_iter().take(MAX_REJECTED_LOG_ENTRIES).collect();
             let launch_times = parsed
                 .rate_limits
@@ -513,29 +597,26 @@ fn read_logs_file(path: &Path) -> LoadedLogs {
                     (device_id, times.into_iter().collect())
                 })
                 .collect();
-            let idempotency = parsed.idempotency.into_iter().take(MAX_IDEMPOTENCY_ENTRIES).collect();
+            let idempotency: VecDeque<IdempotencyRecord> = parsed.idempotency.into_iter().take(MAX_IDEMPOTENCY_ENTRIES).collect();
+            let phone_sessions = known_phone_sessions(parsed.phone_sessions, &accepted, &idempotency);
             LoadedLogs::Valid {
                 accepted,
                 rejected,
                 launch_times,
                 idempotency,
+                phone_sessions,
             }
         }
         _ => LoadedLogs::Corrupt,
     }
 }
 
-fn save_logs_file(
-    path: &Path,
-    accepted: &VecDeque<NewSessionLogEntry>,
-    rejected: &VecDeque<NewSessionLogEntry>,
-    launch_times: &BTreeMap<String, VecDeque<i64>>,
-    idempotency: &VecDeque<IdempotencyRecord>,
-) -> Result<(), String> {
+fn save_logs_file(path: &Path, ledger: &MobileNewSessionLedger) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| format!("Could not create logs directory: {error}"))?;
     }
-    let rate_limits: BTreeMap<String, Vec<i64>> = launch_times
+    let rate_limits: BTreeMap<String, Vec<i64>> = ledger
+        .launch_times
         .iter()
         .filter(|(_, times)| !times.is_empty())
         .map(|(device_id, times)| (device_id.clone(), times.iter().copied().collect()))
@@ -543,10 +624,11 @@ fn save_logs_file(
     let stored = StoredLogsFile {
         version: LOG_VERSION_V2,
         entries: Vec::new(),
-        accepted_entries: accepted.iter().cloned().collect(),
-        rejected_entries: rejected.iter().cloned().collect(),
+        accepted_entries: ledger.accepted.iter().cloned().collect(),
+        rejected_entries: ledger.rejected.iter().cloned().collect(),
         rate_limits,
-        idempotency: idempotency.iter().cloned().collect(),
+        idempotency: ledger.idempotency.iter().cloned().collect(),
+        phone_sessions: ledger.phone_sessions.iter().cloned().collect(),
     };
     let body = serde_json::to_vec_pretty(&stored)
         .map_err(|error| format!("Could not encode mobile new-session log: {error}"))?;
