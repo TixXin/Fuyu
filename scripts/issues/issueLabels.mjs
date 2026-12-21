@@ -1,4 +1,4 @@
-import { EXTERNAL_LABELS, MODE, MODE_PREFIX, PROGRESS, PROGRESS_PREFIX, TRIGGERS, platformOf } from "./labelCatalog.mjs";
+import { EXTERNAL_LABELS, MODE, MODE_PREFIX, PROGRESS, PROGRESS_PREFIX, TRIGGERS, UNTRACKED_LABELS, platformOf } from "./labelCatalog.mjs";
 
 const RANK = [PROGRESS.stuck, PROGRESS.doing, PROGRESS.you, PROGRESS.todo, PROGRESS.review, PROGRESS.merged];
 const OVERRIDABLE = new Set([null, PROGRESS.todo]);
@@ -69,6 +69,7 @@ export function labelNames(issue) {
 export function desiredLabels(issue, { tasks = [], children = new Map(), landed = () => false } = {}) {
   const names = labelNames(issue);
   if (String(issue.state ?? "OPEN").toUpperCase() !== "OPEN") return { progress: null, modes: [], warnings: [] };
+  if ([...names].some((name) => UNTRACKED_LABELS.has(name))) return { progress: null, modes: [], warnings: [] };
   const base = tasks.length ? fromTasks(tasks, children, landed) : { progress: null, modes: new Set(), warnings: [] };
   let { progress } = base;
   const modes = base.modes;
