@@ -9,6 +9,8 @@ export type PairingHost = {
   settings: () => LinkSettings;
   network: () => NetworkType;
   isPaired: (id: string) => boolean;
+  pairedKey: (id: string) => string | null;
+  forget: (id: string) => Promise<unknown>;
   hasOnboarded: () => boolean;
   pendingUnpairs: PendingUnpairQueue;
   adoptPaired: (paired: PairedDesktop, client: MobileClient, kind: LinkKind) => void;
@@ -30,7 +32,17 @@ export class PairingController {
     this.host = host;
   }
 
-  async pair(code: string): Promise<boolean> {
+  replacementFor(code: string): { id: string; name: string } | null {
+    try {
+      const { desktop } = decodePairing(code.trim());
+      const known = this.host.pairedKey(desktop.id);
+      return known !== null && known !== desktop.publicKey ? { id: desktop.id, name: desktop.name } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async pair(code: string, options: { replace?: string } = {}): Promise<boolean> {
     if (this.host.demoActive()) return false;
     let parsed: ReturnType<typeof decodePairing>;
     try {
@@ -40,11 +52,28 @@ export class PairingController {
       this.host.publish();
       return false;
     }
+    if (this.conflicts(parsed.desktop)) {
+      if (options.replace !== parsed.desktop.id || this.pairing) return this.fail("REPLACE_NEEDED");
+      await this.host.forget(parsed.desktop.id);
+      if (this.conflicts(parsed.desktop)) return this.fail("REPLACE_NEEDED");
+    }
     return this.connectNew(parsed.desktop, parsed.endpoints, { pairingToken: parsed.token }, parsed.wake);
+  }
+
+  private conflicts(desktop: DesktopInfo): boolean {
+    const known = this.host.pairedKey(desktop.id);
+    return known !== null && known !== desktop.publicKey;
+  }
+
+  private fail(code: string): false {
+    this.error = code;
+    this.host.publish();
+    return false;
   }
 
   async pairFound(found: { desktop: DesktopInfo; endpoints: Endpoints }): Promise<boolean> {
     if (this.host.demoActive() || this.pairing) return false;
+    if (this.conflicts(found.desktop)) return this.fail("REPLACE_NEEDED");
     const pending = this.host.pendingUnpairs.get(found.desktop.id);
     if (pending) {
       const merged: Endpoints = {

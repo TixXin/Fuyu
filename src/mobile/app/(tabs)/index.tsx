@@ -12,6 +12,7 @@ import { resolveSingleOfflineNotice } from "../../src/ui/home/homeState.ts";
 import { PairedHome } from "../../src/ui/home/PairedHome.tsx";
 import { InputSheet } from "../../src/ui/InputSheet.tsx";
 import { PasteCodeButton } from "../../src/ui/PasteCodeButton.tsx";
+import { pairWithCode } from "../../src/ui/pairWithCode.ts";
 
 function hostOf(url: string | undefined): string {
   return /^wss?:\/\/([^/:]+)/.exec(url ?? "")?.[1] ?? "";
@@ -76,8 +77,8 @@ export default function SessionsScreen() {
         confirm={t("pasteConnect")}
         busy={busy}
         error={pasteOpen && problem ? t(problem) : null}
-        extra={<PasteCodeButton palette={palette} onText={(code) => void connection.pair(code)} />}
-        onSubmit={(code) => void connection.pair(code)}
+        extra={<PasteCodeButton palette={palette} onText={(code) => void pairWithCode(code, t)} />}
+        onSubmit={(code) => void pairWithCode(code, t)}
         onClose={() => setPasteOpen(false)}
       />
       <InputSheet

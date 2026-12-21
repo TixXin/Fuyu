@@ -77,6 +77,8 @@ export class Connection {
       settings: () => this.linkSettings,
       network: () => this.network,
       isPaired: (id) => this.links.has(id),
+      pairedKey: (id) => this.links.get(id)?.paired.desktop.publicKey ?? null,
+      forget: (id) => this.forget(id),
       hasOnboarded: () => [...this.links.values()].some((link) => link.paired.onboarded),
       pendingUnpairs: this.pendingUnpairs,
       adoptPaired: (paired, client, kind) => {
@@ -195,8 +197,12 @@ export class Connection {
     this.saving = this.saving.then(() => writeFocusId(id)).catch(() => undefined);
   }
 
-  pair(code: string): Promise<boolean> {
-    return this.pairingFlow.pair(code);
+  pair(code: string, options?: { replace?: string }): Promise<boolean> {
+    return this.pairingFlow.pair(code, options);
+  }
+
+  replacementFor(code: string): { id: string; name: string } | null {
+    return this.demo.active ? null : this.pairingFlow.replacementFor(code);
   }
 
   pairFound(found: { desktop: DesktopInfo; endpoints: Endpoints }): Promise<boolean> {
