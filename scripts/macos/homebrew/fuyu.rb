@@ -1,6 +1,6 @@
 cask "fuyu" do
-  version "0.3.18"
-  sha256 "529c899949260f159c9dfe8671df4eb8404bbb456d1c56bf9c9cfa179eab90a1"
+  version "0.3.19"
+  sha256 "9cd1d06bdf1305cbc383d7b7f0dc750b3865873bbd02e8b0a9a22d35e362e256"
 
   url "https://github.com/TixXin/fuyu/releases/download/v#{version}/Fuyu_#{version}_aarch64.dmg",
       verified: "github.com/TixXin/fuyu/"
