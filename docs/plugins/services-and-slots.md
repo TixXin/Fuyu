@@ -997,7 +997,7 @@ export function apply(ctx) {
 
 ## 十七、动态界面插槽（`fuyu.slotPoints`、`ctx.slots.define`）
 
-从 0.3.19-beta.4 起，基座插件与第三方宿主插件可以自行开放界面插槽，接收并隔离渲染其他插件贡献的 React 组件或声明式视图，要求 `engines.fuyu` 下限不低于 `>=0.3.19-beta.4`：
+从 0.3.19-beta.7 起，基座插件与第三方宿主插件可以自行开放界面插槽，接收并隔离渲染其他插件贡献的 React 组件或声明式视图，要求 `engines.fuyu` 下限不低于 `>=0.3.19-beta.7`：
 
 1. **在 `package.json` 声明 `fuyu.slotPoints`**（每插件最多 16 个）：
    ```json
