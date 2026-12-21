@@ -389,15 +389,17 @@ pub fn consume_verified_deep_link(
     if !req_file.is_file() {
         return None;
     }
-    let raw = fs::read_to_string(&req_file).ok();
-    let _ = fs::remove_file(&req_file);
-    let req: WidgetClickRequestFile = serde_json::from_str(raw.as_deref()?).ok()?;
+    let raw = fs::read_to_string(&req_file).ok()?;
+    let req: WidgetClickRequestFile = serde_json::from_str(&raw).ok()?;
     if req.id != link.request_id
         || req.card_key != link.card_key
         || req.action_id != link.action_id
         || req.toggle_value != link.toggle_value
-        || !is_fresh_request(req.created_at_ms, now_ms)
     {
+        return None;
+    }
+    let _ = fs::remove_file(&req_file);
+    if !is_fresh_request(req.created_at_ms, now_ms) {
         return None;
     }
     if !dedup.accept(&req.id) {

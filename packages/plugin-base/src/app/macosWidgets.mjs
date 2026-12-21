@@ -105,6 +105,7 @@ export class PluginMacosWidgets {
     this.rpc = null;
     this.handle = null;
     this.lastSent = new Map();
+    this.bridgeUnsupported = false;
     this.lastInstalledKey = null;
     this.reconcileQueued = false;
   }
@@ -190,7 +191,7 @@ export class PluginMacosWidgets {
 
   async setView(params, caller) {
     const info = this.requireAuthorizedPlugin(caller);
-    if (this.platform !== "darwin") {
+    if (this.platform !== "darwin" || this.bridgeUnsupported) {
       return { accepted: false, supported: false };
     }
     if (!isObject(params) || !isObject(params.view)) {
@@ -257,6 +258,10 @@ export class PluginMacosWidgets {
       locale: info.locale,
       variants,
     });
+    if (isObject(reply) && reply.supported === false) {
+      this.bridgeUnsupported = true;
+      return { accepted: false, supported: false };
+    }
     this.rememberSent(dedupKey, info.pluginId, serialized);
     return { accepted: true, ...(isObject(reply) ? reply : {}) };
   }

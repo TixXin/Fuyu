@@ -60,6 +60,7 @@ function createFakeRpc() {
   return {
     calls,
     handlers,
+    setViewReply: null,
     handle(method, fn) {
       handlers.set(method, fn);
     },
@@ -67,6 +68,7 @@ function createFakeRpc() {
     async call(method, params) {
       calls.push([method, params]);
       if (method === "pluginKernel.macosWidgetSetView") {
+        if (this.setViewReply) return this.setViewReply;
         return { accepted: true, cardKey: `ann__${params.cardId}`, reloaded: true };
       }
       if (method === "pluginKernel.macosWidgetRemoveView") {
@@ -339,6 +341,16 @@ test("macos-widgets/v1 enforces surface declaration, command ownership and adapt
       () => host.serviceHub.windowCall("service.call", { service: macosWidgetsV1.name, method: "setView", params: {} }, "island"),
       (err) => err?.code === "forbidden",
     );
+
+    rpc.setViewReply = { supported: false, accepted: false };
+    const disabled = await host.ctx.clients.call("@ann/weather-card", "pushValid");
+    assert.deepEqual(disabled, { accepted: false, supported: false });
+    const setCallsAfterDisabled = rpc.calls.filter(([method]) => method === "pluginKernel.macosWidgetSetView").length;
+    assert.equal(setCallsAfterDisabled, 1);
+    await host.ctx.clients.call("@ann/weather-card", "pushValid");
+    assert.equal(rpc.calls.filter(([method]) => method === "pluginKernel.macosWidgetSetView").length, 1);
+    rpc.setViewReply = null;
+    host.pluginMacosWidgets.bridgeUnsupported = false;
 
     const pushed = await host.ctx.clients.call("@ann/weather-card", "pushValid");
     assert.equal(pushed.accepted, true);

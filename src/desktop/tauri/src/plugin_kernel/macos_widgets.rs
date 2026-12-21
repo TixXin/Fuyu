@@ -14,9 +14,9 @@ use serde_json::{json, Value};
 use fuyu_kernel::plugin_kernel::macos_widgets::{
     consume_verified_deep_link, drain_pending_requests, ensure_widget_secret, filter_confirmed_commands,
     find_in_args, load_bindings_file, prepare_card_variants, reconcile_installed_plugins, remove_card_snapshot,
-    save_bindings_file, split_opened_urls, write_prepared_card_snapshot, ActionBindingsTable, MacosWidgetVariants,
+    save_bindings_file, split_opened_urls, widget_bridge_enabled, write_prepared_card_snapshot, ActionBindingsTable, MacosWidgetVariants,
     PreparedCardSnapshotInput, ReloadCoalescer, ReloadDecision, ReloadReason, RequestDeduplicator,
-    ResolvedWidgetCommand, WidgetDeepLink, WIDGET_KIND,
+    ResolvedWidgetCommand, WidgetDeepLink, WIDGET_BRIDGE_ENV, WIDGET_KIND,
 };
 #[cfg(target_os = "macos")]
 use tauri::{AppHandle, Manager};
@@ -69,7 +69,23 @@ fn now_millis() -> u64 {
 }
 
 #[cfg(target_os = "macos")]
+static BRIDGE_ENABLED: OnceLock<bool> = OnceLock::new();
+
+#[cfg(target_os = "macos")]
+fn bridge_enabled() -> bool {
+    *BRIDGE_ENABLED.get_or_init(|| {
+        let flag = std::env::var(WIDGET_BRIDGE_ENV).ok();
+        std::env::current_exe()
+            .map(|exe| widget_bridge_enabled(&exe, flag.as_deref()))
+            .unwrap_or(false)
+    })
+}
+
+#[cfg(target_os = "macos")]
 fn state() -> Option<&'static Mutex<RuntimeState>> {
+    if !bridge_enabled() {
+        return None;
+    }
     if let Some(existing) = STATE.get() {
         return Some(existing);
     }
@@ -213,7 +229,7 @@ extern "C" fn on_darwin_widget_action() {
 
 #[cfg(target_os = "macos")]
 fn handle_deep_links(links: Vec<WidgetDeepLink>) {
-    if links.is_empty() {
+    if links.is_empty() || !bridge_enabled() {
         return;
     }
     let Some(lock) = state() else {
@@ -244,6 +260,9 @@ fn handle_deep_links(links: Vec<WidgetDeepLink>) {
 
 #[cfg(target_os = "macos")]
 pub(super) fn init(app: &AppHandle) {
+    if !bridge_enabled() {
+        return;
+    }
     let _ = super::APP.set(app.clone());
     let _ = state();
     crate::macos::widgetkit::register_darwin_observer(on_darwin_widget_action);
@@ -283,6 +302,9 @@ pub(crate) fn macos_widget_set_view(
     }
     #[cfg(target_os = "macos")]
     {
+        if !bridge_enabled() {
+            return Ok(json!({ "supported": false, "accepted": false }));
+        }
         let parsed: MacosWidgetVariants = serde_json::from_value(variants)
             .map_err(|e| ServeError::new("bad-params", format!("invalid macOS widget variants: {e}")))?;
         let prepared = prepare_card_variants(parsed).map_err(|msg| ServeError::new("bad-params", msg))?;
@@ -345,6 +367,9 @@ pub(crate) fn macos_widget_remove_view(plugin_id: String, card_id: Option<String
     }
     #[cfg(target_os = "macos")]
     {
+        if !bridge_enabled() {
+            return Ok(json!({ "supported": false, "removed": false }));
+        }
         let lock = state().ok_or_else(|| ServeError::new("not-ready", "macOS widget bridge is not initialized"))?;
         let now = now_millis();
         let removed_keys = {
@@ -377,6 +402,9 @@ pub(crate) fn macos_widget_reconcile(installed_plugin_ids: Vec<String>, locale: 
     }
     #[cfg(target_os = "macos")]
     {
+        if !bridge_enabled() {
+            return Ok(json!({ "supported": false, "reconciled": false }));
+        }
         let lock = state().ok_or_else(|| ServeError::new("not-ready", "macOS widget bridge is not initialized"))?;
         let now = now_millis();
         let affected = {

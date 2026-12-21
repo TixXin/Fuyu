@@ -29,6 +29,19 @@ use images::{
 
 use super::{market_link, view_ir::ViewDocument};
 
+pub const WIDGET_APPEX_RELATIVE_PATH: &str = "PlugIns/FuyuWidgets.appex";
+pub const WIDGET_BRIDGE_ENV: &str = "FUYU_ENABLE_MACOS_WIDGETS";
+
+pub fn widget_bridge_enabled(exe_path: &Path, env_flag: Option<&str>) -> bool {
+    if matches!(env_flag.map(str::trim), Some("1" | "true")) {
+        return true;
+    }
+    exe_path
+        .parent()
+        .and_then(Path::parent)
+        .is_some_and(|contents| contents.join(WIDGET_APPEX_RELATIVE_PATH).is_dir())
+}
+
 pub const RELOAD_COALESCE_WINDOW_MS: u64 = 5 * 60 * 1000;
 pub const WIDGET_KIND: &str = "FuyuCardWidget";
 pub const DARWIN_ACTION_NOTIFICATION: &str = "com.tixxin.fuyu.widgets.action";

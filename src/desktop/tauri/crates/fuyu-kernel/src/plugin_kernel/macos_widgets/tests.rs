@@ -10,7 +10,7 @@ use super::{
     resolve_bound_action, split_opened_urls, write_card_snapshot, write_prepared_card_snapshot, ActionBindingsTable,
     CardSnapshotInput, MacosWidgetVariants, PreparedCardSnapshotInput, ReloadCoalescer, ReloadDecision, ReloadReason,
     RequestDeduplicator, WidgetCardFile, WidgetClickRequestFile, WidgetIndexFile, MAX_TOTAL_CARDS, MAX_WIDGET_ICON_PX,
-    RELOAD_COALESCE_WINDOW_MS,
+    RELOAD_COALESCE_WINDOW_MS, widget_bridge_enabled,
 };
 
 fn sample_large_png_data_url() -> String {
@@ -559,4 +559,20 @@ fn uninstalling_plugin_writes_removed_placeholder_and_revokes_bound_actions() {
     assert!(affected_again.is_empty());
 
     let _ = fs::remove_dir_all(&temp);
+}
+
+#[test]
+fn widget_bridge_requires_bundled_appex_or_explicit_flag() {
+    let root = std::env::temp_dir().join(format!("fuyu-widget-bridge-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let exe = root.join("Fuyu.app/Contents/MacOS/fuyu");
+    fs::create_dir_all(exe.parent().unwrap()).unwrap();
+    assert!(!widget_bridge_enabled(&exe, None));
+    assert!(!widget_bridge_enabled(&exe, Some("0")));
+    assert!(!widget_bridge_enabled(&exe, Some("")));
+    assert!(widget_bridge_enabled(&exe, Some("1")));
+    fs::create_dir_all(root.join("Fuyu.app/Contents/PlugIns/FuyuWidgets.appex")).unwrap();
+    assert!(widget_bridge_enabled(&exe, None));
+    assert!(!widget_bridge_enabled(std::path::Path::new("fuyu"), None));
+    let _ = fs::remove_dir_all(&root);
 }
