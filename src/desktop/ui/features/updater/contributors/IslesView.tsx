@@ -1,39 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ExternalLink } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import appIcon from "../../../../../../docs/assets/logo/app-icon.svg";
 import { useLocale, useTranslation } from "../../../i18n";
 import { useReducedMotion } from "../../../lib/theme/useReducedMotion";
 import { useOpenInBrowser } from "../useOpenInBrowser";
 import { BotPills, ContributorAvatar, ContributorsCta, pickLocalized } from "./ContributorsShared";
+import { IsleCard } from "./IsleCard";
 import { buildIsleLayout } from "./isleLayout.ts";
-import type { ContributorsDataset, IsleNode } from "./types.ts";
+import type { ContributorsDataset } from "./types.ts";
 import "./IslesView.css";
 
-function roleLabelOf(node: IsleNode, locale: "zh-CN" | "en", roles: ReturnType<typeof useTranslation>["settings"]["contributors"]["roles"]): string {
-  if (node.role) return pickLocalized(node.role, locale);
-  if (node.kind === "origin") return roles.origin;
-  if (node.kind === "maintainer") return roles.maintainer;
-  if (node.kind === "core") return roles.core;
-  if (node.kind === "code") return roles.code;
-  if (node.kind === "group") return roles.group;
-  return roles.reporter;
-}
-
-function statLabelOf(node: IsleNode, stats: ReturnType<typeof useTranslation>["settings"]["contributors"]["stats"]): string {
-  if (node.commits > 0 && node.issues > 0) return stats.commitsAndIssues(node.commits, node.issues);
-  if (node.commits > 0) return stats.commits(node.commits);
-  if (node.issues > 0) return stats.issues(node.issues);
-  if (node.feedback > 0) return stats.feedback(node.feedback);
-  return "";
-}
-
-function chipToneOf(kind: IsleNode["kind"]): string {
-  if (kind === "origin") return "contrib-role-chip contrib-role-chip--origin";
-  if (kind === "core") return "contrib-role-chip contrib-role-chip--core";
-  if (kind === "reporter") return "contrib-role-chip contrib-role-chip--reporter";
-  if (kind === "group") return "contrib-role-chip contrib-role-chip--group";
-  return "contrib-role-chip";
-}
+const HIDE_DELAY_MS = 140;
 
 export function IslesView({ dataset }: { dataset: ContributorsDataset }) {
   const { locale } = useLocale();
@@ -57,17 +33,38 @@ export function IslesView({ dataset }: { dataset: ContributorsDataset }) {
   }, []);
 
   const layout = useMemo(() => buildIsleLayout(dataset, narrow), [dataset, narrow]);
-  const defaultId = layout.nodes[0]?.id ?? "";
-  const [selectedId, setSelectedId] = useState<string>(defaultId);
+  const [hoverId, setHoverId] = useState<string | null>(null);
+  const [pinnedId, setPinnedId] = useState<string | null>(null);
+  const hideTimer = useRef<number | null>(null);
 
-  const selected = useMemo(
-    () => layout.nodes.find((node) => node.id === selectedId) ?? layout.nodes[0] ?? null,
-    [layout.nodes, selectedId],
-  );
+  const cancelHide = useCallback(() => {
+    if (hideTimer.current !== null) window.clearTimeout(hideTimer.current);
+    hideTimer.current = null;
+  }, []);
+  const showFor = useCallback((id: string) => {
+    cancelHide();
+    setHoverId(id);
+  }, [cancelHide]);
+  const scheduleHide = useCallback(() => {
+    cancelHide();
+    hideTimer.current = window.setTimeout(() => setHoverId(null), HIDE_DELAY_MS);
+  }, [cancelHide]);
+
+  useEffect(() => cancelHide, [cancelHide]);
+
+  useEffect(() => {
+    if (!pinnedId) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPinnedId(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pinnedId]);
+
+  const activeId = hoverId ?? pinnedId;
+  const selected = useMemo(() => layout.nodes.find((node) => node.id === activeId) ?? null, [layout.nodes, activeId]);
 
   const communityText = pickLocalized(dataset.community, locale);
-  const selectedDesc = selected ? pickLocalized(selected.summary, locale) : "";
-  const selectedStat = selected ? statLabelOf(selected, text.stats) : "";
   const originArc = useMemo(() => {
     if (!layout.originPos || !layout.maintainerPos) return null;
     const x1 = layout.originPos.xPct;
@@ -108,6 +105,9 @@ export function IslesView({ dataset }: { dataset: ContributorsDataset }) {
           role="group"
           aria-label={text.isles.seaLabel}
           style={{ height: `${layout.heightPx}px` }}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setPinnedId(null);
+          }}
         >
           {originArc && (
             <svg
@@ -143,8 +143,7 @@ export function IslesView({ dataset }: { dataset: ContributorsDataset }) {
                 data-isle-id={node.id}
                 data-isle-kind={node.kind}
                 aria-label={text.isles.selectPerson(node.name)}
-                aria-pressed={isSelected}
-                title={node.name}
+                aria-pressed={pinnedId === node.id}
                 style={{
                   left: `${node.xPct}%`,
                   top: `${node.yPx}px`,
@@ -152,9 +151,11 @@ export function IslesView({ dataset }: { dataset: ContributorsDataset }) {
                   ["--contrib-dur" as string]: `${node.durationSec}s`,
                   ["--contrib-delay" as string]: `${node.delaySec}s`,
                 }}
-                onMouseEnter={() => setSelectedId(node.id)}
-                onFocus={() => setSelectedId(node.id)}
-                onClick={() => setSelectedId(node.id)}
+                onMouseEnter={() => showFor(node.id)}
+                onMouseLeave={scheduleHide}
+                onFocus={() => showFor(node.id)}
+                onBlur={scheduleHide}
+                onClick={() => setPinnedId((current) => (current === node.id ? null : node.id))}
               >
                 <span className="contrib-isle__bob">
                   <span className="contrib-isle__halo">
@@ -171,40 +172,22 @@ export function IslesView({ dataset }: { dataset: ContributorsDataset }) {
               </button>
             );
           })}
+
+          {selected && (
+            <IsleCard
+              key={selected.id}
+              node={selected}
+              canvasHeight={layout.heightPx}
+              pinned={pinnedId === selected.id}
+              onPointerEnter={cancelHide}
+              onPointerLeave={scheduleHide}
+              onOpenLink={onOpenLink}
+            />
+          )}
         </div>
 
         <div className="contrib-isles__horizon" aria-hidden="true" />
 
-        {selected && (
-          <div className="contrib-isle-inspector" data-inspector-id={selected.id} aria-live="polite">
-            <div className="contrib-isle-inspector__main">
-              <ContributorAvatar name={selected.name} avatarFile={selected.avatar} size={44} />
-              <div className="contrib-isle-inspector__body">
-                <div className="contrib-isle-inspector__head">
-                  <span className="contrib-isle-inspector__name">{selected.name}</span>
-                  <span className={chipToneOf(selected.kind)}>{roleLabelOf(selected, locale, text.roles)}</span>
-                  {selectedStat && <span className="contrib-isle-inspector__stat">{selectedStat}</span>}
-                  {selected.firstDate && (
-                    <span className="contrib-isle-inspector__date">{text.stats.firstSeen(selected.firstDate)}</span>
-                  )}
-                </div>
-                {selectedDesc && <div className="contrib-isle-inspector__desc">{selectedDesc}</div>}
-              </div>
-            </div>
-            {selected.githubUrl && (
-              <a
-                className="contrib-btn"
-                href={selected.githubUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={onOpenLink}
-              >
-                <ExternalLink size={13} strokeWidth={1.9} aria-hidden="true" />
-                <span>{text.actions.viewGithub}</span>
-              </a>
-            )}
-          </div>
-        )}
       </section>
 
       {(communityText || dataset.bots.length > 0) && (
