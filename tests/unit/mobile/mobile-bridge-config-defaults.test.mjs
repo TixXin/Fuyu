@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { DEFAULT_CONFIG } from "../../../plugins/v3/official/mobile-bridge/src/model.ts";
-import { CONFIG_FILE, readConfig, writeConfig } from "../../../plugins/v3/official/mobile-bridge/src/store.ts";
+import { CONFIG_FILE, CONFIG_VERSION, readConfig, writeConfig } from "../../../plugins/v3/official/mobile-bridge/src/store.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "fuyu-bridge-config-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -37,11 +37,11 @@ test("an old file without a version keeps every stored value, including the old 
   const dir = dirWith(OLD_ALL_OFF);
   const config = readConfig(dir);
   assert.deepEqual([config.enabled, config.allowDesktopControl, config.keepAwake], [false, false, false]);
-  assert.equal(onDisk(dir).configVersion, 1);
+  assert.equal(onDisk(dir).configVersion, CONFIG_VERSION);
   assert.equal(onDisk(dir).enabled, false);
   const again = readConfig(dir);
   assert.deepEqual(again, config);
-  assert.equal(onDisk(dir).configVersion, 1);
+  assert.equal(onDisk(dir).configVersion, CONFIG_VERSION);
 });
 
 test("an old file that chose some of the three keeps those choices", () => {
@@ -65,7 +65,7 @@ test("a file with a version is read as stored, and a missing field then takes th
 test("writeConfig stamps the version and an explicit off survives a round trip", () => {
   const dir = dirWith();
   writeConfig(dir, { ...DEFAULT_CONFIG, enabled: false, allowDesktopControl: false, keepAwake: false });
-  assert.equal(onDisk(dir).configVersion, 1);
+  assert.equal(onDisk(dir).configVersion, CONFIG_VERSION);
   const config = readConfig(dir);
   assert.deepEqual([config.enabled, config.allowDesktopControl, config.keepAwake], [false, false, false]);
 });
@@ -85,6 +85,24 @@ test("a config path that exists but cannot be read as a file reads as the old de
   const config = readConfig(dir);
   assert.deepEqual([config.enabled, config.allowDesktopControl, config.keepAwake], [false, false, false]);
   assert.equal(statSync(join(dir, CONFIG_FILE)).isDirectory(), true);
+});
+
+test("LAN discovery is off for a fresh install and is switched off once for every file written before version 2", () => {
+  assert.equal(DEFAULT_CONFIG.discoverable, false);
+  assert.equal(readConfig(dirWith()).discoverable, false);
+  for (const stored of [OLD_ALL_OFF, { ...OLD_ALL_OFF, configVersion: 1, discoverable: true }]) {
+    const dir = dirWith(stored);
+    assert.equal(readConfig(dir).discoverable, false);
+    assert.equal(onDisk(dir).discoverable, false);
+    assert.equal(onDisk(dir).configVersion, CONFIG_VERSION);
+  }
+});
+
+test("turning LAN discovery back on after the switch sticks", () => {
+  const dir = dirWith({ ...OLD_ALL_OFF, configVersion: 1, discoverable: true });
+  writeConfig(dir, { ...readConfig(dir), discoverable: true });
+  assert.equal(readConfig(dir).discoverable, true);
+  assert.equal(readConfig(dir).discoverable, true);
 });
 
 test("only a missing file counts as a fresh install", () => {

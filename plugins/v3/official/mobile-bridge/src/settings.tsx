@@ -256,7 +256,7 @@ export default function apply(ctx: Context) {
 
         <Group title={copy.linkTitle}>
           <Check label={copy.direct} hint={copy.directHint} checked={config.lan} onChange={(lan) => patch({ lan })} />
-          {config.lan && <Check label={copy.discoverable} hint={copy.discoverableHint} checked={config.discoverable} onChange={(discoverable) => patch({ discoverable })} />}
+          {config.lan && <Check label={copy.discoverable} hint={config.discoverable ? `${copy.discoverableHint} ${copy.discoverableRisk}` : copy.discoverableHint} checked={config.discoverable} onChange={(discoverable) => patch({ discoverable })} />}
           {config.lan && <Field label={copy.port} type="number" value={String(config.port)} onCommit={(port) => patch({ port: Number(port) })} />}
           {config.lan && state.running && (
             <p className="fuyu-mobile-bridge__hint fuyu-mobile-bridge__wrap">{addresses.length ? `${copy.addresses}: ${addresses.join(" · ")}` : copy.noAddresses}</p>

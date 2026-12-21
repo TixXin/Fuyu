@@ -37,7 +37,7 @@ export const DEFAULT_CONFIG: BridgeConfig = {
   enabled: true,
   port: DEFAULT_PORT,
   lan: true,
-  discoverable: true,
+  discoverable: false,
   relayMode: "off",
   relayUrl: "",
   allowDesktopControl: true,

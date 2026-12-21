@@ -94,8 +94,8 @@ test("mobile-bridge config: on by default, junk ignored, relay needs a ws addres
   assert.equal(config.desktopName.length, 64);
   assert.equal(normalizeConfig({ relayUrl: "wss://relay.example.com/ws?room=1" }).relayUrl, "");
   assert.equal(normalizeConfig({ relayUrl: "wss://relay.example.com/ws" }).relayUrl, "wss://relay.example.com/ws");
-  assert.equal(DEFAULT_CONFIG.discoverable, true);
-  assert.equal(normalizeConfig({ discoverable: false }).discoverable, false);
+  assert.equal(DEFAULT_CONFIG.discoverable, false);
+  assert.equal(normalizeConfig({ discoverable: true }).discoverable, true);
 });
 
 test("a pair request is answered from the island buttons, and a phone that leaves or a second phone never gets a yes", async () => {
@@ -298,7 +298,7 @@ test("mobile-bridge host: pairs a phone, serves its calls, revokes it and closes
     assert.equal(idle.running, false);
     assert.equal(await portOpen(port), false);
 
-    const on = await call("setConfig", { enabled: true, port, keepAwake: true, relayMode: "custom", relayUrl: `ws://127.0.0.1:${relayPort}/ws` });
+    const on = await call("setConfig", { enabled: true, port, discoverable: true, keepAwake: true, relayMode: "custom", relayUrl: `ws://127.0.0.1:${relayPort}/ws` });
     assert.equal(on.running, true, JSON.stringify(on.error));
     assert.equal(on.port, port);
     assert.match(on.fingerprint, /^[0-9A-F]{4}(-[0-9A-F]{4}){4}$/);
