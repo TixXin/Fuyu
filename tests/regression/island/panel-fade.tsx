@@ -6,6 +6,7 @@ import "../../../src/desktop/ui/styles/fonts.css";
 import "../../../src/desktop/ui/styles/base.css";
 import "../../../src/desktop/ui/windows/island/IslandApp.css";
 import "../../../src/desktop/ui/windows/island/IslandTopEdge.css";
+import "../../../src/desktop/ui/windows/island/custom-panels/CustomPanelPage.css";
 import { I18nProvider } from "../../../src/desktop/ui/i18n";
 import { DEFAULT_SETTINGS, normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings";
 import { PANEL_FADE_PRESET_VALUES } from "../../../src/desktop/ui/lib/settings/panelFadeSettings";
@@ -142,6 +143,10 @@ function CaseCard({ item }: { item: FadeCase }) {
           <div className="fade-content">
             <strong>{item.label}</strong>
             <span className="fade-content__sub">面板渐隐：靠近贴边实心，往外平滑透明</span>
+            <div className="custom-panel fade-cards">
+              <div className="custom-panel__cell">电池 100%</div>
+              <div className="custom-panel__cell">网速 12 KB/s</div>
+            </div>
           </div>
         </IslandShell>
       </div>
@@ -196,6 +201,19 @@ async function runChecks() {
       );
     }
 
+    const alpha = (color: string) => {
+      const parts = (/rgba?\(([^)]+)\)/.exec(color)?.[1] ?? "0, 0, 0, 0").split(",").map(Number);
+      return parts.length > 3 ? parts[3] : 1;
+    };
+    for (const item of CASES) {
+      const cards = Array.from(document.querySelectorAll<HTMLElement>(`[data-case="${item.id}"] .custom-panel__cell`));
+      const fills = cards.map((card) => getComputedStyle(card).backgroundColor);
+      check(
+        cards.length === 2 && fills.every((fill) => Math.abs(alpha(fill) - item.settings.opacity / 100) < 0.01),
+        `${item.id} 开了面板渐隐时首页卡片垫着面板实心端的底色（${fills.join(" / ")}），面板下半截变透也不透出后面的窗口`,
+      );
+    }
+
     const glassStage = document.querySelector<HTMLElement>('[data-case="glass-top"] .fade-stage')!;
     const glassIsland = glassStage.querySelector<HTMLElement>(".island")!;
     const glassBg = getComputedStyle(glassIsland).backgroundImage;
@@ -228,7 +246,7 @@ async function runChecks() {
     );
 
     const offStyle = getIslandStageStyle(DEFAULT_SETTINGS, "expanded", 220, 196, 320, null, 1, "top") as Record<string, unknown>;
-    check(!("--island-panel-fade" in offStyle), "默认关闭时不输出 --island-panel-fade 变量");
+    check(!("--island-panel-fade" in offStyle) && !("--island-panel-solid" in offStyle), "默认关闭时不输出 --island-panel-fade、--island-panel-solid 变量");
 
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
     document.documentElement.dataset.testResult = "passed";

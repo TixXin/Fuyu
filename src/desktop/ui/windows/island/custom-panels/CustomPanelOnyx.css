@@ -1,13 +1,13 @@
-:root[data-skin="onyx"] .custom-panel__cell {
-  background: var(--onyx-data-card);
-  border: 1px solid var(--onyx-data-line);
-  border-radius: var(--onyx-radius-data);
-  box-shadow: var(--onyx-rim-shadow);
+:root[data-skin="onyx"] .custom-panel {
+  --custom-panel-cell-fill: var(--onyx-data-card);
+  --custom-panel-cell-line: var(--onyx-data-line);
+  --custom-panel-cell-radius: var(--onyx-radius-data);
+  --custom-panel-cell-shadow: var(--onyx-rim-shadow);
 }
 
 :root[data-skin="onyx"] .custom-panel--editing .custom-panel__cell {
-  background: var(--onyx-card-hover);
-  border-color: var(--onyx-card-line-hover);
+  --custom-panel-cell-fill: var(--onyx-card-hover);
+  --custom-panel-cell-line: var(--onyx-card-line-hover);
 }
 
 :root[data-skin="onyx"] .custom-panel__slot {
