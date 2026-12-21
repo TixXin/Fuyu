@@ -985,6 +985,37 @@ export function apply(ctx) {
   - `events()`：返回支持的全部语义事件名。
   - 事件：`changed`（可用音效包变更）。
 
+## 十七、动态界面插槽（`fuyu.slotPoints`、`ctx.slots.define`）
+
+从 0.3.19-beta.4 起，基座插件与第三方宿主插件可以自行开放界面插槽，接收并隔离渲染其他插件贡献的 React 组件或声明式视图，要求 `engines.fuyu` 下限不低于 `>=0.3.19-beta.4`：
+
+1. **在 `package.json` 声明 `fuyu.slotPoints`**（每插件最多 16 个）：
+   ```json
+   "fuyu": {
+     "client": { "plugin-window": "dist/window.js" },
+     "slotPoints": {
+       "alice.cards/v1": {
+         "surface": "plugin-window",
+         "kind": "list",
+         "perPlugin": 4,
+         "accepts": ["view", "react"],
+         "props": ["cardId", "width", "height"],
+         "permission": null
+       }
+     }
+   }
+   ```
+   - **命名与保留作用域**：第三方插件只能声明自身包作用域下的 `<scope>.<slot>/v<N>`（按清单 `name` 推导并精确比较段名，`fuyu.replaces` 不豁免插槽归属）；宿主表面前缀（`settings`、`island`、`plugin-window`、`desktop`、`side-dock`、`clipboard`、`tray-menu`、`builtin`）为保留作用域，第三方包名不得使用这些 scope，也不能声明或覆盖任何内建插槽或无作用域老插槽名。
+   - **字段说明**：必填 `surface`（`"island" | "desktop" | "settings" | "plugin-window" | "side-dock" | "clipboard"`）；可选 `kind`（`"list"` 默认或 `"single"`）、`perPlugin`（1–64，默认 4）、`max`、`groupBy`（仅 `list`）、`accepts`（`["view", "react"]` 非空子集）、`meta`（轻量 JSON Schema 子集，深度 ≤ 6、体积 ≤ 16 KB）、`props`（传给贡献方组件的属性名白名单，最多 32 个合法标识符，拒绝 `__proto__` / `constructor` / `prototype`）、`permission`（`null` 或已知浮屿权限名，贡献方须在 `fuyu.permissions` 声明）。
+2. **窗口代码消费插槽（`ctx.slots.define`）**：
+   - 宿主插件在对应窗口客户端调用 `const handle = ctx.slots.define("alice.cards/v1", spec?)`（运行时 `spec.props` 若提供，仅与清单 `props` 取交集，不可扩大白名单）。
+   - `handle` 为冻结句柄：`list(group?)` 返回脱敏后的只读 JSON 元数据（剥离 `component`、函数、Symbol 及异常访问器）；`onChange(fn)` 监听条目变化（各监听器独立 `try/catch` 隔离）；`render({ group?, id?, props?, select?, fallback?, onError? })` 或 `<handle.Slot ... />` 返回逐项包裹独立错误边界的密封元素，不向宿主暴露贡献方原始组件函数引用；`dispose()` 主动释放句柄。
+   - **浅拷贝与不可变传参**：为支持向贡献方传递回调函数，白名单 `props` 采用顶层浅拷贝并冻结外层属性对象；结构化对象或数组属性由各贡献方共享同一引用，宿主插件应传入 `Object.freeze` 处理过的不可变数据。
+3. **贡献方登记、等待区与分桶隔离**：
+   - 贡献方插件在 `fuyu.requires` 或 `fuyu.enhances` 中列出宿主插件、在 `fuyu.slots` 中声明目标插槽（以及要求的 `permission`），并在对应窗口（如跨插件窗口渲染时须提供 `fuyu.client["plugin-window"]`，浮屿不会把 `island` / `settings` 等其他窗口的客户端装进插件窗口）调用 `ctx.slots.add("alice.cards/v1", { id, component, ...meta })`。
+   - **先贡献、后定义等待区**：格式合法但宿主尚未加载的插槽名调用 `add()` 时不再立即抛 `no-slot`，而是进入有界等待区（每插件单插槽上限 16 条、每插件总计 64 条、单插槽总计 64 条、最多 64 个未定义插槽、全局总计 256 条；超限抛 `SlotError("too-many")` 并记录告警；格式非法的名字仍立即抛 `bad-name`）。宿主 `define()` 后按原始登记顺序自动校验补发；宿主停用或卸载时收起界面、保留登记并在重开后自动恢复。
+   - **按 `owner + id` 分桶**：动态插槽默认开启 `keyByOwner: true`，不同插件注册相同 `id` 的条目各自独立并存，不会互相顶掉。
+
 ---
 
 ## 各接口从哪版浮屿开始有

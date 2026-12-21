@@ -1,4 +1,4 @@
-export { SERVICE_NAME } from "@fuyu/plugin-manifest/names";
+export { BUILTIN_SLOT_NAMES, canDeclareSlotPoint, LEGACY_SLOT_OWNERS, RESERVED_HOST_SCOPES, SERVICE_NAME } from "@fuyu/plugin-manifest/names";
 export { DEFAULT_LOCALE, normalizeLocale, pickLocale } from "./locale.mjs";
 export { isReservedCombo, KeyBindingError, parseKeyCombo, RESERVED_KEYS } from "./keys.mjs";
 export { PLUGIN_THEME_TOKENS, pluginTokensCss, pluginViewPillCss, SLOT_THEME, SLOT_THEME_SET } from "./tokens.mjs";
@@ -44,7 +44,7 @@ export const HOST_SHARED_MODULES = ["@fuyu/plugin-base", "fuyu-plugin", "@fuyu/p
 
 export const HOST_SLOTS = Object.freeze(["tray-menu.card/v1"]);
 
-export const SLOTS = {
+export const SLOTS = Object.freeze({
   "island.page/v1": { kind: "list", perPlugin: 2, meta: ["title", "icon", "shortcutOrder", "headerDot", "enabled", "fallback", "fold"] },
   "island.header/v1": { kind: "list", perPlugin: 1, meta: ["enabled"] },
   "island.collapsed/v1": { kind: "list", perPlugin: 2, meta: ["group", "width", "hideable", "shown", "opens", "label"] },
@@ -68,7 +68,7 @@ export const SLOTS = {
   "settings.runner/v1": { kind: "list", perPlugin: 1, meta: [] },
   "settings.layout/v1": { kind: "list", perPlugin: 2, experimental: true, protectedIds: ["classic"], meta: ["title", "description", "defaultSize", "initialCategory"] },
   "plugin-window.view/v1": { kind: "list", perPlugin: 8, meta: ["windowId", "title"] },
-};
+});
 
 export const SLOT_SURFACES = Object.freeze({
   "island.page/v1": "island",

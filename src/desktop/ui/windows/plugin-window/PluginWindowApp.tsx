@@ -12,7 +12,7 @@ import { useWindowAccent } from "../../lib/theme/useWindowAccent";
 import { useWindowLight } from "../../lib/theme/useWindowLight";
 import { useWindowSkin } from "../../lib/theme/useWindowSkin";
 import { listenPluginWindowChrome } from "./api";
-import { filterHostedSlotEntries, resolvePluginWindowView } from "./resolvePluginWindowView";
+import { filterHostedSlotEntries, resolvePluginWindowView, selectPluginWindowClients } from "./resolvePluginWindowView";
 import "./PluginWindowApp.css";
 
 type WindowKind = "overlay" | "widget";
@@ -53,7 +53,7 @@ export function PluginWindowApp() {
   useWindowAccent();
   useWindowSkin();
   const light = useWindowLight();
-  useDeclaredSlotPoints();
+  const declaredPoints = useDeclaredSlotPoints();
 
   const query = useMemo(() => {
     const params = new URLSearchParams(window.location.search);
@@ -70,9 +70,20 @@ export function PluginWindowApp() {
   const [frameless, setFrameless] = useState(query.frameless);
   const [opacity, setOpacity] = useState(query.opacity);
 
+  const clientFilter = useCallback(
+    (clients: Parameters<typeof selectPluginWindowClients>[0]) =>
+      selectPluginWindowClients(clients, {
+        plugin: query.plugin,
+        slot: query.slot,
+        registry: pluginWindowRegistry,
+        declared: declaredPoints,
+      }),
+    [query.plugin, query.slot, declaredPoints],
+  );
+
   useEffect(() => {
-    void pluginRuntime("plugin-window");
-  }, []);
+    void pluginRuntime("plugin-window", { filter: clientFilter });
+  }, [clientFilter]);
 
   useEffect(() => {
     let active = true;

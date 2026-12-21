@@ -2,6 +2,7 @@ import { realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Service } from "cordis";
+import { canDeclareSlotPoint } from "@fuyu/plugin-manifest/names";
 import { SLOT_SURFACES } from "../protocol.mjs";
 import { runAs } from "./access.mjs";
 import { fiberEntry } from "./owner.mjs";
@@ -100,6 +101,7 @@ export class Clients extends Service {
       const declared = source.slotPoints;
       if (!declared || typeof declared !== "object") continue;
       for (const [slotName, spec] of Object.entries(declared)) {
+        if (!canDeclareSlotPoint(source.id, slotName, { builtin: source.builtin === true, official: Boolean(source.official) })) continue;
         if (spec && typeof spec.surface === "string" && !map.has(slotName)) {
           map.set(slotName, spec.surface);
         }
@@ -115,8 +117,9 @@ export class Clients extends Service {
       const declared = source.slotPoints;
       if (!declared || typeof declared !== "object") continue;
       for (const [slotName, spec] of Object.entries(declared)) {
+        if (!canDeclareSlotPoint(source.id, slotName, { builtin: source.builtin === true, official: Boolean(source.official) })) continue;
         if (spec && typeof spec.surface === "string" && !Object.hasOwn(out, slotName)) {
-          out[slotName] = { ...spec, owner: source.id, active: Boolean(source.active) };
+          out[slotName] = { ...spec, owner: source.id, official: Boolean(source.official), active: Boolean(source.active) };
         }
       }
     }
@@ -276,11 +279,12 @@ export class Clients extends Service {
     const stat = statSync(file);
     const plugin = pluginId(this.ctx);
     const source = this.sources().find((item) => item.id === plugin);
+    const slots = [...(source?.slots ?? [])];
     const experimental = [...(source?.experimental ?? [])];
     const permissions = clientPermissions(source?.permissions ?? []);
     const id = `${plugin}#${++this.next}`;
     return this.ctx.effect(() => {
-      this.entries.set(id, { id, plugin, window, path, version: `${stat.size}-${Math.round(stat.mtimeMs)}`, ...(experimental.length ? { experimental } : {}), ...(permissions.length ? { permissions } : {}) });
+      this.entries.set(id, { id, plugin, window, path, version: `${stat.size}-${Math.round(stat.mtimeMs)}`, ...(slots.length ? { slots } : {}), ...(experimental.length ? { experimental } : {}), ...(permissions.length ? { permissions } : {}) });
       this.changed();
       return () => {
         this.entries.delete(id);

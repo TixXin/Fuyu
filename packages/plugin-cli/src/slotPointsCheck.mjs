@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { HOST_SLOTS, SERVICE_NAME, SLOTS } from "@fuyu/plugin-base/protocol";
+import { canDeclareSlotPoint, HOST_SLOTS, SERVICE_NAME, SLOTS } from "@fuyu/plugin-base/protocol";
 
 const KNOWN_SLOTS = Object.freeze([...Object.keys(SLOTS), ...HOST_SLOTS]);
 const MAX_SIBLING_SCAN = 256;
@@ -139,13 +139,21 @@ export function discoverDependencyManifests(root, pkg, appKey = "fuyu", provided
 
 function findTargetSlotPoint(slotName, pkg, appKey, targetManifests) {
   const app = pkg?.[appKey];
-  if (isObject(app?.slotPoints) && isObject(app.slotPoints[slotName])) {
+  if (
+    isObject(app?.slotPoints) &&
+    isObject(app.slotPoints[slotName]) &&
+    canDeclareSlotPoint(pkg.name, slotName, { official: String(pkg?.name ?? "").startsWith("@fuyu/") })
+  ) {
     return { owner: pkg.name, spec: app.slotPoints[slotName] };
   }
   for (const dep of dependencyNamesOf(pkg, appKey)) {
     const depPkg = targetManifests.get(dep);
     const depApp = depPkg?.[appKey];
-    if (isObject(depApp?.slotPoints) && isObject(depApp.slotPoints[slotName])) {
+    if (
+      isObject(depApp?.slotPoints) &&
+      isObject(depApp.slotPoints[slotName]) &&
+      canDeclareSlotPoint(dep, slotName, { official: String(dep).startsWith("@fuyu/") })
+    ) {
       return { owner: dep, spec: depApp.slotPoints[slotName] };
     }
   }

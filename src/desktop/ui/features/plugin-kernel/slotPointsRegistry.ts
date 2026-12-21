@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
+import type { ClientEntry } from "@fuyu/plugin-base/client";
 import { slotWindow, type SlotRegistry, type SlotRule } from "@fuyu/plugin-base/client/slots";
-import { SLOT_PROPS, SLOT_SURFACES, SLOTS, type SlotName } from "@fuyu/plugin-base/protocol";
+import { canDeclareSlotPoint, LEGACY_SLOT_OWNERS, SLOT_PROPS, SLOT_SURFACES, SLOTS, type SlotName } from "@fuyu/plugin-base/protocol";
 
 export type SlotSurface = "island" | "desktop" | "settings" | "plugin-window" | "side-dock" | "clipboard";
 export type SlotWindow = "island" | "desktop" | "settings" | "plugin-window" | "clipboard";
@@ -8,13 +9,14 @@ export type SlotWindow = "island" | "desktop" | "settings" | "plugin-window" | "
 export interface DeclaredSlotPoint extends SlotRule {
   readonly surface: SlotSurface;
   readonly owner: string;
+  readonly official?: boolean;
   readonly active?: boolean;
   readonly props?: readonly string[];
 }
 
 export const WINDOW_SURFACES: Readonly<Record<SlotWindow, readonly SlotSurface[]>> = Object.freeze({
   island: Object.freeze<SlotSurface[]>(["island", "side-dock", "desktop"]),
-  desktop: Object.freeze<SlotSurface[]>(["desktop", "island"]),
+  desktop: Object.freeze<SlotSurface[]>(["desktop", "island", "side-dock"]),
   settings: Object.freeze<SlotSurface[]>(["settings"]),
   "plugin-window": Object.freeze<SlotSurface[]>(["plugin-window"]),
   clipboard: Object.freeze<SlotSurface[]>(["clipboard"]),
@@ -39,7 +41,11 @@ const listeners = new Set<() => void>();
 const syncedCleanup = new Map<string, () => void>();
 
 function notify() {
-  for (const listener of listeners) listener();
+  for (const listener of [...listeners]) {
+    try {
+      listener();
+    } catch {}
+  }
 }
 
 export function isSlotSurface(value: unknown): value is SlotSurface {
@@ -91,6 +97,12 @@ export function slotPropsAllowlist(name: string, registry?: SlotRegistry): reado
   return EMPTY_PROPS_LIST;
 }
 
+function isLegacyGranted(owner: string, slotName: string, official: boolean): boolean {
+  if (!official) return false;
+  const allowed = LEGACY_SLOT_OWNERS[slotName];
+  return Array.isArray(allowed) && allowed.includes(owner);
+}
+
 export function updateDeclaredSlotPoints(
   next: Record<string, Partial<DeclaredSlotPoint>> | null | undefined,
   registries?: Partial<Record<SlotWindow, SlotRegistry>>,
@@ -99,10 +111,13 @@ export function updateDeclaredSlotPoints(
   if (next && typeof next === "object") {
     for (const [slotName, spec] of Object.entries(next)) {
       if (!spec || typeof spec !== "object" || !isSlotSurface(spec.surface) || typeof spec.owner !== "string" || !spec.owner) continue;
+      const official = spec.official === true;
+      if (!canDeclareSlotPoint(spec.owner, slotName, { official })) continue;
       nextMap.set(slotName, {
         ...spec,
         surface: spec.surface,
         owner: spec.owner,
+        official,
         active: spec.active !== false,
         props: Array.isArray(spec.props) ? [...spec.props] : EMPTY_PROPS_LIST,
       });
@@ -114,32 +129,42 @@ export function updateDeclaredSlotPoints(
     for (const [key, undefine] of [...syncedCleanup.entries()]) {
       const [win, slotName] = key.split("\0") as [SlotWindow, string];
       const spec = nextMap.get(slotName);
+      const reg = registries[win];
       if (!spec || spec.active === false || !WINDOW_SURFACES[win]?.includes(spec.surface)) {
         syncedCleanup.delete(key);
         undefine();
+      } else if (reg && !reg.rule(slotName)) {
+        syncedCleanup.delete(key);
       }
     }
     for (const [slotName, spec] of nextMap.entries()) {
       if (spec.active === false) continue;
+      const isBuiltinName = Object.prototype.hasOwnProperty.call(SLOTS, slotName);
+      if (isBuiltinName && !isLegacyGranted(spec.owner, slotName, Boolean(spec.official))) continue;
       for (const [win, registry] of Object.entries(registries) as Array<[SlotWindow, SlotRegistry | undefined]>) {
         if (!registry || !WINDOW_SURFACES[win].includes(spec.surface)) continue;
         const existing = registry.rule(slotName);
+        if (existing && !existing.owner && !isLegacyGranted(spec.owner, slotName, Boolean(spec.official))) continue;
         if (existing && existing.owner === spec.owner) continue;
         if (existing && existing.owner && existing.owner !== spec.owner) continue;
         const key = `${win}\0${slotName}`;
-        const undefine = registry.define(slotName, {
-          surface: spec.surface,
-          owner: spec.owner,
-          kind: spec.kind ?? "list",
-          perPlugin: spec.perPlugin ?? 4,
-          ...(spec.max !== undefined ? { max: spec.max } : {}),
-          ...(spec.groupBy !== undefined ? { groupBy: spec.groupBy } : {}),
-          ...(spec.accepts !== undefined ? { accepts: spec.accepts } : {}),
-          ...(spec.meta !== undefined ? { meta: spec.meta } : {}),
-          props: spec.props ?? EMPTY_PROPS_LIST,
-          ...(spec.permission !== undefined ? { permission: spec.permission } : {}),
-        });
-        syncedCleanup.set(key, undefine);
+        try {
+          const undefine = registry.define(slotName, {
+            surface: spec.surface,
+            owner: spec.owner,
+            official: Boolean(spec.official),
+            keyByOwner: true,
+            kind: spec.kind ?? "list",
+            perPlugin: spec.perPlugin ?? 4,
+            ...(spec.max !== undefined ? { max: spec.max } : {}),
+            ...(spec.groupBy !== undefined ? { groupBy: spec.groupBy } : {}),
+            ...(spec.accepts !== undefined ? { accepts: spec.accepts } : {}),
+            ...(spec.meta !== undefined ? { meta: spec.meta } : {}),
+            props: spec.props ?? EMPTY_PROPS_LIST,
+            ...(spec.permission !== undefined ? { permission: spec.permission } : {}),
+          } as SlotRule);
+          syncedCleanup.set(key, undefine);
+        } catch {}
       }
     }
   }
@@ -173,6 +198,14 @@ export function subscribeSlotPoints(listener: () => void): () => void {
 
 export function useDeclaredSlotPoints(): Readonly<Record<string, DeclaredSlotPoint>> {
   return useSyncExternalStore(subscribeSlotPoints, declaredSlotPoints, declaredSlotPoints);
+}
+
+export function selectWindowClients(
+  clients: readonly ClientEntry[],
+  window: SlotWindow,
+  _registry?: SlotRegistry,
+): ClientEntry[] {
+  return clients.filter((entry) => entry.window === window);
 }
 
 export function resetDeclaredSlotPointsForTests() {

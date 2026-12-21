@@ -18,7 +18,7 @@ import { PLUGIN_BASE } from "./pluginBase.ts";
 import { updatePluginNames, type PluginNameInput } from "./pluginNames.ts";
 import { openPluginSettings } from "./settingsOpener.ts";
 import { windowServices } from "./services.ts";
-import { slotSurfaceOf, subscribeSlotPoints, updateDeclaredSlotPoints, type DeclaredSlotPoint } from "./slotPointsRegistry.ts";
+import { selectWindowClients, slotSurfaceOf, subscribeSlotPoints, updateDeclaredSlotPoints, type DeclaredSlotPoint } from "./slotPointsRegistry.ts";
 import { allWindowRegistries, windowSlots, type SlotWindow } from "./slots";
 import { createWaitingMonitor, type WaitingPluginInput } from "./waitingMonitor.ts";
 
@@ -155,16 +155,8 @@ async function start(window: SlotWindow, options?: PluginRuntimeOptions): Promis
         },
       })
     : null;
-  const matchesWindowClient = (entry: ClientEntry): boolean => {
-    if (entry.window === window) return true;
-    if (window === "plugin-window" && Array.isArray(entry.slots)) {
-      const hasDedicated = clients.some((other) => other.plugin === entry.plugin && other.window === "plugin-window");
-      return !hasDedicated && entry.slots.some((slot) => slotSurfaceOf(slot, registry) === "plugin-window");
-    }
-    return false;
-  };
   const sync = () => {
-    const selected = clientFilter ? clientFilter(clients, dormant) : clients.filter(matchesWindowClient);
+    const selected = clientFilter ? clientFilter(clients, dormant) : selectWindowClients(clients, window, registry);
     void loader.sync(selected);
     dormantPlaceholders?.sync(dormant, clients, loader.status());
     if (isIsland) islandClientsChanged();

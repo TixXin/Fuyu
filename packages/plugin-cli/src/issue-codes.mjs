@@ -15,7 +15,7 @@ export const ISSUE_CODES = Object.freeze({
   engine: "Update Fuyu, or install a version of the plugin whose engines.fuyu includes this Fuyu.",
   name: "Name the package @<scope>/<name> in lowercase letters, digits, '-', '.' and '_'.",
   "name-unscoped": "Name the package @<repository owner>/<name>.",
-  "name-reserved": "The @fuyu scope is for official plugins: use your own scope, the repository owner.",
+  "name-reserved": "The @fuyu scope and host surface scopes (@settings, @island, @plugin-window, @desktop, @side-dock, @clipboard, @tray-menu, @builtin) are reserved: use your own scope, the repository owner.",
   "name-owner": "Make the package scope the owner of the repository in package.json's repository, or fix the repository.",
   repository: 'Write the repository as "github:<owner>/<name>".',
   license: "Plugins are open source: set license to an SPDX id such as MIT.",

@@ -58,10 +58,33 @@ export declare class SlotError extends Error {
   code: SlotErrorCode;
 }
 
+export interface SlotWarnInfo {
+  readonly code: string;
+  readonly slot: string;
+  readonly owner?: string;
+  readonly id?: string;
+  readonly error?: unknown;
+  readonly message: string;
+}
+
+export interface CreateSlotsOptions {
+  maxWaitingPerPluginSlot?: number;
+  maxWaitingPerPlugin?: number;
+  maxWaitingPerSlot?: number;
+  maxWaitingSlots?: number;
+  maxWaitingTotal?: number;
+  onWarn?: (info: SlotWarnInfo) => void;
+}
+
 export declare const BUILTIN: "builtin";
+export declare const MAX_WAITING_PER_PLUGIN_SLOT: number;
+export declare const MAX_WAITING_PER_PLUGIN: number;
+export declare const MAX_WAITING_PER_SLOT: number;
+export declare const MAX_WAITING_SLOTS: number;
+export declare const MAX_WAITING_TOTAL: number;
 
 export function slotWindow(name: string): string | null;
 
 export function sanitizeSlotProps(source: unknown, allowlist?: readonly string[] | null): Record<string, unknown>;
 
-export function createSlots(definitions?: Record<string, SlotRule>): SlotRegistry;
+export function createSlots(definitions?: Record<string, SlotRule>, options?: CreateSlotsOptions): SlotRegistry;

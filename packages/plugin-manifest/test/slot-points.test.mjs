@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LEGACY_SLOT_OWNERS, MAX_SLOT_POINTS, manifestSchema, slotPointsOf, validateManifest } from "../src/index.mjs";
+import { canDeclareSlotPoint, LEGACY_SLOT_OWNERS, MAX_SLOT_POINTS, manifestSchema, slotPointsOf, validateManifest } from "../src/index.mjs";
 import { withApp } from "./fixtures.mjs";
 
 function codes(result) {
@@ -180,4 +180,39 @@ test("fuyu.slotPoints validates names, limits, surface, accepts, meta schema, pr
     app.slotPoints = { "alice.cards/v1": { surface: "island", permission: "root:all" } };
   });
   assert.ok(codes(validateManifest(badPermission)).includes("slot-point-permission"));
+});
+
+test("S1: host surface scopes are reserved in plugin names and cannot claim built-in, host-scoped, or unscoped slotPoints", () => {
+  const hostAttacks = [
+    ["@settings/x", "github:settings/x", "settings.layout/v1", "settings"],
+    ["@settings/x", "github:settings/x", "settings.custom/v1", "settings"],
+    ["@island/x", "github:island/x", "island.alert/v1", "island"],
+    ["@island/x", "github:island/x", "island.anything/v1", "island"],
+    ["@plugin-window/x", "github:plugin-window/x", "plugin-window.view/v1", "plugin-window"],
+    ["@desktop/x", "github:desktop/x", "desktop.widget/v1", "desktop"],
+    ["@side-dock/x", "github:side-dock/x", "side-dock.action/v1", "side-dock"],
+    ["@clipboard/x", "github:clipboard/x", "clipboard.item/v1", "clipboard"],
+    ["@tray-menu/x", "github:tray-menu/x", "tray-menu.card/v1", "island"],
+    ["@builtin/x", "github:builtin/x", "builtin.core/v1", "island"],
+  ];
+
+  for (const [pkgName, repo, slotName, surface] of hostAttacks) {
+    assert.equal(canDeclareSlotPoint(pkgName, slotName), false, `${pkgName} must not own ${slotName}`);
+    assert.equal(canDeclareSlotPoint(pkgName, slotName, { official: true }), false, `${pkgName} must not own ${slotName} even with official`);
+    const manifest = withApp((app, root) => {
+      root.name = pkgName;
+      root.repository = repo;
+      app.provides = [];
+      app.slotPoints = { [slotName]: { surface } };
+    });
+    const result = validateManifest(manifest);
+    assert.equal(result.ok, false, `${pkgName} -> ${slotName} should fail validation`);
+    assert.ok(codes(result).includes("name-reserved"), `${pkgName} must fail with name-reserved: ${JSON.stringify(result.errors)}`);
+    assert.ok(codes(result).includes("slot-point-scope"), `${pkgName} -> ${slotName} must fail with slot-point-scope: ${JSON.stringify(result.errors)}`);
+  }
+
+  assert.equal(canDeclareSlotPoint("@alice/deck", "unscoped/v1"), false);
+  assert.equal(canDeclareSlotPoint("@alice/deck", "alice-extra.cards/v1"), false);
+  assert.equal(canDeclareSlotPoint("@alice-extra/deck", "alice.cards/v1"), false);
+  assert.equal(canDeclareSlotPoint("builtin-settings", "settings.layout/v1", { builtin: true }), true);
 });

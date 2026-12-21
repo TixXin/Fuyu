@@ -1,5 +1,7 @@
 import { checkExtensionSchema } from "./extensions.mjs";
-import { ownsService, SERVICE_NAME, serviceScope } from "./names.mjs";
+import { BUILTIN_SLOT_NAMES, canDeclareSlotPoint, LEGACY_SLOT_OWNERS, SERVICE_NAME, serviceScope } from "./names.mjs";
+
+export { BUILTIN_SLOT_NAMES, canDeclareSlotPoint, LEGACY_SLOT_OWNERS };
 
 export const MAX_SLOT_POINTS = 16;
 export const MAX_SLOT_POINT_PROPS = 32;
@@ -10,28 +12,11 @@ export const SLOT_POINT_ACCEPTS = Object.freeze(["view", "react"]);
 export const SLOT_PROP_NAME = /^[A-Za-z_$][A-Za-z0-9_$]{0,63}$/;
 const FORBIDDEN_PROP_NAMES = new Set(["__proto__", "constructor", "prototype"]);
 
-export const LEGACY_SLOT_OWNERS = Object.freeze({
-  "desktop.widget/v1": Object.freeze(["@fuyu/base-desktop-widgets"]),
-  "side-dock.action/v1": Object.freeze(["@fuyu/base-side-dock"]),
-});
-
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const cloneJson = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 
 export function isAllowedSlotPropName(name) {
   return typeof name === "string" && SLOT_PROP_NAME.test(name) && !FORBIDDEN_PROP_NAMES.has(name);
-}
-
-export function canDeclareSlotPoint(pluginName, slotName, options = {}) {
-  if (options.builtin === true) return true;
-  if (typeof slotName !== "string" || !SERVICE_NAME.test(slotName)) return false;
-  if (ownsService(pluginName, slotName)) return true;
-  if (options.official === true && typeof pluginName === "string") {
-    const grants = isObject(options.slotGrants) ? options.slotGrants : LEGACY_SLOT_OWNERS;
-    const allowed = grants[slotName];
-    if (Array.isArray(allowed) && allowed.includes(pluginName)) return true;
-  }
-  return false;
 }
 
 export function checkSlotPoints(app, pluginName, path, check, options = {}) {

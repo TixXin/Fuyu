@@ -1,8 +1,39 @@
+import type { ClientEntry } from "@fuyu/plugin-base/client";
 import type { SlotRegistry } from "@fuyu/plugin-base/client/slots";
-import { declaredSlotPointsOfOwner } from "../../features/plugin-kernel/slotPointsRegistry.ts";
+import {
+  declaredSlotPointsOfOwner,
+  selectWindowClients,
+  type DeclaredSlotPoint,
+} from "../../features/plugin-kernel/slotPointsRegistry.ts";
 import type { PluginWindowViewMeta, SlotEntry } from "../../features/plugin-kernel/slots.ts";
 
 const BUILTIN_PLUGIN_WINDOW_SLOT = "plugin-window.view/v1";
+
+export function selectPluginWindowClients(
+  clients: readonly ClientEntry[],
+  {
+    plugin,
+    slot = "",
+    registry,
+    declared,
+  }: {
+    plugin: string;
+    slot?: string;
+    registry: SlotRegistry;
+    declared?: Readonly<Record<string, DeclaredSlotPoint>>;
+  },
+): ClientEntry[] {
+  const windowClients = selectWindowClients(clients, "plugin-window", registry);
+  if (!plugin) return [];
+  const allOwned = ownedPluginWindowSlots(plugin, registry, declared);
+  const activeOwned = slot ? (allOwned.includes(slot) ? [slot] : []) : allOwned;
+  const ownedSet = new Set(activeOwned);
+  return windowClients.filter((entry) => {
+    if (entry.plugin === plugin) return true;
+    if (ownedSet.size === 0 || !Array.isArray(entry.slots)) return false;
+    return entry.slots.some((s) => ownedSet.has(s));
+  });
+}
 
 export interface ResolvePluginWindowInput<P extends object = Record<string, unknown>> {
   plugin: string;
@@ -34,12 +65,20 @@ export function findOwnPluginWindowEntry<P extends object>(
   );
 }
 
-export function ownedPluginWindowSlots(plugin: string, registry: SlotRegistry): string[] {
+export function ownedPluginWindowSlots(
+  plugin: string,
+  registry: SlotRegistry,
+  declared?: Readonly<Record<string, DeclaredSlotPoint>>,
+): string[] {
   if (!plugin || registry.disabledOwners().includes(plugin)) return [];
   const fromRegistry = registry
     .names("plugin-window")
     .filter((name) => name !== BUILTIN_PLUGIN_WINDOW_SLOT && registry.rule(name)?.owner === plugin);
-  const fromDeclared = declaredSlotPointsOfOwner(plugin, "plugin-window");
+  const fromDeclared = declared
+    ? Object.entries(declared)
+        .filter(([, spec]) => spec.owner === plugin && spec.active !== false && spec.surface === "plugin-window")
+        .map(([slotName]) => slotName)
+    : declaredSlotPointsOfOwner(plugin, "plugin-window");
   return [...new Set([...fromRegistry, ...fromDeclared])];
 }
 

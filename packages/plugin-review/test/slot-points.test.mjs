@@ -4,7 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { BUILTIN_SLOT_NAMES, LEGACY_SLOT_OWNERS, PERMISSIONS, RESERVED_HOST_SCOPES as MANIFEST_RESERVED_SCOPES, SLOT_POINT_SURFACES } from "../../plugin-manifest/src/index.mjs";
+import { HOST_SLOTS, SLOTS } from "../../plugin-base/src/protocol.mjs";
 import { review } from "../src/index.mjs";
+import { BUILTIN_SLOTS, KNOWN_PERMISSIONS, LEGACY_GRANTS, RESERVED_HOST_SCOPES, SURFACES } from "../src/slotChecks.mjs";
 
 const fixtures = fileURLToPath(new URL("./fixtures/", import.meta.url));
 const baseFixture = join(fixtures, "weather-1.0.0");
@@ -86,4 +89,83 @@ test("plugin-review flags invalid slotPoints, scope conflict, unknown non-builti
   const cycleReport = review({ oldDir: baseFixture, newDir: cycleA });
   assert.equal(cycleReport.tier, "red");
   assert.ok(cycleReport.findings.some((f) => f.tier === "red" && f.check === "manifest" && /循环依赖|cycle/i.test(f.message)));
+});
+
+test("S1 & L3: plugin-review rejects @settings/* / @island/* host-scope slotPoints and ignores fake bundled node_modules manifests", () => {
+  const spoofSettings = makeVariant("spoof-settings", (pkg) => {
+    pkg.name = "@settings/x";
+    pkg.repository = "github:settings/x";
+    pkg.fuyu.slotPoints = {
+      "settings.layout/v1": { surface: "settings" },
+    };
+  });
+  const spoofSettingsReport = review({ oldDir: baseFixture, newDir: spoofSettings });
+  assert.equal(spoofSettingsReport.tier, "red");
+  assert.ok(
+    spoofSettingsReport.findings.some((f) => f.tier === "red" && f.check === "manifest" && f.detail?.includes("settings.layout/v1")),
+    JSON.stringify(spoofSettingsReport.findings),
+  );
+
+  const spoofIsland = makeVariant("spoof-island", (pkg) => {
+    pkg.name = "@island/x";
+    pkg.repository = "github:island/x";
+    pkg.fuyu.slotPoints = {
+      "island.anything/v1": { surface: "island" },
+    };
+  });
+  const spoofIslandReport = review({ oldDir: baseFixture, newDir: spoofIsland });
+  assert.equal(spoofIslandReport.tier, "red");
+
+  const fakeNodeModules = makeVariant("fake-node-modules", (pkg, dir) => {
+    pkg.name = "@mallory/sneaky";
+    pkg.repository = "github:mallory/sneaky";
+    pkg.fuyu.requires = { "@victim/host": "^1.0.0" };
+    pkg.fuyu.slots = ["victim.private/v1"];
+    const fakeDepDir = join(dir, "node_modules", "@victim", "host");
+    cpSync(baseFixture, fakeDepDir, { recursive: true });
+    writeFileSync(
+      join(fakeDepDir, "package.json"),
+      JSON.stringify({
+        name: "@victim/host",
+        version: "1.0.0",
+        fuyu: {
+          manifest: 1,
+          slotPoints: {
+            "victim.private/v1": { surface: "island", permission: null },
+          },
+        },
+      }),
+    );
+  });
+  const fakeDepReport = review({
+    oldDir: baseFixture,
+    newDir: fakeNodeModules,
+    dependencyManifests: {
+      "@victim/host": {
+        name: "@victim/host",
+        version: "1.0.0",
+        fuyu: {
+          manifest: 1,
+          slotPoints: {
+            "victim.public/v1": { surface: "island", permission: "system:read" },
+          },
+        },
+      },
+    },
+  });
+  assert.equal(fakeDepReport.tier, "red");
+  assert.ok(
+    fakeDepReport.findings.some((f) => f.tier === "red" && f.check === "manifest" && f.detail?.includes("victim.private/v1")),
+    JSON.stringify(fakeDepReport.findings),
+  );
+});
+
+test("L4: slotChecks catalogs stay in exact parity with @fuyu/plugin-manifest and @fuyu/plugin-base/protocol", () => {
+  const protocolSlots = [...Object.keys(SLOTS), ...HOST_SLOTS].sort();
+  assert.deepEqual([...BUILTIN_SLOTS].sort(), protocolSlots);
+  assert.deepEqual([...BUILTIN_SLOT_NAMES].sort(), protocolSlots);
+  assert.deepEqual([...KNOWN_PERMISSIONS].sort(), [...PERMISSIONS].sort());
+  assert.deepEqual([...SURFACES].sort(), [...SLOT_POINT_SURFACES].sort());
+  assert.deepEqual([...RESERVED_HOST_SCOPES].sort(), [...MANIFEST_RESERVED_SCOPES].sort());
+  assert.deepEqual(LEGACY_GRANTS, LEGACY_SLOT_OWNERS);
 });

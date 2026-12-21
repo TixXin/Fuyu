@@ -1,24 +1,31 @@
 import { Service } from "cordis";
 import { tagPluginError } from "./connection.mjs";
+import { sealService } from "./seal-service.mjs";
+
+const ORIGINAL = Symbol.for("cordis.original");
+const BRIDGE_MAP = new WeakMap();
 
 export class HostBridge extends Service {
   constructor(ctx, bridge) {
     super(ctx, "host");
-    this.bridge = bridge;
+    BRIDGE_MAP.set(this, bridge);
+    sealService(this);
   }
 
   call(method, params) {
+    const bridge = BRIDGE_MAP.get(this[ORIGINAL] ?? this);
     const plugin = this.ctx.fiber.name;
-    return Promise.resolve(this.bridge.call(plugin, method, params)).catch((error) => {
+    return Promise.resolve(bridge.call(plugin, method, params)).catch((error) => {
       throw tagPluginError(error, plugin);
     });
   }
 
   on(topic, listener) {
+    const bridge = BRIDGE_MAP.get(this[ORIGINAL] ?? this);
     const plugin = this.ctx.fiber.name;
     return this.ctx.effect(
       () =>
-        this.bridge.subscribe((message) => {
+        bridge.subscribe((message) => {
           if (message.plugin === plugin && message.topic === topic) listener(message.data);
         }),
       `ctx.host.on(${topic})`,
@@ -26,9 +33,11 @@ export class HostBridge extends Service {
   }
 }
 
+Object.freeze(HostBridge.prototype);
+
 export function createBridge(call) {
   const listeners = new Set();
-  return {
+  return Object.freeze({
     call: (plugin, method, params) => call("plugin.call", { plugin, method, params }),
     subscribe(listener) {
       listeners.add(listener);
@@ -37,5 +46,5 @@ export function createBridge(call) {
     deliver(message) {
       for (const listener of listeners) listener(message);
     },
-  };
+  });
 }

@@ -73,7 +73,7 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 ### `name-reserved`
 
-`@fuyu/` 留给官方插件。换成自己的作用域，也就是仓库所有者。
+`@fuyu/` 留给官方插件，宿主表面作用域（`@settings/`、`@island/`、`@plugin-window/`、`@desktop/`、`@side-dock/`、`@clipboard/`、`@tray-menu/`、`@builtin/`）留给浮屿主体。换成自己的作用域，也就是仓库所有者。
 
 ### `name-owner`
 

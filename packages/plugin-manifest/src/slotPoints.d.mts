@@ -38,12 +38,7 @@ export declare const SLOT_POINT_SURFACES: readonly SlotPointSurface[];
 export declare const SLOT_POINT_KINDS: readonly SlotPointKind[];
 export declare const SLOT_POINT_ACCEPTS: readonly SlotPointAcceptMode[];
 export declare const SLOT_PROP_NAME: RegExp;
-export declare const LEGACY_SLOT_OWNERS: Readonly<Record<string, readonly string[]>>;
+export { BUILTIN_SLOT_NAMES, canDeclareSlotPoint, LEGACY_SLOT_OWNERS } from "./names.mjs";
 
 export declare function isAllowedSlotPropName(name: unknown): name is string;
-export declare function canDeclareSlotPoint(
-  pluginName: unknown,
-  slotName: unknown,
-  options?: { builtin?: boolean; official?: boolean; slotGrants?: Readonly<Record<string, readonly string[]>> },
-): boolean;
 export declare function slotPointsOf(app: unknown): Record<string, NormalizedPluginSlotPoint>;

@@ -19,10 +19,20 @@ function isTempRoot(dir) {
 const SERVICE_NAME = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*\/v[1-9][0-9]{0,3}$/;
 const SLOT_PROP_NAME = /^[A-Za-z_$][A-Za-z0-9_$]{0,63}$/;
 const FORBIDDEN_PROP_NAMES = new Set(["__proto__", "constructor", "prototype"]);
-const SURFACES = new Set(["island", "desktop", "settings", "plugin-window", "side-dock", "clipboard"]);
+export const SURFACES = new Set(["island", "desktop", "settings", "plugin-window", "side-dock", "clipboard"]);
+export const RESERVED_HOST_SCOPES = new Set([
+  "settings",
+  "island",
+  "plugin-window",
+  "desktop",
+  "side-dock",
+  "clipboard",
+  "tray-menu",
+  "builtin",
+]);
 const KINDS = new Set(["list", "single"]);
 const ACCEPTS = new Set(["view", "react"]);
-const BUILTIN_SLOTS = new Set([
+export const BUILTIN_SLOTS = new Set([
   "island.page/v1",
   "island.header/v1",
   "island.collapsed/v1",
@@ -44,16 +54,16 @@ const BUILTIN_SLOTS = new Set([
   "plugin-window.view/v1",
   "tray-menu.card/v1",
 ]);
-const LEGACY_GRANTS = {
-  "desktop.widget/v1": ["@fuyu/base-desktop-widgets"],
-  "side-dock.action/v1": ["@fuyu/base-side-dock"],
-};
+export const LEGACY_GRANTS = Object.freeze({
+  "desktop.widget/v1": Object.freeze(["@fuyu/base-desktop-widgets"]),
+  "side-dock.action/v1": Object.freeze(["@fuyu/base-side-dock"]),
+});
 const SCHEMA_FIELDS = new Set([
   "type", "properties", "required", "items", "enum", "const", "minLength",
   "maxLength", "minimum", "maximum", "minItems", "maxItems", "additionalProperties", "description",
 ]);
 const SCHEMA_TYPES = new Set(["object", "array", "string", "number", "integer", "boolean", "null"]);
-const KNOWN_PERMISSIONS = new Set([
+export const KNOWN_PERMISSIONS = new Set([
   "approvals:read", "approvals:decide", "approvals:submit",
   "system:read", "system:audio", "system:display", "system:power", "system:apps", "system:radio",
   "pointer:region", "pointer:global", "computer:read", "computer:control",
@@ -62,6 +72,7 @@ const KNOWN_PERMISSIONS = new Set([
   "notifications:show", "desktop:bounds", "desktop:layout",
   "clipboard:rich", "capture:screen", "ocr:read", "drag:files",
   "biometrics:authenticate", "agents:transcript",
+  "island:surface-elevated", "island:surface-force-reveal",
 ]);
 
 function isObject(value) {
@@ -70,15 +81,31 @@ function isObject(value) {
 
 function scopeOf(pluginName) {
   if (typeof pluginName !== "string") return null;
-  const match = /^@([a-z][a-z0-9-]*)\/[^/]+$/.exec(pluginName);
+  const match = /^@([a-z0-9][a-z0-9._~-]*)\/[^/]+$/.exec(pluginName);
   return match ? match[1] : null;
+}
+
+function isReservedScope(scope) {
+  if (typeof scope !== "string" || !scope) return false;
+  const lower = scope.toLowerCase();
+  return RESERVED_HOST_SCOPES.has(lower) || RESERVED_HOST_SCOPES.has(lower.split(".")[0]);
+}
+
+function slotScopeOf(slotName) {
+  if (typeof slotName !== "string" || !SERVICE_NAME.test(slotName)) return null;
+  const slash = slotName.indexOf("/");
+  const dot = slotName.indexOf(".");
+  return dot > 0 && dot < slash ? slotName.slice(0, dot) : null;
 }
 
 function ownsSlotPoint(pluginName, slotName) {
   const scope = scopeOf(pluginName);
-  if (scope && SERVICE_NAME.test(slotName) && slotName.startsWith(`${scope}.`)) return true;
+  if (!scope || !/^[a-z][a-z0-9-]*$/.test(scope) || isReservedScope(scope)) return false;
   if (scope === "fuyu" && Array.isArray(LEGACY_GRANTS[slotName]) && LEGACY_GRANTS[slotName].includes(pluginName)) return true;
-  return false;
+  if (BUILTIN_SLOTS.has(slotName)) return false;
+  const slotScope = slotScopeOf(slotName);
+  if (!slotScope || isReservedScope(slotScope)) return false;
+  return scope === slotScope;
 }
 
 function validMetaSchema(node, depth = 0) {
@@ -126,12 +153,9 @@ function depsOfPkg(pkg) {
   return [...out];
 }
 
-function readDirectCandidate(resolvedRoot, parentDir, dep) {
+function readSiblingCandidate(parentDir, dep) {
   const parts = dep.split("/");
-  const candidates = [
-    join(resolvedRoot, "node_modules", ...parts, "package.json"),
-    join(parentDir, ...parts, "package.json"),
-  ];
+  const candidates = [join(parentDir, ...parts, "package.json")];
   if (parts.length === 2 && parts[0].startsWith("@")) {
     candidates.push(join(parentDir, parts[1], "package.json"));
   }
@@ -144,6 +168,7 @@ function readDirectCandidate(resolvedRoot, parentDir, dep) {
 
 function collectCatalog(nextVersion, provided, directDeps) {
   const catalog = new Map();
+  const hasProvided = provided !== null && provided !== undefined;
   if (provided instanceof Map) {
     for (const [name, pkg] of provided.entries()) {
       if (isObject(pkg)) catalog.set(name, pkg);
@@ -155,9 +180,11 @@ function collectCatalog(nextVersion, provided, directDeps) {
   }
   if (!directDeps.length || !nextVersion?.dir) return catalog;
   const resolvedRoot = resolve(nextVersion.dir);
-  const parentDir = dirname(resolvedRoot);
   const selfPkg = readPkgFile(join(resolvedRoot, "package.json"));
   if (selfPkg) catalog.set(selfPkg.name, selfPkg);
+  if (hasProvided) return catalog;
+  const parentDir = dirname(resolvedRoot);
+  if (isTempRoot(parentDir)) return catalog;
   let scannedSiblings = false;
   const queue = [...directDeps];
   const visited = new Set(selfPkg ? [selfPkg.name] : []);
@@ -167,22 +194,20 @@ function collectCatalog(nextVersion, provided, directDeps) {
     visited.add(dep);
     let depPkg = catalog.get(dep) ?? null;
     if (!depPkg) {
-      depPkg = readDirectCandidate(resolvedRoot, parentDir, dep);
+      depPkg = readSiblingCandidate(parentDir, dep);
       if (depPkg) catalog.set(dep, depPkg);
     }
     if (!depPkg && !scannedSiblings) {
       scannedSiblings = true;
-      if (!isTempRoot(parentDir)) {
-        let siblings = [];
-        try {
-          siblings = readdirSync(parentDir, { withFileTypes: true });
-        } catch {}
-        if (siblings.length <= MAX_SIBLING_SCAN) {
-          for (const entry of siblings) {
-            if (!entry.isDirectory() || entry.name === "node_modules" || entry.name.startsWith(".")) continue;
-            const pkg = readPkgFile(join(parentDir, entry.name, "package.json"));
-            if (pkg && !catalog.has(pkg.name)) catalog.set(pkg.name, pkg);
-          }
+      let siblings = [];
+      try {
+        siblings = readdirSync(parentDir, { withFileTypes: true });
+      } catch {}
+      if (siblings.length <= MAX_SIBLING_SCAN) {
+        for (const entry of siblings) {
+          if (!entry.isDirectory() || entry.name === "node_modules" || entry.name.startsWith(".")) continue;
+          const pkg = readPkgFile(join(parentDir, entry.name, "package.json"));
+          if (pkg && !catalog.has(pkg.name)) catalog.set(pkg.name, pkg);
         }
       }
       depPkg = catalog.get(dep) ?? null;
@@ -198,6 +223,10 @@ function collectCatalog(nextVersion, provided, directDeps) {
 
 export function slotAndCycleChecks(nextVersion, add, providedManifests = null) {
   const facts = nextVersion.facts;
+  const selfScope = scopeOf(facts.name);
+  if (selfScope && isReservedScope(selfScope)) {
+    add("red", "manifest", "插件名称使用了宿主保留作用域", { file: "package.json", detail: facts.name });
+  }
   const rawDefs = facts.slotPointDefs;
   if (rawDefs !== undefined && rawDefs !== null) {
     if (!isObject(rawDefs)) {
@@ -276,26 +305,38 @@ export function slotAndCycleChecks(nextVersion, add, providedManifests = null) {
   }
 
   const experimental = new Set(facts.experimental);
+  const grantedPerms = new Set(facts.permissions);
   const ownPoints = isObject(rawDefs) ? rawDefs : {};
+  const hasExplicitCatalog = providedManifests !== null && providedManifests !== undefined;
   for (const slot of facts.slots) {
-    if (BUILTIN_SLOTS.has(slot) || experimental.has(slot) || Object.hasOwn(ownPoints, slot)) continue;
-    let matchedInDep = false;
+    if (BUILTIN_SLOTS.has(slot) || experimental.has(slot) || (Object.hasOwn(ownPoints, slot) && ownsSlotPoint(facts.name, slot))) continue;
+    let matchedSpec = null;
     let hasUnresolvedMatchingScope = false;
     for (const dep of directDeps) {
       const depPkg = catalog.get(dep);
       if (depPkg) {
-        if (isObject(depPkg.fuyu?.slotPoints) && Object.hasOwn(depPkg.fuyu.slotPoints, slot)) {
-          matchedInDep = true;
+        if (isObject(depPkg.fuyu?.slotPoints) && Object.hasOwn(depPkg.fuyu.slotPoints, slot) && ownsSlotPoint(dep, slot)) {
+          matchedSpec = depPkg.fuyu.slotPoints[slot];
           break;
         }
-      } else {
+      } else if (!hasExplicitCatalog) {
         const depScope = scopeOf(dep);
-        if ((depScope && slot.startsWith(`${depScope}.`)) || LEGACY_GRANTS[slot]?.includes(dep)) {
+        const slotScope = slotScopeOf(slot);
+        if ((depScope && !isReservedScope(depScope) && depScope === slotScope) || LEGACY_GRANTS[slot]?.includes(dep)) {
           hasUnresolvedMatchingScope = true;
         }
       }
     }
-    if (!matchedInDep && !hasUnresolvedMatchingScope) {
+    if (matchedSpec) {
+      if (typeof matchedSpec.permission === "string" && matchedSpec.permission && !grantedPerms.has(matchedSpec.permission)) {
+        add("red", "manifest", "fuyu.slots 引用的目标插槽要求额外权限但未在 fuyu.permissions 声明", {
+          file: "package.json",
+          detail: `${slot} (${matchedSpec.permission})`,
+        });
+      }
+      continue;
+    }
+    if (!hasUnresolvedMatchingScope) {
       add("red", "manifest", "fuyu.slots 引用了未知且未在 requires / enhances 目标清单声明的插槽", { file: "package.json", detail: slot });
     }
   }

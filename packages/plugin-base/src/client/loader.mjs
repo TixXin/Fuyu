@@ -5,16 +5,22 @@ import { createDevLog } from "./dev-log.mjs";
 import { APP_CLIENT_SERVICES } from "../app/client.mjs";
 import { PluginLocale } from "./locale-service.mjs";
 import { Keys } from "./keys-service.mjs";
+import { sealService } from "./seal-service.mjs";
 import { Slots } from "./slot-service.mjs";
+
+const ORIGINAL = Symbol.for("cordis.original");
+const SERVICES_PROXY = new WeakMap();
 
 class PluginServices extends Service {
   constructor(ctx, proxy) {
     super(ctx, "services");
-    this.proxy = proxy;
+    SERVICES_PROXY.set(this, proxy);
+    sealService(this);
   }
 
   get(definition) {
-    const client = this.proxy.get(definition);
+    const proxy = SERVICES_PROXY.get(this[ORIGINAL] ?? this);
+    const client = proxy.get(definition);
     const plugin = this.ctx.fiber.name;
     if (!plugin || !client || typeof client !== "object") return client;
     const wrapped = {};
@@ -32,17 +38,20 @@ class PluginServices extends Service {
   }
 
   list() {
-    return this.proxy.list();
+    return SERVICES_PROXY.get(this[ORIGINAL] ?? this).list();
   }
 
   has(name) {
-    return this.proxy.has(name);
+    return SERVICES_PROXY.get(this[ORIGINAL] ?? this).has(name);
   }
 
   watch(watcher) {
-    return this.ctx.effect(() => this.proxy.watch(watcher), "ctx.services.watch()");
+    const proxy = SERVICES_PROXY.get(this[ORIGINAL] ?? this);
+    return this.ctx.effect(() => proxy.watch(watcher), "ctx.services.watch()");
   }
 }
+
+Object.freeze(PluginServices.prototype);
 
 export function createLoader(options) {
   const { registry, base, bridge, connectPlugin = null, locale = null, appServices = APP_CLIENT_SERVICES, importModule = (url) => import(/* @vite-ignore */ url), checkFile = defaultCheck, loadStyle = defaultLoadStyle, documentObject = globalThis.document ?? null, onStatus, sendDevLog = null } = options;
@@ -67,7 +76,16 @@ export function createLoader(options) {
     const hasDeclaredSlotPoints = (entry.slotPoints && typeof entry.slotPoints === "object" && !Array.isArray(entry.slotPoints)) || typeof entry.token === "string";
     const slotPoints = hasDeclaredSlotPoints ? (entry.slotPoints && typeof entry.slotPoints === "object" && !Array.isArray(entry.slotPoints) ? entry.slotPoints : {}) : null;
     const official = entry.official === true;
-    const slotOptions = { registry, experimental, permissions, slotPoints, official };
+    const slotOptions = {
+      registry,
+      experimental,
+      permissions,
+      slotPoints,
+      official,
+      onError: (_owner, slotName, error) => {
+        devLog?.report(entry, { level: "error", source: "error", text: `slot "${slotName}" onChange listener failed: ${error?.stack ?? error}` });
+      },
+    };
     const shared = experimental.length === 0 && permissions.length === 0 && slotPoints === null && !official;
     if (!connectPlugin) {
       if (shared) {

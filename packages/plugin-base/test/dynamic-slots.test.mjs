@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createElement } from "react";
+import { act, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createLoader } from "@fuyu/plugin-base/client";
 import { createSlots, sanitizeSlotProps, SlotError } from "@fuyu/plugin-base/client/slots";
+import { installDom, loadReactDomClient } from "../src/testing/dom.mjs";
 
 const View = ({ cardId }) => createElement("span", null, cardId ?? "ok");
 const failsWith = (code) => (error) => error instanceof SlotError && error.code === code;
@@ -199,25 +200,47 @@ test("host and contributor plugins complete full lifecycle in both startup order
     onError: (failure) => boundaryErrors.push(failure),
   });
   for (const el of elements) {
-    assert.deepEqual(Object.keys(el.props), ["slot", "id", "plugin", "fallback", "onError", "children"]);
-    assert.deepEqual(Object.keys(el.props.children.props), []);
+    assert.equal(Object.isFrozen(el), true);
+    assert.deepEqual(Object.keys(el.props), []);
   }
 
-  const goodElement = elements.find((el) => el.props.id === "bob-card");
-  const badElement = elements.find((el) => el.props.id === "boom-card");
+  const [goodElement] = hostHandle.render({
+    id: "bob-card",
+    props: { cardId: "deck-1", width: 280, hostInternalSecret: "never-pass" },
+  });
   const html = renderToStaticMarkup(goodElement);
   assert.match(html, /data-slot="alice\.cards\/v1"/);
   assert.match(html, /data-plugin="@bob\/card"/);
   assert.match(html, /<article data-card="deck-1">w:280<\/article>/);
   assert.deepEqual(receivedProps, [{ cardId: "deck-1", width: 280 }]);
 
-  const boundaryInstance = new badElement.type(badElement.props);
-  const boom = new Error("contributor crash");
-  boundaryInstance.state = badElement.type.getDerivedStateFromError(boom);
-  boundaryInstance.componentDidCatch(boom);
-  assert.equal(boundaryInstance.render(), null);
-  assert.equal(boundaryErrors.length, 1);
-  assert.equal(boundaryErrors[0].plugin, "@mallory/boom");
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  await installDom();
+  const { createRoot } = await loadReactDomClient();
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const prevError = console.error;
+  console.error = () => {};
+  try {
+    await act(async () => {
+      root.render(
+        createElement(hostHandle.Slot, {
+          props: { cardId: "deck-2", width: 300, hostInternalSecret: "never-pass" },
+          onError: (failure) => boundaryErrors.push(failure),
+        }),
+      );
+    });
+    assert.match(container.innerHTML, /data-card="deck-2"/);
+    assert.equal(boundaryErrors.length, 1);
+    assert.equal(boundaryErrors[0].plugin, "@mallory/boom");
+  } finally {
+    console.error = prevError;
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  }
 
   await loader.sync([bobEntry, malloryEntry]);
   assert.equal(hostHandle.active, false);

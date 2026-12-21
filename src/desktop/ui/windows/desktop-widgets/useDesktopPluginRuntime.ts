@@ -2,6 +2,7 @@ import { useEffect, useMemo } from "react";
 import { widgetIdOf } from "../../features/desktop-widgets/layout";
 import type { DesktopWidgetItem } from "../../features/desktop-widgets/types";
 import {
+  isDesktopCapableDormant,
   resolveNeededDesktopPlugins,
   selectDesktopClients,
   widgetMatchesPlugin,
@@ -56,7 +57,7 @@ export function useDesktopPluginRuntime(
     return dormant.some(
       (entry) =>
         widgetMatchesPlugin(wid, entry.plugin, item.pluginId) &&
-        (isPluginWaking(entry.plugin) || entry.slots.includes("desktop.widget/v1") || entry.slots.includes("island.widget/v1") || Boolean(entry.desktopWidgets)),
+        (isPluginWaking(entry.plugin) || isDesktopCapableDormant(entry)),
     );
   };
 
