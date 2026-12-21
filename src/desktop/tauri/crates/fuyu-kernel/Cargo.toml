@@ -37,6 +37,7 @@ lettre = { version = "0.11", default-features = false, features = ["smtp-transpo
 keyring = { version = "4.2", default-features = false, features = ["v1", "windows-native-keyring-store"] }
 mailparse = "0.17"
 mdns-sd = "0.22"
+minisign-verify = "0.2"
 native-tls = "0.2"
 plugin-base = { path = "../plugin-base" }
 quick-xml = "0.39"

@@ -1,12 +1,18 @@
-use std::time::{Duration, Instant};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
-use super::download_mirrors::{self, Exhausted, Failure, FailureKind, CONNECT_TIMEOUT, READ_TIMEOUT};
+use super::download_mirrors::{self, Exhausted, CONNECT_TIMEOUT, READ_TIMEOUT};
 use super::update_runtime::{change, Stage};
-use fuyu_kernel::system::update::channel::{channel_endpoints, pick_newest, source_groups};
 use crate::user_error::UserError;
+use fuyu_kernel::system::update::{
+    channel::{channel_endpoints, pick_newest, source_groups},
+    staged::{download_to_disk, DownloadRequest, StageError, StagedPackage},
+};
 
 use serde::Serialize;
-use tauri::{ipc::Channel, AppHandle, Url};
+use tauri::{ipc::Channel, AppHandle, Manager, Url};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 pub(super) const CHECK_TIMEOUT: Duration = Duration::from_secs(20);
@@ -33,7 +39,7 @@ pub enum DownloadEvent {
     Finished,
 }
 
-pub(super) fn configured_endpoints(app: &AppHandle) -> Result<Vec<Url>, String> {
+pub(super) fn updater_config(app: &AppHandle) -> Result<tauri_plugin_updater::Config, String> {
     if super::msix::is_packaged() {
         return Err("The Microsoft Store app is updated by the Store.".to_string());
     }
@@ -44,9 +50,17 @@ pub(super) fn configured_endpoints(app: &AppHandle) -> Result<Vec<Url>, String> 
         .get("updater")
         .cloned()
         .ok_or("The updater is not configured")?;
-    serde_json::from_value::<tauri_plugin_updater::Config>(config)
-        .map(|config| config.endpoints)
-        .map_err(|error| error.to_string())
+    serde_json::from_value::<tauri_plugin_updater::Config>(config).map_err(|error| error.to_string())
+}
+
+pub(super) fn configured_endpoints(app: &AppHandle) -> Result<Vec<Url>, String> {
+    Ok(updater_config(app)?.endpoints)
+}
+
+pub(super) fn staged_dir(app: &AppHandle) -> PathBuf {
+    crate::home_dir::fuyu_home(app.path())
+        .map(|home| home.join("updates").join("staged"))
+        .unwrap_or_else(|_| std::env::temp_dir().join("fuyu-updates-staged"))
 }
 
 async fn check_group(app: AppHandle, endpoints: Vec<Url>) -> Result<Option<Update>, String> {
@@ -59,8 +73,12 @@ async fn check_group(app: AppHandle, endpoints: Vec<Url>) -> Result<Option<Updat
     if let Some(proxy) = super::updater::proxy_url().map_err(|error| error.to_string())? {
         builder = builder.proxy(proxy);
     }
-    builder.build().map_err(|error| error.to_string())?
-        .check().await.map_err(|error| error.to_string())
+    builder
+        .build()
+        .map_err(|error| error.to_string())?
+        .check()
+        .await
+        .map_err(|error| error.to_string())
 }
 
 async fn check(app: &AppHandle, channel: &str) -> Result<Option<Update>, String> {
@@ -102,16 +120,23 @@ pub(super) async fn check_channel(app: &AppHandle, channel: &str) -> Result<Opti
                 Ok(info)
             }
             Err(error) => {
-                change(&task_app, |runtime| { runtime.fail(&error, true); Ok(()) })?;
+                change(&task_app, |runtime| {
+                    runtime.fail(&error, true);
+                    Ok(())
+                })?;
                 Err(UserError::from(error))
             }
         }
-    }).await;
+    })
+    .await;
     match result {
         Ok(result) => result,
         Err(error) => {
             let detail = error.to_string();
-            change(app, |runtime| { runtime.fail(&detail, true); Ok(()) })?;
+            change(app, |runtime| {
+                runtime.fail(&detail, true);
+                Ok(())
+            })?;
             Err(detail.into())
         }
     }
@@ -122,17 +147,13 @@ pub async fn updater_check(app: AppHandle, channel: String) -> Result<Option<Upd
     check_channel(&app, &channel).await
 }
 
-fn classify(error: &tauri_plugin_updater::Error) -> Failure {
-    use tauri_plugin_updater::Error;
-    match error {
-        Error::Reqwest(error) => Failure::from_reqwest(error),
-        Error::Network(message) => Failure::new(FailureKind::Status, message.clone()),
-        Error::Minisign(_) | Error::Base64(_) | Error::SignatureUtf8(_) => Failure::new(FailureKind::Invalid, error.to_string()),
-        other => Failure::new(FailureKind::Unreachable, other.to_string()),
-    }
-}
-
-pub(super) async fn download(app: &AppHandle, update: &mut Update, on_event: Option<&Channel<DownloadEvent>>) -> Result<Vec<u8>, String> {
+pub(super) async fn download(
+    app: &AppHandle,
+    update: &mut Update,
+    on_event: Option<&Channel<DownloadEvent>>,
+) -> Result<StagedPackage, String> {
+    let config = updater_config(app)?;
+    let dir = staged_dir(app);
     let original = update.download_url.clone();
     let mut attempts = Vec::new();
     for source in download_mirrors::sources(original.as_str()) {
@@ -144,38 +165,71 @@ pub(super) async fn download(app: &AppHandle, update: &mut Update, on_event: Opt
             runtime.snapshot.total = 0;
             Ok(())
         });
-        let result = download_from(app, update, on_event).await;
+        let result = download_from(app, update, &config, &dir, on_event).await;
         update.download_url = original.clone();
         match result {
-            Ok(bytes) => return Ok(bytes),
-            Err(error) => attempts.push((source.name, classify(&error))),
+            Ok(staged) => return Ok(staged),
+            Err(error) => attempts.push((source.name, error.to_failure())),
         }
     }
     let what = format!("Fuyu {}", update.version);
     Err(Exhausted { attempts }.to_user_error(&what).to_string())
 }
 
-async fn download_from(app: &AppHandle, update: &Update, on_event: Option<&Channel<DownloadEvent>>) -> Result<Vec<u8>, tauri_plugin_updater::Error> {
+async fn download_from(
+    app: &AppHandle,
+    update: &Update,
+    config: &tauri_plugin_updater::Config,
+    dir: &std::path::Path,
+    on_event: Option<&Channel<DownloadEvent>>,
+) -> Result<StagedPackage, StageError> {
     let mut started = false;
     let mut pending: usize = 0;
     let mut reported = Instant::now();
-    update.download(
+    let headers: Vec<(String, String)> = update
+        .headers
+        .iter()
+        .filter_map(|(name, value)| value.to_str().ok().map(|v| (name.as_str().to_owned(), v.to_owned())))
+        .collect();
+    let proxy = update.proxy.as_ref().map(Url::as_str);
+    let request = DownloadRequest {
+        url: update.download_url.as_str(),
+        signature: &update.signature,
+        pubkey: &config.pubkey,
+        announced_version: &update.version,
+        require_signed_version: config.require_signed_version,
+        headers: &headers,
+        timeout: update.timeout,
+        proxy,
+        no_proxy: update.no_proxy,
+        dangerous_accept_invalid_certs: config.dangerous_accept_invalid_certs,
+        dangerous_accept_invalid_hostnames: config.dangerous_accept_invalid_hostnames,
+        staged_dir: dir,
+    };
+    let result = download_to_disk(
+        request,
         |chunk_length, content_length| {
             pending = pending.saturating_add(chunk_length);
             if !started || reported.elapsed() >= PROGRESS_EVERY {
                 let bytes = std::mem::take(&mut pending);
                 reported = Instant::now();
                 let _ = change(app, |runtime| {
-                    if !started { runtime.snapshot.total = content_length.unwrap_or(0); }
+                    if !started {
+                        runtime.snapshot.total = content_length.unwrap_or(0);
+                    }
                     runtime.snapshot.downloaded = runtime.snapshot.downloaded.saturating_add(bytes);
                     Ok(())
                 });
             }
             if !started {
                 started = true;
-                if let Some(channel) = on_event { let _ = channel.send(DownloadEvent::Started { content_length }); }
+                if let Some(channel) = on_event {
+                    let _ = channel.send(DownloadEvent::Started { content_length });
+                }
             }
-            if let Some(channel) = on_event { let _ = channel.send(DownloadEvent::Progress { chunk_length }); }
+            if let Some(channel) = on_event {
+                let _ = channel.send(DownloadEvent::Progress { chunk_length });
+            }
         },
         || {
             let _ = change(app, |runtime| {
@@ -184,18 +238,29 @@ async fn download_from(app: &AppHandle, update: &Update, on_event: Option<&Chann
                 }
                 Ok(())
             });
-            if let Some(channel) = on_event { let _ = channel.send(DownloadEvent::Finished); }
+            if let Some(channel) = on_event {
+                let _ = channel.send(DownloadEvent::Finished);
+            }
         },
-    ).await
+    )
+    .await?;
+    Ok(result.package)
 }
 
 pub(super) fn join_error(app: &AppHandle, error: impl std::fmt::Display) -> UserError {
     let detail = error.to_string();
-    let _ = change(app, |runtime| { runtime.fail(&detail, false); Ok(()) });
+    let _ = change(app, |runtime| {
+        runtime.fail(&detail, false);
+        Ok(())
+    });
     UserError::from(detail)
 }
 
-pub(super) async fn download_version(app: &AppHandle, expected_version: &str, expected_channel: &str) -> Result<(), UserError> {
+pub(super) async fn download_version(
+    app: &AppHandle,
+    expected_version: &str,
+    expected_channel: &str,
+) -> Result<(), UserError> {
     super::updater::refuse_portable()?;
     let mut update = change(app, |runtime| runtime.begin_download(expected_version, expected_channel))?;
     update.timeout = Some(DOWNLOAD_TIMEOUT);
@@ -203,18 +268,29 @@ pub(super) async fn download_version(app: &AppHandle, expected_version: &str, ex
     let result = tauri::async_runtime::spawn(async move {
         let mut update = update;
         match download(&task_app, &mut update, None).await {
-            Ok(bytes) => change(&task_app, |runtime| { runtime.finish_download(update, bytes); Ok(()) }),
+            Ok(staged) => change(&task_app, |runtime| {
+                runtime.finish_download(update, staged);
+                Ok(())
+            }),
             Err(error) => {
-                change(&task_app, |runtime| { runtime.download_failed(update, &error); Ok(()) })?;
+                change(&task_app, |runtime| {
+                    runtime.download_failed(update, &error);
+                    Ok(())
+                })?;
                 Err(UserError::from(error))
             }
         }
-    }).await;
+    })
+    .await;
     result.unwrap_or_else(|error| Err(join_error(app, error)))
 }
 
 #[tauri::command]
-pub async fn updater_download(app: AppHandle, expected_version: String, expected_channel: String) -> Result<(), UserError> {
+pub async fn updater_download(
+    app: AppHandle,
+    expected_version: String,
+    expected_channel: String,
+) -> Result<(), UserError> {
     download_version(&app, &expected_version, &expected_channel).await
 }
 
@@ -232,18 +308,25 @@ async fn install_internal(
     let task_app = app.clone();
     let result = tauri::async_runtime::spawn(async move {
         let result = async {
-            let bytes = match ready {
-                Some(bytes) => {
+            let staged = match ready {
+                Some(staged) => {
                     if let Some(channel) = on_event.as_ref() {
                         let _ = channel.send(DownloadEvent::Finished);
                     }
-                    bytes
+                    staged
                 }
                 None => download(&task_app, &mut update, on_event.as_ref()).await?,
             };
-            let _ = change(&task_app, |runtime| { runtime.snapshot.stage = Stage::Installing; Ok(()) });
-            update.install(bytes).map_err(|error| error.to_string())
-        }.await;
+            let _ = change(&task_app, |runtime| {
+                runtime.snapshot.stage = Stage::Installing;
+                Ok(())
+            });
+            let bytes = staged.read_verified()?;
+            let installed = update.install(bytes).map_err(|error| error.to_string());
+            drop(staged);
+            installed
+        }
+        .await;
         change(&task_app, |runtime| {
             match &result {
                 Ok(()) => runtime.snapshot.stage = Stage::Done,
@@ -255,11 +338,16 @@ async fn install_internal(
             restart_after_install(&task_app);
         }
         result.map_err(UserError::from)
-    }).await;
+    })
+    .await;
     result.unwrap_or_else(|error| Err(join_error(app, error)))
 }
 
-pub(super) async fn install_ready(app: &AppHandle, expected_version: &str, expected_channel: &str) -> Result<(), UserError> {
+pub(super) async fn install_ready(
+    app: &AppHandle,
+    expected_version: &str,
+    expected_channel: &str,
+) -> Result<(), UserError> {
     install_internal(app, None, Some(expected_version), Some(expected_channel)).await
 }
 

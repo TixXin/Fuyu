@@ -22,6 +22,7 @@ pub(super) fn change<T>(app: &AppHandle, update: impl FnOnce(&mut Runtime<Update
         (result, runtime.snapshot.clone())
     };
     let _ = app.emit(STATE_EVENT, snapshot);
+    crate::tray_menu::push_state(app);
     super::update_background::wake();
     Ok(result)
 }

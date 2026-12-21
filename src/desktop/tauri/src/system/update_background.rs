@@ -91,6 +91,7 @@ async fn agents_are_busy(app: &AppHandle) -> bool {
 fn run_loop(app: AppHandle) {
     #[cfg(windows)]
     cleanup_old_cli_binaries();
+    fuyu_kernel::system::update::staged::cleanup_staged_dir(&update_channel::staged_dir(&app));
     let current_version = app.package_info().version.to_string();
     let mut download_tried: HashSet<String> = HashSet::new();
     let mut backup_failed: Option<String> = None;
@@ -108,19 +109,11 @@ fn run_loop(app: AppHandle) {
 
         if let Some(deadline) = next_update_check_at(&prefs, &snapshot, now_ms) {
             if deadline <= now_ms {
-                let checked = tauri::async_runtime::block_on(update_channel::check_channel(&app, channel.as_str())).is_ok();
+                let _ = tauri::async_runtime::block_on(update_channel::check_channel(&app, channel.as_str()));
                 snapshot = updater_state();
                 if let Some(at) = snapshot.last_checked_at {
                     record_checked_at(&app, at);
                     prefs.last_checked_at = Some(at);
-                }
-                if checked {
-                    let fresh = kernel::settings();
-                    let (latest_prefs, latest_channel) = read_prefs_and_channel(&fresh, &current_version, chrono::Utc::now().timestamp_millis());
-                    if let Some((version, key)) = should_notify_update(&latest_prefs, &snapshot, latest_channel) {
-                        outlet::push(update_reminder(&key, &version, kernel::locale()));
-                        record_notified_key(&app, &key);
-                    }
                 }
             }
         }
@@ -140,6 +133,18 @@ fn run_loop(app: AppHandle) {
             download_tried.insert(format!("{target_channel}:{version}"));
             let _ = tauri::async_runtime::block_on(update_channel::download_version(&app, &version, &target_channel));
             snapshot = updater_state();
+        }
+
+        let notify_settings = kernel::settings();
+        let (notify_prefs, notify_channel) = read_prefs_and_channel(&notify_settings, &current_version, chrono::Utc::now().timestamp_millis());
+        if let Some((version, key)) = should_notify_update(
+            &notify_prefs,
+            &snapshot,
+            notify_channel,
+            kernel::shell::island_open(),
+        ) {
+            outlet::push(update_reminder(&key, &version, snapshot.stage == Stage::Ready, kernel::locale()));
+            record_notified_key(&app, &key);
         }
 
         let can_check_idle = snapshot.stage == Stage::Ready && prefs.auto_update == AutoUpdateMode::Install;

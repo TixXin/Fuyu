@@ -67,8 +67,8 @@ pub async fn updater_rollback_prepare(app: AppHandle, target_version: String) ->
         };
         update.timeout = Some(DOWNLOAD_TIMEOUT);
         match download(&task_app, &mut update, None).await {
-            Ok(bytes) => change(&task_app, |runtime| {
-                runtime.finish_rollback_prepare(update, bytes);
+            Ok(staged) => change(&task_app, |runtime| {
+                runtime.finish_rollback_prepare(update, staged);
                 Ok(())
             }),
             Err(error) => {
@@ -87,10 +87,13 @@ pub async fn updater_rollback_prepare(app: AppHandle, target_version: String) ->
 #[tauri::command]
 pub async fn updater_rollback_install(app: AppHandle, expected_version: String) -> Result<(), UserError> {
     super::updater::refuse_portable()?;
-    let (update, bytes) = change(&app, |runtime| runtime.begin_rollback_install(&expected_version))?;
+    let (update, staged) = change(&app, |runtime| runtime.begin_rollback_install(&expected_version))?;
     let task_app = app.clone();
     let result = tauri::async_runtime::spawn(async move {
-        let install_result = update.install(bytes).map_err(|error| error.to_string());
+        let install_result = staged
+            .read_verified()
+            .and_then(|bytes| update.install(bytes).map_err(|error| error.to_string()));
+        drop(staged);
         change(&task_app, |runtime| {
             match &install_result {
                 Ok(()) => runtime.snapshot.stage = Stage::Done,
