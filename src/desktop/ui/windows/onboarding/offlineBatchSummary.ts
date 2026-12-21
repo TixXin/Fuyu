@@ -3,11 +3,15 @@ import type {
   MarketBatchSkipReason,
   MarketInspectedPackageBatch,
   MarketInspectedPackageBatchItem,
+  MarketLocalizedText,
 } from "@fuyu/plugin-services";
 
 export type OfflineBatchSkipKind =
   | "invalid"
+  | "revoked"
   | "official-no-index"
+  | "official-revocations-missing"
+  | "official-revocations-stale"
   | "official-blocked"
   | "missing-deps"
   | "excluded-deps"
@@ -18,6 +22,7 @@ export interface OfflineBatchSkipDetail {
   kind: OfflineBatchSkipKind;
   dependencies: string[];
   message: string;
+  reasons?: MarketLocalizedText[];
 }
 
 export interface OfflineBatchItemPlan {
@@ -34,6 +39,7 @@ export interface OfflineBatchSummary {
   installable: OfflineBatchItemPlan[];
   skipped: OfflineBatchItemPlan[];
   hasOfficialNoIndex: boolean;
+  hasOfficialRevocationIssue: boolean;
 }
 
 export interface OfflineBatchFailedItem {
@@ -50,13 +56,33 @@ export interface OfflineBatchResultSummary {
   failedItems: OfflineBatchFailedItem[];
   failedLabels: string[];
   hasOfficialNoIndex: boolean;
+  hasOfficialRevocationIssue: boolean;
+}
+
+function officialBlockKind(reason?: string | null): OfflineBatchSkipKind {
+  if (reason === "no-market-index") return "official-no-index";
+  if (reason === "revocations-missing") return "official-revocations-missing";
+  if (reason === "revocations-stale") return "official-revocations-stale";
+  return "official-blocked";
+}
+
+function isOfficialRevocationKind(kind?: OfflineBatchSkipKind): boolean {
+  return kind === "official-revocations-missing" || kind === "official-revocations-stale";
 }
 
 function classifySkipReason(skip: MarketBatchSkipReason): OfflineBatchSkipDetail {
   const dependencies = Array.isArray(skip.dependencies) ? [...skip.dependencies] : [];
+  if (skip.code === "revoked") {
+    return {
+      kind: "revoked",
+      dependencies: [],
+      message: skip.message,
+      ...(Array.isArray(skip.reasons) && skip.reasons.length > 0 ? { reasons: [...skip.reasons] } : {}),
+    };
+  }
   if (skip.code === "bad-official-signature") {
     return {
-      kind: skip.reason === "no-market-index" ? "official-no-index" : "official-blocked",
+      kind: officialBlockKind(skip.reason),
       dependencies: [],
       message: skip.message,
     };
@@ -86,9 +112,18 @@ function fallbackSkips(batch: MarketInspectedPackageBatch): Map<number, OfflineB
       skipped.set(item.index, { kind: "invalid", dependencies: [], message: item.message });
       continue;
     }
+    if (item.revocation?.level === "disable") {
+      skipped.set(item.index, {
+        kind: "revoked",
+        dependencies: [],
+        message: "",
+        ...(item.revocation.reasons.length > 0 ? { reasons: [...item.revocation.reasons] } : {}),
+      });
+      continue;
+    }
     if (item.signature.blocked) {
       skipped.set(item.index, {
-        kind: item.signature.reason === "no-market-index" ? "official-no-index" : "official-blocked",
+        kind: officialBlockKind(item.signature.reason),
         dependencies: [],
         message: item.signature.problems[0] ?? "",
       });
@@ -174,7 +209,8 @@ export function summarizeOfflineBatch(batch: MarketInspectedPackageBatch): Offli
   const installable = items.filter((item) => item.willInstall);
   const skipped = items.filter((item) => !item.willInstall);
   const hasOfficialNoIndex = skipped.some((item) => item.skip?.kind === "official-no-index");
-  return { items, installable, skipped, hasOfficialNoIndex };
+  const hasOfficialRevocationIssue = skipped.some((item) => isOfficialRevocationKind(item.skip?.kind));
+  return { items, installable, skipped, hasOfficialNoIndex, hasOfficialRevocationIssue };
 }
 
 export function summarizeBatchInstallResult(result: MarketBatchInstallResult): OfflineBatchResultSummary {
@@ -191,6 +227,7 @@ export function summarizeBatchInstallResult(result: MarketBatchInstallResult): O
       message: item.message,
       reason: item.reason,
       dependencies: item.dependencies,
+      reasons: item.reasons,
     });
     if (skip.kind === "missing-deps" && skip.dependencies.length === 0 && item.id) {
       const fromSummary = missingByPlugin.get(item.id) ?? [];
@@ -211,5 +248,6 @@ export function summarizeBatchInstallResult(result: MarketBatchInstallResult): O
     failedItems,
     failedLabels: failedItems.map((item) => item.label),
     hasOfficialNoIndex: failedItems.some((item) => item.skip.kind === "official-no-index"),
+    hasOfficialRevocationIssue: failedItems.some((item) => isOfficialRevocationKind(item.skip.kind)),
   };
 }

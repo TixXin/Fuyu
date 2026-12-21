@@ -246,6 +246,10 @@ export type OnboardingText = {
       importFuyuDoneWithFailed: (installed: number, failed: number, names: string) => string;
       importFuyuBlocked: string;
       importFuyuOfficialNoIndex: string;
+      importFuyuOfficialRevocationsMissing: string;
+      importFuyuOfficialRevocationsStale: string;
+      importFuyuRevoked: string;
+      importFuyuRevokedWithReason: (reason: string) => string;
       importFuyuOfficialNoIndexHint: string;
       importFuyuRefreshMarket: string;
       importFuyuMissingDeps: (deps: string) => string;
@@ -672,6 +676,10 @@ export const zhCN: OnboardingText = {
       ),
       importFuyuBlocked: "官方包签名未通过，已阻止安装",
       importFuyuOfficialNoIndex: "这台电脑还没联网验证过官方插件签名，联网一次后即可安装；也可以先以空岛开始",
+      importFuyuOfficialRevocationsMissing: "缺少已验证的撤销名单缓存，无法离线确认该官方插件未被撤销，联网刷新一次市场目录后即可安装；也可以先以空岛开始",
+      importFuyuOfficialRevocationsStale: "本机缓存的撤销名单已过期或落后于市场目录，无法离线确认该官方插件未被撤销，联网刷新一次市场目录后即可安装；也可以先以空岛开始",
+      importFuyuRevoked: "该版本已被市场撤销，无法安装",
+      importFuyuRevokedWithReason: (reason) => `该版本已被市场撤销，无法安装：${reason}`,
       importFuyuOfficialNoIndexHint: "联网获取一次市场目录即可校验官方包签名，或直接先以空岛开始。",
       importFuyuRefreshMarket: "联网验证市场目录",
       importFuyuMissingDeps: (deps) => `缺少依赖：${deps}`,
@@ -1103,6 +1111,10 @@ export const en: OnboardingText = {
       ),
       importFuyuBlocked: "Official signature check failed; blocked",
       importFuyuOfficialNoIndex: "This computer hasn't verified official plugin signatures online yet. Connect once to install, or start with an empty island for now.",
+      importFuyuOfficialRevocationsMissing: "No verified revocation list is cached on this computer, so Fuyu cannot confirm this official plugin is not revoked. Refresh the market catalog once online to install, or start with an empty island for now.",
+      importFuyuOfficialRevocationsStale: "The cached revocation list is expired or behind the market catalog, so Fuyu cannot confirm this official plugin is not revoked. Refresh the market catalog once online to install, or start with an empty island for now.",
+      importFuyuRevoked: "This version has been revoked by the market and cannot be installed",
+      importFuyuRevokedWithReason: (reason) => `This version has been revoked and cannot be installed: ${reason}`,
       importFuyuOfficialNoIndexHint: "Refresh the market catalog once online to verify official packages, or start with an empty island now.",
       importFuyuRefreshMarket: "Verify online now",
       importFuyuMissingDeps: (deps) => `Missing dependencies: ${deps}`,

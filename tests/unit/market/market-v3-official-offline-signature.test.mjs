@@ -50,13 +50,15 @@ function makeOfficialZip({
   return { zip, sha256: sha256Hex(zip), pkg };
 }
 
-function writeOfficialIndex(dataDir, indexKey, entries) {
-  mkdirSync(dataDir, { recursive: true });
-  const doc = {
+const DAY = 86_400_000;
+
+function makeOfficialIndexDoc(entries, { serial = 1, now = NOW, revokedSerial } = {}) {
+  return {
     format: 3,
-    serial: 1,
-    generatedAt: iso(NOW - 3600_000),
-    expires: iso(NOW + 6 * 86_400_000),
+    serial,
+    ...(revokedSerial !== undefined ? { revokedSerial } : {}),
+    generatedAt: iso(now - 3600_000),
+    expires: iso(now + 6 * DAY),
     plugins: entries.map(({ name, version, zipInfo }) => ({
       name,
       publisher: { github: "TixXin", official: true },
@@ -70,8 +72,8 @@ function writeOfficialIndex(dataDir, indexKey, entries) {
         url: `https://market.example/${name.slice(1).replace("/", "-")}-${version}.fuyu`,
         sha256: zipInfo.sha256,
         size: zipInfo.zip.length,
-        publishedAt: iso(NOW - 7 * 86_400_000),
-        reviewedAt: iso(NOW - 7 * 86_400_000),
+        publishedAt: iso(now - 7 * DAY),
+        reviewedAt: iso(now - 7 * DAY),
         manifest: {
           displayName: zipInfo.pkg.fuyu.displayName,
           description: zipInfo.pkg.fuyu.description,
@@ -88,12 +90,38 @@ function writeOfficialIndex(dataDir, indexKey, entries) {
       }],
     })),
   };
+}
+
+function writeOfficialIndex(dataDir, indexKey, entries, options = {}) {
+  mkdirSync(dataDir, { recursive: true });
+  const doc = makeOfficialIndexDoc(entries, options);
   const text = `${JSON.stringify(doc, null, 2)}\n`;
   writeFileSync(join(dataDir, "index.v3.json"), text);
   writeFileSync(join(dataDir, "index.v3.json.sig"), `${JSON.stringify(signText(text, indexKey.privateKey), null, 2)}\n`);
+  return { doc, text };
 }
 
-function createService(root, indexKey, revocationKey, now = NOW) {
+function makeRevokedDoc(entries = [], { serial = 1, now = NOW, generatedAt = now - 3600_000, expires = now + 30 * DAY, withdrawn = [] } = {}) {
+  return {
+    format: 3,
+    serial,
+    generatedAt: iso(generatedAt),
+    expires: iso(expires),
+    entries,
+    withdrawn,
+  };
+}
+
+function writeRevokedCache(dataDir, revocationKey, entries = [], options = {}) {
+  mkdirSync(dataDir, { recursive: true });
+  const doc = makeRevokedDoc(entries, options);
+  const text = `${JSON.stringify(doc, null, 2)}\n`;
+  writeFileSync(join(dataDir, "revoked.v3.json"), text);
+  writeFileSync(join(dataDir, "revoked.v3.json.sig"), `${JSON.stringify(signText(text, revocationKey.privateKey), null, 2)}\n`);
+  return { doc, text };
+}
+
+function createService(root, indexKey, revocationKey, nowOrFn = NOW, fetchImpl = null) {
   const dataDir = join(root, "data", "updater");
   const pluginsDir = join(root, "plugins");
   mkdirSync(dataDir, { recursive: true });
@@ -110,10 +138,12 @@ function createService(root, indexKey, revocationKey, now = NOW) {
         index: [{ keyId: indexKey.keyId, publicKey: indexKey.publicKey }],
         revocation: [{ keyId: revocationKey.keyId, publicKey: revocationKey.publicKey }],
       },
-      now: () => now,
-      fetchImpl: async () => {
+      indexUrl: "https://market.example/index.v3.json",
+      revokedUrl: "https://market.example/revoked.v3.json",
+      now: typeof nowOrFn === "function" ? nowOrFn : () => nowOrFn,
+      fetchImpl: fetchImpl ?? (async () => {
         throw new Error("offline");
-      },
+      }),
     }),
   };
 }
@@ -138,6 +168,7 @@ test("official @fuyu/* release package without embedded signature verifies via v
     );
 
     writeOfficialIndex(dataDir, indexKey, [{ name: "@fuyu/stock", version: "1.6.2", zipInfo: releasePkg }]);
+    writeRevokedCache(dataDir, revocationKey, [], { serial: 1 });
 
     const afterCache = await service.inspectPackage({ base64: releasePkg.zip.toString("base64") });
     assert.equal(afterCache.signature.status, "verified-market");
@@ -195,6 +226,7 @@ test("offline batch verifies unsigned official release packages when matching ve
 
     const officialPkg = makeOfficialZip({ name: "@fuyu/world-clock", version: "1.3.2" });
     writeOfficialIndex(dataDir, indexKey, [{ name: "@fuyu/world-clock", version: "1.3.2", zipInfo: officialPkg }]);
+    writeRevokedCache(dataDir, revocationKey, [], { serial: 1 });
 
     const files = [{ fileName: "fuyu-world-clock-1.3.2.fuyu", base64: officialPkg.zip.toString("base64") }];
     const inspected = await service.inspectPackages({ files });

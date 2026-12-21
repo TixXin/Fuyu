@@ -4,6 +4,7 @@ import { inspectPackage as inspectFuyuPackage, installPackage } from "../../../.
 import { readPackage, sha256Hex, verifyPackage } from "../../../../../../packages/plugin-manifest/src/index.mjs";
 import { isPublicKeyEntry } from "../../../../../../packages/plugin-market/src/index.mjs";
 import { missingRequiredPlugins } from "./marketDependencies.mjs";
+import { checkCachedRevocationFreshness, checkPackageRevocation, effectiveOfflineRevocations, readVerifiedCachedRevocations } from "./marketRevocations.mjs";
 import { decodeBase64, isKeyEndorsedBy, isObject, marketError, readInstalledPackages, readState, readVerifiedCachedIndex, readYmlEntries, writeState } from "./marketStore.mjs";
 
 const OFFICIAL_SCOPE = "@fuyu/";
@@ -49,7 +50,21 @@ function matchOfficialIndexEntry(doc, id, version, sha256) {
   ) ?? null;
 }
 
-export function verifyManualPackageSignature({ buf, trust, doc = null, indexKeyId = null, trustedAuthors = {} }) {
+export function readOfflineVerificationContext(dataDir, trust, now, state) {
+  const cachedIndex = readVerifiedCachedIndex(dataDir, trust, now, state.lastIndexSerial);
+  const cachedRevocations = readVerifiedCachedRevocations(dataDir, trust, now, state.revocations?.serial);
+  const revocations = effectiveOfflineRevocations(state.revocations, cachedRevocations);
+  const revocationCheck = checkCachedRevocationFreshness({ doc: cachedIndex.doc, cachedRevocations, state });
+  return {
+    doc: cachedIndex.doc,
+    indexKeyId: cachedIndex.keyId,
+    indexError: cachedIndex.error,
+    revocations,
+    revocationCheck,
+  };
+}
+
+export function verifyManualPackageSignature({ buf, trust, doc = null, indexKeyId = null, trustedAuthors = {}, revocationCheck = null }) {
   const parsed = readPackage(buf);
   const id = typeof parsed.manifest?.name === "string" ? parsed.manifest.name : "";
   const officialScope = id.toLowerCase().startsWith(OFFICIAL_SCOPE);
@@ -76,16 +91,31 @@ export function verifyManualPackageSignature({ buf, trust, doc = null, indexKeyI
     if (!verified.signed && doc) {
       const matched = matchOfficialIndexEntry(doc, id, verified.manifest?.version, sha256Hex(buf));
       if (matched) {
+        if (!revocationCheck || revocationCheck.ok) {
+          return {
+            id,
+            manifest: verified.manifest,
+            signature: {
+              status: "verified-market",
+              role: "market",
+              keyId: indexKeyId ?? marketKeys[0]?.keyId ?? null,
+              officialScope: true,
+              blocked: false,
+              problems: [],
+            },
+          };
+        }
         return {
           id,
           manifest: verified.manifest,
           signature: {
-            status: "verified-market",
-            role: "market",
-            keyId: indexKeyId ?? marketKeys[0]?.keyId ?? null,
+            status: "missing",
+            role: null,
+            keyId: null,
             officialScope: true,
-            blocked: false,
-            problems: [],
+            blocked: true,
+            reason: revocationCheck.reason,
+            problems: [revocationCheck.problem],
           },
         };
       }
@@ -204,9 +234,10 @@ export function createManualPackageHandler({ dataDir, pluginsDir, appVersion, tr
     if (!isObject(params)) throw marketError("bad-params", "inspectPackage expects { base64 }");
     const buf = decodeBase64(params.base64);
     const state = readState(dataDir);
-    const { doc, keyId: indexKeyId } = readVerifiedCachedIndex(dataDir, trust, nowFn());
-    const { signature } = verifyManualPackageSignature({ buf, trust, doc, indexKeyId, trustedAuthors: state.trustedAuthors });
+    const { doc, indexKeyId, revocations, revocationCheck } = readOfflineVerificationContext(dataDir, trust, nowFn(), state);
+    const { signature } = verifyManualPackageSignature({ buf, trust, doc, indexKeyId, trustedAuthors: state.trustedAuthors, revocationCheck });
     const inspected = inspectFuyuPackage(buf, { source: "manual", allowManual: true, appVersion, official: signature.officialScope });
+    const rev = checkPackageRevocation(revocations, inspected.id, inspected.version);
     const fuyu = isObject(inspected.manifest?.fuyu) ? inspected.manifest.fuyu : {};
     const alreadyTrusted = signature.status !== "verified-market" && readYmlEntries(join(pluginsDir, "plugins.yml")).get(inspected.id)?.trusted === true;
     const installedById = new Map(readInstalledPackages(pluginsDir).map((item) => [item.id, item]));
@@ -216,6 +247,7 @@ export function createManualPackageHandler({ dataDir, pluginsDir, appVersion, tr
       version: inspected.version,
       sha256: inspected.sha256,
       signature,
+      revocation: rev ? { level: rev.level, reasons: rev.reasons } : null,
       confirmation: {
         ...inspected.confirmation,
         unreviewed: signature.status !== "verified-market",
@@ -232,8 +264,12 @@ export function createManualPackageHandler({ dataDir, pluginsDir, appVersion, tr
     const state = readState(dataDir);
     if (state.manualAllowed !== true) throw marketError("manual-disabled", "Manual .fuyu package installation is turned off");
     const buf = decodeBase64(params.base64);
-    const { doc, keyId: indexKeyId } = readVerifiedCachedIndex(dataDir, trust, nowFn());
-    const { id, manifest, signature } = verifyManualPackageSignature({ buf, trust, doc, indexKeyId, trustedAuthors: state.trustedAuthors });
+    const { doc, indexKeyId, revocations, revocationCheck } = readOfflineVerificationContext(dataDir, trust, nowFn(), state);
+    const { id, manifest, signature } = verifyManualPackageSignature({ buf, trust, doc, indexKeyId, trustedAuthors: state.trustedAuthors, revocationCheck });
+    const rev = checkPackageRevocation(revocations, id, manifest?.version);
+    if (rev?.blocked) {
+      throw marketError("revoked", `${id}@${manifest?.version ?? ""} has been revoked and cannot be installed`, { reasons: rev.reasons });
+    }
     if (signature.blocked) {
       throw marketError(
         "bad-official-signature",
@@ -253,7 +289,7 @@ export function createManualPackageHandler({ dataDir, pluginsDir, appVersion, tr
       verified,
       ...(trusted ? { trusted: true } : {}),
       expectedSha256: typeof params.expectedSha256 === "string" ? params.expectedSha256 : undefined,
-      revocations: state.revocations,
+      revocations,
     });
     let network = [];
     try {

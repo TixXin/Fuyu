@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Info, KeyRound, LoaderCircle, ShieldAlert, ShieldCheck, TriangleAlert, Users, X } from "lucide-react";
-import type { MarketPackageSignature, PluginInstallConfirmation } from "@fuyu/plugin-services";
+import type { MarketPackageSignature, MarketRevocation, PluginInstallConfirmation } from "@fuyu/plugin-services";
 import { Markdown } from "../../components/markdown/Markdown";
 import { useLocale, useTranslation } from "../../i18n";
 import { PluginCapabilities } from "./PluginCapabilities";
@@ -23,6 +23,7 @@ export interface PendingPluginInstall {
   kind: "install" | "update" | "file";
   confirmation: PluginInstallConfirmation;
   signature?: MarketPackageSignature;
+  revocation?: MarketRevocation | null;
   fresh?: boolean;
   publisher?: string;
   firstFromPublisher?: boolean;
@@ -48,14 +49,25 @@ export function PluginInstallConfirmModal({ pending, busy, error, onConfirm, onC
   const { locale } = useLocale();
   const text = useTranslation().settings.pluginHost.marketPage;
   const copy = text.confirm;
-  const { id, version, kind, confirmation, signature } = pending;
+  const { id, version, kind, confirmation, signature, revocation } = pending;
   const [trustOnInstall, setTrustOnInstall] = useState(false);
   useEffect(() => {
     setTrustOnInstall(false);
   }, [id, version, kind]);
   const name = localized(confirmation.displayName, locale, id);
   const description = localized(confirmation.description, locale, "");
-  const fileBlocked = kind === "file" && Boolean(signature?.blocked);
+  const fileRevoked = kind === "file" && revocation?.level === "disable";
+  const fileBlocked = kind === "file" && (Boolean(signature?.blocked) || fileRevoked);
+  const fileRevokedReason = fileRevoked && revocation?.reasons?.[0] ? localized(revocation.reasons[0], locale, "") : "";
+  const fileOfficialBlockedBody = signature?.status === "missing"
+    ? signature.reason === "no-market-index"
+      ? copy.fileOfficialBlockedNoIndex
+      : signature.reason === "revocations-missing"
+        ? copy.fileOfficialBlockedRevocationsMissing
+        : signature.reason === "revocations-stale"
+          ? copy.fileOfficialBlockedRevocationsStale
+          : copy.fileOfficialBlockedMissing
+    : copy.fileOfficialBlockedMismatch;
   const fileVerified = kind === "file" && (signature?.status === "verified-market" || signature?.status === "verified-author");
   const fileMismatch = kind === "file" && !fileBlocked && signature?.status === "mismatch";
   const keyChanged = kind === "update" && Boolean(confirmation.trustChange);
@@ -105,15 +117,22 @@ export function PluginInstallConfirmModal({ pending, busy, error, onConfirm, onC
         {description ? <p className="plugin-dialog__desc">{description}</p> : null}
         {kind === "file" ? (
           <>
-            {fileBlocked ? (
+            {fileRevoked ? (
+              <div className="plugin-callout plugin-callout--bad" role="alert" data-callout="file-revoked">
+                <ShieldAlert size={15} strokeWidth={2.2} aria-hidden="true" />
+                <div>
+                  <b>{copy.fileRevokedTitle}</b>
+                  <br />
+                  {fileRevokedReason ? copy.fileRevokedBodyWithReason(fileRevokedReason) : copy.fileRevokedBody}
+                </div>
+              </div>
+            ) : fileBlocked ? (
               <div className="plugin-callout plugin-callout--bad" role="alert" data-callout="official-bad-signature" data-signature-status={signature?.status} data-signature-reason={signature?.reason ?? undefined}>
                 <ShieldAlert size={15} strokeWidth={2.2} aria-hidden="true" />
                 <div>
                   <b>{copy.fileOfficialBlockedTitle}</b>
                   <br />
-                  {signature?.status === "missing"
-                    ? (signature.reason === "no-market-index" ? copy.fileOfficialBlockedNoIndex : copy.fileOfficialBlockedMissing)
-                    : copy.fileOfficialBlockedMismatch}
+                  {fileOfficialBlockedBody}
                 </div>
               </div>
             ) : fileVerified ? (
