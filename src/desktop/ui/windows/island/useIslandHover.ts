@@ -3,6 +3,7 @@ import { useIslandContributed } from "../../features/plugin-kernel/useIslandCont
 import type { IslandSettings } from "../../lib/settings/types";
 import { listenIslandBannerHover } from "./api";
 import { shouldCollapseOnLeave } from "./hoverCollapse";
+import { noteHoverOpen } from "./hoverOpenClick.ts";
 import { useHoverExpand } from "./useHoverExpand";
 import { useHoverFocus } from "./useHoverFocus";
 import { useIslandFocused } from "./useIslandFocused";
@@ -48,6 +49,7 @@ export function useIslandHover({ settings, navigation, quiet, homePage, openEnab
     [homePage, openEnabledPage],
   );
   const openFromTuckedHover = useCallback(() => {
+    noteHoverOpen();
     openCurrentPage();
     markHoverOpen();
   }, [markHoverOpen, openCurrentPage]);
