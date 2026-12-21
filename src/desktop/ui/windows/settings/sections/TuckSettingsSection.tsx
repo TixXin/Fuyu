@@ -50,6 +50,7 @@ export function TuckSettingsSection({
   const { pointed, handlers } = useThumbPointer();
   const layout = t.settings.layout;
   const expand = t.settings.expand;
+  const gameMode = t.settings.gameMode;
   const update = (patch: Partial<IslandSettings>) => onSettingsChange({ ...settings, ...patch });
   const delay = (ms: number) => (ms === 0 ? expand.instant : layout.seconds(Number((ms / 1000).toFixed(2))));
   const idleLabel = (value: number) => (value >= 60 && value % 60 === 0 ? layout.minutes(value / 60) : layout.seconds(value));
@@ -169,6 +170,27 @@ export function TuckSettingsSection({
             </SettingsAdvanced>
           </>
         )}
+        <SettingsToggleRow
+          since="off"
+          title={gameMode.autoTuck}
+          hint={gameMode.autoTuckHint}
+          checked={settings.gameAutoTuck}
+          onChange={(gameAutoTuck) => update({ gameAutoTuck })}
+        />
+        <SettingsToggleRow
+          since="off"
+          title={gameMode.windowTuck.maximized}
+          hint={gameMode.windowTuck.maximizedHint}
+          checked={settings.maximizedAutoTuck}
+          onChange={(maximizedAutoTuck) => update({ maximizedAutoTuck })}
+        />
+        <SettingsToggleRow
+          since="off"
+          title={gameMode.windowTuck.browser}
+          hint={gameMode.windowTuck.browserHint}
+          checked={settings.browserAutoTuck}
+          onChange={(browserAutoTuck) => update({ browserAutoTuck })}
+        />
       </SettingsGroup>
 
       <SettingsGroup title={expand.revealTitle}>

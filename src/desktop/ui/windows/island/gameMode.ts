@@ -30,16 +30,28 @@ export type GameModeEffects = {
   passthrough: boolean;
 };
 
+export function gameModeTuck(
+  fullscreen: FullscreenState,
+  settings: GameModeSettings,
+  app: ForegroundAppState | null = null,
+): boolean {
+  const listed = app ? findGameModeApp(settings.gameModeApps ?? [], app.process) : null;
+  return (fullscreen.active && fullscreen.onIslandMonitor && settings.gameAutoTuck)
+    || (listed !== null && listed.action !== "quiet" && app !== null && app.onIslandMonitor);
+}
+
+export function effectiveGameTuckStyle<T extends string>(tuckStyle: T, hideTuckStrip: boolean): T | "hidden" {
+  return hideTuckStrip ? "hidden" : tuckStyle;
+}
+
 export function gameModeEffects(
   fullscreen: FullscreenState,
   settings: GameModeSettings,
   app: ForegroundAppState | null = null,
   context: GameModeContext = {},
 ): GameModeEffects {
-  const listed = app ? findGameModeApp(settings.gameModeApps ?? [], app.process) : null;
   const quiet = gameModeQuiet(fullscreen.active, settings, app?.process);
-  const gameTuck = (fullscreen.active && fullscreen.onIslandMonitor && settings.gameAutoTuck)
-    || (listed !== null && listed.action !== "quiet" && app !== null && app.onIslandMonitor);
+  const gameTuck = gameModeTuck(fullscreen, settings, app);
   const windowTuck = !context.onTaskbar
     && !context.previewActive
     && !fullscreen.active

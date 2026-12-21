@@ -58,7 +58,8 @@ fn front() -> FrontWindow {
     if pid == std::process::id() {
         return FrontWindow::Own;
     }
-    FrontWindow::Other(Front { key: pid as isize, pid, maximized: false })
+    let maximized = crate::macos::fullscreen::front_window_is_maximized(i64::from(pid));
+    FrontWindow::Other(Front { key: pid as isize, pid, maximized })
 }
 
 #[cfg(target_os = "macos")]

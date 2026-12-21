@@ -174,7 +174,7 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   ...DEFAULT_NOTCH_RING_SETTINGS,
   mailEnabled: true,
   gameDoNotDisturb: !isMacOS,
-  gameAutoTuck: isMacOS,
+  gameAutoTuck: true,
   maximizedAutoTuck: false,
   browserAutoTuck: false,
   gameModeApps: [],

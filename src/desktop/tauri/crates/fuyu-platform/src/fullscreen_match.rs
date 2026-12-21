@@ -1,4 +1,5 @@
 const EDGE_TOLERANCE: f64 = 1.0;
+const WORK_AREA_TOLERANCE: f64 = 12.0;
 const MIN_WINDOW_SIDE: f64 = 2.0;
 const MAX_CHROME_HEIGHT: f64 = 160.0;
 const MAX_CHROME_HEIGHT_RATIO: f64 = 0.25;
@@ -9,6 +10,35 @@ pub struct Area {
     pub y: f64,
     pub width: f64,
     pub height: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WorkDisplay {
+    pub display: Area,
+    pub work: Area,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IntRect {
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Win32FullscreenCandidate<'a> {
+    pub pid: u32,
+    pub own_pid: u32,
+    pub visible: bool,
+    pub minimized: bool,
+    pub maximized: bool,
+    pub cloaked: bool,
+    pub has_caption: bool,
+    pub tool_or_overlay_ex_style: bool,
+    pub class_name: &'a str,
+    pub window_rect: Option<IntRect>,
+    pub monitor_rect: Option<IntRect>,
 }
 
 impl Area {
@@ -169,6 +199,135 @@ pub fn area_shares_display(area: Area, target_display: Area, displays: &[Area]) 
         area.intersection_area(target_display) > 0.0
             || target_display.contains(area.x + area.width / 2.0, area.y + area.height / 2.0)
     }
+}
+
+fn best_work_display_index(area: Area, screens: &[WorkDisplay]) -> Option<usize> {
+    let mut best: Option<(usize, f64)> = None;
+    for (index, screen) in screens.iter().enumerate() {
+        let overlap = area.intersection_area(screen.display);
+        if overlap > 0.0 && best.is_none_or(|(_, best_area)| overlap > best_area) {
+            best = Some((index, overlap));
+        }
+    }
+    best.map(|(index, _)| index)
+}
+
+pub fn ns_visible_to_cg_area(
+    visible_x: f64,
+    visible_y: f64,
+    visible_width: f64,
+    visible_height: f64,
+    main_display_height: f64,
+) -> Area {
+    Area {
+        x: visible_x,
+        y: main_display_height - (visible_y + visible_height),
+        width: visible_width,
+        height: visible_height,
+    }
+}
+
+pub fn fills_work_area(window: Area, screen: WorkDisplay) -> bool {
+    if screen.work.width <= 0.0 || screen.work.height <= 0.0 {
+        return false;
+    }
+    if covers(window, screen.display) && !covers(screen.work, screen.display) {
+        return false;
+    }
+    let win_right = window.x + window.width;
+    let win_bottom = window.y + window.height;
+    let work_right = screen.work.x + screen.work.width;
+    let work_bottom = screen.work.y + screen.work.height;
+    let disp_right = screen.display.x + screen.display.width;
+    let disp_bottom = screen.display.y + screen.display.height;
+    window.x <= screen.work.x + WORK_AREA_TOLERANCE
+        && window.y <= screen.work.y + WORK_AREA_TOLERANCE
+        && win_right >= work_right - WORK_AREA_TOLERANCE
+        && win_bottom >= work_bottom - WORK_AREA_TOLERANCE
+        && window.x >= screen.display.x - WORK_AREA_TOLERANCE
+        && window.y >= screen.display.y - WORK_AREA_TOLERANCE
+        && win_right <= disp_right + WORK_AREA_TOLERANCE
+        && win_bottom <= disp_bottom + WORK_AREA_TOLERANCE
+}
+
+pub fn front_window_is_maximized(
+    windows: &[WindowInfo],
+    frontmost_pid: i64,
+    screens: &[WorkDisplay],
+) -> bool {
+    let owned: Vec<(WindowInfo, usize)> = windows
+        .iter()
+        .copied()
+        .filter(|window| window.pid == frontmost_pid && is_visible(*window))
+        .filter_map(|window| Some((window, best_work_display_index(window.bounds, screens)?)))
+        .collect();
+    let Some(&(first, first_display)) = owned.first() else {
+        return false;
+    };
+    let (bounds, display_index) = if is_chrome_strip(first.bounds, screens[first_display].display) {
+        owned
+            .iter()
+            .skip(1)
+            .find(|&&(candidate, index)| {
+                !is_chrome_strip(candidate.bounds, screens[index].display)
+                    && (index == first_display
+                        || is_titlebar_above(first.bounds, screens[index].display))
+            })
+            .map_or((first.bounds, first_display), |&(content, index)| (content.bounds, index))
+    } else {
+        (first.bounds, first_display)
+    };
+    fills_work_area(bounds, screens[display_index])
+}
+
+pub fn is_win32_desktop_or_shell_class(class_name: &str) -> bool {
+    matches!(
+        class_name,
+        "Progman"
+            | "WorkerW"
+            | "Shell_TrayWnd"
+            | "Shell_SecondaryTrayWnd"
+            | "MultitaskingViewFrame"
+            | "TaskSwitcherWnd"
+            | "XamlExplorerHostIslandWindow"
+            | "ForegroundStaging"
+            | "NotifyIconOverflowWindow"
+            | "TopLevelWindowForOverflowXamlIsland"
+            | "Shell_InputSwitchTopLevelWindow"
+            | "Xaml_WindowedPopupClass"
+            | "#32768"
+            | "tooltips_class32"
+            | "SysShadow"
+    )
+}
+
+pub fn rect_covers_monitor(window: IntRect, monitor: IntRect) -> bool {
+    monitor.right > monitor.left
+        && monitor.bottom > monitor.top
+        && window.left <= monitor.left
+        && window.top <= monitor.top
+        && window.right >= monitor.right
+        && window.bottom >= monitor.bottom
+}
+
+pub fn is_win32_fullscreen_window(candidate: Win32FullscreenCandidate<'_>) -> bool {
+    if candidate.pid == 0
+        || candidate.pid == candidate.own_pid
+        || !candidate.visible
+        || candidate.minimized
+        || candidate.cloaked
+        || candidate.tool_or_overlay_ex_style
+        || is_win32_desktop_or_shell_class(candidate.class_name)
+    {
+        return false;
+    }
+    let (Some(window), Some(monitor)) = (candidate.window_rect, candidate.monitor_rect) else {
+        return false;
+    };
+    if !rect_covers_monitor(window, monitor) {
+        return false;
+    }
+    !candidate.has_caption || (!candidate.maximized && window.top < monitor.top)
 }
 
 #[cfg(test)]

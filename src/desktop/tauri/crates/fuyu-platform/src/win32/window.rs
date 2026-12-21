@@ -21,10 +21,10 @@ use windows::{
                 AllowSetForegroundWindow, BringWindowToTop, CallNextHookEx, CallWindowProcW, DefWindowProcW, EnumChildWindows, EnumWindows, FlashWindowEx, GetAncestor, GetClientRect, GetGUIThreadInfo, IsGUIThread,
                 FLASHWINFO, FLASHW_ALL, FLASHW_STOP, FLASHW_TIMERNOFG, GA_PARENT, GA_ROOT, GUITHREADINFO, GetClassNameW, GetCursorPos,
                 GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowPlacement,
-                GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, GWLP_WNDPROC, IsIconic, IsWindowVisible, IsZoomed, MA_NOACTIVATE, SendMessageTimeoutW,
+                GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, GWLP_WNDPROC, GWL_STYLE, IsIconic, IsWindowVisible, IsZoomed, MA_NOACTIVATE, SendMessageTimeoutW,
                 SetForegroundWindow, SetWindowDisplayAffinity, SetWindowLongPtrW, SetWindowPos, SetWindowsHookExW, ShowWindow, UnhookWindowsHookEx, HCBT_ACTIVATE, WH_CBT, GWL_EXSTYLE, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WDA_EXCLUDEFROMCAPTURE, WDA_NONE, GW_OWNER, SMTO_ABORTIFHUNG,
                 SMTO_BLOCK, SMTO_ERRORONEXIT, SW_HIDE, SW_RESTORE, SW_SHOW, SW_SHOWNOACTIVATE, WINDOWPLACEMENT, WindowFromPoint, WM_MOUSEACTIVATE, WM_NCDESTROY, WM_NULL,
-                WNDPROC, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+                WNDPROC, WS_CAPTION, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
             },
         },
     },
@@ -177,7 +177,42 @@ pub fn covers_its_monitor(window: HWND) -> bool {
 fn is_overlay_or_desktop(window: HWND) -> bool {
     let style = unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) } as u32;
     style & (WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0 | WS_EX_TRANSPARENT.0) != 0
-        || matches!(class_name(window).as_str(), "Progman" | "WorkerW")
+        || crate::fullscreen_match::is_win32_desktop_or_shell_class(&class_name(window))
+}
+
+fn to_int_rect(rect: RECT) -> crate::fullscreen_match::IntRect {
+    crate::fullscreen_match::IntRect {
+        left: rect.left,
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom,
+    }
+}
+
+pub fn is_fullscreen_foreground_window(window: HWND, skip_process: u32) -> bool {
+    if window.is_invalid() {
+        return false;
+    }
+    let pid = process_id(window);
+    if pid == 0 || pid == skip_process {
+        return false;
+    }
+    let style = unsafe { GetWindowLongPtrW(window, GWL_STYLE) } as u32;
+    let ex_style = unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) } as u32;
+    let class = class_name(window);
+    crate::fullscreen_match::is_win32_fullscreen_window(crate::fullscreen_match::Win32FullscreenCandidate {
+        pid,
+        own_pid: skip_process,
+        visible: is_visible(window),
+        minimized: is_minimized(window),
+        maximized: is_maximized(window),
+        cloaked: is_cloaked(window),
+        has_caption: (style & WS_CAPTION.0) == WS_CAPTION.0,
+        tool_or_overlay_ex_style: (ex_style & (WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0 | WS_EX_TRANSPARENT.0)) != 0,
+        class_name: &class,
+        window_rect: window_rect(window).map(to_int_rect),
+        monitor_rect: monitor_rects(window).map(|(monitor, _)| to_int_rect(monitor)),
+    })
 }
 
 pub fn topmost_fullscreen_window(skip_process: u32) -> Option<HWND> {
@@ -568,6 +603,7 @@ mod tests {
         assert_eq!(normal_position(HWND::default()).map(|_| ()), None);
         assert!(!is_visible(HWND::default()));
         assert!(!is_maximized(HWND::default()));
+        assert!(!is_fullscreen_foreground_window(HWND::default(), std::process::id()));
         assert!(!notify_icon_exists(HWND::default(), 1));
         assert!(focused_control_class_chain(HWND::default()).is_empty());
         assert_eq!(client_hit(HWND::default(), 0, 0), None);
@@ -585,7 +621,7 @@ mod tests {
     fn no_activate_guard_blocks_mouse_activation_and_preserves_visibility() {
         use windows::core::w;
         use windows::Win32::UI::WindowsAndMessaging::{
-            CreateWindowExW, DestroyWindow, SendMessageW, GWL_STYLE, WINDOW_EX_STYLE, WS_POPUP, WS_VISIBLE,
+            CreateWindowExW, DestroyWindow, SendMessageW, WINDOW_EX_STYLE, WS_POPUP, WS_VISIBLE,
         };
 
         let has_visible_style = |hwnd: HWND| (unsafe { GetWindowLongPtrW(hwnd, GWL_STYLE) } as u32 & WS_VISIBLE.0) != 0;

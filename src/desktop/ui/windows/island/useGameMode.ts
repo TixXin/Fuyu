@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { getForegroundApp, getForegroundFullscreen, listenForegroundApp, listenForegroundFullscreen } from "./api";
 import {
+  effectiveGameTuckStyle,
   gameModeEffects,
+  gameModeTuck,
   INITIAL_GAME_TUCK_STATE,
   nextGameTuckAction,
   type ForegroundAppState,
@@ -11,6 +13,7 @@ import {
   type GameModeSettings,
   type GameTuckState,
 } from "./gameMode";
+export { effectiveGameTuckStyle };
 import type { IslandMode } from "./types";
 
 const NOT_FULLSCREEN: FullscreenState = { active: false, onIslandMonitor: false };
@@ -52,10 +55,12 @@ type GameModeActions = {
   revealIsland: () => void;
 };
 
+export type GameModeView = GameModeEffects & { hideTuckStrip: boolean };
+
 export function useGameMode(
   settings: GameModeSettings,
   { mode, isTucked, previewActive = false, onTaskbar = false, collapseIsland, tuckIsland, revealIsland }: GameModeActions,
-): GameModeEffects {
+): GameModeView {
   const watchWindow = settings.maximizedAutoTuck === true || settings.browserAutoTuck === true;
   const fullscreen = useWatched(
     settings.gameDoNotDisturb || settings.gameAutoTuck || watchWindow,
@@ -70,6 +75,7 @@ export function useGameMode(
     null,
   );
   const effects = gameModeEffects(fullscreen, settings, app, { previewActive, onTaskbar });
+  const hideTuckStrip = gameModeTuck(fullscreen, settings, app);
   const modeRef = useRef(mode);
   const tuckStateRef = useRef<GameTuckState>(INITIAL_GAME_TUCK_STATE);
   useEffect(() => {
@@ -91,5 +97,5 @@ export function useGameMode(
     else if (action === "reveal") revealIsland();
   }, [effects.tuck, isTucked, mode, revealIsland, tuckIsland]);
 
-  return effects;
+  return { ...effects, hideTuckStrip };
 }

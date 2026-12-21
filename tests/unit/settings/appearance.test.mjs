@@ -354,15 +354,15 @@ test("file shelf settings default for older settings and only take known values"
   assert.equal(normalizeSettings({ shelfRemoveMissing: true, shelfShowCount: true }).shelfShowCount, true);
 });
 
-test("game mode keeps quiet by default and tucks only when asked", () => {
+test("game mode keeps quiet and tucks by default while keeping explicit user choices", () => {
   const older = normalizeSettings({});
   assert.equal(older.gameDoNotDisturb, true);
-  assert.equal(older.gameAutoTuck, false);
+  assert.equal(older.gameAutoTuck, true);
+  assert.equal(normalizeSettings({ gameDoNotDisturb: false, gameAutoTuck: false }).gameAutoTuck, false);
   assert.equal(normalizeSettings({ gameDoNotDisturb: false }).gameDoNotDisturb, false);
   assert.equal(normalizeSettings({ gameAutoTuck: true }).gameAutoTuck, true);
-  assert.equal(normalizeSettings({ gameAutoTuck: "yes" }).gameAutoTuck, false);
+  assert.equal(normalizeSettings({ gameDoNotDisturb: "no", gameAutoTuck: "no" }).gameAutoTuck, true);
   assert.equal(normalizeSettings({ gameDoNotDisturb: "no" }).gameDoNotDisturb, true);
-  assert.equal(normalizeSettings({ gameAutoTuck: "yes" }).gameAutoTuck, false);
 });
 
 test("hovering takes the keyboard only when asked", () => {
