@@ -58,13 +58,14 @@ function tierRank(tier) {
   return 3;
 }
 
-function excludedIds(notes) {
-  return new Set(Array.isArray(notes.excluded) ? notes.excluded.map(String) : []);
+function excludedMatcher(notes) {
+  const ids = new Set((Array.isArray(notes.excluded) ? notes.excluded : []).map((value) => String(value ?? "").trim().toLowerCase()).filter(Boolean));
+  return (...values) => values.some((value) => value != null && ids.has(String(value).trim().toLowerCase()));
 }
 
 function buildPayload({ gh, groupMembers, avatarMap, notes, generatedAt }) {
-  const excluded = excludedIds(notes);
-  const codeContributors = gh.codeRaw.filter((item) => !excluded.has(item.login)).map((item) => {
+  const isExcluded = excludedMatcher(notes);
+  const codeContributors = gh.codeRaw.filter((item) => !isExcluded(item.login)).map((item) => {
     const note = lookupNote(notes.codeNotes, item.login);
     const tier = note?.tier || "code";
     const entry = {
@@ -88,7 +89,7 @@ function buildPayload({ gh, groupMembers, avatarMap, notes, generatedAt }) {
     || a.login.toLowerCase().localeCompare(b.login.toLowerCase()),
   );
 
-  const reporters = gh.reporters.filter((item) => !excluded.has(item.login)).map((item) => {
+  const reporters = gh.reporters.filter((item) => !isExcluded(item.login)).map((item) => {
     const note = lookupNote(notes.reporterNotes, item.login);
     const entry = {
       id: item.login,
@@ -108,7 +109,7 @@ function buildPayload({ gh, groupMembers, avatarMap, notes, generatedAt }) {
     stats: gh.stats,
     codeContributors,
     reporters,
-    groupMembers: groupMembers.filter((member) => !excluded.has(String(member.id)) && !excluded.has(String(member.name))),
+    groupMembers: groupMembers.filter((member) => !isExcluded(member.id, member.name)),
     milestones: Array.isArray(notes.milestones) ? notes.milestones : [],
     bots: Array.isArray(notes.bots) ? notes.bots : [],
     community: notes.community ?? { "zh-CN": "", en: "" },
@@ -160,12 +161,12 @@ export async function runContributorsUpdate(options = {}, deps = {}) {
     return { ok: false, exitCode: 1, committed: false };
   }
 
-  const groupResult = await fetchGroup(previousMembers, { dryRun, avatarsDir, spawn, warn });
-  const excluded = excludedIds(notes);
+  const isExcluded = excludedMatcher(notes);
+  const groupResult = await fetchGroup(previousMembers, { dryRun, avatarsDir, spawn, warn, isExcluded });
   const allGitHubLogins = [
     ...gh.codeRaw.map((item) => item.login),
     ...gh.reporters.map((item) => item.login),
-  ].filter((login) => !excluded.has(login));
+  ].filter((login) => !isExcluded(login));
   const avatarMap = await downloadAvatars(allGitHubLogins, { dryRun, avatarsDir, warn });
 
   const candidate = buildPayload({
@@ -186,9 +187,13 @@ export async function runContributorsUpdate(options = {}, deps = {}) {
   const usedAvatars = new Set([
     ...candidate.codeContributors.map((item) => item.avatar),
     ...candidate.reporters.map((item) => item.avatar),
-    ...groupResult.members.map((item) => item.avatar),
+    ...candidate.groupMembers.map((item) => item.avatar),
   ].filter(Boolean));
-  pruneUnusedAvatars(usedAvatars, groupResult.refreshed, avatarsDir);
+  const excludedAvatars = new Set([...previousMembers, ...groupResult.members]
+    .filter((member) => isExcluded(member.id, member.name))
+    .flatMap((member) => [member.avatar, `wx-${member.id}.jpg`])
+    .filter(Boolean));
+  pruneUnusedAvatars(usedAvatars, groupResult.refreshed, avatarsDir, excludedAvatars);
 
   if (!previous || diff.dataChanged) {
     mkdirSync(dataDir, { recursive: true });
@@ -198,7 +203,7 @@ export async function runContributorsUpdate(options = {}, deps = {}) {
   let pluginContributors = [];
   try {
     const fetched = await fetchPlugins({ spawn, warn });
-    pluginContributors = (Array.isArray(fetched) ? fetched : []).filter((item) => item?.login && !excluded.has(item.login));
+    pluginContributors = (Array.isArray(fetched) ? fetched : []).filter((item) => item?.login && !isExcluded(item.login));
   } catch (err) {
     warn(`[contributors] warning: plugin repo contributors unavailable, banner skips them: ${err instanceof Error ? err.message : String(err)}`);
   }

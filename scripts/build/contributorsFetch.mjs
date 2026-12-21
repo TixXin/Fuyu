@@ -148,7 +148,9 @@ function writeFileIfChanged(target, bytes) {
   return true;
 }
 
-export function fetchGroupMembers(previousMembers, { dryRun = false, avatarsDir, spawn = spawnSync, warn = console.warn } = {}) {
+export const GROUP_MEMBER_ID_RE = /^g-[0-9a-f]{8,}$/;
+
+export function fetchGroupMembers(previousMembers, { dryRun = false, avatarsDir, spawn = spawnSync, warn = console.warn, isExcluded = () => false } = {}) {
   const tempDir = mkdtempSync(path.join(tmpdir(), "fuyu-fuxi-avatars-"));
   try {
     const res = spawn("fuxi-fb", ["contributors", "--json", "--avatars-dir", tempDir], {
@@ -178,12 +180,18 @@ export function fetchGroupMembers(previousMembers, { dryRun = false, avatarsDir,
     const members = [];
     const avatarFiles = new Map();
     const seen = new Set();
+    let invalidIds = 0;
     for (const raw of parsed.members) {
       if (!raw || typeof raw !== "object") continue;
       const id = typeof raw.id === "string" ? raw.id.trim() : "";
       const name = typeof raw.name === "string" ? raw.name.trim() : "";
       if (!id || !name || seen.has(id)) continue;
       seen.add(id);
+      if (!GROUP_MEMBER_ID_RE.test(id)) {
+        invalidIds += 1;
+        continue;
+      }
+      if (isExcluded(id, name)) continue;
       const feedback = typeof raw.feedback === "number" && Number.isFinite(raw.feedback) && raw.feedback > 0
         ? Math.floor(raw.feedback)
         : 1;
@@ -199,6 +207,7 @@ export function fetchGroupMembers(previousMembers, { dryRun = false, avatarsDir,
       }
       members.push({ id, name, feedback, firstDate, avatar });
     }
+    if (invalidIds > 0) warn(`[contributors] warning: dropped ${invalidIds} group member(s) whose id is not a hashed g-<hex> id.`);
     members.sort((a, b) => b.feedback - a.feedback || a.name.localeCompare(b.name, "zh-CN"));
     if (!dryRun && avatarFiles.size > 0 && avatarsDir) {
       mkdirSync(avatarsDir, { recursive: true });
@@ -249,9 +258,13 @@ export async function downloadGitHubAvatars(logins, { dryRun = false, avatarsDir
   return results;
 }
 
-export function pruneUnusedAvatars(usedFiles, pruneWx, avatarsDir) {
+export function pruneUnusedAvatars(usedFiles, pruneWx, avatarsDir, forceRemove = new Set()) {
   if (!existsSync(avatarsDir)) return;
   for (const name of readdirSync(avatarsDir)) {
+    if (forceRemove.has(name)) {
+      rmSync(path.join(avatarsDir, name), { force: true });
+      continue;
+    }
     if (name.startsWith("gh-") && !usedFiles.has(name)) {
       rmSync(path.join(avatarsDir, name), { force: true });
     }

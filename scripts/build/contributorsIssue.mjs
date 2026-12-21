@@ -9,18 +9,18 @@ import {
   bannerContentHash,
   generateContributorBanners,
 } from "./contributorsBanner.mjs";
+import { applyShowcaseIssue, findShowcaseIssue, runGh } from "./contributorsIssueGitHub.mjs";
 import { buildLocalPreview } from "./contributorsIssuePreview.mjs";
 import {
   chunkMentions,
   diffShowcaseSections,
   MAX_MENTIONS_PER_COMMENT,
   parseShowcaseMarker,
-  renderShowcaseBody,
+  renderShowcaseBodyWithinLimit,
   renderWelcomeComment,
   selectNewMentions,
   SHOWCASE_BODY_VERSION,
   SHOWCASE_LABEL,
-  SHOWCASE_TITLE,
 } from "./contributorsIssueRender.mjs";
 import {
   CONTRIBUTOR_REPOS,
@@ -78,21 +78,6 @@ export function issueUsage() {
     "  --apply          Update the existing showcase issue and post welcome comments; never creates one",
     "  --create         With --apply: create, pin and lock the issue when it does not exist yet (first launch, run by hand)",
   ].join("\n");
-}
-
-function runGh(args, { spawn = spawnSync, input } = {}) {
-  const res = spawn("gh", args, {
-    encoding: "utf8",
-    input,
-    maxBuffer: 25 * 1024 * 1024,
-  });
-  if (res.error) throw res.error;
-  return {
-    ok: res.status === 0,
-    status: res.status ?? 1,
-    stdout: res.stdout || "",
-    stderr: res.stderr || "",
-  };
 }
 
 function fetchRepoContributorsViaGh(repo, spawn = spawnSync) {
@@ -155,26 +140,6 @@ export async function fetchPluginRepoContributors({
   return [...merged.values()].sort((a, b) => b.contributions - a.contributions || a.login.toLowerCase().localeCompare(b.login.toLowerCase()));
 }
 
-function findShowcaseIssue({ repo = REPO, label = SHOWCASE_LABEL, spawn = spawnSync, warn = console.warn } = {}) {
-  const res = runGh([
-    "api",
-    `repos/${repo}/issues?labels=${encodeURIComponent(label)}&state=open&per_page=10`,
-  ], { spawn });
-  if (!res.ok) {
-    warn(`[contributors:issue] warning: could not query existing showcase issue (${res.stderr.trim() || res.status})`);
-    return null;
-  }
-  try {
-    const list = JSON.parse(res.stdout || "[]");
-    if (!Array.isArray(list)) return null;
-    const match = list.find((item) => item && !item.pull_request);
-    if (!match) return null;
-    return { number: match.number, nodeId: match.node_id, title: match.title, body: match.body || "", url: match.html_url || "" };
-  } catch {
-    return null;
-  }
-}
-
 function loadBannerHash({ dataset, avatarsDir, bannerDir, pluginContributors }) {
   const darkPath = path.join(bannerDir, BANNER_DARK_FILE);
   const lightPath = path.join(bannerDir, BANNER_LIGHT_FILE);
@@ -183,102 +148,6 @@ function loadBannerHash({ dataset, avatarsDir, bannerDir, pluginContributors }) 
   }
   const generated = generateContributorBanners({ dataset, avatarsDir, outDir: bannerDir, pluginContributors, dryRun: true });
   return generated.hash;
-}
-
-function ensureLabelExists({ repo = REPO, label = SHOWCASE_LABEL, spawn = spawnSync }) {
-  const check = runGh(["api", `repos/${repo}/labels/${encodeURIComponent(label)}`], { spawn });
-  if (check.ok) return;
-  runGh([
-    "api",
-    "-X",
-    "POST",
-    `repos/${repo}/labels`,
-    "-f",
-    `name=${label}`,
-    "-f",
-    "color=0ea5e9",
-    "-f",
-    "description=Pinned contributors showcase issue (auto-updated)",
-  ], { spawn });
-}
-
-function applyShowcaseIssue({
-  repo = REPO,
-  existingIssue,
-  bodyForCreate,
-  renderWithMentioned,
-  batches,
-  initialMentioned,
-  spawn = spawnSync,
-  log = console.log,
-}) {
-  let issue = existingIssue;
-  if (!issue) {
-    ensureLabelExists({ repo, spawn });
-    const created = runGh([
-      "api",
-      "-X",
-      "POST",
-      `repos/${repo}/issues`,
-      "-f",
-      `title=${SHOWCASE_TITLE}`,
-      "-f",
-      `body=${bodyForCreate}`,
-      "-f",
-      `labels[]=${SHOWCASE_LABEL}`,
-    ], { spawn });
-    if (!created.ok) {
-      throw new Error(`Failed to create showcase issue: ${created.stderr.trim()}`);
-    }
-    const parsed = JSON.parse(created.stdout);
-    issue = { number: parsed.number, nodeId: parsed.node_id, body: bodyForCreate, url: parsed.html_url };
-    log(`[contributors:issue] created issue #${issue.number}: ${issue.url}`);
-
-    const pinRes = runGh([
-      "api",
-      "graphql",
-      "-f",
-      "query=mutation($id:ID!){ pinIssue(input:{issueId:$id}){ issue{ number } } }",
-      "-f",
-      `id=${issue.nodeId}`,
-    ], { spawn });
-    log(pinRes.ok ? `[contributors:issue] pinned issue #${issue.number}` : `[contributors:issue] warning: pinIssue failed: ${pinRes.stderr.trim()}`);
-
-    const lockRes = runGh(["api", "-X", "PUT", `repos/${repo}/issues/${issue.number}/lock`], { spawn });
-    log(lockRes.ok ? `[contributors:issue] locked issue #${issue.number}` : `[contributors:issue] warning: lock failed: ${lockRes.stderr.trim()}`);
-  }
-
-  const mentionedNow = [...initialMentioned];
-  for (let i = 0; i < batches.length; i += 1) {
-    const commentBody = renderWelcomeComment(batches[i], { batchIndex: i, totalBatches: batches.length });
-    const posted = runGh([
-      "api",
-      "-X",
-      "POST",
-      `repos/${repo}/issues/${issue.number}/comments`,
-      "-f",
-      `body=${commentBody}`,
-    ], { spawn });
-    if (!posted.ok) {
-      const partialBody = renderWithMentioned(mentionedNow);
-      if (partialBody !== issue.body) {
-        runGh(["api", "-X", "PATCH", `repos/${repo}/issues/${issue.number}`, "-f", `body=${partialBody}`], { spawn });
-      }
-      throw new Error(`Failed to post welcome comment batch ${i + 1}/${batches.length}: ${posted.stderr.trim()}`);
-    }
-    for (const entry of batches[i]) mentionedNow.push(entry.login);
-    log(`[contributors:issue] posted welcome comment ${i + 1}/${batches.length} (${batches[i].length} user(s))`);
-  }
-
-  const finalBody = renderWithMentioned(mentionedNow);
-  if (finalBody !== issue.body) {
-    const updated = runGh(["api", "-X", "PATCH", `repos/${repo}/issues/${issue.number}`, "-f", `body=${finalBody}`], { spawn });
-    if (!updated.ok) throw new Error(`Failed to update issue #${issue.number}: ${updated.stderr.trim()}`);
-    log(`[contributors:issue] updated issue #${issue.number} body`);
-  } else {
-    log(`[contributors:issue] issue #${issue.number} body unchanged`);
-  }
-  return { issue, mentionedCount: mentionedNow.length };
 }
 
 export async function runContributorsIssue(options = {}, deps = {}) {
@@ -311,7 +180,7 @@ export async function runContributorsIssue(options = {}, deps = {}) {
   const batches = chunkMentions(newcomers, MAX_MENTIONS_PER_COMMENT);
   const welcomeComments = batches.map((batch, idx) => renderWelcomeComment(batch, { batchIndex: idx, totalBatches: batches.length }));
 
-  const renderWithMentioned = (mentioned) => renderShowcaseBody({
+  const renderWithMentioned = (mentioned) => renderShowcaseBodyWithinLimit({
     dataset,
     pluginContributors,
     notes,
@@ -364,7 +233,6 @@ export async function runContributorsIssue(options = {}, deps = {}) {
     applyShowcaseIssue({
       repo,
       existingIssue,
-      bodyForCreate: renderWithMentioned(marker.mentioned),
       renderWithMentioned,
       batches,
       initialMentioned: marker.mentioned,
