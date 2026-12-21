@@ -737,6 +737,10 @@ html[data-theme="light"] .isle-node__base {
   border-color: var(--origin-border);
   color: var(--origin-tone);
 }
+.isle-node__role-pip--core {
+  border-color: rgba(94, 214, 178, 0.45);
+  color: #5ed6b2;
+}
 
 .isle-horizon {
   position: relative;
@@ -2522,7 +2526,9 @@ html[data-theme="light"] .isle-node__base {
         ? `<span class="isle-node__role-pip">${esc(p.role[state.lang])}</span>`
         : p.tier === "maintainer"
           ? `<span class="isle-node__role-pip">${state.lang === "zh" ? "主创" : "Lead"}</span>`
-          : "";
+          : p.tier === "core"
+            ? `<span class="isle-node__role-pip isle-node__role-pip--core">${state.lang === "zh" ? "核心" : "Core"}</span>`
+            : "";
       return `<button type="button" class="isle-node ${tierCls} ${selCls}" data-isle-id="${esc(p.id)}"
         style="--x:${p.isle.x};--y:${p.isle.y};--nx:${p.isle.nx};--ny:${p.isle.ny};--av-size:${sz}px;--dur:${p.isle.dur};--delay:${p.isle.delay}">
         <span class="isle-node__bob">
