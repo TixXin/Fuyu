@@ -16,7 +16,7 @@ node packages/plugin-review/src/cli.mjs <旧版本源码目录 | -> <新版本�
 | 检查 | 怎么看 | 档 |
 |---|---|---|
 | Node 内置模块 | `import` / `require` / `import()` 的字面量，`node:` 前缀和裸名都算；和旧版比新增的；和清单的 `fuyu.nodeApis` 对照 | 新增的黄 |
-| 联网域名 | 字符串里的网址和域名，相邻的字符串拼接（`"a" + "b"`、`["a", "b"].join(".")`）合起来看；和清单的 `fuyu.network` 对照（支持 `*.example.com`） | 新的或没声明的黄 |
+| 联网域名 | 字符串里的网址和域名，相邻的字符串拼接（`"a" + "b"`、`["a", "b"].join(".")`）合起来看；网址里的主机按运行时会连的那个报（账号密码后面的主机、国际化域名的 `xn--` 形式、方括号里的 IPv6、整数或百分号编码写法还原后的主机）；和清单的 `fuyu.network` 对照（支持 `*.example.com`） | 新的或没声明的黄 |
 | 依赖 | `package.json` 的依赖字段、锁文件（`package-lock.json` v1–v3、`pnpm-lock.yaml` v5–v9）里新增、删除、换版本的包，同一版本内容哈希变了的，新带安装脚本的；有依赖却没有锁文件；安装钩子 | 任何变化都黄 |
 | 敏感调用 | `child_process`、`vm`、`eval` / `new Function` / 字符串的 `setTimeout`、`process.binding`、非字面量的 `import()` / `require()`、主目录和系统环境变量里的路径、绝对路径、带 `..` 的路径、浮屿或别的插件的数据目录、运行时拼出来的网址 | 同一文件里比旧版多了就黄 |
 | 混淆迹象 | `_0x…` 变量名、`fromCharCode` 拼字符串、密集的 `\x` / `\u` 转义 | 红 |
