@@ -1,4 +1,4 @@
-import { RUST_METHODS, aiV1, askV1, calendarV1, fuyuDesktopWidgetsV1, searchV1, textActionsV1, defineService, fileShelfV1, remindersV1, timersV1, translatorV1, type DesktopWidgetInstance, type PlatformSupport, type RustMethods, type ServiceClient, type ServiceImpl, type ServiceProvider, type Timer } from "@fuyu/plugin-services";
+import { RUST_METHODS, aiV1, askV1, calendarV1, desktopCanvasV1, fuyuDesktopWidgetsV1, searchV1, settingsKvV1, textActionsV1, defineService, fileShelfV1, remindersV1, timersV1, translatorV1, type DesktopWidgetInstance, type PlatformSupport, type RustMethods, type ServiceClient, type ServiceImpl, type ServiceProvider, type Timer } from "@fuyu/plugin-services";
 
 declare const timers: ServiceClient<typeof timersV1>;
 const listed: Promise<{ timers: Timer[]; at: number }> = timers.list();
@@ -94,6 +94,20 @@ void desktopWidgets.on("instanceChanged", (ev) => ev.change.length);
 void desktopWidgets.add({});
 // @ts-expect-error unknown event name
 void desktopWidgets.on("stateChanged", () => {});
+
+declare const desktopCanvas: ServiceClient<typeof desktopCanvasV1>;
+void desktopCanvas.displays().then((res) => res.displays[0]?.monitorKey);
+void desktopCanvas.state().then((st) => [st.supported, st.plugins[0]?.id]);
+void desktopCanvas.pickMedia({ mode: "file" }).then((media) => media?.paths[0]);
+void desktopCanvas.on("grantDecision", (ev) => [ev.pluginId, ev.granted]);
+// @ts-expect-error invalid media mode
+void desktopCanvas.pickMedia({ mode: "disk" });
+
+declare const settingsKv: ServiceClient<typeof settingsKvV1>;
+void settingsKv.keys().then((res) => res.keys[0]?.permission);
+void settingsKv.get({ key: "fuyu-desktop-widgets" }).then((snap) => [snap.raw, snap.version, snap.bootstrapping]);
+void settingsKv.cas({ key: "fuyu-desktop-widgets", before: null, after: "{}" }).then((res) => [res.conflict, res.version]);
+void settingsKv.on("changed", (ev) => ev.keys[0]?.length);
 
 type Echo = { echo(params: { text: string; count?: number }): { text: string } };
 const echoV1 = defineService<Echo>("demo.echo/v1", { methods: { echo: true } });

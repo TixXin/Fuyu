@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { controlNoticeText, createControlNotices, declaredSurfaces, NOTICE_WINDOW_MS, provideMobileGrantsService } from "../../../src/desktop/ui/features/device-events/host/mobileGrantsHost.mjs";
+import { controlNoticeText, createControlNotices, declaredSurfaces, NOTICE_WINDOW_MS, provideMobileGrantsService } from "../../../src/desktop/ui/features/plugin-kernel/host/mobileGrantsHost.mjs";
 
 const SOURCE = Symbol.for("fuyu.plugin-source");
 const TIER = Symbol.for("fuyu.plugin-tier");

@@ -336,6 +336,7 @@ export declare const HOST_PROVIDER: "host";
 export const FAULT_LIMIT: FaultLimit;
 export const KINDS: readonly PluginKind[];
 export const LAYERS: readonly PluginLayer[];
+export const RESTRICTED_BLOCKED_SERVICES: readonly string[];
 export const SAFE_MODES: Record<SafeMode, readonly PluginLayer[]>;
 export function kindOf(options: { kind?: unknown } | undefined): PluginKind;
 export function layerOf(options: Record<string, unknown> | undefined): PluginLayer;

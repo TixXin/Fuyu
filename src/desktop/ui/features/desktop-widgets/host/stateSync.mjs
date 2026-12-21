@@ -1,26 +1,27 @@
 import {
+  BUILTIN_DESKTOP_WIDGETS_OWNER,
   diffDesktopWidgetInstances,
   listPublicInstances,
   logicError,
 } from "../serviceLogic.ts";
 import { formatEventPayloadForCaller } from "./displayIds.mjs";
-import { VALID_WIDGET_ID, buildOwnedWidgetsMap } from "./ownedWidgets.mjs";
+import { VALID_WIDGET_ID, buildEntryInfo, buildOwnedWidgetsMap } from "./ownedWidgets.mjs";
 
 const BOOTSTRAP_WAIT_TIMEOUT_MS = 2_000;
 export const BOOTSTRAP_POLL_MS = 40;
+const STORAGE_KEY = "fuyu-desktop-widgets";
 
 export function createDesktopWidgetsStateSync({
   ctx,
-  sourceSymbol,
-  callRust,
-  loaderEntries,
-  entryInfo,
+  canvas,
+  settingsKv,
   maskDisplayId,
   getProvider,
 }) {
   let initialized = false;
   let lastRaw = null;
   let lastInstances = [];
+  let lastPlugins = [];
   let lastSyncedOwnedKey = "";
   const bootstrapWaiters = new Set();
   const runtimeSlotsByWindow = new Map();
@@ -40,8 +41,32 @@ export function createDesktopWidgetsStateSync({
     return out;
   };
 
-  const syncOwnedWidgetsToRust = (ownedMap) => {
-    if (typeof ctx?.rust?.call !== "function") return;
+  const entryInfo = (record, callerWindow = null, locale = "zh-CN") =>
+    buildEntryInfo(record, {
+      builtinOwner: BUILTIN_DESKTOP_WIDGETS_OWNER,
+      callerWindow,
+      locale,
+      runtimeOwnedMap: mergedRuntimeOwnedMap(),
+    });
+
+  const callerInfo = (caller) => {
+    const pluginId = typeof caller?.plugin === "string" && caller.plugin ? caller.plugin : null;
+    if (!pluginId) {
+      throw logicError("forbidden", "fuyu.desktop-widgets/v1 requires a plugin caller");
+    }
+    const record = lastPlugins.find((item) => item?.id === pluginId) ?? { id: pluginId };
+    const locale = typeof ctx?.locale?.current === "function" ? ctx.locale.current() : "zh-CN";
+    return { ...entryInfo(record, caller?.window ?? null, locale), pluginId };
+  };
+
+  const statusHasSystemRead = (caller) => {
+    const pluginId = typeof caller?.plugin === "string" && caller.plugin ? caller.plugin : null;
+    if (!pluginId) return Boolean(caller?.window);
+    const record = lastPlugins.find((item) => item?.id === pluginId) ?? { id: pluginId };
+    return entryInfo(record, caller?.window ?? null).hasSystemRead;
+  };
+
+  const syncOwnedWidgets = (ownedMap) => {
     const serialized = {};
     for (const [pluginId, set] of [...ownedMap.entries()].sort(([a], [b]) => a.localeCompare(b))) {
       if (!set || set.size === 0) continue;
@@ -50,13 +75,13 @@ export function createDesktopWidgetsStateSync({
     const key = JSON.stringify(serialized);
     if (key === lastSyncedOwnedKey) return;
     lastSyncedOwnedKey = key;
-    void callRust("syncOwnedWidgets", { ownedWidgets: serialized }).catch(() => undefined);
+    void canvas.syncOwnedWidgets({ ownedWidgets: serialized }).catch(() => undefined);
   };
 
   const recipientsForOwner = (ownerPlugin) => {
     const targets = new Map();
-    for (const entry of loaderEntries()) {
-      const info = entryInfo(entry);
+    for (const record of lastPlugins) {
+      const info = entryInfo(record);
       if (!info.pluginId || !info.active) continue;
       if (info.pluginId === ownerPlugin || info.hasLayoutPermission) {
         targets.set(info.pluginId, info.hasSystemRead);
@@ -68,12 +93,14 @@ export function createDesktopWidgetsStateSync({
   const observeState = (state, emitEvents = true) => {
     const raw = typeof state?.raw === "string" ? state.raw : null;
     const displays = Array.isArray(state?.displays) ? state.displays : [];
-    const entries = loaderEntries();
-    const pluginIds = entries
-      .map((entry) => entry?.options?.id)
+    if (Array.isArray(state?.plugins)) {
+      lastPlugins = state.plugins;
+    }
+    const pluginIds = lastPlugins
+      .map((item) => item?.id)
       .filter((id) => typeof id === "string" && id.length > 0);
-    const ownedMap = buildOwnedWidgetsMap(entries, sourceSymbol, mergedRuntimeOwnedMap());
-    syncOwnedWidgetsToRust(ownedMap);
+    const ownedMap = buildOwnedWidgetsMap(lastPlugins, null, mergedRuntimeOwnedMap());
+    syncOwnedWidgets(ownedMap);
     const nextInstances = listPublicInstances(raw, displays, pluginIds, ownedMap);
     if (!initialized) {
       initialized = true;
@@ -101,7 +128,16 @@ export function createDesktopWidgetsStateSync({
   };
 
   const readState = async (emitEvents = true) => {
-    const state = await callRust("state", null);
+    const [canvasState, kvSnap] = await Promise.all([
+      canvas.state(),
+      settingsKv.get({ key: STORAGE_KEY }),
+    ]);
+    const state = {
+      ...canvasState,
+      raw: typeof kvSnap?.raw === "string" ? kvSnap.raw : null,
+      version: typeof kvSnap?.version === "number" ? kvSnap.version : 0,
+      bootstrapping: Boolean(canvasState?.bootstrapping || kvSnap?.bootstrapping),
+    };
     const observed = observeState(state, emitEvents);
     return { state, ...observed };
   };
@@ -154,12 +190,14 @@ export function createDesktopWidgetsStateSync({
         }
       }
       runtimeSlotsByWindow.set(win, perWin);
-      syncOwnedWidgetsToRust(buildOwnedWidgetsMap(loaderEntries(), sourceSymbol, mergedRuntimeOwnedMap()));
+      syncOwnedWidgets(buildOwnedWidgetsMap(lastPlugins, null, mergedRuntimeOwnedMap()));
       return { synced: true };
     });
   };
 
   return {
+    callerInfo,
+    statusHasSystemRead,
     mergedRuntimeOwnedMap,
     observeState,
     readState,

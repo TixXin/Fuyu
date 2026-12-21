@@ -126,6 +126,7 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 | `clipboard/v1` | `clipboardV1` | recent copied text, copy text, paste into the front window |
 | `commands/v1` | `commandsV1` | plugin commands and their global shortcuts |
 | `computer-control/v1` | `computerControlV1` | list desktop windows, read a window's accessibility tree as `@ref` nodes and capture it (`computer:read`); press, focus or set the value of a node in the background (host code only; declare `computer:control`, the user grants it in the plugin's details) |
+| `desktop.canvas/v1` | `desktopCanvasV1` | L0 desktop canvas primitive: enumerate displays, query placement grant status, coordinate widget ownership/grants, and pick/list/remove user-selected image or folder media grants (host code only; declare `desktop:bounds`, `desktop:layout`, or `desktop:media`) |
 | `drag/v1` | `dragV1` | start a native file drag from the front window (host code only; declare `drag:files`, the user grants it) |
 | `file-shelf/v1` | `fileShelfV1` | the file shelf: list, add local files |
 | `fuyu.countdown/v1` | `fuyuCountdownV1` | read-only countdowns, anniversaries and day deltas from `@fuyu/countdown` (inject as optional) |
@@ -153,6 +154,7 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 | `screenshot.actions/v1` | `screenshotActionsV1` | list and run after-screenshot actions |
 | `search/v1` | `searchV1` | unified search: sources, query, open the search page |
 | `secrets/v1` | `secretsV1` | the plugin's own secrets in the system keychain |
+| `settings.kv/v1` | `settingsKvV1` | scoped L0 settings key-value read, versioned CAS write, and change events for allowlisted settings keys (host code only; declare `settings:desktop-widgets`) |
 | `sound/v1` | `soundV1` | play a sound for an event such as `complete` or `error` (the user's mute and quiet settings apply), list the sound packs |
 | `system-context/v1` | `systemContextV1` | the front app (program name only), idle, lock, wake, power, network, displays: a snapshot and change events |
 | `system-control/v1` | `systemControlV1` | read system levels/stats/keep-awake, radios and each display's rectangle, and run scoped host-only system controls: volume, brightness, keep-awake, lock / sleep / display off, Bluetooth and Wi-Fi, apps (`fuyu.permissions`, writes require explicit user grant) |

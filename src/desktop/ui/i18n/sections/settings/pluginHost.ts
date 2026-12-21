@@ -50,6 +50,7 @@ export type BuiltinPluginName =
   | "system-widgets"
   | "peripheral-battery"
   | "sync"
+  | "plugin-kernel"
   | "updater";
 
 export type SettingsPluginHostText = {
@@ -249,6 +250,7 @@ export const zhCN: SettingsPluginHostText = {
     "system-widgets": "CPU 与内存、电池、网速、快捷启动小组件，以及收起条上的时钟与电量",
     "peripheral-battery": "收起条与面板上的蓝牙外设电量显示及低电量提醒",
     sync: "通过本地文件夹、WebDAV 或局域网在多台设备间同步待办、剪贴板与设置",
+    "plugin-kernel": "常驻插件内核与系统原语服务（系统上下文、显示与媒体授权、窗口、捕获、OCR 与拖拽）",
     updater: "后台检查版本更新与应用内安装",
   },
   builtinOffNotes: {
@@ -289,6 +291,7 @@ export const zhCN: SettingsPluginHostText = {
     "system-widgets": "系统小组件",
     "peripheral-battery": "外设电量",
     sync: "数据同步",
+    "plugin-kernel": "系统原语内核",
     updater: "自动更新",
   },
   memoryShort: "内存",
@@ -532,6 +535,7 @@ export const en: SettingsPluginHostText = {
     "system-widgets": "CPU, memory, battery, network and quick launcher widgets plus collapsed bar clock and battery",
     "peripheral-battery": "Bluetooth peripheral battery readouts on the bar and panel with low-battery alerts",
     sync: "Sync to-dos, clipboard items and settings across devices via folder, WebDAV or LAN",
+    "plugin-kernel": "Resident plugin kernel and L0 system primitive services (context, canvas, media, windows, capture, OCR and drag)",
     updater: "Background update checks and in-app installation",
   },
   builtinOffNotes: {
@@ -572,6 +576,7 @@ export const en: SettingsPluginHostText = {
     "system-widgets": "System widgets",
     "peripheral-battery": "Peripheral battery",
     sync: "Sync",
+    "plugin-kernel": "System primitives",
     updater: "Updates",
   },
   memoryShort: "Memory",

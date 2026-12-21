@@ -4,7 +4,7 @@ export { HOST_PROVIDER, classifyFailure, diagnose } from "./diagnose.mjs";
 export { openWindowSocket } from "./sockets.mjs";
 export { shareModules } from "./share.mjs";
 export { FAULT_LIMIT, KINDS, SAFE_MODES, kindOf } from "./gate.mjs";
-export { LAYERS, isFoundationPackageId, isVerifiedOfficialOption, layerOf } from "./tiers.mjs";
+export { LAYERS, RESTRICTED_BLOCKED_SERVICES, isFoundationPackageId, isVerifiedOfficialOption, layerOf } from "./tiers.mjs";
 export { serviceError } from "./services.mjs";
 export * from "../app/host.mjs";
 export { LEGACY_BUILTIN_RUST_CALLERS, RUST_TIMEOUT_MS, RustBridge, isRustCallerAllowed, rustError } from "./rust.mjs";

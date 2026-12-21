@@ -12,8 +12,6 @@ export const LEGACY_BUILTIN_RUST_CALLERS = Object.freeze([
   "ai-services",
   "calendar",
   "clipboard",
-  "desktop-widgets",
-  "device-events",
   "file-shelf",
   "messages",
   "music",

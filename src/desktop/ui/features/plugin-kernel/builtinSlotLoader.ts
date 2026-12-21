@@ -37,7 +37,7 @@ export function rootOfPluginPath(path: string): string | null {
 }
 
 export function ownerMapFromCatalog(plugins: readonly BuiltinCatalogEntry[]): ReadonlyMap<string, string> {
-  return new Map(plugins.map((plugin) => [plugin.root, plugin.id]));
+  return new Map(plugins.filter((plugin) => plugin.root !== "plugin-kernel").map((plugin) => [plugin.root, plugin.id]));
 }
 
 export function defaultOffSetFromCatalog(plugins: readonly BuiltinCatalogEntry[]): ReadonlySet<string> {

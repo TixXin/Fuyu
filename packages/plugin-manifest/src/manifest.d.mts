@@ -39,7 +39,9 @@ export type WindowsManagePermission = "windows:read" | "windows:write" | "window
 
 export type NotificationsPermission = "notifications:show";
 
-export type DesktopWidgetPermission = "desktop:bounds" | "desktop:layout";
+export type DesktopWidgetPermission = "desktop:bounds" | "desktop:layout" | "desktop:media";
+
+export type SettingsKvPermission = "settings:desktop-widgets";
 
 export type ClipboardPermission = "clipboard:rich";
 
@@ -73,6 +75,7 @@ export type PluginPermission =
   | WindowsManagePermission
   | NotificationsPermission
   | DesktopWidgetPermission
+  | SettingsKvPermission
   | ClipboardPermission
   | CapturePermission
   | OcrPermission
@@ -253,6 +256,7 @@ export declare const SELECTION_PERMISSIONS: readonly SelectionPermission[];
 export declare const WINDOWS_PERMISSIONS: readonly WindowsManagePermission[];
 export declare const NOTIFICATION_PERMISSIONS: readonly NotificationsPermission[];
 export declare const DESKTOP_PERMISSIONS: readonly DesktopWidgetPermission[];
+export declare const SETTINGS_KV_PERMISSIONS: readonly SettingsKvPermission[];
 export declare const BIOMETRICS_PERMISSIONS: readonly BiometricsPermission[];
 export declare const AGENT_TRANSCRIPT_PERMISSIONS: readonly AgentTranscriptPermission[];
 export declare const ISLAND_SURFACE_PERMISSIONS: readonly IslandSurfacePermission[];

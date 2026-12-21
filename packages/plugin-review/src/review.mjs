@@ -2,6 +2,7 @@ import { companionChecks, companionSummary } from "./companions.mjs";
 import { compareDryRuns } from "./dry-run-diff.mjs";
 import { LOCKFILES, lineDelta } from "./files.mjs";
 import { diffLockfiles } from "./lockfile.mjs";
+import { PERMISSION_REVIEWS } from "./permissionReviews.mjs";
 import { slotAndCycleChecks } from "./slotChecks.mjs";
 import { emptyVersion, scanVersion } from "./version.mjs";
 
@@ -291,35 +292,7 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
       add("red", "sensitive", "声明了桌面操控权限（computer:control），用户在设置里打开后可以点击、输入和改写其他应用里的控件", { file: "package.json", detail: "computer:control", kind: "computer-control" });
     }
   }
-  const systemWriteReviews = [
-    ["system:audio", "声明了系统音频控制权限（system:audio），可调节音量、静音或切换默认音频输出设备", "system-audio"],
-    ["system:display", "声明了系统显示控制权限（system:display），可调节屏幕亮度", "system-display"],
-    ["system:power", "声明了系统电源控制权限（system:power），可开关防休眠锁，并能锁屏、睡眠或关掉屏幕", "system-power"],
-    ["system:apps", "声明了系统应用控制权限（system:apps），可启动应用或触发内存整理", "system-apps"],
-    ["system:radio", "声明了蓝牙和 Wi-Fi 开关权限（system:radio），用户打开后可开关电脑的蓝牙和 Wi-Fi", "system-radio"],
-    ["input:simulate", "声明了模拟键盘输入权限（input:simulate），用户打开后可往最前面的应用里打字和按键；插件说明里要写明为什么需要它", "input-simulate"],
-    ["mcp:client", "声明了调用 MCP 服务器权限（mcp:client），用户在插件详情里逐个打开后，可调用户在设置里配好的 MCP 服务器的工具；插件说明里要写明会调哪些工具、做什么", "mcp-client"],
-    ["windows:read", "声明了窗口读取权限（windows:read），用户打开后可列出其他应用窗口的标题、位置和所在显示器", "windows-read"],
-    ["windows:write", "声明了窗口管理权限（windows:write），用户打开后可移动、缩放、最小化和分屏其他应用的窗口", "windows-write"],
-    ["windows:above-fullscreen", "声明了全屏上浮窗口权限（windows:above-fullscreen），窗口可覆盖在全屏应用之上显示，需核实合理性", "windows-above-fullscreen"],
-    ["clipboard:rich", "声明了富剪贴板历史读取权限（clipboard:rich），可读取剪贴板文件列表、HTML 片段与来源应用元数据，需核实合理性", "clipboard-rich"],
-    ["capture:screen", "声明了屏幕捕获权限（capture:screen），用户打开后可读取显示器与窗口几何并抓取屏幕像素；插件说明里要写明为什么需要它", "capture-screen"],
-    ["ocr:read", "声明了本地 OCR 与二维码识别权限（ocr:read），可对传入图片或本地图片路径运行文字与二维码识别", "ocr-read"],
-    ["drag:files", "声明了原生文件拖出权限（drag:files），用户打开后可从当前窗口向系统其他应用发起文件拖拽；插件说明里要写明为什么需要它", "drag-files"],
-    ["biometrics:authenticate", "声明了系统生物识别验证权限（biometrics:authenticate），用户打开后可唤起 Touch ID / 系统密码验证框；插件说明里要写明为什么需要它", "biometrics-authenticate"],
-    ["desktop:layout", "声明了全局桌面组件布局权限（desktop:layout），可查看、修改和删除其他插件及内置的桌面组件实例；仅操作本插件实例不需要该权限，插件说明里要写明为什么需要它", "desktop-layout"],
-    ["desktop:bounds", "声明了桌面几何边界读取权限（desktop:bounds），可读取显示器尺寸、工作区可用边界与缩放比例", "desktop-bounds"],
-    ["pointer:region", "声明了指针区域监听权限（pointer:region），可在鼠标进出指定屏幕矩形区域时收到事件；插件说明里要写明为什么需要它", "pointer-region"],
-    ["pointer:global", "声明了全局指针监听权限（pointer:global），用户在设置里打开后可按限频接收全局鼠标位置移动事件；插件说明里要写明为什么需要它", "pointer-global"],
-    ["selection:read", "声明了选中文字读取权限（selection:read），用户在设置里打开后可在命令触发时读取前台应用选中的文字；插件说明里要写明为什么需要它", "selection-read"],
-    ["notifications:show", "声明了系统通知发送权限（notifications:show），可向操作系统通知中心发送横幅通知", "notifications-show"],
-    ["agents:transcript", "声明了读取 AI 会话内容权限（agents:transcript），用户打开后可读本机 AI 编程助手的完整对话（提问、回复、命令和输出）；插件说明里要写明为什么需要它", "agents-transcript"],
-    ["island:surface-elevated", "声明了岛面高优先显示权限（island:surface-elevated），用户打开后可使用 50–79 高优先车道、下垂提示与常显状态行；插件说明里要写明为什么需要它", "island-surface-elevated"],
-    ["island:surface-force-reveal", "声明了岛面强制探出权限（island:surface-force-reveal），用户打开后可绕过收起静默设置主动探出（仍受勿扰和 10 分钟 3 次额度限制）；插件说明里要写明为什么需要它", "island-surface-force-reveal"],
-    ["island:surface-urgent-page", "声明了岛面紧急弹起页面权限（island:surface-urgent-page），用户打开后可在收到紧急事件时主动弹起本插件的岛页面（仍受勿扰和 10 分钟 3 次额度限制）；插件说明里要写明为什么需要它", "island-surface-urgent-page"],
-    ["island:surface-status", "声明了全岛状态灯权限（island:surface-status），用户打开后可参与全岛单一状态灯仲裁；插件说明里要写明为什么需要它", "island-surface-status"],
-  ];
-  for (const [scope, message, kind] of systemWriteReviews) {
+  for (const [scope, message, kind] of PERMISSION_REVIEWS) {
     if (facts.permissions.includes(scope)) {
       add("yellow", "sensitive", message, { file: "package.json", detail: scope, kind });
     }

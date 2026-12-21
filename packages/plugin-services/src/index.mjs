@@ -23,6 +23,7 @@ import { clipboardV1 } from "./services/clipboard.mjs";
 import { clipboardActionsV1 } from "./services/clipboardActions.mjs";
 import { commandsV1 } from "./services/commands.mjs";
 import { COMPUTER_CONTROL_ACTIONS, COMPUTER_CONTROL_ERROR_CODES, computerControlV1 } from "./services/computerControl.mjs";
+import { DESKTOP_CANVAS_MEDIA_MODES, desktopCanvasV1 } from "./services/desktopCanvas.mjs";
 import { DRAG_MAX_PATHS, dragV1 } from "./services/drag.mjs";
 import { INPUT_KEYS, INPUT_MAX_TEXT, INPUT_MODIFIERS, inputV1 } from "./services/input.mjs";
 import { INTENTS_MAX_INLINE_BYTES, INTENTS_MAX_PATHS, SEMANTIC_PAYLOAD_TYPES, intentsV1 } from "./services/intents.mjs";
@@ -99,6 +100,7 @@ import { POINTER_MONITOR_SCOPES, pointerMonitorV1 } from "./services/pointerMoni
 import { remindersV1 } from "./services/reminders.mjs";
 import { screenshotActionsV1 } from "./services/screenshotActions.mjs";
 import { searchV1 } from "./services/search.mjs";
+import { SETTINGS_KV_KEYS, settingsKvV1 } from "./services/settingsKv.mjs";
 import { SYSTEM_CONTROL_SCOPES, SYSTEM_CONTROL_WRITE_METHODS, SYSTEM_POWER_ACTIONS, systemControlV1 } from "./services/systemControl.mjs";
 import { IDLE_AFTER_SECONDS, SYSTEM_CONTEXT_EVENTS, systemContextV1 } from "./services/systemContext.mjs";
 import { secretsV1 } from "./services/secrets.mjs";
@@ -152,6 +154,8 @@ export {
   computerControlV1,
   COMPUTER_CONTROL_ACTIONS,
   COMPUTER_CONTROL_ERROR_CODES,
+  desktopCanvasV1,
+  DESKTOP_CANVAS_MEDIA_MODES,
   dragV1,
   DRAG_MAX_PATHS,
   inputV1,
@@ -241,6 +245,8 @@ export {
   screenshotActionsV1,
   searchV1,
   secretsV1,
+  settingsKvV1,
+  SETTINGS_KV_KEYS,
   soundV1,
   SOUND_EVENTS,
   SOUND_MIN_INTERVAL_MS,
@@ -290,6 +296,7 @@ export const SERVICES = Object.freeze([
   clipboardActionsV1.name,
   commandsV1.name,
   computerControlV1.name,
+  desktopCanvasV1.name,
   dragV1.name,
   fileShelfV1.name,
   fuyuCountdownV1.name,
@@ -317,6 +324,7 @@ export const SERVICES = Object.freeze([
   screenshotActionsV1.name,
   searchV1.name,
   secretsV1.name,
+  settingsKvV1.name,
   soundV1.name,
   systemControlV1.name,
   systemContextV1.name,

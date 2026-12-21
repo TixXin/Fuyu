@@ -9,9 +9,9 @@ import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
 import { RUST_METHODS, captureV1, dragV1, ocrV1 } from "@fuyu/plugin-services";
 import { connect } from "../../../packages/plugin-base/src/host/rpc.mjs";
-import { normalizeCaptureParams, provideCaptureService } from "../../../src/desktop/ui/features/device-events/host/captureHost.mjs";
-import { normalizeDragPaths, provideDragService } from "../../../src/desktop/ui/features/device-events/host/dragHost.mjs";
-import { normalizeOcrInput, provideOcrService } from "../../../src/desktop/ui/features/device-events/host/ocrHost.mjs";
+import { normalizeCaptureParams, provideCaptureService } from "../../../src/desktop/ui/features/plugin-kernel/host/captureHost.mjs";
+import { normalizeDragPaths, provideDragService } from "../../../src/desktop/ui/features/plugin-kernel/host/dragHost.mjs";
+import { normalizeOcrInput, provideOcrService } from "../../../src/desktop/ui/features/plugin-kernel/host/ocrHost.mjs";
 
 const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
 const SOURCE = Symbol.for("fuyu.plugin-source");

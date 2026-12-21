@@ -19,6 +19,7 @@ export const APP_INTERFACES = Object.freeze({
   "clipboard.actions/v1": entry("service", "0.3.15-beta.3"),
   "commands/v1": entry("service", BASE),
   "computer-control/v1": entry("service", "0.3.17-beta.6"),
+  "desktop.canvas/v1": entry("service", "0.3.19-beta.6"),
   "drag/v1": entry("service", NEXT),
   "file-shelf/v1": entry("service", BASE),
   "fuyu.countdown/v1": entry("service", "0.3.17-beta.3"),
@@ -46,6 +47,7 @@ export const APP_INTERFACES = Object.freeze({
   "screenshot.actions/v1": entry("service", "0.3.12-beta.2"),
   "search/v1": entry("service", "0.3.15-beta.3"),
   "secrets/v1": entry("service", "0.3.12-beta.2"),
+  "settings.kv/v1": entry("service", "0.3.19-beta.6"),
   "sound/v1": entry("service", NEXT),
   "system-context/v1": entry("service", "0.3.16-beta.2"),
   "system-control/v1": entry("service", "0.3.17-beta.1"),
@@ -104,8 +106,8 @@ export const APP_INTERFACES = Object.freeze({
   "ui/v1": entry("module", "0.3.16-beta.2", { module: "fuyu-plugin/ui" }),
   "extends:": entry("feature", NEXT),
   "ctx.lifecycle": entry("feature", NEXT),
-  "fuyu.slotPoints": entry("feature", "0.3.19-beta.4"),
-  "ctx.slots.define": entry("feature", "0.3.19-beta.4"),
+  "fuyu.slotPoints": entry("feature", "0.3.19-beta.6"),
+  "ctx.slots.define": entry("feature", "0.3.19-beta.6"),
   "fuyu.surfaces": entry("feature", "0.3.19-beta.6"),
 });
 

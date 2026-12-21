@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fromWindowsManageRust, provideWindowsManageService } from "../../../src/desktop/ui/features/device-events/host/windowsManageHost.mjs";
+import { fromWindowsManageRust, provideWindowsManageService } from "../../../src/desktop/ui/features/plugin-kernel/host/windowsManageHost.mjs";
 
 const SOURCE = Symbol.for("fuyu.plugin-source");
 const TIER = Symbol.for("fuyu.plugin-tier");

@@ -39,6 +39,7 @@ pub mod safe_mode;
 pub mod secrets;
 pub mod selection;
 pub mod selection_grants;
+pub mod settings_kv;
 pub mod sound_service;
 pub mod system_context;
 pub mod system_control;

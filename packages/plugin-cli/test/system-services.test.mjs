@@ -23,16 +23,46 @@ test("moving windows through windows.manage/v1 asks for windows:write on top of 
 });
 
 test("no third-party plugin may replace the new system services", () => {
-  assert.deepEqual(SYSTEM_SERVICE_NAMES, ["selection/v1", "windows.manage/v1", "notifications/v1", "capture/v1", "ocr/v1", "drag/v1", "biometrics/v1", "fuyu.desktop-widgets/v1", "agents.transcript/v1"]);
-  assert.deepEqual(run("", { replaces: ["windows.manage/v1", "capture/v1", "ocr/v1", "drag/v1", "biometrics/v1", "fuyu.desktop-widgets/v1", "agents.transcript/v1", "weather/v1"] }).errors, [
-    "non-replaceable",
-    "non-replaceable",
-    "non-replaceable",
-    "non-replaceable",
-    "non-replaceable",
-    "non-replaceable",
-    "non-replaceable",
+  assert.deepEqual(SYSTEM_SERVICE_NAMES, [
+    "selection/v1",
+    "windows.manage/v1",
+    "notifications/v1",
+    "capture/v1",
+    "ocr/v1",
+    "drag/v1",
+    "biometrics/v1",
+    "fuyu.desktop-widgets/v1",
+    "desktop.canvas/v1",
+    "settings.kv/v1",
+    "agents.transcript/v1",
   ]);
+  assert.deepEqual(
+    run("", {
+      replaces: [
+        "windows.manage/v1",
+        "capture/v1",
+        "ocr/v1",
+        "drag/v1",
+        "biometrics/v1",
+        "fuyu.desktop-widgets/v1",
+        "desktop.canvas/v1",
+        "settings.kv/v1",
+        "agents.transcript/v1",
+        "weather/v1",
+      ],
+    }).errors,
+    [
+      "non-replaceable",
+      "non-replaceable",
+      "non-replaceable",
+      "non-replaceable",
+      "non-replaceable",
+      "non-replaceable",
+      "non-replaceable",
+      "non-replaceable",
+      "non-replaceable",
+    ],
+  );
 });
 
 test("fuyu.desktop-widgets/v1 requires injection and experimental opt-in without forcing desktop:layout on own-card plugins", async () => {
