@@ -121,16 +121,16 @@ test("a pair request is answered from the island buttons, and a phone that leave
   const allowed = prompt.ask(request("Pixel"));
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(prompt.view().code, "042917");
-  assert.deepEqual(shown[0].fields.buttons.map((button) => button.id), ["allow", "deny"]);
+  assert.deepEqual(shown[0].fields.buttons.map((button) => button.id), ["allow:042917", "deny:042917"]);
   assert.match(shown[0].fields.body, /042917/);
   assert.equal(await prompt.ask(request("Other")), false);
-  press({ id: "pair-request", button: "allow" });
+  press({ id: "pair-request", button: "allow:042917" });
   assert.equal(await allowed, true);
   assert.equal(prompt.view(), null);
   assert.deepEqual(removed, ["pair-request"]);
 
   const denied = prompt.ask(request("Pixel"));
-  press({ id: "pair-request", button: "deny" });
+  press({ id: "pair-request", button: "deny:042917" });
   assert.equal(await denied, false);
 
   const leaving = new AbortController();

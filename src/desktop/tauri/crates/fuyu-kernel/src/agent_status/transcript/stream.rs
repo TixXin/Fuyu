@@ -367,11 +367,35 @@ fn read_capped_line<R: BufRead>(reader: &mut R, line: &mut Vec<u8>) -> io::Resul
     }
 }
 
+pub fn extract_stream_session_id(line: &str) -> Option<String> {
+    let trimmed = line.trim();
+    if !trimmed.starts_with('{') {
+        return None;
+    }
+    let parsed: Value = serde_json::from_str(trimmed).ok()?;
+    let id = parsed.get("session_id").and_then(Value::as_str)?.trim();
+    if id.is_empty() || !super::valid_session_id(id) {
+        return None;
+    }
+    Some(id.to_owned())
+}
+
+#[cfg(test)]
 pub fn run_relay<R: Read>(
+    reader: R,
+    relay: StreamRelay,
+    subscription: impl Fn() -> Option<u64>,
+    emit: impl FnMut(TranscriptStreamEvent),
+) {
+    run_relay_with_session_observer(reader, relay, subscription, emit, |_| {});
+}
+
+pub fn run_relay_with_session_observer<R: Read>(
     reader: R,
     mut relay: StreamRelay,
     subscription: impl Fn() -> Option<u64>,
     mut emit: impl FnMut(TranscriptStreamEvent),
+    mut on_session_id: impl FnMut(&str),
 ) {
     let started = Instant::now();
     let now = || u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
@@ -382,6 +406,9 @@ pub fn run_relay<R: Read>(
             continue;
         }
         let text = String::from_utf8_lossy(&line);
+        if let Some(observed) = extract_stream_session_id(&text) {
+            on_session_id(&observed);
+        }
         for event in relay.feed_line(&text, now(), subscription()) {
             emit(event);
         }
@@ -435,6 +462,15 @@ pub(super) fn enter_pipe_stream_for_test(provider: &str, session_id: &str) -> im
 }
 
 pub fn start_relay<R: Read + Send + 'static>(provider: &str, session_id: &str, reader: R) {
+    start_relay_with_session_observer(provider, session_id, reader, |_| {});
+}
+
+pub fn start_relay_with_session_observer<R: Read + Send + 'static>(
+    provider: &str,
+    session_id: &str,
+    reader: R,
+    on_session_id: impl FnMut(&str) + Send + 'static,
+) {
     let stream_id = format!(
         "{session_id}-{}",
         std::time::SystemTime::now()
@@ -448,7 +484,7 @@ pub fn start_relay<R: Read + Send + 'static>(provider: &str, session_id: &str, r
     let _ = thread::Builder::new().name("fuyu-claude-stream".to_string()).spawn(move || {
         let _active = PipeStreamGuard::enter(&provider, &session_id);
         let key = (provider, session_id);
-        run_relay(
+        run_relay_with_session_observer(
             reader,
             relay,
             || watch::subscription_epoch(&key.0, &key.1),
@@ -457,6 +493,7 @@ pub fn start_relay<R: Read + Send + 'static>(provider: &str, session_id: &str, r
                     crate::agent_status::env::emit_to_plugin_host(HOST_STREAM_EVENT, value);
                 }
             },
+            on_session_id,
         );
     });
 }

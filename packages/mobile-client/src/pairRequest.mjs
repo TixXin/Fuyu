@@ -89,7 +89,7 @@ export class PairRequests {
   }
 
   outdated(hello, link) {
-    if (this.coolingDown(hello, link)) return { ok: false, reason: "rejected" };
+    if (this.coolingDown(hello, link)) return { ok: false, reason: "rate-limited" };
     this.recordDenial(hello, link);
     try {
       this.onOutdated?.({ name: hello.name || hello.deviceId.slice(0, 8), link: link.kind });
@@ -105,12 +105,12 @@ export class PairRequests {
     if (hello.request !== PAIR_PROTOCOL) return this.outdated(hello, link);
     if (!PAIR_COMMIT_PATTERN.test(hello.pairCommit ?? "")) return { ok: false, reason: "rejected" };
     if (!gateway.links.has(link.id)) return { ok: false, reason: "rejected" };
-    if (this.coolingDown(hello, link)) return { ok: false, reason: "rejected" };
+    if (this.coolingDown(hello, link)) return { ok: false, reason: "rate-limited" };
     if (this.drawsExhausted()) return { ok: false, reason: "rate-limited" };
     if (this.current) return { ok: false, reason: "busy" };
     if (gateway.devices.size >= MAX_DEVICES) return { ok: false, reason: "too-many-devices" };
     const controller = new AbortController();
-    const pending = { linkId: link.id, link, hello, controller, nonce: createPairNonce(), code: null, approved: false, confirmId: null, session: null, timer: null, settled: false, penalize: false };
+    const pending = { linkId: link.id, link, hello, controller, nonce: createPairNonce(), code: null, approved: false, confirmId: null, session: null, timer: null, settled: false, penalize: false, cancelled: false };
     this.current = pending;
     controller.signal.addEventListener("abort", () => this.end(pending), { once: true });
     this.arm(pending, this.revealWindowMs);
@@ -135,7 +135,7 @@ export class PairRequests {
 
   end(pending) {
     this.release(pending);
-    if (pending.settled || (!pending.code && !pending.penalize)) return;
+    if (pending.settled || pending.cancelled || (!pending.code && !pending.penalize)) return;
     pending.settled = true;
     this.recordDenial(pending.hello, pending.link);
   }
@@ -164,6 +164,7 @@ export class PairRequests {
       return this.settle(pending);
     }
     if (request.m === "pair.cancel") {
+      pending.cancelled = true;
       await answer({});
       pending.controller.abort();
       pending.link.close(4403, "cancelled");

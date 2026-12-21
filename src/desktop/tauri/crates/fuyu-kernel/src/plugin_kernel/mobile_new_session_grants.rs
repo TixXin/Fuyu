@@ -281,6 +281,10 @@ impl MobileNewSessionStore {
         self.ledger.find_phone_session(provider, session_id)
     }
 
+    pub fn register_phone_session_alias(&mut self, provider: &str, source_session_id: &str, alias_session_id: &str) -> bool {
+        self.ledger.register_phone_session_alias(provider, source_session_id, alias_session_id)
+    }
+
     fn binding_of(&self, device_id: &str) -> Option<(String, i64)> {
         self.device_bindings.get(device_id).map(|item| (item.fingerprint.clone(), item.paired_at))
     }
@@ -506,16 +510,15 @@ impl MobileNewSessionStore {
             .any(|item| item.device_id == device_id && item.client_id == client_id)
     }
 
-    pub fn reserve_launch(&mut self, device_id: &str, client_id: &str, now_ms: i64) -> u64 {
+    pub fn reserve_in_flight(&mut self, device_id: &str, client_id: &str) -> u64 {
         let token = self.next_in_flight_id;
         self.next_in_flight_id = self.next_in_flight_id.saturating_add(1);
-        self.in_flight.insert(
-            token,
-            InFlightLaunch {
-                device_id: device_id.to_owned(),
-                client_id: client_id.to_owned(),
-            },
-        );
+        self.in_flight.insert(token, InFlightLaunch { device_id: device_id.to_owned(), client_id: client_id.to_owned() });
+        token
+    }
+
+    pub fn reserve_launch(&mut self, device_id: &str, client_id: &str, now_ms: i64) -> u64 {
+        let token = self.reserve_in_flight(device_id, client_id);
         self.ledger.reserve_launch_time(device_id, now_ms);
         token
     }

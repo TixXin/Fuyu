@@ -18,6 +18,13 @@ const SEND_FIELDS = new Set(["provider", "sessionId", "text", "effort", "model",
 const STEER_CHANNELS = new Set(["tmux", "wezterm", "vscode"]);
 const STEER_PROVIDERS = new Set(["claudeCode", "codex"]);
 const PERMISSION_MODES = new Set(["default", "acceptEdits", "plan"]);
+const NO_FALLBACK_L1_ERRORS = new Set([
+  "BAD_TEXT",
+  "PERMISSION_MODE_NOT_ALLOWED",
+  "NEW_SESSION_NOT_ALLOWED",
+  "DEVICE_NOT_ALLOWED",
+  "TOO_MANY_RUNNING",
+]);
 const PASSED = new Set(["bad-params", "timeout", "peer-gone", "not-ready"]);
 
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -248,7 +255,7 @@ export function provideControlService(ctx, explicitRegistry = null) {
             ...(l1Result.mode ? { mode: l1Result.mode } : {}),
           };
         }
-        if (l1Result?.errorCode === "BAD_TEXT" || !normalized.allowForegroundFallback) {
+        if (NO_FALLBACK_L1_ERRORS.has(l1Result?.errorCode) || !normalized.allowForegroundFallback) {
           return {
             accepted: false,
             tierUsed: null,

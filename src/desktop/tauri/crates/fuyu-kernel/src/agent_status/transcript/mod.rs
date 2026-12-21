@@ -21,9 +21,11 @@ mod tool_output;
 mod watch;
 mod watch_tail;
 
-pub use stream::start_relay;
+pub use stream::{start_relay, start_relay_with_session_observer};
 #[cfg(test)]
-use stream::{run_relay, StreamRelay, TranscriptStreamEvent};
+pub(crate) use stream::{run_relay_with_session_observer, StreamRelay};
+#[cfg(test)]
+use stream::{run_relay, TranscriptStreamEvent};
 pub use tool_detail::{ResultDetail, ToolEdit};
 pub use tool_output::{tool_output_in, ToolOutput};
 pub use watch::{on_connection_gone, set_subscriptions};

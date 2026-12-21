@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.39.1
+
+- 局域网请求配对收尾修复：电脑端通知和岛上活动的「码一致，允许」「拒绝」按钮绑定当前请求的 6 位核对码，点击过时通知上的旧按钮不会误批准新请求；手机在配对确认阶段主动取消不再按电脑拒绝计入单来源 5 分钟退避（仍受每分钟 5 次、每小时 20 次的全局上限约束），冷却期内返回 `rate-limited` 让手机正确提示「尝试太多，请扫码配对或稍后再试」而非「电脑上拒绝了」。
+
+- Follow-up fixes for LAN pair requests: the computer's notification and island activity buttons now bind to the active request's 6-digit check code so clicking a button on a stale notification never approves a newer request; cancelling from the phone no longer triggers the per-source 5-minute denial backoff (while still counting against the global per-minute/per-hour draw limits), and attempts during cooldown now return `rate-limited` so the phone shows the rate-limit hint instead of saying the computer refused.
+
 ## 0.39.0
 
 - 局域网请求配对改用带承诺的核对码：双方先交换承诺再揭示随机数，核对码由双方公钥和随机数一起算出；手机点「核对码一致」、电脑点「码一致，允许」后才配好，确认前手机拿不到电脑的地址。岛上的按钮改为「码一致，允许」。旧版手机 App 的局域网配对请求会被拒绝，并在电脑上提示升级手机 App 或扫码配对。「让同一 Wi‑Fi 下的手机找到这台电脑」仍默认关。核对码揭示后没完成的配对（断开、取消、超时）都计入失败并退避，局域网请求配对另有每分钟和每小时的总次数上限，超过后暂停并提示扫码配对；待确认的手机在确认前调不了任何接口。

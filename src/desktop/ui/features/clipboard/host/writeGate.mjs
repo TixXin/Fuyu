@@ -1,13 +1,11 @@
 import { MOBILE_GATEWAY_PLUGIN } from "@fuyu/plugin-services";
+import { SOURCE, TIER, trustedGatewayEntry } from "../../plugin-kernel/host/callerLayer.mjs";
 
 export const WRITE_PERMISSION = "computer:control";
 export const MAX_COPY_IMAGE_BYTES = 20 * 1024 * 1024;
 export const MAX_ID_LEN = 128;
 
 const MAX_COPY_IMAGE_B64 = Math.ceil(MAX_COPY_IMAGE_BYTES / 3) * 4 + 4;
-const SOURCE = Symbol.for("fuyu.plugin-source");
-const TIER = Symbol.for("fuyu.plugin-tier");
-const GATEWAY_SOURCES = new Set(["market", "dev", "builtin"]);
 const COPY_IMAGE_MIMES = new Set(["image/png", "image/jpeg"]);
 const COPY_IMAGE_KEYS = new Set(["data", "mime", "width", "height"]);
 const FAVORITE_KEYS = new Set(["id", "favorite"]);
@@ -35,7 +33,7 @@ export async function clipboardWriteAccess(ctx, caller) {
   const source = meta?.source;
   if (source === "builtin") return "allowed";
   if (pluginId === MOBILE_GATEWAY_PLUGIN) {
-    return GATEWAY_SOURCES.has(source) ? "allowed" : "forbidden";
+    return trustedGatewayEntry(entry) ? "allowed" : "forbidden";
   }
   if (source === "manual" && entry.options?.trusted !== true && entry.options?.verified !== true) return "forbidden";
   if (!declaredPermissions(entry).includes(WRITE_PERMISSION)) return "undeclared";
