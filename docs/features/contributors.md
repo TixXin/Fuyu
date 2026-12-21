@@ -21,6 +21,8 @@
 - 打包头像：`src/desktop/ui/features/updater/contributors/data/avatars/`（GitHub 头像为 `gh-<login>.png`，群友头像为 `wx-<id>.jpg`；页面通过 `import.meta.glob` 解析，缺失或加载失败时显示按名字确定性着色的首字母圆）
 - 人工备注：`scripts/build/contributors-notes.json`（维护角色、中英文贡献说明、里程碑、社区致谢与机器人信息；无人工说明的成员不显示描述行）
 
+**移除请求**：群友昵称和头像来自浮汐收集的群反馈，没有逐人征得同意（用户定 2026-12-21 先公开展示）。每个视图底部的说明行写着「不想出现在这里？提个 issue 或在群里说一声，我们会移除」。收到请求后把该人的 GitHub 登录名、群友 id 或群昵称加进 `scripts/build/contributors-notes.json` 的 `excluded` 数组，删掉 `data/avatars/` 里对应头像，重跑 `pnpm contributors:update` 后提交（之后每天自动更新也不会再把他加回来）；已发布的旧安装包里仍会留着，下一版起不再显示。
+
 需要刷新数据时，在仓库根目录运行：
 
 ```bash

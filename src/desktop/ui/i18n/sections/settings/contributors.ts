@@ -131,7 +131,7 @@ export const zhCN: SettingsContributorsText = {
     ctaFeedback: "提个反馈",
     openFailed: "打开浏览器失败，请稍后重试。",
   },
-  colophon: (date) => (date ? `数据快照截至 ${date} · 随版本离线打包` : "随版本离线打包"),
+  colophon: (date) => `${date ? `数据快照截至 ${date} · 随版本离线打包` : "随版本离线打包"} · 不想出现在这里？提个 issue 或在群里说一声，我们会移除`,
   isles: {
     title: "浮屿群岛",
     sub: "每一座漂浮的小岛，都让这片海面更亮一点",
@@ -247,7 +247,7 @@ export const en: SettingsContributorsText = {
     ctaFeedback: "Share Feedback",
     openFailed: "Could not open the browser. Please try again.",
   },
-  colophon: (date) => (date ? `Snapshot as of ${date} · Bundled offline` : "Bundled offline"),
+  colophon: (date) => `${date ? `Snapshot as of ${date} · Bundled offline` : "Bundled offline"} · Rather not be listed? Open an issue or tell us in the group and we will remove you`,
   isles: {
     title: "Floating Isles",
     sub: "Every floating island adds a quiet glow to this sea",

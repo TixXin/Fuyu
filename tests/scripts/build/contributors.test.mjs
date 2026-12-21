@@ -196,6 +196,41 @@ test("runContributorsUpdate --dry-run prints changes without modifying files", a
   assert.match(logs.join("\n"), /GitHub stars: 600 -> 608 \(\+8\)/);
 });
 
+test("runContributorsUpdate drops people listed in notes.excluded from every group", async (t) => {
+  const initial = baseDataset();
+  const repo = makeTempRepo(t, initial);
+  const notes = JSON.parse(readFileSync(repo.notesPath, "utf8"));
+  writeFileSync(repo.notesPath, JSON.stringify({ ...notes, excluded: ["charlie", "g-1"] }, null, 2));
+  const requested = [];
+
+  const res = await runContributorsUpdate({}, {
+    root: repo.root,
+    notesPath: repo.notesPath,
+    dataDir: repo.dataDir,
+    today: () => "2026-12-21",
+    log: () => {},
+    fetchGitHub: () => ({
+      stats: { stars: 608, forks: 10, officialPlugins: 28, totalCommits: 105, totalIssues: 5 },
+      codeRaw: [{ login: "TixXin", commits: 105, issues: 0, firstDate: "2026-11-03" }],
+      reporters: [
+        { login: "alice", issues: 3, firstDate: "2026-12-01" },
+        { login: "charlie", issues: 2, firstDate: "2026-12-21" },
+      ],
+    }),
+    fetchGroup: (prevMembers) => ({ members: prevMembers, refreshed: false }),
+    downloadAvatars: async (logins) => {
+      requested.push(...logins);
+      return new Map(logins.map((login) => [login, `gh-${login}.png`]));
+    },
+  });
+
+  assert.equal(res.ok, true);
+  const written = JSON.parse(readFileSync(path.join(repo.dataDir, "contributors.json"), "utf8"));
+  assert.deepEqual(written.reporters.map((item) => item.login), ["alice"]);
+  assert.deepEqual(written.groupMembers, []);
+  assert.equal(requested.includes("charlie"), false);
+});
+
 test("runContributorsUpdate --commit commits only data/ changes with added names, skips when unchanged, and aborts when dirty or GitHub fails", async (t) => {
   const initial = baseDataset();
   const repo = makeTempRepo(t, initial);

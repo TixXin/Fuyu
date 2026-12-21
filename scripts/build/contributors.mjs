@@ -53,8 +53,13 @@ function tierRank(tier) {
   return 3;
 }
 
+function excludedIds(notes) {
+  return new Set(Array.isArray(notes.excluded) ? notes.excluded.map(String) : []);
+}
+
 function buildPayload({ gh, groupMembers, avatarMap, notes, generatedAt }) {
-  const codeContributors = gh.codeRaw.map((item) => {
+  const excluded = excludedIds(notes);
+  const codeContributors = gh.codeRaw.filter((item) => !excluded.has(item.login)).map((item) => {
     const note = lookupNote(notes.codeNotes, item.login);
     const tier = note?.tier || "code";
     const entry = {
@@ -78,7 +83,7 @@ function buildPayload({ gh, groupMembers, avatarMap, notes, generatedAt }) {
     || a.login.toLowerCase().localeCompare(b.login.toLowerCase()),
   );
 
-  const reporters = gh.reporters.map((item) => {
+  const reporters = gh.reporters.filter((item) => !excluded.has(item.login)).map((item) => {
     const note = lookupNote(notes.reporterNotes, item.login);
     const entry = {
       id: item.login,
@@ -98,7 +103,7 @@ function buildPayload({ gh, groupMembers, avatarMap, notes, generatedAt }) {
     stats: gh.stats,
     codeContributors,
     reporters,
-    groupMembers,
+    groupMembers: groupMembers.filter((member) => !excluded.has(String(member.id)) && !excluded.has(String(member.name))),
     milestones: Array.isArray(notes.milestones) ? notes.milestones : [],
     bots: Array.isArray(notes.bots) ? notes.bots : [],
     community: notes.community ?? { "zh-CN": "", en: "" },
@@ -147,10 +152,11 @@ export async function runContributorsUpdate(options = {}, deps = {}) {
   }
 
   const groupResult = await fetchGroup(previousMembers, { dryRun, avatarsDir, spawn, warn });
+  const excluded = excludedIds(notes);
   const allGitHubLogins = [
     ...gh.codeRaw.map((item) => item.login),
     ...gh.reporters.map((item) => item.login),
-  ];
+  ].filter((login) => !excluded.has(login));
   const avatarMap = await downloadAvatars(allGitHubLogins, { dryRun, avatarsDir, warn });
 
   const candidate = buildPayload({
