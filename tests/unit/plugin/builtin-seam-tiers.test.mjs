@@ -4,13 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { eventually, launch, window as openWindow } from "../../../packages/plugin-base/test/peer-harness.mjs";
+import { launch, window as openWindow } from "../../../packages/plugin-base/test/peer-harness.mjs";
 import { installPackage, pack } from "../../../packages/plugin-cli/src/index.mjs";
 
 const OFFICIAL = fileURLToPath(new URL("../../../plugins/v3/official/", import.meta.url));
 const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
 const SEAM_PLUGINS = ["calculator", "launcher", "file-search", "ecdict", "image-host"];
 const WORKER_PLUGIN = "world-clock";
+const PACK_CONCURRENCY = 4;
 
 const BRIDGED = {
   "package.json": JSON.stringify({
@@ -41,27 +42,70 @@ const THIRD_PARTY_SEAM = {
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), "fuyu-seam-tiers-")));
 after(() => rmSync(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
 
+let mainHost;
 let call;
 let results;
+const resultWaiters = new Set();
 
 const service = (name, method, params) => call("service.call", { service: name, method, params });
 const statusOf = async (id) => (await call("status")).find((item) => item.id === id);
 const tierOf = async (id) => (await statusOf(id))?.tier ?? "main";
+
+async function waitFor(check, label) {
+  for (;;) {
+    const down = mainHost?.closedReason?.();
+    if (down) throw new Error(`main host exited while waiting for ${label}: ${down}`);
+    if (await check()) return;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+}
+
+async function packAll(names) {
+  const queue = [...names];
+  const packed = new Map();
+  const workers = Array.from({ length: Math.min(PACK_CONCURRENCY, queue.length) }, async () => {
+    while (queue.length > 0) {
+      const name = queue.shift();
+      packed.set(name, await pack(join(OFFICIAL, name), { official: true, allowExperimental: false, outDir: join(scratch, "built", name), packDir: join(scratch, "packed") }));
+    }
+  });
+  await Promise.all(workers);
+  return names.map((name) => packed.get(name));
+}
 
 let asked = 0;
 
 async function ask(text) {
   const seq = ++asked;
   const first = await service("search/v1", "query", { seq, text, source: null, locale: "en" });
-  await eventually(() => first.pending.every((id) => results.some((item) => item.seq === seq && item.source === id)), `every source to answer ${text}`);
+  const done = () => first.pending.every((id) => results.some((item) => item.seq === seq && item.source === id));
+  if (!done()) {
+    await new Promise((resolve, reject) => {
+      const check = () => {
+        const down = mainHost?.closedReason?.();
+        if (down) {
+          resultWaiters.delete(check);
+          reject(new Error(`main host exited while waiting for ${text}: ${down}`));
+          return;
+        }
+        if (done()) {
+          resultWaiters.delete(check);
+          resolve();
+        }
+      };
+      resultWaiters.add(check);
+      void mainHost.exited.then(check);
+      check();
+    });
+  }
   return [...first.items, ...results.filter((item) => item.seq === seq).flatMap((item) => item.items)];
 }
 
 before(async () => {
   const dir = join(scratch, "host");
   mkdirSync(dir, { recursive: true });
-  for (const name of [...SEAM_PLUGINS, WORKER_PLUGIN]) {
-    const packed = await pack(join(OFFICIAL, name), { official: true, allowExperimental: false, outDir: join(scratch, "built", name), packDir: join(scratch, "packed") });
+  const packedList = await packAll([...SEAM_PLUGINS, WORKER_PLUGIN]);
+  for (const packed of packedList) {
     installPackage(packed.file, { dir, source: "market", official: true, expectedSha256: packed.sha256 });
   }
   const bridged = join(dir, "packages", "@ann", "bridged");
@@ -77,20 +121,25 @@ before(async () => {
   else writeFileSync(join(apps, "Seam Notepad.lnk"), "");
   process.env.FUYU_LAUNCHER_APP_DIRS = apps;
   const main = launch(dir, ["--tier", "main", "--builtins", BUILTINS, "--app-version", "0.4.0"]);
+  mainHost = main;
   delete process.env.FUYU_LAUNCHER_APP_DIRS;
   main.onRequest((method) => (method === "translator.engines" ? { engines: [] } : method === "pluginKernel.secretList" ? { names: [] } : null));
-  const ready = await main.next((message) => message.method === "ready", 60_000);
+  const ready = await main.next((message) => message.method === "ready" || message.method === "fatal", null);
+  assert.equal(ready.method, "ready", JSON.stringify(ready));
   results = [];
   call = await openWindow(ready.params.windows.port, ready.params.windows.token, "island", {
     onEvent: (name, data) => {
-      if (name === "service" && data?.service === "search/v1" && data?.event === "results") results.push(data.data);
+      if (name === "service" && data?.service === "search/v1" && data?.event === "results") {
+        results.push(data.data);
+        for (const check of [...resultWaiters]) check();
+      }
     },
   });
   await call("service.on", { service: "search/v1", event: "results" });
 });
 
 test("the packed calculator, launcher and file search answer unified search in a real main host with its worker pool", async () => {
-  await eventually(async () => {
+  await waitFor(async () => {
     const { sources } = await service("search/v1", "sources", {});
     return ["@fuyu/calculator", "@fuyu/launcher", "@fuyu/file-search"].every((id) => sources.some((source) => source.id === id && source.plugin === id));
   }, "the three plugins' search sources");
@@ -106,21 +155,21 @@ test("the packed calculator, launcher and file search answer unified search in a
 });
 
 test("the packed offline dictionary is listed as a translation engine and translates", async () => {
-  await eventually(async () => (await service("translator/v1", "engines", {})).engines.some((item) => item.engine === "ecdict"), "the ecdict engine");
+  await waitFor(async () => (await service("translator/v1", "engines", {})).engines.some((item) => item.engine === "ecdict"), "the ecdict engine");
   const { engine, text } = await service("translator/v1", "translate", { text: "apple", direction: "en-zh", engine: { engine: "ecdict" } });
   assert.equal(engine, "ecdict");
   assert.match(text, /苹果/);
 });
 
 test("the packed image host puts its button on the screenshot card and answers a press", async () => {
-  await eventually(async () => (await service("screenshot.actions/v1", "list", {})).actions.some((item) => item.id === "image-host.upload"), "the upload action");
+  await waitFor(async () => (await service("screenshot.actions/v1", "list", {})).actions.some((item) => item.id === "image-host.upload"), "the upload action");
   const pressed = await service("screenshot.actions/v1", "run", { id: "image-host.upload", context: { path: join(scratch, "shot.png"), locale: "en" } });
   assert.match(pressed.message, /Set up the image host first/);
 });
 
 test("verified official plugins and third-party plugins using a built-in seam stay in main host, while other third-party plugins use the worker pool", async () => {
-  await eventually(async () => (await statusOf(`@fuyu/${WORKER_PLUGIN}`))?.state === "running", "the world clock to run");
-  await eventually(async () => (await statusOf("@ann/seam-direct"))?.state === "running", "the seam-direct third-party plugin to run");
+  await waitFor(async () => (await statusOf(`@fuyu/${WORKER_PLUGIN}`))?.state === "running", "the world clock to run");
+  await waitFor(async () => (await statusOf("@ann/seam-direct"))?.state === "running", "the seam-direct third-party plugin to run");
   assert.equal(await tierOf(`@fuyu/${WORKER_PLUGIN}`), "main");
   assert.equal(await tierOf("@ann/seam-direct"), "main");
   for (const name of SEAM_PLUGINS) {
@@ -130,7 +179,7 @@ test("verified official plugins and third-party plugins using a built-in seam st
 });
 
 test("a source contributed through ctx.extensions crosses the thread, so its plugin stays in the worker pool", async () => {
-  await eventually(async () => (await service("search/v1", "sources", {})).sources.some((source) => source.id === "bridged"), "the bridged source");
+  await waitFor(async () => (await service("search/v1", "sources", {})).sources.some((source) => source.id === "bridged"), "the bridged source");
   assert.ok((await ask("hello")).some((item) => item.source === "bridged" && item.title === "bridged hello"));
   assert.equal(await tierOf("@ann/bridged"), "worker");
 });
