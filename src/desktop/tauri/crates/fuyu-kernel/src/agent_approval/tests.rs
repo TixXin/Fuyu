@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 
 use super::config::{is_valid_token, load_config};
 use super::decision::{hook_response, question_response, route, Activity, Agent, Answers, Decision, HookInput, Kind, Settled};
-use super::http::{check_access, read_request, HttpRequest};
+use super::http::{read_request, HttpRequest};
 use super::queue::{CloseReason, Outcome, Queue};
 use super::server::{listen, ApprovalEvent, Shared};
 
@@ -138,6 +138,10 @@ fn reads_a_request_with_a_length_or_in_chunks() {
     assert_eq!(read_request(&mut BufReader::new(short.as_bytes())).unwrap_err().status, 400);
     let huge = "POST / HTTP/1.1\r\nContent-Length: 99999999\r\n\r\n";
     assert_eq!(read_request(&mut BufReader::new(huge.as_bytes())).unwrap_err().status, 413);
+}
+
+fn check_access(request: &HttpRequest, token: &str, port: u16) -> Result<Option<String>, super::http::HttpError> {
+    super::http::check_access(request, token, port, &super::hook_auth::SeenNonces::default(), 0).map(|access| access.remote)
 }
 
 #[test]

@@ -1,6 +1,9 @@
 use std::io::{BufRead, Read, Write};
 
-use super::config::remote_token;
+use super::{
+    config::remote_token,
+    hook_auth::{body_hash, same_secret, valid_nonce, verify, ReplyKey, SeenNonces, SignedRequest, NONCE_HEADER, REPLY_SIGNATURE_HEADER, SIGNATURE_HEADER, TIME_HEADER},
+};
 
 pub(super) const REMOTE_HEADER: &str = "x-fuyu-remote";
 const LEGACY_REMOTE_HEADER: &str = "x-focusd-remote";
@@ -120,7 +123,7 @@ fn read_line(reader: &mut impl BufRead) -> Result<String, HttpError> {
     String::from_utf8(line).map_err(|_| error(400, "The request is not UTF-8."))
 }
 
-pub(super) fn write_response(writer: &mut impl Write, status: u16, body: &str) -> std::io::Result<()> {
+pub(super) fn write_response(writer: &mut impl Write, status: u16, body: &str, reply: Option<&ReplyKey>) -> std::io::Result<()> {
     let reason = match status {
         200 => "OK",
         400 => "Bad Request",
@@ -132,15 +135,22 @@ pub(super) fn write_response(writer: &mut impl Write, status: u16, body: &str) -
         431 => "Request Header Fields Too Large",
         _ => "Error",
     };
+    let signature = reply.map(|key| format!("{REPLY_SIGNATURE_HEADER}: {}\r\n", key.sign(body))).unwrap_or_default();
     write!(
         writer,
-        "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\n{signature}Connection: close\r\n\r\n{body}",
         body.len()
     )?;
     writer.flush()
 }
 
-pub(super) fn check_access(request: &HttpRequest, token: &str, port: u16) -> Result<Option<String>, HttpError> {
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Access {
+    pub remote: Option<String>,
+    pub reply: Option<ReplyKey>,
+}
+
+pub(super) fn check_access(request: &HttpRequest, token: &str, port: u16, seen: &SeenNonces, now: u64) -> Result<Access, HttpError> {
     if request.header("origin").is_some() {
         return Err(error(403, "Requests from web pages are not accepted."));
     }
@@ -155,13 +165,22 @@ pub(super) fn check_access(request: &HttpRequest, token: &str, port: u16) -> Res
         .find_map(|name| request.header(name).filter(|host| !host.is_empty()))
         .map(str::to_string);
     let expected = remote.as_deref().map_or_else(|| token.to_string(), |host| remote_token(token, host));
-    let presented = request.header("authorization").and_then(|value| value.strip_prefix("Bearer ")).unwrap_or_default();
-    if !same_secret(presented.trim().as_bytes(), expected.as_bytes()) {
-        return Err(error(401, "Missing or wrong token."));
+    let nonce = request.header(NONCE_HEADER).unwrap_or_default();
+    if let Some(signature) = request.header(SIGNATURE_HEADER) {
+        let signed = SignedRequest {
+            nonce,
+            time: request.header(TIME_HEADER).unwrap_or_default(),
+            signature,
+            path: &request.path,
+            body: &request.body,
+        };
+        verify(&signed, &expected, now, seen).map_err(|_| error(401, "Missing or wrong signature."))?;
+    } else {
+        let presented = request.header("authorization").and_then(|value| value.strip_prefix("Bearer ")).unwrap_or_default();
+        if !same_secret(presented.trim().as_bytes(), expected.as_bytes()) {
+            return Err(error(401, "Missing or wrong token."));
+        }
     }
-    Ok(remote)
-}
-
-fn same_secret(a: &[u8], b: &[u8]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+    let reply = valid_nonce(nonce).then(|| ReplyKey { key: expected, nonce: nonce.to_string(), request_hash: body_hash(&request.body) });
+    Ok(Access { remote, reply })
 }

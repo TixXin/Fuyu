@@ -9,6 +9,9 @@ pub mod grants;
 #[cfg(test)]
 mod grants_tests;
 pub mod host;
+pub(crate) mod hook_auth;
+#[cfg(test)]
+mod hook_auth_tests;
 mod http;
 pub mod lane_file;
 pub mod opencode;

@@ -31,8 +31,21 @@ function Write-CursorAsk {
   $output.Write($payload, 0, $payload.Length)
   $output.Flush()
 }
+function ConvertTo-Hex([byte[]]$bytes) {
+    return -join ($bytes | ForEach-Object { $_.ToString('x2') })
+}
+function Get-Hash([byte[]]$bytes) {
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try { return ConvertTo-Hex $sha.ComputeHash($bytes) } finally { $sha.Dispose() }
+}
+function Get-Signature([string]$token, [string]$text) {
+    $hmac = New-Object System.Security.Cryptography.HMACSHA256 (,[System.Text.Encoding]::ASCII.GetBytes($token))
+    try { return ConvertTo-Hex $hmac.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($text)) } finally { $hmac.Dispose() }
+}
 function Send-Approval($config, $body, $utf8) {
     $port = [int]$config.port
+    $token = [string]$config.token
+    if ($token -notmatch '^[0-9a-fA-F]{64}$') { return $null }
     $probe = New-Object System.Net.Sockets.TcpClient
     try {
         $connected = $probe.ConnectAsync('127.0.0.1', $port).Wait(300)
@@ -42,15 +55,24 @@ function Send-Approval($config, $body, $utf8) {
     $probe.Close()
     if (-not $connected) { return $null }
 
+    $nonceBytes = New-Object byte[] 16
+    $random = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $random.GetBytes($nonceBytes) } finally { $random.Dispose() }
+    $nonce = ConvertTo-Hex $nonceBytes
+    $now = [string][DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    $bytes = $utf8.GetBytes($body)
+    $bodyHash = Get-Hash $bytes
+
     [System.Net.ServicePointManager]::Expect100Continue = $false
     $request = [System.Net.HttpWebRequest]::Create("http://127.0.0.1:$port/$route")
     $request.Method = 'POST'
     $request.Proxy = $null
     $request.ContentType = 'application/json'
-    $request.Headers.Add('Authorization', "Bearer $($config.token)")
+    $request.Headers.Add('X-Fuyu-Nonce', $nonce)
+    $request.Headers.Add('X-Fuyu-Time', $now)
+    $request.Headers.Add('X-Fuyu-Signature', (Get-Signature $token "fuyu-approval-request`n$nonce`n$now`n/$route`n$bodyHash"))
     $request.Timeout = 140000
     $request.ReadWriteTimeout = 140000
-    $bytes = $utf8.GetBytes($body)
     $request.ContentLength = $bytes.Length
     $stream = $request.GetRequestStream()
     $stream.Write($bytes, 0, $bytes.Length)
@@ -62,9 +84,14 @@ function Send-Approval($config, $body, $utf8) {
         if ($_.Exception.Status -eq [System.Net.WebExceptionStatus]::ProtocolError) { return $null }
         throw
     }
-    $answer = (New-Object System.IO.StreamReader($response.GetResponseStream(), $utf8)).ReadToEnd().Trim()
+    $buffer = New-Object System.IO.MemoryStream
+    $response.GetResponseStream().CopyTo($buffer)
+    $sent = [string]$response.Headers['X-Fuyu-Signature']
     $response.Close()
-    return [string]$answer
+    $raw = $buffer.ToArray()
+    $wanted = Get-Signature $token "fuyu-approval-response`n$nonce`n$bodyHash`n$(Get-Hash $raw)"
+    if (-not $sent -or $sent.Trim() -ne $wanted) { return $null }
+    return [string]$utf8.GetString($raw).Trim()
 }
 try {
     $utf8 = New-Object System.Text.UTF8Encoding($false)
