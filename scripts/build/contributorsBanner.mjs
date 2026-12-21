@@ -23,7 +23,12 @@ export const BANNER_DIR = path.join(ROOT, "docs", "assets", "contributors");
 export const BANNER_DARK_FILE = "isles-dark.svg";
 export const BANNER_LIGHT_FILE = "isles-light.svg";
 export const BANNER_MAX_BYTES = 1024 * 1024;
+const APP_ICON_PATH = path.join(ROOT, "docs", "assets", "logo", "app-icon-small.svg");
 export const SYSTEM_FONT_STACK = "system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif";
+
+function appIconDataUri() {
+  return `data:image/svg+xml;base64,${readFileSync(APP_ICON_PATH).toString("base64")}`;
+}
 
 function escapeXml(value) {
   return String(value)
@@ -228,9 +233,7 @@ ${clips}
 ${renderSparkles(layout.width, layout.height, themeName, t)}
     <rect x="24" y="${HEADER_H - 2}" width="${layout.width - 48}" height="1" fill="url(#horizon-line)"/>
     <g transform="translate(26 20)">
-      <circle cx="16" cy="16" r="15" fill="url(#halo-default)" fill-opacity="0.22" stroke="url(#halo-default)" stroke-width="1.3"/>
-      <path d="M 9 16 C 9 10.5, 23 10.5, 23 16 Z" fill="url(#halo-default)"/>
-      <path d="M 12 17.5 Q 11 22, 12.5 24 M 16 17.5 Q 16 22.5, 16 24.5 M 20 17.5 Q 21 22, 19.5 24" fill="none" stroke="${t.title}" stroke-width="1.3" stroke-linecap="round" stroke-opacity="0.8"/>
+      <image x="0" y="0" width="32" height="32" href="${appIconDataUri()}"/>
       <text x="42" y="15" font-size="17" font-weight="700" fill="${t.title}">浮屿群岛 · Contributors</text>
       <text x="42" y="32" font-size="11.5" fill="${t.subtitle}">每一座小岛，都曾替浮屿挡过一次浪 · Every isle shapes Fuyu</text>
     </g>

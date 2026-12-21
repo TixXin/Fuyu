@@ -163,6 +163,7 @@ test("runContributorsUpdate --dry-run prints changes without modifying files", a
     dataDir: repo.dataDir,
     today: () => "2026-12-21",
     log: (line) => logs.push(line),
+    fetchPlugins: async () => [],
     fetchGitHub: () => ({
       stats: { stars: 608, forks: 10, officialPlugins: 28, totalCommits: 105, totalIssues: 5 },
       codeRaw: [{ login: "TixXin", commits: 105, issues: 0, firstDate: "2026-11-03" }],
@@ -196,6 +197,7 @@ test("runContributorsUpdate drops people listed in notes.excluded from every gro
     dataDir: repo.dataDir,
     today: () => "2026-12-21",
     log: () => {},
+    fetchPlugins: async () => [],
     fetchGitHub: () => ({
       stats: { stars: 608, forks: 10, officialPlugins: 28, totalCommits: 105, totalIssues: 5 },
       codeRaw: [{ login: "TixXin", commits: 105, issues: 0, firstDate: "2026-11-03" }],
@@ -231,6 +233,7 @@ test("runContributorsUpdate --commit commits only data/ changes with added names
     today: () => "2026-12-21",
     log: () => {},
     error: (line) => failLogs.push(line),
+    fetchPlugins: async () => [],
     fetchGitHub: () => { throw new Error("gh api rate limited"); },
   });
   assert.equal(ghFailed.ok, false);
@@ -243,6 +246,7 @@ test("runContributorsUpdate --commit commits only data/ changes with added names
     dataDir: repo.dataDir,
     today: () => "2026-12-21",
     log: () => {},
+    fetchPlugins: async () => [],
     fetchGitHub: () => ({
       stats: { stars: 605, forks: 10, officialPlugins: 28, totalCommits: 102, totalIssues: 4 },
       codeRaw: [{ login: "TixXin", commits: 102, issues: 0, firstDate: "2026-11-03" }],
@@ -280,6 +284,7 @@ test("runContributorsUpdate --commit commits only data/ changes with added names
     dataDir: repo.dataDir,
     today: () => "2026-12-22",
     log: () => {},
+    fetchPlugins: async () => [],
     fetchGitHub: () => ({
       stats: { stars: 605, forks: 10, officialPlugins: 28, totalCommits: 102, totalIssues: 4 },
       codeRaw: [{ login: "TixXin", commits: 102, issues: 0, firstDate: "2026-11-03" }],
@@ -303,6 +308,7 @@ test("runContributorsUpdate --commit commits only data/ changes with added names
     dataDir: repo.dataDir,
     log: () => {},
     error: (line) => dirtyErrors.push(line),
+    fetchPlugins: async () => [],
     fetchGitHub: () => { throw new Error("should not fetch when dirty"); },
   });
   assert.equal(dirtyRes.ok, false);

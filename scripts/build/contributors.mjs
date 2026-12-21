@@ -22,6 +22,7 @@ import {
   fetchGroupMembers,
   pruneUnusedAvatars,
 } from "./contributorsFetch.mjs";
+import { fetchPluginRepoContributors } from "./contributorsIssue.mjs";
 
 export { aggregateGitHubData };
 
@@ -128,6 +129,7 @@ export async function runContributorsUpdate(options = {}, deps = {}) {
     fetchGitHub = () => fetchGitHubData(OFFICIAL_PLUGINS_DIR),
     fetchGroup = fetchGroupMembers,
     downloadAvatars = downloadGitHubAvatars,
+    fetchPlugins = fetchPluginRepoContributors,
     spawn = spawnSync,
     log = console.log,
     warn = console.warn,
@@ -193,10 +195,19 @@ export async function runContributorsUpdate(options = {}, deps = {}) {
     writeFileSync(outputPath, `${JSON.stringify(candidate, null, 2)}\n`);
   }
 
+  let pluginContributors = [];
+  try {
+    const fetched = await fetchPlugins({ spawn, warn });
+    pluginContributors = (Array.isArray(fetched) ? fetched : []).filter((item) => item?.login && !excluded.has(item.login));
+  } catch (err) {
+    warn(`[contributors] warning: plugin repo contributors unavailable, banner skips them: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
   const banners = generateBanners({
     dataset: candidate,
     avatarsDir,
     outDir: bannerDir,
+    pluginContributors,
     dryRun: false,
   });
 
