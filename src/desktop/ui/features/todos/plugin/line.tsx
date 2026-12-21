@@ -13,10 +13,10 @@ type LineContext = {
 const lineSlot = defineSlot<LineContext>("island.line/v1");
 
 function TodoTitleLine({ showTitle }: LineContext) {
-  const { title: todoTitle, alertStage } = todoLine.use();
+  const { title: todoTitle, titleKey, alertStage } = todoLine.use();
   if (!todoTitle) return null;
   return (
-    <span className="island__active-task" key={todoTitle} data-todo-alert={alertStage ?? undefined}>
+    <span className="island__active-task" key={titleKey ?? todoTitle} data-todo-alert={alertStage ?? undefined}>
       {showTitle ? "· " : ""}
       {alertStage && <span className="island__todo-alert-dot" aria-hidden="true" />}
       {todoTitle}

@@ -57,5 +57,6 @@ export function useCollapsedTodo(
   const collapsedTodoCount = settings.showIdleTodoCount && !collapsedTaskTitle && pendingTodoCount > 0
     ? pendingTodoCount
     : null;
-  return { collapsedTaskTitle, collapsedTodoCount, titleAlertStage, countAlertStage };
+  const collapsedTaskKey = collapsedTaskTitle === null || !displayedTodo ? null : displayedTodo.id;
+  return { collapsedTaskTitle, collapsedTaskKey, collapsedTodoCount, titleAlertStage, countAlertStage };
 }

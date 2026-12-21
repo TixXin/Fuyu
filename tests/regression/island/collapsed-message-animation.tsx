@@ -12,6 +12,7 @@ import { islandHost } from "../../../src/desktop/ui/windows/island/islandHost";
 import type { IslandNotice } from "../../../src/desktop/ui/lib/island-notices/service";
 import { runPluginNoticeChecks } from "./collapsedPluginNoticeChecks";
 import { runHeldPreviewChecks } from "./collapsedHeldPreviewChecks";
+import { runReentryChecks } from "./collapsedReentryChecks";
 import type { IslandMode } from "../../../src/desktop/ui/windows/island/types";
 import { useQQNotifications } from "../../../src/desktop/ui/features/messages/qq-notifications/QQNotifications";
 import { useWeChatReminders } from "../../../src/desktop/ui/features/messages/wechat/WeChatReminders";
@@ -354,6 +355,7 @@ async function runChecks() {
     check(!summary().querySelector(".island-message-preview"), "消息结束后恢复原来的文字和尺寸");
     await runPluginNoticeChecks({ summary, bar, wrapped, button, check, waitFor, settle, postPlugin });
     await runHeldPreviewChecks({ summary, bar, wrapped, check, waitFor, settle, postPlugin, hasLivePlugin: () => hasLivePlugin });
+    await runReentryChecks({ check, waitFor });
     await act(async () => { changeAgentsEnabled(true); changeAgentCount(0); changeWidth(280); });
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
     results.dataset.result = "passed";

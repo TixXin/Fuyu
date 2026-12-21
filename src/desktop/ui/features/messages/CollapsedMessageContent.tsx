@@ -13,7 +13,17 @@ type ContentTransition = {
   version: number;
   animated: boolean;
   previousAnimated: boolean;
+  fresh: boolean;
 };
+
+const ENTERED_MEMORY = 16;
+const entered: string[] = [];
+
+function rememberEntered(key: string) {
+  if (entered.includes(key)) return;
+  entered.push(key);
+  if (entered.length > ENTERED_MEMORY) entered.shift();
+}
 
 function MessageContent({ preview, bodyOnly }: { preview: MessagePreview; bodyOnly: boolean }) {
   const t = useTranslation();
@@ -53,14 +63,21 @@ export function CollapsedMessageContent({
   const t = useTranslation();
   const current = enabled ? preview : null;
   const key = current ? JSON.stringify([current.source, current.receivedAt, current.title, current.body]) : "idle";
-  const [transition, setTransition] = useState<ContentTransition>({ key, current, previous: undefined, version: 0, animated: false, previousAnimated: false });
+  const [transition, setTransition] = useState<ContentTransition>({ key, current, previous: undefined, version: 0, animated: false, previousAnimated: false, fresh: false });
 
   if (key !== transition.key || (!enabled && (transition.previous !== undefined || transition.animated))) {
+    const fresh = current !== null && !entered.includes(key);
+    const animated = enabled && (current ? fresh : transition.fresh);
     setTransition({
-      key, current, previous: enabled ? transition.current : undefined, version: transition.version + 1,
-      animated: enabled, previousAnimated: transition.animated,
+      key, current, previous: animated ? transition.current : undefined, version: transition.version + 1,
+      animated, previousAnimated: transition.animated, fresh,
     });
   }
+
+  const { current: shown, key: shownKey } = transition;
+  useEffect(() => {
+    if (shown) rememberEntered(shownKey);
+  }, [shown, shownKey]);
 
   const rowRef = useRef<HTMLSpanElement>(null);
   const { wrap, scroll } = useSummaryFit(rowRef, current ? key : null, grow && !bodyOnly && current !== null);

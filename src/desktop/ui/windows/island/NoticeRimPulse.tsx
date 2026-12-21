@@ -3,10 +3,10 @@ import { useIslandContributed } from "../../features/plugin-kernel/useIslandCont
 import { useReducedMotion } from "../../lib/theme/useReducedMotion";
 import { useActiveAlert } from "./NotchAlert";
 import {
-  INITIAL_NOTICE_PULSE_STATE,
   NOTICE_PULSE_MS,
   NOTICE_PULSE_STATIC_MS,
   expireNoticePulse,
+  initialNoticePulse,
   noticePulseSignal,
   reconcileNoticePulse,
   type NoticePulseState,
@@ -32,10 +32,7 @@ export function NoticeRimPulse({ enabled }: { enabled: boolean }) {
     : null;
   const signature = signal?.signature ?? null;
   const color = signal?.color ?? null;
-  const [pulse, setPulse] = useState<NoticePulseState>(() => ({
-    ...INITIAL_NOTICE_PULSE_STATE,
-    lastSignature: signature,
-  }));
+  const [pulse, setPulse] = useState<NoticePulseState>(() => initialNoticePulse(signature));
 
   useEffect(() => {
     const nextSignal = signature ? { signature, color } : null;
