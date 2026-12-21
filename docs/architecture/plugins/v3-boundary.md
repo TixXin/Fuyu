@@ -83,10 +83,10 @@
   - 模块钩子：宿主自己的钩子经 `module-hooks.mjs` 预先取到的原函数注册，装完后 `module.registerHooks` / `module.register` 封死，插件不能再挂一层先于守卫执行的钩子。
   - 宿主内部文件（`src/host/` 下除公开入口外的文件，发布版为宿主打包目录里的块文件）：`import-guard.mjs` 在加载插件前就锁定，只放行「以 `import` 方式、且发起文件本身是宿主代码」的解析；`require` / `createRequire` 解析宿主内部文件一律拒绝，不看传入的父路径。会让 V8 把别的文件名当成发起方的入口也封了：`node:vm` 各入口不收 `USE_MAIN_CONTEXT_DEFAULT_LOADER`、不收宿主文件名，`Module.prototype._compile` 不能以宿主文件名编译别的内容，`Module.prototype.load` / `Module._extensions` 不能直接载入宿主内部文件。
   - 和主宿主的通道（`parentPort`）、共享归因内存只存在 `worker-child` 的私有闭包里，`lockdownWorkerChild()` 只在第一次调用时交出，再调回 `null`。
-  - Worker 的启动开关从主进程里只继承 `--(no-)experimental-strip-types`、`--(no-)experimental-transform-types`、`--enable-source-maps`（`worker-slot.mjs` 的 `workerExecArgv`），丢掉 `--expose-internals`、`--inspect*` 等；V8 开关（`--disallow-code-generation-from-strings`、堆大小）本来就对整个进程生效。
+  - Worker 的启动开关从主进程里只继承 `--(no-)experimental-strip-types`、`--(no-)experimental-transform-types`、`--enable-source-maps`、`--disable-sigusr1`（`worker-slot.mjs` 的 `workerExecArgv`），丢掉 `--expose-internals`、`--inspect*` 等；V8 开关（`--disallow-code-generation-from-strings`、堆大小）本来就对整个进程生效。Rust 侧拉起主宿主、受限子进程和 `isolation: "process"` 独立子进程时均传入 `--disable-sigusr1`（Node 22.14+ / 23.7+），在 macOS/Linux 上阻断 `SIGUSR1` 触发调试端口，在 Windows 上跳过调试信号线程使 `process._debugProcess(pid)` 直接失败；主宿主与独立子进程在 Node 26.9+ 同时带 `--permission-audit`（正式态不给 `--allow-inspector`），从 C++ 层禁用进程内 `V8::Inspector`（仅开发态带鉴权的 `DevConsole` 在启用 `--allow-inspector` 时仍可显式调用 `inspector.open()`）。
 
   这些都是 JS 层的封堵：同一线程里的插件代码和宿主代码权限相同，Worker 又和主宿主在同一个操作系统进程里（共享文件系统、子进程和网络能力，没有 `--permission`），所以 Worker 域挡的是误用、意外和已知的逃逸写法，加上单插件故障不扩散，**不是对抗恶意代码的完整安全边界**。已知在 JS 层封不死的残余面：
-  - `child_process` 仍可用（插件合法需要运行程序，审核标黄人工看）：可以起一个新的 node 对浮屿主进程 `process._debugProcess(pid)`（Windows）或发 `SIGUSR1`（macOS / Linux）打开主进程调试端口再连上去，效果等于 inspector；也可以起任意程序绕开网络闸门。可在 Rust 启动参数补 `--disable-sigusr1`，Windows 上 `_debugProcess` 是否同被禁要实测。
+  - `child_process` 仍可用（插件合法需要运行程序，审核标黄人工看）：`SIGUSR1`（macOS / Linux）与 `process._debugProcess(pid)`（Windows）已在 Rust 启动参数经 `--disable-sigusr1` 封死（双端实测无法开启调试端口），但子进程仍可起任意外部程序绕开网络闸门并复用宿主进程权限。
   - 文件：Worker 里的插件和宿主同权限，能读写宿主进程能碰的文件（别的插件的 `data/`、宿主代码目录、用户目录）。
   - 同一个 Worker 槽里的插件共享一个 V8 堆和全局对象：能改内置原型、拿到别的插件交给它的回调；卡死、超内存的归因依赖同线程写入的活动插件编号，恶意代码仍可能设法在别人的作用域里跑代码，把一次故障记到同槽别人头上。
   - 以后 Node 新增的「以任意文件名编译代码」的入口、公开 SDK 入口里若出现按调用方给的说明符做 `import()` 的函数，都会绕过「发起文件是不是宿主代码」的判定，新增时要同步封。
@@ -223,7 +223,7 @@ Rust 每次拉起宿主（包括自动重启）都重新决定带不带 `--safe`
 
 | 情况 | 怎么处理 |
 |---|---|
-| 启动 | Rust 找到 Node（决定 16），带 `--disallow-code-generation-from-strings` 拉起宿主（宿主自己的参数里有安全模式的 `--safe` 和二分排查的 `--bisect=<id>`，每次拉起都重新决定），放进作业对象（Windows）或自己的进程组（macOS）。等 `ready` 最多 60 秒（新下载的 Node 第一次运行可能要几十秒，第 0 阶段实测）；机器忙时按拿到的 CPU 折算，最长 5 分钟 |
+| 启动 | Rust 找到 Node（决定 16），带 `--disallow-code-generation-from-strings` 与 `--disable-sigusr1`（Node 22.14+ / 23.7+；Node 26.9+ 正式态另带 `--permission-audit` 且不传 `--allow-inspector`）拉起宿主（宿主自己的参数里有安全模式的 `--safe` 和二分排查的 `--bisect=<id>`，每次拉起都重新决定），放进作业对象（Windows）或自己的进程组（macOS）。等 `ready` 最多 60 秒（新下载的 Node 第一次运行可能要几十秒，第 0 阶段实测）；机器忙时按拿到的 CPU 折算，最长 5 分钟 |
 | 心跳 | 就绪后每 2 秒一次 `ping`，单次 3 秒没回答记一次超时，连续 3 次当卡死；中间收到宿主的任何消息（包括迟到的回答）就清零，它只是慢。每次超时量一下同优先级的线程被抢走多少 CPU（`patience.rs` 的 `slowdown`），机器忙时这次只按比例记；宿主没回答期间自己用掉 9 秒 CPU 也当卡死（真死循环），一直没拿到 CPU 的最多等 5 分钟，原因写明 `the machine was too busy`。等待或 `ping` 期间单调时钟或墙上时间比预期多走 5 秒以上（电脑睡过）不计数，并再宽限一次（D198） |
 | 退出或卡死 | 杀掉整个进程组，按退避重启：第一次立刻，之后 0.25、0.5、1 秒……最长 30 秒；连续正常运行满 60 秒后重新从「立刻」算。没就绪和心跳超时另记一份：第一次立刻，之后 5、10、20、40 秒，最长 60 秒，连续运行满 10 分钟才重新算，免得重新加载插件把忙的机器压得更忙 |
 | 浮屿退出 | Rust 发 `stop`，最多等 2 秒再杀。宿主读到标准输入关闭时也会自己停掉插件退出，作业对象 / 进程组兜底宿主卡死的情况 |

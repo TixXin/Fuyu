@@ -75,6 +75,13 @@ function sealBuiltinAccess(origGetBuiltin) {
   sealMethod(process, "dlopen", function () {
     throw forbiddenLoader("load a native addon (process.dlopen)");
   });
+  for (const key of ["_debugProcess", "_debugEnd"]) {
+    if (key in process) {
+      sealMethod(process, key, function () {
+        throw forbiddenLoader(`open a debugger (process.${key})`);
+      });
+    }
+  }
   sealMethod(process, "getBuiltinModule", function (id) {
     if (isBlockedWorkerBuiltin(String(id ?? ""))) throw forbiddenBuiltin(id);
     return origGetBuiltin.call(process, id);

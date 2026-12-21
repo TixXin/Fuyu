@@ -4,10 +4,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use plugin_base::{find_node, Event, HostSpec, HostState, NodeSearch, Supervisor, Timing, MINIMUM_NODE};
+use plugin_base::{find_node, Event, HostSpec, HostState, NodeSearch, NodeVersion, Supervisor, Timing, MINIMUM_NODE};
 use serde_json::Value;
 
-use super::{bisect, builtins_file, containment, node_status::{self, FailureCause, NodeGate, NodeStatus}, safe_mode::{self, Cause, Tracker}, enabled, host_args, on_by_default, host_env, host_files, host_origins, host_script, inspect_enabled, memory_of, resolve_max_old_space_mb, window_origins, without_verbatim_prefix, HostFiles, HostMode, MEMORY_MEASURE};
+use super::{bisect, builtins_file, containment, node_status::{self, FailureCause, NodeGate, NodeStatus}, safe_mode::{self, Cause, Tracker}, enabled, host_args, on_by_default, host_env, host_files, host_origins, host_script, inspect_enabled, memory_of, resolve_max_old_space_mb, spec_for, window_origins, without_verbatim_prefix, HostFiles, HostMode, MEMORY_MEASURE};
 
 #[test]
 fn node_gets_the_installed_host_path_without_the_verbatim_prefix_it_cannot_resolve() {
@@ -200,6 +200,49 @@ fn a_new_enough_node_records_plugin_access_with_permission_audit_before_the_scri
         !debug_audited.iter().any(|arg| arg == "--permission" || (arg.starts_with("--allow-") && arg != "--allow-inspector")),
         "audit with inspect keeps inspector attachable without switching on enforcement: {debug_audited:?}"
     );
+}
+
+#[test]
+fn disable_sigusr1_is_passed_before_the_script_and_driven_by_node_version() {
+    let hardened = args_for(&HostMode { disable_sigusr1: true, audit: true, ..HostMode::default() });
+    let script_at = hardened.iter().position(|arg| arg.ends_with("main.mjs")).expect("script");
+    assert_eq!(hardened.iter().position(|arg| arg == "--disable-sigusr1").map(|at| at < script_at), Some(true), "{hardened:?}");
+    assert!(!hardened.iter().any(|arg| arg == "--allow-inspector"), "{hardened:?}");
+
+    let dev_hardened = args_for(&HostMode { development: true, disable_sigusr1: true, audit: true, inspect: true, ..HostMode::default() });
+    let dev_script_at = dev_hardened.iter().position(|arg| arg.ends_with("main.mjs")).expect("script");
+    assert_eq!(dev_hardened.iter().position(|arg| arg == "--disable-sigusr1").map(|at| at < dev_script_at), Some(true), "{dev_hardened:?}");
+    assert_eq!(dev_hardened.iter().position(|arg| arg == "--allow-inspector").map(|at| at < dev_script_at), Some(true), "{dev_hardened:?}");
+
+    let dir = scratch("spec-sigusr1");
+    let files = host_files(None, false);
+    let build = |version: NodeVersion, development: bool| -> Vec<String> {
+        let mut make = spec_for(PathBuf::from("node"), version, dir.clone(), files.clone(), Vec::new(), development);
+        make(1).args.into_iter().map(|arg| arg.to_string_lossy().into_owned()).collect()
+    };
+
+    let release_26 = build(NodeVersion(26, 13, 1), false);
+    let release_26_script = release_26.iter().position(|arg| arg.ends_with("main.mjs")).expect("script");
+    assert!(release_26[..release_26_script].contains(&"--disable-sigusr1".to_owned()), "{release_26:?}");
+    assert!(release_26[..release_26_script].contains(&"--permission-audit".to_owned()), "{release_26:?}");
+    if std::env::var("FUYU_PLUGIN_INSPECT").ok().as_deref() != Some("1") {
+        assert!(!release_26[..release_26_script].contains(&"--allow-inspector".to_owned()), "{release_26:?}");
+    }
+
+    let dev_26 = build(NodeVersion(26, 13, 1), true);
+    let dev_26_script = dev_26.iter().position(|arg| arg.ends_with("main.mjs")).expect("script");
+    assert!(dev_26[..dev_26_script].contains(&"--disable-sigusr1".to_owned()), "{dev_26:?}");
+    assert!(dev_26[..dev_26_script].contains(&"--allow-inspector".to_owned()), "{dev_26:?}");
+
+    let release_22 = build(NodeVersion(22, 15, 0), false);
+    let release_22_script = release_22.iter().position(|arg| arg.ends_with("main.mjs")).expect("script");
+    assert!(release_22[..release_22_script].contains(&"--disable-sigusr1".to_owned()), "{release_22:?}");
+    assert!(!release_22[..release_22_script].contains(&"--permission-audit".to_owned()), "{release_22:?}");
+
+    let release_23_6 = build(NodeVersion(23, 6, 0), false);
+    assert!(!release_23_6.iter().any(|arg| arg == "--disable-sigusr1"), "{release_23_6:?}");
+
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

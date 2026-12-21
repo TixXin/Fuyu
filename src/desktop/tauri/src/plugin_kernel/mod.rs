@@ -165,6 +165,7 @@ struct HostMode {
     locale: Option<String>,
     audit: bool,
     inspect: bool,
+    disable_sigusr1: bool,
 }
 
 fn host_args(dir: PathBuf, files: &HostFiles, origins: &[String], mode: &HostMode) -> Vec<std::ffi::OsString> {
@@ -174,6 +175,9 @@ fn host_args(dir: PathBuf, files: &HostFiles, origins: &[String], mode: &HostMod
         format!("--max-semi-space-size={MAX_SEMI_SPACE_MB}").into(),
         format!("--max-old-space-size={old_space_mb}").into(),
     ];
+    if mode.disable_sigusr1 {
+        args.push("--disable-sigusr1".into());
+    }
     if files.bundled && !mode.development {
         args.push("--no-experimental-strip-types".into());
     }
@@ -286,8 +290,10 @@ fn tracker() -> Option<std::sync::MutexGuard<'static, safe_mode::Tracker>> {
     TRACKER.get()?.lock().ok()
 }
 
-fn spec_for(node: PathBuf, dir: PathBuf, files: HostFiles, origins: Vec<String>, development: bool, audit: bool) -> impl FnMut(u32) -> HostSpec + Send + 'static {
+fn spec_for(node: PathBuf, version: plugin_base::NodeVersion, dir: PathBuf, files: HostFiles, origins: Vec<String>, development: bool) -> impl FnMut(u32) -> HostSpec + Send + 'static {
     let env = host_env(cfg!(windows), std::env::var(THREADPOOL).ok().as_deref());
+    let audit = version.has_permission_audit();
+    let disable_sigusr1 = version.has_disable_sigusr1();
     move |generation| {
         let safe = tracker().and_then(|mut tracker| tracker.starting(generation));
         if let Some(safe) = &safe {
@@ -305,6 +311,7 @@ fn spec_for(node: PathBuf, dir: PathBuf, files: HostFiles, origins: Vec<String>,
             locale: Some(current_locale()),
             audit,
             inspect: inspect_enabled(development, std::env::var(INSPECT_SWITCH).ok().as_deref(), &dir),
+            disable_sigusr1,
         };
         HostSpec { program: node.clone(), args: host_args(dir.clone(), &files, &origins, &mode), env: env.clone(), current_dir: None }
     }
@@ -502,7 +509,7 @@ fn start(home: PathBuf, dir: PathBuf, files: HostFiles, origins: Vec<String>, de
     let launch = Launch { node: node.path.clone(), version: node.version, dir: dir.clone(), files: files.clone(), env: host_env(cfg!(windows), std::env::var(THREADPOOL).ok().as_deref()) };
     main_host::configure_pools(PoolLaunch { launch, app_version: env!("CARGO_PKG_VERSION"), dev_root: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..") });
     let log_home = home.clone();
-    let supervisor = Supervisor::start_serving(spec_for(node.path, dir, files, origins, development, node.version.has_permission_audit()), containment::shared(), Timing::default(), Some(serve), move |event| {
+    let supervisor = Supervisor::start_serving(spec_for(node.path, node.version, dir, files, origins, development), containment::shared(), Timing::default(), Some(serve), move |event| {
         protocol::observe(&event);
         restricted_pool::observe(&event);
         isolated_pool::observe(&event);
