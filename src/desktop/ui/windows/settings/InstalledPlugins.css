@@ -163,13 +163,23 @@ button.plugin-place:hover { color: var(--text-1); border-color: var(--color-whit
 .plugin-migration__state { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); }
 .plugin-migration__state--ok { color: var(--mint-text, #7ee2b8); }
 
+.plugin-staged-section { min-width: 0; display: grid; gap: 8px; }
+.plugin-staged-list { overflow: hidden; }
+.plugin-staged-row { min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 14px; }
+.plugin-staged-row + .plugin-staged-row { border-top: 1px solid var(--settings-card-line, var(--color-white-a06)); }
+.plugin-staged-row__main { min-width: 0; display: grid; gap: 2px; }
+.plugin-staged-row__name { min-width: 0; overflow: hidden; color: var(--text-1); font-size: 13.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.plugin-staged-row__status { color: var(--text-2); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.plugin-staged-callout__body { min-width: 0; display: grid; justify-items: start; gap: 6px; }
+.plugin-staged-callout__body p { margin: 0; }
+
 .plugin-skeleton { display: block; height: 10px; margin-top: 6px; background: var(--color-white-a10); border-radius: 5px; animation: plugin-skeleton-pulse 1.4s var(--motion-ease-in-out) infinite alternate; }
 .plugin-skeleton--thin { height: 8px; }
 
 .plugin-row:focus-within .plugin-row__name:focus-visible,
 :is(.plugin-page, .plugin-dialog) :is(.plugin-chip, .plugin-place, .plugin-suggest__browse):focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; border-radius: 4px; }
 .settings-stage--light .plugin-suggest__card:not(.plugin-suggest__browse) { background: var(--settings-card, var(--color-white)); border-color: var(--settings-card-line, var(--color-white-a08)); }
-.settings-stage--light :is(.plugin-list, .plugin-mini) { background: var(--settings-card, var(--color-white)); border-color: var(--settings-card-line, var(--color-white-a08)); }
+.settings-stage--light :is(.plugin-list, .plugin-mini, .plugin-staged-list) { background: var(--settings-card, var(--color-white)); border-color: var(--settings-card-line, var(--color-white-a08)); }
 .settings-stage--light .plugin-row:hover { background: var(--color-white-a04); }
 
 @keyframes plugin-skeleton-pulse {

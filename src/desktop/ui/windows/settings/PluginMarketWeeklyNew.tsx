@@ -2,6 +2,7 @@ import { Check, Sparkles } from "lucide-react";
 import type { MarketCatalogPlugin } from "@fuyu/plugin-services";
 import { useLocale, useTranslation } from "../../i18n";
 import { OfficialMark } from "./OfficialMark";
+import { builtinDisplayName, marketPluginStage1Migration } from "./pluginBuiltinMigration";
 import { iconSources } from "./pluginIconSources";
 import { PluginLogo } from "./PluginLogo";
 import { hasUpdate, localized } from "./pluginMarketModel";
@@ -14,7 +15,9 @@ export function PluginMarketWeeklyNew({
   onOpen: (plugin: MarketCatalogPlugin) => void;
 }) {
   const { locale } = useLocale();
-  const copy = useTranslation().settings.pluginHost.marketPage.sections.weeklyNew;
+  const tHost = useTranslation().settings.pluginHost;
+  const copy = tHost.marketPage.sections.weeklyNew;
+  const cardText = tHost.marketPage.card;
   if (plugins.length === 0) return null;
   return (
     <section className="market-whats-new" data-market-section="weekly-new" aria-label={copy.heading}>
@@ -26,6 +29,8 @@ export function PluginMarketWeeklyNew({
         {plugins.map((plugin) => {
           const title = localized(plugin.displayName, locale, plugin.name);
           const updating = hasUpdate(plugin);
+          const migration = marketPluginStage1Migration(plugin);
+          const builtinLabel = migration ? builtinDisplayName(migration.builtinId, tHost.builtinNames, title) : null;
           return (
             <button
               key={plugin.name}
@@ -41,6 +46,10 @@ export function PluginMarketWeeklyNew({
               {updating ? (
                 <span className="market-whats-new__state market-whats-new__state--update" data-weekly-state="update">
                   {copy.update}
+                </span>
+              ) : migration && builtinLabel ? (
+                <span className="market-whats-new__state market-whats-new__state--staged" data-weekly-state="staged" title={cardText.stagedMigration(builtinLabel)}>
+                  {copy.staged}
                 </span>
               ) : plugin.installedVersion ? (
                 <span className="market-whats-new__state market-whats-new__state--installed" data-weekly-state="installed">

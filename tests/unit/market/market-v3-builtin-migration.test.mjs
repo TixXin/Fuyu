@@ -5,7 +5,9 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { readMigrationState } from "../../../packages/plugin-base/src/host/builtin-migration.mjs";
 import {
+  attachStage1MigrationSnapshot,
   markMigrationTargetUninstalled,
+  readStage1MigrationTargets,
   reconcileBuiltinMigrationsFromMarket,
 } from "../../../src/desktop/ui/features/updater/host/builtinMigrationSync.mjs";
 
@@ -75,6 +77,36 @@ test("Stage 1 updater sync silently installs official target from market index w
   const state = readMigrationState(pluginsDir);
   assert.equal(state.entries["desktop-widgets"].phase, "stage1-verified");
   assert.equal(state.entries["desktop-widgets"].activeOwner, "desktop-widgets");
+
+  const stage1Targets = readStage1MigrationTargets(pluginsDir, specs);
+  assert.deepEqual(stage1Targets.get("@fuyu/base-desktop-widgets"), {
+    builtinId: "desktop-widgets",
+    phase: "stage1-verified",
+  });
+  const decorated = attachStage1MigrationSnapshot(
+    {
+      plugins: [
+        { name: "@fuyu/base-desktop-widgets", installedVersion: "1.0.0" },
+        { name: "@fuyu/weather", installedVersion: "1.2.0" },
+      ],
+      installed: [
+        { id: "@fuyu/base-desktop-widgets", version: "1.0.0" },
+        { id: "@fuyu/weather", version: "1.2.0" },
+      ],
+    },
+    pluginsDir,
+    specs,
+  );
+  assert.deepEqual(decorated.plugins[0].pendingBuiltinMigration, {
+    builtinId: "desktop-widgets",
+    phase: "stage1-verified",
+  });
+  assert.equal(decorated.plugins[1].pendingBuiltinMigration, undefined);
+  assert.deepEqual(decorated.installed[0].pendingBuiltinMigration, {
+    builtinId: "desktop-widgets",
+    phase: "stage1-verified",
+  });
+  assert.equal(decorated.installed[1].pendingBuiltinMigration, undefined);
 });
 
 test("Stage 2 updater sync installs missing package when online, triggers takeover, and respects user uninstall", async () => {
@@ -110,6 +142,7 @@ test("Stage 2 updater sync installs missing package when online, triggers takeov
   assert.deepEqual(onlineRes.installed, ["@fuyu/base-desktop-widgets"]);
   assert.equal(reloaded, 1);
   assert.equal(readMigrationState(pluginsDir).entries["desktop-widgets"].activeOwner, "@fuyu/base-desktop-widgets");
+  assert.equal(readStage1MigrationTargets(pluginsDir, specs).size, 0, "Stage 2 takeover must no longer flag stage-1 pending migration");
 
   rmSync(join(pluginsDir, "packages"), { recursive: true, force: true });
   markMigrationTargetUninstalled(pluginsDir, "@fuyu/base-desktop-widgets", specs);

@@ -3,6 +3,7 @@ import { ChevronRight } from "lucide-react";
 import type { MarketCatalogPlugin } from "@fuyu/plugin-services";
 import { useLocale, useTranslation } from "../../i18n";
 import { OfficialMark } from "./OfficialMark";
+import { builtinDisplayName, marketPluginStage1Migration } from "./pluginBuiltinMigration";
 import { iconSources } from "./pluginIconSources";
 import { PluginLogo } from "./PluginLogo";
 import { PluginMarketCardAction, type MarketCardHandlers } from "./PluginMarketCard";
@@ -17,7 +18,8 @@ export function PluginMarketInstalled({ plugins, open, onToggle, categoryName, h
   categoryName: (id: string) => string;
   handlers: MarketCardHandlers;
 }) {
-  const text = useTranslation().settings.pluginHost.marketPage;
+  const tHost = useTranslation().settings.pluginHost;
+  const text = tHost.marketPage;
   const { locale } = useLocale();
   const listId = useId();
   const titleOf = (plugin: MarketCatalogPlugin) => localized(plugin.displayName, locale, plugin.name);
@@ -38,9 +40,12 @@ export function PluginMarketInstalled({ plugins, open, onToggle, categoryName, h
         <div className="plugin-card market-updates market-owned__list" id={listId}>
           {plugins.map((plugin) => {
             const title = titleOf(plugin);
-            const sub = [plugin.installedVersion ? `v${plugin.installedVersion}` : null, plugin.official ? null : plugin.publisher.github, plugin.categories[0] ? categoryName(plugin.categories[0]) : null].filter(Boolean).join(" · ");
+            const migration = marketPluginStage1Migration(plugin);
+            const builtinLabel = migration ? builtinDisplayName(migration.builtinId, tHost.builtinNames, title) : null;
+            const stagedLine = builtinLabel ? text.card.stagedMigration(builtinLabel) : null;
+            const sub = [plugin.installedVersion ? `v${plugin.installedVersion}` : null, plugin.official ? null : plugin.publisher.github, plugin.categories[0] ? categoryName(plugin.categories[0]) : null, stagedLine].filter(Boolean).join(" · ");
             return (
-              <div key={plugin.name} className="market-update market-owned__row" data-market-plugin={plugin.name} onClick={(event) => !(event.target as Element).closest("button") && handlers.onOpen(plugin)}>
+              <div key={plugin.name} className="market-update market-owned__row" data-market-plugin={plugin.name} data-market-staged={migration?.builtinId} onClick={(event) => !(event.target as Element).closest("button") && handlers.onOpen(plugin)}>
                 <PluginLogo sources={iconSources(plugin.icon)} title={title} size="sm" />
                 <div className="market-update__text">
                   <div className="market-card__line">

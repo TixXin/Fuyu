@@ -398,6 +398,7 @@ export type SettingsPluginPageText = {
     listLabel: string;
     search: string;
     noSettingsGroup: string;
+    stagedGroup: string;
     back: string;
     off: string;
     safe: string;
@@ -405,6 +406,13 @@ export type SettingsPluginPageText = {
     empty: string;
     hostOff: string;
     openPlugins: string;
+  };
+  stagedMigration: {
+    heading: string;
+    status: (builtinName: string) => string;
+    manage: string;
+    manageTitle: (builtinName: string) => string;
+    detailNote: (builtinName: string) => string;
   };
 };
 
@@ -835,6 +843,7 @@ export const zhCN: SettingsPluginPageText = {
     listLabel: "已安装的插件",
     search: "搜索插件",
     noSettingsGroup: "没有设置项",
+    stagedGroup: "暂由内置功能运行",
     back: "返回插件列表",
     off: "插件已停用，启用后设置才会生效。",
     safe: "安全模式下你装的插件这次没有启动。插件自己的设置页是插件的代码，要等它启动才能打开；退出安全模式（上方横幅）后就能改。",
@@ -842,6 +851,13 @@ export const zhCN: SettingsPluginPageText = {
     empty: "还没有装插件，装了之后它们的设置都会集中在这里。",
     hostOff: "插件进程没在运行，暂时看不到插件的设置。",
     openPlugins: "去插件页",
+  },
+  stagedMigration: {
+    heading: "已提前准备（暂由内置功能运行）",
+    status: (builtinName) => `已准备好，暂由内置${builtinName}运行`,
+    manage: "管理",
+    manageTitle: (builtinName) => `前往内置「${builtinName}」设置`,
+    detailNote: (builtinName) => `新版插件包已提前下载准备好，当前功能与设置仍由浮屿内置${builtinName}负责。`,
   },
 };
 
@@ -1272,6 +1288,7 @@ export const en: SettingsPluginPageText = {
     listLabel: "Installed plugins",
     search: "Search plugins",
     noSettingsGroup: "No settings",
+    stagedGroup: "Run by built-in features for now",
     back: "Back to plugins",
     off: "This plugin is off. Its settings take effect once you turn it on.",
     safe: "Your plugins didn't start this time because of safe mode. A plugin's own settings page is the plugin's code, so it opens only once the plugin runs; leave safe mode (banner above) to change them.",
@@ -1279,5 +1296,12 @@ export const en: SettingsPluginPageText = {
     empty: "No plugins installed yet. Once you install some, their settings all show up here.",
     hostOff: "The plugin process isn't running, so plugin settings can't be shown right now.",
     openPlugins: "Go to Plugins",
+  },
+  stagedMigration: {
+    heading: "Prepared (run by built-in features for now)",
+    status: (builtinName) => `Ready; run by built-in ${builtinName} for now`,
+    manage: "Manage",
+    manageTitle: (builtinName) => `Open built-in ${builtinName} settings`,
+    detailNote: (builtinName) => `The standalone plugin package is downloaded and ready, while the built-in ${builtinName} still runs this feature and holds its settings for now.`,
   },
 };

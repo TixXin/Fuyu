@@ -133,3 +133,42 @@ export async function reconcileBuiltinMigrationsFromMarket({
 
   return { installed, tookOver };
 }
+
+const STAGE1_PENDING_PHASES = new Set(["stage1-verified", "stage1-pending"]);
+
+export function readStage1MigrationTargets(pluginsDir, specs = undefined) {
+  const out = new Map();
+  if (typeof pluginsDir !== "string" || !pluginsDir) return out;
+  const state = readMigrationState(pluginsDir);
+  const resolvedSpecs = normalizeMigrationSpecs(specs ?? getActiveMigrationSpecs(pluginsDir));
+  for (const [oldId, entry] of Object.entries(state.entries ?? {})) {
+    if (!entry || typeof entry !== "object") continue;
+    const phase = entry.phase;
+    if (!STAGE1_PENDING_PHASES.has(phase)) continue;
+    const target = typeof entry.target === "string" && entry.target.trim()
+      ? entry.target.trim()
+      : resolvedSpecs[oldId]?.target ?? "";
+    if (!target || entry.activeOwner === target || entry.userUninstalled === true) continue;
+    out.set(target, { builtinId: oldId, phase });
+  }
+  return out;
+}
+
+export function attachStage1MigrationSnapshot(snapshot, pluginsDir, specs = undefined) {
+  if (!snapshot || typeof snapshot !== "object") return snapshot;
+  const targets = readStage1MigrationTargets(pluginsDir, specs);
+  if (targets.size === 0) return snapshot;
+  const plugins = Array.isArray(snapshot.plugins)
+    ? snapshot.plugins.map((plugin) => {
+        const pending = plugin?.installedVersion ? targets.get(plugin.name) : undefined;
+        return pending ? { ...plugin, pendingBuiltinMigration: pending } : plugin;
+      })
+    : snapshot.plugins;
+  const installed = Array.isArray(snapshot.installed)
+    ? snapshot.installed.map((item) => {
+        const pending = item?.id ? targets.get(item.id) : undefined;
+        return pending ? { ...item, pendingBuiltinMigration: pending } : item;
+      })
+    : snapshot.installed;
+  return { ...snapshot, plugins, installed };
+}

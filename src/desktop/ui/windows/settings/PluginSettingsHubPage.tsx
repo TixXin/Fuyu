@@ -15,9 +15,11 @@ import { requestMarketView, requestPluginDetail, type PluginDetailTab } from "./
 import { SafeBanner } from "./PluginPageBanners";
 import { usePluginSectionOwners } from "./PluginSettingsSections";
 import { PluginDisableConfirmModal } from "./PluginDisableConfirmModal";
+import { builtinDisplayName, matchesStagedMigration, stagedBuiltinMigrations } from "./pluginBuiltinMigration";
 import { findPluginDependents, hasPluginDependents, type PluginDependents } from "./pluginDependents";
 import { PluginSettingsHubDetail } from "./PluginSettingsHubDetail";
 import { PluginSettingsHubList } from "./PluginSettingsHubList";
+import { PluginSettingsHubStagedDetail } from "./PluginStagedMigrationList";
 import { pluginHubGroups, pluginHubSelection } from "./pluginSettingsHub";
 import { usePluginHostEnabled, usePluginHostStatus, type PluginHostConnector, type PluginHostView } from "./usePluginHostStatus";
 import { usePluginMarketCatalog } from "./usePluginMarketCatalog";
@@ -32,7 +34,8 @@ const LOADING_VIEW: PluginHostView = { ...OFF_VIEW, connection: "connecting", pl
 type OpenPage = (page: SettingsCategory) => void;
 
 export function PluginSettingsHubView({ view, hostOff = false, onOpenPage }: { view: PluginHostView; hostOff?: boolean; onOpenPage?: OpenPage }) {
-  const text = useTranslation().settings.pluginHost.page;
+  const tHost = useTranslation().settings.pluginHost;
+  const text = tHost.page;
   const { locale } = useLocale();
   const errorText = useErrorText();
   const builtins = useBuiltinPlugins();
@@ -48,8 +51,14 @@ export function PluginSettingsHubView({ view, hostOff = false, onOpenPage }: { v
   const [disablePrompt, setDisablePrompt] = useState<{ entry: InstalledEntry; dependents: PluginDependents } | null>(null);
   const builtinIds = new Set(builtins?.map((item) => item.id) ?? []);
   const entries = installedEntries(hostOff ? [] : view.plugins, builtinIds, catalog.snapshot, { live, runtime: "ready", builtins, hosted: hostOff ? null : view.plugins, missingGrants: missingGrantCounts(hostOff ? null : view.plugins, grantsOf) }, locale, sectionOwners);
-  const selectedId = pluginHubSelection(entries, picked);
+  const hostedPluginIds = new Set((hostOff ? [] : view.plugins ?? []).map((item) => item.id));
+  const stagedEntries = hostOff ? [] : stagedBuiltinMigrations(catalog.snapshot, hostedPluginIds, locale);
+  const shownStaged = stagedEntries.filter((item) => matchesStagedMigration(item, builtinDisplayName(item.builtinId, tHost.builtinNames, item.title), query));
+  const selectedId = picked && (entries.some((entry) => entry.id === picked) || stagedEntries.some((entry) => entry.id === picked))
+    ? picked
+    : pluginHubSelection(entries, null) ?? stagedEntries[0]?.id ?? null;
   const selected = entries.find((entry) => entry.id === selectedId) ?? null;
+  const selectedStaged = selected ? null : stagedEntries.find((entry) => entry.id === selectedId) ?? null;
 
   const grantEntry = grantFor && grantsOf ? entries.find((entry) => entry.id === grantFor) ?? null : null;
   const grantList = grantEntry && grantsOf ? grantNeeds(grantEntry.plugin.permissions, grantsOf(grantEntry.id), grantEntry.plugin.tier, grantEntry.id, grantEntry.plugin.source) : [];
@@ -100,14 +109,14 @@ export function PluginSettingsHubView({ view, hostOff = false, onOpenPage }: { v
   let body;
   if (!hostOff && view.plugins === null) {
     body = <div className="plugin-page__summary"><LoaderCircle className="plugin-spin" size={13} strokeWidth={2.2} aria-hidden="true" />{text.loading}</div>;
-  } else if (hostOff || (entries.length === 0 && !live)) {
+  } else if (hostOff || (entries.length === 0 && stagedEntries.length === 0 && !live)) {
     body = (
       <p className="plugin-callout" data-hub="off">
         {text.hub.hostOff}{" "}
         <button className="plugin-link" type="button" onClick={() => onOpenPage?.("pluginsV3")}>{text.hub.openPlugins}</button>
       </p>
     );
-  } else if (entries.length === 0) {
+  } else if (entries.length === 0 && stagedEntries.length === 0) {
     body = (
       <p className="plugin-callout" data-hub="empty">
         {text.hub.empty}{" "}
@@ -120,6 +129,7 @@ export function PluginSettingsHubView({ view, hostOff = false, onOpenPage }: { v
         <div className="plugin-hub__grid" data-view={showDetail ? "detail" : "list"}>
           <PluginSettingsHubList
             groups={pluginHubGroups(entries, query)}
+            staged={shownStaged}
             selectedId={selectedId}
             query={query}
             onQuery={setQuery}
@@ -136,6 +146,12 @@ export function PluginSettingsHubView({ view, hostOff = false, onOpenPage }: { v
               onAction={(action) => act(selected, action)}
               onOpenDetail={() => openDetail(selected.id)}
               onRequestDisable={requestDisable}
+            />
+          ) : selectedStaged ? (
+            <PluginSettingsHubStagedDetail
+              entry={selectedStaged}
+              onBack={() => setShowDetail(false)}
+              onOpenPage={onOpenPage}
             />
           ) : null}
         </div>

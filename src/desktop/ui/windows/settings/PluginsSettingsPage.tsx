@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
+import type { MarketCatalogSnapshot } from "@fuyu/plugin-services";
 import { useErrorText, useLocale, useTranslation } from "../../i18n";
 import { onPluginPackageOpen, setBuiltinPluginEnabled, type BuiltinPlugin, type HostNodeStatus } from "../../features/plugin-kernel/api";
 import { useBuiltinPlugins } from "../../features/plugin-kernel/useBuiltinPlugins";
@@ -10,6 +11,7 @@ import { InstalledPluginList } from "./InstalledPluginList";
 import { InstalledPluginSuggestions } from "./InstalledPluginSuggestions";
 import { InstalledPluginsEmpty } from "./InstalledPluginsEmpty";
 import { PluginBarUsage } from "./PluginBarUsage";
+import { openBuiltinMigrationSettings, stagedBuiltinMigrations } from "./pluginBuiltinMigration";
 import { PluginDetailModal } from "./PluginDetailModal";
 import { PluginDisableConfirmModal } from "./PluginDisableConfirmModal";
 import { PluginDevLogModal } from "./PluginDevLogModal";
@@ -22,6 +24,7 @@ import { marketClient, restartPlugin } from "./pluginMarketActions";
 import { noteOfKind } from "./pluginRowStatus";
 import { PluginPageBanners } from "./PluginPageBanners";
 import { PluginServiceTakeoverSection } from "./PluginServiceTakeoverSection";
+import { PluginStagedMigrationList } from "./PluginStagedMigrationList";
 import { usePluginSectionOwners } from "./PluginSettingsSections";
 import { usePluginFilePicker } from "./PluginPageActions";
 import { onPluginDetailRequest, pullPendingPackage, requestMarketView, takePluginDetailRequest, type PluginDetailRequest, type PluginDetailTab } from "./pluginPageHandoff";
@@ -67,13 +70,14 @@ function usePackageRedirect(onOpenPage?: (page: SettingsCategory) => void) {
   }, [errorText, onOpenPage]);
 }
 
-export function PluginsView({ view, hostOff = false, node: givenNode, builtins: givenBuiltins, initialDetail = null, barUsage, onOpenPage }: {
+export function PluginsView({ view, hostOff = false, node: givenNode, builtins: givenBuiltins, snapshot: givenSnapshot, initialDetail = null, barUsage, onOpenPage }: {
   view: PluginHostView;
   hostOff?: boolean;
   barUsage?: BarUsageView;
   initialDetail?: PluginDetailRequest | null;
   node?: HostNodeStatus | null;
   builtins?: readonly BuiltinPlugin[] | null;
+  snapshot?: MarketCatalogSnapshot | null;
   onOpenPage?: (page: SettingsCategory) => void;
 }) {
   const text = useTranslation().settings.pluginHost.page;
@@ -84,7 +88,8 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
   const live = !hostOff && view.connection === "open";
   const watched = usePluginHostNode(!hostOff && givenNode === undefined && view.connection !== "open");
   const node = givenNode === undefined ? watched.node : givenNode;
-  const catalog = usePluginMarketCatalog(live);
+  const catalog = usePluginMarketCatalog(live && givenSnapshot === undefined);
+  const marketSnap = givenSnapshot === undefined ? catalog.snapshot : givenSnapshot;
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<InstalledFilter>("all");
   const [detail, setDetail] = useState<OpenDetail | null>(initialDetail ? { ...initialDetail, uninstall: false, request: initialDetail } : null);
@@ -107,7 +112,18 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
   const sectionOwners = usePluginSectionOwners();
   const grantsOf = usePluginGrants(live);
   const missingGrants = missingGrantCounts(hostOff ? null : view.plugins, grantsOf);
-  const entries = installedEntries(hostOff ? [] : view.plugins, builtinIds, catalog.snapshot, { live, runtime, builtins, hosted: hostOff ? null : view.plugins, missingGrants }, locale, sectionOwners);
+  const entries = installedEntries(hostOff ? [] : view.plugins, builtinIds, marketSnap, { live, runtime, builtins, hosted: hostOff ? null : view.plugins, missingGrants }, locale, sectionOwners);
+  const hostedPluginIds = new Set((hostOff ? [] : view.plugins ?? []).map((item) => item.id));
+  const stagedEntries = hostOff ? [] : stagedBuiltinMigrations(marketSnap, hostedPluginIds, locale);
+  const stagedDetailTarget = detail && !entries.some((entry) => entry.id === detail.id)
+    ? stagedEntries.find((item) => item.id === detail.id) ?? null
+    : null;
+  useEffect(() => {
+    if (!stagedDetailTarget) return;
+    if (openBuiltinMigrationSettings(stagedDetailTarget.builtinId, onOpenPage)) {
+      setDetail(null);
+    }
+  }, [onOpenPage, stagedDetailTarget]);
   const [grantFor, setGrantFor] = useState<string | null>(null);
   const [grantAll, setGrantAll] = useState<PluginGrantRequest[] | null>(null);
   const grantable = grantRequests(entries, grantsOf);
@@ -209,7 +225,10 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
           </div>
         </>
       ) : entries.length === 0 && !hostOff ? (
-        <InstalledPluginsEmpty snapshot={catalog.snapshot} onBrowse={() => openMarket()} onInstallFile={file.pick} onInstall={install.offer} />
+        <>
+          <PluginStagedMigrationList entries={stagedEntries} onOpenPage={onOpenPage} />
+          <InstalledPluginsEmpty snapshot={marketSnap} onBrowse={() => openMarket()} onInstallFile={file.pick} onInstall={install.offer} />
+        </>
       ) : entries.length > 0 ? (
         <>
           <InstalledPluginList
@@ -224,6 +243,7 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
           onSearchMarket={() => openMarket({ query })}
           onRequestDisable={requestDisable}
           />
+          <PluginStagedMigrationList entries={stagedEntries} onOpenPage={onOpenPage} />
           <PluginBarUsage entries={entries} usage={stale ? undefined : barUsage} onOpenSettings={(id) => setDetail({ id, tab: "settings", uninstall: false })} />
           <PluginServiceTakeoverSection
             plugins={hostOff ? null : view.plugins}
@@ -233,7 +253,7 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
             stale={stale}
             onOpenPlugin={(id) => setDetail({ id, tab: "overview", uninstall: false })}
           />
-          <InstalledPluginSuggestions snapshot={catalog.snapshot} onBrowse={() => openMarket()} onInstall={install.offer} />
+          <InstalledPluginSuggestions snapshot={marketSnap} onBrowse={() => openMarket()} onInstall={install.offer} />
         </>
       ) : null}
       <ShellIntegrationSettings />
@@ -256,7 +276,7 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
           diagnosis={{
             read: live ? view.diagnose : undefined,
             plugins: entries,
-            market: catalog.snapshot,
+            market: marketSnap,
             onOpenPlugin: (id) => setDetail({ id, tab: "diagnosis", uninstall: false }),
             onOpenMarket: (name) => {
               setDetail(null);

@@ -179,6 +179,7 @@ function discoverySnapshot(now: number): MarketCatalogSnapshot {
       installedVersion: "1.0.0",
       enabled: true,
       source: "market",
+      pendingBuiltinMigration: { builtinId: "desktop-widgets", phase: "stage1-verified" },
       revoked: false,
       blocked: null,
       install: ver("1.0.0", ago(0.2), baseConfirm),
@@ -189,7 +190,7 @@ function discoverySnapshot(now: number): MarketCatalogSnapshot {
   return {
     plugins,
     installed: [
-      { id: "@fuyu/base-desktop-widgets", version: "1.0.0", source: "market", enabled: true, reach: { slots: ["settings.section/v1"], services: ["desktop.canvas/v1"], config: false } },
+      { id: "@fuyu/base-desktop-widgets", version: "1.0.0", source: "market", enabled: true, pendingBuiltinMigration: { builtinId: "desktop-widgets", phase: "stage1-verified" }, reach: { slots: ["settings.section/v1"], services: ["desktop.canvas/v1"], config: false } },
       { id: "@fuyu/system-monitor", version: "1.4.0", source: "market", enabled: true, reach: { slots: ["island.page/v1"], services: [], config: true } },
       { id: "@fuyu/weather", version: "1.9.1", source: "market", enabled: true, reach: { slots: ["island.page/v1", "island.widget/v1"], services: [], config: true } },
     ],
@@ -203,11 +204,11 @@ function discoverySnapshot(now: number): MarketCatalogSnapshot {
 export async function checkMarketDiscovery({
   browseStage,
   marketDetails,
+  opened,
   view,
   card,
   cards,
   click,
-  press,
   type,
   waitFor,
   zh,
@@ -215,11 +216,11 @@ export async function checkMarketDiscovery({
 }: {
   browseStage: ParentNode;
   marketDetails: Record<string, MarketPluginDetails>;
+  opened: string[];
   view: (key: string, title: string, props?: Partial<PluginMarketViewProps>, narrow?: boolean) => Promise<{ stage: HTMLElement; unmount: () => Promise<void> }>;
   card: (stage: ParentNode, name: string) => HTMLElement | null;
   cards: (stage: ParentNode, section: string) => (string | null)[];
   click: (element: Element | null | undefined) => Promise<void>;
-  press: (element: Element, key: string) => Promise<void>;
   type: (input: HTMLInputElement, value: string) => Promise<void>;
   waitFor: <T>(find: () => T | null | undefined, what: string) => Promise<T>;
   zh: boolean;
@@ -239,17 +240,48 @@ export async function checkMarketDiscovery({
   const snapshot = discoverySnapshot(Date.now());
   const discovery = await view("discovery", zh ? "上新与更新发现" : "Discovering new and updated plugins", { snapshot });
   const { stage } = discovery;
+  const expectedStagedText = zh
+    ? "已准备好，暂由内置桌面组件运行"
+    : "Ready; run by built-in Desktop widgets for now";
+
+  await click(stage.querySelector("[data-market-section='installed'] [data-action='market-toggle-installed']"));
+  const stagedOwnedRow = card(stage, "@fuyu/base-desktop-widgets");
+  const regularOwnedRow = card(stage, "@fuyu/system-monitor");
+  check(
+    stagedOwnedRow?.getAttribute("data-market-staged") === "desktop-widgets"
+      && Boolean(stagedOwnedRow?.textContent?.includes(expectedStagedText))
+      && !regularOwnedRow?.hasAttribute("data-market-staged"),
+    "Stage-1 pending builtin migration plugin explains in Market › Installed that it is ready while the built-in runs",
+  );
+  const openedBeforeOwnedManage = opened.length;
+  await click(stagedOwnedRow?.querySelector("[data-action='market-manage']"));
+  check(
+    opened.slice(openedBeforeOwnedManage).join(",") === "view:appearance",
+    "Clicking Manage on a stage-1 migration plugin in Market › Installed jumps to the built-in Desktop widgets settings page",
+  );
 
   const weeklyItems = [...stage.querySelectorAll<HTMLElement>("[data-market-section='weekly-new'] [data-market-weekly-new]")].map((node) => node.dataset.marketWeeklyNew);
   check(
     weeklyItems.join(",") === "@fuyu/base-desktop-widgets,@a/2fa"
-      && Boolean(stage.querySelector("[data-market-weekly-new='@fuyu/base-desktop-widgets'] [data-weekly-state='installed']")),
-    `Weekly-new strip lists 7-day first-listed plugins including auto-installed base-desktop-widgets (${weeklyItems.join(",")})`,
+      && Boolean(stage.querySelector("[data-market-weekly-new='@fuyu/base-desktop-widgets'] [data-weekly-state='staged']"))
+      && !stage.querySelector("[data-market-weekly-new='@fuyu/base-desktop-widgets'] [data-weekly-state='installed']"),
+    `Weekly-new strip marks stage-1 auto-installed base-desktop-widgets as staged instead of ordinary installed (${weeklyItems.join(",")})`,
   );
   await click(stage.querySelector("[data-market-weekly-new='@fuyu/base-desktop-widgets']"));
   const detail = await waitFor(() => document.querySelector<HTMLElement>("[data-market-detail-modal='@fuyu/base-desktop-widgets']"), "base-desktop-widgets detail modal");
-  await press(detail, "Escape");
-  check(!document.querySelector("[data-market-detail-modal='@fuyu/base-desktop-widgets']"), "Clicking a weekly-new item opens its detail modal");
+  check(
+    Boolean(detail.querySelector("[data-detail-staged='desktop-widgets']"))
+      && Boolean(detail.querySelector(".market-card__staged"))
+      && !detail.querySelector(".market-card__installed"),
+    "Detail modal explains the stage-1 migration status instead of showing an ordinary Installed badge",
+  );
+  const openedBeforeDetailManage = opened.length;
+  await click(detail.querySelector("[data-action='market-manage']"));
+  check(
+    opened.slice(openedBeforeDetailManage).join(",") === "view:appearance"
+      && !document.querySelector("[data-market-detail-modal='@fuyu/base-desktop-widgets']"),
+    "Clicking Manage inside the detail modal jumps to the built-in Desktop widgets settings and closes the modal",
+  );
 
   await click(stage.querySelector(".market-toolbar .select-control__trigger"));
   await click(stage.querySelector(".market-toolbar .select-control__option[data-value='newest']"));
@@ -261,13 +293,16 @@ export async function checkMarketDiscovery({
   check(
     Boolean(card(stage, "@fuyu/base-desktop-widgets")?.querySelector("[data-new='true']"))
       && !card(stage, "@fuyu/base-desktop-widgets")?.querySelector("[data-recent-update]")
+      && card(stage, "@fuyu/base-desktop-widgets")?.querySelector("[data-market-migration-note='desktop-widgets']")?.textContent === expectedStagedText
+      && Boolean(card(stage, "@fuyu/base-desktop-widgets")?.querySelector(".market-card__staged"))
+      && !card(stage, "@fuyu/base-desktop-widgets")?.querySelector(".market-card__installed")
       && Boolean(card(stage, "@fuyu/weather")?.querySelector("[data-recent-update='1.10.0']"))
       && !card(stage, "@fuyu/weather")?.querySelector("[data-new]")
       && Boolean(card(stage, "@fuyu/system-monitor")?.querySelector("[data-recent-update='1.4.0']"))
       && Boolean(card(stage, "@fuyu/system-monitor")?.querySelector(".market-card__installed"))
       && Boolean(card(stage, "@fuyu/weather")?.querySelector("[data-action='market-update']"))
       && !card(stage, "@fuyu/devices")?.querySelector("[data-new], [data-recent-update]"),
-    "Newest cards distinguish newly listed plugins from recently updated versions and show installed or update actions",
+    "Newest cards distinguish stage-1 staged migration plugins from ordinary installed and updatable plugins",
   );
 
   await click(stage.querySelector("[data-market-surface='desktop-widget']"));

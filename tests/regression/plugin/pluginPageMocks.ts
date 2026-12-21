@@ -160,6 +160,7 @@ export const market = {
   installProgress: [] as Omit<MarketInstallProgress, "name">[],
   installHold: null as Promise<void> | null,
   sources: [] as MarketSourceView[],
+  stagedMigrations: false,
 };
 export const TEAM = { id: "team-0123456789abcdef", keyId: "0123456789abcdef", fingerprint: "0123 4567 89ab cdef" };
 const OFFICIAL_SOURCE: MarketSourceView = { id: "official", name: "official", official: true, status: "ok", error: null, serial: 1, updatedAt: null, pluginCount: 8, ignored: [] };
@@ -169,14 +170,25 @@ export const REACH: Record<string, InstalledPluginReach> = {
   "@someone/clock": { slots: ["island.collapsed/v1"], services: [], config: false },
   "@me/gadget": { slots: ["island.page/v1"], services: [], config: true },
 };
+const STAGED_BASE_DESKTOP = {
+  id: "@fuyu/base-desktop-widgets",
+  version: "1.0.0",
+  source: "market" as const,
+  enabled: true,
+  pendingBuiltinMigration: { builtinId: "desktop-widgets", phase: "stage1-verified" as const },
+  displayName: loc("桌面组件", "Desktop widgets"),
+  description: loc("把小组件固定在桌面壁纸上方", "Pin widget cards onto your desktop wallpaper"),
+  reach: { slots: ["settings.section/v1"], services: ["desktop.canvas/v1"], config: false },
+};
 const installedList = () => market.reach
   ? [
     ...Object.entries(market.installed).map(([id, version]) => ({ id, version, source: "market" as const, enabled: true })),
     ...Object.entries(market.manualInstalled).map(([id, version]) => ({ id, version, source: "manual" as const, enabled: false })),
+    ...(market.stagedMigrations ? [STAGED_BASE_DESKTOP] : []),
   ].map((item) => (REACH[item.id] ? { ...item, reach: REACH[item.id] } : item))
   : [];
 const marketPlugins = (): MarketCatalogPlugin[] => {
-  const with_ = (plugin: MarketCatalogPlugin) => {
+  const with_ = (plugin: MarketCatalogPlugin): MarketCatalogPlugin => {
     const manual = market.manualInstalled[plugin.name] ?? null;
     const installedVersion = market.installed[plugin.name] ?? manual;
     return { ...plugin, installedVersion, enabled: Boolean(installedVersion), source: manual ? "manual" as const : installedVersion ? "market" as const : null };
@@ -199,7 +211,13 @@ const marketPlugins = (): MarketCatalogPlugin[] => {
     { ...entry("@someone/old", "旧插件", "Old plugin", "版本不够", "Too old"), install: null, blocked: { reason: "engines" as const, range: ">=9.0.0" } },
     ...cases,
     ...(market.manualInstalled["@me/gadget"] ? [entry("@me/gadget", "小工具", "Gadget", "试验用的小工具", "A gadget for trying things", { install: candidate("0.1.0", false) })] : []),
-  ].map(with_);
+  ].map(with_).concat(
+    market.stagedMigrations
+      ? [entry("@fuyu/base-desktop-widgets", "桌面组件", "Desktop widgets", "把小组件固定在桌面壁纸上方", "Pin widget cards onto your desktop wallpaper", {
+          installedVersion: "1.0.0", enabled: true, source: "market", pendingBuiltinMigration: { builtinId: "desktop-widgets", phase: "stage1-verified" },
+        })]
+      : [],
+  );
 };
 export const marketSnapshot = () => ({ plugins: marketPlugins(), sources: [OFFICIAL_SOURCE, ...market.sources], installed: installedList(), updatedAt: null, manualAllowed: market.manualAllowed, error: null, autoUpdated: market.autoUpdated, ...(marketActions.list.length > 0 ? { actions: marketActions.list, actionsAvailable: marketActions.available } : {}) });
 let emitMarket: () => void = () => {};

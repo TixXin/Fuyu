@@ -390,7 +390,7 @@ try {
   check(opened.includes("sidebar:pluginMarket") && await modal("[data-stage='settings-search'] [data-market-detail-modal='@someone/notes']"), "Clicking it goes to the market page and opens that plugin's detail, even when the market page is already showing");
   await side.unmount();
   await checkMarketDependents({ check, click, press, settle, waitFor });
-  await checkMarketDiscovery({ browseStage: stage, marketDetails: market.details, view, card, cards, click, press, type, waitFor, zh, check });
+  await checkMarketDiscovery({ browseStage: stage, marketDetails: market.details, opened, view, card, cards, click, type, waitFor, zh, check });
   check(!document.querySelector("[data-installed-toast]"), "No timed install toast remains on the page before snapshot");
   results.textContent = messages.join("\n");
   document.documentElement.dataset.testResult = "passed";
