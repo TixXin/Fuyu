@@ -1,10 +1,9 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 export const ROSTER_KEY = "fuyu-market-plugins";
 const ROSTER_LOCAL_FILE = "roster-local.json";
 const MAX_ROSTER_CONFIG_BYTES = 16 * 1024;
-const CHECK_MS = 5 * 60 * 1000;
 const PLUGIN_ID = /^@[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const SECRET_WORDS = ["password", "passwd", "token", "secret", "authcode", "apikey", "credential"];
 
@@ -119,6 +118,7 @@ export function reconcileRoster(roster, local, installed) {
 }
 
 function readLocalFile(file) {
+  if (!existsSync(file)) return { seen: {}, dismissed: [] };
   try {
     return normalizeRosterLocal(JSON.parse(readFileSync(file, "utf8")));
   } catch {
@@ -188,9 +188,13 @@ export function createHostRosterMirror({ readKey, writeKey, installed, config, l
   return { run };
 }
 
-export function startRosterMirror(ctx, market, pluginConfig) {
+export function startRosterMirror(ctx, market, pluginConfig, options = {}) {
   if (typeof ctx?.rust?.call !== "function") return () => undefined;
   const localFile = join(ctx.dataDir, ROSTER_LOCAL_FILE);
+  const readInstalled =
+    typeof options?.installed === "function"
+      ? options.installed
+      : async () => (await market.catalog()).installed ?? [];
   const sync = createHostRosterMirror({
     readKey: async () => {
       const response = await ctx.rust.call("settings.readKey", { key: ROSTER_KEY });
@@ -209,14 +213,17 @@ export function startRosterMirror(ctx, market, pluginConfig) {
       }
       return response.value ?? null;
     },
-    installed: async () => (await market.catalog()).installed ?? [],
+    installed: readInstalled,
     config: async (id) => (await pluginConfig.get({ id }))?.values ?? {},
     loadLocal: () => readLocalFile(localFile),
     saveLocal: (local) => writeLocalFile(localFile, local),
   });
   const trigger = () => void sync.run();
+  const onLoaderEntry = (entry) => {
+    if (isRosterId(entry?.options?.id)) trigger();
+  };
   trigger();
-  const offMarket = typeof market.subscribe === "function" ? market.subscribe(trigger) : () => undefined;
+  const offMarket = typeof market?.subscribe === "function" ? market.subscribe(trigger) : () => undefined;
   const offConfig = typeof pluginConfig?.on === "function" ? pluginConfig.on("changed", trigger) : () => undefined;
   const offSettings =
     typeof ctx.rust.on === "function"
@@ -224,12 +231,14 @@ export function startRosterMirror(ctx, market, pluginConfig) {
           if (Array.isArray(payload?.keys) && payload.keys.includes(ROSTER_KEY)) trigger();
         })
       : () => undefined;
-  const stopTimer = typeof ctx.setInterval === "function" ? ctx.setInterval(trigger, CHECK_MS) : null;
+  const offEntryInit = typeof ctx.on === "function" ? ctx.on("loader/entry-init", onLoaderEntry) : () => undefined;
+  const offEntryDispose = typeof ctx.on === "function" ? ctx.on("loader/partial-dispose", onLoaderEntry) : () => undefined;
   const stop = () => {
     offMarket();
     void offConfig?.();
     offSettings?.();
-    void stopTimer?.();
+    offEntryInit?.();
+    offEntryDispose?.();
   };
   if (typeof ctx.effect === "function") ctx.effect(() => stop, "updater.roster.mirror");
   return stop;

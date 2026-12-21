@@ -310,9 +310,9 @@ try {
         windows.publish("host", info, { privilegedOnly: true });
       }
       syncRosters();
-    }, USAGE_TICK_MS, () => windows.windows().includes("settings"));
+    }, USAGE_TICK_MS, () => windows.hasWindow("settings"));
     setInterval(() => {
-      if (!windows.windows().includes("settings")) return;
+      if (!windows.hasWindow("settings")) return;
       void host.sampleMemory();
       windows.publish("host", host.info(), { privilegedOnly: true });
     }, HOST_TICK_MS).unref();

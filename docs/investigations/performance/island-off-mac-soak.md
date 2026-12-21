@@ -68,12 +68,15 @@
 
 - 第 2 次 06:40:53、第 3 次 11:53:56 的每小时检查都下载了 beta.3，两次一模一样：fuyu 进程 22.6 → 51.0 MB，其中 Malloc Large 26.7 MB，和 `app.tar.gz` 的 27,981,943 字节吻合；之后一直不降，直到应用退出。
 - 原因看代码：`src/system/update_channel.rs` 的 `download` 把下载的字节放在 `Vec<u8>`，交给 `runtime.finish_download(update, bytes)` 一直持有，等安装或退出。
-- 岛关着、提醒方式是角标时，用户既看不到「有更新」，这 30 MB 也一直占着。建议立项：落盘或下载完再决定是否持有，岛关着时给一个能看到的提醒。
+- 岛关着、提醒方式是角标时，用户既看不到「有更新」，这 30 MB 也一直占着。已立项 [D239](../../tasks/0-archive/D/D239.md)（#2262）修复：下载改用流式写盘到家目录 `updates/staged/` 并流式校验 Minisign 签名，`Runtime` 仅持路径与 SHA-256，替换/取消/安装后自动删盘；岛关着时默认角标模式改经现有提醒出口发系统通知。
 
 ### 插件宿主 node 的缓慢上涨
 
 - 第 2 次 40.5 → 49.1 MB（4 小时 45 分，+1.26 MB/小时），第 3 次 40.3 → 53.6 MB（9 小时 30 分，+1.45 MB/小时），按 5 分钟采样做线性拟合，都没有看到平台期。外推 24 小时约 +30 MB。
-- 这个包装的插件和用法（每小时造一条 AI 会话、待办）是人造的，涨的是 JS 堆还是缓存没分，Windows 半边的 24 小时数据能对照。建议先看 Windows 半边，再决定要不要立项。
+- 已立项 [D240](../../tasks/0-archive/D/D240.md)（#2263）在同台 Mac（Node 26.12.0）对正式打包的 `plugins-v3/host/main.mjs` 做 400 小时加速模拟、`vmmap --summary` 分区对比与 CDP V8 堆空间/GC 对比，定位出原因并完成修复：
+  - **并非无界 JS 堆泄漏**：4,800 轮 `rosterMirror`（折合 400 小时）后经 `HeapProfiler.collectGarbage`，活堆 `heapUsed` 为 19.24 MB（起测 19.64 MB）、`old_space` 13.65 MB（起测 13.87 MB）、`external` 4.65 MB（起测 4.65 MB）；不强制 GC 时在 ~3,000 轮进入 63 MB 平台期（`old_space` 上限稳定在 22.25 MB，`Malloc Small` 稳定在 18.9–19.0 MB）。9.5 小时实测里停在 53.6 MB 是因为尚未撞到平台期。
+  - **对照组定位到闲置期持续分配源**：只跑 12,000 次 5 秒心跳 `ping`（折合 16.7 小时）时，`phys_footprint` 从 45 MB 仅涨至 47 MB 即进入稳态（`v8` 26.7 MB、`Malloc Small` 13.0 MB）；而 `updater/host/rosterMirror.mjs` 在已有 `market.subscribe`、`pluginConfig.on("changed")`、`settings.changed` 订阅的情况下仍挂了每 5 分钟一次的 `setInterval`，每次重建全量 `market.catalog()`（读两次 `plugins.yml`、扫 `packages/`、跨服务调 `actions/v1`）、发 `ctx.rust.call("settings.readKey")`（每次新建 `AbortController` + `AsyncResource.bind`，把 `Malloc Small` 推高 +6.9 MB）并触发 56 KB `access.json` 重复原子落盘。同时 `main.mjs` 的 2 秒/5 秒状态定时器在无窗口连接时反复调用 `windows.windows().includes("settings")` 产生短命数组。
+  - **修复**：`rosterMirror.mjs` 去掉 5 分钟轮询，改为纯事件驱动（补充监听第三方插件的 `loader/entry-init` 与 `loader/partial-dispose`），并直接调用 `readInstalledPackages(pluginsDir)` 不再重建全量市场目录；`sockets.mjs` 新增零分配 `hasWindow(surface)` 供 `main.mjs` 定时器检查。
 
 ## 待确认
 
