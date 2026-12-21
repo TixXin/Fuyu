@@ -21,6 +21,8 @@ export const PROGRESS_PREFIX = "进度/";
 export const MODE_PREFIX = "模式/";
 export const EXTERNAL_LABELS = new Set([MODE.autopilot]);
 
+export const UNTRACKED_LABELS = new Set(["contributors-showcase"]);
+
 export const TRIGGERS = {
   stuck: "claude-stuck",
   cloud: "claude-fix",

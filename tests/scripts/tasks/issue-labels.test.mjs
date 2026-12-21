@@ -66,6 +66,12 @@ test("issues without tasks: new ones are triage, trigger labels set progress and
   assert.deepEqual(labelChanges(fuxi, desired(fuxi, [])), { add: [], remove: [] });
 });
 
+test("the pinned contributors showcase issue gets no progress label and loses a stray triage one", () => {
+  const showcase = issue(2312, ["contributors-showcase", PROGRESS.triage]);
+  assert.deepEqual(desired(showcase, []), { progress: null, modes: [], warnings: [] });
+  assert.deepEqual(labelChanges(showcase, desired(showcase, [])), { add: [], remove: [PROGRESS.triage] });
+});
+
 test("a claimed task beats an old stuck label, and a linked pull request means waiting to merge", () => {
   const claimed = [task("F1", { status: "进行中", host: "tixxindeair" })];
   assert.equal(desired(issue(1, ["claude-stuck"]), claimed).progress, PROGRESS.doing);
