@@ -1,12 +1,12 @@
 # 设置窗口改版：参考分析与方案
 
-> **第三轮（2026-12-21，最新）**：用户说「现在的设置菜单窗口太乱了」，要求全网调研后忘掉以前和现在的设计、从零重新设计，先出预览页。结论和新结构见下面「2026-12-21：从零重新设计」，预览页是 [settings-reset-preview.html](../../investigations/previews/settings-reset-preview.html)。状态：等用户看预览，还没定，也还没建任务。
+> **第三轮（2026-12-21，最新）**：用户说「现在的设置菜单窗口太乱了」，要求全网调研后忘掉以前和现在的设计、从零重新设计，先出预览页。结论和新结构见下面「2026-12-21：从零重新设计」，预览页是 [settings-reset-preview.html](../../investigations/previews/settings-reset-preview.html)。状态：用户看过预览后，要求把这一版和另一个代理做的那版都做成可切换的排法，在真窗口里用一用再定（D245，已做成「三栏递进」「七入口」两种排法）；各页里的分组和折叠还没按方案重排。
 >
 > 第一、二轮的状态：历史调研（那两轮的改版已落地，见 `docs/design/settings.md`）。
 
 ## 2026-12-21：从零重新设计
 
-> 日期：2026-12-21。问题：设置窗口太乱，怎么从零重新组织（用户原话：「太乱了……忘掉之前和现在的设置菜单，重新全新设计」）。范围：平台规范（Apple HIG、微软应用设置指南、Android 设置设计指南、libadwaita）、系统设置应用（macOS、Windows 11、iOS 18、KDE）、同类和大型应用（PowerToys、Raycast、Alfred、VS Code、Zed、Obsidian、Linear、Discord、boring.notch）、设计文章（NN/g、Pennington、Spolsky、Neugierig、Slack Engineering、Toptal、人人都是产品经理）。相关任务：还没建。
+> 日期：2026-12-21。问题：设置窗口太乱，怎么从零重新组织（用户原话：「太乱了……忘掉之前和现在的设置菜单，重新全新设计」）。范围：平台规范（Apple HIG、微软应用设置指南、Android 设置设计指南、libadwaita）、系统设置应用（macOS、Windows 11、iOS 18、KDE）、同类和大型应用（PowerToys、Raycast、Alfred、VS Code、Zed、Obsidian、Linear、Discord、boring.notch）、设计文章（NN/g、Pennington、Spolsky、Neugierig、Slack Engineering、Toptal、人人都是产品经理）。相关任务：D245（把这一版做成可切换的排法）。
 
 ### 结论
 

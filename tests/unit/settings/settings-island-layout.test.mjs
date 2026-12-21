@@ -36,7 +36,7 @@ test("map regions and feature cards point at their own pages", () => {
 
 test("the classic sidebar layout is the default, external namespaced ids are accepted, and invalid values fall back", () => {
   assert.equal(DEFAULT_SETTINGS_LAYOUT, "classic");
-  assert.deepEqual([...SETTINGS_LAYOUTS], ["classic", "island"]);
+  assert.deepEqual([...SETTINGS_LAYOUTS], ["classic", "island", "fuyu:columns", "fuyu:seven"]);
   assert.equal(normalizeSettingsLayout("island"), "island");
   assert.equal(normalizeSettingsLayout("@ann/command:grid"), "@ann/command:grid");
   assert.equal(isValidSettingsLayoutId("@ann/command:grid_1.0"), true);

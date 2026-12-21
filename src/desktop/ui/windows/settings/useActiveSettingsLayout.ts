@@ -4,7 +4,7 @@ import { pluginRuntime } from "../../features/plugin-kernel/runtime";
 import { settingsLayouts } from "../../features/plugin-kernel/settingsSlots";
 import { useSlotEntries } from "../../features/plugin-kernel/useSlotEntries";
 import { setSettingsWindowLayout, showSettingsWindow } from "./api";
-import { DEFAULT_SETTINGS_LAYOUT, isBuiltinSettingsLayout, type SettingsLayout } from "./island-first/storage";
+import { DEFAULT_SETTINGS_LAYOUT, hasNativeDefaultSize, isBuiltinSettingsLayout, type SettingsLayout } from "./island-first/storage";
 import { useSettingsLayout } from "./island-first/useSettingsLayout";
 import {
   EXTERNAL_LAYOUT_WAIT_MS,
@@ -82,8 +82,8 @@ export function useActiveSettingsLayout({
   const activeEntry = resolved.activeEntry;
   const activeId = resolved.activeId;
   const activeDefaultSize = useMemo(
-    () => (activeEntry?.external ? layoutDefaultSize(activeEntry) : undefined),
-    [activeEntry],
+    () => (activeEntry && !hasNativeDefaultSize(activeId) ? layoutDefaultSize(activeEntry) : undefined),
+    [activeEntry, activeId],
   );
 
   useEffect(() => {
@@ -131,7 +131,7 @@ export function useActiveSettingsLayout({
       setEntering(true);
       savePreferredLayout(next);
       const entry = findLayoutEntry(next, entries);
-      const nextDefaultSize = entry?.external ? layoutDefaultSize(entry) : undefined;
+      const nextDefaultSize = entry && !hasNativeDefaultSize(next) ? layoutDefaultSize(entry) : undefined;
       if (shownRef.current) {
         lastSyncedIdRef.current = next;
         void setSettingsWindowLayout(next, !reducedMotion, nextDefaultSize).catch((error) => {
