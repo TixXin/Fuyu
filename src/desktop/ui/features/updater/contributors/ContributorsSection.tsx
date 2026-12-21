@@ -1,8 +1,7 @@
 import { useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Compass, Film, LayoutGrid, Waves } from "lucide-react";
 import { useTranslation } from "../../../i18n";
-import rawContributors from "./data/contributors.json";
-import { normalizeContributorsDataset } from "./contributorsData.ts";
+import { getContributorsDataset } from "./dataSource.ts";
 import { cycleContributorsView, loadContributorsView, saveContributorsView } from "./storage.ts";
 import { CONTRIBUTORS_VIEWS, type ContributorsDataset, type ContributorsViewId } from "./types.ts";
 import { CreditsView } from "./CreditsView";
@@ -18,11 +17,9 @@ const VIEW_ICONS: Record<ContributorsViewId, typeof Compass> = {
   wall: LayoutGrid,
 };
 
-const BUNDLED_DATASET = normalizeContributorsDataset(rawContributors);
-
 export function ContributorsSection({ dataset }: { dataset?: ContributorsDataset } = {}) {
   const text = useTranslation().settings.contributors;
-  const resolved = useMemo(() => dataset ?? BUNDLED_DATASET, [dataset]);
+  const resolved = useMemo(() => dataset ?? getContributorsDataset(), [dataset]);
   const [view, setView] = useState<ContributorsViewId>(loadContributorsView);
 
   const selectView = (next: ContributorsViewId) => {

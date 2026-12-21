@@ -81,7 +81,7 @@ export type SettingsContributorsText = {
     statCommits: string;
     statCommitsSub: string;
     statIssues: string;
-    statIssuesSub: string;
+    statIssuesSub: (issues: number, groupFeedback: number) => string;
     statStars: string;
     statStarsSub: (forks: number, plugins: number) => string;
     filterLabel: string;
@@ -187,7 +187,8 @@ export const zhCN: SettingsContributorsText = {
     statCommits: "累计提交",
     statCommitsSub: "自 2026-07-04 起",
     statIssues: "反馈与议题",
-    statIssuesSub: "真实场景持续打磨",
+    statIssuesSub: (issues, groupFeedback) =>
+      `${issues.toLocaleString()} 个社区议题 + ${groupFeedback.toLocaleString()} 条群反馈`,
     statStars: "GitHub 星标",
     statStarsSub: (forks, plugins) => `${forks} Forks · ${plugins} 个官方插件`,
     filterLabel: "按贡献类型筛选",
@@ -302,7 +303,8 @@ export const en: SettingsContributorsText = {
     statCommits: "Total Commits",
     statCommitsSub: "Since 2026-07-04",
     statIssues: "Issues & Feedback",
-    statIssuesSub: "Refined from real workflows",
+    statIssuesSub: (issues, groupFeedback) =>
+      `${issues.toLocaleString()} community issues + ${groupFeedback.toLocaleString()} group reports`,
     statStars: "GitHub Stars",
     statStarsSub: (forks, plugins) => `${forks} Forks · ${plugins} Official Plugins`,
     filterLabel: "Filter by contribution type",

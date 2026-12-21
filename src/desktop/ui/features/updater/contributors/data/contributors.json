@@ -5,8 +5,8 @@
     "stars": 602,
     "forks": 12,
     "officialPlugins": 28,
-    "totalCommits": 9427,
-    "totalIssues": 1326
+    "totalCommits": 9430,
+    "totalIssues": 120
   },
   "codeContributors": [
     {
@@ -34,7 +34,7 @@
       "id": "TixXin",
       "login": "TixXin",
       "tier": "maintainer",
-      "commits": 9017,
+      "commits": 9020,
       "issues": 0,
       "firstDate": "2026-11-03",
       "avatar": "gh-TixXin.png",
@@ -384,7 +384,239 @@
       ]
     }
   ],
-  "groupMembers": [],
+  "groupMembers": [
+    {
+      "id": "g-5fbf1ab18618",
+      "name": "李斯文",
+      "feedback": 49,
+      "firstDate": "2026-12-06",
+      "avatar": "wx-g-5fbf1ab18618.jpg"
+    },
+    {
+      "id": "g-6c55e137cf77",
+      "name": "Lucifer",
+      "feedback": 30,
+      "firstDate": "2026-11-25",
+      "avatar": "wx-g-6c55e137cf77.jpg"
+    },
+    {
+      "id": "g-6b53176fe998",
+      "name": "zhanchen",
+      "feedback": 13,
+      "firstDate": "2026-12-01",
+      "avatar": "wx-g-6b53176fe998.jpg"
+    },
+    {
+      "id": "g-2f87ab985f7e",
+      "name": "俊",
+      "feedback": 10,
+      "firstDate": "2026-11-26",
+      "avatar": "wx-g-2f87ab985f7e.jpg"
+    },
+    {
+      "id": "g-8da59556fa3f",
+      "name": "冠絕一世",
+      "feedback": 8,
+      "firstDate": "2026-11-25",
+      "avatar": "wx-g-8da59556fa3f.jpg"
+    },
+    {
+      "id": "g-a9066f896208",
+      "name": "Wyy",
+      "feedback": 6,
+      "firstDate": "2026-11-25",
+      "avatar": "wx-g-a9066f896208.jpg"
+    },
+    {
+      "id": "g-a4ff1d2a005d",
+      "name": "漫天星河",
+      "feedback": 5,
+      "firstDate": "2026-11-26",
+      "avatar": "wx-g-a4ff1d2a005d.jpg"
+    },
+    {
+      "id": "g-ff56cf104238",
+      "name": "元気小埋",
+      "feedback": 5,
+      "firstDate": "2026-11-26",
+      "avatar": "wx-g-ff56cf104238.jpg"
+    },
+    {
+      "id": "g-938e481f501f",
+      "name": "Cloud",
+      "feedback": 5,
+      "firstDate": "2026-12-07",
+      "avatar": "wx-g-938e481f501f.jpg"
+    },
+    {
+      "id": "g-84cc30dfef90",
+      "name": "FFFCX",
+      "feedback": 4,
+      "firstDate": "2026-12-14",
+      "avatar": "wx-g-84cc30dfef90.jpg"
+    },
+    {
+      "id": "g-9ae0280a57c4",
+      "name": "Yunjl",
+      "feedback": 4,
+      "firstDate": "2026-12-02",
+      "avatar": "wx-g-9ae0280a57c4.jpg"
+    },
+    {
+      "id": "g-a3643a3dd996",
+      "name": "金山彭于晏",
+      "feedback": 3,
+      "firstDate": "2026-12-08",
+      "avatar": "wx-g-a3643a3dd996.jpg"
+    },
+    {
+      "id": "g-e628246f54df",
+      "name": "阳城",
+      "feedback": 3,
+      "firstDate": "2026-12-11",
+      "avatar": "wx-g-e628246f54df.jpg"
+    },
+    {
+      "id": "g-5eff374855b4",
+      "name": "一两风",
+      "feedback": 3,
+      "firstDate": "2026-11-26",
+      "avatar": "wx-g-5eff374855b4.jpg"
+    },
+    {
+      "id": "g-000e7ef5345f",
+      "name": "M.(½)",
+      "feedback": 3,
+      "firstDate": "2026-12-08",
+      "avatar": "wx-g-000e7ef5345f.jpg"
+    },
+    {
+      "id": "g-f01e32166883",
+      "name": "傻逼",
+      "feedback": 2,
+      "firstDate": "2026-12-11",
+      "avatar": "wx-g-f01e32166883.jpg"
+    },
+    {
+      "id": "g-bc777026db72",
+      "name": "十一",
+      "feedback": 2,
+      "firstDate": "2026-11-25",
+      "avatar": "wx-g-bc777026db72.jpg"
+    },
+    {
+      "id": "g-984b696c0074",
+      "name": "跃马争春",
+      "feedback": 2,
+      "firstDate": "2026-12-12",
+      "avatar": "wx-g-984b696c0074.jpg"
+    },
+    {
+      "id": "g-8543323552de",
+      "name": "张益",
+      "feedback": 2,
+      "firstDate": "2026-12-12",
+      "avatar": "wx-g-8543323552de.jpg"
+    },
+    {
+      "id": "g-a9ba7b9ba373",
+      "name": "郑志煜",
+      "feedback": 2,
+      "firstDate": "2026-11-28",
+      "avatar": "wx-g-a9ba7b9ba373.jpg"
+    },
+    {
+      "id": "g-974c728f92e3",
+      "name": "Loong_ljl",
+      "feedback": 2,
+      "firstDate": "2026-11-27",
+      "avatar": "wx-g-974c728f92e3.jpg"
+    },
+    {
+      "id": "g-9dff40528b51",
+      "name": "渡津",
+      "feedback": 1,
+      "firstDate": "2026-12-01",
+      "avatar": "wx-g-9dff40528b51.jpg"
+    },
+    {
+      "id": "g-38a88bb026c6",
+      "name": "仿生兽医会治好电子羊吗",
+      "feedback": 1,
+      "firstDate": "2026-12-18",
+      "avatar": "wx-g-38a88bb026c6.jpg"
+    },
+    {
+      "id": "g-e452d7fd2a94",
+      "name": "洪.JuF",
+      "feedback": 1,
+      "firstDate": "2026-12-18",
+      "avatar": "wx-g-e452d7fd2a94.jpg"
+    },
+    {
+      "id": "g-075a6a0384c2",
+      "name": "老小子",
+      "feedback": 1,
+      "firstDate": "2026-11-25",
+      "avatar": "wx-g-075a6a0384c2.jpg"
+    },
+    {
+      "id": "g-50655c0d489a",
+      "name": "昵称不再换啦",
+      "feedback": 1,
+      "firstDate": "2026-11-25",
+      "avatar": "wx-g-50655c0d489a.jpg"
+    },
+    {
+      "id": "g-ef95b46fb2d7",
+      "name": "浅",
+      "feedback": 1,
+      "firstDate": "2026-12-18",
+      "avatar": "wx-g-ef95b46fb2d7.jpg"
+    },
+    {
+      "id": "g-c827c6593f44",
+      "name": "逸",
+      "feedback": 1,
+      "firstDate": "2026-12-21",
+      "avatar": "wx-g-c827c6593f44.jpg"
+    },
+    {
+      "id": "g-c75641652c8d",
+      "name": "CCC",
+      "feedback": 1,
+      "firstDate": "2026-12-08",
+      "avatar": "wx-g-c75641652c8d.jpg"
+    },
+    {
+      "id": "g-4540834bad49",
+      "name": "CHAUNCY",
+      "feedback": 1,
+      "firstDate": "2026-12-15",
+      "avatar": "wx-g-4540834bad49.jpg"
+    },
+    {
+      "id": "g-d47777ab90f0",
+      "name": "H",
+      "feedback": 1,
+      "firstDate": "2026-12-04",
+      "avatar": "wx-g-d47777ab90f0.jpg"
+    },
+    {
+      "id": "g-5aeb06ba3d98",
+      "name": "none",
+      "feedback": 1,
+      "firstDate": "2026-11-25",
+      "avatar": "wx-g-5aeb06ba3d98.jpg"
+    },
+    {
+      "id": "g-035bb6256572",
+      "name": "xzheng",
+      "feedback": 1,
+      "firstDate": "2026-12-05",
+      "avatar": "wx-g-035bb6256572.jpg"
+    }
+  ],
   "milestones": [
     {
       "id": "origin",

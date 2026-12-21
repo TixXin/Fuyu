@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   avatarPaletteIndex,
   AVATAR_PALETTE_COUNT,
+  feedbackBreakdown,
   nameInitials,
   normalizeContributorsDataset,
 } from "../../../src/desktop/ui/features/updater/contributors/contributorsData.ts";
@@ -169,4 +170,23 @@ test("settings search finds aboutContributors in Chinese and English", () => {
   for (const query of ["贡献者", "致谢", "鸣谢", "contributors", "credits"]) {
     assert.ok(searchCategories(query, describe).includes("aboutContributors"), `expected query "${query}" to find aboutContributors`);
   }
+});
+
+test("feedbackBreakdown sums non-maintainer issues and group member feedback", () => {
+  const dataset = normalizeContributorsDataset({
+    version: 1,
+    generatedAt: "2026-12-21",
+    stats: { stars: 600, forks: 12, officialPlugins: 28, totalCommits: 9400, totalIssues: 120 },
+    codeContributors: [{ login: "ShengLin1001", tier: "core", commits: 237, issues: 79 }],
+    reporters: [{ login: "alice", issues: 41 }],
+    groupMembers: [
+      { id: "g-1", name: "甲", feedback: 12 },
+      { id: "g-2", name: "乙", feedback: 8 },
+    ],
+  });
+  assert.deepEqual(feedbackBreakdown(dataset), {
+    communityIssues: 120,
+    groupFeedback: 20,
+    total: 140,
+  });
 });
