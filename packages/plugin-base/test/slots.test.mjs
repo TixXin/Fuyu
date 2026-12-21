@@ -238,9 +238,11 @@ test("every published slot has a valid name, a window, a share and its metadata 
   assert.equal(JSON.stringify(JSON.parse(JSON.stringify(SLOTS))), JSON.stringify(SLOTS), "plain data");
 });
 
-test("the slot registry imports nothing, so a window can build it without loading the kernel", () => {
-  const source = readFileSync(new URL("../src/client/slots.mjs", import.meta.url), "utf8");
-  assert.doesNotMatch(source, /^\s*import\b|\bimport\(/m);
+test("the slot registry imports only its own dependency-free modules, so a window can build it without loading the kernel", () => {
+  for (const file of ["slots.mjs", "slot-rules.mjs"]) {
+    const source = readFileSync(new URL(`../src/client/${file}`, import.meta.url), "utf8");
+    assert.deepEqual([...source.matchAll(/\bimport\b[^;]*?["']([^"']+)["']|\bfrom\s+["']([^"']+)["']/g)].map((m) => m[1] ?? m[2]).filter((spec) => !new Set(["./slot-rules.mjs"]).has(spec)), [], file);
+  }
 });
 
 const markup = (slots, name, extra = {}) =>
