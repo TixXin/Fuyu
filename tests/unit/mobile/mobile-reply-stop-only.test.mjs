@@ -8,7 +8,7 @@ const ABOUT = { methods: ["control.sendPrompt", "surfaces.list"] };
 const cannotSend = (reasonCode) => ({ canSendPrompt: false, canInterrupt: true, reasonCode });
 
 test("a running session that cannot take a phone message offers stop only, and says why", () => {
-  for (const [reasonCode, kind] of [["UNSUPPORTED", "unsupported"], ["NO_ACCESSIBILITY", "accessibility"], ["NO_CONTROL_CHANNEL", "no-channel"]]) {
+  for (const [reasonCode, kind] of [["UNSUPPORTED", "unsupported"], ["NO_ACCESSIBILITY", "accessibility"], ["NO_AUTOMATION", "automation"], ["NO_CONTROL_CHANNEL", "no-channel"]]) {
     const result = resolveReplyAvailability({ online: true, working: true, caps: cannotSend(reasonCode), about: ABOUT });
     assert.equal(result.stopOnly?.kind, kind, reasonCode);
     assert.equal(result.block, null);

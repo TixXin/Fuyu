@@ -113,6 +113,7 @@ export function createPushController(deps: ControllerDeps) {
       computers: connection.computers(),
       knownIds: (ids) => watch.idsFor(ids),
       viewing,
+      onDismissAll: deps.onDismissAll,
     });
   }
 

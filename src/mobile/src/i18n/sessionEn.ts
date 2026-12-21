@@ -109,6 +109,7 @@ export const sessionEn = {
   sessionNeedsDesktopControl: "Turn on “Allow remote control of the desktop” in Fuyu’s phone remote settings on your computer to reply to this desktop session",
   replyErrLocked: "The computer is locked. Unlock it and send again",
   replyErrAccess: "Fuyu has no Accessibility access, so it can't type into this window",
+  replyErrAutomation: "Fuyu needs Automation access to control this terminal. Allow it under System Settings → Privacy & Security → Automation on your computer and try again",
   replyErrNoApp: "The session's window isn't open on the computer, or this session wasn't found",
   replyErrBusy: "The agent on your computer is still working on this session. Send again when it's done",
   replyErrFocus: "Couldn't switch to this session's window, so nothing was typed",

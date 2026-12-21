@@ -5,6 +5,8 @@ export const replyReasonZh = {
   replyReasonUnsupportedBody: "目前还不能把消息直接发进这个会话，请在电脑上回复，或打开桌面视图查看。",
   replyReasonAccessTitle: "缺少电脑的辅助功能权限",
   replyReasonAccessBody: "在电脑打开「系统设置 → 隐私与安全性 → 辅助功能」，勾选浮屿后再回来检查。",
+  replyReasonAutomationTitle: "缺少电脑的自动化权限",
+  replyReasonAutomationBody: "在电脑打开「系统设置 → 隐私与安全性 → 自动化」，在浮屿下允许控制该终端后再回来检查。",
   replyReasonExtensionTitle: "需要在编辑器里安装浮屿扩展",
   replyReasonExtensionBody: "在电脑浮屿打开「设置 → 编辑器与标记 → 编辑器扩展」一键安装，装好后再回来检查。",
   replyReasonChannelTitle: "当前运行方式不支持手机直接输入",

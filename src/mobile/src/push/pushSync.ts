@@ -35,6 +35,7 @@ export type ControllerDeps = {
   schedule: (run: () => void, ms: number) => () => void;
   localText: LocalText;
   liveSupported?: () => boolean;
+  onDismissAll?: () => void;
 };
 
 export type EnableResult = "ok" | "denied" | "unavailable";
@@ -96,6 +97,7 @@ export async function runPresentedCleanup(options: {
   computers: { id: string; state: string }[];
   knownIds: (onlineIds: string[]) => Record<string, number[]>;
   viewing: ViewingTarget | null;
+  onDismissAll?: () => void;
 }): Promise<void> {
   if (!options.system || !notificationsActive(options.prefs, options.permission) || options.appState !== "active") {
     return;
@@ -111,6 +113,7 @@ export async function runPresentedCleanup(options: {
   );
   if (plan.dismissAll) {
     await options.system.dismissAll().catch(() => undefined);
+    options.onDismissAll?.();
   } else if (plan.dismiss.length) {
     await options.system.dismiss(plan.dismiss);
   }

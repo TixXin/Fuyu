@@ -109,6 +109,7 @@ export const sessionZh = {
   sessionNeedsDesktopControl: "在电脑上打开浮屿手机远控设置里的「允许远程控制桌面」后，才能回复这个桌面会话",
   replyErrLocked: "电脑锁屏了，解锁后再发",
   replyErrAccess: "浮屿没有辅助功能权限，没法在这个窗口里输入",
+  replyErrAutomation: "浮屿没有控制这个终端的自动化权限，请在电脑「系统设置 → 隐私与安全性 → 自动化」允许后再试",
   replyErrNoApp: "电脑上对应的窗口没开，或没找到这个会话",
   replyErrBusy: "电脑上的代理还在忙这个会话，等它做完再发",
   replyErrFocus: "没能切到这个会话的窗口或输入位置，什么也没输入",
