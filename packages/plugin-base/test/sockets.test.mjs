@@ -323,3 +323,41 @@ test("dev mode preserves truncated host stack across Services and WebSocket boun
     await prodCtx.fiber.dispose();
   }
 });
+
+test("hasWindow reports connected app surfaces without scanning plugin or peer sockets", async () => {
+  const server = await openWindowSocket({
+    origins: ["tauri://localhost"],
+    snapshot: () => ({ ok: true }),
+    onCall: () => null,
+  });
+  const wsUrl = `ws://127.0.0.1:${server.port}`;
+  const connectClient = (hello) =>
+    new Promise((resolve, reject) => {
+      const ws = new WebSocket(wsUrl, { headers: { origin: "tauri://localhost" } });
+      ws.once("open", () => ws.send(JSON.stringify(hello)));
+      ws.once("message", () => resolve(ws));
+      ws.once("error", reject);
+    });
+  let settingsSocket = null;
+  let pluginSocket = null;
+  try {
+    assert.equal(server.hasWindow("settings"), false);
+    const pluginToken = server.issuePluginToken("@ann/demo");
+    pluginSocket = await connectClient({ type: "hello", protocol: WINDOW_PROTOCOL, token: pluginToken, window: "settings" });
+    assert.equal(server.hasWindow("settings"), false);
+
+    settingsSocket = await connectClient({ type: "hello", protocol: WINDOW_PROTOCOL, token: server.token, window: "settings" });
+    assert.equal(server.hasWindow("settings"), true);
+    assert.equal(server.hasWindow("main"), false);
+
+    const closed = new Promise((resolve) => settingsSocket.once("close", resolve));
+    settingsSocket.close();
+    await closed;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(server.hasWindow("settings"), false);
+  } finally {
+    pluginSocket?.close();
+    settingsSocket?.close();
+    await server.close();
+  }
+});

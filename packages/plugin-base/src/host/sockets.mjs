@@ -189,6 +189,12 @@ export async function openWindowSocket({ origins, snapshot, onCall, onPeerClose 
       }
     },
     windows: () => [...clients].filter(isOpenWindow).map((client) => client.surface),
+    hasWindow(surface) {
+      for (const client of clients) {
+        if (isOpenWindow(client) && client.surface === surface) return true;
+      }
+      return false;
+    },
     subscribers: () => connectedSubscribers(clients),
     async close() {
       for (const client of clients) client.socket.close(CLOSE.stopping, "the host is stopping");

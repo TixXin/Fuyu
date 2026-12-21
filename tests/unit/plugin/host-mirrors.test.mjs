@@ -16,6 +16,7 @@ import {
   ROSTER_KEY,
   createHostRosterMirror,
   reconcileRoster as hostReconcileRoster,
+  startRosterMirror,
 } from "../../../src/desktop/ui/features/updater/host/rosterMirror.mjs";
 import {
   registeredExtensionsOf,
@@ -312,6 +313,70 @@ test("host mirrors keep local actions and newer plugin data when settings.json i
     await new Promise((resolve) => setTimeout(resolve, 20));
     assert.deepEqual(replaced, [], "a write that did not commit must not advance seen and let stale mirror data overwrite newer local storage");
     stopStorage();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("startRosterMirror is event-driven without polling intervals or full market catalog rebuilds", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "fuyu-roster-events-"));
+  try {
+    let intervals = 0, catalogCalls = 0, installedCalls = 0, stored = null, installed = [];
+    const loaderListeners = new Map();
+    let marketListener = null, configListener = null, settingsListener = null;
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
+    const ctx = {
+      dataDir: dir,
+      effect: () => undefined,
+      setInterval: () => ((intervals += 1), () => undefined),
+      on: (event, fn) => (loaderListeners.set(event, fn), () => loaderListeners.delete(event)),
+      rust: {
+        call: async (method, params) => {
+          if (method === "settings.readKey") return { value: stored };
+          if (method === "settings.writeKey") return { value: (stored = params.after) };
+          throw new Error(`unexpected ${method}`);
+        },
+        on: (event, fn) => ((event === "settings.changed" && (settingsListener = fn)), () => undefined),
+      },
+    };
+    const market = {
+      catalog: async () => ((catalogCalls += 1), { installed }),
+      subscribe: (fn) => ((marketListener = fn), () => { marketListener = null; }),
+    };
+    const pluginConfig = {
+      get: async () => ({ values: { city: "Hangzhou" } }),
+      on: (_event, fn) => ((configListener = fn), () => { configListener = null; }),
+    };
+    const stop = startRosterMirror(ctx, market, pluginConfig, { installed: () => ((installedCalls += 1), installed) });
+    await tick();
+    assert.equal(intervals, 0, "roster mirror must not register a background polling interval");
+    assert.equal(catalogCalls, 0, "roster mirror must read installed packages directly instead of rebuilding the full market catalog");
+    assert.equal(installedCalls, 1);
+
+    loaderListeners.get("loader/entry-init")?.({ options: { id: "todos" } });
+    await tick();
+    assert.equal(installedCalls, 1, "builtin loader events must not trigger roster sync");
+
+    installed = [{ id: "@fuyu/weather", source: "market", enabled: true }];
+    loaderListeners.get("loader/entry-init")?.({ options: { id: "@fuyu/weather" } });
+    await tick();
+    assert.equal(installedCalls, 2);
+    assert.deepEqual(JSON.parse(stored), [{ id: "@fuyu/weather", source: "market", enabled: true, config: { city: "Hangzhou" } }]);
+
+    marketListener?.();
+    await tick();
+    assert.equal(installedCalls, 3);
+    configListener?.();
+    await tick();
+    assert.equal(installedCalls, 4);
+    settingsListener?.({ keys: ["fuyu-settings"] });
+    await tick();
+    assert.equal(installedCalls, 4);
+    settingsListener?.({ keys: [ROSTER_KEY] });
+    await tick();
+    assert.equal(installedCalls, 5);
+    stop();
+    assert.equal(loaderListeners.size, 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

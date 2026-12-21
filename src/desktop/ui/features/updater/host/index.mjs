@@ -64,7 +64,7 @@ export function apply(ctx, options = {}) {
   recheckActions();
   if (typeof ctx?.services?.get === "function") {
     ctx.services.get(actionsV1).on("changed", recheckActions);
-    startRosterMirror(ctx, market, ctx.services.get(pluginConfigV1));
+    startRosterMirror(ctx, market, ctx.services.get(pluginConfigV1), { installed: () => readInstalledPackages(pluginsDir) });
     startStorageMirror(ctx, ctx.services.get(pluginStorageV1));
     startShellIntegrationSync(ctx, ctx.services.get(commandsV1));
   }
