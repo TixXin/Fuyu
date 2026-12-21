@@ -279,7 +279,7 @@
     },
     {
       "page": "agents",
-      "since": "next",
+      "since": "0.3.19-beta.5",
       "zh-CN": {
         "group": "手机新建会话",
         "title": "允许手机在这台电脑上新建 AI 会话"
@@ -291,7 +291,7 @@
     },
     {
       "page": "agents",
-      "since": "next",
+      "since": "0.3.19-beta.5",
       "zh-CN": {
         "group": "手机新建会话",
         "title": "权限最多到哪一档"
