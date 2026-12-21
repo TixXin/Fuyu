@@ -223,7 +223,7 @@ fuyu-plugin shots [文件夹] --matrix [--out <文件夹>] [--sample <文件>] [
 ## preview
 
 ```bash
-fuyu-plugin preview [文件夹] [--out <文件>] [--theme dark|light] [--locale zh-CN|en] [--png] [--open] [--watch] [--host] [--port <端口>]
+fuyu-plugin preview [文件夹] [--out <文件>] [--theme dark|light] [--locale zh-CN|en] [--surface <表面>] [--png] [--open] [--watch] [--host] [--port <端口>]
 ```
 
 不装浮屿，在浏览器里看这个插件：上面是插件自己的岛上界面和设置分节，能点；下面是市场卡片和详情页，深色、浅色、中文、英文各一份。都画在一个网页里（默认 `build/preview.html`，图标、截图和插件界面都嵌在文件里，可以直接发给别人）。
@@ -246,6 +246,7 @@ fuyu-plugin preview [文件夹] [--out <文件>] [--theme dark|light] [--locale 
 |---|---|
 | `--out <文件>` | 网页写到别处 |
 | `--theme`、`--locale` | 市场部分只画这一种主题或语言，默认都画；插件界面从这一种开始 |
+| `--surface <表面>` | 声明式跨端表面（`fuyu-view/v1`）初始预览表面，可选 `command-palette`、`tray`、`mobile`、`island-gpui`、`desktop-card`、`macos-widget`（见[声明式跨端表面协议](view-protocol.md)） |
 | `--png` | 再把市场部分的每一份存成 `preview-<主题>-<语言>.png`（和网页放一起），要本机有 Chrome、Edge 或 Chromium |
 | `--open` | 写完用默认浏览器打开 |
 | `--watch` | 不写文件，在 `127.0.0.1` 上开一个只给本机看的网址；`src/`、`shots/`、`assets/`、`screenshots/`、清单或 README 改了就重新打包，浏览器里的页面自己刷新。按 Ctrl+C 停 |

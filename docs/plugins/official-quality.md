@@ -29,13 +29,13 @@
 
 ## 4. 名字和描述统一
 
-- `fuyu.displayName` 的中英文、岛页 `title`、设置分节的标题、README 的标题、市场和插件页上用同一个名字（统一后的名字见 `插件页预览` 的「名字」表）。
+- `fuyu.displayName` 的中英文、岛页 `title`、设置分节的标题、README 的标题、市场和插件页上用同一个名字。
 - 顶层 `keywords` 写搜索用的别名（中英文都写，最多 32 个）：用户会搜、名字和说明里没有的词，例如系统监控的「任务管理器」「task manager」。市场和插件页的搜索框会搜它。
-- `fuyu.description` 一句话说对用户有什么用，不写实现方式（不写「基于 Node 原生接口」「免 API Key」「在设置中配置 owner/repo」这类）；市场卡片上最多显示两行，要放得下。英文和中文意思一致，`package.json` 顶层的 `description` 和英文描述相同。示例见插件页预览「说明」一节。
-- **至少一张截图**（2026-11-19 用户定）：每个官方插件写 1 到 3 张截图进 `fuyu.screenshots`（`path` 指向包里的 png / jpg / webp，`caption` 中英文一句话）。没有自己界面的插件截它起作用的地方，例如词典截翻译窗口里的查词结果。以深色岛为主，第一张最能说明用处（市场卡片的封面用它，只露出顶上一段，要紧的内容放在图的上半截），后面是收起条、提醒或设置；顺序参考插件页预览的「截图」一节。截图是真界面，不用 CSS 画的示意图。
+- `fuyu.description` 一句话说对用户有什么用，不写实现方式（不写「基于 Node 原生接口」「免 API Key」「在设置中配置 owner/repo」这类）；市场卡片上最多显示两行，要放得下。英文和中文意思一致，`package.json` 顶层的 `description` 和英文描述相同。
+- **至少一张截图**（2026-11-19 用户定）：每个官方插件写 1 到 3 张截图进 `fuyu.screenshots`（`path` 指向包里的 png / jpg / webp，`caption` 中英文一句话）。没有自己界面的插件截它起作用的地方，例如词典截翻译窗口里的查词结果。以深色岛为主，第一张最能说明用处（市场卡片的封面用它，只露出顶上一段，要紧的内容放在图的上半截），后面是收起条、提醒或设置。截图是真界面，不用 CSS 画的示意图。
   - 岛上页面和收起条可以用 `fuyu-plugin shots` 截：插件带一份示例数据 `shots/sample.ts`，命令把真的组件渲染出来截图，见[截图和封面](screenshots.md)。提醒、设置分节和没有自己界面的插件在真岛上截，或者照[截图和封面](screenshots.md#没有岛上页面的)用浮屿的真组件加示例数据截。
   - 一张都没有时 `fuyu-plugin check` 给警告 `listing:screenshots`，第三方插件不会因此被拒；加 `--strict` 当错误。
-  - 官方插件由 `tests/unit/plugin/plugin-cli-lint.test.mjs` 拦住：有一个没截图测试就失败（12 个都补齐了，E77.6）。
+  - 官方插件由 `tests/unit/plugin/plugin-cli-lint.test.mjs` 拦住：有一个没截图测试就失败（E77.6 起全部官方插件均已补齐）。
 - README 按「怎么用 / 设置 / 开销和数据来源 / 用到的系统程序（有的话）」写，中英文各一份。
 - **这一节由 `fuyu-plugin check` 查**（E77.4）：说明两行放不下、说明里写了实现方式、顶层 `description` 和英文说明不一样、没有 README、README 标题或岛页标题里的名字和清单不一样，各有一条 `listing:` 告警，清单见[命令行](cli.md#check)。设置分节的标题读不出来，要自己对。
   - 第三方插件只是告警；`fuyu-plugin check --strict` 把它们当错误，官方插件上架前跑这一条。
@@ -43,7 +43,7 @@
 
 ## 5. 图标
 
-`fuyu.icon`（`assets/icon.svg`）显示在设置的插件页和插件市场，和设置概览页的功能图标是同一个风格：浅底色的圆角方块上一个同色的线条图标。2026-11-19 用户定。12 个官方插件现在的样子见 `图标预览`（深色、浅色各一排）。
+`fuyu.icon`（`assets/icon.svg`）显示在设置的插件页和插件市场，和设置概览页的功能图标是同一个风格：浅底色的圆角方块上一个同色的线条图标。2026-11-19 用户定，当前全部官方插件主色与图标如下表。
 
 ```svg
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="256" height="256"><rect width="24" height="24" rx="6" fill="#f08a24" fill-opacity="0.16"/><g transform="translate(5.28 5.28) scale(0.56)" fill="none" stroke="#f08a24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><!-- lucide 图标的路径 --></g></svg>
@@ -54,30 +54,38 @@
 - **主色**：每个插件一个，和下表已有的拉开；选深色底和浅色底上都看得清的中等亮度颜色，不用白、黑、灰。
 - 图形和插件在岛上的页面图标（`island.page/v1` 的 `icon`）表达同一个意思。
 - **用命令生成**：`fuyu-plugin icon --glyph <lucide 名> --color <#rrggbb>` 写出这个骨架的 `assets/icon.svg`，主色和下表某个插件相同或太近时给告警（用法见[命令行](cli.md#icon)）。自己画的图形存成一个 SVG，用 `--glyph <文件.svg>` 套进同一个骨架。
-- `pnpm test`（`tests/unit/plugin/official-plugin-icons.test.mjs`）检查每个官方插件的图标是这个结构、主色不重复，并且用命令重新生成 lucide 的那 10 个，结果和仓库里的文件逐字节相同。换图标也是一次改动，照「发版」加版本号、写更新记录。
+- `pnpm test`（`tests/unit/plugin/official-plugin-icons.test.mjs`）检查每个官方插件的图标是这个结构、主色不重复，并且用命令重新生成所有使用 lucide 图标的官方插件，结果和仓库里的文件逐字节相同。换图标也是一次改动，照「发版」加版本号、写更新记录。
 - 新增官方插件或换主色时，下表和命令行里的 `OFFICIAL_ICONS`（`packages/plugin-cli/src/icon/tones.mjs`）一起改，测试会核对两边。
 
 | 插件 | 主色 | lucide 图标 |
 |---|---|---|
+| `agent-history` | `#c9a227` | `history` |
 | `alarm` | `#f08a24` | `alarm-clock` |
+| `antigravity-approval` | `#a855f7` | `shield-check` |
+| `base-desktop-widgets` | `#6a85c9` | `layout-dashboard` |
+| `bookmarks` | `#c26a2b` | `bookmark` |
 | `calculator` | `#d4569b` | `calculator` |
 | `countdown` | `#6f7dfa` | `calendar-clock` |
 | `ecdict` | `#3b94f5` | `book-a` |
 | `external-storage` | `#2e9eb8` | `hard-drive` |
+| `file-search` | `#3fae8f` | `file-search` |
 | `github-issues` | `#9575f5` | `circle-dot` |
 | `health-reminders` | `#34d399` | `heart-pulse` |
 | `image-host` | `#9cb52a` | `image-up` |
 | `launcher` | `#e0a020` | `rocket` |
+| `mobile-bridge` | `#2fa36b` | `smartphone` |
 | `now-playing` | `#f0559a` | `music-2` |
 | `off-work-countdown` | `#e07040` | `sunset` |
 | `pomodoro` | `#f25a4c` | 自己画的番茄钟（lucide 没有） |
 | `selection-ask` | `#e46ac8` | `square-dashed-text` |
+| `settings-spotlight` | `#5b9bff` | 自己画的设置聚焦图标 |
 | `stock` | `#e04f5f` | `chart-candlestick` |
 | `system-monitor` | `#1fb877` | `activity` |
 | `teleprompter` | `#7862e8` | `scroll-text` |
 | `todo-digest` | `#1fb5b5` | `list-checks` |
 | `todo-ring` | `#4fbf4a` | `circle-check-big` |
 | `weather` | `#22a8ee` | `cloud-sun` |
+| `window-snap` | `#4a6cf0` | `layout-panel-left` |
 | `world-clock` | `#4f8cf7` | 自己画的：地球右下角压一个小时钟（照 `globe` 和 `calendar-clock` 的画法） |
 
 ## 6. 接上平台

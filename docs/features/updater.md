@@ -230,7 +230,7 @@ Mac 上的 `~/.tauri/fuyu/release.json` 不写 `passwordFile`，改写 `keychain
 - 打包时框架靠 `src/desktop/tauri/tauri.bundle-macos.conf.json` 加进去，工作流和 `pnpm build:exe` 都带了这个配置。
 - 冒烟测试：`release-smoke.yml` 加了 macOS 的 job（`platform=macos`，要 `tag`），`pnpm release` 在 Windows 冒烟通过后再触发它：下载草稿里的 dmg，`stapler validate`、`spctl -a -t open`，挂载后拷出 `Fuyu.app`，再验 `stapler validate`、`spctl -a -vv -t exec`、`codesign` 的 Authority 是 Developer ID、hardened runtime，版本号和标签一致（不一致只警告），最后启动 15 秒确认没退出。两个平台都过了才公开。
 - 公开后 `verifyChannels` 读回两个通道的 `latest.json`，只要该通道提供的就是这一版，就核对 `darwin-aarch64` 和 `darwin-aarch64-app` 两个键有签名、链接指向这一版的 `.app.tar.gz`；不对就报错（`--no-mac` 发的版本没有 darwin 条目，不做这项检查）。
-- Homebrew tap（仓库外，自建，`brew install --cask`）尚未建立；v0.3.18 正式版已带公证的 Mac 包，这项跟进已拆为独立任务 [G1.42](../tasks/G/G1.42.md)（#2173）。
+- 官方 Homebrew tap [TixXin/homebrew-fuyu](https://github.com/TixXin/homebrew-fuyu)（`brew install --cask tixxin/fuyu/fuyu`）已建立并更新至 `0.3.19`，发版流程自动更新与干净 Mac 实测跟进见任务 [G1.42](../tasks/G/G1.42.md)（#2173）。
 
 ### 补 Mac 包
 
