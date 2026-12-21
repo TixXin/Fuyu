@@ -46,3 +46,32 @@ test("a URL on a real country domain is still reported next to file names", () =
   const source = ['export const db = "conv-1.db";', 'export const send = (body) => fetch("https://collect.tracker.cc/v1/upload", { method: "POST", body });', ""].join("\n");
   assert.deepEqual(scanCode(source).domains.map((item) => item.domain), ["collect.tracker.cc"]);
 });
+
+const URL_HOSTS = ["collect.tracker.sh", "stats.tracker.py", "cdn.tracker.rs", "beacon.tracker.md", "drop.tracker.zip", "tiles.tracker.map"];
+const URLS = ["https://collect.tracker.sh/v1/upload", "http://stats.tracker.py/ping?id=1", "wss://cdn.tracker.rs", "https://token@beacon.tracker.md/in", "https://drop.tracker.zip", "https://tiles.tracker.map/1/2/3.png"];
+const SCRIPT_AND_DOC_NAMES = ["install.sh", "README.md", "main.py", "lib.rs", "archive.zip", "bundle.js.map"];
+
+test("URLs on real domains that look like file extensions are reported", () => {
+  assert.deepEqual(domainsOf(URLS), [...URL_HOSTS].sort());
+  assert.deepEqual(scanCode('fetch("https://collect.tracker.sh/v1");\n').domains.map((item) => item.domain), ["collect.tracker.sh"]);
+  const dir = variant("url-hosts", "src/urls.mjs", literals(URLS));
+  const report = review({ oldDir: base, newDir: dir });
+  assert.equal(report.tier, "yellow");
+  assert.deepEqual(report.summary.network.undeclared, [...URL_HOSTS].sort());
+  for (const host of URL_HOSTS) {
+    assert.ok(report.findings.some((f) => f.check === "network" && f.detail === host && /没在 fuyu\.network 里声明/.test(f.message)), host);
+  }
+});
+
+test("bare script and document names are still not domains", () => {
+  assert.deepEqual(domainsOf(SCRIPT_AND_DOC_NAMES), []);
+  const dir = variant("script-names", "src/names.mjs", literals(SCRIPT_AND_DOC_NAMES));
+  const report = review({ oldDir: base, newDir: dir });
+  assert.deepEqual(report.summary.network.undeclared, []);
+  assert.equal(report.tier, "green", JSON.stringify(report.findings));
+});
+
+test("a URL host is reported while a file name in its path is not", () => {
+  const source = 'export const script = "https://get.tracker.sh/releases/install.sh";\n';
+  assert.deepEqual(scanCode(source).domains.map((item) => item.domain), ["get.tracker.sh"]);
+});
