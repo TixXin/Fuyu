@@ -10,7 +10,103 @@ pub const WINDOW_LABEL: &str = "onboarding";
 const SHOW_FALLBACK_DELAY: Duration = Duration::from_secs(2);
 const DESKTOP_CLEAR_DELAY: Duration = Duration::from_millis(350);
 
+#[cfg(target_os = "macos")]
+static PREVIOUS_FRONTMOST_PID: std::sync::Mutex<Option<i32>> = std::sync::Mutex::new(None);
+
+#[cfg(target_os = "macos")]
+fn remember_external_frontmost_app() {
+    let own = i32::try_from(std::process::id()).ok();
+    if let Some(pid) = crate::macos::apps::frontmost_pid().filter(|pid| Some(*pid) != own) {
+        *PREVIOUS_FRONTMOST_PID
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(pid);
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn take_remembered_frontmost_app() -> Option<i32> {
+    PREVIOUS_FRONTMOST_PID
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .take()
+}
+
+#[cfg(any(target_os = "macos", test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct OnboardingClosePlan {
+    unhide_apps: bool,
+    focus_settings: bool,
+    release_collapsed_island_key: bool,
+    reactivate_pid: Option<i32>,
+    deactivate_app: bool,
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn plan_macos_close(
+    cleared_desktop: bool,
+    settings_visible: bool,
+    island_expanded: bool,
+    previous_frontmost_pid: Option<i32>,
+) -> OnboardingClosePlan {
+    let hand_back_to_external = !settings_visible && !island_expanded;
+    OnboardingClosePlan {
+        unhide_apps: cleared_desktop,
+        focus_settings: settings_visible,
+        release_collapsed_island_key: hand_back_to_external,
+        reactivate_pid: if hand_back_to_external { previous_frontmost_pid } else { None },
+        deactivate_app: hand_back_to_external && previous_frontmost_pid.is_none(),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn finish_macos_close_on_main(app: &AppHandle, cleared_desktop: bool, mtm: objc2::MainThreadMarker) {
+    let settings_visible = app
+        .get_webview_window(crate::settings_window::WINDOW_LABEL)
+        .is_some_and(|settings| settings.is_visible().unwrap_or(false));
+    let island_expanded = crate::island::is_expanded();
+    let previous = take_remembered_frontmost_app();
+    let plan = plan_macos_close(cleared_desktop, settings_visible, island_expanded, previous);
+
+    if plan.unhide_apps {
+        crate::macos::desktop::unhide_all_applications();
+    }
+    if plan.release_collapsed_island_key {
+        crate::macos::island_panel::release_collapsed_real_key(app, crate::island::WINDOW_LABEL);
+    }
+    let reactivated = plan.reactivate_pid.is_some_and(|pid| {
+        crate::macos::island_panel::with_panel_key_suppressed(|| {
+            crate::macos::apps::activate_main_window(pid)
+        })
+    });
+    if !reactivated && (plan.deactivate_app || plan.reactivate_pid.is_some()) {
+        crate::macos::island_panel::with_panel_key_suppressed(|| {
+            objc2_app_kit::NSApplication::sharedApplication(mtm).deactivate();
+        });
+    }
+    crate::island::passthrough::sync_after_overlay_close_on_main(app);
+    if plan.focus_settings {
+        keep_settings_in_front(app);
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn finish_macos_close(app: &AppHandle, cleared_desktop: bool) {
+    if let Some(mtm) = objc2::MainThreadMarker::new() {
+        finish_macos_close_on_main(app, cleared_desktop, mtm);
+        return;
+    }
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if let Some(mtm) = objc2::MainThreadMarker::new() {
+            finish_macos_close_on_main(&handle, cleared_desktop, mtm);
+        }
+    });
+}
+
 pub fn open(app: &AppHandle, clear: bool) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    remember_external_frontmost_app();
+
     if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
         return reveal(&window);
     }
@@ -38,6 +134,16 @@ pub fn open(app: &AppHandle, clear: bool) -> Result<(), String> {
         let _ = window.set_size(size);
     }
     let _ = window.set_ignore_cursor_events(true);
+    #[cfg(target_os = "macos")]
+    {
+        let app = app.clone();
+        window.on_window_event(move |event| {
+            if matches!(event, WindowEvent::Destroyed) {
+                finish_macos_close(&app, cleared);
+            }
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
     if cleared {
         let app = app.clone();
         window.on_window_event(move |event| {
@@ -87,11 +193,6 @@ fn clear_desktop(app: &AppHandle) -> bool {
 }
 
 #[cfg(target_os = "macos")]
-fn restore_desktop(app: &AppHandle) {
-    let _ = app.run_on_main_thread(crate::macos::desktop::unhide_all_applications);
-}
-
-#[cfg(target_os = "macos")]
 fn overlay_area(screen: &Monitor) -> (PhysicalPosition<i32>, PhysicalSize<u32>) {
     (*screen.position(), *screen.size())
 }
@@ -103,6 +204,8 @@ fn overlay_area(screen: &Monitor) -> (PhysicalPosition<i32>, PhysicalSize<u32>) 
 }
 
 fn reveal(window: &WebviewWindow) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    remember_external_frontmost_app();
     window.show().map_err(|error| error.to_string())?;
     window.set_focus().map_err(|error| error.to_string())
 }
@@ -131,3 +234,56 @@ macro_rules! tauri_commands {
     };
 }
 pub(crate) use tauri_commands;
+
+#[cfg(test)]
+mod tests {
+    use super::{plan_macos_close, OnboardingClosePlan};
+
+    #[test]
+    fn closing_onboarding_with_collapsed_island_hands_focus_back_even_when_desktop_was_not_cleared() {
+        assert_eq!(
+            plan_macos_close(false, false, false, Some(4242)),
+            OnboardingClosePlan {
+                unhide_apps: false,
+                focus_settings: false,
+                release_collapsed_island_key: true,
+                reactivate_pid: Some(4242),
+                deactivate_app: false,
+            }
+        );
+        assert_eq!(
+            plan_macos_close(true, false, false, None),
+            OnboardingClosePlan {
+                unhide_apps: true,
+                focus_settings: false,
+                release_collapsed_island_key: true,
+                reactivate_pid: None,
+                deactivate_app: true,
+            }
+        );
+    }
+
+    #[test]
+    fn closing_onboarding_keeps_focus_inside_fuyu_when_settings_is_visible_or_island_is_expanded() {
+        assert_eq!(
+            plan_macos_close(false, true, false, Some(4242)),
+            OnboardingClosePlan {
+                unhide_apps: false,
+                focus_settings: true,
+                release_collapsed_island_key: false,
+                reactivate_pid: None,
+                deactivate_app: false,
+            }
+        );
+        assert_eq!(
+            plan_macos_close(true, false, true, Some(4242)),
+            OnboardingClosePlan {
+                unhide_apps: true,
+                focus_settings: false,
+                release_collapsed_island_key: false,
+                reactivate_pid: None,
+                deactivate_app: false,
+            }
+        );
+    }
+}

@@ -34,7 +34,35 @@ const FRAME_SYNC_TTL: Duration = Duration::from_secs(2);
 
 static CURSOR_TRACKING: AtomicBool = AtomicBool::new(false);
 static HINTS_POSSIBLE: AtomicBool = AtomicBool::new(false);
+static FORCE_IGNORE_RESYNC: AtomicBool = AtomicBool::new(true);
 static WINDOW_FRAME: Mutex<WindowFrameCache> = Mutex::new(WindowFrameCache::new());
+static PASSTHROUGH_THREAD: Mutex<Option<thread::Thread>> = Mutex::new(None);
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+struct IgnoreCursorSync {
+    applied: Option<bool>,
+}
+
+impl IgnoreCursorSync {
+    fn reset(&mut self) {
+        self.applied = None;
+    }
+
+    fn needs_apply(self, should_ignore: bool) -> bool {
+        self.applied != Some(should_ignore)
+    }
+
+    fn record(&mut self, should_ignore: bool) {
+        self.applied = Some(should_ignore);
+    }
+}
+
+pub(crate) fn wake() {
+    let handle = PASSTHROUGH_THREAD.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    if let Some(handle) = handle {
+        handle.unpark();
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct WindowFrame {
@@ -102,26 +130,48 @@ impl WindowFrameCache {
 
 pub(super) fn forget_main_window() {
     *WINDOW_FRAME.lock().unwrap_or_else(PoisonError::into_inner) = WindowFrameCache::new();
+    FORCE_IGNORE_RESYNC.store(true, Ordering::SeqCst);
 }
 
 pub(crate) fn note_main_window_dirty() {
     WINDOW_FRAME.lock().unwrap_or_else(PoisonError::into_inner).mark_dirty();
+    wake();
 }
 
 pub(crate) fn note_main_window_position(x: i32, y: i32) {
     WINDOW_FRAME.lock().unwrap_or_else(PoisonError::into_inner).note_position(f64::from(x), f64::from(y));
+    wake();
 }
 
 pub(crate) fn note_main_window_size(width: u32, height: u32) {
     WINDOW_FRAME.lock().unwrap_or_else(PoisonError::into_inner).note_size(f64::from(width), f64::from(height));
+    wake();
 }
 
 pub(crate) fn note_main_window_visible(visible: bool) {
     WINDOW_FRAME.lock().unwrap_or_else(PoisonError::into_inner).note_visible(visible);
+    if visible {
+        FORCE_IGNORE_RESYNC.store(true, Ordering::SeqCst);
+        wake();
+    }
 }
 
 pub(crate) fn cached_main_window_frame() -> Option<WindowFrame> {
     WINDOW_FRAME.lock().unwrap_or_else(PoisonError::into_inner).frame
+}
+
+fn sample_window_frame(target: &WebviewWindow) -> Option<WindowFrame> {
+    let visible = target.is_visible().unwrap_or(true);
+    let scale = target.scale_factor().ok()?;
+    let pos = target.outer_position().ok()?.to_logical::<f64>(scale);
+    let size = target.outer_size().ok()?.to_logical::<f64>(scale);
+    Some(WindowFrame {
+        left: pos.x.round(),
+        top: pos.y.round(),
+        width: size.width.round().max(1.0),
+        height: size.height.round().max(1.0),
+        visible,
+    })
 }
 
 fn read_window_frame_on_main(window: &WebviewWindow) -> Option<WindowFrame> {
@@ -129,20 +179,7 @@ fn read_window_frame_on_main(window: &WebviewWindow) -> Option<WindowFrame> {
     let (tx, rx) = mpsc::sync_channel(1);
     if window
         .run_on_main_thread(move || {
-            let visible = target.is_visible().unwrap_or(true);
-            let frame = (|| {
-                let scale = target.scale_factor().ok()?;
-                let pos = target.outer_position().ok()?.to_logical::<f64>(scale);
-                let size = target.outer_size().ok()?.to_logical::<f64>(scale);
-                Some(WindowFrame {
-                    left: pos.x.round(),
-                    top: pos.y.round(),
-                    width: size.width.round().max(1.0),
-                    height: size.height.round().max(1.0),
-                    visible,
-                })
-            })();
-            let _ = tx.send(frame);
+            let _ = tx.send(sample_window_frame(&target));
         })
         .is_err()
     {
@@ -186,6 +223,42 @@ struct Pointer {
 #[tauri::command]
 pub fn set_island_cursor_tracking(enabled: bool) {
     CURSOR_TRACKING.store(enabled, Ordering::Relaxed);
+    if enabled {
+        wake();
+    }
+}
+
+pub(crate) fn sync_after_overlay_close_on_main(app: &AppHandle) {
+    FORCE_IGNORE_RESYNC.store(true, Ordering::SeqCst);
+    if let Ok(window) = super::main_window(app) {
+        if let Some(frame) = sample_window_frame(&window) {
+            WINDOW_FRAME
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .update(frame, Instant::now());
+            if frame.visible {
+                let state = read_window_state();
+                let pointer = pointer_from_frame(frame);
+                let raw_inside = pointer.is_some_and(|pointer| {
+                    cursor_on_island(
+                        pointer.left,
+                        pointer.top,
+                        pointer.width,
+                        pointer.height,
+                        pointer.cursor_x,
+                        pointer.cursor_y,
+                        state,
+                    )
+                });
+                let is_on_banner = pointer.is_some_and(|pointer| on_banner(state, pointer));
+                let should_ignore = should_ignore_cursor(state, raw_inside, is_on_banner);
+                let _ = window.set_ignore_cursor_events(should_ignore);
+            }
+        } else {
+            WINDOW_FRAME.lock().unwrap_or_else(PoisonError::into_inner).mark_dirty();
+        }
+    }
+    wake();
 }
 
 pub(crate) fn hide_transient_hints(app: &AppHandle) -> bool {
@@ -253,7 +326,8 @@ pub(super) fn start_cursor_passthrough_loop(window: WebviewWindow, generation: u
         _ => {}
     });
     let _ = thread::Builder::new().name("island-passthrough".into()).spawn(move || {
-        let mut ignoring_cursor = false;
+        *PASSTHROUGH_THREAD.lock().unwrap_or_else(PoisonError::into_inner) = Some(thread::current());
+        let mut ignoring_cursor = IgnoreCursorSync::default();
         let mut hover = HoverReport::default();
         let mut was_held = false;
         let mut tick: u32 = 0;
@@ -264,15 +338,19 @@ pub(super) fn start_cursor_passthrough_loop(window: WebviewWindow, generation: u
         let mut hover_haptic = HoverHapticTracker::default();
 
         while super::lifecycle::alive(generation) {
+            if FORCE_IGNORE_RESYNC.swap(false, Ordering::SeqCst) {
+                ignoring_cursor.reset();
+            }
             let now = Instant::now();
             let frame = current_window_frame(&window, now);
             if frame.is_some_and(|frame| !frame.visible) {
+                ignoring_cursor.reset();
                 dim_wake = DimWakeTracker::default();
                 external_drag_guard = ExternalDragGuard::default();
                 linger = HoverLinger::default();
                 hover_haptic.reset();
                 emit_hover(&window, hover.hidden());
-                thread::sleep(passthrough_sleep_duration(false, false));
+                thread::park_timeout(passthrough_sleep_duration(false, false));
                 continue;
             }
             let mut state = read_window_state();
@@ -308,8 +386,8 @@ pub(super) fn start_cursor_passthrough_loop(window: WebviewWindow, generation: u
             };
             let should_ignore = drag_passthrough || should_ignore_cursor(state, raw_inside, is_on_banner);
 
-            if should_ignore != ignoring_cursor && window.set_ignore_cursor_events(should_ignore).is_ok() {
-                ignoring_cursor = should_ignore;
+            if ignoring_cursor.needs_apply(should_ignore) && window.set_ignore_cursor_events(should_ignore).is_ok() {
+                ignoring_cursor.record(should_ignore);
             }
             let sliding = sliding();
             if !sliding {
@@ -345,7 +423,7 @@ pub(super) fn start_cursor_passthrough_loop(window: WebviewWindow, generation: u
             }
 
             let active = is_inside || is_on_banner || held || near;
-            thread::sleep(passthrough_sleep_duration(true, active));
+            thread::park_timeout(passthrough_sleep_duration(true, active));
         }
     });
 }
@@ -372,6 +450,22 @@ mod tests {
         cache.update(frame, start + Duration::from_millis(500));
         assert!(!cache.needs_sync(start + Duration::from_millis(2400)));
         assert!(cache.needs_sync(start + Duration::from_millis(2500)));
+    }
+
+    #[test]
+    fn ignore_cursor_sync_always_applies_initial_state_and_reapplies_after_reset() {
+        let mut sync = IgnoreCursorSync::default();
+        assert!(sync.needs_apply(false));
+        assert!(sync.needs_apply(true));
+        sync.record(false);
+        assert!(!sync.needs_apply(false));
+        assert!(sync.needs_apply(true));
+        sync.reset();
+        assert!(sync.needs_apply(false));
+        sync.record(true);
+        assert!(!sync.needs_apply(true));
+        sync.reset();
+        assert!(sync.needs_apply(true));
     }
 }
 

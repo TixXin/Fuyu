@@ -5,8 +5,8 @@ import { showOnboardingWindow } from "./api";
 import { endIslandDemo, sendIslandDirectorCommand, writeGuideSeenVersion } from "./storage";
 
 export function closeOnboardingGuide() {
-  sendIslandDirectorCommand({ action: "collapse" });
   endIslandDemo();
+  sendIslandDirectorCommand({ action: "collapse" });
   void getAppVersion()
     .then(writeGuideSeenVersion)
     .catch(() => undefined);
