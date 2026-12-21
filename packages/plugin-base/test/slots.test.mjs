@@ -239,9 +239,9 @@ test("every published slot has a valid name, a window, a share and its metadata 
 });
 
 test("the slot registry imports only its own dependency-free modules, so a window can build it without loading the kernel", () => {
-  for (const file of ["slots.mjs", "slot-rules.mjs"]) {
+  for (const file of ["slots.mjs", "slot-rules.mjs", "slot-waiting.mjs", "../../../plugin-manifest/src/names.mjs"]) {
     const source = readFileSync(new URL(`../src/client/${file}`, import.meta.url), "utf8");
-    assert.deepEqual([...source.matchAll(/\bimport\b[^;]*?["']([^"']+)["']|\bfrom\s+["']([^"']+)["']/g)].map((m) => m[1] ?? m[2]).filter((spec) => !new Set(["./slot-rules.mjs"]).has(spec)), [], file);
+    assert.deepEqual([...source.matchAll(/\bimport\b[^;]*?["']([^"']+)["']|\bfrom\s+["']([^"']+)["']/g)].map((m) => m[1] ?? m[2]).filter((spec) => !new Set(["./slot-rules.mjs", "./slot-waiting.mjs", "@fuyu/plugin-manifest/names"]).has(spec)), [], file);
   }
 });
 

@@ -1,9 +1,11 @@
-import { Component, Suspense, createContext, createElement, useContext, useId } from "react";
+import { Component, Suspense, createContext, createElement, useContext, useMemo } from "react";
 import { SlotError } from "./slots.mjs";
 
 const SEAL_TOKEN = Symbol("fuyu.slot.seal");
 const MEMO_TYPE = Symbol.for("react.memo");
 const SealContext = createContext(null);
+const HIDDEN_PROPS = new WeakMap();
+const EMPTY_SEALED = Object.freeze({});
 
 const RESERVED_ITEM_KEYS = new Set(["id", "order", "component", "view", "owner", "seq", "external", "replaces", "permissions"]);
 
@@ -114,23 +116,24 @@ function invokeSealedComponent(component, frozenProps) {
   return null;
 }
 
-export function createSealedElement(slotName, item, filteredProps, { fallback, onError } = {}) {
-  const frozenProps = Object.freeze({ ...filteredProps });
-  function SealedContribution() {
-    if (useContext(SealContext) !== SEAL_TOKEN) {
-      throw new SlotError("forbidden", "sealed slot contribution cannot be invoked directly");
-    }
-    const inner =
-      typeof item.component === "function" || (typeof item.component === "object" && item.component !== null)
-        ? invokeSealedComponent(item.component, frozenProps)
-        : isPlainObject(item.view)
-          ? renderDeclarativeView(item.view)
-          : null;
-    return createElement(
-      "div",
-      { className: "plugin-slot", "data-slot": slotName, "data-plugin": item.owner },
-      createElement(Suspense, { fallback: null }, inner),
-    );
+const isRenderable = (value) => typeof value === "function" || (typeof value === "object" && value !== null);
+
+function createSealedTypes(slotName, item, allowlist) {
+  const { id, owner, component, view } = item;
+  const latest = { fallback: undefined, onError: undefined };
+  const requireSeal = () => {
+    if (useContext(SealContext) !== SEAL_TOKEN) throw new SlotError("forbidden", "sealed slot contribution cannot be invoked directly");
+  };
+
+  function SealedInner({ sealed }) {
+    requireSeal();
+    return invokeSealedComponent(component, sealed);
+  }
+
+  function SealedContribution({ sealed }) {
+    requireSeal();
+    const inner = isRenderable(component) ? createElement(SealedInner, { sealed }) : isPlainObject(view) ? renderDeclarativeView(view) : null;
+    return createElement("div", { className: "plugin-slot", "data-slot": slotName, "data-plugin": owner }, createElement(Suspense, { fallback: null }, inner));
   }
 
   class SealedSlotBoundary extends Component {
@@ -144,27 +147,42 @@ export function createSealedElement(slotName, item, filteredProps, { fallback, o
     }
 
     componentDidCatch(error) {
-      onError?.({ slot: slotName, id: item.id, plugin: item.owner, error });
+      latest.onError?.({ slot: slotName, id, plugin: owner, error });
     }
 
     render() {
       if (this.state.error) {
-        return typeof fallback === "function"
-          ? fallback(this.state.error, Object.freeze({ id: item.id, plugin: item.owner }))
-          : null;
+        return typeof latest.fallback === "function" ? latest.fallback(this.state.error, Object.freeze({ id, plugin: owner })) : null;
       }
-      return createElement(SealContext.Provider, { value: SEAL_TOKEN }, createElement(SealedContribution));
+      return createElement(SealContext.Provider, { value: SEAL_TOKEN }, createElement(SealedContribution, { sealed: this.props.sealed }));
     }
   }
 
-  function SealedSlotHost() {
-    useId();
-    return createElement(SealedSlotBoundary);
+  function SealedSlotHost(hostProps) {
+    const sealed = HIDDEN_PROPS.get(hostProps) ?? EMPTY_SEALED;
+    return useMemo(() => createElement(SealedSlotBoundary, { sealed }), allowlist.map((key) => sealed[key]));
   }
 
-  return Object.freeze(
-    createElement(SealedSlotHost, {
-      key: `${item.owner}:${item.id}:${item.seq}`,
-    }),
-  );
+  return { Host: SealedSlotHost, latest };
+}
+
+export function createSealer(slotName, allowlist) {
+  const keys = Object.freeze([...allowlist]);
+  const cache = new WeakMap();
+  return (item, filteredProps, { fallback, onError } = {}) => {
+    const target = isRenderable(item.component) ? item.component : item.view;
+    let byKey = isRenderable(target) ? cache.get(target) : null;
+    if (!byKey && isRenderable(target)) cache.set(target, (byKey = new Map()));
+    const cacheKey = `${item.owner}\0${item.id}`;
+    let sealed = byKey?.get(cacheKey);
+    if (!sealed) {
+      sealed = createSealedTypes(slotName, item, keys);
+      byKey?.set(cacheKey, sealed);
+    }
+    sealed.latest.fallback = fallback;
+    sealed.latest.onError = onError;
+    const element = createElement(sealed.Host, { key: `${item.owner}:${item.id}` });
+    HIDDEN_PROPS.set(element.props, Object.freeze({ ...filteredProps }));
+    return Object.freeze(element);
+  };
 }

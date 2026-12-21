@@ -33,10 +33,17 @@ export interface SlotItem extends SlotItemInput {
   permissions: readonly string[];
 }
 
+export interface SlotRejectInfo {
+  readonly slot: string;
+  readonly id: string;
+  readonly dropped: boolean;
+}
+
 export interface SlotAddOptions {
   external?: boolean;
   experimental?: readonly string[];
   permissions?: readonly string[];
+  onReject?: (error: SlotError, info: SlotRejectInfo) => void;
 }
 
 export interface SlotRegistry {
@@ -64,24 +71,25 @@ export interface SlotWarnInfo {
   readonly owner?: string;
   readonly id?: string;
   readonly error?: unknown;
+  readonly dropped?: boolean;
   readonly message: string;
 }
 
 export interface CreateSlotsOptions {
   maxWaitingPerPluginSlot?: number;
   maxWaitingPerPlugin?: number;
-  maxWaitingPerSlot?: number;
-  maxWaitingSlots?: number;
+  maxWaitingSlotsPerPlugin?: number;
   maxWaitingTotal?: number;
+  maxWaitingShare?: number;
   onWarn?: (info: SlotWarnInfo) => void;
 }
 
 export declare const BUILTIN: "builtin";
 export declare const MAX_WAITING_PER_PLUGIN_SLOT: number;
 export declare const MAX_WAITING_PER_PLUGIN: number;
-export declare const MAX_WAITING_PER_SLOT: number;
-export declare const MAX_WAITING_SLOTS: number;
+export declare const MAX_WAITING_SLOTS_PER_PLUGIN: number;
 export declare const MAX_WAITING_TOTAL: number;
+export declare const MAX_WAITING_SHARE: number;
 
 export function slotWindow(name: string): string | null;
 

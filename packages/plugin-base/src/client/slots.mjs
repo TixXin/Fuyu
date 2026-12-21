@@ -1,12 +1,10 @@
-import { BUILTIN, LEGACY_OWNERS, SlotError, canPluginOwnSlot, checkItemBasics, checkRule, mergeBaseRule, safeCopyItem, validateRecordForRule } from "./slot-rules.mjs";
+import { BUILTIN, SlotError, canPluginOwnSlot, checkItemBasics, checkRule, isLegacySlotOwner, mergeBaseRule, safeCopyItem, validateRecordForRule } from "./slot-rules.mjs";
+import { waitingCaps, waitingLimitProblem } from "./slot-waiting.mjs";
 
 export { BUILTIN, SlotError, sanitizeSlotProps, slotWindow } from "./slot-rules.mjs";
+export { MAX_WAITING_PER_PLUGIN, MAX_WAITING_PER_PLUGIN_SLOT, MAX_WAITING_SHARE, MAX_WAITING_SLOTS_PER_PLUGIN, MAX_WAITING_TOTAL } from "./slot-waiting.mjs";
 
-export const MAX_WAITING_PER_PLUGIN_SLOT = 16;
-export const MAX_WAITING_PER_PLUGIN = 64;
-export const MAX_WAITING_PER_SLOT = 64;
-export const MAX_WAITING_SLOTS = 64;
-export const MAX_WAITING_TOTAL = 256;
+const MAX_DEFINITIONS_PER_SLOT = 16;
 
 const explicitOrder = (item) => (Number.isFinite(item.order) ? item.order : undefined);
 const compareIds = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -33,13 +31,8 @@ export function createSlots(definitions = {}, options = {}) {
   const waiting = new Map();
   const views = new Map();
   const listeners = new Set();
-  const caps = {
-    perPluginSlot: options.maxWaitingPerPluginSlot ?? MAX_WAITING_PER_PLUGIN_SLOT,
-    perPlugin: options.maxWaitingPerPlugin ?? MAX_WAITING_PER_PLUGIN,
-    perSlot: options.maxWaitingPerSlot ?? MAX_WAITING_PER_SLOT,
-    slots: options.maxWaitingSlots ?? MAX_WAITING_SLOTS,
-    total: options.maxWaitingTotal ?? MAX_WAITING_TOTAL,
-  };
+  const defined = new Map();
+  const caps = waitingCaps(options);
   const warn = typeof options.onWarn === "function" ? options.onWarn : (info) => console.warn(`[slots] ${info.message}`);
   const safeWarn = (info) => { try { warn(info); } catch {} };
   let off = new Set();
@@ -118,13 +111,18 @@ export function createSlots(definitions = {}, options = {}) {
     const rankSeq = prev ? prev.rankSeq : record.rankSeq;
     record.rankSeq = rankSeq;
     record.bucketKey = bucketKey;
-    const cleanItem = safeCopyItem(item);
-    const entry = { ...cleanItem, order: explicitOrder(cleanItem), owner, seq: record.seq, rankSeq, external, permissions, __record: record };
+    const entry = { ...item, order: explicitOrder(item), owner, seq: record.seq, rankSeq, external, permissions, __record: record };
     record.entry = entry;
     if (own >= 0) stack[own] = entry;
     else stack.push(entry);
     bucket.set(bucketKey, stack);
     if (notify) changed(name, [...before, group]);
+  };
+
+  const reject = (record, problem, dropped) => {
+    safeWarn({ code: problem.code, slot: record.name, owner: record.owner, id: record.item.id, dropped, message: problem.message });
+    if (!record.onReject) return;
+    try { record.onReject(problem, Object.freeze({ slot: record.name, id: record.item.id, dropped })); } catch {}
   };
 
   const replayWaiting = (name, activeRule) => {
@@ -133,45 +131,44 @@ export function createSlots(definitions = {}, options = {}) {
     const remaining = [];
     for (const rec of [...pool].sort((a, b) => a.seq - b.seq)) {
       if (rec.disposed) continue;
-      const problem = validateRecordForRule(name, activeRule, rec, stacks.get(name) ?? new Map());
-      if (problem) {
-        safeWarn({ code: problem.code, slot: name, owner: rec.owner, id: rec.item.id, message: problem.message });
-        remaining.push(rec);
-      } else mountRecord(name, activeRule, rec, false);
+      let problem = null;
+      try {
+        problem = validateRecordForRule(name, activeRule, rec, stacks.get(name) ?? new Map());
+        if (!problem) mountRecord(name, activeRule, rec, false);
+      } catch (error) {
+        problem = error instanceof SlotError ? error : new SlotError("bad-item", `${rec.item.id} in ${name} could not be added: ${String(error?.message ?? error)}`);
+      }
+      if (!problem) continue;
+      const dropped = problem.code !== "too-many";
+      if (dropped) rec.disposed = true;
+      else remaining.push(rec);
+      reject(rec, problem, dropped);
     }
     if (remaining.length > 0) waiting.set(name, remaining);
     else waiting.delete(name);
   };
 
-  const undefineSlot = (name, owner, expectedRule) => {
+  const activate = (name, rule) => {
     const current = rules.get(name);
-    if (!current || (expectedRule && current !== expectedRule)) return false;
-    const baseRule = baseRules.get(name);
-    if ((baseRule && current === baseRule) || (owner !== undefined && current.owner && current.owner !== owner)) return false;
-    if (!current.owner && owner !== undefined && owner !== BUILTIN) return false;
-    parkActiveToWaiting(name);
-    if (baseRule) {
-      rules.set(name, baseRule);
-      replayWaiting(name, baseRule);
+    if (current === rule) return;
+    if (current) parkActiveToWaiting(name);
+    if (rule) {
+      rules.set(name, rule);
+      replayWaiting(name, rule);
     } else rules.delete(name);
     changed(name, null);
-    return true;
   };
 
-  const checkWaitingCap = (name, owner, id, pool) => {
-    const slotCount = pool.filter((r) => !r.disposed).length;
-    const ownerInSlot = pool.filter((r) => !r.disposed && r.owner === owner).length;
-    let total = 0;
-    let ownerTotal = 0;
-    for (const list of waiting.values()) {
-      for (const rec of list) if (!rec.disposed) { total += 1; if (rec.owner === owner) ownerTotal += 1; }
-    }
-    const reject = (message) => { safeWarn({ code: "waiting-limit", slot: name, owner, id, message }); throw new SlotError("too-many", message); };
-    if (!waiting.has(name) && waiting.size >= caps.slots) reject(`waiting room already tracks ${caps.slots} undefined slots (rejected ${name})`);
-    if (total >= caps.total) reject(`waiting room reached total capacity ${caps.total} (rejected ${owner} -> ${name})`);
-    if (slotCount >= caps.perSlot) reject(`waiting room for ${name} reached capacity ${caps.perSlot}`);
-    if (ownerTotal >= caps.perPlugin) reject(`${owner} reached per-plugin waiting limit ${caps.perPlugin}`);
-    if (ownerInSlot >= caps.perPluginSlot) reject(`${owner} reached per-slot waiting limit ${caps.perPluginSlot} in ${name}`);
+  const undefineSlot = (name, owner, expectedRule) => {
+    const stack = defined.get(name);
+    if (!stack) return false;
+    const matches = (rule) => (expectedRule ? rule === expectedRule : owner === undefined || (rule.owner ? rule.owner === owner : owner === BUILTIN));
+    const kept = stack.filter((rule) => !matches(rule));
+    if (kept.length === stack.length) return false;
+    if (kept.length > 0) defined.set(name, kept);
+    else defined.delete(name);
+    activate(name, kept[kept.length - 1] ?? baseRules.get(name));
+    return true;
   };
 
   return Object.freeze({
@@ -183,28 +180,28 @@ export function createSlots(definitions = {}, options = {}) {
       }
       const existing = rules.get(name);
       const baseRule = baseRules.get(name);
-      const isLegacyOverlay = Boolean(baseRule && rawChecked.owner && official && LEGACY_OWNERS[name]?.includes(rawChecked.owner));
+      const isLegacyOverlay = Boolean(baseRule && rawChecked.owner && official && isLegacySlotOwner(rawChecked.owner, name));
       if (baseRule && !isLegacyOverlay && rawChecked.owner && rawChecked.owner !== BUILTIN) {
         throw new SlotError("already-defined", `${name} is a built-in slot and cannot be overridden by ${rawChecked.owner}`);
       }
-      if (existing && !baseRule) {
+      if (existing && existing !== baseRule) {
         if ((!existing.owner || existing.owner === BUILTIN) && rawChecked.owner && rawChecked.owner !== BUILTIN) throw new SlotError("already-defined", `${name} is already defined by host`);
         if (existing.owner && rawChecked.owner && existing.owner !== rawChecked.owner) throw new SlotError("already-defined", `${name} is already defined by ${existing.owner}`);
       }
       const checked = mergeBaseRule(baseRule, rawChecked);
-      if (existing) parkActiveToWaiting(name);
-      rules.set(name, checked);
-      replayWaiting(name, checked);
-      changed(name, null);
+      const stack = [...(defined.get(name) ?? []), checked].slice(-MAX_DEFINITIONS_PER_SLOT);
+      defined.set(name, stack);
+      activate(name, checked);
       return () => undefineSlot(name, checked.owner, checked);
     },
     undefine: (name, owner) => undefineSlot(name, owner, null),
-    add(name, item, owner = BUILTIN, { external = owner !== BUILTIN, experimental = [], permissions = [] } = {}) {
+    add(name, rawItem, owner = BUILTIN, { external = owner !== BUILTIN, experimental = [], permissions = [], onReject = null } = {}) {
+      const item = safeCopyItem(rawItem);
       checkItemBasics(name, item, owner);
       const granted = Object.freeze(Array.isArray(permissions) ? permissions.filter((value) => typeof value === "string") : []);
       const exp = Array.isArray(experimental) ? experimental : [];
       const nextSeq = ++seq;
-      const record = { name, item, owner, external: Boolean(external), experimental: exp, permissions: granted, seq: nextSeq, rankSeq: nextSeq, entry: null, bucketKey: null, disposed: false };
+      const record = { name, item, owner, external: Boolean(external), experimental: exp, permissions: granted, onReject: typeof onReject === "function" ? onReject : null, seq: nextSeq, rankSeq: nextSeq, entry: null, bucketKey: null, disposed: false };
       const rule = rules.get(name);
       if (!rule) {
         const pool = waiting.get(name) ?? [];
@@ -214,7 +211,11 @@ export function createSlots(definitions = {}, options = {}) {
           pool[prevIdx].disposed = true;
           pool[prevIdx] = record;
         } else {
-          checkWaitingCap(name, owner, item.id, pool);
+          const limit = waitingLimitProblem(waiting, caps, name, owner);
+          if (limit) {
+            safeWarn({ code: "waiting-limit", slot: name, owner, id: item.id, message: limit });
+            throw new SlotError("too-many", limit);
+          }
           pool.push(record);
         }
         waiting.set(name, pool);

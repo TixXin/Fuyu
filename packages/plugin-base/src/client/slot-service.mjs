@@ -3,7 +3,7 @@ import { canDeclareSlotPoint } from "@fuyu/plugin-manifest/names";
 import { BUILTIN, sanitizeSlotProps, SlotError } from "./slots.mjs";
 import { useSlotItems } from "./react.mjs";
 import { sealService } from "./seal-service.mjs";
-import { createSealedElement, isPlainObject, toPublicEntry } from "./slot-seal.mjs";
+import { createSealer, isPlainObject, toPublicEntry } from "./slot-seal.mjs";
 
 const ORIGINAL = Symbol.for("cordis.original");
 const SLOT_STATE = new WeakMap();
@@ -20,6 +20,8 @@ function stateOf(instance) {
   if (!state) throw new TypeError("invalid Slots service receiver");
   return state;
 }
+
+const ownerOf = (state, instance) => state.owner ?? instance.ctx.fiber.name;
 
 export class Slots extends Service {
   constructor(ctx, config) {
@@ -41,7 +43,9 @@ export class Slots extends Service {
         permissions: Object.freeze(options && Array.isArray(config.permissions) ? [...config.permissions] : []),
         slotPoints: frozenSlotPoints,
         official: Boolean(options && config.official),
+        owner: options && typeof config.owner === "string" && config.owner ? config.owner : null,
         onError: options && typeof config.onError === "function" ? config.onError : null,
+        onReject: options && typeof config.onReject === "function" ? config.onReject : null,
       }),
     );
     sealService(this);
@@ -49,9 +53,10 @@ export class Slots extends Service {
 
   add(name, item) {
     const state = stateOf(this);
-    const owner = this.ctx.fiber.name;
+    const owner = ownerOf(state, this);
+    const onReject = state.onReject ? (error, info) => state.onReject(owner, error, info) : null;
     return this.ctx.effect(
-      () => state.registry.add(name, item, owner, { external: true, experimental: state.experimental, permissions: state.permissions }),
+      () => state.registry.add(name, item, owner, { external: true, experimental: state.experimental, permissions: state.permissions, onReject }),
       `ctx.slots.add(${name})`,
     );
   }
@@ -61,7 +66,7 @@ export class Slots extends Service {
     if (spec !== undefined && !isPlainObject(spec)) {
       throw new SlotError("bad-rule", `ctx.slots.define(${String(name)}): spec must be an object`);
     }
-    const owner = this.ctx.fiber.name;
+    const owner = ownerOf(state, this);
     if (!canOwnSlotPoint(owner, name, { official: state.official })) {
       throw new SlotError("forbidden", `${owner} cannot define slot "${name}": third-party slot points must match <scope>.<slot>/v<N>`);
     }
@@ -117,11 +122,10 @@ export class Slots extends Service {
       return current;
     };
 
+    const seal = createSealer(name, propsAllowlist);
     const renderList = (items, options = {}) => {
       const filteredProps = sanitizeSlotProps(options.props, propsAllowlist);
-      return selectItems(items, options).map((item) =>
-        createSealedElement(name, item, filteredProps, { fallback: options.fallback, onError: options.onError }),
-      );
+      return selectItems(items, options).map((item) => seal(item, filteredProps, { fallback: options.fallback, onError: options.onError }));
     };
 
     const DefinedSlotView = (viewProps = {}) => {

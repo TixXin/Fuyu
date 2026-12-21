@@ -82,8 +82,12 @@ export function createLoader(options) {
       permissions,
       slotPoints,
       official,
+      owner: entry.plugin,
       onError: (_owner, slotName, error) => {
         devLog?.report(entry, { level: "error", source: "error", text: `slot "${slotName}" onChange listener failed: ${error?.stack ?? error}` });
+      },
+      onReject: (_owner, error, info) => {
+        devLog?.report(entry, { level: "warn", source: "error", text: `slot "${info.slot}" ${info.dropped ? "dropped" : "kept waiting"} "${info.id}": ${error?.message ?? error}` });
       },
     };
     const shared = experimental.length === 0 && permissions.length === 0 && slotPoints === null && !official;

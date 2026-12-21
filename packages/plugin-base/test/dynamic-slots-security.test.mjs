@@ -136,7 +136,7 @@ test("M1: sealed elements from render/Slot never expose contributor component re
   }
 });
 
-test("M2: waiting room enforces per-plugin, per-slot, and total caps and logs warnings on overflow", () => {
+test("M2: waiting room enforces per-plugin caps and logs warnings on overflow", () => {
   const warnings = [];
   const slots = createSlots({}, { onWarn: (info) => warnings.push(info) });
   let addedInOneSlot = 0;
@@ -154,20 +154,6 @@ test("M2: waiting room enforces per-plugin, per-slot, and total caps and logs wa
     for (let s = 0; s < 100; s += 1) slotsPerPlugin.add(`future.s${s}/v1`, { id: "only-one", component: View }, "@spam/many-slots");
   }, failsWith("too-many"));
   assert.ok(warningsPerPlugin.length >= 1);
-
-  const warningsPerSlot = [];
-  const slotsPerSlot = createSlots({}, { onWarn: (info) => warningsPerSlot.push(info) });
-  assert.throws(() => {
-    for (let p = 0; p < 100; p += 1) slotsPerSlot.add("shared.waiting/v1", { id: "card", component: View }, `@plugin-${p}/card`);
-  }, failsWith("too-many"));
-  assert.ok(warningsPerSlot.length >= 1);
-
-  const warningsTotal = [];
-  const slotsTotal = createSlots({}, { onWarn: (info) => warningsTotal.push(info) });
-  assert.throws(() => {
-    for (let p = 0; p < 300; p += 1) slotsTotal.add(`slot-${p % 32}.waiting/v1`, { id: `c-${p}`, component: View }, `@owner-${p}/pkg`);
-  }, failsWith("too-many"));
-  assert.ok(warningsTotal.length >= 1);
 });
 
 test("M3: throwing onChange callbacks and hostile Proxy metadata are isolated without breaking other subscribers or add/list", async () => {

@@ -1,10 +1,10 @@
+import { canDeclareSlotPoint, LEGACY_SLOT_OWNERS } from "@fuyu/plugin-manifest/names";
+
 const DEFAULT_RULES = { kind: "list", max: Infinity, perPlugin: 4 };
 const SLOT_NAME = /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)*\/v[1-9]\d*$/;
 const SURFACE_NAME = /^[a-z][a-z0-9-]{0,63}$/;
 const ALLOWED_ACCEPTS = new Set(["view", "react"]);
 const FORBIDDEN_PROPS = new Set(["__proto__", "constructor", "prototype"]);
-const RESERVED_HOST_SCOPES = new Set(["settings", "island", "plugin-window", "desktop", "side-dock", "clipboard", "tray-menu", "builtin"]);
-export const LEGACY_OWNERS = { "desktop.widget/v1": ["@fuyu/base-desktop-widgets"], "side-dock.action/v1": ["@fuyu/base-side-dock"] };
 const EMPTY_PROPS = Object.freeze({});
 
 export const BUILTIN = "builtin";
@@ -25,14 +25,10 @@ export function sanitizeSlotProps(source, allowlist) {
 }
 
 export function canPluginOwnSlot(owner, name, official) {
-  if (!owner || owner === BUILTIN || (official && Array.isArray(LEGACY_OWNERS[name]) && LEGACY_OWNERS[name].includes(owner))) return true;
-  const slash = name.indexOf("/");
-  const dot = name.indexOf(".");
-  const slotScope = dot > 0 && dot < slash ? name.slice(0, dot) : null;
-  const match = slotScope && !RESERVED_HOST_SCOPES.has(slotScope) ? /^@([a-z][a-z0-9-]*)\/[^/]+$/.exec(owner) : null;
-  if (!match) return false;
-  return !RESERVED_HOST_SCOPES.has(match[1]) && !(match[1] === "fuyu" && !official) && match[1] === slotScope;
+  return !owner || owner === BUILTIN || canDeclareSlotPoint(owner, name, { official: Boolean(official) });
 }
+
+export const isLegacySlotOwner = (owner, name) => Array.isArray(LEGACY_SLOT_OWNERS[name]) && LEGACY_SLOT_OWNERS[name].includes(owner);
 
 export function checkRule(name, rule) {
   if (typeof name !== "string" || !SLOT_NAME.test(name)) throw new SlotError("bad-name", `a slot name is lowercase words joined by dots and ends with its version, like island.page/v1: ${String(name)}`);
@@ -65,6 +61,8 @@ export function mergeBaseRule(base, next) {
   const protectedIds = [...new Set([...(base.protectedIds ?? []), ...(next.protectedIds ?? [])])];
   return Object.freeze({
     ...next,
+    ...(next.props === undefined || next.props.length === 0 ? (base.props === undefined ? {} : { props: base.props }) : {}),
+    ...(next.meta === undefined && base.meta !== undefined ? { meta: base.meta } : {}),
     ...(base.builtinOnly || next.builtinOnly ? { builtinOnly: true } : {}),
     ...(base.experimental || next.experimental ? { experimental: true } : {}),
     ...(base.keyByOwner || next.keyByOwner ? { keyByOwner: true } : {}),

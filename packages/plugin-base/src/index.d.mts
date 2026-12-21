@@ -502,7 +502,10 @@ declare module "cordis" {
       /**
        * Opens a UI slot point declared in this plugin's `fuyu.slotPoints` so other plugins can contribute components
        * or views to it. Incoming props are filtered by the slot's `props` allowlist and each rendered item is wrapped
-       * in an isolated error boundary so contributors cannot crash the host or leak private state.
+       * in an isolated error boundary so a failing contributor cannot crash the host. Each contribution stays mounted
+       * across host re-renders (keyed by plugin + id) and re-renders only when an allowlisted prop changes. Sealing
+       * guards against accidental misuse only: plugins share one JS realm, so a host that deliberately unwraps the
+       * element during its own render can still reach the contributor's output and component.
        */
       define(name: string, spec?: SlotRule): DefinedSlotHandle;
     };
