@@ -20,6 +20,8 @@ export {
   SHOWCASE_TITLE,
 } from "./contributorsIssueMentions.mjs";
 
+export const SHOWCASE_BODY_LIMIT = 60000;
+
 const REPO_URL = "https://github.com/TixXin/fuyu";
 const PLUGINS_REPO_URL = "https://github.com/TixXin/fuyu-plugins";
 
@@ -93,6 +95,10 @@ function renderHtmlGrid(cells, columns) {
   return `<table>\n${rows.join("\n")}\n</table>`;
 }
 
+function compactList(names, count) {
+  return [`<details>`, `<summary>展开名单 / Show all ${count}</summary>`, "", names, "", `</details>`].join("\n");
+}
+
 function countUniqueContributors(dataset, pluginContributors) {
   const gh = new Set();
   for (const item of Array.isArray(dataset?.codeContributors) ? dataset.codeContributors : []) {
@@ -116,6 +122,7 @@ export function renderShowcaseBody({
   bannerHash = "v1",
   rawBaseUrl = DEFAULT_RAW_BASE_URL,
   referenceDate,
+  compact = false,
 } = {}) {
   const excluded = normalizeSet(notes.excluded);
   const botIds = normalizeSet([
@@ -206,7 +213,10 @@ export function renderShowcaseBody({
     sections.push([`## 💻 代码贡献者 / Code Contributors (${codeAll.length})`, "", renderHtmlGrid(cells, 6)].join("\n"));
   }
 
-  if (reporters.length > 0) {
+  if (reporters.length > 0 && compact) {
+    const names = reporters.map((item) => `${ghProfileLink(item.login)} <sub>${item.issues}</sub>`).join(" · ");
+    sections.push([`## 🧭 反馈与测试 / Feedback & Testing (${reporters.length})`, "", compactList(names, reporters.length)].join("\n"));
+  } else if (reporters.length > 0) {
     const cells = reporters.map((item) => [
       `<a href="https://github.com/${encodeURIComponent(item.login)}">${ghAvatarImg(item.login, 44)}</a>`,
       `<br />${ghProfileLink(item.login)}`,
@@ -215,7 +225,10 @@ export function renderShowcaseBody({
     sections.push([`## 🧭 反馈与测试 / Feedback & Testing (${reporters.length})`, "", renderHtmlGrid(cells, 8)].join("\n"));
   }
 
-  if (groupMembers.length > 0) {
+  if (groupMembers.length > 0 && compact) {
+    const names = groupMembers.map((item) => `<strong>${escapeHtml(item.name)}</strong> <sub>${item.feedback}</sub>`).join(" · ");
+    sections.push([`## 💬 微信群伙伴 / WeChat Community (${groupMembers.length})`, "", compactList(names, groupMembers.length)].join("\n"));
+  } else if (groupMembers.length > 0) {
     const cells = groupMembers.map((item) => {
       const safeName = escapeHtml(item.name);
       const img = item.avatar
@@ -331,4 +344,12 @@ export function diffShowcaseSections(previousBody, nextBody) {
     if (!next.has(title)) changed.push(`${title} (removed)`);
   }
   return changed;
+}
+
+export function renderShowcaseBodyWithinLimit(options = {}, limit = SHOWCASE_BODY_LIMIT) {
+  const full = renderShowcaseBody(options);
+  if (full.length <= limit) return full;
+  const compact = renderShowcaseBody({ ...options, compact: true });
+  if (compact.length <= limit) return compact;
+  throw new Error(`Showcase body is ${compact.length} characters even in compact form (limit ${limit}); nothing was written`);
 }

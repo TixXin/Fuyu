@@ -184,11 +184,12 @@ test("runContributorsUpdate --dry-run prints changes without modifying files", a
   assert.match(logs.join("\n"), /GitHub stars: 600 -> 608 \(\+8\)/);
 });
 
-test("runContributorsUpdate drops people listed in notes.excluded from every group", async (t) => {
+test("runContributorsUpdate drops people listed in notes.excluded from every group, ignoring case, and deletes their photo", async (t) => {
   const initial = baseDataset();
   const repo = makeTempRepo(t, initial);
   const notes = JSON.parse(readFileSync(repo.notesPath, "utf8"));
-  writeFileSync(repo.notesPath, JSON.stringify({ ...notes, excluded: ["charlie", "g-1"] }, null, 2));
+  writeFileSync(repo.notesPath, JSON.stringify({ ...notes, excluded: [" Charlie", "G-1"] }, null, 2));
+  writeFileSync(path.join(repo.avatarsDir, "wx-g-1.jpg"), Buffer.from("photo"));
   const requested = [];
 
   const res = await runContributorsUpdate({}, {
@@ -218,6 +219,7 @@ test("runContributorsUpdate drops people listed in notes.excluded from every gro
   assert.deepEqual(written.reporters.map((item) => item.login), ["alice"]);
   assert.deepEqual(written.groupMembers, []);
   assert.equal(requested.includes("charlie"), false);
+  assert.equal(existsSync(path.join(repo.avatarsDir, "wx-g-1.jpg")), false);
 });
 
 test("runContributorsUpdate --commit commits only data/ changes with added names, skips when unchanged, and aborts when dirty or GitHub fails", async (t) => {
