@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { Bell, Bot, Compass, Info, Keyboard, LayoutGrid, ListRestart, RectangleHorizontal, Search, SlidersHorizontal, X, type LucideIcon } from "lucide-react";
 import { useTranslation } from "../../../i18n";
 import type { SevenEntry, SevenEntryId } from "./sevenNav";
@@ -22,7 +21,6 @@ export function SevenRail({
   changedCount,
   modulesSummary,
   unreadEntries,
-  layoutSwitch,
   onQuery,
   onEntry,
   onChanged,
@@ -35,7 +33,6 @@ export function SevenRail({
   changedCount: number;
   modulesSummary: { on: number; total: number };
   unreadEntries: ReadonlySet<SevenEntryId>;
-  layoutSwitch: ReactNode;
   onQuery: (query: string) => void;
   onEntry: (entry: SevenEntry) => void;
   onChanged: () => void;
@@ -123,7 +120,6 @@ export function SevenRail({
             <span>{compact ? changedCount : text.changedCount(changedCount)}</span>
           </button>
         ) : null}
-        {compact ? null : <div className="seven-rail__switch">{layoutSwitch}</div>}
         {aboutEntry ? (
           <button
             className={`seven-rail__about${aboutActive ? " seven-rail__about--active" : ""}`}

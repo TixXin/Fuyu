@@ -106,7 +106,6 @@ export function ColumnsLayout(props: SettingsLayoutProps) {
         query={query}
         changedCount={builtin.changedCount}
         unreadAreas={unreadAreas}
-        layoutSwitch={props.layoutSwitch}
         onQuery={setQuery}
         onArea={chooseArea}
         onChanged={() => go("changed")}
@@ -160,7 +159,7 @@ export function ColumnsLayout(props: SettingsLayoutProps) {
                   </button>
                 ) : null}
                 <h1 className="settings-page__title" data-tauri-drag-region>{title}</h1>
-                {props.titleAction ? <div className="settings-page__actions">{props.titleAction}</div> : null}
+                <div className="settings-page__actions">{props.titleAction}{props.layoutSwitch}</div>
               </header>
               <div className="cols-detail__scroll" ref={scroller}>
                 <SettingsPageStack pages={pages} active={category} scroller={scroller} onSelect={onSelectCategory} />

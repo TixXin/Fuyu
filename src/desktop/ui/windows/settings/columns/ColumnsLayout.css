@@ -202,22 +202,6 @@
   background: var(--cols-hover);
 }
 
-.cols-rail__switch {
-  min-width: 0;
-}
-
-.cols-rail__switch .layout-switch__button {
-  width: 100%;
-  justify-content: flex-start;
-}
-
-.cols-rail__switch .layout-switch__list {
-  top: auto;
-  right: auto;
-  bottom: calc(100% + 6px);
-  left: 0;
-}
-
 .cols :is(.cols-rail__item, .cols-rail__changed, .cols-list__leaf, .cols-detail__back, .cols-results button, .cols-search > button):focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 1px;

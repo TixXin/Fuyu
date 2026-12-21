@@ -190,7 +190,6 @@ export function SevenLayout(props: SettingsLayoutProps) {
         changedCount={builtin.changedCount}
         modulesSummary={modulesSummary}
         unreadEntries={unreadEntries}
-        layoutSwitch={props.layoutSwitch}
         onQuery={setQuery}
         onEntry={chooseEntry}
         onChanged={() => go("changed")}
@@ -211,7 +210,7 @@ export function SevenLayout(props: SettingsLayoutProps) {
                 </button>
               ) : null}
               <h1 className="settings-page__title" data-tauri-drag-region>{title}</h1>
-              {props.titleAction ? <div className="settings-page__actions">{props.titleAction}</div> : null}
+              <div className="settings-page__actions">{props.titleAction}{props.layoutSwitch}</div>
             </header>
             {hasSegments ? (
               <SevenSegments
