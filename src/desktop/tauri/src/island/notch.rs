@@ -91,6 +91,8 @@ pub fn set_island_notch_drop(drop: bool) {
         state.notch_drop = drop;
         *state
     });
+    #[cfg(target_os = "macos")]
+    super::passthrough::wake();
 }
 
 #[cfg(target_os = "macos")]

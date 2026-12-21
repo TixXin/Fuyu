@@ -3,22 +3,20 @@ use std::{
     env,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
-    sync::{Mutex, PoisonError},
+    sync::Mutex,
     thread,
     time::Duration,
 };
 
 use super::{
-    classify, interrupt,
-    phone_follow_up::{gate_follow_up, FollowUpGate},
-    terminal_session,
+    classify, interrupt, phone_follow_up, terminal_session,
     vscode_bridge::{self, VscodeBridgeTarget},
     ControlProbe, ControlSendResult,
 };
 #[cfg(test)]
 pub(super) use super::classify::{is_gui_session, l3_reason_code, l3_reason_code_with_codex};
 use crate::agent_approval::can_approve_provider;
-use crate::plugin_kernel::mobile_new_session_grants::{read_paired_device_book, MobileNewSessionStore};
+use crate::plugin_kernel::mobile_new_session_grants::MobileNewSessionStore;
 use crate::agent_status::{
     antigravity, antigravity_focus, codex, codex_threads, codex_usage, focus, host, session_memory,
     session_process, session_records, sessions::AgentSessionSummary, snapshot, tmux, transcript,
@@ -644,15 +642,21 @@ pub fn probe_in(
 }
 
 pub(super) fn spawn_cli_command(cli: &Path, cwd: &Path, args: &[String], capture_stdout: bool, stdin_text: Option<String>) -> Result<Child, String> {
-    let mut child = Command::new(cli)
-        .args(args)
+    spawn_cli_command_with_env(cli, cwd, args, capture_stdout, stdin_text, None)
+}
+
+fn spawn_cli_command_with_env(cli: &Path, cwd: &Path, args: &[String], capture_stdout: bool, stdin_text: Option<String>, extra_env: Option<(&str, &str)>) -> Result<Child, String> {
+    let mut cmd = Command::new(cli);
+    cmd.args(args)
         .current_dir(cwd)
         .creation_flags(CREATE_NO_WINDOW)
         .stdin(if stdin_text.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(if capture_stdout { Stdio::piped() } else { Stdio::null() })
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|error| error.to_string())?;
+        .stderr(Stdio::null());
+    if let Some((key, value)) = extra_env {
+        cmd.env(key, value);
+    }
+    let mut child = cmd.spawn().map_err(|error| error.to_string())?;
     if let Some(text) = stdin_text {
         super::cli_stdin::feed(&mut child, text);
     }
@@ -665,12 +669,6 @@ pub(super) fn spawn_cli_command(cli: &Path, cwd: &Path, args: &[String], capture
     Ok(child)
 }
 
-fn relay_claude_stream(provider: &str, session_id: &str, child: &mut Child) {
-    if let Some(stdout) = child.stdout.take() {
-        transcript::start_relay(provider, session_id, stdout);
-    }
-}
-
 #[derive(Clone, Copy)]
 pub struct ControlDirs<'a> {
     pub home: &'a Path,
@@ -678,44 +676,24 @@ pub struct ControlDirs<'a> {
     pub agent: &'a Path,
 }
 
-#[expect(clippy::too_many_arguments, reason = "agents.control.sendL1 parameters plus the phone new-session store")]
-pub fn send_l1_in(store: &Mutex<MobileNewSessionStore>, dirs: ControlDirs<'_>, provider: &str, session_id: &str, text: &str, effort: Option<&str>, model: Option<&str>, permission_mode: Option<&str>) -> ControlSendResult {
-    let paired_book = read_paired_device_book(dirs.app).ok();
-    let guard = store.lock().unwrap_or_else(PoisonError::into_inner);
-    let gate = gate_follow_up(
-        &guard,
-        paired_book.as_deref(),
-        provider,
-        session_id,
-        permission_mode,
-        interrupt::running_mobile_new_session_count(),
-    );
-    match gate {
-        Err(rejected) => rejected,
-        Ok(FollowUpGate::NotPhoneSession) => {
-            drop(guard);
-            send_l1_resolved(dirs, provider, session_id, text, effort, model, permission_mode, None)
-        }
-        Ok(FollowUpGate::PhoneSession { device_id, permission_mode }) => {
-            let sent = send_l1_resolved(dirs, provider, session_id, text, effort, model, Some(&permission_mode), Some(&device_id));
-            drop(guard);
-            sent
-        }
-    }
-}
-
 #[expect(clippy::too_many_arguments, reason = "internal helper mirrors send_l1_in")]
-fn send_l1_resolved(dirs: ControlDirs<'_>, provider: &str, session_id: &str, text: &str, effort: Option<&str>, model: Option<&str>, permission_mode: Option<&str>, phone_device: Option<&str>) -> ControlSendResult {
+pub(super) fn send_l1_resolved(dirs: ControlDirs<'_>, provider: &str, session_id: &str, text: &str, effort: Option<&str>, model: Option<&str>, permission_mode: Option<&str>, phone_device: Option<&str>, alias_store: Option<&'static Mutex<MobileNewSessionStore>>) -> ControlSendResult {
     let ctx = resolve_context(dirs.home, dirs.app, dirs.agent, provider, session_id);
     let Some(channel) = resolve_l1_channel(dirs.home, provider, session_id, &ctx) else {
         return ControlSendResult::rejected("NO_L1_CHANNEL", "no silent L1 terminal or CLI channel is available for this session");
     };
     let ctx = super::terminal_guard::refreshed(ctx, &channel, &dirs, provider, session_id);
-    send_l1_channel(channel, &ctx, provider, text, effort, model, permission_mode, phone_device)
+    send_l1_channel_with(channel, &ctx, provider, text, effort, model, permission_mode, phone_device, alias_store)
 }
 
+#[cfg(test)]
 #[expect(clippy::too_many_arguments, reason = "channel send takes the sendL1 parameters plus the phone that owns the session")]
 pub(super) fn send_l1_channel(channel: L1Channel, ctx: &SessionContext, provider: &str, text: &str, effort: Option<&str>, model: Option<&str>, permission_mode: Option<&str>, phone_device: Option<&str>) -> ControlSendResult {
+    send_l1_channel_with(channel, ctx, provider, text, effort, model, permission_mode, phone_device, None)
+}
+
+#[expect(clippy::too_many_arguments, reason = "channel send takes the sendL1 parameters plus phone session metadata")]
+fn send_l1_channel_with(channel: L1Channel, ctx: &SessionContext, provider: &str, text: &str, effort: Option<&str>, model: Option<&str>, permission_mode: Option<&str>, phone_device: Option<&str>, alias_store: Option<&'static Mutex<MobileNewSessionStore>>) -> ControlSendResult {
     let mode = channel.name().to_string();
     if super::terminal_guard::is_terminal(&channel) {
         if let Err(code) = super::validate_terminal_text(text) {
@@ -748,17 +726,20 @@ pub(super) fn send_l1_channel(channel: L1Channel, ctx: &SessionContext, provider
         }
         L1Channel::ClaudeCli { cli, cwd, session_id } => {
             match build_claude_resume_args(&session_id, text, effort, model, permission_mode) {
-                Ok(args) => match spawn_cli_command(&cli, &cwd, &args, true, Some(sanitize_prompt_text(text))) {
-                    Ok(mut child) => {
-                        relay_claude_stream(provider, &session_id, &mut child);
-                        match phone_device {
-                            Some(device_id) => interrupt::track_phone_follow_up(provider, &session_id, device_id, child),
-                            None => interrupt::track(provider, &session_id, child),
+                Ok(args) => {
+                    let started_env = phone_device.map(|_| ("FUYU_STARTED_BY", "mobile"));
+                    match spawn_cli_command_with_env(&cli, &cwd, &args, true, Some(sanitize_prompt_text(text)), started_env) {
+                        Ok(mut child) => {
+                            phone_follow_up::relay_claude_stream(provider, &session_id, &mut child, alias_store);
+                            match phone_device {
+                                Some(device_id) => interrupt::track_phone_follow_up(provider, &session_id, device_id, child),
+                                None => interrupt::track(provider, &session_id, child),
+                            }
+                            ControlSendResult::accepted_l1(mode)
                         }
-                        ControlSendResult::accepted_l1(mode)
+                        Err(reason) => ControlSendResult::rejected("DELIVERY_FAILED", &reason),
                     }
-                    Err(reason) => ControlSendResult::rejected("DELIVERY_FAILED", &reason),
-                },
+                }
                 Err(code) => ControlSendResult::rejected(code, "invalid claude CLI resume parameters"),
             }
         }

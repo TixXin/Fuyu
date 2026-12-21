@@ -257,11 +257,12 @@ test("the phone gateway acts as the user on timers, and nobody else does", () =>
   const SOURCE = Symbol.for("fuyu.plugin-source");
   const TIER = Symbol.for("fuyu.plugin-tier");
   const ctxWith = (options) => ({ loader: { entries: () => [{ options: { id: ID, ...options } }] } });
-  assert.equal(actorOf(ctxWith({ [SOURCE]: { source: "market" } }), { plugin: ID }), undefined);
-  assert.equal(actorOf(ctxWith({ [SOURCE]: { source: "market" } }), { plugin: ID, window: "settings" }), ID, "its windows stay a plugin");
+  assert.equal(actorOf(ctxWith({ [SOURCE]: { source: "market", official: true } }), { plugin: ID }), undefined);
+  assert.equal(actorOf(ctxWith({ [SOURCE]: { source: "market" } }), { plugin: ID }), ID, "an unverified market clone is not trusted");
+  assert.equal(actorOf(ctxWith({ [SOURCE]: { source: "market", official: true } }), { plugin: ID, window: "settings" }), ID, "its windows stay a plugin");
   assert.equal(actorOf(ctxWith({ [SOURCE]: { source: "local" } }), { plugin: ID }), ID, "a copy installed by hand is not trusted");
-  assert.equal(actorOf(ctxWith({ [SOURCE]: { source: "market" }, [TIER]: "restricted" }), { plugin: ID }), ID);
-  assert.equal(actorOf(ctxWith({ [SOURCE]: { source: "market" } }), { plugin: "@x/pomodoro" }), "@x/pomodoro");
+  assert.equal(actorOf(ctxWith({ [SOURCE]: { source: "market", official: true }, [TIER]: "restricted" }), { plugin: ID }), ID);
+  assert.equal(actorOf(ctxWith({ [SOURCE]: { source: "market", official: true } }), { plugin: "@x/pomodoro" }), "@x/pomodoro");
   assert.equal(actorOf({}, undefined), undefined);
 });
 

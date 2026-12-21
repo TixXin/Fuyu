@@ -107,8 +107,7 @@ let started = false;
 export function startLocalCache(): void {
   if (started) return;
   started = true;
-  connection.onForget((id) => {
-    void localCache.clearDesktop(id);
-    void mobileUsagePrefs.forgetDesktop(id);
-  });
+  connection.onForget((id) =>
+    Promise.all([localCache.clearDesktop(id), mobileUsagePrefs.forgetDesktop(id)]).then(() => undefined),
+  );
 }

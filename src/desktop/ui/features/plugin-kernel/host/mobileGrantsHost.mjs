@@ -1,10 +1,8 @@
 import { MOBILE_GATEWAY_PLUGIN, MOBILE_SURFACE_LEVELS, messagesV1, mobileGrantsV1 } from "@fuyu/plugin-services";
+import { SOURCE, TIER, trustedGatewayEntry } from "./callerLayer.mjs";
 
-const SOURCE = Symbol.for("fuyu.plugin-source");
-const TIER = Symbol.for("fuyu.plugin-tier");
 const PEER_WINDOW = "peer";
 const EVENT = "mobileSurface.changed";
-const GATEWAY_SOURCES = new Set(["market", "dev", "builtin"]);
 const OUTCOMES = new Set(["succeeded", "denied", "rateLimited", "failed"]);
 const BUCKETS = new Set(["continuous", "discrete"]);
 const PASSED = new Set(["permission-denied", "rate-limited", "bad-params", "forbidden", "not-ready", "timeout", "peer-gone"]);
@@ -78,12 +76,11 @@ function entries(ctx) {
 export function callerOf(ctx, caller) {
   const pluginId = typeof caller?.plugin === "string" && caller.plugin ? caller.plugin : null;
   const entry = pluginId ? entries(ctx).find((item) => item.options?.id === pluginId) : null;
-  const meta = entry?.options?.[SOURCE] ?? null;
   const restricted = caller?.window === PEER_WINDOW || entry?.options?.[TIER] === "restricted";
   return {
     pluginId,
     isAppWindow: Boolean(caller?.window && !pluginId),
-    isGateway: pluginId === MOBILE_GATEWAY_PLUGIN && !caller?.window && !restricted && GATEWAY_SOURCES.has(meta?.source),
+    isGateway: pluginId === MOBILE_GATEWAY_PLUGIN && !caller?.window && !restricted && trustedGatewayEntry(entry),
   };
 }
 

@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { MOBILE_GATEWAY_PLUGIN, remindersV1, timersV1 } from "@fuyu/plugin-services";
 import { pluginName } from "../../../../../../packages/plugin-base/src/app/pluginNames.mjs";
+import { trustedGatewayEntry } from "../../plugin-kernel/host/callerLayer.mjs";
 import { readReminder } from "../reminderParams.ts";
 import { isShown, nextDueIn } from "../timers.ts";
 import { DATA_FILE, readTimers, writeTimers } from "./dataFile.mjs";
@@ -16,16 +17,11 @@ function islandOf(ctx) {
   return island && typeof island.notify === "function" ? island : null;
 }
 
-const SOURCE = Symbol.for("fuyu.plugin-source");
-const TIER = Symbol.for("fuyu.plugin-tier");
-const GATEWAY_SOURCES = new Set(["market", "dev", "builtin"]);
-
 export function actorOf(ctx, caller) {
   const plugin = caller?.plugin;
   if (plugin !== MOBILE_GATEWAY_PLUGIN || caller?.window) return plugin;
   const entry = ctx.loader ? [...ctx.loader.entries()].find((item) => item.options?.id === plugin) : null;
-  const trusted = entry && entry.options?.[TIER] !== "restricted" && GATEWAY_SOURCES.has(entry.options?.[SOURCE]?.source);
-  return trusted ? undefined : plugin;
+  return trustedGatewayEntry(entry) ? undefined : plugin;
 }
 
 export function apply(ctx) {

@@ -62,3 +62,23 @@ test("a pairing code for a paired computer id with another key is refused unless
   assert.deepEqual(phone.snapshot().computers.map((item) => item.id), [SAME_ID]);
   assert.deepEqual(first.gateway.listDevices(), [], "the old computer was asked to drop this phone");
 });
+
+test("R-4: replacing a computer waits for async forget cleanup before pairing the replacement", async (t) => {
+  const first = await desk(t, "Old Mac");
+  const other = await desk(t, "New Mac");
+  const phone = await pairedPhone(t, first);
+  const events = [];
+  phone.onForget(async (id) => {
+    events.push(`cleanup-start:${id}`);
+    await new Promise((resolve) => setTimeout(resolve, 35));
+    events.push(`cleanup-done:${id}`);
+  });
+  const origAuthorize = other.gateway.authorize.bind(other.gateway);
+  other.gateway.authorize = (...args) => {
+    events.push("new-pair-authorize");
+    return origAuthorize(...args);
+  };
+
+  assert.equal(await phone.pair(other.code(), { replace: SAME_ID }), true);
+  assert.deepEqual(events, [`cleanup-start:${SAME_ID}`, `cleanup-done:${SAME_ID}`, "new-pair-authorize"]);
+});

@@ -63,7 +63,7 @@ App 被系统关掉、或者在后台时，电脑上来了审批、会话等你�
 - 每次连接都用双方的长期密钥加一次性临时密钥协商出新的会话密钥（ECDH + HKDF），每条消息用 AES-256-GCM 加密，带递增序号，重放和乱序的旧消息直接丢弃。
 - 没配对过的手机、已吊销的手机、只拿到公开信息冒充的手机都连不上。
 - 扫码或粘贴配对码时，码里带着电脑的公钥和一次性口令，手机只会连上这台电脑。
-- 「让同一 Wi‑Fi 下的手机找到这台电脑」默认关。打开后同一 Wi‑Fi 下的手机点「连接」时，两边先各自交换一个承诺，再揭示随机数，核对码由双方公钥和双方随机数一起算出；手机上点「核对码一致」、岛上点「码一致，允许」后才配好，没确认前手机拿不到电脑的地址和任何数据。一次只处理一台手机的请求，岛上 60 秒没回应算拒绝，整个过程 2 分钟内没完成就作废。这条路只在可信的网络里临时打开，配好就关。
+- 「让同一 Wi‑Fi 下的手机找到这台电脑」默认关。打开后同一 Wi‑Fi 下的手机点「连接」时，两边先各自交换一个承诺，再揭示随机数，核对码由双方公钥和双方随机数一起算出；手机上点「核对码一致」、岛上点「码一致，允许」后才配好（通知和活动按钮绑定当前核对码，旧通知按钮会被忽略；承诺校验失败、超时或电脑拒绝均计入单来源冷却退避，不会被后续取消抹除），没确认前手机拿不到电脑的地址和任何数据。一次只处理一台手机的请求，岛上 60 秒没回应算拒绝，整个过程 2 分钟内没完成就作废。这条路只在可信的网络里临时打开，配好就关。
 
 ## 开销和数据来源
 
@@ -139,7 +139,7 @@ Titles and bodies are encrypted with the pairing keys, with common API keys, tok
 - Each connection agrees on fresh session keys from both sides' long-term keys plus one-time keys (ECDH + HKDF). Every message is sealed with AES-256-GCM and a rising sequence number; replayed or older messages are dropped.
 - Unpaired phones, revoked phones and phones that only copied public details cannot connect.
 - A scanned or pasted pairing code carries the computer's public key and a one-time token, so the phone only connects to this computer.
-- **Let phones on the same Wi-Fi find this computer** is off by default. When on, a phone on the same Wi-Fi that taps **Connect** first exchanges commitments with the computer and only then reveals its random nonce, and the 6-digit check code comes from both public keys and both nonces. Pairing completes only after **Codes match** on the phone and **Codes match, allow** on the island; until then the phone gets no addresses or data. One request at a time; no answer on the island within 60 s counts as no, and an unfinished pairing is dropped after 2 minutes. Turn it on only briefly on a network you trust and off again once paired.
+- **Let phones on the same Wi-Fi find this computer** is off by default. When on, a phone on the same Wi-Fi that taps **Connect** first exchanges commitments with the computer and only then reveals its random nonce, and the 6-digit check code comes from both public keys and both nonces. Pairing completes only after **Codes match** on the phone and **Codes match, allow** on the island (notification and activity buttons are bound to the current check code so stale notification clicks are ignored, and failed commitment checks, timeouts, and computer refusals keep their per-source cooldown even if a cancel arrives right after); until then the phone gets no addresses or data. One request at a time; no answer on the island within 60 s counts as no, and an unfinished pairing is dropped after 2 minutes. Turn it on only briefly on a network you trust and off again once paired.
 
 ## Cost and data
 

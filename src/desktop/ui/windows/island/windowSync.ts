@@ -36,6 +36,14 @@ function sameGeometry(left: GeometrySnapshot, right: GeometrySnapshot): boolean 
   return true;
 }
 
+export function resolvePositionResetSettings(
+  current: IslandSettings,
+  stored: IslandSettings | null,
+  defaultMarginY: number,
+): IslandSettings {
+  return { ...(stored ?? current), marginY: defaultMarginY };
+}
+
 export type SingleFlightQueueOptions = {
   requestFrame?: (callback: () => void) => number;
   cancelFrame?: (id: number) => void;

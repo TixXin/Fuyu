@@ -362,8 +362,8 @@ test("a pairing that ends after the code was revealed counts as a failure for th
   await waitFor(() => prompts === 1, BUSY_MACHINE);
   await new Promise((resolve) => setTimeout(resolve, 50));
   const again = await phone(desktop, "phone-quitter-01");
-  await assert.rejects(again.connect(candidates, { pairRequest: true, confirmCode: yes }), (error) => error.code === "DENIED" && error.message === "rejected");
-  assert.equal(prompts, 1, "the retry is turned away before a new code is drawn");
+  await assert.rejects(again.connect(candidates, { pairRequest: true, confirmCode: yes }), (error) => error.code === "DENIED" && error.message === "rate-limited");
+  assert.equal(prompts, 1, "the retry is turned away with rate-limited before a new code is drawn");
 });
 
 test("a request that never reveals its nonce gives the slot back quickly and counts as a failure", async (t) => {
@@ -380,7 +380,7 @@ test("a request that never reveals its nonce gives the slot back quickly and cou
   const retry = await createHello({ identity: squatter, desktop, deviceId: "phone-squat-001", deviceName: "x", pairCommit: await pairCommit("phone", squatter.publicKey, createPairNonce()) });
   const relink = memoryLink(gateway, { id: "squat-2" });
   await relink.conn.receive(retry.envelope);
-  await assert.rejects(finishHello(retry.state, relink.sent.at(-1)), (error) => error.message === "rejected");
+  await assert.rejects(finishHello(retry.state, relink.sent.at(-1)), (error) => error.message === "rate-limited");
 });
 
 test("LAN pair requests stop for everyone once too many codes were drawn, whatever the source", async (t) => {

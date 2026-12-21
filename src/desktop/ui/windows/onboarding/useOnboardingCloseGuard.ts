@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { settingsWindowOpening } from "../settings/api";
 import type { MarketFocusTarget, SettingsFocusSection } from "../settings/storage";
-import { requestIslandWelcome } from "./storage";
+import { requestIslandWelcome, sendIslandDirectorCommand } from "./storage";
 import { closeOnboardingGuide } from "./useOnboardingShell";
 
 export type PendingCloseAction =
@@ -23,8 +23,11 @@ export function useOnboardingCloseGuard({
 }) {
   const [pendingClose, setPendingClose] = useState<PendingCloseAction | null>(null);
   const closingConfirmedRef = useRef(false);
+  const restoredRef = useRef(false);
   const activeInstallRef = useRef(false);
+  const restoreAnchorRef = useRef(restoreAnchor);
   activeInstallRef.current = installActive;
+  restoreAnchorRef.current = restoreAnchor;
 
   useEffect(() => {
     if (!installActive && pendingClose) setPendingClose(null);
@@ -37,9 +40,17 @@ export function useOnboardingCloseGuard({
     if (typeof current.onCloseRequested !== "function") return;
     void current
       .onCloseRequested((event) => {
-        if (!closingConfirmedRef.current && activeInstallRef.current) {
-          event.preventDefault();
-          setPendingClose({ kind: "close" });
+        if (!closingConfirmedRef.current) {
+          if (activeInstallRef.current) {
+            event.preventDefault();
+            setPendingClose({ kind: "close" });
+            return;
+          }
+          if (!restoredRef.current) {
+            restoredRef.current = true;
+            restoreAnchorRef.current();
+            sendIslandDirectorCommand({ action: "collapse" });
+          }
         }
       })
       .then((off) => {
@@ -55,7 +66,10 @@ export function useOnboardingCloseGuard({
 
   const performCloseGuide = useCallback(() => {
     closingConfirmedRef.current = true;
-    restoreAnchor();
+    if (!restoredRef.current) {
+      restoredRef.current = true;
+      restoreAnchor();
+    }
     closeOnboardingGuide();
   }, [restoreAnchor]);
 

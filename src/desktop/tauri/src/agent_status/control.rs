@@ -10,8 +10,8 @@ pub(crate) use fuyu_kernel::agent_status::control::{
 };
 use fuyu_kernel::{
     agent_status::control::{
-        interrupt_in, new_session_log_for_phone, new_session_options_in, probe_in, send_l1_in,
-        start_session_in, stop_mobile_new_sessions_for_device, validate_identity,
+        interrupt_in, new_session_log_for_phone, new_session_options_in, probe_in_with_store,
+        send_l1_in_static, start_session_in, stop_mobile_new_sessions_for_device, validate_identity,
         validate_send_inputs, ControlDirs, StartSessionRequest,
     },
     plugin_kernel::mobile_new_session_grants::PhoneNewSessionLogEntry,
@@ -61,7 +61,14 @@ pub(crate) fn probe(provider: String, session_id: String) -> Result<ControlProbe
     validate_identity("agents.control.probe", &provider, &session_id).map_err(to_serve_error)?;
     let (app_dir, agent_dir) = dirs()?;
     let home_dir = windows_home_dir().map_err(|error| ServeError::new("failed", error))?;
-    Ok(probe_in(&home_dir, &app_dir, &agent_dir, &provider, &session_id))
+    Ok(probe_in_with_store(
+        mobile_new_session::store(),
+        &home_dir,
+        &app_dir,
+        &agent_dir,
+        &provider,
+        &session_id,
+    ))
 }
 
 #[host_service("agents.control.sendL1")]
@@ -86,7 +93,7 @@ pub(crate) fn send_l1(
     .map_err(to_serve_error)?;
     let (app_dir, agent_dir) = dirs()?;
     let home_dir = windows_home_dir().map_err(|error| ServeError::new("failed", error))?;
-    Ok(send_l1_in(
+    Ok(send_l1_in_static(
         mobile_new_session::store(),
         ControlDirs {
             home: &home_dir,

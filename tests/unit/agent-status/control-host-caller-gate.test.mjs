@@ -61,7 +61,7 @@ function adapterEntry(owner, provider, delivered) {
   });
 }
 
-function harness({ probes = {}, adapters = [] } = {}) {
+function harness({ probes = {}, adapters = [], sendL1Result = null } = {}) {
   const calls = [];
   const delivered = [];
   let impl = null;
@@ -72,7 +72,7 @@ function harness({ probes = {}, adapters = [] } = {}) {
       call: async (method, params) => {
         calls.push({ method, params });
         if (method === "agents.control.probe") return probes[params.sessionId] ?? guiProbe(params.sessionId);
-        if (method === "agents.control.sendL1") return { accepted: true, tierUsed: "L1", mode: "tmux" };
+        if (method === "agents.control.sendL1") return sendL1Result ?? { accepted: true, tierUsed: "L1", mode: "tmux" };
         if (method === "agents.control.interrupt") return { stopped: true, mode: "tmux" };
         if (method === "systemControl.grantStatus") return { computer: GRANTED.has(params.pluginId) };
         throw new Error(`unexpected rust method ${method}`);
@@ -180,4 +180,20 @@ test("a same-named phone remote that is not the verified official package cannot
   assert.equal(trustedGatewayEntry(plugin("@fuyu/mobile-bridge", "dev"), false), false);
   assert.equal(trustedGatewayEntry(plugin("@fuyu/mobile-bridge", "builtin"), false), true);
   assert.equal(trustedGatewayEntry(plugin("@fuyu/mobile-bridge", "market", { official: true, restricted: true }), false), false);
+});
+
+test("security refusals from kernel sendL1 return immediately without falling back to L2 adapters", async () => {
+  for (const errorCode of ["BAD_TEXT", "PERMISSION_MODE_NOT_ALLOWED", "NEW_SESSION_NOT_ALLOWED", "DEVICE_NOT_ALLOWED", "TOO_MANY_RUNNING"]) {
+    const h = harness({
+      probes: { "cli-1": terminalProbe("cli-1", "claude-cli") },
+      adapters: [["granted-tool", "claudeCode"]],
+      sendL1Result: { accepted: false, tierUsed: null, errorCode, message: `refused: ${errorCode}` },
+    });
+    const answer = await h.impl.sendPrompt(
+      { provider: "claudeCode", sessionId: "cli-1", text: "hello", permissionMode: "acceptEdits", allowForegroundFallback: true },
+      BRIDGE,
+    );
+    assert.deepEqual(answer, { accepted: false, tierUsed: null, errorCode, message: `refused: ${errorCode}` }, errorCode);
+    assert.deepEqual(h.delivered, [], errorCode);
+  }
 });

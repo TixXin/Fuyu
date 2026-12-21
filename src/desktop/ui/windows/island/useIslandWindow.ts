@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { DEFAULT_SETTINGS } from "../../lib/settings/settings";
-import { STORAGE_KEY, readSettingsText } from "../../lib/settings/storage";
+import { STORAGE_KEY, loadSettings, readSettingsText } from "../../lib/settings/storage";
 import type { IslandSettings } from "../../lib/settings/types";
 import { isMacOS } from "../../lib/platform";
 import * as islandApi from "./api";
@@ -18,7 +18,7 @@ import { useIslandPosition } from "./useIslandPosition";
 import { readIslandGlassFrame } from "./useNativeGlassSync";
 import { useNativeLayout } from "./useNativeLayout";
 import { useSettingsPositionReset } from "./useSettingsPositionReset";
-import { createExternalResizeTracker, createSingleFlightFrameQueue } from "./windowSync";
+import { createExternalResizeTracker, createSingleFlightFrameQueue, resolvePositionResetSettings } from "./windowSync";
 
 const SHOW_RETRY_DELAYS_MS = [0, 300, 1000, 3000];
 const SYNC_WAIT_BEFORE_SHOW_MS = 200;
@@ -200,13 +200,14 @@ export function useIslandWindow({
 
   const resetIslandPosition = useCallback(async () => {
     try {
-      const nextSettings = { ...settings, marginY: DEFAULT_SETTINGS.marginY };
+      const readFreshStored = () => (readSettingsText() !== null ? loadSettings() : null);
+      const nextSettings = resolvePositionResetSettings(settings, readFreshStored(), DEFAULT_SETTINGS.marginY);
       islandPositionRef.current = null;
       setIsPositionDetached(false);
       clearIslandPosition();
+      setSettings((current) => resolvePositionResetSettings(current, readFreshStored(), DEFAULT_SETTINGS.marginY));
       await syncNativeLayout(nextSettings);
       await islandApi.resetIslandPosition();
-      setSettings((current) => ({ ...current, marginY: DEFAULT_SETTINGS.marginY }));
     } catch (error) {
       console.error("Failed to reset island position", error);
     }

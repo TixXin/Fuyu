@@ -24,7 +24,8 @@ pub use interrupt::{
     interrupt_in, running_mobile_new_session_count, stop_all_mobile_new_sessions,
     stop_mobile_new_sessions_for_device, stop_tracked_mobile_new_session, ControlInterruptResult,
 };
-pub use l1::{probe_in, send_l1_in, ControlDirs};
+pub use l1::{probe_in, ControlDirs};
+pub use phone_follow_up::{probe_in_with_store, send_l1_in, send_l1_in_static};
 pub use new_session::{
     build_claude_new_session_args, find_strict_cli_binary, find_strict_cli_binary_in_paths,
     new_session_log_for_phone, new_session_options_in, start_session_in, NewSessionAgentOption,

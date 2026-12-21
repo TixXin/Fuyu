@@ -352,3 +352,19 @@ test("external resize tracker enters resizing mode only on rapid geometry Storag
   assert.deepEqual(states, [true, false]);
   assert.equal(tracker.isActive(), false);
 });
+
+test("resolvePositionResetSettings prefers freshly stored settings over a stale render closure while resetting marginY", async () => {
+  const { resolvePositionResetSettings } = await import("../../../src/desktop/ui/windows/island/windowSync.ts");
+  const staleClosure = { islandForm: "notch", marginY: 18, collapsedScale: 0.89 };
+  const freshStored = { islandForm: "auto", marginY: 14, collapsedScale: 0.89 };
+  assert.deepEqual(resolvePositionResetSettings(staleClosure, freshStored, 0), {
+    islandForm: "auto",
+    marginY: 0,
+    collapsedScale: 0.89,
+  });
+  assert.deepEqual(resolvePositionResetSettings(staleClosure, null, 0), {
+    islandForm: "notch",
+    marginY: 0,
+    collapsedScale: 0.89,
+  });
+});

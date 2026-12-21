@@ -356,7 +356,7 @@ export function IslandCollapsedBar({
             <span className="island__notch-gap" aria-hidden="true" {...{ [OPENS_BAR]: "" }} />
             <div key={`right:${wings}`} ref={rightWingRef} className="island__notch-wing island__notch-wing--right" {...{ [OPENS_BAR]: "" }}>{alerted && activeAlert ? <NotchAlertTrailing alert={activeAlert} sources={alertSources} /> : messaged && preview ? lineView(`${preview.item}.trailing`) : dropped ? <>{more("right")}{right}</> : <>{more("right")}{message}{right}</>}</div>
           </div>
-          {dropped && <div className="island__notch-drop">{message}</div>}
+          {dropped && <div className="island__notch-drop" {...{ [OPENS_BAR]: "" }}>{message}</div>}
         </>
       ) : resolved.coexist && showCenter ? (
         <>

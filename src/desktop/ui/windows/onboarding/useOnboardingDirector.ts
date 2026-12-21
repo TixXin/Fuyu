@@ -167,6 +167,11 @@ export function useOnboardingDirector({
     pause("user");
   }, [pause, restoreAnchor]);
 
+  const stopAndRestoreAnchor = useCallback(() => {
+    pause("paused");
+    restoreAnchor(false);
+  }, [pause, restoreAnchor]);
+
   const jumpTo = useCallback(
     (idx: number) => {
       const list = envRef.current.scenes;
@@ -285,7 +290,7 @@ export function useOnboardingDirector({
     playGroup,
     pause,
     claimUserControl,
-    restoreAnchor: () => restoreAnchor(false),
+    restoreAnchor: stopAndRestoreAnchor,
     previewMotion,
     previewPage,
     collapsePreview,

@@ -2,9 +2,10 @@ use std::{
     fs,
     path::PathBuf,
     sync::{
-        atomic::{AtomicU64, Ordering},
-        Mutex,
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
+        Barrier, Mutex,
     },
+    time::Duration,
 };
 
 use crate::plugin_kernel::mobile_new_session_grants::{
@@ -13,9 +14,14 @@ use crate::plugin_kernel::mobile_new_session_grants::{
 };
 
 use super::{
-    l1::{send_l1_in, ControlDirs},
-    phone_follow_up::{gate_follow_up, FollowUpGate},
+    l1::ControlDirs,
+    phone_follow_up::{
+        gate_follow_up, phone_permission_cap, probe_with_cap, register_observed_session_alias,
+        send_l1_in, send_l1_with, FollowUpGate,
+    },
+    ControlProbe, ControlSendResult,
 };
+use crate::agent_status::transcript::{run_relay_with_session_observer, StreamRelay};
 
 static COUNTER: AtomicU64 = AtomicU64::new(1);
 const SESSION: &str = "0c6f3c1e-1111-4a2b-8c3d-000000000001";
@@ -208,4 +214,263 @@ fn sessions_logged_before_the_registry_existed_are_still_recognised() {
         code(gate_follow_up(&reloaded, Some(&book), "claudeCode", SESSION, Some("acceptEdits"), 0)).as_deref(),
         Some("PERMISSION_MODE_NOT_ALLOWED")
     );
+}
+
+fn sample_probe(session_id: &str) -> ControlProbe {
+    ControlProbe {
+        provider: "claudeCode".to_owned(),
+        session_id: session_id.to_owned(),
+        control_tier: "L1".to_owned(),
+        can_read_history: true,
+        can_approve: true,
+        can_send_prompt: true,
+        can_switch_effort: true,
+        effort_options: Some(vec!["low".to_owned(), "medium".to_owned()]),
+        permission_modes: Some(vec!["default".to_owned(), "acceptEdits".to_owned(), "plan".to_owned()]),
+        can_interrupt: false,
+        needs_unlock: false,
+        channel: Some("claude-cli".to_owned()),
+        cwd: None,
+        title: None,
+        host_app: None,
+        running: false,
+        desktop_app: None,
+        screen_locked: false,
+        reason_code: None,
+    }
+}
+
+#[test]
+fn probe_filters_permission_modes_by_the_phone_new_session_cap() {
+    let env = Env::new();
+    let (store, _book) = env.phone_started_store(NewSessionPermissionCap::Default);
+    let capped = probe_with_cap(sample_probe(SESSION), phone_permission_cap(&store, "claudeCode", SESSION));
+    assert_eq!(capped.permission_modes, Some(vec!["default".to_owned(), "plan".to_owned()]));
+
+    let desktop = probe_with_cap(
+        sample_probe("desktop-session"),
+        phone_permission_cap(&store, "claudeCode", "desktop-session"),
+    );
+    assert_eq!(
+        desktop.permission_modes,
+        Some(vec!["default".to_owned(), "acceptEdits".to_owned(), "plan".to_owned()])
+    );
+
+    let env_edits = Env::new();
+    let (raised, _book) = env_edits.phone_started_store(NewSessionPermissionCap::AcceptEdits);
+    let raised_probe = probe_with_cap(sample_probe(SESSION), phone_permission_cap(&raised, "claudeCode", SESSION));
+    assert_eq!(
+        raised_probe.permission_modes,
+        Some(vec!["default".to_owned(), "acceptEdits".to_owned(), "plan".to_owned()])
+    );
+}
+
+#[test]
+fn follow_up_releases_the_store_lock_before_spawning_while_reserving_an_in_flight_slot() {
+    let env = Env::new();
+    let (store, _book) = env.phone_started_store(NewSessionPermissionCap::Default);
+    let store = Mutex::new(store);
+    let dirs = ControlDirs { home: &env.home, app: &env.app, agent: &env.app };
+    let mut unlocked_inside_run = false;
+    let mut observed_in_flight = 0usize;
+    let mut concurrent_at_cap_code = None;
+
+    let result = send_l1_with(
+        &store,
+        dirs,
+        "claudeCode",
+        SESSION,
+        None,
+        || 0,
+        |mode, device| {
+            assert_eq!(mode, Some("default"));
+            assert_eq!(device, Some("dev-1"));
+            if let Ok(guard) = store.try_lock() {
+                unlocked_inside_run = true;
+                observed_in_flight = guard.in_flight_count();
+            }
+            let second = send_l1_with(
+                &store,
+                dirs,
+                "claudeCode",
+                SESSION,
+                None,
+                || MAX_RUNNING - 1,
+                |_, _| ControlSendResult::accepted_l1("claude-cli".to_owned()),
+                |_, _| {},
+            );
+            concurrent_at_cap_code = second.error_code;
+            ControlSendResult::accepted_l1("claude-cli".to_owned())
+        },
+        |_, _| {},
+    );
+
+    assert!(result.accepted);
+    assert!(unlocked_inside_run);
+    assert_eq!(observed_in_flight, 1);
+    assert_eq!(concurrent_at_cap_code.as_deref(), Some("TOO_MANY_RUNNING"));
+    assert_eq!(store.lock().unwrap().in_flight_count(), 0);
+}
+
+#[test]
+fn rotated_session_id_from_claude_stream_is_registered_and_stays_capped() {
+    let env = Env::new();
+    let (store, book) = env.phone_started_store(NewSessionPermissionCap::Default);
+    let rotated = "0c6f3c1e-2222-4a2b-8c3d-000000000002";
+    assert_eq!(
+        gate_follow_up(&store, Some(&book), "claudeCode", rotated, Some("acceptEdits"), 0).unwrap(),
+        FollowUpGate::NotPhoneSession
+    );
+
+    let store = Mutex::new(store);
+    let stream = format!(
+        "{{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"{rotated}\"}}\n\
+         {{\"type\":\"result\",\"subtype\":\"success\",\"session_id\":\"{rotated}\"}}\n"
+    );
+    let relay = StreamRelay::new("claudeCode", SESSION, "stream-1".to_owned());
+    run_relay_with_session_observer(
+        stream.as_bytes(),
+        relay,
+        || None,
+        |_| {},
+        |observed| {
+            let _ = register_observed_session_alias(&store, "claudeCode", SESSION, observed);
+        },
+    );
+
+    let guard = store.lock().unwrap();
+    assert_eq!(
+        code(gate_follow_up(&guard, Some(&book), "claudeCode", rotated, Some("acceptEdits"), 0)).as_deref(),
+        Some("PERMISSION_MODE_NOT_ALLOWED")
+    );
+    assert_eq!(phone_permission_cap(&guard, "claudeCode", rotated), Some(NewSessionPermissionCap::Default));
+    drop(guard);
+
+    let mut reloaded = env.store();
+    assert_eq!(
+        code(gate_follow_up(&reloaded, Some(&book), "claudeCode", rotated, Some("acceptEdits"), 0)).as_deref(),
+        Some("PERMISSION_MODE_NOT_ALLOWED")
+    );
+    assert!(reloaded.forget_device("dev-1", 5_000).unwrap());
+    assert_eq!(
+        code(gate_follow_up(&reloaded, Some(&book), "claudeCode", rotated, None, 0)).as_deref(),
+        Some("DEVICE_NOT_ALLOWED")
+    );
+}
+
+#[test]
+fn follow_up_revoked_mid_flight_rejects_after_launch() {
+    for mode in ["disable", "forget", "repair"] {
+        let env = Env::new();
+        let (store, book) = env.phone_started_store(NewSessionPermissionCap::Default);
+        let store = Mutex::new(store);
+        let dirs = ControlDirs { home: &env.home, app: &env.app, agent: &env.app };
+        let mut stopped = Vec::new();
+        let result = send_l1_with(
+            &store,
+            dirs,
+            "claudeCode",
+            SESSION,
+            None,
+            || 0,
+            |_, _| {
+                match mode {
+                    "disable" => {
+                        let mut guard = store.lock().unwrap();
+                        env.grant(&mut guard, &book, false, NewSessionPermissionCap::Default);
+                    }
+                    "forget" => {
+                        let mut guard = store.lock().unwrap();
+                        assert!(guard.forget_device("dev-1", 4_000).unwrap());
+                    }
+                    "repair" => {
+                        let repaired = env.pair(&[("dev-1", "pk-1", 9_000)]);
+                        let mut guard = store.lock().unwrap();
+                        env.grant(&mut guard, &repaired, true, NewSessionPermissionCap::Default);
+                    }
+                    _ => unreachable!(),
+                }
+                ControlSendResult::accepted_l1("claude-cli".to_owned())
+            },
+            |prov, sid| stopped.push((prov.to_owned(), sid.to_owned())),
+        );
+        assert!(!result.accepted, "{mode}");
+        assert_eq!(result.error_code.as_deref(), Some("DEVICE_NOT_ALLOWED"), "{mode}");
+        assert_eq!(stopped, vec![("claudeCode".to_owned(), SESSION.to_owned())], "{mode}");
+        assert_eq!(store.lock().unwrap().in_flight_count(), 0, "{mode}");
+    }
+}
+
+#[test]
+fn follow_up_reads_running_count_under_store_lock_and_respects_concurrency_cap() {
+    let env = Env::new();
+    let (store, _book) = env.phone_started_store(NewSessionPermissionCap::Default);
+    let store = Mutex::new(store);
+    let dirs = ControlDirs { home: &env.home, app: &env.app, agent: &env.app };
+    let running = AtomicUsize::new(MAX_RUNNING - 1);
+    let read_while_locked = AtomicBool::new(false);
+    let started = Barrier::new(2);
+
+    let rejected = std::thread::scope(|scope| {
+        let handle = scope.spawn(|| {
+            started.wait();
+            send_l1_with(
+                &store,
+                dirs,
+                "claudeCode",
+                SESSION,
+                None,
+                || {
+                    read_while_locked.store(store.try_lock().is_err(), Ordering::SeqCst);
+                    running.load(Ordering::SeqCst)
+                },
+                |_, _| ControlSendResult::accepted_l1("claude-cli".to_owned()),
+                |_, _| {},
+            )
+        });
+        {
+            let _guard = store.lock().unwrap();
+            started.wait();
+            std::thread::sleep(Duration::from_millis(25));
+            running.store(MAX_RUNNING, Ordering::SeqCst);
+        }
+        handle.join().unwrap()
+    });
+    assert!(read_while_locked.load(Ordering::SeqCst));
+    assert!(!rejected.accepted);
+    assert_eq!(rejected.error_code.as_deref(), Some("TOO_MANY_RUNNING"));
+
+    let running = AtomicUsize::new(0);
+    let accepted = AtomicUsize::new(0);
+    let workers = MAX_RUNNING + 2;
+    let barrier = Barrier::new(workers);
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| {
+                barrier.wait();
+                let res = send_l1_with(
+                    &store,
+                    dirs,
+                    "claudeCode",
+                    SESSION,
+                    None,
+                    || running.load(Ordering::SeqCst),
+                    |_, _| {
+                        std::thread::sleep(Duration::from_millis(20));
+                        running.fetch_add(1, Ordering::SeqCst);
+                        ControlSendResult::accepted_l1("claude-cli".to_owned())
+                    },
+                    |_, _| {},
+                );
+                if res.accepted {
+                    accepted.fetch_add(1, Ordering::SeqCst);
+                } else {
+                    assert_eq!(res.error_code.as_deref(), Some("TOO_MANY_RUNNING"));
+                }
+            });
+        }
+    });
+    assert_eq!(accepted.load(Ordering::SeqCst), MAX_RUNNING);
+    assert_eq!(running.load(Ordering::SeqCst), MAX_RUNNING);
+    assert_eq!(store.lock().unwrap().in_flight_count(), 0);
 }

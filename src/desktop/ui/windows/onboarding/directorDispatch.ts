@@ -1,13 +1,13 @@
-import { getOnboardingAgentNotice } from "../../features/plugin-kernel/onboardingRegistry";
+import { getOnboardingAgentNotice } from "../../features/plugin-kernel/onboardingRegistry.ts";
 import type { Translations } from "../../i18n";
-import { dockIslandTo, type IslandDockEdge } from "../../lib/settings/api";
-import { loadIslandPages, saveIslandPages, type IslandPagesLayout } from "../../lib/settings/islandPages";
-import { applySideDockSplitPreset, loadSideDocks, saveSideDocks, type SideDocksSettings } from "../../lib/settings/sideDocks";
+import { dockIslandTo, type IslandDockEdge } from "../../lib/settings/api.ts";
+import { loadIslandPages, saveIslandPages, type IslandPagesLayout } from "../../lib/settings/islandPages.ts";
+import { applySideDockSplitPreset, loadSideDocks, saveSideDocks, type SideDocksSettings } from "../../lib/settings/sideDocks.ts";
 import type { IslandForm } from "../../lib/settings/types";
-import { requestIslandPositionReset } from "../settings/storage";
-import { previewSideDock } from "../side-dock/api";
-import { anchorRestoreTarget, type DirectorSceneDef, type SavedIslandAnchor } from "./directorScenes";
-import { sendIslandDirectorCommand } from "./storage";
+import { requestIslandPositionReset } from "../settings/storage.ts";
+import { previewSideDock } from "../side-dock/api.ts";
+import { anchorRestoreTarget, type DirectorSceneDef, type SavedIslandAnchor } from "./directorScenes.ts";
+import { sendIslandDirectorCommand } from "./storage.ts";
 
 export type LastDispatchedKind = "collapsed" | "expanded" | "tucked" | "docked" | "agentNotice" | "sideDock";
 
@@ -59,12 +59,12 @@ export function ensureIslandAtTop(
     state.virtualDocked ||
     (env.edge !== null && env.edge !== "top") ||
     env.taskbarDocked;
+  if (targetForm && env.islandForm !== targetForm) {
+    env.onSetIslandForm(targetForm);
+  }
   if (isDocked) {
     requestIslandPositionReset();
     state.virtualDocked = false;
-  }
-  if (targetForm && env.islandForm !== targetForm) {
-    env.onSetIslandForm(targetForm);
   }
   return isDocked;
 }
@@ -74,6 +74,9 @@ export function restoreSavedAnchor(
   env: DirectorDispatchEnv,
   clearOnly: boolean,
 ): boolean {
+  window.clearTimeout(state.prepTimer);
+  state.prepTimer = 0;
+  state.expectedExpanded = null;
   closeSideDockPreviews(state);
   let hadSaved = false;
   const sideSnapshot = state.savedSideDocks;
@@ -95,11 +98,11 @@ export function restoreSavedAnchor(
     ensureIslandAtTop(state, env, target.form);
     return true;
   }
-  state.virtualDocked = true;
-  void dockIslandTo(target.target).catch((error: unknown) => console.error("Failed to restore island dock edge", error));
   if (env.islandForm !== anchor.islandForm) {
     env.onSetIslandForm(anchor.islandForm);
   }
+  state.virtualDocked = true;
+  void dockIslandTo(target.target).catch((error: unknown) => console.error("Failed to restore island dock edge", error));
   return true;
 }
 

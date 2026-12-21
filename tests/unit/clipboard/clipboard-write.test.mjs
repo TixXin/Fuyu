@@ -174,7 +174,7 @@ test("clipboard/v1 validates write parameters and propagates Rust error codes", 
       throw Object.assign(new Error("gone"), { code: "not-found" });
     },
   });
-  const bridge = await mount(MOBILE_GATEWAY_PLUGIN, { [SOURCE]: { source: "market" } });
+  const bridge = await mount(MOBILE_GATEWAY_PLUGIN, { [SOURCE]: { source: "market", official: true } });
 
   await assert.rejects(() => bridge.copyImage({ data: "", mime: "image/png" }), { code: "bad-params" });
   await assert.rejects(() => bridge.copyImage({ data: SAMPLE_B64, mime: "image/webp" }), { code: "bad-params" });
@@ -232,7 +232,7 @@ test("mobile-bridge clipboardSurface works end-to-end against the real clipboard
     },
   });
 
-  const bridgeClient = await mount(MOBILE_GATEWAY_PLUGIN, { [SOURCE]: { source: "market" } });
+  const bridgeClient = await mount(MOBILE_GATEWAY_PLUGIN, { [SOURCE]: { source: "market", official: true } });
   const stub = createGrantStub();
   stub.set("builtin:clipboard", { read: true, write: true, control: false });
   const hub = new SurfaceHub(stub.client);

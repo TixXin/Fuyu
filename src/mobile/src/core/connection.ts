@@ -44,7 +44,7 @@ export class Connection {
   private loading: Promise<void> | null = null;
   private saving: Promise<void> = Promise.resolve();
   private listeners = new Set<() => void>();
-  private forgotten = new Set<(id: string) => void>();
+  private forgotten = new Set<(id: string) => void | Promise<void>>();
   private epochs = 0;
   private readonly demo = new DemoSession(() => ++this.epochs);
   private snap: ConnectionSnapshot;
@@ -110,7 +110,7 @@ export class Connection {
     return (id ? this.links.get(id) : this.focused())?.rpc ?? null;
   }
 
-  onForget(listener: (id: string) => void): () => void {
+  onForget(listener: (id: string) => void | Promise<void>): () => void {
     this.forgotten.add(listener);
     return () => this.forgotten.delete(listener);
   }
@@ -301,7 +301,11 @@ export class Connection {
       this.save();
       this.pendingUnpairs.save();
       await this.saving;
-      for (const gone of ids) for (const listener of this.forgotten) listener(gone);
+      await Promise.allSettled(
+        ids.flatMap((gone) =>
+          [...this.forgotten].map((listener) => Promise.resolve().then(() => listener(gone))),
+        ),
+      );
       if (anyQueued || anySlow) this.pendingUnpairs.schedule(true);
       return anyUnsupported ? "unsupported" : anySlow ? "slow" : anyQueued ? "queued" : "removed";
     } finally {

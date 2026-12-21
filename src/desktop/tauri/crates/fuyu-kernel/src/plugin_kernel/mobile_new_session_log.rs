@@ -293,6 +293,31 @@ impl MobileNewSessionLedger {
         self.phone_sessions.truncate(MAX_PHONE_SESSIONS);
     }
 
+    pub fn register_phone_session_alias(
+        &mut self,
+        provider: &str,
+        source_session_id: &str,
+        alias_session_id: &str,
+    ) -> bool {
+        let trimmed = alias_session_id.trim();
+        if trimmed.is_empty()
+            || trimmed == source_session_id
+            || self.find_phone_session(provider, trimmed).is_some()
+        {
+            return false;
+        }
+        let Some(source) = self.find_phone_session(provider, source_session_id).cloned() else {
+            return false;
+        };
+        self.phone_sessions.push_front(PhoneSessionRecord {
+            session_id: trimmed.to_owned(),
+            ..source
+        });
+        self.phone_sessions.truncate(MAX_PHONE_SESSIONS);
+        self.persist();
+        true
+    }
+
     pub fn find_idempotent(&self, device_id: &str, client_id: &str, now_ms: i64) -> Option<&IdempotencyRecord> {
         let cutoff = now_ms.saturating_sub(IDEMPOTENCY_WINDOW_MS);
         self.idempotency.iter().find(|entry| {

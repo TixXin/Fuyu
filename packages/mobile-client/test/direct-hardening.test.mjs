@@ -238,7 +238,7 @@ test("S-07c: LAN pair requests enforce per-source cooldown and exponential rejec
   const immediateRetry = await makePhone("phone-user-slip");
   await assert.rejects(
     immediateRetry.connect(candidates, { pairRequest: true, confirmCode: () => true }),
-    (err) => err instanceof HandshakeError && err.code === "DENIED" && err.message === "rejected",
+    (err) => err instanceof HandshakeError && err.code === "DENIED" && err.message === "rate-limited",
   );
   assert.equal(asked, 1, "leaving after the code was shown counts as a failure, so the retry is not asked");
 
@@ -255,7 +255,7 @@ test("S-07c: LAN pair requests enforce per-source cooldown and exponential rejec
   const spam1 = await makePhone("attacker-rotated-01");
   await assert.rejects(
     spam1.connect(candidates, { pairRequest: true, confirmCode: () => true }),
-    (err) => err instanceof HandshakeError && err.code === "DENIED" && err.message === "rejected",
+    (err) => err instanceof HandshakeError && err.code === "DENIED" && err.message === "rate-limited",
   );
   assert.equal(asked, 2);
 
@@ -271,7 +271,7 @@ test("S-07c: LAN pair requests enforce per-source cooldown and exponential rejec
   const spamDuring15Min = await makePhone("attacker-rotated-03");
   await assert.rejects(
     spamDuring15Min.connect(candidates, { pairRequest: true, confirmCode: () => true }),
-    (err) => err instanceof HandshakeError && err.code === "DENIED" && err.message === "rejected",
+    (err) => err instanceof HandshakeError && err.code === "DENIED" && err.message === "rate-limited",
   );
   assert.equal(asked, 3);
 

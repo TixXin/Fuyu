@@ -228,7 +228,7 @@ fn probe_reports_honest_l3_capabilities_for_gui_and_transcript_sessions() {
     assert!(cursor_probe.needs_unlock);
     assert_eq!(cursor_probe.reason_code.as_deref(), Some("UNSUPPORTED"));
 
-    let rejected = l1::send_l1_in(
+    let rejected = super::send_l1_in(
         &std::sync::Mutex::new(crate::plugin_kernel::mobile_new_session_grants::MobileNewSessionStore::disabled_in_memory()),
         l1::ControlDirs {
             home: &home,

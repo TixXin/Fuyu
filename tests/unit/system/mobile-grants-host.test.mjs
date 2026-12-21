@@ -1,13 +1,24 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { clipboardWriteAccess } from "../../../src/desktop/ui/features/clipboard/host/writeGate.mjs";
 import { controlNoticeText, createControlNotices, declaredSurfaces, NOTICE_WINDOW_MS, provideMobileGrantsService } from "../../../src/desktop/ui/features/plugin-kernel/host/mobileGrantsHost.mjs";
+import { actorOf } from "../../../src/desktop/ui/features/timer/host/index.mjs";
 
 const SOURCE = Symbol.for("fuyu.plugin-source");
 const TIER = Symbol.for("fuyu.plugin-tier");
 const GATEWAY = { plugin: "@fuyu/mobile-bridge" };
 
-function entry(id, { source = "market", tier = "main", mobile = [], displayName = null, trusted = false, verified = false } = {}) {
-  return { options: { id, ...(trusted ? { trusted: true } : {}), ...(verified ? { verified: true } : {}), [TIER]: tier, [SOURCE]: { source, displayName, declared: { permissions: [], mobile } } } };
+function entry(id, { source = "market", tier = "main", mobile = [], displayName = null, trusted = false, verified = false, official = false, unreviewed = false } = {}) {
+  return {
+    options: {
+      id,
+      ...(trusted ? { trusted: true } : {}),
+      ...(verified ? { verified: true } : {}),
+      ...(unreviewed ? { unreviewed: true } : {}),
+      [TIER]: tier,
+      [SOURCE]: { source, ...(official ? { official: true } : {}), displayName, declared: { permissions: [], mobile } },
+    },
+  };
 }
 
 function fakeHost(entries, rust = {}) {
@@ -45,7 +56,7 @@ function fakeHost(entries, rust = {}) {
 const site = { plugin: "builtin:clipboard", device: "Pixel 9", level: "control", method: "pasteText" };
 
 test("only the gateway's host part may authorize, record or revoke; app windows may only read", async () => {
-  const host = fakeHost([entry("@fuyu/mobile-bridge"), entry("@evil/clone"), entry("@fuyu/mobile-bridge-dev", { source: "manual" })], {
+  const host = fakeHost([entry("@fuyu/mobile-bridge", { official: true }), entry("@evil/clone"), entry("@fuyu/mobile-bridge-dev", { source: "manual" })], {
     grants: () => ({ grants: [] }),
   });
   for (const caller of [{ plugin: "@evil/clone" }, { plugin: "@fuyu/mobile-bridge", window: "settings" }, { window: "settings" }]) {
@@ -64,7 +75,7 @@ test("only the gateway's host part may authorize, record or revoke; app windows 
 
 test("authorize checks the call in Rust and passes its refusal on; only a control call recorded as succeeded shows on the island", async () => {
   let refuse = null;
-  const host = fakeHost([entry("@fuyu/mobile-bridge"), entry("@ann/home", { displayName: { "zh-CN": "家居", en: "Home" } })], {
+  const host = fakeHost([entry("@fuyu/mobile-bridge", { official: true }), entry("@ann/home", { displayName: { "zh-CN": "家居", en: "Home" } })], {
     authorize: () => {
       if (refuse) throw Object.assign(new Error("no"), { code: refuse });
       return { allowed: true };
@@ -150,4 +161,33 @@ test("declared surfaces exclude restricted and untrusted manual plugins but allo
     { plugin: "@dave/trusted-hand", displayName: null, surfaces: quotes },
     { plugin: "@eve/verified-hand", displayName: null, surfaces: quotes },
   ]);
+});
+
+test("mobileGrants, timer and clipboard gates require a verified official mobile-bridge package", async () => {
+  const lookalikes = [
+    entry("@fuyu/mobile-bridge", { source: "market", official: false }),
+    entry("@fuyu/mobile-bridge", { source: "market", official: true, unreviewed: true }),
+    entry("@fuyu/mobile-bridge", { source: "dev", official: true }),
+    entry("@fuyu/mobile-bridge", { source: "manual", official: true }),
+    entry("@fuyu/mobile-bridge", { source: "market", official: true, tier: "restricted" }),
+  ];
+  for (const fake of lookalikes) {
+    const label = `${fake.options[SOURCE].source} official=${fake.options[SOURCE].official === true} unreviewed=${fake.options.unreviewed === true} tier=${fake.options[TIER]}`;
+    const host = fakeHost([fake]);
+    await assert.rejects(host.impl.authorize(site, GATEWAY), { code: "forbidden" }, label);
+    const ctx = { loader: { entries: () => [fake] }, rust: { call: async () => ({ computer: true }) } };
+    assert.equal(actorOf(ctx, GATEWAY), "@fuyu/mobile-bridge", label);
+    assert.equal(await clipboardWriteAccess(ctx, GATEWAY), "forbidden", label);
+  }
+
+  for (const trustedEntry of [
+    entry("@fuyu/mobile-bridge", { source: "market", official: true }),
+    entry("@fuyu/mobile-bridge", { source: "builtin" }),
+  ]) {
+    const host = fakeHost([trustedEntry]);
+    assert.deepEqual(await host.impl.authorize(site, GATEWAY), { allowed: true });
+    const ctx = { loader: { entries: () => [trustedEntry] }, rust: { call: async () => null } };
+    assert.equal(actorOf(ctx, GATEWAY), undefined);
+    assert.equal(await clipboardWriteAccess(ctx, GATEWAY), "allowed");
+  }
 });

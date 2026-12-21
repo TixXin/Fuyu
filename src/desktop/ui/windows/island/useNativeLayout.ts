@@ -16,18 +16,20 @@ export function useNativeLayout(settings: IslandSettings, hideTuckStrip = false)
     inFlight: boolean;
     pending: IslandSettings;
     active: IslandSettings;
+    waiters: Array<() => void>;
   }>({
     frame: null,
     inFlight: false,
     pending: settings,
     active: settings,
+    waiters: [],
   });
   const hideTuckStripRef = useRef(hideTuckStrip);
   hideTuckStripRef.current = hideTuckStrip;
   const syncedForm = useRef(settings.islandForm);
   useIslandForm(shownIslandForm(settings.islandForm, useAutoIslandForm()));
 
-  const syncNativeLayout = useCallback(async (nextSettings: IslandSettings) => {
+  const applyNativeLayout = useCallback(async (nextSettings: IslandSettings) => {
     const animate = syncedForm.current !== nextSettings.islandForm && formMotion(nextSettings);
     syncedForm.current = nextSettings.islandForm;
     try {
@@ -54,21 +56,54 @@ export function useNativeLayout(settings: IslandSettings, hideTuckStrip = false)
     }
 
     const nextSettings = syncState.pending;
+    const batchWaiters = syncState.waiters;
+    syncState.waiters = [];
     syncState.active = nextSettings;
     syncState.inFlight = true;
 
-    void syncNativeLayout(nextSettings).finally(() => {
+    void applyNativeLayout(nextSettings).finally(() => {
       const latestState = layoutSync.current;
       latestState.inFlight = false;
+      for (const resolve of batchWaiters) resolve();
 
       if (latestState.pending !== latestState.active) {
+        if (latestState.waiters.length > 0) {
+          flushNativeLayout();
+          return;
+        }
         latestState.frame = window.requestAnimationFrame(() => {
           latestState.frame = null;
           flushNativeLayout();
         });
+        return;
+      }
+
+      if (latestState.waiters.length > 0) {
+        const sameWaiters = latestState.waiters;
+        latestState.waiters = [];
+        for (const resolve of sameWaiters) resolve();
       }
     });
-  }, [syncNativeLayout]);
+  }, [applyNativeLayout]);
+
+  const syncNativeLayout = useCallback(
+    (nextSettings: IslandSettings) => {
+      const syncState = layoutSync.current;
+      if (syncState.frame !== null) {
+        window.cancelAnimationFrame(syncState.frame);
+        syncState.frame = null;
+      }
+      syncState.pending = nextSettings;
+      const promise = new Promise<void>((resolve) => {
+        syncState.waiters.push(resolve);
+      });
+      if (!syncState.inFlight) {
+        flushNativeLayout();
+      }
+      return promise;
+    },
+    [flushNativeLayout],
+  );
 
   const scheduleNativeLayout = useCallback(
     (nextSettings: IslandSettings) => {

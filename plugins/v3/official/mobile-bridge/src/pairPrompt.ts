@@ -28,10 +28,11 @@ export interface PairNotices {
   on(event: "action", listener: (event: { pluginId: string; action: string }) => void): unknown;
 }
 
-type Pending = PairRequestView & { settle(allow: boolean): void };
+type Pending = PairRequestView & { allowAction: string; denyAction: string; settle(allow: boolean): void };
 
-const ALLOW_LABELS = new Set(Object.values(TEXT).map((copy) => copy.requestAllow));
-const DENY_LABELS = new Set(Object.values(TEXT).map((copy) => copy.requestDeny));
+function actionLabel(base: string, code: string): string {
+  return `${base} ${code}`;
+}
 
 function quietly(run: () => unknown) {
   try {
@@ -52,15 +53,17 @@ export function createPairPrompt(ctx: Context, changed: () => void, notices: Pai
 
   quietly(() =>
     ctx.activities.onPress(({ id, button }) => {
-      if (id === PAIR_ACTIVITY) answer(button === ALLOW);
+      if (id !== PAIR_ACTIVITY || !pending) return;
+      if (button === `${ALLOW}:${pending.code}`) answer(true);
+      else if (button === `${DENY}:${pending.code}`) answer(false);
     }),
   );
 
   quietly(() =>
     notices?.on("action", ({ pluginId, action }) => {
-      if (pluginId !== PLUGIN_ID) return;
-      if (ALLOW_LABELS.has(action)) answer(true);
-      else if (DENY_LABELS.has(action)) answer(false);
+      if (pluginId !== PLUGIN_ID || !pending) return;
+      if (action === pending.allowAction) answer(true);
+      else if (action === pending.denyAction) answer(false);
     }),
   );
 
@@ -74,11 +77,11 @@ export function createPairPrompt(ctx: Context, changed: () => void, notices: Pai
     }
   };
 
-  const show = async (request: PairRequest) => {
+  const show = async (request: PairRequest, allowAction: string, denyAction: string) => {
     const copy = TEXT[currentLocale()];
     const title = copy.requestTitle(request.name).slice(0, 120);
     const body = copy.requestBody(request.code);
-    if (await noticeShown(title, body, [copy.requestAllow, copy.requestDeny])) return;
+    if (await noticeShown(title, body, [allowAction, denyAction])) return;
     try {
       await ctx.activities.start(PAIR_ACTIVITY, {
         title,
@@ -86,8 +89,8 @@ export function createPairPrompt(ctx: Context, changed: () => void, notices: Pai
         state: "waiting",
         icon: "bell",
         buttons: [
-          { id: ALLOW, label: copy.requestAllow },
-          { id: DENY, label: copy.requestDeny },
+          { id: `${ALLOW}:${request.code}`, label: copy.requestAllow },
+          { id: `${DENY}:${request.code}`, label: copy.requestDeny },
         ],
       });
     } catch {
@@ -100,6 +103,9 @@ export function createPairPrompt(ctx: Context, changed: () => void, notices: Pai
       if (pending) return Promise.resolve(false);
       return new Promise<boolean>((resolve) => {
         let stopTimer: (() => unknown) | null = null;
+        const copy = TEXT[currentLocale()];
+        const allowAction = actionLabel(copy.requestAllow, request.code);
+        const denyAction = actionLabel(copy.requestDeny, request.code);
         const settle = (allow: boolean) => {
           if (pending?.settle !== settle) return;
           pending = null;
@@ -108,11 +114,11 @@ export function createPairPrompt(ctx: Context, changed: () => void, notices: Pai
           changed();
           resolve(allow);
         };
-        pending = { name: request.name, code: request.code, expiresAt: Date.now() + PAIR_REQUEST_WAIT_MS, settle };
+        pending = { name: request.name, code: request.code, expiresAt: Date.now() + PAIR_REQUEST_WAIT_MS, allowAction, denyAction, settle };
         stopTimer = ctx.setTimeout(() => settle(false), PAIR_REQUEST_WAIT_MS);
         // eslint-disable-next-line fuyu/no-unmanaged-listener -- the signal belongs to one pair request and is dropped once the request ends
         request.signal.addEventListener("abort", () => settle(false), { once: true });
-        void show(request);
+        void show(request, allowAction, denyAction);
         changed();
       });
     },
