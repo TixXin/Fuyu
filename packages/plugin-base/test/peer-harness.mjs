@@ -68,28 +68,77 @@ export function hostEnv() {
   return env;
 }
 
+const PIPE_CLOSED_CODES = new Set(["EPIPE", "ERR_STREAM_DESTROYED", "ERR_STREAM_WRITE_AFTER_END"]);
+
 export function launch(dir, args, nodeArgs = []) {
   const child = spawn(process.execPath, ["--disallow-code-generation-from-strings", ...nodeArgs, MAIN, "--dir", dir, ...args], { stdio: ["pipe", "pipe", "pipe"], env: hostEnv() });
-  cleanup.push(() => child.kill("SIGKILL"));
   const messages = [];
   const waiters = [];
   let requestHandler = null;
   const notifyListeners = [];
+  let stderr = "";
+  let closed = null;
+  let exiting = false;
+  const isClosed = () => Boolean(exiting || closed || child.exitCode !== null || child.signalCode !== null || child.killed || child.stdin.destroyed || !child.stdin.writable);
+  const failWaiters = (reason) => {
+    exiting = true;
+    closed ??= reason;
+    for (const waiter of waiters.splice(0)) waiter.reject(new Error(`${closed}; stderr: ${stderr}`));
+  };
+  child.stdin.on("error", (error) => {
+    if (PIPE_CLOSED_CODES.has(error?.code)) {
+      exiting = true;
+      return;
+    }
+    failWaiters(`child stdin error (${error?.message ?? error})`);
+  });
+  child.stdout.on("error", () => {});
+  child.stderr.on("error", () => {});
+  const writeMessage = (payload) => {
+    if (isClosed()) return false;
+    try {
+      child.stdin.write(`${JSON.stringify(payload)}\n`, (error) => {
+        if (!error) return;
+        if (PIPE_CLOSED_CODES.has(error.code)) {
+          exiting = true;
+          return;
+        }
+        failWaiters(`child stdin write failed (${error.message})`);
+      });
+      return true;
+    } catch (error) {
+      if (PIPE_CLOSED_CODES.has(error?.code)) {
+        exiting = true;
+        return false;
+      }
+      throw error;
+    }
+  };
+  cleanup.push(async () => {
+    exiting = true;
+    if (!child.stdin.destroyed) child.stdin.destroy();
+    if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    await Promise.race([exited, sleep(2000)]);
+  });
   createInterface({ input: child.stdout }).on("line", (line) => {
-    const message = JSON.parse(line);
+    let message;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      stderr += `${line}\n`;
+      return;
+    }
     if (message.id !== undefined && typeof message.method === "string" && requestHandler) {
       Promise.resolve()
         .then(() => requestHandler(message.method, message.params))
         .then(
-          (result) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: message.id, result: result ?? null })}\n`),
+          (result) => writeMessage({ jsonrpc: "2.0", id: message.id, result: result ?? null }),
           (error) =>
-            child.stdin.write(
-              `${JSON.stringify({
-                jsonrpc: "2.0",
-                id: message.id,
-                error: { code: error?.code ?? "failed", message: String(error?.message ?? error), ...(error?.data === undefined ? {} : { data: error.data }) },
-              })}\n`,
-            ),
+            writeMessage({
+              jsonrpc: "2.0",
+              id: message.id,
+              error: { code: error?.code ?? "failed", message: String(error?.message ?? error), ...(error?.data === undefined ? {} : { data: error.data }) },
+            }),
         );
       return;
     }
@@ -99,37 +148,50 @@ export function launch(dir, args, nodeArgs = []) {
     messages.push(message);
     for (const waiter of [...waiters]) if (waiter.match(message)) waiters.splice(waiters.indexOf(waiter), 1) && waiter.resolve(message);
   });
-  let stderr = "";
-  let closed = null;
   child.stderr.on("data", (chunk) => (stderr += chunk));
-  const failWaiters = (reason) => {
-    closed ??= reason;
-    for (const waiter of waiters.splice(0)) waiter.reject(new Error(`${closed}; stderr: ${stderr}`));
-  };
+  child.once("exit", () => {
+    exiting = true;
+  });
   child.once("error", (error) => failWaiters(`child process failed to start (${error.message})`));
-  child.once("close", (code, signal) => failWaiters(`child process exited before matching message (code=${code}, signal=${signal})`));
+  const exited = new Promise((resolve) => {
+    child.once("close", (code, signal) => {
+      failWaiters(`child process exited before matching message (code=${code}, signal=${signal})`);
+      resolve({ code, signal, stderr });
+    });
+  });
   const next = (match, ms = 60000) =>
     new Promise((resolve, reject) => {
       const found = messages.find(match);
       if (found) return resolve(found);
       if (closed) return reject(new Error(`${closed}; stderr: ${stderr}`));
-      const timer = setTimeout(() => {
-        const at = waiters.indexOf(waiter);
-        if (at !== -1) waiters.splice(at, 1);
-        reject(new Error(`no matching message in ${ms} ms; stderr: ${stderr}`));
-      }, ms);
+      const timer =
+        typeof ms === "number"
+          ? setTimeout(() => {
+              const at = waiters.indexOf(waiter);
+              if (at !== -1) waiters.splice(at, 1);
+              reject(new Error(`no matching message in ${ms} ms; stderr: ${stderr}`));
+            }, ms)
+          : null;
       const waiter = {
         match,
-        resolve: (message) => (clearTimeout(timer), resolve(message)),
-        reject: (error) => (clearTimeout(timer), reject(error)),
+        resolve: (message) => {
+          if (timer) clearTimeout(timer);
+          resolve(message);
+        },
+        reject: (error) => {
+          if (timer) clearTimeout(timer);
+          reject(error);
+        },
       };
       waiters.push(waiter);
     });
   let id = 100;
   const call = async (method, params) => {
+    if (closed) throw new Error(`${closed}; stderr: ${stderr}`);
     const asked = ++id;
-    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: asked, method, params })}\n`);
-    const answer = await next((message) => message.id === asked && !message.method);
+    const pending = next((message) => message.id === asked && !message.method);
+    writeMessage({ jsonrpc: "2.0", id: asked, method, params });
+    const answer = await pending;
     if (answer.error) {
       throw Object.assign(new Error(answer.error.message), { code: answer.error.code, data: answer.error.data });
     }
@@ -137,11 +199,13 @@ export function launch(dir, args, nodeArgs = []) {
   };
   const notify = (name, data, pushMethod = "peer.push") => {
     const asked = ++id;
-    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: asked, method: pushMethod, params: { name, data } })}\n`);
+    writeMessage({ jsonrpc: "2.0", id: asked, method: pushMethod, params: { name, data } });
   };
   return {
     dir,
     child,
+    exited,
+    closedReason: () => (closed ? `${closed}; stderr: ${stderr}` : null),
     next,
     call,
     notify,

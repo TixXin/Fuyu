@@ -245,3 +245,27 @@ test("PeerLink.open rejects when the main host closes the socket before welcome"
   cleanup.push(() => link.close());
   await assert.rejects(link.open(), (error) => error.code === "peer-gone");
 });
+
+test("peer-harness launch absorbs EPIPE after early child exit and rejects calls with the exit reason", async () => {
+  const space = workspace({
+    "app/builtins.json": JSON.stringify({ format: 1, plugins: [{ id: "probe", kind: "essential", root: "probe", host: "index.mjs" }] }),
+    "app/probe/index.mjs": `export function apply(ctx) { void ctx.rust.call("probe.ping").catch(() => null); }\n`,
+    "plugins.yml": config([]),
+  });
+  cleanup.push(space.remove);
+  const host = launch(space.dir, ["--tier", "main", "--builtins", join(space.dir, "app")]);
+  let handled;
+  const seen = new Promise((resolve) => {
+    handled = resolve;
+  });
+  host.onRequest(async () => {
+    host.child.kill("SIGKILL");
+    await host.exited;
+    handled();
+    return { ok: true };
+  });
+  await assert.rejects(host.next((message) => message.method === "ready"), /child process exited before matching message/);
+  await seen;
+  await sleep(20);
+  await assert.rejects(host.call("ping"), /child process exited before matching message/);
+});
