@@ -1,0 +1,199 @@
+{
+  "codeNotes": {
+    "flyl1u": {
+      "tier": "origin",
+      "role": {
+        "zh-CN": "起源",
+        "en": "Origin"
+      },
+      "summary": {
+        "zh-CN": "上游项目 fly-island 的作者，写下第一行代码，为浮屿种下最初的灵感与骨架。",
+        "en": "Creator of upstream fly-island who wrote the first line of code and inspired Fuyu."
+      },
+      "types": ["code", "design"]
+    },
+    "TixXin": {
+      "tier": "maintainer",
+      "role": {
+        "zh-CN": "主创 / 维护者",
+        "en": "Creator & Maintainer"
+      },
+      "summary": {
+        "zh-CN": "浮屿主创与日常维护者，推进悬浮岛交互、插件平台第 3 版「万物皆插件」与多平台打磨。",
+        "en": "Creator and maintainer driving the island UX, Plugin Platform v3, and cross-platform craft."
+      },
+      "types": ["code", "design", "docs", "plugin", "test", "i18n"]
+    },
+    "ShengLin1001": {
+      "tier": "core",
+      "role": {
+        "zh-CN": "核心协作者",
+        "en": "Core Collaborator"
+      },
+      "summary": {
+        "zh-CN": "参与待办、岛内视图切换胶囊等核心体验，并长期提交议题与细节反馈。",
+        "en": "Built Todo and in-island view switcher pills, plus extensive design and QA feedback."
+      },
+      "types": ["code", "design", "plugin", "test", "feedback"]
+    },
+    "yiumanlenong": {
+      "tier": "code",
+      "summary": {
+        "zh-CN": "剪贴板快捷键支持与任务栏遮挡修复。",
+        "en": "Clipboard shortcuts and taskbar overlap fixes."
+      },
+      "types": ["code", "test"]
+    },
+    "abramovathekla621": {
+      "tier": "code",
+      "summary": {
+        "zh-CN": "插件权限模型与运行安全加固。",
+        "en": "Plugin permission boundaries and security hardening."
+      },
+      "types": ["code", "plugin"]
+    },
+    "feiyu-labs": {
+      "tier": "code",
+      "summary": {
+        "zh-CN": "AI 代理状态监控链路性能优化。",
+        "en": "Agent status tracking performance improvements."
+      },
+      "types": ["code"]
+    },
+    "Toastaspiring": {
+      "tier": "code",
+      "summary": {
+        "zh-CN": "音乐播放器卡片交互与播放体验改进。",
+        "en": "Music player card interaction and playback fixes."
+      },
+      "types": ["code"]
+    },
+    "Chenxuan-Xie": {
+      "tier": "code",
+      "summary": {
+        "zh-CN": "列表菜单交互与边界状态修复。",
+        "en": "List menu interaction and edge-case fixes."
+      },
+      "types": ["code"]
+    }
+  },
+  "reporterNotes": {},
+  "community": {
+    "zh-CN": "谢谢微信群里每一位截图、报 bug、提脑洞的你——浮屿很多打磨细节，都始于群里一句「这里好像有点怪」。",
+    "en": "Thank you to everyone in our WeChat community who shared screenshots, bug reports, and ideas — so many refinements began with a casual note."
+  },
+  "bots": [
+    {
+      "id": "fuxi-autopilot",
+      "name": "Fuxi Autopilot",
+      "role": {
+        "zh-CN": "浮汐自动驾驶",
+        "en": "Fuxi Autopilot"
+      },
+      "desc": {
+        "zh-CN": "收集群里反馈并自动推进修复与整理。",
+        "en": "Collects community feedback and helps turn reports into fixes."
+      },
+      "url": "https://github.com/TixXin/fuyu"
+    },
+    {
+      "id": "dependabot",
+      "name": "dependabot",
+      "role": {
+        "zh-CN": "依赖看门人",
+        "en": "Dependency Keeper"
+      },
+      "desc": {
+        "zh-CN": "按时提醒更新依赖与安全补丁。",
+        "en": "Keeps dependencies tidy and security patches up to date."
+      },
+      "url": "https://github.com/dependabot"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "origin",
+      "date": "2026-07-04",
+      "tone": "origin",
+      "title": {
+        "zh-CN": "第一行代码（fly-island）",
+        "en": "First Line of Code (fly-island)"
+      },
+      "desc": {
+        "zh-CN": "一切从上游项目 fly-island 开始，桌面顶部浮起第一块小小的灵动区域。",
+        "en": "Everything began with upstream fly-island — the first floating pill at the top of the screen."
+      },
+      "peopleIds": ["flyl1u"]
+    },
+    {
+      "id": "first-prs",
+      "date": "2026-10-28",
+      "tone": "normal",
+      "title": {
+        "zh-CN": "第一批外部贡献者合入",
+        "en": "First External Contributors Merged"
+      },
+      "desc": {
+        "zh-CN": "不再是一个人的自留地：待办、剪贴板快捷键、代理性能优化陆续落地。",
+        "en": "No longer a solo journey: Todo, clipboard shortcuts, and agent status optimizations landed."
+      },
+      "peopleIds": ["ShengLin1001", "yiumanlenong", "feiyu-labs"]
+    },
+    {
+      "id": "open-source",
+      "date": "2026-11-03",
+      "tone": "accent",
+      "title": {
+        "zh-CN": "仓库正式开源登陆 GitHub",
+        "en": "Open-Sourced on GitHub"
+      },
+      "desc": {
+        "zh-CN": "向所有人敞开代码与议题，开启高频迭代与社区共创。",
+        "en": "Opened the repository and issues to the community, kicking off rapid collaboration."
+      },
+      "peopleIds": ["TixXin"]
+    },
+    {
+      "id": "rename-fuyu",
+      "date": "2026-11-10",
+      "tone": "normal",
+      "title": {
+        "zh-CN": "正式改名「浮屿 Fuyu」",
+        "en": "Renamed to Fuyu"
+      },
+      "desc": {
+        "zh-CN": "小水母成为新徽章，插件安全、音乐播放器与菜单细节不断完善。",
+        "en": "The glowing jellyfish debuted alongside plugin security, music player, and menu refinements."
+      },
+      "peopleIds": ["abramovathekla621", "Toastaspiring", "Chenxuan-Xie"]
+    },
+    {
+      "id": "plugin-v3",
+      "date": "2026-12",
+      "tone": "normal",
+      "title": {
+        "zh-CN": "插件平台第 3 版「万物皆插件」",
+        "en": "Plugin Platform v3: Everything is a Plugin"
+      },
+      "desc": {
+        "zh-CN": "社区测试与反馈者提交了大量真实场景线索，帮新平台站稳脚跟。",
+        "en": "Community testers and reporters surfaced real-world edge cases that hardened v3."
+      },
+      "showReporters": true
+    },
+    {
+      "id": "growing",
+      "date": "2026-12",
+      "tone": "accent",
+      "title": {
+        "zh-CN": "浮屿持续生长",
+        "en": "Fuyu Keeps Growing"
+      },
+      "desc": {
+        "zh-CN": "微信群里的每一条声音，加上两位勤快的机器人伙伴，一起托住日常迭代。",
+        "en": "Every voice in the WeChat community — plus two tireless bot companions — keeps the island thriving."
+      },
+      "showCommunityAndBots": true
+    }
+  ]
+}
