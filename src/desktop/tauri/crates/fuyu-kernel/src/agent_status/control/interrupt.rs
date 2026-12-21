@@ -85,15 +85,25 @@ pub(super) fn track(provider: &str, session_id: &str, child: Child) {
 }
 
 pub(super) fn track_mobile_new_session(provider: &str, session_id: &str, device_id: &str, child: Child) {
+    track_for_phone(provider, session_id, device_id, child, true);
+}
+
+pub(super) fn track_phone_follow_up(provider: &str, session_id: &str, device_id: &str, child: Child) {
+    track_for_phone(provider, session_id, device_id, child, false);
+}
+
+fn track_for_phone(provider: &str, session_id: &str, device_id: &str, child: Child, process_group: bool) {
     let mut map = children();
     map.retain(|_, item| alive(item));
     let trimmed = device_id.trim();
+    #[cfg(windows)]
+    let _ = process_group;
     map.insert(
         key(provider, session_id),
         TrackedChild {
             child,
             #[cfg(not(windows))]
-            process_group: true,
+            process_group,
             mobile_new_session: true,
             started_by_device: (!trimmed.is_empty()).then(|| trimmed.to_owned()),
         },

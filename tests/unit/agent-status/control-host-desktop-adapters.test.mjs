@@ -4,7 +4,7 @@ import { createControlAdapterRegistry, provideControlService } from "../../../sr
 
 const SOURCE = Symbol.for("fuyu.plugin-source");
 const PLUGINS = [
-  { options: { id: "@fuyu/mobile-bridge", [SOURCE]: { source: "market", declared: { permissions: [] } } } },
+  { options: { id: "@fuyu/mobile-bridge", [SOURCE]: { source: "market", official: true, declared: { permissions: [] } } } },
   { options: { id: "nosy-tool", [SOURCE]: { source: "market", declared: { permissions: ["computer:control"] } } } },
 ];
 const BRIDGE = { plugin: "@fuyu/mobile-bridge" };

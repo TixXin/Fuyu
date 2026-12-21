@@ -15,6 +15,7 @@ mod interrupt;
 mod l1;
 pub mod new_session;
 mod new_session_spawn;
+mod phone_follow_up;
 mod terminal_guard;
 pub mod terminal_session;
 mod vscode_bridge;
@@ -35,6 +36,8 @@ pub use new_session::{
 mod cli_stdin_tests;
 #[cfg(test)]
 mod new_session_tests;
+#[cfg(test)]
+mod phone_follow_up_tests;
 #[cfg(test)]
 mod terminal_guard_tests;
 #[cfg(test)]

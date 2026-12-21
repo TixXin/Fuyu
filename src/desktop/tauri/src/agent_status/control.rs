@@ -87,6 +87,7 @@ pub(crate) fn send_l1(
     let (app_dir, agent_dir) = dirs()?;
     let home_dir = windows_home_dir().map_err(|error| ServeError::new("failed", error))?;
     Ok(send_l1_in(
+        mobile_new_session::store(),
         ControlDirs {
             home: &home_dir,
             app: &app_dir,

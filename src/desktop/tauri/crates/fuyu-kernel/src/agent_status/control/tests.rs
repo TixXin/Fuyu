@@ -229,6 +229,7 @@ fn probe_reports_honest_l3_capabilities_for_gui_and_transcript_sessions() {
     assert_eq!(cursor_probe.reason_code.as_deref(), Some("UNSUPPORTED"));
 
     let rejected = l1::send_l1_in(
+        &std::sync::Mutex::new(crate::plugin_kernel::mobile_new_session_grants::MobileNewSessionStore::disabled_in_memory()),
         l1::ControlDirs {
             home: &home,
             app: &app_dir,
@@ -628,19 +629,19 @@ fn l1_terminal_channels_return_bad_text_using_shared_terminal_validator() {
     let _ = fs::remove_dir_all(&dir);
 
     for bad in ["stop\x03", "hi\x1b[201~rm -rf /", "csi\u{009b}201~x", "line\rbreak"] {
-        let res = l1::send_l1_channel(l1::L1Channel::Vscode(vs.clone()), &ctx, "claudeCode", bad, None, None, None);
+        let res = l1::send_l1_channel(l1::L1Channel::Vscode(vs.clone()), &ctx, "claudeCode", bad, None, None, None, None);
         assert!(!res.accepted);
         assert_eq!(res.error_code.as_deref(), Some("BAD_TEXT"));
         assert_eq!(validate_terminal_text(bad), terminal_session::validate_text(bad));
     }
     let waiting = l1::SessionContext { phase: Some("waiting"), ..ctx.clone() };
-    let refused = l1::send_l1_channel(l1::L1Channel::Vscode(vs.clone()), &waiting, "claudeCode", "yes go", None, None, None);
+    let refused = l1::send_l1_channel(l1::L1Channel::Vscode(vs.clone()), &waiting, "claudeCode", "yes go", None, None, None, None);
     assert_eq!(refused.error_code.as_deref(), Some("SESSION_BUSY"));
-    let unknown = l1::send_l1_channel(l1::L1Channel::Vscode(vs.clone()), &ctx, "claudeCode", "yes go", None, None, None);
+    let unknown = l1::send_l1_channel(l1::L1Channel::Vscode(vs.clone()), &ctx, "claudeCode", "yes go", None, None, None, None);
     assert!(!unknown.accepted);
     assert_eq!(unknown.error_code.as_deref(), Some("SESSION_BUSY"));
     for open in [l1::SessionContext { phase: Some("running"), ..ctx.clone() }, l1::SessionContext { phase: Some("waiting"), closed: true, ..ctx.clone() }] {
-        let tried = l1::send_l1_channel(l1::L1Channel::Vscode(vs.clone()), &open, "claudeCode", "yes go", None, None, None);
+        let tried = l1::send_l1_channel(l1::L1Channel::Vscode(vs.clone()), &open, "claudeCode", "yes go", None, None, None, None);
         assert_ne!(tried.error_code.as_deref(), Some("SESSION_BUSY"));
     }
     for ok in ["你好\n第二行\t测试", "完成 🎉🚀👨‍👩‍👧‍👦", "line 1\nline 2\n"] {

@@ -26,6 +26,20 @@ const FORBIDDEN_HOME_SUBDIRS: &[&str] = &[
     ".config",
     ".kube",
     ".docker",
+    ".local",
+    ".cargo",
+    ".rustup",
+    ".npm",
+    ".nvm",
+    ".pnpm-store",
+    ".yarn",
+    ".bun",
+    ".deno",
+    ".volta",
+    ".pyenv",
+    ".rbenv",
+    ".sdkman",
+    ".gem",
     "Library",
     "AppData",
 ];
@@ -59,6 +73,10 @@ const UNIX_FORBIDDEN_PREFIXES: &[&str] = &[
     "/private/var/run",
     "/private/var/spool",
     "/private/var/vm",
+    "/tmp",
+    "/private/tmp",
+    "/var/tmp",
+    "/private/var/tmp",
 ];
 
 const UNIX_FORBIDDEN_EXACT: &[&str] = &[
@@ -66,8 +84,6 @@ const UNIX_FORBIDDEN_EXACT: &[&str] = &[
     "/var",
     "/private",
     "/private/var",
-    "/tmp",
-    "/private/tmp",
     "/Volumes",
     "/Users",
     "/home",
@@ -109,7 +125,7 @@ pub fn validate_allowed_dir_path(raw: &str, home_dir: &Path, app_dir: &Path) -> 
         return Err(DirValidationError::NotDirectory);
     }
     let cleaned = strip_verbatim_prefix(&canonical).ok_or(DirValidationError::NetworkPath)?;
-    if is_network_path_raw(&cleaned.to_string_lossy()) {
+    if is_network_path_raw(&cleaned.to_string_lossy()) || on_network_volume(&cleaned) {
         return Err(DirValidationError::NetworkPath);
     }
     if is_forbidden_dir(&cleaned, home_dir, app_dir) {
@@ -134,7 +150,10 @@ pub fn verify_allowed_dir_for_launch(
     if path_compare_key(&cleaned) != path_compare_key(raw) {
         return Err("DIR_CHANGED");
     }
-    if is_network_path_raw(&cleaned.to_string_lossy()) || is_forbidden_dir(&cleaned, home_dir, app_dir) {
+    if is_network_path_raw(&cleaned.to_string_lossy())
+        || on_network_volume(&cleaned)
+        || is_forbidden_dir(&cleaned, home_dir, app_dir)
+    {
         return Err("DIR_CHANGED");
     }
     if !claude_dir_trusted(home_dir, &cleaned) {
@@ -281,6 +300,16 @@ fn is_network_path_raw(raw: &str) -> bool {
             || raw == "/Network"
             || raw.starts_with("/Network/")
     }
+}
+
+#[cfg(target_os = "macos")]
+fn on_network_volume(path: &Path) -> bool {
+    fuyu_platform::macos::volume::is_local(path) != Some(true)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn on_network_volume(_path: &Path) -> bool {
+    false
 }
 
 fn is_same_or_inside(candidate: &str, base: &str) -> bool {

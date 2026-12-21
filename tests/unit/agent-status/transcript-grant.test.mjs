@@ -7,12 +7,12 @@ const TIER = Symbol.for("fuyu.plugin-tier");
 const BRIDGE = "@fuyu/mobile-bridge";
 const SESSION = { provider: "claudeCode", sessionId: "a1" };
 
-function plugin(id, source, { permissions = [], restricted = false } = {}) {
-  return { options: { id, [SOURCE]: { source, declared: { permissions } }, ...(restricted ? { [TIER]: "restricted" } : {}) } };
+function plugin(id, source, { permissions = [], restricted = false, official = false } = {}) {
+  return { options: { id, [SOURCE]: { source, official, declared: { permissions } }, ...(restricted ? { [TIER]: "restricted" } : {}) } };
 }
 
 const PLUGINS = [
-  plugin(BRIDGE, "market"),
+  plugin(BRIDGE, "market", { official: true }),
   plugin("granted-reader", "market", { permissions: ["agents:transcript"] }),
   plugin("ungranted-reader", "market", { permissions: ["agents:transcript"] }),
   plugin("undeclared-reader", "market"),
@@ -104,7 +104,7 @@ test("a phone remote from a hand-installed copy is not trusted", async () => {
   try {
     assert.equal(await outcome(impl.tail(SESSION, { plugin: BRIDGE })), "permission-undeclared");
   } finally {
-    PLUGINS[0] = plugin(BRIDGE, "market");
+    PLUGINS[0] = plugin(BRIDGE, "market", { official: true });
   }
 });
 

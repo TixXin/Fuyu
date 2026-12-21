@@ -336,6 +336,15 @@ fn forbidden_locations_unc_other_users_and_untrusted_dirs_are_rejected() {
         ".config",
         ".kube",
         ".docker",
+        ".local",
+        ".local/bin",
+        ".cargo",
+        ".cargo/bin",
+        ".rustup",
+        ".npm",
+        ".nvm",
+        ".nvm/versions",
+        ".bun",
         "Library",
         "Library/LaunchAgents",
         "AppData",
@@ -382,6 +391,23 @@ fn forbidden_locations_unc_other_users_and_untrusted_dirs_are_rejected() {
             validate_allowed_dir_path(&upper_lib.to_string_lossy(), &env.home, &env.app),
             Err(DirValidationError::ForbiddenLocation)
         );
+    }
+
+    #[cfg(unix)]
+    {
+        let shared_tmp = PathBuf::from("/tmp").join(format!("fuyu-mns-tmp-{}", std::process::id()));
+        fs::create_dir_all(shared_tmp.join("nested")).unwrap();
+        for target in [shared_tmp.clone(), shared_tmp.join("nested")] {
+            assert_eq!(
+                validate_allowed_dir_path(&target.to_string_lossy(), &env.home, &env.app),
+                Err(DirValidationError::ForbiddenLocation),
+                "{}",
+                target.display()
+            );
+        }
+        let _ = fs::remove_dir_all(&shared_tmp);
+        let project = env.make_trusted_project("not-tmp");
+        assert_eq!(validate_allowed_dir_path(&project.to_string_lossy(), &env.home, &env.app), Ok(project));
     }
 
     let root_path = if cfg!(windows) { r"C:\" } else { "/" };
@@ -704,4 +730,59 @@ fn max_dirs_cap_and_uuid_v4_format_and_sha_prefix_work() {
     let hash = text_sha256_prefix("hello world");
     assert_eq!(hash.len(), 16);
     assert!(hash.chars().all(|c| c.is_ascii_hexdigit()));
+}
+
+#[test]
+fn unpairing_clears_the_phone_log_idempotency_keys_and_rate_limits_but_keeps_session_ownership() {
+    let env = TestEnv::new();
+    let book = env.write_paired_book(&[("dev-1", "My iPhone", "pk-1", 1_000), ("dev-2", "Other", "pk-2", 1_000)]);
+    let mut store = env.store();
+    let grant_both = |store: &mut MobileNewSessionStore, book: &[PairedDeviceRecord]| {
+        store
+            .apply_update_with_paired(
+                SetNewSessionGrantInput {
+                    enabled: true,
+                    allowed_devices: vec!["dev-1".to_owned(), "dev-2".to_owned()],
+                    dirs: vec![],
+                    agents: vec!["claudeCode".to_owned()],
+                    max_permission_mode: NewSessionPermissionCap::Default,
+                },
+                book,
+                &env.home,
+                &env.app,
+                2_000,
+            )
+            .unwrap();
+    };
+    grant_both(&mut store, &book);
+    let t0 = 10_000;
+    store.record_accepted(log_entry(t0, "dev-1", "c1", true, Some("s-old"), None), false);
+    store.record_accepted(log_entry(t0, "dev-2", "c2", true, Some("s-two"), None), false);
+    assert!(store.find_idempotent("dev-1", "c1", t0 + 1).is_some());
+    assert_eq!(store.check_rate_limit("dev-1", 0, t0 + 1).unwrap_err().code, "RATE_LIMITED");
+
+    assert!(store.forget_device("dev-1", t0 + 2).unwrap());
+    let repaired = env.write_paired_book(&[("dev-1", "New owner", "pk-new", 50_000), ("dev-2", "Other", "pk-2", 1_000)]);
+    grant_both(&mut store, &repaired);
+    assert!(store.is_device_authorized("dev-1", Some(&repaired)).is_some());
+
+    for check in [store, env.store()] {
+        assert!(check.find_idempotent("dev-1", "c1", t0 + 3).is_none());
+        let mut check = check;
+        assert!(check.check_rate_limit("dev-1", 0, t0 + 3).is_ok());
+        assert!(check.phone_logs_for_device("dev-1", &env.home, Some(&repaired), 10).is_empty());
+        assert_eq!(check.phone_logs_for_device("dev-2", &env.home, Some(&repaired), 10).len(), 1);
+        assert!(check.find_idempotent("dev-2", "c2", t0 + 3).is_some());
+        let owned = check.phone_session("claudeCode", "s-old").expect("ownership survives unpairing");
+        assert_eq!(owned.device_id, "dev-1");
+        assert_eq!(owned.fingerprint, public_key_fingerprint("pk-1"));
+    }
+
+    let mut pruned = env.store();
+    pruned.record_accepted(log_entry(t0 + 100, "dev-2", "c3", true, Some("s-three"), None), false);
+    let without_dev2 = env.write_paired_book(&[("dev-1", "New owner", "pk-new", 50_000)]);
+    assert_eq!(pruned.prune_unpaired_devices(&without_dev2, t0 + 200).unwrap(), vec!["dev-2"]);
+    assert!(pruned.find_idempotent("dev-2", "c3", t0 + 300).is_none());
+    assert!(pruned.check_rate_limit("dev-2", 0, t0 + 300).is_ok());
+    assert!(pruned.logs().iter().all(|entry| entry.device_id != "dev-2"));
 }

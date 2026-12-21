@@ -6,12 +6,12 @@ const SOURCE = Symbol.for("fuyu.plugin-source");
 const TIER = Symbol.for("fuyu.plugin-tier");
 const BRIDGE = { plugin: "@fuyu/mobile-bridge" };
 
-function plugin(id, source, { permissions = [], restricted = false } = {}) {
-  return { options: { id, [SOURCE]: { source, declared: { permissions } }, ...(restricted ? { [TIER]: "restricted" } : {}) } };
+function plugin(id, source, { permissions = [], restricted = false, official = false } = {}) {
+  return { options: { id, [SOURCE]: { source, official, declared: { permissions } }, ...(restricted ? { [TIER]: "restricted" } : {}) } };
 }
 
 const PLUGINS = [
-  plugin("@fuyu/mobile-bridge", "market"),
+  plugin("@fuyu/mobile-bridge", "market", { official: true }),
   plugin("granted-tool", "market", { permissions: ["computer:control"] }),
   plugin("hand-installed-bridge", "manual", { permissions: ["computer:control"], restricted: true }),
   plugin("agents", "builtin"),

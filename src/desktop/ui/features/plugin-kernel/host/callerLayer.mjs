@@ -13,7 +13,7 @@ function isFoundationPackageId(id) {
   return typeof id === "string" && id.startsWith("@fuyu/base-");
 }
 
-function isVerifiedOfficialOption(options) {
+export function isVerifiedOfficialOption(options) {
   if (options === null || typeof options !== "object" || isRestrictedOption(options)) return false;
   const meta = options[SOURCE];
   if (meta?.rejected) return false;
@@ -39,4 +39,17 @@ export function layerOfOptions(options) {
 export function isFoundationLayer(options) {
   const layer = layerOfOptions(options);
   return layer === "essential" || layer === "foundation";
+}
+
+export function isHostDevMode() {
+  return process.argv.includes("--dev") || process.execArgv.includes("--enable-source-maps");
+}
+
+export function trustedGatewayEntry(entry, devHost = isHostDevMode()) {
+  const options = entry?.options;
+  if (!options || options[TIER] === "restricted") return false;
+  const source = options[SOURCE]?.source;
+  if (source === "builtin") return true;
+  if (source === "dev") return devHost === true;
+  return isVerifiedOfficialOption(options);
 }

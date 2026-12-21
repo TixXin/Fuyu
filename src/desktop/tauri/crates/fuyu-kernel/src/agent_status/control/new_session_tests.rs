@@ -10,7 +10,7 @@ use std::{
 
 use crate::plugin_kernel::mobile_new_session_grants::{
     public_key_fingerprint, MobileNewSessionStore, NewSessionDirInput, NewSessionPermissionCap,
-    PairedDeviceRecord, SetNewSessionGrantInput, MAX_DENIED_PER_MINUTE,
+    PairedDeviceRecord, SetNewSessionGrantInput, MAX_DENIED_PER_MINUTE, MAX_RUNNING,
 };
 
 use super::{
@@ -36,6 +36,10 @@ struct Fixture {
 
 impl Fixture {
     fn new(cap: NewSessionPermissionCap) -> Self {
+        Self::with_devices(cap, &["dev-1"])
+    }
+
+    fn with_devices(cap: NewSessionPermissionCap, devices: &[&str]) -> Self {
         let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
         let root = std::env::temp_dir().join(format!("fuyu-mns-ctrl-{}-{seq}", std::process::id()));
         let home = root.join("home");
@@ -55,12 +59,15 @@ impl Fixture {
             .unwrap(),
         )
         .unwrap();
-        let paired_book = vec![PairedDeviceRecord {
-            id: "dev-1".to_owned(),
-            display_name: "Authoritative iPhone".to_owned(),
-            fingerprint: public_key_fingerprint("pk-dev-1"),
-            paired_at: 1_000,
-        }];
+        let paired_book: Vec<PairedDeviceRecord> = devices
+            .iter()
+            .map(|id| PairedDeviceRecord {
+                id: (*id).to_owned(),
+                display_name: "Authoritative iPhone".to_owned(),
+                fingerprint: public_key_fingerprint(&format!("pk-{id}")),
+                paired_at: 1_000,
+            })
+            .collect();
         let mut store = MobileNewSessionStore::load(
             app.join("mobile-new-session-grants.json"),
             app.join("mobile-new-sessions.json"),
@@ -69,7 +76,7 @@ impl Fixture {
             .apply_update_with_paired(
                 SetNewSessionGrantInput {
                     enabled: true,
-                    allowed_devices: vec!["dev-1".to_owned()],
+                    allowed_devices: devices.iter().map(|id| (*id).to_owned()).collect(),
                     dirs: vec![NewSessionDirInput {
                         id: None,
                         path: canonical.to_string_lossy().to_string(),
@@ -114,7 +121,7 @@ impl Fixture {
             dirs,
             Some(&self.paired_book),
             req,
-            running,
+            || running,
             now_ms,
             find_cli,
             spawn,
@@ -246,7 +253,7 @@ fn rekeyed_or_repaired_device_and_corrupt_book_are_rejected_even_if_grant_not_fo
         dirs,
         Some(&rekeyed_book),
         fx.req("hi", "c-rk"),
-        0,
+        || 0,
         10_000,
         fake_cli,
         |_, _, _, _, _, _, _| Ok(SpawnOutcome::Ready),
@@ -259,7 +266,7 @@ fn rekeyed_or_repaired_device_and_corrupt_book_are_rejected_even_if_grant_not_fo
         dirs,
         Some(&repaired_book),
         fx.req("hi", "c-rp"),
-        0,
+        || 0,
         11_000,
         fake_cli,
         |_, _, _, _, _, _, _| Ok(SpawnOutcome::Ready),
@@ -272,7 +279,7 @@ fn rekeyed_or_repaired_device_and_corrupt_book_are_rejected_even_if_grant_not_fo
         dirs,
         None,
         fx.req("hi", "c-corrupt"),
-        0,
+        || 0,
         12_000,
         fake_cli,
         |_, _, _, _, _, _, _| Ok(SpawnOutcome::Ready),
@@ -297,7 +304,7 @@ fn spawn_releases_store_lock_reserves_slot_and_stops_on_mid_flight_revocation() 
         dirs,
         Some(&fx.paired_book),
         fx.req("hello", "c-lockfree"),
-        1,
+        || 1,
         10_000,
         fake_cli,
         |_cli, _cwd, _args, _p, _id, dev, _stdin| {
@@ -336,7 +343,7 @@ fn spawn_releases_store_lock_reserves_slot_and_stops_on_mid_flight_revocation() 
         dirs,
         Some(&fx.paired_book),
         fx.req("hello again", "c-mid-revoke"),
-        0,
+        || 0,
         100_000,
         fake_cli,
         |_cli, _cwd, _args, _p, _id, _dev, _stdin| {
@@ -573,7 +580,7 @@ fn options_hide_lists_when_disallowed_and_idempotency_returns_prior_result_after
         dirs,
         Some(&fx.paired_book),
         fx.req("create hello.txt", "same-client-id"),
-        0,
+        || 0,
         105_000,
         fake_cli,
         |_cli, _cwd, _args, _p, _id, _dev, _stdin| {
@@ -593,7 +600,7 @@ fn options_hide_lists_when_disallowed_and_idempotency_returns_prior_result_after
         dirs,
         Some(&fx.paired_book),
         fx.req("another", "new-client-id"),
-        0,
+        || 0,
         200_000,
         fake_cli,
         |_cli, _cwd, _args, _p, _id, _dev, _stdin| {
@@ -605,4 +612,93 @@ fn options_hide_lists_when_disallowed_and_idempotency_returns_prior_result_after
     assert!(!gone.accepted);
     assert_eq!(gone.error_code.as_deref(), Some("DIR_GONE"));
     assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn running_count_is_read_after_taking_the_store_lock() {
+    let fx = Fixture::new(NewSessionPermissionCap::Default);
+    let dirs = ControlDirs {
+        home: &fx.home,
+        app: &fx.app,
+        agent: &fx.app,
+    };
+    let running = AtomicUsize::new(0);
+    let reads = AtomicUsize::new(0);
+    let spawned = AtomicBool::new(false);
+    let result = std::thread::scope(|scope| {
+        let held = fx.store.lock().unwrap();
+        let worker = scope.spawn(|| {
+            start_session_locked(
+                &fx.store,
+                dirs,
+                Some(&fx.paired_book),
+                fx.req("hello", "c-locked-read"),
+                || {
+                    reads.fetch_add(1, Ordering::SeqCst);
+                    running.load(Ordering::SeqCst)
+                },
+                10_000,
+                fake_cli,
+                |_, _, _, _, _, _, _| {
+                    spawned.store(true, Ordering::SeqCst);
+                    Ok(SpawnOutcome::Ready)
+                },
+                |_, _| {},
+            )
+        });
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        assert_eq!(reads.load(Ordering::SeqCst), 0, "running count must not be read before the lock is held");
+        running.store(MAX_RUNNING, Ordering::SeqCst);
+        drop(held);
+        worker.join().unwrap()
+    });
+    assert_eq!(reads.load(Ordering::SeqCst), 1);
+    assert!(!spawned.load(Ordering::SeqCst));
+    assert_eq!(result.error_code.as_deref(), Some("TOO_MANY_RUNNING"));
+}
+
+#[test]
+fn concurrent_phones_never_start_more_than_the_running_cap() {
+    let devices = ["dev-1", "dev-2", "dev-3", "dev-4"];
+    let fx = Fixture::with_devices(NewSessionPermissionCap::Default, &devices);
+    let dirs = ControlDirs {
+        home: &fx.home,
+        app: &fx.app,
+        agent: &fx.app,
+    };
+    let running = AtomicUsize::new(0);
+    let barrier = std::sync::Barrier::new(devices.len());
+    let accepted = AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        for device in devices {
+            let (running, barrier, accepted, fx) = (&running, &barrier, &accepted, &fx);
+            scope.spawn(move || {
+                let mut req = fx.req("hello", &format!("c-{device}"));
+                req.device_id = device.to_owned();
+                barrier.wait();
+                let result = start_session_locked(
+                    &fx.store,
+                    dirs,
+                    Some(&fx.paired_book),
+                    req,
+                    || running.load(Ordering::SeqCst),
+                    10_000,
+                    fake_cli,
+                    |_, _, _, _, _, _, _| {
+                        std::thread::sleep(std::time::Duration::from_millis(30));
+                        running.fetch_add(1, Ordering::SeqCst);
+                        Ok(SpawnOutcome::Ready)
+                    },
+                    |_, _| {},
+                );
+                if result.accepted {
+                    accepted.fetch_add(1, Ordering::SeqCst);
+                } else {
+                    assert_eq!(result.error_code.as_deref(), Some("TOO_MANY_RUNNING"));
+                }
+            });
+        }
+    });
+    assert_eq!(accepted.load(Ordering::SeqCst), MAX_RUNNING);
+    assert_eq!(running.load(Ordering::SeqCst), MAX_RUNNING);
 }
