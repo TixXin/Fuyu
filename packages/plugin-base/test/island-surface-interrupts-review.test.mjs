@@ -294,3 +294,54 @@ test("M6 host: turning off master surface switch also disables urgentPage and se
     await env.stop();
   }
 });
+
+test("N1 host: alternating setStatus and clear cannot bypass the 10s status cooldown", async () => {
+  const env = setupSurface({ declaredOf: () => ({ permissions: ["island:surface-status"] }) });
+  try {
+    const alice = { plugin: "@alice/worker" };
+    await env.call("setPolicy", { plugins: { "@alice/worker": { status: true } } }, { window: "island" });
+    const live = () => env.surface.entries.get("@alice/worker")?.status ?? null;
+    const seen = [];
+    for (let i = 0; i < 20; i++) {
+      if (i % 2 === 0) await env.call("setStatus", { state: "attention", label: "x", ttlMs: 60_000 }, alice);
+      else await env.call("clear", { kinds: ["status"] }, alice);
+      env.surface.flushVisual();
+      const value = live() ? 1 : 0;
+      if (seen.at(-1) !== value) seen.push(value);
+      env.advance(400);
+    }
+    assert.ok(seen.length <= 2, `visible changes: ${JSON.stringify(seen)}`);
+    env.advance(10_000);
+    env.surface.flushVisual();
+    assert.equal(live(), null);
+  } finally {
+    await env.stop();
+  }
+});
+
+test("N1 host: a clear inside the cooldown is cancelled by a later set and counts as a change once applied", async () => {
+  const env = setupSurface({ declaredOf: () => ({ permissions: ["island:surface-status"] }) });
+  try {
+    const alice = { plugin: "@alice/worker" };
+    await env.call("setPolicy", { plugins: { "@alice/worker": { status: true } } }, { window: "island" });
+    const live = () => env.surface.entries.get("@alice/worker")?.status ?? null;
+    await env.call("setStatus", { state: "attention", label: "x", ttlMs: 60_000 }, alice);
+    env.advance(1_000);
+    await env.call("clear", { kinds: ["status"] }, alice);
+    assert.ok(live());
+    env.advance(1_000);
+    const again = await env.call("setStatus", { state: "attention", label: "y", ttlMs: 60_000 }, alice);
+    assert.equal(again.accepted, true);
+    env.advance(20_000);
+    env.surface.flushVisual();
+    assert.equal(live().label, "y");
+    await env.call("clear", { kinds: ["status"] }, alice);
+    assert.equal(live(), null);
+    env.advance(1_000);
+    const quick = await env.call("setStatus", { state: "attention", label: "z", ttlMs: 60_000 }, alice);
+    assert.equal(quick.accepted, false);
+    assert.equal(quick.reason, "rate-limited");
+  } finally {
+    await env.stop();
+  }
+});

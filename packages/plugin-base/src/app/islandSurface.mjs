@@ -40,6 +40,7 @@ import { reconcilePendingPageClaims } from "./islandSurfacePageOwnership.mjs";
 import { ISLAND_SURFACE_VISUAL_GAP_MS, flushAllVisual, flushEntryVisual, gateVisualClear } from "./islandSurfaceVisualGate.mjs";
 import {
   flashSurfaceWings,
+  gateStatusClear,
   requestSurfacePage,
   setSurfaceStatus,
   showSurfaceBanner,
@@ -316,7 +317,7 @@ export class IslandSurface {
     if (!entry) return { cleared: true };
     let changed = false;
     for (const kind of kinds) {
-      const gated = gateVisualClear(this, entry, kind);
+      const gated = kind === "status" ? gateStatusClear(this, entry) : gateVisualClear(this, entry, kind);
       if (gated === "deferred") continue;
       if (gated === "applied") {
         changed = true;

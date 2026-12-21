@@ -169,6 +169,7 @@ export function setSurfaceStatus(surface, params, caller) {
     att.lastStatusKey = nextKey;
     att.lastStatusChangeAt = at;
   }
+  cancelStatusClear(entry);
   const prevLive = isLiveInterrupt(entry.status, at);
   const claimedAt =
     prevLive && entry.status.state === parsed.state.state && entry.status.priority === parsed.state.priority
@@ -226,4 +227,53 @@ export function clearBannerOnAction(entry) {
   clearEntryTimer(entry, "banner");
   entry.banner = null;
   return true;
+}
+
+function cancelStatusClear(entry) {
+  if (entry.statusClearTimer) clearTimeout(entry.statusClearTimer);
+  entry.statusClearTimer = null;
+  entry.statusClearPending = false;
+}
+
+function applyStatusClear(surface, entry, at) {
+  const att = surface.attentionOf(entry.plugin);
+  cancelStatusClear(entry);
+  clearEntryTimer(entry, "status");
+  entry.status = null;
+  att.lastStatusKey = "none";
+  att.lastStatusChangeAt = at;
+}
+
+export function flushStatusClear(surface, entry) {
+  if (!entry.statusClearPending) return false;
+  const at = surface.now();
+  const att = surface.attentionOf(entry.plugin);
+  if (at - (att.lastStatusChangeAt ?? -Infinity) < surface.statusChangeCooldownMs) return false;
+  const live = isLiveInterrupt(entry.status, at);
+  if (live) applyStatusClear(surface, entry, at);
+  else cancelStatusClear(entry);
+  return live;
+}
+
+export function gateStatusClear(surface, entry) {
+  const at = surface.now();
+  if (!isLiveInterrupt(entry.status, at)) {
+    cancelStatusClear(entry);
+    return null;
+  }
+  const att = surface.attentionOf(entry.plugin);
+  const frozen = surface.policy.dnd || surface.demotionOf(entry.plugin);
+  const wait = (att.lastStatusChangeAt ?? -Infinity) + surface.statusChangeCooldownMs - at;
+  if (frozen || att.lastStatusKey === undefined || att.lastStatusKey === "none" || wait <= 0) {
+    applyStatusClear(surface, entry, at);
+    return "applied";
+  }
+  entry.statusClearPending = true;
+  if (entry.statusClearTimer) clearTimeout(entry.statusClearTimer);
+  entry.statusClearTimer = setTimeout(() => {
+    entry.statusClearTimer = null;
+    if (flushStatusClear(surface, entry)) surface.emitNow(entry);
+  }, Math.max(1, wait));
+  entry.statusClearTimer.unref?.();
+  return "deferred";
 }

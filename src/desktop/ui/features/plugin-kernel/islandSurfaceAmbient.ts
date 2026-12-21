@@ -33,6 +33,8 @@ const BUILTIN_PAGE_SET = new Set([
   "music",
   "clipboard",
   "shelf",
+  "file-shelf",
+  "text-actions",
   "screenshots",
   "timer",
   "qq",
@@ -46,6 +48,10 @@ const BUILTIN_PAGE_SET = new Set([
   "mail",
   "messages",
 ]);
+
+export function isBuiltinIslandPage(page: string): boolean {
+  return BUILTIN_PAGE_SET.has(page);
+}
 
 export interface ActivePluginSurfaceTrail {
   plugin: string;

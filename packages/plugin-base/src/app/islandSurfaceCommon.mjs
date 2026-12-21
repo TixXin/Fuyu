@@ -141,6 +141,9 @@ export function clearEntryTimer(entry, kind) {
 export function clearAllEntryTimers(entry) {
   for (const kind of SURFACE_KINDS) clearEntryTimer(entry, kind);
   clearVisualTimers(entry);
+  if (entry.statusClearTimer) clearTimeout(entry.statusClearTimer);
+  entry.statusClearTimer = null;
+  entry.statusClearPending = false;
   if (entry.emitTimer !== null && entry.emitTimer !== undefined) {
     clearTimeout(entry.emitTimer);
     entry.emitTimer = null;

@@ -1,4 +1,5 @@
 import { clearEntryTimer } from "./islandSurfaceCommon.mjs";
+import { flushStatusClear } from "./islandSurfaceInterrupts.mjs";
 export const ISLAND_SURFACE_VISUAL_GAP_MS = 5_000;
 export const SURFACE_GATED_KINDS = Object.freeze(["trail", "sideRow", "badge"]);
 
@@ -88,7 +89,7 @@ export function gateVisualClear(surface, entry, kind) {
 export function flushEntryVisual(surface, entry) {
   if (!entry.visual || frozen(surface, entry.plugin)) return false;
   const at = surface.now();
-  let applied = false;
+  let applied = flushStatusClear(surface, entry);
   for (const kind of SURFACE_GATED_KINDS) {
     const slot = entry.visual[kind];
     if (!slot?.pending) continue;

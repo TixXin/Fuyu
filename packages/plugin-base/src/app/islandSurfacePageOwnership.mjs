@@ -8,6 +8,7 @@ export const SURFACE_BUILTIN_PAGE_IDS = Object.freeze([
   "clipboard",
   "shelf",
   "file-shelf",
+  "text-actions",
   "screenshots",
   "timer",
   "qq",

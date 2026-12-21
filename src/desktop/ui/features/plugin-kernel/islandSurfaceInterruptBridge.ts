@@ -14,6 +14,7 @@ import type {
   IslandContribution,
   IslandSummaryGrow,
 } from "./islandContributions.ts";
+import { isBuiltinIslandPage } from "./islandSurfaceAmbient.ts";
 import { earliestExpiry, isSurfaceLive } from "./islandSurfaceBridgeRules.ts";
 import { pageRequestKeyOf } from "./islandSurfaceDismiss.ts";
 import type { SurfaceActionBinding } from "./islandSurfaceBridge.ts";
@@ -218,7 +219,7 @@ export function mapInterruptContributions(
     if (!dnd && !demoted && pref.surface && entry.pageRequest && isSurfaceLive(entry.pageRequest.expiresAt, now)) {
       const req = entry.pageRequest;
       const owned = ownedPagesByPlugin?.get(entry.plugin);
-      const allowedPage = owned !== undefined && owned.has(req.page);
+      const allowedPage = owned !== undefined && owned.has(req.page) && !isBuiltinIslandPage(req.page);
       const allowedTier = req.urgent ? pref.urgentPage : true;
       const dismissed = dismissedPageRequests?.has(pageRequestKeyOf({ plugin: entry.plugin, updatedAt: req.updatedAt }));
       if (allowedPage && allowedTier && !dismissed) {
@@ -285,6 +286,7 @@ export function mapInterruptContributions(
       page: bestPageRequest.page,
       open: bestPageRequest.urgent,
       urgent: bestPageRequest.urgent,
+      request: true,
       ...(bestPageRequest.reason ? { label: bestPageRequest.reason } : {}),
     });
     if (!bestPageRequest.urgent) {

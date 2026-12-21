@@ -10,7 +10,7 @@ export function activityPage(
   lines: readonly Pick<IslandLineContribution, "page" | "reserve">[],
   hoverCards: readonly (Pick<IslandHoverCardContribution, "category" | "page"> & { id?: string })[],
   features: IslandFeatures,
-  popups?: ReadonlyMap<string, Pick<IslandPopupContribution, "page" | "urgent" | "open">>,
+  popups?: ReadonlyMap<string, Pick<IslandPopupContribution, "page" | "urgent" | "open" | "request">>,
 ): IslandPage | null {
   const shown = (page: string | undefined): page is IslandPage => page !== undefined && isPageShown(page as IslandPage, features);
   const line = lines.find((entry) => entry.reserve !== true && shown(entry.page));
@@ -21,7 +21,7 @@ export function activityPage(
   if (card) return card.page as IslandPage;
   if (popups) {
     for (const entry of popups.values()) {
-      if (!entry.urgent && !entry.open && shown(entry.page)) return entry.page as IslandPage;
+      if (entry.request === true && !entry.urgent && !entry.open && shown(entry.page)) return entry.page as IslandPage;
     }
   }
   return null;

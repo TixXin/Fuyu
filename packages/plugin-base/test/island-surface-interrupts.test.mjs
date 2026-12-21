@@ -320,6 +320,7 @@ test("setStatus enforces permission + opt-in, arbitrates single slot across plug
     assert.equal(snapAfterStop.plugins[0].plugin, "@alice/runner");
     assert.equal(snapAfterStop.plugins[0].status.state, "running");
 
+    env.advance(10_000);
     await env.call("clear", { kinds: ["status"] }, alice);
     const emptySnap = await env.call("snapshot", null, { window: "island" });
     assert.equal(emptySnap.plugins.length, 0);
