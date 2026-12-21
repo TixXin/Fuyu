@@ -170,6 +170,7 @@ export declare function buildMagicPacket(mac: unknown): Uint8Array | null;
 export declare function planWakePackets(targets: unknown): { mac: string; broadcast: string; port: number }[];
 
 export declare function encodePairing(options: { desktop: DesktopInfo; endpoints: Partial<Endpoints>; token: string; expiresAt: number; wake?: import("./protocol.mjs").WakeTarget[] }): string;
+export declare function readEndpoints(body: { lan?: unknown; ts?: unknown; rl?: unknown }): Endpoints;
 export declare function decodePairing(text: string, now?: number): { desktop: Required<DesktopInfo>; endpoints: Endpoints; token: string; expiresAt: number; wake?: import("./protocol.mjs").WakeTarget[] };
 export declare function candidatesFor(endpoints: Partial<Endpoints>): Candidate[];
 export type NetworkType = "wifi" | "cellular" | "unknown";
