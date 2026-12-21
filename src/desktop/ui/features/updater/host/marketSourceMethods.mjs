@@ -13,7 +13,7 @@ export function createPrivateSources({ dataDir, pluginsDir, sourcesFile = join(d
   const compose = () => {
     const state = readState(dataDir);
     const now = nowFn();
-    const official = readVerifiedCachedIndex(dataDir, trust, now);
+    const official = readVerifiedCachedIndex(dataDir, trust, now, state.lastIndexSerial);
     const catalog = composeCatalog({
       officialDoc: official.doc,
       officialError: official.error,

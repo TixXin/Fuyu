@@ -173,3 +173,101 @@ test("summarizeBatchInstallResult names failed packages and classifies their rea
   assert.equal(summary.failedItems[1].skip.kind, "official-no-index");
   assert.equal(summary.failedItems[2].skip.kind, "invalid");
 });
+
+test("summarizeOfflineBatch and summarizeBatchInstallResult classify revoked packages and missing/stale revocation lists", () => {
+  const batch = {
+    items: [
+      okItem({ index: 0, fileName: "good.fuyu", id: "@someone/good", willInstall: true, skipReason: null }),
+      okItem({
+        index: 1,
+        fileName: "revoked.fuyu",
+        id: "@fuyu/bad",
+        revocation: { level: "disable", reasons: [{ "zh-CN": "安全漏洞", en: "Security flaw" }] },
+        willInstall: false,
+        skipReason: {
+          code: "revoked",
+          message: "@fuyu/bad@1.0.0 has been revoked and cannot be installed",
+          reasons: [{ "zh-CN": "安全漏洞", en: "Security flaw" }],
+        },
+      }),
+      okItem({
+        index: 2,
+        fileName: "no-rev.fuyu",
+        id: "@fuyu/stock",
+        signature: {
+          status: "missing",
+          role: null,
+          keyId: null,
+          officialScope: true,
+          blocked: true,
+          reason: "revocations-missing",
+          problems: ["cached revocation list is missing"],
+        },
+        willInstall: false,
+        skipReason: {
+          code: "bad-official-signature",
+          reason: "revocations-missing",
+          message: "Official blocked",
+        },
+      }),
+      okItem({
+        index: 3,
+        fileName: "stale-rev.fuyu",
+        id: "@fuyu/weather",
+        signature: {
+          status: "missing",
+          role: null,
+          keyId: null,
+          officialScope: true,
+          blocked: true,
+          reason: "revocations-stale",
+          problems: ["cached revocation list has expired"],
+        },
+        willInstall: false,
+        skipReason: {
+          code: "bad-official-signature",
+          reason: "revocations-stale",
+          message: "Official blocked",
+        },
+      }),
+    ],
+    order: ["@someone/good"],
+    installableIds: ["@someone/good"],
+    missingDependencies: [],
+    duplicates: [],
+    cycles: [],
+    canInstallAll: false,
+  };
+
+  const summary = summarizeOfflineBatch(batch);
+  assert.deepEqual(summary.installable.map((item) => item.id), ["@someone/good"]);
+  assert.equal(summary.hasOfficialNoIndex, false);
+  assert.equal(summary.hasOfficialRevocationIssue, true);
+  assert.equal(summary.skipped[0].skip?.kind, "revoked");
+  assert.deepEqual(summary.skipped[0].skip?.reasons, [{ "zh-CN": "安全漏洞", en: "Security flaw" }]);
+  assert.equal(summary.skipped[1].skip?.kind, "official-revocations-missing");
+  assert.equal(summary.skipped[2].skip?.kind, "official-revocations-stale");
+
+  const fallbackBatch = {
+    ...batch,
+    items: batch.items.map(({ willInstall: _w, skipReason: _s, ...rest }) => rest),
+  };
+  const fallbackSummary = summarizeOfflineBatch(fallbackBatch);
+  assert.deepEqual(fallbackSummary.installable.map((item) => item.id), ["@someone/good"]);
+  assert.deepEqual(
+    fallbackSummary.skipped.map((item) => item.skip?.kind),
+    ["revoked", "official-revocations-missing", "official-revocations-stale"],
+  );
+
+  const installRes = summarizeBatchInstallResult({
+    installed: [],
+    failed: [
+      { index: 0, fileName: "revoked.fuyu", id: "@fuyu/bad", code: "revoked", message: "revoked", reasons: [{ "zh-CN": "安全漏洞", en: "Security flaw" }] },
+      { index: 1, fileName: "stale.fuyu", id: "@fuyu/weather", code: "bad-official-signature", reason: "revocations-stale", message: "stale" },
+    ],
+    missingDependencies: [],
+  });
+  assert.equal(installRes.hasOfficialRevocationIssue, true);
+  assert.equal(installRes.failedItems[0].skip.kind, "revoked");
+  assert.equal(installRes.failedItems[1].skip.kind, "official-revocations-stale");
+});

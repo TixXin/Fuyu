@@ -22,7 +22,7 @@ import { createMarketMedia } from "./marketMedia.mjs";
 import { createManualPackageHandler } from "./marketPackageSignature.mjs";
 import { createMarketTry } from "./marketTry.mjs";
 import { readSignedCachedIndex, reconcileOfficialMarketFlags } from "./marketOfficialMigration.mjs";
-import { refreshRevocations } from "./marketRevocations.mjs";
+import { REVOKED_FILE, REVOKED_SIG_FILE, refreshRevocations } from "./marketRevocations.mjs";
 import { createMarketDownloader, MIRRORS_FILE_NAME } from "./marketSources.mjs";
 import {
   INDEX_FILE, INDEX_SIG_FILE, buildMarketSnapshot, confirmationFromManifest, detectTrustChange, isObject,
@@ -176,7 +176,7 @@ export function createMarketService(options = {}) {
     autoUpdate: async () => {
       const state = readState(dataDir);
       const now = nowFn();
-      const { doc } = readVerifiedCachedIndex(dataDir, trust, now);
+      const { doc } = readVerifiedCachedIndex(dataDir, trust, now, state.lastIndexSerial);
       if (!doc) {
         await stage.run({ fetch: false });
         return withActions(snapshot());
@@ -229,6 +229,10 @@ export function createMarketService(options = {}) {
       mkdirSync(dataDir, { recursive: true });
       writeFileSync(join(dataDir, INDEX_FILE), indexText, "utf8");
       writeFileSync(join(dataDir, INDEX_SIG_FILE), `${JSON.stringify(indexSig, null, 2)}\n`, "utf8");
+      if (revoked.text && revoked.signature) {
+        writeFileSync(join(dataDir, REVOKED_FILE), revoked.text, "utf8");
+        writeFileSync(join(dataDir, REVOKED_SIG_FILE), `${JSON.stringify(revoked.signature, null, 2)}\n`, "utf8");
+      }
       const migratedOfficial = reconcileOfficialMarketFlags({ pluginsDir, doc: opened.doc, trustedAuthors: state.trustedAuthors });
 
       let nextRevokedDisabled = { ...state.revokedDisabled };

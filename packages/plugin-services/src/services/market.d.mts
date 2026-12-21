@@ -130,7 +130,7 @@ export type InstalledPluginReach = {
 
 export type MarketPackageSignatureStatus = "verified-market" | "verified-author" | "missing" | "mismatch";
 
-export type MarketPackageSignatureBlockReason = "no-market-index" | "not-in-index" | "mismatch";
+export type MarketPackageSignatureBlockReason = "no-market-index" | "not-in-index" | "mismatch" | "revocations-missing" | "revocations-stale";
 
 export type MarketPackageSignature = {
   status: MarketPackageSignatureStatus;
@@ -305,6 +305,7 @@ export type MarketInspectedPackage = {
   version: string;
   sha256: string;
   signature?: MarketPackageSignature;
+  revocation?: MarketRevocation | null;
   confirmation: PluginInstallConfirmation;
 };
 
@@ -420,6 +421,7 @@ export type MarketBatchSkipReason = {
   message: string;
   reason?: string;
   dependencies?: string[];
+  reasons?: MarketLocalizedText[];
 };
 
 export type MarketInspectedPackageBatchItem =
@@ -431,6 +433,7 @@ export type MarketInspectedPackageBatchItem =
       version: string;
       sha256: string;
       signature: MarketPackageSignature;
+      revocation?: MarketRevocation | null;
       confirmation: PluginInstallConfirmation;
       missingDependencies: MarketMissingDependency[];
       satisfiedByBatch: string[];
@@ -457,7 +460,7 @@ export type MarketInspectedPackageBatch = {
 
 export type MarketBatchInstallResult = {
   installed: (MarketInstallResult & { missingDependencies: MarketMissingDependency[] })[];
-  failed: { index: number; fileName: string; id?: string; code: string; message: string; reason?: string; dependencies?: string[] }[];
+  failed: { index: number; fileName: string; id?: string; code: string; message: string; reason?: string; dependencies?: string[]; reasons?: MarketLocalizedText[] }[];
   missingDependencies: MarketBatchMissingDependency[];
 };
 

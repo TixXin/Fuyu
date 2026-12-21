@@ -77,7 +77,7 @@ export function planOfflinePackageBatch(items, installedById = new Map()) {
     const indices = byIdIndices.get(item.id) ?? [];
     indices.push(item.index);
     byIdIndices.set(item.id, indices);
-    if (item.signature?.blocked) {
+    if (item.signature?.blocked || item.revocation?.level === "disable") {
       blockedIds.add(item.id);
       continue;
     }

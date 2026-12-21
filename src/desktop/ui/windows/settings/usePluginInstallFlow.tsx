@@ -89,6 +89,7 @@ export function usePluginInstallFlow(onInstalled?: () => void, catalog?: { plugi
         kind: "file",
         confirmation: inspected.confirmation,
         signature: inspected.signature,
+        revocation: inspected.revocation ?? null,
         fileName,
         sha256: inspected.sha256,
         manualAllowed: catalog?.manualAllowed ?? false,
@@ -117,7 +118,7 @@ export function usePluginInstallFlow(onInstalled?: () => void, catalog?: { plugi
 
   const confirm = (confirmOptions?: { trusted?: boolean }) => {
     if (!pending) return;
-    if (pending.kind === "file" && pending.modal.signature?.blocked) return;
+    if (pending.kind === "file" && (pending.modal.signature?.blocked || pending.modal.revocation?.level === "disable")) return;
     setBusy(true);
     setError(null);
     void run(pending, confirmOptions?.trusted)

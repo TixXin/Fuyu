@@ -43,8 +43,17 @@ export function OnboardingOfflineFuyuCard({
 
   const describeSkip = (skip: OfflineBatchSkipDetail): string => {
     switch (skip.kind) {
+      case "revoked": {
+        const first = skip.reasons?.[0];
+        const reason = first ? (locale === "en" ? first.en : first["zh-CN"]) : "";
+        return reason ? text.importFuyuRevokedWithReason(reason) : text.importFuyuRevoked;
+      }
       case "official-no-index":
         return text.importFuyuOfficialNoIndex;
+      case "official-revocations-missing":
+        return text.importFuyuOfficialRevocationsMissing;
+      case "official-revocations-stale":
+        return text.importFuyuOfficialRevocationsStale;
       case "official-blocked":
         return text.importFuyuBlocked;
       case "missing-deps":
@@ -63,7 +72,12 @@ export function OnboardingOfflineFuyuCard({
   const batchSummary = useMemo(() => (inspected ? summarizeOfflineBatch(inspected) : null), [inspected]);
   const resultSummary = useMemo(() => (installResult ? summarizeBatchInstallResult(installResult) : null), [installResult]);
   const installableCount = batchSummary?.installable.length ?? 0;
-  const showOfficialOfflineExit = Boolean(batchSummary?.hasOfficialNoIndex || resultSummary?.hasOfficialNoIndex);
+  const showOfficialOfflineExit = Boolean(
+    batchSummary?.hasOfficialNoIndex
+    || batchSummary?.hasOfficialRevocationIssue
+    || resultSummary?.hasOfficialNoIndex
+    || resultSummary?.hasOfficialRevocationIssue,
+  );
 
   const handleToggleManual = async (next: boolean) => {
     if (manualBusy) return;
