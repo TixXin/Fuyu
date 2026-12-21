@@ -38,7 +38,7 @@ export function PluginSettingsHubList({ groups, staged = [], selectedId, query, 
   );
   const stagedRow = (entry: StagedMigrationPluginEntry) => {
     const builtinLabel = builtinDisplayName(entry.builtinId, tHost.builtinNames, entry.title);
-    const stateLabel = text.stagedMigration.status(builtinLabel);
+    const stateLabel = text.stagedMigration.status(builtinLabel, entry.kind);
     return (
       <li key={entry.id}>
         <button

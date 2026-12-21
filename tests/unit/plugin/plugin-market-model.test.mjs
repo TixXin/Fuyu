@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { MAX_SCREENSHOTS } from "../../../packages/plugin-market/src/index.mjs";
 import { matchesQuery } from "../../../src/desktop/ui/windows/settings/marketSearch.ts";
-import { MAX_MARKET_SCREENSHOTS, browseSections, bulkUpdatable, bundledPluginNames, filterPluginsByScope, filterPluginsBySurface, formatInstallCount, githubAvatarUrl, installFraction, installProgressText, capabilityItems, categoryCounts, categoryNameMap, hasUpdate, inCategory, isCuratedPlugin, isDesktopCapabilityPlugin, isDesktopWidgetPlugin, isFirstFromPublisher, isIslandMarketPlugin, newListings, pluginCurationTier, pluginInstalls, pluginSurfaceKind, primaryCategory, recentUpdates, sortPlugins, weeklyNewPlugins } from "../../../src/desktop/ui/windows/settings/pluginMarketModel.ts";
+import { MAX_MARKET_SCREENSHOTS, browseSections, bulkUpdatable, bundledPluginNames, filterPluginsByScope, filterPluginsBySurface, formatInstallCount, githubAvatarUrl, includeUpdatablePlugins, installFraction, installProgressText, capabilityItems, categoryCounts, categoryNameMap, hasUpdate, inCategory, isCuratedPlugin, isDesktopCapabilityPlugin, isDesktopWidgetPlugin, isFirstFromPublisher, isIslandMarketPlugin, newListings, pluginCurationTier, pluginInstalls, pluginSurfaceKind, primaryCategory, recentUpdates, sortPlugins, weeklyNewPlugins } from "../../../src/desktop/ui/windows/settings/pluginMarketModel.ts";
 
 const caps = (more = {}) => ({ unreviewed: false, network: [], nodeApis: [], provides: [], replaces: [], slots: [], ...more });
 const candidate = (version, more = {}) => ({ version, sha256: "a", size: 1, publishedAt: "2026-11-10T00:00:00Z", confirmation: caps(), ...more });
@@ -323,4 +323,28 @@ test("maintainer curation tiers enter curated scope, rank official > recommended
   assert.equal(formatInstallCount(1250, "en"), "1.3k");
   assert.equal(formatInstallCount(15200, "zh-CN"), "1.5万");
   assert.equal(formatInstallCount(15200, "en"), "15.2k");
+});
+
+test("includeUpdatablePlugins preserves installed plugins with warned or unreviewed updates when time-sorting curated scope", () => {
+  const curated = plugin("@fuyu/rss", { description: { "zh-CN": "订阅", en: "RSS" }, install: candidate("1.0.0", { publishedAt: "2026-11-10T00:00:00Z" }) });
+  const warnedUpdate = plugin("@a/warned-owned", {
+    description: { "zh-CN": "已装待更", en: "Owned warned update" },
+    installedVersion: "1.0.0",
+    manual: candidate("1.1.0", { warned: true, publishedAt: "2026-11-20T00:00:00Z" }),
+  });
+  const unreviewedUpdate = plugin("@a/unreviewed-owned", {
+    description: { "zh-CN": "未审待更", en: "Owned unreviewed update" },
+    installedVersion: "1.0.0",
+    manual: candidate("1.2.0", { publishedAt: "2026-11-19T00:00:00Z", confirmation: caps({ unreviewed: true }) }),
+  });
+  const warnedUninstalled = plugin("@a/warned-fresh", {
+    description: { "zh-CN": "未装有警告", en: "Uninstalled warned" },
+    install: candidate("1.0.0", { warned: true, publishedAt: "2026-11-21T00:00:00Z" }),
+  });
+  const all = [curated, warnedUpdate, unreviewedUpdate, warnedUninstalled];
+  const scoped = filterPluginsByScope(all, "curated");
+  assert.deepEqual(scoped.map((item) => item.name), ["@fuyu/rss"]);
+  const merged = includeUpdatablePlugins(all, scoped);
+  assert.deepEqual(sortPlugins(merged, "recent").map((item) => item.name), ["@a/warned-owned", "@a/unreviewed-owned", "@fuyu/rss"]);
+  assert.deepEqual(sortPlugins(merged, "newest").map((item) => item.name), ["@a/warned-owned", "@a/unreviewed-owned", "@fuyu/rss"]);
 });

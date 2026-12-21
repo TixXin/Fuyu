@@ -48,8 +48,8 @@ export function PluginMarketWeeklyNew({
                   {copy.update}
                 </span>
               ) : migration && builtinLabel ? (
-                <span className="market-whats-new__state market-whats-new__state--staged" data-weekly-state="staged" title={cardText.stagedMigration(builtinLabel)}>
-                  {copy.staged}
+                <span className="market-whats-new__state market-whats-new__state--staged" data-weekly-state="staged" title={cardText.stagedMigration(builtinLabel, migration.kind)}>
+                  {copy.stagedByKind[migration.kind]}
                 </span>
               ) : plugin.installedVersion ? (
                 <span className="market-whats-new__state market-whats-new__state--installed" data-weekly-state="installed">

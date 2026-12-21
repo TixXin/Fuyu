@@ -52,8 +52,8 @@ export function PluginMarketCardAction({ plugin, compact = false, onInstall, onM
       return (
         <>
           {compact ? null : (
-            <span className="market-card__staged" title={text.stagedMigration(builtinLabel)}>
-              {text.stagedBadge}
+            <span className="market-card__staged" title={text.stagedMigration(builtinLabel, migration.kind)}>
+              {text.stagedBadges[migration.kind]}
             </span>
           )}
           {onManage ? (
@@ -150,7 +150,7 @@ export function PluginMarketCard({ plugin, categoryName, isNew = false, recentUp
         </p>
         {migration && builtinLabel ? (
           <p className="market-card__migration-note" data-market-migration-note={migration.builtinId}>
-            {text.stagedMigration(builtinLabel)}
+            {text.stagedMigration(builtinLabel, migration.kind)}
           </p>
         ) : null}
       </div>

@@ -6,17 +6,35 @@ import type {
   MarketPendingBuiltinMigrationPhase,
 } from "@fuyu/plugin-services";
 import type { BuiltinPluginName } from "../../i18n/sections/settings/pluginHost";
+import type { BuiltinMigrationStatusKind } from "../../i18n/sections/settings/pluginMarket";
 import { focusSection } from "../../lib/settings/sectionFocus.ts";
 import type { SettingsCategory } from "./categories";
 import { BUILTIN_PAGES } from "./pluginDisplay.ts";
 import { localized } from "./pluginEntries.ts";
 import { iconSources, packageIconUrl } from "./pluginIconSources.ts";
 
-const STAGE1_PHASES = new Set<string>(["stage1-verified", "stage1-pending"]);
+export type { BuiltinMigrationStatusKind };
+
+const INVALID_PHASES = new Set<string>([
+  "stage1-invalid",
+  "untrusted-target",
+  "config-corrupt",
+  "state-corrupt",
+  "prepare-failed",
+]);
+
+export function builtinMigrationStatusKind(phase: string): BuiltinMigrationStatusKind {
+  if (phase === "stage1-verified") return "ready";
+  if (phase === "stage1-pending") return "preparing";
+  if (phase === "rolled-back") return "rolledBack";
+  if (INVALID_PHASES.has(phase)) return "invalid";
+  return "waiting";
+}
 
 export interface Stage1MigrationTarget {
   builtinId: string;
   phase: MarketPendingBuiltinMigrationPhase;
+  kind: BuiltinMigrationStatusKind;
   settingsPage: SettingsCategory | null;
 }
 
@@ -29,6 +47,7 @@ export interface StagedMigrationPluginEntry {
   official: boolean;
   builtinId: string;
   phase: MarketPendingBuiltinMigrationPhase;
+  kind: BuiltinMigrationStatusKind;
   settingsPage: SettingsCategory | null;
   market?: MarketCatalogPlugin;
 }
@@ -54,27 +73,33 @@ export function readStage1Migration(
 ): Stage1MigrationTarget | null {
   if (!raw || typeof raw !== "object") return null;
   if (typeof raw.builtinId !== "string" || !raw.builtinId.trim()) return null;
-  if (typeof raw.phase !== "string" || !STAGE1_PHASES.has(raw.phase)) return null;
+  if (typeof raw.phase !== "string" || !raw.phase.trim()) return null;
   const builtinId = raw.builtinId.trim();
+  const phase = raw.phase.trim() as MarketPendingBuiltinMigrationPhase;
   return {
     builtinId,
-    phase: raw.phase as MarketPendingBuiltinMigrationPhase,
+    phase,
+    kind: builtinMigrationStatusKind(phase),
     settingsPage: builtinSettingsPageFor(builtinId),
   };
 }
 
 export function marketPluginStage1Migration(
-  plugin: Pick<MarketCatalogPlugin, "installedVersion" | "pendingBuiltinMigration"> | null | undefined,
+  plugin: (Pick<MarketCatalogPlugin, "installedVersion" | "pendingBuiltinMigration"> & { name?: string }) | null | undefined,
+  hostedPluginIds?: ReadonlySet<string>,
 ): Stage1MigrationTarget | null {
   if (!plugin?.installedVersion) return null;
+  if (plugin.name && hostedPluginIds?.has(plugin.name)) return null;
   return readStage1Migration(plugin.pendingBuiltinMigration);
 }
 
 export function installedMarketStage1Migration(
   installed: Pick<InstalledMarketPlugin, "pendingBuiltinMigration"> | null | undefined,
-  market?: Pick<MarketCatalogPlugin, "installedVersion" | "pendingBuiltinMigration"> | null,
+  market?: (Pick<MarketCatalogPlugin, "installedVersion" | "pendingBuiltinMigration"> & { name?: string }) | null,
+  hostedPluginIds?: ReadonlySet<string>,
 ): Stage1MigrationTarget | null {
-  return readStage1Migration(installed?.pendingBuiltinMigration) ?? marketPluginStage1Migration(market);
+  if (market?.name && hostedPluginIds?.has(market.name)) return null;
+  return readStage1Migration(installed?.pendingBuiltinMigration) ?? marketPluginStage1Migration(market, hostedPluginIds);
 }
 
 export function stagedBuiltinMigrations(
@@ -101,13 +126,14 @@ export function stagedBuiltinMigrations(
       official: Boolean(market?.official || item.id.startsWith("@fuyu/")),
       builtinId: migration.builtinId,
       phase: migration.phase,
+      kind: migration.kind,
       settingsPage: migration.settingsPage,
       ...(market ? { market } : {}),
     });
   }
   for (const market of snapshot.plugins ?? []) {
     if (!market.installedVersion || hostedPluginIds.has(market.name) || seen.has(market.name)) continue;
-    const migration = marketPluginStage1Migration(market);
+    const migration = marketPluginStage1Migration(market, hostedPluginIds);
     if (!migration) continue;
     seen.add(market.name);
     out.push({
@@ -119,6 +145,7 @@ export function stagedBuiltinMigrations(
       official: market.official,
       builtinId: migration.builtinId,
       phase: migration.phase,
+      kind: migration.kind,
       settingsPage: migration.settingsPage,
       market,
     });

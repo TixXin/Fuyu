@@ -42,7 +42,7 @@ export function PluginMarketInstalled({ plugins, open, onToggle, categoryName, h
             const title = titleOf(plugin);
             const migration = marketPluginStage1Migration(plugin);
             const builtinLabel = migration ? builtinDisplayName(migration.builtinId, tHost.builtinNames, title) : null;
-            const stagedLine = builtinLabel ? text.card.stagedMigration(builtinLabel) : null;
+            const stagedLine = migration && builtinLabel ? text.card.stagedMigration(builtinLabel, migration.kind) : null;
             const sub = [plugin.installedVersion ? `v${plugin.installedVersion}` : null, plugin.official ? null : plugin.publisher.github, plugin.categories[0] ? categoryName(plugin.categories[0]) : null, stagedLine].filter(Boolean).join(" · ");
             return (
               <div key={plugin.name} className="market-update market-owned__row" data-market-plugin={plugin.name} data-market-staged={migration?.builtinId} onClick={(event) => !(event.target as Element).closest("button") && handlers.onOpen(plugin)}>

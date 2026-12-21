@@ -89,7 +89,18 @@ export type MarketDesktopWidgetsMeta = {
   lockChrome?: boolean;
 };
 
-export type MarketPendingBuiltinMigrationPhase = "stage1-verified" | "stage1-pending";
+export type MarketPendingBuiltinMigrationPhase =
+  | "stage1-verified"
+  | "stage1-pending"
+  | "stage1-invalid"
+  | "waiting-package"
+  | "rolled-back"
+  | "untrusted-target"
+  | "config-corrupt"
+  | "state-corrupt"
+  | "prepare-failed"
+  | "held"
+  | (string & {});
 
 export type MarketPendingBuiltinMigration = {
   builtinId: string;

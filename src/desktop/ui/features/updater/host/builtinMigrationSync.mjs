@@ -1,5 +1,6 @@
 import {
   getActiveMigrationSpecs,
+  heldReason,
   inspectTargetPackage,
   normalizeMigrationSpecs,
   prepareBuiltinMigration,
@@ -134,21 +135,24 @@ export async function reconcileBuiltinMigrationsFromMarket({
   return { installed, tookOver };
 }
 
-const STAGE1_PENDING_PHASES = new Set(["stage1-verified", "stage1-pending"]);
+const ACTIVE_TARGET_PHASES = new Set(["stage2-starting", "stage2-active", "stage3-retired"]);
 
 export function readStage1MigrationTargets(pluginsDir, specs = undefined) {
   const out = new Map();
   if (typeof pluginsDir !== "string" || !pluginsDir) return out;
   const state = readMigrationState(pluginsDir);
   const resolvedSpecs = normalizeMigrationSpecs(specs ?? getActiveMigrationSpecs(pluginsDir));
-  for (const [oldId, entry] of Object.entries(state.entries ?? {})) {
-    if (!entry || typeof entry !== "object") continue;
-    const phase = entry.phase;
-    if (!STAGE1_PENDING_PHASES.has(phase)) continue;
-    const target = typeof entry.target === "string" && entry.target.trim()
-      ? entry.target.trim()
-      : resolvedSpecs[oldId]?.target ?? "";
-    if (!target || entry.activeOwner === target || entry.userUninstalled === true) continue;
+  for (const [oldId, spec] of Object.entries(resolvedSpecs)) {
+    const target = spec.target;
+    if (!target) continue;
+    const entry = state.entries && typeof state.entries[oldId] === "object" ? state.entries[oldId] : null;
+    if (entry?.userUninstalled === true) continue;
+    const isHeld = Boolean(heldReason(pluginsDir, oldId));
+    if (entry?.activeOwner === target && !isHeld) continue;
+    const rawPhase = typeof entry?.phase === "string" && entry.phase.trim() ? entry.phase.trim() : "";
+    const phase = isHeld && ACTIVE_TARGET_PHASES.has(rawPhase)
+      ? "held"
+      : rawPhase || (spec.stage === 1 ? "stage1-pending" : "waiting-package");
     out.set(target, { builtinId: oldId, phase });
   }
   return out;

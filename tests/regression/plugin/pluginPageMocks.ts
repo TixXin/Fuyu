@@ -160,7 +160,7 @@ export const market = {
   installProgress: [] as Omit<MarketInstallProgress, "name">[],
   installHold: null as Promise<void> | null,
   sources: [] as MarketSourceView[],
-  stagedMigrations: false,
+  stagedMigrations: false as boolean | string,
 };
 export const TEAM = { id: "team-0123456789abcdef", keyId: "0123456789abcdef", fingerprint: "0123 4567 89ab cdef" };
 const OFFICIAL_SOURCE: MarketSourceView = { id: "official", name: "official", official: true, status: "ok", error: null, serial: 1, updatedAt: null, pluginCount: 8, ignored: [] };
@@ -180,11 +180,12 @@ const STAGED_BASE_DESKTOP = {
   description: loc("把小组件固定在桌面壁纸上方", "Pin widget cards onto your desktop wallpaper"),
   reach: { slots: ["settings.section/v1"], services: ["desktop.canvas/v1"], config: false },
 };
+const stagedPhase = () => (typeof market.stagedMigrations === "string" ? market.stagedMigrations : "stage1-verified");
 const installedList = () => market.reach
   ? [
     ...Object.entries(market.installed).map(([id, version]) => ({ id, version, source: "market" as const, enabled: true })),
     ...Object.entries(market.manualInstalled).map(([id, version]) => ({ id, version, source: "manual" as const, enabled: false })),
-    ...(market.stagedMigrations ? [STAGED_BASE_DESKTOP] : []),
+    ...(market.stagedMigrations ? [{ ...STAGED_BASE_DESKTOP, pendingBuiltinMigration: { builtinId: "desktop-widgets", phase: stagedPhase() } }] : []),
   ].map((item) => (REACH[item.id] ? { ...item, reach: REACH[item.id] } : item))
   : [];
 const marketPlugins = (): MarketCatalogPlugin[] => {
@@ -214,7 +215,7 @@ const marketPlugins = (): MarketCatalogPlugin[] => {
   ].map(with_).concat(
     market.stagedMigrations
       ? [entry("@fuyu/base-desktop-widgets", "桌面组件", "Desktop widgets", "把小组件固定在桌面壁纸上方", "Pin widget cards onto your desktop wallpaper", {
-          installedVersion: "1.0.0", enabled: true, source: "market", pendingBuiltinMigration: { builtinId: "desktop-widgets", phase: "stage1-verified" },
+          installedVersion: "1.0.0", enabled: true, source: "market", pendingBuiltinMigration: { builtinId: "desktop-widgets", phase: stagedPhase() },
         })]
       : [],
   );

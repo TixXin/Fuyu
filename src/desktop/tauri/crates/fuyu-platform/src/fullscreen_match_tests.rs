@@ -225,6 +225,7 @@ fn win32_fullscreen_candidate_matches_borderless_and_f11_while_rejecting_ordinar
         maximized: false,
         cloaked: false,
         has_caption: false,
+        has_thick_frame: false,
         tool_or_overlay_ex_style: false,
         class_name: "RiotWindowClass",
         window_rect: Some(monitor),
@@ -232,17 +233,38 @@ fn win32_fullscreen_candidate_matches_borderless_and_f11_while_rejecting_ordinar
     };
     assert!(is_win32_fullscreen_window(base));
 
+    let borderless_popup_game = Win32FullscreenCandidate {
+        has_caption: false,
+        has_thick_frame: false,
+        maximized: false,
+        class_name: "UnrealWindow",
+        ..base
+    };
+    assert!(is_win32_fullscreen_window(borderless_popup_game));
+
     let browser_f11_restored_from_maximized = Win32FullscreenCandidate {
         maximized: false,
         has_caption: false,
+        has_thick_frame: false,
         class_name: "Chrome_WidgetWin_1",
         ..base
     };
     assert!(is_win32_fullscreen_window(browser_f11_restored_from_maximized));
 
+    let custom_titlebar_pseudo_maximized = Win32FullscreenCandidate {
+        maximized: false,
+        has_caption: false,
+        has_thick_frame: true,
+        class_name: "Qt51514QWindowIcon",
+        window_rect: Some(IntRect { left: 0, top: 0, right: 1920, bottom: 1080 }),
+        ..base
+    };
+    assert!(!is_win32_fullscreen_window(custom_titlebar_pseudo_maximized));
+
     let custom_titlebar_maximized_autohide_taskbar = Win32FullscreenCandidate {
         maximized: true,
         has_caption: false,
+        has_thick_frame: true,
         class_name: "Qt51514QWindowIcon",
         window_rect: Some(IntRect { left: 0, top: 0, right: 1920, bottom: 1080 }),
         ..base
@@ -333,9 +355,21 @@ fn macos_work_area_conversion_and_maximized_matching_handle_menubar_dock_margins
     ];
     assert!(!front_window_is_maximized(&small_in_front_of_maximized, 500, &screens));
 
+    let short_dialog_in_front_of_maximized = [
+        win(500, 420.0, 260.0, 440.0, 110.0),
+        win(500, 0.0, 38.0, 1512.0, 874.0),
+    ];
+    assert!(!front_window_is_maximized(&short_dialog_in_front_of_maximized, 500, &screens));
+
     let chrome_strip_above_maximized = [
         win(700, 1576.0, 24.0, 1856.0, 36.0),
         win(700, 1576.0, 24.0, 1856.0, 1056.0),
     ];
     assert!(front_window_is_maximized(&chrome_strip_above_maximized, 700, &screens));
+
+    let detached_strip_immediately_above_content = [
+        win(700, 1576.0, 24.0, 1856.0, 10.0),
+        win(700, 1576.0, 34.0, 1856.0, 1046.0),
+    ];
+    assert!(front_window_is_maximized(&detached_strip_immediately_above_content, 700, &screens));
 }
