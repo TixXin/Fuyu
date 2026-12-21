@@ -4,11 +4,9 @@ use serde::Serialize;
 use serde_json::{json, Value};
 
 use super::claude_hooks::{
-    install_claude_code_hook_events, ACTIVITY_EVENTS, APPROVAL_HOOK_MARKER_HEADER, APPROVAL_HOOK_TIMEOUT_SECONDS,
-    CLAUDE_CODE_WAITING_NOTIFICATIONS,
+    install_claude_code_hook_events, ACTIVITY_EVENTS, APPROVAL_HOOK_TIMEOUT_SECONDS, CLAUDE_CODE_WAITING_NOTIFICATIONS,
 };
 use crate::agent_approval::{self, Agent};
-use super::AGENT_HOOK_SIGNATURE;
 use super::remote_fetch::{run_ssh, APPROVAL_PORT_FILE};
 use super::remote_hosts::{self, SshTarget};
 use remote_reply_marker::Change;
@@ -17,6 +15,8 @@ pub const REMOTE_NOTIFICATIONS_DIR: &str = ".fuyu/agent-notifications";
 pub const LEGACY_REMOTE_NOTIFICATIONS_DIR: &str = ".focusd-island/agent-notifications";
 const SETTINGS_PATH: &str = ".claude/settings.json";
 const END_OF_TEXT: &str = "FUYU_ISLAND_END_OF_TEXT";
+pub const REMOTE_APPROVAL_SCRIPT_PATH: &str = ".fuyu/fuyu-agent-remote-approval.sh";
+pub const REMOTE_APPROVAL_SCRIPT: &str = include_str!("hooks/fuyu-agent-remote-approval.sh");
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -62,26 +62,22 @@ impl RemoteApproval {
         })
     }
 
-    pub fn curl(&self, path: &str, marker: &str, wait: &str, fallback: &str) -> String {
-        let header = |text: String| format!(" -H '{text}'");
+    pub fn command(&self, path: &str, limit: i64) -> String {
+        let host = format!("'{}'", self.host.replace('\'', "'\\''"));
         format!(
-            "read N P H K 2>/dev/null < \"$HOME/{APPROVAL_PORT_FILE}\" && [ \"$H\" = \"$(uname -n)\" ] && [ -n \"$K\" ] && \
-             curl -s --noproxy '*' {wait} -H \"Host: 127.0.0.1:$P\" -H \"Authorization: Bearer $K\"{}{}{} --data-binary @- \"http://127.0.0.1:$N/{path}\" || {fallback}",
-            header("Content-Type: application/json".into()),
-            header(format!("X-Fuyu-Remote: {}", self.host)),
-            header(format!("{APPROVAL_HOOK_MARKER_HEADER}: {AGENT_HOOK_SIGNATURE}{marker}")),
+            "f=\"$HOME/{REMOTE_APPROVAL_SCRIPT_PATH}\"; [ -f \"$f\" ] && /bin/sh \"$f\" '{path}' {host} {limit} || exit 1"
         )
     }
 
     fn entries(&self) -> Vec<(&'static str, Value)> {
-        let waiting = format!("-f -m {}", APPROVAL_HOOK_TIMEOUT_SECONDS - 5);
+        let waiting = APPROVAL_HOOK_TIMEOUT_SECONDS - 5;
         let hook = |command: String, timeout: i64| json!({ "hooks": [{ "type": "command", "command": command, "timeout": timeout }] });
         let mut entries = vec![
-            ("PermissionRequest", hook(self.curl(&self.path, "approval", &waiting, "exit 1"), APPROVAL_HOOK_TIMEOUT_SECONDS)),
-            ("PreToolUse", hook(self.curl(&self.question_path, "question", &waiting, "exit 1"), APPROVAL_HOOK_TIMEOUT_SECONDS)),
+            ("PermissionRequest", hook(self.command(&self.path, waiting), APPROVAL_HOOK_TIMEOUT_SECONDS)),
+            ("PreToolUse", hook(self.command(&self.question_path, waiting), APPROVAL_HOOK_TIMEOUT_SECONDS)),
         ];
         entries[1].1["matcher"] = json!("AskUserQuestion");
-        let mut activity = hook(self.curl(&self.activity_path, "activity", "-o /dev/null --connect-timeout 1 -m 5", "exit 1"), 10);
+        let mut activity = hook(self.command(&self.activity_path, 5), 10);
         activity["hooks"][0]["async"] = json!(true);
         entries.extend(ACTIVITY_EVENTS.iter().map(|event| (*event, activity.clone())));
         entries
@@ -154,6 +150,9 @@ fn for_each_remote(app_dir: &Path, job: &(dyn Fn(&str, &SshTarget) -> Result<(),
 pub fn install_hooks(app_dir: &Path) -> Vec<RemoteResult> {
     for_each_remote(app_dir, &|host, target| {
         let approval = RemoteApproval::of(host);
+        if approval.is_some() {
+            run_ssh(target, &write_script(REMOTE_APPROVAL_SCRIPT_PATH, REMOTE_APPROVAL_SCRIPT)?)?;
+        }
         let claude = edit(target, SETTINGS_PATH, &|text| with_remote_hooks(text, approval.as_ref()));
         let antigravity = super::antigravity_remote::install(target).map_err(|error| format!("Antigravity: {error}"));
         let marker = remote_reply_marker::sync(target, Change::Repair).map_err(|error| format!("Reply marker: {error}"));
@@ -195,7 +194,7 @@ pub fn uninstall_hooks(app_dir: &Path) -> Vec<RemoteResult> {
         let cleanup = run_ssh(
             target,
             &format!(
-                "rm -rf \"$HOME/{REMOTE_NOTIFICATIONS_DIR}\" \"$HOME/{LEGACY_REMOTE_NOTIFICATIONS_DIR}\" \"$HOME/{APPROVAL_PORT_FILE}\"\n"
+                "rm -rf \"$HOME/{REMOTE_NOTIFICATIONS_DIR}\" \"$HOME/{LEGACY_REMOTE_NOTIFICATIONS_DIR}\" \"$HOME/{APPROVAL_PORT_FILE}\" \"$HOME/{REMOTE_APPROVAL_SCRIPT_PATH}\"\n"
             ),
         )
         .map(|_| ());
@@ -215,6 +214,10 @@ pub fn set_reply_marker(app_dir: &Path, enabled: bool) -> Vec<RemoteResult> {
 
 #[path = "remote_reply_marker.rs"]
 mod remote_reply_marker;
+
+#[cfg(test)]
+#[path = "remote_approval_tests.rs"]
+mod remote_approval_tests;
 
 #[cfg(test)]
 mod tests {
@@ -247,6 +250,7 @@ mod tests {
     fn a_forwarded_approval_hook_reaches_the_island_and_the_port_file_goes_with_the_connection() {
         use super::super::remote_fetch::{write_island_config, Connection, Forward};
         use std::io::{Read, Write};
+        const TOKEN: &str = "ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12";
         let Ok(host) = std::env::var("FUYU_SSH_TEST_HOST") else { return };
         let target = SshTarget { destination: host, port: None };
         let listener = std::net::TcpListener::bind("127.0.0.1:47839").unwrap();
@@ -260,7 +264,10 @@ mod tests {
                 assert!(read > 0, "the request ended early");
                 request.extend_from_slice(&buffer[..read]);
             }
-            stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 12\r\nConnection: close\r\n\r\n{\"ok\":\"yes\"}").unwrap();
+            let text = String::from_utf8_lossy(&request).to_string();
+            let nonce = text.lines().find_map(|line| line.strip_prefix("X-Fuyu-Nonce: ")).unwrap_or_default().trim().to_string();
+            let signature = crate::agent_approval::hook_auth::reply_signature(TOKEN, &nonce, &crate::agent_approval::hook_auth::body_hash(b"{}"), &crate::agent_approval::hook_auth::body_hash(br#"{"ok":"yes"}"#));
+            write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: 12\r\nX-Fuyu-Signature: {signature}\r\nConnection: close\r\n\r\n{{\"ok\":\"yes\"}}").unwrap();
             String::from_utf8_lossy(&request).to_string()
         });
         let approval = RemoteApproval {
@@ -269,26 +276,27 @@ mod tests {
             question_path: String::new(),
             activity_path: String::new(),
         };
-        let hook = format!("printf '{{}}' | ( {} ); echo \" exit=$?\"\n", approval.curl(&approval.path, "approval", "-f -m 20", "exit 1"));
+        run_ssh(&target, &write_script(REMOTE_APPROVAL_SCRIPT_PATH, REMOTE_APPROVAL_SCRIPT).unwrap()).unwrap();
+        let hook = format!("printf '{{}}' | ( {} ); echo \" exit=$?\"\n", approval.command(&approval.path, 20));
         let port_file = format!("cat \"$HOME/{APPROVAL_PORT_FILE}\" 2>/dev/null; echo end\n");
         let run = |script: &str| String::from_utf8(run_ssh(&target, script).unwrap()).unwrap().trim().to_string();
 
         let app_dir = std::env::temp_dir().join(format!("fuyu-ssh-config-{}", std::process::id()));
         let config = write_island_config(&app_dir, "test", &target, Some(47_839)).unwrap();
-        let forward = Forward { port: 47_839, token: "ab12".into() };
+        let forward = Forward { port: 47_839, token: TOKEN.into() };
         let mut connection = Connection::open(&target, Some(&config), Some(forward)).unwrap();
         connection.fetch(1, &std::collections::HashMap::new()).unwrap();
         std::thread::sleep(std::time::Duration::from_secs(1));
         connection.fetch(1, &std::collections::HashMap::new()).unwrap();
         let written = run(&port_file);
         println!("port file: {written:?}");
-        assert!(written.contains(" 47839 ") && written.ends_with(" ab12"), "{written}");
+        assert!(written.contains(" 47839 ") && written.ends_with(TOKEN), "{written}");
         let mode = run(&format!("stat -c %a \"$HOME/{APPROVAL_PORT_FILE}\"\n"));
         assert_eq!(mode, "600", "only the user may read the token");
         assert_eq!(run(&hook), "{\"ok\":\"yes\"} exit=0");
         let request = seen.join().unwrap();
         assert!(request.contains("Host: 127.0.0.1:47839\r\n") && request.contains("X-Fuyu-Remote: test\r\n"), "{request}");
-        assert!(request.contains("Authorization: Bearer ab12\r\n"), "{request}");
+        assert!(!request.contains("Authorization") && !request.contains(TOKEN), "{request}");
 
         drop(connection);
         std::thread::sleep(std::time::Duration::from_secs(2));
@@ -309,10 +317,12 @@ mod tests {
         let config: Value = serde_json::from_str(&with).unwrap();
         let permission = config["hooks"]["PermissionRequest"].as_array().unwrap();
         assert_eq!(permission.len(), 2);
-        let curl = permission[1]["hooks"][0]["command"].as_str().unwrap();
-        assert!(curl.starts_with("read N P H K 2>/dev/null < \"$HOME/.fuyu/approval-port\" && [ \"$H\" = \"$(uname -n)\" ] && [ -n \"$K\" ] && curl -s --noproxy '*' -f -m 145 -H \"Host: 127.0.0.1:$P\" -H \"Authorization: Bearer $K\" "));
-        assert!(curl.contains("-H 'X-Fuyu-Remote: zcm6'"));
-        assert!(curl.ends_with("--data-binary @- \"http://127.0.0.1:$N/claude/permission-request\" || exit 1"));
+        let command = permission[1]["hooks"][0]["command"].as_str().unwrap();
+        assert_eq!(
+            command,
+            "f=\"$HOME/.fuyu/fuyu-agent-remote-approval.sh\"; [ -f \"$f\" ] && /bin/sh \"$f\" 'claude/permission-request' 'zcm6' 145 || exit 1"
+        );
+        assert!(!command.contains("$K") && !command.contains("Authorization"));
         assert_eq!(path_of(Some("http://127.0.0.1:47830/claude/activity".into())).as_deref(), Some("claude/activity"));
         assert_eq!(config["hooks"]["PreToolUse"][0]["matcher"], "AskUserQuestion");
         assert_eq!(config["hooks"]["Stop"][0]["hooks"][0]["async"], true);

@@ -81,8 +81,7 @@ function Send-Approval($config, $body, $utf8) {
     try {
         $response = $request.GetResponse()
     } catch [System.Net.WebException] {
-        if ($_.Exception.Status -eq [System.Net.WebExceptionStatus]::ProtocolError) { return $null }
-        throw
+        return $null
     }
     $buffer = New-Object System.IO.MemoryStream
     $response.GetResponseStream().CopyTo($buffer)
@@ -105,7 +104,11 @@ try {
             continue
         }
         if (-not $config.port -or -not $config.token) { continue }
-        $answer = Send-Approval $config $body $utf8
+        try {
+            $answer = Send-Approval $config $body $utf8
+        } catch {
+            continue
+        }
         if ($null -eq $answer) { continue }
         if ($answer -and $answer -ne '{}') {
             $out = [Console]::OpenStandardOutput()

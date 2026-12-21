@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { replyHeaders, signedRequest } from "./islandSignature.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const TEMPLATE_PATH = join(ROOT, "src/desktop/tauri/crates/fuyu-kernel/src/agent_status/hooks/fuyu-opencode-plugin.js");
@@ -49,7 +50,7 @@ async function setUp(t) {
     req.setEncoding("utf8");
     req.on("data", (chunk) => (raw += chunk));
     req.on("end", () => {
-      const entry = { url: req.url, auth: req.headers.authorization, body: JSON.parse(raw), res, closed: false };
+      const entry = { url: req.url, signed: signedRequest(TOKEN, req, raw), req, raw, body: JSON.parse(raw), res, closed: false };
       res.on("close", () => (entry.closed = true));
       requests.push(entry);
     });
@@ -78,8 +79,9 @@ async function setUp(t) {
 }
 
 function answer(entry, body) {
-  entry.res.writeHead(200, { "Content-Type": "application/json" });
-  entry.res.end(JSON.stringify(body));
+  const text = JSON.stringify(body);
+  entry.res.writeHead(200, replyHeaders(TOKEN, entry.req, entry.raw, text));
+  entry.res.end(text);
 }
 
 test("an opencode question waits on the island and the island's labels answer it in opencode", async (t) => {
@@ -88,7 +90,7 @@ test("an opencode question waits on the island and the island's labels answer it
   await until(() => requests.length === 1, "the island request");
   const [asked] = requests;
   assert.equal(asked.url, "/opencode/question");
-  assert.equal(asked.auth, `Bearer ${TOKEN}`);
+  assert.ok(asked.signed, "the request is signed with the token and does not carry it");
   assert.deepEqual(asked.body, { ...QUESTION, cwd: "/work/app" });
   await until(async () => (await readNote(fuyuDir, "que_1")) !== null, "the waiting note");
   assert.deepEqual(await readNote(fuyuDir, "que_1"), {

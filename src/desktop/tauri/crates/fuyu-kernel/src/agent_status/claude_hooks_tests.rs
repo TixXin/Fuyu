@@ -247,6 +247,7 @@ mod approval_script_finds_a_live_island {
         Signed,
         Unsigned,
         SignedWith(&'static str),
+        HangUp,
     }
 
     struct Seen {
@@ -287,6 +288,9 @@ mod approval_script_finds_a_live_island {
                 let length = header("content-length", &headers).parse().unwrap_or(0);
                 let mut body = vec![0; length];
                 let _ = reader.read_exact(&mut body);
+                if reply == Reply::HangUp {
+                    continue;
+                }
                 let (nonce, time) = (header("x-fuyu-nonce", &headers), header("x-fuyu-time", &headers));
                 let authorized = reply != Reply::Signed || header("x-fuyu-signature", &headers) == request_signature(token, &nonce, &time, &path, &body);
                 let (status, text) = if authorized { ("200 OK", DECISION) } else { ("401 Unauthorized", r#"{"error":"Missing or wrong signature."}"#) };
@@ -294,6 +298,7 @@ mod approval_script_finds_a_live_island {
                     Reply::Signed => Some(token),
                     Reply::Unsigned => None,
                     Reply::SignedWith(other) => Some(other),
+                    Reply::HangUp => None,
                 };
                 let signature = key
                     .filter(|_| authorized)
@@ -425,6 +430,20 @@ mod approval_script_finds_a_live_island {
         let (lane, _) = island(lane_token);
         point(&dir, "agent-approval.lane-1.json", lane, lane_token);
         assert_eq!(ask(&dir).0, DECISION, "after an unsigned reply the next island is tried");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_island_that_hangs_up_does_not_keep_the_hook_from_the_next_one() {
+        let dir = scripts("hangup");
+        let release_token: &'static str = Box::leak(token('a').into_boxed_str());
+        let lane_token: &'static str = Box::leak(token('b').into_boxed_str());
+        let (hangs_up, seen) = island_answering(release_token, Reply::HangUp);
+        let (lane, _) = island(lane_token);
+        point(&dir, "agent-approval.json", hangs_up, release_token);
+        point(&dir, "agent-approval.lane-1.json", lane, lane_token);
+        assert_eq!(ask(&dir).0, DECISION);
+        assert_eq!(seen.hits.load(Ordering::SeqCst), 1);
         fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -726,7 +726,7 @@ mod hook_endpoint {
     }
 
     fn release() -> Option<ApprovalConfig> {
-        Some(ApprovalConfig { port: 56439, token: "release".into() })
+        Some(ApprovalConfig { port: 56439, token: "release".into(), signed_only: true })
     }
 
     #[test]

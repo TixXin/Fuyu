@@ -81,11 +81,7 @@ $body_hash")
   reply=$(printf '%s' "$body" | /usr/bin/curl -sfi --noproxy '*' --connect-timeout 0.3 -m 140 \
     -H 'Content-Type: application/json' -H "X-Fuyu-Nonce: $nonce" -H "X-Fuyu-Time: $now" -H "X-Fuyu-Signature: $signature" \
     --data-binary @- "http://127.0.0.1:$port/$route" 2>/dev/null)
-  case $? in
-    0) ;;
-    7|22) continue ;;
-    *) finish ;;
-  esac
+  [ $? -eq 0 ] || continue
   head=${reply%%"$gap"*}
   [ "$head" != "$reply" ] || continue
   answer=${reply#*"$gap"}
