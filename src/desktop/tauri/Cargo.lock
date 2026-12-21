@@ -1945,6 +1945,7 @@ dependencies = [
  "lettre",
  "mailparse",
  "mdns-sd",
+ "minisign-verify",
  "native-tls",
  "pbkdf2",
  "plugin-base",
