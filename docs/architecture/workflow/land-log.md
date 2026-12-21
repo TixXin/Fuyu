@@ -12,6 +12,10 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-21 | Mac | #2298 | 2 | 无 | 约 20 分 | 0 | 无 | 推手；E125.16 base-desktop-widgets 摘 private，`--unverified` 走 CI；#2227 `--keep-open`（试点中） |
+| 2026-12-21 | Mac | #2300 | 1 | 无 | — | 0 | 用户改版本号规则（小版本号最高 .5），关掉 0.3.20-beta.1 发版 PR、取消预构建 | 推手；发版 PR，改发 0.4.0-beta.1 |
+| 2026-12-21 | Mac | #2302 | 11 | 约 45 分 | 约 1 小时 10 分 | 1 | verify 两次各挂一个不同的计时测试（开发插件重建等服务、NSIS 替换），第三次过；rust-macos 第一次没排到 Mac 机器，重跑 | 推手；0.4.0-beta.1 发版 PR，带本地 main 9 个提交（501fd1ddd + 文档） |
+| 2026-12-21 | Mac | — | 7 | 约 49 分 | 15 分 | 1 | mq:verify 5b0364573 没过：verify、ci；这一批到 5b0364573，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-21T14-38-43-082Z-5b0364573.log；原因：5b0364573 加了 `.plugin-badge--update` 没重生成 plugin-cli 的 app-styles.json（CI frontend 同挂），推手补 af34e14e2；verify 另挂 peer.test.mjs 计时（winrel 负载，CI 过） | autoland |
 | 2026-12-21 | Mac | #2295 | 4 | 约 1 小时 1 分 | 9 分 | 0 | 无 | autoland |
 | 2026-12-21 | Mac | #2294 | 6 | 无 | 约 12 分 | 0 | 无 | 推手；E113.19.66 安卓签名、E133/E134 plugin-review、G1.42 模板搬家，`--unverified` 走 CI；关了 #2288、#2290；#2281 等用户点头重出安卓包、#2173 进行中，都 `--keep-open` |
 | 2026-12-21 | Mac | #2291 | 1 | 无 | 约 20 分（PR 开到合入），`pnpm release` 约 17 分（用了预构建） | 0 | 无 | 推手；发 0.3.19 正式版（用户在推手会话里说「发正式版」）；稳定和测试通道都读回 v0.3.19；.msix 留给用户传 Partner Center |
