@@ -1,6 +1,9 @@
 use std::{
     fs,
+    io::ErrorKind,
+    path::PathBuf,
     sync::atomic::{AtomicU64, Ordering},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use super::super::system_control_grants::{GrantStore, SystemControlAuditOutcome, SystemControlScope};
@@ -8,11 +11,36 @@ use super::{check_gate, Gate, GateError, WindowsRates, READ_RATE_LIMIT_MAX, WRIT
 
 static COUNTER: AtomicU64 = AtomicU64::new(1);
 
-fn store() -> GrantStore {
-    let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("fuyu-windows-grants-{}-{seq}", std::process::id()));
-    let _ = fs::create_dir_all(&dir);
-    GrantStore::load(dir.join("grants.json"))
+struct TempGrantDir(PathBuf);
+
+impl TempGrantDir {
+    fn new() -> Self {
+        let base = std::env::temp_dir();
+        let _ = fs::create_dir_all(&base);
+        let pid = std::process::id();
+        loop {
+            let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+            let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
+            let dir = base.join(format!("fuyu-windows-grants-{pid}-{stamp}-{seq}"));
+            match fs::create_dir(&dir) {
+                Ok(()) => return Self(dir),
+                Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
+                Err(error) => panic!("failed to create temp grants dir {}: {error}", dir.display()),
+            }
+        }
+    }
+}
+
+impl Drop for TempGrantDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn store() -> (TempGrantDir, GrantStore) {
+    let dir = TempGrantDir::new();
+    let store = GrantStore::load(dir.0.join("grants.json"));
+    (dir, store)
 }
 
 const PLUGIN: &str = "@fuyu/window-snap";
@@ -23,7 +51,7 @@ fn gate(write: bool, restricted: bool) -> Gate<'static> {
 
 #[test]
 fn reads_and_writes_are_off_until_each_is_granted() {
-    let mut store = store();
+    let (_dir, mut store) = store();
     let mut rates = WindowsRates::new();
     assert_eq!(check_gate(&mut store, &mut rates, &gate(false, false), 1), Err(GateError::PermissionDenied));
     assert_eq!(check_gate(&mut store, &mut rates, &gate(true, false), 2), Err(GateError::PermissionDenied));
@@ -49,7 +77,7 @@ fn reads_and_writes_are_off_until_each_is_granted() {
 
 #[test]
 fn restricted_hosts_are_refused_even_with_both_grants() {
-    let mut store = store();
+    let (_dir, mut store) = store();
     let mut rates = WindowsRates::new();
     store.set_scope(PLUGIN, SystemControlScope::WindowsRead, true, 1).expect("grant read");
     store.set_scope(PLUGIN, SystemControlScope::WindowsWrite, true, 1).expect("grant write");
@@ -60,7 +88,7 @@ fn restricted_hosts_are_refused_even_with_both_grants() {
 
 #[test]
 fn reads_and_writes_have_separate_rate_windows() {
-    let mut store = store();
+    let (_dir, mut store) = store();
     let mut rates = WindowsRates::new();
     store.set_scope(PLUGIN, SystemControlScope::WindowsRead, true, 1).expect("grant read");
     store.set_scope(PLUGIN, SystemControlScope::WindowsWrite, true, 1).expect("grant write");
