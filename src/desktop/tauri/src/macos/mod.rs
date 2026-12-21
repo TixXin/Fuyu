@@ -14,6 +14,7 @@ pub(crate) mod share;
 pub(crate) mod tray_panel;
 pub(crate) mod webview_frame_rate;
 pub(crate) mod webview_processes;
+pub(crate) mod widgetkit;
 pub(crate) mod window_frame;
 
 #[allow(unused_imports)]

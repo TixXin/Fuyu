@@ -32,6 +32,7 @@ export const APP_INTERFACES = Object.freeze({
   "intents/v1": entry("service", NEXT),
   "island.surface/v1": entry("service", NEXT),
   "lyrics/v1": entry("service", BASE),
+  "macos-widgets/v1": entry("service", "0.3.19-beta.6"),
   "mcp.client/v1": entry("service", NEXT),
   "market/v1": entry("service", BASE),
   "media/v1": entry("service", BASE),
@@ -107,6 +108,7 @@ export const APP_INTERFACES = Object.freeze({
   "ctx.lifecycle": entry("feature", NEXT),
   "fuyu.slotPoints": entry("feature", "0.3.19-beta.6"),
   "ctx.slots.define": entry("feature", "0.3.19-beta.6"),
+  "fuyu.surfaces": entry("feature", "0.3.19-beta.6"),
 });
 
 const frozen = (table) => Object.freeze(table);

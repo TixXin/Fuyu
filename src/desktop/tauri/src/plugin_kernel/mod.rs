@@ -16,6 +16,7 @@ pub(crate) mod desktop_widgets_grants;
 pub(crate) mod diagnostics;
 pub(crate) mod host_service_call;
 pub(crate) mod keybindings;
+pub(crate) mod macos_widgets;
 pub(crate) mod market_link;
 mod methods;
 pub(crate) mod mobile_new_session;
@@ -527,6 +528,8 @@ pub(crate) fn init(app: &AppHandle) -> Result<(), String> {
     selection::init(app);
     notifications::init(app);
     plugin_link::init(app);
+    #[cfg(target_os = "macos")]
+    macos_widgets::init(app);
     mobile_new_session::init(app);
     mobile_surface::init(app);
     accounts::init(app);

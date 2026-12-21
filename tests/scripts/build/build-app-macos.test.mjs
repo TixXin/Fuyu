@@ -3,7 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { APP_NAME, checkBuiltApp, installApp, signingEnv } from "../../../scripts/build/build-app-macos.mjs";
+import * as macBuildApp from "../../../scripts/build/build-app-macos.mjs";
+import { APP_NAME, BUNDLE_CONFIG, checkBuiltApp, installApp, signingEnv } from "../../../scripts/build/build-app-macos.mjs";
 import { SHIPPED_FILES } from "../../../scripts/plugins-v3/release-resources.mjs";
 
 function bundle(dir, text) {
@@ -57,4 +58,46 @@ test("the app is signed ad hoc unless a signing identity is given", () => {
   assert.deepEqual(signingEnv({}), { APPLE_SIGNING_IDENTITY: "-" });
   assert.deepEqual(signingEnv({ APPLE_SIGNING_IDENTITY: "" }), { APPLE_SIGNING_IDENTITY: "-" });
   assert.deepEqual(signingEnv({ APPLE_SIGNING_IDENTITY: "Developer ID Application: X" }), { APPLE_SIGNING_IDENTITY: "Developer ID Application: X" });
+});
+
+test("default macOS build and shared release bundle configs exclude FuyuWidgets.appex unless FUYU_ENABLE_MACOS_WIDGETS=1", () => {
+  for (const configFile of ["src/desktop/tauri/tauri.conf.json", "src/desktop/tauri/tauri.macos.conf.json", BUNDLE_CONFIG]) {
+    const parsed = JSON.parse(readFileSync(configFile, "utf8"));
+    const macFiles = parsed?.bundle?.macOS?.files ?? {};
+    for (const [dest, src] of Object.entries(macFiles)) {
+      assert.ok(!dest.includes("FuyuWidgets.appex") && !String(src).includes("FuyuWidgets.appex"), `${configFile} must not bundle FuyuWidgets.appex by default`);
+    }
+  }
+
+  assert.equal(typeof macBuildApp.isMacosWidgetsEnabled, "function");
+  assert.equal(typeof macBuildApp.buildAppArgs, "function");
+  assert.equal(typeof macBuildApp.WIDGETS_BUNDLE_CONFIG, "string");
+  assert.equal(macBuildApp.isMacosWidgetsEnabled({}), false);
+  assert.equal(macBuildApp.isMacosWidgetsEnabled({ FUYU_ENABLE_MACOS_WIDGETS: "0" }), false);
+  assert.equal(macBuildApp.isMacosWidgetsEnabled({ FUYU_ENABLE_MACOS_WIDGETS: "1" }), true);
+
+  const defaultArgs = macBuildApp.buildAppArgs({});
+  assert.ok(!defaultArgs.includes(macBuildApp.WIDGETS_BUNDLE_CONFIG));
+
+  const optInArgs = macBuildApp.buildAppArgs({ FUYU_ENABLE_MACOS_WIDGETS: "1" });
+  assert.ok(optInArgs.includes(macBuildApp.WIDGETS_BUNDLE_CONFIG));
+  const widgetsConfig = JSON.parse(readFileSync(macBuildApp.WIDGETS_BUNDLE_CONFIG, "utf8"));
+  assert.equal(widgetsConfig?.bundle?.macOS?.files?.["PlugIns/FuyuWidgets.appex"], "target/fuyu-widgets/FuyuWidgets.appex");
+
+  const root = mkdtempSync(path.join(tmpdir(), "build-app-no-appex-"));
+  try {
+    const app = bundle(root, "1");
+    for (const file of SHIPPED_FILES) {
+      const full = path.join(app, "Contents", "Resources", file);
+      mkdirSync(path.dirname(full), { recursive: true });
+      writeFileSync(full, "ok");
+    }
+    const strayAppex = path.join(app, "Contents", "PlugIns", "FuyuWidgets.appex", "Contents", "MacOS");
+    mkdirSync(strayAppex, { recursive: true });
+    writeFileSync(path.join(strayAppex, "FuyuWidgets"), "bin");
+    const problem = checkBuiltApp(app, () => ({ status: 0, stderr: "" }));
+    assert.match(String(problem), /FuyuWidgets\.appex/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

@@ -192,8 +192,12 @@ pub fn should_notify_update(
     prefs: &UpdatePrefs,
     snapshot: &UpdateSnapshot,
     channel: UpdateChannel,
+    island_open: bool,
 ) -> Option<(String, String)> {
-    if !prefs.auto_check || prefs.reminder_mode != UpdateReminderMode::Notification {
+    if !prefs.auto_check || !matches!(snapshot.stage, Stage::Available | Stage::Ready) {
+        return None;
+    }
+    if prefs.reminder_mode == UpdateReminderMode::Badge && island_open {
         return None;
     }
     let version = reminder_version(snapshot, prefs)?;
@@ -278,10 +282,24 @@ pub fn reminder_id(key: &str) -> String {
     format!("{REMINDER_PREFIX}{key}")
 }
 
-pub fn update_reminder(key: &str, version: &str, locale: Locale) -> Reminder {
-    let (title, detail) = match locale {
-        Locale::Chinese => ("发现新版本".to_owned(), format!("浮屿 v{version} 已发布，点击查看更新。")),
-        Locale::English => ("Update available".to_owned(), format!("Fuyu v{version} is available. Click to open Updates.")),
+pub fn update_reminder(key: &str, version: &str, ready: bool, locale: Locale) -> Reminder {
+    let (title, detail) = match (ready, locale) {
+        (true, Locale::Chinese) => (
+            "新版本已就绪".to_owned(),
+            format!("浮屿 v{version} 已下载完成，点击前往更新页安装。"),
+        ),
+        (true, Locale::English) => (
+            "Update ready to install".to_owned(),
+            format!("Fuyu v{version} is downloaded and ready. Click to open Updates."),
+        ),
+        (false, Locale::Chinese) => (
+            "发现新版本".to_owned(),
+            format!("浮屿 v{version} 已发布，点击查看更新。"),
+        ),
+        (false, Locale::English) => (
+            "Update available".to_owned(),
+            format!("Fuyu v{version} is available. Click to open Updates."),
+        ),
     };
     Reminder {
         id: reminder_id(key),

@@ -41,8 +41,12 @@ function declaredOf(app) {
     enhances: app.enhances && typeof app.enhances === "object" ? { ...app.enhances } : {},
     isolation: typeof app.isolation === "string" ? app.isolation : null,
     client: Object.keys(app.client ?? {}),
+    surfaces: [...(app.surfaces ?? [])],
     slots: [...(app.slots ?? [])],
     commands: (app.commands ?? []).map((command) => command.id),
+    widgetCommands: (app.commands ?? [])
+      .filter((command) => Array.isArray(command.surfaces) && command.surfaces.includes("macos-widget"))
+      .map((command) => command.id),
     network: [...(app.network ?? [])],
     permissions: [...(app.permissions ?? [])],
     experimental: [...(app.experimental ?? [])],
@@ -100,6 +104,7 @@ export function readManifest(root, options) {
     version: pkg.version,
     engines: typeof pkg.engines?.fuyu === "string" ? pkg.engines.fuyu : null,
     kind: typeof app.kind === "string" ? app.kind : null,
+    surfaces: [...(app.surfaces ?? [])],
     displayName: app.displayName ?? null,
     icon: typeof app.icon === "string" && app.icon !== "" ? app.icon : null,
     host,

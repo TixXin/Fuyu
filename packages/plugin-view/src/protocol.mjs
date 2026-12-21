@@ -52,6 +52,7 @@ export const VIEW_LIMITS = Object.freeze({
   urlLength: 2_048,
   staleMinMs: 10_000,
   staleMaxMs: 86_400_000,
+  timelineEntries: 24,
 });
 
 const DATA_IMAGE_RE = /^data:image\/(?:png|jpeg|jpg|gif|webp|avif);base64,[A-Za-z0-9+/=]+$/i;
@@ -146,6 +147,7 @@ export function createViewDocument(block, options = {}) {
     staleAfterMs: options.staleAfterMs,
     safetyLevel: options.safetyLevel,
     block,
+    timeline: options.timeline,
     actions: options.actions,
     metadata: options.metadata,
   });

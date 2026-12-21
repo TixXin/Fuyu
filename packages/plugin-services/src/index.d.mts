@@ -29,6 +29,7 @@ export * from "./services/fuyuStock.mjs";
 export * from "./services/fuyuWeather.mjs";
 export * from "./services/fuyuWorldClock.mjs";
 export * from "./services/lyrics.mjs";
+export * from "./services/macosWidgets.mjs";
 export * from "./services/market.mjs";
 export * from "./services/media.mjs";
 export * from "./services/messages.mjs";
@@ -85,6 +86,7 @@ export declare const SERVICES: readonly [
   "intents/v1",
   "island.surface/v1",
   "lyrics/v1",
+  "macos-widgets/v1",
   "mcp.client/v1",
   "market/v1",
   "media/v1",

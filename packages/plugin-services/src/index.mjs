@@ -87,6 +87,7 @@ import { fuyuStockV1 } from "./services/fuyuStock.mjs";
 import { fuyuWeatherV1 } from "./services/fuyuWeather.mjs";
 import { fuyuWorldClockV1 } from "./services/fuyuWorldClock.mjs";
 import { lyricsV1 } from "./services/lyrics.mjs";
+import { MACOS_WIDGET_DEFAULT_CARD_ID, macosWidgetsV1 } from "./services/macosWidgets.mjs";
 import { marketV1 } from "./services/market.mjs";
 import { mediaV1 } from "./services/media.mjs";
 import { messagesV1 } from "./services/messages.mjs";
@@ -225,6 +226,8 @@ export {
   fuyuWeatherV1,
   fuyuWorldClockV1,
   lyricsV1,
+  macosWidgetsV1,
+  MACOS_WIDGET_DEFAULT_CARD_ID,
   marketV1,
   mediaV1,
   messagesV1,
@@ -306,6 +309,7 @@ export const SERVICES = Object.freeze([
   intentsV1.name,
   islandSurfaceV1.name,
   lyricsV1.name,
+  macosWidgetsV1.name,
   mcpClientV1.name,
   marketV1.name,
   mediaV1.name,
