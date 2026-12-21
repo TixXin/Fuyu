@@ -43,6 +43,12 @@ export type SettingsPluginMarketText = {
     emptyDesktopWidgets: string;
     desktopWidgetsBanner: string;
     openDesktopWidgetsSettings: string;
+    weeklyNew: {
+      heading: string;
+      installed: string;
+      update: string;
+      openTitle: (name: string) => string;
+    };
   };
   updateAll: {
     all: string;
@@ -67,6 +73,8 @@ export type SettingsPluginMarketText = {
     officialPublisher: string;
     isNew: string;
     isNewTitle: string;
+    recentUpdate: (version: string) => string;
+    recentUpdateTitle: string;
     fresh: string;
     freshTag: string;
     freshTagTitle: string;
@@ -361,6 +369,12 @@ export const zhCN: SettingsPluginMarketText = {
     emptyDesktopWidgets: "市场里还没有桌面组件。安装带有桌面组件能力的插件后，可在此一键放到桌面。",
     desktopWidgetsBanner: "桌面组件复用岛内数据与统一权限体系，支持在「外观 → 桌面组件」调节透明度、液态玻璃与背景轮播。",
     openDesktopWidgetsSettings: "管理桌面组件",
+    weeklyNew: {
+      heading: "本周上新",
+      installed: "已装",
+      update: "可更新",
+      openTitle: (name) => `查看「${name}」详情`,
+    },
   },
   updateAll: {
     all: "全部更新",
@@ -401,8 +415,10 @@ export const zhCN: SettingsPluginMarketText = {
     officialSource: "官方市场",
     officialTitle: "浮屿团队发布",
     officialPublisher: "浮屿团队",
-    isNew: "新",
-    isNewTitle: "上架不到 14 天",
+    isNew: "新上架",
+    isNewTitle: "首次上架不到 14 天",
+    recentUpdate: (version) => `刚更新 v${version}`,
+    recentUpdateTitle: "7 天内发布了新版本",
     fresh: "刚上架",
     freshTag: "上架不到 3 天",
     freshTagTitle: "刚上架的插件用的人还少。浮屿等 3 天没发现问题，才把它放进「精选」；想现在装也可以。",
@@ -773,6 +789,12 @@ export const en: SettingsPluginMarketText = {
     emptyDesktopWidgets: "No desktop widgets in the market yet. Install plugins that provide desktop widgets to pin them to your desktop.",
     desktopWidgetsBanner: "Desktop widgets reuse island data and permissions, with per-card opacity, liquid glass, and background rotation in Appearance › Desktop widgets.",
     openDesktopWidgetsSettings: "Manage desktop widgets",
+    weeklyNew: {
+      heading: "New this week",
+      installed: "Installed",
+      update: "Update",
+      openTitle: (name) => `View details for “${name}”`,
+    },
   },
   updateAll: {
     all: "Update all",
@@ -814,7 +836,9 @@ export const en: SettingsPluginMarketText = {
     officialTitle: "Published by the Fuyu team",
     officialPublisher: "Fuyu team",
     isNew: "New",
-    isNewTitle: "Listed in the last 14 days",
+    isNewTitle: "First listed in the last 14 days",
+    recentUpdate: (version) => `Updated v${version}`,
+    recentUpdateTitle: "New version released in the last 7 days",
     fresh: "Just listed",
     freshTag: "Listed under 3 days",
     freshTagTitle: "Few people have used it yet. Fuyu waits 3 days without problems before adding it to Curated; you can still install it now.",

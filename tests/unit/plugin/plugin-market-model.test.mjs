@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { MAX_SCREENSHOTS } from "../../../packages/plugin-market/src/index.mjs";
 import { matchesQuery } from "../../../src/desktop/ui/windows/settings/marketSearch.ts";
-import { MAX_MARKET_SCREENSHOTS, browseSections, bulkUpdatable, bundledPluginNames, filterPluginsByScope, filterPluginsBySurface, formatInstallCount, githubAvatarUrl, installFraction, installProgressText, capabilityItems, categoryCounts, categoryNameMap, hasUpdate, inCategory, isCuratedPlugin, isDesktopWidgetPlugin, isFirstFromPublisher, isIslandMarketPlugin, newListings, pluginCurationTier, pluginInstalls, pluginSurfaceKind, primaryCategory, sortPlugins } from "../../../src/desktop/ui/windows/settings/pluginMarketModel.ts";
+import { MAX_MARKET_SCREENSHOTS, browseSections, bulkUpdatable, bundledPluginNames, filterPluginsByScope, filterPluginsBySurface, formatInstallCount, githubAvatarUrl, installFraction, installProgressText, capabilityItems, categoryCounts, categoryNameMap, hasUpdate, inCategory, isCuratedPlugin, isDesktopCapabilityPlugin, isDesktopWidgetPlugin, isFirstFromPublisher, isIslandMarketPlugin, newListings, pluginCurationTier, pluginInstalls, pluginSurfaceKind, primaryCategory, recentUpdates, sortPlugins, weeklyNewPlugins } from "../../../src/desktop/ui/windows/settings/pluginMarketModel.ts";
 
 const caps = (more = {}) => ({ unreviewed: false, network: [], nodeApis: [], provides: [], replaces: [], slots: [], ...more });
 const candidate = (version, more = {}) => ({ version, sha256: "a", size: 1, publishedAt: "2026-11-10T00:00:00Z", confirmation: caps(), ...more });
@@ -115,12 +115,13 @@ test("recommended order puts installable official plugins first, then third-part
   assert.deepEqual(sortPlugins([official, blocked, third], "recent").map((item) => item.name), ["@a/third", "@fuyu/official", "@a/old"]);
 });
 
-test("newest sorts by when a plugin was first listed, not by its latest release", () => {
+test("newest sorts by the later of initial listing and latest release, preferring newly listed plugins on ties", () => {
   const veteran = plugin("@a/veteran", { firstPublishedAt: "2026-09-01T00:00:00Z", install: candidate("3.0.0", { publishedAt: "2026-11-18T00:00:00Z" }) });
+  const sameDayNew = plugin("@fuyu/base-desktop-widgets", { installedVersion: "1.0.0", firstPublishedAt: "2026-11-18T00:00:00Z", install: candidate("1.0.0", { publishedAt: "2026-11-18T00:00:00Z" }) });
   const rookie = plugin("@a/rookie", { firstPublishedAt: "2026-11-12T00:00:00Z", install: candidate("1.0.0", { publishedAt: "2026-11-12T00:00:00Z" }) });
-  const middle = plugin("@a/middle", { firstPublishedAt: "2026-10-01T00:00:00Z" });
-  assert.deepEqual(sortPlugins([veteran, middle, rookie], "newest").map((item) => item.name), ["@a/rookie", "@a/middle", "@a/veteran"]);
-  assert.deepEqual(sortPlugins([veteran, middle, rookie], "recent").map((item) => item.name), ["@a/veteran", "@a/rookie", "@a/middle"]);
+  const middle = plugin("@a/middle", { firstPublishedAt: "2026-10-01T00:00:00Z", install: candidate("1.0.0", { publishedAt: "2026-10-01T00:00:00Z" }) });
+  assert.deepEqual(sortPlugins([veteran, middle, rookie, sameDayNew], "newest").map((item) => item.name), ["@fuyu/base-desktop-widgets", "@a/veteran", "@a/rookie", "@a/middle"]);
+  assert.deepEqual(sortPlugins([veteran, rookie, middle], "recent").map((item) => item.name), ["@a/veteran", "@a/rookie", "@a/middle"]);
 });
 
 const day = 24 * 60 * 60 * 1000;
@@ -144,6 +145,33 @@ test("after the first month only plugins first listed in the last 14 days are ne
     listedDaysAgo("@a/future", -2),
   ];
   assert.deepEqual([...newListings(plugins, since, now)], ["@a/fresh"]);
+});
+
+test("weeklyNewPlugins lists runnable plugins first listed within 7 days including installed ones, and recentUpdates marks non-new plugins updated within 7 days", () => {
+  const since = new Date(now - 90 * day).toISOString();
+  const autoInstalledNew = plugin("@fuyu/base-desktop-widgets", {
+    installedVersion: "1.0.0",
+    firstPublishedAt: new Date(now - 0.5 * day).toISOString(),
+    install: candidate("1.0.0", { publishedAt: new Date(now - 0.5 * day).toISOString() }),
+  });
+  const fiveDaysNew = listedDaysAgo("@a/five", 5);
+  const tenDaysNew = listedDaysAgo("@a/ten", 10);
+  const blockedNew = plugin("@a/blocked", { firstPublishedAt: new Date(now - day).toISOString(), install: null, blocked: { reason: "platform" } });
+  const revokedNew = plugin("@a/revoked", { firstPublishedAt: new Date(now - day).toISOString(), revoked: true });
+  const updatedVeteran = plugin("@fuyu/weather", {
+    installedVersion: "1.9.1",
+    firstPublishedAt: new Date(now - 60 * day).toISOString(),
+    install: candidate("1.10.0", { publishedAt: new Date(now - day).toISOString() }),
+    autoUpdate: candidate("1.10.0", { publishedAt: new Date(now - day).toISOString() }),
+  });
+  const oldUpdate = plugin("@fuyu/old-update", {
+    firstPublishedAt: new Date(now - 60 * day).toISOString(),
+    install: candidate("1.2.0", { publishedAt: new Date(now - 9 * day).toISOString() }),
+  });
+  const list = [fiveDaysNew, autoInstalledNew, tenDaysNew, blockedNew, revokedNew, updatedVeteran, oldUpdate];
+  assert.deepEqual(weeklyNewPlugins(list, since, now).map((item) => item.name), ["@fuyu/base-desktop-widgets", "@a/five"]);
+  assert.deepEqual(weeklyNewPlugins(list, new Date(now - 10 * day).toISOString(), now), []);
+  assert.deepEqual([...recentUpdates(list, since, now).entries()], [["@fuyu/weather", "1.10.0"]]);
 });
 
 test("the market detail shows as many screenshots as the index allows", () => {
@@ -222,21 +250,37 @@ test("surface classification separates island plugins, pure desktop widgets, and
   const inferredDesktop = plugin("@a/photo-frame", { slots: ["desktop.widget/v1"] });
   const inferredHybrid = plugin("@fuyu/weather", { slots: ["island.page/v1", "island.widget/v1"] });
   const explicitHybrid = plugin("@a/all-in-one", { kind: "hybrid", slots: ["island.page/v1", "desktop.widget/v1"] });
-  const list = [pureIsland, pureDesktop, inferredDesktop, inferredHybrid, explicitHybrid];
+  const desktopFoundation = plugin("@fuyu/base-desktop-widgets", {
+    slots: ["settings.section/v1"],
+    install: candidate("1.0.0", {
+      confirmation: caps({
+        official: true,
+        provides: ["fuyu.desktop-widgets/v1"],
+        inject: { required: ["desktop.canvas/v1", "settings.kv/v1"], optional: [] },
+        permissions: ["desktop:layout", "desktop:media", "settings:desktop-widgets"],
+        slots: ["settings.section/v1"],
+      }),
+    }),
+  });
+  const list = [pureIsland, pureDesktop, inferredDesktop, inferredHybrid, explicitHybrid, desktopFoundation];
 
   assert.equal(pluginSurfaceKind(pureIsland), "island");
   assert.equal(pluginSurfaceKind(pureDesktop), "desktop-widget");
   assert.equal(pluginSurfaceKind(inferredDesktop), "desktop-widget");
   assert.equal(pluginSurfaceKind(inferredHybrid), "hybrid");
   assert.equal(pluginSurfaceKind(explicitHybrid), "hybrid");
+  assert.equal(pluginSurfaceKind(desktopFoundation), "island");
 
   assert.equal(isDesktopWidgetPlugin(pureIsland), false);
   assert.equal(isDesktopWidgetPlugin(pureDesktop), true);
+  assert.equal(isDesktopWidgetPlugin(desktopFoundation), false);
+  assert.equal(isDesktopCapabilityPlugin(pureIsland), false);
+  assert.equal(isDesktopCapabilityPlugin(desktopFoundation), true);
   assert.equal(isIslandMarketPlugin(pureDesktop), false);
   assert.equal(isIslandMarketPlugin(inferredHybrid), true);
 
-  assert.deepEqual(filterPluginsBySurface(list, "island").map((item) => item.name), ["@fuyu/launcher", "@fuyu/weather", "@a/all-in-one"]);
-  assert.deepEqual(filterPluginsBySurface(list, "desktop-widget").map((item) => item.name), ["@a/zen-clock", "@a/photo-frame", "@fuyu/weather", "@a/all-in-one"]);
+  assert.deepEqual(filterPluginsBySurface(list, "island").map((item) => item.name), ["@fuyu/launcher", "@fuyu/weather", "@a/all-in-one", "@fuyu/base-desktop-widgets"]);
+  assert.deepEqual(filterPluginsBySurface(list, "desktop-widget").map((item) => item.name), ["@a/zen-clock", "@a/photo-frame", "@fuyu/weather", "@a/all-in-one", "@fuyu/base-desktop-widgets"]);
 });
 
 test("maintainer curation tiers enter curated scope, rank official > recommended > verified > community, and format install counts", () => {

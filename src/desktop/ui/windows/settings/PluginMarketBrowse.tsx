@@ -11,14 +11,17 @@ import { PluginMarketEmpty } from "./PluginMarketEmpty";
 import { openPluginDocs } from "./pluginMarketActions";
 import { PluginMarketInstalled } from "./PluginMarketInstalled";
 import { PluginMarketUpdates } from "./PluginMarketUpdates";
+import { PluginMarketWeeklyNew } from "./PluginMarketWeeklyNew";
 import { browseSections, categoryCounts, categoryNameMap, inCategory, sortPlugins } from "./pluginMarketModel";
 import { queryWantsPinyin, searchMarket } from "./marketSearch";
 
-export function PluginMarketBrowse({ plugins, scopedPlugins, bundles, newNames, query, scope, category, sort, categoryName, handlers, onCategory, onShowAll, onInstallFile, onOpenBundle, onUpdated }: {
+export function PluginMarketBrowse({ plugins, scopedPlugins, bundles, weeklyNew = [], newNames, recentUpdates, query, scope, category, sort, categoryName, handlers, onCategory, onShowAll, onInstallFile, onOpenBundle, onUpdated }: {
   plugins: readonly MarketCatalogPlugin[];
   scopedPlugins: readonly MarketCatalogPlugin[];
   bundles: readonly MarketCatalogBundle[];
+  weeklyNew?: readonly MarketCatalogPlugin[];
   newNames: ReadonlySet<string>;
+  recentUpdates?: ReadonlyMap<string, string>;
   query: string;
   scope: PluginMarketScope;
   category: string | null;
@@ -36,9 +39,10 @@ export function PluginMarketBrowse({ plugins, scopedPlugins, bundles, newNames, 
   const pinyin = usePinyin(queryWantsPinyin(query));
   const shownBundles = visibleBundles(bundles, query, category);
   const bundleRow = <PluginMarketBundles bundles={shownBundles} plugins={plugins} onOpen={onOpenBundle} />;
+  const weeklyNewRow = <PluginMarketWeeklyNew plugins={weeklyNew} onOpen={handlers.onOpen} />;
   const grid = (list: readonly MarketCatalogPlugin[]) => (
     <div className="market-grid">
-      {list.map((plugin) => <PluginMarketCard key={plugin.name} plugin={plugin} categoryName={categoryName} isNew={newNames.has(plugin.name)} {...handlers} />)}
+      {list.map((plugin) => <PluginMarketCard key={plugin.name} plugin={plugin} categoryName={categoryName} isNew={newNames.has(plugin.name)} recentUpdateVersion={recentUpdates?.get(plugin.name) ?? null} {...handlers} />)}
     </div>
   );
   const moreInAllRow = (hiddenCount: number) => (hiddenCount > 0 ? (
@@ -97,6 +101,21 @@ export function PluginMarketBrowse({ plugins, scopedPlugins, bundles, newNames, 
     );
   }
 
+  if (sort !== "recommended") {
+    const list = sortPlugins(scopedPlugins, sort);
+    const hiddenCount = scope === "curated" ? Math.max(0, plugins.length - scopedPlugins.length) : 0;
+    return (
+      <>
+        {weeklyNewRow}
+        <section className="market-section" data-market-section={sort}>
+          <h3 className="plugin-page__heading">{text.sort[sort]}<span className="plugin-page__heading-meta">{text.sections.count(list.length)}</span></h3>
+          {list.length > 0 ? grid(list) : <p className="plugin-foot">{text.sections.emptyCuratedCategory}</p>}
+          {moreInAllRow(hiddenCount)}
+        </section>
+      </>
+    );
+  }
+
   const allSections = browseSections(plugins, sort);
   const scopedSections = browseSections(scopedPlugins, sort);
   const { updates, owned } = allSections;
@@ -104,6 +123,7 @@ export function PluginMarketBrowse({ plugins, scopedPlugins, bundles, newNames, 
   const hiddenFresh = scope === "curated" ? Math.max(0, allSections.fresh.length - fresh.length) : 0;
   return (
     <>
+      {weeklyNewRow}
       {updates.length > 0 ? <PluginMarketUpdates updates={updates} handlers={handlers} onUpdated={onUpdated} /> : null}
       {bundleRow}
       {fresh.length > 0 ? (

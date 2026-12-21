@@ -16,7 +16,7 @@ import { PluginMarketEmpty } from "./PluginMarketEmpty";
 import { PluginMarketToolbar } from "./PluginMarketToolbar";
 import { marketClient } from "./pluginMarketActions";
 import { announceMarketPackage } from "./pluginMarketBus";
-import { bundledPluginNames, categoryCounts, filterPluginsByScope, filterPluginsBySurface, formatMarketTime, isCuratedPlugin, isDesktopWidgetPlugin, localized, newListings } from "./pluginMarketModel";
+import { bundledPluginNames, categoryCounts, filterPluginsByScope, filterPluginsBySurface, formatMarketTime, isCuratedPlugin, isDesktopWidgetPlugin, localized, newListings, recentUpdates, weeklyNewPlugins } from "./pluginMarketModel";
 import { usePluginFilePicker } from "./PluginPageActions";
 import { mergeBundles, requestedBundleIds } from "./pluginBundles";
 import { onMarketViewRequest, requestPluginDetail, takeMarketViewRequest, type OpenedPluginPackage } from "./pluginPageHandoff";
@@ -91,6 +91,7 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
   const actions = snapshot?.actions ?? [];
   const [openedAt] = useState(Date.now);
   const newNames = newListings(plugins, snapshot?.marketSince, openedAt);
+  const recentUpdateMap = recentUpdates(plugins, snapshot?.marketSince, openedAt);
   const flow = usePluginInstallFlow(onReload, snapshot ? { plugins, manualAllowed: snapshot.manualAllowed } : null);
   const file = usePluginFilePicker(announceMarketPackage);
   const offerFileRef = useRef(flow.offerFile);
@@ -129,6 +130,7 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
   const surfacePlugins = surface === "desktop-widget" ? desktopWidgetPlugins : islandPlugins;
   const curatedPlugins = filterPluginsByScope(surfacePlugins, "curated", bundledNames);
   const scopedPlugins = scope === "all" ? surfacePlugins : curatedPlugins;
+  const weeklyNew = weeklyNewPlugins(scopedPlugins, snapshot?.marketSince, openedAt);
   const categories = categoryCounts(scopedPlugins);
   const surfaceCounts: Record<PluginMarketSurface, number> = {
     island: islandPlugins.length,
@@ -268,7 +270,7 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
         ) : surface === "desktop-widget" && surfacePlugins.length === 0 && !query.trim() ? (
           <p className="plugin-foot" data-market-desktop-empty>{text.sections.emptyDesktopWidgets}</p>
         ) : (
-          <PluginMarketBrowse plugins={surfacePlugins} scopedPlugins={scopedPlugins} bundles={surface === "island" ? bundles : []} newNames={newNames} query={query} scope={scope} category={category} sort={sort} categoryName={categoryName} handlers={handlers} onCategory={pickCategory} onShowAll={() => setScope("all")} onInstallFile={file.pick} onOpenBundle={(id) => setBundleIds([id])} onUpdated={onReload} />
+          <PluginMarketBrowse plugins={surfacePlugins} scopedPlugins={scopedPlugins} bundles={surface === "island" ? bundles : []} weeklyNew={weeklyNew} newNames={newNames} recentUpdates={recentUpdateMap} query={query} scope={scope} category={category} sort={sort} categoryName={categoryName} handlers={handlers} onCategory={pickCategory} onShowAll={() => setScope("all")} onInstallFile={file.pick} onOpenBundle={(id) => setBundleIds([id])} onUpdated={onReload} />
         )}
         <p className="plugin-foot market-trust"><ShieldCheck size={13} strokeWidth={2.2} aria-hidden="true" />{text.trustLine}</p>
         {snapshot?.lastSource ? <p className="plugin-foot" data-market-source={snapshot.lastSource.name}>{text.downloadSource(snapshot.lastSource.name, formatMarketTime(snapshot.lastSource.at, locale))}</p> : null}
@@ -281,7 +283,7 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
       {shownError ? <p className="plugin-callout plugin-callout--bad" role="alert">{shownError}</p> : null}
       {body}
       {file.input}
-      {detailPlugin ? <PluginMarketDetailModal plugin={detailPlugin} curated={isCuratedPlugin(detailPlugin, bundledNames)} isNew={newNames.has(detailPlugin.name)} categoryName={categoryName} nameOf={nameOf} onClose={() => setDetailName(null)} onInstall={handlers.onInstall} onManage={handlers.onManage} onGoUpdate={handlers.onGoUpdate} canOpenOnIsland={handlers.canOpenOnIsland} onOpenOnIsland={handlers.onOpenOnIsland} canAddToDesktop={handlers.canAddToDesktop} isOnDesktop={handlers.isOnDesktop} onAddToDesktop={handlers.onAddToDesktop} /> : null}
+      {detailPlugin ? <PluginMarketDetailModal plugin={detailPlugin} curated={isCuratedPlugin(detailPlugin, bundledNames)} isNew={newNames.has(detailPlugin.name)} recentUpdateVersion={recentUpdateMap.get(detailPlugin.name) ?? null} categoryName={categoryName} nameOf={nameOf} onClose={() => setDetailName(null)} onInstall={handlers.onInstall} onManage={handlers.onManage} onGoUpdate={handlers.onGoUpdate} canOpenOnIsland={handlers.canOpenOnIsland} onOpenOnIsland={handlers.onOpenOnIsland} canAddToDesktop={handlers.canAddToDesktop} isOnDesktop={handlers.isOnDesktop} onAddToDesktop={handlers.onAddToDesktop} /> : null}
       {openBundle ? <PluginBundleModal key={openBundle.id} bundle={openBundle} ids={pickedBundles.map((bundle) => bundle.id)} plugins={plugins} onClose={() => setBundleIds([])} onInstalled={onReload} /> : null}
       {actionId ? <ActionMarketDetail key={actionId} id={actionId} available={snapshot?.actionsAvailable !== false} onChanged={onReload} onClose={() => setActionId(null)} /> : null}
       {flow.modal}

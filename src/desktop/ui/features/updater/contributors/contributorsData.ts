@@ -259,3 +259,13 @@ export function nameInitials(name: string): string {
 export function githubProfileUrl(login: string): string {
   return `https://github.com/${encodeURIComponent(login)}`;
 }
+
+export function feedbackBreakdown(dataset: ContributorsDataset): {
+  communityIssues: number;
+  groupFeedback: number;
+  total: number;
+} {
+  const communityIssues = dataset.stats.totalIssues;
+  const groupFeedback = dataset.groupMembers.reduce((sum, item) => sum + item.feedback, 0);
+  return { communityIssues, groupFeedback, total: communityIssues + groupFeedback };
+}

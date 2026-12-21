@@ -19,10 +19,11 @@ import { MAX_MARKET_SCREENSHOTS, formatBytes, formatInstallCount, localized, off
 const TABS: readonly PluginMarketDetailTab[] = ["readme", "changelog", "versions"];
 const LINKS = ["repository", "homepage", "bugs", "funding"] as const;
 
-export function PluginMarketDetailModal({ plugin, curated = false, isNew = false, categoryName, nameOf, onClose, ...handlers }: Omit<MarketCardHandlers, "onOpen"> & {
+export function PluginMarketDetailModal({ plugin, curated = false, isNew = false, recentUpdateVersion = null, categoryName, nameOf, onClose, ...handlers }: Omit<MarketCardHandlers, "onOpen"> & {
   plugin: MarketCatalogPlugin;
   curated?: boolean;
   isNew?: boolean;
+  recentUpdateVersion?: string | null;
   categoryName: (id: string) => string;
   nameOf: (id: string) => string;
   onClose: () => void;
@@ -97,7 +98,11 @@ export function PluginMarketDetailModal({ plugin, curated = false, isNew = false
           <div className="market-card__line">
             <span className="plugin-dialog__title">{title}</span>
             {plugin.official ? <OfficialMark /> : null}
-            {isNew ? <span className="plugin-badge plugin-badge--new" title={text.card.isNewTitle} data-new="true">{text.card.isNew}</span> : null}
+            {isNew ? (
+              <span className="plugin-badge plugin-badge--new" title={text.card.isNewTitle} data-new="true">{text.card.isNew}</span>
+            ) : recentUpdateVersion ? (
+              <span className="plugin-badge plugin-badge--update" title={text.card.recentUpdateTitle} data-recent-update={recentUpdateVersion}>{text.card.recentUpdate(recentUpdateVersion)}</span>
+            ) : null}
           </div>
           <span className="plugin-dialog__sub market-publisher-line" title={plugin.name}>
             {plugin.official ? null : <PublisherAvatar login={plugin.publisher.github} size="md" />}

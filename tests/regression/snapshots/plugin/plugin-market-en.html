@@ -600,6 +600,24 @@
               </div>
             </div>
           </div>
+          <section aria-label="New this week" class="market-whats-new" data-market-section="weekly-new">
+            <span class="market-whats-new__label">
+              <svg aria-hidden="true" class="lucide lucide-sparkles" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+              <span>
+                New this week
+              </span>
+            </span>
+            <div class="market-whats-new__list">
+              <button class="market-whats-new__item" data-market-weekly-new="@ryo/clip-sync" title="View details for “Clipboard sync”" type="button">
+                <span aria-hidden="true" class="plugin-icon plugin-icon--sm">
+                  C
+                </span>
+                <span class="market-whats-new__name">
+                  Clipboard sync
+                </span>
+              </button>
+            </div>
+          </section>
           <section class="market-section" data-market-section="updates">
             <h3 class="plugin-page__heading">
               Updates (2)
@@ -688,6 +706,9 @@
                         <span aria-label="Published by the Fuyu team" class="plugin-verified" data-official="true" role="img" title="Published by the Fuyu team">
                           <svg aria-hidden="true" class="lucide lucide-check" fill="none" height="10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.2" viewBox="0 0 24 24" width="10" xmlns="http://www.w3.org/2000/svg"></svg>
                         </span>
+                        <span class="plugin-badge plugin-badge--update" data-recent-update="1.5.0" title="New version released in the last 7 days">
+                          Updated v1.5.0
+                        </span>
                       </div>
                       <span class="market-card__sub market-publisher-line">
                         <span>
@@ -732,6 +753,9 @@
                         </button>
                         <span aria-label="Published by the Fuyu team" class="plugin-verified" data-official="true" role="img" title="Published by the Fuyu team">
                           <svg aria-hidden="true" class="lucide lucide-check" fill="none" height="10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.2" viewBox="0 0 24 24" width="10" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </span>
+                        <span class="plugin-badge plugin-badge--update" data-recent-update="0.9.3" title="New version released in the last 7 days">
+                          Updated v0.9.3
                         </span>
                       </div>
                       <span class="market-card__sub market-publisher-line">
@@ -824,7 +848,7 @@
                         <button class="market-card__name" title="Clipboard sync" type="button">
                           Clipboard sync
                         </button>
-                        <span class="plugin-badge plugin-badge--new" data-new="true" title="Listed in the last 14 days">
+                        <span class="plugin-badge plugin-badge--new" data-new="true" title="First listed in the last 14 days">
                           New
                         </span>
                       </div>
@@ -2841,7 +2865,7 @@
                           <img alt="" class="market-avatar__img" decoding="async" draggable="false" loading="lazy" referrerpolicy="no-referrer" src="https://avatars.githubusercontent.com/lin-dev?s=32">
                         </span>
                         <span>
-                          lin-dev · v0.5.0
+                          lin-dev · v0.4.2 → v0.5.0
                         </span>
                       </span>
                     </div>
@@ -5488,7 +5512,7 @@
                           <img alt="" class="market-avatar__img" decoding="async" draggable="false" loading="lazy" referrerpolicy="no-referrer" src="https://avatars.githubusercontent.com/lin-dev?s=32">
                         </span>
                         <span>
-                          lin-dev · v0.5.0
+                          lin-dev · v0.4.2 → v0.5.0
                         </span>
                       </span>
                     </div>
@@ -11452,6 +11476,962 @@
               </button>
             </div>
           </div>
+          <input accept=".fuyu" aria-hidden="true" class="plugin-file-input" data-testid="plugin-file-input" tabindex="-1" type="file">
+        </div>
+      </div>
+    </section>
+    <section class="gallery__stage settings-stage" data-stage="discovery">
+      <h2 class="gallery__title">
+        Discovering new and updated plugins
+      </h2>
+      <div>
+        <div class="plugin-page market-page" data-market-page="true">
+          <div class="plugin-page__summary market-meta">
+            <b>
+              6 plugins
+            </b>
+            <span>
+              Plugin list updated 18/11, 20:14
+            </span>
+            <button class="plugin-link" data-action="market-installed" type="button">
+              3 installed ›
+            </button>
+          </div>
+          <div class="market-toolbar">
+            <div aria-label="Market type" class="market-surfaces" role="tablist">
+              <button aria-selected="true" class="market-surface__btn" data-market-surface="island" role="tab" title="Extend island pages, collapsed bar, side docks, search, and services." type="button">
+                <span>
+                  Island plugins
+                </span>
+                <span class="market-scope__count">
+                  6
+                </span>
+              </button>
+              <button aria-selected="false" class="market-surface__btn" data-market-surface="desktop-widget" role="tab" title="Pin customizable widgets above your desktop wallpaper using island data." type="button">
+                <span>
+                  Desktop widgets
+                </span>
+                <span class="market-scope__count">
+                  3
+                </span>
+              </button>
+            </div>
+            <div class="market-toolbar__top">
+              <div class="market-toolbar__search">
+                <label class="plugin-search">
+                  <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  <input aria-label="Search plugins, e.g. weather, GitHub, pomodoro" placeholder="Search plugins, e.g. weather, GitHub, pomodoro" type="search" value="">
+                </label>
+              </div>
+              <div aria-label="Catalog scope" class="market-scope" role="group">
+                <button aria-pressed="true" class="market-scope__btn" data-market-scope="curated" title="Official plugins, plus reviewed ones listed for at least 3 days that run on this computer." type="button">
+                  <span>
+                    Curated
+                  </span>
+                  <span class="market-scope__count">
+                    6
+                  </span>
+                </button>
+                <button aria-pressed="false" class="market-scope__btn" data-market-scope="all" title="Every plugin in the market, including newly listed, unreviewed and incompatible ones." type="button">
+                  <span>
+                    All plugins
+                  </span>
+                  <span class="market-scope__count">
+                    6
+                  </span>
+                </button>
+              </div>
+            </div>
+            <div class="market-toolbar__row">
+              <div aria-label="Categories" class="market-toolbar__cats" role="group">
+                <button aria-pressed="true" class="plugin-chip" data-market-category="all" type="button">
+                  All categories
+                  <span class="plugin-chip__count">
+                    6
+                  </span>
+                </button>
+                <button aria-pressed="false" class="plugin-chip" data-market-category="utilities" type="button">
+                  Utilities
+                  <span class="plugin-chip__count">
+                    4
+                  </span>
+                </button>
+                <button aria-pressed="false" class="plugin-chip" data-market-category="productivity" type="button">
+                  Productivity
+                  <span class="plugin-chip__count">
+                    1
+                  </span>
+                </button>
+                <button aria-pressed="false" class="plugin-chip" data-market-category="information" type="button">
+                  News &amp; info
+                  <span class="plugin-chip__count">
+                    1
+                  </span>
+                </button>
+              </div>
+              <div class="settings-select">
+                <div class="select-control">
+                  <button aria-controls="_id39_" aria-expanded="false" aria-haspopup="listbox" aria-label="Sort" class="select-control__trigger" role="combobox" type="button">
+                    <span>
+                      Newest
+                    </span>
+                    <svg aria-hidden="true" class="lucide lucide-chevron-down select-control__chevron" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <section aria-label="New this week" class="market-whats-new" data-market-section="weekly-new">
+            <span class="market-whats-new__label">
+              <svg aria-hidden="true" class="lucide lucide-sparkles" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+              <span>
+                New this week
+              </span>
+            </span>
+            <div class="market-whats-new__list">
+              <button class="market-whats-new__item" data-market-weekly-new="@fuyu/base-desktop-widgets" title="View details for “Desktop widgets”" type="button">
+                <span aria-hidden="true" class="plugin-icon plugin-icon--sm plugin-icon--img">
+                  <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                </span>
+                <span class="market-whats-new__name">
+                  Desktop widgets
+                </span>
+                <span aria-label="Published by the Fuyu team" class="plugin-verified" data-official="true" role="img" title="Published by the Fuyu team">
+                  <svg aria-hidden="true" class="lucide lucide-check" fill="none" height="10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.2" viewBox="0 0 24 24" width="10" xmlns="http://www.w3.org/2000/svg"></svg>
+                </span>
+                <span class="market-whats-new__state market-whats-new__state--installed" data-weekly-state="installed">
+                  <svg aria-hidden="true" class="lucide lucide-check" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+                  Installed
+                </span>
+              </button>
+              <button class="market-whats-new__item" data-market-weekly-new="@a/2fa" title="View details for “2FA authenticator”" type="button">
+                <span aria-hidden="true" class="plugin-icon plugin-icon--sm plugin-icon--img">
+                  <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                </span>
+                <span class="market-whats-new__name">
+                  2FA authenticator
+                </span>
+              </button>
+            </div>
+          </section>
+          <section class="market-section" data-market-section="newest">
+            <h3 class="plugin-page__heading">
+              Newest
+              <span class="plugin-page__heading-meta">
+                6
+              </span>
+            </h3>
+            <div class="market-grid">
+              <article class="market-card" data-market-plugin="@fuyu/base-desktop-widgets">
+                <div class="market-cover" data-market-cover="0" data-tint="#f59e0b" style="--market-tint: #f59e0b">
+                  <span aria-hidden="true" class="plugin-icon plugin-icon--lg plugin-icon--img">
+                    <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                  </span>
+                </div>
+                <div class="market-card__main">
+                  <div class="market-card__head">
+                    <span aria-hidden="true" class="plugin-icon plugin-icon--img">
+                      <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                    </span>
+                    <div class="market-card__title">
+                      <div class="market-card__line">
+                        <button class="market-card__name" title="Desktop widgets" type="button">
+                          Desktop widgets
+                        </button>
+                        <span aria-label="Published by the Fuyu team" class="plugin-verified" data-official="true" role="img" title="Published by the Fuyu team">
+                          <svg aria-hidden="true" class="lucide lucide-check" fill="none" height="10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.2" viewBox="0 0 24 24" width="10" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </span>
+                        <span class="plugin-badge plugin-badge--new" data-new="true" title="First listed in the last 14 days">
+                          New
+                        </span>
+                      </div>
+                      <span class="market-card__sub market-publisher-line">
+                        <span>
+                          Fuyu team · v1.0.0
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                  <p class="market-card__desc">
+                    Pin Fuyu and plugin widget cards onto your desktop wallpaper with multi-display layouts and presets.
+                  </p>
+                </div>
+                <div class="market-card__foot">
+                  <span class="market-card__tags" data-market-tags="true">
+                    <span class="market-tag market-tag--accent" data-market-tag="surface">
+                      Desktop widget
+                    </span>
+                    <span class="market-tag" data-market-tag="category">
+                      Utilities
+                    </span>
+                    <span class="market-tag market-card__facts" data-market-tag="network">
+                      Offline
+                    </span>
+                  </span>
+                  <span class="market-card__action">
+                    <span class="market-card__installed">
+                      <svg aria-hidden="true" class="lucide lucide-check" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      Installed
+                    </span>
+                    <button class="plugin-btn plugin-btn--sm" data-action="market-manage" type="button">
+                      Manage
+                    </button>
+                  </span>
+                </div>
+              </article>
+              <article class="market-card" data-market-plugin="@fuyu/weather">
+                <div class="market-cover" data-market-cover="0" data-tint="#f59e0b" style="--market-tint: #f59e0b">
+                  <span aria-hidden="true" class="plugin-icon plugin-icon--lg plugin-icon--img">
+                    <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                  </span>
+                </div>
+                <div class="market-card__main">
+                  <div class="market-card__head">
+                    <span aria-hidden="true" class="plugin-icon plugin-icon--img">
+                      <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                    </span>
+                    <div class="market-card__title">
+                      <div class="market-card__line">
+                        <button class="market-card__name" title="Weather" type="button">
+                          Weather
+                        </button>
+                        <span aria-label="Published by the Fuyu team" class="plugin-verified" data-official="true" role="img" title="Published by the Fuyu team">
+                          <svg aria-hidden="true" class="lucide lucide-check" fill="none" height="10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.2" viewBox="0 0 24 24" width="10" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </span>
+                        <span class="plugin-badge plugin-badge--update" data-recent-update="1.10.0" title="New version released in the last 7 days">
+                          Updated v1.10.0
+                        </span>
+                      </div>
+                      <span class="market-card__sub market-publisher-line">
+                        <span>
+                          Fuyu team · v1.9.1 → v1.10.0
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                  <p class="market-card__desc">
+                    Live weather on the island and desktop
+                  </p>
+                </div>
+                <div class="market-card__foot">
+                  <span class="market-card__tags" data-market-tags="true">
+                    <span class="market-tag market-tag--accent" data-market-tag="surface">
+                      Island + Desktop
+                    </span>
+                    <span class="market-tag" data-market-tag="category">
+                      News &amp; info
+                    </span>
+                    <span class="market-tag market-card__facts" data-market-tag="network">
+                      Network
+                    </span>
+                  </span>
+                  <span class="market-card__action">
+                    <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="market-update" type="button">
+                      Update to v1.10.0
+                    </button>
+                  </span>
+                </div>
+              </article>
+              <article class="market-card" data-market-plugin="@fuyu/system-monitor">
+                <div class="market-cover" data-market-cover="0" data-tint="#f59e0b" style="--market-tint: #f59e0b">
+                  <span aria-hidden="true" class="plugin-icon plugin-icon--lg plugin-icon--img">
+                    <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                  </span>
+                </div>
+                <div class="market-card__main">
+                  <div class="market-card__head">
+                    <span aria-hidden="true" class="plugin-icon plugin-icon--img">
+                      <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                    </span>
+                    <div class="market-card__title">
+                      <div class="market-card__line">
+                        <button class="market-card__name" title="System monitor" type="button">
+                          System monitor
+                        </button>
+                        <span aria-label="Published by the Fuyu team" class="plugin-verified" data-official="true" role="img" title="Published by the Fuyu team">
+                          <svg aria-hidden="true" class="lucide lucide-check" fill="none" height="10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.2" viewBox="0 0 24 24" width="10" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </span>
+                        <span class="plugin-badge plugin-badge--update" data-recent-update="1.4.0" title="New version released in the last 7 days">
+                          Updated v1.4.0
+                        </span>
+                      </div>
+                      <span class="market-card__sub market-publisher-line">
+                        <span>
+                          Fuyu team · v1.4.0
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                  <p class="market-card__desc">
+                    CPU, memory, and network speed on the island
+                  </p>
+                </div>
+                <div class="market-card__foot">
+                  <span class="market-card__tags" data-market-tags="true">
+                    <span class="market-tag" data-market-tag="category">
+                      Utilities
+                    </span>
+                    <span class="market-tag market-card__facts" data-market-tag="network">
+                      Offline
+                    </span>
+                  </span>
+                  <span class="market-card__action">
+                    <span class="market-card__installed">
+                      <svg aria-hidden="true" class="lucide lucide-check" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      Installed
+                    </span>
+                    <button class="plugin-btn plugin-btn--sm" data-action="market-manage" type="button">
+                      Manage
+                    </button>
+                    <button aria-label="Open on island" class="plugin-btn plugin-btn--sm market-card__island" data-action="market-open-on-island" title="Expand the island and switch to “System monitor”" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-arrow-up-right" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span class="market-card__island-label">
+                        Open on island
+                      </span>
+                    </button>
+                  </span>
+                </div>
+              </article>
+              <article class="market-card" data-market-plugin="@fuyu/mobile-bridge">
+                <div class="market-cover" data-market-cover="0" data-tint="#f59e0b" style="--market-tint: #f59e0b">
+                  <span aria-hidden="true" class="plugin-icon plugin-icon--lg plugin-icon--img">
+                    <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                  </span>
+                </div>
+                <div class="market-card__main">
+                  <div class="market-card__head">
+                    <span aria-hidden="true" class="plugin-icon plugin-icon--img">
+                      <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                    </span>
+                    <div class="market-card__title">
+                      <div class="market-card__line">
+                        <button class="market-card__name" title="Mobile remote" type="button">
+                          Mobile remote
+                        </button>
+                        <span aria-label="Published by the Fuyu team" class="plugin-verified" data-official="true" role="img" title="Published by the Fuyu team">
+                          <svg aria-hidden="true" class="lucide lucide-check" fill="none" height="10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.2" viewBox="0 0 24 24" width="10" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </span>
+                        <span class="plugin-badge plugin-badge--update" data-recent-update="0.38.0" title="New version released in the last 7 days">
+                          Updated v0.38.0
+                        </span>
+                      </div>
+                      <span class="market-card__sub market-publisher-line">
+                        <span>
+                          Fuyu team · v0.38.0
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                  <p class="market-card__desc">
+                    Check sessions and approve on your phone
+                  </p>
+                </div>
+                <div class="market-card__foot">
+                  <span class="market-card__tags" data-market-tags="true">
+                    <span class="market-tag" data-market-tag="category">
+                      Productivity
+                    </span>
+                    <span class="market-tag market-card__facts" data-market-tag="network">
+                      Offline
+                    </span>
+                  </span>
+                  <span class="market-card__action">
+                    <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="market-install" type="button">
+                      Install
+                    </button>
+                  </span>
+                </div>
+              </article>
+              <article class="market-card" data-market-plugin="@a/2fa">
+                <div class="market-cover" data-market-cover="0" data-tint="#f59e0b" style="--market-tint: #f59e0b">
+                  <span aria-hidden="true" class="plugin-icon plugin-icon--lg plugin-icon--img">
+                    <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                  </span>
+                </div>
+                <div class="market-card__main">
+                  <div class="market-card__head">
+                    <span aria-hidden="true" class="plugin-icon plugin-icon--img">
+                      <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                    </span>
+                    <div class="market-card__title">
+                      <div class="market-card__line">
+                        <button class="market-card__name" title="2FA authenticator" type="button">
+                          2FA authenticator
+                        </button>
+                        <span class="plugin-badge plugin-badge--new" data-new="true" title="First listed in the last 14 days">
+                          New
+                        </span>
+                      </div>
+                      <span class="market-card__sub market-publisher-line">
+                        <span aria-hidden="true" class="market-avatar market-avatar--sm" data-publisher-avatar="abramovathekla621">
+                          <span class="market-avatar__initial">
+                            A
+                          </span>
+                          <img alt="" class="market-avatar__img" decoding="async" draggable="false" loading="lazy" referrerpolicy="no-referrer" src="https://avatars.githubusercontent.com/abramovathekla621?s=32">
+                        </span>
+                        <span>
+                          abramovathekla621 · v0.1.4
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                  <p class="market-card__desc">
+                    Offline TOTP and HOTP codes
+                  </p>
+                </div>
+                <div class="market-card__foot">
+                  <span class="market-card__tags" data-market-tags="true">
+                    <span class="market-tag" data-market-tag="curation">
+                      Verified
+                    </span>
+                    <span class="market-tag market-tag--accent" data-market-tag="surface">
+                      Island + Desktop
+                    </span>
+                    <span class="market-tag" data-market-tag="category">
+                      Utilities
+                    </span>
+                    <span class="market-tag market-card__facts" data-market-tag="network">
+                      Offline
+                    </span>
+                  </span>
+                  <span class="market-card__action">
+                    <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="market-install" type="button">
+                      Install
+                    </button>
+                  </span>
+                </div>
+              </article>
+              <article class="market-card" data-market-plugin="@fuyu/devices">
+                <div class="market-cover" data-market-cover="0" data-tint="#f59e0b" style="--market-tint: #f59e0b">
+                  <span aria-hidden="true" class="plugin-icon plugin-icon--lg plugin-icon--img">
+                    <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                  </span>
+                </div>
+                <div class="market-card__main">
+                  <div class="market-card__head">
+                    <span aria-hidden="true" class="plugin-icon plugin-icon--img">
+                      <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                    </span>
+                    <div class="market-card__title">
+                      <div class="market-card__line">
+                        <button class="market-card__name" title="Device pairing" type="button">
+                          Device pairing
+                        </button>
+                        <span aria-label="Published by the Fuyu team" class="plugin-verified" data-official="true" role="img" title="Published by the Fuyu team">
+                          <svg aria-hidden="true" class="lucide lucide-check" fill="none" height="10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.2" viewBox="0 0 24 24" width="10" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </span>
+                      </div>
+                      <span class="market-card__sub market-publisher-line">
+                        <span>
+                          Fuyu team · v1.0.0
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                  <p class="market-card__desc">
+                    Lets two computers recognize each other
+                  </p>
+                </div>
+                <div class="market-card__foot">
+                  <span class="market-card__tags" data-market-tags="true">
+                    <span class="market-tag" data-market-tag="category">
+                      Utilities
+                    </span>
+                    <span class="market-tag market-card__facts" data-market-tag="network">
+                      Offline
+                    </span>
+                  </span>
+                  <span class="market-card__action">
+                    <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="market-install" type="button">
+                      Install
+                    </button>
+                  </span>
+                </div>
+              </article>
+            </div>
+          </section>
+          <p class="plugin-foot market-trust">
+            <svg aria-hidden="true" class="lucide lucide-shield-check" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+            Every plugin in the market is signature-checked; a check mark next to the name means it's an official plugin from the Fuyu team.
+          </p>
+          <input accept=".fuyu" aria-hidden="true" class="plugin-file-input" data-testid="plugin-file-input" tabindex="-1" type="file">
+        </div>
+      </div>
+    </section>
+    <section class="gallery__stage settings-stage gallery__stage--narrow" data-stage="discovery-narrow">
+      <h2 class="gallery__title">
+        Discovering new and updated plugins (narrow)
+      </h2>
+      <div>
+        <div class="plugin-page market-page" data-market-page="true">
+          <div class="plugin-page__summary market-meta">
+            <b>
+              6 plugins
+            </b>
+            <span>
+              Plugin list updated 18/11, 20:14
+            </span>
+            <button class="plugin-link" data-action="market-installed" type="button">
+              3 installed ›
+            </button>
+          </div>
+          <div class="market-toolbar">
+            <div aria-label="Market type" class="market-surfaces" role="tablist">
+              <button aria-selected="true" class="market-surface__btn" data-market-surface="island" role="tab" title="Extend island pages, collapsed bar, side docks, search, and services." type="button">
+                <span>
+                  Island plugins
+                </span>
+                <span class="market-scope__count">
+                  6
+                </span>
+              </button>
+              <button aria-selected="false" class="market-surface__btn" data-market-surface="desktop-widget" role="tab" title="Pin customizable widgets above your desktop wallpaper using island data." type="button">
+                <span>
+                  Desktop widgets
+                </span>
+                <span class="market-scope__count">
+                  3
+                </span>
+              </button>
+            </div>
+            <div class="market-toolbar__top">
+              <div class="market-toolbar__search">
+                <label class="plugin-search">
+                  <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  <input aria-label="Search plugins, e.g. weather, GitHub, pomodoro" placeholder="Search plugins, e.g. weather, GitHub, pomodoro" type="search" value="">
+                </label>
+              </div>
+              <div aria-label="Catalog scope" class="market-scope" role="group">
+                <button aria-pressed="true" class="market-scope__btn" data-market-scope="curated" title="Official plugins, plus reviewed ones listed for at least 3 days that run on this computer." type="button">
+                  <span>
+                    Curated
+                  </span>
+                  <span class="market-scope__count">
+                    6
+                  </span>
+                </button>
+                <button aria-pressed="false" class="market-scope__btn" data-market-scope="all" title="Every plugin in the market, including newly listed, unreviewed and incompatible ones." type="button">
+                  <span>
+                    All plugins
+                  </span>
+                  <span class="market-scope__count">
+                    6
+                  </span>
+                </button>
+              </div>
+            </div>
+            <div class="market-toolbar__row">
+              <div aria-label="Categories" class="market-toolbar__cats" role="group">
+                <button aria-pressed="true" class="plugin-chip" data-market-category="all" type="button">
+                  All categories
+                  <span class="plugin-chip__count">
+                    6
+                  </span>
+                </button>
+                <button aria-pressed="false" class="plugin-chip" data-market-category="utilities" type="button">
+                  Utilities
+                  <span class="plugin-chip__count">
+                    4
+                  </span>
+                </button>
+                <button aria-pressed="false" class="plugin-chip" data-market-category="productivity" type="button">
+                  Productivity
+                  <span class="plugin-chip__count">
+                    1
+                  </span>
+                </button>
+                <button aria-pressed="false" class="plugin-chip" data-market-category="information" type="button">
+                  News &amp; info
+                  <span class="plugin-chip__count">
+                    1
+                  </span>
+                </button>
+              </div>
+              <div class="settings-select">
+                <div class="select-control">
+                  <button aria-controls="_id40_" aria-expanded="false" aria-haspopup="listbox" aria-label="Sort" class="select-control__trigger" role="combobox" type="button">
+                    <span>
+                      Newest
+                    </span>
+                    <svg aria-hidden="true" class="lucide lucide-chevron-down select-control__chevron" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <section aria-label="New this week" class="market-whats-new" data-market-section="weekly-new">
+            <span class="market-whats-new__label">
+              <svg aria-hidden="true" class="lucide lucide-sparkles" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+              <span>
+                New this week
+              </span>
+            </span>
+            <div class="market-whats-new__list">
+              <button class="market-whats-new__item" data-market-weekly-new="@fuyu/base-desktop-widgets" title="View details for “Desktop widgets”" type="button">
+                <span aria-hidden="true" class="plugin-icon plugin-icon--sm plugin-icon--img">
+                  <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                </span>
+                <span class="market-whats-new__name">
+                  Desktop widgets
+                </span>
+                <span aria-label="Published by the Fuyu team" class="plugin-verified" data-official="true" role="img" title="Published by the Fuyu team">
+                  <svg aria-hidden="true" class="lucide lucide-check" fill="none" height="10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.2" viewBox="0 0 24 24" width="10" xmlns="http://www.w3.org/2000/svg"></svg>
+                </span>
+                <span class="market-whats-new__state market-whats-new__state--installed" data-weekly-state="installed">
+                  <svg aria-hidden="true" class="lucide lucide-check" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+                  Installed
+                </span>
+              </button>
+              <button class="market-whats-new__item" data-market-weekly-new="@a/2fa" title="View details for “2FA authenticator”" type="button">
+                <span aria-hidden="true" class="plugin-icon plugin-icon--sm plugin-icon--img">
+                  <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                </span>
+                <span class="market-whats-new__name">
+                  2FA authenticator
+                </span>
+              </button>
+            </div>
+          </section>
+          <section class="market-section" data-market-section="newest">
+            <h3 class="plugin-page__heading">
+              Newest
+              <span class="plugin-page__heading-meta">
+                6
+              </span>
+            </h3>
+            <div class="market-grid">
+              <article class="market-card" data-market-plugin="@fuyu/base-desktop-widgets">
+                <div class="market-cover" data-market-cover="0" data-tint="#f59e0b" style="--market-tint: #f59e0b">
+                  <span aria-hidden="true" class="plugin-icon plugin-icon--lg plugin-icon--img">
+                    <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                  </span>
+                </div>
+                <div class="market-card__main">
+                  <div class="market-card__head">
+                    <span aria-hidden="true" class="plugin-icon plugin-icon--img">
+                      <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                    </span>
+                    <div class="market-card__title">
+                      <div class="market-card__line">
+                        <button class="market-card__name" title="Desktop widgets" type="button">
+                          Desktop widgets
+                        </button>
+                        <span aria-label="Published by the Fuyu team" class="plugin-verified" data-official="true" role="img" title="Published by the Fuyu team">
+                          <svg aria-hidden="true" class="lucide lucide-check" fill="none" height="10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.2" viewBox="0 0 24 24" width="10" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </span>
+                        <span class="plugin-badge plugin-badge--new" data-new="true" title="First listed in the last 14 days">
+                          New
+                        </span>
+                      </div>
+                      <span class="market-card__sub market-publisher-line">
+                        <span>
+                          Fuyu team · v1.0.0
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                  <p class="market-card__desc">
+                    Pin Fuyu and plugin widget cards onto your desktop wallpaper with multi-display layouts and presets.
+                  </p>
+                </div>
+                <div class="market-card__foot">
+                  <span class="market-card__tags" data-market-tags="true">
+                    <span class="market-tag market-tag--accent" data-market-tag="surface">
+                      Desktop widget
+                    </span>
+                    <span class="market-tag" data-market-tag="category">
+                      Utilities
+                    </span>
+                    <span class="market-tag market-card__facts" data-market-tag="network">
+                      Offline
+                    </span>
+                  </span>
+                  <span class="market-card__action">
+                    <span class="market-card__installed">
+                      <svg aria-hidden="true" class="lucide lucide-check" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      Installed
+                    </span>
+                    <button class="plugin-btn plugin-btn--sm" data-action="market-manage" type="button">
+                      Manage
+                    </button>
+                  </span>
+                </div>
+              </article>
+              <article class="market-card" data-market-plugin="@fuyu/weather">
+                <div class="market-cover" data-market-cover="0" data-tint="#f59e0b" style="--market-tint: #f59e0b">
+                  <span aria-hidden="true" class="plugin-icon plugin-icon--lg plugin-icon--img">
+                    <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                  </span>
+                </div>
+                <div class="market-card__main">
+                  <div class="market-card__head">
+                    <span aria-hidden="true" class="plugin-icon plugin-icon--img">
+                      <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                    </span>
+                    <div class="market-card__title">
+                      <div class="market-card__line">
+                        <button class="market-card__name" title="Weather" type="button">
+                          Weather
+                        </button>
+                        <span aria-label="Published by the Fuyu team" class="plugin-verified" data-official="true" role="img" title="Published by the Fuyu team">
+                          <svg aria-hidden="true" class="lucide lucide-check" fill="none" height="10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.2" viewBox="0 0 24 24" width="10" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </span>
+                        <span class="plugin-badge plugin-badge--update" data-recent-update="1.10.0" title="New version released in the last 7 days">
+                          Updated v1.10.0
+                        </span>
+                      </div>
+                      <span class="market-card__sub market-publisher-line">
+                        <span>
+                          Fuyu team · v1.9.1 → v1.10.0
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                  <p class="market-card__desc">
+                    Live weather on the island and desktop
+                  </p>
+                </div>
+                <div class="market-card__foot">
+                  <span class="market-card__tags" data-market-tags="true">
+                    <span class="market-tag market-tag--accent" data-market-tag="surface">
+                      Island + Desktop
+                    </span>
+                    <span class="market-tag" data-market-tag="category">
+                      News &amp; info
+                    </span>
+                    <span class="market-tag market-card__facts" data-market-tag="network">
+                      Network
+                    </span>
+                  </span>
+                  <span class="market-card__action">
+                    <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="market-update" type="button">
+                      Update to v1.10.0
+                    </button>
+                  </span>
+                </div>
+              </article>
+              <article class="market-card" data-market-plugin="@fuyu/system-monitor">
+                <div class="market-cover" data-market-cover="0" data-tint="#f59e0b" style="--market-tint: #f59e0b">
+                  <span aria-hidden="true" class="plugin-icon plugin-icon--lg plugin-icon--img">
+                    <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                  </span>
+                </div>
+                <div class="market-card__main">
+                  <div class="market-card__head">
+                    <span aria-hidden="true" class="plugin-icon plugin-icon--img">
+                      <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                    </span>
+                    <div class="market-card__title">
+                      <div class="market-card__line">
+                        <button class="market-card__name" title="System monitor" type="button">
+                          System monitor
+                        </button>
+                        <span aria-label="Published by the Fuyu team" class="plugin-verified" data-official="true" role="img" title="Published by the Fuyu team">
+                          <svg aria-hidden="true" class="lucide lucide-check" fill="none" height="10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.2" viewBox="0 0 24 24" width="10" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </span>
+                        <span class="plugin-badge plugin-badge--update" data-recent-update="1.4.0" title="New version released in the last 7 days">
+                          Updated v1.4.0
+                        </span>
+                      </div>
+                      <span class="market-card__sub market-publisher-line">
+                        <span>
+                          Fuyu team · v1.4.0
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                  <p class="market-card__desc">
+                    CPU, memory, and network speed on the island
+                  </p>
+                </div>
+                <div class="market-card__foot">
+                  <span class="market-card__tags" data-market-tags="true">
+                    <span class="market-tag" data-market-tag="category">
+                      Utilities
+                    </span>
+                    <span class="market-tag market-card__facts" data-market-tag="network">
+                      Offline
+                    </span>
+                  </span>
+                  <span class="market-card__action">
+                    <span class="market-card__installed">
+                      <svg aria-hidden="true" class="lucide lucide-check" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      Installed
+                    </span>
+                    <button class="plugin-btn plugin-btn--sm" data-action="market-manage" type="button">
+                      Manage
+                    </button>
+                    <button aria-label="Open on island" class="plugin-btn plugin-btn--sm market-card__island" data-action="market-open-on-island" title="Expand the island and switch to “System monitor”" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-arrow-up-right" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span class="market-card__island-label">
+                        Open on island
+                      </span>
+                    </button>
+                  </span>
+                </div>
+              </article>
+              <article class="market-card" data-market-plugin="@fuyu/mobile-bridge">
+                <div class="market-cover" data-market-cover="0" data-tint="#f59e0b" style="--market-tint: #f59e0b">
+                  <span aria-hidden="true" class="plugin-icon plugin-icon--lg plugin-icon--img">
+                    <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                  </span>
+                </div>
+                <div class="market-card__main">
+                  <div class="market-card__head">
+                    <span aria-hidden="true" class="plugin-icon plugin-icon--img">
+                      <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                    </span>
+                    <div class="market-card__title">
+                      <div class="market-card__line">
+                        <button class="market-card__name" title="Mobile remote" type="button">
+                          Mobile remote
+                        </button>
+                        <span aria-label="Published by the Fuyu team" class="plugin-verified" data-official="true" role="img" title="Published by the Fuyu team">
+                          <svg aria-hidden="true" class="lucide lucide-check" fill="none" height="10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.2" viewBox="0 0 24 24" width="10" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </span>
+                        <span class="plugin-badge plugin-badge--update" data-recent-update="0.38.0" title="New version released in the last 7 days">
+                          Updated v0.38.0
+                        </span>
+                      </div>
+                      <span class="market-card__sub market-publisher-line">
+                        <span>
+                          Fuyu team · v0.38.0
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                  <p class="market-card__desc">
+                    Check sessions and approve on your phone
+                  </p>
+                </div>
+                <div class="market-card__foot">
+                  <span class="market-card__tags" data-market-tags="true">
+                    <span class="market-tag" data-market-tag="category">
+                      Productivity
+                    </span>
+                    <span class="market-tag market-card__facts" data-market-tag="network">
+                      Offline
+                    </span>
+                  </span>
+                  <span class="market-card__action">
+                    <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="market-install" type="button">
+                      Install
+                    </button>
+                  </span>
+                </div>
+              </article>
+              <article class="market-card" data-market-plugin="@a/2fa">
+                <div class="market-cover" data-market-cover="0" data-tint="#f59e0b" style="--market-tint: #f59e0b">
+                  <span aria-hidden="true" class="plugin-icon plugin-icon--lg plugin-icon--img">
+                    <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                  </span>
+                </div>
+                <div class="market-card__main">
+                  <div class="market-card__head">
+                    <span aria-hidden="true" class="plugin-icon plugin-icon--img">
+                      <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                    </span>
+                    <div class="market-card__title">
+                      <div class="market-card__line">
+                        <button class="market-card__name" title="2FA authenticator" type="button">
+                          2FA authenticator
+                        </button>
+                        <span class="plugin-badge plugin-badge--new" data-new="true" title="First listed in the last 14 days">
+                          New
+                        </span>
+                      </div>
+                      <span class="market-card__sub market-publisher-line">
+                        <span aria-hidden="true" class="market-avatar market-avatar--sm" data-publisher-avatar="abramovathekla621">
+                          <span class="market-avatar__initial">
+                            A
+                          </span>
+                          <img alt="" class="market-avatar__img" decoding="async" draggable="false" loading="lazy" referrerpolicy="no-referrer" src="https://avatars.githubusercontent.com/abramovathekla621?s=32">
+                        </span>
+                        <span>
+                          abramovathekla621 · v0.1.4
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                  <p class="market-card__desc">
+                    Offline TOTP and HOTP codes
+                  </p>
+                </div>
+                <div class="market-card__foot">
+                  <span class="market-card__tags" data-market-tags="true">
+                    <span class="market-tag" data-market-tag="curation">
+                      Verified
+                    </span>
+                    <span class="market-tag market-tag--accent" data-market-tag="surface">
+                      Island + Desktop
+                    </span>
+                    <span class="market-tag" data-market-tag="category">
+                      Utilities
+                    </span>
+                    <span class="market-tag market-card__facts" data-market-tag="network">
+                      Offline
+                    </span>
+                  </span>
+                  <span class="market-card__action">
+                    <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="market-install" type="button">
+                      Install
+                    </button>
+                  </span>
+                </div>
+              </article>
+              <article class="market-card" data-market-plugin="@fuyu/devices">
+                <div class="market-cover" data-market-cover="0" data-tint="#f59e0b" style="--market-tint: #f59e0b">
+                  <span aria-hidden="true" class="plugin-icon plugin-icon--lg plugin-icon--img">
+                    <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                  </span>
+                </div>
+                <div class="market-card__main">
+                  <div class="market-card__head">
+                    <span aria-hidden="true" class="plugin-icon plugin-icon--img">
+                      <img alt="" class="plugin-icon__img" draggable="false" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2210%22%20fill%3D%22%23f59e0b%22%2F%3E%3Ccircle%20cx%3D%2214%22%20cy%3D%2226%22%20r%3D%223%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M11%2018a11%2011%200%200%201%2011%2011M11%2011a18%2018%200%200%201%2018%2018%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+                    </span>
+                    <div class="market-card__title">
+                      <div class="market-card__line">
+                        <button class="market-card__name" title="Device pairing" type="button">
+                          Device pairing
+                        </button>
+                        <span aria-label="Published by the Fuyu team" class="plugin-verified" data-official="true" role="img" title="Published by the Fuyu team">
+                          <svg aria-hidden="true" class="lucide lucide-check" fill="none" height="10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.2" viewBox="0 0 24 24" width="10" xmlns="http://www.w3.org/2000/svg"></svg>
+                        </span>
+                      </div>
+                      <span class="market-card__sub market-publisher-line">
+                        <span>
+                          Fuyu team · v1.0.0
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                  <p class="market-card__desc">
+                    Lets two computers recognize each other
+                  </p>
+                </div>
+                <div class="market-card__foot">
+                  <span class="market-card__tags" data-market-tags="true">
+                    <span class="market-tag" data-market-tag="category">
+                      Utilities
+                    </span>
+                    <span class="market-tag market-card__facts" data-market-tag="network">
+                      Offline
+                    </span>
+                  </span>
+                  <span class="market-card__action">
+                    <button class="plugin-btn plugin-btn--sm plugin-btn--primary" data-action="market-install" type="button">
+                      Install
+                    </button>
+                  </span>
+                </div>
+              </article>
+            </div>
+          </section>
+          <p class="plugin-foot market-trust">
+            <svg aria-hidden="true" class="lucide lucide-shield-check" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+            Every plugin in the market is signature-checked; a check mark next to the name means it's an official plugin from the Fuyu team.
+          </p>
           <input accept=".fuyu" aria-hidden="true" class="plugin-file-input" data-testid="plugin-file-input" tabindex="-1" type="file">
         </div>
       </div>

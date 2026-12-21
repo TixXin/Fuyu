@@ -30,6 +30,17 @@
 .market-section { min-width: 0; display: grid; gap: 8px; }
 .market-section > .plugin-page__heading { margin-top: 4px; }
 
+.market-whats-new { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 8px 12px; background: var(--color-white-a04); border: 1px solid var(--color-white-a08); border-radius: var(--radius-xl); }
+.market-whats-new__label { flex: none; display: inline-flex; align-items: center; gap: 5px; color: var(--info-text, var(--color-accent)); font-size: 12px; font-weight: 650; white-space: nowrap; }
+.market-whats-new__list { min-width: 0; flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.market-whats-new__item { min-width: 0; max-width: 100%; height: 28px; padding: 0 9px 0 6px; display: inline-flex; align-items: center; gap: 6px; color: var(--text-1); background: var(--color-white-a06); border: 1px solid var(--color-white-a08); border-radius: var(--radius-pill); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; transition: background-color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease); }
+.market-whats-new__item:hover { background: var(--color-white-a10); border-color: var(--color-white-a16, rgba(var(--overlay-rgb, 255, 255, 255), 0.16)); }
+.market-whats-new__item .plugin-icon { flex: none; width: 18px; height: 18px; border-radius: 5px; font-size: 10px; }
+.market-whats-new__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.market-whats-new__state { flex: none; display: inline-flex; align-items: center; gap: 2px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.market-whats-new__state--installed { color: var(--mint-text, #7ee2b8); }
+.market-whats-new__state--update { color: var(--info-text, var(--color-accent)); }
+
 .market-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }
 
 .market-card {
@@ -157,11 +168,11 @@
 .market-viewer__btn:hover { background: var(--market-scrim-btn-hover, rgba(255, 255, 255, 0.22)); }
 .market-viewer__btn:disabled { visibility: hidden; }
 
-.market-page :is(.market-card__name, .plugin-chip, .market-owned__toggle):focus-visible,
+.market-page :is(.market-card__name, .plugin-chip, .market-owned__toggle, .market-whats-new__item):focus-visible,
 .market-viewer__btn:focus-visible,
 .market-dialog :is(.plugin-btn, .plugin-icon-btn, .market-card__name, .market-shot__open):focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
 
-.settings-stage--light :is(.market-card, .market-detail__lead, .market-detail__aside, .market-markdown, .market-owned__toggle, .market-scope, .market-scope-more, .market-surfaces, .market-surface-banner) { background: var(--settings-card, var(--color-white)); border-color: var(--settings-card-line, var(--color-white-a08)); }
+.settings-stage--light :is(.market-card, .market-detail__lead, .market-detail__aside, .market-markdown, .market-owned__toggle, .market-scope, .market-scope-more, .market-surfaces, .market-surface-banner, .market-whats-new) { background: var(--settings-card, var(--color-white)); border-color: var(--settings-card-line, var(--color-white-a08)); }
 .settings-stage--light :is(.market-scope__btn[aria-pressed="true"], .market-surface__btn[aria-selected="true"]) { background: var(--color-white-a08); }
 .settings-stage--light :is(.market-card, .market-owned__toggle):hover { border-color: var(--color-white-a16); }
 .settings-stage--light .market-cover { background: color-mix(in srgb, var(--market-tint, transparent) 14%, var(--color-white-a04)); }

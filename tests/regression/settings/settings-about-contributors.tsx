@@ -6,7 +6,9 @@ import "../../../src/desktop/ui/styles/base.css";
 import { SettingsWindow } from "../../../src/desktop/ui/windows/settings/SettingsWindow";
 import { saveSettingsLayout } from "../../../src/desktop/ui/windows/settings/island-first/storage";
 import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
+import { setContributorsDataset } from "../../../src/desktop/ui/features/updater/contributors/dataSource";
 import { CONTRIBUTORS_VIEW_STORAGE_KEY } from "../../../src/desktop/ui/features/updater/contributors/storage";
+import { FIXTURE_CONTRIBUTORS_DATASET } from "./contributorsFixture";
 import "../shared/settingsMocks";
 import { until } from "../shared/pollUntil";
 
@@ -23,9 +25,11 @@ const clear = () => {
   for (const key of Object.keys(localStorage).filter((key) => key.startsWith("fuyu-"))) localStorage.removeItem(key);
 };
 window.addEventListener("beforeunload", () => {
+  setContributorsDataset(null);
   clear();
   for (const [key, value] of original) localStorage.setItem(key, value);
 });
+setContributorsDataset(FIXTURE_CONTRIBUTORS_DATASET);
 clear();
 localStorage.setItem(LOCALE_STORAGE_KEY, lang);
 localStorage.setItem("fuyu-save-directory", "");
@@ -106,19 +110,27 @@ try {
     const viewPage = () => document.querySelector<HTMLElement>(".contrib-page");
     check(viewPage()?.dataset.contributorsView === "isles", "Contributors opens on Floating Isles by default");
     const isles = document.querySelectorAll<HTMLButtonElement>(".contrib-isle[data-isle-id]");
-    check(isles.length >= 25, "Floating Isles renders code contributors and issue reporters on the sea");
+    check(isles.length === 10, "Floating Isles renders all fixture code contributors, issue reporters, and group members on the sea");
     const pipTexts = ["flyl1u", "TixXin", "ShengLin1001"].map(
       (id) => document.querySelector(`.contrib-isle[data-isle-id='${id}'] .contrib-isle__pip`)?.textContent ?? "",
     );
     check(pipTexts.join(",") === "起源,主创,核心", "Origin, Lead, and Core contributors show role corner badges");
-    const reporterIsle = [...isles].find((el) => el.dataset.isleKind === "reporter");
+    const reporterIsle = document.querySelector<HTMLButtonElement>(".contrib-isle[data-isle-id='reporter:reporter-beta']");
     check(Boolean(reporterIsle), "Floating Isles includes issue reporters");
     await click(reporterIsle);
-    const inspector = document.querySelector<HTMLElement>(".contrib-isle-inspector");
+    const inspector = () => document.querySelector<HTMLElement>(".contrib-isle-inspector");
     check(
-      inspector?.dataset.inspectorId === reporterIsle!.dataset.isleId
-        && !inspector?.querySelector(".contrib-isle-inspector__desc"),
+      inspector()?.dataset.inspectorId === reporterIsle!.dataset.isleId
+        && !inspector()?.querySelector(".contrib-isle-inspector__desc"),
       "Selecting a reporter updates the inspector and omits fabricated descriptions",
+    );
+    const groupIsle = document.querySelector<HTMLButtonElement>(".contrib-isle[data-isle-kind='group']");
+    check(Boolean(groupIsle), "Floating Isles includes WeChat group members on the sea");
+    await click(groupIsle);
+    check(
+      inspector()?.dataset.inspectorId === groupIsle!.dataset.isleId
+        && !inspector()?.querySelector(".contrib-btn"),
+      "Selecting a group member updates the inspector without a GitHub link",
     );
 
     await click(document.querySelector<HTMLElement>(".contrib-switcher__btn[data-view='credits']"));
@@ -139,10 +151,13 @@ try {
 
     await pressOn(viewPage(), "ArrowRight");
     await until(() => viewPage()?.dataset.contributorsView === "wall");
+    const feedbackTile = document.querySelector<HTMLElement>(".contrib-stat-tile[data-stat-tile='feedback']");
     check(
       document.querySelectorAll(".contrib-stat-tile").length === 4
+        && feedbackTile?.querySelector(".contrib-stat-tile__val")?.textContent === "108"
+        && feedbackTile?.querySelector(".contrib-stat-tile__sub")?.textContent === "88 个社区议题 + 20 条群反馈"
         && localStorage.getItem(CONTRIBUTORS_VIEW_STORAGE_KEY) === "wall",
-      "ArrowRight switches from Tideline to Thank-you Wall",
+      "ArrowRight switches from Tideline to Thank-you Wall with non-maintainer issues + group feedback stats",
     );
 
     await click(document.querySelector<HTMLElement>(".contrib-filter-pill[data-wall-filter='code']"));

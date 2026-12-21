@@ -21,6 +21,8 @@
 - 打包头像：`src/desktop/ui/features/updater/contributors/data/avatars/`（GitHub 头像为 `gh-<login>.png`，群友头像为 `wx-<id>.jpg`；页面通过 `import.meta.glob` 解析，缺失或加载失败时显示按名字确定性着色的首字母圆）
 - 人工备注：`scripts/build/contributors-notes.json`（维护角色、中英文贡献说明、里程碑、社区致谢与机器人信息；无人工说明的成员不显示描述行）
 
+**移除请求**：群友昵称和头像来自浮汐收集的群反馈，没有逐人征得同意（用户定 2026-12-21 先公开展示）。每个视图底部的说明行写着「不想出现在这里？提个 issue 或在群里说一声，我们会移除」。收到请求后把该人的 GitHub 登录名、群友 id 或群昵称加进 `scripts/build/contributors-notes.json` 的 `excluded` 数组，删掉 `data/avatars/` 里对应头像，重跑 `pnpm contributors:update` 后提交（之后每天自动更新也不会再把他加回来）；已发布的旧安装包里仍会留着，下一版起不再显示。
+
 需要刷新数据时，在仓库根目录运行：
 
 ```bash
@@ -30,6 +32,29 @@ pnpm contributors:update
 脚本 `scripts/build/contributors.mjs` 会依次执行：
 
 1. 经 `gh api` 拉取 `TixXin/fuyu` 的代码贡献者（排除机器人）与首次提交日期，以及仓库星标、分叉与官方插件数量。
-2. 经 `gh api` 拉取全部议题作者（排除 PR、机器人与维护者自身），统计议题数与首次议题日期。
-3. 调用 `fuxi-fb contributors --json --avatars-dir <临时目录>` 导入微信群反馈伙伴与头像；命令不存在、执行失败或输出异常时保留上次的 `groupMembers` 与已有头像并打印警告，不会中断脚本。
+2. 经 `gh api` 拉取全部议题作者（排除 PR、机器人与维护者自身），统计非维护者的社区议题数与首次议题日期（卡片墙顶部「反馈与议题」将非维护者议题数与微信群友反馈条数相加，并在说明中标清两部分各自数量）。
+3. 调用 `fuxi-fb contributors --json --avatars-dir <临时目录>` 导入微信群反馈伙伴与头像；命令不存在、执行失败或输出异常时保留上次的 `groupMembers` 与已有头像并打印警告，不会中断脚本。若 GitHub 接口不可用（未登录或限流），整次刷新中止且不改写文件，以非 0 退出码退出。
 4. 下载 GitHub 96px 头像并合并 `scripts/build/contributors-notes.json`，写出不含邮箱与微信号的 `contributors.json`。
+
+## 自动更新
+
+贡献者数据采用「本机每日自动刷新并提交 → autoland 合入 → 官网定时同步 / App 随版打包」的链路：
+
+- **本机自动提交**：每天本地时间 `04:30` 运行一次 `node scripts/build/contributors.mjs --commit`，数据或头像有变化时仅提交 `src/desktop/ui/features/updater/contributors/data/` 下的文件（提交标题 `chore(contributors): refresh contributor data`，正文列出新增成员）；无变化则跳过；若工作区中该目录下已有未提交改动则报错退出，不覆盖他人改动。
+- **合入与分发**：本地提交由 `pnpm mq:autoland` 随下一批 PR 自动推入 `main`；官网服务器每 10 分钟从 GitHub `main` 同步一次，数据合入后官网自动更新；桌面端 App 随下一个版本重新打包发布。
+
+常用命令：
+
+```bash
+pnpm contributors:update --dry-run
+pnpm contributors:update --commit
+pnpm contributors:schedule --install | --uninstall | --status
+```
+
+- `pnpm contributors:update --dry-run`：仅打印新增或移除的成员及统计数字变化，不写任何文件。
+- `pnpm contributors:update --commit`：刷新数据并在有变化时自动提交 `src/desktop/ui/features/updater/contributors/data/`。
+- `pnpm contributors:schedule --install | --uninstall | --status`：管理每日 `04:30` 定时任务（脚本在 `scripts/build/contributorsSchedule.mjs`）：
+  - **macOS**：launchd 用户代理 `~/Library/LaunchAgents/com.tixxin.fuyu.contributors.plist`（标签 `com.tixxin.fuyu.contributors`，`StartCalendarInterval` 为每日 04:30）。
+  - **Windows**：计划任务 `FuyuContributors`（`schtasks /SC DAILY /ST 04:30`）。
+  - **运行日志**：`~/.fuyu-dispatch/contributors.out.log`。
+

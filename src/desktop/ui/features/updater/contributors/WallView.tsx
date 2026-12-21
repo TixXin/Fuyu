@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useLocale, useTranslation } from "../../../i18n";
 import { useOpenInBrowser } from "../useOpenInBrowser";
 import { BotPills, ContributionTypeIcon, ContributorAvatar, ContributorsCta, pickLocalized } from "./ContributorsShared";
-import { githubProfileUrl } from "./contributorsData.ts";
+import { feedbackBreakdown, githubProfileUrl } from "./contributorsData.ts";
 import { CONTRIBUTION_TYPES, type CodeContributor, type ContributionType, type ContributorsDataset } from "./types.ts";
 import "./WallView.css";
 
@@ -64,6 +64,7 @@ export function WallView({ dataset }: { dataset: ContributorsDataset }) {
   const showBots = filter === "all" || filter === "code";
   const communityText = pickLocalized(dataset.community, locale);
   const totalPeople = dataset.codeContributors.length + dataset.reporters.length + dataset.groupMembers.length;
+  const feedbackStats = useMemo(() => feedbackBreakdown(dataset), [dataset]);
   const hasAny = heroes.length > 0 || coreAndCode.length > 0 || matchedReporters.length > 0 || showGroupMembers;
 
   const renderTags = (types: readonly ContributionType[]) => (
@@ -92,10 +93,12 @@ export function WallView({ dataset }: { dataset: ContributorsDataset }) {
           <div className="contrib-stat-tile__label">{text.wall.statCommits}</div>
           <div className="contrib-stat-tile__sub">{text.wall.statCommitsSub}</div>
         </div>
-        <div className="contrib-stat-tile">
-          <div className="contrib-stat-tile__val">{dataset.stats.totalIssues.toLocaleString()}</div>
+        <div className="contrib-stat-tile" data-stat-tile="feedback">
+          <div className="contrib-stat-tile__val">{feedbackStats.total.toLocaleString()}</div>
           <div className="contrib-stat-tile__label">{text.wall.statIssues}</div>
-          <div className="contrib-stat-tile__sub">{text.wall.statIssuesSub}</div>
+          <div className="contrib-stat-tile__sub">
+            {text.wall.statIssuesSub(feedbackStats.communityIssues, feedbackStats.groupFeedback)}
+          </div>
         </div>
         <div className="contrib-stat-tile">
           <div className="contrib-stat-tile__val">{dataset.stats.stars.toLocaleString()}</div>

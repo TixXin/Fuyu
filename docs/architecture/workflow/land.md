@@ -40,6 +40,8 @@ land 从 git 的 pre-push 钩子里跑检查，环境里带着 `GIT_DIR` 等变�
 
 每一轮各步的输出在 `~/.fuyu-dispatch/autoland-logs/`。`--dry-run` 只打印这一轮会做什么（有锁或报警时照样往下判断）。`--install` 装定时任务：Mac 写 `~/Library/LaunchAgents/com.tixxin.fuyu.autoland.plist`（launchd 用户代理，输出到 `~/.fuyu-dispatch/autoland.out.log`），Windows 建计划任务 `FuyuAutoland`；`--uninstall` 去掉。定时任务里没有交互登录的环境：`gh` 要已登录，转 winrel 的 ssh 密钥不能要口令。
 
+贡献者数据另有每日 04:30 的本机定时任务 `pnpm contributors:schedule`（Mac 为 `~/Library/LaunchAgents/com.tixxin.fuyu.contributors.plist`，Windows 为计划任务 `FuyuContributors`，输出写到 `~/.fuyu-dispatch/contributors.out.log`），有变化时提交到本地 `main`，由 autoland 随下一批推入，详见 [贡献者页](../../features/contributors.md)。
+
 ## `pnpm mq:land` 做了什么
 
 land 会推送、开 PR 并开启自动合并，所以要写 `--yes` 才执行（2026-11-14 起，用户定）：不带参数或带 `--help` / `-h` 只显示用法；带了别的参数却没写 `--yes`，或写了不认识的参数，报错并显示用法，什么都不推。`node scripts/mq/mq.mjs` 不带命令、任何命令带 `--help` 也只显示用法。
