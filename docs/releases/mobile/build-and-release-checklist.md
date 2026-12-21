@@ -112,11 +112,11 @@
    - 缺任一签名变量且非交互终端时立即停止并打印 `keytool -genkeypair` 建库命令，绝不静默回退到 Debug 签名。
    - 从 `src/mobile/app.config.ts` 读取 `version` 与 `androidVersionCode`（默认自动 `+1`，可加 `--no-bump` / `--version-code <整数>`）。
    - 默认同时构建 `assembleRelease`（APK）与 `bundleRelease`（AAB），目标 ABI 默认为 `armeabi-v7a,arm64-v8a`（可用 `--format apk|aab` 单编一种）。
-   - 经临时 Gradle `--init-script` 注入签名配置并在 `finally` 中立即删除，不修改仓库里的任何文件。
+   - 经临时 Gradle `--init-script` 注入签名配置并显式启用 V1 + V2 + V3 签名（`enableV1Signing` / `enableV2Signing` / `enableV3Signing`，兼容国产 ROM 如 vivo OriginOS / FuntouchOS 安装器证书校验），在 `finally` 中立即删除临时脚本，不修改仓库里的任何文件。
 8. **脚本自动执行的产物校验**：
-   - `apksigner verify --print-certs` 与 `jarsigner -verify -certs` 校验正式签名且拦截 `CN=Android Debug` 证书。
-   - `aapt2 dump badging` 校验 `arm64-v8a` 64 位架构、`targetSdkVersion >= 35`、`application-debuggable` 不存在，并打印权限清单。
-   - 遍历压缩包条目扫描，拦截 `TestPushReceiver`、`.p8`/`.keystore`/`.jks`/`fcm.json`/`.env` 等密钥文件（允许 `google-services.json`）以及内网/本地地址。
+   - `apksigner verify --min-sdk-version 21 --verbose --print-certs`（传 `--min-sdk-version 21` 避免 `apksigner` 因包内 `minSdkVersion=24` 跳过 V1 校验）与 `jarsigner -verify -certs` 校验正式签名：强制确认 APK 同时通过 V1（JAR）+ V2 + V3 签名且拦截 `CN=Android Debug` 证书，并运行 `zipalign -c -P 16 4` 确认 16 KB 对齐。
+   - `aapt2 dump badging` 与 `aapt2 dump xmltree` 校验 `arm64-v8a` + `armeabi-v7a` 双架构、`targetSdkVersion >= 35`、`application-debuggable` 与 `android:testOnly=true` 均不存在，并打印权限清单。
+   - 遍历压缩包条目扫描，拦截缺少 `META-INF` V1 证书文件、`TestPushReceiver`、`.p8`/`.keystore`/`.jks`/`fcm.json`/`.env` 等密钥文件（允许 `google-services.json`）以及内网/本地地址。
    - 在真机实装 Release APK，确认冷启动正常、演示模式可用、不尝试连开发机 Metro。
 
 ### 阶段 D：Google Play Console 上架与封闭测试
