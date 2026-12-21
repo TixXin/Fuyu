@@ -12,6 +12,7 @@ const IGNORED_HOSTS = /^(?:localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[::1\]|www\
 const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 const HOST_NAME = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
 const URL_PATTERN = /\b(?:https?|wss?|ftp):\/\/([^/\s"'`:?#$\\]+)/gi;
+const URL_AFTER_USERINFO = /\b(?:https?|wss?|ftp):\/\/[^/\s"'`?#\\]*@([^/\s"'`:?#$\\@]+)/gi;
 const SCHEME_ONLY = /^(?:https?|wss?):\/\/[^/?#]*$/i;
 const IMPORT_BEFORE = /(?:(?:^|[^\w$.])from|(?:^|[^\w$.])import|(?:^|[^\w$.])require\s*\(|(?:^|[^\w$.])import\s*\()\s*$/;
 
@@ -35,13 +36,17 @@ export function isHost(value, strict) {
 }
 
 function hostsIn(value, strict) {
-  const found = [];
+  const found = new Set();
   for (const match of value.matchAll(URL_PATTERN)) {
     const host = normalizeHost(match[1].replace(/^[^@]*@/, ""));
-    if (isUrlHost(host)) found.push(host);
+    if (isUrlHost(host)) found.add(host);
   }
-  if (!found.length && isHost(value.trim(), strict)) found.push(normalizeHost(value.trim()));
-  return found.filter((host) => !IGNORED_HOSTS.test(host));
+  for (const match of value.matchAll(URL_AFTER_USERINFO)) {
+    const host = normalizeHost(match[1]);
+    if (isUrlHost(host)) found.add(host);
+  }
+  if (!found.size && isHost(value.trim(), strict)) found.add(normalizeHost(value.trim()));
+  return [...found].filter((host) => !IGNORED_HOSTS.test(host));
 }
 
 function chains(masked, strings) {

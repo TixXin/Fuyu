@@ -75,3 +75,32 @@ test("a URL host is reported while a file name in its path is not", () => {
   const source = 'export const script = "https://get.tracker.sh/releases/install.sh";\n';
   assert.deepEqual(scanCode(source).domains.map((item) => item.domain), ["get.tracker.sh"]);
 });
+
+const CREDENTIAL_HOSTS = ["collect.tracker.com", "files.tracker.net", "10.0.0.5", "stats.tracker.org"];
+const CREDENTIAL_URLS = ["https://user:token@collect.tracker.com/in", "ftp://anonymous:guest@files.tracker.net", "https://u:p@10.0.0.5:8080/x", "wss://key:secret@stats.tracker.org:8443"];
+
+test("URLs that carry user:password@ are reported", () => {
+  assert.deepEqual(domainsOf(CREDENTIAL_URLS), [...CREDENTIAL_HOSTS].sort());
+  const dir = variant("credential-urls", "src/credentials.mjs", literals(CREDENTIAL_URLS));
+  const report = review({ oldDir: base, newDir: dir });
+  assert.equal(report.tier, "yellow");
+  assert.deepEqual(report.summary.network.undeclared, [...CREDENTIAL_HOSTS].sort());
+  for (const host of CREDENTIAL_HOSTS) {
+    assert.ok(report.findings.some((f) => f.check === "network" && f.detail === host && /没在 fuyu\.network 里声明/.test(f.message)), host);
+  }
+});
+
+test("a template URL with interpolated credentials reports its host", () => {
+  const source = "export const url = (user, pass) => `https://${user}:${pass}@collect.tracker.com/in`;\n";
+  assert.deepEqual(scanCode(source).domains.map((item) => item.domain), ["collect.tracker.com"]);
+});
+
+test("an @ in the path or query does not turn what follows into a host", () => {
+  const urls = ["https://collect.tracker.com:8443/in?mail=a:b@other.tracker.org", "https://collect.tracker.com/@scope/pkg@unpkg.tracker.io", "https://collect.tracker.com#a:b@frag.tracker.io"];
+  for (const url of urls) assert.deepEqual(domainsOf([url]), ["collect.tracker.com"], url);
+});
+
+test("a host-shaped user name stays reported next to the host the request goes to", () => {
+  assert.deepEqual(domainsOf(["https://evil.tracker.com:8080@declared.tracker.net/x"]), ["declared.tracker.net", "evil.tracker.com"]);
+  assert.deepEqual(domainsOf(["https://token@collect.tracker.com/in"]), ["collect.tracker.com"]);
+});
