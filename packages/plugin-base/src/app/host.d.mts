@@ -110,3 +110,5 @@ export const ISLAND_REQUEST_EVENT: "island.request";
 export const ISLAND_WINDOW: "island";
 export const ISLAND_TIMEOUT_MS: number;
 export const ISLAND_NOTICE_TIMEOUT_MS: number;
+export const LEGACY_SEAM_SUNSET_VERSION: "0.5.0";
+export function installRemoteSeams(ctx: unknown, link: unknown): { sync(seams: string[] | null | undefined): void; dispose(): void };

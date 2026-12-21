@@ -23,6 +23,8 @@ export type PluginKind = "essential" | "builtin" | "third-party";
 
 export type PluginLayer = "essential" | "foundation" | "official" | "third-party";
 
+export type WorkerDomain = "official" | "third-party";
+
 export type SafeMode = "third-party" | "foundation" | "minimal";
 
 export interface PluginUsage {
@@ -255,6 +257,7 @@ export interface HostOptions {
   workerPoolOptions?: Record<string, unknown>;
   initialSnapshots?: Record<string, unknown> | null;
   rustAllowlist?: Iterable<string>;
+  mainHostOfficialAllowlist?: Iterable<string>;
   remote?: { remoteService(name: string, method: string, params: unknown, caller: { plugin?: string | null }): Promise<unknown>; listen(name: string, event: string, plugin?: string | null): (() => void) | void } | null;
 }
 
@@ -336,12 +339,16 @@ export declare const HOST_PROVIDER: "host";
 export const FAULT_LIMIT: FaultLimit;
 export const KINDS: readonly PluginKind[];
 export const LAYERS: readonly PluginLayer[];
+export const WORKER_DOMAINS: readonly WorkerDomain[];
+export const MAIN_HOST_OFFICIAL_PACKAGES: readonly string[];
 export const RESTRICTED_BLOCKED_SERVICES: readonly string[];
 export const SAFE_MODES: Record<SafeMode, readonly PluginLayer[]>;
 export function kindOf(options: { kind?: unknown } | undefined): PluginKind;
 export function layerOf(options: Record<string, unknown> | undefined): PluginLayer;
+export function workerDomainOf(options: Record<string, unknown> | undefined): WorkerDomain;
 export function isFoundationPackageId(id: unknown): boolean;
 export function isVerifiedOfficialOption(options: Record<string, unknown> | undefined): boolean;
+export function isMainHostOfficialAllowed(options: Record<string, unknown> | undefined, allowlist?: Iterable<string>): boolean;
 export function shareModules(entries: Record<string, string>): void;
 
 export interface WindowSocket {

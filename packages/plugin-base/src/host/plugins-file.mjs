@@ -30,7 +30,7 @@ export default class PluginsFile extends Include {
     this.root.update = (entries) => {
       const tier = this.config.tier ?? "all";
       const onlyPlugin = this.config.onlyPlugin ?? null;
-      const tierOpts = { enableWorkerPool: this.config.enableWorkerPool !== false };
+      const tierOpts = { enableWorkerPool: this.config.enableWorkerPool !== false, ...(this.config.mainHostOfficialAllowlist !== undefined ? { mainHostOfficialAllowlist: this.config.mainHostOfficialAllowlist } : {}) };
       const builtins = builtinEntries(this.config.builtins);
       const builtinIds = new Set(builtins.map((entry) => entry.id));
       const fieldSkipped = [];

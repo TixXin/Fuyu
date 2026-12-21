@@ -217,7 +217,7 @@ export async function installDevDiagnosis({ devLog, watch, dir, ctx, services, a
 
 export async function loadPluginsInclude({
   isWorker, isSubHost, pluginsFileUrl, config, catalog, dir, dataDir, appVersion, tier, onlyPlugin, workerPoolEnabled,
-  migrationSpecs, migrationClock, migrationWatchdogMs, now, ctx, services, rpc, entryOfId, watch, watchConfig, devLog, devTools,
+  mainHostOfficialAllowlist, migrationSpecs, migrationClock, migrationWatchdogMs, now, ctx, services, rpc, entryOfId, watch, watchConfig, devLog, devTools,
 }) {
   if (isWorker) return { includeSubtree: () => null, rereads: () => null, migrationWatchdog: null };
   let includeSubtree = () => [...(ctx.loader?.entries() ?? [])].find((entry) => entry.options?.name === pluginsFileUrl)?.subtree ?? null;
@@ -237,7 +237,17 @@ export async function loadPluginsInclude({
   });
   const id = await ctx.loader.create({
     name: pluginsFileUrl,
-    config: { path: config, builtins: catalog?.plugins ?? [], dir, appVersion, tier, onlyPlugin, enableWorkerPool: workerPoolEnabled, ...(migrationSpecs !== undefined ? { migrationSpecs } : {}) },
+    config: {
+      path: config,
+      builtins: catalog?.plugins ?? [],
+      dir,
+      appVersion,
+      tier,
+      onlyPlugin,
+      enableWorkerPool: workerPoolEnabled,
+      ...(mainHostOfficialAllowlist !== undefined ? { mainHostOfficialAllowlist } : {}),
+      ...(migrationSpecs !== undefined ? { migrationSpecs } : {}),
+    },
   });
   includeSubtree = () => [...ctx.loader.entries()].find((entry) => entry.id === id)?.subtree;
   loaderReady = true;

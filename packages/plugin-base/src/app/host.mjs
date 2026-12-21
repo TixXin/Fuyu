@@ -15,6 +15,7 @@ export { APP_RENAMED, APP_RENAMED_SPECS, STAGE_ENV_VAR } from "./renamedBuiltins
 export { ACTIVITY_PRESSED } from "./activities.mjs";
 export { EXTENSIONS_BRIDGE_DEF, EXTENSIONS_BRIDGE_NAME, PluginExtensions, REMOTE_CALLBACK_PREFIX } from "./extensions.mjs";
 export { installRemoteExtensions, invokeRemoteCallback } from "./remote-extensions.mjs";
+export { LEGACY_SEAM_SUNSET_VERSION, installRemoteSeams } from "./remote-seams.mjs";
 export { INTENTS_MAX_INLINE_BYTES, INTENTS_MAX_PATHS, INTENTS_SERVICE_NAME, PluginIntents, checkSafePayloadFile, intentsDef, resolveCommandViewHandoff, sanitizeTypedPayload } from "./intents.mjs";
 export {
   MACOS_WIDGETS_SERVICE_NAME,

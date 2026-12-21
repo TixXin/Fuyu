@@ -19,6 +19,42 @@ export const EXTENSIONS_BRIDGE_DEF = defineService(EXTENSIONS_BRIDGE_NAME, {
   events: { changed: true, handoff: true },
 });
 
+export const BUILTIN_SEAM_POINTS = Object.freeze({
+  "translator.engines": "translator.engines/v1",
+  "lyrics.sources": "lyrics.sources/v1",
+  "calendar.sources": "calendar.sources/v1",
+  "agents.sources": "agents.sources/v1",
+  "agents.controls": "agents.controls/v1",
+  "clipboard.actions": "clipboard.actions/v1",
+  "screenshot.actions": "screenshot.actions/v1",
+  "messages.sources": "messages.sources/v1",
+  "search.sources": "search.sources/v1",
+});
+
+export function activeBuiltinSeamsFrom(definitions) {
+  const active = [];
+  for (const [seam, point] of Object.entries(BUILTIN_SEAM_POINTS)) {
+    const def = definitions?.get?.(point);
+    if (def && !def.disposed) active.push(seam);
+  }
+  return active;
+}
+
+export function sanitizeRemotePayload(value) {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return value;
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (value === undefined || typeof value === "function" || typeof value === "symbol" || typeof value === "bigint") return undefined;
+  if (Array.isArray(value)) return value.map((item) => sanitizeRemotePayload(item) ?? null);
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) return undefined;
+  const out = {};
+  for (const [k, v] of Object.entries(value)) {
+    const clean = sanitizeRemotePayload(v);
+    if (clean !== undefined) out[k] = clean;
+  }
+  return out;
+}
+
 export const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
 export function cloneData(value) {

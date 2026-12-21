@@ -3,6 +3,7 @@ import { compareDryRuns } from "./dry-run-diff.mjs";
 import { LOCKFILES, lineDelta } from "./files.mjs";
 import { diffLockfiles } from "./lockfile.mjs";
 import { PERMISSION_REVIEWS } from "./permissionReviews.mjs";
+import { REDLINE_SENSITIVE_KINDS, SENSITIVE_LABELS } from "./rules.mjs";
 import { slotAndCycleChecks } from "./slotChecks.mjs";
 import { emptyVersion, scanVersion } from "./version.mjs";
 
@@ -17,22 +18,6 @@ const DEPRECATED_BUILTIN_ISLAND_SLOTS = Object.freeze([
   "island.line/v1",
   "island.side/v1",
 ]);
-
-const SENSITIVE_LABELS = {
-  "child-process": "运行程序（child_process）",
-  vm: "vm 模块",
-  eval: "eval 或把字符串当代码执行",
-  "function-constructor": "new Function",
-  "native-binding": "process.binding / dlopen",
-  "import-nonliteral": "非字面量的动态 import()",
-  "require-nonliteral": "非字面量的 require()",
-  "home-dir": "用户主目录、临时目录或系统环境变量里的路径",
-  "absolute-path": "绝对路径",
-  "parent-path": "带 .. 的路径",
-  "app-data": "浮屿或别的插件的数据目录",
-  "dynamic-url": "运行时拼出来的网址",
-  "ctx-rust": "插件代码直接访问内核专用 ctx.rust 桥接（市场与普通插件一律禁止）",
-};
 const OBFUSCATION_LABELS = {
   "obfuscator-names": "混淆器风格的变量名（_0x…）",
   "char-codes": "用 fromCharCode 拼字符串",
@@ -135,7 +120,7 @@ function dependencyChecks(previous, next, firstRelease, add) {
 function sensitiveChecks(previous, next, add) {
   for (const [key, occurrences] of next.sensitive) {
     const kind = key.slice(0, key.indexOf("\u0000"));
-    const isRedline = kind === "ctx-rust";
+    const isRedline = REDLINE_SENSITIVE_KINDS.has(kind);
     const before = previous.sensitive.get(key)?.length ?? 0;
     if (!isRedline && occurrences.length <= before) continue;
     const first = occurrences[0];

@@ -125,7 +125,8 @@ export const ESSENTIAL_SERVICE_OWNERS = Object.freeze({
 });
 
 export function canOwnEssentialService(options, meta, name) {
-  if (!options || options.kind === "essential" || options.kind === "builtin") return true;
+  if (!options) return false;
+  if (options.kind === "essential" || options.kind === "builtin") return true;
   const expected = Object.hasOwn(ESSENTIAL_SERVICE_OWNERS, name) ? ESSENTIAL_SERVICE_OWNERS[name] : null;
   if (!expected) return false;
   return Boolean(meta?.package === expected && isVerifiedOfficialOption(options));

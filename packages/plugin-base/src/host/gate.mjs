@@ -1,6 +1,6 @@
 import { satisfies } from "@fuyu/plugin-manifest";
 import { RpcError } from "./rpc.mjs";
-import { LAYERS, RESTRICTED_REASON, TIER, layerOf } from "./tiers.mjs";
+import { LAYERS, RESTRICTED_REASON, TIER, layerOf, workerDomainOf } from "./tiers.mjs";
 import { SOURCE } from "./sources.mjs";
 
 export { LAYERS, layerOf };
@@ -107,7 +107,12 @@ export class Gate {
     }
     const dormant = this.activation?.verdict(entry) ?? null;
     if (dormant) return dormant;
-    if (entry.options[TIER] === "worker") return { state: "worker", blocked: { by: "tier", tier: "worker" }, reason: "runs in the third-party worker fault pool" };
+    if (entry.options[TIER] === "worker") {
+      const reason = workerDomainOf(entry.options) === "official"
+        ? "runs in the shared official worker domain"
+        : "runs in the third-party worker fault pool";
+      return { state: "worker", blocked: { by: "tier", tier: "worker" }, reason };
+    }
     if (entry.options[TIER] === "process") return { state: "process", blocked: { by: "tier", tier: "process" }, reason: 'declares fuyu.isolation "process", so it runs in a dedicated plugin process' };
     if (this.moves?.holds(entry)) return { state: "loading", blocked: { by: "tier", tier: "main" }, reason: "moves to the main plugin host once its copy in the worker pool has stopped" };
     return null;

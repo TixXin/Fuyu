@@ -1,20 +1,18 @@
+import { lockdownWorkerChild } from "./worker-lockdown.mjs";
 import { AsyncResource, createHook } from "node:async_hooks";
 import { performance } from "node:perf_hooks";
 import { getHeapStatistics } from "node:v8";
-import { parentPort, workerData } from "node:worker_threads";
-import { installRemoteExtensions, invokeRemoteCallback } from "../app/host.mjs";
+import { installRemoteSeams, invokeRemoteCallback } from "../app/host.mjs";
 import { currentPlugin, setScopeHooks } from "./access.mjs";
 import { blame } from "./blame.mjs";
 import { startHost } from "./kernel.mjs";
 import { installNetGuard, officialPlugin } from "./net-guard.mjs";
-import { watchSeamUse } from "./seams.mjs";
 import { serviceError } from "./services.mjs";
 import { disposed } from "./tier-moves.mjs";
 import { hydrateWorkerEntries } from "./tiers.mjs";
+import { WorkerRemoteLink } from "./worker-remote-link.mjs";
 
-const port = parentPort;
-const sharedSlot = workerData?.sharedBuffer ? new Int32Array(workerData.sharedBuffer) : null;
-if (workerData && typeof workerData === "object") delete workerData.sharedBuffer;
+const { port, bootData, sharedSlot } = lockdownWorkerChild();
 const pluginIndexMap = new Map();
 const activeStack = [];
 
@@ -32,7 +30,7 @@ function leaveScope() {
 }
 
 if (sharedSlot) {
-  setScopeHooks(enterScope, leaveScope);
+  setScopeHooks(enterScope, leaveScope, { lock: true });
   const asyncEntered = new Set();
   createHook({
     before(asyncId) {
@@ -49,7 +47,7 @@ if (sharedSlot) {
       asyncEntered.delete(asyncId);
     },
   }).enable();
-  const beatIntervalMs = workerData.heartbeatMs ?? 250;
+  const beatIntervalMs = bootData.heartbeatMs ?? 250;
   let lastBeatAt = performance.now();
   let lagStreak = 0;
   Atomics.store(sharedSlot, 0, 1);
@@ -82,83 +80,6 @@ function notifyParent(method, params) {
   port.postMessage({ type: "notify", method, params });
 }
 
-class WorkerRemoteLink {
-  constructor() {
-    this.host = null;
-    this.listening = new Map();
-    this.extensionHandlers = new Map();
-    this.pendingInit = new Set();
-  }
-
-  install(ctx) {
-    return installRemoteExtensions(ctx, this, { allowDefine: true });
-  }
-
-  netFetch(req) {
-    return callParent("net.fetch", req);
-  }
-
-  trackInit(promise) {
-    const task = Promise.resolve(promise)
-      .catch(() => null)
-      .finally(() => this.pendingInit.delete(task));
-    this.pendingInit.add(task);
-  }
-
-  async flushInit() {
-    while (this.pendingInit.size > 0) await Promise.all([...this.pendingInit]);
-  }
-
-  remoteService(name, method, params, caller, options = {}) {
-    return callParent(
-      "service.call",
-      { service: name, method, params: params ?? null, plugin: caller?.plugin ?? null, timeoutMs: options?.timeoutMs },
-      options?.onProgress ?? null,
-    );
-  }
-
-  listen(name, event, plugin = null) {
-    const key = JSON.stringify([name, event, plugin]);
-    const entry = this.listening.get(key) ?? { count: 0, on: null };
-    this.listening.set(key, entry);
-    entry.count += 1;
-    entry.on ??= callParent("service.on", { service: name, event, plugin }).catch(() => void (entry.on = null));
-    let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      entry.count -= 1;
-      if (entry.count > 0 || this.listening.get(key) !== entry) return;
-      this.listening.delete(key);
-      void callParent("service.off", { service: name, event, plugin }).catch(() => null);
-    };
-  }
-
-  beforeLocalProvide(name) { dropRemoteServiceToken(name); }
-
-  onLocalProvide(provider) {
-    if (!provider || provider.plugin === "host") return;
-    dropRemoteServiceToken(provider.definition.name);
-    this.trackInit(
-      callParent("worker.provide", {
-        plugin: provider.plugin,
-        replacing: Boolean(provider.replacing),
-        definition: { name: provider.definition.name, methods: provider.definition.methods, events: provider.definition.events },
-      }),
-    );
-  }
-
-  onLocalLeave(provider) {
-    if (!provider || provider.plugin === "host") return;
-    void callParent("worker.unprovide", { plugin: provider.plugin, service: provider.definition.name }).catch(() => null);
-  }
-
-  onLocalEmit(plugin, service, event, data, targetPlugin) {
-    if (!plugin || plugin === "host") return;
-    notifyParent("worker.emitService", { plugin, service, event, data: data ?? null, targetPlugin: targetPlugin ?? null });
-  }
-}
-
 const rpcHandlers = new Map();
 const childRpc = {
   handle: (method, fn) => rpcHandlers.set(method, fn),
@@ -171,7 +92,7 @@ const localOwnedServices = new Set();
 const remoteServiceTokens = new Map();
 let lastRemoteServices = [];
 let host = null;
-const remoteLink = new WorkerRemoteLink();
+let remoteSeams = null;
 let unguardNet = null;
 let lastCpuSample = process.cpuUsage();
 let lastCpuAt = performance.now();
@@ -184,6 +105,8 @@ function dropRemoteServiceToken(name) {
   try { unprovide(); } catch {}
 }
 
+const remoteLink = new WorkerRemoteLink({ callParent, notifyParent, dropRemoteServiceToken });
+
 function syncRemoteServices(list) {
   if (Array.isArray(list)) lastRemoteServices = list;
   if (!host) return;
@@ -195,6 +118,12 @@ function syncRemoteServices(list) {
     if (remoteServiceTokens.has(name) || host.serviceHub.providers.has(name)) continue;
     remoteServiceTokens.set(name, host.ctx.provide(name, Object.freeze({ service: name, remote: true })));
   }
+}
+
+async function settleFibers() {
+  if (!host?.ctx?.registry) return;
+  const tasks = [...host.ctx.registry.values()].flatMap((runtime) => [...runtime.fibers].map((fiber) => fiber.inertia).filter(Boolean));
+  if (tasks.length > 0) await Promise.allSettled(tasks);
 }
 
 function sampleLoad() {
@@ -233,7 +162,7 @@ async function handleParentRequest(method, params, sendProgress) {
       const owned = [
         ...(Array.isArray(meta?.declared?.provides) ? meta.declared.provides : []),
         ...(Array.isArray(meta?.declared?.replaces) ? meta.declared.replaces : []),
-        ...(Array.isArray(item?.entrySpec?.options?.replaces) ? item.entrySpec.options.replaces : []),
+        ...(Array.isArray(item?.entrySpec?.options?.replaces) ? item.entrySpec?.options?.replaces : []),
       ];
       for (const svc of owned) if (typeof svc === "string" && svc) localOwnedServices.add(svc);
       if (item?.snapshot && host?.lifecycle) {
@@ -244,11 +173,13 @@ async function handleParentRequest(method, params, sendProgress) {
       const owner = key.split("\0", 1)[0];
       if (!assignedSet.has(owner)) remoteLink.extensionHandlers.delete(key);
     }
+    remoteSeams?.sync(params?.remoteSeams);
     syncRemoteServices(params?.remoteServices);
     const dropped = host ? [...host.ctx.loader.entries()].filter((entry) => !assignedSet.has(entry.options.id)) : [];
     await host?.applyEntries?.(hydrateWorkerEntries(entries));
     await disposed(dropped);
     await host?.settle();
+    await settleFibers();
     await remoteLink.flushInit();
     reportState();
     return true;
@@ -292,6 +223,7 @@ async function handleParentRequest(method, params, sendProgress) {
     return undefined;
   }
   if (method === "stop") {
+    remoteSeams?.dispose();
     unguardNet?.();
     await host.stop();
     process.exit(0);
@@ -317,6 +249,7 @@ port.on("message", async (msg) => {
     if (msg.method === "service") host?.serviceHub?.deliver?.(msg.params?.service, msg.params?.event, msg.params?.data, msg.params?.plugin);
     else if (msg.method === "worker.interest") host?.serviceHub?.setRemoteInterest?.(msg.params?.service, msg.params?.events);
     else if (msg.method === "worker.services") syncRemoteServices(msg.params?.services);
+    else if (msg.method === "worker.seamsAvailable") remoteSeams?.sync(msg.params?.seams);
     else if (rpcHandlers.has(msg.method)) void rpcHandlers.get(msg.method)(msg.params);
     return;
   }
@@ -368,24 +301,28 @@ unguardNet = installNetGuard({
 });
 
 host = await startHost({
-  dir: workerData.dir,
-  config: workerData.config ?? "plugins.yml",
+  dir: bootData.dir,
+  config: bootData.config ?? "plugins.yml",
   builtins: null,
-  dataDir: workerData.dataDir ?? null,
-  appVersion: workerData.appVersion ?? null,
-  locale: workerData.locale ?? "zh-CN",
-  apiNames: workerData.apiNames ?? [],
+  dataDir: bootData.dataDir ?? null,
+  appVersion: bootData.appVersion ?? null,
+  locale: bootData.locale ?? "zh-CN",
+  apiNames: bootData.apiNames ?? [],
   tier: "worker",
   onlyPlugin: assignedSet,
   remote: remoteLink,
   rpc: childRpc,
   memorySampling: false,
   watch: false,
-  dev: Boolean(workerData.dev),
-  onLog: (entry) => notifyParent("worker.log", entry),
+  dev: Boolean(bootData.dev),
+  onLog: (entry) => {
+    const active = currentPlugin();
+    const plugin = active && assignedSet.has(active) ? active : null;
+    notifyParent("worker.log", plugin ? { ...entry, plugin } : entry);
+  },
 });
 remoteLink.host = host;
-watchSeamUse(host.ctx, (plugin, seams) => notifyParent("worker.seams", { plugin, seams }));
+remoteSeams = installRemoteSeams(host.ctx, remoteLink);
 for (const ext of host.extensions) {
   ext.attachWindows?.({
     relay: true,

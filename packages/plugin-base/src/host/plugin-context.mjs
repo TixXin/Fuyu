@@ -2,6 +2,7 @@ import { Entry } from "@cordisjs/loader";
 import { Context, symbols } from "cordis";
 import { APP_SEAM_ACCESSORS } from "../app/protocol.mjs";
 import { CTX_MEMBERS, EXTENSION_POINTS } from "../protocol.mjs";
+import { runAs } from "./access.mjs";
 import { installImportGuard } from "./import-guard.mjs";
 import { entryOf } from "./owner.mjs";
 import { bindFn, hasOwn, includes, reflectApply, reflectGet, setHas, startsWith, weakMapGet, weakMapSet, weakSetAdd, weakSetHas } from "./primordials.mjs";
@@ -68,6 +69,7 @@ const TRACEABLE_HIDDEN = new Set(["ctx", "service", symbols.original, symbols.ca
 const wrappedContexts = new WeakMap();
 const safeContexts = new WeakSet();
 const wrappedTraceables = new WeakMap();
+const wrappedOwnedByOwner = new Map();
 const GeneratorFunction = function* () {}.constructor;
 const AsyncGeneratorFunction = async function* () {}.constructor;
 
@@ -241,6 +243,29 @@ function clientsFacade(rawCtx) {
   });
 }
 
+function wrapOwnedValue(value, ownerId) {
+  const safe = safeValue(value);
+  if (!ownerId || ((typeof safe !== "object" && typeof safe !== "function") || safe === null)) return safe;
+  if (weakSetHas(safeContexts, safe)) return safe;
+  let cache = wrappedOwnedByOwner.get(ownerId);
+  if (!cache) wrappedOwnedByOwner.set(ownerId, (cache = new WeakMap()));
+  const hit = weakMapGet(cache, safe);
+  if (hit) return hit;
+  const proxy = new Proxy(safe, {
+    apply: (target, thisArg, args) => runAs(ownerId, () => reflectApply(target, thisArg, args)),
+    get(target, prop) {
+      if (setHas(TRACEABLE_HIDDEN, prop)) return undefined;
+      const member = reflectGet(target, prop, target);
+      if (typeof member === "function") {
+        return (...args) => runAs(ownerId, () => reflectApply(member, target, args));
+      }
+      return wrapOwnedValue(member, ownerId);
+    },
+  });
+  weakMapSet(cache, safe, proxy);
+  return proxy;
+}
+
 export function wrapPluginContext(rawCtx) {
   if (!rawCtx || typeof rawCtx !== "object" || weakSetHas(safeContexts, rawCtx)) return rawCtx;
   const cached = weakMapGet(wrappedContexts, rawCtx);
@@ -255,7 +280,7 @@ export function wrapPluginContext(rawCtx) {
     if (!reachable(rawCtx, prop)) return undefined;
     const value = reflectGet(rawCtx, prop, rawCtx);
     const own = setHas(PUBLIC_MEMBERS, prop) ? null : pluginProvided(rawCtx, prop, true);
-    if (own) return safeValue(own.value);
+    if (own) return wrapOwnedValue(own.value, entryOf(own.ctx)?.options?.id ?? null);
     return typeof value === "function" ? wrapFunction(value, rawCtx) : wrapTraceable(value);
   };
   const known = (prop) => prop === IS_CONTEXT || (typeof prop === "string" && (hasOwn(methods, prop) || reachable(rawCtx, prop)));

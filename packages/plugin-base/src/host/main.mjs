@@ -187,6 +187,7 @@ try {
           };
         })()
       : rpc;
+  const workerPoolOn = process.env.FUYU_PLUGIN_WORKER_POOL !== "0";
   host = await startHost({
     dir: values.dir,
     config: values.config,
@@ -200,7 +201,7 @@ try {
     apiNames: values.api,
     tier: values.tier,
     onlyPlugin: values.plugin ?? null,
-    enableWorkerPool: process.env.FUYU_PLUGIN_WORKER_POOL !== "0",
+    enableWorkerPool: workerPoolOn,
     remote: link,
     rpc: hostRpc,
     initialSnapshots,
@@ -216,6 +217,16 @@ try {
       if (values.tier === "process") void link?.call("isolated.log", { entry }).catch(() => null);
     },
   });
+  if (!workerPoolOn && values.tier === "main") {
+    const warnEntry = {
+      at: Date.now(),
+      type: "warn",
+      name: "host",
+      text: "FUYU_PLUGIN_WORKER_POOL=0 is active: worker-thread isolation is off and non-restricted plugins share the main host V8 heap",
+    };
+    host.logs.push(warnEntry);
+    rpc.notify("log", warnEntry);
+  }
   for (const item of earlyFaults.splice(0)) {
     host.logs.push(item.entry);
     host.fault(item.plugin, item.error);

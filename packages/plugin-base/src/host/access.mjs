@@ -14,10 +14,13 @@ const scopeStore = uncurry(AsyncLocalStorage.prototype.getStore);
 let active = null;
 let enterHook = null;
 let leaveHook = null;
+let hooksLocked = false;
 
-export function setScopeHooks(onEnter, onLeave) {
+export function setScopeHooks(onEnter, onLeave, { lock = false } = {}) {
+  if (hooksLocked) return;
   enterHook = onEnter;
   leaveHook = onLeave;
+  if (lock) hooksLocked = true;
 }
 
 export function runAs(plugin, fn) {

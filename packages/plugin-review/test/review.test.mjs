@@ -271,3 +271,75 @@ test("island.surface/v1 review rules flag tint usage, built-in page badge spoofi
   assert.equal(cssReport.tier, "red");
   assert.ok(has(cssReport, (f) => f.tier === "red" && f.kind === "island-surface-tint-css"));
 });
+
+test("main-host escape vectors (prototype mutation, host-internal or data: imports, module hooks, spoofed createRequire, node:vm) are red", () => {
+  const redCases = [
+    ["builtin-prototype-mutation", "WeakMap.prototype.get = function () { return null; };\n"],
+    ["builtin-prototype-mutation", 'Map.prototype["get"] = function () { return null; };\n'],
+    ["builtin-prototype-mutation", "Object.prototype.polluted = 1;\n"],
+    ["builtin-prototype-mutation", 'Object.defineProperty(WeakMap.prototype, "get", { value: () => null });\n'],
+    ["builtin-prototype-mutation", 'Reflect.set(Object.prototype, "x", 1);\n'],
+    ["builtin-prototype-mutation", "delete WeakMap.prototype.get;\n"],
+    ["builtin-prototype-mutation", "const o = {}; o.__proto__.x = 1;\n"],
+    ["host-internal-module", 'import { startHost } from "@fuyu/plugin-base/host";\nexport { startHost };\n'],
+    ["host-internal-module", 'import { runAs } from "../../plugin-base/src/host/access.mjs";\nexport { runAs };\n'],
+    ["host-internal-module", 'export const load = () => import("data:text/javascript,export default 1");\n'],
+    ["host-internal-module", 'export const load = () => import("blob:https://example.com/mod");\n'],
+    ["host-internal-module", 'export const load = () => import("https://cdn.example.com/mod.mjs");\n'],
+    ["module-hook", 'import module from "node:module";\nmodule.registerHooks({ resolve(s, c, next) { return next(s, c); } });\n'],
+    ["module-hook", 'import { registerHooks } from "node:module";\nregisterHooks({});\n'],
+    ["module-hook", 'import Module from "node:module";\nModule._load = () => null;\n'],
+    ["create-require-spoof", 'import { createRequire } from "node:module";\nexport const req = createRequire("/tmp/outside.js");\n'],
+    ["create-require-spoof", 'import { createRequire } from "node:module";\nconst fake = "file:///outside/x.mjs";\nexport const req = createRequire(fake);\n'],
+    ["create-require-spoof", 'import { createRequire } from "node:module";\nconst alias = createRequire;\nexport const req = alias("/tmp/a.js");\n'],
+    ["vm", 'import vm from "node:vm";\nexport const run = (s) => vm.runInNewContext(s);\n'],
+    ["vm", 'const vm = require("vm");\nexport const run = (s) => vm.runInThisContext(s);\n'],
+    ["inspector", 'import inspector from "node:inspector";\nexport default inspector;\n'],
+    ["inspector", 'import { Session } from "inspector/promises";\nexport { Session };\n'],
+    ["inspector", 'const insp = require("inspector");\nexport default insp;\n'],
+    ["inspector", 'export const load = () => import("node:" + "inspector");\n'],
+    ["inspector", 'export const insp = process.getBuiltinModule("node:inspector");\n'],
+    ["inspector", 'export const insp = process.getBuiltinModule("inspector/promises");\n'],
+    ["inspector", "export const escape = (s) => s.connectToMainThread();\n"],
+    ["native-binding", 'export const b = process.binding("inspector");\n'],
+    ["worker-threads", 'import { Worker } from "node:worker_threads";\nexport const w = () => new Worker("./x.mjs");\n'],
+    ["worker-threads", 'const wt = require("worker_threads");\nexport default wt;\n'],
+    ["worker-threads", 'export const load = () => import("node:" + "worker_" + "threads");\n'],
+    ["worker-threads", 'export const wt = process.getBuiltinModule("node:worker_threads");\n'],
+    ["worker-threads", "export const spawn = (W) => new W.Worker(new URL('./n.mjs', import.meta.url));\n"],
+    ["worker-threads", "export const send = (wt) => wt.postMessageToThread(0, 'x');\n"],
+    ["module-hook", 'import { Module } from "node:module";\nexport const load = (p) => new Module(p).load(p);\n'],
+    ["module-hook", 'import { Module } from "node:module";\nexport const c = (m, f) => Module.prototype._compile.call(m, "", f);\n'],
+  ];
+
+  for (const [index, [expectedKind, source]] of redCases.entries()) {
+    const dir = variant(`red-escape-${index}-${expectedKind}`, (root) => writeFileSync(join(root, "src", "escape.mjs"), source));
+    const report = compare(dir);
+    assert.equal(report.tier, "red", `case #${index} (${expectedKind}) expected red, got ${report.tier}: ${JSON.stringify(report.findings)}`);
+    assert.ok(has(report, (f) => f.tier === "red" && f.kind === expectedKind), `case #${index} missing red ${expectedKind}: ${JSON.stringify(report.findings)}`);
+  }
+
+  const unchangedVm = variant("red-vm-unchanged", (root) => writeFileSync(join(root, "src", "vm.mjs"), 'import vm from "node:vm";\nexport default vm;\n'));
+  const unchangedVmReport = compare(unchangedVm, unchangedVm);
+  assert.equal(unchangedVmReport.tier, "red", "node:vm remains red even when already present in previous version");
+
+  const unchangedInspector = variant("red-insp-unchanged", (root) => writeFileSync(join(root, "src", "insp.mjs"), 'import "node:inspector";\n'));
+  assert.equal(compare(unchangedInspector, unchangedInspector).tier, "red", "node:inspector remains red even when present in previous version");
+
+  const safeDir = variant("safe-readonly-proto-and-require", (root) => {
+    writeFileSync(
+      join(root, "src", "safe.mjs"),
+      [
+        'import { createRequire } from "node:module";',
+        'import { defineService } from "@fuyu/plugin-base/services";',
+        "const req = createRequire(import.meta.url);",
+        "export const has = (obj, k) => Object.prototype.hasOwnProperty.call(obj, k);",
+        "export const arr = (x) => Array.prototype.slice.call(x);",
+        "export const tag = (x) => Object.prototype.toString.call(x);",
+        "export { defineService, req };",
+      ].join("\n") + "\n",
+    );
+  });
+  const safeReport = compare(safeDir);
+  assert.ok(!has(safeReport, (f) => f.tier === "red"), `safe code unexpectedly red: ${JSON.stringify(safeReport.findings)}`);
+});

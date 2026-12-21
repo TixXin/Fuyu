@@ -149,11 +149,12 @@ export function isWorkerSlotSaturated(slot, { maxPluginsPerWorker, maxOldGenerat
   return false;
 }
 
-export function selectHealthyWorkerSlot(slots, quarantined, limits) {
+export function selectHealthyWorkerSlot(slots, quarantined, limits, domain = null) {
   let bestOpen = null;
   let lightest = null;
   let healthyCount = 0;
   for (const slot of slots) {
+    if (domain && (slot.domain ?? "third-party") !== domain) continue;
     if ([...slot.assigned].some((p) => quarantined.has(p))) continue;
     healthyCount += 1;
     const lighter =
@@ -168,10 +169,49 @@ export function selectHealthyWorkerSlot(slots, quarantined, limits) {
   return { bestOpen, lightest, healthyCount };
 }
 
-export async function createWorkerSlot({ id, workerData, resourceLimits, timeoutMs, onNotify, onCall, onCrash }) {
+export async function pickOrSpawnDomainSlot(pool, plugin) {
+  if (pool.stopped) return null;
+  const domain = pool.domainOfEntry(plugin);
+  const maxForDomain = domain === "official" ? pool.maxOfficialWorkers : pool.maxWorkers;
+  const maxExtra = domain === "official" ? (pool.maxOfficialQuarantineWorkers ?? 1) : (pool.maxQuarantineWorkers ?? 2);
+  const limits = pool.slotSaturationLimits(domain);
+  if (!pool.quarantined.has(plugin)) {
+    const { bestOpen, lightest, healthyCount } = selectHealthyWorkerSlot(pool.slots.values(), pool.quarantined, limits, domain);
+    if (bestOpen) return bestOpen;
+    if (healthyCount < maxForDomain) return pool.spawnSlot(domain);
+    if (lightest) return lightest;
+  }
+  const bucket = typeof pool.quarantined.bucketOf === "function" ? pool.quarantined.bucketOf(plugin) : null;
+  if (bucket !== null) {
+    for (const slot of pool.slots.values()) {
+      if (slot.domain !== domain || slot.assigned.size === 0) continue;
+      if ([...slot.assigned].every((id) => pool.quarantined.bucketOf(id) === bucket) && !isWorkerSlotSaturated(slot, limits)) {
+        return slot;
+      }
+    }
+  }
+  const domainQuarantined = [...pool.quarantined].filter((id) => pool.domainOfEntry(id) === domain).length;
+  const hardCap = maxForDomain + Math.min(domainQuarantined, maxExtra);
+  if (pool.workerCount(domain) < hardCap) return pool.spawnSlot(domain);
+  let fallback = null;
+  for (const slot of pool.slots.values()) {
+    if (slot.domain !== domain) continue;
+    if (!fallback || slot.assigned.size < fallback.assigned.size) fallback = slot;
+  }
+  return fallback ?? pool.spawnSlot(domain);
+}
+
+const WORKER_SAFE_FLAGS = /^--(?:(?:no-)?experimental-(?:strip|transform)-types|enable-source-maps)$/;
+
+export function workerExecArgv(execArgv = process.execArgv) {
+  return execArgv.filter((arg) => WORKER_SAFE_FLAGS.test(arg));
+}
+
+export async function createWorkerSlot({ id, domain = "third-party", workerData, resourceLimits, timeoutMs, onNotify, onCall, onCrash }) {
   const sharedBuffer = new SharedArrayBuffer(64);
   const sharedView = new Int32Array(sharedBuffer);
   const worker = new Worker(WORKER_CHILD_URL, {
+    execArgv: workerExecArgv(),
     workerData: { ...workerData, sharedBuffer },
     resourceLimits,
   });
@@ -186,6 +226,7 @@ export async function createWorkerSlot({ id, workerData, resourceLimits, timeout
 
   const slot = {
     id,
+    domain,
     worker,
     sharedView,
     get heapUsedBytes() {
@@ -240,7 +281,7 @@ export async function createWorkerSlot({ id, workerData, resourceLimits, timeout
   };
 
   worker.on("message", (msg) => {
-    if (!msg || typeof msg !== "object") return;
+    if (slot.terminated || !msg || typeof msg !== "object") return;
     if (msg.type === "notify" && msg.method === "worker.ready") {
       readyResolve(slot);
       return;

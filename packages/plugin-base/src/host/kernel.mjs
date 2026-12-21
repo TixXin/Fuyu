@@ -51,7 +51,7 @@ export async function startHost({
   fetchImpl = globalThis.fetch, useRealTransport = undefined, upstreamProxy = null, blockedPorts = () => [], resolveExternalToken = null,
   interceptNet = false, strictNet = false, clock = globalThis, now = Date.now, tier = "all", onlyPlugin = null, remote = null,
   memorySampling = true, idleCheckMs = undefined, upgradeTimeoutMs = undefined, suspendTimeoutMs = undefined, maxSnapshotBytes = undefined,
-  enableWorkerPool = true, workerPoolOptions = {}, initialSnapshots = null, rustAllowlist = undefined,
+  enableWorkerPool = true, workerPoolOptions = {}, initialSnapshots = null, rustAllowlist = undefined, mainHostOfficialAllowlist = undefined,
   migrationSpecs = undefined, migrationClock = undefined, migrationWatchdogMs = undefined,
 } = {}) {
   if (!dir) throw new Error("startHost needs the directory that holds the plugin configuration");
@@ -290,7 +290,7 @@ export async function startHost({
     if (devLog) ctx.effect(() => watchStatus(ctx, logs, (list) => devLog.statuses(list), { gate }), "development plugin states");
     const { includeSubtree, rereads, migrationWatchdog } = await loadPluginsInclude({
       isWorker, isSubHost, pluginsFileUrl: PLUGINS_FILE, config, catalog, dir, dataDir, appVersion, tier, onlyPlugin, workerPoolEnabled,
-      migrationSpecs, migrationClock, migrationWatchdogMs, now, ctx, services, rpc, entryOfId, watch, watchConfig, devLog, devTools,
+      mainHostOfficialAllowlist, migrationSpecs, migrationClock, migrationWatchdogMs, now, ctx, services, rpc, entryOfId, watch, watchConfig, devLog, devTools,
     });
     if (workerPool) await workerPool.requestSync();
     if (rpc && !isSubHost) void commands.syncIfChanged();

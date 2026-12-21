@@ -92,6 +92,18 @@ Windows 的测法：同上面 Windows 的构建和身份；`Process.Start` 拉�
 
 2026-12-13，两边都是 Node 26.12.0（测量期间两台机器均有并发构建任务）。没有活跃第三方宿主插件或第三方仅声明客户端入口/处于休眠态时，主宿主保持 **0 个 Worker 线程**，Windows 私有工作集 34.4 MB、macOS `phys_footprint` 40.0 MB，均在 40 MB 验收线内；重型插件声明 `fuyu.isolation: "process"` 且休眠时不起子进程、空闲到期自动卸载退出。
 
+### 共用官方 Worker 域（E125.19）
+
+2026-12-20（Node 26.12.0，macOS `tixxindeair`）：将验签官方包（`@fuyu/*`、`@fuyu/base-*`）与 `fuyu.inject` 接缝插件迁出主宿主，验签官方包默认合并进单线程共用「官方 Worker 域」（`maxOfficialWorkers = 1`、老生代配额 `64 MB`，与第三方 Worker 故障池分线程不混堆；无活跃官方宿主插件时为 `0` 线程）。可复现基准脚本见 `node packages/plugin-base/bench/official-domain.mjs --rounds 3 --queries 30`：在独立主宿主进程（`--disallow-code-generation-from-strings --max-semi-space-size=2 --max-old-space-size=192 --tier main --builtins src/desktop/ui/features`，无 `--dev`/`--watch`，每轮独立子进程空闲稳定后用 `footprint -p <pid>` 采样 5 次 × 3 轮取中位数）下，打包安装全部 24 个正式市场验签官方插件（18 个常驻启动、6 个按需休眠、`runningInMain = 0`）对比：
+
+| 系统 | 机器 | 仅内置模块（0 市场包，0 Worker） | 24 官方包留主宿主同堆（`FUYU_PLUGIN_WORKER_POOL=0`） | 24 官方包进共用单线程官方 Worker 域（默认，1 Worker） | 对照：24 官方包散进 4 个 Worker 槽位（4 Worker） | 口径 |
+|---|---|---|---|---|---|---|
+| macOS | tixxindeair | **95.0 MB**（96、81、95） | **100.0 MB**（103、100、98） | **125.0 MB**（137、122、125；较同堆 **+25.0 MB**，单槽 V8 `heapUsed` 26.6 MB） | **199.0 MB**（较同堆 **+99.0 MB**，四槽重复加载内核模块图） | `phys_footprint` |
+
+负载复测（2026-12-21，`node packages/plugin-base/bench/official-domain.mjs --rounds 3 --queries 30`，同机有并发任务时）：在同一主宿主进程内连续执行 30 次统一搜索计算查询（`search/v1` → `@fuyu/calculator`）与 30 次离线词典翻译查询（`translator/v1` → `@fuyu/ecdict`）后，三轮 `phys_footprint` 从空闲 `158 / 123 / 163 MB` 变为负载后 `164 / 131 / 169 MB`（单进程负载增量 **+6.0–8.0 MB**，未触及 64 MB 官方 Worker 老生代上限）。
+
+结论：若官方插件按第三方故障池拆入 4 个 Worker 线程，重复加载内核模块图会多占约 **99 MB**；合并进单线程共用官方 Worker 域后较散铺省下约 **64–74 MB**，把线程级故障隔离与跨堆防误用（脱离主宿主 `ctx.rust` 且不与第三方插件混堆）的常驻增量收窄至 **+25 MB**（未安装或全部官方宿主插件休眠时为 **0 MB**）。Windows 同口径实测可在 `tixxin-computer` 直接运行 `node packages/plugin-base/bench/official-domain.mjs` 补量。
+
 ## 安装包大小
 
 | 系统 | 基线 | 第 1 阶段后（带上 Node） | 第 5 阶段后 |

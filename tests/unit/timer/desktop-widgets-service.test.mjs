@@ -178,7 +178,7 @@ test("fuyu.desktop-widgets/v1 is experimental, non-replaceable, works headlessly
   }
 });
 
-test("Pillar 2 & 3: verified official @fuyu/* stays in main host without worker-pool overhead while restricted-tier manual plugins and official plugins both run through full permission, grant, and ownership checks with no shortcuts", async (t) => {
+test("Pillar 2 & 3: verified official @fuyu/* runs in the isolated official worker domain while restricted-tier manual plugins and official plugins both run through full permission, grant, and ownership checks with no shortcuts", async (t) => {
   const cleanup = [];
   t.after(async () => {
     for (const step of cleanup.splice(0).reverse()) await step();
@@ -281,10 +281,12 @@ export function apply(ctx) {
 
   const mainStatuses = mainHost.status();
   assert.equal(mainStatuses.find((s) => s.id === "@fuyu/verified-main-probe")?.state, "running");
-  assert.equal(mainStatuses.find((s) => s.id === "@fuyu/verified-main-probe")?.tier ?? "main", "main");
-  assert.equal(mainHost.workerPool.workerCount(), 1);
+  assert.equal(mainStatuses.find((s) => s.id === "@fuyu/verified-main-probe")?.tier, "worker");
+  assert.equal(mainHost.workerPool.workerCount("official"), 1);
+  assert.equal(mainHost.workerPool.workerCount("third-party"), 1);
+  assert.equal(mainHost.workerPool.workerCount(), 2);
   assert.equal(mainHost.workerPool.running("@fuyu/official-widget-probe"), true);
-  assert.equal(mainHost.workerPool.running("@fuyu/verified-main-probe"), false);
+  assert.equal(mainHost.workerPool.running("@fuyu/verified-main-probe"), true);
 
   const callOfficial = (method, params = {}) => mainHost.ctx.clients.call("@fuyu/official-widget-probe", method, params, "desktop");
 

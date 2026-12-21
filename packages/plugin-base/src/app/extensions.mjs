@@ -4,12 +4,13 @@ import { installInjectableAccessor } from "../host/owner.mjs";
 import { serviceError } from "../host/services.mjs";
 import { SOURCE } from "../host/sources.mjs";
 import {
-  BUILTIN_SEAM_SERVICES, EXTENSIONS_BRIDGE_DEF, EXTENSIONS_BRIDGE_NAME, REMOTE_CALLBACK_PREFIX, assertPointName,
-  buildPointDef, buildRemoteSpec, callerInfo, canOwnPoint, createPointHandle, findRemoteDefIn, isObject, normalizeContributionInput,
-  normalizePointServices, recordsFingerprint, remoteCallerInfo, resolveRecords, scanManifestExtensions, summarizeExtensionPoint, toPublicEntry,
+  BUILTIN_SEAM_POINTS, BUILTIN_SEAM_SERVICES, EXTENSIONS_BRIDGE_DEF, EXTENSIONS_BRIDGE_NAME, REMOTE_CALLBACK_PREFIX,
+  activeBuiltinSeamsFrom, assertPointName, buildPointDef, buildRemoteSpec, callerInfo, canOwnPoint, createPointHandle, findRemoteDefIn,
+  isObject, normalizeContributionInput, normalizePointServices, recordsFingerprint, remoteCallerInfo, resolveRecords,
+  sanitizeRemotePayload, scanManifestExtensions, summarizeExtensionPoint, toPublicEntry,
 } from "./extensionsHelpers.mjs";
 
-export { BUILTIN_SEAM_SERVICES, EXTENSIONS_BRIDGE_DEF, EXTENSIONS_BRIDGE_NAME, REMOTE_CALLBACK_PREFIX };
+export { BUILTIN_SEAM_POINTS, BUILTIN_SEAM_SERVICES, EXTENSIONS_BRIDGE_DEF, EXTENSIONS_BRIDGE_NAME, REMOTE_CALLBACK_PREFIX };
 
 export class PluginExtensions {
   constructor({ services = null, usage = null, activation = null } = {}) {
@@ -20,7 +21,12 @@ export class PluginExtensions {
     this.declaredPoints = new Map();
     this.declarative = new Map();
     this.warnedInvalid = new Set();
+    this.seamWatchers = new Set();
   }
+
+  activeBuiltinSeams() { return activeBuiltinSeamsFrom(this.definitions); }
+  watchSeams(listener) { this.seamWatchers.add(listener); return () => this.seamWatchers.delete(listener); }
+  notifySeams() { for (const fn of this.seamWatchers) fn(); }
 
   install(ctx) {
     this.ctx = ctx;
@@ -66,6 +72,7 @@ export class PluginExtensions {
 
   clearAll() {
     for (const map of [this.definitions, this.yielded, this.runtime, this.declaredPoints, this.declarative, this.warnedInvalid]) map.clear();
+    this.notifySeams();
   }
 
   refreshDeclarative() {
@@ -103,6 +110,7 @@ export class PluginExtensions {
     } else {
       this.definitions.set(pointName, def);
     }
+    this.notifySeams();
   }
 
   define(caller, pointName, spec = {}) {
@@ -197,11 +205,13 @@ export class PluginExtensions {
           if (stack.length === 0) this.yielded.delete(pointName);
           this.fireHandoff(next, { active: true, owner: next.owner, point: pointName });
           this.notify(pointName);
+          this.notifySeams();
           return;
         }
       }
       this.yielded.delete(pointName);
     }
+    this.notifySeams();
   }
 
   fireHandoff(def, event) {
@@ -284,10 +294,7 @@ export class PluginExtensions {
     const touched = new Set();
     for (const [pointName, bucket] of this.runtime.entries()) {
       for (const [key, record] of bucket.entries()) {
-        if (record.remote && predicate(record)) {
-          bucket.delete(key);
-          touched.add(pointName);
-        }
+        if (record.remote && predicate(record)) { bucket.delete(key); touched.add(pointName); }
       }
       if (bucket.size === 0) this.runtime.delete(pointName);
     }
@@ -311,9 +318,7 @@ export class PluginExtensions {
     const schema = this.definitions.get(pointName)?.schema ?? this.declaredPoints.get(pointName)?.schema ?? null;
     if (!schema) return;
     const res = validateExtensionValue(schema, data);
-    if (!res.ok) {
-      throw serviceError("bad-contribution", `contribution "${id}" for "${pointName}" failed schema validation: ${res.errors.map((err) => err.message).join("; ")}`, { point: pointName, id, errors: res.errors });
-    }
+    if (!res.ok) throw serviceError("bad-contribution", `contribution "${id}" for "${pointName}" failed schema validation: ${res.errors.map((err) => err.message).join("; ")}`, { point: pointName, id, errors: res.errors });
   }
 
   resolvedRecords(pointName, def = this.definitions.get(pointName) ?? null) {
@@ -359,19 +364,13 @@ export class PluginExtensions {
     const records = this.resolvedRecords(pointName, def);
     const record = records.find((item) => item.key === entryId) ?? records.find((item) => item.id === entryId);
     if (!record) throw serviceError("not-found", `contribution "${entryId}" was not found on extension point "${pointName}"`, { point: pointName, id: entryId });
-    if (record.handler) {
-      return await record.handler(payload, Object.freeze({ point: pointName, id: record.id, plugin: record.plugin, caller: def.owner }));
-    }
-    if (!record.command) {
-      throw serviceError("not-invocable", `contribution "${record.id}" on "${pointName}" has neither a runtime handler nor a bound command`, { point: pointName, id: record.id });
-    }
+    if (record.handler) return await record.handler(payload, Object.freeze({ point: pointName, id: record.id, plugin: record.plugin, caller: def.owner }));
+    if (!record.command) throw serviceError("not-invocable", `contribution "${record.id}" on "${pointName}" has neither a runtime handler nor a bound command`, { point: pointName, id: record.id });
     await this.wakeContributor(pointName, record);
     const updated = this.runtime.get(pointName)?.get(record.key);
-    if (updated?.handler) {
-      return await updated.handler(payload, Object.freeze({ point: pointName, id: updated.id, plugin: updated.plugin, caller: def.owner }));
-    }
+    if (updated?.handler) return await updated.handler(payload, Object.freeze({ point: pointName, id: updated.id, plugin: updated.plugin, caller: def.owner }));
     if (!this.services) throw serviceError("not-ready", "commands/v1 service is not available to invoke extension contribution");
-    const args = record.command.startsWith(REMOTE_CALLBACK_PREFIX) ? { __fuyuExtInvoke: true, payload, caller: def.owner } : payload;
+    const args = record.command.startsWith(REMOTE_CALLBACK_PREFIX) ? { __fuyuExtInvoke: true, payload: sanitizeRemotePayload(payload) ?? null, caller: def.owner } : payload;
     return await this.services.invoke("commands/v1", "run", { plugin: record.plugin, command: record.command, args }, { plugin: def.owner });
   }
 

@@ -1,6 +1,5 @@
 import { Context } from "cordis";
 import { SERVICE_TIMEOUT_MS } from "../protocol.mjs";
-import { MEMBER_NAME } from "../services.mjs";
 import { runAs } from "./access.mjs";
 import { pluginId } from "./clients.mjs";
 import { isHostDevMode } from "./dev-stack.mjs";
@@ -8,8 +7,9 @@ import { kindOf } from "./gate.mjs";
 import { ownerOrHost } from "./owner.mjs";
 import { canOwnEssentialService } from "./service-policy.mjs";
 import {
-  checkServiceDefinition, checkServiceName, clearWindowInterest, dropSubscriber, entryOptionsOfCtx, interestIn,
-  notifyInterest, publishToSubscribers, serviceError, subscriberId, undeclaredServiceEvent, watchProviderInterest, wrapServiceFailure,
+  checkServiceDefinition, checkServiceName, clearWindowInterest, dropSubscriber, entryOptionsOfCtx,
+  handleWindowSubscription, interestIn, notifyInterest, publishToSubscribers, serviceError,
+  undeclaredServiceEvent, watchProviderInterest, wrapServiceFailure,
 } from "./service-interest.mjs";
 import { SOURCE } from "./sources.mjs";
 
@@ -80,7 +80,7 @@ export class Services {
     if (listOf(options?.disabledServices).includes(definition.name)) return Object.freeze({ emit: () => false, dispose: () => Promise.resolve() });
     const kind = options ? kindOf(options) : null;
     this.mayProvide?.(ctx, definition.name);
-    if (this.essential.has(definition.name) && !canOwnEssentialService(options, options?.[SOURCE], definition.name)) {
+    if (options && this.essential.has(definition.name) && !canOwnEssentialService(options, options[SOURCE], definition.name)) {
       throw serviceError("reserved", `${definition.name} is provided by the app itself, and a third-party plugin cannot provide or replace it`, { service: definition.name });
     }
     const replaces = [...listOf(options?.replaces), ...listOf(options?.[SOURCE]?.declared?.replaces)];
@@ -110,25 +110,24 @@ export class Services {
 
   provideProxy({ entry, plugin, replacing = false, definition, impl }) {
     checkServiceDefinition(definition);
-    if (listOf(entry?.options?.disabledServices).includes(definition.name)) {
+    if (!entry?.options) {
+      throw serviceError("forbidden", `cannot mount remote service ${definition.name} without a loaded plugin entry`, { plugin, service: definition.name });
+    }
+    if (listOf(entry.options.disabledServices).includes(definition.name)) {
       return Object.freeze({ emit: () => false, onInterest: () => () => {}, dispose: () => Promise.resolve() });
     }
-    if (this.essential.has(definition.name)) throw serviceError("reserved", `${definition.name} is provided by the app itself`, { service: definition.name });
+    if (this.essential.has(definition.name) && !canOwnEssentialService(entry.options, entry.options[SOURCE], definition.name)) {
+      throw serviceError("reserved", `${definition.name} is provided by the app itself, and a third-party plugin cannot provide or replace it`, { service: definition.name });
+    }
     const methods = {};
     for (const method of Object.keys(definition.methods)) methods[method] = impl[method];
     const provider = { definition, impl, methods, plugin, ctx: this.root, entry, kind: "third-party", replacing, pending: new Set(), active: true, unprovide: null };
     this.enter(provider);
-    let disposed = false;
-    let offInterest = null;
+    let disposed = false, offInterest = null;
     return Object.freeze({
       emit: (event, data, targetPlugin) => this.emit(provider, event, data, targetPlugin),
       onInterest: (listener) => ((offInterest = this.watchInterest(provider, listener)), offInterest),
-      dispose: () => {
-        if (disposed) return Promise.resolve();
-        disposed = true;
-        offInterest?.();
-        return Promise.resolve(this.leave(provider)).then(() => {});
-      },
+      dispose: () => (disposed ? Promise.resolve() : ((disposed = true), offInterest?.(), Promise.resolve(this.leave(provider)).then(() => {}))),
     });
   }
 
@@ -326,25 +325,13 @@ export class Services {
 
   windowCall(method, params, window, plugin, progress) {
     if (method === "service.call") return this.callFromWindow(params, window, plugin, progress);
-    if (method === "service.on" && typeof params?.service === "string" && (plugin || window)) this.allowed?.({ plugin, window, event: params.event }, params.service);
-    if (!params || typeof params !== "object") throw serviceError("bad-params", `${method} needs { service, event }`);
-    checkServiceName(params.service);
-    if (typeof params.event !== "string" || !MEMBER_NAME.test(params.event)) throw serviceError("bad-params", `${method} needs the name of an event`);
-    const key = eventKey(params.service, params.event);
-    const subscriber = subscriberId(window, plugin);
-    if (method === "service.off") {
-      const wanted = this.interest.get(key);
-      wanted?.delete(subscriber);
-      if (wanted && !wanted.size) this.interest.delete(key);
-      this.interestChanged(params.service);
-      return true;
-    }
-    const provider = this.providers.get(params.service) ?? this.builtins.get(params.service);
-    if (provider && !declared(provider.definition.events, params.event)) throw serviceError("no-event", `${params.service} declares no event ${params.event}`);
-    if (!this.interest.has(key)) this.interest.set(key, new Set());
-    this.interest.get(key).add(subscriber);
-    this.interestChanged(params.service);
-    return true;
+    return handleWindowSubscription({
+      method, params, window, plugin,
+      allowed: this.allowed,
+      interest: this.interest,
+      getProvider: (svc) => this.providers.get(svc) ?? this.builtins.get(svc),
+      onChanged: (svc) => this.interestChanged(svc),
+    });
   }
 
   dropSubscriber(subscriber) {

@@ -1,8 +1,37 @@
 import { PEER_WINDOW, SERVICE_NAME } from "../protocol.mjs";
+import { MEMBER_NAME } from "../services.mjs";
 import { attachDevStack, jsonOrUndefined } from "./dev-stack.mjs";
 import { fiberEntry } from "./owner.mjs";
 
 const PEER_PREFIX = `${PEER_WINDOW}\0`;
+
+export function handleWindowSubscription({ method, params, window, plugin, allowed, interest, getProvider, onChanged }) {
+  if (method === "service.on" && typeof params?.service === "string" && (plugin || window)) {
+    allowed?.({ plugin, window, event: params.event }, params.service);
+  }
+  if (!params || typeof params !== "object") throw serviceError("bad-params", `${method} needs { service, event }`);
+  checkServiceName(params.service);
+  if (typeof params.event !== "string" || !MEMBER_NAME.test(params.event)) {
+    throw serviceError("bad-params", `${method} needs the name of an event`);
+  }
+  const key = `service:${params.service}:${params.event}`;
+  const subscriber = subscriberId(window, plugin);
+  if (method === "service.off") {
+    const wanted = interest.get(key);
+    wanted?.delete(subscriber);
+    if (wanted && !wanted.size) interest.delete(key);
+    onChanged(params.service);
+    return true;
+  }
+  const provider = getProvider(params.service);
+  if (provider && !(typeof params.event === "string" && Object.hasOwn(provider.definition.events, params.event))) {
+    throw serviceError("no-event", `${params.service} declares no event ${params.event}`);
+  }
+  if (!interest.has(key)) interest.set(key, new Set());
+  interest.get(key).add(subscriber);
+  onChanged(params.service);
+  return true;
+}
 
 export function serviceError(code, message, data) {
   return Object.assign(new Error(message), { code, ...(data === undefined ? {} : { data }) });
