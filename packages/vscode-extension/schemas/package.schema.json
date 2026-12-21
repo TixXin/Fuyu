@@ -483,6 +483,16 @@
                 "uniqueItems": true,
                 "description": "Menus that list this command: island is the island's right-click menu, tray is the tray card"
               },
+              "surfaces": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "macos-widget"
+                  ]
+                },
+                "uniqueItems": true,
+                "description": "External surfaces (such as macos-widget) allowed to bind and trigger this command"
+              },
               "mode": {
                 "enum": [
                   "run",

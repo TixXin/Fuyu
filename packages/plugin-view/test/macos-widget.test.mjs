@@ -36,7 +36,7 @@ test("macos-widget surface profile supports metric, list, controls, stack and bu
   assert.deepEqual(cap.blocks, ["metric", "list", "controls", "stack"]);
   assert.deepEqual(cap.controlKinds, ["button", "toggle"]);
   assert.equal(cap.supportsTimeline, true);
-  assert.equal(cap.supportsConfirm, false);
+  assert.equal(cap.supportsConfirm, true);
   assert.equal(cap.supportsShortcut, false);
   assert.equal(cap.supportsSearchBar, false);
 
@@ -84,10 +84,10 @@ test("macos-widget surface profile supports metric, list, controls, stack and bu
     ["button", "toggle"],
   );
   assert.equal(adapted.view.block.items[0].action.shortcut, undefined);
-  assert.equal(adapted.view.block.items[0].action.confirm, undefined);
+  assert.deepEqual(adapted.view.block.items[0].action.confirm, { title: "Sure?" });
   assert.ok(adapted.warnings.some((item) => item.code === "control-kind-unsupported"));
   assert.ok(adapted.warnings.some((item) => item.code === "shortcut-omitted"));
-  assert.ok(adapted.warnings.some((item) => item.code === "confirm-omitted"));
+  assert.ok(!adapted.warnings.some((item) => item.code === "confirm-omitted"));
   assert.equal(validateViewDocument(adapted.view).ok, true);
 
   for (const unsupported of [

@@ -139,7 +139,7 @@ export const SURFACE_CAPABILITIES = Object.freeze({
     maxStackDepth: 2,
     controlKinds: Object.freeze(["button", "toggle"]),
     dispatchKinds: Object.freeze(["command", "openUrl"]),
-    supportsConfirm: false,
+    supportsConfirm: true,
     supportsShortcut: false,
     supportsSearchBar: false,
     supportsDetailPane: false,

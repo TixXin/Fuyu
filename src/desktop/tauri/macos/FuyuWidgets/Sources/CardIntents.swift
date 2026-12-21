@@ -22,13 +22,20 @@ struct FuyuCardEntity: AppEntity, Identifiable, Hashable {
 }
 
 struct FuyuCardEntityQuery: EntityQuery {
+    private func formatEntityTitle(pluginId: String, pluginName: String, title: String) -> String {
+        if pluginId.hasPrefix("@") && !pluginId.hasPrefix("@fuyu/") {
+            return "\(pluginName) (\(pluginId)) · \(title)"
+        }
+        return "\(pluginName) · \(title)"
+    }
+
     func entities(for identifiers: [FuyuCardEntity.ID]) async throws -> [FuyuCardEntity] {
         let indexByKey = Dictionary(uniqueKeysWithValues: SharedWidgetStore.loadIndexCards().map { ($0.key, $0) })
         return identifiers.map { id in
             if let item = indexByKey[id] {
                 return FuyuCardEntity(
                     id: item.key,
-                    title: "\(item.pluginName) · \(item.title)",
+                    title: formatEntityTitle(pluginId: item.pluginId, pluginName: item.pluginName, title: item.title),
                     subtitle: item.removed ? "已移除" : item.subtitle
                 )
             }
@@ -39,7 +46,7 @@ struct FuyuCardEntityQuery: EntityQuery {
                 let docTitle = card.variants.small.title?.resolved() ?? card.pluginName
                 return FuyuCardEntity(
                     id: card.key,
-                    title: "\(card.pluginName) · \(docTitle)",
+                    title: formatEntityTitle(pluginId: card.pluginId, pluginName: card.pluginName, title: docTitle),
                     subtitle: card.status == "removed" ? "已移除" : card.variants.small.subtitle?.resolved()
                 )
             }
@@ -55,7 +62,7 @@ struct FuyuCardEntityQuery: EntityQuery {
         return active.map { item in
             FuyuCardEntity(
                 id: item.key,
-                title: "\(item.pluginName) · \(item.title)",
+                title: formatEntityTitle(pluginId: item.pluginId, pluginName: item.pluginName, title: item.title),
                 subtitle: item.subtitle
             )
         }
@@ -66,7 +73,7 @@ struct FuyuCardEntityQuery: EntityQuery {
         if let first = active.first {
             return FuyuCardEntity(
                 id: first.key,
-                title: "\(first.pluginName) · \(first.title)",
+                title: formatEntityTitle(pluginId: first.pluginId, pluginName: first.pluginName, title: first.title),
                 subtitle: first.subtitle
             )
         }

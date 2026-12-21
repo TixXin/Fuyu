@@ -6,6 +6,7 @@ import type { WeatherHour, WeatherState } from "./types.ts";
 
 export const MACOS_WIDGET_CARD_ID = "now";
 const MAX_TIMELINE_HOURS = 8;
+const LOCAL_ISO_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/;
 
 const ICONS: Record<ConditionKind, string> = {
   clear: "sun",
@@ -32,9 +33,81 @@ const macosWidgetsService = defineService("macos-widgets/v1", {
   events: {},
 });
 
-function parseHourEpochMs(rawTime: string, index: number, baseMs: number): number {
-  const parsed = Date.parse(rawTime.includes("Z") || /[+-]\d{2}:\d{2}$/.test(rawTime) ? rawTime : `${rawTime}:00Z`);
-  if (Number.isFinite(parsed) && parsed > 0) return parsed;
+interface TimeZoneContext {
+  timezone?: string;
+  utcOffsetSeconds?: number;
+  longitude?: number;
+}
+
+function wallClockAsUtcMs(epochMs: number, timeZone: string): number | null {
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(new Date(epochMs));
+    const map: Record<string, number> = {};
+    for (const part of parts) {
+      if (part.type !== "literal") map[part.type] = Number(part.value);
+    }
+    const hour = map.hour === 24 ? 0 : map.hour;
+    if (
+      !Number.isFinite(map.year) ||
+      !Number.isFinite(map.month) ||
+      !Number.isFinite(map.day) ||
+      !Number.isFinite(hour) ||
+      !Number.isFinite(map.minute) ||
+      !Number.isFinite(map.second)
+    ) {
+      return null;
+    }
+    return Date.UTC(map.year, map.month - 1, map.day, hour, map.minute, map.second);
+  } catch {
+    return null;
+  }
+}
+
+export function parseHourEpochMs(rawTime: string, tz: TimeZoneContext, index: number, baseMs: number): number {
+  const trimmed = rawTime.trim();
+  if (/[Zz]$|[+-]\d{2}:?\d{2}$/.test(trimmed)) {
+    const explicit = Date.parse(trimmed);
+    if (Number.isFinite(explicit) && explicit > 0) return explicit;
+  }
+  const match = LOCAL_ISO_RE.exec(trimmed);
+  if (match) {
+    const asUtcMs = Date.UTC(
+      Number(match[1]),
+      Number(match[2]) - 1,
+      Number(match[3]),
+      Number(match[4]),
+      Number(match[5]),
+      Number(match[6] ?? "0"),
+    );
+    if (Number.isFinite(asUtcMs)) {
+      if (tz.timezone) {
+        const firstWall = wallClockAsUtcMs(asUtcMs, tz.timezone);
+        if (firstWall !== null) {
+          const candidate = asUtcMs - (firstWall - asUtcMs);
+          const secondWall = wallClockAsUtcMs(candidate, tz.timezone);
+          return secondWall !== null ? asUtcMs - (secondWall - candidate) : candidate;
+        }
+      }
+      if (typeof tz.utcOffsetSeconds === "number" && Number.isFinite(tz.utcOffsetSeconds)) {
+        return asUtcMs - Math.round(tz.utcOffsetSeconds * 1000);
+      }
+      if (typeof tz.longitude === "number" && Number.isFinite(tz.longitude)) {
+        return asUtcMs - Math.round(tz.longitude / 15) * 3_600_000;
+      }
+      return asUtcMs;
+    }
+  }
+  const fallbackParsed = Date.parse(trimmed);
+  if (Number.isFinite(fallbackParsed) && fallbackParsed > 0) return fallbackParsed;
   return baseMs + (index + 1) * 3_600_000;
 }
 
@@ -88,8 +161,13 @@ export function buildMacosWeatherView(state: WeatherState, locale = currentLocal
   const cond = conditionLabel(current.code, locale);
   const feels = zh ? `体感 ${Math.round(current.feels)}${unit}` : `Feels ${Math.round(current.feels)}${unit}`;
   const hourly = (state.primaryForecast?.hourly ?? []).slice(0, MAX_TIMELINE_HOURS);
+  const tz: TimeZoneContext = {
+    timezone: state.primaryPlace?.timezone ?? state.primaryForecast?.timezone,
+    utcOffsetSeconds: state.primaryForecast?.utcOffsetSeconds,
+    longitude: state.primaryPlace?.longitude,
+  };
   const timeline = hourly.map((hour, index) => ({
-    at: parseHourEpochMs(hour.time, index, nowMs),
+    at: parseHourEpochMs(hour.time, tz, index, nowMs),
     title: hour.time.slice(-5),
     block: buildHourMetric(hour, place, unit, locale),
   }));
@@ -117,7 +195,12 @@ type MacosWidgetsClient = {
   setView(params: { cardId: string; view: Record<string, unknown> }): Promise<unknown>;
 };
 
-export function shareOnMacosWidget(ctx: Context, snapshot: () => WeatherState): (state: WeatherState) => void {
+export function shareOnMacosWidget(
+  ctx: Context,
+  snapshot: () => WeatherState,
+  platform: string = (globalThis as { process?: { platform?: string } }).process?.platform ?? "",
+): (state: WeatherState) => void {
+  if (platform !== "darwin") return () => undefined;
   let bridge: MacosWidgetsClient | null = null;
   let last = "";
   const push = (state: WeatherState) => {

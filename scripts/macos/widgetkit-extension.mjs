@@ -145,6 +145,7 @@ export function buildWidgetExtension({ force = false, teamId = process.env.APPLE
   const result = run(
     "xcodebuild",
     [
+      "-quiet",
       "-project",
       projectFile,
       "-scheme",
@@ -200,13 +201,12 @@ export function embedAndSignWidgetExtension(
   }
   const group = resolveWidgetAppGroup({ teamId });
   if (group) {
-    const appInfo = path.join(appPath, "Contents", "Info.plist");
-    if (existsSync(appInfo)) {
-      run("plutil", ["-replace", "FuyuWidgetAppGroup", "-string", group, appInfo], { encoding: "utf8" });
-    }
-    const appexInfo = path.join(appexDest, "Contents", "Info.plist");
-    if (existsSync(appexInfo)) {
-      run("plutil", ["-replace", "FuyuWidgetAppGroup", "-string", group, appexInfo], { encoding: "utf8" });
+    for (const plistPath of [path.join(appPath, "Contents", "Info.plist"), path.join(appexDest, "Contents", "Info.plist")]) {
+      if (!existsSync(plistPath)) continue;
+      const res = run("plutil", ["-replace", "FuyuWidgetAppGroup", "-string", group, plistPath], { encoding: "utf8" });
+      if (res.status !== 0) {
+        throw new Error(`plutil failed on ${plistPath}: ${(res.stderr || res.stdout || "").trim() || `exit ${res.status}`}`);
+      }
     }
   }
   const tempDir = mkdtempSync(path.join(tmpdir(), "fuyu-widget-sign-"));
@@ -268,12 +268,14 @@ export function verifyWidgetAppBundle(appPath, run = spawnSync) {
 export function formatE125_18Checklist({ appPath = "src/desktop/tauri/target/release/bundle/macos/Fuyu.app" } = {}) {
   return [
     "E125.18 macOS WidgetKit Developer ID Signing & Notarization Steps:",
-    "1. Export your Apple Developer ID certificate & 10-char Team ID:",
+    "1. Export your Apple Developer ID certificate, 10-char Team ID & explicit prototype flag:",
     '   export APPLE_SIGNING_IDENTITY="Developer ID Application: <Name> (<TEAM_ID>)"',
     '   export APPLE_TEAM_ID="<TEAM_ID>"',
-    "2. Build FuyuWidgets.appex with the real App Group (<TEAM_ID>.com.tixxin.fuyu.widgets):",
-    "   node scripts/macos/widgetkit-extension.mjs build --force --team-id \"$APPLE_TEAM_ID\"",
-    "3. Sign inner frameworks, helpers, FuyuWidgets.appex (App Sandbox + App Group) first, then Fuyu.app (unsandboxed + App Group) without --deep:",
+    "   export FUYU_ENABLE_MACOS_WIDGETS=1",
+    "2. Build FuyuWidgets.appex with the real App Group (<TEAM_ID>.com.tixxin.fuyu.widgets) and opt-in bundle config:",
+    '   node scripts/macos/widgetkit-extension.mjs build --force --team-id "$APPLE_TEAM_ID"',
+    "   FUYU_ENABLE_MACOS_WIDGETS=1 pnpm build:exe",
+    "3. (Or when signing manually) Sign inner frameworks, helpers, FuyuWidgets.appex (App Sandbox + App Group) first, then Fuyu.app (unsandboxed + App Group) without --deep:",
     `   node scripts/macos/widgetkit-extension.mjs sign "${appPath}" --identity "$APPLE_SIGNING_IDENTITY" --team-id "$APPLE_TEAM_ID"`,
     "4. Verify nested signatures and entitlements:",
     `   codesign --verify --deep --strict "${appPath}"`,

@@ -45,3 +45,34 @@ test("validateManifest rejects unknown or malformed surfaces and warns on duplic
   assert.equal(dup.ok, true);
   assert.ok(dup.warnings.some((issue) => issue.path === "fuyu.surfaces" && issue.code === "duplicate"));
 });
+
+test("validateManifest validates command-level surfaces against top-level fuyu.surfaces", () => {
+  const validCmdSurface = validateManifest(
+    withApp((app) => {
+      app.surfaces = ["macos-widget"];
+      app.commands = [{ id: "weather.refresh", title: { "zh-CN": "刷新", en: "Refresh" }, surfaces: ["macos-widget"] }];
+    }),
+  );
+  assert.equal(validCmdSurface.ok, true, JSON.stringify(validCmdSurface.errors));
+
+  const missingTopSurface = validateManifest(
+    withApp((app) => {
+      delete app.surfaces;
+      app.commands = [{ id: "weather.refresh", title: { "zh-CN": "刷新", en: "Refresh" }, surfaces: ["macos-widget"] }];
+    }),
+  );
+  assert.equal(missingTopSurface.ok, false);
+  assert.ok(missingTopSurface.errors.some((issue) => issue.path === "fuyu.commands[0].surfaces" && issue.code === "command-surface-undeclared"));
+
+  const invalidCmdSurface = validateManifest(
+    withApp((app) => {
+      app.surfaces = ["macos-widget"];
+      app.commands = [{ id: "weather.refresh", title: { "zh-CN": "刷新", en: "Refresh" }, surfaces: ["lock-screen"] }];
+    }),
+  );
+  assert.equal(invalidCmdSurface.ok, false);
+  assert.ok(invalidCmdSurface.errors.some((issue) => issue.path === "fuyu.commands[0].surfaces[0]"));
+
+  const schema = manifestSchema();
+  assert.deepEqual(schema.properties.fuyu.properties.commands.items.properties.surfaces.items.enum, ["macos-widget"]);
+});

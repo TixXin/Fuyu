@@ -61,11 +61,11 @@ fn compile_macos_widgetkit_bridge() {
     match status {
         Ok(code) if code.success() => {}
         Ok(code) => {
-            println!("swiftc failed to compile widgetkit_bridge.swift with status {code}");
+            eprintln!("swiftc failed to compile widgetkit_bridge.swift with status {code}");
             std::process::exit(1);
         }
         Err(error) => {
-            println!("failed to run xcrun swiftc: {error}");
+            eprintln!("failed to run xcrun swiftc: {error}");
             std::process::exit(1);
         }
     }

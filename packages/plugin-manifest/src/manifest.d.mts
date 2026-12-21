@@ -106,6 +106,8 @@ export interface PluginCommand {
   title: LocalizedText;
   keybinding?: string;
   menus?: ("island" | "tray")[];
+  /** External surfaces (such as `"macos-widget"`) allowed to bind and trigger this command; must also be listed in `fuyu.surfaces`. */
+  surfaces?: PluginSurfaceName[];
   /** `"view"` (from Fuyu 0.3.17-beta.6): Enter in the quick panel opens the view the host code gives with `ctx.commands.view`. Older Fuyu runs the command instead. */
   mode?: PluginCommandMode;
   /** Listed at the bottom of the quick panel when nothing else matches, with what the user typed; at most 2 per plugin. */

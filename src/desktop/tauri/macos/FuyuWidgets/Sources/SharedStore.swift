@@ -5,13 +5,27 @@ import Foundation
 enum SharedWidgetStore {
     static let sampleWeatherKey = "sample__weather--now"
     static let darwinNotificationName = "com.tixxin.fuyu.widgets.action"
+    static let widgetSecretFileName = ".widget-secret"
     private static let safeTokenSet = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-")
+    private static let hexSet = CharacterSet(charactersIn: "0123456789abcdefABCDEF")
 
     static func isSafeToken(_ token: String) -> Bool {
         guard !token.isEmpty, token.count <= 128, !token.hasPrefix("."), !token.contains("..") else {
             return false
         }
         return token.unicodeScalars.allSatisfy { safeTokenSet.contains($0) }
+    }
+
+    static func loadWidgetSecret() -> String? {
+        let url = sharedDirectoryURL().appendingPathComponent(widgetSecretFileName)
+        guard let raw = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (32...128).contains(trimmed.count),
+              trimmed.unicodeScalars.allSatisfy({ hexSet.contains($0) })
+        else {
+            return nil
+        }
+        return trimmed
     }
 
     static func sharedDirectoryURL() -> URL {
@@ -117,7 +131,7 @@ enum SharedWidgetStore {
             true
         )
 
-        if !running {
+        if !running, let secret = loadWidgetSecret() {
             var comps = URLComponents()
             comps.scheme = "fuyu"
             comps.host = "widget"
@@ -126,6 +140,7 @@ enum SharedWidgetStore {
                 URLQueryItem(name: "card", value: cardKey),
                 URLQueryItem(name: "action", value: actionId),
                 URLQueryItem(name: "req", value: reqId),
+                URLQueryItem(name: "token", value: secret),
             ]
             if let toggleValue {
                 items.append(URLQueryItem(name: "toggle", value: toggleValue ? "true" : "false"))

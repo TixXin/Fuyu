@@ -140,7 +140,7 @@ Weather and geocoding data by [NMC China](https://www.nmc.cn/), [Open-Meteo](htt
 ## 给开发者 · For developers
 
 - 服务：`commands`、`messages/v1`（必需），`http`、`settings`、`fuyu.mobile/v1`、`macos-widgets/v1`（可选）
-- 外部表面：`fuyu.surfaces: ["macos-widget"]`（输出主城市实时天气、逐小时 `timeline` 与 `refresh` 动作）
+- 外部表面：`fuyu.surfaces: ["macos-widget"]`（输出主城市实时天气、按当地时区换算的逐小时 `timeline` 与 `refresh` 动作，`commands` 中为 `refresh` 声明 `surfaces: ["macos-widget"]`）
 - 上手机：清单 `fuyu.mobile` 声明只读面板 `now`（方法 `current`），用 `status` 卡片显示首选城市的天气 · Phone: a read surface `now` (method `current`) shown as a `status` card
 - 插槽：`island.page/v1`、`island.collapsed/v1`、`island.widget/v1`、`settings.section/v1`
 - 命令：`refresh`

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { extname, isAbsolute, join, relative } from "node:path";
 import { VIEW_PROTOCOL_VERSION, adaptViewForSurface, resolveViewText, validateViewDocument } from "@fuyu/plugin-view";
-import { defineService } from "../services.mjs";
+import { commandsV1, defineService } from "../services.mjs";
 import { SOURCE } from "../host/sources.mjs";
 import { INTERNAL } from "../host/status.mjs";
 import { serviceError } from "../host/services.mjs";
@@ -9,7 +9,9 @@ import { serviceError } from "../host/services.mjs";
 export const MACOS_WIDGETS_SERVICE_NAME = "macos-widgets/v1";
 export const MACOS_WIDGET_SURFACE = "macos-widget";
 export const MACOS_WIDGET_CARD_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-const MAX_INLINE_ICON_BYTES = 2 * 1024 * 1024;
+export const MAX_WIDGET_CARDS_PER_PLUGIN = 8;
+export const MAX_CACHED_WIDGET_CARDS = 64;
+const MAX_INLINE_ICON_BYTES = 512 * 1024;
 const ALLOWED_HOST_CALLER_WINDOWS = new Set(["worker", "process"]);
 
 const RASTER_MIME_BY_EXT = Object.freeze({
@@ -88,14 +90,23 @@ function mapViewIcons(node, pluginRoot) {
   return next;
 }
 
+function extractWidgetCommands(meta, declared) {
+  if (Array.isArray(declared?.widgetCommands)) return declared.widgetCommands;
+  return (meta?.commands ?? [])
+    .filter((cmd) => isObject(cmd) && Array.isArray(cmd.surfaces) && cmd.surfaces.includes(MACOS_WIDGET_SURFACE))
+    .map((cmd) => cmd.id);
+}
+
 export class PluginMacosWidgets {
-  constructor({ services }) {
+  constructor({ services, platform = process.platform }) {
     this.services = services;
+    this.platform = platform;
     this.ctx = null;
     this.rpc = null;
     this.handle = null;
     this.lastSent = new Map();
     this.lastInstalledKey = null;
+    this.reconcileQueued = false;
   }
 
   install(ctx) {
@@ -119,6 +130,7 @@ export class PluginMacosWidgets {
 
   attach(rpc) {
     this.rpc = rpc;
+    rpc.handle("macosWidgetAction", (params) => this.runWidgetAction(params));
     void this.reconcileInstalled();
   }
 
@@ -151,12 +163,36 @@ export class PluginMacosWidgets {
       pluginName,
       pluginRoot: meta?.root ?? null,
       commands: Array.isArray(declared?.commands) ? declared.commands : (meta?.commands ?? []).map((cmd) => cmd.id),
+      widgetCommands: extractWidgetCommands(meta, declared),
       locale,
     };
   }
 
+  rememberSent(dedupKey, pluginId, serialized) {
+    if (!this.lastSent.has(dedupKey)) {
+      let pluginCount = 0;
+      for (const existing of this.lastSent.keys()) {
+        if (existing.startsWith(`${pluginId}::`)) pluginCount += 1;
+      }
+      if (pluginCount >= MAX_WIDGET_CARDS_PER_PLUGIN) {
+        throw fail("card-limit", `at most ${MAX_WIDGET_CARDS_PER_PLUGIN} macOS widget cards per plugin`);
+      }
+      while (this.lastSent.size >= MAX_CACHED_WIDGET_CARDS) {
+        const oldest = this.lastSent.keys().next().value;
+        if (oldest === undefined) break;
+        this.lastSent.delete(oldest);
+      }
+    } else {
+      this.lastSent.delete(dedupKey);
+    }
+    this.lastSent.set(dedupKey, serialized);
+  }
+
   async setView(params, caller) {
     const info = this.requireAuthorizedPlugin(caller);
+    if (this.platform !== "darwin") {
+      return { accepted: false, supported: false };
+    }
     if (!isObject(params) || !isObject(params.view)) {
       throw fail("bad-params", "setView requires { cardId?, view }");
     }
@@ -178,6 +214,23 @@ export class PluginMacosWidgets {
       if (!info.commands.includes(cmd)) {
         throw fail("bad-params", `command ${JSON.stringify(cmd)} is not declared in fuyu.commands of ${info.pluginId}`);
       }
+      if (!info.widgetCommands.includes(cmd)) {
+        throw fail(
+          "command-not-widget-declared",
+          `command ${JSON.stringify(cmd)} must declare "${MACOS_WIDGET_SURFACE}" in fuyu.commands[].surfaces of ${info.pluginId}`,
+          { plugin: info.pluginId, command: cmd },
+        );
+      }
+    }
+    const dedupKey = `${info.pluginId}::${rawCardId}`;
+    if (!this.lastSent.has(dedupKey)) {
+      let pluginCount = 0;
+      for (const existing of this.lastSent.keys()) {
+        if (existing.startsWith(`${info.pluginId}::`)) pluginCount += 1;
+      }
+      if (pluginCount >= MAX_WIDGET_CARDS_PER_PLUGIN) {
+        throw fail("card-limit", `at most ${MAX_WIDGET_CARDS_PER_PLUGIN} macOS widget cards per plugin`);
+      }
     }
     const resolvedDoc = mapViewIcons(
       {
@@ -193,7 +246,6 @@ export class PluginMacosWidgets {
       medium: adaptViewForSurface(resolvedDoc, MACOS_WIDGET_SURFACE, { size: "medium", locale: info.locale }).view,
       large: adaptViewForSurface(resolvedDoc, MACOS_WIDGET_SURFACE, { size: "large", locale: info.locale }).view,
     };
-    const dedupKey = `${info.pluginId}::${rawCardId}`;
     const serialized = JSON.stringify({ locale: info.locale, variants });
     if (this.lastSent.get(dedupKey) === serialized) {
       return { accepted: true, coalesced: true };
@@ -205,12 +257,15 @@ export class PluginMacosWidgets {
       locale: info.locale,
       variants,
     });
-    this.lastSent.set(dedupKey, serialized);
+    this.rememberSent(dedupKey, info.pluginId, serialized);
     return { accepted: true, ...(isObject(reply) ? reply : {}) };
   }
 
   async removeView(params, caller) {
     const info = this.requireAuthorizedPlugin(caller);
+    if (this.platform !== "darwin") {
+      return { removed: false, supported: false };
+    }
     const rawCardId = params?.cardId ?? "default";
     if (typeof rawCardId !== "string" || !MACOS_WIDGET_CARD_ID_RE.test(rawCardId)) {
       throw fail("bad-params", "cardId must be 1-64 characters of letters, digits, '.', '_' or '-'");
@@ -225,6 +280,9 @@ export class PluginMacosWidgets {
 
   async clear(caller) {
     const info = this.requireAuthorizedPlugin(caller);
+    if (this.platform !== "darwin") {
+      return { cleared: false, supported: false };
+    }
     for (const key of [...this.lastSent.keys()]) {
       if (key.startsWith(`${info.pluginId}::`)) this.lastSent.delete(key);
     }
@@ -235,8 +293,46 @@ export class PluginMacosWidgets {
     return { cleared: Boolean(reply?.removed ?? true) };
   }
 
+  async runWidgetAction(params = {}) {
+    const pluginId = typeof params?.pluginId === "string" ? params.pluginId.trim() : "";
+    const command = typeof params?.command === "string" ? params.command.trim() : "";
+    if (!pluginId || !command) {
+      throw fail("bad-params", "macosWidgetAction requires { pluginId, command }");
+    }
+    const entry = [...(this.ctx?.loader?.entries() ?? [])].find((item) => !INTERNAL.has(item?.options?.name) && item?.options?.id === pluginId) ?? null;
+    const meta = entry?.options?.[SOURCE] ?? null;
+    if (!entry || entry.options.disabled === true || meta?.rejected) {
+      throw fail("unavailable", `plugin ${pluginId} is not active`);
+    }
+    const declared = meta?.declared ?? null;
+    const surfaces = declared?.surfaces ?? meta?.surfaces ?? [];
+    const widgetCommands = extractWidgetCommands(meta, declared);
+    if (!Array.isArray(surfaces) || !surfaces.includes(MACOS_WIDGET_SURFACE) || !widgetCommands.includes(command)) {
+      throw fail("forbidden", `command ${JSON.stringify(command)} is not declared for "${MACOS_WIDGET_SURFACE}" by ${pluginId}`, {
+        plugin: pluginId,
+        command,
+      });
+    }
+    const commands = this.ctx?.services?.get(commandsV1);
+    if (!commands) {
+      throw fail("not-ready", "commands/v1 is not available");
+    }
+    return commands.run({ plugin: pluginId, command, args: params?.args });
+  }
+
   async reconcileInstalled() {
-    if (!this.rpc || !this.ctx?.loader) return;
+    if (this.platform !== "darwin" || !this.rpc || !this.ctx?.loader) return;
+    const pendingTasks = typeof this.ctx.loader.getTasks === "function" ? this.ctx.loader.getTasks() : [];
+    if (Array.isArray(pendingTasks) && pendingTasks.length > 0) {
+      if (!this.reconcileQueued) {
+        this.reconcileQueued = true;
+        void Promise.allSettled(pendingTasks).then(() => {
+          this.reconcileQueued = false;
+          void this.reconcileInstalled();
+        });
+      }
+      return;
+    }
     const entries = [...this.ctx.loader.entries()].filter((entry) => !INTERNAL.has(entry?.options?.name));
     if (entries.length === 0) return;
     const installedPluginIds = entries

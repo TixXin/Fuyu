@@ -330,7 +330,14 @@ pub fn run() {
             } else {
                 None
             };
-            let has_startup_link = startup_shell.is_some() || startup_profile.is_some() || has_startup_package || startup_action.is_some() || startup_market.is_some() || startup_plugin_link.is_some();
+            let has_startup_widget = plugin_kernel::macos_widgets::has_startup_widget_link();
+            let has_startup_link = startup_shell.is_some()
+                || startup_profile.is_some()
+                || has_startup_package
+                || startup_action.is_some()
+                || startup_market.is_some()
+                || startup_plugin_link.is_some()
+                || has_startup_widget;
             let defer = startup_trace::should_defer_startup();
             let immediate_plugin_host = startup_trace::should_start_plugin_host_immediately(has_startup_link, defer);
             if immediate_plugin_host {

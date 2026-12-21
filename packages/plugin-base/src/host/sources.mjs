@@ -44,6 +44,9 @@ function declaredOf(app) {
     surfaces: [...(app.surfaces ?? [])],
     slots: [...(app.slots ?? [])],
     commands: (app.commands ?? []).map((command) => command.id),
+    widgetCommands: (app.commands ?? [])
+      .filter((command) => Array.isArray(command.surfaces) && command.surfaces.includes("macos-widget"))
+      .map((command) => command.id),
     network: [...(app.network ?? [])],
     permissions: [...(app.permissions ?? [])],
     experimental: [...(app.experimental ?? [])],

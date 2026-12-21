@@ -290,7 +290,13 @@ function checkApp(app, check, options) {
   if (Array.isArray(app.permissions) && app.permissions.includes("windows:write") && !app.permissions.includes("windows:read")) {
     error(`${p}permissions`, "permission-requires", `${p}permissions: "windows:write" also requires "windows:read"`);
   }
-  checkCommands(app.commands, `${p}commands`, check, { permissions: app.permissions, appKey: options.appKey, builtin: options.builtin });
+  checkCommands(app.commands, `${p}commands`, check, {
+    permissions: app.permissions,
+    surfaces: app.surfaces,
+    allowedSurfaces: PLUGIN_SURFACES,
+    appKey: options.appKey,
+    builtin: options.builtin,
+  });
   checkDesktopWidgets(app.desktopWidgets, `${p}desktopWidgets`, check);
   checkMobile(app.mobile, `${p}mobile`, check, app.commands);
   checkFileHandlers(app.fileHandlers, `${p}fileHandlers`, check, app.commands);

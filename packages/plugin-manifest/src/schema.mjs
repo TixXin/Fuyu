@@ -104,6 +104,7 @@ export function manifestSchema({ appKey = DEFAULT_APP_KEY, categories = DEFAULT_
             title: localized,
             keybinding: text,
             menus: { ...list({ enum: COMMAND_MENUS }), description: "Menus that list this command: island is the island's right-click menu, tray is the tray card" },
+            surfaces: { ...list({ enum: [...PLUGIN_SURFACES] }), description: "External surfaces (such as macos-widget) allowed to bind and trigger this command" },
             mode: { enum: ["run", "view"], description: "view: Enter in the quick panel opens the view the host code gives with ctx.commands.view instead of running the command" },
             fallback: { type: "boolean", description: "List this command at the bottom of the quick panel when nothing else matches, with what the user typed (at most 2 per plugin)" },
             keywords: { ...list({ type: "string", minLength: 1 }), maxItems: 16, description: "More words the quick panel matches this command by" },

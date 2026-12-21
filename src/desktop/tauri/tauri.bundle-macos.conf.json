@@ -1,10 +1,7 @@
 {
   "bundle": {
     "macOS": {
-      "frameworks": ["target/mediaremote-adapter/MediaRemoteAdapter.framework"],
-      "files": {
-        "PlugIns/FuyuWidgets.appex": "target/fuyu-widgets/FuyuWidgets.appex"
-      }
+      "frameworks": ["target/mediaremote-adapter/MediaRemoteAdapter.framework"]
     }
   }
 }

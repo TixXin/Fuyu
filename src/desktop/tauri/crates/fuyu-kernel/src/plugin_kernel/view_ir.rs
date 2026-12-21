@@ -91,6 +91,10 @@ pub enum ViewIcon {
     Shorthand(String),
     Named { name: String },
     Emoji { emoji: String },
+    LocalPath {
+        #[serde(rename = "localPath")]
+        local_path: String,
+    },
     Url { url: String },
 }
 
@@ -112,6 +116,16 @@ impl ViewIcon {
             Self::Emoji { emoji } => {
                 if emoji.trim().is_empty() {
                     return Err("icon.emoji must not be empty".to_string());
+                }
+                Ok(())
+            }
+            Self::LocalPath { local_path } => {
+                let name = local_path
+                    .strip_prefix("images/")
+                    .filter(|rest| !rest.is_empty() && !rest.starts_with('.') && !rest.contains(".."))
+                    .filter(|rest| rest.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-')));
+                if name.is_none() {
+                    return Err(format!("unsafe icon localPath: {local_path}"));
                 }
                 Ok(())
             }

@@ -12,14 +12,16 @@ use serde_json::{json, Value};
 
 #[cfg(target_os = "macos")]
 use fuyu_kernel::plugin_kernel::macos_widgets::{
-    drain_pending_requests, find_in_args, load_bindings_file, reconcile_installed_plugins,
-    remove_card_snapshot, resolve_bound_action, save_bindings_file, split_opened_urls,
-    write_card_snapshot, ActionBindingsTable, CardSnapshotInput, MacosWidgetVariants, ReloadCoalescer,
-    ReloadDecision, ReloadReason, RequestDeduplicator, ResolvedWidgetCommand, WidgetDeepLink,
-    WIDGET_KIND,
+    consume_verified_deep_link, drain_pending_requests, ensure_widget_secret, filter_confirmed_commands,
+    find_in_args, load_bindings_file, prepare_card_variants, reconcile_installed_plugins, remove_card_snapshot,
+    save_bindings_file, split_opened_urls, write_prepared_card_snapshot, ActionBindingsTable, MacosWidgetVariants,
+    PreparedCardSnapshotInput, ReloadCoalescer, ReloadDecision, ReloadReason, RequestDeduplicator,
+    ResolvedWidgetCommand, WidgetDeepLink, WIDGET_KIND,
 };
 #[cfg(target_os = "macos")]
 use tauri::{AppHandle, Manager};
+#[cfg(target_os = "macos")]
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 #[cfg(target_os = "macos")]
 const BINDINGS_FILE_NAME: &str = "macos-widgets-bindings.json";
@@ -27,6 +29,10 @@ const BINDINGS_FILE_NAME: &str = "macos-widgets-bindings.json";
 const HOST_WAIT_MAX: Duration = Duration::from_secs(20);
 #[cfg(target_os = "macos")]
 const HOST_WAIT_STEP: Duration = Duration::from_millis(200);
+#[cfg(target_os = "macos")]
+const ACTION_RPC_TIMEOUT: Duration = Duration::from_secs(10);
+#[cfg(target_os = "macos")]
+const MAX_PENDING_DEEP_LINKS: usize = 16;
 
 #[cfg(target_os = "macos")]
 struct RuntimeState {
@@ -41,6 +47,18 @@ struct RuntimeState {
 
 #[cfg(target_os = "macos")]
 static STATE: OnceLock<Mutex<RuntimeState>> = OnceLock::new();
+#[cfg(target_os = "macos")]
+static PENDING_DEEP_LINKS: Mutex<Vec<WidgetDeepLink>> = Mutex::new(Vec::new());
+
+#[cfg(target_os = "macos")]
+pub(crate) fn has_startup_widget_link() -> bool {
+    !find_in_args(std::env::args().skip(1)).is_empty()
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn has_startup_widget_link() -> bool {
+    false
+}
 
 #[cfg(target_os = "macos")]
 fn now_millis() -> u64 {
@@ -58,6 +76,7 @@ fn state() -> Option<&'static Mutex<RuntimeState>> {
     let app = super::APP.get()?;
     let home = crate::home_dir::fuyu_home(app.path()).ok()?;
     let shared_dir = crate::macos::widgetkit::resolve_shared_widget_dir(&home);
+    let _ = ensure_widget_secret(&shared_dir);
     let bindings_file = home.join(BINDINGS_FILE_NAME);
     let bindings = load_bindings_file(&bindings_file);
     let _ = STATE.set(Mutex::new(RuntimeState {
@@ -104,17 +123,69 @@ fn schedule_coalesced_reload() {
 }
 
 #[cfg(target_os = "macos")]
+fn prompt_widget_action_confirm(app: &AppHandle, cmd: &ResolvedWidgetCommand) -> bool {
+    let Some(confirm) = &cmd.confirm else {
+        return true;
+    };
+    let zh = super::current_locale().to_ascii_lowercase().starts_with("zh");
+    let title = format!("{} · {}", cmd.plugin_name, confirm.title);
+    let body = match &confirm.message {
+        Some(msg) if !msg.trim().is_empty() => format!("{msg}\n\n{} → {}", cmd.plugin_name, cmd.action_title),
+        _ if zh => format!("小组件请求执行插件「{}」的动作「{}」，是否继续？", cmd.plugin_name, cmd.action_title),
+        _ => format!("A widget wants to run \"{}\" from plugin \"{}\". Continue?", cmd.action_title, cmd.plugin_name),
+    };
+    let ok_label = confirm
+        .confirm_label
+        .clone()
+        .unwrap_or_else(|| if zh { "继续".to_owned() } else { "Continue".to_owned() });
+    let cancel_label = if zh { "取消".to_owned() } else { "Cancel".to_owned() };
+    app.dialog()
+        .message(body)
+        .title(title)
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancelCustom(ok_label, cancel_label))
+        .blocking_show()
+}
+
+#[cfg(target_os = "macos")]
+fn invoke_widget_action_on_host(cmd: &ResolvedWidgetCommand) {
+    let Some(supervisor) = super::supervisor().filter(|s| super::ready_generation(s).is_some()) else {
+        return;
+    };
+    let mut params = json!({
+        "pluginId": cmd.plugin_id,
+        "command": cmd.command,
+    });
+    if let Some(args) = &cmd.args {
+        params["args"] = args.clone();
+    }
+    if let Err(error) = supervisor.call("macosWidgetAction", params, ACTION_RPC_TIMEOUT) {
+        eprintln!(
+            "[plugins-v3] could not execute macOS widget action {}:{}: {error}",
+            cmd.plugin_id, cmd.command
+        );
+    }
+}
+
+#[cfg(target_os = "macos")]
 fn dispatch_resolved_commands(commands: Vec<ResolvedWidgetCommand>) {
     if commands.is_empty() {
         return;
     }
-    if let Some(lock) = state() {
-        let mut guard = lock.lock().unwrap_or_else(PoisonError::into_inner);
-        for cmd in &commands {
-            guard.user_triggered_cards.insert(cmd.card_key.clone());
-        }
-    }
     let _ = thread::Builder::new().name("macos-widget-action".into()).spawn(move || {
+        let Some(app) = super::APP.get() else {
+            return;
+        };
+        let confirmed = filter_confirmed_commands(commands, |cmd| prompt_widget_action_confirm(app, cmd));
+        if confirmed.is_empty() {
+            return;
+        }
+        if let Some(lock) = state() {
+            let mut guard = lock.lock().unwrap_or_else(PoisonError::into_inner);
+            for cmd in &confirmed {
+                guard.user_triggered_cards.insert(cmd.card_key.clone());
+            }
+        }
         let deadline = std::time::Instant::now() + HOST_WAIT_MAX;
         while super::supervisor().filter(|s| super::ready_generation(s).is_some()).is_none() {
             if std::time::Instant::now() >= deadline {
@@ -122,8 +193,8 @@ fn dispatch_resolved_commands(commands: Vec<ResolvedWidgetCommand>) {
             }
             thread::sleep(HOST_WAIT_STEP);
         }
-        for cmd in commands {
-            super::notify_hotkey(&cmd.plugin_id, &cmd.command, cmd.args);
+        for cmd in &confirmed {
+            invoke_widget_action_on_host(cmd);
         }
     });
 }
@@ -145,23 +216,28 @@ fn handle_deep_links(links: Vec<WidgetDeepLink>) {
     if links.is_empty() {
         return;
     }
-    let Some(lock) = state() else { return };
+    let Some(lock) = state() else {
+        let mut queued = PENDING_DEEP_LINKS.lock().unwrap_or_else(PoisonError::into_inner);
+        for link in links {
+            if queued.len() >= MAX_PENDING_DEEP_LINKS {
+                queued.remove(0);
+            }
+            queued.push(link);
+        }
+        return;
+    };
     let mut commands = Vec::new();
     {
         let mut guard = lock.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = now_millis();
+        let shared = guard.shared_dir.clone();
+        let bindings = guard.bindings.clone();
         for link in links {
-            if let Some(req_id) = &link.request_id {
-                if !guard.dedup.accept(req_id) {
-                    continue;
-                }
-            }
-            if let Some(cmd) = resolve_bound_action(&guard.bindings, &link.card_key, &link.action_id, link.toggle_value) {
+            if let Some(cmd) = consume_verified_deep_link(&shared, &bindings, &mut guard.dedup, &link, now) {
                 commands.push(cmd);
             }
         }
-        let shared = guard.shared_dir.clone();
-        let bindings = guard.bindings.clone();
-        commands.extend(drain_pending_requests(&shared, &bindings, &mut guard.dedup, now_millis()));
+        commands.extend(drain_pending_requests(&shared, &bindings, &mut guard.dedup, now));
     }
     dispatch_resolved_commands(commands);
 }
@@ -171,10 +247,15 @@ pub(super) fn init(app: &AppHandle) {
     let _ = super::APP.set(app.clone());
     let _ = state();
     crate::macos::widgetkit::register_darwin_observer(on_darwin_widget_action);
-    on_darwin_widget_action();
-    let cold_links = find_in_args(std::env::args().skip(1));
-    if !cold_links.is_empty() {
-        handle_deep_links(cold_links);
+    let mut initial_links = {
+        let mut queued = PENDING_DEEP_LINKS.lock().unwrap_or_else(PoisonError::into_inner);
+        std::mem::take(&mut *queued)
+    };
+    initial_links.extend(find_in_args(std::env::args().skip(1)));
+    if !initial_links.is_empty() {
+        handle_deep_links(initial_links);
+    } else {
+        on_darwin_widget_action();
     }
 }
 
@@ -204,26 +285,29 @@ pub(crate) fn macos_widget_set_view(
     {
         let parsed: MacosWidgetVariants = serde_json::from_value(variants)
             .map_err(|e| ServeError::new("bad-params", format!("invalid macOS widget variants: {e}")))?;
+        let prepared = prepare_card_variants(parsed).map_err(|msg| ServeError::new("bad-params", msg))?;
         let lock = state().ok_or_else(|| ServeError::new("not-ready", "macOS widget bridge is not initialized"))?;
         let now = now_millis();
         let (card_key, decision) = {
             let mut guard = lock.lock().unwrap_or_else(PoisonError::into_inner);
             let shared_dir = guard.shared_dir.clone();
             let bindings_file = guard.bindings_file.clone();
-            let key = write_card_snapshot(
+            let (key, bindings_changed) = write_prepared_card_snapshot(
                 &shared_dir,
                 &mut guard.bindings,
-                CardSnapshotInput {
+                PreparedCardSnapshotInput {
                     plugin_id: &plugin_id,
                     plugin_name: &plugin_name,
                     card_id: &card_id,
                     locale: &locale,
-                    variants: parsed,
+                    prepared,
                     now_ms: now,
                 },
             )
             .map_err(|msg| ServeError::new("bad-params", msg))?;
-            let _ = save_bindings_file(&bindings_file, &guard.bindings);
+            if bindings_changed {
+                let _ = save_bindings_file(&bindings_file, &guard.bindings);
+            }
             let reason = if guard.user_triggered_cards.remove(&key) {
                 ReloadReason::UserInteraction
             } else {

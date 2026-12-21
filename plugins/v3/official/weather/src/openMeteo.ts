@@ -17,6 +17,8 @@ interface GeoResult {
 }
 
 interface ForecastResponse {
+  timezone?: string;
+  utc_offset_seconds?: number;
   current?: {
     time?: string;
     temperature_2m?: number | null;
@@ -262,6 +264,10 @@ export async function fetchOpenMeteo(
 
   return {
     now,
+    ...(typeof raw.timezone === "string" && raw.timezone ? { timezone: raw.timezone } : {}),
+    ...(typeof raw.utc_offset_seconds === "number" && Number.isFinite(raw.utc_offset_seconds)
+      ? { utcOffsetSeconds: raw.utc_offset_seconds }
+      : {}),
     current: {
       temp,
       feels: finite(raw.current?.apparent_temperature) ?? temp,

@@ -48,12 +48,18 @@ export function checkCommandWhen(value, path, check) {
   check.unknown(value, ["app"], `${path}.`);
 }
 
-export function checkCommands(value, path, check, { permissions = [], appKey = "fuyu", builtin = false } = {}) {
+export function checkCommands(
+  value,
+  path,
+  check,
+  { permissions = [], surfaces = [], allowedSurfaces = ["macos-widget"], appKey = "fuyu", builtin = false } = {},
+) {
   if (value === undefined) return;
   if (!Array.isArray(value)) return check.error(path, "type", `${path} must be a list`);
   const ids = new Set();
   let fallbacks = 0;
   const declaredPermissions = Array.isArray(permissions) ? permissions : [];
+  const declaredSurfaces = Array.isArray(surfaces) ? surfaces : [];
   value.forEach((command, index) => {
     const at = `${path}[${index}]`;
     if (!isObject(command)) return check.error(at, "type", `${at} must be an object`);
@@ -63,6 +69,14 @@ export function checkCommands(value, path, check, { permissions = [], appKey = "
     check.localized(command.title, `${at}.title`, true);
     if (command.keybinding !== undefined && !isText(command.keybinding)) check.error(`${at}.keybinding`, "type", `${at}.keybinding must be text`);
     check.strings(command.menus, `${at}.menus`, (item) => COMMAND_MENUS.includes(item), `one of ${COMMAND_MENUS.join(", ")}`);
+    check.strings(command.surfaces, `${at}.surfaces`, (item) => allowedSurfaces.includes(item), `one of ${allowedSurfaces.join(", ")}`);
+    if (Array.isArray(command.surfaces)) {
+      for (const surface of command.surfaces) {
+        if (allowedSurfaces.includes(surface) && !declaredSurfaces.includes(surface)) {
+          check.error(`${at}.surfaces`, "command-surface-undeclared", `${at}.surfaces lists "${surface}", which requires "${surface}" in ${appKey}.surfaces`);
+        }
+      }
+    }
     if (command.mode !== undefined && !COMMAND_MODES.includes(command.mode)) check.error(`${at}.mode`, "type", `${at}.mode must be one of ${COMMAND_MODES.join(", ")}`);
     if (command.fallback !== undefined && typeof command.fallback !== "boolean") check.error(`${at}.fallback`, "type", `${at}.fallback must be true or false`);
     if (command.fallback === true) fallbacks += 1;
@@ -79,7 +93,7 @@ export function checkCommands(value, path, check, { permissions = [], appKey = "
     checkCommandWhen(command.when, `${at}.when`, check);
     checkCommandPayloads(command.accepts, `${at}.accepts`, check);
     checkCommandPayloads(command.produces, `${at}.produces`, check);
-    check.unknown(command, ["id", "title", "keybinding", "menus", "mode", "fallback", "keywords", "focusIsland", "captureSelection", "when", "accepts", "produces"], `${at}.`);
+    check.unknown(command, ["id", "title", "keybinding", "menus", "surfaces", "mode", "fallback", "keywords", "focusIsland", "captureSelection", "when", "accepts", "produces"], `${at}.`);
   });
   if (fallbacks > MAX_FALLBACK_COMMANDS) check.error(path, "too-many", `${path}: at most ${MAX_FALLBACK_COMMANDS} commands can be fallback commands`);
 }

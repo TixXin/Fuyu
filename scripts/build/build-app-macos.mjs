@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { mainCheckout, targetDir } from "./build-dirs.mjs";
 import { backgroundBuildEnv } from "./build-load.mjs";
-import { embedAndSignWidgetExtension, verifyWidgetAppBundle } from "../macos/widgetkit-extension.mjs";
+import { WIDGET_APPEX_RELATIVE_PATH, embedAndSignWidgetExtension, verifyWidgetAppBundle } from "../macos/widgetkit-extension.mjs";
 import { LOCAL_OVERLAY, verifyShippedResources } from "../plugins-v3/release-resources.mjs";
 
 export const APP_NAME = "Fuyu.app";
@@ -29,7 +29,16 @@ export function installApp(source, applications = path.join(homedir(), "Applicat
 }
 
 export const BUNDLE_CONFIG = "src/desktop/tauri/tauri.bundle-macos.conf.json";
+export const WIDGETS_BUNDLE_CONFIG = "src/desktop/tauri/tauri.widgets-macos.conf.json";
 export const BUILD_APP_ARGS = Object.freeze(["tauri", "build", "--bundles", "app", "--config", BUNDLE_CONFIG, "--config", LOCAL_OVERLAY]);
+
+export function isMacosWidgetsEnabled(env = process.env) {
+  return env?.FUYU_ENABLE_MACOS_WIDGETS === "1";
+}
+
+export function buildAppArgs(env = process.env) {
+  return isMacosWidgetsEnabled(env) ? [...BUILD_APP_ARGS, "--config", WIDGETS_BUNDLE_CONFIG] : [...BUILD_APP_ARGS];
+}
 
 export function signingEnv(env = process.env) {
   return { APPLE_SIGNING_IDENTITY: env.APPLE_SIGNING_IDENTITY || "-" };
@@ -44,6 +53,8 @@ export function checkBuiltApp(bundle, run = spawnSync, { requireWidgetExtension 
   if (requireWidgetExtension) {
     const widgetProblem = verifyWidgetAppBundle(bundle, run);
     if (widgetProblem) return widgetProblem;
+  } else if (existsSync(path.join(bundle, WIDGET_APPEX_RELATIVE_PATH))) {
+    return `${bundle} unexpectedly embeds FuyuWidgets.appex in a default build; set FUYU_ENABLE_MACOS_WIDGETS=1 to opt in`;
   }
   const verify = run("codesign", ["--verify", "--deep", "--strict", bundle], { encoding: "utf8" });
   if (verify.status !== 0) return `codesign could not verify ${bundle}: ${(verify.stderr ?? "").trim() || `exit ${verify.status}`}`;
@@ -53,28 +64,35 @@ export function checkBuiltApp(bundle, run = spawnSync, { requireWidgetExtension 
 export function buildApp(releaseDir) {
   const bundle = path.join(releaseDir, "bundle", "macos", APP_NAME);
   const env = { ...process.env, CARGO_TARGET_DIR: targetDir(mainCheckout()), ...signingEnv(), ...backgroundBuildEnv() };
-  const status = spawnSync(
-    `node scripts/macos/mediaremote-adapter.mjs && node scripts/macos/widgetkit-extension.mjs build && pnpm ${BUILD_APP_ARGS.join(" ")}`,
-    {
-      shell: true,
-      stdio: "inherit",
-      env,
-    },
-  ).status;
+  const enableWidgets = isMacosWidgetsEnabled(env);
+  const args = buildAppArgs(env);
+  const prebuild = enableWidgets
+    ? "node scripts/macos/mediaremote-adapter.mjs && node scripts/macos/widgetkit-extension.mjs build"
+    : "node scripts/macos/mediaremote-adapter.mjs";
+  if (!enableWidgets && existsSync(path.join(bundle, WIDGET_APPEX_RELATIVE_PATH))) {
+    rmSync(path.join(bundle, WIDGET_APPEX_RELATIVE_PATH), { recursive: true, force: true });
+  }
+  const status = spawnSync(`${prebuild} && pnpm ${args.join(" ")}`, {
+    shell: true,
+    stdio: "inherit",
+    env,
+  }).status;
   if (status !== 0 || !existsSync(bundle)) {
     console.error("[build:exe] the build failed; ~/Applications is unchanged.");
     return 1;
   }
-  try {
-    embedAndSignWidgetExtension(bundle, {
-      identity: env.APPLE_SIGNING_IDENTITY,
-      teamId: env.APPLE_TEAM_ID ?? "",
-    });
-  } catch (error) {
-    console.error(`[build:exe] ${error.message}; ~/Applications is unchanged.`);
-    return 1;
+  if (enableWidgets) {
+    try {
+      embedAndSignWidgetExtension(bundle, {
+        identity: env.APPLE_SIGNING_IDENTITY,
+        teamId: env.APPLE_TEAM_ID ?? "",
+      });
+    } catch (error) {
+      console.error(`[build:exe] ${error.message}; ~/Applications is unchanged.`);
+      return 1;
+    }
   }
-  const problem = checkBuiltApp(bundle, spawnSync, { requireWidgetExtension: true });
+  const problem = checkBuiltApp(bundle, spawnSync, { requireWidgetExtension: enableWidgets });
   if (problem) {
     console.error(`[build:exe] ${problem}; ~/Applications is unchanged.`);
     return 1;

@@ -120,7 +120,10 @@
         "title": {
           "zh-CN": "立即刷新天气",
           "en": "Refresh weather now"
-        }
+        },
+        "surfaces": [
+          "macos-widget"
+        ]
       }
     ],
     "network": [
