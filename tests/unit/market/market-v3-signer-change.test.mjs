@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { generateSigningKey, packFiles, sha256Hex, signPackage } from "../../../packages/plugin-manifest/src/index.mjs";
 import { signCommit, signText } from "../../../packages/plugin-market/src/index.mjs";
 import { createMarketService } from "../../../src/desktop/ui/features/updater/host/market.mjs";
-import { installedSigner, signerChanged } from "../../../src/desktop/ui/features/updater/host/marketSignerChange.mjs";
+import { fileSignerChanged } from "../../../src/desktop/ui/features/updater/host/marketSignerChange.mjs";
 import { readYmlEntries } from "../../../src/desktop/ui/features/updater/host/marketStore.mjs";
 
 const NOW = Date.parse("2026-12-21T12:00:00Z");
@@ -80,7 +80,7 @@ function writeIndexWithAuthor(dataDir, indexKey, author) {
   writeFileSync(join(dataDir, "index.v3.json.sig"), `${JSON.stringify(signText(text, indexKey.privateKey), null, 2)}\n`);
 }
 
-async function harness(root) {
+async function harness(root, { failApproval = false } = {}) {
   const indexKey = generateSigningKey();
   const revocationKey = generateSigningKey();
   const author = generateSigningKey();
@@ -97,7 +97,10 @@ async function harness(root) {
     now: () => NOW,
     fetchImpl: async () => ({ ok: false, status: 404, text: async () => "offline", arrayBuffer: async () => new ArrayBuffer(0) }),
     forgetSecrets: (id) => forgotten.push(["secrets", id]),
-    forgetApprovalGrant: (id) => forgotten.push(["approval", id]),
+    forgetApprovalGrant: async (id) => {
+      if (failApproval) throw new Error("approvals store is locked");
+      forgotten.push(["approval", id]);
+    },
     forgetSystemGrant: (id) => forgotten.push(["system", id]),
   });
   await service.setManualAllowed({ allowed: true });
@@ -174,16 +177,58 @@ test("the user can still choose to trust a differently signed file while install
   });
 });
 
-test("only a plugin that had a signer can lose it", () => {
-  const market = installedSigner({ id: ID, version: "1.0.0", source: "market" }, {});
-  const author = installedSigner({ id: ID, version: "1.0.0", source: "manual" }, { [ID]: { version: "1.0.0", status: "verified-author", keyId: "k1" } });
-  const unsigned = installedSigner({ id: ID, version: "1.0.0", source: "manual" }, { [ID]: { version: "1.0.0", status: "unverified", keyId: null } });
-  assert.equal(signerChanged(market, { status: "missing" }, { id: ID }), true);
-  assert.equal(signerChanged(market, { status: "mismatch" }, { id: ID }), true);
-  assert.equal(signerChanged(market, { status: "verified-author", keyId: "k1" }, { id: ID }), false);
-  assert.equal(signerChanged(author, { status: "verified-author", keyId: "k2" }, { id: ID }), true);
-  assert.equal(signerChanged(author, { status: "verified-market", keyId: "m" }, { id: ID }), false);
-  assert.equal(unsigned, null);
-  assert.equal(signerChanged(unsigned, { status: "missing" }, { id: ID }), false);
-  assert.equal(installedSigner({ id: ID, version: "1.0.0", source: "dev" }, {}), null);
+test("an unsigned plugin the user trusted is not silently replaced by a different unsigned file", async () => {
+  await withRoot("unsigned-before", async (root) => {
+    const { service, forgotten, yml } = await harness(root);
+    const first = makeZip("1.0.0").toString("base64");
+    await service.installFile({ base64: first, trusted: true });
+    assert.equal(yml()?.trusted, true);
+
+    const again = await service.inspectPackage({ base64: first });
+    assert.equal(again.confirmation.signerChanged, undefined);
+    assert.equal(again.confirmation.alreadyTrusted, true);
+    await service.installFile({ base64: first });
+    assert.equal(yml()?.trusted, true);
+    assert.deepEqual(forgotten, []);
+
+    const other = makeZip("1.1.0").toString("base64");
+    const inspected = await service.inspectPackage({ base64: other });
+    assert.equal(inspected.confirmation.signerChanged, true);
+    assert.equal(inspected.confirmation.alreadyTrusted, undefined);
+    await service.installFile({ base64: other });
+    assert.equal(yml()?.trusted, false);
+    assert.deepEqual(forgotten, [["secrets", ID], ["approval", ID], ["system", ID]]);
+  });
+});
+
+test("a replacement whose earlier permissions cannot be cleared is refused and the old copy stays", async () => {
+  await withRoot("clear-fails", async (root) => {
+    const { service, authorSigned, yml } = await harness(root, { failApproval: true });
+    await service.installFile({ base64: authorSigned("1.0.0"), trusted: true });
+    await assert.rejects(() => service.installFile({ base64: makeZip("1.1.0").toString("base64") }), { code: "grants-not-cleared" });
+    assert.equal(yml()?.trusted, true);
+    const files = [{ fileName: "tool.fuyu", base64: makeZip("1.2.0").toString("base64") }];
+    await assert.rejects(() => service.installFiles({ files }), { code: "grants-not-cleared" });
+    assert.equal((await service.catalog()).installed.find((item) => item.id === ID)?.version, "1.0.0");
+  });
+});
+
+test("only the same trusted key, or the same bytes, keeps what the installed copy had", () => {
+  const manual = { id: ID, version: "1.0.0", source: "manual" };
+  const market = { id: ID, version: "1.0.0", source: "market" };
+  const record = (status, keyId, sha256) => ({ [ID]: { version: "1.0.0", status, keyId, ...(sha256 ? { sha256 } : {}) } });
+  const changed = (installed, manualSignatures, signature, extra = {}) => fileSignerChanged({ installed, manualSignatures, signature, id: ID, ...extra });
+  const sha = "a".repeat(64);
+  assert.equal(changed(undefined, {}, { status: "missing" }), false);
+  assert.equal(changed(market, {}, { status: "missing" }), true);
+  assert.equal(changed(market, {}, { status: "verified-market" }), false);
+  assert.equal(changed(market, {}, { status: "verified-author", keyId: "k1" }), true);
+  assert.equal(changed(market, {}, { status: "verified-author", keyId: "k1" }, { trustedAuthors: { [ID]: { keyId: "k1" } } }), false);
+  assert.equal(changed(manual, record("verified-author", "k1"), { status: "verified-author", keyId: "k1" }), false);
+  assert.equal(changed(manual, record("verified-author", "k1"), { status: "verified-author", keyId: "k2" }), true);
+  assert.equal(changed(manual, record("verified-author", "k1"), { status: "verified-market", keyId: "m" }), true);
+  assert.equal(changed(manual, record("unverified", null), { status: "missing" }), true);
+  assert.equal(changed(manual, record("unverified", null), { status: "verified-author", keyId: "k1" }), true);
+  assert.equal(changed(manual, record("unverified", null, sha), { status: "missing" }, { sha256: sha }), false);
+  assert.equal(changed({ ...manual, version: "0.9.0" }, record("verified-author", "k1"), { status: "verified-author", keyId: "k1" }), true);
 });

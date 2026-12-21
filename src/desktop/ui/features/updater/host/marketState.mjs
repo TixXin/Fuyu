@@ -32,7 +32,8 @@ export function normalizeManualSignatures(raw) {
     const role = entry.role === "market" || entry.role === "author" ? entry.role : null;
     const keyId = typeof entry.keyId === "string" && entry.keyId ? entry.keyId : null;
     const reason = entry.reason === "missing" || entry.reason === "mismatch" ? entry.reason : null;
-    out[id] = { version: entry.version, status, role, keyId, reason };
+    const sha256 = typeof entry.sha256 === "string" && /^[0-9a-f]{64}$/.test(entry.sha256) ? entry.sha256 : null;
+    out[id] = { version: entry.version, status, role, keyId, reason, ...(sha256 ? { sha256 } : {}) };
   }
   return out;
 }

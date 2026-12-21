@@ -271,3 +271,17 @@ test("summarizeOfflineBatch and summarizeBatchInstallResult classify revoked pac
   assert.equal(installRes.failedItems[0].skip.kind, "revoked");
   assert.equal(installRes.failedItems[1].skip.kind, "official-revocations-stale");
 });
+
+test("an import that replaces a plugin signed by someone else is flagged in the list", () => {
+  const replaced = okItem({ index: 0, fileName: "tool.fuyu", id: "@alice/tool" });
+  replaced.confirmation = { ...replaced.confirmation, signerChanged: true };
+  const summary = summarizeOfflineBatch({
+    items: [replaced, okItem({ index: 1, fileName: "new.fuyu", id: "@alice/new" })],
+    order: ["@alice/tool", "@alice/new"],
+    missingDependencies: [],
+    duplicates: [],
+    cycles: [],
+    canInstallAll: true,
+  });
+  assert.deepEqual(summary.installable.map((item) => [item.id, item.signerChanged]), [["@alice/tool", true], ["@alice/new", false]]);
+});

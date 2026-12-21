@@ -42,17 +42,25 @@ export function provideMarketService(ctx, options = {}) {
       else if (typeof subtree?.refresh === "function") await subtree.refresh();
     }
   };
-  const forgetSecrets = typeof ctx?.rust?.call === "function" ? (id) => ctx.rust.call("pluginKernel.secretClear", { plugin: id }) : null;
-  const forgetApprovalGrant = typeof ctx?.rust?.call === "function" ? (id) => ctx.rust.call("approvals.clearGrant", { pluginId: id }) : null;
-  const forgetSystemGrant = typeof ctx?.rust?.call === "function"
+  const rustCall = typeof ctx?.rust?.call === "function"
+    ? (method, params) => ctx.rust.call(method, params).catch((error) => {
+      if (error?.code !== "peer-gone") throw error;
+    })
+    : null;
+  const forgetSecrets = rustCall ? (id) => rustCall("pluginKernel.secretClear", { plugin: id }) : null;
+  const forgetApprovalGrant = rustCall ? (id) => rustCall("approvals.clearGrant", { pluginId: id }) : null;
+  const forgetSystemGrant = rustCall
     ? (id) => Promise.allSettled([
-      ctx.rust.call("systemControl.clearGrant", { pluginId: id }),
-      ctx.rust.call("pointerMonitor.clearGrant", { pluginId: id }),
-      ctx.rust.call("selection.clearGrant", { pluginId: id }),
-      ctx.rust.call("desktopWidgets.clearGrant", { pluginId: id }),
-      ctx.rust.call("notifications.clearPlugin", { pluginId: id }),
-      ctx.rust.call("pluginLink.clearApproval", { pluginId: id }),
-    ])
+      rustCall("systemControl.clearGrant", { pluginId: id }),
+      rustCall("pointerMonitor.clearGrant", { pluginId: id }),
+      rustCall("selection.clearGrant", { pluginId: id }),
+      rustCall("desktopWidgets.clearGrant", { pluginId: id }),
+      rustCall("notifications.clearPlugin", { pluginId: id }),
+      rustCall("pluginLink.clearApproval", { pluginId: id }),
+    ]).then((results) => {
+      const failed = results.filter((result) => result.status === "rejected").map((result) => String(result.reason?.message ?? result.reason));
+      if (failed.length > 0) throw new Error(failed.join("; "));
+    })
     : null;
   const actions = typeof ctx?.services?.get === "function" ? ctx.services.get(actionsV1) : null;
   let provider = null;

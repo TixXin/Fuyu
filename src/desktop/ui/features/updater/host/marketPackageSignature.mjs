@@ -200,12 +200,13 @@ export function verifyManualPackageSignature({ buf, trust, doc = null, indexKeyI
   };
 }
 
-export function installedSignatureRecord(version, signature) {
+export function installedSignatureRecord(version, signature, sha256 = null) {
+  const bytes = typeof sha256 === "string" && sha256 ? { sha256: sha256.toLowerCase() } : {};
   if (signature?.status === "verified-market") {
-    return { version, status: "verified-market", role: "market", keyId: signature.keyId ?? null, reason: null };
+    return { version, status: "verified-market", role: "market", keyId: signature.keyId ?? null, reason: null, ...bytes };
   }
   if (signature?.status === "verified-author") {
-    return { version, status: "verified-author", role: "author", keyId: signature.keyId ?? null, reason: null };
+    return { version, status: "verified-author", role: "author", keyId: signature.keyId ?? null, reason: null, ...bytes };
   }
   return {
     version,
@@ -213,6 +214,7 @@ export function installedSignatureRecord(version, signature) {
     role: null,
     keyId: null,
     reason: signature?.status === "mismatch" ? "mismatch" : "missing",
+    ...bytes,
   };
 }
 
@@ -241,7 +243,7 @@ export function createManualPackageHandler({ dataDir, pluginsDir, appVersion, tr
     const rev = checkPackageRevocation(revocations, inspected.id, inspected.version);
     const fuyu = isObject(inspected.manifest?.fuyu) ? inspected.manifest.fuyu : {};
     const installedById = new Map(readInstalledPackages(pluginsDir).map((item) => [item.id, item]));
-    const changed = fileSignerChanged({ installed: installedById.get(inspected.id), manualSignatures: state.manualSignatures, signature, id: inspected.id, doc });
+    const changed = fileSignerChanged({ installed: installedById.get(inspected.id), manualSignatures: state.manualSignatures, trustedAuthors: state.trustedAuthors, signature, sha256: inspected.sha256, id: inspected.id, doc });
     const alreadyTrusted = !changed && signature.status !== "verified-market" && readYmlEntries(join(pluginsDir, "plugins.yml")).get(inspected.id)?.trusted === true;
     const missingRequired = missingRequiredPlugins(fuyu.requires, installedById);
     return {
@@ -283,8 +285,9 @@ export function createManualPackageHandler({ dataDir, pluginsDir, appVersion, tr
     const verified = signature.status === "verified-market";
     const official = signature.officialScope && verified;
     const previous = readInstalledPackages(pluginsDir).find((item) => item.id === id);
-    const changed = fileSignerChanged({ installed: previous, manualSignatures: state.manualSignatures, signature, id, doc });
+    const changed = fileSignerChanged({ installed: previous, manualSignatures: state.manualSignatures, trustedAuthors: state.trustedAuthors, signature, sha256: sha256Hex(buf), id, doc });
     const trusted = params.trusted === true ? true : changed ? false : undefined;
+    if (changed) await forgetPluginGrants(forgets, id, { strict: true });
     const installed = installPackage(buf, {
       dir: pluginsDir,
       source: "manual",
@@ -303,7 +306,7 @@ export function createManualPackageHandler({ dataDir, pluginsDir, appVersion, tr
     } catch {
       network = [];
     }
-    const nextManualSignatures = { ...state.manualSignatures, [installed.id]: installedSignatureRecord(installed.version, signature) };
+    const nextManualSignatures = { ...state.manualSignatures, [installed.id]: installedSignatureRecord(installed.version, signature, installed.sha256) };
     const nextTrustedAuthors = { ...state.trustedAuthors };
     if (signature.status === "verified-author" && signature.keyId) {
       const pluginEntry = doc?.plugins?.find((item) => item?.name === installed.id);
@@ -318,7 +321,6 @@ export function createManualPackageHandler({ dataDir, pluginsDir, appVersion, tr
       }
     }
     writeState(dataDir, { ...state, trustedAuthors: nextTrustedAuthors, manualSignatures: nextManualSignatures });
-    if (changed) await forgetPluginGrants(forgets, installed.id);
     await announceInstalled();
     return {
       id: installed.id,

@@ -241,6 +241,7 @@ export type OnboardingText = {
       importFuyuConfirm: (count: number) => string;
       importFuyuInstalling: string;
       importFuyuWillInstallTitle: (count: number) => string;
+      importFuyuSignerChanged: string;
       importFuyuSkippedTitle: (count: number) => string;
       importFuyuDone: (installed: number, failed: number) => string;
       importFuyuDoneWithFailed: (installed: number, failed: number, names: string) => string;
@@ -669,6 +670,7 @@ export const zhCN: OnboardingText = {
       importFuyuConfirm: (count) => `确认安装 ${count} 个插件包`,
       importFuyuInstalling: "正在安装插件包…",
       importFuyuWillInstallTitle: (count) => `将安装 ${count} 个插件包`,
+      importFuyuSignerChanged: "签名与已装版本不同，原有的信任、授权和密钥会清除",
       importFuyuSkippedTitle: (count) => `以下 ${count} 个插件包不会安装`,
       importFuyuDone: (installed, failed) => (failed > 0 ? `已装好 ${installed} 个，${failed} 个未能安装` : `已装好 ${installed} 个插件包`),
       importFuyuDoneWithFailed: (installed, failed, names) => (
@@ -1102,6 +1104,7 @@ export const en: OnboardingText = {
       importFuyuConfirm: (count) => `Install ${count} ${count === 1 ? "package" : "packages"}`,
       importFuyuInstalling: "Installing packages…",
       importFuyuWillInstallTitle: (count) => (count === 1 ? "Will install 1 package" : `Will install ${count} packages`),
+      importFuyuSignerChanged: "Signed differently from the installed version; its earlier trust, permissions and secrets will be cleared",
       importFuyuSkippedTitle: (count) => (count === 1 ? "1 package will not be installed" : `${count} packages will not be installed`),
       importFuyuDone: (installed, failed) => (failed > 0 ? `Installed ${installed}, ${failed} failed` : `Installed ${installed} ${installed === 1 ? "package" : "packages"}`),
       importFuyuDoneWithFailed: (installed, failed, names) => (

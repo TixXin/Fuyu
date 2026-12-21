@@ -31,6 +31,7 @@ export interface OfflineBatchItemPlan {
   label: string;
   id: string | null;
   willInstall: boolean;
+  signerChanged: boolean;
   skip: OfflineBatchSkipDetail | null;
 }
 
@@ -181,6 +182,7 @@ export function summarizeOfflineBatch(batch: MarketInspectedPackageBatch): Offli
         label: item.fileName,
         id: null,
         willInstall: false,
+        signerChanged: false,
         skip: { kind: "invalid", dependencies: [], message: item.message },
       };
     }
@@ -202,6 +204,7 @@ export function summarizeOfflineBatch(batch: MarketInspectedPackageBatch): Offli
       label,
       id: item.id,
       willInstall: skip === null,
+      signerChanged: item.confirmation?.signerChanged === true,
       skip,
     };
   });

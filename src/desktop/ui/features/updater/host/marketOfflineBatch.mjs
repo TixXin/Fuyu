@@ -139,7 +139,7 @@ export function createOfflineBatchInstaller({ dataDir, pluginsDir, appVersion, t
         const inspected = inspectFuyuPackage(buf, { source: "manual", allowManual: true, appVersion, official: signature.officialScope });
         const rev = checkPackageRevocation(revocations, inspected.id, inspected.version);
         const fuyu = isObject(inspected.manifest?.fuyu) ? inspected.manifest.fuyu : {};
-        const signerChanged = fileSignerChanged({ installed: installedById.get(inspected.id), manualSignatures: state.manualSignatures, signature, id: inspected.id, doc });
+        const signerChanged = fileSignerChanged({ installed: installedById.get(inspected.id), manualSignatures: state.manualSignatures, trustedAuthors: state.trustedAuthors, signature, sha256: inspected.sha256, id: inspected.id, doc });
         const alreadyTrusted = !signerChanged && signature.status !== "verified-market" && ymlEntries.get(inspected.id)?.trusted === true;
         entries.push({
           index,
@@ -269,6 +269,7 @@ export function createOfflineBatchInstaller({ dataDir, pluginsDir, appVersion, t
 
     const { orderedIds, entryById, failed } = selectBatchOutcomes(parsed, plan, { allowMissing });
 
+    for (const id of orderedIds.filter((item) => entryById.get(item)?.signerChanged)) await forgetPluginGrants(forgets, id, { strict: true });
     const staged = [];
     const stagedEntries = [];
     try {
@@ -311,7 +312,7 @@ export function createOfflineBatchInstaller({ dataDir, pluginsDir, appVersion, t
       } catch {
         network = [];
       }
-      nextManualSignatures[result.id] = installedSignatureRecord(result.version, entry.signature);
+      nextManualSignatures[result.id] = installedSignatureRecord(result.version, entry.signature, result.sha256);
       if (entry.signature.status === "verified-author" && entry.signature.keyId) {
         const pluginEntry = doc?.plugins?.find((item) => item?.name === result.id);
         const matchedKey = pluginEntry?.authorKeys?.find((key) => key?.keyId === entry.signature.keyId);
@@ -337,7 +338,6 @@ export function createOfflineBatchInstaller({ dataDir, pluginsDir, appVersion, t
 
     if (installed.length > 0) {
       writeState(dataDir, { ...state, trustedAuthors: nextTrustedAuthors, manualSignatures: nextManualSignatures });
-      for (const { entry } of stagedEntries.filter((item) => item.entry.signerChanged)) await forgetPluginGrants(forgets, entry.id);
       await announceInstalled();
     }
     return { installed, failed, missingDependencies: plan.missingDependencies };
