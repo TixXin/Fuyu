@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createIdentity, DesktopGateway, HandshakeError, MobileClient } from "../src/index.mjs";
 import { startDirectServer } from "../src/node/index.mjs";
+import { PAIR_PROTOCOL, pairCommit } from "../src/pairSas.mjs";
 import { waitFor } from "./helpers.mjs";
 
 const BUSY_MACHINE = { timeoutMs: 10_000 };
@@ -76,4 +77,93 @@ test("after a computer refusal, retries during cooldown hear rate-limited instea
     second.connect(candidates, { pairRequest: true, confirmCode: yes }),
     (error) => error instanceof HandshakeError && error.code === "DENIED" && error.message === "rate-limited",
   );
+});
+
+test("a mismatched pair.reveal followed immediately by pair.cancel still triggers denial cooldown", async (t) => {
+  const { gateway, desktop, candidates } = await rig(t, () => new Promise(() => {}), { pairBackoffMs: [300_000] });
+  const phoneId = await createIdentity();
+  const commit = await pairCommit("phone", phoneId.publicKey, "real-nonce-12345678");
+  const hello = {
+    deviceId: "phone-mismatch-cancel-01",
+    name: "iPhone",
+    publicKey: phoneId.publicKey,
+    nonce: "hello-nonce-1",
+    request: PAIR_PROTOCOL,
+    pairCommit: commit,
+  };
+  const link = { id: "lan-1", kind: "lan", source: "127.0.0.1", shared: false, send: () => {}, close: () => {} };
+  gateway.attach(link);
+  const begun = await gateway.pairs.begin(hello, link);
+  assert.equal(begun.ok, true);
+  const session = {
+    deviceId: hello.deviceId,
+    publicKey: hello.publicKey,
+    link,
+    channel: { seal: async (message) => message },
+    pairing: begun.pending,
+  };
+  begun.pending.session = session;
+
+  await Promise.all([
+    gateway.pairs.handle(session, { t: "req", id: 1, m: "pair.reveal", p: { n: "wrong-nonce-00000000" } }),
+    gateway.pairs.handle(session, { t: "req", id: 2, m: "pair.cancel" }),
+  ]);
+
+  assert.equal(gateway.pairs.coolingDown(hello, link), true);
+  const retry = await phone(desktop, "phone-mismatch-cancel-01");
+  await assert.rejects(
+    retry.connect(candidates, { pairRequest: true, confirmCode: yes }),
+    (error) => error instanceof HandshakeError && error.code === "DENIED" && error.message === "rate-limited",
+  );
+});
+
+test("a pair.cancel arriving while PAIR_COMMIT reply is in flight cannot clear the denial cooldown", async (t) => {
+  const { gateway } = await rig(t, () => new Promise(() => {}), { pairBackoffMs: [300_000] });
+  const phoneId = await createIdentity();
+  const commit = await pairCommit("phone", phoneId.publicKey, "real-nonce-87654321");
+  const hello = {
+    deviceId: "phone-mismatch-inflight-cancel-01",
+    name: "iPhone",
+    publicKey: phoneId.publicKey,
+    nonce: "hello-nonce-2",
+    request: PAIR_PROTOCOL,
+    pairCommit: commit,
+  };
+  const link = { id: "lan-2", kind: "lan", source: "127.0.0.1", shared: false, send: () => {}, close: () => {} };
+  gateway.attach(link);
+  const begun = await gateway.pairs.begin(hello, link);
+  assert.equal(begun.ok, true);
+  let releaseFail;
+  const failReached = new Promise((resolve) => {
+    releaseFail = resolve;
+  });
+  let unblockFail;
+  const failPaused = new Promise((resolve) => {
+    unblockFail = resolve;
+  });
+  const session = {
+    deviceId: hello.deviceId,
+    publicKey: hello.publicKey,
+    link,
+    channel: {
+      seal: async (message) => {
+        if (message.ok === false && message.e?.code === "PAIR_COMMIT") {
+          releaseFail();
+          await failPaused;
+        }
+        return message;
+      },
+    },
+    pairing: begun.pending,
+  };
+  begun.pending.session = session;
+
+  const revealPromise = gateway.pairs.handle(session, { t: "req", id: 1, m: "pair.reveal", p: { n: "wrong-nonce-11111111" } });
+  await failReached;
+  const cancelPromise = gateway.pairs.handle(session, { t: "req", id: 2, m: "pair.cancel" });
+  unblockFail();
+  await Promise.all([revealPromise, cancelPromise]);
+
+  assert.equal(gateway.pairs.coolingDown(hello, link), true);
+  assert.equal(gateway.pairs.denials.get(`dev:${hello.deviceId}`)?.count, 1);
 });

@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.39.2
+
+- 局域网请求配对状态一致性修复：核对码承诺校验不通过后，紧跟到达的取消消息不会抹除单来源冷却退避记录。
+
+- LAN pair request state fix: when a commitment check fails during reveal, an immediately following cancel message no longer clears the per-source cooldown record.
+
 ## 0.39.1
 
 - 局域网请求配对收尾修复：电脑端通知和岛上活动的「码一致，允许」「拒绝」按钮绑定当前请求的 6 位核对码，点击过时通知上的旧按钮不会误批准新请求；手机在配对确认阶段主动取消不再按电脑拒绝计入单来源 5 分钟退避（仍受每分钟 5 次、每小时 20 次的全局上限约束），冷却期内返回 `rate-limited` 让手机正确提示「尝试太多，请扫码配对或稍后再试」而非「电脑上拒绝了」。

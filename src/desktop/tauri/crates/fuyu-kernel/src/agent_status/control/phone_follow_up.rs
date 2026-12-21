@@ -7,8 +7,7 @@ use std::{
 use crate::{
     agent_status::transcript,
     plugin_kernel::mobile_new_session_grants::{
-        read_paired_device_book, MobileNewSessionStore, NewSessionPermissionCap, PairedDeviceRecord,
-        MAX_RUNNING,
+        read_paired_device_book, MobileNewSessionStore, NewSessionPermissionCap, PairedDeviceRecord, MAX_RUNNING,
     },
 };
 
@@ -115,8 +114,11 @@ pub fn send_l1_in(
         provider,
         session_id,
         permission_mode,
-        interrupt::running_mobile_new_session_count(),
+        interrupt::running_mobile_new_session_count,
         |mode, device| l1::send_l1_resolved(dirs, provider, session_id, text, effort, model, mode, device, None),
+        |prov, sid| {
+            let _ = interrupt::stop_tracked_mobile_new_session(prov, sid);
+        },
     )
 }
 
@@ -137,28 +139,48 @@ pub fn send_l1_in_static(
         provider,
         session_id,
         permission_mode,
-        interrupt::running_mobile_new_session_count(),
+        interrupt::running_mobile_new_session_count,
         |mode, device| {
             l1::send_l1_resolved(dirs, provider, session_id, text, effort, model, mode, device, device.map(|_| store))
+        },
+        |prov, sid| {
+            let _ = interrupt::stop_tracked_mobile_new_session(prov, sid);
         },
     )
 }
 
+#[expect(clippy::too_many_arguments, reason = "testable follow-up harness takes running counter and revoke stopper hooks")]
 pub(super) fn send_l1_with(
     store: &Mutex<MobileNewSessionStore>,
     dirs: ControlDirs<'_>,
     provider: &str,
     session_id: &str,
     permission_mode: Option<&str>,
-    running_count: usize,
+    running_count: impl FnOnce() -> usize,
     run: impl FnOnce(Option<&str>, Option<&str>) -> ControlSendResult,
+    stop_on_revoke: impl FnOnce(&str, &str),
 ) -> ControlSendResult {
     let paired_book = read_paired_device_book(dirs.app).ok();
     match acquire_follow_up(store, paired_book.as_deref(), provider, session_id, permission_mode, running_count) {
         Err(rejected) => rejected,
         Ok((FollowUpGate::NotPhoneSession, _)) => run(permission_mode, None),
         Ok((FollowUpGate::PhoneSession { device_id, permission_mode }, _in_flight)) => {
-            run(Some(&permission_mode), Some(&device_id))
+            let result = run(Some(&permission_mode), Some(&device_id));
+            if result.accepted {
+                let fresh_book = read_paired_device_book(dirs.app).ok();
+                let revoked = {
+                    let guard = store.lock().unwrap_or_else(PoisonError::into_inner);
+                    is_follow_up_revoked(&guard, fresh_book.as_deref(), provider, session_id)
+                };
+                if revoked {
+                    stop_on_revoke(provider, session_id);
+                    return ControlSendResult::rejected(
+                        "DEVICE_NOT_ALLOWED",
+                        "Authorization was revoked while continuing the session.",
+                    );
+                }
+            }
+            result
         }
     }
 }
@@ -169,10 +191,10 @@ pub fn acquire_follow_up<'a>(
     provider: &str,
     session_id: &str,
     permission_mode: Option<&str>,
-    running_count: usize,
+    running_count: impl FnOnce() -> usize,
 ) -> Result<(FollowUpGate, Option<FollowUpInFlightGuard<'a>>), ControlSendResult> {
     let mut guard = store.lock().unwrap_or_else(PoisonError::into_inner);
-    let gate = gate_follow_up(&guard, paired_book, provider, session_id, permission_mode, running_count)?;
+    let gate = gate_follow_up(&guard, paired_book, provider, session_id, permission_mode, running_count())?;
     match gate {
         FollowUpGate::NotPhoneSession => Ok((FollowUpGate::NotPhoneSession, None)),
         FollowUpGate::PhoneSession { device_id, permission_mode } => {
@@ -200,6 +222,33 @@ pub fn register_observed_session_alias(
     guard.register_phone_session_alias(provider, source_session_id, trimmed)
 }
 
+fn owner_still_trusted(
+    store: &MobileNewSessionStore,
+    paired_book: Option<&[PairedDeviceRecord]>,
+    device_id: &str,
+    fingerprint: &str,
+    paired_at: i64,
+) -> bool {
+    store
+        .is_device_authorized(device_id, paired_book)
+        .is_some_and(|paired| {
+            fingerprint.is_empty() || (paired.fingerprint == fingerprint && paired.paired_at == paired_at)
+        })
+}
+
+fn is_follow_up_revoked(
+    store: &MobileNewSessionStore,
+    paired_book: Option<&[PairedDeviceRecord]>,
+    provider: &str,
+    session_id: &str,
+) -> bool {
+    let Some(record) = store.phone_session(provider, session_id) else {
+        return true;
+    };
+    !store.grant().enabled
+        || !owner_still_trusted(store, paired_book, &record.device_id, &record.fingerprint, record.paired_at)
+}
+
 pub fn gate_follow_up(
     store: &MobileNewSessionStore,
     paired_book: Option<&[PairedDeviceRecord]>,
@@ -217,13 +266,7 @@ pub fn gate_follow_up(
             "Starting or continuing phone-started sessions is turned off on this computer.",
         ));
     }
-    let owner_still_trusted = store
-        .is_device_authorized(&record.device_id, paired_book)
-        .is_some_and(|paired| {
-            record.fingerprint.is_empty()
-                || (paired.fingerprint == record.fingerprint && paired.paired_at == record.paired_at)
-        });
-    if !owner_still_trusted {
+    if !owner_still_trusted(store, paired_book, &record.device_id, &record.fingerprint, record.paired_at) {
         return Err(ControlSendResult::rejected(
             "DEVICE_NOT_ALLOWED",
             "The phone that started this session is no longer allowed to start sessions on this computer.",

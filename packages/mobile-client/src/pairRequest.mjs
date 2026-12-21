@@ -135,7 +135,7 @@ export class PairRequests {
 
   end(pending) {
     this.release(pending);
-    if (pending.settled || pending.cancelled || (!pending.code && !pending.penalize)) return;
+    if (pending.settled || (pending.cancelled && !pending.penalize) || (!pending.code && !pending.penalize)) return;
     pending.settled = true;
     this.recordDenial(pending.hello, pending.link);
   }
@@ -164,7 +164,7 @@ export class PairRequests {
       return this.settle(pending);
     }
     if (request.m === "pair.cancel") {
-      pending.cancelled = true;
+      if (!pending.penalize) pending.cancelled = true;
       await answer({});
       pending.controller.abort();
       pending.link.close(4403, "cancelled");
@@ -179,6 +179,7 @@ export class PairRequests {
     const nonce = request.p?.n;
     if (!(await checkPairCommit("phone", hello.publicKey, nonce, hello.pairCommit))) {
       pending.penalize = true;
+      this.end(pending);
       await fail("PAIR_COMMIT", "the revealed nonce does not match the commitment");
       pending.controller.abort();
       pending.link.close(4403, "commit");
