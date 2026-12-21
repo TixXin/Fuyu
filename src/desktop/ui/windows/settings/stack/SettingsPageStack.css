@@ -1,0 +1,83 @@
+.settings-stack {
+  --settings-content-max: 880px;
+  --settings-pad-inline: 28px;
+  --settings-gutter: var(--settings-pad-inline);
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  padding-bottom: 28px;
+}
+
+.settings-stack > :is(.settings-layout-guard, .recent-crash-banner) {
+  margin-inline: var(--settings-gutter);
+}
+
+.settings-stack__jump {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  max-width: calc(var(--settings-content-max) + var(--settings-gutter) * 2);
+  padding: 0 var(--settings-gutter) 6px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.settings-stack__jump > span {
+  margin-right: 4px;
+}
+
+.settings-stack__jump > button {
+  height: 24px;
+  padding: 0 9px;
+  color: var(--color-text-muted);
+  background: transparent;
+  border: 1px solid rgba(var(--overlay-rgb, 255, 255, 255), 0.1);
+  border-radius: var(--radius-pill);
+  font: inherit;
+  cursor: pointer;
+}
+
+.settings-stack__jump > button:hover {
+  color: var(--color-text);
+  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.06);
+}
+
+.settings-stack__jump > button[aria-current="true"] {
+  color: var(--color-text);
+  border-color: rgba(var(--overlay-rgb, 255, 255, 255), 0.22);
+}
+
+.settings-stack__jump > button:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+
+.settings-stack__page {
+  min-width: 0;
+  max-width: calc(var(--settings-content-max) + var(--settings-gutter) * 2);
+}
+
+.settings-stack__page[data-page-width="wide"] {
+  --settings-content-max: 1440px;
+}
+
+.settings-stack__page + .settings-stack__page {
+  margin-top: 14px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(var(--overlay-rgb, 255, 255, 255), 0.08);
+}
+
+.settings-stack__title {
+  margin: 0;
+  padding: 0 var(--settings-gutter) 10px;
+  color: var(--color-text);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.settings-stage .settings-stack__panel.editor-panel {
+  overflow: visible;
+  padding: 2px var(--settings-gutter) 0;
+}

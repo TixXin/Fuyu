@@ -1,4 +1,4 @@
-type Layout = "island" | "classic";
+type Layout = "island" | "classic" | "fuyu:columns" | "fuyu:seven";
 type Tab = "island" | "features" | "agents" | "notify" | "general" | "plugins" | "about";
 type Region = "bar" | "panel" | "display" | "look" | "place" | "motion" | "wings";
 
@@ -45,10 +45,12 @@ export const zhCN: SettingsIslandFirstText = {
     menu: "窗口排法",
     row: "设置窗口的排法",
     menuHint: "换一种设置窗口的排法，里面的设置不变",
-    names: { island: "以岛为中心", classic: "经典侧栏" },
+    names: { island: "以岛为中心", classic: "经典侧栏", "fuyu:columns": "三栏递进", "fuyu:seven": "七入口" },
     ideas: {
       island: "顶部分大类，点岛上的哪一块就改哪一块",
       classic: "左侧栏列出全部设置页，和以前一样",
+      "fuyu:columns": "区域、页、设置从左到右三栏，没有标签页",
+      "fuyu:seven": "七个平级入口，页内一排分段，功能和插件在一个工作台里",
     },
     defaultMark: "默认",
     pluginMark: "插件",
@@ -94,10 +96,12 @@ export const en: SettingsIslandFirstText = {
     menu: "Window layout",
     row: "Settings window layout",
     menuHint: "Arrange the Settings window differently; the settings stay the same",
-    names: { island: "Island first", classic: "Classic sidebar" },
+    names: { island: "Island first", classic: "Classic sidebar", "fuyu:columns": "Three columns", "fuyu:seven": "Seven entries" },
     ideas: {
       island: "Categories on top; click a part of the island to change it",
       classic: "Every settings page in a sidebar, as before",
+      "fuyu:columns": "Areas, pages and settings in three columns, with no tabs",
+      "fuyu:seven": "Seven flat entries with one row of sections; features and plugins share a workbench",
     },
     defaultMark: "Default",
     pluginMark: "Plugin",

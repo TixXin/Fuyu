@@ -11,8 +11,15 @@ const COMMON_TLDS = new Set(["com", "net", "org", "io", "dev", "app", "ai", "xyz
 const IGNORED_HOSTS = /^(?:localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[::1\]|www\.w3\.org|(?:[\w-]+\.)*example\.(?:com|org|net))$/i;
 const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 const HOST_NAME = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
-const URL_PATTERN = /\b(?:https?|wss?|ftp):\/\/([^/\s"'`:?#$\\]+)/gi;
-const URL_AFTER_USERINFO = /\b(?:https?|wss?|ftp):\/\/[^/\s"'`?#\\]*@([^/\s"'`:?#$\\@]+)/gi;
+const PARSED_HOST = /^(?:\[[0-9a-f:.]+\]|(?:[a-z0-9_-]{1,63}\.)+(?:[a-z]{2,24}|xn--[a-z0-9-]{1,59}))$/;
+const URL_START = /\b(?:https?|wss?|ftp):\/\//gi;
+const URL_AUTHORITY = /[^/\s"'`?#\\]*/y;
+const ASCII_HOST_RUN = /^[a-z0-9.-]+/i;
+const PARSED_HOST_RUN = /^(?:[\p{L}\p{N}\p{M}\p{Cf}.%_-]|[\u3002\uff0e\uff61](?=[a-z0-9]))+/iu;
+const HOST_LABEL_BREAK = /[.\u3002\uff0e\uff61]/;
+const CJK_TEXT = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]/u;
+const BRACKETED = /^\[[^\]]*\]/;
+const MAX_HOST_RUN = 1024;
 const SCHEME_ONLY = /^(?:https?|wss?):\/\/[^/?#]*$/i;
 const IMPORT_BEFORE = /(?:(?:^|[^\w$.])from|(?:^|[^\w$.])import|(?:^|[^\w$.])require\s*\(|(?:^|[^\w$.])import\s*\()\s*$/;
 
@@ -35,16 +42,42 @@ export function isHost(value, strict) {
   return tld.length === 2 || COMMON_TLDS.has(tld);
 }
 
-function hostsIn(value, strict) {
+function hostSegments(authority) {
+  const pieces = authority.split("@");
+  const first = authority.split(/[:$]/, 1)[0].replace(/^[^@]*@/, "");
+  const afterUser = (pieces.length > 1 ? pieces.slice(1) : pieces).map((piece) => BRACKETED.exec(piece)?.[0] ?? piece.split(/[:$]/, 1)[0]);
+  return [first, ...afterUser];
+}
+
+function parsedHost(segment) {
+  const run = BRACKETED.test(segment) ? segment : (PARSED_HOST_RUN.exec(segment)?.[0] ?? "");
+  if (!run || run.length > MAX_HOST_RUN) return null;
+  const lastLabel = run.split(HOST_LABEL_BREAK).pop();
+  if (/[a-z0-9]/i.test(lastLabel) && CJK_TEXT.test(lastLabel)) return null;
+  try {
+    const host = normalizeHost(new URL(`http://${run}/`).hostname);
+    return IPV4.test(host) || PARSED_HOST.test(host) ? host : null;
+  } catch {
+    return null;
+  }
+}
+
+function urlHosts(value) {
   const found = new Set();
-  for (const match of value.matchAll(URL_PATTERN)) {
-    const host = normalizeHost(match[1].replace(/^[^@]*@/, ""));
-    if (isUrlHost(host)) found.add(host);
+  for (const match of value.matchAll(URL_START)) {
+    URL_AUTHORITY.lastIndex = match.index + match[0].length;
+    for (const segment of hostSegments(URL_AUTHORITY.exec(value)[0])) {
+      const plain = normalizeHost(ASCII_HOST_RUN.exec(segment)?.[0] ?? "");
+      if (isUrlHost(plain)) found.add(plain);
+      const parsed = parsedHost(segment);
+      if (parsed) found.add(parsed);
+    }
   }
-  for (const match of value.matchAll(URL_AFTER_USERINFO)) {
-    const host = normalizeHost(match[1]);
-    if (isUrlHost(host)) found.add(host);
-  }
+  return found;
+}
+
+function hostsIn(value, strict) {
+  const found = urlHosts(value);
   if (!found.size && isHost(value.trim(), strict)) found.add(normalizeHost(value.trim()));
   return [...found].filter((host) => !IGNORED_HOSTS.test(host));
 }

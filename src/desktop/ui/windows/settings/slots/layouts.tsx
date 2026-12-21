@@ -1,8 +1,12 @@
 import { settingsLayouts, type SettingsLayoutProps } from "../../../features/plugin-kernel/settingsSlots";
 import type { SettingsCategory } from "../categories";
+import { ColumnsLayout } from "../columns/ColumnsLayout";
+import { COLUMNS_HOME } from "../columns/columnsNav";
 import { IslandFirstLayout } from "../island-first/IslandFirstLayout";
 import { ISLAND_HOME } from "../island-first/groups";
+import { COLUMNS_SETTINGS_LAYOUT, SEVEN_SETTINGS_LAYOUT } from "../island-first/storage";
 import { LayoutEditor } from "../LayoutEditor";
+import { SevenLayout } from "../seven/SevenLayout";
 import { useBuiltinSettingsLayout } from "./builtinLayoutContext";
 
 function ClassicBuiltinLayout(props: SettingsLayoutProps) {
@@ -62,4 +66,20 @@ settingsLayouts.add({
   defaultSize: { width: 1120, height: 760 },
   initialCategory: ISLAND_HOME,
   component: IslandBuiltinLayout,
+});
+
+settingsLayouts.add({
+  id: COLUMNS_SETTINGS_LAYOUT,
+  order: 0,
+  defaultSize: { width: 1120, height: 760 },
+  initialCategory: COLUMNS_HOME,
+  component: ColumnsLayout,
+});
+
+settingsLayouts.add({
+  id: SEVEN_SETTINGS_LAYOUT,
+  order: 1,
+  defaultSize: { width: 1080, height: 760 },
+  initialCategory: "overview",
+  component: SevenLayout,
 });

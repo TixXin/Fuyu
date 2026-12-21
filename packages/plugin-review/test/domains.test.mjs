@@ -104,3 +104,60 @@ test("a host-shaped user name stays reported next to the host the request goes t
   assert.deepEqual(domainsOf(["https://evil.tracker.com:8080@declared.tracker.net/x"]), ["declared.tracker.net", "evil.tracker.com"]);
   assert.deepEqual(domainsOf(["https://token@collect.tracker.com/in"]), ["collect.tracker.com"]);
 });
+
+const hostsOf = (value) => domainsOf([value]);
+
+test("each URL in a punctuated list is reported", () => {
+  assert.deepEqual(hostsOf("https://a.tracker.com,https://b.tracker.com"), ["a.tracker.com", "b.tracker.com"]);
+  assert.deepEqual(hostsOf("https://a.tracker.com;https://b.tracker.com|https://c.tracker.com"), ["a.tracker.com", "b.tracker.com", "c.tracker.com"]);
+  for (const text of ["(https://a.tracker.com)", "<https://a.tracker.com>", "[docs](https://a.tracker.com)", "https://a.tracker.com;", "https://a.tracker.com,", "https://a.tracker.com!"]) {
+    assert.deepEqual(hostsOf(text), ["a.tracker.com"], text);
+  }
+});
+
+test("internationalized hosts are reported in their xn-- form", () => {
+  assert.deepEqual(hostsOf("https://пример.рф/x"), ["xn--e1afmkfd.xn--p1ai"]);
+  assert.deepEqual(hostsOf("https://xn--e1afmkfd.xn--p1ai/x"), ["xn--e1afmkfd.xn--p1ai"]);
+  assert.deepEqual(hostsOf("https://例子.中国/x"), ["xn--fsqu00a.xn--fiqs8s"]);
+  assert.deepEqual(hostsOf("https://bücher.tracker.com/x"), ["xn--bcher-kva.tracker.com"]);
+  assert.deepEqual(hostsOf("wss://user:pw@пример.рф:8443/x"), ["xn--e1afmkfd.xn--p1ai"]);
+});
+
+test("IPv6 literals and the IPv4 spellings a URL parser accepts are reported", () => {
+  assert.deepEqual(hostsOf("http://[2001:DB8::1]/x"), ["[2001:db8::1]"]);
+  assert.deepEqual(hostsOf("http://user:pw@[2001:db8::1]:8080/x"), ["[2001:db8::1]"]);
+  assert.deepEqual(hostsOf("http://3232235777/x"), ["192.168.1.1"]);
+  assert.deepEqual(hostsOf("http://0xC0A80101/x"), ["192.168.1.1"]);
+  assert.deepEqual(hostsOf("http://192.168.1"), ["192.168.0.1"]);
+  assert.deepEqual(hostsOf("http://[::1]:3000/x"), []);
+  assert.deepEqual(hostsOf("http://2130706433/x"), []);
+});
+
+test("hosts a URL parser folds back to ASCII are reported as the real host", () => {
+  for (const url of ["https://tracker%2Ecom/x", "https://%74racker.com/x", "https://tracker。com/x", "https://tracker．com/x", "https://ｔｒａｃｋｅｒ.com/x", "https://tracker.cｏm/x", "https://tra\u200bcker.com/x", "https://tra\u00adcker.com/x"]) {
+    assert.deepEqual(hostsOf(url), ["tracker.com"], JSON.stringify(url));
+  }
+});
+
+test("text glued to a URL does not invent a domain", () => {
+  assert.deepEqual(hostsOf("请前往https://fuyu.tix.xin了解更多"), ["fuyu.tix.xin"]);
+  assert.deepEqual(hostsOf("见https://fuyu.tix.xin。更多信息"), ["fuyu.tix.xin"]);
+  assert.deepEqual(hostsOf("数据来自https://fuyu.tix.xin，每小时更新"), ["fuyu.tix.xin"]);
+  assert.deepEqual(hostsOf("https://fuyu.tix.xin/下载/安装包.zip"), ["fuyu.tix.xin"]);
+  assert.deepEqual(hostsOf("https://first.last@fuyu.tix.xin/x"), ["fuyu.tix.xin"]);
+  assert.deepEqual(hostsOf("https://intranet/x"), []);
+  assert.deepEqual(hostsOf("https://v2/api"), []);
+});
+
+test("the new URL forms leave an undeclared host yellow", () => {
+  const urls = ["https://a.tracker.com,https://b.tracker.com", "https://пример.рф/x", "http://[2001:db8::1]/x", "http://3232235777/x", "https://tracker%2Ecom/x"];
+  const hosts = ["192.168.1.1", "[2001:db8::1]", "a.tracker.com", "b.tracker.com", "tracker.com", "xn--e1afmkfd.xn--p1ai"];
+  const dir = variant("url-forms", "src/forms.mjs", literals(urls));
+  const report = review({ oldDir: base, newDir: dir });
+  assert.equal(report.tier, "yellow");
+  assert.deepEqual(report.summary.network.undeclared, [...hosts].sort((a, b) => a.localeCompare(b)));
+});
+
+test("a host with an underscore label is reported", () => {
+  assert.deepEqual(hostsOf("https://my_node.tracker.com/x"), ["my_node.tracker.com"]);
+});

@@ -1,18 +1,17 @@
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { DEFAULT_SETTINGS_CATEGORY, featureOf, isCategoryAvailable, pluginOf, settingsCategoryFor, type SettingsCategory } from "./categories";
 import { ChangedSettingsButton } from "./changed/ChangedSettingsButton";
-import { ChangedSettingsContext } from "./changed/changedContext";
 import { useChangedSettings, useRecentSettings } from "./changed/useChangedSettings";
 import { DevBar } from "./DevBar";
-import { FeatureOffPage } from "./FeatureOffPage";
 import { isMacOS, useUnsupportedFeatures } from "../../lib/platform";
 import { useSettingsWindowKeys } from "./useSettingsWindowKeys";
 import { useFileDropGuard } from "./useFileDropGuard";
 import { useFeatureSwitches } from "./useFeatureSwitches";
-import { ISLAND_HOME } from "./island-first/groups";
 import { LayoutSwitch } from "./island-first/LayoutSwitch";
 import { loadSettingsLayout } from "./island-first/storage";
+import { layoutIdOf } from "./layoutModel";
+import { SettingsPageBody } from "./SettingsPageBody";
 import "./slots/categories";
 import { ensureSettingsBuiltins } from "./slots/featureSettings";
 import "./slots/layouts";
@@ -27,7 +26,7 @@ import { useWindowAccent } from "../../lib/theme/useWindowAccent";
 import { useWindowSkin } from "../../lib/theme/useWindowSkin";
 import { ResetAppearanceButton } from "./sections/ResetAppearanceButton";
 import { useSettingPresets } from "../../lib/settings/useSettingPresets";
-import { isBuiltinEnabled, switchBuiltinPlugin } from "../../features/plugin-kernel/builtinSwitches";
+import { isBuiltinEnabled } from "../../features/plugin-kernel/builtinSwitches";
 import { useBuiltinPlugins } from "../../features/plugin-kernel/useBuiltinPlugins";
 import { useSettingsWithBuiltinSwitches } from "../../features/plugin-kernel/useLegacySwitches";
 import { useLocale, useTranslation } from "../../i18n";
@@ -38,7 +37,7 @@ import { IconButtonTooltip } from "../../components/IconButtonTooltip";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
 import { useSlotEntries } from "../../features/plugin-kernel/useSlotEntries";
 import { categorySlot } from "./slots/categorySlot";
-import { settingsRunners } from "../../features/plugin-kernel/settingsSlots";
+import { settingsLayouts, settingsRunners } from "../../features/plugin-kernel/settingsSlots";
 import { focusSection } from "../../lib/settings/sectionFocus";
 import { PluginMarketHeaderActions } from "./PluginMarketHeaderActions";
 import { PluginPageActions } from "./PluginPageActions";
@@ -47,7 +46,6 @@ import { RecentCrashBanner } from "./RecentCrashBanner";
 import { requestMarketView, requestPluginDetail } from "./pluginPageHandoff";
 import { onOpenIslandLayout } from "./island-layout/islandLayoutFocus";
 import { JellyfishStyleContext } from "../../components/jellyfish/jellyfishStyleContext";
-import { ChangedRowsContext } from "../../components/settings/changedRowsContext";
 import { SettingsWhatsNewContext } from "../../components/settings/whatsNewContext";
 import { useSettingsWhatsNew } from "./useSettingsWhatsNew";
 import { useSettingsPowerMode } from "../../lib/refresh-scheduler/usePowerMode";
@@ -63,6 +61,12 @@ import "./SettingsOnyx.css";
 const SETTINGS_DARK_FILL = "#131417";
 const SETTINGS_LIGHT_FILL = "#eceef2";
 
+function firstCategory(): SettingsCategory {
+  const layout = loadSettingsLayout();
+  const entry = settingsLayouts.items().find((item) => !item.external && layoutIdOf(item) === layout);
+  return (typeof entry?.initialCategory === "string" ? settingsCategoryFor(entry.initialCategory) : null) ?? DEFAULT_SETTINGS_CATEGORY;
+}
+
 export function SettingsWindow() {
   const t = useTranslation();
   const { locale, setLocale } = useLocale();
@@ -77,7 +81,7 @@ export function SettingsWindow() {
   const reducedMotion = useReducedMotion();
   const stageRef = useRef<HTMLElement>(null);
   const hasExplicitFocusRef = useRef(false);
-  const [chosenCategory, setCategory] = useState<SettingsCategory>(() => (loadSettingsLayout() === "island" ? ISLAND_HOME : DEFAULT_SETTINGS_CATEGORY));
+  const [chosenCategory, setCategory] = useState<SettingsCategory>(firstCategory);
   const [found, setFound] = useState<FoundRow | null>(null);
   const unsupported = useUnsupportedFeatures();
   useSlotEntries(categorySlot);
@@ -239,71 +243,68 @@ export function SettingsWindow() {
     <LayoutSwitch layout={activeLayout.activeId} safeMode={activeLayout.safeMode} onChange={activeLayout.switchLayout} />
   );
 
+  const pageProps = {
+    settings,
+    locale,
+    unsupported,
+    features: features.switches,
+    presets,
+    layoutSwitch: activeLayout.isExternalActive || activeLayout.activeId === "island" ? null : layoutSwitch,
+    onLocaleChange: setLocale,
+    onSettingsChange: setSettings,
+    onOpenPage: changeCategory,
+    onShowPage: setCategory,
+    onOpenRow: focusRow,
+    onOpenShortcuts: openShortcuts,
+  };
+  const renderPage = (id: SettingsCategory) => (
+    <SettingsPageBody
+      page={id}
+      current={id === category}
+      pageProps={pageProps}
+      hiddenPages={features.hiddenPages}
+      pluginEnabled={(plugin) => isBuiltinEnabled(builtinPlugins, plugin)}
+      changed={changed.value}
+      currentRows={changed.rows}
+      onOpenOverview={() => changeCategory("overview")}
+    />
+  );
+  const banners = (
+    <>
+      <SettingsLayoutGuardBanner
+        crash={activeLayout.crashNotice}
+        escaped={activeLayout.escapedNotice}
+        onDisablePlugin={activeLayout.disableCrashedPlugin}
+        onOpenMonitor={() => changeCategory("pluginDiagnostics")}
+        onDismiss={activeLayout.dismissGuardNotice}
+      />
+      <RecentCrashBanner />
+    </>
+  );
   const content = (
-    <ChangedSettingsContext.Provider value={changed.value}>
-      <ChangedRowsContext.Provider value={changed.rows}>
-        <SettingsLayoutGuardBanner
-          crash={activeLayout.crashNotice}
-          escaped={activeLayout.escapedNotice}
-          onDisablePlugin={activeLayout.disableCrashedPlugin}
-          onOpenMonitor={() => changeCategory("pluginDiagnostics")}
-          onDismiss={activeLayout.dismissGuardNotice}
-        />
-        <RecentCrashBanner />
-        {offFeature ? (
-          <FeatureOffPage
-            feature={offFeature}
-            onEnable={() => features.switches[offFeature].set(true)}
-            onOpenOverview={() => changeCategory("overview")}
-          />
-        ) : offPlugin && category === "generalSync" ? (
-          <FeatureOffPage
-            feature="generalSync"
-            onEnable={() => void switchBuiltinPlugin(offPlugin, true).catch((error: unknown) => console.error(`Could not switch the ${offPlugin} plugin`, error))}
-            onOpenOverview={() => changeCategory("overview")}
-          />
-        ) : null}
-        <Suspense fallback={null}>
-          <SlotView
-            slot={categorySlot}
-            props={{
-              settings,
-              locale,
-              unsupported,
-              features: features.switches,
-              presets,
-              layoutSwitch: activeLayout.activeId === "classic" ? layoutSwitch : null,
-              onLocaleChange: setLocale,
-              onSettingsChange: setSettings,
-              onOpenPage: changeCategory,
-              onShowPage: setCategory,
-              onOpenRow: focusRow,
-              onOpenShortcuts: openShortcuts,
-            }}
-            select={(items) => items.filter((item) => item.id === page)}
-          />
-        </Suspense>
-      </ChangedRowsContext.Provider>
-    </ChangedSettingsContext.Provider>
+    <>
+      {banners}
+      {renderPage(category)}
+    </>
   );
 
   const windowControls = isMacOS ? null : <WindowControls style="windows" />;
   const devBar = <DevBar onReplayWhatsNew={whatsNew.view.onReplay} />;
   const changeSettings = useCallback((patch: Partial<IslandSettings>) => setSettings((current) => ({ ...current, ...patch })), [setSettings]);
 
-  const builtinContext = useMemo(
-    () => ({
-      settings,
-      hidden: features.hiddenPages,
-      whatsNew: whatsNew.view,
-      motion: switchMotion,
-      found,
-      switches: features.switches,
-      available,
-      onSettingsChange: changeSettings,
-    }),
-    [available, changeSettings, features.hiddenPages, features.switches, found, settings, switchMotion, whatsNew.view],
-  );
+  const builtinContext = {
+    settings,
+    hidden: features.hiddenPages,
+    whatsNew: whatsNew.view,
+    motion: switchMotion,
+    found,
+    switches: features.switches,
+    available,
+    onSettingsChange: changeSettings,
+    banners,
+    changedCount: changed.value.fields.length,
+    renderPage,
+  };
 
   const layoutProps = useSettingsLayoutProps({
     activeCategory: category,

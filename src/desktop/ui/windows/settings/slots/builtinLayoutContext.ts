@@ -1,4 +1,4 @@
-import { createContext, useContext } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import type { IslandSettings } from "../../../lib/settings/types";
 import type { SettingsCategory } from "../categories";
 import type { FeatureSwitches } from "../useFeatureSwitches";
@@ -15,6 +15,9 @@ export interface BuiltinSettingsLayoutValue {
   readonly switches: FeatureSwitches;
   readonly available: (page: SettingsCategory) => boolean;
   readonly onSettingsChange: (patch: Partial<IslandSettings>) => void;
+  readonly banners: ReactNode;
+  readonly changedCount: number;
+  readonly renderPage: (page: SettingsCategory) => ReactNode;
 }
 
 export const BuiltinSettingsLayoutContext = createContext<BuiltinSettingsLayoutValue | null>(null);

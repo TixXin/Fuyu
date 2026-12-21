@@ -71,14 +71,97 @@ const dragsWindowAt = (x: number, y: number) => {
   }
   return false;
 };
+const BUILTIN_LAYOUTS = ["classic", "island", "fuyu:columns", "fuyu:seven"];
 const openGeneral = () => click(".settings-sidebar__item[data-category='general']");
 const chooseLayout = async (layout: string) => {
   if (document.querySelector(".settings-sidebar")) await openGeneral();
+  if (document.querySelector(".cols") && !document.querySelector(".layout-switch__button")) {
+    await click(".cols-rail__item[data-area='general']");
+    await click(".cols-list__leaf[data-leaf='startup']");
+  }
+  if (document.querySelector(".seven") && !document.querySelector(".layout-switch__button")) await click(".seven-rail__item[data-entry='system']");
   await click(".layout-switch__button");
-  check(document.querySelectorAll(".layout-switch__item[role='menuitemradio']").length === 2, "The layout menu lists the island-first and classic layouts");
+  check(document.querySelectorAll(".layout-switch__item[role='menuitemradio']").length === BUILTIN_LAYOUTS.length, "The layout menu lists every built-in layout");
   const hint = element(".layout-switch__caption").getBoundingClientRect();
   check(!dragsWindowAt((hint.left + hint.right) / 2, (hint.top + hint.bottom) / 2), "Open popovers under the top bar do not drag the window");
   await click(`.layout-switch__item[data-layout='${layout}']`);
+};
+const stackPages = () => element(".settings-stack").dataset.stackPages;
+const leafSwitch = (leaf: string) => element(`.cols-list__leaf[data-leaf='${leaf}']`).parentElement!.querySelector<HTMLInputElement>("input[role='switch']");
+const checkColumnsLayout = async () => {
+  await chooseLayout("fuyu:columns");
+  check(document.querySelector(".cols") && !document.querySelector(".settings-sidebar") && localStorage.getItem(SETTINGS_LAYOUT_STORAGE_KEY) === "fuyu:columns", "Choosing the three-column layout switches to it and remembers it");
+  check(lastLayoutCall()?.layout === "fuyu:columns" && lastLayoutCall()?.defaultSize?.width === 1120 && lastLayoutCall()?.defaultSize?.height === 760, "A built-in layout the window does not know by name sends its own default size");
+  check(!document.querySelector(".settings-tabs, .settings-subtabs, .settings-page__crumb-back"), "The three-column layout has no in-page tabs, sub-tabs or breadcrumb");
+  check([...document.querySelectorAll<HTMLElement>(".cols-rail__areas .cols-rail__item")].map((item) => item.dataset.area).join() === "features,island,ai,notify,shortcuts,general", "Its first column lists the six areas");
+  await click(".cols-rail__item[data-area='features']");
+  check(text(".cols-detail .settings-page__title") === "待办" && stackPages() === "todos|todosArchive" && document.querySelectorAll(".settings-stack__page").length === 2, "A feature that used to have tabs shows its pages one under another");
+  check(Boolean(leafSwitch("todos")) && !leafSwitch("messages"), "Features with a master switch carry it in the list");
+  await act(async () => { leafSwitch("todos")!.click(); });
+  await wait(60);
+  check(pluginOn("todos") === false && document.querySelectorAll(".cols-detail .feature-off").length === 1 && Boolean(document.querySelector(".cols-list__leaf[data-leaf='todos']")), "Switching a feature off in the list keeps it listed and shows one notice instead of its pages");
+  await act(async () => { leafSwitch("todos")!.click(); });
+  await wait(60);
+  check(pluginOn("todos") === true && stackPages() === "todos|todosArchive", "Switching it back on brings its pages back");
+  await click(".settings-stack__jump button[data-stack-jump='todosArchive']");
+  check(element(".settings-stack__jump button[data-stack-jump='todosArchive']").getAttribute("aria-current") === "true" && element(".cols-detail__scroll").scrollTop > 0, "The jump links scroll to a page further down");
+  await click(".cols-rail__item[data-area='notify']");
+  check(text(".cols-detail .settings-page__title") === "总览" && Boolean(document.querySelector(".cols-list__leaf[data-leaf='noticeTodos']")), "Each area opens on its first page and lists the rest in the second column");
+  await click(".cols-rail__item[data-area='features']");
+  check(stackPages() === "todos|todosArchive", "Coming back to an area returns to the page it was on");
+  await type("多任务流动");
+  await wait(400);
+  check(document.querySelectorAll(".cols-results button").length > 0 && !document.querySelector(".cols-list"), "Searching replaces the two right columns with the results");
+  await click(".cols-results button");
+  check(stackPages() === "todos|todosArchive" && element<HTMLInputElement>("input[data-settings-search]").value === "" && Boolean(document.querySelector(".cols-detail .settings-row--found")), "Picking a result opens its page, marks the row and clears the box");
+  await act(async () => {
+    requestSettingsFocus("savePath");
+    window.dispatchEvent(new StorageEvent("storage", { key: SETTINGS_FOCUS_STORAGE_KEY, newValue: localStorage.getItem(SETTINGS_FOCUS_STORAGE_KEY) }));
+  });
+  await wait(60);
+  check(stackPages() === "todos|todosArchive" && element(".settings-stack__jump button[data-stack-jump='todosArchive']").getAttribute("aria-current") === "true", "A link from the island lands on the right page in this layout too");
+  await act(async () => { root.unmount(); });
+  root = createRoot(host);
+  await mount();
+  check(document.querySelector(".cols") && text(".cols-detail .settings-page__title") === "待办", "The settings window reopens in the three-column layout on its first page, not on the overview");
+};
+const moduleSwitch = (module: string) => element(`.seven-modules__item[data-module='${module}']`).parentElement!.querySelector<HTMLInputElement>("input[role='switch']");
+const activeSegment = () => document.querySelector<HTMLElement>(".seven-segments__item[aria-current='true']")?.dataset.segment;
+const checkSevenLayout = async () => {
+  await chooseLayout("fuyu:seven");
+  check(document.querySelector(".seven") && !document.querySelector(".cols") && localStorage.getItem(SETTINGS_LAYOUT_STORAGE_KEY) === "fuyu:seven", "Choosing the seven-entry layout switches to it and remembers it");
+  check(lastLayoutCall()?.layout === "fuyu:seven" && lastLayoutCall()?.defaultSize?.width === 1080, "The seven-entry layout sends its own default size too");
+  check(
+    [...document.querySelectorAll<HTMLElement>(".seven-rail__entries .seven-rail__item")].map((item) => item.dataset.entry).join() === "overview,desktop,modules,ai,notify,shortcuts,system"
+      && Boolean(document.querySelector(".seven-rail__about[data-entry='about']")),
+    "Its sidebar lists seven flat entries with About as a card at the bottom",
+  );
+  check(!document.querySelector(".settings-tabs, .settings-subtabs"), "It draws one row of sections of its own instead of the classic tabs and sub-tabs");
+  await click(".seven-rail__item[data-entry='modules']");
+  check(activeSegment() === "modulesMine" && stackPages() === "todos|todosArchive" && Boolean(moduleSwitch("todos")) && !moduleSwitch("messages"), "Features and plugins open as a workbench: modules on the left, the picked module's pages on the right");
+  await act(async () => { moduleSwitch("todos")!.click(); });
+  await wait(60);
+  check(pluginOn("todos") === false && document.querySelectorAll(".seven-modules__detail .feature-off").length === 1, "Switching a module off in the workbench shows one notice instead of its pages");
+  await act(async () => { moduleSwitch("todos")!.click(); });
+  await wait(60);
+  check(pluginOn("todos") === true && stackPages() === "todos|todosArchive", "Switching it back on brings its pages back");
+  await click(".seven-modules__item[data-module='music']");
+  check(stackPages() === "music|musicLyrics|musicLyricsStyle", "Picking another module swaps the pages on the right");
+  await click(".seven-segments__item[data-segment='modulesMarket']");
+  check(activeSegment() === "modulesMarket" && element(".seven-content").dataset.page === "pluginMarket" && !document.querySelector(".seven-modules"), "The market is a section next to the workbench");
+  await click(".seven-segments__item[data-segment='modulesMine']");
+  check(stackPages() === "music|musicLyrics|musicLyricsStyle", "Coming back to the workbench returns to the module it was on");
+  await click(".seven-rail__item[data-entry='desktop']");
+  check(activeSegment() === "desktopLook" && stackPages() === "theme|themeStyle" && document.querySelectorAll(".seven-segments__item").length === 3, "An entry opens on its first section, whose pages sit one under another");
+  await type("多任务流动");
+  await wait(400);
+  check(document.querySelectorAll(".seven-results button").length > 0 && !document.querySelector(".seven-content"), "Searching replaces the content with the results");
+  await click(".seven-results button");
+  check(stackPages() === "todos|todosArchive" && element<HTMLInputElement>("input[data-settings-search]").value === "" && Boolean(document.querySelector(".seven-modules__detail .settings-row--found")), "Picking a result opens its module, marks the row and clears the box");
+  await act(async () => { root.unmount(); });
+  root = createRoot(host);
+  await mount();
+  check(document.querySelector(".seven") && element(".seven-content").dataset.entry === "overview", "The settings window reopens in the seven-entry layout on its overview");
 };
 const type = async (value: string) => {
   const input = element<HTMLInputElement>("input[data-settings-search]");
@@ -97,12 +180,10 @@ try {
   await click(".layout-switch__button");
   const menuItems = [...document.querySelectorAll<HTMLElement>(".layout-switch__item[role='menuitemradio']")];
   check(
-    menuItems.length === 2
-      && menuItems[0]?.dataset.layout === "classic"
+    menuItems.map((item) => item.dataset.layout).join() === BUILTIN_LAYOUTS.join()
       && Boolean(menuItems[0]?.querySelector("em"))
-      && menuItems[1]?.dataset.layout === "island"
-      && !menuItems[1]?.querySelector("em"),
-    "The layout menu lists the classic sidebar first as default and island-first second",
+      && menuItems.slice(1).every((item) => !item.querySelector("em") && (item.querySelector("strong")?.textContent ?? "") !== "" && (item.querySelector("small")?.textContent ?? "") !== ""),
+    "The layout menu lists the classic sidebar first as default, then the other built-in layouts, each with a name and a line about it",
   );
   const initialHint = element(".layout-switch__caption").getBoundingClientRect();
   check(!dragsWindowAt((initialHint.left + initialHint.right) / 2, (initialHint.top + initialHint.bottom) / 2), "Open popovers under the top bar do not drag the window");
@@ -207,6 +288,8 @@ try {
   await mount();
   check(document.querySelector(".settings-sidebar") && !document.querySelector(".isf"), "The settings window opens in the remembered classic layout");
   check(!document.querySelector(".settings-layout--enter") && lastLayoutCall()?.layout === "classic" && lastLayoutCall()?.animate === false, "Reopening in the remembered classic layout sizes the window without replaying the switch animation");
+  await checkColumnsLayout();
+  await checkSevenLayout();
   await chooseLayout("island");
   check(document.querySelector(".isf") && localStorage.getItem(SETTINGS_LAYOUT_STORAGE_KEY) === "island", "Switching back brings the island-first layout");
   check(Boolean(document.querySelector(".isf--enter")) && lastLayoutCall()?.layout === "island" && lastLayoutCall()?.animate === true, "Switching back to the island-first layout animates back to the larger window size");

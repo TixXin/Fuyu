@@ -1,0 +1,133 @@
+.seven-modules {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: var(--seven-modules-list) minmax(0, 1fr);
+}
+
+.seven[data-mode="narrow"] .seven-modules {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.seven-modules__list {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 8px 16px;
+  border-right: 1px solid var(--seven-line);
+  scrollbar-width: thin;
+}
+
+.seven[data-mode="narrow"] .seven-modules__list {
+  border-right: 0;
+}
+
+.seven-modules__group + .seven-modules__group {
+  margin-top: 12px;
+}
+
+.seven-modules__heading {
+  margin: 0;
+  padding: 4px 10px 6px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.seven-modules__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding-right: 10px;
+  border-radius: var(--radius-md);
+}
+
+.seven-modules__row:hover {
+  background: var(--seven-hover);
+}
+
+.seven-modules__row--active,
+.seven-modules__row--active:hover {
+  background: var(--seven-active);
+}
+
+.seven-modules__item {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 4px 0 10px;
+  color: var(--color-text);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.seven-modules__item > svg {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.seven-modules__item > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.seven-modules__row--active .seven-modules__item {
+  font-weight: 600;
+}
+
+.seven-modules__row--dim .seven-modules__item {
+  color: var(--color-text-muted);
+}
+
+.seven-modules__row .settings-switch {
+  flex: none;
+}
+
+.seven-modules__detail {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.seven-modules__detail-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 20px;
+  border-bottom: 1px solid var(--seven-line);
+}
+
+.seven-modules__detail-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.seven-modules__detail-scroll {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding-top: 10px;
+  scrollbar-width: thin;
+}
