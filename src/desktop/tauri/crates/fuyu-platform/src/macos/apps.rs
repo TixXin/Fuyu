@@ -1,6 +1,10 @@
 use std::ptr::NonNull;
 
-use objc2::rc::{autoreleasepool, Retained};
+use block2::RcBlock;
+use objc2::{
+    rc::{autoreleasepool, Retained},
+    runtime::{AnyClass, AnyObject},
+};
 use objc2_app_kit::{NSApplicationActivationOptions, NSApplicationActivationPolicy, NSRunningApplication, NSWorkspace};
 use objc2_core_foundation::{CFArray, CFRetained, CFString, CFType};
 use objc2_foundation::{NSString, NSURL};
@@ -100,6 +104,84 @@ pub fn activate_main_window(pid: i32) -> bool {
     })
 }
 
+pub fn is_running(pid: i32) -> bool {
+    if pid <= 0 {
+        return false;
+    }
+    autoreleasepool(|_| {
+        NSRunningApplication::runningApplicationWithProcessIdentifier(pid).is_some_and(|app| !app.isTerminated())
+    })
+}
+
+pub struct ActiveAppObserver {
+    observer: Retained<AnyObject>,
+}
+
+unsafe impl Send for ActiveAppObserver {}
+
+impl Drop for ActiveAppObserver {
+    fn drop(&mut self) {
+        autoreleasepool(|_| {
+            let Some(workspace_cls) = AnyClass::get(c"NSWorkspace") else {
+                return;
+            };
+            let workspace: Option<Retained<AnyObject>> = unsafe { objc2::msg_send![workspace_cls, sharedWorkspace] };
+            let Some(workspace) = workspace else {
+                return;
+            };
+            let center: Option<Retained<AnyObject>> = unsafe { objc2::msg_send![&*workspace, notificationCenter] };
+            let Some(center) = center else {
+                return;
+            };
+            let _: () = unsafe { objc2::msg_send![&*center, removeObserver: &*self.observer] };
+        });
+    }
+}
+
+fn activated_pid_from_notification(note: *mut AnyObject) -> Option<i32> {
+    if note.is_null() {
+        return frontmost_pid();
+    }
+    let user_info: Option<Retained<AnyObject>> = unsafe { objc2::msg_send![note, userInfo] };
+    if let Some(user_info) = user_info {
+        let key = NSString::from_str("NSWorkspaceApplicationKey");
+        let app: Option<Retained<NSRunningApplication>> =
+            unsafe { objc2::msg_send![&*user_info, objectForKey: &*key] };
+        if let Some(app) = app {
+            return Some(app.processIdentifier());
+        }
+    }
+    frontmost_pid()
+}
+
+pub fn watch_active_app_changes(on_activate: impl Fn(i32) + Send + Sync + 'static) -> Option<ActiveAppObserver> {
+    autoreleasepool(|_| {
+        let workspace_cls = AnyClass::get(c"NSWorkspace")?;
+        let workspace: Option<Retained<AnyObject>> = unsafe { objc2::msg_send![workspace_cls, sharedWorkspace] };
+        let workspace = workspace?;
+        let center: Option<Retained<AnyObject>> = unsafe { objc2::msg_send![&*workspace, notificationCenter] };
+        let center = center?;
+        let name = NSString::from_str("NSWorkspaceDidActivateApplicationNotification");
+        let handler = RcBlock::new(move |note: *mut AnyObject| {
+            autoreleasepool(|_| {
+                if let Some(pid) = activated_pid_from_notification(note) {
+                    on_activate(pid);
+                }
+            });
+        });
+        let observer: Option<Retained<AnyObject>> = unsafe {
+            objc2::msg_send![
+                &*center,
+                addObserverForName: &*name,
+                object: std::ptr::null::<AnyObject>(),
+                queue: std::ptr::null::<AnyObject>(),
+                usingBlock: &*handler
+            ]
+        };
+        observer.map(|observer| ActiveAppObserver { observer })
+    })
+}
+
 fn executable_of(app: &NSRunningApplication) -> Option<String> {
     Some(app.executableURL()?.path()?.to_string())
 }
@@ -139,7 +221,10 @@ pub fn display_name(pid: i32) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{frontmost_path, frontmost_pid, installed_path_for_bundle_id, outer_app_name, path_for_bundle_id};
+    use super::{
+        frontmost_path, frontmost_pid, installed_path_for_bundle_id, is_running, outer_app_name, path_for_bundle_id,
+        pid_for_bundle_id, watch_active_app_changes,
+    };
 
     #[test]
     fn helpers_are_named_after_the_outermost_app() {
@@ -169,5 +254,18 @@ mod tests {
             handle.join().ok(),
             Some((Some("/System/Library/CoreServices/Finder.app".to_string()), None))
         );
+    }
+
+    #[test]
+    fn running_check_and_activation_observer_behave_safely() {
+        assert!(!is_running(0));
+        assert!(!is_running(-1));
+        assert!(!is_running(i32::MAX));
+        if let Some(finder_pid) = pid_for_bundle_id("com.apple.finder") {
+            assert!(is_running(finder_pid));
+        }
+        let observer = watch_active_app_changes(|_| {});
+        assert!(observer.is_some());
+        drop(observer);
     }
 }
