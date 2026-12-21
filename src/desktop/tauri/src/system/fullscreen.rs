@@ -290,9 +290,11 @@ pub(crate) fn start(app: &AppHandle) {
         let mut watcher = lock_watcher();
         watcher.app = Some(app.clone());
     }
+    super::foreground_app::refresh_settings();
     if !SETTINGS_LISTENING.swap(true, Ordering::SeqCst) {
         kernel::on_settings(|_, change| {
             if change.keys.contains(BackgroundSettings::KEY) {
+                super::foreground_app::refresh_settings();
                 sync();
             }
         });

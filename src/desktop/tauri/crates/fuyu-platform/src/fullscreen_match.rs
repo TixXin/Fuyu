@@ -327,7 +327,7 @@ pub fn is_win32_fullscreen_window(candidate: Win32FullscreenCandidate<'_>) -> bo
     if !rect_covers_monitor(window, monitor) {
         return false;
     }
-    !candidate.has_caption || (!candidate.maximized && window.top < monitor.top)
+    !candidate.maximized && (!candidate.has_caption || window.top < monitor.top)
 }
 
 #[cfg(test)]

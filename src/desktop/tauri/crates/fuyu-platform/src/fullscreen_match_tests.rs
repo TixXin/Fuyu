@@ -232,13 +232,22 @@ fn win32_fullscreen_candidate_matches_borderless_and_f11_while_rejecting_ordinar
     };
     assert!(is_win32_fullscreen_window(base));
 
-    let browser_f11_from_maximized = Win32FullscreenCandidate {
-        maximized: true,
+    let browser_f11_restored_from_maximized = Win32FullscreenCandidate {
+        maximized: false,
         has_caption: false,
         class_name: "Chrome_WidgetWin_1",
         ..base
     };
-    assert!(is_win32_fullscreen_window(browser_f11_from_maximized));
+    assert!(is_win32_fullscreen_window(browser_f11_restored_from_maximized));
+
+    let custom_titlebar_maximized_autohide_taskbar = Win32FullscreenCandidate {
+        maximized: true,
+        has_caption: false,
+        class_name: "Qt51514QWindowIcon",
+        window_rect: Some(IntRect { left: 0, top: 0, right: 1920, bottom: 1080 }),
+        ..base
+    };
+    assert!(!is_win32_fullscreen_window(custom_titlebar_maximized_autohide_taskbar));
 
     let offscreen_caption_fullscreen = Win32FullscreenCandidate {
         has_caption: true,
