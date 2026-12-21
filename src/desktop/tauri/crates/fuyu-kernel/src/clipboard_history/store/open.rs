@@ -72,6 +72,7 @@ fn migrate(json_path: &Path, json: Option<(&[u8], &PersistedClipboardHistory)>, 
     let db = db_path(json_path);
     let tmp = tmp_path(json_path);
     let _ = fs::remove_file(&tmp);
+    fuyu_base::private_files::write(&tmp, b"").map_err(|error| format!("could not create the new clipboard history database: {error}"))?;
     {
         let conn = sqlite::create(&tmp)?;
         sqlite::write_all(&conn, history, now)?;

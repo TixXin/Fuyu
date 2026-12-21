@@ -9,6 +9,8 @@ last_reviewed: 2026-12-08
 
 macOS 上（G1.4，2026-11-13 起）：家目录同样是 `FUYU_HOME`、指针文件或默认的 `~/.fuyu`；应用数据目录（指针文件 `home.json` 所在处）是 `~/Library/Application Support/com.tixxin.fuyu`；锁文件 `fuyu.lock` 的 `computer` 取 `scutil --get ComputerName`。WebView 的数据（含 `localStorage`）在 `~/Library/WebKit/com.tixxin.fuyu`；没打包的调试版按进程名存在 `~/Library/WebKit/fuyu`，lane 预览在 `~/Library/WebKit/fuyu-lane-<N>`。凭据在登录钥匙串里，服务名和用户名与 Windows 相同。
 
+文件权限（D250，2026-12-21 起，只在 macOS / Linux 上生效）：浮屿自己的目录（默认 `~/.fuyu`、应用数据目录、lane 的数据目录）启动时设成只有本人可访问（0700，不跟随软链）；数据目录是用户自选的（`FUYU_HOME`、`home.json` 指针，或 `~/.fuyu` 是软链）时不改目录本身，只把里面属于浮屿的条目（卸载清单里的文件和子目录，加上状态栏接续命令、授权、手机端与待办这几类）去掉组和其他人的权限位。令牌文件（`local-api.json`、`agent-approval.json`、`agent-approval.lane-<N>.json`）和剪贴板历史（`clipboard-history.json`、`clipboard-history.db` 及其日志）用 `fuyu_base::fs_write::replace_private_file` / `private_files::write` 以 0600 新建。Windows 不改：用户目录的 ACL 默认只给本人和系统。实现在 `crates/fuyu-base/src/private_files.rs`、`crates/fuyu-kernel/src/home_dir/privacy.rs`。
+
 Microsoft Store 商店版（D116，2026-11-20 起）：家目录和安装版一样（MSIX 不重定向 `%USERPROFILE%\.fuyu`），两个版本共用同一份待办、设置文件和 AI 钩子文件，家目录的锁让它们不能同时运行。应用数据目录 `%APPDATA%\com.tixxin.fuyu`（`home.json` 所在处）和 WebView2 的数据（含 `localStorage`）被重定向到 `%LOCALAPPDATA%\Packages\<包族名>\LocalCache\`，和安装版不是一份；凭据管理器两个版本共用。见 [microsoft-store.md](../features/microsoft-store.md)。
 
 | 数据 | 位置 | 负责方 |

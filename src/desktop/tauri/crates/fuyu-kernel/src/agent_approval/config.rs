@@ -54,7 +54,7 @@ pub fn save_config(path: &Path, config: &ApprovalConfig) -> Result<(), String> {
         fs::create_dir_all(dir).map_err(|error| format!("Could not create {}: {error}", dir.display()))?;
     }
     let text = serde_json::to_string_pretty(config).map_err(|error| error.to_string())?;
-    fuyu_base::fs_write::replace_file(path, text.as_bytes())
+    fuyu_base::fs_write::replace_private_file(path, text.as_bytes())
         .map_err(|error| format!("Could not write {}: {error}", path.display()))
 }
 

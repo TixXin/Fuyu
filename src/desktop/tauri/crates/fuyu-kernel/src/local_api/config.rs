@@ -71,7 +71,7 @@ fn write_config(path: &Path, text: &str) -> Result<(), String> {
         fs::create_dir_all(dir)
             .map_err(|error| format!("Could not create {}: {error}", dir.display()))?;
     }
-    fuyu_base::fs_write::replace_file(path, text.as_bytes())
+    fuyu_base::fs_write::replace_private_file(path, text.as_bytes())
         .map_err(|error| format!("Could not write {}: {error}", path.display()))
 }
 
