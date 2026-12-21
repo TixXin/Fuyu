@@ -176,6 +176,7 @@ export function excludeBrokenBatchEntries(order, missingByPlugin, batchDepsByPlu
       const detail = directMissing.map((dep) => `${dep.name}@${dep.range} (${dep.reason})`).join(", ");
       excluded.set(id, {
         code: "missing-dependency",
+        dependencies: directMissing.map((dep) => dep.name),
         message: `Missing required dependencies for ${id}: ${detail}`,
       });
       continue;
@@ -184,6 +185,8 @@ export function excludeBrokenBatchEntries(order, missingByPlugin, batchDepsByPlu
     if (droppedDeps.length > 0) {
       excluded.set(id, {
         code: "missing-dependency",
+        reason: "dependency-excluded",
+        dependencies: droppedDeps,
         message: `Required dependency excluded from batch for ${id}: ${droppedDeps.join(", ")}`,
       });
       continue;

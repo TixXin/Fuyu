@@ -106,12 +106,14 @@ export function PluginInstallConfirmModal({ pending, busy, error, onConfirm, onC
         {kind === "file" ? (
           <>
             {fileBlocked ? (
-              <div className="plugin-callout plugin-callout--bad" role="alert" data-callout="official-bad-signature" data-signature-status={signature?.status}>
+              <div className="plugin-callout plugin-callout--bad" role="alert" data-callout="official-bad-signature" data-signature-status={signature?.status} data-signature-reason={signature?.reason ?? undefined}>
                 <ShieldAlert size={15} strokeWidth={2.2} aria-hidden="true" />
                 <div>
                   <b>{copy.fileOfficialBlockedTitle}</b>
                   <br />
-                  {signature?.status === "missing" ? copy.fileOfficialBlockedMissing : copy.fileOfficialBlockedMismatch}
+                  {signature?.status === "missing"
+                    ? (signature.reason === "no-market-index" ? copy.fileOfficialBlockedNoIndex : copy.fileOfficialBlockedMissing)
+                    : copy.fileOfficialBlockedMismatch}
                 </div>
               </div>
             ) : fileVerified ? (

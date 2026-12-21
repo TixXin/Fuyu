@@ -126,11 +126,19 @@ test("offline inspectPackages and installFiles verify signatures, reject blocked
     });
     assert.equal(inspected.items.length, 4);
     assert.equal(inspected.items[0].ok, true);
+    assert.equal(inspected.items[0].willInstall, true);
+    assert.equal(inspected.items[0].skipReason, null);
     assert.deepEqual(inspected.items[0].satisfiedByBatch, ["@fuyu/base-demo"]);
     assert.deepEqual(inspected.items[0].missingDependencies, []);
     assert.equal(inspected.items[1].signature.status, "verified-market");
+    assert.equal(inspected.items[1].willInstall, true);
     assert.equal(inspected.items[2].signature.blocked, true);
+    assert.equal(inspected.items[2].signature.reason, "no-market-index");
+    assert.equal(inspected.items[2].willInstall, false);
+    assert.equal(inspected.items[2].skipReason?.code, "bad-official-signature");
+    assert.equal(inspected.items[2].skipReason?.reason, "no-market-index");
     assert.equal(inspected.items[3].ok, false);
+    assert.deepEqual(inspected.installableIds, ["@fuyu/base-demo", "@someone/child"]);
     assert.equal(inspected.canInstallAll, false);
 
     await assert.rejects(
@@ -229,9 +237,20 @@ test("allowPartial transitively excludes dependents of excluded packages and rep
       { fileName: "needs-cyc.fuyu", base64: needsCyc.zip.toString("base64") },
     ];
 
+    const inspected = await service.inspectPackages({ files });
+    assert.deepEqual(inspected.installableIds, ["@fuyu/healthy"]);
+    assert.equal(inspected.items.filter((item) => item.ok && item.willInstall).length, 1);
+    assert.equal(inspected.items.find((item) => item.ok && item.id === "@someone/dep-b")?.skipReason?.code, "missing-dependency");
+    assert.deepEqual(inspected.items.find((item) => item.ok && item.id === "@someone/dep-b")?.skipReason?.dependencies, ["@fuyu/missing-a"]);
+    assert.equal(inspected.items.find((item) => item.ok && item.id === "@someone/dep-c")?.skipReason?.reason, "dependency-excluded");
+    assert.deepEqual(inspected.items.find((item) => item.ok && item.id === "@someone/dep-c")?.skipReason?.dependencies, ["@someone/dep-b"]);
+    assert.equal(inspected.items.find((item) => item.fileName === "healthy-dup.fuyu")?.skipReason?.code, "duplicate-plugin");
+    assert.equal(inspected.items.find((item) => item.ok && item.id === "@someone/cyc-1")?.skipReason?.code, "circular-dependency");
+
     const res = await service.installFiles({ allowPartial: true, files });
 
     assert.deepEqual(res.installed.map((item) => item.id), ["@fuyu/healthy"]);
+    assert.equal(res.installed.length, inspected.installableIds.length);
     assert.equal(res.installed.length + res.failed.length, files.length);
 
     for (const id of ["@someone/dep-b", "@someone/dep-c", "@someone/dep-d"]) {

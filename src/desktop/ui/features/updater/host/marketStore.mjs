@@ -258,14 +258,14 @@ export function decodeBase64(base64) {
 export function readVerifiedCachedIndex(dataDir, trust, now) {
   const indexPath = join(dataDir, INDEX_FILE);
   const sigPath = join(dataDir, INDEX_SIG_FILE);
-  if (!existsSync(indexPath) || !existsSync(sigPath)) return { doc: null, error: null };
+  if (!existsSync(indexPath) || !existsSync(sigPath)) return { doc: null, error: null, keyId: null };
   try {
     const text = readFileSync(indexPath, "utf8");
     const signature = JSON.parse(readFileSync(sigPath, "utf8"));
     const opened = openIndex({ text, signature, trust, now });
-    return opened.status === "ok" ? { doc: opened.doc, error: null } : { doc: null, error: opened.reason ?? opened.status };
+    return opened.status === "ok" ? { doc: opened.doc, error: null, keyId: opened.keyId ?? null } : { doc: null, error: opened.reason ?? opened.status, keyId: null };
   } catch (error) {
-    return { doc: null, error: String(error?.message ?? error) };
+    return { doc: null, error: String(error?.message ?? error), keyId: null };
   }
 }
 
