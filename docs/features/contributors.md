@@ -73,10 +73,12 @@ pnpm contributors:schedule --install | --uninstall | --status
 pnpm contributors:issue --preview <目录>
 pnpm contributors:issue --dry-run
 pnpm contributors:issue --apply
+pnpm contributors:issue --apply --create
 ```
 
 - `--preview <目录>`：调用 `gh api markdown` 以 GFM 渲染正文并替换横幅与群友头像为本地副本，生成带深浅主题切换的本地 `index.html` 供目检。
 - `--dry-run`：仅只读查询现有置顶 issue，打印计划更新的正文板块、排除统计与待 `@` 分批清单，不修改 GitHub。
-- `--apply`：查找 `contributors-showcase` issue（不存在时自动创建、置顶并锁定），分批发送首次欢迎评论并更新正文。
+- `--apply`：查找 `contributors-showcase` issue，分批发送首次欢迎评论并更新正文；issue 还不存在时什么都不做（不新建、不 @ 任何人），工作流跑的就是这一条。
+- `--apply --create`：首次发布时在本机手动执行，issue 不存在就新建、置顶并锁定，再发第一批欢迎评论。首次发布会 @ 现有的全部 GitHub 贡献者，执行前先用 `--preview` 和 `--dry-run` 给维护者确认（用户定 2026-12-21：首发 @ 要先确认）。
 
 

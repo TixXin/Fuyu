@@ -20,7 +20,7 @@ import {
   selectRecentNewcomers,
   SHOWCASE_BODY_VERSION,
 } from "../../../scripts/build/contributorsIssueRender.mjs";
-import { parseIssueArgs } from "../../../scripts/build/contributorsIssue.mjs";
+import { parseIssueArgs, runContributorsIssue } from "../../../scripts/build/contributorsIssue.mjs";
 
 function sampleDataset() {
   return {
@@ -285,8 +285,8 @@ test("generateContributorBanners produces valid dark and light SVGs within 1 MB 
 });
 
 test("parseIssueArgs and diffShowcaseSections validate flags and report changed sections", () => {
-  assert.deepEqual(parseIssueArgs([]), { previewDir: "", dryRun: true, apply: false, help: false });
-  assert.deepEqual(parseIssueArgs(["--preview", "/tmp/p", "--dry-run"]), { previewDir: "/tmp/p", dryRun: true, apply: false, help: false });
+  assert.deepEqual(parseIssueArgs([]), { previewDir: "", dryRun: true, apply: false, create: false, help: false });
+  assert.deepEqual(parseIssueArgs(["--preview", "/tmp/p", "--dry-run"]), { previewDir: "/tmp/p", dryRun: true, apply: false, create: false, help: false });
   assert.match(parseIssueArgs(["--apply", "--dry-run"]).error, /cannot be used together/);
   assert.match(parseIssueArgs(["--preview"]).error, /requires a directory/);
   assert.match(parseIssueArgs(["--bogus"]).error, /Unknown argument/);
@@ -294,4 +294,25 @@ test("parseIssueArgs and diffShowcaseSections validate flags and report changed 
   const prev = "header\n\n## A\nsame\n\n## B\nold\n";
   const next = "header\n\n## A\nsame\n\n## B\nnew\n\n## C\nadded\n";
   assert.deepEqual(diffShowcaseSections(prev, next), ["B", "C"]);
+});
+
+test("--create only works with --apply", () => {
+  assert.equal(parseIssueArgs(["--apply", "--create"]).create, true);
+  assert.equal(parseIssueArgs(["--apply"]).create, false);
+  assert.ok(parseIssueArgs(["--create"]).error);
+});
+
+test("--apply without --create never opens the issue or mentions anyone when none exists yet", async () => {
+  const calls = [];
+  const spawn = (cmd, args) => {
+    calls.push([cmd, ...args].join(" "));
+    return { status: 0, stdout: "[]", stderr: "" };
+  };
+  const result = await runContributorsIssue(
+    { apply: true },
+    { spawn, fetchPlugins: async () => [], log: () => {}, warn: () => {} },
+  );
+  assert.equal(result.created, false);
+  assert.ok(result.newcomers.length > 0);
+  assert.deepEqual(calls.filter((call) => /\bPOST\b|graphql|comments|lock/.test(call)), []);
 });

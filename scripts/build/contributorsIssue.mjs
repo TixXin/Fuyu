@@ -42,6 +42,7 @@ export function parseIssueArgs(argv = []) {
   let previewDir = "";
   let dryRun = false;
   let apply = false;
+  let create = false;
   let help = false;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -54,6 +55,8 @@ export function parseIssueArgs(argv = []) {
       dryRun = true;
     } else if (arg === "--apply") {
       apply = true;
+    } else if (arg === "--create") {
+      create = true;
     } else if (arg === "-h" || arg === "--help") {
       help = true;
     } else {
@@ -61,8 +64,9 @@ export function parseIssueArgs(argv = []) {
     }
   }
   if (apply && dryRun) return { error: "--apply and --dry-run cannot be used together" };
+  if (create && !apply) return { error: "--create only works together with --apply" };
   if (!previewDir && !dryRun && !apply && !help) dryRun = true;
-  return { previewDir, dryRun, apply, help };
+  return { previewDir, dryRun, apply, create, help };
 }
 
 export function issueUsage() {
@@ -71,7 +75,8 @@ export function issueUsage() {
     "",
     "  --preview <dir>  Render GFM preview HTML + local banners into <dir>",
     "  --dry-run        Print planned section updates and @-mention batches without touching GitHub",
-    "  --apply          Create/pin/lock or update the showcase issue and post welcome comments",
+    "  --apply          Update the existing showcase issue and post welcome comments; never creates one",
+    "  --create         With --apply: create, pin and lock the issue when it does not exist yet (first launch, run by hand)",
   ].join("\n");
 }
 
@@ -277,7 +282,7 @@ function applyShowcaseIssue({
 }
 
 export async function runContributorsIssue(options = {}, deps = {}) {
-  const { previewDir = "", dryRun = false, apply = false } = options;
+  const { previewDir = "", dryRun = false, apply = false, create = false } = options;
   const {
     datasetPath = DATASET_PATH,
     notesPath = NOTES_PATH,
@@ -348,6 +353,11 @@ export async function runContributorsIssue(options = {}, deps = {}) {
       log(`    batch ${i + 1}/${batches.length} (${batches[i].length}): ${batches[i].map((u) => `@${u.login}`).join(", ")}`);
     }
     return { ok: true, newcomers, batches, skipped };
+  }
+
+  if (apply && !existingIssue && !create) {
+    log(`[contributors:issue] no showcase issue yet; nothing created and nobody mentioned. Launch it by hand with --apply --create.`);
+    return { ok: true, newcomers, batches, skipped, created: false };
   }
 
   if (apply) {
