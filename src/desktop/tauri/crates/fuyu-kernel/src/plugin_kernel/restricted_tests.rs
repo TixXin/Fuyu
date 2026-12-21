@@ -46,6 +46,7 @@ fn the_restricted_host_may_read_only_its_plugins_folders_write_only_their_data_a
     let read = |path: PathBuf| format!("--allow-fs-read={}", path.display());
     let write = |path: PathBuf| format!("--allow-fs-write={}", path.display());
     assert!(node.contains(&"--permission".to_owned()), "{node:?}");
+    assert!(node.contains(&"--disable-sigusr1".to_owned()), "{node:?}");
     assert!(node.contains(&read(app)), "the host reads its own code: {node:?}");
     assert!(node.contains(&read(dir.join("plugins.yml"))));
     assert!(node.contains(&read(dir.join("packages").join("@ann").join("hand"))));
@@ -119,6 +120,21 @@ fn node_23_before_23_5_gets_the_experimental_permission_flag() {
     let all = text(&args_for_plugin(&launch(NodeVersion(23, 4, 0)), "@ann/hand", "en", "0.3.17", &dev_root()).expect("valid args"));
     assert!(all.contains(&"--experimental-permission".to_owned()), "{all:?}");
     assert!(!all.contains(&"--permission".to_owned()), "{all:?}");
+    assert!(!all.contains(&"--disable-sigusr1".to_owned()), "{all:?}");
+}
+
+#[test]
+fn restricted_host_gates_disable_sigusr1_by_node_version() {
+    let root = dev_root();
+    for version in [NodeVersion(22, 15, 0), NodeVersion(23, 7, 0), NodeVersion(24, 20, 0), NodeVersion(26, 13, 1)] {
+        let all = text(&args_for_plugin(&launch(version), "@ann/hand", "en", "0.3.17", &root).expect("valid args"));
+        let script_at = all.iter().position(|arg| arg.ends_with("main.mjs")).expect("script");
+        assert!(all[..script_at].contains(&"--disable-sigusr1".to_owned()), "{version:?}: {all:?}");
+    }
+    for version in [NodeVersion(22, 13, 9), NodeVersion(23, 6, 9)] {
+        let all = text(&args_for_plugin(&launch(version), "@ann/hand", "en", "0.3.17", &root).expect("valid args"));
+        assert!(!all.contains(&"--disable-sigusr1".to_owned()), "{version:?}: {all:?}");
+    }
 }
 
 #[cfg(any(unix, windows))]

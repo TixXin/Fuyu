@@ -17,6 +17,12 @@ pub fn args_for_isolated(launch: &Launch, id: &str, locale: &str, app_version: &
         "--max-semi-space-size=2".into(),
         format!("--max-old-space-size={OLD_SPACE_MB}").into(),
     ];
+    if launch.version.has_disable_sigusr1() {
+        args.push("--disable-sigusr1".into());
+    }
+    if launch.version.has_permission_audit() {
+        args.push("--permission-audit".into());
+    }
     if launch.files.bundled {
         args.push("--no-experimental-strip-types".into());
     }

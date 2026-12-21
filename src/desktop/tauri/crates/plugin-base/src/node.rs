@@ -31,6 +31,10 @@ impl NodeVersion {
     pub fn has_permission_audit(self) -> bool {
         self >= NodeVersion(26, 9, 0)
     }
+
+    pub fn has_disable_sigusr1(self) -> bool {
+        (self.0 == 22 && self >= NodeVersion(22, 14, 0)) || self >= NodeVersion(23, 7, 0)
+    }
 }
 
 impl fmt::Display for NodeVersion {
@@ -217,6 +221,13 @@ mod tests {
         assert!(!has(25, 7, 0) && !has(25, 8, 0) && !has(25, 9, 0));
         assert!(!has(26, 0, 0) && !has(26, 8, 2));
         assert!(has(26, 9, 0) && has(26, 13, 1) && has(27, 0, 0));
+    }
+
+    #[test]
+    fn disable_sigusr1_is_enabled_from_node_22_14_and_23_7_onward() {
+        let has = |major, minor, patch| NodeVersion(major, minor, patch).has_disable_sigusr1();
+        assert!(!has(20, 19, 0) && !has(22, 13, 9) && !has(23, 0, 0) && !has(23, 6, 9));
+        assert!(has(22, 14, 0) && has(22, 15, 0) && has(23, 7, 0) && has(24, 0, 0) && has(26, 13, 1));
     }
 
     #[test]

@@ -201,7 +201,7 @@ export async function pickOrSpawnDomainSlot(pool, plugin) {
   return fallback ?? pool.spawnSlot(domain);
 }
 
-const WORKER_SAFE_FLAGS = /^--(?:(?:no-)?experimental-(?:strip|transform)-types|enable-source-maps)$/;
+const WORKER_SAFE_FLAGS = /^--(?:(?:no-)?experimental-(?:strip|transform)-types|enable-source-maps|disable-sigusr1)$/;
 
 export function workerExecArgv(execArgv = process.execArgv) {
   return execArgv.filter((arg) => WORKER_SAFE_FLAGS.test(arg));

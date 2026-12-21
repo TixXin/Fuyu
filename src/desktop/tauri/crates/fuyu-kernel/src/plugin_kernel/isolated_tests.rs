@@ -40,7 +40,10 @@ fn isolated_process_args_pin_tier_process_single_plugin_and_heap_limit() {
     assert!(node.contains(&"--disallow-code-generation-from-strings".to_owned()));
     assert!(node.contains(&"--max-semi-space-size=2".to_owned()));
     assert!(node.contains(&"--max-old-space-size=192".to_owned()));
+    assert!(node.contains(&"--disable-sigusr1".to_owned()));
+    assert!(node.contains(&"--permission-audit".to_owned()));
     assert!(node.contains(&"--no-experimental-strip-types".to_owned()));
+    assert!(!node.iter().any(|arg| arg == "--allow-inspector" || arg == "--permission"), "{node:?}");
     let host = &all[script_at..];
     assert!(host.windows(2).any(|pair| pair == ["--tier", "process"]));
     assert!(host.windows(2).any(|pair| pair == ["--plugin", "@ann/heavy"]));
@@ -60,6 +63,30 @@ fn args_for_isolated_rejects_bad_plugin_ids_and_relative_dirs() {
     let mut empty = base;
     empty.dir = PathBuf::new();
     assert!(args_for_isolated(&empty, "@ann/heavy", "en", "0.3.17").is_err());
+}
+
+#[test]
+fn isolated_process_gates_debug_hardening_flags_by_node_version() {
+    let args_for = |version: NodeVersion| {
+        let mut custom = launch();
+        custom.version = version;
+        let all = text(&args_for_isolated(&custom, "@ann/heavy", "en", "0.3.17").expect("valid isolated args"));
+        let script_at = all.iter().position(|arg| arg.ends_with("main.mjs")).expect("script");
+        all[..script_at].to_vec()
+    };
+
+    let v22 = args_for(NodeVersion(22, 15, 0));
+    assert!(v22.contains(&"--disable-sigusr1".to_owned()) && !v22.contains(&"--permission-audit".to_owned()), "{v22:?}");
+
+    let v23_6 = args_for(NodeVersion(23, 6, 0));
+    assert!(!v23_6.contains(&"--disable-sigusr1".to_owned()) && !v23_6.contains(&"--permission-audit".to_owned()), "{v23_6:?}");
+
+    let v26_8 = args_for(NodeVersion(26, 8, 2));
+    assert!(v26_8.contains(&"--disable-sigusr1".to_owned()) && !v26_8.contains(&"--permission-audit".to_owned()), "{v26_8:?}");
+
+    let v26_13 = args_for(NodeVersion(26, 13, 1));
+    assert!(v26_13.contains(&"--disable-sigusr1".to_owned()) && v26_13.contains(&"--permission-audit".to_owned()), "{v26_13:?}");
+    assert!(!v26_13.contains(&"--allow-inspector".to_owned()), "{v26_13:?}");
 }
 
 #[test]

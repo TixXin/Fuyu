@@ -239,6 +239,9 @@ pub fn args_for_plugin(launch: &Launch, id: &str, locale: &str, app_version: &st
         format!("--max-old-space-size={OLD_SPACE_MB}").into(),
         launch.version.permission_flag().into(),
     ];
+    if launch.version.has_disable_sigusr1() {
+        args.push("--disable-sigusr1".into());
+    }
     if launch.files.bundled {
         args.push("--no-experimental-strip-types".into());
     }

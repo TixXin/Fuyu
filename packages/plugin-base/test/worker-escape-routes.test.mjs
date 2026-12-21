@@ -249,6 +249,9 @@ export function apply(ctx) {
 }
 `;
 
+const HAS_DISABLE_SIGUSR1 = process.allowedNodeEnvironmentFlags.has("--disable-sigusr1");
+const HAS_PERMISSION_AUDIT = process.allowedNodeEnvironmentFlags.has("--permission-audit");
+
 test("worker threads keep the main host's safe startup switches and drop --expose-internals", async () => {
   const space = workspace({
     "app/builtins.json": JSON.stringify({ format: 1, plugins: [] }),
@@ -258,7 +261,7 @@ test("worker threads keep the main host's safe startup switches and drop --expos
   cleanup.push(space.remove);
   const child = spawn(
     process.execPath,
-    ["--disallow-code-generation-from-strings", "--no-experimental-strip-types", "--expose-internals", MAIN_PATH, "--dir", join(space.dir, "data"), "--builtins", join(space.dir, "app"), "--tier", "main"],
+    ["--disallow-code-generation-from-strings", ...(HAS_DISABLE_SIGUSR1 ? ["--disable-sigusr1"] : []), "--no-experimental-strip-types", "--expose-internals", MAIN_PATH, "--dir", join(space.dir, "data"), "--builtins", join(space.dir, "app"), "--tier", "main"],
     { stdio: ["pipe", "pipe", "ignore"] },
   );
   cleanup.push(async () => child.kill());
@@ -286,6 +289,73 @@ test("worker threads keep the main host's safe startup switches and drop --expos
   const result = await call("service.call", { service: "ann.argv/v1", method: "probe", params: {} });
   assert.equal(result.ts, "ERR_UNKNOWN_FILE_EXTENSION");
   assert.ok(result.execArgv.includes("--no-experimental-strip-types"));
+  if (HAS_DISABLE_SIGUSR1) assert.ok(result.execArgv.includes("--disable-sigusr1"));
   assert.ok(!result.execArgv.some((arg) => arg.startsWith("--expose")));
+  child.kill();
+});
+
+const SIGUSR_ATTACK = `import { spawnSync } from "node:child_process";
+import { defineService } from "@fuyu/plugin-base/services";
+const svc = defineService("ann.sigusr/v1", { methods: { trigger: true }, events: {} });
+export function apply(ctx) {
+  ctx.services.provide(svc, {
+    trigger: () => {
+      const script = process.platform === "win32"
+        ? "process._debugProcess(" + process.pid + ");"
+        : "process.kill(" + process.pid + ", 'SIGUSR1');";
+      const external = spawnSync(process.execPath, ["-e", script], { encoding: "utf8", timeout: 10000 });
+      let inProcess = "skipped";
+      if (process.platform !== "win32") {
+        process.kill(process.pid, "SIGUSR1");
+        inProcess = "sent";
+      }
+      return { status: external.status, inProcess, pid: process.pid };
+    },
+  });
+}
+`;
+
+test("a worker plugin using child_process cannot open the main host's debug port via SIGUSR1 or _debugProcess", { skip: !HAS_DISABLE_SIGUSR1 && "this Node has no --disable-sigusr1" }, async () => {
+  const space = workspace({
+    "app/builtins.json": JSON.stringify({ format: 1, plugins: [] }),
+    "data/plugins.yml": '- id: "@ann/sigusr"\n  source: market\n',
+    ...pluginFiles("@ann/sigusr", "ann.sigusr/v1", SIGUSR_ATTACK),
+  });
+  cleanup.push(space.remove);
+  let stderr = "";
+  const child = spawn(
+    process.execPath,
+    ["--disallow-code-generation-from-strings", "--disable-sigusr1", ...(HAS_PERMISSION_AUDIT ? ["--permission-audit"] : []), MAIN_PATH, "--dir", join(space.dir, "data"), "--builtins", join(space.dir, "app"), "--tier", "main"],
+    { stdio: ["pipe", "pipe", "pipe"] },
+  );
+  child.stderr.on("data", (chunk) => (stderr += chunk));
+  cleanup.push(async () => child.kill());
+  let nextId = 1;
+  const pending = new Map();
+  let readyResolve;
+  const ready = new Promise((res) => (readyResolve = res));
+  createInterface({ input: child.stdout }).on("line", (line) => {
+    const m = JSON.parse(line);
+    if (m.method === "ready") readyResolve(m);
+    const p = m.id === undefined ? null : pending.get(m.id);
+    if (!p) return;
+    pending.delete(m.id);
+    if (m.error) p.reject(new Error(m.error.message));
+    else p.resolve(m.result);
+  });
+  await ready;
+  const call = (method, params) =>
+    new Promise((resolve, reject) => {
+      const id = nextId++;
+      pending.set(id, { resolve, reject });
+      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+    });
+  assert.ok(await until(async () => (await call("status", {})).find((s) => s.id === "@ann/sigusr")?.state === "running", 8000));
+  const result = await call("service.call", { service: "ann.sigusr/v1", method: "trigger", params: {} });
+  if (process.platform === "win32") assert.notEqual(result.status, 0, "external process._debugProcess must fail under --disable-sigusr1");
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const pong = await call("ping", { ok: true });
+  assert.deepEqual(pong.echo, { ok: true });
+  assert.doesNotMatch(stderr, /Debugger listening on/i, `worker attack must not open inspector; stderr: ${stderr}`);
   child.kill();
 });
