@@ -10,8 +10,8 @@ import { installNetGuard } from "../../../packages/plugin-base/src/host/net-guar
 import { TIER } from "../../../packages/plugin-base/src/host/peer.mjs";
 import { SOURCE } from "../../../packages/plugin-base/src/host/sources.mjs";
 import { verifyRpcOwnership } from "../../../packages/plugin-base/src/host/worker-slot.mjs";
-import { providePointerMonitorService } from "../../../src/desktop/ui/features/device-events/host/pointerMonitorHost.mjs";
-import { provideSystemControlService } from "../../../src/desktop/ui/features/device-events/host/systemControlHost.mjs";
+import { providePointerMonitorService } from "../../../src/desktop/ui/features/plugin-kernel/host/pointerMonitorHost.mjs";
+import { provideSystemControlService } from "../../../src/desktop/ui/features/plugin-kernel/host/systemControlHost.mjs";
 
 const cleanup = [];
 after(async () => {

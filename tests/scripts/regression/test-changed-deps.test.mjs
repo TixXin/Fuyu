@@ -152,7 +152,7 @@ test("in this repo, test:changed --dry-run picks island-overlay-dismiss and peer
   assert.ok(pick(["src/desktop/ui/components/jellyfish/JellyfishMark.css"]).includes("tests/unit/island/island-idle-animations.test.mjs"));
   assert.ok(pick(["src/desktop/ui/features/updater/updaterController.ts"]).includes("tests/unit/release/rollback.test.mjs"));
   assert.ok(pick(["src/desktop/ui/features/updater/updaterController.ts"]).includes("tests/unit/release/updater-controller.test.mjs"));
-  assert.ok(pick(["src/desktop/ui/features/device-events/host/mobileGrantsHost.mjs"]).includes("tests/unit/mobile/mobile-surfaces.test.mjs"));
+  assert.ok(pick(["src/desktop/ui/features/plugin-kernel/host/mobileGrantsHost.mjs"]).includes("tests/unit/mobile/mobile-surfaces.test.mjs"));
   assert.ok(pick(["src/mobile/app/(tabs)/_layout.tsx"]).includes("tests/unit/mobile/mobile-tab-bar-layout.test.mjs"));
   assert.ok(pick(["packages/plugin-cli/src/icon/lucide.json"]).includes("tests/unit/plugin/plugin-cli-icon.test.mjs"));
   assert.ok(pick(["src/desktop/ui/lib/useVisibilityInterval.ts"]).includes("tests/unit/todo/todo-archive-sync.test.mjs"));

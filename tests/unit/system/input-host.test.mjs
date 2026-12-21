@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { normalizeKeyTap, normalizeTypedText, provideInputService } from "../../../src/desktop/ui/features/device-events/host/inputHost.mjs";
+import { normalizeKeyTap, normalizeTypedText, provideInputService } from "../../../src/desktop/ui/features/plugin-kernel/host/inputHost.mjs";
 
 const SOURCE = Symbol.for("fuyu.plugin-source");
 const TIER = Symbol.for("fuyu.plugin-tier");

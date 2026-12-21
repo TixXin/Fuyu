@@ -13,6 +13,7 @@ export const UNTHROTTLED_PLUGINS = new Set([
   "timer",
   "todos",
   "device-events",
+  "plugin-kernel",
   "updater",
   "alarm",
   "@fuyu/alarm",

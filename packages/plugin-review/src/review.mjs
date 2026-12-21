@@ -307,6 +307,8 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
     ["biometrics:authenticate", "声明了系统生物识别验证权限（biometrics:authenticate），用户打开后可唤起 Touch ID / 系统密码验证框；插件说明里要写明为什么需要它", "biometrics-authenticate"],
     ["desktop:layout", "声明了全局桌面组件布局权限（desktop:layout），可查看、修改和删除其他插件及内置的桌面组件实例；仅操作本插件实例不需要该权限，插件说明里要写明为什么需要它", "desktop-layout"],
     ["desktop:bounds", "声明了桌面几何边界读取权限（desktop:bounds），可读取显示器尺寸、工作区可用边界与缩放比例", "desktop-bounds"],
+    ["desktop:media", "声明了桌面媒体授权权限（desktop:media），可唤起系统文件或文件夹选择器读取用户选定的图片资产供桌面画布使用；插件说明里要写明为什么需要它", "desktop-media"],
+    ["settings:desktop-widgets", "声明了桌面组件设置存储权限（settings:desktop-widgets），可通过 settings.kv/v1 读写 fuyu-desktop-widgets 布局与配置，需重点核实是否为桌面画布基座插件", "settings-desktop-widgets"],
     ["pointer:region", "声明了指针区域监听权限（pointer:region），可在鼠标进出指定屏幕矩形区域时收到事件；插件说明里要写明为什么需要它", "pointer-region"],
     ["pointer:global", "声明了全局指针监听权限（pointer:global），用户在设置里打开后可按限频接收全局鼠标位置移动事件；插件说明里要写明为什么需要它", "pointer-global"],
     ["selection:read", "声明了选中文字读取权限（selection:read），用户在设置里打开后可在命令触发时读取前台应用选中的文字；插件说明里要写明为什么需要它", "selection-read"],

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { desktopSurface } from "../../../plugins/v3/official/mobile-bridge/src/desktopSurface.ts";
 import { SurfaceHub } from "../../../plugins/v3/official/mobile-bridge/src/surfaces.ts";
-import { actionTitle } from "../../../src/desktop/ui/features/device-events/host/mobileGrantsHost.mjs";
+import { actionTitle } from "../../../src/desktop/ui/features/plugin-kernel/host/mobileGrantsHost.mjs";
 
 const WINDOW = { windowId: 7, pid: 70, appName: "Notes", bundleOrExe: "notes", title: "Secret plans", bounds: { x: 0, y: 0, width: 400, height: 300 }, isFocused: true, isMinimized: false, restricted: false };
 

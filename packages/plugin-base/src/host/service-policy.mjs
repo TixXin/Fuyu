@@ -179,6 +179,28 @@ export function installServicePolicy(services, ctx, { restricted = false } = {})
         });
       }
     }
+    if (name === "desktop.canvas/v1" && who.event) {
+      if (who.window && !OWN_HOST_WINDOWS.has(who.window)) {
+        throw serviceError("forbidden", "desktop.canvas/v1 events are only available to a plugin's host part", { service: name });
+      }
+      if (!declaredPermissionsOf(entry, meta).includes("desktop:layout")) {
+        throw serviceError("permission-undeclared", 'desktop.canvas/v1 requires "desktop:layout" in fuyu.permissions', {
+          service: name,
+          permission: "desktop:layout",
+        });
+      }
+    }
+    if (name === "settings.kv/v1" && who.event) {
+      if (who.window && !OWN_HOST_WINDOWS.has(who.window)) {
+        throw serviceError("forbidden", "settings.kv/v1 events are only available to a plugin's host part", { service: name });
+      }
+      if (!declaredPermissionsOf(entry, meta).includes("settings:desktop-widgets")) {
+        throw serviceError("permission-undeclared", 'settings.kv/v1 requires "settings:desktop-widgets" in fuyu.permissions', {
+          service: name,
+          permission: "settings:desktop-widgets",
+        });
+      }
+    }
     if (!EXPERIMENTAL_SERVICES.includes(name)) return;
     if (!meta || declaredExperimentalOf(entry, meta).includes(name)) return;
     throw serviceError("experimental-required", `${name} is experimental; add "${name}" to fuyu.experimental in package.json to use it`, {

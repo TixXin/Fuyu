@@ -50,6 +50,7 @@ const CLASS = /\.(-?[A-Za-z_][\w-]*)/g;
 
 function ownerOf(path: string, builtins: readonly BuiltinRoot[]): string {
   const root = rootOf(path);
+  if (root === "plugin-kernel") return "outside:plugin-kernel";
   return builtins.find((plugin) => plugin.root === root)?.id ?? `outside:${root ?? path}`;
 }
 

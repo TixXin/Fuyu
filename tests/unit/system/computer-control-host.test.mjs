@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fromComputerControlRust, provideComputerControlService } from "../../../src/desktop/ui/features/device-events/host/computerControlHost.mjs";
+import { fromComputerControlRust, provideComputerControlService } from "../../../src/desktop/ui/features/plugin-kernel/host/computerControlHost.mjs";
 
 const SOURCE = Symbol.for("fuyu.plugin-source");
 const TIER = Symbol.for("fuyu.plugin-tier");

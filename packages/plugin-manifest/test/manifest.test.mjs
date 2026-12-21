@@ -120,7 +120,7 @@ test("fuyu.permissions validates known high-risk scopes and requires read scopes
   assert.equal(validateManifest(withApp((app) => (app.permissions = ["system:read", "system:audio", "system:display", "system:power", "system:apps"]))).ok, true);
   assert.equal(validateManifest(withApp((app) => (app.permissions = ["pointer:region", "pointer:global"]))).ok, true);
   assert.equal(validateManifest(withApp((app) => (app.permissions = ["biometrics:authenticate"]))).ok, true);
-  assert.equal(validateManifest(withApp((app) => (app.permissions = ["desktop:layout"]))).ok, true);
+  assert.equal(validateManifest(withApp((app) => (app.permissions = ["desktop:layout", "desktop:media", "settings:desktop-widgets"]))).ok, true);
   assert.equal(validateManifest(withApp((app) => (app.permissions = ["agents:transcript"]))).ok, true);
   fails(withApp((app) => (app.permissions = "approvals:read")), "fuyu.permissions:type");
   fails(withApp((app) => (app.permissions = ["approvals:admin"])), "fuyu.permissions[0]:type");
@@ -154,6 +154,8 @@ test("fuyu.permissions validates known high-risk scopes and requires read scopes
     "notifications:show",
     "desktop:bounds",
     "desktop:layout",
+    "desktop:media",
+    "settings:desktop-widgets",
     "clipboard:rich",
     "capture:screen",
     "ocr:read",

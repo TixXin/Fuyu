@@ -17,7 +17,7 @@
 
 ## 二、服务契约与安全护栏
 
-- **服务名 / 提供者**：`system-control/v1`（`systemControlV1`），由内置插件 `device-events` 提供，**禁止第三方 `replaces`**。
+- **服务名 / 提供者**：`system-control/v1`（`systemControlV1`），由 L0 内核常驻宿主 `plugin-kernel` 提供（E125.8 起自 `device-events` 上移），**禁止第三方 `replaces`**。
 - **调用侧边界**：
   - 只读方法与 `changed` 事件允许宿主与窗口代码（含桌面小组件）调用，需声明 `system:read`；
   - 所有写方法（`setVolume`、`setMuted`、`setAudioOutput`、`setBrightness`、`setKeepAwake`、`launchApp`、`trimMemoryApps`）**仅限主宿主中的插件宿主代码调用**，前端窗口（含 `desktop-widgets`）须经 `ctx.host.call` 委托自己的宿主，受限宿主一律返回 `forbidden`。

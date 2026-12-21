@@ -26,6 +26,7 @@ const MAX_CACHE_DIMENSION: u32 = 1280;
 const ALLOWED_EXTS: [&str; 6] = ["png", "jpg", "jpeg", "webp", "gif", "bmp"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum DesktopMediaMode {
     File,
@@ -48,11 +49,13 @@ struct StoredMediaGrants {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopMediaGrantInfo {
     pub grant_id: String,
     pub mode: DesktopMediaMode,
     pub label: String,
+    #[cfg_attr(test, ts(type = "number"))]
     pub count: usize,
     pub paths: Vec<String>,
 }
@@ -361,6 +364,37 @@ fn file_path_to_pathbuf(value: FilePath) -> Option<PathBuf> {
     }
 }
 
+fn prompt_media_selection(app: &AppHandle, mode: DesktopMediaMode) -> Option<PathBuf> {
+    let (tx, rx) = std::sync::mpsc::channel::<Option<FilePath>>();
+    match mode {
+        DesktopMediaMode::File => {
+            app.dialog()
+                .file()
+                .add_filter("Images", &ALLOWED_EXTS)
+                .pick_file(move |result| {
+                    let _ = tx.send(result);
+                });
+        }
+        DesktopMediaMode::Folder => {
+            app.dialog().file().pick_folder(move |result| {
+                let _ = tx.send(result);
+            });
+        }
+    }
+    rx.recv().ok().flatten().and_then(file_path_to_pathbuf)
+}
+
+pub(super) fn pick_media_blocking(
+    app: &AppHandle,
+    home: &Path,
+    mode: DesktopMediaMode,
+) -> Result<Option<DesktopMediaGrantInfo>, UserError> {
+    let Some(selected) = prompt_media_selection(app, mode) else {
+        return Ok(None);
+    };
+    register_grant_in(home, mode, &selected).map(Some)
+}
+
 pub(crate) async fn pick_media(
     app: AppHandle,
     window_label: &str,
@@ -369,27 +403,9 @@ pub(crate) async fn pick_media(
     authorize_media_window(window_label)?;
     let home = home_dir::current()
         .ok_or_else(|| UserError::from("Fuyu data directory is not initialized."))?;
-    let picked = tauri::async_runtime::spawn_blocking(move || {
-        let (tx, rx) = std::sync::mpsc::channel::<Option<FilePath>>();
-        match mode {
-            DesktopMediaMode::File => {
-                app.dialog()
-                    .file()
-                    .add_filter("Images", &ALLOWED_EXTS)
-                    .pick_file(move |result| {
-                        let _ = tx.send(result);
-                    });
-            }
-            DesktopMediaMode::Folder => {
-                app.dialog().file().pick_folder(move |result| {
-                    let _ = tx.send(result);
-                });
-            }
-        }
-        rx.recv().ok().flatten().and_then(file_path_to_pathbuf)
-    })
-    .await
-    .map_err(|error| UserError::from(error.to_string()))?;
+    let picked = tauri::async_runtime::spawn_blocking(move || prompt_media_selection(&app, mode))
+        .await
+        .map_err(|error| UserError::from(error.to_string()))?;
 
     let Some(selected) = picked else {
         return Ok(None);

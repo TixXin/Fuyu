@@ -504,6 +504,34 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 注入或使用了 `biometrics/v1`，但 `fuyu.permissions` 没声明 `"biometrics:authenticate"`。发起系统生物识别验证需要它；插件初次使用需在详情里开启「生物识别验证」。仅受信任的插件宿主可发起认证，未授权时请提供口令等其他方式。
 
+### `desktop-canvas-inject`
+
+源码用到了 `desktopCanvasV1` / `"desktop.canvas/v1"`，但 `fuyu.inject` 里没声明。把 `"desktop.canvas/v1"` 加进 `fuyu.inject.required` 或 `fuyu.inject.optional`。
+
+### `desktop-canvas-permission`
+
+注入或使用了 `desktop.canvas/v1`，但 `fuyu.permissions` 没声明任何桌面画布权限（`"desktop:bounds"`、`"desktop:layout"` 或 `"desktop:media"`）。按插件实际调用的方法补上对应最小权限。
+
+### `desktop-canvas-bounds-permission`
+
+调用 `desktop.canvas/v1` 的 `displays()` 或查询自身 `grantStatus()`，但 `fuyu.permissions` 没声明 `"desktop:bounds"`（或 `"desktop:layout"`）。把 `"desktop:bounds"` 加进 `fuyu.permissions`。
+
+### `desktop-canvas-layout-permission`
+
+调用 `desktop.canvas/v1` 的全局画布协调方法（`state`、`syncOwnedWidgets`、`ensureAddGrant`）或订阅 `grantDecision`，但 `fuyu.permissions` 没声明 `"desktop:layout"`。把 `"desktop:layout"` 加进 `fuyu.permissions`（市场审核会标黄复核，受限宿主禁用）。
+
+### `desktop-canvas-media-permission`
+
+调用 `desktop.canvas/v1` 的受控媒体原语（`pickMedia`、`listMedia`、`removeMedia`），但 `fuyu.permissions` 没声明 `"desktop:media"`。把 `"desktop:media"` 加进 `fuyu.permissions`（市场审核会标黄复核，受限宿主禁用）。
+
+### `settings-kv-inject`
+
+源码用到了 `settingsKvV1` / `"settings.kv/v1"`，但 `fuyu.inject` 里没声明。把 `"settings.kv/v1"` 加进 `fuyu.inject.required` 或 `fuyu.inject.optional`。
+
+### `settings-kv-permission`
+
+注入或使用了 `settings.kv/v1`，但 `fuyu.permissions` 没声明 `"settings:desktop-widgets"`。`settings.kv/v1` 按设置键白名单绑定独立权限，只有宿主代码可调用且受限宿主禁用，把 `"settings:desktop-widgets"` 加进 `fuyu.permissions`（市场审核会标黄复核）。
+
 ### `agents-transcript-inject`
 
 源码用到了 `agentsTranscriptV1` / `"agents.transcript/v1"`，但 `fuyu.inject` 里没声明。把 `"agents.transcript/v1"` 加进 `fuyu.inject.required` 或 `fuyu.inject.optional`。

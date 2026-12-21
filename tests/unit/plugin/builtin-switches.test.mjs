@@ -28,14 +28,14 @@ async function until(check, ms = 5000) {
   return check();
 }
 
-test("the built-in list names all 34 plugins, each with a host entry, and only the updater is essential", () => {
-  assert.equal(ids.length, 34);
-  assert.equal(new Set(ids).size, 34);
+test("the built-in list names all 35 plugins, each with a host entry, and only plugin-kernel and updater are essential", () => {
+  assert.equal(ids.length, 35);
+  assert.equal(new Set(ids).size, 35);
   for (const plugin of catalog.plugins) {
     assert.ok(existsSync(join(BUILTINS, plugin.root, plugin.host)), `${plugin.id} has no host entry at ${plugin.root}/${plugin.host}`);
     if (plugin.background !== undefined) assert.ok(Array.isArray(plugin.background) && plugin.background.every((name) => typeof name === "string"), plugin.id);
   }
-  assert.deepEqual(catalog.plugins.filter((plugin) => plugin.kind === "essential").map((plugin) => plugin.id), ["updater"]);
+  assert.deepEqual(catalog.plugins.filter((plugin) => plugin.kind === "essential").map((plugin) => plugin.id), ["plugin-kernel", "updater"]);
 });
 
 test("every built-in plugin has a name in both languages", () => {

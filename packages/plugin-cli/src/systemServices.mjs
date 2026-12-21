@@ -56,6 +56,19 @@ const SYSTEM_SERVICES = [
     read: null,
   },
   {
+    service: "desktop.canvas/v1",
+    symbol: "desktopCanvasV1",
+    code: "desktop-canvas",
+    read: null,
+  },
+  {
+    service: "settings.kv/v1",
+    symbol: "settingsKvV1",
+    code: "settings-kv",
+    read: "settings:desktop-widgets",
+    readLabel: "read or update exposed settings.json keys",
+  },
+  {
     service: "agents.transcript/v1",
     symbol: "agentsTranscriptV1",
     code: "agents-transcript",
@@ -101,6 +114,42 @@ export function checkSystemServices({ app, appKey, inject, permissions, sources 
         path: `${appKey}.permissions`,
         code: `${entry.code}-write-permission`,
         message: `code may ${entry.write.label} via ${entry.service}: add "${entry.write.permission}" to ${appKey}.permissions`,
+      });
+    }
+  }
+  const usesCanvasRef = /\bdesktopCanvasV1\b|["']desktop\.canvas\/v1["']/.test(sources);
+  const usesCanvas = usesCanvasRef || inject.includes("desktop.canvas/v1");
+  if (usesCanvas) {
+    if (!permissions.includes("desktop:bounds") && !permissions.includes("desktop:layout") && !permissions.includes("desktop:media")) {
+      errors.push({
+        path: `${appKey}.permissions`,
+        code: "desktop-canvas-permission",
+        message: `using desktop.canvas/v1 requires at least one of "desktop:bounds", "desktop:layout", or "desktop:media" in ${appKey}.permissions`,
+      });
+    }
+    if (usesCanvasRef && /\.\s*displays\s*\(/.test(sources) && !permissions.includes("desktop:bounds") && !permissions.includes("desktop:layout")) {
+      errors.push({
+        path: `${appKey}.permissions`,
+        code: "desktop-canvas-bounds-permission",
+        message: `calling displays() on desktop.canvas/v1 requires "desktop:bounds" or "desktop:layout" in ${appKey}.permissions`,
+      });
+    }
+    if (
+      usesCanvasRef &&
+      (/\.\s*(?:state|syncOwnedWidgets|ensureAddGrant)\s*\(/.test(sources) || /["']grantDecision["']/.test(sources)) &&
+      !permissions.includes("desktop:layout")
+    ) {
+      errors.push({
+        path: `${appKey}.permissions`,
+        code: "desktop-canvas-layout-permission",
+        message: `calling state, syncOwnedWidgets, ensureAddGrant or subscribing to grantDecision on desktop.canvas/v1 requires "desktop:layout" in ${appKey}.permissions`,
+      });
+    }
+    if (usesCanvasRef && /\.\s*(?:pickMedia|listMedia|removeMedia)\s*\(/.test(sources) && !permissions.includes("desktop:media")) {
+      errors.push({
+        path: `${appKey}.permissions`,
+        code: "desktop-canvas-media-permission",
+        message: `calling pickMedia, listMedia or removeMedia on desktop.canvas/v1 requires "desktop:media" in ${appKey}.permissions`,
       });
     }
   }

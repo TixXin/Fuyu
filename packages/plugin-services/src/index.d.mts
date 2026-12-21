@@ -15,6 +15,7 @@ export * from "./services/clipboard.mjs";
 export * from "./services/clipboardActions.mjs";
 export * from "./services/commands.mjs";
 export * from "./services/computerControl.mjs";
+export * from "./services/desktopCanvas.mjs";
 export * from "./services/drag.mjs";
 export * from "./services/input.mjs";
 export * from "./services/intents.mjs";
@@ -40,6 +41,7 @@ export * from "./services/pointerMonitor.mjs";
 export * from "./services/reminders.mjs";
 export * from "./services/screenshotActions.mjs";
 export * from "./services/search.mjs";
+export * from "./services/settingsKv.mjs";
 export * from "./services/systemControl.mjs";
 export * from "./services/systemContext.mjs";
 export * from "./services/secrets.mjs";
@@ -70,6 +72,7 @@ export declare const SERVICES: readonly [
   "clipboard.actions/v1",
   "commands/v1",
   "computer-control/v1",
+  "desktop.canvas/v1",
   "drag/v1",
   "file-shelf/v1",
   "fuyu.countdown/v1",
@@ -96,6 +99,7 @@ export declare const SERVICES: readonly [
   "screenshot.actions/v1",
   "search/v1",
   "secrets/v1",
+  "settings.kv/v1",
   "sound/v1",
   "system-control/v1",
   "system-context/v1",
