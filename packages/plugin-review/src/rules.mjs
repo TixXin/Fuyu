@@ -31,15 +31,16 @@ export const STRING_CODE_CALLS = TIMERS;
 export const PROCESS_INTERNALS = Object.freeze(["binding", "_linkedBinding", "dlopen"]);
 export const HOME_ENV = Object.freeze(["HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "TEMP", "TMP", "TMPDIR"]);
 export const HOME_ENV_PREFIXES = Object.freeze(["XDG_"]);
-export const SENSITIVE_MODULES = Object.freeze({ child_process: "child-process", vm: "vm" });
+export const SENSITIVE_MODULES = Object.freeze({ child_process: "child-process", vm: "vm", inspector: "inspector" });
 
 export const SENSITIVE_MESSAGES = Object.freeze({
   eval: "The market review flags code run from a string (eval, or a string passed to setTimeout) and a maintainer reads it before approving: pass a function instead.",
   "function-constructor": "The market review flags new Function and a maintainer reads it before approving: write the function in the code instead.",
   "home-dir": "The market review flags the user's home and temporary folders: keep the plugin's files in ctx.dataDir, or say in the pull request why it needs them.",
-  "native-binding": "The market review flags process.binding and process.dlopen: a plugin cannot load native code.",
+  "native-binding": "The market review rejects process.binding, process._linkedBinding and process.dlopen (red): a plugin cannot load native or internal bindings.",
   "child-process": "The market review flags running programs (child_process): a maintainer checks what the plugin runs, so say why in the pull request.",
   vm: "The market review rejects the node:vm module (red): run plugin logic directly instead of creating VM contexts.",
+  inspector: "The market review rejects node:inspector and connectToMainThread (red): plugins cannot attach to V8 inspector sessions.",
   "import-nonliteral": "The market review flags import() of a computed path, since nobody can see what it loads: import a fixed path.",
   "require-nonliteral": "The market review flags require() of a computed path, since nobody can see what it loads: require a fixed path.",
 });
@@ -48,6 +49,8 @@ export const REDLINE_SENSITIVE_KINDS = Object.freeze(
   new Set([
     "ctx-rust",
     "vm",
+    "inspector",
+    "native-binding",
     "builtin-prototype-mutation",
     "host-internal-module",
     "module-hook",
@@ -58,9 +61,10 @@ export const REDLINE_SENSITIVE_KINDS = Object.freeze(
 export const SENSITIVE_LABELS = Object.freeze({
   "child-process": "运行程序（child_process）",
   vm: "使用 node:vm 模块（市场禁止）",
+  inspector: "访问 node:inspector 调试器或 connectToMainThread 主线程通道（市场禁止）",
   eval: "eval 或把字符串当代码执行",
   "function-constructor": "new Function",
-  "native-binding": "process.binding / dlopen",
+  "native-binding": "调用 process.binding / _linkedBinding / dlopen 原生绑定（市场禁止）",
   "import-nonliteral": "非字面量的动态 import()",
   "require-nonliteral": "非字面量的 require()",
   "home-dir": "用户主目录、临时目录或系统环境变量里的路径",

@@ -294,6 +294,14 @@ test("main-host escape vectors (prototype mutation, host-internal or data: impor
     ["create-require-spoof", 'import { createRequire } from "node:module";\nconst alias = createRequire;\nexport const req = alias("/tmp/a.js");\n'],
     ["vm", 'import vm from "node:vm";\nexport const run = (s) => vm.runInNewContext(s);\n'],
     ["vm", 'const vm = require("vm");\nexport const run = (s) => vm.runInThisContext(s);\n'],
+    ["inspector", 'import inspector from "node:inspector";\nexport default inspector;\n'],
+    ["inspector", 'import { Session } from "inspector/promises";\nexport { Session };\n'],
+    ["inspector", 'const insp = require("inspector");\nexport default insp;\n'],
+    ["inspector", 'export const load = () => import("node:" + "inspector");\n'],
+    ["inspector", 'export const insp = process.getBuiltinModule("node:inspector");\n'],
+    ["inspector", 'export const insp = process.getBuiltinModule("inspector/promises");\n'],
+    ["inspector", "export const escape = (s) => s.connectToMainThread();\n"],
+    ["native-binding", 'export const b = process.binding("inspector");\n'],
   ];
 
   for (const [index, [expectedKind, source]] of redCases.entries()) {
@@ -306,6 +314,9 @@ test("main-host escape vectors (prototype mutation, host-internal or data: impor
   const unchangedVm = variant("red-vm-unchanged", (root) => writeFileSync(join(root, "src", "vm.mjs"), 'import vm from "node:vm";\nexport default vm;\n'));
   const unchangedVmReport = compare(unchangedVm, unchangedVm);
   assert.equal(unchangedVmReport.tier, "red", "node:vm remains red even when already present in previous version");
+
+  const unchangedInspector = variant("red-insp-unchanged", (root) => writeFileSync(join(root, "src", "insp.mjs"), 'import "node:inspector";\n'));
+  assert.equal(compare(unchangedInspector, unchangedInspector).tier, "red", "node:inspector remains red even when present in previous version");
 
   const safeDir = variant("safe-readonly-proto-and-require", (root) => {
     writeFileSync(

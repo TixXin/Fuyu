@@ -1,10 +1,11 @@
+import { lockdownWorkerChild } from "./worker-lockdown.mjs";
 import { AsyncResource, createHook } from "node:async_hooks";
 import { performance } from "node:perf_hooks";
 import { getHeapStatistics } from "node:v8";
-import { parentPort, workerData } from "node:worker_threads";
 import { installRemoteSeams, invokeRemoteCallback } from "../app/host.mjs";
 import { currentPlugin, setScopeHooks } from "./access.mjs";
 import { blame } from "./blame.mjs";
+import { lockHostInternals } from "./import-guard.mjs";
 import { startHost } from "./kernel.mjs";
 import { installNetGuard, officialPlugin } from "./net-guard.mjs";
 import { serviceError } from "./services.mjs";
@@ -12,9 +13,7 @@ import { disposed } from "./tier-moves.mjs";
 import { hydrateWorkerEntries } from "./tiers.mjs";
 import { WorkerRemoteLink } from "./worker-remote-link.mjs";
 
-const port = parentPort;
-const sharedSlot = workerData?.sharedBuffer ? new Int32Array(workerData.sharedBuffer) : null;
-if (workerData && typeof workerData === "object") delete workerData.sharedBuffer;
+const { port, bootData, sharedSlot } = lockdownWorkerChild();
 const pluginIndexMap = new Map();
 const activeStack = [];
 
@@ -32,7 +31,7 @@ function leaveScope() {
 }
 
 if (sharedSlot) {
-  setScopeHooks(enterScope, leaveScope);
+  setScopeHooks(enterScope, leaveScope, { lock: true });
   const asyncEntered = new Set();
   createHook({
     before(asyncId) {
@@ -49,7 +48,7 @@ if (sharedSlot) {
       asyncEntered.delete(asyncId);
     },
   }).enable();
-  const beatIntervalMs = workerData.heartbeatMs ?? 250;
+  const beatIntervalMs = bootData.heartbeatMs ?? 250;
   let lastBeatAt = performance.now();
   let lagStreak = 0;
   Atomics.store(sharedSlot, 0, 1);
@@ -303,22 +302,27 @@ unguardNet = installNetGuard({
 });
 
 host = await startHost({
-  dir: workerData.dir,
-  config: workerData.config ?? "plugins.yml",
+  dir: bootData.dir,
+  config: bootData.config ?? "plugins.yml",
   builtins: null,
-  dataDir: workerData.dataDir ?? null,
-  appVersion: workerData.appVersion ?? null,
-  locale: workerData.locale ?? "zh-CN",
-  apiNames: workerData.apiNames ?? [],
+  dataDir: bootData.dataDir ?? null,
+  appVersion: bootData.appVersion ?? null,
+  locale: bootData.locale ?? "zh-CN",
+  apiNames: bootData.apiNames ?? [],
   tier: "worker",
   onlyPlugin: assignedSet,
   remote: remoteLink,
   rpc: childRpc,
   memorySampling: false,
   watch: false,
-  dev: Boolean(workerData.dev),
-  onLog: (entry) => notifyParent("worker.log", entry),
+  dev: Boolean(bootData.dev),
+  onLog: (entry) => {
+    const active = currentPlugin();
+    const plugin = active && assignedSet.has(active) ? active : null;
+    notifyParent("worker.log", plugin ? { ...entry, plugin } : entry);
+  },
 });
+lockHostInternals();
 remoteLink.host = host;
 remoteSeams = installRemoteSeams(host.ctx, remoteLink);
 for (const ext of host.extensions) {

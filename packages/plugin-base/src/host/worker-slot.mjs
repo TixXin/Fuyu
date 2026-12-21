@@ -173,6 +173,7 @@ export async function pickOrSpawnDomainSlot(pool, plugin) {
   if (pool.stopped) return null;
   const domain = pool.domainOfEntry(plugin);
   const maxForDomain = domain === "official" ? pool.maxOfficialWorkers : pool.maxWorkers;
+  const maxExtra = domain === "official" ? (pool.maxOfficialQuarantineWorkers ?? 1) : (pool.maxQuarantineWorkers ?? 2);
   const limits = pool.slotSaturationLimits(domain);
   if (!pool.quarantined.has(plugin)) {
     const { bestOpen, lightest, healthyCount } = selectHealthyWorkerSlot(pool.slots.values(), pool.quarantined, limits, domain);
@@ -180,8 +181,18 @@ export async function pickOrSpawnDomainSlot(pool, plugin) {
     if (healthyCount < maxForDomain) return pool.spawnSlot(domain);
     if (lightest) return lightest;
   }
+  const bucket = typeof pool.quarantined.bucketOf === "function" ? pool.quarantined.bucketOf(plugin) : null;
+  if (bucket !== null) {
+    for (const slot of pool.slots.values()) {
+      if (slot.domain !== domain || slot.assigned.size === 0) continue;
+      if ([...slot.assigned].every((id) => pool.quarantined.bucketOf(id) === bucket) && !isWorkerSlotSaturated(slot, limits)) {
+        return slot;
+      }
+    }
+  }
   const domainQuarantined = [...pool.quarantined].filter((id) => pool.domainOfEntry(id) === domain).length;
-  if (pool.workerCount(domain) < maxForDomain + domainQuarantined) return pool.spawnSlot(domain);
+  const hardCap = maxForDomain + Math.min(domainQuarantined, maxExtra);
+  if (pool.workerCount(domain) < hardCap) return pool.spawnSlot(domain);
   let fallback = null;
   for (const slot of pool.slots.values()) {
     if (slot.domain !== domain) continue;
@@ -194,6 +205,7 @@ export async function createWorkerSlot({ id, domain = "third-party", workerData,
   const sharedBuffer = new SharedArrayBuffer(64);
   const sharedView = new Int32Array(sharedBuffer);
   const worker = new Worker(WORKER_CHILD_URL, {
+    execArgv: [],
     workerData: { ...workerData, sharedBuffer },
     resourceLimits,
   });
@@ -263,7 +275,7 @@ export async function createWorkerSlot({ id, domain = "third-party", workerData,
   };
 
   worker.on("message", (msg) => {
-    if (!msg || typeof msg !== "object") return;
+    if (slot.terminated || !msg || typeof msg !== "object") return;
     if (msg.type === "notify" && msg.method === "worker.ready") {
       readyResolve(slot);
       return;

@@ -8,11 +8,23 @@ const SDK_DIR = new URL("../", import.meta.url).href;
 const NOT_LOCAL = /^(?:data|blob|https?):/i;
 const caseless = process.platform === "win32";
 let installed = false;
+let hostLocked = false;
 
 const plain = (url) => {
   const bare = String(url).replace(/[?#].*$/, "");
   return caseless ? bare.toLowerCase() : bare;
 };
+
+function isPublicSdkEntry(file) {
+  return Object.values(sharedModules()).some((shared) => plain(shared) === file);
+}
+
+function isHostInternalCaller(parentURL) {
+  if (!parentURL) return false;
+  const p = plain(parentURL);
+  if (!p.startsWith(plain(HOST_DIR)) && !p.startsWith(plain(SDK_DIR))) return false;
+  return !isPublicSdkEntry(p);
+}
 
 function pluginCode(parentURL) {
   return insidePluginRoot(parentURL) && !plain(parentURL).startsWith(plain(SDK_DIR));
@@ -21,12 +33,20 @@ function pluginCode(parentURL) {
 function hostInternal(url) {
   const file = plain(url);
   if (!file.startsWith(plain(HOST_DIR))) return false;
-  return !Object.values(sharedModules()).some((shared) => plain(shared) === file);
+  return !isPublicSdkEntry(file);
 }
 
 export function guardedImport(parentURL, url) {
+  if (hostLocked) {
+    if (NOT_LOCAL.test(url)) return !isHostInternalCaller(parentURL);
+    if (hostInternal(url)) return !isHostInternalCaller(parentURL);
+  }
   if (!pluginCode(parentURL)) return false;
   return NOT_LOCAL.test(url) || hostInternal(url);
+}
+
+export function lockHostInternals() {
+  hostLocked = true;
 }
 
 export function installImportGuard() {

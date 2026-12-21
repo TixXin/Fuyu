@@ -13,6 +13,7 @@ export const openKeybindingFor = (platform) => (platform === "darwin" ? "Ctrl+Al
 export const OPEN_KEYBINDING = openKeybindingFor(process.platform);
 const OPEN_TITLE = Object.freeze({ "zh-CN": "统一搜索", en: "Search everything" });
 const PENDING_OPEN_TTL_MS = 15_000;
+const REV_CHANGE_COOLDOWN_MS = 250;
 const ENTRY = Symbol.for("cordis.entry");
 
 const ownerOf = (caller) => {
@@ -32,6 +33,28 @@ export function apply(ctx) {
 
   const mirrored = new Map();
 
+  const notifyMirroredChange = (record) => {
+    if (!record.cooling) {
+      record.cooling = true;
+      record.dirty = false;
+      registry.changed(record.sourceId);
+      const step = () => {
+        record.cancelTimer = null;
+        if (record.disposed) return;
+        if (record.dirty) {
+          record.dirty = false;
+          registry.changed(record.sourceId);
+          record.cancelTimer = ctx.setTimeout(step, REV_CHANGE_COOLDOWN_MS);
+        } else {
+          record.cooling = false;
+        }
+      };
+      record.cancelTimer = ctx.setTimeout(step, REV_CHANGE_COOLDOWN_MS);
+      return;
+    }
+    record.dirty = true;
+  };
+
   const syncEntries = (entries) => {
     const nextKeys = new Set();
     for (const entry of entries) {
@@ -39,6 +62,9 @@ export function apply(ctx) {
     }
     for (const [key, record] of [...mirrored.entries()]) {
       if (!nextKeys.has(key)) {
+        record.disposed = true;
+        record.cancelTimer?.();
+        record.cancelTimer = null;
         record.off();
         mirrored.delete(key);
       }
@@ -52,7 +78,7 @@ export function apply(ctx) {
       if (prev) {
         if (prev.rev !== rev) {
           prev.rev = rev;
-          registry.changed(prev.sourceId);
+          notifyMirroredChange(prev);
         }
         continue;
       }
@@ -80,7 +106,7 @@ export function apply(ctx) {
           : null;
       try {
         const off = registry.register(proxySpec, owner);
-        mirrored.set(key, { sourceId: id, off, rev });
+        mirrored.set(key, { sourceId: id, off, rev, cooling: false, dirty: false, cancelTimer: null, disposed: false });
       } catch {}
     }
   };
@@ -187,7 +213,12 @@ export function apply(ctx) {
   provider.onInterest(() => flushPendingIslandOpen());
   ctx.effect(() => () => {
     registry.cancel();
-    for (const record of mirrored.values()) record.off();
+    for (const record of mirrored.values()) {
+      record.disposed = true;
+      record.cancelTimer?.();
+      record.cancelTimer = null;
+      record.off();
+    }
     mirrored.clear();
   }, "search.cancel");
 

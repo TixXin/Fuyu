@@ -26,10 +26,22 @@ const DUNDER_PROTO_ASSIGN_RE = new RegExp(
 );
 
 const MODULE_HOOK_CALL_RE = /\bregisterHooks\s*\(|\b(?:module|Module)\s*\.\s*register\s*\(|\b(?:module|Module)\s*\.\s*_(?:load|resolveFilename|extensions|cache|compile)\b/g;
+const INSPECTOR_MAIN_THREAD_RE = /\bconnectToMainThread\b/g;
+const GET_BUILTIN_MODULE_PREFIX_RE = /\bgetBuiltinModule\s*\(\s*$/;
 const NON_LOCAL_MODULE_RE = /^(?:data|blob|https?):/i;
 const HOST_INTERNAL_PACKAGE_RE = /^(?:@fuyu\/plugin-base\/(?:host|src)(?:\/|$)|fuyu-plugin\/(?:host|src)(?:\/|$)|cordis(?:\/|$)|@cordisjs\/)/;
 const HOST_INTERNAL_PATH_RE = /(?:^|[\\/])(?:plugin-base[\\/]src[\\/]host|plugins-v3[\\/]host)(?:[\\/]|$)/;
 const DYNAMIC_LOAD_PREFIX_RE = /(?:^|[^\w$.])(?:import|require)\s*\(\s*$/;
+
+function redlineBuiltinOf(specifier) {
+  if (typeof specifier !== "string" || !specifier) return null;
+  const trimmed = specifier.trim();
+  const bare = trimmed.startsWith("node:") ? trimmed.slice(5) : trimmed;
+  const head = bare.split("/")[0];
+  if (head === "inspector") return "inspector";
+  if (head === "vm") return "vm";
+  return null;
+}
 
 export function isHostInternalSpecifier(specifier) {
   if (typeof specifier !== "string" || !specifier) return false;
@@ -116,11 +128,20 @@ export function scanEscapeVectors({ masked, stripped, chainsList, push }) {
   }
   for (const match of stripped.matchAll(DUNDER_PROTO_ASSIGN_RE)) markProto(match.index);
   for (const match of masked.matchAll(MODULE_HOOK_CALL_RE)) push("module-hook", match.index);
+  for (const match of stripped.matchAll(INSPECTOR_MAIN_THREAD_RE)) push("inspector", match.index, "connectToMainThread");
   scanCreateRequireSpoof(masked, stripped, push);
   for (const chain of chainsList) {
     const before = masked.slice(Math.max(0, chain.start - 40), chain.start);
-    if (DYNAMIC_LOAD_PREFIX_RE.test(before) && isHostInternalSpecifier(chain.value)) {
-      push("host-internal-module", chain.start, chain.value.slice(0, 80));
+    if (DYNAMIC_LOAD_PREFIX_RE.test(before)) {
+      if (isHostInternalSpecifier(chain.value)) {
+        push("host-internal-module", chain.start, chain.value.slice(0, 80));
+      } else {
+        const redMod = redlineBuiltinOf(chain.value);
+        if (redMod && chain.parts.length > 1) push(redMod, chain.start, chain.value.slice(0, 80));
+      }
+    } else if (GET_BUILTIN_MODULE_PREFIX_RE.test(before)) {
+      const redMod = redlineBuiltinOf(chain.value);
+      if (redMod) push(redMod, chain.start, chain.value.slice(0, 80));
     }
   }
 }
