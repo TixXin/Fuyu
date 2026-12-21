@@ -163,6 +163,7 @@ export const COLUMNS_AREAS: readonly ColumnsArea[] = [
           { id: "changelog", pages: ["aboutChangelog"] },
           { id: "pluginSystem", pages: ["aboutPlugins"] },
           { id: "help", pages: ["aboutHelp"] },
+          { id: "contributors", pages: ["aboutContributors"] },
           { id: "memory", pages: ["pluginDiagnostics"] },
         ],
       },

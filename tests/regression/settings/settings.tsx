@@ -204,7 +204,7 @@ if (query.get("skin") === "onyx") {
       "The example reads the token from the config file and calls the health route; the page never shows the token");
     await checkLocalApiNotify(check);
 
-    const storedSettings = () => JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { opacity?: number; carryOverIncompleteTodos?: boolean; autoTuckHoldMusic?: boolean; autoTuckHoldMessages?: boolean; lyricsIslandCenter?: boolean };
+    const storedSettings = () => JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { opacity?: number; carryOverIncompleteTodos?: boolean; autoTuckHoldMusic?: boolean; autoTuckHoldMessages?: boolean; lyricsIslandCenter?: boolean; maximizedAutoTuck?: boolean };
     check(!document.querySelector(".appearance-reset"), "Reset appearance is not offered outside the theme page");
     await openPage("appearance"); check(document.querySelector(".position-diagram__screen--active .position-diagram__island") && !document.querySelector(".preset-name-input"), "Appearance > Position and size draws the screens and sizes; the look and the saved themes are in their own tabs");
     await checkTopBarPlacement(check, openPage);
@@ -255,6 +255,11 @@ if (query.get("skin") === "onyx") {
       && tuckedHoverButton("展开面板")?.getAttribute("aria-pressed") === "true",
       "Choosing to open the panel from a tucked island is saved");
     check(tuckedHover && tuckedHover.scrollWidth <= tuckedHover.clientWidth, "The tucked-hover choice fits its row");
+    const autoTuckTitles = ["游戏时贴边隐藏", "前台窗口最大化时自动贴边", "浏览器在前台时自动贴边"];
+    check(holdRow("游戏时贴边隐藏")?.checked === true && holdRow("前台窗口最大化时自动贴边")?.checked === false && holdRow("浏览器在前台时自动贴边")?.checked === false && autoTuckTitles.every((title) => { const row = settingRow(title); return Boolean(row && row.closest(".settings-group")?.querySelector(".settings-group__title")?.textContent === "什么时候收起" && row.scrollWidth <= row.clientWidth); }), "When-to-tuck lists game, maximized and browser auto-tuck switches without overflowing");
+    await act(async () => { holdRow("前台窗口最大化时自动贴边")!.click(); }); await openPage("behaviorPower");
+    check(holdRow("前台窗口最大化时自动贴边")?.checked === true && storedSettings().maximizedAutoTuck === true, "Tuck and Full-screen pages share the same maximizedAutoTuck switch");
+    await act(async () => { holdRow("前台窗口最大化时自动贴边")!.click(); }); await openPage("behaviorTuck");
     await act(async () => { holdChip("消息")!.click(); }); await act(async () => { holdChip("音乐")!.click(); }); await openPage("music");
     check(holdRow("音乐播放中不收起")?.checked === true && storedSettings().autoTuckHoldMusic === true && storedSettings().autoTuckHoldMessages === false, "The music page shows the same stay-out-while-playing switch as Behavior");
     const prevLyricsOn = Boolean(holdRow("在收起的岛上显示当前歌词")?.checked), prevCenter = Boolean(storedSettings().lyricsIslandCenter);
@@ -348,7 +353,7 @@ if (query.get("skin") === "onyx") {
     localStorage.removeItem("fuyu-about-tab");
     await click(".settings-sidebar__item[data-category='about']");
     const aboutTab = () => document.querySelector(".settings-tabs__tab--active")?.getAttribute("data-tab");
-    check(texts(".settings-tabs__tab") === "概览|更新日志|插件系统|帮助和交流群" && aboutTab() === "about", "About starts on the overview, with the changelog, the plugin system and help as tabs beside it");
+    check(texts(".settings-tabs__tab") === "概览|更新日志|插件系统|帮助和交流群|贡献者" && aboutTab() === "about", "About starts on the overview, with the changelog, the plugin system, help and contributors as tabs beside it");
     const hero = element(".about-hero");
     check(hero.querySelector(".about-hero__name")?.textContent === "浮屿" && hero.getBoundingClientRect().height >= hero.scrollHeight - 1, "The overview shows the app's card, not clipped");
     check(document.querySelectorAll(".about-hero__links .about-hero__link").length === 4 && !document.querySelector(".about-logo-pill") && texts(".settings-group__title").includes("重置与退出") && !document.querySelector(".version-history__row"), "The overview card holds the four links, the title has no logo pill, reset and quit stay on the overview, and the changelog has its own tab");

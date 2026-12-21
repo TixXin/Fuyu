@@ -1,6 +1,7 @@
 use super::{
-    area_shares_display, covers, display_for_area, display_is_fullscreen_space, display_of_front, fullscreen_display,
-    pick_front_window, Area, DisplayInfo, WindowInfo,
+    area_shares_display, covers, display_for_area, display_is_fullscreen_space, display_of_front, fills_work_area,
+    front_window_is_maximized, fullscreen_display, is_win32_fullscreen_window, ns_visible_to_cg_area,
+    pick_front_window, Area, DisplayInfo, IntRect, Win32FullscreenCandidate, WindowInfo, WorkDisplay,
 };
 
 fn win(pid: i64, x: f64, y: f64, width: f64, height: f64) -> WindowInfo {
@@ -211,4 +212,130 @@ fn stacked_displays_assign_clipped_and_overlapping_islands_to_the_owning_display
     let upper_top_tucked = Area { x: 1129.0, y: -1467.0, width: 302.0, height: 34.0 };
     assert!(area_shares_display(upper_top_tucked, upper, &displays));
     assert!(!area_shares_display(upper_top_tucked, lower, &displays));
+}
+
+#[test]
+fn win32_fullscreen_candidate_matches_borderless_and_f11_while_rejecting_ordinary_maximized_and_shell() {
+    let monitor = IntRect { left: 0, top: 0, right: 1920, bottom: 1080 };
+    let base = Win32FullscreenCandidate {
+        pid: 4200,
+        own_pid: 1000,
+        visible: true,
+        minimized: false,
+        maximized: false,
+        cloaked: false,
+        has_caption: false,
+        tool_or_overlay_ex_style: false,
+        class_name: "RiotWindowClass",
+        window_rect: Some(monitor),
+        monitor_rect: Some(monitor),
+    };
+    assert!(is_win32_fullscreen_window(base));
+
+    let browser_f11_restored_from_maximized = Win32FullscreenCandidate {
+        maximized: false,
+        has_caption: false,
+        class_name: "Chrome_WidgetWin_1",
+        ..base
+    };
+    assert!(is_win32_fullscreen_window(browser_f11_restored_from_maximized));
+
+    let custom_titlebar_maximized_autohide_taskbar = Win32FullscreenCandidate {
+        maximized: true,
+        has_caption: false,
+        class_name: "Qt51514QWindowIcon",
+        window_rect: Some(IntRect { left: 0, top: 0, right: 1920, bottom: 1080 }),
+        ..base
+    };
+    assert!(!is_win32_fullscreen_window(custom_titlebar_maximized_autohide_taskbar));
+
+    let offscreen_caption_fullscreen = Win32FullscreenCandidate {
+        has_caption: true,
+        maximized: false,
+        window_rect: Some(IntRect { left: -8, top: -31, right: 1928, bottom: 1088 }),
+        ..base
+    };
+    assert!(is_win32_fullscreen_window(offscreen_caption_fullscreen));
+
+    let ordinary_maximized_autohide_taskbar = Win32FullscreenCandidate {
+        has_caption: true,
+        maximized: true,
+        class_name: "Chrome_WidgetWin_1",
+        window_rect: Some(IntRect { left: -8, top: -8, right: 1928, bottom: 1088 }),
+        ..base
+    };
+    assert!(!is_win32_fullscreen_window(ordinary_maximized_autohide_taskbar));
+
+    let snapped_captioned_window = Win32FullscreenCandidate {
+        has_caption: true,
+        maximized: false,
+        class_name: "Chrome_WidgetWin_1",
+        window_rect: Some(IntRect { left: -7, top: 0, right: 1927, bottom: 1087 }),
+        ..base
+    };
+    assert!(!is_win32_fullscreen_window(snapped_captioned_window));
+
+    let partial_borderless = Win32FullscreenCandidate {
+        window_rect: Some(IntRect { left: 0, top: 0, right: 1920, bottom: 1032 }),
+        ..base
+    };
+    assert!(!is_win32_fullscreen_window(partial_borderless));
+
+    assert!(!is_win32_fullscreen_window(Win32FullscreenCandidate { pid: 1000, ..base }));
+    assert!(!is_win32_fullscreen_window(Win32FullscreenCandidate { pid: 0, ..base }));
+    assert!(!is_win32_fullscreen_window(Win32FullscreenCandidate { visible: false, ..base }));
+    assert!(!is_win32_fullscreen_window(Win32FullscreenCandidate { minimized: true, ..base }));
+    assert!(!is_win32_fullscreen_window(Win32FullscreenCandidate { cloaked: true, ..base }));
+    assert!(!is_win32_fullscreen_window(Win32FullscreenCandidate { tool_or_overlay_ex_style: true, ..base }));
+    for shell_class in ["Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "MultitaskingViewFrame", "TaskSwitcherWnd"] {
+        assert!(!is_win32_fullscreen_window(Win32FullscreenCandidate { class_name: shell_class, ..base }), "{shell_class}");
+    }
+}
+
+#[test]
+fn macos_work_area_conversion_and_maximized_matching_handle_menubar_dock_margins_and_other_pids() {
+    let primary_work = ns_visible_to_cg_area(0.0, 70.0, 1512.0, 874.0, 982.0);
+    assert_eq!(primary_work, Area { x: 0.0, y: 38.0, width: 1512.0, height: 874.0 });
+
+    let upper_work = ns_visible_to_cg_area(0.0, 982.0, 2560.0, 1416.0, 982.0);
+    assert_eq!(upper_work, Area { x: 0.0, y: -1416.0, width: 2560.0, height: 1416.0 });
+
+    let lower_work = ns_visible_to_cg_area(0.0, -1020.0, 1920.0, 996.0, 982.0);
+    assert_eq!(lower_work, Area { x: 0.0, y: 1006.0, width: 1920.0, height: 996.0 });
+
+    let screen = WorkDisplay {
+        display: Area { x: 0.0, y: 0.0, width: 1512.0, height: 982.0 },
+        work: primary_work,
+    };
+    assert!(fills_work_area(Area { x: 0.0, y: 38.0, width: 1512.0, height: 874.0 }, screen));
+    assert!(fills_work_area(Area { x: 8.0, y: 46.0, width: 1496.0, height: 858.0 }, screen));
+    assert!(!fills_work_area(Area { x: 0.0, y: 0.0, width: 1512.0, height: 982.0 }, screen));
+    assert!(!fills_work_area(Area { x: 0.0, y: 38.0, width: 756.0, height: 874.0 }, screen));
+    assert!(!fills_work_area(Area { x: 120.0, y: 80.0, width: 1200.0, height: 760.0 }, screen));
+
+    let left_dock = WorkDisplay {
+        display: Area { x: 1512.0, y: 0.0, width: 1920.0, height: 1080.0 },
+        work: Area { x: 1576.0, y: 24.0, width: 1856.0, height: 1056.0 },
+    };
+    let screens = [screen, left_dock];
+
+    let windows = [
+        win(500, 0.0, 38.0, 1512.0, 874.0),
+        win(600, 200.0, 120.0, 900.0, 600.0),
+    ];
+    assert!(front_window_is_maximized(&windows, 500, &screens));
+    assert!(!front_window_is_maximized(&windows, 600, &screens));
+    assert!(!front_window_is_maximized(&windows, 999, &screens));
+
+    let small_in_front_of_maximized = [
+        win(500, 240.0, 140.0, 800.0, 560.0),
+        win(500, 0.0, 38.0, 1512.0, 874.0),
+    ];
+    assert!(!front_window_is_maximized(&small_in_front_of_maximized, 500, &screens));
+
+    let chrome_strip_above_maximized = [
+        win(700, 1576.0, 24.0, 1856.0, 36.0),
+        win(700, 1576.0, 24.0, 1856.0, 1056.0),
+    ];
+    assert!(front_window_is_maximized(&chrome_strip_above_maximized, 700, &screens));
 }

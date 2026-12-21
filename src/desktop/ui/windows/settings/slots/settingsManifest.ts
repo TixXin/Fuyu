@@ -91,6 +91,7 @@ export const SETTINGS_SECTION_REGISTRATIONS: readonly SettingsSectionRegistratio
   { id: "about.updates", category: "about", order: 10, root: "updater", owner: "updater" },
   { id: "about.history", category: "aboutChangelog", order: 20, root: "updater", owner: "updater" },
   { id: "about.community", category: "aboutHelp", order: 10, root: "updater", owner: "updater" },
+  { id: "about.contributors", category: "aboutContributors", order: 10, root: "updater", owner: "updater" },
 ];
 
 export const SETTINGS_STYLE_REGISTRATIONS: readonly SettingsStyleRegistration[] = [

@@ -16,7 +16,7 @@ import { useIslandWindow } from "./useIslandWindow";
 import { useNativeGlassSync } from "./useNativeGlassSync";
 import { getExpandedIslandHeight } from "./expandedHeight";
 import { useIslandAppearance } from "./useIslandAppearance";
-import { useGameMode } from "./useGameMode";
+import { effectiveGameTuckStyle, useGameMode } from "./useGameMode";
 import { useIslandKeyboard } from "./useIslandKeyboard";
 import { usePageArrowKeys } from "./usePageArrowKeys";
 import { usePageSwipe } from "./usePageSwipe";
@@ -226,7 +226,7 @@ export function IslandApp() {
   const collapsePolicy = useIslandCollapsePolicy(settings, mode, page);
   const { isPositionDetached, nativeGlassState, minimizeIsland, startIslandDrag, resetIslandPosition } = useIslandWindow({
     mode, previewOpen: hoverPreview.previewOpen, previewWidth: hoverPreview.previewWidth, previewHeight: hoverPreview.previewHeight,
-    isTucked, isDimmed, gamePassthrough: game.passthrough, settings, setSettings, backgroundColor: look.islandBackgroundColor,
+    isTucked, isDimmed, gamePassthrough: game.passthrough, hideTuckStrip: game.hideTuckStrip, settings, setSettings, backgroundColor: look.islandBackgroundColor,
     expandedIslandHeight, expandedIslandWidth, widestIslandWidth, collapsedIslandWidth, collapsedIslandHeight,
     notchRingExtra: ringExtra, ready: settled, collapseOnBlur: collapsePolicy.collapseOnBlur, onCollapse: collapseIsland,
   });
@@ -284,10 +284,10 @@ export function IslandApp() {
     hoverBounce: settings.islandBounce, noticePulse: settings.noticePulse,
     glass: { ...glass, nativeState: nativeGlassState },
     isTucked, isDimmed,
-    tuckStyle: settings.tuckStyle,
+    tuckStyle: effectiveGameTuckStyle(settings.tuckStyle, game.hideTuckStrip),
     tuckLipHeight: settings.tuckLipHeight,
     tuckLipWidth: settings.tuckLipWidth,
-    tuckHint: settings,
+    tuckHint: game.hideTuckStrip ? undefined : settings,
     isDetached: isPositionDetached || islandMarginY(settings, autoForm) > 0,
     side,
     sideHeight: sideColumnTarget({ mode: settings.sideHeightMode, custom: settings.sideHeight, maxPanelHeight: settings.maxPanelHeight, expandedScale: settings.expandedScale, collapsedScale: settings.collapsedScale }),

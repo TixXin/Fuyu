@@ -17,7 +17,7 @@ export type SettingsCategoriesText = {
   keywords: Record<
     | "overview" | "changed" | "general" | "generalNetwork" | "generalData" | "generalSync" | "generalApi" | "musicLyrics" | "musicLyricsStyle" | "clipboardHistory" | "clipboardSnippets" | "screenshotRecord" | "behavior" | "behaviorMotion" | "behaviorTuck" | "behaviorPower" | "noticeCenter" | "behaviorAlerts" | "timerAlerts" | "shortcutsIsland" | "shortcutsReference" | "aiServices" | "appearance" | "islandLayout" | "islandPanel" | "islandDisplay" | "sideDocks" | "theme" | "themeStyle" | "shortcuts" | "todos" | "todosReminders" | "todosArchive" | "calendar" | "music" | "translation" | "clipboard"
     | "shelf" | "screenshot" | "messages" | "messagesIm" | "agents" | "agentAppearance" | "agentSessions" | "agentRings" | "agentRemote" | "agentAlerts" | "sounds" | "agentPush" | "agentApprovals" | "agentConnect" | "agentNoticeLook" | "calendarAlerts" | "voiceInput" | "timer"
-    | "pluginsV3" | "pluginSettings" | "pluginMarket" | "actions" | "pluginDiagnostics" | "about" | "aboutChangelog" | "aboutPlugins" | "aboutHelp",
+    | "pluginsV3" | "pluginSettings" | "pluginMarket" | "actions" | "pluginDiagnostics" | "about" | "aboutChangelog" | "aboutPlugins" | "aboutHelp" | "aboutContributors",
     string
   >;
   entries: Record<"general" | "islandLayout" | "noticeCenter" | "shortcuts" | "todos" | "music" | "clipboard" | "screenshot" | "translation" | "agents" | "pluginsV3" | "about", string>;
@@ -25,7 +25,7 @@ export type SettingsCategoriesText = {
     | "general" | "generalNetwork" | "generalData" | "generalSync" | "generalApi" | "theme" | "themeStyle" | "islandLayout" | "islandPanel" | "appearance" | "islandDisplay" | "behavior" | "behaviorMotion" | "behaviorTuck" | "behaviorPower" | "sideDocks"
     | "noticeCenter" | "agentNoticeLook" | "sounds" | "agentPush" | "shortcuts" | "shortcutsIsland" | "shortcutsReference" | "todos" | "todosArchive" | "music" | "musicLyrics" | "musicLyricsStyle" | "clipboard" | "clipboardHistory" | "clipboardSnippets"
     | "screenshot" | "screenshotRecord" | "translation" | "voiceInput" | "agents" | "agentConnect" | "agentApprovals" | "agentAppearance" | "agentSessions" | "agentRings" | "agentRemote"
-    | "pluginsV3" | "pluginSettings" | "pluginMarket" | "actions" | "pluginDiagnostics" | "about" | "aboutChangelog" | "aboutPlugins" | "aboutHelp",
+    | "pluginsV3" | "pluginSettings" | "pluginMarket" | "actions" | "pluginDiagnostics" | "about" | "aboutChangelog" | "aboutPlugins" | "aboutHelp" | "aboutContributors",
     string
   >;
   sections: Record<"theme" | "islandLayout" | "appearance" | "behavior" | "agents" | "agentAppearance", string>;
@@ -100,6 +100,7 @@ export type SettingsCategoriesText = {
   aboutChangelog: string;
   aboutPlugins: string;
   aboutHelp: string;
+  aboutContributors: string;
 };
 
 export const zhCN: SettingsCategoriesText = {
@@ -183,6 +184,7 @@ export const zhCN: SettingsCategoriesText = {
     aboutChangelog: "更新日志 版本历史 发行说明 新功能",
     aboutPlugins: "插件系统 插件怎么运行 内置功能 安全 权限 签名 沙箱 安全模式 开发插件 写插件 脚手架 tauri-cordis",
     aboutHelp: "客服 联系 帮助 新手引导 诊断 交流群 微信群 QQ群 用户群",
+    aboutContributors: "贡献者 致谢 鸣谢 社区 群友 开源 浮屿群岛 片尾字幕 时间线 卡片墙",
   },
   entries: {
     general: "通用",
@@ -250,6 +252,7 @@ export const zhCN: SettingsCategoriesText = {
     aboutChangelog: "更新日志",
     aboutPlugins: "插件系统",
     aboutHelp: "帮助和交流群",
+    aboutContributors: "贡献者",
   },
   sections: {
     theme: "样子",
@@ -330,6 +333,7 @@ export const zhCN: SettingsCategoriesText = {
   aboutChangelog: "更新日志",
   aboutPlugins: "插件系统",
   aboutHelp: "帮助和交流群",
+  aboutContributors: "贡献者",
 };
 
 export const en: SettingsCategoriesText = {
@@ -413,6 +417,7 @@ export const en: SettingsCategoriesText = {
     aboutChangelog: "changelog version history release notes what's new",
     aboutPlugins: "plugin system how plugins work built-in features safety permissions signing sandbox safe mode write a plugin develop scaffold tauri-cordis",
     aboutHelp: "support contact help onboarding guide diagnostics community group wechat qq",
+    aboutContributors: "contributors credits thanks acknowledgement community open source floating isles end credits tideline wall",
   },
   entries: {
     general: "General",
@@ -480,6 +485,7 @@ export const en: SettingsCategoriesText = {
     aboutChangelog: "Changelog",
     aboutPlugins: "Plugin system",
     aboutHelp: "Help & community",
+    aboutContributors: "Contributors",
   },
   sections: {
     theme: "Look",
@@ -560,4 +566,5 @@ export const en: SettingsCategoriesText = {
   aboutChangelog: "Changelog",
   aboutPlugins: "Plugin system",
   aboutHelp: "Help & community",
+  aboutContributors: "Contributors",
 };

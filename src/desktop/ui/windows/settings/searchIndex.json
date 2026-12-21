@@ -2706,6 +2706,45 @@
     {
       "page": "behaviorTuck",
       "zh-CN": {
+        "group": "什么时候收起",
+        "title": "游戏时贴边隐藏",
+        "description": "全屏程序占住岛所在的屏幕时贴到顶部，退出后自动露出。"
+      },
+      "en": {
+        "group": "When to tuck",
+        "title": "Tuck away during games",
+        "description": "Tucks to the top edge while a full-screen app fills the island's screen, and slides back out afterwards."
+      }
+    },
+    {
+      "page": "behaviorTuck",
+      "zh-CN": {
+        "group": "什么时候收起",
+        "title": "前台窗口最大化时自动贴边",
+        "description": "岛所在屏幕的前台窗口最大化时贴到顶部，取消最大化或切离后恢复。"
+      },
+      "en": {
+        "group": "When to tuck",
+        "title": "Tuck when the front window is maximized",
+        "description": "Tucks to the top edge while the foreground window on the island's screen is maximized, and restores afterwards."
+      }
+    },
+    {
+      "page": "behaviorTuck",
+      "zh-CN": {
+        "group": "什么时候收起",
+        "title": "浏览器在前台时自动贴边",
+        "description": "浏览器窗口位于岛所在屏幕前台时贴到顶部，切离后恢复。"
+      },
+      "en": {
+        "group": "When to tuck",
+        "title": "Tuck while a browser is in front",
+        "description": "Tucks to the top edge while a browser is active on the island's screen, and restores when you switch away."
+      }
+    },
+    {
+      "page": "behaviorTuck",
+      "zh-CN": {
         "group": "露出",
         "title": "鼠标移到隐藏的岛上",
         "options": [

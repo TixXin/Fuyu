@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import type { IslandSettings } from "../../lib/settings/types";
 import * as islandApi from "./api";
+import { effectiveGameTuckStyle } from "./gameMode";
 import { useAutoIslandForm } from "./autoIslandForm";
 import { islandFormLayout, shownIslandForm } from "./islandForm";
 import { useIslandForm } from "./useIslandForm";
@@ -9,7 +10,7 @@ function formMotion(settings: IslandSettings) {
   return settings.islandMotion !== "none" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-export function useNativeLayout(settings: IslandSettings) {
+export function useNativeLayout(settings: IslandSettings, hideTuckStrip = false) {
   const layoutSync = useRef<{
     frame: number | null;
     inFlight: boolean;
@@ -21,6 +22,8 @@ export function useNativeLayout(settings: IslandSettings) {
     pending: settings,
     active: settings,
   });
+  const hideTuckStripRef = useRef(hideTuckStrip);
+  hideTuckStripRef.current = hideTuckStrip;
   const syncedForm = useRef(settings.islandForm);
   useIslandForm(shownIslandForm(settings.islandForm, useAutoIslandForm()));
 
@@ -33,7 +36,7 @@ export function useNativeLayout(settings: IslandSettings) {
         expandedScale: nextSettings.expandedScale,
         ...islandFormLayout(nextSettings),
         dragGrid: nextSettings.dragGrid,
-        tuckStyle: nextSettings.tuckStyle,
+        tuckStyle: effectiveGameTuckStyle(nextSettings.tuckStyle, hideTuckStripRef.current),
         tuckLipHeight: nextSettings.tuckLipHeight,
         tuckLipWidth: nextSettings.tuckLipWidth,
         animate,

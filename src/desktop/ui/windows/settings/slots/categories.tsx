@@ -124,6 +124,7 @@ const PAGES: Partial<Record<SettingsCategory, Page>> = {
   aboutChangelog: about("aboutChangelog"),
   aboutPlugins: about("aboutPlugins"),
   aboutHelp: about("aboutHelp"),
+  aboutContributors: about("aboutContributors"),
 };
 
 for (const [id, page] of Object.entries(PAGES)) addSettingsCategory(id as SettingsCategory, page);

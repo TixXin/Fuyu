@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { addGameModeApp, findGameModeApp, MAX_GAME_MODE_APPS, normalizeGameModeApps } from "../../../src/desktop/ui/lib/settings/gameModeApps.ts";
-import { normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
+import { DEFAULT_SETTINGS, normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
+import { STORAGE_KEY, loadSettings } from "../../../src/desktop/ui/lib/settings/storage.ts";
 import { notifyUnlessGameQuiet } from "../../../src/desktop/ui/features/todos/gameQuiet.ts";
-import { gameModeEffects } from "../../../src/desktop/ui/windows/island/gameMode.ts";
+import { effectiveGameTuckStyle, gameModeEffects, gameModeTuck } from "../../../src/desktop/ui/windows/island/gameMode.ts";
 
 const off = { gameDoNotDisturb: false, gameAutoTuck: false, maximizedAutoTuck: false, browserAutoTuck: false };
 const noFullscreen = { active: false, onIslandMonitor: false };
@@ -58,14 +59,33 @@ test("the list and the full-screen rules add up", () => {
   assert.deepEqual(gameModeEffects({ active: true, onIslandMonitor: true }, settings, front("game.exe")), { quiet: true, tuck: false, passthrough: true });
 });
 
-test("maximized and browser auto-tuck default to off and normalize strictly", () => {
+test("maximized and browser auto-tuck default to off while game auto-tuck defaults to on and preserves saved false", () => {
+  assert.equal(DEFAULT_SETTINGS.gameAutoTuck, true);
   const defaults = normalizeSettings({});
+  assert.equal(defaults.gameAutoTuck, true);
   assert.equal(defaults.maximizedAutoTuck, false);
   assert.equal(defaults.browserAutoTuck, false);
   assert.equal(normalizeSettings({ maximizedAutoTuck: true, browserAutoTuck: true }).maximizedAutoTuck, true);
   assert.equal(normalizeSettings({ maximizedAutoTuck: true, browserAutoTuck: true }).browserAutoTuck, true);
   assert.equal(normalizeSettings({ maximizedAutoTuck: "yes", browserAutoTuck: 1 }).maximizedAutoTuck, false);
   assert.equal(normalizeSettings({ maximizedAutoTuck: "yes", browserAutoTuck: 1 }).browserAutoTuck, false);
+
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const values = new Map();
+  const localStorage = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, String(value)) };
+  Object.defineProperty(globalThis, "window", { configurable: true, value: { localStorage } });
+  try {
+    assert.equal(loadSettings().gameAutoTuck, true);
+    values.set(STORAGE_KEY, JSON.stringify({ opacity: 95 }));
+    assert.equal(loadSettings().gameAutoTuck, true);
+    values.set(STORAGE_KEY, JSON.stringify({ gameAutoTuck: false }));
+    assert.equal(loadSettings().gameAutoTuck, false);
+    values.set(STORAGE_KEY, JSON.stringify({ gameAutoTuck: true }));
+    assert.equal(loadSettings().gameAutoTuck, true);
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, "window", descriptor);
+    else delete globalThis.window;
+  }
 });
 
 test("maximized window auto-tuck tucks without passthrough and yields to fullscreen, preview and other monitors", () => {
@@ -95,6 +115,33 @@ test("browser auto-tuck cooperates with listed apps, preview and fullscreen", ()
     gameModeEffects(noFullscreen, { ...settings, gameModeApps: [{ process: "chrome.exe", name: "Chrome", action: "quiet" }] }, chrome),
     { quiet: true, tuck: true, passthrough: true },
   );
+});
+
+test("game mode tuck hides the visible lip strip completely while window auto-tuck and normal tuck keep user tuck style", () => {
+  const fullscreenOnIsland = { active: true, onIslandMonitor: true };
+  const fullscreenElsewhere = { active: true, onIslandMonitor: false };
+  const gameSettings = { ...off, gameDoNotDisturb: true, gameAutoTuck: true };
+
+  assert.equal(gameModeTuck(fullscreenOnIsland, gameSettings), true);
+  assert.equal(effectiveGameTuckStyle("edge", gameModeTuck(fullscreenOnIsland, gameSettings)), "hidden");
+  assert.equal(effectiveGameTuckStyle("line", gameModeTuck(fullscreenOnIsland, gameSettings)), "hidden");
+
+  assert.equal(gameModeTuck(fullscreenElsewhere, gameSettings), false);
+  assert.equal(effectiveGameTuckStyle("edge", gameModeTuck(fullscreenElsewhere, gameSettings)), "edge");
+
+  assert.equal(gameModeTuck(fullscreenOnIsland, { ...gameSettings, gameAutoTuck: false }), false);
+  assert.equal(effectiveGameTuckStyle("edge", gameModeTuck(fullscreenOnIsland, { ...gameSettings, gameAutoTuck: false })), "edge");
+
+  const listedTuck = { ...off, gameModeApps: [{ process: "League of Legends.exe", name: "LoL", action: "both" }] };
+  assert.equal(gameModeTuck(noFullscreen, listedTuck, front("League of Legends.exe", true)), true);
+  assert.equal(effectiveGameTuckStyle("edge", gameModeTuck(noFullscreen, listedTuck, front("League of Legends.exe", true))), "hidden");
+  assert.equal(gameModeTuck(noFullscreen, listedTuck, front("League of Legends.exe", false)), false);
+
+  const windowTuckOnly = { ...off, maximizedAutoTuck: true, browserAutoTuck: true };
+  const maxChrome = front("chrome.exe", true, { maximized: true, isBrowser: true });
+  assert.equal(gameModeEffects(noFullscreen, windowTuckOnly, maxChrome).tuck, true);
+  assert.equal(gameModeTuck(noFullscreen, windowTuckOnly, maxChrome), false);
+  assert.equal(effectiveGameTuckStyle("edge", gameModeTuck(noFullscreen, windowTuckOnly, maxChrome)), "edge");
 });
 
 test("a todo system notification reads the screen when it is about to show, so a game already in front keeps it quiet", async () => {

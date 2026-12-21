@@ -37,7 +37,7 @@ export const TAB_PAGES: Record<ListTab, readonly SettingsCategory[]> = {
   notify: ["noticeCenter", "messagesIm", "messages", "agentAlerts", "agentNoticeLook", "sounds", "agentPush", "todosReminders", "calendarAlerts", "timer", "timerAlerts", "behaviorAlerts"],
   general: ["overview", "changed", "general", "generalNetwork", "generalData", "generalSync", "shortcuts", "shortcutsIsland", "shortcutsReference"],
   plugins: ["pluginsV3", "pluginSettings", "pluginMarket", "pluginDiagnostics", "actions", "generalApi"],
-  about: ["about", "aboutChangelog", "aboutPlugins", "aboutHelp"],
+  about: ["about", "aboutChangelog", "aboutPlugins", "aboutHelp", "aboutContributors"],
 };
 
 const LIST_TABS = Object.keys(TAB_PAGES) as ListTab[];

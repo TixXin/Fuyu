@@ -6,7 +6,7 @@
 
 ## 先拿来练手
 
-这三个我们用 AI 试过：在 `npm create fuyu-plugin` 建的项目里说一句需求，Claude 和 Gemini 都一次写到 `check` 通过（2026-12）。适合第一次写插件，或者先看看 AI 能做到哪一步。
+这三个我们用 AI 试过：在 `npm create fuyu-plugin` 建的项目里说一句需求，Claude 和 Gemini 都一次写到 `check` 通过（2026-12）。适合第一次写插件，或者先看看 AI 能做到哪一步。市场里已经有同类的官方插件（待办进度环 `@fuyu/todo-ring`、全能计算器 `@fuyu/calculator` 的汇率换算、健康提醒 `@fuyu/health-reminders` 的喝水），这三个只当练习；想上架就做出和它们不一样的地方。
 
 | 题目 | 做什么 | 用到 | 难度 |
 |---|---|---|---|

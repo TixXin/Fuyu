@@ -4,6 +4,7 @@ import { STORAGE_KEY, readSettingsText } from "../../lib/settings/storage";
 import type { IslandSettings } from "../../lib/settings/types";
 import { isMacOS } from "../../lib/platform";
 import * as islandApi from "./api";
+import { effectiveGameTuckStyle } from "./gameMode";
 import { taskbarHidesGlass } from "./glassStatus";
 import { islandMarginY } from "./islandForm";
 import { drawnCornerShape } from "./islandOutline";
@@ -41,6 +42,7 @@ type InteractionSnapshot = {
   isTucked: boolean;
   isDimmed: boolean;
   gamePassthrough: boolean;
+  hideTuckStrip: boolean;
   glassHidden: boolean;
   backgroundColor?: string;
 };
@@ -53,6 +55,7 @@ type IslandWindowOptions = {
   isTucked: boolean;
   isDimmed?: boolean;
   gamePassthrough?: boolean;
+  hideTuckStrip?: boolean;
   settings: IslandSettings;
   setSettings: Dispatch<SetStateAction<IslandSettings>>;
   backgroundColor?: string;
@@ -75,6 +78,7 @@ export function useIslandWindow({
   isTucked,
   isDimmed = false,
   gamePassthrough = false,
+  hideTuckStrip = false,
   settings,
   setSettings,
   backgroundColor,
@@ -88,7 +92,7 @@ export function useIslandWindow({
   collapseOnBlur = true,
   onCollapse,
 }: IslandWindowOptions) {
-  const syncNativeLayout = useNativeLayout(settings);
+  const syncNativeLayout = useNativeLayout(settings, hideTuckStrip);
   const { isPositionDetached, setIsPositionDetached, islandPositionRef, startIslandDrag } = useIslandPosition();
   const [reducedMotion, setReducedMotion] = useState(
     () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -111,6 +115,7 @@ export function useIslandWindow({
       isTucked: nextIsTucked,
       isDimmed: nextIsDimmed,
       gamePassthrough: nextGamePassthrough,
+      hideTuckStrip: nextHideTuckStrip,
       glassHidden,
       backgroundColor: nextBackgroundColor,
     }: InteractionSnapshot) => {
@@ -141,7 +146,7 @@ export function useIslandWindow({
           cornerRadius: nextSettings.islandCornerRadius,
           cornerShape: drawnCornerShape(nextSettings.islandCornerShape),
           monitorFollow: nextSettings.islandMonitor,
-          tuckStyle: nextSettings.tuckStyle,
+          tuckStyle: effectiveGameTuckStyle(nextSettings.tuckStyle, nextHideTuckStrip),
           tuckLipHeight: nextSettings.tuckLipHeight,
           tuckLipWidth: nextSettings.tuckLipWidth,
           gamePassthrough: nextGamePassthrough,
@@ -280,6 +285,7 @@ export function useIslandWindow({
       isTucked,
       isDimmed,
       gamePassthrough,
+      hideTuckStrip,
       glassHidden,
       backgroundColor,
     });
@@ -303,6 +309,7 @@ export function useIslandWindow({
     isTucked,
     isDimmed,
     gamePassthrough,
+    hideTuckStrip,
     glassHidden,
     mode,
     marginY,

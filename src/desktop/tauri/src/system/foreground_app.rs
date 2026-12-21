@@ -1,4 +1,6 @@
 use std::sync::Mutex;
+#[cfg(target_os = "macos")]
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::AppHandle;
 
 pub use fuyu_kernel::system::foreground_app::{ForegroundApp, RecentApp};
@@ -11,6 +13,26 @@ struct Tracker {
 }
 
 static TRACKER: Mutex<Tracker> = Mutex::new(Tracker { front: None, current: None, recent: Vec::new() });
+
+#[cfg(target_os = "macos")]
+static WATCH_MAXIMIZED: AtomicBool = AtomicBool::new(false);
+
+#[cfg(target_os = "macos")]
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WindowTuckSettings {
+    maximized_auto_tuck: bool,
+}
+
+#[cfg(target_os = "macos")]
+impl crate::kernel::settings::Stored for WindowTuckSettings {
+    const KEY: &'static str = <crate::kernel::background::BackgroundSettings as crate::kernel::settings::Stored>::KEY;
+}
+
+pub(super) fn refresh_settings() {
+    #[cfg(target_os = "macos")]
+    WATCH_MAXIMIZED.store(crate::kernel::settings().read::<WindowTuckSettings>().maximized_auto_tuck, Ordering::Relaxed);
+}
 
 struct Front {
     key: isize,
@@ -58,7 +80,9 @@ fn front() -> FrontWindow {
     if pid == std::process::id() {
         return FrontWindow::Own;
     }
-    FrontWindow::Other(Front { key: pid as isize, pid, maximized: false })
+    let maximized =
+        WATCH_MAXIMIZED.load(Ordering::Relaxed) && crate::macos::fullscreen::front_window_is_maximized(i64::from(pid));
+    FrontWindow::Other(Front { key: pid as isize, pid, maximized })
 }
 
 #[cfg(target_os = "macos")]

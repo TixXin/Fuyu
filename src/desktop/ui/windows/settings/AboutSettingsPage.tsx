@@ -22,7 +22,7 @@ const CONFIRM_TIMEOUT_MS = 4_000;
 
 type AboutSectionProps = { onSettingsChange: (settings: IslandSettings) => void };
 
-type AboutTabPage = "about" | "aboutChangelog" | "aboutPlugins" | "aboutHelp";
+type AboutTabPage = "about" | "aboutChangelog" | "aboutPlugins" | "aboutHelp" | "aboutContributors";
 
 function HelpSection({ onOpenPage }: { onOpenPage: (page: SettingsCategory) => void }) {
   const text = useTranslation().settings.project;

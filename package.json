@@ -65,6 +65,7 @@
     "check:packages-types": "tsc -p packages/tsconfig.json",
     "readme:assets": "node scripts/readme/assets.mjs",
     "readme:contributors": "node scripts/readme/contributors.mjs",
+    "contributors:update": "node scripts/build/contributors.mjs",
     "mq:land": "node scripts/mq/mq.mjs land",
     "mq:wait": "node scripts/mq/mq.mjs wait",
     "mq:sync": "node scripts/mq/mq.mjs sync",

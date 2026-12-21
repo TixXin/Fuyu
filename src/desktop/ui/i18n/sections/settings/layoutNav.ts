@@ -8,7 +8,7 @@ type ColumnsLeaf =
   | "noticeOverview" | "noticeTodos" | "noticeCalendar" | "noticeMessages" | "noticeTimer" | "noticeAgent" | "noticeSystem" | "noticeLook" | "sounds" | "push"
   | "shortcutsGlobal" | "shortcutsIsland" | "shortcutsReference"
   | "startup" | "data" | "sync" | "network" | "api" | "changed"
-  | "version" | "changelog" | "pluginSystem" | "help" | "memory";
+  | "version" | "changelog" | "pluginSystem" | "help" | "contributors" | "memory";
 type SevenEntry = "overview" | "desktop" | "modules" | "ai" | "notify" | "shortcuts" | "system" | "about";
 type SevenSegment =
   | "desktopLook" | "desktopLayout" | "desktopFeel"
@@ -109,6 +109,7 @@ export const zhCN: SettingsLayoutNavText = {
       changelog: "更新日志",
       pluginSystem: "插件系统",
       help: "帮助",
+      contributors: "贡献者",
       memory: "内存监控",
     },
   },
@@ -207,6 +208,7 @@ export const en: SettingsLayoutNavText = {
       changelog: "Changelog",
       pluginSystem: "Plugin system",
       help: "Help",
+      contributors: "Contributors",
       memory: "Memory monitor",
     },
   },
