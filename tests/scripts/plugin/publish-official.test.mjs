@@ -147,8 +147,8 @@ test("requiredChecksVerdict merges only once every required check reported and n
   assert.equal(requiredChecksVerdict([{ name: "check", bucket: "pass" }, { name: "v3-report", bucket: "pass" }]), "pass");
 });
 
-test("planOfficialPublish holds back private official plugins such as the unreleased base-desktop-widgets", () => {
-  const pkg = JSON.parse(readFileSync(new URL("../../../plugins/v3/official/base-desktop-widgets/package.json", import.meta.url), "utf8"));
+test("planOfficialPublish holds back private official plugins", () => {
+  const pkg = { ...JSON.parse(readFileSync(new URL("../../../plugins/v3/official/base-desktop-widgets/package.json", import.meta.url), "utf8")), private: true };
   const unreleased = officialPluginOf(pkg, { dir: "base-desktop-widgets", commit: "eee5555555", path: "plugins/v3/official/base-desktop-widgets" });
   const weather = officialPluginOf({ name: "@fuyu/weather", version: "1.7.0" }, { dir: "weather", commit: "aaa1111111", path: "plugins/v3/official/weather" });
   const plan = planOfficialPublish([unreleased, weather], new Map());
