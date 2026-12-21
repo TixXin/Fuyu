@@ -34,6 +34,7 @@ export type PluginMarketHost = "open" | "connecting" | "off";
 export interface PluginMarketViewProps {
   host: PluginMarketHost;
   snapshot: MarketCatalogSnapshot | null;
+  hostedPluginIds?: ReadonlySet<string>;
   failure?: string | null;
   refreshing?: boolean;
   onRefresh?: () => void;
@@ -53,7 +54,7 @@ export interface PluginMarketViewProps {
   onConsumeInstall?: (name: string) => void;
 }
 
-export function PluginMarketView({ host, snapshot, failure = null, refreshing = false, onRefresh, onReload, onOpenPage, initialQuery = "", initialScope = "curated", initialSurface, initialDetail = null, initialCategory = null, initialBundles = [], followRequests = true, openedPackage, openedError, onConsumePackage, requestedInstall = null, onConsumeInstall }: PluginMarketViewProps) {
+export function PluginMarketView({ host, snapshot, hostedPluginIds, failure = null, refreshing = false, onRefresh, onReload, onOpenPage, initialQuery = "", initialScope = "curated", initialSurface, initialDetail = null, initialCategory = null, initialBundles = [], followRequests = true, openedPackage, openedError, onConsumePackage, requestedInstall = null, onConsumeInstall }: PluginMarketViewProps) {
   const text = useTranslation().settings.pluginHost.marketPage;
   const { locale } = useLocale();
   const resolvedInitialSurface: PluginMarketSurface = initialSurface ?? (initialCategory === ACTIONS_CATEGORY ? "actions" : "island");
@@ -87,7 +88,10 @@ export function PluginMarketView({ host, snapshot, failure = null, refreshing = 
       setBundleIds(requestedBundleIds(request));
     });
   }, [followRequests]);
-  const plugins = snapshot?.plugins ?? [];
+  const rawPlugins = snapshot?.plugins ?? [];
+  const plugins = hostedPluginIds && hostedPluginIds.size > 0
+    ? rawPlugins.map((plugin) => (plugin.pendingBuiltinMigration && hostedPluginIds.has(plugin.name) ? { ...plugin, pendingBuiltinMigration: null } : plugin))
+    : rawPlugins;
   const bundles = snapshot?.bundles ?? [];
   const actions = snapshot?.actions ?? [];
   const [openedAt] = useState(Date.now);

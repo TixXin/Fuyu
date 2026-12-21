@@ -12,7 +12,7 @@ import { openPluginDocs } from "./pluginMarketActions";
 import { PluginMarketInstalled } from "./PluginMarketInstalled";
 import { PluginMarketUpdates } from "./PluginMarketUpdates";
 import { PluginMarketWeeklyNew } from "./PluginMarketWeeklyNew";
-import { browseSections, categoryCounts, categoryNameMap, inCategory, sortPlugins } from "./pluginMarketModel";
+import { browseSections, categoryCounts, categoryNameMap, inCategory, includeUpdatablePlugins, sortPlugins } from "./pluginMarketModel";
 import { queryWantsPinyin, searchMarket } from "./marketSearch";
 
 export function PluginMarketBrowse({ plugins, scopedPlugins, bundles, weeklyNew = [], newNames, recentUpdates, query, scope, category, sort, categoryName, handlers, onCategory, onShowAll, onInstallFile, onOpenBundle, onUpdated }: {
@@ -102,8 +102,9 @@ export function PluginMarketBrowse({ plugins, scopedPlugins, bundles, weeklyNew 
   }
 
   if (sort !== "recommended") {
-    const list = sortPlugins(scopedPlugins, sort);
-    const hiddenCount = scope === "curated" ? Math.max(0, plugins.length - scopedPlugins.length) : 0;
+    const visible = includeUpdatablePlugins(plugins, scopedPlugins);
+    const list = sortPlugins(visible, sort);
+    const hiddenCount = scope === "curated" ? Math.max(0, plugins.length - visible.length) : 0;
     return (
       <>
         {weeklyNewRow}

@@ -144,6 +144,15 @@ export function filterPluginsByScope(
   return plugins.filter((plugin) => isCuratedPlugin(plugin, bundledNames));
 }
 
+export function includeUpdatablePlugins(
+  plugins: readonly MarketCatalogPlugin[],
+  scopedPlugins: readonly MarketCatalogPlugin[],
+): MarketCatalogPlugin[] {
+  const seen = new Set(scopedPlugins.map((plugin) => plugin.name));
+  const extra = plugins.filter((plugin) => !seen.has(plugin.name) && hasUpdate(plugin));
+  return extra.length > 0 ? [...scopedPlugins, ...extra] : [...scopedPlugins];
+}
+
 const GITHUB_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
 
 const RUN_PROGRAMS = new Set(["child_process"]);

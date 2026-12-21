@@ -1,4 +1,5 @@
 import { en as enDiagnosis, zhCN as zhDiagnosis, type SettingsPluginDiagnosisText } from "./pluginDiagnosis.ts";
+import type { BuiltinMigrationStatusKind } from "./pluginMarket.ts";
 
 export type PluginPageRowLabel = "off" | "failed" | "paused" | "waiting" | "safe" | "unknown" | "bisect" | "starting" | "stopped" | "waitingRuntime" | "dormant";
 
@@ -409,10 +410,11 @@ export type SettingsPluginPageText = {
   };
   stagedMigration: {
     heading: string;
-    status: (builtinName: string) => string;
+    headingActive: string;
+    status: (builtinName: string, kind?: BuiltinMigrationStatusKind) => string;
     manage: string;
     manageTitle: (builtinName: string) => string;
-    detailNote: (builtinName: string) => string;
+    detailNote: (builtinName: string, kind?: BuiltinMigrationStatusKind) => string;
   };
 };
 
@@ -854,10 +856,23 @@ export const zhCN: SettingsPluginPageText = {
   },
   stagedMigration: {
     heading: "已提前准备（暂由内置功能运行）",
-    status: (builtinName) => `已准备好，暂由内置${builtinName}运行`,
+    headingActive: "暂由内置功能运行",
+    status: (builtinName, kind = "ready") => {
+      if (kind === "preparing") return `正在准备，暂由内置${builtinName}运行`;
+      if (kind === "invalid") return `校验失败，暂由内置${builtinName}运行`;
+      if (kind === "rolledBack") return `已回滚，暂由内置${builtinName}运行`;
+      if (kind === "waiting") return `等待中，暂由内置${builtinName}运行`;
+      return `已准备好，暂由内置${builtinName}运行`;
+    },
     manage: "管理",
     manageTitle: (builtinName) => `前往内置「${builtinName}」设置`,
-    detailNote: (builtinName) => `新版插件包已提前下载准备好，当前功能与设置仍由浮屿内置${builtinName}负责。`,
+    detailNote: (builtinName, kind = "ready") => {
+      if (kind === "preparing") return `新版插件包正在准备与校验中，当前功能与设置仍由浮屿内置${builtinName}负责。`;
+      if (kind === "invalid") return `新版插件包或数据校验未通过，已保持由浮屿内置${builtinName}负责当前功能与设置。`;
+      if (kind === "rolledBack") return `新版插件启动未完成并已自动回滚，当前功能与设置仍由浮屿内置${builtinName}负责。`;
+      if (kind === "waiting") return `正在等待切换条件就绪，当前功能与设置仍由浮屿内置${builtinName}负责。`;
+      return `新版插件包已提前下载准备好，当前功能与设置仍由浮屿内置${builtinName}负责。`;
+    },
   },
 };
 
@@ -1299,9 +1314,22 @@ export const en: SettingsPluginPageText = {
   },
   stagedMigration: {
     heading: "Prepared (run by built-in features for now)",
-    status: (builtinName) => `Ready; run by built-in ${builtinName} for now`,
+    headingActive: "Run by built-in features for now",
+    status: (builtinName, kind = "ready") => {
+      if (kind === "preparing") return `Preparing; run by built-in ${builtinName} for now`;
+      if (kind === "invalid") return `Verification failed; run by built-in ${builtinName} for now`;
+      if (kind === "rolledBack") return `Rolled back; run by built-in ${builtinName} for now`;
+      if (kind === "waiting") return `Waiting; run by built-in ${builtinName} for now`;
+      return `Ready; run by built-in ${builtinName} for now`;
+    },
     manage: "Manage",
     manageTitle: (builtinName) => `Open built-in ${builtinName} settings`,
-    detailNote: (builtinName) => `The standalone plugin package is downloaded and ready, while the built-in ${builtinName} still runs this feature and holds its settings for now.`,
+    detailNote: (builtinName, kind = "ready") => {
+      if (kind === "preparing") return `The standalone plugin package is being prepared and verified, while the built-in ${builtinName} still runs this feature and holds its settings for now.`;
+      if (kind === "invalid") return `Verification of the standalone plugin package or data failed, so the built-in ${builtinName} continues to run this feature and hold its settings.`;
+      if (kind === "rolledBack") return `The standalone plugin rolled back automatically, so the built-in ${builtinName} continues to run this feature and hold its settings.`;
+      if (kind === "waiting") return `Waiting for the switchover to complete, while the built-in ${builtinName} still runs this feature and holds its settings for now.`;
+      return `The standalone plugin package is downloaded and ready, while the built-in ${builtinName} still runs this feature and holds its settings for now.`;
+    },
   },
 };

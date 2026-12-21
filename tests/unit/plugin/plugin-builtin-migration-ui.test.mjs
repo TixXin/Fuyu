@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { takePendingSection } from "../../../src/desktop/ui/lib/settings/sectionFocus.ts";
 import {
   builtinDisplayName,
+  builtinMigrationStatusKind,
   builtinSettingsPageFor,
   marketPluginStage1Migration,
   matchesStagedMigration,
@@ -11,18 +12,41 @@ import {
   stagedBuiltinMigrations,
 } from "../../../src/desktop/ui/windows/settings/pluginBuiltinMigration.ts";
 
-test("readStage1Migration accepts stage1-verified and stage1-pending and maps built-in settings pages", () => {
+test("readStage1Migration accepts all suppressed phases, classifies status copy kind, and maps built-in settings pages", () => {
   assert.deepEqual(readStage1Migration({ builtinId: "desktop-widgets", phase: "stage1-verified" }), {
     builtinId: "desktop-widgets",
     phase: "stage1-verified",
+    kind: "ready",
     settingsPage: "appearance",
   });
   assert.deepEqual(readStage1Migration({ builtinId: "desktop-widgets", phase: "stage1-pending" }), {
     builtinId: "desktop-widgets",
     phase: "stage1-pending",
+    kind: "preparing",
     settingsPage: "appearance",
   });
-  assert.equal(readStage1Migration({ builtinId: "desktop-widgets", phase: "stage2-active" }), null);
+  assert.deepEqual(readStage1Migration({ builtinId: "desktop-widgets", phase: "stage1-invalid" }), {
+    builtinId: "desktop-widgets",
+    phase: "stage1-invalid",
+    kind: "invalid",
+    settingsPage: "appearance",
+  });
+  assert.deepEqual(readStage1Migration({ builtinId: "desktop-widgets", phase: "rolled-back" }), {
+    builtinId: "desktop-widgets",
+    phase: "rolled-back",
+    kind: "rolledBack",
+    settingsPage: "appearance",
+  });
+  assert.deepEqual(readStage1Migration({ builtinId: "desktop-widgets", phase: "waiting-package" }), {
+    builtinId: "desktop-widgets",
+    phase: "waiting-package",
+    kind: "waiting",
+    settingsPage: "appearance",
+  });
+  assert.equal(builtinMigrationStatusKind("untrusted-target"), "invalid");
+  assert.equal(builtinMigrationStatusKind("config-corrupt"), "invalid");
+  assert.equal(builtinMigrationStatusKind("held"), "waiting");
+  assert.equal(readStage1Migration({ builtinId: "desktop-widgets", phase: "" }), null);
   assert.equal(readStage1Migration(null), null);
   assert.equal(builtinSettingsPageFor("desktop-widgets"), "appearance");
   assert.equal(builtinSettingsPageFor("unknown-builtin"), null);
@@ -35,6 +59,17 @@ test("marketPluginStage1Migration ignores uninstalled catalog items and stagedBu
     pendingBuiltinMigration: { builtinId: "desktop-widgets", phase: "stage1-pending" },
   };
   assert.equal(marketPluginStage1Migration(uninstalled), null);
+  assert.equal(
+    marketPluginStage1Migration(
+      {
+        name: "@fuyu/base-desktop-widgets",
+        installedVersion: "1.0.0",
+        pendingBuiltinMigration: { builtinId: "desktop-widgets", phase: "stage1-verified" },
+      },
+      new Set(["@fuyu/base-desktop-widgets"]),
+    ),
+    null,
+  );
 
   const snapshot = {
     plugins: [

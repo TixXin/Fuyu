@@ -148,7 +148,7 @@ export function PluginMarketDetailModal({ plugin, curated = false, isNew = false
         {migration && builtinLabel ? (
           <div className="plugin-callout plugin-callout--info" data-detail-staged={migration.builtinId}>
             <Info size={15} strokeWidth={2} aria-hidden="true" />
-            <div>{copy.stagedMigrationBody(builtinLabel)}</div>
+            <div>{copy.stagedMigrationBody(builtinLabel, migration.kind)}</div>
           </div>
         ) : null}
         {showCurationCallout ? (

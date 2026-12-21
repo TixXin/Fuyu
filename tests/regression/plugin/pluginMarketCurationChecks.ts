@@ -329,4 +329,50 @@ export async function checkMarketDiscovery({
       && narrowCards.every((node) => node.scrollWidth <= node.clientWidth + 1),
     "Weekly-new bar and newest cards do not overflow in a 340px narrow window",
   );
+
+  const now = Date.now();
+  const ago = (days: number) => new Date(now - days * DAY).toISOString();
+  const stagedItem = (name: string, zhName: string, enName: string, phase: string, days: number): MarketCatalogPlugin => ({
+    ...snapshot.plugins[5],
+    name,
+    displayName: loc(zhName, enName),
+    pendingBuiltinMigration: { builtinId: "desktop-widgets", phase },
+    firstPublishedAt: ago(days),
+    install: ver("1.0.0", ago(days), { official: true }),
+  });
+  const edgeSnap: MarketCatalogSnapshot = {
+    plugins: [
+      stagedItem("@fuyu/pending-prep", "待准备组件", "Preparing widgets", "stage1-pending", 1),
+      stagedItem("@fuyu/rolled-back-target", "已回滚组件", "Rolled-back widgets", "rolled-back", 2),
+      stagedItem("@fuyu/invalid-target", "校验失败组件", "Invalid widgets", "stage1-invalid", 2.5),
+      stagedItem("@fuyu/already-hosted", "已接管组件", "Hosted widgets", "stage1-verified", 3),
+      {
+        name: "@nori/warned-update", official: false, publisher: { github: "nori", official: false },
+        displayName: loc("白噪音增强", "Focus sounds plus"), description: loc("有风险提示的待更新插件", "Installed plugin with a warned update"),
+        categories: ["productivity"], icon: ICON_SVG, firstPublishedAt: ago(30), installedVersion: "1.0.0", enabled: true,
+        source: "market", revoked: false, blocked: null, install: null, manual: { ...ver("1.1.0", ago(0.1)), warned: true }, autoUpdate: null,
+      },
+    ],
+    installed: [], marketSince: ago(60), updatedAt: UPDATED_AT, manualAllowed: false, error: null,
+  };
+  const edge = await view("migration-and-updates", zh ? "迁移状态细分与时间排序保留更新" : "Migration phase copy and time-sorted updates", {
+    snapshot: edgeSnap, hostedPluginIds: new Set(["@fuyu/already-hosted"]),
+  });
+  await click(edge.stage.querySelector(".market-toolbar .select-control__trigger"));
+  await click(edge.stage.querySelector(".market-toolbar .select-control__option[data-value='newest']"));
+  const expectedPreparing = zh ? "正在准备，暂由内置桌面组件运行" : "Preparing; run by built-in Desktop widgets for now";
+  const expectedRolledBack = zh ? "已回滚，暂由内置桌面组件运行" : "Rolled back; run by built-in Desktop widgets for now";
+  const expectedInvalid = zh ? "校验失败，暂由内置桌面组件运行" : "Verification failed; run by built-in Desktop widgets for now";
+  check(
+    Boolean(card(edge.stage, "@nori/warned-update")?.querySelector("[data-action='market-update']")) && !edge.stage.querySelector("[data-market-more-all]"),
+    "Time-based sort in Curated keeps installed plugins with warned/unreviewed updates visible instead of dropping them",
+  );
+  check(
+    card(edge.stage, "@fuyu/pending-prep")?.querySelector("[data-market-migration-note='desktop-widgets']")?.textContent === expectedPreparing
+      && card(edge.stage, "@fuyu/rolled-back-target")?.querySelector("[data-market-migration-note='desktop-widgets']")?.textContent === expectedRolledBack
+      && card(edge.stage, "@fuyu/invalid-target")?.querySelector("[data-market-migration-note='desktop-widgets']")?.textContent === expectedInvalid
+      && Boolean(card(edge.stage, "@fuyu/already-hosted")?.querySelector(".market-card__installed"))
+      && !card(edge.stage, "@fuyu/already-hosted")?.querySelector("[data-market-migration-note]"),
+    "Market cards distinguish preparing, rolled-back, and failed-verification migration phases and ignore stale markers once hosted",
+  );
 }

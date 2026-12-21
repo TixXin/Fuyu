@@ -68,7 +68,7 @@ function useRequestedMarketInstall() {
   return { requestedInstall, consume };
 }
 
-function ConnectedMarket({ host, onOpenPage }: { host: PluginMarketHost; onOpenPage?: (page: SettingsCategory) => void }) {
+function ConnectedMarket({ host, hostedPluginIds, onOpenPage }: { host: PluginMarketHost; hostedPluginIds?: ReadonlySet<string>; onOpenPage?: (page: SettingsCategory) => void }) {
   const [request] = useState(takeMarketViewRequest);
   const catalog = usePluginMarketCatalog(host === "open", { fetchWhenEmpty: true });
   const opened = useOpenedPackage();
@@ -83,6 +83,7 @@ function ConnectedMarket({ host, onOpenPage }: { host: PluginMarketHost; onOpenP
     <PluginMarketView
       host={host}
       snapshot={catalog.snapshot}
+      hostedPluginIds={hostedPluginIds}
       failure={catalog.failure}
       refreshing={catalog.refreshing}
       onRefresh={refresh}
@@ -104,7 +105,14 @@ function ConnectedMarket({ host, onOpenPage }: { host: PluginMarketHost; onOpenP
 
 function HostMarket({ connect, onOpenPage }: { connect?: PluginHostConnector; onOpenPage?: (page: SettingsCategory) => void }) {
   const view = usePluginHostStatus(connect);
-  return <ConnectedMarket host={view.connection === "open" ? "open" : view.connection === "closed" ? "off" : "connecting"} onOpenPage={onOpenPage} />;
+  const hostedPluginIds = view.plugins ? new Set(view.plugins.map((item) => item.id)) : undefined;
+  return (
+    <ConnectedMarket
+      host={view.connection === "open" ? "open" : view.connection === "closed" ? "off" : "connecting"}
+      hostedPluginIds={hostedPluginIds}
+      onOpenPage={onOpenPage}
+    />
+  );
 }
 
 export function PluginMarketPage({ connect, onOpenPage }: { connect?: PluginHostConnector; onOpenPage?: (page: SettingsCategory) => void }) {

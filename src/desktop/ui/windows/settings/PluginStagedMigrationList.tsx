@@ -19,9 +19,10 @@ export function PluginStagedMigrationList({
   const tHost = useTranslation().settings.pluginHost;
   const copy = tHost.page.stagedMigration;
   if (entries.length === 0) return null;
+  const heading = entries.every((entry) => entry.kind === "ready") ? copy.heading : copy.headingActive;
   return (
     <section className="plugin-staged-section" data-staged-migrations>
-      <h3 className="plugin-page__heading">{copy.heading}</h3>
+      <h3 className="plugin-page__heading">{heading}</h3>
       <div className="plugin-card plugin-staged-list">
         {entries.map((entry) => {
           const builtinLabel = builtinDisplayName(entry.builtinId, tHost.builtinNames, entry.title);
@@ -40,7 +41,7 @@ export function PluginStagedMigrationList({
                   {entry.official ? <OfficialMark /> : null}
                   <span className="plugin-row__version">v{entry.version}</span>
                 </div>
-                <span className="plugin-staged-row__status">{copy.status(builtinLabel)}</span>
+                <span className="plugin-staged-row__status">{copy.status(builtinLabel, entry.kind)}</span>
               </div>
               {canManage ? (
                 <button
@@ -94,8 +95,8 @@ export function PluginSettingsHubStagedDetail({
       <div className="plugin-callout plugin-callout--info plugin-staged-callout" data-hub-staged={entry.builtinId}>
         <Info size={15} strokeWidth={2.2} aria-hidden="true" />
         <div className="plugin-staged-callout__body">
-          <b>{copy.status(builtinLabel)}</b>
-          <p>{copy.detailNote(builtinLabel)}</p>
+          <b>{copy.status(builtinLabel, entry.kind)}</b>
+          <p>{copy.detailNote(builtinLabel, entry.kind)}</p>
           {canManage ? (
             <button
               className="plugin-btn plugin-btn--sm plugin-btn--primary"

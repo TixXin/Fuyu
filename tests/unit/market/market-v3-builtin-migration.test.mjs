@@ -3,7 +3,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { readMigrationState } from "../../../packages/plugin-base/src/host/builtin-migration.mjs";
+import {
+  holdBuiltins,
+  readMigrationState,
+  releaseBuiltins,
+  writeMigrationState,
+} from "../../../packages/plugin-base/src/host/builtin-migration.mjs";
 import {
   attachStage1MigrationSnapshot,
   markMigrationTargetUninstalled,
@@ -156,4 +161,71 @@ test("Stage 2 updater sync installs missing package when online, triggers takeov
     },
   });
   assert.equal(reinstallAttempts, 0, "must not force-reinstall after user explicitly uninstalled target");
+});
+
+test("readStage1MigrationTargets covers all suppressed phases, held targets, and drops removed specs", () => {
+  const pluginsDir = join(scratch, "s3");
+  mkdirSync(pluginsDir, { recursive: true });
+  const specs = {
+    "desktop-widgets": { target: "@fuyu/base-desktop-widgets", stage: 2, requiredServices: ["fuyu.desktop-widgets/v1"] },
+  };
+
+  for (const phase of ["stage1-invalid", "waiting-package", "rolled-back", "untrusted-target", "config-corrupt"]) {
+    writeMigrationState(pluginsDir, {
+      version: 1,
+      entries: {
+        "desktop-widgets": {
+          target: "@fuyu/base-desktop-widgets",
+          stage: 2,
+          phase,
+          activeOwner: "desktop-widgets",
+        },
+      },
+    });
+    assert.deepEqual(readStage1MigrationTargets(pluginsDir, specs).get("@fuyu/base-desktop-widgets"), {
+      builtinId: "desktop-widgets",
+      phase,
+    });
+  }
+
+  writeMigrationState(pluginsDir, {
+    version: 1,
+    entries: {
+      "desktop-widgets": {
+        target: "@fuyu/base-desktop-widgets",
+        stage: 2,
+        phase: "stage2-active",
+        activeOwner: "@fuyu/base-desktop-widgets",
+      },
+    },
+  });
+  assert.equal(readStage1MigrationTargets(pluginsDir, specs).size, 0);
+
+  holdBuiltins(pluginsDir, ["desktop-widgets"], "state write failed");
+  try {
+    assert.deepEqual(readStage1MigrationTargets(pluginsDir, specs).get("@fuyu/base-desktop-widgets"), {
+      builtinId: "desktop-widgets",
+      phase: "held",
+    });
+  } finally {
+    releaseBuiltins(pluginsDir);
+  }
+  assert.equal(readStage1MigrationTargets(pluginsDir, specs).size, 0);
+
+  writeMigrationState(pluginsDir, {
+    version: 1,
+    entries: {
+      "desktop-widgets": {
+        target: "@fuyu/base-desktop-widgets",
+        stage: 1,
+        phase: "stage1-verified",
+        activeOwner: "desktop-widgets",
+      },
+    },
+  });
+  assert.equal(
+    readStage1MigrationTargets(pluginsDir, {}).size,
+    0,
+    "withdrawn migration spec must not surface stale builtin-migration.json state",
+  );
 });

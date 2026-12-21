@@ -35,6 +35,7 @@ pub struct Win32FullscreenCandidate<'a> {
     pub maximized: bool,
     pub cloaked: bool,
     pub has_caption: bool,
+    pub has_thick_frame: bool,
     pub tool_or_overlay_ex_style: bool,
     pub class_name: &'a str,
     pub window_rect: Option<IntRect>,
@@ -250,6 +251,23 @@ pub fn fills_work_area(window: Area, screen: WorkDisplay) -> bool {
         && win_bottom <= disp_bottom + WORK_AREA_TOLERANCE
 }
 
+fn has_horizontal_overlap(a: Area, b: Area) -> bool {
+    (a.x + a.width).min(b.x + b.width) - a.x.max(b.x) > 0.0
+}
+
+fn is_maximized_chrome_strip(strip: Area, strip_screen: WorkDisplay, content: Area) -> bool {
+    if !is_chrome_strip(strip, strip_screen.display) || !has_horizontal_overlap(strip, content) {
+        return false;
+    }
+    let near = |a: f64, b: f64| (a - b).abs() <= WORK_AREA_TOLERANCE;
+    let strip_bottom = strip.y + strip.height;
+    near(strip.y, strip_screen.display.y)
+        || near(strip_bottom, strip_screen.display.y)
+        || near(strip.y, strip_screen.work.y)
+        || near(strip.y, content.y)
+        || near(strip_bottom, content.y)
+}
+
 pub fn front_window_is_maximized(
     windows: &[WindowInfo],
     frontmost_pid: i64,
@@ -270,8 +288,11 @@ pub fn front_window_is_maximized(
             .skip(1)
             .find(|&&(candidate, index)| {
                 !is_chrome_strip(candidate.bounds, screens[index].display)
-                    && (index == first_display
-                        || is_titlebar_above(first.bounds, screens[index].display))
+                    && if index == first_display {
+                        is_maximized_chrome_strip(first.bounds, screens[first_display], candidate.bounds)
+                    } else {
+                        is_titlebar_above(first.bounds, screens[index].display)
+                    }
             })
             .map_or((first.bounds, first_display), |&(content, index)| (content.bounds, index))
     } else {
@@ -327,7 +348,9 @@ pub fn is_win32_fullscreen_window(candidate: Win32FullscreenCandidate<'_>) -> bo
     if !rect_covers_monitor(window, monitor) {
         return false;
     }
-    !candidate.maximized && (!candidate.has_caption || window.top < monitor.top)
+    !candidate.maximized
+        && !candidate.has_thick_frame
+        && (!candidate.has_caption || window.top < monitor.top)
 }
 
 #[cfg(test)]

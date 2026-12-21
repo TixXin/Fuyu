@@ -1,4 +1,5 @@
 export type PluginMarketSort = "recommended" | "newest" | "recent";
+export type BuiltinMigrationStatusKind = "ready" | "preparing" | "invalid" | "rolledBack" | "waiting";
 export type PluginMarketScope = "curated" | "all";
 export type PluginMarketSurface = "island" | "desktop-widget" | "actions";
 export type PluginMarketDetailTab = "readme" | "changelog" | "versions";
@@ -47,6 +48,7 @@ export type SettingsPluginMarketText = {
       heading: string;
       installed: string;
       staged: string;
+      stagedByKind: Record<BuiltinMigrationStatusKind, string>;
       update: string;
       openTitle: (name: string) => string;
     };
@@ -87,7 +89,8 @@ export type SettingsPluginMarketText = {
     update: (version: string) => string;
     installed: string;
     stagedBadge: string;
-    stagedMigration: (builtinName: string) => string;
+    stagedBadges: Record<BuiltinMigrationStatusKind, string>;
+    stagedMigration: (builtinName: string, kind?: BuiltinMigrationStatusKind) => string;
     manage: string;
     manageBuiltinTitle: (builtinName: string) => string;
     openOnIsland: string;
@@ -125,7 +128,7 @@ export type SettingsPluginMarketText = {
     official: string;
     community: string;
     curated: string;
-    stagedMigrationBody: (builtinName: string) => string;
+    stagedMigrationBody: (builtinName: string, kind?: BuiltinMigrationStatusKind) => string;
     reviewHeading: { recommended: string; verified: string };
     reviewedByLine: (reviewer: string, date: string | null) => string;
     likes: (count: number) => string;
@@ -378,6 +381,13 @@ export const zhCN: SettingsPluginMarketText = {
       heading: "本周上新",
       installed: "已装",
       staged: "已备好",
+      stagedByKind: {
+        ready: "已备好",
+        preparing: "准备中",
+        invalid: "校验失败",
+        rolledBack: "已回滚",
+        waiting: "等待中",
+      },
       update: "可更新",
       openTitle: (name) => `查看「${name}」详情`,
     },
@@ -436,7 +446,20 @@ export const zhCN: SettingsPluginMarketText = {
     update: (version) => `更新到 v${version}`,
     installed: "已安装",
     stagedBadge: "已备好",
-    stagedMigration: (builtinName) => `已准备好，暂由内置${builtinName}运行`,
+    stagedBadges: {
+      ready: "已备好",
+      preparing: "准备中",
+      invalid: "校验失败",
+      rolledBack: "已回滚",
+      waiting: "等待中",
+    },
+    stagedMigration: (builtinName, kind = "ready") => {
+      if (kind === "preparing") return `正在准备，暂由内置${builtinName}运行`;
+      if (kind === "invalid") return `校验失败，暂由内置${builtinName}运行`;
+      if (kind === "rolledBack") return `已回滚，暂由内置${builtinName}运行`;
+      if (kind === "waiting") return `等待中，暂由内置${builtinName}运行`;
+      return `已准备好，暂由内置${builtinName}运行`;
+    },
     manage: "管理",
     manageBuiltinTitle: (builtinName) => `前往内置「${builtinName}」设置`,
     openOnIsland: "在岛上打开",
@@ -475,7 +498,13 @@ export const zhCN: SettingsPluginMarketText = {
     official: "浮屿团队",
     community: "社区插件",
     curated: "精选",
-    stagedMigrationBody: (builtinName) => `已准备好，暂由内置${builtinName}运行。切换完成前，它的开关和选项仍在内置${builtinName}设置里。`,
+    stagedMigrationBody: (builtinName, kind = "ready") => {
+      if (kind === "preparing") return `正在准备，暂由内置${builtinName}运行。准备完成前，它的开关和选项仍在内置${builtinName}设置里。`;
+      if (kind === "invalid") return `校验失败，暂由内置${builtinName}运行。重新校验或重装前，它的开关和选项仍在内置${builtinName}设置里。`;
+      if (kind === "rolledBack") return `已回滚，暂由内置${builtinName}运行。问题修复前，它的开关和选项仍在内置${builtinName}设置里。`;
+      if (kind === "waiting") return `等待中，暂由内置${builtinName}运行。切换完成前，它的开关和选项仍在内置${builtinName}设置里。`;
+      return `已准备好，暂由内置${builtinName}运行。切换完成前，它的开关和选项仍在内置${builtinName}设置里。`;
+    },
     reviewHeading: { recommended: "维护者推荐", verified: "维护者已审核" },
     reviewedByLine: (reviewer, date) => (date ? `由 @${reviewer} 审核于 ${date}` : `由 @${reviewer} 审核`),
     likes: (count) => `👍 ${count}`,
@@ -803,6 +832,13 @@ export const en: SettingsPluginMarketText = {
       heading: "New this week",
       installed: "Installed",
       staged: "Prepared",
+      stagedByKind: {
+        ready: "Prepared",
+        preparing: "Preparing",
+        invalid: "Check failed",
+        rolledBack: "Rolled back",
+        waiting: "Waiting",
+      },
       update: "Update",
       openTitle: (name) => `View details for “${name}”`,
     },
@@ -861,7 +897,20 @@ export const en: SettingsPluginMarketText = {
     update: (version) => `Update to v${version}`,
     installed: "Installed",
     stagedBadge: "Prepared",
-    stagedMigration: (builtinName) => `Ready; run by built-in ${builtinName} for now`,
+    stagedBadges: {
+      ready: "Prepared",
+      preparing: "Preparing",
+      invalid: "Check failed",
+      rolledBack: "Rolled back",
+      waiting: "Waiting",
+    },
+    stagedMigration: (builtinName, kind = "ready") => {
+      if (kind === "preparing") return `Preparing; run by built-in ${builtinName} for now`;
+      if (kind === "invalid") return `Verification failed; run by built-in ${builtinName} for now`;
+      if (kind === "rolledBack") return `Rolled back; run by built-in ${builtinName} for now`;
+      if (kind === "waiting") return `Waiting; run by built-in ${builtinName} for now`;
+      return `Ready; run by built-in ${builtinName} for now`;
+    },
     manage: "Manage",
     manageBuiltinTitle: (builtinName) => `Open built-in ${builtinName} settings`,
     openOnIsland: "Open on island",
@@ -900,7 +949,13 @@ export const en: SettingsPluginMarketText = {
     official: "Fuyu team",
     community: "Community",
     curated: "Curated",
-    stagedMigrationBody: (builtinName) => `Ready; run by built-in ${builtinName} for now. Until the switchover finishes, manage its options in the built-in ${builtinName} settings.`,
+    stagedMigrationBody: (builtinName, kind = "ready") => {
+      if (kind === "preparing") return `Preparing; run by built-in ${builtinName} for now. Until preparation finishes, manage its options in the built-in ${builtinName} settings.`;
+      if (kind === "invalid") return `Verification failed; run by built-in ${builtinName} for now. Until it is verified or reinstalled, manage its options in the built-in ${builtinName} settings.`;
+      if (kind === "rolledBack") return `Rolled back; run by built-in ${builtinName} for now. Until an update fixes the issue, manage its options in the built-in ${builtinName} settings.`;
+      if (kind === "waiting") return `Waiting; run by built-in ${builtinName} for now. Until the switchover finishes, manage its options in the built-in ${builtinName} settings.`;
+      return `Ready; run by built-in ${builtinName} for now. Until the switchover finishes, manage its options in the built-in ${builtinName} settings.`;
+    },
     reviewHeading: { recommended: "Maintainer recommended", verified: "Maintainer verified" },
     reviewedByLine: (reviewer, date) => (date ? `Reviewed by @${reviewer} on ${date}` : `Reviewed by @${reviewer}`),
     likes: (count) => `👍 ${count}`,

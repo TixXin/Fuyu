@@ -15,7 +15,7 @@ market.reach = true;
 const open = (plugins: PluginStatus[]): PluginHostView => ({ connection: "open", plugins, host: HOST, memory: null, safeMode: null });
 const INSTALLED: PluginStatus[] = [{ ...PLUGIN.weather, setup: { hint: { "zh-CN": "选一个城市", en: "Pick a city" } } }, PLUGIN.clock, PLUGIN.gadget, PLUGIN.pomodoro, PLUGIN.feeds];
 
-interface Stage { key: string; title: string; view: PluginHostView; hostOff?: boolean; narrow?: boolean; stagedMigration?: boolean }
+interface Stage { key: string; title: string; view: PluginHostView; hostOff?: boolean; narrow?: boolean; stagedMigration?: boolean | string }
 const STAGES: Stage[] = [
   { key: "wide", title: "宽窗口 / Wide", view: open(INSTALLED) },
   { key: "narrow", title: "窄窗口 / Narrow", view: open(INSTALLED), narrow: true },
@@ -62,7 +62,7 @@ async function mount(item: Stage) {
   gallery.append(host);
   const root = createRoot(body);
   roots.set(item.key, root);
-  market.stagedMigrations = Boolean(item.stagedMigration);
+  market.stagedMigrations = item.stagedMigration ?? false;
   await act(async () => {
     root.render(
       <StrictMode>
@@ -161,6 +161,14 @@ try {
   );
   await click(stagedDetail?.querySelector("[data-action='manage-staged-builtin']"));
   check(opened.includes("staged:appearance"), "Manage in Plugin settings hub jumps to the built-in Desktop widgets settings page");
+  await mount({ key: "staged-rollback", title: "回滚迁移 / Rolled-back migration", view: open(INSTALLED), stagedMigration: "rolled-back" });
+  const rolledBackText = stagedCopy.page.stagedMigration.status(stagedCopy.builtinNames["desktop-widgets"], "rolledBack");
+  check(
+    Boolean(within("staged-rollback", "[data-group='staged-migration'] .plugin-hub__item[data-plugin='@fuyu/base-desktop-widgets']")?.textContent?.includes(rolledBackText)),
+    "Plugin settings hub surfaces rolled-back migration targets with rolled-back built-in copy instead of dropping them",
+  );
+  await act(async () => { roots.get("staged-rollback")?.unmount(); });
+  stage("staged-rollback").remove();
   const emptyCta = within("empty", "[data-hub='empty'] button");
   if (emptyCta) await click(emptyCta);
   check(opened.some((entry) => entry.startsWith("empty:")), "Empty state CTA navigates to the plugin market");
