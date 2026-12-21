@@ -37,8 +37,22 @@ use unsupported as imp;
 pub(crate) const PLUGIN_ID: &str = "desktop-widgets";
 const WINDOWS_BACKGROUND: &str = "windows";
 const OPEN_PAGE_EVENT: &str = "tray-menu-open-page";
-const ALLOWED_ISLAND_PAGES: [&str; 8] = ["todo", "calendar", "timer", "agent", "music", "search", "notes", "file-shelf"];
+const MAX_ISLAND_PAGE_ID_LEN: usize = 128;
 static LAST_OPEN_PAGE_AT: OnceLock<Mutex<Option<Instant>>> = OnceLock::new();
+
+pub(crate) fn can_open_island_page_from_window(label: &str) -> bool {
+    label == crate::island::WINDOW_LABEL
+        || crate::plugin_kernel::desktop_widgets_grants::is_desktop_widgets_window(label)
+}
+
+pub(crate) fn is_valid_island_page_id(page: &str) -> bool {
+    (1..=MAX_ISLAND_PAGE_ID_LEN).contains(&page.len())
+        && !page.starts_with(['.', '/'])
+        && !page.contains("..")
+        && page
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':' | '@' | '/'))
+}
 
 struct WindowsBackground(AppHandle);
 
@@ -94,7 +108,7 @@ pub async fn set_desktop_widgets_enabled(
     monitor_key: Option<String>,
     monitor_keys: Option<Vec<String>>,
 ) -> Result<DesktopWidgetsStatus, UserError> {
-    if enabled && !builtins::is_enabled(PLUGIN_ID) {
+    if enabled && !builtins::is_feature_enabled(PLUGIN_ID) {
         return Ok(imp::status(&app));
     }
     imp::set_enabled(app, enabled, monitor_key, monitor_keys)
@@ -106,7 +120,7 @@ pub(crate) fn set_enabled(
     monitor_key: Option<String>,
     monitor_keys: Option<Vec<String>>,
 ) -> Result<(), UserError> {
-    if enabled && !builtins::is_enabled(PLUGIN_ID) {
+    if enabled && !builtins::is_feature_enabled(PLUGIN_ID) {
         return Ok(());
     }
     imp::set_enabled(app, enabled, monitor_key, monitor_keys).map(drop)
@@ -151,8 +165,11 @@ pub async fn set_desktop_widgets_interactive(window: WebviewWindow, interactive:
 }
 
 #[tauri::command]
-pub async fn open_desktop_widget_island_page(app: AppHandle, page: String) {
-    if !builtins::is_enabled(PLUGIN_ID) || !ALLOWED_ISLAND_PAGES.contains(&page.as_str()) {
+pub async fn open_desktop_widget_island_page(app: AppHandle, window: WebviewWindow, page: String) {
+    if !builtins::is_feature_enabled(PLUGIN_ID)
+        || !can_open_island_page_from_window(window.label())
+        || !is_valid_island_page_id(&page)
+    {
         return;
     }
     let now = Instant::now();
@@ -200,7 +217,7 @@ pub async fn remove_desktop_widget_media(
 }
 
 pub(crate) fn is_desktop_layer_enabled() -> bool {
-    let builtin_enabled = builtins::is_enabled(PLUGIN_ID);
+    let builtin_enabled = builtins::is_feature_enabled(PLUGIN_ID);
     let settings = crate::kernel::settings();
     let raw = settings.text(crate::kernel::DESKTOP_WIDGETS_KEY);
     reattach::desktop_layer_enabled_from_settings(builtin_enabled, raw)

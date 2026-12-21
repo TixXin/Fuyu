@@ -1,5 +1,8 @@
-import { SOURCE } from "./sources-key.mjs";
+import { isVerifiedOfficialOption, restrictedEntry } from "./official-option.mjs";
 import { serviceError } from "./services.mjs";
+import { SOURCE } from "./sources-key.mjs";
+
+export { isVerifiedOfficialOption, restrictedEntry };
 
 export const TIERS = ["all", "main", "restricted", "worker", "process"];
 export const LAYERS = Object.freeze(["essential", "foundation", "official", "third-party"]);
@@ -40,14 +43,6 @@ export function unavailableError(name) {
   return serviceError("restricted", `a plugin installed by hand cannot use ctx.${name}; install it from the market or trust it on the plugins page`, { capability: name });
 }
 
-export function restrictedEntry(options) {
-  if (options === null || typeof options !== "object") return false;
-  if (options.trusted === true) return false;
-  if (options.source === "manual") return options.verified !== true;
-  if (options.source === "market") return options.unreviewed === true;
-  return false;
-}
-
 function matchesOnly(id, onlyPlugin) {
   if (!onlyPlugin) return true;
   if (onlyPlugin instanceof Set) return onlyPlugin.has(id);
@@ -57,19 +52,6 @@ function matchesOnly(id, onlyPlugin) {
 
 export function isFoundationPackageId(id) {
   return typeof id === "string" && id.startsWith("@fuyu/base-");
-}
-
-export function isVerifiedOfficialOption(options) {
-  if (options === null || typeof options !== "object" || restrictedEntry(options)) return false;
-  const meta = options[SOURCE];
-  if (meta?.rejected) return false;
-  const source = meta?.source ?? options.source;
-  const verifiedSource = (source === "market" && options.unreviewed !== true) || (source === "manual" && options.verified === true);
-  if (!verifiedSource) return false;
-  const id = typeof options.id === "string" ? options.id : typeof meta?.package === "string" ? meta.package : "";
-  if (!id.startsWith("@fuyu/")) return false;
-  if (meta) return meta.official === true && (typeof meta.package !== "string" || meta.package === id);
-  return options.official === true;
 }
 
 export function workerDomainOf(options) {
@@ -86,6 +68,7 @@ export function isMainHostOfficialAllowed(options, allowlist = MAIN_HOST_OFFICIA
   for (const item of allowlist) if (item === id) return true;
   return false;
 }
+
 
 export function layerOf(options) {
   if (options?.kind === "essential") return "essential";

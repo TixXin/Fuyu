@@ -11,6 +11,7 @@ import { PluginSound } from "./sound.mjs";
 import { PluginTrayCards } from "./tray.mjs";
 import { PluginUriRouter } from "./uri.mjs";
 
+export { APP_RENAMED, APP_RENAMED_SPECS, STAGE_ENV_VAR } from "./renamedBuiltins.mjs";
 export { ACTIVITY_PRESSED } from "./activities.mjs";
 export { EXTENSIONS_BRIDGE_DEF, EXTENSIONS_BRIDGE_NAME, PluginExtensions, REMOTE_CALLBACK_PREFIX } from "./extensions.mjs";
 export { installRemoteExtensions, invokeRemoteCallback } from "./remote-extensions.mjs";

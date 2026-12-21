@@ -253,10 +253,12 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
 
   const handleCardClickCapture = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement | null;
-    if (target?.closest(".todo-widget__add")) {
+    const trigger = target?.closest<HTMLElement>("[data-open-island-page]");
+    const page = trigger?.dataset.openIslandPage;
+    if (page) {
       event.preventDefault();
       event.stopPropagation();
-      void openDesktopWidgetIslandPage("todo").catch(() => undefined);
+      void openDesktopWidgetIslandPage(page).catch(() => undefined);
     }
   }, []);
 

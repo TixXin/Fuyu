@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   applySubmissionPlan,
   buildPrTitleAndBody,
+  officialPluginOf,
   parseArgs,
   planOfficialPublish,
   requiredChecksVerdict,
@@ -143,4 +145,13 @@ test("requiredChecksVerdict merges only once every required check reported and n
   assert.equal(requiredChecksVerdict([{ name: "check", bucket: "pass" }, { name: "v3-report", bucket: "cancel" }]), "fail");
   assert.equal(requiredChecksVerdict([{ name: "check", bucket: "pass" }, { name: "v3-report", bucket: "skipping" }]), "pass");
   assert.equal(requiredChecksVerdict([{ name: "check", bucket: "pass" }, { name: "v3-report", bucket: "pass" }]), "pass");
+});
+
+test("planOfficialPublish holds back private official plugins such as the unreleased base-desktop-widgets", () => {
+  const pkg = JSON.parse(readFileSync(new URL("../../../plugins/v3/official/base-desktop-widgets/package.json", import.meta.url), "utf8"));
+  const unreleased = officialPluginOf(pkg, { dir: "base-desktop-widgets", commit: "eee5555555", path: "plugins/v3/official/base-desktop-widgets" });
+  const weather = officialPluginOf({ name: "@fuyu/weather", version: "1.7.0" }, { dir: "weather", commit: "aaa1111111", path: "plugins/v3/official/weather" });
+  const plan = planOfficialPublish([unreleased, weather], new Map());
+  assert.deepEqual(plan.created.map((item) => item.dir), ["weather"]);
+  assert.deepEqual(plan.skipped.map((item) => item.dir), ["base-desktop-widgets"]);
 });

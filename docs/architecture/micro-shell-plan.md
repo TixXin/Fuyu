@@ -51,6 +51,15 @@ last_reviewed: 2026-12-15
 | 2.5 | 试点：`@fuyu/base-desktop-widgets` 独立成市场插件，走完三版迁移 |
 | 2.6 | WidgetKit 技术验证：一张天气卡，走通签名、公证、更新、点击 |
 
+**2.5 迁移框架的规矩（E125.15 补修定，后面每个功能照用）**
+
+- **谁能接管**：目标包必须在 `plugins.yml` 里有条目，且按 `isVerifiedOfficialOption` 判定为验签通过的官方 `@fuyu/` 包（市场装且没标 `unreviewed`，或手动装且 `verified`）。没有条目、`dev`、未审核、未验签都停在内置，`phase: "untrusted-target"` 并在 `validationError` 写原因；迁移层自己不写 `official`、不补条目。
+- **失败关闭**：`builtin-migration.json` 读不出、迁移过程抛错、状态写不进盘，这一次启动都由内置当家（`state-corrupt` / `prepare-failed`，写盘失败时宿主在内存里按住内置），宿主照常起来。
+- **开关跟着当家方走**：内置交给市场包时，把内置的开关抄到目标条目；看门狗回退或降级交回内置时，把目标条目的开关抄回内置条目，用户在新包上关掉的功能回退后不会被内置重新打开。
+- **数据以当家方为准，不合并**：`data/<oldId>/` 只在第一次接管时单向复制到 `data/<target>/`，目标里已有的文件不覆盖。当家期间只有当家方写自己的目录（状态里 `dataAuthority` 记是谁）；回退后内置读的是接管那一刻的旧目录，市场包期间写进 `data/<target>/` 的改动不会搬回去，再次接管时以 `data/<target>/` 为准，旧目录里新出现的文件才补过去。桌面组件试点的布局、材质、位置都在共用的 `fuyu-desktop-widgets` 设置键里，不受影响；以后数据放在 `data/` 里的功能，要么在新包里兼容读旧格式并在回退前把关键数据写回共用设置，要么在迁移项里补反向同步，搬之前先定。
+- **凭据**：市场包读不到某个密钥时，只有在它已经验签接管（`activeOwner` 是它）时才回退读内置旧名下的同名密钥并回填；回填过或在新包下删掉的名字记进 `secretsMigrated`，之后不再回退，删掉的不会复活。
+- **开发版**：`pnpm plugin:dev base-desktop-widgets` 挂的 `source: dev` 包在内置当家时不会加载，宿主日志写明「被内置 desktop-widgets 按住」；要在真岛上看接管效果，用本地市场装签名包，或在测试里传 `migrationSpecs`。
+
 ### 阶段 3：分批搬功能
 
 顺序：`search`、`text-actions`、`ask`、`actions`、`caps-lock`、`theme-market` → `todos`、`calendar`、`timer`、`media`、`file-shelf` → AI 服务、翻译、语音 → 剪贴板、侧边翼 → 消息和各来源 → 截图、AI 会话。每个功能对应的 Rust 业务模块随它一起评估是否改写进 Node。

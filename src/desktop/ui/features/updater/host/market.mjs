@@ -22,6 +22,7 @@ import { createMarketMedia } from "./marketMedia.mjs";
 import { createManualPackageHandler } from "./marketPackageSignature.mjs";
 import { createMarketTry } from "./marketTry.mjs";
 import { readSignedCachedIndex, reconcileOfficialMarketFlags } from "./marketOfficialMigration.mjs";
+import { clearMigrationTargetUninstalled, markMigrationTargetUninstalled, reconcileBuiltinMigrationsFromMarket } from "./builtinMigrationSync.mjs";
 import { REVOKED_FILE, REVOKED_SIG_FILE, refreshRevocations } from "./marketRevocations.mjs";
 import { createMarketDownloader, MIRRORS_FILE_NAME } from "./marketSources.mjs";
 import {
@@ -133,6 +134,7 @@ export function createMarketService(options = {}) {
       delete nextManualSignatures[step.pluginEntry.name];
     }
     writeState(dataDir, { ...state, trustedAuthors, manualSignatures: nextManualSignatures, revokedDisabled: nextRevokedDisabled, pluginSources: pinsAfter(state.pluginSources, steps) });
+    clearMigrationTargetUninstalled(pluginsDir, lastInstalled.id, options.migrationSpecs, () => toTimestamp(nowFn()));
     if (announce) await announceInstalled();
     return {
       id: lastInstalled.id,
@@ -206,6 +208,7 @@ export function createMarketService(options = {}) {
       const state = readState(dataDir);
       const doc = readSignedCachedIndex(dataDir, trust, nowFn());
       const migrated = reconcileOfficialMarketFlags({ pluginsDir, doc, trustedAuthors: state.trustedAuthors });
+      await reconcileBuiltinMigrationsFromMarket({ pluginsDir, specs: options.migrationSpecs, doc, installOne, onConfigChanged, nowFn: () => toTimestamp(nowFn()) });
       if (migrated.length > 0) {
         await Promise.resolve();
         if (onConfigChanged) await onConfigChanged();
@@ -234,6 +237,7 @@ export function createMarketService(options = {}) {
         writeFileSync(join(dataDir, REVOKED_SIG_FILE), `${JSON.stringify(revoked.signature, null, 2)}\n`, "utf8");
       }
       const migratedOfficial = reconcileOfficialMarketFlags({ pluginsDir, doc: opened.doc, trustedAuthors: state.trustedAuthors });
+      await reconcileBuiltinMigrationsFromMarket({ pluginsDir, specs: options.migrationSpecs, doc: opened.doc, installOne, onConfigChanged, nowFn: () => toTimestamp(nowFn()) });
 
       let nextRevokedDisabled = { ...state.revokedDisabled };
       let disabledCount = 0;
@@ -372,6 +376,7 @@ export function createMarketService(options = {}) {
       if (params.removeData === true && forgetSecrets) await Promise.resolve(forgetSecrets(params.id)).catch(() => undefined);
       if (forgetApprovalGrant) await Promise.resolve(forgetApprovalGrant(params.id)).catch(() => undefined);
       if (forgetSystemGrant) await Promise.resolve(forgetSystemGrant(params.id)).catch(() => undefined);
+      markMigrationTargetUninstalled(pluginsDir, params.id, options.migrationSpecs, () => toTimestamp(nowFn()));
       if (onConfigChanged) await onConfigChanged({ removedId: params.id });
       notifyChanged();
       return { id: params.id, removed: true };

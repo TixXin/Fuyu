@@ -12,6 +12,17 @@ export { serviceError } from "./services.mjs";
 export * from "../app/host.mjs";
 export { LEGACY_BUILTIN_RUST_CALLERS, RUST_TIMEOUT_MS, RustBridge, isRustCallerAllowed, rustError } from "./rust.mjs";
 export { BUILTINS_FILE, BUILTINS_FORMAT, BUILTIN_PREFIX, NON_REPLACEABLE_SERVICES, readBuiltins } from "./builtins.mjs";
+export {
+  MIGRATION_STATE_FILE,
+  MIGRATION_WATCHDOG_MS,
+  RENAMED,
+  RENAMED_SPECS,
+  normalizeMigrationSpecs,
+  prepareBuiltinMigration,
+  readMigrationState,
+  runStage1Validation,
+  writeMigrationState,
+} from "./builtin-migration.mjs";
 export { DATA_DIR, dataDirOf } from "./data.mjs";
 export { DEV_PREFIX, INSTALLED_SOURCES, PACKAGES_DIR, SOURCES, readManifest } from "./sources.mjs";
 export { KEYBINDINGS_FILE } from "./commands.mjs";

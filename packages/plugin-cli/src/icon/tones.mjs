@@ -2,6 +2,7 @@ export const OFFICIAL_ICONS = Object.freeze({
   "@fuyu/agent-history": { color: "#c9a227", glyph: "history" },
   "@fuyu/alarm": { color: "#f08a24", glyph: "alarm-clock" },
   "@fuyu/antigravity-approval": { color: "#a855f7", glyph: "shield-check" },
+  "@fuyu/base-desktop-widgets": { color: "#6a85c9", glyph: "layout-dashboard" },
   "@fuyu/bookmarks": { color: "#c26a2b", glyph: "bookmark" },
   "@fuyu/calculator": { color: "#d4569b", glyph: "calculator" },
   "@fuyu/countdown": { color: "#6f7dfa", glyph: "calendar-clock" },

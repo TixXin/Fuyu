@@ -1,5 +1,11 @@
 import { FolderOpen, Image as ImageIcon, Trash2, X } from "lucide-react";
 import { pickDesktopWidgetMedia } from "./api";
+import {
+  allowedDesktopMaterials,
+  extractConfigSchemaFields,
+  resolveEffectiveDesktopMaterial,
+} from "./configSchemaFields";
+import { DesktopWidgetConfigFields } from "./DesktopWidgetConfigFields";
 import type {
   DesktopWidgetAppearance,
   DesktopWidgetImageFit,
@@ -9,23 +15,16 @@ import type {
 } from "../../features/desktop-widgets/types";
 import { useTranslation } from "../../i18n";
 
-const MATERIALS: readonly DesktopWidgetMaterial[] = ["solid", "liquid-glass", "image", "frameless"];
 const FITS: readonly DesktopWidgetImageFit[] = ["cover", "contain", "fill"];
 const INTERVALS = [30, 60, 300, 1800, 3600] as const;
 const ORDERS: readonly DesktopWidgetImageOrder[] = ["sequential", "shuffle"];
-
-type ConfigProperty = {
-  type?: string;
-  title?: string;
-  enum?: unknown[];
-  default?: unknown;
-};
 
 type PopoverProps = {
   item: DesktopWidgetItem;
   globalOpacity: number;
   defaultMaterial?: DesktopWidgetMaterial;
   chromeLocked?: boolean;
+  allowCustomBackdrop?: boolean;
   configSchema?: Record<string, unknown>;
   onPatchAppearance: (patch: Partial<DesktopWidgetAppearance>) => void;
   onPatchConfig: (patch: Record<string, unknown>) => void;
@@ -33,15 +32,7 @@ type PopoverProps = {
 };
 
 export function hasDesktopWidgetConfigSchema(schema?: Record<string, unknown>): boolean {
-  return schemaProperties(schema).length > 0;
-}
-
-function schemaProperties(schema?: Record<string, unknown>): Array<[string, ConfigProperty]> {
-  const props = schema?.properties;
-  if (!props || typeof props !== "object" || Array.isArray(props)) return [];
-  return Object.entries(props as Record<string, unknown>)
-    .filter((entry): entry is [string, ConfigProperty] => Boolean(entry[1] && typeof entry[1] === "object"))
-    .slice(0, 8);
+  return extractConfigSchemaFields(schema).length > 0;
 }
 
 export function DesktopWidgetAppearancePopover({
@@ -49,19 +40,27 @@ export function DesktopWidgetAppearancePopover({
   globalOpacity,
   defaultMaterial = "solid",
   chromeLocked = false,
+  allowCustomBackdrop = true,
   configSchema,
   onPatchAppearance,
   onPatchConfig,
   onClose,
 }: PopoverProps) {
   const text = useTranslation().desktopWidgets.appearance;
-  const material: DesktopWidgetMaterial = chromeLocked ? "frameless" : (item.appearance?.material ?? defaultMaterial);
+  const materials = allowedDesktopMaterials(allowCustomBackdrop);
+  const material = resolveEffectiveDesktopMaterial({
+    itemMaterial: item.appearance?.material,
+    defaultMaterial,
+    chromeLocked,
+    allowCustomBackdrop,
+  });
   const opacity = item.appearance?.opacity ?? globalOpacity;
   const blur = item.appearance?.blur ?? 24;
   const image = item.appearance?.image ?? null;
-  const propsList = schemaProperties(configSchema);
+  const configFields = extractConfigSchemaFields(configSchema);
 
   const pickMedia = async (mode: "file" | "folder") => {
+    if (!allowCustomBackdrop) return;
     try {
       const picked = await pickDesktopWidgetMedia(mode);
       if (!picked) return;
@@ -101,7 +100,7 @@ export function DesktopWidgetAppearancePopover({
         <div className="desktop-widget-popover__section">
           <span className="desktop-widget-popover__label">{text.materialLabel}</span>
           <div className="desktop-widget-popover__seg">
-            {MATERIALS.map((id) => (
+            {materials.map((id) => (
               <button
                 key={id}
                 type="button"
@@ -130,7 +129,7 @@ export function DesktopWidgetAppearancePopover({
           />
         </label>
       )}
-      {!chromeLocked && material === "liquid-glass" && (
+      {!chromeLocked && allowCustomBackdrop && material === "liquid-glass" && (
         <label className="desktop-widget-popover__slider">
           <span>{text.blurLabel} · {blur}px</span>
           <input
@@ -144,7 +143,7 @@ export function DesktopWidgetAppearancePopover({
           />
         </label>
       )}
-      {!chromeLocked && material === "image" && (
+      {!chromeLocked && allowCustomBackdrop && material === "image" && (
         <div className="desktop-widget-popover__section">
           <div className="desktop-widget-popover__row">
             <button type="button" className="desktop-widget-popover__chip" onClick={() => void pickMedia("file")}>
@@ -242,50 +241,12 @@ export function DesktopWidgetAppearancePopover({
           ) : null}
         </div>
       )}
-      {propsList.length > 0 && (
-        <div className="desktop-widget-popover__section">
-          <span className="desktop-widget-popover__label">{text.configHeading}</span>
-          {propsList.map(([key, prop]) => {
-            const current = item.config?.[key] ?? prop.default;
-            if (prop.type === "boolean") {
-              const checked = current === true;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  className="desktop-widget-popover__chip"
-                  aria-pressed={checked}
-                  onClick={() => onPatchConfig({ [key]: !checked })}
-                >
-                  {prop.title ?? key}: {checked ? "ON" : "OFF"}
-                </button>
-              );
-            }
-            if (Array.isArray(prop.enum) && prop.enum.length > 0) {
-              return (
-                <div key={key} className="desktop-widget-popover__seg">
-                  <span className="desktop-widget-popover__meta">{prop.title ?? key}</span>
-                  {prop.enum.map((opt) => {
-                    const str = String(opt);
-                    return (
-                      <button
-                        key={str}
-                        type="button"
-                        className="desktop-widget-popover__chip"
-                        aria-pressed={current === opt}
-                        onClick={() => onPatchConfig({ [key]: opt })}
-                      >
-                        {str}
-                      </button>
-                    );
-                  })}
-                </div>
-              );
-            }
-            return null;
-          })}
-        </div>
-      )}
+      <DesktopWidgetConfigFields
+        fields={configFields}
+        config={item.config}
+        heading={text.configHeading}
+        onPatchConfig={onPatchConfig}
+      />
     </div>
   );
 }

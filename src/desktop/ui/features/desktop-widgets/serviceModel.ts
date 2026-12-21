@@ -20,12 +20,12 @@ import {
   type PublicDesktopDisplay,
   type ResolvedDisplay,
 } from "./serviceDisplays.ts";
-import {
-  STARTER_DESKTOP_WIDGETS,
-  type DesktopWidgetItem,
-  type DesktopWidgetRect,
-  type DesktopWidgetSize,
-  type DesktopWidgetsSettings,
+import { builtinWidgetIdsFromManifest } from "./manifestCatalog.ts";
+import type {
+  DesktopWidgetItem,
+  DesktopWidgetRect,
+  DesktopWidgetSize,
+  DesktopWidgetsSettings,
 } from "./types.ts";
 
 export {
@@ -42,41 +42,7 @@ export {
 
 export const BUILTIN_DESKTOP_WIDGETS_OWNER = "desktop-widgets";
 export const MAX_WIDGETS_PER_PLUGIN = 8;
-export const BUILTIN_WIDGET_IDS: ReadonlySet<string> = new Set([
-  ...STARTER_DESKTOP_WIDGETS.map((item) => item.id),
-  "actions",
-  "session-count",
-  "clipboard-recent",
-  "shelf",
-  "music",
-  "lyrics",
-  "unread",
-  "peripheral-battery",
-  "screenshot-recent",
-  "levels",
-  "battery",
-  "network",
-  "launcher",
-  "stopwatch",
-  "translate",
-  "today",
-  "pomodoro",
-  "streak",
-  "focus-stats",
-  "habits",
-  "water",
-  "note",
-  "countdown",
-  "world-clock",
-  "sun",
-  "year-progress",
-  "usage:claudeCode",
-  "usage:codex",
-  "usage:antigravity",
-  "usage:glm",
-  "usage:kimi",
-  "usage:cursor",
-]);
+export const BUILTIN_WIDGET_IDS: ReadonlySet<string> = builtinWidgetIdsFromManifest();
 
 export type PublicDesktopWidgetInstance = {
   instanceId: string;

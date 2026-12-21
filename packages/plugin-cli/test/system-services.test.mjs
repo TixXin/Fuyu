@@ -5,8 +5,8 @@ import { check } from "../src/index.mjs";
 import { checkSystemServices, SYSTEM_SERVICE_NAMES } from "../src/systemServices.mjs";
 import { copyFixture, editJson, writeFiles } from "./helpers.mjs";
 
-const run = (sources, { inject = [], permissions = [], replaces, slots } = {}) => {
-  const result = checkSystemServices({ app: { replaces, slots }, appKey: "fuyu", inject, permissions, sources });
+const run = (sources, { inject = [], permissions = [], provides, replaces, slots } = {}) => {
+  const result = checkSystemServices({ app: { provides, replaces, slots }, appKey: "fuyu", inject, permissions, sources });
   return { errors: result.errors.map((issue) => issue.code), warnings: result.warnings.map((issue) => issue.code) };
 };
 
@@ -71,6 +71,8 @@ test("fuyu.desktop-widgets/v1 requires injection and experimental opt-in without
   assert.deepEqual(run('ctx.services.get("fuyu.desktop-widgets/v1")'), { errors: ["desktop-widgets-inject"], warnings: [] });
   assert.deepEqual(run("ctx.services.get(desktopWidgetsV1).add({ widgetId: 'note' })", { inject: ["fuyu.desktop-widgets/v1"] }), { errors: [], warnings: [] });
   assert.deepEqual(run("ctx.services.get(desktopWidgetsV1).list()", { inject: ["fuyu.desktop-widgets/v1"], permissions: ["desktop:layout"] }), { errors: [], warnings: [] });
+  assert.deepEqual(run("ctx.services.provide(fuyuDesktopWidgetsV1, impl)", { provides: ["fuyu.desktop-widgets/v1"] }), { errors: [], warnings: [] });
+  assert.deepEqual(run("ctx.services.get(selectionV1).get()", { provides: ["selection/v1"], permissions: ["selection:read"] }), { errors: ["selection-inject"], warnings: [] });
 
   const makePlugin = ({ experimental = [], permissions = [] } = {}) =>
     copyFixture("hello", (root) => {

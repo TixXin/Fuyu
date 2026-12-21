@@ -3,18 +3,24 @@ use std::path::{Path, PathBuf};
 use plugin_base::{host_service, ServeError};
 
 pub(crate) use fuyu_kernel::plugin_kernel::secrets::{
-    clear_in, get_in, list_in, remove_in, set_in, PluginSecretNames,
-    PluginSecretValue, SystemVault,
+    clear_migrated_in, get_migrated_in, list_migrated_in, remove_migrated_in, set_in,
+    PluginSecretNames, PluginSecretValue, SystemVault,
 };
 
 pub(super) fn ensure_service_mapper() {
     fuyu_kernel::plugin_kernel::secrets::set_service_mapper(crate::dev_lane::service);
 }
 
-fn home() -> Result<PathBuf, ServeError> {
+fn plugins_dir() -> Result<PathBuf, ServeError> {
     super::PLUGINS_DIR
         .get()
-        .and_then(|dir| dir.parent())
+        .cloned()
+        .ok_or_else(|| ServeError::new("unavailable", "the plugin kernel is not running"))
+}
+
+fn home() -> Result<PathBuf, ServeError> {
+    plugins_dir()?
+        .parent()
         .map(Path::to_path_buf)
         .ok_or_else(|| ServeError::new("unavailable", "the plugin kernel is not running"))
 }
@@ -22,13 +28,13 @@ fn home() -> Result<PathBuf, ServeError> {
 #[host_service("pluginKernel.secretList")]
 pub(crate) fn secret_list(plugin: String) -> Result<PluginSecretNames, ServeError> {
     ensure_service_mapper();
-    list_in(&home()?, &plugin)
+    list_migrated_in(&home()?, &plugins_dir()?, &plugin)
 }
 
 #[host_service("pluginKernel.secretGet")]
 pub(crate) fn secret_get(plugin: String, name: String) -> Result<PluginSecretValue, ServeError> {
     ensure_service_mapper();
-    get_in(&SystemVault, &plugin, &name)
+    get_migrated_in(&home()?, &plugins_dir()?, &SystemVault, &plugin, &name)
 }
 
 #[host_service("pluginKernel.secretSet")]
@@ -40,11 +46,11 @@ pub(crate) fn secret_set(plugin: String, name: String, value: String) -> Result<
 #[host_service("pluginKernel.secretRemove")]
 pub(crate) fn secret_remove(plugin: String, name: String) -> Result<PluginSecretNames, ServeError> {
     ensure_service_mapper();
-    remove_in(&home()?, &SystemVault, &plugin, &name)
+    remove_migrated_in(&home()?, &plugins_dir()?, &SystemVault, &plugin, &name)
 }
 
 #[host_service("pluginKernel.secretClear")]
 pub(crate) fn secret_clear(plugin: String) -> Result<PluginSecretNames, ServeError> {
     ensure_service_mapper();
-    clear_in(&home()?, &SystemVault, &plugin)
+    clear_migrated_in(&home()?, &plugins_dir()?, &SystemVault, &plugin)
 }

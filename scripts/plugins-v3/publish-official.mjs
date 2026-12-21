@@ -50,7 +50,7 @@ export function planOfficialPublish(localPlugins, marketSubmissions, { mainSha =
   const updated = [];
   const skipped = [];
   for (const plugin of [...localPlugins].sort((a, b) => a.dir.localeCompare(b.dir))) {
-    if (plugin.experimental?.length) {
+    if (plugin.private === true || plugin.experimental?.length) {
       skipped.push(plugin);
       continue;
     }
@@ -214,16 +214,25 @@ function collectLocalOfficialPlugins(repoRoot, ref) {
     const rawPkg = run("git", ["show", `${commit}:${pkgPath}`], { cwd: repoRoot }).stdout;
     const pkg = JSON.parse(rawPkg);
     if (!pkg.name || !pkg.version) continue;
-    plugins.push({
-      dir,
-      name: pkg.name,
-      version: pkg.version,
-      commit,
-      path: relDir,
-      experimental: Array.isArray(pkg.fuyu?.experimental) ? pkg.fuyu.experimental : [],
-    });
+    plugins.push(officialPluginOf(pkg, { dir, commit, path: relDir }));
   }
   return plugins;
+}
+
+export function officialPluginOf(pkg, { dir, commit, path: relDir }) {
+  return {
+    dir,
+    name: pkg.name,
+    version: pkg.version,
+    commit,
+    path: relDir,
+    private: pkg.private === true,
+    experimental: Array.isArray(pkg.fuyu?.experimental) ? pkg.fuyu.experimental : [],
+  };
+}
+
+function skipReason(item) {
+  return item.private ? "private in package.json, not ready for the market" : `fuyu.experimental (${item.experimental.join(", ")}), the market rejects experimental slots`;
 }
 
 function detectToolsChanged(repoRoot, currentToolsCommit, ref) {
@@ -288,7 +297,7 @@ function main() {
     });
 
     for (const item of plan.skipped) {
-      console.log(`  - [skip]   ${item.name}@${item.version}: fuyu.experimental (${item.experimental.join(", ")}), the market rejects experimental slots`);
+      console.log(`  - [skip]   ${item.name}@${item.version}: ${skipReason(item)}`);
     }
     if (plan.created.length === 0 && plan.updated.length === 0) {
       console.log(`All ${localPlugins.length} official v3 plugins are up to date in ${options.marketRepo}.`);

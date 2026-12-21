@@ -137,3 +137,128 @@ export async function installMainCredentials({ isSubHost, restricted, ctx, servi
   biometrics.install(ctx);
   if (rpc) biometrics.attach(rpc);
 }
+
+export async function prepareAndWatchBuiltinMigration({
+  isSubHost,
+  dir,
+  config,
+  dataDir,
+  migrationSpecs,
+  migrationClock,
+  migrationWatchdogMs,
+  now,
+  ctx,
+  services,
+  rpc,
+  getEntry,
+  reapply,
+}) {
+  if (isSubHost) return null;
+  const migration = await import("./builtin-migration.mjs");
+  const log = ctx.logger("builtin-migration");
+  const clearActiveSpecs = migrationSpecs !== undefined ? migration.setActiveMigrationSpecs(dir, migrationSpecs) : null;
+  const notifyRust = () => {
+    if (rpc) void rpc.call("builtins.migrationSync", {}).catch(() => null);
+  };
+  let watchdog;
+  try {
+    migration.prepareBuiltinMigration({
+      dir,
+      config,
+      dataDir,
+      ...(migrationSpecs !== undefined ? { specs: migrationSpecs } : {}),
+      now,
+    });
+    notifyRust();
+    watchdog = new migration.BuiltinMigrationWatchdog({
+      dir,
+      ...(config !== undefined ? { config } : {}),
+      ...(migrationSpecs !== undefined ? { specs: migrationSpecs } : {}),
+      ...(migrationClock !== undefined ? { clock: migrationClock } : {}),
+      ...(migrationWatchdogMs !== undefined ? { watchdogMs: migrationWatchdogMs } : {}),
+      now,
+      services,
+      getEntry,
+      reapply,
+      onSync: notifyRust,
+      onError: (error) => log.warn(error),
+    });
+  } catch (error) {
+    migration.holdBuiltins(dir, null, `builtin migration failed: ${error?.message ?? error}`);
+    log.warn(error);
+    clearActiveSpecs?.();
+    return null;
+  }
+  ctx.effect(() => {
+    const offWatchdog = watchdog.install(ctx);
+    return () => {
+      clearActiveSpecs?.();
+      offWatchdog();
+    };
+  }, "builtin migration watchdog");
+  return watchdog;
+}
+
+export async function installDevDiagnosis({ devLog, watch, dir, ctx, services, activities, diagnoseAll, appVersion, watchStatus, logs, extras, delayMs }) {
+  if (!devLog) return;
+  let devConsole = null;
+  if (watch) {
+    const { DevConsole } = await import("./dev-console.mjs");
+    devConsole = new DevConsole({ dir, devLog, services, activities });
+    ctx.effect(() => () => devConsole.close(), "development console");
+  }
+  const writeDiagnosis = () => {
+    devConsole?.sync();
+    devLog.diagnosis(devLog.devIds().length > 0 ? diagnoseAll() : [], { appVersion });
+  };
+  ctx.effect(() => watchStatus(ctx, logs, writeDiagnosis, { ...extras, usage: undefined, delayMs }), "development diagnosis");
+  writeDiagnosis();
+}
+
+export async function loadPluginsInclude({
+  isWorker, isSubHost, pluginsFileUrl, config, catalog, dir, dataDir, appVersion, tier, onlyPlugin, workerPoolEnabled,
+  mainHostOfficialAllowlist, migrationSpecs, migrationClock, migrationWatchdogMs, now, ctx, services, rpc, entryOfId, watch, watchConfig, devLog, devTools,
+}) {
+  if (isWorker) return { includeSubtree: () => null, rereads: () => null, migrationWatchdog: null };
+  let includeSubtree = () => [...(ctx.loader?.entries() ?? [])].find((entry) => entry.options?.name === pluginsFileUrl)?.subtree ?? null;
+  let pendingReapply = false;
+  let loaderReady = false;
+  const migrationWatchdog = await prepareAndWatchBuiltinMigration({
+    isSubHost, dir, config, dataDir, migrationSpecs, migrationClock, migrationWatchdogMs, now, ctx, services, rpc,
+    getEntry: entryOfId,
+    reapply: () => {
+      const sub = includeSubtree();
+      if (!loaderReady || !sub?.reapply) {
+        pendingReapply = true;
+        return Promise.resolve();
+      }
+      return sub.reapply(onlyPlugin);
+    },
+  });
+  const id = await ctx.loader.create({
+    name: pluginsFileUrl,
+    config: {
+      path: config,
+      builtins: catalog?.plugins ?? [],
+      dir,
+      appVersion,
+      tier,
+      onlyPlugin,
+      enableWorkerPool: workerPoolEnabled,
+      ...(mainHostOfficialAllowlist !== undefined ? { mainHostOfficialAllowlist } : {}),
+      ...(migrationSpecs !== undefined ? { migrationSpecs } : {}),
+    },
+  });
+  includeSubtree = () => [...ctx.loader.entries()].find((entry) => entry.id === id)?.subtree;
+  loaderReady = true;
+  migrationWatchdog?.evaluate();
+  await migrationWatchdog?.settle();
+  if (pendingReapply) {
+    pendingReapply = false;
+    await includeSubtree()?.reapply?.(onlyPlugin);
+  }
+  if (rpc && !isSubHost && catalog) void includeSubtree()?.followWith((report) => rpc.call("builtins.follow", report).catch(() => null));
+  const rereads = watch ? await watchConfig(ctx, id) : () => null;
+  if (devLog && devTools && watch) devTools.watchDevBuilds(ctx, { dir, include: includeSubtree(), onReload: (roots) => devLog.reloaded(roots) });
+  return { includeSubtree, rereads, migrationWatchdog };
+}

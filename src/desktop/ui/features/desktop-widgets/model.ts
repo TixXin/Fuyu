@@ -13,11 +13,11 @@ import {
   MIN_DESKTOP_HEIGHT,
   MIN_DESKTOP_WIDTH,
 } from "./constants.ts";
-import {
-  STARTER_DESKTOP_WIDGETS,
-  type DesktopWidgetItem,
-  type DesktopWidgetSize,
-  type DesktopWidgetsSettings,
+import { starterDesktopWidgetsFromManifest } from "./manifestCatalog.ts";
+import type {
+  DesktopWidgetItem,
+  DesktopWidgetSize,
+  DesktopWidgetsSettings,
 } from "./types.ts";
 
 export const DESKTOP_WIDGET_BOX: Readonly<Record<DesktopWidgetSize, { width: number; height: number }>> = {
@@ -108,8 +108,12 @@ export const DEFAULT_DESKTOP_WIDGETS_SETTINGS: DesktopWidgetsSettings = {
   widgets: defaultDesktopWidgetItems(),
 };
 
+const STARTER_DESKTOP_WIDGET_SIZES: ReadonlyMap<string, DesktopWidgetSize> = new Map(
+  starterDesktopWidgetsFromManifest().map((entry) => [entry.id, entry.defaultSize]),
+);
+
 export function starterDesktopWidgetSizeFor(id: string): DesktopWidgetSize {
-  return STARTER_DESKTOP_WIDGETS.find((entry) => entry.id === id)?.defaultSize ?? "m";
+  return STARTER_DESKTOP_WIDGET_SIZES.get(id) ?? "m";
 }
 
 function normalizeSize(raw: unknown, id: string): DesktopWidgetSize {

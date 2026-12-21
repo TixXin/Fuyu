@@ -38,12 +38,14 @@ export function normalizeBuiltinPlugins(value: unknown): BuiltinPlugin[] | null 
   const plugins: BuiltinPlugin[] = [];
   for (const item of value as unknown[]) {
     if (typeof item !== "object" || item === null) continue;
-    const { id, kind, enabled, background, config } = item as Record<string, unknown>;
+    const { id, kind, enabled, supersededBy, retired, background, config } = item as Record<string, unknown>;
     if (typeof id !== "string" || typeof enabled !== "boolean") continue;
     plugins.push({
       id,
       kind: kind === "essential" ? "essential" : "builtin",
       enabled,
+      ...(typeof supersededBy === "string" && supersededBy ? { supersededBy } : {}),
+      ...(retired === true ? { retired: true } : {}),
       background: Array.isArray(background)
         ? background.flatMap((entry: unknown) => {
             const { name, registered, running } = (entry ?? {}) as Record<string, unknown>;
@@ -73,6 +75,13 @@ export function disabledBuiltinIds(plugins: readonly BuiltinPlugin[] | null): st
 export function isBuiltinEnabled(plugins: readonly BuiltinPlugin[] | null, id: string, fallback = true): boolean {
   if (!plugins) return fallback;
   return plugins.find((plugin) => plugin.id === id)?.enabled ?? fallback;
+}
+
+export function isBuiltinRetired(plugins: readonly BuiltinPlugin[] | null, id: string): boolean {
+  if (!plugins) return false;
+  const found = plugins.find((plugin) => plugin.id === id);
+  if (!found) return true;
+  return found.retired === true;
 }
 
 export function builtinConfigBoolean(plugins: readonly BuiltinPlugin[] | null, id: string, key: string): boolean | undefined {
