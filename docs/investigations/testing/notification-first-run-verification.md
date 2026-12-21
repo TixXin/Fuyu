@@ -1,5 +1,7 @@
 # 首次使用消息接收验收（2026-10-19）
 
+> 历史文档：2026-10-19 改名前（FocuSD / fly-island 时期）的早期 Windows 验收记录，现状见 [qq-notifications.md](../../features/qq-notifications.md)、[wechat-reminders.md](../../features/wechat-reminders.md) 与 [platforms.md](../../architecture/platforms.md)。
+
 当前代码在本机的**全新应用数据**和 **NSIS 安装包内实际可执行文件**两种测试中，均自动开启 QQ、微信监听，并接收到新的真实事件。第一轮用户确认「已发送，两者都有提醒」，期间没有进入岛屿设置开启监听。
 
 这证明当前构建在已满足系统和客户端通知条件的本机上，可以首次启动自动接收；尚不能保证任意新 Windows 用户都能全程无提示使用。公开下载包也尚未更新。

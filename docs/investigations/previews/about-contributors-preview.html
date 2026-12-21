@@ -1,0 +1,3275 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark" data-lang="zh">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>浮屿 Fuyu · 关于页「贡献者」设计预览</title>
+<style>
+:root {
+  --font-sans: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --stage-bg:
+    radial-gradient(circle at 16% 12%, rgba(0, 194, 255, 0.12), transparent 42%),
+    radial-gradient(circle at 86% 84%, rgba(122, 61, 255, 0.13), transparent 46%),
+    #0c0e13;
+
+  --win-bg: #14161b;
+  --win-chrome: #181a20;
+  --win-surface: rgba(255, 255, 255, 0.038);
+  --win-surface-2: rgba(255, 255, 255, 0.062);
+  --win-hover: rgba(255, 255, 255, 0.075);
+  --win-active: rgba(255, 255, 255, 0.115);
+  --win-border: rgba(255, 255, 255, 0.085);
+  --win-border-strong: rgba(255, 255, 255, 0.16);
+  --win-shadow: 0 28px 76px rgba(0, 0, 0, 0.58), 0 0 0 1px rgba(255, 255, 255, 0.09);
+
+  --text-strong: #f3f5f9;
+  --text-muted: rgba(243, 245, 249, 0.72);
+  --text-subtle: rgba(243, 245, 249, 0.48);
+  --text-faint: rgba(243, 245, 249, 0.32);
+
+  --accent: #74d6ff;
+  --accent-deep: #00c2ff;
+  --accent-soft: rgba(116, 214, 255, 0.13);
+  --accent-border: rgba(116, 214, 255, 0.36);
+  --on-accent: #041b28;
+
+  --origin-tone: #f2d27a;
+  --origin-soft: rgba(242, 210, 122, 0.13);
+  --origin-border: rgba(242, 210, 122, 0.38);
+
+  --mint: #8ee0be;
+  --mint-soft: rgba(142, 224, 190, 0.12);
+  --mint-border: rgba(142, 224, 190, 0.34);
+
+  --violet: #b694f6;
+  --violet-soft: rgba(182, 148, 246, 0.13);
+  --violet-border: rgba(182, 148, 246, 0.35);
+
+  --rose: #ff8fb1;
+  --rose-soft: rgba(255, 143, 177, 0.13);
+  --rose-border: rgba(255, 143, 177, 0.34);
+
+  --ocean-bg:
+    radial-gradient(90% 80% at 22% 16%, rgba(0, 194, 255, 0.22), transparent 60%),
+    radial-gradient(80% 75% at 82% 24%, rgba(122, 61, 255, 0.2), transparent 58%),
+    radial-gradient(75% 65% at 50% 96%, rgba(0, 255, 200, 0.12), transparent 55%),
+    linear-gradient(180deg, #0b1424 0%, #0f1b2e 52%, #112136 100%);
+  --ocean-horizon: rgba(116, 214, 255, 0.18);
+  --isle-card-bg: rgba(17, 22, 33, 0.86);
+
+  --credits-bg:
+    radial-gradient(70% 42% at 50% 0%, rgba(116, 214, 255, 0.12), transparent 72%),
+    radial-gradient(55% 40% at 50% 100%, rgba(122, 61, 255, 0.1), transparent 72%),
+    #0c0e14;
+  --credits-rule: rgba(255, 255, 255, 0.12);
+
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-xl: 20px;
+  --r-pill: 999px;
+}
+
+html[data-theme="light"] {
+  --stage-bg:
+    radial-gradient(circle at 16% 12%, rgba(10, 127, 209, 0.11), transparent 42%),
+    radial-gradient(circle at 86% 84%, rgba(122, 61, 255, 0.09), transparent 46%),
+    #e9edf5;
+
+  --win-bg: #f6f8fb;
+  --win-chrome: #eef1f7;
+  --win-surface: #ffffff;
+  --win-surface-2: rgba(20, 26, 40, 0.042);
+  --win-hover: rgba(20, 26, 40, 0.055);
+  --win-active: #ffffff;
+  --win-border: rgba(20, 26, 40, 0.095);
+  --win-border-strong: rgba(20, 26, 40, 0.17);
+  --win-shadow: 0 24px 66px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(15, 23, 42, 0.08);
+
+  --text-strong: #151923;
+  --text-muted: rgba(21, 25, 35, 0.72);
+  --text-subtle: rgba(21, 25, 35, 0.52);
+  --text-faint: rgba(21, 25, 35, 0.34);
+
+  --accent: #0a7fd1;
+  --accent-deep: #006bb8;
+  --accent-soft: rgba(10, 127, 209, 0.1);
+  --accent-border: rgba(10, 127, 209, 0.32);
+  --on-accent: #ffffff;
+
+  --origin-tone: #a86c00;
+  --origin-soft: rgba(186, 124, 0, 0.1);
+  --origin-border: rgba(186, 124, 0, 0.32);
+
+  --mint: #168053;
+  --mint-soft: rgba(22, 128, 83, 0.1);
+  --mint-border: rgba(22, 128, 83, 0.28);
+
+  --violet: #6c43c7;
+  --violet-soft: rgba(108, 67, 199, 0.1);
+  --violet-border: rgba(108, 67, 199, 0.28);
+
+  --rose: #c73e6c;
+  --rose-soft: rgba(199, 62, 108, 0.1);
+  --rose-border: rgba(199, 62, 108, 0.28);
+
+  --ocean-bg:
+    radial-gradient(90% 80% at 22% 14%, rgba(56, 189, 248, 0.22), transparent 62%),
+    radial-gradient(80% 75% at 84% 20%, rgba(139, 92, 246, 0.14), transparent 60%),
+    radial-gradient(75% 65% at 50% 96%, rgba(45, 212, 191, 0.16), transparent 58%),
+    linear-gradient(180deg, #e7f4ff 0%, #f1f7ff 54%, #e8f5f6 100%);
+  --ocean-horizon: rgba(10, 127, 209, 0.18);
+  --isle-card-bg: rgba(255, 255, 255, 0.92);
+
+  --credits-bg:
+    radial-gradient(70% 42% at 50% 0%, rgba(10, 127, 209, 0.08), transparent 70%),
+    radial-gradient(60% 42% at 50% 100%, rgba(122, 61, 255, 0.07), transparent 72%),
+    #faf9f5;
+  --credits-rule: rgba(21, 25, 35, 0.12);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  font-family: var(--font-sans);
+  background: var(--stage-bg);
+  color: var(--text-strong);
+  -webkit-font-smoothing: antialiased;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+button, a { font-family: inherit; color: inherit; }
+button { background: none; border: none; cursor: pointer; }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.preview-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 16px 18px 40px;
+  gap: 16px;
+}
+
+.preview-toolbar {
+  width: 100%;
+  max-width: 960px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 10px 14px;
+  border-radius: var(--r-lg);
+  background: var(--win-chrome);
+  border: 1px solid var(--win-border);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+}
+
+.toolbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.toolbar-logo {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+.toolbar-title-wrap {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.toolbar-title {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text-strong);
+  line-height: 1.25;
+}
+.toolbar-sub {
+  font-size: 11.5px;
+  color: var(--text-subtle);
+  line-height: 1.25;
+}
+
+.toolbar-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--win-surface-2);
+  border: 1px solid var(--win-border);
+  gap: 2px;
+}
+.seg button {
+  padding: 5px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  white-space: nowrap;
+  transition: background 180ms var(--ease), color 180ms var(--ease), box-shadow 180ms var(--ease);
+}
+.seg button:hover { color: var(--text-strong); }
+.seg button.active {
+  background: var(--win-active);
+  color: var(--text-strong);
+  font-weight: 600;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+}
+html[data-theme="light"] .seg button.active {
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(15, 23, 42, 0.06);
+}
+
+.scheme-switcher {
+  width: 100%;
+  max-width: 960px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 720px) {
+  .scheme-switcher { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.scheme-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 13px;
+  border-radius: 13px;
+  background: var(--win-chrome);
+  border: 1px solid var(--win-border);
+  text-align: left;
+  transition: border-color 180ms var(--ease), background 180ms var(--ease), transform 180ms var(--ease);
+}
+.scheme-tab:hover {
+  border-color: var(--win-border-strong);
+  transform: translateY(-1px);
+}
+.scheme-tab.active {
+  background: var(--win-bg);
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 1px var(--accent-border), 0 8px 22px rgba(0, 0, 0, 0.14);
+}
+.scheme-tab__top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+}
+.scheme-tab__key {
+  display: inline-grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  background: var(--win-surface-2);
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.scheme-tab.active .scheme-tab__key {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.scheme-tab__name {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scheme-tab__tag {
+  font-size: 11.5px;
+  color: var(--text-subtle);
+  padding-left: 26px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  width: 100%;
+}
+
+.sim-window {
+  width: 880px;
+  max-width: 100%;
+  border-radius: 18px;
+  background: var(--win-bg);
+  box-shadow: var(--win-shadow);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: width 300ms var(--ease);
+}
+.sim-window[data-width="narrow"] {
+  width: 560px;
+}
+
+.sim-titlebar {
+  height: 40px;
+  flex-shrink: 0;
+  padding: 0 15px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--win-chrome);
+  border-bottom: 1px solid var(--win-border);
+  user-select: none;
+}
+.traffic-lights { display: flex; align-items: center; gap: 7px; }
+.tl { width: 11px; height: 11px; border-radius: 50%; }
+.tl--r { background: #ff5f57; }
+.tl--y { background: #febc2e; }
+.tl--g { background: #28c840; }
+.sim-titlebar__label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.sim-titlebar__width {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-subtle);
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--win-surface-2);
+  border: 1px solid var(--win-border);
+}
+
+.about-subnav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px 24px 12px;
+  border-bottom: 1px solid var(--win-border);
+  background: var(--win-bg);
+}
+.sim-window[data-width="narrow"] .about-subnav {
+  padding: 12px 16px 10px;
+}
+.about-subnav__title {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text-strong);
+}
+.about-tabs {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--win-surface-2);
+  border: 1px solid var(--win-border);
+}
+.about-tab {
+  padding: 4px 11px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  cursor: default;
+  white-space: nowrap;
+}
+.sim-window[data-width="narrow"] .about-tab {
+  padding: 4px 8px;
+  font-size: 11.5px;
+}
+.about-tab.active {
+  background: var(--win-active);
+  color: var(--text-strong);
+  font-weight: 650;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+}
+html[data-theme="light"] .about-tab.active {
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1), 0 0 0 1px rgba(15, 23, 42, 0.06);
+}
+
+.window-scroll {
+  height: 640px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 22px 24px 28px;
+  position: relative;
+}
+.sim-window[data-width="narrow"] .window-scroll {
+  padding: 16px 16px 24px;
+}
+.window-scroll::-webkit-scrollbar { width: 6px; }
+.window-scroll::-webkit-scrollbar-thumb {
+  background: var(--win-border-strong);
+  border-radius: 99px;
+}
+
+.av {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--av-bg, linear-gradient(135deg, #2b6cb0, #553c9a));
+  color: #ffffff;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  user-select: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+.av__init {
+  line-height: 1;
+  font-size: calc(var(--av-size, 40px) * 0.36);
+}
+.av__img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 260ms var(--ease);
+}
+.av__img.is-loaded { opacity: 1; }
+
+.cta-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: var(--r-xl);
+  background:
+    radial-gradient(110% 140% at 0% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 58%),
+    var(--win-surface);
+  border: 1px solid var(--win-border);
+}
+.cta-box__text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+.cta-box__title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+.cta-box__desc {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+.cta-box__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.btn-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: var(--r-pill);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  border: 1px solid var(--win-border-strong);
+  background: var(--win-surface-2);
+  color: var(--text-strong);
+  transition: transform 180ms var(--ease), background 180ms var(--ease), border-color 180ms var(--ease);
+}
+.btn-pill:hover {
+  transform: translateY(-1px);
+  background: var(--win-hover);
+  border-color: var(--accent-border);
+}
+.btn-pill--primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: transparent;
+}
+.btn-pill--primary:hover {
+  background: var(--accent);
+  filter: brightness(1.06);
+  border-color: transparent;
+}
+.btn-pill svg { width: 14px; height: 14px; flex-shrink: 0; }
+
+.colophon-note {
+  margin: 14px 0 0;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--text-subtle);
+}
+
+.isles-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.isles-ocean {
+  position: relative;
+  border-radius: var(--r-xl);
+  background: var(--ocean-bg);
+  border: 1px solid var(--win-border);
+  overflow: hidden;
+  padding: 18px 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.isles-ocean::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.24) 1px, transparent 1px),
+    radial-gradient(rgba(116, 214, 255, 0.24) 1px, transparent 1px);
+  background-size: 46px 46px, 74px 74px;
+  background-position: 0 0, 23px 31px;
+  opacity: 0.24;
+  pointer-events: none;
+}
+html[data-theme="light"] .isles-ocean::before {
+  background-image:
+    radial-gradient(rgba(10, 127, 209, 0.2) 1px, transparent 1px),
+    radial-gradient(rgba(108, 67, 199, 0.16) 1px, transparent 1px);
+  opacity: 0.35;
+}
+
+.isles-header {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.isles-header__left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.isles-header__title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-strong);
+  line-height: 1.2;
+}
+.isles-header__sub {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.isles-hint {
+  font-size: 11.5px;
+  color: var(--text-subtle);
+  padding: 3px 10px;
+  border-radius: var(--r-pill);
+  background: var(--isle-card-bg);
+  border: 1px solid var(--win-border);
+}
+
+.isles-canvas {
+  position: relative;
+  height: 318px;
+  width: 100%;
+  z-index: 2;
+}
+.sim-window[data-width="narrow"] .isles-canvas {
+  height: 382px;
+}
+
+.isles-arcs {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.isle-node {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 4px;
+  border-radius: 16px;
+  transition: transform 240ms var(--ease);
+}
+.sim-window[data-width="narrow"] .isle-node {
+  left: var(--nx);
+  top: var(--ny);
+}
+.isle-node:hover, .isle-node.is-selected {
+  z-index: 6;
+}
+.isle-node__bob {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: isleFloat var(--dur, 6s) ease-in-out var(--delay, 0s) infinite;
+}
+@keyframes isleFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-7px); }
+}
+.isle-node__halo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 3px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, rgba(116, 214, 255, 0.55), rgba(182, 148, 246, 0.35));
+  box-shadow: 0 10px 26px rgba(0, 140, 220, 0.25);
+  transition: transform 240ms var(--ease), box-shadow 240ms var(--ease);
+}
+.isle-node--origin .isle-node__halo {
+  background: linear-gradient(145deg, #f6d884, #74d6ff);
+  box-shadow: 0 10px 28px rgba(242, 210, 122, 0.3);
+}
+.isle-node--core .isle-node__halo {
+  background: linear-gradient(145deg, #8ee0be, #74d6ff);
+}
+.isle-node:hover .isle-node__halo,
+.isle-node.is-selected .isle-node__halo {
+  transform: scale(1.09);
+  box-shadow: 0 0 0 4px var(--accent-soft), 0 14px 32px rgba(0, 174, 255, 0.38);
+}
+.isle-node--origin.is-selected .isle-node__halo {
+  box-shadow: 0 0 0 4px var(--origin-soft), 0 14px 32px rgba(242, 210, 122, 0.42);
+}
+
+.isle-node__dome {
+  width: var(--av-size);
+  height: var(--av-size);
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2px solid var(--win-bg);
+}
+.isle-node__base {
+  margin-top: -5px;
+  width: calc(var(--av-size) * 0.92);
+  height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(116, 214, 255, 0.52), rgba(116, 214, 255, 0.06) 72%, transparent 100%);
+  filter: blur(1px);
+  pointer-events: none;
+}
+.isle-node--origin .isle-node__base {
+  background: radial-gradient(ellipse at center, rgba(242, 210, 122, 0.58), rgba(242, 210, 122, 0.08) 72%, transparent 100%);
+}
+html[data-theme="light"] .isle-node__base {
+  background: radial-gradient(ellipse at center, rgba(10, 127, 209, 0.34), rgba(10, 127, 209, 0.04) 72%, transparent 100%);
+}
+.isle-node__label {
+  margin-top: 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-strong);
+  padding: 1px 8px;
+  border-radius: var(--r-pill);
+  background: var(--isle-card-bg);
+  border: 1px solid var(--win-border);
+  white-space: nowrap;
+  max-width: 128px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sim-window[data-width="narrow"] .isle-node__label {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  max-width: 104px;
+}
+.isle-node.is-selected .isle-node__label {
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+.isle-node--origin.is-selected .isle-node__label {
+  border-color: var(--origin-border);
+  color: var(--origin-tone);
+}
+.isle-node__role-pip {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  padding: 1px 6px;
+  border-radius: var(--r-pill);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: var(--win-bg);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+}
+.isle-node--origin .isle-node__role-pip {
+  border-color: var(--origin-border);
+  color: var(--origin-tone);
+}
+.isle-node__role-pip--core {
+  border-color: rgba(94, 214, 178, 0.45);
+  color: #5ed6b2;
+}
+
+.isle-horizon {
+  position: relative;
+  z-index: 2;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--ocean-horizon), transparent);
+}
+
+.isle-inspector {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--isle-card-bg);
+  border: 1px solid var(--win-border-strong);
+  backdrop-filter: blur(12px);
+  animation: fadeLift 240ms var(--ease);
+}
+@keyframes fadeLift {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.isle-inspector__main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+.isle-inspector__body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.isle-inspector__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.isle-inspector__name {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+.role-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: var(--r-pill);
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent-border);
+}
+.role-chip--origin {
+  background: var(--origin-soft);
+  color: var(--origin-tone);
+  border-color: var(--origin-border);
+}
+.role-chip--core {
+  background: var(--mint-soft);
+  color: var(--mint);
+  border-color: var(--mint-border);
+}
+.role-chip--feedback {
+  background: var(--violet-soft);
+  color: var(--violet);
+  border-color: var(--violet-border);
+}
+.isle-inspector__stat {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-subtle);
+}
+.isle-inspector__desc {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.bubbles-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 15px 16px;
+  border-radius: var(--r-lg);
+  background: var(--win-surface);
+  border: 1px solid var(--win-border);
+}
+.bubbles-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.bubbles-title {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text-strong);
+}
+.bubbles-sub {
+  font-size: 11.5px;
+  color: var(--text-subtle);
+}
+.bubbles-shoal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+}
+.bubble-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 5px;
+  border-radius: var(--r-pill);
+  background: var(--win-surface-2);
+  border: 1px solid var(--win-border);
+  font-size: 12px;
+  color: var(--text-muted);
+  transition: transform 180ms var(--ease), border-color 180ms var(--ease), color 180ms var(--ease);
+}
+.bubble-chip:hover, .bubble-chip.is-selected {
+  transform: translateY(-2px);
+  border-color: var(--violet-border);
+  color: var(--text-strong);
+  background: var(--violet-soft);
+}
+.bubble-chip--featured {
+  background: color-mix(in srgb, var(--violet) 8%, var(--win-surface-2));
+  border-color: color-mix(in srgb, var(--violet) 24%, var(--win-border));
+  color: var(--text-strong);
+  font-weight: 550;
+}
+.bubble-chip__count {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--violet);
+  padding: 0 5px;
+  border-radius: var(--r-pill);
+  background: var(--violet-soft);
+}
+
+.community-wave {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 13px 16px;
+  border-radius: var(--r-lg);
+  background: var(--win-surface);
+  border: 1px solid var(--win-border);
+}
+.community-wave__text {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  flex: 1 1 260px;
+}
+.bot-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.bot-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  background: var(--win-surface-2);
+  border: 1px dashed var(--win-border-strong);
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.bot-pill svg { width: 13px; height: 13px; color: var(--accent); flex-shrink: 0; }
+
+.credits-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+}
+.credits-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.credits-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.credits-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.credits-dot.is-paused { background: var(--origin-tone); }
+.credits-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mini-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 550;
+  background: var(--win-surface);
+  border: 1px solid var(--win-border);
+  color: var(--text-muted);
+  transition: color 160ms var(--ease), border-color 160ms var(--ease), background 160ms var(--ease);
+}
+.mini-btn:hover {
+  color: var(--text-strong);
+  border-color: var(--win-border-strong);
+  background: var(--win-hover);
+}
+.mini-btn.active {
+  color: var(--accent);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+.mini-btn svg { width: 13px; height: 13px; }
+
+.credits-stage {
+  position: relative;
+  height: 536px;
+  border-radius: var(--r-xl);
+  background: var(--credits-bg);
+  border: 1px solid var(--win-border);
+  overflow: hidden;
+}
+.credits-viewport {
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0 28px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 13%, #000 87%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 13%, #000 87%, transparent 100%);
+}
+.sim-window[data-width="narrow"] .credits-viewport {
+  padding: 0 18px;
+}
+.credits-viewport::-webkit-scrollbar { width: 4px; }
+.credits-viewport::-webkit-scrollbar-thumb {
+  background: var(--win-border-strong);
+  border-radius: 99px;
+}
+
+.credits-roll {
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 96px 0 84px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 54px;
+}
+
+.credits-opening {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.credits-opening__eyebrow {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.credits-opening__title {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-strong);
+}
+.credits-opening__sub {
+  font-size: 13px;
+  color: var(--text-muted);
+  max-width: 340px;
+}
+
+.credits-block {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+.credits-role {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--text-subtle);
+}
+.credits-role::before,
+.credits-role::after {
+  content: "";
+  width: 28px;
+  height: 1px;
+  background: var(--credits-rule);
+}
+
+.credits-person {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+}
+.credits-person__top {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.credits-person__name {
+  font-size: 23px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--text-strong);
+  transition: color 180ms var(--ease);
+}
+.credits-person--lead .credits-person__name {
+  font-size: 27px;
+}
+.credits-person--code .credits-person__name {
+  font-size: 19px;
+}
+.credits-person:hover .credits-person__name { color: var(--accent); }
+.credits-person__meta {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  max-width: 390px;
+}
+.credits-person__stat {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-subtle);
+}
+
+.credits-cast-list {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  width: 100%;
+}
+
+.credits-grid-names {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 16px;
+  width: 100%;
+  max-width: 460px;
+}
+.sim-window[data-width="narrow"] .credits-grid-names {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.credits-mini-name {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-muted);
+  text-decoration: none;
+  padding: 3px 6px;
+  border-radius: 8px;
+  overflow: hidden;
+  transition: color 160ms var(--ease), background 160ms var(--ease);
+}
+.credits-mini-name:hover {
+  color: var(--text-strong);
+  background: var(--win-hover);
+}
+.credits-mini-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.credits-mini-name--featured {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.credits-quote {
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--text-muted);
+  max-width: 410px;
+  font-style: normal;
+}
+
+.credits-bots {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+}
+.credits-bot-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.credits-bot-row svg {
+  width: 15px;
+  height: 15px;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.credits-bot-row strong {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.credits-finale {
+  width: 100%;
+  padding-top: 24px;
+  border-top: 1px solid var(--credits-rule);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.credits-finale__thanks {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text-strong);
+}
+.credits-finale__sub {
+  font-size: 13px;
+  color: var(--text-muted);
+  max-width: 360px;
+}
+.credits-finale__milestones {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-subtle);
+  letter-spacing: 0.04em;
+}
+.credits-finale__cta {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.credits-finale__prompt {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--accent);
+}
+
+.tideline-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.tideline-intro {
+  padding: 18px 20px;
+  border-radius: var(--r-xl);
+  background:
+    radial-gradient(110% 130% at 100% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 60%),
+    var(--win-surface);
+  border: 1px solid var(--win-border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.tideline-intro__kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--accent);
+  letter-spacing: 0.04em;
+}
+.tideline-intro__story {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.55;
+  color: var(--text-strong);
+}
+.tideline-intro__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.story-chip {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  padding: 3px 9px;
+  border-radius: var(--r-pill);
+  background: var(--win-surface-2);
+  border: 1px solid var(--win-border);
+}
+
+.tideline-track {
+  position: relative;
+  padding-left: 34px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.tideline-spine {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  bottom: 12px;
+  width: 22px;
+  pointer-events: none;
+  color: var(--accent);
+  opacity: 0.55;
+}
+
+.tide-node {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 480ms var(--ease), transform 480ms var(--ease);
+}
+.tide-node.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+.tide-node__dot {
+  position: absolute;
+  left: -24px;
+  top: 5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--win-bg);
+  border: 2.5px solid var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+.tide-node--origin .tide-node__dot {
+  border-color: var(--origin-tone);
+  box-shadow: 0 0 0 4px var(--origin-soft);
+}
+.tide-node--future .tide-node__dot {
+  border-style: dashed;
+}
+
+.tide-node__head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tide-node__date {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--accent);
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+}
+.tide-node--origin .tide-node__date {
+  color: var(--origin-tone);
+  background: var(--origin-soft);
+}
+.tide-node__title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+.tide-node__desc {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.tide-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.sim-window[data-width="narrow"] .tide-cards {
+  grid-template-columns: 1fr;
+}
+.tide-cards--single {
+  grid-template-columns: 1fr;
+}
+
+.tide-person {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--win-surface);
+  border: 1px solid var(--win-border);
+  text-decoration: none;
+  transition: border-color 180ms var(--ease), transform 180ms var(--ease);
+}
+.tide-person:hover {
+  border-color: var(--accent-border);
+  transform: translateY(-1px);
+}
+.tide-person--highlight {
+  background:
+    radial-gradient(100% 130% at 0% 0%, color-mix(in srgb, var(--origin-tone) 12%, transparent), transparent 60%),
+    var(--win-surface);
+  border-color: var(--origin-border);
+}
+.tide-person--accent {
+  background:
+    radial-gradient(100% 130% at 0% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 60%),
+    var(--win-surface);
+  border-color: var(--accent-border);
+}
+.tide-person__info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.tide-person__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tide-person__name {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--text-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tide-person__metric {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-subtle);
+  white-space: nowrap;
+}
+.tide-person__note {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.tide-shoal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wall-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.stats-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.sim-window[data-width="narrow"] .stats-strip {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.stat-tile {
+  padding: 13px 14px;
+  border-radius: 14px;
+  background: var(--win-surface);
+  border: 1px solid var(--win-border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.stat-tile__val {
+  font-size: 21px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-strong);
+  line-height: 1.2;
+}
+.stat-tile__label {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.stat-tile__sub {
+  font-size: 11px;
+  color: var(--text-subtle);
+  margin-top: 2px;
+}
+
+.filter-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: var(--r-pill);
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--text-muted);
+  background: var(--win-surface);
+  border: 1px solid var(--win-border);
+  transition: background 160ms var(--ease), color 160ms var(--ease), border-color 160ms var(--ease);
+}
+.filter-pill svg { width: 13px; height: 13px; flex-shrink: 0; }
+.filter-pill:hover {
+  color: var(--text-strong);
+  border-color: var(--win-border-strong);
+}
+.filter-pill.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent-border);
+}
+.filter-pill__num {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  opacity: 0.78;
+}
+
+.bento-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.bento-label {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text-subtle);
+  letter-spacing: 0.02em;
+  padding-left: 2px;
+}
+
+.bento-hero-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.sim-window[data-width="narrow"] .bento-hero-grid {
+  grid-template-columns: 1fr;
+}
+
+.bento-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 15px 16px;
+  border-radius: 16px;
+  background: var(--win-surface);
+  border: 1px solid var(--win-border);
+  text-decoration: none;
+  transition: border-color 180ms var(--ease), transform 180ms var(--ease), box-shadow 180ms var(--ease);
+}
+.bento-card:hover {
+  border-color: var(--win-border-strong);
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.14);
+}
+.bento-card--origin {
+  background:
+    radial-gradient(110% 130% at 0% 0%, color-mix(in srgb, var(--origin-tone) 15%, transparent), transparent 58%),
+    var(--win-surface);
+  border-color: color-mix(in srgb, var(--origin-tone) 32%, var(--win-border));
+}
+.bento-card--maintainer {
+  background:
+    radial-gradient(110% 130% at 0% 0%, color-mix(in srgb, var(--accent) 15%, transparent), transparent 58%),
+    var(--win-surface);
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--win-border));
+}
+.bento-card--core {
+  background:
+    radial-gradient(110% 130% at 0% 0%, color-mix(in srgb, var(--mint) 13%, transparent), transparent 58%),
+    var(--win-surface);
+  border-color: color-mix(in srgb, var(--mint) 30%, var(--win-border));
+}
+.bento-card__top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.bento-card__meta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.bento-card__name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.bento-card__name {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+.bento-card__stat {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-subtle);
+}
+.bento-card__desc {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+.type-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: auto;
+}
+.type-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  color: var(--text-subtle);
+  background: var(--win-surface-2);
+  border: 1px solid var(--win-border);
+}
+.type-tag svg { width: 11px; height: 11px; }
+
+.bento-med-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.sim-window[data-width="narrow"] .bento-med-grid {
+  grid-template-columns: 1fr;
+}
+.bento-med-grid .bento-card--span2 {
+  grid-column: span 2;
+}
+.sim-window[data-width="narrow"] .bento-med-grid .bento-card--span2 {
+  grid-column: span 1;
+}
+.bento-card--med {
+  padding: 13px 14px;
+  gap: 8px;
+}
+.bento-card--med .bento-card__name { font-size: 13.5px; }
+
+.bento-small-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.sim-window[data-width="narrow"] .bento-small-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.mini-card {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 11px;
+  border-radius: 12px;
+  background: var(--win-surface);
+  border: 1px solid var(--win-border);
+  text-decoration: none;
+  min-width: 0;
+  transition: border-color 160ms var(--ease), transform 160ms var(--ease);
+}
+.mini-card:hover {
+  border-color: var(--violet-border);
+  transform: translateY(-1px);
+}
+.mini-card__body {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.mini-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
+.mini-card__name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mini-card__count {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--violet);
+  flex-shrink: 0;
+}
+.mini-card__note {
+  font-size: 11px;
+  color: var(--text-subtle);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wall-empty {
+  padding: 26px 18px;
+  border-radius: 14px;
+  border: 1px dashed var(--win-border-strong);
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.notes-panel {
+  width: 880px;
+  max-width: 100%;
+  border-radius: var(--r-xl);
+  background: var(--win-chrome);
+  border: 1px solid var(--win-border);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  transition: width 300ms var(--ease);
+}
+.notes-panel[data-width="narrow"] {
+  width: 560px;
+}
+.notes-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--win-border);
+}
+.notes-panel__title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-strong);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.notes-panel__badge {
+  font-size: 11px;
+  font-weight: 650;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent-border);
+}
+.notes-panel__hint {
+  font-size: 11.5px;
+  color: var(--text-subtle);
+}
+.notes-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.notes-panel[data-width="narrow"] .notes-grid {
+  grid-template-columns: 1fr;
+}
+@media (max-width: 640px) {
+  .notes-grid { grid-template-columns: 1fr; }
+}
+.note-card {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--win-surface);
+  border: 1px solid var(--win-border);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.note-card__label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.note-card__label--warn { color: var(--origin-tone); }
+.note-card__label--mint { color: var(--mint); }
+.note-card__label--violet { color: var(--violet); }
+.note-card__body {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.55;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .isle-node__bob { animation: none !important; }
+  .tide-node { opacity: 1 !important; transform: none !important; }
+  .credits-roll { padding: 28px 0 42px; gap: 36px; }
+  .credits-viewport { -webkit-mask-image: none; mask-image: none; }
+}
+</style>
+</head>
+<body>
+<div class="preview-shell">
+  <header class="preview-toolbar" aria-label="Preview Controls">
+    <div class="toolbar-brand">
+      <div class="toolbar-logo" id="toolbarLogo"></div>
+      <div class="toolbar-title-wrap">
+        <div class="toolbar-title" id="uiToolbarTitle"></div>
+        <div class="toolbar-sub" id="uiToolbarSub"></div>
+      </div>
+    </div>
+    <div class="toolbar-controls">
+      <div class="seg" role="group" id="themeSeg">
+        <button type="button" data-theme-val="dark" class="active"></button>
+        <button type="button" data-theme-val="light"></button>
+      </div>
+      <div class="seg" role="group" id="langSeg">
+        <button type="button" data-lang-val="zh" class="active">中文</button>
+        <button type="button" data-lang-val="en">English</button>
+      </div>
+      <div class="seg" role="group" id="widthSeg">
+        <button type="button" data-width-val="wide" class="active"></button>
+        <button type="button" data-width-val="narrow"></button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="scheme-switcher" id="schemeSwitcher" aria-label="Design Schemes"></nav>
+
+  <main class="sim-window" id="simWindow" data-width="wide">
+    <div class="sim-titlebar">
+      <div class="traffic-lights" aria-hidden="true">
+        <span class="tl tl--r"></span>
+        <span class="tl tl--y"></span>
+        <span class="tl tl--g"></span>
+      </div>
+      <div class="sim-titlebar__label" id="uiWinTitle"></div>
+      <div class="sim-titlebar__width" id="uiWinWidth">880px</div>
+    </div>
+
+    <div class="about-subnav">
+      <div class="about-subnav__title" id="uiAboutHeading"></div>
+      <div class="about-tabs" id="uiAboutTabs" role="tablist"></div>
+    </div>
+
+    <div class="window-scroll" id="windowScroll"></div>
+  </main>
+
+  <section class="notes-panel" id="notesPanel" data-width="wide" aria-live="polite"></section>
+</div>
+
+<script>
+(() => {
+  const REPO_URL = "https://github.com/TixXin/fuyu";
+  const ISSUES_URL = "https://github.com/TixXin/fuyu/issues/new";
+
+  const DATA = {
+    stats: {
+      contributors: "30+",
+      commits: 9427,
+      issues: "120+",
+      stars: 602,
+      forks: 12,
+      officialPlugins: 28
+    },
+    people: [
+      {
+        id: "flyl1u",
+        login: "flyl1u",
+        tier: "origin",
+        commits: 142,
+        issues: 0,
+        firstDate: "2026-07-04",
+        role: { zh: "起源", en: "Origin" },
+        summary: {
+          zh: "上游项目 fly-island 的作者，2026-07-04 写下第一行代码，为浮屿种下最初的灵感与骨架。",
+          en: "Creator of upstream fly-island; wrote the very first line of code on 2026-07-04."
+        },
+        types: ["code", "design"],
+        isle: { x: "37%", y: "47%", nx: "30%", ny: "41%", size: 68, nSize: 56, dur: "6.4s", delay: "-1.1s" }
+      },
+      {
+        id: "TixXin",
+        login: "TixXin",
+        tier: "maintainer",
+        commits: 9017,
+        issues: 0,
+        firstDate: "2026-10-20",
+        role: { zh: "主创 / 维护者", en: "Creator & Maintainer" },
+        summary: {
+          zh: "浮屿主创与日常维护者，推进悬浮岛交互、插件平台第 3 版「万物皆插件」与多平台打磨。",
+          en: "Creator & maintainer driving the island UX, Plugin Platform v3, and cross-platform craft."
+        },
+        types: ["code", "design", "docs", "plugin", "test", "i18n"],
+        isle: { x: "61%", y: "45%", nx: "70%", ny: "40%", size: 70, nSize: 58, dur: "5.8s", delay: "-0.3s" }
+      },
+      {
+        id: "ShengLin1001",
+        login: "ShengLin1001",
+        tier: "core",
+        commits: 237,
+        issues: 79,
+        firstDate: "2026-10-28",
+        role: { zh: "核心协作者", en: "Core Collaborator" },
+        summary: {
+          zh: "主导待办、岛内视图切换胶囊等核心体验，并长期提交与梳理 79 个议题与细节反馈。",
+          en: "Built Todo and in-island view switcher pills, plus 79 issues of careful design and QA feedback."
+        },
+        types: ["code", "design", "plugin", "test", "feedback"],
+        isle: { x: "49%", y: "74%", nx: "50%", ny: "67%", size: 58, nSize: 50, dur: "6.1s", delay: "-2.4s" }
+      },
+      {
+        id: "yiumanlenong",
+        login: "yiumanlenong",
+        tier: "code",
+        commits: 17,
+        issues: 0,
+        firstDate: "2026-10-28",
+        role: { zh: "代码贡献者", en: "Code Contributor" },
+        summary: {
+          zh: "剪贴板快捷键支持与任务栏遮挡修复。",
+          en: "Clipboard shortcuts and taskbar overlap fixes."
+        },
+        types: ["code", "test"],
+        isle: { x: "18%", y: "34%", nx: "18%", ny: "15%", size: 46, nSize: 40, dur: "6.8s", delay: "-3.2s" }
+      },
+      {
+        id: "abramovathekla621",
+        login: "abramovathekla621",
+        tier: "code",
+        commits: 5,
+        issues: 0,
+        firstDate: "2026-11-12",
+        role: { zh: "代码贡献者", en: "Code Contributor" },
+        summary: {
+          zh: "插件权限模型与运行安全加固。",
+          en: "Plugin permission boundaries and security hardening."
+        },
+        types: ["code", "plugin"],
+        isle: { x: "82%", y: "31%", nx: "82%", ny: "15%", size: 44, nSize: 38, dur: "5.5s", delay: "-1.8s" }
+      },
+      {
+        id: "feiyu-labs",
+        login: "feiyu-labs",
+        tier: "code",
+        commits: 5,
+        issues: 0,
+        firstDate: "2026-10-30",
+        role: { zh: "代码贡献者", en: "Code Contributor" },
+        summary: {
+          zh: "AI 代理状态监控链路性能优化。",
+          en: "Agent status tracking performance improvements."
+        },
+        types: ["code"],
+        isle: { x: "20%", y: "69%", nx: "19%", ny: "85%", size: 44, nSize: 38, dur: "7.0s", delay: "-4.1s" }
+      },
+      {
+        id: "Toastaspiring",
+        login: "Toastaspiring",
+        tier: "code",
+        commits: 3,
+        issues: 0,
+        firstDate: "2026-11-18",
+        role: { zh: "代码贡献者", en: "Code Contributor" },
+        summary: {
+          zh: "音乐播放器卡片交互与播放体验改进。",
+          en: "Music player experience and playback fixes."
+        },
+        types: ["code"],
+        isle: { x: "81%", y: "67%", nx: "81%", ny: "85%", size: 42, nSize: 36, dur: "6.6s", delay: "-2.7s" }
+      },
+      {
+        id: "Chenxuan-Xie",
+        login: "Chenxuan-Xie",
+        tier: "code",
+        commits: 1,
+        issues: 0,
+        firstDate: "2026-11-22",
+        role: { zh: "代码贡献者", en: "Code Contributor" },
+        summary: {
+          zh: "列表菜单交互与边界状态修复。",
+          en: "List menu interaction and edge-case fix."
+        },
+        types: ["code"],
+        isle: { x: "49%", y: "18%", nx: "50%", ny: "13%", size: 40, nSize: 35, dur: "5.9s", delay: "-0.7s" }
+      }
+    ],
+    featuredReporters: [
+      { login: "QinqianFR", issues: 11, note: { zh: "高频深度使用与细节建议", en: "Consistent power-user reports & polish ideas" }, types: ["feedback", "test"] },
+      { login: "leonsong09", issues: 4, note: { zh: "交互流畅度与场景反馈", en: "Interaction and workflow feedback" }, types: ["feedback", "test"] },
+      { login: "pengtao0809-ui", issues: 3, note: { zh: "视觉细节与界面体验建议", en: "UI polish and visual suggestions" }, types: ["feedback", "design"] },
+      { login: "lisiwen", issues: 3, note: { zh: "日常实测与问题复现线索", en: "Daily testing and clear repro reports" }, types: ["feedback", "test"] },
+      { login: "chenzean", issues: 2, note: { zh: "使用问题反馈与建议", en: "Bug reports and feature notes" }, types: ["feedback"] },
+      { login: "Boomkalaki", issues: 2, note: { zh: "功能想法与使用体验反馈", en: "Feature ideas and usability feedback" }, types: ["feedback"] }
+    ],
+    otherReporters: [
+      "zhu2452761862", "zg327aa", "root-firefly", "lingruoying1012-code",
+      "leliu", "jyzhiyu", "hudie486", "gaowqspace",
+      "czxdsg", "cslaaaa", "PDDP258", "Loong-ljl95",
+      "Litge001", "Jazzzy126", "100730088", "011584651"
+    ],
+    community: {
+      title: { zh: "微信群里的每一位伙伴", en: "Everyone in the WeChat Community" },
+      text: {
+        zh: "谢谢微信群里每一位截图、报 bug、提脑洞的你——浮屿很多打磨细节，都始于群里一句「这里好像有点怪」。",
+        en: "Thank you to everyone in our WeChat group who shared screenshots, bug reports, and ideas — so many small refinements began with a casual “this feels a little off.”"
+      }
+    },
+    bots: [
+      {
+        name: "Fuxi Autopilot",
+        handle: "fuxi-autopilot",
+        role: { zh: "浮汐自动驾驶", en: "Fuxi Autopilot" },
+        desc: { zh: "深夜默默接单，把群里收集的反馈变成补丁。", en: "Quietly turns community feedback into ready-to-review fixes." },
+        url: REPO_URL
+      },
+      {
+        name: "dependabot",
+        handle: "dependabot",
+        role: { zh: "依赖看门人", en: "Dependency Keeper" },
+        desc: { zh: "按时敲门提醒更新依赖与安全补丁。", en: "Keeps dependencies tidy and security patches up to date." },
+        url: "https://github.com/dependabot"
+      }
+    ],
+    milestones: [
+      {
+        date: "2026-07-04",
+        tone: "origin",
+        title: { zh: "第一行代码（fly-island）", en: "First Line of Code (fly-island)" },
+        desc: { zh: "一切从上游项目 fly-island 开始，桌面顶部浮起第一块小小的灵动区域。", en: "Everything began with upstream fly-island — the very first floating pill at the top of the screen." },
+        peopleIds: ["flyl1u"]
+      },
+      {
+        date: "2026-10-28",
+        tone: "normal",
+        title: { zh: "第一批外部贡献者合入", en: "First External Contributors Merged" },
+        desc: { zh: "不再是一个人的自留地：待办、剪贴板快捷键、代理性能优化陆续落地。", en: "No longer a solo journey: Todo, clipboard shortcuts, and agent status optimizations landed." },
+        peopleIds: ["ShengLin1001", "yiumanlenong", "feiyu-labs"]
+      },
+      {
+        date: "2026-11-03",
+        tone: "accent",
+        title: { zh: "仓库正式开源登陆 GitHub", en: "Open-Sourced on GitHub" },
+        desc: { zh: "向所有人敞开代码与议题，开启高频迭代与社区共创。", en: "Opened the repository and issues to the community, kicking off rapid open collaboration." },
+        peopleIds: ["TixXin"]
+      },
+      {
+        date: "2026-11-10",
+        tone: "normal",
+        title: { zh: "正式改名「浮屿 Fuyu」", en: "Renamed to Fuyu" },
+        desc: { zh: "小水母成为新徽章，插件安全、音乐播放器与菜单细节不断完善。", en: "The glowing jellyfish debuted alongside plugin security, music player, and menu refinements." },
+        peopleIds: ["abramovathekla621", "Toastaspiring", "Chenxuan-Xie"]
+      },
+      {
+        date: "2026-12",
+        tone: "normal",
+        title: { zh: "插件平台第 3 版「万物皆插件」· 28 个官方插件", en: "Plugin Platform v3 “Everything is a Plugin” · 28 Official Plugins" },
+        desc: { zh: "22 位社区测试与反馈者提交了大量真实场景线索，帮新平台站稳脚跟。", en: "22 community testers and reporters surfaced real-world edge cases that hardened v3." },
+        showReporters: true
+      },
+      {
+        date: "2026-12",
+        tone: "accent",
+        title: { zh: "602 Stars · 12 Forks · 浮屿持续生长", en: "602 Stars · 12 Forks · Still Growing" },
+        desc: { zh: "微信群里的每一条声音，加上两位勤快的机器人伙伴，一起托住日常迭代。", en: "Every voice in the WeChat community — plus two tireless bot companions — keeps the island thriving." },
+        showCommunityAndBots: true
+      }
+    ]
+  };
+
+  const I18N = {
+    zh: {
+      pageTitle: "浮屿 Fuyu · 关于页「贡献者」设计预览",
+      toolbarTitle: "关于页 · 贡献者设计预览",
+      toolbarSub: "切换 4 种方案、明暗主题、双语与内容区宽度对比效果",
+      dark: "深色",
+      light: "浅色",
+      wide: "宽 880px",
+      narrow: "窄 560px",
+      winTitle: "浮屿设置 · 关于",
+      aboutHeading: "关于",
+      aboutTabs: ["关于", "更新日志", "插件", "帮助", "贡献者"],
+      schemes: [
+        { id: "A", name: "浮屿群岛", tag: "悬浮群岛 · 品牌感最强" },
+        { id: "B", name: "片尾字幕", tag: "电影鸣谢 · 仪式感最强" },
+        { id: "C", name: "潮汐时间线", tag: "时间故事 · 脉络清晰" },
+        { id: "D", name: "致谢卡片墙", tag: "便当格墙 · 稳妥易落地" }
+      ],
+      commits: (n) => `${n.toLocaleString()} 次提交`,
+      issues: (n) => `${n} 个反馈`,
+      commitsAndIssues: (c, i) => `${c.toLocaleString()} 次提交 · ${i} 个议题`,
+      viewGithub: "查看 GitHub",
+      ctaTitle: "你的名字也可以在这里",
+      ctaDesc: "哪怕只是一条报错截图、一句翻译建议，或一个刚萌芽的插件想法。",
+      ctaContribute: "参与贡献",
+      ctaFeedback: "提个反馈",
+      colophon: "数据快照截至 2026-12-21 · 构建期生成离线可读",
+      isles: {
+        title: "浮屿群岛",
+        sub: "每一座漂浮的小岛，都让这片海面更亮一点",
+        hint: "悬停或点击小岛查看故事",
+        bubblesTitle: "反馈与测试气泡群",
+        bubblesSub: "22 位在 GitHub 提过议题的伙伴（点击可查看）",
+        botsLabel: "机器人伙伴",
+        reporterDesc: (n) => `在 GitHub 提交了 ${n} 条议题或体验反馈，帮助浮屿打磨真实场景细节。`
+      },
+      credits: {
+        scrolling: "缓缓滚动中 · 悬停暂停 · 支持滚轮拖动",
+        pausedHover: "已暂停（悬停或手动浏览中）",
+        pausedManual: "已暂停",
+        finished: "已到达尾声 · 点击重播再看一遍",
+        reduced: "已遵循「减少动态效果」· 静态排版模式",
+        play: "继续",
+        pause: "暂停",
+        replay: "重播",
+        toFinale: "跳至尾声",
+        eyebrow: "FUYU · SPECIAL THANKS",
+        openingTitle: "浮屿 Fuyu",
+        openingSub: "致所有把想法、代码与耐心借给这座小岛的人",
+        secOrigin: "起源 · ORIGIN",
+        secMaintainer: "主创与维护 · CREATOR",
+        secCore: "核心协作 · CORE COLLABORATOR",
+        secCode: "代码贡献 · CODE CONTRIBUTORS",
+        secFeedback: "反馈与测试 · FEEDBACK & TESTING",
+        secCommunity: "微信群伙伴 · WECHAT COMMUNITY",
+        secBots: "机器人伙伴 · BOT COMPANIONS",
+        finaleThanks: "谢谢你们",
+        finaleSub: "以及微信群里每一位提过反馈的你",
+        finaleStats: "2026.07 — 2026.12 · 602 STARS · 12 FORKS · 28 OFFICIAL PLUGINS"
+      },
+      tideline: {
+        kicker: "潮汐时间线 · 2026.07 — 2026.12",
+        story: "从 2026 年 7 月的一行 fly-island 代码，到今天 602 颗星与 28 个官方插件——每一阵潮水，都把新伙伴带上了浮屿。",
+        chips: ["2026-07-04 启航", "6 个里程碑", "30+ 位贡献者与反馈者"],
+        otherReportersLabel: (n) => `以及另外 ${n} 位提交过反馈的伙伴`,
+        futureDate: "下一阵潮水",
+        futureTitle: "故事还在继续"
+      },
+      wall: {
+        statPeople: "贡献与反馈者",
+        statPeopleSub: "8 位代码 + 22 位议题 + 微信群",
+        statCommits: "累计提交",
+        statCommitsSub: "自 2026-07-04 起",
+        statIssues: "反馈与议题",
+        statIssuesSub: "真实场景持续打磨",
+        statStars: "GitHub Stars",
+        statStarsSub: "12 Forks · 28 个官方插件",
+        filters: [
+          { id: "all", label: "全部" },
+          { id: "code", label: "代码" },
+          { id: "design", label: "设计" },
+          { id: "docs", label: "文档" },
+          { id: "plugin", label: "插件" },
+          { id: "test", label: "测试" },
+          { id: "feedback", label: "反馈" },
+          { id: "i18n", label: "翻译" }
+        ],
+        secOriginMaintainer: "起源与主创",
+        secCoreAndCode: "核心协作与代码贡献",
+        secFeedback: "反馈与测试",
+        secMoreFeedback: "更多提过反馈的伙伴（各 1 条议题）",
+        secCommunityBots: "社区与机器人伙伴",
+        empty: "这一类目前还没有太多署名记录，欢迎成为最早加入的伙伴。"
+      },
+      notesHead: "方案设计说明",
+      notesKeys: {
+        highlights: "亮点",
+        bestFor: "适合什么",
+        cost: "落地成本",
+        caveats: "注意事项"
+      },
+      notes: {
+        A: {
+          badge: "品牌记忆点最强",
+          highlights: "直接呼应「浮屿」与水母意象：每位贡献者是一座微微浮动的岛屿，用分档尺寸避免 9017 次提交压扁其他贡献者，起源与主创以弧线相连，悬停/点击在海面下端展开精致详情卡。",
+          bestFor: "想让「关于」页成为用户会主动截图分享的彩蛋页，强化浮屿独特品牌气质，当前核心人数（8–20 位）展示效果最佳。",
+          cost: "中等（约 1–1.5 天）。纯 CSS 动画 + 静态 JSON 坐标表即可实现，不需要 Canvas/WebGL，也能零依赖离线展示。",
+          caveats: "后续代码贡献者超过 15–20 人时，固定海面会拥挤；建议按「近期/核心上岛 + 其余进入下方气泡群或切到卡片视图」做容量控制。"
+        },
+        B: {
+          badge: "情感与仪式感最强",
+          highlights: "把冷冰冰的名单变成一部电影的片尾鸣谢：字距克制的小写角色标、大号人名、上下边缘渐隐，悬停暂停并支持滚轮手拖，最后停在水母与「谢谢你们」。",
+          bestFor: "重情感共鸣、希望把非代码贡献者与微信群友放到同等礼遇的场景；人数再翻倍也能自然容纳，不会爆版。",
+          cost: "低–中等（约 0.5–1 天）。纯 CSS 遮罩 + 轻量 rAF 滚动，无复杂坐标计算，维护成本低。",
+          caveats: "不适合快速查找某个人，信息扫描效率不如卡片墙；必须做好 prefers-reduced-motion 静态兜底，以及悬停/滚轮接管的顺滑度。"
+        },
+        C: {
+          badge: "故事脉络最清晰",
+          highlights: "以柔和的纵向潮汐波纹线串起项目半年历程，把「人」和「发生的事」绑定在一起：fly-island 起源、首批外部 PR、改名浮屿、插件第 3 版，滚动时逐段上浮。",
+          bestFor: "想让新用户顺便读懂浮屿从哪来、怎么一路走到今天，同时自然交代 flyl1u 与社区的关系。",
+          cost: "中等（约 1 天）。需维护一份里程碑 JSON（每发大版本补一条），前端用 IntersectionObserver 触发淡入上浮即可。",
+          caveats: "随着版本演进需要偶尔手写里程碑文案，否则时间线会停在旧节点；窄窗口下需始终保持单列纵向，避免左右交错造成阅读跳眼。"
+        },
+        D: {
+          badge: "最稳妥 · 可做默认或列表兜底",
+          highlights: "与现有 AboutHero 视觉语言完全一致：顶部数字条 + 无 emoji 线性图标筛选 + 大/中/小三级便当格，一眼看清谁做了什么，兼顾信息密度与温度。",
+          bestFor: "追求实用、可扫描、零学习成本，或作为方案 A/B 的「列表视图」切换兜底，长期人数增长到上百人也从容。",
+          cost: "低（约 0.5 天）。直接复用 Settings 现有圆角、描边与色彩 token，构建期拉一次 GitHub 数据合并手工备注即可。",
+          caveats: "视觉惊喜感比前三套温和；要靠每张卡里「他具体做了什么」的一句话与合理留白，避免退化成机械的统计表格。"
+        }
+      }
+    },
+    en: {
+      pageTitle: "Fuyu · About Contributors Page Design Preview",
+      toolbarTitle: "About · Contributors Design Preview",
+      toolbarSub: "Compare 4 concepts across themes, languages, and content widths",
+      dark: "Dark",
+      light: "Light",
+      wide: "Wide 880px",
+      narrow: "Narrow 560px",
+      winTitle: "Fuyu Settings · About",
+      aboutHeading: "About",
+      aboutTabs: ["About", "Changelog", "Plugins", "Help", "Contributors"],
+      schemes: [
+        { id: "A", name: "Floating Isles", tag: "Archipelago · Brand signature" },
+        { id: "B", name: "End Credits", tag: "Cinema roll · Emotional craft" },
+        { id: "C", name: "Tideline", tag: "Story timeline · Clear arc" },
+        { id: "D", name: "Thank-you Wall", tag: "Bento grid · Pragmatic ship" }
+      ],
+      commits: (n) => `${n.toLocaleString()} commits`,
+      issues: (n) => `${n} ${n === 1 ? "issue" : "issues"}`,
+      commitsAndIssues: (c, i) => `${c.toLocaleString()} commits · ${i} issues`,
+      viewGithub: "GitHub Profile",
+      ctaTitle: "Your name could be here",
+      ctaDesc: "Whether it’s a bug screenshot, a translation tweak, or a fresh plugin idea.",
+      ctaContribute: "Contribute",
+      ctaFeedback: "Share Feedback",
+      colophon: "Snapshot as of 2026-12-21 · Bundled at build time for offline viewing",
+      isles: {
+        title: "Floating Isles",
+        sub: "Every floating island adds a quiet glow to this sea",
+        hint: "Hover or click an island to inspect",
+        bubblesTitle: "Feedback & Testing Bubbles",
+        bubblesSub: "22 community members who filed GitHub issues (click to inspect)",
+        botsLabel: "Bot Companions",
+        reporterDesc: (n) => `Shared ${n} GitHub ${n === 1 ? "issue" : "issues"} and real-world feedback to help polish Fuyu.`
+      },
+      credits: {
+        scrolling: "Auto-scrolling · Hover to pause · Scroll wheel supported",
+        pausedHover: "Paused (hovering or scrolling)",
+        pausedManual: "Paused",
+        finished: "Reached the finale · Replay to watch again",
+        reduced: "Reduced motion active · Static editorial layout",
+        play: "Resume",
+        pause: "Pause",
+        replay: "Replay",
+        toFinale: "Jump to Finale",
+        eyebrow: "FUYU · SPECIAL THANKS",
+        openingTitle: "Fuyu",
+        openingSub: "To everyone who lent their code, ideas, and patience to this island",
+        secOrigin: "ORIGIN",
+        secMaintainer: "CREATOR & MAINTAINER",
+        secCore: "CORE COLLABORATOR",
+        secCode: "CODE CONTRIBUTORS",
+        secFeedback: "FEEDBACK & TESTING",
+        secCommunity: "WECHAT COMMUNITY",
+        secBots: "BOT COMPANIONS",
+        finaleThanks: "Thank You",
+        finaleSub: "And everyone in our WeChat community who shared feedback",
+        finaleStats: "2026.07 — 2026.12 · 602 STARS · 12 FORKS · 28 OFFICIAL PLUGINS"
+      },
+      tideline: {
+        kicker: "TIDELINE · 2026.07 — 2026.12",
+        story: "From a single line of fly-island code in July 2026 to 602 stars and 28 official plugins — every tide brought new companions ashore.",
+        chips: ["Started 2026-07-04", "6 Milestones", "30+ Contributors & Reporters"],
+        otherReportersLabel: (n) => `Plus ${n} more reporters who opened an issue`,
+        futureDate: "Next Tide",
+        futureTitle: "The Story Continues"
+      },
+      wall: {
+        statPeople: "Contributors",
+        statPeopleSub: "8 code + 22 reporters + WeChat",
+        statCommits: "Total Commits",
+        statCommitsSub: "Since 2026-07-04",
+        statIssues: "Issues & Feedback",
+        statIssuesSub: "Refined from real workflows",
+        statStars: "GitHub Stars",
+        statStarsSub: "12 Forks · 28 Official Plugins",
+        filters: [
+          { id: "all", label: "All" },
+          { id: "code", label: "Code" },
+          { id: "design", label: "Design" },
+          { id: "docs", label: "Docs" },
+          { id: "plugin", label: "Plugins" },
+          { id: "test", label: "Testing" },
+          { id: "feedback", label: "Feedback" },
+          { id: "i18n", label: "Translation" }
+        ],
+        secOriginMaintainer: "Origin & Maintainer",
+        secCoreAndCode: "Core & Code Contributors",
+        secFeedback: "Feedback & Testing",
+        secMoreFeedback: "More Community Reporters (1 issue each)",
+        secCommunityBots: "Community & Bot Companions",
+        empty: "Few credits in this category yet — you could be one of the very first."
+      },
+      notesHead: "Design Rationale",
+      notesKeys: {
+        highlights: "Highlights",
+        bestFor: "Best For",
+        cost: "Implementation Cost",
+        caveats: "Caveats"
+      },
+      notes: {
+        A: {
+          badge: "Strongest Brand Signature",
+          highlights: "Directly embodies Fuyu’s floating-island and jellyfish identity: tiered island sizing prevents 9,017 commits from dwarfing smaller contributors, a subtle arc links Origin to Maintainer, and hovering or clicking opens a docked glass detail card.",
+          bestFor: "Making the About page a memorable delight people want to screenshot and share; shines brightest with 8–20 core islands.",
+          cost: "Medium (~1–1.5 days). Pure CSS keyframes plus a bundled static JSON layout — no Canvas/WebGL and works 100% offline.",
+          caveats: "Once code contributors grow past ~20, a single ocean stage gets crowded; cap the archipelago to core/recent islands and flow the rest into bubbles or a list view."
+        },
+        B: {
+          badge: "Highest Emotional Resonance",
+          highlights: "Transforms a dry list into film end credits: wide-tracked small-caps roles, generous names, soft top/bottom edge masks, pause-on-hover with wheel scrubbing, concluding on the jellyfish emblem and “Thank You”.",
+          bestFor: "Celebrating non-code contributors and WeChat community members with genuine warmth; scales effortlessly as the roster grows.",
+          cost: "Low–Medium (~0.5–1 day). CSS mask gradient + lightweight rAF scroll controller with minimal ongoing maintenance.",
+          caveats: "Slower for quick scanning or looking up a specific name; relies on crisp prefers-reduced-motion static fallback and smooth manual wheel takeover."
+        },
+        C: {
+          badge: "Clearest Narrative Arc",
+          highlights: "A gentle vertical wave spine weaves people into milestones — fly-island’s origin, first external PRs, renaming to Fuyu, Plugin Platform v3 — with cards rising gently as they enter the viewport.",
+          bestFor: "Helping newcomers understand where Fuyu came from while naturally honoring upstream flyl1u and community milestones.",
+          cost: "Medium (~1 day). Needs a small curated milestones JSON updated on major releases plus a standard IntersectionObserver.",
+          caveats: "Requires occasional hand-written milestone entries so the story stays fresh; keep a single-column rail so narrow panes never zigzag."
+        },
+        D: {
+          badge: "Safest Ship · Ideal List Fallback",
+          highlights: "Matches AboutHero’s exact visual grammar: top stat strip, crisp line-icon category filters (zero emoji), and large/medium/small bento cards stating what each person contributed.",
+          bestFor: "Fast scannability, zero learning curve, or acting as a “List View” toggle alongside Scheme A/B; scales cleanly to 100+ people.",
+          cost: "Low (~0.5 day). Reuses existing Settings cards, radii, and tokens with build-time GitHub JSON merged with curated notes.",
+          caveats: "Less surprising visually than A/B/C; keep per-person one-liners warm and specific so it feels like gratitude rather than telemetry."
+        }
+      }
+    }
+  };
+
+  const ICONS = {
+    all: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`,
+    code: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>`,
+    design: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/></svg>`,
+    docs: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`,
+    plugin: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"/><path d="M12 18v4"/><path d="M4.93 4.93l2.83 2.83"/><path d="M16.24 16.24l2.83 2.83"/><rect x="8" y="8" width="8" height="8" rx="2"/></svg>`,
+    test: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>`,
+    feedback: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>`,
+    i18n: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`,
+    github: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>`,
+    external: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>`,
+    bot: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><line x1="8" y1="16" x2="8" y2="16.01"/><line x1="16" y1="16" x2="16" y2="16.01"/></svg>`,
+    play: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>`,
+    pause: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>`,
+    replay: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>`,
+    spark: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/></svg>`
+  };
+
+  const AV_PALETTES = [
+    "linear-gradient(135deg, #0ea5e9, #2563eb)",
+    "linear-gradient(135deg, #6366f1, #8b5cf6)",
+    "linear-gradient(135deg, #10b981, #0d9488)",
+    "linear-gradient(135deg, #f59e0b, #d97706)",
+    "linear-gradient(135deg, #ec4899, #8b5cf6)",
+    "linear-gradient(135deg, #06b6d4, #0284c7)",
+    "linear-gradient(135deg, #3b82f6, #4f46e5)"
+  ];
+
+  const state = {
+    scheme: "A",
+    theme: "dark",
+    lang: "zh",
+    width: "wide",
+    selectedIsle: "flyl1u",
+    wallFilter: "all",
+    creditsPaused: false,
+    creditsSpeed: 1
+  };
+
+  let creditsRaf = null;
+  let tidelineObserver = null;
+
+  function esc(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function hashStr(s) {
+    let h = 0;
+    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return h;
+  }
+
+  function initials(login) {
+    const clean = login.replace(/[^a-zA-Z0-9]/g, "");
+    if (!clean) return "?";
+    const caps = login.match(/[A-Z]/g);
+    if (caps && caps.length >= 2) return (caps[0] + caps[1]).toUpperCase();
+    return clean.slice(0, 2).toUpperCase();
+  }
+
+  function renderAvatar(login, size) {
+    const bg = AV_PALETTES[hashStr(login) % AV_PALETTES.length];
+    const url = `https://github.com/${encodeURIComponent(login)}.png?size=96`;
+    return `<span class="av" style="width:${size}px;height:${size}px;--av-size:${size}px;--av-bg:${bg}">`
+      + `<span class="av__init" aria-hidden="true">${esc(initials(login))}</span>`
+      + `<img class="av__img" src="${url}" alt="${esc(login)}" loading="lazy" decoding="async" />`
+      + `</span>`;
+  }
+
+  function hydrateAvatars(root) {
+    root.querySelectorAll("img.av__img").forEach((img) => {
+      if (img.complete && img.naturalWidth > 0) {
+        img.classList.add("is-loaded");
+        return;
+      }
+      img.addEventListener("load", () => img.classList.add("is-loaded"), { once: true });
+      img.addEventListener("error", () => img.remove(), { once: true });
+    });
+  }
+
+  function renderFuyuLogo(size, uid) {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true">
+      <defs>
+        <clipPath id="${uid}-tile"><rect x="1" y="1" width="62" height="62" rx="15"/></clipPath>
+        <radialGradient id="${uid}-g1" gradientUnits="userSpaceOnUse" cx="10" cy="58" r="34"><stop offset="0" stop-color="#00C2FF" stop-opacity=".8"/><stop offset="1" stop-color="#00C2FF" stop-opacity="0"/></radialGradient>
+        <radialGradient id="${uid}-g2" gradientUnits="userSpaceOnUse" cx="52" cy="40" r="32"><stop offset="0" stop-color="#2D5BFF" stop-opacity=".75"/><stop offset="1" stop-color="#2D5BFF" stop-opacity="0"/></radialGradient>
+        <radialGradient id="${uid}-g3" gradientUnits="userSpaceOnUse" cx="50" cy="2" r="28"><stop offset="0" stop-color="#7A3DFF" stop-opacity=".6"/><stop offset="1" stop-color="#7A3DFF" stop-opacity="0"/></radialGradient>
+        <radialGradient id="${uid}-g4" gradientUnits="userSpaceOnUse" cx="2" cy="8" r="18"><stop offset="0" stop-color="#00FFC8" stop-opacity=".3"/><stop offset="1" stop-color="#00FFC8" stop-opacity="0"/></radialGradient>
+        <linearGradient id="${uid}-body" gradientUnits="userSpaceOnUse" x1="0" y1="7" x2="0" y2="45"><stop offset="0" stop-color="#DFF6FF"/><stop offset="1" stop-color="#6CC4FF"/></linearGradient>
+        <linearGradient id="${uid}-sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity=".16"/><stop offset=".45" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>
+        <filter id="${uid}-halo" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="4"/></filter>
+      </defs>
+      <g clip-path="url(#${uid}-tile)">
+        <rect width="64" height="64" fill="#03101F"/>
+        <rect width="64" height="64" fill="url(#${uid}-g1)"/>
+        <rect width="64" height="64" fill="url(#${uid}-g2)"/>
+        <rect width="64" height="64" fill="url(#${uid}-g3)"/>
+        <rect width="64" height="64" fill="url(#${uid}-g4)"/>
+        <g transform="translate(4.5 9.4) scale(.86)">
+          <path d="M5 30.5C5 16 17 7 32 7S59 16 59 30.5c0 3-2.4 5.5-5.4 5.5H51.88A6.6 6.6 0 0 1 41.35 43.68A6.6 6.6 0 0 1 32 43.63A6.6 6.6 0 0 1 22.65 43.68A6.6 6.6 0 0 1 12.12 36H10.4C7.4 36 5 33.5 5 30.5Z" fill="#6FD0FF" opacity=".75" filter="url(#${uid}-halo)"/>
+          <path d="M5 30.5C5 16 17 7 32 7S59 16 59 30.5c0 3-2.4 5.5-5.4 5.5H51.88A6.6 6.6 0 0 1 41.35 43.68A6.6 6.6 0 0 1 32 43.63A6.6 6.6 0 0 1 22.65 43.68A6.6 6.6 0 0 1 12.12 36H10.4C7.4 36 5 33.5 5 30.5Z" fill="url(#${uid}-body)"/>
+          <ellipse cx="20" cy="14" rx="7.5" ry="3.4" transform="rotate(-26 20 14)" fill="#FFFFFF" opacity=".7"/>
+          <circle cx="29" cy="10.2" r="1.5" fill="#FFFFFF" opacity=".8"/>
+          <ellipse cx="17.6" cy="31.5" rx="3.6" ry="2.2" fill="#FF7FA5" opacity=".8"/>
+          <ellipse cx="46.4" cy="31.5" rx="3.6" ry="2.2" fill="#FF7FA5" opacity=".8"/>
+          <ellipse cx="24" cy="25" rx="2.8" ry="4" fill="#0E2340"/>
+          <ellipse cx="40" cy="25" rx="2.8" ry="4" fill="#0E2340"/>
+          <circle cx="25" cy="23.3" r=".95" fill="#FFFFFF"/>
+          <circle cx="41" cy="23.3" r=".95" fill="#FFFFFF"/>
+        </g>
+        <rect width="64" height="64" fill="url(#${uid}-sheen)"/>
+      </g>
+      <rect x="1.4" y="1.4" width="61.2" height="61.2" rx="14.6" fill="none" stroke="#FFFFFF" stroke-opacity=".16" stroke-width=".8"/>
+    </svg>`;
+  }
+
+  function renderCTA(t) {
+    return `<section class="cta-box">
+      <div class="cta-box__text">
+        <div class="cta-box__title">${esc(t.ctaTitle)}</div>
+        <div class="cta-box__desc">${esc(t.ctaDesc)}</div>
+      </div>
+      <div class="cta-box__actions">
+        <a class="btn-pill btn-pill--primary" href="${REPO_URL}" target="_blank" rel="noopener noreferrer">${ICONS.github}<span>${esc(t.ctaContribute)}</span></a>
+        <a class="btn-pill" href="${ISSUES_URL}" target="_blank" rel="noopener noreferrer">${ICONS.feedback}<span>${esc(t.ctaFeedback)}</span></a>
+      </div>
+    </section>`;
+  }
+
+  function getPersonStat(p, t) {
+    if (p.commits && p.issues) return t.commitsAndIssues(p.commits, p.issues);
+    if (p.commits) return t.commits(p.commits);
+    if (p.issues) return t.issues(p.issues);
+    return "";
+  }
+
+  function findInspectable(id, t) {
+    const person = DATA.people.find((p) => p.id === id);
+    if (person) {
+      return {
+        login: person.login,
+        role: person.role[state.lang],
+        roleTone: person.tier === "origin" ? "origin" : person.tier === "core" ? "core" : "default",
+        stat: getPersonStat(person, t),
+        desc: person.summary[state.lang],
+        url: `https://github.com/${encodeURIComponent(person.login)}`
+      };
+    }
+    const feat = DATA.featuredReporters.find((r) => r.login === id);
+    if (feat) {
+      return {
+        login: feat.login,
+        role: state.lang === "zh" ? "反馈与测试" : "Feedback & Testing",
+        roleTone: "feedback",
+        stat: t.issues(feat.issues),
+        desc: feat.note[state.lang],
+        url: `https://github.com/${encodeURIComponent(feat.login)}`
+      };
+    }
+    if (DATA.otherReporters.includes(id)) {
+      return {
+        login: id,
+        role: state.lang === "zh" ? "反馈与测试" : "Feedback & Testing",
+        roleTone: "feedback",
+        stat: t.issues(1),
+        desc: t.isles.reporterDesc(1),
+        url: `https://github.com/${encodeURIComponent(id)}`
+      };
+    }
+    return findInspectable("flyl1u", t);
+  }
+
+  function cleanupEffects() {
+    if (creditsRaf !== null) {
+      cancelAnimationFrame(creditsRaf);
+      creditsRaf = null;
+    }
+    if (tidelineObserver) {
+      tidelineObserver.disconnect();
+      tidelineObserver = null;
+    }
+  }
+
+  function renderSchemeA(container, t) {
+    const isNarrow = state.width === "narrow";
+    const islandsHtml = DATA.people.map((p) => {
+      const sz = isNarrow ? p.isle.nSize : p.isle.size;
+      const tierCls = p.tier === "origin" ? "isle-node--origin" : p.tier === "core" ? "isle-node--core" : "";
+      const selCls = state.selectedIsle === p.id ? "is-selected" : "";
+      const pip = p.tier === "origin"
+        ? `<span class="isle-node__role-pip">${esc(p.role[state.lang])}</span>`
+        : p.tier === "maintainer"
+          ? `<span class="isle-node__role-pip">${state.lang === "zh" ? "主创" : "Lead"}</span>`
+          : p.tier === "core"
+            ? `<span class="isle-node__role-pip isle-node__role-pip--core">${state.lang === "zh" ? "核心" : "Core"}</span>`
+            : "";
+      return `<button type="button" class="isle-node ${tierCls} ${selCls}" data-isle-id="${esc(p.id)}"
+        style="--x:${p.isle.x};--y:${p.isle.y};--nx:${p.isle.nx};--ny:${p.isle.ny};--av-size:${sz}px;--dur:${p.isle.dur};--delay:${p.isle.delay}">
+        <span class="isle-node__bob">
+          <span class="isle-node__halo">
+            <span class="isle-node__dome">${renderAvatar(p.login, sz)}</span>
+            ${pip}
+          </span>
+          <span class="isle-node__base" aria-hidden="true"></span>
+          <span class="isle-node__label">${esc(p.login)}</span>
+        </span>
+      </button>`;
+    }).join("");
+
+    const arcCoords = isNarrow
+      ? { x1: 30, y1: 41, x2: 70, y2: 40, cx: 50, cy: 28 }
+      : { x1: 37, y1: 47, x2: 61, y2: 45, cx: 49, cy: 33 };
+
+    const bubblesHtml = [
+      ...DATA.featuredReporters.map((r) => {
+        const sel = state.selectedIsle === r.login ? "is-selected" : "";
+        return `<button type="button" class="bubble-chip bubble-chip--featured ${sel}" data-isle-id="${esc(r.login)}">
+          ${renderAvatar(r.login, 22)}
+          <span>${esc(r.login)}</span>
+          <span class="bubble-chip__count">${r.issues}</span>
+        </button>`;
+      }),
+      ...DATA.otherReporters.map((login) => {
+        const sel = state.selectedIsle === login ? "is-selected" : "";
+        return `<button type="button" class="bubble-chip ${sel}" data-isle-id="${esc(login)}">
+          ${renderAvatar(login, 19)}
+          <span>${esc(login)}</span>
+        </button>`;
+      })
+    ].join("");
+
+    container.innerHTML = `<div class="isles-wrap">
+      <section class="isles-ocean">
+        <div class="isles-header">
+          <div class="isles-header__left">
+            ${renderFuyuLogo(32, "isle-logo")}
+            <div>
+              <div class="isles-header__title">${esc(t.isles.title)}</div>
+              <div class="isles-header__sub">${esc(t.isles.sub)}</div>
+            </div>
+          </div>
+          <div class="isles-hint">${esc(t.isles.hint)}</div>
+        </div>
+
+        <div class="isles-canvas" id="islesCanvas">
+          <svg class="isles-arcs" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M ${arcCoords.x1} ${arcCoords.y1} Q ${arcCoords.cx} ${arcCoords.cy} ${arcCoords.x2} ${arcCoords.y2}"
+              fill="none" stroke="currentColor" stroke-width="0.45" stroke-dasharray="1.4 1.4"
+              style="color: var(--origin-tone); opacity: 0.65;" />
+          </svg>
+          ${islandsHtml}
+        </div>
+
+        <div class="isle-horizon" aria-hidden="true"></div>
+        <div id="isleInspectorMount"></div>
+      </section>
+
+      <section class="bubbles-section">
+        <div class="bubbles-head">
+          <div class="bubbles-title">${esc(t.isles.bubblesTitle)}</div>
+          <div class="bubbles-sub">${esc(t.isles.bubblesSub)}</div>
+        </div>
+        <div class="bubbles-shoal">${bubblesHtml}</div>
+      </section>
+
+      <section class="community-wave">
+        <div class="community-wave__text">${esc(DATA.community.text[state.lang])}</div>
+        <div class="bot-pills">
+          ${DATA.bots.map((b) => `<a class="bot-pill" href="${b.url}" target="_blank" rel="noopener noreferrer" title="${esc(b.desc[state.lang])}">
+            ${ICONS.bot}<span>${esc(b.name)}</span>
+          </a>`).join("")}
+        </div>
+      </section>
+
+      ${renderCTA(t)}
+      <p class="colophon-note">${esc(t.colophon)}</p>
+    </div>`;
+
+    function updateInspector() {
+      const info = findInspectable(state.selectedIsle, t);
+      const chipCls = info.roleTone === "origin"
+        ? "role-chip role-chip--origin"
+        : info.roleTone === "core"
+          ? "role-chip role-chip--core"
+          : info.roleTone === "feedback"
+            ? "role-chip role-chip--feedback"
+            : "role-chip";
+      const mount = container.querySelector("#isleInspectorMount");
+      if (!mount) return;
+      mount.innerHTML = `<div class="isle-inspector">
+        <div class="isle-inspector__main">
+          ${renderAvatar(info.login, 44)}
+          <div class="isle-inspector__body">
+            <div class="isle-inspector__head">
+              <span class="isle-inspector__name">${esc(info.login)}</span>
+              <span class="${chipCls}">${esc(info.role)}</span>
+              <span class="isle-inspector__stat">${esc(info.stat)}</span>
+            </div>
+            <div class="isle-inspector__desc">${esc(info.desc)}</div>
+          </div>
+        </div>
+        <a class="btn-pill" href="${info.url}" target="_blank" rel="noopener noreferrer">
+          ${ICONS.external}<span>${esc(t.viewGithub)}</span>
+        </a>
+      </div>`;
+      hydrateAvatars(mount);
+
+      container.querySelectorAll("[data-isle-id]").forEach((el) => {
+        el.classList.toggle("is-selected", el.getAttribute("data-isle-id") === state.selectedIsle);
+      });
+    }
+
+    updateInspector();
+    hydrateAvatars(container);
+
+    container.querySelectorAll("[data-isle-id]").forEach((el) => {
+      const id = el.getAttribute("data-isle-id");
+      const pick = (fromClick) => {
+        if (state.selectedIsle !== id) {
+          state.selectedIsle = id;
+          updateInspector();
+        }
+        if (fromClick && el.classList.contains("bubble-chip")) {
+          const mount = container.querySelector("#isleInspectorMount");
+          if (mount) mount.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+      };
+      el.addEventListener("click", () => pick(true));
+      el.addEventListener("mouseenter", () => pick(false));
+    });
+  }
+
+  function renderSchemeB(container, t) {
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const origin = DATA.people.find((p) => p.tier === "origin");
+    const maintainer = DATA.people.find((p) => p.tier === "maintainer");
+    const core = DATA.people.find((p) => p.tier === "core");
+    const coders = DATA.people.filter((p) => p.tier === "code");
+
+    const creditPerson = (p, variant) => `
+      <a class="credits-person credits-person--${variant}" href="https://github.com/${encodeURIComponent(p.login)}" target="_blank" rel="noopener noreferrer">
+        <span class="credits-person__top">
+          ${renderAvatar(p.login, variant === "lead" ? 38 : 30)}
+          <span class="credits-person__name">${esc(p.login)}</span>
+        </span>
+        <span class="credits-person__meta">${esc(p.summary[state.lang])}</span>
+        <span class="credits-person__stat">${esc(getPersonStat(p, t))}</span>
+      </a>`;
+
+    const feedbackGrid = [
+      ...DATA.featuredReporters.map((r) => `<a class="credits-mini-name credits-mini-name--featured" href="https://github.com/${encodeURIComponent(r.login)}" target="_blank" rel="noopener noreferrer">${renderAvatar(r.login, 20)}<span>${esc(r.login)}</span></a>`),
+      ...DATA.otherReporters.map((login) => `<a class="credits-mini-name" href="https://github.com/${encodeURIComponent(login)}" target="_blank" rel="noopener noreferrer"><span>${esc(login)}</span></a>`)
+    ].join("");
+
+    container.innerHTML = `<div class="credits-wrap">
+      <div class="credits-bar">
+        <div class="credits-status">
+          <span class="credits-dot ${reduced || state.creditsPaused ? "is-paused" : ""}" id="creditsDot"></span>
+          <span id="creditsStatusText">${esc(reduced ? t.credits.reduced : (state.creditsPaused ? t.credits.pausedManual : t.credits.scrolling))}</span>
+        </div>
+        <div class="credits-controls">
+          <button type="button" class="mini-btn" id="creditsPlayBtn">${state.creditsPaused ? ICONS.play : ICONS.pause}<span>${esc(state.creditsPaused ? t.credits.play : t.credits.pause)}</span></button>
+          <button type="button" class="mini-btn ${state.creditsSpeed > 1 ? "active" : ""}" id="creditsSpeedBtn">${state.creditsSpeed === 1 ? "1×" : "1.7×"}</button>
+          <button type="button" class="mini-btn" id="creditsReplayBtn">${ICONS.replay}<span>${esc(t.credits.replay)}</span></button>
+          <button type="button" class="mini-btn" id="creditsFinaleBtn">${ICONS.spark}<span>${esc(t.credits.toFinale)}</span></button>
+        </div>
+      </div>
+
+      <div class="credits-stage">
+        <div class="credits-viewport" id="creditsViewport">
+          <div class="credits-roll">
+            <div class="credits-opening">
+              ${renderFuyuLogo(54, "credits-open")}
+              <div class="credits-opening__eyebrow">${esc(t.credits.eyebrow)}</div>
+              <div class="credits-opening__title">${esc(t.credits.openingTitle)}</div>
+              <div class="credits-opening__sub">${esc(t.credits.openingSub)}</div>
+            </div>
+
+            <div class="credits-block">
+              <div class="credits-role">${esc(t.credits.secOrigin)}</div>
+              ${creditPerson(origin, "lead")}
+            </div>
+
+            <div class="credits-block">
+              <div class="credits-role">${esc(t.credits.secMaintainer)}</div>
+              ${creditPerson(maintainer, "lead")}
+            </div>
+
+            <div class="credits-block">
+              <div class="credits-role">${esc(t.credits.secCore)}</div>
+              ${creditPerson(core, "lead")}
+            </div>
+
+            <div class="credits-block">
+              <div class="credits-role">${esc(t.credits.secCode)}</div>
+              <div class="credits-cast-list">${coders.map((p) => creditPerson(p, "code")).join("")}</div>
+            </div>
+
+            <div class="credits-block">
+              <div class="credits-role">${esc(t.credits.secFeedback)}</div>
+              <div class="credits-grid-names">${feedbackGrid}</div>
+            </div>
+
+            <div class="credits-block">
+              <div class="credits-role">${esc(t.credits.secCommunity)}</div>
+              <p class="credits-quote">${esc(DATA.community.text[state.lang])}</p>
+            </div>
+
+            <div class="credits-block">
+              <div class="credits-role">${esc(t.credits.secBots)}</div>
+              <div class="credits-bots">
+                ${DATA.bots.map((b) => `<div class="credits-bot-row">${ICONS.bot}<strong>${esc(b.name)}</strong><span>— ${esc(b.desc[state.lang])}</span></div>`).join("")}
+              </div>
+            </div>
+
+            <div class="credits-finale" id="creditsFinale">
+              ${renderFuyuLogo(60, "credits-end")}
+              <div class="credits-finale__thanks">${esc(t.credits.finaleThanks)}</div>
+              <div class="credits-finale__sub">${esc(t.credits.finaleSub)}</div>
+              <div class="credits-finale__milestones">${esc(t.credits.finaleStats)}</div>
+              <div class="credits-finale__cta">
+                <div class="credits-finale__prompt">${esc(t.ctaTitle)}</div>
+                <div class="cta-box__actions">
+                  <a class="btn-pill btn-pill--primary" href="${REPO_URL}" target="_blank" rel="noopener noreferrer">${ICONS.github}<span>${esc(t.ctaContribute)}</span></a>
+                  <a class="btn-pill" href="${ISSUES_URL}" target="_blank" rel="noopener noreferrer">${ICONS.feedback}<span>${esc(t.ctaFeedback)}</span></a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+
+    hydrateAvatars(container);
+
+    const vp = container.querySelector("#creditsViewport");
+    const dot = container.querySelector("#creditsDot");
+    const statusText = container.querySelector("#creditsStatusText");
+    const playBtn = container.querySelector("#creditsPlayBtn");
+    const speedBtn = container.querySelector("#creditsSpeedBtn");
+    const replayBtn = container.querySelector("#creditsReplayBtn");
+    const finaleBtn = container.querySelector("#creditsFinaleBtn");
+
+    let hovering = false;
+    let wheelHoldUntil = 0;
+    let finished = false;
+    let scrollFloat = 0;
+    let lastTs = 0;
+
+    function syncStatus() {
+      if (reduced) {
+        dot.classList.add("is-paused");
+        statusText.textContent = t.credits.reduced;
+        return;
+      }
+      if (finished) {
+        dot.classList.add("is-paused");
+        statusText.textContent = t.credits.finished;
+      } else if (state.creditsPaused) {
+        dot.classList.add("is-paused");
+        statusText.textContent = t.credits.pausedManual;
+      } else if (hovering || performance.now() < wheelHoldUntil) {
+        dot.classList.add("is-paused");
+        statusText.textContent = t.credits.pausedHover;
+      } else {
+        dot.classList.remove("is-paused");
+        statusText.textContent = t.credits.scrolling;
+      }
+      playBtn.innerHTML = `${state.creditsPaused ? ICONS.play : ICONS.pause}<span>${esc(state.creditsPaused ? t.credits.play : t.credits.pause)}</span>`;
+    }
+
+    vp.addEventListener("mouseenter", () => { hovering = true; syncStatus(); });
+    vp.addEventListener("mouseleave", () => { hovering = false; scrollFloat = vp.scrollTop; syncStatus(); });
+    vp.addEventListener("wheel", () => {
+      wheelHoldUntil = performance.now() + 1800;
+      scrollFloat = vp.scrollTop;
+      finished = false;
+      syncStatus();
+    }, { passive: true });
+    vp.addEventListener("touchstart", () => {
+      wheelHoldUntil = performance.now() + 2400;
+      scrollFloat = vp.scrollTop;
+      finished = false;
+      syncStatus();
+    }, { passive: true });
+
+    playBtn.addEventListener("click", () => {
+      if (finished) {
+        vp.scrollTop = 0;
+        scrollFloat = 0;
+        finished = false;
+        state.creditsPaused = false;
+      } else {
+        state.creditsPaused = !state.creditsPaused;
+        scrollFloat = vp.scrollTop;
+      }
+      syncStatus();
+    });
+
+    speedBtn.addEventListener("click", () => {
+      state.creditsSpeed = state.creditsSpeed === 1 ? 1.7 : 1;
+      speedBtn.textContent = state.creditsSpeed === 1 ? "1×" : "1.7×";
+      speedBtn.classList.toggle("active", state.creditsSpeed > 1);
+    });
+
+    replayBtn.addEventListener("click", () => {
+      vp.scrollTop = 0;
+      scrollFloat = 0;
+      finished = false;
+      state.creditsPaused = false;
+      wheelHoldUntil = 0;
+      syncStatus();
+    });
+
+    finaleBtn.addEventListener("click", () => {
+      const target = vp.scrollHeight - vp.clientHeight;
+      vp.scrollTop = target;
+      scrollFloat = target;
+      finished = true;
+      syncStatus();
+    });
+
+    if (!reduced) {
+      const tick = (ts) => {
+        if (!document.body.contains(vp)) return;
+        if (!lastTs) lastTs = ts;
+        const dt = Math.min(48, ts - lastTs);
+        lastTs = ts;
+        const maxScroll = Math.max(0, vp.scrollHeight - vp.clientHeight);
+        if (wheelHoldUntil > 0 && ts >= wheelHoldUntil) {
+          wheelHoldUntil = 0;
+          scrollFloat = vp.scrollTop;
+          syncStatus();
+        }
+        const canRun = !state.creditsPaused && !hovering && ts >= wheelHoldUntil && !finished;
+        if (canRun && maxScroll > 0) {
+          scrollFloat += (dt / 1000) * 32 * state.creditsSpeed;
+          if (scrollFloat >= maxScroll) {
+            scrollFloat = maxScroll;
+            vp.scrollTop = maxScroll;
+            finished = true;
+            syncStatus();
+          } else {
+            vp.scrollTop = scrollFloat;
+          }
+        }
+        creditsRaf = requestAnimationFrame(tick);
+      };
+      creditsRaf = requestAnimationFrame(tick);
+    }
+  }
+
+  function renderSchemeC(container, t) {
+    const peopleById = Object.fromEntries(DATA.people.map((p) => [p.id, p]));
+
+    const milestonesHtml = DATA.milestones.map((m, idx) => {
+      const toneCls = m.tone === "origin" ? "tide-node--origin" : "";
+      let bodyHtml = "";
+
+      if (m.peopleIds) {
+        const singleCls = m.peopleIds.length === 1 ? "tide-cards--single" : "";
+        bodyHtml = `<div class="tide-cards ${singleCls}">${m.peopleIds.map((pid) => {
+          const p = peopleById[pid];
+          const hl = p.tier === "origin" ? "tide-person--highlight" : p.tier === "maintainer" ? "tide-person--accent" : "";
+          return `<a class="tide-person ${hl}" href="https://github.com/${encodeURIComponent(p.login)}" target="_blank" rel="noopener noreferrer">
+            ${renderAvatar(p.login, 38)}
+            <div class="tide-person__info">
+              <div class="tide-person__top">
+                <span class="tide-person__name">${esc(p.login)}</span>
+                <span class="tide-person__metric">${esc(getPersonStat(p, t))}</span>
+              </div>
+              <div class="tide-person__note">${esc(p.summary[state.lang])}</div>
+            </div>
+          </a>`;
+        }).join("")}</div>`;
+      } else if (m.showReporters) {
+        bodyHtml = `<div class="tide-cards">
+          ${DATA.featuredReporters.map((r) => `<a class="tide-person" href="https://github.com/${encodeURIComponent(r.login)}" target="_blank" rel="noopener noreferrer">
+            ${renderAvatar(r.login, 34)}
+            <div class="tide-person__info">
+              <div class="tide-person__top">
+                <span class="tide-person__name">${esc(r.login)}</span>
+                <span class="tide-person__metric">${esc(t.issues(r.issues))}</span>
+              </div>
+              <div class="tide-person__note">${esc(r.note[state.lang])}</div>
+            </div>
+          </a>`).join("")}
+        </div>
+        <div class="bubbles-sub" style="margin-top:4px">${esc(t.tideline.otherReportersLabel(DATA.otherReporters.length))}</div>
+        <div class="tide-shoal">
+          ${DATA.otherReporters.map((login) => `<a class="bubble-chip" href="https://github.com/${encodeURIComponent(login)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">
+            ${renderAvatar(login, 18)}<span>${esc(login)}</span>
+          </a>`).join("")}
+        </div>`;
+      } else if (m.showCommunityAndBots) {
+        bodyHtml = `<div class="community-wave">
+          <div class="community-wave__text">${esc(DATA.community.text[state.lang])}</div>
+          <div class="bot-pills">
+            ${DATA.bots.map((b) => `<a class="bot-pill" href="${b.url}" target="_blank" rel="noopener noreferrer" title="${esc(b.desc[state.lang])}">
+              ${ICONS.bot}<span>${esc(b.name)}</span>
+            </a>`).join("")}
+          </div>
+        </div>`;
+      }
+
+      return `<article class="tide-node ${toneCls} ${idx < 2 ? "is-visible" : ""}">
+        <span class="tide-node__dot" aria-hidden="true"></span>
+        <div class="tide-node__head">
+          <span class="tide-node__date">${esc(m.date)}</span>
+          <h3 class="tide-node__title" style="margin:0">${esc(m.title[state.lang])}</h3>
+        </div>
+        <div class="tide-node__desc">${esc(m.desc[state.lang])}</div>
+        ${bodyHtml}
+      </article>`;
+    }).join("");
+
+    container.innerHTML = `<div class="tideline-wrap">
+      <section class="tideline-intro">
+        <div class="tideline-intro__kicker">${renderFuyuLogo(20, "tide-logo")}<span>${esc(t.tideline.kicker)}</span></div>
+        <div class="tideline-intro__story">${esc(t.tideline.story)}</div>
+        <div class="tideline-intro__chips">${t.tideline.chips.map((c) => `<span class="story-chip">${esc(c)}</span>`).join("")}</div>
+      </section>
+
+      <div class="tideline-track">
+        <svg class="tideline-spine" viewBox="0 0 24 800" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M12 0 Q 20 50 12 100 T 12 200 T 12 300 T 12 400 T 12 500 T 12 600 T 12 700 T 12 800"
+            fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+        </svg>
+        ${milestonesHtml}
+        <article class="tide-node tide-node--future">
+          <span class="tide-node__dot" aria-hidden="true"></span>
+          <div class="tide-node__head">
+            <span class="tide-node__date">${esc(t.tideline.futureDate)}</span>
+            <h3 class="tide-node__title" style="margin:0">${esc(t.tideline.futureTitle)}</h3>
+          </div>
+          ${renderCTA(t)}
+        </article>
+      </div>
+      <p class="colophon-note">${esc(t.colophon)}</p>
+    </div>`;
+
+    hydrateAvatars(container);
+
+    const scrollRoot = document.getElementById("windowScroll");
+    const nodes = container.querySelectorAll(".tide-node");
+    if ("IntersectionObserver" in window) {
+      tidelineObserver = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+            tidelineObserver.unobserve(entry.target);
+          }
+        });
+      }, { root: scrollRoot, threshold: 0.12 });
+      nodes.forEach((n) => tidelineObserver.observe(n));
+    } else {
+      nodes.forEach((n) => n.classList.add("is-visible"));
+    }
+  }
+
+  function renderSchemeD(container, t) {
+    const f = state.wallFilter;
+    const matchTypes = (types) => f === "all" || types.includes(f);
+    const filterMap = Object.fromEntries(t.wall.filters.map((x) => [x.id, x.label]));
+
+    const countForFilter = (fid) => {
+      if (fid === "all") return DATA.people.length + DATA.featuredReporters.length + DATA.otherReporters.length;
+      const pCount = DATA.people.filter((p) => p.types.includes(fid)).length;
+      const rCount = DATA.featuredReporters.filter((r) => r.types.includes(fid)).length;
+      const oCount = fid === "feedback" ? DATA.otherReporters.length : 0;
+      return pCount + rCount + oCount;
+    };
+
+    const renderTypeTags = (types) => `<div class="type-tags">${types.map((tp) => `<span class="type-tag">${ICONS[tp] || ""}<span>${esc(filterMap[tp] || tp)}</span></span>`).join("")}</div>`;
+
+    const heroes = DATA.people.filter((p) => (p.tier === "origin" || p.tier === "maintainer") && matchTypes(p.types));
+    const coreAndCode = DATA.people.filter((p) => (p.tier === "core" || p.tier === "code") && matchTypes(p.types));
+    const featReporters = DATA.featuredReporters.filter((r) => matchTypes(r.types));
+    const showOtherReporters = f === "all" || f === "feedback";
+    const showCommunity = f === "all" || f === "feedback";
+    const showBots = f === "all" || f === "code";
+
+    const hasAny = heroes.length || coreAndCode.length || featReporters.length || showOtherReporters;
+
+    container.innerHTML = `<div class="wall-wrap">
+      <section class="stats-strip">
+        <div class="stat-tile">
+          <div class="stat-tile__val">${esc(DATA.stats.contributors)}</div>
+          <div class="stat-tile__label">${esc(t.wall.statPeople)}</div>
+          <div class="stat-tile__sub">${esc(t.wall.statPeopleSub)}</div>
+        </div>
+        <div class="stat-tile">
+          <div class="stat-tile__val">${DATA.stats.commits.toLocaleString()}</div>
+          <div class="stat-tile__label">${esc(t.wall.statCommits)}</div>
+          <div class="stat-tile__sub">${esc(t.wall.statCommitsSub)}</div>
+        </div>
+        <div class="stat-tile">
+          <div class="stat-tile__val">${esc(DATA.stats.issues)}</div>
+          <div class="stat-tile__label">${esc(t.wall.statIssues)}</div>
+          <div class="stat-tile__sub">${esc(t.wall.statIssuesSub)}</div>
+        </div>
+        <div class="stat-tile">
+          <div class="stat-tile__val">${DATA.stats.stars}</div>
+          <div class="stat-tile__label">${esc(t.wall.statStars)}</div>
+          <div class="stat-tile__sub">${esc(t.wall.statStarsSub)}</div>
+        </div>
+      </section>
+
+      <nav class="filter-bar" aria-label="Contribution Filter">
+        ${t.wall.filters.map((fl) => `<button type="button" class="filter-pill ${f === fl.id ? "active" : ""}" data-filter-id="${fl.id}">
+          ${ICONS[fl.id] || ""}<span>${esc(fl.label)}</span><span class="filter-pill__num">${countForFilter(fl.id)}</span>
+        </button>`).join("")}
+      </nav>
+
+      ${!hasAny ? `<div class="wall-empty">${esc(t.wall.empty)}</div>` : ""}
+
+      ${heroes.length ? `<section class="bento-group">
+        <div class="bento-label">${esc(t.wall.secOriginMaintainer)}</div>
+        <div class="bento-hero-grid">
+          ${heroes.map((p) => {
+            const cardCls = p.tier === "origin" ? "bento-card--origin" : "bento-card--maintainer";
+            const chipCls = p.tier === "origin" ? "role-chip role-chip--origin" : "role-chip";
+            return `<a class="bento-card ${cardCls}" href="https://github.com/${encodeURIComponent(p.login)}" target="_blank" rel="noopener noreferrer">
+              <div class="bento-card__top">
+                ${renderAvatar(p.login, 48)}
+                <div class="bento-card__meta">
+                  <div class="bento-card__name-row">
+                    <span class="bento-card__name">${esc(p.login)}</span>
+                    <span class="${chipCls}">${esc(p.role[state.lang])}</span>
+                  </div>
+                  <div class="bento-card__stat">${esc(getPersonStat(p, t))}</div>
+                </div>
+              </div>
+              <div class="bento-card__desc">${esc(p.summary[state.lang])}</div>
+              ${renderTypeTags(p.types)}
+            </a>`;
+          }).join("")}
+        </div>
+      </section>` : ""}
+
+      ${coreAndCode.length ? `<section class="bento-group">
+        <div class="bento-label">${esc(t.wall.secCoreAndCode)}</div>
+        <div class="bento-med-grid">
+          ${coreAndCode.map((p) => {
+            const isCore = p.tier === "core";
+            const cls = isCore ? "bento-card--core bento-card--span2" : "bento-card--med";
+            const chipCls = isCore ? "role-chip role-chip--core" : "role-chip";
+            return `<a class="bento-card ${cls}" href="https://github.com/${encodeURIComponent(p.login)}" target="_blank" rel="noopener noreferrer">
+              <div class="bento-card__top">
+                ${renderAvatar(p.login, isCore ? 42 : 34)}
+                <div class="bento-card__meta">
+                  <div class="bento-card__name-row">
+                    <span class="bento-card__name">${esc(p.login)}</span>
+                    ${isCore ? `<span class="${chipCls}">${esc(p.role[state.lang])}</span>` : ""}
+                  </div>
+                  <div class="bento-card__stat">${esc(getPersonStat(p, t))}</div>
+                </div>
+              </div>
+              <div class="bento-card__desc">${esc(p.summary[state.lang])}</div>
+              ${renderTypeTags(p.types)}
+            </a>`;
+          }).join("")}
+        </div>
+      </section>` : ""}
+
+      ${(featReporters.length || showOtherReporters) ? `<section class="bento-group">
+        <div class="bento-label">${esc(t.wall.secFeedback)}</div>
+        ${featReporters.length ? `<div class="bento-small-grid">
+          ${featReporters.map((r) => `<a class="mini-card" href="https://github.com/${encodeURIComponent(r.login)}" target="_blank" rel="noopener noreferrer">
+            ${renderAvatar(r.login, 30)}
+            <div class="mini-card__body">
+              <div class="mini-card__top">
+                <span class="mini-card__name">${esc(r.login)}</span>
+                <span class="mini-card__count">${esc(t.issues(r.issues))}</span>
+              </div>
+              <div class="mini-card__note">${esc(r.note[state.lang])}</div>
+            </div>
+          </a>`).join("")}
+        </div>` : ""}
+        ${showOtherReporters ? `<div class="bubbles-section" style="padding:12px 14px;gap:8px">
+          <div class="bubbles-sub">${esc(t.wall.secMoreFeedback)}</div>
+          <div class="bubbles-shoal">
+            ${DATA.otherReporters.map((login) => `<a class="bubble-chip" href="https://github.com/${encodeURIComponent(login)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">
+              ${renderAvatar(login, 18)}<span>${esc(login)}</span>
+            </a>`).join("")}
+          </div>
+        </div>` : ""}
+      </section>` : ""}
+
+      ${(showCommunity || showBots) ? `<section class="bento-group">
+        <div class="bento-label">${esc(t.wall.secCommunityBots)}</div>
+        <div class="community-wave">
+          ${showCommunity ? `<div class="community-wave__text">${esc(DATA.community.text[state.lang])}</div>` : ""}
+          ${showBots ? `<div class="bot-pills">
+            ${DATA.bots.map((b) => `<a class="bot-pill" href="${b.url}" target="_blank" rel="noopener noreferrer" title="${esc(b.desc[state.lang])}">
+              ${ICONS.bot}<span>${esc(b.name)} · ${esc(b.role[state.lang])}</span>
+            </a>`).join("")}
+          </div>` : ""}
+        </div>
+      </section>` : ""}
+
+      ${renderCTA(t)}
+      <p class="colophon-note">${esc(t.colophon)}</p>
+    </div>`;
+
+    hydrateAvatars(container);
+
+    container.querySelectorAll("[data-filter-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.wallFilter = btn.getAttribute("data-filter-id");
+        renderSchemeD(container, t);
+      });
+    });
+  }
+
+  function renderNotes(t) {
+    const schemeInfo = t.schemes.find((s) => s.id === state.scheme);
+    const note = t.notes[state.scheme];
+    const panel = document.getElementById("notesPanel");
+    panel.setAttribute("data-width", state.width);
+    panel.innerHTML = `
+      <div class="notes-panel__head">
+        <div class="notes-panel__title">
+          <span>${esc(t.notesHead)} · ${esc(schemeInfo.id)} ${esc(schemeInfo.name)}</span>
+          <span class="notes-panel__badge">${esc(note.badge)}</span>
+        </div>
+        <div class="notes-panel__hint">${state.lang === "zh" ? "快捷键 1–4 切换方案" : "Shortcuts 1–4 switch schemes"}</div>
+      </div>
+      <div class="notes-grid">
+        <div class="note-card">
+          <div class="note-card__label">${esc(t.notesKeys.highlights)}</div>
+          <div class="note-card__body">${esc(note.highlights)}</div>
+        </div>
+        <div class="note-card">
+          <div class="note-card__label note-card__label--mint">${esc(t.notesKeys.bestFor)}</div>
+          <div class="note-card__body">${esc(note.bestFor)}</div>
+        </div>
+        <div class="note-card">
+          <div class="note-card__label note-card__label--violet">${esc(t.notesKeys.cost)}</div>
+          <div class="note-card__body">${esc(note.cost)}</div>
+        </div>
+        <div class="note-card">
+          <div class="note-card__label note-card__label--warn">${esc(t.notesKeys.caveats)}</div>
+          <div class="note-card__body">${esc(note.caveats)}</div>
+        </div>
+      </div>`;
+  }
+
+  function renderAll() {
+    cleanupEffects();
+    const t = I18N[state.lang];
+    document.documentElement.setAttribute("data-theme", state.theme);
+    document.documentElement.setAttribute("data-lang", state.lang);
+    document.documentElement.lang = state.lang === "zh" ? "zh-CN" : "en";
+    document.title = t.pageTitle;
+
+    document.getElementById("toolbarLogo").innerHTML = renderFuyuLogo(28, "tb-logo");
+    document.getElementById("uiToolbarTitle").textContent = t.toolbarTitle;
+    document.getElementById("uiToolbarSub").textContent = t.toolbarSub;
+
+    document.querySelector('[data-theme-val="dark"]').textContent = t.dark;
+    document.querySelector('[data-theme-val="light"]').textContent = t.light;
+    document.querySelector('[data-width-val="wide"]').textContent = t.wide;
+    document.querySelector('[data-width-val="narrow"]').textContent = t.narrow;
+
+    document.querySelectorAll("#themeSeg button").forEach((b) => b.classList.toggle("active", b.getAttribute("data-theme-val") === state.theme));
+    document.querySelectorAll("#langSeg button").forEach((b) => b.classList.toggle("active", b.getAttribute("data-lang-val") === state.lang));
+    document.querySelectorAll("#widthSeg button").forEach((b) => b.classList.toggle("active", b.getAttribute("data-width-val") === state.width));
+
+    const switcher = document.getElementById("schemeSwitcher");
+    switcher.innerHTML = t.schemes.map((s) => `<button type="button" class="scheme-tab ${state.scheme === s.id ? "active" : ""}" data-scheme="${s.id}">
+      <span class="scheme-tab__top">
+        <span class="scheme-tab__key">${s.id}</span>
+        <span class="scheme-tab__name">${esc(s.name)}</span>
+      </span>
+      <span class="scheme-tab__tag">${esc(s.tag)}</span>
+    </button>`).join("");
+    switcher.querySelectorAll("[data-scheme]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.scheme = btn.getAttribute("data-scheme");
+        renderAll();
+      });
+    });
+
+    const simWin = document.getElementById("simWindow");
+    simWin.setAttribute("data-width", state.width);
+    document.getElementById("uiWinTitle").textContent = t.winTitle;
+    document.getElementById("uiWinWidth").textContent = state.width === "wide" ? "880px" : "560px";
+    document.getElementById("uiAboutHeading").textContent = t.aboutHeading;
+
+    const tabsEl = document.getElementById("uiAboutTabs");
+    tabsEl.innerHTML = t.aboutTabs.map((label, i) => `<span class="about-tab ${i === t.aboutTabs.length - 1 ? "active" : ""}" role="tab" aria-selected="${i === t.aboutTabs.length - 1}">${esc(label)}</span>`).join("");
+
+    const scrollArea = document.getElementById("windowScroll");
+    scrollArea.scrollTop = 0;
+
+    if (state.scheme === "A") renderSchemeA(scrollArea, t);
+    else if (state.scheme === "B") renderSchemeB(scrollArea, t);
+    else if (state.scheme === "C") renderSchemeC(scrollArea, t);
+    else renderSchemeD(scrollArea, t);
+
+    renderNotes(t);
+  }
+
+  document.querySelectorAll("#themeSeg button").forEach((b) => {
+    b.addEventListener("click", () => {
+      state.theme = b.getAttribute("data-theme-val");
+      renderAll();
+    });
+  });
+
+  document.querySelectorAll("#langSeg button").forEach((b) => {
+    b.addEventListener("click", () => {
+      state.lang = b.getAttribute("data-lang-val");
+      renderAll();
+    });
+  });
+
+  document.querySelectorAll("#widthSeg button").forEach((b) => {
+    b.addEventListener("click", () => {
+      state.width = b.getAttribute("data-width-val");
+      renderAll();
+    });
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+    const map = { "1": "A", "2": "B", "3": "C", "4": "D" };
+    if (map[e.key] && state.scheme !== map[e.key]) {
+      state.scheme = map[e.key];
+      renderAll();
+    }
+  });
+
+  renderAll();
+})();
+</script>
+</body>
+</html>

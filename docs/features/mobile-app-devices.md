@@ -1,6 +1,6 @@
 # 手机 App 装到真机
 
-手机远控 App（`src/mobile`）还没上架，测试时用开发者签名装到自己的手机上。电脑端要装「手机远控」插件 0.3.0 以上（局域网发现、点连接后在电脑上确认，都从这一版开始）。
+手机远控 App（`src/mobile`）0.1.0 已于 2026-12 上架 [App Store](https://apps.apple.com/app/id6848802657)，并在 GitHub Releases 发布正式签名 [Android 安装包](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0)。本页说明如何自行编译并签名装到真机，供开发、内测和本地真机验证使用。电脑端要装「手机远控」插件 0.3.0 以上（局域网发现、点连接后在电脑上确认，都从这一版开始）。
 
 ## iPhone
 
@@ -90,7 +90,7 @@ node scripts/mobile/ios-release.mjs
 | 走中继 | 手机关掉 Wi‑Fi 改用流量，过一会儿显示「已连接 · 中继」，会话列表正常刷新 |
 | 回到 Wi‑Fi | 连着中继时打开家里的 Wi‑Fi，一两秒内自己换成「局域网」；换到一个连不到电脑的 Wi‑Fi 时，继续走中继，不掉线 |
 
-## 上架前待定
+## 后续待办
 
-- `ITSAppUsesNonExemptEncryption` 没有写进 `app.config.ts`，上传 TestFlight 时 App Store Connect 会问出口合规。App 自己做端到端加密（P-256 密钥协商、AES-256-GCM），算不算豁免要账号本人判断；定了以后写进配置。
 - 远程推送还要账号本人在苹果开发者网站建推送密钥（`.p8`），放到推送服务器的环境变量里；安卓要有 Firebase 项目的 `google-services.json`，编包时用环境变量 `FUYU_GOOGLE_SERVICES_FILE` 指给它。两样都没有时 App 照样能编能用，只是收不到远程推送。
+- 正式发布状态与后续上架事项见 [launch-status.md](../releases/mobile/launch-status.md)。

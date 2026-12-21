@@ -16,13 +16,11 @@
 
 ## AI 代理和额度
 
-内置已经接了 Claude Code、Codex、Gemini 系的 Antigravity、Kimi、智谱 ZCode、Grok 等十几家，额度环有 OpenRouter、New API 中转和 DeepSeek 的余额。下面这些还没有。
+内置已经接了 Claude Code、Codex、Cursor、WorkBuddy、Antigravity、TRAE、Qwen Code、Kimi Code、智谱 ZCode、Grok、豆包桌面端、Hermes Agent 等 21 家主流 AI 代理，额度环有 OpenRouter、New API / Sub2API 中转和 DeepSeek 的余额。下面这些还没有。
 
 | 题目 | 做什么 | 用到 | 难度 | 来源 |
 |---|---|---|---|---|
-| 豆包编程助手 | 把豆包的会话和额度放进 AI 代理页和额度环 | 接缝 `agents.sources` | 中 | 上游 fly-island 的插件（[调研](../research/plugin/upstream-plugin-system.md)） |
-| Gemini CLI | Gemini CLI 的会话、状态灯和额度 | `agents.sources` | 中 | 同上 |
-| Hermes Agent | Hermes 的会话列表 | `agents.sources` | 中 | 同上 |
+| Gemini CLI | Gemini CLI 的会话、状态灯和额度 | 接缝 `agents.sources` | 中 | 上游 fly-island 的插件（[调研](../research/plugin/upstream-plugin-system.md)） |
 | 更多 API 余额 | 硅基流动、Moonshot 开放平台、火山方舟这类的账户余额，低于自己设的线时提醒 | 收起条或岛上页面、`secrets/v1` 存密钥、`messages/v1` 提醒 | 中 | 上游的「通用 API 余额」想法（[调研](../research/product/upstream-recent-changes.md)） |
 
 ## 消息
@@ -62,14 +60,13 @@
 | 题目 | 做什么 | 用到 | 难度 | 来源 |
 |---|---|---|---|---|
 | 收起条上的时钟 | 岛收起又没别的事时，正中显示时间和日期 | `island.collapsed-center/v1` | 易 | 上游的想法，我们决定不内置（[调研](../research/product/upstream-recent-changes.md)） |
-| 链接收集 | 复制到链接时在岛上提示一下，点一下收进岛上的书签页 | `clipboard.actions`、岛上页面 | 中 | [eIsland 调研](../research/product/eisland.md) |
 
 ## 日历
 
 | 题目 | 做什么 | 用到 | 难度 | 来源 |
 |---|---|---|---|---|
-| Outlook、Google 日历 | 登录账号读日程，和内置的日程合在一起（内置支持 CalDAV 和 ICS 订阅） | 接缝 `calendar.sources`、`secrets/v1` | 中到难（要做 OAuth 登录） | 我们的想法 |
+| Google 日历等其他云日历 | 登录账号读日程，和内置的日程合在一起（内置已支持 CalDAV、ICS 订阅，以及 Microsoft Graph / Outlook 同步代码实现） | 接缝 `calendar.sources`、`secrets/v1` | 中到难（要做 OAuth 登录） | 我们的想法 |
 
 ## 不在这里的
 
-已经有官方或第三方插件的不列：天气、番茄钟、倒数日、闹钟、世界时钟、计算器、股票、系统监控、离线词典、文件搜索、应用启动台、GitHub 提醒、截图图床、换歌提示、待办摘要和待办圆环，以及市场上第三方作者的几个插件。浮屿内置了的也不列，比如截图里的文字识别和二维码识别、各家音乐的歌词。
+已经有官方或第三方插件的不列：天气、番茄钟、倒数日、闹钟、世界时钟、计算器、股票、系统监控、离线词典、文件搜索、应用启动台、GitHub 提醒、截图图床、换歌提示、待办摘要、待办圆环、书签、外部存储、手机远控、健康提醒、下班倒计时、划词问 AI、设置聚焦、提词器、窗口贴靠、Agent 会话历史、Antigravity 审批和基础桌面组件，以及市场上第三方作者的插件。浮屿内置了的也不列，比如截图里的文字识别和二维码识别、各家音乐的歌词。

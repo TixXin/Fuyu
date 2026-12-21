@@ -1,5 +1,7 @@
 # 插件平台第 3 版的技术可行性：隐藏宿主窗口、窗口间通信、运行时加载模块
 
+> 历史文档：2026-11-14 插件平台第 3 版立项前的技术可行性调研（后续实测与定案已选独立 Node 宿主，E36 已于 2026-12-14 结项），现状见 [v3-progress.md](../../architecture/plugins/v3-progress.md)。
+
 > 日期：2026-11-14。问题：第 3 版方案里的技术假设成不成立：隐藏的 WebView 能不能一直跑、窗口之间不用 `emit` 怎么通信、运行时加载插件代码和共用 React、Cordis 能不能在 WebView 里跑、单个插件的资源怎么统计。范围：tauri 2.12.5、wry 0.57.2、cordis、koishi webui 的源码，Tauri / wry / WebView2 / WebKit 的官方 issue 和文档，少量第三方实测；**没有在真机上跑测试**，要实测的列在第 8 节。相关方案：[v3-everything-plugin.md](../../architecture/plugins/v3-everything-plugin.md)。
 
 > 日期：2026-11-14。环境假设：Tauri 2.12.5、wry 0.57.2、webview2-com 0.39.1（本机 `~/.cargo/registry` 里的源码就是这几个版本，下文「读源码」指它们），Windows 用 WebView2，macOS 15+ 用 WKWebView。
@@ -284,7 +286,7 @@
 24. MDN BroadcastChannel：https://developer.mozilla.org/en-US/docs/Web/API/BroadcastChannel
 25. tauri-apps/tauri#15896「Shared Worker stops responding after F5 reload with WebView2」：https://github.com/tauri-apps/tauri/issues/15896
 26. Safari 16 发布说明（SharedWorker）：https://developer.apple.com/documentation/safari-release-notes/safari-16-release-notes ；WebKit bug 247087（WKWebView 上 SharedWorker 崩溃）：https://bugs.webkit.org/show_bug.cgi?id=247087 ；Apple 论坛：https://developer.apple.com/forums/thread/718757
-27. 本仓库：`/Users/tixxin/Desktop/projects/Fuyu/docs/investigations/e32-plugin-window-prototype.md`（第 6 节存储表）、`/Users/tixxin/Desktop/projects/Fuyu/docs/research/memory-and-performance.md`、`/Users/tixxin/Desktop/projects/Fuyu/src/features/appearance/useIslandSettings.ts`（`storage` 事件）
+27. 本仓库：`docs/investigations/plugins/e32-plugin-window-prototype.md`（第 6 节存储表）、`docs/research/platform/memory-and-performance.md`、`src/desktop/ui/lib/settings/useIslandSettings.ts`（`storage` 事件）
 28. tauri-apps/tauri#5190「allow requiring js/css files from within the filesystem」：https://github.com/tauri-apps/tauri/issues/5190
 29. tauri-apps/tauri PR #15939「return 404 for missing subresource assets instead of SPA index.html fallback」：https://github.com/tauri-apps/tauri/pull/15939
 30. WebKit bug 201180（自定义协议内的 CORS）：https://bugs.webkit.org/show_bug.cgi?id=201180 ；Apple 论坛「Loading Angular project in WKWebView: Cors issues on JS files」：https://developer.apple.com/forums/thread/705380

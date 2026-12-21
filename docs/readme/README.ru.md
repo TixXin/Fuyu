@@ -11,6 +11,8 @@
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-windows.svg" alt="Скачать для Windows (x64)" width="156" height="38"></a>
     &nbsp;
+    <a href="https://apps.microsoft.com/detail/9NBVDB94KX37"><img src="../assets/readme/download-msstore.svg" alt="Установить из Microsoft Store (Windows x64)" width="156" height="38"></a>
+    &nbsp;
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-macos.svg" alt="Скачать для macOS (Apple silicon)" width="156" height="38"></a>
     <br>
     <a href="https://fuyu.ing/#mac-install"><img src="../assets/readme/mac-guide-en.svg" alt="Руководство по установке на Mac: около 3 минут по шагам" width="114" height="22"></a>
@@ -52,7 +54,7 @@
     <a href="README.pt-BR.md">Português</a>
   </p>
 
-  <p><sub>Переведено с <a href="../../README.md">README на упрощённом китайском</a> по состоянию на 2026-12-06; перевод может отставать. Будем рады исправлениям от носителей языка.</sub></p>
+  <p><sub>Переведено с <a href="../../README.md">README на упрощённом китайском</a> по состоянию на 2026-12-21; перевод может отставать. Будем рады исправлениям от носителей языка.</sub></p>
 
   <p>
     <a href="https://fuyu.ing/">Сайт</a>
@@ -168,9 +170,9 @@ Fuyu (浮屿, «плавучий островок») — лёгкий плава
 ## Начало работы
 
 1. **Скачайте и установите**: загрузите установщик со страницы [Releases](https://github.com/TixXin/fuyu/releases/latest).
-   - **Windows**: скачайте `_x64-setup.exe`. Установщики не подписаны; если SmartScreen покажет предупреждение, выберите «Подробнее → Выполнить в любом случае».
+   - **Windows**: установите из [Microsoft Store](https://apps.microsoft.com/detail/9NBVDB94KX37) (подписывается и обновляется магазином, также доступно через `winget install --id 9NBVDB94KX37 --source msstore`) или скачайте `_x64-setup.exe`. Отдельные установщики пока не подписаны; если SmartScreen покажет предупреждение, выберите «Подробнее → Выполнить в любом случае».
    - **Windows, портативная версия**: не хотите устанавливать? Скачайте `_x64-portable.zip`, распакуйте его туда, куда можно записывать (на другой диск, флешку), и запустите `fuyu.exe` двойным щелчком; данные хранятся в папке `data` рядом с ним. Портативная версия не обновляется сама; подробнее — в разделе «便携模式» (портативный режим) файла [data-home.md](../features/data-home.md) (на китайском).
-   - **macOS**: скачайте `_aarch64.dmg`, перетащите Fuyu в «Программы» и при первом запуске нажмите «Открыть». Пошаговая инструкция — в [руководстве по установке на Mac](https://fuyu.ing/#mac-install).
+   - **macOS**: требуется macOS 15 или новее (Apple silicon). Скачайте `_aarch64.dmg` и перетащите Fuyu в «Программы»; сборки подписаны Apple Developer ID и прошли нотаризацию, поэтому при первом запуске достаточно нажать «Открыть». Также можно установить через официальный tap Homebrew ([TixXin/homebrew-fuyu](https://github.com/TixXin/homebrew-fuyu)): `brew install --cask tixxin/fuyu/fuyu`. Пошаговая инструкция — в [руководстве по установке на Mac](https://fuyu.ing/#mac-install).
    - **Приложение для телефона** (по желанию): на iPhone установите его из [App Store](https://apps.apple.com/app/id6848802657); на Android скачайте APK со [страницы релиза приложения](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0) и разрешите установку неизвестных приложений, когда система спросит. Затем на компьютере установите плагин «Phone remote» в «Настройки → Маркетплейс плагинов» и отсканируйте код телефоном.
 2. **Раскройте остров**: наведите указатель на остров у верхнего края экрана, чтобы раскрыть его; кнопка с шестерёнкой или значок в системном трее (на Mac — значок в строке меню) открывает настройки. На Mac приветственное руководство поможет включить нужные системные разрешения.
 3. **Документация по функциям**: как настроить почту, перевод, ИИ-агентов, синхронизацию и другое, описано в отдельных инструкциях: [почта](../features/mail.md), [ИИ-агенты](../features/agent-status-hooks.md), [буфер обмена](../features/clipboard.md), [музыка и тексты песен](../features/music-and-lyrics.md), [скриншоты и запись экрана](../features/screenshot.md), [синхронизация между устройствами](../features/sync.md), [системные подсказки](../features/system-alerts.md), [голосовой ввод](../features/voice-input.md) и [оповещения на телефон](../features/cc-connect.md) (на китайском).

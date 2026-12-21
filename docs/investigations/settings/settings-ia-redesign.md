@@ -1,10 +1,12 @@
 # 设置窗口信息架构重排：定稿方案与分步计划
 
+> 历史文档：2026-12-06 第二轮设置窗口信息架构重排方案已于 2026-12-12 落地，现已被第三轮设置窗口重设计取代，现状见 [settings-window-redesign.md](../../research/features/settings-window-redesign.md) 与 [设计规范](../../design/settings.md)。
+
 > 状态（2026-12-12）：六步都已落地，和下面的方案有几处不同。「AI 服务」保留成单独入口，所以是 16 个入口；同一个标签里的几页没有上下拼接，而是在标签下面加一排分段按钮切换，避免又拼出要滚好几屏的长页。首页之外的页面保留侧栏的小搜索框（方案写的是去掉），不然在别的页想搜还得先回首页；首页上它让位给大搜索框。「只看我改过的」的对照表检查放在单元测试里，没有进 `pnpm check` 的单独一步。现状以 [设计规范](../../design/settings.md) 的「现在的侧栏」为准。
 
 2026-12-06。用户在微信里说：「现在的设置菜单选项太多，设置项也多，要改设置得到处找，还乱」，要求调研、出多套重设计方案让 Gemini 出预览页选。看过四套预览后用户说「按你推荐来」，即：**A 合并瘦身做骨架 + C 的首页搜索 + D 的「只看我改过的」+ B 的点岛定位**。
 
-预览页：`settings-ia-redesign-preview.html`（定稿方案，可点）。四套候选（A 合并瘦身 / B 以岛为中心 / C 搜索优先 / D 常用与全部两层）的预览没有进仓库，只用来选方向。
+预览页：`settings-ia-redesign-preview.html`（已随方案落地及第三轮设置重设计删除，可在 git 历史查看）。四套候选（A 合并瘦身 / B 以岛为中心 / C 搜索优先 / D 常用与全部两层）的预览没有进仓库，只用来选方向。
 
 **怎么看的**：读了 `src/desktop/ui/features/plugin-kernel/settingsCategories.ts`（`BUILTIN_CATEGORIES`）、`src/desktop/ui/i18n/sections/settings/categories.ts`、`src/desktop/ui/windows/settings/searchIndex.json`（每页有哪些行）和 `SettingsSidebar.tsx`、`categories.ts`，以及两轮改版文档 [settings-window-redesign.md](../../research/features/settings-window-redesign.md)、[settings-window-redesign-v2.md](../../architecture/history/settings-window-redesign-v2.md) 和 [settings-ux-audit.md](settings-ux-audit.md)。没有上真窗口；预览页里的说明文字和数值部分是 Gemini 编的，只看结构和交互（例如通知中心表里待办、日历的「声音」「手机」开关目前并没有这个能力，见第五节第 2 条）。预览页用 ego-browser 实测过：首页搜索 `tx` 出 32 条分组结果、「只看我改过的」列表与恢复默认、点岛「左侧边翼」跳到「岛 › 侧边翼」并高亮、通知中心表点行展开。
 

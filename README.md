@@ -168,7 +168,7 @@
 ## 上手
 
 1. **下载安装**：从 [Releases](https://github.com/TixXin/fuyu/releases/latest) 下载安装包并安装。
-   - **Windows**：下载 `_x64-setup.exe`。当前安装包尚未启用代码签名，SmartScreen 提示时点「更多信息 → 仍要运行」；签名计划、审批机制与联网隐私披露见[代码签名政策](docs/CODE_SIGNING_POLICY.md)。
+   - **Windows**：可直接从 [Microsoft Store](https://apps.microsoft.com/detail/9NBVDB94KX37) 获取（由微软商店签名与更新，也支持 `winget install --id 9NBVDB94KX37 --source msstore`），或下载 `_x64-setup.exe` 安装。当前独立安装包尚未启用代码签名，SmartScreen 提示时点「更多信息 → 仍要运行」；签名计划、审批机制与联网隐私披露见[代码签名政策](docs/CODE_SIGNING_POLICY.md)。
    - **Windows 便携版**：不想安装就下载 `_x64-portable.zip`，解压到可写的地方（别的盘、U 盘）双击 `fuyu.exe`，数据存在旁边的 `data` 文件夹。便携版不自动更新，说明见[家目录](docs/features/data-home.md)「便携模式」。
    - **macOS**：支持 macOS 15 以上（Apple 芯片）。下载 `_aarch64.dmg`，把 Fuyu 拖进「应用程序」；安装包已由苹果 Developer ID 签名并公证，第一次打开按提示点「打开」即可（0.3.17 及更早的旧版需手动放行）。也可以用官方 Homebrew 源（[TixXin/homebrew-fuyu](https://github.com/TixXin/homebrew-fuyu)）安装：`brew install --cask tixxin/fuyu/fuyu`。一步步的安装、权限与卸载说明见 [Mac 安装教程](https://fuyu.ing/zh/#mac-install) 或仓库内文档 [macos-install.md](docs/features/macos-install.md)。
    - **手机 App**（可选）：iPhone 在 [App Store](https://apps.apple.com/app/id6848802657) 安装；Android 从[手机 App 的发布页](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0)下载安装包，第一次安装要在系统里允许「安装未知来源应用」。然后在电脑的「设置 → 插件市场」里装「手机远控」，用手机扫码配对。

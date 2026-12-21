@@ -1,5 +1,7 @@
 # 插件平台第 3 版：内核的实测（第 1 阶段第 9 步）
 
+> 历史文档：第 1 阶段（E36.1）内核基线实测记录，完整各阶段实测与现状见 [measurements.md](../../architecture/plugins/v3-progress/measurements.md) 与 [v3-progress.md](../../architecture/plugins/v3-progress.md)。
+
 E36.1（#291）第 9 步的测量：宿主进程本身的内存、启动时间、被杀后恢复的时间和长跑（按用户要求跑了 1 小时），以及整个岛屿开着第 3 版时的内存和冷启动（[进度](../../architecture/plugins/v3-progress.md)「基线和实测」里「第 1 阶段后」那一列的数从这里来）。
 
 保证清单和它的测试见 [v3-guarantees.md](../../architecture/plugins/v3-guarantees.md)。

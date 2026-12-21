@@ -6,6 +6,8 @@
 
 - 先看已发布的：`gh release list --repo TixXin/fuyu --limit 5` 和 `package.json` 的 `version`。
 - 当前是正式版 `X.Y.Z`，下一个测试版是 `X.Y.(Z+1)-beta.1`；当前是 `X.Y.Z-beta.N`，下一个测试版是 `X.Y.Z-beta.(N+1)`，正式版是 `X.Y.Z`。
+- **小版本号最高到 5**（用户定，2026-12-21）：`X.Y.5` 之后的下一版是 `X.(Y+1).0`，测试版就是 `X.(Y+1).0-beta.1`，不再出 `X.Y.6`。0.3 系列已经到 0.3.19，下一版直接是 0.4.0。
+- **每个版本最多 3 个测试版**（用户定，2026-12-21）：发完 `-beta.3` 就发这一版的正式版，不出 `-beta.4`；还有要修的，放进下一个版本号的测试版。
 - 用户没说就发测试版；正式版要用户明说。
 - 用 `pnpm release:version <版本号>` 改，它会检查比已发布的都新，更新 `searchIndex.json` / `whatsNewIndex.json` 的 `since` 标记并写出草稿；它不修改 `.tsx` 等源码文件（与 `pnpm release:open` 禁止版本号提交改代码文件的规则一致）。若 `src/desktop/ui/` 源码里还有显式 `since="next"`，`release:version` 会直接报错退出且不改文件：由发版人在发版目录（`../Fuyu-release`）、提交 `chore(release): <版本号>` 之前，先跑 `pnpm settings:prune-since <版本号>`（必须显式传新版本号）并单独提交 `chore(settings): stamp since="<版本号>"`，再重跑 `pnpm release:version <版本号>`；源码里只剩过期旧版本 `since` 时不拦发版，可在普通提交里带版本号跑该命令清理。
 

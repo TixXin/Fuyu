@@ -54,7 +54,7 @@
     <a href="README.pt-BR.md">Português</a>
   </p>
 
-  <p><sub>Translated from the <a href="../../README.md">Simplified Chinese README</a> as of 2026-12-20.</sub></p>
+  <p><sub>Translated from the <a href="../../README.md">Simplified Chinese README</a> as of 2026-12-21.</sub></p>
 
   <p>
     <a href="https://fuyu.ing">Website</a>
@@ -170,7 +170,7 @@ How it was measured, with the numbers: [idle-usage.md](../investigations/perform
 ## Getting started
 
 1. **Download and install**: get the installer from [Releases](https://github.com/TixXin/fuyu/releases/latest).
-   - **Windows**: get the `_x64-setup.exe`. Installers are not yet code-signed; if SmartScreen warns, choose "More info → Run anyway". See the [Code Signing Policy](../CODE_SIGNING_POLICY.md) for the signing roadmap, approval roles, and network/privacy disclosures.
+   - **Windows**: install from [Microsoft Store](https://apps.microsoft.com/detail/9NBVDB94KX37) (signed and updated by the Store, or via `winget install --id 9NBVDB94KX37 --source msstore`), or download the `_x64-setup.exe` installer. Standalone installers are not yet code-signed; if SmartScreen warns, choose "More info → Run anyway". See the [Code Signing Policy](../CODE_SIGNING_POLICY.md) for the signing roadmap, approval roles, and network/privacy disclosures.
    - **Windows, portable**: rather not install? Get the `_x64-portable.zip`, unzip it somewhere you can write to (another drive, a USB stick) and run `fuyu.exe`; data stays in the `data` folder next to it. The portable version does not update itself; see the "便携模式" section of [data-home.md](../features/data-home.md) (in Chinese).
    - **macOS**: requires macOS 15 or later (Apple silicon). Get the `_aarch64.dmg` and drag Fuyu into Applications; releases are signed with an Apple Developer ID and notarized, so clicking Open on first launch is all it takes (older 0.3.17 and earlier builds required manual Gatekeeper approval). You can also install it from the official Homebrew tap ([TixXin/homebrew-fuyu](https://github.com/TixXin/homebrew-fuyu)): `brew install --cask tixxin/fuyu/fuyu`. See the [Mac install guide](https://fuyu.ing/#mac-install) or [macos-install.md](../features/macos-install.md) (in Chinese) for step-by-step setup, permissions and uninstall notes.
    - **Phone app** (optional): on an iPhone, install it from the [App Store](https://apps.apple.com/app/id6848802657); on Android, download the APK from the [phone app's release page](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0) and allow installing unknown apps when Android asks. Then install the Phone remote plugin from Settings → Plugin market on the computer and scan the code with the phone.

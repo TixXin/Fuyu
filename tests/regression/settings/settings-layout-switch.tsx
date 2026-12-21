@@ -86,6 +86,11 @@ const chooseLayout = async (layout: string) => {
   check(!dragsWindowAt((hint.left + hint.right) / 2, (hint.top + hint.bottom) / 2), "Open popovers under the top bar do not drag the window");
   await click(`.layout-switch__item[data-layout='${layout}']`);
 };
+const clearOfWindowButtons = (selector: string) => {
+  const stage = element(".settings-stage");
+  const mac = stage.classList.contains("settings-stage--mac");
+  return element(selector).getBoundingClientRect().right <= stage.getBoundingClientRect().right - (mac ? 0 : 146) + 1;
+};
 const stackPages = () => element(".settings-stack").dataset.stackPages;
 const leafSwitch = (leaf: string) => element(`.cols-list__leaf[data-leaf='${leaf}']`).parentElement!.querySelector<HTMLInputElement>("input[role='switch']");
 const checkColumnsLayout = async () => {
@@ -93,6 +98,7 @@ const checkColumnsLayout = async () => {
   check(document.querySelector(".cols") && !document.querySelector(".settings-sidebar") && localStorage.getItem(SETTINGS_LAYOUT_STORAGE_KEY) === "fuyu:columns", "Choosing the three-column layout switches to it and remembers it");
   check(lastLayoutCall()?.layout === "fuyu:columns" && lastLayoutCall()?.defaultSize?.width === 1120 && lastLayoutCall()?.defaultSize?.height === 760, "A built-in layout the window does not know by name sends its own default size");
   check(!document.querySelector(".settings-tabs, .settings-subtabs, .settings-page__crumb-back"), "The three-column layout has no in-page tabs, sub-tabs or breadcrumb");
+  check(text(".cols-detail__head .layout-switch__button") === "三栏递进" && clearOfWindowButtons(".cols-detail__head .layout-switch__button") && !document.querySelector(".cols-rail .layout-switch"), "It keeps the layout menu at the top right too");
   check([...document.querySelectorAll<HTMLElement>(".cols-rail__areas .cols-rail__item")].map((item) => item.dataset.area).join() === "features,island,ai,notify,shortcuts,general", "Its first column lists the six areas");
   await click(".cols-rail__item[data-area='features']");
   check(text(".cols-detail .settings-page__title") === "待办" && stackPages() === "todos|todosArchive" && document.querySelectorAll(".settings-stack__page").length === 2, "A feature that used to have tabs shows its pages one under another");
@@ -137,6 +143,7 @@ const checkSevenLayout = async () => {
     "Its sidebar lists seven flat entries with About as a card at the bottom",
   );
   check(!document.querySelector(".settings-tabs, .settings-subtabs"), "It draws one row of sections of its own instead of the classic tabs and sub-tabs");
+  check(text(".seven-content__head .layout-switch__button") === "七入口" && clearOfWindowButtons(".seven-content__head .layout-switch__button") && !document.querySelector(".seven-rail .layout-switch"), "It keeps the layout menu at the top right as well");
   await click(".seven-rail__item[data-entry='modules']");
   check(activeSegment() === "modulesMine" && stackPages() === "todos|todosArchive" && Boolean(moduleSwitch("todos")) && !moduleSwitch("messages"), "Features and plugins open as a workbench: modules on the left, the picked module's pages on the right");
   await act(async () => { moduleSwitch("todos")!.click(); });
@@ -173,8 +180,9 @@ try {
   await mount();
   check(document.querySelector(".settings-sidebar") && !document.querySelector(".isf"), "A fresh settings window opens in the classic sidebar layout");
   check(!document.querySelector(".settings-layout--enter") && lastLayoutCall()?.layout === "classic" && lastLayoutCall()?.animate === false, "Opening in the default layout sizes the window silently before showing it");
-  check(!document.querySelector(".layout-switch"), "The classic layout keeps its page headers free of the layout menu");
+  check(text(".settings-page__header .layout-switch__button") === "经典侧栏" && clearOfWindowButtons(".settings-page__header .layout-switch__button"), "The classic layout keeps the layout menu at the top right of the page header, left of the window buttons");
   await openGeneral();
+  check(text(".settings-page__header .layout-switch__button") === "经典侧栏", "The menu stays in the header on every page");
   check(await until(() => text(".editor-panel .layout-switch__button") === "经典侧栏"), "General has the layout menu, its button showing the layout in use");
 
   await click(".layout-switch__button");

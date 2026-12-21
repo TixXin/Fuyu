@@ -19,7 +19,7 @@ function ClassicBuiltinLayout(props: SettingsLayoutProps) {
       entering={props.env.entering}
       motion={builtin.motion}
       found={builtin.found}
-      titleAction={props.titleAction}
+      titleAction={<>{props.titleAction}{props.layoutSwitch}</>}
       onCategoryChange={props.onSelectCategory}
       onRowOpen={props.onFocusRow}
     >

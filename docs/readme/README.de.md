@@ -11,6 +11,8 @@
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-windows.svg" alt="Für Windows herunterladen (x64)" width="156" height="38"></a>
     &nbsp;
+    <a href="https://apps.microsoft.com/detail/9NBVDB94KX37"><img src="../assets/readme/download-msstore.svg" alt="Im Microsoft Store laden (Windows x64)" width="156" height="38"></a>
+    &nbsp;
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-macos.svg" alt="Für macOS herunterladen (Apple Silicon)" width="156" height="38"></a>
     <br>
     <a href="https://fuyu.ing/#mac-install"><img src="../assets/readme/mac-guide-en.svg" alt="Installationsanleitung für den Mac: Schritt für Schritt etwa 3 Minuten" width="114" height="22"></a>
@@ -52,7 +54,7 @@
     <a href="README.pt-BR.md">Português</a>
   </p>
 
-  <p><sub>Übersetzt aus dem <a href="../../README.md">README auf vereinfachtem Chinesisch</a>, Stand 2026-12-06; die Übersetzung kann hinterherhinken. Korrekturen von Muttersprachlern sind willkommen.</sub></p>
+  <p><sub>Übersetzt aus dem <a href="../../README.md">README auf vereinfachtem Chinesisch</a>, Stand 2026-12-21; die Übersetzung kann hinterherhinken. Korrekturen von Muttersprachlern sind willkommen.</sub></p>
 
   <p>
     <a href="https://fuyu.ing/">Website</a>
@@ -168,9 +170,9 @@ Wie gemessen wurde und alle Daten: [idle-usage.md](../investigations/performance
 ## Erste Schritte
 
 1. **Herunterladen und installieren**: Lade den Installer unter [Releases](https://github.com/TixXin/fuyu/releases/latest) herunter.
-   - **Windows**: Lade die `_x64-setup.exe` herunter. Die Installer sind nicht codesigniert; wenn SmartScreen eine Warnung zeigt, wähle „Weitere Informationen → Trotzdem ausführen“.
+   - **Windows**: Installiere die App über den [Microsoft Store](https://apps.microsoft.com/detail/9NBVDB94KX37) (vom Store signiert und aktualisiert, oder per `winget install --id 9NBVDB94KX37 --source msstore`) oder lade die `_x64-setup.exe` herunter. Die eigenständigen Installer sind noch nicht codesigniert; wenn SmartScreen eine Warnung zeigt, wähle „Weitere Informationen → Trotzdem ausführen“.
    - **Windows, portabel**: Lieber nicht installieren? Lade die `_x64-portable.zip` herunter, entpacke sie an einen beschreibbaren Ort (ein anderes Laufwerk, einen USB-Stick) und starte `fuyu.exe` per Doppelklick; die Daten liegen im Ordner `data` daneben. Die portable Version aktualisiert sich nicht selbst; siehe den Abschnitt „便携模式“ (portabler Modus) in [data-home.md](../features/data-home.md) (auf Chinesisch).
-   - **macOS**: Lade die `_aarch64.dmg` herunter, zieh Fuyu in den Ordner Programme und klick beim ersten Start auf „Öffnen“. Die einzelnen Schritte stehen in der [Installationsanleitung für den Mac](https://fuyu.ing/#mac-install).
+   - **macOS**: Erfordert macOS 15 oder neuer (Apple Silicon). Lade die `_aarch64.dmg` herunter und zieh Fuyu in den Ordner Programme; Releases sind mit Apple Developer ID signiert und notarisiert, beim ersten Start reicht ein Klick auf „Öffnen“. Du kannst auch den offiziellen Homebrew-Tap ([TixXin/homebrew-fuyu](https://github.com/TixXin/homebrew-fuyu)) nutzen: `brew install --cask tixxin/fuyu/fuyu`. Die einzelnen Schritte stehen in der [Installationsanleitung für den Mac](https://fuyu.ing/#mac-install).
    - **Smartphone-App** (optional): Auf dem iPhone installierst du sie aus dem [App Store](https://apps.apple.com/app/id6848802657); unter Android lädst du die APK von der [Release-Seite der App](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0) und erlaubst die Installation unbekannter Apps, wenn Android fragt. Installiere danach auf dem Rechner unter Einstellungen → Plugin-Marktplatz das Plugin „Phone remote“ und scanne den Code mit dem Smartphone.
 2. **Insel aufklappen**: Fahr mit dem Mauszeiger über die Insel oben am Bildschirm, um sie aufzuklappen; das Zahnrad oder das Symbol im Infobereich der Taskleiste (auf dem Mac das Symbol in der Menüleiste) öffnet die Einstellungen. Auf dem Mac führt dich die Einführung durch die nötigen Systemberechtigungen.
 3. **Funktionsdokumentation**: Wie du E-Mail, Übersetzung, KI-Agenten, Synchronisierung und mehr einrichtest, steht in den jeweiligen Anleitungen: [E-Mail](../features/mail.md), [KI-Agenten](../features/agent-status-hooks.md), [Zwischenablage](../features/clipboard.md), [Musik und Liedtexte](../features/music-and-lyrics.md), [Screenshots und Bildschirmaufnahmen](../features/screenshot.md), [geräteübergreifende Synchronisierung](../features/sync.md), [Systemhinweise](../features/system-alerts.md), [Spracheingabe](../features/voice-input.md) und [Handy-Benachrichtigungen](../features/cc-connect.md) (auf Chinesisch).

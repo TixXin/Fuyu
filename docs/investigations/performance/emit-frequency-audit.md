@@ -1,5 +1,7 @@
 # Rust 侧 `emit` 频率核查与去重报告（D49 / #257）
 
+> 历史文档：2026-11-17 事件频率核查记录，关联任务 D49 / D49.1 / D52 均已归档，现行事件契约见 [events.md](../../architecture/contracts/events.md)。
+
 > 日期：2026-11-17 | 关联任务：[D49](/docs/tasks/0-archive/D/D49.md)、[D49.1](/docs/tasks/0-archive/D/D49.1.md)、[D52](/docs/tasks/0-archive/D/D52.md) | 关联 Issue：[#257](https://github.com/TixXin/Fuyu/issues/257)
 
 ## 一、背景与 Tauri 2.12 派发机制核实

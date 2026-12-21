@@ -1,5 +1,7 @@
 # 浮屿（Fuyu）第二轮全栈性能、内存与架构深度审查报告
 
+> 历史文档：2026-11-17 审查基线记录（关联总任务 D97 已归档，文中提及的第 2 版插件已下线），最新闲置占用数据见 [idle-usage.md](idle-usage.md)。
+
 > **审查基线**：2026-11-17 `HEAD`（已在第一轮完成 H1–H5、D88–D96、D49.1、D50–D52 等 15+ 项优化的基础上，对剩余深水区瓶颈进行全量代码与构建产物审计）
 > **关联文档**：[第一轮性能审查](fuyu-performance-audit.md) · [截图内存泄漏分析](screenshot-memory-leak.md) · [内存与性能长期调研](../../research/platform/memory-and-performance.md) · [总任务 D97](/docs/tasks/0-archive/D/D97.md)（[#794](https://github.com/TixXin/Fuyu/issues/794)）
 

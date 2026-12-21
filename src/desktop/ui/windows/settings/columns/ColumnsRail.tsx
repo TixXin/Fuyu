@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { Bell, Bot, Info, Keyboard, LayoutGrid, ListRestart, RectangleHorizontal, Search, SlidersHorizontal, X, type LucideIcon } from "lucide-react";
 import { useTranslation } from "../../../i18n";
 import type { ColumnsArea, ColumnsAreaId } from "./columnsNav";
@@ -13,14 +12,13 @@ const AREA_ICONS: Record<ColumnsAreaId, LucideIcon> = {
   about: Info,
 };
 
-export function ColumnsRail({ areas, active, compact, query, changedCount, unreadAreas, layoutSwitch, onQuery, onArea, onChanged, onOpenSearch }: {
+export function ColumnsRail({ areas, active, compact, query, changedCount, unreadAreas, onQuery, onArea, onChanged, onOpenSearch }: {
   areas: readonly ColumnsArea[];
   active: ColumnsAreaId | null;
   compact: boolean;
   query: string;
   changedCount: number;
   unreadAreas: ReadonlySet<ColumnsAreaId>;
-  layoutSwitch: ReactNode;
   onQuery: (query: string) => void;
   onArea: (area: ColumnsArea) => void;
   onChanged: () => void;
@@ -87,7 +85,6 @@ export function ColumnsRail({ areas, active, compact, query, changedCount, unrea
             {compact ? <span>{changedCount}</span> : <span>{text.changedCount(changedCount)}</span>}
           </button>
         ) : null}
-        {compact ? null : <div className="cols-rail__switch">{layoutSwitch}</div>}
         {areas.filter((area) => area.footer).map(item)}
       </div>
     </aside>

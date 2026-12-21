@@ -1,5 +1,7 @@
 # 官方插件完善：审查结果和计划（E66）
 
+> 历史文档：2026-11-19 审查计划（E66）已完成归档，现行官方插件标准见 [official-quality.md](../../plugins/official-quality.md)。
+
 组长：`[任务] 官方插件完善`（总控 `Fuyu-[总控] 插件开发`）。2026-11-19 起草，用户同意后派会话。标准见 [official-quality.md](../../plugins/official-quality.md)，总预览见 `official-plugins-preview.html`。
 
 审查方法：三个只读子代理逐个读 `plugins/v3/official/<名字>/` 的源码、清单和 README，有第 2 版的对照 `git show 59ac01a0^:plugins/examples/dev.focusd.<名字>/`，再对照同类软件。系统监控（E64）、世界时钟（E65）另有计划，ecdict 没有界面不审。

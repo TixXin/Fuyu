@@ -11,6 +11,8 @@
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-windows.svg" alt="Télécharger pour Windows (x64)" width="156" height="38"></a>
     &nbsp;
+    <a href="https://apps.microsoft.com/detail/9NBVDB94KX37"><img src="../assets/readme/download-msstore.svg" alt="Obtenir sur le Microsoft Store (Windows x64)" width="156" height="38"></a>
+    &nbsp;
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-macos.svg" alt="Télécharger pour macOS (Apple silicon)" width="156" height="38"></a>
     <br>
     <a href="https://fuyu.ing/#mac-install"><img src="../assets/readme/mac-guide-en.svg" alt="Guide d'installation sur Mac : environ 3 minutes en suivant les étapes" width="114" height="22"></a>
@@ -52,7 +54,7 @@
     <a href="README.pt-BR.md">Português</a>
   </p>
 
-  <p><sub>Traduit du <a href="../../README.md">README en chinois simplifié</a> dans sa version du 2026-12-06 ; il peut avoir du retard. Les corrections de locuteurs natifs sont les bienvenues.</sub></p>
+  <p><sub>Traduit du <a href="../../README.md">README en chinois simplifié</a> dans sa version du 2026-12-21 ; il peut avoir du retard. Les corrections de locuteurs natifs sont les bienvenues.</sub></p>
 
   <p>
     <a href="https://fuyu.ing/">Site web</a>
@@ -168,9 +170,9 @@ Méthode de mesure et données complètes : [idle-usage.md](../investigations/p
 ## Premiers pas
 
 1. **Téléchargez et installez** : récupérez l'installateur sur la page [Releases](https://github.com/TixXin/fuyu/releases/latest).
-   - **Windows** : téléchargez le `_x64-setup.exe`. Les installateurs ne sont pas signés ; si SmartScreen affiche un avertissement, choisissez « Informations complémentaires → Exécuter quand même ».
+   - **Windows** : installez-le depuis le [Microsoft Store](https://apps.microsoft.com/detail/9NBVDB94KX37) (signé et mis à jour par le Store, ou via `winget install --id 9NBVDB94KX37 --source msstore`) ou téléchargez le `_x64-setup.exe`. Les installateurs autonomes ne sont pas signés ; si SmartScreen affiche un avertissement, choisissez « Informations complémentaires → Exécuter quand même ».
    - **Windows, version portable** : vous préférez ne pas installer ? Téléchargez le `_x64-portable.zip`, décompressez-le dans un emplacement accessible en écriture (un autre disque, une clé USB) et double-cliquez sur `fuyu.exe` ; les données restent dans le dossier `data` à côté. La version portable ne se met pas à jour toute seule ; voir la section « 便携模式 » (mode portable) de [data-home.md](../features/data-home.md) (en chinois).
-   - **macOS** : téléchargez le `_aarch64.dmg`, faites glisser Fuyu dans Applications et, au premier lancement, cliquez sur « Ouvrir ». Les étapes détaillées sont dans le [guide d'installation sur Mac](https://fuyu.ing/#mac-install).
+   - **macOS** : nécessite macOS 15 ou ultérieur (Apple silicon). Téléchargez le `_aarch64.dmg` et faites glisser Fuyu dans Applications ; les versions sont signées avec un Apple Developer ID et notarisées, il suffit donc de cliquer sur « Ouvrir » au premier lancement. Vous pouvez aussi l'installer via le tap Homebrew officiel ([TixXin/homebrew-fuyu](https://github.com/TixXin/homebrew-fuyu)) : `brew install --cask tixxin/fuyu/fuyu`. Les étapes détaillées sont dans le [guide d'installation sur Mac](https://fuyu.ing/#mac-install).
    - **App pour téléphone** (facultatif) : sur iPhone, installez-la depuis l'[App Store](https://apps.apple.com/app/id6848802657) ; sur Android, téléchargez l'APK depuis la [page de la version de l'app](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0) et autorisez l'installation d'applications inconnues quand Android le demande. Installez ensuite le plugin « Phone remote » dans Paramètres → Marché de plugins sur l'ordinateur et scannez le code avec le téléphone.
 2. **Déployez l'île** : survolez l'île en haut de l'écran avec le pointeur pour la déployer ; le bouton en forme d'engrenage ou l'icône de la zone de notification (sur Mac, l'icône de la barre des menus) ouvre les Paramètres. Sur Mac, le guide de bienvenue vous aide à activer les autorisations système nécessaires.
 3. **Documentation des fonctions** : la configuration de l'e-mail, de la traduction, des agents IA, de la synchronisation et du reste est décrite dans la documentation de chacune : [e-mail](../features/mail.md), [agents IA](../features/agent-status-hooks.md), [presse-papiers](../features/clipboard.md), [musique et paroles](../features/music-and-lyrics.md), [captures et enregistrement d'écran](../features/screenshot.md), [synchronisation entre appareils](../features/sync.md), [alertes système](../features/system-alerts.md), [dictée vocale](../features/voice-input.md) et [alertes sur le téléphone](../features/cc-connect.md) (en chinois).
