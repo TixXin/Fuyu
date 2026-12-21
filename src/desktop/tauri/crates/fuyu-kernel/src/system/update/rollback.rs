@@ -64,7 +64,24 @@ pub fn rollback_endpoints(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::system::update::runtime::{OperationKind, Runtime, Stage};
+    use crate::system::update::{
+        runtime::{OperationKind, Runtime, Stage},
+        staged::StagedPackage,
+    };
+    use sha2::{Digest, Sha256};
+
+    fn make_staged(label: &str, bytes: &[u8]) -> (StagedPackage, std::path::PathBuf) {
+        let mut rand = [0u8; 4];
+        getrandom::fill(&mut rand).unwrap();
+        let suffix = u32::from_le_bytes(rand);
+        let path = std::env::temp_dir().join(format!(
+            "fuyu-rollback-test-{label}-{}-{suffix}.part",
+            std::process::id()
+        ));
+        std::fs::write(&path, bytes).unwrap();
+        let digest: [u8; 32] = Sha256::digest(bytes).into();
+        (StagedPackage::new(path.clone(), bytes.len() as u64, digest), path)
+    }
 
     fn urls(list: &[&str]) -> Vec<Url> {
         list.iter().filter_map(|url| Url::parse(url).ok()).collect()
@@ -115,23 +132,31 @@ mod tests {
         assert_eq!(runtime.snapshot.next_version, "0.3.15");
         assert!(runtime.begin_check("stable").is_err());
 
-        runtime.finish_rollback_prepare(9, vec![1, 2, 3]);
+        let (staged, path) = make_staged("isolate", &[1, 2, 3]);
+        runtime.finish_rollback_prepare(9, staged);
         assert_eq!(runtime.snapshot.stage, Stage::Ready);
         assert!(runtime.begin_install(Some("0.3.15"), None).is_err());
         assert!(runtime.begin_rollback_install("0.3.14").is_err());
-        assert_eq!(runtime.begin_rollback_install("0.3.15"), Ok((9, vec![1, 2, 3])));
+        let (update, taken) = runtime.begin_rollback_install("0.3.15").unwrap();
+        assert_eq!(update, 9);
+        assert_eq!(taken.read_verified().unwrap(), vec![1, 2, 3]);
         assert_eq!(runtime.snapshot.stage, Stage::Installing);
+        drop(taken);
+        assert!(!path.exists());
     }
 
     #[test]
     fn starting_a_regular_check_clears_a_stale_prepared_rollback() {
         let mut runtime: Runtime<u8> = Runtime::new();
         runtime.begin_rollback_prepare("0.3.15").unwrap();
-        runtime.finish_rollback_prepare(4, vec![5]);
+        let (staged, path) = make_staged("clear", &[5]);
+        runtime.finish_rollback_prepare(4, staged);
+        assert!(path.is_file());
         runtime.begin_check("stable").unwrap();
         assert_eq!(runtime.snapshot.operation, OperationKind::Upgrade);
         assert!(runtime.pending.is_none());
         assert!(runtime.ready.is_none());
         assert!(runtime.snapshot.next_version.is_empty());
+        assert!(!path.exists());
     }
 }

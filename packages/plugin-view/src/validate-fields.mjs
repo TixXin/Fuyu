@@ -228,3 +228,84 @@ export function checkSearchBar(searchBar, path, ctx) {
     ctx.addError(`${path}.filtering`, "invalid-value", `${path}.filtering must be "host" or "plugin"`);
   }
 }
+
+export function checkCollection(block, path, ctx, itemChecker) {
+  const hasSections = block.sections !== undefined;
+  const hasItems = block.items !== undefined;
+  if (!hasSections && !hasItems) {
+    ctx.addError(path, "required", `${path} must provide either sections or items`);
+    return;
+  }
+  let totalItems = 0;
+  if (hasSections) {
+    if (!Array.isArray(block.sections)) {
+      ctx.addError(`${path}.sections`, "invalid-type", `${path}.sections must be an array`);
+    } else {
+      if (block.sections.length > ctx.limits.sections) {
+        ctx.addError(`${path}.sections`, "too-many", `${path}.sections exceeds ${ctx.limits.sections} sections`);
+      }
+      for (let s = 0; s < block.sections.length; s += 1) {
+        const sec = block.sections[s];
+        const secPath = `${path}.sections[${s}]`;
+        if (!isPlainObject(sec) || !Array.isArray(sec.items)) {
+          ctx.addError(secPath, "invalid-type", `${secPath} must be a section object with an items array`);
+          continue;
+        }
+        checkText(sec.title, `${secPath}.title`, ctx, { maxLength: ctx.limits.titleLength });
+        for (let i = 0; i < sec.items.length; i += 1) {
+          totalItems += 1;
+          itemChecker(sec.items[i], `${secPath}.items[${i}]`, ctx);
+        }
+      }
+    }
+  }
+  if (hasItems) {
+    if (!Array.isArray(block.items)) {
+      ctx.addError(`${path}.items`, "invalid-type", `${path}.items must be an array`);
+    } else {
+      for (let i = 0; i < block.items.length; i += 1) {
+        totalItems += 1;
+        itemChecker(block.items[i], `${path}.items[${i}]`, ctx);
+      }
+    }
+  }
+  if (totalItems > ctx.limits.items) {
+    ctx.addError(path, "too-many", `${path} exceeds ${ctx.limits.items} total items`);
+  }
+}
+
+function isValidTimelineTimestamp(value) {
+  if (typeof value === "number") return Number.isFinite(value) && value > 0;
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed || trimmed.length > 64) return false;
+    return Number.isFinite(Date.parse(trimmed));
+  }
+  return false;
+}
+
+export function checkTimeline(timeline, path, ctx, checkBlockFn) {
+  if (timeline === undefined) return;
+  if (!Array.isArray(timeline)) {
+    ctx.addError(path, "invalid-type", `${path} must be an array`);
+    return;
+  }
+  if (timeline.length > ctx.limits.timelineEntries) {
+    ctx.addError(path, "too-many", `${path} exceeds ${ctx.limits.timelineEntries} timeline entries`);
+  }
+  for (let i = 0; i < timeline.length; i += 1) {
+    const entry = timeline[i];
+    const entryPath = `${path}[${i}]`;
+    if (!ctx.countNode(entryPath)) break;
+    if (!isPlainObject(entry)) {
+      ctx.addError(entryPath, "invalid-type", `${entryPath} must be an object`);
+      continue;
+    }
+    if (!isValidTimelineTimestamp(entry.at)) {
+      ctx.addError(`${entryPath}.at`, "invalid-timestamp", `${entryPath}.at must be an ISO-8601 timestamp string or positive epoch milliseconds`);
+    }
+    checkText(entry.title, `${entryPath}.title`, ctx, { maxLength: ctx.limits.titleLength });
+    checkText(entry.subtitle, `${entryPath}.subtitle`, ctx);
+    checkBlockFn(entry.block, `${entryPath}.block`, 1, ctx);
+  }
+}

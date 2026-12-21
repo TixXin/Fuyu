@@ -289,6 +289,14 @@ export type ViewBlock =
 
 export type ViewBlockType = ViewBlock["type"];
 
+/** Single future frame in a declarative timeline (for surfaces such as `macos-widget`). */
+export interface ViewTimelineEntry {
+  readonly at: string | number;
+  readonly title?: ViewText;
+  readonly subtitle?: ViewText;
+  readonly block: ViewBlock;
+}
+
 /** Top-level `fuyu-view/v1` document returned by a plugin or preview fixture. */
 export interface ViewDocument {
   readonly protocol: ViewProtocolVersion;
@@ -298,6 +306,7 @@ export interface ViewDocument {
   readonly staleAfterMs?: number;
   readonly safetyLevel?: ViewSafetyLevel;
   readonly block: ViewBlock;
+  readonly timeline?: readonly ViewTimelineEntry[];
   readonly actions?: readonly ViewAction[];
   readonly metadata?: readonly ViewMetadataEntry[];
 }
@@ -308,6 +317,7 @@ export interface CreateViewDocumentOptions {
   readonly subtitle?: ViewText;
   readonly staleAfterMs?: number;
   readonly safetyLevel?: ViewSafetyLevel;
+  readonly timeline?: readonly ViewTimelineEntry[];
   readonly actions?: readonly ViewAction[];
   readonly metadata?: readonly ViewMetadataEntry[];
 }
@@ -345,6 +355,7 @@ export declare const VIEW_LIMITS: {
   readonly urlLength: number;
   readonly staleMinMs: number;
   readonly staleMaxMs: number;
+  readonly timelineEntries: number;
 };
 
 /** Returns true when `value` is a non-null, non-array plain object. */

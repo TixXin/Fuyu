@@ -9,6 +9,8 @@ export type LocalizedText = Record<string, string>;
 
 export type PluginKind = "island" | "desktop-widget" | "hybrid";
 
+export type PluginSurfaceName = "macos-widget";
+
 export type PluginIsolationMode = "worker" | "process";
 
 export type DesktopWidgetSizeName = "s" | "m" | "l" | "w" | "xl";
@@ -107,6 +109,8 @@ export interface PluginCommand {
   title: LocalizedText;
   keybinding?: string;
   menus?: ("island" | "tray")[];
+  /** External surfaces (such as `"macos-widget"`) allowed to bind and trigger this command; must also be listed in `fuyu.surfaces`. */
+  surfaces?: PluginSurfaceName[];
   /** `"view"` (from Fuyu 0.3.17-beta.6): Enter in the quick panel opens the view the host code gives with `ctx.commands.view`. Older Fuyu runs the command instead. */
   mode?: PluginCommandMode;
   /** Listed at the bottom of the quick panel when nothing else matches, with what the user typed; at most 2 per plugin. */
@@ -142,6 +146,8 @@ export interface AppManifest {
   screenshots?: PluginScreenshot[];
   preview?: boolean;
   platforms?: Array<"windows" | "macos" | "linux">;
+  /** Native external surfaces this plugin publishes `fuyu-view/v1` snapshots to (for example `["macos-widget"]`). */
+  surfaces?: PluginSurfaceName[];
   host?: string;
   isolation?: PluginIsolationMode;
   client?: Record<string, string>;
@@ -233,6 +239,7 @@ export declare const MANIFEST_VERSION: 1;
 export declare const REQUIRED_LOCALES: readonly string[];
 export declare const DEFAULT_CATEGORIES: readonly string[];
 export declare const PLATFORMS: readonly ["windows", "macos", "linux"];
+export declare const PLUGIN_SURFACES: readonly PluginSurfaceName[];
 export declare const COMMAND_MENUS: readonly ["island", "tray"];
 export declare const COMMAND_MODES: readonly ["run", "view"];
 export declare const MAX_FALLBACK_COMMANDS: number;

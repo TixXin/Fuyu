@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { TRY_PACKAGE_CSP, bundleShots, findBrowser, findSample, preview, servePreview, tryPackage } from "../../../packages/plugin-cli/src/index.mjs";
 import { withBrowser } from "../../../packages/plugin-cli/src/shots/browser.mjs";
 import { appStyles } from "../../../packages/plugin-cli/src/preview.mjs";
-import { tryPage } from "../../../packages/plugin-cli/src/shots/try.mjs";
+import { TRY_PARAMS_MARK, tryPage } from "../../../packages/plugin-cli/src/shots/try.mjs";
 
 const HELLO = fileURLToPath(new URL("../../../packages/plugin-cli/test/fixtures/hello", import.meta.url));
 const PAGE = "island.page/v1";
@@ -173,7 +173,8 @@ test("in a browser the page and the bar share the sample: clicks answer, events 
   const dir = plugin();
   const bundled = await bundleShots({ dir, client: join(dir, "src", "island.tsx"), sample: findSample(dir), mode: "try" });
   const file = join(dir, "try.html");
-  writeFileSync(file, tryPage({ ...bundled, plugin: "@someone/probe" }));
+  const clockScript = "<script>let t = 1_000_000; globalThis.__advanceClock = (ms) => { t += ms; }; globalThis.__fuyuTry = { now: () => t };</script>";
+  writeFileSync(file, tryPage({ ...bundled, plugin: "@someone/probe" }).replace(TRY_PARAMS_MARK, clockScript));
   await withBrowser(async (page) => {
     await page.open(`${pathToFileURL(file).href}#theme=light&locale=en`);
     const state = JSON.parse(await page.until("window.__fuyuShots ? JSON.stringify(window.__fuyuShots) : null", "the try page"));
@@ -190,9 +191,13 @@ test("in a browser the page and the bar share the sample: clicks answer, events 
     assert.equal(await read("#toast"), "The sample data does not answer reset");
     await page.evaluate("document.querySelector('[data-settings]').click()");
     await page.until("document.getElementById('toast').textContent.includes('settings') || null", "the settings note");
+    const start = await page.evaluate("new Date('2031-05-06T07:08:09').getTime()");
     const before = await page.evaluate("Date.now()");
+    assert.equal(before, start, "time starts at sample.now");
     await page.until("(globalThis.ticks ?? 0) >= 3 || null", "the live hook");
-    assert.ok((await page.evaluate("Date.now()")) > before, "time runs on from sample.now");
+    await page.evaluate("globalThis.__advanceClock(5000)");
+    assert.equal(await page.evaluate("Date.now()"), before + 5000, "time runs on from sample.now");
+    assert.equal(await page.evaluate("new Date().getTime()"), before + 5000, "new Date() runs on from sample.now");
     assert.deepEqual(JSON.parse(await page.evaluate("JSON.stringify(window.__fuyuShots.unanswered)")), ["reset"]);
   });
 });

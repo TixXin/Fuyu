@@ -12,6 +12,13 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-21 | Mac | #2269 | 2 | 无 | 约 5 分 | 0 | 无 | 推手；D241 只改插件开发工具的测试 harness，`--unverified` 走 CI；关了 #2268 |
+| 2026-12-21 | Mac | #2267 | 1 | 无 | 约 20 分（PR 开到合入），`pnpm release` 约 8 分（用了预构建） | 0 | 发版 PR 的 CI 挂了 plugin-cli-try「time runs on from sample.now」一条，和本版无关，`--failed` 重跑后过了 | 推手；发版 0.3.19-beta.7（总管定，距 beta.6 约 4 小时） |
+| 2026-12-21 | Mac | #2266 | 3 | 无 | 约 5 分 | 0 | 无 | 推手；D240 改了 plugin-base 宿主（总管核过），`--unverified` 走 CI；关了 #2263 |
+| 2026-12-21 | Mac | — | 3 | 约 15 分 | 9 分 | 1 | mq:verify fb89eb03d 没过：ci；这一批到 fb89eb03d，原因：推手同时手动推 #2266 合入了同一批，land 分支被删，CI 跟着没了，不是代码问题 | autoland |
+| 2026-12-21 | Mac | #2265 | 8 | 约 2 小时 | 约 35 分 | 1 | 无 | 推手；D239 与 E125.17 改了 Rust 和 macOS 配置，总管审过；修断链 12e74d698 后 `mq:verify` 一次全过；关了 #2262、#2228 |
+| 2026-12-21 | Mac | — | 7 | 约 1 小时 25 分 | 11 分 | 1 | mq:verify dcbbf7e44 没过：verify、ci；这一批到 dcbbf7e44，原因：a4dca28aa 归档 E125.14 后 E125.13 还链接旧路径（check:doc-links），推手补 12e74d698 后并入 #2265 | autoland |
+| 2026-12-21 | Mac | #2264 | 3 | 无 | 约 5 分 | 0 | 无 | 推手；D238 只改测试和测试 harness，`--unverified` 走 CI；#2261 已关 |
 | 2026-12-21 | Mac | #2260 | 6 | 无 | 约 35 分 | 2 | winrel 负载：verify 第一次 plugin-cli compat 超时 120 秒、插件宿主 stdin 关闭退出用了 13 秒，同一提交 CI 过，`--only verify` 重跑过 | 推手；E125.8 改了 Rust 和 plugin-base 宿主，总管审过上限 eb82c8e11；关了 #2219 |
 | 2026-12-21 | Mac | #2259 | 2 | 约 1 小时 7 分 | 2 分 | 0 | 无 | autoland |
 | 2026-12-21 | Mac | #2258 | 2 | 约 3 小时 | 约 35 分 | 1 | 无 | autoland 验过 cf4babae6，总管放行后推手推；`--upto` 到之后的 land-log 提交，所以加了 `--unverified`；关了 #2255 |

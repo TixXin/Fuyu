@@ -139,6 +139,7 @@ Used from the host part: `ctx.services.get(timersV1)`, with the constant importe
 | `intents/v1` | `intentsV1` | hand text, a link, files, an image or JSON to another plugin's command: `find` the commands whose `accepts` fits, `dispatch` the payload to one (a sleeping plugin wakes up) |
 | `island.surface/v1` | `islandSurfaceV1` | show a line, glow, progress, hover card or a short peek on the island; system alerts always come first |
 | `lyrics/v1` | `lyricsV1` | synced lyrics for the current track |
+| `macos-widgets/v1` | `macosWidgetsV1` | publish declarative `fuyu-view/v1` cards and `timeline` snapshots to the macOS WidgetKit extension (host code only; declare `fuyu.surfaces: ["macos-widget"]`, no-op outside macOS) |
 | `mcp.client/v1` | `mcpClientV1` | the user's MCP servers that the user switched on for this plugin: list their tools, call one with progress (host code only; declare `mcp:client`, the user grants each server in the plugin's details; reviewed as yellow) |
 | `market/v1` | `marketV1` | the plugin market (used by Fuyu's own settings) |
 | `media/v1` | `mediaV1` | what is playing, play / pause / next / previous / seek |

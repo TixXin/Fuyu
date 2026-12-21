@@ -7,6 +7,7 @@ const SURFACE_META = {
   mobile: { label: "Mobile Card", zh: "手机卡片", width: 360 },
   "island-gpui": { label: "GPUI Island", zh: "GPUI 原生岛", width: 520 },
   "desktop-card": { label: "Desktop Card", zh: "桌面卡片", width: 340 },
+  "macos-widget": { label: "macOS Widget", zh: "macOS 小组件", width: 340 },
 };
 
 const CSS = `

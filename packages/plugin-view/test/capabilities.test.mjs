@@ -16,8 +16,8 @@ import {
   viewAction,
 } from "../src/index.mjs";
 
-test("SURFACE_CAPABILITIES defines all 5 standard renderer profiles", () => {
-  assert.deepEqual(VIEW_SURFACES, ["command-palette", "tray", "mobile", "island-gpui", "desktop-card"]);
+test("SURFACE_CAPABILITIES defines all 6 standard renderer profiles", () => {
+  assert.deepEqual(VIEW_SURFACES, ["command-palette", "tray", "mobile", "island-gpui", "desktop-card", "macos-widget"]);
   for (const id of VIEW_SURFACES) {
     assert.equal(SURFACE_CAPABILITIES[id].id, id);
     assert.ok(SURFACE_CAPABILITIES[id].blocks.length >= 3);

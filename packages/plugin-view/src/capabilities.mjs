@@ -6,9 +6,23 @@ import {
   normalizeViewIcon,
   resolveViewText,
 } from "./protocol.mjs";
-import { SURFACE_CAPABILITIES, VIEW_SURFACES, getSurfaceCapabilities } from "./surfaces.mjs";
+import {
+  MACOS_WIDGET_LIST_LIMITS,
+  MACOS_WIDGET_SIZES,
+  SURFACE_CAPABILITIES,
+  VIEW_SURFACES,
+  getSurfaceCapabilities,
+  resolveMacosWidgetListLimit,
+} from "./surfaces.mjs";
 
-export { SURFACE_CAPABILITIES, VIEW_SURFACES, getSurfaceCapabilities };
+export {
+  MACOS_WIDGET_LIST_LIMITS,
+  MACOS_WIDGET_SIZES,
+  SURFACE_CAPABILITIES,
+  VIEW_SURFACES,
+  getSurfaceCapabilities,
+  resolveMacosWidgetListLimit,
+};
 
 function clean(fields) {
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
@@ -305,19 +319,39 @@ function collectSafetyLevel(doc) {
 }
 
 export function adaptViewForSurface(doc, surface, opts = {}) {
-  const cap = getSurfaceCapabilities(surface);
+  const baseCap = getSurfaceCapabilities(surface);
+  const cap =
+    baseCap.id === "macos-widget" && opts.size !== undefined
+      ? Object.freeze({ ...baseCap, maxListItems: resolveMacosWidgetListLimit(opts.size) })
+      : baseCap;
   const warnings = [];
   const warn = (path, code, message) => {
     warnings.push({ path, code, message, surface: cap.id });
   };
   const adaptedBlock = adaptBlock(doc.block, "block", 1, cap, opts, doc.title, warn);
   const adaptedActions = adaptActions(doc.actions, "actions", cap, warn);
+  let adaptedTimeline;
+  if (doc.timeline !== undefined) {
+    if (!cap.supportsTimeline) {
+      warn("timeline", "timeline-omitted", `${cap.id} does not support timeline entries`);
+    } else if (Array.isArray(doc.timeline)) {
+      adaptedTimeline = doc.timeline.map((entry, idx) =>
+        clean({
+          at: entry.at,
+          title: entry.title,
+          subtitle: entry.subtitle,
+          block: adaptBlock(entry.block, `timeline[${idx}].block`, 1, cap, opts, entry.title ?? doc.title, warn),
+        }),
+      );
+    }
+  }
   const nextDoc = {
     protocol: doc.protocol ?? VIEW_PROTOCOL_VERSION,
     id: doc.id,
     title: doc.title,
     subtitle: doc.subtitle,
     block: adaptedBlock,
+    timeline: adaptedTimeline,
     actions: adaptedActions,
     metadata: cap.supportsMarkdown ? doc.metadata : undefined,
   };

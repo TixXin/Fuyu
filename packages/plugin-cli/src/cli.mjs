@@ -61,7 +61,7 @@ Commands:
                        dark or light, Chinese or English, wide or narrow), and the market card and
                        detail page
     --out <file>         where the page goes (default: build/preview.html)
-    --theme <dark|light> --locale <zh-CN|en> --surface <command-palette|tray|mobile|island-gpui|desktop-card>
+    --theme <dark|light> --locale <zh-CN|en> --surface <command-palette|tray|mobile|island-gpui|desktop-card|macos-widget>
                          only this theme, language, or initial fuyu-view/v1 preview surface
     --png                also save each market view as a PNG, in a headless Chrome or Edge
     --open               open the page in the browser

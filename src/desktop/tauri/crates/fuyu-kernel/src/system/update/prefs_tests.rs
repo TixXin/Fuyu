@@ -167,14 +167,15 @@ fn update_reminder_actions_open_updates_only_on_complete_and_deduplicate_by_key(
     snapshot.stage = Stage::Available;
     snapshot.next_version = "0.3.20".into();
 
-    let (version, key) = should_notify_update(&prefs, &snapshot, UpdateChannel::Stable).unwrap();
+    let (version, key) = should_notify_update(&prefs, &snapshot, UpdateChannel::Stable, true).unwrap();
     assert_eq!((version.as_str(), key.as_str()), ("0.3.20", "stable:0.3.20"));
     prefs.last_notified_key = Some(key.clone());
-    assert_eq!(should_notify_update(&prefs, &snapshot, UpdateChannel::Stable), None);
+    assert_eq!(should_notify_update(&prefs, &snapshot, UpdateChannel::Stable, true), None);
 
-    let reminder = update_reminder(&key, &version, Locale::Chinese);
+    let reminder = update_reminder(&key, &version, false, Locale::Chinese);
     assert!(is_update_reminder(&reminder.id));
     assert!(reminder.completable && reminder.snoozable);
+    assert_eq!(reminder.title, "发现新版本");
     assert_eq!(reminder_action_label(&reminder.id, Locale::Chinese), Some("查看更新"));
     assert_eq!(reminder_action_label(&reminder.id, Locale::English), Some("Open Updates"));
     assert!(opens_on_body_click(&reminder.id));
@@ -182,4 +183,40 @@ fn update_reminder_actions_open_updates_only_on_complete_and_deduplicate_by_key(
     assert_eq!(decide_reminder_action(&reminder.id, ReminderAction::Snooze), ReminderEffect::None);
     assert_eq!(decide_reminder_action(&reminder.id, ReminderAction::Dismiss), ReminderEffect::None);
     assert_eq!(decide_reminder_action("todo:1", ReminderAction::Complete), ReminderEffect::None);
+
+    let ready_zh = update_reminder(&key, &version, true, Locale::Chinese);
+    assert_eq!(ready_zh.title, "新版本已就绪");
+    assert!(ready_zh.detail.as_deref().unwrap().contains("0.3.20"));
+    let ready_en = update_reminder(&key, &version, true, Locale::English);
+    assert_eq!(ready_en.title, "Update ready to install");
+    assert!(ready_en.detail.as_deref().unwrap().contains("0.3.20"));
+}
+
+#[test]
+fn headless_mode_notifies_even_under_default_badge_mode_and_deduplicates() {
+    let mut prefs = UpdatePrefs::default();
+    let mut snapshot = sample_snapshot();
+    snapshot.stage = Stage::Ready;
+    snapshot.next_version = "0.3.20".into();
+
+    assert_eq!(should_notify_update(&prefs, &snapshot, UpdateChannel::Stable, true), None);
+    assert_eq!(
+        should_notify_update(&prefs, &snapshot, UpdateChannel::Stable, false),
+        Some(("0.3.20".into(), "stable:0.3.20".into()))
+    );
+
+    prefs.last_notified_key = Some("stable:0.3.20".into());
+    assert_eq!(should_notify_update(&prefs, &snapshot, UpdateChannel::Stable, false), None);
+
+    prefs.last_notified_key = None;
+    snapshot.stage = Stage::Error;
+    assert_eq!(should_notify_update(&prefs, &snapshot, UpdateChannel::Stable, false), None);
+
+    snapshot.stage = Stage::Available;
+    prefs.skipped_version = Some("0.3.20".into());
+    assert_eq!(should_notify_update(&prefs, &snapshot, UpdateChannel::Stable, false), None);
+
+    prefs.skipped_version = None;
+    prefs.auto_check = false;
+    assert_eq!(should_notify_update(&prefs, &snapshot, UpdateChannel::Stable, false), None);
 }

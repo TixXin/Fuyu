@@ -26,6 +26,7 @@ export const NON_REPLACEABLE_SERVICES = Object.freeze([
   "input/v1",
   "intents/v1",
   "island.surface/v1",
+  "macos-widgets/v1",
   "market/v1",
   "mcp.client/v1",
   "mobile-grants/v1",

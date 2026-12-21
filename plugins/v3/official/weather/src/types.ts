@@ -58,6 +58,8 @@ export interface WeatherAirQuality {
 
 export interface WeatherForecast {
   now: string;
+  timezone?: string;
+  utcOffsetSeconds?: number;
   current: WeatherCurrent;
   hourly: WeatherHour[];
   daily: WeatherDay[];
