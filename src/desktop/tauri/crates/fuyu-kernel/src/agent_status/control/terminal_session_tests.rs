@@ -154,6 +154,7 @@ fn every_error_code_has_its_own_message() {
         "NO_TRANSCRIPT",
         "BAD_TEXT",
         "NO_ACCESSIBILITY",
+        "NO_AUTOMATION",
         "APP_NOT_RUNNING",
         "NOT_FRONT",
         "WRONG_SESSION",
@@ -261,4 +262,46 @@ fn ready_before_paste_fails_closed_when_focus_moved_or_session_unreadable() {
     );
     assert_eq!(result, Err("SESSION_BUSY"));
     assert!(!target_checked.get());
+}
+
+#[test]
+fn automation_permission_maps_os_status_to_probe_and_send_outcomes() {
+    assert_eq!(AutomationPermission::from_os_status(0), AutomationPermission::Granted);
+    assert_eq!(AutomationPermission::from_os_status(-1743), AutomationPermission::Denied);
+    assert_eq!(AutomationPermission::from_os_status(-1744), AutomationPermission::NotDetermined);
+    assert_eq!(AutomationPermission::from_os_status(-600), AutomationPermission::NotRunning);
+    assert_eq!(AutomationPermission::from_os_status(-50), AutomationPermission::Unknown(-50));
+
+    assert_eq!(automation_probe_reason(AutomationPermission::Granted), None);
+    assert_eq!(automation_probe_reason(AutomationPermission::Denied), Some("NO_AUTOMATION"));
+    assert_eq!(automation_probe_reason(AutomationPermission::NotDetermined), Some("NO_AUTOMATION"));
+    assert_eq!(automation_probe_reason(AutomationPermission::NotRunning), Some("NO_CONTROL_CHANNEL"));
+    assert_eq!(automation_probe_reason(AutomationPermission::Unknown(-1)), Some("NO_AUTOMATION"));
+
+    assert_eq!(automation_send_result(AutomationPermission::Granted), Ok(()));
+    assert_eq!(automation_send_result(AutomationPermission::Denied), Err("NO_AUTOMATION"));
+    assert_eq!(automation_send_result(AutomationPermission::NotDetermined), Err("NO_AUTOMATION"));
+    assert_eq!(automation_send_result(AutomationPermission::NotRunning), Err("APP_NOT_RUNNING"));
+    assert_eq!(automation_send_result(AutomationPermission::Unknown(-1)), Err("NO_AUTOMATION"));
+}
+
+#[test]
+fn evaluate_tab_check_aborts_on_automation_denial_or_timeout_without_retry() {
+    let term = target("terminal", "/dev/ttys004");
+    assert_eq!(evaluate_tab_check(Some("Terminal"), Ok(Some("/dev/ttys004")), &term), FocusStep::Ready);
+    assert_eq!(evaluate_tab_check(Some("Ghostty"), Ok(Some("/dev/ttys004")), &term), FocusStep::RetryNotFront);
+    assert_eq!(evaluate_tab_check(Some("Terminal"), Ok(Some("/dev/ttys009")), &term), FocusStep::RetryWrongSession);
+    assert_eq!(
+        evaluate_tab_check(Some("Terminal"), Err(TabScriptFailure::NotAuthorized), &term),
+        FocusStep::Abort("NO_AUTOMATION")
+    );
+    assert_eq!(
+        evaluate_tab_check(Some("Terminal"), Err(TabScriptFailure::TimedOut), &term),
+        FocusStep::Abort("WRONG_SESSION")
+    );
+
+    assert_eq!(focus_timeout_code(FocusStep::Abort("NO_AUTOMATION")), "NO_AUTOMATION");
+    assert_eq!(focus_timeout_code(FocusStep::Abort("WRONG_SESSION")), "WRONG_SESSION");
+    assert_eq!(focus_timeout_code(FocusStep::RetryWrongSession), "WRONG_SESSION");
+    assert_eq!(focus_timeout_code(FocusStep::RetryNotFront), "NOT_FRONT");
 }

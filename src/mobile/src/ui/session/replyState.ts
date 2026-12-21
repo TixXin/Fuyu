@@ -14,6 +14,7 @@ export type ReplyBlockKind =
   | "control-off"
   | "unsupported"
   | "accessibility"
+  | "automation"
   | "ide-extension"
   | "no-channel"
   | "old-desktop"
@@ -153,6 +154,17 @@ function resolveAvailability(input: ReplyAvailabilityInput): ReplyAvailability {
           kind: "accessibility",
           titleKey: "replyReasonAccessTitle",
           bodyKey: "replyReasonAccessBody",
+          action: RECHECK_ACTION,
+        },
+      };
+    case "NO_AUTOMATION":
+      return {
+        canCompose: false,
+        screenLocked: false,
+        block: {
+          kind: "automation",
+          titleKey: "replyReasonAutomationTitle",
+          bodyKey: "replyReasonAutomationBody",
           action: RECHECK_ACTION,
         },
       };

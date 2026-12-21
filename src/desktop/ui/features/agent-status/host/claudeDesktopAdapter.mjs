@@ -40,8 +40,20 @@ export function createClaudeDesktopAdapter(callRust) {
   });
 }
 
+const BLOCKED_REASONS = {
+  NO_ACCESSIBILITY: "Fuyu needs Accessibility access to type into this window.",
+  NO_AUTOMATION: "Fuyu needs Automation access to control this terminal.",
+};
+
+export function builtinBlockedError(session) {
+  const code = session?.reasonCode;
+  return typeof code === "string" && Object.hasOwn(BLOCKED_REASONS, code)
+    ? { accepted: false, tierUsed: null, errorCode: code, message: BLOCKED_REASONS[code] }
+    : null;
+}
+
 export async function matchBuiltinAdapter(adapters, session) {
-  if (session?.reasonCode === "NO_ACCESSIBILITY") return null;
+  if (builtinBlockedError(session)) return null;
   for (const adapter of adapters) {
     if (adapter.provider !== "*" && adapter.provider !== session.provider) continue;
     const outcome = await adapter.match(session);
