@@ -5,6 +5,7 @@ import { HandshakeError } from "./handshake.mjs";
 export const PAIR_PROTOCOL = 2;
 export const PAIR_NONCE_BYTES = 32;
 export const PAIR_COMMIT_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+export const PAIR_REVEAL_TIMEOUT_MS = 5000;
 const NONCE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
 export function createPairNonce() {
@@ -52,7 +53,7 @@ export async function runPhonePairing(client, { nonce, confirmCode, timeoutMs })
   stopped.catch(() => undefined);
   const race = (work) => Promise.race([work, stopped]);
   try {
-    const revealed = await race(client.request("pair.reveal", { n: nonce }));
+    const revealed = await race(client.request("pair.reveal", { n: nonce }, { timeoutMs: PAIR_REVEAL_TIMEOUT_MS }));
     const desktopPublicKey = client.desktop.publicKey;
     if (!(await checkPairCommit("desktop", desktopPublicKey, revealed?.n, commit))) throw pairFailure("PAIR_COMMIT", "the computer's nonce does not match its commitment");
     const code = await pairSasCode({ desktopPublicKey, phonePublicKey: client.identity.publicKey, phoneNonce: nonce, desktopNonce: revealed.n });

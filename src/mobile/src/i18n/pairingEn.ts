@@ -74,6 +74,7 @@ export const pairingEn = {
   errNOT_PAIRED: "The computer removed this phone. Pair again.",
   errREJECTED: "The computer turned this connection down.",
   errPAIR_SCAN: "This computer has LAN pairing off, or its phone remote plugin is too old. Pair by scanning the code.",
+  errPAIR_LIMIT: "This computer has had too many LAN pairing attempts lately and paused them. Pair by scanning the code, or try again later.",
   errPAIR_MISMATCH: "The check codes differed, so pairing was cancelled. Pair by scanning the code instead.",
   errREPLACE_NEEDED: "This computer's identity differs from the paired one. Remove the old one under My computers first, then pair.",
   pairReplaceTitle: "Replace \"{name}\"?",

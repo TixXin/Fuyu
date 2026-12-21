@@ -74,6 +74,7 @@ export const pairingZh = {
   errNOT_PAIRED: "电脑已经取消了这台手机的配对，请重新配对。",
   errREJECTED: "电脑上拒绝了这次连接。",
   errPAIR_SCAN: "这台电脑没打开局域网配对，或者手机远控插件太旧。请扫码配对。",
+  errPAIR_LIMIT: "这台电脑最近的局域网配对尝试太多，暂时停用了。请扫码配对，或过一会儿再试。",
   errPAIR_MISMATCH: "核对码不一致，已取消配对。请改用扫码配对。",
   errREPLACE_NEEDED: "这台电脑的身份和已配对的不一样。先在「我的电脑」里移除旧的，再配对。",
   pairReplaceTitle: "替换电脑「{name}」？",

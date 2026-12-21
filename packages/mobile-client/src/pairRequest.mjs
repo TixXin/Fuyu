@@ -5,20 +5,35 @@ import { createRpcError } from "./rpc.mjs";
 export const DEFAULT_PAIR_BACKOFF_MS = Object.freeze([15_000, 300_000, 900_000]);
 export const MAX_DEVICES = 16;
 export const PAIR_WINDOW_MS = 120_000;
+export const PAIR_REVEAL_WINDOW_MS = 15_000;
+export const PAIR_DRAW_LIMITS = Object.freeze([
+  { windowMs: 60_000, max: 5 },
+  { windowMs: 3_600_000, max: 20 },
+]);
 const MAX_PAIR_DENIALS = 256;
 const PAIR_DENIAL_RESET_MS = 30 * 60_000;
 
 export class PairRequests {
-  constructor(gateway, { onPairRequest = null, onOutdatedPairRequest = null, pairBackoffMs = DEFAULT_PAIR_BACKOFF_MS, pairWindowMs = PAIR_WINDOW_MS, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
+  constructor(gateway, { onPairRequest = null, onOutdatedPairRequest = null, pairBackoffMs = DEFAULT_PAIR_BACKOFF_MS, pairWindowMs = PAIR_WINDOW_MS, revealWindowMs = PAIR_REVEAL_WINDOW_MS, drawLimits = PAIR_DRAW_LIMITS, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
     this.gateway = gateway;
     this.onPairRequest = onPairRequest;
     this.onOutdated = onOutdatedPairRequest;
     this.backoffMs = Array.isArray(pairBackoffMs) && pairBackoffMs.length > 0 ? pairBackoffMs : DEFAULT_PAIR_BACKOFF_MS;
     this.windowMs = pairWindowMs;
+    this.revealWindowMs = Math.min(revealWindowMs, pairWindowMs);
+    this.drawLimits = drawLimits;
+    this.draws = [];
     this.setTimer = (run, ms) => setTimer(run, ms);
     this.clearTimer = (timer) => clearTimer(timer);
     this.current = null;
     this.denials = new Map();
+  }
+
+  drawsExhausted() {
+    const now = this.gateway.now();
+    const longest = Math.max(0, ...this.drawLimits.map((limit) => limit.windowMs));
+    while (this.draws.length && now - this.draws[0] >= longest) this.draws.shift();
+    return this.drawLimits.some((limit) => this.draws.filter((at) => now - at < limit.windowMs).length >= limit.max);
   }
 
   prune(now) {
@@ -91,22 +106,38 @@ export class PairRequests {
     if (!PAIR_COMMIT_PATTERN.test(hello.pairCommit ?? "")) return { ok: false, reason: "rejected" };
     if (!gateway.links.has(link.id)) return { ok: false, reason: "rejected" };
     if (this.coolingDown(hello, link)) return { ok: false, reason: "rejected" };
+    if (this.drawsExhausted()) return { ok: false, reason: "rate-limited" };
     if (this.current) return { ok: false, reason: "busy" };
     if (gateway.devices.size >= MAX_DEVICES) return { ok: false, reason: "too-many-devices" };
     const controller = new AbortController();
-    const pending = { linkId: link.id, link, hello, controller, nonce: createPairNonce(), code: null, approved: false, confirmId: null, session: null, timer: null };
+    const pending = { linkId: link.id, link, hello, controller, nonce: createPairNonce(), code: null, approved: false, confirmId: null, session: null, timer: null, settled: false, penalize: false };
     this.current = pending;
-    controller.signal.addEventListener("abort", () => this.release(pending), { once: true });
-    pending.timer = this.setTimer(() => void this.deny(pending, "timeout"), this.windowMs);
-    pending.timer?.unref?.();
+    controller.signal.addEventListener("abort", () => this.end(pending), { once: true });
+    this.arm(pending, this.revealWindowMs);
     const commit = await pairCommit("desktop", gateway.identity.publicKey, pending.nonce);
     if (controller.signal.aborted) return { ok: false, reason: "rejected" };
     return { ok: true, pending, welcome: { pair: { v: PAIR_PROTOCOL, c: commit } } };
   }
 
+  arm(pending, ms) {
+    this.clearTimer(pending.timer);
+    pending.timer = this.setTimer(() => {
+      pending.penalize = true;
+      void this.deny(pending, "timeout");
+    }, ms);
+    pending.timer?.unref?.();
+  }
+
   release(pending) {
     this.clearTimer(pending.timer);
     if (this.current === pending) this.current = null;
+  }
+
+  end(pending) {
+    this.release(pending);
+    if (pending.settled || (!pending.code && !pending.penalize)) return;
+    pending.settled = true;
+    this.recordDenial(pending.hello, pending.link);
   }
 
   live(pending) {
@@ -146,7 +177,7 @@ export class PairRequests {
     const { hello } = pending;
     const nonce = request.p?.n;
     if (!(await checkPairCommit("phone", hello.publicKey, nonce, hello.pairCommit))) {
-      this.recordDenial(hello, pending.link);
+      pending.penalize = true;
       await fail("PAIR_COMMIT", "the revealed nonce does not match the commitment");
       pending.controller.abort();
       pending.link.close(4403, "commit");
@@ -154,7 +185,11 @@ export class PairRequests {
     }
     if (!this.live(pending)) return undefined;
     const identity = this.gateway.identity;
-    pending.code = await pairSasCode({ desktopPublicKey: identity.publicKey, phonePublicKey: hello.publicKey, phoneNonce: nonce, desktopNonce: pending.nonce });
+    const code = await pairSasCode({ desktopPublicKey: identity.publicKey, phonePublicKey: hello.publicKey, phoneNonce: nonce, desktopNonce: pending.nonce });
+    if (!this.live(pending)) return undefined;
+    pending.code = code;
+    this.draws.push(this.gateway.now());
+    this.arm(pending, this.windowMs);
     await answer({ n: pending.nonce });
     void this.prompt(pending);
     return undefined;
@@ -173,7 +208,6 @@ export class PairRequests {
     }
     if (!this.live(pending)) return;
     if (!approved) {
-      this.recordDenial(hello, link);
       await this.deny(pending, "rejected");
       return;
     }
@@ -202,16 +236,17 @@ export class PairRequests {
       await this.deny(pending, "too-many-devices");
       return;
     }
+    pending.settled = true;
     this.release(pending);
     gateway.recordNonce(hello.nonce);
     this.clearDenial(hello, link);
+    session.pairing = null;
     const device = gateway.addDevice(hello);
     const key = `${link.id}:${hello.deviceId}`;
     if (!gateway.links.has(link.id) || gateway.sessions.get(key) !== session) {
       gateway.revoke(device.id);
       return;
     }
-    session.pairing = null;
     session.verified = true;
     await gateway.sendTo(session, { t: "res", id: pending.confirmId, ok: true, r: { welcome: { desktop: gateway.desktop, ...gateway.welcome() } } });
     gateway.onSessionsChanged(gateway.listDevices());

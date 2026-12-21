@@ -120,6 +120,7 @@ test("S-07a: directServer evicts post-join connections that never complete a ver
     if (connectError) throw connectError;
     return resolvePair !== null;
   }, BUSY_MACHINE);
+  await waitFor(() => gateway.pairRequest?.confirmId != null, BUSY_MACHINE);
 
   for (let round = 0; round < 3; round += 1) {
     assert.equal(timers.fire(140), 1);
@@ -194,7 +195,7 @@ test("S-07b: DesktopGateway does not record nonces from unauthenticated hello fr
   assert.equal(gateway.stats.replayed, 1);
 });
 
-test("S-07c: LAN pair requests enforce per-source cooldown and exponential rejection backoff without penalizing phone-side cancel", async (t) => {
+test("S-07c: LAN pair requests enforce per-source cooldown and exponential rejection backoff, and leaving after the code was shown counts as a failure", async (t) => {
   let clock = Date.now();
   let asked = 0;
   let nextDecision = null;
@@ -234,10 +235,18 @@ test("S-07c: LAN pair requests enforce per-source cooldown and exponential rejec
   await waitFor(() => pendingSignal?.aborted === true && gateway.pairRequest === null, BUSY_MACHINE);
   unblock?.(false);
 
-  nextDecision = false;
   const immediateRetry = await makePhone("phone-user-slip");
   await assert.rejects(
     immediateRetry.connect(candidates, { pairRequest: true, confirmCode: () => true }),
+    (err) => err instanceof HandshakeError && err.code === "DENIED" && err.message === "rejected",
+  );
+  assert.equal(asked, 1, "leaving after the code was shown counts as a failure, so the retry is not asked");
+
+  clock += 15_000;
+  nextDecision = false;
+  const deniedOnce = await makePhone("phone-user-slip");
+  await assert.rejects(
+    deniedOnce.connect(candidates, { pairRequest: true, confirmCode: () => true }),
     (err) => err instanceof HandshakeError && err.code === "DENIED" && err.message === "rejected",
   );
   assert.equal(asked, 2);
@@ -250,7 +259,7 @@ test("S-07c: LAN pair requests enforce per-source cooldown and exponential rejec
   );
   assert.equal(asked, 2);
 
-  clock += 15_000;
+  clock += 300_000;
   const secondDenied = await makePhone("attacker-rotated-02");
   await assert.rejects(
     secondDenied.connect(candidates, { pairRequest: true, confirmCode: () => true }),
@@ -259,9 +268,9 @@ test("S-07c: LAN pair requests enforce per-source cooldown and exponential rejec
   assert.equal(asked, 3);
 
   clock += 60_000;
-  const spamDuring5Min = await makePhone("attacker-rotated-03");
+  const spamDuring15Min = await makePhone("attacker-rotated-03");
   await assert.rejects(
-    spamDuring5Min.connect(candidates, { pairRequest: true, confirmCode: () => true }),
+    spamDuring15Min.connect(candidates, { pairRequest: true, confirmCode: () => true }),
     (err) => err instanceof HandshakeError && err.code === "DENIED" && err.message === "rejected",
   );
   assert.equal(asked, 3);

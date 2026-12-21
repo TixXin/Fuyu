@@ -312,3 +312,88 @@ test("a phone that drops before the computer gets to ask never raises the questi
     assert.deepEqual(gateway.listDevices(), []);
   }
 });
+
+test("a pairing still waiting for confirmation never becomes a paired session when the same device id pairs by code", async (t) => {
+  let prompts = 0;
+  const { gateway, desktop, candidates } = await rig(t, () => {
+    prompts++;
+    return new Promise(() => {});
+  });
+  gateway.handlers.echo = async (params, ctx) => ({ ...params, as: ctx.deviceId });
+  const squatter = await phone(desktop, "victim-phone-0001");
+  let waiting;
+  const shown = new Promise((resolve) => (waiting = resolve));
+  const squatting = squatter.connect(candidates, { pairRequest: true, confirmCode: () => (waiting(), new Promise(() => {})) }).catch((error) => error);
+  await shown;
+  await assert.rejects(squatter.request("echo", { x: 1 }), (error) => error.code === "NOT_PAIRED");
+  const { token } = gateway.createPairingToken();
+  const victim = await phone(desktop, "victim-phone-0001");
+  t.after(() => victim.close());
+  await victim.connect(candidates, { pairingToken: token });
+  await assert.rejects(squatter.request("echo", { x: 2 }));
+  assert.equal((await squatting).code, "CLOSED");
+  assert.deepEqual(await victim.request("echo", { x: 3 }), { x: 3, as: "victim-phone-0001" });
+  assert.equal(gateway.activeSessions().length, 1);
+  assert.equal(gateway.pairRequest, null);
+  assert.equal(prompts, 1);
+});
+
+test("a session keeps working only while its key is still the paired one", async (t) => {
+  const { gateway, desktop, candidates } = await rig(t, () => true);
+  const first = await phone(desktop, "phone-same-id-01");
+  t.after(() => first.close());
+  await first.connect(candidates, { pairingToken: gateway.createPairingToken().token });
+  assert.deepEqual(await first.request("echo", { a: 1 }), { a: 1 });
+  const second = await phone(desktop, "phone-same-id-01");
+  t.after(() => second.close());
+  await second.connect(candidates, { pairingToken: gateway.createPairingToken().token });
+  await assert.rejects(first.request("echo", { a: 2 }), "the old key's session is dropped once the id is paired to another key");
+  assert.deepEqual(await second.request("echo", { b: 1 }), { b: 1 });
+});
+
+test("a pairing that ends after the code was revealed counts as a failure for that source", async (t) => {
+  let prompts = 0;
+  const { desktop, candidates } = await rig(t, () => {
+    prompts++;
+    return new Promise(() => {});
+  });
+  const quitter = await phone(desktop, "phone-quitter-01");
+  await assert.rejects(quitter.connect(candidates, { pairRequest: true, confirmCode: () => (quitter.close(), new Promise(() => {})) }));
+  await waitFor(() => prompts === 1, BUSY_MACHINE);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const again = await phone(desktop, "phone-quitter-01");
+  await assert.rejects(again.connect(candidates, { pairRequest: true, confirmCode: yes }), (error) => error.code === "DENIED" && error.message === "rejected");
+  assert.equal(prompts, 1, "the retry is turned away before a new code is drawn");
+});
+
+test("a request that never reveals its nonce gives the slot back quickly and counts as a failure", async (t) => {
+  const { gateway, desktop } = await rig(t, () => true, { pairBackoffMs: [60_000] });
+  gateway.pairs.revealWindowMs = 100;
+  const link = memoryLink(gateway, { id: "squat" });
+  const squatter = await createIdentity();
+  const hello = await createHello({ identity: squatter, desktop, deviceId: "phone-squat-001", deviceName: "x", pairCommit: await pairCommit("phone", squatter.publicKey, createPairNonce()) });
+  await link.conn.receive(hello.envelope);
+  assert.ok(gateway.pairRequest);
+  await waitFor(() => link.closed, BUSY_MACHINE);
+  assert.equal(link.closed.reason, "timeout");
+  assert.equal(gateway.pairRequest, null);
+  const retry = await createHello({ identity: squatter, desktop, deviceId: "phone-squat-001", deviceName: "x", pairCommit: await pairCommit("phone", squatter.publicKey, createPairNonce()) });
+  const relink = memoryLink(gateway, { id: "squat-2" });
+  await relink.conn.receive(retry.envelope);
+  await assert.rejects(finishHello(retry.state, relink.sent.at(-1)), (error) => error.message === "rejected");
+});
+
+test("LAN pair requests stop for everyone once too many codes were drawn, whatever the source", async (t) => {
+  let prompts = 0;
+  const { desktop, candidates } = await rig(t, () => {
+    prompts++;
+    return false;
+  }, { pairBackoffMs: [0] });
+  const draws = [];
+  for (let i = 0; i < 6; i += 1) {
+    const client = await phone(desktop, `phone-rotating-${i}`);
+    draws.push(await client.connect(candidates, { pairRequest: true, confirmCode: yes }).then(() => "paired", (error) => error.message));
+  }
+  assert.deepEqual(draws, ["rejected", "rejected", "rejected", "rejected", "rejected", "rate-limited"]);
+  assert.equal(prompts, 5);
+});
