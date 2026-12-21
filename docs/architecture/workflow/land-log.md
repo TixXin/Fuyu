@@ -12,6 +12,8 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-21 | Mac | #2309 | 5 | 约 16 分 | 约 40 分 | 0 | 无 | 推手；C292、D247.2 名册工作流（`.github` 受保护，读过 diff），先 `mq:verify 09e179486` 全过；关 #2306，#2307 `--keep-open`（进行中） |
+| 2026-12-21 | Mac | — | 6 | 约 48 分 | 14 分 | 1 | mq:verify 5512c13e2 没过：verify、ci；这一批到 5512c13e2，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-21T15-23-34-031Z-5512c13e2.log；同一批推手已手动推（#2308，含 438ee3fcc 拆测试文件），这条作废 | autoland |
 | 2026-12-21 | Mac | #2308 | 7 | 无 | 约 25 分 | 1 | 合入前整合检查拒推：5512c13e2 后 contributors.test.mjs 428 行超限，推手拆出 contributors-schedule.test.mjs（438ee3fcc） | 推手；C291、D247.1、贡献者卡片与移除说明，`--unverified` 走 CI；关 #2303 #2304 |
 | 2026-12-21 | Mac | #2305 | 6 | 约 23 分 | 约 35 分 | 0 | 无 | 推手；C290（Rust/macOS）先 `mq:verify 9f4709638` 四项全过；关 #2296 #2297 #2301 |
 | 2026-12-21 | Mac | #2298 | 2 | 无 | 约 20 分 | 0 | 无 | 推手；E125.16 base-desktop-widgets 摘 private，`--unverified` 走 CI；#2227 `--keep-open`（试点中） |

@@ -22,6 +22,7 @@ import { releaseClock } from "./timing.mjs";
 import { publishToSite, siteDown } from "./site-import.mjs";
 import { createNotifier } from "./notify.mjs";
 import { installLocally, renderShareImage, tellShippedIssues, updateBetaChannel, verifyChannels } from "./post-publish.mjs";
+import { updateHomebrewTap } from "./homebrew-tap.mjs";
 import { lockHeld, takeLock } from "../build/build-exe.mjs";
 import { mainCheckout, PUBLISH_DIR, targetDir } from "../build/build-dirs.mjs";
 
@@ -266,6 +267,7 @@ if (stagedMsix) console.log(`Microsoft Store package ready: ${stagedMsix} (uploa
 
 updateBetaChannel(revision, steps);
 verifyChannels(steps);
+updateHomebrewTap(steps);
 if (issueComments) await tellShippedIssues(revision, steps);
 releaseClock.mark("issue comments");
 if (shareImage) renderShareImage(steps);
