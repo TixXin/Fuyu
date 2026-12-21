@@ -21,7 +21,7 @@
 - 打包头像：`src/desktop/ui/features/updater/contributors/data/avatars/`（GitHub 头像为 `gh-<login>.png`，群友头像为 `wx-<id>.jpg`；页面通过 `import.meta.glob` 解析，缺失或加载失败时显示按名字确定性着色的首字母圆）
 - 人工备注：`scripts/build/contributors-notes.json`（维护角色、中英文贡献说明、里程碑、社区致谢与机器人信息；无人工说明的成员不显示描述行）
 
-**移除请求**：群友昵称和头像来自浮汐收集的群反馈，没有逐人征得同意（用户定 2026-12-21 先公开展示）。每个视图底部的说明行写着「不想出现在这里？提个 issue 或在群里说一声，我们会移除」。收到请求后把该人的 GitHub 登录名、群友 id 或群昵称加进 `scripts/build/contributors-notes.json` 的 `excluded` 数组，删掉 `data/avatars/` 里对应头像，重跑 `pnpm contributors:update` 后提交（之后每天自动更新也不会再把他加回来）；已发布的旧安装包里仍会留着，下一版起不再显示。
+**移除与免提及请求**：群友昵称和头像来自浮汐收集的群反馈，没有逐人征得同意（用户定 2026-12-21 先公开展示）。每个视图底部的说明行写着「不想出现在这里？提个 issue 或在群里说一声，我们会移除」。收到移除请求后把该人的 GitHub 登录名、群友 id 或群昵称加进 `scripts/build/contributors-notes.json` 的 `excluded` 数组，删掉 `data/avatars/` 里对应头像，重跑 `pnpm contributors:update` 后提交（之后每天自动更新也不会再把他加回来）；已发布的旧安装包里仍会留着，下一版起不再显示。若对方愿意保留上榜、仅不想在置顶名册 issue 中被自动 `@` 提醒，把 GitHub 登录名加入 `scripts/build/contributors-notes.json` 的 `noMention` 数组即可。
 
 需要刷新数据时，在仓库根目录运行：
 
@@ -57,4 +57,26 @@ pnpm contributors:schedule --install | --uninstall | --status
   - **macOS**：launchd 用户代理 `~/Library/LaunchAgents/com.tixxin.fuyu.contributors.plist`（标签 `com.tixxin.fuyu.contributors`，`StartCalendarInterval` 为每日 04:30）。
   - **Windows**：计划任务 `FuyuContributors`（`schtasks /SC DAILY /ST 04:30`）。
   - **运行日志**：`~/.fuyu-dispatch/contributors.out.log`。
+
+## 置顶名册 issue
+
+仓库维护一条带标签 `contributors-showcase` 的长期置顶锁定 issue（维护者与 Actions 仍可评论），以中英双语展示完整贡献者名册，并在 GitHub 贡献者第一次上榜时发欢迎评论 `@` 提醒：
+
+- **群岛横幅 SVG**：`docs/assets/contributors/isles-dark.svg`（深海夜空）与 `docs/assets/contributors/isles-light.svg`（晴天浅海），由 `scripts/build/contributorsBanner.mjs` 随本机 `pnpm contributors:update` 一并生成并提交（头像缩放内嵌为 base64，单张控制在 1 MB 内，正文通过 `<picture>` 按系统深浅主题切换并附内容哈希 `?v=<hash>` 刷新缓存；Actions 不提交代码）。
+- **正文结构**：由 `scripts/build/contributorsIssueRender.mjs` 生成，包含深浅横幅、统计数字条、起源与主创三张大卡、代码贡献者网格、GitHub 议题作者网格、微信群伙伴网格（仅昵称、头像与反馈数，不含微信号）、插件仓库（`TixXin/fuyu-plugins` 等）作者、最近 30 天新面孔、折叠里程碑时间线、参与与退出说明，以及页脚隐藏标记 `<!-- fuyu-contributors:v1 {...} -->`。正文内人名全部使用链接而非 `@`，避免日常更新正文时重复打扰。
+- **首次 `@` 提醒**：由 `scripts/build/contributorsIssueMentions.mjs` 对比代码贡献者、议题作者与插件仓库作者和隐藏标记中的 `mentioned` 名单，自动排除维护者（`TixXin`）、机器人、`notes.excluded` 与 `notes.noMention` 名单；新人按每条评论最多 10 人分批发出欢迎评论，评论成功后再写回隐藏标记。
+- **自动同步工作流**：`.github/workflows/contributors-issue.yml` 在 `main` 上贡献者数据、横幅或相关脚本变更时触发，并每天北京时间 `05:30`（UTC `21:30`）兜底运行一次；支持手动 `workflow_dispatch`（默认 `dry_run: true` 仅预演）；权限仅申请 `contents: read` 与 `issues: write`。
+
+常用命令：
+
+```bash
+pnpm contributors:issue --preview <目录>
+pnpm contributors:issue --dry-run
+pnpm contributors:issue --apply
+```
+
+- `--preview <目录>`：调用 `gh api markdown` 以 GFM 渲染正文并替换横幅与群友头像为本地副本，生成带深浅主题切换的本地 `index.html` 供目检。
+- `--dry-run`：仅只读查询现有置顶 issue，打印计划更新的正文板块、排除统计与待 `@` 分批清单，不修改 GitHub。
+- `--apply`：查找 `contributors-showcase` issue（不存在时自动创建、置顶并锁定），分批发送首次欢迎评论并更新正文。
+
 
