@@ -32,8 +32,9 @@ if (sample && sample.now !== undefined && sample.now !== null) {
   const RealDate = Date;
   const start = new RealDate(sample.now).getTime();
   if (Number.isNaN(start)) throw new Error("sample.now is not a date: " + String(sample.now));
-  const offset = start - RealDate.now();
-  const now = ${live ? "() => RealDate.now() + offset" : "() => start"};
+  const readNow = typeof given.now === "function" ? given.now : () => RealDate.now();
+  const offset = start - readNow();
+  const now = ${live ? "() => readNow() + offset" : "() => start"};
   globalThis.Date = class extends RealDate {
     constructor(...args) {
       if (args.length === 0) super(now());
