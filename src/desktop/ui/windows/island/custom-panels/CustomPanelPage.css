@@ -1,4 +1,8 @@
 .custom-panel {
+  --custom-panel-cell-fill: rgba(var(--overlay-rgb, 255, 255, 255), 0.065);
+  --custom-panel-cell-line: rgba(var(--overlay-rgb, 255, 255, 255), 0.06);
+  --custom-panel-cell-radius: 16px;
+  --custom-panel-cell-shadow: none;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -72,9 +76,10 @@
   box-sizing: border-box;
   padding: 11px 12px;
   overflow: clip;
-  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.065);
-  border: 1px solid rgba(var(--overlay-rgb, 255, 255, 255), 0.06);
-  border-radius: 16px;
+  background: linear-gradient(var(--custom-panel-cell-fill), var(--custom-panel-cell-fill)) var(--island-panel-solid, transparent);
+  border: 1px solid var(--custom-panel-cell-line);
+  border-radius: var(--custom-panel-cell-radius);
+  box-shadow: var(--custom-panel-cell-shadow);
 }
 
 .custom-panel:not(.custom-panel--editing) .custom-panel__cell {

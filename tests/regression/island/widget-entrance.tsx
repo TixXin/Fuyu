@@ -84,7 +84,12 @@ const playing = () => grid()?.dataset.entrance ?? null;
 const overlay = () => root.querySelector(".custom-panel__entrance");
 const total = () => root.querySelector(".test-total")?.textContent ?? "";
 const cell = () => root.querySelector<HTMLElement>(".custom-panel__cell[data-widget='test-gauge']");
-const clear = (element: HTMLElement | null) => !element || getComputedStyle(element).backgroundColor === "rgba(0, 0, 0, 0)";
+const look = (element: Element | null) => {
+  if (!element) return "";
+  const style = getComputedStyle(element);
+  return [style.backgroundColor, style.backgroundImage, style.borderTopColor, style.borderTopLeftRadius].join(" | ");
+};
+const clear = (element: HTMLElement | null) => !element || (getComputedStyle(element).backgroundColor === "rgba(0, 0, 0, 0)" && getComputedStyle(element).backgroundImage === "none");
 
 function assertClipped(container: HTMLElement, anchor: HTMLElement, label: string) {
   const before = anchor.getBoundingClientRect().top - container.getBoundingClientRect().top;
@@ -140,6 +145,21 @@ async function runChecks() {
   assertClipped(root.querySelector<HTMLElement>(".island__surface")!, root.querySelector<HTMLElement>(".island__header")!, "自定义面板展开态 .island__surface 不会被焦点/scrollIntoView 隐式滚动");
 
   await close();
+  document.documentElement.dataset.skin = "onyx";
+  root.style.setProperty("--island-panel-solid", "rgb(24, 27, 35)");
+  try {
+    await open({ widgetEntrance: "trace" });
+    check(await until(() => playing() === "trace", 12), "曜石 + 面板渐隐下展开，小组件开始出场");
+    const plate = look(root.querySelector(".custom-panel__ghost-plate"));
+    check(await until(() => playing() === null), "曜石下出场动效自己结束");
+    const rest = look(cell());
+    check(plate === rest, `曜石下替身底板和真卡片的底色、描边、圆角一样，出场结束卡片不跳变（替身 ${plate}；卡片 ${rest}）`);
+    check(getComputedStyle(cell()!).backgroundColor === "rgb(24, 27, 35)", "开了面板渐隐时卡片垫着面板实心端的底色，不透出面板后面的窗口");
+    await close();
+  } finally {
+    delete document.documentElement.dataset.skin;
+    root.style.removeProperty("--island-panel-solid");
+  }
   const effects: string[] = [];
   for (let round = 0; round < 5; round += 1) {
     await open({ widgetEntrance: "shuffle" });

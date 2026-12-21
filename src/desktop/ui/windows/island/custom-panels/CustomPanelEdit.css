@@ -4,9 +4,9 @@
 }
 
 .custom-panel--editing .custom-panel__cell {
+  --custom-panel-cell-fill: rgba(var(--overlay-rgb, 255, 255, 255), 0.09);
+  --custom-panel-cell-line: rgba(var(--overlay-rgb, 255, 255, 255), 0.14);
   cursor: grab;
-  background: rgba(var(--overlay-rgb, 255, 255, 255), 0.09);
-  border-color: rgba(var(--overlay-rgb, 255, 255, 255), 0.14);
   animation: custom-panel-wiggle 135ms var(--motion-ease-in-out) calc(var(--motion-slow) + var(--wiggle-phase, 0ms)) infinite alternate;
 }
 

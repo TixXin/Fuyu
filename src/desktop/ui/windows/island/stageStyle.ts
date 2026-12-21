@@ -34,10 +34,13 @@ export function getIslandStageStyle(
     edge,
     target: mode,
   });
+  const fadeVariables: Partial<Record<"--island-panel-fade" | "--island-panel-solid", string>> = panelFade
+    ? { "--island-panel-fade": panelFade, "--island-panel-solid": "var(--island-fill)" }
+    : settings.panelFade ? { "--island-panel-fade": "initial" } : {};
 
   return ({
     "--island-fill": hexToRgba(settings.islandBackgroundColor, settings.opacity / 100),
-    ...(panelFade ? { "--island-panel-fade": panelFade } : settings.panelFade ? { "--island-panel-fade": "initial" } : {}),
+    ...fadeVariables,
     "--island-scale": mode === "collapsed" ? settings.collapsedScale : settings.expandedScale,
     "--island-collapsed-scale": settings.collapsedScale,
     "--island-expanded-scale": settings.expandedScale,
