@@ -29,8 +29,73 @@ function decodeBoundedPackageBase64(base64) {
   return buf;
 }
 
+function selectBatchOutcomes(parsed, plan, { allowMissing = false } = {}) {
+  const failed = [];
+  const skippedByIndex = new Map();
+  const entryById = new Map();
+  const recordSkip = (entry, info) => {
+    const record = {
+      index: entry.index,
+      fileName: entry.fileName,
+      ...(entry.id ? { id: entry.id } : {}),
+      code: info.code,
+      message: info.message,
+      ...(info.reason ? { reason: info.reason } : {}),
+      ...(Array.isArray(info.dependencies) && info.dependencies.length > 0 ? { dependencies: [...info.dependencies] } : {}),
+    };
+    failed.push(record);
+    skippedByIndex.set(entry.index, {
+      code: record.code,
+      message: record.message,
+      ...(record.reason ? { reason: record.reason } : {}),
+      ...(record.dependencies ? { dependencies: record.dependencies } : {}),
+    });
+  };
+
+  for (const entry of parsed) {
+    if (!entry.ok) {
+      recordSkip(entry, { code: entry.code, message: entry.message });
+    } else if (entry.signature.blocked) {
+      recordSkip(entry, {
+        code: "bad-official-signature",
+        reason: entry.signature.reason ?? undefined,
+        message: `Official plugin ${entry.id || entry.fileName} failed signature verification and cannot be installed from a file`,
+      });
+    } else if (entryById.has(entry.id)) {
+      recordSkip(entry, {
+        code: "duplicate-plugin",
+        message: `Duplicate plugin package ${entry.id} in batch`,
+      });
+    } else {
+      entryById.set(entry.id, entry);
+    }
+  }
+
+  const orderSet = new Set(plan.order);
+  for (const [id, entry] of entryById.entries()) {
+    if (!orderSet.has(id)) {
+      recordSkip(entry, {
+        code: "circular-dependency",
+        message: `Circular plugin dependency prevents installing ${id}`,
+      });
+    }
+  }
+
+  let orderedIds = plan.order;
+  if (!allowMissing) {
+    const resolved = excludeBrokenBatchEntries(plan.order, plan.missingByPlugin, plan.batchDepsByPlugin);
+    orderedIds = resolved.keptIds;
+    for (const [id, reason] of resolved.excluded.entries()) {
+      const entry = entryById.get(id);
+      if (entry) recordSkip(entry, reason);
+    }
+  }
+
+  return { orderedIds, entryById, failed, skippedByIndex };
+}
+
 export function createOfflineBatchInstaller({ dataDir, pluginsDir, appVersion, trust, nowFn, announceInstalled }) {
-  const parseEntries = (files, state, doc) => {
+  const parseEntries = (files, state, doc, indexKeyId) => {
     if (!Array.isArray(files) || files.length === 0) throw marketError("bad-params", "files must be a non-empty array");
     if (files.length > MAX_OFFLINE_BATCH_FILES) throw marketError("too-many-files", `Cannot process more than ${MAX_OFFLINE_BATCH_FILES} .fuyu packages at once`);
     const ymlEntries = readYmlEntries(join(pluginsDir, "plugins.yml"));
@@ -58,7 +123,7 @@ export function createOfflineBatchInstaller({ dataDir, pluginsDir, appVersion, t
         throw marketError("batch-too-large", `Selected .fuyu packages exceed the ${MAX_OFFLINE_BATCH_TOTAL_BYTES} byte batch size limit`);
       }
       try {
-        const { manifest, signature } = verifyManualPackageSignature({ buf, trust, doc, trustedAuthors: state.trustedAuthors });
+        const { manifest, signature } = verifyManualPackageSignature({ buf, trust, doc, indexKeyId, trustedAuthors: state.trustedAuthors });
         const inspected = inspectFuyuPackage(buf, { source: "manual", allowManual: true, appVersion, official: signature.officialScope });
         const fuyu = isObject(inspected.manifest?.fuyu) ? inspected.manifest.fuyu : {};
         const alreadyTrusted = signature.status !== "verified-market" && ymlEntries.get(inspected.id)?.trusted === true;
@@ -99,15 +164,17 @@ export function createOfflineBatchInstaller({ dataDir, pluginsDir, appVersion, t
   const inspectPackages = async (params) => {
     if (!isObject(params)) throw marketError("bad-params", "inspectPackages expects { files }");
     const state = readState(dataDir);
-    const { doc } = readVerifiedCachedIndex(dataDir, trust, nowFn());
-    const parsed = parseEntries(params.files, state, doc);
+    const { doc, keyId: indexKeyId } = readVerifiedCachedIndex(dataDir, trust, nowFn());
+    const parsed = parseEntries(params.files, state, doc, indexKeyId);
     const installedById = new Map(readInstalledPackages(pluginsDir).map((item) => [item.id, item]));
     const plan = planOfflinePackageBatch(parsed, installedById);
+    const outcome = selectBatchOutcomes(parsed, plan, { allowMissing: false });
 
     const items = parsed.map((entry) => {
       if (!entry.ok) return { index: entry.index, fileName: entry.fileName, ok: false, code: entry.code, message: entry.message };
       const missingDependencies = plan.missingByPlugin.get(entry.id) ?? [];
       const satisfiedByBatch = plan.batchDepsByPlugin.get(entry.id) ?? [];
+      const skipReason = outcome.skippedByIndex.get(entry.index) ?? null;
       return {
         index: entry.index,
         fileName: entry.fileName,
@@ -119,10 +186,20 @@ export function createOfflineBatchInstaller({ dataDir, pluginsDir, appVersion, t
         confirmation: { ...entry.confirmation, ...(missingDependencies.length > 0 ? { requiredPlugins: missingDependencies.map((dep) => dep.name) } : {}) },
         missingDependencies,
         satisfiedByBatch,
+        willInstall: skipReason === null,
+        skipReason,
       };
     });
     const canInstallAll = items.every((item) => item.ok && !item.signature?.blocked) && plan.duplicates.length === 0 && plan.cycles.length === 0 && plan.missingDependencies.length === 0;
-    return { items, order: plan.order, missingDependencies: plan.missingDependencies, duplicates: plan.duplicates, cycles: plan.cycles, canInstallAll };
+    return {
+      items,
+      order: plan.order,
+      installableIds: outcome.orderedIds,
+      missingDependencies: plan.missingDependencies,
+      duplicates: plan.duplicates,
+      cycles: plan.cycles,
+      canInstallAll,
+    };
   };
 
   const installFiles = async (params) => {
@@ -133,77 +210,37 @@ export function createOfflineBatchInstaller({ dataDir, pluginsDir, appVersion, t
     }
     const allowMissing = params.allowMissingDependencies === true;
     const allowPartial = params.allowPartial === true;
-    const { doc } = readVerifiedCachedIndex(dataDir, trust, nowFn());
-    const parsed = parseEntries(params.files, state, doc);
+    const { doc, keyId: indexKeyId } = readVerifiedCachedIndex(dataDir, trust, nowFn());
+    const parsed = parseEntries(params.files, state, doc, indexKeyId);
     const installedById = new Map(readInstalledPackages(pluginsDir).map((item) => [item.id, item]));
     const plan = planOfflinePackageBatch(parsed, installedById);
 
-    const failed = [];
-    for (const entry of parsed) {
-      if (!entry.ok) {
-        if (!allowPartial) throw marketError(entry.code, entry.message, { fileName: entry.fileName });
-        failed.push({ index: entry.index, fileName: entry.fileName, code: entry.code, message: entry.message });
-      } else if (entry.signature.blocked) {
-        const message = `Official plugin ${entry.id || entry.fileName} failed signature verification and cannot be installed from a file`;
-        if (!allowPartial) throw marketError("bad-official-signature", message, { fileName: entry.fileName, status: entry.signature.status, problems: entry.signature.problems });
-        failed.push({ index: entry.index, fileName: entry.fileName, id: entry.id, code: "bad-official-signature", message });
+    if (!allowPartial) {
+      for (const entry of parsed) {
+        if (!entry.ok) throw marketError(entry.code, entry.message, { fileName: entry.fileName });
+        if (entry.signature.blocked) {
+          const message = `Official plugin ${entry.id || entry.fileName} failed signature verification and cannot be installed from a file`;
+          throw marketError("bad-official-signature", message, {
+            fileName: entry.fileName,
+            status: entry.signature.status,
+            reason: entry.signature.reason ?? null,
+            problems: entry.signature.problems,
+          });
+        }
       }
-    }
-    if (plan.duplicates.length > 0 && !allowPartial) {
-      throw marketError("duplicate-plugin", `Duplicate plugin packages in batch: ${plan.duplicates.map((d) => d.id).join(", ")}`, { duplicates: plan.duplicates });
-    }
-    if (plan.cycles.length > 0 && !allowPartial) {
-      throw marketError("circular-dependency", `Circular plugin dependencies in batch: ${plan.cycles[0].join(" -> ")}`, { cycles: plan.cycles });
-    }
-    if (plan.missingDependencies.length > 0 && !allowMissing && !allowPartial) {
-      const detail = plan.missingDependencies.map((dep) => `${dep.plugin} requires ${dep.dependency}@${dep.range} (${dep.reason})`).join("; ");
-      throw marketError("missing-dependency", `Missing required plugin dependencies: ${detail}`, { missingDependencies: plan.missingDependencies });
-    }
-
-    const entryById = new Map();
-    for (const entry of parsed) {
-      if (!entry.ok || entry.signature.blocked) continue;
-      if (entryById.has(entry.id)) {
-        failed.push({
-          index: entry.index,
-          fileName: entry.fileName,
-          id: entry.id,
-          code: "duplicate-plugin",
-          message: `Duplicate plugin package ${entry.id} in batch`,
-        });
-        continue;
+      if (plan.duplicates.length > 0) {
+        throw marketError("duplicate-plugin", `Duplicate plugin packages in batch: ${plan.duplicates.map((d) => d.id).join(", ")}`, { duplicates: plan.duplicates });
       }
-      entryById.set(entry.id, entry);
-    }
-
-    const orderSet = new Set(plan.order);
-    for (const [id, entry] of entryById.entries()) {
-      if (!orderSet.has(id)) {
-        failed.push({
-          index: entry.index,
-          fileName: entry.fileName,
-          id,
-          code: "circular-dependency",
-          message: `Circular plugin dependency prevents installing ${id}`,
-        });
+      if (plan.cycles.length > 0) {
+        throw marketError("circular-dependency", `Circular plugin dependencies in batch: ${plan.cycles[0].join(" -> ")}`, { cycles: plan.cycles });
+      }
+      if (plan.missingDependencies.length > 0 && !allowMissing) {
+        const detail = plan.missingDependencies.map((dep) => `${dep.plugin} requires ${dep.dependency}@${dep.range} (${dep.reason})`).join("; ");
+        throw marketError("missing-dependency", `Missing required plugin dependencies: ${detail}`, { missingDependencies: plan.missingDependencies });
       }
     }
 
-    let orderedIds = plan.order;
-    if (!allowMissing) {
-      const resolved = excludeBrokenBatchEntries(plan.order, plan.missingByPlugin, plan.batchDepsByPlugin);
-      orderedIds = resolved.keptIds;
-      for (const [id, reason] of resolved.excluded.entries()) {
-        const entry = entryById.get(id);
-        failed.push({
-          index: entry.index,
-          fileName: entry.fileName,
-          id,
-          code: reason.code,
-          message: reason.message,
-        });
-      }
-    }
+    const { orderedIds, entryById, failed } = selectBatchOutcomes(parsed, plan, { allowMissing });
 
     const staged = [];
     const stagedEntries = [];

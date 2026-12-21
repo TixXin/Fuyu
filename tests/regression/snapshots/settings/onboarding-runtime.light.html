@@ -258,6 +258,35 @@
                         选择 .fuyu 插件包…
                       </button>
                     </div>
+                    <div class="onboarding-offline__batch-group" data-onboarding-fuyu-skipped="true">
+                      <span class="onboarding-offline__batch-label onboarding-offline__batch-label--warn">
+                        以下 1 个插件包不会安装
+                      </span>
+                      <ul class="onboarding-offline__batch">
+                        <li class="onboarding-offline__batch-item onboarding-offline__batch-item--skipped" data-fuyu-skip-kind="official-no-index">
+                          <span class="onboarding-offline__batch-name">
+                            @fuyu/stock@1.6.2
+                          </span>
+                          <span class="onboarding-offline__error">
+                            这台电脑还没联网验证过官方插件签名，联网一次后即可安装；也可以先以空岛开始
+                          </span>
+                        </li>
+                      </ul>
+                    </div>
+                    <div class="onboarding-offline__official-exit" data-onboarding-official-offline-exit="true">
+                      <p class="onboarding-offline__note">
+                        联网获取一次市场目录即可校验官方包签名，或直接先以空岛开始。
+                      </p>
+                      <div class="onboarding-offline__actions">
+                        <button class="onboarding__button onboarding__button--primary" data-action="onboarding-official-exit-empty-island" type="button">
+                          先以空岛开始
+                        </button>
+                        <button class="onboarding__button onboarding__button--quiet" data-action="onboarding-official-exit-refresh" type="button">
+                          <svg aria-hidden="true" class="lucide lucide-refresh-cw" fill="none" height="12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="12" xmlns="http://www.w3.org/2000/svg"></svg>
+                          联网验证市场目录
+                        </button>
+                      </div>
+                    </div>
                   </div>
                   <div class="onboarding-offline__card" data-offline-exit="empty-island">
                     <div class="onboarding-offline__card-head">

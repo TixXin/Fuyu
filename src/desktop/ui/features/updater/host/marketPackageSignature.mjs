@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { inspectPackage as inspectFuyuPackage, installPackage } from "../../../../../../packages/plugin-cli/src/installer.mjs";
-import { readPackage, verifyPackage } from "../../../../../../packages/plugin-manifest/src/index.mjs";
+import { readPackage, sha256Hex, verifyPackage } from "../../../../../../packages/plugin-manifest/src/index.mjs";
 import { isPublicKeyEntry } from "../../../../../../packages/plugin-market/src/index.mjs";
 import { missingRequiredPlugins } from "./marketDependencies.mjs";
 import { decodeBase64, isKeyEndorsedBy, isObject, marketError, readInstalledPackages, readState, readVerifiedCachedIndex, readYmlEntries, writeState } from "./marketStore.mjs";
@@ -39,7 +39,17 @@ export function repositoryOfManifest(manifest) {
   return null;
 }
 
-export function verifyManualPackageSignature({ buf, trust, doc = null, trustedAuthors = {} }) {
+function matchOfficialIndexEntry(doc, id, version, sha256) {
+  if (!doc || !Array.isArray(doc.plugins) || !id || !version || !sha256) return null;
+  const pluginEntry = doc.plugins.find((item) => item?.name === id && item?.publisher?.official === true);
+  if (!pluginEntry || !Array.isArray(pluginEntry.versions)) return null;
+  const expected = sha256.toLowerCase();
+  return pluginEntry.versions.find(
+    (item) => item?.version === version && typeof item?.sha256 === "string" && item.sha256.toLowerCase() === expected,
+  ) ?? null;
+}
+
+export function verifyManualPackageSignature({ buf, trust, doc = null, indexKeyId = null, trustedAuthors = {} }) {
   const parsed = readPackage(buf);
   const id = typeof parsed.manifest?.name === "string" ? parsed.manifest.name : "";
   const officialScope = id.toLowerCase().startsWith(OFFICIAL_SCOPE);
@@ -63,6 +73,27 @@ export function verifyManualPackageSignature({ buf, trust, doc = null, trustedAu
   }
 
   if (officialScope) {
+    if (!verified.signed && doc) {
+      const matched = matchOfficialIndexEntry(doc, id, verified.manifest?.version, sha256Hex(buf));
+      if (matched) {
+        return {
+          id,
+          manifest: verified.manifest,
+          signature: {
+            status: "verified-market",
+            role: "market",
+            keyId: indexKeyId ?? marketKeys[0]?.keyId ?? null,
+            officialScope: true,
+            blocked: false,
+            problems: [],
+          },
+        };
+      }
+    }
+    const reason = verified.signed ? "mismatch" : doc ? "not-in-index" : "no-market-index";
+    const defaultProblem = reason === "no-market-index"
+      ? "official package signature cannot be verified without a cached market index"
+      : "official package signature is missing and does not match the verified market index";
     return {
       id,
       manifest: verified.manifest,
@@ -72,7 +103,8 @@ export function verifyManualPackageSignature({ buf, trust, doc = null, trustedAu
         keyId: null,
         officialScope: true,
         blocked: true,
-        problems: verified.problems.length > 0 ? verified.problems : ["official package signature is missing"],
+        reason,
+        problems: verified.problems.length > 0 ? verified.problems : [defaultProblem],
       },
     };
   }
@@ -172,8 +204,8 @@ export function createManualPackageHandler({ dataDir, pluginsDir, appVersion, tr
     if (!isObject(params)) throw marketError("bad-params", "inspectPackage expects { base64 }");
     const buf = decodeBase64(params.base64);
     const state = readState(dataDir);
-    const { doc } = readVerifiedCachedIndex(dataDir, trust, nowFn());
-    const { signature } = verifyManualPackageSignature({ buf, trust, doc, trustedAuthors: state.trustedAuthors });
+    const { doc, keyId: indexKeyId } = readVerifiedCachedIndex(dataDir, trust, nowFn());
+    const { signature } = verifyManualPackageSignature({ buf, trust, doc, indexKeyId, trustedAuthors: state.trustedAuthors });
     const inspected = inspectFuyuPackage(buf, { source: "manual", allowManual: true, appVersion, official: signature.officialScope });
     const fuyu = isObject(inspected.manifest?.fuyu) ? inspected.manifest.fuyu : {};
     const alreadyTrusted = signature.status !== "verified-market" && readYmlEntries(join(pluginsDir, "plugins.yml")).get(inspected.id)?.trusted === true;
@@ -200,13 +232,13 @@ export function createManualPackageHandler({ dataDir, pluginsDir, appVersion, tr
     const state = readState(dataDir);
     if (state.manualAllowed !== true) throw marketError("manual-disabled", "Manual .fuyu package installation is turned off");
     const buf = decodeBase64(params.base64);
-    const { doc } = readVerifiedCachedIndex(dataDir, trust, nowFn());
-    const { id, manifest, signature } = verifyManualPackageSignature({ buf, trust, doc, trustedAuthors: state.trustedAuthors });
+    const { doc, keyId: indexKeyId } = readVerifiedCachedIndex(dataDir, trust, nowFn());
+    const { id, manifest, signature } = verifyManualPackageSignature({ buf, trust, doc, indexKeyId, trustedAuthors: state.trustedAuthors });
     if (signature.blocked) {
       throw marketError(
         "bad-official-signature",
         `Official plugin ${id || "package"} failed signature verification and cannot be installed from a file`,
-        { status: signature.status, problems: signature.problems },
+        { status: signature.status, reason: signature.reason ?? null, problems: signature.problems },
       );
     }
     const verified = signature.status === "verified-market";
