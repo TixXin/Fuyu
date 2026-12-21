@@ -1,4 +1,7 @@
+import type { MarketCatalogPlugin, MarketCatalogSnapshot, MarketPluginDetails, MarketVersionCandidate, PluginInstallConfirmation } from "@fuyu/plugin-services";
 import type { SettingsPluginMarketText } from "../../../src/desktop/ui/i18n/sections/settings/pluginMarket";
+import type { PluginMarketViewProps } from "../../../src/desktop/ui/windows/settings/PluginMarketView";
+import { ICON_SVG, RSS_DETAILS, UPDATED_AT } from "./pluginMarketFixtures";
 
 export function checkUnifiedCardLayout(
   stage: ParentNode,
@@ -37,5 +40,258 @@ export function checkDetailLead(
   check(
     Boolean(lead && lead.querySelector(".market-detail__summary")?.textContent?.trim() && sourceTag?.textContent === text.detail.official && categoryTag && networkTag?.textContent === text.card.network),
     "The detail header leads with a uniform summary and structured source, category, and network tags",
+  );
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+const loc = (zh: string, en: string) => ({ "zh-CN": zh, en });
+const caps = (more: Partial<PluginInstallConfirmation> = {}): PluginInstallConfirmation => ({
+  unreviewed: false,
+  network: [],
+  nodeApis: [],
+  provides: [],
+  replaces: [],
+  slots: ["island.page/v1"],
+  ...more,
+});
+const ver = (version: string, publishedAt: string, confirmation: Partial<PluginInstallConfirmation> = {}): MarketVersionCandidate => ({
+  version,
+  sha256: "d".repeat(64),
+  size: 64_512,
+  publishedAt,
+  confirmation: caps(confirmation),
+});
+
+function discoverySnapshot(now: number): MarketCatalogSnapshot {
+  const ago = (days: number) => new Date(now - days * DAY).toISOString();
+  const baseConfirm: Partial<PluginInstallConfirmation> = {
+    official: true,
+    provides: ["fuyu.desktop-widgets/v1"],
+    inject: { required: ["desktop.canvas/v1", "settings.kv/v1"], optional: ["settings"] },
+    permissions: ["desktop:layout", "desktop:media", "settings:desktop-widgets"],
+    slots: ["settings.section/v1"],
+  };
+  const plugins: MarketCatalogPlugin[] = [
+    {
+      name: "@fuyu/devices",
+      official: true,
+      publisher: { github: "TixXin", official: true },
+      displayName: loc("设备配对", "Device pairing"),
+      description: loc("让两台电脑互相认出来", "Lets two computers recognize each other"),
+      categories: ["utilities"],
+      icon: ICON_SVG,
+      firstPublishedAt: ago(55),
+      installedVersion: null,
+      enabled: false,
+      source: null,
+      revoked: false,
+      blocked: null,
+      install: ver("1.0.0", ago(55), { official: true }),
+      manual: null,
+      autoUpdate: null,
+    },
+    {
+      name: "@a/2fa",
+      official: false,
+      curation: { tier: "verified", reviewedBy: "TixXin" },
+      publisher: { github: "abramovathekla621", official: false },
+      displayName: loc("2FA 验证码", "2FA authenticator"),
+      description: loc("纯离线 TOTP/HOTP 验证码管理", "Offline TOTP and HOTP codes"),
+      categories: ["utilities"],
+      slots: ["island.page/v1", "desktop.widget/v1"],
+      icon: ICON_SVG,
+      firstPublishedAt: ago(4),
+      installedVersion: null,
+      enabled: false,
+      source: null,
+      revoked: false,
+      blocked: null,
+      install: ver("0.1.4", ago(4), { slots: ["island.page/v1", "desktop.widget/v1"] }),
+      manual: null,
+      autoUpdate: null,
+    },
+    {
+      name: "@fuyu/mobile-bridge",
+      official: true,
+      publisher: { github: "TixXin", official: true },
+      displayName: loc("手机远控", "Mobile remote"),
+      description: loc("在手机上查看会话并远程审批", "Check sessions and approve on your phone"),
+      categories: ["productivity"],
+      icon: ICON_SVG,
+      firstPublishedAt: ago(40),
+      installedVersion: null,
+      enabled: false,
+      source: null,
+      revoked: false,
+      blocked: null,
+      install: ver("0.38.0", ago(0.6), { official: true }),
+      manual: null,
+      autoUpdate: null,
+    },
+    {
+      name: "@fuyu/system-monitor",
+      official: true,
+      publisher: { github: "TixXin", official: true },
+      displayName: loc("系统监控", "System monitor"),
+      description: loc("在岛上查看 CPU、内存与网速", "CPU, memory, and network speed on the island"),
+      categories: ["utilities"],
+      icon: ICON_SVG,
+      firstPublishedAt: ago(45),
+      installedVersion: "1.4.0",
+      enabled: true,
+      source: "market",
+      revoked: false,
+      blocked: null,
+      install: ver("1.4.0", ago(0.5), { official: true }),
+      manual: null,
+      autoUpdate: null,
+    },
+    {
+      name: "@fuyu/weather",
+      official: true,
+      publisher: { github: "TixXin", official: true },
+      displayName: loc("天气", "Weather"),
+      description: loc("岛上和桌面上的实时天气与降雨提醒", "Live weather on the island and desktop"),
+      categories: ["information"],
+      slots: ["island.page/v1", "island.widget/v1"],
+      icon: ICON_SVG,
+      firstPublishedAt: ago(50),
+      installedVersion: "1.9.1",
+      enabled: true,
+      source: "market",
+      revoked: false,
+      blocked: null,
+      install: ver("1.10.0", ago(0.4), { official: true, network: ["api.open-meteo.com"], slots: ["island.page/v1", "island.widget/v1"] }),
+      manual: ver("1.10.0", ago(0.4), { official: true, network: ["api.open-meteo.com"], slots: ["island.page/v1", "island.widget/v1"] }),
+      autoUpdate: ver("1.10.0", ago(0.4), { official: true, network: ["api.open-meteo.com"], slots: ["island.page/v1", "island.widget/v1"] }),
+    },
+    {
+      name: "@fuyu/base-desktop-widgets",
+      official: true,
+      publisher: { github: "TixXin", official: true },
+      displayName: loc("桌面组件", "Desktop widgets"),
+      description: loc("把浮屿与插件小组件固定在桌面壁纸上方，支持多屏布局、材质外观与布局预设。", "Pin Fuyu and plugin widget cards onto your desktop wallpaper with multi-display layouts and presets."),
+      categories: ["utilities", "productivity"],
+      keywords: ["桌面组件", "桌面小组件", "desktop widgets", "desktop canvas"],
+      slots: ["settings.section/v1"],
+      icon: ICON_SVG,
+      firstPublishedAt: ago(0.2),
+      installedVersion: "1.0.0",
+      enabled: true,
+      source: "market",
+      revoked: false,
+      blocked: null,
+      install: ver("1.0.0", ago(0.2), baseConfirm),
+      manual: null,
+      autoUpdate: null,
+    },
+  ];
+  return {
+    plugins,
+    installed: [
+      { id: "@fuyu/base-desktop-widgets", version: "1.0.0", source: "market", enabled: true, reach: { slots: ["settings.section/v1"], services: ["desktop.canvas/v1"], config: false } },
+      { id: "@fuyu/system-monitor", version: "1.4.0", source: "market", enabled: true, reach: { slots: ["island.page/v1"], services: [], config: true } },
+      { id: "@fuyu/weather", version: "1.9.1", source: "market", enabled: true, reach: { slots: ["island.page/v1", "island.widget/v1"], services: [], config: true } },
+    ],
+    marketSince: ago(60),
+    updatedAt: UPDATED_AT,
+    manualAllowed: false,
+    error: null,
+  };
+}
+
+export async function checkMarketDiscovery({
+  browseStage,
+  marketDetails,
+  view,
+  card,
+  cards,
+  click,
+  press,
+  type,
+  waitFor,
+  zh,
+  check,
+}: {
+  browseStage: ParentNode;
+  marketDetails: Record<string, MarketPluginDetails>;
+  view: (key: string, title: string, props?: Partial<PluginMarketViewProps>, narrow?: boolean) => Promise<{ stage: HTMLElement; unmount: () => Promise<void> }>;
+  card: (stage: ParentNode, name: string) => HTMLElement | null;
+  cards: (stage: ParentNode, section: string) => (string | null)[];
+  click: (element: Element | null | undefined) => Promise<void>;
+  press: (element: Element, key: string) => Promise<void>;
+  type: (input: HTMLInputElement, value: string) => Promise<void>;
+  waitFor: <T>(find: () => T | null | undefined, what: string) => Promise<T>;
+  zh: boolean;
+  check: (condition: unknown, message: string) => void;
+}) {
+  check(!browseStage.querySelector("[data-market-section='weekly-new']"), "The weekly-new bar stays hidden when no plugin was first listed in the last 7 days");
+  marketDetails["@fuyu/base-desktop-widgets"] = {
+    ...RSS_DETAILS,
+    name: "@fuyu/base-desktop-widgets",
+    displayName: loc("桌面组件", "Desktop widgets"),
+    description: loc("把浮屿与插件小组件固定在桌面壁纸上方", "Pin Fuyu and plugin widget cards onto your desktop wallpaper"),
+    installedVersion: "1.0.0",
+    latestVersion: "1.0.0",
+    try: false,
+    network: [],
+  };
+  const snapshot = discoverySnapshot(Date.now());
+  const discovery = await view("discovery", zh ? "上新与更新发现" : "Discovering new and updated plugins", { snapshot });
+  const { stage } = discovery;
+
+  const weeklyItems = [...stage.querySelectorAll<HTMLElement>("[data-market-section='weekly-new'] [data-market-weekly-new]")].map((node) => node.dataset.marketWeeklyNew);
+  check(
+    weeklyItems.join(",") === "@fuyu/base-desktop-widgets,@a/2fa"
+      && Boolean(stage.querySelector("[data-market-weekly-new='@fuyu/base-desktop-widgets'] [data-weekly-state='installed']")),
+    `Weekly-new strip lists 7-day first-listed plugins including auto-installed base-desktop-widgets (${weeklyItems.join(",")})`,
+  );
+  await click(stage.querySelector("[data-market-weekly-new='@fuyu/base-desktop-widgets']"));
+  const detail = await waitFor(() => document.querySelector<HTMLElement>("[data-market-detail-modal='@fuyu/base-desktop-widgets']"), "base-desktop-widgets detail modal");
+  await press(detail, "Escape");
+  check(!document.querySelector("[data-market-detail-modal='@fuyu/base-desktop-widgets']"), "Clicking a weekly-new item opens its detail modal");
+
+  await click(stage.querySelector(".market-toolbar .select-control__trigger"));
+  await click(stage.querySelector(".market-toolbar .select-control__option[data-value='newest']"));
+  const newestOrder = cards(stage, "newest").join(",");
+  check(
+    newestOrder === "@fuyu/base-desktop-widgets,@fuyu/weather,@fuyu/system-monitor,@fuyu/mobile-bridge,@a/2fa,@fuyu/devices",
+    `Newest sort orders by latest listing or release time and includes installed and updatable plugins (got ${newestOrder})`,
+  );
+  check(
+    Boolean(card(stage, "@fuyu/base-desktop-widgets")?.querySelector("[data-new='true']"))
+      && !card(stage, "@fuyu/base-desktop-widgets")?.querySelector("[data-recent-update]")
+      && Boolean(card(stage, "@fuyu/weather")?.querySelector("[data-recent-update='1.10.0']"))
+      && !card(stage, "@fuyu/weather")?.querySelector("[data-new]")
+      && Boolean(card(stage, "@fuyu/system-monitor")?.querySelector("[data-recent-update='1.4.0']"))
+      && Boolean(card(stage, "@fuyu/system-monitor")?.querySelector(".market-card__installed"))
+      && Boolean(card(stage, "@fuyu/weather")?.querySelector("[data-action='market-update']"))
+      && !card(stage, "@fuyu/devices")?.querySelector("[data-new], [data-recent-update]"),
+    "Newest cards distinguish newly listed plugins from recently updated versions and show installed or update actions",
+  );
+
+  await click(stage.querySelector("[data-market-surface='desktop-widget']"));
+  const desktopNewest = cards(stage, "newest").join(",");
+  check(
+    desktopNewest === "@fuyu/base-desktop-widgets,@fuyu/weather,@a/2fa"
+      && !card(stage, "@fuyu/base-desktop-widgets")?.querySelector("[data-action='market-add-to-desktop']"),
+    `Desktop widgets surface includes foundation capability plugins like base-desktop-widgets without offering a widget card pin action (got ${desktopNewest})`,
+  );
+  const searchInput = stage.querySelector<HTMLInputElement>(".market-toolbar input")!;
+  await type(searchInput, zh ? "桌面组件" : "Desktop widgets");
+  await waitFor(() => cards(stage, "results")[0] === "@fuyu/base-desktop-widgets", "searching Desktop widgets on desktop-widget surface");
+  check(cards(stage, "results")[0] === "@fuyu/base-desktop-widgets", "Searching Desktop widgets finds @fuyu/base-desktop-widgets first");
+  await click(stage.querySelector(".plugin-search__clear"));
+  await click(stage.querySelector("[data-market-surface='island']"));
+
+  const narrow = await view("discovery-narrow", zh ? "上新与更新发现（窄窗口）" : "Discovering new and updated plugins (narrow)", { snapshot }, true);
+  await click(narrow.stage.querySelector(".market-toolbar .select-control__trigger"));
+  await click(narrow.stage.querySelector(".market-toolbar .select-control__option[data-value='newest']"));
+  const narrowWeekly = narrow.stage.querySelector<HTMLElement>("[data-market-section='weekly-new']")!;
+  const narrowCards = [...narrow.stage.querySelectorAll<HTMLElement>(".market-card")];
+  check(
+    narrowWeekly.scrollWidth <= narrowWeekly.clientWidth + 1
+      && narrowCards.every((node) => node.scrollWidth <= node.clientWidth + 1),
+    "Weekly-new bar and newest cards do not overflow in a 340px narrow window",
   );
 }

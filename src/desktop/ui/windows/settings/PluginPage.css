@@ -70,6 +70,7 @@
 .plugin-badge--official { color: var(--color-accent); border-color: color-mix(in srgb, var(--color-accent) 45%, transparent); }
 .plugin-badge--warn { color: var(--warning-text, #ffd166); border-color: color-mix(in srgb, var(--warning-text, #ffd166) 45%, transparent); }
 .plugin-badge--new { color: var(--mint-text, #7ee2b8); border-color: color-mix(in srgb, var(--mint-text, #7ee2b8) 45%, transparent); }
+.plugin-badge--update { color: var(--info-text, var(--color-accent)); border-color: color-mix(in srgb, var(--info-text, var(--color-accent)) 45%, transparent); }
 .plugin-verified { flex: none; display: inline-grid; place-items: center; width: 15px; height: 15px; color: var(--color-on-accent); background: var(--color-accent); border-radius: 50%; }
 
 .plugin-icon {

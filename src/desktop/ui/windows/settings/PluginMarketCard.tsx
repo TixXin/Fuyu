@@ -6,7 +6,7 @@ import { OfficialMark } from "./OfficialMark";
 import { iconSources } from "./pluginIconSources";
 import { PluginLogo } from "./PluginLogo";
 import { PluginMarketCover } from "./PluginMarketCover";
-import { formatInstallCount, hasUpdate, localized, offeredCandidate, pluginCurationTier, pluginInstalls, pluginSurfaceKind } from "./pluginMarketModel";
+import { formatInstallCount, hasUpdate, isDesktopCapabilityPlugin, localized, offeredCandidate, pluginCurationTier, pluginInstalls, pluginSurfaceKind } from "./pluginMarketModel";
 import { marketActionCandidate } from "./pluginRowStatus";
 import { PublisherAvatar } from "./PublisherAvatar";
 
@@ -74,17 +74,25 @@ export function PluginMarketCardAction({ plugin, compact = false, onInstall, onM
   return <button className="plugin-btn plugin-btn--sm plugin-btn--primary" type="button" data-action="market-install" onClick={(event) => stop(event, () => onInstall(plugin))}>{text.install}</button>;
 }
 
-export function PluginMarketCard({ plugin, categoryName, isNew = false, ...handlers }: MarketCardHandlers & { plugin: MarketCatalogPlugin; categoryName: (id: string) => string; isNew?: boolean }) {
+export function PluginMarketCard({ plugin, categoryName, isNew = false, recentUpdateVersion = null, ...handlers }: MarketCardHandlers & { plugin: MarketCatalogPlugin; categoryName: (id: string) => string; isNew?: boolean; recentUpdateVersion?: string | null }) {
   const { locale } = useLocale();
   const text = useTranslation().settings.pluginHost.marketPage.card;
   const title = localized(plugin.displayName, locale, plugin.name);
   const description = localized(plugin.description, locale, "");
   const candidate = offeredCandidate(plugin);
-  const version = candidate?.version ?? plugin.installedVersion;
+  const updating = hasUpdate(plugin);
+  const versionLabel = updating && plugin.installedVersion && candidate?.version
+    ? text.updateLine(plugin.installedVersion, candidate.version)
+    : plugin.installedVersion && !updating
+      ? `v${plugin.installedVersion}`
+      : candidate?.version
+        ? `v${candidate.version}`
+        : null;
   const publisher = plugin.official ? text.officialPublisher : plugin.publisher.github;
-  const sub = [publisher, version ? `v${version}` : null].filter(Boolean).join(" · ");
+  const sub = [publisher, versionLabel].filter(Boolean).join(" · ");
   const category = plugin.categories[0] ? categoryName(plugin.categories[0]) : null;
   const surfaceKind = pluginSurfaceKind(plugin);
+  const showDesktopTag = surfaceKind === "desktop-widget" || (surfaceKind === "island" && isDesktopCapabilityPlugin(plugin));
   const curationTier = pluginCurationTier(plugin);
   const installs = pluginInstalls(plugin);
   const showFreshTag = Boolean(candidate?.fresh && !plugin.official && !plugin.installedVersion);
@@ -98,7 +106,11 @@ export function PluginMarketCard({ plugin, categoryName, isNew = false, ...handl
             <div className="market-card__line">
               <button className="market-card__name" type="button" title={title} onClick={() => handlers.onOpen(plugin)}>{title}</button>
               {plugin.official ? <OfficialMark /> : null}
-              {isNew ? <span className="plugin-badge plugin-badge--new" title={text.isNewTitle} data-new="true">{text.isNew}</span> : null}
+              {isNew ? (
+                <span className="plugin-badge plugin-badge--new" title={text.isNewTitle} data-new="true">{text.isNew}</span>
+              ) : recentUpdateVersion ? (
+                <span className="plugin-badge plugin-badge--update" title={text.recentUpdateTitle} data-recent-update={recentUpdateVersion}>{text.recentUpdate(recentUpdateVersion)}</span>
+              ) : null}
               {plugin.revoked && plugin.installedVersion ? <span className="plugin-badge market-badge--bad">{text.revoked}</span> : null}
             </div>
             {sub ? (
@@ -119,7 +131,7 @@ export function PluginMarketCard({ plugin, categoryName, isNew = false, ...handl
           {plugin.sourceMismatch ? <span className="market-tag market-tag--warn" data-market-tag="source-mismatch">{text.sourceMismatch(plugin.sourceMismatch.pinned.id === "official" ? text.officialSource : plugin.sourceMismatch.pinned.name)}</span> : null}
           {curationTier === "recommended" ? <span className="market-tag market-tag--accent" data-market-tag="curation">{text.curationTier.recommended}</span> : null}
           {curationTier === "verified" ? <span className="market-tag" data-market-tag="curation">{text.curationTier.verified}</span> : null}
-          {surfaceKind === "desktop-widget" ? <span className="market-tag market-tag--accent" data-market-tag="surface">{text.desktopWidgetTag}</span> : null}
+          {showDesktopTag ? <span className="market-tag market-tag--accent" data-market-tag="surface">{text.desktopWidgetTag}</span> : null}
           {surfaceKind === "hybrid" ? <span className="market-tag market-tag--accent" data-market-tag="surface">{text.hybridWidgetTag}</span> : null}
           {category ? <span className="market-tag" data-market-tag="category">{category}</span> : null}
           {candidate ? (

@@ -6,7 +6,7 @@ import "../../../src/desktop/ui/styles/base.css";
 import "../../../src/desktop/ui/windows/settings/SettingsWindow.css";
 import { ipc, locale, market, NORMAL, HOST } from "./pluginPageMocks";
 import { ICON_SVG, MARKET_BUNDLES, MARKET_PLUGINS, marketFixture, REMOTE_ICON, RSS_DETAILS, TOOLBOX_PACKAGE } from "./pluginMarketFixtures";
-import { checkDetailLead, checkUnifiedCardLayout } from "./pluginMarketCurationChecks";
+import { checkDetailLead, checkMarketDiscovery, checkUnifiedCardLayout } from "./pluginMarketCurationChecks";
 import { checkManualSignatureModals } from "./pluginMarketSignatureChecks";
 import { checkMarketDependents } from "./pluginMarketDependents";
 import { I18nProvider, TRANSLATIONS } from "../../../src/desktop/ui/i18n";
@@ -379,7 +379,6 @@ try {
   const handed = await mount("handed", "handed", <PluginMarketPage connect={connect} />);
   check(handed.stage.querySelector<HTMLInputElement>(".market-toolbar input")?.value === "notes" && cards(handed.stage, "results").length === 1, "A search handed over from the plugin page is filled in");
   await handed.unmount();
-
   const side = await mount("settings-search", "settings-search", <><div style={{ width: 212 }}><SettingsSidebar category="general" onCategoryChange={(page) => opened.push(`sidebar:${page}`)} onRowOpen={() => undefined} /></div><PluginMarketPage connect={connect} /></>);
   const sideInput = side.stage.querySelector<HTMLInputElement>(".settings-sidebar__search input")!;
   const marketHits = () => [...side.stage.querySelectorAll<HTMLElement>("[data-market-hits] [data-market-hit]")].map((hit) => hit.dataset.marketHit);
@@ -391,6 +390,7 @@ try {
   check(opened.includes("sidebar:pluginMarket") && await modal("[data-stage='settings-search'] [data-market-detail-modal='@someone/notes']"), "Clicking it goes to the market page and opens that plugin's detail, even when the market page is already showing");
   await side.unmount();
   await checkMarketDependents({ check, click, press, settle, waitFor });
+  await checkMarketDiscovery({ browseStage: stage, marketDetails: market.details, view, card, cards, click, press, type, waitFor, zh, check });
   check(!document.querySelector("[data-installed-toast]"), "No timed install toast remains on the page before snapshot");
   results.textContent = messages.join("\n");
   document.documentElement.dataset.testResult = "passed";

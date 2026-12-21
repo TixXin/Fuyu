@@ -102,6 +102,26 @@ export function isDesktopWidgetPlugin(plugin: MarketCatalogPlugin): boolean {
   return kind === "desktop-widget" || kind === "hybrid";
 }
 
+function isDesktopServiceName(name: string): boolean {
+  return name === "fuyu.desktop-widgets/v1" || name.startsWith("desktop.") || name.startsWith("fuyu.desktop-");
+}
+
+export function isDesktopCapabilityPlugin(plugin: MarketCatalogPlugin): boolean {
+  if (pluginSlots(plugin).some((slot) => slot.startsWith("desktop."))) return true;
+  const confirmation = offeredCandidate(plugin)?.confirmation;
+  if (!confirmation) return false;
+  const services = [
+    ...confirmation.provides,
+    ...confirmation.replaces,
+    ...(confirmation.inject?.required ?? []),
+    ...(confirmation.inject?.optional ?? []),
+  ];
+  if (services.some(isDesktopServiceName)) return true;
+  return (confirmation.permissions ?? []).some(
+    (perm) => perm === "settings:desktop-widgets" || (perm.startsWith("desktop:") && perm !== "desktop:bounds"),
+  );
+}
+
 export function isIslandMarketPlugin(plugin: MarketCatalogPlugin): boolean {
   return pluginSurfaceKind(plugin) !== "desktop-widget";
 }
@@ -110,7 +130,7 @@ export function filterPluginsBySurface(
   plugins: readonly MarketCatalogPlugin[],
   surface: PluginMarketSurface,
 ): MarketCatalogPlugin[] {
-  if (surface === "desktop-widget") return plugins.filter(isDesktopWidgetPlugin);
+  if (surface === "desktop-widget") return plugins.filter((plugin) => isDesktopWidgetPlugin(plugin) || isDesktopCapabilityPlugin(plugin));
   if (surface === "island") return plugins.filter(isIslandMarketPlugin);
   return [];
 }
@@ -243,6 +263,8 @@ function rank(plugin: MarketCatalogPlugin): number {
 }
 
 const DAY = 24 * 60 * 60 * 1000;
+export const WEEKLY_NEW_DAYS = 7;
+export const RECENT_UPDATE_DAYS = 7;
 export const NEW_LISTING_DAYS = 14;
 export const MARKET_SETTLE_DAYS = 30;
 
@@ -259,19 +281,56 @@ function firstListedAt(plugin: MarketCatalogPlugin): number {
   return timeOf(plugin.firstPublishedAt) ?? publishedAt(plugin);
 }
 
-export function newListings(plugins: readonly MarketCatalogPlugin[], marketSince: string | null | undefined, now: number): ReadonlySet<string> {
+function newestAt(plugin: MarketCatalogPlugin): number {
+  return Math.max(firstListedAt(plugin), publishedAt(plugin));
+}
+
+function isMarketSettled(marketSince: string | null | undefined, now: number): boolean {
   const since = timeOf(marketSince);
-  if (since === null || now - since < MARKET_SETTLE_DAYS * DAY) return new Set();
+  return since !== null && now - since >= MARKET_SETTLE_DAYS * DAY;
+}
+
+export function newListings(plugins: readonly MarketCatalogPlugin[], marketSince: string | null | undefined, now: number): ReadonlySet<string> {
+  if (!isMarketSettled(marketSince, now)) return new Set();
   return new Set(plugins.flatMap((plugin) => {
     const first = timeOf(plugin.firstPublishedAt);
     return first !== null && first <= now && now - first < NEW_LISTING_DAYS * DAY ? [plugin.name] : [];
   }));
 }
 
+export function weeklyNewPlugins(plugins: readonly MarketCatalogPlugin[], marketSince: string | null | undefined, now: number): MarketCatalogPlugin[] {
+  if (!isMarketSettled(marketSince, now)) return [];
+  return plugins
+    .flatMap((plugin, index) => {
+      if (plugin.revoked || plugin.blocked) return [];
+      const first = timeOf(plugin.firstPublishedAt);
+      return first !== null && first <= now && now - first < WEEKLY_NEW_DAYS * DAY ? [{ plugin, first, index }] : [];
+    })
+    .sort((a, b) => b.first - a.first || a.index - b.index)
+    .map(({ plugin }) => plugin);
+}
+
+export function recentUpdates(plugins: readonly MarketCatalogPlugin[], marketSince: string | null | undefined, now: number): ReadonlyMap<string, string> {
+  if (!isMarketSettled(marketSince, now)) return new Map();
+  const newSet = newListings(plugins, marketSince, now);
+  const map = new Map<string, string>();
+  for (const plugin of plugins) {
+    if (newSet.has(plugin.name)) continue;
+    const first = timeOf(plugin.firstPublishedAt);
+    const candidate = offeredCandidate(plugin);
+    const latest = timeOf(candidate?.publishedAt);
+    const version = candidate?.version;
+    if (first !== null && latest !== null && version && latest > first && latest <= now && now - latest < RECENT_UPDATE_DAYS * DAY) {
+      map.set(plugin.name, version);
+    }
+  }
+  return map;
+}
+
 export function sortPlugins(plugins: readonly MarketCatalogPlugin[], sort: PluginMarketSort): MarketCatalogPlugin[] {
   const indexed = plugins.map((plugin, index) => ({ plugin, index }));
   indexed.sort((a, b) => {
-    if (sort === "newest") return firstListedAt(b.plugin) - firstListedAt(a.plugin) || a.index - b.index;
+    if (sort === "newest") return newestAt(b.plugin) - newestAt(a.plugin) || firstListedAt(b.plugin) - firstListedAt(a.plugin) || a.index - b.index;
     if (sort === "recent") return publishedAt(b.plugin) - publishedAt(a.plugin) || a.index - b.index;
     const rankDiff = rank(a.plugin) - rank(b.plugin);
     if (rankDiff !== 0) return rankDiff;
