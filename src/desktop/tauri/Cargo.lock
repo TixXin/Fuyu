@@ -1827,7 +1827,7 @@ dependencies = [
 
 [[package]]
 name = "fuyu"
-version = "0.3.19-beta.5"
+version = "0.3.19-beta.6"
 dependencies = [
  "aes-gcm",
  "arboard",
