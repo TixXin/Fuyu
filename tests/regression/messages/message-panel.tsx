@@ -174,6 +174,7 @@ const results = document.getElementById("results")!;
 async function runChecks() {
   try {
     expandedHeights.length = 0;
+    await emit("island-hover-changed", true);
     await notify("qq");
     await waitFor(() => state.mode === "expanded" && rows().length === 1, "展开到消息页");
     check(expandedHeights.length > 0 && expandedHeights.every((h) => h > 80 && h < 220), `弹出首帧直接落入卡片高度区间无 490/28 抽搐（${expandedHeights.join("→")}）`);
