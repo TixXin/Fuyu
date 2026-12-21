@@ -287,7 +287,8 @@ export async function startHost({
       await ctx.loader.create({ name: HMR, config: { base: realpathSync(dir), watch: { enabled: true, debounce: 30, files: DEV_WATCHED } } });
       watchBuiltins(ctx, catalog);
     }
-    if (devLog) ctx.effect(() => watchStatus(ctx, logs, (list) => devLog.statuses(list), { gate }), "development plugin states");
+    const statusFlushers = new Set();
+    if (devLog) ctx.effect(() => watchStatus(ctx, logs, (list) => devLog.statuses(list), { gate, flushers: statusFlushers }), "development plugin states");
     const { includeSubtree, rereads, migrationWatchdog } = await loadPluginsInclude({
       isWorker, isSubHost, pluginsFileUrl: PLUGINS_FILE, config, catalog, dir, dataDir, appVersion, tier, onlyPlugin, workerPoolEnabled,
       mainHostOfficialAllowlist, migrationSpecs, migrationClock, migrationWatchdogMs, now, ctx, services, rpc, entryOfId, watch, watchConfig, devLog, devTools,
@@ -305,7 +306,14 @@ export async function startHost({
     const status = () => mergeTiers(pluginStatus(ctx, logs, extras));
     const diagnoseAll = () =>
       devTools ? devTools.diagnose(ctx, status(), { appVersion, ignoredConfig: (plugin) => pluginConfig.ignoredKeys(plugin) }) : [];
-    await installDevDiagnosis({ devLog, watch, dir, ctx, services, activities: extensionMap.pluginActivities ?? null, diagnoseAll, appVersion, watchStatus, logs, extras, delayMs: DIAGNOSIS_DELAY_MS });
+    await installDevDiagnosis({ devLog, watch, dir, ctx, services, activities: extensionMap.pluginActivities ?? null, diagnoseAll, appVersion, watchStatus, logs, extras, delayMs: DIAGNOSIS_DELAY_MS, flushers: statusFlushers });
+    const flushStatus = () => {
+      for (let round = 0; round < 4; round += 1) {
+        let flushed = false;
+        for (const flush of statusFlushers) if (flush()) flushed = true;
+        if (!flushed) break;
+      }
+    };
     const applyEntries = async (entries) => {
       await ctx.loader.root.update(entries);
       for (const next of entries) {
@@ -348,8 +356,10 @@ export async function startHost({
         await rereads();
         await unloading.settle();
         await Promise.all(ctx.loader.getTasks());
+        await rereads();
         await migrationWatchdog?.settle();
         if (workerPool) await workerPool.requestSync();
+        flushStatus();
       },
       access: (plugin) => remoteFor("access", plugin) ?? recorded.summary(plugin),
       tier, peer, commands,

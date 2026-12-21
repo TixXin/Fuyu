@@ -14,13 +14,36 @@ export interface Domains {
   events: ReadonlyMap<string, string>;
 }
 
-const settle = (ms = 30) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+const ACTIVE_CLASSES = [
+  "settings-sidebar__item--active",
+  "settings-tabs__tab--active",
+  "settings-subtabs__tab--active",
+];
 
-async function press(element: HTMLElement | null) {
-  if (!element) return false;
-  await act(async () => { element.click(); });
-  await settle();
-  return true;
+const nextFrame = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+
+export async function flush() {
+  await act(async () => {
+    await Promise.resolve();
+  });
+  await nextFrame();
+}
+
+export async function waitUntil(condition: () => boolean, maxFrames = 120): Promise<boolean> {
+  if (condition()) return true;
+  for (let i = 0; i < maxFrames; i += 1) {
+    await nextFrame();
+    if (condition()) return true;
+  }
+  return condition();
+}
+
+function isActive(element: HTMLElement): boolean {
+  return (
+    element.getAttribute("aria-selected") === "true" ||
+    element.getAttribute("aria-current") === "page" ||
+    ACTIVE_CLASSES.some((name) => element.classList.contains(name))
+  );
 }
 
 function classesNow(): Set<string> {
@@ -31,23 +54,61 @@ function classesNow(): Set<string> {
   return found;
 }
 
+const hasIslandPageContent = () => (document.querySelector(".island__content")?.childElementCount ?? 0) > 0;
+const hasSettingsContent = () => (document.querySelector(".settings-content")?.childElementCount ?? 0) > 0;
+
 export async function walk(): Promise<Places> {
   const places: Places = new Map();
   const record = (label: string) => places.set(label, classesNow());
-  await settle(60);
+  await waitUntil(() => Boolean(document.querySelector(".island__open-button")));
   record("island collapsed");
-  if (await press(document.querySelector<HTMLElement>(".island__open-button"))) {
+  const openBtn = document.querySelector<HTMLElement>(".island__open-button");
+  if (openBtn) {
+    await act(async () => {
+      openBtn.click();
+    });
+    await waitUntil(() => Boolean(document.querySelector(".island--expanded")) && hasIslandPageContent());
     record("island expanded");
     for (const page of windowSlots("island").items("island.page/v1").map((item) => item.id)) {
-      await act(async () => { await emit(DEV_ISLAND_ACTION_EVENT, { action: "open", page }); });
-      await settle();
+      await act(async () => {
+        await emit(DEV_ISLAND_ACTION_EVENT, { action: "open", page });
+      });
+      await waitUntil(hasIslandPageContent, 60);
       record(`island page ${page}`);
     }
-    if (await press(document.querySelector<HTMLElement>(".island__header button.island-message-button, button.island-message-button"))) record("island messages");
+    const msgBtn = document.querySelector<HTMLElement>(".island__header button.island-message-button, button.island-message-button");
+    if (msgBtn) {
+      await act(async () => {
+        msgBtn.click();
+      });
+      await waitUntil(() => Boolean(document.querySelector(".message-panel, .island-message-panel")), 30);
+      record("island messages");
+    }
   }
+  await waitUntil(() => Boolean(document.querySelector(".settings-sidebar__item")));
   for (const page of settingsCategories()) {
-    for (const step of settingsPageSteps(page)) await press(document.querySelector<HTMLElement>(step));
-    if (openSettingsPageId() === page) record(`settings ${page}`);
+    if (openSettingsPageId() !== page) {
+      const steps = settingsPageSteps(page);
+      for (let i = 0; i < steps.length; i += 1) {
+        const element = document.querySelector<HTMLElement>(steps[i]);
+        if (!element) break;
+        const nextSelector = i + 1 < steps.length ? steps[i + 1] : null;
+        if (!isActive(element) || (nextSelector !== null && !document.querySelector(nextSelector))) {
+          await act(async () => {
+            element.click();
+          });
+        }
+        if (nextSelector !== null) {
+          await waitUntil(() => Boolean(document.querySelector(nextSelector)), 20);
+        } else {
+          await waitUntil(() => openSettingsPageId() === page, 20);
+        }
+      }
+    }
+    if (openSettingsPageId() === page) {
+      await waitUntil(hasSettingsContent, 20);
+      record(`settings ${page}`);
+    }
   }
   return places;
 }

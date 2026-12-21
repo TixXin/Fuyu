@@ -71,8 +71,8 @@ function describe(entry, logs, gate) {
   if (!fiber) {
     if (entry._initTask) return { id, name, state: "loading" };
     if (entry[IMPORT_ERROR]) return { id, name, state: "failed", error: String(entry[IMPORT_ERROR]?.stack ?? entry[IMPORT_ERROR]) };
-    const file = name.replace(/^\.\//, "");
-    const failure = [...logs].reverse().find((log) => log.type === "error" && log.text.includes(file));
+    const file = typeof name === "string" ? name.replace(/^\.\//, "") : "";
+    const failure = file ? [...logs].reverse().find((log) => log.type === "error" && log.text.includes(file)) : null;
     return { id, name, state: "failed", error: failure?.text ?? "the plugin did not load" };
   }
   const state = fiberStateName(fiber);
@@ -149,7 +149,7 @@ export function pluginStatus(ctx, logs = [], { gate, usage, services, clients, u
     });
 }
 
-export function watchStatus(ctx, logs, onChange, { delayMs = 20, tickMs = 0, tickWhen = null, gate, usage, services, clients, unreachableClients, undeclaredCommands, undeclaredNetwork, statusExtra, subscribe } = {}) {
+export function watchStatus(ctx, logs, onChange, { delayMs = 20, tickMs = 0, tickWhen = null, gate, usage, services, clients, unreachableClients, undeclaredCommands, undeclaredNetwork, statusExtra, subscribe, flushers = null } = {}) {
   const read = () => pluginStatus(ctx, logs, { gate, usage, services, clients, unreachableClients, undeclaredCommands, undeclaredNetwork, statusExtra });
   let last = JSON.stringify(read());
   let timer = null;
@@ -164,10 +164,18 @@ export function watchStatus(ctx, logs, onChange, { delayMs = 20, tickMs = 0, tic
   const schedule = () => {
     timer ??= setTimeout(check, delayMs);
   };
+  const flush = () => {
+    if (timer === null) return false;
+    clearTimeout(timer);
+    check();
+    return true;
+  };
+  flushers?.add(flush);
   const off = [ctx.on("internal/status", schedule), ctx.on("internal/plugin", schedule), ctx.on("loader/entry-init", schedule), ctx.on("plugin-base/gate", schedule), ...(subscribe?.(schedule) ?? [])];
   const tick = tickMs > 0 ? setInterval(() => (!tickWhen || tickWhen()) && schedule(), tickMs) : null;
   tick?.unref?.();
   return () => {
+    flushers?.delete(flush);
     clearTimeout(timer);
     clearInterval(tick);
     off.forEach((dispose) => dispose());

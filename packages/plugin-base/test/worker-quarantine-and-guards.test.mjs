@@ -12,7 +12,39 @@ import { Services } from "../src/host/services.mjs";
 import { SOURCE } from "../src/host/sources-key.mjs";
 import { TIER } from "../src/host/tiers.mjs";
 import { WorkerPoolHub } from "../src/host/worker-pool.mjs";
-import { until, workspace } from "./workspace.mjs";
+import { workspace } from "./workspace.mjs";
+
+function waitForHostState(host, predicate) {
+  return new Promise((resolve, reject) => {
+    let offStatus = () => {};
+    let offPool = () => {};
+    const stop = () => {
+      offStatus();
+      offPool();
+    };
+    const inspect = () => {
+      try {
+        const list = host.status();
+        const failed = list.find((s) => s.state === "failed");
+        if (failed) {
+          stop();
+          reject(new Error(`plugin ${failed.id} failed: ${failed.error ?? "unknown error"}`));
+          return;
+        }
+        if (predicate(list)) {
+          stop();
+          resolve(list);
+        }
+      } catch (error) {
+        stop();
+        reject(error);
+      }
+    };
+    offStatus = host.watchStatus(() => inspect());
+    offPool = host.workerPool.watch(() => inspect());
+    inspect();
+  });
+}
 
 const MAIN_PATH = fileURLToPath(new URL("../src/host/main.mjs", import.meta.url));
 
@@ -76,8 +108,8 @@ export function apply(ctx) { ctx.services.provide(svc, { ping: () => ({ id: ${JS
   cleanup.push(() => host.stop());
   await host.settle();
 
-  const allRunning = () => ids.every((id) => host.status().find((s) => s.id === id)?.state === "running");
-  assert.ok(await until(allRunning, 8000));
+  const allRunning = (list = host.status()) => ids.every((id) => list.find((s) => s.id === id)?.state === "running");
+  await waitForHostState(host, allRunning);
   assert.equal(host.workerPool.workerCount("official"), 1);
 
   const crashUnattributed = () => {
@@ -87,33 +119,31 @@ export function apply(ctx) { ctx.services.provide(svc, { ping: () => ({ id: ${JS
   };
 
   crashUnattributed();
-  assert.ok(await until(allRunning, 8000));
+  await waitForHostState(host, allRunning);
   assert.equal(host.workerPool.workerCount("official"), 1, "first unattributed crash restarts the shared official slot in place without fanning out");
 
   fakeNow += 1_000;
   crashUnattributed();
-  assert.ok(await until(allRunning, 8000));
+  await waitForHostState(host, allRunning);
   assert.ok(host.workerPool.workerCount("official") <= 2, `bounded official worker count expected <= 2, got ${host.workerPool.workerCount("official")}`);
 
   fakeNow += 15_000;
   await host.workerPool.requestSync();
-  assert.ok(await until(() => allRunning() && host.workerPool.workerCount("official") === 1, 8000));
+  await waitForHostState(host, (list) => allRunning(list) && host.workerPool.workerCount("official") === 1);
   assert.equal(host.workerPool.quarantined.size, 0);
 
   const sharedSlot = [...host.workerPool.slots.values()].find((s) => s.domain === "official");
   Atomics.store(sharedSlot.sharedView, 1, host.workerPool.indexOf("@fuyu/ok-1"));
   host.workerPool.handleSlotCrash(sharedSlot, "oom", "JS heap out of memory");
-  assert.ok(await until(allRunning, 8000));
+  await waitForHostState(host, allRunning);
   assert.equal(host.status().find((s) => s.id === "@fuyu/ok-1")?.state, "running", "first OOM in multi-plugin shared slot isolates suspect instead of disabling innocent bystander");
 
   const soloSlot = [...host.workerPool.slots.values()].find((s) => s.assigned.has("@fuyu/ok-1"));
   assert.equal(soloSlot.assigned.size, 1);
   Atomics.store(soloSlot.sharedView, 1, host.workerPool.indexOf("@fuyu/ok-1"));
   host.workerPool.handleSlotCrash(soloSlot, "oom", "JS heap out of memory");
-  assert.ok(await until(() => host.status().find((s) => s.id === "@fuyu/ok-1")?.state === "auto-disabled", 8000));
-  assert.ok(
-    await until(() => ["@fuyu/ok-2", "@fuyu/ok-3", "@fuyu/ok-4"].every((id) => host.status().find((s) => s.id === id)?.state === "running"), 8000),
-  );
+  await waitForHostState(host, (list) => list.find((s) => s.id === "@fuyu/ok-1")?.state === "auto-disabled");
+  await waitForHostState(host, (list) => ["@fuyu/ok-2", "@fuyu/ok-3", "@fuyu/ok-4"].every((id) => list.find((s) => s.id === id)?.state === "running"));
 });
 
 test("essential service proxy fails closed on missing entry, domain changes are rechecked after slot spawn, gate names official domain, worker.log validates slot ownership, and FUYU_PLUGIN_WORKER_POOL=0 emits a warning", async () => {
@@ -204,22 +234,38 @@ test("essential service proxy fails closed on missing entry, domain changes are 
   assert.notEqual(logs.at(-1)?.name, "@fuyu/weather");
 
   const child = spawn(process.execPath, [MAIN_PATH, "--dir", space.dir, "--tier", "main"], {
-    stdio: ["pipe", "pipe", "ignore"],
+    stdio: ["pipe", "pipe", "pipe"],
     env: { ...process.env, FUYU_PLUGIN_WORKER_POOL: "0" },
   });
+  let stderr = "";
+  child.stderr.on("data", (chunk) => {
+    stderr += chunk;
+  });
   cleanup.push(async () => {
-    child.kill();
+    if (child.exitCode === null && child.signalCode === null) child.kill();
   });
   const rpcMsgs = [];
   await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("timed out waiting for main.mjs ready")), 10_000);
-    createInterface({ input: child.stdout }).on("line", (line) => {
-      const msg = JSON.parse(line);
-      rpcMsgs.push(msg);
-      if (msg.method === "ready") {
-        clearTimeout(timer);
-        resolve();
+    const rl = createInterface({ input: child.stdout });
+    const finish = (fn, value) => {
+      rl.close();
+      child.off("error", onError);
+      child.off("close", onClose);
+      fn(value);
+    };
+    const onError = (error) => finish(reject, error);
+    const onClose = (code, signal) => finish(reject, new Error(`main.mjs exited before ready (code=${code}, signal=${signal}); stderr: ${stderr}`));
+    child.once("error", onError);
+    child.once("close", onClose);
+    rl.on("line", (line) => {
+      let msg;
+      try {
+        msg = JSON.parse(line);
+      } catch {
+        return;
       }
+      rpcMsgs.push(msg);
+      if (msg.method === "ready") finish(resolve);
     });
   });
   child.kill();
