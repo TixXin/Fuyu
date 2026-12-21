@@ -325,7 +325,9 @@
                       "biometrics:authenticate",
                       "agents:transcript",
                       "island:surface-elevated",
-                      "island:surface-force-reveal"
+                      "island:surface-force-reveal",
+                      "island:surface-urgent-page",
+                      "island:surface-status"
                     ]
                   }
                 ]

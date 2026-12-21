@@ -72,7 +72,7 @@ export const KNOWN_PERMISSIONS = new Set([
   "notifications:show", "desktop:bounds", "desktop:layout",
   "clipboard:rich", "capture:screen", "ocr:read", "drag:files",
   "biometrics:authenticate", "agents:transcript",
-  "island:surface-elevated", "island:surface-force-reveal",
+  "island:surface-elevated", "island:surface-force-reveal", "island:surface-status", "island:surface-urgent-page",
 ]);
 
 function isObject(value) {
