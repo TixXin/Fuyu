@@ -100,32 +100,64 @@ export function readYamlMigrationInfo(ymlFile, oldId, targetId) {
   return { intact: true, isJson: false, raw, old, target };
 }
 
-export function ensureTargetInPluginsYml(ymlFile, info, { targetId, disabled = false }) {
-  if (!info.intact) return false;
-  if (info.target) return true;
-  if (info.isJson) {
-    const arr = info.raw.trim() ? JSON.parse(info.raw) : [];
-    arr.push({
-      id: targetId,
-      source: "market",
-      official: true,
-      ...(disabled ? { disabled: true } : {}),
-    });
-    writeFileAtomicSync(ymlFile, `${JSON.stringify(arr, null, 2)}\n`);
-    return true;
+const DISABLED_LINE = /^(- | {2})disabled:/;
+
+function blockLinesWithSwitch(lines, disabled) {
+  const at = lines.findIndex((line) => DISABLED_LINE.test(line));
+  const next = [...lines];
+  if (disabled) {
+    if (at >= 0) next[at] = `${DISABLED_LINE.exec(lines[at])[1]}disabled: true`;
+    else next.splice(1, 0, "  disabled: true");
+  } else if (at >= 0) {
+    if (lines[at].startsWith("- ")) next[at] = "- disabled: false";
+    else next.splice(at, 1);
   }
-  const eol = info.raw.includes("\r\n") ? "\r\n" : "\n";
-  const baseLines = info.raw
-    .split(/\r?\n/)
-    .filter((line, idx, all) => !(line.trim() === "[]" && all.every((l) => !l.trim() || l.trim() === "[]" || l.trim().startsWith("#"))));
-  while (baseLines.length > 0 && baseLines[baseLines.length - 1] === "") baseLines.pop();
-  const block = [
-    `- id: ${JSON.stringify(targetId)}`,
-    "  source: market",
-    "  official: true",
-    ...(disabled ? ["  disabled: true"] : []),
-  ];
-  const nextText = [...baseLines, ...block].join(eol) + eol;
-  writeFileAtomicSync(ymlFile, nextText);
+  return next;
+}
+
+function writeJsonSwitch(ymlFile, raw, id, disabled) {
+  const arr = JSON.parse(raw);
+  if (!Array.isArray(arr)) throw new Error("plugins.yml is not a list of entries");
+  const found = arr.find((item) => isObject(item) && item.id === id);
+  if (found) {
+    if ((found.disabled === true) === disabled) return false;
+    if (disabled) found.disabled = true;
+    else delete found.disabled;
+  } else if (disabled) {
+    arr.push({ id, disabled: true });
+  } else {
+    return false;
+  }
+  writeFileAtomicSync(ymlFile, `${JSON.stringify(arr, null, 2)}\n`);
+  return true;
+}
+
+export function writeEntryDisabled(ymlFile, id, disabled) {
+  let raw = "";
+  try {
+    raw = readFileSync(ymlFile, "utf8");
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+  }
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("[") && trimmed !== "[]") return writeJsonSwitch(ymlFile, raw, id, disabled);
+  const eol = raw.includes("\r\n") ? "\r\n" : "\n";
+  const label = /^[A-Za-z0-9._-]+$/.test(id) ? id : JSON.stringify(id);
+  const split = splitYamlBlocks(raw);
+  const lines = split ? [...split.preamble, ...split.blocks.flatMap((block) => block.lines)] : raw.split(/\r?\n/).filter((line) => line.trim() !== "[]");
+  if (!split && lines.some((line) => line.trim() && !line.trim().startsWith("#"))) throw new Error("plugins.yml is not a plain list of entries");
+  const block = split?.blocks.find((item) => parseBlockFields(item.lines).top.id === id);
+  if (block) {
+    const updated = blockLinesWithSwitch(block.lines, disabled);
+    if (updated.join("\n") === block.lines.join("\n")) return false;
+    const start = split.preamble.length + split.blocks.slice(0, split.blocks.indexOf(block)).reduce((sum, item) => sum + item.lines.length, 0);
+    lines.splice(start, block.lines.length, ...updated);
+  } else if (disabled) {
+    while (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
+    lines.push(`- id: ${label}`, "  disabled: true", "");
+  } else {
+    return false;
+  }
+  writeFileAtomicSync(ymlFile, lines.join(eol));
   return true;
 }

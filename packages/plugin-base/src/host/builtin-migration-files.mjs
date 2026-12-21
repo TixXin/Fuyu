@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { closeSync, existsSync, lstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 import { writeFileAtomicSync } from "./atomic-write.mjs";
 import { DATA_DIR, dataDirOf } from "./data.mjs";
@@ -15,8 +15,31 @@ export const MIGRATION_STATE_VERSION = 1;
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
+const HASH_CHUNK = 64 * 1024;
+const generations = new Map();
+
 function sha256Buffer(buf) {
   return createHash("sha256").update(buf).digest("hex");
+}
+
+function sha256File(file) {
+  const hash = createHash("sha256");
+  const chunk = Buffer.allocUnsafe(HASH_CHUNK);
+  const fd = openSync(file, "r");
+  let size = 0;
+  try {
+    for (let read = readSync(fd, chunk, 0, HASH_CHUNK, null); read > 0; read = readSync(fd, chunk, 0, HASH_CHUNK, null)) {
+      hash.update(chunk.subarray(0, read));
+      size += read;
+    }
+  } finally {
+    closeSync(fd);
+  }
+  return { size, sha256: hash.digest("hex") };
+}
+
+export function migrationStateGeneration(dir) {
+  return generations.get(dir) ?? 0;
 }
 
 function insideDir(root, candidate) {
@@ -26,19 +49,19 @@ function insideDir(root, candidate) {
 
 export function readMigrationState(dir) {
   const file = join(dir, MIGRATION_STATE_FILE);
+  const empty = (corrupt) => ({ version: MIGRATION_STATE_VERSION, entries: {}, ...(corrupt ? { corrupt } : {}) });
+  let parsed;
   try {
-    const parsed = JSON.parse(readFileSync(file, "utf8"));
-    if (parsed?.version !== MIGRATION_STATE_VERSION || !isObject(parsed.entries)) {
-      return { version: MIGRATION_STATE_VERSION, entries: {} };
-    }
-    const clean = {};
-    for (const [oldId, item] of Object.entries(parsed.entries)) {
-      if (isObject(item) && typeof item.target === "string") clean[oldId] = { ...item };
-    }
-    return { version: MIGRATION_STATE_VERSION, entries: clean };
-  } catch {
-    return { version: MIGRATION_STATE_VERSION, entries: {} };
+    parsed = JSON.parse(readFileSync(file, "utf8"));
+  } catch (error) {
+    return error?.code === "ENOENT" ? empty(null) : empty(String(error?.message ?? error));
   }
+  if (parsed?.version !== MIGRATION_STATE_VERSION || !isObject(parsed.entries)) return empty("unknown state format");
+  const clean = {};
+  for (const [oldId, item] of Object.entries(parsed.entries)) {
+    if (isObject(item) && typeof item.target === "string") clean[oldId] = { ...item };
+  }
+  return { version: MIGRATION_STATE_VERSION, entries: clean };
 }
 
 export function writeMigrationState(dir, state) {
@@ -47,6 +70,7 @@ export function writeMigrationState(dir, state) {
     entries: isObject(state?.entries) ? state.entries : {},
   };
   writeFileAtomicSync(join(dir, MIGRATION_STATE_FILE), `${JSON.stringify(payload, null, 2)}\n`);
+  generations.set(dir, migrationStateGeneration(dir) + 1);
   return payload;
 }
 
@@ -112,9 +136,7 @@ export function inspectTargetPackage(dir, targetId) {
   return { installed: true, valid: true, version: pkg.version, root: realRoot, reason: null };
 }
 
-export function verifyDataTree(srcDir) {
-  if (!existsSync(srcDir)) return { ok: true, files: [] };
-  const files = [];
+function walkDataTree(srcDir, onFile) {
   const walk = (current, relPrefix) => {
     let lst;
     try {
@@ -130,20 +152,41 @@ export function verifyDataTree(srcDir) {
       const rel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
       const itemStat = lstatSync(full);
       if (itemStat.isSymbolicLink()) throw new Error(`refusing symbolic link in plugin data: ${rel}`);
-      if (itemStat.isDirectory()) {
-        walk(full, rel);
-      } else if (itemStat.isFile()) {
-        const bytes = readFileSync(full);
-        if (rel === CONFIG_FILE || rel === STORAGE_FILE) {
-          const parsed = JSON.parse(bytes.toString("utf8"));
-          if (!isObject(parsed)) throw new Error(`${rel} must contain a JSON object`);
-        }
-        files.push({ rel, bytes, size: bytes.length, sha256: sha256Buffer(bytes) });
-      }
+      if (itemStat.isDirectory()) walk(full, rel);
+      else if (itemStat.isFile()) onFile(full, rel, itemStat);
     }
   };
+  walk(srcDir, "");
+}
+
+export function dataFingerprint(srcDir) {
+  if (!existsSync(srcDir)) return { ok: true, fingerprint: "missing" };
+  let count = 0;
+  let size = 0;
+  let latest = 0;
   try {
-    walk(srcDir, "");
+    walkDataTree(srcDir, (_full, _rel, stat) => {
+      count += 1;
+      size += stat.size;
+      latest = Math.max(latest, stat.mtimeMs);
+    });
+    return { ok: true, fingerprint: `${count}:${size}:${Math.floor(latest)}` };
+  } catch (error) {
+    return { ok: false, fingerprint: null, reason: String(error?.message ?? error) };
+  }
+}
+
+export function verifyDataTree(srcDir) {
+  if (!existsSync(srcDir)) return { ok: true, files: [] };
+  const files = [];
+  try {
+    walkDataTree(srcDir, (full, rel) => {
+      if (rel === CONFIG_FILE || rel === STORAGE_FILE) {
+        const parsed = JSON.parse(readFileSync(full, "utf8"));
+        if (!isObject(parsed)) throw new Error(`${rel} must contain a JSON object`);
+      }
+      files.push({ rel, full, ...sha256File(full) });
+    });
     return { ok: true, files };
   } catch (error) {
     return { ok: false, files: [], reason: String(error?.message ?? error) };
@@ -160,9 +203,13 @@ export function copyAndVerifyDataTree(dataRoot, oldId, targetId, { seedConfig = 
     for (const item of checked.files) {
       const dstFile = join(dstDir, ...item.rel.split("/"));
       if (existsSync(dstFile)) continue;
-      writeFileAtomicSync(dstFile, item.bytes);
-      const verifyBytes = readFileSync(dstFile);
-      if (verifyBytes.length !== item.size || sha256Buffer(verifyBytes) !== item.sha256) {
+      const bytes = readFileSync(item.full);
+      if (bytes.length !== item.size || sha256Buffer(bytes) !== item.sha256) {
+        return { ok: false, copied, reason: `${item.rel} changed while it was being copied` };
+      }
+      writeFileAtomicSync(dstFile, bytes);
+      const written = sha256File(dstFile);
+      if (written.size !== item.size || written.sha256 !== item.sha256) {
         return { ok: false, copied, reason: `checksum mismatch after copying ${item.rel}` };
       }
       copied += 1;

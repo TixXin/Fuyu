@@ -68,6 +68,7 @@
     "packages/tauri-cordis/src/app/client.d.mts": "scripts/cordis/app/plugin-base/client.d.mts",
     "packages/tauri-cordis/src/app/context.d.mts": "scripts/cordis/app/plugin-base/context.d.mts",
     "packages/tauri-cordis/src/app/protocol.mjs": "scripts/cordis/app/plugin-base/protocol.mjs",
+    "packages/tauri-cordis/src/app/renamedBuiltins.mjs": "scripts/cordis/app/plugin-base/renamedBuiltins.mjs",
     "packages/tauri-cordis/src/app/interfaces.mjs": "scripts/cordis/app/plugin-base/interfaces.mjs",
     "packages/tauri-cordis/src/app/testing.mjs": "scripts/cordis/app/plugin-base/testing.mjs",
     "packages/tauri-cordis/src/app/testing.d.mts": "scripts/cordis/app/plugin-base/testing.d.mts",

@@ -1,6 +1,7 @@
 use std::{
     fmt::Write as _,
     fs,
+    io::Read as _,
     path::{Path, PathBuf},
 };
 
@@ -168,8 +169,7 @@ pub(super) fn inspect_target_package(plugins_dir: &Path, target_id: &str) -> Tar
     }
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
-    let digest = Sha256::digest(bytes);
+fn hex(digest: &[u8]) -> String {
     let mut out = String::with_capacity(64);
     for byte in digest {
         let _ = write!(out, "{byte:02x}");
@@ -177,10 +177,83 @@ fn sha256_hex(bytes: &[u8]) -> String {
     out
 }
 
+fn sha256_file(path: &Path) -> Result<(u64, String), String> {
+    let mut file = fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut hasher = Sha256::new();
+    let mut chunk = vec![0_u8; 64 * 1024];
+    let mut size = 0_u64;
+    loop {
+        let read = file.read(&mut chunk).map_err(|e| e.to_string())?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&chunk[..read]);
+        size += read as u64;
+    }
+    Ok((size, hex(&hasher.finalize())))
+}
+
 pub(super) struct DataFileItem {
     pub rel: String,
-    pub bytes: Vec<u8>,
+    pub full: PathBuf,
+    pub size: u64,
     pub sha256: String,
+}
+
+fn walk_data_tree(
+    dir: &Path,
+    prefix: &str,
+    on_file: &mut dyn FnMut(PathBuf, String, &fs::Metadata) -> Result<(), String>,
+) -> Result<(), String> {
+    let meta = fs::symlink_metadata(dir).map_err(|e| e.to_string())?;
+    if meta.file_type().is_symlink() || !meta.is_dir() {
+        return Err(format!(
+            "refusing non-directory or symlink in data: {}",
+            dir.display()
+        ));
+    }
+    for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.ends_with(".tmp") {
+            continue;
+        }
+        let full = entry.path();
+        let rel = if prefix.is_empty() {
+            name
+        } else {
+            format!("{prefix}/{name}")
+        };
+        let item_meta = fs::symlink_metadata(&full).map_err(|e| e.to_string())?;
+        if item_meta.file_type().is_symlink() {
+            return Err(format!("refusing symbolic link in plugin data: {rel}"));
+        }
+        if item_meta.is_dir() {
+            walk_data_tree(&full, &rel, on_file)?;
+        } else if item_meta.is_file() {
+            on_file(full, rel, &item_meta)?;
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn data_fingerprint(src_dir: &Path) -> Result<String, String> {
+    if !src_dir.exists() {
+        return Ok("missing".to_owned());
+    }
+    let (mut count, mut size, mut latest) = (0_u64, 0_u64, 0_u128);
+    walk_data_tree(src_dir, "", &mut |_, _, meta| {
+        count += 1;
+        size += meta.len();
+        let modified = meta
+            .modified()
+            .ok()
+            .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_millis());
+        latest = latest.max(modified);
+        Ok(())
+    })?;
+    Ok(format!("{count}:{size}:{latest}"))
 }
 
 pub(super) fn verify_data_tree(src_dir: &Path) -> Result<Vec<DataFileItem>, String> {
@@ -188,48 +261,19 @@ pub(super) fn verify_data_tree(src_dir: &Path) -> Result<Vec<DataFileItem>, Stri
         return Ok(Vec::new());
     }
     let mut out = Vec::new();
-    fn walk(dir: &Path, prefix: &str, out: &mut Vec<DataFileItem>) -> Result<(), String> {
-        let meta = fs::symlink_metadata(dir).map_err(|e| e.to_string())?;
-        if meta.file_type().is_symlink() || !meta.is_dir() {
-            return Err(format!(
-                "refusing non-directory or symlink in data: {}",
-                dir.display()
-            ));
-        }
-        for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {
-            let entry = entry.map_err(|e| e.to_string())?;
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if name.ends_with(".tmp") {
-                continue;
-            }
-            let full = entry.path();
-            let rel = if prefix.is_empty() {
-                name
-            } else {
-                format!("{prefix}/{name}")
-            };
-            let item_meta = fs::symlink_metadata(&full).map_err(|e| e.to_string())?;
-            if item_meta.file_type().is_symlink() {
-                return Err(format!("refusing symbolic link in plugin data: {rel}"));
-            }
-            if item_meta.is_dir() {
-                walk(&full, &rel, out)?;
-            } else if item_meta.is_file() {
-                let bytes = fs::read(&full).map_err(|e| e.to_string())?;
-                if rel == CONFIG_FILE || rel == STORAGE_FILE {
-                    let parsed: Value = serde_json::from_slice(&bytes)
-                        .map_err(|e| format!("invalid JSON in {rel}: {e}"))?;
-                    if !parsed.is_object() {
-                        return Err(format!("{rel} must contain a JSON object"));
-                    }
-                }
-                let sha256 = sha256_hex(&bytes);
-                out.push(DataFileItem { rel, bytes, sha256 });
+    walk_data_tree(src_dir, "", &mut |full, rel, _| {
+        if rel == CONFIG_FILE || rel == STORAGE_FILE {
+            let bytes = fs::read(&full).map_err(|e| e.to_string())?;
+            let parsed: Value = serde_json::from_slice(&bytes)
+                .map_err(|e| format!("invalid JSON in {rel}: {e}"))?;
+            if !parsed.is_object() {
+                return Err(format!("{rel} must contain a JSON object"));
             }
         }
+        let (size, sha256) = sha256_file(&full)?;
+        out.push(DataFileItem { rel, full, size, sha256 });
         Ok(())
-    }
-    walk(src_dir, "", &mut out)?;
+    })?;
     Ok(out)
 }
 
@@ -253,9 +297,14 @@ pub(super) fn copy_and_verify_data_tree(
         if let Some(parent) = dst_file.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        fuyu_base::fs_write::replace_file(&dst_file, &item.bytes).map_err(|e| e.to_string())?;
-        let verify = fs::read(&dst_file).map_err(|e| e.to_string())?;
-        if verify.len() != item.bytes.len() || sha256_hex(&verify) != item.sha256 {
+        let bytes = fs::read(&item.full).map_err(|e| e.to_string())?;
+        if bytes.len() as u64 != item.size || hex(&Sha256::digest(&bytes)) != item.sha256 {
+            return Err(format!("{} changed while it was being copied", item.rel));
+        }
+        fuyu_base::fs_write::replace_file(&dst_file, &bytes).map_err(|e| e.to_string())?;
+        drop(bytes);
+        let (size, sha256) = sha256_file(&dst_file)?;
+        if size != item.size || sha256 != item.sha256 {
             return Err(format!("checksum mismatch after copying {}", item.rel));
         }
     }

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -39,6 +39,9 @@ function writeFakeInstalled(pluginsDir, id = "@fuyu/base-desktop-widgets", versi
     }),
   );
   writeFileSync(join(pkgDir, "dist", "host.js"), "export function apply() {}\n");
+  const yml = join(pluginsDir, "plugins.yml");
+  const current = readFileSync(yml, "utf8");
+  if (!current.includes(`"${id}"`)) writeFileSync(yml, `${current}- id: "${id}"\n  source: market\n  official: true\n`);
 }
 
 test("Stage 1 updater sync silently installs official target from market index without taking over", async () => {

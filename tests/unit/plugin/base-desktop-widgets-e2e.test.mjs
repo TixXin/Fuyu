@@ -18,6 +18,7 @@ const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const BASE_DIR = join(REPO_ROOT, "plugins/v3/official/base-desktop-widgets");
 const WEATHER_DIR = join(REPO_ROOT, "plugins/v3/official/weather");
 const BUILTINS_SRC = join(REPO_ROOT, "src/desktop/ui/features");
+const APP_VERSION = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8")).version;
 
 const scratch = mkdtempSync(join(tmpdir(), "fuyu-base-dw-e2e-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -250,7 +251,7 @@ test("Stage 1 -> Stage 2 upgrade preserves multi-display layout/materials and @f
   const host = await startHost({
     dir: hostDir,
     builtins: BUILTINS_SRC,
-    appVersion: "0.3.19-beta.6",
+    appVersion: APP_VERSION,
     rpc,
     enableWorkerPool: false,
     fetchImpl: async () => new Response("{}", { status: 503 }),
@@ -361,7 +362,7 @@ test("Stage 1 -> Stage 2 upgrade preserves multi-display layout/materials and @f
   const rollbackHost = await startHost({
     dir: hostDir,
     builtins: BUILTINS_SRC,
-    appVersion: "0.3.19-beta.6",
+    appVersion: APP_VERSION,
     rpc,
     enableWorkerPool: false,
     fetchImpl: async () => new Response("{}", { status: 503 }),

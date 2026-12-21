@@ -50,6 +50,30 @@ fn install_fake_target(plugins_dir: &Path, version: &str) {
     .expect("write package.json");
 }
 
+const TARGET: &str = "@fuyu/base-desktop-widgets";
+const TRUSTED_ENTRY: &str = "- id: \"@fuyu/base-desktop-widgets\"\n  source: market\n  official: true\n";
+
+fn specs(stage: u8) -> Vec<RenamedSpec> {
+    vec![RenamedSpec {
+        old_id: "desktop-widgets".to_owned(),
+        target: TARGET.to_owned(),
+        stage,
+        required_services: vec!["fuyu.desktop-widgets/v1".to_owned()],
+    }]
+}
+
+fn yml(dir: &Path) -> String {
+    fs::read_to_string(dir.join("plugins.yml")).expect("read yml")
+}
+
+fn entry(dir: &Path) -> Map<String, Value> {
+    read_migration_state(dir).entries["desktop-widgets"].clone()
+}
+
+fn block_disabled(text: &str, id: &str) -> bool {
+    builtins_file::disabled_ids(text).contains(id)
+}
+
 #[test]
 fn shared_renamed_json_registers_desktop_widgets_to_base_desktop_widgets() {
     assert_eq!(
@@ -98,6 +122,7 @@ fn stage_1_verifies_without_superseding_and_stage_2_copies_data_rewrites_yml_and
     )
     .expect("keybindings");
     install_fake_target(dir, "1.0.0");
+    fs::write(dir.join("plugins.yml"), format!("{}{TRUSTED_ENTRY}", yml(dir))).expect("trusted entry");
 
     let snap1 = prepare_before_host(dir, Some("1"), 1000);
     assert!(snap1.superseded.is_empty());
@@ -180,4 +205,96 @@ fn stage_2_offline_stays_on_builtin_and_stage_3_retires_builtin_reversibly() {
     let snap2_back = prepare_before_host(dir, Some("2"), 3000);
     assert!(snap2_back.superseded.is_empty());
     assert!(snap2_back.retired.is_empty());
+}
+
+#[test]
+fn an_installed_target_without_a_plugins_yml_entry_is_not_trusted_and_nothing_is_written() {
+    let scratch = ScratchDir::new("no-entry");
+    let dir = scratch.path();
+    fs::create_dir_all(dir.join("data").join("desktop-widgets")).expect("data");
+    fs::write(dir.join("data").join("desktop-widgets").join("salt"), "s\n").expect("salt");
+    fs::write(dir.join("plugins.yml"), "- id: desktop-widgets\n").expect("yml");
+    install_fake_target(dir, "1.0.0");
+
+    let snap = prepare_before_host_with_specs(dir, &specs(2), 1000);
+    assert!(snap.superseded.is_empty());
+    assert_eq!(entry(dir)["phase"], json!("untrusted-target"));
+    assert_eq!(entry(dir)["activeOwner"], json!("desktop-widgets"));
+    assert!(entry(dir)["validationError"].as_str().is_some_and(|why| why.contains("plugins.yml")));
+    assert_eq!(yml(dir), "- id: desktop-widgets\n");
+    assert!(!dir.join("data").join("@fuyu").join("base-desktop-widgets").exists());
+}
+
+#[test]
+fn an_unreadable_state_keeps_the_builtin_and_is_left_for_the_host_to_report() {
+    let scratch = ScratchDir::new("corrupt");
+    let dir = scratch.path();
+    fs::write(dir.join("plugins.yml"), format!("- id: desktop-widgets\n{TRUSTED_ENTRY}")).expect("yml");
+    install_fake_target(dir, "1.0.0");
+    fs::write(dir.join(MIGRATION_STATE_FILE), "{not json").expect("state");
+
+    let snap = prepare_before_host_with_specs(dir, &specs(2), 1000);
+    assert!(snap.superseded.is_empty());
+    assert_eq!(fs::read_to_string(dir.join(MIGRATION_STATE_FILE)).expect("state"), "{not json");
+    assert!(read_migration_state(dir).corrupt.is_some());
+    assert!(!dir.join("data").join("@fuyu").join("base-desktop-widgets").exists());
+}
+
+#[test]
+fn a_tampered_state_naming_an_untrusted_target_is_not_superseded() {
+    let scratch = ScratchDir::new("tampered");
+    let dir = scratch.path();
+    fs::write(
+        dir.join("plugins.yml"),
+        "- id: desktop-widgets\n- id: \"@fuyu/base-desktop-widgets\"\n  source: market\n  official: true\n  unreviewed: true\n",
+    )
+    .expect("yml");
+    install_fake_target(dir, "1.0.0");
+    let mut state = MigrationState::default();
+    let mut forged = Map::new();
+    forged.insert("target".to_owned(), json!(TARGET));
+    forged.insert("phase".to_owned(), json!("stage2-active"));
+    forged.insert("activeOwner".to_owned(), json!(TARGET));
+    state.entries.insert("desktop-widgets".to_owned(), forged);
+    write_migration_state(dir, &state).expect("forge");
+
+    assert!(snapshot_with_specs(dir, &specs(2)).superseded.is_empty());
+}
+
+#[test]
+fn the_on_off_switch_moves_to_the_target_on_takeover_and_back_on_downgrade() {
+    let scratch = ScratchDir::new("switch");
+    let dir = scratch.path();
+    fs::write(dir.join("plugins.yml"), format!("- id: desktop-widgets\n  disabled: true\n{TRUSTED_ENTRY}")).expect("yml");
+    install_fake_target(dir, "1.0.0");
+
+    let snap = prepare_before_host_with_specs(dir, &specs(2), 1000);
+    assert!(snap.superseded.contains_key("desktop-widgets"));
+    assert!(block_disabled(&yml(dir), TARGET));
+    assert!(snap.external_disabled.contains(TARGET));
+
+    let enabled = builtins_file::set_disabled(&yml(dir), TARGET, false).expect("enable target");
+    fs::write(dir.join("plugins.yml"), enabled).expect("write");
+    let snap_down = prepare_before_host_with_specs(dir, &specs(1), 2000);
+    assert!(snap_down.superseded.is_empty());
+    assert!(!block_disabled(&yml(dir), "desktop-widgets"));
+}
+
+#[test]
+fn stage_1_with_unchanged_data_does_not_rewrite_the_state() {
+    let scratch = ScratchDir::new("stage1-same");
+    let dir = scratch.path();
+    fs::create_dir_all(dir.join("data").join("desktop-widgets")).expect("data");
+    fs::write(dir.join("data").join("desktop-widgets").join("salt"), "s\n").expect("salt");
+    fs::write(dir.join("plugins.yml"), "- id: desktop-widgets\n").expect("yml");
+
+    prepare_before_host_with_specs(dir, &specs(1), 1000);
+    assert_eq!(entry(dir)["updatedAt"], json!(1000));
+    prepare_before_host_with_specs(dir, &specs(1), 2000);
+    assert_eq!(entry(dir)["updatedAt"], json!(1000));
+
+    fs::write(dir.join("data").join("desktop-widgets").join("config.json"), "[1]\n").expect("bad config");
+    prepare_before_host_with_specs(dir, &specs(1), 3000);
+    assert_eq!(entry(dir)["phase"], json!("stage1-invalid"));
+    assert_eq!(entry(dir)["updatedAt"], json!(3000));
 }

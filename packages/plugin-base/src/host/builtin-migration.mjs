@@ -3,6 +3,7 @@ import { APP_RENAMED, APP_RENAMED_SPECS, STAGE_ENV_VAR } from "../app/renamedBui
 import {
   MIGRATION_STATE_FILE,
   copyAndVerifyDataTree,
+  dataFingerprint,
   inspectTargetPackage,
   migrateKeybindings,
   readMigrationState,
@@ -10,15 +11,16 @@ import {
   verifyDataTree,
   writeMigrationState,
 } from "./builtin-migration-files.mjs";
-import { ensureTargetInPluginsYml, readYamlMigrationInfo } from "./builtin-migration-yml.mjs";
+import { filterPlanWithSpecs, heldReason, holdBuiltins, releaseBuiltins, targetTrust } from "./builtin-migration-owner.mjs";
 import {
   BuiltinMigrationWatchdog as WatchdogImpl,
   MIGRATION_WATCHDOG_MS,
 } from "./builtin-migration-watchdog.mjs";
+import { readYamlMigrationInfo, writeEntryDisabled } from "./builtin-migration-yml.mjs";
 import { dataDirOf } from "./data.mjs";
 import { loadSwitches } from "./switch-recovery.mjs";
 
-export { MIGRATION_STATE_FILE, MIGRATION_WATCHDOG_MS, inspectTargetPackage, readMigrationState, writeMigrationState };
+export { MIGRATION_STATE_FILE, MIGRATION_WATCHDOG_MS, heldReason, holdBuiltins, inspectTargetPackage, readMigrationState, releaseBuiltins, writeMigrationState };
 export const RENAMED = APP_RENAMED;
 export const RENAMED_SPECS = APP_RENAMED_SPECS;
 
@@ -44,6 +46,7 @@ export function getActiveMigrationSpecs(dir) {
 }
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const errorText = (error) => String(error?.message ?? error);
 
 function parseStageOverrideMap(envValue) {
   const out = {};
@@ -86,14 +89,6 @@ export function normalizeMigrationSpecs(specs = RENAMED_SPECS, envValue = proces
   return normalized;
 }
 
-function isTargetTrustedInYml(targetEntry) {
-  if (!targetEntry) return true;
-  if (targetEntry.unreviewed === true) return false;
-  if (targetEntry.source === "manual") return targetEntry.verified === true && targetEntry.official === true;
-  if (targetEntry.source === "market") return targetEntry.official === true;
-  return false;
-}
-
 function validateLayoutPayload(layoutRaw) {
   if (layoutRaw === undefined || layoutRaw === null || layoutRaw === "") return { ok: true };
   if (typeof layoutRaw !== "string") return { ok: false, reason: "layout payload is not a string" };
@@ -109,6 +104,43 @@ function validateLayoutPayload(layoutRaw) {
   }
 }
 
+function builtinSwitchOf(ymlInfo, prev, knownSwitches, oldId) {
+  return {
+    wasEnabled: ymlInfo.old ? !ymlInfo.old.disabled : (prev?.builtinWasEnabled ?? knownSwitches[oldId]?.enabled ?? true),
+    oldConfig: ymlInfo.old?.config ?? prev?.builtinConfig ?? knownSwitches[oldId]?.config ?? {},
+  };
+}
+
+function builtinOwned(prev, spec, phase, extra = {}) {
+  return { ...prev, target: spec.target, stage: spec.stage, phase, activeOwner: spec.oldId, builtinRetired: false, dataAuthority: spec.oldId, validationError: null, ...extra };
+}
+
+function stage1Entry({ prev, spec, dataRoot, ymlIntact, pkg, wasEnabled, oldConfig, layoutCheck = { ok: true } }) {
+  const dataDir = dataDirOf(dataRoot, spec.oldId);
+  const print = dataFingerprint(dataDir);
+  const unchanged = print.ok && prev?.dataVerified === true && prev?.dataFingerprint === print.fingerprint;
+  const dataCheck = !print.ok ? { ok: false, reason: print.reason } : unchanged ? { ok: true } : verifyDataTree(dataDir);
+  const ok = ymlIntact && dataCheck.ok && layoutCheck.ok;
+  return builtinOwned(prev, { ...spec, stage: 1 }, ok ? (pkg.installed && pkg.valid ? "stage1-verified" : "stage1-pending") : "stage1-invalid", {
+    builtinWasEnabled: wasEnabled,
+    builtinConfig: oldConfig,
+    dataVerified: dataCheck.ok,
+    dataFingerprint: dataCheck.ok ? print.fingerprint : null,
+    installedVersion: pkg.version,
+    validationError: ok ? null : (dataCheck.reason ?? layoutCheck.reason ?? "plugins.yml is not readable"),
+    rollback: null,
+  });
+}
+
+function settle(state, oldId, next, now) {
+  const prev = state.entries[oldId];
+  const { updatedAt: _before, ...was } = prev ?? {};
+  const { updatedAt: _after, ...is } = next;
+  if (prev && JSON.stringify(was) === JSON.stringify(is)) return false;
+  state.entries[oldId] = { ...next, updatedAt: now() };
+  return true;
+}
+
 export function runStage1Validation({
   dir,
   config = "plugins.yml",
@@ -122,36 +154,72 @@ export function runStage1Validation({
   const ymlFile = join(dir, config);
   const knownSwitches = loadSwitches(dir);
   const state = readMigrationState(dir);
+  const layoutCheck = validateLayoutPayload(layoutRaw);
   const results = {};
-
+  let dirty = Boolean(state.corrupt);
   for (const [oldId, spec] of Object.entries(resolvedSpecs)) {
-    const ymlInfo = readYamlMigrationInfo(ymlFile, oldId, spec.target);
-    const dataCheck = verifyDataTree(dataDirOf(dataRoot, oldId));
-    const layoutCheck = validateLayoutPayload(layoutRaw);
-    const pkg = inspectTargetPackage(dir, spec.target);
     const prev = state.entries[oldId] ?? null;
-    const wasEnabled = ymlInfo.old ? !ymlInfo.old.disabled : (knownSwitches[oldId]?.enabled ?? true);
-    const oldConfig = ymlInfo.old?.config ?? knownSwitches[oldId]?.config ?? {};
-    const ok = ymlInfo.intact && dataCheck.ok && layoutCheck.ok;
-    const entry = {
-      ...prev,
-      target: spec.target,
-      stage: 1,
-      phase: ok ? (pkg.installed && pkg.valid ? "stage1-verified" : "stage1-pending") : "stage1-invalid",
-      activeOwner: oldId,
-      builtinWasEnabled: wasEnabled,
-      builtinConfig: oldConfig,
-      dataVerified: dataCheck.ok,
-      installedVersion: pkg.version,
-      validationError: ok ? null : (dataCheck.reason ?? layoutCheck.reason ?? "plugins.yml is not readable"),
-      updatedAt: now(),
-    };
-    state.entries[oldId] = entry;
-    results[oldId] = entry;
+    const ymlInfo = readYamlMigrationInfo(ymlFile, oldId, spec.target);
+    const { wasEnabled, oldConfig } = builtinSwitchOf(ymlInfo, prev, knownSwitches, oldId);
+    const pkg = inspectTargetPackage(dir, spec.target);
+    const next = stage1Entry({ prev, spec, dataRoot, ymlIntact: ymlInfo.intact, pkg, wasEnabled, oldConfig, layoutCheck });
+    dirty = settle(state, oldId, next, now) || dirty;
+    results[oldId] = state.entries[oldId];
   }
-
-  writeMigrationState(dir, state);
+  if (dirty) writeMigrationState(dir, state);
   return results;
+}
+
+function prepareOne({ dir, ymlFile, dataRoot, knownSwitches, legacyShortcuts, now }, spec, prev) {
+  const { oldId, target } = spec;
+  const ymlInfo = readYamlMigrationInfo(ymlFile, oldId, target);
+  const { wasEnabled, oldConfig } = builtinSwitchOf(ymlInfo, prev, knownSwitches, oldId);
+  const pkg = inspectTargetPackage(dir, target);
+  const base = { builtinWasEnabled: wasEnabled, builtinConfig: oldConfig, installedVersion: pkg.version };
+  const leave = (entry) => {
+    if (prev?.activeOwner !== target || !ymlInfo.intact || !ymlInfo.target) return entry;
+    try {
+      writeEntryDisabled(ymlFile, oldId, ymlInfo.target.disabled === true);
+      return { ...entry, switchMoveError: null };
+    } catch (error) {
+      return { ...entry, switchMoveError: errorText(error) };
+    }
+  };
+  const rolledBack = (reason) => leave(builtinOwned(prev, spec, "rolled-back", { ...base, rollback: { reason, packageVersion: pkg.version ?? "unknown", at: now() } }));
+
+  if (spec.stage === 1) return leave(stage1Entry({ prev, spec, dataRoot, ymlIntact: ymlInfo.intact, pkg, wasEnabled, oldConfig }));
+  if (!ymlInfo.intact) return builtinOwned(prev, spec, "config-corrupt", base);
+  if (!pkg.installed && spec.stage === 3) {
+    return { ...prev, target, stage: 3, phase: "stage3-uninstalled", activeOwner: target, builtinRetired: true, ...base, installedVersion: null };
+  }
+  if (!pkg.installed) return leave(builtinOwned(prev, spec, "waiting-package", { ...base, installedVersion: null }));
+  if (!pkg.valid) return rolledBack(pkg.reason ?? `invalid package ${target}`);
+  const trust = targetTrust(target, ymlInfo.target);
+  if (!trust.trusted) return leave(builtinOwned(prev, spec, "untrusted-target", { ...base, validationError: trust.reason }));
+  if (spec.stage === 2 && prev?.phase === "rolled-back" && prev?.rollback?.packageVersion && prev.rollback.packageVersion === pkg.version) {
+    return leave({ ...prev, stage: 2, activeOwner: oldId, builtinRetired: false, dataAuthority: oldId });
+  }
+  const copied = copyAndVerifyDataTree(dataRoot, oldId, target, { seedConfig: oldConfig });
+  if (!copied.ok) return rolledBack(copied.reason ?? "data migration verification failed");
+  if (prev?.activeOwner !== target) writeEntryDisabled(ymlFile, target, !wasEnabled);
+  const shortcutsForOld = isObject(legacyShortcuts?.[oldId]) ? legacyShortcuts[oldId] : null;
+  const shortcutsMigrated = migrateKeybindings(dir, oldId, target, shortcutsForOld) || Boolean(prev?.shortcutsMigrated);
+  const alreadyHealthy = (prev?.phase === "stage2-active" || prev?.phase === "stage3-retired") && prev?.installedVersion === pkg.version;
+  return {
+    ...prev,
+    target,
+    stage: spec.stage,
+    phase: spec.stage === 3 ? "stage3-retired" : (alreadyHealthy ? "stage2-active" : "stage2-starting"),
+    activeOwner: target,
+    builtinRetired: spec.stage === 3,
+    ...base,
+    dataCopied: true,
+    dataVerified: true,
+    dataAuthority: target,
+    validationError: null,
+    shortcutsMigrated,
+    rollback: null,
+  };
 }
 
 export function prepareBuiltinMigration({
@@ -164,213 +232,35 @@ export function prepareBuiltinMigration({
 } = {}) {
   const resolvedSpecs = normalizeMigrationSpecs(specs);
   if (Object.keys(resolvedSpecs).length === 0) return readMigrationState(dir);
-
-  const dataRoot = resolveDataRoot(dir, dataDir);
-  const ymlFile = join(dir, config);
-  const knownSwitches = loadSwitches(dir);
+  const context = { dir, ymlFile: join(dir, config), dataRoot: resolveDataRoot(dir, dataDir), knownSwitches: loadSwitches(dir), legacyShortcuts, now };
   const state = readMigrationState(dir);
-  let dirty = false;
-
+  const corrupt = state.corrupt ?? null;
+  let dirty = Boolean(corrupt);
   for (const [oldId, spec] of Object.entries(resolvedSpecs)) {
     const prev = state.entries[oldId] ?? null;
-    const ymlInfo = readYamlMigrationInfo(ymlFile, oldId, spec.target);
-    const wasEnabled = ymlInfo.old
-      ? !ymlInfo.old.disabled
-      : (prev?.builtinWasEnabled ?? knownSwitches[oldId]?.enabled ?? true);
-    const oldConfig = ymlInfo.old?.config ?? prev?.builtinConfig ?? knownSwitches[oldId]?.config ?? {};
-    const pkg = inspectTargetPackage(dir, spec.target);
-
-    if (spec.stage === 1) {
-      const dataCheck = verifyDataTree(dataDirOf(dataRoot, oldId));
-      const nextPhase = dataCheck.ok ? (pkg.installed && pkg.valid ? "stage1-verified" : "stage1-pending") : "stage1-invalid";
-      state.entries[oldId] = {
-        ...prev,
-        target: spec.target,
-        stage: 1,
-        phase: nextPhase,
-        activeOwner: oldId,
-        builtinRetired: false,
-        builtinWasEnabled: wasEnabled,
-        builtinConfig: oldConfig,
-        dataVerified: dataCheck.ok,
-        installedVersion: pkg.version,
-        rollback: null,
-        updatedAt: now(),
-      };
-      dirty = true;
-      continue;
+    let next;
+    try {
+      next = corrupt
+        ? builtinOwned(prev, spec, "state-corrupt", { validationError: `builtin-migration.json could not be read (${corrupt}); the built-in stays in charge for this start` })
+        : prepareOne(context, spec, prev);
+    } catch (error) {
+      next = builtinOwned(prev, spec, "prepare-failed", { validationError: errorText(error) });
     }
-
-    if (!ymlInfo.intact) {
-      state.entries[oldId] = {
-        ...prev,
-        target: spec.target,
-        stage: spec.stage,
-        phase: "config-corrupt",
-        activeOwner: oldId,
-        builtinWasEnabled: wasEnabled,
-        builtinConfig: oldConfig,
-        updatedAt: now(),
-      };
-      dirty = true;
-      continue;
-    }
-
-    if (!pkg.installed) {
-      const retired = spec.stage === 3;
-      state.entries[oldId] = {
-        ...prev,
-        target: spec.target,
-        stage: spec.stage,
-        phase: retired ? "stage3-uninstalled" : "waiting-package",
-        activeOwner: retired ? spec.target : oldId,
-        builtinRetired: retired,
-        builtinWasEnabled: wasEnabled,
-        builtinConfig: oldConfig,
-        installedVersion: null,
-        updatedAt: now(),
-      };
-      dirty = true;
-      continue;
-    }
-
-    if (!pkg.valid) {
-      state.entries[oldId] = {
-        ...prev,
-        target: spec.target,
-        stage: spec.stage,
-        phase: "rolled-back",
-        activeOwner: oldId,
-        builtinRetired: false,
-        builtinWasEnabled: wasEnabled,
-        builtinConfig: oldConfig,
-        installedVersion: pkg.version,
-        rollback: {
-          reason: pkg.reason ?? `invalid package ${spec.target}`,
-          packageVersion: pkg.version ?? "unknown",
-          at: now(),
-        },
-        updatedAt: now(),
-      };
-      dirty = true;
-      continue;
-    }
-
-    if (!isTargetTrustedInYml(ymlInfo.target)) {
-      state.entries[oldId] = {
-        ...prev,
-        target: spec.target,
-        stage: spec.stage,
-        phase: "untrusted-target",
-        activeOwner: oldId,
-        builtinRetired: false,
-        builtinWasEnabled: wasEnabled,
-        builtinConfig: oldConfig,
-        installedVersion: pkg.version,
-        updatedAt: now(),
-      };
-      dirty = true;
-      continue;
-    }
-
-    if (
-      spec.stage === 2 &&
-      prev?.phase === "rolled-back" &&
-      prev?.rollback?.packageVersion &&
-      prev.rollback.packageVersion === pkg.version
-    ) {
-      if (prev.activeOwner !== oldId || prev.stage !== 2) {
-        state.entries[oldId] = { ...prev, stage: 2, activeOwner: oldId, builtinRetired: false, updatedAt: now() };
-        dirty = true;
-      }
-      continue;
-    }
-
-    const copied = copyAndVerifyDataTree(dataRoot, oldId, spec.target, { seedConfig: oldConfig });
-    if (!copied.ok) {
-      state.entries[oldId] = {
-        ...prev,
-        target: spec.target,
-        stage: spec.stage,
-        phase: "rolled-back",
-        activeOwner: oldId,
-        builtinRetired: false,
-        builtinWasEnabled: wasEnabled,
-        builtinConfig: oldConfig,
-        installedVersion: pkg.version,
-        rollback: {
-          reason: copied.reason ?? "data migration verification failed",
-          packageVersion: pkg.version,
-          at: now(),
-        },
-        updatedAt: now(),
-      };
-      dirty = true;
-      continue;
-    }
-
-    const inheritDisabled = !prev?.ymlRewritten && !wasEnabled;
-    ensureTargetInPluginsYml(ymlFile, ymlInfo, { targetId: spec.target, disabled: inheritDisabled });
-    const shortcutsForOld = isObject(legacyShortcuts?.[oldId]) ? legacyShortcuts[oldId] : null;
-    const shortcutsMigrated = migrateKeybindings(dir, oldId, spec.target, shortcutsForOld) || Boolean(prev?.shortcutsMigrated);
-    const alreadyHealthy =
-      (prev?.phase === "stage2-active" || prev?.phase === "stage3-retired") &&
-      prev?.installedVersion === pkg.version;
-
-    state.entries[oldId] = {
-      ...prev,
-      target: spec.target,
-      stage: spec.stage,
-      phase: spec.stage === 3 ? "stage3-retired" : (alreadyHealthy ? "stage2-active" : "stage2-starting"),
-      activeOwner: spec.target,
-      builtinRetired: spec.stage === 3,
-      builtinWasEnabled: wasEnabled,
-      builtinConfig: oldConfig,
-      dataCopied: true,
-      dataVerified: true,
-      ymlRewritten: true,
-      shortcutsMigrated,
-      installedVersion: pkg.version,
-      rollback: null,
-      updatedAt: now(),
-    };
-    dirty = true;
+    dirty = settle(state, oldId, next, now) || dirty;
   }
-
-  if (dirty) writeMigrationState(dir, state);
+  if (dirty) {
+    try {
+      writeMigrationState(dir, state);
+      releaseBuiltins(dir);
+    } catch (error) {
+      holdBuiltins(dir, null, `could not save builtin-migration.json: ${errorText(error)}`);
+    }
+  }
   return state;
 }
 
 export function filterMigrationPlan({ entries, builtins, dir, specs = RENAMED_SPECS } = {}) {
-  const resolvedSpecs = normalizeMigrationSpecs(specs);
-  const specList = Object.values(resolvedSpecs);
-  if (specList.length === 0) return { entries, builtins, suppressedBuiltinIds: new Set() };
-
-  const state = dir ? readMigrationState(dir) : { entries: {} };
-  const presentBuiltinIds = new Set((Array.isArray(builtins) ? builtins : []).map((b) => b.id));
-  const suppressBuiltins = new Set();
-  const suppressTargets = new Set();
-
-  for (const spec of specList) {
-    const rec = state.entries[spec.oldId];
-    const activeOwner = rec?.activeOwner ?? spec.oldId;
-    if (activeOwner === spec.target) {
-      suppressBuiltins.add(spec.oldId);
-    } else if (presentBuiltinIds.has(spec.oldId)) {
-      suppressTargets.add(spec.target);
-    }
-  }
-
-  const nextBuiltins = builtins.filter((b) => !suppressBuiltins.has(b.id));
-  const nextEntries = (Array.isArray(entries) ? entries : []).filter((entry) => {
-    const id = entry?.id;
-    if (typeof id !== "string") return true;
-    if (suppressTargets.has(id)) return false;
-    if (suppressBuiltins.has(id) && entry.source === undefined && entry.name === undefined) return false;
-    return true;
-  });
-
-  return { entries: nextEntries, builtins: nextBuiltins, suppressedBuiltinIds: suppressBuiltins };
+  return filterPlanWithSpecs({ entries, builtins, dir, specList: Object.values(normalizeMigrationSpecs(specs)) });
 }
 
 export class BuiltinMigrationWatchdog extends WatchdogImpl {

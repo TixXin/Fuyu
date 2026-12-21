@@ -154,30 +154,41 @@ export async function prepareAndWatchBuiltinMigration({
   reapply,
 }) {
   if (isSubHost) return null;
-  const { BuiltinMigrationWatchdog, prepareBuiltinMigration, setActiveMigrationSpecs } = await import("./builtin-migration.mjs");
-  const clearActiveSpecs = migrationSpecs !== undefined ? setActiveMigrationSpecs(dir, migrationSpecs) : null;
-  prepareBuiltinMigration({
-    dir,
-    config,
-    dataDir,
-    ...(migrationSpecs !== undefined ? { specs: migrationSpecs } : {}),
-    now,
-  });
+  const migration = await import("./builtin-migration.mjs");
+  const log = ctx.logger("builtin-migration");
+  const clearActiveSpecs = migrationSpecs !== undefined ? migration.setActiveMigrationSpecs(dir, migrationSpecs) : null;
   const notifyRust = () => {
     if (rpc) void rpc.call("builtins.migrationSync", {}).catch(() => null);
   };
-  notifyRust();
-  const watchdog = new BuiltinMigrationWatchdog({
-    dir,
-    ...(migrationSpecs !== undefined ? { specs: migrationSpecs } : {}),
-    ...(migrationClock !== undefined ? { clock: migrationClock } : {}),
-    ...(migrationWatchdogMs !== undefined ? { watchdogMs: migrationWatchdogMs } : {}),
-    now,
-    services,
-    getEntry,
-    reapply,
-    onSync: notifyRust,
-  });
+  let watchdog;
+  try {
+    migration.prepareBuiltinMigration({
+      dir,
+      config,
+      dataDir,
+      ...(migrationSpecs !== undefined ? { specs: migrationSpecs } : {}),
+      now,
+    });
+    notifyRust();
+    watchdog = new migration.BuiltinMigrationWatchdog({
+      dir,
+      ...(config !== undefined ? { config } : {}),
+      ...(migrationSpecs !== undefined ? { specs: migrationSpecs } : {}),
+      ...(migrationClock !== undefined ? { clock: migrationClock } : {}),
+      ...(migrationWatchdogMs !== undefined ? { watchdogMs: migrationWatchdogMs } : {}),
+      now,
+      services,
+      getEntry,
+      reapply,
+      onSync: notifyRust,
+      onError: (error) => log.warn(error),
+    });
+  } catch (error) {
+    migration.holdBuiltins(dir, null, `builtin migration failed: ${error?.message ?? error}`);
+    log.warn(error);
+    clearActiveSpecs?.();
+    return null;
+  }
   ctx.effect(() => {
     const offWatchdog = watchdog.install(ctx);
     return () => {

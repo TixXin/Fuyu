@@ -64,3 +64,7 @@ Runs 100% offline with zero network requests.
 - 定义插槽点：`desktop.widget/v1`（`surface: "desktop"`，`perPlugin: 8`）
 - 使用插槽：`settings.section/v1`
 - 命令：`toggle-enabled`、`toggle-locked`
+- 还没上架：`package.json` 带 `"private": true`，`pnpm plugin:publish-official` 会跳过它，等任务 E125.16 摘掉再上架。
+- 本地调试：内置 `desktop-widgets` 还在当家时（迁移阶段 1，或没有验签通过的市场安装），宿主不会加载 `source: dev` 的这个包，开发日志里会写明「被内置 desktop-widgets 按住」。要看接管效果，用本地市场装签名包，或在测试里给 `startHost` 传 `migrationSpecs`。迁移规矩见 `docs/architecture/micro-shell-plan.md` 2.5。
+- Not listed yet: `package.json` carries `"private": true`, so `pnpm plugin:publish-official` skips it until task E125.16 removes the flag.
+- Local development: while the built-in `desktop-widgets` still owns the feature (migration stage 1, or no verified market install), the host does not load a `source: dev` build of this package and says so in the development log. To try a takeover, install a signed package from a local market, or pass `migrationSpecs` to `startHost` in a test.

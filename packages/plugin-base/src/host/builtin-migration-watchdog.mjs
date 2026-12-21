@@ -1,4 +1,7 @@
-import { readMigrationState, writeMigrationState } from "./builtin-migration-files.mjs";
+import { join } from "node:path";
+import { migrationStateGeneration, readMigrationState, writeMigrationState } from "./builtin-migration-files.mjs";
+import { holdBuiltins } from "./builtin-migration-owner.mjs";
+import { readYamlMigrationInfo, writeEntryDisabled } from "./builtin-migration-yml.mjs";
 import { SOURCE } from "./sources-key.mjs";
 
 export const MIGRATION_WATCHDOG_MS = 60_000;
@@ -6,6 +9,7 @@ export const MIGRATION_WATCHDOG_MS = 60_000;
 export class BuiltinMigrationWatchdog {
   constructor({
     dir,
+    config = "plugins.yml",
     specs,
     normalizeSpecs,
     clock = globalThis,
@@ -15,8 +19,10 @@ export class BuiltinMigrationWatchdog {
     getEntry,
     reapply,
     onSync = null,
+    onError = null,
   }) {
     this.dir = dir;
+    this.ymlFile = join(dir, config);
     this.specs = typeof normalizeSpecs === "function" ? normalizeSpecs(specs) : (specs ?? {});
     this.clock = clock;
     this.now = typeof now === "function" ? now : typeof clock?.now === "function" ? () => clock.now() : Date.now;
@@ -25,10 +31,33 @@ export class BuiltinMigrationWatchdog {
     this.getEntry = getEntry;
     this.reapply = reapply;
     this.onSync = onSync;
+    this.onError = onError;
     this.timers = new Map();
     this.rollingBack = new Set();
     this.pendingTasks = new Set();
+    this.cached = null;
+    this.cachedGeneration = -1;
     this.disposed = false;
+  }
+
+  get stage2Specs() {
+    return Object.values(this.specs).filter((spec) => spec.stage === 2);
+  }
+
+  state({ fresh = false } = {}) {
+    const generation = migrationStateGeneration(this.dir);
+    if (fresh || !this.cached || generation !== this.cachedGeneration) {
+      this.cached = readMigrationState(this.dir);
+      this.cachedGeneration = generation;
+    }
+    return this.cached;
+  }
+
+  save(state) {
+    const saved = writeMigrationState(this.dir, state);
+    this.cached = { version: saved.version, entries: saved.entries };
+    this.cachedGeneration = migrationStateGeneration(this.dir);
+    return saved;
   }
 
   async settle() {
@@ -38,17 +67,21 @@ export class BuiltinMigrationWatchdog {
   }
 
   install(ctx) {
+    const targets = new Set(this.stage2Specs.map((spec) => spec.target));
+    if (targets.size === 0) return () => {};
     const checkAll = () => this.evaluate();
     const offService = this.services.watch(checkAll);
-    const offInit = ctx.on("loader/entry-init", checkAll);
+    const offInit = ctx.on("loader/entry-init", (entry) => {
+      if (targets.has(entry?.options?.id)) this.state({ fresh: true });
+      this.evaluate();
+    });
     const offStatus = ctx.on("internal/status", checkAll);
     const offFault = ctx.on("plugin-base/fault", (pluginId, error) => {
-      for (const spec of Object.values(this.specs)) {
-        if (spec.stage === 2 && spec.target === pluginId) {
-          const state = readMigrationState(this.dir);
-          if (state.entries[spec.oldId]?.activeOwner === spec.target && state.entries[spec.oldId]?.phase !== "stage2-active") {
-            void this.rollback(spec, String(error?.message ?? error ?? "startup fault"));
-          }
+      for (const spec of this.stage2Specs) {
+        if (spec.target !== pluginId) continue;
+        const rec = this.state().entries[spec.oldId];
+        if (rec?.activeOwner === spec.target && rec?.phase !== "stage2-active") {
+          void this.rollback(spec, String(error?.message ?? error ?? "startup fault"));
         }
       }
     });
@@ -66,12 +99,9 @@ export class BuiltinMigrationWatchdog {
 
   armNeeded() {
     if (this.disposed) return;
-    const state = readMigrationState(this.dir);
-    for (const spec of Object.values(this.specs)) {
-      if (spec.stage !== 2) continue;
-      const rec = state.entries[spec.oldId];
-      if (rec?.activeOwner !== spec.target) continue;
-      this.arm(spec);
+    const state = this.state({ fresh: true });
+    for (const spec of this.stage2Specs) {
+      if (state.entries[spec.oldId]?.activeOwner === spec.target) this.arm(spec);
     }
     this.evaluate();
   }
@@ -117,14 +147,13 @@ export class BuiltinMigrationWatchdog {
 
   evaluate() {
     if (this.disposed) return;
-    const state = readMigrationState(this.dir);
+    const state = this.state();
+    const entries = { ...state.entries };
     let dirty = false;
-    for (const spec of Object.values(this.specs)) {
-      if (spec.stage !== 2) continue;
-      const rec = state.entries[spec.oldId];
+    for (const spec of this.stage2Specs) {
+      const rec = entries[spec.oldId];
       if (rec?.activeOwner !== spec.target || this.rollingBack.has(spec.oldId)) continue;
-      const entry = this.getEntry(spec.target);
-      const rejected = entry?.options?.[SOURCE]?.rejected;
+      const rejected = this.getEntry(spec.target)?.options?.[SOURCE]?.rejected;
       if (rejected) {
         void this.rollback(spec, rejected.reason ?? `${spec.target} manifest rejected`);
         continue;
@@ -132,16 +161,28 @@ export class BuiltinMigrationWatchdog {
       if (this.isSatisfied(spec)) {
         this.disarm(spec.oldId);
         if (rec.phase !== "stage2-active") {
-          state.entries[spec.oldId] = { ...rec, phase: "stage2-active", rollback: null, updatedAt: this.now() };
+          entries[spec.oldId] = { ...rec, phase: "stage2-active", rollback: null, updatedAt: this.now() };
           dirty = true;
         }
       } else {
         this.arm(spec);
       }
     }
-    if (dirty) {
-      const saved = writeMigrationState(this.dir, state);
-      this.onSync?.(saved);
+    if (!dirty) return;
+    try {
+      this.onSync?.(this.save({ ...state, entries }));
+    } catch (error) {
+      this.onError?.(error);
+    }
+  }
+
+  moveSwitchBack(spec) {
+    try {
+      const info = readYamlMigrationInfo(this.ymlFile, spec.oldId, spec.target);
+      if (info.intact && info.target) writeEntryDisabled(this.ymlFile, spec.oldId, info.target.disabled === true);
+      return null;
+    } catch (error) {
+      return String(error?.message ?? error);
     }
   }
 
@@ -151,9 +192,10 @@ export class BuiltinMigrationWatchdog {
     this.disarm(spec.oldId);
     const task = (async () => {
       try {
-        const state = readMigrationState(this.dir);
+        const state = this.state({ fresh: true });
         const rec = state.entries[spec.oldId] ?? { target: spec.target, stage: spec.stage };
-        const next = writeMigrationState(this.dir, {
+        const switchMoveError = rec.activeOwner === spec.target ? this.moveSwitchBack(spec) : null;
+        const next = this.save({
           ...state,
           entries: {
             ...state.entries,
@@ -162,20 +204,21 @@ export class BuiltinMigrationWatchdog {
               phase: "rolled-back",
               activeOwner: spec.oldId,
               builtinRetired: false,
-              rollback: {
-                reason,
-                packageVersion: rec.installedVersion ?? "unknown",
-                at: this.now(),
-              },
+              dataAuthority: spec.oldId,
+              switchMoveError,
+              rollback: { reason, packageVersion: rec.installedVersion ?? "unknown", at: this.now() },
               updatedAt: this.now(),
             },
           },
         });
         this.onSync?.(next);
-        await this.reapply();
+      } catch (error) {
+        holdBuiltins(this.dir, [spec.oldId], `rollback could not be saved: ${error?.message ?? error}`);
+        this.onError?.(error);
       } finally {
         this.rollingBack.delete(spec.oldId);
       }
+      await this.reapply();
     })();
     this.pendingTasks.add(task);
     return task.finally(() => this.pendingTasks.delete(task));

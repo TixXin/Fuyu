@@ -434,8 +434,8 @@ export const RENAMED_SPECS: Readonly<Record<string, {
   readonly requiredServices: readonly string[];
   readonly shortcutSettings?: Readonly<Record<string, string>>;
 }>>;
-export function readMigrationState(dir: string): { version: number; entries: Record<string, Record<string, unknown>> };
-export function prepareBuiltinMigration(options: { dir: string; config?: string; dataDir?: string | null; specs?: Record<string, unknown>; legacyShortcuts?: Record<string, Record<string, string>> | null; now?: () => number }): { version: number; entries: Record<string, Record<string, unknown>> };
+export function readMigrationState(dir: string): { version: number; entries: Record<string, Record<string, unknown>>; corrupt?: string };
+export function prepareBuiltinMigration(options: { dir: string; config?: string; dataDir?: string | null; specs?: Record<string, unknown>; legacyShortcuts?: Record<string, Record<string, string>> | null; now?: () => number }): { version: number; entries: Record<string, Record<string, unknown>>; corrupt?: string };
 export function runStage1Validation(options: { dir: string; config?: string; dataDir?: string | null; specs?: Record<string, unknown>; layoutRaw?: string | null; now?: () => number }): Record<string, Record<string, unknown>>;
 export const DATA_DIR: "data";
 export function dataDirOf(root: string, id: string): string;

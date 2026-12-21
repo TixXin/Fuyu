@@ -19,25 +19,29 @@ pub(super) struct YmlTargetMeta {
 }
 
 impl YmlTargetMeta {
-    pub fn trusted(&self) -> bool {
+    pub fn trust(&self, target_id: &str) -> Result<(), String> {
         if !self.present {
-            return true;
+            return Err(format!(
+                "{target_id} has no plugins.yml entry, so it is not a verified market install; reinstall it from the market"
+            ));
         }
-        if self.unreviewed {
-            return false;
-        }
-        match self.source.as_deref() {
-            Some("market") => self.official,
-            Some("manual") => self.verified && self.official,
+        let verified_source = match self.source.as_deref() {
+            Some("market") => !self.unreviewed,
+            Some("manual") => self.verified,
             _ => false,
+        };
+        if verified_source && self.official && target_id.starts_with("@fuyu/") {
+            return Ok(());
         }
+        Err(format!(
+            "{target_id} is not a verified official @fuyu/ package (source {})",
+            self.source.as_deref().unwrap_or("unknown")
+        ))
     }
 }
 
 pub(super) struct YmlMigrationInfo {
     pub intact: bool,
-    pub is_json: bool,
-    pub raw: String,
     pub old_present: bool,
     pub old_disabled: bool,
     pub old_config: Map<String, Value>,
@@ -116,8 +120,6 @@ pub(super) fn read_yml_info(yml_file: &Path, old_id: &str, target_id: &str) -> Y
         Err(_) => {
             return YmlMigrationInfo {
                 intact: false,
-                is_json: false,
-                raw: String::new(),
                 old_present: false,
                 old_disabled: false,
                 old_config: Map::new(),
@@ -130,8 +132,6 @@ pub(super) fn read_yml_info(yml_file: &Path, old_id: &str, target_id: &str) -> Y
     if trimmed.is_empty() || trimmed == "[]" {
         return YmlMigrationInfo {
             intact: true,
-            is_json: false,
-            raw,
             old_present: false,
             old_disabled: false,
             old_config: Map::new(),
@@ -143,8 +143,6 @@ pub(super) fn read_yml_info(yml_file: &Path, old_id: &str, target_id: &str) -> Y
         let Ok(Value::Array(arr)) = serde_json::from_str::<Value>(&raw) else {
             return YmlMigrationInfo {
                 intact: false,
-                is_json: true,
-                raw,
                 old_present: false,
                 old_disabled: false,
                 old_config: Map::new(),
@@ -183,8 +181,6 @@ pub(super) fn read_yml_info(yml_file: &Path, old_id: &str, target_id: &str) -> Y
         }
         return YmlMigrationInfo {
             intact: true,
-            is_json: true,
-            raw,
             old_present,
             old_disabled,
             old_config,
@@ -195,8 +191,6 @@ pub(super) fn read_yml_info(yml_file: &Path, old_id: &str, target_id: &str) -> Y
     if builtins_file::shape(&raw) != Shape::Block {
         return YmlMigrationInfo {
             intact: false,
-            is_json: false,
-            raw,
             old_present: false,
             old_disabled: false,
             old_config: Map::new(),
@@ -242,8 +236,6 @@ pub(super) fn read_yml_info(yml_file: &Path, old_id: &str, target_id: &str) -> Y
     }
     YmlMigrationInfo {
         intact: true,
-        is_json: false,
-        raw,
         old_present,
         old_disabled,
         old_config: configs.remove(old_id).unwrap_or_default(),
@@ -252,57 +244,46 @@ pub(super) fn read_yml_info(yml_file: &Path, old_id: &str, target_id: &str) -> Y
     }
 }
 
-pub(super) fn ensure_target_in_yml(
-    yml_file: &Path,
-    info: &YmlMigrationInfo,
-    target_id: &str,
-    disabled: bool,
-) -> Result<(), String> {
-    if !info.intact || info.target.present {
-        return Ok(());
-    }
-    if let Some(parent) = yml_file.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    if info.is_json {
-        let mut arr: Vec<Value> = if info.raw.trim().is_empty() {
-            Vec::new()
-        } else {
-            serde_json::from_str(&info.raw).map_err(|e| e.to_string())?
+pub(super) fn set_entry_disabled(yml_file: &Path, id: &str, disabled: bool) -> Result<bool, String> {
+    let raw = match fs::read_to_string(yml_file) {
+        Ok(text) => text,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(err) => return Err(err.to_string()),
+    };
+    let trimmed = raw.trim();
+    let next = if trimmed.starts_with('[') && trimmed != "[]" {
+        let Value::Array(mut arr) = serde_json::from_str::<Value>(&raw).map_err(|e| e.to_string())? else {
+            return Err("plugins.yml is not a list of entries".to_owned());
         };
-        let mut obj = Map::new();
-        obj.insert("id".to_owned(), Value::String(target_id.to_owned()));
-        obj.insert("source".to_owned(), Value::String("market".to_owned()));
-        obj.insert("official".to_owned(), Value::Bool(true));
-        if disabled {
-            obj.insert("disabled".to_owned(), Value::Bool(true));
+        let found = arr
+            .iter_mut()
+            .filter_map(Value::as_object_mut)
+            .find(|obj| obj.get("id").and_then(Value::as_str) == Some(id));
+        match (found, disabled) {
+            (Some(obj), true) => {
+                obj.insert("disabled".to_owned(), Value::Bool(true));
+            }
+            (Some(obj), false) => {
+                obj.remove("disabled");
+            }
+            (None, true) => {
+                let mut obj = Map::new();
+                obj.insert("id".to_owned(), Value::String(id.to_owned()));
+                obj.insert("disabled".to_owned(), Value::Bool(true));
+                arr.push(Value::Object(obj));
+            }
+            (None, false) => return Ok(false),
         }
-        arr.push(Value::Object(obj));
-        let encoded = serde_json::to_string_pretty(&arr).map_err(|e| e.to_string())?;
-        return fuyu_base::fs_write::replace_file(yml_file, format!("{encoded}\n").as_bytes())
-            .map_err(|e| e.to_string());
+        format!(
+            "{}\n",
+            serde_json::to_string_pretty(&Value::Array(arr)).map_err(|e| e.to_string())?
+        )
+    } else {
+        builtins_file::set_disabled(&raw, id, disabled)?
+    };
+    if next == raw {
+        return Ok(false);
     }
-    let eol = if info.raw.contains("\r\n") { "\r\n" } else { "\n" };
-    let all_empty = info
-        .raw
-        .lines()
-        .all(|l| l.trim().is_empty() || l.trim() == "[]" || l.trim().starts_with('#'));
-    let mut lines: Vec<String> = info
-        .raw
-        .lines()
-        .map(|l| l.strip_suffix('\r').unwrap_or(l).to_owned())
-        .filter(|l| !(all_empty && l.trim() == "[]"))
-        .collect();
-    while lines.last().is_some_and(String::is_empty) {
-        lines.pop();
-    }
-    let quoted_id = serde_json::to_string(target_id).map_err(|e| e.to_string())?;
-    lines.push(format!("- id: {quoted_id}"));
-    lines.push("  source: market".to_owned());
-    lines.push("  official: true".to_owned());
-    if disabled {
-        lines.push("  disabled: true".to_owned());
-    }
-    let next = format!("{}{eol}", lines.join(eol));
-    fuyu_base::fs_write::replace_file(yml_file, next.as_bytes()).map_err(|e| e.to_string())
+    fuyu_base::fs_write::replace_file(yml_file, next.as_bytes()).map_err(|e| e.to_string())?;
+    Ok(true)
 }

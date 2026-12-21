@@ -64,6 +64,7 @@ export default class PluginsFile extends Include {
         dir: this.config.dir,
         specs: this.config.migrationSpecs,
       });
+      this._warnHeld(migrated.held ?? [], warn);
       const base = withBuiltins(migrated.entries, migrated.builtins, warn);
       if (tier === "main") return apply(withTier(withSources(base, context), tier, onlyPlugin, tierOpts));
       return apply(withSources(withTier(base, tier, onlyPlugin, tierOpts), context));
@@ -83,6 +84,16 @@ export default class PluginsFile extends Include {
     this._report = builtinIds.size > 0 ? { ...reportOf(content, reading), settled: ruled } : null;
     void this._tell();
     return plain ? sanitized : withSwitches(sanitized, ruled);
+  }
+
+  _warnHeld(held, warn) {
+    this._heldWarned ??= new Set();
+    for (const item of held) {
+      const key = `${item.id}\n${item.reason}`;
+      if (item.source !== "dev" || this._heldWarned.has(key)) continue;
+      this._heldWarned.add(key);
+      warn(`${item.id} (source dev) is not loaded: ${item.reason}`);
+    }
   }
 
   followWith(follow) {
