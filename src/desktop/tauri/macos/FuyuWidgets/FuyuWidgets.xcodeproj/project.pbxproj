@@ -1,0 +1,239 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+		AA0000010000000000000001 = {isa = PBXBuildFile; fileRef = AA0000110000000000000001; };
+		AA0000020000000000000001 = {isa = PBXBuildFile; fileRef = AA0000120000000000000001; };
+		AA0000030000000000000001 = {isa = PBXBuildFile; fileRef = AA0000130000000000000001; };
+		AA0000040000000000000001 = {isa = PBXBuildFile; fileRef = AA0000140000000000000001; };
+		AA0000050000000000000001 = {isa = PBXBuildFile; fileRef = AA0000150000000000000001; };
+		AA0000060000000000000001 = {isa = PBXBuildFile; fileRef = AA0000160000000000000001; };
+		AA0000070000000000000001 = {isa = PBXBuildFile; fileRef = AA0000170000000000000001; };
+		AA0000080000000000000001 = {isa = PBXBuildFile; fileRef = AA0000180000000000000001; };
+
+		AA0000100000000000000001 = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FuyuWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA0000110000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotModels.swift; sourceTree = "<group>"; };
+		AA0000120000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedStore.swift; sourceTree = "<group>"; };
+		AA0000130000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardIntents.swift; sourceTree = "<group>"; };
+		AA0000140000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FuyuViewRenderer.swift; sourceTree = "<group>"; };
+		AA0000150000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FuyuWidgetsBundle.swift; sourceTree = "<group>"; };
+		AA0000160000000000000001 = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
+		AA0000170000000000000001 = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
+		AA0000180000000000000001 = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AppIntents.framework; path = System/Library/Frameworks/AppIntents.framework; sourceTree = SDKROOT; };
+		AA0000190000000000000001 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		AA00001A0000000000000001 = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = FuyuWidgets.entitlements; sourceTree = "<group>"; };
+
+		AA0000200000000000000001 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA0000060000000000000001,
+				AA0000070000000000000001,
+				AA0000080000000000000001,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+
+		AA0000300000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				AA0000310000000000000001,
+				AA0000190000000000000001,
+				AA00001A0000000000000001,
+				AA0000320000000000000001,
+				AA0000330000000000000001,
+			);
+			sourceTree = "<group>";
+		};
+		AA0000310000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				AA0000110000000000000001,
+				AA0000120000000000000001,
+				AA0000130000000000000001,
+				AA0000140000000000000001,
+				AA0000150000000000000001,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		AA0000320000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				AA0000160000000000000001,
+				AA0000170000000000000001,
+				AA0000180000000000000001,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		AA0000330000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				AA0000100000000000000001,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+
+		AA0000400000000000000001 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA0000710000000000000001;
+			buildPhases = (
+				AA0000500000000000000001,
+				AA0000200000000000000001,
+				AA0000510000000000000001,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = FuyuWidgets;
+			productName = FuyuWidgets;
+			productReference = AA0000100000000000000001;
+			productType = "com.apple.product-type.app-extension";
+		};
+
+		AA0000500000000000000001 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA0000010000000000000001,
+				AA0000020000000000000001,
+				AA0000030000000000000001,
+				AA0000040000000000000001,
+				AA0000050000000000000001,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AA0000510000000000000001 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+
+		AA0000600000000000000001 = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = AA0000700000000000000001;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				"zh-Hans",
+			);
+			mainGroup = AA0000300000000000000001;
+			productRefGroup = AA0000330000000000000001;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				AA0000400000000000000001,
+			);
+		};
+
+		AA0000700000000000000001 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA0000800000000000000001,
+				AA0000810000000000000001,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AA0000710000000000000001 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA0000820000000000000001,
+				AA0000830000000000000001,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+
+		AA0000800000000000000001 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEAD_CODE_STRIPPING = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				SDKROOT = macosx;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		AA0000810000000000000001 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEAD_CODE_STRIPPING = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		AA0000820000000000000001 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = FuyuWidgets.entitlements;
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				FUYU_WIDGET_APP_GROUP = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MARKETING_VERSION = 0.3.19;
+				PRODUCT_BUNDLE_IDENTIFIER = com.tixxin.fuyu.widgets;
+				PRODUCT_BUNDLE_PACKAGE_TYPE = "XPC!";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		AA0000830000000000000001 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = FuyuWidgets.entitlements;
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				FUYU_WIDGET_APP_GROUP = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MARKETING_VERSION = 0.3.19;
+				PRODUCT_BUNDLE_IDENTIFIER = com.tixxin.fuyu.widgets;
+				PRODUCT_BUNDLE_PACKAGE_TYPE = "XPC!";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+	};
+	rootObject = AA0000600000000000000001;
+}

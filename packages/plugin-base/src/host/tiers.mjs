@@ -18,6 +18,7 @@ export const RESTRICTED_BLOCKED_SERVICES = Object.freeze([
   "drag/v1",
   "input/v1",
   "island.surface/v1",
+  "macos-widgets/v1",
   "mcp.client/v1",
   "mobile-grants/v1",
   "notifications/v1",

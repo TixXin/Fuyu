@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/weather",
-  "version": "1.9.2",
+  "version": "1.10.0",
   "type": "module",
   "description": "Current weather and the next few days' forecast on the island, with a heads-up before it rains.",
   "keywords": [
@@ -70,6 +70,9 @@
       "windows",
       "macos"
     ],
+    "surfaces": [
+      "macos-widget"
+    ],
     "host": "dist/host.js",
     "client": {
       "island": "dist/island.js",
@@ -83,7 +86,8 @@
       "optional": [
         "http",
         "settings",
-        "fuyu.mobile/v1"
+        "fuyu.mobile/v1",
+        "macos-widgets/v1"
       ]
     },
     "provides": [

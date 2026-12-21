@@ -1,6 +1,31 @@
 import { isPlainObject } from "./protocol.mjs";
 
-export const VIEW_SURFACES = Object.freeze(["command-palette", "tray", "mobile", "island-gpui", "desktop-card"]);
+export const VIEW_SURFACES = Object.freeze([
+  "command-palette",
+  "tray",
+  "mobile",
+  "island-gpui",
+  "desktop-card",
+  "macos-widget",
+]);
+
+export const MACOS_WIDGET_SIZES = Object.freeze(["small", "medium", "large"]);
+
+export const MACOS_WIDGET_LIST_LIMITS = Object.freeze({
+  small: 3,
+  medium: 4,
+  large: 10,
+  s: 3,
+  m: 4,
+  l: 10,
+});
+
+export function resolveMacosWidgetListLimit(size = "large") {
+  if (typeof size === "string" && Object.hasOwn(MACOS_WIDGET_LIST_LIMITS, size)) {
+    return MACOS_WIDGET_LIST_LIMITS[size];
+  }
+  throw new Error(`unknown macos-widget size "${String(size)}"; expected one of ${MACOS_WIDGET_SIZES.join(", ")}`);
+}
 
 export const SURFACE_CAPABILITIES = Object.freeze({
   "command-palette": Object.freeze({
@@ -21,6 +46,7 @@ export const SURFACE_CAPABILITIES = Object.freeze({
     supportsStaleAfterMs: true,
     supportsSafetyLevels: false,
     supportsRichIcons: true,
+    supportsTimeline: false,
   }),
   tray: Object.freeze({
     id: "tray",
@@ -40,6 +66,7 @@ export const SURFACE_CAPABILITIES = Object.freeze({
     supportsStaleAfterMs: false,
     supportsSafetyLevels: false,
     supportsRichIcons: false,
+    supportsTimeline: false,
   }),
   mobile: Object.freeze({
     id: "mobile",
@@ -59,6 +86,7 @@ export const SURFACE_CAPABILITIES = Object.freeze({
     supportsStaleAfterMs: true,
     supportsSafetyLevels: true,
     supportsRichIcons: false,
+    supportsTimeline: false,
   }),
   "island-gpui": Object.freeze({
     id: "island-gpui",
@@ -78,6 +106,7 @@ export const SURFACE_CAPABILITIES = Object.freeze({
     supportsStaleAfterMs: true,
     supportsSafetyLevels: false,
     supportsRichIcons: true,
+    supportsTimeline: false,
   }),
   "desktop-card": Object.freeze({
     id: "desktop-card",
@@ -97,6 +126,28 @@ export const SURFACE_CAPABILITIES = Object.freeze({
     supportsStaleAfterMs: true,
     supportsSafetyLevels: false,
     supportsRichIcons: true,
+    supportsTimeline: false,
+  }),
+  "macos-widget": Object.freeze({
+    id: "macos-widget",
+    blocks: Object.freeze(["metric", "list", "controls", "stack"]),
+    maxListItems: 10,
+    listLimits: Object.freeze({ small: 3, medium: 4, large: 10 }),
+    maxSections: 2,
+    maxControls: 4,
+    maxActionsPerItem: 2,
+    maxStackDepth: 2,
+    controlKinds: Object.freeze(["button", "toggle"]),
+    dispatchKinds: Object.freeze(["command", "openUrl"]),
+    supportsConfirm: false,
+    supportsShortcut: false,
+    supportsSearchBar: false,
+    supportsDetailPane: false,
+    supportsMarkdown: false,
+    supportsStaleAfterMs: true,
+    supportsSafetyLevels: false,
+    supportsRichIcons: true,
+    supportsTimeline: true,
   }),
 });
 

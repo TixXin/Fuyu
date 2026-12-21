@@ -15,6 +15,7 @@ pub mod input_control;
 pub mod isolated;
 pub mod isolated_pool;
 pub mod keybindings;
+pub mod macos_widgets;
 pub mod main_host;
 pub mod market_link;
 pub mod mcp_tools;

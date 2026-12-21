@@ -1052,5 +1052,6 @@ export function apply(ctx) {
 | 0.3.18-beta.3 | `fuyu.desktop-widgets/v1`（实验接口） | | |
 | 0.3.18-beta.4 | `biometrics/v1` | | |
 | 0.3.19-beta.4 | | | `fuyu.slotPoints`、`ctx.slots.define` |
+| 0.3.19-beta.6 | `macos-widgets/v1` | | `fuyu.surfaces` |
 
 弃用的接口在类型声明里标 `@deprecated`，`check` 给告警 `deprecated` 并写着换成什么；当前过渡期弃用的内部插槽为 `island.alert/v1`、`island.notice/v1`、`island.line/v1`、`island.side/v1`（均导向 `island.surface/v1`）。表的出处是 `@fuyu/plugin-base/protocol` 的 `INTERFACES`（npm 包里是 `fuyu-plugin/protocol`），每项有 `kind`、`since`，实验接口有 `experimental`，弃用的有 `deprecated: { since, use }`。浮屿新加服务、插槽、`ctx` 成员或接缝时，在 `packages/plugin-base/src/app/interfaces.mjs` 登记，`since` 写下一个要发的版本，服务的 `.d.mts` 写同样的 `@since`，再改这张表；测试会核对三处一致。

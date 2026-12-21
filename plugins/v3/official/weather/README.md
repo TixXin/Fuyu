@@ -7,7 +7,7 @@
 ## 装好后在哪里
 
 - **岛的展开页**：多出「天气」一页，显示现在的天气、今日最高/最低温、逐小时预报和带温度范围条（今日行带当前温度白点）的未来 7 天或 15 天预报，页头写着「更新于 14:30」；收藏多个城市时顶部可以一键切换。
-- **自定义面板与桌面小组件**：支持小（1×1）、中（2×1）、大（2×2）、宽条（4×1）和收起条五种形态，展示主城市天气，也可直接放到桌面画布展示；点组件直接打开天气页，还没选城市时点一下直接去设置。
+- **自定义面板与桌面小组件**：支持小（1×1）、中（2×1）、大（2×2）、宽条（4×1）和收起条五种形态，展示主城市天气，也可直接放到桌面画布展示；在 macOS 上同时输出 `macos-widget` 原生小组件时间线快照（支持一键刷新）；点组件直接打开天气页，还没选城市时点一下直接去设置。
 - **开放只读数据服务（`fuyu.weather/v1`）**：向其他插件和第三方桌面组件提供 `current()`、`forecast()`、`location()` 与 `changed` 事件，复用当前已配置的城市与实时天气。
 - **收起条**：默认不显示；在设置里打开后显示主城市的天气图标和温度，点一下打开天气页。在 Mac 刘海两翼里，「天气 + 温度」会自动收敛为「图标 + 温度」以便放进两翼。
 - **设置 → 插件 → 天气**：搜索添加城市和全部设置。
@@ -77,7 +77,7 @@ Current weather and the next few days' forecast on the island, with a heads-up b
 ### Where it shows up
 
 - **Island page**: a "Weather" page with current conditions, today's high/low, an hourly forecast and a 7-day or 15-day forecast with temperature range bars (with a current-temperature white dot on today's row); the header says "Updated 14:30". With multiple saved cities, a compact bar at the top lets you switch between them.
-- **Custom panel widget**: supports small (1×1), medium (2×1), large (2×2), wide (4×1) and collapsed-bar sizes for your primary city. Clicking it opens the Weather page (or opens Settings when no city is set yet).
+- **Custom panel widget**: supports small (1×1), medium (2×1), large (2×2), wide (4×1) and collapsed-bar sizes for your primary city, and publishes `macos-widget` native WidgetKit timeline snapshots with interactive refresh on macOS. Clicking it opens the Weather page (or opens Settings when no city is set yet).
 - **Collapsed bar**: off by default; turn it on in settings to show your primary city's weather icon and temperature. Clicking it opens the Weather page. Inside a Mac notch wing, "Conditions + temperature" automatically compacts to icon + temperature so it fits cleanly.
 - **Settings → Plugins → Weather**: city search, saved cities and every setting.
 
@@ -139,7 +139,8 @@ Weather and geocoding data by [NMC China](https://www.nmc.cn/), [Open-Meteo](htt
 
 ## 给开发者 · For developers
 
-- 服务：`commands`、`messages/v1`（必需），`http`、`settings`、`fuyu.mobile/v1`（可选）
+- 服务：`commands`、`messages/v1`（必需），`http`、`settings`、`fuyu.mobile/v1`、`macos-widgets/v1`（可选）
+- 外部表面：`fuyu.surfaces: ["macos-widget"]`（输出主城市实时天气、逐小时 `timeline` 与 `refresh` 动作）
 - 上手机：清单 `fuyu.mobile` 声明只读面板 `now`（方法 `current`），用 `status` 卡片显示首选城市的天气 · Phone: a read surface `now` (method `current`) shown as a `status` card
 - 插槽：`island.page/v1`、`island.collapsed/v1`、`island.widget/v1`、`settings.section/v1`
 - 命令：`refresh`

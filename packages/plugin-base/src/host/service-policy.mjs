@@ -9,7 +9,7 @@ import { SOURCE } from "./sources.mjs";
 
 const REREAD_AFTER_MS = [50, 400];
 const OWN_HOST_WINDOWS = new Set(["worker", "process"]);
-export const MAIN_ONLY_EXTENSIONS = new Set(["pluginExtensions", "islandSurface", "pluginIntents", "pluginSound"]);
+export const MAIN_ONLY_EXTENSIONS = new Set(["pluginExtensions", "islandSurface", "pluginIntents", "pluginMacosWidgets", "pluginSound"]);
 
 export function selectHostExtensions(extensions, { restricted = false, isSubHost = false } = {}) {
   if (restricted) return [];

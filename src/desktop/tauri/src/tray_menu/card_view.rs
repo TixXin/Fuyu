@@ -285,6 +285,7 @@ pub(crate) fn adapt_view_for_tray(doc: &ViewDocument, locale: &str) -> Result<(C
         stale_after_ms: None,
         safety_level: None,
         block: adapted_block,
+        timeline: None,
         actions: None,
     };
     Ok((card, adapted_doc, allowed))
@@ -377,6 +378,7 @@ pub(crate) fn legacy_card_to_view(name: &str, body: &CardBody) -> (ViewDocument,
         stale_after_ms: None,
         safety_level: None,
         block,
+        timeline: None,
         actions: None,
     };
     (doc, allowed)

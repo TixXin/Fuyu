@@ -14,6 +14,7 @@ import {
 import {
   checkAction,
   checkActions,
+  checkCollection,
   checkIcon,
   checkId,
   checkMetadata,
@@ -21,6 +22,7 @@ import {
   checkSearchBar,
   checkStale,
   checkText,
+  checkTimeline,
   checkTone,
 } from "./validate-fields.mjs";
 
@@ -117,51 +119,6 @@ function checkGridItem(item, path, ctx) {
     checkIcon(item.content, `${path}.content`, ctx);
   }
   checkActions(item.actions, `${path}.actions`, ctx);
-}
-
-function checkCollection(block, path, ctx, itemChecker) {
-  const hasSections = block.sections !== undefined;
-  const hasItems = block.items !== undefined;
-  if (!hasSections && !hasItems) {
-    ctx.addError(path, "required", `${path} must provide either sections or items`);
-    return;
-  }
-  let totalItems = 0;
-  if (hasSections) {
-    if (!Array.isArray(block.sections)) {
-      ctx.addError(`${path}.sections`, "invalid-type", `${path}.sections must be an array`);
-    } else {
-      if (block.sections.length > ctx.limits.sections) {
-        ctx.addError(`${path}.sections`, "too-many", `${path}.sections exceeds ${ctx.limits.sections} sections`);
-      }
-      for (let s = 0; s < block.sections.length; s += 1) {
-        const sec = block.sections[s];
-        const secPath = `${path}.sections[${s}]`;
-        if (!isPlainObject(sec) || !Array.isArray(sec.items)) {
-          ctx.addError(secPath, "invalid-type", `${secPath} must be a section object with an items array`);
-          continue;
-        }
-        checkText(sec.title, `${secPath}.title`, ctx, { maxLength: ctx.limits.titleLength });
-        for (let i = 0; i < sec.items.length; i += 1) {
-          totalItems += 1;
-          itemChecker(sec.items[i], `${secPath}.items[${i}]`, ctx);
-        }
-      }
-    }
-  }
-  if (hasItems) {
-    if (!Array.isArray(block.items)) {
-      ctx.addError(`${path}.items`, "invalid-type", `${path}.items must be an array`);
-    } else {
-      for (let i = 0; i < block.items.length; i += 1) {
-        totalItems += 1;
-        itemChecker(block.items[i], `${path}.items[${i}]`, ctx);
-      }
-    }
-  }
-  if (totalItems > ctx.limits.items) {
-    ctx.addError(path, "too-many", `${path} exceeds ${ctx.limits.items} total items`);
-  }
 }
 
 function checkMetric(block, path, ctx) {
@@ -388,5 +345,6 @@ export function validateViewDocument(doc, options = {}) {
   checkActions(doc.actions, "actions", ctx);
   checkMetadata(doc.metadata, "metadata", ctx);
   checkBlock(doc.block, "block", 1, ctx);
+  checkTimeline(doc.timeline, "timeline", ctx, checkBlock);
   return { ok: ctx.errors.length === 0, errors: ctx.errors, stats: ctx.stats };
 }

@@ -7,6 +7,7 @@ pub const VIEW_PROTOCOL_VERSION: &str = "fuyu-view/v1";
 pub const MAX_STACK_DEPTH: usize = 4;
 pub const MAX_NODES: usize = 500;
 pub const MAX_URL_LEN: usize = 2048;
+pub const MAX_TIMELINE_ENTRIES: usize = 24;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -353,6 +354,17 @@ pub enum ViewBlock {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ViewTimelineEntry {
+    pub at: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<ViewText>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<ViewText>,
+    pub block: ViewBlock,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ViewDocument {
     pub protocol: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -367,6 +379,8 @@ pub struct ViewDocument {
     pub safety_level: Option<SafetyLevel>,
     pub block: ViewBlock,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeline: Option<Vec<ViewTimelineEntry>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub actions: Option<Vec<ViewAction>>,
 }
 
@@ -379,6 +393,7 @@ pub enum SurfaceId {
     Mobile,
     IslandGpui,
     DesktopCard,
+    MacosWidget,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -399,6 +414,7 @@ impl SurfaceId {
             Self::Mobile => SurfaceLimits { max_list_items: 50, max_sections: 1, max_controls: 12, max_actions_per_item: 1, max_stack_depth: 0 },
             Self::IslandGpui => SurfaceLimits { max_list_items: 200, max_sections: 20, max_controls: 12, max_actions_per_item: 8, max_stack_depth: 4 },
             Self::DesktopCard => SurfaceLimits { max_list_items: 12, max_sections: 4, max_controls: 6, max_actions_per_item: 2, max_stack_depth: 2 },
+            Self::MacosWidget => SurfaceLimits { max_list_items: 10, max_sections: 2, max_controls: 4, max_actions_per_item: 2, max_stack_depth: 2 },
         }
     }
 }
@@ -534,6 +550,22 @@ impl ViewDocument {
         }
         let mut nodes = 0;
         validate_block(&self.block, 0, &mut nodes)?;
+        if let Some(entries) = &self.timeline {
+            if entries.len() > MAX_TIMELINE_ENTRIES {
+                return Err(format!("timeline exceeds {MAX_TIMELINE_ENTRIES} entries"));
+            }
+            for entry in entries {
+                let valid_at = match &entry.at {
+                    Value::Number(num) => num.as_f64().is_some_and(|v| v.is_finite() && v > 0.0),
+                    Value::String(text) => !text.trim().is_empty() && text.len() <= 64,
+                    _ => false,
+                };
+                if !valid_at {
+                    return Err("timeline entry requires a valid timestamp".to_string());
+                }
+                validate_block(&entry.block, 0, &mut nodes)?;
+            }
+        }
         for action in self.actions.iter().flatten() {
             validate_action(action)?;
         }

@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.10.0
+
+- 支持 macOS 原生桌面小组件表面（`macos-widget`）：主城市实时温度、天气、逐小时时间线快照与「立即刷新」动作按钮同步至浮屿 WidgetKit 原生小组件。
+
+- Added macOS native WidgetKit surface (`macos-widget`) support: syncs the primary city's current conditions, hourly timeline snapshots, and an interactive "Refresh" button to the Fuyu WidgetKit extension.
+
 ## 1.9.2
 
 - 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题。

@@ -475,6 +475,7 @@ pub fn run() {
                 tauri::RunEvent::Opened { urls } => {
                     let rest = plugin_kernel::package_open::open_opened_urls(_app, &urls);
                     let rest = plugin_kernel::action_link::open_opened_urls(_app, &rest);
+                    let rest = plugin_kernel::macos_widgets::open_opened_urls(_app, &rest);
                     let rest = plugin_kernel::plugin_link::open_opened_urls(_app, &rest);
                     let rest = shell_integration::open_opened_urls(_app, &rest);
                     if !rest.is_empty() {
