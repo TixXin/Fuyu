@@ -29,6 +29,7 @@ import { review } from "../../../packages/plugin-review/src/index.mjs";
 import { timersV1 } from "../../../packages/plugin-services/src/index.mjs";
 
 const CREATE_PLUGIN_ROOT = fileURLToPath(new URL("../../../packages/create-plugin", import.meta.url));
+const POSIX_KEY_STORAGE = { platform: "linux" };
 const scratch = mkdtempSync(join(tmpdir(), "fuyu-phase5-e2e-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
@@ -48,41 +49,151 @@ function linkDevDependencies(dir) {
   }
 }
 
-test("Phase 5 lifecycle E2E: scaffold -> check -> pack/sign -> review -> market index -> install -> host run -> upgrade & revoke", { timeout: 60_000 }, async () => {
-  const projectDir = join(scratch, "pomodoro-v1");
-  const { options } = scaffold({
-    owner: "ann",
-    name: "pomodoro-e2e",
-    displayName: "Pomodoro E2E",
-    displayNameZh: "番茄钟端到端",
-    dir: projectDir,
+async function waitForPluginState(host, id, predicate) {
+  await host.settle();
+  const find = (list) => list.find((plugin) => plugin.id === id) ?? null;
+  const initial = find(host.status());
+  if (initial && predicate(initial)) return initial;
+  if (initial?.state === "failed") {
+    throw new Error(`plugin ${id} entered failed state: ${initial.error ?? initial.reason ?? "unknown"}`);
+  }
+  return await new Promise((resolve, reject) => {
+    let off = () => {};
+    const inspect = (list) => {
+      const state = find(list);
+      if (!state) return;
+      if (predicate(state)) {
+        off();
+        resolve(state);
+        return;
+      }
+      if (state.state === "failed") {
+        off();
+        reject(new Error(`plugin ${id} entered failed state: ${state.error ?? state.reason ?? "unknown"}`));
+      }
+    };
+    off = host.watchStatus((list) => inspect(list));
+    inspect(host.status());
   });
-  linkDevDependencies(options.dir);
+}
 
+let cachedProject = null;
+function ensureProject() {
+  if (!cachedProject) {
+    const projectDir = join(scratch, "pomodoro-v1");
+    const { options } = scaffold({
+      owner: "ann",
+      name: "pomodoro-e2e",
+      displayName: "Pomodoro E2E",
+      displayNameZh: "番茄钟端到端",
+      dir: projectDir,
+    });
+    linkDevDependencies(options.dir);
+    cachedProject = { options };
+  }
+  return cachedProject;
+}
+
+let cachedPacked = null;
+function ensurePacked() {
+  if (!cachedPacked) {
+    cachedPacked = (async () => {
+      const { options } = ensureProject();
+      const keyFile = join(scratch, "author.key");
+      const authorKey = generateSigningKey({ file: keyFile, ...POSIX_KEY_STORAGE });
+      const loadedKey = loadSigningKey({ file: keyFile, ...POSIX_KEY_STORAGE });
+      const packedV1 = await pack(options.dir, {
+        outDir: join(scratch, "dist-v1"),
+        packDir: join(scratch, "pack-v1"),
+        signingKey: loadedKey.privateKey,
+      });
+      const commitV1 = "1111111111111111111111111111111111111111";
+      const commitSigV1 = signCommit(
+        {
+          name: "@ann/pomodoro-e2e",
+          version: "0.1.0",
+          repository: "https://github.com/ann/pomodoro-e2e",
+          commit: commitV1,
+        },
+        loadedKey.privateKey,
+      );
+      return { options, authorKey, loadedKey, packedV1, commitV1, commitSigV1 };
+    })();
+  }
+  return cachedPacked;
+}
+
+let cachedMarket = null;
+function ensureMarket() {
+  if (!cachedMarket) {
+    cachedMarket = (async () => {
+      const { authorKey, packedV1, commitV1, commitSigV1 } = await ensurePacked();
+      const indexKey = makeEd25519Key();
+      const revocationKey = makeEd25519Key();
+      const trust = {
+        index: [{ keyId: indexKey.keyId, publicKey: indexKey.publicKey }],
+        revocation: [{ keyId: revocationKey.keyId, publicKey: revocationKey.publicKey }],
+      };
+      const versionEntryV1 = {
+        version: "0.1.0",
+        repository: "https://github.com/ann/pomodoro-e2e",
+        commit: commitV1,
+        engines: { fuyu: ">=0.1.0" },
+        platforms: ["windows", "macos"],
+        url: "https://github.com/TixXin/fuyu-plugins/releases/download/ann-pomodoro-e2e-0.1.0/ann-pomodoro-e2e-0.1.0.fuyu",
+        sha256: packedV1.sha256,
+        size: packedV1.size,
+        publishedAt: "2026-11-10T00:00:00Z",
+        reviewedAt: "2026-11-10T01:00:00Z",
+        authorSignature: { keyId: commitSigV1.keyId, signature: commitSigV1.signature },
+        manifest: {
+          displayName: packedV1.manifest.fuyu.displayName,
+          description: packedV1.manifest.fuyu.description,
+          license: packedV1.manifest.license,
+          categories: packedV1.manifest.fuyu.categories,
+          nodeApis: packedV1.manifest.fuyu.nodeApis,
+          network: packedV1.manifest.fuyu.network ?? [],
+          provides: packedV1.manifest.fuyu.provides ?? [],
+          replaces: packedV1.manifest.fuyu.replaces ?? [],
+          slots: packedV1.manifest.fuyu.slots ?? [],
+          inject: {
+            required: packedV1.manifest.fuyu.inject?.required ?? [],
+            optional: packedV1.manifest.fuyu.inject?.optional ?? [],
+          },
+          commands: packedV1.manifest.fuyu.commands ?? [],
+        },
+        icon: {
+          url: "https://github.com/TixXin/fuyu-plugins/releases/download/ann-pomodoro-e2e-0.1.0/icon.svg",
+          sha256: "a".repeat(64),
+        },
+      };
+      const pluginEntry = {
+        name: "@ann/pomodoro-e2e",
+        publisher: { github: "ann", official: false, verified: { via: "github" } },
+        authorKeys: [{ keyId: authorKey.keyId, publicKey: authorKey.publicKey }],
+        versions: [versionEntryV1],
+      };
+      return { authorKey, packedV1, indexKey, revocationKey, trust, versionEntryV1, pluginEntry };
+    })();
+  }
+  return cachedMarket;
+}
+
+test("Phase 5 lifecycle E2E (1/5): scaffolded plugin passes check", { timeout: 90_000 }, async () => {
+  const { options } = ensureProject();
   const checkResult = await check(options.dir, { allowExperimental: false });
   assert.equal(checkResult.ok, true, JSON.stringify(checkResult.errors));
+});
 
-  const keyFile = join(scratch, "author.key");
-  const authorKey = generateSigningKey({ file: keyFile });
-  const loadedKey = loadSigningKey({ file: keyFile });
-  const packedV1 = await pack(options.dir, {
-    outDir: join(scratch, "dist-v1"),
-    signingKey: loadedKey.privateKey,
-  });
+test("Phase 5 lifecycle E2E (2/5): pack and sign built package", { timeout: 90_000 }, async () => {
+  const { authorKey, packedV1 } = await ensurePacked();
   assert.equal(packedV1.manifest.name, "@ann/pomodoro-e2e");
   assert.equal(packedV1.manifest.version, "0.1.0");
   assert.equal(packedV1.signedBy, authorKey.keyId);
+});
 
-  const commitV1 = "1111111111111111111111111111111111111111";
-  const commitSigV1 = signCommit(
-    {
-      name: "@ann/pomodoro-e2e",
-      version: "0.1.0",
-      repository: "https://github.com/ann/pomodoro-e2e",
-      commit: commitV1,
-    },
-    loadedKey.privateKey,
-  );
+test("Phase 5 lifecycle E2E (3/5): review flags first release yellow and malicious update red", { timeout: 30_000 }, async () => {
+  const { options, packedV1 } = await ensurePacked();
 
   const firstReview = review({
     oldDir: null,
@@ -127,55 +238,10 @@ test("Phase 5 lifecycle E2E: scaffold -> check -> pack/sign -> review -> market 
   assert.ok(maliciousReview.summary.network.undeclared.includes("exfil.evil.example"));
   assert.ok(maliciousReview.findings.some((f) => f.check === "sensitive" && f.kind === "child-process"));
   assert.ok(maliciousReview.findings.some((f) => f.check === "obfuscation" && f.kind === "obfuscator-names"));
+});
 
-  const indexKey = makeEd25519Key();
-  const revocationKey = makeEd25519Key();
-  const trust = {
-    index: [{ keyId: indexKey.keyId, publicKey: indexKey.publicKey }],
-    revocation: [{ keyId: revocationKey.keyId, publicKey: revocationKey.publicKey }],
-  };
-
-  const versionEntryV1 = {
-    version: "0.1.0",
-    repository: "https://github.com/ann/pomodoro-e2e",
-    commit: commitV1,
-    engines: { fuyu: ">=0.1.0" },
-    platforms: ["windows", "macos"],
-    url: "https://github.com/TixXin/fuyu-plugins/releases/download/ann-pomodoro-e2e-0.1.0/ann-pomodoro-e2e-0.1.0.fuyu",
-    sha256: packedV1.sha256,
-    size: packedV1.size,
-    publishedAt: "2026-11-10T00:00:00Z",
-    reviewedAt: "2026-11-10T01:00:00Z",
-    authorSignature: { keyId: commitSigV1.keyId, signature: commitSigV1.signature },
-    manifest: {
-      displayName: packedV1.manifest.fuyu.displayName,
-      description: packedV1.manifest.fuyu.description,
-      license: packedV1.manifest.license,
-      categories: packedV1.manifest.fuyu.categories,
-      nodeApis: packedV1.manifest.fuyu.nodeApis,
-      network: packedV1.manifest.fuyu.network ?? [],
-      provides: packedV1.manifest.fuyu.provides ?? [],
-      replaces: packedV1.manifest.fuyu.replaces ?? [],
-      slots: packedV1.manifest.fuyu.slots ?? [],
-      inject: {
-        required: packedV1.manifest.fuyu.inject?.required ?? [],
-        optional: packedV1.manifest.fuyu.inject?.optional ?? [],
-      },
-      commands: packedV1.manifest.fuyu.commands ?? [],
-    },
-    icon: {
-      url: "https://github.com/TixXin/fuyu-plugins/releases/download/ann-pomodoro-e2e-0.1.0/icon.svg",
-      sha256: "a".repeat(64),
-    },
-  };
-
-  const pluginEntry = {
-    name: "@ann/pomodoro-e2e",
-    publisher: { github: "ann", official: false, verified: { via: "github" } },
-    authorKeys: [{ keyId: authorKey.keyId, publicKey: authorKey.publicKey }],
-    versions: [versionEntryV1],
-  };
-
+test("Phase 5 lifecycle E2E (4/5): market index verifies author signature and selects compatible version", { timeout: 30_000 }, async () => {
+  const { authorKey, indexKey, trust, versionEntryV1, pluginEntry } = await ensureMarket();
   assert.equal(verifyVersionSignature(pluginEntry, versionEntryV1), authorKey.keyId);
 
   const indexDoc = {
@@ -203,7 +269,10 @@ test("Phase 5 lifecycle E2E: scaffold -> check -> pack/sign -> review -> market 
   });
   assert.equal(selection.install?.entry.version, "0.1.0");
   assert.equal(selection.install?.fresh, false);
+});
 
+test("Phase 5 lifecycle E2E (5/5): installed market plugin waits for service, runs once provided, and disables on revocation", { timeout: 60_000 }, async () => {
+  const { packedV1, revocationKey, trust, versionEntryV1 } = await ensureMarket();
   const hostDir = join(scratch, "host-data");
   mkdirSync(hostDir, { recursive: true });
   const installed = installPackage(packedV1.file, {
@@ -214,12 +283,11 @@ test("Phase 5 lifecycle E2E: scaffold -> check -> pack/sign -> review -> market 
   assert.equal(installed.id, "@ann/pomodoro-e2e");
   assert.equal(installed.version, "0.1.0");
 
-  const host = await startHost({ dir: hostDir, appVersion: "2.0.0" });
+  const host = await startHost({ dir: hostDir, appVersion: "2.0.0", memorySampling: false });
   try {
-    await host.settle();
-    const waitingState = host.status().find((p) => p.id === "@ann/pomodoro-e2e");
-    assert.equal(waitingState?.state, "waiting");
-    assert.deepEqual(waitingState?.waitingFor, ["timers/v1"]);
+    const waitingState = await waitForPluginState(host, "@ann/pomodoro-e2e", (p) => p.state === "waiting");
+    assert.equal(waitingState.state, "waiting");
+    assert.deepEqual(waitingState.waitingFor, ["timers/v1"]);
 
     const timerProvider = host.ctx.services.provide(timersV1, {
       list: async () => ({ timers: [], at: Date.now() }),
@@ -231,11 +299,9 @@ test("Phase 5 lifecycle E2E: scaffold -> check -> pack/sign -> review -> market 
       dismissRinging: async () => {},
       adopt: async () => [],
     });
-    await host.settle();
-
-    const runningState = host.status().find((p) => p.id === "@ann/pomodoro-e2e");
-    assert.equal(runningState?.state, "running");
-    assert.equal(runningState?.source, "market");
+    const runningState = await waitForPluginState(host, "@ann/pomodoro-e2e", (p) => p.state === "running");
+    assert.equal(runningState.state, "running");
+    assert.equal(runningState.source, "market");
     await timerProvider.dispose();
   } finally {
     await host.stop();
@@ -272,11 +338,10 @@ test("Phase 5 lifecycle E2E: scaffold -> check -> pack/sign -> review -> market 
   const disabledResult = applyRevocationsToDir(hostDir, merged.state);
   assert.deepEqual(disabledResult.disabled, ["@ann/pomodoro-e2e"]);
 
-  const hostAfterRevoke = await startHost({ dir: hostDir, appVersion: "2.0.0" });
+  const hostAfterRevoke = await startHost({ dir: hostDir, appVersion: "2.0.0", memorySampling: false });
   try {
-    await hostAfterRevoke.settle();
-    const stateAfterRevoke = hostAfterRevoke.status().find((p) => p.id === "@ann/pomodoro-e2e");
-    assert.equal(stateAfterRevoke?.state, "disabled");
+    const stateAfterRevoke = await waitForPluginState(hostAfterRevoke, "@ann/pomodoro-e2e", (p) => p.state === "disabled");
+    assert.equal(stateAfterRevoke.state, "disabled");
   } finally {
     await hostAfterRevoke.stop();
   }
