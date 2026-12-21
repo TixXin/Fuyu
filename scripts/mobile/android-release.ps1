@@ -27,10 +27,16 @@ function Scan-Archive([string]$ArchivePath, [string]$Kind) {
   $zip = [System.IO.Compression.ZipFile]::OpenRead($ArchivePath)
   try {
     $hasArm64 = $false
+    $hasArmv7 = $false
+    $hasManifestMf = $false
+    $hasV1Cert = $false
     foreach ($entry in $zip.Entries) {
       $full = $entry.FullName -replace '\\', '/'
       $leaf = [System.IO.Path]::GetFileName($full)
       if ($full -match '(^|/)lib/arm64-v8a/') { $hasArm64 = $true }
+      if ($full -match '(^|/)lib/armeabi-v7a/') { $hasArmv7 = $true }
+      if ($full -eq 'META-INF/MANIFEST.MF') { $hasManifestMf = $true }
+      if ($full -match '(?i)^META-INF/[^/]+\.(?:RSA|DSA|EC)$') { $hasV1Cert = $true }
       if ($full -match '(?i)TestPushReceiver') { throw "$Kind 包含调试接收器: $full" }
       if ($leaf -and $leaf -ne 'google-services.json' -and $full -match $forbiddenPattern) {
         throw "$Kind 包含禁止打包的密钥或环境文件: $full"
@@ -48,8 +54,19 @@ function Scan-Archive([string]$ArchivePath, [string]$Kind) {
       }
     }
     if (-not $hasArm64) { throw "$Kind 缺少 64 位原生库 arm64-v8a" }
+    if (-not $hasArmv7) { throw "$Kind 缺少 32 位原生库 armeabi-v7a" }
+    if ($Kind -eq 'APK' -and (-not $hasManifestMf -or -not $hasV1Cert)) {
+      throw 'APK 缺少 META-INF V1 (JAR) 签名证书文件（MANIFEST.MF / *.RSA）'
+    }
   } finally {
     $zip.Dispose()
+  }
+}
+
+$abiList = @($Abis -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+foreach ($requiredAbi in @('arm64-v8a', 'armeabi-v7a')) {
+  if ($abiList -notcontains $requiredAbi) {
+    throw "正式包必须包含架构 $requiredAbi，当前 -Abis: $Abis"
   }
 }
 
@@ -97,6 +114,9 @@ allprojects {
           storePassword System.getenv('FUYU_ANDROID_KEYSTORE_PASSWORD')
           keyAlias System.getenv('FUYU_ANDROID_KEY_ALIAS')
           keyPassword System.getenv('FUYU_ANDROID_KEY_PASSWORD')
+          enableV1Signing = true
+          enableV2Signing = true
+          enableV3Signing = true
         }
       }
     }
@@ -122,29 +142,42 @@ try {
   $buildTools = Get-ChildItem "$sdk\build-tools" -Directory | Sort-Object Name -Descending | Select-Object -First 1
   $apksigner = if ($buildTools) { Join-Path $buildTools.FullName 'apksigner.bat' } else { '' }
   $aapt2 = if ($buildTools) { Join-Path $buildTools.FullName 'aapt2.exe' } else { '' }
+  $zipalign = if ($buildTools) { Join-Path $buildTools.FullName 'zipalign.exe' } else { '' }
 
   $artifacts = @()
   if ($Format -eq 'both' -or $Format -eq 'apk') {
     $apk = Get-ChildItem -Recurse 'app\build\outputs\apk\release' -Filter '*.apk' | Select-Object -First 1
     if (-not $apk) { throw '找不到正式签名 APK 产物' }
-    if ($apksigner -and (Test-Path $apksigner)) {
-      $certOut = (& $apksigner verify --print-certs $apk.FullName | Out-String)
-      Check 'apksigner verify'
-      if ($certOut -match 'CN=Android Debug') { throw 'APK 使用了 Android Debug 证书签名' }
-      Write-Output $certOut.Trim()
+    if (-not ($apksigner -and (Test-Path $apksigner))) { throw '找不到 Android SDK apksigner，无法校验 APK 签名方案' }
+    if (-not ($aapt2 -and (Test-Path $aapt2))) { throw '找不到 Android SDK aapt2，无法校验 APK 清单与架构' }
+    $certOut = (& $apksigner verify --min-sdk-version 21 --verbose --print-certs $apk.FullName | Out-String)
+    Check 'apksigner verify'
+    if ($certOut -notmatch 'Verified using v1 scheme \(JAR signing\):\s*true') { throw 'APK 缺少 V1 (JAR) 签名，部分国产 ROM 安装器会报缺乏开发者证书' }
+    if ($certOut -notmatch 'Verified using v2 scheme \(APK Signature Scheme v2\):\s*true') { throw 'APK 缺少 V2 签名' }
+    if ($certOut -notmatch 'Verified using v3 scheme \(APK Signature Scheme v3\):\s*true') { throw 'APK 缺少 V3 签名' }
+    if ($certOut -match 'CN=Android Debug') { throw 'APK 使用了 Android Debug 证书签名' }
+    Write-Output (($certOut -split "`r?`n" | Where-Object { $_ -and $_ -notmatch '^WARNING:' }) -join "`n")
+    if ($zipalign -and (Test-Path $zipalign)) {
+      & $zipalign -c -P 16 4 $apk.FullName | Out-Null
+      Check 'zipalign -c -P 16 4'
     }
-    if ($aapt2 -and (Test-Path $aapt2)) {
-      $badging = (& $aapt2 dump badging $apk.FullName | Out-String)
-      Check 'aapt2 dump badging'
-      if ($badging -match 'application-debuggable') { throw 'APK 开启了 android:debuggable' }
-      if ($badging -match "targetSdkVersion:'(\d+)'") {
-        if ([int]$Matches[1] -lt $minTargetSdk) { throw "APK targetSdkVersion=$($Matches[1]) 低于 Google Play 最低要求 $minTargetSdk" }
-      } else {
-        throw '无法读取 APK targetSdkVersion'
-      }
-      if ($badging -notmatch 'arm64-v8a') { throw 'APK 缺少 64 位架构 arm64-v8a' }
-      Write-Output (($badging -split "`n" | Where-Object { $_ -match '^(package:|sdkVersion:|targetSdkVersion:|uses-permission:|native-code:)' }) -join "`n")
+    $badging = (& $aapt2 dump badging $apk.FullName | Out-String)
+    Check 'aapt2 dump badging'
+    if ($badging -match 'application-debuggable') { throw 'APK 开启了 android:debuggable' }
+    if ($badging -match '(?m)^testOnly\b') { throw 'APK 开启了 android:testOnly=true，普通用户无法安装' }
+    $manifestXml = (& $aapt2 dump xmltree $apk.FullName --file AndroidManifest.xml | Out-String)
+    Check 'aapt2 dump xmltree'
+    if ($manifestXml -match 'android:testOnly\([^)]*\)=\(type 0x12\)0xffffffff|android:testOnly\([^)]*\)=true') {
+      throw 'APK 开启了 android:testOnly=true，普通用户无法安装'
     }
+    if ($badging -match "targetSdkVersion:'(\d+)'") {
+      if ([int]$Matches[1] -lt $minTargetSdk) { throw "APK targetSdkVersion=$($Matches[1]) 低于 Google Play 最低要求 $minTargetSdk" }
+    } else {
+      throw '无法读取 APK targetSdkVersion'
+    }
+    if ($badging -notmatch 'arm64-v8a') { throw 'APK 缺少 64 位架构 arm64-v8a' }
+    if ($badging -notmatch 'armeabi-v7a') { throw 'APK 缺少 32 位架构 armeabi-v7a' }
+    Write-Output (($badging -split "`n" | Where-Object { $_ -match '^(package:|sdkVersion:|targetSdkVersion:|uses-permission:|native-code:)' }) -join "`n")
     Scan-Archive -ArchivePath $apk.FullName -Kind 'APK'
     $artifacts += $apk
   }

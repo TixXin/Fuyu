@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const DEFAULT_REPO = "TixXin/fuyu";
-export const DEFAULT_CASK_PATH = "packaging/homebrew/Casks/fuyu.rb";
+export const DEFAULT_CASK_PATH = "scripts/macos/homebrew/fuyu.rb";
 
 const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/;

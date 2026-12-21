@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
@@ -11,9 +12,11 @@ import {
   REQUIRED_IOS_USAGE_KEYS,
   buildExportOptionsPlist,
   bumpMobileBuildNumber,
+  detectApkSigningBlockSchemes,
   findDevMenuMarkers,
   findIntranetUrls,
   isForbiddenArtifactFile,
+  parseApksignerVerifyOutput,
   readMobileReleaseConfig,
   resolveAndroidSigningPlan,
   scanArtifactsForLeaks,
@@ -222,8 +225,95 @@ test("ios-release.mjs --app-store --dry-run and android-release.mjs --dry-run ex
   });
   assert.match(androidOut, /\[dry-run\] Android 正式签名出包计划/);
   assert.match(androidOut, /arm64-v8a/);
+  assert.match(androidOut, /V1\+V2\+V3/);
+  assert.match(androidOut, /testOnly=false/);
   assert.match(androidOut, /keytool -genkeypair/);
+
+  const missingArmv7 = spawnSync(
+    process.execPath,
+    [resolve(root, "scripts/mobile/android-release.mjs"), "--dry-run", "--abis", "arm64-v8a"],
+    { cwd: root, encoding: "utf8" },
+  );
+  assert.notEqual(missingArmv7.status, 0);
+  assert.match(missingArmv7.stderr, /armeabi-v7a/);
 
   const after = readFileSync(appConfigPath, "utf8");
   assert.equal(after, before);
+});
+
+function buildSyntheticApkWithSigningBlock(ids) {
+  const prefix = Buffer.from("PK\x03\x04dummy-entry", "ascii");
+  const pairs = ids.map((id) => {
+    const buf = Buffer.alloc(16);
+    buf.writeBigUInt64LE(8n, 0);
+    buf.writeUInt32LE(id, 8);
+    buf.writeUInt32LE(0x12345678, 12);
+    return buf;
+  });
+  const pairsBuf = Buffer.concat(pairs);
+  const blockSize = BigInt(pairsBuf.length + 24);
+  const sizeHeader = Buffer.alloc(8);
+  sizeHeader.writeBigUInt64LE(blockSize, 0);
+  const footer = Buffer.alloc(24);
+  footer.writeBigUInt64LE(blockSize, 0);
+  Buffer.from("APK Sig Block 42", "ascii").copy(footer, 8);
+  const sigBlock = Buffer.concat([sizeHeader, pairsBuf, footer]);
+  const cdOffset = prefix.length + sigBlock.length;
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt32LE(cdOffset, 16);
+  return Buffer.concat([prefix, sigBlock, eocd]);
+}
+
+test("parseApksignerVerifyOutput and validateAndroidArtifact reject v2-only APK, testOnly, and missing armeabi-v7a", () => {
+  const v2OnlyOut = [
+    "Verifies",
+    "Verified using v1 scheme (JAR signing): false",
+    "Verified using v2 scheme (APK Signature Scheme v2): true",
+    "Verified using v3 scheme (APK Signature Scheme v3): false",
+    "V2 Signer: certificate DN: CN=Fuyu",
+  ].join("\n");
+  const parsedV2Only = parseApksignerVerifyOutput(v2OnlyOut);
+  assert.deepEqual(parsedV2Only, { verifies: true, v1: false, v2: true, v3: false, isDebugCert: false });
+
+  const badApk = validateAndroidArtifact(
+    baseAndroidInput({
+      format: "apk",
+      abis: ["arm64-v8a"],
+      testOnly: true,
+      signingSchemes: parsedV2Only,
+    }),
+  );
+  assert.equal(badApk.ok, false);
+  assert.ok(badApk.errors.some((e) => e.includes("armeabi-v7a")));
+  assert.ok(badApk.errors.some((e) => e.includes("testOnly")));
+  assert.ok(badApk.errors.some((e) => e.includes("V1")));
+  assert.ok(badApk.errors.some((e) => e.includes("V3")));
+
+  const goodOut = [
+    "Verifies",
+    "Verified using v1 scheme (JAR signing): true",
+    "Verified using v2 scheme (APK Signature Scheme v2): true",
+    "Verified using v3 scheme (APK Signature Scheme v3): true",
+    "Signer #1 certificate DN: CN=Fuyu",
+  ].join("\n");
+  const parsedGood = parseApksignerVerifyOutput(goodOut);
+  assert.equal(
+    validateAndroidArtifact(baseAndroidInput({ format: "apk", signingSchemes: parsedGood })).ok,
+    true,
+  );
+});
+
+test("detectApkSigningBlockSchemes distinguishes v2-only and v2+v3 APK Signing Blocks", () => {
+  const dir = mkdtempSync(join(tmpdir(), "fuyu-apk-sig-"));
+  try {
+    const v2OnlyPath = join(dir, "v2-only.apk");
+    const v2v3Path = join(dir, "v2-v3.apk");
+    writeFileSync(v2OnlyPath, buildSyntheticApkWithSigningBlock([0x7109871a]));
+    writeFileSync(v2v3Path, buildSyntheticApkWithSigningBlock([0x7109871a, 0xf05368c0]));
+    assert.deepEqual(detectApkSigningBlockSchemes(v2OnlyPath), { v2: true, v3: false });
+    assert.deepEqual(detectApkSigningBlockSchemes(v2v3Path), { v2: true, v3: true });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readFileSync, readSync } from "node:fs";
 import { basename } from "node:path";
 
 export const BUNDLE_ID = "com.tixxin.fuyu.mobile";
@@ -6,6 +6,9 @@ export const NOTIFY_BUNDLE_ID = `${BUNDLE_ID}.notify`;
 export const SHARED_KEYCHAIN_SUFFIX = `${BUNDLE_ID}.shared`;
 export const MIN_GOOGLE_PLAY_TARGET_SDK = 35;
 export const DEFAULT_ANDROID_ABIS = ["armeabi-v7a", "arm64-v8a"];
+const APK_SIG_BLOCK_MAGIC = Buffer.from("APK Sig Block 42", "ascii");
+const APK_SIG_V2_ID = 0x7109871a;
+const APK_SIG_V3_ID = 0xf05368c0;
 
 export const REQUIRED_IOS_USAGE_KEYS = [
   "NSLocalNetworkUsageDescription",
@@ -243,47 +246,98 @@ export function validateIosArchiveContents(input) {
   return { ok: errors.length === 0, errors };
 }
 
+export function parseApksignerVerifyOutput(output) {
+  const text = String(output ?? "");
+  return {
+    verifies: /^\s*Verifies\b/m.test(text),
+    v1: /Verified using v1 scheme \(JAR signing\):\s*true/i.test(text),
+    v2: /Verified using v2 scheme \(APK Signature Scheme v2\):\s*true/i.test(text),
+    v3: /Verified using v3 scheme \(APK Signature Scheme v3\):\s*true/i.test(text),
+    isDebugCert: /CN=Android Debug/i.test(text),
+  };
+}
+
+export function detectApkSigningBlockSchemes(filePath) {
+  const fd = openSync(filePath, "r");
+  try {
+    const fileSize = fstatSync(fd).size;
+    if (fileSize < 22) return { v2: false, v3: false };
+    const tailLen = Math.min(fileSize, 65557);
+    const tail = Buffer.alloc(tailLen);
+    readSync(fd, tail, 0, tailLen, fileSize - tailLen);
+    let eocdPos = -1;
+    for (let i = tailLen - 22; i >= 0; i -= 1) {
+      if (tail.readUInt32LE(i) === 0x06054b50 && i + 22 + tail.readUInt16LE(i + 20) === tailLen) {
+        eocdPos = i;
+        break;
+      }
+    }
+    if (eocdPos < 0) return { v2: false, v3: false };
+    const cdOffset = tail.readUInt32LE(eocdPos + 16);
+    if (cdOffset < 32 || cdOffset > fileSize) return { v2: false, v3: false };
+    const footer = Buffer.alloc(24);
+    readSync(fd, footer, 0, 24, cdOffset - 24);
+    if (!footer.subarray(8, 24).equals(APK_SIG_BLOCK_MAGIC)) return { v2: false, v3: false };
+    const blockSize = Number(footer.readBigUInt64LE(0));
+    const blockStart = cdOffset - blockSize - 8;
+    if (!Number.isSafeInteger(blockStart) || blockStart < 0 || blockSize < 24 || blockSize > 16 * 1024 * 1024) return { v2: false, v3: false };
+    const block = Buffer.alloc(blockSize + 8);
+    readSync(fd, block, 0, block.length, blockStart);
+    if (Number(block.readBigUInt64LE(0)) !== blockSize) return { v2: false, v3: false };
+    let v2 = false;
+    let v3 = false;
+    for (let pos = 8, end = block.length - 24; pos + 12 <= end; ) {
+      const pairLen = Number(block.readBigUInt64LE(pos));
+      if (!Number.isSafeInteger(pairLen) || pairLen < 4 || pos + 8 + pairLen > end) break;
+      const id = block.readUInt32LE(pos + 8);
+      if (id === APK_SIG_V2_ID) v2 = true;
+      if (id === APK_SIG_V3_ID) v3 = true;
+      pos += 8 + pairLen;
+    }
+    return { v2, v3 };
+  } finally {
+    closeSync(fd);
+  }
+}
+
 export function validateAndroidArtifact(input) {
   const errors = [];
   const {
     format = "apk",
     abis = [],
     debuggable = false,
+    testOnly = false,
     hasDebugReceiver = false,
     targetSdk = 0,
     permissions = [],
     signed = false,
+    signingSchemes = null,
     isDebugCert = false,
     leakScan = { ok: true, forbiddenFiles: [], intranetHits: [] },
   } = input;
+  const label = format.toUpperCase();
 
-  if (!abis.includes("arm64-v8a")) {
-    errors.push(`${format.toUpperCase()} 缺少 64 位架构 arm64-v8a，当前 ABI: ${abis.join(", ") || "无"}`);
+  for (const requiredAbi of DEFAULT_ANDROID_ABIS) {
+    if (!abis.includes(requiredAbi)) errors.push(`${label} 缺少必需架构 ${requiredAbi}，当前 ABI: ${abis.join(", ") || "无"}`);
   }
-  if (debuggable) {
-    errors.push(`${format.toUpperCase()} 开启了 android:debuggable=true，不可用于正式发布`);
-  }
-  if (hasDebugReceiver) {
-    errors.push(`${format.toUpperCase()} 包含仅供调试的 TestPushReceiver`);
-  }
+  if (debuggable) errors.push(`${label} 开启了 android:debuggable=true，不可用于正式发布`);
+  if (testOnly) errors.push(`${label} 开启了 android:testOnly=true，普通用户无法安装`);
+  if (hasDebugReceiver) errors.push(`${label} 包含仅供调试的 TestPushReceiver`);
   if (!Number.isInteger(targetSdk) || targetSdk < MIN_GOOGLE_PLAY_TARGET_SDK) {
-    errors.push(`${format.toUpperCase()} targetSdk=${targetSdk} 低于 Google Play 要求（至少 ${MIN_GOOGLE_PLAY_TARGET_SDK}）`);
+    errors.push(`${label} targetSdk=${targetSdk} 低于 Google Play 要求（至少 ${MIN_GOOGLE_PLAY_TARGET_SDK}）`);
   }
-  if (!permissions.includes("android.permission.INTERNET")) {
-    errors.push(`${format.toUpperCase()} 权限清单缺少 android.permission.INTERNET`);
+  if (!permissions.includes("android.permission.INTERNET")) errors.push(`${label} 权限清单缺少 android.permission.INTERNET`);
+  if (!signed) errors.push(`${label} 未通过正式签名校验`);
+  if (format === "apk" && signingSchemes) {
+    if (!signingSchemes.v1) errors.push("APK 缺少 V1 (JAR) 签名，部分国产 ROM 安装器会报缺乏开发者证书");
+    if (!signingSchemes.v2) errors.push("APK 缺少 V2 签名");
+    if (signingSchemes.v3 === false) errors.push("APK 缺少 V3 签名");
   }
-  if (!signed) {
-    errors.push(`${format.toUpperCase()} 未通过正式签名校验`);
-  }
-  if (isDebugCert) {
-    errors.push(`${format.toUpperCase()} 使用了 Android Debug 调试证书签名`);
-  }
+  if (isDebugCert) errors.push(`${label} 使用了 Android Debug 调试证书签名`);
   if (!leakScan.ok) {
-    if (leakScan.forbiddenFiles.length > 0) {
-      errors.push(`${format.toUpperCase()} 包含禁止打包的密钥或环境文件: ${leakScan.forbiddenFiles.join(", ")}`);
-    }
+    if (leakScan.forbiddenFiles.length > 0) errors.push(`${label} 包含禁止打包的密钥或环境文件: ${leakScan.forbiddenFiles.join(", ")}`);
     if (leakScan.intranetHits.length > 0) {
-      errors.push(`${format.toUpperCase()} 检测到本地/内网地址: ${leakScan.intranetHits.map((hit) => `${hit.path} -> ${hit.url}`).join("; ")}`);
+      errors.push(`${label} 检测到本地/内网地址: ${leakScan.intranetHits.map((hit) => `${hit.path} -> ${hit.url}`).join("; ")}`);
     }
   }
   return { ok: errors.length === 0, errors };

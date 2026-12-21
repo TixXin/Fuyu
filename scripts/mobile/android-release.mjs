@@ -9,6 +9,7 @@ import {
   DEFAULT_ANDROID_ABIS,
   MIN_GOOGLE_PLAY_TARGET_SDK,
   bumpMobileBuildNumber,
+  detectApkSigningBlockSchemes,
   readMobileReleaseConfig,
   resolveAndroidSigningPlan,
   scanArtifactsForLeaks,
@@ -66,24 +67,33 @@ function verifyExistingArchive(filePath) {
   if (!existsSync(filePath)) fail(`找不到产物文件: ${filePath}`);
   const entries = parseZipEntries(filePath);
   const abis = [...new Set(entries.map((entry) => entry.match(/(?:^|\/)lib\/([^/]+)\//)?.[1]).filter(Boolean))];
-  const hasSignature = entries.some((entry) => /^META-INF\/[^/]+\.(?:RSA|DSA|EC)$/i.test(entry));
+  const hasManifestMf = entries.includes("META-INF/MANIFEST.MF");
+  const hasV1Cert = entries.some((entry) => /^META-INF\/[^/]+\.(?:RSA|DSA|EC)$/i.test(entry));
+  const hasV1Signature = hasManifestMf && hasV1Cert;
   const leakScan = scanArtifactsForLeaks({ filePaths: entries, textEntries: [] });
   const format = filePath.toLowerCase().endsWith(".aab") ? "aab" : "apk";
+  const blockSchemes = format === "apk" ? detectApkSigningBlockSchemes(filePath) : null;
+  const signingSchemes = format === "apk" ? { v1: hasV1Signature, v2: blockSchemes.v2, v3: blockSchemes.v3 } : null;
   const check = validateAndroidArtifact({
     format,
     abis,
     debuggable: false,
+    testOnly: false,
     hasDebugReceiver: entries.some((entry) => /TestPushReceiver/i.test(entry)),
     targetSdk: MIN_GOOGLE_PLAY_TARGET_SDK,
     permissions: ["android.permission.INTERNET"],
-    signed: hasSignature,
+    signed: format === "apk" ? hasV1Signature || Boolean(blockSchemes?.v2 || blockSchemes?.v3) : hasV1Cert,
+    signingSchemes,
     isDebugCert: false,
     leakScan,
   });
   if (!check.ok) {
     fail(`静态检查失败：\n- ${check.errors.join("\n- ")}`);
   }
-  console.log(`静态检查通过: ${filePath}（ABI: ${abis.join(", ")}）`);
+  const schemeSummary = signingSchemes
+    ? `，签名方案: ${["v1", "v2", "v3"].filter((key) => signingSchemes[key]).join("+")}`
+    : "";
+  console.log(`静态检查通过: ${filePath}（ABI: ${abis.join(", ")}${schemeSummary}）`);
 }
 
 function promptLine(question, hidden = false) {
@@ -143,8 +153,10 @@ async function main() {
     fail(`不支持的 --format: ${format}（可选 both / apk / aab）`);
   }
   const abis = values.abis.split(",").map((item) => item.trim()).filter(Boolean);
-  if (!abis.includes("arm64-v8a")) {
-    fail(`正式包必须包含 64 位架构 arm64-v8a，当前 --abis: ${abis.join(",")}`);
+  for (const requiredAbi of DEFAULT_ANDROID_ABIS) {
+    if (!abis.includes(requiredAbi)) {
+      fail(`正式包必须包含架构 ${requiredAbi}，当前 --abis: ${abis.join(",")}`);
+    }
   }
 
   const appConfigText = readFileSync(appConfigPath, "utf8");
@@ -169,8 +181,8 @@ async function main() {
     console.log(`    1. ${shouldBump ? `更新 src/mobile/app.config.ts 的 androidVersionCode 为 ${nextCode}` : "保持 androidVersionCode 不变"}`);
     console.log("    2. 从环境变量或交互输入读取签名库路径、别名与口令（缺项即停止并提示 keytool 建库命令，不写入仓库）");
     console.log("    3. 在 winrel 工作区执行 expo prebuild --platform android --clean --no-install");
-    console.log("    4. 经临时 Gradle init script 注入 signingConfigs.release，执行正式构建并在结束时立即删除临时脚本");
-    console.log(`    5. 校验产物：64 位 arm64-v8a、apksigner/jarsigner 正式签名（非 Debug 证书）、debuggable=false、无 TestPushReceiver、targetSdk >= ${MIN_GOOGLE_PLAY_TARGET_SDK}、权限清单核查、无 .p8/密钥文件（google-services.json 除外）及无内网地址`);
+    console.log("    4. 经临时 Gradle init script 注入 signingConfigs.release（显式开启 V1 + V2 + V3 签名），执行正式构建并在结束时立即删除临时脚本");
+    console.log(`    5. 校验产物：arm64-v8a + armeabi-v7a、apksigner --min-sdk-version 21 --verbose 校验 V1+V2+V3 正式签名（非 Debug 证书）、zipalign 16 KB 对齐、debuggable=false、testOnly=false、无 TestPushReceiver、targetSdk >= ${MIN_GOOGLE_PLAY_TARGET_SDK}、权限清单核查、无 .p8/密钥文件（google-services.json 除外）及无内网地址`);
     if (!signingPlan.ready) {
       console.log("\n  首次准备签名库提示:");
       console.log(signingPlan.setupHint.split("\n").map((line) => `    ${line}`).join("\n"));

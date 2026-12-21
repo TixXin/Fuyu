@@ -24,7 +24,7 @@ brew install --cask fuyu
 
 - **更新**：浮屿支持应用内自动更新（cask 已标 `auto_updates true`），平时在应用内更新即可，也可运行 `brew upgrade --cask fuyu`。
 - **卸载**：运行 `brew uninstall --cask fuyu`（若想连同 `~/.fuyu` 与 `~/Library` 下的数据一并清理，加 `--zap`）；卸载前同样建议先在设置里移除 AI Agent 钩子与 MCP 配置。
-- **维护与模板**：仓库内已备好 cask 模板 `packaging/homebrew/Casks/fuyu.rb` 与生成脚本 `scripts/macos/homebrew-cask.mjs`，待 tap 仓库建好并接入发版流程后自动同步版本号与 SHA-256。
+- **维护与模板**：仓库内已备好 cask 模板 `scripts/macos/homebrew/fuyu.rb` 与生成脚本 `scripts/macos/homebrew-cask.mjs`，待 tap 仓库建好并接入发版流程后自动同步版本号与 SHA-256。
 
 ## 第 1 步：下载安装包
 

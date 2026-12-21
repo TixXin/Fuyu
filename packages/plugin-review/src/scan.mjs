@@ -9,7 +9,10 @@ const FILE_EXTENSIONS = new Set(["js", "mjs", "cjs", "ts", "mts", "cts", "jsx", 
 const PROPERTY_LIKE = new Set(["id", "in", "is", "it", "at", "as", "to", "do", "on", "no", "or", "so", "go", "my", "me", "us"]);
 const COMMON_TLDS = new Set(["com", "net", "org", "io", "dev", "app", "ai", "xyz", "info", "biz", "top", "site", "online", "tech", "cloud", "store", "shop", "live", "pro", "club", "vip", "link", "click", "fun", "space", "website", "page", "run", "workers", "pages", "ngrok", "onion", "gov", "edu", "mil", "int", "museum", "name", "mobi"]);
 const IGNORED_HOSTS = /^(?:localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[::1\]|www\.w3\.org|(?:[\w-]+\.)*example\.(?:com|org|net))$/i;
+const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+const HOST_NAME = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
 const URL_PATTERN = /\b(?:https?|wss?|ftp):\/\/([^/\s"'`:?#$\\]+)/gi;
+const URL_AFTER_USERINFO = /\b(?:https?|wss?|ftp):\/\/[^/\s"'`?#\\]*@([^/\s"'`:?#$\\@]+)/gi;
 const SCHEME_ONLY = /^(?:https?|wss?):\/\/[^/?#]*$/i;
 const IMPORT_BEFORE = /(?:(?:^|[^\w$.])from|(?:^|[^\w$.])import|(?:^|[^\w$.])require\s*\(|(?:^|[^\w$.])import\s*\()\s*$/;
 
@@ -17,10 +20,14 @@ export function normalizeHost(host) {
   return host.toLowerCase().replace(/\.$/, "");
 }
 
+function isUrlHost(host) {
+  return IPV4.test(host) || HOST_NAME.test(host);
+}
+
 export function isHost(value, strict) {
   const host = normalizeHost(value);
-  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return true;
-  if (!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/.test(host)) return false;
+  if (IPV4.test(host)) return true;
+  if (!HOST_NAME.test(host)) return false;
   const tld = host.slice(host.lastIndexOf(".") + 1);
   if (FILE_EXTENSIONS.has(tld)) return false;
   if (!strict) return true;
@@ -29,13 +36,17 @@ export function isHost(value, strict) {
 }
 
 function hostsIn(value, strict) {
-  const found = [];
+  const found = new Set();
   for (const match of value.matchAll(URL_PATTERN)) {
     const host = normalizeHost(match[1].replace(/^[^@]*@/, ""));
-    if (isHost(host, false)) found.push(host);
+    if (isUrlHost(host)) found.add(host);
   }
-  if (!found.length && isHost(value.trim(), strict)) found.push(normalizeHost(value.trim()));
-  return found.filter((host) => !IGNORED_HOSTS.test(host));
+  for (const match of value.matchAll(URL_AFTER_USERINFO)) {
+    const host = normalizeHost(match[1]);
+    if (isUrlHost(host)) found.add(host);
+  }
+  if (!found.size && isHost(value.trim(), strict)) found.add(normalizeHost(value.trim()));
+  return [...found].filter((host) => !IGNORED_HOSTS.test(host));
 }
 
 function chains(masked, strings) {
