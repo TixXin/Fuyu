@@ -18,7 +18,7 @@ const LINK_KEY = "fuyu.link.v1";
 export type ComputerSnapshot = { id: string; paired: PairedDesktop; state: LinkState; link: LinkKind | null; latencyMs: number | null; error: string | null; lastSeenAt: number | null; epoch: number };
 export type ConnectionSnapshot = {
   loaded: boolean; paired: PairedDesktop | null; state: LinkState; link: LinkKind | null; network: NetworkType; latencyMs: number | null; error: string | null;
-  deviceName: string | null; linkSettings: LinkSettings; checkCode: string | null; computers: ComputerSnapshot[]; focusId: string | null;
+  deviceName: string | null; linkSettings: LinkSettings; checkCode: string | null; codePending: boolean; computers: ComputerSnapshot[]; focusId: string | null;
   pairing: boolean; pairError: string | null; pendingUnpairIds: string[]; forgettingIds: string[]; demo: boolean;
 };
 
@@ -125,7 +125,7 @@ export class Connection {
     return {
       loaded: this.loaded, paired: focus?.paired ?? null, state: focus ? focus.state : this.pairingFlow.pairing ? "connecting" : "idle",
       link: focus?.kind ?? null, network: this.network, latencyMs: focus?.latencyMs ?? null, error: this.pairingFlow.error ?? focus?.error ?? null,
-      deviceName: this.deviceName, linkSettings: this.linkSettings, checkCode: this.pairingFlow.checkCode, computers, focusId: focus?.id ?? null,
+      deviceName: this.deviceName, linkSettings: this.linkSettings, checkCode: this.pairingFlow.checkCode, codePending: this.pairingFlow.codePending, computers, focusId: focus?.id ?? null,
       pairing: this.pairingFlow.pairing, pairError: this.pairingFlow.error, pendingUnpairIds: this.pendingUnpairs.ids(), forgettingIds: [...this.forgetting], demo: false,
     };
   }
@@ -205,6 +205,10 @@ export class Connection {
 
   cancelPairing() {
     this.pairingFlow.cancel();
+  }
+
+  answerCheckCode(same: boolean): boolean {
+    return this.pairingFlow.answerCode(same);
   }
 
   async reconnect(id?: string): Promise<void> {

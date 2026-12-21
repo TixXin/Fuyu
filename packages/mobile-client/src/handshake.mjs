@@ -38,7 +38,7 @@ export function handshakeKind(envelope) {
   }
 }
 
-export async function createHello({ identity, desktop, deviceId, deviceName, pairingToken, request = false, now = Date.now() }) {
+export async function createHello({ identity, desktop, deviceId, deviceName, pairingToken, request = false, pairCommit, now = Date.now() }) {
   if (!ID_PATTERN.test(deviceId ?? "")) throw new HandshakeError("BAD_DEVICE", "deviceId must be 8-128 url-safe characters");
   const eph = await generateKeyPair();
   const ephPublic = await exportPublicKey(eph.publicKey);
@@ -47,7 +47,10 @@ export async function createHello({ identity, desktop, deviceId, deviceName, pai
   const aad = encodeJson({ v: 1, k: "hello", e: ephPublic, d: deviceId });
   const payload = { name: String(deviceName ?? "").slice(0, 64), pub: identity.publicKey, n: toBase64Url(nonce), ts: now };
   if (pairingToken) payload.token = pairingToken;
-  else if (request) payload.req = 1;
+  else if (pairCommit) {
+    payload.req = 2;
+    payload.pc = pairCommit;
+  } else if (request) payload.req = 1;
   const iv = randomBytes(12);
   const data = await aesSeal(helloKey, iv, utf8(JSON.stringify(payload)), helloData("hello", aad));
   const envelope = { type: "cipher", alg: HELLO_ALG, iv: toBase64Url(iv), data: toBase64Url(data), aad };
@@ -106,7 +109,9 @@ function readHelloPayload(payload, now, maxSkewMs) {
   if (fromBase64Url(payload.n).length !== 16) throw new HandshakeError("BAD_HELLO", "hello nonce must be 16 bytes");
   if (Math.abs(now - payload.ts) > maxSkewMs) throw new HandshakeError("STALE", "hello timestamp is outside the allowed window");
   if (payload.token !== undefined && typeof payload.token !== "string") throw new HandshakeError("BAD_HELLO", "pairing token must be text");
-  return { publicKey: payload.pub, nonce: payload.n, name: typeof payload.name === "string" ? payload.name.slice(0, 64) : "", token: payload.token, request: payload.req === 1 };
+  const request = payload.req === 1 || payload.req === 2 ? payload.req : 0;
+  const pairCommit = typeof payload.pc === "string" && payload.pc.length <= 64 ? payload.pc : undefined;
+  return { publicKey: payload.pub, nonce: payload.n, name: typeof payload.name === "string" ? payload.name.slice(0, 64) : "", token: payload.token, request, ...(pairCommit ? { pairCommit } : {}) };
 }
 
 export async function acceptHello({ identity, envelope, authorize, welcome = {}, now = Date.now(), maxSkewMs = MAX_CLOCK_SKEW_MS }) {
@@ -134,7 +139,8 @@ export async function acceptHello({ identity, envelope, authorize, welcome = {},
   ]);
   const keys = await deriveSessionKeys([dh1, dh2, dh3], concatBytes(fromBase64Url(hello.nonce), nonce));
   const aad = encodeJson({ v: 1, k: "welcome", e: await exportPublicKey(eph.publicKey), n: toBase64Url(nonce) });
-  const reply = await sealFrame(keys.toMobile, DIRECTION.toMobile, 0, { t: "welcome", ...welcome }, { aad, to: header.d });
+  const body = typeof welcome === "function" ? welcome(decision) : welcome;
+  const reply = await sealFrame(keys.toMobile, DIRECTION.toMobile, 0, { t: "welcome", ...body }, { aad, to: header.d });
   const channel = new SecureChannel({
     sendKey: keys.toMobile,
     recvKey: keys.toDesktop,
@@ -142,5 +148,5 @@ export async function acceptHello({ identity, envelope, authorize, welcome = {},
     recvDirection: DIRECTION.toDesktop,
     nextSendSeq: 1,
   });
-  return { ok: true, deviceId: header.d, device: decision.device, publicKey: hello.publicKey, name: hello.name, channel, reply };
+  return { ok: true, deviceId: header.d, device: decision.device, pending: decision.pending, publicKey: hello.publicKey, name: hello.name, channel, reply };
 }

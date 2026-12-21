@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.39.0
+
+- 局域网请求配对改用带承诺的核对码：双方先交换承诺再揭示随机数，核对码由双方公钥和随机数一起算出；手机点「核对码一致」、电脑点「码一致，允许」后才配好，确认前手机拿不到电脑的地址。岛上的按钮改为「码一致，允许」。旧版手机 App 的局域网配对请求会被拒绝，并在电脑上提示升级手机 App 或扫码配对。「让同一 Wi‑Fi 下的手机找到这台电脑」仍默认关。
+
+- LAN pair requests now use a commitment-based check code: both sides exchange commitments before revealing their nonces, and the code is derived from both public keys and both nonces. Pairing completes only after **Codes match** on the phone and **Codes match, allow** on the computer, and the phone gets no addresses before that. Requests from older phone apps are turned down with a notice on the computer to update the phone app or scan the code. **Let phones on the same Wi-Fi find this computer** stays off by default.
+
 ## 0.38.1
 
 - 「让同一 Wi‑Fi 下的手机找到这台电脑」（局域网请求配对）改为默认关，老用户更新后也会关；扫码或粘贴配对码配对不受影响。需要时在设置里重新打开，打开时会提示只在可信网络里临时使用。

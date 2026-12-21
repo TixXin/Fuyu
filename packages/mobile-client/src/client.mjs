@@ -1,4 +1,5 @@
 import { createHello, finishHello, handshakeKind, HandshakeError } from "./handshake.mjs";
+import { createPairNonce, pairCommit, runPhonePairing } from "./pairSas.mjs";
 import { raceLinks } from "./race.mjs";
 import { RpcClient, RpcError } from "./rpc.mjs";
 
@@ -88,9 +89,12 @@ export class MobileClient {
     this.rpc = new RpcClient({ send: (message) => this.sendSecure(message), schedule, cancel });
   }
 
-  async connect(candidates, { pairingToken, pairRequest = false, dial, directTimeoutMs, overallTimeoutMs } = {}) {
+  async connect(candidates, { pairingToken, pairRequest = false, confirmCode, dial, directTimeoutMs, overallTimeoutMs } = {}) {
+    if (pairRequest && typeof confirmCode !== "function") throw new HandshakeError("BAD_OPTIONS", "a pair request needs confirmCode");
     this.close();
     const generation = this.generation;
+    const pairNonce = pairRequest ? createPairNonce() : null;
+    const commit = pairNonce ? await pairCommit("phone", this.identity.publicKey, pairNonce) : undefined;
     const opener = dial ?? ((candidate, signal) => dialWebSocket(candidate, signal, { WebSocketImpl: this.WebSocketImpl, deviceId: this.deviceId, desktopId: this.desktop.id }));
     const won = await raceLinks(candidates, {
       dial: opener,
@@ -106,17 +110,27 @@ export class MobileClient {
     }
     this.pending = won.link;
     try {
-      await this.handshake(won.link, pairingToken, pairRequest);
+      await this.handshake(won.link, pairingToken, commit);
     } catch (error) {
       won.link.ws.close();
       throw error;
     } finally {
       if (this.pending === won.link) this.pending = null;
     }
+    if (pairNonce) {
+      try {
+        const paired = await runPhonePairing(this, { nonce: pairNonce, confirmCode, timeoutMs: PAIR_REQUEST_TIMEOUT_MS });
+        this.welcome = paired.welcome;
+        return { kind: won.kind, url: won.url, welcome: this.welcome, checkCode: paired.code };
+      } catch (error) {
+        if (generation === this.generation) this.close();
+        throw error;
+      }
+    }
     return { kind: won.kind, url: won.url, welcome: this.welcome };
   }
 
-  handshake(link, pairingToken, request = false) {
+  handshake(link, pairingToken, pairCommit) {
     return new Promise((resolve, reject) => {
       const ws = link.ws;
       const states = [];
@@ -128,7 +142,7 @@ export class MobileClient {
       let sentSeq = 0;
       let missedSeq = 0;
       let closedEvent = null;
-      const timer = this.schedule(() => done(new HandshakeError("TIMEOUT", "desktop did not answer")), request ? PAIR_REQUEST_TIMEOUT_MS : this.handshakeTimeoutMs);
+      const timer = this.schedule(() => done(new HandshakeError("TIMEOUT", "desktop did not answer")), this.handshakeTimeoutMs);
       const done = (error, result) => {
         if (finished) return;
         finished = true;
@@ -143,7 +157,7 @@ export class MobileClient {
       };
       const sendHello = () => {
         const seq = ++helloSeq;
-        createHello({ identity: this.identity, desktop: this.desktop, deviceId: this.deviceId, deviceName: this.deviceName, pairingToken, request })
+        createHello({ identity: this.identity, desktop: this.desktop, deviceId: this.deviceId, deviceName: this.deviceName, pairingToken, pairCommit })
           .then((made) => {
             if (finished || pendingReplies > 0 || seq !== helloSeq || closedEvent || (typeof ws.readyState === "number" && ws.readyState >= 2)) return;
             states.push({ seq, state: made.state });

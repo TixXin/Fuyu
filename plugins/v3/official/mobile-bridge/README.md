@@ -10,7 +10,7 @@
 
 1. 装好后跟着弹出的「允许」框里有五项（手机可以批准 AI 代理的操作、桌面操控（替你点击、输入）、连着时电脑不休眠、调音量和声音输出、调屏幕亮度），默认都勾上，每项可以单独取消，点「允许选中的 N 项」才生效（2026-12-17 起用户定：手机远控默认开启，授权仍要你点一次）。没点或想关，在「设置 → 插件 → 手机远控」里改「开启手机远控」。
 2. 点「生成配对二维码」，用浮屿手机 App 扫。二维码 5 分钟内有效，只能用一次，用过或过期就作废。
-   同一 Wi‑Fi 下也可以不扫码，但这条路默认关（0.38.1 起，老用户更新后也会关）：要用就在设置里打开「让同一 Wi‑Fi 下的手机找到这台电脑」，手机打开浮屿会自己找到这台电脑，点「连接」后岛上弹出确认，两边的 6 位核对码一样就点「允许」。只在可信的网络里临时打开，配好就关；扫码配对更安全。
+   同一 Wi‑Fi 下也可以不扫码，但这条路默认关（0.38.1 起，老用户更新后也会关）：要用就在设置里打开「让同一 Wi‑Fi 下的手机找到这台电脑」，手机打开浮屿会自己找到这台电脑，点「连接」后两边显示同一个 6 位核对码，手机上点「核对码一致」、岛上点「码一致，允许」才配好（要新版手机 App，旧版会被拒绝并提示升级或扫码）。只在可信的网络里临时打开，配好就关；扫码配对更安全。
 3. 配好的手机列在「已配对的设备」里，能看到固定短编号、配对原名（改名后仍保留）以及现在走的是局域网、Tailscale 还是中继；不想让它再连就点「吊销」，正连着的会马上断开，电脑也会平滑切换到新的中继通道并自动同步给其余已配对手机；在手机上点「取消配对」也会同步从这里移除并作废推送登记。
 
 手机会按 **局域网 → Tailscale → 中继** 的顺序同时去连：局域网和 Tailscale 各等 1.5 秒，连不上就用中继，谁先通用谁。
@@ -63,7 +63,7 @@ App 被系统关掉、或者在后台时，电脑上来了审批、会话等你�
 - 每次连接都用双方的长期密钥加一次性临时密钥协商出新的会话密钥（ECDH + HKDF），每条消息用 AES-256-GCM 加密，带递增序号，重放和乱序的旧消息直接丢弃。
 - 没配对过的手机、已吊销的手机、只拿到公开信息冒充的手机都连不上。
 - 扫码或粘贴配对码时，码里带着电脑的公钥和一次性口令，手机只会连上这台电脑。
-- 「让同一 Wi‑Fi 下的手机找到这台电脑」默认关。打开后同一 Wi‑Fi 下的手机点「连接」时，岛上会弹出确认，带一个 6 位核对码；手机上显示同一个码再点允许。一次只处理一台手机的请求，60 秒没回应算拒绝。这条路只在可信的网络里临时打开，配好就关。
+- 「让同一 Wi‑Fi 下的手机找到这台电脑」默认关。打开后同一 Wi‑Fi 下的手机点「连接」时，两边先各自交换一个承诺，再揭示随机数，核对码由双方公钥和双方随机数一起算出；手机上点「核对码一致」、岛上点「码一致，允许」后才配好，没确认前手机拿不到电脑的地址和任何数据。一次只处理一台手机的请求，岛上 60 秒没回应算拒绝，整个过程 2 分钟内没完成就作废。这条路只在可信的网络里临时打开，配好就关。
 
 ## 开销和数据来源
 
@@ -86,7 +86,7 @@ Pair a phone with a QR code to read and answer the AI sessions on this computer,
 
 1. After installing, the allow prompt lists five items (the phone can approve AI agent actions, desktop control (click and type for you), keep the computer awake while connected, adjust volume and audio output, adjust screen brightness), all pre-ticked and each can be unticked; nothing takes effect until you tap Allow selected (since 2026-12-17, by the user's decision, phone remote is on by default). To change it, use **Turn on phone remote** in Settings → Plugins → Phone remote.
 2. Click **Show pairing code** and scan it with the Fuyu phone app. The code works once, for 5 minutes.
-   On the same Wi-Fi you can skip the code, but that path is off by default (since 0.38.1, also after updating): turn on **Let phones on the same Wi-Fi find this computer** in settings, the phone app then finds this computer by itself; tap **Connect**, then on the island click **Allow** if both sides show the same 6-digit check code. Turn it on only briefly on a network you trust and off again once paired; scanning the code is safer.
+   On the same Wi-Fi you can skip the code, but that path is off by default (since 0.38.1, also after updating): turn on **Let phones on the same Wi-Fi find this computer** in settings, the phone app then finds this computer by itself; tap **Connect**, both sides then show the same 6-digit check code; tap **Codes match** on the phone and **Codes match, allow** on the island (this needs the current phone app; older apps are turned down with a hint to update or scan). Turn it on only briefly on a network you trust and off again once paired; scanning the code is safer.
 3. Paired phones are listed under **Paired devices** with their fixed short ID, original paired name when renamed, and the link they use now (LAN, Tailscale or relay). **Revoke** cuts a phone off at once and smoothly rotates the relay channel while syncing remaining paired phones; unpairing from the phone also removes it here and revokes its push registration.
 
 The phone tries **LAN → Tailscale → relay** at the same time, waits up to 1.5 s for each direct link, and falls back to the relay.
@@ -139,7 +139,7 @@ Titles and bodies are encrypted with the pairing keys, with common API keys, tok
 - Each connection agrees on fresh session keys from both sides' long-term keys plus one-time keys (ECDH + HKDF). Every message is sealed with AES-256-GCM and a rising sequence number; replayed or older messages are dropped.
 - Unpaired phones, revoked phones and phones that only copied public details cannot connect.
 - A scanned or pasted pairing code carries the computer's public key and a one-time token, so the phone only connects to this computer.
-- **Let phones on the same Wi-Fi find this computer** is off by default. When on, a phone on the same Wi-Fi that taps **Connect** makes the island ask you first with a 6-digit check code; allow only if the phone shows the same code. One request at a time; no answer within 60 s counts as no. Turn it on only briefly on a network you trust and off again once paired.
+- **Let phones on the same Wi-Fi find this computer** is off by default. When on, a phone on the same Wi-Fi that taps **Connect** first exchanges commitments with the computer and only then reveals its random nonce, and the 6-digit check code comes from both public keys and both nonces. Pairing completes only after **Codes match** on the phone and **Codes match, allow** on the island; until then the phone gets no addresses or data. One request at a time; no answer on the island within 60 s counts as no, and an unfinished pairing is dropped after 2 minutes. Turn it on only briefly on a network you trust and off again once paired.
 
 ## Cost and data
 

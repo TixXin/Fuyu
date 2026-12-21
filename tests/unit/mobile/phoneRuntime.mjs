@@ -62,3 +62,9 @@ export async function loadPhone() {
   ]);
   return { Connection, resumeLog, watchNetwork: network.watchNetwork, networkTypeOf: network.networkTypeOf };
 }
+
+export function confirmCodes(phone) {
+  return phone.subscribe(() => {
+    if (phone.snapshot().codePending) phone.answerCheckCode(true);
+  });
+}

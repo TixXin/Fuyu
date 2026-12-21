@@ -42,6 +42,9 @@ export function errorCode(error: unknown): string {
   if (/too-many-devices/.test(message)) return "TOO_MANY";
   if (/^rejected$/.test(message)) return "REJECTED";
   if (/^busy$/.test(message)) return "BUSY";
+  if (/^(pair-closed|upgrade-required)$/.test(message)) return "PAIR_SCAN";
+  if (/^cancelled$/.test(message) || (error as { code?: unknown })?.code === "PAIR_COMMIT") return "PAIR_MISMATCH";
+  if (/^timeout$/.test(message)) return "TIMEOUT";
   const code = (error as { code?: unknown })?.code;
   if (typeof code === "string" && relayErrorKey(code)) return code;
   const relayFailure = relayFailureCode(error);

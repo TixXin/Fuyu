@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createHello, createIdentity, DesktopGateway, finishHello, HandshakeError, MobileClient, pairCheckCode } from "../src/index.mjs";
+import { checkPairCommit, createHello, createIdentity, createPairNonce, DesktopGateway, finishHello, HandshakeError, MobileClient, pairCommit, pairSasCode } from "../src/index.mjs";
 import { startDirectServer } from "../src/node/index.mjs";
 import { memoryLink, waitFor } from "./helpers.mjs";
 
 const BUSY_MACHINE = { timeoutMs: 10_000 };
+const yes = () => true;
 
-async function rig(t, onPairRequest) {
+async function rig(t, onPairRequest, extra = {}) {
   const identity = await createIdentity();
-  const gateway = new DesktopGateway({ identity, desktop: { id: "desk-req-0001", name: "Mac" }, handlers: { echo: async (params) => params }, onPairRequest });
+  const gateway = new DesktopGateway({ identity, desktop: { id: "desk-req-0001", name: "Mac" }, handlers: { echo: async (params) => params }, welcome: () => ({ endpoints: { lan: ["ws://192.168.1.9:47821/ws"] } }), onPairRequest, ...extra });
   const server = startDirectServer({ gateway, desktopId: "desk-req-0001", host: "127.0.0.1" });
   t.after(() => server.close());
   const port = await server.ready;
@@ -20,7 +21,7 @@ async function phone(desktop, deviceId = `phone-${Math.random().toString(36).sli
   return new MobileClient({ identity: await createIdentity(), deviceId, deviceName: "iPhone", desktop });
 }
 
-test("a phone found on the LAN pairs once the computer says yes, and both sides show the same check code", async (t) => {
+test("a phone found on the LAN pairs only after both people confirm the same check code", async (t) => {
   const asked = [];
   const { gateway, desktop, candidates } = await rig(t, async (request) => {
     asked.push(request);
@@ -28,13 +29,26 @@ test("a phone found on the LAN pairs once the computer says yes, and both sides 
   });
   const client = await phone(desktop);
   t.after(() => client.close());
-  const result = await client.connect(candidates, { pairRequest: true });
+  const shown = [];
+  const result = await client.connect(candidates, {
+    pairRequest: true,
+    confirmCode: async (code) => {
+      shown.push(code);
+      assert.equal(client.welcome.endpoints, undefined, "no addresses before the pairing is confirmed");
+      await assert.rejects(client.request("echo", { early: 1 }), (error) => error.code === "NOT_PAIRED");
+      return true;
+    },
+  });
   assert.equal(result.kind, "lan");
   assert.equal(asked.length, 1);
   assert.equal(asked[0].name, "iPhone");
   assert.equal(asked[0].link, "lan");
+  assert.match(asked[0].fingerprint, /^[0-9A-F]{4}(-[0-9A-F]{4}){4}$/);
   assert.match(asked[0].code, /^\d{6}$/);
-  assert.equal(asked[0].code, await pairCheckCode(desktop.publicKey, client.identity.publicKey));
+  assert.deepEqual(shown, [asked[0].code]);
+  assert.equal(result.checkCode, asked[0].code);
+  assert.deepEqual(result.welcome.endpoints, { lan: ["ws://192.168.1.9:47821/ws"] });
+  assert.equal(result.welcome.pair, undefined);
   assert.deepEqual(await client.request("echo", { ok: 1 }), { ok: 1 });
   assert.deepEqual(gateway.listDevices().map((device) => device.id), [client.deviceId]);
 
@@ -44,14 +58,108 @@ test("a phone found on the LAN pairs once the computer says yes, and both sides 
   assert.equal(asked.length, 1);
 });
 
-test("when the computer says no the phone is told so and is not paired", async (t) => {
-  const { gateway, desktop, candidates } = await rig(t, () => false);
+test("a phone that says the codes differ is not paired and the question on the computer goes away", async (t) => {
+  let aborted = false;
+  const { gateway, desktop, candidates } = await rig(t, (request) => {
+    request.signal.addEventListener("abort", () => (aborted = true));
+    return new Promise(() => {});
+  });
   const client = await phone(desktop);
-  await assert.rejects(client.connect(candidates, { pairRequest: true }), (error) => error instanceof HandshakeError && error.code === "DENIED" && error.message === "rejected");
+  await assert.rejects(client.connect(candidates, { pairRequest: true, confirmCode: () => false }), (error) => error instanceof HandshakeError && error.message === "cancelled");
+  await waitFor(() => aborted && gateway.pairRequest === null, BUSY_MACHINE);
   assert.deepEqual(gateway.listDevices(), []);
 });
 
-test("a phone that gives up while the computer is asking cancels the question and is not paired by a late yes", async (t) => {
+test("when the computer says no the phone is told so and is not paired", async (t) => {
+  const { gateway, desktop, candidates } = await rig(t, () => false);
+  const client = await phone(desktop);
+  await assert.rejects(client.connect(candidates, { pairRequest: true, confirmCode: yes }), (error) => error instanceof HandshakeError && error.code === "DENIED" && error.message === "rejected");
+  assert.deepEqual(gateway.listDevices(), []);
+});
+
+test("a pair request needs a way to confirm the code on the phone", async () => {
+  const client = await phone({ id: "desk-req-0001", publicKey: (await createIdentity()).publicKey });
+  await assert.rejects(client.connect([], { pairRequest: true }), (error) => error.code === "BAD_OPTIONS");
+});
+
+test("a phone that reveals a nonce other than the one it committed to is refused before anyone is asked", async (t) => {
+  let asked = 0;
+  const { gateway, desktop, candidates } = await rig(t, () => {
+    asked++;
+    return true;
+  });
+  const client = await phone(desktop);
+  const request = client.request.bind(client);
+  client.request = (method, params, options) => request(method, method === "pair.reveal" ? { n: createPairNonce() } : params, options);
+  await assert.rejects(client.connect(candidates, { pairRequest: true, confirmCode: yes }), (error) => error.code === "PAIR_COMMIT");
+  assert.equal(asked, 0);
+  assert.deepEqual(gateway.listDevices(), []);
+  await waitFor(() => gateway.pairRequest === null, BUSY_MACHINE);
+});
+
+test("a computer that reveals a nonce other than the one it committed to is refused by the phone", async (t) => {
+  let asked = 0;
+  const { gateway, desktop, candidates } = await rig(t, () => {
+    asked++;
+    return true;
+  });
+  const reveal = gateway.pairs.reveal.bind(gateway.pairs);
+  gateway.pairs.reveal = (pending, ...rest) => {
+    pending.nonce = createPairNonce();
+    return reveal(pending, ...rest);
+  };
+  const client = await phone(desktop);
+  let shown = 0;
+  await assert.rejects(client.connect(candidates, { pairRequest: true, confirmCode: () => ++shown > 0 }), (error) => error instanceof HandshakeError && error.code === "PAIR_COMMIT");
+  assert.equal(shown, 0, "the phone never shows a code it cannot trust");
+  await waitFor(() => gateway.pairRequest === null, BUSY_MACHINE);
+  assert.deepEqual(gateway.listDevices(), []);
+});
+
+test("a commitment binds one key and one nonce, so neither side can change its choice after seeing the other's", async () => {
+  const desktopKey = (await createIdentity()).publicKey;
+  const otherKey = (await createIdentity()).publicKey;
+  const nonce = createPairNonce();
+  const commit = await pairCommit("desktop", desktopKey, nonce);
+  assert.equal(await checkPairCommit("desktop", desktopKey, nonce, commit), true);
+  assert.equal(await checkPairCommit("desktop", otherKey, nonce, commit), false, "a swapped key fails the commitment");
+  assert.equal(await checkPairCommit("desktop", desktopKey, createPairNonce(), commit), false, "a different nonce fails the commitment");
+  assert.equal(await checkPairCommit("phone", desktopKey, nonce, commit), false, "a commitment for one role is not valid for the other");
+  assert.equal(await checkPairCommit("desktop", desktopKey, "short", commit), false);
+  assert.equal(await checkPairCommit("desktop", desktopKey, nonce, "not-a-commit"), false);
+});
+
+test("the check code depends on both keys, both nonces and their order", async () => {
+  const a = (await createIdentity()).publicKey;
+  const b = (await createIdentity()).publicKey;
+  const [n1, n2, n3] = [createPairNonce(), createPairNonce(), createPairNonce()];
+  const code = (desktopPublicKey, phonePublicKey, phoneNonce, desktopNonce) => pairSasCode({ desktopPublicKey, phonePublicKey, phoneNonce, desktopNonce });
+  const base = await code(a, b, n1, n2);
+  assert.match(base, /^\d{6}$/);
+  assert.equal(await code(a, b, n1, n2), base);
+  const variants = [await code(b, a, n1, n2), await code(a, b, n2, n1), await code(a, b, n3, n2), await code(a, b, n1, n3)];
+  for (const value of variants) assert.notEqual(value, base);
+  const spread = new Set();
+  for (let i = 0; i < 40; i += 1) spread.add(await code(a, b, n1, createPairNonce()));
+  assert.ok(spread.size >= 38, "a fresh desktop nonce gives a fresh code");
+});
+
+test("an outdated phone that asks with the old request is refused with a hint, without asking anyone", async () => {
+  let asked = 0;
+  const outdated = [];
+  const identity = await createIdentity();
+  const gateway = new DesktopGateway({ identity, desktop: { id: "desk-req-0004" }, onPairRequest: () => ++asked > 0, onOutdatedPairRequest: (request) => outdated.push(request) });
+  const desktop = { id: "desk-req-0004", publicKey: identity.publicKey };
+  const link = memoryLink(gateway, { id: "old" });
+  const hello = await createHello({ identity: await createIdentity(), desktop, deviceId: "phone-old-0001", deviceName: "Old app", request: true });
+  await link.conn.receive(hello.envelope);
+  await assert.rejects(finishHello(hello.state, link.sent.at(-1)), (error) => error.code === "DENIED" && error.message === "upgrade-required");
+  assert.deepEqual(outdated, [{ name: "Old app", link: "lan" }]);
+  assert.equal(asked, 0);
+  assert.deepEqual(gateway.listDevices(), []);
+});
+
+test("a phone that gives up while the computer is asking is not paired by a late yes", async (t) => {
   let answer;
   let aborted = false;
   const { gateway, desktop, candidates } = await rig(t, (request) => {
@@ -59,7 +167,7 @@ test("a phone that gives up while the computer is asking cancels the question an
     return new Promise((resolve) => (answer = resolve));
   });
   const client = await phone(desktop);
-  const pending = client.connect(candidates, { pairRequest: true }).catch((error) => error);
+  const pending = client.connect(candidates, { pairRequest: true, confirmCode: yes }).catch((error) => error);
   await waitFor(() => answer, BUSY_MACHINE);
   for (const link of gateway.links.values()) link.close(1000, "phone left");
   await waitFor(() => aborted, BUSY_MACHINE);
@@ -79,11 +187,19 @@ test("only one phone can be waiting at a time, a second one hears busy", async (
     first.close();
     second.close();
   });
-  const waiting = first.connect(candidates, { pairRequest: true });
+  const waiting = first.connect(candidates, { pairRequest: true, confirmCode: yes });
   await waitFor(() => answer, BUSY_MACHINE);
-  await assert.rejects(second.connect(candidates, { pairRequest: true }), (error) => error.code === "DENIED" && error.message === "busy");
+  await assert.rejects(second.connect(candidates, { pairRequest: true, confirmCode: yes }), (error) => error.code === "DENIED" && error.message === "busy");
   answer(true);
   await waiting;
+});
+
+test("a pairing nobody finishes in time is dropped", async (t) => {
+  const { gateway, desktop, candidates } = await rig(t, () => new Promise(() => {}), { pairWindowMs: 200 });
+  const client = await phone(desktop);
+  await assert.rejects(client.connect(candidates, { pairRequest: true, confirmCode: yes }), (error) => error.code === "DENIED" && error.message === "timeout");
+  assert.equal(gateway.pairRequest, null);
+  assert.deepEqual(gateway.listDevices(), []);
 });
 
 test("a request over the relay, a request with no one to ask and a request for a known device id with another key are all refused unasked", async () => {
@@ -101,25 +217,17 @@ test("a request over the relay, a request with no one to ask and a request for a
   });
   const desktop = { id: "desk-req-0002", publicKey: identity.publicKey };
   const send = async (link, deviceId) => {
-    const hello = await createHello({ identity: await createIdentity(), desktop, deviceId, deviceName: "x", request: true });
+    const phoneIdentity = await createIdentity();
+    const hello = await createHello({ identity: phoneIdentity, desktop, deviceId, deviceName: "x", pairCommit: await pairCommit("phone", phoneIdentity.publicKey, createPairNonce()) });
     await link.conn.receive({ ...hello.envelope, from: deviceId });
     return finishHello(hello.state, link.sent.at(-1)).catch((error) => error.message);
   };
-  assert.equal(await send(memoryLink(gateway, { id: "relay", kind: "relay", shared: true }), "phone-relay-01"), "not-paired");
+  assert.equal(await send(memoryLink(gateway, { id: "relay", kind: "relay", shared: true }), "phone-relay-01"), "pair-closed");
   assert.equal(await send(memoryLink(gateway, { id: "d2" }), "phone-known-01"), "not-paired");
   assert.equal(asked, 0);
 
   const silent = new DesktopGateway({ identity, desktop: { id: "desk-req-0002" } });
-  assert.equal(await send(memoryLink(silent, { id: "d3" }), "phone-quiet-01"), "not-paired");
-});
-
-test("the check code depends on both keys and on their order", async () => {
-  const a = (await createIdentity()).publicKey;
-  const b = (await createIdentity()).publicKey;
-  const c = (await createIdentity()).publicKey;
-  assert.equal(await pairCheckCode(a, b), await pairCheckCode(a, b));
-  assert.notEqual(await pairCheckCode(a, b), await pairCheckCode(a, c));
-  assert.notEqual(await pairCheckCode(a, b), await pairCheckCode(b, a));
+  assert.equal(await send(memoryLink(silent, { id: "d3" }), "phone-quiet-01"), "pair-closed");
 });
 
 test("a phone that cancels while the computer is asking stops at once and the question goes away", async (t) => {
@@ -131,42 +239,23 @@ test("a phone that cancels while the computer is asking stops at once and the qu
     return new Promise(() => {});
   });
   const client = await phone(desktop);
-  const pending = client.connect(candidates, { pairRequest: true }).catch((error) => error);
+  const pending = client.connect(candidates, { pairRequest: true, confirmCode: yes }).catch((error) => error);
   await waitFor(() => asked, BUSY_MACHINE);
   const cancelled = Date.now();
   client.close();
   const error = await pending;
   assert.equal(error.code, "CLOSED");
-  assert.ok(Date.now() - cancelled < 2000, "cancelling does not wait out the 75 s request timeout");
+  assert.ok(Date.now() - cancelled < 2000, "cancelling does not wait out the request timeout");
   await waitFor(() => aborted, BUSY_MACHINE);
 });
 
 test("closing a client while it is still dialing makes the connect fail instead of pairing later", async (t) => {
   const { desktop, candidates } = await rig(t, () => true);
   const client = await phone(desktop);
-  const pending = client.connect(candidates, { pairRequest: true }).catch((error) => error);
+  const pending = client.connect(candidates, { pairRequest: true, confirmCode: yes }).catch((error) => error);
   client.close();
   assert.equal((await pending).code, "CLOSED");
   assert.equal(client.connected, false);
-});
-
-test("a phone that gave up frees the computer for the next request even if the question is never answered", async (t) => {
-  const asked = [];
-  const { gateway, desktop, candidates } = await rig(t, (request) => {
-    asked.push(request.name);
-    return new Promise(() => {});
-  });
-  const first = await phone(desktop);
-  const leaving = first.connect(candidates, { pairRequest: true }).catch((error) => error);
-  await waitFor(() => asked.length === 1, BUSY_MACHINE);
-  first.close();
-  await leaving;
-  await waitFor(() => gateway.links.size === 0, BUSY_MACHINE);
-  const second = await phone(desktop);
-  const next = second.connect(candidates, { pairRequest: true }).catch((error) => error);
-  await waitFor(() => asked.length === 2, BUSY_MACHINE);
-  second.close();
-  assert.equal((await next).message === "busy", false, "the second phone was told busy by a request nobody is waiting on");
 });
 
 test("a phone that leaves at the instant the computer records it is taken off the list again", async () => {
@@ -182,10 +271,17 @@ test("a phone that leaves at the instant the computer records it is taken off th
   });
   const desktop = { id: "desk-req-0003", publicKey: identity.publicKey };
   link = memoryLink(gateway, { id: "d9" });
-  const hello = await createHello({ identity: await createIdentity(), desktop, deviceId: "phone-gone-001", deviceName: "x", request: true });
-  await link.conn.receive({ ...hello.envelope, from: "phone-gone-001" });
+  const phoneIdentity = await createIdentity();
+  const nonce = createPairNonce();
+  const hello = await createHello({ identity: phoneIdentity, desktop, deviceId: "phone-gone-001", deviceName: "x", pairCommit: await pairCommit("phone", phoneIdentity.publicKey, nonce) });
+  await link.conn.receive(hello.envelope);
+  const { channel } = await finishHello(hello.state, link.sent.at(-1));
+  await link.conn.receive(await channel.seal({ t: "req", id: 1, m: "pair.reveal", p: { n: nonce } }));
+  await waitFor(() => link.sent.length >= 2, BUSY_MACHINE);
+  await link.conn.receive(await channel.seal({ t: "req", id: 2, m: "pair.confirm", p: {} }));
+  await waitFor(() => gateway.pairRequest === null, BUSY_MACHINE);
+  await new Promise((resolve) => setTimeout(resolve, 20));
   assert.deepEqual(gateway.listDevices(), []);
-  assert.deepEqual(link.sent, []);
 });
 
 test("a phone that drops before the computer gets to ask never raises the question", async () => {
@@ -203,7 +299,8 @@ test("a phone that drops before the computer gets to ask never raises the questi
         return new Promise(() => {});
       },
     });
-    const { envelope } = await createHello({ identity: await createIdentity(), deviceId: "phone-drops-1", deviceName: "iPhone", desktop: { id: "desk-req-0002", publicKey: identity.publicKey }, request: true });
+    const phoneIdentity = await createIdentity();
+    const { envelope } = await createHello({ identity: phoneIdentity, deviceId: "phone-drops-1", deviceName: "iPhone", desktop: { id: "desk-req-0002", publicKey: identity.publicKey }, pairCommit: await pairCommit("phone", phoneIdentity.publicKey, createPairNonce()) });
     const link = { id: `lan-${turns}`, kind: "lan", shared: false, send() {}, close() {} };
     const wire = gateway.attach(link);
     void wire.receive({ ...envelope, from: "phone-drops-1" });

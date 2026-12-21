@@ -1,18 +1,24 @@
-import { pairCheckCode } from "./crypto.mjs";
+import { fingerprint } from "./crypto.mjs";
+import { checkPairCommit, createPairNonce, PAIR_COMMIT_PATTERN, PAIR_PROTOCOL, pairCommit, pairSasCode } from "./pairSas.mjs";
+import { createRpcError } from "./rpc.mjs";
 
 export const DEFAULT_PAIR_BACKOFF_MS = Object.freeze([15_000, 300_000, 900_000]);
 export const MAX_DEVICES = 16;
+export const PAIR_WINDOW_MS = 120_000;
 const MAX_PAIR_DENIALS = 256;
 const PAIR_DENIAL_RESET_MS = 30 * 60_000;
 
 export class PairRequests {
-  constructor(gateway, { onPairRequest = null, pairBackoffMs = DEFAULT_PAIR_BACKOFF_MS } = {}) {
+  constructor(gateway, { onPairRequest = null, onOutdatedPairRequest = null, pairBackoffMs = DEFAULT_PAIR_BACKOFF_MS, pairWindowMs = PAIR_WINDOW_MS, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
     this.gateway = gateway;
     this.onPairRequest = onPairRequest;
+    this.onOutdated = onOutdatedPairRequest;
     this.backoffMs = Array.isArray(pairBackoffMs) && pairBackoffMs.length > 0 ? pairBackoffMs : DEFAULT_PAIR_BACKOFF_MS;
+    this.windowMs = pairWindowMs;
+    this.setTimer = (run, ms) => setTimer(run, ms);
+    this.clearTimer = (timer) => clearTimer(timer);
     this.current = null;
     this.denials = new Map();
-    this.asked = new Set();
   }
 
   prune(now) {
@@ -67,40 +73,147 @@ export class PairRequests {
     if (this.current?.linkId === link.id) this.current.controller.abort();
   }
 
-  async ask(hello, link) {
+  outdated(hello, link) {
+    if (this.coolingDown(hello, link)) return { ok: false, reason: "rejected" };
+    this.recordDenial(hello, link);
+    try {
+      this.onOutdated?.({ name: hello.name || hello.deviceId.slice(0, 8), link: link.kind });
+    } catch {
+      return { ok: false, reason: "upgrade-required" };
+    }
+    return { ok: false, reason: "upgrade-required" };
+  }
+
+  async begin(hello, link) {
     const gateway = this.gateway;
-    if (!this.onPairRequest || !link || link.shared) return { ok: false, reason: "not-paired" };
+    if (!this.onPairRequest || !link || link.shared) return { ok: false, reason: "pair-closed" };
+    if (hello.request !== PAIR_PROTOCOL) return this.outdated(hello, link);
+    if (!PAIR_COMMIT_PATTERN.test(hello.pairCommit ?? "")) return { ok: false, reason: "rejected" };
     if (!gateway.links.has(link.id)) return { ok: false, reason: "rejected" };
     if (this.coolingDown(hello, link)) return { ok: false, reason: "rejected" };
     if (this.current) return { ok: false, reason: "busy" };
     if (gateway.devices.size >= MAX_DEVICES) return { ok: false, reason: "too-many-devices" };
     const controller = new AbortController();
-    this.current = { linkId: link.id, controller };
-    let approved = false;
-    const withdrawn = new Promise((resolve) => controller.signal.addEventListener("abort", () => resolve(false), { once: true }));
+    const pending = { linkId: link.id, link, hello, controller, nonce: createPairNonce(), code: null, approved: false, confirmId: null, session: null, timer: null };
+    this.current = pending;
+    controller.signal.addEventListener("abort", () => this.release(pending), { once: true });
+    pending.timer = this.setTimer(() => void this.deny(pending, "timeout"), this.windowMs);
+    pending.timer?.unref?.();
+    const commit = await pairCommit("desktop", gateway.identity.publicKey, pending.nonce);
+    if (controller.signal.aborted) return { ok: false, reason: "rejected" };
+    return { ok: true, pending, welcome: { pair: { v: PAIR_PROTOCOL, c: commit } } };
+  }
+
+  release(pending) {
+    this.clearTimer(pending.timer);
+    if (this.current === pending) this.current = null;
+  }
+
+  live(pending) {
+    return this.current === pending && !pending.controller.signal.aborted;
+  }
+
+  async sendRaw(session, message) {
     try {
-      const code = await pairCheckCode(gateway.identity.publicKey, hello.publicKey);
-      if (controller.signal.aborted) return { ok: false, reason: "rejected" };
-      const asked = Promise.resolve(this.onPairRequest({ deviceId: hello.deviceId, name: hello.name || hello.deviceId.slice(0, 8), publicKey: hello.publicKey, code, link: link.kind, signal: controller.signal }));
-      approved = (await Promise.race([asked, withdrawn])) === true;
+      session.link.send(await session.channel.seal(message));
+    } catch {
+      return;
+    }
+  }
+
+  async handle(session, request) {
+    const pending = session.pairing;
+    const answer = (r) => this.sendRaw(session, { t: "res", id: request.id, ok: true, r });
+    const fail = (code, message) => this.sendRaw(session, { t: "res", id: request.id, ok: false, e: createRpcError(code, message) });
+    if (!pending || !this.live(pending)) return fail("NOT_PAIRED", "this phone is not paired");
+    if (request.m === "pair.reveal") return this.reveal(pending, request, answer, fail);
+    if (request.m === "pair.confirm") {
+      if (!pending.code || pending.confirmId !== null) return fail("BAD_STATE", "reveal the nonce first");
+      pending.confirmId = request.id;
+      return this.settle(pending);
+    }
+    if (request.m === "pair.cancel") {
+      await answer({});
+      pending.controller.abort();
+      pending.link.close(4403, "cancelled");
+      return undefined;
+    }
+    return fail("NOT_PAIRED", "this phone is not paired");
+  }
+
+  async reveal(pending, request, answer, fail) {
+    if (pending.code) return fail("BAD_STATE", "the nonce was already revealed");
+    const { hello } = pending;
+    const nonce = request.p?.n;
+    if (!(await checkPairCommit("phone", hello.publicKey, nonce, hello.pairCommit))) {
+      this.recordDenial(hello, pending.link);
+      await fail("PAIR_COMMIT", "the revealed nonce does not match the commitment");
+      pending.controller.abort();
+      pending.link.close(4403, "commit");
+      return undefined;
+    }
+    if (!this.live(pending)) return undefined;
+    const identity = this.gateway.identity;
+    pending.code = await pairSasCode({ desktopPublicKey: identity.publicKey, phonePublicKey: hello.publicKey, phoneNonce: nonce, desktopNonce: pending.nonce });
+    await answer({ n: pending.nonce });
+    void this.prompt(pending);
+    return undefined;
+  }
+
+  async prompt(pending) {
+    const { hello, link, controller } = pending;
+    const withdrawn = new Promise((resolve) => controller.signal.addEventListener("abort", () => resolve(false), { once: true }));
+    let approved = false;
+    try {
+      const request = { deviceId: hello.deviceId, name: hello.name || hello.deviceId.slice(0, 8), publicKey: hello.publicKey, fingerprint: await fingerprint(hello.publicKey), code: pending.code, link: link.kind, signal: controller.signal };
+      if (!this.live(pending)) return;
+      approved = (await Promise.race([Promise.resolve(this.onPairRequest(request)), withdrawn])) === true;
     } catch {
       approved = false;
-    } finally {
-      if (this.current?.controller === controller) this.current = null;
     }
-    if (controller.signal.aborted) return { ok: false, reason: "rejected" };
+    if (!this.live(pending)) return;
     if (!approved) {
       this.recordDenial(hello, link);
-      return { ok: false, reason: "rejected" };
+      await this.deny(pending, "rejected");
+      return;
     }
+    pending.approved = true;
+    await this.settle(pending);
+  }
+
+  async deny(pending, reason) {
+    if (!this.live(pending)) return;
+    this.release(pending);
+    if (pending.session) await this.sendRaw(pending.session, { t: "evt", n: "pair.result", d: { ok: false, reason } });
+    pending.controller.abort();
+    pending.link.close(4403, reason);
+  }
+
+  async settle(pending) {
+    if (!pending.approved || pending.confirmId === null || !this.live(pending)) return;
+    const gateway = this.gateway;
+    const { hello, link, session } = pending;
     if (gateway.seenNonces.has(hello.nonce)) {
       gateway.stats.replayed++;
-      return { ok: false, reason: "replayed" };
+      await this.deny(pending, "replayed");
+      return;
     }
-    if (gateway.devices.has(hello.deviceId) || gateway.devices.size >= MAX_DEVICES) return { ok: false, reason: "too-many-devices" };
+    if (gateway.devices.has(hello.deviceId) || gateway.devices.size >= MAX_DEVICES) {
+      await this.deny(pending, "too-many-devices");
+      return;
+    }
+    this.release(pending);
     gateway.recordNonce(hello.nonce);
     this.clearDenial(hello, link);
-    this.asked.add(hello.deviceId);
-    return { ok: true, device: gateway.addDevice(hello) };
+    const device = gateway.addDevice(hello);
+    const key = `${link.id}:${hello.deviceId}`;
+    if (!gateway.links.has(link.id) || gateway.sessions.get(key) !== session) {
+      gateway.revoke(device.id);
+      return;
+    }
+    session.pairing = null;
+    session.verified = true;
+    await gateway.sendTo(session, { t: "res", id: pending.confirmId, ok: true, r: { welcome: { desktop: gateway.desktop, ...gateway.welcome() } } });
+    gateway.onSessionsChanged(gateway.listDevices());
   }
 }

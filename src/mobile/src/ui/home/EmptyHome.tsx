@@ -10,6 +10,7 @@ import { Jellyfish } from "../jelly/Jellyfish.tsx";
 import type { JellyMood } from "../jelly/jellyShape.ts";
 import { CONTENT_MAX_WIDTH, useLayoutMetrics } from "../layout.ts";
 import { useFocusTarget } from "../useModalFocus.ts";
+import { FoundComputers, type FoundChoice } from "./FoundComputers.tsx";
 import { HomeTopbar, StatusRow } from "./HomeTopbar.tsx";
 import type { SingleOfflineNotice } from "./homeState.ts";
 import { DoneArt, PairStage, SearchArt, StageCaption } from "./PairStage.tsx";
@@ -26,11 +27,16 @@ type Props = {
   discovering?: boolean;
   busy?: boolean;
   checkCode?: string | null;
+  codePending?: boolean;
+  choices?: FoundChoice[];
+  selectedKey?: string | null;
   notice?: string | null;
   onScan: () => void;
   onPaste: () => void;
   onConnect: () => void;
   onCancel?: () => void;
+  onSelect?: (key: string) => void;
+  onCodeAnswer?: (same: boolean) => void;
   onStart: () => void;
   onNamePhone: () => void;
   onSettings: () => void;
@@ -108,7 +114,7 @@ function FootButtons({
   );
 }
 
-export function EmptyHome({ phase, computer, linkLabel, lost, discovering = false, busy = false, checkCode, notice, onScan, onPaste, onConnect, onCancel, onStart, onNamePhone, onSettings, onTryDemo }: Props) {
+export function EmptyHome({ phase, computer, linkLabel, lost, discovering = false, busy = false, checkCode, codePending = false, choices = [], selectedKey = null, notice, onScan, onPaste, onConnect, onCancel, onSelect, onCodeAnswer, onStart, onNamePhone, onSettings, onTryDemo }: Props) {
   const palette = useTheme();
   const t = useText();
   const insets = useSafeAreaInsets();
@@ -118,11 +124,14 @@ export function EmptyHome({ phase, computer, linkLabel, lost, discovering = fals
   const name = computer?.name ?? "";
   const linked = phase === "connected";
   const down = linked && lost ? LOST[lost] : null;
-  const pill = down ? t(down.pill) : linked ? t("homeLinkedVia", { link: linkLabel ?? t("linkLan") }) : phase === "found" ? t("homeFoundCount") : t("homeStandby");
+  const pill = down ? t(down.pill) : linked ? t("homeLinkedVia", { link: linkLabel ?? t("linkLan") }) : phase === "found" ? t("homeFoundCount", { count: Math.max(choices.length, 1) }) : t("homeStandby");
   const title = down ? t(down.title) : linked ? t("homeDoneTitle") : phase === "found" ? t("homeFoundTitle") : t("homeWaitTitle");
   const body = down ? t(down.body, { name }) : linked ? t("homeDoneBody", { name }) : phase === "found" ? t("homeFoundBody") : discovering ? t("pairWaitBody") : t("pairWaitBodyScan");
 
-  const found = computer ? (
+  const spaced = checkCode ? `${checkCode.slice(0, 3)} ${checkCode.slice(3)}` : "";
+  const found = choices.length ? (
+    <FoundComputers palette={palette} choices={choices} selectedKey={selectedKey} locked={busy} note={notice} onSelect={(key) => onSelect?.(key)} />
+  ) : computer ? (
     <View style={[styles.device, { backgroundColor: palette.surface, borderColor: palette.border }]}>
       <View style={[styles.deviceIcon, { backgroundColor: palette.fill }]}>
         <Icon name="laptop" size={20} color={palette.text} />
@@ -166,8 +175,8 @@ export function EmptyHome({ phase, computer, linkLabel, lost, discovering = fals
             {phase === "waiting" ? (
               notice ? <StageCaption palette={palette} text={notice} dot={palette.danger} /> : <StageCaption palette={palette} text={busy ? t("homeConnecting") : discovering ? t("homeSearching") : t("homeWaitingScan")} dot={palette.run} />
             ) : phase === "found" && checkCode ? (
-              <StageCaption palette={palette} text={t("homeCheckCode", { code: `${checkCode.slice(0, 3)} ${checkCode.slice(3)}` })} dot={palette.run} />
-            ) : phase === "found" && notice ? (
+              <StageCaption palette={palette} text={t("homeCheckCode", { code: spaced })} dot={palette.run} />
+            ) : phase === "found" && notice && choices.length < 2 ? (
               <StageCaption palette={palette} text={notice} dot={palette.danger} />
             ) : null}
           </PairStage>
@@ -207,8 +216,10 @@ export function EmptyHome({ phase, computer, linkLabel, lost, discovering = fals
             {linked ? (
               <FootButtons palette={palette} main={t("homeStart")} alt={t("homeNamePhone")} onMain={onStart} onAlt={onNamePhone} />
             ) : phase === "found" ? (
-              busy ? (
-                <FootButtons palette={palette} main={t("homeAsking")} alt={t("cancel")} busy altLive onMain={onConnect} onAlt={onCancel ?? onScan} />
+              codePending && checkCode ? (
+                <FootButtons palette={palette} main={t("homeCodeMatch")} mainIcon="check" alt={t("homeCodeDiffer")} altIcon="close" onMain={() => onCodeAnswer?.(true)} onAlt={() => onCodeAnswer?.(false)} />
+              ) : busy ? (
+                <FootButtons palette={palette} main={checkCode ? t("homeAsking") : t("homeConnecting")} alt={t("cancel")} busy altLive onMain={onConnect} onAlt={onCancel ?? onScan} />
               ) : (
                 <FootButtons palette={palette} main={t("homeConnect", { name })} mainIcon="laptop" alt={t("homeScanOther")} altIcon="scan" demoLabel={t("homeTryDemo")} onMain={onConnect} onAlt={onScan} onTryDemo={onTryDemo} />
               )

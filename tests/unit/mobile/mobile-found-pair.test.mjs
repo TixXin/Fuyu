@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createIdentity, DesktopGateway } from "../../../packages/mobile-client/src/index.mjs";
 import { startDirectServer } from "../../../packages/mobile-client/src/node/index.mjs";
-import { loadPhone, secureStore } from "./phoneRuntime.mjs";
+import { confirmCodes, loadPhone, secureStore } from "./phoneRuntime.mjs";
 
 const { Connection, resumeLog } = await loadPhone();
 const RELAY = { url: "wss://relay.example.com/ws", room: "room-found-000001", accessCode: "letmein" };
@@ -37,10 +37,11 @@ async function foundDesktop(t, answer) {
   return { found, asked };
 }
 
-async function freshPhone(t) {
+async function freshPhone(t, confirm = true) {
   secureStore.clear();
   resumeLog.clear();
   const phone = new Connection();
+  if (confirm) confirmCodes(phone);
   await phone.load();
   t.after(() => phone.forget());
   return phone;
@@ -94,4 +95,48 @@ test("cancelling while the computer is asking returns at once without an error a
   assert.equal(snap.state, "idle");
   assert.equal(snap.checkCode, null);
   await waitFor(() => aborted, 10_000);
+});
+
+test("the phone keeps nothing until the person taps that the codes match, even after the computer allowed", async (t) => {
+  const { found, asked } = await foundDesktop(t, () => true);
+  const phone = await freshPhone(t, false);
+  const pairing = phone.pairFound(found);
+  await waitFor(() => phone.snapshot().codePending, 10_000);
+  const code = phone.snapshot().checkCode;
+  assert.match(code, /^\d{6}$/);
+  await waitFor(() => asked.length === 1, 10_000);
+  assert.equal(asked[0].code, code, "both sides show the same code");
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(phone.snapshot().paired, null);
+  assert.equal(phone.answerCheckCode(true), true);
+  assert.equal(await pairing, true, `pairing failed: ${phone.snapshot().error}`);
+  assert.equal(phone.snapshot().codePending, false);
+  assert.equal(phone.snapshot().paired.desktop.id, "desk-found-0001");
+});
+
+test("tapping that the codes differ cancels the pairing on both sides", async (t) => {
+  let aborted = false;
+  const { found } = await foundDesktop(t, (request) => {
+    request.signal.addEventListener("abort", () => (aborted = true));
+    return new Promise(() => {});
+  });
+  const phone = await freshPhone(t, false);
+  const pairing = phone.pairFound(found);
+  await waitFor(() => phone.snapshot().codePending, 10_000);
+  phone.answerCheckCode(false);
+  assert.equal(await pairing, false);
+  assert.equal(phone.snapshot().error, "PAIR_MISMATCH");
+  assert.equal(phone.snapshot().paired, null);
+  await waitFor(() => aborted, 10_000);
+});
+
+test("a computer with LAN pairing off sends the phone to the pairing code", async (t) => {
+  const identity = await createIdentity();
+  const gateway = new DesktopGateway({ identity, desktop: { id: "desk-found-0002", name: "Closed Mac" } });
+  const server = startDirectServer({ gateway, desktopId: "desk-found-0002", host: "127.0.0.1" });
+  const port = await server.ready;
+  t.after(() => server.close());
+  const phone = await freshPhone(t, false);
+  assert.equal(await phone.pairFound({ desktop: { id: "desk-found-0002", publicKey: identity.publicKey, name: "Closed Mac" }, endpoints: { lan: [`ws://127.0.0.1:${port}/ws`], tailscale: [], relay: null } }), false);
+  assert.equal(phone.snapshot().error, "PAIR_SCAN");
 });
