@@ -256,6 +256,16 @@ const headerMetaSlot = winCtx.slots.add("island.header/v1", {
   enabled: ({ page }) => page === "p2",
   component: () => null,
 });
+const definedCustomSlot = winCtx.slots.define("alice.cards/v1", {
+  surface: "plugin-window",
+  kind: "list",
+  perPlugin: 4,
+  props: ["cardId"],
+});
+const dynamicCustomSlot = winCtx.slots.add("alice.cards/v1", {
+  id: "custom-card",
+  component: () => null,
+});
 // @ts-expect-error WindowContext forbids host-only dataDir
 void winCtx.dataDir;
 // @ts-expect-error WindowContext forbids host-only process
@@ -274,4 +284,4 @@ const uiErr = new UiHostCallError("not-ready", "host away");
 const uiErrCode: string = uiErr.code;
 const enhanceActive: boolean | undefined = host.status()[0]?.enhances?.[0]?.active;
 const requiredRange: string | undefined = host.status()[0]?.requires?.["@fuyu/base"];
-void [hostDir, hostOpen, winCollapse, winHas, winSlot, centerSlot, noticeSlot, catSlot, desktopSlot, pageMetaSlot, headerMetaSlot, uiLocale, uiErrCode, enhanceActive, requiredRange];
+void [hostDir, hostOpen, winCollapse, winHas, winSlot, centerSlot, noticeSlot, catSlot, desktopSlot, pageMetaSlot, headerMetaSlot, definedCustomSlot, dynamicCustomSlot, uiLocale, uiErrCode, enhanceActive, requiredRange];

@@ -255,14 +255,14 @@ export function decodeBase64(base64) {
   return buf;
 }
 
-export function readVerifiedCachedIndex(dataDir, trust, now) {
+export function readVerifiedCachedIndex(dataDir, trust, now, lastSerial = readState(dataDir).lastIndexSerial) {
   const indexPath = join(dataDir, INDEX_FILE);
   const sigPath = join(dataDir, INDEX_SIG_FILE);
   if (!existsSync(indexPath) || !existsSync(sigPath)) return { doc: null, error: null, keyId: null };
   try {
     const text = readFileSync(indexPath, "utf8");
     const signature = JSON.parse(readFileSync(sigPath, "utf8"));
-    const opened = openIndex({ text, signature, trust, now });
+    const opened = openIndex({ text, signature, trust, lastSerial: lastSerial ?? undefined, now });
     return opened.status === "ok" ? { doc: opened.doc, error: null, keyId: opened.keyId ?? null } : { doc: null, error: opened.reason ?? opened.status, keyId: null };
   } catch (error) {
     return { doc: null, error: String(error?.message ?? error), keyId: null };
@@ -297,7 +297,7 @@ export function buildMarketSnapshot({ dataDir, pluginsDir, appVersion, platform,
   const state = readState(dataDir);
   const installedRaw = readInstalledPackages(pluginsDir);
   const installedById = new Map(installedRaw.map((item) => [item.id, item]));
-  const { doc, error: indexError } = catalog ? { doc: catalog.doc, error: catalog.officialError } : readVerifiedCachedIndex(dataDir, trust, now);
+  const { doc, error: indexError } = catalog ? { doc: catalog.doc, error: catalog.officialError } : readVerifiedCachedIndex(dataDir, trust, now, state.lastIndexSerial);
   const revocations = catalog?.revocations ?? state.revocations;
   const pins = state.pluginSources;
   const plugins = (doc?.plugins ?? []).map((plugin) => {

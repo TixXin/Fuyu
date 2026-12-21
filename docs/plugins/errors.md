@@ -73,7 +73,7 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 ### `name-reserved`
 
-`@fuyu/` 留给官方插件。换成自己的作用域，也就是仓库所有者。
+`@fuyu/` 留给官方插件，宿主表面作用域（`@settings/`、`@island/`、`@plugin-window/`、`@desktop/`、`@side-dock/`、`@clipboard/`、`@tray-menu/`、`@builtin/`）留给浮屿主体。换成自己的作用域，也就是仓库所有者。
 
 ### `name-owner`
 
@@ -102,6 +102,46 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 ### `service-scope`
 
 `fuyu.provides` 里的服务不在插件自己的作用域下。`@someone/fuyu-weather` 提供的服务要叫 `someone.weather/v1` 这样；要替换浮屿内置的服务，写进 `fuyu.replaces`，名字不变。
+
+### `self-dependency`
+
+`fuyu.requires` 或 `fuyu.enhances` 里写了本插件自己的包名。从依赖表里去掉自身包名。
+
+### `cyclic-dependency`
+
+`fuyu.requires` 或 `fuyu.enhances` 与目标插件形成了循环依赖（例如 `A -> B -> A`），会导致硬依赖永远停在等待状态。拆开循环依赖，使基座与下游插件保持单向无环。
+
+### `slot-point-name`
+
+`fuyu.slotPoints` 里的插槽点名称格式不对。写成 `<作用域>.<名称>/v<版本>`，例如 `alice.cards/v1`。
+
+### `slot-point-scope`
+
+`fuyu.slotPoints` 里声明的插槽点不在本插件自己的作用域下。第三方插件只能定义 `<自己作用域>.<名称>/v<版本>`；无作用域的既有老插槽名（如 `desktop.widget/v1`）仅限授予表内的官方基座插件声明。
+
+### `slot-point-limit`
+
+单个插件最多在 `fuyu.slotPoints` 中声明 16 个插槽点。合并同类插槽或删除不用的条目。
+
+### `slot-point-surface`
+
+`fuyu.slotPoints.<插槽>.surface` 缺失或不在允许的表面列表中。请设为 `"island"`、`"desktop"`、`"settings"`、`"plugin-window"`、`"side-dock"` 或 `"clipboard"` 之一。
+
+### `slot-point-accepts`
+
+`fuyu.slotPoints.<插槽>.accepts` 必须是非空数组，元素只能是 `"view"` 和/或 `"react"`。
+
+### `slot-point-schema`
+
+`fuyu.slotPoints.<插槽>.meta` 使用了不支持的 JSON Schema 关键字，或超出嵌套深度（6 层）与体积上限（16 KB）。
+
+### `slot-point-props`
+
+`fuyu.slotPoints.<插槽>.props` 白名单不合规：最多列出 32 个合法属性标识符，且禁止 `__proto__`、`constructor`、`prototype`。
+
+### `slot-point-permission`
+
+`fuyu.slotPoints.<插槽>.permission` 填写了未知权限名（只能是 `null` 或浮屿已知权限），或者贡献方插件使用了带 `permission` 要求的动态插槽却未在自身 `fuyu.permissions` 中声明该权限。
 
 ### `extension-point-name`
 

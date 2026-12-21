@@ -105,6 +105,8 @@ export const APP_INTERFACES = Object.freeze({
   "ui/v1": entry("module", "0.3.16-beta.2", { module: "fuyu-plugin/ui" }),
   "extends:": entry("feature", NEXT),
   "ctx.lifecycle": entry("feature", NEXT),
+  "fuyu.slotPoints": entry("feature", "0.3.19-beta.4"),
+  "ctx.slots.define": entry("feature", "0.3.19-beta.4"),
 });
 
 const frozen = (table) => Object.freeze(table);

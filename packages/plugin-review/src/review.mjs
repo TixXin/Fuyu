@@ -2,6 +2,7 @@ import { companionChecks, companionSummary } from "./companions.mjs";
 import { compareDryRuns } from "./dry-run-diff.mjs";
 import { LOCKFILES, lineDelta } from "./files.mjs";
 import { diffLockfiles } from "./lockfile.mjs";
+import { slotAndCycleChecks } from "./slotChecks.mjs";
 import { emptyVersion, scanVersion } from "./version.mjs";
 
 export const FORMAT = "fuyu-plugin-review/1";
@@ -177,7 +178,7 @@ function isPureAssetPlugin(version) {
   if (f.host || f.client.length > 0) return false;
   if (f.themes.length + f.mascots.length + f.soundPacks.length === 0) return false;
   if (f.permissions.length > 0 || f.network.length > 0 || f.experimental.length > 0) return false;
-  if (f.provides.length > 0 || f.replaces.length > 0 || f.slots.length > 0 || f.extensionPoints.length > 0 || f.contributes.length > 0) return false;
+  if (f.provides.length > 0 || f.replaces.length > 0 || f.slots.length > 0 || f.slotPoints.length > 0 || f.extensionPoints.length > 0 || f.contributes.length > 0) return false;
   if (Object.keys(f.dependencies).length > 0 || Object.keys(f.installHooks).length > 0) return false;
   if (Object.keys(f.companions?.binaries ?? {}).length > 0 || f.companions?.python) return false;
   return true;
@@ -226,7 +227,7 @@ function assetChecks(next, add) {
   }
 }
 
-export function compareVersions(previous, next, { oldDryRun = null, newDryRun = null } = {}) {
+export function compareVersions(previous, next, { oldDryRun = null, newDryRun = null, dependencyManifests = null } = {}) {
   const firstRelease = previous === null;
   const base = previous ?? emptyVersion();
   const findings = [];
@@ -238,6 +239,7 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
   }
   if (next.manifestError) add("red", "manifest", "读不到 package.json", { file: "package.json", detail: next.manifestError });
   assetChecks(next, add);
+  slotAndCycleChecks(next, add, dependencyManifests);
 
   const facts = next.facts;
   if (facts.experimental.length) add("red", "manifest", "用了实验接口（fuyu.experimental 不为空），市场不收", { file: "package.json", detail: facts.experimental.join(", ") });
@@ -262,7 +264,7 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
       });
     }
   }
-  for (const field of ["provides", "replaces", "extensionPoints", "contributes"]) {
+  for (const field of ["provides", "replaces", "extensionPoints", "contributes", "slotPoints"]) {
     const diff = setDiff(base.facts[field], facts[field]);
     for (const item of diff.added) add("yellow", "manifest", `fuyu.${field} 新增`, { file: "package.json", detail: item });
     for (const item of diff.removed) add("yellow", "manifest", `fuyu.${field} 删除`, { file: "package.json", detail: item });
@@ -382,7 +384,7 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
       nodeApis: { all: [...next.modules.keys()].sort(), added: modules.added, removed: modules.removed, declared: facts.nodeApis },
       network: { declared: facts.network, used: [...next.domains.keys()].sort(), added: setDiff(base.domains.keys(), next.domains.keys()).added, undeclared: undeclaredDomains },
       dependencies,
-      manifest: { provides: facts.provides, replaces: facts.replaces, extensionPoints: facts.extensionPoints, contributes: facts.contributes, permissions: facts.permissions, experimental: facts.experimental },
+      manifest: { provides: facts.provides, replaces: facts.replaces, slotPoints: facts.slotPoints, extensionPoints: facts.extensionPoints, contributes: facts.contributes, permissions: facts.permissions, experimental: facts.experimental },
       files: lines.files,
       lines: { added: lines.added, removed: lines.removed, threshold: LINE_THRESHOLD },
       binaries: [...next.tree.files.values()].filter((f) => f.kind !== "text").map((f) => ({ file: f.path, kind: f.kind, ...(f.label ? { label: f.label } : {}), size: f.size })),
@@ -393,8 +395,8 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
   };
 }
 
-export function review({ oldDir = null, newDir, oldBuilt = null, newBuilt = null, oldDryRun = null, newDryRun = null }) {
+export function review({ oldDir = null, newDir, oldBuilt = null, newBuilt = null, oldDryRun = null, newDryRun = null, dependencyManifests = null }) {
   if (!newDir) throw new TypeError("newDir is required");
   const previous = oldDir ? scanVersion(oldDir, oldBuilt) : null;
-  return compareVersions(previous, scanVersion(newDir, newBuilt), { oldDryRun, newDryRun });
+  return compareVersions(previous, scanVersion(newDir, newBuilt), { oldDryRun, newDryRun, dependencyManifests });
 }

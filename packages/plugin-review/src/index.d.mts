@@ -45,7 +45,7 @@ export interface Report {
     nodeApis: { all: string[]; added: string[]; removed: string[]; declared: string[] | null };
     network: { declared: string[]; used: string[]; added: string[]; undeclared: string[] };
     dependencies: DependencySummary;
-    manifest: { provides: string[]; replaces: string[]; experimental: string[] };
+    manifest: { provides: string[]; replaces: string[]; slotPoints?: string[]; extensionPoints?: string[]; contributes?: string[]; permissions?: string[]; experimental: string[] };
     files: { added: string[]; removed: string[]; changed: string[] };
     lines: { added: number; removed: number; threshold: number };
     binaries: { file: string; kind: string; label?: string; size: number }[];
@@ -89,6 +89,7 @@ export interface ReviewOptions {
   newBuilt?: string | null;
   oldDryRun?: DryRunResult | null;
   newDryRun?: DryRunResult | null;
+  dependencyManifests?: Map<string, unknown> | Record<string, unknown> | null;
 }
 
 export interface LockEntry {

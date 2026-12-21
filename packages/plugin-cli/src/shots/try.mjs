@@ -91,6 +91,11 @@ function boardGroups() {
   const groups = ISLAND_SLOTS.map((slot) => ({ slot, entries: of("island", slot) }));
   groups.push({ slot: SETTINGS_SLOT, entries: of("settings", SETTINGS_SLOT) });
   groups.push({ slot: WINDOW_SLOT, entries: of("plugin-window", WINDOW_SLOT) });
+  const known = new Set([...ISLAND_SLOTS, SETTINGS_SLOT, WINDOW_SLOT]);
+  const customNames = [...new Set(world.registered.map((entry) => entry.name).filter((name) => !known.has(name)))];
+  for (const slot of customNames) {
+    groups.push({ slot, entries: world.registered.filter((entry) => entry.name === slot) });
+  }
   return groups.filter((group) => group.entries.length > 0);
 }
 
@@ -99,8 +104,8 @@ function boardView(groups, onError, onSettingsError, onWindowError) {
     h(
       "div",
       { key: slot, className: "fuyu-try__group", "data-board": slot },
-      h("p", { className: "fuyu-try__label" }, text.labels[slot]),
-      slot === SETTINGS_SLOT ? h(Settings, { items: entries, onError: onSettingsError }) : entries.map((entry, index) => h(Boundary, { key: index, onError: slot === WINDOW_SLOT ? onWindowError : onError }, h(VIEWS[slot], { item: entry.item }))),
+      h("p", { className: "fuyu-try__label" }, text.labels[slot] ?? slot),
+      slot === SETTINGS_SLOT ? h(Settings, { items: entries, onError: onSettingsError }) : entries.map((entry, index) => h(Boundary, { key: index, onError: slot === WINDOW_SLOT ? onWindowError : onError }, h(VIEWS[slot] ?? Bar, { item: entry.item }))),
     ),
   );
 }

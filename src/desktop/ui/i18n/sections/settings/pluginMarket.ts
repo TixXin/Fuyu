@@ -161,8 +161,13 @@ export type SettingsPluginMarketText = {
     fileVerifiedAuthorBody: (keyId: string) => string;
     fileOfficialBlockedTitle: string;
     fileOfficialBlockedNoIndex: string;
+    fileOfficialBlockedRevocationsMissing: string;
+    fileOfficialBlockedRevocationsStale: string;
     fileOfficialBlockedMissing: string;
     fileOfficialBlockedMismatch: string;
+    fileRevokedTitle: string;
+    fileRevokedBody: string;
+    fileRevokedBodyWithReason: (reason: string) => string;
     manualOff: string;
     manualOn: string;
     facts: { version: string; sha256: string; size: string; published: string };
@@ -549,8 +554,13 @@ export const zhCN: SettingsPluginMarketText = {
     fileVerifiedAuthorBody: (keyId) => `文件签名与已知作者公钥匹配（密钥 ${keyId}），包内容未被篡改。`,
     fileOfficialBlockedTitle: "官方插件签名校验未通过，已拒绝安装",
     fileOfficialBlockedNoIndex: "这台电脑还没联网验证过官方插件签名，联网一次并刷新插件市场后即可安装。",
+    fileOfficialBlockedRevocationsMissing: "这台电脑缺少已验证的撤销名单缓存，无法离线确认该官方插件未被撤销。请联网并刷新插件市场后再安装。",
+    fileOfficialBlockedRevocationsStale: "这台电脑缓存的撤销名单已过期或落后于市场目录，无法离线确认该官方插件未被撤销。请联网并刷新插件市场后再安装。",
     fileOfficialBlockedMissing: "这个包声明为浮屿官方插件（@fuyu/*），但缺少官方签名。为防止冒充与篡改，官方包必须通过浮屿钉扎公钥校验，无法继续安装。",
     fileOfficialBlockedMismatch: "这个包声明为浮屿官方插件（@fuyu/*），但签名与浮屿钉扎公钥不匹配（可能被篡改或伪造），已拒绝安装。",
+    fileRevokedTitle: "该版本已被市场撤销，无法安装",
+    fileRevokedBody: "市场已撤销并停用这个版本，无法从本地文件安装。请等待作者发布新版或市场撤回撤销。",
+    fileRevokedBodyWithReason: (reason) => `市场已撤销并停用这个版本（${reason}），无法从本地文件安装。`,
     manualOff: "安装时会打开「允许从文件安装插件」；在插件页右上角的 ⋯ 菜单里可以再关掉。",
     manualOn: "「允许从文件安装插件」已经打开；在插件页右上角的 ⋯ 菜单里可以关掉。",
     facts: { version: "版本", sha256: "SHA-256", size: "大小", published: "发布于" },
@@ -956,8 +966,13 @@ export const en: SettingsPluginMarketText = {
     fileVerifiedAuthorBody: (keyId) => `The package signature matches a known author key (${keyId}) and its contents are intact.`,
     fileOfficialBlockedTitle: "Official plugin signature check failed",
     fileOfficialBlockedNoIndex: "This computer hasn't verified official plugin signatures online yet. Connect and refresh the plugin market once to install it.",
+    fileOfficialBlockedRevocationsMissing: "No verified revocation list is cached on this computer, so Fuyu cannot confirm this official plugin is not revoked. Connect and refresh the plugin market once to install it.",
+    fileOfficialBlockedRevocationsStale: "The cached revocation list on this computer is expired or behind the market catalog, so Fuyu cannot confirm this official plugin is not revoked. Connect and refresh the plugin market once to install it.",
     fileOfficialBlockedMissing: "This package claims to be an official Fuyu plugin (@fuyu/*), but its official signature is missing. Official packages require Fuyu's pinned signature and cannot be installed.",
     fileOfficialBlockedMismatch: "This package claims to be an official Fuyu plugin (@fuyu/*), but its signature does not match Fuyu's pinned key (it may be tampered with or forged) and cannot be installed.",
+    fileRevokedTitle: "This version has been revoked",
+    fileRevokedBody: "The market revoked and disabled this version, so it cannot be installed from a file. Wait for a newer release or for the market to lift the revocation.",
+    fileRevokedBodyWithReason: (reason) => `The market revoked and disabled this version (${reason}), so it cannot be installed from a file.`,
     manualOff: "Installing turns on “Allow installing from files”; you can turn it off again in the ⋯ menu on the plugin page.",
     manualOn: "“Allow installing from files” is on; you can turn it off in the ⋯ menu on the plugin page.",
     facts: { version: "Version", sha256: "SHA-256", size: "Size", published: "Released" },

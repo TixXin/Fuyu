@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { SERVICE_NAME } from "@fuyu/plugin-base/protocol";
 import { readManifest } from "./build.mjs";
 import { sourceFor } from "./entries.mjs";
 import { BuildError } from "./errors.mjs";
@@ -50,7 +51,8 @@ export function planShots(listed, defaults = {}) {
   const files = new Set();
   return listed.shots.map((entry, index) => {
     if (!entry || typeof entry !== "object") throw new BuildError(`shots[${index}] must be an object such as { slot: "${PAGE_SLOT}", file: "page.png" }`);
-    if (!SHOT_SLOTS.includes(entry.slot)) throw new BuildError(`shots[${index}].slot must be ${SHOT_SLOTS.join(" or ")}, got ${JSON.stringify(entry.slot ?? null)}`);
+    const validCustomSlot = typeof entry.slot === "string" && SERVICE_NAME.test(entry.slot) && has(entry.slot);
+    if (!SHOT_SLOTS.includes(entry.slot) && !validCustomSlot) throw new BuildError(`shots[${index}].slot must be ${SHOT_SLOTS.join(" or ")}, got ${JSON.stringify(entry.slot ?? null)}`);
     if (typeof entry.file !== "string" || !FILE_NAME.test(entry.file)) throw new BuildError(`shots[${index}].file must be a .png file name such as page.png, got ${JSON.stringify(entry.file ?? null)}`);
     if (files.has(entry.file.toLowerCase())) throw new BuildError(`shots[${index}].file: ${entry.file} is used twice`);
     files.add(entry.file.toLowerCase());

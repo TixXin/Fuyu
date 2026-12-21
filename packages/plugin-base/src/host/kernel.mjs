@@ -352,6 +352,7 @@ export async function startHost({
       bisect: (off) => gate.bisect(off),
       clients: (window) => ctx.clients.list(window),
       dormantSlots: (window) => ctx.clients.dormantSlots(window),
+      slotPoints: () => ctx.clients.slotPoints(),
       wakeClient,
       clientRoots: (entries) => ctx.clients.roots(entries),
       timers: allTimers,

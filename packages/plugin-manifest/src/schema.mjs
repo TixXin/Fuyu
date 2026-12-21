@@ -5,6 +5,7 @@ import { FILE_HANDLER_EXTENSION, FILE_HANDLER_ID, MAX_FILE_HANDLER_EXTENSIONS, M
 import { MAX_COMMAND_PAYLOAD_TYPES, SEMANTIC_PAYLOAD_PATTERN } from "./intents.mjs";
 import { SERVICE_NAME } from "./names.mjs";
 import { COMMAND_MENUS, DEFAULT_APP_KEY, DEFAULT_CATEGORIES, DESKTOP_WIDGET_SIZES, ISOLATION_MODES, MANIFEST_VERSION, MAX_COMMAND_WHEN_APPS, MAX_MOBILE_MEMBERS, MAX_MOBILE_SURFACES, MAX_SCREENSHOTS, MOBILE_LEVELS, PERMISSIONS, PLATFORMS, PLUGIN_KINDS, REQUIRED_LOCALES } from "./manifest.mjs";
+import { MAX_SLOT_POINT_PER_PLUGIN, MAX_SLOT_POINT_PROPS, MAX_SLOT_POINTS, SLOT_POINT_ACCEPTS, SLOT_POINT_KINDS, SLOT_POINT_SURFACES, SLOT_PROP_NAME } from "./slotPoints.mjs";
 
 const text = { type: "string", minLength: 1 };
 const list = (items = text) => ({ type: "array", items, uniqueItems: true });
@@ -43,6 +44,29 @@ export function manifestSchema({ appKey = DEFAULT_APP_KEY, categories = DEFAULT_
       provides: list(),
       replaces: list(),
       slots: list(),
+      slotPoints: {
+        type: "object",
+        maxProperties: MAX_SLOT_POINTS,
+        propertyNames: { pattern: SERVICE_NAME.source },
+        description: "UI slot points this plugin opens for other plugins to contribute components or views to (<scope>.<slot>/v<N>)",
+        additionalProperties: {
+          type: "object",
+          required: ["surface"],
+          properties: {
+            surface: { enum: [...SLOT_POINT_SURFACES], description: "Host window surface where this slot renders" },
+            kind: { enum: [...SLOT_POINT_KINDS] },
+            perPlugin: { type: "integer", minimum: 1, maximum: MAX_SLOT_POINT_PER_PLUGIN },
+            max: { type: "integer", minimum: 1 },
+            groupBy: { type: "string", pattern: SLOT_PROP_NAME.source },
+            accepts: { ...list({ enum: [...SLOT_POINT_ACCEPTS] }), minItems: 1 },
+            meta: { type: "object", description: "Lightweight JSON Schema subset validating contributor metadata" },
+            props: { ...list({ type: "string", pattern: SLOT_PROP_NAME.source }), maxItems: MAX_SLOT_POINT_PROPS },
+            permission: { anyOf: [{ type: "null" }, { enum: PERMISSIONS }] },
+            description: { anyOf: [text, localized] },
+          },
+          additionalProperties: false,
+        },
+      },
       extensionPoints: {
         type: "object",
         maxProperties: MAX_EXTENSION_POINTS,

@@ -10,4 +10,5 @@ export * from "./package.mjs";
 export * from "./schema.mjs";
 export * from "./semver.mjs";
 export * from "./signature.mjs";
+export * from "./slotPoints.mjs";
 export { createZip, readZip, zipEntryNames } from "./zip.mjs";
