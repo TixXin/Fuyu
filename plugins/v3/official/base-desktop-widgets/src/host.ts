@@ -19,12 +19,9 @@ import {
   isWidgetOwnedByCaller,
   logicError,
   ownerPluginOfItem,
-  planAddWidget,
-  planRemoveWidget,
-  planUpdateWidget,
   toPublicDisplays,
-  validateAddParams,
 } from "./serviceLogic.ts";
+import { planAddWidget, planRemoveWidget, planUpdateWidget, validateAddParams } from "./widgetPlans.ts";
 import { createBaseStateSync, readPresets, writePresets, type ProviderLike } from "./stateSync.ts";
 
 const MAX_CAS_RETRIES = 4;

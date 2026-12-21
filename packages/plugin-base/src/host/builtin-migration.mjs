@@ -3,15 +3,14 @@ import { APP_RENAMED, APP_RENAMED_SPECS, STAGE_ENV_VAR } from "../app/renamedBui
 import {
   MIGRATION_STATE_FILE,
   copyAndVerifyDataTree,
-  ensureTargetInPluginsYml,
   inspectTargetPackage,
   migrateKeybindings,
   readMigrationState,
-  readYamlMigrationInfo,
   resolveDataRoot,
   verifyDataTree,
   writeMigrationState,
 } from "./builtin-migration-files.mjs";
+import { ensureTargetInPluginsYml, readYamlMigrationInfo } from "./builtin-migration-yml.mjs";
 import {
   BuiltinMigrationWatchdog as WatchdogImpl,
   MIGRATION_WATCHDOG_MS,

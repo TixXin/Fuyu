@@ -1,5 +1,7 @@
 #[path = "builtin_migration_files.rs"]
 mod files;
+#[path = "builtin_migration_yml.rs"]
+mod yml;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -19,10 +21,8 @@ use crate::builtins::{
 };
 
 pub use files::plugin_subdir;
-use files::{
-    copy_and_verify_data_tree, ensure_target_in_yml, inspect_target_package, migrate_keybindings,
-    read_yml_info, scalar_config, verify_data_tree,
-};
+use files::{copy_and_verify_data_tree, inspect_target_package, migrate_keybindings, verify_data_tree};
+use yml::{ensure_target_in_yml, read_yml_info, scalar_config};
 
 pub const STAGE_ENV_VAR: &str = "FUYU_BUILTIN_MIGRATION_STAGE";
 pub const MIGRATION_STATE_FILE: &str = "builtin-migration.json";
@@ -267,7 +267,7 @@ fn build_snapshot(
     snapshot
 }
 
-impl files::YmlMigrationInfo {
+impl yml::YmlMigrationInfo {
     fn is_target_disabled(&self, target_id: &str) -> bool {
         self.target.disabled || self.disabled_ids.contains(target_id)
     }
