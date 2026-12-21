@@ -15,6 +15,7 @@ export const RESTRICTED_BLOCKED_SERVICES = Object.freeze([
   "biometrics/v1",
   "capture/v1",
   "computer-control/v1",
+  "desktop.canvas/v1",
   "drag/v1",
   "input/v1",
   "island.surface/v1",
@@ -24,6 +25,7 @@ export const RESTRICTED_BLOCKED_SERVICES = Object.freeze([
   "pointer-monitor/v1",
   "secrets/v1",
   "selection/v1",
+  "settings.kv/v1",
   "windows.manage/v1",
 ]);
 export const RESTRICTED_BLOCKED_SERVICE_SET = new Set(RESTRICTED_BLOCKED_SERVICES);

@@ -1,6 +1,7 @@
 pub(crate) mod geometry;
 pub(crate) mod host;
 pub(crate) mod media;
+mod media_host;
 #[cfg(any(windows, target_os = "macos"))]
 mod native;
 mod prompt_dialog;

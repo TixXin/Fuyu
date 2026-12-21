@@ -97,3 +97,24 @@ test("biometrics/v1 is a stable host-only service with no events and an interact
   assert.ok(services.biometricsV1.methods.authenticate.timeoutMs >= services.BIOMETRICS_TIMEOUT_SECONDS * 1000);
   assert.ok(!services.EXPERIMENTAL_SERVICES.includes("biometrics/v1") && services.SERVICES.includes("biometrics/v1"));
 });
+
+test("desktop.canvas/v1 and settings.kv/v1 are stable L0 primitive services", () => {
+  assert.equal(services.desktopCanvasV1.name, "desktop.canvas/v1");
+  assert.deepEqual(Object.keys(services.desktopCanvasV1.methods).sort(), [
+    "displays",
+    "ensureAddGrant",
+    "grantStatus",
+    "listMedia",
+    "pickMedia",
+    "removeMedia",
+    "state",
+    "syncOwnedWidgets",
+  ]);
+  assert.deepEqual(Object.keys(services.desktopCanvasV1.events), ["grantDecision"]);
+  assert.ok(services.SERVICES.includes("desktop.canvas/v1") && !services.EXPERIMENTAL_SERVICES.includes("desktop.canvas/v1"));
+
+  assert.equal(services.settingsKvV1.name, "settings.kv/v1");
+  assert.deepEqual(Object.keys(services.settingsKvV1.methods).sort(), ["cas", "get", "keys"]);
+  assert.deepEqual(Object.keys(services.settingsKvV1.events), ["changed"]);
+  assert.ok(services.SERVICES.includes("settings.kv/v1") && !services.EXPERIMENTAL_SERVICES.includes("settings.kv/v1"));
+});

@@ -20,7 +20,7 @@
     { "id": "center-pattern", "kind": "builtin", "defaultOff": true, "root": "center-pattern", "host": "host/index.mjs", "background": [], "provides": [] },
     { "id": "messages", "kind": "builtin", "layer": "foundation", "guarded": true, "root": "messages", "host": "host/index.mjs", "background": ["qq", "wechat", "mail", "telegram", "discord", "whatsapp", "tim", "feishu", "dingtalk", "wecom", "line"], "provides": ["messages/v1", "island-notices/v1"] },
     { "id": "app-notices", "kind": "builtin", "guarded": true, "defaultOff": true, "root": "app-notices", "host": "host/index.mjs", "background": ["listener"], "provides": [] },
-    { "id": "device-events", "kind": "builtin", "layer": "foundation", "guarded": true, "root": "device-events", "host": "host/index.mjs", "background": ["watcher"], "provides": ["system-context/v1", "system-control/v1", "pointer-monitor/v1", "selection/v1", "mobile-grants/v1", "computer-control/v1", "input/v1", "windows.manage/v1", "notifications/v1", "capture/v1", "ocr/v1", "drag/v1"] },
+    { "id": "device-events", "kind": "builtin", "guarded": true, "root": "device-events", "host": "host/index.mjs", "background": ["watcher"], "provides": [] },
     { "id": "system-levels", "kind": "builtin", "root": "system-levels", "host": "host/index.mjs", "background": ["watcher"], "provides": [] },
     { "id": "caps-lock", "kind": "builtin", "guarded": true, "defaultOff": true, "root": "caps-lock", "host": "host/index.mjs", "background": ["watcher"], "provides": [] },
     { "id": "device-use", "kind": "builtin", "layer": "foundation", "root": "device-use", "host": "host/index.mjs", "background": [], "provides": [] },
@@ -29,11 +29,12 @@
     { "id": "text-actions", "kind": "builtin", "guarded": true, "defaultOff": true, "root": "text-actions", "host": "host/index.mjs", "background": [], "provides": ["text-actions/v1"] },
     { "id": "actions", "kind": "builtin", "root": "actions", "host": "host/index.mjs", "background": [], "provides": ["actions/v1"] },
     { "id": "theme-market", "kind": "builtin", "root": "theme-market", "host": "host/index.mjs", "background": [], "provides": ["appearance/v1"] },
-    { "id": "desktop-widgets", "kind": "builtin", "layer": "foundation", "root": "desktop-widgets", "host": "host/index.mjs", "background": ["windows"], "provides": ["fuyu.desktop-widgets/v1"] },
+    { "id": "desktop-widgets", "kind": "builtin", "layer": "foundation", "root": "desktop-widgets", "host": "host/index.mjs", "background": ["windows"], "provides": ["fuyu.desktop-widgets/v1"], "permissions": ["desktop:layout", "desktop:media", "settings:desktop-widgets", "system:read"] },
     { "id": "daily-widgets", "kind": "builtin", "root": "daily-widgets", "host": "host/index.mjs", "background": [], "provides": [] },
     { "id": "system-widgets", "kind": "builtin", "root": "system-widgets", "host": "host/index.mjs", "background": [], "provides": [] },
     { "id": "peripheral-battery", "kind": "builtin", "root": "peripheral-battery", "host": "host/index.mjs", "background": ["watcher"], "provides": [] },
     { "id": "sync", "kind": "builtin", "layer": "foundation", "root": "sync", "host": "host/index.mjs", "background": ["worker"], "provides": [] },
+    { "id": "plugin-kernel", "kind": "essential", "root": "plugin-kernel", "host": "host/index.mjs", "background": [], "provides": ["system-context/v1", "system-control/v1", "pointer-monitor/v1", "selection/v1", "mobile-grants/v1", "computer-control/v1", "input/v1", "windows.manage/v1", "notifications/v1", "capture/v1", "ocr/v1", "drag/v1", "desktop.canvas/v1", "settings.kv/v1"] },
     { "id": "updater", "kind": "essential", "root": "updater", "host": "host/index.mjs", "background": [], "provides": ["market/v1"] }
   ]
 }

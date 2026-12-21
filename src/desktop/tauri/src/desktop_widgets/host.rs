@@ -9,6 +9,7 @@ use std::{
 };
 
 use fuyu_kernel::{
+    plugin_kernel::settings_kv,
     settings::DESKTOP_WIDGETS_KEY,
     settings_file,
 };
@@ -90,7 +91,11 @@ pub(super) fn init(app: &AppHandle) {
     }
 }
 
-fn resolve_home(app: Option<&AppHandle>) -> Result<PathBuf, String> {
+pub(super) fn app_handle() -> Option<&'static AppHandle> {
+    APP.get()
+}
+
+pub(super) fn resolve_home(app: Option<&AppHandle>) -> Result<PathBuf, String> {
     if let Some(kernel) = crate::todos::try_kernel() {
         return Ok(kernel.foundation().dir().to_path_buf());
     }
@@ -140,7 +145,7 @@ pub(super) fn emit_grants_changed(app: &AppHandle, list: &[PluginDesktopWidgetGr
     let _ = app.emit(grants::GRANTS_CHANGED_EVENT, list);
 }
 
-fn require_plugin_id(plugin_id: &str) -> Result<&str, ServeError> {
+pub(super) fn require_plugin_id(plugin_id: &str) -> Result<&str, ServeError> {
     let trimmed = plugin_id.trim();
     if valid_plugin_id(trimmed) {
         Ok(trimmed)
@@ -387,10 +392,27 @@ fn host_state() -> Result<HostDesktopWidgetsState, ServeError> {
 }
 
 #[host_service("desktopWidgets.mutate")]
-fn host_mutate(before: Option<String>, after: String) -> Result<HostDesktopWidgetsMutateResult, ServeError> {
+fn host_mutate(
+    before: Option<String>,
+    expected_version: Option<u64>,
+    after: String,
+    setting_key: Option<String>,
+) -> Result<HostDesktopWidgetsMutateResult, ServeError> {
+    if let Some(ref key) = setting_key {
+        if settings_kv::permission_for_settings_kv_key(key).is_none() {
+            return Err(ServeError::new(
+                "forbidden",
+                format!("settings.kv/v1 does not expose setting key \"{key}\"."),
+            ));
+        }
+    }
     let (known_plugins, owned_widgets) = ownership_snapshot();
     if let Err(error) = grants::validate_plugin_widgets_payload(&after, &known_plugins, &owned_widgets) {
-        return Err(ServeError::new("too-large", error.to_string()));
+        let code = match error {
+            grants::PayloadSizeError::InvalidJson => "bad-params",
+            _ => "too-large",
+        };
+        return Err(ServeError::new(code, error.to_string()));
     }
     let app = APP.get();
     let home = resolve_home(app).map_err(|message| ServeError::new("failed", message))?;
@@ -405,7 +427,7 @@ fn host_mutate(before: Option<String>, after: String) -> Result<HostDesktopWidge
         app,
         CommitRequest {
             before,
-            expected_version: None,
+            expected_version,
             after,
             check_cas: true,
             source: Some("host".to_owned()),

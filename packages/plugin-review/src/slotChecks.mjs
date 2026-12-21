@@ -69,7 +69,7 @@ export const KNOWN_PERMISSIONS = new Set([
   "pointer:region", "pointer:global", "computer:read", "computer:control",
   "input:simulate", "mcp:client", "selection:read",
   "windows:read", "windows:write", "windows:above-fullscreen",
-  "notifications:show", "desktop:bounds", "desktop:layout",
+  "notifications:show", "desktop:bounds", "desktop:layout", "desktop:media", "settings:desktop-widgets",
   "clipboard:rich", "capture:screen", "ocr:read", "drag:files",
   "biometrics:authenticate", "agents:transcript",
   "island:surface-elevated", "island:surface-force-reveal", "island:surface-status", "island:surface-urgent-page",

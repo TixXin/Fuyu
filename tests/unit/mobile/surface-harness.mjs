@@ -5,7 +5,7 @@ import { createInterface } from "node:readline";
 import { PassThrough } from "node:stream";
 import { connect } from "../../../packages/plugin-base/src/host/rpc.mjs";
 
-const GRANTS_HOST = new URL("../../../src/desktop/ui/features/device-events/host/mobileGrantsHost.mjs", import.meta.url).href;
+const GRANTS_HOST = new URL("../../../src/desktop/ui/features/plugin-kernel/host/mobileGrantsHost.mjs", import.meta.url).href;
 
 export function fakeRust() {
   const toHost = new PassThrough();

@@ -350,7 +350,7 @@ test("unsubscribed hosts ignore agents.changed without polling Rust, and disabli
   await sleep(CHANGE_SETTLE_MS * 2);
   assert.equal(rust.asked("agents.sessions").length, askedBefore);
 
-  await host.ctx.plugin({
+  const contextSub = await host.ctx.plugin({
     name: "context-subscriber",
     apply(ctx) {
       ctx.services.get(systemContextV1).on("idle", () => {});
@@ -358,6 +358,9 @@ test("unsubscribed hosts ignore agents.changed without polling Rust, and disabli
   });
   assert.ok(await until(() => rust.asked("systemContext.watch").some((item) => item?.events?.includes("idle")), 500));
   [...host.ctx.loader.entries()].find((candidate) => candidate.options.id === "device-events").update({ disabled: true });
+  await sleep(CHANGE_SETTLE_MS);
+  assert.deepEqual(rust.asked("systemContext.watch").at(-1)?.events, ["idle"]);
+  contextSub.dispose();
   assert.ok(await until(() => Array.isArray(rust.asked("systemContext.watch").at(-1)?.events) && rust.asked("systemContext.watch").at(-1).events.length === 0, 500));
   assert.equal(host.logs.filter((entry) => entry.type === "error").length, 0);
 });

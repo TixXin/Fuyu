@@ -28,7 +28,8 @@ export const MCP_PERMISSIONS = ["mcp:client"];
 export const SELECTION_PERMISSIONS = ["selection:read"];
 export const WINDOWS_PERMISSIONS = ["windows:read", "windows:write", "windows:above-fullscreen"];
 export const NOTIFICATION_PERMISSIONS = ["notifications:show"];
-export const DESKTOP_PERMISSIONS = ["desktop:bounds", "desktop:layout"];
+export const DESKTOP_PERMISSIONS = ["desktop:bounds", "desktop:layout", "desktop:media"];
+export const SETTINGS_KV_PERMISSIONS = ["settings:desktop-widgets"];
 export const CLIPBOARD_PERMISSIONS = ["clipboard:rich"];
 export const CAPTURE_PERMISSIONS = ["capture:screen"];
 export const OCR_PERMISSIONS = ["ocr:read"];
@@ -55,6 +56,7 @@ export const PERMISSIONS = [
   ...WINDOWS_PERMISSIONS,
   ...NOTIFICATION_PERMISSIONS,
   ...DESKTOP_PERMISSIONS,
+  ...SETTINGS_KV_PERMISSIONS,
   ...CLIPBOARD_PERMISSIONS,
   ...CAPTURE_PERMISSIONS,
   ...OCR_PERMISSIONS,

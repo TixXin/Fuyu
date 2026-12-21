@@ -14,7 +14,10 @@ const configs: Record<string, Record<string, unknown>> = {};
 
 export function switchList(): BuiltinPlugin[] {
   const ids = [...BUILTINS.map((plugin) => plugin.id), ...(withFake ? [FAKE] : [])];
-  return ids.map((id) => ({ id, kind: id === "updater" ? "essential" : "builtin", enabled: !off.has(id), background: [], config: { ...(configs[id] ?? {}) } }));
+  return ids.map((id) => {
+    const essential = BUILTINS.find((plugin) => plugin.id === id)?.essential === true;
+    return { id, kind: essential ? "essential" : "builtin", enabled: essential || !off.has(id), background: [], config: { ...(configs[id] ?? {}) } };
+  });
 }
 
 export async function switchOff(ids: readonly string[], fake = false) {
