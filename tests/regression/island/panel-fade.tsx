@@ -205,6 +205,22 @@ async function runChecks() {
       "液态玻璃模式下渐隐作用于着色层，同时保留玻璃图层",
     );
 
+    const liveProbe = document.createElement("div");
+    liveProbe.className = "fade-stage";
+    liveProbe.style.cssText = glassStage.style.cssText;
+    liveProbe.innerHTML = '<div class="island island--appearance-liquidGlass island--expanded" data-glass-live style="position: relative; top: 0; left: 0; width: 320px; height: 196px"><div class="island__glass"><span class="island__glass-live" style="--glass-live-x: -24px; --glass-live-y: -6px; --glass-live-width: 368px; --glass-live-height: 120px"><canvas></canvas></span></div></div>';
+    document.body.append(liveProbe);
+    try {
+      const liveTint = getComputedStyle(liveProbe.querySelector(".island__glass-live")!, "::after");
+      const tintBox = [liveTint.left, liveTint.top, liveTint.width, liveTint.height].join(" ");
+      check(
+        tintBox === "24px 6px 320px 196px" && liveTint.backgroundImage.includes("linear-gradient("),
+        `实时模糊的着色层按面板铺满（${tintBox}），截图还没跟上面板变高时渐隐也不错位、不漏出未模糊的桌面`,
+      );
+    } finally {
+      liveProbe.remove();
+    }
+
     const legacyOnyx = normalizeSettings({ uiSkin: "onyx" });
     check(
       legacyOnyx.panelFade === true && legacyOnyx.panelFadeTint === "custom" && legacyOnyx.panelFadeTintColor === "#181b23" && legacyOnyx.panelFadeTintColorLight === "#f5f8ff",
