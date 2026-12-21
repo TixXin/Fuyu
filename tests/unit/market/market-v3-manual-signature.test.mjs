@@ -147,10 +147,11 @@ test("official @fuyu/* manual packages require pinned market signature and rejec
     assert.equal(inspectedMissing.signature.status, "missing");
     assert.equal(inspectedMissing.signature.officialScope, true);
     assert.equal(inspectedMissing.signature.blocked, true);
+    assert.equal(inspectedMissing.signature.reason, "no-market-index");
     assert.equal(inspectedMissing.confirmation.official, false);
     await assert.rejects(
       () => service.installFile({ base64: raw.zip.toString("base64") }),
-      (err) => err?.code === "bad-official-signature",
+      (err) => err?.code === "bad-official-signature" && err?.data?.reason === "no-market-index",
     );
 
     const wrongSigned = signPackage(raw.zip, "market", wrongKey.privateKey);
@@ -158,9 +159,10 @@ test("official @fuyu/* manual packages require pinned market signature and rejec
     assert.equal(inspectedWrong.signature.status, "mismatch");
     assert.equal(inspectedWrong.signature.officialScope, true);
     assert.equal(inspectedWrong.signature.blocked, true);
+    assert.equal(inspectedWrong.signature.reason, "mismatch");
     await assert.rejects(
       () => service.installFile({ base64: wrongSigned.toString("base64") }),
-      (err) => err?.code === "bad-official-signature",
+      (err) => err?.code === "bad-official-signature" && err?.data?.reason === "mismatch",
     );
 
     const validSigned = signPackage(raw.zip, "market", indexKey.privateKey);

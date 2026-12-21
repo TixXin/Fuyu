@@ -160,6 +160,7 @@ export type SettingsPluginMarketText = {
     fileVerifiedAuthorTitle: string;
     fileVerifiedAuthorBody: (keyId: string) => string;
     fileOfficialBlockedTitle: string;
+    fileOfficialBlockedNoIndex: string;
     fileOfficialBlockedMissing: string;
     fileOfficialBlockedMismatch: string;
     manualOff: string;
@@ -547,6 +548,7 @@ export const zhCN: SettingsPluginMarketText = {
     fileVerifiedAuthorTitle: "已通过作者签名校验",
     fileVerifiedAuthorBody: (keyId) => `文件签名与已知作者公钥匹配（密钥 ${keyId}），包内容未被篡改。`,
     fileOfficialBlockedTitle: "官方插件签名校验未通过，已拒绝安装",
+    fileOfficialBlockedNoIndex: "这台电脑还没联网验证过官方插件签名，联网一次并刷新插件市场后即可安装。",
     fileOfficialBlockedMissing: "这个包声明为浮屿官方插件（@fuyu/*），但缺少官方签名。为防止冒充与篡改，官方包必须通过浮屿钉扎公钥校验，无法继续安装。",
     fileOfficialBlockedMismatch: "这个包声明为浮屿官方插件（@fuyu/*），但签名与浮屿钉扎公钥不匹配（可能被篡改或伪造），已拒绝安装。",
     manualOff: "安装时会打开「允许从文件安装插件」；在插件页右上角的 ⋯ 菜单里可以再关掉。",
@@ -953,6 +955,7 @@ export const en: SettingsPluginMarketText = {
     fileVerifiedAuthorTitle: "Verified by the author's signing key",
     fileVerifiedAuthorBody: (keyId) => `The package signature matches a known author key (${keyId}) and its contents are intact.`,
     fileOfficialBlockedTitle: "Official plugin signature check failed",
+    fileOfficialBlockedNoIndex: "This computer hasn't verified official plugin signatures online yet. Connect and refresh the plugin market once to install it.",
     fileOfficialBlockedMissing: "This package claims to be an official Fuyu plugin (@fuyu/*), but its official signature is missing. Official packages require Fuyu's pinned signature and cannot be installed.",
     fileOfficialBlockedMismatch: "This package claims to be an official Fuyu plugin (@fuyu/*), but its signature does not match Fuyu's pinned key (it may be tampered with or forged) and cannot be installed.",
     manualOff: "Installing turns on “Allow installing from files”; you can turn it off again in the ⋯ menu on the plugin page.",

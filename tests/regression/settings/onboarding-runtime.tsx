@@ -15,6 +15,7 @@ import { IslandApp } from "../../../src/desktop/ui/windows/island/IslandApp";
 import { OnboardingWindow } from "../../../src/desktop/ui/windows/onboarding/OnboardingWindow";
 import { until } from "../shared/pollUntil";
 import { stubCommunityFetch } from "./onboardingFetch";
+import { mockInspectOfflinePackages, mockInstallOfflinePackages } from "./onboardingRuntimeMocks";
 
 const query = new URLSearchParams(location.search);
 const automated = query.has("test");
@@ -38,7 +39,7 @@ let hostConnection: HostConnection = {
   generation: null,
   node: { state: "downloading", downloaded: 12 * 1024 * 1024, total: 40 * 1024 * 1024, source: "cdn.npmmirror.com" },
 };
-const marketState = { manualAllowed: false, manualToggleCalls: 0, installCalls: 0 };
+const marketState = { manualAllowed: false, manualToggleCalls: 0, installCalls: 0, offlinePickMode: "mixed" as "mixed" | "official" };
 let firstFailLeft = true;
 const installedIds = new Set<string>();
 const commands: { command: string; args: Record<string, unknown> }[] = [];
@@ -113,6 +114,18 @@ mockIPC((command, payload) => {
     case "set_island_interaction": return "disabled";
     case "show_ready_island": return null;
     case "plugin:app|version": return "0.3.19";
+    case "plugin:dialog|open":
+      return marketState.offlinePickMode === "official"
+        ? ["/tmp/fuyu-stock-1.6.2.fuyu"]
+        : ["/tmp/e125-a.fuyu", "/tmp/e125-b.fuyu", "/tmp/e125-c.fuyu", "/tmp/e125-needs-dep.fuyu"];
+    case "read_plugin_package_files": {
+      const paths = Array.isArray(args.paths) ? args.paths : [];
+      return paths.map((path) => {
+        const text = String(path);
+        const fileName = text.split(/[\\/]/).pop() ?? "pkg.fuyu";
+        return { path: text, fileName, base64: "AAAA" };
+      });
+    }
     default: return null;
   }
 }, { shouldMockEvents: true });
@@ -188,6 +201,8 @@ const mountMarketService = () => {
         confirmation: { unreviewed: false, official: true, network: [], nodeApis: [], provides: [], replaces: [], slots: [] },
       };
     },
+    inspectPackages: ({ files }: { files: { fileName?: string }[] }) => mockInspectOfflinePackages(files),
+    installFiles: () => mockInstallOfflinePackages(),
   } as unknown as Parameters<typeof windowServices.provide<typeof marketV1>>[1], { owner: "updater" });
   return () => handle.dispose();
 };
@@ -288,6 +303,36 @@ if (!automated) {
     await act(async () => { document.querySelector<HTMLInputElement>('[data-action="onboarding-manual-toggle"]')!.click(); });
     await until(() => document.querySelector<HTMLButtonElement>('[data-action="onboarding-pick-fuyu"]')?.disabled === false);
     check(marketState.manualToggleCalls === 1 && marketState.manualAllowed === true, "Explicitly toggling manual install enables .fuyu package selection");
+
+    marketState.offlinePickMode = "mixed";
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-action="onboarding-pick-fuyu"]')!.click(); });
+    await until(() => Boolean(document.querySelector('[data-action="onboarding-confirm-fuyu"]')));
+    const confirmBtnText = document.querySelector<HTMLButtonElement>('[data-action="onboarding-confirm-fuyu"]')?.textContent?.trim() ?? "";
+    const skippedBoxText = document.querySelector<HTMLElement>("[data-onboarding-fuyu-skipped]")?.textContent ?? "";
+    check(confirmBtnText === "确认安装 3 个插件包", `Batch confirm button counts only installable packages (got: ${confirmBtnText})`);
+    check(skippedBoxText.includes("@winreal/e125-needs-dep") && skippedBoxText.includes("@winreal/e125-missing"), "Skipped batch section separately lists missing-dependency package and reason");
+
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-action="onboarding-confirm-fuyu"]')!.click(); });
+    await until(() => Boolean(document.querySelector("[data-onboarding-fuyu-done]")));
+    const doneText = document.querySelector<HTMLElement>("[data-onboarding-fuyu-done]")?.textContent ?? "";
+    const failedListText = document.querySelector<HTMLElement>("[data-onboarding-fuyu-failed-list]")?.textContent ?? "";
+    check(doneText.includes("3") && doneText.includes("@winreal/e125-needs-dep"), `Install result summary names uninstalled package (got: ${doneText})`);
+    check(failedListText.includes("@winreal/e125-needs-dep") && failedListText.includes("@winreal/e125-missing"), "Install result failed list shows uninstalled package and missing dependency");
+
+    marketState.offlinePickMode = "official";
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-action="onboarding-pick-fuyu"]')!.click(); });
+    await until(() => Boolean(document.querySelector("[data-onboarding-official-offline-exit]")));
+    const officialSkippedText = document.querySelector<HTMLElement>("[data-onboarding-fuyu-skipped]")?.textContent ?? "";
+    check(!document.querySelector('[data-action="onboarding-confirm-fuyu"]'), "Confirm button stays hidden when only blocked official packages are selected");
+    check(
+      officialSkippedText.includes("这台电脑还没联网验证过官方插件签名，联网一次后即可安装；也可以先以空岛开始"),
+      "Blocked official package without cached index explains why and how to proceed",
+    );
+    check(
+      Boolean(document.querySelector('[data-action="onboarding-official-exit-empty-island"]'))
+        && Boolean(document.querySelector('[data-action="onboarding-official-exit-refresh"]')),
+      "Offline official package block offers direct empty-island and online-verify exits",
+    );
 
     const card = document.querySelector<HTMLElement>(".onboarding__body")!;
     check(card.scrollWidth <= card.clientWidth, "Offline onboarding view fits cleanly without horizontal overflow");

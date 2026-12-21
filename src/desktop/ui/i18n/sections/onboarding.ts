@@ -240,9 +240,18 @@ export type OnboardingText = {
       importFuyuInspecting: string;
       importFuyuConfirm: (count: number) => string;
       importFuyuInstalling: string;
+      importFuyuWillInstallTitle: (count: number) => string;
+      importFuyuSkippedTitle: (count: number) => string;
       importFuyuDone: (installed: number, failed: number) => string;
+      importFuyuDoneWithFailed: (installed: number, failed: number, names: string) => string;
       importFuyuBlocked: string;
+      importFuyuOfficialNoIndex: string;
+      importFuyuOfficialNoIndexHint: string;
+      importFuyuRefreshMarket: string;
       importFuyuMissingDeps: (deps: string) => string;
+      importFuyuExcludedDeps: (deps: string) => string;
+      importFuyuDuplicate: string;
+      importFuyuCircular: string;
       emptyIslandAction: string;
       emptyIslandDesc: string;
     };
@@ -655,9 +664,20 @@ export const zhCN: OnboardingText = {
       importFuyuInspecting: "正在检查插件包…",
       importFuyuConfirm: (count) => `确认安装 ${count} 个插件包`,
       importFuyuInstalling: "正在安装插件包…",
+      importFuyuWillInstallTitle: (count) => `将安装 ${count} 个插件包`,
+      importFuyuSkippedTitle: (count) => `以下 ${count} 个插件包不会安装`,
       importFuyuDone: (installed, failed) => (failed > 0 ? `已装好 ${installed} 个，${failed} 个未能安装` : `已装好 ${installed} 个插件包`),
+      importFuyuDoneWithFailed: (installed, failed, names) => (
+        installed > 0 ? `已装好 ${installed} 个，${failed} 个未能安装：${names}` : `未能安装这 ${failed} 个插件包：${names}`
+      ),
       importFuyuBlocked: "官方包签名未通过，已阻止安装",
+      importFuyuOfficialNoIndex: "这台电脑还没联网验证过官方插件签名，联网一次后即可安装；也可以先以空岛开始",
+      importFuyuOfficialNoIndexHint: "联网获取一次市场目录即可校验官方包签名，或直接先以空岛开始。",
+      importFuyuRefreshMarket: "联网验证市场目录",
       importFuyuMissingDeps: (deps) => `缺少依赖：${deps}`,
+      importFuyuExcludedDeps: (deps) => `所依赖的包未能安装：${deps}`,
+      importFuyuDuplicate: "同批次中重复，已跳过",
+      importFuyuCircular: "存在循环依赖，无法安装",
       emptyIslandAction: "先以空岛开始",
       emptyIslandDesc: "暂不安装任何插件，直接进入轻盈空岛，以后随时可以在设置里装。",
     },
@@ -1073,9 +1093,22 @@ export const en: OnboardingText = {
       importFuyuInspecting: "Inspecting packages…",
       importFuyuConfirm: (count) => `Install ${count} ${count === 1 ? "package" : "packages"}`,
       importFuyuInstalling: "Installing packages…",
+      importFuyuWillInstallTitle: (count) => (count === 1 ? "Will install 1 package" : `Will install ${count} packages`),
+      importFuyuSkippedTitle: (count) => (count === 1 ? "1 package will not be installed" : `${count} packages will not be installed`),
       importFuyuDone: (installed, failed) => (failed > 0 ? `Installed ${installed}, ${failed} failed` : `Installed ${installed} ${installed === 1 ? "package" : "packages"}`),
+      importFuyuDoneWithFailed: (installed, failed, names) => (
+        installed > 0
+          ? `Installed ${installed}; ${failed} not installed: ${names}`
+          : `Could not install ${failed} ${failed === 1 ? "package" : "packages"}: ${names}`
+      ),
       importFuyuBlocked: "Official signature check failed; blocked",
+      importFuyuOfficialNoIndex: "This computer hasn't verified official plugin signatures online yet. Connect once to install, or start with an empty island for now.",
+      importFuyuOfficialNoIndexHint: "Refresh the market catalog once online to verify official packages, or start with an empty island now.",
+      importFuyuRefreshMarket: "Verify online now",
       importFuyuMissingDeps: (deps) => `Missing dependencies: ${deps}`,
+      importFuyuExcludedDeps: (deps) => `Required dependency was skipped: ${deps}`,
+      importFuyuDuplicate: "Duplicate package in this batch; skipped",
+      importFuyuCircular: "Circular dependency; cannot install",
       emptyIslandAction: "Start with empty island",
       emptyIslandDesc: "Skip plugin installation for now and enter a clean empty island immediately.",
     },
