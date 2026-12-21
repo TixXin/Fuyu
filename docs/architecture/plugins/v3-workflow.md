@@ -1,5 +1,7 @@
 # 插件平台第 3 版：怎么开工、怎么推进
 
+> 历史文档：插件平台第 3 版（E36）第 0–6 阶段已于 2026-12-14 全部结束，第 2 版已下线删除；本文仅保留当时的开发分工与推进规则供参考，现状见 [v3-progress.md](v3-progress.md) 与 [workflow.md](../workflow.md)。
+
 > 状态：**用户已确认，照这个来**（2026-11-14，会话「Issue处理优先级」）。进度看 [v3-progress.md](v3-progress.md)。方案本身见 [v3-everything-plugin.md](v3-everything-plugin.md)；仓库通用的协作规则见 [workflow.md](../workflow.md) 和根目录的 `AGENTS.md`，这里只写第 3 版特有的部分，两边冲突时以仓库规则为准。
 
 ## 几个问题的直接回答

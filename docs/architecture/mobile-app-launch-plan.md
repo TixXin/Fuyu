@@ -1,10 +1,12 @@
 ---
 status: active
 task: E113.19
-last_reviewed: 2026-12-14
+last_reviewed: 2026-12-21
 ---
 
 # 手机 App 上线计划（E113.19）
+
+> 历史文档：本计划对应的手机 App 0.1.0 首版已于 2026-12-18/19 上线（iOS App Store 与 Android `mobile-v0.1.0`），当前上线状态见 [launch-status.md](../releases/mobile/launch-status.md)，后续迭代计划见 [mobile-app-phase2-plan.md](mobile-app-phase2-plan.md)。
 
 2026-12-13 用户要求：把手机 App 剩下的全部做完，按 Claude 和 agy 的额度分配，多会话并行、一批接一批，做到能上线为止（功能、界面、体验、性能都从用户角度过关）。这份是总纲：上线标准、任务怎么切、先后顺序、谁来做。协议细节仍写在 [mobile-agent-protocol.md](plugins/mobile-agent-protocol.md) 和 [mobile-surface.md](plugins/mobile-surface.md)，账号与合规见 [mobile-app-accounts-and-costs.md](../research/platform/mobile-app-accounts-and-costs.md)。
 

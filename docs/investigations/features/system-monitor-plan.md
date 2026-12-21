@@ -1,5 +1,7 @@
 # 系统监控补回第 2 版的功能：计划
 
+> 历史文档：2026-11-19 的迁移计划已落地完成（E64），现状见 `plugins/v3/official/system-monitor/` 与 [platforms.md](../../architecture/platforms.md)。
+
 组长：`[任务] 系统监控补回第 2 版功能`（总控 `Fuyu-[总控] 插件开发`）。2026-11-19 起草，等用户点头后派会话。
 
 ## 起因和范围

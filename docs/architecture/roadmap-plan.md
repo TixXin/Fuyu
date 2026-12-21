@@ -1,9 +1,11 @@
 ---
 status: active
-last_reviewed: 2026-12-08
+last_reviewed: 2026-12-21
 ---
 
 # 浮屿下一阶段路线图（2026-12 至 2027-05）
+
+> 历史文档：2026-11-27 基于 v0.3.15-beta.1 起草的阶段性路线图，文中「Mac 版还没正式发」「手机原生 App 暂不做」「Microsoft Store 尚未上架」等前提已被后续版本超越（0.3.19 正式版、公证 Mac 版、Microsoft Store、iOS / Android 手机 App 均已上线）；后续演进方向与现行状态见 [platforms.md](platforms.md)、[native-bridge-and-multishell-prd.md](native-bridge-and-multishell-prd.md)、[gpui-shell-plan.md](gpui-shell-plan.md) 与 [micro-shell-plan.md](micro-shell-plan.md)。
 
 > 日期：2026-11-27，基于 v0.3.15-beta.1。依据：[competitive-landscape.md](../research/product/competitive-landscape.md)（四路竞品调研）、[platforms.md](platforms.md)、`pnpm tasks` 现有任务、浮汐群反馈 FB-1 至 FB-35、GitHub issue。
 >

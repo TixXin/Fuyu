@@ -1,5 +1,7 @@
 # 文档体检（2026-11-19）
 
+> 历史文档：2026-11-19 首轮文档体检快照（后续体检见 [docs-cleanup-audit-2026-12.md](docs-cleanup-audit-2026-12.md) 与 [rules-and-docs-audit.md](rules-and-docs-audit.md)）。
+
 用户让查「项目文档有哪些落后、要更新、调整或删除」。三个只读子代理分区对照代码核对，加一遍链接检查；抽查了 3 条（`undocumented_unsafe_blocks` 不在 Cargo.toml、`packages/fuyu-plugin` 已删、`win32/plugin_window/` 没被 `mod.rs` 声明），都属实。用户定了五批都做。每条做之前再对照代码核一次，这里记的是 11-19 的状态。
 
 ## 第 1 批：规则文件
