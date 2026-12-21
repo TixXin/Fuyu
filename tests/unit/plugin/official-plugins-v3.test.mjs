@@ -8,7 +8,7 @@ import { startHost } from "../../../packages/plugin-base/src/host/kernel.mjs";
 import { SLOT_THEME } from "../../../packages/plugin-base/src/protocol.mjs";
 import { check, installPackage, pack, registerDevEntry } from "../../../packages/plugin-cli/src/index.mjs";
 import { review } from "../../../packages/plugin-review/src/index.mjs";
-import { mediaV1, messagesV1, timersV1, todosV1 } from "../../../packages/plugin-services/src/index.mjs";
+import { desktopCanvasV1, mediaV1, messagesV1, settingsKvV1, timersV1, todosV1 } from "../../../packages/plugin-services/src/index.mjs";
 import { filterApps, rankApps, recordAppLaunch } from "../../../plugins/v3/official/launcher/src/model.ts";
 import { buildLaunchSpec, defaultAppRoots, scanApplications } from "../../../plugins/v3/official/launcher/src/scanner.ts";
 import { expectedCheckErrors } from "./nextFuyu.mjs";
@@ -17,7 +17,7 @@ const OFFICIAL_ROOT = fileURLToPath(new URL("../../../plugins/v3/official", impo
 const OFFICIAL_PLUGINS = [
   "pomodoro", "todo-digest", "todo-ring", "now-playing", "weather",
   "github-issues", "health-reminders", "system-monitor", "launcher", "calculator",
-  "file-search", "external-storage", "teleprompter", "off-work-countdown", "settings-spotlight", "selection-ask",
+  "file-search", "external-storage", "teleprompter", "off-work-countdown", "settings-spotlight", "selection-ask", "base-desktop-widgets",
 ];
 const EXPERIMENTAL = { "settings-spotlight": "settings.layout/v1", "selection-ask": "selection/v1" };
 const DORMANT_ON_START = new Set(["launcher", "calculator", "file-search", "selection-ask"]);
@@ -70,7 +70,7 @@ test("all 8 official v3 plugins pass check, pack, review, slot theme checks, and
     if (market) assert.ok(!market.ok && market.errors.some((item) => item.path === "fuyu.experimental"), `${expectedId} uses ${EXPERIMENTAL[slug]} and stays out of the market until it leaves experimental`);
     const checkResult = await check(dir, { official: true, allowExperimental: experimental });
     assert.deepEqual(checkResult.errors.map((item) => item.code), expectedCheckErrors(dir), `${expectedId} check errors: ${JSON.stringify(checkResult.errors)}`);
-    if (slug === "launcher" || slug === "system-monitor" || slug === "file-search" || slug === "external-storage" || slug === "selection-ask") {
+    if (slug === "launcher" || slug === "system-monitor" || slug === "file-search" || slug === "external-storage" || slug === "selection-ask" || slug === "base-desktop-widgets") {
       assert.ok(
         checkResult.warnings.every((item) => item.code === "review:sensitive"),
         `${expectedId} check warnings must only contain review:sensitive notices, got ${JSON.stringify(checkResult.warnings)}`,
@@ -182,31 +182,25 @@ test("all 8 official v3 plugins pass check, pack, review, slot theme checks, and
         setNote: async () => {},
       }),
       host.ctx.services.provide(mediaV1, {
-        nowPlaying: async () => ({
-          available: false,
-          playing: false,
-          audible: false,
-          title: null,
-          artist: null,
-          album: null,
-          sourceApp: null,
-          positionMs: 0,
-          durationMs: 0,
-          canSeek: false,
-          canNext: false,
-          canPrevious: false,
-          updatedAt: Date.now(),
-        }),
+        nowPlaying: async () => ({ available: false, playing: false, audible: false, title: null, artist: null, album: null, sourceApp: null, positionMs: 0, durationMs: 0, canSeek: false, canNext: false, canPrevious: false, updatedAt: Date.now() }),
         sessions: async () => ({ activeSessionId: null, sessions: [] }),
-        playPause: async () => {},
-        next: async () => {},
-        previous: async () => {},
-        seek: async () => {},
+        playPause: async () => {}, next: async () => {}, previous: async () => {}, seek: async () => {},
       }),
       host.ctx.services.provide(messagesV1, {
-        sources: async () => ({ sources: [] }),
-        notify: async () => ({ id: "msg-1" }),
-        clear: async () => {},
+        sources: async () => ({ sources: [] }), notify: async () => ({ id: "msg-1" }), clear: async () => {},
+      }),
+      host.ctx.services.provide(desktopCanvasV1, {
+        displays: async () => ({ displays: [] }),
+        state: async () => ({ supported: true, open: false, visible: false, bootstrapping: false, builtinEnabled: true, displays: [], plugins: [] }),
+        syncOwnedWidgets: async () => ({ synced: true }),
+        grantStatus: async () => ({ granted: true, status: "granted", requestId: null, retryAfterMs: null }),
+        ensureAddGrant: async () => ({ granted: true, status: "granted", requestId: null, retryAfterMs: null }),
+        pickMedia: async () => null, listMedia: async () => ({ grantId: "0000000000000000", mode: "file", label: "", count: 0, paths: [] }), removeMedia: async () => ({ removed: false }),
+      }),
+      host.ctx.services.provide(settingsKvV1, {
+        keys: async () => ({ keys: ["fuyu-desktop-widgets"] }),
+        get: async () => ({ raw: null, version: 0, bootstrapping: false }),
+        cas: async ({ after }) => ({ saved: true, conflict: false, raw: after, version: 1 }),
       }),
     );
 

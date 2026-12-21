@@ -39,7 +39,7 @@ fn island_side() -> Option<SideDockEdge> {
 fn reconcile(app: &AppHandle) {
     let mut applied = APPLIED.get_or_init(Mutex::default).lock().unwrap_or_else(PoisonError::into_inner);
     let settings = crate::kernel::settings();
-    let desktop_widgets_builtin = builtins::is_enabled(crate::desktop_widgets::PLUGIN_ID);
+    let desktop_widgets_builtin = builtins::is_feature_enabled(crate::desktop_widgets::PLUGIN_ID);
     let inputs = Inputs {
         side_docks: settings.text(SIDE_DOCKS_KEY),
         desktop_widgets: desktop_widgets_builtin

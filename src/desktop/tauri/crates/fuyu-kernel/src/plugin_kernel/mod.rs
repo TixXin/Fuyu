@@ -2,6 +2,7 @@ pub mod accounts;
 pub mod action_link;
 pub mod activities;
 pub mod bisect;
+pub mod builtin_migration;
 pub mod capture_service;
 pub mod commands;
 pub mod computer_control;

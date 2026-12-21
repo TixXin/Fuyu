@@ -54,6 +54,7 @@ const SYSTEM_SERVICES = [
     symbols: ["desktopWidgetsV1", "fuyuDesktopWidgetsV1"],
     code: "desktop-widgets",
     read: null,
+    providable: true,
   },
   {
     service: "desktop.canvas/v1",
@@ -85,6 +86,7 @@ export function checkSystemServices({ app, appKey, inject, permissions, sources 
   const errors = [];
   const warnings = [];
   const replaces = Array.isArray(app.replaces) ? app.replaces : [];
+  const provides = Array.isArray(app.provides) ? app.provides : [];
   replaces.forEach((name, index) => {
     if (SYSTEM_SERVICE_NAMES.includes(name)) {
       errors.push({ path: `${appKey}.replaces[${index}]`, code: "non-replaceable", message: `"${name}" cannot be replaced by a third-party plugin` });
@@ -95,7 +97,8 @@ export function checkSystemServices({ app, appKey, inject, permissions, sources 
     const symbolPattern = symbols.map((sym) => `\\b${escape(sym)}\\b`).join("|");
     const uses = new RegExp(`${symbolPattern}|["']${escape(entry.service)}["']`).test(sources);
     const injects = inject.includes(entry.service);
-    if (uses && !injects) {
+    const selfProvides = Boolean(entry.providable) && provides.includes(entry.service);
+    if (uses && !injects && !selfProvides) {
       errors.push({
         path: `${appKey}.inject`,
         code: `${entry.code}-inject`,

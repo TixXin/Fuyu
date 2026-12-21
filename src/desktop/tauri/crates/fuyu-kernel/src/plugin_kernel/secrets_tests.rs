@@ -139,6 +139,44 @@ fn a_damaged_index_reads_as_empty_and_is_rewritten() {
 }
 
 #[test]
+fn renamed_builtin_secret_reads_on_demand_backfills_new_service_and_preserves_old() {
+    let dir = home();
+    let vault = MemoryVault::default();
+    set_in(dir.path(), &vault, "desktop-widgets", "api-token", "legacy-secret").expect("set old");
+    assert_eq!(
+        names(&list_in(dir.path(), "@fuyu/base-desktop-widgets").expect("list new")),
+        ["api-token"]
+    );
+    assert_eq!(
+        get_migrated_in(dir.path(), &vault, "@fuyu/base-desktop-widgets", "missing")
+            .expect("missing")
+            .value,
+        None
+    );
+    assert_eq!(
+        get_migrated_in(dir.path(), &vault, "@fuyu/base-desktop-widgets", "api-token")
+            .expect("migrated")
+            .value
+            .as_deref(),
+        Some("legacy-secret")
+    );
+    assert_eq!(
+        get_in(&vault, "@fuyu/base-desktop-widgets", "api-token")
+            .expect("backfilled")
+            .value
+            .as_deref(),
+        Some("legacy-secret")
+    );
+    assert_eq!(
+        get_in(&vault, "desktop-widgets", "api-token")
+            .expect("old preserved")
+            .value
+            .as_deref(),
+        Some("legacy-secret")
+    );
+}
+
+#[test]
 #[ignore = "writes to the real system credential store; run by hand with --ignored"]
 fn the_system_store_keeps_replaces_and_forgets_a_secret() {
     let dir = home();

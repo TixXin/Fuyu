@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "renamed": {
+    "desktop-widgets": {
+      "target": "@fuyu/base-desktop-widgets",
+      "stage": 1,
+      "requiredServices": ["fuyu.desktop-widgets/v1"]
+    }
+  }
+}

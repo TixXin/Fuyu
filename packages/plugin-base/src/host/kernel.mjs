@@ -14,8 +14,8 @@ import { DATA_DIR, installDataDir } from "./data.mjs";
 import { Gate } from "./gate.mjs";
 import { ControlledHttp } from "./http.mjs";
 import {
-  createNoopActivation, createNoopUnloading, installMainCredentials, loadDevInstrumentation,
-  loadMainTierHubs, loadRestrictedGuard, mountHostFs, startMemorySampler,
+  createNoopActivation, createNoopUnloading, installDevDiagnosis, installMainCredentials, loadDevInstrumentation,
+  loadMainTierHubs, loadPluginsInclude, loadRestrictedGuard, mountHostFs, startMemorySampler,
 } from "./kernel-loaders.mjs";
 import { PluginLifecycle } from "./lifecycle.mjs";
 import { HostLocale } from "./locale.mjs";
@@ -52,6 +52,7 @@ export async function startHost({
   interceptNet = false, strictNet = false, clock = globalThis, now = Date.now, tier = "all", onlyPlugin = null, remote = null,
   memorySampling = true, idleCheckMs = undefined, upgradeTimeoutMs = undefined, suspendTimeoutMs = undefined, maxSnapshotBytes = undefined,
   enableWorkerPool = true, workerPoolOptions = {}, initialSnapshots = null, rustAllowlist = undefined,
+  migrationSpecs = undefined, migrationClock = undefined, migrationWatchdogMs = undefined,
 } = {}) {
   if (!dir) throw new Error("startHost needs the directory that holds the plugin configuration");
   if (!TIERS.includes(tier)) throw new Error(`unknown tier ${tier}; use ${TIERS.join(", ")}`);
@@ -287,18 +288,10 @@ export async function startHost({
       watchBuiltins(ctx, catalog);
     }
     if (devLog) ctx.effect(() => watchStatus(ctx, logs, (list) => devLog.statuses(list), { gate }), "development plugin states");
-    let includeSubtree = () => null;
-    let rereads = () => null;
-    if (!isWorker) {
-      const id = await ctx.loader.create({
-        name: PLUGINS_FILE,
-        config: { path: config, builtins: catalog?.plugins ?? [], dir, appVersion, tier, onlyPlugin, enableWorkerPool: workerPoolEnabled },
-      });
-      includeSubtree = () => [...ctx.loader.entries()].find((entry) => entry.id === id)?.subtree;
-      if (rpc && !isSubHost && catalog) void includeSubtree()?.followWith((report) => rpc.call("builtins.follow", report).catch(() => null));
-      rereads = watch ? await watchConfig(ctx, id) : () => null;
-      if (devLog && devTools && watch) devTools.watchDevBuilds(ctx, { dir, include: includeSubtree(), onReload: (roots) => devLog.reloaded(roots) });
-    }
+    const { includeSubtree, rereads, migrationWatchdog } = await loadPluginsInclude({
+      isWorker, isSubHost, pluginsFileUrl: PLUGINS_FILE, config, catalog, dir, dataDir, appVersion, tier, onlyPlugin, workerPoolEnabled,
+      migrationSpecs, migrationClock, migrationWatchdogMs, now, ctx, services, rpc, entryOfId, watch, watchConfig, devLog, devTools,
+    });
     if (workerPool) await workerPool.requestSync();
     if (rpc && !isSubHost) void commands.syncIfChanged();
     const sampleMemory = () => (memory && collectModuleRoots ? memory.sample(collectModuleRoots(ctx, INTERNAL)) : Promise.resolve(null));
@@ -312,20 +305,7 @@ export async function startHost({
     const status = () => mergeTiers(pluginStatus(ctx, logs, extras));
     const diagnoseAll = () =>
       devTools ? devTools.diagnose(ctx, status(), { appVersion, ignoredConfig: (plugin) => pluginConfig.ignoredKeys(plugin) }) : [];
-    if (devLog) {
-      let devConsole = null;
-      if (watch) {
-        const { DevConsole } = await import("./dev-console.mjs");
-        devConsole = new DevConsole({ dir, devLog, services, activities: extensionMap.pluginActivities ?? null });
-        ctx.effect(() => () => devConsole.close(), "development console");
-      }
-      const writeDiagnosis = () => {
-        devConsole?.sync();
-        devLog.diagnosis(devLog.devIds().length > 0 ? diagnoseAll() : [], { appVersion });
-      };
-      ctx.effect(() => watchStatus(ctx, logs, writeDiagnosis, { ...extras, usage: undefined, delayMs: DIAGNOSIS_DELAY_MS }), "development diagnosis");
-      writeDiagnosis();
-    }
+    await installDevDiagnosis({ devLog, watch, dir, ctx, services, activities: extensionMap.pluginActivities ?? null, diagnoseAll, appVersion, watchStatus, logs, extras, delayMs: DIAGNOSIS_DELAY_MS });
     const applyEntries = async (entries) => {
       await ctx.loader.root.update(entries);
       for (const next of entries) {
@@ -364,9 +344,11 @@ export async function startHost({
       services: () => services.list(),
       watchServices: (onChange) => services.watch(onChange),
       settle: async () => {
+        await migrationWatchdog?.settle();
         await rereads();
         await unloading.settle();
         await Promise.all(ctx.loader.getTasks());
+        await migrationWatchdog?.settle();
         if (workerPool) await workerPool.requestSync();
       },
       access: (plugin) => remoteFor("access", plugin) ?? recorded.summary(plugin),

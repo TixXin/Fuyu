@@ -14,6 +14,9 @@ export type SettingsDesktopFormsText = {
   notificationsAllow: string;
   widgets: string;
   widgetsEmpty: string;
+  widgetsInstallHint: string;
+  widgetsInstallAction: string;
+  widgetsInstalling: string;
   sideDocks: string;
   sideDocksHint: string;
   trayLocked: string;
@@ -35,6 +38,9 @@ export const zhCN: SettingsDesktopFormsText = {
   notificationsAllow: "去允许",
   widgets: "桌面组件",
   widgetsEmpty: "还没选要显示的组件，在「位置与尺寸」里选。",
+  widgetsInstallHint: "由官方插件提供，安装后即可将待办、天气、日历等组件卡片固定在桌面上。",
+  widgetsInstallAction: "安装",
+  widgetsInstalling: "正在安装…",
   sideDocks: "侧边翼",
   sideDocksHint: "屏幕左右两边的抽屉面板。放哪些页面、左右分别开不开，在「侧边翼」页里设置。",
   trayLocked: "灵动岛关着时要靠这个图标打开浮屿，不能隐藏。",
@@ -56,6 +62,9 @@ export const en: SettingsDesktopFormsText = {
   notificationsAllow: "Allow",
   widgets: "Desktop widgets",
   widgetsEmpty: "No widgets picked yet. Choose them under Position and size.",
+  widgetsInstallHint: "Provided as an official plugin. Install it to pin todos, weather, calendar and plugin cards onto your desktop.",
+  widgetsInstallAction: "Install",
+  widgetsInstalling: "Installing…",
   sideDocks: "Side docks",
   sideDocksHint: "Drawer panels at the left and right edges of the screen. Pick their pages, or turn on one side only, on the Side docks page.",
   trayLocked: "This icon is how you open Fuyu while the island is off, so it can't be hidden.",

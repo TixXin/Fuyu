@@ -25,6 +25,11 @@ export function isDesktopCapableClient(entry: ClientEntry): boolean {
   return slots.some((slot) => slotSurfaceOf(slot) === "desktop" || slot === "island.widget/v1");
 }
 
+export function isDesktopSlotPointHost(entry: ClientEntry): boolean {
+  if (entry.window !== "desktop" || !entry.slotPoints) return false;
+  return Object.values(entry.slotPoints).some((spec) => spec?.surface === "desktop");
+}
+
 export function isDesktopWidgetClient(entry: ClientEntry): boolean {
   if (entry.window === "desktop") return true;
   if (entry.desktopWidgets) return true;
@@ -61,6 +66,9 @@ export function resolveNeededDesktopPlugins(
 ): DesktopPluginFilterResult {
   const activePlugins = new Set<string>();
   const wakePlugins = new Set<string>();
+  for (const entry of clients) {
+    if (isDesktopSlotPointHost(entry)) activePlugins.add(entry.plugin);
+  }
   const externalPlaced = placed.filter((item) => Boolean(item.pluginId) || !builtinWidgetIds.has(item.widgetId));
   if (externalPlaced.length === 0) return { activePlugins, wakePlugins };
 

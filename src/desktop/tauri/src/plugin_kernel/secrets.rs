@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use plugin_base::{host_service, ServeError};
 
 pub(crate) use fuyu_kernel::plugin_kernel::secrets::{
-    clear_in, get_in, list_in, remove_in, set_in, PluginSecretNames,
+    clear_in, get_migrated_in, list_in, remove_in, set_in, PluginSecretNames,
     PluginSecretValue, SystemVault,
 };
 
@@ -28,7 +28,7 @@ pub(crate) fn secret_list(plugin: String) -> Result<PluginSecretNames, ServeErro
 #[host_service("pluginKernel.secretGet")]
 pub(crate) fn secret_get(plugin: String, name: String) -> Result<PluginSecretValue, ServeError> {
     ensure_service_mapper();
-    get_in(&SystemVault, &plugin, &name)
+    get_migrated_in(&home()?, &SystemVault, &plugin, &name)
 }
 
 #[host_service("pluginKernel.secretSet")]

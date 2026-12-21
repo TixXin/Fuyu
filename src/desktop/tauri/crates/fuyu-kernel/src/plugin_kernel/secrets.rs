@@ -141,7 +141,14 @@ pub fn names_by_plugin(home: &Path) -> Vec<(String, Vec<String>)> {
 pub fn list_in(home: &Path, plugin: &str) -> Result<PluginSecretNames, ServeError> {
     check_plugin("pluginKernel.secretList", plugin)?;
     let _guard = lock();
-    Ok(PluginSecretNames { names: names_in(&read_index(home), plugin) })
+    let index = read_index(home);
+    let mut names = names_in(&index, plugin);
+    if let Some(old_id) = super::builtin_migration::renamed_source(plugin) {
+        names.extend(names_in(&index, old_id));
+        names.sort();
+        names.dedup();
+    }
+    Ok(PluginSecretNames { names })
 }
 
 pub fn get_in(vault: &dyn Vault, plugin: &str, name: &str) -> Result<PluginSecretValue, ServeError> {
@@ -150,6 +157,32 @@ pub fn get_in(vault: &dyn Vault, plugin: &str, name: &str) -> Result<PluginSecre
     check_name(METHOD, name)?;
     let value = vault.get(&service_of(plugin), name).map_err(|why| store_failed(METHOD, why))?;
     Ok(PluginSecretValue { value })
+}
+
+pub fn get_migrated_in(home: &Path, vault: &dyn Vault, plugin: &str, name: &str) -> Result<PluginSecretValue, ServeError> {
+    const METHOD: &str = "pluginKernel.secretGet";
+    check_plugin(METHOD, plugin)?;
+    check_name(METHOD, name)?;
+    if let Some(value) = vault.get(&service_of(plugin), name).map_err(|why| store_failed(METHOD, why))? {
+        return Ok(PluginSecretValue { value: Some(value) });
+    }
+    let Some(old_id) = super::builtin_migration::renamed_source(plugin) else {
+        return Ok(PluginSecretValue { value: None });
+    };
+    let legacy_known = {
+        let _guard = lock();
+        names_in(&read_index(home), old_id).iter().any(|known| known == name)
+    };
+    if !legacy_known {
+        return Ok(PluginSecretValue { value: None });
+    }
+    let Some(legacy_val) = vault.get(&service_of(old_id), name).map_err(|why| store_failed(METHOD, why))? else {
+        return Ok(PluginSecretValue { value: None });
+    };
+    if !legacy_val.is_empty() && legacy_val.chars().count() <= MAX_VALUE_LENGTH {
+        let _ = set_in(home, vault, plugin, name, &legacy_val);
+    }
+    Ok(PluginSecretValue { value: Some(legacy_val) })
 }
 
 pub fn set_in(home: &Path, vault: &dyn Vault, plugin: &str, name: &str, value: &str) -> Result<PluginSecretNames, ServeError> {

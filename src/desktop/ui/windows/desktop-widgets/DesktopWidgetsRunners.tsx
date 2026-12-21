@@ -1,11 +1,12 @@
 import { memo, useCallback, useMemo, type Dispatch, type SetStateAction } from "react";
 import { openDesktopWidgetIslandPage } from "./api";
+import { islandFeaturesFromBuiltins } from "./runnerFeatures";
 import type { IslandHost } from "../../features/plugin-kernel/islandHost";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
 import { defineSlot } from "../../features/plugin-kernel/slots";
+import { useBuiltinPlugins } from "../../features/plugin-kernel/useBuiltinPlugins";
 import type { IslandSettings } from "../../lib/settings/types";
 import { openSettingsWindow } from "../settings/api";
-import type { IslandFeatures } from "../island/features";
 import type { IslandRunnerProps } from "../island/IslandRunners";
 import { registerBuiltinRunners } from "../island/slots/runnerBuiltins";
 import { desktopRunnerIdsFor, desktopRunnerRootsFor } from "../island/slots/runnerManifest";
@@ -28,30 +29,6 @@ const DESKTOP_WIDGETS_HOST: IslandHost = {
 
 const DEMO_OFF = { active: false, startedAt: 0 };
 
-const DEFAULT_FEATURES: IslandFeatures = {
-  todo: true,
-  music: false,
-  calendar: true,
-  shelf: false,
-  clipboard: false,
-  clipboardScreenshots: false,
-  screenshots: false,
-  timer: true,
-  translation: false,
-  qq: false,
-  wechat: false,
-  qqMail: false,
-  agents: false,
-};
-
-const PAGE_TO_TRAY_NAME: Readonly<Record<string, string>> = {
-  todo: "todo",
-  calendar: "calendar",
-  notes: "notes",
-  shelf: "file-shelf",
-  agents: "agent",
-};
-
 type DesktopWidgetsRunnersProps = {
   widgetIds: readonly string[];
   isLight: boolean;
@@ -67,13 +44,14 @@ export const DesktopWidgetsRunners = memo(function DesktopWidgetsRunners({
   settings,
   setSettings,
 }: DesktopWidgetsRunnersProps) {
+  const builtinPlugins = useBuiltinPlugins();
+  const features = useMemo(() => islandFeaturesFromBuiltins(builtinPlugins), [builtinPlugins]);
   const neededIds = useMemo(() => desktopRunnerIdsFor(widgetIds), [widgetIds]);
   const neededRoots = useMemo(() => desktopRunnerRootsFor(widgetIds), [widgetIds]);
   if (neededRoots.size > 0) registerBuiltinRunners(neededRoots);
 
   const openPageInIsland = useCallback((page: IslandPage) => {
-    const mapped = PAGE_TO_TRAY_NAME[page] ?? page;
-    void openDesktopWidgetIslandPage(mapped).catch(() => undefined);
+    void openDesktopWidgetIslandPage(page).catch(() => undefined);
   }, []);
 
   const runnerProps = useMemo<IslandRunnerProps>(
@@ -91,7 +69,7 @@ export const DesktopWidgetsRunners = memo(function DesktopWidgetsRunners({
       openSettings: openSettingsWindow,
       takeClickFocus: noopTakeFocus,
       host: DESKTOP_WIDGETS_HOST,
-      features: DEFAULT_FEATURES,
+      features,
       openIslandPage: openPageInIsland,
       setPage: openPageInIsland,
       isPeeking: false,
@@ -101,7 +79,7 @@ export const DesktopWidgetsRunners = memo(function DesktopWidgetsRunners({
       tuckIsland: noop,
       revealIsland: noop,
     }),
-    [accent, isLight, openPageInIsland, setSettings, settings],
+    [accent, features, isLight, openPageInIsland, setSettings, settings],
   );
 
   if (neededIds.size === 0) return null;

@@ -56,12 +56,25 @@ test("media shows only when something is loaded", () => {
 
 test("tray card page names map onto island pages and nothing else gets through", async () => {
   const { trayMenuIslandPage } = await import("../../../src/desktop/ui/windows/island/trayMenuPage.ts");
+  const { pageSlot } = await import("../../../src/desktop/ui/windows/island/slots/pageSlot.ts");
   assert.equal(trayMenuIslandPage("file-shelf"), "shelf");
   assert.equal(trayMenuIslandPage("agent"), "agents");
   assert.equal(trayMenuIslandPage("notes"), "todo");
   assert.equal(trayMenuIslandPage("settings"), null);
   assert.equal(trayMenuIslandPage("toString"), null);
   assert.equal(trayMenuIslandPage(3), null);
+  const removeCustom = pageSlot.add({
+    id: "@fuyu/weather:forecast",
+    label: "Forecast",
+    icon: () => null,
+    component: () => null,
+  }, "@fuyu/weather", { external: true });
+  try {
+    assert.equal(trayMenuIslandPage("@fuyu/weather:forecast"), "@fuyu/weather:forecast");
+  } finally {
+    removeCustom();
+  }
+  assert.equal(trayMenuIslandPage("@fuyu/weather:forecast"), null);
 });
 
 test("tray card entries follow the built-in plugin switches", () => {

@@ -1,88 +1,10 @@
-import { writeFileSync } from "node:fs";
 import Include, { ConfigFileError } from "@cordisjs/include";
+import { filterMigrationPlan } from "./builtin-migration.mjs";
 import { builtinEntries, withBuiltins } from "./builtins.mjs";
+import { isPlainObject, sanitizeEntry, writeBackup } from "./plugins-file-sanitize.mjs";
 import { withSources } from "./sources.mjs";
 import { isBlankList, loadSwitches, mergeKnown, readSwitches, reportOf, salvageBlock, sameSwitches, settleSwitches, splitYamlBlocks, withSwitches } from "./switch-recovery.mjs";
 import { withTier } from "./tiers.mjs";
-
-const BUILTIN_FILE_KEYS = new Set(["id", "disabled", "config", "disabledServices"]);
-
-function isPlainObject(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function isLeftoverSwitch(entry) {
-  return typeof entry.id === "string" && entry.name === undefined && entry.source === undefined && Object.keys(entry).every((key) => BUILTIN_FILE_KEYS.has(key));
-}
-
-function sanitizeEntry(entry, builtinIds, file, warn, skipped) {
-  if (!isPlainObject(entry)) {
-    const reason = `skipped a non-object entry in ${file}`;
-    skipped.push(reason);
-    warn(reason);
-    return null;
-  }
-  if (entry.id !== undefined && (typeof entry.id !== "string" || !entry.id.trim())) {
-    const reason = `skipped an entry with invalid id ${JSON.stringify(entry.id)} in ${file}`;
-    skipped.push(reason);
-    warn(reason);
-    return null;
-  }
-  if (entry.group === true) {
-    if (!Array.isArray(entry.config)) {
-      const reason = `skipped group entry ${entry.id ?? "(unnamed)"} with non-array config in ${file}`;
-      skipped.push(reason);
-      warn(reason);
-      return null;
-    }
-    const children = [];
-    for (const child of entry.config) {
-      const clean = sanitizeEntry(child, builtinIds, file, warn, skipped);
-      if (clean) children.push(clean);
-    }
-    return { ...entry, config: children };
-  }
-  const isBuiltin = typeof entry.id === "string" && builtinIds.has(entry.id);
-  const hasName = typeof entry.name === "string" && entry.name.trim().length > 0;
-  const hasSource = entry.source !== undefined;
-  if (!isBuiltin && !hasSource && !hasName && !isLeftoverSwitch(entry)) {
-    const reason = `skipped malformed entry ${entry.id ?? "(unnamed)"} in ${file}`;
-    skipped.push(reason);
-    warn(reason);
-    return null;
-  }
-  let clean = entry;
-  if (clean.trusted !== undefined && typeof clean.trusted !== "boolean") {
-    warn(`entry ${clean.id ?? "(unnamed)"} in ${file} has non-boolean trusted; treating as untrusted`);
-    clean = { ...clean, trusted: false };
-  }
-  if (clean.verified !== undefined && typeof clean.verified !== "boolean") {
-    warn(`entry ${clean.id ?? "(unnamed)"} in ${file} has non-boolean verified; treating as unverified`);
-    clean = { ...clean, verified: false };
-  }
-  if (clean.disabled !== undefined && typeof clean.disabled !== "boolean") {
-    warn(`entry ${clean.id ?? "(unnamed)"} in ${file} has non-boolean disabled; ignoring disabled`);
-    const { disabled: _disabled, ...rest } = clean;
-    clean = rest;
-  }
-  return clean;
-}
-
-function writeBackup(filename, content) {
-  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    const suffix = attempt === 0 ? "" : `-${attempt}`;
-    const candidate = `${filename}.broken-${stamp}${suffix}`;
-    try {
-      writeFileSync(candidate, content, { encoding: "utf8", flag: "wx" });
-      return candidate;
-    } catch (error) {
-      if (error?.code === "EEXIST") continue;
-      return null;
-    }
-  }
-  return null;
-}
 
 export default class PluginsFile extends Include {
   constructor(ctx, config) {
@@ -135,7 +57,14 @@ export default class PluginsFile extends Include {
           this._setConfigError(null);
         }
       }
-      const base = withBuiltins(this._settle(entries, sanitized, fieldSkipped.length, builtinIds), builtins, warn);
+      const settled = this._settle(entries, sanitized, fieldSkipped.length, builtinIds);
+      const migrated = filterMigrationPlan({
+        entries: settled,
+        builtins,
+        dir: this.config.dir,
+        specs: this.config.migrationSpecs,
+      });
+      const base = withBuiltins(migrated.entries, migrated.builtins, warn);
       if (tier === "main") return apply(withTier(withSources(base, context), tier, onlyPlugin, tierOpts));
       return apply(withSources(withTier(base, tier, onlyPlugin, tierOpts), context));
     };

@@ -67,7 +67,7 @@ function TodosWidget({ height }: IslandWidgetProps) {
   const aside = (
     <>
       {todos.length > 0 ? t.content.todosLeft(left.length) : null}
-      <button className="island-widget-open todo-widget__add" type="button" aria-label={text.todoIsland.widgetAdd} title={text.todoIsland.widgetAdd} aria-pressed={adding} onClick={clickOnly(() => (adding ? close() : setAdding(true)))}>
+      <button className="island-widget-open todo-widget__add" data-open-island-page="todo" type="button" aria-label={text.todoIsland.widgetAdd} title={text.todoIsland.widgetAdd} aria-pressed={adding} onClick={clickOnly(() => (adding ? close() : setAdding(true)))}>
         <Plus size={12} strokeWidth={2.4} aria-hidden="true" />
       </button>
       <WidgetOpenButton label={text.todoIsland.widgetOpen} onOpen={openTodos} />

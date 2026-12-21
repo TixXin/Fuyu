@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use fuyu_base::user_error::UserError;
+use crate::plugin_kernel::builtin_migration::{self, MigrationSnapshot, STAGE_ENV_VAR};
 use recovery::{Reading, Resolved, Switch, Switches, SWITCHES_FILE};
 
 pub const CHANGED_EVENT: &str = "builtin-plugins-changed";
@@ -135,6 +136,10 @@ pub struct BuiltinPlugin {
     pub id: String,
     pub kind: Kind,
     pub enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub superseded_by: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub retired: bool,
     pub background: Vec<BackgroundStatus>,
     pub config: Map<String, Value>,
 }
@@ -186,13 +191,19 @@ pub struct Table {
     catalog: Vec<Builtin>,
     disabled: BTreeSet<String>,
     config: BTreeMap<String, Map<String, Value>>,
+    migration: MigrationSnapshot,
     registered: Vec<Registered>,
 }
 
 impl Table {
     pub fn new(catalog: Vec<Builtin>, disabled: BTreeSet<String>) -> Self {
         let disabled = disabled.into_iter().filter(|id| catalog.iter().any(|plugin| &plugin.id == id && plugin.kind != Kind::Essential)).collect();
-        Self { catalog, disabled, config: BTreeMap::new(), registered: Vec::new() }
+        Self { catalog, disabled, config: BTreeMap::new(), migration: MigrationSnapshot::default(), registered: Vec::new() }
+    }
+
+    pub fn with_migration(mut self, migration: MigrationSnapshot) -> Self {
+        self.migration = migration;
+        self
     }
 
     pub fn with_config(mut self, config: BTreeMap<String, Map<String, Value>>) -> Self {
@@ -231,8 +242,41 @@ impl Table {
         self.catalog.iter().find(|plugin| plugin.id == id).ok_or_else(|| UserError::new("pluginsV3.builtinUnknown", format!("There is no built-in plugin {id}.")).arg("id", id))
     }
 
-    pub fn enabled(&self, id: &str) -> bool {
+    pub fn own_enabled(&self, id: &str) -> bool {
         self.catalog.iter().any(|plugin| plugin.id == id) && !self.disabled.contains(id)
+    }
+
+    pub fn enabled(&self, id: &str) -> bool {
+        !self.migration.superseded.contains_key(id) && self.own_enabled(id)
+    }
+
+    pub fn feature_enabled(&self, id: &str) -> bool {
+        if let Some(target) = self.migration.superseded.get(id) {
+            return !self.migration.external_disabled.contains(target);
+        }
+        self.own_enabled(id)
+    }
+
+    pub fn sync_migration(&mut self, next: MigrationSnapshot) -> (bool, Vec<Action>) {
+        if self.migration == next {
+            return (false, Vec::new());
+        }
+        let before: BTreeMap<String, bool> = self.catalog.iter().map(|p| (p.id.clone(), self.feature_enabled(&p.id))).collect();
+        self.migration = next;
+        let mut actions = Vec::new();
+        for plugin in &self.catalog {
+            let now = self.feature_enabled(&plugin.id);
+            if before.get(&plugin.id).copied().unwrap_or(now) != now {
+                let step = if now { Step::Start } else { Step::Stop };
+                actions.extend(self.registered.iter().filter(|item| item.plugin == plugin.id).map(|item| Action {
+                    step,
+                    plugin: item.plugin.clone(),
+                    name: item.name.clone(),
+                    background: item.background.clone(),
+                }));
+            }
+        }
+        (true, actions)
     }
 
     pub fn register(&mut self, plugin: &str, name: &str, background: Arc<dyn Background>) -> Result<Option<Action>, String> {
@@ -246,7 +290,7 @@ impl Table {
             return Err(format!("{name} of {plugin} is registered twice"));
         }
         self.registered.push(Registered { plugin: plugin.to_owned(), name: name.to_owned(), background: background.clone() });
-        Ok(self.enabled(plugin).then(|| Action { step: Step::Start, plugin: plugin.to_owned(), name: name.to_owned(), background }))
+        Ok(self.feature_enabled(plugin).then(|| Action { step: Step::Start, plugin: plugin.to_owned(), name: name.to_owned(), background }))
     }
 
     pub fn set_enabled(&mut self, id: &str, enabled: bool) -> Result<Vec<Action>, UserError> {
@@ -255,7 +299,7 @@ impl Table {
             return Err(UserError::new("pluginsV3.builtinEssential", format!("{id} is essential to Fuyu and cannot be switched off.")).arg("id", id));
         }
         let changed = if enabled { self.disabled.remove(id) } else { self.disabled.insert(id.to_owned()) };
-        if !changed {
+        if !changed || self.migration.superseded.contains_key(id) {
             return Ok(Vec::new());
         }
         let step = if enabled { Step::Start } else { Step::Stop };
@@ -282,7 +326,7 @@ impl Table {
                 let backgrounds = self.registered.iter().filter(|item| &item.plugin == id).map(|item| item.background.clone()).collect();
                 changes.reconfigured.push(Reconfigure { config: switch.config.clone(), backgrounds });
             }
-            if self.enabled(id) != switch.enabled {
+            if self.own_enabled(id) != switch.enabled {
                 changes.switched = true;
                 changes.actions.extend(self.set_enabled(id, switch.enabled).unwrap_or_default());
             }
@@ -291,7 +335,7 @@ impl Table {
     }
 
     pub fn switches(&self) -> Switches {
-        self.catalog.iter().map(|plugin| (plugin.id.clone(), Switch { enabled: self.enabled(&plugin.id), config: self.config(&plugin.id) })).collect()
+        self.catalog.iter().map(|plugin| (plugin.id.clone(), Switch { enabled: self.own_enabled(&plugin.id), config: self.config(&plugin.id) })).collect()
     }
 
     pub fn disabled(&self) -> &BTreeSet<String> {
@@ -309,7 +353,15 @@ impl Table {
                         background.push(BackgroundStatus { name: name.clone(), registered: false, running: false });
                     }
                 }
-                BuiltinPlugin { id: plugin.id.clone(), kind: plugin.kind, enabled: self.enabled(&plugin.id), background, config: self.config(&plugin.id) }
+                BuiltinPlugin {
+                    id: plugin.id.clone(),
+                    kind: plugin.kind,
+                    enabled: self.enabled(&plugin.id),
+                    superseded_by: self.migration.superseded.get(&plugin.id).cloned(),
+                    retired: self.migration.retired.contains(&plugin.id),
+                    background,
+                    config: self.config(&plugin.id),
+                }
             })
             .collect()
     }
@@ -409,7 +461,7 @@ impl RegistrySlot {
     }
 
     fn settled(&mut self, id: &str) {
-        let settled = Switch { enabled: self.table.enabled(id), config: self.table.config(id) };
+        let settled = Switch { enabled: self.table.own_enabled(id), config: self.table.config(id) };
         self.known.insert(id.to_owned(), settled);
         self.remember();
     }
@@ -468,6 +520,11 @@ impl BuiltinRegistry {
 
     pub fn init_from_file(&self, file: Option<PathBuf>, on_changed: Option<BuiltinsChangedHook>) {
         let catalog = catalog();
+        let migration = file
+            .as_deref()
+            .and_then(Path::parent)
+            .map(|dir| builtin_migration::prepare_before_host(dir, std::env::var(STAGE_ENV_VAR).ok().as_deref(), builtin_migration::now_unix_ms()))
+            .unwrap_or_default();
         let reading = file.as_deref().map_or_else(|| recovery::read(""), |file| read_switches(file).0);
         let mut known = file.as_deref().map(|file| recovery::load(&file.with_file_name(SWITCHES_FILE))).unwrap_or_default();
         let Resolved { switches, guessed } = recovery::resolve(&catalog, &reading, &known);
@@ -478,7 +535,9 @@ impl BuiltinRegistry {
         }
         let actions = {
             let mut slot = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
-            let mut table = Table::new(catalog, recovery::disabled(&switches)).with_config(recovery::configs(&switches));
+            let mut table = Table::new(catalog, recovery::disabled(&switches))
+                .with_config(recovery::configs(&switches))
+                .with_migration(migration);
             let mut actions = Vec::new();
             for item in std::mem::take(&mut slot.table.registered) {
                 if let Ok(Some(action)) = table.register(&item.plugin, &item.name, item.background) {
@@ -507,6 +566,27 @@ impl BuiltinRegistry {
 
     pub fn is_enabled(&self, id: &str) -> bool {
         self.slot.lock().unwrap_or_else(PoisonError::into_inner).table.enabled(id)
+    }
+
+    pub fn is_feature_enabled(&self, id: &str) -> bool {
+        self.slot.lock().unwrap_or_else(PoisonError::into_inner).table.feature_enabled(id)
+    }
+
+    pub fn sync_migration(&self) -> bool {
+        self.wait_until_ready();
+        let (changed, actions) = {
+            let mut slot = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
+            let Some(dir) = slot.file.as_deref().and_then(Path::parent).map(Path::to_path_buf) else {
+                return false;
+            };
+            let next = builtin_migration::snapshot_in(&dir, std::env::var(STAGE_ENV_VAR).ok().as_deref());
+            slot.table.sync_migration(next)
+        };
+        run_all(actions);
+        if changed {
+            self.listed_after(true);
+        }
+        changed
     }
 
     pub fn config(&self, id: &str) -> Map<String, Value> {
@@ -558,7 +638,13 @@ impl BuiltinRegistry {
             let intact = seen.intact;
             let reading = if intact && own.intact { own } else { seen };
             let Resolved { switches, guessed } = recovery::resolve(&slot.table.catalog, &reading, &slot.fallback());
-            let changes = slot.table.adopt(&switches);
+            let mut changes = slot.table.adopt(&switches);
+            if let Some(dir) = file.parent() {
+                let snap = builtin_migration::snapshot_in(dir, std::env::var(STAGE_ENV_VAR).ok().as_deref());
+                let (mig_changed, mig_actions) = slot.table.sync_migration(snap);
+                changes.switched |= mig_changed;
+                changes.actions.extend(mig_actions);
+            }
             let settled = slot.guessed && !guessed;
             slot.broken = !intact;
             slot.guessed = guessed;
@@ -643,6 +729,14 @@ pub fn follow(content: &str, seen: Reading) -> Followed {
 
 pub fn is_enabled(id: &str) -> bool {
     global().is_enabled(id)
+}
+
+pub fn is_feature_enabled(id: &str) -> bool {
+    global().is_feature_enabled(id)
+}
+
+pub fn sync_migration() -> bool {
+    global().sync_migration()
 }
 
 pub fn config(id: &str) -> Map<String, Value> {
