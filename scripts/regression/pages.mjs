@@ -72,6 +72,7 @@ export const PAGES = [
   "plugin/plugin-collapsed-width.html",
   "plugin/plugin-ui.html",
   "settings/settings.html?test=1",
+  "settings/settings-about-contributors.html",
   "settings/settings-onyx.html?skin=onyx&page=themeStyle",
   "settings/settings-sidebar.html",
   "settings/settings-actions.html",

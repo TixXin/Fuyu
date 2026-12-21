@@ -15,6 +15,9 @@ import {
   normalizeContributorsView,
   saveContributorsView,
 } from "../../../src/desktop/ui/features/updater/contributors/storage.ts";
+import "./settingsCategorySlot.mjs";
+import { searchCategories } from "../../../src/desktop/ui/windows/settings/categories.ts";
+import { en as enCategories, zhCN as zhCategories } from "../../../src/desktop/ui/i18n/sections/settings/categories.ts";
 
 function withMockStorage(run) {
   const store = new Map();
@@ -154,4 +157,16 @@ test("contributors view storage normalizes invalid values, persists selection an
     assert.equal(store.get(CONTRIBUTORS_VIEW_STORAGE_KEY), "tideline");
     assert.equal(loadContributorsView(), "tideline");
   });
+});
+
+test("settings search finds aboutContributors in Chinese and English", () => {
+  const describe = (page) => [
+    zhCategories[page] ?? "",
+    zhCategories.keywords[page] ?? "",
+    enCategories[page] ?? "",
+    enCategories.keywords[page] ?? "",
+  ].join(" ");
+  for (const query of ["贡献者", "致谢", "鸣谢", "contributors", "credits"]) {
+    assert.ok(searchCategories(query, describe).includes("aboutContributors"), `expected query "${query}" to find aboutContributors`);
+  }
 });

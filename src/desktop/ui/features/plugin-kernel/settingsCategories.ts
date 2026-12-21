@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { Bell, Blocks, Bot, BrainCircuit, Cable, CalendarDays, Clapperboard, ClipboardList, Compass, Crop, FolderSync, Gauge, Inbox, Info, Keyboard, Languages, LayoutDashboard, LayoutTemplate, ListRestart, ListTodo, MemoryStick, MessageCircle, MessagesSquare, Mic, MousePointerClick, Music, Network, Palette, PanelRight, Plug, Server, ShieldCheck, SlidersHorizontal, Sparkles, Store, Timer, Volume2, Workflow } from "lucide-react";
+import { Bell, Blocks, Bot, BrainCircuit, Cable, CalendarDays, Clapperboard, ClipboardList, Compass, Crop, FolderSync, Gauge, Inbox, Info, Keyboard, Languages, LayoutDashboard, LayoutTemplate, ListRestart, ListTodo, MemoryStick, MessageCircle, MessagesSquare, Mic, MousePointerClick, Music, Network, Palette, PanelRight, Plug, Server, ShieldCheck, SlidersHorizontal, Sparkles, Store, Timer, Users, Volume2, Workflow } from "lucide-react";
 import type { PlatformFeature } from "../../lib/platform.ts";
 import { defineSlot, type SettingsCategoryMeta } from "./slots.ts";
 
@@ -75,10 +75,11 @@ export const BUILTIN_CATEGORIES = [
   { id: "pluginMarket", icon: Store },
   { id: "actions", icon: Workflow },
   { id: "pluginDiagnostics", icon: MemoryStick },
-  { id: "about", icon: Info, group: null, tabs: ["about", "aboutChangelog", "aboutPlugins", "aboutHelp"], aliases: ["updates"] },
+  { id: "about", icon: Info, group: null, tabs: ["about", "aboutChangelog", "aboutPlugins", "aboutHelp", "aboutContributors"], aliases: ["updates"] },
   { id: "aboutChangelog", icon: Info, aliases: ["aboutHistory"] },
   { id: "aboutPlugins", icon: Blocks },
   { id: "aboutHelp", icon: Info },
+  { id: "aboutContributors", icon: Users },
 ] as const satisfies readonly BuiltinCategory[];
 
 type Builtin = (typeof BUILTIN_CATEGORIES)[number];

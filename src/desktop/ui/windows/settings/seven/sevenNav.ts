@@ -118,7 +118,7 @@ export const SEVEN_ENTRIES: readonly SevenEntry[] = [
   {
     id: "about",
     footer: true,
-    pages: ["about", "aboutChangelog", "aboutPlugins", "aboutHelp"],
+    pages: ["about", "aboutChangelog", "aboutPlugins", "aboutHelp", "aboutContributors"],
   },
 ];
 

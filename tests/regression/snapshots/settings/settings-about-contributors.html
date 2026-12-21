@@ -1,0 +1,741 @@
+<body>
+  <div id="root">
+    <main class="settings-stage stage--font-system">
+      <div class="settings-layout" data-tauri-drag-region="true">
+        <div class="window-buttons">
+          <button aria-label="最小化" class="window-buttons__button" type="button">
+            <svg aria-hidden="true" class="lucide lucide-minus" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.4" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-label="最大化" class="window-buttons__button" type="button">
+            <svg aria-hidden="true" class="lucide lucide-square" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.4" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-label="关闭" class="window-buttons__button window-buttons__button--close" type="button">
+            <svg aria-hidden="true" class="lucide lucide-x" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.4" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+        </div>
+        <div class="settings-sidebar-card" data-tauri-drag-region="true">
+          <nav aria-label="设置分类" class="settings-sidebar">
+            <div class="settings-sidebar__search">
+              <svg aria-hidden="true" class="lucide lucide-search" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+              <input aria-label="搜索设置" placeholder="搜索设置" spellcheck="false" type="text" value="致谢">
+              <button aria-label="清除搜索" class="settings-sidebar__search-clear" type="button">
+                <svg aria-hidden="true" class="lucide lucide-x" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+              </button>
+            </div>
+            <div class="settings-sidebar__list"></div>
+            <div class="settings-sidebar__footer">
+              <ul>
+                <li>
+                  <button aria-current="page" class="settings-sidebar__item settings-sidebar__item--active" data-category="about" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                    <span>
+                      关于
+                    </span>
+                  </button>
+                  <ul class="settings-sidebar__hits">
+                    <li>
+                      <button class="settings-sidebar__hit settings-sidebar__hit--tab" data-tab="aboutContributors" type="button">
+                        <span>
+                          贡献者
+                        </span>
+                      </button>
+                    </li>
+                  </ul>
+                </li>
+              </ul>
+            </div>
+          </nav>
+        </div>
+        <div class="settings-content" data-page="aboutContributors" data-page-width="standard">
+          <div class="settings-page__header" data-tauri-drag-region="true">
+            <h1 class="settings-page__title" data-tauri-drag-region="true">
+              关于
+            </h1>
+            <div class="settings-page__actions">
+              <div class="layout-switch">
+                <button aria-expanded="false" aria-haspopup="menu" aria-label="窗口排法 · 经典侧栏" class="layout-switch__button" type="button">
+                  <svg aria-hidden="true" class="lucide lucide-panels-top-left" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                  <span>
+                    经典侧栏
+                  </span>
+                  <svg aria-hidden="true" class="lucide lucide-chevron-down" fill="none" height="12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="12" xmlns="http://www.w3.org/2000/svg"></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div aria-label="关于" class="settings-tabs" data-tauri-drag-region="true" role="tablist">
+            <button aria-selected="false" class="settings-tabs__tab" data-tab="about" role="tab" tabindex="-1" type="button">
+              概览
+            </button>
+            <button aria-selected="false" class="settings-tabs__tab" data-tab="aboutChangelog" role="tab" tabindex="-1" type="button">
+              更新日志
+            </button>
+            <button aria-selected="false" class="settings-tabs__tab" data-tab="aboutPlugins" role="tab" tabindex="-1" type="button">
+              插件系统
+            </button>
+            <button aria-selected="false" class="settings-tabs__tab" data-tab="aboutHelp" role="tab" tabindex="-1" type="button">
+              帮助和交流群
+            </button>
+            <button aria-selected="true" class="settings-tabs__tab settings-tabs__tab--active" data-tab="aboutContributors" role="tab" tabindex="0" type="button">
+              贡献者
+            </button>
+          </div>
+          <div class="editor-panel">
+            <div class="about-page">
+              <section aria-label="贡献者" class="settings-group contrib-page" data-contributors-view="isles" tabindex="-1">
+                <header class="contrib-topbar">
+                  <div class="contrib-topbar__heading">
+                    <h2 class="contrib-topbar__title">
+                      贡献者
+                    </h2>
+                    <p class="contrib-topbar__sub">
+                      致所有把想法、代码与耐心借给这座小岛的人
+                    </p>
+                  </div>
+                  <div aria-label="切换贡献者视图" class="contrib-switcher" role="tablist">
+                    <button aria-label="浮屿群岛" aria-selected="true" class="contrib-switcher__btn contrib-switcher__btn--active" data-view="isles" role="tab" title="浮屿群岛" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-compass" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span class="contrib-switcher__label">
+                        浮屿群岛
+                      </span>
+                    </button>
+                    <button aria-label="片尾字幕" aria-selected="false" class="contrib-switcher__btn" data-view="credits" role="tab" title="片尾字幕" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-film" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span class="contrib-switcher__label">
+                        片尾字幕
+                      </span>
+                    </button>
+                    <button aria-label="潮汐时间线" aria-selected="false" class="contrib-switcher__btn" data-view="tideline" role="tab" title="潮汐时间线" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-waves-horizontal" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span class="contrib-switcher__label">
+                        潮汐时间线
+                      </span>
+                    </button>
+                    <button aria-label="致谢卡片墙" aria-selected="false" class="contrib-switcher__btn" data-view="wall" role="tab" title="致谢卡片墙" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-layout-grid" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <span class="contrib-switcher__label">
+                        致谢卡片墙
+                      </span>
+                    </button>
+                  </div>
+                </header>
+                <div class="contrib-stage" data-active-view="isles" role="tabpanel">
+                  <div class="contrib-isles" data-reduced-motion="false">
+                    <section class="contrib-isles__ocean">
+                      <div class="contrib-isles__header">
+                        <div class="contrib-isles__brand">
+                          <img alt="" aria-hidden="true" class="contrib-isles__logo" draggable="false" height="30" src="data:image/svg+xml,%3csvg%20xmlns='http://www.w3.org/2000/svg'%20width='1024'%20height='1024'%20viewBox='0%200%2064%2064'%3e%3ctitle%3e浮屿%20Fuyu%3c/title%3e%3cdefs%3e%3cclipPath%20id='fy-tile'%3e%3crect%20x='1'%20y='1'%20width='62'%20height='62'%20rx='15'/%3e%3c/clipPath%3e%3cradialGradient%20id='fy-glow-1'%20gradientUnits='userSpaceOnUse'%20cx='10'%20cy='58'%20r='34'%3e%3cstop%20offset='0'%20stop-color='%2300C2FF'%20stop-opacity='.8'/%3e%3cstop%20offset='1'%20stop-color='%2300C2FF'%20stop-opacity='0'/%3e%3c/radialGradient%3e%3cradialGradient%20id='fy-glow-2'%20gradientUnits='userSpaceOnUse'%20cx='52'%20cy='40'%20r='32'%3e%3cstop%20offset='0'%20stop-color='%232D5BFF'%20stop-opacity='.75'/%3e%3cstop%20offset='1'%20stop-color='%232D5BFF'%20stop-opacity='0'/%3e%3c/radialGradient%3e%3cradialGradient%20id='fy-glow-3'%20gradientUnits='userSpaceOnUse'%20cx='50'%20cy='2'%20r='28'%3e%3cstop%20offset='0'%20stop-color='%237A3DFF'%20stop-opacity='.6'/%3e%3cstop%20offset='1'%20stop-color='%237A3DFF'%20stop-opacity='0'/%3e%3c/radialGradient%3e%3cradialGradient%20id='fy-glow-4'%20gradientUnits='userSpaceOnUse'%20cx='2'%20cy='8'%20r='18'%3e%3cstop%20offset='0'%20stop-color='%2300FFC8'%20stop-opacity='.3'/%3e%3cstop%20offset='1'%20stop-color='%2300FFC8'%20stop-opacity='0'/%3e%3c/radialGradient%3e%3clinearGradient%20id='fy-body'%20gradientUnits='userSpaceOnUse'%20x1='0'%20y1='7'%20x2='0'%20y2='45'%3e%3cstop%20offset='0'%20stop-color='%23DFF6FF'/%3e%3cstop%20offset='1'%20stop-color='%236CC4FF'/%3e%3c/linearGradient%3e%3clinearGradient%20id='fy-sheen'%20x1='0'%20y1='0'%20x2='0'%20y2='1'%3e%3cstop%20offset='0'%20stop-color='%23FFFFFF'%20stop-opacity='.16'/%3e%3cstop%20offset='.45'%20stop-color='%23FFFFFF'%20stop-opacity='0'/%3e%3c/linearGradient%3e%3cfilter%20id='fy-halo'%20x='-40%25'%20y='-40%25'%20width='180%25'%20height='180%25'%3e%3cfeGaussianBlur%20stdDeviation='4'/%3e%3c/filter%3e%3c/defs%3e%3cg%20clip-path='url(%23fy-tile)'%3e%3crect%20width='64'%20height='64'%20fill='%2303101F'/%3e%3crect%20width='64'%20height='64'%20fill='url(%23fy-glow-1)'/%3e%3crect%20width='64'%20height='64'%20fill='url(%23fy-glow-2)'/%3e%3crect%20width='64'%20height='64'%20fill='url(%23fy-glow-3)'/%3e%3crect%20width='64'%20height='64'%20fill='url(%23fy-glow-4)'/%3e%3cg%20transform='translate(4.5%209.4)%20scale(.86)'%3e%3cpath%20d='M5%2030.5C5%2016%2017%207%2032%207S59%2016%2059%2030.5c0%203-2.4%205.5-5.4%205.5H51.88A6.6%206.6%200%200%201%2041.35%2043.68A6.6%206.6%200%200%201%2032%2043.63A6.6%206.6%200%200%201%2022.65%2043.68A6.6%206.6%200%200%201%2012.12%2036H10.4C7.4%2036%205%2033.5%205%2030.5Z'%20fill='%236FD0FF'%20opacity='.75'%20filter='url(%23fy-halo)'/%3e%3cpath%20d='M5%2030.5C5%2016%2017%207%2032%207S59%2016%2059%2030.5c0%203-2.4%205.5-5.4%205.5H51.88A6.6%206.6%200%200%201%2041.35%2043.68A6.6%206.6%200%200%201%2032%2043.63A6.6%206.6%200%200%201%2022.65%2043.68A6.6%206.6%200%200%201%2012.12%2036H10.4C7.4%2036%205%2033.5%205%2030.5Z'%20fill='url(%23fy-body)'/%3e%3cellipse%20cx='20'%20cy='14'%20rx='7.5'%20ry='3.4'%20transform='rotate(-26%2020%2014)'%20fill='%23FFFFFF'%20opacity='.7'/%3e%3ccircle%20cx='29'%20cy='10.2'%20r='1.5'%20fill='%23FFFFFF'%20opacity='.8'/%3e%3cellipse%20cx='17.6'%20cy='31.5'%20rx='3.6'%20ry='2.2'%20fill='%23FF7FA5'%20opacity='.8'/%3e%3cellipse%20cx='46.4'%20cy='31.5'%20rx='3.6'%20ry='2.2'%20fill='%23FF7FA5'%20opacity='.8'/%3e%3cellipse%20cx='24'%20cy='25'%20rx='2.8'%20ry='4'%20fill='%230E2340'/%3e%3cellipse%20cx='40'%20cy='25'%20rx='2.8'%20ry='4'%20fill='%230E2340'/%3e%3ccircle%20cx='25'%20cy='23.3'%20r='.95'%20fill='%23FFFFFF'/%3e%3ccircle%20cx='41'%20cy='23.3'%20r='.95'%20fill='%23FFFFFF'/%3e%3c/g%3e%3crect%20width='64'%20height='64'%20fill='url(%23fy-sheen)'/%3e%3c/g%3e%3crect%20x='1.4'%20y='1.4'%20width='61.2'%20height='61.2'%20rx='14.6'%20fill='none'%20stroke='%23FFFFFF'%20stroke-opacity='.16'%20stroke-width='.8'/%3e%3c/svg%3e" width="30">
+                          <div class="contrib-isles__titles">
+                            <div class="contrib-isles__title">
+                              浮屿群岛
+                            </div>
+                            <div class="contrib-isles__sub">
+                              每一座漂浮的小岛，都让这片海面更亮一点
+                            </div>
+                          </div>
+                        </div>
+                        <div class="contrib-isles__meta">
+                          <span class="contrib-isles__count">
+                            共 30 座小岛 · 8 位代码 + 22 位议题
+                          </span>
+                          <span class="contrib-isles__guide">
+                            悬停或点击小岛查看详情
+                          </span>
+                        </div>
+                      </div>
+                      <div aria-label="浮屿贡献者群岛" class="contrib-isles__canvas" role="group" style="height: 620px">
+                        <svg aria-hidden="true" class="contrib-isles__arcs" preserveAspectRatio="none" viewBox="0 0 100 620">
+                          <path d="M 38 116 Q 50 62 62 108" fill="none" stroke="currentColor" stroke-dasharray="1.4 1.4" stroke-width="0.4"></path>
+                        </svg>
+                        <button aria-label="查看 flyl1u" aria-pressed="true" class="contrib-isle contrib-isle--origin contrib-isle--selected" data-isle-id="flyl1u" data-isle-kind="origin" style="left: 38%; top: 116px; --contrib-av-size: 64px; --contrib-dur: 5.7s; --contrib-delay: -4.3s" title="flyl1u" type="button">
+                          <span class="contrib-isle__bob">
+                            <span class="contrib-isle__halo">
+                              <span class="contrib-isle__dome">
+                                <span class="contrib-av" data-palette="6" style="width: 64px; height: 64px; font-size: 23px">
+                                  <span aria-hidden="true" class="contrib-av__init">
+                                    FL
+                                  </span>
+                                  <img alt="flyl1u" class="contrib-av__img" decoding="async" loading="lazy" src="/src/desktop/ui/features/updater/contributors/data/avatars/gh-flyl1u.png">
+                                </span>
+                              </span>
+                              <span class="contrib-isle__pip">
+                                起源
+                              </span>
+                            </span>
+                            <span aria-hidden="true" class="contrib-isle__base"></span>
+                            <span class="contrib-isle__label">
+                              flyl1u
+                            </span>
+                          </span>
+                        </button>
+                        <button aria-label="查看 TixXin" aria-pressed="false" class="contrib-isle contrib-isle--maintainer" data-isle-id="TixXin" data-isle-kind="maintainer" style="left: 62%; top: 108px; --contrib-av-size: 64px; --contrib-dur: 7s; --contrib-delay: -3.8s" title="TixXin" type="button">
+                          <span class="contrib-isle__bob">
+                            <span class="contrib-isle__halo">
+                              <span class="contrib-isle__dome">
+                                <span class="contrib-av" data-palette="5" style="width: 64px; height: 64px; font-size: 23px">
+                                  <span aria-hidden="true" class="contrib-av__init">
+                                    TX
+                                  </span>
+                                  <img alt="TixXin" class="contrib-av__img" decoding="async" loading="lazy" src="/src/desktop/ui/features/updater/contributors/data/avatars/gh-TixXin.png">
+                                </span>
+                              </span>
+                              <span class="contrib-isle__pip">
+                                主创
+                              </span>
+                            </span>
+                            <span aria-hidden="true" class="contrib-isle__base"></span>
+                            <span class="contrib-isle__label">
+                              TixXin
+                            </span>
+                          </span>
+                        </button>
+                        <button aria-label="查看 ShengLin1001" aria-pressed="false" class="contrib-isle contrib-isle--core" data-isle-id="ShengLin1001" data-isle-kind="core" style="left: 57.23%; top: 242px; --contrib-av-size: 52px; --contrib-dur: 6.8s; --contrib-delay: -4.1s" title="ShengLin1001" type="button">
+                          <span class="contrib-isle__bob">
+                            <span class="contrib-isle__halo">
+                              <span class="contrib-isle__dome">
+                                <span class="contrib-av" data-palette="2" style="width: 52px; height: 52px; font-size: 19px">
+                                  <span aria-hidden="true" class="contrib-av__init">
+                                    SL
+                                  </span>
+                                  <img alt="ShengLin1001" class="contrib-av__img" decoding="async" loading="lazy" src="/src/desktop/ui/features/updater/contributors/data/avatars/gh-ShengLin1001.png">
+                                </span>
+                              </span>
+                              <span class="contrib-isle__pip">
+                                核心
+                              </span>
+                            </span>
+                            <span aria-hidden="true" class="contrib-isle__base"></span>
+                            <span class="contrib-isle__label">
+                              ShengLin1001
+                            </span>
+                          </span>
+                        </button>
+                        <button aria-label="查看 yiumanlenong" aria-pressed="false" class="contrib-isle contrib-isle--code" data-isle-id="yiumanlenong" data-isle-kind="code" style="left: 74.11%; top: 214px; --contrib-av-size: 42px; --contrib-dur: 5.2s; --contrib-delay: -0.8s" title="yiumanlenong" type="button">
+                          <span class="contrib-isle__bob">
+                            <span class="contrib-isle__halo">
+                              <span class="contrib-isle__dome">
+                                <span class="contrib-av" data-palette="6" style="width: 42px; height: 42px; font-size: 15px">
+                                  <span aria-hidden="true" class="contrib-av__init">
+                                    YI
+                                  </span>
+                                  <img alt="yiumanlenong" class="contrib-av__img" decoding="async" loading="lazy" src="/src/desktop/ui/features/updater/contributors/data/avatars/gh-yiumanlenong.png">
+                                </span>
+                              </span>
+                            </span>
+                            <span aria-hidden="true" class="contrib-isle__base"></span>
+                            <span class="contrib-isle__label">
+                              yiumanlenong
+                            </span>
+                          </span>
+                        </button>
+                        <button aria-label="查看 abramovathekla621" aria-pressed="false" class="contrib-isle contrib-isle--code" data-isle-id="abramovathekla621" data-isle-kind="code" style="left: 82.05%; top: 97px; --contrib-av-size: 42px; --contrib-dur: 5.3s; --contrib-delay: -0.4s" title="abramovathekla621" type="button">
+                          <span class="contrib-isle__bob">
+                            <span class="contrib-isle__halo">
+                              <span class="contrib-isle__dome">
+                                <span class="contrib-av" data-palette="1" style="width: 42px; height: 42px; font-size: 15px">
+                                  <span aria-hidden="true" class="contrib-av__init">
+                                    AB
+                                  </span>
+                                  <img alt="abramovathekla621" class="contrib-av__img" decoding="async" loading="lazy" src="/src/desktop/ui/features/updater/contributors/data/avatars/gh-abramovathekla621.png">
+                                </span>
+                              </span>
+                            </span>
+                            <span aria-hidden="true" class="contrib-isle__base"></span>
+                            <span class="contrib-isle__label">
+                              abramovathekla621
+                            </span>
+                          </span>
+                        </button>
+                        <button aria-label="查看 feiyu-labs" aria-pressed="false" class="contrib-isle contrib-isle--code" data-isle-id="feiyu-labs" data-isle-kind="code" style="left: 27.37%; top: 244px; --contrib-av-size: 42px; --contrib-dur: 5.7s; --contrib-delay: -1.2s" title="feiyu-labs" type="button">
+                          <span class="contrib-isle__bob">
+                            <span class="contrib-isle__halo">
+                              <span class="contrib-isle__dome">
+                                <span class="contrib-av" data-palette="4" style="width: 42px; height: 42px; font-size: 15px">
+                                  <span aria-hidden="true" class="contrib-av__init">
+                                    FE
+                                  </span>
+                                  <img alt="feiyu-labs" class="contrib-av__img" decoding="async" loading="lazy" src="/src/desktop/ui/features/updater/contributors/data/avatars/gh-feiyu-labs.png">
+                                </span>
+                              </span>
+                            </span>
+                            <span aria-hidden="true" class="contrib-isle__base"></span>
+                            <span class="contrib-isle__label">
+                              feiyu-labs
+                            </span>
+                          </span>
+                        </button>
+                        <button aria-label="查看 Toastaspiring" aria-pressed="false" class="contrib-isle contrib-isle--code" data-isle-id="Toastaspiring" data-isle-kind="code" style="left: 10.23%; top: 110px; --contrib-av-size: 42px; --contrib-dur: 6.2s; --contrib-delay: -0.3s" title="Toastaspiring" type="button">
+                          <span class="contrib-isle__bob">
+                            <span class="contrib-isle__halo">
+                              <span class="contrib-isle__dome">
+                                <span class="contrib-av" data-palette="5" style="width: 42px; height: 42px; font-size: 15px">
+                                  <span aria-hidden="true" class="contrib-av__init">
+                                    TO
+                                  </span>
+                                  <img alt="Toastaspiring" class="contrib-av__img" decoding="async" loading="lazy" src="/src/desktop/ui/features/updater/contributors/data/avatars/gh-Toastaspiring.png">
+                                </span>
+                              </span>
+                            </span>
+                            <span aria-hidden="true" class="contrib-isle__base"></span>
+                            <span class="contrib-isle__label">
+                              Toastaspiring
+                            </span>
+                          </span>
+                        </button>
+                        <button aria-label="查看 QinqianFR" aria-pressed="false" class="contrib-isle contrib-isle--reporter" data-isle-id="reporter:QinqianFR" data-isle-kind="reporter" style="left: 14.23%; top: 263px; --contrib-av-size: 42px; --contrib-dur: 7.4s; --contrib-delay: -2.1s" title="QinqianFR" type="button">
+                          <span class="contrib-isle__bob">
+                            <span class="contrib-isle__halo">
+                              <span class="contrib-isle__dome">
+                                <span class="contrib-av" data-palette="5" style="width: 42px; height: 42px; font-size: 15px">
+                                  <span aria-hidden="true" class="contrib-av__init">
+                                    QF
+                                  </span>
+                                  <img alt="QinqianFR" class="contrib-av__img" decoding="async" loading="lazy" src="/src/desktop/ui/features/updater/contributors/data/avatars/gh-QinqianFR.png">
+                                </span>
+                              </span>
+                            </span>
+                            <span aria-hidden="true" class="contrib-isle__base"></span>
+                            <span class="contrib-isle__label">
+                              QinqianFR
+                            </span>
+                          </span>
+                        </button>
+                        <button aria-label="查看 Chenxuan-Xie" aria-pressed="false" class="contrib-isle contrib-isle--code" data-isle-id="Chenxuan-Xie" data-isle-kind="code" style="left: 50.71%; top: 361px; --contrib-av-size: 42px; --contrib-dur: 5.9s; --contrib-delay: -3.9s" title="Chenxuan-Xie" type="button">
+                          <span class="contrib-isle__bob">
+                            <span class="contrib-isle__halo">
+                              <span class="contrib-isle__dome">
+                                <span class="contrib-av" data-palette="6" style="width: 42px; height: 42px; font-size: 15px">
+                                  <span aria-hidden="true" class="contrib-av__init">
+                                    CX
+                                  </span>
+                                  <img alt="Chenxuan-Xie" class="contrib-av__img" decoding="async" loading="lazy" src="/src/desktop/ui/features/updater/contributors/data/avatars/gh-Chenxuan-Xie.png">
+                                </span>
+                              </span>
+                            </span>
+                            <span aria-hidden="true" class="contrib-isle__base"></span>
+                            <span class="contrib-isle__label">
+                              Chenxuan-Xie
+                            </span>
+                          </span>
+                        </button>
+                        <button aria-label="查看 leonsong09" aria-pressed="false" class="contrib-isle contrib-isle--reporter" data-isle-id="reporter:leonsong09" data-isle-kind="reporter" style="left: 74.27%; top: 354px; --contrib-av-size: 42px; --contrib-dur: 7.5s; --contrib-delay: -0.7s" title="leonsong09" type="button">
+                          <span class="contrib-isle__bob">
+                            <span class="contrib-isle__halo">
+                              <span class="contrib-isle__dome">
+                                <span class="contrib-av" data-palette="6" style="width: 42px; height: 42px; font-size: 15px">
+                                  <span aria-hidden="true" class="contrib-av__init">
+                                    LE
+                                  </span>
+                                  <img alt="leonsong09" class="contrib-av__img" decoding="async" loading="lazy" src="/src/desktop/ui/features/updater/contributors/data/avatars/gh-leonsong09.png">
+                                </span>
+                              </span>
+                            </span>
+                            <span aria-hidden="true" class="contrib-isle__base"></span>
+                            <span class="contrib-isle__label">
+                              leonsong09
+                            </span>
+                          </span>
+                        </button>
+                        <button aria-label="查看 lisiwen" aria-pressed="false" class="contrib-isle contrib-isle--reporter" data-isle-id="reporter:lisiwen" data-isle-kind="reporter" style="left: 90.28%; top: 273px; --contrib-av-size: 42px; --contrib-dur: 6.4s; --contrib-delay: -4.6s" title="lisiwen" type="button">
+                          <span class="contrib-isle__bob">
+                            <span class="contrib-isle__halo">
+                              <span class="contrib-isle__dome">
+                                <span class="contrib-av" data-palette="0" style="width: 42px; height: 42px; font-size: 15px">
+                                  <span aria-hidden="true" class="contrib-av__init">
+                                    LI
+                                  </span>
+                                  <img alt="lisiwen" class="contrib-av__img" decoding="async" loading="lazy" src="/src/desktop/ui/features/updater/contributors/data/avatars/gh-lisiwen.png">
+                                </span>
+                              </span>
+                            </span>
+                            <span aria-hidden="true" class="contrib-isle__base"></span>
+                            <span class="contrib-isle__label">
+                              lisiwen
+                            </span>
+                          </span>
+                        </button>
+                        <button aria-label="查看 pengtao0809-ui" aria-pressed="false" class="contrib-isle contrib-isle--reporter" data-isle-id="reporter:pengtao0809-ui" data-isle-kind="reporter" style="left: 31.95%; top: 374px; --contrib-av-size: 42px; --contrib-dur: 7.3s; --contrib-delay: -0.6s" title="pengtao0809-ui" type="button">
+                          <span class="contrib-isle__bob">
+                            <span class="contrib-isle__halo">
+                              <span class="contrib-isle__dome">
+                                <span class="contrib-av" data-palette="4" style="width: 42px; height: 42px; font-size: 15px">
+                                  <span aria-hidden="true" class="contrib-av__init">
+                                    PE
+                                  </span>
+                                  <img alt="pengtao0809-ui" class="contrib-av__img" decoding="async" loading="lazy" src="/src/desktop/ui/features/updater/contributors/data/avatars/gh-pengtao0809-ui.png">
+                                </span>
+                              </span>
+                            </span>
+                            <span aria-hidden="true" class="contrib-isle__base"></span>
+                            <span class="contrib-isle__label">
+                              pengtao0809-ui
+                            </span>
+                          </span>
+                        </button>
+                        <button aria-label="查看 Boomkalaki" aria-pressed="false" class="contrib-isle contrib-isle--reporter" data-isle-id="reporter:Boomkalaki" data-isle-kind="reporter" style="left: 19.39%; top: 345px; --contrib-av-size: 34px; --contrib-dur: 5.7s; --contrib-delay: -1.7s" title="Boomkalaki" type="button">
+                          <span class="contrib-isle__bob">
+                            <span class="contrib-isle__halo">
+                              <span class="contrib-isle__dome">
+                                <span class="contrib-av" data-palette="1" style="width: 34px; height: 34px; font-size: 12px">
+                                  <span aria-hidden="true" class="contrib-av__init">
+                                    BO
+                                  </span>
+                                  <img alt="Boomkalaki" class="contrib-av__img" decoding="async" loading="lazy" src="/src/desktop/ui/features/updater/contributors/data/avatars/gh-Boomkalaki.png">
+                                </span>
+                              </span>
+                            </span>
+                            <span aria-hidden="true" class="contrib-isle__base"></span>
+                          </span>
+                        </button>
+                        <button aria-label="查看 chenzean" aria-pressed="false" class="contrib-isle contrib-isle--reporter" data-isle-id="reporter:chenzean" data-isle-kind="reporter" style="left: 91.53%; top: 362px; --contrib-av-size: 34px; --contrib-dur: 5.9s; --contrib-delay: -4s" title="chenzean" type="button">
+                          <span class="contrib-isle__bob">
+                            <span class="contrib-isle__halo">
+                              <span class="contrib-isle__dome">
+                                <span class="contrib-av" data-palette="1" style="width: 34px; height: 34px; font-size: 12px">
+                                  <span aria-hidden="true" class="contrib-av__init">
+                                    CH
+                                  </span>
+                                  <img alt="chenzean" class="contrib-av__img" decoding="async" loading="lazy" src="/src/desktop/ui/features/updater/contributors/data/avatars/gh-chenzean.png">
+                                </span>
+                              </span>
+                            </span>
+                            <span aria-hidden="true" class="contrib-isle__base"></span>
+                          </span>
+                        </button>
+                        <button aria-label="查看 011584651" aria-pressed="false" class="contrib-isle contrib-isle--reporter" data-isle-id="reporter:011584651" data-isle-kind="reporter" style="left: 10.89%; top: 345px; --contrib-av-size: 34px; --contrib-dur: 5.2s; --contrib-delay: -3.1s" title="011584651" type="button">
+                          <span class="contrib-isle__bob">
+                            <span class="contrib-isle__halo">
+                              <span class="contrib-isle__dome">
+                                <span class="contrib-av" data-palette="2" style="width: 34px; height: 34px; font-size: 12px">
+                                  <span aria-hidden="true" class="contrib-av__init">
+                                    01
+                                  </span>
+                                  <img alt="011584651" class="contrib-av__img" decoding="async" loading="lazy" src="/src/desktop/ui/features/updater/contributors/data/avatars/gh-011584651.png">
+                                </span>
+                              </span>
+                            </span>
+                            <span aria-hidden="true" class="contrib-isle__base"></span>
+                          </span>
+                        </button>
+                        <button aria-label="查看 100730088" aria-pressed="false" class="contrib-isle contrib-isle--reporter" data-isle-id="reporter:100730088" data-isle-kind="reporter" style="left: 90.98%; top: 194px; --contrib-av-size: 34px; --contrib-dur: 7.2s; --contrib-delay: -1.5s" title="100730088" type="button">
+                          <span class="contrib-isle__bob">
+                            <span class="contrib-isle__halo">
+                              <span class="contrib-isle__dome">
+                                <span class="contrib-av" data-palette="0" style="width: 34px; height: 34px; font-size: 12px">
+                                  <span aria-hidden="true" class="contrib-av__init">
+                                    10
+                                  </span>
+                                  <img alt="100730088" class="contrib-av__img" decoding="async" loading="lazy" src="/src/desktop/ui/features/updater/contributors/data/avatars/gh-100730088.png">
+                                </span>
+                              </span>
+                            </span>
+                            <span aria-hidden="true" class="contrib-isle__base"></span>
+                          </span>
+                        </button>
+                        <button aria-label="查看 cslaaaa" aria-pressed="false" class="contrib-isle contrib-isle--reporter" data-isle-id="reporter:cslaaaa" data-isle-kind="reporter" style="left: 44.99%; top: 452px; --contrib-av-size: 34px; --contrib-dur: 5.5s; --contrib-delay: -1.9s" title="cslaaaa" type="button">
+                          <span class="contrib-isle__bob">
+                            <span class="contrib-isle__halo">
+                              <span class="contrib-isle__dome">
+                                <span class="contrib-av" data-palette="2" style="width: 34px; height: 34px; font-size: 12px">
+                                  <span aria-hidden="true" class="contrib-av__init">
+                                    CS
+                                  </span>
+                                  <img alt="cslaaaa" class="contrib-av__img" decoding="async" loading="lazy" src="/src/desktop/ui/features/updater/contributors/data/avatars/gh-cslaaaa.png">
+                                </span>
+                              </span>
+                            </span>
+                            <span aria-hidden="true" class="contrib-isle__base"></span>
+                          </span>
+                        </button>
+                        <button aria-label="查看 czxdsg" aria-pressed="false" class="contrib-isle contrib-isle--reporter" data-isle-id="reporter:czxdsg" data-isle-kind="reporter" style="left: 74.38%; top: 435px; --contrib-av-size: 34px; --contrib-dur: 6.8s; --contrib-delay: -4.3s" title="czxdsg" type="button">
+                          <span class="contrib-isle__bob">
+                            <span class="contrib-isle__halo">
+                              <span class="contrib-isle__dome">
+                                <span class="contrib-av" data-palette="6" style="width: 34px; height: 34px; font-size: 12px">
+                                  <span aria-hidden="true" class="contrib-av__init">
+                                    CZ
+                                  </span>
+                                  <img alt="czxdsg" class="contrib-av__img" decoding="async" loading="lazy" src="/src/desktop/ui/features/updater/contributors/data/avatars/gh-czxdsg.png">
+                                </span>
+                              </span>
+                            </span>
+                            <span aria-hidden="true" class="contrib-isle__base"></span>
+                          </span>
+                        </button>
+                        <button aria-label="查看 gaowqspace" aria-pressed="false" class="contrib-isle contrib-isle--reporter" data-isle-id="reporter:gaowqspace" data-isle-kind="reporter" style="left: 62.99%; top: 451px; --contrib-av-size: 34px; --contrib-dur: 6s; --contrib-delay: -4.9s" title="gaowqspace" type="button">
+                          <span class="contrib-isle__bob">
+                            <span class="contrib-isle__halo">
+                              <span class="contrib-isle__dome">
+                                <span class="contrib-av" data-palette="3" style="width: 34px; height: 34px; font-size: 12px">
+                                  <span aria-hidden="true" class="contrib-av__init">
+                                    GA
+                                  </span>
+                                  <img alt="gaowqspace" class="contrib-av__img" decoding="async" loading="lazy" src="/src/desktop/ui/features/updater/contributors/data/avatars/gh-gaowqspace.png">
+                                </span>
+                              </span>
+                            </span>
+                            <span aria-hidden="true" class="contrib-isle__base"></span>
+                          </span>
+                        </button>
+                        <button aria-label="查看 hudie486" aria-pressed="false" class="contrib-isle contrib-isle--reporter" data-isle-id="reporter:hudie486" data-isle-kind="reporter" style="left: 10.45%; top: 449px; --contrib-av-size: 34px; --contrib-dur: 5.2s; --contrib-delay: -1.1s" title="hudie486" type="button">
+                          <span class="contrib-isle__bob">
+                            <span class="contrib-isle__halo">
+                              <span class="contrib-isle__dome">
+                                <span class="contrib-av" data-palette="0" style="width: 34px; height: 34px; font-size: 12px">
+                                  <span aria-hidden="true" class="contrib-av__init">
+                                    HU
+                                  </span>
+                                  <img alt="hudie486" class="contrib-av__img" decoding="async" loading="lazy" src="/src/desktop/ui/features/updater/contributors/data/avatars/gh-hudie486.png">
+                                </span>
+                              </span>
+                            </span>
+                            <span aria-hidden="true" class="contrib-isle__base"></span>
+                          </span>
+                        </button>
+                        <button aria-label="查看 Jazzzy126" aria-pressed="false" class="contrib-isle contrib-isle--reporter" data-isle-id="reporter:Jazzzy126" data-isle-kind="reporter" style="left: 34.99%; top: 475px; --contrib-av-size: 34px; --contrib-dur: 7.4s; --contrib-delay: -3.6s" title="Jazzzy126" type="button">
+                          <span class="contrib-isle__bob">
+                            <span class="contrib-isle__halo">
+                              <span class="contrib-isle__dome">
+                                <span class="contrib-av" data-palette="0" style="width: 34px; height: 34px; font-size: 12px">
+                                  <span aria-hidden="true" class="contrib-av__init">
+                                    JA
+                                  </span>
+                                  <img alt="Jazzzy126" class="contrib-av__img" decoding="async" loading="lazy" src="/src/desktop/ui/features/updater/contributors/data/avatars/gh-Jazzzy126.png">
+                                </span>
+                              </span>
+                            </span>
+                            <span aria-hidden="true" class="contrib-isle__base"></span>
+                          </span>
+                        </button>
+                        <button aria-label="查看 jyzhiyu" aria-pressed="false" class="contrib-isle contrib-isle--reporter" data-isle-id="reporter:jyzhiyu" data-isle-kind="reporter" style="left: 83.11%; top: 441px; --contrib-av-size: 34px; --contrib-dur: 5.9s; --contrib-delay: -0.8s" title="jyzhiyu" type="button">
+                          <span class="contrib-isle__bob">
+                            <span class="contrib-isle__halo">
+                              <span class="contrib-isle__dome">
+                                <span class="contrib-av" data-palette="3" style="width: 34px; height: 34px; font-size: 12px">
+                                  <span aria-hidden="true" class="contrib-av__init">
+                                    JY
+                                  </span>
+                                  <img alt="jyzhiyu" class="contrib-av__img" decoding="async" loading="lazy" src="/src/desktop/ui/features/updater/contributors/data/avatars/gh-jyzhiyu.png">
+                                </span>
+                              </span>
+                            </span>
+                            <span aria-hidden="true" class="contrib-isle__base"></span>
+                          </span>
+                        </button>
+                        <button aria-label="查看 leliu" aria-pressed="false" class="contrib-isle contrib-isle--reporter" data-isle-id="reporter:leliu" data-isle-kind="reporter" style="left: 20.98%; top: 469px; --contrib-av-size: 34px; --contrib-dur: 6.6s; --contrib-delay: -2.1s" title="leliu" type="button">
+                          <span class="contrib-isle__bob">
+                            <span class="contrib-isle__halo">
+                              <span class="contrib-isle__dome">
+                                <span class="contrib-av" data-palette="6" style="width: 34px; height: 34px; font-size: 12px">
+                                  <span aria-hidden="true" class="contrib-av__init">
+                                    LE
+                                  </span>
+                                  <img alt="leliu" class="contrib-av__img" decoding="async" loading="lazy" src="/src/desktop/ui/features/updater/contributors/data/avatars/gh-leliu.png">
+                                </span>
+                              </span>
+                            </span>
+                            <span aria-hidden="true" class="contrib-isle__base"></span>
+                          </span>
+                        </button>
+                        <button aria-label="查看 lingruoying1012-code" aria-pressed="false" class="contrib-isle contrib-isle--reporter" data-isle-id="reporter:lingruoying1012-code" data-isle-kind="reporter" style="left: 63.27%; top: 343px; --contrib-av-size: 34px; --contrib-dur: 5.6s; --contrib-delay: -1.6s" title="lingruoying1012-code" type="button">
+                          <span class="contrib-isle__bob">
+                            <span class="contrib-isle__halo">
+                              <span class="contrib-isle__dome">
+                                <span class="contrib-av" data-palette="2" style="width: 34px; height: 34px; font-size: 12px">
+                                  <span aria-hidden="true" class="contrib-av__init">
+                                    LI
+                                  </span>
+                                  <img alt="lingruoying1012-code" class="contrib-av__img" decoding="async" loading="lazy" src="/src/desktop/ui/features/updater/contributors/data/avatars/gh-lingruoying1012-code.png">
+                                </span>
+                              </span>
+                            </span>
+                            <span aria-hidden="true" class="contrib-isle__base"></span>
+                          </span>
+                        </button>
+                        <button aria-label="查看 Litge001" aria-pressed="false" class="contrib-isle contrib-isle--reporter" data-isle-id="reporter:Litge001" data-isle-kind="reporter" style="left: 52.06%; top: 538px; --contrib-av-size: 34px; --contrib-dur: 6.5s; --contrib-delay: -0.7s" title="Litge001" type="button">
+                          <span class="contrib-isle__bob">
+                            <span class="contrib-isle__halo">
+                              <span class="contrib-isle__dome">
+                                <span class="contrib-av" data-palette="2" style="width: 34px; height: 34px; font-size: 12px">
+                                  <span aria-hidden="true" class="contrib-av__init">
+                                    LI
+                                  </span>
+                                  <img alt="Litge001" class="contrib-av__img" decoding="async" loading="lazy" src="/src/desktop/ui/features/updater/contributors/data/avatars/gh-Litge001.png">
+                                </span>
+                              </span>
+                            </span>
+                            <span aria-hidden="true" class="contrib-isle__base"></span>
+                          </span>
+                        </button>
+                        <button aria-label="查看 Loong-ljl95" aria-pressed="false" class="contrib-isle contrib-isle--reporter" data-isle-id="reporter:Loong-ljl95" data-isle-kind="reporter" style="left: 70.45%; top: 526px; --contrib-av-size: 34px; --contrib-dur: 5.3s; --contrib-delay: -2.2s" title="Loong-ljl95" type="button">
+                          <span class="contrib-isle__bob">
+                            <span class="contrib-isle__halo">
+                              <span class="contrib-isle__dome">
+                                <span class="contrib-av" data-palette="6" style="width: 34px; height: 34px; font-size: 12px">
+                                  <span aria-hidden="true" class="contrib-av__init">
+                                    LO
+                                  </span>
+                                  <img alt="Loong-ljl95" class="contrib-av__img" decoding="async" loading="lazy" src="/src/desktop/ui/features/updater/contributors/data/avatars/gh-Loong-ljl95.png">
+                                </span>
+                              </span>
+                            </span>
+                            <span aria-hidden="true" class="contrib-isle__base"></span>
+                          </span>
+                        </button>
+                        <button aria-label="查看 PDDP258" aria-pressed="false" class="contrib-isle contrib-isle--reporter" data-isle-id="reporter:PDDP258" data-isle-kind="reporter" style="left: 33.4%; top: 565px; --contrib-av-size: 34px; --contrib-dur: 7.2s; --contrib-delay: -4.9s" title="PDDP258" type="button">
+                          <span class="contrib-isle__bob">
+                            <span class="contrib-isle__halo">
+                              <span class="contrib-isle__dome">
+                                <span class="contrib-av" data-palette="2" style="width: 34px; height: 34px; font-size: 12px">
+                                  <span aria-hidden="true" class="contrib-av__init">
+                                    PD
+                                  </span>
+                                  <img alt="PDDP258" class="contrib-av__img" decoding="async" loading="lazy" src="/src/desktop/ui/features/updater/contributors/data/avatars/gh-PDDP258.png">
+                                </span>
+                              </span>
+                            </span>
+                            <span aria-hidden="true" class="contrib-isle__base"></span>
+                          </span>
+                        </button>
+                        <button aria-label="查看 root-firefly" aria-pressed="false" class="contrib-isle contrib-isle--reporter" data-isle-id="reporter:root-firefly" data-isle-kind="reporter" style="left: 92.46%; top: 473px; --contrib-av-size: 34px; --contrib-dur: 5.5s; --contrib-delay: -4.8s" title="root-firefly" type="button">
+                          <span class="contrib-isle__bob">
+                            <span class="contrib-isle__halo">
+                              <span class="contrib-isle__dome">
+                                <span class="contrib-av" data-palette="4" style="width: 34px; height: 34px; font-size: 12px">
+                                  <span aria-hidden="true" class="contrib-av__init">
+                                    RO
+                                  </span>
+                                  <img alt="root-firefly" class="contrib-av__img" decoding="async" loading="lazy" src="/src/desktop/ui/features/updater/contributors/data/avatars/gh-root-firefly.png">
+                                </span>
+                              </span>
+                            </span>
+                            <span aria-hidden="true" class="contrib-isle__base"></span>
+                          </span>
+                        </button>
+                        <button aria-label="查看 zg327aa" aria-pressed="false" class="contrib-isle contrib-isle--reporter" data-isle-id="reporter:zg327aa" data-isle-kind="reporter" style="left: 19.18%; top: 553px; --contrib-av-size: 34px; --contrib-dur: 5.4s; --contrib-delay: -0.7s" title="zg327aa" type="button">
+                          <span class="contrib-isle__bob">
+                            <span class="contrib-isle__halo">
+                              <span class="contrib-isle__dome">
+                                <span class="contrib-av" data-palette="6" style="width: 34px; height: 34px; font-size: 12px">
+                                  <span aria-hidden="true" class="contrib-av__init">
+                                    ZG
+                                  </span>
+                                  <img alt="zg327aa" class="contrib-av__img" decoding="async" loading="lazy" src="/src/desktop/ui/features/updater/contributors/data/avatars/gh-zg327aa.png">
+                                </span>
+                              </span>
+                            </span>
+                            <span aria-hidden="true" class="contrib-isle__base"></span>
+                          </span>
+                        </button>
+                        <button aria-label="查看 zhu2452761862" aria-pressed="false" class="contrib-isle contrib-isle--reporter" data-isle-id="reporter:zhu2452761862" data-isle-kind="reporter" style="left: 79.22%; top: 541px; --contrib-av-size: 34px; --contrib-dur: 7.5s; --contrib-delay: -0.4s" title="zhu2452761862" type="button">
+                          <span class="contrib-isle__bob">
+                            <span class="contrib-isle__halo">
+                              <span class="contrib-isle__dome">
+                                <span class="contrib-av" data-palette="0" style="width: 34px; height: 34px; font-size: 12px">
+                                  <span aria-hidden="true" class="contrib-av__init">
+                                    ZH
+                                  </span>
+                                  <img alt="zhu2452761862" class="contrib-av__img" decoding="async" loading="lazy" src="/src/desktop/ui/features/updater/contributors/data/avatars/gh-zhu2452761862.png">
+                                </span>
+                              </span>
+                            </span>
+                            <span aria-hidden="true" class="contrib-isle__base"></span>
+                          </span>
+                        </button>
+                      </div>
+                      <div aria-hidden="true" class="contrib-isles__horizon"></div>
+                      <div aria-live="polite" class="contrib-isle-inspector" data-inspector-id="flyl1u">
+                        <div class="contrib-isle-inspector__main">
+                          <span class="contrib-av" data-palette="6" style="width: 44px; height: 44px; font-size: 16px">
+                            <span aria-hidden="true" class="contrib-av__init">
+                              FL
+                            </span>
+                            <img alt="flyl1u" class="contrib-av__img" decoding="async" loading="lazy" src="/src/desktop/ui/features/updater/contributors/data/avatars/gh-flyl1u.png">
+                          </span>
+                          <div class="contrib-isle-inspector__body">
+                            <div class="contrib-isle-inspector__head">
+                              <span class="contrib-isle-inspector__name">
+                                flyl1u
+                              </span>
+                              <span class="contrib-role-chip contrib-role-chip--origin">
+                                起源
+                              </span>
+                              <span class="contrib-isle-inspector__stat">
+                                142 次提交
+                              </span>
+                              <span class="contrib-isle-inspector__date">
+                                首次参与 2026-07-04
+                              </span>
+                            </div>
+                            <div class="contrib-isle-inspector__desc">
+                              上游项目 fly-island 的作者，写下第一行代码，为浮屿种下最初的灵感与骨架。
+                            </div>
+                          </div>
+                        </div>
+                        <a class="contrib-btn" href="https://github.com/flyl1u" rel="noopener noreferrer" target="_blank">
+                          <svg aria-hidden="true" class="lucide lucide-external-link" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          <span>
+                            查看 GitHub
+                          </span>
+                        </a>
+                      </div>
+                    </section>
+                    <section class="contrib-community-wave">
+                      <div class="contrib-community-wave__text">
+                        谢谢微信群里每一位截图、报 bug、提脑洞的你——浮屿很多打磨细节，都始于群里一句「这里好像有点怪」。
+                      </div>
+                      <div class="contrib-bot-pills">
+                        <a class="contrib-bot-pill" href="https://github.com/TixXin/fuyu" rel="noopener noreferrer" target="_blank" title="收集群里反馈并自动推进修复与整理。">
+                          <svg aria-hidden="true" class="lucide lucide-bot" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          <span>
+                            Fuxi Autopilot
+                          </span>
+                        </a>
+                        <a class="contrib-bot-pill" href="https://github.com/dependabot" rel="noopener noreferrer" target="_blank" title="按时提醒更新依赖与安全补丁。">
+                          <svg aria-hidden="true" class="lucide lucide-bot" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                          <span>
+                            dependabot
+                          </span>
+                        </a>
+                      </div>
+                    </section>
+                    <section class="contrib-cta">
+                      <div class="contrib-cta__text">
+                        <div class="contrib-cta__title">
+                          你的名字也可以在这里
+                        </div>
+                        <div class="contrib-cta__desc">
+                          哪怕只是一条报错截图、一句翻译建议，或一个刚萌芽的插件想法。
+                        </div>
+                      </div>
+                      <div class="contrib-cta__actions">
+                        <a class="contrib-btn contrib-btn--primary" href="https://github.com/TixXin/fuyu" rel="noopener noreferrer" target="_blank">
+                          <svg aria-hidden="true" class="lucide lucide-git-branch" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                          <span>
+                            参与贡献
+                          </span>
+                        </a>
+                        <a class="contrib-btn" href="https://github.com/TixXin/fuyu/issues/new" rel="noopener noreferrer" target="_blank">
+                          <svg aria-hidden="true" class="lucide lucide-message-circle" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+                          <span>
+                            提个反馈
+                          </span>
+                        </a>
+                      </div>
+                    </section>
+                    <p class="contrib-colophon">
+                      数据快照截至 2026-12-21 · 随版本离线打包
+                    </p>
+                  </div>
+                </div>
+              </section>
+              <p class="about-colophon">
+                浮屿 v0.0.0-test · 以 AGPL-3.0 开源 · 用 Tauri 和 React 构建
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</body>

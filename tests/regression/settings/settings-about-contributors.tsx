@@ -1,0 +1,179 @@
+import { act, StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import "../../../src/desktop/ui/styles/tokens.css";
+import "../../../src/desktop/ui/styles/fonts.css";
+import "../../../src/desktop/ui/styles/base.css";
+import { SettingsWindow } from "../../../src/desktop/ui/windows/settings/SettingsWindow";
+import { saveSettingsLayout } from "../../../src/desktop/ui/windows/settings/island-first/storage";
+import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
+import { CONTRIBUTORS_VIEW_STORAGE_KEY } from "../../../src/desktop/ui/features/updater/contributors/storage";
+import "../shared/settingsMocks";
+import { until } from "../shared/pollUntil";
+
+const FIRST_LOAD_MS = 10_000;
+const query = new URLSearchParams(location.search);
+const showMode = query.has("show");
+const lang = query.get("lang") === "en" ? "en" : "zh-CN";
+const initialView = query.get("view");
+const lightMode = query.get("theme") === "light";
+
+Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
+const original = new Map(Object.entries(localStorage).filter(([key]) => key.startsWith("fuyu-")));
+const clear = () => {
+  for (const key of Object.keys(localStorage).filter((key) => key.startsWith("fuyu-"))) localStorage.removeItem(key);
+};
+window.addEventListener("beforeunload", () => {
+  clear();
+  for (const [key, value] of original) localStorage.setItem(key, value);
+});
+clear();
+localStorage.setItem(LOCALE_STORAGE_KEY, lang);
+localStorage.setItem("fuyu-save-directory", "");
+saveSettingsLayout("classic");
+if (initialView) {
+  localStorage.setItem(CONTRIBUTORS_VIEW_STORAGE_KEY, initialView);
+}
+if (lightMode) {
+  localStorage.setItem("fuyu-settings", JSON.stringify({ themeMode: "light" }));
+}
+
+const messages: string[] = [];
+const check = (condition: unknown, message: string) => {
+  if (!condition) throw new Error(message);
+  messages.push(`PASS ${message}`);
+};
+
+const click = async (target: HTMLElement | null | undefined) => {
+  if (!target) throw new Error("Nothing to click");
+  await act(async () => { target.click(); });
+};
+
+const typeSearch = async (value: string) => {
+  const input = document.querySelector<HTMLInputElement>(".settings-sidebar__search input");
+  if (!input) throw new Error("Missing sidebar search input");
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  await act(async () => {
+    setter.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+};
+
+const pressOn = async (target: HTMLElement | null, key: string) => {
+  if (!target) throw new Error(`Missing target for ${key}`);
+  await act(async () => {
+    target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  });
+};
+
+try {
+  const root = document.getElementById("root")!;
+  await act(async () => {
+    createRoot(root).render(
+      <StrictMode>
+        <I18nProvider>
+          <SettingsWindow />
+        </I18nProvider>
+      </StrictMode>,
+    );
+  });
+
+  await until(() => Boolean(document.querySelector(".settings-sidebar__item[data-category='about']")), FIRST_LOAD_MS);
+
+  if (showMode) {
+    await click(document.querySelector<HTMLElement>(".settings-sidebar__item[data-category='about']"));
+    await until(() => Boolean(document.querySelector(".settings-tabs__tab[data-tab='aboutContributors']")), FIRST_LOAD_MS);
+    await click(document.querySelector<HTMLElement>(".settings-tabs__tab[data-tab='aboutContributors']"));
+    await until(() => Boolean(document.querySelector(".contrib-page")), FIRST_LOAD_MS);
+    if (lightMode) {
+      document.documentElement.classList.add("island-light");
+      document.querySelector(".settings-stage")?.classList.add("settings-stage--light");
+    }
+    document.documentElement.dataset.testResult = "passed";
+  } else {
+    await typeSearch("致谢");
+    await until(() => Boolean(document.querySelector(".settings-sidebar__hit--tab[data-tab='aboutContributors']")));
+    check(
+      Boolean(document.querySelector(".settings-sidebar__hit--tab[data-tab='aboutContributors']")),
+      "Settings search finds the Contributors tab by keyword",
+    );
+    await click(document.querySelector<HTMLElement>(".settings-sidebar__hit--tab[data-tab='aboutContributors']"));
+    await until(() => Boolean(document.querySelector(".contrib-page")), FIRST_LOAD_MS);
+    check(
+      localStorage.getItem("fuyu-about-tab") === "contributors",
+      "Opening the Contributors tab remembers it in fuyu-about-tab",
+    );
+
+    const viewPage = () => document.querySelector<HTMLElement>(".contrib-page");
+    check(viewPage()?.dataset.contributorsView === "isles", "Contributors opens on Floating Isles by default");
+    const isles = document.querySelectorAll<HTMLButtonElement>(".contrib-isle[data-isle-id]");
+    check(isles.length >= 25, "Floating Isles renders code contributors and issue reporters on the sea");
+    const pipTexts = ["flyl1u", "TixXin", "ShengLin1001"].map(
+      (id) => document.querySelector(`.contrib-isle[data-isle-id='${id}'] .contrib-isle__pip`)?.textContent ?? "",
+    );
+    check(pipTexts.join(",") === "起源,主创,核心", "Origin, Lead, and Core contributors show role corner badges");
+    const reporterIsle = [...isles].find((el) => el.dataset.isleKind === "reporter");
+    check(Boolean(reporterIsle), "Floating Isles includes issue reporters");
+    await click(reporterIsle);
+    const inspector = document.querySelector<HTMLElement>(".contrib-isle-inspector");
+    check(
+      inspector?.dataset.inspectorId === reporterIsle!.dataset.isleId
+        && !inspector?.querySelector(".contrib-isle-inspector__desc"),
+      "Selecting a reporter updates the inspector and omits fabricated descriptions",
+    );
+
+    await click(document.querySelector<HTMLElement>(".contrib-switcher__btn[data-view='credits']"));
+    await until(() => viewPage()?.dataset.contributorsView === "credits");
+    check(
+      Boolean(document.querySelector(".contrib-credits__finale"))
+        && localStorage.getItem(CONTRIBUTORS_VIEW_STORAGE_KEY) === "credits",
+      "Clicking the switcher opens End Credits and persists view choice",
+    );
+
+    await pressOn(viewPage(), "ArrowRight");
+    await until(() => viewPage()?.dataset.contributorsView === "tideline");
+    check(
+      document.querySelectorAll(".contrib-tide").length >= 6
+        && localStorage.getItem(CONTRIBUTORS_VIEW_STORAGE_KEY) === "tideline",
+      "ArrowRight switches from End Credits to Tideline",
+    );
+
+    await pressOn(viewPage(), "ArrowRight");
+    await until(() => viewPage()?.dataset.contributorsView === "wall");
+    check(
+      document.querySelectorAll(".contrib-stat-tile").length === 4
+        && localStorage.getItem(CONTRIBUTORS_VIEW_STORAGE_KEY) === "wall",
+      "ArrowRight switches from Tideline to Thank-you Wall",
+    );
+
+    await click(document.querySelector<HTMLElement>(".contrib-filter-pill[data-wall-filter='code']"));
+    check(
+      document.querySelector(".contrib-filter-pill[data-wall-filter='code']")?.getAttribute("aria-pressed") === "true"
+        && document.querySelectorAll(".contrib-bento-card").length >= 2,
+      "Wall category filter narrows cards to the chosen contribution type",
+    );
+
+    await pressOn(viewPage(), "ArrowLeft");
+    await until(() => viewPage()?.dataset.contributorsView === "tideline");
+    check(viewPage()?.dataset.contributorsView === "tideline", "ArrowLeft switches back to Tideline");
+
+    await click(document.querySelector<HTMLElement>(".contrib-switcher__btn[data-view='isles']"));
+    await until(() => viewPage()?.dataset.contributorsView === "isles");
+    const flyIsle = document.querySelector<HTMLElement>(".contrib-isle[data-isle-id='flyl1u']");
+    if (flyIsle) await click(flyIsle);
+    check(
+      viewPage()?.dataset.contributorsView === "isles"
+        && localStorage.getItem(CONTRIBUTORS_VIEW_STORAGE_KEY) === "isles",
+      "Returning to Floating Isles leaves the page in a stable persisted state",
+    );
+
+    document.documentElement.dataset.testResult = "passed";
+  }
+} catch (error) {
+  document.documentElement.dataset.testResult = "failed";
+  messages.push(`FAIL ${String(error)}`);
+  console.error(error);
+} finally {
+  if (!showMode) {
+    document.getElementById("results")!.textContent = messages.join("\n");
+  }
+}

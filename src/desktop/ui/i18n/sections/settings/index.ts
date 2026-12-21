@@ -40,6 +40,7 @@ import type { SettingsPermissionsText } from "./permissions";
 import type { SettingsShortcutsText } from "./shortcuts";
 import type { SettingsPageShortcutsText } from "./pageShortcuts";
 import type { SettingsProjectText } from "./project";
+import type { SettingsContributorsText } from "./contributors";
 import type { SettingsAboutPluginsText } from "./aboutPlugins";
 import type { SettingsLanguageText } from "./language";
 import type { SettingsAppearanceText } from "./appearance";
@@ -101,6 +102,7 @@ import * as permissions from "./permissions.ts";
 import * as shortcuts from "./shortcuts.ts";
 import * as pageShortcuts from "./pageShortcuts.ts";
 import * as project from "./project.ts";
+import * as contributors from "./contributors.ts";
 import * as aboutPlugins from "./aboutPlugins.ts";
 import * as language from "./language.ts";
 import * as appearance from "./appearance.ts";
@@ -173,6 +175,7 @@ export type SettingsText = {
   pageShortcuts: SettingsPageShortcutsText;
 
   project: SettingsProjectText;
+  contributors: SettingsContributorsText;
 
   aboutPlugins: SettingsAboutPluginsText;
 
@@ -257,6 +260,7 @@ export const zhCN: SettingsText = {
   pageShortcuts: pageShortcuts.zhCN,
 
   project: project.zhCN,
+  contributors: contributors.zhCN,
 
   aboutPlugins: aboutPlugins.zhCN,
 
@@ -341,6 +345,7 @@ export const en: SettingsText = {
   pageShortcuts: pageShortcuts.en,
 
   project: project.en,
+  contributors: contributors.en,
 
   aboutPlugins: aboutPlugins.en,
 
