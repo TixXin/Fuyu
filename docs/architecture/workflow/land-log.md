@@ -12,6 +12,8 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-21 | Mac | #2284 | 2 | 约 6 分 | 约 55 分 | 1 | winrel 满载：verify 只挂 Phase 5 lifecycle E2E 60 秒超时，CI frontend 跑同一测试过了，`--unverified`；推到含 land-log 的提交，CI 重跑一轮 | 推手；E125.22 碰了宿主，autoland 验过、报「等总管审」，总管已放行；关了 #2278 |
+| 2026-12-21 | Mac | — | 3 | 约 6 分 | 25 分 | 1 | mq:verify 61f16c1fb 没过：verify；这一批到 61f16c1fb，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-21T09-54-01-310Z-61f16c1fb.log | autoland |
 | 2026-12-21 | Mac | #2279 | 2 | 无 | 约 5 分 | 0 | 无 | 推手；C289 只改 CSS、样式和回归页，`--unverified` 走 CI；关了 #2275；后面的 61f16c1fb 没带 |
 | 2026-12-21 | Mac | #2277 | 4 | 无 | 约 45 分 | 2 | winrel 负载：verify 两次各挂不同的计时测试（release-prebuild；worker-quarantine、builtins-off Timeout、remote-job.ps1），CI 全过，`--unverified` | 推手；E125.19 插件宿主隔离，总管核过；关了 #2238；新测试 worker-quarantine-and-guards 负载下不稳，已告诉总管 |
 | 2026-12-21 | Mac | #2276 | 1 | 约 40 分（发正式版时挂住） | 约 5 分 | 0 | 无 | 推手；D242 只改前端，`--unverified` 走 CI；关了 #2272（群反馈 FB-123）。0.3.19 正式版在开发版 PR 前被自动模式拦下，随后用户说「等下」，暂不发 |

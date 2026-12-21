@@ -199,7 +199,7 @@ export async function prepareAndWatchBuiltinMigration({
   return watchdog;
 }
 
-export async function installDevDiagnosis({ devLog, watch, dir, ctx, services, activities, diagnoseAll, appVersion, watchStatus, logs, extras, delayMs }) {
+export async function installDevDiagnosis({ devLog, watch, dir, ctx, services, activities, diagnoseAll, appVersion, watchStatus, logs, extras, delayMs, flushers = null }) {
   if (!devLog) return;
   let devConsole = null;
   if (watch) {
@@ -211,7 +211,7 @@ export async function installDevDiagnosis({ devLog, watch, dir, ctx, services, a
     devConsole?.sync();
     devLog.diagnosis(devLog.devIds().length > 0 ? diagnoseAll() : [], { appVersion });
   };
-  ctx.effect(() => watchStatus(ctx, logs, writeDiagnosis, { ...extras, usage: undefined, delayMs }), "development diagnosis");
+  ctx.effect(() => watchStatus(ctx, logs, writeDiagnosis, { ...extras, usage: undefined, delayMs, flushers }), "development diagnosis");
   writeDiagnosis();
 }
 

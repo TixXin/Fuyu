@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHook } from "node:async_hooks";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,36 +14,60 @@ const COUNTED = ["timers", "listeners", "services", "clients"];
 const HANDLES = new Set(["Timeout", "Immediate", "FSEventWrap", "StatWatcher", "TCPServerWrap", "TCPSocketWrap", "PipeWrap", "ProcessWrap", "UDPWrap"]);
 
 const cleanup = [];
+const chokidarThrottles = new Set();
+const throttleHook = createHook({
+  init(id, type) {
+    if (type !== "Timeout") return;
+    const stack = new Error().stack ?? "";
+    if (stack.includes("chokidar") && stack.includes("FSWatcher._throttle")) chokidarThrottles.add(id);
+  },
+  after(id) {
+    chokidarThrottles.delete(id);
+  },
+  destroy(id) {
+    chokidarThrottles.delete(id);
+  },
+});
+throttleHook.enable();
 after(async () => {
+  throttleHook.disable();
+  chokidarThrottles.clear();
   for (const step of cleanup.reverse()) await step();
 });
 
-const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const tick = () => new Promise((resolve) => setImmediate(resolve));
 
-async function until(check, ms = 5000) {
-  const deadline = Date.now() + ms;
-  while (Date.now() < deadline) {
-    if (check()) return true;
-    await pause(20);
-  }
-  return check();
+async function waitForStatus(host, check) {
+  if (check(host.status())) return;
+  await new Promise((resolve) => {
+    let off = () => {};
+    const inspect = (list) => {
+      if (!check(list)) return;
+      off();
+      resolve();
+    };
+    off = host.watchStatus((list) => inspect(list), 50);
+    inspect(host.status());
+  });
 }
 
 function handles() {
   const counts = new Map();
   for (const type of process.getActiveResourcesInfo()) if (HANDLES.has(type)) counts.set(type, (counts.get(type) ?? 0) + 1);
+  if (chokidarThrottles.size > 0 && counts.has("Timeout")) {
+    const adjusted = Math.max(0, counts.get("Timeout") - chokidarThrottles.size);
+    if (adjusted > 0) counts.set("Timeout", adjusted);
+    else counts.delete("Timeout");
+  }
   return counts;
 }
 
-async function quietHandles() {
-  let least = null;
-  for (let round = 0; round < 3; round += 1) {
-    await pause(25);
-    const now = handles();
-    if (!least) least = now;
-    else for (const type of new Set([...least.keys(), ...now.keys()])) least.set(type, Math.min(least.get(type) ?? 0, now.get(type) ?? 0));
-  }
-  return least;
+async function settledHandles(host) {
+  await host.settle();
+  host.saveAccess();
+  await tick();
+  await tick();
+  return handles();
 }
 
 async function hostOn(builtins, dir) {
@@ -56,14 +81,14 @@ async function hostOn(builtins, dir) {
 async function switchTo(host, dir, off) {
   writeFileSync(join(dir, "plugins.yml"), RUST_WRITES(off));
   const want = (plugin) => (off.includes(plugin.id) ? plugin.state === "disabled" : plugin.state !== "disabled");
-  await until(() => host.status().every(want));
+  await waitForStatus(host, (list) => list.every(want));
   await host.settle();
 }
 
 async function residueAfterOff(host, dir, id) {
   const found = [];
   await switchTo(host, dir, [id]);
-  const before = await quietHandles();
+  const before = await settledHandles(host);
   await switchTo(host, dir, []);
   if (host.status().find((plugin) => plugin.id === id)?.state === "dormant") await host.activation.activate(id, "check");
   const back = host.status().find((plugin) => plugin.id === id);
@@ -80,7 +105,7 @@ async function residueAfterOff(host, dir, id) {
   for (const client of host.clients()) {
     if (client.plugin === id) found.push(`${id} still has the window file ${client.path}`);
   }
-  const afterwards = await quietHandles();
+  const afterwards = await settledHandles(host);
   for (const [type, count] of afterwards) {
     if (count > (before.get(type) ?? 0)) found.push(`${id} left ${count - (before.get(type) ?? 0)} ${type} behind after one round of on and off`);
   }
@@ -110,10 +135,32 @@ test("settle returns only after the host has reread a changed configuration, so 
   writeFileSync(join(builtins, "builtins.json"), JSON.stringify({ format: 1, plugins: [{ id: "quiet", root: "quiet", host: "host/index.mjs" }] }));
   writeFileSync(join(builtins, "quiet", "host", "index.mjs"), 'export const name = "quiet";\nexport function apply() {}\n');
   const host = await hostOn(builtins, dir);
-  const before = (await quietHandles()).get("Timeout") ?? 0;
+  const before = (await settledHandles(host)).get("Timeout") ?? 0;
   await switchTo(host, dir, ["quiet"]);
   assert.equal(host.status().find((plugin) => plugin.id === "quiet")?.state, "disabled");
-  assert.equal((await quietHandles()).get("Timeout") ?? 0, before);
+  assert.equal((await settledHandles(host)).get("Timeout") ?? 0, before);
+});
+
+test("settle flushes internal status-watcher debounce timers so an immediate handle check sees no extra Timeout", { timeout: 30_000 }, async () => {
+  const root = mkdtempSync(join(tmpdir(), "builtins-off-debounce-"));
+  cleanup.push(() => rmSync(root, { recursive: true, force: true }));
+  const builtins = join(root, "builtins");
+  const dir = join(root, "data");
+  mkdirSync(join(builtins, "quiet", "host"), { recursive: true });
+  mkdirSync(dir);
+  writeFileSync(join(builtins, "builtins.json"), JSON.stringify({ format: 1, plugins: [{ id: "quiet", root: "quiet", host: "host/index.mjs" }] }));
+  writeFileSync(join(builtins, "quiet", "host", "index.mjs"), 'export const name = "quiet";\nexport function apply() {}\n');
+  writeFileSync(join(dir, "plugins.yml"), RUST_WRITES([]));
+  const host = await startHost({ dir, builtins, watch: false });
+  cleanup.push(() => host.stop());
+  await host.settle();
+  const baseline = handles().get("Timeout") ?? 0;
+  assert.equal(baseline, 0);
+  writeFileSync(join(dir, "plugins.yml"), RUST_WRITES(["quiet"]));
+  await host.reapplyConfig();
+  await host.settle();
+  assert.equal(host.status().find((plugin) => plugin.id === "quiet")?.state, "disabled");
+  assert.equal(handles().get("Timeout") ?? 0, baseline);
 });
 
 test("the check finds what a plugin leaves behind when it goes around ctx", { timeout: 30_000 }, async () => {

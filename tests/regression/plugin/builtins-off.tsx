@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import "../../../src/desktop/ui/styles/tokens.css";
 import { BUILTINS, FAKE, ledger, switchOff } from "./builtinsOffMocks";
-import { ownersOfItems, residue, seenIn, walk, type Domains } from "./builtinsOffWalk";
+import { flush, ownersOfItems, residue, seenIn, waitUntil, walk, type Domains } from "./builtinsOffWalk";
 import { classDomains, ipcDomains } from "../../../src/desktop/ui/features/plugin-kernel/featureDomains";
 import { defineSlot } from "../../../src/desktop/ui/features/plugin-kernel/slots";
 import { islandContributions, useIslandContributions } from "../../../src/desktop/ui/features/plugin-kernel/useIslandContributions";
@@ -72,14 +72,16 @@ const unmount = () => act(async () => {
   root?.unmount();
   root = null;
 });
-const pause = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
-
 async function offPass(id: string, table: Domains, fake = false) {
   await switchOff([id], fake);
   await mount();
   const before = ledger.snapshot().calls;
   const places = await walk();
-  await pause(150);
+  if (fake) {
+    await waitUntil(() => (ledger.snapshot().calls["lab_leaky_poll"] ?? 0) > (before["lab_leaky_poll"] ?? 0));
+  } else {
+    await flush();
+  }
   const found = residue(id, places, table, ledger, before);
   for (const left of islandContributions.byOwner()[id] ?? []) found.push(`${id}: still contributes ${left.kind}${"item" in left ? ` ${left.item}` : "key" in left ? ` ${left.key}` : ""} to the island`);
   await unmount();
