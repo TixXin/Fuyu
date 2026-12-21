@@ -41,7 +41,10 @@
 .island__glass-live::after {
   content: "";
   position: absolute;
-  inset: 0;
+  top: calc(-1 * var(--glass-live-y, 0px));
+  left: calc(-1 * var(--glass-live-x, 0px));
+  width: 100cqw;
+  height: 100cqh;
   background: var(--island-panel-fade, color-mix(in srgb, var(--island-background-color) calc(min(0.95, max(var(--glass-intensity, 0.25), var(--glass-live-frost))) * 100%), transparent));
   transition: --glass-live-frost var(--motion-slow) var(--motion-ease);
 }
