@@ -12,6 +12,7 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-21 | Mac | #2311 | 3 | 约 1 分 | 约 12 分 | 1 | 无 | 推手；G1.42 发正式版后更新 Homebrew tap（`scripts/release` 受保护，总管审过），autoland 的 `mq:verify 35b21b1c5` 全过（exe 沿用）后推手手动推；#2173 `--keep-open`（等下次正式版日志） |
 | 2026-12-21 | Mac | #2309 | 5 | 约 16 分 | 约 40 分 | 0 | 无 | 推手；C292、D247.2 名册工作流（`.github` 受保护，读过 diff），先 `mq:verify 09e179486` 全过；关 #2306，#2307 `--keep-open`（进行中） |
 | 2026-12-21 | Mac | — | 6 | 约 48 分 | 14 分 | 1 | mq:verify 5512c13e2 没过：verify、ci；这一批到 5512c13e2，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-21T15-23-34-031Z-5512c13e2.log；同一批推手已手动推（#2308，含 438ee3fcc 拆测试文件），这条作废 | autoland |
 | 2026-12-21 | Mac | #2308 | 7 | 无 | 约 25 分 | 1 | 合入前整合检查拒推：5512c13e2 后 contributors.test.mjs 428 行超限，推手拆出 contributors-schedule.test.mjs（438ee3fcc） | 推手；C291、D247.1、贡献者卡片与移除说明，`--unverified` 走 CI；关 #2303 #2304 |
