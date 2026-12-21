@@ -13,6 +13,7 @@ import {
   ISLAND_SIDE_ROW_HEIGHT,
   type IslandContribution,
 } from "./islandContributions.ts";
+import { earliestExpiry, isSurfaceLive } from "./islandSurfaceBridgeRules.ts";
 
 export const SURFACE_TRAIL_ITEM = "plugin-kernel.surface-trail";
 export const SURFACE_TRAIL_ACTION = "plugin-kernel.surface-trail.action";
@@ -78,15 +79,6 @@ export interface MappedAmbientSurface {
   activeTrail: ActivePluginSurfaceTrail | null;
   sideRows: ActivePluginSurfaceSideRow[];
   nextExpiryAt: number | null;
-}
-
-function isLive(expiresAt: number | null | undefined, now: number): boolean {
-  return expiresAt === null || expiresAt === undefined || expiresAt > now;
-}
-
-function earliest(current: number | null, candidate: number | null | undefined, now: number): number | null {
-  if (candidate === null || candidate === undefined || candidate <= now) return current;
-  return current === null ? candidate : Math.min(current, candidate);
 }
 
 function resolveAmbientLane(
@@ -161,8 +153,8 @@ export function mapAmbientSurfaceEntries(
     const demoted = Boolean(entry.demotion || prefs.demotions?.[entry.plugin] || options.demotions?.[entry.plugin]);
     const allowTone = !dnd && !demoted && pref.glow;
 
-    if (entry.trail && isLive(entry.trail.expiresAt, now)) {
-      nextExpiryAt = earliest(nextExpiryAt, entry.trail.expiresAt, now);
+    if (entry.trail && isSurfaceLive(entry.trail.expiresAt, now)) {
+      nextExpiryAt = earliestExpiry(nextExpiryAt, entry.trail.expiresAt, now);
       const lane = resolveAmbientLane(entry.trail.lane, pref.elevated && !dnd, demoted || dnd);
       const claimedAt = entry.trail.claimedAt ?? entry.trail.updatedAt;
       const candidate = {
@@ -177,8 +169,8 @@ export function mapAmbientSurfaceEntries(
       if (beatsAmbientIncumbent(candidate, bestTrail)) bestTrail = candidate;
     }
 
-    if (entry.sideRow && isLive(entry.sideRow.expiresAt, now)) {
-      nextExpiryAt = earliest(nextExpiryAt, entry.sideRow.expiresAt, now);
+    if (entry.sideRow && isSurfaceLive(entry.sideRow.expiresAt, now)) {
+      nextExpiryAt = earliestExpiry(nextExpiryAt, entry.sideRow.expiresAt, now);
       const item = `${SURFACE_SIDE_ROW_PREFIX}${entry.plugin}`;
       const actionId = entry.sideRow.command ? `${SURFACE_SIDE_ROW_ACTION_PREFIX}${entry.plugin}` : undefined;
       if (actionId && entry.sideRow.command) {
@@ -199,8 +191,8 @@ export function mapAmbientSurfaceEntries(
       contributions.push({ kind: "side", item, height: ISLAND_SIDE_ROW_HEIGHT });
     }
 
-    if (entry.badge && isLive(entry.badge.expiresAt, now)) {
-      nextExpiryAt = earliest(nextExpiryAt, entry.badge.expiresAt, now);
+    if (entry.badge && isSurfaceLive(entry.badge.expiresAt, now)) {
+      nextExpiryAt = earliestExpiry(nextExpiryAt, entry.badge.expiresAt, now);
       const target = entry.badge.page;
       const ownedSet = ownedPagesByPlugin?.get(entry.plugin);
       const ownsTarget = ownedSet ? ownedSet.has(target) : pagesByPlugin?.get(entry.plugin) === target;
@@ -221,10 +213,10 @@ export function mapAmbientSurfaceEntries(
       !demoted &&
       pref.glow &&
       entry.tint &&
-      isLive(entry.tint.expiresAt, now) &&
+      isSurfaceLive(entry.tint.expiresAt, now) &&
       HEX_COLOR_PATTERN.test(entry.tint.color)
     ) {
-      nextExpiryAt = earliest(nextExpiryAt, entry.tint.expiresAt, now);
+      nextExpiryAt = earliestExpiry(nextExpiryAt, entry.tint.expiresAt, now);
       const lane = resolveAmbientLane(entry.tint.lane, pref.elevated, false);
       const claimedAt = entry.tint.claimedAt ?? entry.tint.updatedAt;
       const candidate = {

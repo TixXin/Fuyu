@@ -86,6 +86,7 @@ export function IslandSurfaceRunner({
   mode?: string;
   page?: string;
   openEnabledPage?: (page: string) => void;
+  collapseIsland?: () => void;
 } = {}) {
   const prefs = usePluginSurfacePrefs();
   const { paused } = useNoticePause();

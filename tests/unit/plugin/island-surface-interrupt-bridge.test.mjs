@@ -149,8 +149,8 @@ test("bridge maps showBanner grow tiers, actions, flashWings expiry, requestPage
   const noticeContrib = mapped.contributions.find((c) => c.kind === "notice" && c.item === SURFACE_BANNER_ITEM);
   assert.ok(noticeContrib);
   assert.deepEqual(noticeContrib.grow, { width: 80, height: 56 });
-  assert.deepEqual(mapped.actions[`${SURFACE_BANNER_ACTION_PREFIX}0`], { plugin: "@alice/worker", command: "open-log" });
-  assert.deepEqual(mapped.actions[`${SURFACE_BANNER_ACTION_PREFIX}1`], { plugin: "@alice/worker", command: "rollback" });
+  assert.deepEqual(mapped.actions[`${SURFACE_BANNER_ACTION_PREFIX}0`], { plugin: "@alice/worker", command: "open-log", feedbackKind: "action" });
+  assert.deepEqual(mapped.actions[`${SURFACE_BANNER_ACTION_PREFIX}1`], { plugin: "@alice/worker", command: "rollback", feedbackKind: "action" });
 
   assert.equal(mapped.activeWings?.right?.text, "75%");
   assert.ok(mapped.contributions.some((c) => c.kind === "alert" && c.item === SURFACE_WINGS_ITEM));

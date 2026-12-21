@@ -14,7 +14,9 @@ import type {
   IslandContribution,
   IslandSummaryGrow,
 } from "./islandContributions.ts";
+import { earliestExpiry, isSurfaceLive } from "./islandSurfaceBridgeRules.ts";
 import { pageRequestKeyOf } from "./islandSurfaceDismiss.ts";
+import type { SurfaceActionBinding } from "./islandSurfaceBridge.ts";
 
 export { pageRequestKeyOf };
 
@@ -110,21 +112,12 @@ export interface ActivePluginSurfaceStatus {
 
 export interface MappedInterrupts {
   contributions: IslandContribution[];
-  actions: Record<string, { plugin: string; command: string }>;
+  actions: Record<string, SurfaceActionBinding>;
   activeBanner: ActivePluginSurfaceBanner | null;
   activeWings: ActivePluginSurfaceWings | null;
   activePageRequest: ActivePluginPageRequest | null;
   activeStatus: ActivePluginSurfaceStatus | null;
   nextExpiryAt: number | null;
-}
-
-function isLive(expiresAt: number | null | undefined, now: number): boolean {
-  return expiresAt === null || expiresAt === undefined || expiresAt > now;
-}
-
-function earliest(current: number | null, candidate: number | null | undefined, now: number): number | null {
-  if (candidate === null || candidate === undefined || candidate <= now) return current;
-  return current === null ? candidate : Math.min(current, candidate);
 }
 
 function sanitizeInterruptIcon(icon?: string): string | undefined {
@@ -172,7 +165,7 @@ export function mapInterruptContributions(
   let bestStatus: ActivePluginSurfaceStatus | null = null;
   let nextExpiryAt: number | null = null;
   const contributions: IslandContribution[] = [];
-  const actions: Record<string, { plugin: string; command: string }> = {};
+  const actions: Record<string, SurfaceActionBinding> = {};
 
   for (const entry of snapshot.plugins) {
     if (!entry || typeof entry.plugin !== "string" || !entry.plugin) continue;
@@ -180,8 +173,8 @@ export function mapInterruptContributions(
     const demoted = Boolean(entry.demotion || prefs.demotions?.[entry.plugin] || snapshot.demotions?.[entry.plugin]);
     const sourceName = entry.plugin;
 
-    if (!dnd && !demoted && pref.surface && entry.banner && isLive(entry.banner.expiresAt, now)) {
-      nextExpiryAt = earliest(nextExpiryAt, entry.banner.expiresAt, now);
+    if (!dnd && !demoted && pref.surface && entry.banner && isSurfaceLive(entry.banner.expiresAt, now)) {
+      nextExpiryAt = earliestExpiry(nextExpiryAt, entry.banner.expiresAt, now);
       if (!bestBanner || entry.banner.updatedAt < bestBanner.updatedAt) {
         const icon = sanitizeInterruptIcon(entry.banner.icon);
         bestBanner = {
@@ -203,11 +196,11 @@ export function mapInterruptContributions(
       }
     }
 
-    if (!dnd && !demoted && pref.surface && entry.wings && isLive(entry.wings.expiresAt, now)) {
+    if (!dnd && !demoted && pref.surface && entry.wings && isSurfaceLive(entry.wings.expiresAt, now)) {
       const left = sanitizeWingSlot(entry.wings.left);
       const right = sanitizeWingSlot(entry.wings.right);
       if (left || right) {
-        nextExpiryAt = earliest(nextExpiryAt, entry.wings.expiresAt, now);
+        nextExpiryAt = earliestExpiry(nextExpiryAt, entry.wings.expiresAt, now);
         if (!bestWings || entry.wings.updatedAt < bestWings.updatedAt) {
           bestWings = {
             plugin: entry.plugin,
@@ -222,14 +215,14 @@ export function mapInterruptContributions(
       }
     }
 
-    if (!dnd && !demoted && pref.surface && entry.pageRequest && isLive(entry.pageRequest.expiresAt, now)) {
+    if (!dnd && !demoted && pref.surface && entry.pageRequest && isSurfaceLive(entry.pageRequest.expiresAt, now)) {
       const req = entry.pageRequest;
       const owned = ownedPagesByPlugin?.get(entry.plugin);
       const allowedPage = owned !== undefined && owned.has(req.page);
       const allowedTier = req.urgent ? pref.urgentPage : true;
       const dismissed = dismissedPageRequests?.has(pageRequestKeyOf({ plugin: entry.plugin, updatedAt: req.updatedAt }));
       if (allowedPage && allowedTier && !dismissed) {
-        nextExpiryAt = earliest(nextExpiryAt, req.expiresAt, now);
+        nextExpiryAt = earliestExpiry(nextExpiryAt, req.expiresAt, now);
         const candidate: ActivePluginPageRequest = {
           plugin: entry.plugin,
           sourceName,
@@ -249,8 +242,8 @@ export function mapInterruptContributions(
       }
     }
 
-    if (!dnd && !demoted && pref.surface && pref.status && entry.status && isLive(entry.status.expiresAt, now)) {
-      nextExpiryAt = earliest(nextExpiryAt, entry.status.expiresAt, now);
+    if (!dnd && !demoted && pref.surface && pref.status && entry.status && isSurfaceLive(entry.status.expiresAt, now)) {
+      nextExpiryAt = earliestExpiry(nextExpiryAt, entry.status.expiresAt, now);
       const priority = Math.min(MAX_PLUGIN_STATUS_PRIORITY, Math.max(1, Math.round(entry.status.priority)));
       const blink = pref.elevated && entry.status.blink === true;
       const candidate: ActivePluginSurfaceStatus = {
