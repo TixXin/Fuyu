@@ -22,6 +22,7 @@ import { usePlaceNewPluginItems } from "./usePlaceNewPluginItems";
 import { useCollapsedItemNames } from "./useCollapsedItemNames";
 import { useCollapsedContent } from "./useCollapsedContent";
 import { useCenterClearance } from "./useCenterClearance";
+import { useSettledLineEntrance } from "./useSettledLineEntrance";
 import { COEXIST_MIN_BAR_WIDTH, resolveCenterUnits } from "./collapsedCenter";
 import { AlertPopup, NotchAlertLeading, NotchAlertTrailing, useActiveAlert } from "./NotchAlert";
 import { IslandSummary } from "./IslandSummary";
@@ -228,6 +229,7 @@ export function IslandCollapsedBar({
   const visibleCenterUnits = centerUnits.filter((unit) => !unit.ids.every((id) => overflow.shelved.has(id)));
   const showCenter = notch === null && visibleCenterUnits.length > 0;
   useCollapsedContent(barRef, notch === null);
+  useSettledLineEntrance(barRef);
   useCenterClearance(barRef, showCenter && !resolved.coexist && !isExpanded && !isTucked);
   const overflowKey = [...overflow.shelved].join("\n");
   useEffect(() => {

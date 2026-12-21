@@ -7,6 +7,7 @@ type Todos = ReturnType<typeof useTodos>;
 export type TodosIsland = Pick<Todos, "todos" | "activeTodoId" | "notebookProps" | "addTodoOn">;
 export type TodoLine = {
   title: string | null;
+  titleKey?: string | null;
   count: number | null;
   alertStage?: TodoReminderStage | null;
   countAlertStage?: TodoReminderStage | null;
