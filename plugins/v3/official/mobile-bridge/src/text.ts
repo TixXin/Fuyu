@@ -52,6 +52,7 @@ export interface Copy {
   desktopNamePlaceholder: string;
   discoverable: string;
   discoverableHint: string;
+  discoverableRisk: string;
   requestTitle: (name: string) => string;
   requestBody: (code: string) => string;
   requestAllow: string;
@@ -123,7 +124,8 @@ const ZH: Copy = {
   desktopName: "在手机上显示的名字",
   desktopNamePlaceholder: "默认用电脑名",
   discoverable: "让同一 Wi‑Fi 下的手机找到这台电脑",
-  discoverableHint: "手机打开浮屿就能看到这台电脑，点连接后这里会弹出确认，核对码一致再允许。",
+  discoverableHint: "默认关，扫码或粘贴配对码不受影响。打开后手机打开浮屿就能看到这台电脑，点连接后这里会弹出确认。",
+  discoverableRisk: "只在家里这类可信的网络里临时打开，配好就关；扫码配对更安全。",
   requestTitle: (name) => `「${name}」想连接这台电脑`,
   requestBody: (code) => `核对码 ${code}，和手机上显示的一样再点允许。`,
   requestAllow: "允许",
@@ -195,7 +197,8 @@ const EN: Copy = {
   desktopName: "Name shown on the phone",
   desktopNamePlaceholder: "The computer's name",
   discoverable: "Let phones on the same Wi-Fi find this computer",
-  discoverableHint: "Phones running Fuyu see this computer; tapping Connect asks you here first. Allow only when the check code matches.",
+  discoverableHint: "Off by default; scanning or pasting a pairing code still works. When on, phones running Fuyu see this computer and tapping Connect asks you here first.",
+  discoverableRisk: "Turn it on only briefly on a network you trust, such as at home, and off again once paired; scanning the pairing code is safer.",
   requestTitle: (name) => `"${name}" wants to connect to this computer`,
   requestBody: (code) => `Check code ${code}. Allow only if the phone shows the same code.`,
   requestAllow: "Allow",

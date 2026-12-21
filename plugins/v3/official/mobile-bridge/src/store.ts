@@ -39,7 +39,7 @@ function writeJson(dir: string, file: string, value: unknown): void {
   renameSync(`${path}.tmp`, path);
 }
 
-export const CONFIG_VERSION = 1;
+export const CONFIG_VERSION = 2;
 
 const OLD_DEFAULTS: BridgeConfig = { ...DEFAULT_CONFIG, ...LEGACY_DEFAULT_FLAGS };
 
@@ -48,12 +48,13 @@ export function readConfig(dir: string): BridgeConfig {
   const stored = readJson(dir, CONFIG_FILE);
   if (!stored || typeof stored !== "object" || Array.isArray(stored)) return normalizeConfig(null, OLD_DEFAULTS);
   const record = stored as Record<string, unknown>;
-  const versioned = typeof record.configVersion === "number";
-  const base = versioned ? DEFAULT_CONFIG : OLD_DEFAULTS;
+  const version = typeof record.configVersion === "number" ? record.configVersion : 0;
+  const base = version > 0 ? DEFAULT_CONFIG : OLD_DEFAULTS;
   const url = record.pushGatewayUrl;
-  const input = "pushMode" in record ? record : { ...record, pushMode: typeof url === "string" && url.trim() !== "" ? "custom" : hostedAvailable() ? "off" : "custom" };
+  const withPush = "pushMode" in record ? record : { ...record, pushMode: typeof url === "string" && url.trim() !== "" ? "custom" : hostedAvailable() ? "off" : "custom" };
+  const input = version >= CONFIG_VERSION ? withPush : { ...withPush, discoverable: false };
   const config = normalizeConfig(input, base);
-  if (!versioned) {
+  if (version < CONFIG_VERSION) {
     try {
       writeConfig(dir, config);
     } catch {

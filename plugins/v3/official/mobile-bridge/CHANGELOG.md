@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.38.1
+
+- 「让同一 Wi‑Fi 下的手机找到这台电脑」（局域网请求配对）改为默认关，老用户更新后也会关；扫码或粘贴配对码配对不受影响。需要时在设置里重新打开，打开时会提示只在可信网络里临时使用。
+
+- **Let phones on the same Wi-Fi find this computer** (LAN pair requests) is now off by default and is turned off on update; pairing by scanning or pasting a code is unchanged. You can turn it back on in settings, which now advises using it only briefly on a trusted network.
+
 ## 0.38.0
 
 - 支持手机锁屏与灵动岛实时进度推送：`push.register` / `push.setPrefs` 新增可选 `live` 开关与隐私级别（默认仅一级信息，不含会话标题），新增 `push.liveToken` 登记 iOS 实时活动更新令牌（经中继用途隔离的 `la` 授权码，与普通推送隔离）；安卓沿用 FCM 密文数据通道发送进行中进度；所有密文与现有推送使用同一端到端密钥；老版中继返回 400 时自动降级停发并标记，老版手机与老版电脑照常兼容。
