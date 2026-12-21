@@ -1,6 +1,166 @@
 # 设置窗口改版：参考分析与方案
 
-> 状态：历史调研（设置窗口改版已落地，见 `docs/design/settings.md`）。
+> **第三轮（2026-12-21，最新）**：用户说「现在的设置菜单窗口太乱了」，要求全网调研后忘掉以前和现在的设计、从零重新设计，先出预览页。结论和新结构见下面「2026-12-21：从零重新设计」，预览页是 [settings-reset-preview.html](../../investigations/previews/settings-reset-preview.html)。状态：等用户看预览，还没定，也还没建任务。
+>
+> 第一、二轮的状态：历史调研（那两轮的改版已落地，见 `docs/design/settings.md`）。
+
+## 2026-12-21：从零重新设计
+
+> 日期：2026-12-21。问题：设置窗口太乱，怎么从零重新组织（用户原话：「太乱了……忘掉之前和现在的设置菜单，重新全新设计」）。范围：平台规范（Apple HIG、微软应用设置指南、Android 设置设计指南、libadwaita）、系统设置应用（macOS、Windows 11、iOS 18、KDE）、同类和大型应用（PowerToys、Raycast、Alfred、VS Code、Zed、Obsidian、Linear、Discord、boring.notch）、设计文章（NN/g、Pennington、Spolsky、Neugierig、Slack Engineering、Toptal、人人都是产品经理）。相关任务：还没建。
+
+### 结论
+
+**乱在哪。** 不是侧栏项多（18 个在同类应用里算正常），是找一条设置要过四种不同的机关：侧栏 → 页内标签（一个入口最多 5 个）→ 标签下的分段按钮（「岛」一个入口下一共 11 页，AI Agent 7 页）→ 带面包屑的子页。此外还有一个概览首页、两种可切换的排法、功能关掉后从侧栏消失。调研到的应用里没有一个同时用这几样；Discord、Raycast 这两年都在往两层以内收。
+
+**新结构：三栏递进，层级只往右走。**
+
+```
+区域（6 个，固定）  →  这个区域里的页  →  这一页的设置
+功能 · 岛 · AI · 通知 · 快捷键 · 通用      （最底下单独一项：关于）
+```
+
+- 第一栏 6 个区域，不随功能开关增减。第二栏是当前区域的页。第三栏是一列分组卡片。
+- 全窗口不再有页内标签、分段子标签、面包屑、概览首页、两种排法。
+- 「功能」的第二栏就是功能列表：内置功能和已装插件在同一个列表里，每行带开关和一行当前状态；关着的也留在列表里。它顶替了原来概览页的功能卡片墙。
+- 提醒只在「通知」（谁在提醒 × 怎么提醒），快捷键只在「快捷键」；功能页最后有一组「在别处设置」，一行一个跳转。
+- 搜索在第一栏最上面，结果里的开关当场能拨，能筛「改过的」「本版新增」，能定位到那一行。
+
+**数字**（按 `searchIndex.json` 逐条归位，脚本核对过没有漏）：
+
+| | 现在 | 新结构 |
+|---|---|---|
+| 顶层入口 | 18 | 6 + 关于 |
+| 找一条设置最多过几层 | 4（侧栏、标签、分段、子页） | 2（区域、页） |
+| 有设置行的页 | 55 | 54 |
+| 设置行 | 510 | 501（另 9 条合并或去掉） |
+| 一打开能看到的行 | 510 | 323（其余在各组的折叠里） |
+| 排法 | 2 种 | 1 种 |
+
+**照着做的九条规矩**
+
+1. 一种导航，最多两层。（Raycast 设置；Discord 2026-05 把五页并成三页）
+2. 不叠标签，分不清组就用小标题。（NN/g：不要在一个标签控件里叠多排标签，标签越少越好）
+3. 功能的开关和它的设置在同一处；用不了的设置禁用，不藏。（PowerToys、Raycast、Obsidian；微软应用设置指南）
+4. 一页超过 15 条就拆；折叠只有一层。（Android 设置设计指南；微软：折叠不要套折叠）
+5. 列表里的小字写现在的状态，不写功能介绍。（Android 设置设计指南）
+6. 一个设置只有一处能改，别处只放跳转。（Slack 把四套互相打架的通知设置合成一套）
+7. 提醒集中，分成「提醒什么」和「怎么送达」。（Slack Engineering）
+8. 搜索直达某一条设置；改过的能筛出来、能单条恢复默认，而且「改没改过」要由统一的一层来算，不能每页手写。（VS Code；Android；KDE 的教训）
+9. 改了马上生效，没有保存按钮；打开就是上次那一页，不放仪表盘。（微软应用设置指南；PowerToys 首页只放开关和入口）
+
+**建议一起精简的选项**（等用户定，预览里暂时都还在）。依据是 Pennington、Spolsky、Linear 的同一个意思：每个选项都有代价，能由产品定的就别交给用户。
+
+- 设置窗口自己的换页动效 7 种、高亮方式 3 种、速度、跟着方向：只留一种，不给选。
+- 开合动画曲线 11 种、悬停效果 7 种：各留 3–4 种。
+- 液态玻璃 21 个参数：以预设为主，参数收进「微调」。
+- 面板渐隐 10 个参数：一个开关加三个档位。
+- 通知的样子里 6 个「停留多久」：合成「短 / 标准 / 长」三档。
+
+### 现状盘点
+
+数据来自 `src/desktop/ui/windows/settings/searchIndex.json`（510 行）和 `features/plugin-kernel/settingsCategories.ts`。
+
+| 现在的入口 | 页内标签和子页 | 行数 |
+|---|---|---|
+| 概览 | 子页「我改过的」 | 0 |
+| 通用 | 5 个标签 | 27 |
+| 岛 | 5 个标签，其中 4 个下面还有分段，共 11 页 | 178 |
+| 通知中心 | 4 个标签 + 6 个带面包屑的子页 | 82 |
+| 快捷键 | 3 个标签 | 21 |
+| 待办、日历、消息、计时器、音乐、剪贴板、截图、翻译与语音、文件中转 | 共 12 个标签 | 143 |
+| AI 服务 | 无 | 12 |
+| AI Agent | 3 个标签，其中 2 个下面还有分段，共 7 页 | 40 |
+| 插件 | 5 个标签 | 1 |
+| 关于 | 4 个标签 | 6 |
+
+「岛」一个入口占了三分之一的设置，页也最多；通知分在标签和子页两处；剪贴板的快捷键在剪贴板页和快捷键页各有一份。
+
+### 新结构里每个区域放什么
+
+| 区域 | 第二栏 | 来自原来的 |
+|---|---|---|
+| 功能 | 内置：待办、日历、消息、计时器、音乐、剪贴板、截图与录屏、翻译、语音输入、文件中转、动作；插件：已装的每个一行；底部：插件市场、管理与更新 | 「功能」组 9 个入口、插件 |
+| 岛（顶上是灵动岛总开关） | 样子：主题与颜色、材质与字体、收起的岛、岛上的项目、展开的面板、刘海（仅 Mac）；位置与动作：位置与屏幕、展开与收起、贴边与全屏、动效；其他形态：侧边翼与桌面组件 | 「岛」的 11 页、通用里的「桌面上显示什么」 |
+| AI（顶上是 AI Agent 总开关） | 模型：AI 服务；Agent：连接、审批、会话显示、额度与花费、远程与手机 | AI 服务、AI Agent |
+| 通知（顶上是暂停提醒） | 总览（来源 × 岛上 / 声音 / 手机）；谁在提醒：待办、日历、消息、计时器、AI Agent、系统提示；怎么提醒：通知的样子、声音、手机推送 | 通知中心和它的子页 |
+| 快捷键 | 全局、岛上、各窗口里 | 快捷键 |
+| 通用 | 启动与语言、数据与备份、跨设备同步、网络、本机接口 | 通用 |
+| 关于 | 版本与更新、更新日志、帮助与诊断 | 关于、通用里的诊断几行、内存监控入口 |
+
+合并或去掉的 9 条：「设置窗口的排法」（只剩一种排法）；通用里的「灵动岛」开关（变成「岛」顶上的总开关）；通知中心的「暂停提醒」（变成「通知」顶上的暂停开关）；剪贴板页的两条快捷键（和快捷键页重复）；外观页的两条桌面组件（和「桌面上显示什么」重复）；两处「按键查询」（合成快捷键页顶上的一个框）。
+
+**为什么是三栏，不是别的。** 510 条设置放不进「侧栏 + 一页」，中间一层躲不掉，可选的做法有四种：页内标签（现在的做法，叠了两层后就是 NN/g 说的反例）、侧栏里展开成树（选中哪项侧栏就变长一截，「功能」展开后又回到十七八行）、点进子页再返回（Windows 11、macOS 的做法，兄弟页之间来回要退一步）、第二栏列表。第二栏的好处是上一层一直看得见，功能列表上能直接放开关和状态，而且现在表单页本来就只用窗口宽度的六七成，多出来的宽度正好放它。Android 的指南也是这个意思：大屏上子页变成右边的详情。窗口窄时第一栏收成图标列，再窄就变成「先列表、再详情」两步。
+
+**落地时要守的契约**（还没开始做，先记下）：页面 id 和 `aliases` 不变，托盘、岛上、插件的「去设置」和旧链接照旧能打开对应的页；`fuyu-settings` 里的键和默认值不变；这一轮只动设置窗口的壳和页面的归属。
+
+### 调研要点
+
+**平台规范**
+- 微软应用设置指南：改了立即生效，不要确认按钮；用不上的设置把卡片禁用；「关于」放在设置页最下面；折叠不要套超过一层。（已打开原文核对）
+- Android 设置设计指南：15 条以上的设置分到子页；说明要短，显示设置的状态而不是描述它；层级深或复杂就加搜索；常用到的设置可以放到它影响的功能旁边。（已打开原文核对）
+- Apple HIG：设置只放不常改的；随时要调的放在所在界面里；不要重复系统已有的全局设置；设置窗口记住上次打开的那一格。
+- libadwaita：偏好对话框是「页 → 组 → 行」，子页用压栈的方式进出，自带搜索。
+
+**系统设置应用的教训**
+- macOS Ventura（2022）的系统设置被批评得最多的是：侧栏很长、窗口宽度固定、只能靠搜索找。（来自评测文章的搜索摘要，没打开原文）
+- iOS 18 把几十个 App 的设置收进底部一个「App」入口，因为主页被淹没了。（同上，动机是推断）
+- KDE 的「高亮改过的设置」功能好用但漏标很多页，Bugzilla 上有一串单子。（同上）
+
+**同类和大型应用**
+- Raycast：左侧栏分「全局页」和「扩展树」两区；每个扩展的命令各有开关、快捷键、别名；另有一张快捷键总表。
+- PowerToys 0.93 重做了首页：各模块的开关、快捷键一览、快速操作分成三块，顶部加了能跳到某一条设置的搜索。改的原因是旧首页分不清哪些开着、找快捷键慢。
+- VS Code：搜索优先，左边目录树；改过的设置左侧有色条，`@modified` 只看改过的，齿轮菜单里有恢复默认和复制这条设置的链接。
+- Obsidian：侧栏三区（选项、核心插件、社区插件），每个插件一行开关加齿轮；没有全局设置搜索，插件多了侧栏很长，社区靠插件来整理。
+- Linear：博客《Settings are not a design failure》，先分清「产品必须定对的默认」和「真正的偏好」，偏好才做成开关。
+- Discord：2025-12 起改版设置，2026-05 把 Appearance、Accessibility、Chat、Streamer Mode、Advanced 合并成三页。
+- boring.notch（Mac 刘海岛）：约 11 个分区，每个小组件一页。（二手更新日志）
+
+**设计文章**
+- NN/g《Tabs, Used Right》：标签名 1–2 个词，标签越少越好，不要在一个标签控件里叠多排。（已打开原文核对）
+- Slack Engineering《How Slack rebuilt notifications》：把四套互相冲突的偏好合成一套，把「提醒什么」和「怎么收到」分开，改成自动保存。（已打开原文核对）
+- Pennington《Free software UI》、Spolsky《Choices》、Neugierig《Why not add an option for that?》：每个选项都有代价（测试组合成倍增加、界面变难找），用户不关心的事由设计者定。
+- 人人都是产品经理两篇：设置的使用者是「永远的新手」，用得少、间隔长，老用户也记不住路径，所以先求易懂；不要把归不了类的全扔进「通用 / 高级」。
+
+### 没核实的
+
+- 「高级折叠区至少藏 3 项才值得做」「同一设置可以有多个入口但只有一份真实设置页」：调研时归在 Android 名下，但在 Android 设置设计指南那一页上没找到原句，可能出自 AOSP 的设置文档，没有逐句核对。上面的规矩没有引用这两句。
+- GNOME HIG「导航一层深度」「嵌套标签要避免」：只有搜索摘要。
+- macOS Sequoia / Tahoe 对系统设置的改进、Windows 11 设置首页的具体规则：没查到可靠来源。
+- NotchNook、Alcove、DynamicLake、MediaMate、BetterTouchTool、CleanShot X、Bartender、iStat Menus、uTools、Quicker、Snipaste、PixPin、Notion、Slack 的偏好设置、JetBrains、Arc、1Password、Figma、Telegram、Things 的设置结构：这次没查到可靠的一手资料，没有当成依据。
+
+### 来源
+
+都是 2026-12-21 查的。
+
+- 微软应用设置指南：<https://learn.microsoft.com/en-us/windows/apps/design/app-settings/guidelines-for-app-settings>
+- Android 设置设计指南：<https://developer.android.com/design/ui/mobile/guides/patterns/settings>
+- AOSP 设置信息架构：<https://source.android.com/docs/core/settings/info-architecture>
+- Apple HIG Settings：<https://developer.apple.com/design/human-interface-guidelines/settings>
+- libadwaita AdwPreferencesDialog：<https://gnome.pages.gitlab.gnome.org/libadwaita/doc/main/class.PreferencesDialog.html>
+- NN/g《Tabs, Used Right》：<https://www.nngroup.com/articles/tabs-used-right/>
+- NN/g《Progressive Disclosure》：<https://www.nngroup.com/articles/progressive-disclosure/>
+- Slack Engineering《How Slack rebuilt notifications》：<https://slack.engineering/how-slack-rebuilt-notifications/>
+- Pennington《Free software UI》：<https://ometer.com/preferences>
+- Spolsky《Choices》：<https://www.joelonsoftware.com/2000/04/12/choices/>
+- Neugierig《Why not add an option for that?》：<https://neugierig.org/software/blog/2018/07/options.html>
+- Toptal《Settings UX》：<https://www.toptal.com/designers/ux/settings-ux>
+- 人人都是产品经理《设计「设置页面」时会踩的 7 个坑》：<https://www.woshipm.com/?p=6169620>
+- 人人都是产品经理《浅谈"设置"场景：为永远的新手用户而设计》：<https://www.woshipm.com/pd/2370960.html>
+- Raycast 手册 Settings：<https://manual.raycast.com/settings>
+- PowerToys 0.93 发布说明：<https://devblogs.microsoft.com/commandline/powertoys-0-93-is-here-faster-command-palette-new-dashboard-ux-and-more/>
+- PowerToys General 设置文档：<https://learn.microsoft.com/en-us/windows/powertoys/general>
+- VS Code 设置文档：<https://code.visualstudio.com/docs/configure/settings>
+- Zed《How We Rebuilt Settings in Zed》：<https://zed.dev/blog/settings-ui>
+- Obsidian Settings：<https://obsidian.md/help/settings>
+- Linear《Settings are not a design failure》：<https://linear.app/blog/settings-are-not-a-design-failure>
+- Discord Patch Notes 2026-05-04：<https://discord.com/blog/discord-patch-notes-may-4-2026>
+- Alfred General Preferences：<https://www.alfredapp.com/help/general/>
+- boring.notch 更新日志（Softpedia，二手）：<https://mac.softpedia.com/progChangelog/Boring-Notch-Changelog-143461.html>
+- macOS Ventura 系统设置的批评（只看了搜索摘要）：<https://eclecticlight.co/2022/09/20/system-settings-in-ventura-a-turn-for-the-worse/>、<https://www.macstories.net/stories/macos-ventura-the-macstories-review/8>
+- iOS 18 设置的变化（只看了搜索摘要）：<https://9to5mac.com/2024/06/10/ios-18-settings-whats-new/>
+- KDE 高亮改过的设置（只看了搜索摘要）：<https://bugs.kde.org/show_bug.cgi?id=489536>
+
+## 2026-11-06：第一轮参考分析（历史）
 
 > **后续演进（2026-11-17）**：在设置窗口扩展至 23 个侧栏入口 / 50 个分类与子标签后的第 2 轮全网调研与全页优化设计计划见 [settings-window-redesign-v2.md](../../architecture/history/settings-window-redesign-v2.md)。
 >
