@@ -993,6 +993,39 @@ export function apply(ctx) {
   - `events()`：返回支持的全部语义事件名。
   - 事件：`changed`（可用音效包变更）。
 
+## 十七、动态界面插槽（`fuyu.slotPoints`、`ctx.slots.define`）
+
+从 0.3.19-beta.4 起，基座插件与第三方宿主插件可以自行开放界面插槽，接收并隔离渲染其他插件贡献的 React 组件或声明式视图，要求 `engines.fuyu` 下限不低于 `>=0.3.19-beta.4`：
+
+1. **在 `package.json` 声明 `fuyu.slotPoints`**（每插件最多 16 个）：
+   ```json
+   "fuyu": {
+     "client": { "plugin-window": "dist/window.js" },
+     "slotPoints": {
+       "alice.cards/v1": {
+         "surface": "plugin-window",
+         "kind": "list",
+         "perPlugin": 4,
+         "accepts": ["view", "react"],
+         "props": ["cardId", "width", "height"],
+         "permission": null
+       }
+     }
+   }
+   ```
+   - **命名与保留作用域**：第三方插件只能声明自身包作用域下的 `<scope>.<slot>/v<N>`（按清单 `name` 推导并精确比较段名，`fuyu.replaces` 不豁免插槽归属）；宿主表面前缀（`settings`、`island`、`plugin-window`、`desktop`、`side-dock`、`clipboard`、`tray-menu`、`builtin`）为保留作用域，第三方包名不得使用这些 scope，也不能声明或覆盖任何内建插槽或无作用域老插槽名。
+   - **字段说明**：必填 `surface`（`"island" | "desktop" | "settings" | "plugin-window" | "side-dock" | "clipboard"`）；可选 `kind`（`"list"` 默认或 `"single"`）、`perPlugin`（1–64，默认 4）、`max`、`groupBy`（仅 `list`）、`accepts`（`["view", "react"]` 非空子集）、`meta`（轻量 JSON Schema 子集，深度 ≤ 6、体积 ≤ 16 KB）、`props`（传给贡献方组件的属性名白名单，最多 32 个合法标识符，拒绝 `__proto__` / `constructor` / `prototype`）、`permission`（`null` 或已知浮屿权限名，贡献方须在 `fuyu.permissions` 声明）。
+2. **窗口代码消费插槽（`ctx.slots.define`）**：
+   - 宿主插件在对应窗口客户端调用 `const handle = ctx.slots.define("alice.cards/v1", spec?)`（运行时 `spec.props` 若提供，仅与清单 `props` 取交集，不可扩大白名单）。
+   - `handle` 为冻结句柄：`list(group?)` 返回脱敏后的只读 JSON 元数据（剥离 `component`、函数、Symbol 及异常访问器）；`onChange(fn)` 监听条目变化（各监听器独立 `try/catch` 隔离）；`render({ group?, id?, props?, select?, fallback?, onError? })` 或 `<handle.Slot ... />` 返回逐项包裹独立错误边界的密封元素；`dispose()` 主动释放句柄。
+   - **密封只防误用**：密封元素不直接暴露贡献方组件，按 `props` 白名单过滤属性，脱离渲染直接调用会抛错；但所有插件同在一个 JS 环境，有意拆解的宿主插件仍能在自己的渲染里拿到贡献方的渲染结果和组件，所以不要把它当成安全边界，敏感数据不要放进贡献方组件的闭包或属性里。
+   - **挂载稳定**：同一个贡献方条目（按 `插件 + id`）在宿主重渲染时保持挂载、状态不丢，只有白名单里的属性值变了（按 `Object.is` 比较）才重渲染贡献方组件；贡献方换了 `component`（或 `view`）才重新挂载。函数组件和 `React.memo` 包的函数组件由密封层直接调用，`memo` 自己的比较函数不生效，由上面的白名单比较代替。
+   - **浅拷贝与不可变传参**：为支持向贡献方传递回调函数，白名单 `props` 采用顶层浅拷贝并冻结外层属性对象；结构化对象或数组属性由各贡献方共享同一引用，宿主插件应传入 `Object.freeze` 处理过的不可变数据。
+3. **贡献方登记、等待区与分桶隔离**：
+   - 贡献方插件在 `fuyu.requires` 或 `fuyu.enhances` 中列出宿主插件、在 `fuyu.slots` 中声明目标插槽（以及要求的 `permission`），并在对应窗口（如跨插件窗口渲染时须提供 `fuyu.client["plugin-window"]`，浮屿不会把 `island` / `settings` 等其他窗口的客户端装进插件窗口）调用 `ctx.slots.add("alice.cards/v1", { id, component, ...meta })`。
+   - **先贡献、后定义等待区**：格式合法但宿主尚未加载的插槽名调用 `add()` 时不再立即抛 `no-slot`，而是进入有界等待区。上限按贡献方插件分配：每插件单插槽 16 条、每插件总计 64 条、每插件最多等 16 个未定义插槽；全局总计 1024 条只作兜底，且一个插件最多占全局的 1/8，所以一个插件刷满自己的额度挡不住别的插件。超限抛 `SlotError("too-many")` 并记录告警；格式非法的名字仍立即抛 `bad-name`。宿主 `define()` 后按原始登记顺序自动校验补发，条目在 `add()` 时就拷成快照，之后不再读贡献方的原对象；补发时不合宿主规则的条目（如 `accepts`、权限、缺分组字段）单独剔除、记告警并写进该贡献方的开发日志，不影响宿主 `define()` 成功和其余条目上架，只因 `perPlugin` 超额的条目留在等待区，宿主放宽规则后再补；同一插件对同一插槽重复 `define()` 时，后定义的释放后恢复先定义的那条规则，不会把插槽整个删掉；宿主停用或卸载时收起界面、保留登记并在重开后自动恢复。
+   - **按 `owner + id` 分桶**：动态插槽默认开启 `keyByOwner: true`，不同插件注册相同 `id` 的条目各自独立并存，不会互相顶掉。
+
 ---
 
 ## 各接口从哪版浮屿开始有
@@ -1018,5 +1051,6 @@ export function apply(ctx) {
 | 0.3.18-beta.1 | `capture/v1`、`drag/v1`、`intents/v1`、`island.surface/v1`、`mcp.client/v1`、`ocr/v1`、`sound/v1` | `tray-menu.card/v1` | `extensions`、`tray`，以及不写进 `inject` 的 `ctx.lifecycle`；`fuyu.activation` 的 `extends:` 条件 |
 | 0.3.18-beta.3 | `fuyu.desktop-widgets/v1`（实验接口） | | |
 | 0.3.18-beta.4 | `biometrics/v1` | | |
+| 0.3.19-beta.4 | | | `fuyu.slotPoints`、`ctx.slots.define` |
 
 弃用的接口在类型声明里标 `@deprecated`，`check` 给告警 `deprecated` 并写着换成什么；当前过渡期弃用的内部插槽为 `island.alert/v1`、`island.notice/v1`、`island.line/v1`、`island.side/v1`（均导向 `island.surface/v1`）。表的出处是 `@fuyu/plugin-base/protocol` 的 `INTERFACES`（npm 包里是 `fuyu-plugin/protocol`），每项有 `kind`、`since`，实验接口有 `experimental`，弃用的有 `deprecated: { since, use }`。浮屿新加服务、插槽、`ctx` 成员或接缝时，在 `packages/plugin-base/src/app/interfaces.mjs` 登记，`since` 写下一个要发的版本，服务的 `.d.mts` 写同样的 `@since`，再改这张表；测试会核对三处一致。

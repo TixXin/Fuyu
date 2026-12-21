@@ -34,6 +34,6 @@ export function SlotView<Props extends object, Meta extends object>({ slot, grou
       node
     );
   const pick = select && ((items: SlotItem[]) => select(items as unknown as SlotEntry<Props, Meta>[]) as unknown as SlotItem[]);
-  const propsFor = (item: SlotItem, props: Props | undefined) => (item.external ? externalSlotProps(slot.name, props) : props);
+  const propsFor = (item: SlotItem, props: Props | undefined) => (item.external ? externalSlotProps(slot.name, props, slot.registry) : props);
   return <SlotItems registry={slot.registry} name={slot.name} group={group} props={(rest as { props?: Props }).props} propsFor={propsFor} select={pick} wrap={wrap} onError={onError} />;
 }

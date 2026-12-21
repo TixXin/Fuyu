@@ -1,13 +1,13 @@
 import type { ComponentType } from "react";
-import { BUILTIN, createSlots, SlotError, slotWindow, type SlotItem, type SlotRegistry, type SlotRule } from "@fuyu/plugin-base/client/slots";
-import { SLOTS, type SlotName } from "@fuyu/plugin-base/protocol";
+import { BUILTIN, createSlots, SlotError, type SlotItem, type SlotRegistry } from "@fuyu/plugin-base/client/slots";
+import type { SlotName } from "@fuyu/plugin-base/protocol";
 import type { Translations } from "../../i18n";
 import { builtinPlugins, cachedDisabledBuiltinIds, disabledBuiltinIds, subscribeBuiltinPlugins } from "./builtinSwitches.ts";
 import { installIpcLedger, type IpcInternals } from "./ipcLedger.ts";
+import { builtinRulesForWindow, slotSurfaceOf, windowForSurface, type SlotSurface, type SlotWindow } from "./slotPointsRegistry.ts";
 import type { SlotTitle } from "./slotTitle.ts";
 
-export type { SlotName };
-export type SlotWindow = "island" | "desktop" | "settings" | "plugin-window" | "clipboard";
+export type { SlotName, SlotSurface, SlotWindow };
 
 export type SlotInput<Props extends object, Meta extends object> = Meta & {
   id: string;
@@ -25,7 +25,7 @@ export type SlotEntry<Props extends object, Meta extends object> = SlotInput<Pro
 };
 
 export interface SlotHandle<Props extends object, Meta extends object> {
-  readonly name: SlotName;
+  readonly name: string;
   readonly registry: SlotRegistry;
   add(item: SlotInput<Props, Meta>, owner?: string): () => void;
   items(group?: string): readonly SlotEntry<Props, Meta>[];
@@ -190,36 +190,24 @@ export interface SideDockActionMeta {
   run: (context: { edge: "left" | "right" }) => void | Promise<void>;
 }
 
-const SLOT_NAMES = Object.keys(SLOTS) as SlotName[];
-const SLOT_HOMES: Readonly<Record<string, SlotWindow>> = { "side-dock": "island" };
-
-function homeOf(name: SlotName): SlotWindow {
-  const window = slotWindow(name) ?? "";
-  return SLOT_HOMES[window] ?? (window as SlotWindow);
-}
-
-function rulesOf(window: SlotWindow): Record<string, SlotRule> {
-  if (window === "island" || window === "desktop") {
-    return Object.fromEntries(
-      SLOT_NAMES.filter((name) => {
-        const home = homeOf(name);
-        return home === "island" || home === "desktop";
-      }).map((name) => [name, SLOTS[name]]),
-    );
-  }
-  return Object.fromEntries(SLOT_NAMES.filter((name) => homeOf(name) === window).map((name) => [name, SLOTS[name]]));
-}
-
 const registries: Record<SlotWindow, SlotRegistry> = {
-  island: createSlots(rulesOf("island")),
-  desktop: createSlots(rulesOf("desktop")),
-  settings: createSlots(rulesOf("settings")),
-  "plugin-window": createSlots(rulesOf("plugin-window")),
-  clipboard: createSlots(rulesOf("clipboard")),
+  island: createSlots(builtinRulesForWindow("island")),
+  desktop: createSlots(builtinRulesForWindow("desktop")),
+  settings: createSlots(builtinRulesForWindow("settings")),
+  "plugin-window": createSlots(builtinRulesForWindow("plugin-window")),
+  clipboard: createSlots(builtinRulesForWindow("clipboard")),
 };
+
+export function allWindowRegistries(): Readonly<Record<SlotWindow, SlotRegistry>> {
+  return registries;
+}
 
 export function windowSlots(window: SlotWindow): SlotRegistry {
   return registries[window];
+}
+
+export function slotsBySurface(surface: SlotSurface, registry: SlotRegistry = windowSlots(windowForSurface(surface))): string[] {
+  return registry.names(surface);
 }
 
 export function followBuiltinSwitches(registry: SlotRegistry): () => void {
@@ -252,8 +240,8 @@ if (typeof window !== "undefined") {
   }
 }
 
-export function slotWindowOf(name: SlotName): SlotWindow {
-  return homeOf(name);
+export function slotWindowOf(name: string): SlotWindow {
+  return windowForSurface(slotSurfaceOf(name));
 }
 
 type PlaceholderTagged = {
@@ -283,13 +271,15 @@ function realCountsFor(registry: SlotRegistry): Map<string, number> {
   return counts;
 }
 
-function hasRegisteredRealSlotItem(registry: SlotRegistry, name: SlotName, id: string): boolean {
+function hasRegisteredRealSlotItem(registry: SlotRegistry, name: string, id: string): boolean {
   if ((realCountsFor(registry).get(`${name}\0${id}`) ?? 0) > 0) return true;
   return registry.items(name).some((entry) => entry.id === id && !isLazySlotPlaceholder(entry.component));
 }
 
-export function defineSlot<Props extends object, Meta extends object = Record<never, never>>(name: SlotName, registry: SlotRegistry = windowSlots(slotWindowOf(name))): SlotHandle<Props, Meta> {
-  if (!registry.names().includes(name)) throw new SlotError("no-slot", `there is no slot ${name}`);
+export function defineDynamicSlot<Props extends object, Meta extends object = Record<never, never>>(
+  name: string,
+  registry: SlotRegistry = windowSlots(slotWindowOf(name)),
+): SlotHandle<Props, Meta> {
   return {
     name,
     registry,
@@ -314,6 +304,14 @@ export function defineSlot<Props extends object, Meta extends object = Record<ne
     },
     items: (group) => registry.items(name, group) as SlotItem[] as unknown as SlotEntry<Props, Meta>[],
   };
+}
+
+export function defineSlot<Props extends object, Meta extends object = Record<never, never>>(
+  name: SlotName,
+  registry: SlotRegistry = windowSlots(slotWindowOf(name)),
+): SlotHandle<Props, Meta> {
+  if (!registry.names().includes(name)) throw new SlotError("no-slot", `there is no slot ${name}`);
+  return defineDynamicSlot<Props, Meta>(name, registry);
 }
 
 export interface SlotFailure {

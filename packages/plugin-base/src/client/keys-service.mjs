@@ -1,5 +1,6 @@
 import { Service } from "cordis";
 import { KeyBindingError, isReservedCombo, matchesKeyCombo, parseKeyCombo, RESERVED_KEYS } from "../keys.mjs";
+import { sealService } from "./seal-service.mjs";
 
 const SLOT = ".plugin-slot[data-plugin]";
 const TYPING = 'textarea, select, [contenteditable]:not([contenteditable="false"]), input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="range"]):not([type="color"])';
@@ -63,11 +64,15 @@ function createHub(target, mac) {
   };
 }
 
+const ORIGINAL = Symbol.for("cordis.original");
+const KEYS_HUB = new WeakMap();
+
 export class Keys extends Service {
   constructor(ctx, config = {}) {
     super(ctx, "keys");
-    this.hub = createHub(config?.target ?? globalThis.window ?? null, typeof config?.mac === "boolean" ? config.mac : detectMac());
+    KEYS_HUB.set(this, createHub(config?.target ?? globalThis.window ?? null, typeof config?.mac === "boolean" ? config.mac : detectMac()));
     this.reserved = RESERVED_KEYS;
+    sealService(this);
   }
 
   bind(combo, handler, options = {}) {
@@ -78,10 +83,12 @@ export class Keys extends Service {
     const when = options?.when ?? "focused";
     if (when !== "focused") throw new KeyBindingError("bad-options", `ctx.keys.bind: when must be "focused", not ${JSON.stringify(when)}`);
     const binding = { owner: this.ctx.fiber.name, parsed, handler, inInputs: options?.inInputs === true };
-    const hub = this.hub;
+    const hub = KEYS_HUB.get(this[ORIGINAL] ?? this);
     return this.ctx.effect(() => {
       hub.add(binding);
       return () => hub.remove(binding);
     }, `ctx.keys.bind(${combo})`);
   }
 }
+
+Object.freeze(Keys.prototype);

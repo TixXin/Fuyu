@@ -1,9 +1,63 @@
 export const SERVICE_NAME = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*\/v[1-9][0-9]{0,3}$/;
+export const RESERVED_HOST_SCOPES = Object.freeze([
+  "settings",
+  "island",
+  "plugin-window",
+  "desktop",
+  "side-dock",
+  "clipboard",
+  "tray-menu",
+  "builtin",
+]);
+const RESERVED_HOST_SCOPE_SET = new Set(RESERVED_HOST_SCOPES);
+
+export const BUILTIN_SLOT_NAMES = Object.freeze([
+  "island.page/v1",
+  "island.header/v1",
+  "island.collapsed/v1",
+  "island.collapsed-center/v1",
+  "island.widget/v1",
+  "desktop.widget/v1",
+  "island.alert/v1",
+  "island.notice/v1",
+  "island.line/v1",
+  "island.side/v1",
+  "island.overlay/v1",
+  "island.runner/v1",
+  "island.dev/v1",
+  "side-dock.action/v1",
+  "settings.category/v1",
+  "settings.section/v1",
+  "settings.runner/v1",
+  "settings.layout/v1",
+  "plugin-window.view/v1",
+  "tray-menu.card/v1",
+]);
+const BUILTIN_SLOT_SET = new Set(BUILTIN_SLOT_NAMES);
+
+export const LEGACY_SLOT_OWNERS = Object.freeze({
+  "desktop.widget/v1": Object.freeze(["@fuyu/base-desktop-widgets"]),
+  "side-dock.action/v1": Object.freeze(["@fuyu/base-side-dock"]),
+});
 
 const PART = /^[a-z0-9][a-z0-9._~-]*$/;
 const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/;
 const SHORTHAND = /^(?:(github|gitlab|bitbucket):)?([^/:@\s]+)\/([^/\s#]+?)(?:\.git)?(?:#.*)?$/;
 const HOSTS = { github: "github.com", gitlab: "gitlab.com", bitbucket: "bitbucket.org" };
+
+export function isReservedHostScope(scope) {
+  if (typeof scope !== "string" || !scope) return false;
+  const normalized = scope.toLowerCase();
+  const head = normalized.split(".")[0];
+  return RESERVED_HOST_SCOPE_SET.has(normalized) || RESERVED_HOST_SCOPE_SET.has(head);
+}
+
+export function slotScopeOf(name) {
+  if (typeof name !== "string" || !SERVICE_NAME.test(name)) return null;
+  const slash = name.indexOf("/");
+  const dot = name.indexOf(".");
+  return dot > 0 && dot < slash ? name.slice(0, dot) : null;
+}
 
 export function parsePluginName(name) {
   if (typeof name !== "string" || name.length > 214) return null;
@@ -20,6 +74,26 @@ export function serviceScope(pluginName) {
 export function ownsService(pluginName, service) {
   const scope = serviceScope(pluginName);
   return Boolean(scope) && typeof service === "string" && SERVICE_NAME.test(service) && service.startsWith(`${scope}.`);
+}
+
+export function canDeclareSlotPoint(pluginName, slotName, options = {}) {
+  if (options.builtin === true) return true;
+  if (typeof slotName !== "string" || !SERVICE_NAME.test(slotName)) return false;
+  if (options.official === true && typeof pluginName === "string") {
+    const grants = options.slotGrants && typeof options.slotGrants === "object" && !Array.isArray(options.slotGrants)
+      ? options.slotGrants
+      : LEGACY_SLOT_OWNERS;
+    const allowed = grants[slotName];
+    if (Array.isArray(allowed) && allowed.includes(pluginName)) return true;
+  }
+  if (BUILTIN_SLOT_SET.has(slotName)) return false;
+  const slotScope = slotScopeOf(slotName);
+  if (!slotScope || isReservedHostScope(slotScope)) return false;
+  const pluginScope = serviceScope(pluginName);
+  if (!pluginScope || isReservedHostScope(pluginScope)) return false;
+  const officialScope = typeof options.officialScope === "string" ? options.officialScope.toLowerCase() : "fuyu";
+  if (pluginScope === officialScope && options.official !== true) return false;
+  return slotScope === pluginScope;
 }
 
 export function parseRepository(repository) {
@@ -44,13 +118,17 @@ export function parseRepository(repository) {
   return { host: url.hostname.toLowerCase(), owner, repo };
 }
 
-export function checkPluginName(name, repository, { officialScope = "fuyu", official = false } = {}) {
+export function checkPluginName(name, repository, { officialScope = "fuyu", official = false, builtin = false } = {}) {
+  if (builtin) return null;
   const parsed = parsePluginName(name);
   if (!parsed) return { code: "name", message: `"${name}" is not a valid package name: lowercase letters, digits, "-", "." and "_", optionally scoped` };
   if (!parsed.scope) return { code: "name-unscoped", message: `"${name}" has no scope: name it @<repository owner>/${parsed.name}` };
   const scope = parsed.scope.toLowerCase();
   if (scope === officialScope.toLowerCase()) {
     return official ? null : { code: "name-reserved", message: `@${officialScope}/* is reserved for official plugins` };
+  }
+  if (isReservedHostScope(scope)) {
+    return { code: "name-reserved", message: `@${parsed.scope}/* is reserved for Fuyu host surfaces` };
   }
   const repo = parseRepository(repository);
   if (!repo) return null;

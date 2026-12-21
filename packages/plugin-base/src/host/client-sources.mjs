@@ -30,6 +30,8 @@ export function sourcesOf(ctx, peer, gate, workerPool = null, isolated = null) {
           prefix,
           clients: meta.clients ?? [],
           slots: meta.declared?.slots ?? [],
+          slotPoints: meta.declared?.slotPoints ?? {},
+          official: Boolean(meta.official),
           displayName: meta.displayName ?? null,
           icon: meta.icon ?? null,
           desktopWidgets: meta.desktopWidgets ?? null,

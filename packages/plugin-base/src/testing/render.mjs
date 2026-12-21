@@ -69,8 +69,9 @@ export async function renderSlot(plugin, options = {}) {
   const React = await import("react");
   const { createRoot } = await loadReactDomClient();
   const slot = options.slot ?? DEFAULT_SLOT;
-  if (!Object.hasOwn(SLOTS, slot)) throw new Error(`there is no slot ${slot}`);
-  const window = options.window ?? slotWindow(slot);
+  const customRule = options.slotRule && typeof options.slotRule === "object" ? options.slotRule : null;
+  if (!Object.hasOwn(SLOTS, slot) && !customRule) throw new Error(`there is no slot ${slot}`);
+  const window = options.window ?? customRule?.surface ?? slotWindow(slot);
   const host = options.host ?? null;
   const id = host ? host.id : (options.plugin ?? DEFAULT_PLUGIN);
   const calls = [];
@@ -81,7 +82,7 @@ export async function renderSlot(plugin, options = {}) {
   const offHost = host ? host.ctx.clients.onMessage((message) => message.plugin === id && bridge.deliver({ plugin: id, topic: message.topic, data: asJson(message.data) })) : null;
   const services = createWindowServices({ remote: hostServices(host) });
   const fakes = new Map((options.services ?? []).map(([definition, impl]) => [definition?.name, services.provide(definition, fakeImpl(definition, impl), { owner: "test" })]));
-  const registry = createSlots(SLOTS);
+  const registry = createSlots(customRule ? { ...SLOTS, [slot]: customRule } : SLOTS);
   const locale = createLocaleStore(options.locale ?? "zh-CN");
   const notes = [];
   const loader = createLoader({

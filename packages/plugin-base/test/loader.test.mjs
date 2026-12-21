@@ -73,14 +73,21 @@ test("a missing file, a module without a plugin and a plugin that throws are eac
   assert.deepEqual(registry.items("island.page/v1").map((item) => item.id), ["good"], "the broken plugin's half-made item was taken back");
 });
 
-test("a plugin that adds to a slot that does not exist fails without taking the window down", async () => {
+test("a plugin that adds to an invalid slot name fails without taking the window down, while an undefined valid slot waits", async () => {
   const registry = createSlots({ "island.page/v1": {} });
-  const modules = fakeModules({ "lost/island.js": { default: (ctx) => ctx.slots.add("nowhere/v1", { id: "x", component: View }) } });
+  const modules = fakeModules({
+    "lost/island.js": { default: (ctx) => ctx.slots.add("nowhere", { id: "x", component: View }) },
+    "early/island.js": { default: (ctx) => ctx.slots.add("nowhere/v1", { id: "y", component: View }) },
+  });
   const loader = createLoader({ registry, base: "fuyu-plugin://localhost", ...modules });
-  await loader.sync([entry("lost#1", "lost/island.js")]);
+  await loader.sync([entry("lost#1", "lost/island.js"), entry("early#1", "early/island.js")]);
   const status = loader.status().get("lost#1");
   assert.equal(status.state, "failed");
-  assert.match(status.error, /nowhere\/v1/);
+  assert.match(status.error, /nowhere/);
+  assert.equal(loader.status().get("early#1").state, "running");
+  assert.deepEqual(registry.items("nowhere/v1"), []);
+  registry.define("nowhere/v1", {});
+  assert.deepEqual(registry.items("nowhere/v1").map((item) => item.id), ["y"]);
 });
 
 test("a plugin with its own host connection starts only once that connection is ready, so its first ctx.host.call is answered", async () => {

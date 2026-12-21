@@ -7,6 +7,7 @@ import { checkFileHandlers } from "./fileHandlers.mjs";
 import { MAX_COMMAND_PAYLOAD_TYPES, SEMANTIC_PAYLOAD_TYPES, isSemanticPayloadType, payloadBaseType, semanticPayloadCompatible, semanticPayloadMatches } from "./intents.mjs";
 import { checkPluginName, ownsService, parseRepository, SERVICE_NAME, serviceScope } from "./names.mjs";
 import { isValidRange, isValidVersion, satisfies } from "./semver.mjs";
+import { checkSlotPoints } from "./slotPoints.mjs";
 
 export { COMMAND_MENUS, COMMAND_MODES, MAX_COMMAND_KEYWORDS, MAX_COMMAND_PAYLOAD_TYPES, MAX_COMMAND_WHEN_APPS, MAX_FALLBACK_COMMANDS, SEMANTIC_PAYLOAD_TYPES, isSemanticPayloadType, payloadBaseType, semanticPayloadCompatible, semanticPayloadMatches };
 
@@ -80,7 +81,7 @@ export const NPM_FIELDS = [
 
 export const APP_FIELDS = [
   "manifest", "kind", "displayName", "description", "icon", "categories", "screenshots", "preview", "platforms", "host", "isolation", "client", "inject",
-  "requires", "enhances", "provides", "replaces", "slots", "extensionPoints", "contributes", "commands", "network", "permissions", "config", "desktopWidgets", "experimental", "nodeApis", "builtWith", "activation", "idleUnload",
+  "requires", "enhances", "provides", "replaces", "slots", "slotPoints", "extensionPoints", "contributes", "commands", "network", "permissions", "config", "desktopWidgets", "experimental", "nodeApis", "builtWith", "activation", "idleUnload",
   "mobile", "binaries", "runtimes", "fileHandlers", "themes", "mascots", "soundPacks",
 ];
 
@@ -320,6 +321,7 @@ function checkApp(app, check, options) {
   checkDependencyOverlap(app.requires, app.enhances, check);
   if (!options.builtin) checkProvides(app, options.name, `${p}provides`, check);
   for (const key of ["provides", "replaces", "slots", "experimental"]) strings(app[key], `${p}${key}`);
+  checkSlotPoints(app, options.name, `${p}slotPoints`, check, { ...options, permissionsCatalog: PERMISSIONS });
   checkExtensionPoints(app, options.name, `${p}extensionPoints`, check, options);
   checkContributes(app, `${p}contributes`, check);
   strings(app.network, `${p}network`, (item) => typeof item === "string" && HOSTNAME.test(item), "a lowercase host name such as api.example.com");
@@ -373,6 +375,7 @@ export function validateManifest(pkg, options = {}) {
     categories: options.categories ?? DEFAULT_CATEGORIES,
     name: isObject(pkg) ? pkg.name : undefined,
     builtin: options.builtin === true,
+    slotGrants: options.slotGrants,
     pkg,
   };
   const check = createChecker();

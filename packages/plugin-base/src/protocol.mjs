@@ -1,4 +1,4 @@
-export { SERVICE_NAME } from "@fuyu/plugin-manifest/names";
+export { BUILTIN_SLOT_NAMES, canDeclareSlotPoint, LEGACY_SLOT_OWNERS, RESERVED_HOST_SCOPES, SERVICE_NAME } from "@fuyu/plugin-manifest/names";
 export { DEFAULT_LOCALE, normalizeLocale, pickLocale } from "./locale.mjs";
 export { isReservedCombo, KeyBindingError, parseKeyCombo, RESERVED_KEYS } from "./keys.mjs";
 export { PLUGIN_THEME_TOKENS, pluginTokensCss, pluginViewPillCss, SLOT_THEME, SLOT_THEME_SET } from "./tokens.mjs";
@@ -44,7 +44,7 @@ export const HOST_SHARED_MODULES = ["@fuyu/plugin-base", "fuyu-plugin", "@fuyu/p
 
 export const HOST_SLOTS = Object.freeze(["tray-menu.card/v1"]);
 
-export const SLOTS = {
+export const SLOTS = Object.freeze({
   "island.page/v1": { kind: "list", perPlugin: 2, meta: ["title", "icon", "shortcutOrder", "headerDot", "enabled", "fallback", "fold"] },
   "island.header/v1": { kind: "list", perPlugin: 1, meta: ["enabled"] },
   "island.collapsed/v1": { kind: "list", perPlugin: 2, meta: ["group", "width", "hideable", "shown", "opens", "label"] },
@@ -68,4 +68,55 @@ export const SLOTS = {
   "settings.runner/v1": { kind: "list", perPlugin: 1, meta: [] },
   "settings.layout/v1": { kind: "list", perPlugin: 2, experimental: true, protectedIds: ["classic"], meta: ["title", "description", "defaultSize", "initialCategory"] },
   "plugin-window.view/v1": { kind: "list", perPlugin: 8, meta: ["windowId", "title"] },
-};
+});
+
+export const SLOT_SURFACES = Object.freeze({
+  "island.page/v1": "island",
+  "island.header/v1": "island",
+  "island.collapsed/v1": "island",
+  "island.collapsed-center/v1": "island",
+  "island.widget/v1": "island",
+  "desktop.widget/v1": "desktop",
+  "island.alert/v1": "island",
+  "island.notice/v1": "island",
+  "island.line/v1": "island",
+  "island.side/v1": "island",
+  "island.overlay/v1": "island",
+  "island.runner/v1": "island",
+  "island.dev/v1": "island",
+  "side-dock.action/v1": "side-dock",
+  "settings.category/v1": "settings",
+  "settings.section/v1": "settings",
+  "settings.runner/v1": "settings",
+  "settings.layout/v1": "settings",
+  "plugin-window.view/v1": "plugin-window",
+});
+
+export const SLOT_PROPS = Object.freeze({
+  "island.page/v1": Object.freeze([]),
+  "island.header/v1": Object.freeze(["page"]),
+  "island.collapsed/v1": Object.freeze(["paused"]),
+  "island.collapsed-center/v1": Object.freeze(["paused", "size"]),
+  "island.widget/v1": Object.freeze(["size", "width", "height", "surface", "visible", "reducedMotion", "powerMode"]),
+  "desktop.widget/v1": Object.freeze([
+    "instanceId", "width", "height", "size", "surface", "visible", "reducedMotion", "powerMode",
+    "chrome", "config", "updateConfig", "x", "y", "locked", "requestBounds",
+  ]),
+  "island.alert/v1": Object.freeze([]),
+  "island.notice/v1": Object.freeze([]),
+  "island.line/v1": Object.freeze([]),
+  "island.side/v1": Object.freeze([]),
+  "island.overlay/v1": Object.freeze([]),
+  "island.runner/v1": Object.freeze(["quiet"]),
+  "island.dev/v1": Object.freeze([]),
+  "side-dock.action/v1": Object.freeze(["size", "strokeWidth", "absoluteStrokeWidth", "className"]),
+  "settings.category/v1": Object.freeze([]),
+  "settings.section/v1": Object.freeze([]),
+  "settings.runner/v1": Object.freeze([]),
+  "settings.layout/v1": Object.freeze([
+    "children", "activeCategory", "categories", "groupLabels", "pageTitle", "pageWidth",
+    "onSelectCategory", "onFocusRow", "search", "titleAction", "layoutSwitch", "windowControls",
+    "devBar", "featureSwitches", "whatsNew", "env",
+  ]),
+  "plugin-window.view/v1": Object.freeze(["windowId", "kind", "title"]),
+});

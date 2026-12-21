@@ -1,4 +1,5 @@
 import type { ClientEntry, DormantSlotEntry } from "@fuyu/plugin-base/client";
+import { slotSurfaceOf } from "./slotPointsRegistry.ts";
 
 export interface PlacedDesktopWidgetRef {
   widgetId: string;
@@ -21,19 +22,19 @@ export function isDesktopCapableClient(entry: ClientEntry): boolean {
   if (entry.window === "desktop") return true;
   if (entry.desktopWidgets) return true;
   const slots = entry.slots ?? [];
-  return slots.includes("desktop.widget/v1") || slots.includes("island.widget/v1");
+  return slots.some((slot) => slotSurfaceOf(slot) === "desktop" || slot === "island.widget/v1");
 }
 
 export function isDesktopWidgetClient(entry: ClientEntry): boolean {
   if (entry.window === "desktop") return true;
   if (entry.desktopWidgets) return true;
-  return Boolean(entry.slots?.includes("desktop.widget/v1"));
+  return Boolean(entry.slots?.some((slot) => slotSurfaceOf(slot) === "desktop"));
 }
 
 export function isDesktopCapableDormant(entry: DormantSlotEntry): boolean {
   if (entry.windows.includes("desktop")) return true;
   if (entry.desktopWidgets) return true;
-  return entry.slots.includes("desktop.widget/v1") || entry.slots.includes("island.widget/v1");
+  return entry.slots.some((slot) => slotSurfaceOf(slot) === "desktop" || slot === "island.widget/v1");
 }
 
 export function pluginShortName(pluginId: string): string {

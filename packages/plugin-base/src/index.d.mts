@@ -4,11 +4,22 @@ import type { RustApi } from "./host/index.mjs";
 import type { LocaleId, LocalizedText, SlotName } from "./protocol.mjs";
 import type { Json, PluginWindowState, ServiceClient, ServiceDefinitionLike, ServiceEntry, ServicesApi } from "./services.mjs";
 import type { AppContext } from "./app/context.mjs";
-import type { SlotItemFor } from "./slot-props.mjs";
+import type {
+  DefinedSlotHandle,
+  DefinedSlotRenderOptions,
+  DynamicSlotItemInput,
+  PublicSlotContribution,
+  SlotAcceptMode,
+  SlotBoundaryFailure,
+  SlotItemFor,
+  SlotPropsMap,
+  SlotRule,
+} from "./slot-props.mjs";
 import type { CommandActionEvent, CommandActionResult, CommandView, CommandViewPatch, CommandViewRequest } from "./command-views.mjs";
 
 export { Context, Service } from "cordis";
 export type * from "./services.mjs";
+export type { DefinedSlotHandle, DefinedSlotRenderOptions, PublicSlotContribution, SlotAcceptMode, SlotBoundaryFailure, SlotRule };
 export type { PluginEnhancementStatus, PluginRequirementMissing, RustApi, RustCallOptions } from "./host/index.mjs";
 export type { LocaleId, LocalizedText } from "./protocol.mjs";
 export type * from "./app/context.mjs";
@@ -487,7 +498,19 @@ declare module "cordis" {
        * `component` gets the slot's props (`SlotPropsMap[name]`, e.g. `IslandWidgetSlotProps`); most slots pass
        * none, so read state through `ctx`. See docs/plugins/services-and-slots.md for each slot.
        */
-      add<Name extends SlotName>(name: Name, item: SlotItemFor<Name>): () => Promise<void>;
+      add<Name extends string>(
+        name: Name,
+        item: Name extends keyof SlotPropsMap ? SlotItemFor<Name> : DynamicSlotItemInput,
+      ): () => Promise<void>;
+      /**
+       * Opens a UI slot point declared in this plugin's `fuyu.slotPoints` so other plugins can contribute components
+       * or views to it. Incoming props are filtered by the slot's `props` allowlist and each rendered item is wrapped
+       * in an isolated error boundary so a failing contributor cannot crash the host. Each contribution stays mounted
+       * across host re-renders (keyed by plugin + id) and re-renders only when an allowlisted prop changes. Sealing
+       * guards against accidental misuse only: plugins share one JS realm, so a host that deliberately unwraps the
+       * element during its own render can still reach the contributor's output and component.
+       */
+      define(name: string, spec?: SlotRule): DefinedSlotHandle;
     };
   }
 }

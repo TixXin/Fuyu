@@ -33,10 +33,16 @@ test("a single slot shows only the item added last", () => {
   assert.deepEqual(ids(slots.items("island.header/v1")), ["two"]);
 });
 
-test("adding to a slot that does not exist fails at once and says which", () => {
+test("adding to an undefined slot enters the waiting room until defined, while invalid slot names fail at once", () => {
   const slots = createSlots({});
-  assert.throws(() => slots.add("nowhere/v1", { id: "x", component: View }, "p"), failsWith("no-slot", /nowhere\/v1/));
+  assert.throws(() => slots.add("nowhere", { id: "x", component: View }, "p"), failsWith("bad-name", /nowhere/));
+  const dispose = slots.add("nowhere/v1", { id: "x", component: View }, "p");
   assert.deepEqual(slots.items("nowhere/v1"), []);
+  const undefine = slots.define("nowhere/v1", {});
+  assert.deepEqual(ids(slots.items("nowhere/v1")), ["x"]);
+  undefine();
+  assert.deepEqual(slots.items("nowhere/v1"), []);
+  dispose();
 });
 
 test("a slot name must end with its version", () => {
@@ -232,9 +238,11 @@ test("every published slot has a valid name, a window, a share and its metadata 
   assert.equal(JSON.stringify(JSON.parse(JSON.stringify(SLOTS))), JSON.stringify(SLOTS), "plain data");
 });
 
-test("the slot registry imports nothing, so a window can build it without loading the kernel", () => {
-  const source = readFileSync(new URL("../src/client/slots.mjs", import.meta.url), "utf8");
-  assert.doesNotMatch(source, /^\s*import\b|\bimport\(/m);
+test("the slot registry imports only its own dependency-free modules, so a window can build it without loading the kernel", () => {
+  for (const file of ["slots.mjs", "slot-rules.mjs", "slot-waiting.mjs", "../../../plugin-manifest/src/names.mjs"]) {
+    const source = readFileSync(new URL(`../src/client/${file}`, import.meta.url), "utf8");
+    assert.deepEqual([...source.matchAll(/\bimport\b[^;]*?["']([^"']+)["']|\bfrom\s+["']([^"']+)["']/g)].map((m) => m[1] ?? m[2]).filter((spec) => !new Set(["./slot-rules.mjs", "./slot-waiting.mjs", "@fuyu/plugin-manifest/names"]).has(spec)), [], file);
+  }
 });
 
 const markup = (slots, name, extra = {}) =>

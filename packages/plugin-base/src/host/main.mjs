@@ -253,7 +253,7 @@ try {
         if (caller?.plugin) {
           return { plugins: [], clients: [], services: host.services(), host: null, locale: host.locale.current() };
         }
-        return { plugins: host.status(), clients: withClientTokens(host.clients()), dormantSlots: host.dormantSlots(), services: host.services(), host: host.info(), locale: host.locale.current() };
+        return { plugins: host.status(), clients: withClientTokens(host.clients()), dormantSlots: host.dormantSlots(), slotPoints: host.slotPoints(), services: host.services(), host: host.info(), locale: host.locale.current() };
       },
       onPeerClose: (scope) => host.peer?.gone(scope),
       onSubscriberClose: (subscriber) => host.serviceHub.dropSubscriber(subscriber),
@@ -323,7 +323,14 @@ try {
       });
     let activeClientPlugins = new Set(host.clients().map((entry) => entry.plugin));
     let dormantKey = JSON.stringify(host.dormantSlots());
+    let slotPointsKey = JSON.stringify(host.slotPoints());
     host.watchClients((clients) => {
+      const nextSlotPoints = host.slotPoints();
+      const nextSlotPointsKey = JSON.stringify(nextSlotPoints);
+      if (nextSlotPointsKey !== slotPointsKey) {
+        slotPointsKey = nextSlotPointsKey;
+        windows.publish("slotPoints", nextSlotPoints, { privilegedOnly: true });
+      }
       tellRust(clients);
       windows.publish("clients", withClientTokens(clients), { privilegedOnly: true });
       const nextDormant = host.dormantSlots();

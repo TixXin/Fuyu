@@ -80,6 +80,37 @@ export function createWorld(data, { live = false, onMissing = () => {}, onNote =
     registered.push({ name, item, window });
     return async () => {};
   };
+  const definer = () => (name, spec = {}) => {
+    const allowlist = Array.isArray(spec?.props) ? spec.props : [];
+    const pickProps = (raw) => {
+      if (!raw || typeof raw !== "object") return {};
+      if (allowlist.length === 0) return {};
+      const out = {};
+      for (const key of allowlist) {
+        if (Object.hasOwn(raw, key) && raw[key] !== undefined) out[key] = raw[key];
+      }
+      return out;
+    };
+    const matching = () => registered.filter((entry) => entry.name === name);
+    const listEntries = () => matching().map((entry, idx) => ({ id: entry.item.id ?? String(idx), plugin: shot.plugin || "preview", order: entry.item.order ?? 0, replaces: [], meta: {} }));
+    const renderItems = (opts = {}) => {
+      const filtered = pickProps(opts.props);
+      return matching().map((entry, idx) =>
+        h(Boundary, { key: (entry.item.id ?? idx) + ":" + idx, onError: opts.onError ?? (() => {}) }, h("div", { className: "plugin-slot", "data-slot": name }, isFunction(entry.item.component) ? h(entry.item.component, filtered) : null)),
+      );
+    };
+    return {
+      slot: name,
+      owner: shot.plugin || "preview",
+      active: true,
+      list: listEntries,
+      onChange: () => async () => {},
+      render: renderItems,
+      Slot: (props = {}) => renderItems(props),
+      dispose: async () => {},
+    };
+  };
+  const slotsFor = (window) => ({ add: adder(window), define: definer() });
   const hostFor = (window) => ({
     call(method, params) {
       if (remote) return remote(window, method, params);
@@ -95,7 +126,7 @@ export function createWorld(data, { live = false, onMissing = () => {}, onNote =
     },
   });
   const ctx = {
-    slots: { add: adder("island") },
+    slots: slotsFor("island"),
     keys: { bind: () => async () => {}, reserved: [] },
     host: hostFor("island"),
     services: {
@@ -138,7 +169,7 @@ export function createWorld(data, { live = false, onMissing = () => {}, onNote =
     if (!remote) for (const event of list(data.host?.events)) demo.publish(event.topic, event.data);
     for (const [service, entry] of Object.entries(services)) for (const event of list(entry?.events)) demo.serviceEvent(service, event.event, event.data);
   };
-  const windowCtx = (window) => (window === "island" ? ctx : { ...ctx, slots: { add: adder(window) }, host: hostFor(window) });
+  const windowCtx = (window) => (window === "island" ? ctx : { ...ctx, slots: slotsFor(window), host: hostFor(window) });
   return { ctx, windowCtx, registered, demo, deliver, unanswered, unansweredServices };
 }
 

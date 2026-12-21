@@ -3,6 +3,7 @@ import type { PluginBinary, PluginRuntimes } from "./binaries.mjs";
 import type { PluginExtensionPoint } from "./extensions.mjs";
 import type { FileHandler } from "./fileHandlers.mjs";
 import type { SemanticPayloadType } from "./intents.mjs";
+import type { PluginSlotPoint } from "./slotPoints.mjs";
 
 export type LocalizedText = Record<string, string>;
 
@@ -149,6 +150,8 @@ export interface AppManifest {
   provides?: string[];
   replaces?: string[];
   slots?: string[];
+  /** Custom UI slot points declared by this plugin (`<scope>.<slot>/v<N>` for third-party plugins, or granted legacy slots for official foundation plugins). */
+  slotPoints?: Record<string, PluginSlotPoint>;
   /** Custom extension points declared by this plugin (`<scope>.<point>/v<N>` for third-party plugins). */
   extensionPoints?: Record<string, PluginExtensionPoint>;
   /** Static JSON contributions targeting built-in or third-party extension points without activating the host code until invoked. */
@@ -204,6 +207,7 @@ export interface ValidateManifestOptions {
   allowExperimental?: boolean;
   categories?: readonly string[];
   builtin?: boolean;
+  slotGrants?: Readonly<Record<string, readonly string[]>>;
 }
 
 export interface ManifestIssue {
