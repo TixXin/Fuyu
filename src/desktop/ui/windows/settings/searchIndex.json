@@ -6575,7 +6575,7 @@
         "title": "Allow phones to start new AI sessions on this computer",
         "description": "Applies only to the phones and folders checked below; every launch is logged and shown on the island. Unchecking or unpairing a phone stops running sessions started by it right away."
       },
-      "since": "next"
+      "since": "0.3.19-beta.5"
     },
     {
       "page": "agents",
@@ -6597,7 +6597,7 @@
           "Auto-accept edits"
         ]
       },
-      "since": "next"
+      "since": "0.3.19-beta.5"
     },
     {
       "page": "agentConnect",

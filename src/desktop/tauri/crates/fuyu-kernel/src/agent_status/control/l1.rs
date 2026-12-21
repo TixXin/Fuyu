@@ -276,6 +276,23 @@ fn accessibility_trusted() -> bool {
     true
 }
 
+#[cfg(target_os = "macos")]
+fn terminal_automation_permission(app: &str, chain: &[u32]) -> terminal_session::AutomationPermission {
+    let pid = chain.iter().find_map(|&pid| {
+        let pid_i32 = i32::try_from(pid).ok()?;
+        let path = fuyu_platform::macos::apps::path(pid_i32)?;
+        (terminal_session::normalize_app(&window_focus::app_name(&path)) == Some(app)).then_some(pid_i32)
+    });
+    fuyu_platform::macos::terminal_tabs::automation_status(app, pid)
+        .map(terminal_session::AutomationPermission::from_os_status)
+        .unwrap_or(terminal_session::AutomationPermission::Unknown(-1))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn terminal_automation_permission(_app: &str, _chain: &[u32]) -> terminal_session::AutomationPermission {
+    terminal_session::AutomationPermission::Granted
+}
+
 fn find_cli_binary(home_dir: &Path, name: &str) -> Option<PathBuf> {
     let candidates: Vec<&str> = if cfg!(windows) {
         match name {
@@ -568,11 +585,19 @@ pub fn probe_in(
         }
         None => {
             let desktop_app = terminal_session::desktop_app_from_ctx(home_dir, provider, session_id, &ctx);
-            let reason_code = if desktop_app.is_some() {
-                if accessibility_trusted() {
-                    None
-                } else {
+            let reason_code = if let Some(app_kind) = desktop_app.as_deref() {
+                if !accessibility_trusted() {
                     Some("NO_ACCESSIBILITY".to_string())
+                } else if app_kind == terminal_session::DESKTOP_APP {
+                    terminal_session::terminal_target_from_ctx(&ctx, false)
+                        .and_then(|target| {
+                            terminal_session::automation_probe_reason(
+                                terminal_automation_permission(&target.app, &ctx.chain),
+                            )
+                        })
+                        .map(str::to_string)
+                } else {
+                    None
                 }
             } else {
                 Some(

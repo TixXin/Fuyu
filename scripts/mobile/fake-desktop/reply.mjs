@@ -7,6 +7,7 @@ export const REPLY_MODES = [
   "desktop-off",
   "unsupported",
   "accessibility",
+  "automation",
   "extension",
   "no-channel",
   "stop-only",
@@ -75,6 +76,7 @@ const BLOCKED_L3_CAPS = {
 const BLOCKED_MODES = new Map([
   ["unsupported", "UNSUPPORTED"],
   ["accessibility", "NO_ACCESSIBILITY"],
+  ["automation", "NO_AUTOMATION"],
   ["extension", "NEEDS_IDE_EXTENSION"],
   ["no-channel", "NO_CONTROL_CHANNEL"],
   ["old-desktop", "DESKTOP_TOO_OLD"],

@@ -1,6 +1,6 @@
 import { agentsControlV1 } from "@fuyu/plugin-services";
 import { createAntigravityDesktopAdapter } from "./antigravityDesktopAdapter.mjs";
-import { createClaudeDesktopAdapter, matchBuiltinAdapter } from "./claudeDesktopAdapter.mjs";
+import { builtinBlockedError, createClaudeDesktopAdapter, matchBuiltinAdapter } from "./claudeDesktopAdapter.mjs";
 import { createControlAdapterRegistry } from "./controlAdapters.mjs";
 import { DESKTOP_CONTROL_NOT_GRANTED, desktopControlAllowed } from "./desktopControlGate.mjs";
 import { createExtensionControlRegistry } from "./controlSeam.mjs";
@@ -260,7 +260,7 @@ export function provideControlService(ctx, explicitRegistry = null) {
 
       const matched = await matchAdapter(sessionCtx);
       if (!matched) {
-        return {
+        return builtinBlockedError(sessionCtx) ?? {
           accepted: false,
           tierUsed: null,
           errorCode: "NO_CONTROL_CHANNEL",

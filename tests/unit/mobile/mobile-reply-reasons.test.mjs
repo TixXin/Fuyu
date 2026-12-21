@@ -18,6 +18,7 @@ test("every reason code maps to a clear block with action and both Chinese and E
     [{ canSendPrompt: false, needsUnlock: true, needsDesktopControl: true, reasonCode: "DESKTOP_CONTROL_NOT_GRANTED" }, "control-off", "recheck"],
     [{ canSendPrompt: false, reasonCode: "UNSUPPORTED" }, "unsupported", "open-desktop"],
     [{ canSendPrompt: false, reasonCode: "NO_ACCESSIBILITY" }, "accessibility", "recheck"],
+    [{ canSendPrompt: false, reasonCode: "NO_AUTOMATION" }, "automation", "recheck"],
     [{ canSendPrompt: false, reasonCode: "NEEDS_IDE_EXTENSION" }, "ide-extension", "recheck"],
     [{ canSendPrompt: false, reasonCode: "NO_CONTROL_CHANNEL" }, "no-channel", "recheck"],
     [{ canSendPrompt: false, reasonCode: "DESKTOP_TOO_OLD" }, "old-desktop", "open-computers"],
@@ -99,12 +100,13 @@ test("new user-facing copy contains no protocol names, method names, or English 
 });
 
 test("fake-desktop covers every reply reason mode and omits reasonCode in old scenario", () => {
-  for (const mode of ["desktop-off", "unsupported", "accessibility", "extension", "no-channel", "locked", "old-desktop", "legacy-off", "terminal", "antigravity", "agy-cli"]) {
+  for (const mode of ["desktop-off", "unsupported", "accessibility", "automation", "extension", "no-channel", "locked", "old-desktop", "legacy-off", "terminal", "antigravity", "agy-cli"]) {
     assert.ok(REPLY_MODES.includes(mode), mode);
   }
   assert.equal(replyCaps({ mode: "desktop-off" }, false).reasonCode, "DESKTOP_CONTROL_NOT_GRANTED");
   assert.equal(replyCaps({ mode: "unsupported" }, false).reasonCode, "UNSUPPORTED");
   assert.equal(replyCaps({ mode: "accessibility" }, false).reasonCode, "NO_ACCESSIBILITY");
+  assert.equal(replyCaps({ mode: "automation" }, false).reasonCode, "NO_AUTOMATION");
   assert.equal(replyCaps({ mode: "extension" }, false).reasonCode, "NEEDS_IDE_EXTENSION");
   assert.equal(replyCaps({ mode: "no-channel" }, false).reasonCode, "NO_CONTROL_CHANNEL");
   assert.equal(replyCaps({ mode: "locked" }, false).reasonCode, "SCREEN_LOCKED");

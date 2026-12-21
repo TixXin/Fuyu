@@ -68,7 +68,7 @@ export function addApproval(state, kind) {
   return items;
 }
 
-function sessionsOf(state) {
+export function sessionsOf(state) {
   const now = Date.now();
   if (state.scenario === "empty") return [...state.createdSessions];
   const list = [...state.createdSessions, ...(state.scenario === "many" ? [...baseSessions(now), ...manySessions(now)] : baseSessions(now))];
