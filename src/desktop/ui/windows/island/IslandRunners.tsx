@@ -63,7 +63,7 @@ const MATCHED_PAGE_RUNNERS: Readonly<Record<string, IslandPage>> = {
 };
 
 const MATCHED_PAGE_RUNNER_ENTRIES = Object.entries(MATCHED_PAGE_RUNNERS) as [string, IslandPage][];
-const LIVE_PAGE_RUNNER_IDS = new Set(["file-shelf.runner"]);
+const LIVE_PAGE_RUNNER_IDS = new Set(["file-shelf.runner", "plugin-kernel.surface"]);
 
 const BackgroundRunners = memo(function BackgroundRunners(props: BaseRunnerProps) {
   return (

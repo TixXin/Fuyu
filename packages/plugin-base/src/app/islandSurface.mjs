@@ -1,6 +1,5 @@
 import {
   ISLAND_SURFACE_TINT_COOLDOWN_MS,
-  reconcilePendingBadges,
   setSurfaceBadge,
   setSurfaceSideRow,
   setSurfaceTint,
@@ -37,7 +36,16 @@ import {
   resolveSnapshotScope,
   syncPolicyDemotions,
 } from "./islandSurfaceCommon.mjs";
+import { reconcilePendingPageClaims } from "./islandSurfacePageOwnership.mjs";
 import { ISLAND_SURFACE_VISUAL_GAP_MS, flushAllVisual, flushEntryVisual, gateVisualClear } from "./islandSurfaceVisualGate.mjs";
+import {
+  flashSurfaceWings,
+  gateStatusClear,
+  requestSurfacePage,
+  setSurfaceStatus,
+  showSurfaceBanner,
+} from "./islandSurfaceInterrupts.mjs";
+import { ISLAND_SURFACE_STATUS_CHANGE_COOLDOWN_MS, ISLAND_SURFACE_WINGS_COOLDOWN_MS } from "./islandSurfaceInterruptValidate.mjs";
 import {
   MAX_HOLD_CONTINUOUS_MS,
   parseClearKinds,
@@ -67,6 +75,8 @@ export class IslandSurface {
     this.debounceMs = options.debounceMs ?? ISLAND_SURFACE_DEBOUNCE_MS;
     this.revealCooldownMs = options.revealCooldownMs ?? ISLAND_SURFACE_REVEAL_COOLDOWN_MS;
     this.holdCooldownMs = options.holdCooldownMs ?? ISLAND_SURFACE_HOLD_COOLDOWN_MS;
+    this.wingsCooldownMs = options.wingsCooldownMs ?? ISLAND_SURFACE_WINGS_COOLDOWN_MS;
+    this.statusChangeCooldownMs = options.statusChangeCooldownMs ?? ISLAND_SURFACE_STATUS_CHANGE_COOLDOWN_MS;
     this.tintCooldownMs = options.tintCooldownMs ?? ISLAND_SURFACE_TINT_COOLDOWN_MS;
     this.visualGapMs = options.visualGapMs ?? ISLAND_SURFACE_VISUAL_GAP_MS;
     this.maxHoldContinuousMs = options.maxHoldContinuousMs ?? ISLAND_SURFACE_MAX_HOLD_CONTINUOUS_MS;
@@ -87,23 +97,11 @@ export class IslandSurface {
 
   install(ctx) {
     this.ctx = ctx;
-    this.handle = this.services.provideBuiltin(ctx, ISLAND_SURFACE_DEF, {
-      setLine: (p, c) => this.setLine(p, c),
-      setGlow: (p, c) => this.setGlow(p, c),
-      setProgress: (p, c) => this.setProgress(p, c),
-      setHoverCard: (p, c) => this.setHoverCard(p, c),
-      setHold: (p, c) => this.setHold(p, c),
-      requestReveal: (p, c) => this.requestReveal(p, c),
-      setTrail: (p, c) => this.setTrail(p, c),
-      setSideRow: (p, c) => this.setSideRow(p, c),
-      setBadge: (p, c) => this.setBadge(p, c),
-      setTint: (p, c) => this.setTint(p, c),
-      clear: (p, c) => this.clear(p, c),
-      snapshot: (_p, c) => this.snapshot(c),
-      setPolicy: (p, c) => this.setPolicy(p, c),
-      reportFeedback: (p, c) => this.reportFeedback(p, c),
-      restorePlugin: (p, c) => this.restorePlugin(p, c),
-    });
+    const handlers = {};
+    for (const name of Object.keys(ISLAND_SURFACE_DEF.methods)) handlers[name] = (p, c) => this[name](p, c);
+    handlers.snapshot = (_p, c) => this.snapshot(c);
+    this.handle = this.services.provideBuiltin(ctx, ISLAND_SURFACE_DEF, handlers);
+
     const offLifecycle = bindSurfaceLifecycle(ctx, this);
     return () => {
       offLifecycle();
@@ -228,6 +226,19 @@ export class IslandSurface {
     return override && typeof override.reveal === "boolean" ? override.reveal : this.policy.defaultReveal;
   }
 
+  surfaceAllowed(plugin) {
+    const override = this.policy.plugins?.[plugin];
+    return override && typeof override.surface === "boolean" ? override.surface : true;
+  }
+
+  urgentPageAllowed(plugin) {
+    return this.surfaceAllowed(plugin) && this.policy.plugins?.[plugin]?.urgentPage === true && !this.demotionOf(plugin);
+  }
+
+  statusAllowed(plugin) {
+    return this.surfaceAllowed(plugin) && this.policy.plugins?.[plugin]?.status === true && !this.demotionOf(plugin);
+  }
+
   consumeAttention(plugin, at) {
     if (this.policy.dnd) return { allowed: false, reason: "dnd" };
     const res = consumeAttentionQuota(this.attentionOf(plugin), at, { windowMs: this.attentionWindowMs, max: this.attentionMax });
@@ -243,7 +254,6 @@ export class IslandSurface {
       declared: this.declaredOf(plugin),
       elevatedAllowed: this.elevatedAllowed(plugin),
       demoted: Boolean(this.demotionOf(plugin)),
-      dnd: this.policy.dnd,
       at,
     });
     entry.line = parsed.state;
@@ -300,14 +310,6 @@ export class IslandSurface {
     return { accepted: true, expiresAt: parsed.state.expiresAt, urgent: parsed.state.urgent, ...(parsed.urgentReason ? { reason: parsed.urgentReason } : {}) };
   }
 
-  setHold(params, caller) {
-    return setSurfaceHold(this, params, caller);
-  }
-
-  requestReveal(params, caller) {
-    return requestSurfaceReveal(this, params, caller);
-  }
-
   clear(params, caller) {
     const plugin = surfacePluginCaller("clear", caller);
     const kinds = parseClearKinds(params);
@@ -315,7 +317,7 @@ export class IslandSurface {
     if (!entry) return { cleared: true };
     let changed = false;
     for (const kind of kinds) {
-      const gated = gateVisualClear(this, entry, kind);
+      const gated = kind === "status" ? gateStatusClear(this, entry) : gateVisualClear(this, entry, kind);
       if (gated === "deferred") continue;
       if (gated === "applied") {
         changed = true;
@@ -344,8 +346,8 @@ export class IslandSurface {
     const prevAllowTint = this.policy.allowTint;
     this.policy = normalizePolicyInput(params, this.policy, this.now());
     const demotionsChanged = syncPolicyDemotions(params.demotions, this.attention, (id) => this.attentionOf(id), this.entries);
-    const badgesChanged = reconcilePendingBadges(this.entries, this.policy.ownedPages);
-    if (flushAllVisual(this) || demotionsChanged || badgesChanged || this.policy.dnd !== prevDnd || this.policy.allowTint !== prevAllowTint) this.emitNow();
+    const pagesChanged = reconcilePendingPageClaims(this.entries, this.policy.ownedPages, ["badge", "pageRequest"]);
+    if (flushAllVisual(this) || demotionsChanged || pagesChanged || this.policy.dnd !== prevDnd || this.policy.allowTint !== prevAllowTint) this.emitNow();
     return { ok: true };
   }
 
@@ -354,14 +356,6 @@ export class IslandSurface {
     const applied = plugin ? Boolean(entry) && flushEntryVisual(this, entry) : flushAllVisual(this);
     if (applied) this.emitNow(entry);
     return applied;
-  }
-
-  reportFeedback(params, caller) {
-    return reportSurfaceFeedback(this, params, caller);
-  }
-
-  restorePlugin(params, caller) {
-    return restoreSurfacePlugin(this, params, caller);
   }
 
   release(plugin) {
@@ -381,20 +375,25 @@ export class IslandSurface {
     for (const entry of this.entries.values()) clearAllEntryTimers(entry);
     this.entries.clear();
   }
+}
 
-  setTrail(params, caller) {
-    return setSurfaceTrail(this, params, caller);
-  }
+const SURFACE_DELEGATES = {
+  setHold: setSurfaceHold,
+  requestReveal: requestSurfaceReveal,
+  reportFeedback: reportSurfaceFeedback,
+  restorePlugin: restoreSurfacePlugin,
+  showBanner: showSurfaceBanner,
+  flashWings: flashSurfaceWings,
+  requestPage: requestSurfacePage,
+  setStatus: setSurfaceStatus,
+  setTrail: setSurfaceTrail,
+  setSideRow: setSurfaceSideRow,
+  setBadge: setSurfaceBadge,
+  setTint: setSurfaceTint,
+};
 
-  setSideRow(params, caller) {
-    return setSurfaceSideRow(this, params, caller);
-  }
-
-  setBadge(params, caller) {
-    return setSurfaceBadge(this, params, caller);
-  }
-
-  setTint(params, caller) {
-    return setSurfaceTint(this, params, caller);
-  }
+for (const [name, run] of Object.entries(SURFACE_DELEGATES)) {
+  IslandSurface.prototype[name] = function delegate(params, caller) {
+    return run(this, params, caller);
+  };
 }

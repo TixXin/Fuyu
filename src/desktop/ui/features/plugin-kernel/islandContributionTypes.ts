@@ -21,15 +21,15 @@ export type IslandLineContribution = {
 
 export type IslandTrailContribution = { kind: "trail"; item: string };
 export type IslandAlertContribution = { kind: "alert"; item: string };
-export type IslandNoticeContribution = { kind: "notice"; item: string; measure?: string };
+export type IslandNoticeContribution = { kind: "notice"; item: string; measure?: string; grow?: IslandSummaryGrow };
 export type IslandPreviewContribution = { kind: "preview"; item: string; key?: string; label?: string; hot?: string; action?: string; open?: string };
 export type IslandSummaryGrow = { width: number; height: number };
 export type IslandSummaryContribution = { kind: "summary"; item: string; grow?: IslandSummaryGrow };
 export type IslandRevealContribution = { kind: "reveal"; reveal?: "always" | "allowed"; pauseIdle?: boolean; pauseHover?: boolean; plugin?: string };
 export type IslandHoldContribution = { kind: "hold"; reason: string; recall?: boolean };
 export type IslandSideContribution = { kind: "side"; item: string; height: number; grow?: boolean };
-export type IslandStatusContribution = { kind: "status"; state: string; label: string };
-export type IslandPopupContribution = { kind: "popup"; page: string; height?: number; width?: number; resizable?: boolean; expanded?: boolean; saving?: number; open?: boolean; wide?: boolean; urgent?: boolean; label?: string; icon?: "music" | "bell"; iconUrl?: string };
+export type IslandStatusContribution = { kind: "status"; state: string; label: string; priority?: number; plugin?: string; blink?: boolean };
+export type IslandPopupContribution = { kind: "popup"; page: string; height?: number; width?: number; resizable?: boolean; expanded?: boolean; saving?: number; open?: boolean; wide?: boolean; urgent?: boolean; request?: boolean; label?: string; icon?: "music" | "bell"; iconUrl?: string };
 export type IslandTintSource = "cover" | "surface";
 export type IslandStyleContribution = {
   kind: "style";

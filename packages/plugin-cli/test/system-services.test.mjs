@@ -107,6 +107,21 @@ test("elevated island.surface/v1 placement and force reveal require explicit per
   const forceSrc = 'const s = ctx.services.get(islandSurfaceV1); s.requestReveal({ force: true, reason: "alert" });';
   assert.deepEqual(run(forceSrc, { inject: ["island.surface/v1"] }), { errors: ["island-surface-force-reveal-permission"], warnings: [] });
   assert.deepEqual(run(forceSrc, { inject: ["island.surface/v1"], permissions: ["island:surface-force-reveal"] }), { errors: [], warnings: [] });
+
+  const urgentPageSrc = 'const s = ctx.services.get(islandSurfaceV1); s.requestPage({ page: "mine", urgent: true });';
+  assert.deepEqual(run(urgentPageSrc, { inject: ["island.surface/v1"] }), { errors: ["island-surface-urgent-page-permission"], warnings: [] });
+  assert.deepEqual(run(urgentPageSrc, { inject: ["island.surface/v1"], permissions: ["island:surface-urgent-page"] }), { errors: [], warnings: [] });
+
+  const statusSrc = 'const s = ctx.services.get(islandSurfaceV1); s.setStatus({ state: "running", label: "Busy" });';
+  assert.deepEqual(run(statusSrc, { inject: ["island.surface/v1"] }), { errors: ["island-surface-status-permission"], warnings: [] });
+  assert.deepEqual(run(statusSrc, { inject: ["island.surface/v1"], permissions: ["island:surface-status"] }), { errors: [], warnings: [] });
+
+  const reactStateSrc = 'const s = ctx.services.get(islandSurfaceV1); s.setLine({ text: "Hi" }); const [status, setStatus] = useState("idle"); setStatus("done");';
+  assert.deepEqual(run(reactStateSrc, { inject: ["island.surface/v1"] }), { errors: [], warnings: [] });
+
+  const blinkSrc = 'const s = ctx.services.get(islandSurfaceV1); s.setStatus({ state: "attention", label: "Alert", blink: true });';
+  assert.deepEqual(run(blinkSrc, { inject: ["island.surface/v1"], permissions: ["island:surface-status"] }), { errors: [], warnings: ["island-surface-status-blink-permission"] });
+  assert.deepEqual(run(blinkSrc, { inject: ["island.surface/v1"], permissions: ["island:surface-status", "island:surface-elevated"] }), { errors: [], warnings: [] });
 });
 
 test("ambient island.surface/v1 methods require injection, island.page/v1 slot for setBadge, and forbid CSS in setTint", () => {

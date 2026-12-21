@@ -4,6 +4,7 @@ import { SlotView } from "../../features/plugin-kernel/SlotView";
 import { hasSlotComponent } from "../../features/plugin-kernel/externalSlotProps";
 import { defineSlot, type IslandNoticeMeta } from "../../features/plugin-kernel/slots";
 import { useSlotEntries } from "../../features/plugin-kernel/useSlotEntries";
+import type { IslandSummaryGrow } from "../../features/plugin-kernel/islandContributions";
 import { useIslandContributed } from "../../features/plugin-kernel/useIslandContributions";
 import { useTranslation } from "../../i18n";
 import { openSettingsWindow } from "../settings/api";
@@ -17,7 +18,13 @@ import type { V2UpgradeNoticeController } from "./useV2UpgradeNotice";
 import { QUIT_GUARD_NOTICE_ID } from "./useIslandQuitNotice";
 import "./slots/builtins";
 
-export type IslandNotice = { content: ReactNode; actions: ReactNode };
+export type IslandNotice = {
+  id: string;
+  content: ReactNode;
+  actions: ReactNode;
+  measure?: string | null;
+  grow?: IslandSummaryGrow | null;
+};
 
 type NoticeSources = {
   firstHints: FirstHintsController;
@@ -221,10 +228,14 @@ export function useIslandNotice(sources: NoticeSources): IslandNotice | null {
   const { notices } = useIslandContributed();
   const entry = entries.find((item) => notices.has(item.id) || item.active?.(mergedSources));
   if (!entry) return null;
+  const contributed = notices.get(entry.id);
   return {
+    id: entry.id,
     content: <SlotView slot={noticeSlot} props={mergedSources} select={() => [entry]} />,
     actions: hasNoticeActions(entry)
       ? <SlotView slot={noticeSlot} props={mergedSources} select={() => [{ ...entry, component: entry.actions }]} />
       : null,
+    measure: contributed?.measure ?? null,
+    grow: contributed?.grow ?? null,
   };
 }

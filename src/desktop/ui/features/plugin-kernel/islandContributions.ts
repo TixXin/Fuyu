@@ -15,35 +15,11 @@ import type {
   IslandSummaryGrow,
   IslandTintSource,
 } from "./islandContributionTypes.ts";
+import { sameArray, sameMap, sameRecord, sameSet, statusRank } from "./islandContributionEq.ts";
 
 export * from "./islandContributionTypes.ts";
 
 type Entry = { owner: string; id: string; seq: number; list: readonly IslandContribution[]; key: string };
-
-function sameRecord<T extends Record<string, unknown>>(a: T, b: T): boolean {
-  const keysA = Object.keys(a);
-  const keysB = Object.keys(b);
-  return keysA.length === keysB.length && keysA.every((key) => Object.prototype.hasOwnProperty.call(b, key) && Object.is(a[key], b[key]));
-}
-
-function sameArray<T>(a: readonly T[], b: readonly T[], eq: (x: T, y: T) => boolean = Object.is): boolean {
-  return a.length === b.length && a.every((item, index) => eq(item, b[index]));
-}
-
-function sameSet<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): boolean {
-  if (a.size !== b.size) return false;
-  for (const item of a) if (!b.has(item)) return false;
-  return true;
-}
-
-function sameMap<K, V extends Record<string, unknown>>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>): boolean {
-  if (a.size !== b.size) return false;
-  for (const [key, value] of a) {
-    const other = b.get(key);
-    if (!other || !sameRecord(value, other)) return false;
-  }
-  return true;
-}
 
 export function aggregateContributions(
   lists: readonly (readonly IslandContribution[])[],
@@ -110,7 +86,9 @@ export function aggregateContributions(
           break;
         case "hold": hold = true; if (item.recall !== false) holdRecall = true; break;
         case "side": side.set(item.item, item); break;
-        case "status": status ??= item; break;
+        case "status":
+          if (!status || statusRank(item) > statusRank(status)) status = item;
+          break;
         case "popup": popups.set(item.page, item); break;
         case "style":
           Object.assign(vars, item.vars);

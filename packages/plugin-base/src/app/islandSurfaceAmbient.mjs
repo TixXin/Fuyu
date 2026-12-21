@@ -8,10 +8,8 @@ import {
   MAX_SIDE_ROW_LABEL,
   MAX_SIDE_ROW_TEXT,
   MAX_TRAIL_LABEL,
-  SURFACE_BUILTIN_PAGE_IDS,
   SURFACE_SIDE_ROW_HEIGHT,
   normalizeHexTint,
-  ownedByOtherPlugin,
   parseBadgeInput,
   parseSideRowInput,
   parseTintInput,
@@ -25,7 +23,6 @@ export {
   MAX_SIDE_ROW_LABEL,
   MAX_SIDE_ROW_TEXT,
   MAX_TRAIL_LABEL,
-  SURFACE_BUILTIN_PAGE_IDS,
   SURFACE_SIDE_ROW_HEIGHT,
   normalizeHexTint,
   parseBadgeInput,
@@ -79,35 +76,6 @@ function findAmbientIncumbent(surface, kind, plugin, candidate, at) {
     }
   }
   return best;
-}
-
-export function reconcilePendingBadges(entries, allOwnedPages) {
-  if (!allOwnedPages || typeof allOwnedPages !== "object") return false;
-  let changed = false;
-  for (const [plugin, entry] of entries) {
-    if (!entry.badge) continue;
-    const target = entry.badge.page;
-    if (ownedByOtherPlugin(allOwnedPages, plugin, target)) {
-      clearEntryTimer(entry, "badge");
-      entry.badge = null;
-      changed = true;
-      continue;
-    }
-    if (!Object.hasOwn(allOwnedPages, plugin)) continue;
-    const owned = allOwnedPages[plugin];
-    if (Array.isArray(owned) && owned.includes(target)) {
-      if (entry.badge.pending) {
-        const { pending: _pending, ...verified } = entry.badge;
-        entry.badge = verified;
-        changed = true;
-      }
-    } else {
-      clearEntryTimer(entry, "badge");
-      entry.badge = null;
-      changed = true;
-    }
-  }
-  return changed;
 }
 
 export function setSurfaceTrail(surface, params, caller) {

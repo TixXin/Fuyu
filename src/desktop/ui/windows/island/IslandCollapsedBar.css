@@ -50,9 +50,28 @@
   box-shadow: 0 0 14px rgba(61, 139, 255, 0.72);
 }
 
-.island__pulse--agent-attention {
+.island__pulse--agent-attention,
+.island__pulse--agent-waiting {
   background: var(--color-warning);
   box-shadow: 0 0 14px rgba(255, 209, 102, 0.72);
+}
+
+.island__pulse--plugin {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  transform: rotate(45deg);
+  outline: 1px solid rgba(var(--overlay-rgb, 255, 255, 255), 0.55);
+  outline-offset: 1px;
+}
+
+.island__pulse--plugin-blink {
+  animation: plugin-status-blink 1.6s var(--motion-ease-in-out) infinite;
+}
+
+@keyframes plugin-status-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.32; }
 }
 
 .island--title-hidden .island__open-button {
@@ -293,7 +312,8 @@
   .island__active-task,
   .island__agent-session,
   .island-update-badge,
-  .island__summary-row > .island-meeting {
+  .island__summary-row > .island-meeting,
+  .island__pulse--plugin-blink {
     animation: none;
   }
 }

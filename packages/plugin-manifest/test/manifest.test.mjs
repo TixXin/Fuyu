@@ -162,6 +162,8 @@ test("fuyu.permissions validates known high-risk scopes and requires read scopes
     "agents:transcript",
     "island:surface-elevated",
     "island:surface-force-reveal",
+    "island:surface-urgent-page",
+    "island:surface-status",
   ]);
 });
 

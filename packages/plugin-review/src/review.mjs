@@ -9,6 +9,13 @@ export const LINE_THRESHOLD = 300;
 const TIER_ORDER = { red: 0, yellow: 1, info: 2 };
 const COMPUTER_CONTROL_ALLOWED = new Set(["@fuyu/mobile-bridge"]);
 
+const DEPRECATED_BUILTIN_ISLAND_SLOTS = Object.freeze([
+  "island.alert/v1",
+  "island.notice/v1",
+  "island.line/v1",
+  "island.side/v1",
+]);
+
 const SENSITIVE_LABELS = {
   "child-process": "运行程序（child_process）",
   vm: "vm 模块",
@@ -234,6 +241,14 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
 
   const facts = next.facts;
   if (facts.experimental.length) add("red", "manifest", "用了实验接口（fuyu.experimental 不为空），市场不收", { file: "package.json", detail: facts.experimental.join(", ") });
+  for (const slot of facts.slots) {
+    if (DEPRECATED_BUILTIN_ISLAND_SLOTS.includes(slot)) {
+      add("red", "manifest", `声明了已弃用的内置岛面插槽（${slot}），第三方请改用公开服务 island.surface/v1`, {
+        file: "package.json",
+        detail: slot,
+      });
+    }
+  }
   const usesSettingsLayout = facts.slots.includes("settings.layout/v1") || next.referencesSettingsLayout;
   if (usesSettingsLayout) {
     add("yellow", "manifest", "声明了设置窗口布局插槽（settings.layout/v1），将包裹全部设置页容器，需重点人工复核", { file: "package.json", detail: "settings.layout/v1" });
@@ -299,6 +314,8 @@ export function compareVersions(previous, next, { oldDryRun = null, newDryRun = 
     ["agents:transcript", "声明了读取 AI 会话内容权限（agents:transcript），用户打开后可读本机 AI 编程助手的完整对话（提问、回复、命令和输出）；插件说明里要写明为什么需要它", "agents-transcript"],
     ["island:surface-elevated", "声明了岛面高优先显示权限（island:surface-elevated），用户打开后可使用 50–79 高优先车道、下垂提示与常显状态行；插件说明里要写明为什么需要它", "island-surface-elevated"],
     ["island:surface-force-reveal", "声明了岛面强制探出权限（island:surface-force-reveal），用户打开后可绕过收起静默设置主动探出（仍受勿扰和 10 分钟 3 次额度限制）；插件说明里要写明为什么需要它", "island-surface-force-reveal"],
+    ["island:surface-urgent-page", "声明了岛面紧急弹起页面权限（island:surface-urgent-page），用户打开后可在收到紧急事件时主动弹起本插件的岛页面（仍受勿扰和 10 分钟 3 次额度限制）；插件说明里要写明为什么需要它", "island-surface-urgent-page"],
+    ["island:surface-status", "声明了全岛状态灯权限（island:surface-status），用户打开后可参与全岛单一状态灯仲裁；插件说明里要写明为什么需要它", "island-surface-status"],
   ];
   for (const [scope, message, kind] of systemWriteReviews) {
     if (facts.permissions.includes(scope)) {

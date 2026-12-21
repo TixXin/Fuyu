@@ -6,6 +6,7 @@ import {
   isSurfaceObject,
   surfaceFail,
 } from "./islandSurfaceCommon.mjs";
+import { SURFACE_BUILTIN_PAGE_IDS, ownedByOtherPlugin } from "./islandSurfacePageOwnership.mjs";
 import { checkCommand, optionalText, parseTtl, requireSurfacePermission, requiredText } from "./islandSurfaceMedia.mjs";
 
 export const SURFACE_SIDE_ROW_HEIGHT = 28;
@@ -24,27 +25,6 @@ const MAX_AMBIENT_TTL_MS = 3_600_000;
 const AMBIENT_LANES = Object.freeze(["background", "active", "elevated"]);
 const ELEVATED_PERMISSION = "island:surface-elevated";
 const FORBIDDEN_TINT_FIELDS = Object.freeze(["className", "classNames", "vars", "style", "css", "variables"]);
-
-export const SURFACE_BUILTIN_PAGE_IDS = Object.freeze([
-  "settings",
-  "todo",
-  "calendar",
-  "music",
-  "clipboard",
-  "shelf",
-  "screenshots",
-  "timer",
-  "qq",
-  "wechat",
-  "agents",
-  "translation",
-  "fuyu",
-  "search",
-  "ask",
-  "actions",
-  "mail",
-  "messages",
-]);
 
 function parseIcon(value, method) {
   const icon = requiredText(value, method, "icon", 32);
@@ -70,14 +50,6 @@ function parseAmbientLane(value, method, { declared = null, elevatedAllowed = fa
   }
   if (requested === "elevated") requireSurfacePermission(declared, ELEVATED_PERMISSION, method);
   return effectiveLane(requested, { elevatedAllowed, demoted });
-}
-
-export function ownedByOtherPlugin(allOwnedPages, plugin, page) {
-  if (!allOwnedPages || typeof allOwnedPages !== "object") return false;
-  for (const [owner, pages] of Object.entries(allOwnedPages)) {
-    if (owner !== plugin && Array.isArray(pages) && pages.includes(page)) return true;
-  }
-  return false;
 }
 
 export function normalizeHexTint(value, method = "setTint") {

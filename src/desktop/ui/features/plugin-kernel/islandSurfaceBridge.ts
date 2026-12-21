@@ -38,16 +38,35 @@ import {
   SURFACE_GLOW_COLORS,
 } from "./islandSurfaceBridgeRules.ts";
 import { revealKeyOf, type ActivePluginReveal } from "./islandSurfaceDismiss.ts";
+import {
+  SURFACE_BANNER_ACTION_PREFIX,
+  SURFACE_BANNER_GROW_SIZE,
+  SURFACE_BANNER_ITEM,
+  SURFACE_WINGS_ITEM,
+  mapInterruptContributions,
+  type ActivePluginPageRequest,
+  type ActivePluginSurfaceBanner,
+  type ActivePluginSurfaceStatus,
+  type ActivePluginSurfaceWings,
+} from "./islandSurfaceInterruptBridge.ts";
 
 export {
   isSafeSurfaceCoverUrl,
+  SURFACE_BANNER_ACTION_PREFIX,
+  SURFACE_BANNER_GROW_SIZE,
+  SURFACE_BANNER_ITEM,
   SURFACE_GLOW_COLORS,
   SURFACE_SIDE_ROW_ACTION_PREFIX,
   SURFACE_SIDE_ROW_PREFIX,
   SURFACE_TRAIL_ACTION,
   SURFACE_TRAIL_ITEM,
+  SURFACE_WINGS_ITEM,
+  type ActivePluginPageRequest,
+  type ActivePluginSurfaceBanner,
   type ActivePluginSurfaceSideRow,
+  type ActivePluginSurfaceStatus,
   type ActivePluginSurfaceTrail,
+  type ActivePluginSurfaceWings,
 };
 
 export const SURFACE_LINE_ITEM = "plugin-kernel.surface-line";
@@ -84,6 +103,10 @@ export interface MappedIslandSurface {
   actions: Readonly<Record<string, SurfaceActionBinding>>;
   activeReveal: ActivePluginReveal | null;
   activeRevealPlugins: readonly string[];
+  activeBanner: ActivePluginSurfaceBanner | null;
+  activeWings: ActivePluginSurfaceWings | null;
+  activePageRequest: ActivePluginPageRequest | null;
+  activeStatus: ActivePluginSurfaceStatus | null;
   nextExpiryAt: number | null;
 }
 
@@ -98,6 +121,7 @@ export function mapSurfaceSnapshot(
     dnd?: boolean;
     allowTint?: boolean;
     dismissedReveals?: ReadonlySet<string>;
+    dismissedPageRequests?: ReadonlySet<string>;
   } = {},
 ): MappedIslandSurface {
   const now = options.now ?? Date.now();
@@ -112,6 +136,10 @@ export function mapSurfaceSnapshot(
       actions: {},
       activeReveal: null,
       activeRevealPlugins: [],
+      activeBanner: null,
+      activeWings: null,
+      activePageRequest: null,
+      activeStatus: null,
       nextExpiryAt: null,
     };
   }
@@ -314,6 +342,16 @@ export function mapSurfaceSnapshot(
   Object.assign(actions, ambient.actions);
   nextExpiryAt = earliestExpiry(nextExpiryAt, ambient.nextExpiryAt, now);
 
+  const interrupts = mapInterruptContributions(snapshot, prefs, {
+    now,
+    dnd,
+    ownedPagesByPlugin: options.ownedPagesByPlugin,
+    dismissedPageRequests: options.dismissedPageRequests,
+  });
+  contributions.push(...interrupts.contributions);
+  Object.assign(actions, interrupts.actions);
+  nextExpiryAt = earliestExpiry(nextExpiryAt, interrupts.nextExpiryAt, now);
+
   return {
     contributions,
     activeLine,
@@ -322,6 +360,10 @@ export function mapSurfaceSnapshot(
     actions,
     activeReveal,
     activeRevealPlugins: activeReveal ? [activeReveal.plugin] : [],
+    activeBanner: interrupts.activeBanner,
+    activeWings: interrupts.activeWings,
+    activePageRequest: interrupts.activePageRequest,
+    activeStatus: interrupts.activeStatus,
     nextExpiryAt,
   };
 }

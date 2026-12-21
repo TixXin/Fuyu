@@ -15,7 +15,8 @@
   color: var(--color-agent-running);
 }
 
-.island__agent-status-icon--attention {
+.island__agent-status-icon--attention,
+.island__agent-status-icon--waiting {
   color: var(--color-warning);
 }
 
@@ -27,7 +28,8 @@
   color: var(--color-agent-running);
 }
 
-.island__title .island__agent-status-icon--attention {
+.island__title .island__agent-status-icon--attention,
+.island__title .island__agent-status-icon--waiting {
   color: var(--color-warning);
 }
 
@@ -318,6 +320,25 @@
 
 .dot-button:hover .panel-text-icon {
   text-shadow: 0 0 10px color-mix(in srgb, var(--text-1) 45%, transparent);
+}
+
+.island__plugin-status-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-left: 2px;
+  flex: 0 0 auto;
+}
+
+.island__plugin-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  transform: rotate(45deg);
+  outline: 1px solid rgba(var(--overlay-rgb, 255, 255, 255), 0.55);
+  outline-offset: 1px;
 }
 
 .dot-button__badge {

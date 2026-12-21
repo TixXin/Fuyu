@@ -13,6 +13,8 @@ import "./PluginSurfacePrefs.css";
 const SURFACE_SERVICE = "island.surface/v1";
 const ELEVATED_CAP = "island:surface-elevated";
 const FORCE_REVEAL_CAP = "island:surface-force-reveal";
+const URGENT_PAGE_CAP = "island:surface-urgent-page";
+const STATUS_CAP = "island:surface-status";
 
 export function PluginSurfacePrefs({ entry }: { entry: InstalledEntry }) {
   const text = useTranslation().settings.pluginSurface;
@@ -24,19 +26,25 @@ export function PluginSurfacePrefs({ entry }: { entry: InstalledEntry }) {
   const revealId = useId();
   const elevatedId = useId();
   const forceRevealId = useId();
+  const urgentPageId = useId();
+  const statusId = useId();
 
   const override = prefs.plugins[entry.id];
   const demotion = prefs.demotions[entry.id] ?? null;
   const declared = entry.plugin.permissions ?? [];
   const declaresElevated = declared.includes(ELEVATED_CAP);
   const declaresForceReveal = declared.includes(FORCE_REVEAL_CAP);
+  const declaresUrgentPage = declared.includes(URGENT_PAGE_CAP);
+  const declaresStatus = declared.includes(STATUS_CAP);
   const usesSurface =
     !entry.reach ||
     entry.reach.services.includes(SURFACE_SERVICE) ||
     override !== undefined ||
     demotion !== null ||
     declaresElevated ||
-    declaresForceReveal;
+    declaresForceReveal ||
+    declaresUrgentPage ||
+    declaresStatus;
   if (entry.plugin.tier === "restricted" || !usesSurface) return null;
 
   const resolved = resolvedPluginSurfacePref(prefs, entry.id);
@@ -149,6 +157,36 @@ export function PluginSurfacePrefs({ entry }: { entry: InstalledEntry }) {
               disabled={!prefs.allowReveal}
               ariaLabel={text.forceRevealAria(entry.title)}
               onChange={(checked) => prefs.setPluginPref(entry.id, { forceReveal: checked })}
+            />
+          </div>
+        ) : null}
+        {declaresUrgentPage ? (
+          <div className="plugin-surface-prefs__row">
+            <div className="plugin-surface-prefs__copy">
+              <label className="plugin-surface-prefs__label" htmlFor={urgentPageId}>{text.urgentPageLabel}</label>
+              <SettingsInfoHint content={text.urgentPageHint} />
+            </div>
+            <SettingsSwitch
+              id={urgentPageId}
+              checked={resolved.urgentPage}
+              disabled={!resolved.surface}
+              ariaLabel={text.urgentPageAria(entry.title)}
+              onChange={(checked) => prefs.setPluginPref(entry.id, { urgentPage: checked })}
+            />
+          </div>
+        ) : null}
+        {declaresStatus ? (
+          <div className="plugin-surface-prefs__row">
+            <div className="plugin-surface-prefs__copy">
+              <label className="plugin-surface-prefs__label" htmlFor={statusId}>{text.statusLabel}</label>
+              <SettingsInfoHint content={text.statusHint} />
+            </div>
+            <SettingsSwitch
+              id={statusId}
+              checked={resolved.status}
+              disabled={!resolved.surface}
+              ariaLabel={text.statusAria(entry.title)}
+              onChange={(checked) => prefs.setPluginPref(entry.id, { status: checked })}
             />
           </div>
         ) : null}

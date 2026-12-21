@@ -50,7 +50,11 @@ export type BiometricsPermission = "biometrics:authenticate";
 
 export type AgentTranscriptPermission = "agents:transcript";
 
-export type IslandSurfacePermission = "island:surface-elevated" | "island:surface-force-reveal";
+export type IslandSurfacePermission =
+  | "island:surface-elevated"
+  | "island:surface-force-reveal"
+  | "island:surface-urgent-page"
+  | "island:surface-status";
 
 export type PluginPermission =
   | "approvals:read"

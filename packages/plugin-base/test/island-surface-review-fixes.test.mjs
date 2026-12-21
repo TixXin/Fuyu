@@ -205,7 +205,7 @@ test("M2 & L5: restorePlugin rejects stale setPolicy re-demotion and setPolicy h
   }
 });
 
-test("M4: DND blocks setGlow and strips drop/always on setLine", async () => {
+test("M4 & N6: DND blocks setGlow while preserving setLine drop/always on host for post-DND recovery", async () => {
   const declared = { "@alice/vip": { permissions: ["island:surface-elevated"] } };
   const env = setupSurface({ declaredOf: (plugin) => declared[plugin] ?? null });
   try {
@@ -217,8 +217,9 @@ test("M4: DND blocks setGlow and strips drop/always on setLine", async () => {
 
     await env.call("setLine", { text: "Meeting", lane: "elevated", drop: true, always: true }, caller);
     const snap = await env.call("snapshot", null, { window: "island" });
-    assert.equal(snap.plugins[0].line.drop, undefined);
-    assert.equal(snap.plugins[0].line.always, undefined);
+    assert.equal(snap.dnd, true);
+    assert.equal(snap.plugins[0].line.drop, true);
+    assert.equal(snap.plugins[0].line.always, true);
   } finally {
     await env.stop();
   }

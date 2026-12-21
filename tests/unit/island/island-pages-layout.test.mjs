@@ -155,6 +155,15 @@ test("activityPage takes the collapsed bar's top page, then a live hover card, a
   assert.equal(activityPage([], [], every), null);
 });
 
+test("activityPage ignores the built-in Agent idle popup and only takes plugin page requests", () => {
+  const agentIdle = new Map([["agents", { page: "agents", open: false, urgent: false }]]);
+  assert.equal(activityPage([], [], every, agentIdle), null);
+  const withRequest = new Map([...agentIdle, ["qq", { page: "qq", open: false, urgent: false, request: true }]]);
+  assert.equal(activityPage([], [], every, withRequest), "qq");
+  const urgentRequest = new Map([["qq", { page: "qq", open: true, urgent: true, request: true }]]);
+  assert.equal(activityPage([], [], every, urgentRequest), null);
+});
+
 test("expandStartPage defaults to last and migrates the old rememberLastPage switch", () => {
   assert.equal(DEFAULT_SETTINGS.islandExpandShortcut, "");
   assert.equal(normalizeSettings({}).islandExpandShortcut, "");

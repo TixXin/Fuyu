@@ -5,6 +5,8 @@ export interface PluginSurfacePref {
   hold: boolean;
   elevated: boolean;
   forceReveal: boolean;
+  urgentPage: boolean;
+  status: boolean;
 }
 
 export interface PluginSurfaceDemotion {
@@ -28,6 +30,8 @@ export const DEFAULT_PLUGIN_SURFACE_PREF: Readonly<PluginSurfacePref> = Object.f
   hold: true,
   elevated: false,
   forceReveal: false,
+  urgentPage: false,
+  status: false,
 });
 
 export const DEFAULT_PLUGIN_SURFACE_PREFS_STATE: Readonly<PluginSurfacePrefsState> = Object.freeze({
@@ -66,6 +70,8 @@ export function normalizePluginSurfacePrefs(raw: unknown): PluginSurfacePrefsSta
       if (typeof value.hold === "boolean") entry.hold = value.hold;
       if (typeof value.elevated === "boolean") entry.elevated = value.elevated;
       if (typeof value.forceReveal === "boolean") entry.forceReveal = value.forceReveal;
+      if (typeof value.urgentPage === "boolean") entry.urgentPage = value.urgentPage;
+      if (typeof value.status === "boolean") entry.status = value.status;
       if (Object.keys(entry).length > 0) plugins[id] = entry;
     }
   }
@@ -104,6 +110,8 @@ export function resolvedPluginSurfacePref(state: PluginSurfacePrefsState, plugin
     hold: override?.hold ?? DEFAULT_PLUGIN_SURFACE_PREF.hold,
     elevated: override?.elevated ?? DEFAULT_PLUGIN_SURFACE_PREF.elevated,
     forceReveal: state.allowReveal && (override?.forceReveal ?? DEFAULT_PLUGIN_SURFACE_PREF.forceReveal),
+    urgentPage: override?.urgentPage ?? DEFAULT_PLUGIN_SURFACE_PREF.urgentPage,
+    status: override?.status ?? DEFAULT_PLUGIN_SURFACE_PREF.status,
   };
 }
 
@@ -122,6 +130,8 @@ export function withPluginSurfacePref(
     hold: patch.hold ?? current.hold ?? DEFAULT_PLUGIN_SURFACE_PREF.hold,
     elevated: patch.elevated ?? current.elevated ?? DEFAULT_PLUGIN_SURFACE_PREF.elevated,
     forceReveal: patch.forceReveal ?? current.forceReveal ?? DEFAULT_PLUGIN_SURFACE_PREF.forceReveal,
+    urgentPage: patch.urgentPage ?? current.urgentPage ?? DEFAULT_PLUGIN_SURFACE_PREF.urgentPage,
+    status: patch.status ?? current.status ?? DEFAULT_PLUGIN_SURFACE_PREF.status,
   };
   const compact: Partial<PluginSurfacePref> = {};
   if (merged.surface !== DEFAULT_PLUGIN_SURFACE_PREF.surface) compact.surface = merged.surface;
@@ -130,6 +140,8 @@ export function withPluginSurfacePref(
   if (merged.hold !== DEFAULT_PLUGIN_SURFACE_PREF.hold) compact.hold = merged.hold;
   if (merged.elevated !== DEFAULT_PLUGIN_SURFACE_PREF.elevated) compact.elevated = merged.elevated;
   if (merged.forceReveal !== DEFAULT_PLUGIN_SURFACE_PREF.forceReveal) compact.forceReveal = merged.forceReveal;
+  if (merged.urgentPage !== DEFAULT_PLUGIN_SURFACE_PREF.urgentPage) compact.urgentPage = merged.urgentPage;
+  if (merged.status !== DEFAULT_PLUGIN_SURFACE_PREF.status) compact.status = merged.status;
   const nextPlugins: Record<string, Partial<PluginSurfacePref>> = { ...state.plugins };
   if (Object.keys(compact).length === 0) delete nextPlugins[id];
   else nextPlugins[id] = compact;
