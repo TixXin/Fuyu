@@ -11,6 +11,8 @@
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-windows.svg" alt="下載 Windows 版（x64）" width="156" height="38"></a>
     &nbsp;
+    <a href="https://apps.microsoft.com/detail/9NBVDB94KX37"><img src="../assets/readme/download-msstore.svg" alt="從 Microsoft Store 取得（Windows x64）" width="156" height="38"></a>
+    &nbsp;
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-macos.svg" alt="下載 macOS 版（Apple 晶片）" width="156" height="38"></a>
     <br>
     <a href="https://fuyu.ing/zh/#mac-install"><img src="../assets/readme/mac-guide-zh.svg" alt="Mac 安裝教學：照著做大約 3 分鐘" width="94" height="22"></a>
@@ -51,7 +53,7 @@
     ·
     <a href="README.pt-BR.md">Português</a>
   </p>
-  <p><sub>本文譯自 2026-12-06 的<a href="../../README.md">簡體中文 README</a>，內容可能稍有落後，歡迎以繁體中文為母語的朋友協助修正。</sub></p>
+  <p><sub>本文譯自 2026-12-21 的<a href="../../README.md">簡體中文 README</a>，內容可能稍有落後，歡迎以繁體中文為母語的朋友協助修正。</sub></p>
 
   <p>
     <a href="https://fuyu.ing/zh/">官網</a>
@@ -167,9 +169,9 @@
 ## 快速上手
 
 1. **下載安裝**：從 [Releases](https://github.com/TixXin/fuyu/releases/latest) 下載安裝檔並安裝。
-   - **Windows**：下載 `_x64-setup.exe`。安裝檔沒有程式碼簽章，SmartScreen 跳出提示時點「其他資訊 → 仍要執行」。
+   - **Windows**：可直接從 [Microsoft Store](https://apps.microsoft.com/detail/9NBVDB94KX37) 取得（由 Microsoft Store 簽章與更新，也支援 `winget install --id 9NBVDB94KX37 --source msstore`），或下載 `_x64-setup.exe`。獨立安裝檔尚未啟用程式碼簽章，SmartScreen 跳出提示時點「其他資訊 → 仍要執行」。
    - **Windows 可攜版**：不想安裝就下載 `_x64-portable.zip`，解壓縮到可寫入的位置（其他磁碟、隨身碟）後雙擊 `fuyu.exe`，資料存在旁邊的 `data` 資料夾。可攜版不會自動更新，說明請見[家目錄](../features/data-home.md)「便携模式」。
-   - **macOS**：下載 `_aarch64.dmg`，把 Fuyu 拖進「應用程式」，第一次開啟時點「打開」即可。逐步說明請見 [Mac 安裝教學](https://fuyu.ing/zh/#mac-install)。
+   - **macOS**：支援 macOS 15 以上（Apple 晶片）。下載 `_aarch64.dmg`，把 Fuyu 拖進「應用程式」；安裝包已由蘋果 Developer ID 簽章並公證，第一次開啟時點「打開」即可。也可以透過官方 Homebrew 來源（[TixXin/homebrew-fuyu](https://github.com/TixXin/homebrew-fuyu)）安裝：`brew install --cask tixxin/fuyu/fuyu`。逐步說明請見 [Mac 安裝教學](https://fuyu.ing/zh/#mac-install)。
    - **手機 App**（選用）：iPhone 在 [App Store](https://apps.apple.com/app/id6848802657) 安裝；Android 從[手機 App 的發布頁](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0)下載安裝檔，第一次安裝要在系統裡允許「安裝未知來源的應用程式」。然後在電腦的「設定 → 外掛市集」裡安裝「手機遠控」，用手機掃碼配對。
 2. **展開小島**：把滑鼠移到螢幕頂端的島上就會展開，點齒輪或系統匣圖示（Mac 上是選單列圖示）開啟設定。在 Mac 上，新手導覽會帶你開啟需要用到的系統權限。
 3. **功能文件**：信箱、翻譯、AI Agent、同步等功能的設定請見各自的說明：[信箱](../features/mail.md)、[AI Agent](../features/agent-status-hooks.md)、[剪貼簿](../features/clipboard.md)、[音樂與歌詞](../features/music-and-lyrics.md)、[截圖與錄影](../features/screenshot.md)、[跨裝置同步](../features/sync.md)、[系統提示](../features/system-alerts.md)、[語音輸入](../features/voice-input.md)、[手機推播](../features/cc-connect.md)。

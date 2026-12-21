@@ -11,6 +11,8 @@
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-windows.svg" alt="Baixar para Windows (x64)" width="156" height="38"></a>
     &nbsp;
+    <a href="https://apps.microsoft.com/detail/9NBVDB94KX37"><img src="../assets/readme/download-msstore.svg" alt="Obter na Microsoft Store (Windows x64)" width="156" height="38"></a>
+    &nbsp;
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-macos.svg" alt="Baixar para macOS (Apple silicon)" width="156" height="38"></a>
     <br>
     <a href="https://fuyu.ing/#mac-install"><img src="../assets/readme/mac-guide-en.svg" alt="Guia de instalação no Mac: cerca de 3 minutos seguindo os passos" width="114" height="22"></a>
@@ -52,7 +54,7 @@
     <b>Português</b>
   </p>
 
-  <p><sub>Traduzido do <a href="../../README.md">README em chinês simplificado</a> como estava em 2026-12-06; pode estar desatualizado. Correções de falantes nativos são bem-vindas.</sub></p>
+  <p><sub>Traduzido do <a href="../../README.md">README em chinês simplificado</a> como estava em 2026-12-21; pode estar desatualizado. Correções de falantes nativos são bem-vindas.</sub></p>
 
   <p>
     <a href="https://fuyu.ing/">Site</a>
@@ -168,9 +170,9 @@ Como foi medido e os dados completos: [idle-usage.md](../investigations/performa
 ## Primeiros passos
 
 1. **Baixe e instale**: baixe o instalador em [Releases](https://github.com/TixXin/fuyu/releases/latest).
-   - **Windows**: baixe o `_x64-setup.exe`. Os instaladores não têm assinatura de código; se o SmartScreen mostrar um aviso, escolha «Mais informações → Executar assim mesmo».
+   - **Windows**: instale pela [Microsoft Store](https://apps.microsoft.com/detail/9NBVDB94KX37) (assinado e atualizado pela loja, ou via `winget install --id 9NBVDB94KX37 --source msstore`) ou baixe o `_x64-setup.exe`. Os instaladores avulsos ainda não têm assinatura de código; se o SmartScreen mostrar um aviso, escolha «Mais informações → Executar assim mesmo».
    - **Windows, portátil**: prefere não instalar? Baixe o `_x64-portable.zip`, descompacte num lugar onde você possa gravar (outro disco, um pendrive) e dê dois cliques em `fuyu.exe`; os dados ficam na pasta `data` ao lado. A versão portátil não se atualiza sozinha; veja a seção «便携模式» (modo portátil) de [data-home.md](../features/data-home.md) (em chinês).
-   - **macOS**: baixe o `_aarch64.dmg`, arraste o Fuyu para Aplicativos e, na primeira vez, clique em «Abrir». O passo a passo está no [guia de instalação no Mac](https://fuyu.ing/#mac-install).
+   - **macOS**: requer macOS 15 ou posterior (Apple silicon). Baixe o `_aarch64.dmg` e arraste o Fuyu para Aplicativos; as versões são assinadas com Apple Developer ID e notarizadas, então na primeira vez basta clicar em «Abrir». Você também pode instalar pelo tap oficial do Homebrew ([TixXin/homebrew-fuyu](https://github.com/TixXin/homebrew-fuyu)): `brew install --cask tixxin/fuyu/fuyu`. O passo a passo está no [guia de instalação no Mac](https://fuyu.ing/#mac-install).
    - **App para celular** (opcional): no iPhone, instale pela [App Store](https://apps.apple.com/app/id6848802657); no Android, baixe o APK na [página da versão do app](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0) e permita instalar apps desconhecidos quando o Android pedir. Depois instale o plugin «Phone remote» em Configurações → Loja de plugins no computador e escaneie o código com o celular.
 2. **Abra a ilha**: passe o ponteiro sobre a ilha no topo da tela para abri-la; o botão de engrenagem ou o ícone na bandeja do sistema (no Mac, o ícone na barra de menus) abre as Configurações. No Mac, o guia de boas-vindas ajuda você a ativar as permissões do sistema necessárias.
 3. **Documentação dos recursos**: como configurar e-mail, tradução, agentes de IA, sincronização e mais está no guia de cada um: [e-mail](../features/mail.md), [agentes de IA](../features/agent-status-hooks.md), [área de transferência](../features/clipboard.md), [música e letras](../features/music-and-lyrics.md), [capturas e gravação de tela](../features/screenshot.md), [sincronização entre dispositivos](../features/sync.md), [avisos do sistema](../features/system-alerts.md), [entrada por voz](../features/voice-input.md) e [alertas no celular](../features/cc-connect.md) (em chinês).

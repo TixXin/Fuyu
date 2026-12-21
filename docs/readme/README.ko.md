@@ -11,6 +11,8 @@
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-windows.svg" alt="Windows용 다운로드 (x64)" width="156" height="38"></a>
     &nbsp;
+    <a href="https://apps.microsoft.com/detail/9NBVDB94KX37"><img src="../assets/readme/download-msstore.svg" alt="Microsoft Store에서 받기 (Windows x64)" width="156" height="38"></a>
+    &nbsp;
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-macos.svg" alt="macOS용 다운로드 (Apple 실리콘)" width="156" height="38"></a>
     <br>
     <a href="https://fuyu.ing/#mac-install"><img src="../assets/readme/mac-guide-en.svg" alt="Mac 설치 가이드: 단계별로 약 3분" width="114" height="22"></a>
@@ -51,7 +53,7 @@
     ·
     <a href="README.pt-BR.md">Português</a>
   </p>
-  <p><sub>이 문서는 2026-12-06 기준 <a href="../../README.md">중국어 간체 README</a>를 번역한 것으로, 최신 내용보다 늦을 수 있습니다. 원어민의 수정 제안을 환영합니다.</sub></p>
+  <p><sub>이 문서는 2026-12-21 기준 <a href="../../README.md">중국어 간체 README</a>를 번역한 것으로, 최신 내용보다 늦을 수 있습니다. 원어민의 수정 제안을 환영합니다.</sub></p>
 
   <p>
     <a href="https://fuyu.ing">웹사이트</a>
@@ -167,9 +169,9 @@ Fuyu(浮屿, '떠 있는 작은 섬')는 가볍고 테두리 없이 항상 맨 �
 ## 시작하기
 
 1. **다운로드와 설치**: [Releases](https://github.com/TixXin/fuyu/releases/latest)에서 설치 파일을 받아 설치합니다.
-   - **Windows**: `_x64-setup.exe`를 받습니다. 설치 파일에는 코드 서명이 없으므로 SmartScreen 경고가 나오면 「추가 정보 → 실행」을 누릅니다.
+   - **Windows**: [Microsoft Store](https://apps.microsoft.com/detail/9NBVDB94KX37)에서 설치하거나(스토어 서명·업데이트, `winget install --id 9NBVDB94KX37 --source msstore` 지원) `_x64-setup.exe`를 받습니다. 독립 설치 파일에는 코드 서명이 없으므로 SmartScreen 경고가 나오면 「추가 정보 → 실행」을 누릅니다.
    - **Windows 포터블 버전**: 설치하고 싶지 않다면 `_x64-portable.zip`을 받아 쓰기 가능한 곳(다른 드라이브, USB 메모리)에 압축을 풀고 `fuyu.exe`를 더블클릭합니다. 데이터는 옆의 `data` 폴더에 저장됩니다. 포터블 버전은 자동으로 업데이트되지 않습니다. 자세한 내용은 [data-home.md](../features/data-home.md)의 「便携模式」(포터블 모드) 절을 참고하세요(중국어).
-   - **macOS**: `_aarch64.dmg`를 받아 Fuyu를 「응용 프로그램」으로 끌어다 놓고, 처음 열 때 「열기」만 누르면 됩니다. 단계별 설명은 [Mac 설치 가이드](https://fuyu.ing/#mac-install)를 참고하세요.
+   - **macOS**: macOS 15 이상(Apple 실리콘) 지원. `_aarch64.dmg`를 받아 Fuyu를 「응용 프로그램」으로 끌어다 놓습니다. Apple Developer ID로 서명 및 공증되어 처음 열 때 「열기」만 누르면 됩니다. 공식 Homebrew tap([TixXin/homebrew-fuyu](https://github.com/TixXin/homebrew-fuyu))으로도 설치할 수 있습니다: `brew install --cask tixxin/fuyu/fuyu`. 단계별 설명은 [Mac 설치 가이드](https://fuyu.ing/#mac-install)를 참고하세요.
    - **휴대폰 앱**(선택): iPhone은 [App Store](https://apps.apple.com/app/id6848802657)에서 설치합니다. Android는 [휴대폰 앱 릴리스 페이지](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0)에서 APK를 받고, 처음 설치할 때 「알 수 없는 앱 설치」를 허용하세요. 그다음 컴퓨터의 「설정 → 플러그인 마켓」에서 「Phone remote」를 설치하고 휴대폰으로 코드를 스캔합니다.
 2. **섬 펼치기**: 마우스를 화면 위쪽의 섬에 올리면 펼쳐집니다. 톱니바퀴나 트레이 아이콘(Mac에서는 메뉴 막대 아이콘)을 누르면 설정이 열립니다. Mac에서는 첫 실행 가이드가 필요한 시스템 권한을 여는 과정을 안내합니다.
 3. **기능 문서**: 메일, 번역, AI 에이전트, 동기화 등의 설정은 각 설명을 참고하세요(중국어): [메일](../features/mail.md), [AI 에이전트](../features/agent-status-hooks.md), [클립보드](../features/clipboard.md), [음악과 가사](../features/music-and-lyrics.md), [스크린샷과 화면 녹화](../features/screenshot.md), [기기 간 동기화](../features/sync.md), [시스템 알림](../features/system-alerts.md), [음성 입력](../features/voice-input.md), [휴대폰 알림](../features/cc-connect.md).

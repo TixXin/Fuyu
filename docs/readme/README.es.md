@@ -11,6 +11,8 @@
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-windows.svg" alt="Descargar para Windows (x64)" width="156" height="38"></a>
     &nbsp;
+    <a href="https://apps.microsoft.com/detail/9NBVDB94KX37"><img src="../assets/readme/download-msstore.svg" alt="Obtener en Microsoft Store (Windows x64)" width="156" height="38"></a>
+    &nbsp;
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-macos.svg" alt="Descargar para macOS (Apple silicon)" width="156" height="38"></a>
     <br>
     <a href="https://fuyu.ing/#mac-install"><img src="../assets/readme/mac-guide-en.svg" alt="Guía de instalación en Mac: unos 3 minutos siguiendo los pasos" width="114" height="22"></a>
@@ -52,7 +54,7 @@
     <a href="README.pt-BR.md">Português</a>
   </p>
 
-  <p><sub>Traducido del <a href="../../README.md">README en chino simplificado</a> tal como estaba el 2026-12-06; puede quedarse atrás. Se agradecen las correcciones de hablantes nativos.</sub></p>
+  <p><sub>Traducido del <a href="../../README.md">README en chino simplificado</a> tal como estaba el 2026-12-21; puede quedarse atrás. Se agradecen las correcciones de hablantes nativos.</sub></p>
 
   <p>
     <a href="https://fuyu.ing/">Sitio web</a>
@@ -168,9 +170,9 @@ Cómo se midió y los datos completos: [idle-usage.md](../investigations/perform
 ## Primeros pasos
 
 1. **Descarga e instala**: baja el instalador desde [Releases](https://github.com/TixXin/fuyu/releases/latest).
-   - **Windows**: descarga el `_x64-setup.exe`. Los instaladores no tienen firma de código; si SmartScreen muestra un aviso, elige «Más información → Ejecutar de todas formas».
+   - **Windows**: instálalo desde [Microsoft Store](https://apps.microsoft.com/detail/9NBVDB94KX37) (firmado y actualizado por la tienda, o mediante `winget install --id 9NBVDB94KX37 --source msstore`) o descarga el `_x64-setup.exe`. Los instaladores independientes no tienen firma de código; si SmartScreen muestra un aviso, elige «Más información → Ejecutar de todas formas».
    - **Windows, portátil**: ¿prefieres no instalar? Descarga el `_x64-portable.zip`, descomprímelo en un lugar donde puedas escribir (otra unidad, una memoria USB) y haz doble clic en `fuyu.exe`; los datos se guardan en la carpeta `data` de al lado. La versión portátil no se actualiza sola; consulta la sección «便携模式» (modo portátil) de [data-home.md](../features/data-home.md) (en chino).
-   - **macOS**: descarga el `_aarch64.dmg`, arrastra Fuyu a Aplicaciones y la primera vez haz clic en «Abrir». Los pasos uno por uno están en la [guía de instalación en Mac](https://fuyu.ing/#mac-install).
+   - **macOS**: requiere macOS 15 o posterior (Apple silicon). Descarga el `_aarch64.dmg` y arrastra Fuyu a Aplicaciones; las versiones están firmadas con Apple Developer ID y notarizadas, así que la primera vez basta con hacer clic en «Abrir». También puedes instalarlo desde el tap oficial de Homebrew ([TixXin/homebrew-fuyu](https://github.com/TixXin/homebrew-fuyu)): `brew install --cask tixxin/fuyu/fuyu`. Los pasos uno por uno están en la [guía de instalación en Mac](https://fuyu.ing/#mac-install).
    - **App para el teléfono** (opcional): en iPhone, instálala desde la [App Store](https://apps.apple.com/app/id6848802657); en Android, descarga el APK desde la [página de la versión de la app](https://github.com/TixXin/fuyu/releases/tag/mobile-v0.1.0) y permite instalar apps desconocidas cuando Android lo pida. Después instala el plugin «Phone remote» en Configuración → Mercado de plugins en la computadora y escanea el código con el teléfono.
 2. **Despliega la isla**: pasa el puntero sobre la isla en la parte superior de la pantalla para desplegarla; el botón del engranaje o el ícono de la bandeja del sistema (en Mac, el ícono de la barra de menús) abre la Configuración. En Mac, la guía de bienvenida te lleva a activar los permisos del sistema que hacen falta.
 3. **Documentación de funciones**: cómo configurar el correo, la traducción, los agentes de IA, la sincronización y más está en la guía de cada una: [correo](../features/mail.md), [agentes de IA](../features/agent-status-hooks.md), [portapapeles](../features/clipboard.md), [música y letras](../features/music-and-lyrics.md), [capturas y grabación](../features/screenshot.md), [sincronización entre dispositivos](../features/sync.md), [avisos del sistema](../features/system-alerts.md), [dictado por voz](../features/voice-input.md) y [avisos en el teléfono](../features/cc-connect.md) (en chino).
