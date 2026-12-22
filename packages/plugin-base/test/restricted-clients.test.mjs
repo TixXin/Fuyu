@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { startHost } from "../src/host/kernel.mjs";
+import { FILES, launch } from "./peer-harness.mjs";
 import { until, workspace } from "./workspace.mjs";
 
 const cleanup = [];
@@ -113,4 +114,24 @@ test("trusting a plugin hands out its interface files and taking trust back with
   host.peer.statuses.set(hand.id, { id: hand.id, state: "running", tier: "restricted" });
   host.peer.changed();
   assert.deepEqual(windowsOf(host, hand.id), []);
+});
+
+test("Rust hears which package folders are held back, also when only that list changes", async () => {
+  const space = workspace(FILES);
+  cleanup.push(space.remove);
+  const child = launch(space.dir, ["--tier", "main"]);
+  const lists = [];
+  child.onNotify((method, params) => method === "clients" && lists.push(params));
+  const ready = await child.next((message) => message.method === "ready" || message.method === "fatal", 20_000);
+  assert.equal(ready.method, "ready", JSON.stringify(ready));
+  assert.deepEqual(lists.at(-1).held, ["packages/@ann/hand"]);
+
+  const [hand, , , trusted] = PLUGINS;
+  const { host, space: own } = await open([hand, trusted]);
+  assert.deepEqual(host.ctx.clients.heldFolders(), ["packages/@ann/hand"]);
+  const seen = [];
+  host.watchClients(() => seen.push(host.ctx.clients.heldFolders()));
+  own.write({ ...files("data/packages/@ann/late", "@ann/late"), "data/plugins.yml": ymlOf([hand, trusted, { id: "@ann/late", yml: "  source: manual\n" }]) + DEV_YML });
+  assert.ok(await until(() => seen.at(-1)?.length === 2));
+  assert.deepEqual(seen.at(-1), ["packages/@ann/hand", "packages/@ann/late"]);
 });

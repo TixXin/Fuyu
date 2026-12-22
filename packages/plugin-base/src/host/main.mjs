@@ -331,6 +331,7 @@ try {
       rpc.notify("clients", {
         paths: [...new Set(clients.flatMap((entry) => (entry.stylePath ? [entry.path, entry.stylePath] : [entry.path])))],
         roots: host.clientRoots(clients),
+        held: host.ctx.clients.heldFolders(),
       });
     let activeClientPlugins = new Set(host.clients().map((entry) => entry.plugin));
     let dormantKey = JSON.stringify(host.dormantSlots());
