@@ -453,12 +453,13 @@ fn a_download_over_the_size_limit_stops_and_leaves_no_file() {
     let payload = make_payload(256 * 1024);
     let (pubkey, signature) = make_keypair_and_signature(&payload, "timestamp:1700000000\tversion:1.2.3", true);
     let dir = temp_staged_dir("too-large");
-    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
     for with_length in [true, false] {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         let (url, server) = serve_once_with(payload.clone(), with_length);
         let err = rt
             .block_on(download_to_disk(request(&url, &signature, &pubkey, "1.2.3", 64 * 1024, &dir), |_, _| {}, || {}))
             .unwrap_err();
+        drop(rt);
         server.join().unwrap();
         assert!(matches!(err, StageError::TooLarge(65536)), "with_length={with_length}: {err}");
         assert!(part_file_sizes(&dir).is_empty(), "with_length={with_length}");
