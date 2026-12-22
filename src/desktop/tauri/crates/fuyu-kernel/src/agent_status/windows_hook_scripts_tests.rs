@@ -4,6 +4,8 @@ use std::{
     os::windows::process::CommandExt,
     path::{Path, PathBuf},
     process::{Child, Command, Output, Stdio},
+    thread,
+    time::{Duration, Instant},
 };
 
 use serde_json::{json, Value};
@@ -61,5 +63,39 @@ fn the_status_script_keeps_the_text_other_agents_saved() {
         assert_eq!(status["codex"]["phase"], json!("running"));
         assert_eq!(status["claudeCode"]["phase"], json!("completed"));
     }
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn the_status_script_still_saves_after_another_hook_was_killed_holding_the_lock() {
+    let dir = app_dir("lock");
+    let name = format!("FocuSD.AgentStatus.test-{}", std::process::id());
+    let script = dir.join(AGENT_STATUS_SCRIPT_FILE_NAME);
+    let text = fs::read_to_string(&script).unwrap();
+    fs::write(&script, text.replace("\"FocuSD.AgentStatus\"", &format!("\"{name}\""))).unwrap();
+    let hold = |ready: &str, take: &str| {
+        let mut command = Command::new("powershell.exe");
+        command.env("READY", dir.join(ready)).env("LOCK", &name).args([
+            "-NoProfile",
+            "-Command",
+            &format!("$m = New-Object System.Threading.Mutex($false, $env:LOCK); {take}; [IO.File]::WriteAllText($env:READY, ''); Start-Sleep 60"),
+        ]);
+        let child = quiet(&mut command, CREATE_NO_WINDOW).spawn().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while !dir.join(ready).exists() {
+            assert!(Instant::now() < deadline, "{ready} never started");
+            thread::sleep(Duration::from_millis(50));
+        }
+        child
+    };
+    let mut open = hold("open", "$null");
+    let mut owner = hold("owner", "$m.WaitOne() | Out-Null");
+    owner.kill().unwrap();
+    owner.wait().unwrap();
+    let out = powershell(&script, &["codex", "completed"], CREATE_NO_WINDOW, "");
+    open.kill().unwrap();
+    open.wait().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(read_json(&dir.join(AGENT_STATUS_FILE_NAME))["codex"]["phase"], json!("completed"));
     fs::remove_dir_all(&dir).unwrap();
 }

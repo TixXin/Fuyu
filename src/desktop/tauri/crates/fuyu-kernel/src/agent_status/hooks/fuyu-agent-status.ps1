@@ -141,7 +141,11 @@ $mutex = New-Object System.Threading.Mutex($false, "FocuSD.AgentStatus")
 $hasLock = $false
 
 try {
-  $hasLock = $mutex.WaitOne([TimeSpan]::FromSeconds(5))
+  try {
+    $hasLock = $mutex.WaitOne([TimeSpan]::FromSeconds(5))
+  } catch [System.Threading.AbandonedMutexException] {
+    $hasLock = $true
+  }
   if (-not $hasLock) {
     throw "Timed out waiting for the Fuyu agent status file lock."
   }
