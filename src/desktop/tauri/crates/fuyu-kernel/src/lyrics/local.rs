@@ -31,16 +31,24 @@ pub(super) fn stem_score(stem: &str, title: &str, artist: &str) -> u8 {
     u8::from(named(&stem))
 }
 
-fn looks_double_byte(bytes: &[u8]) -> bool {
-    let (mut pairs, mut lone) = (0, 0);
-    let mut at = 0;
-    while let Some(&byte) = bytes.get(at) {
-        let paired = byte >= 0x81 && bytes.get(at + 1).is_some_and(|next| *next >= 0xa1);
-        pairs += usize::from(paired);
-        lone += usize::from(byte >= 0x81 && !paired);
-        at += if paired { 2 } else { 1 };
+fn tally(text: &str) -> (usize, usize) {
+    let bad = text.chars().filter(|c| *c == char::REPLACEMENT_CHARACTER).count();
+    let wide = text.chars().filter(|c| !c.is_ascii() && *c != char::REPLACEMENT_CHARACTER).count();
+    (bad, wide)
+}
+
+fn reads_as_chinese(text: &str) -> bool {
+    let chars: Vec<char> = text.chars().collect();
+    let latin = |at: Option<usize>| at.and_then(|at| chars.get(at)).is_some_and(char::is_ascii_alphabetic);
+    let (mut wide, mut inside_words) = (0, 0);
+    for (at, c) in chars.iter().enumerate() {
+        if c.is_ascii() || *c == char::REPLACEMENT_CHARACTER {
+            continue;
+        }
+        wide += 1;
+        inside_words += usize::from(latin(at.checked_sub(1)) || latin(Some(at + 1)));
     }
-    pairs > lone
+    inside_words * 4 < wide * 3
 }
 
 fn decode(bytes: &[u8]) -> Cow<'_, str> {
@@ -50,10 +58,16 @@ fn decode(bytes: &[u8]) -> Cow<'_, str> {
     if let Ok(text) = std::str::from_utf8(bytes) {
         return Cow::Borrowed(text);
     }
-    looks_double_byte(bytes)
-        .then(|| GB18030.decode_without_bom_handling_and_without_replacement(bytes))
-        .flatten()
-        .unwrap_or_else(|| String::from_utf8_lossy(bytes))
+    let utf8 = String::from_utf8_lossy(bytes);
+    let (bad, wide) = tally(&utf8);
+    if bad * 4 <= wide {
+        return utf8;
+    }
+    let (chinese, _) = GB18030.decode_without_bom_handling(bytes);
+    if tally(&chinese).0 < bad && reads_as_chinese(&chinese) {
+        return chinese;
+    }
+    utf8
 }
 
 fn read(path: &Path, ttml: bool) -> Option<FoundLyrics> {
@@ -134,6 +148,22 @@ mod tests {
         }
         assert_eq!(stem_score("周杰伦 - 晴天 (伴奏)", "晴天 (伴奏)", "周杰伦"), 2);
         assert_eq!(stem_score("DJ Okawari - Flower Dance", "Flower Dance", "DJ Okawari"), 2);
+    }
+
+    #[test]
+    fn traditional_gbk_and_damaged_files_still_decode() {
+        let read = |bytes: &[u8]| decode(bytes).into_owned();
+        let gbk = |text: &str| GB18030.encode(text).0.into_owned();
+        let traditional = "[00:01.00]張學友 - 吻別\n[00:02.00]陳奕迅 - 浮誇";
+        assert_eq!(read(&gbk(traditional)), traditional);
+        let mixed = "[00:01.00]我的iPhone\n[00:02.00]Baby 愛你 forever";
+        assert_eq!(read(&gbk(mixed)), mixed);
+        let damaged = [gbk(traditional), b"\n[00:03.00]\xff".to_vec()].concat();
+        assert_eq!(read(&damaged), format!("{traditional}\n[00:03.00]\u{fffd}"));
+        let utf8 = [b"[00:01.00]\xe6\x95\x85\xe4\xba\x8b\n[00:02.00]\xe5\xb0\x8f\xe8\x8a\xb1\n[00:03.00]don".as_slice(), b"\x92t"].concat();
+        assert_eq!(read(&utf8), "[00:01.00]故事\n[00:02.00]小花\n[00:03.00]don\u{fffd}t");
+        assert_eq!(read(b"[00:01.00]cora\xe7\xe3o"), "[00:01.00]cora\u{fffd}\u{fffd}o");
+        assert_eq!(read(b"[00:01.00]caf\xe9 au lait"), "[00:01.00]caf\u{fffd} au lait");
     }
 
     #[test]
