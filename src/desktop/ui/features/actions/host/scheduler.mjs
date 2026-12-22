@@ -65,6 +65,7 @@ function blockedMessage(result) {
 export function createActionScheduler({
   dataDir,
   records,
+  gate = async () => undefined,
   launch,
   emitRun,
   onChanged,
@@ -79,7 +80,8 @@ export function createActionScheduler({
   let lastTickAt = null;
   let timer = null;
   let stopped = false;
-  let unread = false;
+  let unread = null;
+  let heldSince = null;
   let opening = null;
   let persistChain = Promise.resolve();
 
@@ -214,7 +216,7 @@ export function createActionScheduler({
   };
 
   const tick = async () => {
-    if (stopped) return;
+    if (stopped || unread) return;
     const current = now();
     const prevTick = lastTickAt;
     lastTickAt = current;
@@ -237,14 +239,18 @@ export function createActionScheduler({
 
   const open = async () => {
     await pruneStaleTempFiles(dataDir, tempPatternFor(SCHEDULES_FILE), { now }).catch(() => undefined);
-    const found = store.read();
+    heldSince ??= now();
+    const held = await gate().then(() => null, (error) => error);
+    if (stopped) return;
+    const found = held ? null : store.read();
     const wasUnread = unread;
-    unread = found.state === "unreadable" && !found.restored;
-    if (unread) {
-      if (!wasUnread) log(`could not read ${store.file}, leaving it alone and trying again: ${found.problem?.message ?? found.problem}`);
+    if (held || found.state === "unreadable") {
+      unread = held ?? actionError("schedules-unreadable", "the saved schedules could not be read, so nothing was changed; try again in a minute");
+      if (!held && wasUnread?.code !== unread.code) log(`could not read ${store.file}, leaving it alone and trying again: ${found.problem?.message ?? found.problem}`);
       arm();
       return;
     }
+    unread = null;
     if (found.problem) log(describeRestore(store.file, found));
     const saved = found.value ?? { lastTickAt: null, schedules: [] };
     schedules.clear();
@@ -254,22 +260,25 @@ export function createActionScheduler({
     lastTickAt = current;
     const catchUps = [];
     for (const schedule of schedules.values()) {
-      if (!schedule.enabled || !schedule.catchUpMissed || !isActionRunnable(schedule.actionId)) continue;
+      if (!schedule.enabled || !isActionRunnable(schedule.actionId)) continue;
       const baseline = Math.max(schedule.lastRun?.scheduledAt ?? 0, schedule.lastRun?.at ?? 0, schedule.updatedAt, prevTick ?? 0);
       const due = latestDueBefore(schedule.trigger, baseline, current);
-      if (due !== null) catchUps.push({ schedule, scheduledAt: due });
+      if (due === null) continue;
+      const onTime = wasUnread !== null && due >= heldSince && current - due <= GRACE_MS;
+      if (onTime || schedule.catchUpMissed) catchUps.push({ schedule, scheduledAt: due, catchUp: !onTime });
     }
     await persist().catch(() => undefined);
     for (const item of catchUps) {
-      void execute(item.schedule, { scheduledAt: item.scheduledAt, catchUp: true });
+      void execute(item.schedule, { scheduledAt: item.scheduledAt, catchUp: item.catchUp });
     }
     arm();
+    if (wasUnread) onChanged([...new Set(saved.schedules.map((item) => item.actionId))]);
   };
 
   const start = () => (opening ??= open().finally(() => (opening = null)));
 
   const assertRead = () => {
-    if (unread) throw actionError("schedules-unreadable", "the saved schedules could not be read, so nothing was changed; try again in a minute");
+    if (unread) throw unread;
   };
 
   const ready = async () => {

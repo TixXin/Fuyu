@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -58,15 +58,26 @@ test("a file damaged while running is kept when the next save replaces it", () =
 });
 
 test("a file that cannot be read stays in place, and is never written over", () => {
-  const file = place();
-  mkdirSync(file.path);
-  writeFileSync(join(file.path, "inside"), "mine");
-  const found = file.load();
-  assert.deepEqual([found.state, found.value, found.restored, found.kept], ["unreadable", null, false, null]);
-  assert.deepEqual(file.names(), ["x.json"]);
-  file.save(text(4));
-  assert.equal(file.at("x.json"), text(4));
-  assert.equal(file.at(join("x.json.bad-1234", "inside")), "mine");
+  for (const copy of [null, text(3)]) {
+    const file = place(copy ? { "x.json.bak": copy } : {});
+    const before = copy ? ["x.json", "x.json.bak"] : ["x.json"];
+    mkdirSync(file.path);
+    writeFileSync(join(file.path, "inside"), "mine");
+    assert.throws(() => file.save(text(4)), { code: "file-unreadable" });
+    const found = file.load();
+    assert.deepEqual([found.state, found.value, found.restored, found.kept], ["unreadable", copy ? [3] : null, copy !== null, null]);
+    assert.throws(() => file.save(text(4)), { code: "file-unreadable" });
+    assert.deepEqual(file.names(), before);
+    assert.equal(file.at(join("x.json", "inside")), "mine");
+
+    renameSync(file.path, `${file.path}.elsewhere`);
+    writeFileSync(file.path, text(5));
+    assert.throws(() => file.save(text(4)), { code: "file-unreadable" });
+    assert.equal(file.at("x.json"), text(5));
+    assert.deepEqual(file.load().value, [5]);
+    file.save(text(5, 4));
+    assert.equal(file.at("x.json"), text(5, 4));
+  }
 });
 
 test("nothing is written when the damaged file cannot be kept", () => {

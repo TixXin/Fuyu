@@ -11,6 +11,7 @@ export function createLauncher({ records, steps, secrets, state, authorOf = () =
   const runs = new Map();
 
   const launch = async (id, options = {}) => {
+    const saved = await state.read();
     const record = records.get(id);
     if (!record) throw actionError("not-found", `there is no action ${id}`);
     if (!record.available) throw actionError("unavailable", `the action ${id} is not made for this computer`);
@@ -44,7 +45,6 @@ export function createLauncher({ records, steps, secrets, state, authorOf = () =
     if (summary.input !== "none" && summary.input !== "text" && (input === "" || input === null || input === undefined)) {
       return finish({ ...base, state: "failed", error: { step: 0, type: "input", code: "no-input", message: `this action needs ${summary.input} input, and there was none` } });
     }
-    const saved = await state.read();
     const resolved = resolveParams(doc, options.params, saved.params[id]);
     if (resolved.ask.length > 0) return waiting({ state: "needs-params", params: resolved.ask });
     let secretValues = {};
@@ -124,9 +124,9 @@ export function createStateCache(store, { setTimer = setTimeout, onLate = () => 
   const retryLater = () => void setTimer(async () => {
     try {
       const saved = await store.readState();
-      onLate(saved);
       cached = saved;
       failure = null;
+      onLate(saved);
     } catch {
       retryLater();
     }

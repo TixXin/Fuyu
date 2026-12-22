@@ -5,6 +5,11 @@ const MARKET_METHODS = new Set(["save", "remove", "setRevoked"]);
 const PLUGIN_METHODS = new Set(["list", "get", "run", "cancel", "secrets", "listSchedules", "save", "remove"]);
 const PLUGIN_RUN_SURFACES = new Set(["clipboard", "selection", "search", "island", "hotkey"]);
 
+export function idOf(params, method) {
+  if (typeof params?.id !== "string" || params.id === "") throw actionError("bad-params", `actions/v1.${method} needs { id }`);
+  return params.id;
+}
+
 export function pluginOf(caller) {
   if (!caller || typeof caller !== "object" || !Object.hasOwn(caller, "plugin")) return null;
   return typeof caller.plugin === "string" && caller.plugin !== "" ? caller.plugin : null;

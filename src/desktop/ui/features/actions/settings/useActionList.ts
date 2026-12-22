@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { actionsV1, commandsV1, type ActionBroken, type ActionEntry, type CommandItem } from "@fuyu/plugin-services";
 import { windowServices } from "../../plugin-kernel/services";
 import { OWNER } from "../plugin/owner.ts";
+import { stateUnreadable } from "./hostAway.ts";
 
 export const actionsClient = windowServices.get(actionsV1);
 export const commandsClient = windowServices.get(commandsV1);
@@ -30,7 +31,10 @@ export function useActionList(): ActionListState {
         setBroken(answer.broken);
         setFailure(null);
       })
-      .catch((error: unknown) => setFailure(error));
+      .catch((error: unknown) => {
+        if (stateUnreadable(error)) setEntries(null);
+        setFailure(error);
+      });
     commandsClient
       .list()
       .then((answer) => setCommands(ownCommands(answer.items)))

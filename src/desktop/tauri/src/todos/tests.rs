@@ -343,6 +343,39 @@ mod migration_tests {
     }
 
     #[test]
+    fn a_damaged_file_stays_until_what_replaces_it_is_saved() {
+        let dir = temp_dir("restore-unsaved");
+        let path = dir.join("todos.json");
+        let blocked = dir.join("todos.json.tmp");
+        let untouched = || {
+            assert_eq!(fs::read_to_string(&path).expect("read"), "{ half");
+            assert_eq!(backups(&dir, "todos.json.bad-"), 0);
+        };
+        fs::write(&path, "{ half").expect("write");
+        assert!(migrate(&dir, &keys("[old]"), data(""), "0.3.0").is_err());
+        untouched();
+        fs::create_dir(&blocked).expect("a folder in the way of the new file");
+        assert!(migrate(&dir, &keys("[old]"), data("one"), "0.3.0").is_err());
+        untouched();
+        fs::remove_dir(&blocked).expect("clear");
+        let (file, notice) = migrate(&dir, &keys("[old]"), data("one"), "0.3.0").expect("migrate");
+        let notice = notice.expect("the user is told");
+        assert_eq!((file.data.todos[0].title.as_str(), notice.kind), ("one", RESTORED_OLD));
+        let kept = notice.kept_file.expect("kept");
+        assert_eq!(fs::read_to_string(&kept).expect("read"), "{ half");
+        fs::remove_file(kept).expect("clear");
+
+        fs::write(&path, "{ half").expect("damage");
+        fs::create_dir(&blocked).expect("a folder in the way of the new file");
+        assert!(restore(&dir).is_err());
+        untouched();
+        fs::remove_dir(&blocked).expect("clear");
+        let notice = restore(&dir).expect("restore").expect("the user is told");
+        assert!(notice.kind == RESTORED_BACKUP && notice.kept_file.is_some());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn a_file_from_before_backups_gets_one_at_the_next_start() {
         let dir = temp_dir("restore-first-backup");
         let path = dir.join("todos.json");

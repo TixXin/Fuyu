@@ -124,13 +124,7 @@ pub fn migrate(
     };
     let now = now_ms();
     backup_local(dir, keys, &hash, app_version, now)?;
-    let mut notice = reimport.then(|| Notice::new(REIMPORTED));
-    if keep_old && !reimport {
-        notice = Some(Notice {
-            kept_file: Some(recovery::set_aside(&path)?),
-            ..Notice::new(if keys.is_empty() { STARTED_EMPTY } else { RESTORED_OLD })
-        });
-    } else if keep_old {
+    if reimport {
         let old = fs::read(&path).map_err(|error| format!("Could not read {}: {error}", path.display()))?;
         store::write_new(&dir.join(format!("{REIMPORT_COPY_PREFIX}{now}.json")), &old)?;
         prune_reimport_copies(dir);
@@ -150,8 +144,15 @@ pub fn migrate(
         }),
         data: normalized,
     };
+    if keep_old && !reimport {
+        let notice = Notice {
+            kept_file: Some(recovery::replace_damaged(&path, &file)?),
+            ..Notice::new(if keys.is_empty() { STARTED_EMPTY } else { RESTORED_OLD })
+        };
+        return Ok((file, Some(notice)));
+    }
     store::save(&path, &file)?;
-    Ok((file, notice))
+    Ok((file, reimport.then(|| Notice::new(REIMPORTED))))
 }
 
 pub fn prune_reimport_copies(dir: &Path) {

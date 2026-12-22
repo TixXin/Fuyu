@@ -12,10 +12,22 @@ function parseTimers(raw) {
 
 export function openTimersFile(file, now = () => Date.now()) {
   const path = fileURLToPath(file);
+  let known = null;
   return {
     load() {
-      const { value, restored, kept, problem } = readDataFile(path, parseTimers, { now });
-      return { timers: value ?? [], restored, kept, problem };
+      const { state, value, restored, kept, problem } = readDataFile(path, parseTimers, { now });
+      const timers = value ?? [];
+      if (state === "unreadable") known = new Set(timers.map((timer) => timer.id));
+      return { timers, restored, kept, problem };
+    },
+    waiting: () => known !== null,
+    missed(current) {
+      if (known === null) return null;
+      const { state, value } = readDataFile(path, parseTimers, { now });
+      if (state === "unreadable") return null;
+      const seen = new Set([...known, ...current.map((timer) => timer.id)]);
+      known = null;
+      return (value ?? []).filter((timer) => !seen.has(timer.id));
     },
     save(timers) {
       writeDataFile(path, `${JSON.stringify({ version: DATA_FORMAT, timers })}\n`, parseTimers, { now });

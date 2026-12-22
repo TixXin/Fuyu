@@ -1,6 +1,8 @@
 import { readFileSync, renameSync } from "node:fs";
 import { writeFileAtomicSync } from "./atomic-write.mjs";
 
+const unread = new Set();
+
 export const backupPathOf = (path) => `${path}.bak`;
 
 function readOne(path, parse) {
@@ -39,6 +41,8 @@ function writeBackup(path, text) {
 export function readDataFile(path, parse, { now = Date.now } = {}) {
   const main = readOne(path, parse);
   const saved = readOne(backupPathOf(path), parse);
+  if (main.state === "unreadable") unread.add(path);
+  else unread.delete(path);
   if (main.state === "ok") {
     if (saved.text !== main.text) writeBackup(path, main.text);
     return { state: "ok", value: main.value, restored: false, kept: null, problem: null };
@@ -55,8 +59,11 @@ export function readDataFile(path, parse, { now = Date.now } = {}) {
 }
 
 export function writeDataFile(path, text, parse, { now = Date.now } = {}) {
-  const { state } = readOne(path, parse);
-  if (state === "damaged" || state === "unreadable") setAside(path, now);
+  const { state, problem } = readOne(path, parse);
+  if (state === "unreadable" || unread.has(path)) {
+    throw Object.assign(new Error(`${path} could not be read, so it is not written over${problem ? `: ${problem.message}` : ""}`), { code: "file-unreadable" });
+  }
+  if (state === "damaged") setAside(path, now);
   writeFileAtomicSync(path, text);
   writeBackup(path, text);
 }

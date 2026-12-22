@@ -1,5 +1,5 @@
 import { actionsV1, aiV1, clipboardV1, commandsV1, defineService, intentsV1, secretsV1, todosV1, translatorV1 } from "@fuyu/plugin-services";
-import { guardMethods, launchMarked, ownedCallerOf, runOptionsFor, saveFromFor } from "./callers.mjs";
+import { guardMethods, idOf, launchMarked, ownedCallerOf, runOptionsFor, saveFromFor } from "./callers.mjs";
 import { availableHere, clipboardSpecOf, commandIdOf, commandTitleOf, entryOf, langOf } from "./entries.mjs";
 import { setupHintOf } from "./gate.mjs";
 import { httpRequest } from "./http.mjs";
@@ -21,15 +21,10 @@ const SAVE_SOURCES = [...IMPORT_SOURCES, "market"];
 
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 
-function idOf(params, method) {
-  if (!isObject(params) || typeof params.id !== "string" || params.id === "") throw actionError("bad-params", `actions/v1.${method} needs { id }`);
-  return params.id;
-}
-
 export function apply(ctx) {
   const logger = ctx.logger("actions");
   const store = createActionStore(ctx.dataDir, { log: (message) => logger.warn(message) });
-  const state = createStateCache(store, { setTimer: (callback, ms) => ctx.setTimeout(callback, ms), onLate: (saved) => adoptLate(saved) });
+  const state = createStateCache(store, { setTimer: (callback, ms) => ctx.setTimeout(callback, ms), onLate: (saved) => (adopt(saved), void begin()) });
   const services = {
     clipboard: ctx.services.get(clipboardV1),
     todos: ctx.services.get(todosV1),
@@ -184,6 +179,7 @@ export function apply(ctx) {
   const scheduler = createActionScheduler({
     dataDir: ctx.dataDir,
     records,
+    gate: () => state.read(),
     launch: (id, options) => launcher.launch(id, { ...options, byUser: true }),
     emitRun: (event) => void provider?.emit("run", event),
     onChanged: changed,
@@ -193,17 +189,18 @@ export function apply(ctx) {
   });
   ctx.effect(() => () => scheduler.stop(), "actions.schedules");
 
+  let waiting = [];
   const adopt = (saved) => {
-    disabled = { ...(saved?.disabled ?? {}) };
-    imported = { ...(saved?.imported ?? {}) };
-    revoked = { ...(saved?.revoked ?? {}) };
+    disabled = { ...(saved.disabled ?? {}) };
+    imported = { ...(saved.imported ?? {}) };
+    revoked = { ...(saved.revoked ?? {}) };
     ownership.load(saved);
+    for (const found of waiting.splice(0)) register(recordOf(found));
   };
-  const adoptLate = (saved) => {
-    adopt(saved);
-    for (const record of [...records.values()]) register({ ...recordOf(record), missing: record.missing });
-    scheduler.resync();
-    changed([...records.keys()]);
+  const begin = async () => {
+    await refreshMissing().catch(() => undefined);
+    await scheduler.start().catch((error) => logger.warn(`could not start action schedules: ${error?.message ?? error}`));
+    if (records.size > 0) changed([...records.keys()]);
   };
 
   let unreadable = null;
@@ -215,12 +212,10 @@ export function apply(ctx) {
       return { actions: [], broken: [] };
     });
     broken = read.broken;
-    adopt(await state.read().catch(() => null));
-    for (const found of read.actions) register(recordOf(found));
+    waiting = read.actions;
+    await state.read().then(adopt, () => undefined);
     if (broken.length > 0) logger.warn(`${broken.length} action file(s) in ${store.dir} are not valid and were left out`);
-    await refreshMissing().catch(() => undefined);
-    await scheduler.start().catch((error) => logger.warn(`could not start action schedules: ${error?.message ?? error}`));
-    if (records.size > 0) changed([...records.keys()]);
+    await begin();
     mirrorTrigger();
   })();
 
@@ -233,6 +228,7 @@ export function apply(ctx) {
 
   const known = async (params, method) => {
     await loaded;
+    await state.read();
     const id = idOf(params, method);
     const record = records.get(id);
     if (!record) throw actionError("not-found", `there is no action ${id}`);
@@ -252,6 +248,7 @@ export function apply(ctx) {
   provider = ctx.services.provide(actionsV1, guardMethods({
     list: async () => {
       await loaded;
+      await state.read();
       await refreshMissing().catch(() => undefined);
       return { actions: [...records.values()].map(entryOf), broken };
     },
@@ -281,9 +278,9 @@ export function apply(ctx) {
       await loaded;
       const id = idOf(params, "remove");
       return ownership.exclusive(async () => {
+        await state.read();
         const plugin = ownedCallerOf("remove", caller);
         if (plugin !== null && !records.has(id)) throw actionError("not-found", `there is no action ${id}`);
-        await state.read();
         ownership.assertMayChange(id, plugin);
         const removed = await removeAction(id);
         if (removed) changed([id]);
