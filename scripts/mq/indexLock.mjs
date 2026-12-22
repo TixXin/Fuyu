@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { git } from "./settings.mjs";
 
-export const LOCK_ERROR = /index\.lock|Unable to create|another git process/i;
+export const LOCK_ERROR = /index\.lock|another git process/i;
 export const LOCK_WAIT = { tries: 60, ms: 500 };
 
 export function pause(ms) {

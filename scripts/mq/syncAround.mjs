@@ -1,9 +1,10 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { LOCK_ERROR, retryOnLock, waitForIndex } from "./indexLock.mjs";
 import { git, tryGit } from "./settings.mjs";
+import { onDisk, readBlob, shaIn, standsIn, undoWritten, workTreeForm } from "./syncFiles.mjs";
 import { mergedWith } from "./upto.mjs";
 
 export function dirtyEntries(cwd) {
@@ -27,21 +28,11 @@ export function changedBetween(cwd, from, to) {
   return git(["diff", "--name-only", "--no-renames", "-z", from, to], cwd).split("\0").filter(Boolean);
 }
 
-function blob(cwd, rev, file) {
-  if (!tryGit(["cat-file", "-e", `${rev}:${file}`], cwd).ok) return null;
-  return execFileSync("git", ["cat-file", "blob", `${rev}:${file}`], { cwd, maxBuffer: 256 * 1024 * 1024 });
-}
-
 const BIG = 256 * 1024 * 1024;
 
 function storedForm(cwd, file, content) {
   const sha = execFileSync("git", ["hash-object", "-w", "--stdin", `--path=${file}`], { cwd, input: content, encoding: "utf8" }).trim();
   return execFileSync("git", ["cat-file", "blob", sha], { cwd, maxBuffer: BIG });
-}
-
-function workTreeForm(cwd, file, content) {
-  const sha = execFileSync("git", ["hash-object", "-w", "--stdin", "--no-filters"], { cwd, input: content, encoding: "utf8" }).trim();
-  return execFileSync("git", ["cat-file", "--filters", `--path=${file}`, sha], { cwd, maxBuffer: BIG });
 }
 
 function mergeFile(current, base, theirs) {
@@ -56,16 +47,48 @@ function mergeFile(current, base, theirs) {
   }
 }
 
-function planFor(cwd, head, merged, file, entry) {
+function entryAt(cwd, rev, file) {
+  const [mode, , sha] = git(["ls-tree", rev, "--", file], cwd).split(/\s+/);
+  return sha ? `${mode} ${sha}` : null;
+}
+
+function planFor(cwd, head, merged, file, entry, label) {
   const abs = path.join(cwd, file);
   if (entry.staged) return { file, why: "暂存区里有它的改动" };
   if (entry.untracked) return { file, why: "工作区里有一个同名的新文件" };
-  const base = blob(cwd, head, file);
-  const theirs = blob(cwd, merged, file);
-  if (!base || !theirs || !existsSync(abs)) return { file, why: "一边新增或删除了它" };
+  const [base, theirs] = [head, merged].map((rev) => entryAt(cwd, rev, file));
+  const spot = standsIn(cwd, file);
+  if (!base || !theirs || !spot) return { file, why: "一边新增或删除了它" };
+  const found = onDisk(cwd, spot);
+  if (spot !== file || !found.isFile() || ![base, theirs].every((side) => side.startsWith("100"))) return { file, why: "一边把它换成了目录或符号链接" };
   const current = readFileSync(abs);
-  const { text, clean } = mergeFile(storedForm(cwd, file, current), base, theirs);
-  return clean ? { file, abs, current, text } : { file, why: "没提交的改动和 origin/main 改了同一处" };
+  const { text, clean } = mergeFile(storedForm(cwd, file, current), readBlob(cwd, shaIn(base)), readBlob(cwd, shaIn(theirs)));
+  return clean ? { file, abs, current, text, mode: modeAfter(found.mode, base, theirs) } : { file, why: `没提交的改动和 ${label} 改了同一处` };
+}
+
+function modeAfter(mode, base, theirs) {
+  const [was, next] = [base, theirs].map((side) => side.startsWith("100755"));
+  if (was === next || Boolean(mode & 0o100) !== was) return null;
+  return next ? mode | 0o111 : mode & ~0o111;
+}
+
+function overlapping(cwd, from, to, dirty) {
+  const folds = tryGit(["config", "--type=bool", "--get", "core.ignorecase"], cwd).out === "true";
+  const key = (file) => (folds ? file.normalize("NFC").toLowerCase() : file).replace(/\/$/, "");
+  const parents = (file) => file.split("/").slice(0, -1).map((_, depth, parts) => parts.slice(0, depth + 1).join("/"));
+  const added = addedBetween(cwd, from, to);
+  const at = new Map(added.map((file) => [key(file), file]));
+  const under = new Map(added.flatMap((file) => parents(key(file)).map((dir) => [dir, file])));
+  return [...dirty.keys()].flatMap((file) => {
+    const mine = key(file);
+    const same = at.get(mine);
+    const theirs = (same !== file && same) || under.get(mine) || parents(mine).map((dir) => at.get(dir)).find(Boolean);
+    return theirs ? [{ file, why: `没提交，和新来的 ${theirs} 占同一个位置` }] : [];
+  });
+}
+
+function addedBetween(cwd, from, to) {
+  return git(["diff", "--name-only", "--no-renames", "--diff-filter=A", "-z", from, to], cwd).split("\0").filter(Boolean);
 }
 
 function gitWithInput(args, cwd, input = "", env = {}) {
@@ -73,42 +96,28 @@ function gitWithInput(args, cwd, input = "", env = {}) {
   return { ok: result.status === 0, out: `${result.stdout ?? ""}${result.stderr ?? ""}` };
 }
 
-function onDisk(cwd, file) {
-  return lstatSync(path.join(cwd, file), { throwIfNoEntry: false });
-}
-
-function standsIn(cwd, file) {
-  const parts = file.split("/");
-  for (let depth = 1; depth < parts.length; depth += 1) {
-    const parent = parts.slice(0, depth).join("/");
-    const found = onDisk(cwd, parent);
-    if (!found) return null;
-    if (!found.isDirectory()) return parent;
-  }
-  return onDisk(cwd, file) ? file : null;
-}
-
 export function ignoredInTheWay(cwd, from, to) {
-  const added = git(["diff", "--name-only", "--no-renames", "--diff-filter=A", "-z", from, to], cwd).split("\0").filter(Boolean);
-  const spots = [...new Set(added.map((file) => standsIn(cwd, file)).filter(Boolean))];
+  const spots = [...new Set(addedBetween(cwd, from, to).map((file) => standsIn(cwd, file)).filter(Boolean))];
   if (!spots.length) return [];
   const listed = git(["ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--", ...spots.map((spot) => `:(literal,icase)${spot}`)], cwd);
   return listed.split("\0").filter(Boolean).map((file) => ({ file, why: "被 .gitignore 忽略的本地文件，检出会盖掉或删掉它" }));
 }
 
-function indexInfo(cwd, rev, plans) {
-  return plans.map((plan) => {
-    const [mode, , sha] = git(["ls-tree", rev, "--", plan.file], cwd).split(/\s+/);
-    return `${mode} ${sha}\t${plan.file}\0`;
-  }).join("");
+function indexInfo(entries) {
+  return entries.map(([file, entry]) => `${entry ?? `0 ${"0".repeat(40)}`}\t${file}\0`).join("");
 }
 
-function treeWithoutPlans(cwd, head, merged, plans) {
-  if (!plans.length) return git(["rev-parse", `${merged}^{tree}`], cwd);
+function setIndex(cwd, entries) {
+  if (!entries.length) return { ok: true, out: "" };
+  return retryOnLock(() => gitWithInput(["update-index", "-z", "--index-info"], cwd, indexInfo(entries)));
+}
+
+function treeWith(cwd, rev, entries) {
+  if (!entries.length) return git(["rev-parse", `${rev}^{tree}`], cwd);
   const dir = mkdtempSync(path.join(tmpdir(), "mq-sync-"));
   const env = { GIT_INDEX_FILE: path.join(dir, "index") };
   try {
-    const steps = [[["read-tree", merged]], [["update-index", "-z", "--index-info"], indexInfo(cwd, head, plans)], [["write-tree"]]];
+    const steps = [[["read-tree", rev]], [["update-index", "-z", "--index-info"], indexInfo(entries)], [["write-tree"]]];
     const results = steps.map(([args, input]) => gitWithInput(args, cwd, input, env));
     const failed = results.find((result) => !result.ok);
     if (failed) throw new Error(failed.out.trim());
@@ -118,57 +127,70 @@ function treeWithoutPlans(cwd, head, merged, plans) {
   }
 }
 
-function safeCheckout(cwd, head, tree, { dryRun = false } = {}) {
-  gitWithInput(["update-index", "-q", "--refresh"], cwd);
+function checkout(cwd, head, tree, { dryRun = false } = {}) {
   return retryOnLock(() => gitWithInput(["read-tree", ...(dryRun ? ["-n"] : []), "-m", "-u", head, tree], cwd));
 }
 
+const REFUSALS = [
+  [/^error: Entry '(.+)' not uptodate/, "和索引记录的不一样（刚被改过，或标了 assume-unchanged / skip-worktree）"],
+  [/^error: Entry '(.+)' (?:would be overwritten|overlaps with)/, "暂存区里有它的改动"],
+  [/^error: (?:Untracked working tree file|Updating) '(.+)' would /, "没跟踪的文件挡在这里，检出会盖掉或删掉它"],
+];
+
 function refused({ out }) {
-  if (LOCK_ERROR.test(out)) return { ok: false, busy: "index.lock", out };
-  const files = [...out.matchAll(/'([^']+)'/g)].map((match) => match[1]);
-  const why = /not uptodate/.test(out) ? "同步时刚被改了" : "没跟踪的文件挡在这里，检出会盖掉或删掉它";
-  return { ok: false, blocked: files.length ? [...new Set(files)].map((file) => ({ file, why })) : [{ file: "git", why: out.trim().split("\n")[0] }] };
+  if (LOCK_ERROR.test(out)) return { ok: false, busy: "index.lock" };
+  const lines = out.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const found = lines.flatMap((line) => REFUSALS.flatMap(([pattern, why]) => (pattern.test(line) ? [[pattern.exec(line)[1], why]] : [])));
+  if (found.length) return { ok: false, blocked: [...new Map(found)].map(([file, why]) => ({ file, why })) };
+  const errors = lines.filter((line) => /^(error|fatal): /.test(line));
+  const shown = errors.length ? errors : lines;
+  return { ok: false, failed: [...new Set([shown[0], shown.at(-1)])].filter(Boolean).join(" ") || "git 没说原因" };
 }
 
 function keepEdits(cwd, merged, plans) {
-  if (!plans.length) return { ok: true, raced: [] };
-  const indexed = retryOnLock(() => gitWithInput(["update-index", "-z", "--index-info"], cwd, indexInfo(cwd, merged, plans)));
+  const indexed = setIndex(cwd, plans.map((plan) => [plan.file, entryAt(cwd, merged, plan.file)]));
   if (!indexed.ok) return { ok: false, out: indexed.out };
   const raced = [];
   for (const plan of plans) {
-    if (!readFileSync(plan.abs).equals(plan.current)) {
+    if (standsIn(cwd, plan.file) !== plan.file || !readFileSync(plan.abs).equals(plan.current)) {
       raced.push(plan.file);
       continue;
     }
     writeFileSync(plan.abs, workTreeForm(cwd, plan.file, plan.text));
+    if (plan.mode !== null) chmodSync(plan.abs, plan.mode);
   }
   return { ok: true, raced };
 }
 
-export function syncAround(cwd, upstream) {
+export function syncAround(cwd, upstream, label = upstream) {
   const head = git(["rev-parse", "HEAD"], cwd);
   const ref = git(["symbolic-ref", "HEAD"], cwd);
   const forward = tryGit(["merge-base", "--is-ancestor", head, upstream], cwd).ok;
   const { rev: merged, conflicts } = forward ? { rev: git(["rev-parse", upstream], cwd), conflicts: [] } : mergedWith(head, upstream, cwd);
   if (!merged) return { ok: false, conflicts };
   const changed = changedBetween(cwd, head, merged);
+  const inTheWay = (dirty) => overlapping(cwd, head, merged, dirty);
   const touched = (dirty) => changed.filter((file) => dirty.has(file));
   const dirty = dirtyEntries(cwd);
-  const plans = touched(dirty).map((file) => planFor(cwd, head, merged, file, dirty.get(file)));
-  const blocked = [...plans.filter((plan) => plan.why), ...ignoredInTheWay(cwd, head, merged)];
+  const plans = touched(dirty).map((file) => planFor(cwd, head, merged, file, dirty.get(file), label));
+  const blocked = [...plans.filter((plan) => plan.why), ...inTheWay(dirty), ...ignoredInTheWay(cwd, head, merged)];
   if (blocked.length) return { ok: false, blocked };
   if (!waitForIndex(cwd)) return { ok: false, busy: "index.lock" };
-  const tree = treeWithoutPlans(cwd, head, merged, plans);
-  const rehearsed = safeCheckout(cwd, head, tree, { dryRun: true });
+  const tree = treeWith(cwd, merged, plans.map((plan) => [plan.file, entryAt(cwd, head, plan.file)]));
+  gitWithInput(["update-index", "-q", "--refresh"], cwd);
+  const rehearsed = checkout(cwd, head, tree, { dryRun: true });
   if (!rehearsed.ok) return refused(rehearsed);
-  if (touched(dirtyEntries(cwd)).join("\0") !== plans.map((plan) => plan.file).join("\0")) return { ok: false, busy: "files" };
-  if (!tryGit(["update-ref", "-m", `mq sync: ${upstream} around uncommitted files`, ref, merged, head], cwd).ok) return { ok: false, moved: true };
-  const checkedOut = safeCheckout(cwd, head, tree);
+  const now = dirtyEntries(cwd);
+  if (inTheWay(now).length || touched(now).join("\0") !== plans.map((plan) => plan.file).join("\0")) return { ok: false, busy: "files" };
+  if (!tryGit(["update-ref", "-m", `mq sync: ${label} around uncommitted files`, ref, merged, head], cwd).ok) return { ok: false, moved: true };
+  const checkedOut = checkout(cwd, head, tree);
   if (!checkedOut.ok) {
-    tryGit(["update-ref", "-m", "mq sync: back out, checkout refused", ref, head, merged], cwd);
-    return refused(checkedOut);
+    const stopped = refused(checkedOut);
+    if (stopped.failed) stopped.left = undoWritten(cwd, head, merged, changed.filter((file) => !dirty.has(file)));
+    const backedOut = tryGit(["update-ref", "-m", "mq sync: back out, checkout refused", ref, head, merged], cwd).ok;
+    return { ...stopped, unfinished: !backedOut };
   }
-  const kept = keepEdits(cwd, merged, plans);
-  if (!kept.ok) return { ok: true, merged, kept: [], raced: plans.map((plan) => plan.file) };
-  return { ok: true, merged, kept: plans.map((plan) => plan.file).filter((file) => !kept.raced.includes(file)), raced: kept.raced };
+  const edited = keepEdits(cwd, merged, plans);
+  if (!edited.ok) return { ok: true, merged, kept: [], raced: plans.map((plan) => plan.file) };
+  return { ok: true, merged, kept: plans.map((plan) => plan.file).filter((file) => !edited.raced.includes(file)), raced: edited.raced };
 }

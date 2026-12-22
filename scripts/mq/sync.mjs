@@ -1,7 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { retryOnLock, waitForIndex } from "./indexLock.mjs";
 import { INTEGRATION_BRANCH, LOCKFILES, mainCheckoutOf, tryGit } from "./settings.mjs";
-import { changedBetween, dirtyEntries, ignoredInTheWay, syncAround } from "./syncAround.mjs";
+import { syncAround } from "./syncAround.mjs";
 
 function dependencyNames(main, rev) {
   const raw = tryGit(["show", `${rev}:package.json`], main);
@@ -35,7 +34,19 @@ function refreshDependencies(main, before, after) {
   if (result.status !== 0) console.error(`[sync] pnpm install failed in ${main}; run it there by hand.`);
 }
 
-function reportBlocked({ conflicts = [], blocked = [], moved = false, busy = null }) {
+function reportFailed({ failed, left = [], stopped, unfinished }) {
+  console.error(`[sync] stopped by an error: ${failed}`);
+  if (stopped || unfinished) return;
+  if (left.length) console.error(`[sync] ${INTEGRATION_BRANCH} did not move, but these files already hold the new version and could not be put back: ${left.join(", ")}`);
+  else console.error(`[sync] ${INTEGRATION_BRANCH} did not move, and the files git had already written were put back. Fix the cause, then run pnpm mq:sync again.`);
+}
+
+function reportBlocked({ conflicts = [], blocked = [], moved = false, busy = null, unfinished = false, ...rest }) {
+  if (rest.failed) reportFailed({ ...rest, unfinished });
+  if (unfinished) {
+    console.error(`[sync] ${INTEGRATION_BRANCH} had already moved and got another commit on top, but the files were not brought along: git status shows origin's changes as undone. Do not commit those.`);
+    return 0;
+  }
   if (busy === "index.lock") console.error(`[sync] another git process kept index.lock the whole time; left untouched. Run pnpm mq:sync again later.`);
   if (busy === "files") console.error(`[sync] uncommitted files changed while syncing; left untouched. Run pnpm mq:sync again.`);
   if (moved) console.error(`[sync] ${INTEGRATION_BRANCH} moved while syncing (another commit); run pnpm mq:sync again.`);
@@ -47,20 +58,12 @@ function reportBlocked({ conflicts = [], blocked = [], moved = false, busy = nul
   return 0;
 }
 
-function fastForwardIsSafe(main, upstream) {
-  const head = tryGit(["rev-parse", "HEAD"], main).out;
-  if (!tryGit(["merge-base", "--is-ancestor", head, upstream], main).ok) return false;
-  const dirty = dirtyEntries(main);
-  return !changedBetween(main, head, upstream).some((file) => dirty.has(file)) && !ignoredInTheWay(main, head, upstream).length;
-}
-
 function bringUp(main, upstream) {
-  if (!waitForIndex(main)) return { ok: false, busy: "index.lock" };
-  if (fastForwardIsSafe(main, upstream)) {
-    const forward = retryOnLock(() => tryGit(["merge", "--ff-only", upstream], main));
-    if (forward.ok) return { ok: true, kept: [], raced: [] };
+  try {
+    return syncAround(main, upstream);
+  } catch (error) {
+    return { ok: false, failed: error.message.trim().split("\n").slice(0, 3).join(" "), stopped: true };
   }
-  return syncAround(main, upstream);
 }
 
 export function sync(cwd = process.cwd()) {
