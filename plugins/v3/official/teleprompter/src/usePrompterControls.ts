@@ -34,5 +34,5 @@ export function usePrompterControls(ctx: Context) {
     [invoke, settings.fontSize],
   );
 
-  return { state, error, invoke, active, togglePlay, syncProgress, reset, stepSpeedBy, stepFontBy };
+  return { state, error, invoke, invokeQuiet, active, togglePlay, syncProgress, reset, stepSpeedBy, stepFontBy };
 }

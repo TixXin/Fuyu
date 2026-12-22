@@ -69,6 +69,8 @@ test("a window left over from the last host is handed to its plugin again, where
   const [back] = globalThis.padWindows.list();
   assert.deepEqual([back.id, back.title, back.width, back.height, back.x, back.y, back.visible], ["pad", "Pad", 512, 200, 40, 60, true]);
   assert.equal(app.sent("pluginKernel.windowOpen").length, 1);
+  await eventually(() => globalThis.padEvents.length > 0, "the plugin to hear that its window is back");
+  assert.deepEqual(globalThis.padEvents, [["pad", "restored"]]);
   assert.deepEqual(await globalThis.padWindows.close("pad"), { closed: true });
   assert.equal(app.sent("pluginKernel.windowControl", "close").at(-1).windowId, "pad");
 });
@@ -152,7 +154,7 @@ test("a new window opened shortly after the start replaces the old ones the plug
   await globalThis.padWindows.create({ id: "pad-2" });
   assert.deepEqual(closed(), ["pad"]);
   await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.deepEqual(globalThis.padEvents, []);
+  assert.ok(!globalThis.padEvents.some(([, type]) => type === "closed"));
   await globalThis.padWindows.create({ id: "pad-3" });
   assert.deepEqual(ids(), ["pad-2", "pad-3"]);
 });

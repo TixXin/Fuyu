@@ -927,7 +927,7 @@ export default function apply(ctx) {
 | `update(id, patch)` | 改标题、层级（`layer`）、大小、位置、置顶、点击穿透、能否缩放、显隐 |
 | `show(id)`、`hide(id)`、`focus(id)`、`close(id)` | 显示、隐藏、拿焦点、关掉；`close` 返回 `{ closed }` |
 | `list()` | 本插件开着的窗口 |
-| `onEvent(listener)` | 窗口事件 `{ windowId, type, … }`：`focused`、`moved`（带 `x`、`y`）、`resized`（带 `width`、`height`）、`closed`（用户关掉了）、`suppressed`（桌面层总开关切换，带 `suppressed: boolean`）；用户拖动、缩放后的位置大小会记下 |
+| `onEvent(listener)` | 窗口事件 `{ windowId, type, … }`：`focused`、`moved`（带 `x`、`y`）、`resized`（带 `width`、`height`）、`closed`（用户关掉了）、`suppressed`（桌面层总开关切换，带 `suppressed: boolean`）、`restored`（插件重新启动后领回了上次开的窗口，这时它又出现在 `list()` 里；2026-12-22 起）；用户拖动、缩放后的位置大小会记下 |
 
 - 每个插件最多同时开 8 个，全部插件合计 24 个，超了报 `limit`。插件停用、卸载、收回信任、因出错被暂停或空闲卸载时，它开的窗口都会关掉。
 - **宿主重启后的旧窗口**：浮屿重启插件宿主时，窗口留在原处，`apply` 再跑一次。同一个版本用同一个 `id` 再 `create`，接着用留下的那个窗口。没有再 `create` 的旧窗口这样处理：

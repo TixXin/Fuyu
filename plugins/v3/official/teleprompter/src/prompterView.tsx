@@ -74,10 +74,10 @@ export function PrompterView({
       setCountdown(0);
       return;
     }
-    if (started && settings.countdownSec > 0) {
+    if (started && !playback.resumed && settings.countdownSec > 0) {
       setCountdown(settings.countdownSec);
     }
-  }, [playback.playing, settings.countdownSec]);
+  }, [playback.playing, playback.resumed, settings.countdownSec]);
 
   useEffect(() => {
     if (countdown <= 0 || !playback.playing) return;

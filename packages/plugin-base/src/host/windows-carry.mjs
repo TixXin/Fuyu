@@ -78,6 +78,7 @@ async function claim(manager, fiber, entry) {
     if (info.visible !== false && !record.state.visible) {
       await manager.callRpc("pluginKernel.windowControl", { pluginId: owner, windowId: info.windowId, action: "hide" });
     }
+    manager.deliverEvent({ pluginId: owner, windowId: info.windowId, type: "restored" });
   }
   manager.emitChanged(owner);
 }

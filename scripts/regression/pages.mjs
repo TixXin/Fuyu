@@ -71,6 +71,7 @@ export const PAGES = [
   "plugin/plugin-island-page.html",
   "plugin/plugin-surface-interrupts.html",
   "plugin/plugin-window-waiting.html",
+  "plugin/teleprompter-restart.html",
   "island/widget-entrance.html",
   "plugin/plugin-collapsed-width.html",
   "plugin/plugin-ui.html",

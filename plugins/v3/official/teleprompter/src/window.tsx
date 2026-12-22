@@ -1,10 +1,11 @@
 import type { Context } from "@fuyu/plugin-base";
-import { useSyncExternalStore } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { PauseIcon, PlayIcon, ResetIcon, ScrollTextIcon } from "./icons.tsx";
 import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
-import { formatPercent } from "./model.ts";
+import { METHODS, formatPercent } from "./model.ts";
 import { WINDOW_ID } from "./popOut.ts";
 import { PrompterView } from "./prompterView.tsx";
+import { notePlayback, noteProgress } from "./resume.ts";
 import { text } from "./text.ts";
 import { usePrompterControls } from "./usePrompterControls.ts";
 import "./styles.css";
@@ -14,8 +15,19 @@ export default function apply(ctx: Context) {
 
   function PrompterWindow() {
     useSyncExternalStore(onLocaleChange, currentLocale);
-    const { state, error, active, togglePlay, syncProgress, reset, stepSpeedBy, stepFontBy } = usePrompterControls(ctx);
-    const { settings, playback } = state;
+    const { state, error, invokeQuiet, active, togglePlay, syncProgress, reset, stepSpeedBy, stepFontBy } = usePrompterControls(ctx);
+    const { settings, playback, instance } = state;
+    useEffect(() => {
+      const lost = notePlayback(instance, playback);
+      if (lost) invokeQuiet(METHODS.resume, lost);
+    }, [instance, playback, invokeQuiet]);
+    const handleProgress = useCallback(
+      (progress: number, playing?: boolean) => {
+        noteProgress(progress, playing);
+        syncProgress(progress, playing);
+      },
+      [syncProgress],
+    );
     if (!active) {
       return (
         <div className="fuyu-prompter fuyu-prompter-window">
@@ -53,7 +65,7 @@ export default function apply(ctx: Context) {
           settings={settings}
           playback={playback}
           onTogglePlay={togglePlay}
-          onSyncProgress={syncProgress}
+          onSyncProgress={handleProgress}
           onReset={reset}
           onStepSpeed={stepSpeedBy}
           onStepFont={stepFontBy}

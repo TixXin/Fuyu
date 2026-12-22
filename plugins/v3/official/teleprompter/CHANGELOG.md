@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.1.2
+
+- 修复：讲稿在独立窗口里滚动时，如果插件在后台重新启动，窗口留着但讲稿跳回开头并停住，岛上那一页还显示「在独立窗口打开」。现在从原来的位置接着滚，不重新倒数；岛上那一页显示「收回到岛上」（这一项需要会报告窗口恢复的浮屿版本，旧版本里照旧）。
+
+- Fixed: when the plugin restarted in the background while the script was scrolling in its own window, the window stayed but the script jumped back to the start and stopped, and the island page offered "Open in its own window" again. The script now carries on from where it was, without a new countdown, and the island page shows "Bring it back to the island" (this last part needs a Fuyu version that reports restored windows; older versions behave as before).
+
 ## 1.1.1
 
 - 保存讲稿与设置时改为经临时文件原子替换写入；写入失败时回滚内存变更并将错误返回给界面展示，不再静默吞掉错误。

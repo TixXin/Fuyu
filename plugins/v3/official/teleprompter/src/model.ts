@@ -32,7 +32,10 @@ export interface PlaybackState {
   playing: boolean;
   progress: number;
   revision: number;
+  resumed?: boolean;
 }
+
+export type PlaybackResume = Pick<PlaybackState, "activeId" | "playing" | "progress">;
 
 export interface StoredTeleprompter {
   scripts: PrompterScript[];
@@ -48,6 +51,7 @@ export interface TeleprompterSnapshot {
   sample?: boolean;
   canPopOut?: boolean;
   windowOpen?: boolean;
+  instance?: string;
   at: number;
 }
 
@@ -96,6 +100,7 @@ export const METHODS = {
   setPlaying: "teleprompter:playing",
   setProgress: "teleprompter:progress",
   reset: "teleprompter:reset",
+  resume: "teleprompter:resume",
   restoreSample: "teleprompter:restore-sample",
   popOut: "teleprompter:pop-out",
   popIn: "teleprompter:pop-in",
