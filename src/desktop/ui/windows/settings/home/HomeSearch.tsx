@@ -50,7 +50,7 @@ export function HomeSearch({ query, settings, onQueryChange, onChange, onOpenPag
     else stops[Math.min(next, stops.length - 1)]?.focus();
   };
   const onArrow = (event: KeyboardEvent) => {
-    if (!searching || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return;
+    if (!searching || isImeKey(event) || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return;
     event.preventDefault();
     moveTo(event.key === "ArrowDown" ? 1 : -1);
   };

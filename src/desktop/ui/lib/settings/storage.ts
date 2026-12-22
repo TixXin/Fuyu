@@ -1,7 +1,7 @@
 import type { Translations } from "../../i18n";
-import { carriedJellyfishStyle, DEFAULT_SETTINGS, getDefaultSettingPresets, mergeWithDefaultSettingPresets, normalizeSettings } from "./settings.ts";
+import { carriedJellyfishStyle, createPresetId, DEFAULT_SETTINGS, getDefaultSettingPresets, mergeWithDefaultSettingPresets, normalizeSettings } from "./settings.ts";
 import { ISLAND_SETTINGS_KEY } from "./installState.ts";
-import { readString } from "../storage.ts";
+import { readString, writeString } from "../storage.ts";
 import type { IslandPreset, IslandSettings } from "./types";
 
 export const STORAGE_KEY = ISLAND_SETTINGS_KEY;
@@ -104,7 +104,7 @@ export function loadSettingPresets(t: Translations): IslandPreset[] {
         id:
           typeof preset.id === "string" && preset.id
             ? preset.id
-            : `stored-${index + 1}`,
+            : createPresetId(),
         name:
           typeof preset.name === "string" && preset.name.trim()
             ? preset.name.trim()
@@ -116,7 +116,10 @@ export function loadSettingPresets(t: Translations): IslandPreset[] {
         isDefault: false,
       }));
 
-    return mergeWithDefaultSettingPresets(presets);
+    const loaded = mergeWithDefaultSettingPresets(presets);
+    const withoutId = (preset: Partial<IslandPreset>) => typeof preset === "object" && preset !== null && (typeof preset.id !== "string" || !preset.id);
+    if (parsed.some(withoutId)) writeString(SETTINGS_PRESETS_STORAGE_KEY, JSON.stringify(loaded));
+    return loaded;
   } catch {
     return getDefaultSettingPresets();
   }

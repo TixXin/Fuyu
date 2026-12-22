@@ -25,7 +25,15 @@ export function SettingsInlineConfirm({
   const common = useTranslation().common;
   const [confirming, setConfirming] = useState(false);
   const group = useRef<HTMLSpanElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const canceled = useRef(false);
   const leaving = useRef(0);
+
+  useEffect(() => {
+    if (confirming) group.current?.querySelector("button")?.focus({ preventScroll: true });
+    else if (canceled.current) trigger.current?.focus({ preventScroll: true });
+    canceled.current = false;
+  }, [confirming]);
 
   useEffect(() => {
     if (!confirming) return;
@@ -39,6 +47,10 @@ export function SettingsInlineConfirm({
     };
   }, [confirming]);
 
+  const cancel = () => {
+    canceled.current = true;
+    setConfirming(false);
+  };
   const stay = () => window.clearTimeout(leaving.current);
   const leave = () => {
     stay();
@@ -47,7 +59,7 @@ export function SettingsInlineConfirm({
 
   if (!confirming) {
     return (
-      <SettingsLinkButton tone={tone} disabled={disabled} onClick={() => setConfirming(true)}>
+      <SettingsLinkButton ref={trigger} tone={tone} disabled={disabled} onClick={() => setConfirming(true)}>
         {children}
       </SettingsLinkButton>
     );
@@ -67,10 +79,10 @@ export function SettingsInlineConfirm({
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
         event.preventDefault();
-        setConfirming(false);
+        cancel();
       }}
     >
-      <SettingsLinkButton onClick={() => setConfirming(false)}>{cancelLabel ?? common.cancel}</SettingsLinkButton>
+      <SettingsLinkButton onClick={cancel}>{cancelLabel ?? common.cancel}</SettingsLinkButton>
       <SettingsLinkButton
         tone="danger"
         onClick={() => {

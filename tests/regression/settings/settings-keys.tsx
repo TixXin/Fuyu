@@ -11,6 +11,7 @@ import { restoreBackup } from "../../../src/desktop/ui/lib/settings-backup/stora
 import type { SyncStatus } from "../../../src/desktop/ui/features/sync/api";
 import { SyncSettingsPage } from "../../../src/desktop/ui/features/sync/SyncSettingsPage";
 import { DEFAULT_SYNC_STATUS } from "../../../src/desktop/ui/features/sync/syncState";
+import { HomeSearch } from "../../../src/desktop/ui/windows/settings/home/HomeSearch";
 import type { SettingsCategory } from "../../../src/desktop/ui/windows/settings/categories";
 import { SearchBox } from "../../../src/desktop/ui/windows/settings/island-first/SearchBox";
 import { PresetSettingsSection } from "../../../src/desktop/ui/windows/settings/sections/PresetSettingsSection";
@@ -96,6 +97,11 @@ function Sidebar() {
   return <SettingsSidebar category={category} onCategoryChange={(next) => { opened.push(next); setCategory(next); }} />;
 }
 
+function Home() {
+  const [query, setQuery] = useState("");
+  return <HomeSearch query={query} settings={DEFAULT_SETTINGS} onQueryChange={setQuery} onChange={() => undefined} onOpenPage={() => undefined} onOpenRow={() => undefined} />;
+}
+
 function Presets() {
   return <PresetSettingsSection {...useSettingPresets(DEFAULT_SETTINGS, () => undefined)} />;
 }
@@ -112,9 +118,11 @@ const nameButton = (name: string) => [...host.querySelectorAll<HTMLButtonElement
 
 try {
   await mount(<Window />);
+  find(".settings-link-button").focus();
   await act(async () => { find(".settings-link-button").click(); });
-  await press(find(".settings-inline-confirm button"), "Escape");
+  await press(document.activeElement ?? document.body, "Escape");
   check(!host.querySelector(".settings-inline-confirm") && closes === 0, "Escape cancels an inline confirm and leaves the settings window open");
+  check(document.activeElement?.textContent === "删除", "Cancelling gives the focus back to the button that asked");
   closes = 0;
   await act(async () => { find(".settings-info-hint__trigger").click(); });
   await press(find(".settings-info-hint__trigger"), "Escape");
@@ -143,6 +151,16 @@ try {
   for (const composing of COMPOSING) await press(boxSearch, "Enter", composing);
   check(opened.length === 0 && boxSearch.value === "剪贴", "Search box: Enter that picks a word in the input method opens nothing");
 
+  await mount(<Home />);
+  const homeSearch = find<HTMLInputElement>("input[data-home-search]");
+  homeSearch.focus();
+  await type(homeSearch, "剪贴");
+  await until(() => host.querySelector(".home-results__page"), "the home matches");
+  for (const composing of COMPOSING) await press(homeSearch, "ArrowDown", composing);
+  check(document.activeElement === homeSearch, "Home search: arrow keys that move through input method candidates leave the focus in the box");
+  await press(homeSearch, "ArrowDown");
+  check(document.activeElement !== homeSearch && find(".home-results").contains(document.activeElement), "Home search: a plain arrow key still moves to the results");
+
   await mount(<Guide />);
   for (const composing of COMPOSING) await press(find("input"), "Escape", composing);
   check(guideClosed === 0, "Welcome guide: Escape that cancels a composition does not close the guide");
@@ -165,6 +183,20 @@ try {
   await type(find<HTMLInputElement>(".preset-name-input"), "xin");
   await press(find(".preset-name-input"), "Enter");
   check(storedNames().includes("xin") && !storedNames().includes("没有编号的旧预设"), "A preset stored without an id can still be renamed");
+
+  const openLegacy = async () => {
+    localStorage.setItem(PRESETS_KEY, JSON.stringify([storedPreset("stored-2", "别的预设"), { name: "没有编号的旧预设", settings: DEFAULT_SETTINGS }]));
+    await mount(<Presets />);
+    await act(async () => { nameButton("没有编号的旧预设")!.click(); });
+    await type(find<HTMLInputElement>(".preset-name-input"), "xin");
+    await press(find(".preset-name-input"), "Enter");
+    return (JSON.parse(localStorage.getItem(PRESETS_KEY)!) as { id: string; name: string }[]).find((preset) => preset.name === "xin")!.id;
+  };
+  const firstDevice = await openLegacy();
+  check(storedNames().includes("别的预设"), "Renaming a preset stored without an id leaves the other presets alone");
+  check(firstDevice !== await openLegacy(), "Two computers give a preset stored without an id different ids, so sync keeps both");
+  localStorage.setItem(PRESETS_KEY, JSON.stringify([storedPreset("a", "xin")]));
+  await mount(<Presets />);
 
   await act(async () => { restoreBackup({ [PRESETS_KEY]: JSON.stringify([storedPreset("b", "另一台电脑的预设"), storedPreset("a", "xin")]) }); });
   await settle();
