@@ -6,6 +6,37 @@ pub(super) enum CopyKeys {
     CtrlShiftC,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(super) enum Reach {
+    Open,
+    Unsure,
+    Elevated,
+}
+
+#[cfg(any(windows, test))]
+fn reach_of(target: Option<bool>, own: Option<bool>) -> Reach {
+    match (target, own) {
+        (_, Some(true)) | (Some(false), _) => Reach::Open,
+        (Some(true), _) => Reach::Elevated,
+        (None, _) => Reach::Unsure,
+    }
+}
+
+#[cfg(windows)]
+pub(super) fn reach() -> Reach {
+    use crate::win32::{process, window};
+    match process::window_process_id(window::foreground_window()) {
+        0 => Reach::Open,
+        target => reach_of(process::is_elevated(target), process::is_elevated(std::process::id())),
+    }
+}
+
+#[cfg(not(windows))]
+pub(super) fn reach() -> Reach {
+    Reach::Open
+}
+
 #[cfg(any(windows, test))]
 const CONSOLE_CLASS: &str = "ConsoleWindowClass";
 #[cfg(any(windows, test))]
@@ -53,7 +84,7 @@ pub(super) fn copy_keys() -> CopyKeys {
 
 #[cfg(test)]
 mod tests {
-    use super::{keys_for, CopyKeys};
+    use super::{keys_for, reach_of, CopyKeys, Reach};
 
     #[test]
     fn a_terminal_is_never_sent_the_keys_that_interrupt_a_command() {
@@ -67,6 +98,15 @@ mod tests {
         for path in [r"C:\Program Files\Alacritty\alacritty.exe", r"C:\Program Files\WezTerm\wezterm-gui.exe"] {
             assert_eq!(keys_for("Window Class", path), CopyKeys::CtrlShiftC, "{path}");
         }
+    }
+
+    #[test]
+    fn a_window_that_runs_as_administrator_is_out_of_reach_unless_fuyu_does_too() {
+        assert_eq!(reach_of(Some(true), Some(false)), Reach::Elevated);
+        assert_eq!(reach_of(Some(true), Some(true)), Reach::Open);
+        assert_eq!(reach_of(Some(false), Some(false)), Reach::Open);
+        assert_eq!(reach_of(None, Some(false)), Reach::Unsure);
+        assert_eq!(reach_of(None, Some(true)), Reach::Open);
     }
 
     #[test]

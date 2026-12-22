@@ -133,6 +133,7 @@ export const PAGES = [
   "tools/search-panel.html", "tools/search-command-views.html",
   "agent/ask-panel.html",
   "tools/text-actions.html",
+  "tools/selection-blocked.html",
   "tools/voice-notice.html",
   "tools/translation-panel.html",
   "actions/actions-island.html",

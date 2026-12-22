@@ -113,7 +113,7 @@ fn fire(binding: Binding) {
     if mode.capture_selection {
         let _ = thread::Builder::new().name("plugin-v3-selection".into()).spawn(move || {
             let text = if mode.builtin_selection {
-                crate::translation::selection::capture_selection_text().unwrap_or_default()
+                crate::translation::selection::capture_selection().into_text()
             } else {
                 let Ok(captured) = super::selection::capture_for_hotkey(&plugin_id) else {
                     return;

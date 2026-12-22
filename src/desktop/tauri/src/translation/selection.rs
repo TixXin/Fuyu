@@ -10,7 +10,7 @@ use arboard::Clipboard;
 #[cfg(not(windows))]
 use arboard::ImageData;
 
-use super::selection_target::{copy_keys, CopyKeys};
+use super::selection_target::{copy_keys, reach, CopyKeys, Reach};
 use crate::clipboard_history::suspend_clipboard_capture;
 #[cfg(target_os = "macos")]
 use crate::macos::{input::send_copy_shortcut, pasteboard::empty as empty_clipboard};
@@ -67,6 +67,26 @@ pub(crate) enum SelectionOrigin {
     Clipboard,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Captured {
+    Text(String),
+    Nothing,
+    Elevated,
+}
+
+impl Captured {
+    fn from_text(text: Option<String>) -> Self {
+        text.map_or(Self::Nothing, Self::Text)
+    }
+
+    pub(crate) fn into_text(self) -> String {
+        match self {
+            Self::Text(text) => text,
+            Self::Nothing | Self::Elevated => String::new(),
+        }
+    }
+}
+
 pub(crate) enum SelectionRead {
     Text(String, SelectionOrigin),
     Nothing,
@@ -104,23 +124,36 @@ pub(crate) struct CopiedSelection {
     pub(crate) copied: Option<String>,
 }
 
-pub(crate) fn capture_selection_text() -> Option<String> {
+pub(crate) fn capture_selection() -> Captured {
     #[cfg(target_os = "macos")]
     {
         if let Some(text) = crate::macos::accessibility::selected_text().filter(|text| meaningful(text)) {
-            return Some(text);
+            return Captured::Text(text);
         }
         if !crate::macos::input::can_post_keys() {
             crate::macos::input::ask_to_post_keys();
-            return None;
+            return Captured::Nothing;
         }
     }
     let keys = copy_keys();
-    if keys != CopyKeys::Standard {
-        return terminal_text(accessible_selection(), || copy_selection(keys).copied);
+    within_reach(reach(), || {
+        if keys != CopyKeys::Standard {
+            let text = terminal_text(accessible_selection(), || copy_selection(keys).copied);
+            return CopiedSelection { original: None, original_private: false, copied: text };
+        }
+        copy_selection(keys)
+    })
+}
+
+fn within_reach(reach: Reach, copy: impl FnOnce() -> CopiedSelection) -> Captured {
+    if reach == Reach::Elevated {
+        return Captured::Elevated;
     }
-    let copied = copy_selection(keys);
-    chosen_text(fallback_original(copied.original, copied.original_private), copied.copied)
+    let CopiedSelection { original, original_private, copied } = copy();
+    if reach == Reach::Unsure {
+        return copied.filter(|text| meaningful(text)).map_or(Captured::Elevated, Captured::Text);
+    }
+    Captured::from_text(chosen_text(fallback_original(original, original_private), copied))
 }
 
 fn terminal_text(seen: AccessibleSelection, copy: impl FnOnce() -> Option<String>) -> Option<String> {
@@ -139,7 +172,7 @@ pub(crate) fn read_selection(fallback: bool) -> SelectionRead {
         AccessibleSelection::Empty if keys != CopyKeys::Standard => return SelectionRead::Nothing,
         AccessibleSelection::Empty | AccessibleSelection::Missing => {}
     }
-    if !fallback || !can_copy() {
+    if !fallback || !can_copy() || reach() == Reach::Elevated {
         return SelectionRead::Nothing;
     }
     match copy_selection(keys).copied {

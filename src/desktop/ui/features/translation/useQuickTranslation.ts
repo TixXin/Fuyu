@@ -2,7 +2,7 @@ import { translatorV1 } from "@fuyu/plugin-services";
 import { useEffect, useState } from "react";
 import { useErrorText, useTranslation } from "../../i18n";
 import { windowServices } from "../plugin-kernel/services";
-import { listenTranslationSelection } from "./api";
+import { listenTranslationSelection, listenTranslationSelectionBlocked } from "./api";
 import { isLoopbackCustomBaseUrl } from "../../lib/ai-services/providers";
 import { loadSettings, resolvePurposeEngine } from "../../lib/ai-services/storage";
 import { saveTranslationHandoff } from "../../lib/translation-handoff/storage";
@@ -27,7 +27,7 @@ export function useQuickTranslation(enabled: boolean) {
     }
 
     let didCancel = false;
-    let unlisten: (() => void) | null = null;
+    const unlisten: (() => void)[] = [];
     let request = 0;
     let timer = 0;
 
@@ -39,6 +39,17 @@ export function useQuickTranslation(enabled: boolean) {
         if (id === request) setPeek(null);
       }, PEEK_MS);
     };
+
+    const keep = (stop: () => void) => {
+      if (didCancel) stop();
+      else unlisten.push(stop);
+    };
+    const reportListenFailure = (error: unknown) => console.error("Failed to listen for selection translation", error);
+
+    void listenTranslationSelectionBlocked(() => {
+      window.clearTimeout(timer);
+      show(++request, t.translator.selectionElevated);
+    }).then(keep).catch(reportListenFailure);
 
     void listenTranslationSelection((event) => {
       const text = event.payload.trim();
@@ -80,16 +91,11 @@ export function useQuickTranslation(enabled: boolean) {
           saveTranslationHandoff(text, "");
           show(id, oneLine(errorText(unwrapTranslatorError(error))));
         });
-    }).then((nextUnlisten) => {
-      if (didCancel) nextUnlisten();
-      else unlisten = nextUnlisten;
-    }).catch((error) => {
-      console.error("Failed to listen for selection translation", error);
-    });
+    }).then(keep).catch(reportListenFailure);
 
     return () => {
       didCancel = true;
-      unlisten?.();
+      unlisten.forEach((stop) => stop());
       window.clearTimeout(timer);
       setPeek(null);
     };
