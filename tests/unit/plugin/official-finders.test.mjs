@@ -47,6 +47,13 @@ test("launcher: real apps are not taken for uninstallers or help files", () => {
   assert.deepEqual(names(scanApplications([root], "win32")).sort(), ["Geek Uninstaller", "HelpNDoc", "网站助手"].sort());
 });
 
+test("launcher: same-name apps in two extra folders are both listed", () => {
+  const [one, two] = [folder("extra-1"), folder("extra-2")];
+  app(one, "Tool");
+  app(two, "Tool");
+  assert.equal(scanApplications([], "win32", [one, two]).length, 2);
+});
+
 const issue = (number, extra = {}) => ({ number, title: `Issue ${number}`, html_url: `https://github.com/a/b/issues/${number}`, updated_at: "2026-11-16T10:00:00Z", comments: 0, user: { login: "x" }, ...extra });
 const pulls = (from, count) => Array.from({ length: count }, (_, i) => issue(from - i, { pull_request: {} }));
 const reply = (status, body, headers = {}) =>

@@ -132,26 +132,29 @@ export function scanApplications(
   extraRoots: readonly string[] = [],
 ): AppEntry[] {
   const bundleIsDirectory = platform === "darwin";
-  const rawFound: AppEntry[] = [];
-  const sources: Array<[readonly string[], readonly string[]]> = [
-    [roots, extensionsForPlatform(platform)],
-    [extraRoots, extensionsForPlatform(platform, true)],
-  ];
-  for (const [list, extensions] of sources) {
-    if (extensions.length === 0) continue;
+  const collect = (list: readonly string[], extensions: readonly string[]): AppEntry[] => {
+    const found: AppEntry[] = [];
+    if (extensions.length === 0) return found;
     for (const rootDir of list) {
-      if (!rootDir) continue;
-      walkDirectory(rootDir, rootDir, extensions, bundleIsDirectory, 1, rawFound);
+      if (rootDir) walkDirectory(rootDir, rootDir, extensions, bundleIsDirectory, 1, found);
     }
-  }
+    return found;
+  };
+  const system = collect(roots, extensionsForPlatform(platform));
+  const extra = collect(extraRoots, extensionsForPlatform(platform, true));
 
   const seenPaths = new Set<string>();
   const byKey = new Map<string, AppEntry>();
-  for (const item of rawFound) {
+  for (const item of system) {
     if (seenPaths.has(item.path)) continue;
     seenPaths.add(item.path);
     const key = `${item.name.toLowerCase()}\u0000${item.folder.toLowerCase()}`;
     if (!byKey.has(key)) byKey.set(key, item);
+  }
+  for (const item of extra) {
+    if (seenPaths.has(item.path)) continue;
+    seenPaths.add(item.path);
+    byKey.set(item.path, item);
   }
 
   return [...byKey.values()]
