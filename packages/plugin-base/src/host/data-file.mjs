@@ -5,6 +5,7 @@ const tracked = new Map();
 let nextRev = 0;
 
 export const backupPathOf = (path) => `${path}.bak`;
+export const isRefusedWrite = (error) => error?.code === "file-unreadable" || error?.code === "file-changed";
 
 function entryOf(path) {
   let entry = tracked.get(path);

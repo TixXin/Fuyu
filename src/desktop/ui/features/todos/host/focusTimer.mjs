@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { timersV1 } from "@fuyu/plugin-services";
-import { readDataFile, writeDataFile } from "../../../../../../packages/plugin-base/src/host/data-file.mjs";
+import { isRefusedWrite, readDataFile, writeDataFile } from "../../../../../../packages/plugin-base/src/host/data-file.mjs";
 
 const SESSIONS_FILE = "focus-sessions.json";
 const MIN_FOCUS_MINUTES = 5;
@@ -88,7 +88,7 @@ export function createHostFocusTracker({ timers, creditFocus, dataDir, setTimer,
       dirty = false;
       return true;
     } catch (error) {
-      if (error?.code === "file-unreadable") {
+      if (isRefusedWrite(error)) {
         unread = true;
         dirty = true;
         armRetry();
@@ -139,6 +139,7 @@ export function createHostFocusTracker({ timers, creditFocus, dataDir, setTimer,
   }
 
   const persist = () => {
+    if (disposed) return;
     dirty = true;
     if (unread) recover();
     else flush();
@@ -216,21 +217,17 @@ export function createHostFocusTracker({ timers, creditFocus, dataDir, setTimer,
     if (ids.length === 0) return;
     const listed = await Promise.resolve(timers.list()).catch(() => null);
     if (disposed || !listed || !Array.isArray(listed.timers)) return;
-    let changed = false;
+    const timerOf = new Map(listed.timers.map((timer) => [timer.id, timer]));
+    const gone = ids.filter((id) => !timerOf.has(id) && sessions.delete(id));
+    if (gone.length > 0) persist();
     for (const id of ids) {
       const session = sessions.get(id);
-      if (!session) continue;
-      const timer = listed.timers.find((item) => item.id === id);
-      if (!timer) {
-        if (sessions.delete(id)) changed = true;
-      } else if (timer.alerted) {
-        if (sessions.delete(id)) {
-          changed = true;
-          await credit(session.todoId, session.minutes, "due");
-        }
-      }
+      if (!session || !timerOf.get(id)?.alerted) continue;
+      sessions.delete(id);
+      persist();
+      await credit(session.todoId, session.minutes, "due");
+      if (disposed) return;
     }
-    if (changed) persist();
   }
 
   function reconcile(onlyIds = null) {

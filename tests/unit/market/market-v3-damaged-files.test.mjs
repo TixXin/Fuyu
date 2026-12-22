@@ -182,3 +182,36 @@ test("refresh, autoUpdate and team refresh do not overwrite a market state that 
   await assert.rejects(() => world.market.refreshSource({ id: team.id }), { code: "file-unreadable" });
   assertKept();
 });
+
+test("stopping while focus time is being credited keeps the sessions that are still open and credits each one once", async () => {
+  const { dir } = space();
+  const file = join(dir, "focus-sessions.json");
+  const onDisk = () => Object.keys(JSON.parse(readFileSync(file, "utf8")));
+  writeFileSync(file, JSON.stringify({ t1: { todoId: "first", minutes: 10 }, t2: { todoId: "running", minutes: 20 }, t3: { todoId: "third", minutes: 30 } }));
+  const listed = ["t1", "t2", "t3"].map((id) => ({ id, alerted: id !== "t2" }));
+  const credited = [];
+  const answers = [];
+  const open = () =>
+    createHostFocusTracker({
+      dataDir: dir,
+      timers: { on: () => () => {}, remove: () => {}, list: () => ({ at: 0, timers: listed }) },
+      creditFocus: (todoId) => (credited.push(todoId), new Promise((resolve) => answers.push(resolve))),
+    });
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+  const first = open();
+  const reconciling = first.reconcile();
+  await settle();
+  first.dispose();
+  assert.deepEqual([credited, onDisk()], [["first"], ["t2", "t3"]]);
+  answers.shift()();
+  await reconciling;
+  assert.deepEqual([credited, onDisk()], [["first"], ["t2", "t3"]]);
+
+  const second = open();
+  const again = second.reconcile();
+  await settle();
+  answers.shift()();
+  await again;
+  second.dispose();
+  assert.deepEqual([credited, onDisk()], [["first", "third"], ["t2"]]);
+});
