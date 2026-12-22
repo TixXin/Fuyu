@@ -12,6 +12,7 @@ import {
   normalizeDraft,
   sampleAlarms,
   shouldFireAlarm,
+  sortSnoozes,
   type AlarmItem,
   type AlarmSnapshot,
   type RingPayload,
@@ -65,7 +66,7 @@ export function apply(ctx: Context) {
   }
 
   function snapshot(at = Date.now()): AlarmSnapshot {
-    return { alarms: stored.alarms, ringing, snoozed: stored.snoozed, settings: stored.settings, sample: Boolean(stored.sample), at };
+    return { alarms: stored.alarms, ringing, snoozed: stored.snoozes[0] ?? null, settings: stored.settings, sample: Boolean(stored.sample), at };
   }
 
   function publish(at = Date.now()) {
@@ -84,6 +85,10 @@ export function apply(ctx: Context) {
 
   function titleOf(entry: { label: string; time: string }) {
     return entry.label || (zh() ? `闹钟 ${entry.time}` : `Alarm ${entry.time}`);
+  }
+
+  function listOf(entries: { label: string; time: string }[]) {
+    return entries.map((entry) => `${entry.time}${entry.label ? ` ${entry.label}` : ""}`).join(zh() ? "、" : ", ");
   }
 
   function triggerAlarm(entry: { id: string; label: string; time: string; tone: RingingAlarm["tone"] }, at: number) {
@@ -120,9 +125,8 @@ export function apply(ctx: Context) {
     }
     save();
     publish();
-    const list = missed.map((entry) => `${entry.alarm.time}${entry.alarm.label ? ` ${entry.alarm.label}` : ""}`).join(zh() ? "、" : ", ");
     const title = zh() ? "错过的闹钟" : missed.length > 1 ? "Missed alarms" : "Missed alarm";
-    void announce({ id: "missed", title, body: list, at: to });
+    void announce({ id: "missed", title, body: listOf(missed.map((entry) => entry.alarm)), at: to });
   }
 
   function minuteStart(at: number) {
@@ -137,7 +141,7 @@ export function apply(ctx: Context) {
   }
 
   function hasScheduledWork(): boolean {
-    return ringing !== null || stored.snoozed !== null || stored.alarms.some((alarm) => alarm.enabled);
+    return ringing !== null || stored.snoozes.length > 0 || stored.alarms.some((alarm) => alarm.enabled);
   }
 
   function nextDueAt(at: number): number | null {
@@ -149,9 +153,7 @@ export function apply(ctx: Context) {
       consider(ringing.firedAt + stored.settings.ringSeconds * 1000);
       consider(lastChimeAt + CHIME_EVERY_MS);
     }
-    if (stored.snoozed) {
-      consider(stored.snoozed.dueAt);
-    }
+    if (stored.snoozes.length > 0) consider(stored.snoozes[0].dueAt);
     const next = nextAlarmDueAt(stored.alarms, at);
     if (next) consider(next.dueAt);
     return due;
@@ -209,12 +211,12 @@ export function apply(ctx: Context) {
     const at = Date.now();
     lastTickAt = at;
     if (stored.lastSeenAt !== null) reportMissed(stored.lastSeenAt, minuteStart(at));
-    if (stored.snoozed && stored.snoozed.dueAt <= at) {
-      const due = stored.snoozed;
-      stored.snoozed = null;
+    const overdue = stored.snoozes.filter((item) => item.dueAt <= at);
+    if (overdue.length > 0) {
+      stored.snoozes = stored.snoozes.filter((item) => item.dueAt > at);
       save();
       if (stored.settings.catchUp) {
-        void announce({ id: "missed", title: zh() ? "错过的闹钟" : "Missed alarm", body: `${due.alarm.time}${due.alarm.label ? ` ${due.alarm.label}` : ""}`, at });
+        void announce({ id: "missed", title: zh() ? "错过的闹钟" : "Missed alarm", body: listOf(overdue.map((item) => item.alarm)), at });
       }
     }
     if (hasScheduledWork()) {
@@ -239,9 +241,9 @@ export function apply(ctx: Context) {
       }
     }
 
-    if (stored.snoozed && at >= stored.snoozed.dueAt) {
-      const due = stored.snoozed.alarm;
-      stored.snoozed = null;
+    if (stored.snoozes.length > 0 && at >= stored.snoozes[0].dueAt) {
+      const due = stored.snoozes[0].alarm;
+      stored.snoozes = stored.snoozes.slice(1);
       save();
       triggerAlarm({ id: due.id, label: due.label, time: due.time, tone: due.tone }, at);
       schedule(at);
@@ -262,12 +264,18 @@ export function apply(ctx: Context) {
     schedule(at);
   }
 
+  function silence(id: string) {
+    if (ringing?.id === id) ringing = null;
+    if (lastRung?.id === id) lastRung = null;
+    stored.snoozes = stored.snoozes.filter((item) => item.alarm.id !== id);
+  }
+
   function dismiss() {
     const at = Date.now();
     syncClock(at);
-    ringing = null;
+    if (ringing) ringing = null;
+    else stored.snoozes = stored.snoozes.slice(1);
     lastRung = null;
-    stored.snoozed = null;
     stored.lastSeenAt = hasScheduledWork() ? at : null;
     save();
     publish(at);
@@ -279,7 +287,8 @@ export function apply(ctx: Context) {
     const at = Date.now();
     syncClock(at);
     if (target) {
-      stored.snoozed = { dueAt: at + stored.settings.snoozeMinutes * 60_000, alarm: target };
+      const others = stored.snoozes.filter((item) => item.alarm.id !== target.id);
+      stored.snoozes = sortSnoozes([...others, { dueAt: at + stored.settings.snoozeMinutes * 60_000, alarm: target }]);
       ringing = null;
       lastRung = null;
       stored.lastSeenAt = at;
@@ -304,7 +313,7 @@ export function apply(ctx: Context) {
     } catch (error) {
       stored.alarms = before.alarms;
       stored.settings = before.settings;
-      stored.snoozed = before.snoozed;
+      stored.snoozes = before.snoozes;
       stored.lastSeenAt = before.lastSeenAt;
       if (before.sample) stored.sample = true;
       else delete stored.sample;
@@ -354,7 +363,8 @@ export function apply(ctx: Context) {
       for (const alarm of stored.alarms) {
         if (alarm.id !== id) continue;
         alarm.enabled = !alarm.enabled;
-        if (alarm.enabled) alarm.lastFiredMinute = null;
+        if (!alarm.enabled) silence(id);
+        else if (alarm.lastFiredMinute !== minuteKey(Date.now()).key) alarm.lastFiredMinute = null;
       }
       delete stored.sample;
     });
@@ -364,9 +374,7 @@ export function apply(ctx: Context) {
     const id = idOf(params);
     return mutate(() => {
       stored.alarms = stored.alarms.filter((item) => item.id !== id);
-      if (ringing?.id === id) ringing = null;
-      if (lastRung?.id === id) lastRung = null;
-      if (stored.snoozed?.alarm.id === id) stored.snoozed = null;
+      silence(id);
       delete stored.sample;
     });
   });

@@ -1,11 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { normalizeAlarms, normalizeSnoozed, sampleAlarms, type AlarmItem, type SnoozedAlarm } from "./model.ts";
+import { normalizeAlarms, normalizeSnoozes, sampleAlarms, type AlarmItem, type SnoozedAlarm } from "./model.ts";
 import { settingsFromStored, type AlarmSettings } from "./settingsModel.ts";
 
 export type StoredAlarms = {
   alarms: AlarmItem[];
   settings: AlarmSettings;
-  snoozed: SnoozedAlarm | null;
+  snoozes: SnoozedAlarm[];
   lastSeenAt: number | null;
   sample?: boolean;
 };
@@ -16,7 +16,7 @@ export function readStored(file: string, zh: boolean): StoredAlarms {
     return {
       alarms: sampleAlarms(zh, settings.defaultTone),
       settings,
-      snoozed: null,
+      snoozes: [],
       lastSeenAt: null,
       sample: true,
     };
@@ -33,7 +33,7 @@ export function readStored(file: string, zh: boolean): StoredAlarms {
   return {
     alarms,
     settings,
-    snoozed: normalizeSnoozed(raw?.snoozed),
+    snoozes: normalizeSnoozes(raw?.snoozes, raw?.snoozed),
     lastSeenAt: typeof raw?.lastSeenAt === "number" && Number.isFinite(raw.lastSeenAt) ? raw.lastSeenAt : null,
     ...(raw?.sample === true && alarms.length > 0 ? { sample: true } : {}),
   };
@@ -45,7 +45,7 @@ export function writeStored(dir: string, file: string, stored: StoredAlarms) {
   mkdirSync(dir, { recursive: true });
   const temp = `${file}.${Date.now()}.${++writeSeq}.tmp`;
   try {
-    writeFileSync(temp, `${JSON.stringify(stored, null, 2)}\n`, "utf8");
+    writeFileSync(temp, `${JSON.stringify({ ...stored, snoozed: stored.snoozes[0] ?? null }, null, 2)}\n`, "utf8");
     renameSync(temp, file);
   } catch (error) {
     try {

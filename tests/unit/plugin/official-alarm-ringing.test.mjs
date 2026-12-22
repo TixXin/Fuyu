@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { test } from "node:test";
 import { apply } from "../../../plugins/v3/official/alarm/src/host.ts";
+import { normalizeSnoozes } from "../../../plugins/v3/official/alarm/src/model.ts";
+import { readStored } from "../../../plugins/v3/official/alarm/src/storage.ts";
 import { runOfficialHost } from "./officialHostHarness.mjs";
 
 const PLUGIN = "@fuyu/alarm";
@@ -72,4 +75,64 @@ test("a notice that could not be shown falls back to a reminder", async (t) => {
   await alarm.add("08:00", "Up");
   await alarm.advance(60_500);
   assert.deepEqual(alarm.reminders.map((item) => [item.title, item.snoozable]), [["Up", true]]);
+});
+
+test("stopping or snoozing one alarm leaves another alarm's snooze alone", async (t) => {
+  const alarm = start(t, { now: at(7, 59) });
+  await alarm.add("08:00", "First");
+  await alarm.add("08:03", "Second");
+  await alarm.advance(60_500);
+  await alarm.call("alarm:snooze");
+  await alarm.advance(3 * 60_000);
+  assert.equal((await alarm.state()).ringing?.label, "Second");
+  await alarm.call("alarm:dismiss");
+  assert.equal((await alarm.state()).snoozed?.alarm.label, "First");
+  await alarm.advance(2 * 60_000);
+  assert.equal((await alarm.state()).ringing?.label, "First");
+});
+
+test("two snoozed alarms both ring again, also after a restart", async (t) => {
+  const alarm = start(t, { now: at(7, 59) });
+  await alarm.add("08:00", "First");
+  await alarm.add("08:03", "Second");
+  await alarm.advance(60_500);
+  await alarm.call("alarm:snooze");
+  await alarm.advance(3 * 60_000);
+  await alarm.call("alarm:snooze");
+  const { snoozes } = readStored(join(alarm.dir, "alarms.json"), false);
+  assert.deepEqual(snoozes.map((item) => item.alarm.label), ["First", "Second"]);
+  assert.equal((await alarm.state()).snoozed.alarm.label, "First");
+  await alarm.advance(2 * 60_000);
+  assert.equal((await alarm.state()).ringing?.label, "First");
+  await alarm.advance(3 * 60_000);
+  assert.equal((await alarm.state()).ringing?.label, "Second");
+});
+
+test("a snooze saved by an older version still rings", () => {
+  const old = { dueAt: 1000, alarm: { id: "a", time: "07:30", label: "Up", tone: "bell", firedAt: 1 } };
+  assert.deepEqual(normalizeSnoozes(undefined, old), [old]);
+  assert.deepEqual(normalizeSnoozes([], old), []);
+});
+
+test("switching an alarm off stops its ringing and its snooze", async (t) => {
+  const alarm = start(t, { now: at(7, 59) });
+  const id = await alarm.add("08:00", "Up");
+  await alarm.advance(60_500);
+  await alarm.call("alarm:snooze");
+  const off = await alarm.call("alarm:toggle", { id });
+  assert.deepEqual([off.ringing, off.snoozed], [null, null]);
+  await alarm.advance(10 * 60_000);
+  assert.equal(alarm.notices.length, 1);
+});
+
+test("a one-time alarm switched back on within its minute waits for the next day", async (t) => {
+  const alarm = start(t, { now: at(7, 59) });
+  const id = await alarm.add("08:00", "Up", []);
+  await alarm.advance(60_500);
+  await alarm.call("alarm:dismiss");
+  await alarm.call("alarm:toggle", { id });
+  await alarm.advance(5 * 60_000);
+  assert.equal(alarm.notices.length, 1);
+  await alarm.advance(24 * 60 * 60_000);
+  assert.equal(alarm.notices.length, 2);
 });
