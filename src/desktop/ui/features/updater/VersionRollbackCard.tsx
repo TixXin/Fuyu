@@ -1,9 +1,10 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { RotateCcw } from "lucide-react";
 import { SettingsLinkButton } from "../../components/settings/SettingsLinkButton";
 import { useErrorText, useLocale, useTranslation } from "../../i18n";
 import { useDevBuild } from "../../lib/platform";
 import type { UpdateBackup } from "../../lib/settings-backup/api";
+import { settingsLostIn } from "./olderVersionSettings";
 import { PROJECT_REPO_URL } from "./projectLinks";
 import { isPrerelease } from "./storage";
 import { useDownloadSource } from "./useDownloadSource";
@@ -39,6 +40,7 @@ export function VersionRollbackCard({
   const [restoreBackup, setRestoreBackup] = useState(matchingBackup !== null);
   const [switchToStable, setSwitchToStable] = useState(offerSwitchStable);
   const [devBlocked, setDevBlocked] = useState(false);
+  const lostSettings = useMemo(() => settingsLostIn(targetVersion), [targetVersion]);
 
   useEffect(() => {
     setRestoreBackup(matchingBackup !== null);
@@ -71,11 +73,21 @@ export function VersionRollbackCard({
 
   const panelClass = embedded ? "version-rollback__panel version-rollback__panel--embedded" : "version-rollback__panel";
 
+  const lostNotice = lostSettings.length > 0 && (
+    <div className="version-rollback__detail version-rollback__lost">
+      <p>{text.lostSettings(targetVersion)}</p>
+      <ul>
+        {lostSettings.map((setting) => <li key={setting}>{text.lostSetting[setting]}</li>)}
+      </ul>
+    </div>
+  );
+
   if (state.portable) {
     return (
       <div className={panelClass} role="region" aria-label={text.confirmTitle(currentVersion, targetVersion)}>
         <p className="version-rollback__title">{text.confirmTitle(currentVersion, targetVersion)}</p>
         <p className="version-rollback__detail">{text.portableHint(targetVersion)}</p>
+        {lostNotice}
         {releasePage.failed && <p className="version-rollback__error" role="alert">{t.settings.project.openFailed}</p>}
         <div className="version-rollback__actions">
           <SettingsLinkButton onClick={onCancel}>{t.common.cancel}</SettingsLinkButton>
@@ -97,6 +109,7 @@ export function VersionRollbackCard({
     <div className={panelClass} role="region" aria-label={text.confirmTitle(currentVersion, targetVersion)}>
       <p className="version-rollback__title">{text.confirmTitle(currentVersion, targetVersion)}</p>
       <p className="version-rollback__detail">{text.skipNotice(currentVersion)}</p>
+      {lostNotice}
       {(matchingBackup !== null || offerSwitchStable) && (
         <div className="version-rollback__options">
           {matchingBackup !== null && (
