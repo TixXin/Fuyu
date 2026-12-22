@@ -14,6 +14,8 @@ pub(crate) const FILE_NAME: &str = fuyu_kernel::home_dir::WEBVIEW_GPU_FILE;
 const ENV_GPU_MODE: &str = "FUYU_GPU_MODE";
 #[cfg(windows)]
 const WEBVIEW2_ARGS_ENV: &str = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS";
+#[cfg(windows)]
+const ADDED_ARGS_ENV: &str = "FUYU_WEBVIEW2_ADDED_ARGS";
 #[cfg(any(windows, test))]
 const WARP_ARG: &str = "--use-angle=warp";
 #[cfg(any(windows, test))]
@@ -159,6 +161,15 @@ fn merge_startup_browser_args(existing: Option<&str>, mode: GpuMode) -> String {
 }
 
 #[cfg(any(windows, test))]
+fn startup_env_args(inherited: Option<&str>, added_before: Option<&str>, mode: GpuMode) -> (String, String) {
+    let inherited = inherited.unwrap_or("").trim();
+    let own = added_before.and_then(|added| inherited.strip_suffix(added.trim())).unwrap_or(inherited).trim();
+    let merged = merge_startup_browser_args(Some(own), mode);
+    let added = merged[own.len()..].to_string();
+    (merged, added)
+}
+
+#[cfg(any(windows, test))]
 fn merge_browser_args(existing: Option<&str>, flag: &str) -> String {
     let trimmed = existing.unwrap_or("").trim();
     if trimmed.is_empty() {
@@ -227,8 +238,10 @@ pub(crate) fn apply_startup_args(identifier: &str) {
             }
         }
         let existing = std::env::var(WEBVIEW2_ARGS_ENV).ok();
-        let merged = merge_startup_browser_args(existing.as_deref(), mode);
+        let added_before = std::env::var(ADDED_ARGS_ENV).ok();
+        let (merged, added) = startup_env_args(existing.as_deref(), added_before.as_deref(), mode);
         std::env::set_var(WEBVIEW2_ARGS_ENV, merged);
+        std::env::set_var(ADDED_ARGS_ENV, added);
     }
     #[cfg(not(windows))]
     {
@@ -381,6 +394,19 @@ mod tests {
         let keep_gpu = merge_startup_browser_args(Some("--use-angle=d3d11"), GpuMode::Warp);
         assert!(keep_gpu.contains("--use-angle=d3d11"));
         assert!(!keep_gpu.contains(WARP_ARG));
+    }
+
+    #[test]
+    fn a_restart_drops_the_arguments_the_previous_run_added_and_keeps_the_users_own() {
+        for own in [None, Some("--lang=zh-CN"), Some("--use-angle=d3d11 --lang=zh-CN")] {
+            let (warp_args, warp_added) = startup_env_args(own, None, GpuMode::Warp);
+            let (restarted, added) = startup_env_args(Some(&warp_args), Some(&warp_added), GpuMode::Auto);
+            assert_eq!(restarted, merge_startup_browser_args(own, GpuMode::Auto));
+            let (again, _) = startup_env_args(Some(&restarted), Some(&added), GpuMode::Warp);
+            assert_eq!(again, warp_args);
+        }
+        let (changed, _) = startup_env_args(Some("--use-angle=warp"), Some(" --disable-sync --use-angle=warp"), GpuMode::Auto);
+        assert!(changed.starts_with("--use-angle=warp "));
     }
 
     #[test]
