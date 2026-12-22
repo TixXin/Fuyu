@@ -23,6 +23,8 @@ const gone = () => surfaceError("NOT_FOUND", "that transfer is over or belongs t
 
 export class ClipboardOriginals {
   readonly open = new Map<string, Original>();
+  private readonly loading: string[] = [];
+  private turn: Promise<unknown> = Promise.resolve();
   private readonly load: LoadOriginal;
   private readonly limit: (link: string | null) => number;
   private readonly now: () => number;
@@ -47,9 +49,22 @@ export class ClipboardOriginals {
 
   async start(params: Params, caller: SurfaceCaller) {
     const id = text(params, "id", 128) as string;
-    if ([...this.open.values()].filter((item) => item.deviceId === caller.deviceId).length >= MAX_PER_DEVICE) {
+    this.sweep();
+    const held = [...this.open.values()].map((item) => item.deviceId).concat(this.loading);
+    if (held.filter((deviceId) => deviceId === caller.deviceId).length >= MAX_PER_DEVICE) {
       throw surfaceError("BUSY", `at most ${MAX_PER_DEVICE} transfers per phone at once`);
     }
+    this.loading.push(caller.deviceId);
+    const mine = this.turn.then(() => this.fetch(id, caller));
+    this.turn = mine.catch(() => null);
+    try {
+      return await mine;
+    } finally {
+      this.loading.splice(this.loading.indexOf(caller.deviceId), 1);
+    }
+  }
+
+  private async fetch(id: string, caller: SurfaceCaller) {
     this.sweep();
     if (this.openBytes() >= MAX_OPEN_ORIGINAL_BYTES) throw crowded();
     const picture = await this.load(id, this.limit(caller.link));

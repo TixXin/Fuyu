@@ -191,3 +191,45 @@ test("originals held for every phone together stay under one cap, so several pho
   assert.equal(timed.open.size, 1);
   timed.stop();
 });
+
+test("originals asked for at the same time are loaded one by one and never pass the limits", async () => {
+  const clipboard = fakeClipboard();
+  const { image } = clipboard.service;
+  let loading = 0;
+  let most = 0;
+  clipboard.service.image = async (params) => {
+    most = Math.max(most, (loading += 1));
+    await new Promise((resolve) => setImmediate(resolve));
+    try {
+      return await image(params);
+    } finally {
+      loading -= 1;
+    }
+  };
+  const timed = clipboardOriginals(clipboard.service, () => 1000);
+  const surface = clipboardSurface(clipboard.service, timed);
+  const open = (id, deviceId) => surface.methods.imageOpen.run({ id }, { deviceId, link: "lan", name: "P" });
+
+  const same = await Promise.allSettled(Array.from({ length: MAX_PER_DEVICE + 1 }, () => open("small", "phone-a")));
+  assert.deepEqual(same.map(({ status }) => status), [...Array(MAX_PER_DEVICE).fill("fulfilled"), "rejected"]);
+  assert.equal(same.at(-1).reason.code, "BUSY");
+
+  await assert.rejects(open("nope", "phone-b"), (error) => error.code === "NOT_FOUND");
+  const many = await Promise.allSettled(Array.from({ length: 9 }, (_, n) => open("huge", `phone-${n}`)));
+  assert.equal(most, 1, "only one original is decoded at a time");
+  assert.equal(many.filter(({ status }) => status === "fulfilled").length, 6, "a failed load does not block the ones behind it");
+  assert.ok(timed.openBytes() <= MAX_OPEN_ORIGINAL_BYTES);
+  timed.stop();
+});
+
+test("a phone whose old transfers went idle can open a new one before the timer sweeps", async () => {
+  const clipboard = fakeClipboard();
+  let now = 1000;
+  const timed = clipboardOriginals(clipboard.service, () => now);
+  const surface = clipboardSurface(clipboard.service, timed);
+  const phone = { deviceId: "phone-i", link: "lan", name: "I" };
+  for (let n = 0; n < MAX_PER_DEVICE; n += 1) await surface.methods.imageOpen.run({ id: "small" }, phone);
+  now += IDLE_MS + 1;
+  assert.equal((await surface.methods.imageOpen.run({ id: "small" }, phone)).bytes, PICTURES.small.length);
+  timed.stop();
+});

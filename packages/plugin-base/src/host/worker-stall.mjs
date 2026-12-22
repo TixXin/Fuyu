@@ -15,6 +15,7 @@ export class WorkerStall {
   }
 
   retime({ heartbeatMs, hangTimeoutMs }) {
+    if (hangTimeoutMs < this.hangTimeoutMs) this.clear();
     this.blockedTimeoutMs = (this.blockedTimeoutMs / this.hangTimeoutMs) * hangTimeoutMs;
     Object.assign(this, { heartbeatMs, hangTimeoutMs });
   }

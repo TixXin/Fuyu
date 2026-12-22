@@ -55,3 +55,20 @@ test("while the user is idle the heartbeat slows down and the stall limits stret
   }
   assert.deepEqual(caught, { verdict: "blocked", now: 4 * HANG * IDLE_HEARTBEAT_PACE });
 });
+
+test("coming back from idle starts a fresh count, so silence allowed while idle is not a stall now", () => {
+  const stall = new WorkerStall({ heartbeatMs: HEARTBEAT * IDLE_HEARTBEAT_PACE, hangTimeoutMs: HANG * IDLE_HEARTBEAT_PACE });
+  stall.reset(0, 7);
+  for (let now = 1000; now <= 10_000; now += 1000) {
+    assert.equal(stall.check(now, 7), null);
+    stall.cpu(now);
+  }
+  stall.retime({ heartbeatMs: HEARTBEAT, hangTimeoutMs: HANG });
+  let caught = null;
+  for (let now = 10_000 + HEARTBEAT; now <= 60_000 && !caught; now += HEARTBEAT) {
+    const verdict = stall.check(now, 7);
+    if (verdict) caught = { verdict, now };
+    else if (stall.wantsCpu()) stall.cpu(now);
+  }
+  assert.deepEqual(caught, { verdict: "spin", now: 10_000 + HANG }, "a real spin is still caught one full limit later");
+});

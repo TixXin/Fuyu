@@ -32,6 +32,10 @@ impl Containment for JobContainment {
     fn cpu_time(&self, process_id: u32) -> Option<Duration> {
         process_times::cpu_time_ms(process_id).map(Duration::from_millis)
     }
+
+    fn read_operations(&self, process_id: u32) -> Option<u64> {
+        process_times::read_operations(process_id)
+    }
 }
 
 pub fn shared() -> Arc<dyn Containment> {
