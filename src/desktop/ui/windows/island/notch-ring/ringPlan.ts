@@ -29,6 +29,10 @@ export type RingPlan = {
   progress: { durationMs: number; elapsedMs: number } | null;
 };
 
+export function ringClockKey(expanded: boolean, style: NotchRingStyle, reason: string | null, playback: RingPlayback, motion: boolean) {
+  return `${expanded ? 1 : 0}|${style}|${reason ?? ""}|${playback?.startedAt ?? ""}|${playback?.durationMs ?? ""}|${motion ? 1 : 0}`;
+}
+
 const PALETTE: Record<Exclude<NotchRingLook["color"], "custom" | "accent">, string> = {
   white: "#ffffff",
   violet: "#bf5af2",

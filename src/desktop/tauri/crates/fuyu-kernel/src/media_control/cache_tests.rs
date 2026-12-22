@@ -28,6 +28,7 @@ fn timeline_gate_throttles_linear_progress_but_emits_seeks_immediately() {
     let sample = |position_ms, duration_ms, at_ms| TimelineSample {
         position_ms,
         duration_ms,
+        rate: 1.0,
         at_ms,
     };
 
@@ -45,6 +46,23 @@ fn timeline_gate_throttles_linear_progress_but_emits_seeks_immediately() {
 }
 
 #[test]
+fn timeline_gate_expects_progress_at_the_playback_speed() {
+    let mut gate = TimelineGate::default();
+    let sample = |rate, position_ms, at_ms| TimelineSample {
+        position_ms,
+        duration_ms: 600_000,
+        rate,
+        at_ms,
+    };
+
+    assert!(gate.should_emit(Some("fast"), Some(sample(2.0, 10_000, 1_000)), 1_000));
+    assert!(!gate.should_emit(Some("fast"), Some(sample(2.0, 14_000, 3_000)), 3_000));
+    assert!(gate.should_emit(Some("fast"), Some(sample(2.0, 16_000, 4_900)), 4_900));
+    assert!(gate.should_emit(Some("slow"), Some(sample(0.5, 10_000, 1_000)), 1_000));
+    assert!(!gate.should_emit(Some("slow"), Some(sample(0.5, 11_500, 4_000)), 4_000));
+}
+
+#[test]
 fn timeline_gate_caps_session_entries() {
     let mut gate = TimelineGate::default();
     for index in 0..(MAX_TIMELINE_SESSIONS + 6) {
@@ -54,6 +72,7 @@ fn timeline_gate_caps_session_entries() {
             Some(TimelineSample {
                 position_ms: 0,
                 duration_ms: 100_000,
+                rate: 1.0,
                 at_ms: now,
             }),
             now,

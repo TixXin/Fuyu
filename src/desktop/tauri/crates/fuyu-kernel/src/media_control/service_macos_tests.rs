@@ -1,5 +1,7 @@
 use super::{choose, fallback, merge, published, repeat_label, same_app, AdapterApp, AudioPlayer, MediaSessionInfo, MediaState};
+use crate::media_control::adapter_macos;
 use crate::media_control::players::CustomMediaPlayer;
+use crate::media_control::timeline_clock::TimelineClock;
 use serde_json::json;
 
 #[test]
@@ -17,6 +19,19 @@ fn the_adapter_payload_becomes_a_published_timeline() {
     assert_eq!((timeline.position_ms, timeline.updated_ms, timeline.duration_ms), (1_155, Some(1_796_898_126_934), 223_640));
     assert_eq!(repeat_label(Some(3.0)), "list");
     assert_eq!(repeat_label(None), "unknown");
+}
+
+#[test]
+fn a_diff_that_only_changes_the_speed_does_not_move_the_old_time() {
+    let mut info = serde_json::Map::new();
+    let mut clock = TimelineClock::default();
+    let start = 1_794_592_353_000_i64;
+    let full = r#"{"type":"data","diff":false,"payload":{"title":"A","playing":true,"playbackRate":1,"elapsedTime":10,"duration":600,"timestamp":"2026-11-13T17:52:33Z"}}"#;
+    adapter_macos::merge(&mut info, full);
+    assert_eq!(clock.sample("app", "a", published(&info, start), true, start + 20_000), 30_000);
+    adapter_macos::merge(&mut info, r#"{"type":"data","diff":true,"payload":{"playbackRate":2}}"#);
+    assert_eq!(clock.sample("app", "a", published(&info, start + 21_000), true, start + 21_000), 31_000);
+    assert_eq!(clock.sample("app", "a", published(&info, start + 21_000), true, start + 22_000), 33_000);
 }
 
 fn adapter_state(title: Option<&str>, playing: bool) -> MediaState {

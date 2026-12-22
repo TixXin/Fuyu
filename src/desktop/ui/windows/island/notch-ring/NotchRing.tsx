@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, type CSSProperties } from "react";
 import type { NotchRingLook } from "../../../lib/settings/notchRingSettings";
 import { useReducedMotion } from "../../../lib/theme/useReducedMotion";
 import { ringGeometry, type RingGeometry } from "./ringGeometry";
-import { RING_AURORA_COLORS, ringPlan, type RingGlow, type RingLayer, type RingPlan, type RingPlayback } from "./ringPlan";
+import { RING_AURORA_COLORS, ringClockKey, ringPlan, type RingGlow, type RingLayer, type RingPlan, type RingPlayback } from "./ringPlan";
 import { SpaceSweep } from "./SpaceSweep";
 import type { SpaceSweep as SpaceSweepEvent } from "./sweepPlan";
 import "./NotchRing.css";
@@ -65,7 +65,7 @@ export function NotchRing({ view, expanded, notch, glow, playback }: Props) {
   const id = useId().replace(/:/g, "");
   const ids: Ids = { mask: `${id}m`, fade: `${id}f`, aurora: `${id}a`, soft: `${id}s`, wide: `${id}w` };
   const geometry = ringGeometry(notch.width, notch.height, look.gap);
-  const clockKey = `${expanded ? 1 : 0}|${look.style}|${glow?.reason ?? ""}|${playback?.startedAt ?? ""}|${motion ? 1 : 0}`;
+  const clockKey = ringClockKey(expanded, look.style, glow?.reason ?? null, playback, motion);
   if (clockRef.current.key !== clockKey) clockRef.current = { key: clockKey, at: Date.now() };
   const plan = geometry ? ringPlan(look, { accent: view.accent, glow, playback, motion, now: clockRef.current.at }) : null;
   const shown = plan !== null && geometry !== null;
