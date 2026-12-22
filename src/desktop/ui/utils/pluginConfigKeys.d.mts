@@ -2,6 +2,8 @@ export type PluginSettings = Record<string, unknown>;
 export type AddressEntry = { key: string; value: string };
 export type ConfigPlan = { values: PluginSettings; held: string[] };
 
+export const SECRET_WORDS: readonly string[];
+export function isBlank(value: unknown): boolean;
 export function looksSecret(field: string): boolean;
 export function keyWords(key: string): string[];
 export function takeLocal(config: PluginSettings, declared?: readonly string[]): { kept: PluginSettings; local: string[] };

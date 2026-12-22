@@ -174,9 +174,26 @@ function localText(local: RosterLocal) {
   return JSON.stringify([Object.keys(local.seen).sort().map((id) => [id, local.seen[id]]), [...local.dismissed].sort()]);
 }
 
-function configDiffers(wanted: RosterConfig, mine: RosterItem) {
-  const current = mine.config;
-  return Object.keys(wanted).some((field) => !mine.configLocal?.includes(field) && JSON.stringify(wanted[field]) !== JSON.stringify(current?.[field]));
+function without(config: RosterConfig, names: ReadonlySet<string>, prefix = ""): RosterConfig {
+  const next: RosterConfig = {};
+  for (const [key, value] of Object.entries(config)) {
+    const name = `${prefix}${key}`;
+    if (names.has(name)) continue;
+    if (!isPlainObject(value)) {
+      next[key] = value;
+      continue;
+    }
+    const inner = without(value, names, `${name}.`);
+    if (Object.keys(inner).length > 0 || Object.keys(value).length === 0) next[key] = inner;
+  }
+  return next;
+}
+
+function configDiffers(wanted: RosterConfig, mine: RosterItem, declared: readonly string[] = []) {
+  const names = new Set([...(mine.configLocal ?? []), ...declared]);
+  const theirs = without(wanted, names);
+  const current = without(mine.config ?? {}, names);
+  return Object.keys(theirs).some((field) => JSON.stringify(theirs[field]) !== JSON.stringify(current[field]));
 }
 
 export function rosterGaps(roster: readonly RosterItem[], local: RosterLocal, installed: readonly InstalledPlugin[]): RosterGaps {
@@ -190,7 +207,7 @@ export function rosterGaps(roster: readonly RosterItem[], local: RosterLocal, in
     }
     if (item.source !== "market" || plugin.source !== "market" || !item.config || plugin.config === null) continue;
     const mine = rosterItemOf(plugin);
-    if (mine.configOmitted !== "tooLarge" && configDiffers(item.config, mine)) gaps.differing.push(item);
+    if (mine.configOmitted !== "tooLarge" && configDiffers(item.config, mine, plugin.localKeys)) gaps.differing.push(item);
   }
   return gaps;
 }

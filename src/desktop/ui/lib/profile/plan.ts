@@ -1,4 +1,4 @@
-import { addressesOf, declaredLocalKeys, listedKeys, planConfig, takeLocal, type PluginSettings } from "../../utils/pluginConfigKeys.mjs";
+import { addressesOf, declaredLocalKeys, isBlank, listedKeys, planConfig, takeLocal, type PluginSettings } from "../../utils/pluginConfigKeys.mjs";
 
 export type ProfileScalar = string | number | boolean;
 
@@ -116,18 +116,27 @@ function planSetting(key: string, incoming: unknown, current: string | null, ski
   return write === current ? null : { write, fields: [] };
 }
 
+const owns = (object: object, key: string) => Object.prototype.hasOwnProperty.call(object, key);
+
+function valueAt(config: Record<string, unknown>, name: string): unknown {
+  if (owns(config, name)) return config[name];
+  return name.split(".").reduce<unknown>((value, part) => (isRecord(value) && owns(value, part) ? value[part] : undefined), config);
+}
+
 function planPluginConfig(plugin: ProfilePlugin, here: LocalPluginConfig | undefined, plan: ProfilePlan) {
   if (plugin.source !== "market") return;
   const current = here?.values ?? {};
   const { kept, local } = takeLocal(plugin.config ?? {}, declaredLocalKeys(here?.schema));
-  const keys = listedKeys(plugin.configLocal, local).filter((key) => current[key] === undefined || current[key] === "");
+  const keys = listedKeys(plugin.configLocal, local).filter((key) => isBlank(valueAt(current, key)));
   if (keys.length > 0) plan.setAgain.push({ id: plugin.id, keys });
   const { held } = planConfig(plugin.config ?? {}, here);
   for (const [field, value] of Object.entries(kept)) {
     const mine = addressesOf({ [field]: current[field] });
-    for (const address of addressesOf({ [field]: value })) {
-      if (mine.some((entry) => same(entry, address))) continue;
-      plan.addresses.push({ id: plugin.id, ...address, current: mine.find((entry) => entry.key === address.key)?.value ?? null, held: held.includes(field) });
+    const next = addressesOf({ [field]: value }).map((address) => ({ ...address, current: mine.find((entry) => entry.key === address.key)?.value ?? null }));
+    const cleared = next.length === 0 && !same(value, current[field]) ? mine.filter((entry) => entry.value !== "").map((entry) => ({ key: entry.key, value: "", current: entry.value })) : [];
+    for (const address of [...next, ...cleared]) {
+      if (mine.some((entry) => entry.key === address.key && entry.value === address.value)) continue;
+      plan.addresses.push({ id: plugin.id, ...address, held: held.includes(field) });
     }
   }
 }

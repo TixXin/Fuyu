@@ -13,7 +13,7 @@ const ADDRESS_ENDING = /(?:url|uri)$/;
 const ADDRESS_VALUE = /^[a-z][a-z0-9+.-]*:\/\//i;
 const HOST_WORDS = new Set(["address", "addr", "domain", "origin", "gateway", "relay", "api", "base", "site"]);
 const HOST_VALUE = /^(?:localhost|\[[0-9a-f:]+\]|[a-z0-9-]+(?:\.[a-z0-9-]+)+)(?::\d+)?(?:\/\S*)?$/i;
-const SECRET_WORDS = ["password", "passwd", "token", "secret", "authcode", "apikey", "credential"];
+export const SECRET_WORDS = ["password", "passwd", "token", "secret", "authcode", "apikey", "credential", "cookie", "authorization", "bearer", "webhook", "privatekey", "accesskey"];
 
 function isPlainObject(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -51,7 +51,7 @@ function isLocal(key, value) {
   return typeof value !== "boolean" && typeof value !== "number" && (namesLocal(key) || holdsLocal(value));
 }
 
-function isBlank(value) {
+export function isBlank(value) {
   if (value === null || value === undefined || value === "") return true;
   return typeof value === "object" && Object.keys(value).length === 0;
 }
@@ -122,9 +122,10 @@ export function movedAddressKeys(wanted, current) {
 }
 
 function keptHere(wanted, current) {
-  if (!isPlainObject(wanted) || !isPlainObject(current)) return wanted;
+  if (!isPlainObject(current)) return wanted;
+  if (!isPlainObject(wanted)) return takeLocal(current).local.length > 0 ? current : wanted;
   const next = {};
-  for (const [key, value] of Object.entries(wanted)) next[key] = keptHere(value, current[key]);
+  for (const [key, value] of Object.entries(wanted)) next[key] = !isBlank(current[key]) && isLocal(key, current[key]) ? current[key] : keptHere(value, current[key]);
   for (const [key, value] of Object.entries(current)) {
     if (!Object.hasOwn(next, key) && (looksSecret(key) || isLocal(key, value))) next[key] = value;
   }

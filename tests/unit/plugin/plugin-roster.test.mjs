@@ -252,3 +252,11 @@ test("the host roster and the windows' roster leave the same local settings behi
   assert.deepEqual(fresh.roster, [{ id: "@fuyu/weather", source: "market", enabled: true, config: { city: "Paris" }, configLocal: ["cliPath", "sound", "vault"] }]);
   assert.deepEqual(fresh, reconcileRoster([], local, installed));
 });
+
+test("values that stay on this computer are not reported as differing", () => {
+  const differing = (config, mine, localKeys) => rosterGaps([weather(config)], EMPTY, [{ id: "@fuyu/weather", source: "market", enabled: true, config: mine, localKeys }]).differing.length;
+  assert.equal(differing({ sync: { target: "cloud" } }, { sync: { target: "/Users/me/notes" } }), 0);
+  assert.equal(differing({ sync: { target: "cloud", every: 10 } }, { sync: { target: "/Users/me/notes", every: 10 } }), 0);
+  assert.equal(differing({ sync: { target: "cloud", every: 10 } }, { sync: { target: "/Users/me/notes", every: 5 } }), 1);
+  assert.equal(differing({ vault: "work", city: "Paris" }, { vault: "", city: "Paris" }, ["vault"]), 0);
+});
