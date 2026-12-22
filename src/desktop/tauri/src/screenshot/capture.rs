@@ -179,9 +179,9 @@ pub(super) fn has_permission() -> bool {
     true
 }
 
-pub(super) fn grab_region_rgba(x: i32, y: i32, width: u32, height: u32, _scale: f64) -> Result<(u32, u32, Vec<u8>), String> {
-    win32::screen_capture::capture(x, y, width, height)
-        .map(|rgba| (width, height, rgba))
+pub(super) fn grab_region_rgba(x: i32, y: i32, width: u32, height: u32, scale: f64) -> Result<(u32, u32, Vec<u8>), String> {
+    AreaCapture::open((x, y, width, height), scale)
+        .grab()
         .ok_or_else(|| "Failed to capture the requested screen region.".to_string())
 }
 
