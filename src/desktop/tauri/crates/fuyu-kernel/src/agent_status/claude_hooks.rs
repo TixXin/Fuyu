@@ -199,12 +199,12 @@ fn guarded_powershell_command(script_path: &Path, rest: &[&str]) -> String {
 }
 
 pub fn powershell_batch_call(script: &str, args: &str) -> String {
-    format!("Set-Item Env:FUYU_HOOK {}; & cmd.exe /d /v:on /c '!FUYU_HOOK! {args}'", powershell_quoted(script))
+    format!("Set-Item Env:FUYU_HOOK ({}.Replace([char]47,[char]92)); & cmd.exe /d /v:on /c '!FUYU_HOOK! {args}'", powershell_quoted(script))
 }
 
 #[cfg(windows)]
 pub fn claude_code_running_command(script_path: &Path, rest: &[&str]) -> String {
-    let text = script_path.to_string_lossy();
+    let text = script_path.to_string_lossy().replace('\\', "/");
     if !cmd_would_expand(&text) {
         return guarded_powershell_command(script_path, rest);
     }
