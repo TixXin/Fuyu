@@ -321,3 +321,30 @@ fn wildcards_inside_an_address_and_network_ranges_skip_the_proxy() {
         assert!(!target.should_bypass(host), "{host}");
     }
 }
+
+static SETTLED_AT: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+static SETTLED: std::sync::Mutex<Vec<std::time::Instant>> = std::sync::Mutex::new(Vec::new());
+
+#[test]
+fn a_burst_of_network_changes_is_handled_once_after_the_last_one() {
+    let quiet = Duration::from_millis(300);
+    let note = || super::run_when_quiet(&SETTLED_AT, quiet, || SETTLED.lock().unwrap().push(std::time::Instant::now()));
+    let handled = || SETTLED.lock().unwrap().clone();
+    let wait_for = |count: usize| {
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while handled().len() < count && std::time::Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(10));
+        }
+    };
+    note();
+    thread::sleep(Duration::from_millis(60));
+    note();
+    let last = std::time::Instant::now();
+    wait_for(1);
+    let runs = handled();
+    assert_eq!(runs.len(), 1);
+    assert!(runs[0] >= last, "the network that came up last was never looked at");
+    note();
+    wait_for(2);
+    assert_eq!(handled().len(), 2);
+}

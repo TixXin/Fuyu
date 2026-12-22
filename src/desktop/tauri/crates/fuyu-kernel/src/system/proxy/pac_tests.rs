@@ -1,6 +1,9 @@
 use std::{
     cell::Cell,
-    sync::atomic::{AtomicUsize, Ordering},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Mutex, PoisonError,
+    },
     io::{Read, Write},
     net::{SocketAddr, TcpListener},
     thread,
@@ -8,7 +11,7 @@ use std::{
 };
 
 use super::config::{AutoProxy, Hop, ProxyTarget, ResolvedProxy};
-use super::pac::{evaluate_and_store, parse_pac_result, resolve_or_defer, target_url, Evaluator, PacSource, Wait};
+use super::pac::{clear_cache, evaluate_and_store, parse_pac_result, resolve_or_defer, target_url, Evaluator, PacSource, Wait};
 use super::system_detect::{parse_scutil_config, OsProxyConfig};
 use super::tunnel::{
     connect_fault, connect_hops, connect_status_fault, order_addresses, parse_connect_status, proxy_authenticate_schemes,
@@ -125,6 +128,7 @@ fn auto_proxy_falls_back_to_the_manual_proxy_or_direct_when_pac_fails() {
     assert_eq!(ResolvedProxy::Auto(bare).hops_for("localhost", 993), vec![Hop::Direct]);
 }
 
+static CACHE_IN_USE: Mutex<()> = Mutex::new(());
 static CACHE_CALLS: AtomicUsize = AtomicUsize::new(0);
 static BROKEN_CALLS: AtomicUsize = AtomicUsize::new(0);
 
@@ -148,6 +152,7 @@ fn no_defer(_: &PacSource, _: &str, _: Evaluator) {
 
 #[test]
 fn caches_pac_answers_per_target_and_failures_only_briefly_per_script() {
+    let _in_use = CACHE_IN_USE.lock().unwrap_or_else(PoisonError::into_inner);
     let source = PacSource::Script("http://cache-test.invalid/proxy.pac".into());
     let first = resolve_or_defer(&source, "https://imap.cache.test:993/", Wait::Block, counted_answer, no_defer);
     let second = resolve_or_defer(&source, "https://imap.cache.test:993/", Wait::Block, counted_answer, no_defer);
@@ -171,6 +176,7 @@ fn proxied_answer(_: &PacSource, _: &str) -> Result<String, String> {
 
 #[test]
 fn wpad_and_async_callers_never_evaluate_on_their_own_thread() {
+    let _in_use = CACHE_IN_USE.lock().unwrap_or_else(PoisonError::into_inner);
     let deferred = Cell::new(0);
     let defer = |_: &PacSource, _: &str, _: Evaluator| deferred.set(deferred.get() + 1);
     assert_eq!(resolve_or_defer(&PacSource::Discover, "https://imap.wpad-test.test:993/", Wait::Block, never_called, defer), None);
@@ -185,6 +191,21 @@ fn wpad_and_async_callers_never_evaluate_on_their_own_thread() {
     assert_eq!(resolve_or_defer(&source, url, Wait::Cached, never_called, no_defer), Some(vec![proxy("http://p:1"), Hop::Direct]));
 }
 
+fn fails_while_the_network_changes(_: &PacSource, _: &str) -> Result<String, String> {
+    clear_cache();
+    Err("the network was still down".to_string())
+}
+
+#[test]
+fn an_answer_from_before_a_network_change_is_not_remembered_after_it() {
+    let _in_use = CACHE_IN_USE.lock().unwrap_or_else(PoisonError::into_inner);
+    let url = "https://imap.epoch.test:993/";
+    assert_eq!(evaluate_and_store(&PacSource::Discover, url, fails_while_the_network_changes), None);
+    let asked = Cell::new(false);
+    let _ = resolve_or_defer(&PacSource::Discover, url, Wait::Cached, never_called, |_, _, _| asked.set(true));
+    assert!(asked.get(), "a failure from the old network blocks automatic discovery on the new one");
+}
+
 fn github_direct_others_proxied(_: &PacSource, url: &str) -> Result<String, String> {
     Ok(if url.contains("github.com") { "DIRECT".to_string() } else { "PROXY corp-proxy:3128; DIRECT".to_string() })
 }
@@ -195,6 +216,7 @@ fn everything_direct(_: &PacSource, _: &str) -> Result<String, String> {
 
 #[test]
 fn a_pac_that_sends_github_direct_still_hands_the_plugin_host_a_proxy() {
+    let _in_use = CACHE_IN_USE.lock().unwrap_or_else(PoisonError::into_inner);
     let split = PacSource::Script("http://split-test.invalid/proxy.pac".into());
     let direct = PacSource::Script("http://direct-test.invalid/proxy.pac".into());
     for host in ["github.com", "www.google.com", "api.anthropic.com"] {

@@ -70,6 +70,7 @@ struct Cache {
     routes: HashMap<(PacSource, String), (Instant, Vec<Hop>)>,
     failures: HashMap<PacSource, Instant>,
     pending: HashSet<(PacSource, String)>,
+    network: u64,
 }
 
 static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
@@ -93,6 +94,7 @@ pub fn clear_cache() {
     let mut guard = cache();
     guard.routes.clear();
     guard.failures.clear();
+    guard.network = guard.network.wrapping_add(1);
 }
 
 pub fn target_url(scheme: &str, host: &str, port: u16) -> String {
@@ -152,10 +154,14 @@ pub fn evaluate_and_store(
     url: &str,
     evaluator: Evaluator,
 ) -> Option<Vec<Hop>> {
+    let network = cache().network;
     let result = evaluator(source, url);
     let now = Instant::now();
     let mut guard = cache();
     guard.pending.remove(&(source.clone(), url.to_string()));
+    if guard.network != network {
+        return result.ok().map(|raw| parse_pac_result(&raw));
+    }
     match result {
         Ok(raw) => {
             let hops = parse_pac_result(&raw);
