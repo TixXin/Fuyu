@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
-import { ISLAND_POSITION_RESET_STORAGE_KEY, isFreshPositionReset } from "../settings/storage";
+import { ISLAND_POSITION_RESET_STORAGE_KEY, isFreshPositionReset, keepsSettingsOnReset } from "../settings/storage";
 
-export function useSettingsPositionReset(reset: () => void) {
+export function useSettingsPositionReset(reset: (keepSettings: boolean) => void) {
   const resetRef = useRef(reset);
 
   useEffect(() => {
@@ -11,7 +11,7 @@ export function useSettingsPositionReset(reset: () => void) {
   useEffect(() => {
     const handleRequest = (event: StorageEvent) => {
       if (event.key === ISLAND_POSITION_RESET_STORAGE_KEY && isFreshPositionReset(event.newValue)) {
-        resetRef.current();
+        resetRef.current(keepsSettingsOnReset(event.newValue));
       }
     };
     window.addEventListener("storage", handleRequest);

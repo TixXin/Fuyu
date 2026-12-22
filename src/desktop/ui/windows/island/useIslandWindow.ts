@@ -198,15 +198,17 @@ export function useIslandWindow({
     }
   }, []);
 
-  const resetIslandPosition = useCallback(async () => {
+  const resetIslandPosition = useCallback(async (keepSettings = false) => {
     try {
       const readFreshStored = () => (readSettingsText() !== null ? loadSettings() : null);
       const nextSettings = resolvePositionResetSettings(settings, readFreshStored(), DEFAULT_SETTINGS.marginY);
       islandPositionRef.current = null;
       setIsPositionDetached(false);
       clearIslandPosition();
-      setSettings((current) => resolvePositionResetSettings(current, readFreshStored(), DEFAULT_SETTINGS.marginY));
-      await syncNativeLayout(nextSettings);
+      if (keepSettings !== true) {
+        setSettings((current) => resolvePositionResetSettings(current, readFreshStored(), DEFAULT_SETTINGS.marginY));
+        await syncNativeLayout(nextSettings);
+      }
       await islandApi.resetIslandPosition();
     } catch (error) {
       console.error("Failed to reset island position", error);

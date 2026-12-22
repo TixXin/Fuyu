@@ -3,6 +3,7 @@ import { SettingsRow } from "../../../components/settings/SettingsRow";
 import { useTranslation } from "../../../i18n";
 import { isMacOS } from "../../../lib/platform";
 import type { IslandForm, IslandSettings } from "../../../lib/settings/types";
+import { recenterForNotch } from "../storage";
 import { useIslandDockEdge } from "./useIslandDockEdge";
 
 const FORMS = ["top", "pill", "notch"] as const satisfies readonly IslandForm[];
@@ -27,7 +28,10 @@ export function IslandFormRow({ settings, onSettingsChange }: {
           options={forms}
           ariaLabel={text.form}
           disabled={offTop}
-          onChange={(islandForm) => onSettingsChange({ ...settings, islandForm })}
+          onChange={(islandForm) => {
+            onSettingsChange({ ...settings, islandForm });
+            recenterForNotch(islandForm);
+          }}
         />
       }
     />
