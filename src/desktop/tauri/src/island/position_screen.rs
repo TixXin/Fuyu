@@ -59,6 +59,11 @@ impl Screen {
         (self.frame.0, self.frame.2) == (mark.left, mark.width) && mark.top.is_none_or(|top| top == self.frame.1)
     }
 
+    fn keeps_a_side(self, mark: PositionScreen) -> bool {
+        let (left, top, width, _) = self.frame;
+        (left == mark.left || left + width == mark.left + mark.width) && mark.top.is_none_or(|marked| marked == top)
+    }
+
     fn holds(self, position: IslandPosition, stage_width: f64) -> bool {
         let (left, top, width, height) = self.frame;
         let (x, y) = position.center(stage_width, self.scale);
@@ -78,10 +83,15 @@ fn mark_among(screen: Screen, screens: &[Screen]) -> PositionScreen {
     PositionScreen { id: if id_is_unique(screen.id, screens) { screen.id } else { 0 }, ..screen.mark() }
 }
 
-fn can_adopt_screen(previous: Option<PositionScreen>, screen: Screen) -> bool {
+fn is_changed_twin(screen: Screen, mark: PositionScreen, screens: &[Screen]) -> bool {
+    let twins = || screens.iter().filter(|other| screen.id != 0 && other.id == screen.id);
+    twins().count() > 1 && screen.keeps_a_side(mark) && twins().filter(|twin| twin.keeps_a_side(mark)).count() == 1
+}
+
+fn can_adopt_screen(previous: Option<PositionScreen>, screen: Screen, screens: &[Screen]) -> bool {
     match previous {
         None => true,
-        Some(mark) if mark.id == 0 => screen.same_place(mark),
+        Some(mark) if mark.id == 0 => screen.same_place(mark) || is_changed_twin(screen, mark, screens),
         Some(mark) => mark.id == screen.id,
     }
 }
@@ -147,7 +157,7 @@ pub(super) fn on_its_screen(window: &WebviewWindow, position: IslandPosition) ->
 fn docked_on(position: IslandPosition, screen: Screen, screens: &[Screen], stage_width: f64) -> IslandPosition {
     let stage_px = (stage_width * screen.scale).round() as i32;
     let here = screen.mark();
-    let adopt = can_adopt_screen(position.screen, screen);
+    let adopt = can_adopt_screen(position.screen, screen, screens);
     let track_here = adopt || position.screen.is_some_and(|mark| mark.id != 0);
     let (x, y) = match side::stored_side(position) {
         Some((edge, along)) => side::stage_position(edge, along, screen.work, stage_px, COLLAPSED_ISLAND_HEIGHT * screen.scale),
@@ -191,7 +201,7 @@ pub(super) fn settled(state: IslandWindowState, screens: &[Screen], stage_width:
     let mut position = if is_docked(saved) {
         docked_on(saved, screen, screens, saved_width)
     } else {
-        let next_mark = if can_adopt_screen(saved.screen, screen) { Some(mark_among(screen, screens)) } else { saved.screen };
+        let next_mark = if can_adopt_screen(saved.screen, screen, screens) { Some(mark_among(screen, screens)) } else { saved.screen };
         IslandPosition { screen: next_mark, ..saved }
     };
     if side::stored_side(position).is_none() {

@@ -250,3 +250,25 @@ fn a_freely_placed_island_on_one_of_two_same_id_screens_with_different_scales_ke
     let after_resize = settled(at(saved_restored), &[LAPTOP, resized_200], W);
     assert_eq!(shift_between(after_resize, &[LAPTOP, resized_200], W, 1180.0), Some(-360));
 }
+
+#[test]
+fn an_island_on_one_of_two_identical_screens_keeps_its_share_of_the_width_when_that_screen_changes_size() {
+    let main = Screen { id: 2, frame: (0, 0, 2560, 1440), work: (0, 0, 2560, 1400), scale: 1.0 };
+    let after_main = Screen { frame: (2560, 0, 2560, 1440), work: (2560, 0, 2560, 1400), ..main };
+    let before_main = Screen { frame: (-2560, 0, 2560, 1440), work: (-2560, 0, 2560, 1400), ..main };
+    let main_4k = Screen { frame: (0, 0, 3840, 2160), work: (0, 0, 3840, 2120), scale: 1.5, ..main };
+    let pushed_right = Screen { frame: (3840, 0, 2560, 1440), work: (3840, 0, 2560, 1400), ..main };
+    let after_4k = Screen { frame: (2560, 0, 3840, 2160), work: (2560, 0, 3840, 2120), scale: 1.5, ..main };
+    let before_4k = Screen { frame: (-3840, 0, 3840, 2160), work: (-3840, 0, 3840, 2120), scale: 1.5, ..main };
+
+    for (home, twin, changed, twin_after) in [(main, after_main, main_4k, pushed_right), (after_main, main, after_4k, main), (before_main, main, before_4k, main)] {
+        let docked = settled(at(bottom(home, home.frame.0 + 1280)), &[home, twin], W);
+        let saved = docked.custom_position.expect("still docked");
+        assert_eq!(saved.screen.map(|mark| mark.id), Some(0));
+        let after = settled(at(saved), &[twin_after, changed], W);
+        let placed = after.placed_position().expect("on the same screen");
+        assert_eq!(center_x(placed, changed.scale), f64::from(changed.frame.0) + 1920.0, "{changed:?}");
+        assert_eq!(placed.screen, Some(PositionScreen { id: 0, ..changed.mark() }));
+        assert_eq!(settled(after, &[twin_after, changed], W).custom_position, after.custom_position);
+    }
+}
