@@ -9,7 +9,7 @@ const SCHEME = /^([a-z][a-z0-9+.-]+):([\\/]*)(?!\d+$)(\S+)$/i;
 const NUMBER = /^(?:0x[0-9a-f]+|\d+)$/i;
 const IPV6 = /^(?=[^:]*:)(?=.*[0-9a-f])(?:[0-9a-f.]*:)+:?[0-9a-f:.]*(?:%\w+)?$/i;
 const WEB_NUMBER = /^(?:https?|wss?|ftp):\d/i;
-const UNREADABLE = /[%\t\p{Cf}]/u;
+const UNREADABLE = /%[0-9a-f]{2}|[\t\p{Cf}]/iu;
 const LAST_LABEL = /^(?:[\p{L}\p{M}]{2,24}|\p{Lo}|xn--[a-z0-9-]+|i2p)$/iu;
 const DATE_LETTERS = /^(?:d+|m+|y+|h+|s+)$/i;
 

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { addressMoves, planConfig } from "../../../src/desktop/ui/utils/pluginConfigMerge.mjs";
 
 test("a field that only mentions an address word, and a plain number, do not wait", () => {
-  const ordinary = { apiVersion: ["v1", "2024-10-01"], apiTimeout: ["30", "60"], baseFontSize: ["14px", "16px"], baseCurrency: ["EUR", "USD"], city: ["101010100", "101020100"], qq: ["12345678", "1234567890"], day: ["20261222", "20261223"] };
+  const ordinary = { apiVersion: ["v1", "2024-10-01"], apiTimeout: ["30", "60"], baseFontSize: ["14px", "16px"], baseCurrency: ["EUR", "USD"], city: ["101010100", "101020100"], qq: ["12345678", "1234567890"], day: ["20261222", "20261223"], clock: ["%H:%M", "%I:%M %p"], opacity: ["100%", "50%"] };
   for (const [key, [from, to]] of Object.entries(ordinary)) {
     for (const before of [from, ""]) {
       assert.deepEqual(planConfig({ [key]: to }, { values: { [key]: before, token: "x" }, hasSecrets: true }), { values: { [key]: to }, held: [], kept: [] }, key);

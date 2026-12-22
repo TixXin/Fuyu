@@ -359,7 +359,7 @@ test("the rows shown before an address changes carry both real values and never 
 });
 
 test("an address filled in for the first time waits, however it is written", () => {
-  const spellings = ["dav.b.example", "dav.b.example/x;v=1", "dav.b.example/x?a=1,2", "b.CoM", "b.CoM:443", "https:b.example", "https:/b.example", "{r}.b.example", "${r}.b.example", "b\u3002example", "https:3232235777", "3232235777:443", "0xc0a80101", "0300.0250.1.1", "nas.lan2:5006", "nas.lan2/dav", "1.1:443", "b%2Eexample", "b.exam\u00adple", "b.exam\u200bple", "b.exam\tple", "\u0e44\u0e17\u0e22.\u0e44\u0e17\u0e22", "\u0909\u0926\u093e.\u092d\u093e\u0930\u0924", "com.b.example", "nas:8080", "b.example (home)"];
+  const spellings = ["dav.b.example", "dav.b.example/x;v=1", "dav.b.example/x?a=1,2", "b.CoM", "b.CoM:443", "https:b.example", "https:/b.example", "{r}.b.example", "${r}.b.example", "b\u3002example", "https:3232235777", "3232235777:443", "0xc0a80101", "0300.0250.1.1", "nas.lan2:5006", "nas.lan2/dav", "1.1:443", "b%2Eexample", "nas%3a8080", "b.exam\u00adple", "b.exam\u200bple", "b.exam\tple", "\u0e44\u0e17\u0e22.\u0e44\u0e17\u0e22", "\u0909\u0926\u093e.\u092d\u093e\u0930\u0924", "com.b.example", "nas:8080", "b.example (home)"];
   for (const webdav of spellings) {
     for (const before of ["", "plain"]) {
       for (const here of [{ values: { webdav: before, token: "x" }, hasSecrets: false }, { values: { webdav: before }, hasSecrets: true }]) {
