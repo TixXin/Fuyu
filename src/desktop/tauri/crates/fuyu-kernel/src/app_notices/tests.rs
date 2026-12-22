@@ -60,16 +60,29 @@ fn app_ids_must_be_short_printable_and_without_quotes() {
 #[test]
 fn the_first_poll_only_remembers_what_is_already_in_the_action_center() {
     let mut arrivals = Arrivals::default();
-    assert!(arrivals.take_new(vec![item(1, "Teams", "Teams", &["old"])]).is_empty());
+    assert!(arrivals.take_new(vec![item(1, "Teams", "Teams", &["old"])], |_| false).is_empty());
     let fresh = arrivals.take_new(vec![
         item(3, "Teams", "Teams", &["newer"]),
         item(1, "Teams", "Teams", &["old"]),
         item(2, "Teams", "Teams", &["new"]),
-    ]);
+    ], |_| false);
     assert_eq!(fresh.iter().map(|item| item.id).collect::<Vec<_>>(), vec![2, 3]);
-    assert!(arrivals.take_new(vec![item(2, "Teams", "Teams", &["new"])]).is_empty());
+    assert!(arrivals.take_new(vec![item(2, "Teams", "Teams", &["new"])], |_| false).is_empty());
     arrivals.reset();
-    assert!(arrivals.take_new(vec![item(4, "Teams", "Teams", &["after reset"])]).is_empty());
+    assert!(arrivals.take_new(vec![item(4, "Teams", "Teams", &["after reset"])], |_| false).is_empty());
+}
+
+#[test]
+fn notices_another_source_took_care_of_are_not_replayed_when_it_is_switched_off() {
+    let mut arrivals = Arrivals::default();
+    let old = || item(1, "Feishu", "Feishu", &["old"]);
+    let covered = |item: &ToastItem| item.app.aumid == "Feishu";
+    assert!(arrivals.take_new(Vec::new(), covered).is_empty());
+    assert!(arrivals.take_new(vec![old()], covered).is_empty());
+
+    assert!(arrivals.take_new(vec![old()], |_| false).is_empty());
+    let fresh = arrivals.take_new(vec![old(), item(2, "Feishu", "Feishu", &["new"])], |_| false);
+    assert_eq!(fresh.iter().map(|item| item.id).collect::<Vec<_>>(), vec![2]);
 }
 
 #[test]

@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::PathBuf,
     process::Command,
     sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError},
@@ -158,13 +158,15 @@ impl Service {
         }
         let (status, error) = match poll {
             ToastPoll::Listening(items) => {
-                let items = items
-                    .into_iter()
-                    .filter(|item| covered_by(&item.app).is_none())
+                let covered: HashSet<(u32, i64)> = items
+                    .iter()
+                    .filter(|item| covered_by(&item.app).is_some())
+                    .map(|item| (item.id, item.ticks))
                     .collect();
                 let (fresh, selected) = {
                     let mut inner = self.lock();
-                    (inner.arrivals.take_new(items), inner.selected.clone())
+                    let fresh = inner.arrivals.take_new(items, |item| covered.contains(&(item.id, item.ticks)));
+                    (fresh, inner.selected.clone())
                 };
                 let skip = fresh.len().saturating_sub(MAX_ARRIVALS_PER_POLL);
                 for item in fresh.into_iter().skip(skip) {
