@@ -2,6 +2,7 @@ import type { HttpFetch } from "@fuyu/plugin-base";
 import type { TemperatureUnit } from "./config.ts";
 import { convertForecastUnits } from "./format.ts";
 import { REQUEST_TIMEOUT_MS } from "./openMeteo.ts";
+import { formatInTimezone } from "./providerMetNo.ts";
 import type { WeatherDay, WeatherForecast, WeatherHour, WeatherPlace, WeatherSoon } from "./types.ts";
 
 const USER_AGENT = "FuyuWeather/1.4 (fuyu-desktop)";
@@ -66,6 +67,12 @@ function parseClock12(date: string, text: string | undefined): string | undefine
   return `${date}T${String(h).padStart(2, "0")}:${m[2]}`;
 }
 
+function localClock(place: WeatherPlace, observed: string | undefined): string {
+  const match = /^(\d{4}-\d{2}-\d{2})\s+(.+)$/.exec(observed?.trim() ?? "");
+  const parsed = match ? parseClock12(match[1], match[2]) : undefined;
+  return parsed ?? formatInTimezone(new Date().toISOString(), place.timezone, place.longitude);
+}
+
 function wttrHourIso(date: string, rawTime: string | undefined): string {
   const padded = String(rawTime ?? "0").padStart(4, "0");
   return `${date}T${padded.slice(0, 2)}:${padded.slice(2, 4)}`;
@@ -89,9 +96,7 @@ export async function fetchWttr(
   if (!cur) throw new Error("wttr.in empty current_condition");
 
   const days = Array.isArray(body.weather) ? body.weather : [];
-  const todayDate = days[0]?.date ?? new Date().toISOString().slice(0, 10);
-  const nowClock = new Date().toISOString().slice(11, 16);
-  const now = `${todayDate}T${nowClock}`;
+  const now = localClock(place, cur.localObsDateTime);
 
   const hourly: WeatherHour[] = [];
   const daily: WeatherDay[] = [];

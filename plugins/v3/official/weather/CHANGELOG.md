@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.10.1
+
+- 修复天气来自 wttr.in 时把世界协调时当成当地时间的问题：逐小时预报的起点、昼夜图标和下雨提醒都会差几个小时。
+
+- Fixed weather from wttr.in using UTC as the local time, which shifted the hourly forecast, the day/night icon and rain alerts by several hours.
+
 ## 1.10.0
 
 - 支持 macOS 原生桌面小组件表面（`macos-widget`）：主城市实时温度、天气、逐小时时间线快照与「立即刷新」动作按钮同步至浮屿 WidgetKit 原生小组件。

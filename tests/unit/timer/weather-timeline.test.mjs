@@ -1,0 +1,71 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, afterEach, test } from "node:test";
+import { CONFIG_VERSION, DEFAULT_CONFIG } from "../../../plugins/v3/official/weather/src/config.ts";
+import { apply } from "../../../plugins/v3/official/weather/src/host.ts";
+import { fetchWttr } from "../../../plugins/v3/official/weather/src/providerWttr.ts";
+import { rainDecision } from "../../../plugins/v3/official/weather/src/rain.ts";
+import { fetchWeatherWithFallback } from "../../../plugins/v3/official/weather/src/sources.ts";
+
+const scratch = mkdtempSync(join(tmpdir(), "fuyu-weather-timeline-"));
+const realNow = Date.now;
+after(() => rmSync(scratch, { recursive: true, force: true }));
+afterEach(() => {
+  Date.now = realNow;
+});
+
+const chengdu = { id: "30.6600,104.0600", name: "成都", region: "四川", country: "中国", countryCode: "CN", latitude: 30.66, longitude: 104.06 };
+const zhenyuan = { id: "27.0493,108.4272", name: "镇远", region: "贵州省", country: "中国", countryCode: "CN", latitude: 27.0493, longitude: 108.4272, timezone: "Asia/Shanghai" };
+const hours = (date, from, to) => Array.from({ length: to - from }, (_, i) => `${date}T${String(from + i).padStart(2, "0")}:00`);
+
+function openMeteoBody({ now, hourly, daily, soon = [] }) {
+  return {
+    current: { time: now, temperature_2m: 18, apparent_temperature: 17, relative_humidity_2m: 62, wind_speed_10m: 10, weather_code: 2, is_day: 1, precipitation: 0 },
+    hourly: {
+      time: hourly,
+      temperature_2m: hourly.map(() => 18),
+      precipitation_probability: hourly.map(() => 20),
+      weather_code: hourly.map(() => 2),
+      is_day: hourly.map(() => 1),
+      wind_speed_10m: hourly.map(() => 10),
+    },
+    daily: {
+      time: daily,
+      weather_code: daily.map(() => 2),
+      temperature_2m_max: daily.map(() => 20),
+      temperature_2m_min: daily.map(() => 12),
+      precipitation_probability_max: daily.map(() => 20),
+    },
+    minutely_15: { time: soon.map(([time]) => time), precipitation: soon.map(([, mm]) => mm) },
+  };
+}
+
+function startHost(label, files, { fetch, notify = async () => ({ shown: true }) }) {
+  const dataDir = join(scratch, label);
+  mkdirSync(dataDir, { recursive: true });
+  for (const [file, value] of Object.entries(files)) writeFileSync(join(dataDir, file), JSON.stringify(value));
+  const handlers = new Map();
+  apply({
+    dataDir,
+    clients: { handle: (method, fn) => handlers.set(method, fn), publish: () => {} },
+    commands: { register: () => {} },
+    http: { fetch },
+    services: { get: () => ({ notify }) },
+    setInterval: () => async () => {},
+  });
+  return (method, params) => handlers.get(method)(params);
+}
+
+test("wttr.in hours start at the place's own clock, not at the UTC one", async () => {
+  const slots = ["0", "300", "600", "900", "1200", "1500", "1800", "2100"].map((time) => ({ time, tempC: "10", chanceofrain: "0", weatherCode: "113" }));
+  const body = {
+    current_condition: [{ temp_C: "10", weatherCode: "113", localObsDateTime: "2026-11-25 08:12 PM" }],
+    weather: [{ date: "2026-11-25", mintempC: "5", maxtempC: "15", hourly: slots }, { date: "2026-11-26", mintempC: "5", maxtempC: "15", hourly: slots }],
+  };
+  const forecast = await fetchWttr(zhenyuan, "celsius", async () => Response.json(body));
+  assert.equal(forecast.now, "2026-11-25T20:12");
+  assert.equal(forecast.hourly[0].time, "2026-11-25T21:00");
+  assert.equal(forecast.current.day, 0);
+});
