@@ -1,0 +1,50 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { scanRecentFiles } from "../../../plugins/v3/official/file-search/src/recent.ts";
+import { apply as applyIssues } from "../../../plugins/v3/official/github-issues/src/host.ts";
+import { runOfficialHost } from "./officialHostHarness.mjs";
+
+const scratch = mkdtempSync(join(tmpdir(), "fuyu-finders-"));
+after(() => rmSync(scratch, { recursive: true, force: true }));
+const folder = (...parts) => {
+  const dir = join(scratch, ...parts);
+  mkdirSync(dir, { recursive: true });
+  return dir;
+};
+
+test("file search: the newest download is listed even in a crowded folder", () => {
+  const home = folder("home");
+  const downloads = folder("home", "Downloads");
+  for (let i = 0; i < 60; i += 1) {
+    const file = join(downloads, `a${String(i).padStart(2, "0")}.txt`);
+    writeFileSync(file, "");
+    utimesSync(file, 1_000_000 + i, 1_000_000 + i);
+  }
+  writeFileSync(join(downloads, "z-new.pdf"), "");
+  assert.equal(scanRecentFiles(process.platform, home, 8)[0].name, "z-new.pdf");
+});
+
+const app = (dir, name) => writeFileSync(join(dir, `${name}.lnk`), "");
+const names = (apps) => apps.map((item) => item.name);
+
+const issue = (number, extra = {}) => ({ number, title: `Issue ${number}`, html_url: `https://github.com/a/b/issues/${number}`, updated_at: "2026-11-16T10:00:00Z", comments: 0, user: { login: "x" }, ...extra });
+const pulls = (from, count) => Array.from({ length: count }, (_, i) => issue(from - i, { pull_request: {} }));
+const reply = (status, body, headers = {}) =>
+  new Response(status === 304 ? null : JSON.stringify(body), { status, headers: { "x-ratelimit-remaining": "50", "x-ratelimit-limit": "60", "x-ratelimit-reset": "4000000000", ...headers } });
+const numbers = (state, index = 0) => state.groups[index].items.map((item) => item.number);
+
+function startIssues(t, config, answer) {
+  const realFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
+  globalThis.fetch = async (url, init) => answer(new URL(String(url)), new Headers(init?.headers));
+  const dataDir = mkdtempSync(join(scratch, "issues-"));
+  writeFileSync(join(dataDir, "config.json"), JSON.stringify(config));
+  const notices = [];
+  const host = runOfficialHost(t, applyIssues, { dataDir, services: { "messages/v1": { notify: async (notice) => void notices.push(notice) } } });
+  return { ...host, notices };
+}
