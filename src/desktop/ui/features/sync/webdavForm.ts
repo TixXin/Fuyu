@@ -29,3 +29,7 @@ export function canSubmitWebdavForm(
   if (draftPassword.trim().length > 0) return true;
   return canReuseSavedWebdavPassword(saved, draftUrl, draftUsername);
 }
+
+export function isPlainHttpUrl(raw: string): boolean {
+  return /^http:\/\//i.test(raw.trim());
+}

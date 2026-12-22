@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::{fs, path::Path};
+use std::{collections::BTreeMap, fs, path::Path};
 
 use super::layout::Doc;
 
@@ -17,6 +17,12 @@ pub struct State {
     pub last_sync_at: u64,
     #[serde(default)]
     pub device_info_at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub encrypted_key_id: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub known_plain: bool,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub seen_writes: BTreeMap<String, u64>,
 }
 
 fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
@@ -47,6 +53,14 @@ pub fn load(dir: &Path, category: &str) -> Option<Doc> {
 pub fn save(dir: &Path, category: &str, doc: &Doc) -> Result<(), String> {
     let bytes = serde_json::to_vec(doc).map_err(|error| error.to_string())?;
     write(&doc_path(dir, category), &bytes)
+}
+
+pub fn forget_encryption(dir: &Path) -> Result<(), String> {
+    let mut state = load_state(dir);
+    if state.encrypted_key_id.take().is_none() {
+        return Ok(());
+    }
+    save_state(dir, &state)
 }
 
 pub fn forget(dir: &Path) {

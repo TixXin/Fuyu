@@ -5,7 +5,7 @@ import { SettingsInput } from "../../components/settings/SettingsInput";
 import { SettingsLinkButton } from "../../components/settings/SettingsLinkButton";
 import type { SyncEncryptionText } from "../../i18n/sections/syncEncryption";
 
-export const MIN_PASSPHRASE_LEN = 6;
+export const MIN_PASSPHRASE_LEN = 10;
 
 export type EncryptionPanelKind = "none" | "enable" | "change" | "disable" | "reset";
 

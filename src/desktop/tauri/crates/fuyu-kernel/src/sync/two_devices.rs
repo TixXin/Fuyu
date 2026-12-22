@@ -160,7 +160,7 @@ fn deleting_most_of_the_data_stops_and_asks_first() {
     let result = b.sync(&folder);
     assert_eq!(outcome(&result, SyncCategory::Snippets), Outcome::NeedsConfirm { removed: 8, total: 10 });
     assert_eq!(b.snippets.items.len(), 10);
-    let result = b.sync_with(&folder, Options { allow_deletions: true, allow_reset: false });
+    let result = b.sync_with(&folder, Options { allow_deletions: true, ..Options::default() });
     assert!(matches!(outcome(&result, SyncCategory::Snippets), Outcome::Synced { .. }));
     assert_eq!(b.snippets.items.len(), 2);
 }
@@ -183,7 +183,7 @@ fn a_cleared_remote_asks_before_starting_over() {
     done(&a.sync(&folder));
     fs::remove_dir_all(folder.join("fuyu-sync")).expect("clear remote");
     assert_eq!(a.sync(&folder), RoundResult::RemoteCleared);
-    done(&a.sync_with(&folder, Options { allow_deletions: false, allow_reset: true }));
+    done(&a.sync_with(&folder, Options { allow_reset: true, ..Options::default() }));
     assert!(folder.join("fuyu-sync/meta.json").is_file());
 }
 

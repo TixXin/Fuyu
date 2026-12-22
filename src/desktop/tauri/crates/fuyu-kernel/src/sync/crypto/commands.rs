@@ -11,6 +11,7 @@ use super::{
 };
 use crate::sync::{
     backend::Backend,
+    base,
     clock,
     config::{self, SyncBackendKind},
     engine::SyncService,
@@ -130,6 +131,7 @@ pub fn disable(service: &Arc<SyncService>, secret: String) -> Result<SyncStatus,
     let key = verified_key_for_remote(service, backend.as_ref(), Some(&secret))?;
     migrate_remote_to_plain(backend.as_ref(), &key)?;
     service.platform().delete_data_key()?;
+    base::forget_encryption(&service.home_dir().join(base::DIR_NAME)).map_err(UserError::from)?;
     drop(run_guard);
     service.set_encryption_summary(EncryptionState::Off, false, None);
     service.run_round_blocking()

@@ -82,8 +82,11 @@ export function SyncStatusSection({
       ? errorText(status.error)
       : status.lastError;
   const confirm = status.confirm;
+  const encryptionRemoved = confirm?.reason === "encryptionRemoved";
   const confirmSummary = confirm
-    ? confirm.reason === "remoteCleared"
+    ? encryptionRemoved
+      ? text.confirm.encryptionRemoved
+      : confirm.reason === "remoteCleared"
       ? text.confirm.remoteCleared
       : text.confirm.manyDeletions(
           confirm.category ? text.categories.items[confirm.category].title : "",
@@ -140,11 +143,11 @@ export function SyncStatusSection({
         ) : null}
 
         {confirmSummary ? (
-          <div className="sync-confirm" role="alertdialog" aria-label={text.confirm.title}>
+          <div className="sync-confirm" role="alertdialog" aria-label={encryptionRemoved ? text.confirm.encryptionRemovedTitle : text.confirm.title}>
             <div className="sync-confirm__body">
-              <strong>{text.confirm.title}</strong>
+              <strong>{encryptionRemoved ? text.confirm.encryptionRemovedTitle : text.confirm.title}</strong>
               <p>{confirmSummary}</p>
-              <span>{text.confirm.hint}</span>
+              <span>{encryptionRemoved ? text.confirm.encryptionRemovedHint : text.confirm.hint}</span>
             </div>
             <div className="sync-confirm__actions">
               <SettingsLinkButton tone="danger" disabled={busy} onClick={onStopSync}>
@@ -156,7 +159,7 @@ export function SyncStatusSection({
                 disabled={busy}
                 onClick={onConfirmDeletions}
               >
-                {text.confirm.approve}
+                {encryptionRemoved ? text.confirm.encryptionRemovedApprove : text.confirm.approve}
               </button>
             </div>
           </div>

@@ -6,7 +6,7 @@ import { SettingsRow } from "../../components/settings/SettingsRow";
 import { useErrorText, useTranslation } from "../../i18n";
 import { testSyncWebdav, type SyncStatus } from "./api";
 import { activeSyncBackend } from "./syncState";
-import { canReuseSavedWebdavPassword, canSubmitWebdavForm } from "./webdavForm";
+import { canReuseSavedWebdavPassword, canSubmitWebdavForm, isPlainHttpUrl } from "./webdavForm";
 
 const CONFIRM_MS = 4_000;
 
@@ -94,6 +94,7 @@ export function SyncWebdavSection({
           </span>
         }
         hint={copy.urlHint}
+        description={isPlainHttpUrl(url) ? copy.httpWarning : undefined}
         labelFor="sync-webdav-url"
       >
         <div className="sync-webdav__field">

@@ -14,6 +14,7 @@ use crate::{
 
 pub(crate) const ENCRYPTION_KEY_ACCOUNT: &str = "encryption-data-key";
 const RECOVERY_FILE_PREFIX: &str = "fuyu-sync-recovery-key";
+const RECOVERY_CLIPBOARD_TTL: Duration = Duration::from_secs(60);
 
 fn entry() -> Result<Entry, UserError> {
     Entry::new(&crate::dev_lane::service(CREDENTIAL_SERVICE), ENCRYPTION_KEY_ACCOUNT)
@@ -69,10 +70,34 @@ pub(crate) fn copy_recovery_key(key: &DataKey) -> Result<(), UserError> {
     let set = set.exclude_from_monitoring();
     #[cfg(target_os = "macos")]
     let set = set.exclude_from_history();
-    set.text(formatted).map_err(|error| {
+    set.text(formatted.clone()).map_err(|error| {
         UserError::new("sync.recoveryClipboard", "Could not copy the recovery key to the clipboard.")
             .detail(error.to_string())
-    })
+    })?;
+    let _ = std::thread::Builder::new().name("sync-recovery-clipboard".into()).spawn(move || {
+        std::thread::sleep(RECOVERY_CLIPBOARD_TTL);
+        let Ok(mut clipboard) = Clipboard::new() else {
+            return;
+        };
+        if clipboard.get_text().is_ok_and(|text| text == formatted) {
+            crate::clipboard_history::suspend_clipboard_capture(Duration::from_secs(3));
+            let _ = clipboard.clear();
+        }
+    });
+    Ok(())
+}
+
+fn write_private(path: &std::path::Path, content: &str) -> std::io::Result<()> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(path)?;
+    std::io::Write::write_all(&mut file, content.as_bytes())?;
+    file.sync_all()
 }
 
 fn free_recovery_path(dir: &std::path::Path, stamp: &str) -> PathBuf {
@@ -95,21 +120,16 @@ pub(crate) fn save_recovery_key_file(key: &DataKey) -> Result<String, UserError>
     let stamp = chrono::Local::now().format("%Y-%m-%d-%H%M").to_string();
     let path = free_recovery_path(&dir, &stamp);
     let content = format!(
-        "Fuyu Cross-Device Sync Recovery Key\nKey ID: {}\nExported: {}\n\n{}\n\nKeep this recovery key in a safe place (for example your password manager).\nIf you forget your sync passphrase, you can unlock or recover encrypted sync data with this key.\n",
+        "Fuyu Cross-Device Sync Recovery Key\nKey ID: {}\nExported: {}\n\n{}\n\nKeep this recovery key in a safe place (for example your password manager), then delete this file.\nIf you forget your sync passphrase, you can unlock or recover encrypted sync data with this key.\n",
         key.key_id(),
         chrono::Local::now().format("%Y-%m-%d %H:%M"),
         key.to_recovery_key(),
     );
-    fs::write(&path, content).map_err(|error| {
+    write_private(&path, &content).map_err(|error| {
         UserError::new("file.write", format!("Could not write {}.", path.display()))
             .arg("path", path.display().to_string())
             .detail(error)
     })?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o600));
-    }
     Ok(path.to_string_lossy().into_owned())
 }
 
