@@ -131,5 +131,6 @@ export const PAGES = [
   "tools/search-panel.html", "tools/search-command-views.html",
   "agent/ask-panel.html",
   "tools/text-actions.html",
+  "tools/voice-notice.html",
   "actions/actions-island.html",
 ];

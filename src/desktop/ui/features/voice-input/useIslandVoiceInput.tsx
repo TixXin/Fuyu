@@ -1,6 +1,6 @@
 import { todosV1 } from "@fuyu/plugin-services";
-import { useMemo } from "react";
-import { useTranslation } from "../../i18n";
+import { useCallback, useMemo, useRef } from "react";
+import { useErrorText, useTranslation } from "../../i18n";
 import { openDevicePrivacySettings } from "../../lib/system-permissions/api";
 import { splitProjectPrefix } from "../../lib/todo-projects/prefix.ts";
 import { getErrorMessage } from "../../utils/error";
@@ -28,35 +28,34 @@ export function useIslandVoiceInput({ openSettings, takeClickFocus }: Host) {
   const t = useTranslation().voiceInput;
   const voice = useVoiceInput();
 
-  const { draft, notify } = voice;
+  const errorText = useErrorText();
+  const saving = useRef(false);
+
+  const { draft, notify, complain } = voice;
+  const save = useCallback((work: () => Promise<unknown>, done: string) => {
+    if (saving.current) return;
+    saving.current = true;
+    work()
+      .then(() => notify(done), (error: unknown) => complain(isTodosOff(error) ? t.todosOff : errorText(error)))
+      .finally(() => { saving.current = false; });
+  }, [complain, errorText, notify, t]);
   const actions = useMemo<VoiceDraftActions>(() => ({
     saveTodo: () => {
       const { title, project } = splitProjectPrefix(draft);
       if (!title) return;
-      todos.add({ title, ...(project ? { project } : {}) })
-        .then(() => notify(t.savedTodo))
-        .catch((error: unknown) => {
-          if (isTodosOff(error)) notify(t.todosOff);
-          else logError(error);
-        });
+      save(() => todos.add({ title, ...(project ? { project } : {}) }), t.savedTodo);
     },
     saveNote: () => {
       if (!draft.trim()) return;
-      todos.note({})
-        .then(({ note }) => todos.setNote({ note: appendToNote(note, draft) }))
-        .then(() => notify(t.savedNote))
-        .catch((error: unknown) => {
-          if (isTodosOff(error)) notify(t.todosOff);
-          else logError(error);
-        });
+      save(() => todos.note({}).then(({ note }) => todos.setNote({ note: appendToNote(note, draft) })), t.savedNote);
     },
     copy: () => {
-      navigator.clipboard.writeText(draft).then(() => notify(t.copied)).catch(logError);
+      navigator.clipboard.writeText(draft).then(() => notify(t.copied), (error: unknown) => complain(errorText(error)));
     },
     openSettings: () => openSettings("voiceInput"),
     openPrivacy: () => { void openDevicePrivacySettings("microphone").catch(logError); },
     requestFocus: () => { void takeClickFocus().catch(logError); },
-  }), [draft, notify, openSettings, t, takeClickFocus]);
+  }), [complain, draft, errorText, notify, openSettings, save, t, takeClickFocus]);
 
   if (!voice.view) return null;
   return {
