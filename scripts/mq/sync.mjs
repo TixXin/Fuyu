@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { whyHalted } from "./headState.mjs";
 import { INTEGRATION_BRANCH, LOCKFILES, mainCheckoutOf, tryGit } from "./settings.mjs";
 import { syncAround } from "./syncAround.mjs";
 import { parkJournal } from "./syncJournal.mjs";
@@ -61,7 +62,8 @@ export function recoverWith(sha, file) {
   return process.platform === "win32" ? `${command}   (PowerShell: cmd /c '${command}')` : command;
 }
 
-function reportBlocked({ conflicts = [], blocked = [], undone = [], moved = false, busy = null, unfinished = false, ...rest }) {
+function reportBlocked({ conflicts = [], blocked = [], undone = [], moved = false, busy = null, unfinished = false, halted = null, ...rest }) {
+  if (halted) console.error(`[sync] ${halted}。什么都没动。`);
   if (rest.failed) reportFailed({ ...rest, unfinished });
   if (undone.length) reportUndone(undone);
   else if (unfinished) {
@@ -76,7 +78,7 @@ function reportBlocked({ conflicts = [], blocked = [], undone = [], moved = fals
     console.error(`[sync] uncommitted changes in the main checkout are in the way; left untouched. pnpm tasks dirty shows whose they are:`);
     for (const { file, why } of blocked) console.error(`  ${file}: ${why}`);
   }
-  return unfinished || rest.failed ? 1 : 0;
+  return unfinished || halted || rest.failed ? 1 : 0;
 }
 
 function guarded(main, work, started = false) {
@@ -114,11 +116,8 @@ export function sync(cwd = process.cwd()) {
     console.error("[sync] not inside a git repository; nothing to do.");
     return 0;
   }
-  const branch = tryGit(["rev-parse", "--abbrev-ref", "HEAD"], main).out.trim();
-  if (branch !== INTEGRATION_BRANCH) {
-    console.error(`[sync] the main checkout is on '${branch || "?"}', not ${INTEGRATION_BRANCH}; left untouched.`);
-    return 0;
-  }
+  const halted = whyHalted(main);
+  if (halted) return reportBlocked({ halted });
   const last = finishLast(main);
   if (!last.ok) return reportBlocked(last);
   const before = tryGit(["rev-parse", "--short", "HEAD"], main).out.trim();

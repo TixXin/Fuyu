@@ -9,6 +9,7 @@
 - `mq:wait` 报 CI 挂了、挂的是回归页时，它读失败日志里的 `✗ <页面>` 行，再查最近 30 次 CI 里 main 和 land 分支上挂过的运行（含重跑前的那次，不含这个 PR 自己的运行）：同一页挂过的标「疑似时好时坏」，提示开任务；挂的全是这类页时给出 `gh run rerun <运行号> --failed`。没挂过的照常当真失败查（D119）。
 - `mq:wait` 报告合入了，但本地 `main` 没跟上：`mq:sync` 会列出挡路的文件和原因（没提交的改动和 `origin/main` 改了同一处这类），等那些文件提交后再 `pnpm mq:sync`。land 说「改在仓库内部合并」之后也是这种情况。
 - land 说「本地的提交和 origin/main 冲突，什么都没动」：两边的提交真的有内容冲突，land 列出冲突的文件。`git status` 里没有别人没提交的已跟踪文件时，才能自己 `git merge origin/main` 解决、提交，再 land；有的话不要 `git merge`（F58），先找改那些文件的会话或全局总控。
+- `mq:sync`、`mq:peer`、`mq:bring`、`mq:autoland` 说「做到一半，不能同步」或「HEAD 是游离的」：主工作区停在没做完的 rebase、merge、cherry-pick 上，或被切离了 `main`。这时都什么也不动、退出码不为 0，两台同步的半小时没好就叫人。先找是哪个会话开始的，由它做完或撤销；`--abort` 会重置已跟踪的文件，可能冲掉别的会话没提交的改动，先存好再做，拿不准就问用户。
 - **两台机器同步不上**（`mq:peer`，只在 Mac 上处理）：状态在 `~/.fuyu-dispatch/peer-trouble.json`，同步成功后自己清掉，不用手动删。
   - 两边的提交冲突：在独立克隆里 `git pull --rebase origin main`，再 `git fetch origin refs/remotes/peer/main`、`git merge FETCH_HEAD`，解决后提交、跑 `pnpm test:changed`、`pnpm mq:bring`，最后在主工作区 `pnpm mq:peer` 传过去。合并以后 `mq:bring` 退出码 3 时用 `git pull --no-rebase origin main`，不用 `--rebase`：变基会拆掉合并、换掉对方的提交号，冲突又回来。只解决这一次，Windows 上不再解决一遍。锁文件和生成的文件不手合：取任一边的版本，再跑报警里给的命令重新生成。
   - 没提交的改动挡着：哪边的文件就等哪边的会话提交，下一轮自己跟上；超过 2 小时会叫人。

@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, rmSync } from "node:fs";
 import path from "node:path";
+import { whyHalted } from "./headState.mjs";
 import { waitForIndex } from "./indexLock.mjs";
 import { tryGit } from "./settings.mjs";
 import { changedBetween, checkout, dirtyEntries, halfDone, ignoredInTheWay, keepEdits, overlapping, planFor, refused, setIndex, treeWith } from "./syncAround.mjs";
@@ -65,6 +66,8 @@ function clearHalfWritten(cwd, { head, merged, edits }) {
 export function resume(cwd) {
   const journal = readJournal(cwd);
   if (!journal) return { ok: true };
+  const halted = whyHalted(cwd);
+  if (halted) return { ok: false, halted };
   if (journal.torn) {
     closeJournal(cwd);
     return { ok: true };

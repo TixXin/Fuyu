@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { alive } from "../heavy/queue.mjs";
+import { whyHalted } from "./headState.mjs";
 import { pause, retryOnLock, waitForIndex } from "./indexLock.mjs";
 import { INTEGRATION_BRANCH, git, tryGit } from "./settings.mjs";
 
@@ -50,7 +51,8 @@ function refuse(code, message) {
 }
 
 function move(clone, main, dryRun) {
-  if (tryGit(["rev-parse", "--abbrev-ref", "HEAD"], main).out !== INTEGRATION_BRANCH) return refuse(2, `${main} 不在 ${INTEGRATION_BRANCH} 上，不搬。`);
+  const halted = whyHalted(main);
+  if (halted) return refuse(2, `${halted}。没有搬。`);
   const fetched = tryGit(["fetch", "--quiet", main, INTEGRATION_BRANCH], clone);
   if (!fetched.ok) return refuse(1, `拿不到主工作区的最新提交：${fetched.out.trim()}`);
   const base = git(["rev-parse", "FETCH_HEAD"], clone);

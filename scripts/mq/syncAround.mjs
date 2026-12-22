@@ -3,7 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { LOCK_ERROR, retryOnLock, waitForIndex } from "./indexLock.mjs";
-import { git, tryGit } from "./settings.mjs";
+import { whyHalted } from "./headState.mjs";
+import { INTEGRATION_BRANCH, git, tryGit } from "./settings.mjs";
 import { onDisk, readBlob, replaceEdited, shaIn, standsIn, storeBlob, undoWritten, workTreeForm } from "./syncFiles.mjs";
 import { closeJournal, contentHash, openJournal, parkJournal } from "./syncJournal.mjs";
 import { mergedWith } from "./upto.mjs";
@@ -182,8 +183,10 @@ export function halfDone({ out, undone = [] }) {
 }
 
 export function syncAround(cwd, upstream, label = upstream, { replace = false } = {}) {
+  const halted = whyHalted(cwd);
+  if (halted) return { ok: false, halted };
   const head = git(["rev-parse", "HEAD"], cwd);
-  const ref = git(["symbolic-ref", "HEAD"], cwd);
+  const ref = `refs/heads/${INTEGRATION_BRANCH}`;
   const forward = replace || tryGit(["merge-base", "--is-ancestor", head, upstream], cwd).ok;
   const { rev: merged, conflicts } = forward ? { rev: git(["rev-parse", upstream], cwd), conflicts: [] } : mergedWith(head, upstream, cwd);
   if (!merged) return { ok: false, conflicts };
@@ -201,6 +204,8 @@ export function syncAround(cwd, upstream, label = upstream, { replace = false } 
   if (!rehearsed.ok) return refused(rehearsed);
   const now = dirtyEntries(cwd);
   if (inTheWay(now).length || touched(now).join("\0") !== plans.map((plan) => plan.file).join("\0")) return { ok: false, busy: "files" };
+  const changedState = whyHalted(cwd);
+  if (changedState) return { ok: false, halted: changedState };
   const forwards = !plans.length && !replace;
   const edits = Object.fromEntries(plans.map((plan) => [plan.file, { current: contentHash(plan.current), output: plan.output }]));
   if (!openJournal(cwd, { head, merged, label, edits })) return { ok: false, busy: "另一轮同步" };

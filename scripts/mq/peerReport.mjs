@@ -25,12 +25,12 @@ export function whyStuck({ unfinished, undone = [], ...rest }) {
   return unfinished ? `上一轮写文件写到一半停了，还补不完，git status 里那些「已暂存」的先别提交：${whyLeft(rest)}` : whyLeft(rest);
 }
 
-function whyLeft({ blocked = [], busy, moved, branch, why, failed, left = [] }) {
+function whyLeft({ blocked = [], busy, moved, halted, why, failed, left = [] }) {
+  if (halted) return `的${halted}`;
   if (failed) return `写文件时出错：${failed}${left.length ? `；这些没能还原，或者读不出来没法核对：${left.join("、")}` : ""}`;
   if (blocked.length) return `没提交的改动挡着：${blocked.map((entry) => `${entry.file}（${entry.why}）`).join("、")}`;
   if (busy) return `git 正被别的进程占着（${busy}）`;
   if (moved) return `${INTEGRATION_BRANCH} 刚有新提交`;
-  if (branch) return `不在 ${INTEGRATION_BRANCH} 上（${branch}）`;
   return why || "原因不明";
 }
 

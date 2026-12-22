@@ -1,5 +1,6 @@
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { whyHalted } from "./headState.mjs";
 import { PEER_HELD, PEER_MAIN, PEER_SENT, askFollow, askHeads, configuredPeer, handRewrite, rewriteRef, takePeerLock } from "./peerLink.mjs";
 import { whyStuck } from "./peerReport.mjs";
 import { INTEGRATION_BRANCH, git, mainCheckoutOf, tryGit } from "./settings.mjs";
@@ -100,7 +101,8 @@ export function peerRewrite(args, { cwd = process.cwd(), log = console.log } = {
   const say = (line) => log(`[peer-rewrite] ${line}`);
   const peer = configuredPeer(root);
   if (!peer || peer.error) return say(peer?.error ?? "只在发起同步的那台（配了 fuyu.peer）上跑"), 1;
-  if (tryGit(["rev-parse", "--abbrev-ref", "HEAD"], root).out !== INTEGRATION_BRANCH) return say(`主工作区不在 ${INTEGRATION_BRANCH} 上`), 1;
+  const halted = whyHalted(root);
+  if (halted) return say(halted), 1;
   const pending = pendingRewrite(root);
   if (args.includes("--abort")) {
     const heads = pending && askHeads(root, peer);

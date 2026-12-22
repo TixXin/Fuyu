@@ -202,6 +202,18 @@ test("a regular batch past the age threshold lands unverified, waits, closes iss
   assert.match(execFileSync("git", ["log", "-1", "--format=%s", "--name-only"], { cwd: repo.root, encoding: "utf8" }).replace(/\r\n/g, "\n"), /log the autoland land\n\ndocs\/architecture\/workflow\/land-log\.md/);
 });
 
+test("a rebase or merge left halfway in the main checkout stops the batch with an error", async (t) => {
+  const repo = repoWith(t, { files: { "docs/two.md": "# two\n" } });
+  gitIn(repo.root, "checkout", "-q", "-b", "side", "origin/main");
+  gitIn(repo.root, "commit", "-q", "--allow-empty", "-m", "side");
+  gitIn(repo.root, "checkout", "-q", "main");
+  gitIn(repo.root, "merge", "-q", "--no-commit", "--no-ff", "side");
+  const result = await runAutoland(repo);
+  assert.deepEqual([result.calls, result.code], [[], 1]);
+  gitIn(repo.root, "merge", "--abort");
+  assert.notDeepEqual((await runAutoland(repo)).calls, []);
+});
+
 test("after two machines were merged, the batch goes up to the merge and carries the commits of both", async (t) => {
   const repo = repoWith(t, { files: { "scripts/mq/one.mjs": "export {};\n", "docs/two.md": "# two\n" } });
   gitIn(repo.root, "checkout", "-q", "-b", "theirs", "origin/main");

@@ -8,6 +8,7 @@ import { holdCommand, openAlertRound } from "./autolandHold.mjs";
 import { github as realGitHub } from "./github.mjs";
 import { autolandRequest, batchDue, batchKind, openReleasePr, failedChecks, hasDoneReply, insertLandLogRow, landLogRow, mergedIssues, mergedPr, v3Hold } from "./autolandPlan.mjs";
 import { INTERVAL_MINUTES, installSchedule, uninstallSchedule } from "./autolandSchedule.mjs";
+import { whyHalted } from "./headState.mjs";
 import { takeLandLock } from "./landLock.mjs";
 import { peerSync } from "./peer.mjs";
 import { ONE_EXIT, configuredPeer, followsPeer } from "./peerLink.mjs";
@@ -139,10 +140,10 @@ export async function autoland(options, deps = {}) {
       return 0;
     }
   }
-  const branch = tryGit(["rev-parse", "--abbrev-ref", "HEAD"], root).out.trim();
-  if (branch !== INTEGRATION_BRANCH) {
-    log(`[autoland] 主工作区不在 ${INTEGRATION_BRANCH} 上（${branch}），不动。`);
-    return 0;
+  const halted = whyHalted(root);
+  if (halted) {
+    log(`[autoland] ${halted}。这一轮不推。`);
+    return 1;
   }
   if (!options.dryRun) tryGit(["fetch", "origin", INTEGRATION_BRANCH, "--quiet"], root);
   const tip = tryGit(["rev-parse", "HEAD"], root).out.trim();
