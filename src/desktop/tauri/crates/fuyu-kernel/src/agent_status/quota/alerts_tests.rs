@@ -320,3 +320,13 @@ fn prefs_normalization_quiet_hours_and_away_check_behave_like_ts() {
     assert_eq!(push.notice_cc_targets().len(), 1);
     assert_eq!(cc_connect_notice_text("Title", "Body", "feishu"), "🔔 Title\nBody");
 }
+
+#[test]
+fn a_reset_reminder_only_opens_https_links() {
+    let mut event = make_event(ResetProvider::Antigravity, ResetEventKind::GlobalResetCompleted);
+    assert_eq!(official_reset_action_url(&event), Some("https://x.com/_mohansolo/status/2129336314948681895"));
+    for unsafe_link in ["http://x.com/post", "https://user@evil.example/x", "javascript:alert(1)", "file:///etc/passwd", "https://", "https://a b"] {
+        event.source_url = Some(unsafe_link.to_owned());
+        assert_eq!(official_reset_action_url(&event), None, "{unsafe_link}");
+    }
+}

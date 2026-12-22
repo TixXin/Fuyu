@@ -79,9 +79,7 @@ export type ErrorCode =
   | "ccConnect.allowFrom"
   | "ccConnect.feishuRunning"
   | "ccConnect.feishuUnfinished"
-  | "ccConnect.tag"
   | "ccConnect.asset"
-  | "ccConnect.checksumMissing"
   | "ccConnect.checksum"
   | "ccConnect.arch"
   | "ccConnect.zip"
@@ -583,9 +581,7 @@ export const zhCN: ErrorsText = {
     "ccConnect.allowFrom": "请填写你自己的用户 ID（多个用英文逗号隔开），不然谁找到机器人都能用这台电脑。",
     "ccConnect.feishuRunning": "飞书扫码已经在进行了。",
     "ccConnect.feishuUnfinished": "飞书扫码没有完成。",
-    "ccConnect.tag": ({ tag }) => `cc-connect 的版本号不对：${tag}`,
     "ccConnect.asset": ({ tag, name }) => `cc-connect ${tag} 没有发布 ${name}。`,
-    "ccConnect.checksumMissing": ({ name }) => `checksums.txt 里没有 ${name}。`,
     "ccConnect.checksum": "下载的 cc-connect 和发布的校验值对不上，已丢弃。",
     "ccConnect.arch": ({ arch }) => `cc-connect 没有 ${arch} 版的程序。`,
     "ccConnect.zip": "cc-connect 的压缩包读不了。",
@@ -1084,9 +1080,7 @@ export const en: ErrorsText = {
     "ccConnect.allowFrom": "Fill in your own user ID (several separated by commas), or anyone who finds the bot can use this computer.",
     "ccConnect.feishuRunning": "A Feishu QR setup is already running.",
     "ccConnect.feishuUnfinished": "The Feishu QR setup did not finish.",
-    "ccConnect.tag": ({ tag }) => `cc-connect's version tag is not valid: ${tag}`,
     "ccConnect.asset": ({ tag, name }) => `cc-connect ${tag} has no ${name}.`,
-    "ccConnect.checksumMissing": ({ name }) => `checksums.txt does not list ${name}.`,
     "ccConnect.checksum": "The downloaded cc-connect does not match the release's checksum; it was thrown away.",
     "ccConnect.arch": ({ arch }) => `cc-connect has no build for ${arch}.`,
     "ccConnect.zip": "Could not read the cc-connect package.",

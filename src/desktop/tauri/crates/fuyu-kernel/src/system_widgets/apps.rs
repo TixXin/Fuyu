@@ -28,7 +28,7 @@ pub fn is_app(path: &str) -> bool {
     let Some(extension) = extension(path) else {
         return false;
     };
-    if !path.is_absolute() || !APP_EXTENSIONS.contains(&extension.as_str()) {
+    if !path.is_absolute() || !APP_EXTENSIONS.contains(&extension.as_str()) || !on_this_computer(path) || in_temp_folder(path) {
         return false;
     }
     if extension == "app" {
@@ -36,6 +36,18 @@ pub fn is_app(path: &str) -> bool {
     } else {
         path.is_file()
     }
+}
+
+fn on_this_computer(path: &Path) -> bool {
+    let text = path.to_string_lossy();
+    let local_verbatim = text.strip_prefix(r"\\?\").is_some_and(|rest| rest.as_bytes().get(1) == Some(&b':'));
+    !(text.starts_with(r"\\") && !local_verbatim) && !text.starts_with("//")
+}
+
+fn in_temp_folder(path: &Path) -> bool {
+    let temp = std::env::temp_dir();
+    let real = |path: &Path| std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    real(path).starts_with(real(&temp))
 }
 
 fn name_of(path: &Path) -> String {
@@ -85,6 +97,25 @@ mod tests {
         assert!(!is_app(r"C:\does\not\exist.exe"));
         assert!(!is_app("/Applications/Does Not Exist.app"));
         assert!(info("/etc/hosts").is_none());
+    }
+
+    #[test]
+    fn programs_on_a_network_share_or_in_the_temp_folder_are_not_launched() {
+        for shared in [r"\\server\share\tool.exe", r"\\?\UNC\server\share\tool.exe", "//server/share/Tool.app"] {
+            assert!(!on_this_computer(Path::new(shared)), "{shared}");
+        }
+        assert!(on_this_computer(Path::new(r"C:\Program Files\tool.exe")) && on_this_computer(Path::new(r"\\?\C:\tool.exe")));
+        let dir = std::env::temp_dir().join(format!("fuyu-quick-app-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let dropped = if cfg!(target_os = "macos") { dir.join("Dropped.app") } else { dir.join("dropped.exe") };
+        if cfg!(target_os = "macos") {
+            std::fs::create_dir_all(&dropped).unwrap();
+        } else {
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(&dropped, b"MZ").unwrap();
+        }
+        assert!(!is_app(dropped.to_str().unwrap()), "something a download or a plugin left in the temp folder");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[cfg(target_os = "macos")]

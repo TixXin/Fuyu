@@ -1,6 +1,6 @@
 use super::{
     config_file::FILE_NAME,
-    script::{decode, find_exe, proxy_env, NOT_FOUND},
+    script::{decode, find_exe, proxy_env, NOT_FOUND, OWNER_ONLY},
 };
 use fuyu_base::user_error::UserError;
 
@@ -9,6 +9,7 @@ const NO_CONFIG: &str = "NOCONFIG";
 pub fn restart_script(path: Option<&str>, proxy: Option<&str>) -> String {
     let mut script = find_exe(path);
     script.push_str(&proxy_env(proxy));
+    script.push_str(OWNER_ONLY);
     script.push_str(&format!(
         r#"[ -n "$exe" ] || {{ echo {NOT_FOUND}; exit 0; }}
 d="$HOME/.cc-connect"

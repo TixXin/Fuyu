@@ -454,8 +454,9 @@ pub fn official_reset_action_url(event: &OfficialResetEvent) -> Option<&str> {
 }
 
 fn is_safe_url(url: &str) -> bool {
-    let trimmed = url.trim();
-    trimmed.starts_with("https://") || trimmed.starts_with("http://")
+    let Some(rest) = url.trim().strip_prefix("https://") else { return false };
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    !host.is_empty() && !host.contains('@') && !rest.chars().any(|ch| ch.is_whitespace() || ch.is_control())
 }
 
 fn credit_reminder_key(provider: ResetProvider, credit_id: &str, hours: u32) -> String {

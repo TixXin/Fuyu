@@ -3,7 +3,7 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use crate::cc_connect::{
     config_file::FILE_NAME,
     remote_project::{self, Seen},
-    script::{decode, find_exe, proxy_env, sh_quote, NOT_FOUND, NO_HISTORY},
+    script::{decode, find_exe, proxy_env, sh_quote, NOT_FOUND, NO_HISTORY, OWNER_ONLY},
 };
 use fuyu_base::user_error::UserError;
 
@@ -15,7 +15,7 @@ const PNG_END: &[u8] = b"IEND\xAE\x42\x60\x82";
 fn places(stamp: &str) -> String {
     let stamp = sh_quote(stamp);
     format!(
-        r#"{NO_HISTORY}c="$HOME/.cc-connect/{FILE_NAME}"
+        r#"{NO_HISTORY}{OWNER_ONLY}c="$HOME/.cc-connect/{FILE_NAME}"
 b="$c.bak-fuyu-"{stamp}
 d="$HOME/.cc-connect/fuyu-feishu-"{stamp}
 put_back() {{

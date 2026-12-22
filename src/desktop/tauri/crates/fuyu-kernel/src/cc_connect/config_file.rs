@@ -159,8 +159,10 @@ pub fn add_project(path: &Path, project: &NewProject, today: &str, stamp: &str) 
     check(project, &original.as_deref().map(project_names).unwrap_or_default())?;
     let mut text = match &original {
         Some(text) => {
-            let backup = path.with_file_name(format!("{FILE_NAME}.bak-fuyu-{stamp}"));
-            fs::write(&backup, text).map_err(|error| UserError::new("file.backup", format!("Could not back up {}.", path.display())).arg("path", path.display().to_string()).detail(error))?;
+            let backup = path.with_file_name(format!("{BACKUP_PREFIX}{stamp}"));
+            fuyu_base::private_files::write(&backup, text.as_bytes())
+                .map_err(|error| UserError::new("file.backup", format!("Could not back up {}.", path.display())).arg("path", path.display().to_string()).detail(error))?;
+            prune_backups(path);
             text.trim_end().to_string()
         }
         None => "# cc-connect configuration, started by Fuyu. `cc-connect config example` prints every option.".to_string(),
@@ -169,6 +171,7 @@ pub fn add_project(path: &Path, project: &NewProject, today: &str, stamp: &str) 
     text.push_str(&project_block(project, today));
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|error| UserError::new("file.create", format!("Could not create {}.", dir.display())).arg("path", dir.display().to_string()).detail(error))?;
+        let _ = fuyu_base::private_files::tighten(dir);
     }
     write(path, &text)?;
     Ok(original)
@@ -181,9 +184,27 @@ pub fn restore(path: &Path, original: Option<&str>) -> Result<(), UserError> {
     }
 }
 
+const BACKUP_PREFIX: &str = "config.toml.bak-fuyu-";
+const BACKUPS_KEPT: usize = 2;
+
+fn prune_backups(path: &Path) {
+    let Some(dir) = path.parent() else { return };
+    let Ok(entries) = fs::read_dir(dir) else { return };
+    let mut backups: Vec<_> = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|file| file.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.starts_with(BACKUP_PREFIX)))
+        .collect();
+    backups.sort();
+    let extra = backups.len().saturating_sub(BACKUPS_KEPT);
+    for old in &backups[..extra] {
+        let _ = fs::remove_file(old);
+    }
+}
+
 fn write(path: &Path, text: &str) -> Result<(), UserError> {
     let temp = path.with_file_name(format!("{FILE_NAME}.fuyu.tmp"));
-    fs::write(&temp, text).map_err(|error| UserError::new("file.write", format!("Could not write {}.", temp.display())).arg("path", temp.display().to_string()).detail(error))?;
+    fuyu_base::private_files::write(&temp, text.as_bytes()).map_err(|error| UserError::new("file.write", format!("Could not write {}.", temp.display())).arg("path", temp.display().to_string()).detail(error))?;
     fs::rename(&temp, path).map_err(|error| UserError::new("file.write", format!("Could not write {}.", path.display())).arg("path", path.display().to_string()).detail(error))
 }
 
@@ -280,6 +301,29 @@ mod tests {
         assert_eq!(fs::read_to_string(&path).unwrap(), first);
         restore(&path, None).unwrap();
         assert!(!path.exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn only_the_newest_backups_stay_and_on_unix_only_the_owner_reads_them() {
+        let dir = std::env::temp_dir().join(format!("fuyu-cc-connect-private-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let path = dir.join("config.toml");
+        let work = std::env::temp_dir();
+        for (index, stamp) in ["20261101-000000", "20261102-000000", "20261103-000000", "20261104-000000"].iter().enumerate() {
+            add_project(&path, &telegram(&format!("p{index}"), work.to_str().unwrap(), "1"), "2026-11-09", stamp).unwrap();
+        }
+        let mut left: Vec<String> = fs::read_dir(&dir).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        left.sort();
+        assert_eq!(left, ["config.toml", "config.toml.bak-fuyu-20261103-000000", "config.toml.bak-fuyu-20261104-000000"]);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |name: &str| fs::metadata(dir.join(name)).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode("config.toml"), 0o600, "the file holds bot tokens");
+            assert_eq!(mode("config.toml.bak-fuyu-20261104-000000"), 0o600);
+            assert_eq!(fs::metadata(&dir).unwrap().permissions().mode() & 0o077, 0);
+        }
         let _ = fs::remove_dir_all(&dir);
     }
 }

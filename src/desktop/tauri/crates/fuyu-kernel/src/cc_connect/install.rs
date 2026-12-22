@@ -6,59 +6,40 @@ use std::{
     time::Duration,
 };
 
-use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 use super::locate::{EXE_NAME, FOLDER};
 use crate::system::proxy::reqwest_proxy;
 
-const LATEST: &str = "https://api.github.com/repos/chenhg5/cc-connect/releases/latest";
+pub const VERSION: &str = "v1.5.5";
 const DOWNLOADS: &str = "https://github.com/chenhg5/cc-connect/releases/download/";
-const MAX_TEXT: u64 = 1 << 20;
+const PINNED: [(&str, &str); 6] = [
+    ("cc-connect-v1.5.5-darwin-amd64.tar.gz", "19e7a6ac2b404dbeb9774ef60f244764172a2883ccbbcd8a6cfd52ebe79081ba"),
+    ("cc-connect-v1.5.5-darwin-arm64.tar.gz", "4e076abe47fc99ca518beec7f71b438683c0fe00b385dfbf4f55655092df235f"),
+    ("cc-connect-v1.5.5-linux-amd64.tar.gz", "8fcc5729938167cc1c6fa3c4f97e1d33220f251f8801ab104de01c5d823f114e"),
+    ("cc-connect-v1.5.5-linux-arm64.tar.gz", "a1c1d87eb0b19e5c2887c491819f8f22917941bb3013de5bc84f9bf2cf66897a"),
+    ("cc-connect-v1.5.5-windows-amd64.zip", "b9230936b413daff2313397d5cfd701c1608ab3519a2a57ef8ea2b899d5bbec8"),
+    ("cc-connect-v1.5.5-windows-arm64.zip", "3ba43a3d3af6ed903971e8b866394c65dfdc033c1dc9853462b4529bdd90d900"),
+];
 const MAX_ZIP: u64 = 100 << 20;
 const MAX_EXE: u64 = 300 << 20;
 const TIMEOUT: Duration = Duration::from_secs(600);
-
-#[derive(Deserialize)]
-pub struct Release {
-    pub tag_name: String,
-    assets: Vec<Asset>,
-}
-
-#[derive(Deserialize)]
-struct Asset {
-    name: String,
-    browser_download_url: String,
-}
 
 pub struct Package {
     pub sha256: String,
     pub bytes: Vec<u8>,
 }
 
-pub async fn latest(client: &reqwest::Client) -> Result<Release, UserError> {
-    let release: Release =
-        serde_json::from_slice(&get(client, LATEST, MAX_TEXT).await?).map_err(|error| UserError::new("net.unreadable", "Could not read GitHub's answer.").arg("service", "GitHub").detail(error))?;
-    let tag = release.tag_name.as_str();
-    if tag.is_empty() || !tag.bytes().all(|byte| byte.is_ascii_alphanumeric() || b".-_".contains(&byte)) {
-        return Err(UserError::new("ccConnect.tag", format!("cc-connect's version tag is not valid: {tag}")).arg("tag", tag));
-    }
-    Ok(release)
+fn pinned_sum(name: &str) -> Result<&'static str, UserError> {
+    PINNED
+        .iter()
+        .find(|(file, _)| *file == name)
+        .map(|(_, sum)| *sum)
+        .ok_or_else(|| UserError::new("ccConnect.asset", format!("cc-connect {VERSION} has no {name}.")).arg("tag", VERSION).arg("name", name))
 }
 
-pub async fn download(client: &reqwest::Client, release: &Release, name: &str) -> Result<Package, UserError> {
-    let tag = release.tag_name.as_str();
-    let url_of = |name: &str| {
-        release
-            .assets
-            .iter()
-            .find(|asset| asset.name == name && asset.browser_download_url.starts_with(DOWNLOADS))
-            .map(|asset| asset.browser_download_url.as_str())
-            .ok_or_else(|| UserError::new("ccConnect.asset", format!("cc-connect {tag} has no {name}.")).arg("tag", tag).arg("name", name))
-    };
-    let sums = get(client, url_of("checksums.txt")?, MAX_TEXT).await?;
-    let expected = checksum_for(&String::from_utf8_lossy(&sums), name).ok_or_else(|| UserError::new("ccConnect.checksumMissing", format!("checksums.txt does not list {name}.")).arg("name", name))?;
-    let bytes = get(client, url_of(name)?, MAX_ZIP).await?;
+fn checked(name: &str, bytes: Vec<u8>) -> Result<Package, UserError> {
+    let expected = pinned_sum(name)?;
     let actual: String = Sha256::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect();
     if actual != expected {
         return Err(UserError::new("ccConnect.checksum", "The downloaded cc-connect does not match the release's checksum; it was thrown away."));
@@ -66,16 +47,21 @@ pub async fn download(client: &reqwest::Client, release: &Release, name: &str) -
     Ok(Package { sha256: actual, bytes })
 }
 
+pub async fn download(client: &reqwest::Client, name: &str) -> Result<Package, UserError> {
+    pinned_sum(name)?;
+    let bytes = get(client, &format!("{DOWNLOADS}{VERSION}/{name}"), MAX_ZIP).await?;
+    checked(name, bytes)
+}
+
 pub async fn install(app_dir: PathBuf) -> Result<PathBuf, UserError> {
     let client = client()?;
-    let release = latest(&client).await?;
-    let dir = app_dir.join(FOLDER).join(&release.tag_name);
+    let dir = app_dir.join(FOLDER).join(VERSION);
     let exe = dir.join(EXE_NAME);
     if exe.is_file() {
         return Ok(exe);
     }
-    let archive_name = asset_name(&release.tag_name, std::env::consts::OS, std::env::consts::ARCH)?;
-    let package = download(&client, &release, &archive_name).await?;
+    let archive_name = asset_name(VERSION, std::env::consts::OS, std::env::consts::ARCH)?;
+    let package = download(&client, &archive_name).await?;
     tokio::task::spawn_blocking(move || unpack(&package.bytes, &dir, &exe).map(|()| exe))
         .await
         .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
@@ -117,14 +103,6 @@ fn asset_name(tag: &str, os: &str, arch: &str) -> Result<String, UserError> {
         "macos" => Ok(format!("cc-connect-{tag}-darwin-{arch}.tar.gz")),
         other => Err(UserError::new("ccConnect.arch", format!("cc-connect has no build for {other}.")).arg("arch", other)),
     }
-}
-
-fn checksum_for(sums: &str, name: &str) -> Option<String> {
-    sums.lines().find_map(|line| {
-        let (hash, file) = line.trim().split_once(char::is_whitespace)?;
-        let file = file.trim().trim_start_matches('*');
-        (file == name && hash.len() == 64 && hash.bytes().all(|byte| byte.is_ascii_hexdigit())).then(|| hash.to_ascii_lowercase())
-    })
 }
 
 #[cfg(windows)]
@@ -200,12 +178,12 @@ fn write_program(reader: impl Read, dir: &Path, exe: &Path) -> Result<(), UserEr
 
 #[cfg(test)]
 mod tests {
-    use super::{asset_name, checksum_for, unpack_tar_gz, unpack_zip};
+    use super::{asset_name, checked, pinned_sum, unpack_tar_gz, unpack_zip, PINNED, VERSION};
     use std::{fs, io::Write};
 
     #[test]
     #[ignore = "downloads cc-connect from GitHub"]
-    fn downloads_the_latest_release_and_it_runs() {
+    fn downloads_the_pinned_release_and_it_runs() {
         use super::install;
         let dir = std::env::temp_dir().join(format!("fuyu-cc-connect-install-{}", std::process::id()));
         let exe = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(install(dir.clone())).unwrap();
@@ -226,17 +204,19 @@ mod tests {
     }
 
     #[test]
-    fn the_checksum_of_exactly_that_file() {
-        let hash = "1d0fdeffa6118ab0a942a3c3918930685bd7d4caef5d7311b0d8f605fad95763";
-        let sums = format!(
-            "{}  cc-connect-v1.5.0-windows-amd64.exe\n{}  cc-connect-v1.5.0-windows-amd64.zip\nnot a line\n",
-            "b".repeat(64),
-            hash.to_uppercase()
-        );
-        assert_eq!(checksum_for(&sums, "cc-connect-v1.5.0-windows-amd64.zip").as_deref(), Some(hash));
-        assert_eq!(checksum_for(&format!("{hash} *a.zip"), "a.zip").as_deref(), Some(hash));
-        assert_eq!(checksum_for("abc  a.zip", "a.zip"), None);
-        assert_eq!(checksum_for(&sums, "cc-connect-v1.5.0-windows-arm64.zip"), None);
+    fn only_the_pinned_release_with_its_own_checksum_is_accepted() {
+        for (os, arch) in [("windows", "x86_64"), ("windows", "aarch64"), ("macos", "x86_64"), ("macos", "aarch64")] {
+            assert!(pinned_sum(&asset_name(VERSION, os, arch).unwrap()).is_ok(), "{os} {arch}");
+        }
+        for os in ["linux", "darwin"] {
+            for arch in ["amd64", "arm64"] {
+                assert!(pinned_sum(&format!("cc-connect-{VERSION}-{os}-{arch}.tar.gz")).is_ok(), "remote {os} {arch}");
+            }
+        }
+        assert_eq!(pinned_sum("cc-connect-v1.6.0-windows-amd64.zip").unwrap_err().code(), "ccConnect.asset");
+        assert_eq!(checked("cc-connect-v1.5.5-windows-amd64.zip", b"not the real package".to_vec()).err().unwrap().code(), "ccConnect.checksum");
+        let empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+        assert!(PINNED.iter().all(|(_, sum)| sum.len() == 64 && *sum != empty));
     }
 
     #[test]

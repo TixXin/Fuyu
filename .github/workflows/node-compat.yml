@@ -137,7 +137,7 @@ jobs:
         if: matrix.manager == 'nvm' && runner.os == 'Windows'
         shell: pwsh
         run: |
-          $nvm = "C:\nvm"
+          $nvm = "$env:LOCALAPPDATA\nvm"
           $link = "C:\nvm4w\nodejs"
           New-Item -ItemType Directory -Force -Path $nvm, (Split-Path $link) | Out-Null
           Invoke-WebRequest https://github.com/coreybutler/nvm-windows/releases/download/1.2.2/nvm-noinstall.zip -OutFile "$env:RUNNER_TEMP\nvm.zip"
@@ -151,7 +151,7 @@ jobs:
           & "$nvm\nvm.exe" install $env:NODE_WANTED
           & "$nvm\nvm.exe" use $env:NODE_WANTED
           if (-not (Test-Path "$link\node.exe")) { throw "nvm use did not link $link" }
-          "EXPECT=nvm4w\nodejs\node.exe" >> $env:GITHUB_ENV
+          "EXPECT=nvm\v$env:NODE_WANTED\node.exe" >> $env:GITHUB_ENV
 
       - name: Install Node with fnm
         if: matrix.manager == 'fnm'

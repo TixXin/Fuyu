@@ -33,6 +33,10 @@ fi
 
 pub const NO_HISTORY: &str = "case $- in *H*) set +H ;; esac\n";
 
+pub const OWNER_ONLY: &str = "umask 077\n";
+
+pub const PRIVATE_FOLDER: &str = "mkdir -p \"$HOME/.cc-connect\" && chmod 700 \"$HOME/.cc-connect\"";
+
 pub fn proxy_env(proxy: Option<&str>) -> String {
     let mut script = format!("{NO_HISTORY}p={}\n", sh_quote(proxy.unwrap_or_default()));
     script.push_str(

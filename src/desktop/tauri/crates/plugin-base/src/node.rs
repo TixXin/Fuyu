@@ -8,6 +8,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+use crate::node_trust::{vet, NOT_THERE};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct NodeVersion(pub u32, pub u32, pub u32);
 
@@ -59,6 +61,7 @@ pub struct NodeSearch {
     pub app_data: Option<PathBuf>,
     pub nvm_symlink: Option<PathBuf>,
     pub extra: Vec<PathBuf>,
+    pub trusted_roots: Vec<PathBuf>,
 }
 
 impl NodeSearch {
@@ -73,6 +76,11 @@ impl NodeSearch {
             app_data: var("APPDATA").map(PathBuf::from),
             nvm_symlink: var("NVM_SYMLINK").map(PathBuf::from),
             extra: Vec::new(),
+            trusted_roots: ["USERPROFILE", "LOCALAPPDATA", "APPDATA", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"]
+                .iter()
+                .filter_map(|name| var(name).map(PathBuf::from))
+                .filter(|root| root.is_absolute())
+                .collect(),
         }
     }
 
@@ -123,7 +131,7 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(45);
 
 pub fn probe(path: &Path) -> Result<NodeVersion, String> {
     if !path.is_file() {
-        return Err("not there".into());
+        return Err(NOT_THERE.into());
     }
     let mut command = node_command(path);
     command.arg("--version").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
@@ -170,10 +178,16 @@ pub(crate) fn hide_window(command: &mut Command) {
 pub(crate) fn hide_window(_command: &mut Command) {}
 
 pub fn find_node(search: &NodeSearch, minimum: NodeVersion) -> Result<FoundNode, Vec<(PathBuf, String)>> {
-    find_with(&search.candidates(cfg!(windows)), minimum, probe)
+    let windows = cfg!(windows);
+    find_with(&search.candidates(windows), minimum, |path| vet(search, path, windows), probe)
 }
 
-pub fn find_with(candidates: &[PathBuf], minimum: NodeVersion, probe: impl Fn(&Path) -> Result<NodeVersion, String>) -> Result<FoundNode, Vec<(PathBuf, String)>> {
+pub fn find_with(
+    candidates: &[PathBuf],
+    minimum: NodeVersion,
+    vet: impl Fn(&Path) -> Result<PathBuf, String>,
+    probe: impl Fn(&Path) -> Result<NodeVersion, String>,
+) -> Result<FoundNode, Vec<(PathBuf, String)>> {
     let mut tried = Vec::new();
     let mut seen = HashSet::new();
     for path in candidates {
@@ -181,10 +195,18 @@ pub fn find_with(candidates: &[PathBuf], minimum: NodeVersion, probe: impl Fn(&P
         if !seen.insert(real) {
             continue;
         }
-        match probe(path) {
-            Ok(version) if version >= minimum => return Ok(FoundNode { path: path.clone(), version }),
+        let runnable = match vet(path) {
+            Ok(runnable) => runnable,
+            Err(reason) if reason == NOT_THERE => continue,
+            Err(reason) => {
+                tried.push((path.clone(), reason));
+                continue;
+            }
+        };
+        match probe(&runnable) {
+            Ok(version) if version >= minimum => return Ok(FoundNode { path: runnable, version }),
             Ok(version) => tried.push((path.clone(), format!("Node {version} is older than {minimum}"))),
-            Err(reason) if reason == "not there" => {}
+            Err(reason) if reason == NOT_THERE => {}
             Err(reason) => tried.push((path.clone(), reason)),
         }
     }
@@ -279,14 +301,14 @@ mod tests {
     #[test]
     fn the_first_new_enough_node_wins_and_the_others_are_explained() {
         let candidates: Vec<PathBuf> = ["/old/node", "/broken/node", "/missing/node", "/good/node", "/later/node"].iter().map(PathBuf::from).collect();
-        let found = find_with(&candidates, NodeVersion(22, 15, 0), |path| match path.to_str() {
+        let found = find_with(&candidates, NodeVersion(22, 15, 0), |path| Ok(path.to_path_buf()), |path| match path.to_str() {
             Some("/old/node") => Ok(NodeVersion(20, 1, 0)),
             Some("/broken/node") => Err("could not run it".into()),
             Some("/missing/node") => Err("not there".into()),
             _ => Ok(NodeVersion(26, 0, 0)),
         });
         assert_eq!(found.unwrap().path, PathBuf::from("/good/node"));
-        let failed = find_with(&candidates[..3], NodeVersion(22, 15, 0), |path| match path.to_str() {
+        let failed = find_with(&candidates[..3], NodeVersion(22, 15, 0), |path| Ok(path.to_path_buf()), |path| match path.to_str() {
             Some("/old/node") => Ok(NodeVersion(20, 1, 0)),
             Some("/broken/node") => Err("could not run it".into()),
             _ => Err("not there".into()),
@@ -294,6 +316,21 @@ mod tests {
         let tried = failed.unwrap_err();
         assert_eq!(tried.len(), 2, "a missing file is not worth reporting");
         assert!(tried[0].1.contains("older than 22.15.0"));
+    }
+
+    #[test]
+    fn a_skipped_node_is_never_run_and_says_why() {
+        let candidates: Vec<PathBuf> = ["C:/nvm4w/nodejs/node.exe", "C:/Program Files/nodejs/node.exe"].iter().map(PathBuf::from).collect();
+        let ran = std::cell::RefCell::new(Vec::new());
+        let vet = |path: &Path| if path.starts_with("C:/nvm4w") { Err("skipped".to_string()) } else { Ok(path.to_path_buf()) };
+        let found = find_with(&candidates, NodeVersion(22, 15, 0), vet, |path| {
+            ran.borrow_mut().push(path.to_path_buf());
+            Ok(NodeVersion(26, 0, 0))
+        });
+        assert_eq!(found.unwrap().path, candidates[1]);
+        assert_eq!(*ran.borrow(), vec![candidates[1].clone()]);
+        let alone = find_with(&candidates[..1], NodeVersion(22, 15, 0), vet, |_| Ok(NodeVersion(26, 0, 0)));
+        assert_eq!(alone.unwrap_err(), vec![(candidates[0].clone(), "skipped".to_string())]);
     }
 
     #[test]

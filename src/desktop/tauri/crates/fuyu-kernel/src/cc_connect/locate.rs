@@ -85,7 +85,7 @@ fn on_path(paths: &OsStr, is_file: impl Fn(&Path) -> bool) -> Option<PathBuf> {
 
 #[cfg(windows)]
 fn installed_exe() -> Option<PathBuf> {
-    install_roots().iter().find_map(|root| in_folder(&root.join(FOLDER)))
+    install_roots(|name| env::var_os(name)).iter().find_map(|root| in_folder(&root.join(FOLDER)))
 }
 
 #[cfg(not(windows))]
@@ -98,12 +98,14 @@ fn installed_exe() -> Option<PathBuf> {
 }
 
 #[cfg(any(windows, test))]
-fn install_roots() -> Vec<PathBuf> {
-    let mut roots: Vec<PathBuf> = ["C:", "D:"]
-        .iter()
-        .flat_map(|drive| ["Program Files", "Program Files (x86)"].map(|dir| PathBuf::from(format!(r"{drive}\{dir}"))))
-        .collect();
-    roots.extend(env::var_os("LOCALAPPDATA").map(|local| PathBuf::from(local).join("Programs")));
+fn install_roots(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Vec<PathBuf> {
+    let mut roots: Vec<PathBuf> = Vec::new();
+    let found = ["ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"].into_iter().filter_map(&var).map(PathBuf::from);
+    for root in found.chain(var("LOCALAPPDATA").map(|local| PathBuf::from(local).join("Programs"))) {
+        if root.is_absolute() && !roots.contains(&root) {
+            roots.push(root);
+        }
+    }
     roots
 }
 
@@ -262,10 +264,17 @@ mod tests {
 
     #[test]
     fn installers_folders_and_unix_bin_dirs_stay_ordered_without_duplicates() {
-        let roots = install_roots();
-        for root in [r"C:\Program Files", r"C:\Program Files (x86)", r"D:\Program Files", r"D:\Program Files (x86)"] {
-            assert!(roots.iter().any(|have| have == Path::new(root)), "{root}");
-        }
+        let base = if cfg!(windows) { "C:/" } else { "/c/" };
+        let at = |rest: &str| PathBuf::from(format!("{base}{rest}"));
+        let system = |name: &str| match name {
+            "ProgramFiles" | "ProgramW6432" => Some(at("Program Files").into_os_string()),
+            "ProgramFiles(x86)" => Some(at("Program Files (x86)").into_os_string()),
+            "LOCALAPPDATA" => Some(at("Users/me/AppData/Local").into_os_string()),
+            _ => None,
+        };
+        assert_eq!(install_roots(system), [at("Program Files"), at("Program Files (x86)"), at("Users/me/AppData/Local").join("Programs")]);
+        assert!(install_roots(|_| None).is_empty(), "no guessed drive letters such as D:\\Program Files");
+        assert!(install_roots(|_| Some(OsString::from("relative"))).is_empty());
         let dirs = unix_install_dirs(Some(Path::new("/Users/me")), &[PathBuf::from("/opt/homebrew/bin"), PathBuf::from("/Users/me/.nvm/versions/node/v22.0.0/bin")]);
         assert_eq!(
             dirs,

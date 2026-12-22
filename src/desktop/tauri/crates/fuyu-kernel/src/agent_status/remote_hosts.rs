@@ -35,6 +35,7 @@ pub struct SshTarget {
 pub fn is_valid_alias(alias: &str) -> bool {
     (1..=64).contains(&alias.len())
         && !alias.starts_with('-')
+        && !alias.chars().all(|c| c == '.')
         && alias.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '@'))
 }
 
@@ -218,6 +219,9 @@ mod tests {
         assert!(!is_valid_alias("-oProxyCommand=calc"));
         assert!(!is_valid_alias("a b"));
         assert!(!is_valid_alias(""));
+        for folder_like in [".", "..", "..."] {
+            assert!(!is_valid_alias(folder_like), "{folder_like} would point the mirror and ssh config outside their folders");
+        }
     }
 
     #[test]

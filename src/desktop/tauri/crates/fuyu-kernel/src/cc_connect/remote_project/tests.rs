@@ -48,7 +48,7 @@ fn the_token_travels_inside_base64_and_never_as_shell_text() {
 #[test]
 fn it_writes_only_over_the_config_it_read_and_backs_it_up_first() {
     let script = write_script(&seen(Some("old")), "pc", "\nblock\n", "20261115-120000");
-    assert!(script.starts_with("c=\"$HOME/.cc-connect/config.toml\"\nb=\"$c.bak-fuyu-\"'20261115-120000'\n"));
+    assert!(script.starts_with("umask 077\nc=\"$HOME/.cc-connect/config.toml\"\nb=\"$c.bak-fuyu-\"'20261115-120000'\n"));
     assert!(script.contains("[ \"$now\" = '123 45' ] || { echo CHANGED; exit 0; }"));
     let backup = script.find("cp -p \"$c\" \"$b\"").unwrap();
     assert!(backup < script.find("> \"$c.fuyu.tmp\"").unwrap());
@@ -89,6 +89,9 @@ fn the_scripts_run_under_sh_backing_up_and_restoring() {
     parse_write("pc", &run(&write_script(&first, "a", &block, "1"))).unwrap();
     let config = home.join(".cc-connect").join("config.toml");
     let after_first = fs::read_to_string(&config).unwrap();
+    let mode = |path: &std::path::Path| std::os::unix::fs::PermissionsExt::mode(&fs::metadata(path).unwrap().permissions()) & 0o777;
+    assert_eq!(mode(&home.join(".cc-connect")), 0o700, "other users on the server cannot look inside");
+    assert_eq!(mode(&config), 0o600);
     assert!(after_first.starts_with("# cc-connect configuration") && after_first.contains("name = \"a\""));
 
     let second = parse_read(&run(&read_script("~/work")));
@@ -96,6 +99,7 @@ fn the_scripts_run_under_sh_backing_up_and_restoring() {
     assert_eq!(parse_write("pc", &run(&write_script(&first, "b", &block, "2"))).unwrap_err().code(), "ccConnect.remoteChanged");
     parse_write("pc", &run(&write_script(&second, "b", &block, "2"))).unwrap();
     assert_eq!(fs::read_to_string(home.join(".cc-connect").join("config.toml.bak-fuyu-2")).unwrap(), after_first);
+    assert_eq!(mode(&home.join(".cc-connect").join("config.toml.bak-fuyu-2")), 0o600);
     assert!(fs::read_to_string(&config).unwrap().contains("name = \"b\""));
 
     let third = parse_read(&run(&read_script("~/work")));
