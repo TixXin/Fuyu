@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use super::provider::{find_provider, is_loopback_url, models_url, Provider};
-use super::request::resolve_secret;
+use super::request::{check_key_origin, resolve_secret};
 use super::address;
 use fuyu_base::user_error::UserError;
 
@@ -41,7 +41,9 @@ pub async fn list_provider_models(
 ) -> Result<Vec<String>, UserError> {
     let lookup = Arc::clone(hooks);
     let target = tokio::task::spawn_blocking(move || {
-        resolve_target(provider.as_deref(), base_url.as_deref(), |provider| lookup.translation_secret(provider.id), || lookup.translation_address())
+        let target = resolve_target(provider.as_deref(), base_url.as_deref(), |provider| lookup.translation_secret(provider.id), || lookup.translation_address())?;
+        check_key_origin(lookup.as_ref(), target.provider, &target.endpoint, target.secret.is_some())?;
+        Ok::<_, UserError>(target)
     })
     .await
     .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))??;

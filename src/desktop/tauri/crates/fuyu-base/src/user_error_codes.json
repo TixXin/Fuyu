@@ -440,6 +440,7 @@
   "translation.direction",
   "translation.empty",
   "translation.key",
+  "translation.keyAddressChanged",
   "translation.modelLong",
   "translation.noAddress",
   "translation.noKey",

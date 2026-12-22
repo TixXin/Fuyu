@@ -207,6 +207,7 @@ export type ErrorCode =
   | "translation.tooLong"
   | "translation.direction"
   | "translation.noKey"
+  | "translation.keyAddressChanged"
   | "translation.status"
   | "planUsage.key"
   | "relayBalance.provider"
@@ -709,6 +710,7 @@ export const zhCN: ErrorsText = {
     "translation.tooLong": ({ max }) => `单次最多翻译 ${max} 个字符。`,
     "translation.direction": "不支持的翻译方向。",
     "translation.noKey": ({ service }) => `请先配置${service}的 API 密钥。`,
+    "translation.keyAddressChanged": ({ service, origin }) => `${service}的地址改成了 ${origin}，和保存 API 密钥时的不一样。为了不把密钥发到别处，请在「设置 > AI 服务」里重新填一次密钥。`,
     "translation.status": ({ service, status }) => `${service} 返回 HTTP ${status}，请检查密钥、模型名称或额度。`,
     "planUsage.key": "API Key 格式不对。",
     "relayBalance.provider": "不认识这个中转站。",
@@ -1208,6 +1210,7 @@ export const en: ErrorsText = {
     "translation.tooLong": ({ max }) => `At most ${max} characters at a time.`,
     "translation.direction": "Unsupported translation direction.",
     "translation.noKey": ({ service }) => `Set up the API key for ${service} first.`,
+    "translation.keyAddressChanged": ({ service, origin }) => `The address of ${service} changed to ${origin} since its API key was saved. To keep the key from going elsewhere, enter it again in Settings > AI services.`,
     "translation.status": ({ service, status }) => `${service} answered HTTP ${status}; check the key, the model name or the quota.`,
     "planUsage.key": "That does not look like an API key.",
     "relayBalance.provider": "That relay is not supported.",

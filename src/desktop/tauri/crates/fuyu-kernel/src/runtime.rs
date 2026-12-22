@@ -58,6 +58,14 @@ pub trait KernelHooks: Send + Sync {
         Ok(false)
     }
 
+    fn translation_key_origins(&self) -> Result<Vec<String>, UserError> {
+        Ok(Vec::new())
+    }
+
+    fn approve_translation_key_origin(&self, _origin: &str) -> Result<(), UserError> {
+        Ok(())
+    }
+
     fn calendar_snapshot_updated(&self, _snapshot: &crate::calendar::snapshot::CalendarSnapshot, _sources: &[crate::calendar::sources::CalendarSource]) {}
 
     fn read_calendar_secret(&self, _id: &str) -> Result<Option<String>, UserError> {
