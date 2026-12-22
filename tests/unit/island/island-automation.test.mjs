@@ -155,6 +155,19 @@ test("idle tucking is opt-in and activity, page changes and duration edits resta
   assert.equal(app.timerCount, 0);
 });
 
+test("idle tucking counts again while the panel is being edited", () => {
+  let tucks = 0;
+  let editing = true;
+  const tuck = () => { tucks++; };
+  const app = mount("useIdleTuck", [true, 2, false, "expanded:fuyu", tuck, () => editing]);
+  app.tick(20_000);
+  assert.equal(tucks, 0);
+  assert.equal(app.timerCount, 1);
+  editing = false;
+  app.tick(2_000);
+  assert.equal(tucks, 1);
+});
+
 test("idle tucking waits for drag and IME completion and cleans up when disabled or unmounted", () => {
   let tucks = 0;
   const tuck = () => { tucks++; };

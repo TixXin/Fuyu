@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import { islandContributions } from "../../../src/desktop/ui/features/plugin-kernel/useIslandContributions";
+import { setCollapseHold } from "../../../src/desktop/ui/lib/island-collapse-hold/store";
 import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settingsDefaults";
 import {
   FOREGROUND_APP_CHANGED_EVENT,
@@ -11,6 +12,7 @@ import {
   setIslandBannerRect,
   type ForegroundApp,
 } from "../../../src/desktop/ui/windows/island/api";
+import { startPanelEditing, stopPanelEditing } from "../../../src/desktop/ui/windows/island/custom-panels/panelEditing";
 import { useGameMode } from "../../../src/desktop/ui/windows/island/useGameMode";
 import { useIslandNavigation } from "../../../src/desktop/ui/windows/island/useIslandNavigation";
 import { useIslandTucking } from "../../../src/desktop/ui/windows/island/useIslandTucking";
@@ -28,17 +30,21 @@ mockIPC((command) => {
   return null;
 }, { shouldMockEvents: true });
 
-const settings = { ...DEFAULT_SETTINGS, autoTuck: false };
+const idleOff = { ...DEFAULT_SETTINGS, autoTuck: false };
+const idleOn = { ...idleOff, autoTuck: true, autoTuckSeconds: 0.3 };
 let island: ReturnType<typeof useIslandNavigation>;
 let setEnabled: (value: boolean) => void;
 let setOpensPanel: (value: boolean) => void;
+let setSettings: (value: typeof idleOff) => void;
 let tuckings = 0;
 
 function Harness() {
   const [enabled, changeEnabled] = useState(true);
   const [opensPanel, changeOpensPanel] = useState(false);
+  const [settings, changeSettings] = useState(idleOff);
   setEnabled = changeEnabled;
   setOpensPanel = changeOpensPanel;
+  setSettings = changeSettings;
   const navigation = useIslandNavigation();
   island = navigation;
   const autoTucked = navigation.tuckSource === "auto";
@@ -187,6 +193,40 @@ async function runChecks() {
     await act(async () => setEnabled(true));
     await wait(100);
     check(tuckings === 0 && state() === "collapsed/out", "重新打开开关时不按关掉前的窗口贴边");
+
+    await act(async () => {
+      islandContributions.remove("media", "playing");
+      island.openIslandPage("todo");
+      setSettings({ ...idleOn, collapseMode: "manual" });
+    });
+    await wait(1_000);
+    check(state() === "expanded/out", "只点按钮才收起时，展开着闲置也不贴边");
+    await act(async () => setSettings({ ...idleOn, collapseMode: "outside" }));
+    await settle("collapsed/tucked", "其他收起方式照旧，闲置后贴边");
+    await act(async () => {
+      island.openIslandPage("translation");
+      setCollapseHold("fixture", "translation", true);
+    });
+    await wait(1_000);
+    check(state() === "expanded/out", "页面有内容不收起时，闲置也不贴边");
+    await act(async () => setCollapseHold("fixture", "translation", false));
+    await settle("collapsed/tucked", "页面清空后，闲置照常贴边");
+    await act(async () => {
+      island.openIslandPage("todo");
+      startPanelEditing("fuyu");
+    });
+    await wait(1_000);
+    check(state() === "expanded/out", "正在编辑面板时不贴边");
+    await act(async () => stopPanelEditing());
+    await settle("collapsed/tucked", "编辑完再闲置，照常贴边");
+    await act(async () => island.revealIsland());
+    await act(async () => setSettings({ ...idleOn, collapseMode: "manual" }));
+    await settle("collapsed/tucked", "收起着的岛闲置后照常贴边");
+    await act(async () => {
+      setSettings(idleOff);
+      island.revealIsland();
+    });
+    await settle("collapsed/out");
 
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
     results.dataset.result = "passed";

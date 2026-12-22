@@ -1,12 +1,15 @@
 import { useEffect } from "react";
 import { listenIslandRevealRequested } from "./api";
 
+const neverBusy = () => false;
+
 export function useIdleTuck(
   enabled: boolean,
   seconds: number,
   isTucked: boolean,
   view: string,
   onTuck: () => void,
+  isBusy: () => boolean = neverBusy,
 ) {
   useEffect(() => {
     if (!enabled || isTucked) return;
@@ -16,7 +19,7 @@ export function useIdleTuck(
     const reset = () => {
       window.clearTimeout(timer);
       if (!pointerDown && !composing && !document.hidden) {
-        timer = window.setTimeout(onTuck, seconds * 1_000);
+        timer = window.setTimeout(() => (isBusy() ? reset() : onTuck()), seconds * 1_000);
       }
     };
     const startPointer = () => { pointerDown = true; reset(); };
@@ -43,7 +46,7 @@ export function useIdleTuck(
       window.removeEventListener("compositionend", endComposition, true);
       window.removeEventListener("blur", blur);
     };
-  }, [enabled, isTucked, onTuck, seconds, view]);
+  }, [enabled, isBusy, isTucked, onTuck, seconds, view]);
 }
 
 export function useRevealOnRequest(onReveal: () => void) {

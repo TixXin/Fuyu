@@ -74,6 +74,13 @@ export function shouldShowCollapseButton({
   return holdOpen || resolvePageCollapseMode(collapseMode, pageCollapseModes, page) === "manual";
 }
 
+export function staysOpenWhenIdle({
+  expanded,
+  ...policy
+}: { expanded: boolean } & Parameters<typeof shouldShowCollapseButton>[0]): boolean {
+  return expanded && shouldShowCollapseButton(policy);
+}
+
 export function shouldAllowBlankCollapse({
   collapseMode,
   pageCollapseModes,
