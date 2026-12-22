@@ -274,6 +274,19 @@ test("the host roster and the windows' roster leave the same local settings behi
   assert.deepEqual(fresh, reconcileRoster([], local, installed));
 });
 
+test("this device's own settings are never reported as differing, also with empty keys and paths", () => {
+  for (const config of [{ sync: { server: "https://a.example", token: "" } }, { accounts: [{ name: "one", token: "" }] }, { editor: { path: "", theme: "dark" } }, { sync: { token: "k", list: [] }, empty: {} }]) {
+    const mine = weather(config);
+    assert.deepEqual(rosterGaps([rosterItemOf(mine)], EMPTY, [mine]).differing, [], JSON.stringify(config));
+  }
+});
+
+test("a field this device's form does not have is not a difference", () => {
+  const mine = { ...weather({ city: "Paris" }), schema: { properties: { city: {} } } };
+  assert.deepEqual(rosterGaps([weather({ city: "Paris", later: 1 })], EMPTY, [mine]).differing, []);
+  assert.equal(rosterGaps([weather({ city: "Rome", later: 1 })], EMPTY, [mine]).differing.length, 1);
+});
+
 test("values that stay on this computer are not reported as differing", () => {
   const differing = (config, mine, localKeys) => rosterGaps([weather(config)], EMPTY, [{ id: "@fuyu/weather", source: "market", enabled: true, config: mine, localKeys }]).differing.length;
   assert.equal(differing({ sync: { target: "cloud" } }, { sync: { target: "/Users/me/notes" } }), 0);

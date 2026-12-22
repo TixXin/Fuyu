@@ -2,8 +2,11 @@ import type { PluginSettings } from "./pluginConfigKeys.mjs";
 
 export type ConfigPlan = { values: PluginSettings; held: string[]; kept: string[] };
 
+export type AddressMove = { key: string; value: string; current: string | null };
+
+export function addressMoves(before: PluginSettings, after: PluginSettings): AddressMove[];
 export function planConfig(
   wanted: PluginSettings,
-  here?: { values?: PluginSettings; schema?: unknown; localKeys?: readonly string[] | null; hasSecrets?: boolean },
+  here?: { values?: PluginSettings; schema?: unknown; localKeys?: readonly string[] | null; hasSecrets?: boolean; ignoredKeys?: readonly string[] },
   moveAddresses?: boolean,
 ): ConfigPlan;

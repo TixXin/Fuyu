@@ -9,7 +9,7 @@ export type MissingPlan = {
 };
 
 export type RosterClients = {
-  getConfig: (id: string) => Promise<{ schema: PluginConfigSchema | null; values: RosterConfig; hasSecrets?: boolean }>;
+  getConfig: (id: string) => Promise<{ schema: PluginConfigSchema | null; values: RosterConfig; hasSecrets?: boolean; ignoredKeys?: readonly string[] }>;
   setConfig: (id: string, values: RosterConfig) => Promise<unknown>;
   install: (name: string) => Promise<unknown>;
   setEnabled: (id: string, enabled: boolean) => Promise<unknown>;

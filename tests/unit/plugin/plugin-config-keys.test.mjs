@@ -31,11 +31,13 @@ test("a plugin declares a field as local with localOnly, and file and folder fie
 });
 
 test("addresses are found by name or by how the value looks", () => {
-  assert.deepEqual(addressesOf({ server: "nas", port: 80, mirror: "https://m.example", gateway: "gw.example:8443", city: "St. Paul", mail: "me@example.com", feeds: [{ url: "https://f.example" }] }), [
+  assert.deepEqual(addressesOf({ server: "nas", port: 80, mirror: "https://m.example", gateway: "gw.example:8443", ip: "10.0.0.2", smtp: "mail.example", city: "St. Paul", mail: "me@example.com", feeds: [{ url: "https://f.example" }] }), [
     { key: "server", value: "nas" },
     { key: "port", value: "80" },
     { key: "mirror", value: "https://m.example" },
     { key: "gateway", value: "gw.example:8443" },
+    { key: "ip", value: "10.0.0.2" },
+    { key: "smtp", value: "mail.example" },
     { key: "feeds.url", value: "https://f.example" },
   ]);
   assert.deepEqual(planConfig({ server: "" }, { values: { server: "https://a.example" } }).held, ["server"], "clearing an address moves the plugin to its built-in one");
@@ -50,7 +52,7 @@ test("the windows treat the same field names as secrets as the kernel does", () 
   assert.deepEqual(planConfig({ sync: null }, { values: { sync: { Cookie: "a" } } }).values, { sync: { Cookie: "a" } });
   assert.deepEqual(
     planConfig({ sync: { every: 10 } }, { values: { sync: { auth: { Cookie: "a", old: 1 }, accounts: [{ name: "work", token: "k" }], every: 5 } } }).values,
-    { sync: { every: 10, auth: { Cookie: "a" }, accounts: [{ name: "work", token: "k" }] } },
+    { sync: { every: 10, auth: { Cookie: "a", old: 1 }, accounts: [{ name: "work", token: "k" }] } },
   );
   assert.deepEqual(planConfig({ server: "https://b.example" }, { values: { server: "https://a.example", authorization: "x" }, hasSecrets: false }).held, ["server"]);
   assert.deepEqual(planConfig({ server: "https://b.example" }, { values: { server: "https://a.example", accounts: [{ token: "k" }] }, hasSecrets: false }).held, ["server"]);

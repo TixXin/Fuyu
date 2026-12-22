@@ -8,10 +8,10 @@ const LOCAL_WORDS = new Set([
 const LOCAL_ENDING = /(?:paths?|dir|folder|exe)$/;
 const LOCAL_PATH = /^(?:[A-Za-z]:[\\/]|\\\\|file:\/\/|~\/|\/(?:Users|home|Applications|Volumes|Library|opt|usr|bin|tmp|private|var|etc)\/)/;
 const FILE_URL = /^file:\/\//i;
-const ADDRESS_WORDS = new Set(["url", "urls", "uri", "uris", "endpoint", "endpoints", "host", "hosts", "hostname", "server", "servers", "proxy", "port"]);
+const ADDRESS_WORDS = new Set(["url", "urls", "uri", "uris", "endpoint", "endpoints", "host", "hosts", "hostname", "server", "servers", "homeserver", "proxy", "port"]);
 const ADDRESS_ENDING = /(?:url|uri)$/;
 const ADDRESS_VALUE = /^[a-z][a-z0-9+.-]*:\/\//i;
-const HOST_WORDS = new Set(["address", "addr", "domain", "origin", "gateway", "relay", "api", "base", "site"]);
+const HOST_WORDS = new Set(["address", "addr", "domain", "origin", "gateway", "relay", "api", "base", "site", "ip", "smtp", "imap", "instance"]);
 const HOST_VALUE = /^(?:localhost|\[[0-9a-f:]+\]|[a-z0-9-]+(?:\.[a-z0-9-]+)+)(?::\d+)?(?:\/\S*)?$/i;
 export const SECRET_WORDS = ["password", "passwd", "token", "secret", "authcode", "apikey", "credential", "cookie", "authorization", "bearer", "webhook", "privatekey", "accesskey"];
 export const LEGACY_SECRET_WORDS = SECRET_WORDS.slice(0, 7);
@@ -98,11 +98,11 @@ function namesAddress(key) {
   return keyWords(key).some((word) => ADDRESS_WORDS.has(word) || ADDRESS_ENDING.test(word));
 }
 
-export function addressEntries(config) {
+export function addressEntries(config, labelOf = (_item, index) => index) {
   const found = [];
   const walk = (value, name, key, at) => {
     if (Array.isArray(value)) {
-      for (const [index, item] of value.entries()) walk(item, name, key, `${at}[${index}]`);
+      for (const [index, item] of value.entries()) walk(item, name, key, `${at}[${labelOf(item, index, value, name)}]`);
     } else if (isPlainObject(value)) {
       for (const [inner, next] of Object.entries(value)) walk(next, inner, key === "" ? inner : `${key}.${inner}`, `${at}.${inner}`);
     } else if (typeof value === "string" || typeof value === "number") {

@@ -23,6 +23,8 @@ export type InstalledPlugin = {
   enabled: boolean;
   config: RosterConfig | null;
   localKeys?: readonly string[];
+  schema?: unknown;
+  ignoredKeys?: readonly string[];
 };
 
 export type RosterLocal = {
@@ -192,7 +194,7 @@ function sameValue(a: unknown, b: unknown): boolean {
 
 function configDiffers(wanted: RosterConfig, plugin: InstalledPlugin) {
   const current = plugin.config ?? {};
-  const { values, kept } = planConfig(wanted, { values: current, localKeys: plugin.localKeys, hasSecrets: false }, true);
+  const { values, kept } = planConfig(wanted, { values: current, localKeys: plugin.localKeys, schema: plugin.schema, ignoredKeys: plugin.ignoredKeys, hasSecrets: false }, true);
   return kept.length > 0 || Object.keys(values).some((field) => !sameValue(values[field], current[field]));
 }
 

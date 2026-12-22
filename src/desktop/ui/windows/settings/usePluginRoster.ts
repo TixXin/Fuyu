@@ -40,7 +40,7 @@ export function usePluginRoster(snapshot: MarketCatalogSnapshot | null) {
     };
   }, [wanted, snapshot, asked]);
   const installed = useMemo<InstalledPlugin[]>(
-    () => (snapshot?.installed ?? []).map(({ id, source, enabled }) => ({ id, source, enabled, config: configs[id]?.values ?? null, localKeys: declaredLocalKeys(configs[id]?.schema) })),
+    () => (snapshot?.installed ?? []).map(({ id, source, enabled }) => ({ id, source, enabled, config: configs[id]?.values ?? null, localKeys: declaredLocalKeys(configs[id]?.schema), schema: configs[id]?.schema, ignoredKeys: configs[id]?.ignoredKeys })),
     [configs, snapshot],
   );
   const gaps = useMemo(() => rosterGaps(snapshot ? roster : [], local, installed), [installed, local, roster, snapshot]);
