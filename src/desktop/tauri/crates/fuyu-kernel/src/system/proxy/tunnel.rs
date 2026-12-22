@@ -72,36 +72,52 @@ pub fn connect_tcp_resolved(
 }
 
 pub fn connect_hops(hops: &[Hop], target_host: &str, target_port: u16, timeout: Duration) -> io::Result<Connected> {
-    let mut last_error = None;
-    let mut tls_proxy = None;
+    connect_hops_with(hops, |hop| match hop {
+        Hop::Direct => connect_direct(target_host, target_port, timeout).map(|stream| Connected { stream, proxy: None }),
+        Hop::Proxy(url) => connect_via_proxy(url, target_host, target_port, timeout).map(|stream| Connected {
+            stream,
+            proxy: Some(redact_url(url)),
+        }),
+    })
+}
+
+pub(super) fn connect_hops_with<T>(hops: &[Hop], mut attempt_hop: impl FnMut(&Hop) -> io::Result<T>) -> io::Result<T> {
+    let mut dead_proxy = None;
+    let mut encrypted_proxy = None;
     for (index, hop) in hops.iter().enumerate() {
-        let attempt = match hop {
-            Hop::Direct => connect_direct(target_host, target_port, timeout).map(|stream| Connected { stream, proxy: None }),
-            Hop::Proxy(url) => connect_via_proxy(url, target_host, target_port, timeout).map(|stream| Connected {
-                stream,
-                proxy: Some(redact_url(url)),
-            }),
-        };
-        match attempt {
+        let error = match attempt_hop(hop) {
             Ok(connected) => return Ok(connected),
-            Err(error) => {
-                let found = connect_fault(&error).map(|found| found.fault);
-                let skip = matches!(found, Some(ConnectFault::ProxyUnreachable | ConnectFault::ProxyTls));
-                if !skip || index + 1 == hops.len() {
-                    return Err(match hop {
-                        Hop::Direct => tls_proxy.unwrap_or(error),
-                        Hop::Proxy(_) => error,
-                    });
+            Err(error) => error,
+        };
+        let found = connect_fault(&error).map(|found| found.fault);
+        if index + 1 < hops.len() {
+            match found {
+                Some(ConnectFault::ProxyUnreachable) => {
+                    dead_proxy = Some(error);
+                    continue;
                 }
-                if found == Some(ConnectFault::ProxyTls) {
-                    tls_proxy = Some(error);
-                } else {
-                    last_error = Some(error);
+                Some(ConnectFault::ProxyTls) => {
+                    encrypted_proxy = Some(error);
+                    continue;
                 }
+                _ => {}
             }
         }
+        return Err(match hop {
+            Hop::Direct if encrypted_proxy.is_some() && !no_network(&error) => dead_proxy.or(encrypted_proxy).unwrap_or(error),
+            Hop::Proxy(_) if found == Some(ConnectFault::ProxyTls) => dead_proxy.unwrap_or(error),
+            _ => error,
+        });
     }
-    Err(last_error.unwrap_or_else(|| io::Error::new(io::ErrorKind::AddrNotAvailable, "no route")))
+    Err(io::Error::new(io::ErrorKind::AddrNotAvailable, "no route"))
+}
+
+fn no_network(error: &io::Error) -> bool {
+    matches!(error.kind(), io::ErrorKind::NetworkUnreachable | io::ErrorKind::NetworkDown)
+}
+
+fn unreachable(error: &io::Error) -> bool {
+    no_network(error) || error.kind() == io::ErrorKind::HostUnreachable
 }
 
 pub fn order_addresses(addresses: impl Iterator<Item = SocketAddr>) -> Vec<SocketAddr> {
@@ -116,14 +132,24 @@ fn connect_direct(host: &str, port: u16, timeout: Duration) -> io::Result<TcpStr
         let kind = error.kind();
         fault(ConnectFault::Dns, None, kind, format!("could not resolve {host}: {error}"))
     })?;
+    connect_addresses(&order_addresses(addresses), |address| TcpStream::connect_timeout(address, timeout)).map_err(|error| {
+        error.unwrap_or_else(|| fault(ConnectFault::Dns, None, io::ErrorKind::AddrNotAvailable, format!("{host} has no address")))
+    })
+}
+
+pub(super) fn connect_addresses<T>(
+    addresses: &[SocketAddr],
+    mut connect: impl FnMut(&SocketAddr) -> io::Result<T>,
+) -> Result<T, Option<io::Error>> {
     let mut last_error = None;
-    for address in order_addresses(addresses) {
-        match TcpStream::connect_timeout(&address, timeout) {
-            Ok(stream) => return Ok(stream),
+    for address in addresses {
+        match connect(address) {
+            Ok(connected) => return Ok(connected),
+            Err(error) if unreachable(&error) && last_error.as_ref().is_some_and(|kept| !unreachable(kept)) => {}
             Err(error) => last_error = Some(error),
         }
     }
-    Err(last_error.unwrap_or_else(|| fault(ConnectFault::Dns, None, io::ErrorKind::AddrNotAvailable, format!("{host} has no address"))))
+    Err(last_error)
 }
 
 fn connect_via_proxy(proxy_url: &str, target_host: &str, target_port: u16, timeout: Duration) -> io::Result<TcpStream> {

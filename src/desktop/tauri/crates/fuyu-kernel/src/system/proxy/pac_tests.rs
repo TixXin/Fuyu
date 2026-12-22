@@ -4,7 +4,7 @@ use std::{
         atomic::{AtomicUsize, Ordering},
         Mutex, PoisonError,
     },
-    io::{Read, Write},
+    io::{ErrorKind, Read, Write},
     net::{SocketAddr, TcpListener},
     thread,
     time::Duration,
@@ -14,8 +14,8 @@ use super::config::{AutoProxy, Hop, ProxyTarget, ResolvedProxy};
 use super::pac::{clear_cache, evaluate_and_store, parse_pac_result, resolve_or_defer, target_url, Evaluator, PacSource, Wait};
 use super::system_detect::{parse_scutil_config, OsProxyConfig};
 use super::tunnel::{
-    connect_fault, connect_hops, connect_status_fault, order_addresses, parse_connect_status, proxy_authenticate_schemes,
-    socks5_reply_fault, ConnectFault,
+    connect_addresses, connect_fault, connect_hops, connect_hops_with, connect_status_fault, fault, order_addresses, parse_connect_status,
+    proxy_authenticate_schemes, socks5_reply_fault, ConnectFault,
 };
 
 fn proxy(url: &str) -> Hop {
@@ -302,6 +302,70 @@ fn an_https_proxy_from_a_pac_is_never_spoken_to_in_the_clear() {
     let error = connect(&format!("{https}; DIRECT"), mail_port).err().expect("nothing listens");
     assert_eq!(connect_fault(&error).map(|found| found.fault), Some(ConnectFault::ProxyTls));
     assert!(tls_proxy.accept().is_err(), "the proxy was contacted without encryption");
+}
+
+#[test]
+fn a_dead_http_fallback_after_an_https_proxy_is_reported_when_direct_also_fails() {
+    let tls_proxy = TcpListener::bind("127.0.0.1:0").expect("bind tls proxy");
+    let tls_port = tls_proxy.local_addr().expect("addr").port();
+    let dead = TcpListener::bind("127.0.0.1:0").expect("bind dead proxy");
+    let dead_port = dead.local_addr().expect("addr").port();
+    drop(dead);
+    let closed_target = TcpListener::bind("127.0.0.1:0").expect("bind target");
+    let target_port = closed_target.local_addr().expect("addr").port();
+    drop(closed_target);
+
+    let pac = format!("HTTPS 127.0.0.1:{tls_port}; PROXY 127.0.0.1:{dead_port}; DIRECT");
+    let error = connect_hops(&parse_pac_result(&pac), "127.0.0.1", target_port, Duration::from_secs(1))
+        .err()
+        .expect("all hops fail");
+    let found = connect_fault(&error).expect("typed");
+    assert_eq!(found.fault, ConnectFault::ProxyUnreachable);
+    assert_eq!(found.proxy.as_deref(), Some(format!("http://127.0.0.1:{dead_port}").as_str()));
+}
+
+fn reported_for(pac: &str, direct: [ErrorKind; 2]) -> (Option<ConnectFault>, Option<String>, ErrorKind) {
+    let addresses: [SocketAddr; 2] = ["192.0.2.1:993".parse().expect("v4"), "[2001:db8::1]:993".parse().expect("v6")];
+    let error = connect_hops_with::<()>(&parse_pac_result(pac), |hop| match hop {
+        Hop::Proxy(url) if url.starts_with("https:") => {
+            Err(fault(ConnectFault::ProxyTls, Some(url), ErrorKind::Unsupported, "encrypted proxy"))
+        }
+        Hop::Proxy(url) => Err(fault(ConnectFault::ProxyUnreachable, Some(url), ErrorKind::ConnectionRefused, "dead proxy")),
+        Hop::Direct => connect_addresses(&addresses, |address| Err(direct[usize::from(address.is_ipv6())].into()))
+            .map_err(|error| error.expect("both addresses were tried")),
+    })
+    .expect_err("every way fails");
+    let found = connect_fault(&error);
+    (found.map(|found| found.fault), found.and_then(|found| found.proxy.clone()), error.kind())
+}
+
+#[test]
+fn going_direct_counts_as_offline_only_when_no_address_has_a_network() {
+    let encrypted = (Some(ConnectFault::ProxyTls), Some("https://a".to_string()), ErrorKind::Unsupported);
+    let pac = "HTTPS a:443; DIRECT";
+    assert_eq!(reported_for(pac, [ErrorKind::TimedOut, ErrorKind::NetworkUnreachable]), encrypted);
+    assert_eq!(reported_for(pac, [ErrorKind::NetworkUnreachable, ErrorKind::TimedOut]), encrypted);
+    assert_eq!(
+        reported_for(pac, [ErrorKind::NetworkUnreachable, ErrorKind::NetworkUnreachable]),
+        (None, None, ErrorKind::NetworkUnreachable)
+    );
+    assert_eq!(reported_for("DIRECT", [ErrorKind::TimedOut, ErrorKind::NetworkUnreachable]), (None, None, ErrorKind::TimedOut));
+    assert_eq!(reported_for("DIRECT", [ErrorKind::ConnectionRefused, ErrorKind::HostUnreachable]), (None, None, ErrorKind::ConnectionRefused));
+}
+
+#[test]
+fn a_dead_proxy_fuyu_could_use_is_reported_before_an_encrypted_one() {
+    let blocked = [ErrorKind::TimedOut, ErrorKind::TimedOut];
+    let dead = (Some(ConnectFault::ProxyUnreachable), Some("http://b:8080".to_string()), ErrorKind::ConnectionRefused);
+    for pac in [
+        "HTTPS a:443; PROXY b:8080; DIRECT",
+        "PROXY b:8080; HTTPS a:443; DIRECT",
+        "HTTPS a:443; PROXY b:8080; HTTPS c:443; DIRECT",
+        "PROXY b:8080; HTTPS a:443",
+    ] {
+        assert_eq!(reported_for(pac, blocked), dead, "{pac}");
+    }
+    assert_eq!(reported_for("PROXY b:8080; DIRECT", blocked), (None, None, ErrorKind::TimedOut));
 }
 
 fn proxy_answering(reply: &'static [u8]) -> (u16, thread::JoinHandle<()>) {
