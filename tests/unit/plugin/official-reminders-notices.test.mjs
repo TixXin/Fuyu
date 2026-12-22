@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { apply as applyCountdown } from "../../../plugins/v3/official/countdown/src/host.ts";
 import { apply as applyHealth } from "../../../plugins/v3/official/health-reminders/src/host.ts";
 import { runOfficialHost } from "./officialHostHarness.mjs";
 
@@ -77,3 +78,10 @@ test("a quick restart keeps the time already sat", async (t) => {
 });
 
 const birthday = { id: "b", title: "Birthday", date: "2020-11-22", pinned: true, kind: "countdown", repeat: true };
+
+test("an advance reminder for a yearly date names this year's date", async (t) => {
+  const host = start(t, applyCountdown, { files: { "countdown.json": { items: [birthday], remindAhead: true, aheadDays: 3 } } });
+  await host.advance(6_000);
+  assert.equal(host.notices.length, 1);
+  assert.match(host.notices[0].body, /2026-11-22/);
+});
