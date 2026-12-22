@@ -6,6 +6,7 @@ npm 包 `fuyu-plugin`（SDK、命令行工具、测试宿主）和 `create-fuyu-
 
 ## 下一版
 
+- 手动安装且未信任的插件（随下一个浮屿版本）：用户信任它之前，浮屿不加载它的界面，只运行宿主代码；安装确认、插件列表和详情里都会写明「信任后才加载界面」。`npm run dev` 从文件夹加载的插件、市场里的插件、验过签名的安装包不受影响。`market/v1` 安装方法里的 `trusted` 参数不再生效，信任只能由用户在系统确认框里给。见 [清单和安装包](package.md#手动安装的插件受限运行)。
 - `agents/v1`（随下一个浮屿版本）：`sessions` 里每个会话的 `title`、`cwd`、`lastReply` 现在要 `"agents:transcript"` 授权才给，没有时为 `null`，不报错；用到它们的插件请声明该权限、让用户在插件详情里打开。见 [服务、接缝与插槽参考](services-and-slots.md)。
 - 设置表单的字段可以写 `"localOnly": true`（要浮屿 0.4.0-beta.4）：这个值只属于这台电脑，配置包和设备同步不带走，导入时提醒用户重新填。路径、命令、程序位置和 `format` 为 `file` / `folder` 的字段不写也不带走；服务器地址会跟着走，用户在新电脑上已经存过密钥时要他确认才换。见 [服务、接缝与插槽参考](services-and-slots.md)「设置表单」。
 - `commands/v1`（随下一个浮屿版本）：`setKeybinding` 只给浮屿自己的窗口用，插件调用回 `forbidden`，改快捷键请让用户在设置里改；手动安装、未信任的插件调 `run`、`view`、`action`、`closeView` 和 `intents/v1` 的 `dispatch` 只能用自己的命令和视图，别的插件的回 `forbidden`（`closeView` 回 `{ closed: false }`），也不能订阅 `viewUpdated`。所有插件的 `closeView` 只关得了自己打开的视图和自己命令的视图，别的回 `{ closed: false }`。从官方市场装的插件其余用法不变。见 [服务、接缝与插槽参考](services-and-slots.md)。
