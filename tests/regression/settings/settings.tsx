@@ -2,7 +2,7 @@ import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { until } from "../shared/pollUntil";
 import { unfoldSettingsSidebar } from "./unfoldSidebar";
-import { openSettingsPageId, settingsPageSteps } from "./settingsPageSteps";
+import { openSettingsPageId, settingsPageSteps, shownPageContent } from "./settingsPageSteps";
 import { loadSettingsPages } from "./settingsPageModules";
 import "../../../src/desktop/ui/styles/tokens.css";
 import "../../../src/desktop/ui/styles/fonts.css";
@@ -76,7 +76,7 @@ const texts = (selector: string) => [...document.querySelectorAll(selector)].map
 const settingRow = (title: string) => [...document.querySelectorAll<HTMLElement>(".settings-row")].find((row) => row.querySelector(".settings-row__title")?.textContent === title);
 const openPage = async (category: SettingsCategory) => {
   await unfoldSettingsSidebar(); for (const step of settingsPageSteps(category)) await until(() => document.querySelector(step), 8000).then(() => click(step));
-  await until(() => document.querySelector(".editor-panel")?.querySelector(".settings-group, .settings-section, .plugin-page"), 8000);
+  await until(() => shownPageContent(category), 8000);
 };
 const categories = () => [...document.querySelectorAll<HTMLElement>(".settings-sidebar__item[data-category]")].map(item => item.dataset.category!);
 
@@ -89,7 +89,7 @@ async function checkWindowSettings() {
     check(item.getAttribute("aria-current") === "page" && openSettingsPageId() === category,
       `${category}: the sidebar marks the entry the open page belongs to`);
     check((document.querySelector(".settings-page__crumb-back") ?? element(".settings-page__title")).textContent === item.textContent, `${category}: the page title, or the way back, matches the sidebar`);
-    check(panel.querySelector(".settings-group, .settings-section, .plugin-page"), `${category}: the page has content`);
+    check(shownPageContent(category as SettingsCategory), `${category}: the page has content`);
     check(panel.scrollWidth <= panel.clientWidth, `${category}: nothing overflows horizontally`);
   }
 
