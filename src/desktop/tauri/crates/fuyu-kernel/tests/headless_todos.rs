@@ -187,6 +187,9 @@ fn window_commands_preserve_caller_exclusion_and_tristate_active_todo_id() {
     kernel
         .call("apply_todos_change", json!({ "change": note_only }))
         .expect("apply note_only");
+    let note_events = events.take();
+    assert_eq!(note_events[1].0, Target::PluginHost);
+    assert_eq!(note_events[1].2, json!({ "date": "2026-12-13", "noteOnly": true }));
     let after_note = kernel.call("get_todos_state", json!({})).expect("state after note");
     assert_eq!(after_note["data"]["activeTodoId"], "t-1");
     assert_eq!(after_note["data"]["dailyNote"], "keep active");

@@ -11,6 +11,7 @@ import type { TodoItem } from "../types";
 import { useElapsedNow } from "../useElapsedNow";
 import { TodoSubtaskPanel } from "./TodoSubtaskPanel";
 import { TodoTagMarks, TodoTagMenu } from "./TodoTagMenu";
+import { isImeKey } from "../../../lib/imeKey";
 import "./TodoIslandRowAlert.css";
 
 const ICON = { size: 14, strokeWidth: 1.5, absoluteStrokeWidth: true, "aria-hidden": true } as const;
@@ -234,6 +235,7 @@ export function TodoIslandRow({
             onChange={(event) => onTitleDraftChange(event.currentTarget.value)}
             onBlur={onCommitEdit}
             onKeyDown={(event) => {
+              if (isImeKey(event)) return;
               if (event.key === "Enter") onCommitEdit();
               if (event.key === "Escape") onCancelEdit();
             }}

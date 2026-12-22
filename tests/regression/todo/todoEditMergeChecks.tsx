@@ -80,6 +80,27 @@ export async function runTodoEditMergeChecks({ check }: { check: (condition: unk
     await elsewhere({ title: "买豆奶" });
     await leave(host.querySelector<HTMLInputElement>(".todo-island-row__input")!);
     check(saved().title === "买酸奶" && saved().note === "低脂 · 买豆奶", "标题两边都改了：保留正在输入的，别处的标题记进备注");
+
+    const imeKey = (input: HTMLInputElement, key: string) =>
+      act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key, keyCode: 229, bubbles: true, cancelable: true })); });
+    noteBox().focus();
+    await enter(noteBox());
+    await act(async () => { noteBox().dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true })); });
+    await type(noteBox(), "di zhi");
+    await imeKey(noteBox(), "Enter");
+    check(document.activeElement === noteBox() && saved().note === "低脂 · 买豆奶", "备注里用输入法选字按回车：不结束编辑，也不保存");
+    await type(noteBox(), "低脂牛奶");
+    await leave(noteBox());
+    check(saved().note === "低脂牛奶", "备注还在用输入法时离开：已经打出的字照常保存");
+
+    const titleBox = await editTitle();
+    await type(titleBox, "suan nai");
+    await imeKey(titleBox, "Enter");
+    await imeKey(titleBox, "Escape");
+    check(host.querySelector(".todo-island-row__input") === titleBox && titleBox.value === "suan nai" && saved().title === "买酸奶", "标题里用输入法按回车、Esc：不结束编辑，也不清空");
+    await type(titleBox, "酸奶");
+    await leave(titleBox);
+    check(saved().title === "酸奶", "标题还在用输入法时离开：已经打出的字照常保存");
   } finally {
     await act(async () => { root.unmount(); });
     host.remove();

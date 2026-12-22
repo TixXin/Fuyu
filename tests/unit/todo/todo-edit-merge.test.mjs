@@ -21,6 +21,13 @@ test("both sides changed the note: what is being typed comes first and the other
   assert.equal(mergeTodoNote("两盒", "两盒，低脂", "两盒，低脂 · 三盒"), "两盒，低脂 · 三盒");
 });
 
+test("text from elsewhere that only happens to be part of what was typed is still kept", () => {
+  assert.equal(mergeTodoNote("两盒", "12 盒", "2"), "12 盒 · 2");
+  assert.equal(mergeTodoNote("两盒低脂", "两盒低脂，周五", "两盒"), "两盒低脂，周五 · 两盒");
+  const renamed = editTodoTitle(todo({ title: "牛奶", note: "买牛奶两盒" }), "买酸奶", "买牛奶");
+  assert.equal(renamed.note, "买牛奶两盒 · 牛奶");
+});
+
 test("text and images are compared apart, so an image added elsewhere survives a text edit", () => {
   assert.equal(mergeTodoNote("两盒", "低脂", `两盒 ${image("a")}`), `低脂 ${image("a")}`);
   assert.equal(mergeTodoNote(`两盒 ${image("a")}`, `低脂 ${image("a")}`, "两盒"), "低脂");

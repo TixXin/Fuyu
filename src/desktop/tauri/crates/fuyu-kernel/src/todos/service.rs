@@ -90,10 +90,14 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 fn host_notice(payload: &Value) -> Option<Value> {
     let fields = payload["fields"].as_array()?;
+    let date = &payload["data"]["date"];
+    if fields.iter().any(|field| field != "notes" && field != "dailyNote") {
+        return Some(json!({ "date": date }));
+    }
     fields
         .iter()
-        .any(|field| field != "notes")
-        .then(|| json!({ "date": payload["data"]["date"] }))
+        .any(|field| field == "dailyNote")
+        .then(|| json!({ "date": date, "noteOnly": true }))
 }
 
 fn snapshot(file: &TodosFile, notice: Option<&Notice>) -> TodosSnapshot {

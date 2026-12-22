@@ -4,11 +4,12 @@ import type { TodoItem } from "./types";
 
 const JOINER = " · ";
 const textOf = (note: string) => composeTodoNote(stripNoteImages(note), []);
+const holds = (text: string, part: string) => `${JOINER}${text}${JOINER}`.includes(`${JOINER}${part}${JOINER}`);
 const imageLabelOf = (note: string) => /!\[([^\]\n]*)\]\(</.exec(note)?.[1];
 
 function mergeText(from: string, mine: string, latest: string): string {
   if (mine === from || mine === latest) return latest;
-  if (latest === from || !latest || mine.includes(latest)) return mine;
+  if (latest === from || !latest || holds(mine, latest)) return mine;
   if (!mine || latest.startsWith(`${mine}${JOINER}`)) return latest;
   return `${mine}${JOINER}${latest}`;
 }
@@ -39,6 +40,6 @@ export function editTodoTitle(todo: TodoItem, title: string, from: string | unde
   if (from === undefined || todo.title === from) return renamed;
   const note = todo.note ?? "";
   const text = textOf(note);
-  if (text.includes(todo.title)) return renamed;
+  if (holds(text, todo.title)) return renamed;
   return updateTodoNote(renamed, composeTodoNote([text, todo.title].filter(Boolean).join(JOINER), noteImagePaths(note), imageLabelOf(note)));
 }
