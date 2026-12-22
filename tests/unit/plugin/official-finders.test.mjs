@@ -136,3 +136,16 @@ test("github issues: two repositories added at once are both kept", async (t) =>
   await Promise.all([host.call(METHODS.addRepo, { repo: "c/d" }), host.call(METHODS.addRepo, { repo: "e/f" })]);
   assert.deepEqual((await host.call(METHODS.getState)).settings.repos, ["a/b", "c/d", "e/f"]);
 });
+
+test("github issues: issues behind a full page of pull requests are found", async (t) => {
+  const pages = [pulls(200, 50), pulls(150, 50), [issue(100), issue(99, { pull_request: {} })]];
+  const asked = [];
+  const host = startIssues(t, { repos: ["a/b"], includePulls: false }, (url) => {
+    const page = Number(url.searchParams.get("page") ?? 1);
+    asked.push(page);
+    return reply(200, pages[page - 1] ?? []);
+  });
+  assert.deepEqual(numbers(await host.call(METHODS.refresh)), [100]);
+  assert.deepEqual(asked, [1, 2, 3]);
+  assert.equal((await host.call(METHODS.setSettings, { includePulls: true })).groups[0].items.length, 102);
+});

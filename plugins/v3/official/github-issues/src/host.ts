@@ -149,6 +149,8 @@ export function apply(ctx: Context) {
     });
   }
 
+  const onlyHidden = (entry: CachedRepo) => entry.more && visibleItems(entry.items, settings).length === 0;
+
   async function refreshRepo(repo: string): Promise<void> {
     const key = queryKey(settings);
     let entry = cache.get(cacheKey(repo));
@@ -161,7 +163,7 @@ export function apply(ctx: Context) {
       return;
     }
     try {
-      const answer = await fetchRepoIssues(repo, settings.sort, settings.labels, entry.etag);
+      const answer = await fetchRepoIssues(repo, settings.sort, settings.labels, onlyHidden(entry) ? null : entry.etag, settings.includePulls);
       if (answer.rate) rate = answer.rate;
       let current = repo;
       if (answer.moved) {
@@ -274,7 +276,8 @@ export function apply(ctx: Context) {
     settings = normalizeSettings({ ...settings, ...patch }, settings);
     persist();
     if (settings.refreshMinutes !== before.refreshMinutes) syncSchedule();
-    if (queryKey(settings) !== queryKey(before)) return refreshAll();
+    const missing = before.includePulls && !settings.includePulls && [...cache.values()].some(onlyHidden);
+    if (missing || queryKey(settings) !== queryKey(before)) return refreshAll();
     publish();
     return snapshot();
   });
