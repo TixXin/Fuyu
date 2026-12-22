@@ -1,5 +1,6 @@
 package expo.modules.fuyupush
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.view.WindowManager
@@ -27,17 +28,17 @@ class FuyuPushModule : Module() {
     }
 
     OnActivityEntersForeground {
-      applyScreenSecure()
+      liveActivity()?.let { applyScreenSecure(it) }
     }
 
     OnDestroy {
       screenSecure = false
-      applyScreenSecure()
+      liveActivity()?.let { applyScreenSecure(it) }
     }
 
     AsyncFunction("setScreenSecure") { on: Boolean ->
       screenSecure = on
-      applyScreenSecure()
+      applyScreenSecure(liveActivity() ?: throw Exceptions.MissingActivity())
     }.runOnQueue(Queues.MAIN)
 
     Function("setPushKeys") { json: String ->
@@ -118,8 +119,9 @@ class FuyuPushModule : Module() {
     }
   }
 
-  private fun applyScreenSecure() {
-    val activity = appContext.currentActivity ?: return
+  private fun liveActivity(): Activity? = appContext.currentActivity?.takeUnless { it.isDestroyed }
+
+  private fun applyScreenSecure(activity: Activity) {
     val on = screenSecure
     activity.runOnUiThread {
       if (on) activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)

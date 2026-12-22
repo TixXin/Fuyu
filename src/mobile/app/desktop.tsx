@@ -39,7 +39,7 @@ export default function DesktopScreen() {
   const view = useDesktopView(online && allowed, () => biometricApproval.confirmAction(t("biometricPromptControl"), t("cancel")));
   const [listing, setListing] = useState(false);
   const [typing, setTyping] = useState<DesktopNode | null>(null);
-  const guarded = useScreenGuard(Boolean(view.current), typing !== null);
+  const guarded = useScreenGuard(Boolean(view.current), typing !== null, () => setTyping(null));
   const nodeBarRef = useFocusTarget();
   const [refreshing, setRefreshing] = useState(false);
   const [retryTick, setRetryTick] = useState(0);

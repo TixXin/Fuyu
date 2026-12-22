@@ -39,7 +39,9 @@ for (const pause of [false, true]) {
       const allSaved = outcomes.every(Boolean);
       const first = setHideBody(true);
       if (pause) await settle();
-      await Promise.all([first, setHideBody(false)]);
+      const [older, newest] = await Promise.all([first, setHideBody(false)]);
+      assert.equal(older, true, `${label}: a tap replaced by a later one reports nothing`);
+      assert.equal(newest, prefs.get().hideBody === false, `${label}: the last tap reports whether it holds`);
       assert.equal(prefs.get().hideBody, actual, label);
       if (allSaved) assert.equal(actual, false, "the last tap wins");
     }

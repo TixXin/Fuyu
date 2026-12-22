@@ -28,7 +28,7 @@ export default function ScanScreen() {
   const snap = useConnection();
   const [wrong, setWrong] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
-  const guarded = useScreenGuard(true, pasteOpen);
+  const guarded = useScreenGuard(true, pasteOpen, () => setPasteOpen(false));
   const handled = useRef(false);
   const pasteTriggerRef = useFocusTarget();
   const busy = snap.pairing;

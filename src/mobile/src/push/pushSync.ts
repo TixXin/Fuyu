@@ -200,7 +200,7 @@ export function createHideBodySwitch({ prefs, applyHideBody }: Pick<ControllerDe
       if (ok) return true;
       const actual = hidden ?? before;
       await prefs.update({ hideBody: actual });
-      return actual === on;
+      return turn !== last || actual === on;
     });
     queue = next.catch(() => undefined);
     return next;
