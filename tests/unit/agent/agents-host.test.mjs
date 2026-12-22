@@ -55,7 +55,10 @@ async function open(methods) {
   cleanup.push(() => host.stop());
   await host.settle();
   let agents;
-  await host.ctx.plugin({ name: "asker", apply: (ctx) => void (agents = ctx.services.get(agentsV1)) });
+  const fork = host.ctx.plugin({ name: "asker", apply: (ctx) => void (agents = ctx.services.get(agentsV1)) });
+  await fork;
+  const entries = [...host.ctx.loader.entries(), { fork, options: { id: "asker", [Symbol.for("fuyu.plugin-source")]: { source: "builtin" } } }];
+  host.ctx.loader.entries = () => entries;
   return { host, rust, agents };
 }
 

@@ -1,6 +1,8 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { SettingsFolderRow } from "../../components/settings/SettingsFolderRow";
+import { SettingsFootnote } from "../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
+import { SettingsConfirmBar } from "../../components/settings/SettingsInlineConfirm";
 import { SettingsInput } from "../../components/settings/SettingsInput";
 import { SettingsRow } from "../../components/settings/SettingsRow";
 import { SettingsSelect } from "../../components/settings/SettingsSelect";
@@ -10,6 +12,7 @@ import { AFTER_SELECTS, CARD_SECONDS, DEFAULT_FILE_NAME, DELAY_SECONDS, HISTORY_
 import { RecordSettingsGroup } from "./RecordSettingsGroup";
 import { ReadTextSettingsGroup } from "./ReadTextSettingsGroup";
 import { useScreenshotSettings } from "./useScreenshotSettings";
+import { useHistoryClearing } from "./useHistoryClearing";
 import { useTranslation } from "../../i18n";
 import { isMacOS } from "../../lib/platform";
 import { shortcutLabel } from "../../lib/shortcut/shortcut";
@@ -137,6 +140,7 @@ function AfterSection({ screenshot, onScreenshotChange: setScreenshot, folderDra
   const settingsText = useTranslation().settings;
   const text = settingsText.screenshot;
   const dataHome = settingsText.dataHome;
+  const history = useHistoryClearing(screenshot.historyDays);
   return (
     <SettingsGroup title={text.afterTitle}>
       <SettingsRow
@@ -203,10 +207,17 @@ function AfterSection({ screenshot, onScreenshotChange: setScreenshot, folderDra
             value={String(screenshot.historyDays)}
             options={HISTORY_DAYS.map((days) => ({ value: String(days), label: text.historyDaysOption(days) }))}
             ariaLabel={text.historyDays}
-            onChange={(days) => setScreenshot({ ...screenshot, historyDays: Number(days) as HistoryDays })}
+            onChange={(days) => {
+              setScreenshot({ ...screenshot, historyDays: Number(days) as HistoryDays });
+              history.chose(Number(days));
+            }}
           />
         }
       />
+      {history.asking && (
+        <SettingsConfirmBar message={text.historyClearAsk} confirmLabel={text.historyClear} cancelLabel={text.historyKeep} onConfirm={history.clear} onCancel={history.keep} />
+      )}
+      {history.failed && <SettingsFootnote text={text.historyClearFailed} />}
       <SettingsToggleRow
         title={text.historyText}
         hint={text.historyTextHint}

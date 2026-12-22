@@ -204,6 +204,40 @@ fn kept_days_take_only_the_offered_choices() {
     assert_eq!(keep_for(), 30 * day);
     set_keep_days(5);
     assert_eq!(keep_for(), 7 * day);
+    set_keep_days(0);
+    assert_eq!(keep_for(), std::time::Duration::ZERO);
+    let now = std::time::SystemTime::now();
+    let mut old = vec![(now - day, std::path::PathBuf::from("old.png"))];
+    assert!(super::output::stale(&mut old, now, keep_for()).is_empty());
+    let folder = std::env::temp_dir().join(format!("fuyu-screenshot-off-{}", std::process::id()));
+    assert_eq!(super::output::keep_in(&folder, "shot", b"png"), Ok(None));
+    assert!(!folder.exists());
+    set_keep_days(1);
+    let kept = super::output::keep_in(&folder, "shot", b"png").expect("kept").expect("a file");
+    assert_eq!(std::fs::read(&kept).expect("written"), b"png");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(&kept).expect("written").permissions().mode() & 0o777, 0o600);
+    }
+    let _ = std::fs::remove_dir_all(folder);
+    set_keep_days(7);
+}
+
+#[cfg(unix)]
+#[test]
+fn history_text_and_thumbnails_are_readable_by_the_owner_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = std::env::temp_dir().join(format!("fuyu-screenshot-private-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).expect("temp folder");
+    let png = folder.join("shot.png");
+    std::fs::write(&png, b"png").expect("picture");
+    super::history_text::write(&png, &[]).expect("text");
+    super::history::remember_thumbnail(&png, "data:image/png;base64,AA==");
+    for file in [super::history_text::words_file(&png), png.with_extension("thumb.txt")] {
+        assert_eq!(std::fs::metadata(&file).expect("written").permissions().mode() & 0o777, 0o600, "{}", file.display());
+    }
+    let _ = std::fs::remove_dir_all(folder);
 }
 
 #[test]

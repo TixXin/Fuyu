@@ -275,6 +275,8 @@ export type SettingsAgentText = {
     hint: string;
     ccConnectHint: string;
     note: string;
+    titleOnly: string;
+    titleOnlyHint: string;
     ccConnectNote: string;
   };
   approval: {
@@ -740,6 +742,8 @@ export const zhCN: SettingsAgentText = {
     hint: "官方服务器由 Bark 运营；在意的话可以自建 bark-server。",
     ccConnectHint: "问题、计划或回复太长会截断。每台电脑的会话由那台电脑上的机器人发出，Agent 相同的项目还附上在手机上接管的 /cd、/switch 命令。",
     note: "推送只包含会话名称和发生了什么，不包含命令、回复或代码。",
+    titleOnly: "只推标题",
+    titleOnlyHint: "发到聊天里的会话通知只带标题和状态，不带回复内容、提问和正在运行的命令；手机接管用的指令照常附上。关着时发送前会打码密钥和邮箱。",
     ccConnectNote: "推送带上 Agent 的提问，会经过 Telegram、Discord 或飞书。",
   },
   approval: {
@@ -1205,6 +1209,8 @@ export const en: SettingsAgentText = {
     hint: "Bark's own server is run by Bark; host bark-server yourself if that matters to you.",
     ccConnectHint: "A long question, plan or reply is cut. Each computer's sessions are sent by that computer's bots; a project of the session's agent also gets the /cd and /switch commands that take it over on the phone.",
     note: "A push only says which session and what happened, never commands, replies or code.",
+    titleOnly: "Titles only",
+    titleOnlyHint: "Session notices sent to chats carry only the title and state, with no reply, question or running command; phone takeover commands are still attached. When off, keys and email addresses are masked before sending.",
     ccConnectNote: "A push says what the agent asks and goes through Telegram's, Discord's or Feishu's servers.",
   },
   approval: {

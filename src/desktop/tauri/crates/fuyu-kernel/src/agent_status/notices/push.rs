@@ -1,5 +1,7 @@
 use std::collections::HashSet;
 
+use fuyu_base::log_redact::redact_sensitive;
+
 use crate::locale::Locale;
 
 #[cfg(test)]
@@ -86,6 +88,13 @@ pub fn push_body(push: &Push, detail: &PushDetail) -> String {
     }
 }
 
+pub fn chat_body(push: &Push, detail: &PushDetail, title_only: bool) -> String {
+    if title_only {
+        return String::new();
+    }
+    push_body(push, detail)
+}
+
 pub fn takeover_hint(locale: Locale) -> &'static str {
     match locale {
         Locale::Chinese => "📱 手机接管（接管后别再在电脑上答），依次发：",
@@ -94,7 +103,7 @@ pub fn takeover_hint(locale: Locale) -> &'static str {
 }
 
 pub fn cc_connect_text(heading: &str, body: &str, commands: &[String], hint: &str, platform: &str) -> String {
-    let text = cc_connect_notice_text(heading, body, platform);
+    let text = cc_connect_notice_text(&redact_sensitive(heading), &redact_sensitive(body), platform);
     if commands.is_empty() {
         return text;
     }

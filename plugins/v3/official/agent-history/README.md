@@ -11,7 +11,7 @@
 
 ## 怎么用
 
-1. 装好后不用设置，从现在起岛上看到的会话会自动记下来。
+1. 从装好起岛上看到的会话会自动记下来。要记下标题和目录，到插件详情打开「读取 AI 会话内容」（默认关）；不打开时只按代理和时间记录。
 2. 展开岛切到「会话历史」页，顶部搜索标题、目录或远程主机，也可以按代理筛选。
 3. 点一条会话，会跳到它对应的终端或编辑器窗口；会话已经关掉时页面底部会提示。
 
@@ -30,7 +30,7 @@
 
 - 只记录浮屿运行期间岛上看到的会话；装插件之前的历史不补。
 - 岛上「列出多久内的会话」（Agent 设置页）决定能看到多旧的会话，想看多日历史请用这个插件。
-- 不读会话内容，也不新增任何扫描：只在岛上已有的会话变化推送到来时取一次会话列表，合并后写盘。
+- 不读会话内容（「读取 AI 会话内容」授权只用来拿会话列表里的标题和目录），也不新增任何扫描：只在岛上已有的会话变化推送到来时取一次会话列表，合并后写盘。
 
 ---
 
@@ -47,7 +47,7 @@ Keeps a record of the AI agent sessions the island has seen, so you can browse a
 
 ## How to use
 
-1. Nothing to set up: from install on, sessions the island sees are recorded automatically.
+1. From install on, sessions the island sees are recorded automatically. To record titles and folders, switch on **Read AI conversations** in the plugin's details (off by default); without it sessions are recorded by agent and time only.
 2. Open the island and switch to "Session history". Search by title, folder or remote host, or filter by agent.
 3. Click a session to jump to its terminal or editor window; if it is closed, a note appears at the bottom.
 
@@ -67,4 +67,4 @@ One entry per session per day: agent, session id, title (optional), model (optio
 
 - Only sessions seen while Fuyu was running are recorded; nothing from before installing is backfilled.
 - The island's "List sessions from the last" (Agent settings) decides how old a session can be and still be seen; use this plugin for multi-day history.
-- It never reads session content and adds no scanning: it only fetches the session list when the island's existing change push arrives, and writes are coalesced.
+- It never reads session content (the Read AI conversations approval is only used for the titles and folders in the session list) and adds no scanning: it only fetches the session list when the island's existing change push arrives, and writes are coalesced.

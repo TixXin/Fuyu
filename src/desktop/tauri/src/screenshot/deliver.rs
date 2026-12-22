@@ -61,7 +61,7 @@ pub(super) fn deliver(app: &AppHandle, picture: &Picture, png: Option<&[u8]>, de
 }
 
 fn keep(app: &AppHandle, png: &[u8]) -> Option<PathBuf> {
-    output::keep_png(app, png).inspect_err(|error| eprintln!("screenshot not kept in the history: {error}")).ok()
+    output::keep_png(app, png).inspect_err(|error| eprintln!("screenshot not kept in the history: {error}")).ok().flatten()
 }
 
 fn history_changed(app: &AppHandle, changed: bool) {

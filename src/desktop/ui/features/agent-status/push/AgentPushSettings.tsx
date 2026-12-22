@@ -99,6 +99,15 @@ export function AgentPushSettings({ onShowPage }: { onShowPage?: (page: "agentAl
           {!bark || targets.hosts.length > 0 ? (
             <CcConnectPushTargets settings={settings} onChange={setSettings} targets={targets} picking={!bark && targets.on} />
           ) : null}
+          {!bark && (
+            <SettingsToggleRow
+              indent
+              title={text.titleOnly}
+              hint={text.titleOnlyHint}
+              checked={settings.titleOnly}
+              onChange={(titleOnly) => setSettings({ ...settings, titleOnly })}
+            />
+          )}
           {bark && (
             <>
               <SettingsRow indent title={text.server} hint={text.serverHint}>

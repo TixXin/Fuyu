@@ -18,6 +18,7 @@ test("saved push settings are read safely", () => {
     channel: "bark",
     mutedHosts: [],
     ccConnect: {},
+    titleOnly: false,
   });
   assert.equal(normalizeAgentPushSettings({ awayMinutes: 0 }).awayMinutes, 0);
   assert.equal(normalizeAgentPushSettings({ server: 42 }).server, "");
@@ -41,4 +42,9 @@ test("each computer keeps its chats of any number of projects", () => {
   assert.deepEqual(read.mutedHosts, ["zcm6"]);
   assert.equal(read.ccConnect[""].chats.length, 2);
   assert.deepEqual(read.ccConnect.zcm6, { chats: [{ project: "zcm6", key: "discord:2:3", agent: null }], viaLocal: true });
+});
+
+test("pushing only titles to chats is off until it is switched on", () => {
+  assert.equal(normalizeAgentPushSettings({}).titleOnly, false);
+  assert.equal(normalizeAgentPushSettings({ titleOnly: true }).titleOnly, true);
 });
