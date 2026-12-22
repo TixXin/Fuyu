@@ -42,6 +42,9 @@ export async function runMediaStateChecks(check: (condition: unknown, label: str
       const result = answer(target);
       return hold ? hold.then(() => result) : result;
     }
+    if (command === "media_seek") {
+      return { ...answer(target), positionMs: (payload as { positionMs: number }).positionMs, updatedAt: Date.now() };
+    }
     if (command === "media_play_pause") {
       reply = { canPlayPause: false, canNext: false, canPrevious: false, playbackStatus: "playing", audioActive: true };
       return answer(target);
@@ -165,6 +168,24 @@ export async function runMediaStateChecks(check: (condition: unknown, label: str
   check(await until(() => media.mediaState.playbackStatus === "playing"), "开始播放后显示播放中");
   await act(async () => { await media.runMediaCommand("media_play_pause"); });
   check(media.mediaState.playbackStatus === "playing" && media.mediaState.canPlayPause === false, "后端拒绝控制时不显示成已暂停");
+
+  const playingA = [session("a", true), session("b")];
+  reply = { durationMs: 200_000, positionMs: 30_000, updatedAt: Date.now(), playbackStatus: "playing", canSeek: true };
+  await report(playingA);
+  check(await until(() => media.mediaState.canSeek && media.mediaState.positionMs === 30_000), "放到 30 秒处可以拖动");
+  const atTarget = () => Math.abs(media.mediaState.positionMs - 120_000) < 1_500;
+  hold = new Promise<void>((resolve) => { release = resolve; });
+  await report(playingA);
+  await act(async () => { await media.seekTo(120_000); });
+  hold = null;
+  await act(async () => { release(); });
+  check(atTarget(), "拖动后晚到的旧读数不把进度拉回去");
+  await report(playingA);
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+  check(atTarget(), "播放器随后又发一次旧位置时进度停在拖到的地方");
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 2_100)); });
+  await report(playingA);
+  check(await until(() => media.mediaState.positionMs === 30_000), "过一会儿仍是旧位置就按播放器的来");
 
   await close();
   for (const [key, value] of stored) {

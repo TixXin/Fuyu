@@ -6,7 +6,7 @@ import { clampSeekMs } from "./seek";
 import { audioPeakStore } from "./audioPeakStore";
 import { DEFAULT_MEDIA_STATE, isSameMediaState } from "./mediaState";
 import { playbackPosition } from "./lyrics/lrc";
-import { alignClock, clockPosition, hasTimeline, holdIntentTimeline, keepIslandTimeline, NO_CLOCK, settleClockAt, startClockAt, type TrackClock } from "./trackClock";
+import { alignClock, clockPosition, hasTimeline, holdIntentTimeline, holdSeekTimeline, keepIslandTimeline, NO_CLOCK, settleClockAt, startClockAt, type SeekHold, type TrackClock } from "./trackClock";
 import { useMediaSessionChanges } from "./useMediaSessionChanges";
 import { followPlayed, pickEffectiveMediaTarget } from "./sourcePriority";
 import { createRefreshQueue } from "./refreshQueue.ts";
@@ -34,6 +34,7 @@ export function useMediaState(enabled = true) {
     expiresAt: number;
     holdPosition: boolean;
   } | null>(null);
+  const seekHold = useRef<SeekHold | null>(null);
   const { musicSourcePriority, reorderMusicSource, removeMusicSource } =
     useMusicSourcePriority(mediaState.sessions);
   const { lastPlayed, rememberPlayed, noteListSize, forgetEmptyList } = useLastPlayedSource();
@@ -87,13 +88,13 @@ export function useMediaState(enabled = true) {
       );
 
       setMediaState((currentState) => {
-        const merged: MediaState = {
+        const merged: MediaState = holdSeekTimeline({
           ...(holdPosition ? holdIntentTimeline(nextMediaState, currentState) : nextMediaState),
           ...timeline,
           audioActive,
           audioPeak: 0,
           playbackStatus,
-        };
+        }, seekHold.current, Date.now());
 
         if (isSameMediaState(currentState, merged)) {
           return currentState;
@@ -292,6 +293,7 @@ export function useMediaState(enabled = true) {
       const target = mediaTargetRef.current ?? undefined;
       const now = Date.now();
       setMediaCommandError(null);
+      seekHold.current = { title: current.title, artist: current.artist, sourceApp: current.sourceApp, positionMs: targetMs, at: now };
       setMediaState((prev) => ({
         ...prev,
         positionMs: targetMs,
@@ -305,10 +307,11 @@ export function useMediaState(enabled = true) {
           nextMediaState.playbackStatus === "paused",
         );
         setMediaState((prev) => {
-          const settled = { ...keepIslandTimeline(nextMediaState, prev), audioPeak: 0 };
+          const settled = holdSeekTimeline({ ...keepIslandTimeline(nextMediaState, prev), audioPeak: 0 }, seekHold.current, Date.now());
           return isSameMediaState(prev, settled) ? prev : settled;
         });
       } catch (error) {
+        seekHold.current = null;
         console.error("Failed to seek media", error);
         setMediaCommandError(errorText(error));
         await refreshMediaState();
