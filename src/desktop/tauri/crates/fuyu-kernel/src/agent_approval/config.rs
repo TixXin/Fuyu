@@ -13,43 +13,29 @@ pub struct ApprovalConfig {
     pub port: u16,
     #[serde(default)]
     pub token: String,
-    #[serde(default)]
-    pub signed_only: bool,
 }
 
 fn preferred_port() -> u16 {
     PREFERRED_PORT
 }
 
-impl Default for ApprovalConfig {
-    fn default() -> Self {
-        Self { port: PREFERRED_PORT, token: String::new(), signed_only: false }
-    }
+fn parse(path: &Path) -> Option<ApprovalConfig> {
+    let text = fs::read_to_string(path).ok()?;
+    serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()
 }
 
-pub fn load_config(path: &Path) -> Result<(ApprovalConfig, bool), String> {
-    let mut config = fs::read_to_string(path)
-        .ok()
-        .and_then(|text| serde_json::from_str::<ApprovalConfig>(text.trim_start_matches('\u{feff}')).ok())
-        .unwrap_or_default();
-    let mut changed = false;
-    if !is_valid_token(&config.token) || !config.signed_only {
-        config.token = generate_token()?;
-        config.signed_only = true;
-        changed = true;
-    }
-    if config.port == 0 {
-        config.port = PREFERRED_PORT;
-        changed = true;
-    }
-    Ok((config, changed))
+pub fn renew_config(path: &Path, own_port: impl FnOnce(u16) -> u16) -> Result<ApprovalConfig, String> {
+    let saved = parse(path);
+    let port = own_port(saved.as_ref().map(|config| config.port).filter(|&port| port != 0).unwrap_or(PREFERRED_PORT));
+    let renewed = ApprovalConfig { port, token: generate_token()? };
+    let Err(error) = save_config(path, &renewed) else { return Ok(renewed) };
+    let kept = saved.filter(|config| config.port == port && is_valid_token(&config.token)).ok_or_else(|| error.clone())?;
+    eprintln!("kept the last approval token: {error}");
+    Ok(kept)
 }
 
 pub fn read_config(path: &Path) -> Option<ApprovalConfig> {
-    fs::read_to_string(path)
-        .ok()
-        .and_then(|text| serde_json::from_str::<ApprovalConfig>(text.trim_start_matches('\u{feff}')).ok())
-        .filter(|config| config.port != 0 && is_valid_token(&config.token))
+    parse(path).filter(|config| config.port != 0 && is_valid_token(&config.token))
 }
 
 pub fn save_config(path: &Path, config: &ApprovalConfig) -> Result<(), String> {
@@ -59,15 +45,6 @@ pub fn save_config(path: &Path, config: &ApprovalConfig) -> Result<(), String> {
     let text = serde_json::to_string_pretty(config).map_err(|error| error.to_string())?;
     fuyu_base::fs_write::replace_private_file(path, text.as_bytes())
         .map_err(|error| format!("Could not write {}: {error}", path.display()))
-}
-
-pub fn note_plaintext_use(path: &Path) -> Result<(), String> {
-    let Some(mut config) = read_config(path) else { return Ok(()) };
-    if !config.signed_only {
-        return Ok(());
-    }
-    config.signed_only = false;
-    save_config(path, &config)
 }
 
 fn generate_token() -> Result<String, String> {

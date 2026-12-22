@@ -75,6 +75,7 @@ if [ -d .claude/sessions ]; then
 fi
 echo E
 }
+command -v openssl >/dev/null || echo FUYU_NO_OPENSSL
 echo FUYU_READY
 while read -r W N P K; do
   if [ -n "$K" ]; then
@@ -97,6 +98,8 @@ done
 "#;
 const END_OF_KNOWN: &str = "FUYU_KNOWN";
 const READY: &[u8] = b"FUYU_READY";
+const NO_OPENSSL: &[u8] = b"FUYU_NO_OPENSSL";
+pub const OPENSSL_MISSING: &str = "openssl was not found on the remote host";
 pub fn is_whole_file(path: &str) -> bool {
     path.ends_with(".json") || path.ends_with(".db") || path.ends_with(".pbtxt")
 }
@@ -162,6 +165,7 @@ pub struct Connection {
     stderr: Arc<Mutex<String>>,
     forward_to: Option<Forward>,
     forward: Option<u16>,
+    has_openssl: bool,
 }
 
 impl Connection {
@@ -186,17 +190,16 @@ impl Connection {
             }
         });
         let forward_to = forward_to.filter(|_| config.is_some());
-        let mut connection = Self { child, stdin, stdout: BufReader::new(stdout), stderr: said, forward_to, forward: None };
+        let mut connection = Self { child, stdin, stdout: BufReader::new(stdout), stderr: said, forward_to, forward: None, has_openssl: true };
         if connection.stdin.write_all(session_script().as_bytes()).and_then(|()| connection.stdin.flush()).is_err() {
             return Err(connection.failure("Failed to send the script to ssh".into()));
         }
-        loop {
-            let mut line = Vec::new();
-            match connection.stdout.read_until(b'\n', &mut line) {
-                Ok(0) | Err(_) => return Err(connection.failure("The connection closed".into())),
-                Ok(_) if line.trim_ascii_end() == READY => return Ok(connection),
-                Ok(_) => {}
+        match read_greeting(&mut connection.stdout) {
+            Some(has_openssl) => {
+                connection.has_openssl = has_openssl;
+                Ok(connection)
             }
+            None => Err(connection.failure("The connection closed".into())),
         }
     }
 
@@ -213,7 +216,10 @@ impl Connection {
 
     pub fn forward_error(&self) -> Option<String> {
         let said = self.stderr.lock().unwrap_or_else(PoisonError::into_inner);
-        said.lines().find(|line| line.contains(FORWARD_FAILED)).map(|line| line.trim().to_string())
+        said.lines()
+            .find(|line| line.contains(FORWARD_FAILED))
+            .map(|line| line.trim().to_string())
+            .or_else(|| (self.forward_to.is_some() && !self.has_openssl).then(|| OPENSSL_MISSING.to_string()))
     }
 
     fn failure(&mut self, error: String) -> String {
@@ -336,6 +342,18 @@ pub fn run_ssh(target: &SshTarget, script: &str) -> Result<Vec<u8>, String> {
     Ok(output.stdout)
 }
 
+fn read_greeting(reader: &mut impl BufRead) -> Option<bool> {
+    let mut has_openssl = true;
+    loop {
+        let mut line = Vec::new();
+        match reader.read_until(b'\n', &mut line) {
+            Ok(0) | Err(_) => return None,
+            Ok(_) if line.trim_ascii_end() == READY => return Some(has_openssl),
+            Ok(_) => has_openssl &= line.trim_ascii_end() != NO_OPENSSL,
+        }
+    }
+}
+
 pub fn read_reply(reader: &mut impl BufRead) -> Result<Vec<Reply>, String> {
     let mut replies = Vec::new();
     loop {
@@ -417,6 +435,13 @@ mod tests {
         assert!(read_reply(&mut line.as_bytes()).is_err());
         let line = format!("F {} 1 0 {} .dsh/a.json\nE\n", WHOLE_MAX_BYTES + 1, WHOLE_MAX_BYTES + 1);
         assert!(read_reply(&mut line.as_bytes()).is_err());
+    }
+
+    #[test]
+    fn the_greeting_says_whether_the_remote_host_has_openssl() {
+        assert_eq!(read_greeting(&mut &b"Welcome\nFUYU_READY\n"[..]), Some(true));
+        assert_eq!(read_greeting(&mut &b"Welcome\nFUYU_NO_OPENSSL\r\nFUYU_READY\nE\n"[..]), Some(false));
+        assert_eq!(read_greeting(&mut &b"Welcome\n"[..]), None);
     }
 
     #[test]

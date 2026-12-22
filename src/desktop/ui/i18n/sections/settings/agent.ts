@@ -58,6 +58,8 @@ export type SettingsAgentText = {
   remoteFetchedAt: (time: string, sessions: number) => string;
   remoteFailed: (reason: string) => string;
   remoteApprovalFailed: (reason: string) => string;
+  remoteOpensslMissing: string;
+  remoteHooksOutdated: string;
   remoteRemove: (name: string) => string;
   remoteAdd: string;
   remoteAddHint: string;
@@ -501,6 +503,8 @@ export const zhCN: SettingsAgentText = {
   remoteFetchedAt: (time, sessions) => `${time} 读取 · ${sessions} 个会话`,
   remoteFailed: (reason) => `读取失败：${reason}`,
   remoteApprovalFailed: (reason) => `审批卡片收不到这台电脑的请求，会在它的终端里确认：${reason}`,
+  remoteOpensslMissing: "这台电脑上找不到 openssl，审批会留在它的终端里确认。装上 openssl 后点「立即刷新」。",
+  remoteHooksOutdated: "这台电脑上的审批钩子是旧版。在「连接状态」里点「全部重新连接」，再重开那边的会话。",
   remoteRemove: (name) => `删除「${name}」`,
   remoteAdd: "添加主机",
   remoteAddHint: "存在浮屿自己的配置里，不会改 ~/.ssh/config。需要跳板机、指定密钥这类设置时，写进 ~/.ssh/config 更合适。",
@@ -964,6 +968,8 @@ export const en: SettingsAgentText = {
   remoteFetchedAt: (time, sessions) => `Read at ${time} · ${sessions === 1 ? "1 session" : `${sessions} sessions`}`,
   remoteFailed: (reason) => `Failed: ${reason}`,
   remoteApprovalFailed: (reason) => `Approvals from here cannot reach the island's cards and are asked in its terminal: ${reason}`,
+  remoteOpensslMissing: "openssl was not found on this computer, so approvals are asked in its terminal. Install openssl, then click Refresh now.",
+  remoteHooksOutdated: "The approval hooks on this computer are outdated. Click Reconnect all in Connection status, then restart the sessions there.",
   remoteRemove: (name) => `Remove ${name}`,
   remoteAdd: "Add host",
   remoteAddHint: "Kept in the island's own settings; ~/.ssh/config is not changed. For jump hosts or a particular key, ~/.ssh/config is the better place.",

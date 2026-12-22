@@ -80,19 +80,43 @@ fn home(name: &str, port: Option<u16>) -> PathBuf {
 }
 
 fn run(home: &Path) -> (Option<i32>, String) {
-    let approval = RemoteApproval { host: "box".into(), path: "claude/permission-request".into(), question_path: String::new(), activity_path: String::new() };
+    let path = std::env::var("PATH").unwrap_or_default();
+    let (code, answer, _) = run_route(home, "claude/permission-request", &path);
+    (code, answer)
+}
+
+fn run_route(home: &Path, route: &str, path: &str) -> (Option<i32>, String, String) {
+    let approval = RemoteApproval { host: "box".into(), path: route.into(), question_path: String::new(), activity_path: String::new() };
     let mut child = Command::new("/bin/sh")
         .arg("-c")
         .arg(approval.command(&approval.path, 10))
         .env("HOME", home)
+        .env("PATH", path)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    child.stdin.take().unwrap().write_all(BODY.as_bytes()).unwrap();
+    let _ = child.stdin.take().unwrap().write_all(BODY.as_bytes());
     let output = child.wait_with_output().unwrap();
-    (output.status.code(), String::from_utf8(output.stdout).unwrap())
+    (output.status.code(), String::from_utf8(output.stdout).unwrap(), String::from_utf8(output.stderr).unwrap())
+}
+
+#[test]
+fn a_remote_computer_without_openssl_says_so_once_a_request_needs_the_island() {
+    let dir = home("no-openssl", Some(9));
+    let tools = dir.join("bin");
+    fs::create_dir_all(&tools).unwrap();
+    std::os::unix::fs::symlink("/usr/bin/uname", tools.join("uname"))
+        .or_else(|_| std::os::unix::fs::symlink("/bin/uname", tools.join("uname")))
+        .unwrap();
+    let path = tools.display().to_string();
+    let (code, answer, said) = run_route(&dir, "claude/permission-request", &path);
+    assert_eq!((code, answer.as_str()), (Some(1), ""));
+    assert!(said.contains("openssl was not found"), "{said}");
+    let (code, _, said) = run_route(&dir, "claude/activity", &path);
+    assert_eq!((code, said.contains("openssl")), (Some(1), false), "background activity hooks stay quiet: {said}");
+    fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]

@@ -16,10 +16,12 @@ use super::session_host::SessionHost;
 use super::session_scan;
 use super::sessions::AgentSessionSummary;
 use super::snapshot::current_unix_millis;
+use crate::agent_approval::remote_hooks;
 
 pub const MIRROR_DIR: &str = "remote-sessions";
 const REFRESH_MS: i64 = 3_000;
 const RETRY_AFTER_ERROR_MS: i64 = 60_000;
+pub const HOOKS_OUTDATED: &str = "The approval hooks on the remote host are outdated";
 
 #[derive(Default)]
 struct HostState {
@@ -120,7 +122,9 @@ pub fn statuses(app_dir: &Path) -> Vec<RemoteHostStatus> {
                 error: state.and_then(|state| state.error.clone()),
                 fetching: state.is_some_and(|state| state.in_flight),
                 sessions: state.map_or(0, |state| state.sessions),
-                approval_error: state.and_then(|state| state.approval_error.clone()),
+                approval_error: state
+                    .and_then(|state| state.approval_error.clone())
+                    .or_else(|| remote_hooks::outdated(&host).then(|| HOOKS_OUTDATED.to_string())),
                 host,
             }
         })

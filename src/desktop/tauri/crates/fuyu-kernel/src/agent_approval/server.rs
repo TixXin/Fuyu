@@ -3,7 +3,7 @@ use std::{
     net::{TcpListener, TcpStream},
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError,
+        Arc, Condvar, Mutex, MutexGuard, PoisonError,
     },
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -17,6 +17,7 @@ use super::{
     http::{check_access, read_request, write_response, HttpError},
     question::extract_questions,
     queue::{ApprovalRequest, CloseReason, DecidedBy, Outcome, Queue, SubmittedBy},
+    remote_hooks,
     session_allow::session_allow_response,
 };
 
@@ -45,8 +46,6 @@ pub(super) struct Shared {
     wait_limit: Duration,
     notify: Notify,
     audience: Arc<dyn Audience>,
-    plaintext_seen: AtomicBool,
-    on_plaintext: OnceLock<Box<dyn Fn() + Send + Sync>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,22 +58,6 @@ enum Reception {
 impl Shared {
     fn queue(&self) -> MutexGuard<'_, Queue> {
         self.queue.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    pub fn on_plaintext(&self, note: Box<dyn Fn() + Send + Sync>) {
-        let _ = self.on_plaintext.set(note);
-    }
-
-    pub fn plaintext_seen(&self) -> bool {
-        self.plaintext_seen.load(Ordering::SeqCst)
-    }
-
-    fn note_plaintext(&self) {
-        if !self.plaintext_seen.swap(true, Ordering::SeqCst) {
-            if let Some(note) = self.on_plaintext.get() {
-                note();
-            }
-        }
     }
 
     pub fn set_enabled(&self, enabled: bool) {
@@ -228,8 +211,6 @@ pub(super) fn new_shared_for(audience: Arc<dyn Audience>, wait_limit: Duration, 
         wait_limit,
         notify,
         audience,
-        plaintext_seen: AtomicBool::new(false),
-        on_plaintext: OnceLock::new(),
     })
 }
 
@@ -302,8 +283,8 @@ fn answer(
         return Err(HttpError { status: 404, message: "Unknown path." });
     }
     let access = check_access(&request, token, port, seen, unix_seconds())?;
-    if access.plaintext {
-        shared.note_plaintext();
+    if let Some(host) = &access.remote {
+        remote_hooks::note(host, access.signed);
     }
     *reply = access.reply;
     let remote_host = access.remote;

@@ -8,6 +8,13 @@ case "$N$P" in ""|*[!0-9]*) exit 1 ;; esac
 case "$K" in ""|*[!0-9a-fA-F]*) exit 1 ;; esac
 [ "${#K}" -eq 64 ] || exit 1
 case "$limit" in ""|*[!0-9]*) exit 1 ;; esac
+if ! command -v openssl >/dev/null 2>&1; then
+  case "$route" in
+    */activity) ;;
+    *) echo "Fuyu: openssl was not found on this computer, so this request cannot be answered on the island" >&2 ;;
+  esac
+  exit 1
+fi
 pad() {
   rest=$1 out=
   while [ -n "$rest" ]; do
