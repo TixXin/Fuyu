@@ -107,7 +107,7 @@ pub(super) fn start_window_watch(window: WebviewWindow, generation: u64) {
     let _ = thread::Builder::new().name("island-watch".into()).spawn(move || {
         *WATCH_THREAD.lock().unwrap_or_else(PoisonError::into_inner) = Some(thread::current());
         let mut follower = MonitorFollower::default();
-        #[cfg(target_os = "macos")]
+        #[cfg(any(windows, target_os = "macos"))]
         let mut screens = super::screen_watch::ScreenWatcher::new(&window);
         let start = Instant::now();
         #[cfg(target_os = "macos")]
@@ -122,7 +122,9 @@ pub(super) fn start_window_watch(window: WebviewWindow, generation: u64) {
             let now = Instant::now();
             #[cfg(target_os = "macos")]
             let screen_wait = Some(remaining_until(next_screen, now));
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(windows)]
+            let screen_wait = super::screen_watch::recheck_wait(now);
+            #[cfg(not(any(windows, target_os = "macos")))]
             let screen_wait: Option<Duration> = None;
             let beside_wait = next_beside.map(|deadline| remaining_until(deadline, now));
             let startup_wait = startup_fallback.map(|started_at| {
@@ -169,8 +171,12 @@ pub(super) fn start_window_watch(window: WebviewWindow, generation: u64) {
             #[cfg(target_os = "macos")]
             if now >= next_screen {
                 crate::macos::island_panel::refresh_top_space(&window);
-                screens.poll(&window);
+                screens.poll(&window, false);
                 next_screen = Instant::now() + SCREEN_CHECK_INTERVAL;
+            }
+            #[cfg(windows)]
+            if let Some(always) = super::screen_watch::take_recheck(now) {
+                screens.poll(&window, always);
             }
 
             if let Some(deadline) = next_beside {

@@ -47,7 +47,7 @@ mod plugin_requests;
 #[cfg(windows)]
 pub(crate) mod position_guard;
 pub(crate) mod screen;
-#[cfg(target_os = "macos")]
+#[cfg(any(windows, target_os = "macos"))]
 mod screen_watch;
 #[cfg(target_os = "macos")]
 pub(crate) mod space_switch;
