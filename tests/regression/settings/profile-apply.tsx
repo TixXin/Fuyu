@@ -68,12 +68,12 @@ try {
 
   configCalls.length = 0;
   otherConfigs["@someone/clock"] = { server: "https://theirs.example", face: "round", useTls: true };
-  root = await open("d", { server: "https://theirs.example", face: "square", useTls: false });
+  root = await open("d", { face: "square", useTls: false });
   check(find("[data-profile-address='@someone/clock'][data-held='true']")?.textContent?.includes(`${text.on} → ${text.off}`) && find("[data-profile-move='@someone/clock']")?.parentElement?.textContent === text.moveSecure(find("[data-profile-address] .profile-apply__name")!.textContent!.split(" · ")[0]), "With a stored key, turning encryption off is listed and needs a tick");
   await apply();
   check(configCalls.join() === 'set:@someone/clock:{"face":"square"}', "and is left out until then");
   await act(async () => root.unmount());
-  otherConfigs["@someone/clock"] = { server: "https://theirs.example", face: "round" };
+  otherConfigs["@someone/clock"] = { server: "https://mine.example" };
 
   configCalls.length = 0;
   keyHolders.clear();
