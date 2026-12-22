@@ -12,6 +12,7 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-22 | Mac | #2396 | 68 | 未统计 | 约 60 分（13:51Z 开验 8765733e5 到 14:51Z 合入） | 1 | 本地验证一轮全过（单测 6852 条）；CI 的 rust-macos 一次没排到机器被取消，mq:wait 自动重跑后过 | 按住 autoland 时报警文件不写 batch，写了的那批一合入就自动失效 |
 | 2026-12-22 | Mac | #2394 | 20 | 未统计 | 约 60 分（11:59Z 开验 3f7124ca7 到 12:59Z 合入） | 2 | verify 第一轮 3 条超时（official-worker-ready 两条、heavy-remote-job 一条），单独各跑 6 遍全过，整组重跑过，判断是 winrel 太忙；CI 的 rust 挂 1 条：803e405f2 的测试用 WScript.Shell 建中文路径快捷方式，英文 Windows（代码页 1252）存不下，补 ed0f4c99b 后全过 | winrel 是中文 Windows（936），测试里有中文路径又经过老接口的，本地过不代表 CI 过 |
 | 2026-12-22 | Mac | #2393 | 36 | 未统计 | 约 38 分（051ac3f50 从 11:06Z 开验到 11:44Z 合入，不含前面 406fe4d0e 那轮） | 2 | 406fe4d0e 挂三项：agents-host.test.mjs 403 行超上限（5312c6b9a），agent/agent-sessions 快照存了会消失的提示；换到 051ac3f50 后回归页和 build:exe 过，单测 6803 条挂 1 条：ff9e13e14 改了插件页样式没重新生成 app-styles.json。补 0a78e6ec4 后用 --unverified 推，CI 全过 | 验证前先花半分钟查行数、check:i18n 和预览样式是否最新 |
 | 2026-12-22 | Mac | — | 14 | 约 52 分 | 26 分 | 1 | mq:verify 406fe4d0e 没过：verify、regression、ci；这一批到 406fe4d0e，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-22T10-40-09-748Z-406fe4d0e.log | autoland |
