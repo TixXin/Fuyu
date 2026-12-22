@@ -133,32 +133,34 @@ export function MemoryTopApps({ onBack }: { onBack?: () => void }) {
         <p className="sys-mem-top__empty">{t.empty}</p>
       ) : (
         <ul className="sys-mem-top__list">
-          {apps.map((app) => (
-            <li key={app.key} className="sys-mem-top__row" data-memory-app={app.key} data-memory-protected={app.protected ?? undefined}>
-              <span className="sys-mem-top__name" title={app.name}>
-                {app.name}
-                {app.processCount > 1 ? <small>×{app.processCount}</small> : null}
-              </span>
-              <span className="sys-mem-top__bytes">{formatMemoryBytes(app.memoryBytes)}</span>
-              {snapshot?.trimSupported ? (
-                app.canTrim ? (
+          {apps.map((app) => {
+            const own = app.protected === "selfApp";
+            const name = own ? t.selfName : app.name;
+            return (
+              <li key={app.key} className="sys-mem-top__row" data-memory-app={app.key} data-memory-protected={app.protected ?? undefined}>
+                <span className="sys-mem-top__name" title={own ? t.selfHint : name}>
+                  {name}
+                  {app.processCount > 1 ? <small>×{app.processCount}</small> : null}
+                </span>
+                <span className="sys-mem-top__bytes">{formatMemoryBytes(app.memoryBytes)}</span>
+                {snapshot?.trimSupported && app.canTrim ? (
                   <button
                     className="sys-mem-top__btn"
                     type="button"
                     data-action="trim-app-memory"
                     disabled={trimming}
-                    onClick={() => setPending({ kind: "app", key: app.key, name: app.name })}
+                    onClick={() => setPending({ kind: "app", key: app.key, name })}
                   >
                     {t.trimOne}
                   </button>
-                ) : app.protected ? (
+                ) : app.protected && (own || snapshot?.trimSupported) ? (
                   <span className="sys-mem-top__tag" data-memory-protected-tag={app.protected}>
                     {t.protectedLabels[app.protected]}
                   </span>
-                ) : null
-              ) : null}
-            </li>
-          ))}
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

@@ -2,12 +2,9 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { desktopMediaUrl, listDesktopWidgetMedia } from "./api";
 import type { DesktopWidgetAppearance, DesktopWidgetMaterial, DesktopWidgetStylePreset } from "../../features/desktop-widgets/types";
 import type { Wallpapers } from "../../lib/settings/api";
-import { contrastFrost, sampleBox, wallpaperPlacement, type ScreenRect } from "../../lib/theme/wallpaperSlice";
-import { relativeLuminance } from "../../utils/color";
-import { regionLuminance } from "../island/wallpaperFrost";
+import { wallpaperPlacement, type ScreenRect } from "../../lib/theme/wallpaperSlice";
+import { glassGuard, wallpaperOffsetInCard } from "./glassBackdrop";
 import type { DesktopWallpaperImage } from "./useDesktopWallpapers";
-
-const UNKNOWN_BACKDROP_GUARD = 0.5;
 
 type BackdropProps = {
   material: DesktopWidgetMaterial;
@@ -17,6 +14,7 @@ type BackdropProps = {
   visible: boolean;
   reducedMotion: boolean;
   cardRect: ScreenRect;
+  screenScale: number;
   wallpapers: Wallpapers | null;
   wallpaperSizes: ReadonlyMap<string, DesktopWallpaperImage>;
 };
@@ -29,6 +27,7 @@ export function DesktopWidgetBackdrop({
   visible,
   reducedMotion,
   cardRect,
+  screenScale,
   wallpapers,
   wallpaperSizes,
 }: BackdropProps) {
@@ -73,37 +72,38 @@ export function DesktopWidgetBackdrop({
     return () => window.clearInterval(timer);
   }, [imageCfg, paths.length, visible]);
 
+  const placed = useMemo(
+    () => material === "liquid-glass" && wallpapers
+      ? wallpaperPlacement(wallpapers, cardRect, (src) => wallpaperSizes.get(src) ?? null)
+      : null,
+    [cardRect, material, wallpaperSizes, wallpapers],
+  );
+
   const liquidStyle = useMemo<CSSProperties | null>(() => {
-    if (material !== "liquid-glass" || !wallpapers) return null;
-    const placed = wallpaperPlacement(wallpapers, cardRect, (src) => wallpaperSizes.get(src) ?? null);
     if (!placed) return null;
-    const blurPx = appearance?.blur ?? 24;
-    if (!placed.image) {
-      return { backgroundColor: placed.color };
-    }
+    if (!placed.image) return { backgroundColor: placed.color };
+    const drawn = wallpaperOffsetInCard(placed.target, cardRect, screenScale);
     return {
       backgroundImage: `url("${placed.image}")`,
-      backgroundPosition: `${placed.target.x - cardRect.x + 24}px ${placed.target.y - cardRect.y + 24}px`,
-      backgroundSize: `${placed.target.width}px ${placed.target.height}px`,
-      backgroundRepeat: wallpapers.fit === "tile" ? "repeat" : "no-repeat",
-      filter: `blur(${blurPx}px) saturate(165%)`,
+      backgroundPosition: `${drawn.x + 24}px ${drawn.y + 24}px`,
+      backgroundSize: `${drawn.width}px ${drawn.height}px`,
+      backgroundRepeat: wallpapers?.fit === "tile" ? "repeat" : "no-repeat",
+      filter: `blur(${appearance?.blur ?? 24}px) saturate(165%)`,
     };
-  }, [appearance?.blur, cardRect, material, wallpaperSizes, wallpapers]);
+  }, [appearance?.blur, cardRect, placed, screenScale, wallpapers?.fit]);
 
-  const guard = useMemo(() => {
-    if (preset !== "ios-glass") return 0;
-    const placed = wallpapers
-      ? wallpaperPlacement(wallpapers, cardRect, (src) => wallpaperSizes.get(src) ?? null)
-      : null;
-    if (!placed) return UNKNOWN_BACKDROP_GUARD;
-    if (!placed.image) {
-      const flat = relativeLuminance(placed.color);
-      return contrastFrost({ dark: flat, bright: flat }, baseBgHex);
-    }
-    const sample = wallpaperSizes.get(placed.image)?.sample;
-    const luminance = sample ? regionLuminance(sample, sampleBox(placed.target, cardRect)) : null;
-    return luminance ? contrastFrost(luminance, baseBgHex) : UNKNOWN_BACKDROP_GUARD;
-  }, [baseBgHex, cardRect, preset, wallpaperSizes, wallpapers]);
+  const guard = useMemo(
+    () => preset === "ios-glass"
+      ? glassGuard({
+          placed,
+          fit: wallpapers?.fit ?? "fill",
+          sample: (placed?.image && wallpaperSizes.get(placed.image)?.sample) || null,
+          card: cardRect,
+          baseBgHex,
+        })
+      : 0,
+    [baseBgHex, cardRect, placed, preset, wallpaperSizes, wallpapers?.fit],
+  );
 
   if (material === "liquid-glass") {
     return (

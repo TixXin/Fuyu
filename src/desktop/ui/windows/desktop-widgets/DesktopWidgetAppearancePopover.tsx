@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { FolderOpen, Image as ImageIcon, Trash2, X } from "lucide-react";
 import { pickDesktopWidgetMedia } from "./api";
 import {
@@ -5,7 +6,9 @@ import {
   extractConfigSchemaFields,
   resolveEffectiveDesktopMaterial,
 } from "./configSchemaFields";
-import { allowedStylePresets, matchStylePreset, materialPatch, stylePresetPatch } from "../../features/desktop-widgets/stylePresets";
+import {
+  allowedStylePresets, cardOpacity, matchStylePreset, materialPatch, rememberOwnLook, stylePresetPatch, type OwnLook,
+} from "../../features/desktop-widgets/stylePresets";
 import { DesktopWidgetConfigFields } from "./DesktopWidgetConfigFields";
 import type {
   DesktopWidgetAppearance,
@@ -13,6 +16,7 @@ import type {
   DesktopWidgetImageOrder,
   DesktopWidgetItem,
   DesktopWidgetMaterial,
+  DesktopWidgetStylePreset,
 } from "../../features/desktop-widgets/types";
 import { useTranslation } from "../../i18n";
 
@@ -57,10 +61,21 @@ export function DesktopWidgetAppearancePopover({
   });
   const presets = allowedStylePresets(materials);
   const preset = matchStylePreset(item.appearance?.preset, material);
-  const opacity = item.appearance?.opacity ?? globalOpacity;
+  const opacity = cardOpacity(item.appearance, material, globalOpacity);
   const blur = item.appearance?.blur ?? 24;
   const image = item.appearance?.image ?? null;
   const configFields = extractConfigSchemaFields(configSchema);
+
+  const ownLook = useRef<OwnLook | null>(null);
+  const applyPreset = (id: DesktopWidgetStylePreset) => {
+    ownLook.current = rememberOwnLook(ownLook.current, item.appearance, material);
+    onPatchAppearance(stylePresetPatch(id));
+  };
+  const tune = (patch: Partial<DesktopWidgetAppearance>) => {
+    if (preset) return onPatchAppearance(patch);
+    ownLook.current = null;
+    onPatchAppearance({ preset: undefined, ...patch });
+  };
 
   const pickMedia = async (mode: "file" | "folder") => {
     if (!allowCustomBackdrop) return;
@@ -110,7 +125,7 @@ export function DesktopWidgetAppearancePopover({
                 className="desktop-widget-popover__chip desktop-widget-popover__chip--preset"
                 data-preset={id}
                 aria-pressed={preset === id}
-                onClick={() => onPatchAppearance(stylePresetPatch(id))}
+                onClick={() => applyPreset(id)}
               >
                 {text.presets[id]}
               </button>
@@ -129,7 +144,7 @@ export function DesktopWidgetAppearancePopover({
                 className="desktop-widget-popover__chip"
                 data-material={id}
                 aria-pressed={!preset && material === id}
-                onClick={() => onPatchAppearance(materialPatch(item.appearance, id))}
+                onClick={() => onPatchAppearance(materialPatch(item.appearance, id, ownLook.current))}
               >
                 {text.materials[id]}
               </button>
@@ -147,7 +162,7 @@ export function DesktopWidgetAppearancePopover({
             max={100}
             step={2}
             value={opacity}
-            onChange={(event) => onPatchAppearance({ opacity: Number(event.target.value) })}
+            onChange={(event) => tune({ opacity: Number(event.target.value) })}
           />
         </label>
       )}
@@ -161,7 +176,7 @@ export function DesktopWidgetAppearancePopover({
             max={48}
             step={2}
             value={blur}
-            onChange={(event) => onPatchAppearance({ blur: Number(event.target.value) })}
+            onChange={(event) => tune({ blur: Number(event.target.value) })}
           />
         </label>
       )}

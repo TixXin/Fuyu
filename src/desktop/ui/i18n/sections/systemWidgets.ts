@@ -59,6 +59,8 @@ export type SystemWidgetsText = {
     freed: (size: string, count: number) => string;
     compact: string;
     protectedLabels: Record<"selfApp" | "system" | "fullscreen" | "foreground", string>;
+    selfName: string;
+    selfHint: string;
   };
 };
 
@@ -129,6 +131,8 @@ export const zhCN: SystemWidgetsText = {
     freed: (size, count) => `已释放 ${size}（${count} 个进程）`,
     compact: "后台内存已很紧凑",
     protectedLabels: { selfApp: "自身", system: "系统", fullscreen: "全屏", foreground: "前台" },
+    selfName: "浮屿",
+    selfHint: "浮屿自己的主程序、网页渲染和插件引擎，不含其他程序的同名进程",
   },
 };
 
@@ -199,5 +203,7 @@ export const en: SystemWidgetsText = {
     freed: (size, count) => `Freed ${size} (${count} procs)`,
     compact: "Memory already compact",
     protectedLabels: { selfApp: "Self", system: "System", fullscreen: "Fullscreen", foreground: "Active" },
+    selfName: "Fuyu",
+    selfHint: "Fuyu's own main program, web views and plugin engine, without same-named processes of other apps",
   },
 };

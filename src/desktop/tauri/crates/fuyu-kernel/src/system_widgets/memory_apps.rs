@@ -2,10 +2,17 @@ use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 use fuyu_base::user_error::UserError;
-use fuyu_platform::platform::memory_processes::{self, RawProcess, WindowProtection};
+use fuyu_platform::platform::{
+    memory_processes::{self, RawProcess, WindowProtection},
+    process_tree,
+};
 
 pub const DEFAULT_TOP_LIMIT: usize = 5;
 const MIN_BULK_TRIM_BYTES: u64 = 20 * 1024 * 1024;
+
+const PLUGIN_ENGINE: &str = "node";
+const OWN_HELPERS: &[&str] = &["conhost", "powershell", "nvidia-smi", "cc-connect"];
+const SHARED_HOSTS: &[&str] = &["svchost", "dllhost", "services", "launchd"];
 
 const SYSTEM_PROCESS_NAMES: &[&str] = &[
     "system",
@@ -154,19 +161,76 @@ fn is_system_process_name(key: &str) -> bool {
     SYSTEM_PROCESS_NAMES.contains(&key)
 }
 
-fn descendants_of(root_pid: u32, processes: &[RawProcess]) -> HashSet<u32> {
-    let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
+fn adopt_parents(processes: &mut [RawProcess], parents: &HashMap<u32, u32>) {
     for proc in processes {
-        if proc.parent_pid > 0 && proc.parent_pid != proc.pid {
-            children.entry(proc.parent_pid).or_default().push(proc.pid);
+        if let Some(&parent) = parents.get(&proc.pid) {
+            proc.parent_pid = parent;
         }
     }
+}
+
+fn web_runtime(key: &str) -> Option<&'static str> {
+    if key == "msedgewebview2" {
+        Some("WebView2")
+    } else if key.starts_with("com.apple.webkit.") {
+        Some("WebKit")
+    } else {
+        None
+    }
+}
+
+fn children_of(processes: &[RawProcess]) -> HashMap<u32, Vec<&RawProcess>> {
+    let mut children: HashMap<u32, Vec<&RawProcess>> = HashMap::new();
+    for proc in processes {
+        if proc.parent_pid > 0 && proc.parent_pid != proc.pid {
+            children.entry(proc.parent_pid).or_default().push(proc);
+        }
+    }
+    children
+}
+
+fn own_processes(self_pid: u32, processes: &[RawProcess]) -> HashSet<u32> {
+    let children = children_of(processes);
+    let self_key = processes.iter().find(|proc| proc.pid == self_pid).map(|proc| app_key(&proc.name));
+    let mut own = HashSet::from([self_pid]);
+    let mut stack = vec![self_pid];
+    while let Some(pid) = stack.pop() {
+        for proc in children.get(&pid).map(Vec::as_slice).unwrap_or_default() {
+            let key = app_key(&proc.name);
+            if key == PLUGIN_ENGINE || web_runtime(&key).is_some() || self_key.as_ref() == Some(&key) {
+                if own.insert(proc.pid) {
+                    stack.push(proc.pid);
+                }
+            } else if OWN_HELPERS.contains(&key.as_str()) {
+                own.insert(proc.pid);
+            }
+        }
+    }
+    own
+}
+
+fn web_owner(proc: &RawProcess, by_pid: &HashMap<u32, &RawProcess>) -> Option<String> {
+    let mut seen = HashSet::from([proc.pid]);
+    let mut current = proc;
+    while seen.insert(current.parent_pid) {
+        current = by_pid.get(&current.parent_pid)?;
+        let name = display_name(&current.name);
+        let key = name.to_ascii_lowercase();
+        if web_runtime(&key).is_none() {
+            return (!name.is_empty() && !SHARED_HOSTS.contains(&key.as_str())).then_some(name);
+        }
+    }
+    None
+}
+
+fn descendants_of(root_pid: u32, processes: &[RawProcess]) -> HashSet<u32> {
+    let children = children_of(processes);
     let mut tree = HashSet::new();
     let mut stack = vec![root_pid];
     while let Some(pid) = stack.pop() {
         if tree.insert(pid) {
             if let Some(next) = children.get(&pid) {
-                stack.extend(next.iter().copied());
+                stack.extend(next.iter().map(|proc| proc.pid));
             }
         }
     }
@@ -187,7 +251,10 @@ pub fn group_processes(
     self_pid: u32,
     protection: &WindowProtection,
 ) -> Vec<GroupedApp> {
-    let self_tree = descendants_of(self_pid, processes);
+    let by_pid: HashMap<u32, &RawProcess> = processes.iter().map(|proc| (proc.pid, proc)).collect();
+    let own = own_processes(self_pid, processes);
+    let own_name = by_pid.get(&self_pid).map(|proc| display_name(&proc.name)).filter(|name| !name.is_empty()).unwrap_or_else(|| "fuyu".into());
+    let own_key = own_name.to_ascii_lowercase();
     let mut fullscreen_tree = HashSet::new();
     for &pid in &protection.fullscreen_pids {
         fullscreen_tree.extend(descendants_of(pid, processes));
@@ -203,10 +270,20 @@ pub fn group_processes(
         if name.is_empty() || proc.memory_bytes == 0 {
             continue;
         }
-        let key = name.to_ascii_lowercase();
-        let reason = if self_tree.contains(&proc.pid) {
+        let process_key = name.to_ascii_lowercase();
+        let is_own = own.contains(&proc.pid);
+        let (key, name) = if is_own {
+            (own_key.clone(), own_name.clone())
+        } else if let Some((runtime, owner)) = web_runtime(&process_key).and_then(|runtime| Some((runtime, web_owner(proc, &by_pid)?))) {
+            (format!("{owner}:{runtime}").to_ascii_lowercase(), format!("{owner} ({runtime})"))
+        } else if process_key == own_key {
+            (format!("{process_key}:other"), name)
+        } else {
+            (process_key.clone(), name)
+        };
+        let reason = if is_own {
             Some(ProtectionReason::SelfApp)
-        } else if !proc.own_user || is_system_process_name(&key) {
+        } else if !proc.own_user || is_system_process_name(&process_key) {
             Some(ProtectionReason::System)
         } else if fullscreen_tree.contains(&proc.pid) {
             Some(ProtectionReason::Fullscreen)
@@ -355,17 +432,25 @@ pub fn allowed_window_label(label: &str) -> bool {
     matches!(label, "main" | "desktop-widgets" | "settings" | "side-left" | "side-right")
 }
 
+fn list_processes() -> Vec<RawProcess> {
+    let mut processes = memory_processes::list_processes();
+    if cfg!(target_os = "macos") {
+        adopt_parents(&mut processes, &process_tree::parent_process_ids());
+    }
+    processes
+}
+
 pub fn snapshot_top_apps(limit: usize) -> TopMemoryAppsSnapshot {
     let self_pid = std::process::id();
     let clamped = limit.clamp(1, 20);
-    let processes = memory_processes::list_processes();
+    let processes = list_processes();
     let protection = memory_processes::window_protection(self_pid);
     build_snapshot(&processes, self_pid, &protection, clamped, memory_processes::trim_supported())
 }
 
 pub fn trim_background_apps() -> Result<MemoryTrimResult, UserError> {
     let self_pid = std::process::id();
-    let processes = memory_processes::list_processes();
+    let processes = list_processes();
     let protection = memory_processes::window_protection(self_pid);
     execute_trim(
         &processes,

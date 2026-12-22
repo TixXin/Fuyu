@@ -1,11 +1,13 @@
 import { clampDesktopOpacity } from "../../features/desktop-widgets/appearance.ts";
-import { matchStylePreset } from "../../features/desktop-widgets/stylePresets.ts";
+import { cardOpacity, matchStylePreset } from "../../features/desktop-widgets/stylePresets.ts";
 import type {
   DesktopWidgetAppearance,
   DesktopWidgetMaterial,
   DesktopWidgetStylePreset,
 } from "../../features/desktop-widgets/types.ts";
 import type { DesktopWidgetChrome, DesktopWidgetSlotMeta } from "../../features/plugin-kernel/slots";
+import { autoInkHex } from "../../lib/theme/themeMode.ts";
+import { HEX_COLOR_PATTERN, relativeLuminance } from "../../utils/color.ts";
 import { resolveEffectiveDesktopMaterial } from "./configSchemaFields.ts";
 
 const CARD_PADDING = { x: 14, y: 12 };
@@ -14,6 +16,7 @@ const FRAMELESS_PADDING = { x: 0, y: 0 };
 const PRESET_ROOMY_WIDTH = 240;
 const PRESET_ROOMY_HEIGHT = 160;
 const PLAIN_GLASS_MAX_OPACITY = 56;
+const LIFTED_TEXT_CONTRAST = 4.5;
 
 export type DesktopCardLook = {
   defaultMaterial: DesktopWidgetMaterial;
@@ -49,6 +52,22 @@ function cardPadding(
   return preset && width >= PRESET_ROOMY_WIDTH && height >= PRESET_ROOMY_HEIGHT ? PRESET_PADDING : CARD_PADDING;
 }
 
+function whitened(hex: string, share: number) {
+  const mixed = [1, 3, 5].map((at) => {
+    const channel = Number.parseInt(hex.slice(at, at + 2), 16);
+    return Math.round(channel + (255 - channel) * share).toString(16).padStart(2, "0");
+  });
+  return `#${mixed.join("")}`;
+}
+
+export function cardLiftCap(baseBgHex: string, inkColor: string): number {
+  const ink = relativeLuminance(HEX_COLOR_PATTERN.test(inkColor) ? inkColor : autoInkHex(baseBgHex));
+  if (ink <= relativeLuminance(baseBgHex)) return 100;
+  let cap = 0;
+  while (cap < 100 && (ink + 0.05) / (relativeLuminance(whitened(baseBgHex, (cap + 1) / 100)) + 0.05) >= LIFTED_TEXT_CONTRAST) cap += 1;
+  return cap;
+}
+
 export function resolveDesktopCardLook({
   appearance,
   meta,
@@ -72,7 +91,7 @@ export function resolveDesktopCardLook({
     allowCustomBackdrop,
   });
   const preset = matchStylePreset(appearance?.preset, material);
-  const opacity = appearance?.opacity ?? globalOpacity;
+  const opacity = cardOpacity(appearance, material, globalOpacity);
   const padding = cardPadding(material, preset, width, height);
   const frameless = material === "frameless";
   return {
