@@ -174,5 +174,6 @@ export const APP_HOST_EXPORTS = Object.freeze({
     HostCallError: "0.3.18-beta.1",
     UI_ERRORS: "0.3.18-beta.1",
     usePluginLocale: "0.3.18-beta.1",
+    Surface: "0.4.1-beta.2",
   }),
 });

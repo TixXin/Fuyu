@@ -169,6 +169,21 @@ export function Spinner({ label, size, className }) {
   );
 }
 
+const SURFACES = ["card", "glass", "frosted", "outline"];
+
+export function Surface({ variant, ariaLabel, className, style, children }) {
+  return createElement(
+    "div",
+    {
+      role: ariaLabel ? "group" : undefined,
+      "aria-label": ariaLabel || undefined,
+      style,
+      className: classes("fuyu-ui-surface", `fuyu-ui-surface--${pick(variant, SURFACES, "card")}`, className),
+    },
+    children,
+  );
+}
+
 export const UI_COMPONENTS = Object.freeze([
   "Button",
   "ListRow",
@@ -187,6 +202,7 @@ export const UI_COMPONENTS = Object.freeze([
   "Slider",
   "Checkbox",
   "FuyuPortal",
+  "Surface",
 ]);
 
 export const UI_HOOKS = Object.freeze(["useToast", "usePluginLocale"]);

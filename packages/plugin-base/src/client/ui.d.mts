@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from "react";
+import type { CSSProperties, ReactElement, ReactNode } from "react";
 import type { LocaleId, PluginLocaleApi, WindowContext, WindowIslandApi, WindowServicesApi } from "../index.mjs";
 
 export type { LocaleId, PluginLocaleApi, WindowContext, WindowIslandApi, WindowServicesApi };
@@ -379,6 +379,35 @@ export interface CheckboxProps {
 /** A native checkbox drawn in the island's style; the whole label is clickable. @since 0.3.17-beta.5 */
 export declare function Checkbox(props: CheckboxProps): ReactElement;
 
+export type SurfaceVariant = "card" | "glass" | "frosted" | "outline";
+
+/** The CSS variables that change a `Surface`. `border` is a colour; `background` and `shadow` take any CSS value. */
+export type SurfaceVariable =
+  | "--fuyu-surface-background"
+  | "--fuyu-surface-border"
+  | "--fuyu-surface-radius"
+  | "--fuyu-surface-shadow"
+  | "--fuyu-surface-padding";
+
+export interface SurfaceProps {
+  /**
+   * `card` (default) is a solid card, `glass` clear glass with a lit top edge, `frosted` a denser glass with a
+   * stronger blur, `outline` a border with nothing behind the text.
+   */
+  variant?: SurfaceVariant;
+  /** Names the container for screen readers and makes it a `role="group"`. */
+  ariaLabel?: string;
+  className?: string;
+  style?: CSSProperties & Partial<Record<SurfaceVariable, string | number>>;
+  children?: ReactNode;
+}
+/**
+ * A container with a ready-made look that follows the island's dark and light theme. Set the `--fuyu-surface-*`
+ * variables on it, or on anything around it, to change the background, border, radius, shadow or padding.
+ * `glass` and `frosted` turn solid when the system asks for less transparency or more contrast. @since 0.4.1-beta.2
+ */
+export declare function Surface(props: SurfaceProps): ReactElement;
+
 /**
  * For the app or a preview page that renders the kit, not for plugins: hands the kit React DOM's `createPortal`
  * so `FuyuPortal` can draw outside the slot. Without it the layers are drawn in place.
@@ -403,6 +432,7 @@ export declare const UI_COMPONENTS: readonly [
   "Slider",
   "Checkbox",
   "FuyuPortal",
+  "Surface",
 ];
 
 export declare const UI_HOOKS: readonly ["useToast", "usePluginLocale"];

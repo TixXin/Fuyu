@@ -284,7 +284,8 @@ Users switch plugins on and off without restarting Fuyu, so the lint rules send 
 - Prefix every CSS class with the plugin's name, as `src/styles.css` does: plugin styles share the window with Fuyu.
 - Fuyu's own controls are in `fuyu-plugin/ui` (`Button`, `ListRow`, `Switch`, `TextInput`, `Select`,
   `SegmentedControl`, `EmptyState`, `Spinner`; props in its types). They match the island in both themes; prefer
-  them to hand-drawn controls. The kit needs nothing in `fuyu.experimental`. Details: the "界面组件" part of
+  them to hand-drawn controls. For a card, use `Surface` (`variant`: `card`, `frosted`, `glass`, `outline`; needs
+  Fuyu 0.4.1-beta.2) and change its look with the `--fuyu-surface-*` variables. The kit needs nothing in `fuyu.experimental`. Details: the "界面组件" part of
   `{{docs}}/services-and-slots.md`.
 
 ## Settings and data

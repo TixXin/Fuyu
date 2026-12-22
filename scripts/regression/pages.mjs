@@ -73,6 +73,7 @@ export const PAGES = [
   "island/widget-entrance.html",
   "plugin/plugin-collapsed-width.html",
   "plugin/plugin-ui.html",
+  "plugin/plugin-surfaces.html",
   "settings/settings.html?test=1",
   "settings/settings-about-contributors.html",
   "settings/settings-onyx.html?skin=onyx&page=themeStyle",

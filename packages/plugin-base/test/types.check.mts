@@ -179,7 +179,7 @@ void [shown, rendered.calls[0]?.method];
 
 import type { HostContext, WindowContext } from "@fuyu/plugin-base";
 import type { HostContext as HostCtxFromHost } from "@fuyu/plugin-base/host";
-import { HostCallError as UiHostCallError, usePluginLocale as uiUsePluginLocale, type WindowContext as WinCtxFromUi } from "@fuyu/plugin-base/client/ui";
+import { HostCallError as UiHostCallError, Surface, usePluginLocale as uiUsePluginLocale, type WindowContext as WinCtxFromUi } from "@fuyu/plugin-base/client/ui";
 
 declare const hostCtx: HostContext;
 declare const hostCtx2: HostCtxFromHost;
@@ -282,6 +282,11 @@ void winCtx.services.provide;
 const uiLocale: "zh-CN" | "en" = uiUsePluginLocale(winCtx);
 const uiErr = new UiHostCallError("not-ready", "host away");
 const uiErrCode: string = uiErr.code;
+const surface = Surface({ variant: "glass", style: { "--fuyu-surface-radius": 18, gap: 8 }, children: "text" });
+// @ts-expect-error a preset that does not exist
+Surface({ variant: "acrylic" });
+// @ts-expect-error a variable the kit does not read
+Surface({ style: { "--fuyu-surface-colour": "red" } });
 const enhanceActive: boolean | undefined = host.status()[0]?.enhances?.[0]?.active;
 const requiredRange: string | undefined = host.status()[0]?.requires?.["@fuyu/base"];
-void [hostDir, hostOpen, winCollapse, winHas, winSlot, centerSlot, noticeSlot, catSlot, desktopSlot, pageMetaSlot, headerMetaSlot, definedCustomSlot, dynamicCustomSlot, uiLocale, uiErrCode, enhanceActive, requiredRange];
+void [hostDir, hostOpen, winCollapse, winHas, winSlot, centerSlot, noticeSlot, catSlot, desktopSlot, pageMetaSlot, headerMetaSlot, definedCustomSlot, dynamicCustomSlot, uiLocale, uiErrCode, surface, enhanceActive, requiredRange];
