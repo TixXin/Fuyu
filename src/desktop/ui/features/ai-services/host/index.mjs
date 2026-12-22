@@ -98,6 +98,7 @@ function toEngineContribution(spec, _caller, handle) {
 }
 
 export function apply(ctx) {
+  const logger = ctx.logger("ai-services");
   let provider = null;
   const seam = defineBuiltinSeam(ctx, {
     point: "translator.engines/v1",
@@ -175,7 +176,10 @@ export function apply(ctx) {
           seam.list().map(async (entry) => {
             const engineId = entryEngineId(entry);
             const hasSecret = entry.data?.dynamicSecret === true && entry.invoke
-              ? Boolean(await entry.invoke({ op: "hasSecret" }))
+              ? await entry.invoke({ op: "hasSecret" }).then(Boolean, (error) => {
+                logger.warn(`translation engine ${engineId} could not check its key: ${error?.code ?? "failed"}`);
+                return false;
+              })
               : entry.data?.hasSecret !== false;
             return {
               engine: engineId,

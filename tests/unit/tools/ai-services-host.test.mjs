@@ -187,3 +187,25 @@ test("machine-translation plugin engines keep auto unless the text is split, and
   });
   assert.deepEqual(seen, [{ text: "你好世界", direction: "ja-zh" }]);
 });
+
+test("an engine whose key check fails is listed without a key instead of hiding every other engine", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ai-services-secret-"));
+  cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, "plugins.yml"), "[]\n");
+  const rpc = fakeRust({ "translator.engines": () => ({ engines: [{ engine: "deepseek", hasSecret: true }] }) });
+  const host = await startHost({ dir, builtins: BUILTINS, rpc });
+  cleanup.push(() => host.stop());
+  await host.settle();
+  let translator;
+  await host.ctx.plugin({
+    name: "broken-engine",
+    inject: ["translator.engines"],
+    apply(ctx) {
+      translator = ctx.services.get(translatorV1);
+      ctx.translatorEngines.register({ engine: "broken", hasSecret: async () => { throw new Error("secret store is locked"); }, translate: ({ text }) => ({ text }) });
+    },
+  });
+  assert.deepEqual(await translator.engines(), {
+    engines: [{ engine: "deepseek", hasSecret: true }, { engine: "broken", hasSecret: false }],
+  });
+});
