@@ -37,6 +37,12 @@ mockIPC((command, payload) => {
 
 let ready = false;
 const asked: AiMessage[][] = [];
+let answering: Promise<void> = Promise.resolve();
+function pauseAnswers() {
+  let resume = () => undefined as void;
+  answering = new Promise<void>((done) => { resume = done; });
+  return () => resume();
+}
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 windowServices.provide(aiV1, {
   status: async () => ({ engine: ready ? "custom" : "deepseek", ready, local: ready, images: false }),
@@ -52,6 +58,7 @@ windowServices.provide(aiV1, {
       caller.progress({ piece });
       await sleep(250);
     }
+    await answering;
     return { text: answer, engine: "custom", local: true };
   },
 }, { owner: "translation" });
@@ -198,7 +205,7 @@ try {
   check(await until(() => $$(".ask-panel__question").pop()?.textContent === "明天天气"), "识别结果直接作为问题发出");
   await until(() => $$(".ask-panel__action").length === 3);
 
-  await checkTyping({ check, until, type, key, imeKey: (name) => press(name, 229), edit, click, voiceState, input, status, all: $$, asked });
+  await checkTyping({ check, until, type, key, imeKey: (name) => press(name, 229), edit, click, voiceState, input, status, all: $$, asked, pauseAnswers });
 
   await type("草稿");
   check(await key("Escape") && input().value === "", "有字时 Esc 先清空");

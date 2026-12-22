@@ -91,6 +91,7 @@ export function AskQueueView({
                     aria-label={t.editQueued}
                     title={t.editQueued}
                     onClick={() => {
+                      if (editingId !== null && queue.some(({ id }) => id === editingId) && !onUpdate(editingId, draft)) return;
                       setDraft(item.text);
                       edit(item.id);
                     }}

@@ -3,6 +3,7 @@ import { devRootOptions, markCrashed, markMounted } from "./devReload";
 import { settingsHeld } from "./lib/settings-backup/rollbackHold";
 import { readString } from "./lib/storage";
 import { blockBrowserDefaults } from "./lib/browserDefaults";
+import { keepImeKeysFromApp } from "./lib/imeKey";
 import { isMacOS } from "./lib/platform";
 import React, { type ReactNode } from "react";
 import ReactDOM, { type RootOptions } from "react-dom/client";
@@ -27,6 +28,7 @@ import {
   startupBuffer,
 } from "./lib/startupTrace";
 
+keepImeKeysFromApp();
 blockBrowserDefaults({ mac: isMacOS, dev: import.meta.env.DEV });
 installCrashReporting();
 if (import.meta.hot) void import("./devCompileError");
