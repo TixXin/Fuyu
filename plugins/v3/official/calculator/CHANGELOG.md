@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.3.7
+
+- 固定在统一搜索里的计算结果，重启后点击也能复制。
+
+- A result pinned in search can be copied again after a restart.
+
 ## 1.3.6
 
 - 设置了「打开时显示」某一类时，在页面上输入第一个字不再跳回上次的分类。

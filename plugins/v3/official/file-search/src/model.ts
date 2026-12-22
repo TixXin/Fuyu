@@ -188,8 +188,9 @@ export function esTerms(query: string): string[] {
     .filter((term) => term.length > 0);
 }
 
-export function esArgs(query: string, limit: number = RESULT_LIMIT): string[] {
-  return ["-n", String(limit + 1), "-cp", "65001", ...esTerms(query)];
+export function esArgs(query: string, limit: number = RESULT_LIMIT, folder = ""): string[] {
+  const parent = folder ? ["-parent", /^[A-Za-z]:$/.test(folder) ? `${folder}\\` : folder] : [];
+  return ["-n", String(limit + 1), "-cp", "65001", ...parent, ...esTerms(query)];
 }
 
 export function mdfindArgs(query: string, scope: string | readonly string[] | null): string[] {

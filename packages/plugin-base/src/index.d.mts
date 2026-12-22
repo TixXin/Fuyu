@@ -151,7 +151,8 @@ export interface SearchSourceSpec<Item extends SearchSourceItem = SearchSourceIt
   keyword?: string;
   order?: number;
   items?(context: { locale: "zh-CN" | "en" }): Item[] | Promise<Item[]>;
-  search?(query: { text: string; locale: "zh-CN" | "en" }, options: { signal: { readonly aborted: boolean; addEventListener(type: "abort", listener: () => void): void }; limit: number }): Item[] | Promise<Item[]>;
+  /** `id` is set only when a pinned item is opened after Fuyu forgot it: `text` is its title, which may be shorter than `minLength`, and an answer that holds the item with this `id` lets it run. */
+  search?(query: { text: string; locale: "zh-CN" | "en"; id?: string }, options: { signal: { readonly aborted: boolean; addEventListener(type: "abort", listener: () => void): void }; limit: number }): Item[] | Promise<Item[]>;
   minLength?: number;
   timeoutMs?: number;
   cacheMs?: number;

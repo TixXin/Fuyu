@@ -99,7 +99,7 @@ export function apply(ctx) {
         cacheMs: data.cacheMs,
         ...(access ? { access } : {}),
         ...(hasItems && entry.invoke ? { items: ({ locale }) => entry.invoke({ op: "items", locale }) } : {}),
-        ...(hasSearch && entry.invoke ? { search: ({ text, locale }, opts) => entry.invoke({ op: "search", text, locale, signal: opts?.signal, limit: opts?.limit }) } : {}),
+        ...(hasSearch && entry.invoke ? { search: ({ text, locale, id }, opts) => entry.invoke({ op: "search", text, locale, ...(id === undefined ? {} : { id }), signal: opts?.signal, limit: opts?.limit }) } : {}),
         ...(hasRun && entry.invoke ? { run: (raw, context) => entry.invoke({ op: "run", raw, locale: context?.locale, text: context?.text }) } : {}),
       };
       const owner = Object.hasOwn(data, "owner")

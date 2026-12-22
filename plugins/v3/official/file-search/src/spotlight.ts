@@ -15,13 +15,13 @@ function scopeDirs(scope: MacScope, home: string): string | string[] | null {
 export async function searchSpotlight(
   query: string,
   run: Omit<RunOptions, "maxLines">,
-  options: { limit?: number; scope?: MacScope } = {},
+  options: { limit?: number; scope?: MacScope; folder?: string } = {},
 ): Promise<SearchResult> {
   const limit = options.limit ?? RESULT_LIMIT;
   const result = emptyResult(query, "spotlight");
   if (!query) return result;
   // eslint-disable-next-line fuyu/review-sensitive -- mdfind searches under the user's home by default
-  const dirs = scopeDirs(options.scope ?? "home", homedir());
+  const dirs = options.folder || scopeDirs(options.scope ?? "home", homedir());
   const outcome = await runLines("mdfind", mdfindArgs(query, dirs), { ...run, maxLines: limit + 1 });
   if (outcome.missing) {
     result.status = "unsupported";
