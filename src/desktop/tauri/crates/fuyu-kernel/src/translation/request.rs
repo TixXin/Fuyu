@@ -35,7 +35,7 @@ pub fn resolve_secret(
 }
 
 pub fn check_key_origin(hooks: &dyn KernelHooks, provider: &Provider, endpoint: &Url, has_secret: bool) -> Result<(), UserError> {
-    if provider.id != "custom" || !has_secret || is_loopback_url(endpoint) {
+    if provider.id != "custom" || !has_secret {
         return Ok(());
     }
     let origin = endpoint.origin().ascii_serialization();
@@ -43,7 +43,7 @@ pub fn check_key_origin(hooks: &dyn KernelHooks, provider: &Provider, endpoint: 
     if approved.is_empty() {
         return hooks.approve_translation_key_origin(&origin);
     }
-    if approved.contains(&origin) {
+    if is_loopback_url(endpoint) || approved.contains(&origin) {
         return Ok(());
     }
     let name = provider.name;
@@ -230,5 +230,16 @@ mod tests {
         check_key_origin(&hooks, custom, &url("https://other.example.net/v1"), false).unwrap();
         check_key_origin(&hooks, find_provider(Some("deepseek")).unwrap(), &url("https://api.deepseek.com/chat/completions"), true).unwrap();
         assert_eq!(hooks.0.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_key_first_used_on_this_computer_does_not_follow_the_address_elsewhere() {
+        let hooks = Origins::default();
+        let custom = find_provider(Some("custom")).unwrap();
+        let url = |raw: &str| Url::parse(raw).unwrap();
+        check_key_origin(&hooks, custom, &url("http://127.0.0.1:8080/v1/chat/completions"), true).unwrap();
+        assert_eq!(check_key_origin(&hooks, custom, &url("https://other.example.net/v1"), true).unwrap_err().code(), "translation.keyAddressChanged");
+        check_key_origin(&hooks, custom, &url("http://localhost:11434/v1"), true).unwrap();
+        assert_eq!(*hooks.0.lock().unwrap(), vec!["http://127.0.0.1:8080".to_string()]);
     }
 }

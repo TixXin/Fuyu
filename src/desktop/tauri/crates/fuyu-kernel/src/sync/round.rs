@@ -111,10 +111,10 @@ impl Round<'_> {
             }
             Some(value) => serde_json::from_value::<Meta>(value)
                 .map_err(|error| RoundResult::Failed(format!("meta.json is not readable: {error}")))?,
+            None if expects_encryption => return Err(RoundResult::EncryptionRemoved),
             None if state.synced_once && !self.options.allow_reset => {
                 return Err(RoundResult::RemoteCleared);
             }
-            None if expects_encryption => return Err(RoundResult::EncryptionRemoved),
             None => {
                 let fresh = Meta::new(self.clock.now_ms());
                 let raw = codec::encode_plain(layout::META_FILE, &fresh).map_err(RoundResult::Failed)?;

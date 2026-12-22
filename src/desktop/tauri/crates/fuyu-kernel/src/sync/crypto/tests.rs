@@ -205,6 +205,7 @@ fn a_remote_store_that_lost_its_encryption_header_is_not_trusted_until_the_user_
     dev.key = None;
     assert_eq!(dev.sync_backend(&backend, Options::default()), RoundResult::EncryptionRemoved, "the record in sync-state holds even without the key");
     backend.delete("fuyu-sync/meta.json").expect("drop meta");
+    assert_eq!(dev.sync_backend(&backend, Options::default()), RoundResult::EncryptionRemoved, "a missing meta.json asks this one question, not whether the folder was cleared first");
     assert_eq!(dev.sync_backend(&backend, Options { allow_reset: true, ..Options::default() }), RoundResult::EncryptionRemoved, "a missing header is not rewritten as a plain one");
     assert!(read_remote_meta(&backend).expect("meta").is_none());
 
