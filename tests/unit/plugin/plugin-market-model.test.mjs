@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { MAX_SCREENSHOTS } from "../../../packages/plugin-market/src/index.mjs";
 import { matchesQuery } from "../../../src/desktop/ui/windows/settings/marketSearch.ts";
-import { MAX_MARKET_SCREENSHOTS, browseSections, bulkUpdatable, bundledPluginNames, filterPluginsByScope, filterPluginsBySurface, formatInstallCount, githubAvatarUrl, includeUpdatablePlugins, installFraction, installProgressText, capabilityItems, categoryCounts, categoryNameMap, hasUpdate, inCategory, isCuratedPlugin, isDesktopCapabilityPlugin, isDesktopWidgetPlugin, isFirstFromPublisher, isIslandMarketPlugin, newListings, pluginCurationTier, pluginInstalls, pluginSurfaceKind, primaryCategory, recentUpdates, sortPlugins, weeklyNewPlugins } from "../../../src/desktop/ui/windows/settings/pluginMarketModel.ts";
+import { MAX_MARKET_SCREENSHOTS, browseSections, bulkUpdatable, bundledPluginNames, filterPluginsByScope, filterPluginsBySurface, formatInstallCount, githubAvatarUrl, includeUpdatablePlugins, installFraction, installProgressText, capabilityItems, categoryCounts, categoryNameMap, hasUpdate, inCategory, isCuratedPlugin, isDesktopCapabilityPlugin, isDesktopWidgetPlugin, isFirstFromPublisher, isIslandMarketPlugin, newListings, pluginCurationTier, pluginInstalls, pluginSurfaceKind, primaryCategory, recentUpdates, sortPlugins, weeklyNewPlugins, revocationsUnchecked } from "../../../src/desktop/ui/windows/settings/pluginMarketModel.ts";
 
 const caps = (more = {}) => ({ unreviewed: false, network: [], nodeApis: [], provides: [], replaces: [], slots: [], ...more });
 const candidate = (version, more = {}) => ({ version, sha256: "a", size: 1, publishedAt: "2026-11-10T00:00:00Z", confirmation: caps(), ...more });
@@ -361,4 +361,22 @@ test("includeUpdatablePlugins preserves installed plugins with warned or unrevie
   const merged = includeUpdatablePlugins(all, scoped);
   assert.deepEqual(sortPlugins(merged, "recent").map((item) => item.name), ["@a/warned-owned", "@a/unreviewed-owned", "@fuyu/rss"]);
   assert.deepEqual(sortPlugins(merged, "newest").map((item) => item.name), ["@a/warned-owned", "@a/unreviewed-owned", "@fuyu/rss"]);
+});
+
+test("a plugin counts as unchecked when the list of its own source or of anything installed with it has a warning", () => {
+  const team = { id: "team-1", name: "Acme" };
+  const plugins = [
+    plugin("@fuyu/weather"),
+    plugin("@acme/board", { origin: team, install: candidate("1.0.0", { confirmation: caps({ requiredPlugins: ["@fuyu/weather"] }) }) }),
+    plugin("@acme/plain", { origin: team }),
+  ];
+  const unchecked = (official, own, names) => revocationsUnchecked({ plugins, revocationWarning: official, sources: [{ id: "official" }, { id: "team-1", revocationWarning: own }] }, names);
+  assert.equal(unchecked(null, null, ["@acme/board", "@fuyu/weather"]), false);
+  assert.equal(unchecked("network", null, ["@fuyu/weather"]), true);
+  assert.equal(unchecked("network", null, ["@acme/plain"]), false);
+  assert.equal(unchecked("network", null, ["@acme/board"]), true);
+  assert.equal(unchecked(null, "behind", ["@acme/plain"]), true);
+  assert.equal(unchecked(null, "behind", ["@fuyu/weather"]), false);
+  assert.equal(unchecked("network", null, []), false);
+  assert.equal(revocationsUnchecked(null, ["@fuyu/weather"]), false);
 });

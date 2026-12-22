@@ -164,6 +164,7 @@ export type SettingsPluginMarketText = {
     freshInstall: string;
     freshUpdate: string;
     revocationsUnchecked: string;
+    revocationsUncheckedMany: string;
     keyTitle: string;
     keyBody: string;
     signerChangedTitle: string;
@@ -599,6 +600,7 @@ export const zhCN: SettingsPluginMarketText = {
     freshInstall: "这个版本上架不到 3 天。浮屿平时等 3 天再自动推送新版本，你现在装就是立刻装。",
     freshUpdate: "这个版本上架不到 3 天，平时会等 3 天再自动更新；现在更新就是立刻换上。",
     revocationsUnchecked: "撤销名单现在没更新成，没法确认这个版本有没有被撤回。",
+    revocationsUncheckedMany: "撤销名单现在没更新成，没法确认这些版本有没有被撤回。",
     keyTitle: "作者换了签名密钥",
     keyBody: "新版本用的签名和你装的版本不一样。如果不确定是不是作者本人，可以先不更新，旧版本照常运行。",
     signerChangedTitle: "签名与已装版本不同",
@@ -1053,6 +1055,7 @@ export const en: SettingsPluginMarketText = {
     freshInstall: "This version was listed less than 3 days ago. Fuyu normally waits 3 days before pushing new versions; installing now skips that wait.",
     freshUpdate: "This version was listed less than 3 days ago and would normally update in 3 days; updating now switches right away.",
     revocationsUnchecked: "The revocation list could not be updated, so Fuyu can't tell whether this version has been withdrawn.",
+    revocationsUncheckedMany: "The revocation list could not be updated, so Fuyu can't tell whether any of these versions has been withdrawn.",
     keyTitle: "The author changed their signing key",
     keyBody: "The new version is signed with a different key than the one you have. If you're not sure it's really the author, skip this update; the current version keeps running.",
     signerChangedTitle: "Signed differently from the installed version",

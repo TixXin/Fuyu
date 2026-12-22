@@ -1,4 +1,4 @@
-import type { MarketCatalogBundle, MarketCatalogPlugin, MarketCurationTier, MarketInstallProgress, MarketLocalizedText, MarketPluginKind, MarketVersionCandidate } from "@fuyu/plugin-services";
+import type { MarketCatalogBundle, MarketCatalogPlugin, MarketCatalogSnapshot, MarketCurationTier, MarketInstallProgress, MarketLocalizedText, MarketPluginKind, MarketVersionCandidate } from "@fuyu/plugin-services";
 import type { PluginCapabilityKind, PluginMarketScope, PluginMarketSort, PluginMarketSurface, SettingsPluginMarketText } from "../../i18n/sections/settings/pluginMarket";
 import { pluginAbilities, type PluginInjectList } from "./pluginAbilities.ts";
 import { marketActionCandidate } from "./pluginRowStatus.ts";
@@ -229,6 +229,20 @@ export function bulkUpdatable(plugins: readonly MarketCatalogPlugin[]): MarketCa
   return plugins.filter((plugin) => {
     const candidate = hasUpdate(plugin) ? marketActionCandidate(plugin)?.candidate : null;
     return Boolean(candidate && !candidate.trustChange && !candidate.confirmation.trustChange);
+  });
+}
+
+export function revocationsUnchecked(snapshot: Pick<MarketCatalogSnapshot, "plugins" | "sources" | "revocationWarning"> | null, names: readonly string[]): boolean {
+  if (!snapshot) return false;
+  const listed = new Map(snapshot.plugins.map((plugin) => [plugin.name, plugin]));
+  const warned = new Set(snapshot.sources?.filter((source) => source.revocationWarning).map((source) => source.id));
+  const alongWith = (name: string) => {
+    const plugin = listed.get(name);
+    return [name, ...((plugin && offeredCandidate(plugin)?.confirmation.requiredPlugins) ?? [])];
+  };
+  return names.flatMap(alongWith).some((name) => {
+    const source = listed.get(name)?.origin?.id;
+    return source ? warned.has(source) : Boolean(snapshot.revocationWarning);
   });
 }
 

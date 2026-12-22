@@ -264,7 +264,7 @@ export function PluginInstallConfirmModal({ pending, busy, error, onConfirm, onC
             {notes.loading ? <p className="market-notes__status">{copy.notes.loading}</p> : notes.body ? <Markdown className="market-notes__body market-markdown" text={notes.body} onOpenLink={openHttpUrl} /> : <p className="market-notes__status">{copy.notes.none}</p>}
           </section>
         ) : null}
-        {fromMarket ? <RevocationUncheckedNote sourceId={origin?.id} /> : null}
+        {fromMarket ? <RevocationUncheckedNote names={[id]} /> : null}
         {pending.fresh && kind !== "file" ? (
           <p className="plugin-callout" data-callout="fresh">
             <Info size={15} strokeWidth={2.2} aria-hidden="true" />

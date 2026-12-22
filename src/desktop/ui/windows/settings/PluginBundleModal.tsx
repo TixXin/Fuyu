@@ -11,6 +11,7 @@ import { PluginMarketDialog } from "./PluginMarketDialog";
 import { PluginMarketTry } from "./PluginMarketTry";
 import { localized } from "./pluginMarketModel";
 import { PluginInstallProgress } from "./PluginInstallProgress";
+import { RevocationUncheckedNote } from "./RevocationUncheckedNote";
 import { useInstallProgress } from "./useInstallProgress";
 import "./PluginPage.css";
 import "./PluginMarketBundles.css";
@@ -138,6 +139,7 @@ export function PluginBundleModal({ bundle: listed, ids, plugins, onClose, onIns
             <span>{text.outside(outside.join(locale === "en" ? ", " : "、"))}</span>
           </p>
         ) : null}
+        <RevocationUncheckedNote names={bundle.members.filter((member) => member.state === "available").map((member) => member.name)} />
         {fresh ? (
           <p className="plugin-callout" data-callout="fresh">
             <Info size={15} strokeWidth={2.2} aria-hidden="true" />
