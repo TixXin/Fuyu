@@ -8,6 +8,7 @@ import { bindLocale, currentLocale } from "./locale.ts";
 import { openWithSystem } from "./openLocal.ts";
 import { findOwningDrive, isInsideRoot, listDirectory } from "./ops.ts";
 import { watchStoragePresence } from "./presence.ts";
+import { PromptQueue } from "./promptQueue.ts";
 import { DrivePromptTracker } from "./prompts.ts";
 import { promptAnswer, textFor } from "./text.ts";
 import {
@@ -181,6 +182,16 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
     }
   };
 
+  const prompts = new PromptQueue({
+    schedule,
+    cardMs: PROMPT_DURATION_MS,
+    show: (drive) => {
+      tracker.activate(drive, now());
+      publish();
+      void sendInsertPrompt(drive);
+    },
+  });
+
   const answerSoon = async (work: Promise<unknown>): Promise<ExternalStorageState> => {
     let cancel = () => {};
     const waited = new Promise<void>((resolve) => (cancel = schedule(resolve, ANSWER_WITHIN_MS)));
@@ -204,11 +215,14 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
       drives = nextDrives;
       const syncResult = tracker.sync(drives, { initial: !initialized, promptOnInsert: config.promptOnInsert, now: now() });
       initialized = true;
-      for (const removedId of syncResult.removedIds) cancelSnooze(removedId);
+      for (const id of syncResult.removedIds) {
+        cancelSnooze(id);
+        prompts.finish(id);
+      }
       if (clipboard && !findOwningDrive(clipboard.path, drives, platform)) clipboard = null;
       loadCurrentEntries();
       publish();
-      for (const drive of syncResult.toPrompt) await sendInsertPrompt(drive);
+      prompts.push(syncResult.toPrompt);
     } finally {
       scanning = false;
     }
@@ -231,19 +245,19 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
       }
       publish();
       openIslandPage();
+      prompts.finish(id);
       return snapshot();
     }
     if (answer === "snooze") {
       const cancel = schedule(() => {
         snoozeTimers.delete(id);
         const due = tracker.dueSnooze(id, drives, { promptOnInsert: config.promptOnInsert, now: now() });
-        if (!due) return;
-        publish();
-        void sendInsertPrompt(due);
+        if (due) prompts.push([due]);
       }, snoozeMs);
       snoozeTimers.set(id, cancel);
     }
     publish();
+    prompts.finish(id);
     return snapshot();
   }
 
@@ -277,6 +291,7 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
     disposed = true;
     monitor.dispose();
     offAction();
+    prompts.dispose();
     for (const id of [...snoozeTimers.keys()]) cancelSnooze(id);
     stopChildren(activeChildren);
   };

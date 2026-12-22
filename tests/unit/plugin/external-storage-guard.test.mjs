@@ -119,3 +119,33 @@ test("a copy that fails halfway leaves nothing behind", { skip: process.platform
   await assert.rejects(pasteEntryOnDisk({ mode: "copy", path: join(usb.root, "src"), name: "src", isDir: true }, join(usb.root, "out"), [usb]));
   assert.deepEqual(readdirSync(join(usb.root, "out")), []);
 });
+
+test("two drives inserted together are asked about one after the other", async (t) => {
+  const [a, b] = [makeDrive("part-a", "Part A"), makeDrive("part-b", "Part B")];
+  let mounted = [];
+  const host = start(t, { listDrives: async () => mounted });
+  await host.call("getState");
+  mounted = [a, b];
+  host.change();
+  await settled();
+  assert.equal(host.notices.length, 1);
+  assert.match(host.notices[0].title, /Part A/);
+  assert.equal((await host.call("getState")).pendingPrompt.driveId, a.id);
+  host.press(host.notices[0].actions[0]);
+  await settled();
+  assert.equal(host.published.at(-1).data.activeDriveId, a.id);
+  assert.match(host.notices[1].title, /Part B/);
+  assert.equal((await host.call("getState")).pendingPrompt.driveId, b.id);
+});
+
+test("an unanswered question makes room for the next drive once its card is gone", async (t) => {
+  const [a, b] = [makeDrive("wait-a", "Wait A"), makeDrive("wait-b", "Wait B")];
+  let mounted = [];
+  const host = start(t, { listDrives: async () => mounted });
+  await host.call("getState");
+  mounted = [a, b];
+  host.change();
+  await settled();
+  await host.advance(15_000);
+  assert.deepEqual(host.notices.map((notice) => /Wait [AB]/.exec(notice.title)[0]), ["Wait A", "Wait B"]);
+});

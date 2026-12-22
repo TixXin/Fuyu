@@ -16,6 +16,10 @@ export class DrivePromptTracker {
     return this.currentPrompt;
   }
 
+  activate(drive: ExternalDrive, now: number): void {
+    this.currentPrompt = { driveId: drive.id, name: drive.name, root: drive.root, promptedAt: now };
+  }
+
   isDismissed(driveId: string): boolean {
     return this.dismissed.has(driveId);
   }
@@ -46,8 +50,8 @@ export class DrivePromptTracker {
       if (this.known.has(drive.id)) continue;
       this.known.add(drive.id);
       if (options.initial || !options.promptOnInsert || this.dismissed.has(drive.id)) continue;
-      this.currentPrompt = { driveId: drive.id, name: drive.name, root: drive.root, promptedAt: options.now };
       toPrompt.push(drive);
+      if (!this.currentPrompt) this.activate(drive, options.now);
     }
     return { toPrompt, removedIds, promptCleared };
   }
@@ -81,7 +85,7 @@ export class DrivePromptTracker {
     if (!options.promptOnInsert || this.dismissed.has(driveId)) return null;
     const drive = drives.find((d) => d.id === driveId);
     if (!drive) return null;
-    this.currentPrompt = { driveId: drive.id, name: drive.name, root: drive.root, promptedAt: options.now };
+    if (!this.currentPrompt) this.activate(drive, options.now);
     return drive;
   }
 }
