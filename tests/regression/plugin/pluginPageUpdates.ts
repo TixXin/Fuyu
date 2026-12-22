@@ -72,5 +72,18 @@ export async function checkUpdates({ check, click, press, settle, within, row, r
   await settle();
   const updateModal = document.querySelector<HTMLElement>("[data-install-modal='@fuyu/pomodoro']");
   check(updateModal, "Updating from the row asks for confirmation first");
+  check(!updateModal?.querySelector("[data-callout='revocations-unchecked']"), "No revocation note while the list is fine");
   await press(updateModal!, "Escape");
+
+  market.revocationWarning = "network";
+  await pause([]);
+  await click(rowAction("update", "@fuyu/pomodoro", "update"));
+  await settle();
+  const uncheckedModal = document.querySelector<HTMLElement>("[data-install-modal='@fuyu/pomodoro']");
+  const unchecked = uncheckedModal?.querySelector<HTMLElement>("[data-callout='revocations-unchecked']");
+  check(!paused() && unchecked?.textContent === TRANSLATIONS[locale].settings.pluginHost.marketPage.confirm.revocationsUnchecked, "While the list is out of reach the confirmation says so, before any banner shows");
+  check(unchecked && unchecked.scrollWidth <= unchecked.clientWidth + 1, "The revocation note does not spill out sideways");
+  await press(uncheckedModal!, "Escape");
+  market.revocationWarning = null;
+  await pause([]);
 }

@@ -26,6 +26,7 @@ export type SettingsLocalApiText = {
   resetTokenAction: string;
   resetTokenConfirm: string;
   resetTokenHint: string;
+  resetTokenCopyOutdated: (path: string) => string;
   notRunning: string;
   accessTitle: string;
   capabilitiesTitle: string;
@@ -109,6 +110,7 @@ export const zhCN: SettingsLocalApiText = {
   resetTokenAction: "重新生成",
   resetTokenConfirm: "确认换新",
   resetTokenHint: "换新后旧令牌立即失效。脚本里直接写了令牌的，要换成新的；从 local-api.json 读令牌的脚本和 MCP 不用改。",
+  resetTokenCopyOutdated: (path) => `令牌已换新，但给旧工具读的副本没写成，里面还是旧令牌：${path}。确认这个文件能写入，再重新生成一次。`,
   notRunning: "没有在运行",
   accessTitle: "权限",
   capabilitiesTitle: "开放的能力",
@@ -190,6 +192,7 @@ export const en: SettingsLocalApiText = {
   resetTokenAction: "Regenerate",
   resetTokenConfirm: "Confirm regenerate",
   resetTokenHint: "The old token stops working at once. Update scripts that have the token written in them; scripts and MCP clients that read local-api.json need no change.",
+  resetTokenCopyOutdated: (path) => `The token was replaced, but the copy older tools read could not be saved and still has the old one: ${path}. Make sure that file can be written, then regenerate again.`,
   notRunning: "Not running",
   accessTitle: "Access",
   capabilitiesTitle: "Available routes",

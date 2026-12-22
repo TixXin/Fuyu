@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readState } from "../../../src/desktop/ui/features/updater/host/marketStore.mjs";
+import { MIRROR_PREFIXES } from "../../../src/desktop/ui/features/updater/host/marketSources.mjs";
 import { DAY, createMarketWorld, textRes } from "./market-v3-fixtures.mjs";
 import { makeTeam } from "./market-v3-team-fixtures.mjs";
 
@@ -135,6 +136,71 @@ test("each source pauses on its own", async () => {
     const officialPaused = await world.market.refresh();
     assert.equal(officialPaused.revocationWarning, "network");
     assert.equal(versionOf(officialPaused, TEAM_CLOCK), "1.1.0");
+  } finally {
+    world.cleanup();
+  }
+});
+
+const GITHUB = "https://raw.githubusercontent.com/someone/market/main/";
+const REVOKED = `${GITHUB}revoked.v3.json`;
+
+async function mirroredWorld(prefix) {
+  const world = createMarketWorld(prefix, { indexUrl: `${GITHUB}index.v3.json`, revokedUrl: REVOKED });
+  const old = world.version({ name: CLOCK, version: "1.0.0" });
+  const next = world.version({ name: CLOCK, version: "1.1.0" });
+  const listAt = (url) => [world.routes.get(url), world.routes.get(`${url}.sig`)];
+  const serve = (prefixOf, [list, signature]) => {
+    world.routes.set(`${prefixOf}${REVOKED}`, list);
+    world.routes.set(`${prefixOf}${REVOKED}.sig`, signature);
+  };
+  world.putIndex(1, [{ name: CLOCK, versions: [old] }]);
+  world.putRevoked(1, []);
+  const outdated = listAt(REVOKED);
+  await world.market.refresh();
+  await world.market.installMarket({ name: CLOCK });
+  world.putRevoked(2, []);
+  const current = listAt(REVOKED);
+  world.putIndex(2, [{ name: CLOCK, versions: [old, next] }], { revokedSerial: 2 });
+  return { world, serve, outdated, current };
+}
+
+test("a source that still serves an outdated list is passed over for one that has the current list", async () => {
+  const { world, serve, outdated, current } = await mirroredWorld("fuyu-pause-stale-mirror-");
+  try {
+    serve("", outdated);
+    serve(MIRROR_PREFIXES[0], outdated);
+    serve(MIRROR_PREFIXES[1], current);
+    const snapshot = await world.market.refresh();
+    assert.equal(snapshot.revocationWarning, null);
+    assert.equal(readState(world.dataDir).revocations.serial, 2);
+    assert.equal(versionOf(snapshot, CLOCK), "1.1.0");
+  } finally {
+    world.cleanup();
+  }
+});
+
+test("updates pause only when every source is behind the index, and one that is down does not change the reason", async () => {
+  const { world, serve, outdated } = await mirroredWorld("fuyu-pause-all-stale-");
+  try {
+    serve("", outdated);
+    for (const prefix of MIRROR_PREFIXES) serve(prefix, outdated);
+    serve(MIRROR_PREFIXES[0], [() => textRes("", 503), () => textRes("", 503)]);
+    const snapshot = await world.market.refresh();
+    assert.equal(snapshot.revocationWarning, "behind");
+    assert.equal(versionOf(snapshot, CLOCK), "1.0.0");
+  } finally {
+    world.cleanup();
+  }
+});
+
+test("a list that is newer than the saved one is kept even when it is still behind the index", async () => {
+  const { world, serve, outdated, current } = await mirroredWorld("fuyu-pause-partly-stale-");
+  try {
+    world.putIndex(3, [{ name: CLOCK, versions: [world.version({ name: CLOCK, version: "1.0.0" })] }], { revokedSerial: 3 });
+    for (const prefix of MIRROR_PREFIXES) serve(prefix, outdated);
+    serve("", current);
+    assert.equal((await world.market.refresh()).revocationWarning, "behind");
+    assert.equal(readState(world.dataDir).revocations.serial, 2);
   } finally {
     world.cleanup();
   }

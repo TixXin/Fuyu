@@ -7,6 +7,7 @@ export type LocalApiInfo = {
   running: boolean;
   url: string;
   configPath: string;
+  outdatedCopy?: string | null;
 };
 
 export function getLocalApiInfo() {

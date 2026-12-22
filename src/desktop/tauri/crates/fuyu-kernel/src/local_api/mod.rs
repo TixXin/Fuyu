@@ -162,7 +162,7 @@ fn stop() -> Result<(), String> {
     ask::clear();
     let mut config = config(service);
     config.enabled = false;
-    save_config(&service.path, &config)
+    save_config(&service.path, &config).map(drop)
 }
 
 fn set_allowed(allowed: Allowed) -> Result<(), String> {
@@ -173,18 +173,19 @@ fn set_allowed(allowed: Allowed) -> Result<(), String> {
     if dropped {
         activities::clear();
     }
-    save_config(&service.path, &config)
+    save_config(&service.path, &config).map(drop)
 }
 
 pub fn reset_token() -> Result<LocalApiInfo, String> {
     let service = service()?;
-    {
+    let outdated_copy = {
         let mut config = config(service);
         let renewed = LocalApiConfig { token: config::generate_token()?, ..config.clone() };
-        save_config(&service.path, &renewed)?;
+        let outdated_copy = save_config(&service.path, &renewed)?;
         *config = renewed;
-    }
-    info()
+        outdated_copy
+    };
+    Ok(info()?.with_outdated_copy(outdated_copy))
 }
 
 pub fn info() -> Result<LocalApiInfo, String> {

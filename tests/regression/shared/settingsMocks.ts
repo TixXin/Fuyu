@@ -146,6 +146,7 @@ mockIPC((command, payload) => {
     case "set_reply_marker": replyMarkerCalls.push(replyMarkerOn = Boolean(args.enabled)); return replyMarker();
     case "get_launch_at_startup": return false;
     case "get_local_api_info": return { running: true, url: "http://127.0.0.1:39271/v1", configPath: "C:\\Users\\demo\\.fuyu\\local-api.json" };
+    case "reset_local_api_token": return { running: true, url: "http://127.0.0.1:39271/v1", configPath: "C:\\Users\\demo\\.fuyu\\local-api.json", outdatedCopy: "C:\\Users\\demo\\AppData\\Roaming\\com.tixxin.fuyu\\local-api.json" };
     case "copy_local_api_token": return null;
     case "get_mcp_setup": return mcpSetup(null);
     case "get_mcp_servers": return [];

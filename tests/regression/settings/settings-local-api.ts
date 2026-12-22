@@ -102,4 +102,19 @@ export async function checkLocalApiNotify(check: (condition: unknown, message: s
     toggle(tool)?.click();
   });
   check(toggle(tool)?.checked === true && toolsOff() === null, "Switching it back on clears the setting instead of keeping an empty list");
+
+  const resetRow = () => row("重新生成令牌");
+  const confirmReset = async (label: string) => {
+    await act(async () => {
+      [...document.querySelectorAll<HTMLButtonElement>(".editor-panel button")].find((button) => button.textContent?.trim() === label)?.click();
+    });
+  };
+  check(resetRow() && !resetRow()?.querySelector("[data-outdated-copy]"), "Nothing about the copy for older tools before the token is regenerated");
+  await confirmReset("重新生成");
+  await confirmReset("确认换新");
+  await until(() => Boolean(resetRow()?.querySelector("[data-outdated-copy]")));
+  check(
+    (resetRow()?.textContent ?? "").includes("AppData\\Roaming\\com.tixxin.fuyu\\local-api.json"),
+    "When the copy for older tools keeps the old token, the row says which file it is",
+  );
 }

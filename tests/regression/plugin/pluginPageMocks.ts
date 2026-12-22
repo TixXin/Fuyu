@@ -156,6 +156,7 @@ export const market = {
   inspected: null as MarketInspectedPackage | null,
   autoUpdated: null as MarketAutoUpdated | null,
   autoUpdatePaused: [] as MarketAutoUpdatePause[],
+  revocationWarning: null as MarketAutoUpdatePause["reason"] | null,
   reach: false,
   manualInstalled: {} as Record<string, string>,
   bundleResults: [] as MarketBundleInstallResult[],
@@ -222,7 +223,7 @@ const marketPlugins = (): MarketCatalogPlugin[] => {
       : [],
   );
 };
-export const marketSnapshot = () => ({ plugins: marketPlugins(), sources: [OFFICIAL_SOURCE, ...market.sources], installed: installedList(), updatedAt: null, manualAllowed: market.manualAllowed, error: null, autoUpdated: market.autoUpdated, autoUpdatePaused: market.autoUpdatePaused, ...(marketActions.list.length > 0 ? { actions: marketActions.list, actionsAvailable: marketActions.available } : {}) });
+export const marketSnapshot = () => ({ plugins: marketPlugins(), sources: [OFFICIAL_SOURCE, ...market.sources], installed: installedList(), updatedAt: null, manualAllowed: market.manualAllowed, error: null, autoUpdated: market.autoUpdated, autoUpdatePaused: market.autoUpdatePaused, revocationWarning: market.revocationWarning, ...(marketActions.list.length > 0 ? { actions: marketActions.list, actionsAvailable: marketActions.available } : {}) });
 let emitMarket: () => void = () => {};
 const marketProvider = windowServices.provide(marketV1, {
   catalog: () => marketSnapshot(),
