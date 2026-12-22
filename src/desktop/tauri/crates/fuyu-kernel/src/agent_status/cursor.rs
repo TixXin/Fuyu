@@ -20,7 +20,8 @@ use super::session_scan::{pick_title, read_tail};
 use super::sessions::{session_phase, AgentSessionSummary, TurnState};
 use super::title::{display_title, folder_title, prompt_title, shorten};
 use super::tool_call::ToolCall;
-use super::{is_island_hook_text, write_text_file};
+use super::json_config::JsonConfig;
+use super::{is_island_hook_text, json_text};
 
 pub const PROVIDER: &str = "cursor";
 const HOOKS_FILE: &str = "hooks.json";
@@ -91,17 +92,12 @@ fn uninstall(env: &HookEnv) -> Result<(), String> {
 
 pub fn install_into(dir: &Path, entries: &[(&'static str, Value)]) -> Result<(), String> {
     let path = dir.join(HOOKS_FILE);
-    let original = read_config(&path)?;
-    if original.is_none() && entries.is_empty() {
+    if entries.is_empty() && !path.exists() {
         return Ok(());
     }
-    let mut config = original.clone().unwrap_or_else(|| json!({ "version": 1 }));
-    merge_hooks(&mut config, entries)?;
-    if original.as_ref() == Some(&config) {
-        return Ok(());
-    }
-    let content = serde_json::to_string_pretty(&config).map_err(|error| format!("Failed to serialize Cursor hooks.json: {error}"))?;
-    write_text_file(&path, &format!("{content}\n"))
+    let mut config = JsonConfig::open(&path, "Cursor hooks.json")?;
+    merge_hooks(&mut config.value, entries)?;
+    config.save()
 }
 
 pub fn uninstall_from(dir: &Path) -> Result<(), String> {
@@ -117,19 +113,12 @@ pub fn remove_legacy_approval_hooks_if(home_dir: &Path, allow_auto: bool) -> Res
         return Ok(false);
     }
     let path = home(home_dir).join(HOOKS_FILE);
-    let Ok(content) = fs::read_to_string(&path) else {
-        return Ok(false);
-    };
-    let trimmed = content.trim_start_matches('\u{feff}').trim();
-    if trimmed.is_empty() {
-        return Ok(false);
-    }
-    let Ok(mut config) = serde_json::from_str::<Value>(trimmed) else {
+    let Ok(Some(mut config)) = JsonConfig::open_filled(&path, "Cursor hooks.json") else {
         return Ok(false);
     };
     let mut changed = false;
     let remove_hooks = {
-        let Some(root) = config.as_object_mut() else {
+        let Some(root) = config.value.as_object_mut() else {
             return Ok(false);
         };
         let Some(hooks) = root.get_mut("hooks").and_then(Value::as_object_mut) else {
@@ -156,13 +145,9 @@ pub fn remove_legacy_approval_hooks_if(home_dir: &Path, allow_auto: bool) -> Res
         return Ok(false);
     }
     if remove_hooks {
-        if let Some(root) = config.as_object_mut() {
-            root.remove("hooks");
-        }
+        config.root()?.remove("hooks");
     }
-    let serialized = serde_json::to_string_pretty(&config)
-        .map_err(|error| format!("Failed to serialize Cursor hooks.json: {error}"))?;
-    write_text_file(&path, &format!("{serialized}\n"))?;
+    config.save()?;
     Ok(true)
 }
 
@@ -171,26 +156,10 @@ pub fn state_in(dir: &Path, entries: &[(&'static str, Value)]) -> HookInstallSta
         return HookInstallState::NotInstalled;
     };
     let trimmed = content.trim_start_matches('\u{feff}').trim();
-    match serde_json::from_str::<Value>(trimmed) {
+    match json_text::parse(trimmed) {
         Ok(config) => hook_state(&config, entries),
         Err(_) if is_island_hook_text(trimmed) => HookInstallState::Outdated,
         Err(_) => HookInstallState::NotInstalled,
-    }
-}
-
-fn read_config(path: &Path) -> Result<Option<Value>, String> {
-    match fs::read_to_string(path) {
-        Ok(content) => {
-            let trimmed = content.trim_start_matches('\u{feff}').trim();
-            if trimmed.is_empty() {
-                return Ok(Some(json!({ "version": 1 })));
-            }
-            serde_json::from_str(trimmed)
-                .map(Some)
-                .map_err(|error| format!("Failed to parse Cursor hooks.json: {error}"))
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(format!("Failed to read Cursor hooks.json: {error}")),
     }
 }
 

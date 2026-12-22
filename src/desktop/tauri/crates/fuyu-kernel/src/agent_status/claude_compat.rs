@@ -9,7 +9,7 @@ use std::{
 use serde_json::{json, Value};
 
 use super::claude_hooks::{
-    claude_code_match_all_hook_entry, command_hook_entry, install_claude_code_hook_events, read_json_config, turn_hook_entries,
+    claude_code_match_all_hook_entry, command_hook_entry, install_claude_code_hook_events, turn_hook_entries,
     uninstall_nested_json_hooks, APPROVAL_HOOK_TIMEOUT_SECONDS,
 };
 use super::codex_hooks::{agent_running_command_with, agent_status_command};
@@ -23,7 +23,8 @@ use super::sessions::{parse_claude_tail, parse_timestamp_ms, session_phase, Agen
 use super::snapshot::system_time_to_unix_millis;
 use super::title::{display_title, folder_title, prompt_title, tag_content, user_prompt_in_record};
 use super::tool_call::ToolCall;
-use super::{workbuddy, write_text_file, AGENT_APPROVAL_SCRIPT_FILE_NAME, AGENT_RUNNING_NOTIFICATION_ARG};
+use super::json_config::{read_value, JsonConfig};
+use super::{workbuddy, AGENT_APPROVAL_SCRIPT_FILE_NAME, AGENT_RUNNING_NOTIFICATION_ARG};
 
 const HEAD_LINES: usize = 400;
 
@@ -221,7 +222,7 @@ pub fn hooks_state_with(spec: &Compat, env: &HookEnv, entries: &[(&'static str, 
     }
     let states: Vec<_> = homes
         .iter()
-        .map(|home| match read_settings(&home.join(spec.hooks_file)) {
+        .map(|home| match read_value(&home.join(spec.hooks_file)) {
             Some(config) => hook_entries_state(&config["hooks"], entries),
             None => HookInstallState::NotInstalled,
         })
@@ -234,10 +235,6 @@ fn worst(states: &[HookInstallState]) -> HookInstallState {
         .into_iter()
         .find(|bad| states.contains(bad))
         .unwrap_or(HookInstallState::Current)
-}
-
-fn read_settings(path: &Path) -> Option<Value> {
-    serde_json::from_str(fs::read_to_string(path).ok()?.trim_start_matches('\u{feff}')).ok()
 }
 
 pub fn install_hooks(spec: &Compat, env: &HookEnv) -> Result<(), String> {
@@ -262,10 +259,8 @@ fn install_into(spec: &Compat, home: &Path, entries: Vec<(&'static str, Value)>)
     let path = home.join(spec.hooks_file);
     let label = spec.label;
     let file = spec.hooks_file;
-    let mut config = read_json_config(&path, &format!("{label} {file}"))?;
-    let root = config
-        .as_object_mut()
-        .ok_or_else(|| format!("{label} {file} must contain a JSON object."))?;
+    let mut config = JsonConfig::open(&path, &format!("{label} {file}"))?;
+    let root = config.root()?;
     let hooks = root.entry("hooks").or_insert_with(|| json!({}));
     if !hooks.is_object() {
         *hooks = json!({});
@@ -274,9 +269,7 @@ fn install_into(spec: &Compat, home: &Path, entries: Vec<(&'static str, Value)>)
         .as_object_mut()
         .ok_or_else(|| format!("Failed to prepare {label} hooks object."))?;
     install_claude_code_hook_events(hooks, entries);
-    let content = serde_json::to_string_pretty(&config)
-        .map_err(|error| format!("Failed to serialize {label} {file}: {error}"))?;
-    write_text_file(&path, &content)
+    config.save()
 }
 
 type Stamp = (u64, Option<SystemTime>);

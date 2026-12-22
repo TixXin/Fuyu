@@ -71,7 +71,7 @@ pub fn upgrade_exec_form_hooks(app_dir: &Path, home_dir: &Path) -> Result<bool, 
     let Ok(text) = fs::read_to_string(settings_path(home_dir)) else {
         return Ok(false);
     };
-    let Ok(config) = serde_json::from_str::<serde_json::Value>(text.trim_start_matches('\u{feff}')) else {
+    let Ok(config) = super::json_text::parse(&text) else {
         return Ok(false);
     };
     let unguarded = cfg!(windows) && has_unguarded_windows_hooks(&config["hooks"]);

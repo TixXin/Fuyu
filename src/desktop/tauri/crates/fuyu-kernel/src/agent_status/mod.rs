@@ -47,6 +47,8 @@ pub mod hooks_state;
 pub mod host;
 pub mod host_icon;
 pub mod host_usage;
+pub mod json_config;
+pub mod json_text;
 #[cfg(test)]
 mod idle_probe;
 pub mod kimi_code;
@@ -90,6 +92,8 @@ pub mod subagents;
 mod tests;
 #[cfg(test)]
 mod hook_config_safety_tests;
+#[cfg(test)]
+mod hook_lifecycle_tests;
 #[cfg(test)]
 #[cfg(windows)]
 mod windows_hook_scripts_tests;

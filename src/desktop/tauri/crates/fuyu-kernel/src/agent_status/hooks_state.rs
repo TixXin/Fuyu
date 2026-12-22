@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use super::claude_hooks::{claude_code_installed_entries, ApprovalHook};
 use super::codex_hooks::{build_codex_hook_block, without_codex_hook_trust};
-use super::{is_island_hook_text, normalize_windows_line_endings};
+use super::{is_island_hook_text, json_text, normalize_windows_line_endings};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -37,7 +37,7 @@ pub fn claude_code_hooks_state(
     status_script_path: &Path,
     approval: Option<&ApprovalHook>,
 ) -> HookInstallState {
-    let Some(config) = settings_json.and_then(|text| serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')).ok())
+    let Some(config) = settings_json.and_then(|text| json_text::parse(text).ok())
     else {
         return HookInstallState::NotInstalled;
     };

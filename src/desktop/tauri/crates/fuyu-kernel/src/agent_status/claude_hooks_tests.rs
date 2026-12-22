@@ -1,5 +1,5 @@
 use super::*;
-
+use std::fs;
 
 fn paths() -> (&'static Path, &'static Path) {
     if cfg!(windows) {

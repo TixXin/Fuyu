@@ -9,6 +9,7 @@ use super::{
     claude_code,
     codex_hooks::{remove_hook_blocks, tables_of_others, toml_basic_string},
     codex_usage::codex_home,
+    json_text,
     write_text_file,
 };
 
@@ -118,7 +119,7 @@ fn parse_json(path: &Path, text: &str) -> Result<Value, String> {
     if trimmed.is_empty() {
         return Ok(json!({}));
     }
-    let value: Value = serde_json::from_str(trimmed).map_err(|error| format!("{} is not valid JSON ({error}); fix it first, the island does not change it", path.display()))?;
+    let value = json_text::parse(trimmed).map_err(|error| format!("{} is not valid JSON ({error}); fix it first, the island does not change it", path.display()))?;
     if value.is_object() {
         Ok(value)
     } else {
@@ -132,10 +133,10 @@ fn servers_mut<'a>(root: &'a mut Value, path: &Path) -> Result<&'a mut Map<Strin
     servers.as_object_mut().ok_or_else(|| format!("\"{SERVER_KEY}\" in {} is not an object; the island does not change it", path.display()))
 }
 
-fn write_json(path: &Path, value: &Value) -> Result<(), String> {
-    let text = serde_json::to_string_pretty(value).map_err(|error| error.to_string())?;
+fn write_json(path: &Path, text: &str, value: &Value) -> Result<(), String> {
+    let next = json_text::rewrite(text, value).map_err(|error| format!("Could not change {}: {error}", path.display()))?;
     backup(path)?;
-    write_text_file(path, &format!("{text}\n"))
+    write_text_file(path, &next)
 }
 
 fn install_json(client: McpClient, path: &Path, server: &McpServer) -> Result<(), String> {
@@ -147,7 +148,7 @@ fn install_json(client: McpClient, path: &Path, server: &McpServer) -> Result<()
         return Ok(());
     }
     servers.insert(SERVER_NAME.to_string(), entry);
-    write_json(path, &root)
+    write_json(path, text.as_deref().unwrap_or_default(), &root)
 }
 
 fn uninstall_json(path: &Path) -> Result<(), String> {
@@ -157,7 +158,7 @@ fn uninstall_json(path: &Path) -> Result<(), String> {
     if removed.is_none() {
         return Ok(());
     }
-    write_json(path, &root)
+    write_json(path, &text, &root)
 }
 
 fn state_json(path: &Path, server: Option<&McpServer>) -> McpState {

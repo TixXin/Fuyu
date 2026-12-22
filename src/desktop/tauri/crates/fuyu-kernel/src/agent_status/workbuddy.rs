@@ -1,12 +1,9 @@
-use std::{
-    fs,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
 use super::claude_hooks::{
-    command_hook_entry, install_claude_code_hook_events, read_json_config, turn_hook_entries,
+    command_hook_entry, install_claude_code_hook_events, turn_hook_entries,
     uninstall_nested_json_hooks, APPROVAL_HOOK_TIMEOUT_SECONDS,
 };
 use super::codex_hooks::{agent_running_command_with, agent_status_command};
@@ -16,7 +13,8 @@ use super::sessions::{SessionTail, TurnState};
 use super::title::{display_title, prompt_title, tag_content};
 use super::todo_list::{todo_write_call, unfinished};
 use super::tool_call::codex_tool_call;
-use super::{write_text_file, AGENT_APPROVAL_SCRIPT_FILE_NAME, AGENT_RUNNING_NOTIFICATION_ARG};
+use super::json_config::{read_value, JsonConfig};
+use super::{AGENT_APPROVAL_SCRIPT_FILE_NAME, AGENT_RUNNING_NOTIFICATION_ARG};
 
 pub const PROVIDER: &str = "workbuddy";
 const DIRS: [&str; 2] = [".workbuddy", ".workbuddy-ai"];
@@ -216,9 +214,7 @@ fn hooks_state(env: &HookEnv) -> HookInstallState {
     let states: Vec<HookInstallState> = installed_dirs(env.home_dir)
         .iter()
         .map(|dir| {
-            fs::read_to_string(dir.join("settings.json"))
-                .ok()
-                .and_then(|text| serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')).ok())
+            read_value(&dir.join("settings.json"))
                 .map_or(HookInstallState::NotInstalled, |config| hook_entries_state(&config["hooks"], &entries))
         })
         .collect();
@@ -240,10 +236,8 @@ pub fn uninstall_hooks(env: &HookEnv) -> Result<(), String> {
 
 fn install_hooks_in(env: &HookEnv, dir: &Path) -> Result<(), String> {
     let path = dir.join("settings.json");
-    let mut config = read_json_config(&path, "WorkBuddy settings.json")?;
-    let root = config
-        .as_object_mut()
-        .ok_or_else(|| "WorkBuddy settings.json must contain a JSON object.".to_string())?;
+    let mut config = JsonConfig::open(&path, "WorkBuddy settings.json")?;
+    let root = config.root()?;
     let hooks = root.entry("hooks").or_insert_with(|| json!({}));
     if !hooks.is_object() {
         *hooks = json!({});
@@ -252,14 +246,13 @@ fn install_hooks_in(env: &HookEnv, dir: &Path) -> Result<(), String> {
         .as_object_mut()
         .ok_or_else(|| "Failed to prepare WorkBuddy hooks object.".to_string())?;
     install_claude_code_hook_events(hooks, hook_entries(env));
-    let content = serde_json::to_string_pretty(&config)
-        .map_err(|error| format!("Failed to serialize WorkBuddy settings.json: {error}"))?;
-    write_text_file(&path, &content)
+    config.save()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     const PROMPT: &str = r#"{"id":"u1","timestamp":1785595820479,"type":"message","role":"user","content":[{"type":"input_text","text":"<system-reminder data-role=\"user-context\">\n<user_info>OS</user_info>\n</system-reminder>\n<user_query>找一下图片中的村落</user_query>"}],"sessionId":"s1","cwd":"D:\\work\\a"}"#;
     const TITLE: &str = r#"{"timestamp":1785595823964,"type":"ai-title","aiTitle":"识别图片中的建筑","sessionId":"s1","cwd":"D:\\work\\a"}"#;

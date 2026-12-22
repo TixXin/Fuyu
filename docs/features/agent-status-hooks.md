@@ -43,6 +43,8 @@ The status light card in Settings has one row per agent with hooks, showing whet
 
 The operation is repeatable. Running **安装/修复** again rewrites Fuyu's managed hooks to the current app-data script path and removes older Fuyu hook entries that referenced development paths, including the ones from before the rename ([rename compatibility](../architecture/contracts.md#改名兼容d17)). Fuyu hooks under events it no longer writes are removed too, and an event left with no hooks is dropped.
 
+Agent settings in JSON may hold comments and trailing commas. Installing, repairing and removing change only the text of Fuyu's own entries: comments, key order, indentation, line endings and the way numbers are written stay as they are. A change that would throw a user's comment away, and a file that is not JSON even with comments allowed, are refused with the reason and the file is not touched.
+
 The status scripts wait at most 2 seconds for the lock on `agent-status.json`, below the 5 seconds agents give the hook. On Windows a script that does not get it leaves its status in `agent-status-pending/`; the island counts it at once and the next hook that gets the lock saves it. The shell script takes over a lock that has been held that long.
 
 **Removing hooks, uninstall cleanup and fail-open guards** (B73, #808):

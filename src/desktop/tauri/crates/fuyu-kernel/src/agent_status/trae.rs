@@ -7,7 +7,7 @@ use std::{
 use serde_json::{json, Value};
 
 use super::claude_hooks::{
-    claude_code_match_all_hook_entry, command_hook_entry, install_claude_code_hook_events, read_json_config,
+    claude_code_match_all_hook_entry, command_hook_entry, install_claude_code_hook_events,
     uninstall_nested_json_hooks, APPROVAL_HOOK_TIMEOUT_SECONDS,
 };
 use super::codex_hooks::{agent_running_command_with, agent_status_command};
@@ -20,7 +20,8 @@ use super::sessions::{session_phase, AgentSessionSummary, TurnState};
 use super::snapshot::system_time_to_unix_millis;
 use super::title::{folder_title, prompt_title, shorten};
 use super::tool_call::ToolCall;
-use super::{write_text_file, AGENT_APPROVAL_SCRIPT_FILE_NAME, AGENT_RUNNING_NOTIFICATION_ARG};
+use super::json_config::{read_value, JsonConfig};
+use super::{AGENT_APPROVAL_SCRIPT_FILE_NAME, AGENT_RUNNING_NOTIFICATION_ARG};
 
 pub const PROVIDER: &str = "trae";
 pub const CN_PROVIDER: &str = "traeCn";
@@ -118,7 +119,7 @@ pub fn hooks_state(edition: &Edition, env: &HookEnv) -> HookInstallState {
     if !lives_here(edition, env.home_dir) {
         return HookInstallState::Absent;
     }
-    match read_config(&hooks_path(edition, env.home_dir)) {
+    match read_value(&hooks_path(edition, env.home_dir)) {
         Some(config) => hook_entries_state(&config["hooks"], &hook_entries(edition, env)),
         None => HookInstallState::NotInstalled,
     }
@@ -130,10 +131,8 @@ pub fn install_hooks(edition: &Edition, env: &HookEnv) -> Result<(), String> {
     }
     let label = edition.label;
     let path = hooks_path(edition, env.home_dir);
-    let mut config = read_json_config(&path, &format!("{label} hooks.json"))?;
-    let root = config
-        .as_object_mut()
-        .ok_or_else(|| format!("{label} hooks.json must contain a JSON object."))?;
+    let mut config = JsonConfig::open(&path, &format!("{label} hooks.json"))?;
+    let root = config.root()?;
     root.entry("version").or_insert(json!(1));
     let hooks = root.entry("hooks").or_insert_with(|| json!({}));
     if !hooks.is_object() {
@@ -143,9 +142,7 @@ pub fn install_hooks(edition: &Edition, env: &HookEnv) -> Result<(), String> {
         .as_object_mut()
         .ok_or_else(|| format!("Failed to prepare {label} hooks object."))?;
     install_claude_code_hook_events(hooks, hook_entries(edition, env));
-    let content = serde_json::to_string_pretty(&config)
-        .map_err(|error| format!("Failed to serialize {label} hooks.json: {error}"))?;
-    write_text_file(&path, &content)
+    config.save()
 }
 
 pub fn uninstall_hooks(edition: &Edition, env: &HookEnv) -> Result<(), String> {

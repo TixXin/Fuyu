@@ -3,6 +3,7 @@ use serde_json::{json, Value};
 use super::antigravity;
 use super::antigravity_plugin;
 use super::harness::{RemoteFiles, ScanRoots};
+use super::json_text;
 use super::remote_fetch::run_ssh;
 use super::remote_hosts::SshTarget;
 use super::remote_setup::edit;
@@ -89,15 +90,15 @@ pub fn without_remote_hooks(text: &str) -> Result<String, String> {
     if text.trim().is_empty() {
         return Ok(text.to_string());
     }
-    let mut config: Value =
-        serde_json::from_str(text).map_err(|error| format!("Failed to parse ~/{HOOKS_PATH}: {error}"))?;
+    let mut config =
+        json_text::parse(text).map_err(|error| format!("Failed to parse ~/{HOOKS_PATH}: {error}"))?;
     let root = config
         .as_object_mut()
         .ok_or_else(|| format!("~/{HOOKS_PATH} must contain a JSON object"))?;
     if root.remove(HOOK_NAME).is_none() {
         return Ok(text.to_string());
     }
-    serde_json::to_string_pretty(&config).map_err(|error| error.to_string())
+    json_text::rewrite(text, &config).map_err(|error| format!("Failed to change ~/{HOOKS_PATH}: {error}"))
 }
 
 pub fn prune_script() -> String {

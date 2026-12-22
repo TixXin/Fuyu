@@ -381,3 +381,91 @@ fn a_blocked_replacement_never_costs_the_original() {
     assert_eq!(fs::read_to_string(&path).unwrap(), "new");
     fs::remove_dir_all(&home).unwrap();
 }
+
+fn commented(newline: &str) -> String {
+    let lines = [
+        "// 我的设置",
+        "{",
+        "\t\"zeta\": 1, // 先写的在前",
+        "\t/* 网址里的 // 不是注释 */",
+        "\t\"alpha\": \"https://example.com/*\",",
+        "\t\"list\": [1, 2,],",
+        "}",
+        "",
+    ];
+    lines.join(newline)
+}
+
+#[test]
+fn a_config_with_comments_installs_and_comes_back_byte_for_byte() {
+    let home = temp_home("comments");
+    with_env(&home, |env| {
+        for newline in ["\n", "\r\n"] {
+            let mine = commented(newline);
+            let kept = |text: &str, id: &str| {
+                for line in mine.split(newline).filter(|line| line.len() > 1) {
+                    assert!(text.contains(line), "{id}: {line}\n{text}");
+                }
+            };
+            for (id, file) in JSON_CONFIGS {
+                let path = write_config(&home, file, mine.as_bytes());
+                let hooks = hooks_of(id);
+                (hooks.install)(env).unwrap_or_else(|error| panic!("{id}: {error}"));
+                let installed = fs::read_to_string(&path).unwrap();
+                kept(&installed, id);
+                (hooks.install)(env).unwrap();
+                assert_eq!(fs::read_to_string(&path).unwrap(), installed, "{id}");
+                if id != "qoder" {
+                    assert_eq!((hooks.check)(env), HookInstallState::Current, "{id}");
+                }
+                (hooks.uninstall)(env).unwrap();
+                let left = fs::read_to_string(&path).unwrap();
+                if matches!(id, "trae" | "traeCn" | "cursor") {
+                    kept(&left, id);
+                } else {
+                    assert_eq!(left, mine, "{id}");
+                }
+            }
+
+            let path = write_config(&home, "claude/settings.json", mine.as_bytes());
+            let app = env.running_script.parent().unwrap();
+            super::claude_hooks::install_claude_code_status_hooks(&path, env.running_script, env.status_script, None, false).unwrap();
+            super::claude_statusline::install(&path, app).unwrap();
+            let installed = fs::read_to_string(&path).unwrap();
+            kept(&installed, "claude");
+            assert!(installed.contains("statusLine"));
+            let state = super::hooks_state::claude_code_hooks_state(Some(&installed), env.running_script, env.status_script, None);
+            assert_eq!(state, HookInstallState::Current);
+            super::claude_statusline::uninstall(&path, app).unwrap();
+            super::claude_hooks::uninstall_claude_code_status_hooks(&path).unwrap();
+            assert_eq!(fs::read_to_string(&path).unwrap(), mine);
+
+            let gemini = home.join("gemini");
+            let path = write_config(&home, "gemini/antigravity-cli/settings.json", mine.as_bytes());
+            super::antigravity_statusline::install(&gemini, app).unwrap();
+            kept(&fs::read_to_string(&path).unwrap(), "antigravity");
+            super::antigravity_statusline::uninstall(&gemini, app).unwrap();
+            assert_eq!(fs::read_to_string(&path).unwrap(), mine);
+
+            let remote = super::remote_setup::with_remote_hooks(&mine, None).unwrap();
+            kept(&remote, "ssh");
+            assert_eq!(super::remote_setup::without_remote_hooks(&remote).unwrap(), mine);
+        }
+    });
+    fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
+fn a_config_that_is_not_json_at_all_is_refused_with_the_reason() {
+    let home = temp_home("broken-json");
+    with_env(&home, |env| {
+        for (id, file) in JSON_CONFIGS {
+            let broken = "{\n  // half\n  \"a\": \n";
+            let path = write_config(&home, file, broken.as_bytes());
+            let error = (hooks_of(id).install)(env).unwrap_err();
+            assert!(error.contains("Failed to parse") && error.contains("line "), "{id}: {error}");
+            assert_eq!(fs::read_to_string(&path).unwrap(), broken, "{id}");
+        }
+    });
+    fs::remove_dir_all(&home).unwrap();
+}
