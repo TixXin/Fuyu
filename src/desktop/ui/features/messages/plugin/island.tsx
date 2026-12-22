@@ -49,6 +49,7 @@ function MessagesPage({ features, onOpenSettings }: MessagesPageProps) {
           cover: art?.cover ?? null,
           sourceIcon: art?.sourceIcon ?? null,
           sourceLabel: art?.sourceLabel ?? null,
+          controllable: art?.controllable,
           onPrevious: () => void runIslandAction("media.previous"),
           onPlayPause: () => void runIslandAction("media.play-pause"),
           onNext: () => void runIslandAction("media.next"),

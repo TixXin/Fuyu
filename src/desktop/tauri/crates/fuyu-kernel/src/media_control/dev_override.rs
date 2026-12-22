@@ -79,6 +79,7 @@ impl DevMedia {
             can_seek: self.input.duration_ms > 0,
             can_next: true,
             can_previous: true,
+            can_play_pause: true,
             shuffle_active: self.input.shuffle_active,
             can_shuffle: true,
             repeat_mode: self.input.repeat_mode,

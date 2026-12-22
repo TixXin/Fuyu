@@ -340,11 +340,35 @@ fn from_audio_process() -> Option<AudioPlayer> {
     None
 }
 
+fn unconfirmed(state: MediaState) -> MediaState {
+    MediaState {
+        can_play_pause: false,
+        can_next: false,
+        can_previous: false,
+        ..state
+    }
+}
+
+pub(super) fn fallback(primary: &MediaState, player: AudioPlayer, custom: &[CustomMediaPlayer]) -> MediaState {
+    let reported = AdapterApp {
+        source: primary.source_app.clone(),
+        ..AdapterApp::default()
+    };
+    if same_app(&reported, &player, custom) {
+        player.state
+    } else {
+        unconfirmed(player.state)
+    }
+}
+
 fn fallback_or(primary: MediaState) -> MediaState {
     if primary.playback_status == "playing" {
         return primary;
     }
-    from_audio_process().map_or(primary, |player| player.state)
+    let Some(player) = from_audio_process() else {
+        return primary;
+    };
+    fallback(&primary, player, &custom_players_snapshot())
 }
 
 pub fn get_state(_target: Option<String>) -> Result<MediaState, String> {
@@ -437,7 +461,7 @@ pub(super) fn choose(
         return reported.unwrap_or_else(|| build(false));
     };
     if !same_app(&adapter(), &player, custom) {
-        return player.state;
+        return unconfirmed(player.state);
     }
     let state = build(true);
     if state.title.is_none() {
@@ -479,6 +503,10 @@ fn settle() {
 }
 
 pub fn run_command(command: MediaCommand, target: Option<String>) -> Result<MediaState, String> {
+    let current = get_state(target.clone())?;
+    if !current.can_play_pause {
+        return Ok(current);
+    }
     if adapter::is_working() {
         adapter::run(&adapter_args(command))?;
     } else {

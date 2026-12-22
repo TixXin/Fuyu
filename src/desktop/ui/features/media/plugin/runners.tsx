@@ -93,12 +93,14 @@ function MediaRunner({ mode, barMode = mode, isTucked, page, barText, settings, 
       subtitle: lyricText || artistLine || t.island.music,
       cover: mediaState.thumbnail ?? null,
       chips: "music",
-      actionId: "media.play-pause",
-      actionLabel: playing ? t.island.hoverPreviewCard.pause : t.island.hoverPreviewCard.play,
-      actionIcon: playing ? "pause" : "play",
-      secondaryActionId: "media.next",
-      secondaryActionLabel: t.island.hoverPreviewCard.nextTrack,
-      secondaryActionIcon: "next",
+      ...(mediaState.canPlayPause === false ? {} : {
+        actionId: "media.play-pause",
+        actionLabel: playing ? t.island.hoverPreviewCard.pause : t.island.hoverPreviewCard.play,
+        actionIcon: playing ? "pause" as const : "play" as const,
+        secondaryActionId: "media.next",
+        secondaryActionLabel: t.island.hoverPreviewCard.nextTrack,
+        secondaryActionIcon: "next" as const,
+      }),
     });
   }
   if (coverOn) list.push({ kind: "style", vars: coverAccentVariables(coverColor, background, accent), className: "cover-color" });

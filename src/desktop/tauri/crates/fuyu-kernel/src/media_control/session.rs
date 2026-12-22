@@ -367,6 +367,7 @@ pub(super) fn read_media_state_from_manager(
         can_seek: info.can_seek,
         can_next: info.can_next,
         can_previous: info.can_previous,
+        can_play_pause: true,
         shuffle_active: info.shuffle_active,
         can_shuffle: info.can_shuffle,
         repeat_mode: info.repeat_mode,

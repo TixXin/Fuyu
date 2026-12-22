@@ -41,9 +41,14 @@
   color: var(--text-1);
 }
 
-.message-arrivals__media-button:hover {
+.message-arrivals__media-button:hover:not(:disabled) {
   background: var(--color-white-a16);
   color: var(--text-1);
+}
+
+.message-arrivals__media-button:disabled {
+  opacity: 0.36;
+  cursor: default;
 }
 
 .message-arrivals__media-button:focus-visible {

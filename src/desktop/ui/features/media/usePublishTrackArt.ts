@@ -7,9 +7,11 @@ export function usePublishTrackArt(state: MediaState, enabled: boolean) {
   const { label, icon } = useMediaSource(state, enabled);
   const cover = enabled ? state.thumbnail : null;
 
+  const controllable = state.canPlayPause !== false;
+
   useEffect(() => {
-    setTrackArt(enabled ? { cover, sourceLabel: label, sourceIcon: icon } : null);
-  }, [enabled, cover, label, icon]);
+    setTrackArt(enabled ? { cover, sourceLabel: label, sourceIcon: icon, controllable } : null);
+  }, [enabled, cover, label, icon, controllable]);
 
   useEffect(() => () => setTrackArt(null), []);
 }

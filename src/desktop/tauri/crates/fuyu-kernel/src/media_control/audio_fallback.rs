@@ -314,6 +314,7 @@ pub(super) fn state_from_fallback(
         can_seek: false,
         can_next: true,
         can_previous: true,
+        can_play_pause: true,
         shuffle_active: None,
         can_shuffle: false,
         repeat_mode: "unknown",

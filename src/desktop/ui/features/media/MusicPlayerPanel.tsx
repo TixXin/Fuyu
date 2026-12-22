@@ -78,6 +78,7 @@ export function MusicPlayerPanel({
   const source = useMediaSource(mediaState).label;
   const trackTitle = mediaState.title ?? (mediaState.available ? source : null) ?? t.music.noMedia;
 
+  const controlUnsure = mediaState.available && mediaState.canPlayPause === false;
   const prevDisabled = mediaState.available && !mediaState.canPrevious;
   const nextDisabled = mediaState.available && !mediaState.canNext;
 
@@ -205,6 +206,12 @@ export function MusicPlayerPanel({
         </p>
       ) : null}
 
+      {controlUnsure && (
+        <p className="music-player__estimate" role="status">
+          {t.music.controlUnsure}
+        </p>
+      )}
+
       <div className="music-player__controls">
         <button className="music-control-button" type="button" aria-label={t.music.previousTrack} disabled={prevDisabled} onClick={onPrevious}>
           <SkipBack size={18} strokeWidth={2.2} />
@@ -214,6 +221,7 @@ export function MusicPlayerPanel({
           type="button"
           aria-label={isPlaying ? t.music.pause : t.music.play}
           aria-busy={isTrackChanging}
+          disabled={controlUnsure}
           onClick={onPlayPause}
         >
           {isTrackChanging ? (

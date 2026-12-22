@@ -12,5 +12,6 @@ export function trayMedia(state: MediaState): TrayMedia | null {
     playing: state.playbackStatus === "playing",
     progress: state.durationMs > 0 ? Math.min(1, Math.max(0, state.positionMs / state.durationMs)) : 0,
     canNext: state.canNext,
+    canPlayPause: state.canPlayPause !== false,
   };
 }

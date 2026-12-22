@@ -2,6 +2,7 @@ export type MusicText = {
   playerLabel: string;
   openPage: string;
   controlFailed: string;
+  controlUnsure: string;
   noMedia: string;
   lyricsLabel: string;
   progress: (played: string, length: string) => string;
@@ -73,6 +74,7 @@ export const zhCN: MusicText = {
   playerLabel: "音乐播放器",
   openPage: "打开音乐",
   controlFailed: "控制失败",
+  controlUnsure: "认不准是哪个播放器在出声，这里不控制它",
   noMedia: "暂无媒体",
   lyricsLabel: "歌词",
   progress: (played, length) => `已播放 ${played}，共 ${length}`,
@@ -148,6 +150,7 @@ export const en: MusicText = {
   playerLabel: "Music player",
   openPage: "Open music",
   controlFailed: "Control failed",
+  controlUnsure: "Can't tell which player this is, so Fuyu won't control it",
   noMedia: "No media",
   lyricsLabel: "Lyrics",
   progress: (played, length) => `${played} of ${length}`,

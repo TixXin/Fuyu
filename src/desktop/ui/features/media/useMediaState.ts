@@ -106,6 +106,9 @@ export function useMediaState(enabled = true) {
       const isTrackChange =
         command === "media_next" || command === "media_previous";
       const isTransport = isPlayPause || isTrackChange;
+      if (isTransport && mediaStateRef.current.canPlayPause === false) {
+        return;
+      }
 
       const intendedStatus: MediaPlaybackStatus = isPlayPause
         ? mediaState.playbackStatus === "playing"

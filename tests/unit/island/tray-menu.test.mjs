@@ -49,7 +49,8 @@ test("agents count working sessions and ones waiting for you, not closed ones or
 
 test("media shows only when something is loaded", () => {
   const media = { available: true, playbackStatus: "paused", title: "Song", artist: null, sourceApp: "App", thumbnail: null, positionMs: 50, durationMs: 100, canNext: false };
-  assert.deepEqual(trayMedia(media), { title: "Song", artist: null, source: "App", thumbnail: null, playing: false, progress: 0.5, canNext: false });
+  assert.deepEqual(trayMedia(media), { title: "Song", artist: null, source: "App", thumbnail: null, playing: false, progress: 0.5, canNext: false, canPlayPause: true });
+  assert.equal(trayMedia({ ...media, canPlayPause: false }).canPlayPause, false);
   assert.equal(trayMedia({ ...media, playbackStatus: "unavailable" }), null);
   assert.equal(trayMedia({ ...media, title: null }), null);
 });

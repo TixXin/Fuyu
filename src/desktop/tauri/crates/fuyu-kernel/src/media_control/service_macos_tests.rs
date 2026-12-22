@@ -1,4 +1,4 @@
-use super::{choose, merge, published, repeat_label, same_app, AdapterApp, AudioPlayer, MediaSessionInfo, MediaState};
+use super::{choose, fallback, merge, published, repeat_label, same_app, AdapterApp, AudioPlayer, MediaSessionInfo, MediaState};
 use crate::media_control::players::CustomMediaPlayer;
 use serde_json::json;
 
@@ -50,6 +50,8 @@ fn player(pid: i32, name: &str, label: &str) -> AudioPlayer {
             audio_active: true,
             audio_peak: 0.4,
             playback_status: "playing",
+            can_next: true,
+            can_previous: true,
             sessions: vec![MediaSessionInfo { id: id.clone(), label: label.to_string(), playing: true }],
             active_session_id: Some(id.clone()),
             source_app: Some(id),
@@ -156,4 +158,26 @@ fn merge_takes_only_the_playback_fields_from_the_player() {
     let merged = merge(adapter_state(Some("晴天"), true), player(1, "x", "x").state);
     assert_eq!(merged.duration_ms, 200_000);
     assert_eq!(merged.audio_peak, 0.4);
+}
+
+fn controls(state: &MediaState) -> (bool, bool, bool) {
+    (state.can_play_pause, state.can_next, state.can_previous)
+}
+
+#[test]
+fn a_player_that_cannot_be_tied_to_the_reported_app_is_not_controlled() {
+    let other = soda_adapter(Some(100), &["Music"], "com.apple.Music");
+    let state = run(other, Some("晴天"), Some(player(321, "汽水音乐", "汽水音乐")), &[]);
+    assert_eq!(controls(&state), (false, false, false));
+    let same = soda_adapter(Some(321), &[], "com.soda.music");
+    let state = run(same, None, Some(player(321, "汽水音乐", "汽水音乐")), &[]);
+    assert_eq!(controls(&state), (true, true, true));
+}
+
+#[test]
+fn a_sound_process_without_a_matching_report_is_not_controlled() {
+    let state = fallback(&MediaState::empty(), player(321, "汽水音乐", "汽水音乐"), &[]);
+    assert_eq!(controls(&state), (false, false, false));
+    let state = fallback(&adapter_state(Some("晴天"), false), player(321, "汽水音乐", "汽水音乐"), &[]);
+    assert_eq!(controls(&state), (true, true, true));
 }

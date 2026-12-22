@@ -6,6 +6,7 @@ export type TrayMedia = {
   playing: boolean;
   progress: number;
   canNext: boolean;
+  canPlayPause?: boolean;
 };
 
 export type TrayMeeting = {

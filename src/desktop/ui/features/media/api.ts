@@ -33,6 +33,7 @@ export type MediaState = {
   canSeek: boolean;
   canNext: boolean;
   canPrevious: boolean;
+  canPlayPause?: boolean;
   shuffleActive: boolean | null;
   canShuffle: boolean;
   repeatMode: MediaRepeatMode;
