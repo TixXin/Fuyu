@@ -37,6 +37,7 @@ import { useCanvasFramePlanner, useCanvasFrameState, useStageOriginSync } from "
 import { useDesktopCardTransform } from "./useDesktopCardTransform";
 import { useDesktopPluginRuntime } from "./useDesktopPluginRuntime";
 import { useDesktopWidgetBounds } from "./useDesktopWidgetBounds";
+import { useMissingWidgetName } from "./useMissingWidgetName";
 import { useOverlayHitRects } from "./useOverlayHitRects";
 import { useDesktopWallpapers } from "./useDesktopWallpapers";
 import { useDevicePixelRatio } from "./useDevicePixelRatio";
@@ -74,6 +75,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
   const isLight = isLightIsland(panelLook.islandBackgroundColor);
   const { settings, save } = useDesktopWidgetsSettings();
   const islandLibrary = useIslandWidgets();
+  const missingName = useMissingWidgetName();
   const canvasMonitorKey = propMonitorKey !== undefined
     ? propMonitorKey
     : new URLSearchParams(window.location.search).get("monitor");
@@ -337,6 +339,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
             baseBgHex={panelLook.islandBackgroundColor}
             inkColor={panelLook.inkColor}
             canMoveMonitor={canMoveMonitor}
+            missingName={missingName(item)}
             popoverOpen={popoverId === item.id}
             wallpapers={wallpapers}
             wallpaperSizes={wallpaperSizes}
@@ -363,7 +366,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
             onRemove={() => {
               if (popoverId === item.id) setPopoverId(null);
               void closeWidgetPluginWindows(item.id).catch(() => undefined);
-              setRemovedNotice((prev) => ({ id: (prev?.id ?? 0) + 1, name: entry?.name ?? wid }));
+              setRemovedNotice((prev) => ({ id: (prev?.id ?? 0) + 1, name: entry?.name ?? missingName(item) }));
               save((prev) => removeDesktopWidgetInstance(prev, item.id));
             }}
             onMoveMonitor={() => {

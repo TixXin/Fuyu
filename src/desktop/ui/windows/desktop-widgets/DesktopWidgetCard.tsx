@@ -67,6 +67,7 @@ type DesktopWidgetCardProps = {
   onToggleLock: () => void;
   onDuplicate: () => void;
   onRemove: () => void;
+  missingName: string;
   onMoveMonitor: () => void;
   onTogglePopover: () => void;
   onPatchAppearance: (patch: Partial<DesktopWidgetAppearance>) => void;
@@ -113,6 +114,7 @@ export function DesktopWidgetCard({
   onToggleLock,
   onDuplicate,
   onRemove,
+  missingName,
   onMoveMonitor,
   onTogglePopover,
   onPatchAppearance,
@@ -122,7 +124,7 @@ export function DesktopWidgetCard({
   const { locale } = useLocale();
   const copy = useTranslation().desktopWidgets.canvas;
   const widgetId = entry?.id ?? item.widgetId ?? item.id;
-  const name = entry?.name ?? localizedTitle(entry?.desktopMeta?.label, locale) ?? widgetId;
+  const name = entry?.name ?? localizedTitle(entry?.desktopMeta?.label, locale) ?? missingName;
   const look = resolveDesktopCardLook({
     appearance: item.appearance,
     meta: entry?.desktopMeta,
