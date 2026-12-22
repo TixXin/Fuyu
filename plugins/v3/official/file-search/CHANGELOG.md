@@ -1,5 +1,15 @@
 # 更新记录 · Changelog
 
+## 1.3.5
+
+- 「最近文件」不再漏掉新文件：以前每个文件夹只看前 40 项，下载文件夹东西一多，刚下载的文件就不出现。
+- 改了搜索词后马上按回车，不会再打开上一次搜索的结果；新结果出来后回车才生效。
+- 用输入法选字时按回车只确认文字，不会顺手打开文件。
+
+- Recent files no longer miss new ones: only the first 40 items of each folder were looked at, so a fresh download did not show up in a full Downloads folder.
+- Pressing Enter right after changing the search text no longer opens a result of the previous search; Enter works once the new results are in.
+- Pressing Enter to confirm text in an input method no longer opens a file.
+
 ## 1.3.4
 
 - 保存设置时改为经临时文件原子替换写入 `config.json`；写入失败时不再静默吞掉错误或改动当前配置，并将原因返回给设置页展示。
