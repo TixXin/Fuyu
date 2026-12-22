@@ -1,3 +1,4 @@
+import { Button } from "fuyu-plugin/ui";
 import type { KeyboardEvent } from "react";
 import { conditionKind, conditionLabel } from "./conditions.ts";
 import {
@@ -12,7 +13,7 @@ import {
 } from "./format.ts";
 import { ConditionIcon, WeatherIcon } from "./icons.tsx";
 import { currentLocale } from "./locale.ts";
-import { textFor } from "./text.ts";
+import { problemText, textFor } from "./text.ts";
 import { formatTemp, type WeatherState } from "./types.ts";
 import "./widget.css";
 
@@ -30,14 +31,18 @@ function activateOnKey(action: (() => void) | null) {
 
 export function WeatherWidget({
   state,
+  error,
   width,
   height,
+  onRetry,
   onOpenPage,
   onOpenSettings,
 }: {
   state: WeatherState;
+  error: string | null;
   width: number;
   height: number;
+  onRetry: () => void;
   onOpenPage: (() => void) | null;
   onOpenSettings: (() => void) | null;
 }) {
@@ -48,6 +53,20 @@ export function WeatherWidget({
   const locale = currentLocale();
   const copy = textFor(locale);
   const hasCity = config.cities.length > 0 || config.city !== "";
+
+  const failure = error ? copy.offline(error) : state.loading || !hasCity ? null : problemText(state.problem, copy);
+
+  if (!forecast && failure) {
+    return (
+      <div className="fuyu-weather-widget is-empty" role="status">
+        <WeatherIcon />
+        <span title={failure}>{state.problem?.kind === "noPlace" && !error ? copy.widgetNoPlace : copy.widgetFailed}</span>
+        <Button size="sm" onClick={onRetry}>
+          {copy.retry}
+        </Button>
+      </div>
+    );
+  }
 
   if (!hasCity || !forecast) {
     const action = !hasCity ? onOpenSettings : onOpenPage;

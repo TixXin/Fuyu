@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.10.2
+
+- 桌面和面板上的天气卡片取不到数据时，写明「没能获取天气」并给「重试」，不再一直显示「正在获取天气…」。
+
+- The weather card on the desktop and in panels now says when it couldn't get the weather and offers Retry, instead of showing "Fetching weather…" forever.
+
 ## 1.10.1
 
 - 修复天气来自 wttr.in 时把世界协调时当成当地时间的问题：逐小时预报的起点、昼夜图标和下雨提醒都会差几个小时。
