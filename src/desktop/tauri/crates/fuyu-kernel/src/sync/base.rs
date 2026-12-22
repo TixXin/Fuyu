@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs, io,
     path::{Path, PathBuf},
     thread,
@@ -41,6 +41,8 @@ pub struct State {
     pub seen_writes: BTreeMap<String, u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plain_agreed: Option<BTreeSet<String>>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -134,6 +136,7 @@ pub fn remember_encryption(dir: &Path, key_id: &str) -> Result<(), String> {
     let mut state = load_state(dir);
     state.encrypted_key_id = Some(key_id.to_owned());
     state.known_plain = false;
+    state.plain_agreed = None;
     save_state(dir, &state)
 }
 

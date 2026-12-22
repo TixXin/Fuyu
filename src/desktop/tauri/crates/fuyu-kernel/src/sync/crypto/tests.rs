@@ -725,7 +725,7 @@ fn upgrading_from_before_d255_with_missing_meta_keeps_asking_after_stopping_and_
                 encrypted_key_id: None,
                 known_plain: false,
                 seen_writes: Default::default(),
-                target: None,
+                ..base::State::default()
             },
         )
         .expect("save pre-d255 state");
@@ -1281,7 +1281,7 @@ fn pre_d255_plain_store_keeps_syncing_when_keychain_errors_while_unproven_store_
         encrypted_key_id: None,
         known_plain: false,
         seen_writes: Default::default(),
-        target: None,
+        ..base::State::default()
     };
     base::save_state(&home_plain.join(base::DIR_NAME), &legacy_state).expect("write pre-d255 state");
 

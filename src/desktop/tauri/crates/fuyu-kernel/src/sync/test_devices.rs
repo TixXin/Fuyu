@@ -7,6 +7,7 @@ use std::{
 use super::{
     backend::Backend,
     backend_folder::FolderBackend,
+    base,
     categories::{
         links,
         settings::{self, Local, Part},
@@ -161,6 +162,7 @@ pub(super) struct Device {
     pub presets: MemSettings,
     pub key: Option<DataKey>,
     pub backups: usize,
+    pub target: Option<String>,
 }
 
 pub(super) fn empty_todos(date: &str) -> Value {
@@ -182,6 +184,7 @@ impl Device {
             presets: MemSettings { part: Part::Presets, local: empty, device: id.into(), groups: Vec::new() },
             key: None,
             backups: 0,
+            target: None,
         }
     }
 
@@ -204,7 +207,8 @@ impl Device {
         let mut categories: Vec<&mut dyn Category> = vec![&mut self.todos, &mut self.snippets, &mut self.links, &mut self.settings, &mut self.presets];
         let disabled = vec![SyncCategory::ClipFavorites];
         let unlocked_key = self.key.as_ref();
-        let mut round = Round { backend, me: &me, state_dir: &self.state, place: None, clock: &mut self.clock, options, unlocked_key, backup: &mut backup };
+        let place = self.target.as_deref().zip(self.state.parent()).map(|(target, home)| base::Place { home, target });
+        let mut round = Round { backend, me: &me, state_dir: &self.state, place, clock: &mut self.clock, options, unlocked_key, backup: &mut backup };
         round.run(&mut categories, &disabled)
     }
 

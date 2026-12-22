@@ -13,6 +13,7 @@ pub mod lan;
 pub mod layout;
 pub mod merge;
 pub mod platform;
+mod read_ahead;
 pub mod record;
 pub mod round;
 pub mod settings_meta;

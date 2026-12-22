@@ -1,4 +1,4 @@
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use std::{
     collections::BTreeMap,
     fs,
@@ -13,9 +13,10 @@ use super::{
     DataKey,
 };
 use crate::sync::{
-    backend::Backend,
+    backend::{Backend, BackendError, Listed},
     backend_folder::FolderBackend,
-    base, codec,
+    base,
+    codec,
     config::{self, SyncBackendKind, SyncCategory, SyncConfig},
     engine::SyncService,
     platform::SyncPlatform as _,
@@ -369,4 +370,151 @@ fn restoring_a_backup_does_not_bring_old_todos_back_over_newer_ones() {
         assert_eq!(computer.round().phase, SyncPhase::Idle);
         assert_eq!(titles(&computer.platform), ["Edited after the restore"], "{name}: only one round starts afresh");
     }
+}
+
+fn seal_everything(folder: &Path, backend: &FolderBackend) -> DataKey {
+    let plain_meta = fs::read(folder.join(META)).expect("plain meta");
+    let (_, key) = migrate_remote_to_encrypted_with(backend, 1_800_000_000_000, "their-passphrase", fast_kdf()).expect("encrypt");
+    fs::write(folder.join("new-meta.json"), fs::read(folder.join(META)).expect("new meta")).expect("keep the new meta");
+    fs::write(folder.join(META), plain_meta).expect("the old meta is still here");
+    key
+}
+
+#[test]
+fn a_plain_location_stops_at_encrypted_files_that_arrive_before_the_new_meta() {
+    let root = temp("location-late-meta");
+    let (folder, backend) = store_of_another_computer(&root, "cloud", false);
+    let mut mine = device(&root, "b2c3d4e5f6071829", "mine");
+    for _ in 0..2 {
+        assert!(matches!(mine.sync_backend(&backend, Options::default()), RoundResult::Done { .. }));
+    }
+    let key = seal_everything(&folder, &backend);
+    let before = files(&folder.join("fuyu-sync"));
+    let stamp = mine.stamp();
+    mine.todos.data["todos"] = json!([todo("mine", "edited meanwhile", &stamp)]);
+    for options in [Options::default(), Options { allow_reset: true, allow_deletions: true, ..Options::default() }] {
+        assert_eq!(mine.sync_backend(&backend, options), RoundResult::EncryptionRemoved);
+        assert_eq!(files(&folder.join("fuyu-sync")), before);
+    }
+    fs::rename(folder.join("new-meta.json"), folder.join(META)).expect("the new meta arrives");
+    assert!(matches!(mine.sync_backend(&backend, Options::default()), RoundResult::EncryptionLocked { .. }));
+    mine.key = Some(key);
+    assert!(matches!(mine.sync_backend(&backend, Options::default()), RoundResult::Done { encrypted_key_id: Some(_), .. }));
+    assert!(all_device_files_are_sealed(&backend));
+}
+
+#[test]
+fn encrypted_files_that_turn_up_after_the_first_plain_round_stop_the_next_one() {
+    let root = temp("location-late-files");
+    let (theirs, _) = store_of_another_computer(&root, "theirs", true);
+    for (name, only) in [("everything", None), ("one-file", Some("links.json"))] {
+        let (folder, backend) = cloud(&root, name);
+        let mut mine = device(&root.join(name), "b2c3d4e5f6071829", "mine");
+        assert!(matches!(mine.sync_backend(&backend, Options::default()), RoundResult::Done { .. }));
+        fs::create_dir_all(folder.join(OTHER)).expect("their folder");
+        for (path, bytes) in files(&theirs.join(OTHER)) {
+            let file = path.file_name().expect("name");
+            if only.is_none_or(|only| file == only) {
+                fs::write(folder.join(OTHER).join(file), bytes).expect("download");
+            }
+        }
+        let before = files(&folder.join("fuyu-sync"));
+        let stamp = mine.stamp();
+        mine.todos.data["todos"] = json!([todo("mine", "edited meanwhile", &stamp)]);
+        assert_eq!(mine.sync_backend(&backend, Options::default()), RoundResult::EncryptionRemoved, "{name}");
+        assert_eq!(files(&folder.join("fuyu-sync")), before, "{name}: no category is written");
+
+        assert!(matches!(mine.sync_backend(&backend, Options { allow_plain: true, allow_reset: true, ..Options::default() }), RoundResult::Done { .. }), "{name}");
+        let RoundResult::Done { skipped, .. } = mine.sync_backend(&backend, Options::default()) else { panic!("{name}: asked again") };
+        assert!(!skipped.is_empty(), "{name}");
+        fs::copy(theirs.join(OTHER).join("todos.json"), folder.join("fuyu-sync/devices/b2c3d4e5f6071829/todos.json")).expect("seal my file");
+        let sealed_again = files(&folder.join("fuyu-sync"));
+        assert_eq!(mine.sync_backend(&backend, Options::default()), RoundResult::EncryptionRemoved, "{name}: somebody turned encryption on again");
+        assert_eq!(files(&folder.join("fuyu-sync")), sealed_again, "{name}");
+    }
+}
+
+#[test]
+fn an_agreement_survives_a_round_that_breaks_off_and_a_known_plain_state_is_no_agreement() {
+    let root = temp("location-agreed");
+    let (_, backend) = store_of_another_computer(&root, "cloud", true);
+    strip_header(&backend);
+    let mut mine = device(&root, "b2c3d4e5f6071829", "mine");
+    assert_eq!(mine.sync_backend(&backend, Options::default()), RoundResult::EncryptionRemoved);
+    let agreed = Options { allow_plain: true, allow_reset: true, ..Options::default() };
+    assert!(matches!(mine.sync_backend(&BreaksOff { backend: &backend, at: "links.json" }, agreed), RoundResult::FolderMissing(_)));
+    assert!(matches!(mine.sync_backend(&backend, Options::default()), RoundResult::Done { .. }), "the answer counts although the network went away");
+
+    let mut old = device(&root, "c3d4e5f607182930", "old");
+    base::save_state(&old.state, &base::State { synced_once: true, known_plain: true, ..base::State::default() }).expect("state of an older version");
+    assert_eq!(old.sync_backend(&backend, Options::default()), RoundResult::EncryptionRemoved);
+}
+
+#[test]
+fn a_devices_folder_without_anything_in_it_is_asked_about() {
+    let root = temp("location-empty-devices");
+    let (folder, backend) = cloud(&root, "cloud");
+    fs::create_dir_all(folder.join("fuyu-sync/devices")).expect("devices");
+    let mut fresh = device(&root, "b2c3d4e5f6071829", "mine");
+    assert_eq!(fresh.sync_backend(&backend, Options::default()), RoundResult::EncryptionRemoved);
+    assert!(files(&folder).is_empty());
+}
+
+struct BreaksOff<'a> {
+    backend: &'a FolderBackend,
+    at: &'a str,
+}
+
+impl Backend for BreaksOff<'_> {
+    fn check(&self) -> Result<(), BackendError> {
+        self.backend.check()
+    }
+
+    fn list(&self, dir: &str) -> Result<Vec<Listed>, BackendError> {
+        self.backend.list(dir)
+    }
+
+    fn read(&self, path: &str) -> Result<Option<Vec<u8>>, BackendError> {
+        self.backend.read(path)
+    }
+
+    fn write(&self, path: &str, bytes: &[u8]) -> Result<(), BackendError> {
+        if path.ends_with(self.at) {
+            return Err(BackendError::Unavailable("timed out".into()));
+        }
+        self.backend.write(path, bytes)
+    }
+
+    fn delete(&self, path: &str) -> Result<(), BackendError> {
+        self.backend.delete(path)
+    }
+}
+
+fn switches(music: bool, scale: f64) -> Map<String, Value> {
+    let mut keys = Map::new();
+    keys.insert("fuyu-settings".into(), Value::String(json!({ "musicEnabled": music, "fontScale": scale }).to_string()));
+    keys
+}
+
+fn setting(device: &Device, field: &str) -> Value {
+    let text = device.settings.local.keys["fuyu-settings"].as_str().expect("settings");
+    serde_json::from_str::<Value>(text).expect("json")[field].clone()
+}
+
+#[test]
+fn a_first_round_that_breaks_off_does_not_take_over_the_switches_twice() {
+    let root = temp("location-first-twice");
+    let (folder, backend) = cloud(&root, "cloud");
+    let mut other = Device::new("a1b2c3d4e5f60718", &root);
+    other.set_settings(switches(true, 1.2));
+    assert!(matches!(other.sync(&folder), RoundResult::Done { .. }));
+    let mut mine = Device::new("b2c3d4e5f6071829", &root);
+    mine.state = root.join("mine").join(base::DIR_NAME);
+    mine.target = Some("folder:/cloud".into());
+    mine.set_settings(switches(false, 1.0));
+    assert!(matches!(mine.sync_backend(&BreaksOff { backend: &backend, at: "presets.json" }, Options::default()), RoundResult::FolderMissing(_)));
+    assert_eq!(setting(&mine, "musicEnabled"), json!(true), "the first round takes the switch over");
+    mine.set_settings(switches(false, 1.2));
+    assert!(matches!(mine.sync(&folder), RoundResult::Done { .. }));
+    assert_eq!(setting(&mine, "musicEnabled"), json!(false), "turned off since");
 }
