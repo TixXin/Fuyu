@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { arch, cpus, freemem, hostname, platform, totalmem, uptime } from "node:os";
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
+import { systemControlV1 } from "@fuyu/plugin-services";
 import {
   DEFAULT_CONFIG,
   METHODS,
@@ -20,11 +21,12 @@ import { createMacSource } from "./host/mac/source.ts";
 import { Scheduler } from "./host/scheduler.ts";
 import { unsupportedSource, type Source } from "./host/source.ts";
 import { PowerShellHelper } from "./host/win/helper.ts";
+import type { ReadStats } from "./host/win/nativeStats.ts";
 import { createWindowsSource } from "./host/win/source.ts";
 import type { FixedZoneStore } from "./host/win/thermalZone.ts";
 
 export const name = "@fuyu/system-monitor";
-export const inject = ["clients"];
+export const inject = { clients: null, "system-control/v1": { required: false } };
 
 const CONFIG_FILE = "config.json";
 const ZONE_FILE = "thermal-zone.json";
@@ -73,6 +75,15 @@ function currentPlatform(): Platform {
   return "other";
 }
 
+function statsReader(ctx: Context): ReadStats | null {
+  try {
+    const client = ctx.services.get(systemControlV1);
+    return () => client.stats();
+  } catch {
+    return null;
+  }
+}
+
 export function createSource(ctx: Context, exec: Exec, kind: Platform): Source {
   const cores = () => Math.max(1, cpus().length);
   if (kind === "macos") return createMacSource(exec, cores, totalmem);
@@ -82,7 +93,14 @@ export function createSource(ctx: Context, exec: Exec, kind: Platform): Source {
       now: Date.now,
       after: (callback, ms) => ctx.setTimeout(callback, ms),
     });
-    return createWindowsSource({ exec, helper, now: Date.now, cores, zoneStore: zoneStore(ctx.dataDir) });
+    return createWindowsSource({
+      exec,
+      helper,
+      now: Date.now,
+      cores,
+      readStats: statsReader(ctx),
+      zoneStore: zoneStore(ctx.dataDir),
+    });
   }
   return unsupportedSource(kind);
 }

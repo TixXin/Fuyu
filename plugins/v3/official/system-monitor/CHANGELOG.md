@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.4.1
+
+- Windows 上收起条显示网速、电池电量，或后台记录网速和 GPU 曲线时，不再常驻 PowerShell 进程（约 60–120 MB 内存）：这两样改向浮屿自己要，要浮屿 0.3.17 或更新的版本，更旧的浮屿照旧用 PowerShell。网速只算真实网卡，开着 VPN 时不再把同一份流量算两遍。清单因此多了一项「读系统状态」权限。
+
+- On Windows, showing network speed or battery on the collapsed bar, or recording network and GPU charts in the background, no longer keeps a PowerShell process running (about 60–120 MB of memory): both readings now come from Fuyu itself. This needs Fuyu 0.3.17 or later; older versions keep using PowerShell. Network speed counts physical adapters only, so traffic through a VPN is no longer counted twice. The manifest now asks for permission to read system state.
+
 ## 1.4.0
 
 - 收起条可以显示系统盘剩余空间和电池电量：在设置里分别勾选「收起条显示系统盘剩余空间」「收起条显示电池电量」（均默认关）。系统盘剩余按各平台系统设置的口径计量（Windows 按二进制读取系统盘且不启动 PowerShell，macOS 按十进制读取系统卷可用空间、含可清除空间），剩不到 15% 变黄、不到 5% 变红；电量复用已有电池读数，低电量时变黄/变红，没有电池的台式机自动不显示。

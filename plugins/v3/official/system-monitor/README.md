@@ -28,7 +28,7 @@ Mac 的程序 CPU 占用来自系统的 `ps`，是一段时间的平均，比 Wi
 ## 设置
 
 - **排版**：自动（默认，窄时一栏）、一栏、两栏。
-- **后台记录网速和 GPU 曲线**（只在 Windows 上出现）：默认关。插件一直每 5 秒记一次 CPU（Mac 上还有网速和 GPU），打开监控页就有最近 5 分钟的曲线，关页也不清空。Windows 上网速和 GPU 要靠 PowerShell 读，勾上这项后页关着时也记录；不勾时这两条曲线从打开页面开始画。
+- **后台记录网速和 GPU 曲线**（只在 Windows 上出现）：默认关。插件一直每 5 秒记一次 CPU（Mac 上还有网速和 GPU），打开监控页就有最近 5 分钟的曲线，关页也不清空。Windows 上勾上这项后，页关着时也记录网速和 GPU（GPU 要 NVIDIA 显卡）；不勾时这两条曲线从打开页面开始画。
 - **在收起条显示实时指标**：默认开。下面可以分别勾选 CPU（默认开）、内存（默认开）、CPU 温度、GPU 温度（这两项只在 Windows 上出现，GPU 温度要 NVIDIA 显卡）、显存占用（默认关，显示成 `4.8G`，悬停看「已用 / 总量」；Mac 上是 GPU 占用的共享内存）、网速（默认关，显示成 `↓1.2M ↑35K`，悬停看完整速率）、系统盘剩余空间（默认关，显示成 `94.1G`，悬停看「可用 / 共」；Windows 按二进制计量，Mac 按十进制计量并与系统设置一致）、电池电量（默认关，显示成 `86%` 或 `⚡86%`，悬停看充电状态；没有电池的台式机自动不显示）。
 - **收起条刷新间隔**：1、2（默认）、5 或 10 秒。监控页开着时固定每秒刷新。
 
@@ -52,9 +52,9 @@ CPU 温度：很多台式机主板的温区是写死的固定值（常见约 28�
 
 - 岛或侧边翼开着、监控页关着、收起条也没开时，插件每 5 秒记一次 CPU 给曲线用：Windows 上不运行任何程序（勾了后台记录网速和 GPU 时除外），Mac 上运行 `vm_stat`、`netstat`、`ioreg` 各一次。
 - 岛、侧边翼等窗口全关时停止采样，15 秒后退掉 Windows 上的 PowerShell 助手（Mac 上什么都不再运行）；勾了后台记录网速和 GPU 时照旧记录。重新打开时立刻出 CPU 和内存。
-- 只在收起条看 CPU、内存和系统盘剩余：Windows 上不运行任何程序（系统盘直接走系统文件接口），Mac 上每次运行一次 `vm_stat`，系统盘每 30 秒查一次。
+- 只在收起条看 CPU、内存、网速、电池电量和系统盘剩余：Windows 上不运行任何程序（网速和电量向浮屿要，系统盘直接走系统文件接口），Mac 上每次运行一次 `vm_stat`，系统盘每 30 秒查一次。
 - 监控页开着时每秒读一次；程序列表 3 秒、GPU 2 秒、电池 10 秒、系统盘 30 秒。
-- Windows 上监控页开着、收起条显示着 CPU 温度、网速、电池电量、非 NVIDIA 显卡的显存，或开了后台记录曲线时，会常驻一个 PowerShell 进程（约 60–120 MB 内存）；都不需要时 60 秒后自己退出，窗口全关时 15 秒后退出，停用插件时立刻结束。
+- Windows 上监控页开着，或收起条显示着 CPU 温度、非 NVIDIA 显卡的显存时，会常驻一个 PowerShell 进程（约 60–120 MB 内存）；都不需要时 60 秒后自己退出，窗口全关时 15 秒后退出，停用插件时立刻结束。浮屿 0.3.17 以前的版本不提供网速和电量，在那些版本上读这两样也要它。
 
 ## 用到的系统程序
 
@@ -62,7 +62,7 @@ CPU 温度：很多台式机主板的温区是写死的固定值（常见约 28�
 
 | 平台 | 程序 | 用来做什么 | 什么时候运行 |
 |---|---|---|---|
-| Windows | `powershell.exe`（系统自带） | 网速、电池、程序列表和图标、CPU 温度（含读 LibreHardwareMonitor / OpenHardwareMonitor 的传感器，没开时 5 分钟才再找一次）、GPU 各引擎和显存，以及打开任务管理器 | 需要时常驻，空闲 60 秒退出 |
+| Windows | `powershell.exe`（系统自带） | 程序列表和图标、CPU 温度（含读 LibreHardwareMonitor / OpenHardwareMonitor 的传感器，没开时 5 分钟才再找一次）、GPU 各引擎和显存，以及打开任务管理器；浮屿 0.3.17 以前的版本上还读网速和电池 | 需要时常驻，空闲 60 秒退出 |
 | Windows | `nvidia-smi`（NVIDIA 驱动自带，找不到就不用） | GPU 名称、占用、温度、显存、功耗 | 监控页开着或收起条勾了 GPU 温度、显存时 2 秒一次；勾了后台记录时页关着 5 秒一次 |
 | Mac | `vm_stat` | 内存已用 | 每次采样（页关着时 5 秒一次） |
 | Mac | `netstat -ibn` | 网速 | 监控页开着每秒，关着 5 秒一次；收起条勾了网速时按收起条刷新间隔 |
@@ -106,7 +106,7 @@ On Mac, a program's CPU comes from the system's `ps` and is averaged over a shor
 ### Settings
 
 - **Layout**: auto (default, one column when narrow), one column, two columns.
-- **Record network and GPU charts in the background** (Windows only): off by default. The plugin always records CPU every 5 seconds (and network and GPU on Mac), so the page opens with the last 5 minutes and closing it keeps them. On Windows network and GPU are read through PowerShell; tick this to record them while the page is closed too. Unticked, those two charts start when the page opens.
+- **Record network and GPU charts in the background** (Windows only): off by default. The plugin always records CPU every 5 seconds (and network and GPU on Mac), so the page opens with the last 5 minutes and closing it keeps them. On Windows, tick this to record network and GPU while the page is closed too (GPU needs an NVIDIA card). Unticked, those two charts start when the page opens.
 - **Show live metrics on collapsed bar**: on by default, with CPU (on), memory (on), CPU temperature and GPU temperature (Windows only; GPU temperature needs an NVIDIA card), VRAM usage (off by default, shown as `4.8G`; hover for used / total; on a Mac it is the shared memory the GPU uses), network speed (off by default, shown as `↓1.2M ↑35K`; hover for the full rates), system disk free space (off by default, shown as `94.1G`; hover for free / total; binary units on Windows, decimal units matching System Settings on Mac), and battery level (off by default, shown as `86%` or `⚡86%`; hover for charging state; hidden on desktops without a battery).
 - **Collapsed bar refresh interval**: 1, 2 (default), 5 or 10 seconds. The page always refreshes every second.
 
@@ -130,9 +130,9 @@ CPU temperature: on many desktops the motherboard thermal zone is a fixed placeh
 
 - With the island or a side wing open, the page closed and nothing on the collapsed bar, the plugin records CPU every 5 seconds for the charts: no programs run on Windows (unless network and GPU background recording is on); on Mac, one `vm_stat`, `netstat` and `ioreg` each time.
 - With every window closed, sampling stops and the Windows PowerShell helper exits 15 seconds later (on Mac, nothing runs); recording continues if network and GPU background recording is on. Reopening shows CPU and memory right away.
-- CPU, memory and system disk free space on the collapsed bar only: no programs run on Windows (disk space uses the OS filesystem API directly); on Mac, one `vm_stat` per refresh and a disk check every 30 seconds.
+- CPU, memory, network speed, battery and system disk free space on the collapsed bar only: no programs run on Windows (network speed and battery come from Fuyu; disk space uses the OS filesystem API directly); on Mac, one `vm_stat` per refresh and a disk check every 30 seconds.
 - With the page open: every second; programs every 3 seconds, GPU every 2, battery every 10, disk every 30.
-- On Windows, one PowerShell process (about 60–120 MB of memory) stays running while the page is open, CPU temperature, network speed or battery is shown on the collapsed bar, VRAM is shown without an NVIDIA card, or background charts are on; it exits 60 seconds after none of them needs it, 15 seconds after every window closes, and right away when the plugin is turned off.
+- On Windows, one PowerShell process (about 60–120 MB of memory) stays running while the page is open, CPU temperature is shown on the collapsed bar, or VRAM is shown without an NVIDIA card; it exits 60 seconds after none of them needs it, 15 seconds after every window closes, and right away when the plugin is turned off. Fuyu versions before 0.3.17 do not provide network speed and battery, so reading those needs it there too.
 
 ### System programs it runs
 
@@ -140,7 +140,7 @@ To read these figures the plugin runs programs that come with the system, so ins
 
 | Platform | Program | What for | When |
 |---|---|---|---|
-| Windows | `powershell.exe` (built in) | Network, battery, programs and their icons, CPU temperature (including LibreHardwareMonitor / OpenHardwareMonitor sensors, looked for again every 5 minutes when neither is running), GPU engines and VRAM, and opening Task Manager | Kept running while needed, exits after 60 idle seconds |
+| Windows | `powershell.exe` (built in) | Programs and their icons, CPU temperature (including LibreHardwareMonitor / OpenHardwareMonitor sensors, looked for again every 5 minutes when neither is running), GPU engines and VRAM, and opening Task Manager; also network and battery on Fuyu versions before 0.3.17 | Kept running while needed, exits after 60 idle seconds |
 | Windows | `nvidia-smi` (comes with the NVIDIA driver; skipped if missing) | GPU name, usage, temperature, VRAM and power | Every 2 seconds while the page is open or GPU temperature or VRAM is on the collapsed bar; every 5 seconds with the page closed when background recording is on |
 | Mac | `vm_stat` | Memory used | Every refresh (every 5 seconds with the page closed) |
 | Mac | `netstat -ibn` | Network speed | Every second with the page open, every 5 seconds when closed; at the collapsed bar's refresh interval when network speed is on the bar |

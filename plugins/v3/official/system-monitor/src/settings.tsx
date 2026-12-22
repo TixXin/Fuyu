@@ -113,22 +113,10 @@ export default function apply(ctx: Context) {
             state.platform === "windows" ? copy.barVramHint : copy.barVramSharedHint,
           )}
         {features.network &&
-          check(
-            "barNetwork",
-            copy.barNetwork,
-            !draft.showOnBar,
-            state.platform === "windows" && !draft.backgroundHistory ? copy.barNetworkHint : undefined,
-          )}
+          check("barNetwork", copy.barNetwork, !draft.showOnBar)}
         {features.disk && check("barDisk", copy.barDisk, !draft.showOnBar)}
         {features.battery &&
-          check(
-            "barBattery",
-            copy.barBattery,
-            !draft.showOnBar,
-            state.platform === "windows" && !draft.backgroundHistory
-              ? copy.barBatteryHint
-              : copy.barBatteryDesktopHint,
-          )}
+          check("barBattery", copy.barBattery, !draft.showOnBar, copy.barBatteryDesktopHint)}
 
         <label className="fuyu-sysmon-settings__field">
           <span className="fuyu-sysmon-settings__label">{copy.intervalLabel}</span>

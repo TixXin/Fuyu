@@ -5,6 +5,7 @@ import { rankPrograms } from "../programs.ts";
 import { NetworkMeter } from "../rates.ts";
 import { ABSENT, PENDING, failed, ok, type Source } from "../source.ts";
 import type { PowerShellHelper } from "./helper.ts";
+import { NativeStats, type ReadStats } from "./nativeStats.ts";
 import { ThermalZoneGuard, type FixedZoneStore } from "./thermalZone.ts";
 import { encodeUtf8Base64 } from "./helperScript.ts";
 import {
@@ -37,6 +38,7 @@ export interface WindowsSourceDeps {
   helper: PowerShellHelper;
   now(): number;
   cores(): number;
+  readStats?: ReadStats | null;
   zoneStore?: FixedZoneStore;
   statfs?: (path: string) => Promise<StatFsLike>;
   systemDrive?: () => string;
@@ -56,11 +58,13 @@ export function createWindowsSource({
   helper,
   now,
   cores,
+  readStats = null,
   zoneStore,
   statfs = defaultStatfs,
   systemDrive = systemDriveFromEnv,
 }: WindowsSourceDeps): Source {
   const network = new NetworkMeter();
+  const native = readStats ? new NativeStats(readStats) : null;
   let processes: ProcessTimes | null = null;
   let smiMissingUntil = 0;
   const zone = new ThermalZoneGuard(zoneStore);
@@ -127,17 +131,25 @@ export function createWindowsSource({
     gpu: ({ detail, memory }) => gpu(detail, memory),
     async network(at) {
       try {
+        const reading = native ? await native.network(at) : null;
+        if (reading) {
+          network.reset();
+          return reading;
+        }
         const counters = parseNetCounters(await helper.request("net"));
         if (!counters) return failed(new Error("unexpected network reply"));
         const rate = network.next({ at, ...counters });
         return rate ? ok(rate) : PENDING;
       } catch (error) {
         network.reset();
+        native?.reset();
         return failed(error);
       }
     },
     async battery() {
       try {
+        const reading = native ? await native.battery() : null;
+        if (reading) return reading;
         const battery = parseBattery(await helper.request("battery"));
         return battery ? ok(battery) : ABSENT;
       } catch (error) {
@@ -182,12 +194,14 @@ export function createWindowsSource({
     },
     resetNetwork() {
       network.reset();
+      native?.reset();
     },
     resetPrograms() {
       processes = null;
     },
     idle() {
       network.reset();
+      native?.reset();
       processes = null;
       helper.stop();
     },
