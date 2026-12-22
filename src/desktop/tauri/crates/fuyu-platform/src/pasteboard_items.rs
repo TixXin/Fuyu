@@ -41,9 +41,25 @@ pub(crate) fn collect(
     Some(saved)
 }
 
+const WRITE_ATTEMPTS: usize = 4;
+
+pub(crate) fn write_until_kept(mut write: impl FnMut() -> bool, mut version: impl FnMut() -> Option<u32>, mut pause: impl FnMut()) -> bool {
+    for _ in 1..WRITE_ATTEMPTS {
+        if write() {
+            return true;
+        }
+        let left = version();
+        pause();
+        if version() != left {
+            return false;
+        }
+    }
+    write()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{collect, Items, FILE_URL_TYPE, PRIVATE_TYPES, TEXT_TYPE};
+    use super::{collect, write_until_kept, Items, FILE_URL_TYPE, PRIVATE_TYPES, TEXT_TYPE};
 
     const HTML: &str = "public.html";
     const PICTURE: &str = "public.tiff";
@@ -96,6 +112,35 @@ mod tests {
         let read = |_: usize, kind: &str| (kind == TEXT_TYPE).then(|| b"482913".to_vec());
         let saved = collect(&items(&[&[TEXT_TYPE, PRIVATE_TYPES[0]]]), read, || false);
         assert_eq!(saved, Some(vec![vec![(TEXT_TYPE.into(), b"482913".to_vec()), (PRIVATE_TYPES[0].into(), Vec::new())]]));
+    }
+
+    #[test]
+    fn a_failed_write_is_tried_again_until_it_is_kept() {
+        for (failures, is_kept, tries) in [(0, true, 1), (2, true, 3), (9, false, 4)] {
+            let mut tried = 0;
+            let write = || {
+                tried += 1;
+                tried > failures
+            };
+            assert_eq!(write_until_kept(write, || Some(7), || {}), is_kept);
+            assert_eq!(tried, tries);
+        }
+    }
+
+    #[test]
+    fn a_failed_write_is_not_tried_over_something_newer() {
+        let mut tried = 0;
+        let mut version = 0;
+        let write = || {
+            tried += 1;
+            false
+        };
+        let next = || {
+            version += 1;
+            Some(version)
+        };
+        assert!(!write_until_kept(write, next, || {}));
+        assert_eq!(tried, 1);
     }
 
     #[test]

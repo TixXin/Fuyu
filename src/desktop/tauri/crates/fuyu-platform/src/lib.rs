@@ -1,5 +1,6 @@
 pub use fuyu_base;
 
+pub mod clipboard_gate;
 pub mod elapsed;
 #[doc(hidden)]
 pub mod fullscreen_match;

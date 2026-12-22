@@ -7,7 +7,10 @@ use objc2::{
 use objc2_app_kit::{NSPasteboard, NSPasteboardWriting};
 use objc2_foundation::{NSArray, NSData, NSString, NSURL};
 
-use crate::pasteboard_items::{FILE_URL_TYPE, PRIVATE_TYPES, TEXT_TYPE};
+use crate::{
+    clipboard_gate::exclusively,
+    pasteboard_items::{FILE_URL_TYPE, PRIVATE_TYPES, TEXT_TYPE},
+};
 
 pub use super::pasteboard_contents::{restore_contents, save_contents, Board, SavedContents};
 
@@ -18,26 +21,25 @@ pub(super) fn general_pasteboard() -> Option<Retained<NSPasteboard>> {
     unsafe { msg_send![NSPasteboard::class(), generalPasteboard] }
 }
 
+fn on_general<T>(work: impl FnOnce(&NSPasteboard) -> T) -> Option<T> {
+    exclusively(|| autoreleasepool(|_| general_pasteboard().map(|board| work(&board)))).flatten()
+}
+
 pub fn change_count() -> isize {
     autoreleasepool(|_| general_pasteboard().map_or(0, |board| board.changeCount()))
 }
 
 pub fn access_behavior() -> Option<isize> {
     objc2::MainThreadMarker::new()?;
-    autoreleasepool(|_| {
-        let board = general_pasteboard()?;
-        let known: bool = unsafe { msg_send![&*board, respondsToSelector: objc2::sel!(accessBehavior)] };
+    on_general(|board| {
+        let known: bool = unsafe { msg_send![board, respondsToSelector: objc2::sel!(accessBehavior)] };
         known.then(|| board.accessBehavior().0)
     })
+    .flatten()
 }
 
-pub fn types() -> Vec<String> {
-    autoreleasepool(|_| {
-        general_pasteboard()
-            .and_then(|board| board.types())
-            .map(|types| types.iter().map(|kind| kind.to_string()).collect())
-            .unwrap_or_default()
-    })
+pub fn types() -> Option<Vec<String>> {
+    on_general(|board| board.types().map(|types| types.iter().map(|kind| kind.to_string()).collect()).unwrap_or_default())
 }
 
 pub fn is_private_type(kind: &str) -> bool {
@@ -49,18 +51,13 @@ pub fn is_remote_type(kind: &str) -> bool {
 }
 
 pub fn source_bundle_id() -> Option<String> {
-    let id = autoreleasepool(|_| {
-        Some(general_pasteboard()?.stringForType(&NSString::from_str(SOURCE_TYPE))?.to_string())
-    })?;
+    let id = on_general(|board| board.stringForType(&NSString::from_str(SOURCE_TYPE)).map(|id| id.to_string())).flatten()?;
     let id = id.trim().to_string();
     (!id.is_empty()).then_some(id)
 }
 
 pub fn write_files(paths: &[String]) -> bool {
-    autoreleasepool(|_| {
-        let Some(board) = general_pasteboard() else {
-            return false;
-        };
+    on_general(|board| {
         let writers: Vec<_> = paths
             .iter()
             .map(|path| ProtocolObject::<dyn NSPasteboardWriting>::from_retained(NSURL::fileURLWithPath(&NSString::from_str(path))))
@@ -68,6 +65,7 @@ pub fn write_files(paths: &[String]) -> bool {
         board.clearContents();
         board.writeObjects(&NSArray::from_retained_slice(&writers))
     })
+    .unwrap_or(false)
 }
 
 const PNG_TYPE: &str = "public.png";
@@ -77,10 +75,7 @@ fn file_url(path: &str) -> Option<Retained<NSString>> {
 }
 
 pub fn write_image(png: &[u8], file: Option<&str>) -> bool {
-    autoreleasepool(|_| {
-        let Some(board) = general_pasteboard() else {
-            return false;
-        };
+    on_general(|board| {
         board.clearContents();
         let mut written = board.setData_forType(Some(&NSData::with_bytes(png)), &NSString::from_str(PNG_TYPE));
         if let Some(url) = file.and_then(file_url) {
@@ -88,13 +83,11 @@ pub fn write_image(png: &[u8], file: Option<&str>) -> bool {
         }
         written
     })
+    .unwrap_or(false)
 }
 
 pub fn write_file_with_text(path: &str, text: &str) -> bool {
-    autoreleasepool(|_| {
-        let Some(board) = general_pasteboard() else {
-            return false;
-        };
+    on_general(|board| {
         board.clearContents();
         let Some(url) = file_url(path) else {
             return false;
@@ -102,27 +95,24 @@ pub fn write_file_with_text(path: &str, text: &str) -> bool {
         board.setString_forType(&url, &NSString::from_str(FILE_URL_TYPE))
             && board.setString_forType(&NSString::from_str(text), &NSString::from_str(TEXT_TYPE))
     })
+    .unwrap_or(false)
 }
 
 pub fn write_text(text: &str) -> bool {
-    autoreleasepool(|_| {
-        let Some(board) = general_pasteboard() else {
-            return false;
-        };
+    on_general(|board| {
         board.clearContents();
         board.setString_forType(&NSString::from_str(text), &NSString::from_str(TEXT_TYPE))
     })
+    .unwrap_or(false)
 }
 
 pub fn write_transient_text(text: &str) -> bool {
-    autoreleasepool(|_| {
-        let Some(board) = general_pasteboard() else {
-            return false;
-        };
+    on_general(|board| {
         board.clearContents();
         board.setString_forType(&NSString::from_str(text), &NSString::from_str(TEXT_TYPE))
             && board.setData_forType(Some(&NSData::new()), &NSString::from_str(PRIVATE_TYPES[1]))
     })
+    .unwrap_or(false)
 }
 
 fn concealed_item(text: &str) -> Option<Retained<AnyObject>> {
@@ -157,7 +147,7 @@ fn write_concealed_to(board: &NSPasteboard, text: &str) -> bool {
 }
 
 pub fn write_concealed_text(text: &str) -> bool {
-    autoreleasepool(|_| general_pasteboard().is_some_and(|board| write_concealed_to(&board, text)))
+    on_general(|board| write_concealed_to(board, text)).unwrap_or(false)
 }
 
 pub fn transform(text: &str, transform: &str) -> Option<String> {

@@ -26,6 +26,7 @@ use crate::clipboard_history::{clipboard_marked_private, parse_shortcut_binding,
 use arboard::Clipboard;
 use plugin_base::host_service;
 use fuyu_kernel::runtime::KernelHooks;
+use fuyu_platform::clipboard_gate::exclusively;
 use fuyu_kernel::translation::{
     engines::{engines_with, TranslatorEngines},
     provider::{find_provider, Provider},
@@ -211,12 +212,12 @@ fn read_for_panel(
 
 fn read_clipboard_text_or_image() -> Result<Option<String>, UserError> {
     let mut clipboard = Clipboard::new().map_err(|error| UserError::new("clipboard.read", "Could not read the clipboard.").detail(error))?;
-    if let Ok(text) = clipboard.get_text() {
+    if let Some(Ok(text)) = exclusively(|| clipboard.get_text()) {
         if !text.trim().is_empty() {
             return Ok(Some(text));
         }
     }
-    let Ok(image) = clipboard.get_image() else {
+    let Some(Ok(image)) = exclusively(|| clipboard.get_image()) else {
         return Ok(None);
     };
     let (width, height) = (u32::try_from(image.width).unwrap_or(0), u32::try_from(image.height).unwrap_or(0));
@@ -244,10 +245,13 @@ fn read_clipboard_text_or_image() -> Result<Option<String>, UserError> {
 
 #[tauri::command]
 pub fn copy_translation_result(text: String) -> Result<(), UserError> {
-    Clipboard::new()
-        .map_err(|error| UserError::new("clipboard.open", "Could not open the clipboard.").detail(error))?
-        .set_text(text)
-        .map_err(|error| UserError::new("translation.copy", "Could not copy the translation.").detail(error))
+    let copy = || {
+        Clipboard::new()
+            .map_err(|error| UserError::new("clipboard.open", "Could not open the clipboard.").detail(error))?
+            .set_text(text)
+            .map_err(|error| UserError::new("translation.copy", "Could not copy the translation.").detail(error))
+    };
+    exclusively(copy).unwrap_or_else(|| Err(UserError::new("clipboard.open", "Could not open the clipboard.")))
 }
 
 #[cfg(not(test))]

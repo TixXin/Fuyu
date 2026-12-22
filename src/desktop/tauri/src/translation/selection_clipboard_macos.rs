@@ -55,8 +55,7 @@ impl ClipboardPort for SystemClipboard {
 
     fn put_back(&mut self, saved: &SavedContents) -> Result<(), String> {
         suspend_clipboard_capture(CAPTURE_SUSPEND);
-        let is_back = self.board.restore(saved) || self.board.restore(saved);
-        is_back.then_some(()).ok_or_else(|| "The pasteboard did not take its old contents back.".to_string())
+        self.board.restore(saved).then_some(()).ok_or_else(|| "The pasteboard did not take its old contents back.".to_string())
     }
 
     fn version(&mut self) -> Option<u32> {

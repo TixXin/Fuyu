@@ -3,6 +3,7 @@ use arboard::Clipboard;
 use arboard::SetExtApple;
 #[cfg(windows)]
 use arboard::SetExtWindows;
+use fuyu_platform::clipboard_gate::{exclusively, exclusively_within};
 use keyring::{Entry, Error as KeyringError};
 use std::{fs, path::PathBuf, time::Duration};
 
@@ -61,6 +62,26 @@ pub(crate) fn has_data_key() -> bool {
 pub(crate) fn copy_recovery_key(key: &DataKey) -> Result<(), UserError> {
     let formatted = key.to_recovery_key();
     crate::clipboard_history::suspend_clipboard_capture(Duration::from_secs(3));
+    let copied = exclusively(|| write_recovery_key(&formatted));
+    copied.unwrap_or_else(|| Err(UserError::new("sync.recoveryClipboard", "Could not copy the recovery key to the clipboard.")))?;
+    let _ = std::thread::Builder::new().name("sync-recovery-clipboard".into()).spawn(move || {
+        std::thread::sleep(RECOVERY_CLIPBOARD_TTL);
+        exclusively_within(RECOVERY_CLIPBOARD_TTL, || forget_recovery_key(&formatted));
+    });
+    Ok(())
+}
+
+fn forget_recovery_key(formatted: &str) {
+    let Ok(mut clipboard) = Clipboard::new() else {
+        return;
+    };
+    if clipboard.get_text().is_ok_and(|text| text == formatted) {
+        crate::clipboard_history::suspend_clipboard_capture(Duration::from_secs(3));
+        let _ = clipboard.clear();
+    }
+}
+
+fn write_recovery_key(formatted: &str) -> Result<(), UserError> {
     let mut clipboard = Clipboard::new().map_err(|error| {
         UserError::new("sync.recoveryClipboard", "Could not copy the recovery key to the clipboard.")
             .detail(error.to_string())
@@ -70,21 +91,10 @@ pub(crate) fn copy_recovery_key(key: &DataKey) -> Result<(), UserError> {
     let set = set.exclude_from_monitoring();
     #[cfg(target_os = "macos")]
     let set = set.exclude_from_history();
-    set.text(formatted.clone()).map_err(|error| {
+    set.text(formatted.to_owned()).map_err(|error| {
         UserError::new("sync.recoveryClipboard", "Could not copy the recovery key to the clipboard.")
             .detail(error.to_string())
-    })?;
-    let _ = std::thread::Builder::new().name("sync-recovery-clipboard".into()).spawn(move || {
-        std::thread::sleep(RECOVERY_CLIPBOARD_TTL);
-        let Ok(mut clipboard) = Clipboard::new() else {
-            return;
-        };
-        if clipboard.get_text().is_ok_and(|text| text == formatted) {
-            crate::clipboard_history::suspend_clipboard_capture(Duration::from_secs(3));
-            let _ = clipboard.clear();
-        }
-    });
-    Ok(())
+    })
 }
 
 fn write_private(path: &std::path::Path, content: &str) -> std::io::Result<()> {
