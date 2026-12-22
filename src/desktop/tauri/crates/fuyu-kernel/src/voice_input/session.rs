@@ -285,6 +285,12 @@ pub fn cancel(only: Option<Purpose>, recording: Option<u64>) {
     }
 }
 
+pub fn cancel_in_background(only: Option<Purpose>) {
+    if let Some(abandoned) = abandon(only, None) {
+        std::thread::spawn(move || release(abandoned));
+    }
+}
+
 fn abandon(only: Option<Purpose>, recording: Option<u64>) -> Option<Stage> {
     let mut tracker = tracker();
     let (id, purpose) = tracker.stage.owner()?;

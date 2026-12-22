@@ -69,6 +69,10 @@ pub(crate) fn settings_changed(keys: &std::collections::BTreeSet<&'static str>) 
     }
 }
 
+pub(crate) fn quick_ask_gone() {
+    session::cancel_in_background(Some(Purpose::Ask));
+}
+
 fn on_hotkey() {
     if !is_enabled() {
         return;

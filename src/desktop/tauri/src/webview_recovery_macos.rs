@@ -51,6 +51,7 @@ pub(crate) fn attach<R: Runtime>(webview: &Webview<R>) {
         });
         let crashed = label.clone();
         let watching = webview_crash::watch(view, move || {
+            crate::island::entry::page_gone(&crashed);
             let reload = record_crash(&mut state().crashes, &crashed, Instant::now());
             if let Ok(home) = crate::home_dir::fuyu_home(app.path()) {
                 append_capped(
