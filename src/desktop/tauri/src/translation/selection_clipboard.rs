@@ -17,6 +17,7 @@ const CF_OEMTEXT: u32 = 7;
 const CF_DIB: u32 = 8;
 const CF_UNICODETEXT: u32 = 13;
 const CF_HDROP: u32 = 15;
+const CF_LOCALE: u32 = 16;
 const CF_DIBV5: u32 = 17;
 const FIRST: [u32; 4] = [CF_UNICODETEXT, CF_HDROP, CF_DIB, CF_DIBV5];
 const NOT_MEMORY: [u32; 8] = [2, 3, 9, 14, 0x80, 0x82, 0x83, 0x8E];
@@ -28,6 +29,7 @@ const PRIVACY_MARKS: [&str; 4] = [
     "CanIncludeInClipboardHistory",
     "CanUploadToCloudClipboard",
 ];
+const DETAILS: [&str; 5] = ["Preferred DropEffect", "Shell Object Offsets", "Object Descriptor", "Link Source Descriptor", "DropDescription"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Format {
@@ -38,6 +40,10 @@ struct Format {
 impl Format {
     fn is(&self, names: &[&str]) -> bool {
         self.name.as_deref().is_some_and(|name| names.iter().any(|known| known.eq_ignore_ascii_case(name)))
+    }
+
+    fn is_detail(&self) -> bool {
+        self.id == CF_LOCALE || self.is(&PRIVACY_MARKS) || self.is(&DETAILS)
     }
 }
 
@@ -70,8 +76,8 @@ fn collect(formats: &[Format], mut read: impl FnMut(u32) -> Option<Vec<u8>>, mut
         }
     }
     saved.sort_by_key(|(index, _)| *index);
-    let has_content = saved.iter().any(|(index, _)| !wanted[*index].is(&PRIVACY_MARKS));
-    (has_content || formats.is_empty()).then(|| saved.into_iter().map(|(_, item)| item).collect())
+    let has_content = saved.iter().any(|(index, _)| !wanted[*index].is_detail());
+    (has_content || formats.iter().all(Format::is_detail)).then(|| saved.into_iter().map(|(_, item)| item).collect())
 }
 
 fn open() -> Option<OpenClipboard> {
@@ -186,5 +192,12 @@ mod tests {
         let secret = [plain(CF_UNICODETEXT), named(0xC030, "clipboard viewer ignore"), named(0xC032, "dataobject")];
         let read = |id| (id != 0xC030).then(|| vec![65, 0]);
         assert_eq!(collect(&secret, read, || false), Some(vec![(CF_UNICODETEXT, vec![65, 0]), (0xC030, vec![0; 4])]));
+    }
+
+    #[test]
+    fn a_clipboard_whose_content_cannot_be_read_is_not_saved_as_its_leftover_details() {
+        let text = [plain(CF_UNICODETEXT), plain(CF_LOCALE), named(0xC050, "Preferred DropEffect")];
+        assert_eq!(collect(&text, |id| (id != CF_UNICODETEXT).then(|| vec![1]), || false), None);
+        assert_eq!(ids(collect(&[plain(CF_LOCALE)], |_| Some(vec![1]), || false)), Some(vec![CF_LOCALE]));
     }
 }
