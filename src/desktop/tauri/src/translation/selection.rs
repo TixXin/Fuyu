@@ -486,7 +486,7 @@ pub(crate) fn copy_through<P: ClipboardPort>(
         return (copied, is_counted.then_some(Unfinished { before, has_arrived, is_more_due: is_earlier_due || has_arrived }));
     };
     if matches!(seen.source, Source::Other | Source::Cleared) {
-        return (answer(None), None);
+        return (Copied::Done(CopiedSelection::default()), None);
     }
     let copied = answer(seen.text.filter(|_| seen.is_settled));
     if port.user_acted() == Some(true) {

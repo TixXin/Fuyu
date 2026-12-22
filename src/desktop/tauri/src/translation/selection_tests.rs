@@ -206,7 +206,8 @@ fn copying_a_picture_or_the_same_text_still_puts_the_old_clipboard_back() {
 fn something_another_program_puts_on_the_clipboard_is_neither_the_selection_nor_replaced() {
     for (content, source) in [(text("482913"), Source::Other), (Content::default(), Source::Cleared)] {
         let mut clipboard = FakeClipboard { source, ..FakeClipboard::holding(text("kept"), Some(content.clone())) };
-        assert_eq!(clipboard.read().copied, None);
+        let read = clipboard.read();
+        assert_eq!((read.original, read.copied), (None, None), "{source:?}");
         assert_eq!((clipboard.now, clipboard.restored), (content, 0));
     }
 }
