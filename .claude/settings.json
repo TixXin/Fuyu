@@ -46,6 +46,16 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "SendMessage|Agent|mcp__ccd_session__start_session",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/gate/contextReminder.mjs\"",
+            "timeout": 10
+          }
+        ]
       }
     ]
   }
