@@ -38,12 +38,24 @@ export function createActionScheduler({
   let opened = false;
   let heldSince = null;
   let opening = null;
+  let unsaved = false;
   let persistChain = Promise.resolve();
+
+  const saveNow = ({ last = false } = {}) => {
+    const joined = [];
+    const take = (items) => {
+      for (const item of items) if (!schedules.has(item.id)) (schedules.set(item.id, item), joined.push(item.actionId));
+    };
+    unsaved = true;
+    store.save(() => ({ lastTickAt, schedules: [...schedules.values()] }), stopped && !last ? null : take);
+    unsaved = false;
+    if (joined.length > 0 && !stopped) onChanged([...new Set(joined)]);
+  };
 
   const persist = () => {
     if (unread) return Promise.resolve();
-    const snapshot = { lastTickAt, schedules: [...schedules.values()].map((item) => structuredClone(item)) };
-    const step = persistChain.catch(() => undefined).then(() => store.write(snapshot));
+    const step = persistChain.catch(() => undefined).then(() => saveNow());
+    step.catch(() => timer ?? arm());
     persistChain = step;
     return step;
   };
@@ -83,8 +95,8 @@ export function createActionScheduler({
       const next = nextOccurrences(schedule.trigger, current, 1)[0];
       if (next !== undefined && (earliest === null || next < earliest)) earliest = next;
     }
-    if (earliest === null) return;
-    const delay = Math.min(Math.max(1, earliest - current), HEARTBEAT_MS);
+    if (earliest === null && !unsaved) return;
+    const delay = earliest === null ? HEARTBEAT_MS : Math.min(Math.max(1, earliest - current), HEARTBEAT_MS);
     timer = setTimer(() => {
       timer = null;
       void tick();
@@ -318,6 +330,12 @@ export function createActionScheduler({
   const stop = () => {
     stopped = true;
     clearScheduledTimer();
+    if (!unsaved || unread) return;
+    try {
+      saveNow({ last: true });
+    } catch (error) {
+      log(`could not save schedules: ${error?.message ?? error}`);
+    }
   };
 
   return { start, stop, tick, resync, list, save, remove, removeByAction, runNow };

@@ -91,13 +91,9 @@ export function writeDataFile(path, text, parse, options = {}) {
     entry.seenAfterUnread = false;
     throw unreadableError();
   }
-  const currentText = state === "ok" ? diskText : null;
-  if (entry.rev !== 0 && currentText !== entry.text) {
-    entry.rev = ++nextRev;
-    entry.text = currentText;
-  }
-  if (hasRev ? rev === null || rev !== entry.rev : entry.unread && !entry.seenAfterUnread) {
-    throw unreadableError();
+  if (hasRev ? rev === null : entry.unread && !entry.seenAfterUnread) throw unreadableError();
+  if (hasRev && (rev !== entry.rev || (state === "ok" && diskText !== entry.text))) {
+    throw Object.assign(new Error(`${path} was changed since it was read, so it is not written over`), { code: "file-changed" });
   }
   if (state === "damaged") setAside(path, now);
   writeFileAtomicSync(path, text);

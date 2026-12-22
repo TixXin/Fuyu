@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { secretKey } from "../../../src/desktop/ui/features/actions/host/secrets.mjs";
@@ -169,4 +169,26 @@ test("recovering state while secrets are checked does not reopen schedules over 
   assert.equal(outcome?.lastRun?.state, "done");
   const onDisk = JSON.parse(readFileSync(join(home, "schedules.json"), "utf8")).schedules[0];
   assert.deepEqual([onDisk.enabled, onDisk.lastRun?.state], [false, "done"]);
+});
+
+for (const [how, hurt] of [
+  ["deleted", (file) => rmSync(file)],
+  ["damaged", (file) => writeFileSync(file, "{ half")],
+  ["edited", (file) => writeFileSync(file, JSON.stringify({ version: 1, confirmed: {}, params: {}, disabled: { [COPY.id]: true } }))],
+]) test(`choices about actions are still saved after their file was ${how} while Fuyu runs`, async () => {
+  let file;
+  const { actions } = await open(
+    { "local~note0001.fuyu-action.json": JSON.stringify(NOTE), "local~copy0001.fuyu-action.json": JSON.stringify(COPY) },
+    { prepare: (dataDir) => (file = join(dataDir, "actions", "state.json")) },
+  );
+  const off = async () => (await actions.list({})).actions.filter((item) => !item.enabled).map((item) => item.id);
+  const onDisk = () => Object.keys(JSON.parse(readFileSync(file, "utf8")).disabled).sort();
+  await actions.setEnabled({ id: NOTE.id, enabled: false });
+  await actions.setEnabled({ id: NOTE.id, enabled: true });
+  hurt(file);
+  await actions.setEnabled({ id: NOTE.id, enabled: false });
+  const wanted = how === "edited" ? [COPY.id, NOTE.id] : [NOTE.id];
+  assert.deepEqual([onDisk(), (await off()).sort()], [wanted, wanted]);
+  await actions.setEnabled({ id: NOTE.id, enabled: true });
+  assert.deepEqual(onDisk(), wanted.filter((id) => id !== NOTE.id));
 });

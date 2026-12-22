@@ -152,11 +152,11 @@ export function createActionStore(dataDir, { log = () => {}, now = Date.now } = 
 
   const readState = async () => {
     const found = readDataFile(stateFile, parseState, { now });
-    stateRev = found.rev;
     if (found.state === "unreadable") {
       log(`could not read ${stateFile}: ${found.problem?.message ?? found.problem}`);
       throw actionError("state-unreadable", "the saved choices about actions cannot be read right now, so nothing was changed");
     }
+    stateRev = found.rev;
     if (found.problem) log(describeRestore(stateFile, found));
     return found.value ?? parseState({});
   };

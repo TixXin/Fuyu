@@ -24,7 +24,7 @@ const isObject = (value) => typeof value === "object" && value !== null && !Arra
 export function apply(ctx) {
   const logger = ctx.logger("actions");
   const store = createActionStore(ctx.dataDir, { log: (message) => logger.warn(message) });
-  const state = createStateCache(store, { setTimer: (callback, ms) => ctx.setTimeout(callback, ms), onLate: (saved) => (adopt(saved), void begin()) });
+  const state = createStateCache(store, { setTimer: (callback, ms) => ctx.setTimeout(callback, ms), onLate: (saved) => (adopt(saved), void begin()), onJoined: (saved) => (adopt(saved), changed([...records.keys()])) });
   const services = {
     clipboard: ctx.services.get(clipboardV1),
     todos: ctx.services.get(todosV1),
@@ -195,6 +195,7 @@ export function apply(ctx) {
     imported = { ...(saved.imported ?? {}) };
     revoked = { ...(saved.revoked ?? {}) };
     ownership.load(saved);
+    for (const record of [...records.values()]) register({ ...recordOf(record), missing: record.missing });
     for (const found of waiting.splice(0)) register(recordOf(found));
   };
   const begin = async () => {

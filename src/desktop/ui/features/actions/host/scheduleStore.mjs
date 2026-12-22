@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { readDataFile, writeDataFile } from "../../../../../../packages/plugin-base/src/host/data-file.mjs";
+import { isRefusedWrite, readDataFile, writeDataFile } from "../../../../../../packages/plugin-base/src/host/data-file.mjs";
 import { validateScheduleInput } from "../schedule.ts";
 import { serialize } from "./store.mjs";
 
@@ -46,13 +46,30 @@ function parseSchedules(raw) {
 export function createScheduleStore(dataDir, now = Date.now) {
   const file = join(dataDir, SCHEDULES_FILE);
   let rev = null;
+  const known = new Set();
+  const know = (schedules) => (schedules ?? []).forEach((item) => known.add(item.id));
   const read = () => {
     const found = readDataFile(file, parseSchedules, { now });
+    if (found.state === "unreadable") return found;
     rev = found.rev;
+    know(found.value?.schedules);
     return found;
   };
   const write = (data) => {
     rev = writeDataFile(file, serialize({ version: 1, lastTickAt: data.lastTickAt ?? null, schedules: data.schedules }), parseSchedules, { now, rev });
+    know(data.schedules);
   };
-  return { file, read, write };
+  const save = (snapshot, take) => {
+    try {
+      write(snapshot());
+    } catch (error) {
+      if (!take || !isRefusedWrite(error)) throw error;
+      const before = new Set(known);
+      const found = read();
+      if (found.state === "unreadable") throw error;
+      take((found.value?.schedules ?? []).filter((item) => !before.has(item.id)));
+      write(snapshot());
+    }
+  };
+  return { file, read, save };
 }

@@ -102,3 +102,23 @@ test("a casual read after a file comes back does not clear the guard for an olde
   writeDataFile(file.path, text(5, 4), parse, { now, rev: fresh.rev });
   assert.equal(file.at("x.json"), text(5, 4));
 });
+
+test("whoever saved last may write again after the file was deleted or damaged, but joins what another program wrote first", () => {
+  for (const [hurt, kept] of [[(file) => rmSync(file.path), []], [(file) => writeFileSync(file.path, "{ half"), ["x.json.bad-1234"]]]) {
+    const file = place({ "x.json": text(1) });
+    let { rev } = file.load();
+    rev = writeDataFile(file.path, text(2), parse, { now, rev });
+    hurt(file);
+    rev = writeDataFile(file.path, text(3), parse, { now, rev });
+    writeDataFile(file.path, text(4), parse, { now, rev });
+    assert.equal(file.at("x.json"), text(4));
+    assert.deepEqual(file.names().filter((name) => name.includes(".bad-")), kept);
+  }
+  const file = place({ "x.json": text(1) });
+  const { rev } = file.load();
+  writeFileSync(file.path, text(9));
+  for (let i = 0; i < 2; i += 1) assert.throws(() => writeDataFile(file.path, text(2), parse, { now, rev }), { code: "file-changed" });
+  assert.equal(file.at("x.json"), text(9));
+  writeDataFile(file.path, text(9, 2), parse, { now, rev: file.load().rev });
+  assert.equal(file.at("x.json"), text(9, 2));
+});
