@@ -97,6 +97,9 @@ mod hook_lifecycle_tests;
 #[cfg(test)]
 #[cfg(windows)]
 mod windows_hook_scripts_tests;
+#[cfg(test)]
+#[cfg(not(windows))]
+mod mac_hook_scripts_tests;
 pub mod third_party;
 pub mod tide;
 pub mod title;

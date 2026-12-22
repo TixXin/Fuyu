@@ -25,39 +25,7 @@ mkdir -p "$dir" || exit 1
 perl_bin=/usr/bin/perl
 [ -x "$perl_bin" ] || perl_bin=perl
 
-lock="$status.lock"
-has_lock=0
-tries=0
-while :; do
-  if mkdir "$lock" 2>/dev/null; then
-    printf '%s\n' "$$" > "$lock/pid" 2>/dev/null
-    has_lock=1
-    break
-  fi
-  if [ -f "$lock/pid" ]; then
-    owner=$(cat "$lock/pid" 2>/dev/null)
-    case "$owner" in
-      ''|*[!0-9]*) ;;
-      *)
-        if { ! kill -0 "$owner" 2>/dev/null && ! ps -p "$owner" >/dev/null 2>&1; } || [ -n "$(find "$lock" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then
-          rm -f "$lock/pid" 2>/dev/null
-          rmdir "$lock" 2>/dev/null
-          continue
-        fi
-        ;;
-    esac
-  fi
-  tries=$((tries + 1))
-  if [ "$tries" -ge 20 ]; then
-    if [ ! -f "$lock/pid" ] && rmdir "$lock" 2>/dev/null && mkdir "$lock" 2>/dev/null; then
-      printf '%s\n' "$$" > "$lock/pid" 2>/dev/null
-      has_lock=1
-    fi
-    break
-  fi
-  sleep 0.1
-done
-[ "$has_lock" -eq 1 ] && trap 'rm -f "$lock/pid" 2>/dev/null; rmdir "$lock" 2>/dev/null' EXIT
+pending_dir="$dir/agent-status-pending"
 
 now=$("$perl_bin" -MTime::HiRes=time -e 'printf("%d", time() * 1000)' 2>/dev/null)
 [ -n "$now" ] || now=$(($(date +%s) * 1000))
@@ -85,12 +53,30 @@ else
   fi
 fi
 
-"$perl_bin" -MJSON::PP -e '
+save_for_later() {
+  mkdir -p "$pending_dir" 2>/dev/null
+  name="$provider-$now-$$"
+  task_json=
+  [ -n "$task" ] && task_json=",\"taskId\":\"$task\""
+  if printf '{"phase":"%s","updatedAt":%s%s}\n' "$phase" "$now" "$task_json" > "$pending_dir/$name.tmp" && mv -f "$pending_dir/$name.tmp" "$pending_dir/$name.json"; then
+    for file in "$pending_dir/$provider"-*.json; do
+      stamp=${file#"$pending_dir/$provider-"}
+      stamp=${stamp%.json}
+      case "$stamp" in *[!0-9-]*|*-*-*|-*|*-) continue ;; *-*) ;; *) continue ;; esac
+      [ "${stamp%-*}" -lt "$now" ] 2>/dev/null && rm -f "$file"
+    done
+  else
+    rm -f "$pending_dir/$name.tmp"
+  fi
+}
+
+"$perl_bin" -MJSON::PP -MErrno -MFcntl=:flock -MTime::HiRes=time,sleep -e '
 use strict;
 use warnings;
-my ($has_lock, $status_path, $pending_dir, $provider, $phase, $task, $now, $pid, $providers_str) = @ARGV;
-$now += 0;
-$pid += 0;
+my ($status_path, $pending_dir, $provider, $phase, $task, $pid, $providers_str) = @ARGV;
+my $lock_wait = 0.8;
+my $timed_out = 3;
+my $stale_after = 3600;
 my @builtins = split /\s+/, $providers_str;
 my %is_builtin = map { $_ => 1 } @builtins;
 my %valid_phase = map { $_ => 1 } qw(idle running completed failed);
@@ -120,22 +106,64 @@ sub copy_task_status {
 
 sub save_atomic {
   my ($path, $tmp, $bytes) = @_;
-  open my $fh, ">", $tmp or die $!;
-  binmode $fh;
-  print $fh $bytes or die $!;
-  close $fh or die $!;
-  rename $tmp, $path or die $!;
+  my $saved = eval {
+    open my $fh, ">", $tmp or die $!;
+    binmode $fh;
+    print $fh $bytes or die $!;
+    close $fh or die $!;
+    rename $tmp, $path or die $!;
+    1;
+  };
+  return if $saved;
+  my $error = $@;
+  unlink $tmp;
+  die $error;
+}
+
+sub take_lock {
+  my ($path) = @_;
+  open my $fh, ">>", $path or return;
+  my $deadline = time() + $lock_wait;
+  until (eval { flock($fh, LOCK_EX | LOCK_NB) }) {
+    return $fh unless $!{EWOULDBLOCK} || $!{EINTR};
+    exit $timed_out if time() >= $deadline;
+    sleep(0.02);
+  }
+  return $fh;
+}
+
+sub is_stale {
+  my $changed = (stat $_[0])[9];
+  return defined($changed) && time() - $changed > $stale_after;
+}
+
+sub sweep {
+  my ($dir, $pattern) = @_;
+  opendir my $dh, $dir or return;
+  for my $file (grep { $_ =~ $pattern } readdir $dh) {
+    unlink "$dir/$file" if is_stale("$dir/$file");
+  }
+  closedir $dh;
+}
+
+sub sweep_leftovers {
+  my ($dir, $name) = $status_path =~ m{\A(.*)/([^/]+)\z}s ? ($1, $2) : (".", $status_path);
+  sweep($dir, qr/\A\Q$name\E(?:\.\d+)?\.hook\.tmp\z/);
+  sweep($pending_dir, qr/\A[A-Za-z][A-Za-z0-9_-]{0,31}-\d+-\d+\.tmp\z/);
+  if (is_stale("$status_path.lock")) {
+    unlink "$status_path.lock/pid";
+    rmdir "$status_path.lock";
+  }
 }
 
 sub list_pending {
-  my ($dir, $only) = @_;
+  my ($dir) = @_;
   return () if !-d $dir;
   opendir my $dh, $dir or return ();
   my @out;
   while (my $file = readdir $dh) {
     next unless $file =~ /\A(.+)-(\d+)-(\d+)\.json\z/;
     my ($prov, $at, $fpid) = ($1, int($2), int($3));
-    next if defined($only) && $only ne "" && $prov ne $only;
     next unless valid_id($prov);
     push @out, { path => "$dir/$file", provider => $prov, updatedAt => $at, pid => $fpid };
   }
@@ -143,21 +171,9 @@ sub list_pending {
   return sort { $a->{updatedAt} <=> $b->{updatedAt} || $a->{pid} <=> $b->{pid} } @out;
 }
 
+my $lock = take_lock("$status_path.flock");
+my $now = int(time() * 1000);
 my $current = new_task_status($phase, $task, $now);
-
-if (!$has_lock) {
-  mkdir $pending_dir, 0700 if !-d $pending_dir;
-  my $base = "$pending_dir/$provider-$now-$pid";
-  save_atomic("$base.json", "$base.tmp", $coder->encode($current));
-  my @entries = list_pending($pending_dir, $provider);
-  if (@entries > 1) {
-    my $keep = $entries[-1]{path};
-    for my $e (@entries) {
-      unlink $e->{path} if $e->{path} ne $keep;
-    }
-  }
-  exit 0;
-}
 
 my %state;
 my $latest_at = $now;
@@ -207,7 +223,7 @@ sub merge_entry {
 
 merge_entry($provider, $current, 1);
 
-my @pending = list_pending($pending_dir, "");
+my @pending = list_pending($pending_dir);
 my @processed;
 for my $item (@pending) {
   if (open my $fh, "<", $item->{path}) {
@@ -228,5 +244,6 @@ for my $item (@pending) {
 $state{updatedAt} = $latest_at;
 save_atomic($status_path, "$status_path.$pid.hook.tmp", $coder->encode(\%state) . "\n");
 unlink @processed if @processed;
-' "$has_lock" "$status" "$dir/agent-status-pending" "$provider" "$phase" "$task" "$now" "$$" "$providers"
+sweep_leftovers();
+' "$status" "$pending_dir" "$provider" "$phase" "$task" "$$" "$providers" || save_for_later
 exit 0

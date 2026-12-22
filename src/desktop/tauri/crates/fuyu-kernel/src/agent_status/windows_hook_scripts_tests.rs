@@ -146,6 +146,46 @@ fn a_status_that_cannot_wait_for_the_lock_is_saved_by_the_next_hook() {
 }
 
 #[test]
+fn a_status_that_cannot_be_written_waits_and_leaves_no_temporary_file() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    const FILE_SHARE_READ: u32 = 1;
+    let dir = app_dir("temporary");
+    let (script, _) = private_lock(&dir, "temporary");
+    let status = dir.join(AGENT_STATUS_FILE_NAME);
+    let pending_dir = dir.join("agent-status-pending");
+    let temporary = |id: &str| dir.join(format!("agent-status.json.{id}.hook.tmp"));
+    let old = [temporary("41"), dir.join("agent-status.json.hook.tmp"), pending_dir.join("my-agent-30-41.tmp")];
+    let kept = [temporary("mine"), pending_dir.join("notes.tmp"), temporary("42")];
+    fs::create_dir_all(&pending_dir).unwrap();
+    for path in old.iter().chain(&kept) {
+        fs::write(path, "x").unwrap();
+        if *path != temporary("42") {
+            let file = fs::File::options().append(true).open(path).unwrap();
+            file.set_modified(std::time::SystemTime::now() - Duration::from_secs(7_200)).unwrap();
+        }
+    }
+    let save = |phase: &str| {
+        let out = powershell(&script, &["codex", phase], CREATE_NO_WINDOW, "");
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    };
+    save("idle");
+    assert!(old.iter().all(|path| !path.exists()));
+    assert!(kept.iter().all(|path| path.exists()));
+
+    let reader = fs::File::options().read(true).share_mode(FILE_SHARE_READ).open(&status).unwrap();
+    save("completed");
+    drop(reader);
+    assert_eq!(read_json(&status)["codex"]["phase"], json!("idle"));
+    assert_eq!(super::read_agent_status_in(&dir).agents["codex"].phase, "completed");
+    let left = fs::read_dir(&dir).unwrap().filter(|entry| entry.as_ref().unwrap().file_name().to_string_lossy().ends_with(".hook.tmp")).count();
+    assert_eq!(left, 2, "only the two that were kept above");
+    save("failed");
+    assert_eq!(read_json(&status)["codex"]["phase"], json!("failed"));
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
 fn newer_pending_statuses_and_third_party_details_survive_older_writes() {
     let dir = app_dir("late-order");
     let (script, name) = private_lock(&dir, "late-order");

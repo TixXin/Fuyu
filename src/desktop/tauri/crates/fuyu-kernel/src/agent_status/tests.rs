@@ -2099,15 +2099,13 @@ fn mac_hook_scripts_write_what_the_island_reads() {
     fs::write(&newer_codex, serde_json::json!({ "phase": "completed", "updatedAt": future }).to_string()).unwrap();
     fs::write(pending_dir.join("my-agent-30-888.json"), serde_json::json!({ "phase": "completed", "updatedAt": 30 }).to_string()).unwrap();
 
-    let lock_dir = dir.join("agent-status.json.lock");
-    fs::create_dir_all(&lock_dir).unwrap();
-    fs::write(lock_dir.join("pid"), format!("{}\n", std::process::id())).unwrap();
+    let held = fs::File::create(dir.join("agent-status.json.flock")).unwrap();
+    held.lock().unwrap();
     run(super::AGENT_STATUS_SCRIPT_FILE_NAME, &["codex", "failed"], "");
-    assert!(lock_dir.join("pid").is_file());
     assert!(newer_codex.is_file());
     assert_eq!(super::read_agent_status_in(&dir).agents["codex"].phase, "completed");
 
-    fs::remove_dir_all(&lock_dir).unwrap();
+    drop(held);
     run(super::AGENT_STATUS_SCRIPT_FILE_NAME, &["codex", "running"], "");
     let merged: super::PersistedAgentStatus = serde_json::from_str(&fs::read_to_string(dir.join("agent-status.json")).unwrap()).unwrap();
     assert_eq!(merged.agents["codex"].phase, "completed");
@@ -2121,11 +2119,7 @@ fn mac_hook_scripts_write_what_the_island_reads() {
     assert_eq!(merged.third_party["my-agent"].transcript_dir.as_deref(), Some("/Users/a/记录"));
     assert_eq!(fs::read_dir(&pending_dir).unwrap().count(), 0);
 
-    fs::create_dir_all(&lock_dir).unwrap();
-    fs::write(lock_dir.join("pid"), format!("{}\n", std::process::id())).unwrap();
-    assert!(std::process::Command::new("touch").args(["-t", "202001010000"]).arg(&lock_dir).status().unwrap().success());
     run(super::AGENT_STATUS_SCRIPT_FILE_NAME, &["codex", "failed"], "");
-    assert!(!lock_dir.exists(), "a lock nobody has touched for minutes is taken over");
     let after_clock_went_back: super::PersistedAgentStatus = serde_json::from_str(&fs::read_to_string(dir.join("agent-status.json")).unwrap()).unwrap();
     assert_eq!(after_clock_went_back.agents["codex"].phase, "failed");
     assert!(after_clock_went_back.updated_at < future);

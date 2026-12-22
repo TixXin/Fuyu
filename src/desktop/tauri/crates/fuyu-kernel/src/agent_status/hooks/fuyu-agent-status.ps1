@@ -140,8 +140,27 @@ function Save-Text {
     [string]$Text
   )
 
-  [System.IO.File]::WriteAllText($TemporaryPath, $Text, (New-Object System.Text.UTF8Encoding $false))
-  Move-Item -LiteralPath $TemporaryPath -Destination $Path -Force
+  try {
+    [System.IO.File]::WriteAllText($TemporaryPath, $Text, (New-Object System.Text.UTF8Encoding $false))
+    Move-Item -LiteralPath $TemporaryPath -Destination $Path -Force
+  } catch {
+    Remove-Item -LiteralPath $TemporaryPath -Force -ErrorAction SilentlyContinue
+    throw
+  }
+}
+
+function Remove-StaleFiles {
+  param(
+    [string]$Directory,
+    [string]$Pattern
+  )
+
+  $staleBefore = [DateTime]::UtcNow.AddHours(-1)
+  foreach ($file in @(Get-ChildItem -LiteralPath $Directory -Filter "*.tmp" -File -ErrorAction SilentlyContinue)) {
+    if ($file.Name -cmatch $Pattern -and $file.LastWriteTimeUtc -lt $staleBefore) {
+      Remove-Item -LiteralPath $file.FullName -Force -ErrorAction SilentlyContinue
+    }
+  }
 }
 
 function Test-ValidProviderId {
@@ -331,10 +350,21 @@ try {
     }
 
     $state["updatedAt"] = $latestUpdatedAt
-    Save-Text -Path $StatusPath -TemporaryPath "$StatusPath.$PID.hook.tmp" -Text ($state | ConvertTo-Json -Depth 5)
-    foreach ($file in $processedFiles) {
-      Remove-Item -LiteralPath $file.FullName -Force -ErrorAction SilentlyContinue
+    $saved = $false
+    try {
+      Save-Text -Path $StatusPath -TemporaryPath "$StatusPath.$PID.hook.tmp" -Text ($state | ConvertTo-Json -Depth 5)
+      $saved = $true
+    } catch {
+      Save-PendingStatus -Directory $pendingDirectory -Provider $Provider -Status $current
     }
+    if ($saved) {
+      foreach ($file in $processedFiles) {
+        Remove-Item -LiteralPath $file.FullName -Force -ErrorAction SilentlyContinue
+      }
+    }
+    $statusName = [regex]::Escape((Split-Path -Leaf $StatusPath))
+    Remove-StaleFiles -Directory $statusDirectory -Pattern "^$statusName(\.\d+)?\.hook\.tmp$"
+    Remove-StaleFiles -Directory $pendingDirectory -Pattern "^[A-Za-z][A-Za-z0-9_-]{0,31}-\d+-\d+\.tmp$"
   }
 } finally {
   if ($hasLock) {

@@ -45,7 +45,7 @@ The operation is repeatable. Running **安装/修复** again rewrites Fuyu's man
 
 Agent settings in JSON may hold comments and trailing commas. Installing, repairing and removing change only the text of Fuyu's own entries: comments, key order, indentation, line endings and the way numbers are written stay as they are. A change that would throw a user's comment away, and a file that is not JSON even with comments allowed, are refused with the reason and the file is not touched.
 
-The status scripts wait at most 2 seconds for the lock on `agent-status.json`, below the 5 seconds agents give the hook. The shell script takes over a lock whose owner is gone or that is over a minute old; otherwise a script that does not get the lock leaves its status in `agent-status-pending/`, the island counts it at once and the next hook that gets the lock merges it by `updatedAt` (keeping any third-party entry metadata).
+The PowerShell status script waits at most 2 seconds for its lock on `agent-status.json`, the shell script at most 0.8 seconds, below the 5 seconds agents give the hook. The shell script locks `agent-status.json.flock` with perl's `flock`, which the system releases when the process ends; where the file system has no `flock` it writes without a lock. A script that does not get the lock, has no perl or cannot write `agent-status.json` leaves its status in `agent-status-pending/`, the island counts it at once and the next hook that gets the lock merges it by `updatedAt` (keeping any third-party entry metadata).
 
 **Removing hooks, uninstall cleanup and fail-open guards** (B73, #808):
 
