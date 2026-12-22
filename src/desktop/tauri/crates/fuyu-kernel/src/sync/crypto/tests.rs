@@ -526,6 +526,7 @@ struct TestServicePlatform {
     todos: std::sync::Arc<std::sync::Mutex<Value>>,
     webdav_password: std::sync::Mutex<Option<String>>,
     data_key: std::sync::Mutex<Option<DataKey>>,
+    fail_data_key_read: std::sync::atomic::AtomicBool,
     delete_pw_gate: Option<std::sync::Arc<DeletePwGate>>,
 }
 
@@ -550,6 +551,7 @@ impl TestServicePlatform {
             todos: std::sync::Arc::new(std::sync::Mutex::new(initial)),
             webdav_password: std::sync::Mutex::new(None),
             data_key: std::sync::Mutex::new(None),
+            fail_data_key_read: std::sync::atomic::AtomicBool::new(false),
             delete_pw_gate: None,
         }
     }
@@ -611,6 +613,12 @@ impl crate::sync::platform::SyncPlatform for TestServicePlatform {
     }
 
     fn read_data_key(&self) -> Result<Option<DataKey>, fuyu_base::user_error::UserError> {
+        if self.fail_data_key_read.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(fuyu_base::user_error::UserError::new(
+                "credential.read",
+                "Could not read from the system credential store.",
+            ));
+        }
         Ok(self
             .data_key
             .lock()
@@ -843,7 +851,11 @@ fn reconnecting_the_same_webdav_or_folder_under_a_different_spelling_or_legacy_r
         folder: Some("c:/users/alice/onedrive/other/../fuyusync".into()),
         ..folder_a.clone()
     };
-    assert_eq!(folder_a.target_key(), folder_b.target_key());
+    assert!(crate::sync::target::same_target(
+        &folder_a.target_key().expect("folder a"),
+        &folder_b.target_key().expect("folder b"),
+        &Default::default(),
+    ));
 
     let legacy_home = root.join("legacy-encrypted-json");
     std::fs::create_dir_all(&legacy_home).expect("legacy home");
@@ -997,4 +1009,491 @@ fn concurrent_stop_does_not_erase_saved_encrypted_target() {
     );
     assert!(read_remote_meta(&backend).expect("meta").is_none());
     assert!(list_all_device_files(&backend).expect("files").is_empty());
+}
+
+#[test]
+fn unreadable_encrypted_targets_file_keeps_other_entries_and_damaged_file_backs_up_and_rebuilds() {
+    use crate::sync::{crypto::commands::enable_with_kdf, status::ConfirmReason};
+    use std::collections::BTreeMap;
+
+    let root = temp("crypto-targets-io");
+    let folder_a = root.join("cloud-a");
+    let folder_b = root.join("cloud-b");
+    let folder_c = root.join("cloud-c");
+    let folder_d = root.join("cloud-d");
+    for dir in [&folder_a, &folder_b, &folder_c, &folder_d] {
+        std::fs::create_dir_all(dir).expect("cloud dir");
+    }
+
+    let platform = std::sync::Arc::new(TestServicePlatform::new("Locked targets test", "a1b2c3d4e5f60718"));
+    let (home, service) = make_sync_service(&root, "io", platform);
+
+    service
+        .configure(
+            Some(folder_c.to_string_lossy().into_owned()),
+            vec![SyncCategory::Todos],
+            Vec::new(),
+        )
+        .expect("configure c");
+    enable_with_kdf(&service, "passphrase-for-c-123".into(), fast_kdf()).expect("encrypt c");
+
+    service
+        .configure(
+            Some(folder_d.to_string_lossy().into_owned()),
+            vec![SyncCategory::Todos],
+            Vec::new(),
+        )
+        .expect("configure d");
+    enable_with_kdf(&service, "passphrase-for-d-123".into(), fast_kdf()).expect("encrypt d");
+
+    service
+        .configure(
+            Some(folder_a.to_string_lossy().into_owned()),
+            vec![SyncCategory::Todos],
+            Vec::new(),
+        )
+        .expect("configure a");
+    enable_with_kdf(&service, "passphrase-for-a-123".into(), fast_kdf()).expect("encrypt a");
+
+    let targets_path = home.join(base::ENCRYPTED_TARGETS_FILE);
+    let saved_before: BTreeMap<String, String> =
+        serde_json::from_slice(&std::fs::read(&targets_path).expect("read initial")).expect("parse initial");
+    assert_eq!(saved_before.len(), 2);
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let brief_lock = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .share_mode(0)
+            .open(&targets_path)
+            .expect("brief exclusive lock");
+        let releaser = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(35));
+            drop(brief_lock);
+        });
+        service
+            .configure(
+                Some(folder_b.to_string_lossy().into_owned()),
+                vec![SyncCategory::Todos],
+                Vec::new(),
+            )
+            .expect("switch to b after brief lock");
+        releaser.join().expect("join brief lock");
+
+        let after_brief: BTreeMap<String, String> =
+            serde_json::from_slice(&std::fs::read(&targets_path).expect("read after brief")).expect("parse after brief");
+        assert_eq!(after_brief.len(), 3, "transient sharing violation must not drop C and D: {after_brief:?}");
+
+        service
+            .configure(
+                Some(folder_a.to_string_lossy().into_owned()),
+                vec![SyncCategory::Todos],
+                Vec::new(),
+            )
+            .expect("back to a");
+        let _round_a = service.run_round_blocking().expect("sync a");
+
+        let held_lock = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .share_mode(0)
+            .open(&targets_path)
+            .expect("sustained exclusive lock");
+        let blocked = service.configure(
+            Some(folder_b.to_string_lossy().into_owned()),
+            vec![SyncCategory::Todos],
+            Vec::new(),
+        );
+        assert!(blocked.is_err(), "switching while targets file stays locked must wait/fail instead of overwriting");
+        drop(held_lock);
+
+        let after_held: BTreeMap<String, String> =
+            serde_json::from_slice(&std::fs::read(&targets_path).expect("read after held")).expect("parse after held");
+        assert_eq!(after_held.len(), 3);
+        assert_eq!(
+            crate::sync::config::load(&home).folder.as_deref(),
+            Some(folder_a.to_string_lossy().as_ref())
+        );
+    }
+
+    let dir_collision_home = root.join("unreadable-dir-home");
+    std::fs::create_dir_all(dir_collision_home.join(base::ENCRYPTED_TARGETS_FILE)).expect("make directory at file path");
+    base::save_state(
+        &dir_collision_home.join(base::DIR_NAME),
+        &base::State {
+            synced_once: true,
+            encrypted_key_id: Some("key-still-in-state".into()),
+            ..base::State::default()
+        },
+    )
+    .expect("seed state");
+    assert!(
+        base::retarget(
+            &dir_collision_home,
+            Some("folder:/old-enc"),
+            Some("folder:/new-plain"),
+        )
+        .is_err(),
+        "unreadable path must return an error without wiping sync-state"
+    );
+    assert_eq!(
+        base::load_state(&dir_collision_home.join(base::DIR_NAME))
+            .encrypted_key_id
+            .as_deref(),
+        Some("key-still-in-state")
+    );
+
+    let damaged_root = root.join("damaged-recovery");
+    let plain_one = damaged_root.join("plain-one");
+    let plain_two = damaged_root.join("plain-two");
+    let plain_three = damaged_root.join("plain-three");
+    for dir in [&plain_one, &plain_two, &plain_three] {
+        std::fs::create_dir_all(dir).expect("plain dir");
+    }
+    let damaged_platform = std::sync::Arc::new(TestServicePlatform::new("Plain note", "a1b2c3d4e5f60718"));
+    let (damaged_home, damaged_svc) = make_sync_service(&damaged_root, "damaged", damaged_platform);
+    damaged_svc
+        .configure(
+            Some(plain_one.to_string_lossy().into_owned()),
+            vec![SyncCategory::Todos],
+            Vec::new(),
+        )
+        .expect("configure plain one");
+    assert_eq!(damaged_svc.run_round_blocking().expect("sync plain one").phase, SyncPhase::Idle);
+
+    let raw_damaged = b"{corrupted-encrypted-targets";
+    std::fs::write(damaged_home.join(base::ENCRYPTED_TARGETS_FILE), raw_damaged).expect("corrupt targets");
+
+    damaged_svc
+        .configure(
+            Some(plain_two.to_string_lossy().into_owned()),
+            vec![SyncCategory::Todos],
+            Vec::new(),
+        )
+        .expect("switch from unkeyed target while file is damaged");
+
+    let home_entries: Vec<String> = std::fs::read_dir(&damaged_home)
+        .expect("list damaged home")
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    let backup_name = home_entries
+        .iter()
+        .find(|name| name.starts_with("sync-encrypted.damaged-"))
+        .expect("damaged copy kept aside");
+    assert_eq!(
+        std::fs::read(damaged_home.join(backup_name)).expect("read backup"),
+        raw_damaged
+    );
+    assert!(crate::uninstall_cleanup::is_managed_home_entry(backup_name));
+    assert!(!crate::dev_lane::data_copy::carried(backup_name));
+
+    let rebuilt: BTreeMap<String, String> =
+        serde_json::from_slice(&std::fs::read(damaged_home.join(base::ENCRYPTED_TARGETS_FILE)).expect("read rebuilt"))
+            .expect("rebuilt valid json");
+    assert!(rebuilt.is_empty());
+
+    let first_after_damage = damaged_svc.run_round_blocking().expect("first after damage");
+    assert_eq!(first_after_damage.phase, SyncPhase::NeedsConfirm);
+    assert_eq!(
+        first_after_damage.confirm.as_ref().map(|c| c.reason),
+        Some(ConfirmReason::EncryptionRemoved)
+    );
+
+    damaged_svc
+        .configure(
+            Some(plain_three.to_string_lossy().into_owned()),
+            vec![SyncCategory::Todos],
+            Vec::new(),
+        )
+        .expect("switch to another new folder after rebuild");
+    let later_new_target = damaged_svc.run_round_blocking().expect("sync plain three");
+    assert_eq!(
+        later_new_target.phase,
+        SyncPhase::Idle,
+        "later new locations must not keep asking after damaged file was rebuilt"
+    );
+
+    let targets_file = damaged_home.join(base::ENCRYPTED_TARGETS_FILE);
+    std::fs::write(&targets_file, "{\n  \"folder:/kept\": \"kept-key\",\n  \"folder:/cut").expect("truncate targets");
+    base::retarget(&damaged_home, Some("folder:/plain"), None).expect("stop while the file is damaged");
+    let marked = |next: &str| {
+        base::retarget(&damaged_home, None, Some(next)).expect("connect");
+        let state = base::load_state(&damaged_home.join(base::DIR_NAME));
+        base::forget(&damaged_home.join(base::DIR_NAME));
+        state.encrypted_key_id
+    };
+    assert_eq!(marked("folder:/kept").as_deref(), Some("kept-key"), "entries that can still be read are kept");
+    assert_eq!(marked("folder:/first-after-stop").as_deref(), Some("unknown"), "stopping does not use up the question");
+    assert_eq!(marked("folder:/second-after-stop"), None);
+
+    std::fs::write(damaged_home.join(base::ENCRYPTED_TARGETS_FILE), b"not-json").expect("corrupt again before lan");
+    base::retarget(&damaged_home, Some("folder:/plain"), Some("lan")).expect("retarget to lan on damaged file");
+    assert_eq!(
+        base::load_state(&damaged_home.join(base::DIR_NAME)).encrypted_key_id,
+        None,
+        "LAN never uses end-to-end encryption key ids"
+    );
+}
+
+#[test]
+fn pre_d255_plain_store_keeps_syncing_when_keychain_errors_while_unproven_store_still_asks() {
+    use crate::sync::status::ConfirmReason;
+
+    let root = temp("crypto-pre-d255-keychain-err");
+
+    let folder_plain = root.join("cloud-plain");
+    std::fs::create_dir_all(&folder_plain).expect("cloud plain");
+    let platform_plain = std::sync::Arc::new(TestServicePlatform::new("Legacy plain todo", "a1b2c3d4e5f60718"));
+    let (home_plain, svc_plain) = make_sync_service(&root, "plain", std::sync::Arc::clone(&platform_plain));
+    svc_plain
+        .configure(
+            Some(folder_plain.to_string_lossy().into_owned()),
+            vec![SyncCategory::Todos],
+            Vec::new(),
+        )
+        .expect("configure plain");
+    assert_eq!(svc_plain.run_round_blocking().expect("initial plain sync").phase, SyncPhase::Idle);
+
+    let legacy_state = base::State {
+        synced_once: true,
+        backed_up: true,
+        last_sync_at: 1_799_000_000_000,
+        device_info_at: 1_799_000_000_000,
+        encrypted_key_id: None,
+        known_plain: false,
+        seen_writes: Default::default(),
+    };
+    base::save_state(&home_plain.join(base::DIR_NAME), &legacy_state).expect("write pre-d255 state");
+
+    assert_eq!(svc_plain.run_round_blocking().expect("normal round after upgrade").phase, SyncPhase::Idle);
+    assert!(
+        base::load_state(&home_plain.join(base::DIR_NAME)).known_plain,
+        "a completed plain round after pre-D255 upgrade must mark known_plain"
+    );
+
+    base::save_state(&home_plain.join(base::DIR_NAME), &legacy_state).expect("reset to pre-d255 state");
+    platform_plain
+        .fail_data_key_read
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+
+    let under_keychain_error = svc_plain
+        .run_round_blocking()
+        .expect("proven plain store still syncs when keychain errors");
+    assert_eq!(under_keychain_error.phase, SyncPhase::Idle);
+    assert!(base::load_state(&home_plain.join(base::DIR_NAME)).known_plain);
+
+    base::save_state(&home_plain.join(base::DIR_NAME), &legacy_state).expect("reset to pre-d255 state before stop");
+    svc_plain.stop(false).expect("stop plain while keychain errors");
+    svc_plain
+        .configure(
+            Some(folder_plain.to_string_lossy().into_owned()),
+            vec![SyncCategory::Todos],
+            Vec::new(),
+        )
+        .expect("reconnect plain while keychain errors");
+    let after_reconnect = svc_plain
+        .run_round_blocking()
+        .expect("reconnected plain store syncs");
+    assert_eq!(after_reconnect.phase, SyncPhase::Idle);
+
+    let folder_missing_meta = root.join("cloud-missing-meta");
+    std::fs::create_dir_all(&folder_missing_meta).expect("cloud missing meta");
+    let platform_unproven = std::sync::Arc::new(TestServicePlatform::new("Possibly secret todo", "a1b2c3d4e5f60718"));
+    let (home_unproven, svc_unproven) = make_sync_service(&root, "unproven", std::sync::Arc::clone(&platform_unproven));
+    svc_unproven
+        .configure(
+            Some(folder_missing_meta.to_string_lossy().into_owned()),
+            vec![SyncCategory::Todos],
+            Vec::new(),
+        )
+        .expect("configure unproven");
+    assert_eq!(svc_unproven.run_round_blocking().expect("seed round").phase, SyncPhase::Idle);
+    base::save_state(&home_unproven.join(base::DIR_NAME), &legacy_state).expect("write pre-d255 state");
+    std::fs::remove_dir_all(folder_missing_meta.join("fuyu-sync")).expect("clear remote so plain cannot be proven");
+    platform_unproven
+        .fail_data_key_read
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+
+    let unproven_status = svc_unproven.run_round_blocking().expect("unproven round");
+    assert_eq!(unproven_status.phase, SyncPhase::NeedsConfirm);
+    assert_eq!(
+        unproven_status.confirm.as_ref().map(|c| c.reason),
+        Some(ConfirmReason::EncryptionRemoved)
+    );
+    assert!(
+        list_all_device_files(&FolderBackend::new(folder_missing_meta))
+            .expect("list empty")
+            .is_empty()
+    );
+
+    let asked_again = svc_unproven.run_round_blocking().expect("next round while the key stays unreadable");
+    assert_eq!(asked_again.phase, SyncPhase::NeedsConfirm, "the question must stay on screen until it is answered");
+    svc_unproven.confirm();
+    assert_eq!(svc_unproven.run_round_blocking().expect("confirmed round").phase, SyncPhase::Idle);
+
+    let folder_stripped = root.join("cloud-stripped");
+    std::fs::create_dir_all(&folder_stripped).expect("cloud stripped");
+    let platform_stripped = std::sync::Arc::new(TestServicePlatform::new("Sealed todo", "a1b2c3d4e5f60718"));
+    let (home_stripped, svc_stripped) = make_sync_service(&root, "stripped", std::sync::Arc::clone(&platform_stripped));
+    svc_stripped
+        .configure(
+            Some(folder_stripped.to_string_lossy().into_owned()),
+            vec![SyncCategory::Todos],
+            Vec::new(),
+        )
+        .expect("configure stripped");
+    crate::sync::crypto::commands::enable_with_kdf(&svc_stripped, "sealed-passphrase-123".into(), fast_kdf())
+        .expect("encrypt stripped");
+    base::save_state(&home_stripped.join(base::DIR_NAME), &legacy_state).expect("pre-d255 state on encrypted store");
+    platform_stripped
+        .fail_data_key_read
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+
+    let intact_enc_err = svc_stripped.run_round_blocking().expect("round on intact encrypted store");
+    assert_eq!(intact_enc_err.phase, SyncPhase::Error);
+    assert_eq!(
+        intact_enc_err.error.as_ref().map(|e| e.code()),
+        Some("credential.read")
+    );
+
+    base::save_state(&home_stripped.join(base::DIR_NAME), &legacy_state).expect("reset pre-d255 state");
+    let backend_stripped = FolderBackend::new(folder_stripped);
+    let mut meta = read_remote_meta(&backend_stripped).expect("read meta").expect("meta exists");
+    meta.encryption = None;
+    backend_stripped
+        .write(
+            "fuyu-sync/meta.json",
+            &codec::encode_plain("fuyu-sync/meta.json", &meta).expect("encode stripped meta"),
+        )
+        .expect("write stripped meta");
+
+    let stripped_status = svc_stripped.run_round_blocking().expect("round on stripped meta");
+    assert_eq!(stripped_status.phase, SyncPhase::NeedsConfirm);
+    assert_eq!(
+        stripped_status.confirm.as_ref().map(|c| c.reason),
+        Some(ConfirmReason::EncryptionRemoved)
+    );
+    assert!(all_device_files_are_sealed(&backend_stripped));
+}
+
+#[test]
+fn case_distinct_folders_do_not_share_sync_state_while_loose_encrypted_lookup_still_asks() {
+    let upper = SyncConfig {
+        version: 1,
+        backend: Some(SyncBackendKind::Folder),
+        folder: Some("/Volumes/CaseSensitive/Sync".into()),
+        webdav: None,
+        categories: vec![SyncCategory::Todos],
+        optional_groups: Vec::new(),
+        plugin_secrets: false,
+    };
+    let lower = SyncConfig {
+        folder: Some("/Volumes/CaseSensitive/sync".into()),
+        ..upper.clone()
+    };
+    assert_ne!(
+        upper.target_key(),
+        lower.target_key(),
+        "case-distinct Unix folder paths must not collapse to the same target_key"
+    );
+
+    let root = temp("crypto-case-and-unc");
+    let home = root.join("home-loose");
+    std::fs::create_dir_all(&home).expect("home");
+    std::fs::write(
+        home.join(base::ENCRYPTED_TARGETS_FILE),
+        serde_json::to_vec_pretty(&json!({
+            "folder:/Volumes/CaseSensitive/Sync": "casekey1"
+        }))
+        .expect("json"),
+    )
+    .expect("write targets");
+    base::retarget(&home, None, lower.target_key().as_deref()).expect("retarget offline loose match");
+    assert_eq!(
+        base::load_state(&home.join(base::DIR_NAME)).encrypted_key_id.as_deref(),
+        Some("casekey1")
+    );
+
+    let real_dir = root.join("MixedCaseFolder");
+    std::fs::create_dir_all(&real_dir).expect("real dir");
+    let platform = std::sync::Arc::new(TestServicePlatform::new("Case check", "a1b2c3d4e5f60718"));
+    let (svc_home, service) = make_sync_service(&root, "realcase", platform);
+    let exact_str = real_dir.to_string_lossy().into_owned();
+    service
+        .configure(Some(exact_str.clone()), vec![SyncCategory::Todos], Vec::new())
+        .expect("configure exact");
+    assert_eq!(service.run_round_blocking().expect("sync exact").phase, SyncPhase::Idle);
+    assert!(base::load_state(&svc_home.join(base::DIR_NAME)).synced_once);
+
+    let flipped_str = if exact_str.contains("MixedCaseFolder") {
+        exact_str.replace("MixedCaseFolder", "mixedcasefolder")
+    } else {
+        exact_str.clone()
+    };
+    if std::path::Path::new(&flipped_str).is_dir() {
+        let same_inode = {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::MetadataExt;
+                let m1 = std::fs::metadata(&exact_str).expect("m1");
+                let m2 = std::fs::metadata(&flipped_str).expect("m2");
+                (m1.dev(), m1.ino()) == (m2.dev(), m2.ino())
+            }
+            #[cfg(not(unix))]
+            {
+                std::fs::canonicalize(&exact_str).ok() == std::fs::canonicalize(&flipped_str).ok()
+            }
+        };
+        if same_inode {
+            service
+                .configure(
+                    Some(flipped_str),
+                    vec![SyncCategory::Todos, SyncCategory::Links],
+                    Vec::new(),
+                )
+                .expect("reconfigure same directory with different case");
+            assert!(
+                base::load_state(&svc_home.join(base::DIR_NAME)).synced_once,
+                "same underlying directory on a case-insensitive volume must keep sync-state"
+            );
+        }
+    }
+}
+
+#[test]
+fn unreadable_sync_state_stops_the_round_and_folder_identity_decides_whether_two_paths_are_one() {
+    use crate::sync::target::{may_be_same_target, same_target, FolderIds};
+
+    let root = temp("crypto-state-unreadable");
+    let folder = root.join("cloud");
+    std::fs::create_dir_all(&folder).expect("cloud");
+    let platform = std::sync::Arc::new(TestServicePlatform::new("Private note", "a1b2c3d4e5f60718"));
+    let (home, service) = make_sync_service(&root, "state", platform);
+    service
+        .configure(Some(folder.to_string_lossy().into_owned()), vec![SyncCategory::Todos], Vec::new())
+        .expect("configure");
+    std::fs::create_dir_all(home.join(base::DIR_NAME).join("state.json")).expect("block state file");
+    assert_eq!(service.run_round_blocking().expect("round").phase, SyncPhase::Error);
+    assert!(!folder.join("fuyu-sync").exists(), "nothing is uploaded while the record cannot be read");
+
+    let other = root.join("other");
+    std::fs::create_dir_all(&other).expect("other");
+    let key = |path: &std::path::Path| crate::sync::target::folder_key(&path.to_string_lossy());
+    let (one, two) = (key(&folder), key(&other));
+    let flipped = one.replace("cloud", "CLOUD");
+    let ids = FolderIds::probe([one.as_str(), two.as_str(), flipped.as_str()]);
+    assert!(!same_target(&one, &two, &ids));
+    assert_eq!(same_target(&one, &flipped, &ids), std::path::Path::new(&folder.to_string_lossy().replace("cloud", "CLOUD")).is_dir());
+    assert!(may_be_same_target(&one, &flipped, &ids));
+    #[cfg(unix)]
+    {
+        let link = root.join("link");
+        std::os::unix::fs::symlink(&folder, &link).expect("link");
+        let linked = key(&link);
+        assert!(same_target(&one, &linked, &FolderIds::probe([one.as_str(), linked.as_str()])));
+    }
 }

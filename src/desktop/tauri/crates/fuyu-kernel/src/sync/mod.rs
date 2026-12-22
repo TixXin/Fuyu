@@ -17,6 +17,7 @@ pub mod record;
 pub mod round;
 pub mod settings_meta;
 pub mod status;
+pub mod target;
 pub mod webdav;
 pub mod worker;
 

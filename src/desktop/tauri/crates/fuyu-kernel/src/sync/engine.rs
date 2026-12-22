@@ -24,6 +24,7 @@ use super::{
     platform::SyncPlatform,
     round::{Clockwork, Options, Round, RoundResult},
     status::{ConfirmReason, EncryptionState, SyncPhase, SyncStatus},
+    target::{self, FolderIds},
     webdav,
     worker::WorkerState,
     Hlc,
@@ -279,16 +280,9 @@ impl SyncService {
         let _running = guard(&self.run);
         let config = config::load(&self.home);
         let has_pw = self.platform.has_webdav_password();
-        let unlocked_key = match self.platform.read_data_key() {
-            Ok(key) => key,
-            Err(error) => {
-                let state = base::load_state(&self.home.join(base::DIR_NAME));
-                if state.encrypted_key_id.is_some() || (state.synced_once && !state.known_plain) {
-                    self.fail_round(&config, has_pw, false, error);
-                    return;
-                }
-                None
-            }
+        let (unlocked_key, key_error) = match self.platform.read_data_key() {
+            Ok(key) => (key, None),
+            Err(error) => (None, Some(error)),
         };
         let has_enc = unlocked_key.is_some();
         self.credentials_checked.store(true, Ordering::Release);
@@ -316,7 +310,10 @@ impl SyncService {
             app_version: self.app_version.clone(),
             last_sync_at: 0,
         };
-        let options = std::mem::take(&mut *guard(&self.options));
+        let options = Options {
+            key_unreadable: key_error.is_some() && active != SyncBackendKind::Lan,
+            ..std::mem::take(&mut *guard(&self.options))
+        };
 
         let (result, user_error) = match active {
             SyncBackendKind::Off => return,
@@ -389,6 +386,10 @@ impl SyncService {
             }
         };
 
+        if let (Some(error), RoundResult::EncryptionLocked { .. }) = (key_error, &result) {
+            self.fail_round(&config, has_pw, false, error);
+            return;
+        }
         let now = clock::wall_ms();
         let dropped_key = options.allow_plain && matches!(result, RoundResult::Done { encrypted_key_id: None, .. }) && self.platform.delete_data_key().is_ok();
         self.update(|status| {
@@ -488,14 +489,26 @@ impl SyncService {
         match self.platform.read_data_key() {
             Ok(Some(key)) => Some(key.key_id()),
             Ok(None) => None,
-            Err(_) => Some(String::from("unknown")),
+            Err(_) => Some(base::UNKNOWN_KEY_ID.to_owned()),
         }
+    }
+
+    fn probe_folders(&self, next_folder: Option<&str>) -> FolderIds {
+        let previous = config::load(&self.home).target_key();
+        let next = next_folder.map(target::folder_key);
+        if previous == next {
+            return FolderIds::default();
+        }
+        let stored = base::encrypted_target_keys(&self.home);
+        FolderIds::probe(stored.iter().chain(&previous).chain(&next).map(String::as_str))
     }
 
     fn apply_config_update(
         self: &Arc<Self>,
+        next_folder: Option<&str>,
         build: impl FnOnce(&SyncConfig) -> Result<SyncConfig, UserError>,
     ) -> Result<SyncStatus, UserError> {
+        let ids = self.probe_folders(next_folder);
         let running = guard(&self.run);
         let previous = config::load(&self.home);
         let next = build(&previous)?.normalized();
@@ -503,17 +516,18 @@ impl SyncService {
         let next_target = next.target_key();
         let same = match (prev_target.as_deref(), next_target.as_deref()) {
             (None, None) => true,
-            (Some(left), Some(right)) => config::targets_match(left, right),
+            (Some(left), Some(right)) => target::same_target(left, right, &ids),
             _ => false,
         };
         if !same {
-            let state = base::load_state(&self.home.join(base::DIR_NAME));
+            let state = base::read_state(&self.home.join(base::DIR_NAME)).map_err(UserError::from)?;
             let fallback = self.fallback_previous_key_id(&state);
             base::retarget_with_fallback(
                 &self.home,
                 prev_target.as_deref(),
                 next_target.as_deref(),
                 fallback.as_deref(),
+                &ids,
             )
             .map_err(UserError::from)?;
             *guard(&self.options) = Options::default();
@@ -556,7 +570,7 @@ impl SyncService {
         } else {
             SyncBackendKind::Off
         };
-        self.apply_config_update(|previous| {
+        self.apply_config_update(trimmed_folder.clone().as_deref(), |previous| {
             Ok(SyncConfig {
                 version: previous.version,
                 backend: Some(backend),
@@ -576,7 +590,7 @@ impl SyncService {
     ) -> Result<SyncStatus, UserError> {
         let device_id = self.resolve_device_id().map_err(UserError::from)?;
         self.start_lan_if_allowed(&device_id, &device_name())?;
-        self.apply_config_update(|previous| {
+        self.apply_config_update(None, |previous| {
             Ok(SyncConfig {
                 version: previous.version,
                 backend: Some(SyncBackendKind::Lan),
@@ -610,7 +624,7 @@ impl SyncService {
                 "Enter the WebDAV username.",
             ));
         }
-        self.apply_config_update(|previous| {
+        self.apply_config_update(None, |previous| {
             let resolved_password = resolve_webdav_password_for_saved(
                 previous.webdav.as_ref(),
                 &parsed_url,
@@ -676,7 +690,7 @@ impl SyncService {
     }
 
     pub fn stop(self: &Arc<Self>, forget_webdav: bool) -> Result<SyncStatus, UserError> {
-        self.apply_config_update(|previous| {
+        self.apply_config_update(None, |previous| {
             if forget_webdav {
                 self.platform.delete_webdav_password()?;
             }

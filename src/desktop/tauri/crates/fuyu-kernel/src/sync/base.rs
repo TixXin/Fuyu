@@ -1,11 +1,18 @@
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, fs, path::Path};
+use std::{collections::BTreeMap, fs, io, path::Path, thread, time::Duration};
 
-use super::layout::Doc;
+use super::{
+    layout::Doc,
+    target::{may_be_same_target, same_target, FolderIds},
+};
 
 pub const DIR_NAME: &str = "sync-state";
 const STATE_FILE: &str = "state.json";
 pub const ENCRYPTED_TARGETS_FILE: &str = "sync-encrypted.json";
+pub const UNKNOWN_KEY_ID: &str = "unknown";
+const LOST_TARGETS: &str = "damaged";
+pub const LAN_TARGET: &str = "lan";
+const READ_RETRY_WAITS: [Duration; 3] = [Duration::from_millis(50), Duration::from_millis(100), Duration::from_millis(150)];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -31,6 +38,29 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
         fs::create_dir_all(dir).map_err(|error| format!("Could not create {}: {error}", dir.display()))?;
     }
     fuyu_base::fs_write::replace_file(path, bytes).map_err(|error| format!("Could not write {}: {error}", path.display()))
+}
+
+fn read_when_free(path: &Path) -> Result<Option<Vec<u8>>, String> {
+    let mut waits = READ_RETRY_WAITS.iter();
+    loop {
+        match fs::read(path) {
+            Ok(bytes) => return Ok(Some(bytes)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => match waits.next() {
+                Some(wait) => thread::sleep(*wait),
+                None => return Err(format!("Could not read {}: {error}", path.display())),
+            },
+        }
+    }
+}
+
+pub fn read_state(dir: &Path) -> Result<State, String> {
+    Ok(read_when_free(&dir.join(STATE_FILE))?.map_or_else(State::default, |bytes| {
+        serde_json::from_slice(&bytes).unwrap_or_else(|_| State {
+            encrypted_key_id: Some(UNKNOWN_KEY_ID.into()),
+            ..State::default()
+        })
+    }))
 }
 
 pub fn load_state(dir: &Path) -> State {
@@ -72,25 +102,30 @@ pub fn forget_encryption(dir: &Path) -> Result<(), String> {
     save_state(dir, &state)
 }
 
-enum LoadedTargets {
-    Clean(BTreeMap<String, String>),
-    Damaged,
+fn parse_targets(bytes: &[u8]) -> Option<BTreeMap<String, String>> {
+    serde_json::from_slice(bytes).ok()
 }
 
-fn load_encrypted_targets(path: &Path) -> LoadedTargets {
-    match fs::read(path) {
-        Ok(bytes) => serde_json::from_slice(&bytes)
-            .map(LoadedTargets::Clean)
-            .unwrap_or(LoadedTargets::Damaged),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            LoadedTargets::Clean(BTreeMap::new())
-        }
-        Err(_) => LoadedTargets::Damaged,
+fn salvage_targets(bytes: &[u8]) -> BTreeMap<String, String> {
+    String::from_utf8_lossy(bytes)
+        .lines()
+        .map(|line| line.trim().trim_start_matches('{').trim_end_matches(['}', ',']))
+        .filter_map(|entry| parse_targets(format!("{{{entry}}}").as_bytes()))
+        .flatten()
+        .collect()
+}
+
+pub fn encrypted_target_keys(home: &Path) -> Vec<String> {
+    match read_when_free(&home.join(ENCRYPTED_TARGETS_FILE)) {
+        Ok(Some(bytes)) => parse_targets(&bytes).unwrap_or_else(|| salvage_targets(&bytes)).into_keys().collect(),
+        _ => Vec::new(),
     }
 }
 
 pub fn retarget(home: &Path, previous: Option<&str>, next: Option<&str>) -> Result<(), String> {
-    retarget_with_fallback(home, previous, next, None)
+    let stored = encrypted_target_keys(home);
+    let ids = FolderIds::probe(stored.iter().map(String::as_str).chain(previous).chain(next));
+    retarget_with_fallback(home, previous, next, None, &ids)
 }
 
 pub fn retarget_with_fallback(
@@ -98,43 +133,50 @@ pub fn retarget_with_fallback(
     previous: Option<&str>,
     next: Option<&str>,
     fallback_previous_key_id: Option<&str>,
+    ids: &FolderIds,
 ) -> Result<(), String> {
     let dir = home.join(DIR_NAME);
     let path = home.join(ENCRYPTED_TARGETS_FILE);
-    let (mut encrypted, damaged) = match load_encrypted_targets(&path) {
-        LoadedTargets::Clean(map) => (map, false),
-        LoadedTargets::Damaged => (BTreeMap::new(), true),
+    let state = read_state(&dir)?;
+    let mut changed = false;
+    let mut encrypted = match read_when_free(&path)? {
+        None => BTreeMap::new(),
+        Some(bytes) => match parse_targets(&bytes) {
+            Some(targets) => targets,
+            None => {
+                write(&path.with_extension(format!("damaged-{}.json", super::clock::wall_ms())), &bytes)?;
+                changed = true;
+                let mut targets = salvage_targets(&bytes);
+                targets.insert(LOST_TARGETS.into(), UNKNOWN_KEY_ID.into());
+                targets
+            }
+        },
     };
-    if let Some(previous) = previous {
-        let effective_key_id = load_state(&dir)
-            .encrypted_key_id
-            .or_else(|| fallback_previous_key_id.map(str::to_owned));
-        let matching: Vec<String> = encrypted
-            .keys()
-            .filter(|stored| super::config::targets_match(stored, previous))
-            .cloned()
-            .collect();
-        let mut changed = false;
-        for old_key in matching {
-            encrypted.remove(&old_key);
+    if let Some(previous) = previous.filter(|previous| *previous != LAN_TARGET) {
+        let before = encrypted.len();
+        encrypted.retain(|stored, _| !same_target(stored, previous, ids));
+        changed |= encrypted.len() != before;
+        if let Some(key_id) = state.encrypted_key_id.or_else(|| fallback_previous_key_id.map(str::to_owned)) {
+            encrypted.insert(previous.to_owned(), key_id);
             changed = true;
-        }
-        if let Some(key_id) = effective_key_id {
-            encrypted.insert(super::config::normalize_target_key(previous), key_id);
-            changed = true;
-        }
-        if changed && (!damaged || !encrypted.is_empty()) {
-            write(&path, &serde_json::to_vec_pretty(&encrypted).map_err(|error| error.to_string())?)?;
         }
     }
-    forget(&dir);
-    let restored_key_id = next.and_then(|next| {
-        encrypted
+    let restored_key_id = next.filter(|next| *next != LAN_TARGET).and_then(|next| {
+        let known = encrypted
             .iter()
-            .find(|(stored, _)| super::config::targets_match(stored, next))
-            .map(|(_, key_id)| key_id.clone())
-            .or_else(|| damaged.then(|| String::from("unknown")))
+            .find(|(stored, _)| same_target(stored, next, ids))
+            .or_else(|| encrypted.iter().find(|(stored, _)| may_be_same_target(stored, next, ids)))
+            .map(|(_, key_id)| key_id.clone());
+        known.or_else(|| {
+            let lost = encrypted.remove(LOST_TARGETS);
+            changed |= lost.is_some();
+            lost
+        })
     });
+    if changed {
+        write(&path, &serde_json::to_vec_pretty(&encrypted).map_err(|error| error.to_string())?)?;
+    }
+    forget(&dir);
     match restored_key_id {
         Some(key_id) => save_state(&dir, &State { encrypted_key_id: Some(key_id), ..State::default() }),
         None => Ok(()),

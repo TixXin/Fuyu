@@ -25,7 +25,7 @@ const LEFT_OUT: [&str; 14] = [
     "clipboard-images",
     "screenshots",
 ];
-const LEFT_OUT_PREFIXES: [&str; 4] = ["agent-", "fuyu-agent-", "focusd-agent-", "clipboard-history.db"];
+const LEFT_OUT_PREFIXES: [&str; 5] = ["agent-", "fuyu-agent-", "focusd-agent-", "clipboard-history.db", "sync-encrypted.damaged-"];
 const LEFT_OUT_SUFFIXES: [&str; 4] = [".tmp", ".migrating", ".copying", "cache"];
 const SWITCHED_OFF: [&str; 4] = [
     "fuyu-qq-notifications-enabled",

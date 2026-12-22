@@ -7,7 +7,7 @@ use super::{
     categories::Category,
     codec::{self, Cipher},
     config::SyncCategory,
-    crypto::DataKey,
+    crypto::{migrate::list_all_device_files, DataKey},
     device,
     layout::{self, DeviceInfo, Doc, DocFile, Meta, SCHEMA_VERSION},
     merge::{self, Rules},
@@ -27,6 +27,7 @@ pub struct Options {
     pub allow_deletions: bool,
     pub allow_reset: bool,
     pub allow_plain: bool,
+    pub key_unreadable: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,14 +105,17 @@ impl Round<'_> {
             BackendError::Unavailable(message) => RoundResult::FolderMissing(message),
             BackendError::Failed(message) => RoundResult::Failed(message),
         };
-        let expects_encryption = !self.options.allow_plain && (state.encrypted_key_id.is_some() || (state.synced_once && !state.known_plain && self.unlocked_key.is_some()));
+        let marked = state.encrypted_key_id.as_deref();
+        let in_doubt = marked == Some(base::UNKNOWN_KEY_ID) || (marked.is_none() && state.synced_once && !state.known_plain);
+        let was_encrypted = !self.options.allow_plain && (marked.is_some_and(|id| id != base::UNKNOWN_KEY_ID) || (in_doubt && self.unlocked_key.is_some()));
+        let needs_proof = !self.options.allow_plain && in_doubt && (marked.is_some() || self.options.key_unreadable);
         let meta = match read_plain_meta(self.backend).map_err(failed)? {
             Some(value) if layout::schema_version(&value) > u64::from(SCHEMA_VERSION) => {
                 return Err(RoundResult::NewerVersion);
             }
             Some(value) => serde_json::from_value::<Meta>(value)
                 .map_err(|error| RoundResult::Failed(format!("meta.json is not readable: {error}")))?,
-            None if expects_encryption => return Err(RoundResult::EncryptionRemoved),
+            None if was_encrypted || needs_proof => return Err(RoundResult::EncryptionRemoved),
             None if state.synced_once && !self.options.allow_reset => {
                 return Err(RoundResult::RemoteCleared);
             }
@@ -124,7 +128,10 @@ impl Round<'_> {
         };
 
         match meta.encryption {
-            None if expects_encryption => Err(RoundResult::EncryptionRemoved),
+            None if was_encrypted => Err(RoundResult::EncryptionRemoved),
+            None if in_doubt && !self.options.allow_plain && !self.store_is_plain(needs_proof).map_err(failed)? => {
+                Err(RoundResult::EncryptionRemoved)
+            }
             None => Ok((Cipher::Plain, None)),
             Some(enc) => {
                 let key_id = enc.key_id();
@@ -134,6 +141,21 @@ impl Round<'_> {
                 }
             }
         }
+    }
+
+    fn store_is_plain(&self, needs_own_file: bool) -> Result<bool, BackendError> {
+        let own_dir = format!("{}/{}/", layout::DEVICES_DIR, self.me.device_id);
+        let mut own_file = false;
+        for path in list_all_device_files(self.backend)? {
+            let Some(bytes) = self.backend.read(&path)? else {
+                continue;
+            };
+            if codec::is_sealed(&bytes) {
+                return Ok(false);
+            }
+            own_file |= path.starts_with(&own_dir) && codec::decode_plain(&path, &bytes).is_ok();
+        }
+        Ok(own_file || !needs_own_file)
     }
 
     fn others(
@@ -315,7 +337,10 @@ impl Round<'_> {
         if let Err(error) = self.backend.check() {
             return RoundResult::FolderMissing(error.message().to_string());
         }
-        let mut state = base::load_state(self.state_dir);
+        let mut state = match base::read_state(self.state_dir) {
+            Ok(state) => state,
+            Err(error) => return RoundResult::Failed(error),
+        };
         let (cipher, encrypted_key_id) = match self.check_meta(&state) {
             Ok(found) => found,
             Err(result) => {
@@ -331,7 +356,7 @@ impl Round<'_> {
                         state.encrypted_key_id = Some(
                             self.unlocked_key
                                 .map(DataKey::key_id)
-                                .unwrap_or_else(|| String::from("unknown")),
+                                .unwrap_or_else(|| base::UNKNOWN_KEY_ID.to_owned()),
                         );
                         state.known_plain = false;
                         if let Err(error) = base::save_state(self.state_dir, &state) {
@@ -368,7 +393,7 @@ impl Round<'_> {
             let _ = self.backend.delete(&layout::category_path(&self.me.device_id, kind.name()));
         }
         self.write_device_info(&mut state, &mut devices, &cipher);
-        state.known_plain = encrypted_key_id.is_none() && (state.known_plain || !state.synced_once || self.options.allow_plain);
+        state.known_plain = encrypted_key_id.is_none();
         state.synced_once = true;
         state.encrypted_key_id.clone_from(&encrypted_key_id);
         state.last_sync_at = self.clock.now_ms();

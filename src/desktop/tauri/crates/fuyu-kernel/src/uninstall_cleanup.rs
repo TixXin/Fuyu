@@ -78,6 +78,7 @@ const MANAGED_HOME_PREFIXES: &[&str] = &[
     "plugins.broken-",
     "clipboard-history.db",
     "sync-device.damaged-",
+    "sync-encrypted.damaged-",
     "agent-",
     "fuyu-agent-",
     "focusd-agent-",
