@@ -15,7 +15,7 @@
 1. 展开岛，切到「闹钟」页，选好时间、写个备注，点「添加」。
 2. 表单下面那一行（如「周一至周五 · 柔和风铃 ▸」）点开，可以改重复的星期和铃声；星期都不选就是只响一次的单次闹钟。
 3. 点列表里的闹钟可以改时间、备注、重复和铃声，或者删除；右边的开关临时关掉它。
-4. 到点后岛上弹出提醒并响铃，可以「关闭响铃」或「贪睡」。没人处理时按设置的时长自动停。
+4. 到点后岛上弹出提醒并响铃，可以在弹窗或页面上「关闭响铃」或「贪睡」。没人处理时按设置的时长自动停。
 
 插件带两个命令「停止闹钟响铃」和「闹钟贪睡」，可以在「设置 → 插件」的插件详情里给它们设快捷键。
 
@@ -72,7 +72,7 @@ Set one-time or weekly alarms that remind you on the island and ring.
 1. Expand the island, open the "Alarm" page, pick a time, add a label and click "Add".
 2. Click the line under the form (like "Weekdays · Warm chime ▸") to pick the days to repeat and the sound; with no day picked the alarm rings once.
 3. Click an alarm in the list to change its time, label, days and sound, or delete it; the switch on the right turns it off for now.
-4. When it rings, the island shows a notification and plays the sound. Choose "Dismiss" or "Snooze". If nobody does, it stops after the time set in the settings.
+4. When it rings, the island shows a notification and plays the sound. Choose "Dismiss" or "Snooze" on the notification or the page. If nobody does, it stops after the time set in the settings.
 
 The plugin has two commands, "Dismiss ringing alarm" and "Snooze ringing alarm"; give them shortcuts in the plugin's details under Settings → Plugins.
 

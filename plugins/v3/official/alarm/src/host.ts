@@ -18,7 +18,7 @@ import {
   type RingPayload,
   type RingingAlarm,
 } from "./model.ts";
-import { createNotices } from "./notices.ts";
+import { alarmList, createNotices } from "./notices.ts";
 import { normalizeSettings } from "./settingsModel.ts";
 import { readStored, writeStored } from "./storage.ts";
 import { text } from "./text.ts";
@@ -27,7 +27,6 @@ export const name = "@fuyu/alarm";
 export const inject = ["clients", "commands", "messages/v1"];
 
 const CHIME_EVERY_MS = 3200;
-const GAP_MS = 90_000;
 const SEEN_SAVE_MS = 60_000;
 const MAX_WAIT_MS = 60_000;
 
@@ -87,10 +86,6 @@ export function apply(ctx: Context) {
     return entry.label || (zh() ? `闹钟 ${entry.time}` : `Alarm ${entry.time}`);
   }
 
-  function listOf(entries: { label: string; time: string }[]) {
-    return entries.map((entry) => `${entry.time}${entry.label ? ` ${entry.label}` : ""}`).join(zh() ? "、" : ", ");
-  }
-
   function triggerAlarm(entry: { id: string; label: string; time: string; tone: RingingAlarm["tone"] }, at: number) {
     ringing = { ...entry, firedAt: at };
     lastRung = ringing;
@@ -126,7 +121,7 @@ export function apply(ctx: Context) {
     save();
     publish();
     const title = zh() ? "错过的闹钟" : missed.length > 1 ? "Missed alarms" : "Missed alarm";
-    void announce({ id: "missed", title, body: listOf(missed.map((entry) => entry.alarm)), at: to });
+    void announce({ id: "missed", title, body: alarmList(missed.map((entry) => entry.alarm), zh()), at: to });
   }
 
   function minuteStart(at: number) {
@@ -195,7 +190,7 @@ export function apply(ctx: Context) {
       lastSeenSavedAt = at;
       stored.lastSeenAt = hasScheduledWork() ? at : null;
       dirty = true;
-    } else if (watchingClock && at - lastTickAt > GAP_MS) {
+    } else if (watchingClock) {
       reportMissed(lastTickAt, minuteStart(at));
     }
     lastTickAt = at;
@@ -216,7 +211,7 @@ export function apply(ctx: Context) {
       stored.snoozes = stored.snoozes.filter((item) => item.dueAt > at);
       save();
       if (stored.settings.catchUp) {
-        void announce({ id: "missed", title: zh() ? "错过的闹钟" : "Missed alarm", body: listOf(overdue.map((item) => item.alarm)), at });
+        void announce({ id: "missed", title: zh() ? "错过的闹钟" : "Missed alarm", body: alarmList(overdue.map((item) => item.alarm), zh()), at });
       }
     }
     if (hasScheduledWork()) {

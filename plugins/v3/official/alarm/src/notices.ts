@@ -4,6 +4,10 @@ import { NOTICE_ACTIONS } from "./text.ts";
 
 export type AlarmNotice = { id: string; title: string; body: string; at: number; actions?: string[] };
 
+export function alarmList(entries: { label: string; time: string }[], zh: boolean): string {
+  return entries.map((entry) => `${entry.time}${entry.label ? ` ${entry.label}` : ""}`).join(zh ? "、" : ", ");
+}
+
 export function createNotices(ctx: Context, plugin: string, handlers: { snooze(): void; dismiss(): void }) {
   const messages = ctx.services.get(messagesV1);
   const reminders = ctx.services.get(remindersV1);

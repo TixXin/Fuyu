@@ -136,3 +136,15 @@ test("a one-time alarm switched back on within its minute waits for the next day
   await alarm.advance(24 * 60 * 60_000);
   assert.equal(alarm.notices.length, 2);
 });
+
+test("a short sleep that covers the whole alarm minute is reported as missed", async (t) => {
+  const alarm = start(t, { now: at(7, 58, 30) });
+  await alarm.add("08:00", "Up");
+  await alarm.advance(80_000);
+  alarm.sleep(75_000);
+  await alarm.advance(60_000);
+  assert.equal(alarm.notices.length, 1);
+  assert.match(alarm.notices[0].title, /Missed/);
+  assert.match(alarm.notices[0].body, /08:00 Up/);
+  assert.deepEqual(alarm.notices[0].actions, []);
+});
