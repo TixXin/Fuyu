@@ -239,12 +239,14 @@ export function createIslandDropGateway(): IslandDropGateway {
   return {
     registerShelf(target) {
       shelf = target;
-      if (!target) previewedShelf = false;
+      if (previewedShelf && !target?.enabled) {
+        previewedShelf = false;
+        target?.setDropping(false);
+      }
       emitAcceptance();
       return () => {
         if (shelf === target) {
           shelf = null;
-          previewedShelf = false;
           emitAcceptance();
         }
       };
@@ -288,8 +290,9 @@ export function createIslandDropGateway(): IslandDropGateway {
       }
 
       if (event.type === "leave") {
-        if (previewedShelf && shelf) {
-          previewedShelf = false;
+        const wasPreviewing = previewedShelf;
+        previewedShelf = false;
+        if (wasPreviewing && shelf) {
           shelf.setDropping(false);
           shelf.restoreShelf();
         }

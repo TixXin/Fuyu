@@ -111,6 +111,38 @@ test("when only file-shelf is enabled without plugin handlers, enter previews sh
   assert.deepEqual(shelf.calls.added, [["/tmp/a.txt"]]);
 });
 
+test("a file-shelf that registers again while the island opens still ends its drop preview", () => {
+  for (const type of ["drop", "leave"]) {
+    const gateway = createIslandDropGateway();
+    const shelf = fakeShelf();
+    const unregister = gateway.registerShelf(shelf.target);
+
+    gateway.handleNativeEvent({ type: "enter", paths: ["/tmp/a.txt"] });
+    unregister();
+    gateway.registerShelf({ ...shelf.target, isShelfOpen: () => true });
+    gateway.handleNativeEvent({ type, paths: ["/tmp/a.txt"] });
+
+    assert.deepEqual(shelf.calls.dropping, [true, false], type);
+    assert.equal(shelf.calls.restoreShelf, type === "leave" ? 1 : 0, type);
+    assert.deepEqual(shelf.calls.added, type === "drop" ? [["/tmp/a.txt"]] : [], type);
+  }
+});
+
+test("turning file-shelf off during a drag ends its drop preview at once", () => {
+  const gateway = createIslandDropGateway();
+  const shelf = fakeShelf();
+  const unregister = gateway.registerShelf(shelf.target);
+
+  gateway.handleNativeEvent({ type: "enter", paths: ["/tmp/a.txt"] });
+  unregister();
+  gateway.registerShelf({ ...shelf.target, enabled: false });
+  assert.deepEqual(shelf.calls.dropping, [true, false]);
+
+  gateway.handleNativeEvent({ type: "leave" });
+  assert.deepEqual(shelf.calls.dropping, [true, false]);
+  assert.equal(shelf.calls.restoreShelf, 0);
+});
+
 test("native drops are ignored while dragging out from file-shelf", () => {
   const gateway = createIslandDropGateway();
   const shelf = fakeShelf({ isDraggingOut: () => true });
