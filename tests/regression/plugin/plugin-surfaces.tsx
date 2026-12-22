@@ -5,7 +5,7 @@ import "../../../src/desktop/ui/features/plugin-kernel/PluginSlot.css";
 import "../../../packages/plugin-base/src/client/ui.css";
 import { Surface } from "../../../packages/plugin-base/src/client/ui.mjs";
 import type { SurfaceVariant } from "../../../packages/plugin-base/src/client/ui.mjs";
-import { rgba, textContrast } from "./uiContrast";
+import { backdrop, contrast, over, rgba } from "./uiContrast";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -19,6 +19,16 @@ const PRESETS: [SurfaceVariant, string, string][] = [
 ];
 const FILLED = PRESETS.filter(([variant]) => variant !== "outline");
 const BLURRED = ["frosted", "glass"];
+const INKS: [string, string, number][] = [
+  ["正文", "text", 4.5],
+  ["次要", "text-secondary", 3],
+  ["更淡", "text-muted", 3],
+  ["强调", "accent", 3],
+  ["信息", "info", 3],
+  ["成功", "success", 3],
+  ["警告", "warning", 3],
+  ["危险", "danger", 3],
+];
 const CUSTOM = {
   "--fuyu-surface-background": "light-dark(rgb(255, 240, 210), rgb(10, 20, 30))",
   "--fuyu-surface-border": "rgb(200, 0, 0)",
@@ -28,6 +38,7 @@ const CUSTOM = {
 };
 
 type Tone = (typeof TONES)[number];
+const refs: Partial<Record<Tone, HTMLDivElement | null>> = {};
 
 function Scene({ tone, scene }: { tone: Tone; scene: (typeof SCENES)[number] }) {
   const shown = scene === "wallpaper" || scene === "plain" ? PRESETS : FILLED;
@@ -58,6 +69,13 @@ function Overrides({ tone }: { tone: Tone }) {
             外层
             <Surface variant="glass" className="inner">里层</Surface>
           </Surface>
+          <Surface style={CUSTOM} className="opened">
+            开放的插槽
+            <div className="plugin-slot"><Surface className="guest">别的插件</Surface></div>
+          </Surface>
+          <Surface id={`drag-${tone}`} ref={(node) => { refs[tone] = node; }} data-fuyu-drag-handle="" aria-labelledby={`drag-title-${tone}`} aria-live="polite" className="handle">
+            <span id={`drag-title-${tone}`}>按住能拖</span>
+          </Surface>
         </div>
       </div>
     </div>
@@ -76,13 +94,20 @@ const styleOf = (tone: Tone, scene: string, variant: string) => getComputedStyle
 const opacity = (style: CSSStyleDeclaration) => rgba(style.backgroundColor)[3];
 
 function readable(tone: Tone, scenes: readonly string[], variants: string[]) {
-  const measured = scenes.flatMap((scene) => variants.flatMap((variant): [string, number, number][] => [
-    [`${scene} ${variant} 正文`, textContrast(find(tone, scene, `.sample-${variant} .sample__title`)), 4.5],
-    [`${scene} ${variant} 次要`, textContrast(find(tone, scene, `.sample-${variant} .sample__note`)), 3],
-  ]));
-  const list = (pairs: typeof measured) => pairs.map(([label, ratio]) => `${label} ${ratio.toFixed(1)}`).join("、");
+  const measured = scenes.flatMap((scene) => variants.flatMap((variant) => {
+    const element = find(tone, scene, `.sample-${variant}`);
+    const style = getComputedStyle(element);
+    const fill = backdrop(element);
+    const lit = [...style.backgroundImage.matchAll(/(?:rgba?|color)\([^()]*\)/g)].map(([color]) => over(rgba(color), fill));
+    return INKS.map(([label, token, min]): [string, number, number] => {
+      const ink = style.getPropertyValue(`--fuyu-plugin-${token}`).trim();
+      if (!ink) throw new Error(`没有 --fuyu-plugin-${token}`);
+      return [`${scene} ${variant} ${label}`, Math.min(...[fill, ...lit].map((under) => contrast(ink, under))), min];
+    });
+  }));
   const faint = measured.filter(([, ratio, min]) => ratio < min);
-  return { ok: faint.length === 0, text: list(faint.length ? faint : measured) };
+  const tightest = INKS.map(([label]) => measured.filter(([name]) => name.endsWith(label)).reduce((low, item) => (item[1] < low[1] ? item : low)));
+  return { ok: faint.length === 0, text: (faint.length ? faint : tightest).map(([label, ratio]) => `${label} ${ratio.toFixed(2)}`).join("、") };
 }
 
 function groupRules(rules: CSSRuleList): { parent: CSSRuleList; owner: CSSStyleSheet | CSSGroupingRule; rule: CSSRule }[] {
@@ -119,7 +144,7 @@ async function run() {
 
   for (const tone of TONES) {
     const worst = readable(tone, ["on-white", "on-black"], FILLED.map(([variant]) => variant));
-    check(worst.ok, `${tone}：后面全白或全黑、一点没模糊时，三种有底的预设字也看得清：${worst.text}`);
+    check(worst.ok, `${tone}：后面全白或全黑、一点没模糊时，三种有底的预设正文、次要文字和状态色连高光处都看得清，最低：${worst.text}`);
     const outline = readable(tone, ["plain"], ["outline"]);
     check(outline.ok && opacity(styleOf(tone, "plain", "outline")) === 0, `${tone}：描边不填底，字在岛的底色上看得清：${outline.text}`);
     const seen = PRESETS.map(([variant]) => styleOf(tone, "wallpaper", variant));
@@ -136,6 +161,13 @@ async function run() {
     const inner = getComputedStyle(find(tone, "overrides", ".inner"));
     check(inner.backdropFilter === "none" && opacity(inner) > 0.9, `${tone}：玻璃里再放玻璃，里层不再模糊，换成看得清的底`);
 
+    const guest = getComputedStyle(find(tone, "overrides", ".guest"));
+    const preset = styleOf(tone, "plain", "card");
+    const looksOf = (style: CSSStyleDeclaration) => [style.backgroundColor, style.borderTopColor, style.borderTopLeftRadius, style.boxShadow, style.paddingTop].join("|");
+    check(looksOf(guest) === looksOf(preset) && looksOf(getComputedStyle(find(tone, "overrides", ".opened"))) !== looksOf(preset), `${tone}：换过底色的容器里开放插槽，别的插件放进来的容器还是预设的样子`);
+    const handle = find(tone, "overrides", ".handle");
+    check(handle.firstElementChild!.closest("[data-fuyu-drag-handle]") === handle && refs[tone] === handle && handle.id === `drag-${tone}` && handle.getAttribute("aria-live") === "polite" && handle.getAttribute("role") === "group", `${tone}：id、ref、data-*、aria-* 都到了元素上，拖动标记找得到`);
+
     const solid = () => BLURRED.every((variant) => { const style = styleOf(tone, "wallpaper", variant); return opacity(style) === 1 && style.backgroundImage === "none" && style.backdropFilter === "none"; });
     withMedia("prefers-reduced-transparency", () => check(solid(), `${tone}：系统降低透明度时，两种玻璃换成不透明底、不模糊`));
     const edge = styleOf(tone, "wallpaper", "outline").borderTopColor;
@@ -145,7 +177,7 @@ async function run() {
   }
   check(opacity(styleOf("dark", "plain", "card")) === 1 && styleOf("dark", "plain", "card").backgroundColor !== styleOf("light", "plain", "card").backgroundColor, "底色跟着深浅变");
   const named = document.querySelectorAll("[role=group][aria-label=今天的天气]");
-  check(named.length === 2 && document.querySelectorAll(".fuyu-ui-surface[role]").length === 2, "给了 ariaLabel 的容器读屏读得出名字，没给的不加角色");
+  check(named.length === 2 && document.querySelectorAll(".fuyu-ui-surface[role]:not([aria-labelledby])").length === 2, "给了 ariaLabel 的容器读屏读得出名字，没给的不加角色");
 
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
   results.dataset.result = "passed";

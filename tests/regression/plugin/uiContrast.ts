@@ -14,7 +14,7 @@ export function rgba(color: string): Rgba {
   return [r, g, b, a / 255];
 }
 
-const over = (top: Rgba, bottom: Rgba): Rgba => [0, 1, 2].map((at) => top[at] * top[3] + bottom[at] * (1 - top[3])).concat(1) as Rgba;
+export const over = (top: Rgba, bottom: Rgba): Rgba => [0, 1, 2].map((at) => top[at] * top[3] + bottom[at] * (1 - top[3])).concat(1) as Rgba;
 
 export function backdrop(element: Element): Rgba {
   const layers: Rgba[] = [];

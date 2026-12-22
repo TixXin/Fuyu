@@ -1,5 +1,13 @@
+:where(.plugin-slot) {
+  --fuyu-surface-background: initial;
+  --fuyu-surface-border: initial;
+  --fuyu-surface-radius: initial;
+  --fuyu-surface-shadow: initial;
+  --fuyu-surface-padding: initial;
+}
+
 .fuyu-ui-surface {
-  --fuyu-ui-surface-base: light-dark(Canvas, color-mix(in srgb, CanvasText 7%, Canvas));
+  --fuyu-ui-surface-base: light-dark(rgb(255 255 255), rgb(35 35 35));
   --fuyu-ui-surface-fill: var(--fuyu-ui-surface-base);
   --fuyu-ui-surface-edge: var(--fuyu-plugin-border);
   --fuyu-ui-surface-lift: 0 6px 20px light-dark(rgb(24 24 30 / 0.12), rgb(0 0 0 / 0.32));
@@ -34,7 +42,7 @@
 
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   .fuyu-ui-surface--frosted {
-    --fuyu-ui-surface-fill: color-mix(in srgb, var(--fuyu-ui-surface-base) 82%, transparent);
+    --fuyu-ui-surface-fill: light-dark(rgb(255 255 255 / 0.9), rgb(35 35 35 / 0.84));
     -webkit-backdrop-filter: blur(18px) saturate(1.4);
     backdrop-filter: blur(18px) saturate(1.4);
   }
@@ -42,7 +50,7 @@
   .fuyu-ui-surface--glass {
     --fuyu-ui-surface-fill:
       linear-gradient(165deg, light-dark(rgb(255 255 255 / 0.4), rgb(255 255 255 / 0.06)), transparent 45%),
-      color-mix(in srgb, Canvas 68%, transparent);
+      light-dark(rgb(255 255 255 / 0.87), rgb(18 18 18 / 0.79));
     -webkit-backdrop-filter: blur(6px) saturate(1.6);
     backdrop-filter: blur(6px) saturate(1.6);
   }

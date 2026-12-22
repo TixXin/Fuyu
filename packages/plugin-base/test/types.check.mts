@@ -282,11 +282,17 @@ void winCtx.services.provide;
 const uiLocale: "zh-CN" | "en" = uiUsePluginLocale(winCtx);
 const uiErr = new UiHostCallError("not-ready", "host away");
 const uiErrCode: string = uiErr.code;
-const surface = Surface({ variant: "glass", style: { "--fuyu-surface-radius": 18, gap: 8 }, children: "text" });
+const surface = Surface({ variant: "glass", style: { "--fuyu-surface-radius": "18px", gap: 8 }, id: "today", ref: { current: null }, "data-fuyu-drag-handle": "", "aria-labelledby": "title", children: "text" });
 // @ts-expect-error a preset that does not exist
 Surface({ variant: "acrylic" });
 // @ts-expect-error a variable the kit does not read
 Surface({ style: { "--fuyu-surface-colour": "red" } });
+// @ts-expect-error a number gets no unit in a CSS variable
+Surface({ style: { "--fuyu-surface-radius": 18 } });
+// @ts-expect-error a number gets no unit in a CSS variable
+Surface({ style: { "--fuyu-surface-padding": 18 } });
+// @ts-expect-error a clickable container needs a Button or ListRow inside
+Surface({ onClick: () => undefined });
 const enhanceActive: boolean | undefined = host.status()[0]?.enhances?.[0]?.active;
 const requiredRange: string | undefined = host.status()[0]?.requires?.["@fuyu/base"];
 void [hostDir, hostOpen, winCollapse, winHas, winSlot, centerSlot, noticeSlot, catSlot, desktopSlot, pageMetaSlot, headerMetaSlot, definedCustomSlot, dynamicCustomSlot, uiLocale, uiErrCode, surface, enhanceActive, requiredRange];

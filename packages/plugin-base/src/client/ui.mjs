@@ -170,13 +170,19 @@ export function Spinner({ label, size, className }) {
 }
 
 const SURFACES = ["card", "glass", "frosted", "outline"];
+const PASSED_ON = /^(?:data|aria)-/;
 
-export function Surface({ variant, ariaLabel, className, style, children }) {
+export function Surface({ variant, ariaLabel, id, ref, className, style, children, ...rest }) {
+  const passed = Object.fromEntries(Object.entries(rest).filter(([name]) => PASSED_ON.test(name)));
+  const label = ariaLabel || passed["aria-label"] || undefined;
   return createElement(
     "div",
     {
-      role: ariaLabel ? "group" : undefined,
-      "aria-label": ariaLabel || undefined,
+      ...passed,
+      id,
+      ref,
+      role: label || passed["aria-labelledby"] ? "group" : undefined,
+      "aria-label": label,
       style,
       className: classes("fuyu-ui-surface", `fuyu-ui-surface--${pick(variant, SURFACES, "card")}`, className),
     },

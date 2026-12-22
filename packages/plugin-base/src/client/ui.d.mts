@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactElement, ReactNode } from "react";
+import type { AriaAttributes, CSSProperties, ReactElement, ReactNode, Ref } from "react";
 import type { LocaleId, PluginLocaleApi, WindowContext, WindowIslandApi, WindowServicesApi } from "../index.mjs";
 
 export type { LocaleId, PluginLocaleApi, WindowContext, WindowIslandApi, WindowServicesApi };
@@ -183,7 +183,7 @@ export interface FuyuPortalProps {
  * click outside closes it; for your own content only its outermost elements do and the rest of the desktop stays
  * click-through. Mark your own menu's outermost element `data-fuyu-hit-overlay="capture"` to make the whole canvas take
  * clicks while it is shown.
- * @since 0.3.17-beta.5
+ * @since 0.3.17
  */
 export declare function FuyuPortal(props: FuyuPortalProps): ReactElement;
 
@@ -204,7 +204,7 @@ export interface PopoverProps {
 /**
  * A floating panel next to its trigger, drawn outside the slot. Focus moves into it when it opens; Escape, a click
  * outside or tabbing out of it closes it, and Escape puts focus back on the trigger.
- * @since 0.3.17-beta.5
+ * @since 0.3.17
  */
 export declare function Popover(props: PopoverProps): ReactElement;
 
@@ -240,7 +240,7 @@ export interface MenuProps {
  * A `role="menu"` list drawn outside the slot. Click, ArrowDown or ArrowUp on the trigger opens it; the arrow keys,
  * Home, End and the first letter move between rows (skipping disabled ones), Enter or Space picks, Escape or Tab
  * closes it and focus goes back to the trigger.
- * @since 0.3.17-beta.5
+ * @since 0.3.17
  */
 export declare function Menu(props: MenuProps): ReactElement;
 
@@ -263,7 +263,7 @@ export interface DialogProps {
 /**
  * A modal dialog over the whole window. Focus moves to the element with `autoFocus` (or the first control) and stays
  * inside while it is open; when it closes focus goes back to where it was.
- * @since 0.3.17-beta.5
+ * @since 0.3.17
  */
 export declare function Dialog(props: DialogProps): ReactElement | null;
 
@@ -284,7 +284,7 @@ export interface ToastProps {
 }
 /**
  * A short message stacked at the bottom of the window, outside the slot. `useToast()` is the easy way to show one.
- * @since 0.3.17-beta.5
+ * @since 0.3.17
  */
 export declare function Toast(props: ToastProps): ReactElement | null;
 
@@ -296,7 +296,7 @@ export interface ToastApi {
   /** Render this anywhere in your component; the toasts themselves appear at the bottom of the window. */
   toasts: ReactNode;
 }
-/** @since 0.3.17-beta.5 */
+/** @since 0.3.17 */
 export declare function useToast(): ToastApi;
 
 export interface TabItem {
@@ -323,7 +323,7 @@ export interface TabsProps {
 /**
  * A `role="tablist"`: the arrow keys, Home and End choose another tab, and only the chosen tab is in the Tab order.
  * Too many tabs scroll sideways instead of wrapping.
- * @since 0.3.17-beta.5
+ * @since 0.3.17
  */
 export declare function Tabs(props: TabsProps): ReactElement;
 
@@ -343,7 +343,7 @@ export interface TextareaProps {
   autoFocus?: boolean;
   className?: string;
 }
-/** @since 0.3.17-beta.5 */
+/** @since 0.3.17 */
 export declare function Textarea(props: TextareaProps): ReactElement;
 
 export interface SliderProps {
@@ -361,7 +361,7 @@ export interface SliderProps {
   disabled?: boolean;
   className?: string;
 }
-/** A native range input: the arrow keys, Page Up, Page Down, Home and End work and screen readers read the value. @since 0.3.17-beta.5 */
+/** A native range input: the arrow keys, Page Up, Page Down, Home and End work and screen readers read the value. @since 0.3.17 */
 export declare function Slider(props: SliderProps): ReactElement;
 
 export interface CheckboxProps {
@@ -376,12 +376,15 @@ export interface CheckboxProps {
   disabled?: boolean;
   className?: string;
 }
-/** A native checkbox drawn in the island's style; the whole label is clickable. @since 0.3.17-beta.5 */
+/** A native checkbox drawn in the island's style; the whole label is clickable. @since 0.3.17 */
 export declare function Checkbox(props: CheckboxProps): ReactElement;
 
 export type SurfaceVariant = "card" | "glass" | "frosted" | "outline";
 
-/** The CSS variables that change a `Surface`. `border` is a colour; `background` and `shadow` take any CSS value. */
+/**
+ * The CSS variables that change a `Surface`. `border` is a colour, `radius` and `padding` are lengths with a unit
+ * (`"18px"`); `background` and `shadow` take any CSS value.
+ */
 export type SurfaceVariable =
   | "--fuyu-surface-background"
   | "--fuyu-surface-border"
@@ -389,7 +392,11 @@ export type SurfaceVariable =
   | "--fuyu-surface-shadow"
   | "--fuyu-surface-padding";
 
-export interface SurfaceProps {
+/** `id`, `ref` and every `data-*` and `aria-*` attribute reach the element; other DOM attributes and events do not. */
+export interface SurfaceProps extends AriaAttributes {
+  [attribute: `data-${string}`]: string | number | boolean | undefined;
+  id?: string;
+  ref?: Ref<HTMLDivElement>;
   /**
    * `card` (default) is a solid card, `glass` clear glass with a lit top edge, `frosted` a denser glass with a
    * stronger blur, `outline` a border with nothing behind the text.
@@ -398,12 +405,13 @@ export interface SurfaceProps {
   /** Names the container for screen readers and makes it a `role="group"`. */
   ariaLabel?: string;
   className?: string;
-  style?: CSSProperties & Partial<Record<SurfaceVariable, string | number>>;
+  style?: CSSProperties & Partial<Record<SurfaceVariable, string>>;
   children?: ReactNode;
 }
+
 /**
  * A container with a ready-made look that follows the island's dark and light theme. Set the `--fuyu-surface-*`
- * variables on it, or on anything around it, to change the background, border, radius, shadow or padding.
+ * variables on it, or on anything around it in the same slot, to change the background, border, radius, shadow or padding.
  * `glass` and `frosted` turn solid when the system asks for less transparency or more contrast. @since 0.4.1-beta.2
  */
 export declare function Surface(props: SurfaceProps): ReactElement;
