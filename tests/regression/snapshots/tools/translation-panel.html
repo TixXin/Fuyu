@@ -1,0 +1,78 @@
+<body>
+  <div id="page">
+    <div class="translation-panel">
+      <div class="translation-panel__bar">
+        <div class="translation-panel__languages">
+          <button aria-expanded="false" aria-haspopup="menu" aria-label="Source language · Auto" class="translation-panel__lang" data-tooltip="Source language · Auto" data-window-drag="false" type="button">
+            <span class="translation-lang-trigger__label">
+              Auto
+            </span>
+            <svg aria-hidden="true" class="lucide lucide-chevron-down translation-lang-trigger__caret" fill="none" height="12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="12" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-label="Swap languages" class="translation-panel__swap" disabled="" title="Swap languages" type="button">
+            <svg aria-hidden="true" class="lucide lucide-arrow-right" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+          <button aria-expanded="false" aria-haspopup="menu" aria-label="Target language · Auto (ZH/EN)" class="translation-panel__lang" data-tooltip="Target language · Auto (ZH/EN)" data-window-drag="false" type="button">
+            <span class="translation-lang-trigger__label">
+              Auto (ZH/EN)
+            </span>
+            <svg aria-hidden="true" class="lucide lucide-chevron-down translation-lang-trigger__caret" fill="none" height="12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="12" xmlns="http://www.w3.org/2000/svg"></svg>
+          </button>
+        </div>
+        <span class="translation-panel__hint">
+          Chinese into English, anything else into Chinese
+        </span>
+        <button class="translation-panel__provider translation-panel__provider--no-key" title="AI services settings" type="button">
+          <span aria-hidden="true" class="translation-panel__dot"></span>
+          <span class="translation-panel__provider-name">
+            SiliconFlow
+          </span>
+        </button>
+      </div>
+      <div class="translation-panel__panes">
+        <div class="translation-panel__pane translation-panel__pane--source">
+          <div class="translation-panel__head">
+            <span class="translation-panel__label">
+              Source
+            </span>
+          </div>
+          <textarea aria-label="Source" placeholder="Type text to translate; Enter translates" rows="1"></textarea>
+          <div class="translation-panel__foot">
+            <span class="translation-panel__count"></span>
+            <button aria-label="Paste latest clipboard text" class="translation-panel__icon" title="Paste latest clipboard text" type="button">
+              <svg aria-hidden="true" class="lucide lucide-clipboard" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+            </button>
+            <button aria-label="Clear source and translation" class="translation-panel__icon" disabled="" title="Clear source and translation" type="button">
+              <svg aria-hidden="true" class="lucide lucide-x" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+            </button>
+            <button class="translation-panel__primary" disabled="" type="button">
+              Translate
+              <kbd aria-hidden="true">
+                Enter
+              </kbd>
+            </button>
+          </div>
+        </div>
+        <div aria-busy="false" aria-label="Translation" aria-live="polite" class="translation-panel__pane translation-panel__pane--result">
+          <span class="translation-panel__label">
+            Translation
+          </span>
+          <div class="translation-panel__state">
+            <strong>
+              No key for SiliconFlow yet
+            </strong>
+            <span>
+              The key is kept in Windows Credential Manager and only used for translation requests.
+            </span>
+            <div class="translation-panel__state-actions">
+              <button class="translation-panel__ghost" type="button">
+                Open settings
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p id="peek"></p>
+  </div>
+</body>

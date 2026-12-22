@@ -91,6 +91,7 @@ export function useQuickTranslation(enabled: boolean) {
       didCancel = true;
       unlisten?.();
       window.clearTimeout(timer);
+      setPeek(null);
     };
   }, [enabled, t, errorText]);
 
