@@ -7,6 +7,7 @@ import {
 } from "./api";
 import { backupBeforeUpdate, cancelUpdateBackupRestore, prepareUpdateBackupRestore } from "../../lib/settings-backup/api";
 import { applySnapshot, takeSnapshot } from "../../lib/settings-backup/localSnapshot.ts";
+import { withoutOwnWriteTracking } from "../../lib/settings-backup/storage.ts";
 import { nextUpdateCheckAt } from "./checkSchedule";
 import { canRollbackTo, mergeRollbackPreferences } from "./rollback.ts";
 import {
@@ -263,8 +264,12 @@ export async function rollbackToVersion(targetVersion: string, options: Rollback
     if (options.restoreBackupId) {
       const snapshot = await prepareUpdateBackupRestore(options.restoreBackupId);
       restorePending = true;
-      const merged = mergeRollbackPreferences(snapshot, { skipVersion: currentVersion, switchToStable });
-      applySnapshot(window.localStorage, merged);
+      const merged = mergeRollbackPreferences(snapshot, {
+        skipVersion: currentVersion,
+        switchToStable,
+        lastCheckedAt: state.lastCheckedAt,
+      });
+      withoutOwnWriteTracking(() => applySnapshot(window.localStorage, merged));
     } else {
       saveUpdatePreferences({ skippedVersion: currentVersion });
       if (switchToStable) saveUpdateChannel("stable");
@@ -274,10 +279,16 @@ export async function rollbackToVersion(targetVersion: string, options: Rollback
     succeeded = true;
   } catch (error) {
     failure = error;
-    if (restorePending) await cancelUpdateBackupRestore().catch(() => undefined);
-    if (before) {
-      applySnapshot(window.localStorage, before);
+    const settings = before;
+    if (settings) {
+      const putBack = () => applySnapshot(window.localStorage, settings);
+      if (restorePending) withoutOwnWriteTracking(putBack);
+      else putBack();
       reloadPreferences();
+    }
+    if (restorePending) {
+      try { await cancelUpdateBackupRestore(); }
+      catch (cancelError) { failure = cancelError; }
     }
   }
   try {

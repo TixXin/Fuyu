@@ -6,7 +6,20 @@ import * as storage from "../../../src/desktop/ui/features/updater/storage.ts";
 import { nextUpdateCheckAt } from "../../../src/desktop/ui/features/updater/checkSchedule.ts";
 import * as rollback from "../../../src/desktop/ui/features/updater/rollback.ts";
 import * as localSnapshot from "../../../src/desktop/ui/lib/settings-backup/localSnapshot.ts";
+import * as settingsBackupStorage from "../../../src/desktop/ui/lib/settings-backup/storage.ts";
 import { isNativeError } from "../../../src/desktop/ui/i18n/nativeError.ts";
+
+class FakeStorage {
+  #store;
+  constructor(initial) {
+    this.#store = new Map(Object.entries(initial));
+  }
+  get length() { return this.#store.size; }
+  key(index) { return [...this.#store.keys()][index] ?? null; }
+  getItem(key) { return this.#store.has(key) ? this.#store.get(key) : null; }
+  setItem(key, value) { this.#store.set(String(key), String(value)); }
+  removeItem(key) { this.#store.delete(String(key)); }
+}
 
 const transpile = (path) => ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -21,6 +34,7 @@ export function runtime({
   download = async () => {},
   backup = async () => {},
   restoreBackup = async () => ({}),
+  cancelRestore = async () => {},
   rollbackPrepare = async () => {},
   rollbackInstall = async () => {},
   metered = false,
@@ -31,14 +45,7 @@ export function runtime({
   const windows = new Set();
   let prefs = storage.normalizeUpdatePreferences(preferences);
   let channel = null;
-  const store = new Map(Object.entries(initialStorage));
-  const localStorage = {
-    get length() { return store.size; },
-    key(index) { return [...store.keys()][index] ?? null; },
-    getItem(key) { return store.has(key) ? store.get(key) : null; },
-    setItem(key, value) { store.set(key, String(value)); },
-    removeItem(key) { store.delete(key); },
-  };
+  const localStorage = new FakeStorage(initialStorage);
   let snapshot = {
     revision: 0, stage: "idle", operation: "upgrade", channel: null, nextVersion: "", notes: "", downloaded: 0, total: 0,
     detail: "", lastCheckedAt: null, lastAttemptAt: null, startedAt: Date.now() - 30_000, checkFailures: 0,
@@ -158,6 +165,7 @@ export function runtime({
       "./checkSchedule": { nextUpdateCheckAt },
       "./rollback.ts": rollback,
       "../../lib/settings-backup/localSnapshot.ts": localSnapshot,
+      "../../lib/settings-backup/storage.ts": settingsBackupStorage,
       "../../lib/settings-backup/api": {
         backupBeforeUpdate: async (toVersion) => {
           calls.push({ command: "update_backup_create", args: { toVersion } });
@@ -169,6 +177,7 @@ export function runtime({
         },
         cancelUpdateBackupRestore: async () => {
           calls.push({ command: "update_backup_cancel_restore", args: {} });
+          return cancelRestore();
         },
       },
       "../../i18n/nativeError.ts": { isNativeError },

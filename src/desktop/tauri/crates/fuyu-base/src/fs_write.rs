@@ -31,6 +31,13 @@ pub fn replace_private_file(path: &Path, content: &[u8]) -> io::Result<()> {
     replace_file(path, content)
 }
 
+pub fn remove_file(path: &Path) -> io::Result<()> {
+    retrying(|| match fs::remove_file(path) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        result => result,
+    })
+}
+
 fn retrying(mut step: impl FnMut() -> io::Result<()>) -> io::Result<()> {
     let mut waits = RETRY_WAITS.iter();
     loop {

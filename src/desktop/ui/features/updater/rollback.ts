@@ -75,7 +75,7 @@ export function findPreviousVersionBackup(backups: readonly UpdateBackup[], curr
 
 export function mergeRollbackPreferences(
   snapshot: Record<string, string>,
-  options: { skipVersion: string; switchToStable: boolean },
+  options: { skipVersion: string; switchToStable: boolean; lastCheckedAt?: number | null },
 ): Record<string, string> {
   let parsed: unknown = null;
   const raw = snapshot[UPDATE_PREFERENCES_KEY];
@@ -89,6 +89,7 @@ export function mergeRollbackPreferences(
   const nextPrefs = {
     ...normalizeUpdatePreferences(parsed),
     skippedVersion: options.skipVersion,
+    ...(options.lastCheckedAt == null ? {} : { lastCheckedAt: options.lastCheckedAt }),
   };
   const merged: Record<string, string> = {
     ...snapshot,

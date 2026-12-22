@@ -384,10 +384,9 @@ pub fn prepare_restore(home: &Path, id: &str) -> Result<BTreeMap<String, String>
 }
 
 pub fn cancel_restore(home: &Path) -> Result<(), UserError> {
-    match fs::remove_file(home.join(BACKUP_DIR).join(PENDING)) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(failed(error)),
-        _ => Ok(()),
-    }
+    fuyu_base::fs_write::remove_file(&home.join(BACKUP_DIR).join(PENDING)).map_err(|error| {
+        UserError::new("updateBackup.cancelFailed", "Could not clear the pending backup restore.").detail(error)
+    })
 }
 
 fn settle_clipboard_db(home: &Path, manifest: &Manifest, now: i64) {

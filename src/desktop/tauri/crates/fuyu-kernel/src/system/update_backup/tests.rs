@@ -112,6 +112,37 @@ fn a_cancelled_restore_leaves_the_files_alone_on_the_next_start() {
 }
 
 #[test]
+fn cancel_restore_reports_when_the_pending_marker_cannot_be_removed() {
+    let home = temp_home("cancel-stuck");
+    fs::create_dir_all(home.join(BACKUP_DIR).join(PENDING)).unwrap();
+    fs::write(home.join(BACKUP_DIR).join(PENDING).join("inside"), "held").unwrap();
+    let error = store::cancel_restore(&home).unwrap_err();
+    assert_eq!(error.code(), "updateBackup.cancelFailed");
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[cfg(windows)]
+#[test]
+fn cancel_restore_waits_out_a_brief_lock_on_the_pending_marker() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let home = temp_home("cancel-held");
+    seed(&home);
+    store::create(&home, &request("20261115-100000", 1, "{}")).unwrap();
+    store::prepare_restore(&home, "pre-update-0.3.9-20261115-100000").unwrap();
+    let marker = home.join(BACKUP_DIR).join(PENDING);
+    let held = fs::OpenOptions::new().read(true).share_mode(0).open(&marker).unwrap();
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        drop(held);
+    });
+    store::cancel_restore(&home).unwrap();
+    release.join().unwrap();
+    assert!(!marker.exists());
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
 fn damaged_or_unknown_backups_are_refused() {
     let home = temp_home("damaged");
     seed(&home);

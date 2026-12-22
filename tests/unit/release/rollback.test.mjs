@@ -9,6 +9,11 @@ import {
   recentRollbackVersions,
 } from "../../../src/desktop/ui/features/updater/rollback.ts";
 import { CHANNEL_KEY, UPDATE_PREFERENCES_KEY } from "../../../src/desktop/ui/features/updater/storage.ts";
+import { createSettingsClient } from "../../../src/desktop/ui/lib/settings-backup/settingsClient.ts";
+import { fileKeys, fingerprint, settingsFileText } from "../../../src/desktop/ui/lib/settings-backup/settingsFile.ts";
+import { SETTINGS_FILE_SYNCED_KEY, watchOwnWrites } from "../../../src/desktop/ui/lib/settings-backup/storage.ts";
+import { errorText } from "../../../src/desktop/ui/i18n/nativeError.ts";
+import * as errors from "../../../src/desktop/ui/i18n/sections/errors.ts";
 import { runtime } from "./updaterTestRuntime.mjs";
 
 const entry = (version) => ({ version, date: "2026-12-01" });
@@ -139,6 +144,125 @@ test("a rollback whose installer fails puts the settings back and forgets the pe
   assert.equal(native.calls.filter((call) => call.command === "update_backup_cancel_restore").length, 1);
   assert.equal(app.getUpdateState().channel, "beta");
   assert.equal(app.getUpdateState().commandError.code, "updater.installFailed");
+});
+
+test("a failed rollback never writes the old backup to settings.json through settingsClient", async () => {
+  const currentSettings = {
+    "fuyu-settings": "{\"v\":\"current\"}",
+    [UPDATE_PREFERENCES_KEY]: JSON.stringify({ autoCheck: true, skippedVersion: null }),
+  };
+  let fileText = settingsFileText(currentSettings, new Date(0));
+  const synced = fingerprint(currentSettings);
+  const saves = [];
+  let diskFull = false;
+  const timers = new Map();
+  let nextTimer = 1;
+  const elapseTimers = async () => {
+    for (const [id, callback] of [...timers]) {
+      timers.delete(id);
+      callback();
+    }
+    for (let turn = 0; turn < 5; turn += 1) await new Promise(setImmediate);
+  };
+
+  let client;
+  const native = runtime({
+    initialStorage: {
+      ...currentSettings,
+      [SETTINGS_FILE_SYNCED_KEY]: synced,
+      [CHANNEL_KEY]: "beta",
+    },
+    restoreBackup: async () => ({
+      "fuyu-settings": "{\"v\":\"old\"}",
+      [UPDATE_PREFERENCES_KEY]: JSON.stringify({ autoCheck: false, skippedVersion: null, lastCheckedAt: 1_000 }),
+      [SETTINGS_FILE_SYNCED_KEY]: "old-fingerprint",
+    }),
+    rollbackInstall: async () => {
+      await elapseTimers();
+      diskFull = true;
+      throw { code: "updater.installFailed", message: "disk full" };
+    },
+  });
+
+  const previousWindow = globalThis.window;
+  const storagePrototype = Object.getPrototypeOf(native.storage);
+  const { setItem: originalSetItem, removeItem: originalRemoveItem } = storagePrototype;
+  globalThis.window = { localStorage: native.storage };
+  try {
+    const makeClient = () => createSettingsClient({
+      read: (key) => native.storage.getItem(key),
+      write: (keys, removed) => {
+        for (const [key, value] of Object.entries(keys)) native.storage.setItem(key, value);
+        for (const key of removed) native.storage.removeItem(key);
+      },
+      readFile: async () => fileText,
+      save: async (changes) => {
+        if (diskFull) throw new Error("disk full");
+        saves.push(changes);
+        const next = { ...fileKeys(fileText) };
+        for (const { key, after } of changes) {
+          if (after === null) delete next[key];
+          else next[key] = after;
+        }
+        fileText = settingsFileText(next, new Date(0));
+        return next;
+      },
+      keepOriginal: async () => {},
+      readSynced: () => native.storage.getItem(SETTINGS_FILE_SYNCED_KEY),
+      saveSynced: (print) => native.storage.setItem(SETTINGS_FILE_SYNCED_KEY, print),
+      setTimer: (callback) => { timers.set(nextTimer, callback); return nextTimer++; },
+      clearTimer: (id) => timers.delete(id),
+    });
+    client = makeClient();
+    watchOwnWrites(client.onOwnWrite);
+
+    const app = await native.controller({ version: "0.3.16-beta.12" });
+    await app.checkForUpdate();
+    await elapseTimers();
+    const settledFile = fileText;
+    saves.length = 0;
+    assert.equal(await app.rollbackToVersion("0.3.15", {
+      restoreBackupId: "pre-update-0.3.15-20261201-100000",
+      switchToStable: true,
+    }), false);
+    await elapseTimers();
+
+    assert.deepEqual(saves, []);
+    assert.equal(fileText, settledFile);
+
+    const restarted = makeClient();
+    await restarted.start();
+    assert.equal(native.storage.getItem("fuyu-settings"), "{\"v\":\"current\"}");
+    assert.equal(native.prefs().autoCheck, true);
+  } finally {
+    storagePrototype.setItem = originalSetItem;
+    storagePrototype.removeItem = originalRemoveItem;
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+  }
+});
+
+test("a failure to clear the pending restore marker is surfaced instead of swallowed", async () => {
+  const native = runtime({
+    initialStorage: { "fuyu-settings": "{\"v\":\"current\"}", [CHANNEL_KEY]: "beta" },
+    restoreBackup: async () => ({ "fuyu-settings": "{\"v\":\"old\"}" }),
+    rollbackInstall: async () => { throw { code: "updater.installFailed", message: "cancelled" }; },
+    cancelRestore: async () => {
+      throw {
+        code: "updateBackup.cancelFailed",
+        detail: "Access is denied",
+        message: "Could not clear the pending backup restore.",
+      };
+    },
+  });
+  const app = await native.controller({ version: "0.3.16-beta.12" });
+  assert.equal(await app.rollbackToVersion("0.3.15", {
+    restoreBackupId: "pre-update-0.3.15-20261201-100000",
+    switchToStable: true,
+  }), false);
+  assert.equal(native.storage.getItem("fuyu-settings"), "{\"v\":\"current\"}");
+  assert.equal(app.getUpdateState().commandError?.code, "updateBackup.cancelFailed");
+  assert.match(errorText(app.getUpdateState().commandError, { errors: errors.zhCN }), /下次启动.*旧备份/);
 });
 
 test("portable builds and out-of-range targets cannot start an in-app rollback", async () => {

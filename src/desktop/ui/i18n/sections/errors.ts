@@ -25,6 +25,7 @@ export type ErrorCode =
   | "updateBackup.badSnapshot"
   | "updateBackup.corrupt"
   | "updateBackup.notFound"
+  | "updateBackup.cancelFailed"
   | "file.undo"
   | "http.client"
   | "net.proxy"
@@ -535,6 +536,7 @@ export const zhCN: ErrorsText = {
     "updateBackup.badSnapshot": "页面交来的设置数据不完整，没能备份，这次没有安装。",
     "updateBackup.corrupt": ({ path }) => `这份备份已损坏（${path} 对不上），不能恢复。`,
     "updateBackup.notFound": "这份备份已经不在了。",
+    "updateBackup.cancelFailed": "回退没有完成，恢复旧备份的标记也没能清掉，下次启动时待办等数据会被换成旧备份。请先别重启浮屿，再试一次回退。",
     "file.undo": ({ path }) => `无法撤回 ${path}。`,
     "http.client": "无法建立网络连接。",
     "net.proxy": "代理地址无效，请检查网络代理设置、环境变量或系统代理配置。",
@@ -1042,6 +1044,7 @@ export const en: ErrorsText = {
     "updateBackup.badSnapshot": "The settings from the page were incomplete, so nothing was backed up and the update was not installed.",
     "updateBackup.corrupt": ({ path }) => `This backup is damaged (${path} doesn't match) and can't be restored.`,
     "updateBackup.notFound": "This backup no longer exists.",
+    "updateBackup.cancelFailed": "Going back didn't finish, and the mark to restore the old backup could not be cleared, so your to-dos and other data will be replaced by it on the next start. Don't restart Fuyu yet; try going back again.",
     "file.undo": ({ path }) => `Could not undo ${path}.`,
     "http.client": "Could not set up the connection.",
     "net.proxy": "The proxy address is not valid. Check the network proxy setting, environment variables or system proxy.",
