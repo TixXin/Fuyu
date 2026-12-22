@@ -1,0 +1,54 @@
+import { createHash } from "node:crypto";
+import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { alive } from "../heavy/queue.mjs";
+import { git } from "./settings.mjs";
+
+const JOURNAL = "fuyu-sync-journal.json";
+const STALE_MS = 60 * 60_000;
+
+const journalFile = (cwd) => path.resolve(cwd, git(["rev-parse", "--git-path", JOURNAL], cwd));
+export const contentHash = (content) => createHash("sha256").update(content).digest("hex");
+
+export function readJournal(cwd) {
+  let raw;
+  try {
+    raw = readFileSync(journalFile(cwd), "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return { torn: true };
+  }
+}
+
+export function journalBusy({ pid, since }) {
+  return pid !== process.pid && alive(pid) && Date.now() - since < STALE_MS;
+}
+
+function save(file, entry, flag) {
+  writeFileSync(file, JSON.stringify({ ...entry, pid: process.pid, since: Date.now() }), { flag, flush: true });
+}
+
+export function openJournal(cwd, entry) {
+  try {
+    save(journalFile(cwd), entry, "wx");
+    return true;
+  } catch (error) {
+    if (error.code === "EEXIST") return false;
+    throw error;
+  }
+}
+
+export function claimJournal(cwd, entry) {
+  const file = journalFile(cwd);
+  save(`${file}.${process.pid}`, entry, "w");
+  renameSync(`${file}.${process.pid}`, file);
+}
+
+export function closeJournal(cwd) {
+  rmSync(journalFile(cwd), { force: true });
+}

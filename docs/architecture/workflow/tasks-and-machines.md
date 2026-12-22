@@ -33,7 +33,7 @@ Mac 和 Windows 各有一份本地 `main`，由 Mac 发起、直接用 git 互�
 
 对方来的提交和本机的一样：照走受保护路径的审查、批次上限和 `mq:verify`。`land-alert.json` 在时照样同步，只是不推。
 
-**配对**：在 Mac 的主工作区写 `git config fuyu.peer <ssh 主机>:<仓库目录>`（目录用正斜杠，写成 `ssh://` 不行）；没写就什么都不做。第一次那边的脚本还没有这个功能时，按提示在那台跑一次 `git merge --ff-only peer/main`。不再配对时两台都要删掉 `refs/remotes/peer/*`，否则没写 `fuyu.peer` 的那台会一直当自己是跟随的一方，不让推 PR。
+**配对**：在 Mac 的主工作区写 `git config fuyu.peer <ssh 主机>:<仓库目录>`（目录用正斜杠，写成网址、指向 GitHub 这类公开托管或和 `origin` 相同的都会被拒绝）；没写就什么都不做。第一次那边的脚本还没有这个功能时，按提示在那台跑一次 `git merge --ff-only peer/main`。不再配对时两台都要删掉 `refs/remotes/peer/*`，否则没写 `fuyu.peer` 的那台会一直当自己是跟随的一方，不让推 PR。
 
 **给另一台机器的提示词**：要做的事、实测清单先写进任务文件或 issue 并提交，提示词只写三样，不重复任务里的内容：
 

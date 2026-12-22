@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { INTEGRATION_BRANCH, LOCKFILES, mainCheckoutOf, tryGit } from "./settings.mjs";
 import { syncAround } from "./syncAround.mjs";
+import { resume } from "./syncResume.mjs";
 
 function dependencyNames(main, rev) {
   const raw = tryGit(["show", `${rev}:package.json`], main);
@@ -44,8 +45,7 @@ function reportFailed({ failed, left = [], stopped, unfinished }) {
 function reportBlocked({ conflicts = [], blocked = [], moved = false, busy = null, unfinished = false, ...rest }) {
   if (rest.failed) reportFailed({ ...rest, unfinished });
   if (unfinished) {
-    console.error(`[sync] ${INTEGRATION_BRANCH} had already moved and got another commit on top, but the files were not brought along: git status shows origin's changes as undone. Do not commit those.`);
-    return 0;
+    console.error(`[sync] ${INTEGRATION_BRANCH} already moved, but the files it brings are not all written yet, so git status shows them as staged changes. Do not commit those; run pnpm mq:sync again to finish.`);
   }
   if (busy === "index.lock") console.error(`[sync] another git process kept index.lock the whole time; left untouched. Run pnpm mq:sync again later.`);
   if (busy === "files") console.error(`[sync] uncommitted files changed while syncing; left untouched. Run pnpm mq:sync again.`);
@@ -58,12 +58,23 @@ function reportBlocked({ conflicts = [], blocked = [], moved = false, busy = nul
   return 0;
 }
 
-export function bringUp(main, upstream, label = upstream) {
+function guarded(work) {
   try {
-    return syncAround(main, upstream, label);
+    return work();
   } catch (error) {
     return { ok: false, failed: error.message.trim().split("\n").slice(0, 3).join(" "), stopped: true };
   }
+}
+
+export const bringUp = (main, upstream, label = upstream) => guarded(() => syncAround(main, upstream, label));
+export const finishLeftover = (main) => guarded(() => resume(main));
+
+function finishLast(main) {
+  const last = finishLeftover(main);
+  if (last.resumed) console.log(`[sync] finished the last sync, which was cut off while writing files.`);
+  if (last.recommitted?.length) console.error(`[sync] ${last.recommitted.join(", ")} was committed in between and may have lost the change that came in; check git log -p -- <file>`);
+  if (last.raced?.length) console.error(`[sync] ${last.raced.join(", ")} changed while syncing; left as the other session wrote it.`);
+  return last;
 }
 
 export function sync(cwd = process.cwd()) {
@@ -79,6 +90,8 @@ export function sync(cwd = process.cwd()) {
     console.error(`[sync] the main checkout is on '${branch || "?"}', not ${INTEGRATION_BRANCH}; left untouched.`);
     return 0;
   }
+  const last = finishLast(main);
+  if (!last.ok) return reportBlocked(last);
   const before = tryGit(["rev-parse", "--short", "HEAD"], main).out.trim();
   tryGit(["fetch", "origin", "--quiet"], main);
   const upstream = `origin/${INTEGRATION_BRANCH}`;

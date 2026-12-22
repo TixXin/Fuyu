@@ -23,13 +23,13 @@ export const commit = (dir, file, content, message = `edit ${file}`) => {
   return head(dir);
 };
 
-export function twoMachines(work) {
+export async function twoMachines(work) {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), "mq-peer-")));
   const [origin, mac, win, dispatch] = ["origin.git", "mac", "win", "dispatch"].map((name) => path.join(root, name));
   try {
     git(["init", "-q", "--bare", "-b", "main", origin], root);
     for (const dir of [mac, win]) {
-      git(["clone", "-q", "-c", "core.autocrlf=false", "-c", "user.email=t@t", "-c", `user.name=${path.basename(dir)}`, origin, dir], root);
+      git(["clone", "-q", "-c", "core.autocrlf=false", "-c", `core.hooksPath=${path.join(dir, ".git", "hooks")}`, "-c", "user.email=t@t", "-c", `user.name=${path.basename(dir)}`, origin, dir], root);
       if (dir === mac) {
         git(["checkout", "-q", "-B", "main"], mac);
         commit(mac, "f.txt", lines(), "base");
@@ -43,7 +43,7 @@ export function twoMachines(work) {
       said.length = 0;
       return peerSync({ cwd: mac, env: { FUYU_DISPATCH_DIR: dispatch }, log: (line) => said.push(line), wake: (_dir, message) => (woken.push(message), { ok: true, via: "test", tried: [] }), notifyUser: () => {}, ...deps });
     };
-    work({ origin, mac, win, dispatch, sync, said, woken });
+    await work({ origin, mac, win, dispatch, sync, said, woken });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

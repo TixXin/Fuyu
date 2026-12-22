@@ -3,8 +3,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { answerLine, parsePeer, readAnswer } from "../../../scripts/mq/peerLink.mjs";
+import { answerLine, firstReason, parsePeer, readAnswer, unreachable } from "../../../scripts/mq/peerLink.mjs";
 import { noteTrouble, remakeCommand } from "../../../scripts/mq/peerReport.mjs";
+import { commit, git, twoMachines } from "./twoMachines.mjs";
 
 test("peer addresses: ssh hosts, plain folders and Windows drives; odd folder names are refused before reaching a remote shell", () => {
   assert.equal(parsePeer(" "), null);
@@ -12,6 +13,38 @@ test("peer addresses: ssh hosts, plain folders and Windows drives; odd folder na
   assert.equal(parsePeer("C:/work/app").host, null);
   assert.equal(parsePeer("/work/app").host, null);
   for (const bad of ["box:/a b", "box:/a;rm", "box:$(id)", "box:E:\\app"]) assert.ok(parsePeer(bad).error, bad);
+});
+
+test("web addresses, public code hosts and origin itself are never taken as the other machine", () => twoMachines(({ origin, mac, win, sync, said }) => {
+  for (const bad of ["https://github.com/a/b", "ssh://box/work/app", "git@github.com:a/b.git", "ssh.github.com:a/b.git", "git@gitlab.com:a/b"]) assert.ok(parsePeer(bad).error, bad);
+  assert.equal(parsePeer("me@github.company.lan:/work/app").error, undefined);
+  const before = git(["for-each-ref"], origin);
+  for (const url of [origin, `${origin}/`]) {
+    git(["config", "fuyu.peer", url], mac);
+    commit(mac, "mac.txt", `${url}\n`);
+    assert.equal(sync().state, "failed");
+    assert.match(said.join("\n"), /和 origin 是同一个地址/);
+  }
+  assert.equal(git(["for-each-ref"], origin), before);
+  git(["config", "fuyu.peer", win], mac);
+  assert.equal(sync().state, "synced");
+}));
+
+test("the reason shown is the first line that explains something, and only an unreachable host counts as offline", () => {
+  const git = "fatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.\n";
+  const reasons = [
+    ["ssh: connect to host box port 22: Operation timed out", true],
+    ["ssh: connect to host box port 22: Connection refused", true],
+    ["ssh: Could not resolve hostname box: nodename nor servname provided, or not known", true],
+    ["me@box: Permission denied (publickey).", false],
+    ["Host key verification failed.", false],
+  ];
+  for (const [line, offline] of reasons) {
+    const why = firstReason(`** WARNING: connection is not using a post-quantum key exchange algorithm.\r\n${line}\r\n${git}`);
+    assert.equal(why, line);
+    assert.equal(unreachable(why), offline, line);
+  }
+  assert.equal(firstReason("To box:/work/app\n ! [rejected] main -> main (non-fast-forward)\nerror: failed to push\n"), "! [rejected] main -> main (non-fast-forward)");
 });
 
 test("the answer survives a remote shell that garbles non-ASCII output and prints other lines", () => {

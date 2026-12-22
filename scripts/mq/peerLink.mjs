@@ -6,8 +6,13 @@ import { INTEGRATION_BRANCH, tryGit } from "./settings.mjs";
 export const PEER_KEY = "fuyu.peer";
 export const PEER_MAIN = "peer/main";
 export const PEER_SENT = "peer/sent";
+export const PEER_HELD = "peer/held";
 const ORIGIN_MAIN = `refs/remotes/origin/${INTEGRATION_BRANCH}`;
 const SSH = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=6", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4", "-o", "ControlMaster=no"];
+const UNREACHABLE = /timed out|connection refused|could not resolve host|no route to host|network is (unreachable|down)|host is down/i;
+export const unreachable = (why) => UNREACHABLE.test(why);
+const NOISE = /^(warning:|\*\*|To |remote:\s*$)/i;
+const PUBLIC_HOST = /(^|\.)(github\.com|gitlab\.com|bitbucket\.org|gitee\.com|gitcode\.com|codeberg\.org|sr\.ht|dev\.azure\.com|visualstudio\.com)$/i;
 const SAFE_DIR = /^[\w./:-]+$/;
 const TIMEOUT_MS = { ask: 45_000, move: 300_000 };
 const ANSWER = "FUYU-PEER ";
@@ -16,15 +21,33 @@ const MQ = fileURLToPath(new URL("./mq.mjs", import.meta.url));
 export function parsePeer(value) {
   const url = (value ?? "").trim();
   if (!url) return null;
+  if (url.includes("://")) return { error: `${PEER_KEY} 写成 <ssh 主机>:<仓库目录>，不写网址（${url}）。` };
   const ssh = /^(\w[\w.@-]+):(.+)$/.exec(url);
   if (!ssh) return { url, dir: url, host: null };
+  if (PUBLIC_HOST.test(ssh[1].split("@").at(-1))) return { error: `${PEER_KEY} 指向公开托管的 ${ssh[1]}，两台机器只直接互传，不经过它。` };
   if (!SAFE_DIR.test(ssh[2])) return { error: `${PEER_KEY} 里的目录 ${ssh[2]} 只能用英文字母、数字和 . _ - / :（反斜杠写成 /）。` };
   return { url, host: ssh[1], dir: ssh[2].replace(/\/+$/, "") };
 }
 
 export function configuredPeer(root) {
   const found = tryGit(["config", "--local", "--get", PEER_KEY], root);
-  return found.ok ? parsePeer(found.out) : null;
+  const peer = found.ok ? parsePeer(found.out) : null;
+  if (!peer || peer.error) return peer;
+  const origin = tryGit(["config", "--get", "remote.origin.url"], root).out;
+  return sameAddress(root, peer.url, origin) ? { error: `${PEER_KEY} 和 origin 是同一个地址，要写另一台机器上的仓库目录。` } : peer;
+}
+
+function sameAddress(root, one, two) {
+  const [a, b] = [one, two].map((url) => {
+    const plain = url.trim().replace(/^file:\/\//, "").replace(/\/+$/, "").replace(/\.git$/, "");
+    return /^\w[\w.@-]+:/.test(plain) ? plain.replace(/^[^@:]+@/, "") : path.resolve(root, plain);
+  });
+  return a === b;
+}
+
+export function firstReason(output) {
+  const lines = output.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  return lines.find((line) => !NOISE.test(line)) ?? lines[0] ?? "没有说明原因";
 }
 
 function plainEnv() {
@@ -34,7 +57,7 @@ function plainEnv() {
 function remoteGit(root, args, timeout) {
   const env = { ...plainEnv(), GIT_SSH_COMMAND: ["ssh", ...SSH].join(" "), GIT_TERMINAL_PROMPT: "0" };
   const result = spawnSync("git", args, { cwd: root, env, encoding: "utf8", timeout, maxBuffer: 1 << 26, windowsHide: true });
-  return { ok: result.status === 0, out: result.stdout ?? "", why: `${result.stderr || result.error?.message || ""}`.trim() };
+  return { ok: result.status === 0, out: result.stdout ?? "", why: firstReason(result.stderr || result.error?.message || "") };
 }
 
 export function followsPeer(root) {
@@ -49,14 +72,15 @@ export const ONE_EXIT = [
 
 export function askHeads(root, peer) {
   const asked = remoteGit(root, ["ls-remote", peer.url, `refs/heads/${INTEGRATION_BRANCH}`, ORIGIN_MAIN, `refs/remotes/${PEER_MAIN}`], TIMEOUT_MS.ask);
-  if (!asked.ok) return { ok: false, why: asked.why };
+  if (!asked.ok) return { ok: false, offline: unreachable(asked.why), why: asked.why };
   const heads = new Map(asked.out.split("\n").filter(Boolean).map((line) => line.split("\t").reverse()));
   const main = heads.get(`refs/heads/${INTEGRATION_BRANCH}`);
   return main ? { ok: true, main, origin: heads.get(ORIGIN_MAIN) ?? null, shared: heads.get(`refs/remotes/${PEER_MAIN}`) ?? null } : { ok: false, why: `${peer.url} 上没有 ${INTEGRATION_BRANCH}` };
 }
 
-export function fetchPeer(root, peer) {
-  return remoteGit(root, ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", peer.url, `+refs/heads/${INTEGRATION_BRANCH}:refs/remotes/${PEER_MAIN}`], TIMEOUT_MS.move);
+export function fetchPeer(root, peer, { held }) {
+  const refs = [`+refs/heads/${INTEGRATION_BRANCH}:refs/remotes/${PEER_MAIN}`, held && `+refs/remotes/${PEER_MAIN}:refs/remotes/${PEER_HELD}`].filter(Boolean);
+  return remoteGit(root, ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", peer.url, ...refs], TIMEOUT_MS.move);
 }
 
 export function handOver(root, peer, { main, origin }) {

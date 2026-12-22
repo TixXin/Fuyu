@@ -10,8 +10,10 @@
 - `mq:wait` 报告合入了，但本地 `main` 没跟上：`mq:sync` 会列出挡路的文件和原因（没提交的改动和 `origin/main` 改了同一处这类），等那些文件提交后再 `pnpm mq:sync`。land 说「改在仓库内部合并」之后也是这种情况。
 - land 说「本地的提交和 origin/main 冲突，什么都没动」：两边的提交真的有内容冲突，land 列出冲突的文件。`git status` 里没有别人没提交的已跟踪文件时，才能自己 `git merge origin/main` 解决、提交，再 land；有的话不要 `git merge`（F58），先找改那些文件的会话或全局总控。
 - **两台机器同步不上**（`mq:peer`，只在 Mac 上处理）：状态在 `~/.fuyu-dispatch/peer-trouble.json`，同步成功后自己清掉，不用手动删。
-  - 两边的提交冲突：在独立克隆里 `git pull --rebase origin main`，再 `git fetch origin refs/remotes/peer/main`、`git merge FETCH_HEAD`，解决后提交、跑 `pnpm test:changed`、`pnpm mq:bring`，最后在主工作区 `pnpm mq:peer` 传过去。只解决这一次，Windows 上不再解决一遍。锁文件和生成的文件不手合：取任一边的版本，再跑报警里给的命令重新生成。
+  - 两边的提交冲突：在独立克隆里 `git pull --rebase origin main`，再 `git fetch origin refs/remotes/peer/main`、`git merge FETCH_HEAD`，解决后提交、跑 `pnpm test:changed`、`pnpm mq:bring`，最后在主工作区 `pnpm mq:peer` 传过去。合并以后 `mq:bring` 退出码 3 时用 `git pull --no-rebase origin main`，不用 `--rebase`：变基会拆掉合并、换掉对方的提交号，冲突又回来。只解决这一次，Windows 上不再解决一遍。锁文件和生成的文件不手合：取任一边的版本，再跑报警里给的命令重新生成。
   - 没提交的改动挡着：哪边的文件就等哪边的会话提交，下一轮自己跟上；超过 2 小时会叫人。
+  - 说「写文件写到一半停了，还补不完」：上一轮移动 `main` 之后被杀，`git status` 里那些「已暂存」的是还没写出来的新内容，提交它们会撤掉对方的改动。按列出的文件处理挡路的改动，再跑一次 `pnpm mq:peer`（那台自己跑 `pnpm mq:sync` 也行）；记录在 `.git/fuyu-sync-journal.json`，补完自己删，不手动删。
+  - 问不到对方（目录不对、密钥失效、主机指纹变了、仓库归属不对）：半小时没好就叫人，按报警里的原因修。连不上（关机、没联网）不算故障，超过一天才提醒一次，记在 `~/.fuyu-dispatch/peer-away.json`。
   - 对方没有 `peer-follow`：那边的脚本太旧，在那台跑一次 `git merge --ff-only peer/main`。
   - 传不过去、报 non-fast-forward：已经给过对方的提交被改写了（绕过了钩子）。先找出是谁改写的、两边差哪些提交，不强推。
   - 提示对方的依赖变了：在那台的桌面终端里跑 `pnpm install`，ssh 会话里装不了。

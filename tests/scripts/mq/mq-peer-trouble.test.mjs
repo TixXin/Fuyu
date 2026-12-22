@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { commit, git, head, ids, lines, status, text, twoMachines, write } from "./twoMachines.mjs";
@@ -60,11 +60,14 @@ test("both machines blocked for several rounds still converge later without forc
 
 test("an unreachable machine is skipped, and everything goes over once it is back", () => twoMachines(({ mac, win, sync, woken }) => {
   const mine = commit(mac, "mac.txt", "mac\n");
-  renameSync(win, `${win}-off`);
-  assert.equal(sync().state, "offline");
+  const hour = 60 * 60_000;
+  git(["config", "fuyu.peer", "no-such-machine.invalid:/work/app"], mac);
+  assert.equal(sync({ now: 1 }).state, "offline");
   assert.equal(head(mac), mine);
-  assert.equal(woken.length, 0);
-  renameSync(`${win}-off`, win);
+  assert.equal(woken.length, 0, "a machine that is off overnight is normal");
+  for (const at of [25, 90]) sync({ now: at * hour + 1 });
+  assert.equal(woken.length, 1, "more than a day is worth one message");
+  git(["config", "fuyu.peer", win], mac);
   assert.equal(sync().state, "synced");
   assert.equal(head(win), mine);
 }));
@@ -80,3 +83,51 @@ test("a commit made on the other machine in the middle of a round is picked up b
   assert.equal(text(mac, "late.txt"), "late\n");
   assert.equal(status(mac) + status(win), "");
 }));
+
+test("a wrong folder is a failure to report, not a machine that is switched off", () => twoMachines(({ mac, win, sync, said, woken }) => {
+  commit(mac, "mac.txt", "mac\n");
+  renameSync(win, `${win}-moved`);
+  assert.equal(sync({ now: 1 }).state, "failed");
+  assert.match(said.join("\n"), /does not appear to be a git repository|does not exist/);
+  sync({ now: 31 * 60_000 });
+  assert.equal(woken.length, 1);
+  renameSync(`${win}-moved`, win);
+  assert.equal(sync().state, "synced");
+}));
+
+test("a lock left behind by a process id that is in use again is reported after a day", () => twoMachines(({ mac, sync, woken }) => {
+  const day = 24 * 60 * 60_000;
+  writeFileSync(path.join(mac, ".git", "fuyu-peer.lock"), JSON.stringify({ pid: process.pid, host: "h", since: 0 }));
+  assert.equal(sync({ now: 1 }).state, "busy");
+  assert.equal(woken.length, 0);
+  sync({ now: day + 2 });
+  assert.equal(woken.length, 1);
+  assert.match(woken[0], /fuyu-peer\.lock/);
+}));
+
+test("commits that reached the other machine in a push reported as failed do not block later rounds", () => {
+  const refuseOrigin = (win) => {
+    const hook = path.join(win, ".git", "hooks", "update");
+    mkdirSync(path.dirname(hook), { recursive: true });
+    writeFileSync(hook, `#!/bin/sh\n[ "$1" = refs/remotes/origin/main ] && exit 1\nexit 0\n`, { mode: 0o755 });
+    return () => rmSync(hook);
+  };
+  return Promise.all([false, true].map((unrecorded) => twoMachines(({ mac, win, sync }) => {
+    sync();
+    commit(mac, "landed.txt", "landed\n");
+    git(["push", "-q", "origin", "main"], mac);
+    commit(mac, "mac.txt", "mac\n");
+    commit(win, "win.txt", "win\n");
+    const allow = refuseOrigin(win);
+    assert.equal(sync().state, "failed");
+    const reached = git(["rev-parse", "refs/remotes/peer/main"], win);
+    assert.notEqual(reached, head(win));
+    allow();
+    if (unrecorded) git(["update-ref", "-d", "refs/remotes/peer/sent"], mac);
+    commit(mac, "later.txt", "later\n");
+    assert.equal(sync().state, "synced");
+    assert.equal(head(mac), head(win));
+    assert.ok(ids(win).includes(reached));
+    assert.equal(status(mac) + status(win), "");
+  })));
+});

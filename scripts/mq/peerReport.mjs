@@ -9,6 +9,7 @@ import { PEER_MAIN } from "./peerLink.mjs";
 import { tryGit } from "./settings.mjs";
 
 export const TROUBLE_FILE = "peer-trouble.json";
+export const AWAY_FILE = "peer-away.json";
 const REMIND_MS = 6 * 60 * 60_000;
 const REMAKE = [
   [/(^|\/)pnpm-lock\.yaml$/, "pnpm install --lockfile-only"],
@@ -52,7 +53,7 @@ export function conflictReport(root, files) {
   return [
     `两台机器的提交改了同一处，两边都没动。冲突的文件：`,
     ...each,
-    "只在这台解决一次：在独立克隆里 git pull --rebase origin main，再 git fetch origin refs/remotes/peer/main、git merge FETCH_HEAD，解决、提交、跑 pnpm test:changed，然后 pnpm mq:bring，最后 pnpm mq:peer 传过去。",
+    "只在这台解决一次：在独立克隆里 git pull --rebase origin main，再 git fetch origin refs/remotes/peer/main、git merge FETCH_HEAD，解决、提交、跑 pnpm test:changed，然后 pnpm mq:bring，最后 pnpm mq:peer 传过去。合并以后 mq:bring 说主工作区有新提交时，用 git pull --no-rebase origin main：--rebase 会拆掉这次合并、换掉对方的提交号，冲突又回来。",
   ].join("\n");
 }
 
@@ -64,16 +65,16 @@ function readTrouble(file) {
   }
 }
 
-export function clearTrouble(dir) {
-  rmSync(path.join(dir, TROUBLE_FILE), { force: true });
+export function clearTrouble(dir, name = TROUBLE_FILE) {
+  rmSync(path.join(dir, name), { force: true });
 }
 
-export function noteTrouble(dir, { key, summary, message, graceMs = 0 }, { now = Date.now(), wake = wakeLander, notifyUser = notify } = {}) {
-  const file = path.join(dir, TROUBLE_FILE);
+export function noteTrouble(dir, { key, summary, message, graceMs = 0, remindMs = REMIND_MS, name = TROUBLE_FILE }, { now = Date.now(), wake = wakeLander, notifyUser = notify } = {}) {
+  const file = path.join(dir, name);
   const before = readTrouble(file);
   const same = before?.key === key ? before : null;
   const record = { key, since: same?.since ?? now, alertedAt: same?.alertedAt ?? null, summary, message };
-  const due = now - record.since >= graceMs && (record.alertedAt === null || now - record.alertedAt >= REMIND_MS);
+  const due = now - record.since >= graceMs && (record.alertedAt === null || now - record.alertedAt >= remindMs);
   if (due) record.alertedAt = now;
   mkdirSync(dir, { recursive: true });
   writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`);
