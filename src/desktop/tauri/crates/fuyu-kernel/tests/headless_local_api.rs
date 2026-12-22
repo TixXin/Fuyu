@@ -167,6 +167,13 @@ fn the_local_api_keeps_its_guards_and_only_serves_its_own_routes() {
     assert_eq!(client.call("GET", "/v1/todos", ""), (503, refused("Todos are switched off in Fuyu.")));
     assert_eq!(client.call("POST", "/v1/ask", r#"{"source":"ci","title":"Ship?"}"#), (503, refused("The island is not open.")));
 
+    let blocked = path.with_extension("json.tmp");
+    fs::create_dir(&blocked).unwrap();
+    assert!(local_api::reset_token().is_err());
+    assert_eq!(saved(&path)["token"], json!(client.token));
+    assert_eq!(client.call("GET", "/v1/health", "").0, 200, "a token that could not be saved does not replace the one scripts read");
+    fs::remove_dir(&blocked).unwrap();
+
     local_api::reset_token().unwrap();
     assert_eq!(client.call("GET", "/v1/health", ""), (401, refused("Missing or wrong access token.")));
     let renewed = Client::saved_in(&path);

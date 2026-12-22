@@ -180,8 +180,9 @@ pub fn reset_token() -> Result<LocalApiInfo, String> {
     let service = service()?;
     {
         let mut config = config(service);
-        config.token = config::generate_token()?;
-        save_config(&service.path, &config)?;
+        let renewed = LocalApiConfig { token: config::generate_token()?, ..config.clone() };
+        save_config(&service.path, &renewed)?;
+        *config = renewed;
     }
     info()
 }

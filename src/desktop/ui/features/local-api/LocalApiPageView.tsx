@@ -109,7 +109,7 @@ export function LocalApiPageView({
             />
             <SettingsRow
               title={<SettingsIconTitle icon={<RefreshCw size={14} strokeWidth={2} />}>{t.resetToken}</SettingsIconTitle>}
-              hint={t.resetTokenHint}
+              description={t.resetTokenHint}
               since="off"
               control={
                 <SettingsInlineConfirm
