@@ -36,6 +36,7 @@ export const PAGES = [
   "timer/desktop-widgets.html?test=1",
   "timer/desktop-widget-presets.html?test=1",
   "timer/desktop-widget-names.html?test=1",
+  "timer/desktop-widgets-services.html?test=1",
   "island/tuck-hint.html?test=1",
   "island/first-hints.html?test=1",
   "island/island-resize.html?test=1",
