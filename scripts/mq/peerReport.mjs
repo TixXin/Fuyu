@@ -6,7 +6,8 @@ import { TASKS_DIR, readAll } from "../tasks/taskRepo.mjs";
 import { notify, selfcheck } from "./autolandAlert.mjs";
 import { wakeLander, wakeNote } from "./autolandWake.mjs";
 import { PEER_MAIN } from "./peerLink.mjs";
-import { tryGit } from "./settings.mjs";
+import { INTEGRATION_BRANCH, tryGit } from "./settings.mjs";
+import { recoverWith } from "./sync.mjs";
 
 export const TROUBLE_FILE = "peer-trouble.json";
 export const AWAY_FILE = "peer-away.json";
@@ -18,6 +19,20 @@ const REMAKE = [
   [/(^|\/)searchIndex\.json$/, "pnpm settings:index"],
   [/^packages\/plugin-services\/src\/generated\//, "pnpm gen:rust-types"],
 ];
+
+export function whyStuck({ unfinished, undone = [], ...rest }) {
+  if (undone.length) return `${INTEGRATION_BRANCH} 已经前移，但这些没提交的文件还没合上新来的改动，内容还是那个会话写的。先别提交它们，下一轮会接着合：${undone.map(({ file, why, original, output }) => `\n    ${file}：${why}\n      原内容 ${recoverWith(original, file)}\n      合好的 ${recoverWith(output, file)}`).join("")}`;
+  return unfinished ? `上一轮写文件写到一半停了，还补不完，git status 里那些「已暂存」的先别提交：${whyLeft(rest)}` : whyLeft(rest);
+}
+
+function whyLeft({ blocked = [], busy, moved, branch, why, failed, left = [] }) {
+  if (failed) return `写文件时出错：${failed}${left.length ? `；这些没能还原，或者读不出来没法核对：${left.join("、")}` : ""}`;
+  if (blocked.length) return `没提交的改动挡着：${blocked.map((entry) => `${entry.file}（${entry.why}）`).join("、")}`;
+  if (busy) return `git 正被别的进程占着（${busy}）`;
+  if (moved) return `${INTEGRATION_BRANCH} 刚有新提交`;
+  if (branch) return `不在 ${INTEGRATION_BRANCH} 上（${branch}）`;
+  return why || "原因不明";
+}
 
 export function remakeCommand(file) {
   return REMAKE.find(([pattern]) => pattern.test(file))?.[1] ?? null;

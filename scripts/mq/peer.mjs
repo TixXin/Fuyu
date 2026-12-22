@@ -5,7 +5,7 @@ import { dispatchDir } from "./autolandAlert.mjs";
 import { claimClashes, tell } from "./peerClaims.mjs";
 import { PEER_HELD, PEER_MAIN, PEER_SENT, answerLine, askHeads, configuredPeer, fetchPeer, handOver, peerLock, takePeerLock } from "./peerLink.mjs";
 import { applyRewrite, pendingRewrite } from "./peerRewrite.mjs";
-import { AWAY_FILE, CLASH_FILE, clearTrouble, conflictReport, noteTrouble } from "./peerReport.mjs";
+import { AWAY_FILE, CLASH_FILE, clearTrouble, conflictReport, noteTrouble, whyStuck } from "./peerReport.mjs";
 import { INTEGRATION_BRANCH, git, mainCheckoutOf, tryGit } from "./settings.mjs";
 import { bringUp, finishLeftover, lockfileChanged, refreshDependencies } from "./sync.mjs";
 import { changedBetween } from "./syncAround.mjs";
@@ -35,19 +35,6 @@ function joined(root) {
   return [PEER_SENT, PEER_HELD, PEER_MAIN].reduce((sofar, theirs) => (sofar.rev ? join(root, sofar.rev, theirs) : sofar), { rev: shaOf(root, "HEAD") });
 }
 
-function whyStuck({ unfinished, ...rest }) {
-  return unfinished ? `上一轮写文件写到一半停了，还补不完，git status 里那些「已暂存」的先别提交：${whyLeft(rest)}` : whyLeft(rest);
-}
-
-function whyLeft({ blocked = [], busy, moved, branch, why, failed, left = [] }) {
-  if (failed) return `写文件时出错：${failed}${left.length ? `；这些已经是新版本、没能还原：${left.join("、")}` : ""}`;
-  if (blocked.length) return `没提交的改动挡着：${blocked.map((entry) => `${entry.file}（${entry.why}）`).join("、")}`;
-  if (busy) return `git 正被别的进程占着（${busy}）`;
-  if (moved) return `${INTEGRATION_BRANCH} 刚有新提交`;
-  if (branch) return `不在 ${INTEGRATION_BRANCH} 上（${branch}）`;
-  return why || "原因不明";
-}
-
 function newerOrigin(root, theirs) {
   const mine = shaOf(root, `origin/${INTEGRATION_BRANCH}`);
   if (!mine || mine === theirs) return null;
@@ -57,7 +44,6 @@ function newerOrigin(root, theirs) {
 function finishLast(root, say) {
   const last = finishLeftover(root);
   if (last.resumed) say("上一轮写文件写到一半停了，已经补完");
-  if (last.raced?.length) say(`${last.raced.join("、")} 在同步时被改了，按那个会话写的留着，git diff 里会看到对方的改动像被撤掉，要补回去`);
   if (last.recommitted?.length) say(recommittedNote(last.recommitted));
   return last;
 }
@@ -70,12 +56,12 @@ function tellSame(root, peer, head) {
   const theirs = tell(root, peer, { target: head });
   if (theirs.ok) return { state: "same", theirs };
   if (theirs.moved) return { state: "again" };
-  return { state: theirs.silent ? "failed" : "blocked", why: `对方${whyStuck(theirs)}` };
+  return { state: theirs.silent ? "failed" : "blocked", unfinished: theirs.unfinished, why: `对方${whyStuck(theirs)}` };
 }
 
 function step(root, peer, say) {
   const last = finishLast(root, say);
-  if (!last.ok) return { state: "blocked", why: `本机${whyStuck(last)}` };
+  if (!last.ok) return { state: "blocked", unfinished: last.unfinished, why: `本机${whyStuck(last)}` };
   const heads = askHeads(root, peer);
   if (!heads.ok) return { state: heads.offline ? "offline" : "failed", why: heads.offline ? heads.why : `问不到对方：${heads.why}` };
   const head = shaOf(root, "HEAD");
@@ -96,16 +82,17 @@ function step(root, peer, say) {
   const handed = handOver(root, peer, { main: rev === heads.shared ? null : rev, origin });
   if (!handed.ok) return { state: "failed", why: `传不过去：${handed.why}` };
   const stuck = [];
+  let unfinished = false;
   let again = false;
   if (rev !== head) {
     const local = bringUp(root, rev, PEER_MAIN);
     if (local.ok) {
       say(`本机 ${head.slice(0, 9)} → ${git(["rev-parse", "--short=9", "HEAD"], root)}`);
       if (local.kept.length) say(`绕开了没提交的文件，改动还在：${local.kept.join("、")}`);
-      if (local.raced.length) say(`${local.raced.join("、")} 在同步时被改了，按那个会话写的留着，git diff 里会看到对方的改动像被撤掉，要补回去`);
       refreshDependencies(root, head, shaOf(root, "HEAD"));
     } else if (local.moved || local.conflicts?.length) again = true;
     else stuck.push(`本机${whyStuck(local)}`);
+    unfinished ||= Boolean(local.unfinished);
   }
   const theirs = tell(root, peer, { target: rev });
   sayTheirRepair(theirs, say);
@@ -113,13 +100,13 @@ function step(root, peer, say) {
     if (theirs.ok) {
       say(`对方 ${heads.main.slice(0, 9)} → ${rev.slice(0, 9)}`);
       if (theirs.kept?.length) say(`对方绕开了没提交的文件：${theirs.kept.join("、")}`);
-      if (theirs.raced?.length) say(`对方的 ${theirs.raced.join("、")} 在同步时被改了，按那边会话写的留着，要补上这次的改动`);
       if (theirs.lockfile) say("对方的依赖变了，在那台的桌面终端里跑一次 pnpm install（ssh 会话里装不了）");
     } else if (theirs.moved) again = true;
     else if (theirs.silent) return { state: "failed", why: `对方没跟上：${theirs.why}。那边的脚本太旧时，在那台跑一次 git merge --ff-only ${PEER_MAIN}` };
     else stuck.push(`对方${whyStuck(theirs)}`);
+    unfinished ||= Boolean(theirs.unfinished);
   }
-  if (stuck.length) return { state: "blocked", why: stuck.join("；") };
+  if (stuck.length) return { state: "blocked", unfinished, why: stuck.join("；") };
   return { state: again || shaOf(root, "HEAD") !== rev ? "again" : "synced", rev };
 }
 
@@ -208,10 +195,10 @@ function attempt(root, peer, say) {
 }
 
 export function peerCommand() {
-  const { state } = peerSync({ budgetMs: BY_HAND_MS });
+  const { state, unfinished } = peerSync({ budgetMs: BY_HAND_MS });
   if (state === "off") console.log("[peer] 没有配对方的地址（git config fuyu.peer），什么都不做");
   if (state === "same") console.log("[peer] 两边一样");
-  return ["conflict", "failed"].includes(state) ? 1 : 0;
+  return unfinished || ["conflict", "failed"].includes(state) ? 1 : 0;
 }
 
 export function follow(root, { target, claims, rewrite }) {
@@ -231,10 +218,10 @@ function catchUp(root, target, rewrite) {
     if (!last.ok) return last;
     const repair = { repaired: Boolean(last.resumed), recommitted: last.recommitted ?? [] };
     const head = shaOf(root, "HEAD");
-    if (contains(root, head, target)) return { ok: true, kept: [], raced: last.raced ?? [], lockfile: false, ...repair };
+    if (contains(root, head, target)) return { ok: true, kept: [], lockfile: false, ...repair };
     if (!contains(root, target, head)) return { ok: false, moved: true };
     const done = bringUp(root, target, PEER_MAIN);
-    return done.ok ? { ok: true, kept: done.kept, raced: [...(last.raced ?? []), ...done.raced], lockfile: lockfileChanged(changedBetween(root, head, target)), ...repair } : done;
+    return done.ok ? { ok: true, kept: done.kept, lockfile: lockfileChanged(changedBetween(root, head, target)), ...repair } : done;
   } finally {
     lock.release();
   }

@@ -1,11 +1,11 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { LOCK_ERROR, retryOnLock, waitForIndex } from "./indexLock.mjs";
 import { git, tryGit } from "./settings.mjs";
-import { onDisk, readBlob, shaIn, standsIn, storeBlob, undoWritten, workTreeForm } from "./syncFiles.mjs";
-import { closeJournal, contentHash, openJournal } from "./syncJournal.mjs";
+import { onDisk, readBlob, replaceEdited, shaIn, standsIn, storeBlob, undoWritten, workTreeForm } from "./syncFiles.mjs";
+import { closeJournal, contentHash, openJournal, parkJournal } from "./syncJournal.mjs";
 import { mergedWith } from "./upto.mjs";
 
 export function dirtyEntries(cwd) {
@@ -64,13 +64,13 @@ export function planFor(cwd, head, merged, file, entry, label) {
   if (spot !== file || !found.isFile() || ![base, theirs].every((side) => side.startsWith("100"))) return { file, why: "一边把它换成了目录或符号链接" };
   const current = readFileSync(abs);
   const { text, clean } = mergeFile(storedForm(cwd, file, current), readBlob(cwd, shaIn(base)), readBlob(cwd, shaIn(theirs)));
-  return clean ? { file, abs, current, output: storeBlob(cwd, workTreeForm(cwd, file, text)), mode: modeAfter(found.mode, base, theirs) } : { file, why: `没提交的改动和 ${label} 改了同一处` };
+  return clean ? { file, abs, current, original: storeBlob(cwd, current), output: storeBlob(cwd, workTreeForm(cwd, file, text)), mode: modeAfter(found.mode, base, theirs) } : { file, why: `没提交的改动和 ${label} 改了同一处` };
 }
 
 function modeAfter(mode, base, theirs) {
   const [was, next] = [base, theirs].map((side) => side.startsWith("100755"));
-  if (was === next || Boolean(mode & 0o100) !== was) return null;
-  return next ? mode | 0o111 : mode & ~0o111;
+  if (was === next || Boolean(mode & 0o100) !== was) return mode & 0o777;
+  return (next ? mode | 0o111 : mode & ~0o111) & 0o777;
 }
 
 export function overlapping(cwd, from, to, dirty) {
@@ -151,16 +151,34 @@ export function refused({ out }) {
 export function keepEdits(cwd, merged, plans) {
   const indexed = setIndex(cwd, plans.map((plan) => [plan.file, entryAt(cwd, merged, plan.file)]));
   if (!indexed.ok) return { ok: false, out: indexed.out };
-  const raced = [];
+  const temp = path.resolve(cwd, git(["rev-parse", "--git-path", "fuyu-sync-file"], cwd));
+  const undone = [];
   for (const plan of plans) {
-    if (standsIn(cwd, plan.file) !== plan.file || !readFileSync(plan.abs).equals(plan.current)) {
-      raced.push(plan.file);
-      continue;
-    }
-    writeFileSync(plan.abs, readBlob(cwd, plan.output));
-    if (plan.mode !== null) chmodSync(plan.abs, plan.mode);
+    const why = replaceEdited(cwd, plan, temp);
+    if (why) undone.push({ file: plan.file, why, original: plan.original, output: plan.output });
   }
-  return { ok: true, raced };
+  if (undone.length) parkJournal(cwd, { pending: undone.map((entry) => entry.file) });
+  return { ok: !undone.length, undone };
+}
+
+const REFUSED_MERGE = /would be overwritten by merge|untracked working tree files would be|not possible because you have unmerged/;
+
+function fastForward(cwd, { head, merged, changed, label }) {
+  const forwarded = retryOnLock(() => gitWithInput(["merge", "--ff-only", "--no-autostash", "--quiet", merged], cwd, "", { GIT_REFLOG_ACTION: `mq sync: ${label}` }));
+  if (forwarded.ok) return { ok: true, merged, kept: [] };
+  if (LOCK_ERROR.test(forwarded.out)) return refused(forwarded);
+  if (tryGit(["rev-parse", "HEAD"], cwd).out !== head) return { ok: false, moved: true };
+  const rehearsed = REFUSED_MERGE.test(forwarded.out) ? checkout(cwd, head, merged, { dryRun: true }) : forwarded;
+  return rehearsed.ok ? { ok: false, busy: "files" } : backOut(cwd, rehearsed, head, merged, changed);
+}
+
+function backOut(cwd, result, head, merged, files) {
+  const stopped = refused(result);
+  return stopped.failed ? { ...stopped, undid: true, left: undoWritten(cwd, head, merged, files) } : stopped;
+}
+
+export function halfDone({ out, undone = [] }) {
+  return undone.length ? { ok: false, unfinished: true, undone } : { ...refused({ out }), unfinished: true };
 }
 
 export function syncAround(cwd, upstream, label = upstream, { replace = false } = {}) {
@@ -183,22 +201,27 @@ export function syncAround(cwd, upstream, label = upstream, { replace = false } 
   if (!rehearsed.ok) return refused(rehearsed);
   const now = dirtyEntries(cwd);
   if (inTheWay(now).length || touched(now).join("\0") !== plans.map((plan) => plan.file).join("\0")) return { ok: false, busy: "files" };
+  const forwards = !plans.length && !replace;
   const edits = Object.fromEntries(plans.map((plan) => [plan.file, { current: contentHash(plan.current), output: plan.output }]));
   if (!openJournal(cwd, { head, merged, label, edits })) return { ok: false, busy: "另一轮同步" };
+  if (forwards) {
+    const forwarded = fastForward(cwd, { head, merged, changed, label });
+    closeJournal(cwd);
+    return forwarded;
+  }
   if (!tryGit([...(replace ? ["-c", "core.hooksPath=/dev/null"] : []), "update-ref", "-m", `mq sync: ${label} around uncommitted files`, ref, merged, head], cwd).ok) {
     closeJournal(cwd);
     return { ok: false, moved: true };
   }
   const checkedOut = checkout(cwd, head, tree);
   if (!checkedOut.ok) {
-    const stopped = refused(checkedOut);
-    if (stopped.failed) stopped.left = undoWritten(cwd, head, merged, changed.filter((file) => !dirty.has(file)));
+    const stopped = backOut(cwd, checkedOut, head, merged, changed.filter((file) => !dirty.has(file)));
     const backedOut = tryGit(["-c", "core.hooksPath=/dev/null", "update-ref", "-m", "mq sync: back out, checkout refused", ref, head, merged], cwd).ok;
     if (backedOut) closeJournal(cwd);
     return { ...stopped, unfinished: !backedOut };
   }
   const edited = keepEdits(cwd, merged, plans);
-  if (!edited.ok) return { ...refused(edited), unfinished: true };
+  if (!edited.ok) return halfDone(edited);
   closeJournal(cwd);
-  return { ok: true, merged, kept: plans.map((plan) => plan.file).filter((file) => !edited.raced.includes(file)), raced: edited.raced };
+  return { ok: true, merged, kept: plans.map((plan) => plan.file) };
 }

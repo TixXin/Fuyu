@@ -1,10 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { waitForIndex } from "./indexLock.mjs";
 import { tryGit } from "./settings.mjs";
-import { changedBetween, checkout, dirtyEntries, ignoredInTheWay, keepEdits, overlapping, planFor, refused, setIndex, treeWith } from "./syncAround.mjs";
-import { NOT_A_FILE, onDisk, readBlob, shaIn, standsIn, startsAs, treeEntries, workBlob, workTreeForm } from "./syncFiles.mjs";
+import { changedBetween, checkout, dirtyEntries, halfDone, ignoredInTheWay, keepEdits, overlapping, planFor, refused, setIndex, treeWith } from "./syncAround.mjs";
+import { NOT_A_FILE, onDisk, readBlob, shaIn, standsIn, startsAs, treeEntries, undoWritten, workBlob, workTreeForm } from "./syncFiles.mjs";
 import { claimJournal, closeJournal, contentHash, journalBusy, readJournal } from "./syncJournal.mjs";
 
 function indexEntries(cwd) {
@@ -19,10 +19,10 @@ function cutOff(cwd, file, next) {
   return spot === file && next.startsWith("100") && onDisk(cwd, file).isFile() && startsAs(abs, workTreeForm(cwd, file, readBlob(cwd, shaIn(next))));
 }
 
-function survey(cwd, { head, merged, label, edits }) {
+function survey(cwd, { head, merged, label, edits, pending = [] }) {
   const [before, after, now] = [head, merged, "HEAD"].map((rev) => treeEntries(cwd, rev));
   const staged = indexEntries(cwd);
-  const found = { plans: [], settled: [], kept: [], recommitted: [], torn: [], rewrite: [], blocked: [] };
+  const found = { plans: [], settled: [], kept: [], recommitted: [], torn: [], blocked: [] };
   const plan = (file) => {
     const planned = planFor(cwd, head, merged, file, {}, label);
     if (planned.why) found.blocked.push(planned);
@@ -43,8 +43,7 @@ function survey(cwd, { head, merged, label, edits }) {
     const edit = edits[file];
     if (index === next) {
       if (!edit || !work || work === NOT_A_FILE) continue;
-      if (contentHash(readFileSync(abs)) === edit.current) plan(file);
-      else if (startsAs(abs, readBlob(cwd, edit.output))) found.rewrite.push([abs, edit.output]);
+      if (pending.includes(file) || contentHash(readFileSync(abs)) === edit.current) plan(file);
     } else if (index !== was) found.blocked.push({ file, why: "暂存区里有它的改动" });
     else if (work === shaIn(next) || (work === NOT_A_FILE && !next)) found.settled.push([file, next]);
     else if (work === shaIn(was)) continue;
@@ -57,6 +56,12 @@ function survey(cwd, { head, merged, label, edits }) {
   return found;
 }
 
+function clearHalfWritten(cwd, { head, merged, edits }) {
+  const [before, now] = [head, "HEAD"].map((rev) => treeEntries(cwd, rev));
+  const dirty = dirtyEntries(cwd);
+  undoWritten(cwd, head, merged, changedBetween(cwd, head, merged).filter((file) => !edits[file] && before.get(file) === now.get(file) && !dirty.get(file)?.staged));
+}
+
 export function resume(cwd) {
   const journal = readJournal(cwd);
   if (!journal) return { ok: true };
@@ -67,11 +72,12 @@ export function resume(cwd) {
   if (journalBusy(journal)) return { ok: false, busy: `另一轮同步，pid ${journal.pid}` };
   if (!waitForIndex(cwd)) return { ok: false, unfinished: true, busy: "index.lock" };
   if (!tryGit(["merge-base", "--is-ancestor", journal.merged, "HEAD"], cwd).ok) {
+    clearHalfWritten(cwd, journal);
     closeJournal(cwd);
     return { ok: true };
   }
   claimJournal(cwd, journal);
-  const { plans, settled, kept, recommitted, torn, rewrite, blocked } = survey(cwd, journal);
+  const { plans, settled, kept, recommitted, torn, blocked } = survey(cwd, journal);
   if (blocked.length) return { ok: false, unfinished: true, blocked };
   const indexed = setIndex(cwd, settled);
   if (!indexed.ok) return { ...refused(indexed), unfinished: true };
@@ -82,8 +88,7 @@ export function resume(cwd) {
   const checkedOut = checkout(cwd, journal.head, treeWith(cwd, journal.merged, kept));
   if (!checkedOut.ok) return { ...refused(checkedOut), unfinished: true };
   const edited = keepEdits(cwd, journal.merged, plans);
-  if (!edited.ok) return { ...refused(edited), unfinished: true };
-  for (const [file, output] of rewrite) writeFileSync(file, readBlob(cwd, output));
+  if (!edited.ok) return { ...halfDone(edited), recommitted };
   closeJournal(cwd);
-  return { ok: true, resumed: true, raced: edited.raced, recommitted };
+  return { ok: true, resumed: true, recommitted };
 }

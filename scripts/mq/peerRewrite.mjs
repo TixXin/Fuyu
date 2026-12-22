@@ -1,6 +1,7 @@
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { PEER_HELD, PEER_MAIN, PEER_SENT, askFollow, askHeads, configuredPeer, handRewrite, rewriteRef, takePeerLock } from "./peerLink.mjs";
+import { whyStuck } from "./peerReport.mjs";
 import { INTEGRATION_BRANCH, git, mainCheckoutOf, tryGit } from "./settings.mjs";
 import { finishLeftover, replaceWith } from "./sync.mjs";
 
@@ -40,11 +41,8 @@ export function applyRewrite(root, { from, to, origin }) {
   return { ok: true };
 }
 
-function whyNot({ blocked = [], extra, busy, moved, failed, why }) {
-  if (blocked.length) return `没提交的改动挡着：${blocked.map((entry) => `${entry.file}（${entry.why}）`).join("、")}`;
-  if (extra) return `这期间有新提交，旧历史上接了：\n${extra.map((line) => `    ${line}`).join("\n")}`;
-  if (busy) return `git 正被别的进程占着（${busy}）`;
-  return moved ? "刚有新提交" : failed || why || "原因不明";
+function whyNot({ extra, ...rest }) {
+  return extra ? `这期间有新提交，旧历史上接了：\n${extra.map((line) => `    ${line}`).join("\n")}` : whyStuck(rest);
 }
 
 function stop(say, step, result, more = "") {

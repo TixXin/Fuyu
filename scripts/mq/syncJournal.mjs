@@ -25,12 +25,12 @@ export function readJournal(cwd) {
   }
 }
 
-export function journalBusy({ pid, since }) {
-  return pid !== process.pid && alive(pid) && Date.now() - since < STALE_MS;
+export function journalBusy({ pid, since, parked }) {
+  return !parked && pid !== process.pid && alive(pid) && Date.now() - since < STALE_MS;
 }
 
 function save(file, entry, flag) {
-  writeFileSync(file, JSON.stringify({ ...entry, pid: process.pid, since: Date.now() }), { flag, flush: true });
+  writeFileSync(file, JSON.stringify({ parked: false, ...entry, pid: process.pid, since: Date.now() }), { flag, flush: true });
 }
 
 export function openJournal(cwd, entry) {
@@ -44,6 +44,21 @@ export function openJournal(cwd, entry) {
 }
 
 export function claimJournal(cwd, entry) {
+  replaceJournal(cwd, { ...entry, parked: false });
+}
+
+export function parkJournal(cwd, more = {}) {
+  try {
+    const journal = readJournal(cwd);
+    if (journal?.pid !== process.pid) return false;
+    replaceJournal(cwd, { ...journal, ...more, parked: true });
+  } catch {
+    return true;
+  }
+  return true;
+}
+
+function replaceJournal(cwd, entry) {
   const file = journalFile(cwd);
   save(`${file}.${process.pid}`, entry, "w");
   renameSync(`${file}.${process.pid}`, file);

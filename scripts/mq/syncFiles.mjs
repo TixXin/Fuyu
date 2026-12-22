@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { lstatSync, readFileSync, readdirSync, readlinkSync, rmSync, rmdirSync } from "node:fs";
+import { chmodSync, lstatSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const BIG = 1 << 28;
@@ -53,7 +53,13 @@ export function startsAs(abs, full) {
   return written.length < full.length && full.subarray(0, written.length).equals(written);
 }
 
+function listed(cwd, file) {
+  const name = path.posix.basename(file).normalize("NFC");
+  return readdirSync(path.dirname(path.join(cwd, file))).some((entry) => entry.normalize("NFC") === name);
+}
+
 function leftByGit(cwd, file, was, next) {
+  if (!was && standsIn(cwd, file) === file && !listed(cwd, file)) return false;
   const work = workBlob(cwd, file);
   if (work === shaIn(was) || work === NOT_A_FILE) return false;
   if (work === shaIn(next)) return true;
@@ -69,24 +75,42 @@ function pruneEmpty(cwd, file) {
   }
 }
 
-function attempt(work) {
+function attempt(work, otherwise) {
   try {
-    work();
+    return work();
   } catch {
-    return;
+    return otherwise;
   }
 }
 
 export function undoWritten(cwd, head, merged, files) {
+  return attempt(() => putBack(cwd, head, merged, files), files);
+}
+
+function putBack(cwd, head, merged, files) {
   const [before, after] = [head, merged].map((rev) => treeEntries(cwd, rev));
-  const written = (file) => leftByGit(cwd, file, before.get(file), after.get(file));
-  for (const file of files.filter((name) => !before.has(name) && written(name))) {
+  const written = (file, unreadable) => attempt(() => leftByGit(cwd, file, before.get(file), after.get(file)), unreadable);
+  for (const file of files.filter((name) => !before.has(name) && written(name, false))) {
     attempt(() => {
       rmSync(path.join(cwd, file));
       pruneEmpty(cwd, file);
     });
   }
-  const lost = files.filter((file) => before.has(file) && written(file));
+  const lost = files.filter((file) => before.has(file) && written(file, false));
   if (lost.length) attempt(() => execFileSync("git", ["checkout-index", "-f", "-u", "-z", "--stdin"], { cwd, input: lost.join("\0"), stdio: ["pipe", "ignore", "ignore"] }));
-  return files.filter(written);
+  return files.filter((file) => written(file, true));
+}
+
+export function replaceEdited(cwd, { file, abs, current, output, mode }, temp) {
+  try {
+    writeFileSync(temp, readBlob(cwd, output));
+    chmodSync(temp, mode);
+    if (standsIn(cwd, file) !== file || !readFileSync(abs).equals(current)) return "同步时又被改了，按那个会话写的留着";
+    renameSync(temp, abs);
+    return null;
+  } catch (error) {
+    return `写不进去：${error.message.split("\n")[0]}`;
+  } finally {
+    attempt(() => rmSync(temp, { force: true }));
+  }
 }

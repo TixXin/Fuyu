@@ -86,6 +86,7 @@ test("files half written, already written or edited after the kill are told apar
   git(["rm", "-q", "swap"], win);
   commit(win, "swap/x.txt", "x\n");
   send();
+  write(mac, "f.txt", lines({ 9: "someone is editing" }));
   await killWhileWriting(mac, runPeer(mac, dispatch));
   write(mac, "g.txt", "g inc");
   write(mac, "sub/new.txt", "new\n");
@@ -94,14 +95,18 @@ test("files half written, already written or edited after the kill are told apar
   write(mac, "h.txt", lines({ 10: "edited after the kill" }));
   sync();
   arrived(mac);
-  assert.equal(text(mac, "f.txt"), lines({ 1: "incoming" }));
+  assert.equal(text(mac, "f.txt"), lines({ 1: "incoming", 9: "someone is editing" }));
   assert.equal(text(mac, "i.txt") + text(mac, "swap/x.txt"), "i incoming\nx\n");
   assert.equal(text(mac, "h.txt"), lines({ 2: "incoming", 10: "edited after the kill" }));
-  assert.equal(status(mac), "M h.txt");
+  assert.equal(status(mac), "M f.txt\n M h.txt");
 }));
 
 test("an unfinished round that cannot be completed is reported, never called equal, and touches nothing", () => twoMachines(async ({ mac, win, dispatch, sync, said }) => {
+  commit(win, "k.txt", lines());
+  sync();
   commit(win, "f.txt", lines({ 1: "incoming" }));
+  commit(win, "k.txt", lines({ 1: "incoming" }));
+  write(mac, "k.txt", lines({ 9: "someone is editing" }));
   await killWhileWriting(mac, runPeer(mac, dispatch));
   write(mac, "f.txt", lines({ 1: "edited after the kill" }));
   assert.equal(sync().state, "blocked");
@@ -110,5 +115,6 @@ test("an unfinished round that cannot be completed is reported, never called equ
   write(mac, "f.txt", lines());
   assert.equal(sync().state, "same");
   assert.equal(text(mac, "f.txt"), lines({ 1: "incoming" }));
-  assert.equal(status(mac), "");
+  assert.equal(text(mac, "k.txt"), lines({ 1: "incoming", 9: "someone is editing" }));
+  assert.equal(status(mac), "M k.txt");
 }));
