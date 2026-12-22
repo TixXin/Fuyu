@@ -262,6 +262,7 @@ pub fn fullscreen_shares_monitor(front_window: HWND, island: HWND, own_process: 
                     process,
                     on_island_monitor: share_monitor(window, island),
                     is_ordinary: !has_owner(window) && !is_overlay_or_desktop(window),
+                    is_floating: window != front_window && super::z_order::is_topmost(window) && !is_maximized(window),
                     cover: cover_of(window, own_process),
                 });
             }

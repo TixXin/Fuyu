@@ -403,6 +403,7 @@ pub struct StackedWindow {
     pub process: u32,
     pub on_island_monitor: bool,
     pub is_ordinary: bool,
+    pub is_floating: bool,
     pub cover: Cover,
 }
 
@@ -428,7 +429,8 @@ pub fn fullscreen_on_island_monitor(front: FrontWindow, report: FullscreenReport
     }
     windows
         .iter()
-        .find(|window| window.on_island_monitor && window.is_ordinary)
+        .filter(|window| window.on_island_monitor && window.is_ordinary)
+        .find(|window| !window.is_floating || window.cover == Cover::Fullscreen)
         .is_some_and(|window| window.cover == Cover::Fullscreen || has_fullscreen_of(window.process))
 }
 

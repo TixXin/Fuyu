@@ -327,7 +327,7 @@ fn front(program: u32) -> FrontWindow {
 const ISLAND_IN_FRONT: FrontWindow = FrontWindow { program: None, on_island_monitor: true, fullscreen: false };
 
 fn here(process: u32, cover: Cover) -> StackedWindow {
-    StackedWindow { process, on_island_monitor: true, is_ordinary: cover != Cover::Layer, cover }
+    StackedWindow { process, on_island_monitor: true, is_ordinary: cover != Cover::Layer, is_floating: false, cover }
 }
 
 fn elsewhere(process: u32, cover: Cover) -> StackedWindow {
@@ -400,6 +400,24 @@ fn a_game_enlarged_by_a_click_through_layer_covers_the_island() {
     assert!(!fullscreen_on_island_monitor(front(GAME), FullscreenReport::Busy, &[elsewhere(TOOL, Cover::Layer), game_here]));
     for other in [elsewhere(BROWSER, Cover::Fullscreen), elsewhere(BROWSER, Cover::Filled), here(BROWSER, Cover::Fullscreen)] {
         assert!(!fullscreen_on_island_monitor(front(GAME), FullscreenReport::Busy, &[layer, game_here, other]), "{other:?}");
+    }
+}
+
+#[test]
+fn a_small_window_kept_on_top_of_a_fullscreen_one_does_not_hide_it_from_the_island() {
+    let small = here(TOOL, Cover::Nothing);
+    let floating = StackedWindow { is_floating: true, ..small };
+    let game_here = here(GAME, Cover::Fullscreen);
+    assert!(fullscreen_on_island_monitor(ISLAND_IN_FRONT, FullscreenReport::Busy, &[floating, game_here]));
+
+    let game_on_top = StackedWindow { is_floating: true, ..game_here };
+    assert!(fullscreen_on_island_monitor(ISLAND_IN_FRONT, FullscreenReport::Busy, &[game_on_top, here(BROWSER, Cover::Nothing)]));
+
+    assert!(!fullscreen_on_island_monitor(ISLAND_IN_FRONT, FullscreenReport::Busy, &[small, game_here]));
+    assert!(!fullscreen_on_island_monitor(front(TOOL), FullscreenReport::Busy, &[small, game_here]));
+    let video_elsewhere = elsewhere(GAME, Cover::Fullscreen);
+    for windows in [&[floating, video_elsewhere][..], &[floating, here(BROWSER, Cover::Nothing), video_elsewhere], &[floating, here(BROWSER, Cover::Nothing), game_here]] {
+        assert!(!fullscreen_on_island_monitor(ISLAND_IN_FRONT, FullscreenReport::Busy, windows));
     }
 }
 
