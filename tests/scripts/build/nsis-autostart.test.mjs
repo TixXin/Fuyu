@@ -33,7 +33,7 @@ function pageLeaveReinstall() {
   const page = between("Function PageLeaveReinstall\n", "\nFunctionEnd");
   const dialog = 'MessageBox MB_ICONEXCLAMATION "$(unableToUninstall)"';
   assert.ok(page.includes(dialog));
-  return page.replace(dialog, "SetErrorLevel 7");
+  return page.replace(dialog, "SetErrorLevel 7").replace(/^( *)Abort$/gm, "$1!insertmacro LeavePage");
 }
 
 const readFlag = (flag, variable) => [
@@ -53,6 +53,7 @@ function script({ outFile, root, forget }) {
     'Name "FuyuAutostartTest"',
     `OutFile "${outFile}"`,
     'InstallDir "$TEMP\\fuyu-autostart-test-unused"',
+    "!include MUI2.nsh",
     "!include LogicLib.nsh",
     "!include FileFunc.nsh",
     "!include WordFunc.nsh",
@@ -65,7 +66,7 @@ function script({ outFile, root, forget }) {
     "!macro ReadChoice window state",
     '  StrCpy ${state} "$Choice"',
     "!macroend",
-    '!define NSD_GetState "!insertmacro ReadChoice"',
+    '!define /redef NSD_GetState "!insertmacro ReadChoice"',
     "Var PassiveMode",
     "Var UpdateMode",
     "Var WixMode",
@@ -73,14 +74,24 @@ function script({ outFile, root, forget }) {
     "Var Choice",
     "Var Version",
     "Var NewDir",
+    "Var Stop",
+    "!macro LeavePage",
+    "  ${If} $PassiveMode = 1",
+    "    Return",
+    "  ${EndIf}",
+    "  Abort",
+    "!macroend",
     between("; Fuyu: autostart-macros start", "; Fuyu: autostart-macros end"),
     pageLeaveReinstall(),
+    "!insertmacro MUI_PAGE_INSTFILES",
+    '!insertmacro MUI_LANGUAGE "English"',
     "Function .onInit",
     "  StrCpy $WixMode 0",
     ...readFlag("/P", "$PassiveMode"),
     '  ${GetOptions} $CMDLINE "/VERSION=" $Version',
     '  ${GetOptions} $CMDLINE "/CHOICE=" $Choice',
     '  ${GetOptions} $CMDLINE "/NEWDIR=" $NewDir',
+    '  ${GetOptions} $CMDLINE "/STOP=" $Stop',
     "FunctionEnd",
     "Function un.onInit",
     ...readFlag("/UPDATE", "$UpdateMode"),
@@ -93,6 +104,9 @@ function script({ outFile, root, forget }) {
     "  ${EndIf}",
     '  ${If} $NewDir != ""',
     "    StrCpy $INSTDIR $NewDir",
+    "  ${EndIf}",
+    '  ${If} $Stop == "fail"',
+    "    Abort",
     "  ${EndIf}",
     "  SetOutPath $INSTDIR",
     '  FileOpen $0 "$INSTDIR\\fuyu.exe" w',
@@ -144,6 +158,7 @@ test("launch at startup survives upgrades and reinstalls, and only a real uninst
     writeFileSync(source, script({ outFile, root, forget }));
     const compiled = spawnSync(makensis, ["/V2", source], { encoding: "utf8", timeout: TIMEOUT_MS });
     assert.equal(compiled.status, 0, compiled.stdout + compiled.stderr);
+    assert.doesNotMatch(compiled.stdout + compiled.stderr, /RestoreAutostartOnAbort/, "MUI must call the cancel hook");
     return outFile;
   };
 
@@ -201,6 +216,23 @@ test("launch at startup survives upgrades and reinstalls, and only a real uninst
       assert.deepEqual(startup(), { run: aborted.value, approved: APPROVED }, `autostart path must keep old folder on ${mode}`);
     }
 
+    for (const mode of ["cancel", "fail"]) {
+      for (const stop of ["", "/STOP=fail"]) {
+        const label = `passive, old uninstaller ${mode}${stop && ", then the install fails"}`;
+        const targetDir = path.join(work, `passive-${mode}${stop && "-stopped"}`);
+        const passive = start(setup);
+        assert.equal(reg("add", `HKCU\\${root}\\Uninstall`, "/v", "TestFailMode", "/d", mode, "/f").status, 0);
+        run(setup, "/P", "/VERSION=1", "/CHOICE=1", ...(stop ? [stop] : []), `/D=${targetDir}`);
+        assert.equal(existsSync(path.join(targetDir, "fuyu.exe")), !stop, label);
+        assert.equal(startup().run, stop ? passive.value : `"${targetDir}\\fuyu.exe" --autostart`, label);
+      }
+    }
+
+    const stopped = start(setup);
+    assert.equal(run(setup, "/VERSION=1", "/CHOICE=1", "/STOP=fail", `/NEWDIR=${path.join(work, "stopped")}`, `/D=${stopped.dir}`), 2);
+    assert.equal(existsSync(path.join(stopped.dir, "fuyu.exe")), false);
+    assert.deepEqual(startup(), { run: stopped.value, approved: APPROVED }, "an install that fails after the old version is gone keeps the entry");
+
     const occupied = path.join(work, "occupied");
     mkdirSync(occupied);
     writeFileSync(path.join(occupied, "fuyu.exe"), "");
@@ -231,4 +263,6 @@ test("the template wires the autostart macros to the real Windows keys", () => {
   assert.match(template, /^!define STARTUPAPPROVEDKEY "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run"$/m);
   assert.ok(between("Section Install\n", "\nSectionEnd").includes("!insertmacro RestoreAutostart"));
   assert.ok(between("Section Uninstall\n", "\nSectionEnd").includes("!insertmacro ForgetAutostart"));
+  const cancelHook = template.indexOf("!define MUI_CUSTOMFUNCTION_ABORT RestoreAutostartOnAbort");
+  assert.ok(cancelHook > 0 && cancelHook < template.indexOf("!insertmacro MUI_LANGUAGE"), "MUI reads the cancel hook when the languages are added");
 });
