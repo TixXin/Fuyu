@@ -602,6 +602,7 @@ fn wait_for_late_copy<P: ClipboardPort>(
     is_wanted: &impl Fn() -> bool,
     poll: Duration,
 ) -> Option<Unfinished<P::Saved>> {
+    let mut cleared = None;
     while clock.now().saturating_sub(started) < LATE_COPY_LIMIT {
         let is_touched = port.version() != unfinished.before.version;
         let has_acted = port.user_acted() != Some(false);
@@ -614,7 +615,13 @@ fn wait_for_late_copy<P: ClipboardPort>(
                     return Some(unfinished);
                 }
                 Source::Target if !has_acted || is_wanted() => {}
-                Source::Cleared if !unfinished.before.private => {}
+                Source::Cleared if !unfinished.before.private => {
+                    if is_wanted() && is_settled && cleared == version {
+                        unfinished.before.version = version;
+                        return Some(unfinished);
+                    }
+                    cleared = version;
+                }
                 _ => return None,
             }
         } else if is_wanted() {

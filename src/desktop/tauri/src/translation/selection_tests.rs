@@ -448,6 +448,20 @@ fn a_new_request_while_the_clipboard_is_cleared_keeps_the_old_one() {
 }
 
 #[test]
+fn a_new_request_after_the_clipboard_was_cleared_late_does_not_wait_for_the_time_limit() {
+    let mut clipboard = FakeClipboard { source: Source::Cleared, arrives_at: LIMIT + POLL * 2, ..FakeClipboard::holding(text("kept"), Some(Content::default())) };
+    let (_, _, unfinished) = clipboard.start(None);
+    let left = clipboard.finish_until(unfinished.unwrap(), LIMIT + POLL * 5).unwrap();
+    assert!(clipboard.clock.now() <= LIMIT + POLL * 7);
+    let resumed = clipboard.resume(left);
+    clipboard.source = Source::Target;
+    clipboard.copies = Some(text("second"));
+    let (answer, _, _) = clipboard.start(resumed);
+    assert_eq!(answer, copied(Some("kept"), Some("second")));
+    assert_eq!((clipboard.now, clipboard.restored), (text("kept"), 1));
+}
+
+#[test]
 fn private_content_that_was_cleared_is_never_put_back() {
     let arrives_at = LIMIT + POLL * 6;
     for cleared_at in [POLL * 2, LIMIT - POLL, LIMIT + POLL * 2] {
