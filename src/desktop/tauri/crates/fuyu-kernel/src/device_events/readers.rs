@@ -14,12 +14,11 @@ use fuyu_platform::win32::{
 use super::{
     batteries::{address_in_instance_id, bluetooth_address, is_device_root, kind_from_hid, merge_peripherals},
     peripherals::{kind_from_appearance, Peripheral, PeripheralKind},
-    tracker::Output,
+    tracker::{Output, OutputCache},
 };
 
 pub(super) struct DeviceThread {
-    cached_outputs: Vec<Output>,
-    seen_topology_epoch: u64,
+    outputs: OutputCache,
     epochs: Option<Arc<EndpointEpochs>>,
     subscription: Option<EndpointNotificationSubscription>,
     devices: Option<AudioDevices>,
@@ -34,8 +33,7 @@ pub(super) fn start_thread() -> Option<DeviceThread> {
         None => (None, None),
     };
     Some(DeviceThread {
-        cached_outputs: Vec::new(),
-        seen_topology_epoch: 0,
+        outputs: OutputCache::default(),
         epochs,
         subscription,
         devices,
@@ -43,37 +41,27 @@ pub(super) fn start_thread() -> Option<DeviceThread> {
     })
 }
 
-pub(super) fn read_outputs(thread: &mut DeviceThread) -> Vec<Output> {
-    if thread.subscription.is_some() {
-        if let (Some(devices), Some(epochs)) = (&thread.devices, &thread.epochs) {
-            let current = epochs.topology_epoch();
-            if current == thread.seen_topology_epoch {
-                return thread.cached_outputs.clone();
-            }
-            thread.seen_topology_epoch = current;
-            thread.cached_outputs = query_outputs(Some(devices));
-            return thread.cached_outputs.clone();
-        }
-    }
-    query_outputs(thread.devices.as_ref())
+pub(super) fn read_outputs(thread: &mut DeviceThread) -> Option<Vec<Output>> {
+    let DeviceThread { outputs, epochs, subscription, devices, .. } = thread;
+    let epoch = subscription.as_ref().and(epochs.as_ref()).map(|epochs| epochs.topology_epoch());
+    outputs.read(epoch, || query_outputs(devices.as_ref()))
 }
 
-fn query_outputs(devices: Option<&AudioDevices>) -> Vec<Output> {
+fn query_outputs(devices: Option<&AudioDevices>) -> Option<Vec<Output>> {
     let result = match devices {
         Some(existing) => audio_outputs::active_outputs_from(existing),
         None => audio_outputs::active_outputs(),
     };
-    let Ok(outputs) = result else {
-        return Vec::new();
-    };
-    outputs
+    let outputs = result
+        .ok()?
         .into_iter()
         .filter_map(|info| {
             let device = devnode::container_id(&format!(r"SWD\MMDEVAPI\{}", info.id))
                 .map(|guid| format!("{guid:?}"));
             Output::classify(info.id, info.name, info.form_factor, &info.enumerator, device)
         })
-        .collect()
+        .collect();
+    Some(outputs)
 }
 
 pub(super) fn read_batteries() -> HashMap<String, u8> {
@@ -172,7 +160,7 @@ mod tests {
             let container = devnode::container_id(&format!(r"SWD\MMDEVAPI\{}", info.id));
             println!("{} | form factor {} | {} | {:?}", info.name, info.form_factor, info.enumerator, container);
         }
-        let outputs = read_outputs(&mut thread);
+        let outputs = read_outputs(&mut thread).expect("outputs");
         println!("announced: {outputs:?}");
         let survey = Survey::take();
         println!("== device node batteries");
