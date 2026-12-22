@@ -72,10 +72,23 @@ pub async fn write_diagnostic_clipboard(text: String) -> Result<(), String> {
         .map_err(|error| format!("Could not finish copying text: {error}"))?
 }
 
+static ERROR_REPORTS: frontend_log::ReportLimiter = frontend_log::ReportLimiter::new();
+
+fn error_source(label: &str) -> frontend_log::Source<'_> {
+    if crate::plugin_kernel::window_ipc::is_plugin_window(label) {
+        frontend_log::Source::PluginWindows
+    } else {
+        frontend_log::Source::Window(label)
+    }
+}
+
 #[tauri::command]
 pub async fn report_frontend_error(window: WebviewWindow, kind: String, message: String, stack: Option<String>) {
     let Ok(home) = super::fuyu_home(window.app_handle().path()) else {
         return;
     };
+    if !ERROR_REPORTS.allow(error_source(window.label()), std::time::Instant::now()) {
+        return;
+    }
     frontend_log::record(&home, env!("CARGO_PKG_VERSION"), window.label(), &kind, &message, stack.as_deref());
 }

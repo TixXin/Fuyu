@@ -1,4 +1,10 @@
-use std::{fs, path::Path};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::Path,
+    sync::Mutex,
+    time::{Duration, Instant},
+};
 
 use super::panic_log::{append_capped, now_text, sanitize_single_line};
 
@@ -10,10 +16,48 @@ const MAX_KIND_CHARS: usize = 24;
 const MAX_MESSAGE_CHARS: usize = 300;
 const MAX_STACK_CHARS: usize = 900;
 const MAX_LINE_BYTES: usize = 1200;
+const MAX_RAW_MESSAGE_BYTES: usize = 8 * 1024;
+const MAX_RAW_STACK_BYTES: usize = 32 * 1024;
+const REPORT_WINDOW: Duration = Duration::from_secs(60);
+const WINDOW_REPORTS: u32 = 60;
+const PLUGIN_WINDOW_REPORTS: u32 = 10;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Source<'a> {
+    PluginWindows,
+    Window(&'a str),
+}
+
+#[derive(Default)]
+pub struct ReportLimiter {
+    seen: Mutex<BTreeMap<String, (Instant, u32)>>,
+}
+
+impl ReportLimiter {
+    pub const fn new() -> Self {
+        Self { seen: Mutex::new(BTreeMap::new()) }
+    }
+
+    pub fn allow(&self, source: Source<'_>, now: Instant) -> bool {
+        let (key, limit) = match source {
+            Source::PluginWindows => (String::new(), PLUGIN_WINDOW_REPORTS),
+            Source::Window(label) => (label.to_owned(), WINDOW_REPORTS),
+        };
+        let Ok(mut seen) = self.seen.lock() else {
+            return false;
+        };
+        seen.retain(|_, (since, _)| now.saturating_duration_since(*since) < REPORT_WINDOW);
+        let (_, count) = seen.entry(key).or_insert((now, 0));
+        *count += 1;
+        *count <= limit
+    }
+}
 
 pub fn record(home: &Path, version: &str, label: &str, kind: &str, message: &str, stack: Option<&str>) {
+    let message = truncate_utf8_bytes(message, MAX_RAW_MESSAGE_BYTES);
+    let stack = stack.map(|stack| truncate_utf8_bytes(stack, MAX_RAW_STACK_BYTES));
     let file_name = target_file(kind);
-    let line = format_line(&now_text(), version, label, kind, message, stack);
+    let line = format_line(&now_text(), version, label, kind, &message, stack.as_deref());
     append_capped(&home.join(file_name), &line);
 }
 
@@ -116,6 +160,30 @@ mod tests {
         assert!(fitted.len() > 900);
         assert!(fitted.ends_with("...\n"));
         assert_eq!(fitted.matches('\n').count(), 1);
+    }
+
+    #[test]
+    fn a_window_that_keeps_reporting_is_held_back_for_the_rest_of_the_minute() {
+        let limiter = ReportLimiter::new();
+        let start = Instant::now();
+        let accepted = |source, now, tries: u32| (0..tries).filter(|_| limiter.allow(source, now)).count() as u32;
+        assert_eq!(accepted(Source::PluginWindows, start, 500), PLUGIN_WINDOW_REPORTS);
+        assert_eq!(accepted(Source::Window("main"), start, 500), WINDOW_REPORTS);
+        assert_eq!(accepted(Source::Window("settings"), start, 5), 5);
+        assert_eq!(accepted(Source::PluginWindows, start + REPORT_WINDOW / 2, 5), 0);
+        assert_eq!(accepted(Source::PluginWindows, start + REPORT_WINDOW, 500), PLUGIN_WINDOW_REPORTS);
+    }
+
+    #[test]
+    fn an_oversized_report_is_cut_before_it_is_written() {
+        let home = std::env::temp_dir().join(format!("fuyu-frontend-log-{}", std::process::id()));
+        fs::create_dir_all(&home).expect("home");
+        let huge = "字 ".repeat(2 * 1024 * 1024);
+        record(&home, "1.0.0", "plugin-window-1", "error", &huge, Some(&huge));
+        let written = fs::read_to_string(home.join(FILE_NAME)).expect("log");
+        assert_eq!(written.lines().count(), 1);
+        assert!(written.len() <= MAX_LINE_BYTES);
+        let _ = fs::remove_dir_all(&home);
     }
 
     #[test]

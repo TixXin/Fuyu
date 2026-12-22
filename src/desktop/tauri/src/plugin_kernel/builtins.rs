@@ -68,12 +68,26 @@ fn host_migration_sync() -> bool {
     fuyu_kernel::builtins::sync_migration()
 }
 
-#[tauri::command]
-pub(crate) fn get_builtin_plugins() -> Vec<BuiltinPlugin> {
+pub(crate) fn current() -> Vec<BuiltinPlugin> {
     match crate::todos::try_kernel() {
         Some(kernel) => kernel.foundation().get_builtin_plugins(),
         None => list(),
     }
+}
+
+pub(crate) fn visible_to(label: &str, mut plugins: Vec<BuiltinPlugin>) -> Vec<BuiltinPlugin> {
+    if super::window_ipc::is_plugin_window(label) {
+        for plugin in &mut plugins {
+            plugin.background.clear();
+            plugin.config.clear();
+        }
+    }
+    plugins
+}
+
+#[tauri::command]
+pub(crate) fn get_builtin_plugins(window: tauri::WebviewWindow) -> Vec<BuiltinPlugin> {
+    visible_to(window.label(), current())
 }
 
 #[tauri::command]

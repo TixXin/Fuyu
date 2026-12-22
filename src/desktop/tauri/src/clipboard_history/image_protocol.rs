@@ -83,7 +83,10 @@ fn status(code: StatusCode) -> Response<Vec<u8>> {
     response
 }
 
-pub(crate) fn respond(request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+pub(crate) fn respond(label: &str, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+    if crate::plugin_kernel::window_ipc::is_plugin_window(label) {
+        return status(StatusCode::FORBIDDEN);
+    }
     let Some((path, kind)) = parse_path(request.uri().path()).and_then(|(id, asset)| resolve_source(&id, asset)) else {
         return status(StatusCode::NOT_FOUND);
     };
@@ -101,7 +104,7 @@ pub(crate) fn respond(request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{content_type, item_source, parse_path, thumbnail_url_for_os, Asset};
+    use super::{content_type, item_source, parse_path, respond, thumbnail_url_for_os, Asset};
     use crate::clipboard_history::ClipboardHistoryItem;
 
     #[test]
@@ -117,6 +120,15 @@ mod tests {
         assert_eq!(parse_path("/../thumb"), None);
         assert_eq!(parse_path("/"), None);
         assert_eq!(parse_path("/%zz"), None);
+    }
+
+    #[test]
+    fn plugin_windows_are_refused_before_the_history_is_read() {
+        let request = |path: &str| tauri::http::Request::builder().uri(format!("fuyu-clip://localhost{path}")).body(Vec::new()).expect("request");
+        for path in ["/1731571200000-abc", "/1731571200000-abc/thumb", "/"] {
+            assert_eq!(respond("plugin-window-1", &request(path)).status(), 403);
+        }
+        assert_eq!(respond("main", &request("/")).status(), 404);
     }
 
     #[test]

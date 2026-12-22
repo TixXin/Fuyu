@@ -130,3 +130,25 @@ fn a_window_asks_for_a_token_that_names_what_runs_in_it() {
     assert_eq!(token_request("plugin-window-1", found), Some(json!({ "plugin": "@ann/demo", "windowId": "panel" })));
     assert_eq!(token_request("plugin-window-9", |_| None), None);
 }
+
+#[test]
+fn a_plugin_window_sees_which_builtins_are_on_but_not_their_settings() {
+    use crate::plugin_kernel::builtins::{visible_to, BuiltinPlugin, Kind};
+
+    let plugins = || {
+        vec![BuiltinPlugin {
+            id: "cc-connect".to_owned(),
+            kind: Kind::Builtin,
+            enabled: true,
+            superseded_by: Some("@fuyu/other".to_owned()),
+            retired: true,
+            background: Vec::new(),
+            config: json!({ "path": "/opt/cc-connect" }).as_object().cloned().expect("config"),
+        }]
+    };
+    let seen = visible_to("plugin-window-1", plugins());
+    assert!(seen[0].config.is_empty());
+    assert_eq!((seen[0].id.as_str(), seen[0].enabled, seen[0].retired), ("cc-connect", true, true));
+    assert_eq!(seen[0].superseded_by.as_deref(), Some("@fuyu/other"));
+    assert_eq!(visible_to("settings", plugins()), plugins());
+}
