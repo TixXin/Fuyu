@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { alive } from "../heavy/queue.mjs";
 import { dispatchDir, notify, raiseAlert, readAlert, requestReview, retryAlerts, selfcheck } from "./autolandAlert.mjs";
+import { holdCommand, openAlertRound } from "./autolandHold.mjs";
 import { github as realGitHub } from "./github.mjs";
 import { autolandRequest, batchDue, batchKind, openReleasePr, failedChecks, hasDoneReply, insertLandLogRow, landLogRow, mergedIssues, mergedPr, v3Hold } from "./autolandPlan.mjs";
 import { INTERVAL_MINUTES, installSchedule, uninstallSchedule } from "./autolandSchedule.mjs";
@@ -108,7 +109,7 @@ function alertBatchLanded(batch, root) {
 }
 
 export async function autoland(options, deps = {}) {
-  const { root = ROOT, env = process.env, now = Date.now, log = console.log, run = runMq, alert = raiseAlert, review = requestReview, platform = process.platform, isAlive = alive, closeIssues = closeDoneIssues, notifyUser = notify, openPrHeads = () => realGitHub.openPrHeads() } = deps;
+  const { root = ROOT, env = process.env, now = Date.now, log = console.log, run = runMq, alert = raiseAlert, review = requestReview, platform = process.platform, isAlive = alive, closeIssues = closeDoneIssues, notifyUser = notify, openPrHeads = () => realGitHub.openPrHeads(), wake = null } = deps;
   const dir = dispatchDir(env);
   const common = path.resolve(root, tryGit(["rev-parse", "--git-common-dir"], root).out.trim() || ".git");
   let existing = readAlert(dir);
@@ -119,7 +120,7 @@ export async function autoland(options, deps = {}) {
   }
   if (!options.dryRun) retryAlerts(dir, { env, landed: (batch) => alertBatchLanded(batch, root), log });
   if (existing) {
-    log(`[autoland] 还有没处理的报警（${path.join(dir, "land-alert.json")}：${existing.summary ?? existing.kind}），这一轮不推。推手处理完删掉它就恢复。`);
+    openAlertRound(dir, existing, { now: now(), dryRun: options.dryRun, log, ...(wake ? { wake } : {}) });
     if (!options.dryRun) return 0;
   }
   for (const [name, file] of [["mq:land", "fuyu-land.lock"], ["mq:verify", "fuyu-verify.lock"], ["autoland", "fuyu-autoland.lock"]]) {
@@ -242,6 +243,7 @@ export async function autoland(options, deps = {}) {
 }
 
 export async function autolandCommand(args) {
+  if (args[0] === "--hold" || args[0] === "--resume") return holdCommand(args);
   const options = autolandRequest(args);
   if (options.error) {
     console.error(`[autoland] ${options.error}`);
