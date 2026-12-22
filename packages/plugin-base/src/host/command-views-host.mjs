@@ -2,6 +2,7 @@ import { COMMAND_VIEW_LIMITS as LIMITS } from "../command-views.mjs";
 import { resolveCommandViewHandoff } from "../app/host.mjs";
 import { checkActionResult, checkPatch, checkView } from "./command-view-check.mjs";
 import { pluginId } from "./clients.mjs";
+import { runChosenBy } from "./origin.mjs";
 import { entryOf } from "./owner.mjs";
 import { assertMayDrive, pluginCallerOf } from "./service-callers.mjs";
 import { serviceError } from "./services.mjs";
@@ -225,7 +226,7 @@ export class CommandViews {
       }
     }
     if (result.handoff && resolveCommandViewHandoff) {
-      await resolveCommandViewHandoff(this.commands.ctx, result);
+      await runChosenBy(this.commands.ctx, plugin, () => resolveCommandViewHandoff(this.commands.ctx, result));
     }
     if (result.replace && this.open.get(params.viewId) === slot) slot.view = result.replace;
     if (result.push?.view) {

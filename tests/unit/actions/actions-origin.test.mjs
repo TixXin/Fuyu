@@ -9,6 +9,8 @@ const SURFACES = ["clipboard", "selection", "search"];
 const TYPE_INPUT = { format: 1, id: "local/typein01", title: "Type my text", accepts: { input: "text" }, keybinding: "Ctrl+Alt+Y", surfaces: SURFACES, steps: [{ type: "paste", text: "{{input}}" }] };
 const RUNNER = { format: 1, id: "local/runner01", title: "Run it", accepts: { input: "text" }, keybinding: "Ctrl+Alt+J", surfaces: SURFACES, steps: [{ type: "run", program: "fuyu-no-such-program", args: ["{{input}}"] }] };
 
+const TYPE_IT = { format: 1, id: "local/typeit01", title: "Type it", accepts: { input: "none" }, keybinding: "Ctrl+Alt+K", steps: [{ type: "paste", text: "hello" }] };
+
 const itemOf = (text) => ({ id: "c-1", kind: "text", text, masked: false });
 const commandParams = (id, text) => ({ plugin: "actions", command: `text:${id}`, args: { text, origin: "user", fromPlugin: false } });
 
@@ -38,7 +40,7 @@ async function openEntries(doc, options = {}) {
   const hub = opened.host.serviceHub;
   await until(async () => {
     const found = await hub.callFromWindow({ service: "search/v1", method: "catalog", params: { locale: "en" } }, "island");
-    return found.items.some((item) => item.id === doc.id);
+    return found.items.some((item) => item.id === doc.id || item.id.endsWith(`:${doc.id}`));
   });
   return {
     ...opened,
@@ -87,4 +89,13 @@ test("a call without any mark counts as a plugin's, and the global shortcut coun
   const pressed = await run(() => rust.call("hotkey", { pluginId: "actions", command: `text:${TYPE_INPUT.id}`, args: { text: "pressed" } }));
   assert.equal(pressed?.state, "done");
   assert.deepEqual(typed, ["pressed"]);
+});
+
+test("the mark survives a built-in service that runs the action's command for its caller", async () => {
+  const { typed, asPlugin, asUser } = await openEntries(TYPE_IT);
+  const viaSearch = { source: "commands", id: `actions#run:${TYPE_IT.id}`, text: "" };
+  assert.equal((await asPlugin("search/v1", viaSearch))?.state, "needs-confirm");
+  assert.deepEqual(typed, []);
+  assert.equal((await asUser("search/v1", viaSearch))?.state, "done");
+  assert.deepEqual(typed, ["hello"]);
 });

@@ -4,8 +4,8 @@ import { runAs } from "./access.mjs";
 import { pluginId } from "./clients.mjs";
 import { isHostDevMode } from "./dev-stack.mjs";
 import { kindOf } from "./gate.mjs";
-import { runForCaller, startedByUser } from "./origin.mjs";
-import { ownerOrHost } from "./owner.mjs";
+import { markKernelCaller, runForCaller, startedByUser } from "./origin.mjs";
+import { entryOf, ownerOrHost } from "./owner.mjs";
 import { canOwnEssentialService } from "./service-policy.mjs";
 import {
   checkServiceDefinition, checkServiceName, clearWindowInterest, dropSubscriber, entryOptionsOfCtx,
@@ -203,6 +203,7 @@ export class Services {
     checkServiceDefinition(definition);
     this.allowed?.({ ctx }, definition.name);
     const caller = { plugin: pluginId(ctx) };
+    if (!entryOf(ctx)) markKernelCaller(caller);
     const client = {};
     for (const method of Object.keys(definition.methods)) client[method] = (params, options) => this.invoke(definition.name, method, params, caller, options);
     client.on = (event, listener) => {

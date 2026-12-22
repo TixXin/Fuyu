@@ -4,6 +4,7 @@ import { VIEW_PROTOCOL_VERSION, adaptViewForSurface, resolveViewText, validateVi
 import { commandsV1, defineService } from "../services.mjs";
 import { SOURCE } from "../host/sources.mjs";
 import { setOwn } from "../host/object-keys.mjs";
+import { runForUser } from "../host/origin.mjs";
 import { INTERNAL } from "../host/status.mjs";
 import { serviceError } from "../host/services.mjs";
 
@@ -132,7 +133,7 @@ export class PluginMacosWidgets {
 
   attach(rpc) {
     this.rpc = rpc;
-    rpc.handle("macosWidgetAction", (params) => this.runWidgetAction(params));
+    rpc.handle("macosWidgetAction", (params) => runForUser(() => this.runWidgetAction(params)));
     void this.reconcileInstalled();
   }
 
