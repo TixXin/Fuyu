@@ -51,6 +51,7 @@ pub async fn install_remote(host: String, path: Option<String>) -> Result<remote
     if let Some(already) = probe.already() {
         return Ok(already);
     }
+    probe.refuse_older(&host)?;
     let client = install::client()?;
     let name = remote_install::asset_name(install::VERSION, &probe)?;
     let package = install::download(&client, &name).await?;

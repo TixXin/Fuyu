@@ -3,13 +3,15 @@ use std::{
     fs::{self, File},
     io::{self, Cursor, Read},
     path::{Path, PathBuf},
-    time::Duration,
+    process::{Command, Stdio},
+    thread,
+    time::{Duration, Instant},
 };
 
 use sha2::{Digest, Sha256};
 
-use super::locate::{EXE_NAME, FOLDER};
-use crate::system::proxy::reqwest_proxy;
+use super::locate::{self, EXE_NAME, FOLDER};
+use crate::system::{proxy::reqwest_proxy, CommandExt, CREATE_NO_WINDOW};
 
 pub const VERSION: &str = "v1.5.5";
 const DOWNLOADS: &str = "https://github.com/chenhg5/cc-connect/releases/download/";
@@ -24,6 +26,7 @@ const PINNED: [(&str, &str); 6] = [
 const MAX_ZIP: u64 = 100 << 20;
 const MAX_EXE: u64 = 300 << 20;
 const TIMEOUT: Duration = Duration::from_secs(600);
+const VERSION_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub struct Package {
     pub sha256: String,
@@ -47,21 +50,80 @@ fn checked(name: &str, bytes: Vec<u8>) -> Result<Package, UserError> {
     Ok(Package { sha256: actual, bytes })
 }
 
+fn version_in(text: &str) -> Option<[u32; 3]> {
+    text.split_whitespace().find_map(|word| {
+        let mut parts = word.trim_start_matches('v').splitn(3, '.');
+        let mut next = || parts.next()?.split(|ch: char| !ch.is_ascii_digit()).next()?.parse().ok();
+        Some([next()?, next()?, next()?])
+    })
+}
+
+pub fn is_newer(version: &str) -> bool {
+    version_in(version).zip(version_in(VERSION)).is_some_and(|(found, pinned)| found > pinned)
+}
+
+pub fn newer_there(version: &str, path: &str) -> UserError {
+    let version = version.split_whitespace().last().unwrap_or_default();
+    UserError::new("ccConnect.newer", format!("A newer cc-connect {version} is already at {path}; it was not replaced by {VERSION}."))
+        .arg("version", version)
+        .arg("path", path)
+        .arg("pinned", VERSION)
+}
+
+fn version_of(exe: &Path) -> Option<String> {
+    let mut child = Command::new(exe).arg("--version").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).creation_flags(CREATE_NO_WINDOW).spawn().ok()?;
+    let started = Instant::now();
+    while child.try_wait().ok()?.is_none() {
+        if started.elapsed() > VERSION_TIMEOUT {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    let mut text = String::new();
+    child.stdout.take()?.take(4096).read_to_string(&mut text).ok()?;
+    text.lines().next().map(|line| line.trim().to_string())
+}
+
+fn refuse_older(found: Option<PathBuf>, folder: &Path) -> Result<(), UserError> {
+    let downloaded = fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path()).filter(|dir| dir.join(EXE_NAME).is_file()).find_map(|dir| {
+        let version = dir.file_name()?.to_string_lossy().into_owned();
+        is_newer(&version).then(|| (version, dir.join(EXE_NAME)))
+    });
+    let elsewhere = || found.and_then(|exe| Some((version_of(&exe).filter(|version| is_newer(version))?, exe)));
+    match downloaded.or_else(elsewhere) {
+        Some((version, exe)) => Err(newer_there(&version, &exe.display().to_string())),
+        None => Ok(()),
+    }
+}
+
 pub async fn download(client: &reqwest::Client, name: &str) -> Result<Package, UserError> {
+    download_from(client, DOWNLOADS, name).await
+}
+
+async fn download_from(client: &reqwest::Client, base: &str, name: &str) -> Result<Package, UserError> {
     pinned_sum(name)?;
-    let bytes = get(client, &format!("{DOWNLOADS}{VERSION}/{name}"), MAX_ZIP).await?;
+    let bytes = get(client, &format!("{base}{VERSION}/{name}"), MAX_ZIP).await?;
     checked(name, bytes)
 }
 
 pub async fn install(app_dir: PathBuf) -> Result<PathBuf, UserError> {
-    let client = client()?;
+    let there = app_dir.clone();
+    tokio::task::spawn_blocking(move || refuse_older(locate::find(None, Some(&there))?.map(|(exe, _)| exe), &there.join(FOLDER)))
+        .await
+        .map_err(super::join_error)??;
+    install_from(&client()?, DOWNLOADS, app_dir).await
+}
+
+async fn install_from(client: &reqwest::Client, base: &str, app_dir: PathBuf) -> Result<PathBuf, UserError> {
     let dir = app_dir.join(FOLDER).join(VERSION);
     let exe = dir.join(EXE_NAME);
     if exe.is_file() {
         return Ok(exe);
     }
     let archive_name = asset_name(VERSION, std::env::consts::OS, std::env::consts::ARCH)?;
-    let package = download(&client, &archive_name).await?;
+    let package = download_from(client, base, &archive_name).await?;
     tokio::task::spawn_blocking(move || unpack(&package.bytes, &dir, &exe).map(|()| exe))
         .await
         .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
@@ -177,84 +239,4 @@ fn write_program(reader: impl Read, dir: &Path, exe: &Path) -> Result<(), UserEr
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{asset_name, checked, pinned_sum, unpack_tar_gz, unpack_zip, PINNED, VERSION};
-    use std::{fs, io::Write};
-
-    #[test]
-    #[ignore = "downloads cc-connect from GitHub"]
-    fn downloads_the_pinned_release_and_it_runs() {
-        use super::install;
-        let dir = std::env::temp_dir().join(format!("fuyu-cc-connect-install-{}", std::process::id()));
-        let exe = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(install(dir.clone())).unwrap();
-        let version = std::process::Command::new(&exe).arg("--version").output().unwrap();
-        assert!(String::from_utf8_lossy(&version.stdout).contains("cc-connect"), "{version:?}");
-        assert_eq!(tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(install(dir.clone())).unwrap(), exe);
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn the_release_archive_matches_os_and_cpu() {
-        assert_eq!(asset_name("v1.5.0", "windows", "x86_64").unwrap(), "cc-connect-v1.5.0-windows-amd64.zip");
-        assert_eq!(asset_name("v1.5.0", "windows", "aarch64").unwrap(), "cc-connect-v1.5.0-windows-arm64.zip");
-        assert_eq!(asset_name("v1.5.2", "macos", "aarch64").unwrap(), "cc-connect-v1.5.2-darwin-arm64.tar.gz");
-        assert_eq!(asset_name("v1.5.2", "macos", "x86_64").unwrap(), "cc-connect-v1.5.2-darwin-amd64.tar.gz");
-        assert!(asset_name("v1.5.0", "windows", "x86").is_err());
-        assert!(asset_name("v1.5.0", "freebsd", "x86_64").is_err());
-    }
-
-    #[test]
-    fn only_the_pinned_release_with_its_own_checksum_is_accepted() {
-        for (os, arch) in [("windows", "x86_64"), ("windows", "aarch64"), ("macos", "x86_64"), ("macos", "aarch64")] {
-            assert!(pinned_sum(&asset_name(VERSION, os, arch).unwrap()).is_ok(), "{os} {arch}");
-        }
-        for os in ["linux", "darwin"] {
-            for arch in ["amd64", "arm64"] {
-                assert!(pinned_sum(&format!("cc-connect-{VERSION}-{os}-{arch}.tar.gz")).is_ok(), "remote {os} {arch}");
-            }
-        }
-        assert_eq!(pinned_sum("cc-connect-v1.6.0-windows-amd64.zip").unwrap_err().code(), "ccConnect.asset");
-        assert_eq!(checked("cc-connect-v1.5.5-windows-amd64.zip", b"not the real package".to_vec()).err().unwrap().code(), "ccConnect.checksum");
-        let empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
-        assert!(PINNED.iter().all(|(_, sum)| sum.len() == 64 && *sum != empty));
-    }
-
-    #[test]
-    fn the_zip_s_exe_lands_as_cc_connect_exe() {
-        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-        zip.start_file("README.md", zip::write::SimpleFileOptions::default()).unwrap();
-        zip.start_file("cc-connect-v1.5.0-windows-amd64.exe", zip::write::SimpleFileOptions::default()).unwrap();
-        zip.write_all(b"MZ program").unwrap();
-        let bytes = zip.finish().unwrap().into_inner();
-        let dir = std::env::temp_dir().join(format!("fuyu-cc-connect-unpack-{}", std::process::id()));
-        let exe = dir.join("cc-connect.exe");
-        unpack_zip(&bytes, &dir, &exe).unwrap();
-        assert_eq!(fs::read(&exe).unwrap(), b"MZ program");
-        assert!(!dir.join("cc-connect.exe.part").exists());
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn the_tarball_s_program_lands_as_executable_cc_connect() {
-        let mut builder = tar::Builder::new(flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast()));
-        for (name, data) in [("README.md", &b"hello"[..]), ("cc-connect-v1.5.2-darwin-arm64", &b"#!/bin/sh\necho ok\n"[..])] {
-            let mut header = tar::Header::new_gnu();
-            header.set_size(data.len() as u64);
-            header.set_mode(0o644);
-            header.set_cksum();
-            builder.append_data(&mut header, name, data).unwrap();
-        }
-        let bytes = builder.into_inner().unwrap().finish().unwrap();
-        let dir = std::env::temp_dir().join(format!("fuyu-cc-connect-unpack-tgz-{}", std::process::id()));
-        let exe = dir.join("cc-connect");
-        unpack_tar_gz(&bytes, &dir, &exe).unwrap();
-        assert_eq!(fs::read(&exe).unwrap(), b"#!/bin/sh\necho ok\n");
-        assert!(!dir.join("cc-connect.part").exists());
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            assert_eq!(fs::metadata(&exe).unwrap().permissions().mode() & 0o111, 0o111);
-        }
-        let _ = fs::remove_dir_all(&dir);
-    }
-}
+mod tests;
