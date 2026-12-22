@@ -4,7 +4,7 @@ use base64::{engine::general_purpose, Engine as _};
 use image::{ImageFormat, RgbaImage};
 use serde::Serialize;
 
-use crate::cc_connect::locate::is_network_path;
+use super::network_place::leads_to_network;
 use fuyu_platform::platform;
 
 #[cfg(not(target_os = "macos"))]
@@ -36,7 +36,7 @@ pub fn check(path: &str) -> Result<(), Refusal> {
     if !extension(path).is_some_and(|extension| APP_EXTENSIONS.contains(&extension.as_str())) {
         return Err(Refusal::NotApp);
     }
-    if is_network_path(path) {
+    if leads_to_network(path) {
         return Err(Refusal::Network);
     }
     if !path.is_absolute() || !is_there(path) {

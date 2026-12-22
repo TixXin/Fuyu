@@ -17,5 +17,8 @@ sha2 = "0.10"
 ts-rs = { version = "12", features = ["serde-json-impl", "no-serde-warnings"] }
 zip = { version = "9.3.0", default-features = false, features = ["deflate"] }
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 serde = { version = "1", features = ["derive"] }

@@ -4,6 +4,9 @@ pub mod commands;
 pub mod launch;
 pub mod memory_apps;
 pub mod network_apps;
+mod network_place;
+#[cfg(any(windows, test))]
+mod shortcut_file;
 mod stats;
 
 use std::{

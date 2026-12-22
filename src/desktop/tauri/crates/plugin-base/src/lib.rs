@@ -1,6 +1,6 @@
 pub mod download;
 pub mod node;
-mod node_trust;
+pub mod node_trust;
 pub mod patience;
 mod registry;
 pub mod rpc;

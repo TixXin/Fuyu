@@ -89,6 +89,7 @@ export type ErrorCode =
   | "ccConnect.notAt"
   | "ccConnect.networkPath"
   | "ccConnect.newer"
+  | "ccConnect.untrusted"
   | "ccConnect.notFound"
   | "ccConnect.notFoundRun"
   | "ccConnect.notDownloaded"
@@ -594,6 +595,7 @@ export const zhCN: ErrorsText = {
     "ccConnect.notAt": ({ path }) => `找不到 cc-connect 程序：${path}`,
     "ccConnect.networkPath": ({ path }) => `cc-connect 需要放在这台电脑上，不能用网络共享里的程序：${path}`,
     "ccConnect.newer": ({ version, path, pinned }) => `已经装了更新的 cc-connect ${version}（${path}），没有换成 ${pinned}。要用它，就把填写的 cc-connect 路径清空，或改成这个位置。`,
+    "ccConnect.untrusted": ({ path }) => `找到了 ${path}，但没有用它：它或它所在的文件夹属于别人，或者这台电脑上的其他用户也能改。可以下载一份；确定信任它，就在 cc-connect 路径里填上这个位置。`,
     "ccConnect.notFound": "找不到 cc-connect 程序，请在插件里填写它的路径。",
     "ccConnect.notFoundRun": "找不到 cc-connect 程序，请先下载或填写路径。",
     "ccConnect.notDownloaded": "找不到 cc-connect 程序，请先下载。",
@@ -1096,6 +1098,7 @@ export const en: ErrorsText = {
     "ccConnect.notAt": ({ path }) => `cc-connect is not at ${path}`,
     "ccConnect.networkPath": ({ path }) => `cc-connect has to be on this computer, not on a network share: ${path}`,
     "ccConnect.newer": ({ version, path, pinned }) => `A newer cc-connect ${version} is already installed at ${path}, so it was not replaced by ${pinned}. To use it, clear the cc-connect path you filled in, or point it there.`,
+    "ccConnect.untrusted": ({ path }) => `Found ${path} but did not use it: it or its folder belongs to someone else, or other users of this computer can change it. Download a copy instead, or fill in this location as the cc-connect path if you trust it.`,
     "ccConnect.notFound": "cc-connect was not found; fill in its path in the plugin's settings.",
     "ccConnect.notFoundRun": "cc-connect was not found; download it or fill in its path first.",
     "ccConnect.notDownloaded": "cc-connect was not found; download it first.",

@@ -50,7 +50,13 @@ pub struct Question {
     pub cancel: &'static str,
 }
 
+fn printable(path: &str) -> String {
+    let hidden = |ch: char| ch.is_control() || matches!(ch, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}');
+    path.chars().filter(|ch| !hidden(*ch)).collect()
+}
+
 pub fn question(chinese: bool, path: &str) -> Question {
+    let path = printable(path);
     if chinese {
         Question {
             title: "打开网络共享里的程序",
@@ -93,6 +99,9 @@ mod tests {
     fn the_question_names_the_program_in_both_languages() {
         for chinese in [true, false] {
             assert!(question(chinese, r"\\server\share\Tool.exe").body.contains(r"\\server\share\Tool.exe"));
+            let plain = question(chinese, "").body.lines().count();
+            let body = question(chinese, "//server/a\r\nb\u{2028}\u{202e}\tc.app").body;
+            assert!(body.contains("//server/abc.app") && body.lines().count() == plain, "a path cannot add lines of its own: {body}");
         }
     }
 }
