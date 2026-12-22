@@ -23,6 +23,8 @@ import {
   pruneUnusedAvatars,
 } from "./contributorsFetch.mjs";
 import { fetchPluginRepoContributors } from "./contributorsIssue.mjs";
+import { ownLeftovers, readGuardState, recordFailure, recordPending, recordSuccess } from "./contributorsGuard.mjs";
+import { dispatchDir } from "../mq/autolandAlert.mjs";
 
 export { aggregateGitHubData };
 
@@ -116,7 +118,34 @@ function buildPayload({ gh, groupMembers, avatarMap, notes, generatedAt }) {
   };
 }
 
+export function localDate(now = new Date()) {
+  const pad = (value) => String(value).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
 export async function runContributorsUpdate(options = {}, deps = {}) {
+  if (!options.commit || options.dryRun) return updateContributors(options, deps);
+  const dir = deps.stateDir ?? dispatchDir();
+  const root = deps.root ?? ROOT;
+  const error = deps.error ?? console.error;
+  let result;
+  try {
+    result = await updateContributors(options, {
+      ...deps,
+      leftovers: readGuardState(dir).pending,
+      onWritten: (files) => recordPending(dir, root, files),
+    });
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    error(`[contributors] error: ${reason}`);
+    result = { ok: false, exitCode: 1, committed: false, reason };
+  }
+  if (result.ok) recordSuccess(dir);
+  else recordFailure(dir, result.reason ?? "unknown failure", { ...(deps.raiseAlert ? { raise: deps.raiseAlert } : {}) });
+  return result;
+}
+
+async function updateContributors(options = {}, deps = {}) {
   const { dryRun = false, commit = false } = options;
   const {
     root = ROOT,
@@ -126,7 +155,7 @@ export async function runContributorsUpdate(options = {}, deps = {}) {
     bannerDir = path.join(root, BANNER_REL_DIR),
     bannerRelDir = BANNER_REL_DIR,
     generateBanners = generateContributorBanners,
-    today = () => new Date().toISOString().slice(0, 10),
+    today = () => localDate(),
     fetchGitHub = () => fetchGitHubData(OFFICIAL_PLUGINS_DIR),
     fetchGroup = fetchGroupMembers,
     downloadAvatars = downloadGitHubAvatars,
@@ -135,6 +164,8 @@ export async function runContributorsUpdate(options = {}, deps = {}) {
     log = console.log,
     warn = console.warn,
     error = console.error,
+    leftovers = [],
+    onWritten = () => {},
   } = deps;
 
   const outputPath = path.join(dataDir, "contributors.json");
@@ -142,11 +173,12 @@ export async function runContributorsUpdate(options = {}, deps = {}) {
 
   if (commit && !dryRun) {
     const dirty = listDataChanges(root, [dataRelDir, bannerRelDir], spawn);
-    if (dirty.length > 0) {
+    if (dirty.length > 0 && !ownLeftovers(root, dirty, leftovers)) {
       error(`[contributors] error: uncommitted changes exist under ${dataRelDir} or ${bannerRelDir}; refusing to overwrite or commit:`);
       for (const item of dirty) error(`  ${item.status} ${item.file}`);
-      return { ok: false, exitCode: 1, committed: false };
+      return { ok: false, exitCode: 1, committed: false, reason: `uncommitted changes under ${dataRelDir} or ${bannerRelDir} that this task did not write` };
     }
+    if (dirty.length > 0) log(`[contributors] picking up ${dirty.length} file(s) the last unfinished run wrote.`);
   }
 
   const notes = JSON.parse(readFileSync(notesPath, "utf8"));
@@ -157,8 +189,9 @@ export async function runContributorsUpdate(options = {}, deps = {}) {
   try {
     gh = await fetchGitHub();
   } catch (err) {
-    error(`[contributors] error: failed to fetch GitHub data: ${err instanceof Error ? err.message : String(err)}`);
-    return { ok: false, exitCode: 1, committed: false };
+    const reason = `failed to fetch GitHub data: ${err instanceof Error ? err.message : String(err)}`;
+    error(`[contributors] error: ${reason}`);
+    return { ok: false, exitCode: 1, committed: false, reason };
   }
 
   const isExcluded = excludedMatcher(notes);
@@ -229,6 +262,7 @@ export async function runContributorsUpdate(options = {}, deps = {}) {
   if (!commit) {
     return { ok: true, exitCode: 0, diff, committed: false };
   }
+  onWritten(listDataChanges(root, [dataRelDir, bannerRelDir], spawn).map((item) => item.file));
 
   const commitResult = commitDataChanges({ root, dataRelDir, extraRelDirs: [bannerRelDir], diff, spawn });
   if (!commitResult.committed) {
