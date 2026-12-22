@@ -5,8 +5,8 @@ import {
   isNetworkMetered, isPortableBuild, isUpdaterConfigured, listenUpdateState, notifyUpdate, prepareRollback,
   type UpdateOperation, type UpdateSnapshot,
 } from "./api";
-import { backupBeforeUpdate, prepareUpdateBackupRestore } from "../../lib/settings-backup/api";
-import { applySnapshot } from "../../lib/settings-backup/localSnapshot.ts";
+import { backupBeforeUpdate, cancelUpdateBackupRestore, prepareUpdateBackupRestore } from "../../lib/settings-backup/api";
+import { applySnapshot, takeSnapshot } from "../../lib/settings-backup/localSnapshot.ts";
 import { nextUpdateCheckAt } from "./checkSchedule";
 import { canRollbackTo, mergeRollbackPreferences } from "./rollback.ts";
 import {
@@ -254,11 +254,15 @@ export async function rollbackToVersion(targetVersion: string, options: Rollback
   }
   let failure: unknown = null;
   let succeeded = false;
+  let before: Record<string, string> | null = null;
+  let restorePending = false;
   try {
     await prepareRollback(targetVersion);
+    before = takeSnapshot(window.localStorage);
     const switchToStable = options.switchToStable === true;
     if (options.restoreBackupId) {
       const snapshot = await prepareUpdateBackupRestore(options.restoreBackupId);
+      restorePending = true;
       const merged = mergeRollbackPreferences(snapshot, { skipVersion: currentVersion, switchToStable });
       applySnapshot(window.localStorage, merged);
     } else {
@@ -270,6 +274,11 @@ export async function rollbackToVersion(targetVersion: string, options: Rollback
     succeeded = true;
   } catch (error) {
     failure = error;
+    if (restorePending) await cancelUpdateBackupRestore().catch(() => undefined);
+    if (before) {
+      applySnapshot(window.localStorage, before);
+      reloadPreferences();
+    }
   }
   try {
     applyUpdateSnapshot(await getNativeUpdateState());

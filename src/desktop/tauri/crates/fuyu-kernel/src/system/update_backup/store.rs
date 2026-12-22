@@ -383,6 +383,13 @@ pub fn prepare_restore(home: &Path, id: &str) -> Result<BTreeMap<String, String>
     Ok(keys)
 }
 
+pub fn cancel_restore(home: &Path) -> Result<(), UserError> {
+    match fs::remove_file(home.join(BACKUP_DIR).join(PENDING)) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(failed(error)),
+        _ => Ok(()),
+    }
+}
+
 fn settle_clipboard_db(home: &Path, manifest: &Manifest, now: i64) {
     let restores = |name: &str| manifest.files.iter().any(|entry| entry.path == name);
     if restores(CLIPBOARD_DB) {

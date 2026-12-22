@@ -167,6 +167,9 @@ export function runtime({
           calls.push({ command: "update_backup_restore", args: { id } });
           return restoreBackup(id);
         },
+        cancelUpdateBackupRestore: async () => {
+          calls.push({ command: "update_backup_cancel_restore", args: {} });
+        },
       },
       "../../i18n/nativeError.ts": { isNativeError },
     };

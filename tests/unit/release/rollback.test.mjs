@@ -119,6 +119,28 @@ test("a failed rollback download leaves local preferences and backups untouched"
   assert.equal(app.getUpdateState().commandError.code, "updater.rollbackUnavailable");
 });
 
+test("a rollback whose installer fails puts the settings back and forgets the pending restore", async () => {
+  const current = {
+    "fuyu-settings": "{\"v\":\"current\"}",
+    "fuyu-setting-presets": "[]",
+    [UPDATE_PREFERENCES_KEY]: JSON.stringify({ autoCheck: true, skippedVersion: null }),
+    [CHANNEL_KEY]: "beta",
+  };
+  const native = runtime({
+    initialStorage: current,
+    restoreBackup: async () => ({ "fuyu-settings": "{\"v\":\"old\"}" }),
+    rollbackInstall: async () => { throw { code: "updater.installFailed", message: "disk full" }; },
+  });
+  const app = await native.controller({ version: "0.3.16-beta.12" });
+  for (const restoreBackupId of ["pre-update-0.3.15-20261201-100000", null]) {
+    assert.equal(await app.rollbackToVersion("0.3.15", { restoreBackupId, switchToStable: true }), false);
+    for (const [key, value] of Object.entries(current)) assert.equal(native.storage.getItem(key), value, key);
+  }
+  assert.equal(native.calls.filter((call) => call.command === "update_backup_cancel_restore").length, 1);
+  assert.equal(app.getUpdateState().channel, "beta");
+  assert.equal(app.getUpdateState().commandError.code, "updater.installFailed");
+});
+
 test("portable builds and out-of-range targets cannot start an in-app rollback", async () => {
   const portableNative = runtime();
   const portableApp = await portableNative.controller({ version: "0.3.16-beta.12", portable: true });

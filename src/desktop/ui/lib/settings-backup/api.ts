@@ -87,3 +87,7 @@ export function listUpdateBackups() {
 export function prepareUpdateBackupRestore(id: string) {
   return invoke<Record<string, string>>("update_backup_restore", { id });
 }
+
+export function cancelUpdateBackupRestore() {
+  return invoke<void>("update_backup_cancel_restore");
+}
