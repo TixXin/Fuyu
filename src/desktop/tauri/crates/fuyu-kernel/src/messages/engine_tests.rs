@@ -306,9 +306,18 @@ fn a_mail_server_out_of_reach_is_reported_once_and_only_after_a_while() {
 }
 
 #[test]
-fn a_refused_mail_login_is_still_reported_after_three_tries() {
-    let refused = mail_failing(IntegrationHealthStatus::AuthFailed, "mail.proxyAuth", 3);
-    assert_eq!(evaluate_health_notices(&[refused], 21_000, &BTreeMap::new()).to_notify.len(), 1);
+fn a_refused_mail_login_is_reported_at_once_because_it_is_not_tried_again() {
+    let refused = mail_failing(IntegrationHealthStatus::AuthFailed, "mail.imapRefused", 1);
+    let first = evaluate_health_notices(std::slice::from_ref(&refused), 1_000, &BTreeMap::new());
+    assert_eq!(first.to_notify.len(), 1);
+    assert!(evaluate_health_notices(&[refused], 60_000, &first.next_dismissed).to_notify.is_empty());
+}
+
+#[test]
+fn a_proxy_that_wants_a_login_is_reported_after_three_tries() {
+    let entry = |failures| mail_failing(IntegrationHealthStatus::AuthFailed, "mail.proxyAuth", failures);
+    assert!(evaluate_health_notices(&[entry(2)], 6_000, &BTreeMap::new()).to_notify.is_empty());
+    assert_eq!(evaluate_health_notices(&[entry(3)], 21_000, &BTreeMap::new()).to_notify.len(), 1);
 }
 
 #[test]
