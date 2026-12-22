@@ -64,6 +64,13 @@ fn traditional_big5_lyrics_decode_as_big5_without_breaking_trail_brackets() {
 }
 
 #[test]
+fn a_short_three_line_big5_file_is_not_shown_as_garbled_gbk() {
+    let text = "[00:01.00]夢裡花開\n[00:05.00]離開臺灣的時候\n[00:09.00]還記得你說的話";
+    let bytes = BIG5.encode(text).0;
+    assert_eq!(decode(&bytes), text);
+}
+
+#[test]
 fn truncated_utf8_lyrics_with_few_bad_bytes_decode_as_lossy_utf8() {
     let prefix = "[00:01.00]清晨的阳光安静地洒在木头窗台\n[00:02.00]微风轻轻拂过远处的青色山";
     let truncated = [prefix.as_bytes(), &"\u{5c97}".as_bytes()[..2]].concat();
