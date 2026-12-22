@@ -382,6 +382,40 @@ fn a_blocked_replacement_never_costs_the_original() {
     fs::remove_dir_all(&home).unwrap();
 }
 
+#[test]
+fn hook_and_mcp_blocks_leave_a_codex_config_in_any_order() {
+    use super::mcp_config::{install, uninstall, McpClient, McpServer};
+
+    let home = temp_home("codex-order");
+    let path = home.join("config.toml");
+    let server = McpServer { command: "fuyu".into(), args: vec!["mcp".into()] };
+    with_env(&home, |env| {
+        let add = |mcp: bool| match mcp {
+            true => install(McpClient::Codex, &path, &server).unwrap(),
+            false => install_codex_status_hooks(&path, env.running_script, env.status_script, false).unwrap(),
+        };
+        let remove = |mcp: bool| match mcp {
+            true => uninstall(McpClient::Codex, &path).unwrap(),
+            false => uninstall_codex_status_hooks(&path).unwrap(),
+        };
+        for mine in ["# 我的  \r\nmodel = \"gpt-5\"  \r\n\r\n\r\n", "model = \"gpt-5\"", "a = 1\r\nb = 2\n", "[tui]\ntheme = \"dark\"\n"] {
+            for (first_in, first_out) in [(true, true), (true, false), (false, true), (false, false)] {
+                fs::write(&path, mine).unwrap();
+                add(first_in);
+                add(!first_in);
+                remove(first_out);
+                remove(!first_out);
+                assert_eq!(fs::read_to_string(&path).unwrap(), mine, "mcp in first {first_in}, out first {first_out}");
+            }
+        }
+    });
+    let theirs = "[mcp_servers.fuyu]\ncommand = \"npx\"\n\n# 常用配置\n[profiles.fast]\nmodel = \"o4\"\n";
+    fs::write(&path, theirs).unwrap();
+    uninstall(McpClient::Codex, &path).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), "# 常用配置\n[profiles.fast]\nmodel = \"o4\"\n");
+    fs::remove_dir_all(&home).unwrap();
+}
+
 fn commented(newline: &str) -> String {
     let lines = [
         "// 我的设置",

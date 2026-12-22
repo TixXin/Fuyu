@@ -7,7 +7,7 @@ use std::{
 
 use super::{
     claude_code,
-    codex_hooks::{remove_hook_blocks, tables_of_others, toml_basic_string},
+    codex_hooks::{append_hook_block, newline_of, remove_hook_blocks, tables_of_others, toml_basic_string, BlockEnd},
     codex_usage::codex_home,
     json_text,
     write_text_file,
@@ -199,36 +199,13 @@ fn is_fuyu_table(line: &str) -> bool {
     key == own || key.starts_with(&format!("{own}."))
 }
 
-fn strip_codex(content: &str) -> String {
+pub fn uninstalled_codex(content: &str) -> String {
     let others = |text: &str| tables_of_others(text, |header, _| is_fuyu_table(header));
-    others(&remove_hook_blocks(content, CODEX_BLOCK_BEGIN, CODEX_BLOCK_END, others))
-}
-
-fn with_newlines(text: &str, crlf: bool) -> String {
-    if crlf {
-        text.replace("\r\n", "\n").replace('\n', "\r\n")
-    } else {
-        text.to_string()
-    }
+    others(&remove_hook_blocks(content, (CODEX_BLOCK_BEGIN, CODEX_BLOCK_END), BlockEnd::Newline, others))
 }
 
 pub fn installed_codex(content: &str, server: &McpServer) -> String {
-    let crlf = content.contains("\r\n");
-    let rest = strip_codex(content);
-    let rest = rest.trim_end();
-    let joined = if rest.is_empty() { codex_block(server) } else { format!("{rest}\n\n{}", codex_block(server)) };
-    with_newlines(&joined, crlf)
-}
-
-pub fn uninstalled_codex(content: &str) -> String {
-    let crlf = content.contains("\r\n");
-    let rest = strip_codex(content);
-    let rest = rest.trim_end();
-    if rest.is_empty() {
-        String::new()
-    } else {
-        with_newlines(&format!("{rest}\n"), crlf)
-    }
+    append_hook_block(&uninstalled_codex(content), &codex_block(server), newline_of(content))
 }
 
 fn install_codex(path: &Path, server: &McpServer) -> Result<(), String> {
@@ -243,11 +220,12 @@ fn install_codex(path: &Path, server: &McpServer) -> Result<(), String> {
 
 fn uninstall_codex(path: &Path) -> Result<(), String> {
     let Some(content) = read_optional(path)? else { return Ok(()) };
-    if strip_codex(&content) == content {
+    let next = uninstalled_codex(&content);
+    if next == content {
         return Ok(());
     }
     backup(path)?;
-    write_text_file(path, &uninstalled_codex(&content))
+    write_text_file(path, &next)
 }
 
 pub fn state_codex(content: &str, server: Option<&McpServer>) -> McpState {

@@ -15,26 +15,22 @@ pub fn install_codex_status_hooks(
     status_script_path: &Path,
     async_session_start: bool,
 ) -> Result<(), String> {
-    let content = match fs::read_to_string(config_path) {
-        Ok(content) => content,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+    let original = match fs::read_to_string(config_path) {
+        Ok(content) => Some(content),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => return Err(format!("Failed to read Codex config.toml: {error}")),
     };
-    let trust = codex_hook_trust_in_block(&content);
-    let newline = newline_of(&content);
-    let content = remove_managed_codex_hook_block(&content);
+    let content = original.as_deref().unwrap_or_default();
+    let trust = codex_hook_trust_in_block(content);
     let block = with_codex_hook_trust(
         build_codex_hook_block(running_script_path, status_script_path, async_session_start),
         &trust,
     );
-    let mut next_content = content.trim_end().to_string();
-    if !next_content.is_empty() {
-        next_content.push_str(newline);
-        next_content.push_str(newline);
+    let next = append_hook_block(&remove_managed_codex_hook_block(content), &block, newline_of(content));
+    if original.as_deref() == Some(next.as_str()) {
+        return Ok(());
     }
-    next_content.push_str(&block.replace('\n', newline));
-
-    write_text_file(config_path, &next_content)
+    write_text_file(config_path, &next)
 }
 
 pub fn uninstall_codex_status_hooks(config_path: &Path) -> Result<(), String> {
@@ -47,16 +43,10 @@ pub fn uninstall_codex_status_hooks(config_path: &Path) -> Result<(), String> {
     if cleaned == content {
         return Ok(());
     }
-    let trimmed = cleaned.trim_end();
-    let next = if trimmed.is_empty() {
-        String::new()
-    } else {
-        format!("{trimmed}{}", newline_of(&content))
-    };
-    write_text_file(config_path, &next)
+    write_text_file(config_path, &cleaned)
 }
 
-fn newline_of(content: &str) -> &'static str {
+pub fn newline_of(content: &str) -> &'static str {
     if content.contains("\r\n") { "\r\n" } else { "\n" }
 }
 
@@ -196,9 +186,8 @@ pub fn with_codex_hook_trust(block: String, trust: &[String]) -> String {
 
 pub fn remove_managed_codex_hook_block(content: &str) -> String {
     let others = |block: &str| remove_legacy_codex_focusd_hooks(&tables_of_others(block, |header, _| is_codex_hook_trust_header(header)));
-    let current = remove_hook_blocks(content, ISLAND_HOOK_BLOCK_BEGIN, ISLAND_HOOK_BLOCK_END, others);
-    let (legacy_begin, legacy_end) = LEGACY_HOOK_BLOCK;
-    remove_legacy_codex_focusd_hooks(&remove_hook_blocks(&current, legacy_begin, legacy_end, others))
+    let current = remove_hook_blocks(content, (ISLAND_HOOK_BLOCK_BEGIN, ISLAND_HOOK_BLOCK_END), BlockEnd::Marker, others);
+    remove_legacy_codex_focusd_hooks(&remove_hook_blocks(&current, LEGACY_HOOK_BLOCK, BlockEnd::Marker, others))
 }
 
 pub fn begins_island_block(line: &str) -> bool {
@@ -206,25 +195,65 @@ pub fn begins_island_block(line: &str) -> bool {
     ["# BEGIN Fuyu ", "# BEGIN FocuSD "].iter().any(|begin| line.starts_with(begin))
 }
 
-pub fn remove_hook_blocks(content: &str, begin: &str, end: &str, others: impl Fn(&str) -> String) -> String {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlockEnd {
+    Marker,
+    Newline,
+}
+
+pub fn append_hook_block(content: &str, block: &str, newline: &str) -> String {
+    let gap = if content.is_empty() { "" } else { newline };
+    format!("{content}{gap}{}", block.replace("\r\n", "\n").replace('\n', newline))
+}
+
+fn after_newline(text: &str) -> Option<&str> {
+    text.strip_prefix("\r\n").or_else(|| text.strip_prefix('\n'))
+}
+
+fn before_newline(text: &str) -> Option<&str> {
+    text.strip_suffix("\r\n").or_else(|| text.strip_suffix('\n'))
+}
+
+fn line_ending(text: &str) -> &str {
+    &text[before_newline(text).map_or(text.len(), str::len)..]
+}
+
+fn at_line_start(text: &str) -> bool {
+    text.is_empty() || text.ends_with('\n')
+}
+
+fn push_kept(next: &mut String, block: &str, kept: &str) {
+    let kept = kept.trim_start_matches(['\r', '\n']);
+    let newline = newline_of(block);
+    let spaced = next.is_empty() || next.ends_with("\n\n") || next.ends_with("\n\r\n");
+    if !spaced && block.lines().next().is_some_and(|line| line.trim().is_empty()) {
+        next.push_str(newline);
+    }
+    next.push_str(kept.trim_end());
+    next.push_str(newline);
+}
+
+fn without_gap(next: &mut String, tail: &str, rest: &str) -> bool {
+    let remaining = format!("{tail}{rest}");
+    let before = before_newline(next)
+        .filter(|before| at_line_start(before) || remaining.is_empty() || after_newline(&remaining).is_some())
+        .map(str::len);
+    if let Some(length) = before {
+        next.truncate(length);
+    }
+    if at_line_start(next) && after_newline(&remaining) == Some("") {
+        return true;
+    }
+    next.push_str(tail);
+    false
+}
+
+pub fn remove_hook_blocks(content: &str, (begin, end): (&str, &str), block_end: BlockEnd, others: impl Fn(&str) -> String) -> String {
     let mut next = String::new();
     let mut block: Option<String> = None;
-    let close = |next: &mut String, block: &str| {
-        let kept = others(block);
-        let kept = kept.trim_start_matches(['\r', '\n']);
-        if kept.trim().is_empty() {
-            return;
-        }
-        let newline = newline_of(block);
-        let spaced = next.is_empty() || next.ends_with("\n\n") || next.ends_with("\n\r\n");
-        if !spaced && block.lines().next().is_some_and(|line| line.trim().is_empty()) {
-            next.push_str(newline);
-        }
-        next.push_str(kept.trim_end());
-        next.push_str(newline);
-    };
-
+    let mut offset = 0;
     for line in content.split_inclusive('\n') {
+        offset += line.len();
         let mark = line.trim();
         let Some(inside) = block.as_mut() else {
             if mark == begin {
@@ -238,14 +267,33 @@ pub fn remove_hook_blocks(content: &str, begin: &str, end: &str, others: impl Fn
             inside.push_str(line);
             continue;
         }
-        close(&mut next, inside);
+        let inside = std::mem::take(inside);
+        let kept = others(&inside);
         block = (mark == begin).then(String::new);
+        if !kept.trim().is_empty() {
+            push_kept(&mut next, &inside, &kept);
+        } else {
+            let (tail, rest) = match (block_end, mark == end) {
+                (BlockEnd::Newline, true) => ("", &content[offset..]),
+                (BlockEnd::Newline, false) => ("", &content[offset - line.len()..]),
+                (BlockEnd::Marker, true) => (line_ending(line), &content[offset..]),
+                (BlockEnd::Marker, false) => (line_ending(&inside), &content[offset - line.len()..]),
+            };
+            if without_gap(&mut next, tail, rest) {
+                return next;
+            }
+        }
         if mark != begin && mark != end {
             next.push_str(line);
         }
     }
     if let Some(rest) = block {
-        close(&mut next, &rest);
+        let kept = others(&rest);
+        if kept.trim().is_empty() {
+            without_gap(&mut next, "", "");
+        } else {
+            push_kept(&mut next, &rest, &kept);
+        }
     }
     next
 }
@@ -269,7 +317,7 @@ pub fn tables_of_others(text: &str, is_ours: impl Fn(&str, &str) -> bool) -> Str
 }
 
 pub fn remove_legacy_codex_focusd_hooks(content: &str) -> String {
-    let lines = content.lines().collect::<Vec<_>>();
+    let lines = content.split_inclusive('\n').collect::<Vec<_>>();
     let mut next_lines: Vec<&str> = Vec::new();
     let mut index = 0;
     let mut removed_any = false;
@@ -301,8 +349,7 @@ pub fn remove_legacy_codex_focusd_hooks(content: &str) -> String {
                     index += 1;
                 }
 
-                let child_block = lines[child_start..index].join("\n");
-                if super::is_island_hook_text(&child_block) {
+                if super::is_island_hook_text(&lines[child_start..index].concat()) {
                     removed_managed_child = true;
                     let child = &lines[child_start..index];
                     loose_comments.extend_from_slice(&child[trailing_comments(child)..]);
@@ -334,8 +381,9 @@ pub fn remove_legacy_codex_focusd_hooks(content: &str) -> String {
     if !removed_any {
         return content.to_string();
     }
-    next_lines.join(newline_of(content))
+    next_lines.concat()
 }
+
 
 pub fn codex_hook_event_path(header: &str) -> Option<String> {
     if !header.starts_with("[[hooks.") || !header.ends_with("]]") {
