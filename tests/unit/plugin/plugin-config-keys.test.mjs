@@ -46,12 +46,37 @@ test("the windows treat the same field names as secrets as the kernel does", () 
   assert.deepEqual(SECRET_WORDS, cases.secrets);
   const current = { sync: { Cookie: "a", private_key: "b", accessKey: "c", region: "eu" } };
   assert.deepEqual(planConfig({ sync: { region: "us" } }, { values: current }).values, { sync: { region: "us", Cookie: "a", private_key: "b", accessKey: "c" } });
+  assert.deepEqual(planConfig({ sync: null }, { values: { sync: { Cookie: "a" } } }).values, { sync: { Cookie: "a" } });
+  assert.deepEqual(
+    planConfig({ sync: { every: 10 } }, { values: { sync: { auth: { Cookie: "a", old: 1 }, accounts: [{ name: "work", token: "k" }], every: 5 } } }).values,
+    { sync: { every: 10, auth: { Cookie: "a" }, accounts: [{ name: "work", token: "k" }] } },
+  );
   assert.deepEqual(planConfig({ server: "https://b.example" }, { values: { server: "https://a.example", authorization: "x" }, hasSecrets: false }).held, ["server"]);
+  assert.deepEqual(planConfig({ server: "https://b.example" }, { values: { server: "https://a.example", accounts: [{ token: "k" }] }, hasSecrets: false }).held, ["server"]);
+});
+
+test("secrets inside arrays are kept without attaching them to a different entry", () => {
+  const current = { accounts: [{ name: "work", url: "https://mine.example", every: 5, token: "k" }] };
+  assert.deepEqual(planConfig({ accounts: [{ name: "work", url: "https://mine.example", every: 10 }] }, { values: current }).values, {
+    accounts: [{ name: "work", url: "https://mine.example", every: 10, token: "k" }],
+  });
+  assert.deepEqual(planConfig({ accounts: [{ name: "other", url: "https://mine.example", every: 10 }] }, { values: current }).values, current);
+  assert.deepEqual(planConfig({ accounts: [] }, { values: current, hasSecrets: false }), { values: {}, held: ["accounts"] });
+  assert.deepEqual(planConfig({ accounts: [] }, { values: current, hasSecrets: false }, true).values, current);
+  assert.deepEqual(planConfig({ accounts: null }, { values: current, hasSecrets: false }, true).values, current);
+  assert.deepEqual(planConfig({ accounts: [{ name: "work", url: "https://other.example", every: 10 }] }, { values: current, hasSecrets: false }).held, ["accounts"]);
+  assert.deepEqual(planConfig({ accounts: [{ name: "work", url: "https://other.example", every: 10 }] }, { values: current, hasSecrets: false }, true).values, {
+    accounts: [{ name: "work", url: "https://other.example", every: 10, token: "k" }],
+  });
 });
 
 test("a path inside an object stays when the other side has something that is not a path there", () => {
   const current = { sync: { target: "/Users/me/notes", every: 5 } };
   assert.deepEqual(planConfig({ sync: { target: "cloud", every: 10 } }, { values: current, hasSecrets: false }).values, { sync: { target: "/Users/me/notes", every: 10 } });
   assert.deepEqual(planConfig({ sync: null }, { values: current, hasSecrets: false }).values, { sync: current.sync });
+  assert.deepEqual(
+    planConfig({ sync: { every: 10 } }, { values: { sync: { editor: { path: "/bin/vi", theme: "dark" }, every: 5 } }, hasSecrets: false }).values,
+    { sync: { every: 10, editor: { path: "/bin/vi" } } },
+  );
   assert.deepEqual(planConfig({ sync: { target: "cloud" } }, { values: { sync: { target: "disk" } }, hasSecrets: false }).values, { sync: { target: "cloud" } });
 });

@@ -13,7 +13,8 @@
     { "vault": "~/Notes" },
     { "vault": "/Users/me/Notes" },
     { "vaults": ["work", "/Users/me/Notes"] },
-    { "launchers": [{ "title": "Notes", "command": "notes" }] }
+    { "launchers": [{ "title": "Notes", "command": "notes" }] },
+    { "launchers": [{ "title": "Notes", "run": { "path": "/bin/sh" } }] }
   ],
   "travels": [
     { "city": "Hangzhou" },

@@ -131,11 +131,21 @@ function planPluginConfig(plugin: ProfilePlugin, here: LocalPluginConfig | undef
   if (keys.length > 0) plan.setAgain.push({ id: plugin.id, keys });
   const { held } = planConfig(plugin.config ?? {}, here);
   for (const [field, value] of Object.entries(kept)) {
-    const mine = addressesOf({ [field]: current[field] });
-    const next = addressesOf({ [field]: value }).map((address) => ({ ...address, current: mine.find((entry) => entry.key === address.key)?.value ?? null }));
-    const cleared = next.length === 0 && !same(value, current[field]) ? mine.filter((entry) => entry.value !== "").map((entry) => ({ key: entry.key, value: "", current: entry.value })) : [];
+    const mine = addressesOf({ [field]: current[field] }).filter((entry) => entry.value !== "");
+    const incoming = addressesOf({ [field]: value }).filter((entry) => entry.value !== "");
+    const next = incoming
+      .filter((address) => !mine.some((entry) => entry.key === address.key && entry.value === address.value))
+      .map((address) => ({ ...address, current: mine.find((entry) => entry.key === address.key)?.value ?? null }));
+    const cleared = !same(value, current[field])
+      ? mine
+          .filter((entry) => !incoming.some((address) => address.key === entry.key))
+          .map((entry) => {
+            const raw = valueAt({ [field]: value }, entry.key);
+            const replacement = typeof raw === "string" || typeof raw === "number" ? String(raw) : "";
+            return { key: entry.key, value: replacement, current: entry.value };
+          })
+      : [];
     for (const address of [...next, ...cleared]) {
-      if (mine.some((entry) => entry.key === address.key && entry.value === address.value)) continue;
       plan.addresses.push({ id: plugin.id, ...address, held: held.includes(field) });
     }
   }

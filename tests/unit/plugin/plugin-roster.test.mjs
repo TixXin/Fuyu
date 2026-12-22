@@ -194,11 +194,13 @@ test("paths and commands stay on this device, and only their names are listed", 
 });
 
 test("upgrading does not count as a change made on this device", () => {
-  const mine = weather({ city: "Paris", cliPath: "/opt/cc" });
-  const seenBefore = { seen: { "@fuyu/weather": rosterPrint(mine) }, dismissed: [] };
+  const beforeUpgrade = weather({ Cookie: "sid=1", city: "Paris", cliPath: "/opt/cc", webhook: "https://hooks.example/a" });
+  const mine = weather({ ...beforeUpgrade.config, apiKey: "k" });
+  const seenBefore = { seen: { "@fuyu/weather": rosterPrint(beforeUpgrade) }, dismissed: [] };
   const theirs = [weather({ city: "Rome" })];
   assert.deepEqual(reconcileRoster(theirs, seenBefore, [mine]).roster, theirs);
-  assert.deepEqual(reconcileRoster(theirs, seenBefore, [weather({ city: "Oslo", cliPath: "/opt/cc" })]).roster[0].config, { city: "Oslo" });
+  assert.deepEqual(hostReconcileRoster(theirs, seenBefore, [mine]).roster, theirs);
+  assert.deepEqual(reconcileRoster(theirs, seenBefore, [weather({ ...mine.config, city: "Oslo" })]).roster[0].config, { city: "Oslo" });
 });
 
 test("another device's settings never replace this device's path, and a stored key keeps its address until the user agrees", async () => {
@@ -256,6 +258,10 @@ test("the host roster and the windows' roster leave the same local settings behi
 test("values that stay on this computer are not reported as differing", () => {
   const differing = (config, mine, localKeys) => rosterGaps([weather(config)], EMPTY, [{ id: "@fuyu/weather", source: "market", enabled: true, config: mine, localKeys }]).differing.length;
   assert.equal(differing({ sync: { target: "cloud" } }, { sync: { target: "/Users/me/notes" } }), 0);
+  assert.equal(differing({ sync: null }, { sync: { target: "/Users/me/notes" } }), 0);
+  assert.equal(differing({ sync: null }, { sync: { Cookie: "a" } }), 0);
+  assert.equal(differing({ sync: { every: 10 } }, { sync: { every: 10, editor: { path: "/bin/vi" } } }), 0);
+  assert.equal(differing({ accounts: [] }, { accounts: [{ name: "work", token: "a" }] }), 0);
   assert.equal(differing({ sync: { target: "cloud", every: 10 } }, { sync: { target: "/Users/me/notes", every: 10 } }), 0);
   assert.equal(differing({ sync: { target: "cloud", every: 10 } }, { sync: { target: "/Users/me/notes", every: 5 } }), 1);
   assert.equal(differing({ vault: "work", city: "Paris" }, { vault: "", city: "Paris" }, ["vault"]), 0);

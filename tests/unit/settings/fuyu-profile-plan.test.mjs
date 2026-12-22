@@ -141,12 +141,16 @@ const pluginPlan = (config, values, extra = {}) =>
   );
 
 test("emptying an address is shown and can be allowed, whatever the field is called", () => {
-  for (const [wanted, here, key] of [
+  for (const [wanted, here, key, value = ""] of [
     [{ mirror: "" }, { mirror: "https://m.example" }, "mirror"],
+    [{ mirror: "local" }, { mirror: "https://m.example" }, "mirror", "local"],
     [{ feeds: [] }, { feeds: ["https://m.example"] }, "feeds"],
+    [{ urls: [] }, { urls: ["", "https://m.example"] }, "urls"],
+    [{ urls: [""] }, { urls: ["", "https://m.example"] }, "urls"],
+    [{ feeds: [] }, { feeds: [{ url: "" }, { url: "https://m.example" }] }, "feeds.url"],
     [{ server: null }, { server: "https://m.example" }, "server"],
   ]) {
-    assert.deepEqual(pluginPlan(wanted, here).addresses, [{ id: "@fuyu/feeds", key, value: "", current: "https://m.example", held: true }]);
+    assert.deepEqual(pluginPlan(wanted, here).addresses, [{ id: "@fuyu/feeds", key, value, current: "https://m.example", held: true }]);
   }
   assert.deepEqual(pluginPlan({ mirror: "" }, { mirror: "" }).addresses, []);
 });

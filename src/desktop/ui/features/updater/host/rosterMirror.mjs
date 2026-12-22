@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { declaredLocalKeys, listedKeys, looksSecret, takeLocal } from "../../../utils/pluginConfigKeys.mjs";
+import { LEGACY_SECRET_WORDS, declaredLocalKeys, listedKeys, looksSecret, takeLocal } from "../../../utils/pluginConfigKeys.mjs";
 
 export const ROSTER_KEY = "fuyu-market-plugins";
 const ROSTER_LOCAL_FILE = "roster-local.json";
@@ -15,12 +15,12 @@ export function isRosterId(id) {
   return typeof id === "string" && PLUGIN_ID.test(id) && !id.split("/").some((part) => part.endsWith("."));
 }
 
-function tidy(value) {
-  if (Array.isArray(value)) return value.map(tidy);
+function tidy(value, words) {
+  if (Array.isArray(value)) return value.map((item) => tidy(item, words));
   if (!isPlainObject(value)) return value;
   const next = {};
   for (const field of Object.keys(value).sort()) {
-    if (!looksSecret(field) && value[field] !== undefined) next[field] = tidy(value[field]);
+    if (!looksSecret(field, words) && value[field] !== undefined) next[field] = tidy(value[field], words);
   }
   return next;
 }
@@ -31,9 +31,9 @@ function sized(item, config) {
   return { ...item, config };
 }
 
-function withConfig(item, config, declared = [], stated = undefined) {
+function withConfig(item, config, declared = [], stated = undefined, words = undefined) {
   if (item.source !== "market") return item;
-  const { kept, local } = takeLocal(isPlainObject(config) ? tidy(config) : {}, declared);
+  const { kept, local } = takeLocal(isPlainObject(config) ? tidy(config, words) : {}, declared);
   const names = listedKeys(stated, local);
   return { ...sized(item, kept), ...(names.length > 0 ? { configLocal: names } : {}) };
 }
@@ -44,8 +44,14 @@ export function rosterItemOf(plugin) {
   return withConfig(bare(plugin), plugin.config, plugin.localKeys);
 }
 
-function printBeforeLocalKeys(plugin) {
-  return rosterPrint(plugin.source === "market" && plugin.config ? sized(bare(plugin), tidy(plugin.config)) : bare(plugin));
+function wasSeenBeforeUpgrade(known, plugin) {
+  const base = bare(plugin);
+  if (plugin.source !== "market" || !plugin.config) return known === rosterPrint(base);
+  return (
+    known === rosterPrint(sized(base, tidy(plugin.config))) ||
+    known === rosterPrint(sized(base, tidy(plugin.config, LEGACY_SECRET_WORDS))) ||
+    known === rosterPrint(withConfig(base, plugin.config, plugin.localKeys, undefined, LEGACY_SECRET_WORDS))
+  );
 }
 
 function withoutDeclared(item, declared = []) {
@@ -110,7 +116,7 @@ export function reconcileRoster(roster, local, installed) {
     const print = rosterPrint(item);
     const known = local.seen[plugin.id];
     const listed = next.get(plugin.id);
-    const changedHere = known !== undefined && known !== print && known !== printBeforeLocalKeys(plugin);
+    const changedHere = known !== undefined && known !== print && !wasSeenBeforeUpgrade(known, plugin);
     next.set(plugin.id, listed && !changedHere ? withoutDeclared(listed, plugin.localKeys) : item);
     seen[plugin.id] = print;
     dismissed.delete(plugin.id);
