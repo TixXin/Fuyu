@@ -25,6 +25,7 @@ mod geometry;
 mod hover_haptic;
 mod hover_linger;
 mod hover_report;
+pub(crate) mod island_monitor;
 pub(crate) mod lifecycle;
 pub(crate) mod layer;
 #[cfg_attr(target_os = "macos", path = "layer_hotkey_macos.rs")]
