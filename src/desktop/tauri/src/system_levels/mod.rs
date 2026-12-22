@@ -55,8 +55,19 @@ pub(crate) fn set_brightness_value(level: f32) -> bool {
     }
 }
 
+fn change_volume(level: f32, set: impl FnOnce(f32) -> bool, muted: impl FnOnce() -> bool, unmute: impl FnOnce() -> bool) -> bool {
+    if !level.is_finite() || !set(level.clamp(0.0, 1.0)) {
+        return false;
+    }
+    if level > 0.0 && muted() && !unmute() {
+        eprintln!("the volume went up but the sound could not be unmuted");
+    }
+    true
+}
+
 pub(crate) fn set_volume_value(level: f32) -> bool {
-    if level.is_finite() && set_volume_now(level.clamp(0.0, 1.0)) {
+    let muted = || read_volume_now().is_some_and(|(_, muted)| muted);
+    if change_volume(level, set_volume_now, muted, || set_muted_now(false)) {
         crate::plugin_kernel::system_control::notify_change("levels");
         true
     } else {
@@ -115,9 +126,6 @@ pub async fn set_system_brightness(level: f32) -> Result<(), UserError> {
 #[tauri::command]
 pub async fn set_system_volume(level: f32) -> Result<(), UserError> {
     if set_volume_value(level) {
-        if level > 0.0 {
-            set_muted_value(false);
-        }
         Ok(())
     } else {
         Err(UserError::new("systemLevels.volume", "Could not change the system volume."))
@@ -219,7 +227,25 @@ pub(crate) use tauri_commands;
 
 #[cfg(test)]
 mod tests {
-    use super::{PLUGIN_ID, WATCHER};
+    use super::{change_volume, PLUGIN_ID, WATCHER};
+    use std::cell::Cell;
+
+    #[test]
+    fn turning_the_volume_up_unmutes_only_when_it_was_muted() {
+        let turn = |level: f32, works: bool, muted: bool| {
+            let unmuted = Cell::new(false);
+            let changed = change_volume(level, |_| works, || muted, || {
+                unmuted.set(true);
+                true
+            });
+            (changed, unmuted.get())
+        };
+        assert_eq!(turn(0.4, true, true), (true, true));
+        assert_eq!(turn(0.4, true, false), (true, false));
+        assert_eq!(turn(0.0, true, true), (true, false));
+        assert_eq!(turn(0.4, false, true), (false, false));
+        assert_eq!(turn(f32::NAN, true, true), (false, false));
+    }
 
     #[test]
     fn the_watcher_is_the_background_listed_for_system_levels() {
