@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import test from "node:test";
@@ -19,15 +20,14 @@ function close(server, sockets = null) {
   });
 }
 
-test("shouldBypassProxy matches loopback, wildcards, suffixes, and <local>", () => {
-  assert.equal(shouldBypassProxy("localhost", []), true);
-  assert.equal(shouldBypassProxy("127.0.0.1", []), true);
-  assert.equal(shouldBypassProxy("api.github.com", ["*.corp.local", ".internal.net", "<local>"]), false);
-  assert.equal(shouldBypassProxy("git.corp.local", ["*.corp.local"]), true);
-  assert.equal(shouldBypassProxy("corp.local", ["*.corp.local"]), true);
-  assert.equal(shouldBypassProxy("mail.internal.net", [".internal.net"]), true);
-  assert.equal(shouldBypassProxy("intranet", ["<local>"]), true);
-  assert.equal(shouldBypassProxy("10.2.3.4", ["10.*"]), true);
+test("the no-proxy list means the same here as in the Rust kernel", () => {
+  const { cases } = JSON.parse(readFileSync(new URL("./fixtures/proxy-bypass.json", import.meta.url), "utf8"));
+  const wrong = [];
+  for (const { name, bypass, direct, proxied } of cases) {
+    for (const host of direct) if (!shouldBypassProxy(host, bypass)) wrong.push(`${name}: ${host} should connect directly`);
+    for (const host of proxied) if (shouldBypassProxy(host, bypass)) wrong.push(`${name}: ${host} should use the proxy`);
+  }
+  assert.deepEqual(wrong, []);
 });
 
 test("createProxyFetch forwards HTTP requests with Basic auth and respects bypass and dynamic config updates", async () => {

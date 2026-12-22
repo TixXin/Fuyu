@@ -322,6 +322,37 @@ fn wildcards_inside_an_address_and_network_ranges_skip_the_proxy() {
     }
 }
 
+#[derive(serde::Deserialize)]
+struct BypassFixture {
+    cases: Vec<BypassCase>,
+}
+
+#[derive(serde::Deserialize)]
+struct BypassCase {
+    name: String,
+    raw: String,
+    bypass: Vec<String>,
+    direct: Vec<String>,
+    proxied: Vec<String>,
+}
+
+#[test]
+fn the_no_proxy_list_means_the_same_here_as_in_the_plugin_host() {
+    let fixture: BypassFixture =
+        serde_json::from_str(include_str!("../../../../../../../../packages/plugin-base/test/fixtures/proxy-bypass.json"))
+            .expect("fixture");
+    for case in fixture.cases {
+        let target = ProxyTarget { url: "http://10.0.0.1:8080".into(), bypass: parse_bypass_list(&case.raw) };
+        assert_eq!(target.bypass, case.bypass, "{}", case.name);
+        for host in &case.direct {
+            assert!(target.should_bypass_request(host), "{}: {host} should connect directly", case.name);
+        }
+        for host in &case.proxied {
+            assert!(!target.should_bypass_request(host), "{}: {host} should use the proxy", case.name);
+        }
+    }
+}
+
 static SETTLED_AT: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
 static SETTLED: std::sync::Mutex<Vec<std::time::Instant>> = std::sync::Mutex::new(Vec::new());
 

@@ -8,36 +8,62 @@ import { abortError, authHeader, openHttpConnectTunnel, openSocks5Tunnel } from 
 const MAX_REDIRECTS = 10;
 const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
 
-function isLoopback(hostname) {
-  const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  return host === "localhost" || host.endsWith(".localhost") || host === "127.0.0.1" || host === "::1";
+function isLoopback(host) {
+  return host === "localhost" || host.endsWith(".localhost") || host === "::1" || (net.isIPv4(host) && host.startsWith("127."));
+}
+
+function parseNetwork(pattern) {
+  const [, address, prefix] = /^([^/]*)\/(\d+)$/.exec(pattern) ?? [];
+  if (address === undefined) return null;
+  const length = Number(prefix);
+  const bare = address.replace(/^\[+|\]+$/g, "");
+  if (net.isIPv6(bare)) return length <= 128 ? { address: bare, length, family: "ipv6" } : null;
+  const parts = address.split(".");
+  if (length > 32 || parts.length > 4 || !parts.every((part) => /^\d+$/.test(part) && Number(part) <= 255)) return null;
+  const octets = [0, 1, 2, 3].map((index) => Number(parts[index] ?? 0));
+  return { address: octets.join("."), length, family: "ipv4" };
+}
+
+function inNetwork(host, { address, length, family }) {
+  if (net.isIP(host) !== (family === "ipv6" ? 6 : 4)) return false;
+  const range = new net.BlockList();
+  range.addSubnet(address, length, family);
+  return range.check(host, family);
+}
+
+function matchesWildcard(text, pattern) {
+  const [first, ...parts] = pattern.split("*");
+  if (parts.length === 0) return text === first;
+  if (!text.startsWith(first)) return false;
+  let rest = text.slice(first.length);
+  const last = parts.pop();
+  for (const part of parts) {
+    const at = rest.indexOf(part);
+    if (at < 0) return false;
+    rest = rest.slice(at + part.length);
+  }
+  return rest.endsWith(last);
+}
+
+function matchesBypass(host, raw) {
+  const entry = String(raw ?? "").trim().toLowerCase();
+  if (!entry) return false;
+  if (entry === "*") return true;
+  if (entry === "<local>") return !host.includes(".");
+  const network = parseNetwork(entry);
+  if (network) return inNetwork(host, network);
+  if (!net.isIP(host) && host.endsWith(`.${entry}`)) return true;
+  const pattern = entry.replace(/^([^:]*):\d*$/, "$1").replace(/^\[+|\]+$/g, "");
+  if (pattern.includes("*")) {
+    return matchesWildcard(host, pattern) || (pattern.startsWith("*.") && matchesWildcard(host, pattern.slice(2)));
+  }
+  if (pattern.startsWith(".")) return host === pattern.slice(1) || host.endsWith(pattern);
+  return host === pattern;
 }
 
 export function shouldBypassProxy(hostname, bypass = []) {
   const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  if (!host || isLoopback(host)) return true;
-  for (const raw of bypass) {
-    const pattern = String(raw ?? "").trim().toLowerCase();
-    if (!pattern) continue;
-    if (pattern === "*") return true;
-    if (pattern === "<local>") {
-      if (!host.includes(".")) return true;
-      continue;
-    }
-    const stripped = pattern.replace(/:\d+$/, "").replace(/^\[|\]$/g, "");
-    if (stripped.startsWith("*.")) {
-      const suffix = stripped.slice(2);
-      if (host === suffix || host.endsWith(`.${suffix}`)) return true;
-    } else if (stripped.startsWith(".")) {
-      const suffix = stripped.slice(1);
-      if (host === suffix || host.endsWith(`.${suffix}`)) return true;
-    } else if (stripped.endsWith(".*")) {
-      if (host.startsWith(stripped.slice(0, -1))) return true;
-    } else if (host === stripped) {
-      return true;
-    }
-  }
-  return false;
+  return !host || isLoopback(host) || bypass.some((entry) => matchesBypass(host, entry));
 }
 
 function normalizeProxyConfig(raw) {
