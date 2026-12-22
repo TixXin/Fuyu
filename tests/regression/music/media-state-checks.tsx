@@ -120,6 +120,30 @@ export async function runMediaStateChecks(check: (condition: unknown, label: str
   other.remove();
 
   await playLast("b");
+  const behind = document.body.appendChild(document.createElement("iframe"));
+  behind.contentWindow!.localStorage.setItem(LAST_PLAYED_KEY, "c");
+  await shows("a");
+  check(localStorage.getItem(LAST_PLAYED_KEY) === "c", "慢一拍的窗口不删掉别的窗口记下的、自己还没看到的播放器");
+
+  await playLast("b");
+  await report([]);
+  await until(() => media.mediaState.sessions.length === 0);
+  const delivered = new Promise<void>((resolve) => {
+    const seen = (event: StorageEvent) => {
+      if (event.newValue !== "b") return;
+      window.removeEventListener("storage", seen);
+      resolve();
+    };
+    window.addEventListener("storage", seen);
+  });
+  behind.contentWindow!.localStorage.removeItem(LAST_PLAYED_KEY);
+  behind.contentWindow!.localStorage.setItem(LAST_PLAYED_KEY, "b");
+  await act(async () => { await delivered; });
+  await report([session("a"), session("b")]);
+  check(await shows("b"), "别的窗口重开后已经记下播放器，这个窗口不再清掉它");
+  behind.remove();
+
+  await playLast("b");
   await report([]);
   await toggle(false);
   sessions = [session("a"), session("b")];

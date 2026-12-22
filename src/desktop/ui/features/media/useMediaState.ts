@@ -36,11 +36,10 @@ export function useMediaState(enabled = true) {
   } | null>(null);
   const { musicSourcePriority, reorderMusicSource, removeMusicSource } =
     useMusicSourcePriority(mediaState.sessions);
-  const [lastPlayed, rememberPlayed] = useLastPlayedSource();
+  const { lastPlayed, rememberPlayed, noteListSize, forgetEmptyList } = useLastPlayedSource();
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
   const switchedOff = useRef(0);
-  const emptyListSeen = useRef(false);
 
   const [refreshMediaState] = useState(() => createRefreshQueue<MediaSessionChange>(async (change) => {
     const askedAt = switchedOff.current;
@@ -53,12 +52,7 @@ export function useMediaState(enabled = true) {
         return;
       }
 
-      if (nextMediaState.sessions.length === 0) {
-        emptyListSeen.current = true;
-      } else if (emptyListSeen.current) {
-        emptyListSeen.current = false;
-        rememberPlayed(null);
-      }
+      noteListSize(nextMediaState.sessions.length);
 
       const now = Date.now();
       const intent = mediaPlaybackIntent.current;
@@ -255,7 +249,7 @@ export function useMediaState(enabled = true) {
   useEffect(() => {
     if (!enabled) {
       switchedOff.current += 1;
-      emptyListSeen.current = false;
+      forgetEmptyList();
       audioPeakStore.set(0);
       setMediaState(DEFAULT_MEDIA_STATE);
       return;
@@ -266,16 +260,19 @@ export function useMediaState(enabled = true) {
     return visibilityInterval(() => {
       void refreshMediaState();
     }, FALLBACK_POLL_MS);
-  }, [enabled, refreshMediaState]);
+  }, [enabled, forgetEmptyList, refreshMediaState]);
 
   const effectiveMediaTarget = useMemo(
     () => pickEffectiveMediaTarget(mediaState.sessions, musicSourcePriority, lastPlayed),
     [lastPlayed, musicSourcePriority, mediaState.sessions],
   );
 
+  const seenSessions = useRef(mediaState.sessions);
   useEffect(() => {
+    const before = seenSessions.current;
+    seenSessions.current = mediaState.sessions;
     if (mediaState.sessions.length === 0) return;
-    rememberPlayed(followPlayed(loadLastPlayedSource(), mediaState.sessions, effectiveMediaTarget));
+    rememberPlayed(followPlayed(loadLastPlayedSource(), before, mediaState.sessions, effectiveMediaTarget));
   }, [effectiveMediaTarget, mediaState.sessions, rememberPlayed]);
 
   useEffect(() => {
