@@ -60,7 +60,9 @@ function move(clone, main, dryRun) {
     return 0;
   }
   if (!tryGit(["merge-base", "--is-ancestor", base, head], clone).ok) {
-    return refuse(3, `主工作区有新提交。在克隆里跑 git pull --rebase origin ${INTEGRATION_BRANCH}，解决冲突、重新验证后再搬。`);
+    const merges = git(["rev-list", "--merges", "--count", `${base}..${head}`], clone) !== "0";
+    const how = merges ? `git pull --no-rebase origin ${INTEGRATION_BRANCH}（克隆里有合并提交，--rebase 会拆掉它、换掉并进来的提交号）` : `git pull --rebase origin ${INTEGRATION_BRANCH}`;
+    return refuse(3, `主工作区有新提交。在克隆里跑 ${how}，解决冲突、重新验证后再搬。`);
   }
   const files = list(git(["diff", "--no-renames", "--name-only", "-z", base, head], clone));
   const busy = busyFiles(main, files);

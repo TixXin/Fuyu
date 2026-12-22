@@ -93,3 +93,17 @@ test("bring refuses a dirty clone, the main workspace itself, and a running brin
   assert.equal(run(), 75);
   assert.equal(read(main, "a.txt"), "one\n");
 }));
+
+test("when main moved on, the command bring suggests keeps the ids of commits that a merge brought in", () => inClones(({ main, clone, commit, run, said }) => {
+  git(["checkout", "-q", "-b", "other-machine"], clone);
+  const theirs = commit(clone, "b.txt", "theirs\n", "from the other machine");
+  git(["checkout", "-q", "main"], clone);
+  commit(clone, "a.txt", "two\n", "change a");
+  git(["merge", "-q", "--no-edit", "other-machine"], clone);
+  commit(main, "c.txt", "c\n", "another session");
+  assert.equal(run(), 3);
+  const [suggested] = /git pull --[\w-]+ origin main/.exec(said.join("\n"));
+  git([...suggested.split(" ").slice(1), "-q", "--no-edit"], clone);
+  assert.equal(run(), 0);
+  assert.ok(git(["rev-list", "main"], main).split("\n").includes(theirs));
+}));
