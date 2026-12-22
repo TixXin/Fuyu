@@ -179,7 +179,7 @@ export function createLiveActivityController(deps: LiveActivityControllerDeps) {
       mutedSessions: mutedSessionsOf(prefs, desktopId),
       level: livePrefs.level,
       now,
-      wasActive: Boolean(current),
+      tracked: current?.lastSnapshot ?? null,
     });
 
     const action = decideLiveTransition({
