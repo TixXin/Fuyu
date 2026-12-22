@@ -319,6 +319,7 @@ pub fn is_win32_desktop_or_shell_class(class_name: &str) -> bool {
             | "#32768"
             | "tooltips_class32"
             | "SysShadow"
+            | "Windows.UI.Core.CoreWindow"
     )
 }
 

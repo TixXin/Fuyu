@@ -337,6 +337,27 @@ fn fullscreen_on_another_monitor_does_not_count_for_the_island_while_other_windo
 }
 
 #[test]
+fn start_menu_and_search_filling_a_monitor_without_a_taskbar_are_not_fullscreen_apps() {
+    let monitor = IntRect { left: 0, top: 0, right: 2560, bottom: 1440 };
+    let start_menu = Win32FullscreenCandidate {
+        pid: 4200,
+        own_pid: 1000,
+        visible: true,
+        minimized: false,
+        maximized: false,
+        cloaked: false,
+        has_caption: false,
+        has_thick_frame: false,
+        tool_or_overlay_ex_style: false,
+        class_name: "Windows.UI.Core.CoreWindow",
+        window_rect: Some(monitor),
+        monitor_rect: Some(monitor),
+    };
+    assert!(!is_win32_fullscreen_window(start_menu));
+    assert!(is_win32_fullscreen_window(Win32FullscreenCandidate { class_name: "ApplicationFrameWindow", ..start_menu }));
+}
+
+#[test]
 fn macos_work_area_conversion_and_maximized_matching_handle_menubar_dock_margins_and_other_pids() {
     let primary_work = ns_visible_to_cg_area(0.0, 70.0, 1512.0, 874.0, 982.0);
     assert_eq!(primary_work, Area { x: 0.0, y: 38.0, width: 1512.0, height: 874.0 });
