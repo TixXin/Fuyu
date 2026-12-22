@@ -53,10 +53,10 @@ export function AttachmentPickerSheet({ open, onClose, onSelect }: SheetProps) {
       onRequestClose={onClose}
       onDismiss={() => handoffRef.current?.onDismiss()}
     >
-      <Pressable accessibilityRole="button" accessibilityLabel={t("cancel")} onPress={onClose} style={styles.backdrop}>
-        <Pressable
+      <View style={styles.backdrop}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t("cancel")} style={StyleSheet.absoluteFill} onPress={onClose} />
+        <View
           accessibilityViewIsModal
-          onPress={() => undefined}
           style={[styles.sheet, { backgroundColor: palette.surface, borderColor: palette.border, paddingBottom: Math.max(insets.bottom, 16) }]}
         >
           <Text ref={titleRef} accessibilityRole="header" style={[styles.title, { color: palette.textMuted }]}>{t("attachTitle")}</Text>
@@ -89,8 +89,8 @@ export function AttachmentPickerSheet({ open, onClose, onSelect }: SheetProps) {
               {t("cancel")}
             </Text>
           </Pressable>
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 }
@@ -113,8 +113,9 @@ export function AttachmentPermissionModal({ kind, onClose, onOpenSettingsFailed 
 
   return (
     <Modal visible transparent animationType={reducedMotion ? "none" : "fade"} onRequestClose={onClose}>
-      <Pressable accessibilityRole="button" accessibilityLabel={t("attachClose")} onPress={onClose} style={styles.centerBackdrop}>
-        <Pressable accessibilityViewIsModal onPress={() => undefined} style={[styles.dialog, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+      <View style={styles.centerBackdrop}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t("attachClose")} style={StyleSheet.absoluteFill} onPress={onClose} />
+        <View accessibilityViewIsModal style={[styles.dialog, { backgroundColor: palette.surface, borderColor: palette.border }]}>
           <Text ref={titleRef} accessibilityRole="header" style={[styles.dialogTitle, { color: palette.text }]}>{title}</Text>
           <Text style={[styles.dialogBody, { color: palette.textMuted }]}>{body}</Text>
           <View style={styles.dialogActions}>
@@ -144,8 +145,8 @@ export function AttachmentPermissionModal({ kind, onClose, onOpenSettingsFailed 
               </Text>
             </Pressable>
           </View>
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 }
