@@ -6,7 +6,7 @@ use image::{
 use std::{
     collections::HashSet,
     fs::{self, File, OpenOptions},
-    io::{self, Cursor},
+    io::{Cursor, ErrorKind, Read, Seek, Write},
     path::{Path, PathBuf},
     time::SystemTime,
 };
@@ -20,6 +20,7 @@ const MAX_ZIP_FILES: usize = 2_000;
 const MAX_ZIP_TOTAL_BYTES: u64 = 512 * 1024 * 1024;
 const MAX_ZIP_DEPTH: usize = 32;
 const MAX_NAME_ATTEMPTS: usize = 9_999;
+const COPY_BYTES: usize = 64 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TargetImageFormat {
@@ -90,7 +91,7 @@ pub fn create_unique_file(dir: &Path, stem: &str, ext: &str) -> Result<(PathBuf,
         let candidate = dir.join(file_name);
         match OpenOptions::new().write(true).create_new(true).open(&candidate) {
             Ok(file) => return Ok((candidate, file)),
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
             Err(error) => {
                 return Err(format!(
                     "Failed to create output file {}: {error}",
@@ -232,7 +233,7 @@ pub fn convert_image_file(
     decoded.apply_orientation(orientation);
     let bytes = encode_image(&decoded, format, normalize_jpeg_quality(quality))?;
     let (dest, mut file) = create_unique_file(parent, &stem, format.extension())?;
-    if let Err(error) = io::Write::write_all(&mut file, &bytes) {
+    if let Err(error) = file.write_all(&bytes) {
         drop(file);
         let _ = fs::remove_file(&dest);
         return Err(format!("Failed to write {}: {error}", dest.display()));
@@ -245,6 +246,8 @@ struct ZipPackState {
     dirs: usize,
     total_bytes: u64,
     dest_canonical: Option<PathBuf>,
+    root: Option<PathBuf>,
+    archive: Option<File>,
     left_out: Vec<String>,
 }
 
@@ -268,6 +271,20 @@ impl ZipPackState {
         self.total_bytes = next_bytes;
         Ok(())
     }
+
+    fn forget_file(&mut self, bytes: u64) {
+        self.files -= 1;
+        self.total_bytes -= bytes;
+    }
+
+    fn drop_leftovers(&mut self) {
+        if let Some(archive) = &mut self.archive {
+            let cut = archive.stream_position().and_then(|end| archive.set_len(end));
+            if let Err(error) = cut {
+                eprintln!("a file left out of a ZIP still takes up space in it: {error}");
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -282,7 +299,7 @@ pub fn pack_paths_to_zip(sources: &[PathBuf]) -> Result<PackedZip, String> {
     }
     let out_dir = sources
         .iter()
-        .find(|path| fs::symlink_metadata(path).is_ok())
+        .find(|path| path.exists())
         .and_then(|path| path.parent())
         .ok_or_else(|| "No readable files were found to archive.".to_string())?;
     let stem = default_zip_stem(sources);
@@ -297,12 +314,15 @@ pub fn pack_paths_to_zip(sources: &[PathBuf]) -> Result<PackedZip, String> {
 }
 
 fn write_zip_entries(file: File, dest: &Path, sources: &[PathBuf]) -> Result<Vec<String>, String> {
+    let archive = file.try_clone().ok();
     let mut writer = ZipWriter::new(file);
     let mut state = ZipPackState {
         files: 0,
         dirs: 0,
         total_bytes: 0,
         dest_canonical: fs::canonicalize(dest).ok(),
+        root: None,
+        archive,
         left_out: Vec::new(),
     };
     let mut used_top = HashSet::new();
@@ -311,7 +331,7 @@ fn write_zip_entries(file: File, dest: &Path, sources: &[PathBuf]) -> Result<Vec
             .file_name()
             .map(|value| value.to_string_lossy().into_owned())
             .unwrap_or_else(|| "item".to_string());
-        let Ok(meta) = fs::symlink_metadata(source) else {
+        let Ok(meta) = fs::metadata(source) else {
             state.left_out.push(raw_name);
             continue;
         };
@@ -319,6 +339,7 @@ fn write_zip_entries(file: File, dest: &Path, sources: &[PathBuf]) -> Result<Vec
             continue;
         }
         let entry_name = unique_zip_entry_name(&raw_name, meta.is_dir(), &mut used_top);
+        state.root = fs::canonicalize(source).ok();
         append(&mut writer, source, &entry_name, &meta, &mut state, 0)?;
     }
     if state.files == 0 && state.dirs == 0 {
@@ -393,6 +414,26 @@ fn link_target(_source: &Path) -> Option<String> {
     None
 }
 
+fn stays_inside(entry_name: &str, target: &str) -> bool {
+    if target.is_empty() || target.starts_with('/') {
+        return false;
+    }
+    let mut depth = entry_name.split('/').count() - 1;
+    for part in target.split('/') {
+        match part {
+            "" | "." => {}
+            ".." if depth <= 1 => return false,
+            ".." => depth -= 1,
+            _ => depth += 1,
+        }
+    }
+    depth >= 1
+}
+
+fn leads_out(source: &Path, root: Option<&Path>) -> bool {
+    fs::canonicalize(source).is_ok_and(|real| root.is_none_or(|root| !real.starts_with(root)))
+}
+
 fn append_link(
     writer: &mut ZipWriter<File>,
     source: &Path,
@@ -400,7 +441,9 @@ fn append_link(
     meta: &fs::Metadata,
     state: &mut ZipPackState,
 ) -> Result<(), String> {
-    let Some(target) = link_target(source) else {
+    let target = link_target(source)
+        .filter(|target| stays_inside(entry_name, target) && !leads_out(source, state.root.as_deref()));
+    let Some(target) = target else {
         state.left_out.push(entry_name.to_string());
         return Ok(());
     };
@@ -417,17 +460,44 @@ fn append_file(
     meta: &fs::Metadata,
     state: &mut ZipPackState,
 ) -> Result<(), String> {
-    let Ok(mut input) = File::open(source) else {
+    let Ok(input) = File::open(source) else {
         state.left_out.push(entry_name.to_string());
         return Ok(());
     };
-    state.record_file(meta.len())?;
+    append_stream(writer, input, entry_name, meta.len(), with_permissions(entry_options(meta), meta), state)
+}
+
+fn append_stream(
+    writer: &mut ZipWriter<File>,
+    mut input: impl Read,
+    entry_name: &str,
+    bytes: u64,
+    options: SimpleFileOptions,
+    state: &mut ZipPackState,
+) -> Result<(), String> {
+    state.record_file(bytes)?;
     writer
-        .start_file(entry_name, with_permissions(entry_options(meta), meta))
+        .start_file(entry_name, options)
         .map_err(|error| format!("Failed to add {entry_name} to ZIP: {error}"))?;
-    io::copy(&mut input, writer)
-        .map_err(|error| format!("Failed to write {entry_name} to ZIP: {error}"))?;
-    Ok(())
+    let mut buffer = vec![0_u8; COPY_BYTES];
+    loop {
+        match input.read(&mut buffer) {
+            Ok(0) => return Ok(()),
+            Ok(read) => writer
+                .write_all(&buffer[..read])
+                .map_err(|error| format!("Failed to write {entry_name} to ZIP: {error}"))?,
+            Err(error) if error.kind() == ErrorKind::Interrupted => {}
+            Err(_) => {
+                writer
+                    .abort_file()
+                    .map_err(|error| format!("Failed to leave {entry_name} out of the ZIP: {error}"))?;
+                state.drop_leftovers();
+                state.forget_file(bytes);
+                state.left_out.push(entry_name.to_string());
+                return Ok(());
+            }
+        }
+    }
 }
 
 fn append_dir(
@@ -474,4 +544,84 @@ fn append_dir(
         state.dirs += 1;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct BreaksOff(usize);
+
+    impl Read for BreaksOff {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            if self.0 == 0 {
+                return Err(std::io::Error::other("the cloud file is not here"));
+            }
+            self.0 -= 1;
+            for (index, byte) in buffer.iter_mut().enumerate() {
+                *byte = (index * 31 % 251) as u8;
+            }
+            Ok(buffer.len())
+        }
+    }
+
+    #[test]
+    fn a_file_that_breaks_off_is_left_out_whole_and_named() {
+        let dir = std::env::temp_dir().join(format!("fuyu-shelf-zip-breaks-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create temp dir");
+        let dest = dir.join("archive.zip");
+        let file = File::create(&dest).expect("create zip");
+        let mut state = ZipPackState {
+            files: 0,
+            dirs: 0,
+            total_bytes: 0,
+            dest_canonical: None,
+            root: None,
+            archive: file.try_clone().ok(),
+            left_out: Vec::new(),
+        };
+        let mut writer = ZipWriter::new(file);
+        let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        let mut add = |input: &mut dyn Read, name: &str, bytes: u64| {
+            append_stream(&mut writer, input, name, bytes, options, &mut state).expect("go on packing");
+        };
+        add(&mut Cursor::new(b"first"), "first.txt", 5);
+        add(&mut BreaksOff(40), "cloud.bin", 9_000_000);
+        add(&mut Cursor::new(b"last"), "last.txt", 4);
+        writer.finish().expect("finish zip");
+
+        assert_eq!(state.left_out, ["cloud.bin"]);
+        assert_eq!((state.files, state.total_bytes), (2, 9));
+        assert!(fs::metadata(&dest).expect("zip size").len() < 500);
+        let mut archive = zip::ZipArchive::new(File::open(&dest).expect("open zip")).expect("read zip");
+        assert_eq!(archive.len(), 2);
+        for (name, content) in [("first.txt", "first"), ("last.txt", "last")] {
+            let mut read = String::new();
+            archive.by_name(name).expect("entry").read_to_string(&mut read).expect("whole entry");
+            assert_eq!(read, content);
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn only_links_that_stay_in_the_packed_folder_are_kept() {
+        for (entry, target) in [
+            ("App.app/App", "Versions/Current/App"),
+            ("App.app/Versions/Current", "A"),
+            ("App.app/a/b/link", "../../c"),
+            ("App.app/a/link", "./../a/x"),
+        ] {
+            assert!(stays_inside(entry, target), "{entry} -> {target}");
+        }
+        for (entry, target) in [
+            ("App.app/link", "/Users/me/secret"),
+            ("App.app/link", "../other"),
+            ("App.app/a/link", "../../App.app/x"),
+            ("App.app/a/link", "b/../../../x"),
+            ("App.app/link", ""),
+        ] {
+            assert!(!stays_inside(entry, target), "{entry} -> {target}");
+        }
+    }
 }
