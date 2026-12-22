@@ -1,6 +1,6 @@
 use serde_json::{Map, Value};
 
-use super::rules::{clean_plugin, clean_settings, is_shortcut_map};
+use super::rules::{clean_plugin, clean_settings, is_local_only_builtin_key, is_shortcut_map};
 use crate::sync::categories::settings::scrub as scrub_secrets;
 use fuyu_base::user_error::UserError;
 
@@ -81,18 +81,23 @@ fn is_config_key(key: &str) -> bool {
     !key.is_empty() && key.len() <= 64 && key.chars().all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-'))
 }
 
-fn clean_builtin(entry: &Value) -> Option<Value> {
+fn clean_builtin(id: &str, entry: &Value, left_out: &mut Vec<String>) -> Option<Value> {
     let fields = entry.as_object()?;
     let mut next = Map::new();
     next.insert("enabled".into(), Value::Bool(fields.get("enabled").and_then(Value::as_bool)?));
     if let Some(config) = fields.get("config").and_then(Value::as_object) {
-        let mut config = Value::Object(
-            config
-                .iter()
-                .filter(|(key, value)| is_config_key(key) && matches!(value, Value::Bool(_) | Value::Number(_) | Value::String(_)))
-                .map(|(key, value)| (key.clone(), value.clone()))
-                .collect(),
-        );
+        let mut kept = Map::new();
+        for (key, value) in config {
+            if !is_config_key(key) || !matches!(value, Value::Bool(_) | Value::Number(_) | Value::String(_)) {
+                continue;
+            }
+            if is_local_only_builtin_key(id, key) {
+                left_out.push(format!("builtins.{id}.{key}"));
+                continue;
+            }
+            kept.insert(key.clone(), value.clone());
+        }
+        let mut config = Value::Object(kept);
         scrub_secrets(&mut config);
         if config.as_object().is_some_and(|config| !config.is_empty()) {
             next.insert("config".into(), config);
@@ -101,8 +106,8 @@ fn clean_builtin(entry: &Value) -> Option<Value> {
     Some(Value::Object(next))
 }
 
-pub fn builtin_entry(enabled: bool, config: &Map<String, Value>) -> Option<Value> {
-    clean_builtin(&serde_json::json!({ "enabled": enabled, "config": config }))
+pub fn builtin_entry(id: &str, enabled: bool, config: &Map<String, Value>, left_out: &mut Vec<String>) -> Option<Value> {
+    clean_builtin(id, &serde_json::json!({ "enabled": enabled, "config": config }), left_out)
 }
 
 pub fn parse(text: &str) -> Result<Value, UserError> {
@@ -129,7 +134,7 @@ pub fn parse(text: &str) -> Result<Value, UserError> {
     let builtins = raw
         .get("builtins")
         .and_then(Value::as_object)
-        .map(|items| items.iter().filter(|(id, _)| is_builtin_id(id)).filter_map(|(id, entry)| clean_builtin(entry).map(|entry| (id.clone(), entry))).collect())
+        .map(|items| items.iter().filter(|(id, _)| is_builtin_id(id)).filter_map(|(id, entry)| clean_builtin(id, entry, &mut left_out).map(|entry| (id.clone(), entry))).collect())
         .unwrap_or_default();
     let settings = raw.get("settings").and_then(Value::as_object).cloned().map(|settings| clean_settings(settings, &mut left_out)).unwrap_or_default();
     let shortcuts = raw.get("shortcuts").and_then(|shortcuts| shortcuts.get("plugins")).filter(|map| is_shortcut_map(map)).cloned();

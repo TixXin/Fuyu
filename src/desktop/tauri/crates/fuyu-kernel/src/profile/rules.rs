@@ -16,6 +16,41 @@ const MACHINE_FIELDS: [(&str, &[&str]); 3] = [
     ("fuyu-agent-push", &["server", "mutedHosts", "ccConnect"]),
 ];
 
+const LOCAL_ONLY_BUILTIN_KEYS: [(&str, &[&str]); 4] = [
+    ("cc-connect", &["path", "run"]),
+    ("claude-usage", &["proxy", "askAnthropic"]),
+    ("local-api", &["allowWrite", "allowNotify", "allowActivities", "toolsOff"]),
+    ("ssh-tunnel", &["localProxy", "customPort"]),
+];
+
+const LOCAL_ONLY_WORDS: [&str; 18] = [
+    "path", "paths", "command", "cmd", "exe", "executable", "program", "binary", "args", "script", "proxy", "url", "endpoint", "host", "server", "port", "dir", "folder",
+];
+
+fn key_words(key: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut current = String::new();
+    for ch in key.chars() {
+        if matches!(ch, '_' | '-') || (ch.is_ascii_uppercase() && !current.is_empty()) {
+            if !current.is_empty() {
+                words.push(std::mem::take(&mut current));
+            }
+            if matches!(ch, '_' | '-') {
+                continue;
+            }
+        }
+        current.push(ch.to_ascii_lowercase());
+    }
+    if !current.is_empty() {
+        words.push(current);
+    }
+    words
+}
+
+pub fn is_local_only_builtin_key(id: &str, key: &str) -> bool {
+    LOCAL_ONLY_BUILTIN_KEYS.iter().any(|(plugin, keys)| *plugin == id && keys.contains(&key)) || key_words(key).iter().any(|word| LOCAL_ONLY_WORDS.contains(&word.as_str()))
+}
+
 fn machine_fields(key: &str) -> &'static [&'static str] {
     MACHINE_FIELDS.iter().find(|(name, _)| *name == key).map_or(&[], |(_, fields)| fields)
 }

@@ -54,14 +54,14 @@ fn plugins(home: &Path, roster: Option<&Value>) -> Vec<Value> {
         .collect()
 }
 
-fn builtin_switches(home: &Path) -> Map<String, Value> {
+fn builtin_switches(home: &Path, left_out: &mut Vec<String>) -> Map<String, Value> {
     let file = home.join(PLUGINS_DIR).join(PLUGINS_FILE);
     let catalog = builtins::catalog();
     let table = Table::new(catalog.clone(), builtins::read_disabled(&file)).with_config(builtins::read_config(&file));
     catalog
         .iter()
         .filter(|plugin| plugin.kind != Kind::Essential && format::is_builtin_id(&plugin.id))
-        .filter_map(|plugin| format::builtin_entry(table.enabled(&plugin.id), &table.config(&plugin.id)).map(|entry| (plugin.id.clone(), entry)))
+        .filter_map(|plugin| format::builtin_entry(&plugin.id, table.enabled(&plugin.id), &table.config(&plugin.id), left_out).map(|entry| (plugin.id.clone(), entry)))
         .collect()
 }
 
@@ -76,12 +76,13 @@ pub fn build(home: &Path, app_version: &str, exported_at: &str) -> Result<Value,
     let roster = keys.remove(ROSTER_KEY);
     let mut machine_specific = Vec::new();
     let settings = rules::clean_settings(keys, &mut machine_specific);
+    let builtins = builtin_switches(home, &mut machine_specific);
     Ok(format::assemble(Parts {
         exported_at: exported_at.to_owned(),
         app: app_version.to_owned(),
         platform: format::platform().to_owned(),
         plugins: plugins(home, roster.as_ref()),
-        builtins: builtin_switches(home),
+        builtins,
         settings,
         shortcuts: shortcuts(home),
         machine_specific,

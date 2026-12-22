@@ -132,6 +132,49 @@ fn reading_a_hand_edited_profile_still_drops_machine_items_and_secrets() {
 }
 
 #[test]
+fn a_profile_never_carries_launch_paths_proxies_or_local_grants_for_builtins() {
+    let text = json!({
+        "format": "fuyu-profile",
+        "version": 1,
+        "builtins": {
+            "cc-connect": { "enabled": true, "config": { "run": true, "path": "\\\\host\\share\\cc.exe" } },
+            "claude-usage": { "enabled": true, "config": { "proxy": "http://p", "askAnthropic": true, "intervalMinutes": 10 } },
+            "local-api": { "enabled": true, "config": { "allowWrite": true, "allowNotify": true } },
+            "ssh-tunnel": { "enabled": true, "config": { "localProxy": "custom", "customPort": 9999 } },
+            "agents": { "enabled": true, "config": { "hookCommand": "x", "editorPath": "/bin/x", "proxyUrl": "http://p", "density": "compact" } }
+        }
+    })
+    .to_string();
+    let profile = format::parse(&text).unwrap();
+    assert_eq!(profile["builtins"]["cc-connect"], json!({ "enabled": true }));
+    assert_eq!(profile["builtins"]["claude-usage"], json!({ "enabled": true, "config": { "intervalMinutes": 10 } }));
+    assert_eq!(profile["builtins"]["local-api"], json!({ "enabled": true }));
+    assert_eq!(profile["builtins"]["ssh-tunnel"], json!({ "enabled": true }));
+    assert_eq!(profile["builtins"]["agents"], json!({ "enabled": true, "config": { "density": "compact" } }));
+    let left_out: Vec<&str> = profile["machineSpecific"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    for key in ["builtins.cc-connect.path", "builtins.cc-connect.run", "builtins.claude-usage.proxy", "builtins.local-api.allowWrite", "builtins.ssh-tunnel.customPort", "builtins.agents.hookCommand"] {
+        assert!(left_out.contains(&key), "{key}");
+    }
+    let mut kept = Vec::new();
+    let entry = format::builtin_entry("cc-connect", true, json!({ "run": true, "path": "/opt/cc" }).as_object().unwrap(), &mut kept).unwrap();
+    assert_eq!(entry, json!({ "enabled": true }));
+    kept.sort();
+    assert_eq!(kept, vec!["builtins.cc-connect.path".to_string(), "builtins.cc-connect.run".to_string()]);
+}
+
+#[test]
+fn cookies_authorization_headers_webhooks_and_private_keys_are_left_out_like_passwords() {
+    let text = json!({
+        "format": "fuyu-profile",
+        "version": 1,
+        "plugins": [{ "id": "@fuyu/weather", "enabled": true, "config": { "city": "Paris", "Cookie": "a", "authorization": "b", "bearerValue": "c", "webhook_url": "d", "privateKey": "e", "accessKeyId": "f" } }]
+    })
+    .to_string();
+    let profile = format::parse(&text).unwrap();
+    assert_eq!(profile["plugins"][0]["config"], json!({ "city": "Paris" }));
+}
+
+#[test]
 fn version_ranges_follow_semver_with_an_optional_caret_or_tilde() {
     for good in ["1.2.3", "^1.2.3", "~0.3.17-beta.1", "^2.0.0+build.5"] {
         assert!(rules::is_version_range(good), "{good}");

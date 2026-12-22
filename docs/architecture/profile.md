@@ -42,10 +42,10 @@
 | `format`、`version` | 固定 `"fuyu-profile"`；`version` 比程序认识的大时整份拒绝（`profile.newerVersion`），不猜 |
 | `exportedAt`、`from` | 导出时间（UTC）、导出它的浮屿版本和平台（`windows` / `macos`）；`from.platform` 和本机不同时，应用时跳过快捷键（Ctrl 和 ⌘ 对不上） |
 | `plugins` | 市场插件，按 `id` 排序。`version` 是导出时装的版本写成 `^x.y.z`，只用来提示（市场只装最新版，最新版的主版本超出范围时预览里标出来）；`source: "manual"`（从文件装的）只有名字和开关，应用时只提示「要自己装」；`config` 是插件 `config.json` 的内容，规则和同步的插件名单一样（`sync/categories/plugin_roster.rs` 的 `syncable`）：去掉名字像密钥的字段，超过 16 KB 不带、改写 `configOmitted: "tooLarge"`。`storage` 留给 `ctx.storage` 快照（E119.17 定接口后才写，现在导出不写、应用时跳过并在预览里说） |
-| `builtins` | 每个内置插件的开关（`enabled`），以及 `plugins.yml` 里写过的 `config`（标量值）；必需的内置插件（`kind: essential`）不写 |
+| `builtins` | 每个内置插件的开关（`enabled`），以及 `plugins.yml` 里写过的 `config`（标量值）；必需的内置插件（`kind: essential`）不写。程序路径、启动开关、代理、地址端口和本机接口授权类的键（`profile/rules.rs` 的 `is_local_only_builtin_key`：按插件列的几项，加上名字里带 path、command、proxy、url、host、port 等词的）导出和读入时都去掉，只能在本机设置里改（D256） |
 | `settings` | `BACKUP_KEYS` 里的设置，排除下面「机器相关的项」和插件名单 `fuyu-market-plugins`（已在 `plugins`）。值是对象或数组的写成解开的 JSON，方便 diff；其余（`"zh-CN"`、`"true"`）照 localStorage 原文写字符串，应用时原样写回 |
 | `shortcuts.plugins` | `plugins-v3/keybindings.json` 里改过的插件命令快捷键（`{ 插件 id: { 命令 id: 按键 } }`）。浮屿自带功能的快捷键在 `settings` 里各自的字段 |
-| `machineSpecific` | 导出时因为属于这台电脑而没带的项，`键` 或 `键.字段`，只给人看，应用时不读 |
+| `machineSpecific` | 导出时因为属于这台电脑而没带的项，`键`、`键.字段` 或 `builtins.<插件>.<键>`，只给人看，应用时不读 |
 | `signature` | 预留：`{ "alg": "ed25519", "publicKey", "value" }`，签的是去掉 `signature` 后按键排序的 JSON。v1 不产生签名；应用时有这个字段也只显示「签名还不能核对」，不当作已验证 |
 
 写出来的文件键按字母排序、两格缩进、结尾换行，同样的状态导出两次只有 `exportedAt` 不同。最大 1 MB（`profile.tooLarge`）。

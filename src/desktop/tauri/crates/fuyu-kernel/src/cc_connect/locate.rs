@@ -34,6 +34,9 @@ pub fn find(setting: Option<&str>, app_dir: Option<&Path>) -> Result<Option<(Pat
     if let Some(path) = setting.map(str::trim).filter(|path| !path.is_empty()) {
         let home = crate::system::windows_home_dir().ok();
         let path = resolve_setting_path(path, home.as_deref());
+        if is_network_path(&path) {
+            return Err(UserError::new("ccConnect.networkPath", format!("cc-connect has to be on this computer, not at {}", path.display())).arg("path", path.display().to_string()));
+        }
         return if path.is_file() {
             Ok(Some((path, "setting")))
         } else {
@@ -50,6 +53,12 @@ pub fn find(setting: Option<&str>, app_dir: Option<&Path>) -> Result<Option<(Pat
         return Ok(Some((path, "downloaded")));
     }
     Ok(installed_exe().map(|path| (path, "installed")))
+}
+
+pub fn is_network_path(path: &Path) -> bool {
+    let text = path.to_string_lossy();
+    let local_verbatim = text.strip_prefix("\\\\?\\").is_some_and(|rest| rest.as_bytes().get(1) == Some(&b':') && rest.as_bytes().first().is_some_and(u8::is_ascii_alphabetic));
+    (!local_verbatim && text.starts_with("\\\\")) || text.starts_with("//") || text.starts_with("\\/") || text.starts_with("/\\")
 }
 
 fn resolve_setting_path(raw: &str, home: Option<&Path>) -> PathBuf {
@@ -206,7 +215,7 @@ fn in_folder(folder: &Path) -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use super::{between_markers, in_folder, install_roots, on_path, resolve_setting_path, unix_install_dirs, EXE_NAME};
+    use super::{between_markers, find, in_folder, install_roots, is_network_path, on_path, resolve_setting_path, unix_install_dirs, EXE_NAME};
     use std::{
         ffi::OsString,
         fs,
@@ -214,6 +223,17 @@ mod tests {
         thread,
         time::Duration,
     };
+
+    #[test]
+    fn a_path_on_a_network_share_is_refused() {
+        for shared in [r"\\server\share\cc.exe", "//server/share/cc", r"\\?\UNC\server\share\cc.exe", r"\\.\pipe\x"] {
+            assert!(is_network_path(Path::new(shared)), "{shared}");
+        }
+        for local in [r"C:\tools\cc-connect.exe", "/usr/local/bin/cc-connect", r"\\?\C:\tools\cc-connect.exe", "cc-connect"] {
+            assert!(!is_network_path(Path::new(local)), "{local}");
+        }
+        assert_eq!(find(Some(r"\\server\share\cc.exe"), None).unwrap_err().code(), "ccConnect.networkPath");
+    }
 
     #[test]
     #[cfg(windows)]

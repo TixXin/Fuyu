@@ -68,6 +68,7 @@
   "ccConnect.feishuUnfinished",
   "ccConnect.host",
   "ccConnect.lost",
+  "ccConnect.networkPath",
   "ccConnect.noTokenCheck",
   "ccConnect.notAt",
   "ccConnect.notDownloaded",

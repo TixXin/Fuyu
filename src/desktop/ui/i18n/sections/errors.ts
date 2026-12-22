@@ -89,6 +89,7 @@ export type ErrorCode =
   | "ccConnect.zipLarge"
   | "ccConnect.unpack"
   | "ccConnect.notAt"
+  | "ccConnect.networkPath"
   | "ccConnect.notFound"
   | "ccConnect.notFoundRun"
   | "ccConnect.notDownloaded"
@@ -592,6 +593,7 @@ export const zhCN: ErrorsText = {
     "ccConnect.zipLarge": "cc-connect 的程序大得不正常，已放弃。",
     "ccConnect.unpack": "解压 cc-connect 失败。",
     "ccConnect.notAt": ({ path }) => `找不到 cc-connect 程序：${path}`,
+    "ccConnect.networkPath": ({ path }) => `cc-connect 需要放在这台电脑上，不能用网络共享里的程序：${path}`,
     "ccConnect.notFound": "找不到 cc-connect 程序，请在插件里填写它的路径。",
     "ccConnect.notFoundRun": "找不到 cc-connect 程序，请先下载或填写路径。",
     "ccConnect.notDownloaded": "找不到 cc-connect 程序，请先下载。",
@@ -1092,6 +1094,7 @@ export const en: ErrorsText = {
     "ccConnect.zipLarge": "The cc-connect program is unusually large; gave up.",
     "ccConnect.unpack": "Could not unpack cc-connect.",
     "ccConnect.notAt": ({ path }) => `cc-connect is not at ${path}`,
+    "ccConnect.networkPath": ({ path }) => `cc-connect has to be on this computer, not on a network share: ${path}`,
     "ccConnect.notFound": "cc-connect was not found; fill in its path in the plugin's settings.",
     "ccConnect.notFoundRun": "cc-connect was not found; download it or fill in its path first.",
     "ccConnect.notDownloaded": "cc-connect was not found; download it first.",
