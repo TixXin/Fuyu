@@ -95,7 +95,10 @@ fn note_after_credit(credit: &str) -> Option<usize> {
     credit.match_indices(NOTE_SEPARATORS).find_map(|(at, separator)| {
         let after = &credit[at + separator.len()..];
         let part = after.split(NOTE_SEPARATORS).next().unwrap_or_default().trim();
-        let note = part.ends_with('版') || (names_edition(part) && !part.starts_with("dj "));
+        let plain = simplify_variant_words(part);
+        let note = part.ends_with('版')
+            || names_version(&plain)
+            || VARIANT_MARKERS.iter().any(|&marker| marker != "dj" && contains_marker(&plain, marker));
         note.then(|| credit.len() - after.trim_start().len())
     })
 }
@@ -104,8 +107,8 @@ fn drop_feature_credits(mut text: String, editions: &mut Vec<String>) -> String 
     while let Some((at, bracket)) = feature_credit(&text) {
         let end = credit_end(&text, at, bracket.is_some());
         let note = note_after_credit(&text[at..end]).map(|offset| at + offset);
-        let credit = &text[at..note.unwrap_or(end)];
-        if names_edition(credit) {
+        let credit = &text[at..note.filter(|_| bracket.is_some()).unwrap_or(end)];
+        if names_edition(credit) || (bracket.is_none() && note.is_some()) {
             editions.push(edition_words(credit.trim_end_matches(NOTE_SEPARATORS)));
         }
         let kept = text[..at].trim_end_matches(|c: char| c.is_whitespace() || NOTE_SEPARATORS.contains(&c)).len();
@@ -119,7 +122,7 @@ fn drop_feature_credits(mut text: String, editions: &mut Vec<String>) -> String 
                 text.replace_range(open..after, "");
             }
             (Some(_), None) => text.replace_range(kept..end, ""),
-            (None, note) => text.replace_range(at..note.unwrap_or(end), ""),
+            (None, _) => text.replace_range(at..end, ""),
         }
     }
     text.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -444,6 +447,20 @@ mod tests {
         assert_eq!(key("晴天 (feat. A, Live)"), key("晴天 (Live)"));
         assert_eq!(key("晴天 (feat. A, B)"), key("晴天"));
         assert_eq!(clean_title("晴天 (钢琴版; feat. A)"), "晴天 (钢琴版)");
+    }
+
+    #[test]
+    fn a_featured_artist_list_never_leaves_words_in_the_title() {
+        for title in ["晴天 feat. 某某, Live", "晴天 feat. 某某, 钢琴版", "晴天 feat. 某某, DJ阿卓", "晴天 (feat. 某某, DJ阿卓)"] {
+            assert_eq!(clean_title(title), "晴天", "{title}");
+        }
+        for title in ["Song feat. A, B & DJ Snake", "Song (feat. A, B & DJ Snake)"] {
+            assert_eq!(clean_title(title), "song", "{title}");
+        }
+        let key = |title: &str| cache_key(title, "周杰伦", 269_000);
+        assert_ne!(key("晴天 feat. 某某, Live"), key("晴天"));
+        assert_ne!(key("晴天 feat. 某某, 钢琴版"), key("晴天"));
+        assert_eq!(key("晴天 (feat. A, DJ版)"), key("晴天 (DJ版)"));
     }
 
     #[test]
