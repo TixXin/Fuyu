@@ -11,7 +11,7 @@ import { createActionScheduler } from "./scheduler.mjs";
 import { SEARCH_SOURCE, actionSearchSource } from "./searchSource.mjs";
 import { createActionSecrets } from "./secrets.mjs";
 import { createSteps } from "./steps.mjs";
-import { actionError, createActionStore } from "./store.mjs";
+import { actionError, createActionStore, fileNameOf } from "./store.mjs";
 
 export const name = "actions";
 export const inject = { commands: null, settings: null, http: null };
@@ -58,7 +58,7 @@ export function apply(ctx) {
 
   const ownership = createOwnership({
     state,
-    exists: (id) => records.has(id) || broken.some((item) => item.id === id),
+    exists: (id) => records.has(id) || broken.some((item) => item.id?.toLowerCase() === id.toLowerCase()),
     nameOf: (plugin) => pluginNameOf(ctx, plugin),
   });
 
@@ -165,6 +165,7 @@ export function apply(ctx) {
     const removed = await store.remove(id);
     unregister(id);
     records.delete(id);
+    if (removed) broken = broken.filter((item) => item.file.toLowerCase() !== fileNameOf(id).toLowerCase());
     for (const marks of [disabled, imported, revoked]) delete marks[id];
     ownership.forget(id);
     if (record) await secrets.clear(id, record.summary.secrets);

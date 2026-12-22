@@ -31,8 +31,7 @@ export function createOwnership({ state, exists, nameOf }) {
     },
     async saved(id, before, after, plugin) {
       if (sameContent(before, after)) return;
-      if (plugin === null) delete owners[id];
-      else owners[id] = { plugin, changed: Boolean(before) };
+      const owner = plugin === null ? null : { plugin, changed: Boolean(before) };
       await state.update((next) => {
         next.pluginSaved = { ...(next.pluginSaved ?? {}) };
         next.owners = { ...(next.owners ?? {}) };
@@ -41,18 +40,20 @@ export function createOwnership({ state, exists, nameOf }) {
           delete next.owners[id];
         } else {
           next.pluginSaved[id] = true;
-          next.owners[id] = { ...owners[id] };
+          next.owners[id] = { ...owner };
           delete next.confirmed[id];
         }
       });
+      if (owner) owners[id] = owner;
+      else delete owners[id];
     },
     async synced(id, before, after) {
       if (sameContent(before, after)) return;
-      delete owners[id];
       await state.update((next) => {
         delete next.confirmed[id];
         if (next.owners) delete next.owners[id];
       });
+      delete owners[id];
     },
     forget(id) {
       delete owners[id];
