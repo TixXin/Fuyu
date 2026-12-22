@@ -4,6 +4,8 @@ export const a11yZh = {
   relayErrDevicesTitle: "同时连接的设备太多",
   relayErrDevices: "这台电脑或手机同时挂着太多连接。先关掉其他没在用的手机或网页窗口，再点重连。",
   relayErrIdleTitle: "连接长时间未活动",
+  screenGuardTitle: "敏感页面禁止截屏",
+  screenGuardHint: "配对码、自建中转的访问码、审批内容、剪贴板和电脑画面不能截屏，多任务界面也看不到。其他页面照常能截图；要截这些页面时可以先关掉。",
   biometricSection: "安全",
   biometricTitle: "操作电脑前用面容 ID / 指纹确认",
   biometricHint: "批准、新建会话、发消息、改权限档和遥控桌面前确认是你本人。批准 60 秒内不重复问，其余操作到切后台前不重复问；拒绝和停止不用验证。",

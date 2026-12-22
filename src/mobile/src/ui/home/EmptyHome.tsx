@@ -10,6 +10,7 @@ import { Jellyfish } from "../jelly/Jellyfish.tsx";
 import type { JellyMood } from "../jelly/jellyShape.ts";
 import { CONTENT_MAX_WIDTH, useLayoutMetrics } from "../layout.ts";
 import { useFocusTarget } from "../useModalFocus.ts";
+import { useScreenGuard } from "../useScreenGuard.ts";
 import { FoundComputers, type FoundChoice } from "./FoundComputers.tsx";
 import { HomeTopbar, StatusRow } from "./HomeTopbar.tsx";
 import type { SingleOfflineNotice } from "./homeState.ts";
@@ -117,6 +118,7 @@ function FootButtons({
 export function EmptyHome({ phase, computer, linkLabel, lost, discovering = false, busy = false, checkCode, codePending = false, choices = [], selectedKey = null, notice, onScan, onPaste, onConnect, onCancel, onSelect, onCodeAnswer, onStart, onNamePhone, onSettings, onTryDemo }: Props) {
   const palette = useTheme();
   const t = useText();
+  useScreenGuard(Boolean(checkCode));
   const insets = useSafeAreaInsets();
   const layout = useLayoutMetrics();
   const [stepsOpen, setStepsOpen] = useState(false);

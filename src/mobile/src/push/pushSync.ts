@@ -35,6 +35,7 @@ export type ControllerDeps = {
   schedule: (run: () => void, ms: number) => () => void;
   localText: LocalText;
   liveSupported?: () => boolean;
+  applyHideBody?: () => Promise<boolean>;
   onDismissAll?: () => void;
 };
 
@@ -182,4 +183,13 @@ export async function notifyBackgroundApprovals(options: {
     }
     await options.system.showLocal({ ...text, data }).catch(() => undefined);
   }
+}
+
+export async function changeHideBody({ prefs, applyHideBody }: Pick<ControllerDeps, "prefs" | "applyHideBody">, on: boolean): Promise<boolean> {
+  if (!applyHideBody) return false;
+  const before = prefs.get().hideBody;
+  await prefs.update({ hideBody: on });
+  if (await applyHideBody()) return true;
+  await prefs.update({ hideBody: before });
+  return false;
 }

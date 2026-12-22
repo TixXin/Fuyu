@@ -22,16 +22,18 @@ final class NotificationService: UNNotificationServiceExtension {
   private func decrypted(_ original: UNNotificationContent) -> UNNotificationContent? {
     guard let envelope = PushEnvelope(original.userInfo["fuyu"]),
       let store = PushStore(),
-      let found = store.key(for: envelope.desktopId),
-      let payload = PushCipher.open(envelope, key: found.key, deviceId: found.deviceId),
+      let ring = store.keyring(),
+      let key = ring.key(for: envelope.desktopId),
+      let payload = PushCipher.open(envelope, key: key, deviceId: ring.deviceId),
       let content = original.mutableCopy() as? UNMutableNotificationContent
     else { return nil }
     let now = Date().timeIntervalSince1970 * 1000
     let seen = store.seen(now: now)
     guard PushCipher.judge(payload, now: now, seen: seen) == .fresh else { return nil }
     store.save(seen: PushCipher.remember(seen, payload.id, now: now))
-    content.title = payload.title
-    content.body = payload.body
+    let text = PushCipher.visibleText(payload, hideBody: ring.hideBody == true, generic: (original.title, original.body))
+    content.title = text.title
+    content.body = text.body
     content.threadIdentifier = payload.open?.sessionId ?? envelope.desktopId
     if let badge = payload.badge { content.badge = NSNumber(value: badge) }
     var target: [String: String] = ["desktopId": envelope.desktopId]

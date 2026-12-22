@@ -6,6 +6,8 @@ export const a11yEn: Record<keyof typeof a11yZh, string> = {
   relayErrDevicesTitle: "Too many connected devices",
   relayErrDevices: "Too many devices are connected to this computer or using this phone at once. Close other unused phones or browser tabs, then tap Reconnect.",
   relayErrIdleTitle: "Connection paused while idle",
+  screenGuardTitle: "Block screenshots of sensitive pages",
+  screenGuardHint: "Pairing codes, the relay access code, approvals, the clipboard and your computer's screen cannot be captured and stay hidden in the recent apps view. Other pages can still be captured. Turn this off if you need a screenshot of those pages.",
   biometricSection: "Security",
   biometricTitle: "Confirm with Face ID / fingerprint before acting",
   biometricHint: "Checks it is you before approving, starting a session, sending a message, changing the permission mode or controlling the desktop. Approvals ask again after 60 seconds, the rest after the app goes to the background. Deny and Stop never ask.",

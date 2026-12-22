@@ -49,6 +49,24 @@ enum PushVerdict {
   case replay
 }
 
+struct PushKeyring: Decodable {
+  struct Desktop: Decodable {
+    let id: String
+    let key: String
+  }
+
+  let deviceId: String
+  let desktops: [Desktop]
+  let hideBody: Bool?
+
+  func key(for desktopId: String) -> SymmetricKey? {
+    guard let text = desktops.first(where: { $0.id == desktopId })?.key,
+      let bytes = PushCipher.data(base64Url: text), bytes.count == 32
+    else { return nil }
+    return SymmetricKey(data: bytes)
+  }
+}
+
 enum PushCipher {
   static let version = 1
   static let maxAgeMilliseconds = 24.0 * 60 * 60 * 1000
@@ -59,17 +77,6 @@ enum PushCipher {
     var value = text.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
     while value.count % 4 != 0 { value.append("=") }
     return Data(base64Encoded: value)
-  }
-
-  static func deriveKey(privateScalar: Data, peerPublicKey: Data) throws -> SymmetricKey {
-    let own = try P256.KeyAgreement.PrivateKey(rawRepresentation: privateScalar)
-    let peer = try P256.KeyAgreement.PublicKey(x963Representation: peerPublicKey)
-    return try own.sharedSecretFromKeyAgreement(with: peer).hkdfDerivedSymmetricKey(
-      using: SHA256.self,
-      salt: Data(),
-      sharedInfo: Data("fuyu-mobile/v1 push".utf8),
-      outputByteCount: 32
-    )
   }
 
   static func open(_ envelope: PushEnvelope, key: SymmetricKey, deviceId: String) -> PushPayload? {
@@ -83,6 +90,10 @@ enum PushCipher {
       !payload.id.isEmpty, !payload.title.isEmpty, !payload.body.isEmpty
     else { return nil }
     return payload
+  }
+
+  static func visibleText(_ payload: PushPayload, hideBody: Bool, generic: (title: String, body: String)) -> (title: String, body: String) {
+    hideBody ? generic : (payload.title, payload.body)
   }
 
   static func judge(_ payload: PushPayload, now: Double, seen: [PushSeen]) -> PushVerdict {

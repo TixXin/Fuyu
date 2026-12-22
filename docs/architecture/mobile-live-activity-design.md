@@ -77,7 +77,7 @@ ContentState（动态）：{ e: { v, d, n, c } }                  // 就是 seal
 密文内（电脑端算好）：{ ts, state, agent, category, count, startedAt, computer, title? }
 ```
 
-- 小组件渲染时，从共享钥匙串按 `d` 取推送密钥，解开 `c`，再画界面。解不开（钥匙串没权限、版本不符）就画固定的「浮屿 · 有会话在运行」，不崩。
+- 小组件渲染时，从共享钥匙串按 `d` 取推送密钥（主 App 算好写进去的，小组件不碰身份私钥，E113.19.72），解开 `c`，再画界面。解不开（钥匙串没权限、版本不符）就画固定的「浮屿 · 有会话在运行」，不崩。
 - 计时用系统的 `Text(timerInterval:)`，传 `startedAt`，系统自己走字，**不需要每秒推送**。
 - 钥匙串项当前是 `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`（见 `targets/notify/PushStore.swift`），锁屏时扩展可读，**但锁屏渲染时小组件扩展能否读取共享钥匙串，没有实机验证**（模拟器不能代表），列入真机必验项。
 - 密文与普通推送域分离：使用独立 AAD `fuyu-live/1|<desktopId>|<deviceId>`（与普通推送的 `fuyu-push/1|...` 隔离），防止密文跨用途互解。

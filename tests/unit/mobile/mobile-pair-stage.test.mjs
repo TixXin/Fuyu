@@ -35,6 +35,7 @@ function renderHome(props) {
     "useTheme.ts": { useTheme: () => ({}) },
     "layout.ts": { useLayoutMetrics: () => ({ narrow: false }) },
     "useModalFocus.ts": { useFocusTarget: () => null },
+    "useScreenGuard.ts": { useScreenGuard: () => {} },
     "PairStage.tsx": stage,
   });
   return { tree: home.EmptyHome({ phase: "found", choices: [{ key: "a", name: "PC" }], ...props }), stage };

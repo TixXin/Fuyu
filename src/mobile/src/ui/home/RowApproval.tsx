@@ -14,6 +14,7 @@ import { FONT_SCALE_CAPSULE } from "../fontScale.ts";
 import { hapticSuccess, hapticTap, hapticWarn } from "../haptics.ts";
 import { Icon } from "../Icon.tsx";
 import { useLayoutMetrics } from "../layout.ts";
+import { useScreenGuard } from "../useScreenGuard.ts";
 
 const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
 const FONT = 12;
@@ -29,6 +30,7 @@ type Props = {
 };
 
 export function RowApproval({ item, more, busy, disabled, onDecide, onOpen }: Props) {
+  useScreenGuard();
   const palette = useTheme();
   const t = useText();
   const layout = useLayoutMetrics();

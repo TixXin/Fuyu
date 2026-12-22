@@ -26,6 +26,7 @@ import { SkeletonCards } from "../../src/ui/SkeletonCards.tsx";
 import { ToastBanner } from "../../src/ui/ToastBanner.tsx";
 import { ScreenState, useAboutMethods, useLoadTimeout } from "../../src/ui/settings/ScreenState.tsx";
 import { resolveScreenState } from "../../src/ui/settings/screenState.ts";
+import { useScreenGuard } from "../../src/ui/useScreenGuard.ts";
 
 const FILTERS: { id: ClipFilter; key: "clipAll" | "clipText" | "clipLinks" | "clipImages" }[] = [
   { id: "all", key: "clipAll" },
@@ -35,6 +36,7 @@ const FILTERS: { id: ClipFilter; key: "clipAll" | "clipText" | "clipLinks" | "cl
 ];
 
 export default function ClipboardScreen() {
+  useScreenGuard();
   const t = useText();
   const palette = useTheme();
   const snap = useConnection();

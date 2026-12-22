@@ -19,6 +19,7 @@ import { WindowList } from "../src/ui/desktop/WindowList.tsx";
 import { InputSheet } from "../src/ui/InputSheet.tsx";
 import { Screen } from "../src/ui/Screen.tsx";
 import { useFocusTarget } from "../src/ui/useModalFocus.ts";
+import { useScreenGuard } from "../src/ui/useScreenGuard.ts";
 import { ScreenState, useAboutMethods, useLoadTimeout } from "../src/ui/settings/ScreenState.tsx";
 import { resolveScreenState } from "../src/ui/settings/screenState.ts";
 
@@ -36,6 +37,7 @@ export default function DesktopScreen() {
   const info = findSurface(surfaces, BUILTINS.desktop);
   const allowed = Boolean(info?.allowed.control);
   const view = useDesktopView(online && allowed, () => biometricApproval.confirmAction(t("biometricPromptControl"), t("cancel")));
+  const guarded = useScreenGuard(Boolean(view.current));
   const [listing, setListing] = useState(false);
   const [typing, setTyping] = useState<DesktopNode | null>(null);
   const nodeBarRef = useFocusTarget();
@@ -152,7 +154,7 @@ export default function DesktopScreen() {
       {online && allowed ? <StopButton palette={palette} onPress={() => void view.stop()} /> : null}
       <ElementList visible={listing} nodes={view.snap?.nodes ?? []} truncated={view.snap?.truncated ?? false} palette={palette} onPick={view.setPicked} onClose={() => setListing(false)} returnFocusRef={nodeBarRef} />
       <InputSheet
-        visible={typing !== null}
+        visible={typing !== null && guarded}
         title={t("dvTypeTitle", { name: typing ? typing.name || typing.role : "" })}
         hint={t("dvTypeHint")}
         initial=""

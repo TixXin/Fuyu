@@ -53,7 +53,7 @@ node scripts/mobile/ios-release.mjs
 第一次打开时：
 - 如果提示「不受信任的开发者」，到 设置 → 通用 → VPN与设备管理，点开你的 Apple ID，选「信任」。
 - 打开后会请求两个权限：「本地网络」要允许，不然找不到电脑；「相机」用来扫配对码。
-- 换成带通知扩展的版本后，原来的配对不用重做：App 第一次打开时把身份密钥和已配对列表挪进和扩展共享的钥匙串组。挪过去以后再装回更早的版本，会需要重新配对。
+- 换成带通知扩展的版本后，原来的配对不用重做：身份密钥和已配对列表只放主 App 自己的钥匙串组，扩展只拿得到每台电脑的推送密钥。更新后先打开一次 App，锁屏提醒才会显示内容，在那之前只有通用文案。
 
 ## 安卓
 
@@ -64,7 +64,9 @@ node scripts/mobile/ios-release.mjs
 
 自己出包的方法：在 `src/mobile` 里先运行 `npx expo prebuild --platform android`，再运行 `cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64`，产物在 `android/app/build/outputs/apk/release/`。Windows 上把 `./gradlew` 换成 `.\gradlew.bat`。如果 CMake 报找不到，就在 `local.properties` 里写上 `cmake.dir=<SDK>/cmake/<版本>`。
 
-App 离开前台时，iOS 整个盖一层遮罩（`src/mobile/src/ui/PrivacyCover.tsx`）。安卓进后台前系统已经截好了预览图，遮罩挡不住，所以安卓不盖。
+「敏感页面禁止截屏」（设置 → 安全与外观，只有安卓有，默认开）：扫码和粘贴配对码、核对码、自建中转访问码、有审批内容的页面、剪贴板和电脑画面加了系统的防截屏标记（`FLAG_SECURE`），截屏、录屏和多任务界面都看不到内容，屏幕共享里也是黑的。会话列表和没有待批内容的会话页等其他页面不加，照常能截图反馈问题，多任务界面也会照常显示。演示模式不加。
+
+iOS 没有这个开关：App 离开前台时整个盖一层遮罩（`src/mobile/src/ui/PrivacyCover.tsx`）。安卓进后台前系统已经截好了预览图，遮罩挡不住，所以安卓不盖，只靠防截屏标记。
 
 ## 连上电脑
 

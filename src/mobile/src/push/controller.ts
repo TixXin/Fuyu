@@ -15,6 +15,7 @@ import {
   type PushKindName,
 } from "./prefs.ts";
 import {
+  changeHideBody,
   notifyBackgroundApprovals,
   PREFS_VERSION_V2,
   runPresentedCleanup,
@@ -368,6 +369,9 @@ export function createPushController(deps: ControllerDeps) {
       if (app.state() === "active" && online(target.desktopId)) {
         presence(target.desktopId, true, true);
       }
+    },
+    async setHideBody(on: boolean): Promise<boolean> {
+      return isDemo() ? false : changeHideBody(deps, on);
     },
     async setKeepAlive(on: boolean): Promise<EnableResult> {
       if (isDemo() || !deps.keepAlive) return "unavailable";

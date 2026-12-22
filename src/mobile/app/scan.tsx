@@ -16,10 +16,12 @@ import { CONTENT_MAX_WIDTH } from "../src/ui/layout.ts";
 import { useFocusTarget } from "../src/ui/useModalFocus.ts";
 import { PasteCodeButton } from "../src/ui/PasteCodeButton.tsx";
 import { pairWithCode } from "../src/ui/pairWithCode.ts";
+import { useScreenGuard } from "../src/ui/useScreenGuard.ts";
 
 const FRAME = 248;
 
 export default function ScanScreen() {
+  const guarded = useScreenGuard();
   const t = useText();
   const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
@@ -118,7 +120,7 @@ export default function ScanScreen() {
         </Pressable>
       </View>
       <InputSheet
-        visible={pasteOpen}
+        visible={pasteOpen && guarded}
         title={t("pasteTitle")}
         hint={t("pasteHint")}
         initial=""

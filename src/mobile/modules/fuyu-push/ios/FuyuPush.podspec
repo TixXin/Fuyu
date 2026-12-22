@@ -2,7 +2,7 @@ Pod::Spec.new do |s|
   s.name           = 'FuyuPush'
   s.version        = '0.1.0'
   s.summary        = 'Native base of Fuyu push notifications'
-  s.description    = 'Tells JavaScript which keychain access groups the app shares with its notification service extension'
+  s.description    = 'Hands the push keys of paired computers to the notification and Live Activity extensions'
   s.license        = 'MIT'
   s.author         = 'Fuyu'
   s.homepage       = 'https://github.com/TixXin/fuyu'
