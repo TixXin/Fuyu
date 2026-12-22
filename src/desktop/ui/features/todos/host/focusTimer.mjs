@@ -74,10 +74,11 @@ export function createHostFocusTracker({ timers, creditFocus, dataDir, setTimer,
     }
   };
   const armRetry = () => {
-    if (disposed || !unread || retry !== null) return;
+    if (disposed || !(unread || dirty) || retry !== null) return;
     retry = scheduleTimer(() => {
       retry = null;
-      recover();
+      if (unread) recover();
+      else if (dirty) flush();
     }, FOCUS_RETRY_MS);
   };
 
@@ -88,11 +89,9 @@ export function createHostFocusTracker({ timers, creditFocus, dataDir, setTimer,
       dirty = false;
       return true;
     } catch (error) {
-      if (isRefusedWrite(error)) {
-        unread = true;
-        dirty = true;
-        armRetry();
-      }
+      if (isRefusedWrite(error)) unread = true;
+      dirty = true;
+      armRetry();
       return false;
     }
   };

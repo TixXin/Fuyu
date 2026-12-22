@@ -215,3 +215,29 @@ test("stopping while focus time is being credited keeps the sessions that are st
   second.dispose();
   assert.deepEqual([credited, onDisk()], [["first", "third"], ["t2"]]);
 });
+
+test("a finished focus session that could not be taken off the file is taken off a minute later", async () => {
+  const { dir } = space();
+  const file = join(dir, "focus-sessions.json");
+  writeFileSync(file, JSON.stringify({ t1: { todoId: "first", minutes: 25 }, t2: { todoId: "second", minutes: 25 } }));
+  let due;
+  const retries = [];
+  const credited = [];
+  const tracker = createHostFocusTracker({
+    dataDir: dir,
+    timers: { on: (_name, listener) => ((due = listener), () => {}), remove: () => {}, list: () => ({ at: 0, timers: [] }) },
+    creditFocus: (todoId) => void credited.push(todoId),
+    setTimer: (run) => (retries.push(run), run),
+    clearTimer: () => {},
+  });
+  const inTheWay = Array.from({ length: 200 }, (_, at) => join(dir, `focus-sessions.json.${process.pid}.${at + 1}.tmp`));
+  inTheWay.forEach((path) => mkdirSync(path));
+  due({ timer: { id: "t1" } });
+  assert.equal(retries.length, 1);
+  retries.shift()();
+  assert.equal(retries.length, 1);
+  inTheWay.forEach((path) => rmSync(path, { recursive: true }));
+  retries.shift()();
+  assert.deepEqual([credited, Object.keys(JSON.parse(readFileSync(file, "utf8"))), retries.length], [["first"], ["t2"], 0]);
+  tracker.dispose();
+});

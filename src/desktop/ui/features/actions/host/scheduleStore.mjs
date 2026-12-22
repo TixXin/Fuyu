@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { isRefusedWrite, readDataFile, writeDataFile } from "../../../../../../packages/plugin-base/src/host/data-file.mjs";
 import { validateScheduleInput } from "../schedule.ts";
-import { serialize } from "./store.mjs";
+import { actionError, serialize } from "./store.mjs";
 
 export const SCHEDULES_FILE = "schedules.json";
 
@@ -43,11 +43,19 @@ function parseSchedules(raw) {
   };
 }
 
-export function createScheduleStore(dataDir, now = Date.now) {
+export const schedulesUnreadable = () => actionError("schedules-unreadable", "the saved schedules could not be read, so nothing was changed; try again in a minute");
+
+const printsOf = (schedules) => new Map((schedules ?? []).map((item) => [item.id, JSON.stringify(normalizeStoredSchedule(item))]));
+
+export function createScheduleStore(dataDir, { now = Date.now, log = () => {} } = {}) {
   const file = join(dataDir, SCHEDULES_FILE);
   let rev = null;
   const known = new Set();
-  const know = (schedules) => (schedules ?? []).forEach((item) => known.add(item.id));
+  let last = new Map();
+  const know = (schedules) => {
+    last = printsOf(schedules);
+    for (const id of last.keys()) known.add(id);
+  };
   const read = () => {
     const found = readDataFile(file, parseSchedules, { now });
     if (found.state === "unreadable") return found;
@@ -59,16 +67,28 @@ export function createScheduleStore(dataDir, now = Date.now) {
     rev = writeDataFile(file, serialize({ version: 1, lastTickAt: data.lastTickAt ?? null, schedules: data.schedules }), parseSchedules, { now, rev });
     know(data.schedules);
   };
+  const merge = (snapshot, take) => {
+    const before = new Set(known);
+    const seen = last;
+    const found = read();
+    if (found.state === "unreadable") throw schedulesUnreadable();
+    const theirs = printsOf(found.value?.schedules);
+    const mine = printsOf(snapshot().schedules);
+    const dropped = [...before].filter((id) => theirs.get(id) !== seen.get(id) && theirs.get(id) !== mine.get(id));
+    if (found.state === "ok" && dropped.length > 0) log(`another program changed ${file}; what it added is kept, its changes to ${dropped.join(", ")} are not`);
+    take((found.value?.schedules ?? []).filter((item) => !before.has(item.id)));
+  };
   const save = (snapshot, take) => {
     try {
-      write(snapshot());
+      try {
+        write(snapshot());
+      } catch (error) {
+        if (!take || !isRefusedWrite(error)) throw error;
+        merge(snapshot, take);
+        write(snapshot());
+      }
     } catch (error) {
-      if (!take || !isRefusedWrite(error)) throw error;
-      const before = new Set(known);
-      const found = read();
-      if (found.state === "unreadable") throw error;
-      take((found.value?.schedules ?? []).filter((item) => !before.has(item.id)));
-      write(snapshot());
+      throw error?.code === "file-unreadable" ? schedulesUnreadable() : error;
     }
   };
   return { file, read, save };

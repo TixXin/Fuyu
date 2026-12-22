@@ -164,16 +164,73 @@ test("an action that ends after its plugin stopped does not undo what the next r
   assert.deepEqual(onDisk(old.read).map((item) => item.id), ["sch_1"]);
 });
 
-test("a schedule whose save failed is saved within a minute", async () => {
-  const { dir, scheduler, read, waiting } = open();
-  await scheduler.start();
+const held = (dir) => {
   const path = join(dir, "schedules.json");
   renameSync(path, `${path}.held`);
   mkdirSync(path);
+  return () => (rmSync(path, { recursive: true }), renameSync(`${path}.held`, path));
+};
+const blocked = (dir) => {
+  const inTheWay = Array.from({ length: 200 }, (_, at) => join(dir, `schedules.json.${process.pid}.${at + 1}.tmp`));
+  inTheWay.forEach((path) => mkdirSync(path));
+  return () => inTheWay.forEach((path) => rmSync(path, { recursive: true }));
+};
+const minuteLater = async (waiting) => (waiting().forEach((timer) => timer.run()), wait());
+
+for (const [why, stopIn, error] of [["is in use", held, { code: "schedules-unreadable" }], ["cannot be replaced", blocked, undefined]]) {
+  test(`a new schedule that could not be saved because the file ${why} is not kept, and saving it again makes one`, async () => {
+    const { dir, scheduler, read, waiting, launched, clock } = open({ "schedules.json": saved("sch_1") });
+    await scheduler.start();
+    const release = stopIn(dir);
+    await assert.rejects(scheduler.save({ ...CRON, trigger: { kind: "once", runAt: NOW + 30_000 } }), error);
+    assert.deepEqual(ids(scheduler), ["sch_1"]);
+    release();
+    clock.now = NOW + 60_000;
+    await minuteLater(waiting);
+    assert.deepEqual([onDisk(read).map((item) => item.id), launched], [["sch_1"], []]);
+    const again = await scheduler.save(CRON);
+    assert.deepEqual([ids(scheduler), onDisk(read).map((item) => item.id)], [["sch_1", again.id], ["sch_1", again.id]]);
+  });
+
+  test(`turning off or removing a schedule while its file ${why} fails and leaves it as it was`, async () => {
+    const { dir, scheduler, read, waiting } = open({ "schedules.json": saved("sch_1", "sch_2") });
+    await scheduler.start();
+    const release = stopIn(dir);
+    const before = scheduler.list();
+    await assert.rejects(scheduler.save({ ...schedule("sch_1"), enabled: false }), error);
+    await assert.rejects(scheduler.remove("sch_1"), error);
+    assert.deepEqual(scheduler.list(), before);
+    release();
+    await minuteLater(waiting);
+    assert.deepEqual(onDisk(read).map((item) => [item.id, item.enabled]), [["sch_1", true], ["sch_2", true]]);
+  });
+}
+
+test("a schedule another program added stays when the save that found it fails", async () => {
+  const { dir, scheduler, read } = open({ "schedules.json": saved("sch_1") });
+  await scheduler.start();
+  writeFileSync(join(dir, "schedules.json"), saved("sch_1", "sch_new"));
+  const release = blocked(dir);
   await assert.rejects(scheduler.save(CRON));
-  rmSync(path, { recursive: true });
-  renameSync(`${path}.held`, path);
-  waiting().forEach((timer) => timer.run());
-  await wait();
-  assert.deepEqual(onDisk(read).map((item) => item.actionId), ["local/a"]);
+  assert.deepEqual(ids(scheduler), ["sch_1", "sch_new"]);
+  release();
+  await scheduler.save({ ...schedule("sch_1"), enabled: false });
+  assert.deepEqual(onDisk(read).map((item) => [item.id, item.enabled]), [["sch_1", false], ["sch_new", true]]);
+});
+
+test("changes another program made to a known schedule are given up with a line in the log, added ones without", async () => {
+  const { dir, scheduler, read, logs } = open({ "schedules.json": saved("sch_1", "sch_2") });
+  await scheduler.start();
+  const path = join(dir, "schedules.json");
+  writeFileSync(path, saved("sch_1", "sch_2", "sch_new"));
+  await scheduler.save(CRON);
+  assert.deepEqual(logs, []);
+  const edited = JSON.parse(read("schedules.json"));
+  edited.schedules.find((item) => item.id === "sch_2").enabled = false;
+  writeFileSync(path, JSON.stringify(edited));
+  await scheduler.save(CRON);
+  assert.equal(onDisk(read).find((item) => item.id === "sch_2").enabled, true);
+  assert.equal(logs.length, 1);
+  assert.match(logs[0], /sch_2/);
+  assert.doesNotMatch(logs[0], /sch_1|sch_new/);
 });
