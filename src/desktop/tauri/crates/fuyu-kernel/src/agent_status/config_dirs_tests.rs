@@ -282,3 +282,31 @@ fn changing_a_folder_takes_the_hooks_out_of_the_old_one() {
         assert_eq!(serde_json::to_value(&error).unwrap()["args"]["path"], stuck.to_string_lossy().as_ref());
     });
 }
+
+#[test]
+fn writing_the_same_folder_another_way_keeps_its_hooks() {
+    let temp = TempDir::new("spelling");
+    let (home, app, dir) = (temp.0.join("home"), temp.0.join("fuyu"), temp.0.join("Work"));
+    for folder in [&home, &app, &dir] {
+        fs::create_dir_all(folder).unwrap();
+    }
+    let slash = std::path::MAIN_SEPARATOR;
+    let mut spellings = vec![PathBuf::from(format!("{}{slash}{slash}", dir.display()))];
+    if temp.0.join("wORK").is_dir() {
+        spellings.push(temp.0.join("wORK"));
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&dir, temp.0.join("link")).unwrap();
+        spellings.push(temp.0.join("link"));
+    }
+    let entries = |dir: &PathBuf| resolve_entries(&home, &BTreeMap::from([("claudeCode".to_string(), dir.clone())]), &|_: &str| None::<OsString>);
+    with_test_overrides(&[("claudeCode", &dir)], || {
+        crate::agent_status::per_agent_hooks::install_in(&app, &home, &["claudeCode".to_string()]).unwrap();
+        let with_hooks = fs::read_to_string(dir.join("settings.json")).unwrap();
+        for spelling in &spellings {
+            clear_left_folders(&app, &home, &entries(&dir), &entries(spelling)).unwrap();
+            assert_eq!(fs::read_to_string(dir.join("settings.json")).unwrap(), with_hooks, "{}", spelling.display());
+        }
+    });
+}

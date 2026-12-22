@@ -82,6 +82,8 @@ const MANAGED_HOME_PREFIXES: &[&str] = &[
     "agent-",
     "fuyu-agent-",
     "focusd-agent-",
+    "claude-statusline",
+    "antigravity-statusline",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -407,5 +409,8 @@ mod tests {
     fn managed_home_entries_include_island_zorder_log() {
         assert!(is_managed_home_entry("island-zorder.log"));
         assert!(is_managed_home_entry("sync-encrypted.json"));
+        for name in ["claude-statusline-parked.json", "claude-statusline-next.txt", "claude-statusline-installed", "antigravity-statusline-parked.json"] {
+            assert!(is_managed_home_entry(name), "{name} may hold the user's own command");
+        }
     }
 }

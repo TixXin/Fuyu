@@ -18,7 +18,7 @@ pub struct StatuslineOrigin {
     pub is_ours: fn(&str) -> bool,
 }
 
-fn same_file(left: &Path, right: &Path) -> bool {
+pub fn same_file(left: &Path, right: &Path) -> bool {
     left == right || fs::canonicalize(left).is_ok_and(|left| fs::canonicalize(right).is_ok_and(|right| left == right))
 }
 
@@ -39,6 +39,14 @@ fn read_optional(path: &Path) -> Result<Option<String>, String> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(format!("Failed to read {}: {error}", path.display())),
     }
+}
+
+fn is_away(settings: &Path) -> bool {
+    settings.parent().is_some_and(|dir| !dir.is_dir())
+}
+
+fn away_error(settings: &Path) -> String {
+    format!("{} cannot be reached. Its original status line command is kept and goes back when this folder is used again", settings.display())
 }
 
 fn key_of(settings: &Path) -> String {
@@ -86,10 +94,31 @@ impl StatuslineOrigin {
         if !marker.exists() || self.recorded(app_dir)?.is_some() {
             return Ok(());
         }
+        if is_away(candidates[0]) {
+            let next = self.next(app_dir)?;
+            let mut parked = self.parked(app_dir)?;
+            if entry_for(&parked, candidates[0]).is_none() {
+                parked.insert(key_of(candidates[0]), next);
+                self.save_parked(app_dir, &parked)?;
+            }
+        }
         match candidates.into_iter().find(|settings| self.wraps(settings)) {
             Some(settings) => write_private_text_file(&marker, &key_of(settings)),
             None => Ok(()),
         }
+    }
+
+    pub fn keep_for(&self, settings: &Path, app_dir: &Path) -> Result<(), String> {
+        let recorded = self.recorded(app_dir)?;
+        if !app_dir.join(self.installed_file).exists() || recorded.is_some_and(|path| same_file(&path, settings)) || !self.wraps(settings) {
+            return Ok(());
+        }
+        let mut parked = self.parked(app_dir)?;
+        if entry_for(&parked, settings).is_some() {
+            return Ok(());
+        }
+        parked.insert(key_of(settings), self.next(app_dir)?);
+        self.save_parked(app_dir, &parked)
     }
 
     pub fn out_of_place(&self, settings: &Path, app_dir: &Path) -> bool {
@@ -98,7 +127,7 @@ impl StatuslineOrigin {
     }
 
     fn restore(&self, settings: &Path, next: Option<&str>) -> Result<Outcome, String> {
-        if settings.parent().is_some_and(|dir| !dir.is_dir()) {
+        if is_away(settings) {
             return Ok(Outcome::Unreachable);
         }
         let Some(mut config) = JsonConfig::open_filled(settings, self.settings_name)? else {
@@ -123,11 +152,15 @@ impl StatuslineOrigin {
     }
 
     fn leave(&self, previous: &Path, next: &Option<String>, parked: &mut Parked) -> Result<(), String> {
-        let left = self.restore(previous, next.as_deref());
-        if !matches!(left, Ok(Outcome::Restored | Outcome::NotOurs)) {
-            parked.insert(key_of(previous), next.clone());
-        }
-        left.map(|_| ()).map_err(|error| format!("{}: {error}", previous.display()))
+        let kept = entry_for(parked, previous).and_then(|key| parked.remove(&key));
+        let original = kept.unwrap_or_else(|| next.clone());
+        let left = match self.restore(previous, original.as_deref()) {
+            Ok(Outcome::Restored | Outcome::NotOurs) => return Ok(()),
+            Ok(Outcome::Unreachable) => Err(away_error(previous)),
+            Err(error) => Err(format!("{}: {error}", previous.display())),
+        };
+        parked.insert(key_of(previous), original);
+        left
     }
 
     pub fn take_over(&self, settings: &Path, app_dir: &Path, command: Option<&str>) -> Result<(), String> {
@@ -175,10 +208,12 @@ impl StatuslineOrigin {
         let known = here || kept.is_some();
         let original = kept.unwrap_or_else(|| next.clone());
         let outcome = self.restore(settings, original.as_deref())?;
-        if known && outcome == Outcome::Unreachable {
+        let away = known && outcome == Outcome::Unreachable;
+        if away {
             parked.insert(key_of(settings), original);
         }
         self.save_parked(app_dir, &parked)?;
+        let left = if away { left.and(Err(away_error(settings))) } else { left };
         if unplaced && outcome != Outcome::Restored && next.is_some() {
             return left;
         }

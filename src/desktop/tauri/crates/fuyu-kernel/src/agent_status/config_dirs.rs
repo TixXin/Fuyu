@@ -8,7 +8,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::agent_status::{env::windows_home_dir, may_change_hook_files, per_agent_hooks};
+use crate::agent_status::{env::windows_home_dir, may_change_hook_files, per_agent_hooks, statusline_origin::same_file};
 use fuyu_base::user_error::UserError;
 
 pub const FILE_NAME: &str = "agent-config-dirs.json";
@@ -312,7 +312,9 @@ pub fn get_in(fuyu_home: Option<&Path>) -> Result<Vec<AgentConfigDirEntry>, User
         }
         guard.loaded = true;
     }
-    Ok(resolve_entries(&home_dir, &guard.overrides, &process_env))
+    let overrides = guard.overrides.clone();
+    drop(guard);
+    Ok(resolve_entries(&home_dir, &overrides, &process_env))
 }
 
 pub fn clear_left_folders(
@@ -323,9 +325,9 @@ pub fn clear_left_folders(
 ) -> Result<(), UserError> {
     let mut left = Vec::new();
     let mut errors = Vec::new();
-    let moved = before.iter().zip(after).filter(|(old, new)| old.effective_path != new.effective_path);
-    for (old, _) in moved.filter(|(old, _)| per_agent_hooks::has_hooks(old.provider)) {
-        if let Err(error) = per_agent_hooks::uninstall_in(agent_home, home_dir, old.provider) {
+    let moved = before.iter().zip(after).filter(|(old, new)| !same_file(Path::new(&old.effective_path), Path::new(&new.effective_path)));
+    for (old, new) in moved.filter(|(old, _)| per_agent_hooks::has_hooks(old.provider)) {
+        if let Err(error) = per_agent_hooks::leave_folder(agent_home, home_dir, old.provider, Path::new(&new.effective_path)) {
             left.push(old.effective_path.clone());
             errors.push(format!("{}: {error}", old.provider));
         }

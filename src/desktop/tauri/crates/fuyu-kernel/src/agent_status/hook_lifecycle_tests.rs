@@ -746,6 +746,22 @@ impl TwoFolders {
         self.machine.env().running_script.with_file_name(if self.id == "claudeCode" { claude } else { antigravity })
     }
 
+    fn switch(&self, from: usize, to: usize) -> Result<(), fuyu_base::user_error::UserError> {
+        let entries = |folder: usize| {
+            let overrides = BTreeMap::from([(self.id.to_string(), self.folders[folder].clone())]);
+            super::config_dirs::resolve_entries(&self.machine.home, &overrides, &|_: &str| None)
+        };
+        self.at(from, |_, _| super::config_dirs::clear_left_folders(&self.machine.app, &self.machine.home, &entries(from), &entries(to)))
+    }
+
+    fn taken_over_twice(&self, marker: &str) {
+        self.install(HOME);
+        let taken = fs::read_to_string(&self.settings[HOME]).unwrap();
+        self.install(WORK);
+        fs::write(&self.settings[HOME], taken).unwrap();
+        fs::write(self.marker(), marker).unwrap();
+    }
+
     fn marker(&self) -> PathBuf {
         self.file(super::claude_statusline::INSTALLED_FILE_NAME, super::antigravity_statusline::INSTALLED_FILE_NAME)
     }
@@ -781,12 +797,13 @@ fn a_folder_that_is_away_gets_its_own_command_back_later() {
             case.install(WORK);
             fs::rename(&case.folders[WORK], &away).unwrap();
             if steps.contains("there") {
-                case.at(WORK, |hooks, env| (hooks.uninstall)(env)).ok();
+                assert!(case.at(WORK, |hooks, env| (hooks.uninstall)(env)).is_err(), "{label}: says the folder is away");
             }
             if steps.ends_with(" install") || steps == "install" {
                 case.install(HOME);
             } else {
-                case.uninstall(HOME);
+                let error = case.at(HOME, |hooks, env| (hooks.uninstall)(env)).unwrap_err();
+                assert!(error.contains(&*case.folders[WORK].to_string_lossy()), "{label}: {error}");
             }
             if case.folders[WORK].exists() {
                 fs::remove_dir_all(&case.folders[WORK]).unwrap();
@@ -843,5 +860,87 @@ fn a_broken_file_in_the_old_folder_does_not_stop_the_new_one() {
         case.uninstall(HOME);
         case.uninstall(WORK);
         assert_eq!(tree(&case.machine.home), mine, "{}", case.id);
+    }
+}
+
+fn put_tree(files: &Tree, folder: &Path) {
+    fs::create_dir_all(folder).unwrap();
+    for (name, bytes) in files {
+        match bytes {
+            Some(bytes) => fs::write(folder.join(name), bytes).unwrap(),
+            None => fs::create_dir_all(folder.join(name)).unwrap(),
+        }
+    }
+}
+
+#[test]
+fn switching_to_a_folder_that_already_runs_our_status_line_keeps_its_command() {
+    for start in ["old marker", "marker with a path", "copied folder"] {
+        for reinstall in [false, true] {
+            for case in TwoFolders::all(&format!("switch-{}-{reinstall}", start.len())) {
+                let label = format!("{} {start}, reinstall: {reinstall}", case.id);
+                let expected = if start == "copied folder" {
+                    case.install(HOME);
+                    fs::remove_dir_all(&case.folders[WORK]).unwrap();
+                    put_tree(&tree(&case.folders[HOME]), &case.folders[WORK]);
+                    "my-line --short"
+                } else {
+                    let path = case.settings[HOME].to_string_lossy().into_owned();
+                    case.taken_over_twice(if start == "old marker" { "1" } else { &path });
+                    "other-line"
+                };
+                case.switch(HOME, WORK).unwrap_or_else(|error| panic!("{label}: {error}"));
+                assert_eq!(case.state(WORK), HookInstallState::Outdated, "{label}");
+                if reinstall {
+                    case.install(WORK);
+                    assert_eq!(case.state(WORK), HookInstallState::Current, "{label}");
+                }
+                case.uninstall(WORK);
+                assert_eq!(status_line_of(&case.settings[WORK]).as_deref(), Some(expected), "{label}");
+                assert!(!case.parked().exists(), "{label}");
+            }
+        }
+    }
+}
+
+#[test]
+fn switching_away_from_an_unplugged_folder_says_so_and_keeps_its_command() {
+    for old_marker in [false, true] {
+        for case in TwoFolders::all(&format!("switch-away-{old_marker}")) {
+            let label = format!("{} old marker: {old_marker}", case.id);
+            if old_marker {
+                case.taken_over_twice("1");
+            } else {
+                case.install(WORK);
+            }
+            let away = case.machine.home.join("unplugged");
+            fs::rename(&case.folders[WORK], &away).unwrap();
+            let error = case.switch(WORK, HOME).expect_err(&label);
+            assert_eq!(error.code(), "agentConfigDirs.oldHooks", "{label}");
+            assert!(error.to_string().contains("cannot be reached"), "{label}: {error}");
+            assert!(!case.folders[WORK].exists(), "{label}: the folder is not created again");
+            fs::rename(&away, &case.folders[WORK]).unwrap();
+            assert_eq!(case.state(WORK), HookInstallState::Outdated, "{label}");
+            case.uninstall(WORK);
+            assert_eq!(status_line_of(&case.settings[WORK]).as_deref(), Some("other-line"), "{label}");
+        }
+    }
+}
+
+#[test]
+fn trying_again_after_a_half_finished_install_keeps_the_saved_command() {
+    for case in TwoFolders::all("half") {
+        let away = case.machine.home.join("unplugged");
+        let own = fs::read_to_string(&case.settings[HOME]).unwrap();
+        case.install(WORK);
+        fs::rename(&case.folders[WORK], &away).unwrap();
+        case.install(HOME);
+        fs::write(&case.settings[HOME], own).unwrap();
+        fs::write(case.marker(), &*case.settings[WORK].to_string_lossy()).unwrap();
+        case.install(HOME);
+        fs::rename(&away, &case.folders[WORK]).unwrap();
+        case.uninstall(WORK);
+        assert_eq!(status_line_of(&case.settings[WORK]).as_deref(), Some("other-line"), "{}", case.id);
+        assert_eq!(status_line_of(&case.settings[HOME]).as_deref(), Some("my-line --short"), "{}", case.id);
     }
 }
