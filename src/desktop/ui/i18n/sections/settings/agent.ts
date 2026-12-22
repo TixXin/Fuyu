@@ -181,6 +181,7 @@ export type SettingsAgentText = {
     copyFailed: string;
     recheck: string;
     checking: string;
+    wait: (seconds: number) => string;
   };
   usagePlanTag: string;
   usageCreditTag: string;
@@ -641,6 +642,7 @@ export const zhCN: SettingsAgentText = {
     copyFailed: "没复制成功",
     recheck: "重新检测",
     checking: "检测中…",
+    wait: (seconds) => `刚查过，${seconds > 60 ? `${Math.ceil(seconds / 60)} 分钟` : `${seconds} 秒`}后可再查`,
   },
   usagePlanTag: "套餐",
   usageCreditTag: "积分/余额",
@@ -1108,6 +1110,7 @@ export const en: SettingsAgentText = {
     copyFailed: "Couldn't copy",
     recheck: "Check again",
     checking: "Checking…",
+    wait: (seconds) => `Just checked, try again in ${seconds > 60 ? `${Math.ceil(seconds / 60)} min` : `${seconds} s`}`,
   },
   usagePlanTag: "plan",
   usageCreditTag: "credits",

@@ -314,7 +314,7 @@ mockIPC((command, payload) => {
     ];
     case "list_ssh_hosts": return ["devbox", "nas"]; case "get_agent_remote_hosts": return [{ host: "devbox", fetchedAt: 0, error: null, fetching: false }];
     case "get_agent_hooks_state": return { codex: "notInstalled", claudeCode: claudeUsageState.hooks, scriptsOutdated: false };
-    case "get_agent_usage": return claudeUsageMock();
+    case "get_agent_usage": case "refresh_claude_usage": return claudeUsageMock(command); case "list_agent_sessions": return [];
     case "get_codex_usage": return { updatedAt: Date.now(), plan: "Plus", source: "codex", fiveHour: { name: "", used: 8, resetsAt: null }, sevenDay: { name: "", used: 16, resetsAt: Date.now() + 23 * 86_400_000 + 1_800_000 }, models: [] };
     case "get_antigravity_usage": return { updatedAt: Date.now(), plan: null, source: "antigravity", fiveHour: null, sevenDay: null, models: [{ name: "Gemini 3 Pro", used: 30, resetsAt: Date.now() + 4 * 3_600_000 + 1_800_000 }] };
     case "get_official_reset_feed": return { events: [], checkedAt: null, lastOkAt: null, source: null, error: null };

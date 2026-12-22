@@ -356,20 +356,19 @@ fn retry_after_sets_a_cooldown_longer_than_the_backoff() {
 }
 
 #[test]
-fn requests_are_gated_by_flight_cooldown_and_manual_gap() {
+fn requests_are_gated_by_cooldown_and_manual_gap() {
     let now = Instant::now();
     let mut state = State::default();
-    assert!(may_request(&state, now, true));
+    assert!(request_wait(&state, now, true).is_zero());
     state.last_request = Some(now);
-    assert!(may_request(&state, now + Duration::from_secs(1), false));
-    assert!(!may_request(&state, now + Duration::from_secs(59), true));
-    assert!(may_request(&state, now + Duration::from_secs(60), true));
-    state.in_flight = true;
-    assert!(!may_request(&state, now + Duration::from_secs(600), false));
-    state.in_flight = false;
+    assert!(request_wait(&state, now + Duration::from_secs(1), false).is_zero());
+    assert!(!request_wait(&state, now + Duration::from_secs(59), true).is_zero());
+    assert!(request_wait(&state, now + Duration::from_secs(60), true).is_zero());
     state.cooldown_until = Some(now + Duration::from_secs(900));
-    assert!(!may_request(&state, now + Duration::from_secs(600), false));
-    assert!(may_request(&state, now + Duration::from_secs(901), true));
+    assert!(!request_wait(&state, now + Duration::from_secs(600), false).is_zero());
+    assert!(request_wait(&state, now + Duration::from_secs(901), true).is_zero());
+    assert_eq!(seconds_left(request_wait(&state, now + Duration::from_millis(500), true)), Some(900));
+    assert_eq!(seconds_left(Duration::ZERO), None);
 }
 
 #[test]

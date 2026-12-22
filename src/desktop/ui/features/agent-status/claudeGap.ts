@@ -1,5 +1,5 @@
 import type { AgentUsage, AgentUsageErrorKind } from "../../lib/agent-usage/types";
-import { hasUsageNumbers, liveUsage } from "./usage.ts";
+import { hasUsageNumbers, liveUsage, type AgentUsages } from "./usage.ts";
 
 export const CLAUDE_LOGIN_COMMAND = "claude auth login";
 
@@ -21,9 +21,13 @@ export function claudeGap(usage: AgentUsage | null, now: number): ClaudeGap | nu
   return { reason: hasUsageNumbers(usage) ? "expired" : "noData", error };
 }
 
-export type ClaudeRecheck = "none" | "read" | "ask";
+export function watchesClaude(gap: ClaudeGap | null, askWhenStale: boolean): boolean {
+  return askWhenStale && gap !== null && gap.error !== "rateLimited";
+}
 
-export function claudeRecheck(gap: ClaudeGap | null): ClaudeRecheck {
-  if (!gap || gap.error === "rateLimited") return "none";
-  return gap.reason === "signIn" ? "read" : "ask";
+export type ClaudeReread = { claude: AgentUsage | null; askedAt: number; readAt: number };
+
+export function withClaudeReread(usages: AgentUsages, reread: ClaudeReread | null): AgentUsages {
+  if (!reread || usages.readAt === 0 || reread.askedAt < (usages.claudeAskedAt ?? usages.readAt)) return usages;
+  return { ...usages, claude: reread.claude, readAt: Math.max(usages.readAt, reread.readAt) };
 }

@@ -8,9 +8,10 @@ const live = () => ({
   models: [{ name: "Opus", used: 63, resetsAt: Date.now() + 5 * 86_400_000 + 1_800_000 }],
 });
 
-export const claudeUsageState: { hooks: "notInstalled" | "current"; error: ErrorKind | null } = { hooks: "notInstalled", error: null };
+export const claudeUsageState: { hooks: "notInstalled" | "current"; error: ErrorKind | null; wait: number | null } = { hooks: "notInstalled", error: null, wait: null };
 
-export function claudeUsageMock() {
+export function claudeUsageMock(command: "get_agent_usage" | "refresh_claude_usage") {
+  if (command === "refresh_claude_usage") return claudeUsageState.wait;
   const { error } = claudeUsageState;
   return error ? { updatedAt: null, plan: null, fiveHour: null, sevenDay: null, models: [], source: "hud", error: { kind: error, message: "" } } : live();
 }
