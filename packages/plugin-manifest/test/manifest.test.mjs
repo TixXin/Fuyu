@@ -157,6 +157,7 @@ test("fuyu.permissions validates known high-risk scopes and requires read scopes
     "desktop:media",
     "settings:desktop-widgets",
     "clipboard:rich",
+    "clipboard:read",
     "capture:screen",
     "ocr:read",
     "drag:files",

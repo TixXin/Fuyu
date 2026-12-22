@@ -56,7 +56,10 @@ async function open(methods) {
   cleanup.push(() => host.stop());
   await host.settle();
   let clipboard;
-  await host.ctx.plugin({ name: "asker", apply: (ctx) => void (clipboard = ctx.services.get(clipboardV1)) });
+  const fork = host.ctx.plugin({ name: "asker", apply: (ctx) => void (clipboard = ctx.services.get(clipboardV1)) });
+  await host.settle();
+  const entries = [...host.ctx.loader.entries(), { fork, options: { id: "asker", [Symbol.for("fuyu.plugin-source")]: { source: "builtin" } } }];
+  host.ctx.loader.entries = () => entries;
   return { host, rust, clipboard };
 }
 
@@ -270,6 +273,7 @@ test("clipboard/v1 gates includeRich by clipboard:rich permission, masks secrets
         : [NOTE],
     }),
     "clipboard.watch": ({ enabled }) => ({ watching: enabled }),
+    "systemControl.grantStatus": ({ pluginId }) => ({ clipboardRead: pluginId === "@demo/rich" }),
   });
 
   const mount = async (id, opts) => {
@@ -284,8 +288,8 @@ test("clipboard/v1 gates includeRich by clipboard:rich permission, masks secrets
     host.ctx.loader.entries = () => baseEntries;
     return client;
   };
-  const richCaller = await mount("@demo/rich", { [SOURCE]: { source: "market", declared: { permissions: ["clipboard:rich"] } } });
-  const plainCaller = await mount("@demo/plain", { [SOURCE]: { source: "market", declared: { permissions: [] } } });
+  const richCaller = await mount("@demo/rich", { [SOURCE]: { source: "market", declared: { permissions: ["clipboard:read", "clipboard:rich"] } } });
+  const plainCaller = await mount("@demo/plain", { [SOURCE]: { source: "market", declared: { permissions: ["clipboard:read"] } } });
   const restrictedCaller = await mount("@demo/restricted", { [TIER]: "restricted", [SOURCE]: { source: "manual", declared: { permissions: ["clipboard:rich"] } } });
 
   const richResult = await richCaller.history({ includeRich: true });
@@ -300,7 +304,7 @@ test("clipboard/v1 gates includeRich by clipboard:rich permission, masks secrets
   assert.equal("note" in richResult.items[2], false);
   assert.equal("files" in richResult.items[2], false);
 
-  await assert.rejects(plainCaller.history({ includeRich: true }), { code: "permission-undeclared" });
+  await assert.rejects(plainCaller.history({ includeRich: true }), { code: "forbidden", data: { permission: "clipboard:read" } });
   await assert.rejects(restrictedCaller.history({ includeRich: true }), { code: "forbidden" });
   await assert.rejects(richCaller.history({ includeRich: "yes" }), { code: "bad-params" });
 

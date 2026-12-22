@@ -87,7 +87,8 @@ export type SystemControlScope =
   | "capture-screen"
   | "drag-files"
   | "biometrics"
-  | "agents-transcript";
+  | "agents-transcript"
+  | "clipboard-read";
 
 export type PluginSystemGrant = {
   pluginId: string;

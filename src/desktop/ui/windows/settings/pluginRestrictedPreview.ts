@@ -30,6 +30,7 @@ const RESTRICTED_PERMISSIONS = new Set([
   "input:simulate",
   "windows:write",
   "clipboard:rich",
+  "clipboard:read",
   "capture:screen",
   "drag:files",
   "biometrics:authenticate",

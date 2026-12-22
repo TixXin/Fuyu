@@ -157,3 +157,18 @@ fn transcript_grant_is_stored_as_agents_transcript_and_survives_reload() {
     assert!(reloaded.has_scope("@bob/notes", SystemControlScope::AgentsTranscript));
     assert!(!reloaded.has_scope("@bob/notes", SystemControlScope::Computer));
 }
+
+#[test]
+fn clipboard_read_grant_is_stored_as_clipboard_read_and_survives_reload() {
+    let dir = TempGrantDir::new();
+    let path = dir.grants_path();
+    let mut store = GrantStore::load(path.clone());
+    assert!(!store.has_scope("@bob/notes", SystemControlScope::ClipboardRead));
+    store
+        .set_scope("@bob/notes", SystemControlScope::ClipboardRead, true, 1_000)
+        .unwrap();
+    assert!(fs::read_to_string(&path).unwrap().contains("\"clipboard-read\""));
+    let reloaded = GrantStore::load(path);
+    assert!(reloaded.has_scope("@bob/notes", SystemControlScope::ClipboardRead));
+    assert!(!reloaded.has_scope("@bob/notes", SystemControlScope::AgentsTranscript));
+}

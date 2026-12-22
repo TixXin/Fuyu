@@ -1,7 +1,7 @@
 import type { MarketRevocation } from "@fuyu/plugin-services";
 import type { PointerScope, SystemControlScope } from "../../features/plugin-kernel/api";
 
-export const SYSTEM_SCOPES: readonly SystemControlScope[] = ["audio", "display", "power", "apps", "radio", "computer", "input", "windows-read", "windows-write", "capture-screen", "drag-files", "biometrics", "agents-transcript"];
+export const SYSTEM_SCOPES: readonly SystemControlScope[] = ["audio", "display", "power", "apps", "radio", "computer", "input", "windows-read", "windows-write", "capture-screen", "drag-files", "biometrics", "agents-transcript", "clipboard-read"];
 export const POINTER_SCOPES: readonly PointerScope[] = ["region", "global"];
 
 const SYSTEM_PERMISSIONS: Partial<Record<SystemControlScope, string>> = {
@@ -13,11 +13,12 @@ const SYSTEM_PERMISSIONS: Partial<Record<SystemControlScope, string>> = {
   "drag-files": "drag:files",
   biometrics: "biometrics:authenticate",
   "agents-transcript": "agents:transcript",
+  "clipboard-read": "clipboard:read",
 };
 
 export const systemScopePermission = (scope: SystemControlScope): string => SYSTEM_PERMISSIONS[scope] ?? `system:${scope}`;
 
-const ALWAYS_ALLOWED: Readonly<Record<string, readonly SystemControlScope[]>> = { "@fuyu/mobile-bridge": ["agents-transcript"] };
+const ALWAYS_ALLOWED: Readonly<Record<string, readonly SystemControlScope[]>> = { "@fuyu/mobile-bridge": ["agents-transcript", "clipboard-read"] };
 
 export const MOBILE_BRIDGE_ID = "@fuyu/mobile-bridge";
 const MOBILE_BRIDGE_SOURCES: ReadonlySet<string> = new Set(["market", "dev", "builtin"]);

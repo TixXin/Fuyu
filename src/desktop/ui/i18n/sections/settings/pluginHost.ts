@@ -187,6 +187,7 @@ export type SettingsPluginHostText = {
       "drag-files": { title: string; description: string };
       biometrics: { title: string; description: string };
       "agents-transcript": { title: string; description: string };
+      "clipboard-read": { title: string; description: string };
     };
   };
   pointerGrant: PluginPointerGrantText;
@@ -472,6 +473,10 @@ export const zhCN: SettingsPluginHostText = {
         title: "读取 AI 会话内容",
         description: "读取本机 AI 编程助手的完整对话：你的提问、AI 的回复、运行的命令和输出。常见的密钥会打码，其余内容原样可见。",
       },
+      "clipboard-read": {
+        title: "读取剪贴板历史",
+        description: "读取最近复制的文字和图片。判成密钥或带隐私标记的条目只给打码预览，其余内容原样可见。",
+      },
     },
   },
   pointerGrant: zhPointerGrant,
@@ -756,6 +761,10 @@ export const en: SettingsPluginHostText = {
       "agents-transcript": {
         title: "Read AI conversations",
         description: "Read the full conversations of the AI coding assistants on this computer: your prompts, the replies, the commands they ran and their output. Common secrets are masked; everything else is visible.",
+      },
+      "clipboard-read": {
+        title: "Read clipboard history",
+        description: "Read the text and images you copied recently. Entries that look like secrets or are marked private only show a masked preview; everything else is visible.",
       },
     },
   },

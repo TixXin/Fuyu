@@ -262,7 +262,7 @@ export type HostSoundPlayed = { played: boolean, reason: string | null, };
 
 export type HostSystemGrantClear = { cleared: boolean, };
 
-export type HostSystemGrantStatus = { audio: boolean, display: boolean, power: boolean, apps: boolean, computer: boolean, radio: boolean, input: boolean, transcript: boolean, };
+export type HostSystemGrantStatus = { audio: boolean, display: boolean, power: boolean, apps: boolean, computer: boolean, radio: boolean, input: boolean, transcript: boolean, clipboardRead: boolean, };
 
 export type HostSystemSnapshot = { levels: SystemLevels, audioOutputs: Array<AudioOutputDevice>, stats: SystemStats, keepAwake: PluginKeepAwakeSnapshot, at: number, };
 
