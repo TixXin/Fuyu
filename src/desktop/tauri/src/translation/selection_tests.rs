@@ -43,6 +43,7 @@ struct FakeClipboard {
     clock: FakeClock,
     is_front_kept: bool,
     source: Source,
+    is_own: bool,
     acted_at: Option<Duration>,
     answered_at: Duration,
     arrives_at: Duration,
@@ -53,7 +54,7 @@ struct FakeClipboard {
 
 impl FakeClipboard {
     fn holding(now: Content, copies: Option<Content>) -> Self {
-        Self { now, copies, restored: 0, version: 1, is_counted: true, is_locked: false, busy_reads: 0, slow_save: Duration::ZERO, clock: FakeClock::default(), is_front_kept: true, source: Source::Target, acted_at: None, answered_at: Duration::ZERO, arrives_at: Duration::ZERO, busy_until: Duration::ZERO, then: None, history_paused_until: Duration::ZERO }
+        Self { now, copies, restored: 0, version: 1, is_counted: true, is_locked: false, busy_reads: 0, slow_save: Duration::ZERO, clock: FakeClock::default(), is_front_kept: true, source: Source::Target, is_own: false, acted_at: None, answered_at: Duration::ZERO, arrives_at: Duration::ZERO, busy_until: Duration::ZERO, then: None, history_paused_until: Duration::ZERO }
     }
 
     fn ask(&mut self) -> (Copied, bool) {
@@ -106,12 +107,15 @@ impl Sent<'_> {
             if let Some(copied) = self.clipboard.copies.take() {
                 assert!(self.clipboard.clock.now() < self.clipboard.history_paused_until, "the selection was recorded in the history");
                 self.clipboard.now = copied;
+                self.clipboard.is_own = false;
                 self.clipboard.version += 1;
             }
         }
         if let Some((_, content, source)) = self.clipboard.then.take_if(|(at, ..)| now >= *at) {
+            assert!(source != Source::Target || now < self.clipboard.history_paused_until, "the selection was recorded in the history");
             self.clipboard.now = content;
             self.clipboard.source = source;
+            self.clipboard.is_own = false;
             self.clipboard.version += 1;
         }
     }
@@ -136,7 +140,7 @@ impl ClipboardPort for Sent<'_> {
     }
 
     fn source(&mut self) -> Source {
-        self.clipboard.source
+        if self.clipboard.is_own { Source::Unknown } else { self.clipboard.source }
     }
 
     fn user_acted(&mut self) -> Option<bool> {
@@ -149,6 +153,8 @@ impl ClipboardPort for Sent<'_> {
         }
         self.clipboard.restored += 1;
         self.clipboard.now = saved.clone();
+        self.clipboard.is_own = true;
+        self.clipboard.version += 1;
         Ok(())
     }
 
@@ -285,6 +291,54 @@ fn a_new_request_does_not_take_a_late_selection_for_the_old_clipboard() {
     assert_eq!(answer, copied(Some("kept"), Some("second")));
     assert!(unfinished.is_none());
     assert_eq!((clipboard.now, clipboard.restored), (text("kept"), 1));
+}
+
+fn pressed_twice(arrives_at: Duration, again_at: Duration, acted_at: Option<Duration>) -> FakeClipboard {
+    let mut clipboard = FakeClipboard { acted_at, then: Some((again_at, text("late again"), Source::Target)), ..late(arrives_at) };
+    let (_, _, unfinished) = clipboard.start(None);
+    let left = clipboard.finish(unfinished.unwrap(), true).unwrap();
+    clipboard.clock.pause(POLL);
+    let resumed = resume(&mut Sent { clipboard: &mut clipboard, copies: &Cell::new(true) }, left);
+    let (_, is_sent, unfinished) = clipboard.start(resumed);
+    assert!(is_sent);
+    if let Some(unfinished) = unfinished {
+        assert!(clipboard.finish(unfinished, false).is_none());
+    }
+    clipboard.clock.pause(LATE_COPY_LIMIT);
+    Sent { clipboard: &mut clipboard, copies: &Cell::new(true) }.version();
+    clipboard
+}
+
+#[test]
+fn when_a_slow_program_answers_both_of_two_requests_late_the_old_clipboard_is_still_put_back() {
+    let taken_over = LIMIT + POLL;
+    let answered = taken_over + LIMIT;
+    for (arrives_at, again_at) in [(taken_over, answered + POLL * 9), (taken_over + POLL * 3, answered + POLL * 9), (answered + POLL * 3, answered + POLL * 9)] {
+        let clipboard = pressed_twice(arrives_at, again_at, None);
+        assert_eq!((clipboard.now, clipboard.restored), (text("kept"), 2), "{arrives_at:?} {again_at:?}");
+    }
+}
+
+#[test]
+fn something_the_user_copies_between_two_late_answers_is_left_on_the_clipboard() {
+    let arrives_at = LIMIT + POLL * 4;
+    let clipboard = pressed_twice(arrives_at, arrives_at + LIMIT * 3, Some(arrives_at + LIMIT * 2));
+    assert_eq!((clipboard.now, clipboard.restored), (text("late again"), 1));
+}
+
+#[test]
+fn a_third_request_after_the_first_restore_still_waits_for_the_second_answer() {
+    let mut clipboard = late(LIMIT + POLL * 3);
+    let (_, _, unfinished) = clipboard.start(None);
+    let left = clipboard.finish(unfinished.unwrap(), true).unwrap();
+    let (_, _, unfinished) = clipboard.start(Some(left));
+    assert_eq!((clipboard.now.clone(), clipboard.restored), (text("kept"), 1));
+    let left = clipboard.finish(unfinished.unwrap(), true).unwrap();
+    clipboard.then = Some((clipboard.clock.now() + LIMIT * 2, text("late again"), Source::Target));
+    let resumed = resume(&mut Sent { clipboard: &mut clipboard, copies: &Cell::new(true) }, left);
+    let (_, _, unfinished) = clipboard.start(resumed);
+    assert!(clipboard.finish(unfinished.unwrap(), false).is_none());
+    assert_eq!((clipboard.now, clipboard.restored), (text("kept"), 2));
 }
 
 #[test]

@@ -138,6 +138,7 @@ pub(crate) enum Source {
 pub(crate) struct Unfinished<Saved> {
     before: Before<Saved>,
     has_arrived: bool,
+    is_more_due: bool,
 }
 
 pub(crate) trait ClipboardPort {
@@ -435,7 +436,7 @@ pub(crate) fn resume<P: ClipboardPort>(port: &mut P, unfinished: Unfinished<P::S
     let Seen { source, version, is_settled, .. } = look(port);
     let is_same = version == unfinished.before.version;
     let is_known = is_settled && version.is_some() && (is_same || source == Source::Target);
-    is_known.then(|| Unfinished { before: Before { version, ..unfinished.before }, has_arrived: unfinished.has_arrived || !is_same })
+    is_known.then(|| Unfinished { before: Before { version, ..unfinished.before }, has_arrived: unfinished.has_arrived || !is_same, ..unfinished })
 }
 
 pub(crate) fn copy_through<P: ClipboardPort>(
@@ -449,16 +450,17 @@ pub(crate) fn copy_through<P: ClipboardPort>(
 ) -> (Copied, Option<Unfinished<P::Saved>>) {
     let started = clock.now();
     let (before, resumed) = match resumed {
-        Some(Unfinished { before, has_arrived }) => (before, Some(has_arrived)),
+        Some(Unfinished { before, has_arrived, is_more_due }) => (before, Some((has_arrived, is_more_due))),
         None => (port.before(), None),
     };
+    let is_earlier_due = resumed.is_some_and(|(has_arrived, is_more_due)| !has_arrived || is_more_due);
     if before.saved.is_none() {
         eprintln!("the clipboard could not be saved, so the selection was not copied");
         return (Copied::Unsaved, None);
     }
     if let Some(refusal) = refused(clock.now().saturating_sub(started)) {
         eprintln!("the window in front changed or the clipboard took too long to save, so the selection was not copied");
-        return (refusal, resumed.map(|has_arrived| Unfinished { before, has_arrived }));
+        return (refusal, resumed.map(|(has_arrived, is_more_due)| Unfinished { before, has_arrived, is_more_due }));
     }
     port.keep_out_of_history();
     send_copy();
@@ -480,7 +482,8 @@ pub(crate) fn copy_through<P: ClipboardPort>(
     let Some(seen) = seen else {
         let copied = answer(None);
         let is_counted = before.version.is_some();
-        return (copied, is_counted.then_some(Unfinished { before, has_arrived: resumed == Some(true) }));
+        let has_arrived = resumed.is_some_and(|(has_arrived, _)| has_arrived);
+        return (copied, is_counted.then_some(Unfinished { before, has_arrived, is_more_due: is_earlier_due || has_arrived }));
     };
     if matches!(seen.source, Source::Other | Source::Cleared) {
         return (answer(None), None);
@@ -489,13 +492,18 @@ pub(crate) fn copy_through<P: ClipboardPort>(
     if port.user_acted() == Some(true) {
         return (copied, None);
     }
-    let unfinished = Unfinished { before: Before { version: seen.version, ..before }, has_arrived: true };
+    let unfinished = Unfinished { before: Before { version: seen.version, ..before }, has_arrived: true, is_more_due: is_earlier_due };
     (copied, put_back_once(port, unfinished))
 }
 
-fn put_back_once<P: ClipboardPort>(port: &mut P, unfinished: Unfinished<P::Saved>) -> Option<Unfinished<P::Saved>> {
+fn put_back_once<P: ClipboardPort>(port: &mut P, mut unfinished: Unfinished<P::Saved>) -> Option<Unfinished<P::Saved>> {
     let version = unfinished.before.version;
     match port.put_back_over(unfinished.before.saved.as_ref()?, version) {
+        Ok(true) if unfinished.is_more_due => {
+            unfinished.before.version = port.version();
+            unfinished.has_arrived = port.source() == Source::Target;
+            Some(unfinished)
+        }
         Ok(true) => None,
         Err(error) if version.is_none() => {
             eprintln!("failed to restore the clipboard after copying a selection: {error}");
@@ -512,9 +520,27 @@ pub(crate) fn finish<P: ClipboardPort>(
     is_wanted: impl Fn() -> bool,
     poll: Duration,
 ) -> Option<Unfinished<P::Saved>> {
-    if !unfinished.has_arrived {
-        unfinished = wait_for_late_copy(port, clock, unfinished, &is_wanted, poll)?;
+    let started = clock.now();
+    loop {
+        if !unfinished.has_arrived {
+            unfinished = wait_for_late_copy(port, clock, unfinished, started, &is_wanted, poll)?;
+        }
+        if unfinished.has_arrived {
+            unfinished = keep_putting_back(port, clock, unfinished, &is_wanted, poll)?;
+        }
+        if is_wanted() {
+            return Some(unfinished);
+        }
     }
+}
+
+fn keep_putting_back<P: ClipboardPort>(
+    port: &mut P,
+    clock: &mut impl Clock,
+    mut unfinished: Unfinished<P::Saved>,
+    is_wanted: &impl Fn() -> bool,
+    poll: Duration,
+) -> Option<Unfinished<P::Saved>> {
     let started = clock.now();
     while !is_wanted() {
         if clock.now().saturating_sub(started) >= PUT_BACK_LIMIT {
@@ -534,6 +560,9 @@ pub(crate) fn finish<P: ClipboardPort>(
             }
         }
         unfinished = put_back_once(port, unfinished)?;
+        if !unfinished.has_arrived {
+            break;
+        }
     }
     Some(unfinished)
 }
@@ -542,10 +571,10 @@ fn wait_for_late_copy<P: ClipboardPort>(
     port: &mut P,
     clock: &mut impl Clock,
     mut unfinished: Unfinished<P::Saved>,
+    started: Duration,
     is_wanted: &impl Fn() -> bool,
     poll: Duration,
 ) -> Option<Unfinished<P::Saved>> {
-    let started = clock.now();
     while clock.now().saturating_sub(started) < LATE_COPY_LIMIT {
         let is_touched = port.version() != unfinished.before.version;
         let has_acted = port.user_acted() != Some(false);
