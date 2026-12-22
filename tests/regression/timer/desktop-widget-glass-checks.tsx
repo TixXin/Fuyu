@@ -1,6 +1,10 @@
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { emit } from "@tauri-apps/api/event";
 import type { DesktopWidgetItem } from "../../../src/desktop/ui/features/desktop-widgets/types";
 import type { Wallpapers } from "../../../src/desktop/ui/lib/settings/api";
 import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settings";
+import { useDesktopWallpapers } from "../../../src/desktop/ui/windows/desktop-widgets/useDesktopWallpapers";
 import { until } from "../shared/pollUntil";
 
 export const desktopWallpapers: { value: Wallpapers | null } = { value: null };
@@ -22,6 +26,15 @@ const SOLID: DesktopWidgetItem = {
 
 const layer = (node: HTMLElement | null, name: string) =>
   node?.querySelector<HTMLElement>(`.desktop-widget-backdrop__${name}`) ?? null;
+
+const flatImage = (color: string) => `data:image/svg+xml,${encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><rect width="1280" height="720" fill="${color}"/></svg>`,
+)}`;
+
+async function changeWallpapers(next: Wallpapers | null) {
+  desktopWallpapers.value = next;
+  await act(async () => { await emit("wallpaper-changed"); });
+}
 
 async function checkReducedTransparency({ check, card, showCards }: Tools) {
   await showCards([GLASS]);
@@ -58,7 +71,29 @@ async function checkMidToneBase({ check, card, solidContrast, showCards, writeSe
   check(lifted === "color(srgb 0.120471 0.120471 0.120471)", "默认底色的 iOS 实底还是原来的深灰");
 }
 
+async function checkWallpaperCache({ check }: Tools) {
+  const original = desktopWallpapers.value!;
+  let cached: string[] = [];
+  function Probe({ needed }: { needed: boolean }) {
+    cached = [...useDesktopWallpapers(needed).sizes.keys()];
+    return null;
+  }
+  const root = createRoot(document.createElement("div"));
+  await act(async () => { root.render(<Probe needed />); });
+  const slides = ["#203040", "#405060", "#607080"].map(flatImage);
+  for (const image of slides) {
+    await changeWallpapers({ ...original, monitors: original.monitors.map((monitor) => ({ ...monitor, image })) });
+    await until(() => cached.includes(image));
+  }
+  check(cached.length === 1 && cached[0] === slides[2], "壁纸轮播换过以后，只留正在用的那张");
+  await act(async () => { root.render(<Probe needed={false} />); });
+  check(cached.length === 0, "没有玻璃卡片时不留壁纸缓存");
+  await act(async () => { root.unmount(); });
+  await changeWallpapers(original);
+}
+
 export async function runGlassChecks(tools: Tools) {
   await checkReducedTransparency(tools);
   await checkMidToneBase(tools);
+  await checkWallpaperCache(tools);
 }
