@@ -220,7 +220,7 @@ impl Framed for WebviewWindow {
     }
 }
 
-pub(super) fn set_frame(window: &WebviewWindow, frame: Frame) -> Result<(), String> {
+pub(crate) fn set_frame(window: &WebviewWindow, frame: Frame) -> Result<(), String> {
     pin_frame::settle(window, frame)
 }
 

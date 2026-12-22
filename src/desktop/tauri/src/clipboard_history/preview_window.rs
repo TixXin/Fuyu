@@ -8,7 +8,7 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
 use fuyu_kernel::clipboard_history::history::HistoryCore;
 
@@ -174,8 +174,7 @@ fn preview_settings() -> preview_size::PreviewSettings {
 fn set_bounds(window: &WebviewWindow, rect: Rect) {
     let width = (rect.right - rect.left).max(1) as u32;
     let height = (rect.bottom - rect.top).max(1) as u32;
-    let _ = screen::set_window_size(window, PhysicalSize::new(width, height));
-    let _ = screen::set_window_position(window, PhysicalPosition::new(rect.left, rect.top));
+    let _ = crate::screenshot::set_window_frame(window, (rect.left, rect.top, width, height));
 }
 
 fn arrange(app: &AppHandle, preview: &WebviewWindow) -> Result<Layout, String> {
