@@ -279,7 +279,9 @@ Rust 每次拉起宿主（包括自动重启）都重新决定带不带 `--safe`
 
 ### 插件停下时的插件窗口
 
-插件停用、卸载、收回信任、被暂停或空闲卸载时，它的窗口由主宿主关：Worker 或独立进程里的插件这时已经不在名单里，它自己发的关窗请求会被拒绝。`worker-sync.mjs` 把插件移出 Worker、`isolated-hub.mjs` 撤掉独立进程的令牌时，主宿主对这个插件调一次 `pluginKernel.windowControl`（`action: "closeAll"`）；插件停下时还在开的窗口，开好后再关一次。Worker 崩溃后会自动重来的插件不关，确定不再启动（被暂停、这期间被停用）时才关；整个宿主停止时不关，按上一节处理。
+插件停用、卸载、收回信任、被暂停或空闲卸载时，它的窗口由主宿主关：Worker 或独立进程里的插件这时已经不在名单里，它自己发的关窗请求会被拒绝。`worker-sync.mjs` 把插件移出 Worker、`isolated-hub.mjs` 撤掉独立进程的令牌时，主宿主对这个插件调一次 `pluginKernel.windowControl`（`action: "closeAll"`）；插件停下时还在开的窗口，开好后再关一次。整个宿主停止时不关，按上一节处理。
+
+只有插件自己重来、宿主没重启时（Worker 崩溃、满隔离期后并回共用 Worker、独立进程过载后重开），窗口按宿主重启那一套留着：主宿主对它调 `pluginKernel.windowControl`（`action: "release"`），Rust 把它的窗口变成「没有主人」，新实例跑起来后照常用 `windowClaim` 领回，20 秒没人领而且插件已经不在启动就关。插件确定不再启动（被暂停、这期间被停用）时改发 `closeAll`。并回共用 Worker 时，旧 Worker 卸载插件发出的 `windowControl` 一律不转给 Rust（`slot.leaving`），否则窗口会先被它关掉。
 
 已经开着的窗口也认 `revision`：插件再开同一个 id，或启动后领回窗口时，`revision` 和开窗时不同就关掉旧窗口，不让新版本接着用旧版本的页面。
 

@@ -105,6 +105,18 @@ impl WindowManager {
         dropped
     }
 
+    pub(super) fn release(&self, plugin_id: &str, now: Instant) -> Vec<PluginWindowInfo> {
+        let mut entries = self.lock();
+        let dropped = remove_where(&mut entries, |entry| {
+            entry.info.plugin_id == plugin_id && !entry.creating && entry.revision.is_none()
+        });
+        for entry in entries.values_mut().filter(|entry| entry.info.plugin_id == plugin_id && !entry.hold.is_parked()) {
+            entry.hold = Hold::parked(now);
+            entry.info.focused = false;
+        }
+        dropped
+    }
+
     pub fn host_ready(&self, now: Instant, plugins: &Value) -> Vec<PluginWindowInfo> {
         let mut entries = self.lock();
         *self.ready_at() = Some(now);
@@ -142,7 +154,7 @@ impl WindowManager {
         });
         let kept = entries
             .values_mut()
-            .filter(|entry| entry.info.plugin_id == plugin_id && entry.hold.is_parked())
+            .filter(|entry| entry.info.plugin_id == plugin_id && !entry.creating && entry.hold.is_parked())
             .map(|entry| {
                 entry.hold = Hold::Claimed(now);
                 entry.info.clone()
@@ -187,7 +199,7 @@ impl WindowManager {
     pub(super) fn give_way(entries: &mut BTreeMap<Pair, Entry>, plugin_id: Option<&str>) -> Option<String> {
         let pair = entries
             .iter()
-            .filter(|(_, entry)| entry.hold.is_parked() && plugin_id.is_none_or(|id| entry.info.plugin_id == id))
+            .filter(|(_, entry)| !entry.creating && entry.hold.is_parked() && plugin_id.is_none_or(|id| entry.info.plugin_id == id))
             .map(|(pair, _)| pair.clone())
             .next()?;
         entries.remove(&pair).map(|entry| entry.info.label)

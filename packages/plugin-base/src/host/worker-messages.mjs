@@ -77,6 +77,7 @@ export async function dispatchWorkerCall(pool, slot, msg, workerWindow) {
       if (!pool.rpc || !verifyRpcOwnership(params?.method, params?.params, slot.assigned, pool.entryOfId)) {
         throw serviceError("forbidden", `worker cannot call Rust ${params?.method}`);
       }
+      if (slot.leaving && params.method === "pluginKernel.windowControl") return slot.reply(msg.id, null);
       const answer = await pool.rpc.call(params.method, params.params);
       const opened = params.method === "pluginKernel.windowOpen" ? params.params.spec.pluginId : null;
       if (opened && !pool.isManaged(opened)) pool.closeWindows(opened);

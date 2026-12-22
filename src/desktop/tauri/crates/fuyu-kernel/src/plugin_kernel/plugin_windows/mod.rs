@@ -353,7 +353,8 @@ impl WindowManager {
         let mut entries = self.lock();
         info.x = x.or_else(|| entries.get(&pair).and_then(|entry| entry.info.x));
         info.y = y.or_else(|| entries.get(&pair).and_then(|entry| entry.info.y));
-        let late = self.epoch.load(Ordering::SeqCst) != epoch;
+        let released = entries.get(&pair).is_some_and(|entry| entry.hold.is_parked());
+        let late = released || self.epoch.load(Ordering::SeqCst) != epoch;
         let taken = entries.get(&pair).is_none_or(|entry| !entry.creating);
         if late && (taken || revision.is_none()) {
             if !taken {
@@ -399,6 +400,13 @@ impl WindowManager {
                 events.push(closed_payload(&info.plugin_id, &info.window_id, &info.label));
             }
             return Ok((None, events));
+        }
+
+        if action == "release" {
+            for info in self.release(&plugin_id, Instant::now()) {
+                driver.close(&info.label);
+            }
+            return Ok((None, Vec::new()));
         }
 
         let Some(window_id) = window_id else {

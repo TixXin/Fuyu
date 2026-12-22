@@ -6,8 +6,16 @@ const MAY_HAVE_WINDOWS = new Set(["running", "loading"]);
 
 export const forbidden = (message) => Object.assign(new Error(message), { code: "forbidden" });
 
+function controlAll(rpc, plugin, action) {
+  void rpc?.call("pluginKernel.windowControl", { pluginId: plugin, action })?.catch?.(() => null);
+}
+
 export function closePluginWindows(rpc, plugin) {
-  void rpc?.call("pluginKernel.windowControl", { pluginId: plugin, action: "closeAll" })?.catch?.(() => null);
+  controlAll(rpc, plugin, "closeAll");
+}
+
+export function releasePluginWindows(rpc, plugin) {
+  controlAll(rpc, plugin, "release");
 }
 
 export function pluginWindowView(host, owner) {

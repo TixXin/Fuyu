@@ -1754,3 +1754,79 @@ fn windows_of_a_plugin_that_sleeps_or_lost_its_trust_close_as_soon_as_the_next_h
     assert_eq!(closed, ["@ann/asleep", "@ann/distrusted", "@ann/held"]);
     assert!(manager.has_parked());
 }
+
+fn release(manager: &WindowManager, driver: &dyn WindowDriver, plugin_id: &str) {
+    let request = ControlRequest { plugin_id: plugin_id.into(), action: "release".into(), ..ControlRequest::default() };
+    let (info, events) = manager.control(driver, request).unwrap();
+    assert!(info.is_none() && events.is_empty(), "the plugin is gone, so nobody is told");
+}
+
+#[test]
+fn windows_of_a_plugin_that_starts_again_on_its_own_wait_for_it_and_then_go_back_to_it() {
+    let now = Instant::now();
+    let manager = WindowManager::new();
+    let driver = FakeDriver::default();
+    manager.host_ready(now, &settled(&["@ann/notes", "@bob/clock"]));
+    let pad = manager.open(&driver, owned("@ann/notes", "pad", "1")).unwrap();
+    let clock = manager.open(&driver, owned("@bob/clock", "face", "1")).unwrap();
+    let unmarked = manager.open(&driver, spec("@ann/notes", "loose", "overlay")).unwrap();
+    release(&manager, &driver, "@ann/notes");
+    assert!(driver.is_open(&pad.label));
+    assert!(!driver.is_open(&unmarked.label), "a window nobody can match to a version closes");
+    assert!(manager.owner_of(&pad.label).is_none());
+    assert!(manager.owner_of(&clock.label).is_some(), "other plugins keep theirs");
+
+    let later = Instant::now() + CLAIM_WAIT;
+    assert!(manager.expire(later, &running(&["@ann/notes"])).is_empty(), "it is still starting");
+    let (kept, outdated) = manager.claim("@ann/notes", "1", later);
+    assert_eq!(kept.iter().map(|info| info.label.as_str()).collect::<Vec<_>>(), [pad.label.as_str()]);
+    assert!(outdated.is_empty());
+    assert!(manager.owner_of(&pad.label).is_some());
+
+    release(&manager, &driver, "@ann/notes");
+    assert_eq!(manager.expire(Instant::now() + CLAIM_WAIT, &settled(&["@ann/notes"])).len(), 1, "nobody took it back");
+}
+
+struct ReleasesWhileOpening<'a> {
+    manager: &'a WindowManager,
+    inner: FakeDriver,
+}
+
+impl WindowDriver for ReleasesWhileOpening<'_> {
+    fn exists(&self, label: &str) -> bool {
+        self.inner.exists(label)
+    }
+    fn create(&self, spec: &CreateWindow) -> Result<(), String> {
+        release(self.manager, &self.inner, &spec.plugin_id);
+        let handed_out = self.manager.claim(&spec.plugin_id, "1", Instant::now()).0;
+        assert!(handed_out.iter().all(|info| info.label != spec.label), "it is not ready to be handed out");
+        self.inner.create(spec)
+    }
+    fn update(&self, label: &str, patch: &WindowPatch) -> Result<(), String> {
+        self.inner.update(label, patch)
+    }
+    fn show(&self, label: &str, focusable: bool) -> Result<(), String> {
+        self.inner.show(label, focusable)
+    }
+    fn hide(&self, label: &str) -> Result<(), String> {
+        self.inner.hide(label)
+    }
+    fn focus(&self, label: &str) -> Result<(), String> {
+        self.inner.focus(label)
+    }
+    fn close(&self, label: &str) {
+        self.inner.close(label);
+    }
+}
+
+#[test]
+fn a_window_that_was_still_opening_when_its_plugin_crashed_waits_for_it_as_well() {
+    let manager = WindowManager::new();
+    let driver = ReleasesWhileOpening { manager: &manager, inner: FakeDriver::default() };
+    let pad = manager.open(&driver, owned("@ann/notes", "pad", "1")).unwrap();
+    assert!(manager.owner_of(&pad.label).is_none());
+    assert_eq!(manager.claim("@ann/notes", "1", Instant::now()).0.len(), 1);
+
+    assert_eq!(manager.open(&driver, spec("@ann/notes", "loose", "overlay")).unwrap_err().code, "peer-gone");
+    assert_eq!(driver.inner.open_count(), 1);
+}

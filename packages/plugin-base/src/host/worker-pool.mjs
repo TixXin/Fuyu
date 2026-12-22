@@ -1,4 +1,4 @@
-import { closePluginWindows } from "./plugin-window-calls.mjs";
+import { closePluginWindows, releasePluginWindows } from "./plugin-window-calls.mjs";
 import { anySubscribed, subscriberId } from "./service-interest.mjs";
 import { serviceError } from "./services.mjs";
 import { Departures } from "./tier-moves.mjs";
@@ -274,6 +274,7 @@ export class WorkerPoolHub {
     if (this.slots.size === 0) this.disarmWatchdog();
     const left = [...slot.assigned].map((plugin) => this.departures.begin(plugin));
     for (const plugin of slot.assigned) {
+      if (!this.stopped) releasePluginWindows(this.rpc, plugin);
       this.adrift.add(plugin);
       if (this.pluginToSlot.get(plugin) === slotId) this.pluginToSlot.delete(plugin);
       this.statuses.delete(plugin);

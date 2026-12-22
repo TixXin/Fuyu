@@ -11,22 +11,32 @@ export function apply(ctx) {
 }
 `;
 
+const ASKED = `export const inject = ["windows", "clients"];
+export function apply(ctx) {
+  ctx.clients.handle("open", ({ id }) => ctx.windows.create({ id, title: id, width: 300, height: 200 }));
+  ctx.clients.handle("close", ({ id }) => ctx.windows.close(id));
+  ctx.clients.handle("list", () => ctx.windows.list().map(({ id }) => id));
+}
+`;
+const ALWAYS_NEW = OPENS.replace('"pad"', "`pad-${process.hrtime.bigint()}`");
+
 const listed = (extra = "", source = "market") => `- id: "${PAD}"\n  source: ${source}\n${extra}`;
 
-function space(app = {}, list = listed()) {
-  const made = workspace({
-    "plugins.yml": list,
-    [`packages/${PAD}/package.json`]: manifest(PAD, { client: { "plugin-window": "window.js" }, slots: ["plugin-window.view/v1"], inject: { required: ["windows"] }, ...app }),
-    [`packages/${PAD}/icon.png`]: "",
-    [`packages/${PAD}/host.mjs`]: OPENS,
-    [`packages/${PAD}/window.js`]: "export function apply() {}\n",
-  });
+const files = (id, host, app = {}) => ({
+  [`packages/${id}/package.json`]: manifest(id, { client: { "plugin-window": "window.js" }, slots: ["plugin-window.view/v1"], inject: { required: ["windows"] }, ...app }),
+  [`packages/${id}/icon.png`]: "",
+  [`packages/${id}/host.mjs`]: host,
+  [`packages/${id}/window.js`]: "export function apply() {}\n",
+});
+
+function space(app = {}, list = listed(), host = OPENS, more = {}) {
+  const made = workspace({ "plugins.yml": list, ...files(PAD, host, app), ...more });
   cleanup.push(made.remove);
   return made;
 }
 
 function appWindows() {
-  const open = new Set();
+  const open = new Map();
   const calls = [];
   let hold = null;
   return {
@@ -42,11 +52,17 @@ function appWindows() {
             hold = null;
           });
         }
-        open.add(`${params.spec.pluginId} ${params.spec.windowId}`);
+        open.set(`${params.spec.pluginId} ${params.spec.windowId}`, { spec: params.spec, released: false });
         return { ...params.spec, interactiveRects: [] };
       }
-      if (method === "pluginKernel.windowClaim") return { windows: [] };
-      if (method === "pluginKernel.windowControl" && params.action === "closeAll") for (const key of [...open]) if (key.startsWith(`${params.pluginId} `)) open.delete(key);
+      const own = [...open].filter(([key]) => key.startsWith(`${params?.pluginId} `)).map(([, item]) => item);
+      if (method === "pluginKernel.windowClaim") {
+        const back = own.filter(({ spec, released }) => released && spec.revision === params.revision);
+        for (const item of back) item.released = false;
+        return { windows: back.map(({ spec }) => ({ ...spec, interactiveRects: [] })) };
+      }
+      if (method === "pluginKernel.windowControl" && params.action === "release") for (const item of own) item.released = true;
+      if (method === "pluginKernel.windowControl" && params.action === "closeAll") for (const key of [...open.keys()]) if (key.startsWith(`${params.pluginId} `)) open.delete(key);
       if (method === "pluginKernel.windowControl" && params.action === "close") open.delete(`${params.pluginId} ${params.windowId}`);
       return {};
     },
@@ -61,6 +77,29 @@ async function start(made) {
   await eventually(() => app.open.size === 1, "the worker plugin to open its window");
   await eventually(() => host.status().find(({ id }) => id === PAD)?.state === "running", "the plugin to run");
   return { host, app };
+}
+
+const stateOf = (host, id) => host.status().find((item) => item.id === id)?.state;
+const slotOf = (host, id) => [...host.workerPool.slots.values()].find(({ assigned }) => assigned.has(id));
+
+async function crash(host, id) {
+  const before = slotOf(host, id);
+  host.workerPool.handleSlotCrash(before, "blocked", "stuck");
+  await eventually(() => slotOf(host, id) && slotOf(host, id) !== before && stateOf(host, id) === "running", "the plugin to start again");
+}
+
+async function startAsked(ids, workerPoolOptions = {}) {
+  const [, ...others] = ids;
+  const list = ids.map((id) => listed().replace(PAD, id)).join("");
+  const made = space({}, list, ASKED, Object.assign({}, ...others.map((id) => files(id, ASKED))));
+  const app = appWindows();
+  const host = await startHost({ dir: made.dir, tier: "main", memorySampling: false, workerPoolOptions, rpc: { handle() {}, notify() {}, call: app.answer } });
+  cleanup.push(() => host.stop());
+  await host.settle();
+  await eventually(() => ids.every((id) => stateOf(host, id) === "running"), "the plugins to run");
+  const ask = (id, method, params = {}) => host.ctx.clients.call(id, method, params, "island");
+  for (const id of ids) await ask(id, "open", { id: "pad" });
+  return { app, host, ask };
 }
 
 async function startWithProcess() {
@@ -120,6 +159,44 @@ test("a worker crash keeps the windows of a plugin that starts again, and closes
   host.workerPool.handleSlotCrash(slot(), "hang", "stuck");
   await eventually(() => host.status().find(({ id }) => id === PAD)?.state === "auto-disabled", "the plugin to be paused");
   await eventually(() => app.open.size === 0, "the windows of the paused plugin to close");
+});
+
+test("a plugin that starts again after a worker crash knows its open window and can close it", async () => {
+  const { app, host, ask } = await startAsked([PAD]);
+  await crash(host, PAD);
+  await eventually(async () => (await ask(PAD, "list")).length === 1, "the plugin to get its window back");
+  assert.equal(app.open.size, 1);
+  assert.deepEqual(await ask(PAD, "close", { id: "pad" }), { closed: true });
+  assert.equal(app.open.size, 0);
+});
+
+test("a plugin that opens a window under a new id at every start does not pile them up when its worker crashes", async () => {
+  const { host, app } = await start(space({}, listed(), ALWAYS_NEW));
+  const [first] = app.open.keys();
+  await crash(host, PAD);
+  await eventually(() => app.open.size > 0 && !app.open.has(first), "the window of the crashed run to give way");
+  assert.equal(app.open.size, 1);
+});
+
+test("a window survives the move out of quarantine after a worker crash", async () => {
+  const other = "@ann/other";
+  const { app, host, ask } = await startAsked([PAD, other], { maxWorkers: 1, quarantineTtlMs: 1500 });
+  await crash(host, PAD);
+  await eventually(() => host.workerPool.slots.size === 2 && stateOf(host, other) === "running", "the crashed plugin to run apart");
+  await eventually(() => host.workerPool.slots.size === 1 && [PAD, other].every((id) => stateOf(host, id) === "running"), "the workers to be joined again");
+  for (const id of [PAD, other]) await eventually(async () => (await ask(id, "list")).length === 1, `${id} to have its window`);
+  assert.equal(app.open.size, 2);
+  assert.ok(!app.calls.some(([, action]) => action === "close" || action === "closeAll"), JSON.stringify(app.calls));
+});
+
+test("a plugin with a process of its own gets its window back when an overloaded process starts again", async () => {
+  const { app, main, child } = await startWithProcess();
+  await child("rpc.call", { method: "pluginKernel.windowOpen", params: { spec: { pluginId: PAD, windowId: "pad", revision: "1" } } });
+  await main.call("isolated.down", { plugin: PAD, kind: "overloaded", reason: "busy" });
+  await eventually(() => app.calls.some(([, action]) => action === "release"), "the window to wait for the plugin");
+  const { token } = await main.call("isolated.issue", { plugin: PAD });
+  const claimed = await main.call("isolated.rpc", { token, method: "rpc.call", params: { method: "pluginKernel.windowClaim", params: { pluginId: PAD, revision: "1" } } });
+  assert.deepEqual(claimed.windows.map(({ windowId }) => windowId), ["pad"]);
 });
 
 test("a plugin worker leaves its windows alone when the whole host stops", async () => {

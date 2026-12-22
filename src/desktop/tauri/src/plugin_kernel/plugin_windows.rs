@@ -475,6 +475,7 @@ pub(crate) fn window_control(
             focusable,
         },
     )?;
+    expire_parked();
     for event in events {
         dispatch_window_event(event);
     }

@@ -1,5 +1,5 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { closePluginWindows } from "./plugin-window-calls.mjs";
+import { closePluginWindows, releasePluginWindows } from "./plugin-window-calls.mjs";
 import { anySubscribed, subscriberId } from "./service-interest.mjs";
 import { serviceError } from "./services.mjs";
 import { SOURCE } from "./sources.mjs";
@@ -125,7 +125,10 @@ export class IsolatedProcessHub {
   down({ plugin, kind = "crash", reason = "the isolated plugin process exited unexpectedly" }) {
     if (typeof plugin !== "string" || !plugin) return false;
     this.revokeToken(plugin);
-    if (kind === "overloaded") return true;
+    if (kind === "overloaded") {
+      if (!this.stopped) releasePluginWindows(this.rpc, plugin);
+      return true;
+    }
     if (!this.gate?.blocked.has(plugin)) {
       this.gate?.block(plugin, {
         state: "auto-disabled",
