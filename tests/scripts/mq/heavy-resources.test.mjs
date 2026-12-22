@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { ramBrowserLimit } from "../../../scripts/heavy/browsers.mjs";
 import { run } from "../../../scripts/heavy/heavy.mjs";
-import { acquire, canRunWeighted } from "../../../scripts/heavy/queue.mjs";
+import { acquire, canRunWeighted, starvedAhead } from "../../../scripts/heavy/queue.mjs";
 import { jobScript, remoteConfig } from "../../../scripts/heavy/remote.mjs";
 import { classifyJob, evaluateHybridRoute, hostBudget, tryClaimMacLightSlot } from "../../../scripts/heavy/resources.mjs";
 import { encodePlan } from "../../../scripts/regression/test-changed.mjs";
@@ -85,6 +85,31 @@ test("weighted acquire allows multiple light jobs concurrently while respecting 
     r1();
     r2();
     r3();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a job that has waited five minutes keeps room for itself against later small jobs", () => {
+  const minute = 60 * 1000;
+  const now = 60 * minute;
+  const big = { label: "build:exe", lane: "target:release", targetRoot: "a", cpu: 8, ramGB: 6, since: now - 6 * minute };
+  const held = [{ cpu: 6, ramGB: 4 }];
+  assert.equal(starvedAhead({ earlier: [{ ...big, since: now - minute }], held, now }), null);
+  assert.equal(starvedAhead({ earlier: [big], held, now }), big);
+  assert.equal(starvedAhead({ earlier: [big], held: [{ ...big }], now }), null);
+
+  const dir = mkdtempSync(path.join(os.tmpdir(), "heavy-starved-"));
+  try {
+    const budget = { cpuBudget: 16, ramBudgetGB: 48, minFreeRamGB: 8 };
+    const base = { dir, budget, freeRam: () => 30, pid: process.pid, log: () => {}, now: () => now };
+    const releaseHeld = acquire({ ...base, label: "running", cost: { cpu: 6, ramGB: 4 } });
+    mkdirSync(path.join(dir, "queue"), { recursive: true });
+    writeFileSync(path.join(dir, "queue", "000000000000001-1.json"), JSON.stringify({ ...big, pid: process.pid }));
+    const stop = () => { throw new Error("still waiting"); };
+    assert.throws(() => acquire({ ...base, label: "small", cost: { cpu: 3, ramGB: 2 }, sleep: stop }), /still waiting/);
+    acquire({ ...base, label: "tiny", cost: { cpu: 2, ramGB: 1.5 }, sleep: stop })();
+    releaseHeld();
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

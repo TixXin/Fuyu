@@ -120,6 +120,16 @@ export function canRunWeighted({
   return used.cpu + needCpu <= cpuBudget && used.ramGB + needRamGB <= ramBudgetGB;
 }
 
+export const STARVED_AFTER_MS = 5 * 60 * 1000;
+
+export function starvedAhead({ earlier, held, now, afterMs = STARVED_AFTER_MS }) {
+  return earlier.find(
+    (entry, at) =>
+      now - entry.since >= afterMs &&
+      ![...held, ...earlier.slice(0, at)].some((other) => sameLane(other, entry)),
+  ) ?? null;
+}
+
 export const DEFAULT_CARGO_TARGET_DIR = "src/desktop/tauri/target/agents";
 const CARGO_BIN = /(^|[\\/])cargo(\.exe)?$/i;
 const CARGO_SUBCOMMANDS = new Set(["build", "test", "check", "clippy", "nextest", "run", "bench"]);
@@ -243,8 +253,9 @@ export function acquire({
       const laneBusy = [...held, ...earlier].some((entry) => sameLane(entry, owner));
       const ahead = earlier.filter((entry) => !held.some((busy) => sameLane(busy, entry))).length;
       const freeRamGB = budget ? freeRam() : null;
+      const starved = budget ? starvedAhead({ earlier, held, now: now() }) : null;
       const fits = budget
-        ? canRunWeighted({ ...budget, held, needCpu, needRamGB, freeRamGB, laneBusy })
+        ? canRunWeighted({ ...budget, held: starved ? [...held, starved] : held, needCpu, needRamGB, freeRamGB, laneBusy })
         : canRun({ slots, held: held.length, ahead, laneBusy });
       if (fits) {
         const slot = claimSlot(slotDir, maxSlotFiles, { ...owner, since: now() });
