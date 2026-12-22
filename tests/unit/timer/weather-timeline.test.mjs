@@ -110,3 +110,33 @@ test("rain minutes borrowed from Open-Meteo are measured from Open-Meteo's clock
   const config = { ...DEFAULT_CONFIG, rainAlert: true, rainLeadMinutes: 30, quietHours: false };
   assert.deepEqual(rainDecision(result.forecast, config, Date.now()), { kind: "alert", time: "2026-11-25T15:15" });
 });
+
+test("an offline forecast kept past midnight starts at today and the current hour", async () => {
+  const fetchedAt = Date.parse("2026-11-19T14:00:00Z");
+  const cachedForecast = {
+    now: "2026-11-19T22:00",
+    current: { temp: 18, feels: 17, humidity: 62, wind: 11, code: 2, day: 0, mm: 0 },
+    hourly: [...hours("2026-11-19", 22, 24), ...hours("2026-11-20", 0, 22)].map((time) => ({ time, temp: 18, pop: 10, code: 2, day: 1 })),
+    daily: ["2026-11-19", "2026-11-20", "2026-11-21"].map((date) => ({ date, code: 2, max: 19, min: 12, pop: 10 })),
+    soon: [],
+  };
+  const files = {
+    "config.json": { version: CONFIG_VERSION, cities: [{ ...zhenyuan, query: "镇远" }], activeCityId: zhenyuan.id, sample: false },
+    "cache.json": { version: 2, entries: { [zhenyuan.id]: { city: "镇远", units: "celsius", place: zhenyuan, forecast: cachedForecast, fetchedAt } } },
+  };
+  const fetch = async () => {
+    throw new TypeError("fetch failed");
+  };
+  Date.now = () => fetchedAt + 60_000;
+  let state = await startHost("same-evening", files, { fetch })("getState");
+  assert.deepEqual([state.forecast.daily[0].date, state.forecast.hourly[0].time], ["2026-11-19", "2026-11-19T22:00"]);
+
+  Date.now = () => fetchedAt + 5 * 3_600_000 + 20 * 60_000;
+  state = await startHost("after-midnight", files, { fetch })("getState");
+  assert.deepEqual([state.forecast.daily[0].date, state.forecast.hourly[0].time], ["2026-11-20", "2026-11-20T03:00"]);
+  assert.equal(state.primaryForecast.daily[0].date, "2026-11-20");
+
+  Date.now = () => fetchedAt + 10 * 86_400_000;
+  state = await startHost("days-later", files, { fetch })("getState");
+  assert.deepEqual([state.forecast.daily, state.forecast.hourly], [[], []]);
+});

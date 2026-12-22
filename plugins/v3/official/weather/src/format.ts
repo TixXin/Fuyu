@@ -101,6 +101,19 @@ export function convertForecastUnits(forecast: WeatherForecast, from: Temperatur
   };
 }
 
+export function forecastFrom(forecast: WeatherForecast, elapsedMs: number): WeatherForecast {
+  const start = isoMinutes(forecast.now);
+  if (!Number.isFinite(start) || elapsedMs < 60_000) return forecast;
+  const now = new Date((start + Math.floor(elapsedMs / 60_000)) * 60_000).toISOString();
+  const today = now.slice(0, 10);
+  const hour = `${now.slice(0, 13)}:00`;
+  return {
+    ...forecast,
+    hourly: forecast.hourly.filter((item) => item.time >= hour),
+    daily: forecast.daily.filter((day) => day.date >= today),
+  };
+}
+
 export function placeDetail(place: { name: string; region: string; country: string }): string {
   const parts: string[] = [];
   if (place.region && place.region !== place.name) parts.push(place.region);
