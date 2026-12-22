@@ -146,6 +146,69 @@ fn a_status_that_cannot_wait_for_the_lock_is_saved_by_the_next_hook() {
 }
 
 #[test]
+fn newer_pending_statuses_and_third_party_details_survive_older_writes() {
+    let dir = app_dir("late-order");
+    let (script, name) = private_lock(&dir, "late-order");
+    let status = dir.join(AGENT_STATUS_FILE_NAME);
+    let pending_dir = dir.join("agent-status-pending");
+    fs::create_dir_all(&pending_dir).unwrap();
+    let other = json!({
+        "phase": "running",
+        "name": "我的代理",
+        "title": "修复😀",
+        "cwd": "D:\\项目",
+        "sessionsDir": "D:\\会话",
+        "transcriptDir": "D:\\记录",
+        "updatedAt": 7
+    });
+    fs::write(&status, json!({ "codex": { "phase": "idle", "updatedAt": 5 }, "my-agent": other, "updatedAt": 7 }).to_string()).unwrap();
+
+    let future = super::snapshot::current_unix_millis() + 60_000;
+    let newer_codex = pending_dir.join(format!("codex-{future}-999.json"));
+    fs::write(&newer_codex, json!({ "phase": "completed", "updatedAt": future }).to_string()).unwrap();
+    fs::write(pending_dir.join("my-agent-30-888.json"), json!({ "phase": "completed", "updatedAt": 30 }).to_string()).unwrap();
+
+    let save = |provider: &str, phase: &str| {
+        let out = powershell(&script, &[provider, phase], CREATE_NO_WINDOW, "");
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    };
+
+    let mut owner = hold_lock(&dir, &name, "owner", "$m.WaitOne() | Out-Null");
+    save("codex", "failed");
+    assert!(newer_codex.is_file(), "older timed-out hook must not delete a newer pending file");
+    assert_eq!(super::read_agent_status_in(&dir).agents["codex"].phase, "completed");
+
+    owner.kill().unwrap();
+    owner.wait().unwrap();
+
+    save("codex", "running");
+    let saved = read_json(&status);
+    assert_eq!(saved["codex"]["phase"], json!("completed"));
+    assert_eq!(saved["codex"]["updatedAt"], json!(future));
+    assert_eq!(saved["updatedAt"], json!(future));
+    assert_eq!(saved["my-agent"]["phase"], json!("completed"));
+    assert_eq!(saved["my-agent"]["updatedAt"], json!(30));
+    assert_eq!(saved["my-agent"]["name"], json!("我的代理"));
+    assert_eq!(saved["my-agent"]["title"], json!("修复😀"));
+    assert_eq!(saved["my-agent"]["cwd"], json!("D:\\项目"));
+    assert_eq!(saved["my-agent"]["sessionsDir"], json!("D:\\会话"));
+    assert_eq!(saved["my-agent"]["transcriptDir"], json!("D:\\记录"));
+    assert_eq!(fs::read_dir(&pending_dir).unwrap().count(), 0);
+
+    save("my-agent", "failed");
+    save("codex", "failed");
+    let saved = read_json(&status);
+    assert_eq!(saved["codex"]["phase"], json!("failed"), "a status saved now replaces one stamped in the future");
+    assert_eq!(saved["my-agent"]["phase"], json!("failed"));
+    assert_eq!(saved["my-agent"]["name"], json!("我的代理"));
+    assert_eq!(saved["my-agent"]["title"], json!("修复😀"));
+    assert_eq!(saved["my-agent"]["cwd"], json!("D:\\项目"));
+    assert_eq!(saved["my-agent"]["sessionsDir"], json!("D:\\会话"));
+    assert_eq!(saved["my-agent"]["transcriptDir"], json!("D:\\记录"));
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
 fn scripts_that_read_input_leave_the_terminals_code_page_alone() {
     let dir = app_dir("console");
     let input = dir.join("input.json");
