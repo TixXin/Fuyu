@@ -34,6 +34,7 @@ export async function checkAgentNoticeSettings(check: (condition: unknown, messa
   const head = (index: number) => document.querySelectorAll<HTMLElement>(".agent-event-table thead th")[index];
   const tab = async (name: SettingsCategory) => {
     for (const step of settingsPageSteps(name)) await click(document.querySelector(step));
+    await until(() => openSettingsPageId() === name && document.querySelector(".editor-panel .settings-group, .editor-panel .settings-section"));
   };
   const rowTitles = () => [...document.querySelectorAll(".agent-reminder .settings-row__title")].map((title) => title.textContent);
   const resetButton = () =>
