@@ -1,4 +1,4 @@
-import { luminanceSpread } from "../../lib/theme/wallpaperSlice";
+import { luminanceSpread } from "../../lib/theme/wallpaperSlice.ts";
 
 const SAMPLE_WIDTH = 64;
 

@@ -268,6 +268,23 @@ async function checkPicking() {
   await press(node, "[data-action='appearance']");
 }
 
+async function checkOwnLook() {
+  const node = must(card("system-status"), "system-status");
+  const own = JSON.stringify(OLD_CARDS[1].appearance);
+  await press(node, "[data-action='appearance']");
+  await press(node, "[data-preset='ios-glass']");
+  await slide(node, "不透明度", 90);
+  await press(node, "[data-preset='ios-solid']");
+  await press(node, "[data-material='liquid-glass']");
+  check(JSON.stringify(appearanceOf("system-status")) === own, "调过的卡片试完预设点回原材质，自己的不透明度和模糊还在");
+  await press(node, "[data-preset='ios-glass']");
+  await press(node, "[data-action='appearance']");
+  await press(node, "[data-action='appearance']");
+  await press(node, "[data-material='liquid-glass']");
+  check(JSON.stringify(appearanceOf("system-status")) === JSON.stringify({ material: "liquid-glass" }), "关掉外观浮层以后，以当时的预设为准，不再还原");
+  await press(node, "[data-action='appearance']");
+}
+
 async function checkRestrictedCard() {
   await write(DESKTOP_WIDGETS_STORAGE_KEY, JSON.stringify(withWidgets([
     { id: "plain-probe", size: "m", x: 32, y: 32, appearance: LOOKS["ios-glass"] },
@@ -316,6 +333,7 @@ async function run() {
     await until(() => card("todos") && card("system-status")?.querySelector(".desktop-widget-backdrop__wallpaper"));
     await checkOldCards();
     await checkPicking();
+    await checkOwnLook();
     await checkRestrictedCard();
     await write(DESKTOP_WIDGETS_STORAGE_KEY, JSON.stringify(withWidgets(GALLERY)));
     await until(() => stage.querySelectorAll("[data-preset='ios-glass'] .desktop-widget-backdrop__wallpaper").length === GALLERY.length / 2);

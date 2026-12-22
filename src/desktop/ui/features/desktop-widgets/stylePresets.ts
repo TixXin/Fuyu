@@ -31,16 +31,30 @@ export function stylePresetPatch(preset: DesktopWidgetStylePreset): Partial<Desk
   return { preset, blur: undefined, ...DESKTOP_STYLE_PRESET_LOOKS[preset] };
 }
 
+export type OwnLook = { material: DesktopWidgetMaterial; opacity: number | undefined; blur: number | undefined };
+
 export function materialPatch(
   appearance: DesktopWidgetAppearance | undefined,
   material: DesktopWidgetMaterial,
+  own: OwnLook | null = null,
 ): Partial<DesktopWidgetAppearance> {
-  if (!appearance?.preset) return { material };
+  const returning = own?.material === material;
+  if (!appearance?.preset) return returning ? { ...own } : { material };
   const look = DESKTOP_STYLE_PRESET_LOOKS[appearance.preset];
   return {
     material,
     preset: undefined,
-    ...(appearance.opacity === look.opacity ? { opacity: undefined } : {}),
-    ...(appearance.blur === look.blur ? { blur: undefined } : {}),
+    ...(returning || appearance.opacity === look.opacity ? { opacity: own?.opacity } : {}),
+    ...(returning || appearance.blur === look.blur ? { blur: own?.blur } : {}),
   };
+}
+
+export function rememberOwnLook(
+  remembered: OwnLook | null,
+  appearance: DesktopWidgetAppearance | undefined,
+  material: DesktopWidgetMaterial,
+): OwnLook | null {
+  if (matchStylePreset(appearance?.preset, material)) return remembered;
+  const own = appearance?.preset ? { ...appearance, ...materialPatch(appearance, material) } : appearance;
+  return { material, opacity: own?.opacity, blur: own?.blur };
 }
