@@ -3,6 +3,7 @@ import { useLocale, useTranslation } from "../../i18n";
 import { ACTION_ICONS } from "./actionIcons";
 import type { ScreenshotNoticeState } from "./useScreenshotNotice";
 import "./ScreenshotNotice.css";
+import { isImeKey } from "../../lib/imeKey";
 
 export function ScreenshotNotice({ notice }: { notice: ScreenshotNoticeState }) {
   const t = useTranslation().screenshot;
@@ -23,7 +24,7 @@ export function ScreenshotNotice({ notice }: { notice: ScreenshotNoticeState }) 
           autoFocus
           onChange={(event) => notice.write(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+            if (event.key === "Enter" && !isImeKey(event)) {
               event.preventDefault();
               void notice.sendToAgent();
             } else if (event.key === "Escape") {

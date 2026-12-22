@@ -5,6 +5,7 @@ import { visibilityInterval } from "../../lib/useVisibilityInterval";
 import { voiceClock } from "./settings";
 import type { VoiceInputController } from "./useVoiceInput";
 import "./VoiceInputNotice.css";
+import { isImeKey } from "../../lib/imeKey";
 
 export type VoiceDraftActions = {
   saveTodo: () => void;
@@ -42,7 +43,7 @@ export function VoiceInputNotice({ voice, actions }: { voice: VoiceInputControll
           onChange={(event) => voice.setDraft(event.target.value)}
           onKeyDown={(event) => {
             event.stopPropagation();
-            if (event.nativeEvent.isComposing) return;
+            if (isImeKey(event)) return;
             if (event.key === "Escape") voice.dismiss();
             if (event.key === "Enter") actions.saveTodo();
           }}

@@ -1,3 +1,4 @@
+import { isImeKey } from "../../lib/imeKey.ts";
 export type PageArrowAction = "previous" | "next" | "collapse" | "open";
 export type PageArrowSide = "previous" | "next";
 
@@ -26,7 +27,7 @@ export const OPEN_OVERLAY_TARGET = "[role='menu'], [role='dialog'], [aria-haspop
 export const PRESSABLE_TARGET = "button, a[href], summary, [role='button'], [role='menuitem'], [role='option'], [role='switch'], [role='checkbox'], [role='link']";
 
 export function pageArrowAction(event: PageArrowKeyEvent, expanded: boolean): PageArrowAction | null {
-  if (event.defaultPrevented || event.repeat || event.isComposing) return null;
+  if (event.defaultPrevented || event.repeat || isImeKey(event)) return null;
   if (event.altKey || event.ctrlKey || event.metaKey) return null;
   if (event.key === "Tab") return expanded ? (event.shiftKey ? "previous" : "next") : null;
   if (event.shiftKey) return null;
@@ -58,6 +59,6 @@ export function pageArrowTargetAllows(action: PageArrowAction, key: string, targ
   return !target.closest(ARROW_OWNER_TARGET);
 }
 
-export function escapeClosesPanel(event: Pick<KeyboardEvent, "defaultPrevented" | "isComposing">, overlayOpen: boolean): boolean {
-  return !event.defaultPrevented && !event.isComposing && !overlayOpen;
+export function escapeClosesPanel(event: Pick<KeyboardEvent, "defaultPrevented" | "isComposing" | "key" | "keyCode">, overlayOpen: boolean): boolean {
+  return !event.defaultPrevented && !isImeKey(event) && !overlayOpen;
 }

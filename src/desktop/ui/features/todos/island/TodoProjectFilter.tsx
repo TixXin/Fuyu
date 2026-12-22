@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { ArrowDown, ArrowUp, Pin, Plus } from "lucide-react";
 import { useTranslation } from "../../../i18n";
 import "./TodoProjects.css";
+import { isImeKey } from "../../../lib/imeKey";
 
 export const INBOX = "";
 const DRAG_THRESHOLD_PX = 6;
@@ -157,7 +158,7 @@ export function TodoProjectFilter({
               event.stopPropagation();
               setNaming(false);
             }
-            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+            if (event.key !== "Enter" || isImeKey(event)) return;
             event.preventDefault();
             const name = onCreate(event.currentTarget.value);
             setNaming(false);

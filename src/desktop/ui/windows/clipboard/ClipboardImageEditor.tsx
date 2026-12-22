@@ -13,6 +13,7 @@ import { ClipboardImageEditorBar } from "./ClipboardImageEditorBar";
 import { useImageEditor } from "./useImageEditor";
 import "../../features/clipboard/ClipboardPopupPanels.css";
 import "./ClipboardImageEditor.css";
+import { isImeKey } from "../../lib/imeKey";
 
 function useBoxSize() {
   const ref = useRef<HTMLDivElement>(null);
@@ -108,7 +109,7 @@ export function ClipboardImageEditor({ item, onDone }: { item: ClipboardHistoryI
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.isComposing || event.target instanceof HTMLTextAreaElement) return;
+      if (isImeKey(event) || event.target instanceof HTMLTextAreaElement) return;
       const { save, editor, finish } = latest.current;
       const key = imageEditKey(event);
       if (!key) return;

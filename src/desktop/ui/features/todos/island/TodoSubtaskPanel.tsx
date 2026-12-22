@@ -13,6 +13,7 @@ import type { TodoItem } from "../types";
 import { pruneOverflowTodoImages, useTodoImageUpload } from "../useTodoImageUpload";
 import { TodoNoteImages } from "./TodoNoteImages";
 import "./TodoSubtaskPanel.css";
+import { isImeKey } from "../../../lib/imeKey";
 
 export function TodoSubtaskPanel({
   todo,
@@ -164,7 +165,7 @@ export function TodoSubtaskPanel({
             aria-label={text.addSubtaskPlaceholder}
             onChange={(event) => setSubtaskDraft(event.currentTarget.value)}
             onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+              if (event.key === "Enter" && !isImeKey(event)) {
                 event.preventDefault();
                 submitSubtask();
               }
@@ -191,7 +192,7 @@ export function TodoSubtaskPanel({
             onPaste={upload.handlePaste}
             onBlur={commitNote}
             onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+              if (event.key === "Enter" && !isImeKey(event)) {
                 event.preventDefault();
                 event.currentTarget.blur();
               }

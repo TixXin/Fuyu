@@ -19,6 +19,7 @@ import { useSearchRun } from "./useSearchRun.ts";
 import { useSearchViews } from "./useSearchViews.ts";
 import "../../components/list/IslandList.css";
 import "./SearchPanel.css";
+import { isImeKey } from "../../lib/imeKey";
 
 type SearchPanelProps = {
   visible: boolean;
@@ -164,7 +165,7 @@ export function SearchPanel({ visible, openedAt, query, collapse, openPage, open
   }, [executeEntry, movePin, openMenuAt, pins.length, t.moveLeft, t.moveRight, t.runAction, t.unpin, unpin]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing) return;
+    if (isImeKey(event)) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       if (totalRows === 0) return;

@@ -58,6 +58,11 @@ try {
   await act(async () => { createRoot(document.getElementById("page")!).render(<I18nProvider><Page /></I18nProvider>); });
   await until(() => $(".translation-panel__provider--no-key") === null);
 
+  await type("nihao");
+  await act(async () => {
+    $(".translation-panel textarea")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true, cancelable: true }));
+  });
+  check(output() === "" && !$(".translation-panel__state--error"), "用输入法按回车上屏时不翻译");
   await type("你好");
   await submit();
   check(await until(() => output() === "Hello"), "翻译出结果");

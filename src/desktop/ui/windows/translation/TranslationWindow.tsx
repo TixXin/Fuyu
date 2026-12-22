@@ -28,6 +28,7 @@ import { useTranslationRequest } from "../../features/translation/useTranslation
 import { shortcutLabel } from "../../lib/shortcut/shortcut";
 import { IconButtonTooltip } from "../../components/IconButtonTooltip";
 import "./TranslationWindow.css";
+import { isImeKey } from "../../lib/imeKey";
 
 export function TranslationWindow() {
   const t = useTranslation();
@@ -155,7 +156,7 @@ export function TranslationWindow() {
 
   useEffect(() => {
     const handleTab = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== "Tab" || event.isComposing || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key !== "Tab" || isImeKey(event) || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
       if (document.activeElement !== inputRef.current) return;
       if (inputRef.current?.value || !clipboardPreviewRef.current) return;
       event.preventDefault();
@@ -191,7 +192,7 @@ export function TranslationWindow() {
   const close = useCallback(() => { requestId.current += 1; clipboardRequestId.current += 1; void hideTranslationWindow(); }, []);
   useEffect(() => {
     const handleEscape = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
+      if (event.key !== "Escape" || isImeKey(event) || event.defaultPrevented) return;
       event.preventDefault();
       close();
     };
