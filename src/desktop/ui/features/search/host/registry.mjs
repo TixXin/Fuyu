@@ -72,7 +72,7 @@ export function createSearchRegistry({ schedule, onChange = () => {}, onResults 
   function register(spec, owner = null) {
     const source = sourceOf(spec);
     if (entries.has(source.id)) throw searchError("conflict", `the search source ${source.id} is already registered`);
-    const entry = { source, owner: typeof owner === "string" && owner ? owner : null, keywordTaken: false, cache: null, loading: null, lastError: null, lastMs: null };
+    const entry = { source, owner: typeof owner === "string" && owner ? owner : null, keywordTaken: false, cache: null, loading: null, version: 0, lastError: null, lastMs: null };
     entries.set(source.id, entry);
     relabel();
     onChange();
@@ -88,6 +88,7 @@ export function createSearchRegistry({ schedule, onChange = () => {}, onResults 
   function changed(id) {
     const entry = entries.get(id);
     if (!entry || !entry.source.items) return false;
+    entry.version += 1;
     if (entry.cache) entry.cache.stale = true;
     onChange();
     return true;
@@ -95,9 +96,14 @@ export function createSearchRegistry({ schedule, onChange = () => {}, onResults 
 
   function load(entry, locale) {
     const cache = entry.cache;
-    if (cache && !cache.stale && cache.locale === locale && now() - cache.at < entry.source.cacheMs) return Promise.resolve(cache);
-    if (entry.loading?.locale === locale) return entry.loading.promise;
+    if (cache && !cache.stale && cache.locale === locale && (cache.late || now() - cache.at < entry.source.cacheMs)) {
+      cache.late = false;
+      return Promise.resolve(cache);
+    }
+    if (entry.loading?.locale === locale && entry.loading.version === entry.version) return entry.loading.promise;
     const started = now();
+    const version = entry.version;
+    const newer = () => (entry.loading && entry.loading.promise !== promise && entry.loading.locale === locale ? entry.loading.promise : null);
     const promise = Promise.resolve()
       .then(() => entry.source.items({ locale }))
       .then(
@@ -111,7 +117,15 @@ export function createSearchRegistry({ schedule, onChange = () => {}, onResults 
             byId.set(item.id, value);
           }
           track(entry, started, null);
-          if (entries.get(entry.source.id) === entry) entry.cache = { items, byId, locale, at: now(), stale: false };
+          if (version < entry.version) {
+            const next = newer();
+            if (next) return next;
+            if (entry.cache?.locale === locale && !entry.cache.stale) return entry.cache;
+          }
+          const late = entry.loading?.promise === promise && entry.loading.late;
+          if (entries.get(entry.source.id) !== entry) return entry.cache;
+          entry.cache = { items, byId, locale, at: now(), stale: version < entry.version, late };
+          if (late) onChange();
           return entry.cache;
         },
         (error) => {
@@ -122,7 +136,7 @@ export function createSearchRegistry({ schedule, onChange = () => {}, onResults 
       .finally(() => {
         if (entry.loading?.promise === promise) entry.loading = null;
       });
-    entry.loading = { locale, promise };
+    entry.loading = { locale, promise, version, late: false };
     return promise;
   }
 
@@ -142,10 +156,13 @@ export function createSearchRegistry({ schedule, onChange = () => {}, onResults 
 
   async function catalog(params = {}, caller = {}) {
     const locale = localeOf(params?.locale);
+    const loadInTime = async (entry) => {
+      const cache = await wait(load(entry, locale), CATALOG_WAIT_MS);
+      if (cache === TIMEOUT && entry.loading) entry.loading.late = true;
+      return cache;
+    };
     const listed = await reachable([...entries.values()].filter((entry) => entry.source.items), caller);
-    const loaded = await Promise.all(
-      listed.map((entry) => wait(load(entry, locale), CATALOG_WAIT_MS).catch(() => null)),
-    );
+    const loaded = await Promise.all(listed.map((entry) => loadInTime(entry).catch(() => null)));
     const items = loaded.flatMap((cache) => (cache && cache !== TIMEOUT ? cache.items : []));
     return { sources: sources(), items };
   }

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
 import { commandsV1, searchV1 } from "@fuyu/plugin-services";
-import { createSearchRegistry, FIRST_WAIT_MS } from "../../../src/desktop/ui/features/search/host/registry.mjs";
+import { CATALOG_WAIT_MS, createSearchRegistry, FIRST_WAIT_MS } from "../../../src/desktop/ui/features/search/host/registry.mjs";
 import { openKeybindingFor } from "../../../src/desktop/ui/features/search/host/index.mjs";
 
 const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
@@ -87,6 +87,39 @@ test("a query source that times out or throws gives nothing and says why, withou
   assert.deepEqual(status, { stuck: "timeout", broken: "boom", fine: null });
   const scoped = await registry.query({ seq: 2, text: "ab", source: "fine", locale: "zh-CN" });
   assert.deepEqual(scoped.items.map((item) => item.id), ["x"]);
+});
+
+test("a source that changes while its items are still loading is asked again instead of keeping what it had", async () => {
+  const loads = [];
+  const registry = createSearchRegistry({ schedule });
+  registry.register({ id: "apps", label, items: () => new Promise((resolve) => loads.push(resolve)) });
+
+  const first = registry.catalog({ locale: "en" });
+  assert.ok(await until(() => loads.length === 1));
+  registry.changed("apps");
+  const second = registry.catalog({ locale: "en" });
+  await until(() => loads.length === 2, 200);
+  loads[1]?.([{ id: "kept", title: "Kept" }]);
+  loads[0]([{ id: "kept", title: "Kept" }, { id: "gone", title: "Gone" }]);
+  await first;
+  assert.deepEqual((await second).items.map((item) => item.id), ["kept"]);
+  assert.deepEqual((await registry.catalog({ locale: "en" })).items.map((item) => item.id), ["kept"]);
+  await assert.rejects(registry.run({ source: "apps", id: "gone", text: "", locale: "en" }), { code: "not-found" });
+});
+
+test("a source that answers after the catalog stopped waiting says so once and its items are there next time", async () => {
+  let changes = 0;
+  let loads = 0;
+  const registry = createSearchRegistry({ schedule, onChange: () => (changes += 1) });
+  registry.register({ id: "slow", label, cacheMs: 0, items: () => {
+    loads += 1;
+    return sleep(CATALOG_WAIT_MS + 150).then(() => [{ id: "late", title: "Late" }]);
+  } });
+  changes = 0;
+  assert.deepEqual((await registry.catalog({ locale: "en" })).items, []);
+  assert.ok(await until(() => changes === 1), "nobody was told the items had arrived");
+  assert.deepEqual((await registry.catalog({ locale: "en" })).items.map((item) => item.id), ["late"]);
+  assert.deepEqual([changes, loads], [1, 1]);
 });
 
 test("catalog keeps a source's items until it says they changed, and run only takes items it handed out", async () => {
