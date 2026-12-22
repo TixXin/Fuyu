@@ -9,7 +9,7 @@ use std::{
     time::SystemTime,
 };
 
-use super::convert::decode_upright;
+use super::convert::decode_with_orientation;
 
 const THUMBNAIL_SIDE: u32 = 192;
 const MAX_SOURCE_BYTES: u64 = 40 * 1024 * 1024;
@@ -58,8 +58,10 @@ impl Thumbnails {
 }
 
 fn render(path: &str) -> Option<String> {
-    let image = decode_upright(Path::new(path)).ok()?;
-    let thumbnail = image.thumbnail(THUMBNAIL_SIDE, THUMBNAIL_SIDE);
+    let (image, orientation) = decode_with_orientation(Path::new(path)).ok()?;
+    let mut thumbnail = image.thumbnail(THUMBNAIL_SIDE, THUMBNAIL_SIDE);
+    drop(image);
+    thumbnail.apply_orientation(orientation);
     let mut bytes = Cursor::new(Vec::new());
     thumbnail.write_to(&mut bytes, ImageFormat::Png).ok()?;
     Some(format!(

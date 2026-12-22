@@ -56,13 +56,13 @@ pub struct Availability {
 impl Availability {
     pub fn check(&self, paths: &[String]) -> HashMap<String, Presence> {
         let exists = |path: &str| Path::new(path).exists();
-        self.check_with(paths, Instant::now(), PROBE_DEADLINE, exists, exists)
+        self.check_with(paths, Instant::now, PROBE_DEADLINE, exists, exists)
     }
 
     fn check_with<F>(
         &self,
         paths: &[String],
-        now: Instant,
+        clock: impl Fn() -> Instant,
         wait: Duration,
         probe: F,
         exists: impl Fn(&str) -> bool,
@@ -71,7 +71,7 @@ impl Availability {
         F: Fn(&str) -> bool + Send + Sync + Clone + 'static,
     {
         let roots: HashSet<String> = paths.iter().filter_map(|path| volume_root(path)).collect();
-        let reachable = self.reachable_roots_with(roots, now, wait, probe.clone());
+        let reachable = self.reachable_roots_with(roots, clock(), wait, probe.clone());
         let mut known: HashMap<String, Presence> = paths
             .iter()
             .map(|path| {
@@ -93,7 +93,7 @@ impl Availability {
             return known;
         }
         self.forget(&doubtful);
-        let still_reachable = self.reachable_roots_with(doubtful, now, wait, probe);
+        let still_reachable = self.reachable_roots_with(doubtful, clock(), wait, probe);
         for (path, presence) in &mut known {
             if *presence == Presence::Missing
                 && volume_root(path).is_some_and(|root| !still_reachable.contains(&root))
@@ -195,9 +195,12 @@ impl Availability {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::{
-        atomic::{AtomicUsize, Ordering},
-        Arc,
+    use std::{
+        cell::Cell,
+        sync::{
+            atomic::{AtomicUsize, Ordering},
+            Arc,
+        },
     };
 
     const TEST_WAIT: Duration = Duration::from_secs(10);
@@ -231,15 +234,45 @@ mod tests {
         let on_disk = "/Volumes/Backup/report.pdf".to_string();
         let paths = [on_disk.clone()];
 
-        let plugged = availability.check_with(&paths, t0, TEST_WAIT, |_| true, |_| true);
+        let plugged = availability.check_with(&paths, || t0, TEST_WAIT, |_| true, |_| true);
         assert_eq!(plugged[&on_disk], Presence::Present);
 
         let later = t0 + Duration::from_secs(5);
-        let unplugged = availability.check_with(&paths, later, TEST_WAIT, |_| false, |_| false);
+        let unplugged = availability.check_with(&paths, || later, TEST_WAIT, |_| false, |_| false);
         assert_eq!(unplugged[&on_disk], Presence::Unreachable);
 
-        let deleted = availability.check_with(&paths, later, TEST_WAIT, |_| true, |_| false);
+        let deleted = availability.check_with(&paths, || later, TEST_WAIT, |_| true, |_| false);
         assert_eq!(deleted[&on_disk], Presence::Missing);
+    }
+
+    #[test]
+    fn a_share_that_hung_during_the_lookup_still_gets_its_full_backoff() {
+        let availability = Availability::default();
+        let t0 = Instant::now();
+        let paths = [r"\\nas\share\report.pdf".to_string()];
+        availability.check_with(&paths, || t0, TEST_WAIT, |_| true, |_| true);
+
+        let time = Cell::new(t0);
+        let hang = |_: &str| {
+            thread::sleep(Duration::from_millis(500));
+            true
+        };
+        let hung = availability.check_with(&paths, || time.get(), Duration::from_millis(20), hang, |_| {
+            time.set(t0 + Duration::from_secs(40));
+            false
+        });
+        assert_eq!(hung[&paths[0]], Presence::Unreachable);
+
+        let probes = Arc::new(AtomicUsize::new(0));
+        let count = Arc::clone(&probes);
+        let probe = move |_: &str| {
+            count.fetch_add(1, Ordering::SeqCst);
+            true
+        };
+        let soon = t0 + Duration::from_secs(45);
+        let again = availability.check_with(&paths, || soon, TEST_WAIT, probe, |_| true);
+        assert_eq!(again[&paths[0]], Presence::Unreachable);
+        assert_eq!(probes.load(Ordering::SeqCst), 0);
     }
 
     #[test]

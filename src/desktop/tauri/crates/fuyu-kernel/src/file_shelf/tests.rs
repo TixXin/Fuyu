@@ -470,3 +470,27 @@ fn photos_with_a_rotation_tag_stay_upright_in_conversions_and_thumbnails() {
     assert!(thumbnail.height() > thumbnail.width());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn images_whose_declared_size_is_over_the_memory_limit_are_refused_before_decoding() {
+    use super::convert::{convert_image_file, decode_with_orientation, TargetImageFormat};
+    use super::Thumbnails;
+
+    let dir = temp_dir("oversized");
+    let source = dir.join("huge.bmp");
+    let mut bytes = b"BM".to_vec();
+    for value in [54u32, 0, 54, 40, 30_000, 30_000] {
+        bytes.extend_from_slice(&value.to_le_bytes());
+    }
+    bytes.extend_from_slice(&1u16.to_le_bytes());
+    bytes.extend_from_slice(&24u16.to_le_bytes());
+    bytes.extend_from_slice(&[0; 24]);
+    std::fs::write(&source, bytes).expect("write bmp header");
+
+    let refused = decode_with_orientation(&source).expect_err("too large to decode");
+    assert!(matches!(refused, image::ImageError::Limits(_)), "{refused:?}");
+    assert!(convert_image_file(&source, TargetImageFormat::Png, None).is_err());
+    assert!(!dir.join("huge.png").exists());
+    assert!(Thumbnails::default().preview(&source.to_string_lossy()).is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}
