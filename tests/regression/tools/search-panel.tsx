@@ -47,6 +47,7 @@ const CATALOG = [
   { source: "launcher", id: "extra7", title: "备忘录 7", icon: "app-window" },
   { source: "launcher", id: "extra8", title: "备忘录 8", icon: "app-window" },
 ];
+let releaseMemo: () => void = () => undefined;
 const queries: Array<{ text: string; source: string | null }> = [];
 const runs: string[] = [];
 const actionInputs: string[] = [];
@@ -59,6 +60,10 @@ const provider = windowServices.provide(searchV1, {
     queries.push({ text, source: scoped ?? null });
     if (text === "make it loud") return { seq, items: [{ source: "actions", id: "local/shout002", title: "大写", subtitle: "喊 …", icon: "wand", score: 0.65, dedupe: "action:local/shout002" }], pending: [] };
     if (/^\d+\s*\+\s*\d+$/.test(text)) return { seq, items: [{ source: "calc", id: "sum", title: `${text} = 2`, score: 1, icon: "calculator" }], pending: [] };
+    if (text === "备忘录") {
+      releaseMemo = () => provider.emit("results", { seq, source: "files", items: [{ source: "files", id: "/docs/memo", title: "备忘录", score: 1, icon: "file" }] });
+      return { seq, items: [], pending: ["files"] };
+    }
     if (text.startsWith("rep")) {
       window.setTimeout(() => {
         const items: SearchQueryItem[] = [{ source: "files", id: "/docs/report.pdf", title: "report.pdf", subtitle: "/docs", score: 0.9, icon: "file" }];
@@ -179,6 +184,13 @@ try {
   await type("rep");
   check(await until(() => status() === "还在找…"), "慢的来源没回来前写还在找");
   check(await until(() => titles().includes("report.pdf")), "慢的来源晚到的结果补进列表");
+
+  await type("备忘录");
+  await until(() => titles().includes("备忘录 2") && queries.some((query) => query.text === "备忘录"));
+  await key("ArrowDown");
+  const pickedMemo = selected();
+  await act(async () => { releaseMemo(); });
+  check(await until(() => titles()[0] === "备忘录") && pickedMemo !== null && selected() === pickedMemo, "晚到的结果排到前面时选中的还是原来那条");
 
   await type("f rep");
   check(await until(() => $(".search-panel__scope")?.textContent === "只搜文件") && await until(() => queries.some((query) => query.text === "rep" && query.source === "files")), "来源关键字 f 只搜文件，前面出现范围标签");
