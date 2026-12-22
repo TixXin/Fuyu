@@ -264,19 +264,19 @@ impl Round<'_> {
         Ok(Remote::Docs(docs))
     }
 
-    fn push(&mut self, category: SyncCategory, doc: &Doc, cipher: &Cipher) -> Result<bool, BackendError> {
-        let path = layout::category_path(&self.me.device_id, category.name());
-        let current = match read_json(self.backend, &path, cipher) {
-            Ok(DecodedFile::Value(value)) => serde_json::from_value::<DocFile>(value).ok(),
+    fn uploaded(&self, category: SyncCategory, cipher: &Cipher) -> Option<DocFile> {
+        match read_json(self.backend, &layout::category_path(&self.me.device_id, category.name()), cipher) {
+            Ok(DecodedFile::Value(value)) => serde_json::from_value(value).ok(),
             _ => None,
-        };
-        if current
-            .as_ref()
-            .is_some_and(|file| file.doc == *doc && file.schema_version == SCHEMA_VERSION)
-        {
+        }
+    }
+
+    fn push(&mut self, category: SyncCategory, doc: &Doc, current: Option<&DocFile>, cipher: &Cipher) -> Result<bool, BackendError> {
+        let path = layout::category_path(&self.me.device_id, category.name());
+        if current.is_some_and(|file| file.doc == *doc && file.schema_version == SCHEMA_VERSION) {
             return Ok(false);
         }
-        let written_at = current.as_ref().map_or(0, |file| file.written_at.saturating_add(1)).max(self.clock.now_ms());
+        let written_at = current.map_or(0, |file| file.written_at.saturating_add(1)).max(self.clock.now_ms());
         let file = DocFile {
             schema_version: SCHEMA_VERSION,
             category: category.name().into(),
@@ -314,9 +314,10 @@ impl Round<'_> {
         let first = base.is_none();
         let pinned = |id: &str| category.pinned(id);
         let rules = Rules { first, pinned: &pinned };
+        let uploaded = self.uploaded(kind, cipher);
         let mut merged = local.clone();
         if let Some(base) = &base {
-            merge::restamp_edits(&mut merged, base, &self.me.device_id);
+            merge::restamp_edits(&mut merged, base, uploaded.as_ref().map(|file| &file.doc), &self.me.device_id);
         }
         {
             let clock = &mut *self.clock;
@@ -343,7 +344,7 @@ impl Round<'_> {
                 return Ok(Outcome::Failed(error));
             }
         }
-        let pushed = self.push(kind, &merged, cipher)?;
+        let pushed = self.push(kind, &merged, uploaded.as_ref(), cipher)?;
         if let Err(error) = base::save(self.state_dir, kind.name(), &category.base(&merged)) {
             return Ok(Outcome::Failed(error));
         }

@@ -2,7 +2,7 @@ use serde_json::{json, Map, Value};
 use std::fs;
 
 use super::{
-    backend::{is_ignored_name, is_safe_path, Backend},
+    backend::{is_ignored_name, is_safe_path, Backend, BackendError, Listed},
     backend_folder::FolderBackend,
     base,
     config::SyncCategory,
@@ -130,6 +130,61 @@ fn an_edit_made_since_the_last_sync_beats_the_time_taken_over_then_whatever_the_
             assert_eq!(device.todos.data["todos"][0]["title"], "Edited on A", "{name}");
             assert_eq!(device.snippets.items[0]["text"], "edited on a", "{name}");
             assert!(device.links.items.is_empty(), "{name}");
+        }
+    }
+}
+
+struct AnswerLost<'a>(&'a FolderBackend);
+
+impl Backend for AnswerLost<'_> {
+    fn check(&self) -> Result<(), BackendError> {
+        self.0.check()
+    }
+
+    fn list(&self, dir: &str) -> Result<Vec<Listed>, BackendError> {
+        self.0.list(dir)
+    }
+
+    fn read(&self, path: &str) -> Result<Option<Vec<u8>>, BackendError> {
+        self.0.read(path)
+    }
+
+    fn write(&self, path: &str, bytes: &[u8]) -> Result<(), BackendError> {
+        self.0.write(path, bytes)?;
+        Err(BackendError::Unavailable("timed out".into()))
+    }
+
+    fn delete(&self, path: &str) -> Result<(), BackendError> {
+        self.0.delete(path)
+    }
+}
+
+#[test]
+fn an_edit_after_an_upload_whose_answer_was_lost_gets_a_later_time_than_the_upload() {
+    const DAY: u64 = 24 * 60 * 60 * 1000;
+    for (name, seen_before, second_title) in [("seen", true, "Second"), ("unseen", false, "Second"), ("back-to-first", true, "Draft")] {
+        let (folder, mut a, mut b) = pair(&format!("lost-answer-{name}"));
+        a.clock.wall += 3 * DAY;
+        let ahead = [a.stamp(), a.stamp()];
+        a.todos.data["todos"] = json!([todo("t1", "Draft", &ahead[0]), todo("t2", "Two", &ahead[1])]);
+        settle(&folder, &mut a, &mut b);
+
+        let edits = [b.stamp(), b.stamp()];
+        b.todos.data["todos"] = json!([todo("t1", "First", &edits[0]), todo("t2", "Two, edited", &edits[1])]);
+        let backend = FolderBackend::new(folder.clone());
+        assert!(matches!(b.sync_backend(&AnswerLost(&backend), Options::default()), RoundResult::FolderMissing(_)));
+        if seen_before {
+            done(&a.sync(&folder));
+            assert_eq!(a.todos.data["todos"][0]["title"], "First", "{name}");
+        }
+        let (again, gone) = (b.stamp(), b.stamp());
+        b.todos.data["todos"] = json!([todo("t1", second_title, &again)]);
+        b.todos.data["tombstones"] = serde_json::to_value(vec![Tombstone::new("t2", gone)]).expect("tombstones");
+        settle(&folder, &mut b, &mut a);
+        settle(&folder, &mut b, &mut a);
+        for device in [&a, &b] {
+            assert_eq!(device.todo_ids(), vec!["t1"], "{name}");
+            assert_eq!(device.todos.data["todos"][0]["title"], second_title, "{name}");
         }
     }
 }
