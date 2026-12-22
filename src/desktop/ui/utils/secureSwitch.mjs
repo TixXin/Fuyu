@@ -1,12 +1,16 @@
 import { isBlank, isPlainObject, keyWords, looksSecret } from "./pluginConfigKeys.mjs";
 
-const PARTS = ["starttls", "tls", "ssl", "https", "insecure", "unsecure", "secure", "security", "verification", "verify", "certificates", "certificate", "certs", "cert", "encryption", "encrypted", "encrypt", "unauthorized", "selfsigned", "plaintext", "cleartext"];
-const GUARDS = new Set(PARTS);
+const STRONG = ["starttls", "tls", "ssl", "https", "insecure", "unsecure", "encryption", "encrypted", "encrypt", "unauthorized", "selfsigned", "plaintext", "cleartext"];
+const CHECKS = ["secure", "security", "verification", "verify"];
+const CERTS = ["certificates", "certificate", "certs", "cert"];
+const PEERS = ["hostname", "host", "peer", "server", "connection"];
+const DOING = ["skip", "ignore", "disabled", "disable", "bypass", "allow", "accept", "trust", "strict", "require", "no", "check", "validate", "validation", "reject", "without", "unverified", "invalid", "unsafe"];
+const FILLERS = ["use", "enabled", "enable", "force", "is", "mode", "errors", "error"];
 const SCHEMES = new Set(["protocol", "scheme", "transport"]);
 const REVERSED = new Set(["insecure", "unsecure", "unsafe", "skip", "ignore", "disable", "disabled", "bypass", "no", "without", "unverified", "invalid", "selfsigned", "plaintext", "cleartext"]);
 const LENIENT = new Set(["allow", "accept", "trust"]);
-const LENIENT_ABOUT = new Set(["cert", "certs", "certificate", "certificates", "unauthorized", "http"]);
-const JOINED = [...PARTS, "skip", "ignore", "disable", "bypass", "allow", "accept", "trust", "use", "enable", "force", "strict", "require", "no", "mode", "check"].join("|");
+const LENIENT_ABOUT = new Set([...CERTS, "unauthorized", "http"]);
+const JOINED = [...STRONG, ...CHECKS, ...CERTS, ...PEERS, ...DOING, ...FILLERS].join("|");
 const COMPOUND = new RegExp(`^(?:${JOINED})+$`);
 const COMPOUND_PARTS = new RegExp(JOINED, "g");
 const SECURE_SCHEME = /^(?:https|wss|smtps|imaps|pop3s|ftps|sftp|mqtts|ldaps|tls|ssl)$/i;
@@ -21,14 +25,21 @@ const FLIPPED = { [ON]: OFF, [OFF]: ON };
 
 function wordsOf(name) {
   const words = keyWords(name).flatMap((word) => (COMPOUND.test(word) ? word.match(COMPOUND_PARTS) : [word]));
-  return [...words, ...words.slice(1).map((word, at) => PAIRS[`${words[at]} ${word}`] ?? "")];
+  return [...words, ...words.slice(1).flatMap((word, at) => PAIRS[`${words[at]} ${word}`] ?? [])];
+}
+
+function namesGuard(words) {
+  const has = (list) => words.some((word) => list.includes(word));
+  if (has(STRONG)) return true;
+  if (has(CERTS)) return has(CHECKS) || has(DOING);
+  return has(CHECKS) && (has(PEERS) || words.every((word) => [CHECKS, DOING, FILLERS].some((list) => list.includes(word))));
 }
 
 function sideOf(name, inside) {
   const words = wordsOf(name);
   const has = (list) => words.some((word) => list.has(word));
   const lenient = has(LENIENT) && has(LENIENT_ABOUT);
-  if (!inside && !lenient && !has(GUARDS)) return has(SCHEMES) ? "scheme" : null;
+  if (!inside && !lenient && !namesGuard(words)) return has(SCHEMES) ? "scheme" : null;
   return lenient || has(REVERSED) ? "reversed" : "guard";
 }
 
