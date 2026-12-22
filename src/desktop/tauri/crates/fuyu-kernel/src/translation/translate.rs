@@ -247,7 +247,7 @@ where
                 if indices.is_empty() {
                     continue;
                 }
-                let batch: Vec<&str> = indices.iter().map(|index| runs[*index].text.as_str()).collect();
+                let batch: Vec<&str> = indices.iter().map(|index| runs[*index].text.trim_end()).collect();
                 let (translated, used_engine) = translate_group(&batch, target_dir, &mut run).await?;
                 engine = used_engine;
                 for (index, piece) in indices.into_iter().zip(translated) {
@@ -256,7 +256,8 @@ where
             }
             let mut combined = String::new();
             for (entry, piece) in runs.iter().zip(outputs) {
-                combined.push_str(&piece);
+                combined.push_str(piece.trim_end());
+                combined.push_str(&entry.text[entry.text.trim_end().len()..]);
                 combined.push_str(entry.sep);
             }
             Ok(Translated { text: combined, engine })
@@ -386,6 +387,14 @@ mod tests {
                 "[en]系统设置 保存 取消\n[zh]Enable automatic updates\n[en]关闭 确定\n[zh]Check for updates"
             );
         });
+    }
+
+    #[test]
+    fn blank_lines_between_chinese_and_english_paragraphs_stay_where_they_were() {
+        let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        let echo = |_: String, chunk: String| async move { Ok(Translated { text: chunk.trim().to_owned(), engine: "mock" }) };
+        let text = "明天上午开会讨论\n\nPlease bring the report\r\n\r\n谢谢大家";
+        assert_eq!(runtime.block_on(translate_with(text, "auto", echo)).unwrap().text, text);
     }
 
     #[test]

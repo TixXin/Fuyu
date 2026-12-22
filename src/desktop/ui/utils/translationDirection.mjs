@@ -124,7 +124,7 @@ export async function translateWithAutoDirection(text, direction, run) {
   const byDirection = new Map();
   plan.runs.forEach((entry, index) => {
     const list = byDirection.get(entry.direction) ?? [];
-    list.push({ index, text: entry.text });
+    list.push({ index, text: entry.text.trimEnd() });
     byDirection.set(entry.direction, list);
   });
   const outputs = new Array(plan.runs.length);
@@ -140,7 +140,8 @@ export async function translateWithAutoDirection(text, direction, run) {
       });
     }),
   );
-  return plan.runs.map((entry, index) => `${outputs[index]}${entry.sep}`).join("");
+  const blankTail = (text) => text.slice(text.trimEnd().length);
+  return plan.runs.map((entry, index) => `${outputs[index].trimEnd()}${blankTail(entry.text)}${entry.sep}`).join("");
 }
 
 export async function translateWithEngineDirection(text, direction, run) {

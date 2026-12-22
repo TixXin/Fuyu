@@ -96,6 +96,16 @@ test("translateBlocksWithAutoDirection separates Chinese and English blocks whil
   ]);
 });
 
+test("blank lines between Chinese and English paragraphs stay where they were", async () => {
+  const calls = [];
+  const translated = await translateWithAutoDirection("明天上午开会讨论\n\nPlease bring the report\r\n\r\n谢谢大家", "auto", async (text, direction) => {
+    calls.push(text);
+    return text.split("\n").map((line) => `[${direction}]${line}`).join("\n");
+  });
+  assert.equal(translated, "[zh-en]明天上午开会讨论\n\n[en-zh]Please bring the report\r\n\r\n[zh-en]谢谢大家");
+  assert.deepEqual(calls, ["明天上午开会讨论\n谢谢大家", "Please bring the report"]);
+});
+
 test("translateWithEngineDirection passes auto through unless split, and labels only the Chinese-led batch", async () => {
   const calls = [];
   const run = async (text, direction) => {
