@@ -50,9 +50,9 @@ CPU 温度：很多台式机主板的温区是写死的固定值（常见约 28�
 
 ## 开销
 
-- 岛或侧边翼开着、监控页关着、收起条也没开时，插件每 5 秒记一次 CPU 给曲线用：Windows 上不运行任何程序（勾了后台记录网速和 GPU 时除外），Mac 上运行 `vm_stat`、`netstat`、`ioreg` 各一次。
+- 岛或侧边翼开着、监控页关着、收起条也没开时，插件每 5 秒记一次 CPU 给曲线用：Windows 上不运行任何程序（勾了后台记录网速和 GPU 时除外），Mac 上每 15 秒运行一次 `ioreg` 记 GPU，网速向浮屿要。
 - 岛、侧边翼等窗口全关时停止采样，15 秒后退掉 Windows 上的 PowerShell 助手（Mac 上什么都不再运行）；勾了后台记录网速和 GPU 时照旧记录。重新打开时立刻出 CPU 和内存。
-- 只在收起条看 CPU、内存、网速、电池电量和系统盘剩余：Windows 上不运行任何程序（网速和电量向浮屿要，系统盘直接走系统文件接口），Mac 上每次运行一次 `vm_stat`，系统盘每 30 秒查一次。
+- 只在收起条看 CPU、内存、网速、电池电量和系统盘剩余：Windows 上不运行任何程序（网速和电量向浮屿要，系统盘直接走系统文件接口），Mac 上网速和电量同样向浮屿要，只有收起条勾了内存时每次刷新运行一次 `vm_stat`，GPU 曲线每 15 秒运行一次 `ioreg`，系统盘每 30 秒读一次系统文件接口、约每 5 分钟运行一次 `osascript` 核对可清除空间。
 - 监控页开着时每秒读一次；程序列表 3 秒、GPU 2 秒、电池 10 秒、系统盘 30 秒。
 - Windows 上监控页开着，或收起条显示着 CPU 温度、非 NVIDIA 显卡的显存时，会常驻一个 PowerShell 进程（约 60–120 MB 内存）；都不需要时 60 秒后自己退出，窗口全关时 15 秒后退出，停用插件时立刻结束。浮屿 0.3.17 以前的版本不提供网速和电量，在那些版本上读这两样也要它。
 
@@ -64,12 +64,12 @@ CPU 温度：很多台式机主板的温区是写死的固定值（常见约 28�
 |---|---|---|---|
 | Windows | `powershell.exe`（系统自带） | 程序列表和图标、CPU 温度（含读 LibreHardwareMonitor / OpenHardwareMonitor 的传感器，没开时 5 分钟才再找一次）、GPU 各引擎和显存，以及打开任务管理器；浮屿 0.3.17 以前的版本上还读网速和电池 | 需要时常驻，空闲 60 秒退出 |
 | Windows | `nvidia-smi`（NVIDIA 驱动自带，找不到就不用） | GPU 名称、占用、温度、显存、功耗 | 监控页开着或收起条勾了 GPU 温度、显存时 2 秒一次；勾了后台记录时页关着 5 秒一次 |
-| Mac | `vm_stat` | 内存已用 | 每次采样（页关着时 5 秒一次） |
-| Mac | `netstat -ibn` | 网速 | 监控页开着每秒，关着 5 秒一次；收起条勾了网速时按收起条刷新间隔 |
+| Mac | `vm_stat` | 内存已用 | 监控页开着每秒，收起条勾了内存时按收起条刷新间隔 |
+| Mac | `netstat -ibn` | 网速 | 只在不提供网速的旧版浮屿上：监控页开着每秒，关着 5 秒一次；收起条勾了网速时按收起条刷新间隔 |
 | Mac | `ps` | 程序列表 | 监控页开着 3 秒一次 |
-| Mac | `pmset -g batt` | 电池 | 监控页开着或收起条勾了电池电量时 10 秒一次 |
-| Mac | `osascript`（降级 `df -k /`） | 系统盘可用与总容量（和系统设置一致，含可清除空间） | 收起条勾了系统盘剩余空间时 30 秒一次 |
-| Mac | `ioreg` | GPU 占用和已用显存 | 监控页开着 2 秒一次，关着 5 秒一次 |
+| Mac | `pmset -g batt` | 电池 | 只在不提供电量的旧版浮屿上：监控页开着或收起条勾了电池电量时 10 秒一次 |
+| Mac | `osascript`（降级 `df -k /`） | 系统盘可用与总容量（和系统设置一致，含可清除空间） | 收起条勾了系统盘剩余空间时约 5 分钟一次，剩余空间变化超过 1 GB 时提前 |
+| Mac | `ioreg` | GPU 占用和已用显存 | 监控页开着或收起条勾了显存时 2 秒一次，否则 15 秒一次 |
 | Mac | `open -b com.apple.ActivityMonitor` | 打开活动监视器 | 点按钮时 |
 
 读到的数据只在岛上显示，不发到任何地方；设置只保存在本机的插件数据目录里。
@@ -128,9 +128,9 @@ CPU temperature: on many desktops the motherboard thermal zone is a fixed placeh
 
 ### Cost
 
-- With the island or a side wing open, the page closed and nothing on the collapsed bar, the plugin records CPU every 5 seconds for the charts: no programs run on Windows (unless network and GPU background recording is on); on Mac, one `vm_stat`, `netstat` and `ioreg` each time.
+- With the island or a side wing open, the page closed and nothing on the collapsed bar, the plugin records CPU every 5 seconds for the charts: no programs run on Windows (unless network and GPU background recording is on); on Mac, one `ioreg` every 15 seconds for the GPU chart, with network speed coming from Fuyu.
 - With every window closed, sampling stops and the Windows PowerShell helper exits 15 seconds later (on Mac, nothing runs); recording continues if network and GPU background recording is on. Reopening shows CPU and memory right away.
-- CPU, memory, network speed, battery and system disk free space on the collapsed bar only: no programs run on Windows (network speed and battery come from Fuyu; disk space uses the OS filesystem API directly); on Mac, one `vm_stat` per refresh and a disk check every 30 seconds.
+- CPU, memory, network speed, battery and system disk free space on the collapsed bar only: no programs run on Windows (network speed and battery come from Fuyu; disk space uses the OS filesystem API directly); on Mac, network speed and battery also come from Fuyu, `vm_stat` runs once per refresh only when memory is on the bar, `ioreg` runs every 15 seconds for the GPU chart, and disk space is read from the filesystem every 30 seconds with one `osascript` about every 5 minutes to check purgeable space.
 - With the page open: every second; programs every 3 seconds, GPU every 2, battery every 10, disk every 30.
 - On Windows, one PowerShell process (about 60–120 MB of memory) stays running while the page is open, CPU temperature is shown on the collapsed bar, or VRAM is shown without an NVIDIA card; it exits 60 seconds after none of them needs it, 15 seconds after every window closes, and right away when the plugin is turned off. Fuyu versions before 0.3.17 do not provide network speed and battery, so reading those needs it there too.
 
@@ -142,12 +142,12 @@ To read these figures the plugin runs programs that come with the system, so ins
 |---|---|---|---|
 | Windows | `powershell.exe` (built in) | Programs and their icons, CPU temperature (including LibreHardwareMonitor / OpenHardwareMonitor sensors, looked for again every 5 minutes when neither is running), GPU engines and VRAM, and opening Task Manager; also network and battery on Fuyu versions before 0.3.17 | Kept running while needed, exits after 60 idle seconds |
 | Windows | `nvidia-smi` (comes with the NVIDIA driver; skipped if missing) | GPU name, usage, temperature, VRAM and power | Every 2 seconds while the page is open or GPU temperature or VRAM is on the collapsed bar; every 5 seconds with the page closed when background recording is on |
-| Mac | `vm_stat` | Memory used | Every refresh (every 5 seconds with the page closed) |
-| Mac | `netstat -ibn` | Network speed | Every second with the page open, every 5 seconds when closed; at the collapsed bar's refresh interval when network speed is on the bar |
+| Mac | `vm_stat` | Memory used | Every second with the page open; at the collapsed bar's refresh interval when memory is on the bar |
+| Mac | `netstat -ibn` | Network speed | Only on older Fuyu versions that do not provide it: every second with the page open, every 5 seconds when closed; at the collapsed bar's refresh interval when network speed is on the bar |
 | Mac | `ps` | Programs | Every 3 seconds with the page open |
-| Mac | `pmset -g batt` | Battery | Every 10 seconds while the page is open or battery is on the collapsed bar |
-| Mac | `osascript` (fallback `df -k /`) | System disk free and total space (matching System Settings, including purgeable space) | Every 30 seconds while disk free space is on the collapsed bar |
-| Mac | `ioreg` | GPU usage and used graphics memory | Every 2 seconds with the page open, every 5 seconds when closed |
+| Mac | `pmset -g batt` | Battery | Only on older Fuyu versions that do not provide it: every 10 seconds while the page is open or battery is on the collapsed bar |
+| Mac | `osascript` (fallback `df -k /`) | System disk free and total space (matching System Settings, including purgeable space) | About every 5 minutes while disk free space is on the collapsed bar, sooner after a change of more than 1 GB |
+| Mac | `ioreg` | GPU usage and used graphics memory | Every 2 seconds with the page open or VRAM on the collapsed bar, otherwise every 15 seconds |
 | Mac | `open -b com.apple.ActivityMonitor` | Open Activity Monitor | When you click the button |
 
 What it reads is shown only on the island and sent nowhere; settings stay in the plugin's data folder on your computer.

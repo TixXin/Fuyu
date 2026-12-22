@@ -86,7 +86,7 @@ function statsReader(ctx: Context): ReadStats | null {
 
 export function createSource(ctx: Context, exec: Exec, kind: Platform): Source {
   const cores = () => Math.max(1, cpus().length);
-  if (kind === "macos") return createMacSource(exec, cores, totalmem);
+  if (kind === "macos") return createMacSource(exec, cores, totalmem, { readStats: statsReader(ctx) });
   if (kind === "windows") {
     const helper = new PowerShellHelper({
       exec,
