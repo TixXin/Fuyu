@@ -7,7 +7,7 @@ export async function settled(turns = 20) {
   for (let i = 0; i < turns; i += 1) await Promise.resolve();
 }
 
-export function runOfficialHost(t, apply, { now = Date.now(), locale = "en", services = {}, dataDir } = {}) {
+export function runOfficialHost(t, apply, { now = Date.now(), locale = "en", services = {}, dataDir, extras = {} } = {}) {
   const dir = dataDir ?? mkdtempSync(join(tmpdir(), "fuyu-official-host-"));
   if (!dataDir) t.after(() => rmSync(dir, { recursive: true, force: true }));
   const clock = new FakeClock(now);
@@ -50,7 +50,7 @@ export function runOfficialHost(t, apply, { now = Date.now(), locale = "en", ser
       provide: () => ({ emit() {}, async dispose() {} }),
     },
   };
-  apply(ctx);
+  apply(Object.assign(ctx, extras));
   return {
     dir,
     published,
