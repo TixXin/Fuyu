@@ -6,6 +6,7 @@ export function editorKeys(onEnter: (() => void) | null, onEscape: () => void) {
   return (event: KeyboardEvent) => {
     if (event.key === "Escape") {
       event.stopPropagation();
+      if (event.nativeEvent.isComposing) return;
       event.preventDefault();
       onEscape();
     } else if (onEnter && event.key === "Enter" && !event.nativeEvent.isComposing) {

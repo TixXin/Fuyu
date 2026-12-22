@@ -3,6 +3,7 @@ import test from "node:test";
 import { EMPTY_DAILY, parseDaily, serializeDaily, withoutHabit } from "../../../src/desktop/ui/features/daily-widgets/dailyFormat.ts";
 import { countdownTarget, daysBetween, normalizeDateText } from "../../../src/desktop/ui/features/daily-widgets/countdowns.ts";
 import { streakLength } from "../../../src/desktop/ui/features/daily-widgets/days.ts";
+import { editorKeys } from "../../../src/desktop/ui/features/daily-widgets/inputGuards.ts";
 import { cityForZone } from "../../../src/desktop/ui/features/daily-widgets/cities.ts";
 import { sunPlace, zonedClock } from "../../../src/desktop/ui/features/daily-widgets/sun.ts";
 
@@ -41,6 +42,15 @@ test("a streak longer than the kept days goes on counting after a save", () => {
   const saved = parseDaily(serializeDaily({ ...EMPTY_DAILY, checkins, water: { "2026-09-01": 3, "2026-12-22": 2 } }, "2026-10-13"));
   assert.equal(streakLength(new Set(saved.checkins), today), 120);
   assert.deepEqual(saved.water, { "2026-12-22": 2 });
+});
+
+test("Escape while an input method is composing leaves the editor open", () => {
+  let closed = 0;
+  const press = (isComposing) => editorKeys(null, () => (closed += 1))({ key: "Escape", nativeEvent: { isComposing }, stopPropagation() {}, preventDefault() {} });
+  press(true);
+  assert.equal(closed, 0);
+  press(false);
+  assert.equal(closed, 1);
 });
 
 test("a fourth habit survives a reload, a fifth does not", () => {
