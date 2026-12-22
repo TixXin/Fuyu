@@ -6,7 +6,7 @@ import { isPublicKeyEntry } from "../../../../../../packages/plugin-market/src/i
 import { missingRequiredPlugins } from "./marketDependencies.mjs";
 import { fileSignerChanged, forgetPluginGrants } from "./marketSignerChange.mjs";
 import { checkCachedRevocationFreshness, checkPackageRevocation, effectiveOfflineRevocations, readVerifiedCachedRevocations } from "./marketRevocations.mjs";
-import { decodeBase64, isKeyEndorsedBy, isObject, marketError, readInstalledPackages, readState, readVerifiedCachedIndex, readYmlEntries, writeState } from "./marketStore.mjs";
+import { applyMapDiff, decodeBase64, isKeyEndorsedBy, isObject, marketError, readInstalledPackages, readState, readVerifiedCachedIndex, readYmlEntries, updateState } from "./marketStore.mjs";
 
 const OFFICIAL_SCOPE = "@fuyu/";
 
@@ -319,7 +319,10 @@ export function createManualPackageHandler({ dataDir, pluginsDir, appVersion, tr
         };
       }
     }
-    writeState(dataDir, { ...state, trustedAuthors: nextTrustedAuthors, manualSignatures: nextManualSignatures });
+    updateState(dataDir, state, (cur) => ({
+      trustedAuthors: applyMapDiff(cur.trustedAuthors, state.trustedAuthors, nextTrustedAuthors),
+      manualSignatures: applyMapDiff(cur.manualSignatures, state.manualSignatures, nextManualSignatures),
+    }));
     await announceInstalled();
     return {
       id: installed.id,
