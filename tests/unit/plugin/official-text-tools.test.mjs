@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { toRmbUpper } from "../../../plugins/v3/official/calculator/src/chinese.ts";
 import { tryEvaluate } from "../../../plugins/v3/official/calculator/src/expr.ts";
 import { formatMoney, formatNumber } from "../../../plugins/v3/official/calculator/src/format.ts";
 import { apply as applyCalculator } from "../../../plugins/v3/official/calculator/src/host.ts";
@@ -73,4 +74,17 @@ test("calculator: mistyped numbers are an error and rounding noise is gone", () 
   assert.equal(tryEvaluate("tan(180)"), 0);
   assert.equal(tryEvaluate("0.1+0.2-0.3"), 0);
   assert.equal(tryEvaluate("1e-20+1e-21") > 0, true);
+});
+
+test("calculator: RMB in words rounds half a fen up and never says minus zero", () => {
+  assert.equal(toRmbUpper("0.285"), "贰角玖分");
+  assert.equal(toRmbUpper("1.005"), "壹元零壹分");
+  assert.equal(toRmbUpper("9.995"), "壹拾元整");
+  assert.equal(toRmbUpper("-0.001"), "零元整");
+  assert.equal(toRmbUpper("-0.01"), "负壹分");
+});
+
+test("calculator: a history entry gives back its whole expression", () => {
+  assert.equal(calculatorModel.historyExpr("5 km = mi = 3.106855961 Mile"), "5 km = mi");
+  assert.equal(calculatorModel.historyExpr("1+2 = 3"), "1+2");
 });

@@ -1,5 +1,19 @@
 # 更新记录 · Changelog
 
+## 1.3.6
+
+- 设置了「打开时显示」某一类时，在页面上输入第一个字不再跳回上次的分类。
+- 超过 10 位的整数不再被四舍五入；很小的结果保留完整精度；`ans` 用完整精度参与计算。
+- 换算里的 `seconds`、`hours`、`ounces`、`metres`、`feet` 等英文单位按日常含义识别，不再认成「米 / 秒」之类的单位。
+- 算式支持 `√9`、`1,234+1`、`(1+2)x3`；`1.2.3`、`1 000` 这类写错的数会提示错误，不再算出奇怪的结果；`sin(180)`、`0.1+0.2-0.3` 得 0。
+- 人民币大写按分正确四舍五入，不再出现「负零元整」；点历史记录会还原完整的算式。
+
+- With "Open on" set to a fixed category, typing no longer jumps back to the last category you used.
+- Whole numbers over 10 digits are no longer rounded, small results keep their precision, and `ans` is used at full precision.
+- Unit words such as `seconds`, `hours`, `ounces`, `metres` and `feet` now mean the everyday unit instead of, say, metres per second.
+- Expressions accept `√9`, `1,234+1` and `(1+2)x3`; mistyped numbers such as `1.2.3` or `1 000` are reported instead of giving an odd result; `sin(180)` and `0.1+0.2-0.3` give 0.
+- RMB in words rounds to the fen correctly and never says minus zero; picking a history entry restores the whole expression.
+
 ## 1.3.5
 
 - 保存偏好与设置时改为经临时文件原子替换写入 `prefs.json`；写入失败时不再静默吞掉错误，会回滚界面改动并在设置页显示具体原因。
