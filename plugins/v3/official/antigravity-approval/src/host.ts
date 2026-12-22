@@ -17,7 +17,7 @@ export const inject = {
   "ai/v1": { required: false },
 };
 
-const VERSION = "0.4.1";
+const VERSION = "0.4.3";
 const MAX_BODY_BYTES = 64 * 1024;
 let writeSeq = 0;
 
@@ -106,6 +106,16 @@ export function apply(ctx: Context) {
       aiState = null;
     }
     return aiState;
+  };
+
+  const recheckApprovals = async () => {
+    if (problem !== "no-approvals") return;
+    try {
+      await approvals.list();
+      if (problem === "no-approvals") problem = null;
+    } catch {
+      return;
+    }
   };
 
   const withinTime = <T>(work: Promise<T>): Promise<T | null> =>
@@ -243,7 +253,7 @@ export function apply(ctx: Context) {
 
   ctx.clients.handle(METHODS.state, async () => {
     await chain;
-    await readAi();
+    await Promise.all([readAi(), recheckApprovals()]);
     return snapshot();
   });
 

@@ -115,3 +115,17 @@ test("one failed clean-up of the hook folder does not lock the settings page", a
   await host.call(METHODS.setConfig, { mode: "turbo" });
   assert.equal(existsSync(layout.dir), false);
 });
+
+test("the approvals-are-off notice goes away once approvals are on", async (t) => {
+  let on = false;
+  const answer = (value) => async () => {
+    if (!on) throw Object.assign(new Error("off"), { code: "not-ready" });
+    return value;
+  };
+  const { host, layout } = startInFakeHome(t, { submit: answer({ decision: "ask" }), list: answer({ items: [] }) });
+  await host.call(METHODS.setConfig, { mode: "strict" });
+  await ask(layout, "npm install");
+  assert.equal((await host.call(METHODS.state)).problem, "no-approvals");
+  on = true;
+  assert.equal((await host.call(METHODS.state)).problem, null);
+});
