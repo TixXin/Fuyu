@@ -76,6 +76,7 @@ fn install(env: &HookEnv) -> Result<(), String> {
 }
 
 pub fn upgrade_exec_form_hooks(app_dir: &Path, home_dir: &Path) -> Result<bool, String> {
+    let _turn = super::hook_turn::take(home_dir)?;
     let Ok(text) = fs::read_to_string(settings_path(home_dir)) else {
         return Ok(false);
     };

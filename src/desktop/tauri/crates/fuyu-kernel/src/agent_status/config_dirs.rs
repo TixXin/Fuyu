@@ -3,12 +3,12 @@ use std::{
     ffi::OsString,
     fs,
     path::{Path, PathBuf},
-    sync::{Mutex, PoisonError, RwLock},
+    sync::{PoisonError, RwLock},
 };
 
 use serde::{Deserialize, Serialize};
 
-use crate::agent_status::{env::windows_home_dir, may_change_hook_files, per_agent_hooks, statusline_origin::same_file};
+use crate::agent_status::{env::windows_home_dir, hook_turn, may_change_hook_files, per_agent_hooks, statusline_origin::same_file};
 use fuyu_base::user_error::UserError;
 
 pub const FILE_NAME: &str = "agent-config-dirs.json";
@@ -346,10 +346,10 @@ fn change_in(
     agent_home: &Path,
     change: impl FnOnce(&mut BTreeMap<String, PathBuf>, &Path) -> Result<(), UserError>,
 ) -> Result<Vec<AgentConfigDirEntry>, UserError> {
-    static CHANGING: Mutex<()> = Mutex::new(());
     require_settings_window(window_label)?;
-    let _one_at_a_time = CHANGING.lock().unwrap_or_else(PoisonError::into_inner);
     let home_dir = windows_home_dir().map_err(|error| UserError::new("internal", "Could not locate your home folder.").detail(error))?;
+    let _turn = hook_turn::take(&home_dir)
+        .map_err(|error| UserError::new("agentConfigDirs.busy", "Fuyu is still changing the agents' hooks.").detail(error))?;
     let current = {
         let mut guard = STORE.write().unwrap_or_else(PoisonError::into_inner);
         if !guard.loaded {

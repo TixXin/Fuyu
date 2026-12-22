@@ -4,7 +4,7 @@ use serde::Serialize;
 
 use super::harness::{self, HookEnv, Hooks};
 use super::{
-    antigravity, antigravity_statusline, claude_code, claude_statusline, dsh, dsh_hooks, install_agent_hook_scripts, remove_legacy_hook_scripts,
+    antigravity, antigravity_statusline, claude_code, claude_statusline, dsh, dsh_hooks, hook_turn, install_agent_hook_scripts, remove_legacy_hook_scripts,
     AGENT_RUNNING_SCRIPT_FILE_NAME, AGENT_STATUS_SCRIPT_FILE_NAME,
 };
 
@@ -45,6 +45,7 @@ pub fn install_in(
 ) -> Result<AgentHooksBatchResult, String> {
     fs::create_dir_all(app_dir)
         .map_err(|error| format!("Failed to create app data directory: {error}"))?;
+    let _turn = hook_turn::take(home_dir)?;
     install_agent_hook_scripts(app_dir)?;
     let (results, dsh_bridge) = with_env(app_dir, home_dir, |env| {
         let results = providers
@@ -83,6 +84,7 @@ pub fn install_in_with_mode(
 
 pub fn uninstall_in(app_dir: &Path, home_dir: &Path, provider: &str) -> Result<(), String> {
     let hooks = find_hooks(provider).ok_or_else(|| format!("Unknown agent: {provider}"))?;
+    let _turn = hook_turn::take(home_dir)?;
     with_env(app_dir, home_dir, |env| (hooks.uninstall)(env))
 }
 
@@ -91,6 +93,7 @@ pub fn has_hooks(provider: &str) -> bool {
 }
 
 pub fn leave_folder(app_dir: &Path, home_dir: &Path, provider: &str, new_dir: &Path) -> Result<(), String> {
+    let _turn = hook_turn::take(home_dir)?;
     match provider {
         claude_code::PROVIDER => claude_statusline::ORIGIN.keep_for(&new_dir.join("settings.json"), app_dir)?,
         antigravity::PROVIDER => antigravity_statusline::ORIGIN.keep_for(&antigravity_statusline::settings_path(new_dir), app_dir)?,

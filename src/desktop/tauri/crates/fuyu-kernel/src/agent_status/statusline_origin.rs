@@ -19,7 +19,19 @@ pub struct StatuslineOrigin {
 }
 
 pub fn same_file(left: &Path, right: &Path) -> bool {
-    left == right || fs::canonicalize(left).is_ok_and(|left| fs::canonicalize(right).is_ok_and(|right| left == right))
+    let same = |left: &Path, right: &Path| left == right || wsl_place(left).is_some_and(|place| wsl_place(right) == Some(place));
+    same(left, right) || fs::canonicalize(left).is_ok_and(|left| fs::canonicalize(right).is_ok_and(|right| same(&left, &right)))
+}
+
+fn wsl_place(path: &Path) -> Option<(String, String)> {
+    let text = path.to_string_lossy().replace('/', r"\");
+    let share = text.strip_prefix(r"\\?\UNC\").or_else(|| text.strip_prefix(r"\\"))?;
+    let (server, rest) = share.split_once('\\')?;
+    if !["wsl$", "wsl.localhost"].iter().any(|name| server.eq_ignore_ascii_case(name)) {
+        return None;
+    }
+    let (distro, inside) = rest.split_once('\\').unwrap_or((rest, ""));
+    Some((distro.to_lowercase(), inside.trim_end_matches('\\').to_string()))
 }
 
 type Parked = BTreeMap<String, Option<String>>;

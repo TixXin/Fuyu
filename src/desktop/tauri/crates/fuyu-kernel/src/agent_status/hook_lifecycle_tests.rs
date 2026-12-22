@@ -944,3 +944,78 @@ fn trying_again_after_a_half_finished_install_keeps_the_saved_command() {
         assert_eq!(status_line_of(&case.settings[HOME]).as_deref(), Some("my-line --short"), "{}", case.id);
     }
 }
+
+#[test]
+fn both_names_of_a_wsl_folder_are_the_same_folder() {
+    let same = |left: &str, right: &str| super::statusline_origin::same_file(Path::new(left), Path::new(right));
+    let folder = r"\\wsl$\Ubuntu\home\me\.claude";
+    for other in [r"\\wsl.localhost\Ubuntu\home\me\.claude", r"\\WSL.LOCALHOST\ubuntu\home\me\.claude\", r"\\?\UNC\wsl.localhost\Ubuntu\home\me\.claude", "//wsl$/Ubuntu/home/me/.claude"] {
+        assert!(same(folder, other), "{other}");
+    }
+    for other in [r"\\wsl.localhost\Debian\home\me\.claude", r"\\wsl.localhost\Ubuntu\home\me\.Claude", r"\\server\Ubuntu\home\me\.claude"] {
+        assert!(!same(folder, other), "{other}");
+    }
+}
+
+#[test]
+fn an_install_and_a_folder_change_at_the_same_time_lose_no_command() {
+    for round in 0..15 {
+        for case in TwoFolders::all(&format!("together-{round}")) {
+            case.install(HOME);
+            let start = std::sync::Barrier::new(2);
+            let id = [case.id.to_string()];
+            let install = |folder: usize| {
+                let result = case.at(folder, |_, _| super::per_agent_hooks::install_in(&case.machine.app, &case.machine.home, &id)).unwrap();
+                assert_eq!(result.results[0].error, None, "{} round {round}", case.id);
+            };
+            std::thread::scope(|scope| {
+                scope.spawn(|| {
+                    start.wait();
+                    install(HOME);
+                });
+                scope.spawn(|| {
+                    start.wait();
+                    case.switch(HOME, WORK).unwrap();
+                    install(WORK);
+                });
+            });
+            case.uninstall(HOME);
+            case.uninstall(WORK);
+            for (folder, command) in [(HOME, "my-line --short"), (WORK, "other-line")] {
+                assert_eq!(status_line_of(&case.settings[folder]).as_deref(), Some(command), "{} round {round}", case.id);
+            }
+            assert!(!case.parked().exists(), "{} round {round}", case.id);
+        }
+    }
+}
+
+#[test]
+fn every_way_of_changing_hooks_waits_for_its_turn() {
+    for case in TwoFolders::all("turns") {
+        let (app, home) = (&case.machine.app, &case.machine.home);
+        let id = [case.id.to_string()];
+        type Change<'a> = Box<dyn Fn() + Send + Sync + 'a>;
+        let changes: [(&str, Change); 5] = [
+            ("install", Box::new(|| drop(super::per_agent_hooks::install_in(app, home, &id).unwrap()))),
+            ("reinstall", Box::new(|| assert!(super::reinstall_local_hooks_in(app, home, true).unwrap()))),
+            ("folder change", Box::new(|| case.switch(HOME, WORK).unwrap())),
+            ("remove", Box::new(|| super::per_agent_hooks::uninstall_in(app, home, case.id).unwrap())),
+            ("remove all", Box::new(|| super::uninstall::uninstall_local_hooks_in(app, home).unwrap())),
+        ];
+        for (name, change) in &changes {
+            let turn = super::hook_turn::take(home).unwrap();
+            let done = std::sync::atomic::AtomicBool::new(false);
+            std::thread::scope(|scope| {
+                scope.spawn(|| {
+                    case.at(HOME, |_, _| change());
+                    done.store(true, std::sync::atomic::Ordering::SeqCst);
+                });
+                std::thread::sleep(std::time::Duration::from_millis(300));
+                let early = done.load(std::sync::atomic::Ordering::SeqCst);
+                drop(turn);
+                assert!(!early, "{} {name}", case.id);
+            });
+            assert!(done.load(std::sync::atomic::Ordering::SeqCst), "{} {name}", case.id);
+        }
+    }
+}

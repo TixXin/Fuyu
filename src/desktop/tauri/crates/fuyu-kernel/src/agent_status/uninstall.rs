@@ -7,7 +7,7 @@ use crate::agent_status::env::windows_home_dir;
 use super::harness::{self, HookEnv};
 use super::snapshot::current_unix_millis;
 use super::{
-    install_agent_hook_scripts, may_auto_change_hooks, remote_setup, remove_legacy_hook_scripts,
+    hook_turn, install_agent_hook_scripts, may_auto_change_hooks, remote_setup, remove_legacy_hook_scripts,
     reply_marker, write_private_text_file, write_text_file, AGENT_RUNNING_SCRIPT_FILE_NAME, AGENT_STATUS_SCRIPT_FILE_NAME,
 };
 
@@ -123,6 +123,7 @@ pub fn remove_hook_scripts(app_dir: &Path) {
 }
 
 pub fn uninstall_local_hooks_in(app_dir: &Path, home_dir: &Path) -> Result<(), String> {
+    let _turn = hook_turn::take(home_dir)?;
     let running_script = app_dir.join(AGENT_RUNNING_SCRIPT_FILE_NAME);
     let status_script = app_dir.join(AGENT_STATUS_SCRIPT_FILE_NAME);
     let env = HookEnv {
@@ -231,6 +232,7 @@ pub fn restore_hooks_after_reinstall_if(
     if !allow_auto {
         return Ok(false);
     }
+    let _turn = hook_turn::take(home_dir)?;
     let marker_path = app_dir.join(UNINSTALLED_HOOKS_FILE_NAME);
     let content = match fs::read_to_string(&marker_path) {
         Ok(content) => content,

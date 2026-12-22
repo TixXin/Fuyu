@@ -44,6 +44,7 @@ pub mod git_state;
 pub mod grok;
 pub mod harness;
 pub mod hermes;
+pub mod hook_turn;
 pub mod hooks_state;
 pub mod host;
 pub mod host_icon;
@@ -302,11 +303,12 @@ pub fn install_agent_status_hooks_in(app_dir: &Path) -> Result<AgentHooksInstall
     fs::create_dir_all(app_dir)
         .map_err(|error| format!("Failed to create app data directory: {error}"))?;
 
+    let home_dir = windows_home_dir()?;
+    let turn = hook_turn::take(&home_dir)?;
     install_agent_hook_scripts(app_dir)?;
 
     let running_script_path = app_dir.join(AGENT_RUNNING_SCRIPT_FILE_NAME);
     let status_script_path = app_dir.join(AGENT_STATUS_SCRIPT_FILE_NAME);
-    let home_dir = windows_home_dir()?;
     let env = HookEnv {
         home_dir: &home_dir,
         running_script: &running_script_path,
@@ -319,6 +321,7 @@ pub fn install_agent_status_hooks_in(app_dir: &Path) -> Result<AgentHooksInstall
         return Err(errors.join("; "));
     }
     let dsh_bridge = dsh_hooks::bridge_lines(&env);
+    drop(turn);
     reply_marker::repair();
 
     Ok(AgentHooksInstallResult {
@@ -347,6 +350,7 @@ pub fn reinstall_local_hooks_in(app_dir: &Path, home_dir: &Path, allow_auto: boo
     if !allow_auto {
         return Ok(false);
     }
+    let _turn = hook_turn::take(home_dir)?;
     let state = read_agent_hooks_state_in(app_dir, home_dir);
     let installed = |id: &str| state.agents.get(id).is_some_and(|hooks| hooks.is_installed());
     if !state.agents.keys().any(|id| installed(id)) {

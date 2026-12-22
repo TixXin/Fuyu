@@ -2,6 +2,7 @@
   "actionFile.badContent",
   "actionFile.badName",
   "actionFile.tooLarge",
+  "agentConfigDirs.busy",
   "agentConfigDirs.notAbsolute",
   "agentConfigDirs.notDirectory",
   "agentConfigDirs.oldHooks",
