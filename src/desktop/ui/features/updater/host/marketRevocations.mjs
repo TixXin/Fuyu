@@ -84,7 +84,10 @@ async function loadRevocations({ downloader, revokedUrl, trust, saved, now, mirr
   try {
     return await downloader.run(revokedUrl, async (source) => {
       const list = await source.get(revokedUrl, { timeoutMs: REVOKED_TIMEOUT_MS });
-      if (list.missing) return { revocations: saved, updated: false, warning: null };
+      if (list.missing) {
+        if ((saved?.serial ?? -1) >= 0) throw rejected("network");
+        return { revocations: saved, updated: false, warning: null };
+      }
       const sig = await source.get(`${revokedUrl}.sig`, { timeoutMs: REVOKED_TIMEOUT_MS });
       const signature = sig.missing ? null : parseJson(sig.text);
       if (!signature) throw rejected("bad-signature");

@@ -97,7 +97,7 @@ export function createMarketInstaller({ pluginsDir, appVersion, platform, downlo
     return { lastInstalled: installed[installed.length - 1], trustedAuthors: nextTrusted };
   };
 
-  const runSilentAutoUpdates = async ({ doc, revocations, trustedAuthors, revokedDisabled = {}, beta = {}, now, pins = {}, docFor = null, privateOnly = false }) => {
+  const runSilentAutoUpdates = async ({ doc, revocations, trustedAuthors, revokedDisabled = {}, beta = {}, now, pins = {}, docFor = null, privateOnly = false, paused = new Set() }) => {
     const installedList = readInstalledPackages(pluginsDir);
     const installedById = new Map(installedList.map((item) => [item.id, item]));
     let nextTrusted = { ...trustedAuthors };
@@ -108,7 +108,7 @@ export function createMarketInstaller({ pluginsDir, appVersion, platform, downlo
     for (const inst of installedList) {
       if (inst.source !== "market") continue;
       const pinId = pinIdOf(nextPins, inst.id);
-      if (privateOnly === (pinId === OFFICIAL_SOURCE_ID)) continue;
+      if (privateOnly === (pinId === OFFICIAL_SOURCE_ID) || paused.has(pinId)) continue;
       const sourceDoc = privateOnly ? docFor?.(pinId) : doc;
       if (!sourceDoc) continue;
       const revRecord = nextRevokedDisabled[inst.id] ?? null;
@@ -131,7 +131,7 @@ export function createMarketInstaller({ pluginsDir, appVersion, platform, downlo
           if (!depInst || newCapabilities(depInst.capabilities, dep.entry.manifest)) return true;
           return detectTrustChange(dep.plugin, dep.entry, resolvePinnedAuthor(dep.plugin, depInst.version, nextTrusted)) !== null;
         });
-        if (unsafeDep) continue;
+        if (unsafeDep || depPlan.some((dep) => paused.has(sourceIdOfPlugin(dep.plugin)))) continue;
         const steps = [...depPlan.map((dep) => verifyMarketStep(dep.plugin, dep.entry)), verifyMarketStep(pluginEntry, candidate)];
         const res = await downloadAndInstallSteps(steps, revocations, nextTrusted, (staged) => {
           if (newCapabilities(installedById.get(staged.id)?.capabilities, staged.confirmation)) {

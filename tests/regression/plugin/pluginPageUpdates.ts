@@ -1,7 +1,9 @@
+import { act } from "react";
+import { marketV1 } from "@fuyu/plugin-services";
 import { TRANSLATIONS } from "../../../src/desktop/ui/i18n";
 import { PLUGIN_SURFACE_PREFS_KEY, savePluginSurfaceDemotion } from "../../../src/desktop/ui/lib/plugin-surface-prefs/storage";
 import { notifyPluginSurfacePrefsChanged } from "../../../src/desktop/ui/lib/plugin-surface-prefs/usePluginSurfacePrefs";
-import { locale } from "./pluginPageMocks";
+import { locale, market, windowServices } from "./pluginPageMocks";
 
 interface UpdateCheckTools {
   check: (condition: unknown, message: string) => void;
@@ -50,6 +52,21 @@ export async function checkUpdates({ check, click, press, settle, within, row, r
     localStorage.removeItem(PLUGIN_SURFACE_PREFS_KEY);
     notifyPluginSurfacePrefsChanged();
   }
+
+  const bannerText = TRANSLATIONS[locale].settings.pluginHost.page.banners;
+  const paused = (key = "normal") => within(key, "[data-banner='auto-update-paused']");
+  const pause = async (list: typeof market.autoUpdatePaused) => {
+    market.autoUpdatePaused = list;
+    await act(async () => { await windowServices.get(marketV1).setManualAllowed({ allowed: market.manualAllowed }); });
+    await settle();
+  };
+  check(!paused(), "Paused updates: no banner while nothing needs attention");
+  await pause([{ id: "official", name: "official", reason: "network", since: 1_700_000_000_000 }, { id: "team-0123456789abcdef", name: "Acme", reason: "bad-signature", since: 1_700_000_000_000 }]);
+  check(paused()?.textContent!.includes(bannerText.autoUpdatePaused) && paused()?.textContent!.includes("Acme") && paused()?.textContent!.includes(bannerText.autoUpdatePausedManual), "Paused updates: one banner names each source and says updating by hand still works");
+  const narrowPaused = paused("narrow-error");
+  check(narrowPaused && narrowPaused.scrollWidth <= narrowPaused.clientWidth + 1, "The paused banner does not spill out sideways at 340 px");
+  await pause([]);
+  check(!paused(), "The banner goes away once updates resume");
 
   await click(rowAction("update", "@fuyu/pomodoro", "update"));
   await settle();

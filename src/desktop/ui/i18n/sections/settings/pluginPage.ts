@@ -177,6 +177,10 @@ export type SettingsPluginPageText = {
     autoUpdatedDismiss: string;
     autoUpdatedLoading: string;
     autoUpdatedNoChanges: string;
+    autoUpdatePaused: string;
+    autoUpdatePausedNetwork: (time: string, source: string | null) => string;
+    autoUpdatePausedUnverified: (time: string, source: string | null) => string;
+    autoUpdatePausedManual: string;
     roster: {
       missing: (count: number) => string;
       installBody: (names: string) => string;
@@ -619,6 +623,10 @@ export const zhCN: SettingsPluginPageText = {
     autoUpdatedDismiss: "知道了",
     autoUpdatedLoading: "正在读取更新记录…",
     autoUpdatedNoChanges: "这几版没有写更新记录。",
+    autoUpdatePaused: "插件自动更新已暂停",
+    autoUpdatePausedNetwork: (time, source) => `从 ${time} 起一直没能更新${source ? `「${source}」的` : "官方市场的"}撤销名单，没法确认新版本有没有被撤回。`,
+    autoUpdatePausedUnverified: (time, source) => `${source ? `「${source}」的` : "官方市场的"}撤销名单从 ${time} 起没有通过验证，没法确认新版本有没有被撤回。`,
+    autoUpdatePausedManual: "名单恢复后会自动继续，手动更新不受影响。",
     roster: {
       missing: (count) => `另一台设备上还装了 ${count} 个插件`,
       installBody: (names) => `${names} 可以从市场装上，装好后设置和开关跟那边一样。`,
@@ -1077,6 +1085,10 @@ export const en: SettingsPluginPageText = {
     autoUpdatedDismiss: "Got it",
     autoUpdatedLoading: "Loading the changelog…",
     autoUpdatedNoChanges: "No changelog for these versions.",
+    autoUpdatePaused: "Automatic plugin updates are paused",
+    autoUpdatePausedNetwork: (time, source) => `The revocation list of ${source ?? "the official market"} has been out of reach since ${time}, so new versions can't be checked for recalls.`,
+    autoUpdatePausedUnverified: (time, source) => `The revocation list of ${source ?? "the official market"} has failed verification since ${time}, so new versions can't be checked for recalls.`,
+    autoUpdatePausedManual: "Updates resume once the list is back. You can still update by hand.",
     roster: {
       missing: (count) => `${count} more ${count === 1 ? "plugin is" : "plugins are"} installed on another device`,
       installBody: (names) => `${names} can be installed from the market, with the same settings and on/off state as over there.`,

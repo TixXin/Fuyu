@@ -14,7 +14,7 @@ export function sourceDir(dataDir, id) {
 }
 
 export function readSourceState(dataDir, id) {
-  const empty = { lastSerial: null, revocations: emptyRevocations(), updatedAt: null, lastError: null, revocationWarning: null };
+  const empty = { lastSerial: null, revocations: emptyRevocations(), updatedAt: null, lastError: null, revocationWarning: null, revocationWarningSince: null };
   try {
     const raw = JSON.parse(readFileSync(join(sourceDir(dataDir, id), SOURCE_STATE_FILE), "utf8"));
     return {
@@ -23,6 +23,7 @@ export function readSourceState(dataDir, id) {
       updatedAt: typeof raw?.updatedAt === "number" ? raw.updatedAt : null,
       lastError: typeof raw?.lastError === "string" ? raw.lastError : null,
       revocationWarning: typeof raw?.revocationWarning === "string" ? raw.revocationWarning : null,
+      revocationWarningSince: typeof raw?.revocationWarningSince === "number" ? raw.revocationWarningSince : null,
     };
   } catch {
     return empty;

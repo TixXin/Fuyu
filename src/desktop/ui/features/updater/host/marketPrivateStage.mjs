@@ -1,6 +1,7 @@
 import { applyRevocationsToDir } from "../../../../../../packages/plugin-cli/src/installer.mjs";
 import { mergeAutoUpdated } from "./marketAutoUpdated.mjs";
 import { readInstalledPackages, readState, toTimestamp, writeState } from "./marketStore.mjs";
+import { pausedSources } from "./marketUpdatePause.mjs";
 
 export function createPrivateStage({ dataDir, pluginsDir, privates, runSilentAutoUpdates, nowFn, onConfigChanged }) {
   const disableRevoked = (revocations, revokedDisabled, now) => {
@@ -27,7 +28,7 @@ export function createPrivateStage({ dataDir, pluginsDir, privates, runSilentAut
     let pins = state.pluginSources;
     let upgraded = [];
     if (autoUpdate) {
-      const res = await runSilentAutoUpdates({ doc: null, revocations: catalog.revocations, trustedAuthors, revokedDisabled, beta: state.beta, now, pins, docFor: catalog.viewFor, privateOnly: true });
+      const res = await runSilentAutoUpdates({ doc: null, revocations: catalog.revocations, trustedAuthors, revokedDisabled, beta: state.beta, now, pins, docFor: catalog.viewFor, privateOnly: true, paused: pausedSources(state, catalog.loaded) });
       upgraded = res.upgraded;
       trustedAuthors = res.trustedAuthors;
       revokedDisabled = res.revokedDisabled;

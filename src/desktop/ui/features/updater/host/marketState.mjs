@@ -63,7 +63,7 @@ export function normalizeRevokedDisabled(raw) {
 
 export function readState(dataDir) {
   const statePath = join(dataDir, STATE_FILE);
-  const empty = () => ({ manualAllowed: false, lastIndexSerial: null, revocations: emptyRevocations(), trustedAuthors: {}, manualSignatures: {}, revokedDisabled: {}, updatedAt: null, lastError: null, revocationWarning: null, lastSource: null, autoUpdated: null, beta: {}, pluginSources: {} });
+  const empty = () => ({ manualAllowed: false, lastIndexSerial: null, revocations: emptyRevocations(), trustedAuthors: {}, manualSignatures: {}, revokedDisabled: {}, updatedAt: null, lastError: null, revocationWarning: null, revocationWarningSince: null, lastSource: null, autoUpdated: null, beta: {}, pluginSources: {} });
   if (!existsSync(statePath)) return empty();
   try {
     const raw = JSON.parse(readFileSync(statePath, "utf8"));
@@ -77,6 +77,7 @@ export function readState(dataDir) {
       updatedAt: typeof raw?.updatedAt === "number" ? raw.updatedAt : null,
       lastError: typeof raw?.lastError === "string" ? raw.lastError : null,
       revocationWarning: typeof raw?.revocationWarning === "string" ? raw.revocationWarning : null,
+      revocationWarningSince: typeof raw?.revocationWarningSince === "number" ? raw.revocationWarningSince : null,
       lastSource: normalizeLastSource(raw?.lastSource),
       autoUpdated: normalizeAutoUpdated(raw?.autoUpdated),
       beta: normalizeBeta(raw?.beta),

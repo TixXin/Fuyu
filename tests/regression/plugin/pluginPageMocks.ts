@@ -1,5 +1,5 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { commandsV1, marketV1, pluginConfigV1, pluginWindowsV1, type CommandItem, type InstalledPluginReach, type MarketAutoUpdated, type MarketBundleInstallResult, type MarketCatalogPlugin, type MarketInspectedPackage, type MarketInstallProgress, type MarketPluginDetails, type MarketSourceView, type MarketVersionCandidate, type PluginConfigValues, type PluginWindowRules } from "@fuyu/plugin-services";
+import { commandsV1, marketV1, pluginConfigV1, pluginWindowsV1, type CommandItem, type InstalledPluginReach, type MarketAutoUpdated, type MarketAutoUpdatePause, type MarketBundleInstallResult, type MarketCatalogPlugin, type MarketInspectedPackage, type MarketInstallProgress, type MarketPluginDetails, type MarketSourceView, type MarketVersionCandidate, type PluginConfigValues, type PluginWindowRules } from "@fuyu/plugin-services";
 import { LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
 import type { HostNodeStatus } from "../../../src/desktop/ui/features/plugin-kernel/api";
 import type { HostInfo, PluginStatus } from "../../../src/desktop/ui/windows/settings/usePluginHostStatus";
@@ -154,6 +154,7 @@ export const market = {
   tries: {} as Record<string, { id: string; version: string }>,
   inspected: null as MarketInspectedPackage | null,
   autoUpdated: null as MarketAutoUpdated | null,
+  autoUpdatePaused: [] as MarketAutoUpdatePause[],
   reach: false,
   manualInstalled: {} as Record<string, string>,
   bundleResults: [] as MarketBundleInstallResult[],
@@ -220,7 +221,7 @@ const marketPlugins = (): MarketCatalogPlugin[] => {
       : [],
   );
 };
-export const marketSnapshot = () => ({ plugins: marketPlugins(), sources: [OFFICIAL_SOURCE, ...market.sources], installed: installedList(), updatedAt: null, manualAllowed: market.manualAllowed, error: null, autoUpdated: market.autoUpdated, ...(marketActions.list.length > 0 ? { actions: marketActions.list, actionsAvailable: marketActions.available } : {}) });
+export const marketSnapshot = () => ({ plugins: marketPlugins(), sources: [OFFICIAL_SOURCE, ...market.sources], installed: installedList(), updatedAt: null, manualAllowed: market.manualAllowed, error: null, autoUpdated: market.autoUpdated, autoUpdatePaused: market.autoUpdatePaused, ...(marketActions.list.length > 0 ? { actions: marketActions.list, actionsAvailable: marketActions.available } : {}) });
 let emitMarket: () => void = () => {};
 const marketProvider = windowServices.provide(marketV1, {
   catalog: () => marketSnapshot(),

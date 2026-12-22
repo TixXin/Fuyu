@@ -26,6 +26,7 @@ import { readSignedCachedIndex, reconcileOfficialMarketFlags } from "./marketOff
 import { attachStage1MigrationSnapshot, clearMigrationTargetUninstalled, markMigrationTargetUninstalled, reconcileBuiltinMigrationsFromMarket } from "./builtinMigrationSync.mjs";
 import { REVOKED_FILE, REVOKED_SIG_FILE, refreshRevocations } from "./marketRevocations.mjs";
 import { createMarketDownloader, MIRRORS_FILE_NAME } from "./marketSources.mjs";
+import { warningSince } from "./marketUpdatePause.mjs";
 import {
   INDEX_FILE, INDEX_SIG_FILE, buildMarketSnapshot, confirmationFromManifest, detectTrustChange, isObject,
   marketError, parseAppVersionFromArgv, readInstalledPackages, readState, readYmlEntries, readVerifiedCachedIndex,
@@ -178,7 +179,7 @@ export function createMarketService(options = {}) {
       const state = readState(dataDir);
       const now = nowFn();
       const { doc } = readVerifiedCachedIndex(dataDir, trust, now, state.lastIndexSerial);
-      if (!doc) {
+      if (!doc || state.revocationWarning) {
         await stage.run({ fetch: false });
         return withActions(snapshot());
       }
@@ -207,7 +208,7 @@ export function createMarketService(options = {}) {
       const state = readState(dataDir);
       const doc = readSignedCachedIndex(dataDir, trust, nowFn());
       const migrated = reconcileOfficialMarketFlags({ pluginsDir, doc, trustedAuthors: state.trustedAuthors });
-      await reconcileBuiltinMigrationsFromMarket({ pluginsDir, specs: options.migrationSpecs, doc, installOne, onConfigChanged, nowFn: () => toTimestamp(nowFn()) });
+      await reconcileBuiltinMigrationsFromMarket({ pluginsDir, specs: options.migrationSpecs, doc, installOne: state.revocationWarning ? null : installOne, onConfigChanged, nowFn: () => toTimestamp(nowFn()) });
       if (migrated.length > 0) {
         await Promise.resolve();
         if (onConfigChanged) await onConfigChanged();
@@ -227,6 +228,7 @@ export function createMarketService(options = {}) {
 
       const revoked = await refreshRevocations({ downloader, revokedUrl, trust, saved: state.revocations, now, index: opened.doc });
       const nextRevocations = revoked.revocations;
+      const autoUpdating = shouldAutoUpdate && !revoked.warning;
 
       mkdirSync(dataDir, { recursive: true });
       writeFileSync(join(dataDir, INDEX_FILE), indexText, "utf8");
@@ -236,7 +238,7 @@ export function createMarketService(options = {}) {
         writeFileSync(join(dataDir, REVOKED_SIG_FILE), `${JSON.stringify(revoked.signature, null, 2)}\n`, "utf8");
       }
       const migratedOfficial = reconcileOfficialMarketFlags({ pluginsDir, doc: opened.doc, trustedAuthors: state.trustedAuthors });
-      await reconcileBuiltinMigrationsFromMarket({ pluginsDir, specs: options.migrationSpecs, doc: opened.doc, installOne, onConfigChanged, nowFn: () => toTimestamp(nowFn()) });
+      await reconcileBuiltinMigrationsFromMarket({ pluginsDir, specs: options.migrationSpecs, doc: opened.doc, installOne: revoked.warning ? null : installOne, onConfigChanged, nowFn: () => toTimestamp(nowFn()) });
 
       let nextRevokedDisabled = { ...state.revokedDisabled };
       let disabledCount = 0;
@@ -258,7 +260,7 @@ export function createMarketService(options = {}) {
 
       let nextTrustedAuthors = state.trustedAuthors;
       let upgraded = [];
-      if (shouldAutoUpdate) {
+      if (autoUpdating) {
         const autoRes = await runSilentAutoUpdates({
           doc: opened.doc,
           revocations: nextRevocations,
@@ -272,7 +274,7 @@ export function createMarketService(options = {}) {
         nextTrustedAuthors = autoRes.trustedAuthors;
         nextRevokedDisabled = autoRes.revokedDisabled;
       }
-      const actionUpgrades = await marketActions.sync(opened.doc, { now, revocations: nextRevocations, update: shouldAutoUpdate });
+      const actionUpgrades = await marketActions.sync(opened.doc, { now, revocations: nextRevocations, update: autoUpdating });
 
       writeState(dataDir, {
         ...state,
@@ -283,6 +285,7 @@ export function createMarketService(options = {}) {
         updatedAt: toTimestamp(now),
         lastError: null,
         revocationWarning: revoked.warning,
+        revocationWarningSince: warningSince(state, revoked.warning, toTimestamp(now)),
         lastSource: downloader.last() ?? state.lastSource,
         autoUpdated: mergeAutoUpdated(readState(dataDir).autoUpdated, [...upgraded, ...actionUpgrades], toTimestamp(now)),
       });

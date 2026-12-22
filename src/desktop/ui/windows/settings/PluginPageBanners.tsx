@@ -5,6 +5,7 @@ import { Markdown } from "../../components/markdown/Markdown";
 import { useLocale, useTranslation } from "../../i18n";
 import { exitPluginSafeMode, type HostNodeStatus } from "../../features/plugin-kernel/api";
 import { restartApp } from "../../lib/crash-report/api";
+import { AutoUpdatePausedBanner } from "./AutoUpdatePausedBanner";
 import { changelogBetween } from "./marketAutoUpdated";
 import type { InstalledEntry } from "./pluginEntries";
 import { marketClient, openHttpUrl, openPluginDocs } from "./pluginMarketActions";
@@ -303,6 +304,7 @@ export function PluginPageBanners({ view, hostOff, node, onRetryNode, onImported
     );
   }
   banners.push(<PluginUpdatesBanner key="updates" entries={updates} live={live} onUpdate={onUpdate} onUpdated={onUpdated} />);
+  if (live) banners.push(<AutoUpdatePausedBanner key="auto-update-paused" />);
   if (live) banners.push(<AutoUpdatedBanner key="auto-updated" />);
   if (live) banners.push(<PluginRosterBanners key="roster" onOpenMarket={onOpenMarket} />);
   return <>{banners}</>;
