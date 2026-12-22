@@ -3,9 +3,9 @@
 ; Fuyu (old Fuyu.lnk shortcuts are renamed on update and removed on uninstall), so a real uninstall
 ; runs --uninstall-cleanup before deleting the binary or $APPDATA, and so bin\fuyu.exe can be
 ; replaced or uninstalled even while an external MCP client keeps it running (rename to *.old and
-; clean leftovers). Every change is marked "Fuyu:". When @tauri-apps/cli is upgraded, copy that
-; version's template and redo them (tests/scripts/build/nsis-template.test.mjs fails until the
-; version above matches).
+; clean leftovers), and so launch at startup survives an upgrade or reinstall. Every change is
+; marked "Fuyu:". When @tauri-apps/cli is upgraded, copy that version's template and redo them
+; (tests/scripts/build/nsis-template.test.mjs fails until the version above matches).
 
 Unicode true
 ManifestDPIAware true
@@ -77,6 +77,8 @@ ${StrLoc}
 !define MANUKEY "Software\${MANUFACTURER}"
 !define MANUPRODUCTKEY "${MANUKEY}\${PRODUCTNAME}"
 !define UNINSTALLERSIGNCOMMAND "{{uninstaller_sign_cmd}}"
+!define RUNKEY "Software\Microsoft\Windows\CurrentVersion\Run"
+!define STARTUPAPPROVEDKEY "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
 !define ESTIMATEDSIZE "{{estimated_size}}"
 !define STARTMENUFOLDER "{{start_menu_folder}}"
 
@@ -114,6 +116,45 @@ Name "${PRODUCTNAME}"
     Delete "${dir}\${PRODUCTNAME}.lnk"
   ${EndIf}
 !macroend
+
+; Fuyu: autostart-macros start
+; Fuyu: the HKCU Run entry found before the installer uninstalls the old version, and its folder.
+Var AutostartCommand
+Var AutostartDir
+
+; Fuyu: uninstallers released so far delete the Run entry even when they run as part of an upgrade,
+; downgrade or passive reinstall, so the installer keeps a copy and puts it back. A missing entry
+; sets the error flag, which PageLeaveReinstall would take for a failed uninstall.
+!macro RememberAutostart dir
+  ReadRegStr $AutostartCommand HKCU "${RUNKEY}" "${PRODUCTNAME}"
+  ClearErrors
+  StrCpy $AutostartDir "${dir}"
+!macroend
+
+; Fuyu: the entry follows the app when another install folder was chosen; an entry that starts some
+; other copy goes back unchanged.
+!macro RestoreAutostart
+  ${If} $AutostartCommand != ""
+    ${If} $AutostartDir != ""
+    ${AndIf} $AutostartDir != $INSTDIR
+      ${WordReplace} "$AutostartCommand" "$AutostartDir\${MAINBINARYNAME}.exe" "$INSTDIR\${MAINBINARYNAME}.exe" "+1" $AutostartCommand
+    ${EndIf}
+    WriteRegStr HKCU "${RUNKEY}" "${PRODUCTNAME}" "$AutostartCommand"
+    StrCpy $AutostartCommand ""
+  ${EndIf}
+!macroend
+
+; Fuyu: updates keep the Run entry. Task Manager's on/off record for it goes only with a real
+; uninstall, so an app the user switched off there stays off after an upgrade or reinstall.
+!macro ForgetAutostart
+  ${If} $UpdateMode <> 1
+    DeleteRegValue HKCU "${RUNKEY}" "${PRODUCTNAME}"
+    ${If} $ReinstallMode <> 1
+      DeleteRegValue HKCU "${STARTUPAPPROVEDKEY}" "${PRODUCTNAME}"
+    ${EndIf}
+  ${EndIf}
+!macroend
+; Fuyu: autostart-macros end
 
 ; Fuyu: busy-file-macros start
 ; Fuyu: remove leftover rotated .old binaries in bin\ once earlier processes have exited.
@@ -542,6 +583,7 @@ Function PageLeaveReinstall
         ${If} $R0 <> 0
         ${OrIf} $PassiveMode = 1
           StrCpy $R1 "$R1 /REINSTALL"
+          !insertmacro RememberAutostart "$4"
         ${EndIf}
       ${EndIf}
       ${IfThen} $PassiveMode = 1 ${|} StrCpy $R1 "$R1 /P" ${|} ; append /P
@@ -555,6 +597,9 @@ Function PageLeaveReinstall
 
     ${If} $0 <> 0
     ${OrIf} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+      ; Fuyu: the old version is still there, so it keeps starting with Windows.
+      !insertmacro RestoreAutostart
+
       ; User cancelled wix uninstaller? return to select un/reinstall page
       ${If} $WixMode = 1
       ${AndIf} $0 = 1602
@@ -951,6 +996,9 @@ Section Install
     Call CreateOrUpdateDesktopShortcut
   ${EndIf}
 
+  ; Fuyu: put launch at startup back if the old version was uninstalled first.
+  !insertmacro RestoreAutostart
+
   !ifmacrodef NSIS_HOOK_POSTINSTALL
     !insertmacro NSIS_HOOK_POSTINSTALL
   !endif
@@ -1109,9 +1157,8 @@ Section Uninstall
   ; This ensures the program does not launch automatically after uninstallation if it exists.
   ; If it doesn't exist, it does nothing.
   ; We do this when not updating (to preserve the registry value on updates)
-  ${If} $UpdateMode <> 1
-    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}"
-  ${EndIf}
+  ; Fuyu: also clears Task Manager's record on a real uninstall; see ForgetAutostart.
+  !insertmacro ForgetAutostart
 
   ; Delete app data if the checkbox is selected
   ; and if not updating
