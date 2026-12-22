@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { enterTarget } from "../../../plugins/v3/official/file-search/src/model.ts";
 import { scanRecentFiles } from "../../../plugins/v3/official/file-search/src/recent.ts";
 import { apply as applyIssues } from "../../../plugins/v3/official/github-issues/src/host.ts";
 import { runOfficialHost } from "./officialHostHarness.mjs";
@@ -25,6 +26,15 @@ test("file search: the newest download is listed even in a crowded folder", () =
   }
   writeFileSync(join(downloads, "z-new.pdf"), "");
   assert.equal(scanRecentFiles(process.platform, home, 8)[0].name, "z-new.pdf");
+});
+
+test("file search: Enter only opens a result of the text being shown", () => {
+  const hits = [{ path: "/a", name: "a", folder: "/", isDir: false }];
+  const result = { query: "old", status: "ok", backend: "es", hits, truncated: false, canStart: false, message: "" };
+  assert.equal(enterTarget(hits, 0, "new", result), undefined);
+  assert.equal(enterTarget(hits, 0, " old ", result), hits[0]);
+  assert.equal(enterTarget(hits, 0, "", null), hits[0]);
+  assert.equal(enterTarget(hits, -1, "old", result), undefined);
 });
 
 const app = (dir, name) => writeFileSync(join(dir, `${name}.lnk`), "");

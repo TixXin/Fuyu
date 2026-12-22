@@ -238,6 +238,17 @@ export function fileKindOf(hit: Pick<FileHit, "name" | "isDir">): FileKind {
   return "other";
 }
 
+export function enterTarget(
+  hits: readonly FileHit[],
+  index: number,
+  query: string,
+  result: SearchResult | null,
+): FileHit | undefined {
+  const wanted = query.trim();
+  if (index < 0 || (wanted && result?.query !== wanted)) return undefined;
+  return hits[index];
+}
+
 export function shortenFolder(folder: string, homeDir: string): string {
   if (!folder) return "";
   if (homeDir && (folder === homeDir || folder.startsWith(`${homeDir}/`) || folder.startsWith(`${homeDir}\\`))) {
