@@ -6,10 +6,11 @@ use std::{
 pub const OVERLOADED: &str = "the machine was too busy to run it";
 
 const SAMPLE: Duration = Duration::from_millis(60);
-const LONGEST_SAMPLE: Duration = Duration::from_secs(2);
+const LONGEST_SAMPLE: Duration = Duration::from_millis(250);
 const PREEMPTED: Duration = Duration::from_millis(1);
 const BUSY: f64 = 1.5;
 const MOST: f64 = 20.0;
+const ACTIVE_SHARE: u32 = 100;
 
 pub fn overloaded(reason: &str) -> bool {
     reason.contains(OVERLOADED)
@@ -70,19 +71,60 @@ impl Patience {
         }
     }
 
-    pub(crate) fn wall(&self) -> Duration {
-        self.wall
-    }
-
     pub(crate) fn evidence(&self) -> String {
         let cpu = self.cpu.map_or_else(|| "unknown".to_owned(), |cpu| format!("{} ms", cpu.as_millis()));
         format!("host CPU {cpu} in {:.1} s, slowdown up to {:.1}x", self.wall.as_secs_f64(), self.worst)
     }
 }
 
+#[derive(Debug)]
+pub(crate) struct Startup {
+    quiet_limit: Duration,
+    longest: Duration,
+    cpu_at_start: Option<Duration>,
+    cpu_last: Option<Duration>,
+    cpu: Option<Duration>,
+    quiet: Duration,
+    wall: Duration,
+    reports: u32,
+}
+
+impl Startup {
+    pub(crate) fn new(quiet_limit: Duration, longest: Duration, cpu: Option<Duration>) -> Self {
+        Self { quiet_limit, longest, cpu_at_start: cpu, cpu_last: cpu, cpu: None, quiet: Duration::ZERO, wall: Duration::ZERO, reports: 0 }
+    }
+
+    pub(crate) fn note(&mut self, elapsed: Duration, cpu: Option<Duration>, reports: u32) -> Verdict {
+        self.wall += elapsed;
+        self.reports = self.reports.saturating_add(reports);
+        let used = cpu.zip(self.cpu_last).map(|(now, before)| now.saturating_sub(before));
+        self.cpu_at_start = self.cpu_at_start.or(cpu);
+        self.cpu_last = cpu.or(self.cpu_last);
+        self.cpu = cpu.zip(self.cpu_at_start).map(|(now, start)| now.saturating_sub(start));
+        let working = reports > 0 || used.is_some_and(|used| used.saturating_mul(ACTIVE_SHARE) >= elapsed);
+        self.quiet = if working { Duration::ZERO } else { self.quiet + elapsed };
+        if self.quiet >= self.quiet_limit || self.cpu.is_some_and(|cpu| cpu >= self.quiet_limit) {
+            Verdict::Stuck
+        } else if self.wall >= self.longest {
+            Verdict::Overloaded
+        } else {
+            Verdict::Wait
+        }
+    }
+
+    pub(crate) fn wall(&self) -> Duration {
+        self.wall
+    }
+
+    pub(crate) fn evidence(&self) -> String {
+        let cpu = self.cpu.map_or_else(|| "unknown".to_owned(), |cpu| format!("{} ms", cpu.as_millis()));
+        format!("host CPU {cpu} in {:.1} s, {} progress reports, no progress for {:.1} s", self.wall.as_secs_f64(), self.reports, self.quiet.as_secs_f64())
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{overloaded, slowdown, Patience, Verdict, OVERLOADED};
+    use super::{overloaded, slowdown, Patience, Startup, Verdict, OVERLOADED};
     use std::time::Duration;
 
     const SECOND: Duration = Duration::from_secs(1);
@@ -129,5 +171,39 @@ mod tests {
         assert!((1.0..=20.0).contains(&slowdown()));
         assert!(overloaded(&format!("the plugin host was not ready in 300 s; {OVERLOADED}")));
         assert!(!overloaded("the plugin host did not answer 3 heartbeats in a row (3000 ms each)"));
+    }
+
+    fn start_until_decided(cpu_per_tick: Duration, reports_every: Option<u32>) -> (u32, Verdict) {
+        let mut startup = Startup::new(60 * SECOND, 300 * SECOND, Some(Duration::ZERO));
+        for tick in 1..=100 {
+            let reports = u32::from(reports_every.is_some_and(|every| tick % every == 0));
+            let verdict = startup.note(6 * SECOND, Some(cpu_per_tick * tick), reports);
+            if verdict != Verdict::Wait {
+                return (tick, verdict);
+            }
+        }
+        panic!("never decided");
+    }
+
+    #[test]
+    fn a_start_that_uses_no_cpu_and_reports_nothing_is_stuck_after_a_minute() {
+        assert_eq!(start_until_decided(Duration::ZERO, None), (10, Verdict::Stuck));
+        assert_eq!(start_until_decided(Duration::from_millis(20), None), (10, Verdict::Stuck));
+    }
+
+    #[test]
+    fn a_slow_start_that_keeps_using_cpu_is_waited_for_and_only_then_called_overloaded() {
+        assert_eq!(start_until_decided(Duration::from_millis(200), None), (50, Verdict::Overloaded));
+    }
+
+    #[test]
+    fn a_slow_start_that_keeps_reporting_progress_is_waited_for_without_cpu() {
+        assert_eq!(start_until_decided(Duration::ZERO, Some(9)), (50, Verdict::Overloaded));
+        assert_eq!(start_until_decided(Duration::ZERO, Some(11)), (10, Verdict::Stuck));
+    }
+
+    #[test]
+    fn a_start_that_burns_a_minute_of_cpu_is_stuck_however_busy_it_looks() {
+        assert_eq!(start_until_decided(10 * SECOND, None), (6, Verdict::Stuck));
     }
 }

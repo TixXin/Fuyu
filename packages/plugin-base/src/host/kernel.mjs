@@ -52,7 +52,7 @@ export async function startHost({
   interceptNet = false, strictNet = false, clock = globalThis, now = Date.now, tier = "all", onlyPlugin = null, remote = null,
   memorySampling = true, idleCheckMs = undefined, upgradeTimeoutMs = undefined, suspendTimeoutMs = undefined, maxSnapshotBytes = undefined,
   enableWorkerPool = true, workerPoolOptions = {}, initialSnapshots = null, rustAllowlist = undefined, mainHostOfficialAllowlist = undefined,
-  migrationSpecs = undefined, migrationClock = undefined, migrationWatchdogMs = undefined,
+  migrationSpecs = undefined, migrationClock = undefined, migrationWatchdogMs = undefined, onProgress = () => {},
 } = {}) {
   if (!dir) throw new Error("startHost needs the directory that holds the plugin configuration");
   if (!TIERS.includes(tier)) throw new Error(`unknown tier ${tier}; use ${TIERS.join(", ")}`);
@@ -231,6 +231,7 @@ export async function startHost({
       if (rpc) pluginWindows.attach(rpc);
     }
     await ctx.use(Loader);
+    onProgress("loader");
     trackImportErrors(ctx);
     if (devLog && devTools) ctx.effect(() => new devTools.DevPerf({ devLog, usage }).install(ctx), "development performance");
     gate.install(ctx);
@@ -293,6 +294,7 @@ export async function startHost({
       isWorker, isSubHost, pluginsFileUrl: PLUGINS_FILE, config, catalog, dir, dataDir, appVersion, tier, onlyPlugin, workerPoolEnabled,
       mainHostOfficialAllowlist, migrationSpecs, migrationClock, migrationWatchdogMs, now, ctx, services, rpc, entryOfId, watch, watchConfig, devLog, devTools,
     });
+    onProgress("plugins");
     if (workerPool) await workerPool.requestSync();
     if (rpc && !isSubHost) void commands.syncIfChanged();
     const sampleMemory = () => (memory && collectModuleRoots ? memory.sample(collectModuleRoots(ctx, INTERNAL)) : Promise.resolve(null));
@@ -356,6 +358,7 @@ export async function startHost({
         await rereads();
         await unloading.settle();
         await Promise.all(ctx.loader.getTasks());
+        onProgress("applied");
         await rereads();
         await migrationWatchdog?.settle();
         if (workerPool) await workerPool.requestSync();

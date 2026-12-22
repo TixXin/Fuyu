@@ -202,6 +202,7 @@ try {
     tier: values.tier,
     onlyPlugin: values.plugin ?? null,
     enableWorkerPool: workerPoolOn,
+    onProgress: (step) => rpc.notify("starting", { step }),
     remote: link,
     rpc: hostRpc,
     initialSnapshots,
@@ -235,8 +236,8 @@ try {
     link.host = host;
     link.syncRemoteServices();
   }
+  rpc.notify("starting", { step: "kernel" });
   await host.settle();
-  await host.sampleMemory();
   if (link) {
     if (values.tier === "process") {
       for (const ext of host.extensions) {

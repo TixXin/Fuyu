@@ -218,10 +218,30 @@ fn a_host_that_spins_on_a_busy_machine_is_caught_by_the_cpu_it_used() {
 }
 
 #[test]
-fn a_slow_start_on_a_busy_machine_is_waited_for() {
-    let watched = start_on(Machine::busy(0.01), spec("late-ready"), Timing { ready_within: Duration::from_millis(500), ..fast() }, None);
+fn a_slow_start_that_keeps_using_cpu_is_waited_for() {
+    let watched = start_on(Machine::busy(0.2), spec("late-ready"), Timing { ready_within: Duration::from_millis(500), ..fast() }, None);
     let first = wait_for(&watched.states, |state| matches!(state, HostState::Ready { .. } | HostState::Down { .. }), Duration::from_secs(20));
     assert!(matches!(first, HostState::Ready { generation: 1, .. }), "{first:?}");
+    watched.supervisor.stop();
+}
+
+#[test]
+fn a_slow_start_that_reports_progress_is_waited_for_without_using_cpu() {
+    let started = Instant::now();
+    let watched = start("progress-ready", Timing { ready_within: Duration::from_secs(4), ..fast() });
+    let first = wait_for(&watched.states, |state| matches!(state, HostState::Ready { .. } | HostState::Down { .. }), Duration::from_secs(20));
+    assert!(matches!(first, HostState::Ready { generation: 1, .. }), "{first:?}");
+    assert!(started.elapsed() > Duration::from_secs(4), "ready came inside the quiet limit, so nothing was proven");
+    watched.supervisor.stop();
+}
+
+#[test]
+fn a_start_that_never_finishes_but_keeps_progressing_is_given_up_on_as_overloaded() {
+    let started = Instant::now();
+    let watched = start("progress-forever", Timing { ready_within: Duration::from_secs(4), busy_patience: Duration::from_secs(8), ..fast() });
+    let down = wait_for(&watched.states, |state| matches!(state, HostState::Down { .. }), Duration::from_secs(20));
+    assert!(started.elapsed() >= Duration::from_secs(8), "given up on after {:?}", started.elapsed());
+    assert!(matches!(&down, HostState::Down { reason, .. } if reason.contains("not ready") && overloaded(reason) && reason.contains("progress reports")), "{down:?}");
     watched.supervisor.stop();
 }
 
@@ -293,7 +313,7 @@ fn a_host_that_keeps_failing_waits_longer_each_time() {
 fn a_host_that_is_never_ready_is_given_up_on_after_the_deadline() {
     let watched = start("slow-ready", Timing { ready_within: Duration::from_millis(500), ..fast() });
     let down = wait_for(&watched.states, |state| matches!(state, HostState::Down { .. }), Duration::from_secs(10));
-    assert!(matches!(&down, HostState::Down { reason, .. } if reason.contains("not ready")), "{down:?}");
+    assert!(matches!(&down, HostState::Down { reason, .. } if reason.contains("not ready") && !overloaded(reason)), "{down:?}");
     watched.supervisor.stop();
 }
 
