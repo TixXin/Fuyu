@@ -154,7 +154,7 @@ fn remove_from_config(env: &HookEnv, switch: Option<Value>) -> Result<(), String
             root.remove("hooks");
         }
     }
-    config.save()
+    config.save_or_remove(&json!({}), &home(env.home_dir))
 }
 
 fn object_entry<'a>(parent: &'a mut Map<String, Value>, key: &str) -> Option<&'a mut Map<String, Value>> {

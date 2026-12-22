@@ -76,7 +76,11 @@ fn check(env: &HookEnv) -> HookInstallState {
 
 fn uninstall(env: &HookEnv) -> Result<(), String> {
     for home in claude_compat::home_dirs(&SPEC, env.home_dir) {
-        super::uninstall::remove_file_if_exists(&home.join(SPEC.hooks_file))?;
+        let hooks = home.join(SPEC.hooks_file);
+        if hooks.exists() {
+            super::uninstall::remove_own_file(&hooks, &home)?;
+            super::uninstall::remove_empty_dirs(&home.join(RULES_DIR), &home);
+        }
     }
     Ok(())
 }

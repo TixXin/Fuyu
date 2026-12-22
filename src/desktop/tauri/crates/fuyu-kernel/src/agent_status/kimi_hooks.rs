@@ -7,6 +7,7 @@ use super::codex_hooks::{
 use super::harness::HookEnv;
 use super::hooks_state::HookInstallState;
 use super::kimi_code::{home, PROVIDER};
+use super::uninstall::write_or_remove;
 use super::{is_island_hook_text, normalize_windows_line_endings, write_text_file, AGENT_RUNNING_NOTIFICATION_ARG};
 
 const BLOCK_BEGIN: &str = "# BEGIN Fuyu Agent Status Hooks (Kimi Code)";
@@ -98,7 +99,7 @@ pub fn uninstall_from(dir: &Path) -> Result<(), String> {
     if cleaned == content {
         return Ok(());
     }
-    write_text_file(&path, &cleaned)
+    write_or_remove(&path, &cleaned, dir)
 }
 
 pub fn check(env: &HookEnv) -> HookInstallState {

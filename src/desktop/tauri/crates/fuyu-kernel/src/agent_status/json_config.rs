@@ -5,7 +5,7 @@ use std::{
 
 use serde_json::{json, Map, Value};
 
-use super::{json_text, write_text_file};
+use super::{json_text, uninstall, write_text_file};
 
 pub struct JsonConfig {
     path: PathBuf,
@@ -38,12 +38,24 @@ impl JsonConfig {
     }
 
     pub fn save(&self) -> Result<(), String> {
+        match self.changed()? {
+            Some(next) => write_text_file(&self.path, &next),
+            None => Ok(()),
+        }
+    }
+
+    pub fn save_or_remove(&self, shell: &Value, keep: &Path) -> Result<(), String> {
+        let Some(next) = self.changed()? else {
+            return Ok(());
+        };
+        let empty = [&json!({}), shell].into_iter().any(|shell| json_text::is_only(&next, shell));
+        uninstall::write_or_remove(&self.path, if empty { "" } else { &next }, keep)
+    }
+
+    fn changed(&self) -> Result<Option<String>, String> {
         let next = json_text::rewrite(self.text.as_deref().unwrap_or_default(), &self.value)
             .map_err(|error| format!("Failed to change {}: {error}", self.name))?;
-        if self.text.as_deref() == Some(next.as_str()) {
-            return Ok(());
-        }
-        write_text_file(&self.path, &next)
+        Ok((self.text.as_deref() != Some(next.as_str())).then_some(next))
     }
 }
 

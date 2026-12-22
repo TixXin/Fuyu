@@ -54,6 +54,15 @@ pub fn uninstall_nested_json_hooks(
     label: &str,
     file_label: &str,
 ) -> Result<(), String> {
+    uninstall_nested_json_hooks_with(config_path, label, file_label, &json!({}))
+}
+
+pub fn uninstall_nested_json_hooks_with(
+    config_path: &Path,
+    label: &str,
+    file_label: &str,
+    shell: &Value,
+) -> Result<(), String> {
     let Some(mut config) = JsonConfig::open_filled(config_path, &format!("{label} {file_label}"))? else {
         return Ok(());
     };
@@ -68,7 +77,7 @@ pub fn uninstall_nested_json_hooks(
     if root.get("hooks").and_then(Value::as_object).is_some_and(Map::is_empty) {
         root.remove("hooks");
     }
-    config.save()
+    config.save_or_remove(shell, config_path.parent().unwrap_or(config_path))
 }
 
 pub const CLAUDE_CODE_WAITING_NOTIFICATIONS: &str =

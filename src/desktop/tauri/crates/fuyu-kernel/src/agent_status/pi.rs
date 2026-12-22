@@ -99,7 +99,7 @@ fn uninstall_hooks(env: &HookEnv) -> Result<(), String> {
 }
 
 pub fn uninstall_with(env: &HookEnv, vars: &impl Fn(&str) -> Option<OsString>) -> Result<(), String> {
-    super::uninstall::remove_file_if_exists(&extension_path(env.home_dir, vars))
+    super::uninstall::remove_own_file(&extension_path(env.home_dir, vars), &home_with(env.home_dir, vars))
 }
 
 pub fn install_with(env: &HookEnv, vars: &impl Fn(&str) -> Option<OsString>) -> Result<(), String> {

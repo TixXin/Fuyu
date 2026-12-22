@@ -11,7 +11,7 @@ use super::codex_hooks::{agent_running_command_with, agent_status_command};
 use super::harness::HookEnv;
 use super::hooks_state::HookInstallState;
 use super::json_config::{read_value, JsonConfig};
-use super::uninstall::remove_file_if_exists;
+use super::uninstall::{remove_empty_dirs, remove_file_if_exists};
 use super::write_text_file;
 
 pub const NAME: &str = "fuyu";
@@ -84,7 +84,7 @@ pub fn prune(gemini: &Path) -> Result<(), String> {
         return Ok(());
     }
     remove_file_if_exists(&dir.join(MANIFEST_FILE))?;
-    let _ = fs::remove_dir(&dir);
+    remove_empty_dirs(&dir, gemini);
     Ok(())
 }
 
@@ -163,7 +163,7 @@ fn remove_legacy_group(gemini: &Path) -> Result<(), String> {
     if config.root()?.remove(NAME).is_none() {
         return Ok(());
     }
-    config.save()
+    config.save_or_remove(&json!({}), gemini)
 }
 
 #[cfg(test)]

@@ -111,7 +111,9 @@ fn uninstall_hooks(env: &HookEnv) -> Result<(), String> {
 }
 
 pub fn uninstall_with(env: &HookEnv, vars: &impl Fn(&str) -> Option<OsString>) -> Result<(), String> {
-    super::uninstall::remove_file_if_exists(&plugin_path(env.home_dir, vars))
+    let config = config_dir(env.home_dir, vars);
+    let keep: &Path = if data_dir(env.home_dir, vars).is_dir() && config.starts_with(env.home_dir.join(".config")) { env.home_dir } else { &config };
+    super::uninstall::remove_own_file(&plugin_path(env.home_dir, vars), keep)
 }
 
 fn install_with(env: &HookEnv, vars: &impl Fn(&str) -> Option<OsString>) -> Result<(), String> {

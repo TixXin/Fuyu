@@ -10,6 +10,7 @@ use super::{
     codex_hooks::{append_hook_block, newline_of, remove_hook_blocks, tables_of_others, toml_basic_string, BlockEnd},
     codex_usage::codex_home,
     json_text,
+    uninstall::write_or_remove,
     write_text_file,
 };
 
@@ -154,11 +155,24 @@ fn install_json(client: McpClient, path: &Path, server: &McpServer) -> Result<()
 fn uninstall_json(path: &Path) -> Result<(), String> {
     let Some(text) = read_optional(path)? else { return Ok(()) };
     let mut root = parse_json(path, &text)?;
-    let removed = root.get_mut(SERVER_KEY).and_then(Value::as_object_mut).and_then(|servers| servers.remove(SERVER_NAME));
-    if removed.is_none() {
+    let Some(servers) = root.get_mut(SERVER_KEY).and_then(Value::as_object_mut) else { return Ok(()) };
+    if servers.remove(SERVER_NAME).is_none() {
         return Ok(());
     }
-    write_json(path, &text, &root)
+    if servers.is_empty() {
+        if let Some(root) = root.as_object_mut() {
+            root.remove(SERVER_KEY);
+        }
+    }
+    let next = json_text::rewrite(&text, &root).map_err(|error| format!("Could not change {}: {error}", path.display()))?;
+    write_rest(path, if json_text::is_only(&next, &json!({})) { "" } else { &next })
+}
+
+fn write_rest(path: &Path, next: &str) -> Result<(), String> {
+    if !next.is_empty() {
+        backup(path)?;
+    }
+    write_or_remove(path, next, path.parent().unwrap_or(path))
 }
 
 fn state_json(path: &Path, server: Option<&McpServer>) -> McpState {
@@ -224,8 +238,7 @@ fn uninstall_codex(path: &Path) -> Result<(), String> {
     if next == content {
         return Ok(());
     }
-    backup(path)?;
-    write_text_file(path, &next)
+    write_rest(path, &next)
 }
 
 pub fn state_codex(content: &str, server: Option<&McpServer>) -> McpState {

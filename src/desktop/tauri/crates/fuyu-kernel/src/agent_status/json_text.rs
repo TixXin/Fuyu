@@ -11,6 +11,12 @@ pub fn parse(text: &str) -> Result<Value, String> {
     Plain::of(text).value()
 }
 
+pub fn is_only(text: &str, value: &Value) -> bool {
+    let expected = value.to_string();
+    let compact: String = text.trim_start_matches('\u{feff}').split_whitespace().collect();
+    compact == expected
+}
+
 pub fn rewrite(text: &str, target: &Value) -> Result<String, String> {
     let plain = Plain::of(text);
     if plain.comments.is_empty() && plain.structure.trim().is_empty() {

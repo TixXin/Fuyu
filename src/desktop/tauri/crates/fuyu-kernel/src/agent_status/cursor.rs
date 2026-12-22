@@ -91,17 +91,18 @@ fn uninstall(env: &HookEnv) -> Result<(), String> {
 }
 
 pub fn install_into(dir: &Path, entries: &[(&'static str, Value)]) -> Result<(), String> {
-    let path = dir.join(HOOKS_FILE);
-    if entries.is_empty() && !path.exists() {
-        return Ok(());
-    }
-    let mut config = JsonConfig::open(&path, "Cursor hooks.json")?;
+    let mut config = JsonConfig::open(&dir.join(HOOKS_FILE), "Cursor hooks.json")?;
+    config.root()?.entry("version").or_insert(json!(1));
     merge_hooks(&mut config.value, entries)?;
     config.save()
 }
 
 pub fn uninstall_from(dir: &Path) -> Result<(), String> {
-    install_into(dir, &[])
+    let Some(mut config) = JsonConfig::open_filled(&dir.join(HOOKS_FILE), "Cursor hooks.json")? else {
+        return Ok(());
+    };
+    merge_hooks(&mut config.value, &[])?;
+    config.save_or_remove(&json!({ "version": 1 }), dir)
 }
 
 pub fn remove_legacy_approval_hooks(home_dir: &Path) -> Result<bool, String> {
@@ -166,9 +167,6 @@ pub fn state_in(dir: &Path, entries: &[(&'static str, Value)]) -> HookInstallSta
 fn merge_hooks(config: &mut Value, entries: &[(&'static str, Value)]) -> Result<(), String> {
     let remove_hooks = {
         let root = config.as_object_mut().ok_or_else(|| "Cursor hooks.json must contain a JSON object.".to_string())?;
-        if !root.contains_key("version") {
-            root.insert("version".into(), json!(1));
-        }
         if root.get("hooks").is_some_and(|hooks| !hooks.is_null() && !hooks.is_object()) {
             return Err("Cursor hooks.json has a hooks value that is not an object.".into());
         }

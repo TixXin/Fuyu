@@ -8,7 +8,7 @@ use super::harness::{self, HookEnv};
 use super::snapshot::current_unix_millis;
 use super::{
     install_agent_hook_scripts, may_auto_change_hooks, remote_setup, remove_legacy_hook_scripts,
-    reply_marker, write_private_text_file, AGENT_RUNNING_SCRIPT_FILE_NAME, AGENT_STATUS_SCRIPT_FILE_NAME,
+    reply_marker, write_private_text_file, write_text_file, AGENT_RUNNING_SCRIPT_FILE_NAME, AGENT_STATUS_SCRIPT_FILE_NAME,
 };
 
 pub const UNINSTALLED_HOOKS_FILE_NAME: &str = "uninstalled-hooks.json";
@@ -67,6 +67,35 @@ pub fn remove_file_if_exists(path: &Path) -> Result<(), String> {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(format!("Failed to remove {}: {error}", path.display())),
+    }
+}
+
+pub fn remove_own_file(path: &Path, keep: &Path) -> Result<(), String> {
+    if !path.exists() {
+        return Ok(());
+    }
+    remove_file_if_exists(path)?;
+    if let Some(dir) = path.parent() {
+        remove_empty_dirs(dir, keep);
+    }
+    Ok(())
+}
+
+pub fn remove_empty_dirs(dir: &Path, keep: &Path) {
+    let mut next = Some(dir);
+    while let Some(dir) = next.filter(|dir| *dir != keep && dir.starts_with(keep)) {
+        if !fs::symlink_metadata(dir).is_ok_and(|found| found.is_dir()) || fs::remove_dir(dir).is_err() {
+            return;
+        }
+        next = dir.parent();
+    }
+}
+
+pub fn write_or_remove(path: &Path, text: &str, keep: &Path) -> Result<(), String> {
+    if text.is_empty() && fs::read_link(path).is_err() {
+        remove_own_file(path, keep)
+    } else {
+        write_text_file(path, text)
     }
 }
 
@@ -168,8 +197,8 @@ pub fn cleanup_for_app_uninstall(app_dir: &Path, home_dir: &Path, delete_data: b
         || harness::with_hooks().any(|(_, hooks)| (hooks.check)(&env).is_installed());
     let had_reply_marker = previous.reply_marker || reply_marker::is_installed_in(home_dir);
 
-    let _ = uninstall_local_hooks_in(app_dir, home_dir);
     let _ = reply_marker::set_local(home_dir, false);
+    let _ = uninstall_local_hooks_in(app_dir, home_dir);
     let _ = super::mcp_config::uninstall_everywhere(home_dir);
 
     let marker_path = app_dir.join(UNINSTALLED_HOOKS_FILE_NAME);

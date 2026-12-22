@@ -86,10 +86,16 @@ pub fn upgrade_exec_form_hooks(app_dir: &Path, home_dir: &Path) -> Result<bool, 
 }
 
 fn uninstall(env: &HookEnv) -> Result<(), String> {
+    let settings = settings_path(env.home_dir);
+    let had_settings = settings.exists();
     if let Some(app_dir) = env.running_script.parent() {
-        claude_statusline::uninstall(&settings_path(env.home_dir), app_dir)?;
+        claude_statusline::uninstall(&settings, app_dir)?;
     }
-    uninstall_claude_code_status_hooks(&settings_path(env.home_dir))
+    uninstall_claude_code_status_hooks(&settings)?;
+    if had_settings && !settings.exists() {
+        super::uninstall::remove_empty_dirs(&env.home_dir.join(".claude"), env.home_dir);
+    }
+    Ok(())
 }
 
 fn hooks_state(env: &HookEnv) -> HookInstallState {

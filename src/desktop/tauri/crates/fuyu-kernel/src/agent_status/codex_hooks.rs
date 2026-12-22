@@ -1,5 +1,6 @@
 use std::{fs, path::Path};
 
+use super::uninstall::write_or_remove;
 use super::{
     claude_hooks::APPROVAL_HOOK_TIMEOUT_SECONDS, write_text_file, AGENT_APPROVAL_SCRIPT_FILE_NAME,
     AGENT_RUNNING_NOTIFICATION_ARG, AGENT_SESSION_SCRIPT_FILE_NAME,
@@ -43,7 +44,7 @@ pub fn uninstall_codex_status_hooks(config_path: &Path) -> Result<(), String> {
     if cleaned == content {
         return Ok(());
     }
-    write_text_file(config_path, &cleaned)
+    write_or_remove(config_path, &cleaned, config_path.parent().unwrap_or(config_path))
 }
 
 pub fn newline_of(content: &str) -> &'static str {

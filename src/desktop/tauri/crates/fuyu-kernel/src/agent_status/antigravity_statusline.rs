@@ -104,7 +104,7 @@ pub fn uninstall(gemini_dir: &Path, app_dir: &Path) -> Result<(), String> {
                         root.remove("statusLine");
                     }
                 }
-                config.save()?;
+                config.save_or_remove(&json!({}), &cli_dir(gemini_dir))?;
             }
         }
     }

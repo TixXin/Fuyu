@@ -79,7 +79,7 @@ pub fn uninstall(settings_path: &Path, app_dir: &Path) -> Result<(), String> {
                     root.remove("statusLine");
                 }
             }
-            config.save()?;
+            config.save_or_remove(&json!({}), settings_path.parent().unwrap_or(settings_path))?;
         }
     }
     for path in [next_path, app_dir.join(INSTALLED_FILE_NAME)] {

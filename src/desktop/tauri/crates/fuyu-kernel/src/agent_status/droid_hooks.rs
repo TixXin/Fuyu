@@ -54,7 +54,7 @@ pub fn uninstall_from(dir: &Path) -> Result<(), String> {
         return Ok(());
     };
     install_claude_code_hook_events(config.root()?, Vec::new());
-    config.save()
+    config.save_or_remove(&json!({}), dir)
 }
 
 pub fn check(env: &HookEnv) -> HookInstallState {

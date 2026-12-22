@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 
 use super::claude_hooks::{
     claude_code_match_all_hook_entry, command_hook_entry, install_claude_code_hook_events,
-    uninstall_nested_json_hooks, APPROVAL_HOOK_TIMEOUT_SECONDS,
+    uninstall_nested_json_hooks_with, APPROVAL_HOOK_TIMEOUT_SECONDS,
 };
 use super::codex_hooks::{agent_running_command_with, agent_status_command};
 use super::harness::{Harness, HookEnv, Hooks, ScanRoots, StatusLight};
@@ -146,7 +146,7 @@ pub fn install_hooks(edition: &Edition, env: &HookEnv) -> Result<(), String> {
 }
 
 pub fn uninstall_hooks(edition: &Edition, env: &HookEnv) -> Result<(), String> {
-    uninstall_nested_json_hooks(&hooks_path(edition, env.home_dir), edition.label, "hooks.json")
+    uninstall_nested_json_hooks_with(&hooks_path(edition, env.home_dir), edition.label, "hooks.json", &json!({ "version": 1 }))
 }
 
 struct Saved {

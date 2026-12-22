@@ -44,7 +44,19 @@ fn json_install_creates_a_missing_file_and_uninstall_leaves_no_file_behind() {
     assert!(!path.exists());
     install(McpClient::Cursor, &path, &server()).unwrap();
     assert_eq!(read_json(&path), json!({ "mcpServers": { "fuyu": { "command": server().command, "args": ["mcp"] } } }));
-    assert!(!dir.join(".cursor").join("mcp.json.fuyu-backup").exists());
+    uninstall(McpClient::Cursor, &path).unwrap();
+    assert_eq!(fs::read_dir(dir.join(".cursor")).unwrap().count(), 0);
+
+    let mine = "{\n  // 我的\n  \"numStartups\": 3\n}\n";
+    fs::write(&path, mine).unwrap();
+    install(McpClient::Cursor, &path, &server()).unwrap();
+    uninstall(McpClient::Cursor, &path).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), mine);
+
+    let config = dir.join("config.toml");
+    install(McpClient::Codex, &config, &server()).unwrap();
+    uninstall(McpClient::Codex, &config).unwrap();
+    assert!(!config.exists() && !dir.join("config.toml.fuyu-backup").exists());
     fs::remove_dir_all(dir).unwrap();
 }
 

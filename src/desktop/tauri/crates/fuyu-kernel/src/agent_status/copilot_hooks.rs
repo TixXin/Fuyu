@@ -92,7 +92,8 @@ pub fn install(env: &HookEnv) -> Result<(), String> {
 }
 
 pub fn uninstall(env: &HookEnv) -> Result<(), String> {
-    super::uninstall::remove_file_if_exists(&home(env.home_dir).join(HOOKS_FILE))
+    let dir = home(env.home_dir);
+    super::uninstall::remove_own_file(&dir.join(HOOKS_FILE), &dir)
 }
 
 pub fn install_into(dir: &Path, config: &Value) -> Result<(), String> {

@@ -207,9 +207,7 @@ fn all_harnesses_uninstall_cleanly_while_keeping_user_configs() {
         serde_json::from_str(&fs::read_to_string(home.join(".qwen/settings.json")).unwrap()).unwrap();
     assert_eq!(qwen_json, json!({"vim": true}));
 
-    let trae_json: Value =
-        serde_json::from_str(&fs::read_to_string(home.join(".trae/hooks.json")).unwrap()).unwrap();
-    assert_eq!(trae_json, json!({"version": 1}));
+    assert!(!home.join(".trae/hooks.json").exists());
     let trae_cn_json: Value =
         serde_json::from_str(&fs::read_to_string(home.join(".trae-cn/hooks.json")).unwrap()).unwrap();
     assert_eq!(
@@ -407,7 +405,7 @@ fn app_uninstall_keeps_recovery_marker_and_restores_on_reinstall() {
 
     assert!(!running.exists() && !status.exists());
     assert!(!reply_marker::is_installed_in(&home));
-    assert!(!home.join(".grok/rules/fuyu-island.md").exists());
+    assert!(!home.join(".grok/rules").exists());
     assert!(!home.join(".claude/rules/fuyu-reply-marker.md").exists());
     assert_eq!(fs::read_to_string(home.join(".claude/CLAUDE.md")).unwrap(), "# User note\n");
     let marker: Value =
