@@ -8,9 +8,10 @@ use tauri::AppHandle;
 use windows::Win32::Foundation::{HWND, POINT, RECT};
 
 use super::{
-    geometry::island_rect,
+    geometry::cursor_on_island,
     main_window,
     state::{read_window_state, IslandMode, IslandWindowState},
+    taskbar,
 };
 use crate::win32;
 
@@ -20,12 +21,16 @@ const MAX_UNUSED_WATCH: Duration = Duration::from_secs(120);
 
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 
-fn pressed_outside(was_down: bool, is_down: bool, cursor: POINT, stage: RECT, state: IslandWindowState) -> bool {
-    let (width, height) = ((stage.right - stage.left).max(1), (stage.bottom - stage.top).max(1));
-    let island = island_rect(f64::from(stage.left), f64::from(stage.top), f64::from(width), f64::from(height), state);
-    let (x, y) = (f64::from(cursor.x) - island.left, f64::from(cursor.y) - island.top);
-    let inside = x >= 0.0 && x < island.width && y >= 0.0 && y < island.height;
-    !was_down && is_down && !inside
+pub(super) fn pressed_outside(was_down: bool, is_down: bool, cursor: POINT, stage: RECT, state: IslandWindowState) -> bool {
+    !was_down && is_down && !on_island(cursor, stage, state)
+}
+
+fn on_island(cursor: POINT, stage: RECT, state: IslandWindowState) -> bool {
+    let (left, top) = (f64::from(stage.left), f64::from(stage.top));
+    let (width, height) = (f64::from((stage.right - stage.left).max(1)), f64::from((stage.bottom - stage.top).max(1)));
+    let (x, y) = (f64::from(cursor.x), f64::from(cursor.y));
+    taskbar::cursor_on_bar_or_panel((left, top, width, height), (x, y), state)
+        .unwrap_or_else(|| cursor_on_island(left, top, width, height, x, y, state))
 }
 
 #[derive(Default)]
@@ -105,10 +110,10 @@ mod tests {
 
     #[test]
     fn a_press_beside_or_below_the_card_is_outside_though_the_window_reaches_there() {
-        for (x, y) in [(309, 50), (710, 50), (510, 200), (150, 400)] {
+        for (x, y) in [(309, 100), (711, 100), (510, 201), (150, 400)] {
             assert!(pressed_outside(false, true, POINT { x, y }, STAGE, card()), "({x}, {y})");
         }
-        for (x, y) in [(311, 0), (709, 199)] {
+        for (x, y) in [(311, 100), (709, 100), (510, 199)] {
             assert!(!pressed_outside(false, true, POINT { x, y }, STAGE, card()), "({x}, {y})");
         }
     }

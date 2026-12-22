@@ -307,6 +307,30 @@ mod tests {
     }
 
     #[test]
+    fn a_press_on_the_panel_above_the_bar_is_not_outside_the_island() {
+        use super::super::outside_click::pressed_outside;
+        use windows::Win32::Foundation::{POINT, RECT};
+
+        let stage = RECT { left: 100, top: 580, right: 920, bottom: 1040 };
+        let position = IslandPosition { edge: Some(Edge::Bottom), taskbar: true, ..IslandPosition::at(100, 580) };
+        let card = IslandWindowState {
+            mode: IslandMode::Expanded,
+            attached_edge: Some(Edge::Bottom),
+            custom_position: Some(position),
+            expanded_width: 400.0,
+            expanded_height: 110.0,
+            expanded_scale: 1.0,
+            stage_logical_width: 820.0,
+            ..IslandWindowState::default()
+        };
+        set_panel(Some(PanelSpace { lift: 49, room_left: 101, room_right: 1700 }));
+        let outside = |x: i32, y: i32| pressed_outside(false, true, POINT { x, y }, stage, card);
+        let seen = [(609, 890), (790, 920), (430, 920), (320, 950), (609, 870)].map(|(x, y)| outside(x, y));
+        set_panel(None);
+        assert_eq!(seen, [false, false, false, true, true]);
+    }
+
+    #[test]
     fn a_full_screen_app_leaves_the_island_in_its_slot_instead_of_above_the_bar() {
         let shown_at = stage_on_bar(shown(2800, 3200), (400, 44), (1200, 900));
         let fullscreen = DockState { status: DockStatus::Fullscreen, ..shown(2800, 3200) };
