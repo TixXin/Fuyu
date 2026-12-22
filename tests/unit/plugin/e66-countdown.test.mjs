@@ -263,7 +263,7 @@ test("countdown lunar support: solar/lunar conversion, yearly lunar repeat, anni
 test("countdown manifest: Day counter in English, same id, check passes", async () => {
   const manifest = JSON.parse(readFileSync(join(PLUGIN_DIR, "package.json"), "utf8"));
   assert.equal(manifest.name, "@fuyu/countdown");
-  assert.equal(manifest.version, "1.4.2");
+  assert.equal(manifest.version, "1.4.3");
   assert.ok(manifest.fuyu.provides.includes("fuyu.countdown/v1"));
   assert.equal(manifest.fuyu.displayName.en, "Day counter");
   assert.equal(manifest.fuyu.displayName["zh-CN"], "倒数日");

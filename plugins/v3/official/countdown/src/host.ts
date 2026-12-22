@@ -231,12 +231,13 @@ export function apply(ctx: Context) {
     }),
   );
 
-  ctx.clients.handle(METHODS.restoreSample, () =>
-    mutate(() => {
+  ctx.clients.handle(METHODS.restoreSample, () => {
+    if (stored.items.length > 0 && !stored.sample) return snapshot();
+    return mutate(() => {
       stored.items = sampleItems(currentLocale() === "zh-CN");
       stored.sample = true;
-    }),
-  );
+    });
+  });
 
   reportSetup();
   ctx.setTimeout(() => void remind(), 5_000);

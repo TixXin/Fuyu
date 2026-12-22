@@ -85,3 +85,17 @@ test("an advance reminder for a yearly date names this year's date", async (t) =
   assert.equal(host.notices.length, 1);
   assert.match(host.notices[0].body, /2026-11-22/);
 });
+
+test("loading the sample never replaces dates the user added", async (t) => {
+  const mine = { ...birthday, repeat: false };
+  const host = start(t, applyCountdown, { files: { "countdown.json": { items: [mine], pastMode: "hide" } } });
+  const after = await host.call("countdown:restore-sample");
+  assert.deepEqual(after.items.map((item) => item.title), ["Birthday"]);
+});
+
+test("the sample still loads into an empty list", async (t) => {
+  const host = start(t, applyCountdown, { files: { "countdown.json": { items: [] } } });
+  const after = await host.call("countdown:restore-sample");
+  assert.ok(after.items.length > 0);
+  assert.equal(after.sample, true);
+});
