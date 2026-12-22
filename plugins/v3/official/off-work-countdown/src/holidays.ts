@@ -2,6 +2,8 @@ import type { HttpFetch } from "@fuyu/plugin-base";
 import type { HolidayDay, HolidayYearData } from "./model.ts";
 
 export const HOLIDAY_CACHE_TTL_MS = 30 * 86_400_000;
+export const HOLIDAY_EMPTY_TTL_MS = 86_400_000;
+export const HOLIDAY_RECHECK_MS = 6 * 3_600_000;
 export const HOLIDAY_RETRY_DELAYS_MS = [15_000, 60_000, 300_000] as const;
 const FETCH_TIMEOUT_MS = 8_000;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -75,7 +77,7 @@ export function targetHolidayYears(at: number): number[] {
 export function isYearCacheFresh(store: HolidayCacheStore, year: number, now: number): boolean {
   const entry = store[String(year)];
   if (!entry) return false;
-  return now - entry.fetchedAt < HOLIDAY_CACHE_TTL_MS;
+  return now - entry.fetchedAt < (entry.days.length > 0 ? HOLIDAY_CACHE_TTL_MS : HOLIDAY_EMPTY_TTL_MS);
 }
 
 export async function fetchYearHolidays(

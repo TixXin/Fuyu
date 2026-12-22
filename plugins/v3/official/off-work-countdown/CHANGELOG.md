@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.2.2
+
+- 修复节假日数据只在启动时获取的问题：启动时没网、浮屿一直开着跨到 11 月或新的一年、来年放假安排公布得晚，都会把节假日当成工作日；现在每 6 小时检查一次，来年还没公布时每天再看一次。
+
+- Fixed holiday data being fetched only at startup, so holidays counted as workdays after starting offline, after running into November or a new year, or when next year was announced late; it is now checked every 6 hours, and a year that is not announced yet is asked for again daily.
+
 ## 0.2.1
 
 - 优化倒计时刷新：收起条与下班气泡关闭时不再启动后台定时器，窗口隐藏时自动暂停按秒刷新。
