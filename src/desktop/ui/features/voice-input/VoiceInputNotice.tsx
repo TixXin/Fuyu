@@ -34,6 +34,7 @@ export function VoiceInputNotice({ voice, actions }: { voice: VoiceInputControll
         <input
           className="voice-notice__input"
           value={voice.draft}
+          readOnly={view.saving}
           aria-label={t.editLabel}
           title={t.editLabel}
           onPointerDown={(event) => { event.stopPropagation(); actions.requestFocus(); }}

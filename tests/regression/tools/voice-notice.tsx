@@ -70,6 +70,7 @@ try {
   await press("Enter", { repeat: true });
   await press("Enter");
   check(added.join(",") === "买牛奶", "还没存完时再按回车不会存第二条");
+  check(input()?.readOnly === true, "还没存完时不能再改草稿，免得新改的字没存上");
   await act(async () => { finish(); });
   check(await until(() => note() === "已存为待办"), "存完后提示");
 
@@ -77,7 +78,7 @@ try {
   await say("订会议室");
   await press("Enter");
   check(await until(() => note() !== ""), "存不进去时说明原因");
-  check(await until(() => input()?.value === "订会议室", 5000), "说明之后草稿还在，可以再存一次");
+  check(await until(() => input()?.value === "订会议室" && !input()?.readOnly, 5000), "说明之后草稿还在，可以再存一次");
   addTodo = async () => undefined;
   await press("Enter");
   check(await until(() => note() === "已存为待办"), "再按回车能存进去");
@@ -94,7 +95,18 @@ try {
   await press("Escape");
   check(!input(), "保存途中按 Esc 立刻关掉草稿");
   await act(async () => { failClosedSave(Object.assign(new Error("写失败"), { code: "failed" })); });
-  check(note() === "" && !input(), "关掉草稿后旧保存失败不会再弹出报错或复活草稿");
+  check(note() !== "" && !input(), "关掉草稿后旧保存失败会说明原因");
+  await say("改天再说");
+  check(!input()?.readOnly, "新草稿不受旧保存影响，可以修改");
+  await press("Escape");
+
+  let failOldSave: (error: unknown) => void = () => undefined;
+  addTodo = () => new Promise((_, reject) => { failOldSave = reject; });
+  await say("上一条");
+  await press("Enter");
+  await say("下一条");
+  await act(async () => { failOldSave(Object.assign(new Error("写失败"), { code: "failed" })); });
+  check(input()?.value === "下一条" && note() === "", "旧保存失败不会冲掉新草稿");
 
   let finishStaleSave: () => void = () => undefined;
   addTodo = () => new Promise((done) => { finishStaleSave = done; });

@@ -31,17 +31,18 @@ export function useIslandVoiceInput({ openSettings, takeClickFocus }: Host) {
   const errorText = useErrorText();
   const savingAt = useRef(-1);
 
-  const { draft, stamp, notify, complain } = voice;
+  const { draft, stamp, saving, notify, complain } = voice;
   const save = useCallback((work: () => Promise<unknown>, done: string) => {
     const at = stamp();
     if (savingAt.current === at) return;
     savingAt.current = at;
+    saving();
     work()
       .then(() => notify(done, at), (error: unknown) => complain(isTodosOff(error) ? t.todosOff : errorText(error), at))
       .finally(() => {
         if (savingAt.current === at) savingAt.current = -1;
       });
-  }, [complain, errorText, notify, stamp, t]);
+  }, [complain, errorText, notify, saving, stamp, t]);
   const actions = useMemo<VoiceDraftActions>(() => ({
     saveTodo: () => {
       const { title, project } = splitProjectPrefix(draft);

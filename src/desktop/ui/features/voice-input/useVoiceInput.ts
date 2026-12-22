@@ -8,8 +8,8 @@ const ERROR_MS = 12000;
 export type VoiceInputView =
   | { kind: "recording"; startedAtMs: number }
   | { kind: "transcribing" }
-  | { kind: "draft" }
-  | { kind: "note"; text: string }
+  | { kind: "draft"; saving?: boolean }
+  | { kind: "note"; text: string; draftBehind?: boolean }
   | { kind: "error"; error: NativeError };
 
 function logError(error: unknown) {
@@ -19,13 +19,13 @@ function logError(error: unknown) {
 export function useVoiceInput() {
   const [view, setView] = useState<VoiceInputView | null>(null);
   const [draft, setDraft] = useState("");
-  const kindRef = useRef<VoiceInputView["kind"] | null>(null);
+  const viewRef = useRef<VoiceInputView | null>(null);
   const timer = useRef(0);
   const version = useRef(0);
   const mounted = useRef(true);
 
   const show = useCallback((next: VoiceInputView | null) => {
-    kindRef.current = next?.kind ?? null;
+    viewRef.current = next;
     setView(next);
   }, []);
 
@@ -48,7 +48,7 @@ export function useVoiceInput() {
   const apply = useCallback((state: VoiceInputState) => {
     if (state.purpose !== undefined || !mounted.current) return;
     if (state.phase === "idle") {
-      if (kindRef.current === "recording" || kindRef.current === "transcribing") {
+      if (viewRef.current?.kind === "recording" || viewRef.current?.kind === "transcribing") {
         version.current += 1;
         window.clearTimeout(timer.current);
         show(null);
@@ -92,6 +92,9 @@ export function useVoiceInput() {
   }, []);
 
   const stamp = useCallback(() => version.current, []);
+  const saving = useCallback(() => {
+    if (viewRef.current?.kind === "draft") show({ kind: "draft", saving: true });
+  }, [show]);
   const stop = useCallback(() => { void toggleVoiceInput().catch(logError); }, []);
   const cancel = useCallback(() => { void cancelVoiceInput().catch(logError); }, []);
 
@@ -100,17 +103,22 @@ export function useVoiceInput() {
     flash({ kind: "note", text }, NOTE_MS);
   }, [flash]);
 
-  const complain = useCallback((text: string, at?: number) => {
-    if (!mounted.current || (at !== undefined && at !== version.current)) return;
+  const complain = useCallback((text: string, at: number) => {
+    if (!mounted.current || at !== version.current) {
+      logError(text);
+      const current = viewRef.current;
+      if (mounted.current && (!current || (current.kind === "note" && !current.draftBehind))) flash({ kind: "note", text }, ERROR_MS);
+      return;
+    }
     const next = ++version.current;
     window.clearTimeout(timer.current);
-    show({ kind: "note", text });
+    show({ kind: "note", text, draftBehind: true });
     timer.current = window.setTimeout(() => {
       if (mounted.current && version.current === next) show({ kind: "draft" });
     }, NOTE_MS);
-  }, [show]);
+  }, [flash, show]);
 
-  return { view, draft, setDraft, stamp, dismiss, stop, cancel, notify, complain };
+  return { view, draft, setDraft, stamp, saving, dismiss, stop, cancel, notify, complain };
 }
 
 export type VoiceInputController = ReturnType<typeof useVoiceInput>;
