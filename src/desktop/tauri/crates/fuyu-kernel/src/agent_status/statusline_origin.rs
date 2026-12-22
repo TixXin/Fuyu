@@ -39,9 +39,13 @@ impl StatuslineOrigin {
         Ok(())
     }
 
-    fn next(&self, app_dir: &Path) -> Option<String> {
-        let text = fs::read_to_string(app_dir.join(self.next_file)).ok()?;
-        Some(text.trim().to_string()).filter(|text| !text.is_empty())
+    fn next(&self, app_dir: &Path) -> Result<Option<String>, String> {
+        let path = app_dir.join(self.next_file);
+        match fs::read_to_string(&path) {
+            Ok(text) => Ok(Some(text.trim().to_string()).filter(|text| !text.is_empty())),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(format!("Failed to read {}: {error}", path.display())),
+        }
     }
 
     fn restore(&self, settings: &Path, next: Option<&str>) -> Result<bool, String> {
@@ -69,7 +73,7 @@ impl StatuslineOrigin {
     pub fn leave_previous(&self, settings: &Path, app_dir: &Path) -> Result<(), String> {
         match self.recorded(app_dir).filter(|previous| !same_file(previous, settings)) {
             Some(previous) => self
-                .restore(&previous, self.next(app_dir).as_deref())
+                .restore(&previous, self.next(app_dir)?.as_deref())
                 .map(|_| ())
                 .map_err(|error| format!("{}: {error}", previous.display())),
             None => Ok(()),
@@ -77,7 +81,7 @@ impl StatuslineOrigin {
     }
 
     pub fn uninstall(&self, settings: &Path, app_dir: &Path) -> Result<(), String> {
-        let next = self.next(app_dir);
+        let next = self.next(app_dir)?;
         self.leave_previous(settings, app_dir)?;
         let restored = self.restore(settings, next.as_deref())?;
         let marker = app_dir.join(self.installed_file);

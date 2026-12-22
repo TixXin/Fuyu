@@ -8,17 +8,18 @@ use serde_json::{json, Value};
 use super::harness::HookEnv;
 use super::hooks_state::HookInstallState;
 use super::json_config::JsonConfig;
-use super::{dsh, write_text_file};
+use super::uninstall::remove_file_if_exists;
+use super::{dsh, dsh_patch, write_text_file};
 
 pub const PLUGIN_DIR_NAME: &str = "dsh-plugin";
 pub const ENTRY_FILE_NAME: &str = "index.js";
 const MANIFEST_FILE_NAME: &str = "package.json";
 const PATCH_FILE_NAME: &str = "cordis.patch.yml";
 const PROFILE_FILES: [&str; 2] = ["cordis.patch.yml", "cordis.yml"];
-const PLUGIN_PACKAGE_NAME: &str = "@fuyu/dsh-plugin";
-const PLUGIN_ID: &str = "fuyu-island";
-const LEGACY_HOOKS_FILE_NAME: &str = "fuyu-dsh-hooks.json";
-const LEGACY_BRIDGE_PACKAGE: &str = "dsh-hooks-claude-code";
+pub const PLUGIN_PACKAGE_NAME: &str = "@fuyu/dsh-plugin";
+pub const PLUGIN_ID: &str = "fuyu-island";
+pub const LEGACY_HOOKS_FILE_NAME: &str = "fuyu-dsh-hooks.json";
+pub const LEGACY_BRIDGE_PACKAGE: &str = "dsh-hooks-claude-code";
 const PLUGIN_TEMPLATE: &str = include_str!("hooks/fuyu-dsh-plugin.js");
 const DIR_PLACEHOLDER: &str = "\"__FUYU_DIR__\"";
 
@@ -236,128 +237,65 @@ pub fn bridge_lines(env: &HookEnv) -> Option<String> {
     home_patch_snippet(&entry)
 }
 
-fn line_indent(line: &str) -> usize {
-    line.bytes().take_while(|byte| *byte == b' ').count()
+fn read_patch(path: &Path) -> Result<Option<String>, String> {
+    match fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("Failed to read {}: {error}", path.display())),
+    }
 }
 
-fn item_is_fuyu_block(lines: &[&str]) -> bool {
-    lines.iter().any(|line| {
-        let trimmed = line.trim().trim_start_matches('-').trim();
-        matches!(trimmed, "id: fuyu-island" | "id: \"fuyu-island\"" | "id: 'fuyu-island'")
-            || (trimmed.starts_with('{') && trimmed.contains("id:") && trimmed.contains(PLUGIN_ID))
-            || trimmed.contains(PLUGIN_PACKAGE_NAME)
-            || trimmed.contains(LEGACY_BRIDGE_PACKAGE)
-            || trimmed.contains(LEGACY_HOOKS_FILE_NAME)
-    })
+fn clean_patch(path: &Path, entry: &Path, is_home_patch: bool) -> Result<(), String> {
+    let Some(existing) = read_patch(path)? else {
+        return Ok(());
+    };
+    if is_home_patch && is_fuyu_managed_home_patch(&existing) {
+        return remove_file_if_exists(path);
+    }
+    let next = dsh_patch::without_fuyu(&existing);
+    if mentions_current_entry(&dsh_patch::without_comments(&next), entry) {
+        return Err(format!("{} still loads the Fuyu plugin in a form that cannot be removed automatically. Delete its {PLUGIN_ID} entry by hand, then remove the hooks again", path.display()));
+    }
+    if next == existing {
+        Ok(())
+    } else if is_home_patch && next.trim().is_empty() {
+        remove_file_if_exists(path)
+    } else {
+        write_text_file(path, &next)
+    }
 }
 
-pub fn remove_fuyu_from_patch(text: &str) -> String {
-    let lines: Vec<&str> = text.split_inclusive('\n').collect();
-    let mut kept_first: Vec<&str> = Vec::new();
-    let mut index = 0;
-    while index < lines.len() {
-        let line = lines[index];
-        let trimmed = line.trim();
-        let indent = line_indent(line);
-        let is_seq_item = trimmed == "-" || trimmed.starts_with("- ");
-        let is_insert_header = trimmed == "- insert:" || trimmed.starts_with("- insert: ");
-        if is_seq_item && !is_insert_header {
-            let mut end = index + 1;
-            while end < lines.len() {
-                let next_trimmed = lines[end].trim();
-                if !next_trimmed.is_empty() && line_indent(lines[end]) <= indent {
-                    break;
-                }
-                end += 1;
-            }
-            let mut body_end = end;
-            while body_end > index + 1 && lines[body_end - 1].trim().is_empty() {
-                body_end -= 1;
-            }
-            if item_is_fuyu_block(&lines[index..body_end]) {
-                index = body_end;
-                continue;
-            }
-        }
-        kept_first.push(line);
-        index += 1;
+fn clean_manifest(path: &Path) -> Result<(), String> {
+    if read_patch(path)?.is_none_or(|text| !text.contains(PLUGIN_PACKAGE_NAME)) {
+        return Ok(());
     }
-
-    let mut kept: Vec<&str> = Vec::new();
-    let mut pos = 0;
-    while pos < kept_first.len() {
-        let line = kept_first[pos];
-        let trimmed = line.trim();
-        let indent = line_indent(line);
-        if trimmed == "- insert:" {
-            let mut child = pos + 1;
-            let mut has_child = false;
-            while child < kept_first.len() {
-                let child_trimmed = kept_first[child].trim();
-                if !child_trimmed.is_empty() {
-                    if line_indent(kept_first[child]) > indent {
-                        has_child = true;
-                    }
-                    break;
-                }
-                child += 1;
-            }
-            if !has_child {
-                pos += 1;
-                continue;
-            }
-        }
-        kept.push(line);
-        pos += 1;
+    let Some(mut manifest) = JsonConfig::open_filled(path, "DeepSeek Harness package.json")? else {
+        return Ok(());
+    };
+    if let Some(Value::Array(bundles)) = manifest.value.pointer_mut("/dsh/profile/bundles") {
+        bundles.retain(|item| item.as_str() != Some(PLUGIN_PACKAGE_NAME));
+        manifest.save()?;
     }
-
-    kept.concat()
+    Ok(())
 }
 
 pub fn uninstall_hooks(env: &HookEnv) -> Result<(), String> {
+    let entry = entry_file(env);
+    let mut errors = Vec::new();
+    for home in installed_homes(env.home_dir) {
+        errors.extend(clean_patch(&home.join(PATCH_FILE_NAME), &entry, true).err());
+        errors.extend(profile_patch_files(&home).iter().filter_map(|path| clean_patch(path, &entry, false).err()));
+        errors.extend(profile_manifests(&home).iter().filter_map(|path| clean_manifest(path).err()));
+    }
+    if !errors.is_empty() {
+        return Err(errors.join("; "));
+    }
+    remove_file_if_exists(&legacy_hooks_file(env))?;
     let dir = plugin_dir(env);
     match fs::remove_dir_all(&dir) {
-        Ok(()) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => return Err(format!("Failed to remove {}: {error}", dir.display())),
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(format!("Failed to remove {}: {error}", dir.display())),
+        _ => Ok(()),
     }
-    super::uninstall::remove_file_if_exists(&legacy_hooks_file(env))?;
-
-    for home in installed_homes(env.home_dir) {
-        let home_patch = home.join(PATCH_FILE_NAME);
-        if let Ok(existing) = fs::read_to_string(&home_patch) {
-            if is_fuyu_managed_home_patch(&existing) {
-                super::uninstall::remove_file_if_exists(&home_patch)?;
-            } else {
-                let next = remove_fuyu_from_patch(&existing);
-                if next != existing {
-                    if next.trim().is_empty() {
-                        super::uninstall::remove_file_if_exists(&home_patch)?;
-                    } else {
-                        write_text_file(&home_patch, &next)?;
-                    }
-                }
-            }
-        }
-        for profile_patch in profile_patch_files(&home) {
-            if let Ok(existing) = fs::read_to_string(&profile_patch) {
-                let next = remove_fuyu_from_patch(&existing);
-                if next != existing {
-                    write_text_file(&profile_patch, &next)?;
-                }
-            }
-        }
-        for manifest_path in profile_manifests(&home) {
-            let Ok(Some(mut manifest)) = JsonConfig::open_filled(&manifest_path, "DeepSeek Harness package.json") else {
-                continue;
-            };
-            if let Some(Value::Array(bundles)) = manifest.value.pointer_mut("/dsh/profile/bundles") {
-                bundles.retain(|item| item.as_str() != Some(PLUGIN_PACKAGE_NAME));
-                manifest.save()?;
-            }
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]

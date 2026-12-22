@@ -341,6 +341,7 @@ export type ErrorCode =
   | "profile.download"
   | "agentConfigDirs.notAbsolute"
   | "agentConfigDirs.notDirectory"
+  | "agentConfigDirs.oldHooks"
   | "agentConfigDirs.save"
   | "agentConfigDirs.unknownProvider"
   | "notificationVerify.badId"
@@ -853,6 +854,7 @@ export const zhCN: ErrorsText = {
     "agentConfigDirs.unknownProvider": ({ provider }) => `不认识这个 AI Agent：${provider}。`,
     "agentConfigDirs.notAbsolute": "请填写完整的文件夹路径（例如 D:\\Accounts\\.claude 或 ~/claude-work）。",
     "agentConfigDirs.notDirectory": ({ path }) => `${path} 是一个文件，不是文件夹，请选择配置目录。`,
+    "agentConfigDirs.oldHooks": ({ path }) => `已换到新文件夹，但没能清掉旧文件夹里的浮屿钩子：${path}。请换回旧文件夹，修好里面的配置后再移除钩子。`,
     "agentConfigDirs.save": "没能保存自定义配置目录设置。",
     "notificationVerify.badId": "通知验收必须提供独立的 32 位十六进制运行标识。",
     "notificationVerify.unisolated": "通知验收未隔离应用数据目录。",
@@ -1361,6 +1363,7 @@ export const en: ErrorsText = {
     "agentConfigDirs.unknownProvider": ({ provider }) => `Unknown AI Agent: ${provider}.`,
     "agentConfigDirs.notAbsolute": "Enter a full folder path (for example D:\\Accounts\\.claude or ~/claude-work).",
     "agentConfigDirs.notDirectory": ({ path }) => `${path} is a file, not a folder. Pick a config folder instead.`,
+    "agentConfigDirs.oldHooks": ({ path }) => `The folder was changed, but Fuyu's hooks could not be cleared from the old one: ${path}. Switch back, fix the config there, then remove the hooks.`,
     "agentConfigDirs.save": "Could not save the custom Agent config folders.",
     "notificationVerify.badId": "Notification verification requires an isolated 32-digit hex run ID.",
     "notificationVerify.unisolated": "Notification verification did not isolate the app data folder.",

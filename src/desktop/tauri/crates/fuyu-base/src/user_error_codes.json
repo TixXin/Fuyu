@@ -4,6 +4,7 @@
   "actionFile.tooLarge",
   "agentConfigDirs.notAbsolute",
   "agentConfigDirs.notDirectory",
+  "agentConfigDirs.oldHooks",
   "agentConfigDirs.save",
   "agentConfigDirs.unknownProvider",
   "ai.cutOff",

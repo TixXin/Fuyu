@@ -512,20 +512,24 @@ pub fn register(table: &mut CommandTable, env: AgentStatusCommandEnv) -> Result<
     })?;
 
     let fuyu_home = env.fuyu_home.clone();
+    let agent_home = env.agent_home.clone();
     table.register_typed("set_agent_config_dir", move |params: SetConfigDirParams, ctx| {
         Ok(config_dirs::set_in(
             ctx.caller.as_deref().unwrap_or_default(),
             &fuyu_home,
+            &agent_home,
             params.provider,
             params.path,
         )?)
     })?;
 
     let fuyu_home = env.fuyu_home.clone();
+    let agent_home = env.agent_home.clone();
     table.register_typed("reset_agent_config_dirs", move |_: EmptyParams, ctx| {
         Ok(config_dirs::reset_in(
             ctx.caller.as_deref().unwrap_or_default(),
             &fuyu_home,
+            &agent_home,
         )?)
     })?;
 

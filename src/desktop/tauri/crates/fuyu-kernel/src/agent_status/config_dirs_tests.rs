@@ -7,7 +7,7 @@ use std::{
 };
 
 use super::{
-    expand_user_path, read_persisted_file, require_settings_window, resolve_entries, save_to_disk,
+    clear_left_folders, expand_user_path, read_persisted_file, require_settings_window, resolve_entries, save_to_disk,
     validate_override, with_test_overrides, ConfigDirSource, FILE_NAME, PROVIDERS,
 };
 use crate::agent_status::{
@@ -236,4 +236,49 @@ fn only_settings_window_can_modify_config_dirs_and_providers_are_unique() {
     ids.sort_unstable();
     ids.dedup();
     assert_eq!(ids.len(), PROVIDERS.len());
+}
+
+#[test]
+fn changing_a_folder_takes_the_hooks_out_of_the_old_one() {
+    let temp = TempDir::new("left");
+    let (home, app) = (temp.0.join("home"), temp.0.join("fuyu"));
+    let (old, new) = (temp.0.join("old"), temp.0.join("new"));
+    for dir in [&home, &app, &old, &new, &home.join(".dsh")] {
+        fs::create_dir_all(dir).unwrap();
+    }
+    let settings = old.join("settings.json");
+    let own = "{\n  \"model\": \"opus\"\n}\n";
+    fs::write(&settings, own).unwrap();
+    let no_env = |_: &str| None::<OsString>;
+    let entries = |dir: &PathBuf| resolve_entries(&home, &BTreeMap::from([("claudeCode".to_string(), dir.clone())]), &no_env);
+    let (before, after) = (entries(&old), entries(&new));
+    with_test_overrides(&[("claudeCode", &old)], || {
+        let agents = ["claudeCode".to_string(), "dsh".to_string()];
+        let installed = crate::agent_status::per_agent_hooks::install_in(&app, &home, &agents).unwrap();
+        assert!(installed.results.iter().all(|result| result.error.is_none()));
+        let with_hooks = fs::read_to_string(&settings).unwrap();
+        assert_ne!(with_hooks, own);
+
+        clear_left_folders(&app, &home, &before, &before).unwrap();
+        assert_eq!(fs::read_to_string(&settings).unwrap(), with_hooks, "the same folder keeps its hooks");
+        clear_left_folders(&app, &home, &before, &after).unwrap();
+        assert_eq!(fs::read_to_string(&settings).unwrap(), own);
+        assert!(home.join(".dsh/cordis.patch.yml").exists(), "agents whose folder stays are left alone");
+
+        fs::write(&settings, "{ \"model\": ").unwrap();
+        let error = clear_left_folders(&app, &home, &before, &after).unwrap_err();
+        assert!(error.to_string().contains("claudeCode"), "a file that cannot be read is not passed over in silence");
+    });
+
+    let stuck = temp.0.join("stuck");
+    let patch = stuck.join("cordis.patch.yml");
+    fs::create_dir_all(&stuck).unwrap();
+    let dsh = |dir: &PathBuf| resolve_entries(&home, &BTreeMap::from([("dsh".to_string(), dir.clone())]), &no_env);
+    with_test_overrides(&[("dsh", &stuck)], || {
+        crate::agent_status::per_agent_hooks::install_in(&app, &home, &["dsh".to_string()]).unwrap();
+        fs::write(&patch, "- insert: [{ id: fuyu-island, name: \"@fuyu/dsh-plugin\" }, { id: mine, name: mine }]\n").unwrap();
+        let error = clear_left_folders(&app, &home, &dsh(&stuck), &dsh(&new)).unwrap_err();
+        assert_eq!(error.code(), "agentConfigDirs.oldHooks");
+        assert_eq!(serde_json::to_value(&error).unwrap()["args"]["path"], stuck.to_string_lossy().as_ref());
+    });
 }

@@ -526,3 +526,180 @@ fn grok_gets_the_reply_marker_again_after_its_hooks_were_removed() {
     set_local(&without_grok.home, true).unwrap();
     assert!(!without_grok.home.join(".grok").exists());
 }
+
+#[test]
+fn a_locked_status_line_record_never_drops_the_users_command() {
+    for (id, settings, next) in [
+        ("claudeCode", ".claude/settings.json", super::claude_statusline::NEXT_FILE_NAME),
+        ("antigravity", ".gemini/antigravity-cli/settings.json", super::antigravity_statusline::NEXT_FILE_NAME),
+    ] {
+        let machine = Machine::new(&format!("statusline-locked-{id}"));
+        machine.put(&[(settings, OWN_STATUSLINE)]);
+        let mine = tree(&machine.home);
+        let (hooks, env) = (hooks_of(id), machine.env());
+        (hooks.install)(&env).unwrap();
+        let next = env.running_script.with_file_name(next);
+        let saved = fs::read_to_string(&next).unwrap();
+        fs::remove_file(&next).unwrap();
+        fs::create_dir(&next).unwrap();
+        assert!((hooks.uninstall)(&env).is_err(), "{id}");
+        assert!(status_line_of(&machine.home.join(settings)).is_some_and(|line| line != "my-line --short"), "{id}: left as it was");
+        fs::remove_dir(&next).unwrap();
+        fs::write(&next, saved).unwrap();
+        (hooks.uninstall)(&env).unwrap();
+        assert_eq!(tree(&machine.home), mine, "{id}");
+    }
+}
+
+#[test]
+fn the_own_status_line_comes_back_after_the_antigravity_folder_changed() {
+    let machine = Machine::new("statusline-moved-antigravity");
+    machine.put(&[(".gemini/antigravity-cli/settings.json", OWN_STATUSLINE), ("empty/antigravity-cli/keep.txt", "")]);
+    let mine = tree(&machine.home);
+    let (hooks, env) = (hooks_of("antigravity"), machine.env());
+    (hooks.install)(&env).unwrap();
+    super::config_dirs::with_test_overrides(&[("antigravity", &machine.home.join("empty"))], || (hooks.uninstall)(&env).unwrap());
+    assert_eq!(status_line_of(&machine.home.join(".gemini/antigravity-cli/settings.json")).as_deref(), Some("my-line --short"));
+    (hooks.uninstall)(&env).unwrap();
+    assert_eq!(tree(&machine.home), mine);
+}
+
+fn dsh_after_removal(name: &str, patch: &str) -> (Result<(), String>, String, bool) {
+    let machine = Machine::new(&format!("dsh-patch-{name}"));
+    machine.put(&[(".dsh/keep.txt", "")]);
+    let (hooks, env) = (hooks_of("dsh"), machine.env());
+    (hooks.install)(&env).unwrap();
+    let entry = env.running_script.with_file_name(super::dsh_hooks::PLUGIN_DIR_NAME).join(super::dsh_hooks::ENTRY_FILE_NAME);
+    let path = machine.home.join(".dsh/cordis.patch.yml");
+    fs::write(&path, patch.replace("ENTRY", &serde_json::to_string(&entry.to_string_lossy()).unwrap())).unwrap();
+    let removed = (hooks.uninstall)(&env);
+    (removed, fs::read_to_string(&path).unwrap_or_default(), entry.exists())
+}
+
+#[test]
+fn removing_the_dsh_plugin_keeps_what_the_user_put_around_it() {
+    let cases = [
+        (
+            "group",
+            "- id: my-group\n  insert:\n    - id: fuyu-island\n      name: ENTRY\n    - id: my-plugin\n      name: my-plugin\n",
+            "- id: my-group\n  insert:\n    - id: my-plugin\n      name: my-plugin\n",
+        ),
+        (
+            "flat",
+            "- id: my-group\r\n  insert:\r\n  - id: my-plugin\r\n    name: my-plugin\r\n  - id: fuyu-island\r\n    name: ENTRY\r\n- id: other\r\n  disabled: true\r\n",
+            "- id: my-group\r\n  insert:\r\n  - id: my-plugin\r\n    name: my-plugin\r\n- id: other\r\n  disabled: true\r\n",
+        ),
+        (
+            "only ours in a group",
+            "- id: other\n  disabled: true\n- id: my-group\n  insert:\n    - id: fuyu-island\n      name: ENTRY\n",
+            "- id: other\n  disabled: true\n",
+        ),
+        (
+            "nested",
+            "- insert:\n    - id: tools\n      name: group\n      group: true\n      config:\n        - name: ENTRY\n          id: fuyu-island\n        - id: mine\n          name: mine\n",
+            "- insert:\n    - id: tools\n      name: group\n      group: true\n      config:\n        - id: mine\n          name: mine\n",
+        ),
+        (
+            "comments",
+            "# mine\n- id: my-group\n  insert:\n# first\n    - id: fuyu-island\n      name: ENTRY\n# second\n    - id: my-plugin\n      name: my-plugin\n",
+            "# mine\n- id: my-group\n  insert:\n# first\n# second\n    - id: my-plugin\n      name: my-plugin\n",
+        ),
+        (
+            "one line",
+            "- insert:\n    - { id: fuyu-island, name: ENTRY }\n    - { id: mine, name: mine }\n",
+            "- insert:\n    - { id: mine, name: mine }\n",
+        ),
+        (
+            "only a mention",
+            "- id: notes\n  config:\n    id: fuyu-island\n",
+            "- id: notes\n  config:\n    id: fuyu-island\n",
+        ),
+        (
+            "pasted",
+            "- id: session-title\n  config:\n    maxTitleBytes: 120\n- insert:\n    - id: fuyu-island\n      name: ENTRY\n",
+            "- id: session-title\n  config:\n    maxTitleBytes: 120\n",
+        ),
+    ];
+    for (name, before, after) in cases {
+        let (removed, left, plugin) = dsh_after_removal(name, before);
+        assert_eq!((removed, left.as_str(), plugin), (Ok(()), after, false), "{name}");
+    }
+}
+
+#[test]
+fn the_dsh_plugin_stays_while_a_patch_still_loads_it() {
+    for (name, patch) in [
+        ("flow group", "- { id: my-group, insert: [{ id: fuyu-island, name: ENTRY }, { id: mine, name: mine }] }\n"),
+        ("flow insert", "- insert: [{ id: fuyu-island, name: ENTRY }, { id: mine, name: mine }]\n"),
+    ] {
+        let (removed, left, plugin) = dsh_after_removal(name, patch);
+        assert!(removed.is_err() && plugin, "{name}: {removed:?}");
+        assert!(left.contains("id: mine"), "{name}: {left}");
+    }
+
+    let machine = Machine::new("dsh-unreadable");
+    machine.put(&[(".dsh/keep.txt", "")]);
+    let (hooks, env) = (hooks_of("dsh"), machine.env());
+    (hooks.install)(&env).unwrap();
+    let entry = env.running_script.with_file_name(super::dsh_hooks::PLUGIN_DIR_NAME).join(super::dsh_hooks::ENTRY_FILE_NAME);
+    let path = machine.home.join(".dsh/cordis.patch.yml");
+    let mut bytes = b"# \xd6\xd0\n".to_vec();
+    bytes.extend(fs::read(&path).unwrap());
+    fs::write(&path, &bytes).unwrap();
+    assert!((hooks.uninstall)(&env).is_err());
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    assert!(entry.exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn the_dsh_plugin_stays_while_a_linked_patch_cannot_be_changed() {
+    let machine = Machine::new("dsh-linked");
+    machine.put(&[(".dsh/keep.txt", "")]);
+    let (hooks, env) = (hooks_of("dsh"), machine.env());
+    (hooks.install)(&env).unwrap();
+    let entry = env.running_script.with_file_name(super::dsh_hooks::PLUGIN_DIR_NAME).join(super::dsh_hooks::ENTRY_FILE_NAME);
+    let (path, target) = (machine.home.join(".dsh/cordis.patch.yml"), machine.home.join("dotfiles.yml"));
+    fs::write(&target, format!("- id: other\n  disabled: true\n{}", fs::read_to_string(&path).unwrap())).unwrap();
+    fs::remove_file(&path).unwrap();
+    std::os::unix::fs::symlink(&target, &path).unwrap();
+    assert!((hooks.uninstall)(&env).is_err());
+    assert!(entry.exists());
+}
+
+#[test]
+fn codex_hooks_written_as_arrays_are_never_mixed_with_ours() {
+    let own = "Stop = [{ hooks = [{ type = \"command\", command = \"my-stop\" }] }]\n";
+    for (name, config) in [
+        ("table", format!("model = \"gpt-5\"\n\n[hooks]\n{own}")),
+        ("dotted", format!("hooks.{own}")),
+        ("inline", format!("hooks = {{ {} }}\n", own.trim_end())),
+        ("quoted", format!("[\"hooks\"]\n{own}")),
+    ] {
+        toml::from_str::<toml::Value>(&config).unwrap();
+        let machine = Machine::new(&format!("codex-array-{name}"));
+        machine.put(&[(".codex/config.toml", &config)]);
+        let (hooks, env) = (hooks_of("codex"), machine.env());
+        let path = machine.home.join(".codex/config.toml");
+        let block = super::codex_hooks::build_codex_hook_block(env.running_script, env.status_script, false);
+        let mixed = super::codex_hooks::append_hook_block(&config, &block, "\n");
+        assert!(toml::from_str::<toml::Value>(&mixed).is_err(), "{name}: the two forms cannot be mixed");
+
+        assert!((hooks.install)(&env).is_err(), "{name}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), config, "{name}");
+
+        fs::write(&path, &mixed).unwrap();
+        assert_ne!((hooks.check)(&env), HookInstallState::Current, "{name}");
+        assert!((hooks.install)(&env).is_err(), "{name}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), config, "{name}: a file broken earlier works again");
+    }
+
+    let machine = Machine::new("codex-tables");
+    let tables = "[[hooks.Stop]]\n[[hooks.Stop.hooks]]\ntype = \"command\"\ncommand = \"my-stop\"\n";
+    machine.put(&[(".codex/config.toml", tables)]);
+    let (hooks, env) = (hooks_of("codex"), machine.env());
+    (hooks.install)(&env).unwrap();
+    assert_eq!((hooks.check)(&env), HookInstallState::Current);
+    let text = fs::read_to_string(machine.home.join(".codex/config.toml")).unwrap();
+    assert_eq!(toml::from_str::<toml::Value>(&text).unwrap()["hooks"]["Stop"].as_array().unwrap().len(), 2);
+}

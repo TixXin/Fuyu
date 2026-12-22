@@ -3,12 +3,12 @@ use std::{
     ffi::OsString,
     fs,
     path::{Path, PathBuf},
-    sync::{PoisonError, RwLock},
+    sync::{Mutex, PoisonError, RwLock},
 };
 
 use serde::{Deserialize, Serialize};
 
-use crate::agent_status::env::windows_home_dir;
+use crate::agent_status::{env::windows_home_dir, may_change_hook_files, per_agent_hooks};
 use fuyu_base::user_error::UserError;
 
 pub const FILE_NAME: &str = "agent-config-dirs.json";
@@ -315,51 +315,79 @@ pub fn get_in(fuyu_home: Option<&Path>) -> Result<Vec<AgentConfigDirEntry>, User
     Ok(resolve_entries(&home_dir, &guard.overrides, &process_env))
 }
 
+pub fn clear_left_folders(
+    agent_home: &Path,
+    home_dir: &Path,
+    before: &[AgentConfigDirEntry],
+    after: &[AgentConfigDirEntry],
+) -> Result<(), UserError> {
+    let mut left = Vec::new();
+    let mut errors = Vec::new();
+    let moved = before.iter().zip(after).filter(|(old, new)| old.effective_path != new.effective_path);
+    for (old, _) in moved.filter(|(old, _)| per_agent_hooks::has_hooks(old.provider)) {
+        if let Err(error) = per_agent_hooks::uninstall_in(agent_home, home_dir, old.provider) {
+            left.push(old.effective_path.clone());
+            errors.push(format!("{}: {error}", old.provider));
+        }
+    }
+    if errors.is_empty() {
+        return Ok(());
+    }
+    Err(UserError::new("agentConfigDirs.oldHooks", "The folder was changed, but Fuyu's hooks could not be cleared from the old one.")
+        .arg("path", left.join(", "))
+        .detail(errors.join("; ")))
+}
+
+fn change_in(
+    window_label: &str,
+    fuyu_home: &Path,
+    agent_home: &Path,
+    change: impl FnOnce(&mut BTreeMap<String, PathBuf>, &Path) -> Result<(), UserError>,
+) -> Result<Vec<AgentConfigDirEntry>, UserError> {
+    static CHANGING: Mutex<()> = Mutex::new(());
+    require_settings_window(window_label)?;
+    let _one_at_a_time = CHANGING.lock().unwrap_or_else(PoisonError::into_inner);
+    let home_dir = windows_home_dir().map_err(|error| UserError::new("internal", "Could not locate your home folder.").detail(error))?;
+    let current = {
+        let mut guard = STORE.write().unwrap_or_else(PoisonError::into_inner);
+        if !guard.loaded {
+            guard.overrides = read_persisted_file(&fuyu_home.join(FILE_NAME), Some(&home_dir));
+            guard.loaded = true;
+        }
+        guard.overrides.clone()
+    };
+    let mut next = current.clone();
+    change(&mut next, &home_dir)?;
+    let before = resolve_entries(&home_dir, &current, &process_env);
+    let after = resolve_entries(&home_dir, &next, &process_env);
+    save_to_disk(fuyu_home, &next)?;
+    let cleared = if may_change_hook_files() { clear_left_folders(agent_home, &home_dir, &before, &after) } else { Ok(()) };
+    STORE.write().unwrap_or_else(PoisonError::into_inner).overrides = next;
+    invalidate_scan_caches();
+    cleared.map(|()| after)
+}
+
 pub fn set_in(
     window_label: &str,
     fuyu_home: &Path,
+    agent_home: &Path,
     provider: String,
     path: Option<String>,
 ) -> Result<Vec<AgentConfigDirEntry>, UserError> {
-    require_settings_window(window_label)?;
-    let home_dir = windows_home_dir().map_err(|error| UserError::new("internal", "Could not locate your home folder.").detail(error))?;
-    let validated = validate_override(&provider, path.as_deref(), &home_dir)?;
-
-    let mut guard = STORE.write().unwrap_or_else(PoisonError::into_inner);
-    if !guard.loaded {
-        guard.overrides = read_persisted_file(&fuyu_home.join(FILE_NAME), Some(&home_dir));
-        guard.loaded = true;
-    }
-    let mut next = guard.overrides.clone();
-    match validated {
-        Some(dir) => {
-            next.insert(provider, dir);
-        }
-        None => {
-            next.remove(&provider);
-        }
-    }
-    save_to_disk(fuyu_home, &next)?;
-    guard.overrides = next;
-    let entries = resolve_entries(&home_dir, &guard.overrides, &process_env);
-    drop(guard);
-    invalidate_scan_caches();
-    Ok(entries)
+    change_in(window_label, fuyu_home, agent_home, |overrides, home_dir| {
+        match validate_override(&provider, path.as_deref(), home_dir)? {
+            Some(dir) => overrides.insert(provider, dir),
+            None => overrides.remove(&provider),
+        };
+        Ok(())
+    })
 }
 
-pub fn reset_in(window_label: &str, fuyu_home: &Path) -> Result<Vec<AgentConfigDirEntry>, UserError> {
-    require_settings_window(window_label)?;
-    let home_dir = windows_home_dir().map_err(|error| UserError::new("internal", "Could not locate your home folder.").detail(error))?;
-
-    let mut guard = STORE.write().unwrap_or_else(PoisonError::into_inner);
-    let empty = BTreeMap::new();
-    save_to_disk(fuyu_home, &empty)?;
-    guard.overrides = empty;
-    guard.loaded = true;
-    let entries = resolve_entries(&home_dir, &guard.overrides, &process_env);
-    drop(guard);
-    invalidate_scan_caches();
-    Ok(entries)
+pub fn reset_in(window_label: &str, fuyu_home: &Path, agent_home: &Path) -> Result<Vec<AgentConfigDirEntry>, UserError> {
+    change_in(window_label, fuyu_home, agent_home, |overrides, _| {
+        overrides.clear();
+        Ok(())
+    })
 }
 
 #[cfg(test)]

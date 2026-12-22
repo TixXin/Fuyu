@@ -7,6 +7,8 @@ use std::{
 use serde_json::{json, Map, Value};
 
 use super::json_config::{read_value, JsonConfig};
+use super::statusline_origin::StatuslineOrigin;
+use super::uninstall::remove_file_if_exists;
 use super::{write_private_text_file, write_text_file};
 
 #[cfg(windows)]
@@ -21,7 +23,10 @@ const SCRIPT: &str = include_str!("hooks/fuyu-antigravity-statusline.sh");
 pub const NEXT_FILE_NAME: &str = "antigravity-statusline-next.txt";
 pub const SNAPSHOT_FILE_NAME: &str = "antigravity-statusline.json";
 pub const INSTALLED_FILE_NAME: &str = "antigravity-statusline-installed";
+const SETTINGS_NAME: &str = "Antigravity CLI settings.json";
 const MAX_SNAPSHOT_BYTES: u64 = 256 * 1024;
+pub const ORIGIN: StatuslineOrigin =
+    StatuslineOrigin { settings_name: SETTINGS_NAME, next_file: NEXT_FILE_NAME, installed_file: INSTALLED_FILE_NAME, is_ours };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StatuslineContext {
@@ -47,10 +52,11 @@ pub fn install(gemini_dir: &Path, app_dir: &Path) -> Result<(), String> {
         return Ok(());
     }
     let path = settings_path(gemini_dir);
-    let mut config = JsonConfig::open(&path, "Antigravity CLI settings.json")?;
+    let mut config = JsonConfig::open(&path, SETTINGS_NAME)?;
     let root = config.root()?;
+    ORIGIN.leave_previous(&path, app_dir)?;
     write_script(app_dir)?;
-    write_private_text_file(&app_dir.join(INSTALLED_FILE_NAME), "1")?;
+    ORIGIN.record(app_dir, &path)?;
     let ours = command(&app_dir.join(SCRIPT_FILE_NAME));
     let current = root.get("statusLine").cloned();
     let previous = current.as_ref().and_then(|line| line["command"].as_str()).map(str::to_string);
@@ -87,33 +93,8 @@ pub fn install(gemini_dir: &Path, app_dir: &Path) -> Result<(), String> {
 }
 
 pub fn uninstall(gemini_dir: &Path, app_dir: &Path) -> Result<(), String> {
-    let next_path = app_dir.join(NEXT_FILE_NAME);
-    let next = fs::read_to_string(&next_path).ok().map(|text| text.trim().to_string()).filter(|text| !text.is_empty());
-    let path = settings_path(gemini_dir);
-    if let Some(mut config) = JsonConfig::open_filled(&path, "Antigravity CLI settings.json")? {
-        if let Some(root) = config.value.as_object_mut() {
-            let ours = root.get("statusLine").and_then(|line| line["command"].as_str()).is_some_and(is_ours);
-            if ours {
-                match &next {
-                    Some(next) => {
-                        if let Some(Value::Object(line)) = root.get_mut("statusLine") {
-                            line.insert("command".into(), json!(next));
-                        }
-                    }
-                    None => {
-                        root.remove("statusLine");
-                    }
-                }
-                config.save_or_remove(&json!({}), &cli_dir(gemini_dir))?;
-            }
-        }
-    }
-    for file in [next_path, app_dir.join(INSTALLED_FILE_NAME), app_dir.join(SNAPSHOT_FILE_NAME)] {
-        if file.exists() {
-            fs::remove_file(&file).map_err(|error| format!("Failed to remove {}: {error}", file.display()))?;
-        }
-    }
-    Ok(())
+    ORIGIN.uninstall(&settings_path(gemini_dir), app_dir)?;
+    remove_file_if_exists(&app_dir.join(SNAPSHOT_FILE_NAME))
 }
 
 pub fn never_installed(gemini_dir: &Path, app_dir: &Path) -> bool {

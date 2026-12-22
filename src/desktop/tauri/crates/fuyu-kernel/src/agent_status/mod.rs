@@ -32,6 +32,7 @@ pub mod droid;
 pub mod droid_hooks;
 pub mod dsh;
 pub mod dsh_hooks;
+pub mod dsh_patch;
 pub mod editor_extension;
 pub mod editor_terminal;
 pub mod env;

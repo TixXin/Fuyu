@@ -86,6 +86,10 @@ pub fn uninstall_in(app_dir: &Path, home_dir: &Path, provider: &str) -> Result<(
     with_env(app_dir, home_dir, |env| (hooks.uninstall)(env))
 }
 
+pub fn has_hooks(provider: &str) -> bool {
+    find_hooks(provider).is_some()
+}
+
 #[cfg(test)]
 #[path = "per_agent_hooks_tests.rs"]
 mod tests;
