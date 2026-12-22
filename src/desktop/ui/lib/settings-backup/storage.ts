@@ -32,7 +32,7 @@ export function collectBackup(now = new Date()): SettingsBackup {
 
 export const SETTINGS_FILE_SYNCED_KEY = "fuyu-settings-file-synced";
 
-const SETTINGS_FILE_SYNCED_KEYS_KEY = "fuyu-settings-file-synced-keys";
+export const SETTINGS_FILE_SYNCED_KEYS_KEY = "fuyu-settings-file-synced-keys";
 
 export function readSettingsFileSyncedKeys() {
   return readString(SETTINGS_FILE_SYNCED_KEYS_KEY);
