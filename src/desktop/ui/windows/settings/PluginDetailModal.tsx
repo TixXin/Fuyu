@@ -166,7 +166,7 @@ export function PluginDetailModal({ entry, initialTab = "overview", startUninsta
           {tab === "overview" ? (
             <>
               {entry.setup ? <PluginSetupNote setup={entry.setup} onOpenSettings={() => setTab("settings")} full /> : null}
-              <PluginRowNotes status={status} onAction={onAction} full />
+              <PluginRowNotes status={status} onAction={onAction} full skip={trust === "restricted" ? "interfaceHeld" : undefined} />
               {entry.description ? <p className="plugin-dialog__desc">{entry.description}</p> : null}
               <PluginWhereLine entry={entry} stale={stale} onOpenSettings={() => setTab("settings")} />
               {trust ? <PluginTrustNote entry={entry} trust={trust} stale={stale} /> : null}

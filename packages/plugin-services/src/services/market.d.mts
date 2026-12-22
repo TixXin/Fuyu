@@ -445,6 +445,7 @@ export type MarketOfflinePackageInput = {
   fileName?: string;
   base64: string;
   expectedSha256?: string;
+  /** @deprecated Ignored. Installing never grants trust; the user trusts a plugin in Fuyu's own system dialog. */
   trusted?: boolean;
 };
 
@@ -503,8 +504,10 @@ export type MarketMethods = {
   media(params: { url: string }): MarketMedia;
   inspectPackage(params: { base64: string }): MarketInspectedPackage;
   inspectPackages(params: { files: MarketOfflinePackageInput[] }): MarketInspectedPackageBatch;
+  /** `trusted` is ignored: installing never grants trust, the user does that in Fuyu's own system dialog. */
   installMarket(params: { name: string; version?: string; source?: string; trusted?: boolean }): MarketInstallResult;
   installBundle(params: { id: string }): MarketBundleInstallResult;
+  /** `trusted` is ignored, as in `installMarket`. */
   installFile(params: { base64: string; expectedSha256?: string; trusted?: boolean }): MarketInstallResult;
   installFiles(params: { files: MarketOfflinePackageInput[]; allowMissingDependencies?: boolean; allowPartial?: boolean }): MarketBatchInstallResult;
   setManualAllowed(params: { allowed: boolean }): { manualAllowed: boolean };

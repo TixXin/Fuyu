@@ -2,6 +2,7 @@ import { TIER } from "./tiers.mjs";
 import { DEV_PREFIX, SOURCE } from "./sources.mjs";
 
 const ACTIVE = 2;
+const HELD = Object.freeze({ clients: [], slots: [], slotPoints: {}, desktopWidgets: null });
 
 export function sourcesOf(ctx, peer, gate, workerPool = null, isolated = null) {
   return () =>
@@ -39,6 +40,7 @@ export function sourcesOf(ctx, peer, gate, workerPool = null, isolated = null) {
           permissions: meta.declared?.permissions ?? [],
           active,
           dormant,
+          ...(entryTier === "restricted" ? HELD : {}),
         },
       ];
     });

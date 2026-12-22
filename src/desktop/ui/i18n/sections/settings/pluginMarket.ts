@@ -651,7 +651,7 @@ export const zhCN: SettingsPluginMarketText = {
     installing: "正在安装…",
     restricted: {
       title: "装好后先受限运行",
-      body: "它没有经过浮屿审核，所以只能读写自己的文件夹，不能运行程序，也不能用你保存的密钥；仍然可以联网。",
+      body: "它没有经过浮屿审核，信任后才加载界面，在那之前岛上、桌面和设置里都看不到它。它只能读写自己的文件夹，不能运行程序，也不能用你保存的密钥；仍然可以联网。",
       disabledHeading: "受限时，它想用的这些用不了：",
       kinds: {
         replaces: "替换浮屿自带的功能",
@@ -664,7 +664,7 @@ export const zhCN: SettingsPluginMarketText = {
         nodeApis: "运行程序、读写其他文件",
       },
       trustToggle: "信任它，不受限制地运行",
-      trustHint: "勾选后它能读写你的文件、运行程序、用你保存的密钥。只在来源可靠时勾选。",
+      trustHint: "装好后浮屿会再弹窗问你一次。信任后会加载它的界面，它能读写你的文件、运行程序、用你保存的密钥。只在来源可靠时勾选。",
       confirmTrustInstall: "信任并安装",
     },
   },
@@ -1106,7 +1106,7 @@ export const en: SettingsPluginMarketText = {
     installing: "Installing…",
     restricted: {
       title: "Starts with limited access",
-      body: "Fuyu hasn't reviewed it, so it can only read and write its own folder, and can't run programs or use your saved keys. It can still go online.",
+      body: "Fuyu hasn't reviewed it, so its interface loads only after you trust it; until then nothing shows on the island, the desktop or in settings. It can only read and write its own folder, and can't run programs or use your saved keys. It can still go online.",
       disabledHeading: "With limited access, it can't use these:",
       kinds: {
         replaces: "Replacing built-in features",
@@ -1119,7 +1119,7 @@ export const en: SettingsPluginMarketText = {
         nodeApis: "Running programs, other files",
       },
       trustToggle: "Trust it and run without limits",
-      trustHint: "When checked, it can read and write your files, run programs and use your saved keys. Only check this if you trust where it comes from.",
+      trustHint: "Fuyu asks once more in a dialog after installing. Once trusted, its interface loads and it can read and write your files, run programs and use your saved keys. Only check this if you trust where it comes from.",
       confirmTrustInstall: "Trust and install",
     },
   },

@@ -56,6 +56,17 @@ test("a plugin that waits to be needed is fine and asks nothing, it just says it
   assert.deepEqual(status, { dot: "ok", label: "dormant", note: null, attention: false });
 });
 
+test("a restricted plugin whose interface is held back says so while it runs, but never instead of a failure", () => {
+  const held = { source: "manual", tier: "restricted", heldClients: ["island"] };
+  assert.deepEqual(pluginRowStatus(plugin(held), undefined, live), { dot: "ok", label: null, note: { kind: "interfaceHeld" }, attention: false });
+  assert.deepEqual(pluginRowStatus(plugin({ ...held, state: "dormant" }), undefined, live).note, { kind: "interfaceHeld" });
+  assert.equal(pluginRowStatus(plugin({ ...held, state: "disabled" }), undefined, live).note, null);
+  assert.equal(pluginRowStatus(plugin({ ...held, state: "failed", error: "Error: no" }), undefined, live).note.kind, "failed");
+  const updatable = pluginRowStatus(plugin(held), market({ autoUpdate: candidate("0.5.0") }), live);
+  assert.deepEqual([updatable.note.kind, updatable.extra?.kind], ["interfaceHeld", "update"]);
+  assert.equal(pluginRowStatus(plugin({ source: "manual", tier: "restricted" }), undefined, live).note, null);
+});
+
 test("a plugin paused after repeated errors says how many and over how long", () => {
   const status = pluginRowStatus(plugin({ state: "auto-disabled", blocked: { by: "errors", errors: 5, windowMs: 60000 } }), undefined, live);
   assert.deepEqual([status.dot, status.label, status.note], ["bad", "paused", { kind: "paused", errors: 5, seconds: 60 }]);

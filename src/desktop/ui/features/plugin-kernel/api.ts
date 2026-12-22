@@ -102,8 +102,8 @@ export function setBuiltinPluginEnabled(id: string, enabled: boolean): Promise<B
   return invoke<BuiltinPlugin[]>("set_builtin_plugin_enabled", { id, enabled });
 }
 
-export function setPluginTrusted(id: string, trusted: boolean): Promise<void> {
-  return invoke<void>("set_plugin_trusted", { id, trusted });
+export function setPluginTrusted(id: string, trusted: boolean): Promise<boolean> {
+  return invoke<boolean>("set_plugin_trusted", { id, trusted });
 }
 
 export function setBuiltinPluginConfig(id: string, key: string, value: BuiltinConfigValue | null): Promise<BuiltinPlugin[]> {

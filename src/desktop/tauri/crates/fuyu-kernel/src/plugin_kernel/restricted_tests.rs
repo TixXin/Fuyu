@@ -4,8 +4,8 @@ use plugin_base::NodeVersion;
 use serde_json::json;
 
 use super::{
-    args_for_plugin, ids_in, is_strictly_inside, plain_path, prepare_verified_plugin_dirs,
-    require_settings_window, valid_id, HostFiles, Launch,
+    args_for_plugin, change_trust, ids_in, is_strictly_inside, plain_path, prepare_verified_plugin_dirs,
+    require_settings_window, trust_confirm_text, trust_failed, valid_id, HostFiles, Launch,
 };
 
 fn root_path(unix: &str, win: &str) -> PathBuf {
@@ -243,4 +243,54 @@ fn set_plugin_trusted_requires_settings_window() {
     assert!(require_settings_window("main").is_err());
     assert!(require_settings_window("desktop-widgets-0").is_err());
     assert!(require_settings_window("plugin-window-1").is_err());
+}
+
+fn trust_file(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("fuyu-trust-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("trust dir");
+    let file = dir.join("plugins.yml");
+    std::fs::write(&file, "- id: \"@ann/hand\"\n  source: manual\n- id: \"@ann/shop\"\n  source: market\n").expect("plugins.yml");
+    file
+}
+
+#[test]
+fn trusting_a_plugin_is_written_only_after_the_user_confirms() {
+    let file = trust_file("confirm");
+    let before = std::fs::read_to_string(&file).expect("before");
+
+    assert!(!change_trust(&file, "@ann/hand", true, || Ok(false)).expect("declined"));
+    assert_eq!(std::fs::read_to_string(&file).expect("declined"), before);
+    assert!(change_trust(&file, "@ann/hand", true, || Err(trust_failed("@ann/hand", "busy"))).is_err());
+    assert_eq!(std::fs::read_to_string(&file).expect("failed"), before);
+
+    assert!(change_trust(&file, "@ann/hand", true, || Ok(true)).expect("accepted"));
+    assert!(std::fs::read_to_string(&file).expect("accepted").contains("  trusted: true\n"));
+    let _ = std::fs::remove_dir_all(file.parent().expect("dir"));
+}
+
+#[test]
+fn only_a_change_that_grants_trust_asks_the_user() {
+    let file = trust_file("ask");
+    let never = || -> Result<bool, fuyu_base::user_error::UserError> { panic!("nothing to confirm") };
+    assert!(change_trust(&file, "@ann/shop", true, never).is_err(), "a reviewed market plugin has nothing to trust");
+    assert!(change_trust(&file, "@ann/none", true, never).is_err());
+    assert!(change_trust(&file, "@ann/hand\n\nfake", true, never).is_err());
+    assert!(change_trust(&file, "@ann/hand", true, || Ok(true)).expect("trust"));
+    assert!(change_trust(&file, "@ann/hand", true, never).expect("already trusted"));
+    assert!(!change_trust(&file, "@ann/hand", false, never).expect("untrust"));
+    assert!(!std::fs::read_to_string(&file).expect("untrusted").contains("trusted"));
+    let _ = std::fs::remove_dir_all(file.parent().expect("dir"));
+}
+
+#[test]
+fn the_trust_question_names_the_package_and_what_trust_allows_in_both_languages() {
+    for (locale, words) in [("zh-CN", ["没有审核", "界面", "文件", "运行程序", "密钥"]), ("en", ["not reviewed", "interface", "files", "run programs", "keys"])] {
+        let (title, body, confirm, cancel) = trust_confirm_text(locale, "@ann/hand");
+        assert!(body.contains("@ann/hand"));
+        for word in words {
+            assert!(body.contains(word), "{locale}: {word}");
+        }
+        assert!(!title.is_empty() && !confirm.is_empty() && confirm != cancel);
+    }
 }

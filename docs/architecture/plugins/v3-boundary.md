@@ -139,7 +139,7 @@ Rust 怎么跑：
 `status` 的回答、`ready` 的 `plugins`、给窗口的快照和 `plugins` 事件里，每个插件都是同一个格式（协议 1 里加的字段都是可选的，旧的读法不受影响）：
 
 ```
-{ id, name, state, kind, source, waitingFor?, error?, reason?, blocked?, undeclared?, unreachableClients?, lastError?, usage }
+{ id, name, state, kind, source, waitingFor?, error?, reason?, blocked?, undeclared?, unreachableClients?, heldClients?, lastError?, usage }
 ```
 
 | 字段 | 意思 |
@@ -150,6 +150,7 @@ Rust 怎么跑：
 | `blocked` | 清单没通过、包没装这类原因拒绝加载时才有：`{ by, errors }`，`state` 是 `failed`（E36.3.9，见 [v3-sources.md](v3-sources.md)「拒绝加载」） |
 | `undeclared` | 插件实际做了、清单里没写的事，键名就是该补的清单字段（`provides`、`client`、`slots`）；都对得上时没有这个字段，只标记不拦（E36.3.9，见 [v3-sources.md](v3-sources.md)「声明和实际」） |
 | `unreachableClients` | 清单里写了、但文件不在任何窗口能读的文件夹里的界面（窗口名的数组，例如装好的包被链接到了数据目录外）。这些界面不会登记、窗口也加载不到，设置的插件页显示原因；都能读时没有这个字段（2026-11-19 起，E63.9） |
+| `heldClients` | 受限插件（手动安装未验签、团队源未审核，且没被信任）被扣下的界面（窗口名的数组）。这些界面不下发给任何窗口，用户信任后才登记；主宿主算，受限子宿主报上来的状态不覆盖它；没有扣下的时候没有这个字段（D265） |
 | `lastError` | `{ at, text }`，这个插件最近一次出错（只在出过错时有） |
 | `usage` | `{ cpuMs, calls, applyMs, timers, listeners, services, clients, errors }`，见下 |
 

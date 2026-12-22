@@ -45,7 +45,7 @@ export function createMarketInstaller({ pluginsDir, appVersion, platform, downlo
     return { pluginEntry, versionEntry, official, unreviewed, keyId };
   };
 
-  const downloadAndInstallSteps = async (steps, revocations, trustedAuthors, checkStaged = null, { onProgress = null, starting = false, now = Date.now, trusted = undefined } = {}) => {
+  const downloadAndInstallSteps = async (steps, revocations, trustedAuthors, checkStaged = null, { onProgress = null, starting = false, now = Date.now } = {}) => {
     const report = progressReporter(onProgress, steps, now);
     const downloaded = [];
     for (const [index, step] of steps.entries()) {
@@ -72,7 +72,6 @@ export function createMarketInstaller({ pluginsDir, appVersion, platform, downlo
           source: "market",
           official: item.official,
           unreviewed: item.unreviewed === true,
-          ...(trusted === true && item.unreviewed === true ? { trusted: true } : {}),
           appVersion,
           expectedSha256: item.versionEntry.sha256,
           expectedName: item.pluginEntry.name,

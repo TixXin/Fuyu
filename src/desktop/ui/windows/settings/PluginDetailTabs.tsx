@@ -26,14 +26,15 @@ const WINDOW_SLOT = "plugin-window.view/v1";
 const commandsClient = windowServices.get(commandsV1);
 
 export function PluginSettingsTab({ entry }: { entry: InstalledEntry }) {
-  const text = useTranslation().settings.pluginHost.page.detail;
+  const page = useTranslation().settings.pluginHost.page;
+  const text = page.detail;
   const state = stateOf(entry.plugin);
   const running = state === "running" || state === "dormant";
   return (
     <div className="plugin-detail__settings">
       <PluginSettingsSections pluginId={entry.id} />
       <PluginSchemaForm pluginId={entry.id} />
-      {running ? <p className="plugin-callout plugin-detail__no-settings">{text.noSettings}</p> : <p className="plugin-callout" data-settings-off>{text.settingsOff}</p>}
+      {running ? <p className="plugin-callout plugin-detail__no-settings">{entry.plugin.heldClients?.includes("settings") ? page.notes.interfaceHeld : text.noSettings}</p> : <p className="plugin-callout" data-settings-off>{text.settingsOff}</p>}
     </div>
   );
 }

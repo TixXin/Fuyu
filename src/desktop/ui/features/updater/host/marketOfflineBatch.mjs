@@ -148,7 +148,6 @@ export function createOfflineBatchInstaller({ dataDir, pluginsDir, appVersion, t
           buf,
           manifest,
           expectedSha256: typeof file.expectedSha256 === "string" ? file.expectedSha256 : undefined,
-          trusted: file.trusted === true,
           signerChanged,
           id: inspected.id,
           version: inspected.version,
@@ -277,7 +276,6 @@ export function createOfflineBatchInstaller({ dataDir, pluginsDir, appVersion, t
         const entry = entryById.get(id);
         const verified = entry.signature.status === "verified-market";
         const official = entry.signature.officialScope && verified;
-        const trusted = entry.trusted ? true : entry.signerChanged ? false : undefined;
         const stagedPkg = stagePackage(entry.buf, {
           dir: pluginsDir,
           source: "manual",
@@ -285,7 +283,7 @@ export function createOfflineBatchInstaller({ dataDir, pluginsDir, appVersion, t
           appVersion,
           official,
           verified,
-          ...(trusted !== undefined ? { trusted } : {}),
+          ...(entry.signerChanged ? { trusted: false } : {}),
           expectedSha256: entry.expectedSha256,
           revocations,
         });

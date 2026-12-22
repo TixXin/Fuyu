@@ -53,7 +53,7 @@ const SKETCHY: PluginStatus = { ...PLUGIN.sketchy, permissions: ["system:display
 const FAILED: PluginStatus = { ...CLOCK, state: "failed", error: "not granted" };
 const OFF: PluginStatus = { ...PLUGIN.gadget, permissions: ["system:apps"] };
 const APPROVALS_ONLY: PluginStatus = { ...PLUGIN.translator, permissions: ["approvals:decide"] };
-const RESTRICTED: PluginStatus = { ...PLUGIN.linked, unreachableClients: [], permissions: ["system:apps"], tier: "restricted" };
+const RESTRICTED: PluginStatus = { ...PLUGIN.linked, unreachableClients: [], permissions: ["system:apps"], tier: "restricted", heldClients: ["island"] };
 const PHONE_PERMISSIONS = ["approvals:read", "approvals:decide", "system:read", "system:power", "system:audio", "system:display", "computer:read", "computer:control", "agents:transcript"];
 const PHONE: PluginStatus = { id: "@fuyu/mobile-bridge", name: "Phone remote", state: "running", kind: "third-party", source: "market", permissions: PHONE_PERMISSIONS };
 const IMPOSTOR: PluginStatus = { ...PHONE, id: "@someone/phone", name: "Impostor phone", permissions: PHONE_PERMISSIONS };
@@ -70,6 +70,8 @@ try {
   const allow = await until(() => stage.querySelector("[data-plugin='@fuyu/weather'] [data-row-action='grant']"), "the row to ask");
   check(!banner(), "With only one plugin that can be allowed here there is no banner; switched-off, restricted and approvals-only plugins do not count");
   check(allow.textContent === text.page.actions.grant(2) && text.page.actions.grant(1) !== text.page.actions.grant(2), "A plugin waiting on several abilities offers to allow them all at once");
+  const heldRow = stage.querySelector("[data-plugin='@me/linked'] [data-note='interfaceHeld']");
+  check(heldRow?.textContent?.includes(text.page.notes.interfaceHeld) && heldRow.querySelector("[data-row-action='trust']"), "A restricted plugin's row says its interface loads once it is trusted, and leads to where that is done");
   await click(allow);
   check(prompt()?.querySelectorAll("[data-grant-need]").length === 2 && prompt()?.querySelector("[data-action='grant-allow']")?.textContent === copy.allowAll && grants().length === 0, "It lists the abilities first and allows nothing yet");
   await click(prompt()?.querySelector("[data-action='grant-allow']"));

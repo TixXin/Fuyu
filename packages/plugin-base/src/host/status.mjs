@@ -1,6 +1,7 @@
 import { FiberState } from "cordis";
 import { runAs } from "./access.mjs";
 import { kindOf } from "./gate.mjs";
+import { restrictedEntry } from "./official-option.mjs";
 import { SOURCE } from "./sources.mjs";
 
 export const FIBER_UNLOADING_STATE = "unloading";
@@ -120,6 +121,8 @@ export function pluginStatus(ctx, logs = [], { gate, usage, services, clients, u
       if (undeclared) extra.undeclared = undeclared;
       const blocked = [...new Set(unreachable.filter((client) => client.plugin === status.id).map((client) => client.window))];
       if (blocked.length > 0) extra.unreachableClients = blocked;
+      const heldClients = restrictedEntry(entry.options) ? [...new Set((entry.options[SOURCE]?.clients ?? []).map((client) => client.window))] : [];
+      if (heldClients.length > 0) extra.heldClients = heldClients;
       const declaredProvides = entry.options[SOURCE]?.provides ?? entry.options[SOURCE]?.declared?.provides ?? [];
       if (declaredProvides.length > 0) extra.provides = declaredProvides;
       const declaredReplaces = entry.options[SOURCE]?.declared?.replaces ?? (Array.isArray(entry.options.replaces) ? entry.options.replaces.filter((s) => typeof s === "string") : []);

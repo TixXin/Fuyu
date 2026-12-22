@@ -13,6 +13,7 @@ export type RowNote =
   | { kind: "waiting"; service: string; provider: BuiltinPluginName | null; providerState: ProviderState }
   | { kind: "requires"; missing: NamedRequirement[] }
   | { kind: "unreachable"; windows: string[] }
+  | { kind: "interfaceHeld" }
   | { kind: "revoked"; reasons: MarketLocalizedText[]; fixVersion?: string }
   | { kind: "warned"; reasons: MarketLocalizedText[]; update: string | null }
   | { kind: "held"; version: string; added: MarketCapabilitySet }
@@ -134,12 +135,19 @@ function hostPart(plugin: PluginStatus, context: RowContext): Pick<RowStatus, "d
   }
 }
 
+const INTERFACE_LABELS = new Set<RowLabel | null>([null, "dormant", "starting"]);
+
+export function interfaceHeld(plugin: PluginStatus): boolean {
+  return Boolean(plugin.heldClients?.length);
+}
+
 export function pluginRowStatus(plugin: PluginStatus, market: MarketCatalogPlugin | undefined, context: RowContext, revocation: MarketRevocation | null = market?.revocation ?? null): RowStatus {
   const host = hostPart(plugin, context);
   const missing = context.missingGrants?.get(plugin.id) ?? 0;
   const fromMarket = marketNote(market, revocation);
   const grantNote: RowNote | null = missing > 0 && fromMarket?.kind !== "revoked" && host.label !== "off" && (host.note === null || host.note.kind === "failed") ? { kind: "grant", count: missing } : null;
-  const note = grantNote ?? host.note ?? fromMarket;
+  const heldNote: RowNote | null = interfaceHeld(plugin) && INTERFACE_LABELS.has(host.label) ? { kind: "interfaceHeld" } : null;
+  const note = grantNote ?? host.note ?? heldNote ?? fromMarket;
   const extra = note === fromMarket ? null : fromMarket;
   const attention = host.dot === "bad" || host.label === "waiting" || [note, extra].some((item) => item !== null && ATTENTION_NOTES.has(item.kind));
   return { ...host, note, ...(extra ? { extra } : {}), attention };

@@ -291,6 +291,7 @@ export class PeerHub {
           kind: status.kind,
           source: status.source,
           ...(undeclared ? { undeclared } : {}),
+          ...(status.heldClients ? { heldClients: status.heldClients } : {}),
           ...(requires ? { requires } : {}),
           ...(enhances ? { enhances } : {}),
         };

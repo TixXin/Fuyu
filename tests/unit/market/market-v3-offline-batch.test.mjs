@@ -197,7 +197,7 @@ test("offline inspectPackages and installFiles verify signatures, reject blocked
       files: [{ fileName: "trusted.fuyu", base64: trustedPkg.zip.toString("base64"), trusted: true }],
     });
     const ymlAfterTrust = readYmlEntries(join(pluginsDir, "plugins.yml"));
-    assert.equal(ymlAfterTrust.get("@someone/explicit-trust")?.trusted, true);
+    assert.equal(ymlAfterTrust.get("@someone/explicit-trust")?.trusted, false, "only the native trust question grants trust");
 
     const withMissing = await service.installFiles({
       allowMissingDependencies: true,

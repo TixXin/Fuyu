@@ -7,6 +7,9 @@ use fuyu_base::user_error::UserError;
 use plugin_base::NodeVersion;
 use serde_json::Value;
 
+use super::plugin_link::chinese;
+use crate::builtins::{self, builtins_file};
+
 pub const CONFIG: &str = "plugins.yml";
 const OLD_SPACE_MB: u32 = 96;
 
@@ -283,6 +286,47 @@ pub fn require_settings_window(label: &str) -> Result<(), UserError> {
     } else {
         Err(UserError::new("internal", "Only the settings window can change whether a plugin is trusted.").detail(format!("window={label}")))
     }
+}
+
+pub fn trust_failed(id: &str, detail: impl std::fmt::Display) -> UserError {
+    UserError::new("pluginsV3.trust", "Fuyu could not change whether this plugin is trusted.").arg("id", id).detail(detail)
+}
+
+pub fn trust_confirm_text(locale: &str, id: &str) -> (String, String, String, String) {
+    if chinese(locale) {
+        (
+            "信任这个插件？".to_owned(),
+            format!("插件：{id}\n\n浮屿没有审核过它。信任以后它不再受限：浮屿会加载它的界面，它能读写你的文件、运行程序、使用你保存的密钥。\n\n只在你自己要信任它、并且来源可靠时继续。以后可以在插件详情里取消信任。"),
+            "信任".to_owned(),
+            "取消".to_owned(),
+        )
+    } else {
+        (
+            "Trust this plugin?".to_owned(),
+            format!("Plugin: {id}\n\nFuyu has not reviewed it. Once trusted it runs without limits: Fuyu loads its interface, and it can read and write your files, run programs and use your saved keys.\n\nContinue only if you chose to trust it and you trust where it came from. You can stop trusting it later in the plugin's details."),
+            "Trust".to_owned(),
+            "Cancel".to_owned(),
+        )
+    }
+}
+
+pub fn change_trust(file: &Path, id: &str, trusted: bool, confirm: impl FnOnce() -> Result<bool, UserError>) -> Result<bool, UserError> {
+    if !valid_id(id) {
+        return Err(trust_failed(id, "this is not a plugin id"));
+    }
+    if trusted {
+        let read = std::fs::read_to_string(file).map_err(|error| trust_failed(id, format!("{}: {error}", file.display())))?;
+        let text = read.trim_start_matches('\u{feff}');
+        let next = builtins_file::set_trusted(text, id, true).map_err(|detail| trust_failed(id, detail))?;
+        if next == text {
+            return Ok(true);
+        }
+        if !confirm()? {
+            return Ok(false);
+        }
+    }
+    builtins::rewrite(file, |detail| trust_failed(id, detail), |text| builtins_file::set_trusted(text, id, trusted))?;
+    Ok(trusted)
 }
 
 #[cfg(test)]
