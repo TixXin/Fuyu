@@ -136,7 +136,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
     () => new Set(islandLibrary.widgets.filter((widget) => !widget.plugin).map((widget) => widget.id)),
     [islandLibrary.widgets],
   );
-  const { desktopSlotItems, desktopIslandItems, isWidgetWaking } = useDesktopPluginRuntime(visibleWidgets, builtinWidgetIds);
+  const { desktopSlotItems, desktopIslandItems, isWidgetWaking } = useDesktopPluginRuntime(visibleWidgets, builtinWidgetIds, save);
 
   const cards = useMemo(
     () =>

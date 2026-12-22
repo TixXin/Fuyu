@@ -64,21 +64,27 @@ fn next_change<T: PartialEq>(watch: &mut crate::win32::registry_watch::RegistryW
 }
 
 #[cfg(windows)]
-fn follow_system_proxy(on_change: fn()) {
+fn follow_system_proxy_at(subkey: &str, warm: fn(), on_change: fn()) {
     use crate::win32::registry_watch::RegistryWatch;
     use fuyu_kernel::system::proxy::system_detect::detect_os_config;
     use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 
-    let Some(mut watch) = RegistryWatch::open(HKEY_CURRENT_USER, &[INTERNET_SETTINGS_SUBKEY]) else {
+    let Some(mut watch) = RegistryWatch::open(HKEY_CURRENT_USER, &[subkey]) else {
         eprintln!("[proxy] could not watch the system proxy settings");
+        warm();
         return;
     };
     let mut current = detect_os_config();
-    fuyu_kernel::system::proxy::warm_samples();
+    warm();
     loop {
         current = next_change(&mut watch, &current, detect_os_config);
         on_change();
     }
+}
+
+#[cfg(windows)]
+fn follow_system_proxy(on_change: fn()) {
+    follow_system_proxy_at(INTERNET_SETTINGS_SUBKEY, fuyu_kernel::system::proxy::warm_samples, on_change);
 }
 
 #[cfg(not(windows))]
@@ -159,5 +165,14 @@ mod tests {
         reg(&["delete", &key, "/f"]);
         assert!(early.is_err(), "an unrelated value was taken for a proxy change");
         assert_eq!(changed.expect("the new proxy was never noticed").as_deref(), Some("127.0.0.1:7891"));
+    }
+
+    #[test]
+    fn warms_proxy_samples_even_when_the_registry_watch_cannot_open() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static WARMED: AtomicBool = AtomicBool::new(false);
+        WARMED.store(false, Ordering::SeqCst);
+        super::follow_system_proxy_at(r"FuyuNoSuchRoot\Child", || WARMED.store(true, Ordering::SeqCst), || {});
+        assert!(WARMED.load(Ordering::SeqCst), "proxy samples were not warmed when the registry watch failed to open");
     }
 }

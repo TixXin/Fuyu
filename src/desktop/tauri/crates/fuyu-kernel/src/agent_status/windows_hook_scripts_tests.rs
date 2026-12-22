@@ -5,6 +5,7 @@ use std::{
     os::windows::process::CommandExt,
     path::{Path, PathBuf},
     process::{Child, Command, Output, Stdio},
+    time::Duration,
 };
 
 use serde_json::{json, Value};
@@ -137,6 +138,109 @@ fn a_status_that_cannot_wait_for_the_lock_is_saved_by_the_next_hook() {
         assert_eq!(saved[provider]["phase"], json!("completed"), "{provider}");
     }
     assert_eq!(pending(), 0);
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_status_that_cannot_be_written_waits_and_leaves_no_temporary_file() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    const FILE_SHARE_READ: u32 = 1;
+    let dir = app_dir("temporary");
+    let (script, _) = private_lock(&dir, "temporary");
+    let status = dir.join(AGENT_STATUS_FILE_NAME);
+    let pending_dir = dir.join("agent-status-pending");
+    let temporary = |id: &str| dir.join(format!("agent-status.json.{id}.hook.tmp"));
+    let old = [temporary("41"), dir.join("agent-status.json.hook.tmp"), pending_dir.join("my-agent-30-41.tmp")];
+    let kept = [temporary("mine"), pending_dir.join("notes.tmp"), temporary("42")];
+    fs::create_dir_all(&pending_dir).unwrap();
+    for path in old.iter().chain(&kept) {
+        fs::write(path, "x").unwrap();
+        if *path != temporary("42") {
+            let file = fs::File::options().append(true).open(path).unwrap();
+            file.set_modified(std::time::SystemTime::now() - Duration::from_secs(7_200)).unwrap();
+        }
+    }
+    let save = |phase: &str| {
+        let out = powershell(&script, &["codex", phase], CREATE_NO_WINDOW, "");
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    };
+    save("idle");
+    assert!(old.iter().all(|path| !path.exists()));
+    assert!(kept.iter().all(|path| path.exists()));
+
+    let reader = fs::File::options().read(true).share_mode(FILE_SHARE_READ).open(&status).unwrap();
+    save("completed");
+    drop(reader);
+    assert_eq!(read_json(&status)["codex"]["phase"], json!("idle"));
+    assert_eq!(super::read_agent_status_in(&dir).agents["codex"].phase, "completed");
+    let left = fs::read_dir(&dir).unwrap().filter(|entry| entry.as_ref().unwrap().file_name().to_string_lossy().ends_with(".hook.tmp")).count();
+    assert_eq!(left, 2, "only the two that were kept above");
+    save("failed");
+    assert_eq!(read_json(&status)["codex"]["phase"], json!("failed"));
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn newer_pending_statuses_and_third_party_details_survive_older_writes() {
+    let dir = app_dir("late-order");
+    let (script, name) = private_lock(&dir, "late-order");
+    let status = dir.join(AGENT_STATUS_FILE_NAME);
+    let pending_dir = dir.join("agent-status-pending");
+    fs::create_dir_all(&pending_dir).unwrap();
+    let other = json!({
+        "phase": "running",
+        "name": "我的代理",
+        "title": "修复😀",
+        "cwd": "D:\\项目",
+        "sessionsDir": "D:\\会话",
+        "transcriptDir": "D:\\记录",
+        "updatedAt": 7
+    });
+    fs::write(&status, json!({ "codex": { "phase": "idle", "updatedAt": 5 }, "my-agent": other, "updatedAt": 7 }).to_string()).unwrap();
+
+    let future = super::snapshot::current_unix_millis() + 60_000;
+    let newer_codex = pending_dir.join(format!("codex-{future}-999.json"));
+    fs::write(&newer_codex, json!({ "phase": "completed", "updatedAt": future }).to_string()).unwrap();
+    fs::write(pending_dir.join("my-agent-30-888.json"), json!({ "phase": "completed", "updatedAt": 30 }).to_string()).unwrap();
+
+    let save = |provider: &str, phase: &str| {
+        let out = powershell(&script, &[provider, phase], CREATE_NO_WINDOW, "");
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    };
+
+    let mut owner = hold_lock(&name, "$m.WaitOne() | Out-Null");
+    save("codex", "failed");
+    assert!(newer_codex.is_file(), "older timed-out hook must not delete a newer pending file");
+    assert_eq!(super::read_agent_status_in(&dir).agents["codex"].phase, "completed");
+
+    owner.kill().unwrap();
+    owner.wait().unwrap();
+
+    save("codex", "running");
+    let saved = read_json(&status);
+    assert_eq!(saved["codex"]["phase"], json!("completed"));
+    assert_eq!(saved["codex"]["updatedAt"], json!(future));
+    assert_eq!(saved["updatedAt"], json!(future));
+    assert_eq!(saved["my-agent"]["phase"], json!("completed"));
+    assert_eq!(saved["my-agent"]["updatedAt"], json!(30));
+    assert_eq!(saved["my-agent"]["name"], json!("我的代理"));
+    assert_eq!(saved["my-agent"]["title"], json!("修复😀"));
+    assert_eq!(saved["my-agent"]["cwd"], json!("D:\\项目"));
+    assert_eq!(saved["my-agent"]["sessionsDir"], json!("D:\\会话"));
+    assert_eq!(saved["my-agent"]["transcriptDir"], json!("D:\\记录"));
+    assert_eq!(fs::read_dir(&pending_dir).unwrap().count(), 0);
+
+    save("my-agent", "failed");
+    save("codex", "failed");
+    let saved = read_json(&status);
+    assert_eq!(saved["codex"]["phase"], json!("failed"), "a status saved now replaces one stamped in the future");
+    assert_eq!(saved["my-agent"]["phase"], json!("failed"));
+    assert_eq!(saved["my-agent"]["name"], json!("我的代理"));
+    assert_eq!(saved["my-agent"]["title"], json!("修复😀"));
+    assert_eq!(saved["my-agent"]["cwd"], json!("D:\\项目"));
+    assert_eq!(saved["my-agent"]["sessionsDir"], json!("D:\\会话"));
+    assert_eq!(saved["my-agent"]["transcriptDir"], json!("D:\\记录"));
     fs::remove_dir_all(&dir).unwrap();
 }
 

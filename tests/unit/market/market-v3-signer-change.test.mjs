@@ -8,7 +8,7 @@ import { signCommit, signText } from "../../../packages/plugin-market/src/index.
 import { writeInstalledToYml } from "../../../packages/plugin-cli/src/installer.mjs";
 import { createMarketService } from "../../../src/desktop/ui/features/updater/host/market.mjs";
 import { fileSignerChanged } from "../../../src/desktop/ui/features/updater/host/marketSignerChange.mjs";
-import { readYmlEntries } from "../../../src/desktop/ui/features/updater/host/marketStore.mjs";
+import { readState, readYmlEntries, writeState } from "../../../src/desktop/ui/features/updater/host/marketStore.mjs";
 
 const NOW = Date.parse("2026-12-21T12:00:00Z");
 const ID = "@alice/tool";
@@ -81,7 +81,7 @@ function writeIndexWithAuthor(dataDir, indexKey, author) {
   writeFileSync(join(dataDir, "index.v3.json.sig"), `${JSON.stringify(signText(text, indexKey.privateKey), null, 2)}\n`);
 }
 
-async function harness(root, { failApproval = false } = {}) {
+async function harness(root, { failApproval = false, whileClearing = () => undefined } = {}) {
   const indexKey = generateSigningKey();
   const revocationKey = generateSigningKey();
   const author = generateSigningKey();
@@ -102,13 +102,16 @@ async function harness(root, { failApproval = false } = {}) {
       if (failApproval) throw new Error("approvals store is locked");
       forgotten.push(["approval", id]);
     },
-    forgetSystemGrant: (id) => forgotten.push(["system", id]),
+    forgetSystemGrant: (id) => {
+      forgotten.push(["system", id]);
+      whileClearing(dataDir);
+    },
   });
   await service.setManualAllowed({ allowed: true });
   const authorSigned = (version) => signPackage(makeZip(version), "author", author.privateKey).toString("base64");
   const yml = () => readYmlEntries(join(pluginsDir, "plugins.yml")).get(ID);
   const trust = () => writeInstalledToYml(join(pluginsDir, "plugins.yml"), { id: ID, source: "manual", trusted: true });
-  return { service, forgotten, authorSigned, yml, trust };
+  return { service, forgotten, authorSigned, yml, trust, state: () => readState(dataDir) };
 }
 
 async function withRoot(name, run) {
@@ -154,6 +157,17 @@ test("a batch import signed by nobody clears the earlier trust and grants too", 
     await service.installFiles({ files });
     assert.equal(yml()?.trusted, false);
     assert.deepEqual(forgotten, [["secrets", ID], ["approval", ID], ["system", ID]]);
+  });
+});
+
+for (const batch of [false, true]) test(`a ${batch ? "batch" : "file"} install keeps what was saved while the earlier grants were cleared, and records its signature`, async () => {
+  await withRoot("meanwhile", async (root) => {
+    const { service, authorSigned, state } = await harness(root, { whileClearing: (dataDir) => writeState(dataDir, { ...readState(dataDir), beta: { "@bob/other": true } }) });
+    await service.installFile({ base64: authorSigned("1.0.0") });
+    const base64 = makeZip("1.1.0").toString("base64");
+    if (batch) await service.installFiles({ files: [{ fileName: "tool.fuyu", base64 }] });
+    else await service.installFile({ base64 });
+    assert.deepEqual([state().beta, state().manualSignatures[ID]?.version], [{ "@bob/other": true }, "1.1.0"]);
   });
 });
 

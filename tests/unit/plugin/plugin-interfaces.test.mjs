@@ -13,6 +13,9 @@ import * as services from "@fuyu/plugin-services";
 
 const SERVICE_TYPES = fileURLToPath(new URL("../../../packages/plugin-services/src/services/", import.meta.url));
 const REFERENCE = fileURLToPath(new URL("../../../docs/plugins/services-and-slots.md", import.meta.url));
+const UI_TYPES = fileURLToPath(new URL("../../../packages/plugin-base/src/client/ui.d.mts", import.meta.url));
+const CHANGELOG = fileURLToPath(new URL("../../../docs/plugins/changelog.md", import.meta.url));
+const TEMPLATE = fileURLToPath(new URL("../../../packages/create-plugin/template/AGENTS.md", import.meta.url));
 const FIRST = minVersion(APP_ENGINE);
 const ofKind = (kind) => Object.keys(INTERFACES).filter((name) => INTERFACES[name].kind === kind).sort();
 
@@ -46,10 +49,11 @@ function jsdocTags(file) {
   const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
   const found = {};
   for (const statement of source.statements) {
-    if (!ts.isVariableStatement(statement) || !statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)) continue;
-    const tags = ts.getJSDocTags(statement.declarationList.declarations[0]);
+    const declarations = ts.isVariableStatement(statement) ? statement.declarationList.declarations : ts.isFunctionDeclaration(statement) ? [statement] : [];
+    if (declarations.length === 0 || !statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)) continue;
+    const tags = ts.getJSDocTags(declarations[0]);
     const text = (tag) => ts.getTextOfJSDocComment(tag.comment)?.trim() ?? "";
-    for (const declaration of statement.declarationList.declarations) {
+    for (const declaration of declarations) {
       found[declaration.name.getText(source)] = {
         since: tags.filter((tag) => tag.tagName.text === "since").map(text),
         deprecated: tags.filter((tag) => tag.tagName.text === "deprecated").map(text),
@@ -107,4 +111,17 @@ test("HOST_EXPORTS records the since version of every runtime export of host and
       assert.ok(compareVersions(since, FIRST) >= 0, `${specifier}#${name}: ${since} before ${FIRST}`);
     }
   }
+});
+
+test("the kit's types and documents give each newer component the version the table gives", () => {
+  const table = HOST_EXPORTS["fuyu-plugin/ui"];
+  const module = INTERFACES["ui/v1"].since;
+  const declared = jsdocTags(UI_TYPES);
+  for (const name of baseUi.UI_COMPONENTS.filter((item) => compareVersions(table[item], module) > 0)) {
+    assert.deepEqual((declared[name] ?? declared[`use${name}`])?.since, [table[name]], name);
+  }
+  const blocksOf = (file) => readFileSync(file, "utf8").replaceAll("\r\n", "\n").split(/\n(?=\n|[-|#])/).filter((block) => block.includes("`Surface`"));
+  const versionsIn = (blocks) => blocks.flatMap((block) => block.match(/\d+\.\d+\.\d+(?:-beta\.\d+)?/g) ?? []);
+  for (const file of [REFERENCE, TEMPLATE]) assert.ok(versionsIn(blocksOf(file)).includes(table.Surface), file);
+  assert.deepEqual(versionsIn(blocksOf(CHANGELOG).slice(-1)), [table.Surface], CHANGELOG);
 });

@@ -65,13 +65,13 @@ export function contributorsAlertMessage(alert) {
   ].filter(Boolean).join("\n");
 }
 
-export function raiseContributorsAlert(dir, alert, { now = new Date(), wake = (message, summary) => wakeLander(dir, message, summary), notifyUser = notify, log = console.log } = {}) {
+export function raiseContributorsAlert(dir, alert, { now = new Date(), wake = (message, summary, ref) => wakeLander(dir, message, summary, { ref, now }), notifyUser = notify, log = console.log } = {}) {
   mkdirSync(dir, { recursive: true });
   const file = path.join(dir, ALERT_FILE);
   const record = { at: now.toISOString(), ...alert, file };
   writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`);
   const message = contributorsAlertMessage(record);
-  const woke = wake(message, alert.summary);
+  const woke = wake(message, alert.summary, { file: ALERT_FILE, at: record.at });
   appendFileSync(path.join(dir, "selfcheck.log"), `${now.toISOString()} contributors: ${alert.summary}；${wakeNote(woke)}\n`);
   notifyUser("浮屿贡献者任务", alert.summary);
   log(message);

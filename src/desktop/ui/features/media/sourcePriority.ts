@@ -39,11 +39,12 @@ export function pickEffectiveMediaTarget(
   return sessions[0]?.id ?? null;
 }
 
-export function followPlayed(lastPlayed: string | null, sessions: LiveSession[], target: string | null): string | null {
+export function followPlayed(lastPlayed: string | null, before: LiveSession[], sessions: LiveSession[], target: string | null): string | null {
   if (sessions.some((session) => session.id === target && session.playing)) {
     return target;
   }
-  return sessions.some((session) => session.id === lastPlayed) ? lastPlayed : null;
+  const listed = (list: LiveSession[]) => list.some((session) => session.id === lastPlayed);
+  return listed(before) && !listed(sessions) ? null : lastPlayed;
 }
 
 export function mergeSessionsWithCustomPlayers(

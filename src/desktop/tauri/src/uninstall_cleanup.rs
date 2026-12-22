@@ -143,13 +143,14 @@ mod tests {
         fs::write(shared.join("todos.json.bak"), "{}").unwrap();
         fs::write(shared.join("todos.json.bad-1"), "{").unwrap();
         fs::write(shared.join("fuyu-agent-running.cmd"), "@echo off").unwrap();
+        fs::write(shared.join("sync-encrypted.json"), "{}").unwrap();
         fs::write(shared.join("notes.md"), "keep me").unwrap();
         fs::write(shared.join("photo.jpg"), "binary").unwrap();
         cleanup_fuyu_home(&shared, Some(&profile));
         assert!(shared.is_dir());
         assert_eq!(fs::read_to_string(shared.join("notes.md")).unwrap(), "keep me");
         assert_eq!(fs::read_to_string(shared.join("photo.jpg")).unwrap(), "binary");
-        for removed in ["todos.json", "todos.json.bak", "todos.json.bad-1", "todos-migration-backup-1.json", "fuyu-agent-running.cmd", "plugins-v3", "agent-sessions"] {
+        for removed in ["todos.json", "todos.json.bak", "todos.json.bad-1", "todos-migration-backup-1.json", "fuyu-agent-running.cmd", "sync-encrypted.json", "plugins-v3", "agent-sessions"] {
             assert!(!shared.join(removed).exists(), "{removed}");
         }
         let dedicated = root.join("DedicatedFuyu");

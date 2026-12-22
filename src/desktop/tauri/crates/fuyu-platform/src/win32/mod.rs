@@ -9,6 +9,7 @@ pub mod browser_url;
 pub mod capture_targets;
 pub mod chinese;
 pub mod clipboard;
+pub mod clocks;
 pub mod com;
 pub mod console_host;
 pub mod credentials;

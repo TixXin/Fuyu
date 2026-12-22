@@ -5,7 +5,7 @@ last_reviewed: 2026-12-20
 
 # Node 与插件市场国内镜像实测与加固报告
 
-2026-12-20，会话 `agy-e125-13`，任务 [E125.13](/docs/tasks/E/E125.13.md)（#2224）。依据 [micro-shell-plan.md](../../architecture/micro-shell-plan.md) 阶段 2.4 与 [micro-shell-and-foundation-plugins.md](../../research/plugin/micro-shell-and-foundation-plugins.md) 5.1 节。
+2026-12-20，会话 `agy-e125-13`，任务 [E125.13](/docs/tasks/0-archive/E/E125.13.md)（#2224）。依据 [micro-shell-plan.md](../../architecture/micro-shell-plan.md) 阶段 2.4 与 [micro-shell-and-foundation-plugins.md](../../research/plugin/micro-shell-and-foundation-plugins.md) 5.1 节。
 
 ## 结论与建议默认顺序
 

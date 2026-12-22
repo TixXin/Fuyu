@@ -98,6 +98,32 @@ test("system-control/v1 requires system:read for reads and allows restricted plu
   assert.throws(() => host.impl.setVolume({ level: 0.3 }, { plugin: "@a/hand", window: "peer" }), { code: "forbidden" });
 });
 
+test("system-control/v1 blocks writes from hand-installed plugins in single-process mode without a restricted tier tag", async () => {
+  const host = createFakeHost(
+    [
+      makeEntry("@a/hand-all", {
+        source: "manual",
+        permissions: ["system:read", "system:audio", "system:display", "system:power", "system:apps", "system:radio"],
+        tier: "all",
+      }),
+    ],
+    {
+      "systemControl.levels": () => ({ volume: 0.4, muted: false, brightness: 0.7, brightnessSettable: true }),
+      "systemControl.grantStatus": () => ({ audio: true, display: true, power: true, apps: true, radio: true }),
+    },
+  );
+  assert.equal((await host.impl.levels(null, { plugin: "@a/hand-all" })).volume, 0.4);
+  const perm = await host.impl.permissions(null, { plugin: "@a/hand-all" });
+  assert.deepEqual(perm.granted, { audio: false, display: false, power: false, apps: false, radio: false });
+  assert.throws(() => host.impl.setVolume({ level: 0.3 }, { plugin: "@a/hand-all" }), { code: "forbidden" });
+  assert.throws(() => host.impl.setBrightness({ level: 0.5 }, { plugin: "@a/hand-all" }), { code: "forbidden" });
+  await assert.rejects(host.impl.setKeepAwake({ active: true }, { plugin: "@a/hand-all" }), { code: "forbidden" });
+  assert.throws(() => host.impl.launchApp({ target: "calculator" }, { plugin: "@a/hand-all" }), { code: "forbidden" });
+  assert.throws(() => host.impl.power({ action: "displayOff" }, { plugin: "@a/hand-all" }), { code: "forbidden" });
+  assert.throws(() => host.impl.setRadio({ wifi: true }, { plugin: "@a/hand-all" }), { code: "forbidden" });
+  assert.throws(() => host.impl.trimMemoryApps(null, { plugin: "@a/hand-all" }), { code: "forbidden" });
+});
+
 test("system-control/v1 blocks window writes, enforces declared scopes and validates parameters", async () => {
   const host = createFakeHost(
     [

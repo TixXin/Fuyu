@@ -125,3 +125,14 @@ test("re-enabling low battery alert ignores stale snapshots until a fresh readin
     { id: "m", name: "Mouse", battery: 45 },
   ]);
 });
+
+test("a device whose alert was still waiting when the island hid is announced once it shows again", () => {
+  const monitor = new PeripheralLowBatteryMonitor({ enabled: true, threshold: 20 }, 0);
+  const mouse = { id: "m", name: "Mouse", battery: 15 };
+  const keyboard = { id: "k", name: "Keyboard", battery: 12 };
+  assert.deepEqual(monitor.ingest([mouse, keyboard], 1), [mouse, keyboard]);
+  assert.deepEqual(monitor.setShown(false, ["k"]), []);
+  assert.deepEqual(monitor.setShown(true), [keyboard]);
+  assert.deepEqual(monitor.setShown(false, []), []);
+  assert.deepEqual(monitor.setShown(true), []);
+});

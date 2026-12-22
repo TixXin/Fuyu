@@ -238,6 +238,8 @@ impl SyncStatus {
             }
             RoundResult::EncryptionRemoved => {
                 self.phase = SyncPhase::NeedsConfirm;
+                self.encryption.state = EncryptionState::Off;
+                self.encryption.key_id = None;
                 self.confirm = Some(SyncConfirm {
                     reason: ConfirmReason::EncryptionRemoved,
                     category: None,

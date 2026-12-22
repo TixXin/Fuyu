@@ -34,6 +34,11 @@ window.addEventListener("beforeunload", () => {
 });
 
 const MINUTE = 60_000;
+const now = Date.now();
+Date.now = () => now;
+const USAGE_POLL_MS = 30_000;
+const startInterval = window.setInterval.bind(window);
+window.setInterval = ((handler: TimerHandler, ms?: number) => (ms ?? 0) >= USAGE_POLL_MS ? 0 : startInterval(handler, ms)) as typeof window.setInterval;
 const at = (minutes: number) => Date.now() + minutes * MINUTE;
 const snapshot = (overrides: Partial<AgentUsage> = {}): AgentUsage => ({
   updatedAt: Date.now() - 2 * MINUTE,

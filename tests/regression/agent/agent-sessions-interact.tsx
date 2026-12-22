@@ -27,6 +27,7 @@ window.matchMedia = (query: string) => (query.includes("prefers-reduced-motion")
 localStorage.removeItem(SESSION_FILTERS_STORAGE_KEY);
 
 const now = Date.now();
+Date.now = () => now;
 const SESSIONS: AgentSessionSummary[] = [
   {
     provider: "claudeCode", sessionId: "a", cwd: "E:\\Projects\\fuyu", title: "Agent 页会话行的右键菜单、键盘选行和悬停卡片，标题很长时卡片里要写全",

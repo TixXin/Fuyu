@@ -3,6 +3,7 @@ import { trustedGatewayEntry } from "../../plugin-kernel/host/callerLayer.mjs";
 import { declaredPermissions } from "./desktopControlGate.mjs";
 
 export const TRANSCRIPT_PERMISSION = "agents:transcript";
+const SESSION_RECORDER = "@fuyu/agent-history";
 
 const SOURCE = Symbol.for("fuyu.plugin-source");
 const TIER = Symbol.for("fuyu.plugin-tier");
@@ -14,6 +15,12 @@ export function isRestrictedCaller(ctx, caller) {
   if (caller?.window === PEER_WINDOW) return true;
   const pluginId = typeof caller?.plugin === "string" && caller.plugin ? caller.plugin : null;
   return Boolean(pluginId && entryOf(ctx, pluginId)?.options?.[TIER] === "restricted");
+}
+
+export function erasesRecordedSessions(ctx, caller) {
+  if (caller?.plugin !== SESSION_RECORDER) return false;
+  const entry = entryOf(ctx, SESSION_RECORDER);
+  return !entry || !declaredPermissions(entry).includes(TRANSCRIPT_PERMISSION);
 }
 
 export async function transcriptAccess(ctx, caller) {

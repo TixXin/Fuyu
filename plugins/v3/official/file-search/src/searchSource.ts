@@ -22,7 +22,7 @@ export interface FileSearchSource {
   order: number;
   minLength: number;
   timeoutMs: number;
-  search(query: { text: string }, options: { limit: number; signal?: AbortSignal }): Promise<FileSearchItem[]>;
+  search(query: { text: string; id?: string }, options: { limit: number; signal?: AbortSignal }): Promise<FileSearchItem[]>;
   run(item: FileSearchItem): Promise<void>;
 }
 
@@ -72,6 +72,7 @@ export function fileSearchSource(
   find: (text: string) => Promise<readonly FileHit[]>,
   open: (path: string) => Promise<unknown>,
   settle: () => Promise<void>,
+  locate: (path: string) => Promise<FileHit | null> = async () => null,
 ): FileSearchSource {
   return {
     id: SEARCH_SOURCE_ID,
@@ -81,7 +82,9 @@ export function fileSearchSource(
     order: 70,
     minLength: 2,
     timeoutMs: SEARCH_TIMEOUT_MS,
-    search: async ({ text }, { limit, signal }) => {
+    search: async ({ text, id }, { limit, signal }) => {
+      const kept = id ? await locate(id) : null;
+      if (kept) return fileSearchItems(text, [kept], 1);
       await settle();
       if (signal?.aborted) return [];
       return fileSearchItems(text, await find(text), limit);

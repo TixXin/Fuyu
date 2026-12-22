@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.3.6
+
+- 固定在统一搜索里的文件，重启后都能打开：同名文件很多、文件名只有一个字时，以前会提示找不到。
+
+- Files pinned in search open again after a restart even when many files share the name or the name is a single character.
+
 ## 1.3.5
 
 - 「最近文件」不再漏掉新文件：以前每个文件夹只看前 40 项，下载文件夹东西一多，刚下载的文件就不出现。

@@ -5,7 +5,7 @@ import { excludeBrokenBatchEntries, planOfflinePackageBatch } from "./marketDepe
 import { installedSignatureRecord, readOfflineVerificationContext, repositoryOfManifest, verifyManualPackageSignature } from "./marketPackageSignature.mjs";
 import { checkPackageRevocation } from "./marketRevocations.mjs";
 import { fileSignerChanged, forgetPluginGrants } from "./marketSignerChange.mjs";
-import { decodeBase64, isObject, marketError, readInstalledPackages, readState, readYmlEntries, writeState } from "./marketStore.mjs";
+import { applyMapDiff, decodeBase64, isObject, marketError, readInstalledPackages, readState, readYmlEntries, updateState } from "./marketStore.mjs";
 
 export const MAX_OFFLINE_BATCH_FILES = 32;
 export const MAX_OFFLINE_PACKAGE_BYTES = 20 * 1024 * 1024;
@@ -335,7 +335,10 @@ export function createOfflineBatchInstaller({ dataDir, pluginsDir, appVersion, t
     }
 
     if (installed.length > 0) {
-      writeState(dataDir, { ...state, trustedAuthors: nextTrustedAuthors, manualSignatures: nextManualSignatures });
+      updateState(dataDir, state, (cur) => ({
+        trustedAuthors: applyMapDiff(cur.trustedAuthors, state.trustedAuthors, nextTrustedAuthors),
+        manualSignatures: applyMapDiff(cur.manualSignatures, state.manualSignatures, nextManualSignatures),
+      }));
       await announceInstalled();
     }
     return { installed, failed, missingDependencies: plan.missingDependencies };

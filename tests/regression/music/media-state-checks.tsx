@@ -15,6 +15,8 @@ export async function runMediaStateChecks(check: (condition: unknown, label: str
   let sessions: MediaState["sessions"] = [];
   let reading: "ok" | "failed" = "ok";
   let reply: Partial<MediaState> = {};
+  let hold: Promise<void> | null = null;
+  let enabled = true;
   const targets: Array<string | null> = [];
   const session = (id: string, playing = false) => ({ id, label: id.toUpperCase(), playing });
   const answer = (target: string | null): MediaState => {
@@ -37,7 +39,8 @@ export async function runMediaStateChecks(check: (condition: unknown, label: str
     if (command === "get_media_state") {
       targets.push(target);
       if (reading === "failed") throw new Error("read failed");
-      return answer(target);
+      const result = answer(target);
+      return hold ? hold.then(() => result) : result;
     }
     if (command === "media_play_pause") {
       reply = { canPlayPause: false, canNext: false, canPrevious: false, playbackStatus: "playing", audioActive: true };
@@ -52,13 +55,19 @@ export async function runMediaStateChecks(check: (condition: unknown, label: str
 
   let media!: ReturnType<typeof useMediaState>;
   function Probe() {
-    media = useMediaState(true);
+    media = useMediaState(enabled);
     return null;
+  }
+  let render = async () => {};
+  async function toggle(next: boolean) {
+    enabled = next;
+    await render();
   }
   async function open() {
     const host = document.body.appendChild(document.createElement("div"));
     const root = createRoot(host);
-    await act(async () => root.render(<I18nProvider><Probe /></I18nProvider>));
+    render = () => act(async () => root.render(<I18nProvider><Probe /></I18nProvider>));
+    await render();
     return async () => {
       await act(async () => root.unmount());
       host.remove();
@@ -103,6 +112,54 @@ export async function runMediaStateChecks(check: (condition: unknown, label: str
   close = await open();
   await report([session("a"), session("b")]);
   check(await shows("b"), "另一个窗口里也认同一个最后放的播放器");
+
+  await playLast("a");
+  const other = document.body.appendChild(document.createElement("iframe"));
+  other.contentWindow!.localStorage.setItem(LAST_PLAYED_KEY, "b");
+  check(await shows("b"), "另一个开着的窗口记下新的播放器后，这个窗口跟着换过去");
+  other.remove();
+
+  await playLast("b");
+  const behind = document.body.appendChild(document.createElement("iframe"));
+  behind.contentWindow!.localStorage.setItem(LAST_PLAYED_KEY, "c");
+  await shows("a");
+  check(localStorage.getItem(LAST_PLAYED_KEY) === "c", "慢一拍的窗口不删掉别的窗口记下的、自己还没看到的播放器");
+
+  await playLast("b");
+  await report([]);
+  await until(() => media.mediaState.sessions.length === 0);
+  const delivered = new Promise<void>((resolve) => {
+    const seen = (event: StorageEvent) => {
+      if (event.newValue !== "b") return;
+      window.removeEventListener("storage", seen);
+      resolve();
+    };
+    window.addEventListener("storage", seen);
+  });
+  behind.contentWindow!.localStorage.removeItem(LAST_PLAYED_KEY);
+  behind.contentWindow!.localStorage.setItem(LAST_PLAYED_KEY, "b");
+  await act(async () => { await delivered; });
+  await report([session("a"), session("b")]);
+  check(await shows("b"), "别的窗口重开后已经记下播放器，这个窗口不再清掉它");
+  behind.remove();
+
+  await playLast("b");
+  await report([]);
+  await toggle(false);
+  sessions = [session("a"), session("b")];
+  await toggle(true);
+  check(await shows("b"), "关掉音乐时读到的空列表不会忘掉最后放的播放器");
+
+  await playLast("b");
+  let release!: () => void;
+  hold = new Promise<void>((resolve) => { release = resolve; });
+  await report([]);
+  await toggle(false);
+  hold = null;
+  await act(async () => { release(); });
+  sessions = [session("a"), session("b")];
+  await toggle(true);
+  check(await shows("b"), "关掉音乐后才回来的读数不会忘掉最后放的播放器");
 
   await report([session("a", true), session("b")]);
   check(await until(() => media.mediaState.playbackStatus === "playing"), "开始播放后显示播放中");

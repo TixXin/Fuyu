@@ -14,8 +14,7 @@ const file = (schedules, lastTickAt = NOW) => JSON.stringify({ version: 1, lastT
 const saved = (...ids) => file(ids.map(schedule));
 const wait = () => new Promise((resolve) => setTimeout(resolve, 100));
 
-function open(files = {}, { gate } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "actions-schedule-file-"));
+function open(files = {}, { gate, onLaunch, dir = mkdtempSync(join(tmpdir(), "actions-schedule-file-")) } = {}) {
   for (const [name, content] of Object.entries(files)) writeFileSync(join(dir, name), content);
   const timers = [];
   const logs = [];
@@ -26,7 +25,7 @@ function open(files = {}, { gate } = {}) {
     dataDir: dir,
     records: new Map([["local/a", { available: true, disabled: false, revoked: null }]]),
     ...(gate ? { gate } : {}),
-    launch: async (id) => (launched.push(id), { state: "done" }),
+    launch: async (id) => (launched.push(id), await onLaunch?.(), { state: "done" }),
     onChanged: (ids) => changes.push(ids),
     log: (message) => logs.push(message),
     now: () => clock.now,
@@ -109,4 +108,129 @@ test("a first start has no schedules and nothing to report", async () => {
   const { scheduler, kept, logs } = open();
   await scheduler.start();
   assert.deepEqual([ids(scheduler), kept(), logs], [[], [], []]);
+});
+
+const CRON = { actionId: "local/a", enabled: true, trigger: { kind: "cron", expr: "0 9 * * *" } };
+const onDisk = (read) => JSON.parse(read("schedules.json")).schedules;
+
+for (const [how, hurt, extra] of [
+  ["deleted", (path) => rmSync(path), []],
+  ["damaged", (path) => writeFileSync(path, "{ half"), []],
+  ["edited", (path) => writeFileSync(path, saved("sch_1", "sch_2", "sch_new")), ["sch_new"]],
+]) test(`schedules are still saved after their file was ${how} while Fuyu runs`, async () => {
+  const { dir, scheduler, read } = open({ "schedules.json": saved("sch_1", "sch_2") });
+  await scheduler.start();
+  await scheduler.remove("sch_2");
+  hurt(join(dir, "schedules.json"));
+  const first = await scheduler.save(CRON);
+  const second = await scheduler.save(CRON);
+  const wanted = ["sch_1", ...extra, first.id, second.id].sort();
+  assert.deepEqual([ids(scheduler).sort(), onDisk(read).map((item) => item.id).sort()], [wanted, wanted]);
+});
+
+for (const stops of [false, true]) test(`a one-time schedule that finished while its file was in use is saved ${stops ? "when the plugin stops" : "within a minute"}`, async () => {
+  let path;
+  const lock = () => (renameSync(path, `${path}.held`), mkdirSync(path));
+  const { dir, scheduler, read, waiting, launched } = open(
+    { "schedules.json": file([{ ...schedule("sch_once"), trigger: { kind: "once", runAt: NOW - 60_000 }, catchUpMissed: true }], NOW - 120_000) },
+    { onLaunch: () => lock() },
+  );
+  path = join(dir, "schedules.json");
+  await scheduler.start();
+  await wait();
+  assert.equal(launched.length, 1);
+  rmSync(path, { recursive: true });
+  renameSync(`${path}.held`, path);
+  assert.deepEqual(onDisk(read).map((item) => [item.enabled, item.lastRun]), [[true, null]]);
+  if (stops) scheduler.stop();
+  else waiting().forEach((timer) => timer.run());
+  await wait();
+  assert.deepEqual(onDisk(read).map((item) => [item.enabled, item.lastRun?.state]), [[false, "done"]]);
+  assert.equal(launched.length, 1);
+});
+
+test("an action that ends after its plugin stopped does not undo what the next run saved", async () => {
+  let finish;
+  const old = open({ "schedules.json": saved("sch_1", "sch_2") }, { onLaunch: () => new Promise((resolve) => (finish = resolve)) });
+  await old.scheduler.start();
+  const ran = old.scheduler.runNow("sch_1");
+  await wait();
+  old.scheduler.stop();
+  const next = open({}, { dir: old.dir });
+  await next.scheduler.start();
+  await next.scheduler.remove("sch_2");
+  finish();
+  await ran;
+  assert.deepEqual(onDisk(old.read).map((item) => item.id), ["sch_1"]);
+});
+
+const held = (dir) => {
+  const path = join(dir, "schedules.json");
+  renameSync(path, `${path}.held`);
+  mkdirSync(path);
+  return () => (rmSync(path, { recursive: true }), renameSync(`${path}.held`, path));
+};
+const blocked = (dir) => {
+  const inTheWay = Array.from({ length: 200 }, (_, at) => join(dir, `schedules.json.${process.pid}.${at + 1}.tmp`));
+  inTheWay.forEach((path) => mkdirSync(path));
+  return () => inTheWay.forEach((path) => rmSync(path, { recursive: true }));
+};
+const minuteLater = async (waiting) => (waiting().forEach((timer) => timer.run()), wait());
+
+for (const [why, stopIn, error] of [["is in use", held, { code: "schedules-unreadable" }], ["cannot be replaced", blocked, undefined]]) {
+  test(`a new schedule that could not be saved because the file ${why} is not kept, and saving it again makes one`, async () => {
+    const { dir, scheduler, read, waiting, launched, clock } = open({ "schedules.json": saved("sch_1") });
+    await scheduler.start();
+    const release = stopIn(dir);
+    await assert.rejects(scheduler.save({ ...CRON, trigger: { kind: "once", runAt: NOW + 30_000 } }), error);
+    assert.deepEqual(ids(scheduler), ["sch_1"]);
+    release();
+    clock.now = NOW + 60_000;
+    await minuteLater(waiting);
+    assert.deepEqual([onDisk(read).map((item) => item.id), launched], [["sch_1"], []]);
+    const again = await scheduler.save(CRON);
+    assert.deepEqual([ids(scheduler), onDisk(read).map((item) => item.id)], [["sch_1", again.id], ["sch_1", again.id]]);
+  });
+
+  test(`turning off or removing a schedule while its file ${why} fails and leaves it as it was`, async () => {
+    const { dir, scheduler, read, waiting } = open({ "schedules.json": saved("sch_1", "sch_2") });
+    await scheduler.start();
+    const release = stopIn(dir);
+    const before = scheduler.list();
+    await assert.rejects(scheduler.save({ ...schedule("sch_1"), enabled: false }), error);
+    await assert.rejects(scheduler.remove("sch_1"), error);
+    assert.deepEqual(scheduler.list(), before);
+    release();
+    await minuteLater(waiting);
+    assert.deepEqual(onDisk(read).map((item) => [item.id, item.enabled]), [["sch_1", true], ["sch_2", true]]);
+  });
+}
+
+test("a schedule another program added stays when the save that found it fails", async () => {
+  const { dir, scheduler, read } = open({ "schedules.json": saved("sch_1") });
+  await scheduler.start();
+  writeFileSync(join(dir, "schedules.json"), saved("sch_1", "sch_new"));
+  const release = blocked(dir);
+  await assert.rejects(scheduler.save(CRON));
+  assert.deepEqual(ids(scheduler), ["sch_1", "sch_new"]);
+  release();
+  await scheduler.save({ ...schedule("sch_1"), enabled: false });
+  assert.deepEqual(onDisk(read).map((item) => [item.id, item.enabled]), [["sch_1", false], ["sch_new", true]]);
+});
+
+test("changes another program made to a known schedule are given up with a line in the log, added ones without", async () => {
+  const { dir, scheduler, read, logs } = open({ "schedules.json": saved("sch_1", "sch_2") });
+  await scheduler.start();
+  const path = join(dir, "schedules.json");
+  writeFileSync(path, saved("sch_1", "sch_2", "sch_new"));
+  await scheduler.save(CRON);
+  assert.deepEqual(logs, []);
+  const edited = JSON.parse(read("schedules.json"));
+  edited.schedules.find((item) => item.id === "sch_2").enabled = false;
+  writeFileSync(path, JSON.stringify(edited));
+  await scheduler.save(CRON);
+  assert.equal(onDisk(read).find((item) => item.id === "sch_2").enabled, true);
+  assert.equal(logs.length, 1);
+  assert.match(logs[0], /sch_2/);
+  assert.doesNotMatch(logs[0], /sch_1|sch_new/);
 });

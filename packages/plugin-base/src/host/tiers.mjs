@@ -1,8 +1,8 @@
-import { isVerifiedOfficialOption, restrictedEntry } from "./official-option.mjs";
+import { isVerifiedOfficialOption, restrictedEntry, restrictedOptions } from "./official-option.mjs";
 import { serviceError } from "./services.mjs";
 import { SOURCE } from "./sources-key.mjs";
 
-export { isVerifiedOfficialOption, restrictedEntry };
+export { isVerifiedOfficialOption, restrictedEntry, restrictedOptions };
 
 export const TIERS = ["all", "main", "restricted", "worker", "process"];
 export const LAYERS = Object.freeze(["essential", "foundation", "official", "third-party"]);
@@ -35,9 +35,25 @@ export const RESTRICTED_BLOCKED_SERVICES = Object.freeze([
   "windows.manage/v1",
 ]);
 export const RESTRICTED_BLOCKED_SERVICE_SET = new Set(RESTRICTED_BLOCKED_SERVICES);
+export const RESTRICTED_SYSTEM_CONTROL_WRITES = Object.freeze([
+  "setVolume",
+  "setMuted",
+  "setAudioOutput",
+  "setBrightness",
+  "setKeepAwake",
+  "launchApp",
+  "power",
+  "setRadio",
+  "trimMemoryApps",
+]);
+export const RESTRICTED_SYSTEM_CONTROL_WRITE_SET = new Set(RESTRICTED_SYSTEM_CONTROL_WRITES);
 
-export function restrictedOptions(options) {
-  return options?.[TIER] === "restricted" || restrictedEntry(options);
+export function restrictedSystemControlWriteError(method) {
+  return serviceError(
+    "forbidden",
+    "a plugin installed by hand cannot write via system-control/v1; install it from the market or trust it on the plugins page",
+    { service: "system-control/v1", ...(method ? { method } : {}) },
+  );
 }
 
 export function restrictedServiceError(service) {

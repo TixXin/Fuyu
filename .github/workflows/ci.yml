@@ -180,6 +180,19 @@ jobs:
           mkdir -p src/desktop/ui/dist
           printf '<!doctype html><meta charset="utf-8"><title>Fuyu</title>\n' > src/desktop/ui/dist/index.html
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: NSIS compiler
+        run: if (-not (Test-Path "C:\Program Files (x86)\NSIS\makensis.exe")) { choco install nsis --yes --no-progress }
+
+      # The frontend job runs on Ubuntu, where these skip themselves.
+      - name: Windows installer tests
+        env:
+          FUYU_REQUIRE_NSIS_TEST: '1'
+        run: node --test --test-timeout=120000 tests/scripts/build/nsis-autostart.test.mjs tests/scripts/build/nsis-busy-replace.test.mjs
+
       - name: Rust tests
         run: cargo nextest run --manifest-path src/desktop/tauri/Cargo.toml --no-fail-fast --retries 2
 

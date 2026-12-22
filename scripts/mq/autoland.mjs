@@ -3,7 +3,7 @@ import { createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, writeFi
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { alive } from "../heavy/queue.mjs";
-import { dispatchDir, notify, raiseAlert, readAlert, requestReview, selfcheck } from "./autolandAlert.mjs";
+import { dispatchDir, notify, raiseAlert, readAlert, requestReview, retryAlerts, selfcheck } from "./autolandAlert.mjs";
 import { github as realGitHub } from "./github.mjs";
 import { autolandRequest, batchDue, batchKind, openReleasePr, failedChecks, hasDoneReply, insertLandLogRow, landLogRow, mergedIssues, mergedPr, v3Hold } from "./autolandPlan.mjs";
 import { INTERVAL_MINUTES, installSchedule, uninstallSchedule } from "./autolandSchedule.mjs";
@@ -117,6 +117,7 @@ export async function autoland(options, deps = {}) {
     if (!options.dryRun) rmSync(path.join(dir, "land-alert.json"), { force: true });
     existing = null;
   }
+  if (!options.dryRun) retryAlerts(dir, { env, landed: (batch) => alertBatchLanded(batch, root), log });
   if (existing) {
     log(`[autoland] 还有没处理的报警（${path.join(dir, "land-alert.json")}：${existing.summary ?? existing.kind}），这一轮不推。推手处理完删掉它就恢复。`);
     if (!options.dryRun) return 0;

@@ -23,7 +23,7 @@ export interface CalculatorSearchSource {
   icon: "calculator";
   order: number;
   timeoutMs: number;
-  search(query: { text: string; locale?: Locale }): CalculatorSearchItem[] | Promise<CalculatorSearchItem[]>;
+  search(query: { text: string; locale?: Locale; id?: string }): CalculatorSearchItem[] | Promise<CalculatorSearchItem[]>;
 }
 
 export interface SearchSourcesApi {
@@ -41,6 +41,7 @@ const SUBTITLE = {
   unit: { "zh-CN": "单位换算 · 回车复制", en: "Unit conversion · Enter to copy" },
   currency: { "zh-CN": "汇率换算 · 回车复制", en: "Currency · Enter to copy" },
 };
+const PINNED = /^(?:calc|unit|currency):(.+)$/s;
 const OPERATOR = /[+\-*/^%×÷()!√]|\b(?:sqrt|sin|cos|tan|log|ln|abs|pi|mod)\b/i;
 
 export function searchSourcesApi(ctx: unknown): SearchSourcesApi | null {
@@ -124,8 +125,9 @@ export function calculatorSearchSource(env: CalculatorEnv): CalculatorSearchSour
     icon: "calculator",
     order: 20,
     timeoutMs: 2500,
-    search: ({ text, locale }) => {
+    search: ({ text: typed, locale, id }) => {
       const lang: Locale = locale === "en" ? "en" : "zh-CN";
+      const text = PINNED.exec(id ?? "")?.[1] ?? typed;
       return lacksRates(text, env) ? searchCalculator(text, lang, env) : calculate(text, lang, env);
     },
   };

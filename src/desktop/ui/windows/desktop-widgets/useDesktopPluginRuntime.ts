@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { widgetIdOf } from "../../features/desktop-widgets/layout";
-import type { DesktopWidgetItem } from "../../features/desktop-widgets/types";
+import { settlePluginWidgetIds, type RegisteredDesktopWidget } from "../../features/desktop-widgets/pluginWidgetIds";
+import type { DesktopWidgetItem, DesktopWidgetsSettings } from "../../features/desktop-widgets/types";
 import {
   isDesktopCapableDormant,
   resolveNeededDesktopPlugins,
@@ -14,8 +15,9 @@ import { useSlotEntries } from "../../features/plugin-kernel/useSlotEntries";
 import { desktopIslandWidgetSlot, desktopWidgetSlot } from "./desktopWidgetSlot";
 
 export function useDesktopPluginRuntime(
-  visibleWidgets: readonly DesktopWidgetItem[],
+  visibleWidgets: DesktopWidgetItem[],
   builtinWidgetIds: ReadonlySet<string>,
+  save: (change: (current: DesktopWidgetsSettings) => DesktopWidgetsSettings) => unknown,
 ) {
   const desktopSlotItems = useSlotEntries(desktopWidgetSlot);
   const desktopIslandItems = useSlotEntries(desktopIslandWidgetSlot);
@@ -50,6 +52,12 @@ export function useDesktopPluginRuntime(
   useEffect(() => {
     void desktopPluginRuntime(filter);
   }, [filter]);
+
+  useEffect(() => {
+    const registered: RegisteredDesktopWidget[] = [...desktopSlotItems, ...desktopIslandItems].filter((item) => item.external);
+    if (settlePluginWidgetIds(visibleWidgets, registered) === visibleWidgets) return;
+    save((current) => ({ ...current, widgets: settlePluginWidgetIds(current.widgets, registered) }));
+  }, [desktopIslandItems, desktopSlotItems, save, visibleWidgets]);
 
   const isWidgetWaking = (item: DesktopWidgetItem) => {
     const wid = widgetIdOf(item);

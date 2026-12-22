@@ -67,8 +67,10 @@ test("with everything paused the island stays on the player heard last", () => {
 
 test("the player heard last is remembered until it leaves", () => {
   const { followPlayed } = sourcePriority;
-  assert.equal(followPlayed(null, [live("a"), { ...live("b"), playing: true }], "b"), "b");
-  assert.equal(followPlayed("b", [live("a"), live("b")], "b"), "b");
-  assert.equal(followPlayed("b", [], null), null);
-  assert.equal(followPlayed("b", [live("a")], "a"), null);
+  const both = [live("a"), live("b")];
+  assert.equal(followPlayed(null, both, [live("a"), { ...live("b"), playing: true }], "b"), "b");
+  assert.equal(followPlayed("b", both, both, "b"), "b");
+  assert.equal(followPlayed("b", both, [live("a")], "a"), null);
+  assert.equal(followPlayed("c", both, both, "a"), "c");
+  assert.equal(followPlayed("c", [], [live("a")], "a"), "c");
 });

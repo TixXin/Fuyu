@@ -39,7 +39,9 @@ localStorage.removeItem(TIMERS_KEY);
 localStorage.removeItem(TIMERS_MIGRATED_KEY);
 localStorage.removeItem(TIMER_RECENTS_KEY);
 
-const data = createBatch2Data(Math.floor(Date.now() / 60_000) * 60_000);
+const now = Math.floor(Date.now() / 60_000) * 60_000;
+Date.now = () => now;
+const data = createBatch2Data(now);
 mockIPC((command, payload) => {
   const args = (payload ?? {}) as Record<string, unknown>;
   switch (command) {

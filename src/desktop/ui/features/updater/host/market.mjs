@@ -28,9 +28,9 @@ import { REVOKED_FILE, REVOKED_SIG_FILE, refreshRevocations } from "./marketRevo
 import { createMarketDownloader, MIRRORS_FILE_NAME } from "./marketSources.mjs";
 import { warningSince } from "./marketUpdatePause.mjs";
 import {
-  INDEX_FILE, INDEX_SIG_FILE, buildMarketSnapshot, confirmationFromManifest, detectTrustChange, isObject,
+  INDEX_FILE, INDEX_SIG_FILE, applyMapDiff, buildMarketSnapshot, confirmationFromManifest, detectTrustChange, isObject,
   marketError, parseAppVersionFromArgv, readInstalledPackages, readState, readYmlEntries, readVerifiedCachedIndex,
-  resolvePinnedAuthor, revocationView, toTimestamp, writeState,
+  resolvePinnedAuthor, revocationView, toTimestamp, updateState, writeState,
 } from "./marketStore.mjs";
 
 export { parseAppVersionFromArgv };
@@ -132,7 +132,12 @@ export function createMarketService(options = {}) {
       delete nextRevokedDisabled[step.pluginEntry.name];
       delete nextManualSignatures[step.pluginEntry.name];
     }
-    writeState(dataDir, { ...state, trustedAuthors, manualSignatures: nextManualSignatures, revokedDisabled: nextRevokedDisabled, pluginSources: pinsAfter(state.pluginSources, steps) });
+    updateState(dataDir, state, (cur) => ({
+      trustedAuthors: applyMapDiff(cur.trustedAuthors, state.trustedAuthors, trustedAuthors),
+      manualSignatures: applyMapDiff(cur.manualSignatures, state.manualSignatures, nextManualSignatures),
+      revokedDisabled: applyMapDiff(cur.revokedDisabled, state.revokedDisabled, nextRevokedDisabled),
+      pluginSources: pinsAfter(cur.pluginSources, steps),
+    }));
     clearMigrationTargetUninstalled(pluginsDir, lastInstalled.id, options.migrationSpecs, () => toTimestamp(nowFn()));
     if (announce) await announceInstalled();
     return {
@@ -194,7 +199,7 @@ export function createMarketService(options = {}) {
       });
       const upgraded = [...pluginUpgrades, ...actionUpgrades];
       if (upgraded.length > 0) {
-        writeState(dataDir, { ...state, trustedAuthors, revokedDisabled, autoUpdated: mergeAutoUpdated(readState(dataDir).autoUpdated, upgraded, toTimestamp(now)) });
+        updateState(dataDir, state, (cur) => ({ trustedAuthors: applyMapDiff(cur.trustedAuthors, state.trustedAuthors, trustedAuthors), revokedDisabled: applyMapDiff(cur.revokedDisabled, state.revokedDisabled, revokedDisabled), autoUpdated: mergeAutoUpdated(cur.autoUpdated, upgraded, toTimestamp(now)) }));
         if (onConfigChanged && pluginUpgrades.length > 0) await onConfigChanged();
         notifyChanged();
       }
@@ -275,19 +280,18 @@ export function createMarketService(options = {}) {
       }
       const actionUpgrades = await marketActions.sync(opened.doc, { now, revocations: nextRevocations, update: autoUpdating });
 
-      writeState(dataDir, {
-        ...state,
+      updateState(dataDir, state, (cur) => ({
         lastIndexSerial: opened.doc.serial,
         revocations: nextRevocations,
-        trustedAuthors: nextTrustedAuthors,
-        revokedDisabled: nextRevokedDisabled,
+        trustedAuthors: applyMapDiff(cur.trustedAuthors, state.trustedAuthors, nextTrustedAuthors),
+        revokedDisabled: applyMapDiff(cur.revokedDisabled, state.revokedDisabled, nextRevokedDisabled),
         updatedAt: toTimestamp(now),
         lastError: null,
         revocationWarning: revoked.warning,
-        revocationWarningSince: warningSince(state, revoked.warning, toTimestamp(now)),
-        lastSource: downloader.last() ?? state.lastSource,
-        autoUpdated: mergeAutoUpdated(readState(dataDir).autoUpdated, [...upgraded, ...actionUpgrades], toTimestamp(now)),
-      });
+        revocationWarningSince: warningSince(cur, revoked.warning, toTimestamp(now)),
+        lastSource: downloader.last() ?? cur.lastSource,
+        autoUpdated: mergeAutoUpdated(cur.autoUpdated, [...upgraded, ...actionUpgrades], toTimestamp(now)),
+      }));
       if ((disabledCount > 0 || upgraded.length > 0 || migratedOfficial.length > 0) && onConfigChanged) await onConfigChanged();
       notifyChanged();
       const next = snapshot();

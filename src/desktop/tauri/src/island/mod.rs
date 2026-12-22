@@ -549,8 +549,13 @@ pub(crate) fn show_island(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn hide_island(app: &AppHandle) {
+fn note_hidden_by_user() {
     USER_HIDDEN_ISLAND.store(true, Ordering::SeqCst);
+    crate::voice_input::quick_ask_gone();
+}
+
+pub(crate) fn hide_island(app: &AppHandle) {
+    note_hidden_by_user();
     lifecycle::hidden_by_user(app);
     crate::tray_menu::island_menu::hide_if_open(app);
     POSITION_ANIMATION_GENERATION.fetch_add(1, Ordering::SeqCst);

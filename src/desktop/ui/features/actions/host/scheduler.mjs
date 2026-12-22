@@ -1,59 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
-import { describeRestore, readDataFile, writeDataFile } from "../../../../../../packages/plugin-base/src/host/data-file.mjs";
+import { describeRestore } from "../../../../../../packages/plugin-base/src/host/data-file.mjs";
 import { latestDueBefore, nextOccurrences, validateScheduleInput } from "../schedule.ts";
-import { actionError, pruneStaleTempFiles, serialize, tempPatternFor } from "./store.mjs";
+import { SCHEDULES_FILE, createScheduleStore, schedulesUnreadable } from "./scheduleStore.mjs";
+import { actionError, pruneStaleTempFiles, tempPatternFor } from "./store.mjs";
 
-export const SCHEDULES_FILE = "schedules.json";
+export { SCHEDULES_FILE };
 const MAX_SCHEDULES = 100;
 const HEARTBEAT_MS = 60_000;
 const GRACE_MS = 60_000;
-
-function normalizeLastRun(raw) {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  if (typeof raw.at !== "number" || !Number.isFinite(raw.at)) return null;
-  const state = raw.state === "done" || raw.state === "failed" || raw.state === "canceled" || raw.state === "blocked" ? raw.state : "failed";
-  const scheduledAt = typeof raw.scheduledAt === "number" && Number.isFinite(raw.scheduledAt) ? raw.scheduledAt : null;
-  return {
-    at: raw.at,
-    scheduledAt,
-    state,
-    error: typeof raw.error === "string" ? raw.error : null,
-    catchUp: raw.catchUp === true,
-  };
-}
-
-function normalizeStoredSchedule(raw) {
-  const checked = validateScheduleInput(raw);
-  if (!checked.ok || !checked.value.id) return null;
-  const now = Date.now();
-  const createdAt = typeof raw.createdAt === "number" && Number.isFinite(raw.createdAt) ? raw.createdAt : now;
-  const updatedAt = typeof raw.updatedAt === "number" && Number.isFinite(raw.updatedAt) ? raw.updatedAt : createdAt;
-  return {
-    ...checked.value,
-    id: checked.value.id,
-    createdAt,
-    updatedAt,
-    lastRun: normalizeLastRun(raw.lastRun),
-  };
-}
-
-function parseSchedules(raw) {
-  if (!Array.isArray(raw?.schedules)) throw new Error("it has no list of schedules");
-  return {
-    version: 1,
-    lastTickAt: typeof raw.lastTickAt === "number" && Number.isFinite(raw.lastTickAt) ? raw.lastTickAt : null,
-    schedules: raw.schedules.map(normalizeStoredSchedule).filter(Boolean),
-  };
-}
-
-export function createScheduleStore(dataDir, now = Date.now) {
-  const file = join(dataDir, SCHEDULES_FILE);
-  const read = () => readDataFile(file, parseSchedules, { now });
-  const write = (data) =>
-    writeDataFile(file, serialize({ version: 1, lastTickAt: data.lastTickAt ?? null, schedules: data.schedules }), parseSchedules, { now });
-  return { file, read, write };
-}
 
 function blockedMessage(result) {
   if (result.state === "needs-confirm") return "needs confirmation before scheduled run";
@@ -74,24 +28,62 @@ export function createActionScheduler({
   setTimer = setTimeout,
   clearTimer = clearTimeout,
 }) {
-  const store = createScheduleStore(dataDir, now);
+  const store = createScheduleStore(dataDir, { now, log });
   const schedules = new Map();
   const running = new Set();
   let lastTickAt = null;
   let timer = null;
   let stopped = false;
   let unread = null;
+  let opened = false;
   let heldSince = null;
   let opening = null;
+  let unsaved = false;
   let persistChain = Promise.resolve();
 
-  const persist = () => {
-    if (unread) return Promise.resolve();
-    const snapshot = { lastTickAt, schedules: [...schedules.values()].map((item) => structuredClone(item)) };
-    const step = persistChain.catch(() => undefined).then(() => store.write(snapshot));
+  const saveNow = ({ last = false } = {}) => {
+    const joined = [];
+    const take = (items) => {
+      for (const item of items) if (!schedules.has(item.id)) (schedules.set(item.id, item), joined.push(item.actionId));
+    };
+    unsaved = true;
+    try {
+      store.save(() => ({ lastTickAt, schedules: [...schedules.values()] }), stopped && !last ? null : take);
+      unsaved = false;
+    } finally {
+      if (joined.length > 0 && !stopped) onChanged([...new Set(joined)]);
+    }
+  };
+
+  const queue = (run) => {
+    const step = persistChain.catch(() => undefined).then(run);
     persistChain = step;
     return step;
   };
+
+  const persist = () => {
+    if (unread) return Promise.resolve();
+    const step = queue(() => saveNow());
+    step.catch(() => timer ?? arm());
+    return step;
+  };
+
+  const commit = (id, change) =>
+    queue(() => {
+      const before = new Map(schedules);
+      const wasUnsaved = unsaved;
+      const result = change();
+      try {
+        saveNow();
+      } catch (error) {
+        const joined = [...schedules].filter(([key]) => key !== id && !before.has(key));
+        schedules.clear();
+        for (const [key, item] of [...before, ...joined]) schedules.set(key, item);
+        unsaved = wasUnsaved;
+        throw error;
+      }
+      return result;
+    });
 
   const isActionRunnable = (actionId) => {
     const record = records.get(actionId);
@@ -128,8 +120,8 @@ export function createActionScheduler({
       const next = nextOccurrences(schedule.trigger, current, 1)[0];
       if (next !== undefined && (earliest === null || next < earliest)) earliest = next;
     }
-    if (earliest === null) return;
-    const delay = Math.min(Math.max(1, earliest - current), HEARTBEAT_MS);
+    if (earliest === null && !unsaved) return;
+    const delay = earliest === null ? HEARTBEAT_MS : Math.min(Math.max(1, earliest - current), HEARTBEAT_MS);
     timer = setTimer(() => {
       timer = null;
       void tick();
@@ -139,31 +131,18 @@ export function createActionScheduler({
   const execute = async (schedule, { scheduledAt, catchUp }) => {
     if (running.has(schedule.id)) return null;
     running.add(schedule.id);
-    if (schedule.trigger.kind === "once" && scheduledAt !== null) {
-      schedule.enabled = false;
-    }
+    const currentEntry = schedules.get(schedule.id) ?? schedule;
+    if (currentEntry.trigger.kind === "once" && scheduledAt !== null) currentEntry.enabled = false;
     const runAt = now();
+    const recordRun = (lastRun) => {
+      const target = schedules.get(schedule.id) ?? schedule;
+      target.lastRun = lastRun;
+    };
     try {
-      const result = await launch(schedule.actionId, {
-        surface: "schedule",
-        input: schedule.input ?? "",
-        notifyOnFailure: schedule.notifyOnFailure,
-      });
-      const state =
-        result.state === "done"
-          ? "done"
-          : result.state === "canceled"
-            ? "canceled"
-            : result.state === "failed"
-              ? "failed"
-              : "blocked";
-      const error =
-        state === "failed"
-          ? result.error?.message ?? "action failed"
-          : state === "blocked"
-            ? blockedMessage(result)
-            : null;
-      schedule.lastRun = { at: runAt, scheduledAt, state, error, catchUp };
+      const result = await launch(schedule.actionId, { surface: "schedule", input: schedule.input ?? "", notifyOnFailure: schedule.notifyOnFailure });
+      const state = result.state === "done" || result.state === "canceled" || result.state === "failed" ? result.state : "blocked";
+      const error = state === "failed" ? result.error?.message ?? "action failed" : state === "blocked" ? blockedMessage(result) : null;
+      recordRun({ at: runAt, scheduledAt, state, error, catchUp });
       await persist().catch((cause) => log(`could not save schedules: ${cause?.message ?? cause}`));
       onChanged([schedule.actionId]);
       arm();
@@ -171,7 +150,7 @@ export function createActionScheduler({
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       const code = typeof error?.code === "string" ? error.code : "failed";
-      schedule.lastRun = { at: runAt, scheduledAt, state: "failed", error: message, catchUp };
+      recordRun({ at: runAt, scheduledAt, state: "failed", error: message, catchUp });
       if (schedule.notifyOnFailure) {
         const runId = `schedule-${randomUUID()}`;
         emitRun?.({
@@ -180,29 +159,13 @@ export function createActionScheduler({
           surface: "schedule",
           state: "failed",
           notifyOnFailure: true,
-          result: {
-            runId,
-            actionId: schedule.actionId,
-            state: "failed",
-            output: null,
-            shown: [],
-            ai: null,
-            error: { step: 0, type: "schedule", code, message },
-          },
+          result: { runId, actionId: schedule.actionId, state: "failed", output: null, shown: [], ai: null, error: { step: 0, type: "schedule", code, message } },
         });
       }
       await persist().catch((cause) => log(`could not save schedules: ${cause?.message ?? cause}`));
       onChanged([schedule.actionId]);
       arm();
-      return {
-        runId: `schedule-err`,
-        actionId: schedule.actionId,
-        state: "failed",
-        output: null,
-        shown: [],
-        ai: null,
-        error: { step: 0, type: "schedule", code, message },
-      };
+      return { runId: "schedule-err", actionId: schedule.actionId, state: "failed", output: null, shown: [], ai: null, error: { step: 0, type: "schedule", code, message } };
     } finally {
       running.delete(schedule.id);
     }
@@ -238,18 +201,21 @@ export function createActionScheduler({
   };
 
   const open = async () => {
+    if (opened || stopped) return;
     await pruneStaleTempFiles(dataDir, tempPatternFor(SCHEDULES_FILE), { now }).catch(() => undefined);
+    if (opened || stopped) return;
     heldSince ??= now();
     const held = await gate().then(() => null, (error) => error);
-    if (stopped) return;
+    if (opened || stopped) return;
     const found = held ? null : store.read();
     const wasUnread = unread;
     if (held || found.state === "unreadable") {
-      unread = held ?? actionError("schedules-unreadable", "the saved schedules could not be read, so nothing was changed; try again in a minute");
+      unread = held ?? schedulesUnreadable();
       if (!held && wasUnread?.code !== unread.code) log(`could not read ${store.file}, leaving it alone and trying again: ${found.problem?.message ?? found.problem}`);
       arm();
       return;
     }
+    opened = true;
     unread = null;
     if (found.problem) log(describeRestore(store.file, found));
     const saved = found.value ?? { lastTickAt: null, schedules: [] };
@@ -275,7 +241,20 @@ export function createActionScheduler({
     if (wasUnread) onChanged([...new Set(saved.schedules.map((item) => item.actionId))]);
   };
 
-  const start = () => (opening ??= open().finally(() => (opening = null)));
+  const start = () => {
+    if (opened || stopped) return Promise.resolve();
+    if (!opening) {
+      const run = (async () => {
+        try {
+          await open();
+        } finally {
+          if (opening === run) opening = null;
+        }
+      })();
+      opening = run;
+    }
+    return opening;
+  };
 
   const assertRead = () => {
     if (unread) throw unread;
@@ -306,30 +285,32 @@ export function createActionScheduler({
     if (!records.has(value.actionId)) {
       throw actionError("not-found", `there is no action ${value.actionId}`);
     }
-    const existing = value.id ? schedules.get(value.id) ?? null : null;
-    if (!existing && schedules.size >= MAX_SCHEDULES) {
-      throw actionError("invalid", `at most ${MAX_SCHEDULES} schedules are allowed`);
-    }
+    const id = value.id ?? `sch_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
     const current = now();
-    const trigger =
-      value.trigger.kind === "interval" && value.trigger.anchorAt === undefined
-        ? { ...value.trigger, anchorAt: current }
-        : value.trigger;
-    const id = existing?.id ?? value.id ?? `sch_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
-    const next = {
-      id,
-      actionId: value.actionId,
-      enabled: value.enabled,
-      trigger,
-      catchUpMissed: value.catchUpMissed,
-      notifyOnFailure: value.notifyOnFailure,
-      ...(value.input !== undefined ? { input: value.input } : {}),
-      createdAt: existing?.createdAt ?? current,
-      updatedAt: current,
-      lastRun: existing?.lastRun ?? null,
-    };
-    schedules.set(id, next);
-    await persist();
+    const next = await commit(id, () => {
+      const existing = schedules.get(id) ?? null;
+      if (!existing && schedules.size >= MAX_SCHEDULES) {
+        throw actionError("invalid", `at most ${MAX_SCHEDULES} schedules are allowed`);
+      }
+      const trigger =
+        value.trigger.kind === "interval" && value.trigger.anchorAt === undefined
+          ? { ...value.trigger, anchorAt: current }
+          : value.trigger;
+      const item = {
+        id,
+        actionId: value.actionId,
+        enabled: value.enabled,
+        trigger,
+        catchUpMissed: value.catchUpMissed,
+        notifyOnFailure: value.notifyOnFailure,
+        ...(value.input !== undefined ? { input: value.input } : {}),
+        createdAt: existing?.createdAt ?? current,
+        updatedAt: current,
+        lastRun: existing?.lastRun ?? null,
+      };
+      schedules.set(id, item);
+      return item;
+    });
     arm();
     onChanged([next.actionId]);
     return entryOf(next, current);
@@ -340,8 +321,7 @@ export function createActionScheduler({
     await ready();
     const existing = schedules.get(id);
     if (!existing) return { removed: false };
-    schedules.delete(id);
-    await persist();
+    await commit(id, () => schedules.delete(id));
     arm();
     onChanged([existing.actionId]);
     return { removed: true };
@@ -376,6 +356,12 @@ export function createActionScheduler({
   const stop = () => {
     stopped = true;
     clearScheduledTimer();
+    if (!unsaved || unread) return;
+    try {
+      saveNow({ last: true });
+    } catch (error) {
+      log(`could not save schedules: ${error?.message ?? error}`);
+    }
   };
 
   return { start, stop, tick, resync, list, save, remove, removeByAction, runNow };

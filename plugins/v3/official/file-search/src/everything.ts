@@ -141,12 +141,13 @@ export async function searchEverything(
   host: EverythingEnv = defaultEnv,
   limit: number = RESULT_LIMIT,
   custom: CustomPaths = NO_CUSTOM_PATHS,
+  folder = "",
 ): Promise<SearchResult> {
   if (esTerms(query).length === 0) return emptyResult(query, "everything");
   const everythingExe = findEverythingExe(host, custom.everything);
   let last: RunOutcome | null = null;
   for (const es of esCandidates(everythingExe, host, custom.es)) {
-    last = await runLines(es, esArgs(query, limit), { ...run, maxLines: limit + 1 });
+    last = await runLines(es, esArgs(query, limit, folder), { ...run, maxLines: limit + 1 });
     if (!last.missing) break;
   }
   return classifyEs(

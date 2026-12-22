@@ -15,7 +15,7 @@ localStorage.setItem(LOCALE_STORAGE_KEY, "zh-CN");
 mockIPC(() => null, { shouldMockEvents: true });
 mockConvertFileSrc("windows");
 
-const now = Date.now();
+const now = Math.floor(Date.now() / 60_000) * 60_000;
 const thumb = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='90'%3E%3Crect width='160' height='90' fill='%232a3350'/%3E%3Ccircle cx='80' cy='45' r='30' fill='%237aa8f5'/%3E%3C/svg%3E";
 const image = (id: string): ClipboardHistoryItem => ({
   id, hash: id, kind: "image", createdAt: now, copiedAt: now - 60_000, favorite: false, preview: "1600 x 900 image",

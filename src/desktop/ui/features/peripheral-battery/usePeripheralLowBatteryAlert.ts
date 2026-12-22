@@ -30,10 +30,10 @@ export function usePeripheralLowBatteryAlert({
   };
 
   useEffect(() => {
-    const alerts = monitorRef.current!.setShown(show);
+    const alerts = monitorRef.current!.setShown(show, queue.slice(1).map((alert) => alert.id));
     if (show) enqueue(alerts);
-    else setQueue([]);
-  }, [show]);
+    else setQueue((current) => (current.length === 0 ? current : []));
+  }, [queue, show]);
 
   useEffect(() => {
     const monitor = monitorRef.current!;

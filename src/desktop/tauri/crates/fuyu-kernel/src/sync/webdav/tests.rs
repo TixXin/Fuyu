@@ -42,6 +42,7 @@ struct MockDavState {
     redirect_without_slash: bool,
     saw_non_identity_encoding: bool,
     request_log: Vec<(String, String)>,
+    raw_targets: Vec<(String, String)>,
     next_rev: u64,
 }
 
@@ -61,6 +62,7 @@ impl MockDavState {
             redirect_without_slash: false,
             saw_non_identity_encoding: false,
             request_log: Vec::new(),
+            raw_targets: Vec::new(),
             next_rev: 1,
         }
     }
@@ -235,6 +237,7 @@ fn handle_conn(mut stream: TcpStream, state: &Arc<Mutex<MockDavState>>) {
 
     let mut st = state.lock().expect("lock mock state");
     st.request_log.push((method.clone(), norm_path.clone()));
+    st.raw_targets.push((method.clone(), raw_target.clone()));
     if headers.get("accept-encoding").map(String::as_str) != Some("identity") {
         st.saw_non_identity_encoding = true;
     }
@@ -574,4 +577,66 @@ fn rolling_window_limiter_tracks_600_requests_per_30_minutes() {
     }
     assert!(limiter.acquire(start + Duration::from_secs(60)).is_err());
     assert!(limiter.acquire(start + WINDOW_DURATION + Duration::from_secs(1)).is_ok());
+}
+
+#[test]
+fn webdav_requests_preserve_percent_encoded_reserved_characters_while_target_keys_still_match_spellings() {
+    use crate::sync::config::{SyncBackendKind, SyncCategory, SyncConfig, WebdavConfig};
+
+    let server = MockDavServer::start("alice@example.com", "app-pass-123", EtagFlavor::SynologyQuoted);
+    {
+        let mut st = server.state.lock().unwrap();
+        st.dirs.insert("/dav/team".into());
+        st.dirs.insert("/dav/team/vault".into());
+        st.dirs.insert("/dav/team/vault/a+b;c@d".into());
+    }
+    let raw_url = server.url("/dav/team%2Fvault/a%2Bb%3Bc%40d");
+    let backend = WebdavBackend::new(&raw_url, "alice@example.com", "app-pass-123").expect("webdav backend");
+    backend.check().expect("check base collection");
+    backend
+        .write("fuyu-sync/meta.json", br#"{"schemaVersion":1,"app":"fuyu"}"#)
+        .expect("write meta");
+    assert!(backend.read("fuyu-sync/meta.json").expect("read meta").is_some());
+
+    let raw_targets = server.state.lock().unwrap().raw_targets.clone();
+    assert!(!raw_targets.is_empty());
+    for (method, target) in &raw_targets {
+        assert!(
+            target.starts_with("/dav/team%2Fvault/a%2Bb%3Bc%40d/"),
+            "HTTP {method} altered encoded reserved characters in URL path: {target}"
+        );
+    }
+
+    let cfg_lower_hex = SyncConfig {
+        version: 1,
+        backend: Some(SyncBackendKind::Webdav),
+        folder: None,
+        webdav: Some(WebdavConfig {
+            url: server.url("/dav/team%2fvault/a%2bb%3bc%40d"),
+            username: "alice@example.com".into(),
+        }),
+        categories: vec![SyncCategory::Todos],
+        optional_groups: Vec::new(),
+        plugin_secrets: false,
+    };
+    let cfg_upper_hex = SyncConfig {
+        webdav: Some(WebdavConfig {
+            url: format!("{}/", server.url("/dav/team%2Fvault/a%2Bb%3Bc%40d")),
+            username: "alice@example.com".into(),
+        }),
+        ..cfg_lower_hex.clone()
+    };
+    let cfg_split_segments = SyncConfig {
+        webdav: Some(WebdavConfig {
+            url: server.url("/dav/team/vault/a+b;c@d/"),
+            username: "alice@example.com".into(),
+        }),
+        ..cfg_lower_hex.clone()
+    };
+    assert_eq!(cfg_lower_hex.target_key(), cfg_upper_hex.target_key());
+    assert_ne!(
+        cfg_upper_hex.target_key(),
+        cfg_split_segments.target_key(),
+        "encoded %2F / reserved chars must not match decoded path delimiters"
+    );
 }

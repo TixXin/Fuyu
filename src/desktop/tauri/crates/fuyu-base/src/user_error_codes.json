@@ -465,6 +465,7 @@
   "translation.urlQuery",
   "translation.urlScheme",
   "updateBackup.badSnapshot",
+  "updateBackup.cancelFailed",
   "updateBackup.corrupt",
   "updateBackup.failed",
   "updateBackup.notFound",

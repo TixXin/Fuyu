@@ -148,10 +148,8 @@ export function PluginMarketView({ host, snapshot, hostedPluginIds, failure = nu
     return found ? localized(found.displayName, locale, id) : id;
   };
   const islandPages = new Set((snapshot?.installed ?? []).filter((item) => item.enabled && pluginPlaces(item.reach, null).includes("page")).map((item) => item.id));
-  const desktopWidgetIds = new Set(desktopWidgets.widgetIds);
-  const targetWidgetIdFor = (plugin: MarketCatalogPlugin) => (plugin.name === "@fuyu/weather" ? "weather" : plugin.name);
   const pinPluginToDesktop = (plugin: MarketCatalogPlugin) => {
-    desktopWidgets.pinWidget(targetWidgetIdFor(plugin), plugin.name);
+    desktopWidgets.pinPlugin(plugin.name);
     if (onOpenPage) onOpenPage("appearance");
   };
   const handlers = {
@@ -175,7 +173,7 @@ export function PluginMarketView({ host, snapshot, hostedPluginIds, failure = nu
     canOpenOnIsland: (plugin: MarketCatalogPlugin) => !marketPluginStage1Migration(plugin) && plugin.enabled && !plugin.revoked && islandPages.has(plugin.name),
     onOpenOnIsland: (plugin: MarketCatalogPlugin) => void requestIslandPluginPage(plugin.name).catch((error: unknown) => console.error(`Failed to open ${plugin.name} on the island`, error)),
     canAddToDesktop: (plugin: MarketCatalogPlugin) => !marketPluginStage1Migration(plugin) && desktopWidgets.available && plugin.enabled && !plugin.revoked && isDesktopWidgetPlugin(plugin),
-    isOnDesktop: (plugin: MarketCatalogPlugin) => desktopWidgets.enabled && desktopWidgetIds.has(targetWidgetIdFor(plugin)),
+    isOnDesktop: (plugin: MarketCatalogPlugin) => desktopWidgets.enabled && desktopWidgets.pluginIds.includes(plugin.name),
     onAddToDesktop: pinPluginToDesktop,
   };
   const pickSurface = (next: PluginMarketSurface) => {

@@ -21,6 +21,7 @@ const copiedTexts: string[] = [];
 Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (value: string) => { copiedTexts.push(value); } } });
 
 const now = Date.now();
+Date.now = () => now;
 const minute = 60_000;
 const thumb = (from: string, to: string) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><defs><linearGradient id="g" x2="1" y2="1"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient></defs><rect width="40" height="40" fill="url(#g)"/></svg>`)}`;

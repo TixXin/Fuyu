@@ -623,3 +623,47 @@ fn plugin_remove_rejects_favorite_entries_while_island_delete_still_removes_them
     assert!(core.find_item(&fav_island).is_err());
     core.shutdown();
 }
+
+#[test]
+fn a_sync_round_puts_snippets_on_disk_before_it_remembers_them_as_synced() {
+    use crate::{
+        events::RecordedEvents,
+        sync::{
+            base,
+            categories::{snippets::Snippets, Category},
+            config::{self, SyncBackendKind, SyncCategory, SyncConfig},
+            engine::{SyncService, SyncServiceConfig},
+            platform::SyncPlatform,
+            status::SyncPhase,
+        },
+    };
+
+    struct OnlySnippets(Arc<HistoryCore>);
+
+    impl SyncPlatform for OnlySnippets {
+        fn build_categories(&self, _home: &Path, _data_home: &Path, device_id: &str, _config: &SyncConfig) -> Vec<Box<dyn Category>> {
+            let core = Arc::clone(&self.0);
+            vec![Box::new(Snippets::new(Box::new(move || Ok(Arc::clone(&core))), device_id))]
+        }
+    }
+
+    let home = Home::new("sync-flush");
+    let (core, _) = home.open(LONG);
+    core.save_snippet(None, "", "typed just now").expect("snippet");
+    let (cloud, sync_home) = (home.0.join("cloud"), home.0.join("sync"));
+    for dir in [&cloud, &sync_home] {
+        fs::create_dir_all(dir).expect("dir");
+    }
+    let config = SyncConfig { backend: Some(SyncBackendKind::Folder), folder: Some(cloud.to_string_lossy().into_owned()), categories: vec![SyncCategory::Snippets], ..SyncConfig::default() };
+    config::save(&sync_home, &config).expect("config");
+    let service = SyncService::new(
+        SyncServiceConfig { home: sync_home.clone(), data_home: home.0.clone(), app_version: "1.0.0".into(), device_id: Some("devicea".into()) },
+        Arc::new(RecordedEvents::default()),
+        Arc::new(OnlySnippets(Arc::clone(&core))),
+    );
+    assert_eq!(service.run_round_blocking().expect("round").phase, SyncPhase::Idle);
+    assert!(base::load(&sync_home.join(base::DIR_NAME), "snippets").is_some());
+    let on_disk = open_history(&home.history_path(), current_unix_millis()).history.snippets;
+    assert_eq!(on_disk.iter().map(|snippet| snippet.text.as_str()).collect::<Vec<_>>(), ["typed just now"]);
+    core.shutdown();
+}

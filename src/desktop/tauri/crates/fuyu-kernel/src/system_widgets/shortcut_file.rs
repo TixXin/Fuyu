@@ -14,7 +14,7 @@ const ROOT_ITEM: u8 = 0x1f;
 const DRIVE_ITEM: u8 = 0x20;
 const NETWORK_ITEM: u8 = 0x40;
 const NETWORK_FOLDERS: [[u8; 16]; 2] = [
-    [0x1a, 0x0d, 0x2c, 0xf0, 0x21, 0xbe, 0x50, 0x43, 0x88, 0xb0, 0x73, 0x67, 0xfc, 0x96, 0xef, 0x3c],
+    [0x0d, 0x1a, 0x2c, 0xf0, 0x21, 0xbe, 0x50, 0x43, 0x88, 0xb0, 0x73, 0x67, 0xfc, 0x96, 0xef, 0x3c],
     [0x60, 0x2c, 0x8d, 0x20, 0xea, 0x3a, 0x69, 0x10, 0xa2, 0xd7, 0x08, 0x00, 0x2b, 0x30, 0x30, 0x9d],
 ];
 const SOME_SHARE: &str = r"\\share";
@@ -65,17 +65,29 @@ fn place_of(item: &[u8]) -> Option<PathBuf> {
 }
 
 fn location(info: &[u8]) -> Option<PathBuf> {
-    let (header, flags) = (u32_at(info, 4)?, u32_at(info, 8)?);
+    let (header, flags) = (u32_at(info, 4)? as usize, u32_at(info, 8)?);
+    let share = || PathBuf::from(SOME_SHARE);
+    let network = flags & NETWORK_PATH != 0;
     if flags & LOCAL_PATH == 0 {
-        return (flags & NETWORK_PATH != 0).then(|| PathBuf::from(SOME_SHARE));
+        return network.then(share);
     }
-    let volume = u32_at(info, 12)? as usize;
-    if u32_at(info, volume.checked_add(4)?) == Some(REMOTE_DRIVE) {
-        return Some(PathBuf::from(SOME_SHARE));
+    let drive = u32_at(info, 12).and_then(|volume| u32_at(info, (volume as usize).checked_add(4)?));
+    if drive == Some(REMOTE_DRIVE) {
+        return Some(share());
     }
-    let text = |at: usize, read: fn(&[u8]) -> String| Some(read(info.get(u32_at(info, at)? as usize..)?));
-    let (base, rest) = if header >= 0x24 { (text(28, wide), text(32, wide)) } else { (text(16, narrow), text(24, narrow)) };
-    base.map(|base| PathBuf::from(base + &rest.unwrap_or_default()))
+    if header < 0x1c {
+        return network.then(share);
+    }
+    let text = |at: usize, read: fn(&[u8]) -> String| {
+        let offset = u32_at(info, at)? as usize;
+        (offset >= header).then(|| info.get(offset..))?.map(read)
+    };
+    let (base, rest) = if header >= 0x24 {
+        (text(28, wide).or_else(|| text(16, narrow)), text(32, wide).or_else(|| text(24, narrow)))
+    } else {
+        (text(16, narrow), text(24, narrow))
+    };
+    base.filter(|base| !base.is_empty()).map(|base| PathBuf::from(base + &rest.unwrap_or_default())).or_else(|| network.then(share))
 }
 
 fn environment_target(bytes: &[u8], mut at: usize, flags: u32) -> Option<String> {
@@ -199,6 +211,23 @@ mod tests {
             let both = [info(LOCAL_PATH, 3, local, ""), 3u16.to_le_bytes().to_vec(), b"a\0b\0c\0".to_vec(), environment(wanted)].concat();
             assert_eq!(read(HAS_LINK_INFO | STRINGS[0] | UNICODE, &both), [local, wanted], "neither target hides the other");
         }
+        let mut zero_suffix = info(LOCAL_PATH, 3, local, "");
+        zero_suffix[24..28].copy_from_slice(&0u32.to_le_bytes());
+        assert_eq!(read(HAS_LINK_INFO, &zero_suffix), [local]);
+        let mut wide_zero_suffix: Vec<u8> = [0u32, 0x24, LOCAL_PATH, 0x24, 0x2c, 0, 0, 0x3e, 0, 8, 3].iter().flat_map(|value| value.to_le_bytes()).collect();
+        wide_zero_suffix.extend(local.as_bytes());
+        wide_zero_suffix.push(0);
+        wide_zero_suffix.extend(local.encode_utf16().chain([0]).flat_map(u16::to_le_bytes));
+        let wide_len = wide_zero_suffix.len() as u32;
+        wide_zero_suffix[..4].copy_from_slice(&wide_len.to_le_bytes());
+        assert_eq!(read(HAS_LINK_INFO, &wide_zero_suffix), [local]);
+        for header in [0u32, 0x1b, 0xffff] {
+            for (flags, drive, wanted) in [(NETWORK_PATH, 3, &[SOME_SHARE][..]), (LOCAL_PATH | NETWORK_PATH, 3, &[SOME_SHARE]), (LOCAL_PATH, REMOTE_DRIVE, &[SOME_SHARE]), (LOCAL_PATH, 3, &[])] {
+                let mut odd_header = info(flags, drive, local, "");
+                odd_header[4..8].copy_from_slice(&header.to_le_bytes());
+                assert_eq!(read(HAS_LINK_INFO, &odd_header), wanted, "header {header:#x}, flags {flags}, drive {drive}");
+            }
+        }
         std::env::set_var("FUYU_SHORTCUT_TEST", r"\\server");
         assert_eq!(expand(r"%FUYU_SHORTCUT_TEST%\a%FUYU_SHORTCUT_TEST%b"), r"\\server\a\\serverb");
         assert_eq!(expand(r"C:\100%\%FUYU_NOT_SET%\a"), r"C:\100%\%FUYU_NOT_SET%\a");
@@ -212,7 +241,12 @@ mod tests {
         assert_eq!(read(HAS_ID_LIST, &id_list(&[b"\x2fC:\\\0\0", &named, dated])), [r"C:\"]);
         assert_eq!(read(HAS_ID_LIST, &id_list(&[b"\x2fZ:\\\0\0"])), [r"Z:\"]);
         assert_eq!(read(HAS_ID_LIST, &id_list(&[b"\xc3\x01\xc5\\\\server\\share\0"])), [SOME_SHARE]);
-        assert_eq!(read(HAS_ID_LIST, &id_list(&[&[&[ROOT_ITEM, 0x58][..], &NETWORK_FOLDERS[0]].concat()])), [SOME_SHARE]);
+        let network_explorer = [0x0d, 0x1a, 0x2c, 0xf0, 0x21, 0xbe, 0x50, 0x43, 0x88, 0xb0, 0x73, 0x67, 0xfc, 0x96, 0xef, 0x3c];
+        let network_places = [0x60, 0x2c, 0x8d, 0x20, 0xea, 0x3a, 0x69, 0x10, 0xa2, 0xd7, 0x08, 0x00, 0x2b, 0x30, 0x30, 0x9d];
+        let my_computer = [0xe0, 0x4f, 0xd0, 0x20, 0xea, 0x3a, 0x69, 0x10, 0xa2, 0xd8, 0x08, 0x00, 0x2b, 0x30, 0x30, 0x9d];
+        assert_eq!(read(HAS_ID_LIST, &id_list(&[&[&[ROOT_ITEM, 0x58][..], &network_explorer].concat()])), [SOME_SHARE]);
+        assert_eq!(read(HAS_ID_LIST, &id_list(&[&[&[ROOT_ITEM, 0x58][..], &network_places].concat()])), [SOME_SHARE]);
+        assert!(read(HAS_ID_LIST, &id_list(&[&[&[ROOT_ITEM, 0x50][..], &my_computer].concat()])).is_empty());
     }
 
     #[test]

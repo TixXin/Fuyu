@@ -260,7 +260,7 @@ fn host_set_volume(plugin_id: String, level: f64) -> Result<SystemLevels, ServeE
         return Err(ServeError::new("bad-params", "Volume level must be between 0 and 1."));
     }
     check_write_permission(plugin_id, SystemControlScope::Audio, "setVolume", RateBucket::Continuous)?;
-    if system_levels::set_volume_value(level as f32) {
+    if system_levels::set_volume_value(level as f32, None) {
         record_outcome(plugin_id, SystemControlScope::Audio, "setVolume", SystemControlAuditOutcome::Succeeded);
         Ok(system_levels::read_levels_snapshot())
     } else {

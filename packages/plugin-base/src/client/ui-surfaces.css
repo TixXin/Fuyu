@@ -1,0 +1,79 @@
+:where(.plugin-slot) {
+  --fuyu-surface-background: initial;
+  --fuyu-surface-border: initial;
+  --fuyu-surface-radius: initial;
+  --fuyu-surface-shadow: initial;
+  --fuyu-surface-padding: initial;
+}
+
+.fuyu-ui-surface {
+  --fuyu-ui-surface-base: light-dark(rgb(255 255 255), rgb(35 35 35));
+  --fuyu-ui-surface-fill: var(--fuyu-ui-surface-base);
+  --fuyu-ui-surface-edge: var(--fuyu-plugin-border);
+  --fuyu-ui-surface-lift: 0 6px 20px light-dark(rgb(24 24 30 / 0.12), rgb(0 0 0 / 0.32));
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--fuyu-surface-padding, 12px);
+  border: 1px solid var(--fuyu-surface-border, var(--fuyu-ui-surface-edge));
+  border-radius: var(--fuyu-surface-radius, var(--fuyu-plugin-radius-xl));
+  background: var(--fuyu-surface-background, var(--fuyu-ui-surface-fill));
+  color: var(--fuyu-plugin-text);
+  font-family: var(--fuyu-plugin-font);
+  box-shadow: var(--fuyu-surface-shadow, var(--fuyu-ui-surface-lift));
+}
+
+.fuyu-ui-surface--frosted,
+.fuyu-ui-surface--glass {
+  --fuyu-ui-surface-fill: color-mix(in srgb, var(--fuyu-ui-surface-base) 94%, transparent);
+}
+
+.fuyu-ui-surface--glass {
+  --fuyu-ui-surface-edge: light-dark(rgb(24 24 30 / 0.1), rgb(255 255 255 / 0.22));
+  --fuyu-ui-surface-lift:
+    inset 0 1px 0 light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.28)),
+    0 8px 24px light-dark(rgb(24 24 30 / 0.14), rgb(0 0 0 / 0.36));
+}
+
+.fuyu-ui-surface--outline {
+  --fuyu-ui-surface-fill: transparent;
+  --fuyu-ui-surface-edge: color-mix(in srgb, CanvasText 26%, transparent);
+  --fuyu-ui-surface-lift: none;
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .fuyu-ui-surface--frosted {
+    --fuyu-ui-surface-fill: light-dark(rgb(255 255 255 / 0.9), rgb(35 35 35 / 0.84));
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
+    backdrop-filter: blur(18px) saturate(1.4);
+  }
+
+  .fuyu-ui-surface--glass {
+    --fuyu-ui-surface-fill:
+      linear-gradient(165deg, light-dark(rgb(255 255 255 / 0.4), rgb(255 255 255 / 0.06)), transparent 45%),
+      light-dark(rgb(255 255 255 / 0.87), rgb(18 18 18 / 0.79));
+    -webkit-backdrop-filter: blur(6px) saturate(1.6);
+    backdrop-filter: blur(6px) saturate(1.6);
+  }
+
+  :is(.fuyu-ui-surface--frosted, .fuyu-ui-surface--glass) :is(.fuyu-ui-surface--frosted, .fuyu-ui-surface--glass) {
+    --fuyu-ui-surface-fill: color-mix(in srgb, var(--fuyu-ui-surface-base) 94%, transparent);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .fuyu-ui-surface--frosted,
+  .fuyu-ui-surface--glass,
+  :is(.fuyu-ui-surface--frosted, .fuyu-ui-surface--glass) :is(.fuyu-ui-surface--frosted, .fuyu-ui-surface--glass) {
+    --fuyu-ui-surface-fill: var(--fuyu-ui-surface-base);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .fuyu-ui-surface {
+    --fuyu-ui-surface-edge: color-mix(in srgb, CanvasText 60%, transparent);
+  }
+}

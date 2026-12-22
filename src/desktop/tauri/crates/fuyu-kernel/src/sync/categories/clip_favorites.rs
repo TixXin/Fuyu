@@ -82,6 +82,7 @@ impl Category for ClipFavorites {
     fn load(&mut self) -> Result<Option<Doc>, String> {
         let Ok(history) = (self.history)() else { return Ok(None) };
         let (items, tombstones) = history.favorites_for_sync()?;
+        history.flush()?;
         let doc = to_sync_doc(&items, &tombstones, &self.device);
         let hashes = items
             .iter()
@@ -93,7 +94,9 @@ impl Category for ClipFavorites {
 
     fn store(&mut self, merged: &Doc) -> Result<(), String> {
         let (expected_hashes, expected_tombstones) = self.loaded.as_ref().ok_or("The clipboard favorites were not loaded.")?;
-        (self.history)()?.replace_favorites_from_sync(expected_hashes, expected_tombstones, merged)
+        let history = (self.history)()?;
+        history.replace_favorites_from_sync(expected_hashes, expected_tombstones, merged)?;
+        history.flush()
     }
 
     fn tidy(&self, doc: &mut Doc, tick: &mut dyn FnMut() -> Hlc) {

@@ -112,6 +112,37 @@ fn a_cancelled_restore_leaves_the_files_alone_on_the_next_start() {
 }
 
 #[test]
+fn cancel_restore_reports_when_the_pending_marker_cannot_be_removed() {
+    let home = temp_home("cancel-stuck");
+    fs::create_dir_all(home.join(BACKUP_DIR).join(PENDING)).unwrap();
+    fs::write(home.join(BACKUP_DIR).join(PENDING).join("inside"), "held").unwrap();
+    let error = store::cancel_restore(&home).unwrap_err();
+    assert_eq!(error.code(), "updateBackup.cancelFailed");
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[cfg(windows)]
+#[test]
+fn cancel_restore_waits_out_a_brief_lock_on_the_pending_marker() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let home = temp_home("cancel-held");
+    seed(&home);
+    store::create(&home, &request("20261115-100000", 1, "{}")).unwrap();
+    store::prepare_restore(&home, "pre-update-0.3.9-20261115-100000").unwrap();
+    let marker = home.join(BACKUP_DIR).join(PENDING);
+    let held = fs::OpenOptions::new().read(true).share_mode(0).open(&marker).unwrap();
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        drop(held);
+    });
+    store::cancel_restore(&home).unwrap();
+    release.join().unwrap();
+    assert!(!marker.exists());
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
 fn damaged_or_unknown_backups_are_refused() {
     let home = temp_home("damaged");
     seed(&home);
@@ -193,5 +224,30 @@ fn a_backup_before_a_background_install_or_sync_settles_the_clipboard_first_and_
     super::create_before_sync(&home, "0.4.0", || ()).unwrap();
     let listed = serde_json::to_value(store::list(&home)).unwrap();
     assert!(listed["backups"].as_array().unwrap().iter().any(|backup| backup["toVersion"] == "sync" && backup["fromVersion"] == "0.4.0"));
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn the_times_of_the_settings_go_back_together_with_the_settings() {
+    let home = temp_home("settings-times");
+    let times = home.join("settings-sync-meta.json");
+    seed(&home);
+    let id = "pre-update-0.3.9-20261115-100000";
+    for (stamp, id, with_times) in [("20261115-100000", id, true), ("20261116-100000", "pre-update-0.3.9-20261116-100000", false)] {
+        fs::write(home.join("settings.json"), "{\"a\":1}").unwrap();
+        if with_times {
+            fs::write(&times, "old times").unwrap();
+        } else {
+            fs::remove_file(&times).unwrap();
+        }
+        store::create(&home, &request(stamp, 1, "{}")).unwrap();
+        fs::write(home.join("settings.json"), "{\"a\":2}").unwrap();
+        fs::write(&times, "new times").unwrap();
+        store::prepare_restore(&home, id).unwrap();
+        assert_eq!(store::apply_pending(&home).unwrap().as_deref(), Some(id));
+        assert_eq!(fs::read_to_string(home.join("settings.json")).unwrap(), "{\"a\":1}");
+        assert_eq!(fs::read_to_string(&times).ok().as_deref(), with_times.then_some("old times"));
+        fs::write(&times, "new times").unwrap();
+    }
     let _ = fs::remove_dir_all(&home);
 }

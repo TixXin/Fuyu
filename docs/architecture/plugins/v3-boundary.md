@@ -152,7 +152,7 @@ Rust 怎么跑：
 | `unreachableClients` | 清单里写了、但文件不在任何窗口能读的文件夹里的界面（窗口名的数组，例如装好的包被链接到了数据目录外）。这些界面不会登记、窗口也加载不到，设置的插件页显示原因；都能读时没有这个字段（2026-11-19 起，E63.9） |
 | `heldClients` | 受限插件（手动安装未验签、团队源未审核，且没被信任）被扣下的界面（窗口名的数组）。这些界面不下发给任何窗口，用户信任后才登记；主宿主算，受限子宿主报上来的状态不覆盖它；没有扣下的时候没有这个字段（D265） |
 | `lastError` | `{ at, text }`，这个插件最近一次出错（只在出过错时有） |
-| `usage` | `{ cpuMs, calls, applyMs, timers, listeners, services, clients, errors }`，见下 |
+| `usage` | `{ cpuMs, calls, applyMs, starts, timers, listeners, services, clients, errors }`，见下 |
 
 `usage` 的每一项：
 
@@ -160,6 +160,7 @@ Rust 怎么跑：
 |---|---|---|
 | `cpuMs`、`calls` | 经内核登记的回调（`ctx.on` 的监听器、`ctx.setTimeout` / `ctx.setInterval` 的回调、`apply`）每次执行的同步部分计时，累加；嵌套时（一个插件的监听器里发事件、触发另一个插件的监听器）只算各自的那段 | **近似**：用的是墙上时间，不是线程 CPU 时间；`await` 之后的部分、插件自己建的定时器（`setTimeout` 而不是 `ctx.setTimeout`）、`ctx.effect` 里的代码都不算；死循环量不出来（宿主会被 Rust 的心跳判定卡死重启） |
 | `applyMs` | 最近一次 `apply` 的耗时；异步的 `apply` 算到它返回的 Promise 落定。还没跑过是 `null` | 准 |
+| `starts` | 这次宿主运行以来 `apply` 开始过几次。主宿主靠它认出受限插件在两次上报之间重启过，把上一次运行留下的命令视图清掉 | 准 |
 | `timers` | 还活着的受管定时器数 | 准 |
 | `listeners` | 它登记的事件监听器数，含 `ctx.rust.on` 的（不含内核的 `internal/` 事件） | 准 |
 | `services` | 它提供的服务数 | 准，只数条目本身的 fiber，插件里再用 `ctx.plugin` 建的子插件提供的服务不算 |

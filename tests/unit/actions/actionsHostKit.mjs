@@ -34,12 +34,12 @@ function fakeRust(extra = {}) {
   const vault = new Map();
   const asked = new Map();
   const methods = {
-    ...extra,
     "pluginKernel.secretList": ({ plugin }) => ({ names: [...vault.keys()].filter((key) => key.startsWith(`${plugin}:`)).map((key) => key.slice(plugin.length + 1)) }),
     "pluginKernel.secretGet": ({ plugin, name }) => ({ value: vault.get(`${plugin}:${name}`) ?? null }),
     "pluginKernel.secretSet": ({ plugin, name, value }) => void vault.set(`${plugin}:${name}`, value) ?? {},
     "pluginKernel.secretRemove": ({ plugin, name }) => ({ removed: vault.delete(`${plugin}:${name}`) }),
     "clipboard.copyText": () => ({ ok: true }),
+    ...extra,
   };
   const write = (message) => toHost.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
   createInterface({ input: fromHost }).on("line", async (line) => {

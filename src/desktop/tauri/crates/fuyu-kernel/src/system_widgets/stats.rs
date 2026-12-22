@@ -3,6 +3,7 @@ use std::collections::HashMap;
 pub type Counters = HashMap<String, (u64, u64)>;
 
 const U32_SPAN: u64 = 1 << 32;
+const COUNTS_IN_32_BITS: bool = cfg!(target_os = "macos");
 
 pub fn cpu_share(before: (u64, u64), after: (u64, u64)) -> Option<f32> {
     let busy = after.0.checked_sub(before.0)?;
@@ -10,23 +11,35 @@ pub fn cpu_share(before: (u64, u64), after: (u64, u64)) -> Option<f32> {
     (total > 0).then(|| (busy as f64 / total as f64).clamp(0.0, 1.0) as f32)
 }
 
-fn grew(before: u64, after: u64) -> u64 {
-    if after >= before {
-        after - before
-    } else if before < U32_SPAN {
-        let wrapped = after + U32_SPAN - before;
-        if wrapped < U32_SPAN / 2 { wrapped } else { 0 }
-    } else {
-        0
+fn wrapped(before: u64, after: u64) -> u64 {
+    match (after + U32_SPAN).checked_sub(before) {
+        Some(grown) if before < U32_SPAN && grown < U32_SPAN / 2 => grown,
+        _ => 0,
+    }
+}
+
+fn grew(before: (u64, u64), after: (u64, u64), counts_in_32_bits: bool) -> (u64, u64) {
+    match (after.0.checked_sub(before.0), after.1.checked_sub(before.1)) {
+        (Some(down), Some(up)) => (down, up),
+        (None, Some(up)) if counts_in_32_bits => (wrapped(before.0, after.0), up),
+        (Some(down), None) if counts_in_32_bits => (down, wrapped(before.1, after.1)),
+        (down, up) => (down.unwrap_or(0), up.unwrap_or(0)),
     }
 }
 
 pub fn network_rate(before: &Counters, after: &Counters, seconds: f64) -> Option<(f64, f64)> {
+    rate(before, after, seconds, COUNTS_IN_32_BITS)
+}
+
+fn rate(before: &Counters, after: &Counters, seconds: f64, counts_in_32_bits: bool) -> Option<(f64, f64)> {
     if seconds <= 0.0 {
         return None;
     }
-    let (down, up) = after.iter().fold((0u64, 0u64), |(down, up), (name, &(received, sent))| match before.get(name) {
-        Some(&(was_received, was_sent)) => (down + grew(was_received, received), up + grew(was_sent, sent)),
+    let (down, up) = after.iter().fold((0u64, 0u64), |(down, up), (name, &now)| match before.get(name) {
+        Some(&was) => {
+            let (received, sent) = grew(was, now, counts_in_32_bits);
+            (down + received, up + sent)
+        }
         None => (down, up),
     });
     Some((down as f64 / seconds, up as f64 / seconds))
@@ -47,7 +60,8 @@ mod tests {
     fn network_rate_sums_interfaces_seen_twice_and_survives_a_32_bit_wrap() {
         let before = Counters::from([("en0".into(), (u64::from(u32::MAX) - 99, 1_000)), ("en1".into(), (5, 5))]);
         let after = Counters::from([("en0".into(), (100, 3_000)), ("utun3".into(), (9_999, 9_999))]);
-        assert_eq!(network_rate(&before, &after, 2.0), Some((100.0, 1_000.0)));
+        assert_eq!(rate(&before, &after, 2.0, true), Some((100.0, 1_000.0)));
+        assert_eq!(rate(&before, &after, 2.0, false), Some((0.0, 1_000.0)));
         assert_eq!(network_rate(&before, &after, 0.0), None);
     }
 
@@ -56,6 +70,15 @@ mod tests {
         let before = Counters::from([("7".into(), (1_000_000_000, 50_000_000))]);
         let after = Counters::from([("7".into(), (2_000, 1_000))]);
         assert_eq!(network_rate(&before, &after, 1.0), Some((0.0, 0.0)));
+    }
+
+    #[test]
+    fn a_card_that_starts_again_after_three_gigabytes_is_not_a_burst_either() {
+        let before = Counters::from([("7".into(), (3_000_000_000, 2_500_000_000))]);
+        let after = Counters::from([("7".into(), (2_000, 1_000))]);
+        for counts_in_32_bits in [true, false] {
+            assert_eq!(rate(&before, &after, 1.0, counts_in_32_bits), Some((0.0, 0.0)));
+        }
     }
 
     #[test]

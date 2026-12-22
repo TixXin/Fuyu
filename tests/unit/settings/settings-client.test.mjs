@@ -39,6 +39,7 @@ const settled = async () => {
 function computer(store, home) {
   const windows = [];
   let synced = null;
+  let syncedKeys = null;
   const open = (options = {}) => {
     const window = { inbox: [], timers: new Map() };
     let nextTimer = 1;
@@ -63,8 +64,10 @@ function computer(store, home) {
       save: home.save,
       keepOriginal: options.keepOriginal ?? (async () => undefined),
       readSynced: () => synced,
-      saveSynced: (print) => {
+      readSyncedKeys: () => syncedKeys,
+      saveSynced: (print, keys) => {
         synced = print;
+        syncedKeys = keys;
       },
       setTimer: (callback, ms) => {
         window.timers.set(nextTimer, { callback, ms });
@@ -87,6 +90,9 @@ function computer(store, home) {
     synced: () => synced,
     setSynced: (print) => {
       synced = print;
+    },
+    forgetSyncedKeys: () => {
+      syncedKeys = null;
     },
   };
 }
@@ -218,6 +224,38 @@ test("a setting put back to its default on the other computer goes back here too
   assert.equal(store.get(PAGES), text({ order: ["calendar"] }));
   await window.elapse();
   assert.equal(LAYOUT in home.keys(), false);
+});
+
+test("a setting put back to its default while no window was open stays that way when one opens", async () => {
+  const LAYOUT = "fuyu-collapsed-items";
+  const { store, home, machine } = await running({ [SETTINGS]: text({ opacity: 90 }), [LAYOUT]: text({ order: ["music"] }) });
+  await home.save([{ key: LAYOUT, before: text({ order: ["music"] }), after: null }], false);
+  const saves = home.state.saves.length;
+  await machine.open().client.start();
+  assert.equal(store.has(LAYOUT), false);
+  assert.equal(LAYOUT in home.keys(), false);
+  assert.equal(home.state.saves.length, saves);
+  assert.equal(machine.synced(), fingerprint(home.keys()));
+});
+
+test("a setting added here but not saved yet is kept when the file changed meanwhile", async () => {
+  const LAYOUT = "fuyu-collapsed-items";
+  const added = text({ order: ["music"] });
+  const change = [{ key: SETTINGS, before: text({ opacity: 90 }), after: text({ opacity: 50 }) }];
+  const { store, home, machine } = await running({ [SETTINGS]: text({ opacity: 90 }) });
+  store.set(LAYOUT, added);
+  await home.save(change, false);
+  await machine.open().client.start();
+  assert.equal(store.get(LAYOUT), added);
+  assert.equal(home.keys()[LAYOUT], added);
+  assert.deepEqual(read(store), { opacity: 50 });
+
+  const upgraded = await running({ [SETTINGS]: text({ opacity: 90 }) });
+  upgraded.machine.forgetSyncedKeys();
+  upgraded.store.set(LAYOUT, added);
+  await upgraded.home.save(change, false);
+  await upgraded.machine.open().client.start();
+  assert.equal(upgraded.home.keys()[LAYOUT], added, "without a record of what was in the file nothing is deleted");
 });
 
 test("without a copy of the original nothing is overwritten on either side, and it is tried again", async () => {

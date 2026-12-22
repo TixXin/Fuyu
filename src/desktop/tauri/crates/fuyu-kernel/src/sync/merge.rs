@@ -3,7 +3,6 @@ use std::collections::BTreeSet;
 
 use super::{
     layout::{Doc, Entry, Note},
-    clock::MAX_FORWARD_DRIFT_MS,
     record::TOMBSTONE_KEEP_MS,
     Hlc,
 };
@@ -12,6 +11,7 @@ pub const BRAKE_MIN_REMOVED: usize = 5;
 
 pub struct Rules<'a> {
     pub first: bool,
+    pub keeps_pinned: bool,
     pub pinned: &'a dyn Fn(&str) -> bool,
 }
 
@@ -39,19 +39,29 @@ fn newer<'a>(left: Option<&'a Hlc>, right: Option<&'a Hlc>) -> Option<&'a Hlc> {
     }
 }
 
-pub fn follow_fast_clocks(local: &mut Doc, base: &Doc, now_ms: u64, device: &str) {
-    let horizon = now_ms.saturating_add(MAX_FORWARD_DRIFT_MS);
-    let stamp_of = |id: &str| newer(base.entries.get(id).map(|entry| &entry.updated_at), base.tombstones.get(id)).filter(|stamp| stamp.ms > horizon);
+fn last_known<'a>(id: &str, docs: [Option<&'a Doc>; 2]) -> Option<(&'a Hlc, Option<&'a Value>)> {
+    docs.into_iter()
+        .flatten()
+        .flat_map(|doc| {
+            let entry = doc.entries.get(id).map(|entry| (&entry.updated_at, Some(&entry.value)));
+            entry.into_iter().chain(doc.tombstones.get(id).map(|deleted_at| (deleted_at, None)))
+        })
+        .max_by(|(left, _), (right, _)| left.cmp(right))
+}
+
+pub fn restamp_edits(local: &mut Doc, base: &Doc, uploaded: Option<&Doc>, device: &str, now_ms: u64) {
+    let docs = [Some(base), uploaded];
+    let made_here = |stamp: &Hlc, known: &Hlc| stamp.device == device && stamp < known;
     for (id, entry) in &mut local.entries {
-        let Some(known) = stamp_of(id) else { continue };
-        let edited = base.entries.get(id).is_none_or(|kept| kept.value != entry.value);
-        if edited && entry.updated_at < *known {
+        let Some((known, value)) = last_known(id, docs) else { continue };
+        let reset_not_carried_out = value.is_none() && id.starts_with("key:") && known.ms <= now_ms;
+        if value != Some(&entry.value) && !reset_not_carried_out && made_here(&entry.updated_at, known) {
             entry.updated_at = known.just_after(device);
         }
     }
     for (id, deleted_at) in &mut local.tombstones {
-        let Some(known) = stamp_of(id) else { continue };
-        if base.entries.contains_key(id) && *deleted_at < *known {
+        let Some((known, value)) = last_known(id, docs) else { continue };
+        if value.is_some() && !local.entries.contains_key(id) && made_here(deleted_at, known) {
             *deleted_at = known.just_after(device);
         }
     }
@@ -61,7 +71,7 @@ fn merge_entries(local: &Doc, remote: &Doc, rules: &Rules, merged: &mut Doc) {
     let ids: BTreeSet<&String> = local.entries.keys().chain(remote.entries.keys()).chain(local.tombstones.keys()).chain(remote.tombstones.keys()).collect();
     for id in ids {
         let (kept, theirs) = (local.entries.get(id), remote.entries.get(id));
-        let entry = match ((rules.pinned)(id), rules.first) {
+        let entry = match ((rules.pinned)(id), rules.first && !rules.keeps_pinned) {
             (true, true) => theirs.or(kept),
             (true, false) => kept.or(theirs),
             (false, _) => pick(kept, theirs, rules.first),

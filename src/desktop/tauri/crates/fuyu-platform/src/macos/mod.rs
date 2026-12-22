@@ -12,6 +12,7 @@ pub mod bluetooth_access;
 pub mod brightness;
 pub mod camera;
 pub mod capture_targets;
+pub mod clocks;
 pub mod control_frames;
 pub mod desktop;
 pub mod display_name;

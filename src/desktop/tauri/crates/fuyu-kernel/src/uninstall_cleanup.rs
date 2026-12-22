@@ -68,6 +68,7 @@ const MANAGED_HOME_ITEMS: &[&str] = &[
     "uninstalled-hooks.json",
     "sync-config.json",
     "sync-device.json",
+    "sync-encrypted.json",
     "sync-state",
 ];
 
@@ -78,6 +79,7 @@ const MANAGED_HOME_PREFIXES: &[&str] = &[
     "plugins.broken-",
     "clipboard-history.db",
     "sync-device.damaged-",
+    "sync-encrypted.damaged-",
     "agent-",
     "fuyu-agent-",
     "focusd-agent-",
@@ -406,5 +408,6 @@ mod tests {
     fn managed_home_entries_include_the_island_logs() {
         assert!(is_managed_home_entry("island-zorder.log"));
         assert!(is_managed_home_entry("island-visibility.log"));
+        assert!(is_managed_home_entry("sync-encrypted.json"));
     }
 }

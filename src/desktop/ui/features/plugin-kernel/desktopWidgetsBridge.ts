@@ -4,17 +4,17 @@ import { useBuiltinPlugins } from "./useBuiltinPlugins.ts";
 
 export type DesktopWidgetsPinSnapshot = {
   readonly enabled: boolean;
-  readonly widgetIds: readonly string[];
+  readonly pluginIds: readonly string[];
 };
 
 export type DesktopWidgetsBridge = {
   readonly owner: string;
   readonly subscribe: (listener: () => void) => () => void;
   readonly snapshot: () => DesktopWidgetsPinSnapshot;
-  readonly pinWidget: (widgetId: string, pluginId?: string) => void;
+  readonly pinPlugin: (pluginId: string) => void;
 };
 
-const EMPTY: DesktopWidgetsPinSnapshot = { enabled: false, widgetIds: [] };
+const EMPTY: DesktopWidgetsPinSnapshot = { enabled: false, pluginIds: [] };
 const noopSubscribe = () => () => undefined;
 const emptySnapshot = () => EMPTY;
 
@@ -42,8 +42,8 @@ function subscribeRegistry(listener: () => void) {
 export function useDesktopWidgetsBridge(): {
   available: boolean;
   enabled: boolean;
-  widgetIds: readonly string[];
-  pinWidget: (widgetId: string, pluginId?: string) => void;
+  pluginIds: readonly string[];
+  pinPlugin: (pluginId: string) => void;
 } {
   const bridge = useSyncExternalStore(subscribeRegistry, () => registered);
   const plugins = useBuiltinPlugins();
@@ -55,9 +55,9 @@ export function useDesktopWidgetsBridge(): {
   return {
     available: active,
     enabled: active && snap.enabled,
-    widgetIds: active ? snap.widgetIds : EMPTY.widgetIds,
-    pinWidget: (widgetId: string, pluginId?: string) => {
-      if (active && bridge) bridge.pinWidget(widgetId, pluginId);
+    pluginIds: active ? snap.pluginIds : EMPTY.pluginIds,
+    pinPlugin: (pluginId: string) => {
+      if (active && bridge) bridge.pinPlugin(pluginId);
     },
   };
 }

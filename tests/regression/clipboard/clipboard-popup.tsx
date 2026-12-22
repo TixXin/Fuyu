@@ -36,7 +36,8 @@ mockIPC((command, args) => {
 mockConvertFileSrc("windows");
 const peeks: string[] = [];
 
-const now = Date.now();
+const now = Math.floor(Date.now() / 60_000) * 60_000;
+const UNDO_NOTICE_MS = 6_000;
 const minute = 60_000;
 const thumb = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Crect width='40' height='40' fill='%232a3350'/%3E%3C/svg%3E";
 const base = { hash: "", createdAt: now, favorite: false } as const;
@@ -192,6 +193,7 @@ async function runChecks() {
     check($("light", ".clipboard-look") && $("light", ".clipboard-look__close")?.textContent?.includes("关闭"), "轻按空格：预览留着");
     await key("light", { key: " " });
     check(!$("light", ".clipboard-look"), "再按一次空格关上");
+    Date.now = () => now;
     check($$("wide", ".clipboard-popup__section")[0]?.textContent === "今天", "宽版：列表按今天、昨天、更早分段");
 
     check($("wide", ".clipboard-popup__pane-body")?.textContent === ITEMS[0].text, "宽版：右边是选中这条的完整内容");
@@ -237,6 +239,8 @@ async function runChecks() {
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
     check(!$("light", ".clipboard-panel") && document.activeElement === $("light", "input"), "Ctrl+K 面板关闭后焦点自动回到列表搜索框");
     check($$("light", ".clipboard-popup__delete").length === 1 && $("light", ".clipboard-popup__item--selected .clipboard-popup__delete"), "选中的那行有删除按钮");
+    const startTimeout = window.setTimeout.bind(window);
+    window.setTimeout = ((handler: TimerHandler, ms?: number) => ms === UNDO_NOTICE_MS ? 0 : startTimeout(handler, ms)) as typeof window.setTimeout;
     await act(async () => { $("light", ".clipboard-popup__delete")!.click(); });
     check(rows("light").length === ITEMS.length - 1 && $("light", ".clipboard-popup__undo"), "点删除按钮：这条消失，底栏可以撤销");
 

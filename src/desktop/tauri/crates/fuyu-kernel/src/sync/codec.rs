@@ -59,3 +59,7 @@ pub fn peek_schema_version(bytes: &[u8]) -> Option<u64> {
         .ok()
         .and_then(|value| value.get("schemaVersion").and_then(Value::as_u64))
 }
+
+pub fn is_sealed(bytes: &[u8]) -> bool {
+    decode_plain("", bytes).is_ok_and(|value| value.get("fuyuEncrypted").is_some())
+}

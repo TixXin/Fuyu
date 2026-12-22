@@ -1,6 +1,7 @@
 import { isBackupKey, type BackupKey } from "./backup.ts";
+import { ROLLBACK_HOLD_KEY, settingsHeld } from "./rollbackHold.ts";
 import { mergeFields, sameSetting, unsavedChanges, type SettingChange } from "./settingsChanges.ts";
-import { currentKeys, fileKeys, fingerprint, settingsToApply, type SettingsKeys } from "./settingsFile.ts";
+import { currentKeys, fileKeys, fingerprint, settingsToApply, syncedKeys, syncedKeysText, type SettingsKeys } from "./settingsFile.ts";
 
 export const SAVE_DELAY_MS = 300;
 export const RETRY_DELAYS_MS = [2_000, 10_000, 60_000] as const;
@@ -15,7 +16,8 @@ export type SettingsClientOptions = {
   save: (changes: SettingChange[], complete: boolean) => Promise<SettingsKeys | null>;
   keepOriginal: () => Promise<void>;
   readSynced: () => string | null;
-  saveSynced: (print: string) => void;
+  readSyncedKeys: () => string | null;
+  saveSynced: (print: string, keys: string) => void;
   setTimer?: (callback: () => void, ms: number) => Timer;
   clearTimer?: (id: Timer) => void;
 };
@@ -31,9 +33,17 @@ export function createSettingsClient(options: SettingsClientOptions) {
   let applying: ReadonlyMap<BackupKey, string | null> = new Map();
   let originalKept = false;
   let reconcileNeeded = false;
+  let fileWins = false;
   let failures = 0;
   let timer: Timer | null = null;
   let running: Promise<void> | null = null;
+
+  const held = () => {
+    if (!settingsHeld(options.read)) return false;
+    reconcileNeeded = true;
+    fileWins = true;
+    return true;
+  };
 
   const remember = (key: BackupKey, value: string | null) => {
     if (value !== null && value.length > MAX_REMEMBERED_LENGTH) seen.delete(key);
@@ -67,6 +77,7 @@ export function createSettingsClient(options: SettingsClientOptions) {
   };
 
   const settle = (file: SettingsKeys, sent: readonly SettingChange[]) => {
+    if (held()) return;
     const updates = new Map<BackupKey, string | null>();
     for (const { key, before, after } of sent) {
       if (pending.has(key)) continue;
@@ -80,7 +91,7 @@ export function createSettingsClient(options: SettingsClientOptions) {
       }
     }
     apply(updates);
-    if (pending.size === 0 && unsavedChanges(currentKeys(options.read), file).length === 0) options.saveSynced(fingerprint(file));
+    if (pending.size === 0 && unsavedChanges(currentKeys(options.read), file).length === 0) options.saveSynced(fingerprint(file), syncedKeysText(file));
   };
 
   const submit = async (changes: SettingChange[], complete: boolean) => {
@@ -89,6 +100,7 @@ export function createSettingsClient(options: SettingsClientOptions) {
       settle(saved, changes);
       return;
     }
+    if (held()) return;
     if (complete) throw new Error("The settings file changed while it was being created.");
     const everything = unsavedChanges(currentKeys(options.read), {});
     const created = await options.save(everything, true);
@@ -98,19 +110,25 @@ export function createSettingsClient(options: SettingsClientOptions) {
 
   const catchUp = async () => {
     const file = fileKeys(await options.readFile());
+    if (held()) return;
     if (!file) {
       pending = new Map();
       await submit(unsavedChanges(currentKeys(options.read), {}), true);
       return;
     }
-    const newer = settingsToApply(file, options.readSynced());
+    const synced = options.readSynced();
+    const newer = fileWins ? file : settingsToApply(file, synced);
     if (newer) {
+      const inFileBefore = syncedKeys(options.readSyncedKeys(), synced);
       const updates = new Map<BackupKey, string | null>();
       for (const [name, value] of Object.entries(newer)) {
         const key = name as BackupKey;
         const own = pending.get(key);
         const next = own ? (own.after === null ? null : (mergeFields(value, own.before, own.after) ?? own.after)) : value;
         if (options.read(key) !== next) updates.set(key, next);
+      }
+      for (const { key, before } of unsavedChanges(currentKeys(options.read), file)) {
+        if (before === null && inFileBefore.has(key) && !pending.has(key)) updates.set(key, null);
       }
       apply(updates);
     }
@@ -122,15 +140,23 @@ export function createSettingsClient(options: SettingsClientOptions) {
   };
 
   const attempt = async () => {
+    if (held()) return;
     if (!originalKept) {
       await options.keepOriginal();
       originalKept = true;
     }
     if (reconcileNeeded) {
-      await catchUp();
       reconcileNeeded = false;
+      try {
+        await catchUp();
+      } catch (error) {
+        reconcileNeeded = true;
+        throw error;
+      }
+      if (held()) return;
+      fileWins = false;
     }
-    while (pending.size > 0) {
+    while (pending.size > 0 && !held()) {
       const batch = [...pending.values()];
       pending = new Map();
       sending = new Set(batch.map(({ key }) => key));
@@ -173,14 +199,17 @@ export function createSettingsClient(options: SettingsClientOptions) {
       remember(key, after);
       if (applying.has(key) && applying.get(key) === after) return;
       if (before === after && replaced === after && !pending.has(key)) return;
+      if (held()) return;
       const earlier = pending.get(key);
       pending.set(key, { key, before: earlier ? earlier.before : before, after });
       schedule(SAVE_DELAY_MS);
     },
     onStorage(event: { key: string | null; newValue: string | null }) {
       if (event.key !== null && isBackupKey(event.key)) remember(event.key, event.newValue);
+      if (event.key === ROLLBACK_HOLD_KEY && event.newValue === null && reconcileNeeded) schedule(SAVE_DELAY_MS);
     },
     async onApplied(applied: AppliedSettings) {
+      if (held()) return;
       const updates = new Map<BackupKey, string | null>();
       for (const [key, value] of Object.entries(applied.keys)) {
         if (!isBackupKey(key) || typeof value !== "string") continue;

@@ -12,6 +12,15 @@ export function fingerprint(keys: SettingsKeys): string {
   return `${(hash >>> 0).toString(16)}:${text.length}`;
 }
 
+export function syncedKeysText(keys: SettingsKeys): string {
+  return `${fingerprint(keys)} ${BACKUP_KEYS.filter((key) => keys[key] !== undefined).join(",")}`;
+}
+
+export function syncedKeys(text: string | null, synced: string | null): ReadonlySet<string> {
+  const [print, names] = (text ?? "").split(" ");
+  return new Set(print === synced && names ? names.split(",") : []);
+}
+
 export function currentKeys(read: (key: BackupKey) => string | null, snapshot: BuiltinSwitchSnapshot | null = null): SettingsKeys {
   return buildBackup(read, new Date(0), snapshot).keys;
 }

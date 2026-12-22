@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -39,7 +39,7 @@ function fakeRust(methods) {
   return {
     rpc,
     asked: (method) => seen.filter((message) => message.method === method).map((message) => message.params),
-    emit: (name, data) => write({ method: "host.event", params: { name, data } }),
+    emit: (name, data) => write({ method: "event", params: { name, data } }),
   };
 }
 
@@ -252,4 +252,72 @@ test("todos host tracks focus countdowns without any window, credits Rust on due
   assert.deepEqual(rust.asked("todos.setHolidayMarks")[0], {
     marks: { "2026-10-01": "off", "2026-10-10": "work" },
   });
+});
+
+test("focus sessions started while their file is locked flush on stop and reconcile overdue entries on retry", async (t) => {
+  const real = globalThis.setTimeout;
+  const retries = [];
+  globalThis.setTimeout = (run, ms, ...args) => {
+    if (ms === 60_000) retries.push(run);
+    return real(run, ms, ...args);
+  };
+  t.after(() => {
+    globalThis.setTimeout = real;
+  });
+
+  const dir = mkdtempSync(join(tmpdir(), "todos-focus-locked-"));
+  cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, "plugins.yml"), "[]\n");
+  const todosData = join(dir, "data", "todos");
+  const timerData = join(dir, "data", "timer");
+  mkdirSync(todosData, { recursive: true });
+  mkdirSync(timerData, { recursive: true });
+  const sessionsFile = join(todosData, "focus-sessions.json");
+  const timersFile = join(timerData, "timers.json");
+  writeFileSync(
+    timersFile,
+    JSON.stringify({ version: 1, timers: [{ id: "t0", kind: "countdown", durationMs: 600_000, elapsedMs: 600_000, runningSince: null, alerted: true }] }),
+  );
+  mkdirSync(sessionsFile);
+
+  const credited = [];
+  const rust = fakeRust({
+    "todos.creditFocus": (params) => {
+      credited.push(params);
+      return {};
+    },
+  });
+  const host = await startHost({ dir, builtins: BUILTINS, rpc: rust.rpc });
+  cleanup.push(() => host.stop());
+  await host.settle();
+  const listTimers = () => host.serviceHub.windowCall("service.call", { service: "timers/v1", method: "list", params: null }, "main");
+  const todosEntry = () => [...host.ctx.loader.entries()].find((candidate) => candidate.options.id === "todos");
+
+  rust.emit("todos.focus", { action: "start", todoId: "todo-new", minutes: 5 });
+  assert.ok(await until(async () => (await listTimers()).timers.length === 2));
+  const startedId = (await listTimers()).timers.find((entry) => entry.id !== "t0").id;
+  renameSync(sessionsFile, `${sessionsFile}.held1`);
+  writeFileSync(sessionsFile, JSON.stringify({ t0: { todoId: "todo-old", minutes: 10 } }));
+  todosEntry().update({ disabled: true });
+  assert.ok(await until(() => !host.services().some((service) => service.name === "todos/v1")));
+
+  const savedOnStop = JSON.parse(readFileSync(sessionsFile, "utf8"));
+  assert.deepEqual(savedOnStop[startedId], { todoId: "todo-new", minutes: 5 });
+  assert.deepEqual(savedOnStop.t0, { todoId: "todo-old", minutes: 10 });
+
+  await host.serviceHub.windowCall("service.call", { service: "timers/v1", method: "remove", params: { id: startedId } }, "main");
+  const fullSessions = JSON.stringify({ t0: { todoId: "todo-old", minutes: 10 } });
+  rmSync(sessionsFile, { force: true });
+  rmSync(`${sessionsFile}.bak`, { force: true });
+  mkdirSync(sessionsFile);
+  retries.length = 0;
+
+  todosEntry().update({ disabled: false });
+  assert.ok(await until(() => host.services().some((service) => service.name === "todos/v1")));
+  renameSync(sessionsFile, `${sessionsFile}.held2`);
+  writeFileSync(sessionsFile, fullSessions);
+  retries.splice(0).forEach((run) => run());
+  assert.ok(await until(() => credited.length === 1, 2000));
+  assert.deepEqual(credited, [{ todoId: "todo-old", minutes: 10, kind: "due" }]);
+  assert.deepEqual(JSON.parse(readFileSync(sessionsFile, "utf8")), {});
 });

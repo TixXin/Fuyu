@@ -144,6 +144,22 @@ Var AutostartDir
   ${EndIf}
 !macroend
 
+; Fuyu: the old version may already be gone when the user cancels or the install fails, so the entry
+; goes back as it was; the app corrects its folder on the first start after a later install.
+!macro RestoreAutostartUnchanged
+  StrCpy $AutostartDir ""
+  !insertmacro RestoreAutostart
+!macroend
+
+!define MUI_CUSTOMFUNCTION_ABORT RestoreAutostartOnAbort
+Function RestoreAutostartOnAbort
+  !insertmacro RestoreAutostartUnchanged
+FunctionEnd
+
+Function .onInstFailed
+  !insertmacro RestoreAutostartUnchanged
+FunctionEnd
+
 ; Fuyu: updates keep the Run entry. Task Manager's on/off record for it goes only with a real
 ; uninstall, so an app the user switched off there stays off after an upgrade or reinstall.
 !macro ForgetAutostart
@@ -597,8 +613,15 @@ Function PageLeaveReinstall
 
     ${If} $0 <> 0
     ${OrIf} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
-      ; Fuyu: the old version is still there, so it keeps starting with Windows.
-      !insertmacro RestoreAutostart
+      ; Fuyu: the old version is still there, so it keeps starting with Windows from its own folder,
+      ; even when another install folder was chosen. In passive mode Abort only leaves this page and the
+      ; install goes on, so the entry waits for the end of the install and follows the new folder.
+      ${If} $PassiveMode <> 1
+        ${If} ${FileExists} "$AutostartDir\${MAINBINARYNAME}.exe"
+          StrCpy $AutostartDir ""
+        ${EndIf}
+        !insertmacro RestoreAutostart
+      ${EndIf}
 
       ; User cancelled wix uninstaller? return to select un/reinstall page
       ${If} $WixMode = 1

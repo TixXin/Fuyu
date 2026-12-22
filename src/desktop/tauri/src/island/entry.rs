@@ -111,6 +111,7 @@ pub(crate) fn tell<S: Serialize + Clone>(app: &AppHandle, event: &str, payload: 
 pub(crate) fn page_gone(label: &str) {
     if label == WINDOW_LABEL {
         inbox().page_gone();
+        crate::voice_input::quick_ask_gone();
     }
 }
 
@@ -143,7 +144,27 @@ mod tests {
 
     use serde_json::json;
 
-    use super::{may_open, Inbox, KEPT_FOR, MAX_WAITING};
+    use fuyu_kernel::voice_input::session::{self, Purpose, TogglePlan};
+
+    use super::{may_open, page_gone, Inbox, KEPT_FOR, MAX_WAITING, WINDOW_LABEL};
+
+    #[test]
+    fn a_quick_ask_recording_does_not_outlive_the_island_the_user_sees() {
+        let starts = |purpose| matches!(session::begin_toggle(purpose), TogglePlan::Start(_));
+        for leave in [(|| page_gone(WINDOW_LABEL)) as fn(), crate::island::note_hidden_by_user] {
+            assert!(starts(Some(Purpose::Ask)));
+            page_gone("settings");
+            let kept = !starts(Some(Purpose::Ask));
+            leave();
+            let freed = starts(None);
+            leave();
+            let shortcut_kept = !starts(None);
+            session::cancel(None, None);
+            assert!(kept, "another window's page ended the quick ask recording");
+            assert!(freed, "the quick ask recording went on without its page");
+            assert!(shortcut_kept, "a recording started with the shortcut was ended");
+        }
+    }
 
     #[test]
     fn each_request_only_comes_from_the_window_that_offers_it() {

@@ -8,7 +8,7 @@ type LevelSliderProps = {
   sendEveryMs: number;
   muted?: boolean;
   onLevel: (level: number) => void;
-  onSend: (level: number) => void;
+  onSend: (level: number, from?: number) => void;
   onDragging?: (dragging: boolean) => void;
   children: ReactNode;
 };
@@ -19,6 +19,7 @@ export function LevelSlider({ level, label, title, settable, sendEveryMs, muted,
   const sent = useRef(-Infinity);
   const dragged = useRef<number | null>(null);
   const pointer = useRef<number | null>(null);
+  const from = useRef<number | undefined>(undefined);
   const active = settable && level !== null;
   const percent = Math.round((level ?? 0) * 100);
   const change = (next: number, force = false) => {
@@ -28,7 +29,7 @@ export function LevelSlider({ level, label, title, settable, sendEveryMs, muted,
     const now = performance.now();
     if (!force && now - sent.current < sendEveryMs) return;
     sent.current = now;
-    onSend(value);
+    onSend(value, from.current);
   };
   const levelAt = (event: PointerEvent<HTMLElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
@@ -39,6 +40,7 @@ export function LevelSlider({ level, label, title, settable, sendEveryMs, muted,
     event.stopPropagation();
     if (pointer.current !== null && pointer.current !== event.pointerId && !event.isPrimary) return;
     event.currentTarget.setPointerCapture(event.pointerId);
+    if (pointer.current === null) from.current = level ?? undefined;
     pointer.current = event.pointerId;
     onDragging?.(true);
     change(levelAt(event), true);
@@ -50,12 +52,14 @@ export function LevelSlider({ level, label, title, settable, sendEveryMs, muted,
     if (pointer.current !== event.pointerId) return;
     pointer.current = null;
     if (last !== null) change(last, true);
+    from.current = undefined;
     onDragging?.(false);
   };
   const onPointerCut = (event: PointerEvent<HTMLElement>) => finish(event, dragged.current);
   useEffect(() => {
     if (settable || pointer.current === null) return;
     pointer.current = null;
+    from.current = undefined;
     onDragging?.(false);
   }, [onDragging, settable]);
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {

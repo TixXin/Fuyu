@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { DEFAULT_UPDATE_PREFERENCES, normalizeUpdateChannel, normalizeUpdatePreferences } from "../../../src/desktop/ui/features/updater/storage.ts";
 import { nextUpdateCheckAt } from "../../../src/desktop/ui/features/updater/checkSchedule.ts";
+import { errorText } from "../../../src/desktop/ui/i18n/nativeError.ts";
+import * as errors from "../../../src/desktop/ui/i18n/sections/errors.ts";
 import { runtime } from "./updaterTestRuntime.mjs";
 
 const hour = 3_600_000;
@@ -300,4 +302,35 @@ test("the portable version checks for updates but never downloads or installs th
   assert.equal(app.getUpdateState().stage, "available");
   assert.deepEqual(native.calls.filter((c) => ["updater_download", "updater_install", "update_backup_create"].includes(c.command)), []);
   assert.equal((await native.controller()).getUpdateState().portable, false);
+});
+
+test("storage errors from update and rollback downloads preserve code and args through to localized UI text", async () => {
+  const storageError = (version) => ({
+    code: "download.storage",
+    args: { what: `Fuyu ${version}`, tried: "GitHub" },
+    detail: "GitHub: No space left on device",
+    message: `Could not save Fuyu ${version} to disk.`,
+  });
+  const native = runtime({
+    check: async () => ({ version: "0.3.16" }),
+    install: async () => { throw storageError("0.3.16"); },
+    rollbackPrepare: async ({ targetVersion }) => { throw storageError(targetVersion); },
+  });
+  const app = await native.controller({ version: "0.3.15" });
+  await app.checkForUpdate();
+  await app.installUpdate("0.3.16", "stable", { skipBackup: true });
+  assert.equal(app.getUpdateState().commandError?.code, "download.storage");
+  assert.deepEqual(app.getUpdateState().commandError?.args, { what: "Fuyu 0.3.16", tried: "GitHub" });
+  assert.equal(
+    errorText(app.getUpdateState().commandError, { errors: errors.zhCN }),
+    "Fuyu 0.3.16 写不进磁盘，请看看磁盘空间够不够、文件夹能不能写：GitHub: No space left on device",
+  );
+
+  assert.equal(await app.rollbackToVersion("0.3.14", { skipBackup: true }), false);
+  assert.equal(app.getUpdateState().commandError?.code, "download.storage");
+  assert.deepEqual(app.getUpdateState().commandError?.args, { what: "Fuyu 0.3.14", tried: "GitHub" });
+  assert.equal(
+    errorText(app.getUpdateState().commandError, { errors: errors.zhCN }),
+    "Fuyu 0.3.14 写不进磁盘，请看看磁盘空间够不够、文件夹能不能写：GitHub: No space left on device",
+  );
 });

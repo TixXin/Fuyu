@@ -69,6 +69,10 @@ pub(crate) fn settings_changed(keys: &std::collections::BTreeSet<&'static str>) 
     }
 }
 
+pub(crate) fn quick_ask_gone() {
+    session::cancel_in_background(Some(Purpose::Ask));
+}
+
 fn on_hotkey() {
     if !is_enabled() {
         return;
@@ -90,15 +94,20 @@ pub fn voice_input_shortcut_problem() -> Option<&'static str> {
 }
 
 #[tauri::command]
-pub async fn voice_input_toggle(app: AppHandle, purpose: Option<Purpose>) -> Result<(), UserError> {
-    tauri::async_runtime::spawn_blocking(move || session::toggle(root_dir(&app), events(&app), purpose))
+pub async fn voice_input_toggle(app: AppHandle, purpose: Option<Purpose>) -> Result<Option<u64>, UserError> {
+    let plan = session::begin_toggle(purpose);
+    if matches!(plan, session::TogglePlan::Busy) {
+        return Ok(None);
+    }
+    tauri::async_runtime::spawn_blocking(move || session::run_toggle(plan, root_dir(&app), events(&app)))
         .await
         .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }
 
 #[tauri::command]
-pub async fn voice_input_cancel() -> Result<(), UserError> {
-    session::stop(false)
+pub async fn voice_input_cancel(purpose: Option<Purpose>, recording: Option<u64>) -> Result<(), UserError> {
+    session::cancel(purpose, recording);
+    Ok(())
 }
 
 #[tauri::command]

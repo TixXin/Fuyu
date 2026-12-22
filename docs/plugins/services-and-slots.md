@@ -532,7 +532,7 @@ export function apply(ctx) {
 - 对象和数组里的字段只能是开关、输入框、下拉框（不能再套数组、对象、文件和密钥）。
 - **条件显示**：顶层字段写 `"when": { "<别的字段>": <值> }`，只在那个字段等于这个值（写成数组就是其中之一）时显示，例如 `"when": { "provider": ["openai", "custom"] }`。隐藏的字段值照留。
 - **密钥字段**：用户填的值存进系统凭据，名字是 `config.<字段名>`，字段名只能用字母、数字、`.`、`_`、`-`。宿主代码用 `secrets/v1` 读：`ctx.services.get(secretsV1).get({ name: "config.apiKey" })`；它不在 `ctx.config.get()` 的值里，存或清除时 `ctx.config.onChange` 照样触发，收到后重新读。「恢复默认设置」不清密钥。
-- **只留在这台电脑的字段**：用户换电脑时，浮屿的配置包和设备同步会带上插件的 `config.json`。路径、命令、程序位置换了电脑就不对，浮屿按字段名（带 `path`、`folder`、`command`、`exe`、`args` 等词）和值（绝对路径）认出来不带走，`format` 是 `"file"` / `"folder"` 的也不带，导入时提醒用户重新填。名字看不出来的，在顶层字段上写 `"localOnly": true`（0.4.0-beta.4 起；更老的浮屿忽略它，照样能用），例如 `"vault": { "type": "string", "localOnly": true }`。没有表单的插件没法声明，给字段起个带 `path`、`command` 的名字就行。
+- **只留在这台电脑的字段**：用户换电脑时，浮屿的配置包和设备同步会带上插件的 `config.json`。路径、命令、程序位置换了电脑就不对，浮屿按字段名（带 `path`、`folder`、`command`、`exe`、`args` 等词）和值（绝对路径）认出来不带走，`format` 是 `"file"` / `"folder"` 的也不带，导入时提醒用户重新填。名字看不出来的，在顶层字段上写 `"localOnly": true`（0.4.1-beta.1 起；更老的浮屿忽略它，照样能用），例如 `"vault": { "type": "string", "localOnly": true }`。没有表单的插件没法声明，给字段起个带 `path`、`command` 的名字就行。
 - **服务器地址**：名字带 `url`、`host`、`server`、`endpoint` 等词或值是网址的字段会跟着走，导入时列给用户看；用户在这台电脑上已经给插件存过密钥时，地址要等他确认才换。密钥放 `"format": "secret"` 或 `secrets/v1`，不要写进 `config.json`。
 - 0.3.17-beta.6 起才认识 `array`、`object`、`format`、`enumTitles` 和 `when`；用到时把 `engines.fuyu` 提到 `>=0.3.17-beta.6`，更老的浮屿会把这些字段当成不支持的类型。
 
@@ -717,7 +717,7 @@ export function apply(ctx) {
 
 ## 九、界面组件（`fuyu-plugin/ui`）
 
-浮屿把自己的控件分给插件的窗口代码用，和 React 一样只有一份，不打进插件包，所以样子和岛上一致，深浅色都对（2026-12-03 起，E88.3.8）。最早是下表前八个；弹层、菜单、对话框、提示、标签页、多行输入、滑块、复选框和 `FuyuPortal` 是 0.3.17-beta.5 起加的（E119.9），用到它们要把 `engines.fuyu` 的下限写到 `>=0.3.17-beta.5`：老版本的浮屿没有这些名字，窗口代码会加载失败。
+浮屿把自己的控件分给插件的窗口代码用，和 React 一样只有一份，不打进插件包，所以样子和岛上一致，深浅色都对（2026-12-03 起，E88.3.8）。最早是下表前八个；弹层、菜单、对话框、提示、标签页、多行输入、滑块、复选框和 `FuyuPortal` 是 0.3.17 起加的（E119.9），用到它们要把 `engines.fuyu` 的下限写到 `>=0.3.17`：老版本的浮屿没有这些名字，窗口代码会加载失败。容器 `Surface` 是 0.4.1-beta.2 起加的（E139），下限写到 `>=0.4.1-beta.2`。
 
 ```tsx
 import { Button, EmptyState, ListRow, SegmentedControl, Select, Spinner, Switch, TextInput } from "fuyu-plugin/ui";
@@ -752,6 +752,7 @@ function Settings({ city, setCity, rain, setRain }) {
 | `Slider` | `value`、`onChange(value)`、`min`（默认 0）、`max`（默认 100）、`step`（默认 1）、`label` 或 `ariaLabel`、`valueText(value)`、`showValue`、`disabled` | 滑块，用的是系统的 range：方向键、Page Up、Page Down、Home、End 都能调；`valueText` 把数字说成话（如 `50%`），读屏和 `showValue` 显示的数都用它 |
 | `Checkbox` | `checked`、`onChange(checked)`、`indeterminate`、`label`、`description`、`ariaLabel`、`disabled` | 复选框：整行都能点，空格勾选；`indeterminate` 显示一道横线，读屏读作部分选中；`description` 是标题下的小字，也做读屏描述 |
 | `FuyuPortal` | `children`、`layer`（写 `toast` 就排进底部提示区） | 把内容画到插槽外面、整个窗口最上层：带着插槽的主题变量、深浅色和 React context，岛缩放时跟着缩放。上面的弹层、菜单、对话框和提示都走它；自己画浮层时用它包一层，再用 `position: fixed` 定位 |
+| `Surface` | `variant`（`card`、`frosted`、`glass`、`outline`，默认 `card`）、`ariaLabel`、`id`、`ref`、`className`、`style`、`children`，以及 `data-*`、`aria-*` | 带现成外观的容器，深浅色跟着岛走，见下面「容器预设」；给了 `ariaLabel`、`aria-label` 或 `aria-labelledby` 读屏读作一组 |
 
 弹层、菜单、对话框和提示的写法：
 
@@ -806,6 +807,51 @@ function CityBar({ city, onRemove }) {
 - 2026-12-04 起是正式接口：不用在 `fuyu.experimental` 里写 `"ui/v1"`，写了的 `fuyu-plugin check` 会提示删掉，市场照收。
 - `fuyu-plugin preview`、`shots` 和市场的试用包会把组件和样式一起打进页面，不装浮屿也能看到。
 - 宿主代码用不了，它只给窗口代码。
+
+### 容器预设（`Surface`）
+
+不想自己画卡片外壳时用 `Surface`（要浮屿 0.4.1-beta.2）：
+
+```tsx
+import { Surface } from "fuyu-plugin/ui";
+
+<Surface variant="frosted">今天有雨</Surface>
+<Surface variant="glass" className="my-weather-hero" style={{ "--fuyu-surface-radius": "20px" }}>18°</Surface>
+```
+
+| `variant` | 样子 | 什么时候用 |
+|---|---|---|
+| `card`（默认） | 不透明的卡片，细边框加一点阴影 | 大多数内容；放在哪里都看得清 |
+| `frosted` | 磨砂玻璃：透一点，后面模糊得多 | 想透出后面的颜色，又有不少字 |
+| `glass` | 液态玻璃：透得多，上沿有高光 | 字少、字大的展示块 |
+| `outline` | 只有一圈边，不填底 | 在纯色底上分块；字直接落在后面，别放在图片或壁纸上 |
+
+桌面组件外观里的 `card`、`glass` 和这里的同名预设是同一类外观（那边是浮屿给整张卡片画的，画法不完全一样），`frameless`（透明无框）相当于不用 `Surface`。
+
+改外观写下面这些变量，写在容器上、自己的类名里、或包着它的元素上都行。它们会传给同一个插槽里的里层容器：里层要不一样就再写一遍，要恢复预设就写 `initial`。传不进别的插槽，你开放的插槽里别的插件放的 `Surface` 不受影响。
+
+| 变量 | 改什么 | 可以写的值 |
+|---|---|---|
+| `--fuyu-surface-background` | 底色 | 任何 `background` 的值，含渐变和图片 |
+| `--fuyu-surface-border` | 边框颜色 | 颜色；不要边框写 `transparent` |
+| `--fuyu-surface-radius` | 圆角（默认 12px） | 带单位的长度，如 `"18px"`；写数字类型检查会报错 |
+| `--fuyu-surface-shadow` | 阴影和液态玻璃的高光 | 任何 `box-shadow` 的值；不要阴影写 `none` |
+| `--fuyu-surface-padding` | 内边距（默认 12px） | 带单位的长度，可以写几个值，如 `"0 8px"` |
+
+- 颜色照旧用 `--fuyu-plugin-*` 令牌或 `light-dark(浅, 深)`，两套都要看得清。换了底色，上面这些「看得清」的保证就由你负责，降低透明度时浮屿也不会替你换掉。
+- 系统开了「降低透明度」（Windows 的「透明效果」关掉）或「提高对比度」，两种玻璃自动换成不透明的底、不再模糊。Mac 的网页内核认不出「减弱透明度」，在 Mac 上只有「增强对比度」会触发。
+- 模糊的是同一个页面里、容器后面的内容。透明无框的桌面组件后面是系统桌面，浮屿的页面看不到它，两种玻璃只剩半透明的底色；玻璃里再放玻璃，里层也换成几乎不透明的底。
+- 模糊要占显卡，一屏放一两块就好；列表的每一行用 `ListRow` 或 `card`，别每行一块玻璃。预设没有动画，也别给玻璃容器加改变大小或位置的常驻动画。
+- 两种玻璃的底色按最坏情况（后面纯黑或纯白、一点没模糊）定：直接写在玻璃上时，正文对比度不低于 4.5，次要、更淡的文字和状态色不低于 3。液态玻璃里再放自带浅底的控件（危险按钮、悬停的列表行、`-soft` 底色）时会略低一点，这类内容多就用 `card` 或 `frosted`。`outline` 没有底色，没有这个保证。
+- `id`、`ref`、`data-*`、`aria-*` 会转到容器的元素上，别的属性和事件不转。要整块能点，在里面放 `Button` 或 `ListRow`。
+- 透明无框的桌面组件会裁掉超出卡片的内容。容器铺满卡片时去掉阴影，不然四个角外会露出灰边；要能按住内容拖动，加上 `data-fuyu-drag-handle`：
+
+  ```tsx
+  <Surface data-fuyu-drag-handle style={{ height: "100%", "--fuyu-surface-shadow": "none" }}>18°</Surface>
+  ```
+
+- 收起条（`island.collapsed/v1`）最矮只有 30px，放不下默认内边距。那里一般不用容器；要用就写 `"--fuyu-surface-padding": "0 8px"`。
+- 完全想自己画就别用 `Surface`，普通的 `div` 加自己的类名就行。
 
 ## 十、登录账号（`accounts/v1`）
 
@@ -1063,5 +1109,6 @@ export function apply(ctx) {
 | 0.3.18-beta.3 | `fuyu.desktop-widgets/v1`（实验接口） | | |
 | 0.3.18-beta.4 | `biometrics/v1` | | |
 | 0.3.19-beta.6 | `desktop.canvas/v1`、`macos-widgets/v1`、`settings.kv/v1` | | `fuyu.slotPoints`、`ctx.slots.define`、`fuyu.surfaces` |
+| 0.4.1-beta.2 | | | 界面组件 `Surface` |
 
 弃用的接口在类型声明里标 `@deprecated`，`check` 给告警 `deprecated` 并写着换成什么；当前过渡期弃用的内部插槽为 `island.alert/v1`、`island.notice/v1`、`island.line/v1`、`island.side/v1`（均导向 `island.surface/v1`）。表的出处是 `@fuyu/plugin-base/protocol` 的 `INTERFACES`（npm 包里是 `fuyu-plugin/protocol`），每项有 `kind`、`since`，实验接口有 `experimental`，弃用的有 `deprecated: { since, use }`。浮屿新加服务、插槽、`ctx` 成员或接缝时，在 `packages/plugin-base/src/app/interfaces.mjs` 登记，`since` 写下一个要发的版本，服务的 `.d.mts` 写同样的 `@since`，再改这张表；测试会核对三处一致。

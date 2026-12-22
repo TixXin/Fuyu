@@ -32,11 +32,18 @@ export function collectBackup(now = new Date()): SettingsBackup {
 
 export const SETTINGS_FILE_SYNCED_KEY = "fuyu-settings-file-synced";
 
+export const SETTINGS_FILE_SYNCED_KEYS_KEY = "fuyu-settings-file-synced-keys";
+
+export function readSettingsFileSyncedKeys() {
+  return readString(SETTINGS_FILE_SYNCED_KEYS_KEY);
+}
+
 export function readSettingsFileSynced() {
   return readString(SETTINGS_FILE_SYNCED_KEY);
 }
 
-export function saveSettingsFileSynced(fingerprint: string) {
+export function saveSettingsFileSynced(fingerprint: string, keys: string) {
+  writeString(SETTINGS_FILE_SYNCED_KEYS_KEY, keys);
   writeString(SETTINGS_FILE_SYNCED_KEY, fingerprint);
 }
 
@@ -82,7 +89,7 @@ export function watchOwnWrites(onWrite: (key: string, replaced: string | null, a
   };
 }
 
-function tellThisWindow(key: string, oldValue: string | null, newValue: string | null) {
+export function tellThisWindow(key: string, oldValue: string | null, newValue: string | null) {
   if (typeof window === "undefined" || typeof StorageEvent !== "function") return;
   window.dispatchEvent(new StorageEvent("storage", { key, oldValue, newValue, storageArea: window.localStorage }));
 }

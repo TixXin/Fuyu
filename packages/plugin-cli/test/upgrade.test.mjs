@@ -7,12 +7,13 @@ import { AGENT_RULES_BEGIN, VERSION, check, run } from "../src/index.mjs";
 import { upgrade } from "../src/upgrade/index.mjs";
 import { capture, copyFixture, editJson, gitRepo } from "./helpers.mjs";
 
+const UNRELEASED = ">=99.0.0";
 const OLD_RULES = "# Fuyu plugin\n\nRules the author wrote.\n";
 
 function oldProject({ git = true, sdk = "^2.0.0" } = {}) {
   const dir = copyFixture("hello", (root) => {
     editJson(join(root, "package.json"), (pkg) => {
-      pkg.engines.fuyu = ">=0.4.0";
+      pkg.engines.fuyu = UNRELEASED;
       pkg.devDependencies = { "fuyu-plugin": sdk, typescript: "~5.8.3" };
       pkg.fuyu.experimental = ["ui/v1", "windows/v1"];
     });
@@ -27,7 +28,7 @@ const manifest = (dir) => JSON.parse(readFileSync(join(dir, "package.json"), "ut
 test("upgrade brings a project from an old create-fuyu-plugin up to this SDK, and check passes on it afterwards", async () => {
   const dir = oldProject();
   const before = await check(dir);
-  assert.ok(before.errors.some((issue) => issue.code === "engines"), "the old template's >=0.4.0 is what check refuses");
+  assert.ok(before.errors.some((issue) => issue.code === "engines"), "a floor no released Fuyu meets is what check refuses");
   const out = capture(dir);
   assert.equal(await run(["upgrade"], out.io), 0);
   const pkg = manifest(dir);
@@ -68,7 +69,7 @@ test("upgrade refuses uncommitted changes and a folder outside git unless --forc
   const refused = capture(dirty);
   assert.equal(await run(["upgrade"], refused.io), 1);
   assert.match(refused.stderr(), /uncommitted changes \(notes\.txt\).*--force/);
-  assert.equal(manifest(dirty).engines.fuyu, ">=0.4.0");
+  assert.equal(manifest(dirty).engines.fuyu, UNRELEASED);
   assert.equal(await run(["upgrade", "--force"], capture(dirty).io), 0);
   assert.equal(manifest(dirty).engines.fuyu, APP_ENGINE);
   const loose = oldProject({ git: false });

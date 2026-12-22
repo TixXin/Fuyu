@@ -71,7 +71,7 @@ export function toSearchSpec(spec, plugin, rev = 0) {
     },
     handler: async (payload) => {
       if (payload?.op === "items") return items ? await items({ locale: payload.locale }) : [];
-      if (payload?.op === "search") return search ? await search({ text: payload.text, locale: payload.locale }, { limit: payload.limit }) : [];
+      if (payload?.op === "search") return search ? await search({ text: payload.text, locale: payload.locale, ...(typeof payload.id === "string" ? { id: payload.id } : {}) }, { limit: payload.limit }) : [];
       if (payload?.op === "run") return run ? await run(payload.raw, { locale: payload.locale, text: payload.text }) : null;
       if (search) return await search({ text: payload?.text ?? "", locale: payload?.locale ?? "zh-CN" }, { limit: payload?.limit ?? 20 });
       return items ? await items({ locale: payload?.locale ?? "zh-CN" }) : [];

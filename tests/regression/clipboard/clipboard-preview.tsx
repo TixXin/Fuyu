@@ -32,7 +32,7 @@ internals.invoke = (command, args, options) => {
   return imageEditInvoke(command, args, options, calls) ?? mockedInvoke(command, args, options);
 };
 
-const now = Date.now();
+const now = Math.floor(Date.now() / 60_000) * 60_000;
 const thumb = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Crect width='40' height='40' fill='%232a3350'/%3E%3C/svg%3E";
 const base = { hash: "", createdAt: now, favorite: false } as const;
 const TEXT: ClipboardHistoryItem = { ...base, id: "t1", kind: "text", copiedAt: now - 20_000, preview: "下午三点的会议改到四点", text: "下午三点的会议改到四点\n地点不变", source: { path: "C:\\weixin.exe", name: "微信" } };
@@ -121,6 +121,7 @@ async function runChecks() {
 
     await checkToolbar();
     await checkStay(check, calls);
+    Date.now = () => now;
     await checkEdit(check, calls, TEXT, IMAGE, (item) => send(item));
     await checkImageEdit(check, calls, IMAGE, (item) => send(item));
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;

@@ -229,3 +229,45 @@ for (const copy of [false, true]) test(`timers that cannot be read are not repla
   assert.deepEqual(JSON.parse(place.read()).timers.map((entry) => entry.id), [timer.id, "missed"]);
   assert.deepEqual(place.kept(), []);
 });
+
+function minutely(t) {
+  const real = globalThis.setTimeout;
+  const runs = [];
+  globalThis.setTimeout = (run, ms, ...args) => (ms === MINUTE && runs.push(run), real(run, ms, ...args));
+  t.after(() => {
+    globalThis.setTimeout = real;
+  });
+  return () => runs.splice(0).forEach((run) => run());
+}
+
+const onDisk = (place) => JSON.parse(place.read()).timers.map((entry) => entry.id);
+
+test("a timer removed while its file is in use does not come back", async (t) => {
+  const aMinuteLater = minutely(t);
+  const rung = { ...newCountdown("rung", HOUR, realNow()), elapsedMs: HOUR, runningSince: null, alerted: true };
+  const place = space({ "timers.json": JSON.stringify({ version: 1, timers: [newCountdown("stays", HOUR, realNow()), rung] }) });
+  const file = join(place.data, "timers.json");
+  const host = await open(place.dir);
+  renameSync(file, `${file}.held`);
+  mkdirSync(file);
+  await host.call("remove", { id: "rung" });
+  rmSync(file, { recursive: true });
+  renameSync(`${file}.held`, file);
+  assert.deepEqual(await ids(host), ["stays"]);
+  aMinuteLater();
+  assert.deepEqual([await ids(host), onDisk(place)], [["stays"], ["stays"]]);
+});
+
+for (const stops of [false, true]) test(`a change that could not replace the file is saved ${stops ? "when the plugin stops" : "within a minute"}`, async (t) => {
+  const aMinuteLater = minutely(t);
+  const place = space({ "timers.json": saved("mine") });
+  const host = await open(place.dir);
+  const inTheWay = Array.from({ length: 200 }, (_, index) => join(place.data, `timers.json.${process.pid}.${index + 1}.tmp`));
+  inTheWay.forEach((path) => mkdirSync(path));
+  await host.call("remove", { id: "mine" });
+  assert.deepEqual(onDisk(place), ["mine"]);
+  inTheWay.forEach((path) => rmSync(path, { recursive: true }));
+  if (stops) await host.stop();
+  else aMinuteLater();
+  assert.deepEqual(onDisk(place), []);
+});
