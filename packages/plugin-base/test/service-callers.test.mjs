@@ -116,6 +116,35 @@ test("a view that lives in another host cannot be reached under a different plug
   assert.deepEqual(forwarded, [["command.closeView", "@far/away"]]);
 });
 
+test("a plugin closes the views it opened and its own command's views, never one that somebody else opened", async () => {
+  const { host } = await openHost();
+  const app = from(host, "main");
+  const market = from(host, "worker", MARKET);
+  const notes = from(host, "worker", NOTES);
+  const find = { plugin: NOTES, command: "find" };
+  const byApp = (await app("commands/v1", "view", find)).viewId;
+  const byMarket = (await market("commands/v1", "view", find)).viewId;
+  await app("commands/v1", "view", { ...find, viewId: byMarket, query: "refreshed" });
+
+  assert.deepEqual(await market("commands/v1", "closeView", { viewId: byApp }), { closed: false });
+  assert.deepEqual(await market("commands/v1", "closeView", { viewId: byMarket }), { closed: true });
+  assert.deepEqual(await notes("commands/v1", "closeView", { viewId: byApp }), { closed: true });
+
+  const forwarded = [];
+  host.commands.remoteView = (kind) => {
+    forwarded.push(kind);
+    return Promise.resolve(kind === "command.closeView" ? { closed: true } : { viewId: `view-far-${forwarded.length}`, view: { type: "detail", markdown: "x" } });
+  };
+  const far = { plugin: "@far/away", command: "find" };
+  const farByApp = (await app("commands/v1", "view", far)).viewId;
+  const farByMarket = (await market("commands/v1", "view", far)).viewId;
+  forwarded.length = 0;
+  assert.deepEqual(await market("commands/v1", "closeView", { viewId: farByApp }), { closed: false });
+  assert.deepEqual(forwarded, []);
+  assert.deepEqual(await market("commands/v1", "closeView", { viewId: farByMarket }), { closed: true });
+  assert.deepEqual(forwarded, ["command.closeView"]);
+});
+
 test("intents/v1 dispatch follows the same rule as run", async () => {
   const { host } = await openHost();
   const payload = { type: "text/plain", text: "hi" };
