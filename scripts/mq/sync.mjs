@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { retryOnLock, waitForIndex } from "./indexLock.mjs";
 import { INTEGRATION_BRANCH, LOCKFILES, mainCheckoutOf, tryGit } from "./settings.mjs";
-import { changedBetween, dirtyEntries, syncAround } from "./syncAround.mjs";
+import { changedBetween, dirtyEntries, ignoredInTheWay, syncAround } from "./syncAround.mjs";
 
 function dependencyNames(main, rev) {
   const raw = tryGit(["show", `${rev}:package.json`], main);
@@ -51,7 +51,7 @@ function fastForwardIsSafe(main, upstream) {
   const head = tryGit(["rev-parse", "HEAD"], main).out;
   if (!tryGit(["merge-base", "--is-ancestor", head, upstream], main).ok) return false;
   const dirty = dirtyEntries(main);
-  return !changedBetween(main, head, upstream).some((file) => dirty.has(file));
+  return !changedBetween(main, head, upstream).some((file) => dirty.has(file)) && !ignoredInTheWay(main, head, upstream).length;
 }
 
 function bringUp(main, upstream) {

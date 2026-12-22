@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -191,6 +191,65 @@ test("sync does not fast-forward over the source of a staged rename that origin 
   assert.match(said, /move\.txt: 暂存区里有它的改动/);
   assert.equal(git(["rev-parse", "HEAD"], main), head);
   assert.deepEqual(look(), before);
+}));
+
+const IN_THE_WAY = [
+  ["a new file where origin adds a folder", "foo", "foo/x.txt"],
+  ["a new folder where origin adds a file", "bar/z.txt", "bar"],
+  ["a new file whose name differs only in case", "note.md", "Note.md"],
+  ["an ignored file origin starts tracking", "local.ign", "local.ign"],
+  ["an ignored file in a folder origin replaces with a file", "box/keep.ign", "box"],
+];
+
+for (const [what, mine, theirs] of IN_THE_WAY) {
+  test(`sync stops instead of losing ${what}`, (t) => inRepos(async ({ main, other, commit }) => {
+    const put = (dir, file, content) => {
+      mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      writeFileSync(path.join(dir, file), content);
+    };
+    commit(main, ".gitignore", "*.ign\n", "ignore some files");
+    git(["push", "-q", "origin", "main"], main);
+    git(["pull", "-q", "--ff-only", "origin", "main"], other);
+    put(main, mine, "only copy\n");
+    if (theirs.toLowerCase() === mine.toLowerCase() && !existsSync(path.join(main, theirs))) return t.skip("this file system tells the two names apart");
+    put(other, theirs, "origin\n");
+    git(["add", "-f", theirs], other);
+    git(["commit", "-q", "-m", "origin adds it"], other);
+    git(["push", "-q", "origin", "main"], other);
+    for (const diverged of [false, true]) {
+      if (diverged) commit(main, "mine.txt", "mine\n", "local work");
+      const head = git(["rev-parse", "HEAD"], main);
+      const status = git(["status", "--porcelain", "--untracked-files=all"], main);
+      const said = await quietly(() => sync(main));
+      assert.equal(text(main, mine), "only copy\n");
+      assert.equal(git(["rev-parse", "HEAD"], main), head);
+      assert.equal(git(["status", "--porcelain", "--untracked-files=all"], main), status);
+      assert.match(said, /left untouched/);
+      assert.ok(said.toLowerCase().includes(mine.split("/")[0]), said);
+    }
+  }));
+}
+
+test("sync still brings in renames, replaced folders and case-only renames of files nobody touched", () => inRepos(async ({ main, other, commit }) => {
+  commit(main, "keep.md", "keep\n", "add keep");
+  commit(main, "swap", "file\n", "add swap");
+  git(["push", "-q", "origin", "main"], main);
+  git(["pull", "-q", "--ff-only", "origin", "main"], other);
+  git(["mv", "keep.md", "Keep.md"], other);
+  git(["rm", "-q", "swap"], other);
+  mkdirSync(path.join(other, "swap"));
+  writeFileSync(path.join(other, "swap", "x.txt"), "x\n");
+  git(["add", "swap/x.txt"], other);
+  git(["commit", "-q", "-m", "origin renames and replaces"], other);
+  commit(other, "f.txt", lines(10, { 1: "origin" }), "origin edits f");
+  git(["push", "-q", "origin", "main"], other);
+  writeFileSync(path.join(main, "f.txt"), lines(10, { 8: "mine" }));
+  await quietly(() => sync(main));
+  assert.equal(git(["rev-parse", "HEAD"], main), git(["rev-parse", "origin/main"], main));
+  assert.equal(text(main, "Keep.md"), "keep\n");
+  assert.equal(text(main, "swap/x.txt"), "x\n");
+  assert.equal(text(main, "f.txt"), lines(10, { 1: "origin", 8: "mine" }));
+  assert.equal(git(["status", "--porcelain"], main), "M f.txt");
 }));
 
 test("land --upto carries local main up to a commit with the same commit ids, and leaves later commits and the work tree alone", () => inRepos(async ({ remote, main, other, commit }) => {

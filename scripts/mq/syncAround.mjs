@@ -1,8 +1,8 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { retryOnLock, waitForIndex } from "./indexLock.mjs";
+import { LOCK_ERROR, retryOnLock, waitForIndex } from "./indexLock.mjs";
 import { git, tryGit } from "./settings.mjs";
 import { mergedWith } from "./upto.mjs";
 
@@ -68,24 +68,71 @@ function planFor(cwd, head, merged, file, entry) {
   return clean ? { file, abs, current, text } : { file, why: "没提交的改动和 origin/main 改了同一处" };
 }
 
-function gitWithInput(args, cwd, input) {
-  const result = spawnSync("git", args, { cwd, input, encoding: "utf8" });
+function gitWithInput(args, cwd, input = "", env = {}) {
+  const result = spawnSync("git", args, { cwd, input, encoding: "utf8", env: { ...process.env, LC_ALL: "C", ...env } });
   return { ok: result.status === 0, out: `${result.stdout ?? ""}${result.stderr ?? ""}` };
 }
 
-function checkoutPaths(cwd, merged, files) {
-  if (!files.length) return { ok: true, out: "" };
-  const args = ["restore", `--source=${merged}`, "--staged", "--worktree", "--pathspec-from-file=-", "--pathspec-file-nul"];
-  return retryOnLock(() => gitWithInput(args, cwd, files.join("\0")));
+function onDisk(cwd, file) {
+  return lstatSync(path.join(cwd, file), { throwIfNoEntry: false });
+}
+
+function standsIn(cwd, file) {
+  const parts = file.split("/");
+  for (let depth = 1; depth < parts.length; depth += 1) {
+    const parent = parts.slice(0, depth).join("/");
+    const found = onDisk(cwd, parent);
+    if (!found) return null;
+    if (!found.isDirectory()) return parent;
+  }
+  return onDisk(cwd, file) ? file : null;
+}
+
+export function ignoredInTheWay(cwd, from, to) {
+  const added = git(["diff", "--name-only", "--no-renames", "--diff-filter=A", "-z", from, to], cwd).split("\0").filter(Boolean);
+  const spots = [...new Set(added.map((file) => standsIn(cwd, file)).filter(Boolean))];
+  if (!spots.length) return [];
+  const listed = git(["ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--", ...spots.map((spot) => `:(literal,icase)${spot}`)], cwd);
+  return listed.split("\0").filter(Boolean).map((file) => ({ file, why: "被 .gitignore 忽略的本地文件，检出会盖掉或删掉它" }));
+}
+
+function indexInfo(cwd, rev, plans) {
+  return plans.map((plan) => {
+    const [mode, , sha] = git(["ls-tree", rev, "--", plan.file], cwd).split(/\s+/);
+    return `${mode} ${sha}\t${plan.file}\0`;
+  }).join("");
+}
+
+function treeWithoutPlans(cwd, head, merged, plans) {
+  if (!plans.length) return git(["rev-parse", `${merged}^{tree}`], cwd);
+  const dir = mkdtempSync(path.join(tmpdir(), "mq-sync-"));
+  const env = { GIT_INDEX_FILE: path.join(dir, "index") };
+  try {
+    const steps = [[["read-tree", merged]], [["update-index", "-z", "--index-info"], indexInfo(cwd, head, plans)], [["write-tree"]]];
+    const results = steps.map(([args, input]) => gitWithInput(args, cwd, input, env));
+    const failed = results.find((result) => !result.ok);
+    if (failed) throw new Error(failed.out.trim());
+    return results.at(-1).out.trim();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function safeCheckout(cwd, head, tree, { dryRun = false } = {}) {
+  gitWithInput(["update-index", "-q", "--refresh"], cwd);
+  return retryOnLock(() => gitWithInput(["read-tree", ...(dryRun ? ["-n"] : []), "-m", "-u", head, tree], cwd));
+}
+
+function refused({ out }) {
+  if (LOCK_ERROR.test(out)) return { ok: false, busy: "index.lock", out };
+  const files = [...out.matchAll(/'([^']+)'/g)].map((match) => match[1]);
+  const why = /not uptodate/.test(out) ? "同步时刚被改了" : "没跟踪的文件挡在这里，检出会盖掉或删掉它";
+  return { ok: false, blocked: files.length ? [...new Set(files)].map((file) => ({ file, why })) : [{ file: "git", why: out.trim().split("\n")[0] }] };
 }
 
 function keepEdits(cwd, merged, plans) {
   if (!plans.length) return { ok: true, raced: [] };
-  const info = plans.map((plan) => {
-    const [mode, , sha] = git(["ls-tree", merged, "--", plan.file], cwd).split(/\s+/);
-    return `${mode} ${sha}\t${plan.file}\0`;
-  }).join("");
-  const indexed = retryOnLock(() => gitWithInput(["update-index", "-z", "--index-info"], cwd, info));
+  const indexed = retryOnLock(() => gitWithInput(["update-index", "-z", "--index-info"], cwd, indexInfo(cwd, merged, plans)));
   if (!indexed.ok) return { ok: false, out: indexed.out };
   const raced = [];
   for (const plan of plans) {
@@ -108,15 +155,18 @@ export function syncAround(cwd, upstream) {
   const touched = (dirty) => changed.filter((file) => dirty.has(file));
   const dirty = dirtyEntries(cwd);
   const plans = touched(dirty).map((file) => planFor(cwd, head, merged, file, dirty.get(file)));
-  const blocked = plans.filter((plan) => plan.why);
+  const blocked = [...plans.filter((plan) => plan.why), ...ignoredInTheWay(cwd, head, merged)];
   if (blocked.length) return { ok: false, blocked };
   if (!waitForIndex(cwd)) return { ok: false, busy: "index.lock" };
+  const tree = treeWithoutPlans(cwd, head, merged, plans);
+  const rehearsed = safeCheckout(cwd, head, tree, { dryRun: true });
+  if (!rehearsed.ok) return refused(rehearsed);
   if (touched(dirtyEntries(cwd)).join("\0") !== plans.map((plan) => plan.file).join("\0")) return { ok: false, busy: "files" };
   if (!tryGit(["update-ref", "-m", `mq sync: ${upstream} around uncommitted files`, ref, merged, head], cwd).ok) return { ok: false, moved: true };
-  const checkedOut = checkoutPaths(cwd, merged, changed.filter((file) => !dirty.has(file)));
+  const checkedOut = safeCheckout(cwd, head, tree);
   if (!checkedOut.ok) {
-    tryGit(["update-ref", "-m", "mq sync: back out, index busy", ref, head, merged], cwd);
-    return { ok: false, busy: "index.lock", out: checkedOut.out };
+    tryGit(["update-ref", "-m", "mq sync: back out, checkout refused", ref, head, merged], cwd);
+    return refused(checkedOut);
   }
   const kept = keepEdits(cwd, merged, plans);
   if (!kept.ok) return { ok: true, merged, kept: [], raced: plans.map((plan) => plan.file) };
