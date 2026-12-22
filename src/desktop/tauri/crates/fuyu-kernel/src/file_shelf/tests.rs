@@ -494,3 +494,27 @@ fn images_whose_declared_size_is_over_the_memory_limit_are_refused_before_decodi
     assert!(Thumbnails::default().preview(&source.to_string_lossy()).is_none());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[cfg(unix)]
+#[test]
+fn zipped_programs_stay_runnable() {
+    use super::convert::pack_paths_to_zip;
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = temp_dir("zip-mode");
+    let bundle = dir.join("tools");
+    std::fs::create_dir_all(&bundle).expect("create folder");
+    for (name, mode) in [("run.sh", 0o755), ("notes.txt", 0o640)] {
+        let file = bundle.join(name);
+        std::fs::write(&file, b"#!/bin/sh\n").expect("write file");
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode)).expect("set mode");
+    }
+
+    let zip_path = pack_paths_to_zip(&[bundle.join("run.sh"), bundle.clone()]).expect("pack zip");
+    let mut archive = zip::ZipArchive::new(std::fs::File::open(&zip_path).expect("open zip")).expect("read zip");
+    let mut mode = |name: &str| archive.by_name(name).expect("zip entry").unix_mode().map(|mode| mode & 0o777);
+    assert_eq!(mode("run.sh"), Some(0o755));
+    assert_eq!(mode("tools/run.sh"), Some(0o755));
+    assert_eq!(mode("tools/notes.txt"), Some(0o640));
+    let _ = std::fs::remove_dir_all(&dir);
+}
