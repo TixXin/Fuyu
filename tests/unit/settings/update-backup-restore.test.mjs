@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { settleRollback } from "../../../src/desktop/ui/lib/settings-backup/unfinishedRollback.ts";
+import { restoreUpdateBackup } from "../../../src/desktop/ui/lib/settings-backup/updateBackupRestore.ts";
+
+const HOLD = "fuyu-rollback-started";
+const ID = "pre-update-0.4.0-20261201-100000";
+const CURRENT = { "fuyu-locale": "\"zh-CN\"", "fuyu-todo-prefs": "current" };
+const OLD = { "fuyu-locale": "\"en\"" };
+
+function storageOf(initial) {
+  const store = new Map(Object.entries(initial));
+  return {
+    get length() { return store.size; },
+    key: (index) => [...store.keys()][index] ?? null,
+    getItem: (key) => store.get(key) ?? null,
+    setItem: (key, value) => { store.set(key, value); },
+    removeItem: (key) => { store.delete(key); },
+    all: () => Object.fromEntries(store),
+  };
+}
+
+test("no window saves the old settings between putting the backup in place and the restart", async () => {
+  const storage = storageOf(CURRENT);
+  const holdWhileWriting = [];
+  const { setItem } = storage;
+  storage.setItem = (key, value) => {
+    setItem(key, value);
+    holdWhileWriting.push(storage.getItem(HOLD));
+  };
+  let atRestart = null;
+  await restoreUpdateBackup(ID, storage, {
+    prepare: async () => ({ ...OLD }),
+    cancel: async () => assert.fail("nothing to cancel"),
+    restart: async () => { atRestart = storage.all(); },
+  });
+  assert.deepEqual(atRestart, { ...OLD, [HOLD]: ID });
+  assert.ok(holdWhileWriting.every((held) => held === ID));
+});
+
+test("a restore that cannot restart puts everything back and is called off", async () => {
+  const storage = storageOf(CURRENT);
+  let cancelled = 0;
+  await assert.rejects(restoreUpdateBackup(ID, storage, {
+    prepare: async () => ({ ...OLD }),
+    cancel: async () => { cancelled += 1; },
+    restart: async () => { throw new Error("no restart"); },
+  }), /no restart/);
+  assert.equal(cancelled, 1);
+  assert.deepEqual(storage.all(), CURRENT);
+});
+
+test("a damaged backup changes nothing", async () => {
+  const storage = storageOf(CURRENT);
+  await assert.rejects(restoreUpdateBackup(ID, storage, {
+    prepare: async () => { throw new Error("damaged"); },
+    cancel: async () => assert.fail("nothing to cancel"),
+    restart: async () => assert.fail("no restart"),
+  }), /damaged/);
+  assert.deepEqual(storage.all(), CURRENT);
+});
+
+test("the start after a restore does not bring back what an earlier unfinished rollback kept", async () => {
+  const storage = storageOf({ ...OLD, [HOLD]: ID });
+  await settleRollback(storage, async () => ({ pending: false, unfinished: { toVersion: "0.4.0", localStorage: { "fuyu-locale": "\"ja\"" } } }));
+  assert.deepEqual(storage.all(), OLD);
+});

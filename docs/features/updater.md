@@ -60,7 +60,7 @@
 `installUpdate`（设置里点「安装」和岛上空闲时自动安装都走它）在调 `updater_install` 之前先调 `update_backup_create`：前端交上 `localStorage` 里全部 `fuyu-*` key（去掉几个一次性的跨窗口请求，见 `lib/settings-backup/localSnapshot.ts`），原生侧连同家目录里的设置和数据文件拷到 `<家目录>/backups/pre-update-<当前版本>-<时间>/`，每个文件写完回读核对 sha256，全部对上才把临时目录改成正式名字，再删掉最旧的，只留 3 份。拷哪些文件见 [data-storage.md](../architecture/data-storage.md)「升级前的备份」一行；凭据管理器 / 钥匙串从不读取。
 
 - 备份失败就不装，`commandError` 是 `updateBackup.failed`（带原因）。设置 → 关于的更新面板下面出现「不备份，仍然安装」；自动安装对这个版本不再重试，等用户手动处理。
-- 设置 → 通用 → 「升级前的备份」列出每一份（从哪个版本升到哪个、时间、大小、文件数），点「恢复…」确认后：`update_backup_restore` 再核对一遍 sha256，在 `backups/restore-pending.json` 记下要恢复哪一份，把 `localStorage` 快照交回前端；前端写回快照（快照里没有的 `fuyu-*` key 删掉，一次性请求 key 不动），然后 `restart_island`。新进程在 `setup` 一开始、各服务启动前把文件放回家目录（`system::update_backup::apply_pending_restore`），全部换完再删标记。换第一个文件之前另写 `backups/restored.json`，跨设备同步见到它就先清掉各类别的底稿再同步，免得把旧内容当成新修改推出去，本机的功能开关不受影响（恢复中途失败也一样）。备份里没有的文件不删。
+- 设置 → 通用 → 「升级前的备份」列出每一份（从哪个版本升到哪个、时间、大小、文件数），点「恢复…」确认后：`update_backup_restore` 再核对一遍 sha256，在 `backups/restore-pending.json` 记下要恢复哪一份，把 `localStorage` 快照交回前端；前端写回快照（快照里没有的 `fuyu-*` key 删掉，一次性请求 key 不动），然后 `restart_island`；写回前先写 `fuyu-rollback-started`，到重启后都不存设置，做法同下面「版本回退」（2026-12-22 起），没能重启就把原来的放回去、取消这次恢复。新进程在 `setup` 一开始、各服务启动前把文件放回家目录（`system::update_backup::apply_pending_restore`），全部换完再删标记。换第一个文件之前另写 `backups/restored.json`，跨设备同步见到它就先清掉各类别的底稿再同步，免得把旧内容当成新修改推出去，本机的功能开关不受影响（恢复中途失败也一样）。备份里没有的文件不删。
 - 恢复到一半断电：标记还在，下次启动从头再放一遍（`backups/restore-progress.json` 记着试了几次、放完没有），连着 3 次都没放完就放弃。放完了但标记删不掉时，靠这份记录不会再放第二遍。备份缺了、损坏或某个文件写不进去时不再自动重试，岛上（或系统通知）提示「备份没有恢复完」，用户可以在设置里再恢复一次。
 - 恢复只换数据，不换程序；需要连同程序一起退回旧版本时，用下面「版本回退」。
 - 「升级后数据读不出」的提示：有备份、并且 `fuyu-settings` 解析不出对象，或者家目录里有比最新备份还新的 `plugins.broken-*.json` 时，「升级前的备份」那一组顶上提示可以恢复。别的数据文件（待办、剪贴板）读不出时各自怎么处理不变，这里还不提示。

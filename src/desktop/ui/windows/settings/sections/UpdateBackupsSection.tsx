@@ -7,8 +7,9 @@ import { SettingsRow } from "../../../components/settings/SettingsRow";
 import { useErrorText, useLocale, useTranslation } from "../../../i18n";
 import { readString } from "../../../lib/storage.ts";
 import { formatBytes } from "../../../utils/bytes";
-import { listUpdateBackups, prepareUpdateBackupRestore, restartIsland, type UpdateBackup, type UpdateBackupList } from "../../../lib/settings-backup/api";
-import { applySnapshot, settingsUnreadable } from "../../../lib/settings-backup/localSnapshot.ts";
+import { listUpdateBackups, type UpdateBackup, type UpdateBackupList } from "../../../lib/settings-backup/api";
+import { settingsUnreadable } from "../../../lib/settings-backup/localSnapshot.ts";
+import { restoreUpdateBackup } from "../../../lib/settings-backup/updateBackupRestore.ts";
 import "./SettingsBackupSection.css";
 
 export function UpdateBackupsSection() {
@@ -34,8 +35,7 @@ export function UpdateBackupsSection() {
     setRestoring(backup.id);
     setError(null);
     try {
-      applySnapshot(window.localStorage, await prepareUpdateBackupRestore(backup.id));
-      await restartIsland();
+      await restoreUpdateBackup(backup.id, window.localStorage);
     } catch (reason) {
       setError(errorText(reason));
       setRestoring(null);
