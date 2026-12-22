@@ -20,13 +20,15 @@ export type LyricsState = {
   failed: boolean;
   retrying: boolean;
   searching: boolean;
+  sourced: boolean;
   retry: () => void;
 };
 
 export function useLyrics(mediaState: MediaState, settings: LyricsSettings): LyricsState {
   const key = trackKey(mediaState);
   const folder = settings.lyricsFolder.trim();
-  const active = Boolean(key) && (folder !== "" || settings.lyricsOnline);
+  const sourced = folder !== "" || settings.lyricsOnline;
+  const active = Boolean(key) && sourced;
   const [lookupState, setLookupState] = useState<LyricsLookupState>(IDLE_LYRICS_LOOKUP_STATE);
   const [sourceRevision, setSourceRevision] = useState(0);
   const controllerRef = useRef<LyricsLookupController<LyricsQuery> | null>(null);
@@ -81,7 +83,7 @@ export function useLyrics(mediaState: MediaState, settings: LyricsSettings): Lyr
   }, []);
 
   if (!active || !key || lookupState.key !== key) {
-    return { lines: null, notFound: false, failed: false, retrying: false, searching: false, retry };
+    return { lines: null, notFound: false, failed: false, retrying: false, searching: false, sourced, retry };
   }
   const { status, lines, retryAttempt, manual } = lookupState;
   return {
@@ -90,6 +92,7 @@ export function useLyrics(mediaState: MediaState, settings: LyricsSettings): Lyr
     failed: status === "failed" || status === "retrying",
     retrying: status === "retrying",
     searching: status === "loading" && (manual || retryAttempt > 0),
+    sourced,
     retry,
   };
 }
