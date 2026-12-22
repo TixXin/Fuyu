@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/settings-spotlight",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "A centered search bar and grouped category card grid layout for Settings.",
   "keywords": [
