@@ -5,9 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { apply } from "../../../plugins/v3/official/antigravity-approval/src/host.ts";
-import { layoutOf } from "../../../plugins/v3/official/antigravity-approval/src/install.ts";
+import { HOOK_TIMEOUT_SECONDS, RELAY_WAIT_MS, layoutOf } from "../../../plugins/v3/official/antigravity-approval/src/install.ts";
 import { METHODS } from "../../../plugins/v3/official/antigravity-approval/src/model.ts";
 import { isReadOnly, passesQuietly } from "../../../plugins/v3/official/antigravity-approval/src/policy.ts";
+import { TRIAGE_TIMEOUT_MS } from "../../../plugins/v3/official/antigravity-approval/src/triage.ts";
 import { runOfficialHost } from "./officialHostHarness.mjs";
 
 const ISLAND_ANSWER_MS = 120_000;
@@ -59,6 +60,11 @@ test("reading a credential location is asked about even though it only reads", (
   const options = { skipReadOnly: true, allowPrefixes: [] };
   assert.equal(passesQuietly("cat ~/.ssh/config", options), false);
   assert.equal(passesQuietly("cat README.md", options), true);
+});
+
+test("the hook waits longer than triage plus the time the island gives to answer", () => {
+  assert.ok(RELAY_WAIT_MS > TRIAGE_TIMEOUT_MS + ISLAND_ANSWER_MS);
+  assert.ok(HOOK_TIMEOUT_SECONDS * 1000 > RELAY_WAIT_MS);
 });
 
 function startInFakeHome(t, approvals) {

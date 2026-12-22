@@ -145,7 +145,7 @@ test("the hook lives in its own Antigravity plugin folder and leaves when uninst
   assert.equal(installed(layout), true);
   const hooks = JSON.parse(readFileSync(join(layout.dir, "hooks.json"), "utf8"));
   assert.equal(hooks[PLUGIN_DIR_NAME].PreToolUse[0].matcher, "run_command");
-  assert.equal(hooks[PLUGIN_DIR_NAME].PreToolUse[0].hooks[0].timeout, 130);
+  assert.equal(hooks[PLUGIN_DIR_NAME].PreToolUse[0].hooks[0].timeout, 150);
   assert.equal(JSON.parse(readFileSync(join(layout.dir, "plugin.json"), "utf8")).managedBy, "fuyu");
   assert.deepEqual(JSON.parse(readFileSync(layout.target, "utf8")), { port: 4567, key: "k" });
   uninstall(layout);

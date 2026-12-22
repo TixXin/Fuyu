@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { WATCHED_TOOL } from "./policy.ts";
 
 export const PLUGIN_DIR_NAME = "fuyu-antigravity-approval";
-export const HOOK_TIMEOUT_SECONDS = 130;
-const RELAY_WAIT_MS = 125_000;
+export const HOOK_TIMEOUT_SECONDS = 150;
+export const RELAY_WAIT_MS = 145_000;
 
 export interface Layout {
   gemini: string;
