@@ -49,9 +49,15 @@ function parseSchedules(raw) {
 
 export function createScheduleStore(dataDir, now = Date.now) {
   const file = join(dataDir, SCHEDULES_FILE);
-  const read = () => readDataFile(file, parseSchedules, { now });
-  const write = (data) =>
-    writeDataFile(file, serialize({ version: 1, lastTickAt: data.lastTickAt ?? null, schedules: data.schedules }), parseSchedules, { now });
+  let rev = null;
+  const read = () => {
+    const found = readDataFile(file, parseSchedules, { now });
+    rev = found.rev;
+    return found;
+  };
+  const write = (data) => {
+    rev = writeDataFile(file, serialize({ version: 1, lastTickAt: data.lastTickAt ?? null, schedules: data.schedules }), parseSchedules, { now, rev });
+  };
   return { file, read, write };
 }
 
@@ -81,6 +87,7 @@ export function createActionScheduler({
   let timer = null;
   let stopped = false;
   let unread = null;
+  let opened = false;
   let heldSince = null;
   let opening = null;
   let persistChain = Promise.resolve();
@@ -139,31 +146,18 @@ export function createActionScheduler({
   const execute = async (schedule, { scheduledAt, catchUp }) => {
     if (running.has(schedule.id)) return null;
     running.add(schedule.id);
-    if (schedule.trigger.kind === "once" && scheduledAt !== null) {
-      schedule.enabled = false;
-    }
+    const currentEntry = schedules.get(schedule.id) ?? schedule;
+    if (currentEntry.trigger.kind === "once" && scheduledAt !== null) currentEntry.enabled = false;
     const runAt = now();
+    const recordRun = (lastRun) => {
+      const target = schedules.get(schedule.id) ?? schedule;
+      target.lastRun = lastRun;
+    };
     try {
-      const result = await launch(schedule.actionId, {
-        surface: "schedule",
-        input: schedule.input ?? "",
-        notifyOnFailure: schedule.notifyOnFailure,
-      });
-      const state =
-        result.state === "done"
-          ? "done"
-          : result.state === "canceled"
-            ? "canceled"
-            : result.state === "failed"
-              ? "failed"
-              : "blocked";
-      const error =
-        state === "failed"
-          ? result.error?.message ?? "action failed"
-          : state === "blocked"
-            ? blockedMessage(result)
-            : null;
-      schedule.lastRun = { at: runAt, scheduledAt, state, error, catchUp };
+      const result = await launch(schedule.actionId, { surface: "schedule", input: schedule.input ?? "", notifyOnFailure: schedule.notifyOnFailure });
+      const state = result.state === "done" || result.state === "canceled" || result.state === "failed" ? result.state : "blocked";
+      const error = state === "failed" ? result.error?.message ?? "action failed" : state === "blocked" ? blockedMessage(result) : null;
+      recordRun({ at: runAt, scheduledAt, state, error, catchUp });
       await persist().catch((cause) => log(`could not save schedules: ${cause?.message ?? cause}`));
       onChanged([schedule.actionId]);
       arm();
@@ -171,7 +165,7 @@ export function createActionScheduler({
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       const code = typeof error?.code === "string" ? error.code : "failed";
-      schedule.lastRun = { at: runAt, scheduledAt, state: "failed", error: message, catchUp };
+      recordRun({ at: runAt, scheduledAt, state: "failed", error: message, catchUp });
       if (schedule.notifyOnFailure) {
         const runId = `schedule-${randomUUID()}`;
         emitRun?.({
@@ -180,29 +174,13 @@ export function createActionScheduler({
           surface: "schedule",
           state: "failed",
           notifyOnFailure: true,
-          result: {
-            runId,
-            actionId: schedule.actionId,
-            state: "failed",
-            output: null,
-            shown: [],
-            ai: null,
-            error: { step: 0, type: "schedule", code, message },
-          },
+          result: { runId, actionId: schedule.actionId, state: "failed", output: null, shown: [], ai: null, error: { step: 0, type: "schedule", code, message } },
         });
       }
       await persist().catch((cause) => log(`could not save schedules: ${cause?.message ?? cause}`));
       onChanged([schedule.actionId]);
       arm();
-      return {
-        runId: `schedule-err`,
-        actionId: schedule.actionId,
-        state: "failed",
-        output: null,
-        shown: [],
-        ai: null,
-        error: { step: 0, type: "schedule", code, message },
-      };
+      return { runId: "schedule-err", actionId: schedule.actionId, state: "failed", output: null, shown: [], ai: null, error: { step: 0, type: "schedule", code, message } };
     } finally {
       running.delete(schedule.id);
     }
@@ -238,10 +216,12 @@ export function createActionScheduler({
   };
 
   const open = async () => {
+    if (opened || stopped) return;
     await pruneStaleTempFiles(dataDir, tempPatternFor(SCHEDULES_FILE), { now }).catch(() => undefined);
+    if (opened || stopped) return;
     heldSince ??= now();
     const held = await gate().then(() => null, (error) => error);
-    if (stopped) return;
+    if (opened || stopped) return;
     const found = held ? null : store.read();
     const wasUnread = unread;
     if (held || found.state === "unreadable") {
@@ -250,6 +230,7 @@ export function createActionScheduler({
       arm();
       return;
     }
+    opened = true;
     unread = null;
     if (found.problem) log(describeRestore(store.file, found));
     const saved = found.value ?? { lastTickAt: null, schedules: [] };
@@ -275,7 +256,20 @@ export function createActionScheduler({
     if (wasUnread) onChanged([...new Set(saved.schedules.map((item) => item.actionId))]);
   };
 
-  const start = () => (opening ??= open().finally(() => (opening = null)));
+  const start = () => {
+    if (opened || stopped) return Promise.resolve();
+    if (!opening) {
+      const run = (async () => {
+        try {
+          await open();
+        } finally {
+          if (opening === run) opening = null;
+        }
+      })();
+      opening = run;
+    }
+    return opening;
+  };
 
   const assertRead = () => {
     if (unread) throw unread;

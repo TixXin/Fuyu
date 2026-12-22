@@ -7,6 +7,7 @@ import { normalizeBeta } from "./marketBeta.mjs";
 export const STATE_FILE = "market-state.json";
 
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+const STATE_REV = Symbol("marketStateRev");
 
 export function normalizeTrustedAuthors(raw) {
   if (!isObject(raw)) return {};
@@ -69,26 +70,51 @@ function parseState(raw) {
 export function readState(dataDir) {
   const statePath = join(dataDir, STATE_FILE);
   const empty = () => ({ manualAllowed: false, lastIndexSerial: null, revocations: emptyRevocations(), trustedAuthors: {}, manualSignatures: {}, revokedDisabled: {}, updatedAt: null, lastError: null, revocationWarning: null, revocationWarningSince: null, lastSource: null, autoUpdated: null, beta: {}, pluginSources: {} });
-  const raw = readDataFile(statePath, parseState).value;
-  if (!raw) return empty();
-  return {
-    manualAllowed: raw?.manualAllowed === true,
-    lastIndexSerial: Number.isSafeInteger(raw?.lastIndexSerial) ? raw.lastIndexSerial : null,
-    revocations: isObject(raw?.revocations) && Array.isArray(raw.revocations.entries) ? raw.revocations : emptyRevocations(),
-    trustedAuthors: normalizeTrustedAuthors(raw?.trustedAuthors),
-    manualSignatures: normalizeManualSignatures(raw?.manualSignatures),
-    revokedDisabled: normalizeRevokedDisabled(raw?.revokedDisabled),
-    updatedAt: typeof raw?.updatedAt === "number" ? raw.updatedAt : null,
-    lastError: typeof raw?.lastError === "string" ? raw.lastError : null,
-    revocationWarning: typeof raw?.revocationWarning === "string" ? raw.revocationWarning : null,
-    revocationWarningSince: typeof raw?.revocationWarningSince === "number" ? raw.revocationWarningSince : null,
-    lastSource: normalizeLastSource(raw?.lastSource),
-    autoUpdated: normalizeAutoUpdated(raw?.autoUpdated),
-    beta: normalizeBeta(raw?.beta),
-    pluginSources: normalizePins(raw?.pluginSources),
-  };
+  const found = readDataFile(statePath, parseState);
+  const raw = found.value;
+  const out = !raw
+    ? empty()
+    : {
+        manualAllowed: raw?.manualAllowed === true,
+        lastIndexSerial: Number.isSafeInteger(raw?.lastIndexSerial) ? raw.lastIndexSerial : null,
+        revocations: isObject(raw?.revocations) && Array.isArray(raw.revocations.entries) ? raw.revocations : emptyRevocations(),
+        trustedAuthors: normalizeTrustedAuthors(raw?.trustedAuthors),
+        manualSignatures: normalizeManualSignatures(raw?.manualSignatures),
+        revokedDisabled: normalizeRevokedDisabled(raw?.revokedDisabled),
+        updatedAt: typeof raw?.updatedAt === "number" ? raw.updatedAt : null,
+        lastError: typeof raw?.lastError === "string" ? raw.lastError : null,
+        revocationWarning: typeof raw?.revocationWarning === "string" ? raw.revocationWarning : null,
+        revocationWarningSince: typeof raw?.revocationWarningSince === "number" ? raw.revocationWarningSince : null,
+        lastSource: normalizeLastSource(raw?.lastSource),
+        autoUpdated: normalizeAutoUpdated(raw?.autoUpdated),
+        beta: normalizeBeta(raw?.beta),
+        pluginSources: normalizePins(raw?.pluginSources),
+      };
+  out[STATE_REV] = found.rev;
+  return out;
 }
 
 export function writeState(dataDir, state) {
-  writeDataFile(join(dataDir, STATE_FILE), `${JSON.stringify(state, null, 2)}\n`, parseState);
+  const options = isObject(state) && Object.hasOwn(state, STATE_REV) ? { rev: state[STATE_REV] } : {};
+  writeDataFile(join(dataDir, STATE_FILE), `${JSON.stringify(state, null, 2)}\n`, parseState, options);
+}
+
+export function applyMapDiff(current, before, after) {
+  const out = { ...current };
+  for (const key of Object.keys(before)) if (!Object.hasOwn(after, key)) delete out[key];
+  for (const [key, value] of Object.entries(after)) if (before[key] !== value) out[key] = value;
+  return out;
+}
+
+export function updateState(dataDir, base, build) {
+  if (!isObject(base) || !Object.hasOwn(base, STATE_REV) || base[STATE_REV] === null) {
+    writeState(dataDir, isObject(base) ? base : { [STATE_REV]: null });
+    return;
+  }
+  const latest = readState(dataDir);
+  if (latest[STATE_REV] === null) {
+    writeState(dataDir, latest);
+    return;
+  }
+  writeState(dataDir, { ...latest, ...build(latest), [STATE_REV]: latest[STATE_REV] });
 }

@@ -13,24 +13,35 @@ function parseTimers(raw) {
 export function openTimersFile(file, now = () => Date.now()) {
   const path = fileURLToPath(file);
   let known = null;
+  let rev = null;
   return {
     load() {
-      const { state, value, restored, kept, problem } = readDataFile(path, parseTimers, { now });
+      const { state, value, restored, kept, problem, rev: loadedRev } = readDataFile(path, parseTimers, { now });
       const timers = value ?? [];
+      rev = loadedRev;
       if (state === "unreadable") known = new Set(timers.map((timer) => timer.id));
       return { timers, restored, kept, problem };
     },
     waiting: () => known !== null,
     missed(current) {
       if (known === null) return null;
-      const { state, value } = readDataFile(path, parseTimers, { now });
+      const { state, value, rev: nextRev } = readDataFile(path, parseTimers, { now });
       if (state === "unreadable") return null;
       const seen = new Set([...known, ...current.map((timer) => timer.id)]);
       known = null;
+      rev = nextRev;
       return (value ?? []).filter((timer) => !seen.has(timer.id));
     },
     save(timers) {
-      writeDataFile(path, `${JSON.stringify({ version: DATA_FORMAT, timers })}\n`, parseTimers, { now });
+      try {
+        rev = writeDataFile(path, `${JSON.stringify({ version: DATA_FORMAT, timers })}\n`, parseTimers, { now, rev });
+      } catch (error) {
+        if (error?.code === "file-unreadable" && known === null) {
+          known = new Set(timers.map((timer) => timer.id));
+          rev = null;
+        }
+        throw error;
+      }
     },
   };
 }

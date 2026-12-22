@@ -87,3 +87,18 @@ test("nothing is written when the damaged file cannot be kept", () => {
   assert.throws(() => file.save(text(5)));
   assert.equal(file.at("x.json"), "{ half");
 });
+
+test("a casual read after a file comes back does not clear the guard for an older caller", () => {
+  const file = place();
+  mkdirSync(file.path);
+  const old = file.load();
+  assert.equal(old.state, "unreadable");
+  renameSync(file.path, `${file.path}.elsewhere`);
+  writeFileSync(file.path, text(5));
+  assert.deepEqual(file.load().value, [5]);
+  assert.throws(() => writeDataFile(file.path, text(4), parse, { now, rev: old.rev }), { code: "file-unreadable" });
+  assert.equal(file.at("x.json"), text(5));
+  const fresh = file.load();
+  writeDataFile(file.path, text(5, 4), parse, { now, rev: fresh.rev });
+  assert.equal(file.at("x.json"), text(5, 4));
+});

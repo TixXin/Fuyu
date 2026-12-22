@@ -1,6 +1,6 @@
 import { applyRevocationsToDir } from "../../../../../../packages/plugin-cli/src/installer.mjs";
 import { mergeAutoUpdated } from "./marketAutoUpdated.mjs";
-import { readInstalledPackages, readState, toTimestamp, writeState } from "./marketStore.mjs";
+import { applyMapDiff, readInstalledPackages, readState, toTimestamp, updateState } from "./marketStore.mjs";
 import { pausedSources } from "./marketUpdatePause.mjs";
 
 export function createPrivateStage({ dataDir, pluginsDir, privates, runSilentAutoUpdates, nowFn, onConfigChanged }) {
@@ -35,13 +35,12 @@ export function createPrivateStage({ dataDir, pluginsDir, privates, runSilentAut
       pins = res.pins;
     }
     if (disabled > 0 || upgraded.length > 0) {
-      writeState(dataDir, {
-        ...state,
-        trustedAuthors,
-        revokedDisabled,
-        pluginSources: pins,
-        autoUpdated: upgraded.length > 0 ? mergeAutoUpdated(readState(dataDir).autoUpdated, upgraded, toTimestamp(now)) : state.autoUpdated,
-      });
+      updateState(dataDir, state, (cur) => ({
+        trustedAuthors: applyMapDiff(cur.trustedAuthors, state.trustedAuthors, trustedAuthors),
+        revokedDisabled: applyMapDiff(cur.revokedDisabled, state.revokedDisabled, revokedDisabled),
+        pluginSources: applyMapDiff(cur.pluginSources, state.pluginSources, pins),
+        autoUpdated: upgraded.length > 0 ? mergeAutoUpdated(cur.autoUpdated, upgraded, toTimestamp(now)) : cur.autoUpdated,
+      }));
       if (onConfigChanged) await onConfigChanged();
     }
     return { results, upgraded, disabled };

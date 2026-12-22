@@ -5,6 +5,7 @@ import { readDataFile, writeDataFile } from "../../../../../../packages/plugin-b
 const SESSIONS_FILE = "focus-sessions.json";
 const MIN_FOCUS_MINUTES = 5;
 const MAX_FOCUS_MINUTES = 120;
+export const FOCUS_RETRY_MS = 60_000;
 
 export function clampFocusMinutes(minutes) {
   if (typeof minutes !== "number" || !Number.isFinite(minutes)) return 25;
@@ -35,44 +36,118 @@ function parseSessions(raw) {
   return map;
 }
 
-function writeSessions(filePath, sessions) {
-  if (!filePath) return;
-  try {
-    writeDataFile(filePath, JSON.stringify(Object.fromEntries(sessions)), parseSessions);
-  } catch {
-    return;
-  }
-}
-
-export function createHostFocusTracker({ timers, creditFocus, dataDir }) {
+export function createHostFocusTracker({ timers, creditFocus, dataDir, setTimer, clearTimer }) {
   const filePath = dataDir ? join(dataDir, SESSIONS_FILE) : null;
   const sessions = new Map();
   const seen = new Set();
-  let unread = filePath !== null;
+  let unread = false;
+  let dirty = false;
+  let rev = null;
+  let retry = null;
+  let disposed = false;
+  let recovering = false;
+  let activeReconcile = null;
+  let queuedScope = undefined;
   const starting = new Map();
   const earlyDueIds = new Set();
   let starts = 0;
 
-  const catchUp = () => {
-    if (!unread) return;
-    const { state, value } = readDataFile(filePath, parseSessions);
-    unread = state === "unreadable";
-    for (const [id, session] of value ?? []) {
-      if (!seen.has(id)) sessions.set(id, session);
-      seen.add(id);
+  const scheduleTimer =
+    setTimer ??
+    ((run, ms) => {
+      const handle = setTimeout(run, ms);
+      handle?.unref?.();
+      return () => clearTimeout(handle);
+    });
+  const cancelTimer =
+    clearTimer ??
+    ((off) => {
+      if (typeof off === "function") off();
+      else if (off != null) clearTimeout(off);
+    });
+
+  const clearRetry = () => {
+    if (retry !== null) {
+      const current = retry;
+      retry = null;
+      cancelTimer(current);
     }
   };
-  catchUp();
+  const armRetry = () => {
+    if (disposed || !unread || retry !== null) return;
+    retry = scheduleTimer(() => {
+      retry = null;
+      recover();
+    }, FOCUS_RETRY_MS);
+  };
+
+  const flush = () => {
+    if (!filePath || unread) return false;
+    try {
+      rev = writeDataFile(filePath, JSON.stringify(Object.fromEntries(sessions)), parseSessions, { rev });
+      dirty = false;
+      return true;
+    } catch (error) {
+      if (error?.code === "file-unreadable") {
+        unread = true;
+        dirty = true;
+        armRetry();
+      }
+      return false;
+    }
+  };
+
+  function recover({ settle = true } = {}) {
+    if (!unread || !filePath || recovering) return false;
+    recovering = true;
+    try {
+      const found = readDataFile(filePath, parseSessions);
+      if (found.state === "unreadable") {
+        armRetry();
+        return false;
+      }
+      clearRetry();
+      unread = false;
+      rev = found.rev;
+      const merged = new Set();
+      for (const [id, session] of found.value ?? []) {
+        if (!seen.has(id)) {
+          sessions.set(id, session);
+          merged.add(id);
+        }
+        seen.add(id);
+      }
+      if (dirty) flush();
+      if (settle && !disposed && merged.size > 0) void reconcile(merged);
+      return true;
+    } finally {
+      recovering = false;
+    }
+  }
+
+  if (filePath) {
+    const initial = readDataFile(filePath, parseSessions);
+    rev = initial.rev;
+    for (const [id, session] of initial.value ?? []) {
+      sessions.set(id, session);
+      seen.add(id);
+    }
+    if (initial.state === "unreadable") {
+      unread = true;
+      armRetry();
+    }
+  }
 
   const persist = () => {
-    catchUp();
-    if (!unread) writeSessions(filePath, sessions);
+    dirty = true;
+    if (unread) recover();
+    else flush();
   };
   const removeTimer = (id) => Promise.resolve(timers.remove({ id })).then(() => undefined, () => undefined);
   const credit = (todoId, minutes, kind) => Promise.resolve(creditFocus(todoId, minutes, kind)).catch(() => undefined);
 
   const stopDue = timers.on("due", ({ timer }) => {
-    catchUp();
+    recover();
     const session = sessions.get(timer.id);
     if (!session) {
       if (starting.size > 0) earlyDueIds.add(timer.id);
@@ -84,7 +159,7 @@ export function createHostFocusTracker({ timers, creditFocus, dataDir }) {
   });
 
   async function stopSessions(todoId, reason) {
-    catchUp();
+    recover();
     const stopped = [...sessions].filter(([, session]) => session.todoId === todoId);
     if (stopped.length === 0) return;
     for (const [id] of stopped) sessions.delete(id);
@@ -136,24 +211,48 @@ export function createHostFocusTracker({ timers, creditFocus, dataDir }) {
     return stopSessions(todoId, normalized);
   }
 
-  async function reconcile() {
-    catchUp();
-    if (sessions.size === 0) return;
+  async function runReconcile(scope) {
+    const ids = scope === null ? [...sessions.keys()] : [...scope].filter((id) => sessions.has(id));
+    if (ids.length === 0) return;
     const listed = await Promise.resolve(timers.list()).catch(() => null);
-    if (!listed || !Array.isArray(listed.timers)) return;
+    if (disposed || !listed || !Array.isArray(listed.timers)) return;
     let changed = false;
-    for (const [id, session] of [...sessions]) {
+    for (const id of ids) {
+      const session = sessions.get(id);
+      if (!session) continue;
       const timer = listed.timers.find((item) => item.id === id);
       if (!timer) {
-        sessions.delete(id);
-        changed = true;
+        if (sessions.delete(id)) changed = true;
       } else if (timer.alerted) {
-        sessions.delete(id);
-        changed = true;
-        await credit(session.todoId, session.minutes, "due");
+        if (sessions.delete(id)) {
+          changed = true;
+          await credit(session.todoId, session.minutes, "due");
+        }
       }
     }
     if (changed) persist();
+  }
+
+  function reconcile(onlyIds = null) {
+    recover({ settle: false });
+    if (activeReconcile) {
+      queuedScope = queuedScope === null || onlyIds === null ? null : new Set([...(queuedScope ?? []), ...onlyIds]);
+      return activeReconcile;
+    }
+    activeReconcile = (async () => {
+      let nextScope = onlyIds;
+      try {
+        while (nextScope !== undefined && !disposed) {
+          queuedScope = undefined;
+          await runReconcile(nextScope);
+          nextScope = queuedScope;
+        }
+      } finally {
+        activeReconcile = null;
+        queuedScope = undefined;
+      }
+    })();
+    return activeReconcile;
   }
 
   function handleEvent(payload) {
@@ -166,6 +265,10 @@ export function createHostFocusTracker({ timers, creditFocus, dataDir }) {
   }
 
   function dispose() {
+    disposed = true;
+    clearRetry();
+    if (unread) recover({ settle: false });
+    else if (dirty) flush();
     sessions.clear();
     starting.clear();
     earlyDueIds.clear();
@@ -180,6 +283,8 @@ export function attachTodoFocusTimer(ctx) {
   const tracker = createHostFocusTracker({
     timers,
     dataDir: ctx.dataDir,
+    setTimer: typeof ctx.setTimeout === "function" ? (run, ms) => ctx.setTimeout(run, ms) : undefined,
+    clearTimer: typeof ctx.setTimeout === "function" ? (off) => void off?.() : undefined,
     creditFocus: (todoId, minutes, kind) =>
       ctx.rust.call("todos.creditFocus", { todoId, minutes, kind }).catch(() => undefined),
   });
@@ -187,9 +292,11 @@ export function attachTodoFocusTimer(ctx) {
     void tracker.reconcile();
   });
   const stopRust = typeof ctx.rust?.on === "function" ? ctx.rust.on("todos.focus", (payload) => tracker.handleEvent(payload)) : null;
-  ctx.on("dispose", () => {
+  const stopAll = () => {
     if (typeof stopRust === "function") stopRust();
     tracker.dispose();
-  });
+  };
+  if (typeof ctx.effect === "function") ctx.effect(() => stopAll, "todos.focusTimer");
+  else if (typeof ctx.on === "function") ctx.on("dispose", stopAll);
   return tracker;
 }

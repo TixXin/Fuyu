@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { open, until } from "./actionsHostKit.mjs";
+import { secretKey } from "../../../src/desktop/ui/features/actions/host/secrets.mjs";
+import { LOOKUP, open, sleep, until } from "./actionsHostKit.mjs";
 
 const NOTE = { format: 1, id: "local/note0001", title: "Note", accepts: { input: "none" }, steps: [{ type: "show", text: "one" }] };
 const COPY = { format: 1, id: "local/copy0001", title: "Copy", accepts: { input: "text" }, surfaces: ["clipboard", "search"], keybinding: "Alt+9", steps: [{ type: "show", text: "{{input}}" }] };
@@ -92,4 +93,80 @@ for (const copy of [null, JSON.stringify({ version: 1, confirmed: {}, params: {}
   assert.deepEqual(runs, { [NOTE.id]: [true, null], [COPY.id]: [false, "done"] });
   await assert.rejects(actions.run({ id: NOTE.id, surface: "hotkey" }), { code: "unavailable" });
   assert.deepEqual(kept(), []);
+});
+
+test("recovering state while secrets are checked does not reopen schedules over an in-flight run", async (t) => {
+  const real = globalThis.setTimeout;
+  const late = [];
+  globalThis.setTimeout = (run, ms, ...args) => (ms === 60_000 ? (late.push(run), real(() => undefined, 0)) : real(run, ms, ...args));
+  t.after(() => {
+    globalThis.setTimeout = real;
+  });
+  const due = Date.now() - 5 * 60_000;
+  const schedules = JSON.stringify({
+    version: 1,
+    lastTickAt: due - 60_000,
+    schedules: [{ id: "sch_race", actionId: LOOKUP.id, enabled: true, input: "hi", trigger: { kind: "once", runAt: due }, catchUpMissed: true, notifyOnFailure: true, createdAt: 1, updatedAt: 1, lastRun: null }],
+  });
+  let finishStep;
+  let releaseSecretList;
+  let stepStarted = false;
+  const stepWait = new Promise((resolve) => {
+    finishStep = resolve;
+  });
+  const secretListWait = new Promise((resolve) => {
+    releaseSecretList = resolve;
+  });
+  t.after(() => {
+    releaseSecretList();
+    finishStep();
+  });
+  const secretName = secretKey(LOOKUP.id, "token");
+  let home;
+  const opened = await open(
+    { "local~lookup01.fuyu-action.json": JSON.stringify(LOOKUP) },
+    {
+      prepare: (dataDir) => {
+        home = join(dataDir, "actions");
+        mkdirSync(home, { recursive: true });
+        writeFileSync(join(home, "schedules.json"), schedules);
+        mkdirSync(join(home, "state.json"));
+      },
+      methods: {
+        "pluginKernel.secretList": async ({ plugin }) => {
+          if (plugin !== "actions") return { names: [] };
+          await secretListWait;
+          return { names: [secretName] };
+        },
+        "pluginKernel.secretGet": async () => {
+          stepStarted = true;
+          await stepWait;
+          return { value: "sec-1" };
+        },
+      },
+    },
+  );
+  await assert.rejects(opened.actions.list({}), { code: "state-unreadable" });
+  renameSync(join(home, "state.json"), join(home, "state-held"));
+  writeFileSync(
+    join(home, "state.json"),
+    JSON.stringify({ version: 1, confirmed: { [LOOKUP.id]: { risk: "medium", domains: ["api.example.com"], plugins: [], ai: false, always: true } }, params: {} }),
+  );
+  for (const run of late.splice(0)) {
+    run();
+    await sleep(10);
+  }
+  assert.equal(await until(() => stepStarted), true);
+  releaseSecretList();
+  await sleep(50);
+  finishStep();
+  const outcome = await until(async () => {
+    const listed = await opened.actions.listSchedules({}).catch(() => ({ schedules: [] }));
+    const entry = listed.schedules.find((item) => item.id === "sch_race");
+    return entry?.lastRun ? entry : null;
+  }, 600);
+  assert.equal(outcome?.enabled, false);
+  assert.equal(outcome?.lastRun?.state, "done");
+  const onDisk = JSON.parse(readFileSync(join(home, "schedules.json"), "utf8")).schedules[0];
+  assert.deepEqual([onDisk.enabled, onDisk.lastRun?.state], [false, "done"]);
 });

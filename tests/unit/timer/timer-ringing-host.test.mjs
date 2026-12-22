@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -122,4 +122,49 @@ test("a call cut off because the timer stopped is not reported as a failure to t
   assert.ok(await until(() => told.length === 1));
   await host.stop();
   assert.deepEqual(warned().filter((line) => line.includes("trying again")), []);
+});
+
+test("timers unlocked on list immediately report ringing entries to the kernel and reschedule near countdowns", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "timer-ringing-unlock-"));
+  cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, "plugins.yml"), "[]\n");
+  const timerData = join(dir, "data", "timer");
+  mkdirSync(join(timerData, "timers.json"), { recursive: true });
+  const toHost = new PassThrough();
+  const fromHost = new PassThrough();
+  const told = [];
+  const write = (message) => toHost.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
+  createInterface({ input: fromHost }).on("line", (line) => {
+    const { id, method, params } = JSON.parse(line);
+    if (method === "timers.ringing") told.push(params);
+    if (id !== undefined) write({ id, result: null });
+  });
+  const host = await startHost({ dir, builtins: BUILTINS, rpc: connect({ input: toHost, write: (text) => fromHost.write(text) }) });
+  cleanup.push(() => host.stop());
+  await host.settle();
+  const call = (method, params) => host.serviceHub.windowCall("service.call", { service: "timers/v1", method, params }, "main");
+
+  renameSync(join(timerData, "timers.json"), join(timerData, "timers-held"));
+  writeFileSync(
+    join(timerData, "timers.json"),
+    JSON.stringify({
+      version: 1,
+      timers: [
+        { id: "already", kind: "countdown", durationMs: 5000, elapsedMs: 5000, runningSince: null, alerted: true },
+        { id: "soon", kind: "countdown", durationMs: 1100, elapsedMs: 0, runningSince: Date.now(), alerted: false },
+      ],
+    }),
+  );
+
+  await call("list", null);
+  assert.ok(await until(() => told.length >= 1, 1000));
+  assert.deepEqual(told[0], { timers: [{ id: "already", durationMs: 5000 }], fresh: false });
+  assert.ok(await until(() => told.length >= 2, 2500));
+  assert.deepEqual(told[1], {
+    timers: [
+      { id: "already", durationMs: 5000 },
+      { id: "soon", durationMs: 1100 },
+    ],
+    fresh: true,
+  });
 });
