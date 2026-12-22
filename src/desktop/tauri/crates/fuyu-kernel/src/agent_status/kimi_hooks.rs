@@ -33,7 +33,7 @@ pub fn hook_block(running_script: &Path, status_script: &Path) -> String {
 }
 
 pub fn with_block(content: &str, block: &str) -> Result<String, String> {
-    let rest = remove_hook_blocks(content, BLOCK_BEGIN, BLOCK_END);
+    let rest = remove_hook_blocks(content, BLOCK_BEGIN, BLOCK_END, is_hook_table);
     if has_inline_hooks(&rest) {
         return Err("Kimi Code config.toml sets hooks as an inline array; the island cannot add [[hooks]] next to it. Move them to [[hooks]] tables first".to_string());
     }
@@ -44,6 +44,10 @@ pub fn with_block(content: &str, block: &str) -> Result<String, String> {
     next.push_str(block);
     next.push('\n');
     Ok(next)
+}
+
+fn is_hook_table(line: &str) -> bool {
+    line == "[[hooks]]"
 }
 
 fn has_inline_hooks(content: &str) -> bool {
@@ -91,7 +95,7 @@ pub fn uninstall_from(dir: &Path) -> Result<(), String> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(format!("Failed to read Kimi Code config.toml: {error}")),
     };
-    let cleaned = remove_hook_blocks(&content, BLOCK_BEGIN, BLOCK_END);
+    let cleaned = remove_hook_blocks(&content, BLOCK_BEGIN, BLOCK_END, is_hook_table);
     if cleaned == content {
         return Ok(());
     }

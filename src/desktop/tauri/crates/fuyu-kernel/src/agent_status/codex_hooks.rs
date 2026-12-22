@@ -49,10 +49,13 @@ pub fn uninstall_codex_status_hooks(config_path: &Path) -> Result<(), String> {
     let next = if trimmed.is_empty() {
         String::new()
     } else {
-        let newline = if content.contains("\r\n") { "\r\n" } else { "\n" };
-        format!("{trimmed}{newline}")
+        format!("{trimmed}{}", newline_of(&content))
     };
     write_text_file(config_path, &next)
+}
+
+fn newline_of(content: &str) -> &'static str {
+    if content.contains("\r\n") { "\r\n" } else { "\n" }
 }
 
 pub fn build_codex_hook_block(
@@ -190,24 +193,25 @@ pub fn with_codex_hook_trust(block: String, trust: &[String]) -> String {
 }
 
 pub fn remove_managed_codex_hook_block(content: &str) -> String {
-    let current = remove_hook_blocks(content, ISLAND_HOOK_BLOCK_BEGIN, ISLAND_HOOK_BLOCK_END);
+    let is_hook_table = |line: &str| line.starts_with("[[hooks.") || is_codex_hook_trust_header(line);
+    let current = remove_hook_blocks(content, ISLAND_HOOK_BLOCK_BEGIN, ISLAND_HOOK_BLOCK_END, is_hook_table);
     let (legacy_begin, legacy_end) = LEGACY_HOOK_BLOCK;
-    remove_legacy_codex_focusd_hooks(&remove_hook_blocks(&current, legacy_begin, legacy_end))
+    remove_legacy_codex_focusd_hooks(&remove_hook_blocks(&current, legacy_begin, legacy_end, is_hook_table))
 }
 
-pub fn remove_hook_blocks(content: &str, begin: &str, end_marker: &str) -> String {
+pub fn remove_hook_blocks(content: &str, begin: &str, end_marker: &str, is_ours: impl Fn(&str) -> bool) -> String {
     let mut remaining = content;
     let mut next_content = String::new();
 
     while let Some(start) = remaining.find(begin) {
         next_content.push_str(&remaining[..start]);
-        let after_begin = &remaining[start..];
-        let Some(end) = after_begin.find(end_marker) else {
-            remaining = "";
-            break;
+        let after_begin = &remaining[start + begin.len()..];
+        let (block, rest) = match after_begin.find(end_marker) {
+            Some(end) => (&after_begin[..end], &after_begin[end + end_marker.len()..]),
+            None => (after_begin, ""),
         };
-
-        remaining = &after_begin[end + end_marker.len()..];
+        next_content.push_str(&tables_of_others(block, &is_ours));
+        remaining = rest;
         if let Some(stripped) = remaining.strip_prefix("\r\n") {
             remaining = stripped;
         } else if let Some(stripped) = remaining.strip_prefix('\n') {
@@ -217,6 +221,23 @@ pub fn remove_hook_blocks(content: &str, begin: &str, end_marker: &str) -> Strin
 
     next_content.push_str(remaining);
     next_content
+}
+
+fn tables_of_others(block: &str, is_ours: impl Fn(&str) -> bool) -> String {
+    let mut kept = String::new();
+    let mut keeping = false;
+    for line in block.split_inclusive('\n') {
+        if line.trim_start().starts_with('[') {
+            keeping = !is_ours(line.trim());
+        }
+        if keeping {
+            kept.push_str(line);
+        }
+    }
+    if kept.is_empty() {
+        return kept;
+    }
+    format!("{}{}", kept.trim_end(), newline_of(block))
 }
 
 pub fn remove_legacy_codex_focusd_hooks(content: &str) -> String {

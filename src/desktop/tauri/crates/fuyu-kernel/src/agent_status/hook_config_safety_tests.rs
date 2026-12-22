@@ -5,9 +5,9 @@ use std::{
 
 use serde_json::{json, Value};
 
-use super::codex_hooks::install_codex_status_hooks;
+use super::codex_hooks::{install_codex_status_hooks, uninstall_codex_status_hooks};
 use super::harness::{self, HookEnv};
-use super::hooks_state::HookInstallState;
+use super::hooks_state::{codex_hooks_state, HookInstallState};
 use super::{AGENT_RUNNING_SCRIPT_FILE_NAME, AGENT_STATUS_SCRIPT_FILE_NAME};
 
 const JSON_CONFIGS: [(&str, &str); 9] = [
@@ -110,4 +110,52 @@ fn a_config_saved_with_a_bom_installs_and_reads_as_installed() {
         );
     });
     fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
+fn tables_codex_adds_inside_the_block_outlive_repair_and_uninstall() {
+    let home = temp_home("codex-tables");
+    let path = home.join("config.toml");
+    let end = "# END Fuyu Agent Status Hooks";
+    let added = "[projects.'d:\\work']\ntrust_level = \"trusted\"\n\n[mcp_servers.docs]\ncommand = \"npx\"\nargs = [\n  \"docs\",\n]\n";
+    with_env(&home, |env| {
+        let install = || install_codex_status_hooks(&path, env.running_script, env.status_script, false).unwrap();
+        fs::write(&path, "model = \"gpt-5\"\n").unwrap();
+        install();
+        let installed = fs::read_to_string(&path).unwrap();
+        let grown = installed.replace(end, &format!("{added}\n{end}"));
+
+        for config in [grown.clone(), grown.replace(end, "")] {
+            fs::write(&path, &config).unwrap();
+            install();
+            let repaired = fs::read_to_string(&path).unwrap();
+            assert!(repaired.contains(added), "{repaired}");
+            assert!(repaired.starts_with("model = \"gpt-5\"\n"));
+            assert_eq!(repaired.matches("[[hooks.Stop]]").count(), 1);
+            assert_eq!(codex_hooks_state(Some(&repaired), env.running_script, env.status_script, Some(false)), HookInstallState::Current);
+            install();
+            assert_eq!(fs::read_to_string(&path).unwrap(), repaired);
+
+            fs::write(&path, &config).unwrap();
+            uninstall_codex_status_hooks(&path).unwrap();
+            assert_eq!(fs::read_to_string(&path).unwrap(), format!("model = \"gpt-5\"\n\n{added}"));
+        }
+    });
+    fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
+fn tables_added_inside_the_kimi_and_mcp_blocks_are_kept_too() {
+    use super::mcp_config::{installed_codex, uninstalled_codex, McpServer};
+
+    let other = "[mcp_servers.docs]\ncommand = \"npx\"\n";
+    let server = McpServer { command: "fuyu".into(), args: vec!["mcp".into()] };
+    let grown = installed_codex("model = \"gpt-5\"\n", &server).replace("# END Fuyu MCP", &format!("\n{other}\n# END Fuyu MCP"));
+    assert_eq!(uninstalled_codex(&grown), format!("model = \"gpt-5\"\n\n{other}"));
+    assert_eq!(installed_codex(&grown, &server).matches(other).count(), 1);
+
+    let block = super::kimi_hooks::hook_block(Path::new("/a/fuyu-agent-running.sh"), Path::new("/a/fuyu-agent-status.sh"));
+    let end = "# END Fuyu Agent Status Hooks (Kimi Code)";
+    let grown = format!("{}\n", block.replace(end, &format!("\n{other}\n{end}")));
+    assert_eq!(super::kimi_hooks::with_block(&grown, &block).unwrap(), format!("{other}\n{block}\n"));
 }
