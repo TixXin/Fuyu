@@ -62,7 +62,15 @@ enum Message {
     Stop,
 }
 
+#[derive(Clone, Copy, Default)]
+struct Opened {
+    microphone_missing: bool,
+}
+
+type Ready = mpsc::Sender<Result<Opened, String>>;
+
 pub struct Recording {
+    opened: Opened,
     control: SyncSender<Message>,
     thread: JoinHandle<Result<Summary, String>>,
     ended: Option<Receiver<()>>,
@@ -75,7 +83,7 @@ impl Recording {
 
     fn spawn<W>(work: W) -> Result<Self, String>
     where
-        W: FnOnce(SyncSender<Message>, Receiver<Message>, mpsc::Sender<Result<(), String>>) -> Result<Summary, String> + Send + 'static,
+        W: FnOnce(SyncSender<Message>, Receiver<Message>, Ready) -> Result<Summary, String> + Send + 'static,
     {
         let (control, messages) = mpsc::sync_channel(QUEUE);
         let (ready, started) = mpsc::channel();
@@ -89,7 +97,7 @@ impl Recording {
             })
             .map_err(|error| error.to_string())?;
         match started.recv() {
-            Ok(Ok(())) => Ok(Self { control, thread, ended: Some(ended) }),
+            Ok(Ok(opened)) => Ok(Self { opened, control, thread, ended: Some(ended) }),
             Ok(Err(error)) => {
                 let _ = thread.join();
                 Err(error)
@@ -100,6 +108,10 @@ impl Recording {
 
     pub fn take_ended(&mut self) -> Option<Receiver<()>> {
         self.ended.take()
+    }
+
+    pub fn microphone_missing(&self) -> bool {
+        self.opened.microphone_missing
     }
 
     pub fn pause(&self, paused: bool) {
@@ -179,7 +191,7 @@ fn outcome(encoded: Result<(), String>, finished: Result<(), String>, frames: u6
     }
 }
 
-fn run(options: Options, frames: SyncSender<Message>, messages: Receiver<Message>, ready: mpsc::Sender<Result<(), String>>) -> Result<Summary, String> {
+fn run(options: Options, frames: SyncSender<Message>, messages: Receiver<Message>, ready: Ready) -> Result<Summary, String> {
     let _apartment = WinRtApartment::multithreaded().map_err(|error| error.to_string())?;
     let Pipeline { area, writer, capture, mut audio, mut gif, mut summary, dropped } = match open(&options, frames) {
         Ok(pipeline) => pipeline,
@@ -192,7 +204,7 @@ fn run(options: Options, frames: SyncSender<Message>, messages: Receiver<Message
             return Err(error);
         }
     };
-    let _ = ready.send(Ok(()));
+    let _ = ready.send(Ok(Opened { microphone_missing: options.microphone && !summary.microphone }));
     let mut pacer: Pacer<GpuFrame> = Pacer::new(options.fps);
     let interval = pacer.interval();
     let tick = if audio.is_on() { AUDIO_TICK } else { CHECK_EVERY };
@@ -276,21 +288,34 @@ fn run(options: Options, frames: SyncSender<Message>, messages: Receiver<Message
 mod tests {
     use std::{sync::mpsc::RecvTimeoutError, time::Duration};
 
-    use super::{outcome, Message, Recording};
+    use super::{outcome, Message, Opened, Recording};
 
     #[test]
     fn a_recording_that_stops_by_itself_says_so_before_anyone_presses_stop() {
         let mut recording = Recording::spawn(|_, messages, ready| {
-            let _ = ready.send(Ok(()));
+            let _ = ready.send(Ok(Opened::default()));
             let _ = messages.recv();
             Err("the encoder is gone".to_string())
         })
         .unwrap();
+        assert!(!recording.microphone_missing());
         let ended = recording.take_ended().unwrap();
         assert_eq!(ended.recv_timeout(Duration::from_millis(20)), Err(RecvTimeoutError::Timeout));
         recording.control.send(Message::Pause(true)).unwrap();
         assert_eq!(ended.recv_timeout(Duration::from_secs(5)), Err(RecvTimeoutError::Disconnected));
         assert_eq!(recording.stop().unwrap_err(), "the encoder is gone");
+    }
+
+    #[test]
+    fn a_recording_without_its_microphone_starts_and_says_so() {
+        let recording = Recording::spawn(|_, messages, ready| {
+            let _ = ready.send(Ok(Opened { microphone_missing: true }));
+            let _ = messages.recv();
+            Err("done".to_string())
+        })
+        .unwrap();
+        assert!(recording.microphone_missing());
+        assert!(recording.stop().is_err());
     }
 
     #[test]

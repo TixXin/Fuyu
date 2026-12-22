@@ -144,6 +144,7 @@ fn take(shared: &Mutex<Progress>, buffer: &SampleBuffer, output: Output) {
 
 pub struct Recording {
     stream: ScreenStream,
+    microphone_missing: bool,
     shared: Arc<Mutex<Progress>>,
     summary: Summary,
     video_path: PathBuf,
@@ -240,7 +241,11 @@ impl Recording {
             microphone: spec.microphone,
             stopped: None,
         };
-        Ok(Self { stream, shared, summary, video_path: options.path, gif_path: options.gif })
+        Ok(Self { stream, microphone_missing: options.microphone && !spec.microphone, shared, summary, video_path: options.path, gif_path: options.gif })
+    }
+
+    pub fn microphone_missing(&self) -> bool {
+        self.microphone_missing
     }
 
     pub fn pause(&self, paused: bool) {

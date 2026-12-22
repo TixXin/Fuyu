@@ -20,7 +20,7 @@ const FINISHED_EVENT: &str = "recording-finished";
 const COUNTDOWN: u32 = 3;
 
 static ACTIVE: Mutex<Option<Recording>> = Mutex::new(None);
-static STATE: Mutex<State> = Mutex::new(State { phase: Phase::Idle, countdown: 0, paused: false, elapsed_ms: 0, since_ms: 0 });
+static STATE: Mutex<State> = Mutex::new(State { phase: Phase::Idle, countdown: 0, paused: false, elapsed_ms: 0, since_ms: 0, microphone_missing: false });
 static HIDDEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static HIDING_OWN_WINDOWS: AtomicBool = AtomicBool::new(false);
 static RECORDING_OWN_WINDOWS: AtomicBool = AtomicBool::new(false);
@@ -165,18 +165,20 @@ pub(crate) fn start_now(app: &AppHandle, request: Request) -> Result<String, Use
     };
     early_stop::check_room(early_stop::room(&options.path, options.gif.as_deref()))?;
     prepare_own_windows(app, own_windows);
-    match Recording::start(options) {
+    let microphone_missing = match Recording::start(options) {
         Ok(recording) => {
+            let microphone_missing = recording.microphone_missing();
             #[cfg(windows)]
             let recording = finish_when_it_ends(app, recording);
             *active = Some(recording);
+            microphone_missing
         }
         Err(error) => {
             restore_own_windows(app);
             return Err(failed(error));
         }
-    }
-    set(app, State::recording(now_ms()));
+    };
+    set(app, State::recording(now_ms(), microphone_missing));
     Ok(path.display().to_string())
 }
 

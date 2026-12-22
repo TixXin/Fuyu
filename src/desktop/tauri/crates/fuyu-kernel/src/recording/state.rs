@@ -17,6 +17,7 @@ pub struct State {
     pub paused: bool,
     pub elapsed_ms: u64,
     pub since_ms: u64,
+    pub microphone_missing: bool,
 }
 
 impl State {
@@ -24,8 +25,8 @@ impl State {
         Self { phase: Phase::Countdown, countdown: seconds, ..Self::default() }
     }
 
-    pub fn recording(now_ms: u64) -> Self {
-        Self { phase: Phase::Recording, since_ms: now_ms, ..Self::default() }
+    pub fn recording(now_ms: u64, microphone_missing: bool) -> Self {
+        Self { phase: Phase::Recording, since_ms: now_ms, microphone_missing, ..Self::default() }
     }
 
     pub fn paused(&self, paused: bool, now_ms: u64) -> Self {

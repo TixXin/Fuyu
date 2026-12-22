@@ -105,6 +105,10 @@ async function runChecks() {
     check(text() === "已暂停 01:05", "…and the time stands still while paused");
     check(button("停止并保存（Ctrl+Shift+6）")?.getAttribute("data-stop-guarded") === null, "Stop button leaves cooldown after 350 ms");
 
+    await send("recording-state", { ...IDLE, phase: "recording", paused: true, elapsedMs: 65_000, sinceMs: 0, microphoneMissing: true });
+    check(text() === "已暂停 01:05 · 麦克风不可用", `A recording without its microphone says so while it runs (${text()})`);
+    check(button("停止并保存（Ctrl+Shift+6）") && button("继续"), "…and keeps going");
+
     await click("停止并保存（Ctrl+Shift+6）");
     check(last("screen_recording_stop"), "Stop asks the native side to stop");
     await send("recording-state", IDLE);

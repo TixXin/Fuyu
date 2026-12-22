@@ -227,13 +227,22 @@ mod timer {
 
     #[test]
     fn the_timer_counts_only_while_not_paused() {
-        let running = State::recording(1_000);
+        let running = State::recording(1_000, false);
         let paused = running.paused(true, 4_000);
         assert!(paused.paused);
         assert_eq!(paused.elapsed_ms, 3_000);
         let again = paused.paused(false, 60_000);
         assert_eq!((again.paused, again.elapsed_ms, again.since_ms), (false, 3_000, 60_000));
         assert_eq!(again.paused(false, 70_000), again);
+    }
+
+    #[test]
+    fn a_missing_microphone_is_told_until_the_recording_ends() {
+        let running = State::recording(1_000, true);
+        assert!(running.microphone_missing);
+        assert!(running.paused(true, 4_000).paused(false, 5_000).microphone_missing);
+        assert!(!State::recording(1_000, false).microphone_missing);
+        assert!(!State::default().microphone_missing);
     }
 
     #[test]

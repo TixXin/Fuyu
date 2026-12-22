@@ -39,6 +39,7 @@ export type RecordingState = {
   paused: boolean;
   elapsedMs: number;
   sinceMs: number;
+  microphoneMissing?: boolean;
 };
 
 export type RecordingFinished = { summary: RecordingSummary | null; error: unknown };
