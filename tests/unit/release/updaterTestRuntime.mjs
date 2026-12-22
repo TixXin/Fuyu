@@ -6,6 +6,7 @@ import * as storage from "../../../src/desktop/ui/features/updater/storage.ts";
 import { nextUpdateCheckAt } from "../../../src/desktop/ui/features/updater/checkSchedule.ts";
 import * as rollback from "../../../src/desktop/ui/features/updater/rollback.ts";
 import * as localSnapshot from "../../../src/desktop/ui/lib/settings-backup/localSnapshot.ts";
+import * as rollbackHold from "../../../src/desktop/ui/lib/settings-backup/rollbackHold.ts";
 import * as settingsBackupStorage from "../../../src/desktop/ui/lib/settings-backup/storage.ts";
 import { isNativeError } from "../../../src/desktop/ui/i18n/nativeError.ts";
 
@@ -166,13 +167,14 @@ export function runtime({
       "./rollback.ts": rollback,
       "../../lib/settings-backup/localSnapshot.ts": localSnapshot,
       "../../lib/settings-backup/storage.ts": settingsBackupStorage,
+      "../../lib/settings-backup/rollbackHold.ts": rollbackHold,
       "../../lib/settings-backup/api": {
         backupBeforeUpdate: async (toVersion) => {
           calls.push({ command: "update_backup_create", args: { toVersion } });
           return backup(toVersion);
         },
-        prepareUpdateBackupRestore: async (id) => {
-          calls.push({ command: "update_backup_restore", args: { id } });
+        prepareUpdateRollback: async (id, toVersion, current) => {
+          calls.push({ command: "update_backup_restore", args: { id, toVersion, current: { ...current } } });
           return restoreBackup(id);
         },
         cancelUpdateBackupRestore: async () => {

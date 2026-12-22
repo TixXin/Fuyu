@@ -1,4 +1,6 @@
 import type { UpdateBackup } from "../../lib/settings-backup/api";
+import { fileKeys, fingerprint, settingsFileText } from "../../lib/settings-backup/settingsFile.ts";
+import { SETTINGS_FILE_SYNCED_KEY } from "../../lib/settings-backup/storage.ts";
 import { compareVersions, parseVersion, type ReleaseEntry } from "./releaseHistory.ts";
 import { CHANNEL_KEY, normalizeUpdatePreferences, UPDATE_PREFERENCES_KEY } from "./storage.ts";
 
@@ -95,6 +97,10 @@ export function mergeRollbackPreferences(
     ...snapshot,
     [UPDATE_PREFERENCES_KEY]: JSON.stringify(nextPrefs),
   };
+  if (snapshot[SETTINGS_FILE_SYNCED_KEY] === undefined) {
+    const inFile = fileKeys(settingsFileText(snapshot, new Date(0)));
+    if (inFile) merged[SETTINGS_FILE_SYNCED_KEY] = fingerprint(inFile);
+  }
   if (options.switchToStable) {
     merged[CHANNEL_KEY] = "stable";
   }

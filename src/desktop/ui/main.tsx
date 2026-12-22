@@ -1,5 +1,7 @@
 import "./lib/copyRenamedKeys";
 import { devRootOptions, markCrashed, markMounted } from "./devReload";
+import { settingsHeld } from "./lib/settings-backup/rollbackHold";
+import { readString } from "./lib/storage";
 import { blockBrowserDefaults } from "./lib/browserDefaults";
 import { isMacOS } from "./lib/platform";
 import React, { type ReactNode } from "react";
@@ -221,7 +223,13 @@ function renderWindow(content: ReactNode, failure?: CrashOutcome & { message: st
 const deferSettingsSync = shouldDeferSettingsFileSync(windowKind, hasLocalSettingsSnapshot());
 const syncsSettingsFile = windowKind !== "plugin-window";
 
-const startup =
+const rollbackSettled = syncsSettingsFile && settingsHeld(readString)
+  ? import("./lib/settings-backup/unfinishedRollback")
+    .then((module) => module.settleRollbackAtStartup())
+    .catch((error: unknown) => console.error("Failed to finish going back a version", error))
+  : Promise.resolve();
+
+const startup = rollbackSettled.then(() =>
   windowKind === "screenshot"
     ? Promise.all([loadWindow(), preloadScreenshotI18n(loadLocale())]).then(([content]) => ({ content, applyFont: null as (() => void) | null }))
     : Promise.all([
@@ -230,7 +238,7 @@ const startup =
         !syncsSettingsFile ? null : deferSettingsSync ? connectSettings() : measureAsyncStage(traceBuffer, "sync_settings_file", syncSettingsFile),
         measureAsyncStage(traceBuffer, "preload_i18n", () => preloadI18n(loadLocale(), windowKind)),
         measureAsyncStage(traceBuffer, "window_font", () => import("./lib/theme/windowFont")),
-      ]).then(([, content, , , fontModule]) => ({ content, applyFont: fontModule.installWindowFont }));
+      ]).then(([, content, , , fontModule]) => ({ content, applyFont: fontModule.installWindowFont })));
 
 void startup.then(({ content, applyFont }) => {
   applyFont?.();

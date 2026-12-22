@@ -1,0 +1,37 @@
+import { readUpdateRollbackState } from "./api.ts";
+import { applySnapshot, type StorageLike } from "./localSnapshot.ts";
+import { releaseSettings, settingsHeld } from "./rollbackHold.ts";
+import { withoutOwnWriteTracking } from "./storage.ts";
+
+const ANSWER_TIMEOUT_MS = 1_500;
+
+export async function settleRollback(storage: StorageLike, readState: typeof readUpdateRollbackState): Promise<boolean> {
+  const held = () => settingsHeld((key) => storage.getItem(key));
+  if (!held()) return false;
+  let state;
+  try {
+    state = await readState();
+  } catch (error) {
+    console.error("Failed to ask whether going back a version finished", error);
+    releaseSettings(storage);
+    return false;
+  }
+  if (state.pending || !held()) return false;
+  const kept = state.unfinished?.localStorage;
+  if (kept) withoutOwnWriteTracking(() => applySnapshot(storage, kept));
+  releaseSettings(storage);
+  return Boolean(kept);
+}
+
+export async function settleRollbackAtStartup() {
+  const settling = settleRollback(window.localStorage, readUpdateRollbackState);
+  const late = await Promise.race([
+    settling.then(() => false),
+    new Promise<boolean>((resolve) => window.setTimeout(() => resolve(true), ANSWER_TIMEOUT_MS)),
+  ]);
+  if (late) {
+    void settling.then((putBack) => {
+      if (putBack) window.location.reload();
+    });
+  }
+}

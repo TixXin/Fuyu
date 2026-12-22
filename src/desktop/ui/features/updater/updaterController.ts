@@ -5,8 +5,9 @@ import {
   isNetworkMetered, isPortableBuild, isUpdaterConfigured, listenUpdateState, notifyUpdate, prepareRollback,
   type UpdateOperation, type UpdateSnapshot,
 } from "./api";
-import { backupBeforeUpdate, cancelUpdateBackupRestore, prepareUpdateBackupRestore } from "../../lib/settings-backup/api";
+import { backupBeforeUpdate, cancelUpdateBackupRestore, prepareUpdateRollback } from "../../lib/settings-backup/api";
 import { applySnapshot, takeSnapshot } from "../../lib/settings-backup/localSnapshot.ts";
+import { holdSettings, releaseSettings } from "../../lib/settings-backup/rollbackHold.ts";
 import { withoutOwnWriteTracking } from "../../lib/settings-backup/storage.ts";
 import { nextUpdateCheckAt } from "./checkSchedule";
 import { canRollbackTo, mergeRollbackPreferences } from "./rollback.ts";
@@ -262,15 +263,17 @@ export async function rollbackToVersion(targetVersion: string, options: Rollback
     before = takeSnapshot(window.localStorage);
     const switchToStable = options.switchToStable === true;
     if (options.restoreBackupId) {
-      const snapshot = await prepareUpdateBackupRestore(options.restoreBackupId);
       restorePending = true;
+      const snapshot = await prepareUpdateRollback(options.restoreBackupId, targetVersion, before);
       const merged = mergeRollbackPreferences(snapshot, {
         skipVersion: currentVersion,
         switchToStable,
         lastCheckedAt: state.lastCheckedAt,
       });
+      holdSettings(window.localStorage, targetVersion);
       withoutOwnWriteTracking(() => applySnapshot(window.localStorage, merged));
     } else {
+      await cancelUpdateBackupRestore();
       saveUpdatePreferences({ skippedVersion: currentVersion });
       if (switchToStable) saveUpdateChannel("stable");
     }
@@ -289,6 +292,7 @@ export async function rollbackToVersion(targetVersion: string, options: Rollback
     if (restorePending) {
       try { await cancelUpdateBackupRestore(); }
       catch (cancelError) { failure = cancelError; }
+      releaseSettings(window.localStorage);
     }
   }
   try {
