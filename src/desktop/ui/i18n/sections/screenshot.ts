@@ -160,7 +160,7 @@ export type ScreenshotText = {
     stop: string;
     cancel: string;
     saved: (time: string) => string;
-    savedEarly: { diskFull: (time: string) => string };
+    savedEarly: { diskFull: (time: string) => string; displayChanged: (time: string) => string };
     copyFile: string;
     copied: string;
     preview: string;
@@ -430,7 +430,10 @@ export const zhCN: ScreenshotText = {
     stop: "停止并保存（Ctrl+Shift+6）",
     cancel: "取消",
     saved: (time) => `录屏已保存 · ${time}`,
-    savedEarly: { diskFull: (time) => `磁盘快满，已提前保存 · ${time}` },
+    savedEarly: {
+      diskFull: (time) => `磁盘快满，已提前保存 · ${time}`,
+      displayChanged: (time) => `屏幕有变动，已提前保存 · ${time}`,
+    },
     copyFile: "复制文件",
     copied: "已复制到剪贴板",
     preview: "预览与剪切",
@@ -700,7 +703,10 @@ export const en: ScreenshotText = {
     stop: "Stop and save (Ctrl+Shift+6)",
     cancel: "Cancel",
     saved: (time) => `Recording saved · ${time}`,
-    savedEarly: { diskFull: (time) => `Disk nearly full, saved · ${time}` },
+    savedEarly: {
+      diskFull: (time) => `Disk nearly full, saved · ${time}`,
+      displayChanged: (time) => `Screen changed, saved · ${time}`,
+    },
     copyFile: "Copy file",
     copied: "Copied to clipboard",
     preview: "Preview & trim",

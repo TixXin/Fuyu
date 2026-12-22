@@ -235,6 +235,16 @@ impl MonitorArea {
     pub fn with_size(self, width: u32, height: u32) -> Self {
         Self { width: width.min(self.width), height: height.min(self.height), ..self }
     }
+
+    pub fn screen_size(&self) -> Option<(u32, u32)> {
+        let RECT { left, top, right, bottom } = monitor_rect(HMONITOR(self.monitor as *mut _))?;
+        Some((right.abs_diff(left), bottom.abs_diff(top)))
+    }
+}
+
+fn monitor_rect(monitor: HMONITOR) -> Option<RECT> {
+    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool().then_some(info.rcMonitor)
 }
 
 pub fn monitor_area(x: i32, y: i32, width: u32, height: u32) -> Option<MonitorArea> {
@@ -243,11 +253,7 @@ pub fn monitor_area(x: i32, y: i32, width: u32, height: u32) -> Option<MonitorAr
     if monitor.is_invalid() {
         return None;
     }
-    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-    if !unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool() {
-        return None;
-    }
-    let RECT { left, top, right, bottom } = info.rcMonitor;
+    let RECT { left, top, right, bottom } = monitor_rect(monitor)?;
     let (area_x, area_y, area_w, area_h) = clamp_monitor_rect(x, y, width, height, (left, top, right, bottom))?;
     Some(MonitorArea {
         monitor: monitor.0 as isize,
@@ -637,5 +643,11 @@ mod tests {
     fn clamp_monitor_rect_handles_huge_dimensions_and_inverted_bounds_without_panicking() {
         assert_eq!(clamp_monitor_rect(100, 50, u32::MAX, u32::MAX, (0, 0, 1920, 1080)), Some((100, 50, 1820, 1030)));
         assert_eq!(clamp_monitor_rect(100, 50, 200, 200, (1920, 0, 0, 1080)), None);
+    }
+
+    #[test]
+    fn a_screen_that_is_gone_has_no_size() {
+        let gone = MonitorArea { monitor: 0, x: 0, y: 0, width: 100, height: 100 };
+        assert_eq!(gone.screen_size(), None);
     }
 }

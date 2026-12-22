@@ -31,7 +31,7 @@ export type RecordingSummary = {
   stopped?: RecordingEarlyStop | null;
 };
 
-export type RecordingEarlyStop = "diskFull";
+export type RecordingEarlyStop = "diskFull" | "displayChanged";
 
 export type RecordingState = {
   phase: "idle" | "countdown" | "recording";

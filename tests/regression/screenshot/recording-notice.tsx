@@ -149,6 +149,8 @@ async function runChecks() {
     await send("recording-finished", { summary: { ...early, stopped: "diskFull" }, error: null });
     check(text() === "磁盘快满，已提前保存 · 00:12", `A recording ended by a full disk says why (${text()})`);
     check(button("复制文件") && button("在文件夹中显示"), "…and the part that was recorded can still be used");
+    await send("recording-finished", { summary: { ...early, stopped: "displayChanged" }, error: null });
+    check(text() === "屏幕有变动，已提前保存 · 00:12", `A recording ended by a screen change says why (${text()})`);
 
     await send("recording-finished", { summary: null, error: { code: "recording.diskFull", message: "There is not enough free disk space to record.", args: { megabytes: 300 } } });
     check(text() === "磁盘空间不够，没有开始录屏（至少留 300 MB）。", `A recording that could not start for lack of space says so (${text()})`);

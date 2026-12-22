@@ -11,7 +11,7 @@ use std::{
 
 use fuyu_platform::win32::{
     com::WinRtApartment,
-    graphics_capture::{monitor_area, now, Gpu, GpuFrame, MonitorCapture},
+    graphics_capture::{monitor_area, now, Gpu, GpuFrame, MonitorArea, MonitorCapture},
     video_writer::{VideoFormat, VideoWriter},
 };
 
@@ -113,6 +113,7 @@ impl Recording {
 }
 
 struct Pipeline {
+    area: MonitorArea,
     writer: VideoWriter,
     capture: MonitorCapture,
     audio: Audio,
@@ -165,7 +166,7 @@ fn open(options: &Options, frames: SyncSender<Message>) -> Result<Pipeline, Stri
         microphone: audio.microphone,
         stopped: None,
     };
-    Ok(Pipeline { writer, capture, audio, gif, summary, dropped })
+    Ok(Pipeline { area, writer, capture, audio, gif, summary, dropped })
 }
 
 fn outcome(encoded: Result<(), String>, finished: Result<(), String>, frames: u64) -> Result<(), String> {
@@ -180,7 +181,7 @@ fn outcome(encoded: Result<(), String>, finished: Result<(), String>, frames: u6
 
 fn run(options: Options, frames: SyncSender<Message>, messages: Receiver<Message>, ready: mpsc::Sender<Result<(), String>>) -> Result<Summary, String> {
     let _apartment = WinRtApartment::multithreaded().map_err(|error| error.to_string())?;
-    let Pipeline { writer, capture, mut audio, mut gif, mut summary, dropped } = match open(&options, frames) {
+    let Pipeline { area, writer, capture, mut audio, mut gif, mut summary, dropped } = match open(&options, frames) {
         Ok(pipeline) => pipeline,
         Err(error) => {
             let _ = std::fs::remove_file(&options.path);
@@ -195,11 +196,11 @@ fn run(options: Options, frames: SyncSender<Message>, messages: Receiver<Message
     let mut pacer: Pacer<GpuFrame> = Pacer::new(options.fps);
     let interval = pacer.interval();
     let tick = if audio.is_on() { AUDIO_TICK } else { CHECK_EVERY };
-    let mut watch = Watch::default();
+    let mut watch = Watch::new(area.screen_size());
     let result = loop {
         let clock = now();
         pacer.skip_sleep(clock);
-        summary.stopped = watch.check(clock, || early_stop::room(&options.path, options.gif.as_deref()));
+        summary.stopped = watch.check(clock, || area.screen_size(), || early_stop::room(&options.path, options.gif.as_deref()));
         if summary.stopped.is_some() {
             break Ok(());
         }
