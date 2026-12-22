@@ -6,10 +6,13 @@ use std::{
 use super::download_mirrors::{self, Exhausted, FailureKind, CONNECT_TIMEOUT, READ_TIMEOUT};
 use super::update_runtime::{change, Stage};
 use crate::user_error::UserError;
-use fuyu_kernel::system::update::{
-    channel::{channel_endpoints, pick_newest, source_groups},
-    policy::{is_newer, manifest_endpoints, offered_on_channel},
-    staged::{download_to_disk, DownloadRequest, StageError, StagedPackage, MAX_PACKAGE_BYTES},
+use fuyu_kernel::system::{
+    download_mirrors::Source,
+    update::{
+        channel::{channel_endpoints, pick_newest, source_groups},
+        policy::{is_newer, manifest_endpoints, offered_on_channel},
+        staged::{download_to_disk, DownloadRequest, StagedPackage, MAX_PACKAGE_BYTES},
+    },
 };
 
 use serde::Serialize;
@@ -168,33 +171,58 @@ fn ensure_upgrade(app: &AppHandle, version: &str) -> Result<(), String> {
     }
 }
 
-pub(super) async fn download(
-    app: &AppHandle,
-    update: &mut Update,
-    on_event: Option<&Channel<DownloadEvent>>,
-    purpose: Purpose,
-) -> Result<StagedPackage, String> {
-    let mut config = updater_config(app)?;
-    if purpose == Purpose::Upgrade {
-        ensure_upgrade(app, &update.version)?;
-        config.require_signed_version = true;
-    }
-    let dir = staged_dir(app);
-    let original = update.download_url.clone();
+struct PackageDownload<'a> {
+    version: &'a str,
+    signature: &'a str,
+    pubkey: &'a str,
+    require_signed_version: bool,
+    headers: &'a [(String, String)],
+    timeout: Option<Duration>,
+    proxy: Option<&'a str>,
+    no_proxy: bool,
+    dangerous_accept_invalid_certs: bool,
+    dangerous_accept_invalid_hostnames: bool,
+    staged_dir: &'a std::path::Path,
+}
+
+async fn download_from_sources(
+    sources: &[Source],
+    package: &PackageDownload<'_>,
+    mut on_source: impl FnMut(&'static str),
+    mut on_chunk: impl FnMut(bool, usize, Option<u64>),
+    mut on_finish: impl FnMut(),
+) -> Result<StagedPackage, UserError> {
     let mut attempts = Vec::new();
-    for source in download_mirrors::sources(original.as_str()) {
+    for source in sources {
         let Ok(url) = Url::parse(&source.url) else { continue };
-        update.download_url = url;
-        let _ = change(app, |runtime| {
-            runtime.snapshot.download_source = Some(source.name.to_string());
-            runtime.snapshot.downloaded = 0;
-            runtime.snapshot.total = 0;
-            Ok(())
-        });
-        let result = download_from(app, update, &config, &dir, on_event).await;
-        update.download_url = original.clone();
+        on_source(source.name);
+        let mut first_chunk = true;
+        let request = DownloadRequest {
+            url: url.as_str(),
+            signature: package.signature,
+            pubkey: package.pubkey,
+            announced_version: package.version,
+            require_signed_version: package.require_signed_version,
+            max_bytes: MAX_PACKAGE_BYTES,
+            headers: package.headers,
+            timeout: package.timeout,
+            proxy: package.proxy,
+            no_proxy: package.no_proxy,
+            dangerous_accept_invalid_certs: package.dangerous_accept_invalid_certs,
+            dangerous_accept_invalid_hostnames: package.dangerous_accept_invalid_hostnames,
+            staged_dir: package.staged_dir,
+        };
+        let result = download_to_disk(
+            request,
+            |chunk_length, content_length| {
+                let is_first = std::mem::replace(&mut first_chunk, false);
+                on_chunk(is_first, chunk_length, content_length);
+            },
+            &mut on_finish,
+        )
+        .await;
         match result {
-            Ok(staged) => return Ok(staged),
+            Ok(staged) => return Ok(staged.package),
             Err(error) => {
                 let failure = error.to_failure();
                 let disk = failure.kind == FailureKind::Storage;
@@ -205,58 +233,73 @@ pub(super) async fn download(
             }
         }
     }
-    let what = format!("Fuyu {}", update.version);
-    Err(Exhausted { attempts }.to_user_error(&what).to_string())
+    let what = format!("Fuyu {}", package.version);
+    Err(Exhausted { attempts }.to_user_error(&what))
 }
 
-async fn download_from(
+pub(super) async fn download(
     app: &AppHandle,
-    update: &Update,
-    config: &tauri_plugin_updater::Config,
-    dir: &std::path::Path,
+    update: &mut Update,
     on_event: Option<&Channel<DownloadEvent>>,
-) -> Result<StagedPackage, StageError> {
-    let mut started = false;
-    let mut pending: usize = 0;
-    let mut reported = Instant::now();
+    purpose: Purpose,
+) -> Result<StagedPackage, UserError> {
+    let mut config = updater_config(app)?;
+    if purpose == Purpose::Upgrade {
+        ensure_upgrade(app, &update.version)?;
+        config.require_signed_version = true;
+    }
+    let dir = staged_dir(app);
+    let sources = download_mirrors::sources(update.download_url.as_str());
     let headers: Vec<(String, String)> = update
         .headers
         .iter()
         .filter_map(|(name, value)| value.to_str().ok().map(|v| (name.as_str().to_owned(), v.to_owned())))
         .collect();
     let proxy = update.proxy.as_ref().map(Url::as_str);
-    let request = DownloadRequest {
-        url: update.download_url.as_str(),
+    let package = PackageDownload {
+        version: &update.version,
         signature: &update.signature,
         pubkey: &config.pubkey,
-        announced_version: &update.version,
         require_signed_version: config.require_signed_version,
-        max_bytes: MAX_PACKAGE_BYTES,
         headers: &headers,
         timeout: update.timeout,
         proxy,
         no_proxy: update.no_proxy,
         dangerous_accept_invalid_certs: config.dangerous_accept_invalid_certs,
         dangerous_accept_invalid_hostnames: config.dangerous_accept_invalid_hostnames,
-        staged_dir: dir,
+        staged_dir: &dir,
     };
-    let result = download_to_disk(
-        request,
-        |chunk_length, content_length| {
+    let mut pending: usize = 0;
+    let mut reported = Instant::now();
+    download_from_sources(
+        &sources,
+        &package,
+        |source_name| {
+            let _ = change(app, |runtime| {
+                runtime.snapshot.download_source = Some(source_name.to_string());
+                runtime.snapshot.downloaded = 0;
+                runtime.snapshot.total = 0;
+                Ok(())
+            });
+        },
+        |is_first, chunk_length, content_length| {
+            if is_first {
+                pending = 0;
+                reported = Instant::now();
+            }
             pending = pending.saturating_add(chunk_length);
-            if !started || reported.elapsed() >= PROGRESS_EVERY {
+            if is_first || reported.elapsed() >= PROGRESS_EVERY {
                 let bytes = std::mem::take(&mut pending);
                 reported = Instant::now();
                 let _ = change(app, |runtime| {
-                    if !started {
+                    if is_first {
                         runtime.snapshot.total = content_length.unwrap_or(0);
                     }
                     runtime.snapshot.downloaded = runtime.snapshot.downloaded.saturating_add(bytes);
                     Ok(())
                 });
             }
-            if !started {
-                started = true;
+            if is_first {
                 if let Some(channel) = on_event {
                     let _ = channel.send(DownloadEvent::Started { content_length });
                 }
@@ -277,8 +320,7 @@ async fn download_from(
             }
         },
     )
-    .await?;
-    Ok(result.package)
+    .await
 }
 
 pub(super) fn join_error(app: &AppHandle, error: impl std::fmt::Display) -> UserError {
@@ -308,10 +350,10 @@ pub(super) async fn download_version(
             }),
             Err(error) => {
                 change(&task_app, |runtime| {
-                    runtime.download_failed(update, &error);
+                    runtime.download_failed(update, &error.to_string());
                     Ok(())
                 })?;
-                Err(UserError::from(error))
+                Err(error)
             }
         }
     })
@@ -357,7 +399,7 @@ async fn install_internal(
                 Ok(())
             });
             let bytes = staged.read_verified()?;
-            let installed = update.install(bytes).map_err(|error| error.to_string());
+            let installed = update.install(bytes).map_err(|error| UserError::from(error.to_string()));
             drop(staged);
             installed
         }
@@ -365,14 +407,14 @@ async fn install_internal(
         change(&task_app, |runtime| {
             match &result {
                 Ok(()) => runtime.snapshot.stage = Stage::Done,
-                Err(error) => runtime.fail(error, false),
+                Err(error) => runtime.fail(&error.to_string(), false),
             }
             Ok(())
         })?;
         if result.is_ok() {
             restart_after_install(&task_app);
         }
-        result.map_err(UserError::from)
+        result
     })
     .await;
     result.unwrap_or_else(|error| Err(join_error(app, error)))
@@ -410,7 +452,123 @@ pub(super) fn restart_after_install(app: &AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::channel_endpoints;
+    use std::{
+        fs,
+        sync::{
+            atomic::{AtomicUsize, Ordering},
+            Arc,
+        },
+        thread,
+        time::Duration,
+    };
+
+    use base64::Engine;
+    use fuyu_kernel::system::download_mirrors::Source;
+    use ring::signature::{Ed25519KeyPair, KeyPair};
+    use serde_json::json;
+
+    use super::{channel_endpoints, download_from_sources, PackageDownload};
+
+    fn sign_legacy_payload(payload: &[u8], trusted_comment: &str) -> (String, String) {
+        let keypair = Ed25519KeyPair::from_seed_unchecked(&[0x42u8; 32]).unwrap();
+        let key_id = [0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88];
+        let mut pub_bin = Vec::with_capacity(42);
+        pub_bin.extend_from_slice(b"Ed");
+        pub_bin.extend_from_slice(&key_id);
+        pub_bin.extend_from_slice(keypair.public_key().as_ref());
+        let pub_text = format!(
+            "untrusted comment: test minisign public key\n{}",
+            base64::engine::general_purpose::STANDARD.encode(&pub_bin)
+        );
+        let sig_raw = keypair.sign(payload);
+        let mut sig_bin = Vec::with_capacity(74);
+        sig_bin.extend_from_slice(b"Ed");
+        sig_bin.extend_from_slice(&key_id);
+        sig_bin.extend_from_slice(sig_raw.as_ref());
+        let mut global_input = Vec::with_capacity(64 + trusted_comment.len());
+        global_input.extend_from_slice(sig_raw.as_ref());
+        global_input.extend_from_slice(trusted_comment.as_bytes());
+        let global_sig = keypair.sign(&global_input);
+        let sig_text = format!(
+            "untrusted comment: test signature\n{}\ntrusted comment: {trusted_comment}\n{}",
+            base64::engine::general_purpose::STANDARD.encode(&sig_bin),
+            base64::engine::general_purpose::STANDARD.encode(global_sig.as_ref()),
+        );
+        (
+            base64::engine::general_purpose::STANDARD.encode(pub_text.as_bytes()),
+            base64::engine::general_purpose::STANDARD.encode(sig_text.as_bytes()),
+        )
+    }
+
+    #[test]
+    fn unwritable_staged_dir_stops_at_first_source_and_keeps_storage_error_code_and_args() {
+        let payload = b"signed update package".to_vec();
+        let (pubkey, signature) = sign_legacy_payload(&payload, "timestamp:1700000000\tversion:1.2.3");
+
+        let first = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let first_url = format!("http://{}/update.tar.gz", first.server_addr());
+        let first_handle = thread::spawn(move || {
+            if let Ok(Some(request)) = first.recv_timeout(Duration::from_secs(10)) {
+                let _ = request.respond(tiny_http::Response::from_data(payload));
+            }
+        });
+
+        let second = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let second_url = format!("http://{}/update.tar.gz", second.server_addr());
+        let second_hits = Arc::new(AtomicUsize::new(0));
+        let second_hits_clone = Arc::clone(&second_hits);
+        let second_handle = thread::spawn(move || {
+            if let Ok(Some(request)) = second.recv_timeout(Duration::from_millis(300)) {
+                second_hits_clone.fetch_add(1, Ordering::SeqCst);
+                let _ = request.respond(tiny_http::Response::from_data(Vec::new()));
+            }
+        });
+
+        let dir = std::env::temp_dir().join(format!("fuyu-update-channel-storage-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let blocked = dir.join("taken");
+        fs::write(&blocked, b"file blocking directory creation").unwrap();
+
+        let sources = vec![
+            Source { name: "GitHub", url: first_url },
+            Source { name: "gh-proxy.org", url: second_url },
+        ];
+        let package = PackageDownload {
+            version: "1.2.3",
+            signature: &signature,
+            pubkey: &pubkey,
+            require_signed_version: true,
+            headers: &[],
+            timeout: Some(Duration::from_secs(10)),
+            proxy: None,
+            no_proxy: true,
+            dangerous_accept_invalid_certs: false,
+            dangerous_accept_invalid_hostnames: false,
+            staged_dir: &blocked,
+        };
+
+        let mut tried_sources = Vec::new();
+        let error = tauri::async_runtime::block_on(download_from_sources(
+            &sources,
+            &package,
+            |name| tried_sources.push(name),
+            |_, _, _| {},
+            || {},
+        ))
+        .unwrap_err();
+
+        first_handle.join().unwrap();
+        second_handle.join().unwrap();
+        let _ = fs::remove_dir_all(&dir);
+
+        assert_eq!(tried_sources, vec!["GitHub"]);
+        assert_eq!(second_hits.load(Ordering::SeqCst), 0);
+        let serialized = serde_json::to_value(&error).unwrap();
+        assert_eq!(serialized["code"], json!("download.storage"));
+        assert_eq!(serialized["args"], json!({ "what": "Fuyu 1.2.3", "tried": "GitHub" }));
+        assert!(serialized["detail"].as_str().unwrap().contains("GitHub:"));
+    }
 
     #[test]
     fn the_shipped_endpoints_have_a_beta_channel() {

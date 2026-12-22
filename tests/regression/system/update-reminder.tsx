@@ -115,6 +115,16 @@ async function runChecks() {
     check(saved.checkIntervalHours === 24 && saved.reminderMode === "notification", "检查频率和提醒方式写进偏好");
     const headline = () => document.querySelector("#settings .update-status__headline")?.textContent;
     const statusButton = () => document.querySelector<HTMLButtonElement>("#settings .update-status__row .update-status__button")?.textContent;
+    failNextUpdaterCall("storage");
+    await update(() => installUpdate(undefined, undefined, { skipBackup: true }));
+    check(
+      headline() === "安装更新失败"
+        && statusButton() === "重新检查"
+        && document.querySelector("#settings .update-status__error")?.textContent
+          === "Fuyu 0.3.4 写不进磁盘，请看看磁盘空间够不够、文件夹能不能写：GitHub: No space left on device",
+      "磁盘写满导致下载失败时关于页用中文说明磁盘问题",
+    );
+    await update(() => checkForUpdate());
     failNextUpdaterCall("install");
     await update(() => installUpdate(undefined, undefined, { skipBackup: true }));
     check(headline() === "安装更新失败" && statusButton() === "重新检查",

@@ -73,10 +73,10 @@ pub async fn updater_rollback_prepare(app: AppHandle, target_version: String) ->
             }),
             Err(error) => {
                 let _ = change(&task_app, |runtime| {
-                    runtime.fail(&error, false);
+                    runtime.fail(&error.to_string(), false);
                     Ok(())
                 });
-                Err(UserError::from(error))
+                Err(error)
             }
         }
     })
