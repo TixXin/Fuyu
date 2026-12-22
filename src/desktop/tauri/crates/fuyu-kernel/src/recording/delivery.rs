@@ -130,8 +130,15 @@ pub fn validate_media_file(path: &Path) -> Result<PathBuf, UserError> {
 #[cfg(windows)]
 fn clipboard_path_string(path: &Path) -> String {
     let canonical = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    let text = canonical.to_string_lossy().to_string();
-    text.strip_prefix(r"\\?\").unwrap_or(&text).to_string()
+    plain_path(&canonical.to_string_lossy())
+}
+
+#[cfg(windows)]
+pub(super) fn plain_path(text: &str) -> String {
+    if let Some(share) = text.strip_prefix(r"\\?\UNC\") {
+        return format!(r"\\{share}");
+    }
+    text.strip_prefix(r"\\?\").unwrap_or(text).to_string()
 }
 
 pub fn copy_file_to_clipboard(path: &Path) -> Result<(), UserError> {

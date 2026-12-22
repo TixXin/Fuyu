@@ -290,6 +290,15 @@ mod delivery {
         assert!(short_full.is_full());
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn a_recording_on_a_network_share_is_copied_by_a_path_other_programs_can_open() {
+        use super::super::delivery::plain_path;
+        assert_eq!(plain_path(r"\\?\UNC\nas\Videos\a.mp4"), r"\\nas\Videos\a.mp4");
+        assert_eq!(plain_path(r"\\?\D:\Videos\a.mp4"), r"D:\Videos\a.mp4");
+        assert_eq!(plain_path(r"D:\Videos\a.mp4"), r"D:\Videos\a.mp4");
+    }
+
     #[test]
     fn full_range_mp4_export_reuses_encoded_file_without_reencoding() {
         let dir = unique_dir("reuse");
