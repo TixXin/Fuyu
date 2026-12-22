@@ -1,6 +1,6 @@
 use std::{cell::Cell, time::Duration};
 
-use super::{chosen_text, copy_through, fallback_original, terminal_text, wait_for_release, within_reach, AccessibleSelection, Captured, ClipboardPort, CopiedSelection, Reach};
+use super::{chosen_text, copy_through, fallback_original, terminal_text, wait_for_release, within_reach, AccessibleSelection, Captured, ClipboardPort, CopiedSelection, Reach, CAPTURE_SUSPEND};
 
 type Picture = (usize, usize, Vec<u8>);
 
@@ -22,11 +22,14 @@ struct FakeClipboard {
     version: u32,
     is_counted: bool,
     is_locked: bool,
+    slow_save: Duration,
+    clock: Duration,
+    history_paused_until: Duration,
 }
 
 impl FakeClipboard {
     fn holding(now: Content, copies: Option<Content>) -> Self {
-        Self { now, copies, restored: 0, version: 1, is_counted: true, is_locked: false }
+        Self { now, copies, restored: 0, version: 1, is_counted: true, is_locked: false, slow_save: Duration::ZERO, clock: Duration::ZERO, history_paused_until: Duration::ZERO }
     }
 
     fn read(&mut self) -> CopiedSelection {
@@ -49,6 +52,7 @@ impl Sent<'_> {
     fn arrive(&mut self) {
         if self.copies.get() {
             if let Some(copied) = self.clipboard.copies.take() {
+                assert!(self.clipboard.clock < self.clipboard.history_paused_until, "the selection was recorded in the history");
                 self.clipboard.now = copied;
                 self.clipboard.version += 1;
             }
@@ -60,6 +64,7 @@ impl ClipboardPort for Sent<'_> {
     type Saved = Content;
 
     fn snapshot(&mut self) -> Option<Content> {
+        self.clipboard.clock += self.clipboard.slow_save;
         (!self.clipboard.is_locked).then(|| self.clipboard.now.clone())
     }
 
@@ -77,6 +82,10 @@ impl ClipboardPort for Sent<'_> {
     fn version(&mut self) -> Option<u32> {
         self.arrive();
         self.clipboard.is_counted.then_some(self.clipboard.version)
+    }
+
+    fn keep_out_of_history(&mut self) {
+        self.clipboard.history_paused_until = self.clipboard.clock + CAPTURE_SUSPEND;
     }
 }
 
@@ -116,6 +125,13 @@ fn a_clipboard_that_cannot_be_saved_is_never_replaced() {
     let copied = clipboard.read();
     assert_eq!((copied.original.as_deref(), copied.copied), (Some("kept"), None));
     assert_eq!((clipboard.now, clipboard.restored), (text("kept"), 0));
+}
+
+#[test]
+fn a_selection_copied_after_a_slow_save_stays_out_of_the_history() {
+    let mut clipboard = FakeClipboard { slow_save: CAPTURE_SUSPEND * 2, ..FakeClipboard::holding(text("kept"), Some(text("picked"))) };
+    assert_eq!(clipboard.read().copied.as_deref(), Some("picked"));
+    assert_eq!((clipboard.now, clipboard.restored), (text("kept"), 1));
 }
 
 #[test]

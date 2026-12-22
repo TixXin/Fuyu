@@ -116,6 +116,10 @@ pub(crate) trait ClipboardPort {
     fn is_private(&mut self) -> bool {
         false
     }
+
+    fn keep_out_of_history(&mut self) {
+        suspend_clipboard_capture(CAPTURE_SUSPEND);
+    }
 }
 
 pub(crate) struct CopiedSelection {
@@ -268,6 +272,7 @@ pub(crate) fn copy_through(
         return CopiedSelection { original, original_private, copied: None };
     };
     let version = port.version();
+    port.keep_out_of_history();
     send_copy();
     let mut waited = Duration::ZERO;
     let (after, replaced) = loop {
