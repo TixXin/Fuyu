@@ -44,6 +44,29 @@ test("the workflow file of the run must be on main, and the commit must be a ful
   assert.match(checkCiRun(good.run, { repo: "o/r", id: 7, workflow: WORKFLOW, revision: "abc1234", version: VERSION }), /not a full commit id/);
 });
 
+function largeCompare(status) {
+  const ci = withCiRun(watched, { id: 7, workflow: WORKFLOW, version: VERSION, artifact: "a" });
+  const full = JSON.stringify({ files: [{ patch: "x".repeat(1024 * 1024) }], status });
+  return (command, args, options) => {
+    if (command !== "gh" || !args[1]?.includes("/compare/")) return ci.run(command, args, options);
+    const filter = args[args.indexOf("--jq") + 1];
+    if (args.includes("--jq") && filter === "{status}") return { status: 0, stdout: JSON.stringify({ status }), stderr: "" };
+    return { status: null, stdout: full.slice(0, 1024 * 1024), stderr: "" };
+  };
+}
+
+test("a comparison with more than 1 MB of diffs is still answered", () => {
+  for (const status of ["ahead", "identical"]) {
+    assert.equal(checkCiRun(largeCompare(status), { repo: "o/r", id: 7, workflow: WORKFLOW, revision: REVISION, version: VERSION }), null, status);
+  }
+});
+
+test("a workflow file that is not on main is refused however large the comparison is", () => {
+  for (const status of ["diverged", "behind", undefined]) {
+    assert.match(checkCiRun(largeCompare(status), { repo: "o/r", id: 7, workflow: WORKFLOW, revision: REVISION, version: VERSION }), /not on main/, String(status));
+  }
+});
+
 test("of two runs dispatched in the same minute, the release claims the one whose title names its commit", () => {
   const since = Date.parse("2026-12-21T10:00:00Z");
   const runs = [
