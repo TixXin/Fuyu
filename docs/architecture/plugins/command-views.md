@@ -107,7 +107,7 @@ ctx.commands.update(viewId, { appendMarkdown: "下一段" });
 - `list()` 的 `CommandItem` 多 `mode`、`fallback`、`keywords`，统一搜索据此列出视图命令和兜底命令。
 - 错误码：`not-found`（命令或视图没了）、`not-view`（命令不是 `view`）、`bad-view`（插件返回的数据不合格式，附字段路径）、`too-deep`、`timeout`、`failed`。
 - 动作结果的 `push.view`（插件直接给出下一层视图）由宿主登记成新的一层，回给岛的 `push` 里多一个宿主分配的 `viewId`，岛在这一层上继续调 `action` / `closeView`。
-- **调用方核对**（D271，和 `run` 同一条规则，`packages/plugin-base/src/host/service-callers.mjs`）：手动安装、未信任的插件调 `view` / `action` 只能用自己的命令，别的回 `forbidden`；不能监听 `viewUpdated`（里面是别的插件的视图内容）。`viewId` 和 `plugin` 对不上时一律回 `not-found`。`closeView` 对所有插件一样：只关得了自己打开的视图（`action` 推出来的下一层算调 `action` 的那个打开的）和自己命令的视图，别的回 `{ closed: false }`。动作结果里的 `handoff` 在受限宿主里发起，到主宿主的通道入口就会被拒。浮屿自己的窗口、内置、官方和市场插件照旧能用别的插件的命令。
+- **调用方核对**（D271，和 `run` 同一条规则，`packages/plugin-base/src/host/service-callers.mjs`）：手动安装、未信任的插件调 `view` / `action` 只能用自己的命令，别的回 `forbidden`；不能监听 `viewUpdated`（里面是别的插件的视图内容）。`viewId` 和 `plugin` 对不上时一律回 `not-found`。`closeView` 对所有插件一样：只关得了自己打开的视图（`action` 推出来的下一层算调 `action` 的那个打开的）和自己命令的视图，别的回 `{ closed: false }`。动作结果里的 `handoff` 用返回它的插件自己的身份转交，守同一条规则：手装插件可以转给自己的命令，转给别的插件回 `forbidden`，受限宿主和单进程模式都一样。`viewId` 带每个宿主自己的随机前缀；别的宿主报上来的 `viewId` 和已有的撞了，这次打开就失败（`failed`），原来的视图不受影响；宿主断开时它的视图和它的插件的打开方记录一起清掉。浮屿自己的窗口、内置、官方和市场插件照旧能用别的插件的命令。
 - 手装插件跑在受限宿主里：`view` / `action` / `closeView` 经受限宿主转给它，但它调 `ctx.commands.update` 推的增量暂时到不了岛，要流式更新先用 `replace` 或等 E119.22。
 
 ## 六、`run` 的 `page` 放开到插件自己的岛页面

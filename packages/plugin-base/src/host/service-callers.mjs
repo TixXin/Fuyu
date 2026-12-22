@@ -1,6 +1,6 @@
 import { PEER_WINDOW } from "../protocol.mjs";
 import { serviceError } from "./service-interest.mjs";
-import { TIER } from "./tiers.mjs";
+import { TIER, restrictedEntry } from "./tiers.mjs";
 
 function entryOfCaller(ctx, caller) {
   if (!caller?.plugin || !ctx?.loader) return null;
@@ -8,7 +8,9 @@ function entryOfCaller(ctx, caller) {
 }
 
 export function isRestrictedCaller(ctx, caller) {
-  return caller?.window === PEER_WINDOW || entryOfCaller(ctx, caller)?.options[TIER] === "restricted";
+  if (caller?.window === PEER_WINDOW) return true;
+  const options = entryOfCaller(ctx, caller)?.options;
+  return Boolean(options && (options[TIER] === "restricted" || restrictedEntry(options)));
 }
 
 export function assertMayDrive(ctx, caller, plugin, command) {

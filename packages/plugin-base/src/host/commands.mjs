@@ -77,9 +77,11 @@ export class Commands {
     const offInit = ctx.on("loader/entry-init", () => {
       void this.syncIfChanged();
     });
+    const offViews = this.views.install(ctx);
     return () => {
       offStatus();
       offInit();
+      offViews();
       void unaccess();
       void this.handle?.dispose();
     };

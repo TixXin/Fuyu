@@ -1,10 +1,11 @@
+import { randomUUID } from "node:crypto";
 import { COMMAND_VIEW_LIMITS as LIMITS } from "../command-views.mjs";
 import { resolveCommandViewHandoff } from "../app/host.mjs";
 import { checkActionResult, checkPatch, checkView } from "./command-view-check.mjs";
 import { pluginId } from "./clients.mjs";
 import { runChosenBy } from "./origin.mjs";
 import { entryOf } from "./owner.mjs";
-import { assertMayDrive, pluginCallerOf } from "./service-callers.mjs";
+import { assertMayDrive, isRestrictedCaller, pluginCallerOf } from "./service-callers.mjs";
 import { serviceError } from "./services.mjs";
 
 const TIMEOUT = Symbol("timeout");
@@ -50,7 +51,25 @@ export class CommandViews {
     this.open = new Map();
     this.remoteViews = new Map();
     this.openers = new Map();
+    this.prefix = `view-${randomUUID()}`;
     this.next = 0;
+  }
+
+  install(ctx) {
+    const offs = [
+      ctx.on("plugin-base/remote-plugin-gone", (plugin) => this.pluginGone(plugin)),
+      ctx.on("plugin-base/peer-gone", () => {
+        for (const plugin of new Set([...this.remoteViews.values(), ...this.openers.values()])) {
+          if (isRestrictedCaller(ctx, { plugin })) this.pluginGone(plugin);
+        }
+      }),
+    ];
+    return () => offs.forEach((off) => off());
+  }
+
+  pluginGone(plugin) {
+    for (const [viewId, owner] of [...this.remoteViews]) if (owner === plugin) this.forget(viewId);
+    for (const [viewId, opener] of [...this.openers]) if (opener === plugin) this.openers.delete(viewId);
   }
 
   accessorFor(caller) {
@@ -70,9 +89,10 @@ export class CommandViews {
     const key = keyOf(id, commandId);
     return ctx.effect(() => {
       if (table.has(key)) throw new Error(`ctx.commands.${method}(${commandId}) is already set by ${id}`);
-      table.set(key, run);
+      const provided = { ctx, run };
+      table.set(key, provided);
       return () => {
-        if (table.get(key) === run) table.delete(key);
+        if (table.get(key) === provided) table.delete(key);
         if (table === this.providers) this.closeWhere((view) => view.plugin === id && view.command === commandId);
       };
     }, `ctx.commands.${method}(${commandId})`);
@@ -81,12 +101,12 @@ export class CommandViews {
   closeWhere(match) {
     for (const [viewId, view] of [...this.open.entries()]) {
       if (!match(view)) continue;
-      view.controller.abort();
       this.forget(viewId);
     }
   }
 
   forget(viewId) {
+    this.open.get(viewId)?.controller.abort();
     this.open.delete(viewId);
     this.remoteViews.delete(viewId);
     this.openers.delete(viewId);
@@ -95,6 +115,17 @@ export class CommandViews {
   opened(viewId, caller) {
     const opener = pluginCallerOf(this.commands.ctx, caller);
     if (opener) this.openers.set(viewId, opener);
+    else this.openers.delete(viewId);
+  }
+
+  taken(viewId) {
+    return this.open.has(viewId) || this.remoteViews.has(viewId);
+  }
+
+  openedRemotely(viewId, plugin, caller) {
+    if (this.taken(viewId)) throw serviceError("failed", `plugin ${plugin} answered with a view id that is already in use`, { plugin, viewId });
+    this.remoteViews.set(viewId, plugin);
+    this.opened(viewId, caller);
   }
 
   mayClose(viewId, owner, caller) {
@@ -141,10 +172,7 @@ export class CommandViews {
       const forwarded = this.commands.remoteView?.("command.view", plugin, params);
       if (forwarded) {
         const answer = await forwarded;
-        if (typeof answer?.viewId === "string") {
-          this.remoteViews.set(answer.viewId, plugin);
-          this.opened(answer.viewId, caller);
-        }
+        if (typeof answer?.viewId === "string") this.openedRemotely(answer.viewId, plugin, caller);
         return answer;
       }
       throw this.missing(plugin, command);
@@ -160,7 +188,7 @@ export class CommandViews {
     let raw;
     const release = this.commands.using?.(plugin);
     try {
-      raw = await within(Promise.resolve().then(() => provider(request)), LIMITS.viewTimeoutMs, () => controller.abort());
+      raw = await within(Promise.resolve().then(() => provider.run(request)), LIMITS.viewTimeoutMs, () => controller.abort());
     } catch (error) {
       if (!known && this.open.get(viewId) === slot) this.forget(viewId);
       throw failed(error);
@@ -187,10 +215,7 @@ export class CommandViews {
     const remote = this.remoteOwner(params.viewId, plugin);
     if (remote) {
       const answer = await this.forward("command.action", remote, params);
-      if (typeof answer?.push?.viewId === "string") {
-        this.remoteViews.set(answer.push.viewId, remote);
-        this.opened(answer.push.viewId, caller);
-      }
+      if (typeof answer?.push?.viewId === "string") this.openedRemotely(answer.push.viewId, remote, caller);
       return answer;
     }
     const slot = this.open.get(params.viewId);
@@ -209,7 +234,7 @@ export class CommandViews {
     let raw;
     const release = this.commands.using?.(plugin);
     try {
-      raw = await within(Promise.resolve().then(() => handler(event)), LIMITS.actionTimeoutMs);
+      raw = await within(Promise.resolve().then(() => handler.run(event)), LIMITS.actionTimeoutMs);
     } catch (error) {
       throw failed(error);
     } finally {
@@ -226,7 +251,7 @@ export class CommandViews {
       }
     }
     if (result.handoff && resolveCommandViewHandoff) {
-      await runChosenBy(this.commands.ctx, plugin, () => resolveCommandViewHandoff(this.commands.ctx, result));
+      await runChosenBy(this.commands.ctx, plugin, () => resolveCommandViewHandoff(handler.ctx, result));
     }
     if (result.replace && this.open.get(params.viewId) === slot) slot.view = result.replace;
     if (result.push?.view) {
@@ -239,7 +264,10 @@ export class CommandViews {
   }
 
   newId() {
-    return `view-${Date.now().toString(36)}-${++this.next}`;
+    let viewId;
+    do viewId = `${this.prefix}-${++this.next}`;
+    while (this.taken(viewId));
+    return viewId;
   }
 
   closeView(params = {}, caller = null) {
@@ -253,7 +281,6 @@ export class CommandViews {
     }
     const slot = this.open.get(viewId);
     if (!slot) return { closed: false };
-    slot.controller.abort();
     this.forget(viewId);
     this.commands.touch?.(slot.plugin);
     return { closed: true };
