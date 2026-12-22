@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  createHoverOpenPress,
   forgetHoverOpen,
   HOVER_OPEN_CLICK_GRACE_MS,
   noteHoverOpen,
@@ -37,4 +38,26 @@ test("collapsing the island forgets the hover open", () => {
   noteHoverOpen(8_000);
   forgetHoverOpen();
   assert.equal(takeHoverOpenConfirmation(8_100), false);
+});
+
+test("a press on a button right after the hover open spends it, so a blank click that follows collapses", () => {
+  const press = createHoverOpenPress();
+  noteHoverOpen(9_000);
+  press.pressed(9_100);
+  press.pressed(9_300);
+  assert.equal(press.blankClickConfirmsOpen(), false);
+
+  noteHoverOpen(10_000);
+  press.pressed(10_100);
+  assert.equal(press.blankClickConfirmsOpen(), true, "the first press, landing on blank, still confirms the open");
+  assert.equal(press.blankClickConfirmsOpen(), false);
+});
+
+test("a right-click spends nothing and a reset drops a pending confirmation", () => {
+  const press = createHoverOpenPress();
+  noteHoverOpen(11_000);
+  press.pressed(null);
+  press.pressed(11_100);
+  press.reset();
+  assert.equal(press.blankClickConfirmsOpen(), false);
 });

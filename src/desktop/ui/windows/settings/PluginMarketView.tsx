@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CloudOff, LoaderCircle, PowerOff, RefreshCw, ShieldCheck, Store, Upload } from "lucide-react";
 import type { MarketCatalogPlugin, MarketCatalogSnapshot } from "@fuyu/plugin-services";
 import type { PluginMarketScope, PluginMarketSort, PluginMarketSurface } from "../../i18n/sections/settings/pluginMarket";
@@ -94,7 +94,7 @@ export function PluginMarketView({ host, snapshot, hostedPluginIds, failure = nu
     : rawPlugins;
   const bundles = snapshot?.bundles ?? [];
   const actions = snapshot?.actions ?? [];
-  const [openedAt] = useState(Date.now);
+  const openedAt = useMemo(() => (snapshot ? Date.now() : 0), [snapshot]);
   const newNames = newListings(plugins, snapshot?.marketSince, openedAt);
   const recentUpdateMap = recentUpdates(plugins, snapshot?.marketSince, openedAt);
   const flow = usePluginInstallFlow(onReload, snapshot ? { plugins, manualAllowed: snapshot.manualAllowed } : null);

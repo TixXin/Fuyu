@@ -302,6 +302,7 @@ function isMarketSettled(marketSince: string | null | undefined, now: number): b
 export function newListings(plugins: readonly MarketCatalogPlugin[], marketSince: string | null | undefined, now: number): ReadonlySet<string> {
   if (!isMarketSettled(marketSince, now)) return new Set();
   return new Set(plugins.flatMap((plugin) => {
+    if (plugin.revoked || plugin.blocked) return [];
     const first = timeOf(plugin.firstPublishedAt);
     return first !== null && first <= now && now - first < NEW_LISTING_DAYS * DAY ? [plugin.name] : [];
   }));
@@ -324,7 +325,7 @@ export function recentUpdates(plugins: readonly MarketCatalogPlugin[], marketSin
   const newSet = newListings(plugins, marketSince, now);
   const map = new Map<string, string>();
   for (const plugin of plugins) {
-    if (newSet.has(plugin.name)) continue;
+    if (newSet.has(plugin.name) || plugin.revoked || plugin.blocked) continue;
     const first = timeOf(plugin.firstPublishedAt);
     const candidate = offeredCandidate(plugin);
     const latest = timeOf(candidate?.publishedAt);

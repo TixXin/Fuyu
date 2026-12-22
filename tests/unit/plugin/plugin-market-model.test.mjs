@@ -147,6 +147,20 @@ test("after the first month only plugins first listed in the last 14 days are ne
   assert.deepEqual([...newListings(plugins, since, now)], ["@a/fresh"]);
 });
 
+test("revoked or blocked plugins get neither the new badge nor the recently updated one", () => {
+  const since = new Date(now - 90 * day).toISOString();
+  const updatedLater = { firstPublishedAt: new Date(now - 60 * day).toISOString(), install: candidate("2.0.0", { publishedAt: new Date(now - day).toISOString() }) };
+  const plugins = [
+    listedDaysAgo("@a/fresh", 3),
+    plugin("@a/revoked", { revoked: true, firstPublishedAt: new Date(now - 3 * day).toISOString() }),
+    plugin("@a/blocked", { blocked: true, firstPublishedAt: new Date(now - 3 * day).toISOString() }),
+    plugin("@a/revoked-update", { revoked: true, ...updatedLater }),
+    plugin("@a/update", updatedLater),
+  ];
+  assert.deepEqual([...newListings(plugins, since, now)], ["@a/fresh"]);
+  assert.deepEqual([...recentUpdates(plugins, since, now).keys()], ["@a/update"]);
+});
+
 test("weeklyNewPlugins lists runnable plugins first listed within 7 days including installed ones, and recentUpdates marks non-new plugins updated within 7 days", () => {
   const since = new Date(now - 90 * day).toISOString();
   const autoInstalledNew = plugin("@fuyu/base-desktop-widgets", {

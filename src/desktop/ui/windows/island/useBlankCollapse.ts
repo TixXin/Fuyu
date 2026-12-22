@@ -7,13 +7,14 @@ import {
 } from "react";
 import { createIslandBackStack } from "../../lib/island-back/backStack.ts";
 import { createOverlayDismissTracker, hasOpenOverlay, isBlankClick, runBlankClick } from "./blankClick.ts";
-import { takeHoverOpenConfirmation } from "./hoverOpenClick.ts";
+import { createHoverOpenPress } from "./hoverOpenClick.ts";
 import { usePanelEditing } from "./custom-panels/panelEditing";
 
 export function useBlankCollapse(isExpanded: boolean, onCollapse: () => void) {
   const editingPanel = usePanelEditing();
   const blankDownRef = useRef<EventTarget | null>(null);
-  const pressedAtRef = useRef<number | null>(null);
+  const hoverPressRef = useRef<ReturnType<typeof createHoverOpenPress> | null>(null);
+  if (hoverPressRef.current === null) hoverPressRef.current = createHoverOpenPress();
   const trackerRef = useRef<ReturnType<typeof createOverlayDismissTracker> | null>(null);
   if (trackerRef.current === null) trackerRef.current = createOverlayDismissTracker();
   const backStackRef = useRef<ReturnType<typeof createIslandBackStack> | null>(null);
@@ -22,22 +23,23 @@ export function useBlankCollapse(isExpanded: boolean, onCollapse: () => void) {
 
   useLayoutEffect(() => {
     const tracker = trackerRef.current!;
+    const hoverPress = hoverPressRef.current!;
     tracker.reset();
-    pressedAtRef.current = null;
+    hoverPress.reset();
     if (!isExpanded) {
       blankDownRef.current = null;
       return;
     }
     const onPointerDown = (event: PointerEvent) => {
       tracker.pointerDown(event.button, hasOpenOverlay());
-      pressedAtRef.current = event.button === 0 ? performance.now() : null;
+      hoverPress.pressed(event.button === 0 ? performance.now() : null);
     };
     const onClick = (event: globalThis.MouseEvent) => {
       tracker.click(event.detail);
     };
     const reset = () => {
       tracker.reset();
-      pressedAtRef.current = null;
+      hoverPress.reset();
     };
     window.addEventListener("pointerdown", onPointerDown, true);
     window.addEventListener("click", onClick, true);
@@ -53,7 +55,7 @@ export function useBlankCollapse(isExpanded: boolean, onCollapse: () => void) {
   }, [isExpanded]);
 
   const onPointerBlankClick = useCallback(() => {
-    if (takeHoverOpenConfirmation(pressedAtRef.current)) return;
+    if (hoverPressRef.current!.blankClickConfirmsOpen()) return;
     runBlankClick(trackerRef.current!.dismissedOverlay(), backStack.stepBack, onCollapse);
   }, [backStack, onCollapse]);
 

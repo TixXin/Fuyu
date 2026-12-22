@@ -380,7 +380,7 @@ export const zhCN: SettingsPluginMarketText = {
     desktopWidgetsBanner: "桌面组件复用岛内数据与统一权限体系，支持在「外观 → 桌面组件」调节透明度、液态玻璃与背景轮播。",
     openDesktopWidgetsSettings: "管理桌面组件",
     weeklyNew: {
-      heading: "本周上新",
+      heading: "近 7 天上新",
       installed: "已装",
       staged: "已备好",
       stagedByKind: {
@@ -833,7 +833,7 @@ export const en: SettingsPluginMarketText = {
     desktopWidgetsBanner: "Desktop widgets reuse island data and permissions, with per-card opacity, liquid glass, and background rotation in Appearance › Desktop widgets.",
     openDesktopWidgetsSettings: "Manage desktop widgets",
     weeklyNew: {
-      heading: "New this week",
+      heading: "New in the last 7 days",
       installed: "Installed",
       staged: "Prepared",
       stagedByKind: {
