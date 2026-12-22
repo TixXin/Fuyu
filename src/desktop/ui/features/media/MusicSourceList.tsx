@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { ArrowDown, ArrowUp, GripVertical, Trash2 } from "lucide-react";
-import { useLocale, useTranslation } from "../../i18n";
-import { playerName } from "./playerNames.ts";
+import { useTranslation } from "../../i18n";
+import { useSourceNames } from "./useMediaSource.ts";
 import type { MediaState } from "./api";
 import type { KnownMediaSource } from "./storage";
 import "./MusicSourceList.css";
@@ -18,7 +18,7 @@ export function MusicSourceList({
   onRemoveSource: (sourceId: string) => void;
 }) {
   const t = useTranslation();
-  const { locale } = useLocale();
+  const nameOf = useSourceNames(sourcePriority);
   const [draggedSourceId, setDraggedSourceId] = useState<string | null>(null);
   const [dragOverSourceId, setDragOverSourceId] = useState<string | null>(null);
 
@@ -107,6 +107,7 @@ export function MusicSourceList({
       ) : (
         <div className="music-source-list" role="list">
           {sourcePriority.map((source, index) => {
+            const name = nameOf(source);
             const live = liveSessions.find(
               (session) => session.id === source.id,
             );
@@ -153,7 +154,7 @@ export function MusicSourceList({
                   aria-hidden="true"
                 />
                 <span className="music-source-label">
-                  {playerName(source.label, locale)}
+                  {name}
                 </span>
                 {sourcePriority.length > 1 && (
                   <span className="music-source-move">
@@ -161,7 +162,7 @@ export function MusicSourceList({
                       className="music-source-step"
                       type="button"
                       disabled={!prev}
-                      aria-label={t.music.moveSourceUp(playerName(source.label, locale))}
+                      aria-label={t.music.moveSourceUp(name)}
                       onClick={() => prev && onReorderSource(source.id, prev.id)}
                     >
                       <ArrowUp size={13} strokeWidth={2.2} />
@@ -170,7 +171,7 @@ export function MusicSourceList({
                       className="music-source-step"
                       type="button"
                       disabled={!next}
-                      aria-label={t.music.moveSourceDown(playerName(source.label, locale))}
+                      aria-label={t.music.moveSourceDown(name)}
                       onClick={() => next && onReorderSource(source.id, next.id)}
                     >
                       <ArrowDown size={13} strokeWidth={2.2} />

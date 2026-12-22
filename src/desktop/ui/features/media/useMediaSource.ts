@@ -15,6 +15,27 @@ function sourceApp(source: string): Promise<MediaSourceApp> {
   return request;
 }
 
+export function useSourceNames(sources: readonly { id: string; label: string }[]) {
+  const { locale } = useLocale();
+  const [names, setNames] = useState<Record<string, string | null>>({});
+  const ids = sources.map((source) => source.id).join("\n");
+
+  useEffect(() => {
+    let cancelled = false;
+    for (const id of ids.split("\n").filter(Boolean)) {
+      void sourceApp(id).then((app) => {
+        if (!cancelled) setNames((current) => (current[id] === app.name ? current : { ...current, [id]: app.name }));
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [ids]);
+
+  return (source: { id: string; label: string }) =>
+    sourceLabel({ sourceApp: source.id, activeSessionId: source.id, sessions: [source] }, names[source.id] ?? null, locale) ?? source.label;
+}
+
 export function useMediaSource(state: MediaState, enabled = true) {
   const source = enabled ? state.sourceApp : null;
   const { locale } = useLocale();
