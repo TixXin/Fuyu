@@ -33,7 +33,7 @@ fn failed(what: &str, error: impl std::fmt::Display) -> String {
 }
 
 fn tune(conn: &Connection) -> Result<(), String> {
-    conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=OFF;").map_err(|error| failed("set up", error))
+    conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=OFF; PRAGMA secure_delete=ON;").map_err(|error| failed("set up", error))
 }
 
 pub fn create(path: &Path) -> Result<Connection, String> {

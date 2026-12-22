@@ -61,7 +61,7 @@ impl MessagesHost for MessagesShell {
 
     fn copy_text(&self, text: String) {
         tauri::async_runtime::spawn(async move {
-            let _ = crate::mail::copy_message_text(text).await;
+            let _ = crate::clipboard_history::concealed::copy_concealed_text(text).await;
         });
     }
 

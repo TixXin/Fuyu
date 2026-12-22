@@ -132,7 +132,7 @@ try {
     check(cardTitle().includes("GitHub") && queueRows().slice(-1)[0]?.textContent?.includes("设计讨论组"), "按 S 稍后再看：这条排到队尾，换下一条");
     check($(".focus-card__otp")?.getAttribute("aria-label") === "849201", "验证码邮件把数字单独放大显示");
     await press(focusKey(1));
-    check(calls.some((call) => call.command === "copy_message_text" && call.args.text === "849201"), "有验证码时「复制」只复制验证码");
+    check(calls.some((call) => call.command === "copy_concealed_text" && call.args.text === "849201"), "有验证码时「复制」只复制验证码");
     await until(() => !focusKey(1)?.textContent?.includes("已复制"));
     await press(focusKey(0));
     await until(() => Boolean($(".qq-mail-reader")));

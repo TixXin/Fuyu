@@ -129,8 +129,14 @@ fn truncate_chars(value: &str, max_chars: usize) -> (String, bool) {
     }
 }
 
+const PRIVATE_PLACEHOLDER: &str = "••••••••";
+
+fn hidden(item: &ClipboardHistoryItem, hide_masked: bool) -> bool {
+    hide_masked && (item.masked || item.private)
+}
+
 fn attach_rich(mut entry: ClipboardText, item: &ClipboardHistoryItem, hide_masked: bool) -> ClipboardText {
-    let secret = hide_masked && item.masked;
+    let secret = hidden(item, hide_masked);
     if !secret {
         if let Some(html) = item.html.as_deref().filter(|value| !value.is_empty()) {
             let (clipped, _) = truncate_chars(html, MAX_HTML_CHARS);
@@ -149,18 +155,20 @@ fn attach_rich(mut entry: ClipboardText, item: &ClipboardHistoryItem, hide_maske
 fn format_text_item(item: &ClipboardHistoryItem, hide_masked: bool, include_rich: bool) -> ClipboardText {
     let text = if hide_masked && item.masked {
         item.preview.as_str()
+    } else if hidden(item, hide_masked) {
+        PRIVATE_PLACEHOLDER
     } else {
         item.text.as_deref().unwrap_or_default()
     };
     let (clipped, truncated) = truncate_chars(text, MAX_TEXT_CHARS);
-    let pure_html = include_rich && !(hide_masked && item.masked) && clipped.is_empty() && item.html.as_deref().is_some_and(|value| !value.is_empty());
+    let pure_html = include_rich && !hidden(item, hide_masked) && clipped.is_empty() && item.html.as_deref().is_some_and(|value| !value.is_empty());
     let entry = ClipboardText {
         id: item.id.clone(),
         text: clipped,
         truncated,
         copied_at: item.copied_at,
         favorite: item.favorite,
-        masked: item.masked,
+        masked: item.masked || hidden(item, hide_masked),
         kind: if pure_html { "html" } else { "text" },
         image: None,
         files: None,
@@ -183,7 +191,7 @@ fn format_image_item(item: &ClipboardHistoryItem, image: &ClipboardHistoryImage,
         truncated: false,
         copied_at: item.copied_at,
         favorite: item.favorite,
-        masked: item.masked,
+        masked: item.masked || hidden(item, hide_masked),
         kind: "image",
         image: Some(ClipboardImageInfo { width: u32::try_from(image.width).unwrap_or(u32::MAX), height: u32::try_from(image.height).unwrap_or(u32::MAX), bytes: image.byte_size }),
         files: None,
@@ -200,8 +208,9 @@ fn format_image_item(item: &ClipboardHistoryItem, image: &ClipboardHistoryImage,
 }
 
 fn format_files_item(item: &ClipboardHistoryItem, hide_masked: bool) -> ClipboardText {
-    let secret = hide_masked && item.masked;
-    let (preview, truncated) = truncate_chars(&item.preview, MAX_TEXT_CHARS);
+    let secret = hidden(item, hide_masked);
+    let shown = if secret && !item.masked { PRIVATE_PLACEHOLDER } else { item.preview.as_str() };
+    let (preview, truncated) = truncate_chars(shown, MAX_TEXT_CHARS);
     let files = if secret {
         None
     } else {
@@ -213,7 +222,7 @@ fn format_files_item(item: &ClipboardHistoryItem, hide_masked: bool) -> Clipboar
         truncated,
         copied_at: item.copied_at,
         favorite: item.favorite,
-        masked: item.masked,
+        masked: item.masked || secret,
         kind: "files",
         image: None,
         files,
@@ -295,7 +304,7 @@ fn png_size(png: &[u8]) -> (u32, u32) {
 pub fn image_of(items: &[ClipboardHistoryItem], id: &str, size: ImageSize, max_bytes: u64) -> Result<ClipboardImage, ServeError> {
     let gone = || ServeError::new("not-found", "That clipboard image is gone.");
     let item = items.iter().find(|item| item.id == id && item.kind == ClipboardHistoryItemKind::Image).ok_or_else(gone)?;
-    if item.masked {
+    if item.masked || item.private {
         return Err(ServeError::new("masked", "That clipboard entry is marked sensitive."));
     }
     let image = item.image.as_ref().ok_or_else(gone)?;
@@ -370,6 +379,21 @@ mod tests {
         assert!(seen[0].masked);
         assert_eq!(seen[0].text, "p");
         assert!(!seen[1].masked);
+    }
+
+    #[test]
+    fn private_items_are_hidden_like_masked_ones_when_plugins_read_them() {
+        let mut private = item("pm", "text", 3, Some("482913".into()));
+        private.private = true;
+        private.html = Some("<b>482913</b>".into());
+        private.note = "bank".into();
+        let seen = text_items_with_rich(&[private.clone()], 10, true, false, true);
+        assert!(seen[0].masked);
+        assert!(!seen[0].text.contains("4829"));
+        assert!(seen[0].html.is_none());
+        assert!(seen[0].note.is_none());
+        let own = text_items(&[private], 10, false, false);
+        assert_eq!(own[0].text, "482913");
     }
 
     fn picture(dir: &std::path::Path, side: u32) -> ClipboardHistoryItem {

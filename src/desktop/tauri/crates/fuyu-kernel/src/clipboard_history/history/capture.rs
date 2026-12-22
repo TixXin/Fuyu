@@ -1,7 +1,7 @@
 use super::super::{
     capture::ClipboardCapture,
     current_unix_millis, file_image, privacy,
-    secrets::{looks_like_secret, mask},
+    secrets::{holds_secret, looks_like_secret, mask},
     store::create_item_id,
     ClipboardFileImage, ClipboardHistoryItem, ClipboardHistoryItemKind, ClipboardSource, SecretHandling,
 };
@@ -246,6 +246,7 @@ impl HistoryCore {
         let Some(item) = state.items.iter_mut().find(|item| item.id == id) else {
             return;
         };
+        item.masked |= holds_secret(&text);
         item.ocr_text = Some(text);
         if self.persist_locked(&state).is_ok() {
             drop(state);
@@ -257,6 +258,7 @@ impl HistoryCore {
         let Ok(mut state) = self.lock() else { return };
         let still_this_image = |item: &&mut ClipboardHistoryItem| item.id == id && item.image.as_ref().is_some_and(|image| image.original_path == path);
         let Some(item) = state.items.iter_mut().find(still_this_image) else { return };
+        item.masked |= holds_secret(&text);
         item.ocr_text = Some(text);
         if self.persist_locked(&state).is_ok() {
             drop(state);
@@ -306,12 +308,12 @@ impl HistoryCore {
             return;
         };
         let minutes = state.settings.privacy.secret_expiry_minutes;
-        if minutes == 0 || !state.items.iter().any(|item| privacy::secret_expired(item, minutes, now)) {
+        let cutoff = privacy::retention_cutoff(state.settings.retention_days, now);
+        let due = |item: &ClipboardHistoryItem| privacy::secret_expired(item, minutes, now) || privacy::past_retention(item, cutoff);
+        if !state.items.iter().any(due) {
             return;
         }
-        let (expired, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut state.items)
-            .into_iter()
-            .partition(|item| privacy::secret_expired(item, minutes, now));
+        let (expired, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut state.items).into_iter().partition(|item| due(item));
         state.items = kept;
         for item in &expired {
             remove_item_files(item);

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "../../../i18n";
-import { copyMessageText } from "../../../lib/api";
+import { copyConcealedText } from "../../../lib/api";
 import type { IslandBounce, IslandMotion, MessageNotice } from "../../../lib/settings/types";
 import { DEFAULT_ISLAND_MOTION_SPEED } from "../../../lib/settings/settingsLimits";
 import { bannerShellStyle, resolveBannerMotion } from "../../../lib/theme/bannerMotion";
@@ -141,7 +141,7 @@ export function useIslandBanner({
       else if (source === "qq") qqNotifications.dismissPreview();
       else if (source === "wechat") wechatReminders.dismissPreview();
       else if (source && isImSource(source)) imSources?.dismissPreview(source);
-      void copyMessageText(otp).catch(() => undefined);
+      void copyConcealedText(otp).catch(() => undefined);
       return;
     }
     const pluginId = banner?.message.pluginId;

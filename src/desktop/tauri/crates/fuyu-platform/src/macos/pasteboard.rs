@@ -139,6 +139,18 @@ pub fn write_transient_text(text: &str) -> bool {
     })
 }
 
+pub fn write_concealed_text(text: &str) -> bool {
+    autoreleasepool(|_| {
+        let Some(board) = general_pasteboard() else {
+            return false;
+        };
+        board.clearContents();
+        board.setString_forType(&NSString::from_str(text), &NSString::from_str(TEXT_TYPE))
+            && board.setData_forType(Some(&NSData::new()), &NSString::from_str(PRIVATE_TYPES[0]))
+            && board.setData_forType(Some(&NSData::new()), &NSString::from_str(PRIVATE_TYPES[1]))
+    })
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SavedContents {
     items: Vec<Vec<(String, Vec<u8>)>>,

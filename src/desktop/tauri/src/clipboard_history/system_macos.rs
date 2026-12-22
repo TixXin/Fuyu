@@ -4,6 +4,14 @@ pub(super) fn is_marked_private() -> bool {
     pasteboard::types().iter().any(|kind| pasteboard::is_private_type(kind))
 }
 
+pub(super) fn write_concealed_text(text: &str) -> Result<(), String> {
+    if pasteboard::write_concealed_text(text) {
+        Ok(())
+    } else {
+        Err("Failed to set clipboard text.".to_string())
+    }
+}
+
 pub(super) fn is_empty() -> bool {
     pasteboard::types().is_empty()
 }

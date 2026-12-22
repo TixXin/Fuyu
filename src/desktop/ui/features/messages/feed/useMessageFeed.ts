@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "../../../i18n";
-import { copyMessageText } from "../../../lib/api";
+import { copyConcealedText, copyMessageText } from "../../../lib/api";
 import { IM_SOURCE_IDS, isImSource, type ImNotificationItem, type ImSourceId } from "../im-sources/imSourcesState";
 import type { MessageSource } from "../messagePreview";
 import { extractVerificationCode } from "../otp";
@@ -64,7 +64,7 @@ export function useMessageFeed(controllers: FeedControllers): MessageFeed {
       markChats(items.filter((item) => !source || item.source === source));
       if (!source || source === "qqMail") for (const box of mail.mailboxes) if (box.email && box.items.some((item) => item.unread)) void mail.markAllRead(box.email);
     },
-    copy: (text) => copyMessageText(text).then(() => true, () => false),
+    copy: (text) => (items.some((item) => item.otp === text) ? copyConcealedText : copyMessageText)(text).then(() => true, () => false),
     openApp: (source) => {
       if (source === "qq") void qq.openQQ();
       else if (source === "wechat") void wechat.openWeChat();

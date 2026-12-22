@@ -54,7 +54,8 @@ impl ClipboardHistoryService {
                     .clone()
                     .ok_or_else(|| "Clipboard text item has no text.".to_string())?;
                 match (&item.html, copy_as) {
-                    (_, CopyAs::TextFile) => write_clipboard_file(&self.write_text_file(&text)?)?,
+                    (_, CopyAs::TextFile) => write_clipboard_file(&self.write_text_file(&text, item.masked || item.private)?)?,
+                    _ if item.masked || item.private => super::concealed::write_concealed_text(&text)?,
                     (Some(html), CopyAs::Original) => write_clipboard_html(html, &text)?,
                     _ => write_clipboard_text(&text)?,
                 }
@@ -103,12 +104,12 @@ impl ClipboardHistoryService {
         self.core.note_copied(&item)
     }
 
-    fn write_text_file(&self, text: &str) -> Result<std::path::PathBuf, String> {
+    fn write_text_file(&self, text: &str, sensitive: bool) -> Result<std::path::PathBuf, String> {
         let dir = self.core.image_dir().with_file_name("clipboard-text");
         fs::create_dir_all(&dir).map_err(|error| format!("Failed to create the text file folder: {error}"))?;
         remove_files_older_than(&dir, TEXT_FILE_KEEP);
-        let path = dir.join(format!("{}.txt", text_file_stem(text)));
-        fs::write(&path, text).map_err(|error| format!("Failed to write the text file: {error}"))?;
+        let path = dir.join(format!("{}.txt", text_file_name(text, sensitive)));
+        fuyu_base::private_files::write(&path, text.as_bytes()).map_err(|error| format!("Failed to write the text file: {error}"))?;
         Ok(path)
     }
 
@@ -158,6 +159,9 @@ impl ClipboardHistoryService {
                 return;
             }
         };
+        if private_capture && fuyu_kernel::clipboard_history::concealed::is_own_capture(&capture, current_unix_millis()) {
+            return;
+        }
 
         match self.core.capture(capture, source, private_capture, remote, settings.secrets) {
             Ok(Captured::Skipped) => {}
@@ -275,9 +279,20 @@ pub(super) fn text_file_stem(text: &str) -> String {
     if stem.is_empty() { "clipboard".to_string() } else { stem }
 }
 
+pub(super) fn text_file_name(text: &str, sensitive: bool) -> String {
+    if sensitive || super::secrets::looks_like_secret(text) {
+        let hash = super::store::hash_bytes(text.as_bytes());
+        return format!("clipboard-{}", &hash[..12]);
+    }
+    text_file_stem(text)
+}
+
 #[cfg(test)]
 #[test]
 fn text_files_are_named_by_their_first_words() {
+    assert_eq!(text_file_name("hello world", false), "hello world");
+    assert!(text_file_name("hunter2 is my password", true).starts_with("clipboard-"));
+    assert!(!text_file_name("ghp_aBcDeFgHiJkLmNoPqRsTuVwXyZ012345", false).contains("ghp_"));
     assert_eq!(text_file_stem("  hello: world?\nsecond line"), "hello world second line");
     assert_eq!(text_file_stem("..."), "clipboard");
     assert_eq!(text_file_stem(&"字".repeat(60)).chars().count(), 40);

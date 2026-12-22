@@ -16,3 +16,12 @@ export async function copyMessageText(text: string): Promise<void> {
   }
   await navigator.clipboard.writeText(text);
 }
+
+export async function copyConcealedText(text: string): Promise<void> {
+  if (!text) return;
+  if (isTauri()) {
+    await invoke<void>("copy_concealed_text", { text });
+    return;
+  }
+  await navigator.clipboard.writeText(text);
+}

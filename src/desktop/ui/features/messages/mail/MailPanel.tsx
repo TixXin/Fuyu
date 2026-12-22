@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent 
 import { createPortal } from "react-dom";
 import { ArrowLeft, ArrowUpRight, Check, CheckCheck, Copy, Image, ImageOff, KeyRound, LoaderCircle, MailCheck, PenSquare, Power, RefreshCw, Reply, Settings2 } from "lucide-react";
 import DOMPurify from "dompurify";
-import { copyMessageText } from "../../../lib/api";
+import { copyConcealedText, copyMessageText } from "../../../lib/api";
 import { useIslandBack } from "../../../lib/island-back/useIslandBack";
 import { useIslandOverlayDismiss } from "../../../lib/island-overlay/dismissOverlays";
 import { mailCopyableText } from "../messageCopy";
@@ -141,7 +141,7 @@ export function MailPanel({ controller, navigation, onRead, onBack, onOpenSettin
   const handleCopyOtp = () => {
     if (!selectedMail || !otpCode) return;
     const targetId = selectedMail.id;
-    void copyMessageText(otpCode).then(() => {
+    void copyConcealedText(otpCode).then(() => {
       setCopiedOtpMailId(targetId);
       window.clearTimeout(otpTimerRef.current);
       otpTimerRef.current = window.setTimeout(() => setCopiedOtpMailId((current) => (current === targetId ? null : current)), 1400);

@@ -2,6 +2,7 @@ pub(crate) mod actions;
 mod background;
 mod bitmap;
 pub(crate) mod clipboard_io;
+pub(crate) mod concealed;
 mod copy_notice;
 pub(crate) mod deletion;
 pub(crate) mod edit;
@@ -86,6 +87,10 @@ pub(crate) fn suspend_clipboard_capture(duration: Duration) {
     if slot.is_none_or(|current| current < until) {
         *slot = Some(until);
     }
+}
+
+pub(crate) fn clipboard_marked_private() -> bool {
+    system::is_marked_private()
 }
 
 pub(crate) fn clipboard_capture_suspended() -> bool {
@@ -400,6 +405,7 @@ macro_rules! tauri_commands {
     ($next:ident [$($done:tt)*] $($rest:tt)*) => {
         $next!([$($done)*
             crate::clipboard_history::get_clipboard_history,
+            crate::clipboard_history::concealed::copy_concealed_text,
             crate::clipboard_history::host::get_clipboard_texts,
             crate::clipboard_history::host::get_clipboard_image,
             crate::clipboard_history::set_clipboard_history_settings,

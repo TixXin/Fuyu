@@ -19,6 +19,11 @@ const MODIFIER_POLL: Duration = Duration::from_millis(10);
 pub(crate) struct SavedClipboard {
     pub(crate) text: Option<String>,
     pub(crate) image: Option<(usize, usize, Vec<u8>)>,
+    pub(crate) private: bool,
+}
+
+pub(super) fn fallback_original(original: Option<String>, private: bool) -> Option<String> {
+    original.filter(|text| !private && !fuyu_kernel::clipboard_history::secrets::looks_like_secret(text))
 }
 
 pub(super) fn chosen_text(original: Option<String>, after: Option<String>) -> Option<String> {
@@ -76,6 +81,7 @@ pub(crate) trait ClipboardPort {
 
 pub(crate) struct CopiedSelection {
     pub(crate) original: Option<String>,
+    pub(crate) original_private: bool,
     pub(crate) copied: Option<String>,
 }
 
@@ -91,7 +97,7 @@ pub(crate) fn capture_selection_text() -> Option<String> {
         }
     }
     let copied = copy_selection();
-    chosen_text(copied.original, copied.copied)
+    chosen_text(fallback_original(copied.original, copied.original_private), copied.copied)
 }
 
 pub(crate) fn read_selection(fallback: bool) -> SelectionRead {
@@ -190,6 +196,7 @@ pub(crate) fn copy_through(
     }
     CopiedSelection {
         original: saved.text,
+        original_private: saved.private,
         copied: after.filter(|_| changed),
     }
 }
@@ -206,15 +213,16 @@ struct SystemClipboard;
 impl ClipboardPort for SystemClipboard {
     fn snapshot(&mut self) -> SavedClipboard {
         let Ok(mut clipboard) = Clipboard::new() else {
-            return SavedClipboard { text: None, image: None };
+            return SavedClipboard { text: None, image: None, private: false };
         };
+        let private = crate::clipboard_history::clipboard_marked_private();
         let text = clipboard.get_text().ok().filter(|text| meaningful(text));
         let image = if text.is_some() {
             None
         } else {
             clipboard.get_image().ok().map(|image| (image.width, image.height, image.bytes.into_owned()))
         };
-        SavedClipboard { text, image }
+        SavedClipboard { text, image, private }
     }
 
     fn text(&mut self) -> Option<String> {
@@ -222,6 +230,9 @@ impl ClipboardPort for SystemClipboard {
     }
 
     fn put_back(&mut self, saved: &SavedClipboard) -> Result<(), String> {
+        if let Some(text) = saved.text.as_deref().filter(|_| saved.private) {
+            return crate::clipboard_history::concealed::write_concealed_text(text);
+        }
         if let Some(text) = &saved.text {
             return Clipboard::new()
                 .map_err(|error| error.to_string())?
@@ -246,7 +257,7 @@ impl ClipboardPort for SystemClipboard {
 mod tests {
     use std::{cell::Cell, time::Duration};
 
-    use super::{chosen_text, copy_through, wait_for_release, ClipboardPort, SavedClipboard};
+    use super::{chosen_text, copy_through, fallback_original, wait_for_release, ClipboardPort, SavedClipboard};
 
     struct FakeClipboard {
         text: Option<String>,
@@ -263,7 +274,7 @@ mod tests {
 
     impl ClipboardPort for FakeClipboard {
         fn snapshot(&mut self) -> SavedClipboard {
-            SavedClipboard { text: self.text.clone(), image: self.image.clone() }
+            SavedClipboard { text: self.text.clone(), image: self.image.clone(), private: false }
         }
 
         fn text(&mut self) -> Option<String> {
@@ -305,6 +316,14 @@ mod tests {
         assert_eq!(copied.copied, None);
         assert_eq!(chosen_text(copied.original, copied.copied).as_deref(), Some("kept"));
         assert_eq!((clipboard.text.as_deref(), clipboard.restored, pauses), (Some("kept"), 0, 10));
+    }
+
+    #[test]
+    fn with_nothing_selected_a_private_or_secret_clipboard_is_never_used_as_the_selection() {
+        assert_eq!(chosen_text(fallback_original(Some("482913".into()), true), None), None);
+        assert_eq!(chosen_text(fallback_original(Some("ghp_aBcDeFgHiJkLmNoPqRsTuVwXyZ012345".into()), false), None), None);
+        assert_eq!(chosen_text(fallback_original(Some("hello".into()), false), None).as_deref(), Some("hello"));
+        assert_eq!(chosen_text(fallback_original(Some("482913".into()), true), Some("picked".into())).as_deref(), Some("picked"));
     }
 
     const LIMIT: Duration = Duration::from_millis(100);

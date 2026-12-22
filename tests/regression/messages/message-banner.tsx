@@ -263,7 +263,7 @@ async function runChecks() {
     const qqOtpBtn = banner()?.querySelector<HTMLButtonElement>(".message-banner__action");
     check(qqOtpBtn?.textContent === "复制 356407", "含验证码的 QQ 通知横幅显示一键复制按钮");
     await act(async () => qqOtpBtn!.click());
-    await waitFor(() => commands.some((entry) => entry.command === "copy_message_text" && entry.args.text === "356407") && !banner(), "复制 QQ 验证码并收回");
+    await waitFor(() => commands.some((entry) => entry.command === "copy_concealed_text" && entry.args.text === "356407") && !banner(), "复制 QQ 验证码并收回");
     check(!banner() && !commands.some((entry) => entry.command === "open_qq"), "点横幅复制验证码后收回且不唤起 QQ");
 
     await update(async () => {
@@ -273,7 +273,7 @@ async function runChecks() {
     });
     await waitFor(() => banner()?.querySelector<HTMLButtonElement>(".message-banner__action")?.textContent === "复制 849201", "按需预取邮件正文验证码");
     await act(async () => banner()!.querySelector<HTMLButtonElement>(".message-banner__action")!.click());
-    await waitFor(() => commands.some((entry) => entry.command === "copy_message_text" && entry.args.text === "849201") && !banner(), "复制邮件正文验证码并收回");
+    await waitFor(() => commands.some((entry) => entry.command === "copy_concealed_text" && entry.args.text === "849201") && !banner(), "复制邮件正文验证码并收回");
     check(!banner(), "点邮件横幅复制验证码后收回");
 
     const flashId = "telegram:flash:5000";
