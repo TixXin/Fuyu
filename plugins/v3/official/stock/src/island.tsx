@@ -60,12 +60,11 @@ export default function apply(ctx: Context) {
       if (settings.refreshOnOpen && settings.stocks.length > 0) invoke(METHODS.refresh, { soft: true });
     }, [ready, settings.refreshOnOpen, settings.stocks.length, invoke]);
 
+    const activeId = activeStock?.id ?? "";
+    const trendMissing = ready && activeId !== "" && !state.trends?.[activeId];
     useEffect(() => {
-      if (!ready || !activeStock) return;
-      if (!state.trends?.[activeStock.id]) {
-        invoke(METHODS.getTrend, { id: activeStock.id });
-      }
-    }, [ready, activeStock, state.trends, invoke]);
+      if (trendMissing) invoke(METHODS.getTrend, { id: activeId });
+    }, [trendMissing, activeId, state.updatedAt, invoke]);
 
     if (!ready) return <div className="fuyu-stock" />;
 
@@ -160,12 +159,10 @@ export default function apply(ctx: Context) {
     const { state, ready, invoke } = useStocks(ctx);
     const leadId = state.settings.stocks[0]?.id ?? "";
 
+    const trendMissing = ready && leadId !== "" && !state.trends?.[leadId];
     useEffect(() => {
-      if (!ready || !leadId) return;
-      if (!state.trends?.[leadId]) {
-        invoke(METHODS.getTrend, { id: leadId });
-      }
-    }, [ready, leadId, state.trends, invoke]);
+      if (trendMissing) invoke(METHODS.getTrend, { id: leadId });
+    }, [trendMissing, leadId, state.updatedAt, invoke]);
 
     return (
       <StockWidget

@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.6.4
+
+- 修复断网、停牌或刚开盘拿不到走势图时，岛上页面和小组件不停重复请求行情接口的问题；现在每次行情更新后只再试一次。
+
+- Fixed the island page and widget requesting the intraday chart over and over when it was unavailable (offline, suspended stock or right after the open); it is now tried once per quote update.
+
 ## 1.6.3
 
 - 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题。
