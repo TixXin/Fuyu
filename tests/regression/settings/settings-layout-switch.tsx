@@ -181,6 +181,7 @@ try {
   check(document.querySelector(".settings-sidebar") && !document.querySelector(".isf"), "A fresh settings window opens in the classic sidebar layout");
   check(!document.querySelector(".settings-layout--enter") && lastLayoutCall()?.layout === "classic" && lastLayoutCall()?.animate === false, "Opening in the default layout sizes the window silently before showing it");
   check(text(".settings-page__header .layout-switch__button") === "经典侧栏" && clearOfWindowButtons(".settings-page__header .layout-switch__button"), "The classic layout keeps the layout menu at the top right of the page header, left of the window buttons");
+  await act(async () => { await import("../../../src/desktop/ui/windows/settings/GeneralSettingsPage"); });
   await openGeneral();
   check(text(".settings-page__header .layout-switch__button") === "经典侧栏", "The menu stays in the header on every page");
   check(await until(() => text(".editor-panel .layout-switch__button") === "经典侧栏"), "General has the layout menu, its button showing the layout in use");
