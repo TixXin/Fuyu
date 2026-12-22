@@ -19,6 +19,7 @@
     - 顺序是行数、ESLint、tsc、单元测试、回归页、`cargo test`、clippy，前面挂了后面不跑。所以提交前不用再另跑 `check-file-size` 和 `tsc -p tests/tsconfig.json`。
   - **回归页按覆盖率表挑**（2026-11-22 起，D120.3）。全量跑回归页（不带页面名、不分片、不在 CI，`mq:verify` 就是）时，每页打开 Chrome 的精确块覆盖率，记下这一页执行到了哪些源文件的哪几行：Vite 开发服务器按源文件提供模块，用它内联的 source map 换回源码行号。跑完写进 git 公共目录的 `fuyu-regression-coverage.json`（主工作区和验证目录共用，不进仓库），只在 `src`、`tests`、`packages`、`vendor` 没有没提交的改动、HEAD 没动时写，行号才对得上提交，所以主工作区里的全量一般不写；没过的页不记。`REGRESSION_COVERAGE=0` 关掉，`=1` 带页面名的运行也收（写不写照样看上面的条件）。
   - `test:changed` 用表时拿 `git diff <表的提交>` 的改动行，挑执行过这些行的页：函数里的一行只挑调用过这个函数的页，改顶层代码（import、常量）等于挑所有加载这个文件的页，只有类型的改动和没被任何页加载的代码文件一页不挑。文案文件（`src/desktop/ui/i18n/sections/`、`src/desktop/ui/i18n/locales/` 里 `key: "文字"` 的行）不看行号：挑快照里有这段文字、或回归页自己的源码里有这段文字或其中一个词（搜索关键词就是这样漏过的）的页；不是这种行就按行号。
+  - 单元测试按 import 关系挑。用子进程启动 `scripts/` 里某个脚本的测试，也算依赖那个脚本和它 import 的文件（2026-12-22 起；以前改了 `verify.mjs` 挑不到启动 `mq.mjs` 的测试，挂到本地 `main` 上才发现）。
   - 退回 import 关系：没有表、表超过 14 天、表的提交不在本地时整个退回；表里没有的页（新页、上次没过的页），表的提交之后才有的文件，以及 TS / JS、CSS、JSON 之外的文件（图片等）各自退回。`--by-imports` 强制按 import 关系。第一行输出写用了哪种、两种各挑几页。漏挑由推 PR 前的全量 `mq:verify` 兜底。
   - 表不进仓库：每次全量都会变（几 MB），进仓库各会话一推就冲突；每次推前都跑 `mq:verify`，本地这份总是新的。另一台机器在第一次 `mq:verify` 之前按 import 关系挑。
 - 在本机先验一遍：`pnpm verify`（`pnpm check`，改到 `src/desktop/tauri/` 或 `plugins/` 时加 `cargo test`；同一棵代码树通过过就不重跑）。land 本身不跑这些，由 PR 上 CI 的 `check` 把关。
