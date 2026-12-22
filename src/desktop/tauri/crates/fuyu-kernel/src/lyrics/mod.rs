@@ -33,7 +33,7 @@ fn to_simplified(text: &str) -> Option<String> {
 
 const CACHE_DIR_NAME: &str = "lyrics-cache";
 const MISSING_TTL: Duration = Duration::from_secs(24 * 60 * 60);
-const CACHE_MATCHER_VERSION: u8 = 3;
+const CACHE_MATCHER_VERSION: u8 = 4;
 const MAX_CACHED: usize = 2000;
 const CHINESE_KEY: &str = "\u{1f}cn";
 const APPLE_KEY: &str = "\u{1f}am";
