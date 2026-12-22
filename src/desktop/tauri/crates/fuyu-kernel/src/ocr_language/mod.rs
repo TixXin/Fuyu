@@ -59,10 +59,10 @@ pub fn status(recognizers: Recognizers) -> OcrLanguageStatus {
 
 pub fn register(
     table: &mut crate::commands::CommandTable,
-    read_recognizers: impl Fn() -> Recognizers + Send + Sync + 'static,
+    read_recognizers: impl Fn() -> Option<Recognizers> + Send + Sync + 'static,
 ) -> Result<(), String> {
     table.register_typed("ocr_language_status", move |_: serde_json::Value, _| {
-        Ok(status(read_recognizers()))
+        Ok(read_recognizers().map(status))
     })?;
     Ok(())
 }

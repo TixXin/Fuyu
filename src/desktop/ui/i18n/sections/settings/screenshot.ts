@@ -57,6 +57,7 @@ export type SettingsScreenshotText = {
   readLanguages: string;
   readLanguagesHint: string;
   readLanguagesStatus: (names: string[], english: string | false | null) => string;
+  readLanguagesNone: string;
   readOpenLanguages: string;
   askTitle: string;
   askAi: string;
@@ -168,6 +169,7 @@ export const zhCN: SettingsScreenshotText = {
     if (english === false) return `${installed}没有英语，所以认英文会把单词拆开、漏词。到 Windows 设置的「时间和语言 → 语言和区域」添加「英语（美国）」，不用设成显示语言；装好后回到这里会看到它，整行的英文就交给它认，浮屿不用重启。`;
     return english ? `${installed}整行的英文交给「${english}」认，带中文的行不变。` : installed;
   },
+  readLanguagesNone: "现在一种也没装，所以截图里的字都认不出来。到 Windows 设置的「时间和语言 → 语言和区域」添加要认的语言，装好后回到这里会看到它，浮屿不用重启。",
   readOpenLanguages: "打开语言设置",
   askTitle: "截图问 AI",
   askAi: "选区工具栏显示「问 AI」",
@@ -279,6 +281,7 @@ export const en: SettingsScreenshotText = {
     if (english === false) return `${installed} English is not among them, so English comes out with split and missing words. In Windows Settings, under Time & language, Language & region, add English (United States); it does not have to be the display language. Once it shows up here, whole lines of English are read with it, with no restart.`;
     return english ? `${installed} Whole lines of English are read with ${english}; lines with Chinese are unchanged.` : installed;
   },
+  readLanguagesNone: "None is installed now, so no text in screenshots can be read. In Windows Settings, under Time & language, Language & region, add the languages you want to read. Once they show up here, they work with no restart.",
   readOpenLanguages: "Open language settings",
   askTitle: "Ask AI about a screenshot",
   askAi: "Show Ask AI on the selection toolbar",

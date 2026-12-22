@@ -40,12 +40,14 @@ fn sample_png(width: u32, height: u32) -> Vec<u8> {
 fn platform_ocr_and_device_use_commands_run_through_command_table() {
     let mut table = CommandTable::new();
     platform_support::register(&mut table, || true).unwrap();
-    ocr_language::register(&mut table, || Recognizers {
-        engine: Some("zh-Hans-CN".into()),
-        installed: vec![
-            Recognizer { tag: "zh-Hans-CN".into(), name: "Chinese".into() },
-            Recognizer { tag: "en-US".into(), name: "English".into() },
-        ],
+    ocr_language::register(&mut table, || {
+        Some(Recognizers {
+            engine: Some("zh-Hans-CN".into()),
+            installed: vec![
+                Recognizer { tag: "zh-Hans-CN".into(), name: "Chinese".into() },
+                Recognizer { tag: "en-US".into(), name: "English".into() },
+            ],
+        })
     })
     .unwrap();
     device_use::register(&mut table, || device_use::DeviceUse {
@@ -64,6 +66,17 @@ fn platform_ocr_and_device_use_commands_run_through_command_table() {
 
     let devices = table.call("get_device_use", Value::Null).unwrap();
     assert_eq!(devices, json!({ "camera": ["Zoom"], "microphone": ["Discord"] }));
+}
+
+#[test]
+fn unreadable_recognizers_are_not_reported_as_none_installed() {
+    let status = |read: fn() -> Option<Recognizers>| {
+        let mut table = CommandTable::new();
+        ocr_language::register(&mut table, read).unwrap();
+        table.call("ocr_language_status", Value::Null).unwrap()
+    };
+    assert_eq!(status(|| None), Value::Null);
+    assert_eq!(status(|| Some(Recognizers::default()))["installed"], json!([]));
 }
 
 #[test]

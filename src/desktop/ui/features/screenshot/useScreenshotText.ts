@@ -2,6 +2,7 @@ import { translatorV1 } from "@fuyu/plugin-services";
 import { useEffect, useState } from "react";
 import { useErrorText, useTranslation } from "../../i18n";
 import { loadSettings } from "../../lib/ai-services/storage";
+import { isMacOS } from "../../lib/platform";
 import { saveTranslationHandoff } from "../../lib/translation-handoff/storage";
 import { planAutoTranslation, translateWithAutoDirection } from "../../utils/translationDirection.mjs";
 import { windowServices } from "../plugin-kernel/services";
@@ -38,6 +39,17 @@ export function useScreenshotText() {
       }, PEEK_MS);
     };
 
+    const showEmpty = (id: number, line: string) => {
+      show(id, line);
+      if (isMacOS) return;
+      getOcrLanguageStatus().then(
+        (status) => {
+          if (status?.installed.length === 0) show(id, t.screenshot.noTextLanguage);
+        },
+        (error: unknown) => console.error("Failed to read the text recognition languages", error),
+      );
+    };
+
     const failed = (error: unknown) => {
       if ((error as { code?: unknown } | null)?.code === "no-secret") return t.translator.configureSecret;
       return oneLine(serviceFailed(error, t.screenshot.translateOff, errorText));
@@ -45,9 +57,13 @@ export function useScreenshotText() {
 
     void listenScreenshotText((event) => {
       const text = event.payload.trim();
-      if (text) saveTranslationHandoff(text, "");
       const id = ++request;
-      show(id, text ? t.screenshot.textCopied(oneLine(text)) : t.screenshot.noText);
+      if (!text) {
+        showEmpty(id, t.screenshot.noText);
+        return;
+      }
+      saveTranslationHandoff(text, "");
+      show(id, t.screenshot.textCopied(oneLine(text)));
       if (warnedWeakEnglish || !looksEnglish(text)) return;
       getOcrLanguageStatus().then(
         (status) => {
@@ -63,7 +79,7 @@ export function useScreenshotText() {
       const text = payload.trim();
       const id = ++request;
       if (!text) {
-        show(id, t.translator.nothingToTranslate);
+        showEmpty(id, t.translator.nothingToTranslate);
         return;
       }
       const settings = loadSettings();

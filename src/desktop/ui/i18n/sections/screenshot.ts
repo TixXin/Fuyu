@@ -67,6 +67,7 @@ export type ScreenshotText = {
   textCopied: (line: string) => string;
   textCopiedWeakEnglish: string;
   noText: string;
+  noTextLanguage: string;
   translateOff: string;
   shelfOff: string;
   redact: string;
@@ -281,6 +282,7 @@ export const zhCN: ScreenshotText = {
   textCopied: (line) => `已复制识别的文字：${line}`,
   textCopiedWeakEnglish: "已复制。英文可能认错：Windows 没装英语的文字识别，解决办法在设置的「截图」里",
   noText: "截图里没有识别到文字",
+  noTextLanguage: "认不了字：Windows 没装文字识别的语言，解决办法在设置的「截图」里",
   translateOff: "AI 服务当前不可用，暂时无法翻译截图",
   shelfOff: "文件中转已关闭",
   longShot: "长截图（自动往下滚动拼接，也可以自己滚）",
@@ -549,6 +551,7 @@ export const en: ScreenshotText = {
   textCopied: (line) => `Copied the text: ${line}`,
   textCopiedWeakEnglish: "Copied. English may be misread: Windows has no English text recognition. See Settings, Screenshot.",
   noText: "No text found in the screenshot",
+  noTextLanguage: "Text cannot be read: Windows has no text recognition language. See Settings, Screenshot.",
   translateOff: "AI services is unavailable, so screenshots can't be translated right now",
   shelfOff: "The file shelf is off",
   longShot: "Long screenshot (scrolls and stitches; you can scroll yourself too)",
