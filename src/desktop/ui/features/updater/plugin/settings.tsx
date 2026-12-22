@@ -1,9 +1,11 @@
+import { lazy } from "react";
 import { settingsSections } from "../../plugin-kernel/settingsSlots";
 import { CommunitySection } from "../community/CommunitySection";
-import { ContributorsSection } from "../contributors/ContributorsSection";
 import { UpdateSettingsSection } from "../UpdateSettingsSection";
 import { VersionHistory } from "../VersionHistory";
 import { OWNER } from "./owner.ts";
+
+const ContributorsSection = lazy(() => import("../contributors/ContributorsSection").then((m) => ({ default: m.ContributorsSection })));
 
 function HistorySection() {
   return <VersionHistory />;
