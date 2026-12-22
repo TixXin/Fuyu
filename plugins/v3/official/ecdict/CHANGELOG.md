@@ -1,5 +1,13 @@
 # 更新记录 · Changelog
 
+## 1.0.4
+
+- 修复不少变形词查到错误原形的问题，例如 `using` 查成 us、`died` 查成 di、`hoped` 查成 hop。
+- 从网页或文档里复制的弯撇号（`don’t`）也能查到了。
+
+- Fixed many inflected words leading to the wrong base word, such as `using` to us, `died` to di and `hoped` to hop.
+- Words copied with a curly apostrophe (`don’t`) are now found.
+
 ## 1.0.3
 
 - 改为按需激活并在闲置 15 分钟后休眠（`activation: ["extends:translator/v1"]`、`idleUnload: "15m"`）：首次调用翻译引擎时加载词库索引，闲置后自动释放内存。

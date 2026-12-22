@@ -100,3 +100,9 @@ test("dictionary: inflected words lead to their own base word", () => {
   };
   for (const [word, base] of Object.entries(expected)) assert.equal(lemma(word), base, word);
 });
+
+test("dictionary: a curly apostrophe finds the same entry as a straight one", () => {
+  const engine = loadDefaultEcdictEngine();
+  assert.equal(engine.translate("don’t"), engine.translate("don't"));
+  assert.doesNotMatch(engine.translate("don’t"), /未在离线词典中找到/);
+});
