@@ -1,35 +1,16 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { commandsV1 } from "../services.mjs";
+import { PEER_WINDOW } from "../protocol.mjs";
 import { pluginId } from "./clients.mjs";
 import { CommandViews } from "./command-views-host.mjs";
+import { applyOverride, readOverrides, writeOverrides } from "./keybinding-overrides.mjs";
+import { assertSafeKey } from "./object-keys.mjs";
 import { entryOf, installInjectableAccessor } from "./owner.mjs";
 import { serviceError } from "./services.mjs";
 import { SOURCE } from "./sources.mjs";
 import { INTERNAL } from "./status.mjs";
 
 export const KEYBINDINGS_FILE = "keybindings.json";
-
-function readOverrides(file) {
-  try {
-    const parsed = JSON.parse(readFileSync(file, "utf8"));
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-    const clean = {};
-    for (const [plugin, map] of Object.entries(parsed)) {
-      if (!map || typeof map !== "object" || Array.isArray(map)) continue;
-      const entries = Object.entries(map).filter(([, val]) => typeof val === "string");
-      if (entries.length > 0) clean[plugin] = Object.fromEntries(entries);
-    }
-    return clean;
-  } catch {
-    return {};
-  }
-}
-
-function writeOverrides(file, overrides) {
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, `${JSON.stringify(overrides, null, 2)}\n`);
-}
 
 function fileHandlersFor(meta, commandId) {
   const handlers = (meta?.fileHandlers ?? [])
@@ -82,8 +63,8 @@ export class Commands {
     if (this.services) {
       this.handle = this.services.provideBuiltin(ctx, commandsV1, {
         list: () => this.list(),
-        run: (params) => this.run(params),
-        setKeybinding: (params) => this.setKeybinding(params),
+        run: (params, caller) => this.run(params, caller),
+        setKeybinding: (params, caller) => this.setKeybinding(params, caller),
         view: (params) => this.views.view(params),
         action: (params) => this.views.action(params),
         closeView: (params) => this.views.closeView(params),
@@ -284,12 +265,13 @@ export class Commands {
     return { items: this.rawItems() };
   }
 
-  async run(params = {}) {
+  async run(params = {}, caller = null) {
     const plugin = params?.plugin;
     const command = params?.command;
     if (typeof plugin !== "string" || !plugin || typeof command !== "string" || !command) {
       throw serviceError("bad-params", "commands.run needs { plugin, command }");
     }
+    if (caller?.window === PEER_WINDOW && caller.plugin !== plugin) throw serviceError("forbidden", "a plugin installed by hand can only run its own commands", { plugin, command });
     let entry = this.registered.get(plugin)?.get(command);
     const waking = entry ? null : this.activate?.(plugin, command);
     if (waking) {
@@ -310,7 +292,8 @@ export class Commands {
     }
   }
 
-  async setKeybinding(params = {}) {
+  async setKeybinding(params = {}, caller = null) {
+    if (caller && (caller.plugin || !caller.window)) throw serviceError("forbidden", "only Fuyu's own windows can change keybindings");
     const { plugin, command, keybinding } = params ?? {};
     if (typeof plugin !== "string" || !plugin || typeof command !== "string" || !command) {
       throw serviceError("bad-params", "commands.setKeybinding needs { plugin, command, keybinding }");
@@ -318,15 +301,7 @@ export class Commands {
     if (keybinding !== null && typeof keybinding !== "string") {
       throw serviceError("bad-params", "keybinding must be a string or null");
     }
-    if (keybinding === null) {
-      if (this.overrides[plugin]) {
-        delete this.overrides[plugin][command];
-        if (Object.keys(this.overrides[plugin]).length === 0) delete this.overrides[plugin];
-      }
-    } else {
-      this.overrides[plugin] ??= {};
-      this.overrides[plugin][command] = keybinding;
-    }
+    applyOverride(this.overrides, assertSafeKey(plugin, "commands.setKeybinding plugin"), assertSafeKey(command, "commands.setKeybinding command"), keybinding);
     writeOverrides(this.file, this.overrides);
     await this.syncHotkeys();
     const result = this.list();

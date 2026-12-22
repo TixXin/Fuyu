@@ -2,6 +2,7 @@ import { CONTRIBUTION_ID, SERVICE_NAME, isJsonValue, validateExtensionSchema, va
 import { ownsService } from "@fuyu/plugin-manifest/names";
 import { defineService } from "../services.mjs";
 import { pluginId } from "../host/clients.mjs";
+import { setOwn } from "../host/object-keys.mjs";
 import { entryOf } from "../host/owner.mjs";
 import { serviceError } from "../host/services.mjs";
 import { SOURCE } from "../host/sources.mjs";
@@ -50,7 +51,7 @@ export function sanitizeRemotePayload(value) {
   const out = {};
   for (const [k, v] of Object.entries(value)) {
     const clean = sanitizeRemotePayload(v);
-    if (clean !== undefined) out[k] = clean;
+    if (clean !== undefined) setOwn(out, k, clean);
   }
   return out;
 }

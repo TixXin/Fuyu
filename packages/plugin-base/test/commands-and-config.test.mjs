@@ -120,6 +120,9 @@ test("commands/v1 lists declared commands of disabled plugins, runs active ones,
     },
   });
 
+  const setKeybinding = (params) => host.serviceHub.callFromWindow({ service: "commands/v1", method: "setKeybinding", params }, "settings");
+  await assert.rejects(client.setKeybinding({ plugin: "@ann/alpha", command: "quick-open", keybinding: "Alt+K" }), { code: "forbidden" });
+
   const listed = await client.list();
   const byKey = Object.fromEntries(listed.items.map((item) => [`${item.pluginId}:${item.id}`, item]));
   assert.equal(byKey["@ann/alpha:quick-open"].active, true);
@@ -136,14 +139,14 @@ test("commands/v1 lists declared commands of disabled plugins, runs active ones,
   await assert.rejects(client.run({ plugin: "@ann/beta", command: "sleep" }), { code: "not-running" });
 
   conflictMap = { "@ann/alpha": ["Alt+K"] };
-  const rebound = await client.setKeybinding({ plugin: "@ann/alpha", command: "quick-open", keybinding: "Alt+K" });
+  const rebound = await setKeybinding({ plugin: "@ann/alpha", command: "quick-open", keybinding: "Alt+K" });
   const quickRebound = rebound.items.find((item) => item.pluginId === "@ann/alpha" && item.id === "quick-open");
   assert.equal(quickRebound.keybinding, "Alt+K");
   assert.equal(quickRebound.defaultKeybinding, "Alt+O");
   assert.deepEqual(quickRebound.conflicts, ["Alt+K"]);
   assert.ok(changedEvents.length >= 1);
 
-  const cleared = await client.setKeybinding({ plugin: "@ann/alpha", command: "quick-open", keybinding: "" });
+  const cleared = await setKeybinding({ plugin: "@ann/alpha", command: "quick-open", keybinding: "" });
   const quickCleared = cleared.items.find((item) => item.pluginId === "@ann/alpha" && item.id === "quick-open");
   assert.equal(quickCleared.keybinding, null);
   assert.equal(quickCleared.defaultKeybinding, "Alt+O");
@@ -152,7 +155,7 @@ test("commands/v1 lists declared commands of disabled plugins, runs active ones,
   });
 
   conflictMap = {};
-  const restored = await client.setKeybinding({ plugin: "@ann/alpha", command: "quick-open", keybinding: null });
+  const restored = await setKeybinding({ plugin: "@ann/alpha", command: "quick-open", keybinding: null });
   const quickRestored = restored.items.find((item) => item.pluginId === "@ann/alpha" && item.id === "quick-open");
   assert.equal(quickRestored.keybinding, "Alt+O");
   assert.deepEqual(quickRestored.conflicts, []);

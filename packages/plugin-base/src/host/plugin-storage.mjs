@@ -4,6 +4,7 @@ import { pluginStorageV1 } from "../services.mjs";
 import { isPlainObject } from "./config-schema.mjs";
 import { pluginId } from "./clients.mjs";
 import { dataDirOf } from "./data.mjs";
+import { setOwn } from "./object-keys.mjs";
 import { installInjectableAccessor } from "./owner.mjs";
 import { serviceError } from "./services.mjs";
 
@@ -26,7 +27,7 @@ function jsonOnly(value, path) {
   if (proto === Object.prototype || proto === null) {
     const next = {};
     for (const [field, item] of Object.entries(value)) {
-      if (item !== undefined) next[field] = jsonOnly(item, `${path}.${field}`);
+      if (item !== undefined) setOwn(next, field, jsonOnly(item, `${path}.${field}`));
     }
     return next;
   }
@@ -57,7 +58,7 @@ export function cleanValues(values) {
   if (!isPlainObject(values)) throw serviceError("bad-params", "plugin-storage needs values as an object of keys");
   const next = {};
   for (const key of Object.keys(values).sort()) {
-    if (values[key] !== undefined) next[checkKey(key)] = jsonOnly(values[key], key);
+    if (values[key] !== undefined) setOwn(next, checkKey(key), jsonOnly(values[key], key));
   }
   const size = bytesOf(JSON.stringify(next));
   if (size > MAX_STORAGE_BYTES) {
@@ -218,7 +219,7 @@ export class PluginStorage {
     const next = { ...this.read(id) };
     for (const [key, value] of Object.entries(patch)) {
       if (value === undefined) delete next[key];
-      else next[key] = value;
+      else setOwn(next, key, value);
     }
     return this.write(id, cleanValues(next), origin);
   }
