@@ -7,6 +7,7 @@ import { dryRunShortage, rerunStarved, runShortage, starvedRun } from "../../../
 import { waitFor } from "../../../scripts/mq/wait.mjs";
 import { downloadCiBuild } from "../../../scripts/release/ci-build.mjs";
 import { createClock } from "../../../scripts/release/timing.mjs";
+import { REVISION, withCiRun } from "../release/fakeCiRun.mjs";
 
 const NO_RUNNER = "The job was not acquired by Runner of type hosted even after multiple attempts";
 const job = (name, id) => ({ name, url: `https://github.com/o/r/actions/runs/45/job/${id}` });
@@ -48,13 +49,13 @@ test("the release reruns a CI build GitHub cancelled for lack of a runner, then 
   const dir = mkdtempSync(join(tmpdir(), "fuyu-shortage-"));
   try {
     const watches = [1, 0];
-    const run = (_command, args) => ({ status: args[1] === "watch" ? watches.shift() : 0, stdout: args[1] === "view" ? JSON.stringify({ status: "completed", conclusion: "cancelled" }) : "", stderr: "" });
+    const ci = withCiRun((_command, args) => ({ status: args[1] === "watch" ? watches.shift() : 0, stdout: args[1] === "view" ? JSON.stringify({ status: "completed", conclusion: "cancelled" }) : "", stderr: "" }), { id: 8, workflow: "release-macos.yml", version: "0.4.0-beta.2", artifact: "a" });
     const asked = [];
     const shortage = (_run, repo, id) => asked.push(`${repo}#${id}`) > 0;
     const log = console.log;
     console.log = () => {};
     try {
-      const problem = downloadCiBuild(run, { workflow: "w", label: "macOS", repo: "o/r", artifact: "a", runId: 8, dir, clock: createClock({ log: () => {} }), wait: () => {}, shortage });
+      const problem = downloadCiBuild(ci.run, { workflow: "release-macos.yml", label: "macOS", repo: "o/r", artifact: "a", runId: 8, revision: REVISION, version: "0.4.0-beta.2", dir, clock: createClock({ log: () => {} }), wait: () => {}, shortage, fetchZip: ci.fetchZip });
       assert.equal(problem, null);
     } finally {
       console.log = log;

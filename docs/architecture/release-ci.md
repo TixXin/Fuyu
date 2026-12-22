@@ -30,6 +30,18 @@ Environment `release` 只允许 `main`（2026-11-14 建）。Environment 里的�
 
 同一天用 `pnpm release --no-upload` 走了一遍 Windows：CI 构建（run 43555842665，没有缓存约 11 分钟），下载到 `target/publish/release`，本机签出 EXE、MSI 的 `.sig`，`latest.json` 有三个 Windows 条目。第一次真正用这套流程发版时，再看测试版通道能不能从 CI 构建的包更新上来。
 
+## 签名前核对（D258，2026-12-21）
+
+私钥留在本机挡住了「偷私钥」，挡不住「借私钥签」：本机会给 runner 编出的东西签名。所以签名前先确认产物来自这次发版派出的那次运行：
+
+- 两个构建工作流的 `run-name` 是 `<工作流名> <版本号> at <提交>`，由 GitHub 在运行开始前按输入算出。`pnpm release`、`release:prebuild` 按这个标题认领运行，不再只认「这之后最新的一次」，两人同一分钟触发也不会认错。
+- 下载前用 `gh api` 读运行（`scripts/release/ci-artifact.mjs`）：工作流文件是 `.github/workflows/release-windows.yml` / `release-macos.yml`、`workflow_dispatch`、`main`、标题对得上版本号和提交、触发人是本机 `gh` 登录的账号、运行成功，`head_sha` 在 `main` 里。不要求 `head_sha` 等于要发的提交：工作流从 `main` 派发，`head_sha` 是派发时 `main` 的最新提交（工作流文件取自那里），要编的提交走 `revision` 输入，预构建时它还在 `land/…` 分支上。复用的运行按当初派发它的提交核对（`prebuild.json` 的 `revisions`）。
+- 产物不再用 `gh run download`，改为按 artifact 下载 zip，SHA-256 和 GitHub 记录的 `digest` 一致才解压，文件名带 `..` 或绝对路径的拒绝。
+- 发布相关四个工作流的 actions 都钉到 40 位提交 SHA，注释写对应的版本；升级时一起改 SHA 和注释。
+- Homebrew tap：写之前核对 Release 已公开、不是测试版、标签和版本号一致，cask 的 SHA-256 和本机 dmg 一致（手动重跑时下载发布页上的 dmg 来比）；写之后核对这次提交只改了 `Casks/fuyu.rb`。
+
+这些只证明「产物来自本仓库 `main` 上的这个工作流、编的是这个提交」，runner 上某个 action 被投毒时照样会被签。还要靠仓库设置：Mac 证书和公证密钥移进 Environment `release` 并加审批人、打开不可变发布、给 `v*` 和 `beta-channel` 加标签规则、给 `TixXin/homebrew-fuyu` 的 `main` 加保护、打开「必须钉 SHA」。
+
 ## 谁能做什么
 
 | 谁 | 能做的 |

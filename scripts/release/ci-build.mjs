@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { runShortage } from "../mq/runnerShortage.mjs";
+import { checkCiRun, ciRunTitle, downloadArtifact, fetchArtifactZip } from "./ci-artifact.mjs";
 import { commandLine } from "./command-line.mjs";
 import { dispatchedRun, sleep, watchRun } from "./smoke-test.mjs";
 import { clockText, releaseClock, sizeText } from "./timing.mjs";
@@ -39,11 +40,11 @@ export function startCiBuild(run, { workflow, repo, revision, version }) {
   return { since };
 }
 
-export function findCiRun(run, { workflow, repo, since }) {
+export function findCiRun(run, { workflow, repo, since, title }) {
   for (let attempt = 0; attempt < 12; attempt += 1) {
     sleep(5000);
-    const listed = run("gh", ["run", "list", "--repo", repo, "--workflow", workflow, "--limit", "5", "--json", "databaseId,createdAt,event,url"], { capture: true, allowFailure: true });
-    const found = listed.status === 0 ? dispatchedRun(JSON.parse(listed.stdout || "[]"), since) : null;
+    const listed = run("gh", ["run", "list", "--repo", repo, "--workflow", workflow, "--limit", "20", "--json", "databaseId,createdAt,event,url,displayTitle"], { capture: true, allowFailure: true });
+    const found = listed.status === 0 ? dispatchedRun(JSON.parse(listed.stdout || "[]"), since, title) : null;
     if (found) return found;
   }
   return null;
@@ -58,8 +59,15 @@ export function dirBytes(dir) {
   return total;
 }
 
-export function downloadCiBuild(run, { workflow, label, repo, artifact, since, runId, dir, clock = releaseClock, wait = sleep, now = Date.now, onBuilt = null, shortage = runShortage, limit = SHORTAGE_LIMIT_MS, until = giveUpAt() }) {
-  const found = runId ? { databaseId: runId, url: `https://github.com/${repo}/actions/runs/${runId}` } : findCiRun(run, { workflow, repo, since });
+export function downloadCiBuild(run, { workflow, label, repo, artifact, since, runId, revision, version, dir, clock = releaseClock, wait = sleep, now = Date.now, onBuilt = null, shortage = runShortage, limit = SHORTAGE_LIMIT_MS, until = giveUpAt(), fetchZip = fetchArtifactZip }) {
+  let found = runId ? { databaseId: runId, url: `https://github.com/${repo}/actions/runs/${runId}` } : null;
+  if (!found) {
+    try {
+      found = findCiRun(run, { workflow, repo, since, title: ciRunTitle(workflow, version, revision) });
+    } catch (error) {
+      return error.message;
+    }
+  }
   if (!found) return `${workflow} was started but its run did not show up within a minute`;
   console.log(`${clock.stamp()} ${label} build running: ${found.url}`);
   const deadline = until ?? now() + limit;
@@ -71,18 +79,14 @@ export function downloadCiBuild(run, { workflow, label, repo, artifact, since, r
     wait(15000);
   }
   clock.done(`${label} build`, `The ${label} build finished on GitHub Actions.`);
+  const mismatch = checkCiRun(run, { repo, id: found.databaseId, workflow, revision, version });
+  if (mismatch) return `refusing to sign the ${label} build, the run is not the one this release started (${mismatch}): ${found.url}`;
   onBuilt?.(found);
   mkdirSync(dir, { recursive: true });
   const before = dirBytes(dir);
   const started = now();
-  let downloaded = null;
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    if (attempt > 0) wait(10000);
-    downloaded = run("gh", ["run", "download", String(found.databaseId), "--repo", repo, "--name", artifact, "--dir", dir], { capture: true, allowFailure: true });
-    if (downloaded.status === 0) {
-      clock.done(`${label} download`, `Downloaded the ${label} build: ${sizeText(dirBytes(dir) - before, now() - started)}${attempt > 0 ? `, try ${attempt + 1}` : ""}.`);
-      return null;
-    }
-  }
-  return `could not download the ${label} build: ${downloaded.stderr.trim()}`;
+  const problem = downloadArtifact(run, { repo, id: found.databaseId, artifact, dir, fetchZip, wait });
+  if (problem) return `could not download the ${label} build: ${problem}`;
+  clock.done(`${label} download`, `Downloaded the ${label} build, its SHA-256 matches what GitHub recorded: ${sizeText(dirBytes(dir) - before, now() - started)}.`);
+  return null;
 }

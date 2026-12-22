@@ -30,6 +30,10 @@ export const PLATFORMS = {
   mac: { label: "macOS", clear: ["."] },
 };
 
+export function builtRevision(record, platform) {
+  return record?.revisions?.[platform] ?? record?.revision;
+}
+
 export function prefetchDir(record, root = PREFETCH_ROOT) {
   return join(root, String(record.windows));
 }
@@ -166,7 +170,7 @@ function childRun(command, args, options = {}, deadline = Infinity) {
   return { status: result.status ?? 1, stdout: result.stdout ?? "", stderr: result.stderr ?? result.error?.message ?? "" };
 }
 
-function fetchOne(platform, runId, version, base, { timeoutMs = DEFAULT_PREFETCH_TIMEOUT_MS } = {}) {
+function fetchOne(platform, runId, version, revision, base, { timeoutMs = DEFAULT_PREFETCH_TIMEOUT_MS } = {}) {
   const dir = join(base, platform);
   rmSync(dir, { recursive: true, force: true });
   const deadline = Number.isFinite(timeoutMs) && timeoutMs > 0 ? Date.now() + timeoutMs : Infinity;
@@ -177,7 +181,7 @@ function fetchOne(platform, runId, version, base, { timeoutMs = DEFAULT_PREFETCH
     const finish = platform === "windows" ? finishWindowsBuild : finishMacBuild;
     const onBuilt = platform === "windows" ? () => startSmokeAhead(base, runId, run) : null;
     const local = platform === "mac" && process.platform === "darwin" ? { problem: () => localMacProblem(run), build: () => "GitHub had no macOS runner free; pnpm release builds the Mac version on this machine instead" } : null;
-    problem = finish(run, { repo: REPO, version, runId, releaseDir: dir, dir, onBuilt, local });
+    problem = finish(run, { repo: REPO, version, revision, runId, releaseDir: dir, dir, onBuilt, local });
   } catch (error) {
     problem = error.message;
   }
@@ -246,7 +250,7 @@ export async function prefetch(
 
   try {
     const promises = targetPlatforms.map((platform) => new Promise((resolve) => {
-      const child = spawn(process.execPath, [script, "one", platform, String(record[platform]), record.version, base], {
+      const child = spawn(process.execPath, [script, "one", platform, String(record[platform]), record.version, base, builtRevision(record, platform) ?? ""], {
         stdio: "inherit",
         windowsHide: true,
         detached: process.platform !== "win32",
@@ -329,13 +333,13 @@ export function forgetPrefetch(root = PREFETCH_ROOT) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [command, ...rest] = process.argv.slice(2);
   if (command === "one") {
-    const [platform, runId, version, base] = rest;
+    const [platform, runId, version, base, revision] = rest;
     const timeoutMs = readPositiveInt(process.env.FUYU_PREFETCH_TIMEOUT_MS, DEFAULT_PREFETCH_TIMEOUT_MS);
     const parentPid = readPositiveInt(process.env.FUYU_PREFETCH_PARENT_PID, 0);
     const pollMs = readPositiveInt(process.env.FUYU_PREFETCH_PARENT_POLL_MS, DEFAULT_PARENT_POLL_MS);
     const guard = startExitGuard({ timeoutMs, parentPid, pollMs });
     try {
-      process.exitCode = fetchOne(platform, Number(runId), version, base, { timeoutMs });
+      process.exitCode = fetchOne(platform, Number(runId), version, revision, base, { timeoutMs });
     } finally {
       await guard.stop();
     }
@@ -344,7 +348,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.log(ok ? "\n✓ Both builds are downloaded and signed; pnpm release will use them." : "\n✗ Some downloads failed; pnpm release will download them again.");
     process.exitCode = ok ? 0 : 1;
   } else {
-    console.error("usage: node scripts/release/prefetch.mjs one <platform> <runId> <version> <dir> | all <record> [root]");
+    console.error("usage: node scripts/release/prefetch.mjs one <platform> <runId> <version> <dir> <revision> | all <record> [root]");
     process.exitCode = 1;
   }
 }

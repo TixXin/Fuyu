@@ -267,7 +267,7 @@ if (stagedMsix) console.log(`Microsoft Store package ready: ${stagedMsix} (uploa
 
 updateBetaChannel(revision, steps);
 verifyChannels(steps);
-updateHomebrewTap(steps);
+updateHomebrewTap({ ...steps, dmg: mac?.dmg });
 if (issueComments) await tellShippedIssues(revision, steps);
 releaseClock.mark("issue comments");
 if (shareImage) renderShareImage(steps);

@@ -94,9 +94,9 @@ export function checkWindowsBuild(releaseDir, version, { clock = releaseClock, s
   return null;
 }
 
-export function finishWindowsBuild(run, { repo, version, since, runId, releaseDir, clock = releaseClock, onBuilt = null }) {
+export function finishWindowsBuild(run, { repo, version, revision, since, runId, releaseDir, clock = releaseClock, onBuilt = null }) {
   clearWindowsBuild(releaseDir);
-  const problem = downloadCiBuild(run, { workflow: WINDOWS_WORKFLOW, label: "Windows", repo, artifact: windowsArtifact(version), since, runId, dir: releaseDir, clock, onBuilt });
+  const problem = downloadCiBuild(run, { workflow: WINDOWS_WORKFLOW, label: "Windows", repo, artifact: windowsArtifact(version), since, runId, revision, version, dir: releaseDir, clock, onBuilt });
   if (problem) return problem;
   return checkWindowsBuild(releaseDir, version, { clock });
 }

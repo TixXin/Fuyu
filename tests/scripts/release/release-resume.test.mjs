@@ -7,6 +7,7 @@ import { downloadCiBuild, giveUpAt, GIVE_UP_ENV, SHORTAGE_LIMIT_MS } from "../..
 import { dropRun, matchingPrebuild, readPrebuild, rememberBuild, reusedRuns } from "../../../scripts/release/prebuild.mjs";
 import { takePrefetched } from "../../../scripts/release/prefetch.mjs";
 import { createClock } from "../../../scripts/release/timing.mjs";
+import { REVISION, withCiRun } from "./fakeCiRun.mjs";
 
 const NO_RUNNER = "The job was not acquired by Runner of type hosted even after multiple attempts";
 const MINUTE = 60_000;
@@ -47,7 +48,8 @@ test("a Mac build GitHub keeps cancelling for want of a runner is rerun past the
   const dir = mkdtempSync(join(tmpdir(), "fuyu-resume-"));
   try {
     const { run, reruns } = starvedGitHub([1, 1, 1, 1, 0]);
-    const problem = quietly(() => downloadCiBuild(run, { workflow: "w", label: "macOS", repo: "o/r", artifact: "a", runId: 8, dir, clock: createClock({ log: () => {} }), wait: () => {}, now: every16Minutes(), until: null }));
+    const ci = withCiRun(run, { id: 8, workflow: "release-macos.yml", version: "0.4.0-beta.2", artifact: "a" });
+    const problem = quietly(() => downloadCiBuild(ci.run, { workflow: "release-macos.yml", label: "macOS", repo: "o/r", artifact: "a", runId: 8, revision: REVISION, version: "0.4.0-beta.2", dir, clock: createClock({ log: () => {} }), wait: () => {}, now: every16Minutes(), until: null, fetchZip: ci.fetchZip }));
     assert.equal(problem, null);
     assert.equal(reruns.length, 4);
   } finally {

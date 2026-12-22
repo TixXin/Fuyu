@@ -42,7 +42,7 @@ test("release-windows.yml runs windows-release-smoke.ps1 after collect and befor
   const yml = readFileSync(RELEASE_WIN_YML, "utf8").replace(/\r\n/g, "\n");
   const collectAt = yml.indexOf('node scripts/release/windows-build.mjs collect "$env:VERSION"');
   const smokeAt = yml.indexOf("./scripts/ci/windows-release-smoke.ps1 -Exe out/fuyu.exe");
-  const uploadAt = yml.indexOf("uses: actions/upload-artifact@v4");
+  const uploadAt = yml.indexOf("uses: actions/upload-artifact@");
   assert.ok(collectAt !== -1, "expected collect step in release-windows.yml");
   assert.ok(smokeAt > collectAt, "expected windows-release-smoke.ps1 after collect");
   assert.ok(uploadAt > smokeAt, "expected upload-artifact after windows-release-smoke.ps1");
