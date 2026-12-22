@@ -272,3 +272,53 @@ fn an_island_on_one_of_two_identical_screens_keeps_its_share_of_the_width_when_t
         assert_eq!(settled(after, &[twin_after, changed], W).custom_position, after.custom_position);
     }
 }
+
+#[test]
+fn an_island_at_the_bottom_of_one_of_two_identical_screens_stays_there_when_that_screen_gets_smaller() {
+    let main = Screen { id: 2, frame: (0, 0, 2560, 1440), work: (0, 0, 2560, 1400), scale: 1.0 };
+    let beside = Screen { frame: (2560, 0, 2560, 1440), work: (2560, 0, 2560, 1400), ..main };
+    let main_small = Screen { frame: (0, 0, 1920, 1080), work: (0, 0, 1920, 1040), ..main };
+    let beside_small = Screen { frame: (1920, 0, 2560, 1440), work: (1920, 0, 2560, 1400), ..main };
+    let main_large = Screen { frame: (0, 0, 3840, 2160), work: (0, 0, 3840, 2120), ..main };
+    let beside_large = Screen { frame: (3840, 0, 2560, 1440), work: (3840, 0, 2560, 1400), ..main };
+
+    for (center, share) in [(1280, 0.5), (2200, 2200.0 / 2560.0)] {
+        let docked = settled(at(bottom(main, center)), &[main, beside], W);
+        for steps in [vec![[main_small, beside_small]], vec![[main_large, beside_large], [main, beside]], vec![[main_large, beside_large], [main_small, beside_small]]] {
+            let after = steps.iter().fold(docked, |state, screens| settled(state, screens, W));
+            let screen = steps.last().unwrap()[0];
+            let placed = after.placed_position().expect("still on the main screen");
+            assert!((center_x(placed, 1.0) - share * f64::from(screen.frame.2)).abs() <= 1.0, "{placed:?}");
+            assert_eq!((placed.y, placed.edge), (bottom(screen, 0).y, Some(Edge::Bottom)));
+            assert_eq!(placed.screen, Some(PositionScreen { id: 0, ..screen.mark() }));
+        }
+    }
+}
+
+#[test]
+fn an_island_goes_back_to_the_bottom_of_one_of_two_identical_screens_shorter_than_the_laptop() {
+    let main = Screen { id: 2, frame: (0, 0, 1920, 1080), work: (0, 0, 1920, 1080), scale: 1.0 };
+    let beside = Screen { frame: (1920, 0, 1920, 1080), work: (1920, 0, 1920, 1080), ..main };
+    let laptop_beside = Screen { id: 1, frame: (-1728, 0, 1728, 1117), work: (-1728, 0, 1728, 1117), scale: 1.0 };
+    let laptop_alone = Screen { frame: (0, 0, 1728, 1117), work: (0, 0, 1728, 1117), ..laptop_beside };
+
+    let docked = settled(at(bottom(main, 960)), &[main, laptop_beside, beside], W);
+    let unplugged = settled(docked, &[laptop_alone], W);
+    assert_eq!(unplugged.placed_position().map(|position| position.y), Some(bottom(laptop_alone, 0).y));
+    let back = settled(unplugged, &[main, laptop_beside, beside], W);
+    assert_eq!(back.placed_position(), docked.placed_position());
+    assert!(back.placed_position().is_some());
+}
+
+#[test]
+fn a_main_screen_that_grows_up_to_the_far_edge_of_its_twin_does_not_take_the_twins_island() {
+    let main = Screen { id: 2, frame: (0, 0, 1920, 1080), work: (0, 0, 1920, 1040), scale: 1.0 };
+    let beside = Screen { frame: (1920, 0, 1920, 1080), work: (1920, 0, 1920, 1040), ..main };
+    let main_large = Screen { frame: (0, 0, 3840, 2160), work: (0, 0, 3840, 2120), ..main };
+    let pushed = Screen { frame: (3840, 0, 1920, 1080), work: (3840, 0, 1920, 1040), ..main };
+
+    let docked = settled(at(bottom(beside, 2880)), &[main, beside], W);
+    let during = settled(docked, &[main_large, pushed], W);
+    assert_eq!(during.custom_position.and_then(|position| position.screen), Some(PositionScreen { id: 0, ..beside.mark() }));
+    assert_eq!(settled(during, &[main, beside], W).placed_position(), docked.placed_position());
+}

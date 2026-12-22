@@ -61,7 +61,8 @@ impl Screen {
 
     fn keeps_a_side(self, mark: PositionScreen) -> bool {
         let (left, top, width, _) = self.frame;
-        (left == mark.left || left + width == mark.left + mark.width) && mark.top.is_none_or(|marked| marked == top)
+        let same_right = left < 0 && left + width == mark.left + mark.width;
+        (left == mark.left || same_right) && mark.top.is_none_or(|marked| marked == top)
     }
 
     fn holds(self, position: IslandPosition, stage_width: f64) -> bool {
@@ -101,11 +102,14 @@ fn is_docked(position: IslandPosition) -> bool {
 }
 
 fn marked(mark: PositionScreen, screens: &[Screen]) -> Option<usize> {
-    let only = |fits: &dyn Fn(&Screen) -> bool| {
-        let mut same = (0..screens.len()).filter(|index| mark.id != 0 && screens[*index].id == mark.id && fits(&screens[*index]));
+    let only = |fits: &dyn Fn(Screen) -> bool| {
+        let mut same = (0..screens.len()).filter(|index| fits(screens[*index]));
         same.next().filter(|_| same.next().is_none())
     };
-    only(&|_| true).or_else(|| only(&|screen| screen.same_place(mark)))
+    if mark.id == 0 {
+        return only(&|screen| screen.same_place(mark)).or_else(|| only(&|screen| is_changed_twin(screen, mark, screens)));
+    }
+    only(&|screen| screen.id == mark.id).or_else(|| only(&|screen| screen.id == mark.id && screen.same_place(mark)))
 }
 
 fn screen_for(position: IslandPosition, screens: &[Screen], stage_width: f64) -> Option<usize> {
