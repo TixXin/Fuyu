@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use serde::Serialize;
 
 use super::specs::ImSourceSpec;
+use super::unread::UnreadBadge;
 use crate::integration_health::redact_sensitive_text;
 use crate::integration_health::{
     classify_error_code, HealthTracker, IntegrationHealth, IntegrationHealthStatus,
@@ -96,7 +97,7 @@ pub struct SourceState {
     last_toast_at: Option<i64>,
     last_flash_at: Option<i64>,
     flash_pending: bool,
-    unread: u32,
+    unread: UnreadBadge,
     pub last_packaged_aumid: Option<String>,
     health: HealthTracker,
     last_failure_recorded_at: Option<i64>,
@@ -113,7 +114,7 @@ impl SourceState {
             last_toast_at: None,
             last_flash_at: None,
             flash_pending: false,
-            unread: 0,
+            unread: UnreadBadge::default(),
             last_packaged_aumid: None,
             health: HealthTracker::new(),
             last_failure_recorded_at: None,
@@ -178,7 +179,7 @@ impl SourceState {
         self.last_toast_at = None;
         self.last_flash_at = None;
         self.flash_pending = false;
-        self.unread = 0;
+        self.unread = UnreadBadge::default();
         self.last_failure_recorded_at = None;
         self.health.reset_failures();
         self.snapshot.enabled = enabled;
@@ -406,13 +407,13 @@ impl SourceState {
             BadgeReading::NotInDock => {
                 self.snapshot.status = ImSourceStatus::Listening;
                 self.snapshot.error = None;
-                self.unread = 0;
+                self.unread.out_of_sight();
                 self.record_healthy(now_ms);
             }
             BadgeReading::Label(None) => {
                 self.snapshot.status = ImSourceStatus::Listening;
                 self.snapshot.error = None;
-                self.unread = 0;
+                self.unread.cleared(now_ms);
                 self.record_healthy(now_ms);
                 if self.auto_clear {
                     self.snapshot.items.retain(|item| item.created_at > now_ms);
@@ -423,7 +424,7 @@ impl SourceState {
                 self.snapshot.status = ImSourceStatus::Listening;
                 self.snapshot.error = None;
                 self.record_healthy(now_ms);
-                if unread > self.unread {
+                if self.unread.grew_to(unread, now_ms) {
                     let id = format!("{}:badge:{now_ms}", self.spec.id);
                     self.snapshot.items.insert(
                         0,
@@ -439,7 +440,6 @@ impl SourceState {
                     self.snapshot.items.truncate(MAX_ITEMS);
                     newest_id = Some(id);
                 }
-                self.unread = unread;
             }
         }
         if self.snapshot == before && newest_id.is_none() {

@@ -293,6 +293,7 @@ fn macos_badge_transitions_track_rising_unread_and_auto_clear() {
     state.set_enabled(true);
     state.auto_clear = true;
 
+    assert!(state.apply_badge(BadgeReading::Label(None), 500).newest_id.is_none());
     let first = state.apply_badge(BadgeReading::Label(Some("2".into())), 1_000);
     assert!(first.changed);
     assert_eq!(first.newest_id.as_deref(), Some("discord:badge:1000"));
@@ -365,4 +366,20 @@ fn im_source_health_tracks_errors_with_redaction_sampling_and_recovery() {
     assert_eq!(state.snapshot.health.consecutive_failures, 0);
     assert_eq!(state.snapshot.health.first_failure_at, None);
     assert_eq!(state.snapshot.health.last_success_at, Some(80_000));
+}
+
+#[test]
+fn unread_messages_from_before_the_start_are_not_announced() {
+    let mut state = SourceState::new(find_spec("discord").unwrap());
+    state.set_enabled(true);
+
+    assert_eq!(state.apply_badge(BadgeReading::Label(Some("3".into())), 1_000).newest_id, None);
+    assert!(state.snapshot.items.is_empty());
+    assert_eq!(state.snapshot.status, ImSourceStatus::Listening);
+    assert_eq!(
+        state.apply_badge(BadgeReading::Label(Some("4".into())), 4_000).newest_id.as_deref(),
+        Some("discord:badge:4000")
+    );
+    state.apply_badge(BadgeReading::NotInDock, 7_000);
+    assert_eq!(state.apply_badge(BadgeReading::Label(Some("4".into())), 10_000).newest_id, None);
 }

@@ -219,6 +219,24 @@ fn resolve_source_paths(
     resolved
 }
 
+fn running_sources(
+    sources: &[(&'static str, &'static [&'static str])],
+    paths: &HashMap<&'static str, Vec<String>>,
+) -> HashMap<&'static str, Vec<String>> {
+    sources
+        .iter()
+        .filter(|(_, bundle_ids)| bundle_ids.iter().any(|bundle_id| is_running(bundle_id)))
+        .filter_map(|(source, _)| Some((*source, paths.get(source)?.clone())))
+        .collect()
+}
+
+fn is_running(bundle_id: &str) -> bool {
+    NSRunningApplication::runningApplicationsWithBundleIdentifier(&NSString::from_str(bundle_id))
+        .iter()
+        .next()
+        .is_some()
+}
+
 fn read_dock_entries() -> Option<Vec<DockEntry>> {
     let running =
         NSRunningApplication::runningApplicationsWithBundleIdentifier(&NSString::from_str(DOCK));
@@ -373,7 +391,7 @@ fn step_watcher(
             .state
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .apply_badges(trusted, dock.as_deref(), cached_paths);
+            .apply_badges(trusted, dock.as_deref(), &running_sources(&sources, cached_paths));
         for (callback, badge) in updates {
             callback(badge);
         }
