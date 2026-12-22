@@ -86,11 +86,18 @@ pub(super) fn merge(current: &mut Map<String, Value>, line: &str) -> Option<Chan
     })
 }
 
-fn store(info: Map<String, Value>) {
-    *SNAPSHOT.lock().unwrap_or_else(PoisonError::into_inner) = Some(Snapshot {
-        info,
-        received_ms: super::state::current_unix_millis(),
-    });
+pub(super) fn receive(snapshot: &mut Snapshot, line: &str, now_ms: i64) -> Option<Change> {
+    let elapsed = |info: &Map<String, Value>| (info.get("elapsedTime").cloned(), info.get("elapsedTimeMicros").cloned());
+    let before = elapsed(&snapshot.info);
+    let change = merge(&mut snapshot.info, line)?;
+    if change == Change::Track || before != elapsed(&snapshot.info) || snapshot.received_ms == 0 {
+        snapshot.received_ms = now_ms;
+    }
+    Some(change)
+}
+
+fn store(snapshot: Snapshot) {
+    *SNAPSHOT.lock().unwrap_or_else(PoisonError::into_inner) = Some(snapshot);
 }
 
 pub(super) fn start(on_change: impl Fn(Change) + Send + 'static) -> Result<(), String> {
@@ -166,12 +173,12 @@ fn stream(paths: &AdapterPaths, stopped: &Receiver<()>, on_change: impl Fn(Chang
                     return;
                 }
                 if let Some(stdout) = stdout {
-                    let mut info = Map::new();
+                    let mut snapshot = Snapshot::default();
                     for line in BufReader::new(stdout).lines() {
                         let Ok(line) = line else { break };
-                        if let Some(change) = merge(&mut info, &line) {
+                        if let Some(change) = receive(&mut snapshot, &line, super::state::current_unix_millis()) {
                             received = true;
-                            store(info.clone());
+                            store(snapshot.clone());
                             if change != Change::Other {
                                 on_change(change);
                             }

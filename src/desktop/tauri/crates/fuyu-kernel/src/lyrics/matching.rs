@@ -23,7 +23,8 @@ fn names_version(text: &str) -> bool {
 }
 
 fn names_edition(text: &str) -> bool {
-    names_version(text) || VARIANT_MARKERS.iter().any(|marker| contains_marker(text, marker))
+    let text = simplify_variant_words(text);
+    names_version(&text) || VARIANT_MARKERS.iter().any(|marker| contains_marker(&text, marker))
 }
 
 fn edition_words(text: &str) -> String {
@@ -147,6 +148,8 @@ fn simplify_variant_words(text: &str) -> String {
             '聲' => '声',
             '調' => '调',
             '搖' => '摇',
+            '現' => '现',
+            '場' => '场',
             _ => c,
         })
         .collect()
@@ -326,7 +329,7 @@ mod tests {
     fn cache_keys_keep_version_notes_apart() {
         let key = |title: &str| cache_key(title, "周杰伦", 269_000);
         assert_eq!(key("晴天"), "晴天\u{1f}周杰伦\u{1f}135");
-        for version in ["晴天 (Live)", "晴天（现场版）", "晴天 (伴奏)", "晴天 (Remix)", "晴天 (Remix feat. 某某)", "晴天 feat. 某某 Remix", "晴天 - Remastered", "晴天 [Radio Edit]", "晴天 (DJ Mix)"] {
+        for version in ["晴天 (Live)", "晴天（现场版）", "晴天 (伴奏)", "晴天 (Remix)", "晴天 (Remix feat. 某某)", "晴天 feat. 某某 Remix", "晴天 - Remastered", "晴天 [Radio Edit]", "晴天 (DJ Mix)", "晴天 (feat. 某某 純音樂)", "晴天 feat. 某某 童聲版", "晴天 (ft. 某某 降調版)", "晴天 (feat. 某某 現場版)"] {
             assert_ne!(key(version), key("晴天"), "{version}");
         }
         assert_ne!(key("晴天 (Live)"), key("晴天 (伴奏)"));

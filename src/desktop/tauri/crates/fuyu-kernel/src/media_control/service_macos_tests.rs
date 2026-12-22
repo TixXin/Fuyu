@@ -34,6 +34,22 @@ fn a_diff_that_only_changes_the_speed_does_not_move_the_old_time() {
     assert_eq!(clock.sample("app", "a", published(&info, start + 21_000), true, start + 22_000), 33_000);
 }
 
+#[test]
+fn without_a_timestamp_a_speed_change_keeps_the_time_the_position_arrived() {
+    let mut snapshot = adapter_macos::Snapshot::default();
+    let mut clock = TimelineClock::default();
+    let start = 1_794_592_353_000_i64;
+    let full = r#"{"type":"data","diff":false,"payload":{"title":"A","playing":true,"playbackRate":1,"elapsedTime":10,"duration":600}}"#;
+    adapter_macos::receive(&mut snapshot, full, start);
+    let mut sample = |snapshot: &adapter_macos::Snapshot, at: i64| clock.sample("app", "a", published(&snapshot.info, snapshot.received_ms), true, at);
+    assert_eq!(sample(&snapshot, start + 20_000), 30_000);
+    adapter_macos::receive(&mut snapshot, r#"{"type":"data","diff":true,"payload":{"playbackRate":2}}"#, start + 21_000);
+    assert_eq!(sample(&snapshot, start + 21_000), 31_000);
+    assert_eq!(sample(&snapshot, start + 22_000), 33_000);
+    adapter_macos::receive(&mut snapshot, r#"{"type":"data","diff":true,"payload":{"elapsedTime":100}}"#, start + 23_000);
+    assert_eq!(sample(&snapshot, start + 24_000), 102_000);
+}
+
 fn adapter_state(title: Option<&str>, playing: bool) -> MediaState {
     let playing = playing && title.is_some();
     let source = "com.soda.music".to_string();
