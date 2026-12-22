@@ -146,6 +146,54 @@ fn a_full_disk_does_not_lose_what_the_page_held_before_going_back() {
     let _ = fs::remove_dir_all(&home);
 }
 
+fn home_with_a_noted_rollback(name: &str) -> PathBuf {
+    let home = home_with_an_old_and_a_kept_backup(name);
+    prepare(&home, "0.4.0");
+    assert_eq!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::RollbackUnfinished("0.4.0".into()));
+    home
+}
+
+fn age_the_note(home: &Path, hours: i64) {
+    let path = home.join(BACKUP_DIR).join("rollback-unfinished.json");
+    let mut note: serde_json::Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    note["preparedAt"] = json!(note["preparedAt"].as_i64().unwrap() - hours * 3_600_000);
+    fs::write(&path, note.to_string()).unwrap();
+}
+
+#[test]
+fn an_unfinished_rollback_is_forgotten_after_other_versions_were_used() {
+    for (name, running, hours) in [("noted-other-version", "0.4.2", 0), ("noted-weeks-ago", "0.4.1", 21 * 24)] {
+        let home = home_with_a_noted_rollback(name);
+        age_the_note(&home, hours);
+        assert_eq!(rollback::apply_at_startup(&home, running), AtStartup::Nothing);
+        let state = rollback::state(&home);
+        assert!(!state.pending && state.unfinished.is_none(), "{name}: data saved since then must stay");
+        assert!(!home.join(BACKUP_DIR).join("rollback-local-storage.json").exists());
+        let _ = fs::remove_dir_all(&home);
+    }
+}
+
+#[test]
+fn an_unfinished_rollback_can_still_be_settled_after_starting_the_same_version_again() {
+    let home = home_with_a_noted_rollback("noted-same-version");
+    age_the_note(&home, 23);
+    assert_eq!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::Nothing);
+    assert!(rollback::state(&home).unfinished.unwrap().local_storage.is_some());
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_rollback_found_unfinished_at_this_start_counts_however_old_it_is() {
+    let home = home_with_an_old_and_a_kept_backup("found-late");
+    prepare(&home, "0.4.0");
+    let mut pending: serde_json::Value = serde_json::from_str(&fs::read_to_string(marker(&home)).unwrap()).unwrap();
+    pending["preparedAt"] = json!(1);
+    fs::write(marker(&home), pending.to_string()).unwrap();
+    assert_eq!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::RollbackUnfinished("0.4.0".into()));
+    assert!(rollback::state(&home).unfinished.is_some());
+    let _ = fs::remove_dir_all(&home);
+}
+
 #[test]
 fn an_ordinary_update_after_a_stuck_rollback_marker_keeps_the_current_data() {
     let home = home_with_an_old_and_a_kept_backup("stuck");
