@@ -2,7 +2,7 @@ use std::fs;
 
 use serde_json::{json, Value};
 
-use super::{install, is_ours, never_installed, parse_context_window, parse_snapshot, read_usage, uninstall, NEXT_FILE_NAME, SCRIPT_FILE_NAME, SNAPSHOT_FILE_NAME};
+use super::{install, is_ours, never_installed, parse_context_window, parse_snapshot, read_usage, script_outdated, uninstall, NEXT_FILE_NAME, SCRIPT_FILE_NAME, SNAPSHOT_FILE_NAME};
 use crate::agent_status::usage::{needs_fallback, newest, UsageSource};
 
 fn temp_dir(name: &str) -> std::path::PathBuf {
@@ -38,6 +38,54 @@ fn install_wraps_the_existing_status_line_and_uninstall_puts_it_back() {
     let restored = settings(&settings_path);
     assert_eq!(restored["statusLine"], json!({ "type": "command", "command": "~/bin/my-line --x", "padding": 1 }));
     assert!(!dir.join(NEXT_FILE_NAME).exists());
+}
+
+#[test]
+fn an_older_script_counts_as_outdated_only_while_it_is_in_use() {
+    let dir = temp_dir("outdated");
+    let settings_path = dir.join("settings.json");
+    let outdated = || script_outdated(fs::read_to_string(&settings_path).ok().as_deref(), &dir);
+    assert!(!outdated(), "nothing is installed yet");
+    install(&settings_path, &dir).unwrap();
+    assert!(!outdated());
+    fs::write(dir.join(SCRIPT_FILE_NAME), "from an older version").unwrap();
+    assert!(outdated());
+    install(&settings_path, &dir).unwrap();
+    assert!(!outdated());
+    fs::remove_file(dir.join(SCRIPT_FILE_NAME)).unwrap();
+    assert!(outdated(), "a missing script is put back");
+    uninstall(&settings_path, &dir).unwrap();
+    assert!(!outdated());
+}
+
+#[cfg(windows)]
+#[test]
+fn the_script_leaves_the_terminals_code_page_alone() {
+    use std::{os::windows::process::CommandExt, process::Command};
+
+    let dir = temp_dir("console 钩子");
+    install(&dir.join("settings.json"), &dir).unwrap();
+    fs::write(dir.join(NEXT_FILE_NAME), "echo 状态行").unwrap();
+    let text = json!({ "cwd": "D:\\项目😀", "rate_limits": { "five_hour": { "used_percentage": 7 } } }).to_string();
+    let input = dir.join("input.json");
+    fs::write(&input, &text).unwrap();
+    let line = format!(
+        "chcp 437 >nul & powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"{}\" < \"{}\" & \
+         powershell.exe -NoProfile -Command \"[Console]::InputEncoding.CodePage; [Console]::OutputEncoding.CodePage\"",
+        dir.join(SCRIPT_FILE_NAME).display(),
+        input.display()
+    );
+    let out = Command::new("cmd.exe")
+        .raw_arg(format!("/d /s /c \"{line}\""))
+        .env_remove("FOCUSD_AGENT_STATUS_DIR")
+        .creation_flags(crate::agent_status::command_flags::CREATE_NO_WINDOW)
+        .output()
+        .unwrap();
+    let printed = String::from_utf8_lossy(&out.stdout);
+    let words: Vec<&str> = printed.split_whitespace().collect();
+    assert_eq!(words[words.len() - 2..], ["437", "437"], "{printed}");
+    assert!(words.len() > 2, "the wrapped status line is still shown");
+    assert_eq!(fs::read_to_string(dir.join(SNAPSHOT_FILE_NAME)).unwrap(), text);
 }
 
 #[test]

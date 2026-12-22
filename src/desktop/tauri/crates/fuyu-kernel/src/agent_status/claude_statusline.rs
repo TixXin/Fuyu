@@ -93,11 +93,19 @@ pub fn never_installed(settings_text: Option<&str>, app_dir: &Path) -> bool {
     if app_dir.join(INSTALLED_FILE_NAME).exists() {
         return false;
     }
-    let ours = settings_text
+    !in_use(settings_text)
+}
+
+pub fn script_outdated(settings_text: Option<&str>, app_dir: &Path) -> bool {
+    let installed = fs::read_to_string(app_dir.join(SCRIPT_FILE_NAME)).ok();
+    in_use(settings_text) && super::hooks_state::script_outdated(installed.as_deref(), SCRIPT, true)
+}
+
+fn in_use(settings_text: Option<&str>) -> bool {
+    settings_text
         .and_then(|text| parse(text).ok())
         .and_then(|config| config["statusLine"]["command"].as_str().map(is_ours))
-        .unwrap_or(false);
-    !ours
+        .unwrap_or(false)
 }
 
 pub fn is_ours(command: &str) -> bool {

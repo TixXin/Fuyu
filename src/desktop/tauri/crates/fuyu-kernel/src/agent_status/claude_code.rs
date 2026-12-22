@@ -96,7 +96,12 @@ fn hooks_state(env: &HookEnv) -> HookInstallState {
     let text = fs::read_to_string(settings_path(env.home_dir)).ok();
     let state = claude_code_hooks_state(text.as_deref(), env.running_script, env.status_script, approval_hook().as_ref());
     match (state, env.running_script.parent()) {
-        (HookInstallState::Current, Some(app_dir)) if claude_statusline::never_installed(text.as_deref(), app_dir) => HookInstallState::Outdated,
+        (HookInstallState::Current, Some(app_dir))
+            if claude_statusline::never_installed(text.as_deref(), app_dir)
+                || claude_statusline::script_outdated(text.as_deref(), app_dir) =>
+        {
+            HookInstallState::Outdated
+        }
         _ => state,
     }
 }
