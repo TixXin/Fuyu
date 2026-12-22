@@ -43,6 +43,8 @@ The status light card in Settings has one row per agent with hooks, showing whet
 
 The operation is repeatable. Running **安装/修复** again rewrites Fuyu's managed hooks to the current app-data script path and removes older Fuyu hook entries that referenced development paths, including the ones from before the rename ([rename compatibility](../architecture/contracts.md#改名兼容d17)). Fuyu hooks under events it no longer writes are removed too, and an event left with no hooks is dropped.
 
+The status scripts wait at most 2 seconds for the lock on `agent-status.json`, below the 5 seconds agents give the hook. On Windows a script that does not get it leaves its status in `agent-status-pending/`; the island counts it at once and the next hook that gets the lock saves it. The shell script takes over a lock that has been held that long.
+
 **Removing hooks, uninstall cleanup and fail-open guards** (B73, #808):
 
 - **In-app removal (**全部移除** / **Remove all**)**: Outside the development build, **钩子设置** has a **全部移除** row (`uninstall_agent_status_hooks`, confirmed inline; before B89 it was a **移除钩子** button next to **安装/修复**). Switching one agent off can remove just that agent's hooks instead. **全部移除** losslessly strips Fuyu's managed entries, TOML blocks, exclusive hook/plugin files and `dsh-plugin/` across all 19 local harnesses (preserving user and third-party hooks, dropping empty `"hooks"` keys, and skipping unchanged files), deletes `fuyu-agent-*` scripts in Fuyu's data folder, and removes Fuyu's hooks and notifications on enabled SSH remote hosts. It leaves the independent **回复状态标记** switch as configured. On macOS, click **移除钩子** (and turn off the reply status marker if enabled) before dragging `Fuyu.app` to the Trash.

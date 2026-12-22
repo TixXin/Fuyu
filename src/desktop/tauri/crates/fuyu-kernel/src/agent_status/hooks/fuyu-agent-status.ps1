@@ -133,6 +133,42 @@ function Update-AgentRunningMarkers {
   }
 }
 
+function Save-Text {
+  param(
+    [string]$Path,
+    [string]$TemporaryPath,
+    [string]$Text
+  )
+
+  [System.IO.File]::WriteAllText($TemporaryPath, $Text, (New-Object System.Text.UTF8Encoding $false))
+  Move-Item -LiteralPath $TemporaryPath -Destination $Path -Force
+}
+
+function Get-PendingFiles {
+  param(
+    [string]$Directory,
+    [string]$ProviderPattern
+  )
+
+  if (-not (Test-Path -LiteralPath $Directory)) { return @() }
+  return @(Get-ChildItem -LiteralPath $Directory -Filter "*.json" | Where-Object { $_.Name -match "^$ProviderPattern-\d+-\d+\.json$" })
+}
+
+function Save-PendingStatus {
+  param(
+    [string]$Directory,
+    [string]$Provider,
+    [object]$Status
+  )
+
+  New-Item -ItemType Directory -Force -Path $Directory | Out-Null
+  $name = "$Provider-$($Status.updatedAt)-$PID"
+  $older = Get-PendingFiles -Directory $Directory -ProviderPattern $Provider
+  $path = Join-Path $Directory "$name.json"
+  Save-Text -Path $path -TemporaryPath (Join-Path $Directory "$name.tmp") -Text ($Status | ConvertTo-Json -Compress)
+  $older | Where-Object { $_.FullName -ne $path } | Remove-Item -Force -ErrorAction SilentlyContinue
+}
+
 if (-not $StatusPath) {
   $StatusPath = Get-DefaultStatusPath
 }
@@ -142,50 +178,58 @@ $hasLock = $false
 
 try {
   try {
-    $hasLock = $mutex.WaitOne([TimeSpan]::FromSeconds(5))
+    $hasLock = $mutex.WaitOne([TimeSpan]::FromSeconds(2))
   } catch [System.Threading.AbandonedMutexException] {
     $hasLock = $true
   }
-  if (-not $hasLock) {
-    throw "Timed out waiting for the Fuyu agent status file lock."
-  }
 
   $now = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-  $state = [ordered]@{}
-  foreach ($name in $Providers) {
-    $state[$name] = New-AgentTaskStatus
-  }
-
-  if (Test-Path -LiteralPath $StatusPath) {
-    try {
-      $existing = Get-Content -LiteralPath $StatusPath -Raw -Encoding UTF8 | ConvertFrom-Json
-      foreach ($name in $Providers) {
-        $state[$name] = Copy-AgentTaskStatus -Source $existing.$name
-      }
-      foreach ($prop in $existing.PSObject.Properties) {
-        if ($prop.Name -notin $Providers -and $prop.Name -ne "updatedAt" -and $null -ne $prop.Value) {
-          $state[$prop.Name] = $prop.Value
-        }
-      }
-    } catch {
-      foreach ($name in $Providers) {
-        $state[$name] = New-AgentTaskStatus
-      }
-    }
-  }
-
-  $state[$Provider] = New-AgentTaskStatus -Phase $Phase -TaskId $TaskId -UpdatedAt $now
-  $state.updatedAt = $now
-
+  $current = New-AgentTaskStatus -Phase $Phase -TaskId $TaskId -UpdatedAt $now
   $statusDirectory = Split-Path -Parent $StatusPath
+  $pendingDirectory = Join-Path $statusDirectory "agent-status-pending"
   New-Item -ItemType Directory -Force -Path $statusDirectory | Out-Null
   Update-AgentRunningMarkers -Provider $Provider -Phase $Phase -StatusDirectory $statusDirectory -Now $now -MinimumRunningVisibleMs $MinimumRunningVisibleMs
 
-  $json = $state | ConvertTo-Json -Depth 5
-  $temporaryPath = "$StatusPath.hook.tmp"
-  $utf8NoBom = New-Object System.Text.UTF8Encoding $false
-  [System.IO.File]::WriteAllText($temporaryPath, $json, $utf8NoBom)
-  Move-Item -LiteralPath $temporaryPath -Destination $StatusPath -Force
+  if (-not $hasLock) {
+    Save-PendingStatus -Directory $pendingDirectory -Provider $Provider -Status $current
+  } else {
+    $state = [ordered]@{}
+    foreach ($name in $Providers) {
+      $state[$name] = New-AgentTaskStatus
+    }
+
+    if (Test-Path -LiteralPath $StatusPath) {
+      try {
+        $existing = Get-Content -LiteralPath $StatusPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        foreach ($name in $Providers) {
+          $state[$name] = Copy-AgentTaskStatus -Source $existing.$name
+        }
+        foreach ($prop in $existing.PSObject.Properties) {
+          if ($prop.Name -notin $Providers -and $prop.Name -ne "updatedAt" -and $null -ne $prop.Value) {
+            $state[$prop.Name] = $prop.Value
+          }
+        }
+      } catch {
+        foreach ($name in $Providers) {
+          $state[$name] = New-AgentTaskStatus
+        }
+      }
+    }
+
+    $pending = @(Get-PendingFiles -Directory $pendingDirectory -ProviderPattern "[A-Za-z][A-Za-z0-9_-]{0,31}")
+    foreach ($file in $pending) {
+      try {
+        $late = Copy-AgentTaskStatus -Source (Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json)
+        $name = $file.Name -replace "-\d+-\d+\.json$", ""
+        if ($late.updatedAt -gt [long]$state[$name].updatedAt) { $state[$name] = $late }
+      } catch { }
+    }
+
+    $state[$Provider] = $current
+    $state.updatedAt = $now
+    Save-Text -Path $StatusPath -TemporaryPath "$StatusPath.hook.tmp" -Text ($state | ConvertTo-Json -Depth 5)
+    $pending | Remove-Item -Force -ErrorAction SilentlyContinue
+  }
 } finally {
   if ($hasLock) {
     $mutex.ReleaseMutex() | Out-Null
