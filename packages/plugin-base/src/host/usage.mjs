@@ -1,5 +1,6 @@
 import { performance } from "node:perf_hooks";
 import { runAs } from "./access.mjs";
+import { runUnmarked } from "./origin.mjs";
 import { fiberEntry, ownerOf } from "./owner.mjs";
 
 const APPLY = Object.freeze({ label: "apply", where: null });
@@ -103,7 +104,7 @@ export class Usage {
       };
       let result;
       try {
-        result = usage.time(id, execute, this, [], APPLY);
+        result = runUnmarked(() => usage.time(id, execute, this, [], APPLY));
       } catch (error) {
         done(false);
         throw error;
