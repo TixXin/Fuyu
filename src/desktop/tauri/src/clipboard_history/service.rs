@@ -220,13 +220,13 @@ fn spawn_ocr_job(id: String, path: String) {
 }
 
 fn load_ocr_image(path: &str) -> Result<(image::RgbaImage, f32, f32), String> {
-    const OCR_MAX_SIDE: u32 = 4000;
     let image = image::open(path).map_err(|error| format!("Failed to load the image: {error}"))?;
     let (orig_w, orig_h) = (image.width().max(1), image.height().max(1));
-    let image = if orig_w > OCR_MAX_SIDE || orig_h > OCR_MAX_SIDE {
-        image.resize(OCR_MAX_SIDE, OCR_MAX_SIDE, image::imageops::FilterType::Triangle)
-    } else {
+    let (width, height) = crate::ocr_language::readable_size(orig_w, orig_h);
+    let image = if (width, height) == (orig_w, orig_h) {
         image
+    } else {
+        image.resize_exact(width, height, image::imageops::FilterType::Triangle)
     };
     let rgba = image.to_rgba8();
     let (w, h) = (rgba.width().max(1), rgba.height().max(1));
