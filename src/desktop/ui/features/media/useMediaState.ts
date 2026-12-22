@@ -8,7 +8,7 @@ import { DEFAULT_MEDIA_STATE, isSameMediaState } from "./mediaState";
 import { playbackPosition } from "./lyrics/lrc";
 import { alignClock, clockPosition, hasTimeline, holdIntentTimeline, keepIslandTimeline, NO_CLOCK, settleClockAt, startClockAt, type TrackClock } from "./trackClock";
 import { useMediaSessionChanges } from "./useMediaSessionChanges";
-import { pickEffectiveMediaTarget } from "./sourcePriority";
+import { followPlayed, pickEffectiveMediaTarget } from "./sourcePriority";
 import { createRefreshQueue } from "./refreshQueue.ts";
 import { useMusicSourcePriority } from "./useMusicSourcePriority";
 
@@ -239,10 +239,15 @@ export function useMediaState(enabled = true) {
     }, FALLBACK_POLL_MS);
   }, [enabled, refreshMediaState]);
 
+  const lastPlayedTarget = useRef<string | null>(null);
   const effectiveMediaTarget = useMemo(
-    () => pickEffectiveMediaTarget(mediaState.sessions, musicSourcePriority),
+    () => pickEffectiveMediaTarget(mediaState.sessions, musicSourcePriority, lastPlayedTarget.current),
     [musicSourcePriority, mediaState.sessions],
   );
+
+  useEffect(() => {
+    lastPlayedTarget.current = followPlayed(lastPlayedTarget.current, mediaState.sessions, effectiveMediaTarget);
+  }, [effectiveMediaTarget, mediaState.sessions]);
 
   useEffect(() => {
     if (!enabled || mediaTargetRef.current === effectiveMediaTarget) {

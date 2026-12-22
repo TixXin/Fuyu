@@ -8,6 +8,7 @@ import {
   pickEffectiveMediaTarget,
   syncMusicSources,
 } from "../../../src/desktop/ui/features/media/sourcePriority.ts";
+import * as sourcePriority from "../../../src/desktop/ui/features/media/sourcePriority.ts";
 
 const NOW = 1_800_000_000_000;
 const DAY = 24 * 60 * 60 * 1000;
@@ -53,4 +54,21 @@ test("picks a playing fallback player even before source priority syncs it, and 
     merged.map((item) => item.id),
     ["msedge.exe", "xtMusic.exe", "mybox.exe"],
   );
+});
+
+test("with everything paused the island stays on the player heard last", () => {
+  const priority = [{ id: "a", label: "A", lastSeen: NOW }, { id: "b", label: "B", lastSeen: NOW }];
+  const paused = [live("a"), live("b")];
+  assert.equal(pickEffectiveMediaTarget(paused, priority, "b"), "b");
+  assert.equal(pickEffectiveMediaTarget(paused, priority, "gone"), "a");
+  assert.equal(pickEffectiveMediaTarget(paused, priority, null), "a");
+  assert.equal(pickEffectiveMediaTarget([{ ...live("a"), playing: true }, live("b")], priority, "b"), "a");
+});
+
+test("the player heard last is remembered until it leaves", () => {
+  const { followPlayed } = sourcePriority;
+  assert.equal(followPlayed(null, [live("a"), { ...live("b"), playing: true }], "b"), "b");
+  assert.equal(followPlayed("b", [live("a"), live("b")], "b"), "b");
+  assert.equal(followPlayed("b", [], null), "b");
+  assert.equal(followPlayed("b", [live("a")], "a"), null);
 });
