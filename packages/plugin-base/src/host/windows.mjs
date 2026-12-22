@@ -29,6 +29,7 @@ export class PluginWindows {
     this.windows = new Map();
     this.listeners = new Map();
     this.retired = new Set();
+    this.stopped = false;
   }
 
   install(ctx) {
@@ -160,6 +161,7 @@ export class PluginWindows {
       return () => {
         if (bucket.get(id) !== record) return;
         dropRecord(this.windows, owner, id);
+        if (this.stopped) return;
         void this.callRpc("pluginKernel.windowControl", { pluginId: owner, windowId: id, action: "close" }).catch(() => {});
         this.emitChanged(owner);
       };

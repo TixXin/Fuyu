@@ -226,3 +226,24 @@ test("a plugin with a process of its own loses its windows and gets no new windo
   await assert.rejects(main.call("window.issue", { plugin: PAD, windowId: "pad" }), { code: "not-ready" });
   await assert.rejects(main.call("window.issue", { plugin: "@bob/unknown", windowId: "pad" }), { code: "not-ready" });
 });
+
+test("a plugin in the main host leaves its windows alone when the whole host stops, and closes them when only it stops", async () => {
+  const run = async () => {
+    const made = space();
+    const app = appWindows();
+    const host = await startHost({ dir: made.dir, enableWorkerPool: false, memorySampling: false, rpc: { handle() {}, notify() {}, call: app.answer } });
+    cleanup.push(() => host.stop());
+    await host.settle();
+    await eventually(() => app.open.size === 1, "the plugin to open its window");
+    return { made, app, host };
+  };
+  const whole = await run();
+  await whole.host.stop();
+  await sleep(50);
+  assert.equal(whole.app.open.size, 1);
+
+  const alone = await run();
+  alone.made.write({ "plugins.yml": listed("  disabled: true\n") });
+  await alone.host.reapplyConfig();
+  await eventually(() => alone.app.open.size === 0, "the window of the stopped plugin to close");
+});
