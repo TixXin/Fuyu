@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -54,7 +54,7 @@ test("only a job below a running release command counts as one, on both systems"
   assert.equal(under("node scripts/release/open-pr.mjs.bak", "node heavy.mjs"), false);
   assert.equal(under("node scripts/release/share-card.mjs", "node heavy.mjs"), false);
   assert.equal(under(String.raw`pwsh -File C:\r\out\mfx1a2-4242.ps1`, "node heavy.mjs", "node --test", "node heavy.mjs"), false, "a job is not proof for what runs inside it");
-  assert.equal(startedByRelease({ list: stop }), false);
+  assert.equal(startedByRelease({ list: stop }), null);
 });
 
 test("the real process list tells a release command from any other", () => inScratch((dir) => {
@@ -76,6 +76,8 @@ test("setting the mark by hand changes nothing and says so", () => {
   const verify = ["node", "scripts/mq/land-check.mjs"];
   assert.equal(releaseJob(verify, { [RELEASE_ENV]: "1" }, { proven: () => false, log }), null);
   assert.match(lines.join("\n"), /只在 pnpm release:open 和 pnpm release 里生效/);
+  assert.equal(releaseJob(verify, { [RELEASE_ENV]: "1" }, { proven: () => null, log }), null);
+  assert.match(lines.at(-1), /查不到这台机器的进程列表/, "a lookup that failed is not called a forged mark");
   assert.equal(releaseJob(verify, {}, { proven: stop, log }), null);
   assert.equal(releaseJob(verify, { [RELEASE_ENV]: "1" }, { proven: () => true, log }), "verify");
 });
@@ -123,6 +125,45 @@ test("room that running jobs give back is kept until the release job fits", () =
   release();
   acquire(small)();
   running[2]();
+}));
+
+test("a ticket nobody refreshes any more gives way, even if its process id is in use again", () => inScratch((dir) => {
+  const longAgo = new Date(Date.now() - 2 * MINUTE);
+  const abandon = (queue) => {
+    waiting(dir, queue, { label: "killed", release: true, cpu: 16, ramGB: 6 });
+    for (const name of readdirSync(path.join(dir, queue))) utimesSync(path.join(dir, queue, name), longAgo, longAgo);
+  };
+  abandon("queue");
+  acquire({ dir, budget: BUDGET, label: "ordinary", freeRam: () => 30, sleep: stop, log: () => {}, now: () => NOW })();
+  abandon("browser-queue");
+  acquireBrowsers({ dir, cap: 2, want: 1, label: "pages", freeRam: () => 64, sleep: stop, log: () => {}, now: () => NOW }).release();
+  const old = path.join(dir, "queue", "000000000000001-1.json");
+  writeFileSync(old, JSON.stringify({ pid: process.pid, label: "old script", since: 1 }));
+  utimesSync(old, longAgo, longAgo);
+  assert.throws(() => acquire({ dir, slots: 1, label: "ordinary", sleep: stop, log: () => {}, now: () => NOW }), /still waiting/, "older scripts never refresh theirs");
+}));
+
+test("a job that waits keeps its ticket fresh and gets its place back if someone cleared it", () => inScratch((dir) => {
+  const queue = path.join(dir, "queue");
+  const base = { dir, slots: 1, log: () => {}, now: () => NOW };
+  const running = acquire({ ...base, label: "running" });
+  const longAgo = new Date(Date.now() - 2 * MINUTE);
+  const seen = [];
+  acquire({
+    ...base,
+    label: "waits",
+    release: true,
+    sleep: () => {
+      const tickets = readTickets(queue);
+      seen.push(tickets.map((entry) => entry.label).join());
+      const file = path.join(queue, tickets[0].name);
+      if (seen.length === 1) utimesSync(file, longAgo, longAgo);
+      if (seen.length === 2) rmSync(file);
+      if (seen.length === 3) running();
+    },
+  })();
+  assert.deepEqual(seen, ["waits", "waits", "waits"]);
+  assert.deepEqual(readdirSync(queue), []);
 }));
 
 test("scripts that only keep room after five minutes keep it for a release job from the start", () => inScratch((dir) => {

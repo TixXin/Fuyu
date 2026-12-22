@@ -1,7 +1,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { alive, availableRamGB, readSlots, readTickets, sleepSync, writeTicket } from "./queue.mjs";
+import { alive, availableRamGB, readSlots, readTickets, refreshTicket, sleepSync, writeTicket } from "./queue.mjs";
 
 const NOTE_EVERY_MS = 30_000;
 const COLLECT_MS = 3 * 60_000;
@@ -91,6 +91,7 @@ export function acquireBrowsers({
   let noted = 0;
   try {
     for (;;) {
+      refreshTicket(queue, ticket, owner);
       const held = readSlots(slotDir, { isAlive, now });
       const ahead = readTickets(queue, isAlive).filter((entry) => entry.name < ticket).length;
       const free = cap - held.length;

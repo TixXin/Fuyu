@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { TARGET_ROOT_ENV } from "../build/build-dirs.mjs";
@@ -6,6 +6,7 @@ import { TARGET_ROOT_ENV } from "../build/build-dirs.mjs";
 export const HEAVY_ENV = "FUYU_HEAVY";
 const NOTE_EVERY_MS = 30_000;
 const UNCLAIMED_SLOT_MS = 30_000;
+const SILENT_TICKET_MS = 60_000;
 
 export function queueDir(env = process.env) {
   return env.FUYU_HEAVY_DIR || path.join(os.homedir(), ".cache", "fuyu-heavy");
@@ -59,13 +60,21 @@ function list(dir) {
   }
 }
 
+function silent(file) {
+  try {
+    return Date.now() - statSync(file).mtimeMs > SILENT_TICKET_MS;
+  } catch {
+    return false;
+  }
+}
+
 export function readTickets(dir, isAlive = alive) {
   const tickets = [];
   for (const name of list(dir)) {
     const file = path.join(dir, name);
     const data = readJson(file);
     if (!data) continue;
-    if (!isAlive(data.pid)) {
+    if (!isAlive(data.pid) || (data.refreshed && silent(file))) {
       rmSync(file, { force: true });
       continue;
     }
@@ -218,9 +227,18 @@ export function writeTicket(dir, ticket) {
   const since = ticket.release ? ticket.since - STARVED_AFTER_MS : ticket.since;
   const name = `${ticket.release ? "!" : ""}${String(since).padStart(15, "0")}-${ticket.pid}.json`;
   const temp = path.join(dir, `.${name}`);
-  writeFileSync(temp, JSON.stringify({ ...ticket, since }));
+  writeFileSync(temp, JSON.stringify({ ...ticket, since, refreshed: true }));
   renameSync(temp, path.join(dir, name));
   return name;
+}
+
+export function refreshTicket(dir, name, ticket) {
+  const at = new Date();
+  try {
+    utimesSync(path.join(dir, name), at, at);
+  } catch (error) {
+    if (error.code === "ENOENT") writeTicket(dir, ticket);
+  }
 }
 
 function claimSlot(dir, slots, owner) {
@@ -268,6 +286,7 @@ export function acquire({
   let noted = 0;
   try {
     for (;;) {
+      refreshTicket(queue, ticket, owner);
       const held = readSlots(slotDir, { isAlive, now });
       const earlier = readTickets(queue, isAlive).filter((entry) => entry.name < ticket);
       const laneBusy = [...held, ...earlier].some((entry) => sameLane(entry, owner));

@@ -30,7 +30,7 @@ export function startedByRelease({ start = process.pid, list = processList } = {
   try {
     processes = new Map(list().split(/\r?\n/).map((line) => /^\s*(\d+)\s+(\d+)\s*(.*)$/.exec(line)).filter(Boolean).map(([, pid, parent, command]) => [Number(pid), { parent: Number(parent), command }]));
   } catch {
-    return false;
+    return null;
   }
   const seen = new Set();
   for (let pid = start; processes.has(pid) && !seen.has(pid); pid = processes.get(pid).parent) {
@@ -45,8 +45,11 @@ export function releaseJob(command, env = process.env, { proven = startedByRelea
   if (env[RELEASE_ENV] !== "1") return null;
   const kind = releaseKind(command);
   if (!kind) return null;
-  if (proven()) return kind;
-  log(`[heavy] ${RELEASE_ENV} 只在 pnpm release:open 和 pnpm release 里生效，这次照常排队。`);
+  const found = proven();
+  if (found) return kind;
+  log(found === null
+    ? "[heavy] 查不到这台机器的进程列表，认不出是不是发版启动的，这次照常排队。"
+    : `[heavy] ${RELEASE_ENV} 只在 pnpm release:open 和 pnpm release 里生效，这次照常排队。`);
   return null;
 }
 
