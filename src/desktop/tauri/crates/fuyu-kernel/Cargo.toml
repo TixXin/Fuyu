@@ -21,6 +21,7 @@ base64 = "0.22"
 bzip2 = "0.6"
 chacha20poly1305 = "0.10"
 chrono = "0.4"
+encoding_rs = "0.8"
 fontdb = { version = "0.23", default-features = false, features = ["std", "fs", "memmap"] }
 chrono-tz = { version = "0.10", default-features = false }
 rrule = "0.14"

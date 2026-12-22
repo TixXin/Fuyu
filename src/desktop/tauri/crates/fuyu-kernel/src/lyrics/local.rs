@@ -1,8 +1,11 @@
 use std::{
+    borrow::Cow,
     collections::HashSet,
     fs,
     path::{Path, PathBuf},
 };
+
+use encoding_rs::{Encoding, GB18030};
 
 use super::found::FoundLyrics;
 use super::matching::{clean_title, fold, same_artist};
@@ -27,9 +30,34 @@ pub(super) fn stem_score(stem: &str, title: &str, artist: &str) -> u8 {
     u8::from(named(&stem))
 }
 
+fn looks_double_byte(bytes: &[u8]) -> bool {
+    let (mut pairs, mut lone) = (0, 0);
+    let mut at = 0;
+    while let Some(&byte) = bytes.get(at) {
+        let paired = byte >= 0x81 && bytes.get(at + 1).is_some_and(|next| *next >= 0xa1);
+        pairs += usize::from(paired);
+        lone += usize::from(byte >= 0x81 && !paired);
+        at += if paired { 2 } else { 1 };
+    }
+    pairs > lone
+}
+
+fn decode(bytes: &[u8]) -> Cow<'_, str> {
+    if let Some((encoding, _)) = Encoding::for_bom(bytes) {
+        return encoding.decode_with_bom_removal(bytes).0;
+    }
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        return Cow::Borrowed(text);
+    }
+    looks_double_byte(bytes)
+        .then(|| GB18030.decode_without_bom_handling_and_without_replacement(bytes))
+        .flatten()
+        .unwrap_or_else(|| String::from_utf8_lossy(bytes))
+}
+
 fn read(path: &Path, ttml: bool) -> Option<FoundLyrics> {
     let bytes = fs::read(path).ok()?;
-    let text = String::from_utf8_lossy(&bytes).trim_start_matches('\u{feff}').to_string();
+    let text = decode(&bytes).into_owned();
     if ttml {
         return ttml::to_lyrics(&text);
     }
@@ -69,6 +97,25 @@ pub(super) fn find(folder: &Path, title: &str, artist: &str) -> Option<FoundLyri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lyric_files_saved_in_utf16_or_gbk_are_read() {
+        let folder = std::env::temp_dir().join(format!("fuyu-lyrics-encoding-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let text = "[00:01.00]故事的小黄花";
+        let little: Vec<u8> = [0xff, 0xfe].into_iter().chain(text.encode_utf16().flat_map(u16::to_le_bytes)).collect();
+        let big: Vec<u8> = [0xfe, 0xff].into_iter().chain(text.encode_utf16().flat_map(u16::to_be_bytes)).collect();
+        let gbk = [b"[00:01.00]".as_slice(), &[0xb9, 0xca, 0xca, 0xc2, 0xb5, 0xc4, 0xd0, 0xa1, 0xbb, 0xc6, 0xbb, 0xa8]].concat();
+        let lrc = |bytes: &[u8]| {
+            fs::write(folder.join("晴天.lrc"), bytes).unwrap();
+            find(&folder, "晴天", "周杰伦").map(|found| found.lrc)
+        };
+        assert_eq!(lrc(&little).as_deref(), Some(text));
+        assert_eq!(lrc(&big).as_deref(), Some(text));
+        assert_eq!(lrc(&gbk).as_deref(), Some(text));
+        assert_eq!(lrc(b"[00:01.00]caf\xe9 au lait").as_deref(), Some("[00:01.00]caf\u{fffd} au lait"));
+        fs::remove_dir_all(&folder).unwrap();
+    }
 
     #[test]
     fn file_names_are_scored_by_title_and_artist() {
