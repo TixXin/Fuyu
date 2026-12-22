@@ -262,6 +262,30 @@ test("declared input rules decide whether an action shows for a clipboard text, 
   assert.ok(performance.now() - started < 1000);
 });
 
+function lateWatchdog({ lateMs, burnMs }) {
+  const limits = [];
+  let spent = 0;
+  const run = (_code, { p, t }, limit) => {
+    limits.push(limit);
+    spent += burnMs;
+    if (limit <= lateMs) throw Object.assign(new Error("late"), { code: "ERR_SCRIPT_EXECUTION_TIMEOUT" });
+    return new RegExp(p).test(t);
+  };
+  return { limits, how: { run, cpu: () => spent } };
+}
+
+test("a quick pattern still matches when the watchdog is late every time, and a runaway one is given up at the first limit", () => {
+  const starved = lateWatchdog({ lateMs: 400, burnMs: 0.2 });
+  assert.equal(regexTest("^[a-z ]+$", "hello", 50, starved.how), true);
+  assert.equal(regexTest("^[a-z ]+$", "Hello 42", 50, lateWatchdog({ lateMs: 400, burnMs: 0.2 }).how), false);
+  const runaway = lateWatchdog({ lateMs: Infinity, burnMs: 50 });
+  assert.equal(regexTest("(a+)+$", "aaaa!", 50, runaway.how), false);
+  assert.deepEqual(runaway.limits, [50]);
+  const stuck = lateWatchdog({ lateMs: Infinity, burnMs: 0.2 });
+  assert.equal(regexTest("^[a-z ]+$", "hello", 50, stuck.how), false);
+  assert.equal(stuck.limits.length, 4, "it stops trying in the end");
+});
+
 const STALLED_MATCHER = `
 const { regexTest } = await import(process.argv[1]);
 let calls = 0;
