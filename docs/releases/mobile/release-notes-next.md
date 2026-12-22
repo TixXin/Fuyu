@@ -1,6 +1,6 @@
-# 手机 App 下一版更新说明（草稿）
+# 手机 App 0.2.0 更新说明（草稿）
 
-> 版本号还没定（建议 `0.2.0`，理由见 [preflight-next.md](preflight-next.md)）。内容按 `mobile-v0.1.0`（0.1.0，iOS 构建 2 / 安卓首个安装包）到现在 `src/mobile`、`packages/mobile-client` 的改动整理，只写用户能感觉到的。
+> 版本号 `0.2.0`，发版前核对见 [preflight-next.md](preflight-next.md)。内容按 `mobile-v0.1.0`（0.1.0，iOS 构建 2 / 安卓首个安装包）到现在 `src/mobile`、`packages/mobile-client` 的改动整理，只写用户能感觉到的。
 > 不在这版里宣传的：手机上新建会话（代码里 `NEW_SESSION_ENABLED = false`，入口不显示）、iOS 的局域网叫醒按钮（`IOS_WAKE_ON_LAN_MULTICAST_ENTITLED = false`）。
 > 配对需要电脑端「手机远控」插件 0.39.0 以上，先确认插件市场里已经是 0.39.2 再发手机版。
 

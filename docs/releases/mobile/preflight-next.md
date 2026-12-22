@@ -2,11 +2,11 @@
 
 更新说明草稿见 [release-notes-next.md](release-notes-next.md)，出包步骤见 [build-and-release-checklist.md](build-and-release-checklist.md)。这一轮没有上传、提交、发布任何东西，没碰正式签名密钥。
 
-## 一、版本号建议
+## 一、版本号
 
-| 项 | 现在（`app.config.ts`） | 建议 | 说明 |
+| 项 | `app.config.ts` 里现在 | 这一版出包用 | 说明 |
 |---|---|---|---|
-| 版本号 | `0.1.0` | `0.2.0` | 多了锁屏实时进度，局域网配对换了方式，旧版只能扫码。**没改，等你定** |
+| 版本号 | `0.2.0` | `0.2.0` | 2026-12-22 用户定。上一版是 `0.1.0` |
 | iOS 构建号 | 2 | 3 | `ios-release.mjs --app-store` 自动加 1（已预演） |
 | 安卓 `versionCode` | 1 | 2 | 0.1.0 的安装包是 1。`android-release.mjs` 默认自动加 1；直接跑 `.ps1` 不加 |
 
@@ -53,7 +53,7 @@
 
 **正式包先别出**：等 `E113.19.71` 的复审和 `E113.19.72`（安卓敏感页面防截屏等，会动原生工程）都定下来，按这份清单重新试编一次再做下面几步。版本号和更新说明可以先定。
 
-1. 定版本号（建议 `0.2.0`），改 `src/mobile/app.config.ts` 并提交。
+1. 版本号已定为 `0.2.0`，`app.config.ts` 已改，不用再动。
 2. 确认插件市场里「手机远控」已经是 0.39.2。
 3. iOS：在 `src/mobile` 装好依赖后出包，归档放到仓库外（`--out`）。
 4. 用 Xcode Organizer 或 Transporter 上传；在 App Store Connect 回答出口合规。

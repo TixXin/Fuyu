@@ -31,7 +31,7 @@ const sharedKeychain = `${ownKeychain}.shared`;
 const reasons = (type: string, ...codes: string[]) => ({ NSPrivacyAccessedAPIType: `NSPrivacyAccessedAPICategory${type}`, NSPrivacyAccessedAPITypeReasons: codes });
 
 const release = {
-  version: "0.1.0",
+  version: "0.2.0",
   iosBuildNumber: 2,
   androidVersionCode: 1,
 };
