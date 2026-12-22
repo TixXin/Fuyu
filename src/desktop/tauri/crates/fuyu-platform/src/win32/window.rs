@@ -5,6 +5,7 @@ use std::{
         Mutex, OnceLock, PoisonError,
     },
 };
+use crate::fullscreen_match::{Cover, FrontWindow, FullscreenReport, StackedWindow};
 use windows::{
     core::BOOL,
     Win32::{
@@ -190,17 +191,21 @@ fn to_int_rect(rect: RECT) -> crate::fullscreen_match::IntRect {
 }
 
 pub fn is_fullscreen_foreground_window(window: HWND, skip_process: u32) -> bool {
+    cover_of(window, skip_process) == Cover::Fullscreen
+}
+
+fn cover_of(window: HWND, skip_process: u32) -> Cover {
     if window.is_invalid() {
-        return false;
+        return Cover::Nothing;
     }
     let pid = process_id(window);
     if pid == 0 || pid == skip_process {
-        return false;
+        return Cover::Nothing;
     }
     let style = unsafe { GetWindowLongPtrW(window, GWL_STYLE) } as u32;
     let ex_style = unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) } as u32;
     let class = class_name(window);
-    crate::fullscreen_match::is_win32_fullscreen_window(crate::fullscreen_match::Win32FullscreenCandidate {
+    let candidate = crate::fullscreen_match::Win32FullscreenCandidate {
         pid,
         own_pid: skip_process,
         visible: is_visible(window),
@@ -213,7 +218,8 @@ pub fn is_fullscreen_foreground_window(window: HWND, skip_process: u32) -> bool 
         class_name: &class,
         window_rect: window_rect(window).map(to_int_rect),
         monitor_rect: monitor_rects(window).map(|(monitor, _)| to_int_rect(monitor)),
-    })
+    };
+    crate::fullscreen_match::win32_cover(candidate, (ex_style & WS_EX_TRANSPARENT.0) != 0)
 }
 
 pub fn topmost_fullscreen_window(skip_process: u32) -> Option<HWND> {
@@ -236,33 +242,32 @@ pub fn topmost_fullscreen_window(skip_process: u32) -> Option<HWND> {
     found
 }
 
-pub fn fullscreen_shares_monitor(front: HWND, island: HWND, own_process: u32) -> bool {
-    let front = crate::fullscreen_match::StackedWindow {
-        on_island_monitor: share_monitor(front, island),
-        fullscreen: process_id(front) != own_process
-            && !crate::fullscreen_match::is_win32_desktop_or_shell_class(&class_name(front))
-            && covers_its_monitor(front),
+pub fn fullscreen_shares_monitor(front_window: HWND, island: HWND, own_process: u32, report: FullscreenReport) -> bool {
+    let program = Some(process_id(front_window)).filter(|&process| {
+        process != 0
+            && process != own_process
+            && !crate::fullscreen_match::is_win32_desktop_or_shell_class(&class_name(front_window))
+    });
+    let front = FrontWindow {
+        program,
+        on_island_monitor: share_monitor(front_window, island),
+        fullscreen: program.is_some() && covers_its_monitor(front_window),
     };
     let mut windows = Vec::new();
     if !front.fullscreen {
-        let _ = for_each_top_level_window(|window| windows.push(window));
-    }
-    let behind = windows
-        .into_iter()
-        .filter(|&window| {
-            is_visible(window)
-                && !is_minimized(window)
-                && !has_owner(window)
-                && process_id(window) != own_process
-                && share_monitor(window, island)
-                && !is_overlay_or_desktop(window)
-                && !is_cloaked(window)
-        })
-        .map(|window| crate::fullscreen_match::StackedWindow {
-            on_island_monitor: true,
-            fullscreen: is_fullscreen_foreground_window(window, own_process),
+        let _ = for_each_top_level_window(|window| {
+            let process = process_id(window);
+            if process != own_process && is_visible(window) && !is_minimized(window) && !is_cloaked(window) {
+                windows.push(StackedWindow {
+                    process,
+                    on_island_monitor: share_monitor(window, island),
+                    is_ordinary: !has_owner(window) && !is_overlay_or_desktop(window),
+                    cover: cover_of(window, own_process),
+                });
+            }
         });
-    crate::fullscreen_match::fullscreen_on_island_monitor(front, behind)
+    }
+    crate::fullscreen_match::fullscreen_on_island_monitor(front, report, &windows)
 }
 
 pub fn foreground_window() -> HWND {

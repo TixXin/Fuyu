@@ -332,15 +332,17 @@ pub fn rect_covers_monitor(window: IntRect, monitor: IntRect) -> bool {
         && window.bottom >= monitor.bottom
 }
 
+fn is_shown_program_window(candidate: Win32FullscreenCandidate<'_>) -> bool {
+    candidate.pid != 0
+        && candidate.pid != candidate.own_pid
+        && candidate.visible
+        && !candidate.minimized
+        && !candidate.cloaked
+        && !is_win32_desktop_or_shell_class(candidate.class_name)
+}
+
 pub fn is_win32_fullscreen_window(candidate: Win32FullscreenCandidate<'_>) -> bool {
-    if candidate.pid == 0
-        || candidate.pid == candidate.own_pid
-        || !candidate.visible
-        || candidate.minimized
-        || candidate.cloaked
-        || candidate.tool_or_overlay_ex_style
-        || is_win32_desktop_or_shell_class(candidate.class_name)
-    {
+    if !is_shown_program_window(candidate) || candidate.tool_or_overlay_ex_style {
         return false;
     }
     let (Some(window), Some(monitor)) = (candidate.window_rect, candidate.monitor_rect) else {
@@ -355,19 +357,79 @@ pub fn is_win32_fullscreen_window(candidate: Win32FullscreenCandidate<'_>) -> bo
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct StackedWindow {
+pub enum Cover {
+    Nothing,
+    Filled,
+    Fullscreen,
+    Layer,
+}
+
+pub fn win32_cover(candidate: Win32FullscreenCandidate<'_>, is_click_through: bool) -> Cover {
+    let is_shown_program = is_shown_program_window(candidate);
+    let covers_monitor = candidate
+        .window_rect
+        .zip(candidate.monitor_rect)
+        .is_some_and(|(window, monitor)| rect_covers_monitor(window, monitor));
+    if !is_shown_program || !covers_monitor {
+        Cover::Nothing
+    } else if is_click_through {
+        Cover::Layer
+    } else if is_win32_fullscreen_window(candidate) {
+        Cover::Fullscreen
+    } else if candidate.maximized || candidate.tool_or_overlay_ex_style {
+        Cover::Nothing
+    } else {
+        Cover::Filled
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FullscreenReport {
+    Nothing,
+    Busy,
+    Exclusive,
+    Presenting,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FrontWindow {
+    pub program: Option<u32>,
     pub on_island_monitor: bool,
     pub fullscreen: bool,
 }
 
-pub fn fullscreen_on_island_monitor(
-    front: StackedWindow,
-    behind: impl IntoIterator<Item = StackedWindow>,
-) -> bool {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StackedWindow {
+    pub process: u32,
+    pub on_island_monitor: bool,
+    pub is_ordinary: bool,
+    pub cover: Cover,
+}
+
+pub fn fullscreen_on_island_monitor(front: FrontWindow, report: FullscreenReport, windows: &[StackedWindow]) -> bool {
     if front.fullscreen {
         return front.on_island_monitor;
     }
-    behind.into_iter().find(|window| window.on_island_monitor).is_some_and(|window| window.fullscreen)
+    let any = |matches: &dyn Fn(&StackedWindow) -> bool| windows.iter().any(matches);
+    let has_fullscreen_of = |process| {
+        any(&|window| window.on_island_monitor && window.cover == Cover::Fullscreen && window.process == process)
+    };
+    if let Some(program) = front.program.filter(|_| front.on_island_monitor) {
+        let is_elsewhere = any(&|window| {
+            !window.on_island_monitor && matches!(window.cover, Cover::Fullscreen | Cover::Filled)
+        });
+        let is_magnified = report == FullscreenReport::Busy
+            && any(&|window| window.on_island_monitor && window.cover == Cover::Layer)
+            && !any(&|window| window.on_island_monitor && window.cover == Cover::Fullscreen);
+        let is_front_reported = report == FullscreenReport::Exclusive || is_magnified;
+        if has_fullscreen_of(program) || (is_front_reported && !is_elsewhere) {
+            return true;
+        }
+    }
+    windows
+        .iter()
+        .find(|window| window.on_island_monitor && window.is_ordinary)
+        .is_some_and(|window| window.cover == Cover::Fullscreen || has_fullscreen_of(window.process))
 }
 
 #[cfg(test)]

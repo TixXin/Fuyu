@@ -1,8 +1,8 @@
 use super::{
     area_shares_display, covers, display_for_area, display_is_fullscreen_space, display_of_front, fills_work_area,
     front_window_is_maximized, fullscreen_display, fullscreen_on_island_monitor, is_win32_fullscreen_window,
-    ns_visible_to_cg_area, pick_front_window, Area, DisplayInfo, IntRect, StackedWindow, Win32FullscreenCandidate,
-    WindowInfo, WorkDisplay,
+    ns_visible_to_cg_area, pick_front_window, win32_cover, Area, Cover, DisplayInfo, FrontWindow, FullscreenReport,
+    IntRect, StackedWindow, Win32FullscreenCandidate, WindowInfo, WorkDisplay,
 };
 
 fn win(pid: i64, x: f64, y: f64, width: f64, height: f64) -> WindowInfo {
@@ -315,25 +315,129 @@ fn win32_fullscreen_candidate_matches_borderless_and_f11_while_rejecting_ordinar
     }
 }
 
+const GAME: u32 = 41;
+const BROWSER: u32 = 42;
+const TOOL: u32 = 43;
+const REPORTS: [FullscreenReport; 3] = [FullscreenReport::Busy, FullscreenReport::Exclusive, FullscreenReport::Presenting];
+
+fn front(program: u32) -> FrontWindow {
+    FrontWindow { program: Some(program), on_island_monitor: true, fullscreen: false }
+}
+
+const ISLAND_IN_FRONT: FrontWindow = FrontWindow { program: None, on_island_monitor: true, fullscreen: false };
+
+fn here(process: u32, cover: Cover) -> StackedWindow {
+    StackedWindow { process, on_island_monitor: true, is_ordinary: cover != Cover::Layer, cover }
+}
+
+fn elsewhere(process: u32, cover: Cover) -> StackedWindow {
+    StackedWindow { on_island_monitor: false, ..here(process, cover) }
+}
+
 #[test]
 fn fullscreen_on_another_monitor_does_not_count_for_the_island_while_other_windows_are_in_front() {
-    let window = |on_island_monitor, fullscreen| StackedWindow { on_island_monitor, fullscreen };
-    let video_elsewhere = window(false, true);
-    let game_here = window(true, true);
-    let ordinary_here = window(true, false);
+    let video_elsewhere = elsewhere(TOOL, Cover::Fullscreen);
+    let game_here = here(GAME, Cover::Fullscreen);
+    let browser_here = here(BROWSER, Cover::Nothing);
+    let game_in_front = FrontWindow { fullscreen: true, ..front(GAME) };
+    let video_in_front = FrontWindow { on_island_monitor: false, fullscreen: true, ..front(TOOL) };
 
-    assert!(fullscreen_on_island_monitor(game_here, []));
-    assert!(!fullscreen_on_island_monitor(video_elsewhere, [ordinary_here]));
+    for report in REPORTS {
+        assert!(fullscreen_on_island_monitor(game_in_front, report, &[]));
+        assert!(!fullscreen_on_island_monitor(video_in_front, report, &[browser_here]));
 
-    let island_in_front = ordinary_here;
-    assert!(!fullscreen_on_island_monitor(island_in_front, [video_elsewhere, ordinary_here]));
-    assert!(!fullscreen_on_island_monitor(island_in_front, [video_elsewhere]));
-    assert!(fullscreen_on_island_monitor(island_in_front, [video_elsewhere, game_here]));
+        assert!(!fullscreen_on_island_monitor(ISLAND_IN_FRONT, report, &[video_elsewhere, browser_here]));
+        assert!(!fullscreen_on_island_monitor(ISLAND_IN_FRONT, report, &[video_elsewhere]));
+        assert!(fullscreen_on_island_monitor(ISLAND_IN_FRONT, report, &[video_elsewhere, game_here]));
 
-    let browser_in_front = ordinary_here;
-    assert!(!fullscreen_on_island_monitor(browser_in_front, [browser_in_front, video_elsewhere]));
-    assert!(!fullscreen_on_island_monitor(browser_in_front, [browser_in_front, game_here]));
-    assert!(!fullscreen_on_island_monitor(browser_in_front, []));
+        assert!(!fullscreen_on_island_monitor(front(BROWSER), report, &[browser_here, video_elsewhere]));
+    }
+    assert!(!fullscreen_on_island_monitor(front(BROWSER), FullscreenReport::Busy, &[browser_here, game_here]));
+}
+
+#[test]
+fn an_exclusive_game_whose_window_is_smaller_than_the_monitor_covers_the_island() {
+    let game_here = here(GAME, Cover::Nothing);
+    assert!(fullscreen_on_island_monitor(front(GAME), FullscreenReport::Exclusive, &[game_here]));
+    let browser_behind = here(BROWSER, Cover::Fullscreen);
+    assert!(fullscreen_on_island_monitor(front(GAME), FullscreenReport::Exclusive, &[game_here, browser_behind]));
+
+    for report in [FullscreenReport::Busy, FullscreenReport::Presenting] {
+        assert!(!fullscreen_on_island_monitor(front(GAME), report, &[game_here]));
+    }
+    let game_elsewhere = FrontWindow { on_island_monitor: false, ..front(GAME) };
+    assert!(!fullscreen_on_island_monitor(game_elsewhere, FullscreenReport::Exclusive, &[elsewhere(GAME, Cover::Nothing)]));
+    assert!(!fullscreen_on_island_monitor(ISLAND_IN_FRONT, FullscreenReport::Exclusive, &[here(BROWSER, Cover::Nothing)]));
+}
+
+#[test]
+fn an_exclusive_game_on_another_monitor_leaves_the_island_alone_while_an_ordinary_window_is_in_front() {
+    for cover in [Cover::Fullscreen, Cover::Filled] {
+        let windows = [here(BROWSER, Cover::Nothing), elsewhere(GAME, cover)];
+        assert!(!fullscreen_on_island_monitor(front(BROWSER), FullscreenReport::Exclusive, &windows));
+    }
+}
+
+#[test]
+fn a_game_with_black_bars_from_a_second_window_covers_the_island() {
+    let picture = here(GAME, Cover::Nothing);
+    let bars = here(GAME, Cover::Fullscreen);
+    assert!(fullscreen_on_island_monitor(front(GAME), FullscreenReport::Busy, &[picture, bars]));
+    assert!(fullscreen_on_island_monitor(ISLAND_IN_FRONT, FullscreenReport::Busy, &[picture, bars]));
+
+    let video_elsewhere = elsewhere(BROWSER, Cover::Fullscreen);
+    assert!(!fullscreen_on_island_monitor(front(BROWSER), FullscreenReport::Busy, &[here(BROWSER, Cover::Nothing), video_elsewhere]));
+}
+
+#[test]
+fn a_game_enlarged_by_a_click_through_layer_covers_the_island() {
+    let layer = here(TOOL, Cover::Layer);
+    let game_here = here(GAME, Cover::Nothing);
+    assert!(fullscreen_on_island_monitor(front(GAME), FullscreenReport::Busy, &[layer, game_here]));
+
+    assert!(!fullscreen_on_island_monitor(front(GAME), FullscreenReport::Presenting, &[layer, game_here]));
+    assert!(!fullscreen_on_island_monitor(ISLAND_IN_FRONT, FullscreenReport::Busy, &[layer, game_here]));
+    assert!(!fullscreen_on_island_monitor(front(GAME), FullscreenReport::Busy, &[elsewhere(TOOL, Cover::Layer), game_here]));
+    for other in [elsewhere(BROWSER, Cover::Fullscreen), elsewhere(BROWSER, Cover::Filled), here(BROWSER, Cover::Fullscreen)] {
+        assert!(!fullscreen_on_island_monitor(front(GAME), FullscreenReport::Busy, &[layer, game_here, other]), "{other:?}");
+    }
+}
+
+#[test]
+fn what_a_window_covers_tells_fullscreen_from_maximized_and_click_through_ones() {
+    let monitor = IntRect { left: 0, top: 0, right: 2560, bottom: 1440 };
+    let game = Win32FullscreenCandidate {
+        pid: 4200,
+        own_pid: 1000,
+        visible: true,
+        minimized: false,
+        maximized: false,
+        cloaked: false,
+        has_caption: false,
+        has_thick_frame: false,
+        tool_or_overlay_ex_style: false,
+        class_name: "UnrealWindow",
+        window_rect: Some(monitor),
+        monitor_rect: Some(monitor),
+    };
+    let layer = Win32FullscreenCandidate { tool_or_overlay_ex_style: true, ..game };
+    let small = Some(IntRect { left: 320, top: 180, right: 1920, bottom: 1260 });
+    assert_eq!(win32_cover(game, false), Cover::Fullscreen);
+    assert_eq!(win32_cover(Win32FullscreenCandidate { has_thick_frame: true, ..game }, false), Cover::Filled);
+    assert_eq!(win32_cover(layer, true), Cover::Layer);
+
+    assert_eq!(win32_cover(layer, false), Cover::Nothing);
+    assert_eq!(win32_cover(Win32FullscreenCandidate { maximized: true, has_thick_frame: true, ..game }, false), Cover::Nothing);
+    for hidden in [
+        Win32FullscreenCandidate { pid: 1000, ..layer },
+        Win32FullscreenCandidate { visible: false, ..layer },
+        Win32FullscreenCandidate { minimized: true, ..layer },
+        Win32FullscreenCandidate { cloaked: true, ..layer },
+        Win32FullscreenCandidate { class_name: "WorkerW", ..layer },
+        Win32FullscreenCandidate { window_rect: small, ..layer },
+    ] {
+        assert_eq!(win32_cover(hidden, true), Cover::Nothing, "{hidden:?}");
+    }
 }
 
 #[test]
