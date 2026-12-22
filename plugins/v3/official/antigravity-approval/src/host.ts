@@ -189,8 +189,16 @@ export function apply(ctx: Context) {
       next.listen(0, "127.0.0.1", () => resolve(next));
     });
 
+  function removeHook() {
+    try {
+      uninstall(layout);
+    } catch {
+      void 0;
+    }
+  }
+
   async function stop() {
-    uninstall(layout);
+    removeHook();
     const current = server;
     server = null;
     if (current) {
@@ -255,7 +263,7 @@ export function apply(ctx: Context) {
 
   ctx.effect(() => () => {
     disposed = true;
-    uninstall(layout);
+    removeHook();
     const task = chain.then(stop);
     chain = task;
     return task;

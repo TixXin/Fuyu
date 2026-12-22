@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import fs, { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { apply } from "../../../plugins/v3/official/antigravity-approval/src/host.ts";
 import { layoutOf } from "../../../plugins/v3/official/antigravity-approval/src/install.ts";
+import { METHODS } from "../../../plugins/v3/official/antigravity-approval/src/model.ts";
 import { isReadOnly, passesQuietly } from "../../../plugins/v3/official/antigravity-approval/src/policy.ts";
 import { runOfficialHost } from "./officialHostHarness.mjs";
 
@@ -87,3 +89,23 @@ async function ask(layout, command) {
   const response = await fetch(`http://127.0.0.1:${port}/pre-tool-use`, { method: "POST", headers: { "x-fuyu-key": key }, body });
   return response.text();
 }
+
+test("one failed clean-up of the hook folder does not lock the settings page", async (t) => {
+  const { host, layout } = startInFakeHome(t, { submit: async () => ({ decision: "ask" }) });
+  await host.call(METHODS.setConfig, { mode: "strict" });
+  const broken = t.mock.method(fs, "rmSync", () => {
+    throw Object.assign(new Error("busy"), { code: "EPERM" });
+  });
+  syncBuiltinESMExports();
+  try {
+    await host.call(METHODS.setConfig, { mode: "turbo" });
+  } finally {
+    broken.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.equal((await host.call(METHODS.state)).installed, false);
+  const again = await host.call(METHODS.setConfig, { mode: "strict" });
+  assert.equal(again.installed, true);
+  await host.call(METHODS.setConfig, { mode: "turbo" });
+  assert.equal(existsSync(layout.dir), false);
+});
