@@ -40,8 +40,10 @@ function mergeUndeclared(a, b) {
 
 const STARTING = new Set(["loading", "waiting"]);
 
-function instanceEnded(before, now) {
-  if (before === now) return false;
+function instanceEnded(last, current) {
+  const before = last?.state;
+  const now = current?.state;
+  if (before === now) return before === "running" && last.usage?.starts !== current.usage?.starts;
   if (before === "running") return true;
   if (now === "dormant") return STARTING.has(before);
   return now !== "running" && !STARTING.has(now);
@@ -226,7 +228,7 @@ export class PeerHub {
     this.bindServiceHub(serviceHub ?? this.serviceHub);
     if (method === "peer.hello") return { remoteServices: this.hostServiceNames() };
     if (method === "peer.state") {
-      const before = new Map([...this.statuses].map(([id, status]) => [id, status.state]));
+      const before = new Map(this.statuses);
       if (scope !== null) {
         const list = Array.isArray(params?.plugins) ? params.plugins : [];
         if (list.some((item) => item?.id && item.id !== scope)) {
@@ -246,7 +248,7 @@ export class PeerHub {
       }
       this.serviceHub?.root?.emit?.("plugin-base/peer-state", this.statuses);
       const seen = new Set([...before.keys(), ...this.statuses.keys()]);
-      for (const id of seen) if (instanceEnded(before.get(id), this.statusOf(id)?.state)) this.serviceHub?.root?.emit?.("plugin-base/peer-plugin-stopped", id);
+      for (const id of seen) if (instanceEnded(before.get(id), this.statusOf(id))) this.serviceHub?.root?.emit?.("plugin-base/peer-plugin-stopped", id);
       this.changed();
       return true;
     }

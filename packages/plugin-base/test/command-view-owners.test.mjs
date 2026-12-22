@@ -167,7 +167,7 @@ for (const [kind, scope] of [["a shared restricted host", null], ["a restricted 
     const { host, as, views } = await openHost();
     let answer = null;
     farAway(host, () => new Promise((resolve) => (answer = resolve)));
-    const report = (state) => host.peer.call("peer.state", { plugins: [{ id: HAND, state }] }, host.serviceHub, { scope });
+    const report = (state, starts) => host.peer.call("peer.state", { plugins: [{ id: HAND, state, ...(starts ? { usage: { starts } } : {}) }] }, host.serviceHub, { scope });
     const ask = async (viewId) => {
       answer = null;
       const opening = as()("view", { plugin: HAND, command: "own" });
@@ -190,6 +190,22 @@ for (const [kind, scope] of [["a shared restricted host", null], ["a restricted 
     assert.deepEqual([...views.openers.keys()], []);
     await report("running");
     assert.equal(views.hasOpen(HAND), false);
+  });
+
+  test(`a restart in ${kind} too quick to be reported as stopped still drops the old views`, CASE, async () => {
+    const { views, report, ask } = await starting();
+    await report("running", 1);
+    await (await ask("view-old"))();
+    await report("running", 1);
+    assert.equal(views.taken("view-old"), true, "the same instance keeps its view");
+    await report("running", 2);
+    assert.equal(views.hasOpen(HAND), false, "a second start ends the first instance");
+
+    await report("waiting", 2);
+    const finish = await ask("view-new");
+    await report("running", 3);
+    await finish();
+    assert.equal(views.taken("view-new"), true, "a view asked for while waiting belongs to the instance that starts");
   });
 
   test(`a view asked for while its plugin waits to start in ${kind} is kept`, CASE, async () => {
@@ -288,6 +304,33 @@ test("an in-flight view or pushed action answer that arrives after its plugin st
   assert.equal(views.hasOpen("slow-local"), false);
   assert.equal(localResult.push?.viewId, undefined);
   assert.deepEqual([...views.openers.keys()], []);
+});
+
+test("an action answered after its view was refreshed still opens the next level", CASE, async () => {
+  const { host, as, views } = await openHost();
+  const answers = [];
+  await host.ctx.plugin({
+    name: "slow-search",
+    inject: ["commands"],
+    apply(ctx) {
+      ctx.commands.view("slow", () => DETAIL);
+      ctx.commands.onAction("slow", () => new Promise((resolve) => answers.push(resolve)));
+    },
+  });
+  const slow = { plugin: "slow-search", command: "slow" };
+  const { viewId } = await as()("view", slow);
+  const acting = as()("action", { ...slow, viewId, action: "go" });
+  await eventually(() => answers.length === 1, "the action to start");
+  assert.equal((await as()("view", { ...slow, viewId, query: "a" })).viewId, viewId);
+  answers[0]({ push: { view: DETAIL } });
+  const pushed = (await acting).push.viewId;
+  assert.equal(typeof pushed, "string");
+  assert.equal(views.taken(pushed), true);
+
+  const again = as()("action", { ...slow, viewId: pushed, action: "go" });
+  await eventually(() => answers.length === 2, "the action of the next level to start");
+  answers[1]({});
+  assert.deepEqual(await again, {});
 });
 
 test("a view that an action pushed belongs to the plugin that called the action", CASE, async () => {

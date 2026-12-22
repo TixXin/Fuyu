@@ -31,6 +31,7 @@ export interface PluginUsage {
   cpuMs: number;
   calls: number;
   applyMs: number | null;
+  starts: number;
   timers: number;
   listeners: number;
   services: number;

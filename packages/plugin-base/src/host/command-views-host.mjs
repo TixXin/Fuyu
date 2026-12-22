@@ -265,7 +265,7 @@ export class CommandViews {
       await runChosenBy(this.commands.ctx, plugin, () => resolveCommandViewHandoff(handler.ctx, result));
     }
     if (result.replace && this.open.get(params.viewId) === slot) slot.view = result.replace;
-    if (result.push?.view && this.open.get(params.viewId) === slot) {
+    if (result.push?.view && this.open.has(params.viewId)) {
       const viewId = this.newId();
       this.open.set(viewId, { plugin, command, controller: new AbortController(), query: "", view: result.push.view });
       this.opened(viewId, caller);
