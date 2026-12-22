@@ -36,6 +36,24 @@ impl Front {
     pub(super) fn is_in_front(self) -> bool {
         self == Self::now()
     }
+
+    #[cfg(windows)]
+    pub(super) fn owns(self, process: u32) -> bool {
+        use crate::win32::{process as programs, window};
+        let window = windows::Win32::Foundation::HWND(self.window as *mut _);
+        process == self.process || window::child_process_ids(window).contains(&process) || is_same_program(programs::image_path(self.process), programs::image_path(process))
+    }
+
+    #[cfg(windows)]
+    pub(super) fn has_been_left(self) -> Option<bool> {
+        let now = Self::now();
+        (now.window != 0).then(|| now.process != self.process && now.process != std::process::id())
+    }
+}
+
+#[cfg(any(windows, test))]
+fn is_same_program(target: Option<String>, other: Option<String>) -> bool {
+    target.zip(other).is_some_and(|(target, other)| target.eq_ignore_ascii_case(&other))
 }
 
 #[cfg(any(windows, test))]
@@ -107,7 +125,15 @@ pub(super) fn copy_keys(_front: Front) -> CopyKeys {
 
 #[cfg(test)]
 mod tests {
-    use super::{keys_for, reach_of, CopyKeys, Reach};
+    use super::{is_same_program, keys_for, reach_of, CopyKeys, Reach};
+
+    #[test]
+    fn a_helper_process_counts_as_the_same_program_only_when_both_paths_are_known() {
+        let reader = || Some(r"C:\Reader\Reader.exe".to_string());
+        assert!(is_same_program(reader(), Some(r"c:\reader\READER.EXE".to_string())));
+        assert!(!is_same_program(reader(), Some(r"C:\Vault\Vault.exe".to_string())));
+        assert!(!is_same_program(None, None));
+    }
 
     #[test]
     fn a_terminal_is_never_sent_the_keys_that_interrupt_a_command() {

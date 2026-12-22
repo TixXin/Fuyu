@@ -2,8 +2,18 @@ use std::time::{Duration, Instant};
 
 use clipboard_win::raw;
 
-use super::selection::{read_text, Before, ClipboardPort, CAPTURE_SUSPEND};
-use crate::{clipboard_history::suspend_clipboard_capture, win32::clipboard::{open_patiently, owner_answers}};
+use super::{
+    selection::{read_text, Before, ClipboardPort, Front, Source, CAPTURE_SUSPEND},
+    selection_keys::{KeyState, KeyWatch},
+};
+use crate::{
+    clipboard_history::suspend_clipboard_capture,
+    win32::{
+        clipboard::{is_empty, open_patiently, owner_answers, owner_window},
+        input::key_state,
+        process::window_process_id,
+    },
+};
 
 const TAKE_ATTEMPTS: usize = 3;
 const READ_BUDGET: Duration = Duration::from_millis(400);
@@ -144,7 +154,22 @@ impl Reading {
     }
 }
 
-pub(super) struct SystemClipboard;
+fn read_key(key: u8) -> KeyState {
+    let (is_down, was_pressed) = key_state(key);
+    KeyState { is_down, was_pressed }
+}
+
+pub(super) struct SystemClipboard {
+    front: Front,
+    keys: Option<KeyWatch>,
+    has_left: bool,
+}
+
+impl SystemClipboard {
+    pub(super) fn new(front: Front) -> Self {
+        Self { front, keys: None, has_left: false }
+    }
+}
 
 impl ClipboardPort for SystemClipboard {
     type Saved = Saved;
@@ -166,17 +191,48 @@ impl ClipboardPort for SystemClipboard {
         crate::clipboard_history::clipboard_marked_private()
     }
 
+    fn source(&mut self) -> Source {
+        if is_empty() {
+            return Source::Cleared;
+        }
+        match owner_window().map(window_process_id) {
+            None | Some(0) => Source::Unknown,
+            Some(process) if self.front.owns(process) => Source::Target,
+            Some(_) => Source::Other,
+        }
+    }
+
+    fn keys_sent(&mut self) {
+        self.keys = Some(KeyWatch::start(read_key));
+    }
+
+    fn user_acted(&mut self) -> Option<bool> {
+        let has_pressed = self.keys.as_mut()?.has_pressed(read_key);
+        let has_left = self.front.has_been_left();
+        self.has_left |= has_left == Some(true);
+        if has_pressed || self.has_left {
+            return Some(true);
+        }
+        has_left
+    }
+
     fn put_back(&mut self, saved: &Saved) -> Result<(), String> {
-        suspend_clipboard_capture(CAPTURE_SUSPEND);
+        self.put_back_over(saved, None).map(|_| ())
+    }
+
+    fn put_back_over(&mut self, saved: &Saved, version: Option<u32>) -> Result<bool, String> {
         let _open = open_patiently().ok_or_else(|| "The clipboard is in use.".to_string())?;
+        if version.is_some() && sequence_number() != version {
+            return Ok(false);
+        }
+        suspend_clipboard_capture(CAPTURE_SUSPEND);
         raw::empty().map_err(|error| error.to_string())?;
-        let mut failed = None;
         for (id, data) in saved {
             if let Err(error) = raw::set_without_clear(*id, data) {
-                failed = Some(format!("format {id}: {error}"));
+                eprintln!("failed to restore clipboard format {id} after copying a selection: {error}");
             }
         }
-        failed.map_or(Ok(()), Err)
+        Ok(true)
     }
 
     fn version(&mut self) -> Option<u32> {

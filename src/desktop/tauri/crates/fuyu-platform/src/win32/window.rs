@@ -240,6 +240,23 @@ pub fn foreground_window() -> HWND {
     unsafe { GetForegroundWindow() }
 }
 
+pub fn child_process_ids(window: HWND) -> Vec<u32> {
+    unsafe extern "system" fn visit_child(child: HWND, lparam: LPARAM) -> BOOL {
+        let found = unsafe { &mut *(lparam.0 as *mut Vec<u32>) };
+        let mut process = 0u32;
+        unsafe { GetWindowThreadProcessId(child, Some(&mut process)) };
+        if process != 0 && !found.contains(&process) {
+            found.push(process);
+        }
+        true.into()
+    }
+    let mut found: Vec<u32> = Vec::new();
+    unsafe {
+        let _ = EnumChildWindows(Some(window), Some(visit_child), LPARAM(&mut found as *mut Vec<u32> as isize));
+    }
+    found
+}
+
 pub fn allow_set_foreground_window(process_id: u32) {
     let _ = unsafe { AllowSetForegroundWindow(process_id) };
 }
