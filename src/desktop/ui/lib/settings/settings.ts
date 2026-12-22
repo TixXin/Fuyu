@@ -78,6 +78,10 @@ export function withLayoutFrom(settings: IslandSettings, source: IslandSettings)
   return withKeysFrom(LAYOUT_SETTING_KEYS, settings, source);
 }
 
+export function withEverythingReset(settings: IslandSettings): IslandSettings {
+  return { ...DEFAULT_SETTINGS, todoProjects: settings.todoProjects };
+}
+
 export const LEGACY_DEFAULT_PRESET_IDS = new Set(["default-white", "default-khaki"]);
 export const LEGACY_DEFAULT_PRESET_NAMES = new Set(["白色", "卡其"]);
 
