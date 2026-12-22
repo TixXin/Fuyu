@@ -1,4 +1,5 @@
 use std::{
+    collections::HashSet,
     fs,
     io::Write,
     os::windows::process::CommandExt,
@@ -13,7 +14,8 @@ use serde_json::{json, Value};
 use super::antigravity_statusline::{NEXT_FILE_NAME, SCRIPT_FILE_NAME, SNAPSHOT_FILE_NAME};
 use super::command_flags::CREATE_NO_WINDOW;
 use super::{
-    install_agent_hook_scripts, AGENT_SESSION_SCRIPT_FILE_NAME, AGENT_STATUS_FILE_NAME, AGENT_STATUS_SCRIPT_FILE_NAME,
+    install_agent_hook_scripts, AGENT_RUNNING_SCRIPT_FILE_NAME, AGENT_SESSION_SCRIPT_FILE_NAME, AGENT_STATUS_FILE_NAME,
+    AGENT_STATUS_SCRIPT_FILE_NAME,
 };
 
 fn app_dir(name: &str) -> PathBuf {
@@ -136,5 +138,27 @@ fn scripts_that_read_input_leave_the_terminals_code_page_alone() {
     assert_eq!(words[words.len() - 2..], ["437", "437"]);
     assert!(words.len() > 2, "the wrapped status line is still shown");
     assert_eq!(fs::read_to_string(dir.join(SNAPSHOT_FILE_NAME)).unwrap(), line);
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn hooks_that_fire_together_each_save_their_input() {
+    let dir = app_dir("together");
+    for (provider, event, folder) in [("codex", "notification", "agent-notifications"), ("trae", "running", "agent-trae")] {
+        let children: Vec<Child> = (0..8)
+            .map(|index| {
+                let mut command = Command::new(dir.join(AGENT_RUNNING_SCRIPT_FILE_NAME));
+                command.args([provider, event]);
+                feed(quiet(&mut command, CREATE_NO_WINDOW).spawn().unwrap(), &json!({ "session_id": index }).to_string())
+            })
+            .collect();
+        for child in children {
+            assert!(child.wait_with_output().unwrap().status.success());
+        }
+        let names: Vec<PathBuf> = fs::read_dir(dir.join(folder)).unwrap().map(|entry| entry.unwrap().path()).collect();
+        assert!(names.iter().all(|path| path.is_file() && path.extension().is_some_and(|extension| extension == "json")), "{names:?}");
+        let saved: HashSet<i64> = names.iter().filter_map(|path| read_json(path)["session_id"].as_i64()).collect();
+        assert_eq!(saved.len(), 8, "{provider}: {names:?}");
+    }
     fs::remove_dir_all(&dir).unwrap();
 }

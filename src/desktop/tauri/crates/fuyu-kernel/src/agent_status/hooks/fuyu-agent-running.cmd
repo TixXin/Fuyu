@@ -88,9 +88,19 @@ set "STAMP=%STAMP::=%"
 set "STAMP=%STAMP:.=%"
 set "STAMP=%STAMP:,=%"
 set "STAMP=%STAMP: =%"
+set "TRIES=0"
+:claim
+set /a TRIES+=1 >nul
+if %TRIES% gtr 200 exit /b 0
 set "SAVED=%SAVED_DIR%\%SAVED_NAME%-%STAMP%-%RANDOM%"
-findstr "^" > "%SAVED%.tmp" 2>nul
-move /y "%SAVED%.tmp" "%SAVED%.json" >nul 2>nul
+mkdir "%SAVED%.tmp" >nul 2>nul || goto claim
+if exist "%SAVED%.json" (
+  rmdir "%SAVED%.tmp" >nul 2>nul
+  goto claim
+)
+findstr "^" > "%SAVED%.tmp\input" 2>nul
+move /y "%SAVED%.tmp\input" "%SAVED%.json" >nul 2>nul
+rmdir "%SAVED%.tmp" >nul 2>nul
 if not defined ORCA_AGENT_SESSION_ID exit /b 0
 set "ORCA_CHAT=%ORCA_AGENT_SESSION_ID%"
 if not "%ORCA_CHAT:\=%"=="%ORCA_CHAT%" exit /b 0
