@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { dispatchedRun, runOutcome, SMOKE_WORKFLOW, smokeTest, waitForJobs, watchRun } from "../../../scripts/release/smoke-test.mjs";
+import { dispatchedRun, runOutcome, SMOKE_WORKFLOW, smokePlan, smokeTest, startMacSmoke, waitForJobs, watchRun } from "../../../scripts/release/smoke-test.mjs";
 
 function fakeGh(script) {
   const calls = [];
@@ -134,4 +134,17 @@ test("a smoke test ahead that never gets a job is cancelled and the draft is tes
   const { run, calls } = fakeRepo(counts);
   assert.equal(smokeTest(run, "v1", "r", { ...quick, ahead: { databaseId: 107, url: "u/107" } }), null);
   assert.deepEqual(calls, ["jobs 107", "jobs 107", "jobs 107", "run cancel 107", "workflow run", "run list", "jobs 100", "run watch"]);
+});
+
+test("a beta is published without waiting for the macOS smoke test; a final release waits for it", () => {
+  assert.deepEqual(smokePlan({ smoke: true, mac: {}, prerelease: true }), { windows: true, macBefore: false, macAfter: true });
+  assert.deepEqual(smokePlan({ smoke: true, mac: {}, prerelease: false }), { windows: true, macBefore: true, macAfter: false });
+  assert.deepEqual(smokePlan({ smoke: true, mac: null, prerelease: true }), { windows: true, macBefore: false, macAfter: false });
+  assert.deepEqual(smokePlan({ smoke: false, mac: {}, prerelease: true }), { windows: false, macBefore: false, macAfter: false });
+});
+
+test("the macOS smoke test of a beta is started and left to run", () => {
+  const { run, calls } = fakeRepo([[0]]);
+  assert.match(startMacSmoke(run, "v1-beta.1", "r", 0), /does not wait for it/);
+  assert.deepEqual(calls, ["workflow run", "run list"]);
 });
