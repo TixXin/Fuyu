@@ -38,6 +38,20 @@ const PRIVACY_MARKS: [&str; 4] = [
 const HIDDEN_MARKS: [&str; 2] = ["ExcludeClipboardContentFromMonitorProcessing", "Clipboard Viewer Ignore"];
 const HISTORY_MARK: &str = "CanIncludeInClipboardHistory";
 const VIRTUAL_FILES: [&str; 3] = ["FileGroupDescriptorW", "FileGroupDescriptor", "FileContents"];
+const FILE_CONTENTS: &str = "FileContents";
+const MAIN_NAMES: [&str; 2] = ["HTML Format", "PNG"];
+const EMBEDDED: [&str; 10] = [
+    "Embed Source",
+    "Embedded Object",
+    "Link Source",
+    "Custom Link Source",
+    "Object Descriptor",
+    "Link Source Descriptor",
+    "Link",
+    "Native",
+    "OwnerLink",
+    "ObjectLink",
+];
 const DETAILS: [&str; 5] = ["Preferred DropEffect", "Shell Object Offsets", "Object Descriptor", "Link Source Descriptor", "DropDescription"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -49,6 +63,14 @@ struct Format {
 impl Format {
     fn is(&self, names: &[&str]) -> bool {
         self.name.as_deref().is_some_and(|name| names.iter().any(|known| known.eq_ignore_ascii_case(name)))
+    }
+
+    fn is_main(&self) -> bool {
+        matches!(self.id, CF_TEXT | CF_OEMTEXT | CF_UNICODETEXT | CF_DIB | CF_DIBV5 | CF_HDROP) || self.is(&MAIN_NAMES)
+    }
+
+    fn is_extra(&self) -> bool {
+        self.is(&EMBEDDED) || self.is(&VIRTUAL_FILES)
     }
 
     fn is_detail(&self) -> bool {
@@ -72,23 +94,39 @@ fn worth_saving(formats: &[Format]) -> Vec<&Format> {
 }
 
 fn collect(formats: &[Format], mut read: impl FnMut(u32) -> Option<Vec<u8>>, mut is_late: impl FnMut(u32) -> bool) -> Option<Saved> {
-    if formats.iter().any(|format| format.is(&VIRTUAL_FILES)) && !formats.iter().any(|format| format.id == CF_HDROP) {
+    let has_file_list = formats.iter().any(|format| format.is(&VIRTUAL_FILES));
+    if has_file_list && !formats.iter().any(Format::is_main) {
         return None;
     }
     let wanted = worth_saving(formats);
     let mut order: Vec<usize> = (0..wanted.len()).collect();
-    order.sort_by_key(|&index| !(FIRST.contains(&wanted[index].id) || wanted[index].is(&PRIVACY_MARKS)));
-    let mut saved = Vec::new();
+    order.sort_by_key(|&index| match wanted[index] {
+        format if FIRST.contains(&format.id) || format.is(&PRIVACY_MARKS) => 0,
+        format if format.is_extra() => 2,
+        _ => 1,
+    });
+    let mut saved: Vec<(usize, (u32, Vec<u8>))> = Vec::new();
     for index in order {
         let format = wanted[index];
         let is_mark = format.is(&PRIVACY_MARKS);
         if !is_mark && is_late(format.id) {
+            if format.is_extra() && saved.iter().any(|(index, _)| wanted[*index].is_main()) {
+                eprintln!("embedded objects on the clipboard took too long and were left out before copying a selection");
+                break;
+            }
             return None;
         }
         let data = read(format.id).filter(|data| !data.is_empty());
         if let Some(data) = data.or_else(|| is_mark.then(|| vec![0; 4])) {
             saved.push((index, (format.id, data)));
         }
+    }
+    if has_file_list && !saved.iter().any(|(index, _)| wanted[*index].is_main()) {
+        return None;
+    }
+    let has_contents = saved.iter().any(|(index, _)| wanted[*index].is(&[FILE_CONTENTS]));
+    if !has_contents && formats.iter().any(|format| format.is(&[FILE_CONTENTS])) {
+        saved.retain(|(index, _)| !wanted[*index].is(&VIRTUAL_FILES));
     }
     saved.sort_by_key(|(index, _)| *index);
     let has_content = saved.iter().any(|(index, _)| !wanted[*index].is_detail());

@@ -233,10 +233,11 @@ pub(crate) fn capture_selection() -> Captured {
         }
     }
     let keys = copy_keys(front);
-    within_reach(reach(front), || {
+    let captured = within_reach(reach(front), || {
         let copy = || copy_selection(front, keys, || true);
         if keys == CopyKeys::Standard { copy() } else { from_terminal(accessible_selection(), copy) }
-    })
+    });
+    or_accessible(captured, || front.is_in_front(), accessible_selection)
 }
 
 fn within_reach(reach: Reach, copy: impl FnOnce() -> Copied) -> Captured {
@@ -253,6 +254,16 @@ fn within_reach(reach: Reach, copy: impl FnOnce() -> Copied) -> Captured {
         return copied.filter(|text| meaningful(text)).map_or(Captured::Elevated, Captured::Text);
     }
     Captured::from_text(chosen_text(fallback_original(original, original_private), copied))
+}
+
+fn or_accessible(captured: Captured, is_in_front: impl Fn() -> bool, read: impl FnOnce() -> AccessibleSelection) -> Captured {
+    if captured != Captured::Unsaved || !is_in_front() {
+        return captured;
+    }
+    match read() {
+        AccessibleSelection::Text(text) if is_in_front() => Captured::Text(text),
+        _ => captured,
+    }
 }
 
 fn from_terminal(seen: AccessibleSelection, copy: impl FnOnce() -> Copied) -> Copied {

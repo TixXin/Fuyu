@@ -1,7 +1,7 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 use super::{
-    chosen_text, copy_through, fallback_original, finish, from_terminal, refusal, resume, wait_for_release, within_reach, AccessibleSelection, Captured, ClipboardPort, Clock, Copied, CopiedSelection, Reach, Source, Unfinished, CAPTURE_SUSPEND,
+    chosen_text, copy_through, fallback_original, finish, from_terminal, or_accessible, refusal, resume, wait_for_release, within_reach, AccessibleSelection, Captured, ClipboardPort, Clock, Copied, CopiedSelection, Reach, Source, Unfinished, CAPTURE_SUSPEND,
     LATE_COPY_LIMIT, LATE_COPY_SUSPEND, PUT_BACK_LIMIT, SEND_LIMIT,
 };
 
@@ -387,6 +387,23 @@ fn an_ordinary_window_with_nothing_selected_still_gives_the_clipboard_text() {
     assert_eq!(within_reach(Reach::Unsure, || Copied::Unsaved), Captured::Unsaved);
     assert_eq!(within_reach(Reach::Open, || Copied::Busy), Captured::Busy);
     assert_eq!(Captured::Elevated.into_text(), "");
+}
+
+#[test]
+fn a_selection_that_cannot_be_copied_is_read_directly_while_its_window_stays_in_front() {
+    let picked = || AccessibleSelection::Text("picked".to_string());
+    assert_eq!(or_accessible(Captured::Unsaved, || true, picked), Captured::Text("picked".to_string()));
+    assert_eq!(or_accessible(Captured::Unsaved, || true, || AccessibleSelection::Missing), Captured::Unsaved);
+    assert_eq!(or_accessible(Captured::Unsaved, || true, || AccessibleSelection::Protected), Captured::Unsaved);
+    let untouched = || -> AccessibleSelection { panic!("another window was read") };
+    assert_eq!(or_accessible(Captured::Unsaved, || false, untouched), Captured::Unsaved);
+    let checks = Cell::new(0);
+    let is_left_meanwhile = || checks.replace(checks.get() + 1) == 0;
+    assert_eq!(or_accessible(Captured::Unsaved, is_left_meanwhile, picked), Captured::Unsaved);
+    for captured in [Captured::Nothing, Captured::Elevated, Captured::Busy] {
+        let expected = format!("{captured:?}");
+        assert_eq!(format!("{:?}", or_accessible(captured, || true, untouched)), expected);
+    }
 }
 
 const LIMIT: Duration = Duration::from_millis(100);
