@@ -22,11 +22,15 @@ export function createHistoryClearing({ list, remove, ask, fail }: HistoryCleari
     void deleting.then(list).then((items) => answer(items.length > 0), () => answer(true));
   };
   const clear = () => {
-    close();
+    const current = close();
+    fail(false);
+    const report = (failed: boolean) => {
+      if (current === request) fail(failed);
+    };
     deleting = deleting
       .then(list)
       .then((items) => Promise.all(items.map((item) => remove(item.path).then(() => true, () => false))))
-      .then((results) => fail(results.includes(false)), () => fail(true));
+      .then((results) => report(results.includes(false)), () => report(true));
   };
   return { chose, clear, keep: () => void close() };
 }

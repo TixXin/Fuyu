@@ -56,3 +56,30 @@ test("deleting the history again while it is being deleted does not report a fai
   assert.equal(seen.failed, false);
   assert.equal(seen.asking, false);
 });
+
+test("an earlier delete that fails after the user switched away and back does not raise a stale error", async () => {
+  const lists = [];
+  const seen = { asking: false, failed: false };
+  const clearing = createHistoryClearing({
+    list: () => new Promise((resolve) => lists.push(() => resolve([{ path: "locked" }]))),
+    remove: async () => {
+      throw new Error("busy");
+    },
+    ask: (asking) => (seen.asking = asking),
+    fail: (failed) => (seen.failed = failed),
+  });
+  clearing.chose(0);
+  await settle();
+  lists.shift()();
+  await settle();
+  clearing.clear();
+  await settle();
+  clearing.chose(7);
+  clearing.chose(0);
+  while (lists.length) {
+    lists.shift()();
+    await settle();
+  }
+  assert.equal(seen.failed, false);
+  assert.equal(seen.asking, true);
+});
