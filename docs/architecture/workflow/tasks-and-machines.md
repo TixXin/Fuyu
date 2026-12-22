@@ -19,7 +19,7 @@ Mac 和 Windows 各有一份本地 `main`，由 Mac 发起、直接用 git 互�
 
 - **不用手动同步**：Mac 的 `mq:autoland` 每 10 分钟带一轮，`mq:sync`、`mq:wait` 合入后也各带一轮；自动带的一轮最多 2 分钟，做不完就放弃、下一轮再来。急着让对方看到，在 Mac 上跑 `pnpm mq:peer`。Windows 连不到 Mac，只能等 Mac 来取。
 - **PR 只从 Mac 推**：Windows 上提交到本地 `main` 就算完成，`mq:land` 和 `mq:autoland` 会拒绝并说明原因。Mac 长时间不在线又等不了时，在 Windows 上加 `--peer-offline`，从它自己的 land 分支推；Mac 回来后先同步再推。
-- **对方有了的提交不改写**：两台的 `refs/remotes/peer/*` 记着对方已经有的提交，amend、rebase、`reset` 掉它们会被 `reference-transaction` 钩子拦下，改动另开一个新提交。只有用户要求时才改写，用 `pnpm mq:peer-rewrite` 两台一起换，见 [land.md](land.md)「改写已推送的提交」。
+- **对方有了的提交不改写**：两台的 `refs/remotes/peer/*` 记着对方已经有的提交，amend、`reset` 掉它们会被 `reference-transaction` 钩子拦下，rebase 在开始前就被 `pre-rebase` 拒绝，改动另开一个新提交。`reset` 被拦下时 `main` 没动，但暂存区和工作区可能已经变成旧内容，按钩子打出的命令放回去，别提交它们。只有用户要求时才改写，用 `pnpm mq:peer-rewrite` 两台一起换，见 [land.md](land.md)「改写已推送的提交」。
 - **同一个任务不两台同时做**：要换机器，先在这台 `pnpm tasks note` 留交接并提交，对方同步到了再接手（认领怎么区分机器见上一节）。
 - **两边共用的代码**：在一台上改，land 前在本机做另一个平台的交叉检查（见 [rust-build.md](rust-build.md) 的交叉 clippy），CI 在两个系统上各跑一遍；另一台同步后做真机验证。
 - **交接不靠消息**：写进任务文件并提交，另一台同步后读。

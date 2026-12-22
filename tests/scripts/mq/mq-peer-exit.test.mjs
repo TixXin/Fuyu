@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -25,7 +26,7 @@ test("only the machine that starts the rounds pushes PRs; the other one is told 
   assert.match(run(mac, "scripts/mq/mq.mjs", "land", "--yes", "--unverified", "--upto", "nope").stderr, /找不到提交 nope/, "pausing the rounds does not turn the pushing machine into the other one");
 }));
 
-test("commits the other machine has cannot be amended, reset or rebased away; new ones still can", () => twoMachines(({ mac, win, sync }) => {
+test("commits the other machine has cannot be amended or reset away; new ones still can", () => twoMachines(({ mac, win, sync }) => {
   for (const dir of [mac, win]) git(["config", "core.hooksPath", path.join(REPO, "scripts/githooks")], dir);
   const skipPreCommit = "--no-verify";
   write(win, "own.txt", "one\n");
@@ -49,4 +50,42 @@ test("commits the other machine has cannot be amended, reset or rebased away; ne
   git(["add", "next.txt"], mac);
   git(["commit", "-q", skipPreCommit, "-m", "next"], mac);
   assert.equal(tryIn(mac, "commit", "-q", skipPreCommit, "--amend", "-m", "next, amended").status, 0);
+}));
+
+test("a rebase of main is refused before it starts, so it is never left halfway", () => twoMachines(({ origin, mac, win, sync }) => {
+  for (const file of ["a.txt", "b.txt", "c.txt"]) commit(mac, file, `${file}\n`);
+  const elsewhere = path.join(path.dirname(mac), "elsewhere");
+  git(["clone", "-q", "-c", "user.name=o", "-c", "user.email=o@o", origin, elsewhere], path.dirname(mac));
+  commit(elsewhere, "o.txt", "o\n");
+  git(["push", "-q", "origin", "main"], elsewhere);
+  sync();
+  for (const dir of [mac, win]) {
+    git(["config", "core.hooksPath", path.join(REPO, "scripts/githooks")], dir);
+    const shared = head(dir);
+    for (const rebase of [["rebase", "--onto", "HEAD~2", "HEAD~1"], ["pull", "-q", "--rebase", "origin", "main"]]) {
+      const tried = tryIn(dir, ...rebase);
+      assert.notEqual(tried.status, 0, rebase.join(" "));
+      assert.match(tried.stderr, /pnpm mq:sync/);
+      assert.equal(git(["symbolic-ref", "HEAD"], dir), "refs/heads/main");
+      assert.deepEqual([head(dir), status(dir)], [shared, ""]);
+      assert.equal(["rebase-merge", "rebase-apply"].some((name) => existsSync(path.join(dir, ".git", name))), false);
+    }
+  }
+}));
+
+test("a refused reset says that the files may be old by now, and the command it gives puts them back", () => twoMachines(({ mac, sync }) => {
+  commit(mac, "own.txt", "one\n");
+  commit(mac, "own.txt", "two\n");
+  sync();
+  git(["config", "core.hooksPath", path.join(REPO, "scripts/githooks")], mac);
+  const shared = head(mac);
+  for (const [mode, restore] of [["--hard", ["restore", "--staged", "--worktree", "--"]], ["--mixed", ["restore", "--staged", "--"]]]) {
+    const tried = tryIn(mac, "reset", "-q", mode, "HEAD~1");
+    assert.notEqual(tried.status, 0, mode);
+    assert.equal(head(mac), shared);
+    assert.match(status(mac), /own\.txt/, "git had already changed the index");
+    assert.ok(tried.stderr.includes(`git ${restore.join(" ")}`), tried.stderr);
+    git([...restore, "own.txt"], mac);
+    assert.equal(status(mac), "");
+  }
 }));

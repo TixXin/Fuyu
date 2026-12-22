@@ -1,0 +1,7 @@
+#!/usr/bin/env sh
+branch=${2:-$(git symbolic-ref --quiet --short HEAD)}
+[ "${branch#refs/heads/}" = main ] || exit 0
+[ -n "$(git for-each-ref --count=1 refs/remotes/peer)" ] || exit 0
+echo "pre-rebase: main 和另一台机器直接同步，不能在这里 rebase（pull --rebase 也是），什么都没动。" >&2
+echo "  要跟上 origin/main 跑 pnpm mq:sync；要整理还没搬回的提交，在独立克隆里做。" >&2
+exit 1
