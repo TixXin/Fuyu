@@ -7,6 +7,7 @@ import { loadPhone, secureStore } from "./phoneRuntime.mjs";
 const require = createRequire(import.meta.url);
 const hardening = require("../../../src/mobile/plugins/withAndroidHardening.cjs");
 const { loadWebIdentity } = await import("../../../src/mobile/src/core/webIdentity.ts");
+const { indexedDbVault } = await import("../../../src/mobile/src/core/webKeyVault.ts");
 const { webOriginProblem } = await import("../../../src/mobile/src/core/webOrigin.ts");
 const { externalPath } = await import("../../../src/mobile/src/core/externalLinks.ts");
 const { cleartextAllowed } = await import("../../../src/mobile/src/core/localCleartext.ts");
@@ -16,16 +17,24 @@ const { shouldCoverApp } = await import("../../../src/mobile/src/ui/privacyCover
 const { startShelfCleanup } = await import("../../../src/mobile/src/core/shelfCleanup.ts");
 const { findDevMenuMarkers } = await import("../../../scripts/mobile/release-lib.mjs");
 const { Connection } = await loadPhone();
+const { errorKey } = await import("../../../src/mobile/src/core/useConnection.ts");
 
-function memoryVault({ failPut = false } = {}) {
-  let saved = null;
+function memoryVault({ failAdd = false, saved = null } = {}) {
+  let failGet = false;
   return {
     get saved() {
       return saved;
     },
-    get: async () => saved,
-    put: async (record) => {
-      if (failPut) throw new Error("quota");
+    failReads(on) {
+      failGet = on;
+    },
+    get: async () => {
+      if (failGet) throw new Error("connection lost");
+      return saved;
+    },
+    add: async (record) => {
+      if (failAdd) throw new Error("quota");
+      if (saved) throw new Error("already there");
       saved = record;
     },
   };
@@ -87,10 +96,39 @@ test("a new web identity is generated non-exportable and a leftover legacy copy 
 test("when the vault cannot store the key, the legacy copy stays so the pairing is not lost", async () => {
   const old = await createIdentity();
   const legacy = legacyStore({ publicKey: old.publicKey, privateJwk: old.privateJwk });
-  const identity = await loadWebIdentity(memoryVault({ failPut: true }), legacy);
+  const identity = await loadWebIdentity(memoryVault({ failAdd: true }), legacy);
   assert.equal(identity.publicKey, old.publicKey);
   assert.equal(identity.keys.privateKey.extractable, false);
   assert.notEqual(legacy.current, null);
+});
+
+test("a failed read of the web key reports an error, keeps the saved key and works again on retry", async () => {
+  const vault = memoryVault();
+  const first = await loadWebIdentity(vault, legacyStore(null));
+  const kept = vault.saved;
+  vault.failReads(true);
+  await assert.rejects(loadWebIdentity(vault, legacyStore(null)), { code: "WEB_KEY_UNREADABLE" });
+  assert.equal(vault.saved, kept);
+  vault.failReads(false);
+  assert.equal((await loadWebIdentity(vault, legacyStore(null))).publicKey, first.publicKey);
+
+  const damaged = { publicKey: first.publicKey };
+  const broken = memoryVault({ saved: damaged });
+  await assert.rejects(loadWebIdentity(broken, legacyStore(null)), { code: "WEB_KEY_UNREADABLE" });
+  assert.equal(broken.saved, damaged);
+});
+
+test("a browser that cannot keep the web key says so instead of handing out a throwaway identity", async () => {
+  await assert.rejects(loadWebIdentity(memoryVault({ failAdd: true }), legacyStore(null)), { code: "WEB_KEY_NOT_KEPT" });
+  await assert.rejects(loadWebIdentity(indexedDbVault(), legacyStore(null)), { code: "WEB_KEY_NOT_KEPT" });
+  for (const code of ["WEB_KEY_UNREADABLE", "WEB_KEY_NOT_KEPT"]) assert.equal(errorKey(code), `err${code}`);
+});
+
+test("two tabs opened for the first time end up with the same web identity", async () => {
+  const vault = memoryVault();
+  const [one, two] = await Promise.all([loadWebIdentity(vault, legacyStore(null)), loadWebIdentity(vault, legacyStore(null))]);
+  assert.equal(one.publicKey, two.publicKey);
+  assert.equal(one.publicKey, vault.saved.publicKey);
 });
 
 test("the web app refuses to share an origin with the website", () => {
@@ -192,11 +230,13 @@ test("sensitive actions ask once per foreground visit when the switch is on", as
   assert.equal(asks, 2);
 });
 
-test("the app is covered whenever it leaves the foreground, except under its own Face ID prompt", () => {
-  assert.equal(shouldCoverApp("inactive", false), true);
-  assert.equal(shouldCoverApp("background", false), true);
-  assert.equal(shouldCoverApp("active", false), false);
-  assert.equal(shouldCoverApp("inactive", true), false);
+test("iOS is covered whenever it leaves the foreground, except under its own Face ID prompt; Android relies on the secure flag", () => {
+  assert.equal(shouldCoverApp("ios", "inactive", false), true);
+  assert.equal(shouldCoverApp("ios", "background", false), true);
+  assert.equal(shouldCoverApp("ios", "active", false), false);
+  assert.equal(shouldCoverApp("ios", "inactive", true), false);
+  assert.equal(shouldCoverApp("android", "background", false), false);
+  assert.equal(shouldCoverApp("web", "background", false), false);
 });
 
 test("files fetched from computers are cleared at start and when the last computer is removed", () => {

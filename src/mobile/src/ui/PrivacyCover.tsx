@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AppState, StyleSheet, Text, View } from "react-native";
+import { AppState, Platform, StyleSheet, Text, View } from "react-native";
 import { biometricApproval } from "../core/biometricAuth.ts";
 import { useText } from "../i18n/useText.ts";
 import { useTheme } from "../theme/useTheme.ts";
@@ -10,7 +10,7 @@ export function PrivacyCover() {
   const t = useText();
   const [covered, setCovered] = useState(false);
   useEffect(() => {
-    const subscription = AppState.addEventListener("change", (state) => setCovered(shouldCoverApp(state, biometricApproval.isPrompting())));
+    const subscription = AppState.addEventListener("change", (state) => setCovered(shouldCoverApp(Platform.OS, state, biometricApproval.isPrompting())));
     return () => subscription.remove();
   }, []);
   if (!covered) return null;

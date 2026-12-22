@@ -1,4 +1,4 @@
-import type { KeyVault, LegacyIdentity, VaultRecord } from "./webIdentity.ts";
+import { WebKeyError, type KeyVault, type LegacyIdentity } from "./webIdentity.ts";
 
 const DB_NAME = "fuyu-keys";
 const STORE = "keys";
@@ -13,7 +13,7 @@ function request<T>(work: IDBRequest<T>): Promise<T> {
 
 function open(): Promise<IDBDatabase> {
   const factory = globalThis.indexedDB;
-  if (!factory) return Promise.reject(new Error("IndexedDB is not available"));
+  if (!factory) return Promise.reject(new WebKeyError("WEB_KEY_NOT_KEPT"));
   const opening = factory.open(DB_NAME, 1);
   opening.onupgradeneeded = () => {
     if (!opening.result.objectStoreNames.contains(STORE)) opening.result.createObjectStore(STORE);
@@ -39,12 +39,9 @@ async function withStore<T>(mode: IDBTransactionMode, work: (store: IDBObjectSto
 
 export function indexedDbVault(): KeyVault {
   return {
-    async get() {
-      const value = await withStore<unknown>("readonly", (store) => store.get(IDENTITY));
-      return value && typeof value === "object" ? (value as VaultRecord) : null;
-    },
-    async put(record) {
-      await withStore("readwrite", (store) => store.put(record, IDENTITY));
+    get: () => withStore<unknown>("readonly", (store) => store.get(IDENTITY)),
+    async add(record) {
+      await withStore("readwrite", (store) => store.add(record, IDENTITY));
     },
   };
 }

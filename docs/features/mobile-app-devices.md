@@ -64,6 +64,8 @@ node scripts/mobile/ios-release.mjs
 
 自己出包的方法：在 `src/mobile` 里先运行 `npx expo prebuild --platform android`，再运行 `cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64`，产物在 `android/app/build/outputs/apk/release/`。Windows 上把 `./gradlew` 换成 `.\gradlew.bat`。如果 CMake 报找不到，就在 `local.properties` 里写上 `cmake.dir=<SDK>/cmake/<版本>`。
 
+App 离开前台时，iOS 整个盖一层遮罩（`src/mobile/src/ui/PrivacyCover.tsx`）。安卓进后台前系统已经截好了预览图，遮罩挡不住，所以安卓不盖。
+
 ## 连上电脑
 
 先在电脑上打开手机远控：浮屿 设置 → 手机远控，打开「开启手机远控」。没打开时，手机既找不到电脑，也扫不了码。想让同一 Wi‑Fi 下的手机不扫码自己找到电脑，再勾选「让同一 Wi‑Fi 下的手机找到这台电脑」：它从手机远控 0.38.1 起默认关，老用户更新后也会关，只在可信的网络里临时打开，配好就关。
@@ -85,7 +87,7 @@ node scripts/mobile/ios-release.mjs
 - 给这个源加严格的 CSP：`script-src 'self'`，`connect-src` 只放中继的 `wss:` 地址，`frame-ancestors 'none'`。
 - 自托管的 Docker 部署同样要给网页版单独一个域名或端口，不和自己的其他网站同源。
 
-网页版的身份私钥是浏览器生成的不可导出密钥（`extractable: false`），存在 IndexedDB 的 `fuyu-keys` 库里，页面脚本能用它但读不出原始密钥；老版本存在 `localStorage` 的密钥第一次打开时迁过去并删掉，已配对的电脑不用重配（2026-12-21 起，E113.19.71）。
+网页版的身份私钥是浏览器生成的不可导出密钥（`extractable: false`），存在 IndexedDB 的 `fuyu-keys` 库里，页面脚本能用它但读不出原始密钥；老版本存在 `localStorage` 的密钥第一次打开时迁过去并删掉，已配对的电脑不用重配（2026-12-21 起，E113.19.71）。读库出错时提示刷新重试，不会生成新密钥盖掉原来的；浏览器存不住密钥时（常见于隐私窗口）直接提示换普通窗口或手机 App，不配对。
 
 ## 真机要测的
 

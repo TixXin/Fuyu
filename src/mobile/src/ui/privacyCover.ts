@@ -1,3 +1,3 @@
-export function shouldCoverApp(state: string, prompting: boolean): boolean {
-  return (state === "inactive" || state === "background") && !prompting;
+export function shouldCoverApp(platform: string, state: string, prompting: boolean): boolean {
+  return platform === "ios" && (state === "inactive" || state === "background") && !prompting;
 }

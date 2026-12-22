@@ -37,7 +37,7 @@ test("split early-page i18n slices stay aligned and preserve every key in zh and
       assert.equal(en[key], sliceEn[key], `en.${key}`);
     }
   }
-  assert.equal(seen.size, 269);
+  assert.equal(seen.size, 271);
 });
 
 test("placeholders match between the two languages", () => {

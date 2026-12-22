@@ -3,9 +3,20 @@ import { exportPublicKey, fromBase64Url, type Identity, type StoredIdentity } fr
 export type VaultRecord = { publicKey: string; privateKey: CryptoKey };
 
 export type KeyVault = {
-  get(): Promise<VaultRecord | null>;
-  put(record: VaultRecord): Promise<void>;
+  get(): Promise<unknown>;
+  add(record: VaultRecord): Promise<void>;
 };
+
+export type WebKeyProblem = "WEB_KEY_UNREADABLE" | "WEB_KEY_NOT_KEPT";
+
+export class WebKeyError extends Error {
+  readonly code: WebKeyProblem;
+
+  constructor(code: WebKeyProblem, cause?: unknown) {
+    super(code, { cause });
+    this.code = code;
+  }
+}
 
 export type LegacyIdentity = {
   read(): StoredIdentity | null;
@@ -20,8 +31,21 @@ function subtle(): SubtleCrypto {
   return api;
 }
 
-function usable(record: VaultRecord | null): record is VaultRecord {
+function usable(value: unknown): value is VaultRecord {
+  const record = value as VaultRecord | null;
   return Boolean(record && typeof record.publicKey === "string" && record.privateKey && typeof record.privateKey === "object" && record.privateKey.extractable === false);
+}
+
+async function readVault(vault: KeyVault): Promise<VaultRecord | null> {
+  let value: unknown;
+  try {
+    value = await vault.get();
+  } catch (error) {
+    throw error instanceof WebKeyError ? error : new WebKeyError("WEB_KEY_UNREADABLE", error);
+  }
+  if (value === null || value === undefined) return null;
+  if (!usable(value)) throw new WebKeyError("WEB_KEY_UNREADABLE");
+  return value;
 }
 
 async function publicKeyOf(text: string): Promise<CryptoKey> {
@@ -43,33 +67,36 @@ async function fromLegacy(stored: StoredIdentity): Promise<VaultRecord> {
   return { publicKey: stored.publicKey, privateKey };
 }
 
-async function stored(vault: KeyVault, record: VaultRecord): Promise<boolean> {
+async function keep(vault: KeyVault, record: VaultRecord): Promise<VaultRecord> {
+  let failure: unknown;
   try {
-    await vault.put(record);
-    const back = await vault.get();
-    return usable(back) && back.publicKey === record.publicKey;
+    await vault.add(record);
+  } catch (error) {
+    failure = error;
+  }
+  const kept = await readVault(vault);
+  if (!kept) throw new WebKeyError("WEB_KEY_NOT_KEPT", failure);
+  return kept;
+}
+
+async function importLegacy(legacy: LegacyIdentity): Promise<VaultRecord | null> {
+  const old = legacy.read();
+  if (!old?.publicKey || !old.privateJwk) return null;
+  try {
+    return await fromLegacy(old);
   } catch {
-    return false;
+    return null;
   }
 }
 
 export async function loadWebIdentity(vault: KeyVault, legacy: LegacyIdentity): Promise<Identity> {
-  const saved = await vault.get().catch(() => null);
-  if (usable(saved)) {
+  const old = await importLegacy(legacy);
+  try {
+    const record = (await readVault(vault)) ?? (await keep(vault, old ?? (await generate())));
     legacy.remove();
-    return identityOf(saved);
+    return await identityOf(record);
+  } catch (error) {
+    if (old) return identityOf(old);
+    throw error;
   }
-  const old = legacy.read();
-  if (old?.publicKey && old.privateJwk) {
-    try {
-      const record = await fromLegacy(old);
-      if (await stored(vault, record)) legacy.remove();
-      return identityOf(record);
-    } catch {
-      legacy.remove();
-    }
-  }
-  const record = await generate();
-  await stored(vault, record);
-  return identityOf(record);
 }
