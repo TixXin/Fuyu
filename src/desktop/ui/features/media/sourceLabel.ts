@@ -8,6 +8,11 @@ type Source = {
 
 const clean = (value: string | null | undefined) => (typeof value === "string" && value.trim() !== "" ? value.trim() : null);
 
+export function lacksName(source: { id: string; label: string }): boolean {
+  const label = clean(source.label);
+  return label === null || label === source.id;
+}
+
 export function sourceLabel(state: Source, appName: string | null, locale: string): string | null {
   const id = clean(state.activeSessionId) ?? clean(state.sourceApp);
   const session = state.sessions.find((item) => item.id === id) ?? state.sessions[0];

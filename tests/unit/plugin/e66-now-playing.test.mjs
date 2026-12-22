@@ -174,10 +174,13 @@ async function startWithPlugin(name, { config, emits }) {
     writeFileSync(join(dataDir, "config.json"), JSON.stringify(config));
   }
 
-  const state = { now: track("First", "A"), notices: [] };
+  const state = { now: track("First", "A"), notices: [], read: [] };
   const host = await startHost({ dir: hostDir, appVersion: "0.4.0" });
   const media = host.ctx.services.provide(mediaV1, {
-    nowPlaying: async () => state.now,
+    nowPlaying: async () => {
+      state.read.push(state.now.title);
+      return state.now;
+    },
     sessions: async () => ({ activeSessionId: null, sessions: [] }),
     playPause: async () => state.now,
     next: async () => state.now,
@@ -271,7 +274,8 @@ test("track change notice host: moving to a skipped source drops the notice stil
     await run.call("getState");
     await wait(100);
     run.change(track("Second", "B"));
-    await wait(100);
+    assert.ok(await until(() => run.state.read.includes("Second"), 3000));
+    await wait(50);
     run.change(track("Web video", "C", { sourceApp: "chrome.exe" }));
     await wait(1600);
     assert.deepEqual(run.state.notices.map((notice) => notice.title), []);

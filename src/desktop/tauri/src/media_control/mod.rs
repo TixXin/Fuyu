@@ -154,8 +154,8 @@ async fn run_media_command(
 }
 
 #[tauri::command]
-pub async fn get_media_source_app(source: String) -> Result<MediaSourceApp, String> {
-    tauri::async_runtime::spawn_blocking(move || read_source_app_in(builtins::global(), &source))
+pub async fn get_media_source_app(source: String, icon: Option<bool>) -> Result<MediaSourceApp, String> {
+    tauri::async_runtime::spawn_blocking(move || read_source_app_in(builtins::global(), &source, icon.unwrap_or(true)))
         .await
         .map_err(|error| format!("Failed to join the media source app task: {error}"))
 }

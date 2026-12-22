@@ -1,4 +1,4 @@
-use super::{choose, fallback, merge, published, repeat_label, same_app, AdapterApp, AudioPlayer, MediaSessionInfo, MediaState};
+use super::{choose, fallback, merge, published, repeat_label, run_command_with, same_app, seek_with, AdapterApp, AudioPlayer, MediaCommand, MediaSessionInfo, MediaState};
 use crate::media_control::adapter_macos;
 use crate::media_control::players::CustomMediaPlayer;
 use crate::media_control::timeline_clock::TimelineClock;
@@ -211,4 +211,31 @@ fn a_sound_process_without_a_matching_report_is_not_controlled() {
     assert_eq!(controls(&state), (false, false, false));
     let state = fallback(&adapter_state(Some("晴天"), false), player(321, "汽水音乐", "汽水音乐"), &[]);
     assert_eq!(controls(&state), (true, true, true));
+}
+
+#[test]
+fn nothing_is_sent_to_a_player_that_is_not_confirmed() {
+    let read = || Ok(fallback(&MediaState::empty(), player(321, "汽水音乐", "汽水音乐"), &[]));
+    let after = run_command_with(MediaCommand::PlayPause, read, |_| panic!("no command")).unwrap();
+    assert_eq!(controls(&after), (false, false, false));
+    let after = seek_with(5_000, read, |_| panic!("no seek")).unwrap();
+    assert_eq!(controls(&after), (false, false, false));
+}
+
+#[test]
+fn a_confirmed_player_gets_the_command_and_the_new_position() {
+    let read = || Ok(adapter_state(Some("晴天"), true));
+    let mut commands = 0;
+    run_command_with(MediaCommand::Next, read, |_| {
+        commands += 1;
+        Ok(())
+    })
+    .unwrap();
+    let mut positions = Vec::new();
+    seek_with(5_000, read, |position| {
+        positions.push(position);
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!((commands, positions), (1, vec![5_000]));
 }
