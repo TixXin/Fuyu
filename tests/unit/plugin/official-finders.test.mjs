@@ -6,8 +6,9 @@ import { after, test } from "node:test";
 import { enterTarget } from "../../../plugins/v3/official/file-search/src/model.ts";
 import { scanRecentFiles } from "../../../plugins/v3/official/file-search/src/recent.ts";
 import { apply as applyIssues } from "../../../plugins/v3/official/github-issues/src/host.ts";
+import { METHODS } from "../../../plugins/v3/official/github-issues/src/model.ts";
 import { MAX_SCANNED_APPS, expandHome, scanApplications } from "../../../plugins/v3/official/launcher/src/scanner.ts";
-import { runOfficialHost } from "./officialHostHarness.mjs";
+import { runOfficialHost, settled } from "./officialHostHarness.mjs";
 
 const scratch = mkdtempSync(join(tmpdir(), "fuyu-finders-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -89,3 +90,16 @@ function startIssues(t, config, answer) {
   const host = runOfficialHost(t, applyIssues, { dataDir, services: { "messages/v1": { notify: async (notice) => void notices.push(notice) } } });
   return { ...host, notices };
 }
+
+test("github issues: a sort change during a refresh is applied", async (t) => {
+  const waiting = [];
+  const host = startIssues(t, { repos: ["a/b"], sort: "updated" }, async (url) => {
+    if (url.searchParams.get("sort") === "updated") await new Promise((resolve) => waiting.push(resolve));
+    return reply(200, [issue(url.searchParams.get("sort") === "updated" ? 1 : 2)]);
+  });
+  await settled();
+  const changed = host.call(METHODS.setSettings, { sort: "comments" });
+  await settled();
+  for (const release of waiting) release();
+  assert.deepEqual(numbers(await changed), [2]);
+});

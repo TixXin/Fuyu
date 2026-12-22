@@ -204,6 +204,16 @@ export function apply(ctx: Context) {
     }
   }
 
+  async function refreshUntilCurrent(): Promise<IssuesState> {
+    let state: IssuesState;
+    let key: string;
+    do {
+      key = queryKey(settings);
+      state = await runRefresh();
+    } while (!disposed && (key !== queryKey(settings) || settings.repos.some((repo) => !cache.has(cacheKey(repo)))));
+    return state;
+  }
+
   async function runRefresh(): Promise<IssuesState> {
     const keep = new Set(settings.repos.map(cacheKey));
     for (const key of [...cache.keys()]) {
@@ -231,7 +241,7 @@ export function apply(ctx: Context) {
   function refreshAll(soft = false): Promise<IssuesState> {
     if (running) return running;
     if (soft && Date.now() - lastRefresh < SOFT_REFRESH_MS) return Promise.resolve(snapshot());
-    running = runRefresh().finally(() => {
+    running = refreshUntilCurrent().finally(() => {
       running = null;
     });
     return running;
