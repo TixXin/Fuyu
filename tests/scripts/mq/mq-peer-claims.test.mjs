@@ -9,7 +9,8 @@ import { claimsHere, peerTasks, savePeerClaims } from "../../../scripts/tasks/ta
 import { commit, git, lines, twoMachines, write } from "./twoMachines.mjs";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
-const run = (dir, script, ...args) => spawnSync(process.execPath, [path.join(REPO, script), ...args], { cwd: dir, encoding: "utf8" });
+const signedOut = (dir) => ({ ...process.env, GH_CONFIG_DIR: path.join(dir, ".git", "no-gh"), GH_TOKEN: "", GITHUB_TOKEN: "" });
+const run = (dir, script, ...args) => spawnSync(process.execPath, [path.join(REPO, script), ...args], { cwd: dir, encoding: "utf8", env: signedOut(dir) });
 const task = (id, extra = "") => `---\nid: ${id}\ntitle: t\nstatus: 待做\n${extra}---\n`;
 const takenBy = (id, owner, host) => task(id, `owner: ${owner}\nhost: ${host}\nclaimed: 2026-12-22 05:00\nscope: src/a/\n`).replace("待做", "进行中");
 const name = (mac, win) => [[mac, "mac-pc"], [win, "win-pc"]].forEach(([dir, host]) => git(["config", "fuyu.machine", host], dir));
