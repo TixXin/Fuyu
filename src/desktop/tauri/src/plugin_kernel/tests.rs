@@ -598,6 +598,41 @@ fn shift_holds_only_this_run_and_leaving_safe_mode_clears_shift_and_failures_but
 }
 
 #[test]
+fn safe_mode_after_failures_is_left_on_its_own_a_few_times_with_longer_waits() {
+    let mut tracker = Tracker::new(None, None, false);
+    let mut generation = 0;
+    for wait in safe_mode::RETRY_AFTER {
+        for _ in 0..4 {
+            generation += 1;
+            tracker.starting(generation);
+            tracker.went_down_after(generation, Some(Duration::from_secs(1)));
+        }
+        generation += 1;
+        assert_eq!(tracker.starting(generation).map(|safe| safe.mode), Some("minimal".into()));
+        assert_eq!(tracker.retry_after(generation - 1), None, "an earlier start does not speak for this one");
+        assert_eq!(tracker.retry_after(generation), Some(wait));
+        assert!(tracker.retry(generation));
+        assert!(!tracker.retry(generation), "one start is left once");
+        tracker.went_down(generation, "asked to restart");
+        assert_eq!(tracker.starting(generation + 1), None, "the restart brings every plugin back");
+    }
+    for _ in 0..4 {
+        generation += 1;
+        tracker.starting(generation);
+        tracker.went_down_after(generation, Some(Duration::from_secs(1)));
+    }
+    tracker.starting(generation + 1);
+    assert_eq!(tracker.retry_after(generation + 1), None, "a host that keeps failing stays in safe mode");
+
+    let mut shift = Tracker::new(None, None, true);
+    shift.starting(1);
+    assert_eq!(shift.retry_after(1), None, "safe mode the user asked for stays");
+    let mut variable = Tracker::new(None, Some("minimal".into()), false);
+    variable.starting(1);
+    assert_eq!(variable.retry_after(1), None);
+}
+
+#[test]
 fn restarts_that_were_asked_for_and_heartbeats_missed_across_sleep_are_not_failures() {
     let second = Duration::from_secs(1);
     assert!(safe_mode::counts_as_failure("the plugin host exited (exit status: 1)", 3 * second, 3 * second));
