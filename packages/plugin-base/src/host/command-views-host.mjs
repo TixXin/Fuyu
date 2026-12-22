@@ -3,6 +3,7 @@ import { resolveCommandViewHandoff } from "../app/host.mjs";
 import { checkActionResult, checkPatch, checkView } from "./command-view-check.mjs";
 import { pluginId } from "./clients.mjs";
 import { entryOf } from "./owner.mjs";
+import { assertMayDrive, isRestrictedCaller } from "./service-callers.mjs";
 import { serviceError } from "./services.mjs";
 
 const TIMEOUT = Symbol("timeout");
@@ -102,9 +103,16 @@ export class CommandViews {
     return serviceError("not-found", `command ${command} of plugin ${plugin} has no view right now`, { plugin, command });
   }
 
-  async view(params = {}) {
+  remoteOwner(viewId, plugin) {
+    const remote = this.remoteViews.get(viewId);
+    if (remote && remote !== plugin) throw serviceError("not-found", `view ${String(viewId)} is not open`, { viewId });
+    return remote;
+  }
+
+  async view(params = {}, caller = null) {
     const { plugin, command } = needNames(params, "view");
-    const remote = this.remoteViews.get(params.viewId);
+    assertMayDrive(this.commands.ctx, caller, plugin, command);
+    const remote = this.remoteOwner(params.viewId, plugin);
     if (remote) return this.forward("command.view", remote, params);
     const known = typeof params.viewId === "string" ? this.open.get(params.viewId) : null;
     if (params.viewId !== undefined && (!known || known.plugin !== plugin)) {
@@ -151,9 +159,10 @@ export class CommandViews {
     return { viewId, view };
   }
 
-  async action(params = {}) {
+  async action(params = {}, caller = null) {
     const { plugin, command } = needNames(params, "action");
-    const remote = this.remoteViews.get(params.viewId);
+    assertMayDrive(this.commands.ctx, caller, plugin, command);
+    const remote = this.remoteOwner(params.viewId, plugin);
     if (remote) {
       const answer = await this.forward("command.action", remote, params);
       if (typeof answer?.push?.viewId === "string") this.remoteViews.set(answer.push.viewId, remote);
@@ -207,9 +216,11 @@ export class CommandViews {
     return `view-${Date.now().toString(36)}-${++this.next}`;
   }
 
-  closeView(params = {}) {
+  closeView(params = {}, caller = null) {
     const viewId = params?.viewId;
     const remote = this.remoteViews.get(viewId);
+    const owner = remote ?? this.open.get(viewId)?.plugin;
+    if (owner !== caller?.plugin && isRestrictedCaller(this.commands.ctx, caller)) return { closed: false };
     if (remote) {
       this.remoteViews.delete(viewId);
       this.commands.touch?.(remote);

@@ -87,7 +87,7 @@ function forbidden(message, data) {
 function eventName(name) {
   if (typeof name === "symbol") return name;
   if (typeof name !== "string") throw forbidden("event names must be plain strings or symbols", { event: String(name) });
-  if (startsWith(name, "internal/") || startsWith(name, "loader/") || startsWith(name, "plugin-base/")) {
+  if (startsWith(name, "internal/") || startsWith(name, "loader/") || startsWith(name, "plugin-base/") || startsWith(name, "service:")) {
     throw forbidden(`cannot access internal host event "${name}"`, { event: name });
   }
   return name;

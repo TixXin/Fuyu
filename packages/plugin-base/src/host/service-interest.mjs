@@ -137,6 +137,19 @@ export function clearWindowInterest(interest, internalPeers, onChanged) {
   touched.forEach((name) => onChanged(name));
 }
 
+export function anySubscribed(subscribers, window, plugins) {
+  if (!(subscribers instanceof Set)) return true;
+  for (const plugin of plugins) if (subscribers.has(subscriberId(window, plugin))) return true;
+  return false;
+}
+
+export function connectionSubscribed(subscribers, client) {
+  if (!(subscribers instanceof Set) || (!client.peer && client.plugin === undefined)) return true;
+  if (!client.peer) return subscribers.has(subscriberId(client.window, client.plugin));
+  if (client.peerScope !== null) return subscribers.has(subscriberId(PEER_WINDOW, client.peerScope));
+  return [...subscribers].some((id) => id.startsWith(PEER_PREFIX));
+}
+
 export function publishToSubscribers(interest, windows, internalPeers, key, name, event, data, onChanged, plugin = null) {
   const wanted = interest.get(key);
   if (!wanted || (!windows && !internalPeers?.size)) return;
@@ -155,7 +168,7 @@ export function publishToSubscribers(interest, windows, internalPeers, key, name
     windows?.publish(ev, msg, opts);
     for (const p of internalPeers ?? []) p.publish(ev, msg, opts);
   };
-  if (plugin === null) return void send("service", message);
+  if (plugin === null) return void send("service", message, { subscribers: new Set(wanted) });
   send("service", message, { plugin });
   if (wanted.has(subscriberId(PEER_WINDOW, plugin))) send("service", { ...message, plugin }, { peer: true });
 }

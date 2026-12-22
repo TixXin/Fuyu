@@ -58,6 +58,8 @@ async function openHost(files, options = {}) {
   return { made, host, dataDir: join(made.dir, "data") };
 }
 
+const setRulesFromSettings = (host, params) => host.serviceHub.callFromWindow({ service: "plugin-windows/v1", method: "setRules", params }, "settings");
+
 test("ctx.http enforces declared network hosts, wildcard subdomains and localhost rules, and reports undeclared.network", async () => {
   const fetched = [];
   const fetchImpl = async (input) => {
@@ -230,7 +232,7 @@ test("ctx.windows needs no fuyu.experimental since windows/v1 graduated, enforce
   const retitled = globalThis.hudWindows.list()[0];
   assert.deepEqual([retitled.x, retitled.y, retitled.width, retitled.height], [360, 300, 420, 310], "a later update does not put the window back where the plugin first asked");
 
-  const updatedRules = await winService.setRules({
+  const updatedRules = await setRulesFromSettings(host, {
     id: "hud",
     disallowAlwaysOnTop: true,
     disallowClickThrough: true,
@@ -255,7 +257,7 @@ test("ctx.windows needs no fuyu.experimental since windows/v1 graduated, enforce
   assert.equal(listedWin.alwaysOnTop, false);
   assert.equal(listedWin.clickThrough, false);
 
-  await winService.setRules({ id: "hud", hideAll: false });
+  await setRulesFromSettings(host, { id: "hud", hideAll: false });
   assert.equal(globalThis.hudWindows.list()[0].visible, true);
 
   for (let i = 2; i <= 8; i += 1) {

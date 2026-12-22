@@ -1,4 +1,4 @@
-import { subscriberId } from "./service-interest.mjs";
+import { anySubscribed, subscriberId } from "./service-interest.mjs";
 import { serviceError } from "./services.mjs";
 import { Departures } from "./tier-moves.mjs";
 import { serializeWorkerEntry, workerDomainOf } from "./tiers.mjs";
@@ -166,7 +166,7 @@ export class WorkerPoolHub {
       if (slotId) this.slots.get(slotId)?.notify("service", { ...data, plugin: options.plugin });
       return;
     }
-    for (const slot of this.slots.values()) slot.notify("service", data);
+    for (const slot of this.slots.values()) if (anySubscribed(options?.subscribers, WORKER_WINDOW, slot.assigned)) slot.notify("service", data);
   }
 
   merge(statuses) {

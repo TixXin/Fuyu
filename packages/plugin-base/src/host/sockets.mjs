@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { WebSocketServer } from "ws";
 import { CLOSE, PEER_ORIGIN, WINDOW_PROTOCOL } from "../protocol.mjs";
 import { attachDevStack } from "./dev-stack.mjs";
-import { subscriberId } from "./service-interest.mjs";
+import { connectionSubscribed, subscriberId } from "./service-interest.mjs";
 
 export { subscriberId };
 
@@ -183,6 +183,7 @@ export async function openWindowSocket({ origins, snapshot, onCall, onPeerClose 
         if (peerOnly && peerPlugin && client.peerScope !== null && client.peerScope !== peerPlugin) continue;
         if (!peerOnly && client.peer && data && typeof data === "object" && typeof data.plugin === "string" && data.plugin && client.peerScope !== null && client.peerScope !== data.plugin) continue;
         if (privilegedOnly && client.plugin !== undefined) continue;
+        if (!connectionSubscribed(options.subscribers, client)) continue;
         if (targetPlugin && client.plugin !== undefined && client.plugin !== targetPlugin) continue;
         client.seq += 1;
         client.socket.send(JSON.stringify({ type: "event", seq: client.seq, name, data }));
