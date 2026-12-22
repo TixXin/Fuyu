@@ -128,6 +128,7 @@ export type ErrorCode =
   | "startup.disabledByUser"
   | "startup.disabledByPolicy"
   | "startup.enabledByPolicy"
+  | "startup.pathTooLong"
   | "shortcut.timeout"
   | "shortcut.taken"
   | "calendar.save"
@@ -634,6 +635,7 @@ export const zhCN: ErrorsText = {
     "startup.disabledByUser": "开机自启在任务管理器里被关掉了，请到任务管理器的「启动应用」里重新启用浮屿。",
     "startup.disabledByPolicy": "开机自启被组织的策略禁用了。",
     "startup.enabledByPolicy": "开机自启由组织的策略开启，这里关不掉。",
+    "startup.pathTooLong": "浮屿所在的文件夹路径太长，Windows 开机时不会启动它。请把浮屿装到路径更短的文件夹，再打开开机自启。",
     "shortcut.timeout": "快捷键更新超时。",
     "shortcut.taken": ({ shortcut }) => `${shortcut} 被别的程序或系统占用了，换一个组合键吧。`,
     "calendar.save": "无法保存日历设置。",
@@ -1137,6 +1139,7 @@ export const en: ErrorsText = {
     "startup.disabledByUser": "Launch at startup was turned off in Task Manager. Turn Fuyu back on under Startup apps there.",
     "startup.disabledByPolicy": "Launch at startup is turned off by your organization's policy.",
     "startup.enabledByPolicy": "Launch at startup is turned on by your organization's policy and can't be turned off here.",
+    "startup.pathTooLong": "Fuyu's folder path is too long, so Windows won't start it when you sign in. Install Fuyu in a folder with a shorter path, then turn this on again.",
     "shortcut.timeout": "Changing the shortcut took too long.",
     "shortcut.taken": ({ shortcut }) => `Another app or the system is using ${shortcut}. Pick another combination.`,
     "calendar.save": "Could not save the calendar settings.",

@@ -3,7 +3,7 @@ import { Bell, Gamepad2, Languages, MousePointerClick, PanelTopClose, Power, Spa
 import { SettingsChoice } from "../../../components/settings/SettingsChoice";
 import { SettingsSelect } from "../../../components/settings/SettingsSelect";
 import { SettingsSwitch } from "../../../components/settings/SettingsSwitch";
-import { LOCALE_CODES, LOCALE_LABELS, isLocaleCode, useTranslation, type LocaleCode } from "../../../i18n";
+import { LOCALE_CODES, LOCALE_LABELS, isLocaleCode, useErrorText, useTranslation, type LocaleCode } from "../../../i18n";
 import { isMacOS, useDevBuild } from "../../../lib/platform";
 import { THEME_MODES } from "../../../lib/theme/themeMode";
 import type { IslandSettings, ThemeMode } from "../../../lib/settings/types";
@@ -30,7 +30,8 @@ export function HomeQuick({ settings, locale, onLocaleChange, onChange }: {
   const text = s.overview;
   const id = useId();
   const devBuild = useDevBuild();
-  const [launchAtStartup, updateLaunchAtStartup] = useLaunchAtStartup();
+  const errorText = useErrorText();
+  const [launchAtStartup, updateLaunchAtStartup, launchAtStartupError] = useLaunchAtStartup();
   return (
     <section className="settings-group">
       <div className="settings-group__header">
@@ -55,7 +56,7 @@ export function HomeQuick({ settings, locale, onLocaleChange, onChange }: {
             }}
           />
         </Tile>
-        <Tile icon={Power} labelFor={`${id}-launch`} label={isMacOS ? s.layout.launchAtStartupMac : s.layout.launchAtStartup} title={devBuild ? s.devBuild.launchAtStartupOff : undefined}>
+        <Tile icon={Power} labelFor={`${id}-launch`} label={isMacOS ? s.layout.launchAtStartupMac : s.layout.launchAtStartup} title={devBuild ? s.devBuild.launchAtStartupOff : launchAtStartupError === null ? undefined : errorText(launchAtStartupError)}>
           <SettingsSwitch id={`${id}-launch`} checked={launchAtStartup} disabled={devBuild} onChange={updateLaunchAtStartup} />
           {devBuild && <span className="settings-overview__tile-note">{text.launchDevOff}</span>}
         </Tile>
