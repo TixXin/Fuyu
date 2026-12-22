@@ -3,7 +3,7 @@ import { desktopMediaUrl, listDesktopWidgetMedia } from "./api";
 import type { DesktopWidgetAppearance, DesktopWidgetMaterial, DesktopWidgetStylePreset } from "../../features/desktop-widgets/types";
 import type { Wallpapers } from "../../lib/settings/api";
 import { wallpaperPlacement, type ScreenRect } from "../../lib/theme/wallpaperSlice";
-import { glassGuard } from "./glassBackdrop";
+import { glassGuard, wallpaperOffsetInCard } from "./glassBackdrop";
 import type { DesktopWallpaperImage } from "./useDesktopWallpapers";
 
 type BackdropProps = {
@@ -14,6 +14,7 @@ type BackdropProps = {
   visible: boolean;
   reducedMotion: boolean;
   cardRect: ScreenRect;
+  screenScale: number;
   wallpapers: Wallpapers | null;
   wallpaperSizes: ReadonlyMap<string, DesktopWallpaperImage>;
 };
@@ -26,6 +27,7 @@ export function DesktopWidgetBackdrop({
   visible,
   reducedMotion,
   cardRect,
+  screenScale,
   wallpapers,
   wallpaperSizes,
 }: BackdropProps) {
@@ -80,14 +82,15 @@ export function DesktopWidgetBackdrop({
   const liquidStyle = useMemo<CSSProperties | null>(() => {
     if (!placed) return null;
     if (!placed.image) return { backgroundColor: placed.color };
+    const drawn = wallpaperOffsetInCard(placed.target, cardRect, screenScale);
     return {
       backgroundImage: `url("${placed.image}")`,
-      backgroundPosition: `${placed.target.x - cardRect.x + 24}px ${placed.target.y - cardRect.y + 24}px`,
-      backgroundSize: `${placed.target.width}px ${placed.target.height}px`,
+      backgroundPosition: `${drawn.x + 24}px ${drawn.y + 24}px`,
+      backgroundSize: `${drawn.width}px ${drawn.height}px`,
       backgroundRepeat: wallpapers?.fit === "tile" ? "repeat" : "no-repeat",
       filter: `blur(${appearance?.blur ?? 24}px) saturate(165%)`,
     };
-  }, [appearance?.blur, cardRect, placed, wallpapers?.fit]);
+  }, [appearance?.blur, cardRect, placed, screenScale, wallpapers?.fit]);
 
   const guard = useMemo(
     () => preset === "ios-glass"

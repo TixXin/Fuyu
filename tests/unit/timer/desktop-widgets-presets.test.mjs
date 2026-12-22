@@ -4,7 +4,12 @@ import test from "node:test";
 import { materialPatch, rememberOwnLook, stylePresetPatch } from "../../../src/desktop/ui/features/desktop-widgets/stylePresets.ts";
 import { wallpaperPlacement } from "../../../src/desktop/ui/lib/theme/wallpaperSlice.ts";
 import { relativeLuminance } from "../../../src/desktop/ui/utils/color.ts";
-import { glassGuard } from "../../../src/desktop/ui/windows/desktop-widgets/glassBackdrop.ts";
+import {
+  canvasScreenOrigin,
+  cardScreenRect,
+  glassGuard,
+  wallpaperOffsetInCard,
+} from "../../../src/desktop/ui/windows/desktop-widgets/glassBackdrop.ts";
 
 const THEMES = {
   dark: { base: "#030303", ink: "#f8f6f0", main: 0.96, secondary: 0.68, sheen: 0.16 },
@@ -124,4 +129,30 @@ test("a card that followed the global opacity follows it again after a preset, a
   card.tune({ opacity: 60 });
   card.material("frameless");
   assert.deepEqual(card.look, { material: "frameless", opacity: 60 });
+});
+
+test("the wallpaper in a glass card lines up with the desktop at 100%, 125% and 150% scaling", () => {
+  const image = { width: 960, height: 540 };
+  for (const scale of [1, 1.25, 1.5]) {
+    for (const [monitorX, taskbar] of [[0, 0], [2560, 0], [-2560, 60]]) {
+      const monitor = { x: monitorX, y: 0, width: 2560, height: 1440, image: "data:wide" };
+      const work = { workX: monitorX / scale, workY: taskbar / scale };
+      const card = { x: 368, y: 224, width: 160, height: 176 };
+      const origin = canvasScreenOrigin(work, `${monitorX},0:2560x1440`, scale);
+      const rect = cardScreenRect(origin, card, scale);
+      const { target } = wallpaperPlacement({ fit: "fill", color: "#000000", monitors: [monitor] }, rect, () => image);
+      const drawn = wallpaperOffsetInCard(target, rect, scale);
+      const at = `${scale * 100}%, monitor at ${monitorX}, taskbar ${taskbar}`;
+      const near = (value, expected, what) => assert.ok(Math.abs(value - expected) < 0.01, `${at}: ${what} ${value}, expected ${expected}`);
+      near(card.x + drawn.x, 0, "left edge of the wallpaper on the canvas");
+      near(card.y + drawn.y, -taskbar / scale, "top edge of the wallpaper on the canvas");
+      near(drawn.width, 2560 / scale, "wallpaper width");
+      near(drawn.height, 1440 / scale, "wallpaper height");
+    }
+  }
+});
+
+test("before the canvas reports its work area the glass falls back to the monitor's own origin", () => {
+  assert.deepEqual(canvasScreenOrigin({}, "-2560,120:2560x1440", 1.5), { x: -2560, y: 120 });
+  assert.deepEqual(canvasScreenOrigin({}, null, 1.5), { x: 0, y: 0 });
 });

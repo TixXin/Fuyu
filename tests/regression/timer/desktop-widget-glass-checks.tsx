@@ -1,6 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { emit } from "@tauri-apps/api/event";
+import { DESKTOP_WIDGETS_FRAME_EVENT } from "../../../src/desktop/ui/features/desktop-widgets/api";
 import type { DesktopWidgetItem } from "../../../src/desktop/ui/features/desktop-widgets/types";
 import type { Wallpapers } from "../../../src/desktop/ui/lib/settings/api";
 import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settings";
@@ -92,8 +93,28 @@ async function checkWallpaperCache({ check }: Tools) {
   await changeWallpapers(original);
 }
 
+async function checkScaledDesktop({ check, card, showCards }: Tools) {
+  const original = desktopWallpapers.value!;
+  const frame = { x: 0, y: 0, width: 1280, height: 680, workWidth: 1280, workHeight: 680, workX: 0, workY: 40 };
+  const home = { width: window.innerWidth, height: window.innerHeight };
+  const drawn = () => layer(card("todos"), "wallpaper")?.style;
+  await showCards([GLASS]);
+  Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 1.5 });
+  await act(async () => { await emit(DESKTOP_WIDGETS_FRAME_EVENT, frame); });
+  await changeWallpapers({ ...original, monitors: [{ ...original.monitors[0], width: 1920, height: 1080 }] });
+  await until(() => drawn()?.backgroundSize === "1280px 720px");
+  check(
+    drawn()?.backgroundSize === "1280px 720px" && drawn()?.backgroundPosition === "-344px -240px",
+    "缩放 150%、任务栏在上方时，玻璃里的壁纸和桌面对齐",
+  );
+  Reflect.deleteProperty(window, "devicePixelRatio");
+  await act(async () => { await emit(DESKTOP_WIDGETS_FRAME_EVENT, { ...home, x: 0, y: 0, workWidth: home.width, workHeight: home.height }); });
+  await changeWallpapers(original);
+}
+
 export async function runGlassChecks(tools: Tools) {
   await checkReducedTransparency(tools);
   await checkMidToneBase(tools);
   await checkWallpaperCache(tools);
+  await checkScaledDesktop(tools);
 }

@@ -30,6 +30,7 @@ import { DesktopArrangeOverlay } from "./DesktopArrangeOverlay";
 import { DesktopWidgetCard } from "./DesktopWidgetCard";
 import { DesktopWidgetRemovedToast } from "./DesktopWidgetRemovedToast";
 import { DesktopWidgetsRunners } from "./DesktopWidgetsRunners";
+import { canvasScreenOrigin } from "./glassBackdrop";
 import { combineHitRects, measureOverlayHits, sameHitRects } from "./overlayHitRects";
 import { useArrangePreview, useDesktopArrangement } from "./useDesktopArrangement";
 import { useCanvasFramePlanner, useCanvasFrameState, useStageOriginSync } from "./useCanvasFrame";
@@ -38,6 +39,7 @@ import { useDesktopPluginRuntime } from "./useDesktopPluginRuntime";
 import { useDesktopWidgetBounds } from "./useDesktopWidgetBounds";
 import { useOverlayHitRects } from "./useOverlayHitRects";
 import { useDesktopWallpapers } from "./useDesktopWallpapers";
+import { useDevicePixelRatio } from "./useDevicePixelRatio";
 import "../../features/plugin-kernel/PluginSlot.css";
 import "./DesktopWidgetsApp.css";
 import "./DesktopWidgetPresets.css";
@@ -58,15 +60,6 @@ function supportedDesktopSizes(sizes: readonly string[] | undefined): DesktopWid
 function effectiveWidgetSize(requested: DesktopWidgetSize, available: readonly DesktopWidgetSize[]): DesktopWidgetSize {
   if (available.length === 0 || available.includes(requested)) return requested;
   return available[0];
-}
-
-function parseMonitorOrigin(monitorKey: string | null): { x: number; y: number } {
-  if (!monitorKey) return { x: 0, y: 0 };
-  const [coords] = monitorKey.split(":");
-  const [rawX, rawY] = (coords ?? "").split(",");
-  const x = Number(rawX);
-  const y = Number(rawY);
-  return { x: Number.isFinite(x) ? x : 0, y: Number.isFinite(y) ? y : 0 };
 }
 
 export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?: string | null } = {}) {
@@ -216,7 +209,8 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
     [visibleWidgets],
   );
   const { wallpapers, sizes: wallpaperSizes } = useDesktopWallpapers(needsWallpaper);
-  const monitorOrigin = useMemo(() => parseMonitorOrigin(canvasMonitorKey), [canvasMonitorKey]);
+  const screenScale = useDevicePixelRatio();
+  const screenOrigin = useMemo(() => canvasScreenOrigin(frameState, canvasMonitorKey, screenScale), [canvasMonitorKey, frameState, screenScale]);
   const powerMode = islandSettings.powerMode === "saver" ? "saver" : "normal";
 
   const reportRects = useCallback((onlyIfChanged = false) => {
@@ -346,7 +340,8 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
             popoverOpen={popoverId === item.id}
             wallpapers={wallpapers}
             wallpaperSizes={wallpaperSizes}
-            monitorOrigin={monitorOrigin}
+            screenOrigin={screenOrigin}
+            screenScale={screenScale}
             setCardNode={setCardNode(item.id)}
             onCardClickCapture={handleCardClickCapture}
             onBeginDrag={beginDrag(item, rect)}

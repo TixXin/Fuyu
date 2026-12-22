@@ -9,13 +9,13 @@ import { useLocale, useTranslation } from "../../i18n";
 import { localizedTitle } from "../../features/plugin-kernel/slotTitle";
 import { hexToRgba } from "../../lib/settings/settings";
 import type { Wallpapers } from "../../lib/settings/api";
-import type { ScreenRect } from "../../lib/theme/wallpaperSlice";
 import type { DesktopWallpaperImage } from "./useDesktopWallpapers";
 import { widgetSlot } from "../island/slots/widget";
 import { desktopIslandWidgetSlot, desktopWidgetSlot } from "./desktopWidgetSlot";
 import { DesktopWidgetBackdrop } from "./DesktopWidgetBackdrop";
 import { DesktopWidgetAppearancePopover, hasDesktopWidgetConfigSchema } from "./DesktopWidgetAppearancePopover";
 import { cardLiftCap, materialToChrome, resolveDesktopCardLook } from "./cardLook";
+import { cardScreenRect } from "./glassBackdrop";
 import { DesktopWidgetResizeHandles } from "./DesktopWidgetResizeHandles";
 
 const EXTERNAL_BAR_TOP_THRESHOLD = 28;
@@ -52,7 +52,8 @@ type DesktopWidgetCardProps = {
   popoverOpen: boolean;
   wallpapers: Wallpapers | null;
   wallpaperSizes: ReadonlyMap<string, DesktopWallpaperImage>;
-  monitorOrigin: { x: number; y: number };
+  screenOrigin: { x: number; y: number };
+  screenScale: number;
   setCardNode: (node: HTMLDivElement | null) => void;
   onCardClickCapture: (event: ReactMouseEvent<HTMLDivElement>) => void;
   onBeginDrag: (event: ReactPointerEvent<HTMLElement>) => void;
@@ -97,7 +98,8 @@ export function DesktopWidgetCard({
   popoverOpen,
   wallpapers,
   wallpaperSizes,
-  monitorOrigin,
+  screenOrigin,
+  screenScale,
   setCardNode,
   onCardClickCapture,
   onBeginDrag,
@@ -136,12 +138,7 @@ export function DesktopWidgetCard({
   const showAppearanceBtn = !locked && (!chromeLocked || hasConfig);
   const showBar = !(locked && chromeLocked);
   const externalBar = showBar && chromeLocked && !locked && y >= EXTERNAL_BAR_TOP_THRESHOLD;
-  const cardScreenRect: ScreenRect = {
-    x: monitorOrigin.x + x + dx,
-    y: monitorOrigin.y + y + dy,
-    width,
-    height,
-  };
+  const cardRect = cardScreenRect(screenOrigin, { x: x + dx, y: y + dy, width, height }, screenScale);
 
   const cardStyle = {
     left: x,
@@ -196,7 +193,8 @@ export function DesktopWidgetCard({
           appearance={item.appearance}
           visible={visible}
           reducedMotion={reducedMotion}
-          cardRect={cardScreenRect}
+          cardRect={cardRect}
+          screenScale={screenScale}
           wallpapers={wallpapers}
           wallpaperSizes={wallpaperSizes}
         />

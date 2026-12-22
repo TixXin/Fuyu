@@ -40,7 +40,7 @@ const WALLPAPER = `data:image/svg+xml,${encodeURIComponent(
 desktopWallpapers.value = {
   fit: "fill",
   color: "#101a33",
-  monitors: [{ x: 0, y: 0, width: MONITOR.width, height: MONITOR.height, image: WALLPAPER }],
+  monitors: [{ x: 0, y: 0, width: MONITOR.width * window.devicePixelRatio, height: MONITOR.height * window.devicePixelRatio, image: WALLPAPER }],
 };
 
 type Preset = "ios-solid" | "ios-glass";
