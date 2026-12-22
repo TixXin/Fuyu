@@ -85,6 +85,14 @@ fn uninstall(env: &HookEnv) -> Result<(), String> {
     Ok(())
 }
 
+pub fn drop_unused_rules_dir(rules_file: &Path) {
+    let Some(rules) = rules_file.parent() else { return };
+    let Some(home) = rules.parent() else { return };
+    if !home.join(SPEC.hooks_file).exists() {
+        super::uninstall::remove_empty_dirs(rules, home);
+    }
+}
+
 pub fn prompt_files(home_dir: &Path) -> Vec<PathBuf> {
     claude_compat::prompt_files(&SPEC, home_dir)
 }

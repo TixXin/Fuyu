@@ -92,8 +92,9 @@ fn uninstall(env: &HookEnv) -> Result<(), String> {
         claude_statusline::uninstall(&settings, app_dir)?;
     }
     uninstall_claude_code_status_hooks(&settings)?;
-    if had_settings && !settings.exists() {
-        super::uninstall::remove_empty_dirs(&env.home_dir.join(".claude"), env.home_dir);
+    let default_dir = env.home_dir.join(".claude");
+    if had_settings && !settings.exists() && settings.parent() == Some(default_dir.as_path()) {
+        super::uninstall::remove_empty_dirs(&default_dir, env.home_dir);
     }
     Ok(())
 }

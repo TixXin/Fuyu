@@ -396,3 +396,51 @@ fn hook_tests_stay_out_of_the_folders_named_by_environment_variables() {
     assert_eq!(before, after, "the agents' own folders changed:{}", differences(&before, &after));
     assert!(report.contains(&format!("{} passed; 0 failed", cases.len())), "{report}");
 }
+
+#[test]
+fn removing_hooks_from_a_chosen_folder_leaves_the_default_one_alone() {
+    for (id, default, file) in [("claudeCode", ".claude", "settings.json"), ("codex", ".codex", "config.toml")] {
+        let machine = Machine::new(&format!("chosen-{id}"));
+        fs::create_dir_all(machine.home.join(default)).unwrap();
+        let chosen = machine.home.join("chosen");
+        super::config_dirs::with_test_overrides(&[(id, &chosen)], || {
+            let (hooks, env) = (hooks_of(id), machine.env());
+            (hooks.install)(&env).unwrap();
+            assert!(chosen.join(file).is_file(), "{id}");
+            (hooks.uninstall)(&env).unwrap();
+        });
+        assert!(!chosen.join(file).exists(), "{id}");
+        assert!(chosen.is_dir(), "{id}: the user chose this folder");
+        assert!(machine.home.join(default).is_dir(), "{id}: the default folder was not ours");
+    }
+}
+
+#[test]
+fn grok_rules_folder_goes_with_the_last_of_our_files() {
+    use super::reply_marker::set_local;
+    let machine = Machine::new("grok-rules");
+    machine.put(&[(".grok/keep.txt", "")]);
+    let mine = tree(&machine.home);
+    let (hooks, env) = (hooks_of("grok"), machine.env());
+    let rules = machine.home.join(".grok/rules");
+
+    (hooks.install)(&env).unwrap();
+    set_local(&machine.home, true).unwrap();
+    assert!(rules.join("fuyu-island.md").is_file());
+    set_local(&machine.home, false).unwrap();
+    assert!(rules.is_dir(), "the installed hooks still need the folder");
+    set_local(&machine.home, true).unwrap();
+    (hooks.uninstall)(&env).unwrap();
+    assert!(rules.join("fuyu-island.md").is_file());
+    set_local(&machine.home, false).unwrap();
+    assert_eq!(tree(&machine.home), mine);
+
+    fs::create_dir_all(&rules).unwrap();
+    set_local(&machine.home, false).unwrap();
+    assert!(rules.is_dir(), "an empty folder we removed nothing from stays");
+
+    fs::write(rules.join("own.md"), "# mine\n").unwrap();
+    set_local(&machine.home, true).unwrap();
+    set_local(&machine.home, false).unwrap();
+    assert_eq!(fs::read_to_string(rules.join("own.md")).unwrap(), "# mine\n");
+}

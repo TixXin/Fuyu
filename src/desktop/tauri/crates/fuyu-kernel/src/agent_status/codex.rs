@@ -61,8 +61,9 @@ fn uninstall(env: &HookEnv) -> Result<(), String> {
     let config = config_path(env.home_dir);
     let had_config = config.exists();
     uninstall_codex_status_hooks(&config)?;
-    if had_config && !config.exists() {
-        super::uninstall::remove_empty_dirs(&env.home_dir.join(".codex"), env.home_dir);
+    let default_dir = env.home_dir.join(".codex");
+    if had_config && !config.exists() && config.parent() == Some(default_dir.as_path()) {
+        super::uninstall::remove_empty_dirs(&default_dir, env.home_dir);
     }
     Ok(())
 }

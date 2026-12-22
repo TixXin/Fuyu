@@ -63,23 +63,22 @@ pub fn install(settings_path: &Path, app_dir: &Path) -> Result<(), String> {
 pub fn uninstall(settings_path: &Path, app_dir: &Path) -> Result<(), String> {
     let next_path = app_dir.join(NEXT_FILE_NAME);
     let next = fs::read_to_string(&next_path).ok().map(|text| text.trim().to_string()).filter(|text| !text.is_empty());
-    let Some(mut config) = JsonConfig::open_filled(settings_path, SETTINGS_NAME)? else {
-        return Ok(());
-    };
-    if let Some(root) = config.value.as_object_mut() {
-        let ours = root.get("statusLine").and_then(|line| line["command"].as_str()).is_some_and(is_ours);
-        if ours {
-            match &next {
-                Some(next) => {
-                    if let Some(Value::Object(line)) = root.get_mut("statusLine") {
-                        line.insert("command".into(), json!(next));
+    if let Some(mut config) = JsonConfig::open_filled(settings_path, SETTINGS_NAME)? {
+        if let Some(root) = config.value.as_object_mut() {
+            let ours = root.get("statusLine").and_then(|line| line["command"].as_str()).is_some_and(is_ours);
+            if ours {
+                match &next {
+                    Some(next) => {
+                        if let Some(Value::Object(line)) = root.get_mut("statusLine") {
+                            line.insert("command".into(), json!(next));
+                        }
+                    }
+                    None => {
+                        root.remove("statusLine");
                     }
                 }
-                None => {
-                    root.remove("statusLine");
-                }
+                config.save_or_remove(&json!({}), settings_path.parent().unwrap_or(settings_path))?;
             }
-            config.save_or_remove(&json!({}), settings_path.parent().unwrap_or(settings_path))?;
         }
     }
     for path in [next_path, app_dir.join(INSTALLED_FILE_NAME)] {

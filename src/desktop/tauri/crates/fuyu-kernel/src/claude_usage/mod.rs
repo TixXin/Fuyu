@@ -327,6 +327,7 @@ pub fn stop() {
     state.poller = None;
     state.usage = ClaudeUsage::default();
     state.failures = 0;
+    state.last_request = None;
 }
 
 pub fn current() -> Option<ClaudeUsage> {

@@ -285,7 +285,12 @@ fn state(home_dir: &Path, change: Change) -> Result<ReplyMarkerState, String> {
         true => antigravity::prepare_prompt_dir(home_dir).err(),
         false => None,
     };
+    let grok_rules: Vec<PathBuf> = match change {
+        Change::Disable => grok::prompt_files(home_dir).into_iter().filter(|path| path.is_file()).collect(),
+        _ => Vec::new(),
+    };
     let mut files = sync(&entries(home_dir), change, migrating.then_some(antigravity::PROVIDER));
+    grok_rules.iter().filter(|path| !path.exists()).for_each(|path| grok::drop_unused_rules_dir(path));
     if let Some(error) = prepared {
         files.push(PromptFile { agent: antigravity::PROVIDER, path: shown(&antigravity::gemini_dir(home_dir)), target: None, installed: false, outdated: false, error: Some(error) });
     }
