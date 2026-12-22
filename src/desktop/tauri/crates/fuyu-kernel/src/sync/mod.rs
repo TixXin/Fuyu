@@ -36,10 +36,11 @@ pub use status::SyncStatus;
 
 pub type SyncRecords = (Vec<serde_json::Value>, Vec<Tombstone>);
 
-pub const LOCAL_FILES: [&str; 6] = [
+pub const LOCAL_FILES: [&str; 7] = [
     device::FILE_NAME,
     config::FILE_NAME,
     base::DIR_NAME,
+    base::ENCRYPTED_TARGETS_FILE,
     lan::peers::FILE_NAME,
     lan::store::STORE_DIR,
     lan::store::CACHE_DIR,

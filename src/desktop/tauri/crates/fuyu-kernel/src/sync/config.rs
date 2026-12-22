@@ -176,11 +176,14 @@ impl SyncConfig {
     pub fn target_key(&self) -> Option<String> {
         match self.active_backend() {
             SyncBackendKind::Off => None,
-            SyncBackendKind::Folder => self.folder.as_ref().map(|folder| format!("folder:{folder}")),
+            SyncBackendKind::Folder => self
+                .folder
+                .as_deref()
+                .map(|folder| format!("folder:{}", normalize_folder_target(folder))),
             SyncBackendKind::Webdav => self
                 .webdav
                 .as_ref()
-                .map(|webdav| format!("webdav:{}|{}", webdav.url, webdav.username)),
+                .map(|webdav| normalize_webdav_target(&webdav.url, &webdav.username)),
             SyncBackendKind::Lan => Some("lan".into()),
         }
     }
@@ -191,6 +194,142 @@ impl SyncConfig {
             _ => self.categories.contains(&category),
         }
     }
+}
+
+pub fn normalize_folder_target(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let bytes = trimmed.as_bytes();
+    let is_windows_like = cfg!(windows)
+        || trimmed.starts_with('\\')
+        || trimmed.starts_with("//")
+        || (bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':');
+    if is_windows_like {
+        let unified = trimmed.replace('\\', "/");
+        let stripped = if unified
+            .get(..8)
+            .is_some_and(|head| head.eq_ignore_ascii_case("//?/unc/"))
+        {
+            format!("//{}", &unified[8..])
+        } else if let Some(rest) = unified
+            .strip_prefix("//?/")
+            .or_else(|| unified.strip_prefix("//./"))
+        {
+            rest.to_string()
+        } else {
+            unified
+        };
+        let s_bytes = stripped.as_bytes();
+        let (prefix, rest) = if s_bytes.len() >= 2
+            && s_bytes[0].is_ascii_alphabetic()
+            && s_bytes[1] == b':'
+        {
+            (stripped[..2].to_lowercase(), &stripped[2..])
+        } else if let Some(unc_rest) = stripped.strip_prefix("//") {
+            let mut parts = unc_rest.split('/').filter(|part| !part.is_empty());
+            match (parts.next(), parts.next()) {
+                (Some(server), Some(share)) => {
+                    let mut stack: Vec<&str> = Vec::new();
+                    for part in parts {
+                        match part {
+                            "." => {}
+                            ".." => {
+                                stack.pop();
+                            }
+                            other => stack.push(other),
+                        }
+                    }
+                    let base = format!("//{}/{}", server.to_lowercase(), share.to_lowercase());
+                    return if stack.is_empty() {
+                        base
+                    } else {
+                        format!("{base}/{}", stack.join("/").to_lowercase())
+                    };
+                }
+                _ => (String::from("//"), unc_rest),
+            }
+        } else {
+            (String::new(), stripped.as_str())
+        };
+        let mut stack: Vec<&str> = Vec::new();
+        for part in rest.split('/') {
+            match part {
+                "" | "." => {}
+                ".." => {
+                    stack.pop();
+                }
+                other => stack.push(other),
+            }
+        }
+        if stack.is_empty() {
+            format!("{prefix}/")
+        } else {
+            format!("{prefix}/{}", stack.join("/").to_lowercase())
+        }
+    } else {
+        let mut stack: Vec<&str> = Vec::new();
+        for part in trimmed.split('/') {
+            match part {
+                "" | "." => {}
+                ".." => {
+                    stack.pop();
+                }
+                other => stack.push(other),
+            }
+        }
+        if trimmed.starts_with('/') {
+            format!("/{}", stack.join("/").to_lowercase())
+        } else {
+            stack.join("/").to_lowercase()
+        }
+    }
+}
+
+pub fn normalize_webdav_target(url: &str, username: &str) -> String {
+    let clean_user = username.trim();
+    match super::webdav::normalize_webdav_url(url) {
+        Ok(parsed) => format!("webdav:{}|{clean_user}", parsed.as_str()),
+        Err(_) => format!("webdav:{}|{clean_user}", url.trim()),
+    }
+}
+
+pub fn normalize_target_key(key: &str) -> String {
+    let trimmed = key.trim();
+    if let Some(folder) = trimmed.strip_prefix("folder:") {
+        return format!("folder:{}", normalize_folder_target(folder));
+    }
+    if let Some(rest) = trimmed.strip_prefix("webdav:") {
+        if let Some((url, user)) = rest.split_once('|') {
+            if let Ok(parsed) = super::webdav::normalize_webdav_url(url) {
+                return format!("webdav:{}|{}", parsed.as_str(), user.trim());
+            }
+        }
+        if let Some((url, user)) = rest.rsplit_once('|') {
+            return normalize_webdav_target(url, user);
+        }
+    }
+    trimmed.to_string()
+}
+
+pub fn targets_match(left: &str, right: &str) -> bool {
+    if normalize_target_key(left) == normalize_target_key(right) {
+        return true;
+    }
+    if let (Some(left_dir), Some(right_dir)) = (
+        left.trim().strip_prefix("folder:"),
+        right.trim().strip_prefix("folder:"),
+    ) {
+        let left_canon = fs::canonicalize(left_dir.trim()).ok();
+        let right_canon = fs::canonicalize(right_dir.trim()).ok();
+        if let (Some(a), Some(b)) = (left_canon, right_canon) {
+            if a == b {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 pub fn load(home: &Path) -> SyncConfig {

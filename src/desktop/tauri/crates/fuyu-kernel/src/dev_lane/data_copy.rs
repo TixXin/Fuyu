@@ -164,7 +164,7 @@ mod tests {
             "agent-remote-hosts.json", "agent-sessions-seen.json", "agent-notifications", "agent-sessions", "agent-terminals",
             "fuyu-agent-status.ps1", "fuyu-agent-running.cmd", "focusd-agent-status.ps1", "ssh-tunnels.json", "ssh", "remote-sessions", "wechat-gate",
             "clipboard-history.json", "clipboard-history.db", "clipboard-history.db-wal", "clipboard-history.db.broken-1", "clipboard-images", "screenshots", "lyrics-cache", "todos.json.tmp", "x.migrating", "Fuyu.Lock",
-            "sync-device.json", "sync-config.json", "sync-state",
+            "sync-device.json", "sync-config.json", "sync-state", "sync-encrypted.json",
         ] {
             assert!(!carried(name), "{name}");
         }

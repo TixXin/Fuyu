@@ -319,11 +319,26 @@ impl Round<'_> {
         let (cipher, encrypted_key_id) = match self.check_meta(&state) {
             Ok(found) => found,
             Err(result) => {
-                if let RoundResult::EncryptionLocked { key_id } = &result {
-                    state.encrypted_key_id = Some(key_id.clone());
-                    if let Err(error) = base::save_state(self.state_dir, &state) {
-                        return RoundResult::Failed(error);
+                match &result {
+                    RoundResult::EncryptionLocked { key_id } => {
+                        state.encrypted_key_id = Some(key_id.clone());
+                        state.known_plain = false;
+                        if let Err(error) = base::save_state(self.state_dir, &state) {
+                            return RoundResult::Failed(error);
+                        }
                     }
+                    RoundResult::EncryptionRemoved if state.encrypted_key_id.is_none() => {
+                        state.encrypted_key_id = Some(
+                            self.unlocked_key
+                                .map(DataKey::key_id)
+                                .unwrap_or_else(|| String::from("unknown")),
+                        );
+                        state.known_plain = false;
+                        if let Err(error) = base::save_state(self.state_dir, &state) {
+                            return RoundResult::Failed(error);
+                        }
+                    }
+                    _ => {}
                 }
                 return result;
             }

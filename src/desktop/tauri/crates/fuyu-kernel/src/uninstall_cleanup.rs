@@ -67,6 +67,7 @@ const MANAGED_HOME_ITEMS: &[&str] = &[
     "uninstalled-hooks.json",
     "sync-config.json",
     "sync-device.json",
+    "sync-encrypted.json",
     "sync-state",
 ];
 
@@ -404,5 +405,6 @@ mod tests {
     #[test]
     fn managed_home_entries_include_island_zorder_log() {
         assert!(is_managed_home_entry("island-zorder.log"));
+        assert!(is_managed_home_entry("sync-encrypted.json"));
     }
 }

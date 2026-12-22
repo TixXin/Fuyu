@@ -17,7 +17,7 @@ use fuyu_base::user_error::UserError;
 
 use super::backend::{is_ignored_name, is_safe_path, Backend, BackendError, Listed};
 use rate_limit::{parse_retry_after, EtagToken, RateLimiter};
-use xml::{decoded_segments, extract_href_path, parse_multistatus};
+use xml::{canonicalize_url_path, decoded_segments, extract_href_path, parse_multistatus};
 
 const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
 const MAX_REDIRECTS: usize = 5;
@@ -93,6 +93,7 @@ pub fn normalize_webdav_url(raw: &str) -> Result<Url, UserError> {
             ));
         }
     }
+    canonicalize_url_path(&mut url);
     if host.eq_ignore_ascii_case("dav.jianguoyun.com") {
         let segments = decoded_segments(url.path());
         if segments.is_empty() || (segments.len() == 1 && segments[0].eq_ignore_ascii_case("dav")) {
@@ -101,10 +102,6 @@ pub fn normalize_webdav_url(raw: &str) -> Result<Url, UserError> {
                 "Nutstore does not allow writing directly to /dav/; append a sync folder path.",
             ));
         }
-    }
-    if !url.path().ends_with('/') {
-        let with_slash = format!("{}/", url.path());
-        url.set_path(&with_slash);
     }
     Ok(url)
 }

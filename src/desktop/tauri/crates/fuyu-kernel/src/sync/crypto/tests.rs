@@ -483,3 +483,518 @@ fn from_hex_rejects_multibyte_utf8_with_matching_byte_length() {
     assert_eq!(multibyte.len(), 64);
     assert_eq!(DataKey::from_hex(&multibyte), None);
 }
+
+struct ServiceTodos {
+    data: std::sync::Arc<std::sync::Mutex<Value>>,
+    device: String,
+}
+
+impl crate::sync::categories::Category for ServiceTodos {
+    fn kind(&self) -> SyncCategory {
+        SyncCategory::Todos
+    }
+
+    fn load(&mut self) -> Result<Option<crate::sync::layout::Doc>, String> {
+        let data = self.data.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        Ok(Some(crate::sync::categories::todos::to_doc(&data, &self.device)))
+    }
+
+    fn store(&mut self, merged: &crate::sync::layout::Doc) -> Result<(), String> {
+        let mut data = self.data.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        *data = crate::sync::categories::todos::apply(&data, merged);
+        Ok(())
+    }
+}
+
+struct DeletePwGate {
+    calls: std::sync::atomic::AtomicUsize,
+    arrived: std::sync::Mutex<usize>,
+    cvar: std::sync::Condvar,
+}
+
+impl DeletePwGate {
+    fn new() -> Self {
+        Self {
+            calls: std::sync::atomic::AtomicUsize::new(0),
+            arrived: std::sync::Mutex::new(0),
+            cvar: std::sync::Condvar::new(),
+        }
+    }
+}
+
+struct TestServicePlatform {
+    todos: std::sync::Arc<std::sync::Mutex<Value>>,
+    webdav_password: std::sync::Mutex<Option<String>>,
+    data_key: std::sync::Mutex<Option<DataKey>>,
+    delete_pw_gate: Option<std::sync::Arc<DeletePwGate>>,
+}
+
+impl TestServicePlatform {
+    fn new(secret_title: &str, device_id: &str) -> Self {
+        let initial = json!({
+            "date": "2026-12-22",
+            "todos": [{
+                "id": "t-secret",
+                "title": secret_title,
+                "completed": false,
+                "createdAt": 1,
+                "updatedAt": crate::sync::Hlc::from_millis(1_800_000_001_000, device_id).to_string(),
+                "deviceId": device_id
+            }],
+            "scheduled": [],
+            "archives": [],
+            "dailyNote": "",
+            "tombstones": []
+        });
+        Self {
+            todos: std::sync::Arc::new(std::sync::Mutex::new(initial)),
+            webdav_password: std::sync::Mutex::new(None),
+            data_key: std::sync::Mutex::new(None),
+            delete_pw_gate: None,
+        }
+    }
+}
+
+impl crate::sync::platform::SyncPlatform for TestServicePlatform {
+    fn build_categories(
+        &self,
+        _home: &std::path::Path,
+        _data_home: &std::path::Path,
+        device_id: &str,
+        _config: &SyncConfig,
+    ) -> Vec<Box<dyn crate::sync::categories::Category>> {
+        vec![Box::new(ServiceTodos {
+            data: std::sync::Arc::clone(&self.todos),
+            device: device_id.to_owned(),
+        })]
+    }
+
+    fn read_webdav_password(&self) -> Result<Option<String>, fuyu_base::user_error::UserError> {
+        Ok(self
+            .webdav_password
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone())
+    }
+
+    fn save_webdav_password(&self, secret: &str) -> Result<(), fuyu_base::user_error::UserError> {
+        *self
+            .webdav_password
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(secret.to_owned());
+        Ok(())
+    }
+
+    fn delete_webdav_password(&self) -> Result<(), fuyu_base::user_error::UserError> {
+        if let Some(gate) = &self.delete_pw_gate {
+            gate.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let mut arrived = gate
+                .arrived
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            *arrived += 1;
+            if *arrived >= 2 {
+                gate.cvar.notify_all();
+            } else {
+                let _ = gate.cvar.wait_timeout_while(
+                    arrived,
+                    std::time::Duration::from_millis(120),
+                    |count| *count < 2,
+                );
+            }
+        }
+        *self
+            .webdav_password
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+        Ok(())
+    }
+
+    fn read_data_key(&self) -> Result<Option<DataKey>, fuyu_base::user_error::UserError> {
+        Ok(self
+            .data_key
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone())
+    }
+
+    fn save_data_key(&self, key: &DataKey) -> Result<(), fuyu_base::user_error::UserError> {
+        *self
+            .data_key
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(key.clone());
+        Ok(())
+    }
+
+    fn delete_data_key(&self) -> Result<(), fuyu_base::user_error::UserError> {
+        *self
+            .data_key
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+        Ok(())
+    }
+}
+
+fn make_sync_service(
+    root: &std::path::Path,
+    tag: &str,
+    platform: std::sync::Arc<TestServicePlatform>,
+) -> (std::path::PathBuf, std::sync::Arc<crate::sync::engine::SyncService>) {
+    let home = root.join(format!("home-{tag}"));
+    let data_home = root.join(format!("data-{tag}"));
+    std::fs::create_dir_all(&home).expect("home");
+    std::fs::create_dir_all(&data_home).expect("data");
+    let events = std::sync::Arc::new(crate::events::RecordedEvents::default());
+    let service = crate::sync::engine::SyncService::new(
+        crate::sync::engine::SyncServiceConfig {
+            home: home.clone(),
+            data_home,
+            app_version: "0.3.18-test".into(),
+            device_id: Some("a1b2c3d4e5f60718".into()),
+        },
+        events,
+        platform,
+    );
+    (home, service)
+}
+
+#[test]
+fn upgrading_from_before_d255_with_missing_meta_keeps_asking_after_stopping_and_reconnecting() {
+    use crate::sync::{platform::SyncPlatform as _, status::ConfirmReason};
+
+    let root = temp("crypto-pre-d255-upgrade");
+    for ran_missing_meta_round_first in [true, false] {
+        let tag = format!("case-{ran_missing_meta_round_first}");
+        let folder = root.join(format!("cloud-{tag}"));
+        std::fs::create_dir_all(&folder).expect("cloud");
+        let platform = std::sync::Arc::new(TestServicePlatform::new(
+            "Pre-D255 private note",
+            "a1b2c3d4e5f60718",
+        ));
+        platform
+            .save_data_key(&DataKey::generate().expect("legacy key"))
+            .expect("save key");
+
+        let home = root.join(format!("home-{tag}"));
+        let data_home = root.join(format!("data-{tag}"));
+        std::fs::create_dir_all(&home).expect("home");
+        std::fs::create_dir_all(&data_home).expect("data");
+        crate::sync::config::save(
+            &home,
+            &SyncConfig {
+                version: 1,
+                backend: Some(SyncBackendKind::Folder),
+                folder: Some(folder.to_string_lossy().into_owned()),
+                webdav: None,
+                categories: vec![SyncCategory::Todos],
+                optional_groups: Vec::new(),
+                plugin_secrets: false,
+            }
+            .normalized(),
+        )
+        .expect("save legacy config");
+        base::save_state(
+            &home.join(base::DIR_NAME),
+            &base::State {
+                synced_once: true,
+                backed_up: true,
+                last_sync_at: 1_799_000_000_000,
+                device_info_at: 1_799_000_000_000,
+                encrypted_key_id: None,
+                known_plain: false,
+                seen_writes: Default::default(),
+            },
+        )
+        .expect("save pre-d255 state");
+
+        let events = std::sync::Arc::new(crate::events::RecordedEvents::default());
+        let service = crate::sync::engine::SyncService::new(
+            crate::sync::engine::SyncServiceConfig {
+                home: home.clone(),
+                data_home,
+                app_version: "0.3.18-test".into(),
+                device_id: Some("a1b2c3d4e5f60718".into()),
+            },
+            events,
+            platform,
+        );
+
+        if ran_missing_meta_round_first {
+            let first = service.run_round_blocking().expect("first round");
+            assert_eq!(first.phase, SyncPhase::NeedsConfirm);
+            assert_eq!(
+                first.confirm.as_ref().map(|c| c.reason),
+                Some(ConfirmReason::EncryptionRemoved)
+            );
+        }
+
+        service.stop(false).expect("stop sync");
+        service
+            .configure(
+                Some(folder.to_string_lossy().into_owned()),
+                vec![SyncCategory::Todos],
+                Vec::new(),
+            )
+            .expect("reconnect same folder");
+        let after_reconnect = service.run_round_blocking().expect("round after reconnect");
+        let backend = FolderBackend::new(folder);
+        assert_eq!(
+            after_reconnect.phase,
+            SyncPhase::NeedsConfirm,
+            "ran_first={ran_missing_meta_round_first}"
+        );
+        assert_eq!(
+            after_reconnect.confirm.as_ref().map(|c| c.reason),
+            Some(ConfirmReason::EncryptionRemoved),
+            "ran_first={ran_missing_meta_round_first}"
+        );
+        assert!(read_remote_meta(&backend).expect("meta").is_none());
+        assert!(list_all_device_files(&backend).expect("files").is_empty());
+    }
+}
+
+#[test]
+fn reconnecting_the_same_webdav_or_folder_under_a_different_spelling_or_legacy_record_still_asks() {
+    use crate::sync::{
+        config::WebdavConfig, crypto::commands::enable_with_kdf, status::ConfirmReason,
+    };
+
+    let server = MockDavServer::start("alice@example.com", "app-pass-xyz", EtagFlavor::NutstoreUnquoted);
+    let url_chinese = server.url("/dav/我的坚果云/FuyuSync");
+    let url_encoded_alt = server
+        .url("/dav/%e6%88%91%e7%9a%84%e5%9d%9a%e6%9e%9c%e4%ba%91/%46uyuSync")
+        .replacen("http://", "HTTP://", 1);
+
+    let root = temp("crypto-target-norm");
+    let platform = std::sync::Arc::new(TestServicePlatform::new(
+        "Confidential WebDAV todo",
+        "a1b2c3d4e5f60718",
+    ));
+    let (_, service) = make_sync_service(&root, "dav", platform);
+
+    service
+        .configure_webdav(
+            url_chinese.clone(),
+            "alice@example.com".into(),
+            Some("app-pass-xyz".into()),
+            vec![SyncCategory::Todos],
+            Vec::new(),
+        )
+        .expect("configure webdav chinese");
+    enable_with_kdf(&service, "webdav-passphrase-123".into(), fast_kdf())
+        .expect("enable webdav encryption");
+    service.stop(false).expect("stop webdav");
+
+    let cleaner = WebdavBackend::new(&url_chinese, "alice@example.com", "app-pass-xyz").expect("dav cleaner");
+    for path in list_all_device_files(&cleaner).expect("list dav") {
+        cleaner.delete(&path).expect("delete dav file");
+    }
+    cleaner.delete("fuyu-sync/meta.json").expect("delete dav meta");
+
+    service
+        .configure_webdav(
+            url_encoded_alt,
+            "alice@example.com".into(),
+            Some("app-pass-xyz".into()),
+            vec![SyncCategory::Todos],
+            Vec::new(),
+        )
+        .expect("reconnect webdav with alternate url spelling");
+    let status = service.run_round_blocking().expect("round after webdav reconnect");
+    assert_eq!(status.phase, SyncPhase::NeedsConfirm);
+    assert_eq!(
+        status.confirm.as_ref().map(|c| c.reason),
+        Some(ConfirmReason::EncryptionRemoved)
+    );
+    assert!(read_remote_meta(&cleaner).expect("meta").is_none());
+    assert!(list_all_device_files(&cleaner).expect("files").is_empty());
+
+    let webdav_a = SyncConfig {
+        version: 1,
+        backend: Some(SyncBackendKind::Webdav),
+        folder: None,
+        webdav: Some(WebdavConfig {
+            url: "https://dav.jianguoyun.com/dav/我的坚果云/".into(),
+            username: "alice@example.com".into(),
+        }),
+        categories: vec![SyncCategory::Todos],
+        optional_groups: Vec::new(),
+        plugin_secrets: false,
+    };
+    let webdav_b = SyncConfig {
+        webdav: Some(WebdavConfig {
+            url: "HTTPS://DAV.JIANGUOYUN.COM:443/dav/%e6%88%91%e7%9a%84%e5%9d%9a%e6%9e%9c%e4%ba%91".into(),
+            username: "alice@example.com".into(),
+        }),
+        ..webdav_a.clone()
+    };
+    assert_eq!(webdav_a.target_key(), webdav_b.target_key());
+
+    let folder_a = SyncConfig {
+        version: 1,
+        backend: Some(SyncBackendKind::Folder),
+        folder: Some(r"C:\Users\Alice\OneDrive\FuyuSync\".into()),
+        webdav: None,
+        categories: vec![SyncCategory::Todos],
+        optional_groups: Vec::new(),
+        plugin_secrets: false,
+    };
+    let folder_b = SyncConfig {
+        folder: Some("c:/users/alice/onedrive/other/../fuyusync".into()),
+        ..folder_a.clone()
+    };
+    assert_eq!(folder_a.target_key(), folder_b.target_key());
+
+    let legacy_home = root.join("legacy-encrypted-json");
+    std::fs::create_dir_all(&legacy_home).expect("legacy home");
+    std::fs::write(
+        legacy_home.join("sync-encrypted.json"),
+        serde_json::to_vec_pretty(&json!({
+            "webdav:https://DAV.Jianguoyun.com:443/dav/我的坚果云/|alice@example.com": "legacywebdav1",
+            "folder:C:\\Users\\Alice\\OneDrive\\FuyuSync\\": "legacyfolder1"
+        }))
+        .expect("json"),
+    )
+    .expect("write legacy sync-encrypted.json");
+
+    base::retarget(&legacy_home, None, webdav_b.target_key().as_deref())
+        .expect("retarget legacy webdav");
+    assert_eq!(
+        base::load_state(&legacy_home.join(base::DIR_NAME)).encrypted_key_id.as_deref(),
+        Some("legacywebdav1")
+    );
+    base::forget_encryption(&legacy_home.join(base::DIR_NAME)).expect("forget webdav enc");
+    base::retarget(&legacy_home, webdav_b.target_key().as_deref(), folder_b.target_key().as_deref())
+        .expect("retarget to legacy folder");
+    assert_eq!(
+        base::load_state(&legacy_home.join(base::DIR_NAME)).encrypted_key_id.as_deref(),
+        Some("legacyfolder1")
+    );
+
+    let folder = root.join("CloudFolder");
+    std::fs::create_dir_all(&folder).expect("cloud folder");
+    service
+        .configure(
+            Some(folder.to_string_lossy().into_owned()),
+            vec![SyncCategory::Todos],
+            Vec::new(),
+        )
+        .expect("configure real folder");
+    enable_with_kdf(&service, "folder-passphrase-123".into(), fast_kdf())
+        .expect("enable folder encryption");
+    service.stop(false).expect("stop folder");
+    std::fs::remove_dir_all(folder.join("fuyu-sync")).expect("wipe folder fuyu-sync");
+
+    let alt_folder = format!("{}/./", folder.to_string_lossy().replace('\\', "/"));
+    service
+        .configure(Some(alt_folder), vec![SyncCategory::Todos], Vec::new())
+        .expect("reconnect folder with alternate separators and dot segment");
+    let folder_status = service.run_round_blocking().expect("round after folder reconnect");
+    assert_eq!(folder_status.phase, SyncPhase::NeedsConfirm);
+    assert_eq!(
+        folder_status.confirm.as_ref().map(|c| c.reason),
+        Some(ConfirmReason::EncryptionRemoved)
+    );
+    assert!(list_all_device_files(&FolderBackend::new(folder)).expect("files").is_empty());
+
+    let damaged_home = root.join("damaged-encrypted-json");
+    std::fs::create_dir_all(&damaged_home).expect("damaged home");
+    std::fs::write(damaged_home.join("sync-encrypted.json"), b"{damaged").expect("write damaged");
+    base::retarget(&damaged_home, None, folder_b.target_key().as_deref())
+        .expect("retarget with damaged file falls back to asking");
+    assert!(base::load_state(&damaged_home.join(base::DIR_NAME)).encrypted_key_id.is_some());
+    assert!(crate::sync::LOCAL_FILES.contains(&"sync-encrypted.json"));
+}
+
+#[test]
+fn encryption_removed_resets_status_to_off_so_encryption_can_be_turned_on_again() {
+    use crate::sync::{crypto::commands::enable_with_kdf, status::ConfirmReason};
+
+    let root = temp("crypto-removed-reenable");
+    let folder = root.join("cloud");
+    std::fs::create_dir_all(&folder).expect("cloud");
+    let platform = std::sync::Arc::new(TestServicePlatform::new(
+        "Re-encrypted without stopping",
+        "a1b2c3d4e5f60718",
+    ));
+    let (_, service) = make_sync_service(&root, "reenable", platform);
+
+    service
+        .configure(
+            Some(folder.to_string_lossy().into_owned()),
+            vec![SyncCategory::Todos],
+            Vec::new(),
+        )
+        .expect("configure folder");
+    let enabled = enable_with_kdf(&service, "initial-passphrase-123".into(), fast_kdf())
+        .expect("enable encryption");
+    assert_eq!(enabled.encryption.state, EncryptionState::Unlocked);
+    assert!(enabled.encryption.key_id.is_some());
+
+    std::fs::remove_dir_all(folder.join("fuyu-sync")).expect("wipe remote fuyu-sync");
+    let missing = service.run_round_blocking().expect("round with missing meta");
+    assert_eq!(missing.phase, SyncPhase::NeedsConfirm);
+    assert_eq!(
+        missing.confirm.as_ref().map(|c| c.reason),
+        Some(ConfirmReason::EncryptionRemoved)
+    );
+    assert_eq!(missing.encryption.state, EncryptionState::Off);
+    assert_eq!(missing.encryption.key_id, None);
+
+    let reenabled = enable_with_kdf(&service, "second-passphrase-456".into(), fast_kdf())
+        .expect("turn encryption back on directly");
+    assert_eq!(reenabled.phase, SyncPhase::Idle);
+    assert_eq!(reenabled.confirm, None);
+    assert_eq!(reenabled.encryption.state, EncryptionState::Unlocked);
+    assert!(all_device_files_are_sealed(&FolderBackend::new(folder)));
+}
+
+#[test]
+fn concurrent_stop_does_not_erase_saved_encrypted_target() {
+    use crate::sync::{crypto::commands::enable_with_kdf, status::ConfirmReason};
+
+    let root = temp("crypto-concurrent-stop");
+    let folder = root.join("cloud");
+    std::fs::create_dir_all(&folder).expect("cloud");
+    let gate = std::sync::Arc::new(DeletePwGate::new());
+    let mut raw_platform = TestServicePlatform::new("Race-guarded secret", "a1b2c3d4e5f60718");
+    raw_platform.delete_pw_gate = Some(std::sync::Arc::clone(&gate));
+    let platform = std::sync::Arc::new(raw_platform);
+    let (_, service) = make_sync_service(&root, "race", platform);
+
+    service
+        .configure(
+            Some(folder.to_string_lossy().into_owned()),
+            vec![SyncCategory::Todos],
+            Vec::new(),
+        )
+        .expect("configure folder");
+    enable_with_kdf(&service, "race-passphrase-123".into(), fast_kdf())
+        .expect("enable encryption");
+
+    let svc1 = std::sync::Arc::clone(&service);
+    let svc2 = std::sync::Arc::clone(&service);
+    let t1 = std::thread::spawn(move || svc1.stop(true).expect("stop 1"));
+    let t2 = std::thread::spawn(move || svc2.stop(true).expect("stop 2"));
+    t1.join().expect("join 1");
+    t2.join().expect("join 2");
+    assert_eq!(gate.calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+
+    std::fs::remove_dir_all(folder.join("fuyu-sync")).expect("wipe remote");
+    service
+        .configure(
+            Some(folder.to_string_lossy().into_owned()),
+            vec![SyncCategory::Todos],
+            Vec::new(),
+        )
+        .expect("reconnect after concurrent stop");
+    let status = service.run_round_blocking().expect("round after reconnect");
+    let backend = FolderBackend::new(folder);
+    assert_eq!(status.phase, SyncPhase::NeedsConfirm);
+    assert_eq!(
+        status.confirm.as_ref().map(|c| c.reason),
+        Some(ConfirmReason::EncryptionRemoved)
+    );
+    assert!(read_remote_meta(&backend).expect("meta").is_none());
+    assert!(list_all_device_files(&backend).expect("files").is_empty());
+}

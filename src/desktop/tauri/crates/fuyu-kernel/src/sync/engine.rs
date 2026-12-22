@@ -279,7 +279,17 @@ impl SyncService {
         let _running = guard(&self.run);
         let config = config::load(&self.home);
         let has_pw = self.platform.has_webdav_password();
-        let unlocked_key = self.platform.read_data_key().ok().flatten();
+        let unlocked_key = match self.platform.read_data_key() {
+            Ok(key) => key,
+            Err(error) => {
+                let state = base::load_state(&self.home.join(base::DIR_NAME));
+                if state.encrypted_key_id.is_some() || (state.synced_once && !state.known_plain) {
+                    self.fail_round(&config, has_pw, false, error);
+                    return;
+                }
+                None
+            }
+        };
         let has_enc = unlocked_key.is_some();
         self.credentials_checked.store(true, Ordering::Release);
         let active = config.active_backend();
@@ -471,14 +481,41 @@ impl SyncService {
         guard(&self.status).clone()
     }
 
-    fn apply_saved_config(
+    fn fallback_previous_key_id(&self, state: &base::State) -> Option<String> {
+        if state.encrypted_key_id.is_some() || !state.synced_once || state.known_plain {
+            return None;
+        }
+        match self.platform.read_data_key() {
+            Ok(Some(key)) => Some(key.key_id()),
+            Ok(None) => None,
+            Err(_) => Some(String::from("unknown")),
+        }
+    }
+
+    fn apply_config_update(
         self: &Arc<Self>,
-        previous: &SyncConfig,
-        next: SyncConfig,
+        build: impl FnOnce(&SyncConfig) -> Result<SyncConfig, UserError>,
     ) -> Result<SyncStatus, UserError> {
         let running = guard(&self.run);
-        if previous.target_key() != next.target_key() {
-            base::retarget(&self.home, previous.target_key().as_deref(), next.target_key().as_deref()).map_err(UserError::from)?;
+        let previous = config::load(&self.home);
+        let next = build(&previous)?.normalized();
+        let prev_target = previous.target_key();
+        let next_target = next.target_key();
+        let same = match (prev_target.as_deref(), next_target.as_deref()) {
+            (None, None) => true,
+            (Some(left), Some(right)) => config::targets_match(left, right),
+            _ => false,
+        };
+        if !same {
+            let state = base::load_state(&self.home.join(base::DIR_NAME));
+            let fallback = self.fallback_previous_key_id(&state);
+            base::retarget_with_fallback(
+                &self.home,
+                prev_target.as_deref(),
+                next_target.as_deref(),
+                fallback.as_deref(),
+            )
+            .map_err(UserError::from)?;
             *guard(&self.options) = Options::default();
         }
         config::save(&self.home, &next).map_err(UserError::from)?;
@@ -514,23 +551,22 @@ impl SyncService {
                 .arg("path", folder.clone()));
             }
         }
-        let previous = config::load(&self.home);
         let backend = if trimmed_folder.is_some() {
             SyncBackendKind::Folder
         } else {
             SyncBackendKind::Off
         };
-        let next = SyncConfig {
-            version: previous.version,
-            backend: Some(backend),
-            folder: trimmed_folder,
-            webdav: previous.webdav.clone(),
-            categories,
-            optional_groups,
-            plugin_secrets: false,
-        }
-        .normalized();
-        self.apply_saved_config(&previous, next)
+        self.apply_config_update(|previous| {
+            Ok(SyncConfig {
+                version: previous.version,
+                backend: Some(backend),
+                folder: trimmed_folder,
+                webdav: previous.webdav.clone(),
+                categories,
+                optional_groups,
+                plugin_secrets: false,
+            })
+        })
     }
 
     pub fn configure_lan(
@@ -538,20 +574,19 @@ impl SyncService {
         categories: Vec<SyncCategory>,
         optional_groups: Vec<String>,
     ) -> Result<SyncStatus, UserError> {
-        let previous = config::load(&self.home);
-        let next = SyncConfig {
-            version: previous.version,
-            backend: Some(SyncBackendKind::Lan),
-            folder: previous.folder.clone(),
-            webdav: previous.webdav.clone(),
-            categories,
-            optional_groups,
-            plugin_secrets: false,
-        }
-        .normalized();
         let device_id = self.resolve_device_id().map_err(UserError::from)?;
         self.start_lan_if_allowed(&device_id, &device_name())?;
-        self.apply_saved_config(&previous, next)
+        self.apply_config_update(|previous| {
+            Ok(SyncConfig {
+                version: previous.version,
+                backend: Some(SyncBackendKind::Lan),
+                folder: previous.folder.clone(),
+                webdav: previous.webdav.clone(),
+                categories,
+                optional_groups,
+                plugin_secrets: false,
+            })
+        })
     }
 
     pub fn lan_home(&self) -> PathBuf {
@@ -575,34 +610,33 @@ impl SyncService {
                 "Enter the WebDAV username.",
             ));
         }
-        let previous = config::load(&self.home);
-        let resolved_password = resolve_webdav_password_for_saved(
-            previous.webdav.as_ref(),
-            &parsed_url,
-            &trimmed_user,
-            password.as_deref(),
-            || self.platform.read_webdav_password(),
-        )?;
-        if password
-            .as_deref()
-            .is_some_and(|raw| !raw.trim().is_empty())
-        {
-            self.platform.save_webdav_password(&resolved_password)?;
-        }
-        let next = SyncConfig {
-            version: previous.version,
-            backend: Some(SyncBackendKind::Webdav),
-            folder: previous.folder.clone(),
-            webdav: Some(WebdavConfig {
-                url: clean_url,
-                username: trimmed_user,
-            }),
-            categories,
-            optional_groups,
-            plugin_secrets: false,
-        }
-        .normalized();
-        self.apply_saved_config(&previous, next)
+        self.apply_config_update(|previous| {
+            let resolved_password = resolve_webdav_password_for_saved(
+                previous.webdav.as_ref(),
+                &parsed_url,
+                &trimmed_user,
+                password.as_deref(),
+                || self.platform.read_webdav_password(),
+            )?;
+            if password
+                .as_deref()
+                .is_some_and(|raw| !raw.trim().is_empty())
+            {
+                self.platform.save_webdav_password(&resolved_password)?;
+            }
+            Ok(SyncConfig {
+                version: previous.version,
+                backend: Some(SyncBackendKind::Webdav),
+                folder: previous.folder.clone(),
+                webdav: Some(WebdavConfig {
+                    url: clean_url,
+                    username: trimmed_user,
+                }),
+                categories,
+                optional_groups,
+                plugin_secrets: false,
+            })
+        })
     }
 
     pub fn prepare_webdav_test(
@@ -642,29 +676,28 @@ impl SyncService {
     }
 
     pub fn stop(self: &Arc<Self>, forget_webdav: bool) -> Result<SyncStatus, UserError> {
-        let previous = config::load(&self.home);
-        if forget_webdav {
-            self.platform.delete_webdav_password()?;
-        }
-        let next = SyncConfig {
-            version: previous.version,
-            backend: Some(SyncBackendKind::Off),
-            folder: if previous.active_backend() == SyncBackendKind::Folder {
-                None
-            } else {
-                previous.folder.clone()
-            },
-            webdav: if forget_webdav {
-                None
-            } else {
-                previous.webdav.clone()
-            },
-            categories: previous.categories.clone(),
-            optional_groups: previous.optional_groups.clone(),
-            plugin_secrets: previous.plugin_secrets,
-        }
-        .normalized();
-        self.apply_saved_config(&previous, next)
+        self.apply_config_update(|previous| {
+            if forget_webdav {
+                self.platform.delete_webdav_password()?;
+            }
+            Ok(SyncConfig {
+                version: previous.version,
+                backend: Some(SyncBackendKind::Off),
+                folder: if previous.active_backend() == SyncBackendKind::Folder {
+                    None
+                } else {
+                    previous.folder.clone()
+                },
+                webdav: if forget_webdav {
+                    None
+                } else {
+                    previous.webdav.clone()
+                },
+                categories: previous.categories.clone(),
+                optional_groups: previous.optional_groups.clone(),
+                plugin_secrets: previous.plugin_secrets,
+            })
+        })
     }
 
     pub fn sync_now(self: &Arc<Self>) {

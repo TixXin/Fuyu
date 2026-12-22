@@ -35,9 +35,11 @@ export function SyncEncryptionSection({ status, busy, startOpen = false }: SyncS
   const [overrideState, setOverrideState] = useState<{ base: SyncStatus; next: SyncStatus } | null>(null);
   const effectiveStatus = overrideState?.base === status ? overrideState.next : status;
   const activeBackend = isSyncActive(effectiveStatus);
-  const encState: EncryptionState =
-    effectiveStatus.encryption?.state ?? (effectiveStatus.phase === "locked" ? "locked" : "off");
-  const keyId = effectiveStatus.encryption?.keyId ?? null;
+  const encryptionRemoved = effectiveStatus.confirm?.reason === "encryptionRemoved";
+  const encState: EncryptionState = encryptionRemoved
+    ? "off"
+    : effectiveStatus.encryption?.state ?? (effectiveStatus.phase === "locked" ? "locked" : "off");
+  const keyId = encryptionRemoved ? null : (effectiveStatus.encryption?.keyId ?? null);
 
   const [panel, setPanel] = useState<EncryptionPanelKind>(startOpen ? "enable" : "none");
   const [working, setWorking] = useState<string | null>(null);

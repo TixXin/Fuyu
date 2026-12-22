@@ -70,8 +70,10 @@ pub fn enable_with_kdf(
     let (enc_meta, key) =
         migrate_remote_to_encrypted_with(backend.as_ref(), clock::wall_ms(), &passphrase, kdf)?;
     service.platform().save_data_key(&key)?;
+    let key_id = enc_meta.key_id();
+    let _ = base::remember_encryption(&service.home_dir().join(base::DIR_NAME), &key_id);
     drop(run_guard);
-    service.set_encryption_summary(EncryptionState::Unlocked, true, Some(enc_meta.key_id()));
+    service.set_encryption_summary(EncryptionState::Unlocked, true, Some(key_id));
     service.run_round_blocking()
 }
 
@@ -97,6 +99,7 @@ pub fn unlock(service: &Arc<SyncService>, secret: String) -> Result<SyncStatus, 
     let key = unwrap_with_secret(enc, &secret)?;
     service.platform().save_data_key(&key)?;
     let key_id = enc.key_id();
+    let _ = base::remember_encryption(&service.home_dir().join(base::DIR_NAME), &key_id);
     drop(run_guard);
     service.set_encryption_summary(EncryptionState::Unlocked, true, Some(key_id));
     service.run_round_blocking()
@@ -155,6 +158,9 @@ pub fn reset_remote_with_kdf(
         None => service.platform().delete_data_key()?,
     }
     service.prepare_after_remote_reset();
+    if let Some((enc, _)) = &created {
+        let _ = base::remember_encryption(&service.home_dir().join(base::DIR_NAME), &enc.key_id());
+    }
     drop(run_guard);
     match created {
         Some((enc, _)) => {
