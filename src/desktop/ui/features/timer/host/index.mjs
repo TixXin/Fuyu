@@ -108,7 +108,7 @@ export function apply(ctx) {
   function schedule() {
     if (alarm) void alarm();
     alarm = null;
-    if (!store.waiting() && !timers.some((timer) => timer.runningSince !== null && !timer.alerted)) return;
+    if (!store.waiting() && !store.unsaved() && !timers.some((timer) => timer.runningSince !== null && !timer.alerted)) return;
     alarm = ctx.setTimeout(ring, Math.min(RECHECK_MS, nextDueIn(timers, Date.now()) ?? RECHECK_MS));
   }
 
@@ -116,8 +116,9 @@ export function apply(ctx) {
     alarm = null;
     const now = settled();
     const rung = ringDue(timers, now);
-    if (rung.due.length > 0) commit(rung.timers, now, rung.due);
-    else schedule();
+    if (rung.due.length > 0) return commit(rung.timers, now, rung.due);
+    if (store.unsaved()) save();
+    schedule();
   }
 
   function nextId(now) {
@@ -210,6 +211,7 @@ export function apply(ctx) {
   schedule();
   if (typeof ctx.effect === "function") {
     ctx.effect(() => () => {
+      if (store.unsaved()) save();
       if (!store.waiting()) return;
       const missed = store.missed(timers);
       if (!missed) return;

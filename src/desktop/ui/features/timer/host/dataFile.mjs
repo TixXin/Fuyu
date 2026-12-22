@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { readDataFile, writeDataFile } from "../../../../../../packages/plugin-base/src/host/data-file.mjs";
+import { isRefusedWrite, readDataFile, writeDataFile } from "../../../../../../packages/plugin-base/src/host/data-file.mjs";
 import { normalizeTimers } from "../timers.ts";
 
 export const DATA_FILE = "timers.json";
@@ -12,34 +12,42 @@ function parseTimers(raw) {
 
 export function openTimersFile(file, now = () => Date.now()) {
   const path = fileURLToPath(file);
-  let known = null;
+  const known = new Set();
+  const know = (timers) => timers.forEach((timer) => known.add(timer.id));
+  let waiting = false;
+  let unsaved = false;
   let rev = null;
   return {
     load() {
       const { state, value, restored, kept, problem, rev: loadedRev } = readDataFile(path, parseTimers, { now });
       const timers = value ?? [];
       rev = loadedRev;
-      if (state === "unreadable") known = new Set(timers.map((timer) => timer.id));
+      know(timers);
+      waiting = state === "unreadable";
       return { timers, restored, kept, problem };
     },
-    waiting: () => known !== null,
+    waiting: () => waiting,
+    unsaved: () => unsaved && !waiting,
     missed(current) {
-      if (known === null) return null;
+      if (!waiting) return null;
       const { state, value, rev: nextRev } = readDataFile(path, parseTimers, { now });
       if (state === "unreadable") return null;
-      const seen = new Set([...known, ...current.map((timer) => timer.id)]);
-      known = null;
+      know(current);
+      const missed = (value ?? []).filter((timer) => !known.has(timer.id));
+      know(missed);
+      waiting = false;
       rev = nextRev;
-      return (value ?? []).filter((timer) => !seen.has(timer.id));
+      return missed;
     },
     save(timers) {
       try {
         rev = writeDataFile(path, `${JSON.stringify({ version: DATA_FORMAT, timers })}\n`, parseTimers, { now, rev });
+        know(timers);
+        waiting = false;
+        unsaved = false;
       } catch (error) {
-        if (error?.code === "file-unreadable" && known === null) {
-          known = new Set(timers.map((timer) => timer.id));
-          rev = null;
-        }
+        unsaved = true;
+        if (isRefusedWrite(error)) waiting = true;
         throw error;
       }
     },
