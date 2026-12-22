@@ -5,7 +5,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use plugin_base::{find_node, overloaded, Containment, Event, HostSpec, HostState, NodeSearch, NodeVersion, Serve, Supervisor, Timing};
+use plugin_base::{find_node, overloaded, patience::StartHistory, Containment, Event, HostSpec, HostState, NodeSearch, NodeVersion, Serve, Supervisor, Timing};
 use serde_json::{json, Value};
 
 fn node() -> PathBuf {
@@ -258,6 +258,31 @@ fn overloaded_downs_at_the_same_step(reads_per_second: f64) -> Vec<bool> {
 #[test]
 fn a_host_that_hangs_at_the_same_step_again_and_again_is_stuck_even_if_something_in_it_keeps_ticking() {
     assert_eq!(overloaded_downs_at_the_same_step(0.0), [true, true, false]);
+}
+
+#[test]
+fn hangs_are_counted_across_supervisors_that_share_a_history_until_a_start_succeeds() {
+    let history = StartHistory::default();
+    let down_with = |mode: &str| {
+        let (send, states) = mpsc::channel();
+        let send = Mutex::new(send);
+        let machine = Machine { slowdown: 1.0, cpu_per_second: Some(0.02), reads_per_second: 0.0, since: Instant::now() };
+        let timing = Timing { ready_within: Duration::from_secs(1), busy_patience: Duration::from_secs(6), ..fast() };
+        let spec = spec(mode);
+        let supervisor = Supervisor::start_with_history(move |_| spec.clone(), Arc::new(machine), timing, None, history.clone(), move |event| {
+            if let Event::State(state) = event {
+                let _ = send.lock().unwrap().send(state);
+            }
+        })
+        .unwrap();
+        let state = wait_for(&states, |state| matches!(state, HostState::Down { .. } | HostState::Ready { .. }), Duration::from_secs(30));
+        supervisor.stop();
+        match state {
+            HostState::Down { reason, .. } => Some(overloaded(&reason)),
+            _ => None,
+        }
+    };
+    assert_eq!(["same-step", "same-step", "same-step", "ok", "same-step"].map(down_with), [Some(true), Some(true), Some(false), None, Some(true)]);
 }
 
 #[test]

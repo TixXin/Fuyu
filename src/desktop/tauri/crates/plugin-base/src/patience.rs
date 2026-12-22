@@ -1,5 +1,6 @@
 use std::{
     hint::spin_loop,
+    sync::{Arc, Mutex, PoisonError},
     time::{Duration, Instant},
 };
 
@@ -12,6 +13,7 @@ const BUSY: f64 = 1.5;
 const MOST: f64 = 20.0;
 const ACTIVE_SHARE: u32 = 100;
 const SAME_STEP_LIMIT: u32 = 3;
+const READ_UNIT: &str = if cfg!(target_os = "macos") { "bytes read" } else { "reads" };
 
 pub fn overloaded(reason: &str) -> bool {
     reason.contains(OVERLOADED)
@@ -146,7 +148,7 @@ impl Startup {
     pub(crate) fn evidence(&self) -> String {
         let cpu = self.cpu.map_or_else(|| "unknown".to_owned(), |cpu| format!("{} ms", cpu.as_millis()));
         format!(
-            "host CPU {cpu} in {:.1} s, {} reads, last step {}, no progress for {:.1} s, not loading for {:.1} s",
+            "host CPU {cpu} in {:.1} s, {} {READ_UNIT}, last step {}, no progress for {:.1} s, not loading for {:.1} s",
             self.wall.as_secs_f64(),
             self.reads,
             self.step.as_deref().unwrap_or("none"),
@@ -170,6 +172,19 @@ impl SameStep {
         self.step = step.map(str::to_owned);
         self.times = self.times.saturating_add(u32::from(step.is_some()));
         self.times >= SAME_STEP_LIMIT
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct StartHistory(Arc<Mutex<SameStep>>);
+
+impl StartHistory {
+    pub fn hung_again(&self, step: Option<&str>) -> bool {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).again(step)
+    }
+
+    pub fn ready(&self) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = SameStep::default();
     }
 }
 

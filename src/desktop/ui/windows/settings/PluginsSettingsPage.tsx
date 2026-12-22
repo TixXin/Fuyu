@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { LoaderCircle } from "lucide-react";
 import type { MarketCatalogSnapshot } from "@fuyu/plugin-services";
 import { useErrorText, useLocale, useTranslation } from "../../i18n";
 import { onPluginPackageOpen, setBuiltinPluginEnabled, type BuiltinPlugin, type HostNodeStatus } from "../../features/plugin-kernel/api";
@@ -22,6 +21,7 @@ import { grantNeeds, grantRequests, missingGrantCounts, type PluginGrantRequest 
 import { installedEntries, type InstalledEntry, type InstalledFilter } from "./pluginEntries";
 import { marketClient, restartPlugin } from "./pluginMarketActions";
 import { noteOfKind } from "./pluginRowStatus";
+import { PluginHostLoading } from "./PluginHostLoading";
 import { PluginPageBanners } from "./PluginPageBanners";
 import { PluginServiceTakeoverSection } from "./PluginServiceTakeoverSection";
 import { PluginStagedMigrationList } from "./PluginStagedMigrationList";
@@ -211,7 +211,7 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
       {actionError ? <p className="plugin-callout plugin-callout--bad" role="alert">{actionError}</p> : null}
       {loading && runtime === "failed" ? null : loading ? (
         <>
-          <div className="plugin-page__summary"><LoaderCircle className="plugin-spin" size={13} strokeWidth={2.2} aria-hidden="true" />{text.loading}</div>
+          <PluginHostLoading text={text.loading} starting={view.connection === "connecting" && node?.state !== "downloading"} />
           <div className="plugin-list" aria-busy="true">
             {[28, 36, 22].map((width) => (
               <div key={width} className="plugin-row plugin-row--skeleton">

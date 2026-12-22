@@ -233,3 +233,20 @@ test("a phone whose old transfers went idle can open a new one before the timer 
   assert.equal((await surface.methods.imageOpen.run({ id: "small" }, phone)).bytes, PICTURES.small.length);
   timed.stop();
 });
+
+test("turning the plugin off gives up the originals still waiting in line", async () => {
+  const clipboard = fakeClipboard();
+  const { image } = clipboard.service;
+  let loads = 0;
+  const timed = clipboardOriginals(clipboard.service, () => 1000);
+  const surface = clipboardSurface(clipboard.service, timed);
+  clipboard.service.image = async (params) => {
+    loads += 1;
+    timed.stop();
+    return image(params);
+  };
+  const asked = await Promise.allSettled(["a", "b", "c"].map((deviceId) => surface.methods.imageOpen.run({ id: "small" }, { deviceId, link: "lan", name: "P" })));
+  assert.deepEqual(asked.map(({ reason }) => reason?.code), ["UNAVAILABLE", "UNAVAILABLE", "UNAVAILABLE"]);
+  assert.equal(loads, 1);
+  assert.equal(timed.openBytes(), 0);
+});

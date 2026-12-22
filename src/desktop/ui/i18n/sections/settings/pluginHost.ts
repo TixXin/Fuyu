@@ -54,6 +54,7 @@ export type BuiltinPluginName =
   | "updater";
 
 export type SettingsPluginHostText = {
+  startingSlow: string;
   page: SettingsPluginPageText;
   marketPage: SettingsPluginMarketText;
   searchPlaceholder: string;
@@ -210,6 +211,7 @@ export type SettingsPluginHostText = {
 };
 
 export const zhCN: SettingsPluginHostText = {
+  startingSlow: "插件正在启动，比平时慢。电脑忙的时候可能要等几分钟，卡住了浮屿会自动重试。",
   page: zhPage,
   marketPage: zhMarket,
   searchPlaceholder: "搜索插件名称、ID 或说明…",
@@ -499,6 +501,7 @@ export const zhCN: SettingsPluginHostText = {
 };
 
 export const en: SettingsPluginHostText = {
+  startingSlow: "Plugins are starting, slower than usual. It can take a few minutes on a busy computer; Fuyu retries by itself if they get stuck.",
   page: enPage,
   marketPage: enMarket,
   searchPlaceholder: "Search plugin name, ID or notes…",

@@ -19,11 +19,13 @@ export const MAX_OPEN_ORIGINAL_BYTES = 40 * 1024 * 1024;
 const EXTENSIONS: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png" };
 
 const crowded = () => surfaceError("BUSY", "too many clipboard images are being sent right now; try again in a minute");
+const closed = () => surfaceError("UNAVAILABLE", "phone access was turned off on the computer");
 const gone = () => surfaceError("NOT_FOUND", "that transfer is over or belongs to another phone");
 
 export class ClipboardOriginals {
   readonly open = new Map<string, Original>();
   private readonly loading: string[] = [];
+  private stopped = false;
   private turn: Promise<unknown> = Promise.resolve();
   private readonly load: LoadOriginal;
   private readonly limit: (link: string | null) => number;
@@ -65,9 +67,11 @@ export class ClipboardOriginals {
   }
 
   private async fetch(id: string, caller: SurfaceCaller) {
+    if (this.stopped) throw closed();
     this.sweep();
     if (this.openBytes() >= MAX_OPEN_ORIGINAL_BYTES) throw crowded();
     const picture = await this.load(id, this.limit(caller.link));
+    if (this.stopped) throw closed();
     let data: Uint8Array;
     try {
       data = fromBase64Url(picture.data);
@@ -106,6 +110,7 @@ export class ClipboardOriginals {
   }
 
   stop(): void {
+    this.stopped = true;
     this.open.clear();
   }
 }

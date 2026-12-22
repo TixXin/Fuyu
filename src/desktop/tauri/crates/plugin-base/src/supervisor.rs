@@ -11,7 +11,7 @@ use std::{
 use serde_json::{json, Value};
 
 use crate::{
-    patience::{slowdown, Patience, SameStep, Startup, Verdict, OVERLOADED},
+    patience::{slowdown, Patience, StartHistory, Startup, Verdict, OVERLOADED},
     rpc::{Rpc, RpcError, PROTOCOL},
     serve::Serve,
 };
@@ -199,6 +199,17 @@ impl Supervisor {
         serve: Option<Arc<Serve>>,
         on_event: impl Fn(Event) + Send + Sync + 'static,
     ) -> Result<Self, String> {
+        Self::start_with_history(spec_for, containment, timing, serve, StartHistory::default(), on_event)
+    }
+
+    pub fn start_with_history(
+        spec_for: impl FnMut(u32) -> HostSpec + Send + 'static,
+        containment: Arc<dyn Containment>,
+        timing: Timing,
+        serve: Option<Arc<Serve>>,
+        history: StartHistory,
+        on_event: impl Fn(Event) + Send + Sync + 'static,
+    ) -> Result<Self, String> {
         let inner = Arc::new(Inner {
             state: Mutex::new(HostState::Starting { generation: 1 }),
             rpc: Mutex::new(None),
@@ -210,7 +221,7 @@ impl Supervisor {
         let running = inner.clone();
         let worker = thread::Builder::new()
             .name("plugin-host-supervisor".into())
-            .spawn(move || supervise(&running, spec_for, containment.as_ref(), timing))
+            .spawn(move || supervise(&running, spec_for, containment.as_ref(), timing, &history))
             .map_err(|error| format!("could not start the plugin host supervisor: {error}"))?;
         Ok(Self { inner, worker: Mutex::new(Some(worker)) })
     }
@@ -387,7 +398,7 @@ fn stalled(what: String, verdict: Verdict, evidence: String) -> Down {
 const READY_CHECKS: u32 = 10;
 const STARTING: &str = "starting";
 
-fn wait_ready(inner: &Inner, running: &mut Running, containment: &dyn Containment, timing: &Timing, same_step: &mut SameStep) -> Result<Value, Down> {
+fn wait_ready(inner: &Inner, running: &mut Running, containment: &dyn Containment, timing: &Timing, history: &StartHistory) -> Result<Value, Down> {
     let pid = running.child.id();
     let mut startup = Startup::new(timing.ready_within, timing.busy_patience.max(timing.ready_within), containment.cpu_time(pid), containment.read_operations(pid));
     let tick = timing.ready_within / READY_CHECKS;
@@ -396,7 +407,7 @@ fn wait_ready(inner: &Inner, running: &mut Running, containment: &dyn Containmen
         match running.ready.recv_timeout(Duration::from_millis(50)) {
             Ok(ready) => {
                 running.progress = None;
-                *same_step = SameStep::default();
+                history.ready();
                 return check_protocol(ready).map_err(Down::from);
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => return Err("the plugin host closed its output before it was ready".into()),
@@ -416,7 +427,7 @@ fn wait_ready(inner: &Inner, running: &mut Running, containment: &dyn Containmen
         let step = running.progress.as_ref().and_then(|progress| progress.try_iter().last());
         let mut verdict = startup.note(elapsed, containment.cpu_time(pid), containment.read_operations(pid), step);
         if verdict != Verdict::Wait {
-            if same_step.again(startup.hung_at()) {
+            if history.hung_again(startup.hung_at()) {
                 verdict = Verdict::Stuck;
             }
             return Err(stalled(format!("the plugin host was not ready in {} s", startup.wall().as_secs()), verdict, startup.evidence()));
@@ -549,17 +560,16 @@ fn finish(mut running: Running, grace: Duration, polite: bool) {
     }
 }
 
-fn supervise(inner: &Arc<Inner>, mut spec_for: impl FnMut(u32) -> HostSpec, containment: &dyn Containment, timing: Timing) {
+fn supervise(inner: &Arc<Inner>, mut spec_for: impl FnMut(u32) -> HostSpec, containment: &dyn Containment, timing: Timing, history: &StartHistory) {
     let mut failures = 0u32;
     let mut stalls = 0u32;
-    let mut same_step = SameStep::default();
     let mut generation = 0u32;
     while !inner.stopping() {
         generation += 1;
         inner.take_restart();
         let spec = spec_for(generation);
         inner.set(HostState::Starting { generation });
-        let outcome = launch(inner, &spec, containment).map_err(Down::from).and_then(|mut running| match wait_ready(inner, &mut running, containment, &timing, &mut same_step) {
+        let outcome = launch(inner, &spec, containment).map_err(Down::from).and_then(|mut running| match wait_ready(inner, &mut running, containment, &timing, history) {
             Ok(ready) => Ok((running, ready)),
             Err(reason) => {
                 finish(running, Duration::from_millis(200), false);

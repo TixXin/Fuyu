@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use plugin_base::NodeVersion;
 
-use super::{args_for_isolated, classify_down_kind};
+use super::{args_for_isolated, classify_down_kind, StartHistories};
 use crate::plugin_kernel::restricted::{HostFiles, Launch};
 
 fn root_path(unix: &str, win: &str) -> PathBuf {
@@ -108,4 +108,14 @@ fn classify_down_kind_distinguishes_hang_oom_and_crash() {
         "overloaded",
         "a plugin that never got the CPU is not a plugin that hangs"
     );
+}
+
+#[test]
+fn hung_starts_are_remembered_per_plugin_until_it_starts_or_changes_version() {
+    let mut histories = StartHistories::new();
+    let mut hang = |plugin: &str, version: &str| histories.of(plugin, Some(version)).hung_again(Some("kernel"));
+    assert_eq!([hang("@a/x", "1.0.0"), hang("@a/x", "1.0.0"), hang("@b/y", "1.0.0"), hang("@a/x", "1.0.0")], [false, false, false, true]);
+    assert_eq!([hang("@a/x", "1.0.1"), hang("@a/x", "1.0.1")], [false, false]);
+    histories.of("@a/x", Some("1.0.1")).ready();
+    assert!(!histories.of("@a/x", Some("1.0.1")).hung_again(Some("kernel")));
 }

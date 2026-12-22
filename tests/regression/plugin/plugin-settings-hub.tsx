@@ -6,9 +6,11 @@ import "../../../src/desktop/ui/styles/base.css";
 import "../../../src/desktop/ui/windows/settings/SettingsWindow.css";
 import { configCalls, HOST, ipc, locale, PLUGIN, held, market } from "./pluginPageMocks";
 import { I18nProvider, TRANSLATIONS } from "../../../src/desktop/ui/i18n";
-import type { PluginHostView, PluginStatus } from "../../../src/desktop/ui/windows/settings/usePluginHostStatus";
+import type { PluginHostHandlers, PluginHostView, PluginStatus } from "../../../src/desktop/ui/windows/settings/usePluginHostStatus";
 
-const { PluginSettingsHubView } = await import("../../../src/desktop/ui/windows/settings/PluginSettingsHubPage");
+const { PluginSettingsHubPage, PluginSettingsHubView } = await import("../../../src/desktop/ui/windows/settings/PluginSettingsHubPage");
+const { PluginsSettingsPage } = await import("../../../src/desktop/ui/windows/settings/PluginsSettingsPage");
+const { PluginMarketPage } = await import("../../../src/desktop/ui/windows/settings/PluginMarketPage");
 const { takePluginDetailRequest } = await import("../../../src/desktop/ui/windows/settings/pluginPageHandoff");
 
 market.reach = true;
@@ -176,6 +178,47 @@ try {
   const hostOffCta = within("hostOff", "[data-hub='off'] button");
   if (hostOffCta) await click(hostOffCta);
   check(opened.includes("hostOff:pluginsV3"), "Host-off CTA navigates to the Plugins page");
+
+  const slowText = TRANSLATIONS[locale].settings.pluginHost.startingSlow;
+  const realSetTimeout = window.setTimeout;
+  const longWaits = new Set<() => void>();
+  window.setTimeout = ((run: () => void, ms?: number, ...rest: unknown[]) => {
+    if (ms !== 30_000) return realSetTimeout(run, ms, ...rest);
+    longWaits.add(run);
+    return realSetTimeout(() => undefined, 0);
+  }) as typeof window.setTimeout;
+  for (const [name, Page] of [["Plugins", PluginsSettingsPage], ["Plugin settings", PluginSettingsHubPage], ["Plugin market", PluginMarketPage]] as const) {
+    const body = document.createElement("div");
+    gallery.append(body);
+    const root = createRoot(body);
+    let handlers: PluginHostHandlers | null = null;
+    longWaits.clear();
+    const connect = (given: PluginHostHandlers) => {
+      handlers = given;
+      given.onState("connecting");
+      given.onState("reconnecting");
+      return { close: () => undefined };
+    };
+    await act(async () => root.render(<I18nProvider><Page connect={connect} /></I18nProvider>));
+    await settle(80);
+    check(!body.querySelector("[data-banner='offline']"), `${name}: a host that has not started yet is not reported as a lost connection`);
+    check(!body.textContent?.includes(slowText), `${name}: the first 30 seconds only say it is loading`);
+    await act(async () => { for (const run of [...longWaits]) run(); });
+    check(body.querySelector("[data-host-loading='slow']")?.textContent === slowText, `${name}: after 30 seconds it says plugins are starting slower than usual`);
+    await act(async () => {
+      handlers!.onSnapshot({ plugins: INSTALLED, host: HOST });
+      handlers!.onState("open");
+    });
+    await settle(80);
+    check(!body.textContent?.includes(slowText), `${name}: the line goes away once the host is up`);
+    if (name === "Plugins") {
+      await act(async () => handlers!.onState("reconnecting"));
+      check(body.querySelector("[data-banner='offline']"), "Plugins: losing a host that was up is still reported");
+    }
+    await act(async () => root.unmount());
+    body.remove();
+  }
+  window.setTimeout = realSetTimeout;
 
   results.textContent = messages.join("\n");
   document.documentElement.dataset.testResult = "passed";

@@ -44,6 +44,11 @@ pub fn read_operations(process_id: u32) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        io::{Read, Write},
+        os::fd::AsRawFd,
+    };
+
     use super::*;
 
     #[test]
@@ -60,10 +65,23 @@ mod tests {
 
     #[test]
     fn reads_are_counted_for_running_processes_only() {
-        let before = read_operations(std::process::id());
-        assert!(before.is_some());
-        std::fs::read(std::env::current_exe().unwrap()).unwrap();
-        assert!(read_operations(std::process::id()) >= before);
+        let path = std::env::temp_dir().join(format!("fuyu-reads-{}", std::process::id()));
+        let uncached = |options: &mut std::fs::OpenOptions| {
+            let file = options.open(&path).unwrap();
+            assert_ne!(unsafe { libc::fcntl(file.as_raw_fd(), libc::F_NOCACHE, 1) }, -1);
+            file
+        };
+        let mut file = uncached(std::fs::OpenOptions::new().create(true).truncate(true).write(true));
+        file.write_all(&vec![7u8; 1 << 20]).unwrap();
+        file.sync_all().unwrap();
+        drop(file);
+        let before = read_operations(std::process::id()).unwrap();
+        let mut content = Vec::new();
+        uncached(std::fs::OpenOptions::new().read(true)).read_to_end(&mut content).unwrap();
+        let after = read_operations(std::process::id()).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(content.len(), 1 << 20);
+        assert!(after > before, "{before} -> {after}");
         assert_eq!(read_operations(u32::MAX), None);
     }
 }

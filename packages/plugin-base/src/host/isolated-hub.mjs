@@ -309,7 +309,7 @@ export function attachMainTierRpc({ rpc, host, windows, RpcError, toRpcError }) 
     if (!host.isolated) throw new RpcError("forbidden", "this host was not started with --tier main");
     const plugin = typeof params?.plugin === "string" && params.plugin ? params.plugin : "";
     if (!plugin || !host.isolated.isManaged(plugin)) throw new RpcError("forbidden", `${String(plugin)} is not an active isolated-process plugin`);
-    return { port: windows.port, proxyPort: host.netGateway.port, token: host.isolated.issueToken(plugin), plugin };
+    return { port: windows.port, proxyPort: host.netGateway.port, token: host.isolated.issueToken(plugin), plugin, version: host.isolated.entryOfId(plugin)?.options?.[SOURCE]?.version ?? null };
   });
   rpc.handle("isolated.rpc", async (params) => {
     if (!host.isolated) throw new RpcError("forbidden", "this host was not started with --tier main");
