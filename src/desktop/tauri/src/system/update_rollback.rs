@@ -94,6 +94,9 @@ pub async fn updater_rollback_install(app: AppHandle, expected_version: String) 
             .read_verified()
             .and_then(|bytes| update.install(bytes).map_err(|error| error.to_string()));
         drop(staged);
+        if install_result.is_err() {
+            super::update_backup::rollback_failed(&task_app);
+        }
         change(&task_app, |runtime| {
             match &install_result {
                 Ok(()) => runtime.snapshot.stage = Stage::Done,

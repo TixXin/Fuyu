@@ -1,9 +1,11 @@
+pub mod rollback;
 pub mod store;
 
 use std::path::Path;
 
 use fuyu_base::user_error::UserError;
 
+pub use rollback::{startup_reminder, AtStartup, Rollback, RollbackState};
 pub use store::{BackupList, BackupSummary};
 
 pub fn create(
@@ -42,13 +44,18 @@ pub fn create_before_sync(home: &Path, app_version: &str, settle_clipboard: impl
         .map_err(|error| format!("Could not back up before the first sync: {error}"))
 }
 
-pub fn apply_pending_restore(home: &Path) {
-    match store::apply_pending(home) {
-        Ok(Some(id)) => eprintln!("restored the files of backup {id}"),
-        Ok(None) => {}
-        Err(error) => eprintln!("could not restore the backup: {error}"),
+pub fn apply_pending_restore(home: &Path, running_version: &str) -> AtStartup {
+    let outcome = rollback::apply_at_startup(home, running_version);
+    match &outcome {
+        AtStartup::Nothing => {}
+        AtStartup::Restored(id) => eprintln!("restored the files of backup {id}"),
+        AtStartup::RollbackUnfinished(version) => eprintln!("still on {running_version}, not {version}: the old backup was not restored"),
+        AtStartup::Failed(error) => eprintln!("could not restore the backup: {error}"),
     }
+    outcome
 }
 
+#[cfg(test)]
+mod rollback_tests;
 #[cfg(test)]
 mod tests;
