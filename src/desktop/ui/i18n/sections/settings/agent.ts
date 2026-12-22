@@ -626,7 +626,7 @@ export const zhCN: SettingsAgentText = {
   usageNone: "这台电脑上开着的 Agent 都还读不到额度",
   usageNoRead: (names) => `现在读不到额度（没登录、没数据或数据已过期），不占位置：${names.join("、")}`,
   claudeGap: {
-    line: (reason) => `Claude Code：${reason}`,
+    line: (reason) => `Claude Code 额度：${reason}`,
     reasons: {
       signIn: "命令行还没登录订阅账号。在终端运行下面这条命令，登录后这里会自己恢复；Claude 桌面应用的登录不能共用。提示找不到命令时，先装 Claude Code 命令行",
       offline: "连不上 Anthropic，断网或代理不通；网络恢复后会自动再试",
