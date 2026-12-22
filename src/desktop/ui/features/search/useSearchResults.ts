@@ -9,10 +9,10 @@ const QUERY_DEBOUNCE_MS = 80;
 export const searchClient = windowServices.get(searchV1);
 
 type Catalog = { sources: SearchSourceInfo[]; items: SearchCatalogItem[] };
-type Found = { seq: number; items: SearchQueryItem[]; pending: string[] };
+type Found = { seq: number; items: SearchQueryItem[]; pending: string[]; asking: boolean };
 
 const EMPTY_CATALOG: Catalog = { sources: [], items: [] };
-const EMPTY_FOUND: Found = { seq: 0, items: [], pending: [] };
+const EMPTY_FOUND: Found = { seq: 0, items: [], pending: [], asking: false };
 
 export type SearchResults = {
   input: SearchInput;
@@ -60,7 +60,7 @@ function useFound(active: boolean, input: SearchInput, locale: SearchLocale) {
       if (event.seq !== seq.current) return;
       setFound((current) =>
         current.seq === event.seq
-          ? { seq: event.seq, items: [...current.items.filter((item) => item.source !== event.source), ...event.items], pending: current.pending.filter((id) => id !== event.source) }
+          ? { ...current, items: [...current.items.filter((item) => item.source !== event.source), ...event.items], pending: current.pending.filter((id) => id !== event.source) }
           : current,
       );
     });
@@ -70,7 +70,7 @@ function useFound(active: boolean, input: SearchInput, locale: SearchLocale) {
     if (!active) return;
     const mine = ++seq.current;
     if (!input.text || input.itemKeyword) {
-      setFound({ seq: mine, items: [], pending: [] });
+      setFound({ seq: mine, items: [], pending: [], asking: false });
       void searchClient.query({ seq: mine, text: "" }).catch(() => undefined);
       return;
     }
@@ -78,11 +78,12 @@ function useFound(active: boolean, input: SearchInput, locale: SearchLocale) {
       searchClient
         .query({ seq: mine, text: input.text, ...(input.source ? { source: input.source } : {}), locale })
         .then((answer) => {
-          if (answer.seq === seq.current) setFound((current) => (current.seq === answer.seq && current.items.length > 0 ? { ...answer, items: [...answer.items, ...current.items] } : answer));
+          if (answer.seq !== seq.current) return;
+          setFound((current) => ({ ...answer, asking: false, items: current.seq === answer.seq && current.items.length > 0 ? [...answer.items, ...current.items] : answer.items }));
         })
-        .catch(() => undefined);
+        .catch(() => setFound((current) => (current.seq === mine ? { ...current, asking: false } : current)));
     }, QUERY_DEBOUNCE_MS);
-    setFound((current) => ({ ...current, seq: mine, items: [], pending: [] }));
+    setFound({ seq: mine, items: [], pending: [], asking: true });
     return () => window.clearTimeout(timer);
   }, [active, input.text, input.source, input.itemKeyword, locale]);
   return found;
@@ -97,5 +98,5 @@ export function useSearchResults({ active, openedAt, text, locale, usage }: { ac
     () => rankEntries({ input, catalog: catalog.items, found: found.items, sources: catalog.sources, usage, now: Date.now(), pinyin }),
     [input, catalog, found.items, usage, pinyin],
   );
-  return { input, sources: catalog.sources, catalog: catalog.items, results, pending: found.pending.length > 0, unavailable };
+  return { input, sources: catalog.sources, catalog: catalog.items, results, pending: found.asking || found.pending.length > 0, unavailable };
 }

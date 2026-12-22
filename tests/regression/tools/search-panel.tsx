@@ -232,6 +232,7 @@ try {
   check(await until(() => status() === "「大写」用不了这段文字") && collapsed.length === shown, "文字不合动作的要求时在底部说明，不收起");
 
   await type("zzzzqq");
+  check(status() === "还在找…", "刚敲完字、来源还没答时写还在找，不先说没有找到");
   check(await until(() => status() === "没有找到「zzzzqq」"), "没有结果时写明");
   check(await key("Escape") && input().value === "", "有字时 Esc 先清空，不收起岛");
   check(!(await key("Escape")), "空框再按 Esc 交给岛收起");
