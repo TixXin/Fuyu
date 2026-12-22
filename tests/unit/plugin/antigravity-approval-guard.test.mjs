@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { apply } from "../../../plugins/v3/official/antigravity-approval/src/host.ts";
+import { signReply, signRequest } from "../../../plugins/v3/official/antigravity-approval/src/hookAuth.ts";
 import { HOOK_TIMEOUT_SECONDS, RELAY_WAIT_MS, layoutOf } from "../../../plugins/v3/official/antigravity-approval/src/install.ts";
 import { METHODS } from "../../../plugins/v3/official/antigravity-approval/src/model.ts";
 import { isReadOnly, passesQuietly } from "../../../plugins/v3/official/antigravity-approval/src/policy.ts";
@@ -128,4 +129,26 @@ test("the approvals-are-off notice goes away once approvals are on", async (t) =
   assert.equal((await host.call(METHODS.state)).problem, "no-approvals");
   on = true;
   assert.equal((await host.call(METHODS.state)).problem, null);
+});
+
+test("the plugin answers a signed request once, refuses a wrong one and still answers a hook from before the update", async (t) => {
+  const { host, layout } = startInFakeHome(t, { submit: async () => ({ decision: "allow" }) });
+  await host.call(METHODS.setConfig, { mode: "strict" });
+  const { port, key } = JSON.parse(fs.readFileSync(layout.target, "utf8"));
+  const body = JSON.stringify({ conversationId: "c", toolCall: { name: "run_command", args: { CommandLine: "npm install" } } });
+  const send = (headers) => fetch(`http://127.0.0.1:${port}/pre-tool-use`, { method: "POST", headers, body });
+  const nonce = "0123456789abcdef".repeat(2);
+  const headers = { "x-fuyu-nonce": nonce, "x-fuyu-signature": signRequest(key, nonce, body) };
+
+  const first = await send(headers);
+  const text = await first.text();
+  assert.equal(text, '{"decision":"allow"}');
+  assert.equal(first.headers.get("x-fuyu-signature"), signReply(key, nonce, body, text));
+  assert.equal((await send(headers)).status, 404);
+  const other = "f".repeat(32);
+  assert.equal((await send({ "x-fuyu-nonce": other, "x-fuyu-signature": signRequest("other", other, body) })).status, 404);
+  assert.equal((await send({ "x-fuyu-nonce": other, "x-fuyu-signature": signRequest(key, other, "{}") })).status, 404);
+  assert.equal((await send({})).status, 404);
+  assert.equal((await send({ "x-fuyu-key": "other" })).status, 404);
+  assert.equal(await ask(layout, "npm install"), '{"decision":"allow"}');
 });

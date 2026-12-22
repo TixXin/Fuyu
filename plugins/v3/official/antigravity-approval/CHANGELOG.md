@@ -1,5 +1,17 @@
 # 更新记录 · Changelog
 
+## 0.4.4
+
+- 只读判断更严格：只有能完整看懂、确定只是读取的命令才不问，拿不准的一律在岛上问。常见的只读命令照旧不打扰。
+- `cargo tree`、`cargo metadata` 要带 `--locked` 或 `--frozen` 才不问；读剪贴板（`Get-Clipboard`）、`yarn list` 现在会问。
+- 钩子和插件之间的本机通信改为签名，并核对应答；对不上就当没有答案。钩子会自动更新，不用重装。
+- 说明里写清了没有答案时由 Antigravity 按自己的设置决定，以及只读判断管到哪里。
+
+- Stricter read-only check: only commands the plugin can read in full and knows to be reads pass quietly; anything it isn't sure about is asked on the island. Everyday reading commands still pass.
+- `cargo tree` and `cargo metadata` pass only with `--locked` or `--frozen`; reading the clipboard (`Get-Clipboard`) and `yarn list` are now asked about.
+- Local traffic between the hook and the plugin is now signed and the answer is verified; one that doesn't match counts as no answer. The hook updates itself, with nothing to reinstall.
+- The README now spells out that Antigravity's own settings decide when there is no answer, and what the read-only check covers.
+
 ## 0.4.3
 
 - 只读判断更严：会连命令的参数一起看，参数让命令不再只是读取的，会照常询问。

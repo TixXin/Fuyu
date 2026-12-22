@@ -28,13 +28,24 @@ Antigravity 只有 `PreToolUse` 钩子、没有审批钩子，所以浮屿主程
 
 | 情况 | 结果 |
 |---|---|
-| 只读命令（`ls`、`cat`、`rg`、`git -C … status / diff / log`、`gh -R … list / view / status`、`npm ls`、`docker ps`、`cargo tree`、PowerShell 常见只读查询与无脚本块管道 cmdlet、`<命令> --version` 等，可关） | 直接交给 Antigravity |
+| 只读命令（`ls`、`cat`、`rg`、`git -C … status / diff / log`、`gh -R … list / view / status`、`npm ls`、`docker ps`、`cargo tree --locked`、PowerShell 常见只读查询与无脚本块管道 cmdlet、`node --version` 这类常见工具的查版本等，可关；拿不准的一律问） | 直接交给 Antigravity |
 | 命令按引号感知拆段（`;`、`&&`、`\|\|`、`\|`）后每一段都是只读命令或你填的放行开头（带重定向或命令替换的不算） | 直接交给 Antigravity |
 | `agy` CLI 设成 `always-proceed`，或命令命中它 `permissions` 的 allow / deny（可关；只对 agy CLI 的会话生效，桌面 App 和 IDE 不读） | 直接交给 Antigravity |
-| 浮屿没开、审批关着、2 分钟没处理、出错 | 返回空结果，Antigravity 照它自己的设置走，会话不会卡住 |
+| 浮屿没开、审批关着、2 分钟没处理、出错 | 返回空结果，Antigravity 照它自己的设置走，会话不会卡住（见下面「没有答案时」） |
 | 岛上点「交回」 | 返回空结果，由 Antigravity 自己确认 |
 | AI 分诊：模型判为低风险 | 返回空结果，由 Antigravity 自己决定；模型只能让命令「不打扰」，**从不替你允许** |
 | AI 分诊：模型没配、是云端模型而你没允许、15 秒内没答或出错 | 返回空结果，交给 Antigravity，不卡会话 |
+
+### 没有答案时
+
+没有明确的允许或拒绝时（浮屿没开、审批关着、2 分钟没处理、出错、应答核对不上），插件什么都不替你定，命令交回 Antigravity，由它自己的设置决定：它设成要确认，就在它那边问你；它设成自动执行（TURBO、`always-proceed`），命令会直接跑。想要「没人点就不跑」，请把 Antigravity 自己也设成要确认。
+
+### 只读判断管到哪里
+
+- 只有能完整看懂、确定只是读取的命令才不问；看不懂的写法、少见的选项、没列出的程序都会问。
+- 查版本只认常见工具的固定写法，不是任何程序加 `--version` 都算。
+- `cargo tree`、`cargo metadata` 可能更新 `Cargo.lock`，带 `--locked` 或 `--frozen` 才不问；读剪贴板（`Get-Clipboard`）会问。
+- `git status`、`git log`、`npm ls` 这类命令照常不问，但它们会读项目和 Git 自己的配置，配置里可以指定要运行的程序（例如 Git 的 `core.fsmonitor`）。插件只看命令，不检查这些配置；打开来路不明的项目时，可以关掉「只读命令不打扰」。
 
 ## 设置
 
@@ -58,7 +69,7 @@ Antigravity 只有 `PreToolUse` 钩子、没有审批钩子，所以浮屿主程
 ## 权限与数据
 
 - `approvals:read`、`approvals:submit`：以 Antigravity 的名义把命令放进岛上的审批队列，并拿到你的选择。只能提交没有原生审批钩子的代理，卡片上会写「经插件『Antigravity 岛上审批』」。
-- 本机只监听 `127.0.0.1` 的随机端口，转发脚本带一次性密钥；插件自己不联网。
+- 本机只监听 `127.0.0.1` 的随机端口，每次启动换一把密钥。转发脚本用它给请求签名，不发送密钥本身，也只认签名对得上的应答，对不上就当没有答案；插件自己不联网。
 - `ai/v1`（AI 分诊时）：把规则判断不了的命令（含路径和参数）发给「设置 › AI 服务」里的模型。本机模型直接用；云端模型要你打开「允许把命令发给云端模型」才会发。
 
 ---
@@ -87,12 +98,23 @@ Disabling or uninstalling the plugin, or quitting Fuyu, removes the hook folder.
 
 ### When it stays quiet
 
-- Read-only commands (`ls`, `cat`, `rg`, `git -C … status / diff / log`, `gh -R … list / view / status`, `npm ls`, `docker ps`, `cargo tree`, common PowerShell read-only queries and script-block-free pipeline cmdlets, `<command> --version` and so on; can be turned off) go straight to Antigravity.
+- Read-only commands (`ls`, `cat`, `rg`, `git -C … status / diff / log`, `gh -R … list / view / status`, `npm ls`, `docker ps`, `cargo tree --locked`, common PowerShell read-only queries and script-block-free pipeline cmdlets, version checks of common tools such as `node --version` and so on; can be turned off) go straight to Antigravity. Anything it isn't sure about is asked.
 - A command whose every quote-aware part (split at `;`, `&&`, `||` and `|`) is read-only or starts with one of your own allowed starts goes straight to Antigravity; commands with redirects or command substitutions don't count.
 - (agy CLI sessions only; the desktop App and the IDE don't read these) When the `agy` CLI is set to `always-proceed`, or a command matches its `permissions` allow or deny rules (can be turned off), Antigravity decides.
-- If Fuyu is off, approvals are off, nobody answers within 2 minutes or anything fails, the hook returns an empty result and Antigravity follows its own settings, so sessions never get stuck.
+- If Fuyu is off, approvals are off, nobody answers within 2 minutes or anything fails, the hook returns an empty result and Antigravity follows its own settings, so sessions never get stuck (see "When there is no answer").
 - Hand back on the island returns an empty result too.
 - In AI triage, a command the model calls low risk returns an empty result and Antigravity decides. The model can only let a command pass quietly, **never allow it for you**. With no model, a cloud model you haven't allowed, no answer within 15 seconds or an error, Antigravity decides too.
+
+### When there is no answer
+
+Without a clear allow or deny (Fuyu is off, approvals are off, nobody answers within 2 minutes, something fails, or the answer can't be verified), the plugin decides nothing for you. The command goes back to Antigravity and its own settings apply: if it is set to ask, it asks you there; if it is set to run on its own (TURBO, `always-proceed`), the command runs. If you want "no answer means it doesn't run", set Antigravity itself to ask.
+
+### What the read-only check covers
+
+- Only commands it can read in full and knows to be reads pass quietly. Forms it can't follow, uncommon options and unlisted programs are asked about.
+- Version checks count only for common tools in their usual form, not for any program followed by `--version`.
+- `cargo tree` and `cargo metadata` can update `Cargo.lock`, so they pass only with `--locked` or `--frozen`. Reading the clipboard (`Get-Clipboard`) is asked about.
+- Commands such as `git status`, `git log` and `npm ls` still pass quietly, but they read the project's and Git's own configuration, which can name programs to run (Git's `core.fsmonitor`, for example). The plugin looks at the command only, not at that configuration; for a project you don't trust, turn off "Let read-only commands through".
 
 ### Known limits
 
@@ -104,5 +126,5 @@ Disabling or uninstalling the plugin, or quitting Fuyu, removes the hook folder.
 ### Permissions and data
 
 - `approvals:read` and `approvals:submit` put the command in the island's approval queue in Antigravity's name and get your answer back. Plugins can only submit for agents that have no approval hook of their own, and the card says it came through this plugin.
-- It listens on a random port on `127.0.0.1` only, and the relay script carries a one-time key. The plugin itself makes no network requests.
+- It listens on a random port on `127.0.0.1` only, with a new key at every start. The relay script signs its requests with the key instead of sending it, and believes only an answer whose signature matches; anything else counts as no answer. The plugin itself makes no network requests.
 - `ai/v1` (AI triage only): commands the rules can't settle, paths and arguments included, go to the model in Settings › AI services. A local model is used as is; a cloud model gets them only after you turn on "Allow sending commands to a cloud model".
