@@ -95,13 +95,17 @@ pub(super) fn report_unsaved(id: u64, label: &str, has_unsaved: bool) {
     }
 }
 
-fn unsaved_labels(id: u64) -> Vec<String> {
-    let guard = unsaved();
-    if guard.0 == id {
-        guard.1.clone()
+fn labels_of(reported: &(u64, Vec<String>), id: u64, current: Option<u64>) -> Vec<String> {
+    if reported.0 == id && current == Some(id) {
+        reported.1.clone()
     } else {
         Vec::new()
     }
+}
+
+fn unsaved_labels(id: u64) -> Vec<String> {
+    let current = session::id();
+    labels_of(&unsaved(), id, current)
 }
 
 pub(super) fn any_unsaved(id: u64) -> bool {
@@ -168,7 +172,7 @@ pub(super) fn watch(app: &AppHandle, id: u64) {
 mod tests {
     use std::time::{Duration, Instant};
 
-    use super::{combined_focus, EscapeWatch, FreshPress, Verdict};
+    use super::{combined_focus, labels_of, EscapeWatch, FreshPress, Verdict};
 
     fn press(watch: &mut EscapeWatch, at: Instant, key: Option<bool>, unsaved: bool) -> Verdict {
         let verdict = watch.verdict(true, at, || key, || unsaved);
@@ -243,6 +247,15 @@ mod tests {
         assert_eq!(press(&mut watch, start, Some(false), true), Verdict::AskFirst);
         assert_eq!(press(&mut watch, start + Duration::from_secs(10), Some(false), true), Verdict::AskFirst, "a late press asks again");
         assert_eq!(press(&mut watch, start + Duration::from_secs(11), Some(false), true), Verdict::CloseAll);
+    }
+
+    #[test]
+    fn unsaved_marks_count_only_for_the_screenshot_that_is_open() {
+        let reported = (7, vec!["screenshot-0".to_string()]);
+        assert_eq!(labels_of(&reported, 7, Some(7)), reported.1);
+        assert!(labels_of(&reported, 7, None).is_empty(), "the screenshot is over");
+        assert!(labels_of(&reported, 7, Some(8)).is_empty(), "another screenshot is open");
+        assert!(labels_of(&reported, 8, Some(8)).is_empty());
     }
 
     #[test]

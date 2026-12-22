@@ -50,7 +50,7 @@ export function useOverlayKeys({ annotations, select, chosen, color, confirmQuit
         event.preventDefault();
         copy();
       } else if (event.key === "Escape") {
-        void confirmQuit(event).then((quit) => (quit ? cancelScreenshot() : undefined)).catch((error: unknown) => console.error("Failed to cancel screenshot", error));
+        void confirmQuit(event).then((quit) => (quit ? cancelScreenshot(session?.id) : undefined)).catch((error: unknown) => console.error("Failed to cancel screenshot", error));
       } else if (event.key === "Enter") copy();
       else if (letter === "g" && !ctrl && quickMode === "record") setGif((value) => !value);
       else if (letter === "f" && !ctrl && quickMode === "record" && session && ready) setSelection({ x: 0, y: 0, width: session.width, height: session.height });

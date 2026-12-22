@@ -143,7 +143,8 @@ export function ScreenshotOverlay() {
     else finish(autoAfter === "copy" ? "copy" : "save", autoAfter === "both");
   }, [quickMode, autoAfter, chosen, dragging, sessionId, finish]);
 
-  const { asking: askingToQuit, confirmQuit } = useUnsavedEscape(sessionId, !long.active && (items.length > 0 || annotations.drafting || annotations.editing !== null));
+  const { asking: askingToQuit, confirmQuit } = useUnsavedEscape(sessionId, long.active, items.length > 0 || annotations.drafting || annotations.editing !== null);
+  const quitPrompt = askingToQuit && !leaving && !long.active;
   useOverlayKeys({ annotations, select, chosen, color, confirmQuit, copy, finish, longActive: long.active, quickMode: quickMode ?? (autoAfter ? "copy" : null), ready, session, setSelection, setGif, setNotice, t });
 
   useEffect(() => {
@@ -164,7 +165,7 @@ export function ScreenshotOverlay() {
     if (select.selected) select.clear();
     else if (annotations.tool) annotations.clearTool();
     else if (selection) setSelection(null);
-    else void cancelScreenshot();
+    else void cancelScreenshot(sessionId);
   };
 
   const onWheel = (event: React.WheelEvent) => {
@@ -228,15 +229,15 @@ export function ScreenshotOverlay() {
       ) : (
         ready && <div key={sessionId} className="screenshot-overlay__dim" />
       )}
-      {!area && !long.active && ready && session?.underPointer && <div className="screenshot-overlay__hint">{quickMode === "record" && gif ? t.recordGifHint : quickMode ? t.quickHints[quickMode] : session?.mode === "last" ? t.lastMissingHint : autoAfter ? t.afterHints[autoAfter] : t.selectHint}</div>}
+      {!area && !quitPrompt && !notice && !long.active && ready && session?.underPointer && <div className="screenshot-overlay__hint">{quickMode === "record" && gif ? t.recordGifHint : quickMode ? t.quickHints[quickMode] : session?.mode === "last" ? t.lastMissingHint : autoAfter ? t.afterHints[autoAfter] : t.selectHint}</div>}
       {long.mine && area && <LongShotBar area={area} view={view} long={long} />}
       {select.selected && !leaving && !long.active && select.selected !== editingItem && <AnnotationSelectionBox item={select.selected} scale={scale} showHandles={!select.dragging} />}
       {area && chosen && !dragging && !annotations.drafting && !select.dragging && !quick && !leaving && !long.active && (
-        <ScreenshotToolbar area={area} view={view} annotations={annotations} select={select} notice={notice} onCancel={() => void cancelScreenshot().catch((error: unknown) => console.error("Failed to cancel screenshot", error))} onFinish={finish} onRedact={redact} inPlace={inPlace} qrCodes={qrCodes} sheetOpen={sheet.state === "open"} onSheet={sheet.toggle}
+        <ScreenshotToolbar area={area} view={view} annotations={annotations} select={select} notice={notice} onCancel={() => void cancelScreenshot(sessionId).catch((error: unknown) => console.error("Failed to cancel screenshot", error))} onFinish={finish} onRedact={redact} inPlace={inPlace} qrCodes={qrCodes} sheetOpen={sheet.state === "open"} onSheet={sheet.toggle}
           canWindowShadow={selectedWindow !== null} windowShadow={windowShadow} onToggleWindowShadow={() => setWindowShadow((value) => !value)} picture={canvasRef} selection={chosen}
           beautify={beautify} onBeautify={changeBeautify}
           onCopyText={(text) => void navigator.clipboard.writeText(text).then(() => setNotice(t.qr.copied)).catch((error: unknown) => setNotice(errorText(error)))}
-          onOpenLink={(url) => void openScreenshotLink(url).then(() => cancelScreenshot()).catch((error: unknown) => setNotice(errorText(error)))} />
+          onOpenLink={(url) => void openScreenshotLink(url).then(() => cancelScreenshot(sessionId)).catch((error: unknown) => setNotice(errorText(error)))} />
       )}
       {annotations.editing && (
         <AnnotationTextInput
@@ -250,8 +251,8 @@ export function ScreenshotOverlay() {
           onCancel={annotations.cancelText}
         />
       )}
-      {askingToQuit && !leaving && !long.active && <div className="screenshot-overlay__hint screenshot-overlay__hint--quit" data-screenshot-quit-prompt>{t.escapeConfirm(isMacOS ? "⌘S" : "Ctrl+S")}</div>}
-      {(!area || quick) && notice && <div className="screenshot-overlay__hint">{notice}</div>}
+      {quitPrompt && <div className="screenshot-overlay__hint screenshot-overlay__hint--quit" data-screenshot-quit-prompt>{t.escapeConfirm(isMacOS ? "⌘S" : "Ctrl+S")}</div>}
+      {(!area || quick) && !quitPrompt && notice && <div className="screenshot-overlay__hint">{notice}</div>}
       {guides && (
         <SelectionGuides
           pointer={!leaving && !long.active && ready && cssPointer && (choosing || dragging === "draw" || dragging === "resize") ? cssPointer : null}

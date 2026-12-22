@@ -676,14 +676,23 @@ pub(crate) fn id() -> Option<u64> {
     session().as_ref().map(|session| session.id)
 }
 
+pub(super) fn is_meant(asked: Option<u64>, current: Option<u64>) -> bool {
+    asked.is_none() || asked == current
+}
+
 pub(crate) fn end_if(app: &AppHandle, id: u64) {
-    if self::id() == Some(id) {
-        end(app);
+    let closed = session().take_if(|session| session.id == id);
+    if closed.is_some() {
+        finish(app, closed);
     }
 }
 
 pub(crate) fn end(app: &AppHandle) {
     let closed = session().take();
+    finish(app, closed);
+}
+
+fn finish(app: &AppHandle, closed: Option<Session>) {
     let ended = closed.is_some();
     CAPTURED.notify_all();
     if let Some(closed) = closed {

@@ -11,9 +11,12 @@ Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 const WIDTH = window.innerWidth;
 const HEIGHT = window.innerHeight;
 const calls: string[] = [];
-let otherOverlayUnsaved = false;
-mockIPC((command) => {
+const sent: { command: string; payload: unknown }[] = [];
+let otherOverlayUnsaved: boolean | Promise<boolean> = false;
+Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => undefined } });
+mockIPC((command, payload) => {
   calls.push(command);
+  sent.push({ command, payload });
   switch (command) {
     case "screenshot_session": return { id: 1, mode: "region", width: WIDTH, height: HEIGHT, underPointer: true };
     case "screenshot_frame": return new Uint8Array(WIDTH * HEIGHT * 4).fill(255).buffer;
@@ -58,6 +61,23 @@ const drag = async (from: [number, number], to: [number, number]) => {
   await pointer("pointerup", ...to);
 };
 const cancels = () => calls.filter((command) => command === "screenshot_cancel").length;
+const lastPayload = (command: string) => JSON.stringify(sent.filter((call) => call.command === command).slice(-1)[0]?.payload);
+const hints = () => [...document.querySelectorAll(".screenshot-overlay__hint")].map((node) => node.textContent ?? "");
+const newSession = async (id: number) => {
+  const before = calls.filter((command) => command === "screenshot_overlay_ready").length;
+  await act(async () => { await emit("screenshot-ended"); });
+  await act(async () => { await emit("screenshot-session", { id, mode: "region", width: WIDTH, height: HEIGHT, underPointer: true }); });
+  await until(() => calls.filter((command) => command === "screenshot_overlay_ready").length > before);
+};
+const escapeWhileAsking = async (answer: boolean, meanwhile: () => Promise<void>) => {
+  let reply = (_: boolean) => {};
+  otherOverlayUnsaved = new Promise<boolean>((resolve) => { reply = resolve; });
+  await escape();
+  await meanwhile();
+  await act(async () => { reply(answer); });
+  await wait(50);
+  otherOverlayUnsaved = false;
+};
 const prompted = () => [...document.querySelectorAll(".screenshot-overlay__hint, .screenshot-overlay__notice")].some((node) => node.textContent?.startsWith("还有没保存的标注：再按 Esc 放弃"));
 const tool = (label: string) => document.querySelector<HTMLButtonElement>(`.screenshot-overlay__toolbar button[aria-label="${label}"]`);
 
@@ -124,9 +144,7 @@ async function runChecks() {
     otherOverlayUnsaved = false;
     await until(() => !prompted());
 
-    await act(async () => { await emit("screenshot-ended"); });
-    await act(async () => { await emit("screenshot-session", { id: 2, mode: "region", width: WIDTH, height: HEIGHT, underPointer: true }); });
-    await until(() => calls.filter((command) => command === "screenshot_overlay_ready").length > 1);
+    await newSession(2);
     const bar = () => document.querySelector(".screenshot-overlay__toolbar")?.getBoundingClientRect();
     await drag([20, 90], [WIDTH - 20, HEIGHT - 4]);
     await until(() => tool("矩形（R）") !== null);
@@ -143,10 +161,37 @@ async function runChecks() {
 
     await escape();
     check(prompted(), "The prompt shows before a long screenshot starts");
+    check(lastPayload("screenshot_overlay_unsaved") === JSON.stringify({ session: 2, unsaved: true }), "The marks are reported as unsaved until then");
     await act(async () => { await emit("screenshot-long", "screenshot-0"); });
     check(!prompted(), "A long screenshot takes the prompt off the screen it captures");
     await act(async () => { await emit("screenshot-escape-confirm", 2); });
     check(!prompted(), "…and does not show it while it runs");
+    check(lastPayload("screenshot_overlay_unsaved") === JSON.stringify({ session: 2, unsaved: false }), "…and the marks no longer count as unsaved");
+
+    await newSession(3);
+    check(hints().length === 1 && !prompted(), "A screen without a region shows how to select one");
+    otherOverlayUnsaved = true;
+    await escape();
+    check(hints().length === 1 && prompted(), "The quit prompt takes the place of the selection hint");
+    check(await until(() => !prompted()) && hints().length === 1, "…which comes back once the prompt expires");
+    await pointer("pointermove", 120, 120);
+    await key({ key: "c" });
+    check(await until(() => hints().some((text) => text.includes("#"))) && hints().length === 1, `Copying a colour shows only its notice (${hints().join(" | ")})`);
+    await escape();
+    check(hints().length === 1 && prompted(), "The quit prompt takes the place of the colour notice too");
+    await until(() => !prompted());
+    otherOverlayUnsaved = false;
+
+    const kept = cancels();
+    await escapeWhileAsking(false, () => newSession(4));
+    check(cancels() === kept, "An Esc answered after its screenshot was replaced does not close the new one");
+    await escapeWhileAsking(true, () => newSession(5));
+    check(cancels() === kept && !prompted(), "…and does not prompt over the new one");
+    await escapeWhileAsking(false, () => act(async () => { await emit("screenshot-long", "screenshot-0"); }));
+    check(cancels() === kept, "An Esc answered after a long screenshot started does not end it");
+    await newSession(6);
+    await escape();
+    check(cancels() === kept + 1 && lastPayload("screenshot_cancel") === JSON.stringify({ session: 6 }), "Quitting names the screenshot it closes");
     await act(async () => { await emit("screenshot-ended"); });
 
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;

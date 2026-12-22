@@ -1,12 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { anyScreenshotUnsaved, listenEscapeConfirm, reportScreenshotUnsaved } from "../../features/screenshot/api";
 import { getErrorMessage } from "../../utils/error";
 import { ESCAPE_PROMPT_MS, escapeStep } from "./escapePrompt";
 
-export function useUnsavedEscape(sessionId: number | undefined, unsaved: boolean) {
+export function useUnsavedEscape(sessionId: number | undefined, longActive: boolean, hasMarks: boolean) {
+  const unsaved = hasMarks && !longActive;
   const [asking, setAsking] = useState(false);
   const askedAtRef = useRef<number | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const nowRef = useRef({ sessionId, longActive });
+
+  useLayoutEffect(() => {
+    nowRef.current = { sessionId, longActive };
+  }, [sessionId, longActive]);
 
   const clear = useCallback(() => {
     clearTimeout(timerRef.current);
@@ -52,6 +58,7 @@ export function useUnsavedEscape(sessionId: number | undefined, unsaved: boolean
       console.error("Failed to read unsaved annotations", getErrorMessage(error));
       return true;
     }));
+    if (nowRef.current.sessionId !== sessionId || nowRef.current.longActive) return false;
     const step = escapeStep(anyUnsaved, event.repeat, askedAtRef.current, pressedAt);
     if (step === "ask") ask();
     return step === "quit";

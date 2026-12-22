@@ -578,14 +578,20 @@ pub(crate) fn percent_decode(text: &str) -> Option<String> {
 }
 
 #[tauri::command]
-pub fn screenshot_cancel(app: AppHandle) {
+pub fn screenshot_cancel(app: AppHandle, session: Option<u64>) {
+    if !session::is_meant(session, session::id()) {
+        return;
+    }
     if delay::cancel(&app) {
         return;
     }
     if long::end_with(long::Ending::Cancel) {
         return;
     }
-    session::end(&app);
+    match session {
+        Some(id) => session::end_if(&app, id),
+        None => session::end(&app),
+    }
 }
 
 #[tauri::command]

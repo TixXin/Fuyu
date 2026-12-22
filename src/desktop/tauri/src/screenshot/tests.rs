@@ -987,3 +987,11 @@ fn screenshot_output_guards_zero_and_short_pictures_without_panicking() {
     let mut short_canvas = Picture { width: 4, height: 4, rgba: vec![0; 4] };
     assert!(!lay_over(&mut short_canvas, PixelRect { x: 0, y: 0, width: 2, height: 2 }, &[1u8; 16]));
 }
+
+#[test]
+fn a_cancel_that_names_a_screenshot_never_closes_another_one() {
+    use super::session::is_meant;
+    assert!(is_meant(None, Some(3)) && is_meant(None, None), "a cancel without an id closes whatever is open");
+    assert!(is_meant(Some(3), Some(3)));
+    assert!(!is_meant(Some(3), Some(4)) && !is_meant(Some(3), None));
+}
