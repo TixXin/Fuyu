@@ -1,11 +1,12 @@
 use super::{
     fetch::read_source,
+    ics::CalendarEvent,
     snapshot::{window, window_for, CalendarSnapshot, SourceProblem, REFRESH_AFTER},
     sources,
 };
 use crate::integration_health::HealthTracker;
 use fuyu_base::user_error::UserError;
-use chrono::{Local, Utc};
+use chrono::{DateTime, Local, Utc};
 use sources::{CalendarSource, SourceKind};
 use std::{
     collections::BTreeMap,
@@ -19,8 +20,13 @@ const STUCK_AFTER: Duration = Duration::from_secs(10 * 60);
 
 struct Cached {
     snapshot: CalendarSnapshot,
-    at: Instant,
+    at_ms: i64,
     sources: Vec<CalendarSource>,
+}
+
+struct Kept {
+    source: CalendarSource,
+    events: Vec<CalendarEvent>,
 }
 
 struct Round {
@@ -31,11 +37,16 @@ struct Round {
 
 static CACHE: Mutex<Option<Cached>> = Mutex::new(None);
 static ROUND: Mutex<Option<Arc<Round>>> = Mutex::new(None);
+static KEPT: Mutex<BTreeMap<String, Kept>> = Mutex::new(BTreeMap::new());
 static SYNCED: Mutex<BTreeMap<String, i64>> = Mutex::new(BTreeMap::new());
 static HEALTH: Mutex<BTreeMap<String, HealthTracker>> = Mutex::new(BTreeMap::new());
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub fn refresh_due(last_ms: i64, now_ms: i64) -> bool {
+    !(0..REFRESH_AFTER.as_millis() as i64).contains(&now_ms.saturating_sub(last_ms))
 }
 
 pub async fn read_events(dir: &Path, refresh: bool) -> Result<CalendarSnapshot, UserError> {
@@ -44,7 +55,7 @@ pub async fn read_events(dir: &Path, refresh: bool) -> Result<CalendarSnapshot, 
         return Ok(CalendarSnapshot::default());
     }
     if !refresh {
-        if let Some(cached) = lock(&CACHE).as_ref().filter(|cached| cached.sources == sources && cached.at.elapsed() < REFRESH_AFTER) {
+        if let Some(cached) = lock(&CACHE).as_ref().filter(|cached| cached.sources == sources && !refresh_due(cached.at_ms, Utc::now().timestamp_millis())) {
             return Ok(with_sync(cached.snapshot.clone()));
         }
     }
@@ -65,10 +76,11 @@ fn start(dir: PathBuf, sources: Vec<CalendarSource>, retry: bool) -> Arc<Round> 
         let mut sources = sources;
         let (snapshot, changed) = read_all(&mut sources, retry).await;
         let sources = if changed { save_discovered(&dir, &sources).unwrap_or(sources) } else { sources };
-        remember(&snapshot, &sources, Utc::now().timestamp_millis());
+        let at_ms = Utc::now().timestamp_millis();
+        remember(&snapshot, &sources, at_ms);
         let published = with_sync(snapshot.clone());
+        *lock(&CACHE) = Some(Cached { snapshot: snapshot.clone(), at_ms, sources: sources.clone() });
         super::host::snapshot_updated(&published, &sources);
-        *lock(&CACHE) = Some(Cached { snapshot: snapshot.clone(), at: Instant::now(), sources });
         let mut current = lock(&ROUND);
         if current.as_ref().is_some_and(|round| Arc::ptr_eq(round, &shared)) {
             *current = None;
@@ -166,7 +178,7 @@ async fn secret_of(id: &str, retry: bool) -> Result<Option<String>, UserError> {
         .unwrap_or_else(|error| Err(UserError::new("internal", "Something went wrong inside the island.").detail(error)))
 }
 
-async fn read_one(source: CalendarSource, retry: bool) -> Result<(Vec<super::ics::CalendarEvent>, Vec<sources::SubCalendar>), UserError> {
+async fn read_one(source: CalendarSource, retry: bool) -> Result<(Vec<CalendarEvent>, Vec<sources::SubCalendar>), UserError> {
     match secret_of(&source.id, retry).await? {
         Some(secret) => {
             let (from, to) = window_for(&source, Local::now());
@@ -174,6 +186,28 @@ async fn read_one(source: CalendarSource, retry: bool) -> Result<(Vec<super::ics
         }
         None => Err(UserError::new("calendar.secretMissing", "The saved password or link is missing; remove this calendar and add it again.")),
     }
+}
+
+fn same_place(kept: &CalendarSource, source: &CalendarSource) -> bool {
+    kept.kind == source.kind && kept.url == source.url && kept.host == source.host && kept.username == source.username
+}
+
+fn events_to_show(
+    kept: &mut BTreeMap<String, Kept>,
+    source: &CalendarSource,
+    read: Option<Vec<CalendarEvent>>,
+    (from, to): (DateTime<Utc>, DateTime<Utc>),
+) -> Vec<CalendarEvent> {
+    if let Some(events) = read {
+        kept.insert(source.id.clone(), Kept { source: source.clone(), events: events.clone() });
+        return events;
+    }
+    let (from, to) = (from.timestamp_millis(), to.timestamp_millis());
+    let in_range = |event: &&CalendarEvent| event.end_ms.max(event.start_ms + 1) > from && event.start_ms < to;
+    kept.get(&source.id)
+        .filter(|kept| same_place(&kept.source, source))
+        .map(|kept| kept.events.iter().filter(in_range).cloned().collect())
+        .unwrap_or_default()
 }
 
 async fn read_all(sources: &mut [CalendarSource], retry: bool) -> (CalendarSnapshot, bool) {
@@ -187,7 +221,9 @@ async fn read_all(sources: &mut [CalendarSource], retry: bool) -> (CalendarSnaps
     };
     let tasks: Vec<_> = sources.iter().cloned().map(|source| tokio::spawn(read_one(source, retry))).collect();
     let mut changed = false;
+    lock(&KEPT).retain(|id, _| sources.iter().any(|source| &source.id == id));
     for (source, task) in sources.iter_mut().zip(tasks) {
+        let range = window_for(source, Local::now());
         let result = task.await.unwrap_or_else(|error| Err(UserError::new("internal", "Something went wrong inside the island.").detail(error)));
         match result {
             Ok((events, calendars)) => {
@@ -200,9 +236,17 @@ async fn read_all(sources: &mut [CalendarSource], retry: bool) -> (CalendarSnaps
                         snapshot.calendar_colors.entry(sub.name.clone()).or_insert_with(|| color.clone());
                     }
                 }
-                snapshot.events.extend(events);
+                snapshot.events.extend(events_to_show(&mut lock(&KEPT), source, Some(events), range));
             }
-            Err(message) => snapshot.problems.push(SourceProblem { source_id: source.id.clone(), message }),
+            Err(message) => {
+                snapshot.events.extend(events_to_show(&mut lock(&KEPT), source, None, range));
+                for sub in &source.calendars {
+                    if let Some(color) = &sub.color {
+                        snapshot.calendar_colors.entry(sub.name.clone()).or_insert_with(|| color.clone());
+                    }
+                }
+                snapshot.problems.push(SourceProblem { source_id: source.id.clone(), message });
+            }
         }
     }
     snapshot.events.sort_by(|a, b| (a.start_ms, &a.uid).cmp(&(b.start_ms, &b.uid)));
@@ -225,6 +269,46 @@ mod tests {
         assert_eq!(shown.source_count, 2);
         assert!(shown.problems.iter().all(|problem| problem.message.code() == "calendar.syncing"));
         assert!(shown.to_ms > shown.from_ms);
+    }
+
+    fn event(uid: &str, start_ms: i64) -> CalendarEvent {
+        CalendarEvent {
+            uid: uid.into(),
+            title: uid.into(),
+            start_ms,
+            end_ms: start_ms + 1_000,
+            all_day: false,
+            location: None,
+            meeting_link: None,
+            calendar: String::new(),
+            declined: false,
+            free: false,
+        }
+    }
+
+    #[test]
+    fn a_calendar_that_cannot_be_read_keeps_the_meetings_it_had() {
+        let at = |ms: i64| DateTime::<Utc>::from_timestamp_millis(ms).unwrap();
+        let range = (at(10_000), at(90_000));
+        let mut kept = BTreeMap::new();
+        let read = vec![event("gone", 1_000), event("next", 50_000)];
+        assert_eq!(events_to_show(&mut kept, &source("a"), Some(read.clone()), range), read);
+        assert_eq!(events_to_show(&mut kept, &source("a"), None, range), [event("next", 50_000)]);
+        assert_eq!(events_to_show(&mut kept, &source("b"), None, range), []);
+        let moved = CalendarSource { host: "elsewhere".into(), ..source("a") };
+        assert_eq!(events_to_show(&mut kept, &moved, None, range), []);
+        assert_eq!(events_to_show(&mut kept, &source("a"), Some(Vec::new()), range), []);
+        assert_eq!(events_to_show(&mut kept, &source("a"), None, range), []);
+    }
+
+    #[test]
+    fn a_read_is_too_old_after_fifteen_minutes_on_the_wall_clock_or_when_the_clock_went_back() {
+        let every = REFRESH_AFTER.as_millis() as i64;
+        assert!(!refresh_due(1_000, 1_000));
+        assert!(!refresh_due(1_000, 999 + every));
+        assert!(refresh_due(1_000, 1_000 + every));
+        assert!(refresh_due(1_000, 1_000 + 8 * 3_600_000));
+        assert!(refresh_due(5 * 3_600_000, 1_000));
     }
 
     #[test]

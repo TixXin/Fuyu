@@ -16,6 +16,7 @@ import {
   meetingBannerId,
   meetingBannerUntil,
   nextChangeAt,
+  nextChangeDelay,
   upcomingMeeting,
 } from "../../../src/desktop/ui/features/calendar/upcoming.ts";
 
@@ -242,4 +243,15 @@ test("ISO week numbers, Monday/Sunday month grids, 7-day agenda starts and timed
   const items = [{ id: "1", title: "14:00 评审", date: "2026-11-19" }];
   assert.equal(scheduledTodoEvents(items, "待办", true)[0].allDay, false);
   assert.equal(scheduledTodoEvents(items, "待办", false)[0].allDay, true);
+});
+
+test("a meeting weeks away does not make the wait overflow and fire at once", () => {
+  const now = dayMs(2026, 11, 1);
+  const far = event("评审", dayMs(2026, 12, 10, 14), dayMs(2026, 12, 10, 15));
+  const at = nextChangeAt([far], now, 10);
+  assert.ok(at - now > 2 ** 31 - 1);
+  const wait = nextChangeDelay(at, now);
+  assert.ok(wait > 60 * MIN && wait <= 2 ** 31 - 1);
+  assert.equal(nextChangeDelay(now + 5 * MIN, now), 5 * MIN + 50);
+  assert.equal(nextChangeDelay(now - MIN, now), 50);
 });
