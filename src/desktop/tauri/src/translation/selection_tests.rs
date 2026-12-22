@@ -76,6 +76,10 @@ impl FakeClipboard {
         finish(&mut Sent { clipboard: self, copies: &Cell::new(true) }, &mut clock, unfinished, || now.now() >= wanted_at, POLL)
     }
 
+    fn resume(&mut self, left: Unfinished<Content>) -> Option<Unfinished<Content>> {
+        resume(&mut Sent { clipboard: self, copies: &Cell::new(true) }, left)
+    }
+
     fn start(&mut self, resumed: Option<Unfinished<Content>>) -> (Copied, bool, Option<Unfinished<Content>>) {
         let copies = Cell::new(false);
         let mut clock = self.clock.clone();
@@ -346,6 +350,45 @@ fn a_third_request_after_the_first_restore_still_waits_for_the_second_answer() {
     let (_, _, unfinished) = clipboard.start(resumed);
     assert!(clipboard.finish(unfinished.unwrap(), false).is_none());
     assert_eq!((clipboard.now, clipboard.restored), (text("kept"), 2));
+}
+
+fn pressed_as_a_copy_arrives(source: Source, is_first_copy: bool) -> (FakeClipboard, Option<Unfinished<Content>>) {
+    let arrives_at = if is_first_copy { LIMIT + POLL * 5 / 2 } else { POLL * 5 / 2 };
+    let pressed_at = arrives_at - POLL / 4;
+    let first = if is_first_copy { None } else { Some(text("picked")) };
+    let then = Some((arrives_at, text("late"), source));
+    let mut clipboard = FakeClipboard { busy_until: LIMIT * 2, acted_at: Some(pressed_at), then, ..FakeClipboard::holding(text("kept"), first) };
+    let (_, _, unfinished) = clipboard.start(None);
+    let left = clipboard.finish_until(unfinished.unwrap(), pressed_at);
+    assert!(clipboard.then.is_none());
+    let resumed = left.and_then(|left| clipboard.resume(left));
+    (clipboard, resumed)
+}
+
+#[test]
+fn a_new_request_pressed_just_as_a_late_copy_arrives_keeps_the_old_clipboard() {
+    for is_first_copy in [true, false] {
+        let (mut clipboard, resumed) = pressed_as_a_copy_arrives(Source::Target, is_first_copy);
+        assert!(resumed.is_some(), "{is_first_copy}");
+        clipboard.acted_at = None;
+        clipboard.busy_until = Duration::ZERO;
+        clipboard.copies = Some(text("second"));
+        let (answer, _, unfinished) = clipboard.start(resumed);
+        assert_eq!(answer, copied(Some("kept"), Some("second")));
+        assert!(unfinished.is_none());
+        assert_eq!((clipboard.now, clipboard.restored), (text("kept"), 1), "{is_first_copy}");
+    }
+}
+
+#[test]
+fn a_new_request_pressed_just_as_another_program_copies_starts_from_that_copy() {
+    for source in [Source::Other, Source::Unknown] {
+        for is_first_copy in [true, false] {
+            let (clipboard, resumed) = pressed_as_a_copy_arrives(source, is_first_copy);
+            assert!(resumed.is_none(), "{source:?} {is_first_copy}");
+            assert_eq!((clipboard.now, clipboard.restored), (text("late"), 0));
+        }
+    }
 }
 
 #[test]

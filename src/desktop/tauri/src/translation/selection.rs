@@ -560,6 +560,7 @@ fn keep_putting_back<P: ClipboardPort>(
             let has_acted = port.user_acted() != Some(false);
             let Seen { source, version, is_settled, .. } = look(port);
             match source {
+                Source::Target if has_acted && is_wanted() => return Some(unfinished),
                 Source::Target if !has_acted && is_settled => unfinished.before.version = version,
                 Source::Target if !has_acted => continue,
                 Source::Cleared => continue,
@@ -588,12 +589,12 @@ fn wait_for_late_copy<P: ClipboardPort>(
         if is_touched {
             let Seen { source, version, is_settled, .. } = look(port);
             match source {
-                Source::Target if !has_acted && is_settled => {
+                Source::Target if is_settled && (!has_acted || is_wanted()) => {
                     unfinished.before.version = version;
                     unfinished.has_arrived = true;
                     return Some(unfinished);
                 }
-                Source::Target if !has_acted => {}
+                Source::Target if !has_acted || is_wanted() => {}
                 Source::Cleared => {}
                 _ => return None,
             }
