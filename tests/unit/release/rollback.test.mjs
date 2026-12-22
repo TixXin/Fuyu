@@ -98,6 +98,11 @@ test("rollback backs up current data, verifies download before mutating local st
     "update_backup_restore",
     "updater_rollback_install",
   ]);
+  assert.equal(
+    native.calls.find((call) => call.command === "update_backup_create").args.keepId,
+    "pre-update-0.3.15-20261201-100000",
+    "the backup about to be restored is not cleared to make room",
+  );
   assert.equal(native.storage.getItem("fuyu-settings"), "{\"v\":\"old\"}");
   assert.equal(native.prefs().skippedVersion, "0.3.16-beta.12");
   assert.equal(native.channel(), "stable");

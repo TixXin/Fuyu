@@ -13,6 +13,7 @@ pub fn create(
     from_version: &str,
     to_version: &str,
     snapshot: &str,
+    keep_id: Option<&str>,
     settle_clipboard: impl FnOnce(),
 ) -> Result<BackupSummary, UserError> {
     settle_clipboard();
@@ -20,7 +21,7 @@ pub fn create(
     let stamp = now.format("%Y%m%d-%H%M%S").to_string();
     store::create(
         home,
-        &store::Request { from_version, to_version, snapshot, now_millis: now.timestamp_millis(), stamp: &stamp },
+        &store::Request { from_version, to_version, snapshot, now_millis: now.timestamp_millis(), stamp: &stamp, keep_id },
     )
 }
 
@@ -35,7 +36,7 @@ pub fn create_from_settings_file(
         .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
         .and_then(|file| file.get("keys").cloned())
         .unwrap_or_else(|| serde_json::json!({}));
-    create(home, from_version, to_version, &keys.to_string(), settle_clipboard)
+    create(home, from_version, to_version, &keys.to_string(), None, settle_clipboard)
 }
 
 pub fn create_before_sync(home: &Path, app_version: &str, settle_clipboard: impl FnOnce()) -> Result<(), String> {

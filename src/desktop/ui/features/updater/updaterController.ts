@@ -247,7 +247,7 @@ export async function rollbackToVersion(targetVersion: string, options: Rollback
   setState({ commandError: null, backupFailed: null });
   if (!options.skipBackup) {
     try {
-      await backupBeforeUpdate(targetVersion);
+      await backupBeforeUpdate(targetVersion, options.restoreBackupId ?? null);
     } catch (error) {
       commandRunning = false;
       setState({ commandError: error, backupFailed: targetVersion });

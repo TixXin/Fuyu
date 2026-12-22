@@ -309,7 +309,7 @@ fn a_local_network_link_never_asks_about_encryption_and_keeps_the_key() {
 
 fn backup(home: &Path) {
     use crate::system::update_backup::store::{create, Request};
-    create(home, &Request { from_version: "0.3.9", to_version: "0.4.0", snapshot: "{}", now_millis: 1, stamp: "20261115-100000" }).expect("backup");
+    create(home, &Request { from_version: "0.3.9", to_version: "0.4.0", snapshot: "{}", now_millis: 1, stamp: "20261115-100000", keep_id: None }).expect("backup");
 }
 
 fn titles(platform: &TestServicePlatform) -> Vec<String> {

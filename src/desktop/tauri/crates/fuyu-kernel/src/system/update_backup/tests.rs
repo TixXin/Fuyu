@@ -13,7 +13,7 @@ fn temp_home(name: &str) -> PathBuf {
 }
 
 fn request<'a>(stamp: &'a str, at: i64, snapshot: &'a str) -> Request<'a> {
-    Request { from_version: "0.3.9", to_version: "0.4.0", snapshot, now_millis: at, stamp }
+    Request { from_version: "0.3.9", to_version: "0.4.0", snapshot, now_millis: at, stamp, keep_id: None }
 }
 
 fn seed(home: &Path) {

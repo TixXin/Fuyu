@@ -28,10 +28,18 @@ async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T, UserError>
 }
 
 #[tauri::command]
-pub async fn update_backup_create(app: AppHandle, to_version: String, local_storage: String) -> Result<BackupSummary, UserError> {
+pub async fn update_backup_create(
+    app: AppHandle,
+    to_version: String,
+    local_storage: String,
+    keep_id: Option<String>,
+) -> Result<BackupSummary, UserError> {
     let home = home(&app)?;
     let from_version = app.package_info().version.to_string();
-    blocking(move || backup::create(&home, &from_version, &to_version, &local_storage, settle_clipboard_history_for_backup)).await
+    blocking(move || {
+        backup::create(&home, &from_version, &to_version, &local_storage, keep_id.as_deref(), settle_clipboard_history_for_backup)
+    })
+    .await
 }
 
 #[tauri::command]

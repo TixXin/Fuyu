@@ -79,6 +79,8 @@ pub struct Manifest {
     pub skipped: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settings_times: Option<Entry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keeps: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -107,6 +109,7 @@ pub struct Request<'a> {
     pub snapshot: &'a str,
     pub now_millis: i64,
     pub stamp: &'a str,
+    pub keep_id: Option<&'a str>,
 }
 
 pub(super) fn failed(error: impl std::fmt::Display) -> UserError {
@@ -234,7 +237,7 @@ pub fn create(home: &Path, request: &Request) -> Result<BackupSummary, UserError
         let _ = fs::remove_dir_all(&temp);
         failed(error)
     })?;
-    prune(&root, KEEP);
+    prune(&root);
     Ok(summary(&id, &manifest))
 }
 
@@ -275,6 +278,7 @@ fn fill(home: &Path, dir: &Path, keys: &BTreeMap<String, String>, request: &Requ
         files,
         skipped,
         settings_times,
+        keeps: request.keep_id.filter(|id| is_backup_id(id)).map(str::to_owned),
     };
     let text = serde_json::to_vec_pretty(&manifest).map_err(failed)?;
     write_checked(&dir.join(MANIFEST), &text)?;
@@ -343,8 +347,15 @@ fn remove_leftovers(root: &Path) {
     }
 }
 
-pub fn prune(root: &Path, keep: usize) {
-    for (id, _) in backups(root).into_iter().skip(keep) {
+fn prune(root: &Path) {
+    let found = backups(root);
+    let mut wanted: Vec<String> = found.iter().take(KEEP).filter_map(|(_, manifest)| manifest.keeps.clone()).collect();
+    wanted.extend(waiting(root).map(|pending| pending.id));
+    remove_older(root, &found, &wanted);
+}
+
+fn remove_older(root: &Path, found: &[(String, Manifest)], wanted: &[String]) {
+    for (id, _) in found.iter().skip(KEEP).filter(|(id, _)| !wanted.contains(id)) {
         let _ = fs::remove_dir_all(root.join(id));
     }
 }
@@ -516,6 +527,9 @@ pub(super) fn apply_watched(home: &Path, replacing: &mut dyn FnMut(&str)) -> Res
         eprintln!("{error}");
     }
     drop_marker(home);
+    if restored.is_ok() {
+        remove_older(&root, &backups(&root), &[]);
+    }
     restored.map(|()| Some(id))
 }
 

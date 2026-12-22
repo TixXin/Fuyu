@@ -75,9 +75,9 @@ export type UpdateBackupList = {
   pendingRestore: string | null;
 };
 
-export function backupBeforeUpdate(toVersion: string) {
+export function backupBeforeUpdate(toVersion: string, keepId: string | null = null) {
   const localStorage = JSON.stringify(takeSnapshot(window.localStorage));
-  return invoke<UpdateBackup>("update_backup_create", { toVersion, localStorage });
+  return invoke<UpdateBackup>("update_backup_create", { toVersion, localStorage, keepId });
 }
 
 export function listUpdateBackups() {

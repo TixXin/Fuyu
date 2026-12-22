@@ -169,8 +169,8 @@ export function runtime({
       "../../lib/settings-backup/storage.ts": settingsBackupStorage,
       "../../lib/settings-backup/rollbackHold.ts": rollbackHold,
       "../../lib/settings-backup/api": {
-        backupBeforeUpdate: async (toVersion) => {
-          calls.push({ command: "update_backup_create", args: { toVersion } });
+        backupBeforeUpdate: async (toVersion, keepId = null) => {
+          calls.push({ command: "update_backup_create", args: { toVersion, keepId } });
           return backup(toVersion);
         },
         prepareUpdateRollback: async (id, toVersion, current) => {
