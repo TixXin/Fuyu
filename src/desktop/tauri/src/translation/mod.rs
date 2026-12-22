@@ -12,6 +12,8 @@ pub(crate) mod rewrite;
 pub(crate) mod selection;
 #[cfg(windows)]
 mod selection_clipboard;
+#[cfg(target_os = "macos")]
+mod selection_clipboard_macos;
 #[cfg(windows)]
 mod selection_keys;
 mod selection_lane;

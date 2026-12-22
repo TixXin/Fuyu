@@ -30,7 +30,8 @@ impl Front {
 
     #[cfg(not(windows))]
     pub(crate) fn now() -> Self {
-        Self { window: 0, process: 0 }
+        let process = crate::macos::apps::frontmost_pid().and_then(|pid| u32::try_from(pid).ok());
+        Self { window: 0, process: process.unwrap_or(0) }
     }
 
     pub(super) fn is_in_front(self) -> bool {

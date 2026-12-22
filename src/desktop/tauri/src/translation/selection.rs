@@ -1,14 +1,11 @@
-#[cfg(not(windows))]
-use std::borrow::Cow;
 use std::{
     sync::mpsc,
     thread,
     time::{Duration, Instant},
 };
 
+#[cfg(windows)]
 use arboard::Clipboard;
-#[cfg(not(windows))]
-use arboard::ImageData;
 
 pub(crate) use super::selection_target::Front;
 use super::{
@@ -17,7 +14,9 @@ use super::{
 };
 use crate::{clipboard_history::suspend_clipboard_capture, plugin_kernel::selection::is_sensitive_app_in_front};
 #[cfg(target_os = "macos")]
-use crate::macos::{input::send_copy_shortcut, pasteboard::empty as empty_clipboard};
+use super::selection_clipboard_macos::SystemClipboard;
+#[cfg(target_os = "macos")]
+use crate::macos::input::send_copy_shortcut;
 #[cfg(windows)]
 use super::selection_clipboard::SystemClipboard;
 #[cfg(windows)]
@@ -405,7 +404,7 @@ fn system_clipboard(front: Front, takes_unrecorded: bool) -> SystemClipboard {
 
 #[cfg(not(windows))]
 fn system_clipboard(_front: Front, _takes_unrecorded: bool) -> SystemClipboard {
-    SystemClipboard
+    SystemClipboard::new()
 }
 
 fn copy_now(
@@ -643,67 +642,9 @@ fn text_changed(original: Option<&str>, after: Option<&str>) -> bool {
     after.is_some_and(|after| meaningful(after) && original.map(str::trim) != Some(after.trim()))
 }
 
+#[cfg(windows)]
 pub(super) fn read_text() -> Option<String> {
     Clipboard::new().ok().and_then(|mut clipboard| clipboard.get_text().ok()).filter(|text| meaningful(text))
-}
-
-#[cfg(not(windows))]
-struct SavedClipboard {
-    text: Option<String>,
-    image: Option<(usize, usize, Vec<u8>)>,
-    private: bool,
-}
-
-#[cfg(not(windows))]
-struct SystemClipboard;
-
-#[cfg(not(windows))]
-impl ClipboardPort for SystemClipboard {
-    type Saved = SavedClipboard;
-
-    fn is_private(&mut self) -> bool {
-        crate::clipboard_history::clipboard_marked_private()
-    }
-
-    fn snapshot(&mut self) -> Option<SavedClipboard> {
-        let mut clipboard = Clipboard::new().ok()?;
-        let private = crate::clipboard_history::clipboard_marked_private();
-        let text = clipboard.get_text().ok().filter(|text| meaningful(text));
-        let image = if text.is_some() {
-            None
-        } else {
-            clipboard.get_image().ok().map(|image| (image.width, image.height, image.bytes.into_owned()))
-        };
-        Some(SavedClipboard { text, image, private })
-    }
-
-    fn text(&mut self) -> Option<String> {
-        read_text()
-    }
-
-    fn put_back(&mut self, saved: &SavedClipboard) -> Result<(), String> {
-        suspend_clipboard_capture(CAPTURE_SUSPEND);
-        if let Some(text) = saved.text.as_deref().filter(|_| saved.private) {
-            return crate::clipboard_history::concealed::write_concealed_text(text);
-        }
-        if let Some(text) = &saved.text {
-            return Clipboard::new()
-                .map_err(|error| error.to_string())?
-                .set_text(text.clone())
-                .map_err(|error| error.to_string());
-        }
-        if let Some((width, height, bytes)) = &saved.image {
-            return Clipboard::new()
-                .map_err(|error| error.to_string())?
-                .set_image(ImageData {
-                    width: *width,
-                    height: *height,
-                    bytes: Cow::Owned(bytes.clone()),
-                })
-                .map_err(|error| error.to_string());
-        }
-        empty_clipboard().map_err(|error| error.to_string())
-    }
 }
 
 #[cfg(test)]

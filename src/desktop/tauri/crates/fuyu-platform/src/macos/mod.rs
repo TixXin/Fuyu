@@ -37,6 +37,7 @@ pub mod ocr_worker;
 pub mod pac;
 pub mod page_buffer;
 pub mod pasteboard;
+mod pasteboard_contents;
 pub mod pixel_frames;
 pub mod power;
 pub mod power_actions;
