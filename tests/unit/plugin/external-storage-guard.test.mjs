@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { listExternalDrives } from "../../../plugins/v3/official/external-storage/src/drives.ts";
 import { apply } from "../../../plugins/v3/official/external-storage/src/host.ts";
-import { openSpec, pasteEntryOnDisk } from "../../../plugins/v3/official/external-storage/src/ops.ts";
+import { openSpec, pasteEntryOnDisk, renameEntryOnDisk } from "../../../plugins/v3/official/external-storage/src/ops.ts";
 import { runOfficialHost, settled } from "./officialHostHarness.mjs";
 
 const scratch = mkdtempSync(join(tmpdir(), "fuyu-ext-guard-"));
@@ -186,4 +186,14 @@ test("a folder that cannot be read says so and falls back to the drive", async (
   assert.match(state.notice, /Docs/);
   assert.equal(state.currentPath, usb.root);
   assert.deepEqual(state.entries.map((entry) => entry.name), ["top.txt"]);
+});
+
+test("renaming can change only the letter case, and never replaces another file", () => {
+  const usb = makeDrive("case");
+  writeFileSync(join(usb.root, "readme.txt"), "one");
+  writeFileSync(join(usb.root, "other.txt"), "two");
+  renameEntryOnDisk(join(usb.root, "readme.txt"), "README.txt", [usb]);
+  assert.deepEqual(readdirSync(usb.root).sort(), ["README.txt", "other.txt"]);
+  assert.throws(() => renameEntryOnDisk(join(usb.root, "README.txt"), "other.txt", [usb]), /already-exists/);
+  assert.equal(existsSync(join(usb.root, "README.txt")), true);
 });

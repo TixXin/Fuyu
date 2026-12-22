@@ -149,10 +149,16 @@ export function renameEntryOnDisk(
   const clean = validateNewName(newName);
   const nextPath = join(dirname(full), clean);
   if (!isInsideRoot(nextPath, drive.root, platform)) throw new Error("outside-drive");
-  if (normalizeForCompare(full, platform === "win32") === normalizeForCompare(nextPath, platform === "win32")) return nextPath;
-  if (existsSync(nextPath)) throw new Error("already-exists");
+  if (full === nextPath) return nextPath;
+  if (existsSync(nextPath) && !isSameEntry(full, nextPath)) throw new Error("already-exists");
   renameSync(full, nextPath);
   return nextPath;
+}
+
+function isSameEntry(a: string, b: string): boolean {
+  if (a.toLowerCase() !== b.toLowerCase()) return false;
+  const [left, right] = [statSync(a), statSync(b)];
+  return left.ino === right.ino && left.dev === right.dev;
 }
 
 async function copyAll(src: string, target: string): Promise<void> {

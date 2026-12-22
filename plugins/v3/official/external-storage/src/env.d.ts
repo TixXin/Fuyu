@@ -35,6 +35,8 @@ declare module "node:fs" {
   export interface Stats {
     readonly size: number;
     readonly mtimeMs: number;
+    readonly ino: number;
+    readonly dev: number;
     isDirectory(): boolean;
   }
   export interface FSWatcher {
