@@ -4,6 +4,7 @@ const MIN_WINDOW_SIDE: f64 = 2.0;
 const MAX_CHROME_HEIGHT: f64 = 160.0;
 const MAX_CHROME_HEIGHT_RATIO: f64 = 0.25;
 const MAGNIFIER_CLASS_PREFIX: &str = "Window_Magpie_";
+const STORE_APP_CLASS: &str = "ApplicationFrameWindow";
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Area {
@@ -359,6 +360,13 @@ pub fn is_win32_fullscreen_window(candidate: Win32FullscreenCandidate<'_>) -> bo
     !candidate.has_thick_frame && (!candidate.has_caption || (!candidate.maximized && window.top < monitor.top))
 }
 
+pub fn is_win32_maximized_window(candidate: Win32FullscreenCandidate<'_>) -> bool {
+    is_shown_program_window(candidate)
+        && candidate.maximized
+        && candidate.has_thick_frame
+        && candidate.class_name != STORE_APP_CLASS
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cover {
     Nothing,
@@ -395,6 +403,7 @@ pub struct FrontWindow {
     pub program: Option<u32>,
     pub on_island_monitor: bool,
     pub fullscreen: bool,
+    pub is_maximized: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -406,9 +415,30 @@ pub struct StackedWindow {
     pub cover: Cover,
 }
 
+pub fn reports_a_fullscreen_app(
+    report: FullscreenReport,
+    front: Win32FullscreenCandidate<'_>,
+    is_covered_elsewhere: impl FnOnce() -> bool,
+) -> bool {
+    match report {
+        FullscreenReport::Nothing => false,
+        FullscreenReport::Busy if is_win32_maximized_window(front) && !front.has_caption => is_covered_elsewhere(),
+        _ => true,
+    }
+}
+
+impl FrontWindow {
+    pub fn decides_alone(&self, report: FullscreenReport) -> Option<bool> {
+        if self.is_maximized && report != FullscreenReport::Exclusive {
+            return self.on_island_monitor.then_some(false);
+        }
+        self.fullscreen.then_some(self.on_island_monitor)
+    }
+}
+
 pub fn fullscreen_on_island_monitor(front: FrontWindow, report: FullscreenReport, windows: &[StackedWindow]) -> bool {
-    if front.fullscreen {
-        return front.on_island_monitor;
+    if let Some(is_covered) = front.decides_alone(report) {
+        return is_covered;
     }
     let any = |matches: &dyn Fn(&StackedWindow) -> bool| windows.iter().any(matches);
     let has_fullscreen_of = |process| {
