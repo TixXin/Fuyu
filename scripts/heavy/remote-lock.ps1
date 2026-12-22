@@ -44,10 +44,22 @@ function Test-FirstInLine([string]$line, [string]$ticket) {
   return $true
 }
 
-function Enter-Checkout([string]$locks, [int]$count, [string]$prefix = "wt") {
+function Open-ReleasePass([string]$locks, [string]$kind) {
+  try {
+    return [IO.File]::Open((Join-Path $locks "release-$kind.lock"), [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+  } catch [IO.DirectoryNotFoundException] {
+    throw
+  } catch [IO.IOException] {
+    return $null
+  }
+}
+
+function Enter-Checkout([string]$locks, [int]$count, [string]$prefix = "wt", [bool]$release = $false) {
   $line = Join-Path $locks "$prefix-line"
   New-Item -ItemType Directory -Force -Path $line | Out-Null
-  $ticket = "{0:D20}-{1}" -f [DateTime]::UtcNow.Ticks, $PID
+  $order = "{0:D20}" -f [DateTime]::UtcNow.Ticks
+  if ($release) { $order = "000" + $order.Substring(3) }
+  $ticket = "$order-$PID"
   $since = Get-Date
   $noted = $null
   $pause = 100

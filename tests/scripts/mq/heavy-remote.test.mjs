@@ -69,7 +69,7 @@ test("a host or root that could break out of the ssh or PowerShell command is re
 });
 
 test("only FUYU_ settings travel, and never the ones that would send the job on again", () => {
-  const env = { FUYU_WRITE_RUST_TYPES: "1", FUYU_HEAVY_BROWSERS: "4", FUYU_HEAVY: "1", FUYU_HEAVY_REMOTE: "winrel", FUYU_HEAVY_DIR: "/tmp/q", [TARGET_ROOT_ENV]: "/tmp/wt/src/desktop/tauri/target", PATH: "/usr/bin", CHROME_PATH: "/Applications/Chrome" };
+  const env = { FUYU_WRITE_RUST_TYPES: "1", FUYU_HEAVY_BROWSERS: "4", FUYU_HEAVY: "1", FUYU_HEAVY_REMOTE: "winrel", FUYU_HEAVY_DIR: "/tmp/q", FUYU_HEAVY_RELEASE: "1", [TARGET_ROOT_ENV]: "/tmp/wt/src/desktop/tauri/target", PATH: "/usr/bin", CHROME_PATH: "/Applications/Chrome" };
   assert.deepEqual(forwardedEnv(env), { FUYU_WRITE_RUST_TYPES: "1", FUYU_HEAVY_BROWSERS: "4" });
 });
 

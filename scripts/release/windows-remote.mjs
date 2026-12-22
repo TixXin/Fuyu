@@ -3,6 +3,7 @@ import { cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
 import { configFile, remoteConfig, runRemote, SSH } from "../heavy/remote.mjs";
+import { RELEASE_ENV } from "../heavy/releasePass.mjs";
 import { releaseClock } from "./timing.mjs";
 import { checkWindowsBuild, clearWindowsBuild } from "./windows-build.mjs";
 
@@ -37,7 +38,7 @@ export function copyBack(config, dest, releaseDir, { spawn = spawnSync } = {}) {
 export function buildWindowsRemote({ version, releaseDir, config = remoteConfig(), remote = runRemote, copy = copyBack, check = checkWindowsBuild, clock = releaseClock, log = console.log, cwd = process.cwd() }) {
   if (!config) return windowsRemoteProblem({ config, platform: "darwin" });
   log(`Building Windows on ${config.host} instead of GitHub Actions.`);
-  const code = remote(remoteArgs(config, version), config, { cwd, log });
+  const code = remote(remoteArgs(config, version), config, { cwd, env: { ...process.env, [RELEASE_ENV]: "1" }, log });
   if (code === null) return `could not reach ${config.host} to build Windows`;
   if (code !== 0) return `the Windows build on ${config.host} failed (exit ${code})`;
   clearWindowsBuild(releaseDir);
