@@ -243,14 +243,14 @@ fn win32_fullscreen_candidate_matches_borderless_and_f11_while_rejecting_ordinar
     };
     assert!(is_win32_fullscreen_window(borderless_popup_game));
 
-    let browser_f11_restored_from_maximized = Win32FullscreenCandidate {
-        maximized: false,
+    let browser_f11_from_maximized = Win32FullscreenCandidate {
+        maximized: true,
         has_caption: false,
         has_thick_frame: false,
         class_name: "Chrome_WidgetWin_1",
         ..base
     };
-    assert!(is_win32_fullscreen_window(browser_f11_restored_from_maximized));
+    assert!(is_win32_fullscreen_window(browser_f11_from_maximized));
 
     let custom_titlebar_pseudo_maximized = Win32FullscreenCandidate {
         maximized: false,
@@ -390,7 +390,7 @@ fn a_game_with_black_bars_from_a_second_window_covers_the_island() {
 }
 
 #[test]
-fn a_game_enlarged_by_a_click_through_layer_covers_the_island() {
+fn a_game_enlarged_by_a_magnifier_covers_the_island() {
     let layer = here(TOOL, Cover::Layer);
     let game_here = here(GAME, Cover::Nothing);
     assert!(fullscreen_on_island_monitor(front(GAME), FullscreenReport::Busy, &[layer, game_here]));
@@ -401,6 +401,39 @@ fn a_game_enlarged_by_a_click_through_layer_covers_the_island() {
     for other in [elsewhere(BROWSER, Cover::Fullscreen), elsewhere(BROWSER, Cover::Filled), here(BROWSER, Cover::Fullscreen)] {
         assert!(!fullscreen_on_island_monitor(front(GAME), FullscreenReport::Busy, &[layer, game_here, other]), "{other:?}");
     }
+}
+
+const MAGNIFIER_CLASS: &str = "Window_Magpie_967EB565-6F73-4E94-AE53-00CC42592A22";
+const SCREEN: IntRect = IntRect { left: 0, top: 0, right: 3840, bottom: 2160 };
+
+fn maximized(class_name: &str, has_caption: bool, has_thick_frame: bool, outset: i32) -> Win32FullscreenCandidate<'_> {
+    Win32FullscreenCandidate {
+        pid: BROWSER,
+        own_pid: 1000,
+        visible: true,
+        minimized: false,
+        maximized: true,
+        cloaked: false,
+        has_caption,
+        has_thick_frame,
+        tool_or_overlay_ex_style: false,
+        class_name,
+        window_rect: Some(IntRect { left: -outset, top: -outset, right: SCREEN.right + outset, bottom: SCREEN.bottom + outset }),
+        monitor_rect: Some(SCREEN),
+    }
+}
+
+#[test]
+fn a_video_full_screen_from_a_maximized_browser_on_another_monitor_leaves_the_island_alone() {
+    let video = win32_cover(maximized("Chrome_WidgetWin_1", false, false, 0));
+    let watermark = win32_cover(Win32FullscreenCandidate { maximized: false, tool_or_overlay_ex_style: true, ..maximized("Watermark", false, false, 0) });
+    let windows = [here(TOOL, watermark), here(GAME, Cover::Nothing), elsewhere(BROWSER, video)];
+    assert!(!fullscreen_on_island_monitor(front(GAME), FullscreenReport::Busy, &windows));
+    assert!(!fullscreen_on_island_monitor(front(GAME), FullscreenReport::Busy, &windows[..2]));
+    let magnifier = win32_cover(maximized(MAGNIFIER_CLASS, false, false, 0));
+    assert!(!fullscreen_on_island_monitor(front(GAME), FullscreenReport::Busy, &[here(TOOL, magnifier), here(GAME, Cover::Nothing), elsewhere(BROWSER, video)]));
+
+    assert!(fullscreen_on_island_monitor(ISLAND_IN_FRONT, FullscreenReport::Busy, &[here(BROWSER, video)]));
 }
 
 #[test]
@@ -422,7 +455,7 @@ fn a_small_window_kept_on_top_of_a_fullscreen_one_does_not_hide_it_from_the_isla
 }
 
 #[test]
-fn what_a_window_covers_tells_fullscreen_from_maximized_and_click_through_ones() {
+fn what_a_window_covers_tells_fullscreen_from_maximized_ones_and_magnifiers() {
     let monitor = IntRect { left: 0, top: 0, right: 2560, bottom: 1440 };
     let game = Win32FullscreenCandidate {
         pid: 4200,
@@ -438,14 +471,16 @@ fn what_a_window_covers_tells_fullscreen_from_maximized_and_click_through_ones()
         window_rect: Some(monitor),
         monitor_rect: Some(monitor),
     };
-    let layer = Win32FullscreenCandidate { tool_or_overlay_ex_style: true, ..game };
+    let layer = Win32FullscreenCandidate { tool_or_overlay_ex_style: true, class_name: MAGNIFIER_CLASS, ..game };
     let small = Some(IntRect { left: 320, top: 180, right: 1920, bottom: 1260 });
-    assert_eq!(win32_cover(game, false), Cover::Fullscreen);
-    assert_eq!(win32_cover(Win32FullscreenCandidate { has_thick_frame: true, ..game }, false), Cover::Filled);
-    assert_eq!(win32_cover(layer, true), Cover::Layer);
+    assert_eq!(win32_cover(game), Cover::Fullscreen);
+    assert_eq!(win32_cover(Win32FullscreenCandidate { has_thick_frame: true, ..game }), Cover::Filled);
+    for tool_or_overlay_ex_style in [true, false] {
+        assert_eq!(win32_cover(Win32FullscreenCandidate { tool_or_overlay_ex_style, ..layer }), Cover::Layer);
+    }
 
-    assert_eq!(win32_cover(layer, false), Cover::Nothing);
-    assert_eq!(win32_cover(Win32FullscreenCandidate { maximized: true, has_thick_frame: true, ..game }, false), Cover::Nothing);
+    assert_eq!(win32_cover(Win32FullscreenCandidate { class_name: "Watermark", ..layer }), Cover::Nothing);
+    assert_eq!(win32_cover(Win32FullscreenCandidate { maximized: true, has_thick_frame: true, ..game }), Cover::Nothing);
     for hidden in [
         Win32FullscreenCandidate { pid: 1000, ..layer },
         Win32FullscreenCandidate { visible: false, ..layer },
@@ -454,7 +489,7 @@ fn what_a_window_covers_tells_fullscreen_from_maximized_and_click_through_ones()
         Win32FullscreenCandidate { class_name: "WorkerW", ..layer },
         Win32FullscreenCandidate { window_rect: small, ..layer },
     ] {
-        assert_eq!(win32_cover(hidden, true), Cover::Nothing, "{hidden:?}");
+        assert_eq!(win32_cover(hidden), Cover::Nothing, "{hidden:?}");
     }
 }
 

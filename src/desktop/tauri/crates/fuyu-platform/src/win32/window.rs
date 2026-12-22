@@ -219,7 +219,7 @@ fn cover_of(window: HWND, skip_process: u32) -> Cover {
         window_rect: window_rect(window).map(to_int_rect),
         monitor_rect: monitor_rects(window).map(|(monitor, _)| to_int_rect(monitor)),
     };
-    crate::fullscreen_match::win32_cover(candidate, (ex_style & WS_EX_TRANSPARENT.0) != 0)
+    crate::fullscreen_match::win32_cover(candidate)
 }
 
 pub fn topmost_fullscreen_window(skip_process: u32) -> Option<HWND> {

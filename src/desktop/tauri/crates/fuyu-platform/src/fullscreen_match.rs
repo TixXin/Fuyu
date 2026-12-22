@@ -3,6 +3,7 @@ const WORK_AREA_TOLERANCE: f64 = 12.0;
 const MIN_WINDOW_SIDE: f64 = 2.0;
 const MAX_CHROME_HEIGHT: f64 = 160.0;
 const MAX_CHROME_HEIGHT_RATIO: f64 = 0.25;
+const MAGNIFIER_CLASS_PREFIX: &str = "Window_Magpie_";
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Area {
@@ -332,6 +333,10 @@ pub fn rect_covers_monitor(window: IntRect, monitor: IntRect) -> bool {
         && window.bottom >= monitor.bottom
 }
 
+pub fn win32_covers_monitor(candidate: Win32FullscreenCandidate<'_>) -> bool {
+    candidate.window_rect.zip(candidate.monitor_rect).is_some_and(|(window, monitor)| rect_covers_monitor(window, monitor))
+}
+
 fn is_shown_program_window(candidate: Win32FullscreenCandidate<'_>) -> bool {
     candidate.pid != 0
         && candidate.pid != candidate.own_pid
@@ -351,9 +356,7 @@ pub fn is_win32_fullscreen_window(candidate: Win32FullscreenCandidate<'_>) -> bo
     if !rect_covers_monitor(window, monitor) {
         return false;
     }
-    !candidate.maximized
-        && !candidate.has_thick_frame
-        && (!candidate.has_caption || window.top < monitor.top)
+    !candidate.has_thick_frame && (!candidate.has_caption || (!candidate.maximized && window.top < monitor.top))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -364,15 +367,11 @@ pub enum Cover {
     Layer,
 }
 
-pub fn win32_cover(candidate: Win32FullscreenCandidate<'_>, is_click_through: bool) -> Cover {
+pub fn win32_cover(candidate: Win32FullscreenCandidate<'_>) -> Cover {
     let is_shown_program = is_shown_program_window(candidate);
-    let covers_monitor = candidate
-        .window_rect
-        .zip(candidate.monitor_rect)
-        .is_some_and(|(window, monitor)| rect_covers_monitor(window, monitor));
-    if !is_shown_program || !covers_monitor {
+    if !is_shown_program || !win32_covers_monitor(candidate) {
         Cover::Nothing
-    } else if is_click_through {
+    } else if candidate.class_name.starts_with(MAGNIFIER_CLASS_PREFIX) {
         Cover::Layer
     } else if is_win32_fullscreen_window(candidate) {
         Cover::Fullscreen
