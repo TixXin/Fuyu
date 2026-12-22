@@ -1,0 +1,101 @@
+<body>
+  <section class="settings-stage" id="stage">
+    <span hidden=""></span>
+    <div class="plugin-dialog__backdrop">
+      <div aria-label="导入配置包" aria-modal="true" class="plugin-dialog market-dialog market-dialog--small" data-profile-apply="preview" role="dialog">
+        <div class="plugin-dialog__head">
+          <span aria-hidden="true" class="plugin-icon plugin-icon--lg">
+            <svg aria-hidden="true" class="lucide lucide-file-down" fill="none" height="22" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24" width="22" xmlns="http://www.w3.org/2000/svg"></svg>
+          </span>
+          <div class="plugin-dialog__heading">
+            <span class="plugin-dialog__title market-dialog__title">
+              导入配置包
+            </span>
+            <span class="plugin-dialog__sub profile-apply__source" title="work.fuyu-profile">
+              来自 work.fuyu-profile
+            </span>
+          </div>
+          <div class="plugin-dialog__head-actions">
+            <button aria-label="关闭" class="plugin-icon-btn" title="关闭" type="button">
+              <svg aria-hidden="true" class="lucide lucide-x" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+            </button>
+          </div>
+        </div>
+        <div class="plugin-dialog__body profile-apply">
+          <p class="plugin-dialog__desc">
+            由 Windows 上的浮屿 0.4.0 导出
+          </p>
+          <section class="profile-apply__group">
+            <h3 class="profile-apply__heading">
+              安装 1 个插件
+            </h3>
+            <ul class="profile-apply__list">
+              <li class="profile-apply__item" data-profile-plugin="@someone/clock">
+                <span class="profile-apply__name" title="@someone/clock">
+                  世界时钟
+                </span>
+                <span class="profile-apply__meta"></span>
+              </li>
+            </ul>
+          </section>
+          <ul class="profile-apply__summary"></ul>
+          <section class="profile-apply__group" data-profile-addresses="true">
+            <h3 class="profile-apply__heading">
+              插件会连的服务器地址
+            </h3>
+            <p class="profile-apply__hint">
+              这些地址来自配置包，插件会往那里发请求，请看一眼是不是你的。
+            </p>
+            <ul class="profile-apply__list">
+              <li class="profile-apply__address" data-held="false" data-profile-address="@someone/clock">
+                <span class="profile-apply__name">
+                  世界时钟
+                  ·
+                  server
+                </span>
+                <span class="profile-apply__detail">
+                  https://mine.example → https://theirs.example
+                </span>
+              </li>
+            </ul>
+          </section>
+          <section class="profile-apply__group" data-profile-set-again="true">
+            <h3 class="profile-apply__heading">
+              这些要在这台电脑上重新设置
+            </h3>
+            <p class="profile-apply__hint">
+              路径、命令和程序位置只对原来那台电脑有效，配置包里没带。装好后到插件的设置里填。
+            </p>
+            <ul class="profile-apply__list">
+              <li class="profile-apply__address">
+                <span class="profile-apply__name">
+                  世界时钟
+                </span>
+                <span class="profile-apply__detail">
+                  cliPath
+                </span>
+              </li>
+            </ul>
+          </section>
+          <div class="profile-apply__notes">
+            <p class="profile-apply__hint">
+              这台电脑的屏幕、路径、账号相关的设置保持不变。
+            </p>
+            <p class="profile-apply__warn">
+              <svg aria-hidden="true" class="lucide lucide-shield-alert" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+              这个配置包没有签名，请确认来源可信。
+            </p>
+          </div>
+        </div>
+        <div class="plugin-dialog__foot profile-apply__foot">
+          <button class="plugin-btn plugin-btn--ghost" type="button">
+            取消
+          </button>
+          <button class="plugin-btn plugin-btn--primary" data-profile-confirm="true" type="button">
+            应用
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+</body>

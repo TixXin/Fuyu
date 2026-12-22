@@ -65,6 +65,27 @@ fn takeover_commands_come_only_from_a_project_of_the_sessions_own_agent() {
 }
 
 #[test]
+fn what_goes_to_a_chat_has_its_secrets_masked_and_the_commands_left_alone() {
+    let commands = ["/cd /work".to_string()];
+    let sent = cc_connect_text("token=abc123 · done", "curl -H 'Authorization: Bearer abc.def' sk-proj-1234567890abcdef", &commands, "Take over:", "discord");
+    for secret in ["abc123", "abc.def", "sk-proj-1234567890abcdef"] {
+        assert!(!sent.contains(secret), "{sent}");
+    }
+    assert!(sent.ends_with("`/cd /work`"), "{sent}");
+    let cut = cc_connect_text("T", &format!("{} sk-proj-1234567890abcdef", "x".repeat(585)), &[], "", "feishu");
+    assert!(!cut.contains("sk-proj"), "{cut}");
+}
+
+#[test]
+fn with_titles_only_no_session_content_goes_to_a_chat() {
+    let push = Push { kind: AlertKind::Completed, session: done("a1", "completed") };
+    assert_eq!(chat_body(&push, &PushDetail::default(), false), "last");
+    assert_eq!(chat_body(&push, &PushDetail::default(), true), "");
+    assert!(AgentPushSettings::from_raw(Some(r#"{"titleOnly":true}"#)).title_only);
+    assert!(!AgentPushSettings::from_raw(Some("{}")).title_only);
+}
+
+#[test]
 fn the_push_body_is_what_the_session_waits_on_else_its_tool_or_last_message() {
     let mut waiting = done("a", "waiting");
     waiting.current_tool = tool("Bash", Some("git push"));

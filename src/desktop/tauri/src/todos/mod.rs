@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 
 #[cfg(test)]
 pub(crate) use fuyu_kernel::todos::{
-    calls, focus, markdown, migration, model, prefs, recurrence, reminder_state, reminders, rollover, stamps, store,
+    calls, focus, markdown, migration, model, prefs, recovery, recurrence, reminder_state, reminders, rollover, stamps, store,
 };
 #[cfg(not(test))]
 pub(crate) use fuyu_kernel::todos::{migration, model, recurrence, rollover};

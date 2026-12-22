@@ -90,3 +90,8 @@ test("a plain screenshot shows the toolbar unless copy, save or both was picked,
   assert.equal(autoAfterSelect("region", save), "save");
   for (const mode of ["copy", "text", "translate", "long", "record", "fullscreen", undefined]) assert.equal(autoAfterSelect(mode, save), null, `${mode} keeps its own behaviour`);
 });
+
+test("not keeping screenshot history is a choice that survives loading", () => {
+  assert.equal(normalizeScreenshotSettings({ historyDays: 0 }).historyDays, 0);
+  assert.equal(DEFAULT_SCREENSHOT_SETTINGS.historyDays, 7);
+});

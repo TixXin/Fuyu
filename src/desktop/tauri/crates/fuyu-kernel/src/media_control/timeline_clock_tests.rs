@@ -88,6 +88,30 @@ fn faster_playback_moves_the_estimate_faster_and_a_bad_rate_counts_as_normal() {
 }
 
 #[test]
+fn a_speed_change_alone_keeps_the_time_played_at_the_old_speed() {
+    let mut clock = TimelineClock::default();
+    let normal = at(0, T0);
+    let double = Published { rate: 2.0, ..normal };
+    assert_eq!(clock.sample("app", "a", normal, true, T0 + 30_000), 30_000);
+    assert_eq!(clock.sample("app", "a", double, true, T0 + 31_000), 31_000);
+    assert_eq!(clock.sample("app", "a", double, true, T0 + 32_000), 33_000);
+    assert_eq!(clock.sample("app", "b", double, true, T0 + 30_000), 60_000);
+    assert_eq!(clock.sample("app", "b", normal, true, T0 + 31_000), 62_000);
+    assert_eq!(clock.sample("app", "b", normal, true, T0 + 32_000), 63_000);
+}
+
+#[test]
+fn a_speed_reported_as_zero_while_paused_does_not_step_back() {
+    let mut clock = TimelineClock::default();
+    let fast = Published { rate: 2.0, ..at(0, T0) };
+    let stopped = Published { rate: 0.0, ..fast };
+    assert_eq!(clock.sample("app", "a", fast, true, T0 + 30_000), 60_000);
+    assert_eq!(clock.sample("app", "a", stopped, false, T0 + 30_100), 60_000);
+    assert_eq!(clock.sample("app", "a", fast, true, T0 + 90_000), 60_000);
+    assert_eq!(clock.sample("app", "a", fast, true, T0 + 91_000), 62_000);
+}
+
+#[test]
 fn track_keys_tell_songs_apart() {
     assert_ne!(track_key(Some("A"), Some("X"), None, 200_000), track_key(Some("B"), Some("X"), None, 200_000));
     assert_eq!(track_key(Some("A"), Some("X"), None, 200_000), track_key(Some("A"), Some("X"), None, 200_900));

@@ -5,6 +5,7 @@ export interface CommandPart {
 
 export interface CommandScan {
   parts: CommandPart[];
+  joined: CommandPart[];
   unsafe: boolean;
 }
 
@@ -12,6 +13,8 @@ export interface Token {
   text: string;
   open: boolean;
   expands: boolean;
+  splits: boolean;
+  globs: boolean;
 }
 
 export interface Words {
@@ -19,7 +22,18 @@ export interface Words {
   odd: boolean;
 }
 
-export type BackslashRule = "escape" | "literal";
+export interface ShellRules {
+  backslashEscapes: boolean;
+  singleQuotes: boolean;
+  commaSplits: boolean;
+  expands: boolean;
+  caretEscapes: boolean;
+}
+
+export const POSIX: ShellRules = { backslashEscapes: true, singleQuotes: true, commaSplits: false, expands: true, caretEscapes: false };
+export const POWERSHELL: ShellRules = { ...POSIX, backslashEscapes: false, commaSplits: true };
+export const CMD: ShellRules = { backslashEscapes: false, singleQuotes: false, commaSplits: false, expands: false, caretEscapes: true };
+const PLAIN_BACKSLASH: ShellRules = { ...POSIX, backslashEscapes: false };
 
 type Quote = "'" | '"' | null;
 
@@ -31,6 +45,12 @@ const REFLOG_BRACES = /^@\{[\w.-]+\}/;
 const PLAIN_VARIABLE = /^\$\{[A-Za-z_]\w*\}/;
 const ODD_VARIABLE = /^\$(?:\{|\[|[A-Za-z_]\w*\[)/;
 const VARIABLE = /^\$[\w@*#?!$=~^+-]/;
+const FOLDER_VARIABLE = /^\$(?:HOME|PWD|\{HOME\}|\{PWD\})(?=[/"])/;
+const ERRORS_TO_OUTPUT = /^2>&1(?=[\s;|&]|$)/;
+const ERRORS_DROPPED = /^2>\/dev\/null(?=[\s;|&]|$)/;
+const HISTORY = /^![^\s=("]/;
+const CMD_VARIABLE = /%(?:[A-Za-z_][\w() ]*:[^%]*|[A-Z_][A-Z_0-9()]{2,})%/;
+const CMD_CARET = /^\^[&|<>"\r\n]/;
 
 function hasControlCharacter(command: string): boolean {
   for (let i = 0; i < command.length; i += 1) {
@@ -48,27 +68,49 @@ function startsWord(command: string, at: number): boolean {
   return at === 0 || /[\s;&|]/.test(command[at - 1]);
 }
 
+function harmlessRedirect(command: string, at: number, platform: string): string | null {
+  if (at === 0 || !/[ \t]/.test(command[at - 1]) || command[at - 2] === "\\" || (platform === "win32" && command[at - 2] === "^")) return null;
+  const rest = command.slice(at);
+  return (ERRORS_TO_OUTPUT.exec(rest) ?? (platform === "win32" ? null : ERRORS_DROPPED.exec(rest)))?.[0] ?? null;
+}
+
 export function scanCommand(command: string, platform: string = process.platform): CommandScan {
+  const windows = platform === "win32";
   const parts: CommandPart[] = [];
+  const joined: CommandPart[] = [];
+  let run: (CommandPart & { semicolons: boolean }) | null = null;
   let current = "";
   let quote: Quote = null;
   let piped = false;
-  let unsafe = hasControlCharacter(command) || (platform === "win32" && (LOOKALIKE_QUOTES.test(command) || LONG_DASH.test(command)));
-  const flush = (pipes: boolean) => {
-    const text = current.trim();
+  let unsafe = hasControlCharacter(command) || (windows && (LOOKALIKE_QUOTES.test(command) || LONG_DASH.test(command) || CMD_VARIABLE.test(command)));
+  const flush = (separator: "|" | ";" | "") => {
+    const text = /\\\s+$/.test(current) ? current.trimStart() : current.trim();
     current = "";
     if (text) parts.push({ text, piped });
-    if (pipes) piped = true;
+    if (windows && (text || run)) {
+      run ??= { text: "", piped, semicolons: false };
+      run.text += separator === ";" ? `${text} ; ` : text;
+      run.semicolons ||= separator === ";";
+      if (separator !== ";") {
+        if (run.semicolons) joined.push({ text: run.text, piped: run.piped });
+        run = null;
+      }
+    }
+    if (separator === "|") piped = true;
     else if (text && !text.startsWith("#")) piped = false;
   };
   for (let i = 0; i < command.length; i += 1) {
     const ch = command[i];
     const next = command[i + 1] ?? "";
+    if (quote !== null && windows && /[\r\n]/.test(ch)) unsafe = true;
     if (quote === "'") {
+      if (ch === "\\" && next === "'") unsafe = true;
+      if (windows && (/[&|<>"]/.test(ch) || CMD_CARET.test(command.slice(i)))) unsafe = true;
       if (ch === "'") quote = null;
       current += ch;
       continue;
     }
+    if (ch === "!" && !windows && (command[i - 1] !== "\\" || command[i - 2] === "\\") && HISTORY.test(command.slice(i))) unsafe = true;
     if (quote === '"') {
       if (ch === "`" || (ch === "$" && next === "(")) unsafe = true;
       if (ch === "\\" && /["\\$`\r\n]/.test(next)) {
@@ -87,44 +129,53 @@ export function scanCommand(command: string, platform: string = process.platform
       current += ch;
       continue;
     }
-    if (STRANGE_BLANKS.test(ch)) unsafe = true;
+    const redirect = ch === "2" ? harmlessRedirect(command, i, platform) : null;
+    if (redirect) {
+      i += redirect.length - 1;
+      continue;
+    }
+    if (STRANGE_BLANKS.test(ch) || (ch === "\r" && next !== "\n")) unsafe = true;
     if (ch === "#" && startsWord(command, i) && COMMENT_SURPRISES.test(/^[^\r\n]*/.exec(command.slice(i))?.[0] ?? "")) unsafe = true;
-    if (ch === "\\" && /[\r\n]/.test(next)) unsafe = true;
+    if (ch === "\\" && (next === "" || /[\r\n;|&<>]/.test(next))) unsafe = true;
+    if (windows && CMD_CARET.test(command.slice(i))) unsafe = true;
     if (ch === "-" && startsWord(command, i) && command.startsWith("--%", i)) unsafe = true;
     if (ch === "(" && !opensFindGroup(command, i)) unsafe = true;
     if (ch === "<" || ch === ">" || ch === "`" || (ch === "$" && next === "(")) unsafe = true;
     if (ch === "\r" || ch === "\n" || ch === ";") {
-      flush(false);
+      flush(ch === ";" ? ";" : "");
       continue;
     }
     if ((ch === "&" && next === "&") || (ch === "|" && next === "|")) {
-      flush(false);
+      flush("");
       i += 1;
       continue;
     }
     if (ch === "|") {
-      flush(true);
+      flush("|");
       continue;
     }
     if (ch === "&") unsafe = true;
     current += ch;
   }
-  flush(false);
+  flush("");
   if (quote !== null) unsafe = true;
-  return { parts, unsafe };
+  return { parts, joined, unsafe };
 }
 
-export function readWords(part: string, backslash: BackslashRule): Words {
+export function readWords(part: string, rules: ShellRules): Words {
   const tokens: Token[] = [];
   let quote: Quote = null;
   let token: Token | null = null;
   let odd = false;
-  const word = (): Token => (token ??= { text: "", open: false, expands: false });
+  const word = (): Token => (token ??= { text: "", open: false, expands: false, splits: false, globs: false });
   const expansion = (at: number, current: Token) => {
+    if (!rules.expands) return;
     const rest = part.slice(at);
     if (ODD_VARIABLE.test(rest) && !PLAIN_VARIABLE.test(rest)) odd = true;
     if (!VARIABLE.test(rest) && !ODD_VARIABLE.test(rest)) return;
     current.expands = true;
+    if (quote === null) current.splits = true;
+    else if (FOLDER_VARIABLE.test(rest)) return;
     if (current.text === "" || current.text.startsWith("-")) current.open = true;
   };
   for (let i = 0; i < part.length; i += 1) {
@@ -136,7 +187,7 @@ export function readWords(part: string, backslash: BackslashRule): Words {
       continue;
     }
     if (quote === '"') {
-      if (backslash === "escape" && ch === "\\" && /["\\$`]/.test(next)) {
+      if (rules.backslashEscapes && ch === "\\" && /["\\$`]/.test(next)) {
         word().text += next;
         i += 1;
       } else if (ch === '"') {
@@ -147,22 +198,29 @@ export function readWords(part: string, backslash: BackslashRule): Words {
       }
       continue;
     }
-    if (/\s/.test(ch)) {
+    if (/\s/.test(ch) || (ch === "," && rules.commaSplits)) {
       if (token) tokens.push(token);
       token = null;
       continue;
     }
+    if (ch === "^" && rules.caretEscapes) {
+      if (next !== "^") continue;
+      i += 1;
+    }
     const current = word();
-    if (ch === "'" || ch === '"') {
+    if ((ch === "'" && rules.singleQuotes) || ch === '"') {
       quote = ch;
-    } else if (ch === "\\" && backslash === "escape") {
+    } else if (ch === "\\" && rules.backslashEscapes) {
       current.text += next;
       i += 1;
     } else {
       const allowed: string | undefined = (REFLOG_BRACES.exec(part.slice(i)) ?? PLAIN_VARIABLE.exec(part.slice(i)))?.[0];
       if (ch === "$") expansion(i, current);
-      else if (ch === "{" || ch === "}") odd = true;
-      else if (/[*?[]/.test(ch) && current.text === "") current.open = true;
+      else if ((ch === "{" || ch === "}") && rules.expands) odd = true;
+      else if (/[*?]/.test(ch) || (ch === "[" && next && !/\s/.test(next))) {
+        current.globs = rules.expands;
+        if (rules.expands && /^-?$/.test(current.text.slice(0, 1))) current.open = true;
+      }
       current.text += allowed ?? ch;
       if (allowed) i += allowed.length - 1;
     }
@@ -171,7 +229,7 @@ export function readWords(part: string, backslash: BackslashRule): Words {
   return { tokens, odd };
 }
 
-export function readings(part: string): Words[] {
-  const escaped = readWords(part, "escape");
-  return part.includes("\\") ? [escaped, readWords(part, "literal")] : [escaped];
+export function readings(part: string, platform: string): Words[] {
+  if (platform === "win32") return [POSIX, POWERSHELL, CMD].map((rules) => readWords(part, rules));
+  return (part.includes("\\") ? [POSIX, PLAIN_BACKSLASH] : [POSIX]).map((rules) => readWords(part, rules));
 }

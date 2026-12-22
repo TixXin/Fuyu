@@ -256,16 +256,19 @@ pub fn transform(text: &str, transform: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::{change_count, replace_or_clear, transform, types, write_concealed_to, PRIVATE_TYPES, TEXT_TYPE};
-    use objc2::{msg_send, rc::Retained, ClassType};
+    use objc2::{msg_send, rc::Retained, runtime::AnyObject, ClassType};
     use objc2_app_kit::NSPasteboard;
-    use objc2_foundation::NSString;
+    use objc2_foundation::{NSArray, NSString};
     use std::cell::RefCell;
 
     #[test]
     fn concealed_text_and_its_markers_land_together_on_one_item() {
         let board: Retained<NSPasteboard> = unsafe { msg_send![NSPasteboard::class(), pasteboardWithUniqueName] };
         assert!(write_concealed_to(&board, "482913"));
-        let kinds: Vec<String> = board.types().map(|kinds| kinds.iter().map(|kind| kind.to_string()).collect()).unwrap_or_default();
+        let items: Retained<NSArray<AnyObject>> = unsafe { msg_send![&*board, pasteboardItems] };
+        assert_eq!(items.len(), 1);
+        let kinds: Retained<NSArray<NSString>> = unsafe { msg_send![&*items.objectAtIndex(0), types] };
+        let kinds: Vec<String> = kinds.iter().map(|kind| kind.to_string()).collect();
         for kind in [TEXT_TYPE, PRIVATE_TYPES[0], PRIVATE_TYPES[1]] {
             assert!(kinds.iter().any(|seen| seen == kind), "{kind} is missing from {kinds:?}");
         }

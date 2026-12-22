@@ -4,8 +4,8 @@ import { runAs } from "./access.mjs";
 import { pluginId } from "./clients.mjs";
 import { isHostDevMode } from "./dev-stack.mjs";
 import { kindOf } from "./gate.mjs";
-import { runForCaller, startedByUser } from "./origin.mjs";
-import { ownerOrHost } from "./owner.mjs";
+import { markKernelCaller, runForCaller, startedByUser } from "./origin.mjs";
+import { entryOf, ownerOrHost } from "./owner.mjs";
 import { canOwnEssentialService } from "./service-policy.mjs";
 import {
   checkServiceDefinition, checkServiceName, clearWindowInterest, dropSubscriber, entryOptionsOfCtx,
@@ -203,6 +203,7 @@ export class Services {
     checkServiceDefinition(definition);
     this.allowed?.({ ctx }, definition.name);
     const caller = { plugin: pluginId(ctx) };
+    if (!entryOf(ctx)) markKernelCaller(caller);
     const client = {};
     for (const method of Object.keys(definition.methods)) client[method] = (params, options) => this.invoke(definition.name, method, params, caller, options);
     client.on = (event, listener) => {
@@ -325,8 +326,8 @@ export class Services {
     };
   }
 
-  windowCall(method, params, window, plugin, progress) {
-    if (method === "service.call") return this.callFromWindow(params, window, plugin, progress);
+  windowCall(method, params, window, plugin, progress, limited = false) {
+    if (method === "service.call") return this.callFromWindow(params, window, plugin, progress, limited);
     return handleWindowSubscription({
       method, params, window, plugin,
       allowed: this.allowed,
@@ -340,9 +341,9 @@ export class Services {
     dropSubscriber(this.interest, subscriber, (name) => this.interestChanged(name));
   }
 
-  async callFromWindow(params, window, plugin, progress) {
+  async callFromWindow(params, window, plugin, progress, limited = false) {
     if (!params || typeof params !== "object" || typeof params.method !== "string") throw serviceError("bad-params", "service.call needs { service, method, params }");
-    const caller = typeof plugin === "string" && plugin ? { window, plugin } : { window };
+    const caller = typeof plugin === "string" && plugin ? { window, plugin } : limited ? { window, limited: true } : { window };
     if (caller.plugin) this.allowed?.({ plugin: caller.plugin, window, method: params.method }, params.service);
     const streaming = params.progress === true && typeof progress === "function" ? { onProgress: progress } : undefined;
     const result = await this.invoke(params.service, params.method, params.params, caller, streaming);

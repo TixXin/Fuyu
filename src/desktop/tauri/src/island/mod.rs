@@ -350,15 +350,9 @@ pub fn set_island_interaction(
 }
 
 #[tauri::command]
-pub fn start_island_drag(app: AppHandle) -> Result<(), String> {
+pub fn start_island_drag(app: AppHandle) -> Result<bool, String> {
     let window = main_window(&app)?;
-    let current_state = read_window_state();
-
-    if current_state.is_tucked {
-        return Ok(());
-    }
-
-    drag_island(window, current_state)
+    drag_island(window, read_window_state())
 }
 
 #[cfg(windows)]
@@ -371,9 +365,9 @@ fn left_button_down() -> bool {
     crate::macos::input::is_left_button_down()
 }
 
-fn drag_island(window: WebviewWindow, current_state: IslandWindowState) -> Result<(), String> {
+fn drag_island(window: WebviewWindow, current_state: IslandWindowState) -> Result<bool, String> {
     if current_state.is_tucked || current_state.is_dragging {
-        return Ok(());
+        return Ok(false);
     }
 
     POSITION_ANIMATION_GENERATION.fetch_add(1, Ordering::SeqCst);
@@ -422,7 +416,7 @@ fn drag_island(window: WebviewWindow, current_state: IslandWindowState) -> Resul
         stage_fit::settle_drag_drop(&window, dropped, previous_edge, ISLAND_POSITION_CHANGED_EVENT);
     });
 
-    Ok(())
+    Ok(true)
 }
 
 #[tauri::command]

@@ -1,3 +1,5 @@
+import { addressesOf, declaredLocalKeys, listedKeys, planConfig, takeLocal, type PluginSettings } from "../../utils/pluginConfigKeys.mjs";
+
 export type ProfileScalar = string | number | boolean;
 
 export type ProfilePlugin = {
@@ -7,6 +9,7 @@ export type ProfilePlugin = {
   version?: string;
   config?: Record<string, unknown>;
   configOmitted?: "tooLarge";
+  configLocal?: string[];
   storage?: Record<string, unknown>;
 };
 
@@ -28,6 +31,8 @@ export type FuyuProfile = {
 export type LocalPlugin = { id: string; enabled: boolean };
 export type LocalBuiltin = { id: string; enabled: boolean; config: Readonly<Record<string, unknown>> };
 
+export type LocalPluginConfig = { values: PluginSettings; schema?: unknown; hasSecrets?: boolean };
+
 export type LocalState = {
   platform: string;
   readSetting: (key: string) => string | null;
@@ -35,7 +40,11 @@ export type LocalState = {
   installed: readonly LocalPlugin[];
   builtins: readonly LocalBuiltin[] | null;
   latestVersion?: (id: string) => string | null;
+  pluginConfigs?: Readonly<Record<string, LocalPluginConfig | undefined>>;
 };
+
+export type AddressChange = { id: string; key: string; value: string; current: string | null; held: boolean };
+export type SetAgain = { id: string; keys: string[] };
 
 export type SettingChange = { key: string; fields: string[] };
 export type BuiltinChange = { id: string; enabled: boolean | null; config: [string, ProfileScalar][] };
@@ -47,6 +56,8 @@ export type ProfilePlan = {
   newerMajor: string[];
   switches: LocalPlugin[];
   configs: ProfilePlugin[];
+  addresses: AddressChange[];
+  setAgain: SetAgain[];
   builtins: BuiltinChange[];
   settings: SettingChange[];
   writes: Record<string, string>;
@@ -105,6 +116,22 @@ function planSetting(key: string, incoming: unknown, current: string | null, ski
   return write === current ? null : { write, fields: [] };
 }
 
+function planPluginConfig(plugin: ProfilePlugin, here: LocalPluginConfig | undefined, plan: ProfilePlan) {
+  if (plugin.source !== "market") return;
+  const current = here?.values ?? {};
+  const { kept, local } = takeLocal(plugin.config ?? {}, declaredLocalKeys(here?.schema));
+  const keys = listedKeys(plugin.configLocal, local).filter((key) => current[key] === undefined || current[key] === "");
+  if (keys.length > 0) plan.setAgain.push({ id: plugin.id, keys });
+  const { held } = planConfig(plugin.config ?? {}, here);
+  for (const [field, value] of Object.entries(kept)) {
+    const mine = addressesOf({ [field]: current[field] });
+    for (const address of addressesOf({ [field]: value })) {
+      if (mine.some((entry) => same(entry, address))) continue;
+      plan.addresses.push({ id: plugin.id, ...address, current: mine.find((entry) => entry.key === address.key)?.value ?? null, held: held.includes(field) });
+    }
+  }
+}
+
 export function planProfile(profile: FuyuProfile, local: LocalState): ProfilePlan {
   const skipShortcuts = crossesPlatform(profile, local.platform);
   const skippedShortcuts = { count: 0 };
@@ -114,6 +141,8 @@ export function planProfile(profile: FuyuProfile, local: LocalState): ProfilePla
     newerMajor: [],
     switches: [],
     configs: [],
+    addresses: [],
+    setAgain: [],
     builtins: [],
     settings: [],
     writes: {},
@@ -121,6 +150,7 @@ export function planProfile(profile: FuyuProfile, local: LocalState): ProfilePla
     skipped: { shortcuts: 0, storage: [], signature: profile.signature !== undefined },
   };
   for (const plugin of profile.plugins) {
+    planPluginConfig(plugin, local.pluginConfigs?.[plugin.id], plan);
     if (plugin.storage) plan.skipped.storage.push(plugin.id);
     const installed = local.installed.find((item) => item.id === plugin.id);
     if (!installed) {

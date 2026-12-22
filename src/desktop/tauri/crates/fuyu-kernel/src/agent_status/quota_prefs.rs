@@ -266,6 +266,7 @@ pub struct AgentPushSettings {
     pub channel: AgentPushChannel,
     pub muted_hosts: Vec<String>,
     pub cc_connect: BTreeMap<String, CcConnectPushHost>,
+    pub title_only: bool,
 }
 
 impl Default for AgentPushSettings {
@@ -278,6 +279,7 @@ impl Default for AgentPushSettings {
             channel: AgentPushChannel::Bark,
             muted_hosts: Vec::new(),
             cc_connect: BTreeMap::new(),
+            title_only: false,
         }
     }
 }
@@ -397,6 +399,7 @@ impl AgentPushSettings {
             channel,
             muted_hosts,
             cc_connect: normalize_hosts(obj.get("ccConnect")),
+            title_only: read_bool(&obj, "titleOnly", fallback.title_only),
         }
     }
 

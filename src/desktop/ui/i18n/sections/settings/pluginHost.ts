@@ -473,7 +473,7 @@ export const zhCN: SettingsPluginHostText = {
       },
       "agents-transcript": {
         title: "读取 AI 会话内容",
-        description: "读取本机 AI 编程助手的完整对话：你的提问、AI 的回复、运行的命令和输出。常见的密钥会打码，其余内容原样可见。",
+        description: "读取本机 AI 编程助手的完整对话：你的提问、AI 的回复、运行的命令和输出。常见的密钥会打码，其余内容原样可见。会话列表里的标题、工作目录和最后回复也靠它才能看到。",
       },
       "clipboard-read": {
         title: "读取剪贴板历史",
@@ -763,7 +763,7 @@ export const en: SettingsPluginHostText = {
       },
       "agents-transcript": {
         title: "Read AI conversations",
-        description: "Read the full conversations of the AI coding assistants on this computer: your prompts, the replies, the commands they ran and their output. Common secrets are masked; everything else is visible.",
+        description: "Read the full conversations of the AI coding assistants on this computer: your prompts, the replies, the commands they ran and their output. Common secrets are masked; everything else is visible. It also gates the titles, working folders and last replies in the session list.",
       },
       "clipboard-read": {
         title: "Read clipboard history",

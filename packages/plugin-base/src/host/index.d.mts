@@ -170,7 +170,7 @@ export interface ServiceHub {
   list(): ServiceEntry[];
   watch(onChange: (services: ServiceEntry[]) => void): () => void;
   attachWindows(windows: ServiceWindows): () => void;
-  windowCall(method: ServiceCallName, params: unknown, window: string, plugin?: string): unknown;
+  windowCall(method: ServiceCallName, params: unknown, window: string, plugin?: string, progress?: (data: unknown) => void, limited?: boolean): unknown;
   dropSubscriber(subscriber: string): void;
 }
 
@@ -351,10 +351,20 @@ export function isVerifiedOfficialOption(options: Record<string, unknown> | unde
 export function isMainHostOfficialAllowed(options: Record<string, unknown> | undefined, allowlist?: Iterable<string>): boolean;
 export function shareModules(entries: Record<string, string>): void;
 
+export interface WindowTokenBinding {
+  window: string;
+  windowId: string;
+  owner: string;
+  plugin?: string | null;
+  shell?: boolean;
+}
+
 export interface WindowSocket {
   port: number;
   token: string;
   peerConnected(): boolean;
+  issueWindowToken(binding: WindowTokenBinding): string;
+  refreshShells(): void;
   publish(name: string, data: unknown): void;
   windows(): string[];
   subscribers(): string[];
@@ -368,6 +378,7 @@ export interface WindowSocketOptions {
   onPeerClose?: (() => void) | null;
   onSubscriberClose?: ((subscriber: string) => void) | null;
   helloWithinMs?: number;
+  windowTokenIdleMs?: number;
   host?: string;
 }
 

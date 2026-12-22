@@ -1,4 +1,5 @@
 use fuyu_base::user_error::UserError;
+use plugin_base::node_trust::program_to_run;
 use std::{
     env,
     ffi::OsStr,
@@ -43,16 +44,36 @@ pub fn find(setting: Option<&str>, app_dir: Option<&Path>) -> Result<Option<(Pat
             Err(UserError::new("ccConnect.notAt", format!("cc-connect is not at {}", path.display())).arg("path", path.display().to_string()))
         };
     }
-    if let Some(path) = fuyu_platform::platform::process::running_executable(&[EXE_NAME]) {
-        return Ok(Some((PathBuf::from(path), "running")));
+    match find_unset(app_dir) {
+        (None, Some(skipped)) => {
+            let path = skipped.display().to_string();
+            Err(UserError::new("ccConnect.untrusted", format!("{path} was not used: it or its folder belongs to someone else, or other users can change it.")).arg("path", path))
+        }
+        (found, _) => Ok(found),
     }
-    if let Some(path) = env::var_os("PATH").and_then(|paths| on_path(&paths, Path::is_file)) {
-        return Ok(Some((path, "path")));
-    }
-    if let Some(path) = app_dir.and_then(|dir| in_folder(&dir.join(FOLDER))) {
-        return Ok(Some((path, "downloaded")));
-    }
-    Ok(installed_exe().map(|path| (path, "installed")))
+}
+
+pub fn find_unset(app_dir: Option<&Path>) -> (Option<(PathBuf, &'static str)>, Option<PathBuf>) {
+    let running = fuyu_platform::platform::process::running_executable(&[EXE_NAME]).map(PathBuf::from);
+    let on_path = env::var_os("PATH").map(|paths| on_path(&paths, Path::is_file)).unwrap_or_default();
+    let mut skipped = None;
+    let mut trusted = |candidates: Vec<PathBuf>| first_trusted(candidates, &mut skipped, program_to_run);
+    let found = trusted(running.into_iter().collect())
+        .map(|path| (path, "running"))
+        .or_else(|| trusted(on_path).map(|path| (path, "path")))
+        .or_else(|| app_dir.and_then(|dir| in_folder(&dir.join(FOLDER))).map(|path| (path, "downloaded")))
+        .or_else(|| trusted(installed_exes()).map(|path| (path, "installed")));
+    (found, skipped)
+}
+
+fn first_trusted(candidates: Vec<PathBuf>, skipped: &mut Option<PathBuf>, trust: impl Fn(&Path) -> Option<PathBuf>) -> Option<PathBuf> {
+    candidates.into_iter().find_map(|path| {
+        let chosen = trust(&path);
+        if chosen.is_none() && skipped.is_none() {
+            *skipped = Some(path);
+        }
+        chosen
+    })
 }
 
 pub fn is_network_path(path: &Path) -> bool {
@@ -77,24 +98,26 @@ fn resolve_setting_path(raw: &str, home: Option<&Path>) -> PathBuf {
     PathBuf::from(trimmed)
 }
 
-fn on_path(paths: &OsStr, is_file: impl Fn(&Path) -> bool) -> Option<PathBuf> {
+fn on_path(paths: &OsStr, is_file: impl Fn(&Path) -> bool) -> Vec<PathBuf> {
     env::split_paths(paths)
         .flat_map(|dir| PATH_NAMES.map(|name| dir.join(name)))
-        .find(|path| is_file(path))
+        .filter(|path| is_file(path))
+        .collect()
 }
 
 #[cfg(windows)]
-fn installed_exe() -> Option<PathBuf> {
-    install_roots(|name| env::var_os(name)).iter().find_map(|root| in_folder(&root.join(FOLDER)))
+fn installed_exes() -> Vec<PathBuf> {
+    install_roots(|name| env::var_os(name)).iter().filter_map(|root| in_folder(&root.join(FOLDER))).collect()
 }
 
 #[cfg(not(windows))]
-fn installed_exe() -> Option<PathBuf> {
+fn installed_exes() -> Vec<PathBuf> {
     let home = crate::system::windows_home_dir().ok();
     unix_install_dirs(home.as_deref(), login_shell_path())
         .into_iter()
         .map(|dir| dir.join(EXE_NAME))
-        .find(|exe| exe.is_file())
+        .filter(|exe| exe.is_file())
+        .collect()
 }
 
 #[cfg(any(windows, test))]
@@ -217,7 +240,7 @@ fn in_folder(folder: &Path) -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use super::{between_markers, find, in_folder, install_roots, is_network_path, on_path, resolve_setting_path, unix_install_dirs, EXE_NAME};
+    use super::{between_markers, find, first_trusted, in_folder, install_roots, is_network_path, on_path, resolve_setting_path, unix_install_dirs, EXE_NAME};
     use std::{
         ffi::OsString,
         fs,
@@ -225,6 +248,16 @@ mod tests {
         thread,
         time::Duration,
     };
+
+    #[test]
+    fn a_program_others_can_change_is_passed_over_for_the_next_one() {
+        let mine = |path: &Path| path.starts_with("mine").then(|| path.to_path_buf());
+        let mut skipped = None;
+        let candidates = ["shared/a", "shared/b", "mine/c"].map(PathBuf::from).to_vec();
+        assert_eq!(first_trusted(candidates, &mut skipped, mine).as_deref(), Some(Path::new("mine/c")));
+        assert_eq!(skipped.as_deref(), Some(Path::new("shared/a")), "the first one passed over is named");
+        assert_eq!(first_trusted(vec![PathBuf::from("shared/d")], &mut skipped, mine), None);
+    }
 
     #[test]
     fn a_path_on_a_network_share_is_refused() {
@@ -242,10 +275,10 @@ mod tests {
     fn the_first_folder_on_path_wins_and_an_exe_before_a_shim() {
         let paths = OsString::from(r"C:\a;C:\npm;C:\b");
         let have = |path: &Path| [r"C:\npm\cc-connect.cmd", r"C:\b\cc-connect.exe"].iter().any(|have| Path::new(have) == path);
-        assert_eq!(on_path(&paths, have).as_deref(), Some(Path::new(r"C:\npm\cc-connect.cmd")));
+        assert_eq!(on_path(&paths, have), [Path::new(r"C:\npm\cc-connect.cmd"), Path::new(r"C:\b\cc-connect.exe")]);
         let both = |path: &Path| path.starts_with(r"C:\npm");
-        assert_eq!(on_path(&paths, both).as_deref(), Some(Path::new(r"C:\npm\cc-connect.exe")));
-        assert_eq!(on_path(&paths, |_| false), None);
+        assert_eq!(on_path(&paths, both)[0], Path::new(r"C:\npm\cc-connect.exe"));
+        assert!(on_path(&paths, |_| false).is_empty());
         assert_eq!(resolve_setting_path(r#""C:\tools\cc-connect.exe""#, None), PathBuf::from(r"C:\tools\cc-connect.exe"));
     }
 
@@ -254,8 +287,8 @@ mod tests {
     fn the_first_folder_on_unix_path_wins_and_tilde_expands_for_settings() {
         let paths = OsString::from("/a:/opt/homebrew/bin:/b");
         let have = |path: &Path| [Path::new("/opt/homebrew/bin/cc-connect"), Path::new("/b/cc-connect")].contains(&path);
-        assert_eq!(on_path(&paths, have).as_deref(), Some(Path::new("/opt/homebrew/bin/cc-connect")));
-        assert_eq!(on_path(&paths, |_| false), None);
+        assert_eq!(on_path(&paths, have), [Path::new("/opt/homebrew/bin/cc-connect"), Path::new("/b/cc-connect")]);
+        assert!(on_path(&paths, |_| false).is_empty());
         assert_eq!(resolve_setting_path("\"~/bin/cc-connect\"", Some(Path::new("/Users/me"))), PathBuf::from("/Users/me/bin/cc-connect"));
         let joined = super::compose_child_path(Some(OsString::from("/usr/bin:/opt/homebrew/bin").as_os_str()), Some(Path::new("/Users/me")), &[]);
         let split: Vec<PathBuf> = std::env::split_paths(&joined).collect();

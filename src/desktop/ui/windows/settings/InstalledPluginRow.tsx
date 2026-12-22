@@ -17,12 +17,12 @@ import { rowNotes, type RowNote } from "./pluginRowStatus";
 import type { PluginSetupNeed } from "./pluginSetupStore";
 import "./PluginDevLog.css";
 
-export type RowAction = "grant" | "turnOnRequired" | "getRequired" | "restart" | "log" | "turnOnProvider" | "diagnostics" | "uninstall" | "review" | "update" | "whatsNew" | "devLog" | "devReload";
+export type RowAction = "grant" | "turnOnRequired" | "getRequired" | "restart" | "log" | "turnOnProvider" | "diagnostics" | "uninstall" | "review" | "update" | "whatsNew" | "devLog" | "devReload" | "trust";
 
 const INTERACTIVE = "button, input, label, a, .settings-switch";
 
 const NOTE_TONES: Record<RowNote["kind"], "bad" | "warn" | "info"> = {
-  failed: "bad", grant: "warn", paused: "bad", waiting: "info", requires: "warn", unreachable: "bad", revoked: "bad", warned: "warn", trust: "warn", held: "info", update: "info",
+  failed: "bad", grant: "warn", paused: "bad", waiting: "info", requires: "warn", unreachable: "bad", interfaceHeld: "warn", revoked: "bad", warned: "warn", trust: "warn", held: "info", update: "info",
 };
 
 export function reasonTexts(reasons: readonly (MarketLocalizedText | string)[], locale: string): string[] {
@@ -72,6 +72,8 @@ export function useNoteParts(note: RowNote): { text: string; icon: ReactNode; de
     }
     case "unreachable":
       return { text: page.notes.unreachable(note.windows.join(", ")), icon: <AlertCircle size={13} strokeWidth={2.2} />, actions: [] };
+    case "interfaceHeld":
+      return { text: page.notes.interfaceHeld, icon: <ShieldAlert size={13} strokeWidth={2.2} />, actions: [["trust", page.actions.trust, false]] };
     case "revoked":
       return {
         text: note.fixVersion ? page.notes.revokedFix(note.fixVersion) : page.notes.revoked,
@@ -127,8 +129,8 @@ export function PluginRowNote({ note, onAction, full = false }: { note: RowNote;
   );
 }
 
-export function PluginRowNotes({ status, onAction, full = false }: { status: InstalledEntry["status"]; onAction: (action: RowAction) => void; full?: boolean }) {
-  return rowNotes(status).map((note) => <PluginRowNote key={note.kind} note={note} onAction={onAction} full={full} />);
+export function PluginRowNotes({ status, onAction, full = false, skip }: { status: InstalledEntry["status"]; onAction: (action: RowAction) => void; full?: boolean; skip?: RowNote["kind"] }) {
+  return rowNotes(status).filter((note) => note.kind !== skip).map((note) => <PluginRowNote key={note.kind} note={note} onAction={onAction} full={full} />);
 }
 
 export function PluginSetupNote({ setup, onOpenSettings, full = false }: { setup: PluginSetupNeed; onOpenSettings: () => void; full?: boolean }) {

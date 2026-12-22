@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { generateSigningKey, packFiles, sha256Hex, signPackage } from "../../../packages/plugin-manifest/src/index.mjs";
 import { signCommit, signText } from "../../../packages/plugin-market/src/index.mjs";
+import { writeInstalledToYml } from "../../../packages/plugin-cli/src/installer.mjs";
 import { createMarketService } from "../../../src/desktop/ui/features/updater/host/market.mjs";
 import { fileSignerChanged } from "../../../src/desktop/ui/features/updater/host/marketSignerChange.mjs";
 import { readYmlEntries } from "../../../src/desktop/ui/features/updater/host/marketStore.mjs";
@@ -106,7 +107,8 @@ async function harness(root, { failApproval = false } = {}) {
   await service.setManualAllowed({ allowed: true });
   const authorSigned = (version) => signPackage(makeZip(version), "author", author.privateKey).toString("base64");
   const yml = () => readYmlEntries(join(pluginsDir, "plugins.yml")).get(ID);
-  return { service, forgotten, authorSigned, yml };
+  const trust = () => writeInstalledToYml(join(pluginsDir, "plugins.yml"), { id: ID, source: "manual", trusted: true });
+  return { service, forgotten, authorSigned, yml, trust };
 }
 
 async function withRoot(name, run) {
@@ -120,8 +122,9 @@ async function withRoot(name, run) {
 
 test("a file signed by nobody does not inherit the trust and grants of an author-signed plugin with the same id", async () => {
   await withRoot("unsigned", async (root) => {
-    const { service, forgotten, authorSigned, yml } = await harness(root);
-    const first = await service.installFile({ base64: authorSigned("1.0.0"), trusted: true });
+    const { service, forgotten, authorSigned, yml, trust } = await harness(root);
+    const first = await service.installFile({ base64: authorSigned("1.0.0") });
+    trust();
     assert.equal(first.signature.status, "verified-author");
     assert.equal(yml()?.trusted, true);
     assert.deepEqual(forgotten, []);
@@ -141,8 +144,9 @@ test("a file signed by nobody does not inherit the trust and grants of an author
 
 test("a batch import signed by nobody clears the earlier trust and grants too", async () => {
   await withRoot("batch", async (root) => {
-    const { service, forgotten, authorSigned, yml } = await harness(root);
-    await service.installFile({ base64: authorSigned("1.0.0"), trusted: true });
+    const { service, forgotten, authorSigned, yml, trust } = await harness(root);
+    await service.installFile({ base64: authorSigned("1.0.0") });
+    trust();
     const files = [{ fileName: "tool.fuyu", base64: makeZip("1.1.0").toString("base64") }];
     const inspected = await service.inspectPackages({ files });
     assert.equal(inspected.items[0].confirmation.signerChanged, true);
@@ -155,8 +159,9 @@ test("a batch import signed by nobody clears the earlier trust and grants too", 
 
 test("an upgrade signed by the same author keeps the trust and grants", async () => {
   await withRoot("same", async (root) => {
-    const { service, forgotten, authorSigned, yml } = await harness(root);
-    await service.installFile({ base64: authorSigned("1.0.0"), trusted: true });
+    const { service, forgotten, authorSigned, yml, trust } = await harness(root);
+    await service.installFile({ base64: authorSigned("1.0.0") });
+    trust();
     const inspected = await service.inspectPackage({ base64: authorSigned("1.1.0") });
     assert.equal(inspected.signature.status, "verified-author");
     assert.equal(inspected.confirmation.signerChanged, undefined);
@@ -167,21 +172,23 @@ test("an upgrade signed by the same author keeps the trust and grants", async ()
   });
 });
 
-test("the user can still choose to trust a differently signed file while installing it", async () => {
+test("installing a differently signed file never carries trust over, even when the call asks for it", async () => {
   await withRoot("retrust", async (root) => {
-    const { service, forgotten, authorSigned, yml } = await harness(root);
-    await service.installFile({ base64: authorSigned("1.0.0"), trusted: true });
+    const { service, forgotten, authorSigned, yml, trust } = await harness(root);
+    await service.installFile({ base64: authorSigned("1.0.0") });
+    trust();
     await service.installFile({ base64: makeZip("1.1.0").toString("base64"), trusted: true });
-    assert.equal(yml()?.trusted, true);
+    assert.equal(yml()?.trusted, false);
     assert.equal(forgotten.length, 3);
   });
 });
 
 test("an unsigned plugin the user trusted is not silently replaced by a different unsigned file", async () => {
   await withRoot("unsigned-before", async (root) => {
-    const { service, forgotten, yml } = await harness(root);
+    const { service, forgotten, yml, trust } = await harness(root);
     const first = makeZip("1.0.0").toString("base64");
-    await service.installFile({ base64: first, trusted: true });
+    await service.installFile({ base64: first });
+    trust();
     assert.equal(yml()?.trusted, true);
 
     const again = await service.inspectPackage({ base64: first });
@@ -203,8 +210,9 @@ test("an unsigned plugin the user trusted is not silently replaced by a differen
 
 test("a replacement whose earlier permissions cannot be cleared is refused and the old copy stays", async () => {
   await withRoot("clear-fails", async (root) => {
-    const { service, authorSigned, yml } = await harness(root, { failApproval: true });
-    await service.installFile({ base64: authorSigned("1.0.0"), trusted: true });
+    const { service, authorSigned, yml, trust } = await harness(root, { failApproval: true });
+    await service.installFile({ base64: authorSigned("1.0.0") });
+    trust();
     await assert.rejects(() => service.installFile({ base64: makeZip("1.1.0").toString("base64") }), { code: "grants-not-cleared" });
     assert.equal(yml()?.trusted, true);
     const files = [{ fileName: "tool.fuyu", base64: makeZip("1.2.0").toString("base64") }];

@@ -73,7 +73,7 @@ pub fn normalized(lines: Vec<Vec<RecognizedWord>>, width: u32, height: u32) -> V
 pub fn write(png: &Path, lines: &[Vec<HistoryWord>]) -> Result<(), String> {
     let json = serde_json::to_vec(lines).map_err(|error| format!("Failed to encode the screenshot text: {error}"))?;
     let path = words_file(png);
-    fs::write(&path, json).map_err(|error| format!("Failed to write {}: {error}", path.display()))
+    fuyu_base::private_files::write(&path, &json).map_err(|error| format!("Failed to write {}: {error}", path.display()))
 }
 
 pub fn read(png: &Path) -> Option<Vec<Vec<HistoryWord>>> {

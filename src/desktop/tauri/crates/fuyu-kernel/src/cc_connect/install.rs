@@ -110,7 +110,7 @@ async fn download_from(client: &reqwest::Client, base: &str, name: &str) -> Resu
 
 pub async fn install(app_dir: PathBuf) -> Result<PathBuf, UserError> {
     let there = app_dir.clone();
-    tokio::task::spawn_blocking(move || refuse_older(locate::find(None, Some(&there))?.map(|(exe, _)| exe), &there.join(FOLDER)))
+    tokio::task::spawn_blocking(move || refuse_older(locate::find_unset(Some(&there)).0.map(|(exe, _)| exe), &there.join(FOLDER)))
         .await
         .map_err(super::join_error)??;
     install_from(&client()?, DOWNLOADS, app_dir).await

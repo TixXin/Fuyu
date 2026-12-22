@@ -61,6 +61,16 @@ export function startSmoke(run, input, repo, findPause = 5000) {
   return `${SMOKE_WORKFLOW} was started but its run did not show up within a minute`;
 }
 
+export function smokePlan({ smoke, mac, prerelease }) {
+  if (!smoke) return { windows: false, macBefore: false, macAfter: false };
+  return { windows: true, macBefore: Boolean(mac) && !prerelease, macAfter: Boolean(mac) && prerelease };
+}
+
+export function startMacSmoke(run, tag, repo, findPause = 5000) {
+  const found = startSmoke(run, [`tag=${tag}`, "platform=macos"], repo, findPause);
+  return typeof found === "string" ? `The macOS smoke test did not start: ${found}` : `The macOS smoke test runs on its own; a beta does not wait for it: ${found.url}`;
+}
+
 export function smokeTest(run, tag, repo, { ahead = null, dispatches = 3, findPause = 5000, jobPolls = 20, pause = 15000, platform = "windows" } = {}) {
   const mac = platform === "macos";
   if (ahead && !mac) {

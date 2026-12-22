@@ -9,6 +9,7 @@ import { PeerLink } from "./peer.mjs";
 import { createProxyFetch } from "./proxy.mjs";
 import { connect, RpcError } from "./rpc.mjs";
 import { openWindowSocket } from "./sockets.mjs";
+import { boundCall, issueShellToken, shellWindowSnapshot } from "./window-shells.mjs";
 
 const FORWARDED_LOGS = new Set(["error", "warn"]);
 const USAGE_TICK_MS = 2000;
@@ -261,8 +262,9 @@ try {
       origins: values.origin.length ? values.origin : WINDOW_ORIGINS,
       includeStack: (plugin) => Boolean(values.dev || (plugin && host.devLog?.isDev(plugin))),
       snapshot: (caller) => {
-        if (!caller?.plugin) void host.activation.forWindow(caller?.window);
+        if (!caller?.plugin || (caller.shell && !caller.pushed)) void host.activation.forWindow(caller?.window);
         if (caller?.window === "settings") void host.sampleMemory();
+        if (caller?.shell) return shellWindowSnapshot(host, windows, caller);
         if (caller?.plugin) {
           return { plugins: [], clients: [], services: host.services(), host: null, locale: host.locale.current() };
         }
@@ -270,23 +272,12 @@ try {
       },
       onPeerClose: (scope) => host.peer?.gone(scope),
       onSubscriberClose: (subscriber) => host.serviceHub.dropSubscriber(subscriber),
-      onCall: (method, params, window, plugin, peer, progress) => {
+      onCall: (method, params, window, plugin, peer, progress, shell) => {
         if (peer) {
           if (!host.peer) throw Object.assign(new Error("this host does not take a restricted plugin host"), { code: "forbidden" });
           return host.peer.call(method, params, host.serviceHub, peer);
         }
-        if (plugin) {
-          if (method === "plugin.call") {
-            if (params?.plugin && params.plugin !== plugin) {
-              throw Object.assign(new Error(`plugin ${plugin} cannot call window methods of ${params.plugin}`), { code: "forbidden" });
-            }
-            return host.ctx.clients.call(plugin, params?.method, params?.params, window);
-          }
-          const handled = extensionCall(method, params, window, plugin);
-          if (handled) return handled.value;
-          if (SERVICE_CALLS.includes(method)) return host.serviceHub.windowCall(method, params, window, plugin, progress);
-          throw Object.assign(new Error(`plugin ${plugin} cannot call host method ${method}`), { code: "forbidden" });
-        }
+        if (plugin || shell) return boundCall({ host, extensionCall, method, params, window, plugin, shell, progress });
         if (method === "status") return host.status();
         if (method === "host") return host.info();
         if (method === "bisect") return host.bisect(params?.off);
@@ -311,6 +302,13 @@ try {
         if (SERVICE_CALLS.includes(method)) return host.serviceHub.windowCall(method, params, window, undefined, progress);
         throw Object.assign(new Error(`no method ${method}`), { code: "no-method" });
       },
+    });
+    rpc.handle("window.issue", (params) => {
+      try {
+        return issueShellToken(windows, params);
+      } catch (error) {
+        throw toRpcError(error);
+      }
     });
     const syncRosters = attachMainTierRpc({ rpc, host, windows, RpcError, toRpcError });
     let lastConfigError = JSON.stringify(host.info().configError ?? null);
@@ -357,6 +355,7 @@ try {
         if (!nextPlugins.has(plugin)) windows.revokePluginToken(plugin);
       }
       activeClientPlugins = nextPlugins;
+      windows.refreshShells();
     });
     host.watchServices((services) => windows.publish("services", services));
     host.locale.watch((locale) => windows.publish("locale", { locale }));

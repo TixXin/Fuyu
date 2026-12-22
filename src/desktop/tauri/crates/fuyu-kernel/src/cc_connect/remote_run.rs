@@ -29,6 +29,7 @@ i=0
 while pgrep -u "$me" -x cc-connect >/dev/null 2>&1 && [ $i -lt 10 ]; do sleep 1; i=$((i + 1)); done
 pkill -9 -u "$me" -x cc-connect 2>/dev/null
 cd "$HOME" || exit 0
+rm -f "$d/fuyu.log"
 (umask 077; : > "$d/fuyu.log") && chmod 600 "$d/fuyu.log"
 export FUYU_CC_EXE="$exe"
 set -- sh -c
@@ -90,6 +91,9 @@ mod tests {
         fs::create_dir_all(&bin).unwrap();
         fs::create_dir_all(home.join(".cc-connect")).unwrap();
         fs::write(home.join(".cc-connect/config.toml"), "").unwrap();
+        fs::write(home.join(".cc-connect/fuyu.log"), "").unwrap();
+        fs::set_permissions(home.join(".cc-connect/fuyu.log"), fs::Permissions::from_mode(0o644)).unwrap();
+        let mut opened_before = fs::File::open(home.join(".cc-connect/fuyu.log")).unwrap();
         let program = |path: &std::path::Path, text: &str| {
             fs::write(path, text).unwrap();
             fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
@@ -110,6 +114,8 @@ mod tests {
         assert_eq!(mode("project"), 0o755, "others on the server can still open the user's project");
         assert_eq!(mode("project/new.txt"), 0o644);
         assert_eq!(mode(".cc-connect/fuyu.log"), 0o600);
+        assert!(fs::read_to_string(home.join(".cc-connect/fuyu.log")).unwrap().contains("started"));
+        assert_eq!(std::io::read_to_string(&mut opened_before).unwrap(), "", "whoever had the old log open does not see the new one");
         let _ = fs::remove_dir_all(&home);
     }
 

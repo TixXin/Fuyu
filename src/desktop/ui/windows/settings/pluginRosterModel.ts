@@ -1,5 +1,6 @@
 import type { MarketCatalogPlugin, PluginConfigSchema } from "@fuyu/plugin-services";
 import type { RosterConfig, RosterItem } from "../../lib/plugin-roster/roster.ts";
+import { planConfig } from "../../utils/pluginConfigKeys.mjs";
 
 export type MissingPlan = {
   install: RosterItem[];
@@ -8,7 +9,7 @@ export type MissingPlan = {
 };
 
 export type RosterClients = {
-  getConfig: (id: string) => Promise<{ schema: PluginConfigSchema | null; values: RosterConfig }>;
+  getConfig: (id: string) => Promise<{ schema: PluginConfigSchema | null; values: RosterConfig; hasSecrets?: boolean }>;
   setConfig: (id: string, values: RosterConfig) => Promise<unknown>;
   install: (name: string) => Promise<unknown>;
   setEnabled: (id: string, enabled: boolean) => Promise<unknown>;
@@ -30,25 +31,34 @@ export function planMissing(missing: readonly RosterItem[], plugins: readonly Ma
   return plan;
 }
 
-export async function installRosterItem(clients: RosterClients, item: RosterItem): Promise<void> {
-  if (item.config) await clients.setConfig(item.id, item.config).catch(() => undefined);
+export async function installRosterItem(clients: RosterClients, item: RosterItem, moveAddresses = false): Promise<string[]> {
+  let held: string[] = [];
+  if (item.config) {
+    const plan = planConfig(item.config, await clients.getConfig(item.id).catch(() => undefined), moveAddresses);
+    held = plan.held;
+    if (Object.keys(plan.values).length > 0) await clients.setConfig(item.id, plan.values).catch(() => undefined);
+  }
   await clients.install(item.id);
   if (!item.enabled) await clients.setEnabled(item.id, false);
+  return held;
 }
 
-export async function applyRosterConfig(clients: RosterClients, item: RosterItem, running: boolean): Promise<void> {
-  if (!item.config) return;
+export async function applyRosterConfig(clients: RosterClients, item: RosterItem, running: boolean, moveAddresses = false): Promise<string[]> {
+  if (!item.config) return [];
   const entry = await clients.getConfig(item.id);
+  const { values, held } = planConfig(item.config, entry, moveAddresses);
   if (entry.schema) {
     const fields = entry.schema.properties ?? {};
-    for (const [field, value] of Object.entries(item.config)) {
+    for (const [field, value] of Object.entries(values)) {
       if (!(field in fields) || JSON.stringify(entry.values[field]) === JSON.stringify(value)) continue;
       await clients.setConfig(item.id, { [field]: value }).catch(() => undefined);
     }
-    return;
+    return held;
   }
-  await clients.setConfig(item.id, item.config);
-  if (!running) return;
+  if (Object.keys(values).length === 0) return held;
+  await clients.setConfig(item.id, values);
+  if (!running) return held;
   await clients.setEnabled(item.id, false);
   await clients.setEnabled(item.id, true);
+  return held;
 }

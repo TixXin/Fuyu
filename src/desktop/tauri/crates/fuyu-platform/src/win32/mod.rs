@@ -14,6 +14,7 @@ pub mod credentials;
 pub mod desktop;
 pub mod devnode;
 pub mod dpapi;
+pub mod drive;
 pub mod dwm;
 pub mod file_version;
 pub mod graphics_capture;

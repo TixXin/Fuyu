@@ -35,14 +35,14 @@ fn installed_version(home: &Path, id: &str) -> Option<String> {
     rules::caret(&version)
 }
 
-fn plugins(home: &Path, roster: Option<&Value>) -> Vec<Value> {
+fn plugins(home: &Path, roster: Option<&Value>, left_out: &mut Vec<String>) -> Vec<Value> {
     let Some(items) = roster.and_then(Value::as_array) else {
         return Vec::new();
     };
     items
         .iter()
         .filter_map(|item| {
-            let mut plugin = rules::clean_plugin(item)?;
+            let mut plugin = rules::clean_plugin(item, left_out)?;
             let id = plugin.get("id").and_then(Value::as_str)?.to_owned();
             if let (Some(version), Some(fields)) = (installed_version(home, &id), plugin.as_object_mut()) {
                 if fields.get("source").and_then(Value::as_str) == Some("market") {
@@ -77,11 +77,12 @@ pub fn build(home: &Path, app_version: &str, exported_at: &str) -> Result<Value,
     let mut machine_specific = Vec::new();
     let settings = rules::clean_settings(keys, &mut machine_specific);
     let builtins = builtin_switches(home, &mut machine_specific);
+    let plugins = plugins(home, roster.as_ref(), &mut machine_specific);
     Ok(format::assemble(Parts {
         exported_at: exported_at.to_owned(),
         app: app_version.to_owned(),
         platform: format::platform().to_owned(),
-        plugins: plugins(home, roster.as_ref()),
+        plugins,
         builtins,
         settings,
         shortcuts: shortcuts(home),

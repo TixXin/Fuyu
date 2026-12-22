@@ -1,4 +1,5 @@
 pub mod clip_favorites;
+pub mod config_keys;
 pub mod links;
 pub mod plugin_roster;
 pub mod plugin_secrets;

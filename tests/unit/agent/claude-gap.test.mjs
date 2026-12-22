@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { claudeGap, claudeRecheck } from "../../../src/desktop/ui/features/agent-status/claudeGap.ts";
+import { claudeGap, watchesClaude, withClaudeReread } from "../../../src/desktop/ui/features/agent-status/claudeGap.ts";
 
 const NOW = 10_000_000;
 const empty = { updatedAt: null, fiveHour: null, sevenDay: null, models: [], plan: null };
@@ -25,11 +25,27 @@ test("nothing is said while usage is live or not read yet", () => {
   assert.equal(claudeGap(null, 0), null);
 });
 
-test("opening the page starts Claude Code only when that could help", () => {
-  const how = (usage) => claudeRecheck(claudeGap(usage, NOW));
-  assert.equal(how(failed("noCredentials")), "read", "signed out: only look whether a login appeared");
-  assert.equal(how(failed("network")), "ask");
-  assert.equal(how(reading(2_000)), "ask");
-  assert.equal(how(failed("rateLimited")), "none");
-  assert.equal(how(reading(NOW + 1)), "none");
+test("the page looks again by itself only while something is missing and stale checks are on", () => {
+  const watches = (usage, askWhenStale = true) => watchesClaude(claudeGap(usage, NOW), askWhenStale);
+  assert.equal(watches(failed("noCredentials")), true);
+  assert.equal(watches(failed("network")), true);
+  assert.equal(watches(reading(2_000)), true);
+  assert.equal(watches(failed("rateLimited")), false);
+  assert.equal(watches(reading(NOW + 1)), false);
+  assert.equal(watches(null, false), false, "with stale checks off there is nothing to wait for");
+  assert.equal(watches(failed("network"), false), false);
+});
+
+test("a Claude reread replaces only Claude, and an answer asked earlier never covers a later one", () => {
+  const codex = reading(NOW + 5);
+  const usages = { claude: failed("noCredentials"), codex, others: {}, credits: {}, cost: null, claudeAskedAt: 100, readAt: 400 };
+  const reread = (askedAt) => ({ claude: reading(NOW + 1), askedAt, readAt: 300 });
+  const shown = withClaudeReread(usages, reread(200));
+  assert.equal(claudeGap(shown.claude, shown.readAt), null, "a slow full read asked before the reread does not bring the old error back");
+  assert.equal(shown.codex, codex);
+  assert.equal(shown.readAt, 400);
+  assert.equal(withClaudeReread(usages, reread(50)), usages);
+  assert.equal(withClaudeReread(usages, null), usages);
+  const off = { ...usages, claude: null, claudeAskedAt: undefined, readAt: 0 };
+  assert.equal(withClaudeReread(off, reread(200)), off, "usage that is switched off stays empty");
 });

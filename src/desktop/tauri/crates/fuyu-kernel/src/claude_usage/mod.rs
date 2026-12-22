@@ -11,6 +11,7 @@ pub mod plan;
 mod plan_config;
 pub mod relay;
 mod source;
+mod turn;
 mod workbuddy;
 mod workbuddy_plan;
 #[cfg(test)]
@@ -286,7 +287,7 @@ struct State {
     failures: u32,
     cooldown_until: Option<Instant>,
     last_request: Option<Instant>,
-    in_flight: bool,
+    turn: turn::Turn,
     poller: Option<(mpsc::Sender<()>, thread::JoinHandle<()>)>,
 }
 
@@ -351,14 +352,6 @@ fn poll(wake: &mpsc::Receiver<()>) {
     }
 }
 
-struct InFlight;
-
-impl Drop for InFlight {
-    fn drop(&mut self) {
-        state().in_flight = false;
-    }
-}
-
 fn backoff(state: &State) -> Duration {
     let minutes = state
         .config
@@ -383,27 +376,35 @@ fn wait_before_poll(state: &State, now: Instant) -> Duration {
         .max(cooldown)
 }
 
-fn may_request(state: &State, now: Instant, manual: bool) -> bool {
-    let cooling = state.cooldown_until.is_some_and(|until| until > now);
-    let recent = manual
-        && state
-            .last_request
-            .is_some_and(|at| now.saturating_duration_since(at) < MANUAL_MIN_GAP);
-    !state.in_flight && !cooling && !recent
+fn request_wait(state: &State, now: Instant, manual: bool) -> Duration {
+    let left = |until: Option<Instant>| until.map(|until| until.saturating_duration_since(now)).unwrap_or_default();
+    let recent = state.last_request.filter(|_| manual).map(|at| at + MANUAL_MIN_GAP);
+    left(state.cooldown_until).max(left(recent))
 }
 
-async fn refresh(manual: bool) {
+async fn refresh(manual: bool) -> Duration {
     let now = Instant::now();
-    let config = {
+    let turn = {
         let mut state = state();
-        if !may_request(&state, now, manual) {
-            return;
+        match state.turn.running() {
+            Some(running) => Err(running),
+            None => {
+                let left = request_wait(&state, now, manual);
+                if !left.is_zero() {
+                    return left;
+                }
+                state.last_request = Some(now);
+                Ok((state.turn.start(), state.config.clone()))
+            }
         }
-        state.in_flight = true;
-        state.last_request = Some(now);
-        state.config.clone()
     };
-    let in_flight = InFlight;
+    let (done, config) = match turn {
+        Ok(started) => started,
+        Err(running) => {
+            turn::finished(running).await;
+            return Duration::ZERO;
+        }
+    };
     let now_ms = source::unix_ms(SystemTime::now());
     let proxy = source::resolve_proxy(config.proxy.as_deref());
     let api = source::fetch_api(proxy.as_deref(), source::Keychain::Read, now_ms).await;
@@ -413,7 +414,8 @@ async fn refresh(manual: bool) {
             apply(&mut state, api, now_ms, now);
         }
     }
-    drop(in_flight);
+    drop(done);
+    Duration::ZERO
 }
 
 fn apply(state: &mut State, api: Result<Limits, FetchError>, now_ms: u64, now: Instant) {
@@ -444,13 +446,17 @@ fn apply(state: &mut State, api: Result<Limits, FetchError>, now_ms: u64, now: I
     });
 }
 
-pub async fn refresh_claude_usage() -> Result<(), String> {
-    if current().is_some() {
-        refresh(true).await;
+pub async fn refresh_claude_usage() -> Result<Option<u64>, String> {
+    let wait = if current().is_some() {
+        refresh(true).await
     } else {
-        fallback::force_refresh().await;
-    }
-    Ok(())
+        fallback::force_refresh().await
+    };
+    Ok(seconds_left(wait))
+}
+
+fn seconds_left(wait: Duration) -> Option<u64> {
+    (!wait.is_zero()).then(|| wait.as_secs_f64().ceil() as u64)
 }
 
 pub async fn get_plan_usage(provider: String, refresh: bool) -> Result<AgentUsage, String> {

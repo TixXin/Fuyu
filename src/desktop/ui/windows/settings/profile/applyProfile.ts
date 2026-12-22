@@ -18,7 +18,7 @@ const clients: RosterClients = {
   setEnabled: (id, enabled) => marketClient.setEnabled({ id, enabled }),
 };
 
-export type ApplyOutcome = { review: string[]; unavailable: string[]; failed: string[] };
+export type ApplyOutcome = { review: string[]; unavailable: string[]; kept: string[]; failed: string[] };
 
 const rosterItem = (plugin: ProfilePlugin): RosterItem => ({
   id: plugin.id,
@@ -37,9 +37,13 @@ export async function applyProfilePlan(
   catalog: MarketCatalogSnapshot | null,
   describe: (error: unknown) => string,
   progress: (done: number) => void,
+  movedAddresses: ReadonlySet<string> = new Set(),
 ): Promise<ApplyOutcome> {
-  const outcome: ApplyOutcome = { review: [], unavailable: [], failed: [] };
+  const outcome: ApplyOutcome = { review: [], unavailable: [], kept: [], failed: [] };
   let done = 0;
+  const noteHeld = (id: string, held: readonly string[]) => {
+    if (held.length > 0) outcome.kept.push(id);
+  };
   const step = async (label: string, run: () => Promise<unknown>) => {
     try {
       await run();
@@ -63,10 +67,10 @@ export async function applyProfilePlan(
     outcome.review = split.review.map((item) => item.id);
     outcome.unavailable = split.unavailable.map((item) => item.id);
     done += split.review.length + split.unavailable.length;
-    for (const item of split.install) await step(item.id, () => installRosterItem(clients, item));
+    for (const item of split.install) await step(item.id, async () => noteHeld(item.id, await installRosterItem(clients, item, movedAddresses.has(item.id))));
   }
   for (const change of plan.switches) await step(change.id, () => clients.setEnabled(change.id, change.enabled));
-  for (const plugin of plan.configs) await step(plugin.id, () => applyRosterConfig(clients, rosterItem(plugin), plugin.enabled));
+  for (const plugin of plan.configs) await step(plugin.id, async () => noteHeld(plugin.id, await applyRosterConfig(clients, rosterItem(plugin), plugin.enabled, movedAddresses.has(plugin.id))));
   for (const shortcut of plan.shortcuts) {
     await step(`${shortcut.plugin} ${shortcut.command}`, () => commandsClient.setKeybinding({ plugin: shortcut.plugin, command: shortcut.command, keybinding: shortcut.keybinding }));
   }

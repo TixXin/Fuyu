@@ -34,6 +34,26 @@ pub(crate) fn within(path: &Path, roots: &[PathBuf]) -> bool {
     roots.iter().map(|root| folded(root)).any(|root| !root.is_empty() && parts.len() > root.len() && parts.starts_with(&root))
 }
 
+pub fn program_to_run(candidate: &Path) -> Option<PathBuf> {
+    let search = NodeSearch { explicit: None, ..NodeSearch::from_env() };
+    let chosen = vet(&search, candidate, cfg!(windows)).ok()?;
+    let real = std::fs::canonicalize(candidate).ok()?;
+    (!owned_by_others(candidate) && !owned_by_others(&real)).then_some(chosen)
+}
+
+#[cfg(unix)]
+fn owned_by_others(path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    const SYSTEM: u32 = 0;
+    let me = unsafe { libc::geteuid() };
+    path.ancestors().filter(|part| !part.as_os_str().is_empty()).any(|part| !std::fs::metadata(part).is_ok_and(|meta| [SYSTEM, me].contains(&meta.uid())))
+}
+
+#[cfg(not(unix))]
+fn owned_by_others(_path: &Path) -> bool {
+    false
+}
+
 fn folded(path: &Path) -> Vec<String> {
     path.components()
         .filter(|part| !matches!(part, Component::CurDir))
@@ -101,6 +121,27 @@ mod tests {
         assert_eq!(windows_choice(installed, installed, &roots()).unwrap(), installed);
         let escaping = Path::new("C:/Users/me/AppData/Local/Volta/bin/node.exe");
         assert!(windows_choice(escaping, Path::new("C:/nvm4w/evil/node.exe"), &roots()).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_program_found_by_name_runs_only_when_it_and_its_folders_are_mine_or_the_systems() {
+        use std::{fs, os::unix::fs::{MetadataExt, PermissionsExt}};
+        assert_eq!(super::program_to_run(Path::new("/bin/sh")).unwrap(), Path::new("/bin/sh"));
+        assert_eq!(super::program_to_run(Path::new("/bin/fuyu-not-there")), None);
+        let dir = std::env::temp_dir().join(format!("fuyu-program-trust-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let program = dir.join("cc-connect");
+        fs::write(&program, b"").unwrap();
+        assert_eq!(super::program_to_run(&program).unwrap(), program);
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o777)).unwrap();
+        assert_eq!(super::program_to_run(&program), None);
+        fs::remove_dir_all(&dir).unwrap();
+        let someone_else = fs::read_dir("/var/db").into_iter().flatten().flatten().map(|entry| entry.path()).find(|path| fs::metadata(path).is_ok_and(|meta| meta.uid() != 0 && meta.uid() != unsafe { libc::geteuid() }));
+        if let Some(path) = someone_else {
+            assert!(super::owned_by_others(&path), "{}", path.display());
+        }
     }
 
     #[cfg(unix)]

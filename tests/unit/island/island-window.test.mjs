@@ -8,12 +8,12 @@ import {
   getCollapsedIslandWidth,
   getTodoScrollStartRows,
 } from "../../../src/desktop/ui/windows/island/layout.ts";
-import { ISLAND_POSITION_STORAGE_KEY, loadIslandPosition } from "../../../src/desktop/ui/windows/island/storage.ts";
+import { ISLAND_POSITION_STORAGE_KEY, loadIslandPosition, saveIslandPosition } from "../../../src/desktop/ui/windows/island/storage.ts";
 
 function withStorage(entries, run) {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "window");
   const values = new Map(entries);
-  Object.defineProperty(globalThis, "window", { configurable: true, value: { localStorage: { getItem: (key) => values.get(key) ?? null } } });
+  Object.defineProperty(globalThis, "window", { configurable: true, value: { localStorage: { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) } } });
   try {
     run();
   } finally {
@@ -92,6 +92,15 @@ test("a stored island position keeps the screen it was docked on and drops a bro
   for (const broken of ["x", null, {}, { ...screen, id: -1 }, { ...screen, left: 0.5 }, { ...screen, width: 0 }, { ...screen, scale: "2" }]) {
     assert.deepEqual(load({ ...docked, screen: broken }), rest, JSON.stringify(broken));
   }
+  const stacked = { ...docked, screen: { ...screen, top: -1080 } };
+  assert.deepEqual(load(stacked), stacked);
+  assert.deepEqual(load({ ...docked, screen: { ...screen, top: "0" } }), rest);
+  withStorage([], () => {
+    saveIslandPosition(stacked);
+    const shared = { ...stacked, screen: { ...stacked.screen, id: 0 } };
+    saveIslandPosition(shared);
+    assert.deepEqual(loadIslandPosition(), shared);
+  });
 });
 
 test("pages and message sources that are switched off fall back to ones still on", async () => {

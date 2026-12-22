@@ -24,6 +24,7 @@ function logged<T>(what: string, read: () => Promise<T>): Promise<T | null> {
 async function readUsages(sources: readonly AgentUsageSource[], withCost: boolean, askCodexOpenai: boolean): Promise<AgentUsages> {
   const others = (Object.keys(OTHER_READERS) as OtherSource[]).filter((source) => sources.includes(source));
   const credits = CREDIT_SOURCES.filter((source) => sources.includes(source));
+  const claudeAskedAt = Date.now();
   const [claude, codex, otherValues, creditValues, cost] = await Promise.all([
     sources.includes("claudeCode") ? logged("Claude", getAgentUsage) : null,
     sources.includes("codex") ? logged("Codex", () => getCodexUsage(askCodexOpenai ? { askOpenai: true } : undefined)) : null,
@@ -31,7 +32,7 @@ async function readUsages(sources: readonly AgentUsageSource[], withCost: boolea
     Promise.all(credits.map((source) => logged<HoverUsage>(source, () => getHoverUsage(source)))),
     withCost ? logged("cost", getAgentCost) : null,
   ]);
-  const result: AgentUsages = { claude: claude ?? null, codex: codex ?? null, others: {}, credits: {}, cost: cost ?? null, readAt: Date.now() };
+  const result: AgentUsages = { claude: claude ?? null, codex: codex ?? null, others: {}, credits: {}, cost: cost ?? null, readAt: Date.now(), claudeAskedAt };
   others.forEach((source, index) => {
     const usage = otherValues[index];
     if (usage) result.others[source] = usage;
@@ -43,14 +44,14 @@ async function readUsages(sources: readonly AgentUsageSource[], withCost: boolea
   return result;
 }
 
-export function useAgentUsages(enabled: boolean, sources: readonly AgentUsageSource[] = AGENT_USAGE_SOURCES, withCost = true, active = true, round = 0): AgentUsages {
+export function useAgentUsages(enabled: boolean, sources: readonly AgentUsageSource[] = AGENT_USAGE_SOURCES, withCost = true, active = true): AgentUsages {
   const [usages, setUsages] = useState<AgentUsages>(EMPTY_USAGES);
   const [resetSettings] = useOfficialResetSettings();
   const askCodexOpenai = resetSettings.codexOfficialUsage;
   const key = sources.join(",");
   const readAt = useRef(0);
   const readConfig = useRef("");
-  const config = `${key}|${withCost}|${askCodexOpenai}|${round}`;
+  const config = `${key}|${withCost}|${askCodexOpenai}`;
 
   useEffect(() => {
     if (!enabled || !key) {

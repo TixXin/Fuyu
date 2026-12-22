@@ -9,13 +9,14 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+use fuyu_base::private_files;
 use serde::Serialize;
 
 use super::history_text::{self, HistoryWord};
 use super::picture::{thumbnail, Picture};
 
 pub const DEFAULT_KEEP_DAYS: u32 = 7;
-pub const KEEP_DAY_CHOICES: [u32; 4] = [1, 7, 30, 90];
+pub const KEEP_DAY_CHOICES: [u32; 5] = [0, 1, 7, 30, 90];
 
 static KEEP_DAYS: AtomicU32 = AtomicU32::new(DEFAULT_KEEP_DAYS);
 static THUMBNAILS: Mutex<Option<HashMap<PathBuf, (SystemTime, String)>>> = Mutex::new(None);
@@ -40,6 +41,10 @@ pub fn set_keep_days(days: u32) {
 
 pub fn keep_for() -> Duration {
     Duration::from_secs(u64::from(KEEP_DAYS.load(Ordering::SeqCst)) * 24 * 60 * 60)
+}
+
+pub fn keeps_history() -> bool {
+    !keep_for().is_zero()
 }
 
 pub fn png_files(dir: &Path) -> Vec<(SystemTime, PathBuf)> {
@@ -74,7 +79,7 @@ fn cache_thumbnail(png: &Path, modified: SystemTime, data: &str) {
 }
 
 pub fn remember_thumbnail(png: &Path, data: &str) {
-    let _ = fs::write(thumbnail_file(png), data);
+    let _ = private_files::write(&thumbnail_file(png), data.as_bytes());
     if let Ok(modified) = fs::metadata(png).and_then(|metadata| metadata.modified()) {
         cache_thumbnail(png, modified, data);
     }
@@ -112,7 +117,7 @@ fn thumbnail_of(path: &Path, modified: SystemTime) -> Option<String> {
         Some(data) => data,
         None => {
             let data = thumbnail(&read_picture(path).ok()?)?;
-            let _ = fs::write(thumbnail_file(path), &data);
+            let _ = private_files::write(&thumbnail_file(path), data.as_bytes());
             data
         }
     };

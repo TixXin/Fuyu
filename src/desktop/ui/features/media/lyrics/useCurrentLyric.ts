@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { MediaState } from "../api";
-import { lineKaraoke, longestLyric, lyricAt, playbackPosition, playbackRateOf, type LineKaraokeOptions, type LyricLine, type LyricWord } from "./lrc";
+import { lineKaraoke, longestLyric, lyricAt, playbackPosition, playbackRateOf, type LineKaraokeOptions, type LyricLine, type LyricWord } from "./lrc.ts";
 import type { KaraokeLook } from "./lyricsSettings";
 
 export type CurrentLyric = {
@@ -29,7 +29,8 @@ const LAST_LINE_MS = 12_000;
 export function useCurrentLyric(lines: LyricLine[] | null, mediaState: MediaState, offsetMs: number, active: boolean, karaoke: KaraokeOptions = null): CurrentLyric {
   const [now, setNow] = useState(() => Date.now());
   const on = active && mediaState.playbackStatus === "playing" && lines !== null && lines.length > 0;
-  const position = playbackPosition(mediaState, now) - offsetMs;
+  const sampledAt = Math.max(now, mediaState.updatedAt);
+  const position = playbackPosition(mediaState, sampledAt) - offsetMs;
   const rate = playbackRateOf(mediaState);
   const found = on && lines ? lyricAt(lines, position) : null;
   const lastAt = lines && lines.length > 0 ? lines[lines.length - 1].timeMs : 0;
@@ -56,6 +57,6 @@ export function useCurrentLyric(lines: LyricLine[] | null, mediaState: MediaStat
     text: at.text,
     index: at.index,
     longest,
-    ...(line && { karaoke: { words: line.words, positionMs: position, sampledAt: now, clock: `${mediaState.updatedAt}:${offsetMs}:${rate}`, rate, look: line.look } }),
+    ...(line && { karaoke: { words: line.words, positionMs: position, sampledAt, clock: `${mediaState.updatedAt}:${offsetMs}:${rate}`, rate, look: line.look } }),
   };
 }

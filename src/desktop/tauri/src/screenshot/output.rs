@@ -72,9 +72,21 @@ pub(crate) fn is_screenshot_file(path: &Path) -> bool {
     SCREENSHOTS_DIR.get().is_some_and(|dir| path.parent() == Some(dir.as_path()))
 }
 
-pub(super) fn keep_png(app: &AppHandle, png: &[u8]) -> Result<PathBuf, String> {
+pub(super) fn keep_in(dir: &Path, stem: &str, png: &[u8]) -> Result<Option<PathBuf>, String> {
+    if !super::history::keeps_history() {
+        return Ok(None);
+    }
+    fs::create_dir_all(dir).map_err(|error| format!("Failed to create {}: {error}", dir.display()))?;
+    let path = file_name_in(dir, stem, "png");
+    fuyu_base::private_files::write(&path, png).map_err(|error| format!("Failed to write {}: {error}", path.display()))?;
+    Ok(Some(path))
+}
+
+pub(super) fn keep_png(app: &AppHandle, png: &[u8]) -> Result<Option<PathBuf>, String> {
     let dir = screenshots_dir(app).ok_or_else(|| "The app data folder is unavailable.".to_string())?;
-    let path = write_file(&dir, &super::file_name::stem(None, chrono::Local::now(), None), png, "png")?;
+    let Some(path) = keep_in(&dir, &super::file_name::stem(None, chrono::Local::now(), None), png)? else {
+        return Ok(None);
+    };
     thread::spawn(move || prune(&dir));
     let (indexed, app) = (path.clone(), app.clone());
     thread::spawn(move || {
@@ -82,7 +94,7 @@ pub(super) fn keep_png(app: &AppHandle, png: &[u8]) -> Result<PathBuf, String> {
             let _ = app.emit(super::HISTORY_EVENT, ());
         }
     });
-    Ok(path)
+    Ok(Some(path))
 }
 
 pub(super) fn prune(dir: &Path) {
@@ -98,6 +110,9 @@ pub(super) fn prune(dir: &Path) {
 }
 
 pub(super) fn stale(files: &mut [(SystemTime, PathBuf)], now: SystemTime, keep_for: Duration) -> Vec<PathBuf> {
+    if keep_for.is_zero() {
+        return Vec::new();
+    }
     files.sort_by_key(|(modified, _)| std::cmp::Reverse(*modified));
     files
         .iter()

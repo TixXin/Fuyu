@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
 
 export function refreshClaudeUsage() {
-  return invoke<void>("refresh_claude_usage");
+  return invoke<number | null>("refresh_claude_usage");
 }

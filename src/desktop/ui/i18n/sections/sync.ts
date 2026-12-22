@@ -196,7 +196,7 @@ export const zhCN: SyncText = {
     stopSync: "停止同步",
     encryptionRemovedTitle: "远端数据不再加密",
     encryptionRemoved: "这台电脑之前是加密同步的，现在同步目录里的数据没有加密。确认之前不会读也不会写同步目录。",
-    encryptionRemovedHint: "如果是你在另一台电脑上关掉了端到端加密，点「继续不加密同步」；不是的话先停止同步，看看谁能改这个同步目录或账号，再重新开启加密。",
+    encryptionRemovedHint: "可能是你在另一台电脑上关掉了端到端加密，也可能是同步目录里的加密说明文件（meta.json）不见了，比如目录被清空过或换了目录。是你自己关的，点「继续不加密同步」；不是的话先停止同步，看看目录里的文件还在不在、谁能改这个目录或账号，再重新开启加密。",
     encryptionRemovedApprove: "继续不加密同步",
   },
   backend: {
@@ -453,7 +453,7 @@ export const en: SyncText = {
     stopSync: "Stop sync",
     encryptionRemovedTitle: "Remote data is no longer encrypted",
     encryptionRemoved: "This computer synced with encryption, but the data in the sync folder is not encrypted now. Nothing is read or written until you confirm.",
-    encryptionRemovedHint: "If you turned off end-to-end encryption on another computer, choose Continue unencrypted. If not, stop sync, check who can change this sync folder or account, and turn encryption on again.",
+    encryptionRemovedHint: "Either you turned off end-to-end encryption on another computer, or the file that describes the encryption (meta.json) is gone from the sync folder, for example because the folder was emptied or changed. If you turned it off, choose Continue unencrypted. If not, stop sync, check whether the files are still there and who can change this folder or account, and turn encryption on again.",
     encryptionRemovedApprove: "Continue unencrypted",
   },
   backend: {

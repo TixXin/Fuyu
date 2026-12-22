@@ -7,7 +7,7 @@ export type DelaySeconds = (typeof DELAY_SECONDS)[number];
 export const CARD_SECONDS = [0, 3, 5, 8, 15, 30] as const;
 export type CardSeconds = (typeof CARD_SECONDS)[number];
 
-export const HISTORY_DAYS = [1, 7, 30, 90] as const;
+export const HISTORY_DAYS = [0, 1, 7, 30, 90] as const;
 export type HistoryDays = (typeof HISTORY_DAYS)[number];
 
 export const RECORD_FPS = [30, 60] as const;

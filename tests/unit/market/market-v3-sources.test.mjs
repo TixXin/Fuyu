@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { createMarketService } from "../../../src/desktop/ui/features/updater/host/market.mjs";
 import { readYmlEntries } from "../../../src/desktop/ui/features/updater/host/marketStore.mjs";
+import { writeInstalledToYml } from "../../../packages/plugin-cli/src/installer.mjs";
 import { restrictedEntry } from "../../../packages/plugin-base/src/host/peer.mjs";
 import { createMarketWorld, makeKey } from "./market-v3-fixtures.mjs";
 import { makeTeam } from "./market-v3-team-fixtures.mjs";
@@ -149,6 +150,8 @@ test("a team plugin is listed with its source, always counts as unreviewed, and 
     assert.equal((await world.market.catalog()).plugins[0].install.confirmation.alreadyTrusted, undefined);
 
     await world.market.installMarket({ name: "@acme/clock", trusted: true });
+    assert.equal(readYmlEntries(join(world.root, "plugins.yml")).get("@acme/clock")?.trusted, false, "only the native trust question grants trust");
+    writeInstalledToYml(join(world.root, "plugins.yml"), { id: "@acme/clock", source: "market", unreviewed: true, trusted: true });
     const ymlTrusted = readYmlEntries(join(world.root, "plugins.yml")).get("@acme/clock");
     assert.equal(ymlTrusted?.unreviewed, true);
     assert.equal(ymlTrusted?.trusted, true);

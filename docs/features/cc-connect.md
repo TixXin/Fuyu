@@ -13,6 +13,10 @@
 
 远程命令都经 `agent_status::remote_fetch::run_ssh`：脚本从 ssh 的 stdin 传给远端的 `sh -s`，命令行里只有主机名。要传的文本（消息、配置块、安装包）都先 base64 编码，放进脚本里再在远端解码，不拼进 shell 语句。
 
+## 本机用哪个 cc-connect
+
+设置里填了路径就用它。没填时依次找：正在运行的、`PATH` 上的、浮屿下载的、常见安装位置的。除了浮屿自己下载的，都要先通过和插件运行环境找 Node 一样的核对（D261）：Mac 上程序和它的各级文件夹属于自己或系统、别人不能写；Windows 上在用户文件夹或 Program Files 里。没通过的不运行，继续找下一个；一个能用的都没有就报 `ccConnect.untrusted`，说明是哪个位置，信任它就在设置里填上路径。下载时没通过的当没装过，照常下载钉死的版本。
+
 ## 代理
 
 `agents.rs` 的 `AGENTS` 是 cc-connect 有适配器、岛也认识的代理，`type` 是写进 `config.toml` 的 `[projects.agent] type`：

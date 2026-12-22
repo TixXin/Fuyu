@@ -84,17 +84,15 @@ export class HistoryStore {
   upsert(record: HistoryRecord): boolean {
     const map = this.load(record.day);
     const old = map.get(record.key);
-    if (
-      old &&
-      old.updatedAt === record.updatedAt &&
-      old.phase === record.phase &&
-      old.title === record.title &&
-      old.cwd === record.cwd &&
-      (record.model === null || old.model === record.model)
-    ) {
-      return false;
-    }
-    map.set(record.key, { ...record, model: record.model ?? old?.model ?? null, firstSeen: old ? old.firstSeen : record.firstSeen });
+    const next = {
+      ...record,
+      title: record.title ?? old?.title ?? null,
+      cwd: record.cwd ?? old?.cwd ?? null,
+      model: record.model ?? old?.model ?? null,
+      firstSeen: old ? old.firstSeen : record.firstSeen,
+    };
+    if (old && old.updatedAt === next.updatedAt && old.phase === next.phase && old.title === next.title && old.cwd === next.cwd && old.model === next.model) return false;
+    map.set(record.key, next);
     this.dirty.add(record.day);
     return true;
   }

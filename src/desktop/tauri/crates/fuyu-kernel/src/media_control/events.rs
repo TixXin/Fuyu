@@ -153,6 +153,7 @@ fn timeline_sample(session: &SmtcSession, at_ms: i64) -> Option<TimelineSample> 
     Some(TimelineSample {
         position_ms: (timeline.position_ms - timeline.start_ms).clamp(0, duration),
         duration_ms: duration,
+        rate: session.playback_info().map_or(1.0, |info| info.playback_rate),
         at_ms,
     })
 }

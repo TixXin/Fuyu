@@ -161,6 +161,8 @@ export function PluginsView({ view, hostOff = false, node: givenNode, builtins: 
         return void restartPlugin(entry.id).catch(fail);
       case "log":
         return setDetail({ id: entry.id, tab: "activity", uninstall: false });
+      case "trust":
+        return setDetail({ id: entry.id, tab: "overview", uninstall: false });
       case "uninstall":
         return setDetail({ id: entry.id, tab: "overview", uninstall: true });
       case "turnOnProvider": {

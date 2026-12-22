@@ -10,9 +10,9 @@ const EVERYDAY = [
   "git status", "git status --short --branch", "git -C /repo status", "git --no-pager log -5", "git log --oneline -20", "git log -p -- src/a.ts",
   "git log --format='%h %s' HEAD~3..HEAD", "git log @{u}..HEAD", "git diff", "git diff --stat HEAD~1", "git diff --cached -- src", "git show HEAD:README.md",
   "git blame -L 1,20 a.ts", "git rev-parse HEAD", "git ls-files src", "git describe --tags", "git remote", "git remote -v", "git remote show origin", "git remote get-url origin",
-  "git --version", "rg foo src", "rg -n '$store' src", "rg -n 'a|b' -g '*.ts' src", "rg --files", "grep -rn foo src", "grep -E 'a|b' a.txt | sort | uniq -c",
-  "find . -name '*.ts' -type f", raw`find . \( -name a -o -name b \)`, "sort -k2 -t, in.txt", "sort -rn a.txt", "tree -L 2 src", "date", "date +%s", "date -Iseconds", "date -u", "env",
-  "sed -n 1,20p a.txt", "sed -n '10,$p' a.txt", "sed -n '/start/,/end/p' a.txt", "sed '/^$/d' a.txt", "sed 5q a.txt", "sed -E 's/(a|b)/new/gI' a.txt", "sed 's|/usr|/opt|g; s/we /they /' a.txt",
+  "git --version", "rg foo src", "rg -n '$store' src", "rg foo src/*.ts", "rg --files", "grep -rn foo src", "grep -rn foo --include=*.ts src", "grep -E \"a|b\" a.txt | sort | uniq -c",
+  "find . -name '*.ts' -type f", raw`find . \( -name a -o -name b \)`, "sort -k2 -t, in.txt", "sort -rn a.txt", "tree -L 2 src", "date", "date +%s", "date -Iseconds", "date -u",
+  "sed -n '1,20p' a.txt", "sed -n '10,$p' a.txt", "sed -n '/start/,/end/p' a.txt", "sed '/^$/d' a.txt", "sed 5q a.txt", "sed 's,/usr,/opt,g; s/we /they /' a.txt",
   "sed -n -e 1p -e '$p' a.txt", "sed -ne '3,5p' a.txt", "sed 's/[a-z]*$//' a.txt", "sed 's/[[:space:]]*$//' a.txt",
   "node --version", "node -v", "npm -v", "pnpm --version", "python3 --version", "python -V", "ruby --version", "cargo --version", "rustc -V", "go version", "java -version", "bash --version", "node --version && npm --version",
   "npm ls --depth 0", "npm view react version", "npm view @types/node versions --json", "pnpm why vite", "pnpm -C packages/a ls", "cargo tree --locked -d", "cargo --frozen tree", "cargo metadata --locked --no-deps --format-version 1",
@@ -20,6 +20,17 @@ const EVERYDAY = [
   "NO_COLOR=1 git status", "LC_ALL=C sort a.txt", "GIT_PAGER=cat git log -3", "PAGER= git log -3", "GIT_OPTIONAL_LOCKS=0 git status",
   "# list the files\nls", "ls # list the files", "ls\ngit status\n",
   "Get-ChildItem -Recurse src", "Get-Content a.txt | Select-Object -First 5", raw`Get-ChildItem C:\repo\src`, "Get-Process | Sort-Object CPU",
+  "cd src && ls", "cd src/app && git status --short", "cd /repo && git log -3 | head", raw`cd C:\repo; ls`, "cd \"my app\" && rg foo", "cd .. && ls", "cd ~/work && git diff", "cd src; ls -la; cat a.txt", "Set-Location src; Get-ChildItem",
+  "git status 2>&1", "git log -3 2>&1 | head -20", "ls src 2>&1 && pwd", "ls x || true",
+  "git branch", "git branch -a", "git branch -vv", "git branch --show-current", "git tag", "git tag -l", "git tag -l \"v1.*\"", "git tag --list --sort=-creatordate", "git stash list", "git stash show stash@{0}", "git rev-list --count HEAD", "git ls-tree -r HEAD",
+  "git cat-file -p HEAD", "git merge-base main HEAD", "git grep -n foo", "git reflog", "git reflog -5", "git reflog show main", "git worktree list", "git worktree list --porcelain", "git config --get user.name", "git config --global --get core.editor",
+  "command -v node", "test -f a.txt && cat a.txt", "test -d src || ls", "[ -f a.txt ] && cat a.txt", "jq . package.json", "jq -r .version package.json", "cat a.json | jq -c \".items[0].name\"", "nl a.txt", "shasum -a 256 a.txt",
+  "find . -name *.ts", "ps -ef", "ps aux", "ls \"$HOME/work\"", "find \"$HOME/work\" -name a.txt", "git diff \"$PWD/src\"", "cat .env.example", "gh run list -w ci.yml", "gh pr view $N", "rg foo src/*.ts 2>&1",
+];
+
+const EVERYDAY_OUTSIDE_WINDOWS = [
+  "rg -n 'a|b' -g '*.ts' src", "grep -E 'a|b' a.txt | sort | uniq -c", "sed -E 's/(a|b)/new/gI' a.txt", "sed 's|/usr|/opt|g; s/we /they /' a.txt", "sed -n 1,20p a.txt", "gh pr list --jq '.[] | .title'", "jq '.a | .b' a.json",
+  "ls x 2>/dev/null", "cat a.txt 2>/dev/null | head -5", "cd src && ls 2>/dev/null", "find . -name '*.ts' 2>/dev/null | wc -l", "git status; git branch",
 ];
 
 const ASKED = {
@@ -36,10 +47,27 @@ const ASKED = {
   ],
   "git forms that write or steer git": [
     "git remote -v remove origin", "git remote --verbose set-url origin x", "git remote -v add o x", "git remote -v update", "git remote prune origin", "git remote rename a b", "git remote show ../other", "git remote set-head origin -a",
-    "git branch", "git branch new", "git branch -D old", "git tag v1", "git tag -d v1", "git stash", "git stash drop", "git config user.name x", "git config core.pager x", "git worktree add ../x", "git notes add -m x", "git reflog expire --all",
+    "git branch new", "git branch -D old", "git branch -m a b", "git branch -u origin/a", "git branch --edit-description", "git tag v1", "git tag -a v1 -m x", "git tag -l -d v1", "git tag -d v1", "git stash", "git stash drop", "git config user.name x", "git config core.pager x", "git config --get user.name --unset x", "git config --get http.https://example.com/.extraheader", "git config -f x --get a.b", "git config -l", "git worktree add ../x", "git worktree prune", "git worktree remove x", "git notes add -m x", "git reflog expire --all", "git reflog -5 delete x", "git reflog drop --all", "git stash list --output=x", "git stash push", "git stash clear", "git cat-file --textconv HEAD:a", "git grep -O foo", "git grep --open=make foo", "git grep -nO foo", "git rev-list --output=x HEAD",
     "git bisect run ./x", "git submodule foreach make", "git submodule update", "git -c core.pager=x log", "git -c alias.log=x log", "git --config-env=core.pager=X log", "git --exec-path=. status", "git --exec-path . status",
     "git diff --output=x", "git diff --output x", "git diff --outp=x", "git log --output=x", "git show --output=x", "git diff --ext-diff", "git diff --ext-d", "git log -p --ext-diff", "git STATUS", "git grep -Oid foo", "git log $ARGS", "git diff $'--output=x'",
     raw`git diff --out\put=x`, "git diff --{output=x,stat}", "git diff ${X:---output=x}", "git diff \"${X:---output=x}\"", "git fetch", "git archive -o x HEAD", "git status; git push",
+  ],
+  "arguments a shell can split or fill in": [
+    "find .$IFS-delete", "find .${IFS}-delete", "sort a.txt$IFS-ox", "git log main$IFS--output=x", "git diff a${IFS}--output=x", "uniq a$IFS''b", "rg foo src$X", "gh auth status x$IFS--show-token", "gh pr view 1${IFS}-w", "uniq package*.json", "uniq a?", "find . -del*", "sort x -[o]*", "tree . -[o]*", "git diff --out*", "sed s/* a.txt", "date 0*", "test -f a*",
+    "cat a 2>x", "ls 2>/dev/nul", "ls 2>/dev/null/x", "ls 2>&1x", "ls x2>/dev/null", "ls 1>/dev/null", "ls 2>>/dev/null", "ls 2> /dev/null", "ls >&2", raw`ls a\ 2>/dev/null`,
+  ],
+  "separators only some shells see": [
+    raw`find . \; cat -delete`, raw`find . \| cat -delete`, raw`find . \&& cat -delete`, raw`find . \|| cat -delete`, raw`sort a \; cat -o x`, raw`git diff a \; cat --output=x`, "find .\rcat -delete", "sort a\rcat -o x", "ls\rpwd", "ls a\\",
+    raw`echo 'a\'' ; make ; echo "'" '"'`,
+  ],
+  "changing folder to somewhere unclear": ["cd $X && ls", "cd $(make) && ls", "cd - && ls", "cd src* && ls", "cd a b && ls", "cd src && make", "cd src & ls", "cd \"$X\" && ls", raw`cd \\example.com\share && ls`, "cd -P src && ls", "cd +1 && ls"],
+  "checks that evaluate what they are given": [
+    "test -v 'a[$(make)]'", "test 'a[$(make)]' -eq 1", "[ 'a[0]' -eq 1 ]", "[ -v a ]", "test a -gt b", "[ -f a", "command make", "command -p ls", "command -pv ls", "jq -f a.jq b.json", "jq -L lib . a.json", "jq -i . a.json", "jq --in-place . a.json", "jq env a.json", "jq -n '$ENV.X'", "gh pr list --jq '$ENV.X'", "gh pr list --jq \"env\"",
+  ],
+  "places that hold passwords and keys": [
+    "env", "printenv", "printenv TOKEN", "cat .env", "cat app/.env.local", "cat ./.env", "cat .envrc", "git show HEAD:.env", "cat ~/.netrc", "cat _netrc", "cat ~/.npmrc", "cat .npmrc", "cat ~/.git-credentials", "kubectl get secrets", "kubectl get secret web -o yaml", "kubectl get pods,secrets", "kubectl describe secret/web",
+    "kubectl get --raw /api/v1/secrets", "kubectl get -f https://example.com/a.yaml", "kubectl get pods --cache-dir=x", "gci env:", "Get-ChildItem Env:", "ps eww", "ps -E", "cd ~ && cat .ssh/id_rsa", "cd ~/.ssh && cat id_rsa", "cd /etc && cat hosts", "echo $GITHUB_TOKEN", "echo \"$env:API_KEY\"", "cat .en*",
+    "cat ~/.gemini/config/plugins/fuyu-antigravity-approval/relay.json", "cd ~/.gemini/config/plugins && cat x/relay.json",
   ],
   "files, clipboard and other tools": [
     "cargo tree", "cargo tree -d", "cargo metadata", "cargo tree --offline", "cargo tree --locked --config build.rustc=./x", "cargo +nightly tree --locked", "Get-Clipboard", "Get-Clipboard | Select-Object -First 1", "get-clipboard -raw", "gcb",
@@ -47,7 +75,7 @@ const ASKED = {
     "sort -oout a.txt", "sort --outp=x a.txt", "sort -ro x a.txt", "sort.exe /O x a.txt", "sort --compress-prog=./x a.txt", "sort *.txt", "uniq -- -in out", raw`uniq in \
 cat`, "date --se=x", "file --comp -m x", "tree -R -L 1 -H . src",
     "less '+!make' a.txt", "less --lesskey-content=x a.txt", "more '+!make' a.txt", "printf -v PATH /tmp/x; ls", "printf 'abc%n' PATH", "rg --pre=./x foo", "hostname -F x",
-    "gh myext view", "gh auth status --show-token", "gh pr LIST", "gh pr view 1 --web", "npm view git+https://example.com/a.git", "npm view a/b", "npm ls --git=./x", "npm outdated --script-shell=./x", "yarn list", "yarn --version",
+    "gh myext view", "gh auth status --show-token", "gh pr LIST", "gh pr view 1 --web", "gh pr view 1 -w", "gh repo view -w", "gh pr view 1 -cw", "npm view git+https://example.com/a.git", "npm view a/b", "npm ls --git=./x", "npm outdated --script-shell=./x", "yarn list", "yarn --version",
     "kubectl --kubeconfig x get pods", "kubectl get pods --kubeconfig=x", "kubectl get pods --server https://example.com", "kubectl get pods -s https://example.com", "docker -H tcp://example.com ps", "docker --config x ps", raw`ls \\example.com\share`, raw`Get-ChildItem '\\example.com\share'`,
   ],
   "environment prefixes": [
@@ -71,13 +99,25 @@ cat`, "date --se=x", "file --comp -m x", "tree -R -L 1 -H . src",
 
 test("everyday reading commands are never asked about", () => {
   for (const platform of ["darwin", "win32"]) assert.deepEqual(EVERYDAY.filter((command) => !isReadOnly(command, platform)), [], platform);
+  assert.deepEqual(EVERYDAY_OUTSIDE_WINDOWS.filter((command) => !isReadOnly(command, "darwin")), []);
+});
+
+test("history marks are asked about where a shell could fill them in", () => {
+  for (const command of ["echo \"!!\"", "ls !$", "ls !make", raw`ls \\!make`]) assert.equal(isReadOnly(command, "darwin"), false, command);
+  for (const command of ["rg -g '!dist' foo", "echo \"done!\"", "find . ! -name a"]) assert.equal(isReadOnly(command, "darwin"), true, command);
+});
+
+test("on Windows, text only some of its shells read as one piece is asked about", () => {
+  for (const command of ["echo 'a & make'", "echo 'a | make'", "echo 'a > b'", "echo 'a\" & make \"'", "git diff 'x --output=y'", "find . 'x -delete y'", "uniq ; ;", "uniq a ;\nuniq a ; b", "git diff a; cat --output=x", "sort a; cat -o x", "git diff x,--output=y", "uniq a,b", "git diff --out^put=x", "echo ^\"a & make\"", "echo \"%X:~0,1%\"", "echo \"a\nb\"", "ls x 2>/dev/null", raw`sort.exe /Oout.txt a.txt`]) {
+    assert.equal(isReadOnly(command, "win32"), false, command);
+  }
 });
 
 for (const [group, commands] of Object.entries(ASKED)) {
   test(`asked about: ${group}`, () => {
     const options = { skipReadOnly: true, allowPrefixes: [] };
     for (const platform of ["darwin", "win32"]) {
-      assert.deepEqual(commands.filter((command) => isReadOnly(command, platform) || passesQuietly(command, options, platform)), [], platform);
+      assert.deepEqual(commands.filter((command) => passesQuietly(command, options, platform)), [], platform);
     }
   });
 }

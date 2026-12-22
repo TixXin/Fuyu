@@ -114,6 +114,7 @@ label.settings-row__title {
   color: var(--color-text-subtle);
   font-size: 12px;
   line-height: 1.5;
+  overflow-wrap: anywhere;
   transition: color var(--motion-medium) var(--motion-ease);
 }
 

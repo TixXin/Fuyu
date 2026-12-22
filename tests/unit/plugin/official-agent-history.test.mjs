@@ -295,3 +295,18 @@ test("host: an island that does not report hidden agents keeps everything visibl
   const state = await h.call(METHODS.getState);
   assert.equal(state.records.length, 2);
 });
+
+test("host: titles and folders already recorded survive a list that no longer carries them", async () => {
+  const h = setup({ sessions: [entry("a")] });
+  await h.runTimers();
+  h.state.sessions = [entry("a", { title: null, cwd: null, updatedAt: NOON - 1_000 })];
+  h.listeners[0]();
+  await h.runTimers();
+  const [record] = readAllLines(h.dataDir);
+  assert.deepEqual([record.title, record.cwd, record.updatedAt], ["Title a", "work/app", NOON - 1_000]);
+});
+
+test("the plugin asks for the conversation permission that session titles and folders need", () => {
+  const manifest = JSON.parse(readFileSync(join(PLUGIN_DIR, "package.json"), "utf8"));
+  assert.deepEqual(manifest.fuyu.permissions, ["agents:transcript"]);
+});

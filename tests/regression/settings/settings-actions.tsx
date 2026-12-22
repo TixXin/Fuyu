@@ -37,6 +37,7 @@ const runs: ActionRunParams[] = [];
 const toggles: { id: string; enabled: boolean }[] = [];
 const schedules = new Map<string, ActionScheduleEntry>();
 const scheduleRuns: string[] = [];
+let schedulesUnreadable = false;
 let nextScheduleSeq = 1;
 
 const entryOf = (doc: Doc): ActionEntry => {
@@ -89,7 +90,10 @@ const provider = windowServices.provide(actionsV1, {
   secrets: () => ({ names: [], missing: [] }),
   setSecret: () => ({ names: [], missing: [] }),
   removeSecret: () => ({ names: [], missing: [] }),
-  listSchedules: () => ({ schedules: [...schedules.values()] }),
+  listSchedules: () => {
+    if (schedulesUnreadable) throw Object.assign(new Error("unreadable"), { code: "schedules-unreadable" });
+    return { schedules: [...schedules.values()] };
+  },
   saveSchedule: ({ schedule }: { schedule: ActionScheduleInput }) => {
     const id = schedule.id ?? `sch_${nextScheduleSeq++}`;
     const existing = schedules.get(id);
@@ -193,6 +197,13 @@ try {
   check(toggles[0].id === "local/aisumm01" && toggles[0].enabled === true, "Its switch calls setEnabled");
   await until(() => list.element.querySelector("[data-action-id='local/aisumm01']")?.getAttribute("data-enabled") === "true", "the row to turn on");
 
+  schedulesUnreadable = true;
+  provider.emit("changed", { ids: [] });
+  await until(() => [...list.element.querySelectorAll("[role='alert']")].some((alert) => alert.textContent === t.schedule.unreadable), "the unreadable schedules notice");
+  check(!list.element.textContent?.includes(t.schedule.empty), "Schedule: unreadable schedules are not shown as an empty list");
+  schedulesUnreadable = false;
+  provider.emit("changed", { ids: [] });
+  await until(() => list.element.textContent?.includes(t.schedule.empty), "the schedules after they can be read again");
   const addScheduleButton = [...list.element.querySelectorAll<HTMLButtonElement>(".settings-link-button")].find((button) => button.textContent?.includes(t.schedule.add));
   await click(addScheduleButton);
   await until(() => list.element.querySelector("[data-schedule-editor='true']"), "the schedule editor");

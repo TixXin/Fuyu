@@ -114,3 +114,54 @@ fn a_place_saved_before_screens_were_recorded_is_found_by_its_coordinates() {
     assert_eq!((placed.x, placed.y, placed.screen), (old.x, old.y, Some(EXTERNAL.mark())));
     assert_eq!(settled(at(old), &[LAPTOP], W).placed_position(), None);
 }
+
+#[test]
+fn widening_the_stage_shifts_by_the_scale_of_the_screen_the_island_is_on() {
+    let right_200 = Screen { frame: (1920, 0, 3840, 2160), work: (1920, 0, 3840, 2120), scale: 2.0, ..EXTERNAL };
+    let near_right_edge = settled(at(free(1400, 300)), &[LAPTOP, right_200], W);
+    assert_eq!(shift_between(near_right_edge, &[LAPTOP, right_200], W, 1180.0), Some(-180));
+    let away = settled(at(free(5000, 300)), &[LAPTOP], W);
+    assert_eq!(shift_between(away, &[LAPTOP], W, 1180.0), None);
+}
+
+#[test]
+fn identical_screens_stacked_on_each_other_are_told_apart() {
+    let lower = Screen { frame: (1920, 1440, 2560, 1440), work: (1920, 1440, 2560, 1400), ..EXTERNAL };
+    let screens = [LAPTOP, EXTERNAL, lower];
+    for position in [bottom(lower, 3200), right(lower, 0.5)] {
+        let placed = settled(at(position), &screens, W).placed_position().expect("on the lower screen");
+        assert!(placed.y >= 1440, "{placed:?}");
+    }
+    let mut no_top = bottom(lower, 3200);
+    no_top.screen = no_top.screen.map(|mark| PositionScreen { top: None, ..mark });
+    assert!(settled(at(no_top), &screens, W).placed_position().is_some_and(|placed| placed.y >= 1440));
+}
+
+#[test]
+fn what_is_saved_for_one_of_two_identical_screens_does_not_land_on_the_other_after_a_restart() {
+    let twin = Screen { frame: (4480, 0, 2560, 1440), work: (4480, 0, 2560, 1400), ..EXTERNAL };
+    let dropped = at(bottom(twin, 5760));
+    let settled_once = settled(dropped, &[LAPTOP, EXTERNAL, twin], W);
+    let saved = to_save_again(dropped, settled_once).expect("the page saves the new mark");
+    let stored = serde_json::to_string(&saved).unwrap();
+    let restored = settled(at(serde_json::from_str(&stored).unwrap()), &[LAPTOP, EXTERNAL], W);
+    assert_eq!((restored.placed_position(), restored.custom_position), (None, Some(saved)));
+    let both = settled(restored, &[LAPTOP, EXTERNAL, twin], W);
+    assert_eq!(both.placed_position().map(|position| center_x(position, 1.0)), Some(5760.0));
+    assert_eq!(to_save_again(settled_once, settled(settled_once, &[LAPTOP, EXTERNAL, twin], W)), None);
+}
+
+#[test]
+fn a_screen_list_that_is_empty_for_a_moment_decides_nothing() {
+    let docked = settled(at(bottom(EXTERNAL, 3200)), &[LAPTOP, EXTERNAL], W);
+    let blink = settled(docked, &[], W);
+    assert_eq!((blink.placed_position(), blink.attached_edge), (docked.placed_position(), Some(Edge::Bottom)));
+}
+
+#[test]
+fn a_saved_mark_without_a_top_is_still_read() {
+    let old = r#"{"x":550,"y":580,"edge":"bottom","screen":{"id":2,"left":1920,"width":2560,"scale":1.0}}"#;
+    let position: IslandPosition = serde_json::from_str(old).unwrap();
+    assert_eq!(position.screen.map(|mark| (mark.id, mark.top)), Some((2, None)));
+    assert_eq!(serde_json::to_string(&position).unwrap(), old);
+}

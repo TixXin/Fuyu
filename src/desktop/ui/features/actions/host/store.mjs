@@ -1,5 +1,6 @@
 import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { describeRestore, readDataFile, writeDataFile } from "../../../../../../packages/plugin-base/src/host/data-file.mjs";
 import { ACTION_SUFFIX, checkActionText } from "../../../../../../packages/plugin-market/src/actions/index.mjs";
 
 export const ACTIONS_DIR = "actions";
@@ -71,7 +72,15 @@ export function serialize(doc) {
   return `${JSON.stringify(doc, null, 2)}\n`;
 }
 
-export function createActionStore(dataDir) {
+const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+
+function parseState(raw) {
+  if (!isObject(raw)) throw new Error("it is not an object");
+  const part = (name) => (isObject(raw[name]) ? raw[name] : {});
+  return { version: 1, confirmed: part("confirmed"), params: part("params"), disabled: part("disabled"), imported: part("imported"), revoked: part("revoked"), pluginSaved: part("pluginSaved"), owners: part("owners") };
+}
+
+export function createActionStore(dataDir, { log = () => {}, now = Date.now } = {}) {
   const dir = join(dataDir, ACTIONS_DIR);
   const stateFile = join(dataDir, STATE_FILE);
 
@@ -135,18 +144,18 @@ export function createActionStore(dataDir) {
   };
 
   const readState = async () => {
-    try {
-      const value = JSON.parse(await readFile(stateFile, "utf8"));
-      const object = (item) => (item && typeof item === "object" && !Array.isArray(item) ? item : {});
-      return { version: 1, confirmed: object(value?.confirmed), params: object(value?.params), disabled: object(value?.disabled), imported: object(value?.imported), revoked: object(value?.revoked), pluginSaved: object(value?.pluginSaved) };
-    } catch {
-      return { version: 1, confirmed: {}, params: {}, disabled: {}, imported: {}, revoked: {}, pluginSaved: {} };
+    const found = readDataFile(stateFile, parseState, { now });
+    if (found.state === "unreadable" && !found.restored) {
+      log(`could not read ${stateFile}: ${found.problem?.message ?? found.problem}`);
+      throw actionError("state-unreadable", "the saved choices about actions cannot be read right now, so nothing was changed");
     }
+    if (found.problem) log(describeRestore(stateFile, found));
+    return found.value ?? parseState({});
   };
 
   const writeState = async (state) => {
     await mkdir(dataDir, { recursive: true });
-    await writeAtomic(stateFile, serialize(state));
+    writeDataFile(stateFile, serialize(state), parseState, { now });
   };
 
   const pruneTemps = async (options) => {

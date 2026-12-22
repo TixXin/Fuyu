@@ -1,6 +1,7 @@
+use fuyu_base::log_redact::redact_sensitive;
 use fuyu_kernel::agent_status::notices::{
     detect::AlertKind,
-    push::{cc_connect_text, detail_of, push_body, takeover_commands, takeover_hint, Push},
+    push::{cc_connect_text, chat_body, detail_of, takeover_commands, takeover_hint, Push},
     toast::{heading, title_of},
 };
 
@@ -16,7 +17,7 @@ async fn send_one(push: Push, settings: &AgentPushSettings, locale: Locale) -> R
         return Ok(());
     }
     let agent = provider_label(push.session.provider);
-    let title = title_of(&push.session).unwrap_or_else(|| agent.to_owned());
+    let title = title_of(&push.session).map(|title| redact_sensitive(&title)).unwrap_or_else(|| agent.to_owned());
     let what = heading(push.kind, agent, locale);
     if settings.channel == AgentPushChannel::Bark {
         return send_bark(settings, title, what).await;
@@ -32,7 +33,7 @@ async fn send_one(push: Push, settings: &AgentPushSettings, locale: Locale) -> R
     }
     let from = push.session.remote_host.as_ref().map(|host| format!("{host} · ")).unwrap_or_default();
     let top = format!("{from}{title} · {what}");
-    let body = push_body(&push, &detail);
+    let body = chat_body(&push, &detail, settings.title_only);
     let route = settings.route(&host);
     let mut failed = None;
     for chat in route.chats {

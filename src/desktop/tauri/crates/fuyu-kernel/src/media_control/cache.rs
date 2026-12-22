@@ -5,6 +5,8 @@ use std::{
     sync::{Mutex, PoisonError},
 };
 
+use super::timeline_clock::usable_rate;
+
 pub const COALESCE_MS: u64 = 80;
 pub const TIMELINE_MIN_EMIT_MS: i64 = 5_000;
 pub const TIMELINE_SEEK_JUMP_MS: i64 = 1_200;
@@ -33,10 +35,11 @@ pub fn merge_burst(current: BurstSignal, incoming: BurstSignal) -> BurstSignal {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TimelineSample {
     pub position_ms: i64,
     pub duration_ms: i64,
+    pub rate: f64,
     pub at_ms: i64,
 }
 
@@ -73,8 +76,9 @@ impl TimelineGate {
                 (Some(prev), Some(next)) => {
                     let wall_delta = (next.at_ms - prev.at_ms).max(0);
                     let pos_delta = next.position_ms - prev.position_ms;
+                    let expected = (wall_delta as f64 * usable_rate(prev.rate)).round() as i64;
                     let jumped = next.duration_ms != prev.duration_ms
-                        || (pos_delta - wall_delta).abs() >= TIMELINE_SEEK_JUMP_MS;
+                        || (pos_delta - expected).abs() >= TIMELINE_SEEK_JUMP_MS;
                     entry.sample = Some(next);
                     jumped || due
                 }

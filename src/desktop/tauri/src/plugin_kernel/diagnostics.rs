@@ -55,7 +55,7 @@ fn window_reports(app: &AppHandle) -> Vec<Value> {
 pub(crate) fn collect(app: &AppHandle) -> Value {
     json!({
         "pid": std::process::id(),
-        "rust": super::builtins::get_builtin_plugins(),
+        "rust": super::builtins::current(),
         "host": host_usage(),
         "windows": window_reports(app),
     })

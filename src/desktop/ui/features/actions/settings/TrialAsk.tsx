@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import type { ActionRunParams, ActionRunResult } from "@fuyu/plugin-services";
 import { SettingsInput } from "../../../components/settings/SettingsInput";
 import { useErrorText, useLocale, useTranslation } from "../../../i18n";
+import { authorLine } from "../island/runModel.ts";
 import { textOf } from "./draft.ts";
 import { actionsClient } from "./useActionList.ts";
 
@@ -11,7 +12,9 @@ type ParamValue = string | number | boolean;
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 export function TrialAsk({ actionId, result, extra, onContinue }: { actionId: string; result: ActionRunResult; extra: Extra; onContinue: (extra: Extra) => void }) {
-  const t = useTranslation().settings.actions;
+  const translation = useTranslation();
+  const t = translation.settings.actions;
+  const confirmText = translation.actions.confirm;
   const errorText = useErrorText();
   const { locale } = useLocale();
   const lang = locale === "en" ? "en" : "zh-CN";
@@ -97,9 +100,11 @@ export function TrialAsk({ actionId, result, extra, onContinue }: { actionId: st
 
   const confirm = result.confirm;
   if (result.state !== "needs-confirm" || !confirm) return null;
+  const author = authorLine(confirm, lang, confirmText);
   return (
     <div className="actions-trial__ask" data-ask="confirm">
       <span className="actions-trial__ask-title">{t.trialConfirm}</span>
+      {author ? <span className="actions-summary__caption">{author}</span> : null}
       <ul className="actions-summary__list">
         {confirm.sentences.map((sentence, at) => (
           <li key={at}>{sentence[lang]}</li>

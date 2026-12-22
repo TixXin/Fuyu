@@ -44,11 +44,13 @@ fn masked_entries_expire_after_the_chosen_minutes_unless_kept() {
 #[test]
 fn an_image_masked_for_the_text_in_it_never_expires_as_a_secret() {
     let now = 10 * 60 * 1000;
-    let mut image = item("shot", 0, false, true);
-    image.kind = ClipboardHistoryItemKind::Image;
-    assert!(!secret_expired(&image, 10, now));
-    image.private = true;
-    assert!(secret_expired(&image, 10, now));
+    for kind in [ClipboardHistoryItemKind::Image, ClipboardHistoryItemKind::Files] {
+        let mut image = item("shot", 0, false, true);
+        image.kind = kind;
+        assert!(!secret_expired(&image, 10, now));
+        image.private = true;
+        assert!(secret_expired(&image, 10, now));
+    }
 }
 
 #[test]

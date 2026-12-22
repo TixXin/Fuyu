@@ -155,7 +155,8 @@ pub fn set_island_edge(app: AppHandle, edge: DockTarget) -> Result<(), String> {
         *state
     });
     apply_stage_geometry(&window, state, false)?;
-    let _ = window.emit(super::ISLAND_POSITION_CHANGED_EVENT, nominal_position(&window, position));
+    let placed = read_window_state().placed_position().unwrap_or(position);
+    let _ = window.emit(super::ISLAND_POSITION_CHANGED_EVENT, nominal_position(&window, placed));
     Ok(())
 }
 

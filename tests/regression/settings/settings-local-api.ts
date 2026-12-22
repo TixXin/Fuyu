@@ -117,4 +117,12 @@ export async function checkLocalApiNotify(check: (condition: unknown, message: s
     (resetRow()?.textContent ?? "").includes("AppData\\Roaming\\com.tixxin.fuyu\\local-api.json"),
     "When the copy for older tools keeps the old token, the row says which file it is",
   );
+  const panel = resetRow()!.closest<HTMLElement>(".settings-group")!;
+  panel.style.width = "300px";
+  const note = resetRow()!.querySelector<HTMLElement>(".settings-row__text")!;
+  check(
+    note.scrollWidth <= note.clientWidth + 1 && resetRow()!.scrollWidth <= resetRow()!.clientWidth + 1,
+    `The path wraps in a narrow window instead of spilling out (${note.scrollWidth} in ${note.clientWidth})`,
+  );
+  panel.style.width = "";
 }

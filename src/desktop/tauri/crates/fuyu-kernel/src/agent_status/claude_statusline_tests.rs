@@ -2,7 +2,7 @@ use std::fs;
 
 use serde_json::{json, Value};
 
-use super::{install, is_ours, never_installed, parse_context_window, parse_snapshot, read_usage, uninstall, NEXT_FILE_NAME, SCRIPT_FILE_NAME, SNAPSHOT_FILE_NAME};
+use super::{install, is_ours, never_installed, parse_context_window, parse_snapshot, read_usage, script_outdated, uninstall, INSTALLED_FILE_NAME, NEXT_FILE_NAME, SCRIPT_FILE_NAME, SNAPSHOT_FILE_NAME};
 use crate::agent_status::usage::{needs_fallback, newest, UsageSource};
 
 fn temp_dir(name: &str) -> std::path::PathBuf {
@@ -38,6 +38,108 @@ fn install_wraps_the_existing_status_line_and_uninstall_puts_it_back() {
     let restored = settings(&settings_path);
     assert_eq!(restored["statusLine"], json!({ "type": "command", "command": "~/bin/my-line --x", "padding": 1 }));
     assert!(!dir.join(NEXT_FILE_NAME).exists());
+}
+
+fn refuses_and_changes_nothing(dir: &std::path::Path, settings_path: &std::path::Path) {
+    assert!(install(settings_path, dir).is_err());
+    assert!(uninstall(settings_path, dir).is_err());
+    assert!(!dir.join(SCRIPT_FILE_NAME).exists() && !dir.join(INSTALLED_FILE_NAME).exists(), "nothing is written before the settings are read");
+}
+
+#[test]
+fn settings_that_cannot_be_read_are_left_alone() {
+    let dir = temp_dir("unreadable");
+    let settings_path = dir.join("settings.json");
+    let utf16: Vec<u8> = [0xff, 0xfe].into_iter().chain("{\"theme\":\"dark\"}".encode_utf16().flat_map(u16::to_le_bytes)).collect();
+    for bytes in [b"{\"note\":\"\xd6\xd0\"}".to_vec(), utf16, b"{ \"theme\": ".to_vec(), b"[]".to_vec()] {
+        fs::write(&settings_path, &bytes).unwrap();
+        assert!(install(&settings_path, &dir).is_err());
+        assert_eq!(fs::read(&settings_path).unwrap(), bytes);
+        assert!(!dir.join(SCRIPT_FILE_NAME).exists());
+    }
+
+    for empty in ["", " \n", "\u{feff}", "\u{feff}\n"] {
+        fs::write(&settings_path, empty).unwrap();
+        install(&settings_path, &dir).unwrap();
+        assert!(is_ours(settings(&settings_path)["statusLine"]["command"].as_str().unwrap()));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn settings_without_read_permission_are_left_alone() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = temp_dir("denied");
+    let settings_path = dir.join("settings.json");
+    fs::write(&settings_path, "{\"theme\":\"dark\"}").unwrap();
+    fs::set_permissions(&settings_path, fs::Permissions::from_mode(0o000)).unwrap();
+    if fs::read(&settings_path).is_ok() {
+        return;
+    }
+    refuses_and_changes_nothing(&dir, &settings_path);
+    fs::set_permissions(&settings_path, fs::Permissions::from_mode(0o644)).unwrap();
+    assert_eq!(fs::read_to_string(&settings_path).unwrap(), "{\"theme\":\"dark\"}");
+}
+
+#[cfg(windows)]
+#[test]
+fn settings_another_program_holds_are_left_alone() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let dir = temp_dir("held");
+    let settings_path = dir.join("settings.json");
+    fs::write(&settings_path, "{\"theme\":\"dark\"}").unwrap();
+    let held = fs::OpenOptions::new().read(true).share_mode(0).open(&settings_path).unwrap();
+    refuses_and_changes_nothing(&dir, &settings_path);
+    drop(held);
+    assert_eq!(fs::read_to_string(&settings_path).unwrap(), "{\"theme\":\"dark\"}");
+}
+
+#[test]
+fn an_older_script_counts_as_outdated_only_while_it_is_in_use() {
+    let dir = temp_dir("outdated");
+    let settings_path = dir.join("settings.json");
+    let outdated = || script_outdated(fs::read_to_string(&settings_path).ok().as_deref(), &dir);
+    assert!(!outdated(), "nothing is installed yet");
+    install(&settings_path, &dir).unwrap();
+    assert!(!outdated());
+    fs::write(dir.join(SCRIPT_FILE_NAME), "from an older version").unwrap();
+    assert!(outdated());
+    install(&settings_path, &dir).unwrap();
+    assert!(!outdated());
+    fs::remove_file(dir.join(SCRIPT_FILE_NAME)).unwrap();
+    assert!(outdated(), "a missing script is put back");
+    uninstall(&settings_path, &dir).unwrap();
+    assert!(!outdated());
+}
+
+#[cfg(windows)]
+#[test]
+fn the_script_leaves_the_terminals_code_page_alone() {
+    use std::{os::windows::process::CommandExt, process::Command};
+
+    let dir = temp_dir("console 钩子");
+    install(&dir.join("settings.json"), &dir).unwrap();
+    fs::write(dir.join(NEXT_FILE_NAME), "echo 状态行").unwrap();
+    let text = json!({ "cwd": "D:\\项目😀", "rate_limits": { "five_hour": { "used_percentage": 7 } } }).to_string();
+    let input = dir.join("input.json");
+    fs::write(&input, &text).unwrap();
+    let line = format!(
+        "chcp 437 >nul & powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"{}\" < \"{}\" & \
+         powershell.exe -NoProfile -Command \"[Console]::InputEncoding.CodePage; [Console]::OutputEncoding.CodePage\"",
+        dir.join(SCRIPT_FILE_NAME).display(),
+        input.display()
+    );
+    let out = Command::new("cmd.exe")
+        .raw_arg(format!("/d /s /c \"{line}\""))
+        .env_remove("FOCUSD_AGENT_STATUS_DIR")
+        .creation_flags(crate::agent_status::command_flags::CREATE_NO_WINDOW)
+        .output()
+        .unwrap();
+    let printed = String::from_utf8_lossy(&out.stdout);
+    let words: Vec<&str> = printed.split_whitespace().collect();
+    assert_eq!(words[words.len() - 2..], ["437", "437"], "{printed}");
+    assert!(words.len() > 2, "the wrapped status line is still shown");
+    assert_eq!(fs::read_to_string(dir.join(SNAPSHOT_FILE_NAME)).unwrap(), text);
 }
 
 #[test]

@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
-use tauri::{Monitor, WebviewWindow};
+use tauri::{Emitter, Monitor, WebviewWindow};
 
 use super::bottom_edge;
-use super::geometry::{half_stage, stage_width, COLLAPSED_ISLAND_HEIGHT, STAGE_WINDOW_HEIGHT};
+use super::geometry::{half_stage, nominal_position, stage_width, COLLAPSED_ISLAND_HEIGHT, STAGE_WINDOW_HEIGHT};
 use super::screen;
 use super::side::{self, Rect};
 use super::state::{mutate_window_state, read_window_state, Edge, IslandPosition, IslandWindowState};
@@ -11,6 +11,8 @@ use super::state::{mutate_window_state, read_window_state, Edge, IslandPosition,
 pub struct PositionScreen {
     pub(super) id: u32,
     pub(super) left: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) top: Option<i32>,
     pub(super) width: i32,
     pub(super) scale: f64,
 }
@@ -50,7 +52,7 @@ impl Screen {
     }
 
     pub(super) fn mark(self) -> PositionScreen {
-        PositionScreen { id: self.id, left: self.frame.0, width: self.frame.2, scale: self.scale }
+        PositionScreen { id: self.id, left: self.frame.0, top: Some(self.frame.1), width: self.frame.2, scale: self.scale }
     }
 
     fn holds(self, position: IslandPosition, stage_width: f64) -> bool {
@@ -69,12 +71,16 @@ fn is_docked(position: IslandPosition) -> bool {
 }
 
 fn marked(mark: PositionScreen, screens: &[Screen]) -> Option<usize> {
-    let mut same = screens.iter().enumerate().filter(|(_, screen)| mark.id != 0 && screen.id == mark.id);
-    let first = same.next()?;
-    if same.next().is_none() {
-        return Some(first.0);
-    }
-    screens.iter().position(|screen| screen.id == mark.id && (screen.frame.0, screen.frame.2) == (mark.left, mark.width))
+    let only = |fits: &dyn Fn(&Screen) -> bool| {
+        let mut same = (0..screens.len()).filter(|index| mark.id != 0 && screens[*index].id == mark.id && fits(&screens[*index]));
+        same.next().filter(|_| same.next().is_none())
+    };
+    only(&|_| true).or_else(|| {
+        only(&|screen| {
+            let (left, top, width, _) = screen.frame;
+            (left, width) == (mark.left, mark.width) && mark.top.is_none_or(|marked| marked == top)
+        })
+    })
 }
 
 fn screen_for(position: IslandPosition, screens: &[Screen], stage_width: f64) -> Option<usize> {
@@ -104,6 +110,9 @@ fn docked_on(position: IslandPosition, screen: Screen, stage_width: f64) -> Isla
 }
 
 pub(super) fn settled(state: IslandWindowState, screens: &[Screen], stage_width: f64) -> IslandWindowState {
+    if screens.is_empty() {
+        return state;
+    }
     let Some(saved) = state.custom_position else {
         return IslandWindowState { absent_position: None, ..state };
     };
@@ -143,14 +152,24 @@ pub(super) fn settle(window: &WebviewWindow, state: IslandWindowState) -> Island
     }
     let monitors = window.available_monitors().unwrap_or_default();
     let next = settled(state, &screens(&monitors), stage_width());
+    let mut kept = false;
     mutate_window_state(|current| {
         if current.custom_position == state.custom_position && !current.is_dragging {
             current.custom_position = next.custom_position;
             current.absent_position = next.absent_position;
+            kept = true;
         }
         *current
     });
+    if let Some(position) = to_save_again(state, next).filter(|_| kept) {
+        let _ = window.emit(super::ISLAND_POSITION_CHANGED_EVENT, nominal_position(window, position));
+    }
     next
+}
+
+pub(super) fn to_save_again(before: IslandWindowState, after: IslandWindowState) -> Option<IslandPosition> {
+    let id = |position: IslandPosition| position.screen.map(|mark| mark.id);
+    after.placed_position().filter(|position| is_docked(*position) && before.custom_position.and_then(id) != id(*position))
 }
 
 pub(super) fn placed_monitor(window: &WebviewWindow, state: IslandWindowState) -> Option<Monitor> {
@@ -160,10 +179,18 @@ pub(super) fn placed_monitor(window: &WebviewWindow, state: IslandWindowState) -
     Some(monitors.swap_remove(index))
 }
 
-pub(super) fn position_scale(window: &WebviewWindow) -> f64 {
-    let state = read_window_state();
-    let placed = if state.is_dragging { None } else { placed_monitor(window, state) };
-    placed.map_or_else(|| screen::window_scale(window).unwrap_or(1.0), |monitor| screen::monitor_scale(&monitor))
+pub(super) fn width_shift(window: &WebviewWindow, previous: f64, next: f64) -> i32 {
+    let monitors = window.available_monitors().unwrap_or_default();
+    shift_between(read_window_state(), &screens(&monitors), previous, next).unwrap_or_else(|| {
+        let scale = screen::window_scale(window).unwrap_or(1.0);
+        half_stage(previous, scale) - half_stage(next, scale)
+    })
+}
+
+pub(super) fn shift_between(state: IslandWindowState, screens: &[Screen], previous: f64, next: f64) -> Option<i32> {
+    let position = state.placed_position().filter(|_| !state.is_dragging)?;
+    let scale = screens[screen_for(position, screens, previous)?].scale;
+    Some(half_stage(previous, scale) - half_stage(next, scale))
 }
 
 #[cfg(test)]

@@ -4409,6 +4409,7 @@ name = "plugin-base"
 version = "0.0.0"
 dependencies = [
  "inventory",
+ "libc",
  "plugin-base-macros",
  "pollster",
  "reqwest",

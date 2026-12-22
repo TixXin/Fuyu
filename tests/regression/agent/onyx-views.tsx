@@ -11,6 +11,7 @@ import { IslandShell } from "../../../src/desktop/ui/windows/island/IslandShell"
 import { AgentSessionsPanel } from "../../../src/desktop/ui/features/agent-status/AgentSessionsPanel";
 import type { AgentSessionView } from "../../../src/desktop/ui/features/agent-status/agentSettings";
 import type { AgentSessionSummary } from "../../../src/desktop/ui/features/agent-status/api";
+import type { SessionRemoval } from "../../../src/desktop/ui/features/agent-status/useHiddenSessions";
 import { applyDocumentSkin } from "../../../src/desktop/ui/lib/theme/useWindowSkin";
 import { until } from "../shared/pollUntil";
 
@@ -71,10 +72,13 @@ const FEATURES = {
 
 const VIEWS: readonly AgentSessionView[] = ["minimal", "split", "bento", "projects"];
 
-function Fixture() {
+const ALL_VIEWS: readonly AgentSessionView[] = ["focused", ...VIEWS];
+const REMOVAL: SessionRemoval = { remove: () => {}, removed: null, undo: () => {} };
+
+function Fixture({ views = VIEWS, removal }: { views?: readonly AgentSessionView[]; removal?: SessionRemoval }) {
   return (
     <>
-      {VIEWS.map((view) => (
+      {views.map((view) => (
         <div
           key={view}
           className="onyx-view-stage"
@@ -99,6 +103,7 @@ function Fixture() {
               showModel={true}
               showActivity={true}
               expandChildren={view === "minimal"}
+              removal={removal}
             />
           </IslandShell>
         </div>
@@ -112,7 +117,7 @@ await act(async () => {
   createRoot(document.getElementById("fixture")!).render(
     <StrictMode>
       <I18nProvider>
-        <Fixture />
+        {automated ? <Fixture /> : <Fixture views={ALL_VIEWS} removal={REMOVAL} />}
       </I18nProvider>
     </StrictMode>,
   );
@@ -126,6 +131,39 @@ const check = (condition: unknown, label: string) => {
 };
 
 const stageOf = (view: AgentSessionView) => document.querySelector<HTMLElement>(`[data-onyx-view="${view}"]`)!;
+
+const FADES_ON_HOVER = ".agent-session__time, .agent-session__agent, .agent-split__right";
+
+function coveredByRowButtons(row: HTMLElement) {
+  const buttons = [...row.querySelectorAll<HTMLElement>(":scope > .agent-session__archive, :scope > .agent-session__more .island-list-icon-button")];
+  const boxes = buttons.map((button) => button.getBoundingClientRect());
+  const visible = [...row.querySelectorAll<HTMLElement>("span, i, small, strong")].filter((el) =>
+    !el.closest(`${FADES_ON_HOVER}, .agent-session__more`)
+    && (el.classList.contains("onyx-card__pipe") || [...el.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim())));
+  return visible.filter((el) => {
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && boxes.some((box) => rect.right > box.left - 2 && rect.left < box.right && rect.bottom > box.top + 2 && rect.top < box.bottom - 2);
+  }).map((el) => el.className || el.tagName);
+}
+
+async function checkRowButtons() {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(<I18nProvider><Fixture views={ALL_VIEWS} removal={REMOVAL} /></I18nProvider>));
+  try {
+    await until(() => ALL_VIEWS.every((view) => host.querySelectorAll(`[data-onyx-view="${view}"] .agent-session__archive`).length >= 5), 5000);
+    for (const view of ALL_VIEWS) {
+      const rows = [...host.querySelectorAll<HTMLElement>(`[data-onyx-view="${view}"] li:has(> .agent-session__more)`)];
+      const covered = [...new Set(rows.flatMap(coveredByRowButtons))];
+      const sizes = new Set(rows.flatMap((row) => [...row.querySelectorAll<HTMLElement>(":scope > .agent-session__archive, :scope > .agent-session__more button")].map((el) => el.offsetWidth)));
+      check(covered.length === 0 && sizes.size === 1, `${view}：悬浮时更多和归档按钮一样大，不压住行里的字（${covered.join(", ") || "无"}；宽 ${[...sizes].join(" / ")}）`);
+    }
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+}
 
 async function runChecks() {
   try {
@@ -193,6 +231,7 @@ async function runChecks() {
       }),
       "四种视图在曜石风格下均无横向溢出",
     );
+    if (automated) await checkRowButtons();
 
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
     results.dataset.result = "passed";
@@ -206,5 +245,5 @@ async function runChecks() {
 if (automated) await runChecks();
 else {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: false });
-  results.textContent = "演示：曜石风格下的极简清单、双栏工作台、便当卡片、项目指挥台四种视图。加 ?test=1 运行检查。";
+  results.textContent = "演示：曜石风格下的聚焦、极简清单、双栏工作台、便当卡片、项目指挥台五种视图。加 ?test=1 运行检查。";
 }

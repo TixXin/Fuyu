@@ -1,12 +1,12 @@
 import { onlyReads, READS_BY_ARGUMENT } from "./readOnlyArgs.ts";
 import { isHarmlessAssignment, isPlainVersionQuery } from "./readOnlyEnv.ts";
 import { subcommandOnlyReads } from "./readOnlySubcommands.ts";
-import { readings, scanCommand, type CommandPart, type Words } from "./shell.ts";
+import { CMD, readings, readWords, scanCommand, type CommandPart, type Words } from "./shell.ts";
 import { isHighRisk } from "./triage.ts";
 
 const POSIX_READ_ONLY = new Set([
   "ls", "pwd", "cat", "head", "tail", "less", "more", "wc", "echo", "printf", "which", "whoami",
-  "rg", "grep", "tree", "stat", "file", "du", "df", "date", "env", "printenv", "uname", "hostname",
+  "rg", "grep", "tree", "stat", "file", "du", "df", "date", "uname", "hostname", "nl", "shasum", "jq", "test", "[", "command", "true", "cd",
   "find", "sed", "basename", "dirname", "realpath", "readlink", "cut", "tr", "sort", "uniq", "diff", "cmp", "id", "uptime", "ps",
 ]);
 
@@ -14,7 +14,7 @@ const POWERSHELL_READ_ONLY = new Set([
   "dir", "type", "findstr",
   "get-childitem", "get-content", "get-location", "get-item", "get-itemproperty", "select-string", "test-path", "resolve-path",
   "split-path", "join-path", "get-command", "get-date", "get-host", "get-process", "get-service", "get-variable", "get-alias",
-  "get-help", "get-filehash",
+  "get-help", "get-filehash", "set-location",
   "select-object", "where-object", "measure-object", "format-table", "format-list", "format-wide", "sort-object", "group-object",
   "out-string", "convertto-json", "convertfrom-json", "get-unique", "compare-object",
 ]);
@@ -24,11 +24,17 @@ const POWERSHELL_ALIASES = new Set([
   "select", "where", "measure", "ft", "fl", "fw", "group", "gu", "compare",
 ]);
 
+const CHANGES_FOLDER = new Set(["cd", "set-location"]);
+const COUNTS_ARGUMENTS = new Set(["uniq", "sed", "date", "hostname", "printf", "test", "[", "jq", "command", "cd", "set-location"]);
+const FILE_ENDING = /^\*\.\w+$/;
+const LONE_VARIABLE = /^\$(?:\w+|\{\w+\})$/;
 const SCRIPT_LAUNCHED = /^(npm|pnpm|yarn)\.cmd$/;
 const NETWORK_SHARE = /^[\\/]{2}[^\\/\s]+[\\/]+[^\\/\s]/;
-const HIDDEN_HOME_PATTERN = /^(?:~|\$HOME|\$\{HOME\}|\$env:USERPROFILE)[\\/]\.[^\\/]*[*?[]/i;
+const HIDDEN_PATTERN = /(?:^|[\\/:=])\.[^\\/]*[*?[]/;
+const SECRET_VARIABLE = /\$\{?(?:env:)?\w*(?:TOKEN|SECRET|PASSW|API_?KEY|CREDENTIAL)/i;
+const ENVIRONMENT_DRIVE = /^env:/i;
 
-function wordsOnlyRead({ tokens: all, odd }: Words, piped: boolean, platform: string): boolean {
+function wordsOnlyRead({ tokens: all, odd }: Words, piped: boolean, platform: string, runsOn = false): boolean {
   if (odd || all.length === 0) return false;
   let start = 0;
   while (start < all.length && /^[A-Za-z_]\w*=/.test(all[start].text)) {
@@ -41,27 +47,38 @@ function wordsOnlyRead({ tokens: all, odd }: Words, piped: boolean, platform: st
   const name = SCRIPT_LAUNCHED.exec(lower)?.[1] ?? lower.replace(/\.exe$/, "");
   const args = rest.map((token) => token.text);
   if (args.some((arg) => NETWORK_SHARE.test(arg))) return false;
-  if (isPlainVersionQuery(name, args)) return !piped;
-  const unsettled = rest.some((token) => token.open);
+  if (isPlainVersionQuery(name, runsOn ? args.slice(0, 1) : args)) return !piped;
+  if (runsOn && CHANGES_FOLDER.has(name)) return true;
+  const unsettled = rest.some((token) => token.splits || (token.open && !(name === "find" && FILE_ENDING.test(token.text))));
   const viaSubcommand = subcommandOnlyReads(name, args);
-  if (viaSubcommand !== null) return viaSubcommand && (name === "gh" || !unsettled);
+  if (viaSubcommand !== null) return viaSubcommand && (name === "gh" ? rest.every((token) => !token.splits || LONE_VARIABLE.test(token.text)) : !unsettled);
   if (READS_BY_ARGUMENT.has(name) && unsettled) return false;
   if (name === "sed" && rest.some((token) => token.expands)) return false;
+  if (COUNTS_ARGUMENTS.has(name) && rest.some((token) => token.globs)) return false;
+  if (CHANGES_FOLDER.has(name)) return rest.every((token) => !token.expands) && onlyReads("cd", args);
   if (POSIX_READ_ONLY.has(name)) return onlyReads(name, args);
   return POWERSHELL_READ_ONLY.has(name) || (platform === "win32" && POWERSHELL_ALIASES.has(name));
 }
 
 export function partOnlyReads(part: CommandPart, platform: string): boolean {
   if (/^#(?:\s|$)/.test(part.text)) return true;
-  return readings(part.text).every((words) => wordsOnlyRead(words, part.piped, platform));
+  return readings(part.text, platform).every((words) => wordsOnlyRead(words, part.piped, platform));
 }
 
-export function partIsSensitive(part: CommandPart): boolean {
+export function joinedOnlyReads(part: CommandPart, platform: string): boolean {
+  return wordsOnlyRead(readWords(part.text, CMD), part.piped, platform, true);
+}
+
+export function partIsSensitive(part: CommandPart, platform: string): boolean {
   if (isHighRisk(part.text)) return true;
-  return readings(part.text).some(({ tokens }) => isHighRisk(tokens.map((token) => token.text).join(" ")) || tokens.some((token) => HIDDEN_HOME_PATTERN.test(token.text)));
+  return readings(part.text, platform).some(
+    ({ tokens }) =>
+      isHighRisk(tokens.map((token) => token.text).join(" ")) ||
+      tokens.some((token) => (token.globs && HIDDEN_PATTERN.test(token.text)) || (token.expands && SECRET_VARIABLE.test(token.text)) || ENVIRONMENT_DRIVE.test(token.text)),
+  );
 }
 
 export function isReadOnly(command: string, platform: string = process.platform): boolean {
-  const { parts, unsafe } = scanCommand(command, platform);
-  return !unsafe && parts.length > 0 && parts.every((part) => partOnlyReads(part, platform));
+  const { parts, joined, unsafe } = scanCommand(command, platform);
+  return !unsafe && parts.length > 0 && parts.every((part) => partOnlyReads(part, platform)) && joined.every((part) => joinedOnlyReads(part, platform));
 }

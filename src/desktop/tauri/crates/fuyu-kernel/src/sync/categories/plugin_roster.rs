@@ -1,5 +1,7 @@
 use serde_json::{Map, Value};
 
+use super::config_keys::{listed, take_local};
+
 pub const KEY: &str = "fuyu-market-plugins";
 const MAX_CONFIG_BYTES: usize = 16 * 1024;
 const TOO_LARGE: &str = "tooLarge";
@@ -19,9 +21,11 @@ pub fn syncable(item: &Value) -> Value {
         return Value::Object(next);
     }
     let mut too_large = raw.get("configOmitted").and_then(Value::as_str) == Some(TOO_LARGE);
+    let mut left_out = Vec::new();
     if let Some(config) = raw.get("config").filter(|config| config.is_object()) {
         let mut config = config.clone();
         super::settings::scrub(&mut config);
+        left_out = take_local(&mut config);
         if config.to_string().len() > MAX_CONFIG_BYTES {
             too_large = true;
         } else if config.as_object().is_some_and(|fields| !fields.is_empty()) {
@@ -31,6 +35,10 @@ pub fn syncable(item: &Value) -> Value {
     }
     if too_large {
         next.insert("configOmitted".into(), Value::String(TOO_LARGE.into()));
+    }
+    let left_out = listed(raw.get("configLocal"), left_out);
+    if !left_out.is_empty() {
+        next.insert("configLocal".into(), Value::from(left_out));
     }
     Value::Object(next)
 }
@@ -76,6 +84,26 @@ mod tests {
         assert_eq!(
             syncable(&item),
             json!({ "id": "@fuyu/weather", "source": "market", "enabled": false, "config": { "city": "Hangzhou", "nested": { "units": "celsius" } } })
+        );
+    }
+
+    #[test]
+    fn paths_and_commands_stay_on_the_device_and_only_their_names_travel() {
+        let item = json!({
+            "id": "@fuyu/weather",
+            "enabled": true,
+            "config": { "city": "Hangzhou", "cliPath": "/opt/cc", "command": "cc run", "server": "https://a.example" },
+            "configLocal": ["notesFolder"]
+        });
+        assert_eq!(
+            syncable(&item),
+            json!({
+                "id": "@fuyu/weather",
+                "source": "market",
+                "enabled": true,
+                "config": { "city": "Hangzhou", "server": "https://a.example" },
+                "configLocal": ["cliPath", "command", "notesFolder"]
+            })
         );
     }
 

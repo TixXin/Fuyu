@@ -130,7 +130,7 @@ pub fn parse(text: &str) -> Result<Value, UserError> {
         .and_then(Value::as_array)
         .map(|items| items.iter().filter_map(Value::as_str).take(MAX_LISTED).map(str::to_owned).collect())
         .unwrap_or_default();
-    let plugins = raw.get("plugins").and_then(Value::as_array).map(|items| items.iter().take(MAX_LISTED).filter_map(clean_plugin).collect()).unwrap_or_default();
+    let plugins = raw.get("plugins").and_then(Value::as_array).map(|items| items.iter().take(MAX_LISTED).filter_map(|item| clean_plugin(item, &mut left_out)).collect()).unwrap_or_default();
     let builtins = raw
         .get("builtins")
         .and_then(Value::as_object)

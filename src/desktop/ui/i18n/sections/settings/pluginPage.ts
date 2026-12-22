@@ -86,6 +86,7 @@ export type SettingsPluginPageText = {
     requires: (plugins: string) => string;
     requiresItem: (name: string, found: string | null, off: boolean) => string;
     unreachable: (windows: string) => string;
+    interfaceHeld: string;
     revoked: string;
     revokedFix: (version: string) => string;
     warned: string;
@@ -112,6 +113,7 @@ export type SettingsPluginPageText = {
     getRequired: (name: string) => string;
     updateRequired: (name: string) => string;
     diagnostics: string;
+    trust: string;
     uninstall: string;
     remove: string;
     settings: string;
@@ -195,6 +197,10 @@ export type SettingsPluginPageText = {
       failed: (detail: string) => string;
       settings: (count: number) => string;
       settingsBody: (names: string) => string;
+      setAgain: (detail: string) => string;
+      held: (detail: string) => string;
+      noAddress: string;
+      moveAddresses: string;
       useTheirs: string;
       keepMine: string;
       applying: string;
@@ -286,9 +292,6 @@ export type SettingsPluginPageText = {
       trustedNote: string;
       trust: string;
       untrust: string;
-      confirmNote: string;
-      confirm: string;
-      cancel: string;
     };
     viewInMarket: string;
     uninstall: string;
@@ -532,6 +535,7 @@ export const zhCN: SettingsPluginPageText = {
     requires: (plugins) => `要和${plugins}一起用`,
     requiresItem: (name, found, off) => (off ? `「${name}」（现在关着）` : found ? `「${name}」（装的 v${found} 不合适）` : `「${name}」（还没装）`),
     unreachable: (windows) => `界面文件（${windows}）不在浮屿能读的文件夹里，这部分界面不会显示`,
+    interfaceHeld: "你还没信任它，所以浮屿不加载它的界面，岛上、桌面和设置里都看不到。信任后才加载界面",
     revoked: "市场撤销了这个版本，它不能再打开，建议卸载",
     revokedFix: (version) => `市场撤销了当前版本，已有修复版 v${version}，看看再更新`,
     warned: "市场对这个版本发出了提醒，插件照常运行",
@@ -558,6 +562,7 @@ export const zhCN: SettingsPluginPageText = {
     getRequired: (name) => `去装「${name}」`,
     updateRequired: (name) => `去更新「${name}」`,
     diagnostics: "看看原因",
+    trust: "去信任…",
     uninstall: "卸载…",
     remove: "从浮屿移除…",
     settings: "设置",
@@ -641,6 +646,10 @@ export const zhCN: SettingsPluginPageText = {
       failed: (detail) => `没装上或没改成：${detail}`,
       settings: (count) => `${count} 个插件的设置和另一台设备上的不一样`,
       settingsBody: (names) => `${names}。可以换成那边的设置，也可以保留这台设备上的；换设置时有的插件会重启一次。`,
+      setAgain: (detail) => `这些要在这台电脑上重新设置：${detail}。`,
+      held: (detail) => `这些插件在这台电脑上存着密钥，换设置时先保留本机的服务器地址：${detail}。地址也换掉的话，密钥会发往新地址。`,
+      noAddress: "（没填）",
+      moveAddresses: "地址也一起换",
       useTheirs: "用那边的设置",
       keepMine: "保留本机的",
       applying: "正在应用…",
@@ -728,13 +737,10 @@ export const zhCN: SettingsPluginPageText = {
       blocked: "它在受限的插件进程里运行，这里列出的文件和程序都被拦下了，没有真的读写或运行。",
     },
     trust: {
-      restrictedNote: "这个插件没有经过浮屿审核，所以在受限的插件进程里运行：只能读写自己的文件夹，不能运行程序，也不能用密钥、独立窗口、MCP 工具这类能力。被拦下的操作在「运行情况」的访问记录里。",
+      restrictedNote: "这个插件没有经过浮屿审核，所以在受限的插件进程里运行：只能读写自己的文件夹，不能运行程序，也不能用密钥、独立窗口、MCP 工具这类能力。它的界面也没有加载，信任后才加载界面。被拦下的操作在「运行情况」的访问记录里。",
       trustedNote: "你信任了这个插件：它和浮屿同权运行，能读写你的文件、运行程序。它没有经过市场审核。",
-      trust: "信任它",
+      trust: "信任它…",
       untrust: "取消信任，放回受限运行",
-      confirmNote: "信任以后它和浮屿同权：能读写你的文件、运行程序、用你保存的密钥。它没有经过浮屿市场的审核，只在你确认来源可靠时信任。",
-      confirm: "确认信任",
-      cancel: "取消",
     },
     viewInMarket: "在市场查看",
     uninstall: "卸载",
@@ -994,6 +1000,7 @@ export const en: SettingsPluginPageText = {
     requires: (plugins) => `Works together with ${plugins}`,
     requiresItem: (name, found, off) => (off ? `${name} (turned off)` : found ? `${name} (v${found} installed doesn't fit)` : `${name} (not installed)`),
     unreachable: (windows) => `Its window files (${windows}) are outside the folders Fuyu can read, so those parts won't show`,
+    interfaceHeld: "You haven't trusted it yet, so Fuyu doesn't load its interface: nothing shows on the island, the desktop or in settings. The interface loads once you trust it",
     revoked: "The market revoked this version; it can't be turned on again, and uninstalling is recommended",
     revokedFix: (version) => `This version was revoked, and fix v${version} is available — review before updating`,
     warned: "The market flagged this version; the plugin keeps running",
@@ -1020,6 +1027,7 @@ export const en: SettingsPluginPageText = {
     getRequired: (name) => `Get ${name}`,
     updateRequired: (name) => `Update ${name}`,
     diagnostics: "See why",
+    trust: "Trust…",
     uninstall: "Uninstall…",
     remove: "Remove from Fuyu…",
     settings: "Settings",
@@ -1103,6 +1111,10 @@ export const en: SettingsPluginPageText = {
       failed: (detail) => `Didn't go through: ${detail}`,
       settings: (count) => `${count} ${count === 1 ? "plugin has" : "plugins have"} different settings on another device`,
       settingsBody: (names) => `${names}. Take the settings from over there or keep the ones on this device; some plugins restart once when their settings are replaced.`,
+      setAgain: (detail) => `Set these again on this computer: ${detail}.`,
+      held: (detail) => `These plugins have keys stored on this computer, so their server addresses here are kept: ${detail}. If you change the addresses too, the keys will be sent to the new ones.`,
+      noAddress: "(not set)",
+      moveAddresses: "Change addresses too",
       useTheirs: "Use those settings",
       keepMine: "Keep mine",
       applying: "Applying…",
@@ -1190,13 +1202,10 @@ export const en: SettingsPluginPageText = {
       blocked: "It runs in the restricted plugin process, so the files and programs listed here were blocked, not actually used.",
     },
     trust: {
-      restrictedNote: "Fuyu has not reviewed this plugin, so it runs in the restricted plugin process: it can read and write only its own folders, cannot run programs, and cannot use secrets, plugin windows or MCP tools. What was blocked shows in the access record under Activity.",
+      restrictedNote: "Fuyu has not reviewed this plugin, so it runs in the restricted plugin process: it can read and write only its own folders, cannot run programs, and cannot use secrets, plugin windows or MCP tools. Its interface is not loaded either; it loads once you trust it. What was blocked shows in the access record under Activity.",
       trustedNote: "You trust this plugin: it runs with the same rights as Fuyu and can read and write your files and run programs. It was not reviewed by the market.",
-      trust: "Trust it",
+      trust: "Trust it…",
       untrust: "Stop trusting it, run it restricted",
-      confirmNote: "Once trusted it has the same rights as Fuyu: it can read and write your files, run programs and use your saved secrets. The Fuyu market has not reviewed it; trust it only if you trust where it came from.",
-      confirm: "Trust it",
-      cancel: "Cancel",
     },
     viewInMarket: "View in market",
     uninstall: "Uninstall",

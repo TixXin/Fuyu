@@ -1,3 +1,4 @@
+import { asksWhenStale } from "../../lib/agent-usage/staleCheck.ts";
 import {
   COMPACT_USAGE_BAR_ITEM_ID,
   DEFAULT_COLLAPSED_USAGE_BAR_THRESHOLD,
@@ -70,7 +71,7 @@ export function usageConfig(raw: Readonly<Record<string, unknown>>): UsageConfig
     collapsedBar: normalizeCollapsedUsageBarMode(raw.collapsedBar),
     collapsedBarThreshold: normalizeCollapsedUsageBarThreshold(raw.collapsedBarThreshold),
     askAnthropic: raw.askAnthropic === true,
-    askWhenStale: raw.askWhenStale !== false,
+    askWhenStale: asksWhenStale(raw),
     proxy: typeof raw.proxy === "string" ? raw.proxy : "",
     intervalMinutes: Math.min(USAGE_INTERVAL.max, Math.max(USAGE_INTERVAL.min, interval)),
   };

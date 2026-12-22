@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 
 type LevelSliderProps = {
   level: number | null;
@@ -16,15 +16,16 @@ type LevelSliderProps = {
 const clamp = (level: number) => Math.min(1, Math.max(0, level));
 
 export function LevelSlider({ level, label, title, settable, sendEveryMs, muted, onLevel, onSend, onDragging, children }: LevelSliderProps) {
-  const sent = useRef(0);
+  const sent = useRef(-Infinity);
   const dragged = useRef<number | null>(null);
+  const pointer = useRef<number | null>(null);
   const active = settable && level !== null;
   const percent = Math.round((level ?? 0) * 100);
   const change = (next: number, force = false) => {
     const value = clamp(next);
     dragged.current = value;
     onLevel(value);
-    const now = Date.now();
+    const now = performance.now();
     if (!force && now - sent.current < sendEveryMs) return;
     sent.current = now;
     onSend(value);
@@ -36,23 +37,27 @@ export function LevelSlider({ level, label, title, settable, sendEveryMs, muted,
   const onPointerDown = (event: PointerEvent<HTMLElement>) => {
     if (!active) return;
     event.stopPropagation();
+    if (pointer.current !== null && pointer.current !== event.pointerId && !event.isPrimary) return;
     event.currentTarget.setPointerCapture(event.pointerId);
+    pointer.current = event.pointerId;
     onDragging?.(true);
     change(levelAt(event), true);
   };
   const onPointerMove = (event: PointerEvent<HTMLElement>) => {
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) change(levelAt(event));
+    if (pointer.current === event.pointerId) change(levelAt(event));
   };
-  const onPointerEnd = (event: PointerEvent<HTMLElement>) => {
-    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
-    change(levelAt(event), true);
+  const finish = (event: PointerEvent<HTMLElement>, last: number | null) => {
+    if (pointer.current !== event.pointerId) return;
+    pointer.current = null;
+    if (last !== null) change(last, true);
     onDragging?.(false);
   };
-  const onPointerCancel = (event: PointerEvent<HTMLElement>) => {
-    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
-    if (dragged.current !== null) change(dragged.current, true);
+  const onPointerCut = (event: PointerEvent<HTMLElement>) => finish(event, dragged.current);
+  useEffect(() => {
+    if (settable || pointer.current === null) return;
+    pointer.current = null;
     onDragging?.(false);
-  };
+  }, [onDragging, settable]);
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (!active || level === null) return;
     const step = event.key === "ArrowUp" || event.key === "ArrowRight" ? 0.05 : event.key === "ArrowDown" || event.key === "ArrowLeft" ? -0.05 : 0;
@@ -82,8 +87,9 @@ export function LevelSlider({ level, label, title, settable, sendEveryMs, muted,
       data-muted={muted || undefined}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
-      onPointerUp={onPointerEnd}
-      onPointerCancel={onPointerCancel}
+      onPointerUp={(event) => finish(event, levelAt(event))}
+      onPointerCancel={onPointerCut}
+      onLostPointerCapture={onPointerCut}
       onKeyDown={onKeyDown}
     >
       <b style={{ height: `${percent}%` }} />

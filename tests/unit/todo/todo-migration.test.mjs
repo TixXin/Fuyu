@@ -178,8 +178,8 @@ test("queued saves skip unchanged fields, merge while writing and retry failures
   assert.deepEqual(writes[2], { dailyNote: "ab", date: "2026-11-06", baseRevision: 1 }, "a failed write is retried");
   assert.equal(todoFileData().dailyNote, "ab");
 
-  setTodoStoreNotice("reimported");
-  assert.equal(takeTodoStoreNotice(), "reimported");
+  setTodoStoreNotice({ kind: "reimported" });
+  assert.deepEqual(takeTodoStoreNotice(), { kind: "reimported" });
   assert.equal(takeTodoStoreNotice(), null);
 });
 

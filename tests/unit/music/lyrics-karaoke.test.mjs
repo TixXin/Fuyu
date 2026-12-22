@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { karaokeWords, lineKaraoke } from "../../../src/desktop/ui/features/media/lyrics/lrc.ts";
 import { karaokeLook, plainLyricLook } from "../../../src/desktop/ui/features/media/lyrics/lyricsSettings.ts";
+import { useCurrentLyric } from "../../../src/desktop/ui/features/media/lyrics/useCurrentLyric.ts";
 import { normalizeSettings } from "../../../src/desktop/ui/lib/settings/settings.ts";
 
 test("a line's own word times are used as they are", () => {
@@ -86,4 +89,17 @@ test("with word highlight on but no fake fill, a line without word times scrolls
   const words = [{ startMs: 0, endMs: 500, text: "有" }];
   assert.equal(lineKaraoke({ timeMs: 0, text: "有", words }, 3_000, { even: false, look, plain }).look, look);
   assert.equal(lineKaraoke({ timeMs: 0, text: "没有" }, 3_000, null), undefined);
+});
+
+test("a reading newer than the hook's own clock is not counted twice by the word highlight", () => {
+  const updatedAt = Date.now() + 5_000;
+  const media = { playbackStatus: "playing", positionMs: 10_500, durationMs: 200_000, updatedAt, playbackRate: 2 };
+  let current;
+  const Probe = () => {
+    current = useCurrentLyric([{ timeMs: 10_000, text: "而风声 吹到" }], media, 0, true, { even: true, look: { fill: "smooth" } });
+    return null;
+  };
+  renderToStaticMarkup(createElement(Probe));
+  assert.equal(current.karaoke.positionMs, 10_500);
+  assert.equal(current.karaoke.sampledAt, updatedAt);
 });

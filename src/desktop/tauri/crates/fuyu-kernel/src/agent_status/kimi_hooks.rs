@@ -1,7 +1,7 @@
 use std::{fs, path::Path};
 
 use super::codex_hooks::{
-    agent_running_command, agent_running_command_with, agent_status_command, remove_hook_blocks, toml_basic_string,
+    agent_running_command, agent_running_command_with, agent_status_command, remove_hook_blocks, tables_of_others, toml_basic_string,
 };
 use super::harness::HookEnv;
 use super::hooks_state::HookInstallState;
@@ -33,7 +33,7 @@ pub fn hook_block(running_script: &Path, status_script: &Path) -> String {
 }
 
 pub fn with_block(content: &str, block: &str) -> Result<String, String> {
-    let rest = remove_hook_blocks(content, BLOCK_BEGIN, BLOCK_END, is_hook_table);
+    let rest = remove_hook_blocks(content, BLOCK_BEGIN, BLOCK_END, without_our_hooks);
     if has_inline_hooks(&rest) {
         return Err("Kimi Code config.toml sets hooks as an inline array; the island cannot add [[hooks]] next to it. Move them to [[hooks]] tables first".to_string());
     }
@@ -46,8 +46,8 @@ pub fn with_block(content: &str, block: &str) -> Result<String, String> {
     Ok(next)
 }
 
-fn is_hook_table(line: &str) -> bool {
-    line == "[[hooks]]"
+fn without_our_hooks(block: &str) -> String {
+    tables_of_others(block, |header, table| header == "[[hooks]]" && is_island_hook_text(table))
 }
 
 fn has_inline_hooks(content: &str) -> bool {
@@ -95,7 +95,7 @@ pub fn uninstall_from(dir: &Path) -> Result<(), String> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(format!("Failed to read Kimi Code config.toml: {error}")),
     };
-    let cleaned = remove_hook_blocks(&content, BLOCK_BEGIN, BLOCK_END, is_hook_table);
+    let cleaned = remove_hook_blocks(&content, BLOCK_BEGIN, BLOCK_END, without_our_hooks);
     if cleaned == content {
         return Ok(());
     }

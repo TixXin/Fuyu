@@ -1,11 +1,8 @@
 $ErrorActionPreference = "SilentlyContinue"
 $utf8 = New-Object System.Text.UTF8Encoding $false
-[Console]::InputEncoding = $utf8
-[Console]::OutputEncoding = $utf8
-$OutputEncoding = $utf8
 
 $directory = if ($env:FOCUSD_AGENT_STATUS_DIR) { $env:FOCUSD_AGENT_STATUS_DIR } else { $PSScriptRoot }
-$text = [Console]::In.ReadToEnd()
+$text = (New-Object System.IO.StreamReader([Console]::OpenStandardInput(), $utf8)).ReadToEnd()
 
 if ($text -match '"rate_limits"' -and $text -match '"used_percentage"') {
   $target = Join-Path $directory "claude-statusline.json"
@@ -59,4 +56,7 @@ $writer.Write($text)
 $writer.Close()
 $output = $process.StandardOutput.ReadToEnd()
 $process.WaitForExit()
-[Console]::Out.Write($output)
+$bytes = $utf8.GetBytes([string]$output)
+$stdout = [Console]::OpenStandardOutput()
+$stdout.Write($bytes, 0, $bytes.Length)
+$stdout.Flush()

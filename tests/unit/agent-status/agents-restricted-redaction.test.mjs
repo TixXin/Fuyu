@@ -85,10 +85,6 @@ test("a hand-installed plugin sees agent sessions without their titles, folders 
 
   const island = await host.serviceHub.windowCall("service.call", { service: "agents/v1", method: "sessions", params: null }, "island");
   assert.deepEqual(island.sessions, [ENTRY]);
-
-  let agents = null;
-  await host.ctx.plugin({ name: "pet", apply: (ctx) => void (agents = ctx.services.get(agentsV1)) });
-  assert.deepEqual((await agents.sessions()).sessions, [ENTRY]);
 });
 
 test("agents/v1.usage ignores refresh: true from restricted callers while allowing non-restricted callers to refresh", async () => {
@@ -162,4 +158,48 @@ test("agents/v1.usage ignores refresh: true from restricted callers while allowi
   await provided.usage({ refresh: true }, { plugin: "restricted-local" });
   await provided.usage({ refresh: true }, { plugin: "@fuyu/mobile-bridge" });
   assert.deepEqual(tierCalls, [null, { refresh: true }]);
+});
+
+test("agents/v1.sessions gives titles, folders and last replies only to a plugin the user let read conversations", async () => {
+  const granted = new Set(["granted-reader", "undeclared-reader"]);
+  const plugin = (id, permissions, source = "market") => ({
+    options: { id, [Symbol.for("fuyu.plugin-source")]: { source, declared: { permissions } } },
+  });
+  let provided = null;
+  applyAgents({
+    loader: {
+      entries: () => [
+        plugin("granted-reader", ["agents:transcript"]),
+        plugin("ungranted-reader", ["agents:transcript"]),
+        plugin("undeclared-reader", []),
+        plugin("agents", [], "builtin"),
+      ],
+    },
+    extensions: { define: () => ({ list: () => [], onChange: () => () => undefined, dispose: async () => undefined }) },
+    services: {
+      provide: (def, impl) => {
+        if (def === agentsV1) provided = impl;
+        return { emit: () => {}, onInterest: () => {} };
+      },
+    },
+    rust: {
+      call: async (method, params) => {
+        if (method === "systemControl.grantStatus") return { transcript: granted.has(params.pluginId) };
+        return method === "agents.sessions" ? { sessions: [ENTRY], others: [] } : null;
+      },
+      on: () => {},
+    },
+    effect: () => {},
+    on: () => () => {},
+    commands: { register: () => {} },
+  });
+  const sessionsFor = async (caller) => (await provided.sessions(null, caller)).sessions;
+  const hidden = [{ ...ENTRY, title: null, cwd: null, lastReply: null }];
+  assert.deepEqual(await sessionsFor({ plugin: "ungranted-reader" }), hidden);
+  assert.deepEqual(await sessionsFor({ plugin: "undeclared-reader", window: "island" }), hidden);
+  assert.deepEqual(await sessionsFor({ plugin: "ghost" }), hidden);
+  assert.deepEqual(await sessionsFor({ window: "peer" }), hidden);
+  assert.deepEqual(await sessionsFor({ plugin: "granted-reader" }), [ENTRY]);
+  assert.deepEqual(await sessionsFor({ plugin: "agents" }), [ENTRY]);
+  assert.deepEqual(await sessionsFor({ window: "island" }), [ENTRY]);
 });

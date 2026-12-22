@@ -108,3 +108,28 @@ test("storage snapshots and signatures are reported, not silently used", () => {
   assert.deepEqual(plan.skipped.storage, ["@fuyu/notes"]);
   assert.equal(plan.skipped.signature, true);
 });
+
+test("the preview lists servers the plugins will use, holds the ones a stored key would follow, and names what to set again", () => {
+  const plan = planProfile(
+    profile({
+      plugins: [
+        { id: "@ann/new", source: "market", enabled: true, config: { server: "https://new.example" }, configLocal: ["cliPath"] },
+        { id: "@ann/keyed", source: "market", enabled: true, config: { server: "https://theirs.example", city: "Rome" }, configLocal: ["cliPath", "notesFolder"] },
+        { id: "@ann/same", source: "market", enabled: true, config: { server: "https://same.example" } },
+      ],
+    }),
+    local({
+      installed: [{ id: "@ann/keyed", enabled: true }, { id: "@ann/same", enabled: true }],
+      pluginConfigs: {
+        "@ann/new": { values: {}, hasSecrets: false },
+        "@ann/keyed": { values: { server: "https://mine.example", cliPath: "/opt/cc" }, hasSecrets: true },
+        "@ann/same": { values: { server: "https://same.example" }, hasSecrets: true },
+      },
+    }),
+  );
+  assert.deepEqual(plan.addresses, [
+    { id: "@ann/new", key: "server", value: "https://new.example", current: null, held: false },
+    { id: "@ann/keyed", key: "server", value: "https://theirs.example", current: "https://mine.example", held: true },
+  ]);
+  assert.deepEqual(plan.setAgain, [{ id: "@ann/new", keys: ["cliPath"] }, { id: "@ann/keyed", keys: ["notesFolder"] }]);
+});

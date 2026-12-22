@@ -94,6 +94,7 @@
   "ccConnect.timeout",
   "ccConnect.token",
   "ccConnect.unpack",
+  "ccConnect.untrusted",
   "ccConnect.workDir",
   "ccConnect.workDirCreate",
   "ccConnect.zip",

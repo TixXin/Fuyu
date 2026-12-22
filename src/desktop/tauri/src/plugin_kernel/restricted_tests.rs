@@ -1,4 +1,4 @@
-use super::builtins_file;
+use fuyu_kernel::builtins::builtins_file;
 
 #[test]
 fn trusting_a_plugin_installed_by_hand_writes_trusted_and_untrusting_removes_it() {

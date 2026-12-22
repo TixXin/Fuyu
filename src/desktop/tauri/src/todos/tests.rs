@@ -143,8 +143,9 @@ mod migration_tests {
 
     use super::super::migration::{migrate, plan, prune_reimport_copies, source_hash, LocalTodoKeys, Plan};
     use super::super::model::TodosData;
+    use super::super::recovery::{restore, Notice, REIMPORTED, RESTORED_BACKUP, RESTORED_OLD, STARTED_EMPTY};
     use super::super::service::{patched, TodosChange};
-    use super::super::store::{load, LoadError};
+    use super::super::store::{load, save, LoadError};
     use super::{sample, temp_dir};
 
     fn keys(todos: &str) -> LocalTodoKeys {
@@ -233,7 +234,7 @@ mod migration_tests {
         migrate(&dir, &keys("[v1]"), data("one"), "0.3.0").expect("migrate");
         let before = fs::read_to_string(dir.join("todos.json")).expect("file");
         let (file, notice) = migrate(&dir, &keys("[changed in 0.2.14]"), data("two"), "0.3.0").expect("reimport");
-        assert_eq!((file.data.todos[0].title.as_str(), file.revision, notice), ("two", 1, Some("reimported")));
+        assert_eq!((file.data.todos[0].title.as_str(), file.revision, notice), ("two", 1, Some(Notice::new(REIMPORTED))));
         let copies: Vec<_> = fs::read_dir(&dir).expect("list").map(|e| e.expect("entry").path()).filter(|p| p.to_string_lossy().contains("before-reimport")).collect();
         assert_eq!(copies.len(), 1);
         assert_eq!(fs::read_to_string(&copies[0]).expect("copy"), before);
@@ -286,12 +287,85 @@ mod migration_tests {
     }
 
     #[test]
+    fn a_damaged_file_comes_back_from_the_last_save_instead_of_the_old_storage() {
+        let dir = temp_dir("restore-backup");
+        let path = dir.join("todos.json");
+        let (mut file, _) = migrate(&dir, &keys("[old]"), data("old"), "0.3.0").expect("first start");
+        file.data = sample().data;
+        file.revision = 3;
+        save(&path, &file).expect("save");
+        fs::write(&path, "{ half").expect("damage");
+        let (file, notice) = migrate(&dir, &keys("[old]"), data("old"), "0.3.0").expect("migrate");
+        let notice = notice.expect("the user is told");
+        assert_eq!((file.data.todos[0].title.as_str(), file.revision, notice.kind), ("写报告", 3, RESTORED_BACKUP));
+        assert!(notice.backup_at.is_some());
+        assert_eq!(fs::read_to_string(notice.kept_file.expect("kept")).expect("read"), "{ half");
+        assert_eq!(load(&path).expect("load").expect("present").data, sample().data);
+        assert_eq!(restore(&dir), Ok(None));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_missing_file_comes_back_but_an_unreadable_one_is_left_alone() {
+        let dir = temp_dir("restore-missing");
+        let path = dir.join("todos.json");
+        assert_eq!(restore(&dir), Ok(None));
+        save(&path, &sample()).expect("save");
+        fs::remove_file(&path).expect("remove");
+        let notice = restore(&dir).expect("restore").expect("the user is told");
+        assert_eq!((notice.kind, notice.kept_file), (RESTORED_BACKUP, None));
+        assert_eq!(load(&path).expect("load"), Some(sample()));
+
+        fs::remove_file(&path).expect("remove");
+        fs::create_dir(&path).expect("a folder cannot be read as a file");
+        assert_eq!(restore(&dir), Ok(None));
+        assert!(migrate(&dir, &keys("[old]"), data("old"), "0.3.0").is_err());
+        assert!(path.is_dir());
+        assert_eq!(backups(&dir, "todos.json.bad-"), 0);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_damaged_file_without_a_copy_or_old_data_starts_empty_and_says_so() {
+        let dir = temp_dir("restore-empty");
+        for damaged_copy in [false, true] {
+            fs::write(dir.join("todos.json"), "{}").expect("write");
+            let _ = fs::remove_file(dir.join("todos.json.bak"));
+            if damaged_copy {
+                fs::write(dir.join("todos.json.bak"), "{ half").expect("write");
+            }
+            let empty = TodosData { date: "2026-11-05".into(), ..TodosData::default() };
+            let (_, notice) = migrate(&dir, &LocalTodoKeys::default(), empty, "0.3.0").expect("migrate");
+            assert_eq!(notice.expect("the user is told").kind, STARTED_EMPTY);
+        }
+        assert_eq!(backups(&dir, "todos.json.bad-"), 2);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_file_from_before_backups_gets_one_at_the_next_start() {
+        let dir = temp_dir("restore-first-backup");
+        let path = dir.join("todos.json");
+        fs::write(&path, serde_json::to_string(&sample()).expect("encode")).expect("write");
+        for stale in [None, Some("{ older")] {
+            if let Some(text) = stale {
+                fs::write(dir.join("todos.json.bak"), text).expect("write");
+            }
+            assert_eq!(restore(&dir), Ok(None));
+            assert_eq!(load(&dir.join("todos.json.bak")).expect("load"), Some(sample()));
+        }
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn damaged_files_are_kept_and_newer_or_bad_data_change_nothing() {
         let dir = temp_dir("migrate-damaged");
         fs::write(dir.join("todos.json"), "{ half").expect("write");
         let (file, notice) = migrate(&dir, &keys("[]"), data("one"), "0.3.0").expect("migrate");
-        assert_eq!((file.data.todos.len(), notice), (1, None));
-        assert_eq!(backups(&dir, "todos.before-reimport-"), 1);
+        let notice = notice.expect("the user is told");
+        assert_eq!((file.data.todos.len(), notice.kind, notice.backup_at), (1, RESTORED_OLD, None));
+        assert_eq!(fs::read_to_string(notice.kept_file.expect("kept")).expect("read"), "{ half");
+        assert_eq!(backups(&dir, "todos.json.bad-"), 1);
 
         let newer = json!({ "version": 99, "anything": true }).to_string();
         fs::write(dir.join("todos.json"), &newer).expect("write");

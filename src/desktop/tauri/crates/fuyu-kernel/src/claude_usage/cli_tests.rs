@@ -1,12 +1,13 @@
 use std::{
     fs,
+    sync::Mutex,
     time::{Duration, Instant, SystemTime},
 };
 
 use super::{answer, bundled, request};
 use crate::claude_usage::{
     cached,
-    fallback::{begin, may_try, may_try_manual, pick, Fallback, Login},
+    fallback::{auto_wait, begin, lock, manual_wait, pick, query, Fallback, Login},
     source::{FetchError, Limits},
     UsageError, UsageErrorKind, UsageWindow,
 };
@@ -69,14 +70,59 @@ fn signing_in_ends_the_wait_after_a_signed_out_answer() {
         ..Fallback::default()
     };
     let mut signed_out = waiting(UsageErrorKind::NoCredentials);
-    assert!(!may_try(&signed_out, now, &Login::default()));
-    assert!(!may_try_manual(&signed_out, now, &Login::default()));
-    assert!(may_try(&signed_out, now, &later));
-    assert!(may_try_manual(&signed_out, now, &later));
-    assert!(may_try(&signed_out, now, &Login { account: Some("me".into()), ..Login::default() }));
-    assert!(!may_try(&waiting(UsageErrorKind::RateLimited), now, &later));
-    begin(&mut signed_out, now, later);
+    assert!(!auto_wait(&signed_out, now, &Login::default()).is_zero());
+    assert!(!manual_wait(&signed_out, now, &Login::default()).is_zero());
+    assert!(auto_wait(&signed_out, now, &later).is_zero());
+    assert!(manual_wait(&signed_out, now, &later).is_zero());
+    assert!(auto_wait(&signed_out, now, &Login { account: Some("me".into()), ..Login::default() }).is_zero());
+    assert!(!auto_wait(&waiting(UsageErrorKind::RateLimited), now, &later).is_zero());
+    drop(begin(&mut signed_out, now, later));
     assert_eq!(signed_out.failures, 0);
+}
+
+#[test]
+fn asking_by_hand_skips_the_long_wait_and_says_how_long_the_short_one_is() {
+    let now = Instant::now();
+    let same = Login::default();
+    let state = Fallback {
+        next_try: Some(now + Duration::from_secs(7200)),
+        last_try: Some(now),
+        failures: 4,
+        error: Some(UsageError { kind: UsageErrorKind::NoCredentials, message: String::new() }),
+        ..Fallback::default()
+    };
+    assert_eq!(manual_wait(&state, now + Duration::from_secs(18), &same), Duration::from_secs(42));
+    assert_eq!(manual_wait(&state, now + Duration::from_secs(60), &same), Duration::ZERO);
+    assert_eq!(auto_wait(&state, now + Duration::from_secs(60), &same), Duration::from_secs(7140));
+}
+
+#[test]
+fn asking_again_while_a_check_runs_waits_for_its_answer() {
+    let shared: &'static Mutex<Fallback> = Box::leak(Box::default());
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let running = || lock(shared).turn.running().is_some();
+    let (answer, answered) = tokio::sync::oneshot::channel();
+    let first = runtime.spawn(query(shared, Login::default(), auto_wait, |_| async move { answered.await.unwrap() }));
+    while !running() {
+        std::thread::yield_now();
+    }
+    let second = runtime.spawn(query(shared, Login::default(), manual_wait, |_| async { panic!("asked twice") }));
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(!second.is_finished());
+    answer.send(Ok(Limits { five_hour: Some(UsageWindow { percent: 7.0, resets_at: None }), ..Limits::default() })).unwrap();
+    assert_eq!(runtime.block_on(second).unwrap(), Duration::ZERO);
+    assert!(lock(shared).usage.as_ref().is_some_and(|usage| usage.five_hour.is_some()));
+    runtime.block_on(first).unwrap();
+    assert!(!running());
+
+    lock(shared).last_try = None;
+    let dropped = runtime.spawn(query(shared, Login::default(), manual_wait, |_| std::future::pending()));
+    while !running() {
+        std::thread::yield_now();
+    }
+    dropped.abort();
+    assert!(runtime.block_on(dropped).is_err());
+    assert!(!running(), "a check that was dropped does not block the next one");
 }
 
 #[test]

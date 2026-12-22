@@ -165,7 +165,7 @@ function DesktopWidgetsSettingsSection({ onOpenDesktopWidgetMarket }: { onOpenDe
   };
 
   const handleToggleWidget = (widgetId: string, checked: boolean, pluginId?: string) => {
-    const next = save((current) => toggleDesktopWidget(current, widgetId, checked, undefined, undefined, pluginId));
+    const next = save((current) => toggleDesktopWidget(current, widgetId, checked, undefined, undefined, pluginId, monitors));
     if (checked && pluginId && dormant.some((entry) => entry.plugin === pluginId)) {
       void wakePluginClient(pluginId, "desktop");
     }
@@ -333,10 +333,15 @@ export function registerDesktopWidgetsSettingsBridge(): () => void {
     subscribe: (listener) => subscribeDesktopWidgetsSettings(() => listener()),
     snapshot: readPinSnapshot,
     pinWidget(widgetId, pluginId) {
-      const toggled = toggleDesktopWidget(loadDesktopWidgetsSettings(), widgetId, true, undefined, undefined, pluginId);
-      const next = saveDesktopWidgetsSettings({ ...toggled, enabled: true });
       if (pluginId) void wakePluginClient(pluginId, "desktop");
-      void setDesktopWidgetsEnabled(true, next.monitorKey, requestedMonitorKeys(next)).catch(() => undefined);
+      void listDesktopWidgetMonitors()
+        .catch(() => [])
+        .then((monitors) => {
+          const toggled = toggleDesktopWidget(loadDesktopWidgetsSettings(), widgetId, true, undefined, undefined, pluginId, monitors);
+          const next = saveDesktopWidgetsSettings({ ...toggled, enabled: true });
+          return setDesktopWidgetsEnabled(true, next.monitorKey, requestedMonitorKeys(next));
+        })
+        .catch(() => undefined);
     },
   });
 }

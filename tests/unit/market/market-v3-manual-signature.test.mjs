@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { generateSigningKey, packFiles, readPackage, sha256Hex, signPackage } from "../../../packages/plugin-manifest/src/index.mjs";
 import { signCommit, signText } from "../../../packages/plugin-market/src/index.mjs";
+import { writeInstalledToYml } from "../../../packages/plugin-cli/src/installer.mjs";
 import { DEFAULT_TRUST, createMarketService } from "../../../src/desktop/ui/features/updater/host/market.mjs";
 import { readYmlEntries } from "../../../src/desktop/ui/features/updater/host/marketStore.mjs";
 import { restrictedEntry } from "../../../packages/plugin-base/src/host/peer.mjs";
@@ -292,6 +293,8 @@ test("third-party manual packages distinguish verified-market, verified-author w
     assert.equal((await service.inspectPackage({ base64: unsignedZip.zip.toString("base64") })).confirmation.alreadyTrusted, undefined);
 
     await service.installFile({ base64: unsignedZip.zip.toString("base64"), trusted: true });
+    assert.equal(readYmlEntries(join(root, "plugins", "plugins.yml")).get("@other/tool")?.trusted, false, "only the native trust question grants trust");
+    writeInstalledToYml(join(root, "plugins", "plugins.yml"), { id: "@other/tool", source: "manual", trusted: true });
     const ymlTrusted = readYmlEntries(join(root, "plugins", "plugins.yml")).get("@other/tool");
     assert.equal(ymlTrusted?.trusted, true);
     assert.equal(restrictedEntry(ymlTrusted), false);

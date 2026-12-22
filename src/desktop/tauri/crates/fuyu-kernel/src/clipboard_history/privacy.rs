@@ -31,7 +31,7 @@ pub fn should_forget(item: &ClipboardHistoryItem, last_capture_hash: Option<&str
 
 pub fn secret_expired(item: &ClipboardHistoryItem, expiry_minutes: u32, now: i64) -> bool {
     expiry_minutes > 0
-        && (item.private || (item.masked && item.kind != ClipboardHistoryItemKind::Image))
+        && (item.private || (item.masked && !matches!(item.kind, ClipboardHistoryItemKind::Image | ClipboardHistoryItemKind::Files)))
         && !item.favorite
         && now.saturating_sub(item.copied_at) >= i64::from(expiry_minutes) * MINUTE_MS
 }

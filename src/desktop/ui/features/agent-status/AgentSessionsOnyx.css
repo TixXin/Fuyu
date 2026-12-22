@@ -251,6 +251,14 @@
   border-radius: var(--radius-circle);
 }
 
+:root[data-skin="onyx"] .agent-session__more .island-list-icon-button {
+  width: 20px;
+  height: 20px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
 :root[data-skin="onyx"] .agent-session__archive:hover,
 :root[data-skin="onyx"] .agent-session__archive:focus-visible,
 :root[data-skin="onyx"] .agent-session__more .island-list-icon-button:is(:hover, :focus-visible, [aria-expanded="true"]) {
@@ -300,8 +308,16 @@
 
 :root[data-skin="onyx"] .agent-sessions__list--focused .agent-session__archive,
 :root[data-skin="onyx"] .agent-sessions__list--focused .agent-session__more {
-  top: 11px;
+  top: 9px;
   right: 12px;
+}
+
+:root[data-skin="onyx"] .agent-sessions__list--focused.agent-sessions__list--archivable .agent-session__more {
+  right: 34px;
+}
+
+:root[data-skin="onyx"] .agent-sessions__list--focused.agent-sessions__list--archivable .agent-session__more::after {
+  content: none;
 }
 
 :root[data-skin="onyx"] .agent-card__band,

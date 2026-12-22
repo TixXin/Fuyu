@@ -5,16 +5,17 @@ import { useFlash } from "../../components/settings/useFlash";
 import { useTranslation } from "../../i18n";
 import { CLAUDE_LOGIN_COMMAND, type ClaudeGap } from "./claudeGap";
 
-export function AgentClaudeGap({ gap, onRecheck }: { gap: ClaudeGap; onRecheck: () => Promise<void> }) {
+export function AgentClaudeGap({ gap, onRecheck }: { gap: ClaudeGap; onRecheck: () => Promise<number | null> }) {
   const t = useTranslation();
   const text = t.settings.agent.claudeGap;
   const [copied, flashCopied] = useFlash<boolean>();
+  const [wait, flashWait] = useFlash<number>();
   const [checking, setChecking] = useState(false);
   const reason = gap.reason === "failed" && gap.error ? t.claudeUsage.errors[gap.error] : text.reasons[gap.reason];
   const copy = () => void navigator.clipboard.writeText(CLAUDE_LOGIN_COMMAND).then(() => flashCopied(true), () => flashCopied(false));
   const recheck = () => {
     setChecking(true);
-    void onRecheck().finally(() => setChecking(false));
+    void onRecheck().then(flashWait).finally(() => setChecking(false));
   };
 
   return (
@@ -30,7 +31,7 @@ export function AgentClaudeGap({ gap, onRecheck }: { gap: ClaudeGap; onRecheck: 
           </>
         )}
         <SettingsLinkButton disabled={checking} onClick={recheck}>
-          <RotateCcw size={12} strokeWidth={2.4} aria-hidden="true" /> {checking ? text.checking : text.recheck}
+          <RotateCcw size={12} strokeWidth={2.4} aria-hidden="true" /> {checking ? text.checking : wait ? text.wait(wait) : text.recheck}
         </SettingsLinkButton>
       </span>
     </div>

@@ -6,6 +6,7 @@ use std::{
 use serde_json::{json, Value};
 
 use super::codex_hooks::{install_codex_status_hooks, uninstall_codex_status_hooks};
+use super::config_dirs::with_test_overrides;
 use super::harness::{self, HookEnv};
 use super::hooks_state::{codex_hooks_state, HookInstallState};
 use super::{AGENT_RUNNING_SCRIPT_FILE_NAME, AGENT_STATUS_SCRIPT_FILE_NAME};
@@ -34,7 +35,9 @@ fn with_env<T>(home: &Path, run: impl FnOnce(&HookEnv) -> T) -> T {
     fs::create_dir_all(&app).unwrap();
     let running = app.join(AGENT_RUNNING_SCRIPT_FILE_NAME);
     let status = app.join(AGENT_STATUS_SCRIPT_FILE_NAME);
-    run(&HookEnv { home_dir: home, running_script: &running, status_script: &status })
+    let dirs = JSON_CONFIGS.map(|(id, file)| (id, home.join(file.split('/').next().unwrap())));
+    let overrides = dirs.each_ref().map(|(id, dir)| (*id, dir.as_path()));
+    with_test_overrides(&overrides, || run(&HookEnv { home_dir: home, running_script: &running, status_script: &status }))
 }
 
 fn hooks_of(id: &str) -> &'static harness::Hooks {
@@ -76,6 +79,10 @@ fn installing_leaves_a_config_it_cannot_decode_alone() {
             let path = write_config(&home, "gemini/antigravity-cli/settings.json", &bytes);
             assert!(super::antigravity_statusline::install(&gemini, env.running_script.parent().unwrap()).is_err());
             assert_eq!(fs::read(&path).unwrap(), bytes);
+
+            let path = write_config(&home, "claude/settings.json", &bytes);
+            assert!(super::claude_statusline::install(&path, env.running_script.parent().unwrap()).is_err());
+            assert_eq!(fs::read(&path).unwrap(), bytes);
         }
     });
     fs::remove_dir_all(&home).unwrap();
@@ -95,9 +102,7 @@ fn a_config_saved_with_a_bom_installs_and_reads_as_installed() {
             let config: Value = serde_json::from_str(fs::read_to_string(&path).unwrap().trim_start_matches('\u{feff}')).unwrap();
             assert_eq!(config["note"], json!("中文"), "{id}");
             with_bom(&path);
-            if id != "qoder" {
-                assert_eq!((hooks_of(id).check)(env), HookInstallState::Current, "{id}");
-            }
+            assert_eq!((hooks_of(id).check)(env), HookInstallState::Current, "{id}");
         }
         let path = write_config(&home, "claude/settings.json", "\u{feff}{\"model\":\"opus\"}".as_bytes());
         super::claude_hooks::install_claude_code_status_hooks(&path, env.running_script, env.status_script, None, false).unwrap();
@@ -161,6 +166,120 @@ fn tables_added_inside_the_kimi_and_mcp_blocks_are_kept_too() {
 }
 
 #[test]
+fn a_block_without_its_end_leaves_the_other_fuyu_block_whole() {
+    use super::mcp_config::{codex_block, installed_codex, state_codex, uninstalled_codex, McpServer, McpState};
+
+    let home = temp_home("codex-two-blocks");
+    let path = home.join("config.toml");
+    let server = McpServer { command: "fuyu".into(), args: vec!["mcp".into()] };
+    let mcp = codex_block(&server);
+    let hooks_end = "# END Fuyu Agent Status Hooks";
+    let trust = "[hooks.state.'x:stop:0:0']\ntrusted_hash = \"sha256:1\"";
+    with_env(&home, |env| {
+        let install = || install_codex_status_hooks(&path, env.running_script, env.status_script, false).unwrap();
+        let state = |text: &str| codex_hooks_state(Some(text), env.running_script, env.status_script, Some(false));
+        install();
+        let hooks = fs::read_to_string(&path).unwrap().replace(hooks_end, &format!("{trust}\n\n{hooks_end}"));
+
+        for after in [mcp.clone(), format!("{mcp}\n[tui]\ntheme = \"dark\"\n")] {
+            let broken = format!("model = \"gpt-5\"\n\n{}\n{after}", hooks.replace(hooks_end, ""));
+            fs::write(&path, &broken).unwrap();
+            install();
+            let repaired = fs::read_to_string(&path).unwrap();
+            assert!(repaired.contains(&after), "{repaired}");
+            assert_eq!(repaired.matches("# BEGIN Fuyu MCP").count(), 1);
+            assert_eq!(repaired.matches(trust).count(), 1);
+            assert_eq!((state(&repaired), state_codex(&repaired, Some(&server))), (HookInstallState::Current, McpState::Installed));
+
+            fs::write(&path, &broken).unwrap();
+            uninstall_codex_status_hooks(&path).unwrap();
+            assert_eq!(fs::read_to_string(&path).unwrap(), format!("model = \"gpt-5\"\n\n{after}"));
+        }
+
+        for start in [mcp.replace("# END Fuyu MCP\n", ""), mcp.replace("# END Fuyu MCP\n", "").replace("# BEGIN Fuyu MCP\n", "")] {
+            let broken = format!("{start}\n{hooks}\n");
+            let removed = uninstalled_codex(&broken);
+            assert_eq!(removed, format!("{hooks}\n"));
+            let repaired = installed_codex(&broken, &server);
+            assert!(repaired.contains(&hooks), "{repaired}");
+            assert_eq!((state(&repaired), state_codex(&repaired, Some(&server))), (HookInstallState::Current, McpState::Installed));
+        }
+    });
+    fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
+fn hooks_the_user_wrote_inside_our_blocks_are_kept() {
+    let home = temp_home("own-hooks");
+    let path = home.join("config.toml");
+    let end = "# END Fuyu Agent Status Hooks";
+    let mine = "[[hooks.PostToolUse]]\nmatcher = \"shell\"\n[[hooks.PostToolUse.hooks]]\ntype = \"command\"\ncommand = \"my-lint\"\n\n[[hooks.Stop]]\n[[hooks.Stop.hooks]]\ntype = \"command\"\ncommand = \"say done\"\n";
+    with_env(&home, |env| {
+        let install = || install_codex_status_hooks(&path, env.running_script, env.status_script, false).unwrap();
+        install();
+        let installed = fs::read_to_string(&path).unwrap();
+        for config in [installed.replace(end, &format!("{mine}\n{end}")), installed.replace(end, mine)] {
+            fs::write(&path, &config).unwrap();
+            install();
+            let repaired = fs::read_to_string(&path).unwrap();
+            assert_eq!(repaired, format!("{mine}\n{installed}"));
+            uninstall_codex_status_hooks(&path).unwrap();
+            assert_eq!(fs::read_to_string(&path).unwrap(), mine);
+        }
+    });
+
+    let mine = "[[hooks]]\nevent = \"Stop\"\ncommand = \"say done\"\n";
+    let end = "# END Fuyu Agent Status Hooks (Kimi Code)";
+    let block = super::kimi_hooks::hook_block(Path::new("/a/fuyu-agent-running.sh"), Path::new("/a/fuyu-agent-status.sh"));
+    for config in [block.replace(end, &format!("\n{mine}\n{end}")), block.replace(end, &format!("\n{mine}"))] {
+        assert_eq!(super::kimi_hooks::with_block(&config, &block).unwrap(), format!("{mine}\n{block}\n"));
+        fs::write(&path, &config).unwrap();
+        super::kimi_hooks::uninstall_from(&home).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), mine);
+    }
+    fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
+fn line_endings_are_read_before_the_old_hooks_are_taken_out() {
+    let home = temp_home("codex-crlf-only");
+    let path = home.join("config.toml");
+    with_env(&home, |env| {
+        let install = || install_codex_status_hooks(&path, env.running_script, env.status_script, false).unwrap();
+        install();
+        let block = fs::read_to_string(&path).unwrap();
+        let old = "model = \"gpt-5\"\n[[hooks.Stop]]\n[[hooks.Stop.hooks]]\ncommand = \"focusd-agent-status.ps1\"\n";
+        for config in [block.clone(), format!("{block}\nmodel = \"gpt-5\""), old.to_string()] {
+            fs::write(&path, config.replace('\n', "\r\n")).unwrap();
+            install();
+            let installed = fs::read_to_string(&path).unwrap();
+            assert!(installed.contains("\r\n") && !installed.replace("\r\n", "").contains('\n'), "{installed:?}");
+        }
+    });
+    fs::remove_dir_all(&home).unwrap();
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn the_status_script_does_not_use_the_islands_temporary_file() {
+    let home = temp_home("status-tmp");
+    super::install_agent_hook_scripts(&home).unwrap();
+    fs::create_dir(home.join("agent-status.json.tmp")).unwrap();
+    let ran = std::process::Command::new("/bin/sh")
+        .arg(home.join(AGENT_STATUS_SCRIPT_FILE_NAME))
+        .args(["codex", "completed"])
+        .env("FOCUSD_AGENT_STATUS_PATH", home.join("agent-status.json"))
+        .env_remove("FUYU_AGENT_STATUS")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    assert!(ran.status.success());
+    let status: Value = serde_json::from_str(&fs::read_to_string(home.join("agent-status.json")).unwrap()).unwrap();
+    assert_eq!(status["codex"]["phase"], json!("completed"));
+    fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
 fn a_codex_config_keeps_its_line_endings() {
     let home = temp_home("codex-crlf");
     let path = home.join("config.toml");
@@ -197,6 +316,12 @@ fn a_blocked_replacement_never_costs_the_original() {
         .collect();
     assert!(super::write_text_file(&path, "new").is_err());
     assert_eq!(fs::read_to_string(&path).unwrap(), "mine");
+    drop(held);
+
+    let held = fs::OpenOptions::new().read(true).share_mode(SHARE_READ_WRITE).open(&path).unwrap();
+    assert!(super::write_text_file(&path, "new").is_err(), "the replacement was written but cannot be moved into place");
+    assert_eq!(fs::read_to_string(&path).unwrap(), "mine");
+    assert!(!home.join("settings.json.tmp").exists());
     drop(held);
     super::write_text_file(&path, "new").unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), "new");

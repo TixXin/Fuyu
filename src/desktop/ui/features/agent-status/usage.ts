@@ -37,6 +37,7 @@ export type AgentUsages = {
   credits: Partial<Record<CreditSource, HoverUsage>>;
   cost?: AgentCost | null;
   readAt: number;
+  claudeAskedAt?: number;
 };
 
 export const EMPTY_USAGES: AgentUsages = { claude: null, codex: null, others: {}, credits: {}, cost: null, readAt: 0 };

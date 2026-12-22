@@ -27,6 +27,7 @@ export type AgentPushSettings = {
   channel: AgentPushChannel;
   mutedHosts: string[];
   ccConnect: Record<string, CcConnectPushHost>;
+  titleOnly: boolean;
 };
 
 export const EMPTY_PUSH_HOST: CcConnectPushHost = { chats: [], viaLocal: false };
@@ -39,6 +40,7 @@ export const DEFAULT_AGENT_PUSH_SETTINGS: AgentPushSettings = {
   channel: "bark",
   mutedHosts: [],
   ccConnect: {},
+  titleOnly: false,
 };
 
 export function normalizeAgentPushSettings(value: unknown): AgentPushSettings {
@@ -55,6 +57,7 @@ export function normalizeAgentPushSettings(value: unknown): AgentPushSettings {
     channel: (AGENT_PUSH_CHANNELS as readonly unknown[]).includes(raw.channel) ? (raw.channel as AgentPushChannel) : fallback.channel,
     mutedHosts: Array.isArray(raw.mutedHosts) ? [...new Set(raw.mutedHosts.filter(isHost))].slice(0, MAX_HOSTS) : [],
     ccConnect: normalizeHosts(raw.ccConnect),
+    titleOnly: bool(raw.titleOnly, fallback.titleOnly),
   };
 }
 

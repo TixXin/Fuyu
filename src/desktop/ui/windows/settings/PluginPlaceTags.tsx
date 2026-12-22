@@ -5,9 +5,10 @@ import { useTranslation } from "../../i18n";
 import { usePluginNoticeMutes } from "../../lib/plugin-notice-mutes/usePluginNoticeMutes";
 import type { InstalledEntry } from "./pluginEntries";
 import { isDesktopWidgetPlugin } from "./pluginMarketModel";
+import { interfaceHeld } from "./pluginRowStatus";
 
 export function canOpenOnIsland(entry: InstalledEntry, stale: boolean): boolean {
-  return entry.places.includes("page") && entry.enabled && !stale;
+  return entry.places.includes("page") && entry.enabled && !stale && !interfaceHeld(entry.plugin);
 }
 
 export function desktopWidgetIdFor(pluginId: string): string {
@@ -40,7 +41,7 @@ export function PluginPlaceTags({ entry, stale, onOpenSettings }: { entry: Insta
               <ArrowUpRight size={11} strokeWidth={2.2} aria-hidden="true" />
             </button>
           ) : (
-            <span key={place} className="plugin-place" data-place={place} title={text.pageOffTitle}>{text.places.page}</span>
+            <span key={place} className="plugin-place" data-place={place} title={interfaceHeld(entry.plugin) ? text.notes.interfaceHeld : text.pageOffTitle}>{text.places.page}</span>
           );
         }
         if (place === "settings") {
@@ -66,6 +67,7 @@ export function PluginWhereLine({ entry, stale, onOpenSettings }: { entry: Insta
   const canPinDesktop = desktopWidgets.available
     && entry.enabled
     && !stale
+    && !interfaceHeld(entry.plugin)
     && entry.revocation?.level !== "disable"
     && hasDesktopWidgetSlot(entry);
   const pinnedOnDesktop = desktopWidgets.enabled && desktopWidgets.widgetIds.includes(widgetId);

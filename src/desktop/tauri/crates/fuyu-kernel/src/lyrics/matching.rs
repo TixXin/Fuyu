@@ -139,9 +139,22 @@ fn contains_marker(haystack: &str, marker: &str) -> bool {
     false
 }
 
-fn variant_conflict(playing: &str, found: &str) -> bool {
-    let playing = fold(playing);
-    let found = fold(found);
+fn simplify_variant_words(text: &str) -> String {
+    text.chars()
+        .map(|c| match c {
+            '純' => '纯',
+            '樂' => '乐',
+            '聲' => '声',
+            '調' => '调',
+            '搖' => '摇',
+            _ => c,
+        })
+        .collect()
+}
+
+pub(super) fn variant_conflict(playing: &str, found: &str) -> bool {
+    let playing = simplify_variant_words(&fold(playing));
+    let found = simplify_variant_words(&fold(found));
     VARIANT_MARKERS.iter().any(|marker| contains_marker(&found, marker) && !contains_marker(&playing, marker))
 }
 
@@ -272,6 +285,16 @@ mod tests {
         assert_eq!(clean_title("Song (Alive)"), "song (alive)");
         assert_eq!(clean_title("Song (Remix)"), "song (remix)");
         assert_eq!(clean_title("Song (Radio Edit)"), "song");
+    }
+
+    #[test]
+    fn traditional_variant_words_count_without_converting_the_title() {
+        for found in ["晴天 (純音樂)", "晴天 (童聲版)", "晴天 (降調版)", "晴天 (慢搖版)", "晴天 (纯音樂)"] {
+            assert!(variant_conflict("晴天", found), "{found}");
+        }
+        assert!(!variant_conflict("晴天 (纯音乐)", "晴天 (純音樂)"));
+        assert!(!variant_conflict("晴天 (童聲版)", "晴天 (童声版)"));
+        assert!(!variant_conflict("晴天", "晴天 (樂聲)"));
     }
 
     #[test]

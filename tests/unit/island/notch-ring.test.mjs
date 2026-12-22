@@ -9,7 +9,7 @@ import {
   withNotchRingLook,
 } from "../../../src/desktop/ui/lib/settings/notchRingSettings.ts";
 import { ringGeometry } from "../../../src/desktop/ui/windows/island/notch-ring/ringGeometry.ts";
-import { ringPlan } from "../../../src/desktop/ui/windows/island/notch-ring/ringPlan.ts";
+import { ringClockKey, ringPlan } from "../../../src/desktop/ui/windows/island/notch-ring/ringPlan.ts";
 import { spaceSweepPlan } from "../../../src/desktop/ui/windows/island/notch-ring/sweepPlan.ts";
 
 const camera = { color: "#30d158", reason: "device-use.camera" };
@@ -127,4 +127,10 @@ test("a desktop switch streaks the way you moved, and only flashes without motio
   assert.deepEqual([...new Set(unknown.layers.filter((layer) => layer.animation === "fall").map((layer) => layer.path))].sort(), ["left", "right"]);
   const still = spaceSweepPlan(look, { direction: "right", accent: "#0a84ff", motion: false });
   assert.deepEqual(still.layers.map((layer) => layer.animation), ["flash"]);
+});
+
+test("the ring restarts its clock when only the length of the track changes", () => {
+  const key = (playback) => ringClockKey(false, "glow", null, playback, true);
+  assert.equal(key({ startedAt: 1_000, durationMs: 200_000 }), key({ startedAt: 1_000, durationMs: 200_000 }));
+  assert.notEqual(key({ startedAt: 1_000, durationMs: 200_000 }), key({ startedAt: 1_000, durationMs: 100_000 }));
 });

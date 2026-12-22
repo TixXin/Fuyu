@@ -183,8 +183,9 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .register_asynchronous_uri_scheme_protocol(clipboard_history::image_protocol::SCHEME, |_context, request, responder| {
-            tauri::async_runtime::spawn_blocking(move || responder.respond(clipboard_history::image_protocol::respond(&request)));
+        .register_asynchronous_uri_scheme_protocol(clipboard_history::image_protocol::SCHEME, |context, request, responder| {
+            let label = context.webview_label().to_owned();
+            tauri::async_runtime::spawn_blocking(move || responder.respond(clipboard_history::image_protocol::respond(&label, &request)));
         })
         .register_asynchronous_uri_scheme_protocol(plugin_kernel::protocol::SCHEME, |_context, request, responder| {
             tauri::async_runtime::spawn_blocking(move || responder.respond(plugin_kernel::respond(&request)));

@@ -9,7 +9,7 @@ import { releaseArgsProblem, RELEASE_USAGE } from "./release-args.mjs";
 import { readVersion, VERSION_FILES } from "./versions.mjs";
 import { msiNames, msiVersion } from "./msi-version.mjs";
 import { loadSigningEnvironment } from "./release-signing.mjs";
-import { smokeTest } from "./smoke-test.mjs";
+import { smokePlan, smokeTest, startMacSmoke } from "./smoke-test.mjs";
 import { GIVE_UP_ENV, SHORTAGE_LIMIT_MS } from "./ci-build.mjs";
 import { macFiles } from "./mac-build.mjs";
 import { buildMacHere, localMacProblem } from "./mac-local.mjs";
@@ -240,11 +240,12 @@ for (const path of assets) {
   }
 }
 releaseClock.done("upload", `The draft release has all ${assets.length} files and their SHA-256 match.`);
-if (smoke) {
+const smokeSteps = smokePlan({ smoke, mac, prerelease });
+if (smokeSteps.windows) {
   const problem = smokeTest(run, tag, REPO, { ahead: prebuilt ? smokeAhead(prebuilt) : null });
   if (problem) fail(`${problem}\nThe release remains a draft; fix it and release a new version, or delete the draft.`);
   releaseClock.done("smoke test", "The installer installs and starts on a clean Windows runner.");
-  if (mac) {
+  if (smokeSteps.macBefore) {
     const macProblem = smokeTest(run, tag, REPO, { platform: "macos" });
     if (macProblem) fail(`${macProblem}\nThe release remains a draft; fix it and release a new version, or delete the draft.`);
     releaseClock.done("macOS smoke test", "The dmg is signed, notarized and stapled, and its app starts on a macOS runner.");
@@ -256,6 +257,7 @@ run("gh", [
 ]);
 console.log("");
 releaseClock.done("publish", `Published ${tag}${prerelease ? " as a pre-release (beta channel only)" : ""}.`);
+if (smokeSteps.macAfter) console.log(startMacSmoke(run, tag, REPO));
 
 forgetPrebuild();
 forgetPrefetch();

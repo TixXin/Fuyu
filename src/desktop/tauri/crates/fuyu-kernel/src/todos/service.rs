@@ -25,6 +25,7 @@ use super::{
     migration::{self, LocalTodoKeys, TodosSnapshot, FILE_NAME},
     model::{is_date, ScheduledTodo, TodoItem, TodosData, TodosFile, FILE_VERSION},
     prefs::TodoPrefs,
+    recovery::{self, Notice},
     recurrence::{HolidayMark, RecurrenceConfig},
     reminders,
     rollover::{self, RolloverTodosRequest, RolloverTodosResult},
@@ -74,6 +75,7 @@ pub struct TodoService {
     config: TodoConfig,
     env: KernelEnv,
     source: Mutex<Source>,
+    notice: Mutex<Option<Notice>>,
     recurrence: Mutex<RecurrenceConfig>,
     decided: Condvar,
     worker: Mutex<WorkerState>,
@@ -85,16 +87,22 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn snapshot(file: &TodosFile, notice: Option<&'static str>) -> TodosSnapshot {
+fn snapshot(file: &TodosFile, notice: Option<&Notice>) -> TodosSnapshot {
     TodosSnapshot {
         revision: file.revision,
         data: file.data.clone(),
-        notice,
+        notice: notice.map(|notice| notice.kind),
+        backup_at: notice.and_then(|notice| notice.backup_at),
+        kept_file: notice.and_then(|notice| notice.kept_file.clone()),
     }
 }
 
 impl TodoService {
     pub fn new(config: TodoConfig, env: KernelEnv) -> Self {
+        let notice = recovery::restore(&config.dir).unwrap_or_else(|error| {
+            eprintln!("failed to restore the todos from their backup: {error}");
+            None
+        });
         let initial = match load_existing_file(&config.dir) {
             Some(loaded) => Source::File {
                 loaded: Box::new(loaded),
@@ -107,6 +115,7 @@ impl TodoService {
             config,
             env,
             source: Mutex::new(initial),
+            notice: Mutex::new(notice),
             recurrence: Mutex::new(RecurrenceConfig::default()),
             decided: Condvar::new(),
             worker: Mutex::new(WorkerState::default()),
@@ -142,7 +151,9 @@ impl TodoService {
             migration: None,
             data,
         };
-        store::save(&self.config.dir.join(FILE_NAME), &file)?;
+        let path = self.config.dir.join(FILE_NAME);
+        store::load(&path).map_err(|error| error.message().to_string())?;
+        store::save(&path, &file)?;
         let out = snapshot(&file, None);
         *source = Source::File {
             loaded: Box::new(Loaded {
@@ -206,7 +217,7 @@ impl TodoService {
         {
             if *page_checked || *mutated {
                 *page_checked = true;
-                return Ok(snapshot(&loaded.file, None));
+                return Ok(snapshot(&loaded.file, lock(&self.notice).as_ref()));
             }
         }
         let device = clock::with(|clock, _| clock.device().to_string());
@@ -217,7 +228,12 @@ impl TodoService {
             Ok((mut file, notice)) => {
                 stamps::upgrade(&mut file, &device);
                 clock::observe(stamps::all(&file.data));
-                let answer = Ok(snapshot(&file, notice));
+                let mut told = lock(&self.notice);
+                if notice.is_some() {
+                    *told = notice;
+                }
+                let answer = Ok(snapshot(&file, told.as_ref()));
+                drop(told);
                 *source = Source::File {
                     loaded: Box::new(Loaded {
                         file,
@@ -243,7 +259,7 @@ impl TodoService {
         &self,
         keys: &LocalTodoKeys,
         normalized: TodosData,
-    ) -> Result<(TodosFile, Option<&'static str>), String> {
+    ) -> Result<(TodosFile, Option<Notice>), String> {
         for _ in 0..3 {
             if !matches!(store::load(&self.config.dir.join(FILE_NAME)), Err(LoadError::Unreadable(_))) {
                 break;

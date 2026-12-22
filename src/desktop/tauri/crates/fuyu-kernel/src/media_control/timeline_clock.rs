@@ -42,10 +42,9 @@ impl Published {
         self.clamp(self.position_ms + (since as f64 * self.rate()).round() as i64)
     }
 
-    fn same_as(&self, other: &Published) -> bool {
+    fn same_timeline(&self, other: &Published) -> bool {
         self.position_ms == other.position_ms
             && self.updated_ms == other.updated_ms
-            && self.rate == other.rate
             && self.duration_ms == other.duration_ms
     }
 }
@@ -73,9 +72,9 @@ impl TimelineClock {
         let position = match self.entries.get(session).filter(|entry| entry.track == track) {
             None => fresh,
             Some(entry) => {
-                let moved = if playing && entry.playing { ((now_ms - entry.at_ms).max(0) as f64 * published.rate()).round() as i64 } else { 0 };
+                let moved = if playing && entry.playing { ((now_ms - entry.at_ms).max(0) as f64 * entry.published.rate()).round() as i64 } else { 0 };
                 let continued = published.clamp(entry.position_ms + moved);
-                if entry.published.same_as(&published) {
+                if entry.published.same_timeline(&published) {
                     continued
                 } else if entry.trust_next || fresh >= continued || continued - fresh > MAX_BACKSTEP_MS {
                     fresh
@@ -87,7 +86,7 @@ impl TimelineClock {
         let trust_next = self
             .entries
             .get(session)
-            .is_some_and(|entry| entry.track == track && entry.trust_next && entry.published.same_as(&published));
+            .is_some_and(|entry| entry.track == track && entry.trust_next && entry.published.same_timeline(&published));
         self.entries.insert(
             session.to_string(),
             Entry { track: track.to_string(), published, position_ms: position, at_ms: now_ms, playing, trust_next },

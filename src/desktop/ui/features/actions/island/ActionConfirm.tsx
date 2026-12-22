@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ShieldAlert, SquareTerminal } from "lucide-react";
 import type { ActionConfirmInfo } from "@fuyu/plugin-services";
 import { useTranslation } from "../../../i18n";
-import { textOf, type Lang } from "./runModel.ts";
+import { authorLine, textOf, type Lang } from "./runModel.ts";
 
 type ActionConfirmProps = {
   title: string;
@@ -18,6 +18,7 @@ export function ActionConfirm({ title, confirm, lang, onAllow, onCancel }: Actio
   const high = confirm.risk === "high";
   const heading = t.confirm[confirm.reason](title);
   const Icon = high ? SquareTerminal : ShieldAlert;
+  const author = authorLine(confirm, lang, t.confirm);
   return (
     <section className="action-prompt" data-kind="confirm" data-reason={confirm.reason} data-risk={confirm.risk} role="alertdialog" aria-label={heading}>
       <h3 className="action-prompt__title">
@@ -25,6 +26,7 @@ export function ActionConfirm({ title, confirm, lang, onAllow, onCancel }: Actio
         <span>{heading}</span>
       </h3>
       <span className="action-prompt__risk">{high ? t.confirm.risk.high : confirm.reason === "typing" ? t.confirm.risk.typing : t.confirm.risk.medium}</span>
+      {author && <span className="action-prompt__label" data-by={confirm.by?.plugin}>{author}</span>}
       {confirm.sentences.length > 0 && (
         <div className="action-prompt__block">
           <span className="action-prompt__label">{t.confirm.willDo}</span>

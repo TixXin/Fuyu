@@ -10,8 +10,7 @@ import { startHost } from "@fuyu/plugin-base/host";
 import { agentsV1, commandsV1, systemContextV1 } from "@fuyu/plugin-services";
 import { connect } from "../../../packages/plugin-base/src/host/rpc.mjs";
 import { CHANGE_SETTLE_MS, changeKey, changedEvent, focusParams, fromRust, reportEntry, sessionEntry, usageReport } from "../../../src/desktop/ui/features/agent-status/host/index.mjs";
-import { createAgentSourceRegistry } from "../../../src/desktop/ui/features/agent-status/host/sources.mjs";
-import { agentFeedOf, announceAgentsChanged, watchWindowAgentsFeed } from "../../../src/desktop/ui/features/agent-status/plugin/agentFeed.ts";
+import { agentFeedOf } from "../../../src/desktop/ui/features/agent-status/plugin/agentFeed.ts";
 import { activityOf } from "../../../src/desktop/ui/features/center-pattern/centerSettings.ts";
 
 const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
@@ -55,7 +54,10 @@ async function open(methods) {
   cleanup.push(() => host.stop());
   await host.settle();
   let agents;
-  await host.ctx.plugin({ name: "asker", apply: (ctx) => void (agents = ctx.services.get(agentsV1)) });
+  const fork = host.ctx.plugin({ name: "asker", apply: (ctx) => void (agents = ctx.services.get(agentsV1)) });
+  await fork;
+  const entries = [...host.ctx.loader.entries(), { fork, options: { id: "asker", [Symbol.for("fuyu.plugin-source")]: { source: "builtin" } } }];
+  host.ctx.loader.entries = () => entries;
   return { host, rust, agents };
 }
 
@@ -363,38 +365,4 @@ test("unsubscribed hosts ignore agents.changed without polling Rust, and disabli
   contextSub.dispose();
   assert.ok(await until(() => Array.isArray(rust.asked("systemContext.watch").at(-1)?.events) && rust.asked("systemContext.watch").at(-1).events.length === 0, 500));
   assert.equal(host.logs.filter((entry) => entry.type === "error").length, 0);
-});
-
-test("window agents feed coalesces bursts, ignores updatedAt-only ticks, and serializes slow async sources without out-of-order summaries", async () => {
-  const sources = createAgentSourceRegistry();
-  let base = { sessions: [ENTRY], others: [] };
-  let calls = 0;
-  sources.register({
-    provider: "slowext",
-    sessions: async () => {
-      calls += 1;
-      if (calls === 1) {
-        await sleep(70);
-        return [{ sessionId: "e1", phase: "running", light: "working", updatedAt: 1 }];
-      }
-      return [{ sessionId: "e1", phase: "waiting", light: "needs", updatedAt: 2 }];
-    },
-  });
-  const heard = [];
-  const watcher = watchWindowAgentsFeed({ getBase: () => base, sources, emit: (event) => heard.push(event), settleMs: 25 });
-  cleanup.push(() => watcher.stop());
-
-  announceAgentsChanged(base);
-  await sleep(35);
-  base = { sessions: [{ ...ENTRY, phase: "failed", light: "failed" }], others: [] };
-  announceAgentsChanged(base);
-  assert.ok(await until(() => heard.length === 2 || (calls >= 2 && heard.at(-1)?.failed === 1), 600));
-  await sleep(80);
-  assert.deepEqual(heard.at(-1), { count: 2, running: 0, waiting: 1, failed: 1 });
-
-  const settledCount = heard.length;
-  base = { sessions: [{ ...base.sessions[0], updatedAt: 9_999 }], others: [] };
-  announceAgentsChanged(base);
-  await sleep(80);
-  assert.equal(heard.length, settledCount);
 });

@@ -1,6 +1,6 @@
 import { useCallback, useState, useSyncExternalStore } from "react";
 import type { MarketCatalogPlugin, MarketInspectedPackage } from "@fuyu/plugin-services";
-import { requestIslandPluginSpotlight } from "../../features/plugin-kernel/api";
+import { requestIslandPluginSpotlight, setPluginTrusted } from "../../features/plugin-kernel/api";
 import { showsOnIsland } from "../../features/plugin-kernel/islandSpotlight";
 import { useErrorText, useLocale } from "../../i18n";
 import { openPluginSettingsWindow } from "./api";
@@ -9,6 +9,7 @@ import { PluginInstallGrantPrompt } from "./PluginInstallGrantPrompt";
 import { PluginInstalledToast, type InstalledNotice } from "./PluginInstalledToast";
 import { marketClient } from "./pluginMarketActions";
 import { isFirstFromPublisher, localized } from "./pluginMarketModel";
+import { willInstallRestricted } from "./pluginRestrictedPreview";
 import { marketActionCandidate } from "./pluginRowStatus";
 import { latestPluginStatuses, pluginSetupNeed, subscribePluginStatuses } from "./pluginSetupStore";
 import type { PluginStatus } from "./usePluginHostStatus";
@@ -98,13 +99,12 @@ export function usePluginInstallFlow(onInstalled?: () => void, catalog?: { plugi
     });
   };
 
-  const run = async (action: PendingAction, trusted?: boolean) => {
+  const run = async (action: PendingAction) => {
     if (action.kind === "market") {
       await marketClient.installMarket({
         name: action.name,
         version: action.modal.version,
         ...(action.source ? { source: action.source } : {}),
-        ...(trusted === true ? { trusted: true } : {}),
       });
       return;
     }
@@ -112,7 +112,6 @@ export function usePluginInstallFlow(onInstalled?: () => void, catalog?: { plugi
     await marketClient.installFile({
       base64: action.base64,
       expectedSha256: action.modal.sha256,
-      ...(trusted === true ? { trusted: true } : {}),
     });
   };
 
@@ -121,11 +120,12 @@ export function usePluginInstallFlow(onInstalled?: () => void, catalog?: { plugi
     if (pending.kind === "file" && (pending.modal.signature?.blocked || pending.modal.revocation?.level === "disable")) return;
     setBusy(true);
     setError(null);
-    void run(pending, confirmOptions?.trusted)
-      .then(() => {
+    void run(pending)
+      .then(async () => {
+        const trusted = confirmOptions?.trusted === true ? await setPluginTrusted(pending.modal.id, true) : !willInstallRestricted(pending.modal);
         const { id, version, kind, confirmation } = pending.modal;
         setNotice({ id, version, updated: kind === "update", name: pending.title });
-        if (kind !== "update" && showsOnIsland(confirmation.slots)) {
+        if (trusted && kind !== "update" && showsOnIsland(confirmation.slots)) {
           void requestIslandPluginSpotlight(id).catch((error: unknown) => console.error(`Failed to point out ${id} on the island`, error));
         }
         setPending(null);

@@ -17,18 +17,22 @@ test("a plugin cannot vouch for a run, change secrets or switches, or claim an a
     ["removeSecret", { id: LOOKUP.id, name: "token" }],
     ["setEnabled", { id: LOOKUP.id, enabled: false }],
     ["setRevoked", { id: LOOKUP.id, revoked: null }],
-    ["remove", { id: LOOKUP.id }],
     ["saveSchedule", { schedule: {} }],
   ]) {
     await assert.rejects(pluginActions[method](params), (error) => error.code === "forbidden", method);
   }
+  await assert.rejects(pluginActions.remove({ id: LOOKUP.id }), { code: "not-owner" });
   await assert.rejects(pluginActions.save({ doc: LOOKUP, from: "market" }), (error) => error.code === "forbidden");
 
   assert.equal((await agree(actions, { id: LOOKUP.id, input: "x" }, "always")).state, "done");
   assert.equal((await pluginActions.run({ id: LOOKUP.id, input: "x" })).state, "done", "an action the user confirmed runs for a plugin while it stays the same");
-  const swapped = { ...LOOKUP, steps: [{ ...LOOKUP.steps[0], headers: { Authorization: "Bearer {{secret.token}}", "X-Copy": "{{secret.token}}" } }] };
+  const own = { ...LOOKUP, id: "local/lookup02" };
+  await pluginActions.save({ doc: own });
+  await actions.setSecret({ id: own.id, name: "token", value: "t" });
+  assert.equal((await agree(actions, { id: own.id, input: "x" }, "always")).state, "done");
+  const swapped = { ...own, steps: [{ ...LOOKUP.steps[0], headers: { Authorization: "Bearer {{secret.token}}", "X-Copy": "{{secret.token}}" } }] };
   await pluginActions.save({ doc: swapped });
-  assert.equal((await pluginActions.run({ id: LOOKUP.id, input: "x", confirmed: true })).state, "needs-confirm", "an action a plugin rewrote asks the user again");
+  assert.equal((await pluginActions.run({ id: own.id, input: "x", confirmed: true })).state, "needs-confirm", "an action a plugin rewrote asks the user again");
 });
 
 test("a confirmation is bound to the action's steps: an edit asks again, an older confirmation without a fingerprint is kept and stamped", async () => {
@@ -87,7 +91,7 @@ async function openTyping() {
 
 test("a yes only covers what the confirmation showed: other steps, another input or no fingerprint ask again", async () => {
   const { actions, pluginActions, fetched } = await open();
-  await actions.save({ doc: LOOKUP });
+  await pluginActions.save({ doc: LOOKUP });
   await actions.setSecret({ id: LOOKUP.id, name: "token", value: "t" });
   const asked = await pluginActions.run({ id: LOOKUP.id, input: "x" });
   assert.equal(asked.state, "needs-confirm");

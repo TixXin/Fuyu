@@ -8,6 +8,7 @@ import { bulkUpdatable, localized } from "./pluginMarketModel";
 import { marketActionCandidate } from "./pluginRowStatus";
 import { PluginInstallProgress } from "./PluginInstallProgress";
 import { PublisherAvatar } from "./PublisherAvatar";
+import { RevocationUncheckedNote } from "./RevocationUncheckedNote";
 import { useInstallProgress } from "./useInstallProgress";
 import { useMarketUpdateAll } from "./useMarketUpdateAll";
 
@@ -37,6 +38,7 @@ export function PluginMarketUpdates({ updates, handlers, onUpdated }: {
           </button>
         ) : null}
       </h3>
+      {offerAll ? <RevocationUncheckedNote names={ready.map((plugin) => plugin.name)} /> : null}
       <div className="plugin-card market-updates">
         {updates.map((plugin) => {
           const title = localized(plugin.displayName, locale, plugin.name);

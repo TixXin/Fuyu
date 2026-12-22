@@ -29,7 +29,7 @@ Antigravity 只有 `PreToolUse` 钩子、没有审批钩子，所以浮屿主程
 | 情况 | 结果 |
 |---|---|
 | 只读命令（`ls`、`cat`、`rg`、`git -C … status / diff / log`、`gh -R … list / view / status`、`npm ls`、`docker ps`、`cargo tree --locked`、PowerShell 常见只读查询与无脚本块管道 cmdlet、`node --version` 这类常见工具的查版本等，可关；拿不准的一律问） | 直接交给 Antigravity |
-| 命令按引号感知拆段（`;`、`&&`、`\|\|`、`\|`）后每一段都是只读命令或你填的放行开头（带重定向或命令替换的不算） | 直接交给 Antigravity |
+| 命令按引号感知拆段（`;`、`&&`、`\|\|`、`\|`）后每一段都是只读命令或你填的放行开头（带命令替换或重定向的不算，只有 `2>&1` 和 `2>/dev/null` 这两种固定写法例外） | 直接交给 Antigravity |
 | `agy` CLI 设成 `always-proceed`，或命令命中它 `permissions` 的 allow / deny（可关；只对 agy CLI 的会话生效，桌面 App 和 IDE 不读） | 直接交给 Antigravity |
 | 浮屿没开、审批关着、2 分钟没处理、出错 | 返回空结果，Antigravity 照它自己的设置走，会话不会卡住（见下面「没有答案时」） |
 | 岛上点「交回」 | 返回空结果，由 Antigravity 自己确认 |
@@ -43,9 +43,13 @@ Antigravity 只有 `PreToolUse` 钩子、没有审批钩子，所以浮屿主程
 ### 只读判断管到哪里
 
 - 只有能完整看懂、确定只是读取的命令才不问；看不懂的写法、少见的选项、没列出的程序都会问。
+- 插件不知道 Antigravity 用哪个 shell 跑命令，所以同一条命令在 bash、zsh、PowerShell、cmd 里读法可能不同时就会问。Windows 上，单引号里带 `|`、`&`、`<`、`>` 的命令也因此会问，换成双引号就不问。
+- `cd <目录> && <只读命令>` 不问，目录要是写明的普通路径。
 - 查版本只认常见工具的固定写法，不是任何程序加 `--version` 都算。
 - `cargo tree`、`cargo metadata` 可能更新 `Cargo.lock`，带 `--locked` 或 `--frozen` 才不问；读剪贴板（`Get-Clipboard`）会问。
-- `git status`、`git log`、`npm ls` 这类命令照常不问，但它们会读项目和 Git 自己的配置，配置里可以指定要运行的程序（例如 Git 的 `core.fsmonitor`）。插件只看命令，不检查这些配置；打开来路不明的项目时，可以关掉「只读命令不打扰」。
+- 常见的存密码和密钥的地方会问：`.env`、`.netrc`、`.npmrc`、`~/.ssh`、`~/.aws`、`env`、`printenv`、`kubectl get secrets` 等。这不是全部：`docker inspect`、在整个目录里搜索之类的命令也可能带出密钥，内容会进入模型的上下文。
+- `git status`、`git log`、`npm ls` 这类命令照常不问，但它们会读项目自己的配置，配置里可以指定要运行的程序：Git 的 `core.fsmonitor` 等（`git -C`、`--git-dir` 指到的别的仓库也一样）、yarn 的 `yarnPath`、pnpm 的 `.pnpmfile.cjs` 和 `packageManager`、cargo 的 `.cargo/config.toml` 和 `rust-toolchain.toml`。插件只看命令，不检查这些配置；打开来路不明的项目时，可以关掉「只读命令不打扰」。
+- 有些只读命令会联网，照常不问：`npm view`、`npm outdated`、`cargo search`、`git remote show`、`gh` 和 `kubectl` 的查询。
 
 ## 设置
 
@@ -99,7 +103,7 @@ Disabling or uninstalling the plugin, or quitting Fuyu, removes the hook folder.
 ### When it stays quiet
 
 - Read-only commands (`ls`, `cat`, `rg`, `git -C … status / diff / log`, `gh -R … list / view / status`, `npm ls`, `docker ps`, `cargo tree --locked`, common PowerShell read-only queries and script-block-free pipeline cmdlets, version checks of common tools such as `node --version` and so on; can be turned off) go straight to Antigravity. Anything it isn't sure about is asked.
-- A command whose every quote-aware part (split at `;`, `&&`, `||` and `|`) is read-only or starts with one of your own allowed starts goes straight to Antigravity; commands with redirects or command substitutions don't count.
+- A command whose every quote-aware part (split at `;`, `&&`, `||` and `|`) is read-only or starts with one of your own allowed starts goes straight to Antigravity; commands with command substitutions or redirects don't count, except the two fixed forms `2>&1` and `2>/dev/null`.
 - (agy CLI sessions only; the desktop App and the IDE don't read these) When the `agy` CLI is set to `always-proceed`, or a command matches its `permissions` allow or deny rules (can be turned off), Antigravity decides.
 - If Fuyu is off, approvals are off, nobody answers within 2 minutes or anything fails, the hook returns an empty result and Antigravity follows its own settings, so sessions never get stuck (see "When there is no answer").
 - Hand back on the island returns an empty result too.
@@ -112,9 +116,13 @@ Without a clear allow or deny (Fuyu is off, approvals are off, nobody answers wi
 ### What the read-only check covers
 
 - Only commands it can read in full and knows to be reads pass quietly. Forms it can't follow, uncommon options and unlisted programs are asked about.
+- The plugin can't tell which shell Antigravity uses, so it asks when bash, zsh, PowerShell and cmd could read the same command differently. On Windows this includes single-quoted text with `|`, `&`, `<` or `>`; with double quotes it passes.
+- `cd <folder> && <read-only command>` passes when the folder is a plain, written-out path.
 - Version checks count only for common tools in their usual form, not for any program followed by `--version`.
 - `cargo tree` and `cargo metadata` can update `Cargo.lock`, so they pass only with `--locked` or `--frozen`. Reading the clipboard (`Get-Clipboard`) is asked about.
-- Commands such as `git status`, `git log` and `npm ls` still pass quietly, but they read the project's and Git's own configuration, which can name programs to run (Git's `core.fsmonitor`, for example). The plugin looks at the command only, not at that configuration; for a project you don't trust, turn off "Let read-only commands through".
+- Common places for passwords and keys are asked about: `.env`, `.netrc`, `.npmrc`, `~/.ssh`, `~/.aws`, `env`, `printenv`, `kubectl get secrets` and so on. The list isn't complete: `docker inspect` or a search through a whole folder, for example, can also show secrets, and what a command prints goes into the model's context.
+- Some read-only commands use the network and still pass: `npm view`, `npm outdated`, `cargo search`, `git remote show`, and `gh` and `kubectl` queries.
+- Commands such as `git status`, `git log` and `npm ls` still pass quietly, but they read the project's own configuration, which can name programs to run: Git's `core.fsmonitor` and similar (also in another repository given with `git -C` or `--git-dir`), yarn's `yarnPath`, pnpm's `.pnpmfile.cjs` and `packageManager`, and cargo's `.cargo/config.toml` and `rust-toolchain.toml`. The plugin looks at the command only, not at that configuration; for a project you don't trust, turn off "Let read-only commands through".
 
 ### Known limits
 

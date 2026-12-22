@@ -1,14 +1,17 @@
 use std::{
+    future::Future,
     sync::{Mutex, MutexGuard, OnceLock, PoisonError},
     time::{Duration, Instant, SystemTime},
 };
 
 use serde_json::Value;
+use tokio::sync::watch;
 
 use super::{
     background::PLUGIN_ID,
     cached, cli, is_credential_error,
     source::{self, FetchError, Limits},
+    turn::{finished, Turn},
     ClaudeUsage, UsageError, UsageErrorKind,
 };
 
@@ -37,14 +40,18 @@ pub(super) struct Fallback {
     pub next_try: Option<Instant>,
     pub last_try: Option<Instant>,
     pub failures: u32,
-    pub in_flight: bool,
+    pub turn: Turn,
     pub error: Option<UsageError>,
     pub login: Login,
 }
 
-fn state() -> MutexGuard<'static, Fallback> {
+fn shared() -> &'static Mutex<Fallback> {
     static STATE: OnceLock<Mutex<Fallback>> = OnceLock::new();
-    STATE.get_or_init(Mutex::default).lock().unwrap_or_else(PoisonError::into_inner)
+    STATE.get_or_init(Mutex::default)
+}
+
+pub(super) fn lock(shared: &Mutex<Fallback>) -> MutexGuard<'_, Fallback> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 pub(super) fn wait_after(failures: u32, retry_after: Option<Duration>) -> Duration {
@@ -60,56 +67,34 @@ fn login_changed(state: &Fallback, login: &Login) -> bool {
     is_credential_error(state.error.as_ref()) && state.login != *login
 }
 
-pub(super) fn may_try(state: &Fallback, now: Instant, login: &Login) -> bool {
-    !state.in_flight && (state.next_try.is_none_or(|next| next <= now) || login_changed(state, login))
+fn left(until: Option<Instant>, now: Instant) -> Duration {
+    until.map(|until| until.saturating_duration_since(now)).unwrap_or_default()
 }
 
-pub(super) fn may_try_manual(state: &Fallback, now: Instant, login: &Login) -> bool {
-    !state.in_flight
-        && (login_changed(state, login)
-            || state
-                .last_try
-                .is_none_or(|last| now.saturating_duration_since(last) >= MANUAL_GAP))
+pub(super) fn auto_wait(state: &Fallback, now: Instant, login: &Login) -> Duration {
+    if login_changed(state, login) {
+        return Duration::ZERO;
+    }
+    left(state.next_try, now)
 }
 
-pub(super) fn begin(state: &mut Fallback, now: Instant, login: Login) {
+pub(super) fn manual_wait(state: &Fallback, now: Instant, login: &Login) -> Duration {
+    if login_changed(state, login) {
+        return Duration::ZERO;
+    }
+    left(state.last_try.map(|last| last + MANUAL_GAP), now)
+}
+
+pub(super) fn begin(state: &mut Fallback, now: Instant, login: Login) -> watch::Sender<()> {
     if login_changed(state, &login) {
         state.failures = 0;
     }
-    state.in_flight = true;
     state.last_try = Some(now);
     state.login = login;
+    state.turn.start()
 }
 
-pub async fn force_refresh() {
-    let config = crate::builtins::config(PLUGIN_ID);
-    if !allowed(&config) {
-        return;
-    }
-    let now = Instant::now();
-    let login = Login::read();
-    let go = {
-        let mut state = state();
-        let go = may_try_manual(&state, now, &login);
-        if go {
-            begin(&mut state, now, login);
-        }
-        go
-    };
-    if !go {
-        return;
-    }
-    let configured = config
-        .get("proxy")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|proxy| !proxy.is_empty())
-        .map(str::to_string);
-    let proxy = source::resolve_proxy(configured.as_deref());
-    let now_ms = source::unix_ms(SystemTime::now());
-    let result = ask(proxy, now_ms).await;
-    let mut state = state();
-    state.in_flight = false;
+fn settle(state: &mut Fallback, now: Instant, now_ms: u64, result: Result<Limits, FetchError>) {
     match result {
         Ok(limits) => {
             state.failures = 0;
@@ -131,6 +116,59 @@ pub async fn force_refresh() {
     }
 }
 
+type Wait = fn(&Fallback, Instant, &Login) -> Duration;
+
+pub(super) async fn query<F>(shared: &Mutex<Fallback>, login: Login, wait: Wait, ask: impl FnOnce(u64) -> F) -> Duration
+where
+    F: Future<Output = Result<Limits, FetchError>>,
+{
+    let now = Instant::now();
+    let turn = {
+        let mut state = lock(shared);
+        match state.turn.running() {
+            Some(running) => Err(running),
+            None => {
+                let left = wait(&state, now, &login);
+                if !left.is_zero() {
+                    return left;
+                }
+                Ok(begin(&mut state, now, login))
+            }
+        }
+    };
+    match turn {
+        Ok(done) => {
+            let now_ms = source::unix_ms(SystemTime::now());
+            let result = ask(now_ms).await;
+            settle(&mut lock(shared), now, now_ms, result);
+            drop(done);
+        }
+        Err(running) => finished(running).await,
+    }
+    Duration::ZERO
+}
+
+async fn query_claude(config: &serde_json::Map<String, Value>, wait: Wait) -> Duration {
+    let configured = config
+        .get("proxy")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|proxy| !proxy.is_empty())
+        .map(str::to_string);
+    query(shared(), Login::read(), wait, |now_ms| async move {
+        ask(source::resolve_proxy(configured.as_deref()), now_ms).await
+    })
+    .await
+}
+
+pub async fn force_refresh() -> Duration {
+    let config = crate::builtins::config(PLUGIN_ID);
+    if !allowed(&config) {
+        return Duration::ZERO;
+    }
+    query_claude(&config, manual_wait).await
+}
+
 pub async fn usage(stale: bool) -> Option<ClaudeUsage> {
     if let Some(current) = super::current() {
         return Some(current);
@@ -139,49 +177,10 @@ pub async fn usage(stale: bool) -> Option<ClaudeUsage> {
     if !allowed(&config) {
         return None;
     }
-    let now = Instant::now();
-    let login = Login::read();
-    let go = {
-        let mut state = state();
-        let go = stale && may_try(&state, now, &login);
-        if go {
-            begin(&mut state, now, login);
-        }
-        go
-    };
-    if go {
-        let configured = config
-            .get("proxy")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|proxy| !proxy.is_empty())
-            .map(str::to_string);
-        let proxy = source::resolve_proxy(configured.as_deref());
-        let now_ms = source::unix_ms(SystemTime::now());
-        let result = ask(proxy, now_ms).await;
-        let mut state = state();
-        state.in_flight = false;
-        match result {
-            Ok(limits) => {
-                state.failures = 0;
-                state.error = None;
-                state.next_try = Some(now + GAP);
-                state.usage = Some(ClaudeUsage {
-                    five_hour: limits.five_hour,
-                    seven_day: limits.seven_day,
-                    updated_at: Some(now_ms),
-                    error: None,
-                    reset_credits: limits.reset_credits,
-                });
-            }
-            Err(error) => {
-                state.next_try = Some(now + wait_after(state.failures, error.retry_after));
-                state.failures = state.failures.saturating_add(1);
-                state.error = Some(UsageError { kind: error.kind, message: error.message });
-            }
-        }
+    if stale {
+        query_claude(&config, auto_wait).await;
     }
-    let state = state();
+    let state = lock(shared());
     answer(state.usage.clone(), state.error.clone(), stale)
 }
 

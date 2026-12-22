@@ -59,12 +59,12 @@ export function IslandFormsPicker({
     }
     setOptimistic(id);
     if (TOP_FORMS.includes(id as IslandForm)) {
+      onSettingsChange({ ...settings, islandForm: id as IslandForm });
       if (!TOP_FORMS.includes(current as IslandForm) || (edge !== null && edge !== "top")) {
         requestIslandPositionReset();
       } else if (fromUser) {
         recenterForNotch(id as IslandForm);
       }
-      onSettingsChange({ ...settings, islandForm: id as IslandForm });
       return;
     }
     if (id === "bottom" || id === "left" || id === "right" || id === "taskbar") {

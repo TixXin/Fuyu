@@ -153,7 +153,7 @@ const clock = entry(CLOCK, "世界时钟", "running");
 const weather = entry("@fuyu/weather", "天气", "running");
 const gadget = entry("@me/gadget", "小工具", "disabled");
 const todoSync = entry("@someone/todo-sync", "待办同步", "waiting");
-const byHand: InstalledEntry = { ...entry("@ann/hand", "手装插件", "running"), source: "manual", plugin: { ...plugin("@ann/hand", "running"), source: "manual", tier: "restricted" } };
+const byHand: InstalledEntry = { ...entry("@ann/hand", "手装插件", "running"), source: "manual", plugin: { ...plugin("@ann/hand", "running"), source: "manual", tier: "restricted", heldClients: ["island", "settings"] }, status: { dot: "ok", label: null, note: { kind: "interfaceHeld" }, attention: false } };
 const trustedByHand: InstalledEntry = { ...byHand, plugin: { ...byHand.plugin, tier: undefined } };
 
 const fromTeam: InstalledEntry = { ...entry("@acme/team", "团队插件", "running"), plugin: { ...plugin("@acme/team", "running"), tier: "restricted" }, unreviewed: true };
@@ -264,11 +264,12 @@ try {
   const trust = dialog.querySelector("[data-trust='restricted']");
   check(dialog.querySelector("[data-badge='restricted']")?.textContent === TRANSLATIONS[locale].settings.pluginHost.page.badges.restricted, "Trust: a plugin installed by hand that runs restricted says so in its heading");
   check(trust?.textContent?.includes(t.trust.restrictedNote), "Its overview explains what the restricted process cannot do");
+  check(!dialog.querySelector("[data-note='interfaceHeld']"), "The overview does not repeat the held interface note next to the trust card");
   await click(trust?.querySelector("[data-action='trust']"));
-  check(dialog.querySelector("[data-trust-confirm]")?.textContent?.includes(t.trust.confirmNote) && !invoked.some((call) => call.command === "set_plugin_trusted"), "Trusting asks first and writes nothing yet");
-  await click(dialog.querySelector("[data-action='confirm-trust']"));
   await until(() => invoked.some((call) => call.command === "set_plugin_trusted"), "the trust command");
-  check(JSON.stringify(invoked.find((call) => call.command === "set_plugin_trusted")?.payload) === JSON.stringify({ id: "@ann/hand", trusted: true }), "Confirming trusts that plugin by id");
+  check(JSON.stringify(invoked.find((call) => call.command === "set_plugin_trusted")?.payload) === JSON.stringify({ id: "@ann/hand", trusted: true }), "Trust hands the question to the native dialog by plugin id");
+  dialog = await show(byHand, "settings");
+  check(dialog.querySelector(".plugin-detail__no-settings")?.textContent === TRANSLATIONS[locale].settings.pluginHost.page.notes.interfaceHeld, "Its settings tab says the interface loads once it is trusted instead of claiming there are no settings");
   dialog = await show(trustedByHand, "overview");
   check(dialog.querySelector("[data-trust='trusted']") && dialog.querySelector("[data-action='untrust']") && !dialog.querySelector("[data-badge='restricted']"), "A trusted plugin installed by hand offers to go back to restricted");
   dialog = await show(fromTeam, "overview");

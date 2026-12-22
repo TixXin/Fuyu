@@ -3,7 +3,7 @@ import { marketV1, pluginConfigV1 } from "@fuyu/plugin-services";
 import type { TRANSLATIONS } from "../../../src/desktop/ui/i18n";
 import { ROSTER_KEY, ROSTER_LOCAL_KEY, type RosterItem } from "../../../src/desktop/ui/lib/plugin-roster/roster";
 import { loadRoster, loadRosterLocal, saveRoster, saveRosterLocal } from "../../../src/desktop/ui/lib/plugin-roster/storage";
-import { configCalls, market, windowServices } from "./pluginPageMocks";
+import { configCalls, keyHolders, market, otherConfigs, windowServices } from "./pluginPageMocks";
 
 interface RosterCheckTools {
   check: (condition: unknown, message: string) => void;
@@ -62,6 +62,25 @@ export async function checkRoster({ check, click, settle, within, text }: Roster
   await settle(200);
   check(configCalls.slice(before).join() === "set:@fuyu/weather:{\"unit\":\"fahrenheit\"}" && !market.calls.some((call) => call.startsWith("enabled:@fuyu/weather=")), "Use those settings changes just the differing field through the plugin's form, with no restart");
   check(!settings(), "and the banner goes away");
+
+  otherConfigs["@someone/clock"] = { server: "https://mine.example" };
+  keyHolders.add("@someone/clock");
+  await put([{ id: "@someone/clock", source: "market", enabled: true, config: { server: "https://theirs.example" } }]);
+  await settle();
+  const held = settings()?.querySelector("[data-roster='held']")?.textContent ?? "";
+  check(held.includes("https://mine.example → https://theirs.example"), "A plugin with a stored key shows both addresses before anything changes");
+  const calls = configCalls.length;
+  await click(settings()?.querySelector("[data-action='roster-use-theirs']"));
+  await settle(200);
+  check(configCalls.length === calls && !settings(), "Using the other device's settings leaves the address here alone");
+  await put([{ id: "@someone/clock", source: "market", enabled: true, config: { server: "https://theirs.example" } }]);
+  await settle();
+  await click(settings()?.querySelector("[data-action='roster-move-addresses']"));
+  await settle(200);
+  check(configCalls.slice(calls).join() === "set:@someone/clock:{\"server\":\"https://theirs.example\"}", "The address changes only through its own button");
+  configCalls.length = calls;
+  delete otherConfigs["@someone/clock"];
+  keyHolders.clear();
 
   await act(async () => { await windowServices.get(pluginConfigV1).set({ id: "@fuyu/weather", values: { unit: "celsius" } }); });
   configCalls.pop();

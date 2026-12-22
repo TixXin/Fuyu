@@ -38,6 +38,13 @@ export function textOf(value: unknown, lang: Lang): string {
   return typeof pick === "string" ? pick : "";
 }
 
+export function authorLine(confirm: ActionConfirmInfo, lang: Lang, text: { madeBy: (plugin: string) => string; changedBy: (plugin: string) => string }): string | null {
+  const by = confirm.by;
+  if (!by) return null;
+  const name = textOf(by.name, lang).trim() || by.plugin;
+  return by.changed ? text.changedBy(name) : text.madeBy(name);
+}
+
 export function titleOf(doc: unknown, lang: Lang, fallback = ""): string {
   const title = isObject(doc) ? textOf(doc.title, lang).trim() : "";
   return title || fallback;

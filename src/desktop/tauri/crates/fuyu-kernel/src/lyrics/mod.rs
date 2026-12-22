@@ -34,7 +34,7 @@ fn to_simplified(text: &str) -> Option<String> {
 
 const CACHE_DIR_NAME: &str = "lyrics-cache";
 const MISSING_TTL: Duration = Duration::from_secs(24 * 60 * 60);
-const CACHE_MATCHER_VERSION: u8 = 4;
+const CACHE_MATCHER_VERSION: u8 = 5;
 const MAX_CACHED: usize = 2000;
 const CHINESE_KEY: &str = "\u{1f}cn";
 const APPLE_KEY: &str = "\u{1f}am";
@@ -390,6 +390,10 @@ mod tests {
         assert_eq!(read_cache(&dir, "b", now + MISSING_TTL.as_secs()), None);
         fs::write(cache_path(&dir, "old"), r#"{"key":"old","lrc":"[00:01.00]y","fetchedAt":1}"#).unwrap();
         assert_eq!(read_cache(&dir, "old", now), None);
+        fs::write(cache_path(&dir, "shared"), r#"{"key":"shared","lrc":"[00:01.00]y","wordTimes":true,"wordsFirst":true,"matcherVersion":4,"fetchedAt":1}"#).unwrap();
+        assert_eq!(read_cache(&dir, "shared", now), None);
+        fs::write(cache_path(&dir, "shared-miss"), format!(r#"{{"key":"shared-miss","lrc":null,"wordTimes":true,"wordsFirst":true,"matcherVersion":4,"fetchedAt":{now}}}"#)).unwrap();
+        assert_eq!(read_cache(&dir, "shared-miss", now + 10), None);
         fs::write(cache_path(&dir, "plain"), format!(r#"{{"key":"plain","lrc":"[00:01.00]y","matcherVersion":{CACHE_MATCHER_VERSION},"fetchedAt":1}}"#)).unwrap();
         assert_eq!(read_cache(&dir, "plain", now), Some(Some(("lrclib", found("[00:01.00]y", None)))));
         fs::write(cache_path(&dir, "k"), r#"{"key":"k","lrc":"[00:01.00]z","source":"kugou","fetchedAt":1}"#).unwrap();

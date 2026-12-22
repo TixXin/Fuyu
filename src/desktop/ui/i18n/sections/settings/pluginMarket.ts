@@ -164,6 +164,7 @@ export type SettingsPluginMarketText = {
     freshInstall: string;
     freshUpdate: string;
     revocationsUnchecked: string;
+    revocationsUncheckedMany: string;
     keyTitle: string;
     keyBody: string;
     signerChangedTitle: string;
@@ -599,6 +600,7 @@ export const zhCN: SettingsPluginMarketText = {
     freshInstall: "这个版本上架不到 3 天。浮屿平时等 3 天再自动推送新版本，你现在装就是立刻装。",
     freshUpdate: "这个版本上架不到 3 天，平时会等 3 天再自动更新；现在更新就是立刻换上。",
     revocationsUnchecked: "撤销名单现在没更新成，没法确认这个版本有没有被撤回。",
+    revocationsUncheckedMany: "撤销名单现在没更新成，没法确认这些版本有没有被撤回。",
     keyTitle: "作者换了签名密钥",
     keyBody: "新版本用的签名和你装的版本不一样。如果不确定是不是作者本人，可以先不更新，旧版本照常运行。",
     signerChangedTitle: "签名与已装版本不同",
@@ -649,7 +651,7 @@ export const zhCN: SettingsPluginMarketText = {
     installing: "正在安装…",
     restricted: {
       title: "装好后先受限运行",
-      body: "它没有经过浮屿审核，所以只能读写自己的文件夹，不能运行程序，也不能用你保存的密钥；仍然可以联网。",
+      body: "它没有经过浮屿审核，信任后才加载界面，在那之前岛上、桌面和设置里都看不到它。它只能读写自己的文件夹，不能运行程序，也不能用你保存的密钥；仍然可以联网。",
       disabledHeading: "受限时，它想用的这些用不了：",
       kinds: {
         replaces: "替换浮屿自带的功能",
@@ -662,7 +664,7 @@ export const zhCN: SettingsPluginMarketText = {
         nodeApis: "运行程序、读写其他文件",
       },
       trustToggle: "信任它，不受限制地运行",
-      trustHint: "勾选后它能读写你的文件、运行程序、用你保存的密钥。只在来源可靠时勾选。",
+      trustHint: "装好后浮屿会再弹窗问你一次。信任后会加载它的界面，它能读写你的文件、运行程序、用你保存的密钥。只在来源可靠时勾选。",
       confirmTrustInstall: "信任并安装",
     },
   },
@@ -1053,6 +1055,7 @@ export const en: SettingsPluginMarketText = {
     freshInstall: "This version was listed less than 3 days ago. Fuyu normally waits 3 days before pushing new versions; installing now skips that wait.",
     freshUpdate: "This version was listed less than 3 days ago and would normally update in 3 days; updating now switches right away.",
     revocationsUnchecked: "The revocation list could not be updated, so Fuyu can't tell whether this version has been withdrawn.",
+    revocationsUncheckedMany: "The revocation list could not be updated, so Fuyu can't tell whether any of these versions has been withdrawn.",
     keyTitle: "The author changed their signing key",
     keyBody: "The new version is signed with a different key than the one you have. If you're not sure it's really the author, skip this update; the current version keeps running.",
     signerChangedTitle: "Signed differently from the installed version",
@@ -1103,7 +1106,7 @@ export const en: SettingsPluginMarketText = {
     installing: "Installing…",
     restricted: {
       title: "Starts with limited access",
-      body: "Fuyu hasn't reviewed it, so it can only read and write its own folder, and can't run programs or use your saved keys. It can still go online.",
+      body: "Fuyu hasn't reviewed it, so its interface loads only after you trust it; until then nothing shows on the island, the desktop or in settings. It can only read and write its own folder, and can't run programs or use your saved keys. It can still go online.",
       disabledHeading: "With limited access, it can't use these:",
       kinds: {
         replaces: "Replacing built-in features",
@@ -1116,7 +1119,7 @@ export const en: SettingsPluginMarketText = {
         nodeApis: "Running programs, other files",
       },
       trustToggle: "Trust it and run without limits",
-      trustHint: "When checked, it can read and write your files, run programs and use your saved keys. Only check this if you trust where it comes from.",
+      trustHint: "Fuyu asks once more in a dialog after installing. Once trusted, its interface loads and it can read and write your files, run programs and use your saved keys. Only check this if you trust where it comes from.",
       confirmTrustInstall: "Trust and install",
     },
   },

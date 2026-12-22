@@ -83,5 +83,5 @@ case " $providers " in
   *) json="$json\"$provider\":$next," ;;
 esac
 json="$json\"updatedAt\":$now}"
-printf '%s\n' "$json" > "$status.tmp" && mv -f "$status.tmp" "$status"
+printf '%s\n' "$json" > "$status.hook.tmp" && mv -f "$status.hook.tmp" "$status"
 exit 0

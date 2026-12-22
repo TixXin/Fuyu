@@ -75,7 +75,7 @@
 | 调服务 | 经「宿主连线」转给主宿主，主宿主按这个插件的身份调（和窗口里的插件用令牌一样），所以能用全部公开服务 |
 | 提供服务、替换内置功能 | 第一版不行，清单写了 `provides` / `replaces` 的照样能装，状态里说明这两项在受限宿主里不生效 |
 | 窗口调它（`plugin.call`）、命令、快捷键 | 主宿主收到后经连线转给受限宿主 |
-| 界面（客户端部分） | 照常：主宿主在受限插件跑起来后把它的客户端文件列给窗口 |
+| 界面（客户端部分） | 不给（2026-12-21 起，D265；第一版是照常）：信任之前主宿主不把它的客户端文件列给窗口，状态里用 `heldClients` 说明 |
 | `ctx.secrets`、`ctx.windows`、MCP 工具、活动 | 第一版不给，调用时报明确的错：「手动安装的插件不能用 X，从市场安装或在插件页信任它」 |
 
 **宿主连线**：受限宿主启动时带 `--peer <端口>` 和一次性的 `--peer-token`（Rust 先向主宿主要：新 RPC `peer.issue`，主宿主记下这个令牌只给受限宿主用、只能代表受限插件），用现有的本机 WebSocket 连主宿主，`hello` 里写 `peer: true`。连线上只有几种消息：受限宿主发 `service.call` / `service.on` / `service.off`（带 `plugin`，主宿主核对它是受限插件）、推 `plugins`（受限插件的状态）和 `clients`；主宿主发 `plugin.call`、`command.run` 给受限宿主。主宿主对一个没在名单里的 `plugin` 一律回 `forbidden`。
@@ -84,7 +84,7 @@
 
 - 第二个 `Supervisor`，只在 `plugins.yml` 里有启用的受限插件时启动，名单变成空时停掉；主宿主重启后重新发令牌、重新连。
 - 参数：`--permission`、`--allow-fs-read` 列出受限插件的包目录、数据目录和宿主代码所在的目录，`--allow-fs-write` 只列数据目录，`--allow-net`；不给 `--allow-child-process`、`--allow-worker`、`--allow-addons`、`--allow-wasi`。名单变了（装、卸、信任）就重启受限宿主，让允许的目录跟着变。
-- 新命令 `set_plugin_trusted`（`id`、`trusted`）：写 `plugins.yml` 那一条的 `trusted`，只认 `source: manual` 的条目。
+- 新命令 `set_plugin_trusted`（`id`、`trusted`）：写 `plugins.yml` 那一条的 `trusted`，只认 `source: manual` 的条目和团队源未审核的条目。开启信任时由 Rust 弹系统确认框（2026-12-21 起，D265），取消信任不问；返回现在是否受信任。
 - 安全模式、二分排查照样管受限插件（它们本来就是第三方）。
 
 **设置窗口**：插件行和详情里给受限插件加「受限运行」标记和一句说明（能做什么、不能做什么）；详情的访问记录里被拦下的操作单独标出；「信任它」按钮二次确认，文案照方案「每项保护管什么、不管什么」写：信任以后它和浮屿同权，没有审核。

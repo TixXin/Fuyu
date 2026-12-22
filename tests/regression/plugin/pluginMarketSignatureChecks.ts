@@ -82,6 +82,7 @@ export async function checkManualSignatureModals(args: {
     mismatchModal.querySelector("[data-callout='restricted-preview']") && !mismatchModal.querySelector("[data-install-note]"),
     "A package that starts with limited access is not also described as able to do anything",
   );
+  check(mismatchModal.querySelector("[data-callout='restricted-preview']")?.textContent?.includes(text.confirm.restricted.body), "The confirmation says the interface loads only after the plugin is trusted");
   const trustBox = mismatchModal.querySelector<HTMLInputElement>("[data-trust-install-toggle] input")!;
   await act(async () => trustBox.click());
   check(

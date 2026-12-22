@@ -253,14 +253,17 @@ mod tests {
         availability.check_with(&paths, || t0, TEST_WAIT, |_| true, |_| true);
 
         let time = Cell::new(t0);
-        let hang = |_: &str| {
-            thread::sleep(Duration::from_millis(500));
+        let (release, held) = mpsc::channel::<()>();
+        let held = Arc::new(Mutex::new(held));
+        let hang = move |_: &str| {
+            let _ = held.lock().expect("held probe").recv();
             true
         };
         let hung = availability.check_with(&paths, || time.get(), Duration::from_millis(20), hang, |_| {
             time.set(t0 + Duration::from_secs(40));
             false
         });
+        drop(release);
         assert_eq!(hung[&paths[0]], Presence::Unreachable);
 
         let probes = Arc::new(AtomicUsize::new(0));

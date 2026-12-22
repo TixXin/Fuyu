@@ -286,7 +286,6 @@ export function createManualPackageHandler({ dataDir, pluginsDir, appVersion, tr
     const official = signature.officialScope && verified;
     const previous = readInstalledPackages(pluginsDir).find((item) => item.id === id);
     const changed = fileSignerChanged({ installed: previous, manualSignatures: state.manualSignatures, trustedAuthors: state.trustedAuthors, signature, sha256: sha256Hex(buf), id, doc });
-    const trusted = params.trusted === true ? true : changed ? false : undefined;
     if (changed) await forgetPluginGrants(forgets, id, { strict: true });
     const installed = installPackage(buf, {
       dir: pluginsDir,
@@ -295,7 +294,7 @@ export function createManualPackageHandler({ dataDir, pluginsDir, appVersion, tr
       appVersion,
       official,
       verified,
-      ...(trusted !== undefined ? { trusted } : {}),
+      ...(changed ? { trusted: false } : {}),
       expectedSha256: typeof params.expectedSha256 === "string" ? params.expectedSha256 : undefined,
       revocations,
     });

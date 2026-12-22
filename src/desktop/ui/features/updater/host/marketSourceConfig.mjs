@@ -1,5 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { readDataFile, writeDataFile } from "../../../../../../packages/plugin-base/src/host/data-file.mjs";
 import { keyIdOf } from "../../../../../../packages/plugin-market/src/index.mjs";
 import { isObject, marketError } from "./marketStore.mjs";
 
@@ -103,23 +102,22 @@ function fromFile(raw) {
   }
 }
 
-export function readSources(file) {
-  if (!file || !existsSync(file)) return [];
-  try {
-    const raw = JSON.parse(readFileSync(file, "utf8"));
-    const seen = new Set();
-    const sources = [];
-    for (const item of Array.isArray(raw?.sources) ? raw.sources : []) {
-      const source = fromFile(item);
-      if (!source || seen.has(source.id)) continue;
-      seen.add(source.id);
-      sources.push(source);
-      if (sources.length >= MAX_SOURCES) break;
-    }
-    return sources;
-  } catch {
-    return [];
+function parseSources(raw) {
+  if (!Array.isArray(raw?.sources)) throw new Error("it has no list of sources");
+  const seen = new Set();
+  const sources = [];
+  for (const item of raw.sources) {
+    const source = fromFile(item);
+    if (!source || seen.has(source.id)) continue;
+    seen.add(source.id);
+    sources.push(source);
+    if (sources.length >= MAX_SOURCES) break;
   }
+  return sources;
+}
+
+export function readSources(file) {
+  return file ? (readDataFile(file, parseSources).value ?? []) : [];
 }
 
 export function writeSources(file, sources) {
@@ -134,10 +132,7 @@ export function writeSources(file, sources) {
       addedAt: source.addedAt,
     })),
   };
-  mkdirSync(dirname(file), { recursive: true });
-  const temp = `${file}.${process.pid}.tmp`;
-  writeFileSync(temp, `${JSON.stringify(body, null, 2)}\n`, "utf8");
-  renameSync(temp, file);
+  writeDataFile(file, `${JSON.stringify(body, null, 2)}\n`, parseSources);
 }
 
 export const fingerprintOf = (keyId) => keyId.replace(/(.{4})(?=.)/g, "$1 ");

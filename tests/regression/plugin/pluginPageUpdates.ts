@@ -4,6 +4,7 @@ import { TRANSLATIONS } from "../../../src/desktop/ui/i18n";
 import { PLUGIN_SURFACE_PREFS_KEY, savePluginSurfaceDemotion } from "../../../src/desktop/ui/lib/plugin-surface-prefs/storage";
 import { notifyPluginSurfacePrefsChanged } from "../../../src/desktop/ui/lib/plugin-surface-prefs/usePluginSurfacePrefs";
 import { locale, market, windowServices } from "./pluginPageMocks";
+import { checkUncheckedBatches } from "./pluginMarketUnchecked";
 
 interface UpdateCheckTools {
   check: (condition: unknown, message: string) => void;
@@ -86,4 +87,5 @@ export async function checkUpdates({ check, click, press, settle, within, row, r
   await press(uncheckedModal!, "Escape");
   market.revocationWarning = null;
   await pause([]);
+  await checkUncheckedBatches({ check, settle });
 }

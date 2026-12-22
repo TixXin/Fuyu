@@ -47,6 +47,10 @@ export type SettingsScreenshotText = {
   historyDays: string;
   historyDaysHint: string;
   historyDaysOption: (days: number) => string;
+  historyClearAsk: string;
+  historyClear: string;
+  historyKeep: string;
+  historyClearFailed: string;
   historyText: string;
   historyTextHint: string;
   restorePins: string;
@@ -153,8 +157,12 @@ export const zhCN: SettingsScreenshotText = {
   cardSecondsHint: "复制或保存后，浮屿顶部显示缩略图：可以拖到别的应用、放进文件中转、发给 Agent。鼠标停在上面时不会收起。",
   cardSecondsOption: (seconds) => (seconds === 0 ? "不显示" : `显示 ${seconds} 秒`),
   historyDays: "截图历史保留",
-  historyDaysHint: "复制、保存、贴图过的截图留在浮屿的「截图」页，可以再复制、贴到屏幕上或拖出去；最多 100 张，超过天数的自动删掉。",
-  historyDaysOption: (days) => `${days} 天`,
+  historyDaysHint: "复制、保存、贴图过的截图留在浮屿的「截图」页，可以再复制、贴到屏幕上或拖出去；最多 100 张，超过天数的自动删掉。选「不保留」后只进剪贴板或保存位置，不写历史和文字索引，复制后也没有预览卡片；剪贴板历史按它自己的设置记录。",
+  historyDaysOption: (days) => (days === 0 ? "不保留" : `${days} 天`),
+  historyClearAsk: "已有的截图历史要一起删掉吗？保留的话会一直留着，直到你手动删除。",
+  historyClear: "删除历史",
+  historyKeep: "保留",
+  historyClearFailed: "有些截图没删掉，可以到「截图」页再删。",
   historyText: "识别历史截图里的文字",
   historyTextHint: "存进历史后在本机识字，「截图」页能按图里的文字搜；文字只存在本机，跟着截图一起删。",
   restorePins: "重启后恢复贴图",
@@ -265,8 +273,12 @@ export const en: SettingsScreenshotText = {
   cardSecondsHint: "After a copy or save, the island shows a thumbnail you can drag into another app, put on the file shelf or send to an agent. It stays while the pointer is on it.",
   cardSecondsOption: (seconds) => (seconds === 0 ? "Don't show" : `Show for ${seconds} s`),
   historyDays: "Keep screenshot history for",
-  historyDaysHint: "Screenshots you copied, saved or pinned stay on the island's Screenshots page to copy, pin or drag out again; up to 100, older ones are deleted.",
-  historyDaysOption: (days) => (days === 1 ? "1 day" : `${days} days`),
+  historyDaysHint: "Screenshots you copied, saved or pinned stay on the island's Screenshots page to copy, pin or drag out again; up to 100, older ones are deleted. With \"Don't keep\", screenshots only go to the clipboard or your save folder: no history, no text index, and no preview card after copying. Clipboard history follows its own settings.",
+  historyDaysOption: (days) => (days === 0 ? "Don't keep" : days === 1 ? "1 day" : `${days} days`),
+  historyClearAsk: "Delete the screenshot history you already have? Kept items stay until you delete them.",
+  historyClear: "Delete history",
+  historyKeep: "Keep",
+  historyClearFailed: "Some screenshots could not be deleted. Remove them on the Screenshots page.",
   historyText: "Read text in history screenshots",
   historyTextHint: "Reads the text on this computer after a screenshot is kept, so the Screenshots page can search it. The text stays local and goes when the screenshot does.",
   restorePins: "Bring pins back after a restart",

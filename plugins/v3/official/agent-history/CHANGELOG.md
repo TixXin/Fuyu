@@ -1,5 +1,13 @@
 # 更新记录 · Changelog
 
+## 0.4.0
+
+- 清单声明「读取 AI 会话内容」权限（`agents:transcript`）：之后的浮屿版本只把会话标题和工作目录给你授权过的插件。装好或更新后到插件详情打开这个开关，历史里才有标题和目录；不打开照常按代理和时间记录。已经记下的标题和目录保留。
+- 需要浮屿 0.3.18-beta.4 或更新。
+
+- The manifest now declares the **Read AI conversations** permission (`agents:transcript`): later Fuyu versions give session titles and working folders only to plugins you approved. Switch it on in the plugin's details after installing or updating to get titles and folders in the history; without it sessions are still recorded by agent and time. Titles and folders already recorded are kept.
+- Requires Fuyu 0.3.18-beta.4 or newer.
+
 ## 0.3.2
 
 - 历史页第一次读取失败时显示原因提示和「重试」，不再是一片空白；恢复后不再留着旧的报错。

@@ -5,7 +5,7 @@ import { agentsError, focusParams, fromRust, reportEntry, sessionEntry, usageRep
 import { provideApprovalsService } from "./approvalsHost.mjs";
 import { provideControlService } from "./controlHost.mjs";
 import { normalizeReportEntry, normalizeSessionEntry, normalizeUsageReport } from "./sources.mjs";
-import { isRestrictedCaller } from "./transcriptGate.mjs";
+import { isRestrictedCaller, transcriptAccess } from "./transcriptGate.mjs";
 import { provideTranscriptService } from "./transcriptHost.mjs";
 
 export { activityKey, CHANGE_SETTLE_MS, changeKey, changedEvent, createAgentsFeed, focusParams, fromRust, reportEntry, sessionEntry, usageReport };
@@ -24,7 +24,7 @@ const nextWatchSeq = () => (lastWatchSeq = Math.max(lastWatchSeq + 1, Math.floor
 
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const withoutContent = (session) => ({ ...session, title: null, cwd: null, ...("lastReply" in session ? { lastReply: null } : {}) });
-const withoutTitles = (result) => ({ ...result, sessions: result.sessions.map(withoutContent) });
+const withoutContents = (result) => ({ ...result, sessions: result.sessions.map(withoutContent) });
 const providerOf = (entry) => (typeof entry?.data?.provider === "string" && entry.data.provider ? entry.data.provider : entry.id);
 
 function toAgentSourceContribution(spec, _caller, handle) {
@@ -186,7 +186,7 @@ export function apply(ctx) {
   const provider = ctx.services.provide(agentsV1, {
     sessions: async (_params, caller) => {
       const result = await readSessions();
-      return isRestrictedCaller(ctx, caller) ? withoutTitles(result) : result;
+      return (await transcriptAccess(ctx, caller)) === "allowed" ? result : withoutContents(result);
     },
     usage: async (params, caller) => {
       const rustParams = isObject(params) && params.refresh === true && !isRestrictedCaller(ctx, caller) ? { refresh: true } : null;

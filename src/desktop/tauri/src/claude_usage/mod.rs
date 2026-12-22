@@ -10,7 +10,7 @@ pub(crate) fn init() {
 }
 
 #[tauri::command]
-pub async fn refresh_claude_usage() -> Result<(), String> {
+pub async fn refresh_claude_usage() -> Result<Option<u64>, String> {
     crate::shell_hooks::install();
     fuyu_kernel::claude_usage::refresh_claude_usage().await
 }

@@ -125,7 +125,6 @@ export function createMarketService(options = {}) {
     const { lastInstalled, trustedAuthors } = await downloadAndInstallSteps(steps, revocations, state.trustedAuthors, null, {
       onProgress,
       starting: announce,
-      trusted: params.trusted === true ? true : undefined,
     });
     const nextRevokedDisabled = { ...state.revokedDisabled };
     const nextManualSignatures = { ...state.manualSignatures };

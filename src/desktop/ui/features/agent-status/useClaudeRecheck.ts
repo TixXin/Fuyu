@@ -1,20 +1,41 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { refreshClaudeUsage } from "../../lib/agent-usage/api";
-import type { ClaudeRecheck } from "./claudeGap";
+import { asksWhenStale } from "../../lib/agent-usage/staleCheck";
+import { useBuiltinConfig } from "../plugin-kernel/useBuiltinPlugins";
+import { getAgentUsage } from "./api";
+import { watchesClaude, withClaudeReread, type ClaudeGap, type ClaudeReread } from "./claudeGap";
+import type { AgentUsages } from "./usage";
 
-export function useClaudeRecheck(how: ClaudeRecheck, onDone: () => void) {
-  const ask = useCallback(
-    () => refreshClaudeUsage()
-      .catch((error: unknown) => console.error("Failed to check the Claude usage again", error))
-      .then(onDone),
-    [onDone],
-  );
+export function useClaudeReread(usages: AgentUsages) {
+  const [last, setLast] = useState<ClaudeReread | null>(null);
+  const reread = useCallback(async () => {
+    const askedAt = Date.now();
+    try {
+      const claude = await getAgentUsage();
+      setLast((shown) => (shown && shown.askedAt > askedAt ? shown : { claude, askedAt, readAt: Date.now() }));
+    } catch (error) {
+      console.error("Failed to read the Claude usage again", error);
+    }
+  }, []);
+  const recheck = useCallback(async () => {
+    const wait = await refreshClaudeUsage().catch((error: unknown) => {
+      console.error("Failed to check the Claude usage again", error);
+      return null;
+    });
+    await reread();
+    return wait;
+  }, [reread]);
+  const shown = useMemo(() => withClaudeReread(usages, last), [usages, last]);
+  return { usages: shown, reread, recheck };
+}
+
+export function useClaudeWatch(gap: ClaudeGap | null, reread: () => Promise<void>) {
+  const watching = watchesClaude(gap, asksWhenStale(useBuiltinConfig("claude-usage")));
   useEffect(() => {
-    if (how === "none") return;
-    const recheck = () => (how === "ask" ? void ask() : onDone());
-    if (how === "ask") recheck();
-    window.addEventListener("focus", recheck);
-    return () => window.removeEventListener("focus", recheck);
-  }, [how, ask, onDone]);
-  return ask;
+    if (!watching) return;
+    const look = () => void reread();
+    look();
+    window.addEventListener("focus", look);
+    return () => window.removeEventListener("focus", look);
+  }, [watching, reread]);
 }

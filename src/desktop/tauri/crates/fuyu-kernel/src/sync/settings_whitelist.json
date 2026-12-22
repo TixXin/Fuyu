@@ -424,7 +424,8 @@
         "awayMinutes": "sync",
         "channel": "optional",
         "mutedHosts": "local",
-        "ccConnect": "local"
+        "ccConnect": "local",
+        "titleOnly": "sync"
       }
     },
     "fuyu-official-reset-feed": "sync",

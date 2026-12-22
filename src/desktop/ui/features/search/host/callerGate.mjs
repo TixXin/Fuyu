@@ -27,8 +27,12 @@ export function requireOwnCommand(ctx, caller, { source, id }) {
   throw searchError("forbidden", "a plugin installed by hand can only run its own commands");
 }
 
+const isSeamHost = (owner) => typeof owner !== "string" || SEAM_HOSTS.has(owner);
+
+export const accessSubject = (caller, owner) => (isSeamHost(owner) ? caller : { plugin: owner });
+
 export async function seamOwnerMayUse(source, owner) {
-  if (!source.access || typeof owner !== "string" || SEAM_HOSTS.has(owner)) return true;
+  if (!source.access || isSeamHost(owner)) return true;
   try {
     await source.access({ plugin: owner });
     return true;
