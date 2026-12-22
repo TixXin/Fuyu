@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde_json::{json, Map, Value};
 
 use super::engine::{
-    evaluate_health_notices, format_health_reminder, health_reminder_id, im_source_label,
+    evaluate_health_notices, forget_health_entry, format_health_reminder, health_reminder_id, im_source_label,
     mail_web_url, merged_auto_clear, message_reminder_id, next_preview_timing, opens_on_body_click,
     otp_copy_enabled, parse_mail_accounts, parse_wechat_watch_contacts, reminder_action_label,
     ActionEffect, DeliveryPolicy, HealthNoticeInput, HealthSection, IncomingMessage,
@@ -244,6 +244,15 @@ fn health_notices_trigger_after_threshold_dedupe_and_recover() {
         ActionEffect::OpenSettings(HealthSection::Mail)
     );
     dismissed = by_duration.next_dismissed;
+
+    let key = entry.source_key.clone();
+    let mut shown = BTreeMap::from([(key.clone(), entry.clone())]);
+    let mut after_removal = dismissed.clone();
+    assert_eq!(forget_health_entry(&mut shown, &mut after_removal, &key), Some(reminder.id.clone()));
+    assert!(shown.is_empty() && after_removal.is_empty());
+    let mut kept = dismissed.clone();
+    assert_eq!(forget_health_entry(&mut shown, &mut kept, &key), None);
+    assert_eq!(kept, dismissed, "a source not seen since the start keeps what was dismissed");
 
     let repeat = evaluate_health_notices(
         std::slice::from_ref(&entry),
