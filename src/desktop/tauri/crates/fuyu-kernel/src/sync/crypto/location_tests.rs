@@ -461,6 +461,36 @@ fn after_an_agreement_any_file_that_becomes_encrypted_again_stops_the_next_round
 }
 
 #[test]
+fn an_agreed_file_that_cannot_be_read_for_a_while_is_not_asked_about_again() {
+    let root = temp("location-sealed-unreadable");
+    let (theirs, _) = store_of_another_computer(&root, "theirs", true);
+    let sealed = fs::read(theirs.join(OTHER).join("links.json")).expect("a sealed file");
+    let agreed = Options { allow_plain: true, allow_reset: true, ..Options::default() };
+    let (folder, backend) = cloud(&root, "mine-cloud");
+    let mut mine = device(&root.join("mine-home"), "b2c3d4e5f6071829", "mine");
+    assert!(matches!(mine.sync_backend(&backend, Options::default()), RoundResult::Done { .. }));
+    let links = folder.join(OTHER).join("links.json");
+    fs::create_dir_all(folder.join(OTHER)).expect("their folder");
+    fs::write(&links, &sealed).expect("their file");
+    assert_eq!(mine.sync_backend(&backend, Options::default()), RoundResult::EncryptionRemoved);
+    assert!(matches!(mine.sync_backend(&backend, agreed), RoundResult::Done { .. }));
+
+    fs::write(&links, &sealed[..sealed.len() / 2]).expect("half downloaded");
+    assert!(matches!(mine.sync_backend(&backend, Options::default()), RoundResult::Done { .. }));
+    fs::write(&links, &sealed).expect("downloaded");
+    assert!(matches!(mine.sync_backend(&backend, Options::default()), RoundResult::Done { .. }), "was only cut short");
+    fs::remove_file(&links).expect("gone for a while");
+    assert!(matches!(mine.sync_backend(&backend, Options::default()), RoundResult::Done { .. }));
+    fs::write(&links, &sealed).expect("back");
+    assert!(matches!(mine.sync_backend(&backend, Options::default()), RoundResult::Done { .. }), "was only missing");
+
+    fs::write(&links, b"{}").expect("written unencrypted");
+    assert!(matches!(mine.sync_backend(&backend, Options::default()), RoundResult::Done { .. }));
+    fs::write(&links, &sealed).expect("encrypted again");
+    assert_eq!(mine.sync_backend(&backend, Options::default()), RoundResult::EncryptionRemoved);
+}
+
+#[test]
 fn an_agreement_survives_a_round_that_breaks_off_and_a_known_plain_state_is_no_agreement() {
     let root = temp("location-agreed");
     let (_, backend) = store_of_another_computer(&root, "cloud", true);

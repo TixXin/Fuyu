@@ -15,13 +15,16 @@ impl<'a> ReadAhead<'a> {
         Self { backend, kept: RefCell::default() }
     }
 
-    pub fn is_sealed(&self, path: &str) -> Result<bool, BackendError> {
+    pub fn sealed(&self, path: &str) -> Result<Option<bool>, BackendError> {
         let bytes = match self.backend.read(path) {
             Ok(bytes) => bytes,
-            Err(BackendError::Failed(_)) => return Ok(false),
+            Err(BackendError::Failed(_)) => return Ok(None),
             Err(error) => return Err(error),
         };
-        let sealed = bytes.as_deref().is_some_and(codec::is_sealed);
+        let sealed = bytes.as_deref().and_then(|bytes| match codec::is_sealed(bytes) {
+            true => Some(true),
+            false => codec::decode_plain(path, bytes).is_ok().then_some(false),
+        });
         self.kept.borrow_mut().insert(path.to_owned(), bytes);
         Ok(sealed)
     }

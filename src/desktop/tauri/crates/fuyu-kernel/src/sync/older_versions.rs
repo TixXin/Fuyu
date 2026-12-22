@@ -1,4 +1,5 @@
 use semver::Version;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -26,8 +27,24 @@ enum Writer {
     Unknown,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum OlderUntil {
+    Stamp(Hlc),
+    Millis(u64),
+}
+
+impl OlderUntil {
+    fn covers(&self, stamp: &Hlc) -> bool {
+        match self {
+            Self::Stamp(until) => stamp <= until,
+            Self::Millis(until) => stamp.ms <= *until,
+        }
+    }
+}
+
 pub struct Writers {
-    by_device: BTreeMap<String, (Writer, u64)>,
+    by_device: BTreeMap<String, (Writer, Option<OlderUntil>)>,
 }
 
 fn has_old_limits(version: &str) -> bool {
@@ -35,26 +52,30 @@ fn has_old_limits(version: &str) -> bool {
     versions.map_or(true, |(version, first)| version < first)
 }
 
-pub fn older_until(known: Option<&DeviceInfo>, version: &str, last_stamp: impl FnOnce() -> Hlc) -> Option<u64> {
+pub fn older_until(known: Option<&DeviceInfo>, version: &str, last_stamp: impl FnOnce() -> Hlc) -> Option<OlderUntil> {
     let known = known?;
     if has_old_limits(&known.app_version) && !has_old_limits(version) {
-        return Some(last_stamp().ms);
+        return Some(OlderUntil::Stamp(last_stamp()));
     }
-    known.older_until
+    known.older_until.clone()
 }
 
 impl Writers {
     pub fn new(others: &[String], devices: &[DeviceInfo]) -> Self {
         let writer = |id: &String| match devices.iter().find(|device| device.device_id == *id) {
-            Some(device) if !has_old_limits(&device.app_version) => device.older_until.map(|until| (Writer::UpgradedSince, until)),
-            Some(_) => Some((Writer::Older, u64::MAX)),
-            None => Some((Writer::Unknown, u64::MAX)),
+            Some(device) if !has_old_limits(&device.app_version) => device.older_until.clone().map(|until| (Writer::UpgradedSince, Some(until))),
+            Some(_) => Some((Writer::Older, None)),
+            None => Some((Writer::Unknown, None)),
         };
         Self { by_device: others.iter().filter_map(|id| Some((id.clone(), writer(id)?))).collect() }
     }
 
     fn older(&self, stamp: &Hlc) -> Option<Writer> {
-        self.by_device.get(&stamp.device).filter(|(_, until)| stamp.ms <= *until).map(|(writer, _)| *writer)
+        self.by_device.get(&stamp.device).filter(|(_, until)| until.as_ref().is_none_or(|until| until.covers(stamp))).map(|(writer, _)| *writer)
+    }
+
+    fn is_current(&self, device: &str) -> bool {
+        !matches!(self.by_device.get(device), Some((Writer::Older | Writer::Unknown, _)))
     }
 }
 
@@ -66,17 +87,19 @@ pub fn keep_new_values(local: &mut Doc, remotes: &mut [(String, Doc)], writers: 
 fn keep_no_history(local: &mut Doc, remotes: &mut [(String, Doc)], writers: &Writers, me: &str) {
     let fell_back = |entry: &Entry| entry.value == json!(DAYS_INSTEAD_OF_NONE) && writers.older(&entry.updated_at).is_some();
     let mine = local.entries.get(HISTORY_DAYS);
-    if mine.is_some_and(fell_back) {
+    let theirs = || remotes.iter().filter_map(|(device, doc)| Some((device, doc.entries.get(HISTORY_DAYS)?)));
+    let known = mine.into_iter().chain(theirs().map(|(_, entry)| entry));
+    let Some(chosen) = known.filter(|entry| !fell_back(entry)).max_by(|left, right| left.updated_at.cmp(&right.updated_at)) else { return };
+    if chosen.value != json!(0) || mine.is_some_and(|mine| fell_back(mine) && mine.updated_at > chosen.updated_at) {
         return;
     }
-    let known = || mine.into_iter().chain(remotes.iter().filter_map(|(_, doc)| doc.entries.get(HISTORY_DAYS)));
-    let Some(chosen) = known().filter(|entry| !fell_back(entry)).max_by(|left, right| left.updated_at.cmp(&right.updated_at)) else { return };
-    if chosen.value != json!(0) {
-        return;
-    }
-    let chosen_at = chosen.updated_at.clone();
-    let upgraded = known().map(|entry| &entry.updated_at).filter(|stamp| writers.older(stamp) == Some(Writer::UpgradedSince)).max();
-    let answer = upgraded.filter(|stamp| **stamp > chosen_at).map(|stamp| stamp.just_after(me));
+    let taken_over = |device: &str, entry: &Entry| match writers.older(&entry.updated_at) {
+        Some(Writer::UpgradedSince) => true,
+        Some(Writer::Older) => writers.is_current(device),
+        _ => false,
+    };
+    let undone = theirs().filter(|(device, entry)| fell_back(entry) && taken_over(device, entry)).map(|(_, entry)| &entry.updated_at).max();
+    let answer = undone.filter(|stamp| **stamp > chosen.updated_at).map(|stamp| stamp.just_after(me));
     for (_, doc) in remotes.iter_mut() {
         if doc.entries.get(HISTORY_DAYS).is_some_and(fell_back) {
             doc.entries.remove(HISTORY_DAYS);

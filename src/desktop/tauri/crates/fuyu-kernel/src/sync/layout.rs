@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-use super::{crypto::EncryptionMeta, Hlc};
+use super::{crypto::EncryptionMeta, older_versions::OlderUntil, Hlc};
 
 pub const SCHEMA_VERSION: u32 = 1;
 pub const APP: &str = "fuyu";
@@ -107,7 +107,7 @@ pub struct DeviceInfo {
     #[serde(default)]
     pub last_sync_at: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub older_until: Option<u64>,
+    pub older_until: Option<OlderUntil>,
 }
 
 pub fn schema_version(value: &Value) -> u64 {

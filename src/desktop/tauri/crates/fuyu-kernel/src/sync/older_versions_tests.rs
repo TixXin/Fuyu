@@ -4,10 +4,12 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use super::OlderUntil;
 use crate::sync::{
     round::RoundResult,
     settings_meta::PRESETS_KEY,
     test_devices::{temp, Device},
+    Hlc,
 };
 
 const SCREENSHOTS: &str = "fuyu-screenshot-settings";
@@ -118,6 +120,78 @@ fn no_screenshot_history_comes_back_to_a_computer_once_it_is_upgraded() {
     set_screenshots(&mut b, 7, 3);
     sync!(folder, b, a);
     assert_eq!(screenshots(&a), (7, 3), "the upgraded computer can really choose 7 days");
+}
+
+#[test]
+fn seven_days_taken_over_from_an_older_version_are_undone_while_that_one_stays_old() {
+    for joins in [NEW, OLD] {
+        let (folder, mut a, mut b, mut c) = devices(&format!("older-history-three-{joins}"));
+        c.version = joins;
+        set_screenshots(&mut a, 0, 3);
+        sync!(folder, a, b);
+        falls_back(&mut b);
+        sync!(folder, b);
+        let (here, away) = (folder.join("fuyu-sync/devices/deva"), folder.join("not-here-yet"));
+        fs::rename(&here, &away).expect("not downloaded yet");
+        sync!(folder, c);
+        assert_eq!(screenshots(&c), (7, 3));
+        fs::rename(&away, &here).expect("downloaded");
+        c.version = NEW;
+        for _ in 0..3 {
+            sync!(folder, c, a, b);
+            falls_back(&mut b);
+            sync!(folder, b, c);
+            assert_eq!(screenshots(&a), (0, 3), "{joins}");
+        }
+        assert_eq!(screenshots(&c), (0, 3), "{joins}");
+        let all = |folder: &Path| ["deva", "devb", "devc"].map(|device| pushed(folder, device, "settings.json"));
+        let settled = all(&folder);
+        for _ in 0..3 {
+            sync!(folder, b, c, a);
+            falls_back(&mut b);
+            sync!(folder, b, a, c);
+            assert_eq!(all(&folder), settled, "{joins}: nobody writes again and again");
+        }
+    }
+}
+
+#[test]
+fn a_choice_right_after_the_upgrade_counts_although_the_clock_is_behind() {
+    let (folder, mut a, mut b, _) = devices("older-history-clock");
+    a.clock.wall += 1_800_000;
+    set_screenshots(&mut a, 0, 3);
+    sync!(folder, a, b);
+    falls_back(&mut b);
+    sync!(folder, b);
+    b.version = NEW;
+    sync!(folder, b, a, b);
+    assert_eq!((screenshots(&a), screenshots(&b)), ((0, 3), (0, 3)));
+    set_screenshots(&mut b, 7, 3);
+    sync!(folder, b, a, b);
+    assert_eq!((screenshots(&a), screenshots(&b)), ((7, 3), (7, 3)));
+}
+
+#[test]
+fn the_time_of_the_upgrade_is_known_again_after_the_device_file_was_damaged() {
+    let (folder, mut a, mut b, _) = devices("older-until-lost");
+    set_screenshots(&mut a, 0, 3);
+    sync!(folder, a, b);
+    falls_back(&mut b);
+    sync!(folder, b);
+    b.version = NEW;
+    sync!(folder, b);
+    fs::write(folder.join("fuyu-sync/devices/devb/device.json"), b"{\"cut").expect("damage");
+    sync!(folder, b, a, b);
+    assert_eq!((screenshots(&a), screenshots(&b)), ((0, 3), (0, 3)));
+}
+
+#[test]
+fn the_time_of_the_upgrade_is_also_read_when_only_milliseconds_were_written() {
+    let until: OlderUntil = serde_json::from_value(json!(5)).expect("milliseconds");
+    let at = |ms, counter| Hlc { ms, counter, device: "devb".into() };
+    assert!(until.covers(&at(5, 9)) && !until.covers(&at(6, 0)));
+    let until: OlderUntil = serde_json::from_value(json!(at(5, 2))).expect("a stamp");
+    assert!(until.covers(&at(5, 2)) && !until.covers(&at(5, 3)));
 }
 
 fn set_presets(device: &mut Device, names: &[&str]) {

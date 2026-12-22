@@ -189,18 +189,22 @@ impl Round<'_> {
 
     fn sealed_files_stop(&self, state: &mut State, files: &ReadAhead, ids: &[String], kinds: &[SyncCategory]) -> Result<bool, BackendError> {
         let mut sealed = BTreeSet::new();
+        let mut plain = BTreeSet::new();
         let me = &self.me.device_id;
         for id in ids.iter().filter(|id| *id != me).chain([me]) {
             let docs = kinds.iter().filter(|kind| !kind.needs_encryption()).map(|kind| layout::category_path(id, kind.name()));
             for path in docs.chain([layout::device_info_path(id)]) {
-                if files.is_sealed(&path)? {
-                    sealed.insert(path);
-                }
+                match files.sealed(&path)? {
+                    Some(true) => sealed.insert(path),
+                    Some(false) => plain.insert(path),
+                    None => false,
+                };
             }
         }
         let Some(agreed) = &mut state.plain_agreed else { return Ok(!sealed.is_empty()) };
         let stops = !self.options.allow_plain && !sealed.is_subset(agreed);
-        *agreed = sealed;
+        agreed.retain(|path| !plain.contains(path));
+        agreed.extend(sealed);
         Ok(stops)
     }
 
@@ -410,9 +414,10 @@ impl Round<'_> {
         let mut info = self.me.clone();
         info.last_sync_at = now;
         let known = devices.iter().find(|device| device.device_id == info.device_id);
-        info.older_until = older_versions::older_until(known, &info.app_version, || self.clock.tick());
+        info.older_until = state.older_until.clone().or_else(|| older_versions::older_until(known, &info.app_version, || self.clock.tick()));
+        state.older_until.clone_from(&info.older_until);
         let stale = known.is_none_or(|known| {
-            known.name != info.name || known.platform != info.platform || known.app_version != info.app_version
+            known.name != info.name || known.platform != info.platform || known.app_version != info.app_version || known.older_until != info.older_until
         });
         if stale || now.saturating_sub(state.device_info_at) >= DEVICE_INFO_EVERY_MS {
             let path = layout::device_info_path(&info.device_id);

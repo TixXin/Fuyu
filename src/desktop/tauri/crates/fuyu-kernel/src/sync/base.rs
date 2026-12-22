@@ -10,6 +10,7 @@ use std::{
 use super::{
     config::SyncCategory,
     layout::Doc,
+    older_versions::OlderUntil,
     target::{may_be_same_target, same_target, FolderIds},
 };
 
@@ -45,6 +46,8 @@ pub struct State {
     pub plain_agreed: Option<BTreeSet<String>>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub restarted: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub older_until: Option<OlderUntil>,
 }
 
 impl State {
