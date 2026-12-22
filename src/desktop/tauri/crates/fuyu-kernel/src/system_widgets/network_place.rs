@@ -3,34 +3,29 @@ use std::path::{Component, Path, PathBuf};
 const MAX_LINKS: usize = 40;
 
 pub fn leads_to_network(path: &Path) -> bool {
-    follow(path, &system::is_remote, &|place| std::fs::read_link(place).ok(), &system::shortcut_target)
+    follow(path, &system::is_remote, &system::link, &system::shortcut_targets)
 }
 
 type Remote<'a> = &'a dyn Fn(&Path) -> bool;
-type Target<'a> = &'a dyn Fn(&Path) -> Option<PathBuf>;
+type Link<'a> = &'a dyn Fn(&Path) -> Option<PathBuf>;
+type Shortcut<'a> = &'a dyn Fn(&Path) -> Vec<PathBuf>;
 
-fn follow(path: &Path, remote: Remote, link: Target, shortcut: Target) -> bool {
-    let mut path = path.to_path_buf();
+fn follow(path: &Path, remote: Remote, link: Link, shortcut: Shortcut) -> bool {
+    let mut waiting = vec![path.to_path_buf()];
     for _ in 0..MAX_LINKS {
+        let Some(path) = waiting.pop() else { return false };
         if remote(&path) {
             return true;
         }
-        match next_target(&path, remote, link, shortcut) {
-            Next::Remote => return true,
-            Next::Local => return false,
-            Next::Elsewhere(target) => path = target,
+        match next_targets(&path, remote, link, shortcut) {
+            Some(targets) => waiting.extend(targets),
+            None => return true,
         }
     }
-    true
+    !waiting.is_empty()
 }
 
-enum Next {
-    Remote,
-    Local,
-    Elsewhere(PathBuf),
-}
-
-fn next_target(path: &Path, remote: Remote, link: Target, shortcut: Target) -> Next {
+fn next_targets(path: &Path, remote: Remote, link: Link, shortcut: Shortcut) -> Option<Vec<PathBuf>> {
     let mut at = PathBuf::new();
     let mut parts = path.components();
     while let Some(part) = parts.next() {
@@ -40,21 +35,21 @@ fn next_target(path: &Path, remote: Remote, link: Target, shortcut: Target) -> N
                 at.pop();
                 continue;
             }
-            Component::Prefix(_) | Component::RootDir => {
+            Component::Prefix(_) => {
                 at.push(part);
                 continue;
             }
-            Component::Normal(_) => at.push(part),
+            Component::RootDir | Component::Normal(_) => at.push(part),
         }
         if remote(&at) {
-            return Next::Remote;
+            return None;
         }
         if let Some(target) = link(&at) {
             at.pop();
-            return Next::Elsewhere(at.join(target).join(parts.as_path()));
+            return Some(vec![at.join(target).join(parts.as_path())]);
         }
     }
-    shortcut(&at).map_or(Next::Local, Next::Elsewhere)
+    Some(shortcut(&at))
 }
 
 #[cfg(windows)]
@@ -66,27 +61,30 @@ mod system {
     use super::super::shortcut_file;
     use crate::cc_connect::locate::is_network_path;
 
-    const HOPS: usize = 4;
-
     pub fn is_remote(path: &Path) -> bool {
-        remote_within(path, HOPS)
-    }
-
-    fn remote_within(path: &Path, hops: usize) -> bool {
         let Some(Component::Prefix(prefix)) = path.components().next() else { return is_network_path(path) };
         let root = format!(r"{}\", prefix.as_os_str().to_string_lossy());
         match prefix.kind() {
-            Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => {
-                drive::is_remote(&root) || drive::substituted(char::from(letter)).is_some_and(|target| hops == 0 || remote_within(&target, hops - 1))
-            }
+            Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => drive::substituted(char::from(letter)).is_none() && drive::is_remote(&root),
             Prefix::Verbatim(name) if name.to_string_lossy().to_ascii_lowercase().starts_with("volume{") => drive::is_remote(&root),
             _ => true,
         }
     }
 
-    pub fn shortcut_target(path: &Path) -> Option<PathBuf> {
+    pub fn link(place: &Path) -> Option<PathBuf> {
+        let mut parts = place.components();
+        match (parts.next(), parts.next(), parts.next()) {
+            (Some(Component::Prefix(prefix)), Some(Component::RootDir), None) => match prefix.kind() {
+                Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => drive::substituted(char::from(letter)),
+                _ => None,
+            },
+            _ => std::fs::read_link(place).ok(),
+        }
+    }
+
+    pub fn shortcut_targets(path: &Path) -> Vec<PathBuf> {
         let is_shortcut = path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("lnk"));
-        is_shortcut.then(|| std::fs::read(path).ok()).flatten().and_then(|bytes| shortcut_file::target(&bytes))
+        is_shortcut.then(|| std::fs::read(path).ok()).flatten().map(|bytes| shortcut_file::targets(&bytes)).unwrap_or_default()
     }
 }
 
@@ -99,14 +97,13 @@ mod system {
     use crate::cc_connect::locate::is_network_path;
 
     const DATA_VOLUME: &str = "/system/volumes/data";
-    const VOLUMES: &str = "/volumes";
 
     pub fn is_remote(path: &Path) -> bool {
         is_network_path(path) || on_remote_mount(path, &volume::mounts())
     }
 
     fn folded(path: &Path) -> PathBuf {
-        let lower = PathBuf::from(path.to_string_lossy().to_lowercase());
+        let lower = volume::comparable(path);
         match lower.strip_prefix(DATA_VOLUME) {
             Ok(rest) if !rest.as_os_str().is_empty() => Path::new("/").join(rest),
             _ => lower,
@@ -119,14 +116,15 @@ mod system {
             return true;
         }
         let nearest = mounts.iter().map(|mount| (folded(&mount.at), mount.local)).filter(|(at, _)| path.starts_with(at)).max_by_key(|(at, _)| at.components().count());
-        let unknown_volume = path.strip_prefix(VOLUMES).is_ok_and(|rest| !rest.as_os_str().is_empty() && !rest.to_string_lossy().is_ascii())
-            && !nearest.as_ref().is_some_and(|(at, _)| at.starts_with(VOLUMES))
-            && mounts.iter().any(|mount| !mount.local && !mount.at.to_string_lossy().is_ascii());
-        unknown_volume || nearest.map_or(path.is_absolute(), |(_, local)| !local)
+        nearest.map_or(path.is_absolute(), |(_, local)| !local)
     }
 
-    pub fn shortcut_target(_path: &Path) -> Option<PathBuf> {
-        None
+    pub fn link(place: &Path) -> Option<PathBuf> {
+        std::fs::read_link(place).ok()
+    }
+
+    pub fn shortcut_targets(_path: &Path) -> Vec<PathBuf> {
+        Vec::new()
     }
 }
 
@@ -138,8 +136,12 @@ mod system {
         crate::cc_connect::locate::is_network_path(path)
     }
 
-    pub fn shortcut_target(_path: &Path) -> Option<PathBuf> {
-        None
+    pub fn link(place: &Path) -> Option<PathBuf> {
+        std::fs::read_link(place).ok()
+    }
+
+    pub fn shortcut_targets(_path: &Path) -> Vec<PathBuf> {
+        Vec::new()
     }
 }
 
@@ -163,7 +165,7 @@ mod tests {
             links.iter().find(|(from, _)| from == path).map(|(_, to)| to.clone())
         };
         let link = |path: &Path| target(path).filter(|_| path.extension().is_none());
-        let shortcut = |path: &Path| target(path).filter(|_| path.extension().is_some());
+        let shortcut = |path: &Path| target(path).filter(|_| path.extension().is_some()).into_iter().flat_map(|to| [at("apps/own.exe"), to]).collect();
         let share = at("share");
         let remote = |path: &Path| path.starts_with(&share);
         for (path, expected) in [
@@ -187,14 +189,15 @@ mod tests {
     fn a_mounted_share_is_a_network_place_and_an_external_disk_is_not() {
         use super::system::on_remote_mount;
         use fuyu_platform::macos::volume::Mount;
-        let mounts = [("/", true), ("/System/Volumes/Data", true), ("/Volumes/USB", true), ("/Volumes/Team", false), ("/Volumes/资料", false), ("/Users/me/mnt", false), ("/System/Volumes/Data/home", false)]
+        let mounts = [("/", true), ("/System/Volumes/Data", true), ("/Volumes/USB", true), ("/Volumes/Team", false), ("/Volumes/资料", false), ("/Users/me/mnt", false), ("/Users/me/Caf\u{e9}", false), ("/Volumes/Re\u{301}sume\u{301}", true), ("/System/Volumes/Data/home", false)]
             .map(|(at, local)| Mount { at: PathBuf::from(at), local });
         for (path, expected) in [
             ("/Volumes/Team/Tool.app", true),
             ("/volumes/team/Tool.app", true),
             ("/System/Volumes/Data/Volumes/Team/Tool.app", true),
             ("/Volumes/资料/Tool.app", true),
-            ("/Volumes/Cafe\u{301}/Tool.app", true),
+            ("/Users/me/Cafe\u{301}/Tool.app", true),
+            ("/Volumes/R\u{e9}sum\u{e9}/Tool.app", false),
             ("/Users/me/mnt/Tool.app", true),
             ("/home/x/Tool.app", true),
             ("/net/server/Tool.app", true),
@@ -219,6 +222,30 @@ mod tests {
         assert!(leads_to_network(&dir.join("there/Tool.app")));
         assert!(!leads_to_network(&dir.join("near/Tool.app")));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_substituted_drive_is_followed_through_the_links_in_its_target() {
+        let link = |place: &Path| match place.to_string_lossy().as_ref() {
+            r"X:\" => Some(PathBuf::from(r"C:\tools")),
+            r"Y:\" => Some(PathBuf::from(r"C:\apps")),
+            r"C:\tools" => Some(PathBuf::from(r"\\server\share")),
+            _ => None,
+        };
+        let remote = |path: &Path| path.to_string_lossy().starts_with(r"\\");
+        assert!(follow(Path::new(r"X:\tool.exe"), &remote, &link, &|_| Vec::new()));
+        assert!(!follow(Path::new(r"Y:\tool.exe"), &remote, &link, &|_| Vec::new()));
+
+        let dir = std::env::temp_dir();
+        let letter = ('G'..='Z').rev().find(|letter| !Path::new(&format!(r"{letter}:\")).exists()).unwrap();
+        let subst = |args: &[&str]| std::process::Command::new("subst").args(args).status().unwrap().success();
+        assert!(subst(&[&format!("{letter}:"), dir.to_str().unwrap().trim_end_matches('\\')]));
+        let found = super::system::link(Path::new(&format!(r"{letter}:\")));
+        let remote = leads_to_network(Path::new(&format!(r"{letter}:\tool.exe")));
+        assert!(subst(&[&format!("{letter}:"), "/D"]));
+        assert_eq!(found.unwrap().components().collect::<PathBuf>(), dir.components().collect::<PathBuf>());
+        assert!(!remote);
     }
 
     #[cfg(windows)]

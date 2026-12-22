@@ -34,23 +34,60 @@ pub(crate) fn within(path: &Path, roots: &[PathBuf]) -> bool {
     roots.iter().map(|root| folded(root)).any(|root| !root.is_empty() && parts.len() > root.len() && parts.starts_with(&root))
 }
 
-pub fn program_to_run(candidate: &Path) -> Option<PathBuf> {
+pub fn program_to_run(candidate: &Path, user: u32) -> Option<PathBuf> {
     let search = NodeSearch { explicit: None, ..NodeSearch::from_env() };
     let chosen = vet(&search, candidate, cfg!(windows)).ok()?;
-    let real = std::fs::canonicalize(candidate).ok()?;
-    (!owned_by_others(candidate) && !owned_by_others(&real)).then_some(chosen)
+    settled(&chosen, user)
 }
 
 #[cfg(unix)]
-fn owned_by_others(path: &Path) -> bool {
-    use std::os::unix::fs::MetadataExt;
-    const SYSTEM: u32 = 0;
-    let me = unsafe { libc::geteuid() };
-    path.ancestors().filter(|part| !part.as_os_str().is_empty()).any(|part| !std::fs::metadata(part).is_ok_and(|meta| [SYSTEM, me].contains(&meta.uid())))
+fn settled(path: &Path, user: u32) -> Option<PathBuf> {
+    if !every_step_is_kept_by(path, user) {
+        return None;
+    }
+    Some(std::fs::canonicalize(path.parent()?).ok()?.join(path.file_name()?))
 }
 
 #[cfg(not(unix))]
-fn owned_by_others(_path: &Path) -> bool {
+fn settled(path: &Path, _user: u32) -> Option<PathBuf> {
+    Some(path.to_path_buf())
+}
+
+#[cfg(unix)]
+fn every_step_is_kept_by(path: &Path, user: u32) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    const SYSTEM: u32 = 0;
+    const MAX_LINKS: usize = 40;
+    const OTHERS_WRITE: u32 = 0o002;
+    const STICKY: u32 = 0o1000;
+    let mut path = path.to_path_buf();
+    'links: for _ in 0..MAX_LINKS {
+        let mut at = PathBuf::new();
+        let mut parts = path.components();
+        while let Some(part) = parts.next() {
+            match part {
+                Component::ParentDir => {
+                    at.pop();
+                    continue;
+                }
+                _ => at.push(part),
+            }
+            let Ok(meta) = std::fs::symlink_metadata(&at) else { return false };
+            if ![SYSTEM, user].contains(&meta.uid()) {
+                return false;
+            }
+            if meta.file_type().is_symlink() {
+                let Ok(target) = std::fs::read_link(&at) else { return false };
+                at.pop();
+                path = at.join(target).join(parts.as_path());
+                continue 'links;
+            }
+            if meta.mode() & OTHERS_WRITE != 0 && !(meta.is_dir() && meta.mode() & STICKY != 0) {
+                return false;
+            }
+        }
+        return true;
+    }
     false
 }
 
@@ -125,23 +162,46 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn a_program_found_by_name_runs_only_when_it_and_its_folders_are_mine_or_the_systems() {
-        use std::{fs, os::unix::fs::{MetadataExt, PermissionsExt}};
-        assert_eq!(super::program_to_run(Path::new("/bin/sh")).unwrap(), Path::new("/bin/sh"));
-        assert_eq!(super::program_to_run(Path::new("/bin/fuyu-not-there")), None);
+    fn a_program_found_by_name_runs_only_when_every_step_to_it_is_mine_or_the_systems() {
+        use std::{
+            fs,
+            os::unix::fs::{symlink, MetadataExt, PermissionsExt},
+        };
         let dir = std::env::temp_dir().join(format!("fuyu-program-trust-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        let program = dir.join("cc-connect");
+        fs::create_dir_all(dir.join("own")).unwrap();
+        let dir = fs::canonicalize(&dir).unwrap();
+        let me = fs::metadata(&dir).unwrap().uid();
+        let run = |path: &Path| super::program_to_run(path, me);
+        assert_eq!(run(Path::new("/bin/sh")).unwrap(), Path::new("/bin/sh"));
+        assert_eq!(run(Path::new("/bin/fuyu-not-there")), None);
+        let program = dir.join("own/cc-connect");
         fs::write(&program, b"").unwrap();
-        assert_eq!(super::program_to_run(&program).unwrap(), program);
+        assert_eq!(run(&program).unwrap(), program);
+
+        symlink("own", dir.join("folder")).unwrap();
+        symlink("own/cc-connect", dir.join("shim")).unwrap();
+        assert_eq!(run(&dir.join("folder/cc-connect")).unwrap(), program, "links to folders are settled before it runs");
+        assert_eq!(run(&dir.join("shim")).unwrap(), dir.join("shim"), "a shim that goes by its own name keeps it");
+
         fs::set_permissions(&dir, fs::Permissions::from_mode(0o777)).unwrap();
-        assert_eq!(super::program_to_run(&program), None);
+        assert_eq!(run(&program), None);
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
         fs::remove_dir_all(&dir).unwrap();
-        let someone_else = fs::read_dir("/var/db").into_iter().flatten().flatten().map(|entry| entry.path()).find(|path| fs::metadata(path).is_ok_and(|meta| meta.uid() != 0 && meta.uid() != unsafe { libc::geteuid() }));
-        if let Some(path) = someone_else {
-            assert!(super::owned_by_others(&path), "{}", path.display());
-        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_someone_else_left_in_a_sticky_folder_is_judged_by_its_own_owner() {
+        use std::{fs, os::unix::fs::MetadataExt};
+        let link = std::env::temp_dir().join(format!("fuyu-program-link-{}", std::process::id()));
+        let _ = fs::remove_file(&link);
+        std::os::unix::fs::symlink("/bin/sh", &link).unwrap();
+        let me = fs::symlink_metadata(&link).unwrap().uid();
+        assert_eq!(fs::metadata(&link).unwrap().uid(), 0, "what it leads to is the system's");
+        assert!(super::every_step_is_kept_by(&link, me));
+        assert!(!super::every_step_is_kept_by(&link, me + 1), "but the link itself belongs to someone else");
+        fs::remove_file(&link).unwrap();
     }
 
     #[cfg(unix)]

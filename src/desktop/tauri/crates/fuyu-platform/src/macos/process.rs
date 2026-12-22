@@ -2,6 +2,10 @@ use std::path::Path;
 
 use super::{apps, proc_info};
 
+pub fn user_id() -> u32 {
+    unsafe { libc::geteuid() }
+}
+
 pub fn image_path(process_id: u32) -> Option<String> {
     proc_info::executable_path(process_id)
 }
