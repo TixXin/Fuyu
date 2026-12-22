@@ -75,7 +75,7 @@
 - **选中的备份不会被挤掉**：备份满 3 份时选最旧的一份回退，回退前的保护备份会让总数变成 4 份。选中的那份记在保护备份清单的 `keeps` 里，断电、取消安装后再试都还在，恢复成功后才清回 3 份。
 - **跳过刚退掉的版本**：空闲自动安装前做的备份只有 `settings.json` 里的设置，没有 `fuyu-settings-file-synced`。回退时按这份设置补上它，旧版启动后才会保留 `localStorage` 里的 `skippedVersion`，不然会以备份里的 `settings.json` 为准，又自己升回去。
 - **回退期间所有窗口都不存设置**：换上旧快照之前在 `localStorage` 写 `fuyu-rollback-started`，每个窗口的 `settingsClient` 看到它就不提交、也不写回，删掉以后以 `settings.json` 为准重新对一遍。不然岛窗口收到旧快照后补上默认值写回 `localStorage`，会把旧设置存进 `settings.json`、同步出去。
-- **安装程序启动之后才失败**：Windows 上安装程序一拉起浮屿就退出，之后的失败页面收不到。所以待恢复标记里带着目标版本，启动时版本对不上就只删标记、不换数据，岛上（或系统通知）提示「没有回退到 X」，并记下 `backups/rollback-unfinished.json`；窗口打开时看到 `fuyu-rollback-started` 还在，就问 `update_backup_rollback_state`，用 `backups/rollback-local-storage.json`（换上旧快照前那一刻的 `localStorage`）换回来。安装在浮屿还开着时失败、而设置窗口已经关掉的，也由下一个打开的窗口这样收尾。旧版本只读标记里的 `id`，照常恢复。
+- **安装程序启动之后才失败**：Windows 上安装程序一拉起浮屿就退出，之后的失败页面收不到。所以待恢复标记里带着目标版本，启动时版本对不上就只删标记、不换数据，岛上（或系统通知）提示「没有回退到 X」，并把标记改名成 `backups/rollback-unfinished.json`（改名不占新空间，磁盘满时也记得住）；窗口打开时看到 `fuyu-rollback-started` 还在，就问 `update_backup_rollback_state`，用 `backups/rollback-local-storage.json`（换上旧快照前那一刻的 `localStorage`）换回来。安装在浮屿还开着时失败、而设置窗口已经关掉的，也由下一个打开的窗口这样收尾。旧版本只读标记里的 `id`，照常恢复。
 - **受限形态**：便携版不自动覆盖，改为给出对应版本 Release 页的便携包下载链接；开发版照常展示回退入口以便预览，点击开始回退时提示开发版不支持应用内回退；商店版（MSIX）不显示应用内回退入口。
 
 ## 网络、代理与镜像

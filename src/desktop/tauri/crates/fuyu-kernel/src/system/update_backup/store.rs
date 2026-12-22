@@ -433,6 +433,13 @@ pub(super) fn pending_rollback(home: &Path) -> Option<Rollback> {
     waiting(&home.join(BACKUP_DIR))?.rollback
 }
 
+pub(super) fn rename_marker(home: &Path, name: &str) -> std::io::Result<()> {
+    let root = home.join(BACKUP_DIR);
+    fuyu_base::fs_write::rename_file(&root.join(PENDING), &root.join(name))?;
+    let _ = fuyu_base::fs_write::remove_file(&root.join(PROGRESS));
+    Ok(())
+}
+
 pub(super) fn drop_marker(home: &Path) {
     let root = home.join(BACKUP_DIR);
     match fuyu_base::fs_write::remove_file(&root.join(PENDING)) {

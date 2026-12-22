@@ -56,8 +56,11 @@ pub fn prepare(home: &Path, id: &str, rollback: &Rollback, local_storage: &str) 
 
 pub fn give_up(home: &Path) -> Option<String> {
     let rollback = store::pending_rollback(home)?;
-    note_unfinished(home, &rollback);
-    store::drop_marker(home);
+    if let Err(error) = store::rename_marker(home, UNFINISHED) {
+        eprintln!("could not turn the restore marker into a note: {error}");
+        note_unfinished(home, &rollback);
+        store::drop_marker(home);
+    }
     Some(rollback.to_version)
 }
 

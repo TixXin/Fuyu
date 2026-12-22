@@ -132,6 +132,21 @@ fn a_failed_install_can_be_settled_by_any_window_without_a_restart() {
 }
 
 #[test]
+fn a_full_disk_does_not_lose_what_the_page_held_before_going_back() {
+    let home = home_with_an_old_and_a_kept_backup("disk-full");
+    prepare(&home, "0.4.0");
+    fs::create_dir(home.join(BACKUP_DIR).join("rollback-unfinished.json.tmp")).unwrap();
+    assert_eq!(rollback::apply_at_startup(&home, "0.4.1"), AtStartup::RollbackUnfinished("0.4.0".into()));
+    assert!(!marker(&home).exists());
+    let state = rollback::state(&home);
+    assert!(!state.pending);
+    let unfinished = state.unfinished.expect("nothing new can be written, the note is still there");
+    assert_eq!(unfinished.to_version, "0.4.0");
+    assert_eq!(unfinished.local_storage.unwrap()["fuyu-daily-widgets"], "written while downloading");
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
 fn an_ordinary_update_after_a_stuck_rollback_marker_keeps_the_current_data() {
     let home = home_with_an_old_and_a_kept_backup("stuck");
     prepare(&home, "0.4.0");
