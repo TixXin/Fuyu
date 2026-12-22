@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getWallpapers, listenWallpaperChanged, type Wallpapers } from "../../lib/settings/api";
-import { pruneWallpaperImages, type ImageSize } from "../../lib/theme/wallpaperSlice";
+import type { ImageSize } from "../../lib/theme/wallpaperSlice";
 import { samplePixels, type PixelSample } from "../island/wallpaperFrost";
 
 export type DesktopWallpaperImage = ImageSize & { sample: PixelSample | null };
@@ -13,12 +13,32 @@ function readSample(image: HTMLImageElement): PixelSample | null {
   }
 }
 
-export function useDesktopWallpapers(needed: boolean): {
+function readWallpaper(source: string): Promise<DesktopWallpaperImage | null> {
+  return new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => resolve(
+      image.naturalWidth > 0 && image.naturalHeight > 0
+        ? { width: image.naturalWidth, height: image.naturalHeight, sample: readSample(image) }
+        : null,
+    );
+    image.onerror = () => resolve(null);
+    image.src = source;
+  });
+}
+
+type ShownWallpapers = {
   wallpapers: Wallpapers | null;
   sizes: ReadonlyMap<string, DesktopWallpaperImage>;
-} {
-  const [wallpapers, setWallpapers] = useState<Wallpapers | null>(null);
-  const [sizes, setSizes] = useState<Map<string, DesktopWallpaperImage>>(() => new Map());
+};
+
+const NOTHING_SHOWN: ShownWallpapers = { wallpapers: null, sizes: new Map() };
+
+export function useDesktopWallpapers(needed: boolean): ShownWallpapers {
+  const [latest, setLatest] = useState<Wallpapers | null>(null);
+  const [shown, setShown] = useState(NOTHING_SHOWN);
+  const shownSizes = useRef(shown.sizes);
+  shownSizes.current = shown.sizes;
+  const loading = useRef(new Map<string, Promise<DesktopWallpaperImage | null>>());
 
   useEffect(() => {
     if (!needed) return;
@@ -27,7 +47,7 @@ export function useDesktopWallpapers(needed: boolean): {
     const load = () => {
       void getWallpapers()
         .then((next) => {
-          if (alive) setWallpapers(next);
+          if (alive) setLatest(next);
         })
         .catch(() => undefined);
     };
@@ -45,35 +65,37 @@ export function useDesktopWallpapers(needed: boolean): {
   }, [needed]);
 
   useEffect(() => {
-    if (!needed || !wallpapers) {
-      setSizes((prev) => (prev.size === 0 ? prev : new Map()));
+    if (!needed || !latest) {
+      setShown(NOTHING_SHOWN);
       return;
     }
     let alive = true;
-    const sources = new Set<string>();
-    for (const mon of wallpapers.monitors) {
-      if (mon.image) sources.add(mon.image);
+    const sizes = new Map<string, DesktopWallpaperImage>();
+    const missing = new Set<string>();
+    for (const { image } of latest.monitors) {
+      if (!image) continue;
+      const ready = shownSizes.current.get(image);
+      if (ready) sizes.set(image, ready);
+      else missing.add(image);
     }
-    setSizes((prev) => pruneWallpaperImages(prev, sources));
-    for (const src of sources) {
-      if (sizes.has(src)) continue;
-      const img = new Image();
-      img.onload = () => {
-        if (!alive || img.naturalWidth <= 0 || img.naturalHeight <= 0) return;
-        const loaded = { width: img.naturalWidth, height: img.naturalHeight, sample: readSample(img) };
-        setSizes((prev) => {
-          if (prev.has(src)) return prev;
-          const next = new Map(prev);
-          next.set(src, loaded);
-          return next;
-        });
-      };
-      img.src = src;
+    if (missing.size === 0) {
+      setShown({ wallpapers: latest, sizes });
+      return;
     }
+    const reads = [...missing].map((source) => {
+      const pending = loading.current.get(source) ?? readWallpaper(source).finally(() => loading.current.delete(source));
+      loading.current.set(source, pending);
+      return pending.then((image) => {
+        if (image) sizes.set(source, image);
+      });
+    });
+    void Promise.all(reads).then(() => {
+      if (alive) setShown({ wallpapers: latest, sizes });
+    });
     return () => {
       alive = false;
     };
-  }, [needed, sizes, wallpapers]);
+  }, [latest, needed]);
 
-  return { wallpapers, sizes };
+  return shown;
 }

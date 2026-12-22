@@ -3,12 +3,13 @@ import { pluginWindowsV1 } from "../services.mjs";
 import { noteService } from "./access.mjs";
 import { pluginId } from "./clients.mjs";
 import { assertSafeKey } from "./object-keys.mjs";
-import { installInjectableAccessor } from "./owner.mjs";
+import { entryOf, installInjectableAccessor } from "./owner.mjs";
 import { assertFuyuWindow, pluginCallerOf } from "./service-callers.mjs";
 import { serviceError } from "./services.mjs";
+import { followOpened, installWindowCarry, leftovers, retire, windowRevision } from "./windows-carry.mjs";
 import {
   DEFAULT_RULES, MAX_WINDOWS_PER_PLUGIN, MAX_WINDOWS_TOTAL, WINDOW_RULES_FILE,
-  applyGuardrails, buildOpenRpcSpec, buildUpdateRpcPatch, followUser, normalizeAnchor,
+  applyGuardrails, buildOpenRpcSpec, buildUpdateRpcPatch, dropRecord, followUser, normalizeAnchor,
   normalizeDisplayId, normalizeInteractiveRects, normalizeLayer, normalizeOpacity,
   normalizeOwnerWidgetInstanceId, readRulesFile, requireAboveFullscreenPermission,
   syncSuppressed, writeRulesFile,
@@ -27,6 +28,8 @@ export class PluginWindows {
     this.rules = readRulesFile(this.file);
     this.windows = new Map();
     this.listeners = new Map();
+    this.retired = new Set();
+    this.stopped = false;
   }
 
   install(ctx) {
@@ -52,7 +55,9 @@ export class PluginWindows {
         list: (params, caller) => this.listAll(params, caller),
       });
     }
+    const uncarry = installWindowCarry(this, ctx);
     return () => {
+      void uncarry();
       void unaccess();
       void this.handle?.dispose();
     };
@@ -90,13 +95,13 @@ export class PluginWindows {
       throw serviceError("bad-params", "ctx.windows.create needs a non-empty window id");
     }
     const title = typeof spec?.title === "string" && spec.title.trim() !== "" ? spec.title : id;
-    let bucket = this.windows.get(owner);
-    if (!bucket) this.windows.set(owner, (bucket = new Map()));
+    const bucket = this.windows.get(owner) ?? new Map();
+    const leaving = bucket.has(id) ? [] : leftovers(bucket);
     if (!bucket.has(id)) {
-      if (bucket.size >= MAX_WINDOWS_PER_PLUGIN) {
+      if (bucket.size - leaving.length >= MAX_WINDOWS_PER_PLUGIN) {
         throw serviceError("limit", `plugin ${owner} already has ${MAX_WINDOWS_PER_PLUGIN} open windows`);
       }
-      if (this.totalCount() >= MAX_WINDOWS_TOTAL) {
+      if (this.totalCount() - leaving.length >= MAX_WINDOWS_TOTAL) {
         throw serviceError("limit", `the plugin host already has ${MAX_WINDOWS_TOTAL} open plugin windows`);
       }
     }
@@ -136,24 +141,32 @@ export class PluginWindows {
       focusable: spec.focusable === undefined ? true : Boolean(spec.focusable),
       ...(ownerWidgetInstanceId ? { ownerWidgetInstanceId } : {}),
     };
-    const state = applyGuardrails(desired, this.rulesFor(owner));
-    const record = { id, desired, state };
-    const stopEffect = ctx.effect(() => {
+    const closing = leaving.map((old) => retire(this, owner, old));
+    const record = this.track(ctx, owner, id, desired);
+    await Promise.all(closing);
+    const opened = await this.callRpc("pluginKernel.windowOpen", { spec: buildOpenRpcSpec(owner, id, record.state, windowRevision(entryOf(ctx))) });
+    noteService(owner, "plugin-windows/v1", "create");
+    followOpened(record, opened);
+    syncSuppressed(record, opened);
+    this.emitChanged(owner);
+    return { ...record.state };
+  }
+
+  track(ctx, owner, id, desired) {
+    let bucket = this.windows.get(owner);
+    if (!bucket) this.windows.set(owner, (bucket = new Map()));
+    const record = { id, desired, state: applyGuardrails(desired, this.rulesFor(owner)) };
+    record.stopEffect = ctx.effect(() => {
       bucket.set(id, record);
       return () => {
         if (bucket.get(id) !== record) return;
-        bucket.delete(id);
-        if (bucket.size === 0 && this.windows.get(owner) === bucket) this.windows.delete(owner);
+        dropRecord(this.windows, owner, id);
+        if (this.stopped) return;
         void this.callRpc("pluginKernel.windowControl", { pluginId: owner, windowId: id, action: "close" }).catch(() => {});
         this.emitChanged(owner);
       };
     }, `ctx.windows.create(${id})`);
-    record.stopEffect = stopEffect;
-    const opened = await this.callRpc("pluginKernel.windowOpen", { spec: buildOpenRpcSpec(owner, id, state) });
-    noteService(owner, "plugin-windows/v1", "create");
-    syncSuppressed(record, opened);
-    this.emitChanged(owner);
-    return { ...record.state };
+    return record;
   }
 
   requireWindow(ctx, id) {
@@ -161,6 +174,7 @@ export class PluginWindows {
     const owner = pluginId(ctx);
     const record = this.windows.get(owner)?.get(id);
     if (!record) throw serviceError("not-found", `window ${id} is not open for ${owner}`, { pluginId: owner, windowId: id });
+    if (record.carried) record.carried = 0;
     return { owner, record };
   }
 
@@ -249,12 +263,9 @@ export class PluginWindows {
   async close(ctx, id) {
     if (typeof id !== "string" || !id) throw serviceError("bad-params", "window id is required");
     const owner = pluginId(ctx);
-    const bucket = this.windows.get(owner);
-    const record = bucket?.get(id);
+    const record = dropRecord(this.windows, owner, id);
     if (!record) return { closed: false };
     noteService(owner, "plugin-windows/v1", "close");
-    bucket.delete(id);
-    if (bucket.size === 0 && this.windows.get(owner) === bucket) this.windows.delete(owner);
     void record.stopEffect?.();
     await this.callRpc("pluginKernel.windowControl", { pluginId: owner, windowId: id, action: "close" });
     this.emitChanged(owner);
@@ -288,11 +299,10 @@ export class PluginWindows {
     const owner = params?.pluginId;
     const windowId = params?.windowId;
     if (typeof owner !== "string" || typeof windowId !== "string") return;
-    const bucket = this.windows.get(owner);
-    const record = bucket?.get(windowId);
+    if (params.type === "closed" && this.retired.delete(`${owner}\n${windowId}`)) return;
+    const record = this.windows.get(owner)?.get(windowId);
     if (record && params.type === "closed") {
-      bucket.delete(windowId);
-      if (bucket.size === 0 && this.windows.get(owner) === bucket) this.windows.delete(owner);
+      dropRecord(this.windows, owner, windowId);
       void record.stopEffect?.();
       this.emitChanged(owner);
     } else if (record) {

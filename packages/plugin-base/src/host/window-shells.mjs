@@ -1,5 +1,5 @@
 import { APP_WINDOW_SHELLS } from "../app/host.mjs";
-import { issuePluginWindowToken, pluginCall, pluginIsOn, pluginWindowSnapshot, shellSnapshot, shownStatus } from "./plugin-window-calls.mjs";
+import { issuePluginWindowToken, pluginCall, pluginWindowSnapshot, shellSnapshot, shownStatus, windowAccess } from "./plugin-window-calls.mjs";
 
 const appShell = (window) => (typeof window === "string" && Object.hasOwn(APP_WINDOW_SHELLS, window) ? APP_WINDOW_SHELLS[window] : null);
 
@@ -16,14 +16,15 @@ export function boundCall(call) {
 }
 
 export function followShells(windows, statuses) {
-  const keyOf = (plugins) => JSON.stringify(plugins.map(shownStatus));
+  const isOff = (plugins, plugin) => windowAccess(plugins, plugin) === "off";
+  const keyOf = (plugins) => JSON.stringify(plugins.map((status) => [shownStatus(status), isOff([status], status.id)]));
   let last = keyOf(statuses);
   return (plugins) => {
     const key = keyOf(plugins);
     if (key === last) return;
     last = key;
-    windows.revokeShells((plugin) => !pluginIsOn(plugins, plugin));
     windows.refreshShells();
+    windows.revokeShells((plugin) => isOff(plugins, plugin));
   };
 }
 

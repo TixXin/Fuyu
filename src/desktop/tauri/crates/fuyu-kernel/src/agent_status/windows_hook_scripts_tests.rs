@@ -1,12 +1,11 @@
 use std::{
     collections::HashSet,
     fs,
-    io::Write,
+    io::{BufRead, BufReader, Write},
     os::windows::process::CommandExt,
     path::{Path, PathBuf},
     process::{Child, Command, Output, Stdio},
-    thread,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use serde_json::{json, Value};
@@ -79,19 +78,17 @@ fn private_lock(dir: &Path, test: &str) -> (PathBuf, String) {
     (script, name)
 }
 
-fn hold_lock(dir: &Path, name: &str, ready: &str, take: &str) -> Child {
+fn hold_lock(name: &str, take: &str) -> Child {
     let mut command = Command::new("powershell.exe");
-    command.env("READY", dir.join(ready)).env("LOCK", name).args([
+    command.env("LOCK", name).args([
         "-NoProfile",
         "-Command",
-        &format!("$m = New-Object System.Threading.Mutex($false, $env:LOCK); {take}; [IO.File]::WriteAllText($env:READY, ''); Start-Sleep 600"),
+        &format!("$m = New-Object System.Threading.Mutex($false, $env:LOCK); {take}; [Console]::Out.WriteLine('ready'); [Console]::In.ReadLine()"),
     ]);
-    let child = quiet(&mut command, CREATE_NO_WINDOW).spawn().unwrap();
-    let deadline = Instant::now() + Duration::from_secs(30);
-    while !dir.join(ready).exists() {
-        assert!(Instant::now() < deadline, "{ready} never started");
-        thread::sleep(Duration::from_millis(50));
-    }
+    let mut child = quiet(&mut command, CREATE_NO_WINDOW).spawn().unwrap();
+    let mut line = String::new();
+    BufReader::new(child.stdout.as_mut().unwrap()).read_line(&mut line).unwrap();
+    assert_eq!(line.trim(), "ready");
     child
 }
 
@@ -99,9 +96,8 @@ fn hold_lock(dir: &Path, name: &str, ready: &str, take: &str) -> Child {
 fn the_status_script_still_saves_after_another_hook_was_killed_holding_the_lock() {
     let dir = app_dir("lock");
     let (script, name) = private_lock(&dir, "killed");
-    let hold = |ready: &str, take: &str| hold_lock(&dir, &name, ready, take);
-    let mut open = hold("open", "$null");
-    let mut owner = hold("owner", "$m.WaitOne() | Out-Null");
+    let mut open = hold_lock(&name, "$null");
+    let mut owner = hold_lock(&name, "$m.WaitOne() | Out-Null");
     owner.kill().unwrap();
     owner.wait().unwrap();
     let out = powershell(&script, &["codex", "completed"], CREATE_NO_WINDOW, "");
@@ -124,7 +120,7 @@ fn a_status_that_cannot_wait_for_the_lock_is_saved_by_the_next_hook() {
     };
     save("codex", "running");
     fs::write(dir.join("agent-claudeCode-running.flag"), "").unwrap();
-    let mut owner = hold_lock(&dir, &name, "owner", "$m.WaitOne() | Out-Null");
+    let mut owner = hold_lock(&name, "$m.WaitOne() | Out-Null");
     save("codex", "failed");
     save("codex", "completed");
     save("claudeCode", "completed");
@@ -203,7 +199,7 @@ fn newer_pending_statuses_and_third_party_details_survive_older_writes() {
     });
     fs::write(&status, json!({ "codex": { "phase": "idle", "updatedAt": 5 }, "my-agent": other, "updatedAt": 7 }).to_string()).unwrap();
 
-    let future = super::snapshot::current_unix_millis() + 60_000;
+    let future = super::snapshot::current_unix_millis() + 3_600_000;
     let newer_codex = pending_dir.join(format!("codex-{future}-999.json"));
     fs::write(&newer_codex, json!({ "phase": "completed", "updatedAt": future }).to_string()).unwrap();
     fs::write(pending_dir.join("my-agent-30-888.json"), json!({ "phase": "completed", "updatedAt": 30 }).to_string()).unwrap();
@@ -213,7 +209,7 @@ fn newer_pending_statuses_and_third_party_details_survive_older_writes() {
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     };
 
-    let mut owner = hold_lock(&dir, &name, "owner", "$m.WaitOne() | Out-Null");
+    let mut owner = hold_lock(&name, "$m.WaitOne() | Out-Null");
     save("codex", "failed");
     assert!(newer_codex.is_file(), "older timed-out hook must not delete a newer pending file");
     assert_eq!(super::read_agent_status_in(&dir).agents["codex"].phase, "completed");

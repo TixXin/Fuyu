@@ -14,6 +14,17 @@ export function listenPluginWindowChrome(onUpdate: (payload: PluginWindowChromeP
   });
 }
 
+export interface WaitingArea {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export function setPluginWindowWaiting(area: WaitingArea | null): Promise<void> {
+  return invoke<void>("set_plugin_window_waiting", { area });
+}
+
 export function closePluginWindow(): Promise<void> {
   return invoke<void>("close_plugin_window");
 }

@@ -28,7 +28,8 @@ export type TextActionsMethods = {
 };
 
 export type TextActionsEvents = {
-  open: { text: string };
+  /** `unsaved` is set when the selection was not copied because the clipboard could not be saved first; `text` is empty then. */
+  open: { text: string; unsaved?: boolean };
 };
 
 export type TextActionsErrorCode = "bad-params" | "not-found" | "failed";

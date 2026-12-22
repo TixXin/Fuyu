@@ -5,13 +5,14 @@ use std::{
         Mutex, OnceLock, PoisonError,
     },
 };
+use crate::fullscreen_match::{Cover, FrontWindow, FullscreenReport, StackedWindow};
 use windows::{
     core::BOOL,
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
         Graphics::{
             Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED},
-            Gdi::{GetMonitorInfoW, MonitorFromWindow, ScreenToClient, MONITORINFO, MONITOR_DEFAULTTONEAREST},
+            Gdi::{GetMonitorInfoW, MonitorFromRect, MonitorFromWindow, ScreenToClient, MONITORINFO, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL},
         },
         System::Threading::{AttachThreadInput, GetCurrentProcessId, GetCurrentThreadId},
         UI::{
@@ -190,17 +191,21 @@ fn to_int_rect(rect: RECT) -> crate::fullscreen_match::IntRect {
 }
 
 pub fn is_fullscreen_foreground_window(window: HWND, skip_process: u32) -> bool {
+    cover_of(window, skip_process) == Cover::Fullscreen
+}
+
+fn cover_of(window: HWND, skip_process: u32) -> Cover {
     if window.is_invalid() {
-        return false;
+        return Cover::Nothing;
     }
     let pid = process_id(window);
     if pid == 0 || pid == skip_process {
-        return false;
+        return Cover::Nothing;
     }
     let style = unsafe { GetWindowLongPtrW(window, GWL_STYLE) } as u32;
     let ex_style = unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) } as u32;
     let class = class_name(window);
-    crate::fullscreen_match::is_win32_fullscreen_window(crate::fullscreen_match::Win32FullscreenCandidate {
+    let candidate = crate::fullscreen_match::Win32FullscreenCandidate {
         pid,
         own_pid: skip_process,
         visible: is_visible(window),
@@ -213,7 +218,8 @@ pub fn is_fullscreen_foreground_window(window: HWND, skip_process: u32) -> bool 
         class_name: &class,
         window_rect: window_rect(window).map(to_int_rect),
         monitor_rect: monitor_rects(window).map(|(monitor, _)| to_int_rect(monitor)),
-    })
+    };
+    crate::fullscreen_match::win32_cover(candidate, (ex_style & WS_EX_TRANSPARENT.0) != 0)
 }
 
 pub fn topmost_fullscreen_window(skip_process: u32) -> Option<HWND> {
@@ -236,8 +242,54 @@ pub fn topmost_fullscreen_window(skip_process: u32) -> Option<HWND> {
     found
 }
 
+pub fn fullscreen_shares_monitor(front_window: HWND, island: HWND, own_process: u32, report: FullscreenReport) -> bool {
+    let program = Some(process_id(front_window)).filter(|&process| {
+        process != 0
+            && process != own_process
+            && !crate::fullscreen_match::is_win32_desktop_or_shell_class(&class_name(front_window))
+    });
+    let front = FrontWindow {
+        program,
+        on_island_monitor: share_monitor(front_window, island),
+        fullscreen: program.is_some() && covers_its_monitor(front_window),
+    };
+    let mut windows = Vec::new();
+    if !front.fullscreen {
+        let _ = for_each_top_level_window(|window| {
+            let process = process_id(window);
+            if process != own_process && is_visible(window) && !is_minimized(window) && !is_cloaked(window) {
+                windows.push(StackedWindow {
+                    process,
+                    on_island_monitor: share_monitor(window, island),
+                    is_ordinary: !has_owner(window) && !is_overlay_or_desktop(window),
+                    is_floating: window != front_window && super::z_order::is_topmost(window) && !is_maximized(window),
+                    cover: cover_of(window, own_process),
+                });
+            }
+        });
+    }
+    crate::fullscreen_match::fullscreen_on_island_monitor(front, report, &windows)
+}
+
 pub fn foreground_window() -> HWND {
     unsafe { GetForegroundWindow() }
+}
+
+pub fn child_process_ids(window: HWND) -> Vec<u32> {
+    unsafe extern "system" fn visit_child(child: HWND, lparam: LPARAM) -> BOOL {
+        let found = unsafe { &mut *(lparam.0 as *mut Vec<u32>) };
+        let mut process = 0u32;
+        unsafe { GetWindowThreadProcessId(child, Some(&mut process)) };
+        if process != 0 && !found.contains(&process) {
+            found.push(process);
+        }
+        true.into()
+    }
+    let mut found: Vec<u32> = Vec::new();
+    unsafe {
+        let _ = EnumChildWindows(Some(window), Some(visit_child), LPARAM(&mut found as *mut Vec<u32> as isize));
+    }
+    found
 }
 
 pub fn allow_set_foreground_window(process_id: u32) {
@@ -540,6 +592,10 @@ pub fn left_mouse_button_down() -> bool {
 
 pub fn share_monitor(a: HWND, b: HWND) -> bool {
     unsafe { MonitorFromWindow(a, MONITOR_DEFAULTTONEAREST) == MonitorFromWindow(b, MONITOR_DEFAULTTONEAREST) }
+}
+
+pub fn is_on_a_monitor(rect: RECT) -> bool {
+    !unsafe { MonitorFromRect(&rect, MONITOR_DEFAULTTONULL) }.is_invalid()
 }
 
 pub fn bring_to_foreground(window: HWND) -> bool {

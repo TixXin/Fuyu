@@ -53,6 +53,12 @@ try {
   await act(async () => { finish("你好"); await new Promise((done) => setTimeout(done, 50)); });
   check(peek() === BLOCKED, `上一次的译文晚到时不盖住这次的提示（${peek()}）`);
 
+  await send("translation-selection-blocked", "unsaved");
+  check(peek() === "没有取选中的文字：会弄丢剪贴板里的内容", `剪贴板存不下来时说明没有取，不和没选中混在一起（${peek()}）`);
+  check(translated.length === 1, "这时也没有去翻译剪贴板里的旧文字");
+  await send("translation-selection-blocked", "elevated");
+  check(peek() === BLOCKED, "带原因的管理员提示不变");
+
   await send("translation-selection", "");
   check(peek() === "没有可翻译的文字", "普通窗口没有文字时仍是原来的提示");
 

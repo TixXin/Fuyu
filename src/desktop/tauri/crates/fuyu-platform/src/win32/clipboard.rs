@@ -13,6 +13,7 @@ use windows::{
             },
             Memory::{GlobalLock, GlobalSize, GlobalUnlock},
         },
+        UI::WindowsAndMessaging::WM_NULL,
     },
 };
 
@@ -42,6 +43,11 @@ pub fn is_empty() -> bool {
 
 pub fn owner_window() -> Option<HWND> {
     unsafe { GetClipboardOwner() }.ok().filter(|window| !window.is_invalid())
+}
+
+pub fn owner_answers(limit: Duration) -> bool {
+    let limit = u32::try_from(limit.as_millis()).unwrap_or(u32::MAX);
+    limit > 0 && owner_window().is_none_or(|owner| super::window::send_message_with_timeout(owner, WM_NULL, 0, 0, limit))
 }
 
 fn format_id(name: PCWSTR) -> u32 {

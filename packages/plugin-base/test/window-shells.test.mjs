@@ -20,10 +20,8 @@ export async function apply(ctx) {
 
 const startSketch = () =>
   startMain(["painter"], {
-    "sketch.mjs": SKETCH,
-    "sketch-window.js": "export function apply() {}\n",
-    go: "",
-    "plugins.yml": "- id: sketch\n  name: ./sketch.mjs\n",
+    plugins: { sketch: SKETCH },
+    files: { "sketch-window.js": "export function apply() {}\n", go: "" },
   });
 
 test("turning a plugin off cuts off a window of it that is still open, and it gets no new token until it is on again", async () => {
@@ -73,5 +71,19 @@ test("a window with a bound token is left alone while only usage numbers move", 
   sync([{ ...sketch, usage: { cpuMs: 9 } }]);
   assert.deepEqual(sent, []);
   sync([{ ...sketch, state: "failed" }]);
-  assert.deepEqual(sent, ["revoke", "refresh"]);
+  assert.deepEqual(sent, ["refresh", "revoke"], "the window hears the last state before it is cut off");
+});
+
+test("only a plugin that is off or no longer trusted loses its open windows, not one that is starting again", () => {
+  const cutWhen = (next) => {
+    let cut = null;
+    const windows = { refreshShells() {}, revokeShells: (matches) => (cut = matches("sketch")) };
+    followShells(windows, [{ id: "sketch", state: "running" }])(next);
+    return cut;
+  };
+  for (const state of ["loading", "waiting", "unloading", "stopped", "failed", "dormant"]) assert.equal(cutWhen([{ id: "sketch", state }]), false, state);
+  for (const state of ["disabled", "auto-disabled", "safe-mode", "bisect"]) assert.equal(cutWhen([{ id: "sketch", state }]), true, state);
+  assert.equal(cutWhen([]), true, "removed");
+  assert.equal(cutWhen([{ id: "sketch", state: "running", tier: "restricted" }]), true, "no longer trusted");
+  assert.equal(cutWhen([{ id: "sketch", state: "running", heldClients: ["plugin-window"] }]), true, "interface held back");
 });

@@ -1,3 +1,4 @@
+import { closePluginWindows, releasePluginWindows } from "./plugin-window-calls.mjs";
 import { anySubscribed, subscriberId } from "./service-interest.mjs";
 import { serviceError } from "./services.mjs";
 import { Departures } from "./tier-moves.mjs";
@@ -74,7 +75,7 @@ export class WorkerPoolHub {
       activeIds: () => [], entryOfId: () => null, gate: null, moves: null, serviceHub: null, netGateway: null, lifecycle: null,
       departures: new Departures((id) => void (this.stopped || this.moves?.arrived(id))),
       logs: null, onClientMessage: null, extensions: null, rpc: null, powerPolicy: null, pace: 1,
-      offServicesWatch: null, offSeamsWatch: null, sync: new WorkerSync(this), starting: new Set(), stopped: false, watchdog: null,
+      offServicesWatch: null, offSeamsWatch: null, sync: new WorkerSync(this), starting: new Set(), adrift: new Set(), stopped: false, watchdog: null,
     });
     this.quarantined = new ExpiringQuarantine({
       now: this.now,
@@ -178,6 +179,10 @@ export class WorkerPoolHub {
     });
   }
 
+  closeWindows(plugin) {
+    if (!this.stopped) closePluginWindows(this.rpc, plugin);
+  }
+
   requestSync(domains) { return this.sync.request(domains); }
   syncInBackground(domains) { this.sync.background(domains); }
 
@@ -269,6 +274,8 @@ export class WorkerPoolHub {
     if (this.slots.size === 0) this.disarmWatchdog();
     const left = [...slot.assigned].map((plugin) => this.departures.begin(plugin));
     for (const plugin of slot.assigned) {
+      if (!this.stopped) releasePluginWindows(this.rpc, plugin);
+      this.adrift.add(plugin);
       if (this.pluginToSlot.get(plugin) === slotId) this.pluginToSlot.delete(plugin);
       this.statuses.delete(plugin);
       this.timersByPlugin.delete(plugin);
