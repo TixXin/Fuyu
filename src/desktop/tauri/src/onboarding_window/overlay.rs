@@ -96,9 +96,9 @@ pub(crate) fn safe_insets_from_bounds(
 }
 
 pub(crate) fn compute_safe_insets(overlay: &WebviewWindow) -> Option<SafeInsets> {
-    let origin = screen::window_position(overlay).ok()?;
+    let origin = overlay.outer_position().ok()?;
     let size = overlay.outer_size().ok()?;
-    let scale = screen::window_scale(overlay).ok()?;
+    let scale = overlay.scale_factor().ok()?;
     let monitor = overlay.current_monitor().ok().flatten()?;
     let work = monitor.work_area();
     Some(safe_insets_from_bounds(
