@@ -54,6 +54,7 @@ export function runtime({
     detail: "", lastCheckedAt: null, lastAttemptAt: null, startedAt: Date.now() - 30_000, checkFailures: 0,
   };
   const calls = [];
+  const timers = [];
   const emit = (patch) => {
     snapshot = { ...snapshot, ...patch, revision: snapshot.revision + 1 };
     for (const fn of subscribers) fn({ payload: { ...snapshot } });
@@ -203,6 +204,7 @@ export function runtime({
       exports, require: (name) => { assert.ok(mocks[name], name); return mocks[name]; },
       console: { error() {} }, window: {
         localStorage,
+        setTimeout: (fn) => timers.push(fn),
         addEventListener: (name, fn) => { handlers.set(name, fn); if (name === "storage") windows.add(fn); },
         removeEventListener: (name, fn) => { handlers.delete(name); if (name === "storage") windows.delete(fn); },
       },
@@ -210,7 +212,11 @@ export function runtime({
     await new Promise(setImmediate);
     return Object.assign(exports, { close: () => handlers.get("pagehide")?.() });
   }
-  return { controller, emit, calls, prefs: () => {
+  const runTimers = async () => {
+    for (const fn of timers.splice(0)) fn();
+    await new Promise(setImmediate);
+  };
+  return { controller, emit, calls, runTimers, prefs: () => {
     const raw = localStorage.getItem(storage.UPDATE_PREFERENCES_KEY);
     if (raw !== null) {
       try { return storage.normalizeUpdatePreferences(JSON.parse(raw)); } catch {}

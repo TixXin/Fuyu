@@ -1,5 +1,5 @@
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     time::{Duration, Instant},
 };
 
@@ -190,15 +190,19 @@ pub async fn updater_keep_channel(app: AppHandle, channel: Option<String>) -> Re
     }
     tauri::async_runtime::spawn_blocking(move || {
         let home = crate::home_dir::fuyu_home(app.path()).map_err(|error| error.to_string())?;
-        let kept = crate::settings_file::read_key_in(&home, UPDATE_CHANNEL_KEY)?;
-        if kept != channel {
-            crate::settings_file::write_key_in(&home, None, UPDATE_CHANNEL_KEY, kept.clone(), channel)?;
-        }
-        Ok::<_, String>(kept.filter(|name| is_channel(name)))
+        keep_channel_in(&home, channel)
     })
     .await
     .map_err(|error| UserError::from(error.to_string()))?
     .map_err(UserError::from)
+}
+
+fn keep_channel_in(home: &Path, channel: Option<String>) -> Result<Option<String>, String> {
+    let kept = crate::settings_file::read_key_in(home, UPDATE_CHANNEL_KEY)?;
+    if kept != channel {
+        crate::settings_file::write_key_in(home, None, UPDATE_CHANNEL_KEY, kept.clone(), channel)?;
+    }
+    Ok(kept.filter(|name| is_channel(name)))
 }
 
 fn ensure_upgrade(app: &AppHandle, version: &str) -> Result<(), String> {
@@ -490,6 +494,10 @@ pub(super) fn restart_after_install(app: &AppHandle) {
         eprintln!("[updater] could not schedule the restart: {error}");
     }
 }
+
+#[cfg(test)]
+#[path = "update_channel_keep_tests.rs"]
+mod keep_tests;
 
 #[cfg(test)]
 mod tests {

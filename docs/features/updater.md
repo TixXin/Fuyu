@@ -14,7 +14,7 @@
 
 ## 更新通道
 
-「关于 → 概览」的「更新通道」可选**稳定版**或**测试版（beta）**，保存在 `fuyu-update-channel`，只存本机：不随跨设备同步、设置备份和配置包走；界面按某个通道检查成功后（切换通道就是这样生效的），`updater_check` 把它记进本机的 `settings.json`，后台自动检查和下载按那里的值走；窗口打开时 `localStorage` 里明确存着通道的，也用 `updater_keep_channel` 对一次，不同才写（没选过的不发，不会被写死成某个通道；回退停写期间不发）（D254 起；之前是同步里默认关闭的可选组 `updateChannel`，旧配置里留着它时读入时丢掉）。没选过时，beta 版本的程序默认测试版（是用户特意装的），其他版本默认稳定版，所以**不主动选测试版的用户永远收不到 beta**：
+「关于 → 概览」的「更新通道」可选**稳定版**或**测试版（beta）**，保存在 `fuyu-update-channel`，只存本机：不随跨设备同步、设置备份和配置包走；界面按某个通道检查成功后（切换通道就是这样生效的），`updater_check` 把它记进本机的 `settings.json`，后台自动检查和下载按那里的值走；窗口打开时 `localStorage` 里明确存着通道的，也用 `updater_keep_channel` 对一次，不同才写，`settings.json` 缺失或损坏时过 5 秒（页面那时已重建它）再试一次（没选过的不发，不会被写死成某个通道；回退停写期间不发）（D254 起；之前是同步里默认关闭的可选组 `updateChannel`，旧配置里留着它时读入时丢掉）。没选过时，beta 版本的程序默认测试版（是用户特意装的），其他版本默认稳定版，所以**不主动选测试版的用户永远收不到 beta**：
 
 - **稳定版**读 `plugins.updater.endpoints`：官网 `https://fuyu.tix.xin/api/update/stable/latest.json`（D63，2026-11-20 起）和 GitHub 直连的 `releases/latest/download/latest.json`，两边同时查、取版本高的；配置里那两个加速前缀的清单端点从 D254 起不再读（见下面「清单只认官方来源」）（见下面「检查与安装流程」）。GitHub 的 latest 永远不会是 Pre-release，而 beta 版都发成 Pre-release。0.3.0 及更早的客户端没有通道设置，也只读这里；0.3.12-beta.1 及更早的客户端只读 GitHub 的三个端点。
 - **测试版**读官网的 `https://fuyu.tix.xin/api/update/beta/latest.json`（正式版和测试版里版本号最新的那个）和 GitHub 直连的 `releases/download/beta-channel/latest.json`（都由 `src/desktop/tauri/crates/fuyu-kernel/src/system/update/channel.rs` 从稳定端点换算：官网把结尾的 `/api/update/stable/latest.json` 换成 `/api/update/beta/latest.json`），全部取不到时再退回稳定版端点，所以 beta 清单缺失或下载失败时，测试版用户仍能收到正式版。`beta-channel` 是一个固定的 Pre-release，只放这份清单，**不要删除**。

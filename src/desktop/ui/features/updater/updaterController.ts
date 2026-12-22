@@ -37,6 +37,7 @@ let state: UpdateState = {
   notificationUnavailable: false, commandError: null, backupFailed: null,
 };
 const listeners = new Set<() => void>();
+const SETTINGS_FILE_REMADE_MS = 5_000;
 let ready: Promise<void> | null = null;
 let commandRunning = false;
 let disposed = false;
@@ -101,13 +102,14 @@ async function loadBuildInfo() {
   }
 }
 
-async function tellBackgroundThePickedChannel() {
+async function tellBackgroundThePickedChannel(retry = true) {
   const picked = pickedUpdateChannel();
-  if (picked === null || settingsHeld((key) => window.localStorage.getItem(key))) return;
+  if (disposed || picked === null || settingsHeld((key) => window.localStorage.getItem(key))) return;
   try {
     await keepUpdateChannel(picked);
   } catch (error) {
     console.error("Failed to keep the update channel for the background check", error);
+    if (retry) window.setTimeout(() => void tellBackgroundThePickedChannel(false), SETTINGS_FILE_REMADE_MS);
   }
 }
 

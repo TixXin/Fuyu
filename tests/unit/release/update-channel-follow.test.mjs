@@ -68,3 +68,23 @@ test("a settings file that cannot be written does not stop someone from going ba
   assert.equal(await app.rollbackToVersion("0.4.0", { restoreBackupId: null, switchToStable: true }), true);
   assert.equal(native.channel(), "stable");
 });
+
+test("a picked channel is passed on again after the page has made a missing or damaged settings file anew", async () => {
+  let damaged = true;
+  const native = runtime({
+    initialStorage: { [CHANNEL_KEY]: "stable" },
+    keepChannel: async () => { if (damaged) throw new Error("settings.json is missing or damaged"); },
+  });
+  await native.controller({ version: "0.4.1-beta.2" });
+  assert.equal(native.channelInFile(), null);
+  damaged = false;
+  await native.runTimers();
+  assert.equal(native.channelInFile(), "stable");
+});
+
+test("a settings file that stays damaged is asked for twice, not forever", async () => {
+  const native = runtime({ initialStorage: { [CHANNEL_KEY]: "stable" }, keepChannel: async () => { throw new Error("damaged"); } });
+  await native.controller({ version: "0.4.1-beta.2" });
+  for (let round = 0; round < 3; round += 1) await native.runTimers();
+  assert.deepEqual(toldChannels(native), ["stable", "stable"]);
+});
