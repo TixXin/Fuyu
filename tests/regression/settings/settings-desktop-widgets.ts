@@ -82,6 +82,12 @@ export async function checkDesktopWidgetsSettings(
       const weather = storedDesktopWidgets().widgets.find((item) => item.id === "weather");
       return Boolean(weather) && (weather!.x !== added.x || weather!.y !== added.y);
     };
+    const [mainDisplay, secondDisplay] = desktopMonitors.value;
+    desktopMonitors.value = [{ ...mainDisplay, scaleFactor: 1, workWidth: 1920, workHeight: 1032 }, secondDisplay];
+    await switchOnWeather([]);
+    desktopMonitors.value = [mainDisplay, secondDisplay];
+    const wide = storedDesktopWidgets().widgets.find((item) => item.id === "weather")!;
+    check(wide.x - added.x === 640, "A widget switched on in settings goes to the right edge of the display it lands on, at any scaling");
     await switchOnWeather(occupied);
     check(placedApart(), "A widget switched on in settings is not placed on top of one already on the main display");
     await act(async () => { saveDesktopWidgetsSettings({ ...storedDesktopWidgets(), widgets: occupied }); });

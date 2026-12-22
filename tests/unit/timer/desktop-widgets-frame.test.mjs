@@ -72,6 +72,18 @@ test("resolveResizeStageOffset aligns stage from pending frame without window.sc
   assert.equal(resolveResizeStageOffset(null, 1707, 1027), null);
 });
 
+test("the stage keeps to whole device pixels after a resize at any display scaling", () => {
+  for (const ratio of [1, 1.25, 1.5, 1.75, 2, 2.25]) {
+    for (const start of [203, 204, 205, 207, 331]) {
+      const offset = resolveResizeStageOffset({ x: start, y: start + 2, width: 512, height: 368 }, 512, 368, ratio);
+      for (const value of [offset.left, offset.top]) {
+        assert.ok(Math.abs(value * ratio - Math.round(value * ratio)) < 1e-6, `${start} at ${ratio}: ${value}`);
+      }
+      assert.ok(Math.abs(offset.left + start) <= 0.5 / ratio + 1e-6);
+    }
+  }
+});
+
 test("cross-monitor drop maps physical cursor onto mixed-DPI target monitor preserving grab offset", () => {
   assert.equal(isPointOutsideViewport({ x: 1925, y: 200 }, { width: 1920, height: 1040 }), true);
   assert.equal(isPointOutsideViewport({ x: -12, y: 200 }, { width: 1707, height: 1027 }), true);

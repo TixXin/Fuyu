@@ -70,6 +70,8 @@ export type DesktopMonitorInfo = {
   height: number;
   scaleFactor: number;
   isPrimary: boolean;
+  workWidth?: number;
+  workHeight?: number;
 };
 
 export type DesktopWidgetRect = {

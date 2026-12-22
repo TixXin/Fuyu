@@ -27,6 +27,7 @@ import {
   DEFAULT_DESKTOP_OPACITY,
   MAX_DESKTOP_OPACITY,
   MIN_DESKTOP_OPACITY,
+  placeStarterWidgets,
   resetDesktopWidgetLayout,
   toggleDesktopWidget,
   widgetIdOf,
@@ -159,7 +160,7 @@ function DesktopWidgetsSettingsSection({ onOpenDesktopWidgetMarket }: { onOpenDe
   };
 
   const handleToggleEnabled = (enabled: boolean) => {
-    const next = save((current) => ({ ...current, enabled }));
+    const next = save((current) => ({ ...(enabled ? placeStarterWidgets(current, monitors) : current), enabled }));
     syncWindow(next);
   };
 
@@ -194,7 +195,7 @@ function DesktopWidgetsSettingsSection({ onOpenDesktopWidgetMarket }: { onOpenDe
   };
 
   const handleResetLayout = () => {
-    save((current) => resetDesktopWidgetLayout(current));
+    save((current) => resetDesktopWidgetLayout(current, undefined, undefined, monitors));
     flashReset(true);
   };
 
@@ -325,8 +326,11 @@ function DesktopFormsWidgetsRow() {
       description={widgets.enabled && widgets.widgets.length === 0 ? text.widgetsEmpty : undefined}
       checked={widgets.enabled}
       onChange={(enabled) => {
-        const next = saveWidgets((current) => ({ ...current, enabled }));
-        void setDesktopWidgetsEnabled(next.enabled && next.widgets.length > 0, next.monitorKey, requestedMonitorKeys(next)).catch(() => undefined);
+        saveWidgets((current) => ({ ...current, enabled }));
+        void listDesktopWidgetMonitors().catch(() => []).then((monitors) => {
+          const next = saveWidgets((current) => (enabled ? placeStarterWidgets(current, monitors) : current));
+          return setDesktopWidgetsEnabled(next.enabled && next.widgets.length > 0, next.monitorKey, requestedMonitorKeys(next));
+        }).catch(() => undefined);
       }}
     />
   );

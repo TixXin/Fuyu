@@ -38,9 +38,8 @@ import {
   type DesktopResizeBounds,
   type DesktopResizeDirection,
 } from "./resize.ts";
-import { resolveWidgetMonitorKey } from "./monitors.ts";
+import { monitorCanvas, resolveWidgetMonitorKey, setDesktopWidgetMonitor, type DesktopMonitorPlace } from "./monitors.ts";
 import type {
-  DesktopMonitorInfo,
   DesktopWidgetItem,
   DesktopWidgetRect,
   DesktopWidgetSize,
@@ -79,7 +78,8 @@ export {
   type DesktopResizeDirection,
 };
 
-type MonitorList = readonly Pick<DesktopMonitorInfo, "key" | "isPrimary">[];
+type MonitorList = readonly DesktopMonitorPlace[];
+const ASSUMED_CANVAS = { width: 1280, height: 800 };
 
 export {
   isOnHomeMonitor,
@@ -138,19 +138,22 @@ export function addDesktopWidgetInstance(
   settings: DesktopWidgetsSettings,
   widgetId: string,
   preferredSize?: DesktopWidgetSize,
-  canvasWidth = 1280,
-  canvasHeight = 800,
+  canvasWidth?: number,
+  canvasHeight?: number,
   pluginId?: string,
   monitorKey: string | null = settings.monitorKey,
   monitors: MonitorList = [],
 ): DesktopWidgetsSettings {
+  const canvas = canvasWidth && canvasHeight
+    ? { width: canvasWidth, height: canvasHeight }
+    : monitorCanvas(monitorKey, settings.monitorKey, monitors) ?? ASSUMED_CANVAS;
   const size = preferredSize && VALID_DESKTOP_WIDGET_SIZES.has(preferredSize)
     ? preferredSize
     : starterDesktopWidgetSizeFor(widgetId);
   const id = nextInstanceId(settings.widgets, widgetId);
   const siblings = siblingRects(settings, null, monitorKey, monitors);
-  const desired = { ...nextFreePlacement(siblings, size, canvasWidth, canvasHeight), ...desktopWidgetDimensions(size) };
-  const arranged = arrangeDesktopRect(desired, siblings, { width: canvasWidth, height: canvasHeight });
+  const desired = { ...nextFreePlacement(siblings, size, canvas.width, canvas.height), ...desktopWidgetDimensions(size) };
+  const arranged = arrangeDesktopRect(desired, siblings, canvas);
   const pos = arranged.rejected ? desired : arranged.rect;
   const item: DesktopWidgetItem = {
     id,
@@ -177,8 +180,8 @@ export function toggleDesktopWidget(
   settings: DesktopWidgetsSettings,
   widgetId: string,
   enabled: boolean,
-  canvasWidth = 1280,
-  canvasHeight = 800,
+  canvasWidth?: number,
+  canvasHeight?: number,
   pluginId?: string,
   monitors: MonitorList = [],
 ): DesktopWidgetsSettings {
@@ -265,17 +268,53 @@ export function cycleDesktopWidgetSize(
   };
 }
 
+export function moveDesktopWidgetToMonitor(
+  settings: DesktopWidgetsSettings,
+  instanceId: string,
+  monitorKey: string,
+  monitors: MonitorList,
+  canvas: { width: number; height: number } | null = monitorCanvas(monitorKey, settings.monitorKey, monitors),
+  position?: { x: number; y: number },
+): DesktopWidgetsSettings {
+  const item = settings.widgets.find((candidate) => candidate.id === instanceId);
+  if (!item || !canvas) return setDesktopWidgetMonitor(settings, instanceId, monitorKey, undefined, undefined, position);
+  const within = (at: { x: number; y: number }, card: Pick<DesktopWidgetItem, "size" | "width" | "height">) => ({
+    ...clampDesktopWidgetPosition(at.x, at.y, card.size, canvas.width, canvas.height, card),
+    ...desktopWidgetDimensions(card.size, card),
+  });
+  const others = settings.widgets
+    .filter((card) => card.hidden !== true && card.id !== instanceId && resolveWidgetMonitorKey(card, settings.monitorKey, monitors) === monitorKey)
+    .map((card) => within(card, card));
+  const landing = within(position ?? item, item);
+  const arranged = arrangeDesktopRect(landing, others, canvas, { snap: false, ...(position ? {} : { collisionGap: 0 }) });
+  const kept = !position && !arranged.moved;
+  return setDesktopWidgetMonitor(settings, instanceId, monitorKey, undefined, undefined, kept ? undefined : arranged.rejected ? landing : arranged.rect);
+}
+
+export function placeStarterWidgets(settings: DesktopWidgetsSettings, monitors: MonitorList): DesktopWidgetsSettings {
+  const starters = defaultDesktopWidgetItems();
+  const untouched = settings.widgets.length === starters.length
+    && settings.widgets.every((item, index) => {
+      const starter = starters[index];
+      return item.id === starter.id && item.size === starter.size && item.x === starter.x && item.y === starter.y
+        && item.width === undefined && item.height === undefined && !item.monitorKey;
+    });
+  const canvas = untouched ? monitorCanvas(null, settings.monitorKey, monitors) : null;
+  return canvas ? { ...settings, widgets: defaultDesktopWidgetItems(canvas.width, canvas.height) } : settings;
+}
+
 export function resetDesktopWidgetLayout(
   settings: DesktopWidgetsSettings,
-  canvasWidth = 1280,
-  canvasHeight = 800,
+  canvasWidth?: number,
+  canvasHeight?: number,
+  monitors: MonitorList = [],
 ): DesktopWidgetsSettings {
   const items = settings.widgets.length > 0
     ? settings.widgets.map((item) => ({ widgetId: widgetIdOf(item), pluginId: item.pluginId }))
     : [{ widgetId: "todos", pluginId: undefined }, { widgetId: "system-status", pluginId: undefined }];
   let next: DesktopWidgetsSettings = { ...settings, widgets: [] };
   for (const item of items) {
-    next = addDesktopWidgetInstance(next, item.widgetId, undefined, canvasWidth, canvasHeight, item.pluginId);
+    next = addDesktopWidgetInstance(next, item.widgetId, undefined, canvasWidth, canvasHeight, item.pluginId, undefined, monitors);
   }
   return next;
 }
