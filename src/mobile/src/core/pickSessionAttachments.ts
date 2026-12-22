@@ -2,6 +2,7 @@ import { requireOptionalNativeModule } from "expo";
 import { File } from "expo-file-system";
 import type { ImageManipulator } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
+import { pickedFileName } from "./pickedFileName.ts";
 import { createExpoImageResizer } from "./sessionAttachmentResize.ts";
 import {
   ATTACHMENT_IMAGE_JPEG_QUALITY,
@@ -144,7 +145,7 @@ export async function pickAttachmentsFromFiles(maxBytes?: number): Promise<PickA
     const result = await File.pickFileAsync({ multipleFiles: true });
     if (result.canceled || !result.result?.length) return { status: "cancelled" };
     const drafts: DraftAttachment[] = result.result.map((file) => {
-      const name = file.name || nameFromUri(file.uri, "file");
+      const name = pickedFileName(file);
       const mime = file.type || "application/octet-stream";
       const kind = isImageAttachment(mime, name, file.uri) ? "image" : "file";
       const size = typeof file.size === "number" && Number.isInteger(file.size) && file.size >= 0 ? file.size : -1;
