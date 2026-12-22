@@ -459,14 +459,7 @@ pub fn write_text_file(path: &Path, content: &str) -> Result<(), String> {
             .map_err(|error| format!("Failed to create {}: {error}", parent.display()))?;
     }
 
-    let temporary_path = path.with_extension("tmp");
-    fs::write(&temporary_path, content)
-        .map_err(|error| format!("Failed to write {}: {error}", temporary_path.display()))?;
-    fs::rename(&temporary_path, path)
-        .or_else(|_| {
-            fs::remove_file(path).ok();
-            fs::rename(&temporary_path, path)
-        })
+    fuyu_base::fs_write::replace_file(path, content.as_bytes())
         .map_err(|error| format!("Failed to replace {}: {error}", path.display()))
 }
 

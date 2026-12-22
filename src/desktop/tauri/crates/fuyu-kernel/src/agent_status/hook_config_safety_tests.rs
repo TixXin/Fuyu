@@ -181,3 +181,24 @@ fn a_codex_config_keeps_its_line_endings() {
     });
     fs::remove_dir_all(&home).unwrap();
 }
+
+#[cfg(windows)]
+#[test]
+fn a_blocked_replacement_never_costs_the_original() {
+    use std::os::windows::fs::OpenOptionsExt;
+    const SHARE_READ_WRITE: u32 = 3;
+
+    let home = temp_home("held");
+    let path = home.join("settings.json");
+    fs::write(&path, "mine").unwrap();
+    let held: Vec<_> = ["settings.tmp", "settings.json.tmp"]
+        .iter()
+        .map(|name| fs::OpenOptions::new().write(true).create(true).truncate(true).share_mode(SHARE_READ_WRITE).open(home.join(name)).unwrap())
+        .collect();
+    assert!(super::write_text_file(&path, "new").is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), "mine");
+    drop(held);
+    super::write_text_file(&path, "new").unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), "new");
+    fs::remove_dir_all(&home).unwrap();
+}

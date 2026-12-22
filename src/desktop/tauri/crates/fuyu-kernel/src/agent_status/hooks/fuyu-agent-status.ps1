@@ -178,7 +178,7 @@ try {
   Update-AgentRunningMarkers -Provider $Provider -Phase $Phase -StatusDirectory $statusDirectory -Now $now -MinimumRunningVisibleMs $MinimumRunningVisibleMs
 
   $json = $state | ConvertTo-Json -Depth 5
-  $temporaryPath = "$StatusPath.tmp"
+  $temporaryPath = "$StatusPath.hook.tmp"
   $utf8NoBom = New-Object System.Text.UTF8Encoding $false
   [System.IO.File]::WriteAllText($temporaryPath, $json, $utf8NoBom)
   Move-Item -LiteralPath $temporaryPath -Destination $StatusPath -Force
