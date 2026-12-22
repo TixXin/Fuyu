@@ -4,7 +4,7 @@ export type ConfigPlan = { values: PluginSettings; held: string[]; kept: string[
 
 export type AddressMove = { key: string; value: string; current: string | null };
 
-export function addressMoves(before: PluginSettings, after: PluginSettings): AddressMove[];
+export function addressMoves(before: PluginSettings, after: PluginSettings, besideKey: boolean): AddressMove[];
 export function planConfig(
   wanted: PluginSettings,
   here?: { values?: PluginSettings; schema?: unknown; localKeys?: readonly string[] | null; hasSecrets?: boolean; ignoredKeys?: readonly string[] },

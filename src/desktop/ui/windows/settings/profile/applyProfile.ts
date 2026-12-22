@@ -6,7 +6,7 @@ import { restoreBackup } from "../../../lib/settings-backup/storage.ts";
 import type { ProfilePlan, ProfilePlugin } from "../../../lib/profile/plan.ts";
 import type { RosterItem } from "../../../lib/plugin-roster/roster.ts";
 import { marketClient } from "../pluginMarketActions";
-import { applyRosterConfig, installRosterItem, planMissing, type RosterClients } from "../pluginRosterModel";
+import { applyRosterConfig, installRosterItem, planMissing, RosterWriteError, writeFailure, type RosterClients } from "../pluginRosterModel";
 import { rosterConfigClient } from "../usePluginRoster";
 
 const commandsClient = windowServices.get(commandsV1);
@@ -48,7 +48,8 @@ export async function applyProfilePlan(
     try {
       await run();
     } catch (error) {
-      outcome.failed.push(`${label}: ${describe(error)}`);
+      if (error instanceof RosterWriteError) noteHeld(label, error.held);
+      outcome.failed.push(`${label}: ${writeFailure(error, describe)}`);
     }
     done += 1;
     progress(done);

@@ -124,8 +124,8 @@ function valueAt(config: Record<string, unknown>, name: string): unknown {
   return name.split(".").reduce<unknown>((value, part) => (isRecord(value) && owns(value, part) ? value[part] : undefined), config);
 }
 
-function addressChanges(field: string, before: unknown, after: unknown): AddressMove[] {
-  return addressMoves({ [field]: before }, { [field]: after }).map((move) => {
+function addressChanges(field: string, before: unknown, after: unknown, held: boolean): AddressMove[] {
+  return addressMoves({ [field]: before }, { [field]: after }, held).map((move) => {
     const raw = move.value === "" ? valueAt({ [field]: after }, move.key) : move.value;
     return { ...move, value: typeof raw === "string" || typeof raw === "number" ? String(raw) : "" };
   });
@@ -142,7 +142,9 @@ function planPluginConfig(plugin: ProfilePlugin, here: LocalPluginConfig | undef
   if (keys.length > 0) plan.setAgain.push({ id: plugin.id, keys });
   for (const [field, value] of Object.entries(agreed.values)) {
     const waits = held.includes(field);
-    for (const address of addressChanges(field, current[field], value)) plan.addresses.push({ id: plugin.id, ...address, held: waits });
+    const rows = addressChanges(field, current[field], value, waits);
+    if (waits && rows.length === 0) rows.push({ key: field, value: "", current: null });
+    for (const address of rows) plan.addresses.push({ id: plugin.id, ...address, held: waits });
   }
 }
 

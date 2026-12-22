@@ -13,9 +13,11 @@ import {
   rosterGaps,
   rosterItemOf,
   rosterPrint,
+  normalizeRosterLocal,
+  settleDifferences,
 } from "../../../src/desktop/ui/lib/plugin-roster/roster.ts";
 import { BACKUP_KEYS } from "../../../src/desktop/ui/lib/settings-backup/backup.ts";
-import { applyRosterConfig, installRosterItem, planMissing } from "../../../src/desktop/ui/windows/settings/pluginRosterModel.ts";
+import { applyRosterConfig, installRosterItem, planMissing, writeFailure } from "../../../src/desktop/ui/windows/settings/pluginRosterModel.ts";
 
 const EMPTY = { seen: {}, dismissed: [] };
 const weather = (config = { city: "Hangzhou" }, enabled = true) => ({ id: "@fuyu/weather", source: "market", enabled, config });
@@ -186,6 +188,28 @@ test("taking the other device's settings goes through the plugin's form when it 
   assert.deepEqual(off.calls.map(([name]) => name), ["getConfig", "setConfig"]);
 });
 
+test("a field that could not be written is reported, after the others have been tried", async () => {
+  const describe = (error) => error.message;
+  const theirs = weather({ city: "Rome", server: "https://other.example", units: "f" });
+  const schema = { properties: { city: {}, server: {}, units: {} } };
+  const here = { values: { city: "Paris", server: "https://mine.example", units: "c", apiKey: "k" }, hasSecrets: true };
+  const attempt = async (entry, refused, moveAddresses) => {
+    const written = [];
+    const { clients } = recordingClients(entry);
+    clients.setConfig = async (_id, values) => {
+      if (Object.keys(values).some((key) => refused.includes(key))) throw new Error("disk full");
+      written.push(...Object.keys(values));
+    };
+    const result = await applyRosterConfig(clients, theirs, false, moveAddresses).catch((error) => error);
+    return { written, held: result.held ?? result, text: result instanceof Error ? writeFailure(result, describe) : "" };
+  };
+  assert.deepEqual(await attempt({ ...here, schema }, ["server"], true), { written: ["city", "units"], held: [], text: "server: disk full" });
+  assert.deepEqual(await attempt({ ...here, schema }, ["city", "units"], false), { written: [], held: ["server"], text: "city, units: disk full" });
+  assert.deepEqual(await attempt({ ...here, schema: null }, ["server"], true), { written: [], held: [], text: "city, server, units: disk full" });
+  assert.deepEqual(await attempt({ ...here, schema }, [], true), { written: ["city", "server", "units"], held: [], text: "" });
+  assert.equal(writeFailure(new Error("offline"), describe), "offline");
+});
+
 test("paths and commands stay on this device, and only their names are listed", () => {
   const item = rosterItemOf(weather({ city: "Paris", cliPath: "/opt/cc", startCommand: "cc run", server: "https://a.example" }));
   assert.deepEqual(item, { ...weather({ city: "Paris", server: "https://a.example" }), configLocal: ["cliPath", "startCommand"] });
@@ -275,10 +299,60 @@ test("the host roster and the windows' roster leave the same local settings behi
 });
 
 test("this device's own settings are never reported as differing, also with empty keys and paths", () => {
-  for (const config of [{ sync: { server: "https://a.example", token: "" } }, { accounts: [{ name: "one", token: "" }] }, { editor: { path: "", theme: "dark" } }, { sync: { token: "k", list: [] }, empty: {} }]) {
+  for (const config of [{ sync: { server: "https://a.example", token: "" } }, { accounts: [{ name: "one", token: "" }] }, { editor: { path: "", theme: "dark" } }, { sync: { token: "k", list: [] }, empty: {} }, { sync: { every: 5, token: "" } }, { sync: { every: 5, path: "" } }, { accounts: [{ name: "a", url: "https://a.example", token: "" }] }]) {
     const mine = weather(config);
     assert.deepEqual(rosterGaps([rosterItemOf(mine)], EMPTY, [mine]).differing, [], JSON.stringify(config));
   }
+});
+
+test("a stored value the plugin's form no longer accepts is not overwritten", async () => {
+  const schema = { properties: { accounts: {}, city: {} } };
+  const here = { schema, values: { city: "Paris" }, ignoredKeys: ["accounts"], hasSecrets: false };
+  const { calls, clients } = recordingClients(here);
+  await applyRosterConfig(clients, weather({ accounts: [{ name: "a" }], city: "Rome" }), false, true);
+  assert.deepEqual(calls.slice(1), [["setConfig", "@fuyu/weather", { city: "Rome" }]]);
+  assert.equal(rosterGaps([weather({ accounts: [{ name: "a" }], city: "Paris" })], EMPTY, [{ ...weather({ city: "Paris" }), schema, ignoredKeys: ["accounts"] }]).differing.length, 1);
+});
+
+test("two devices that each keep an entry the other lacks stop asking once each user has looked", () => {
+  const devices = {
+    a: { plugin: weather({ accounts: [{ name: "work", token: "x" }, { name: "lab", token: "l" }] }), local: EMPTY },
+    b: { plugin: weather({ accounts: [{ name: "work", token: "x" }, { name: "home", token: "h" }] }), local: EMPTY },
+  };
+  let roster = [rosterItemOf(devices.b.plugin)];
+  const asked = [];
+  for (const name of ["a", "b", "a", "b", "a"]) {
+    const device = devices[name];
+    const { differing } = rosterGaps(roster, device.local, [device.plugin]);
+    if (differing.length === 0) continue;
+    asked.push(name);
+    device.local = normalizeRosterLocal(JSON.parse(JSON.stringify(settleDifferences(device.local, differing, [device.plugin]))));
+    roster = keepLocalConfig(roster, [device.plugin], ["@fuyu/weather"]);
+  }
+  assert.deepEqual(asked, ["a", "b"]);
+
+  const { a, b } = devices;
+  const fromB = [rosterItemOf(b.plugin)];
+  assert.equal(rosterGaps(fromB, a.local, [{ ...a.plugin, enabled: false }]).differing.length, 0, "switching the plugin off is not a new difference");
+  assert.equal(rosterGaps(fromB, a.local, [weather({ ...a.plugin.config, every: 5 })]).differing.length, 1, "this device changed");
+  assert.equal(rosterGaps([rosterItemOf(weather({ ...b.plugin.config, every: 5 }))], a.local, [a.plugin]).differing.length, 1, "the other device changed");
+  assert.equal(JSON.stringify(a.local).includes('"x"'), false);
+});
+
+test("what the user has looked at survives the other bookkeeping, goes with the plugin and stays short", () => {
+  const mine = weather({ city: "Paris" });
+  let local = EMPTY;
+  for (let at = 0; at < 12; at += 1) local = settleDifferences(local, [weather({ city: `c${at}` })], [mine]);
+  assert.equal(local.settled["@fuyu/weather"].length, 8);
+  const seen = (city, from) => rosterGaps([weather({ city })], from, [mine]).differing.length === 0;
+  assert.deepEqual([seen("c11", local), seen("c0", local)], [true, false]);
+  assert.equal(settleDifferences(local, [weather({ city: "c11" })], [mine]).settled["@fuyu/weather"].length, 8);
+  assert.equal(seen("c11", dismissRosterItems(local, ["@fuyu/pomodoro"])), true);
+  const kept = reconcileRoster([mine], local, [mine]);
+  assert.equal(seen("c11", kept.local), true);
+  assert.equal("settled" in reconcileRoster([mine], kept.local, []).local, false);
+  assert.equal("settled" in settleDifferences(local, [], []), false);
+  assert.deepEqual(normalizeRosterLocal({ seen: {}, dismissed: [], settled: { bad: ["x"], "@fuyu/weather": ["y", 3], "@fuyu/pomodoro": "z" } }), { seen: {}, dismissed: [], settled: { "@fuyu/weather": ["y"] } });
 });
 
 test("a field this device's form does not have is not a difference", () => {

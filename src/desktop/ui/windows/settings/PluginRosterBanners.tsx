@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { LoaderCircle, MonitorSmartphone, SlidersHorizontal } from "lucide-react";
 import { useErrorText, useLocale, useTranslation } from "../../i18n";
-import { dismissRosterItems, keepLocalConfig, type RosterItem } from "../../lib/plugin-roster/roster";
+import { dismissRosterItems, keepLocalConfig, settleDifferences, type RosterItem } from "../../lib/plugin-roster/roster";
 import { loadRoster, loadRosterLocal, saveRoster, saveRosterLocal } from "../../lib/plugin-roster/storage";
 import { PluginBanner } from "./PluginPageBanners";
 import { marketClient } from "./pluginMarketActions";
 import { localized } from "./pluginMarketModel";
-import { applyRosterConfig, installRosterItem, planMissing, type RosterClients } from "./pluginRosterModel";
-import { addressesOf } from "../../utils/pluginConfigKeys.mjs";
+import { applyRosterConfig, installRosterItem, planMissing, writeFailure, type RosterClients } from "./pluginRosterModel";
+import { addressMoves } from "../../utils/pluginConfigMerge.mjs";
 import { rosterConfigClient, usePluginRoster } from "./usePluginRoster";
 import { usePluginMarketCatalog } from "./usePluginMarketCatalog";
 
@@ -58,19 +58,26 @@ export function PluginRosterBanners({ onOpenMarket }: { onOpenMarket?: (name: st
 
   const dismissMissing = () => saveRosterLocal(dismissRosterItems(loadRosterLocal(), [...gaps.missing, ...gaps.manual].map((item) => item.id)));
 
-  const keepMine = (ids: readonly string[], plugins = installed) => saveRoster(keepLocalConfig(loadRoster(), plugins, ids));
+  const keepMine = (items: readonly RosterItem[], plugins = installed) => {
+    saveRosterLocal(settleDifferences(loadRosterLocal(), items, plugins));
+    saveRoster(keepLocalConfig(loadRoster(), plugins, items.map((item) => item.id)));
+  };
 
   const takeTheirs = async (moveAddresses = false) => {
     setFailure(null);
     const failed: string[] = [];
+    const applied: RosterItem[] = [];
     const ids = gaps.differing.map((item) => item.id);
     for (const [index, item] of gaps.differing.entries()) {
       setBusy({ kind: "settings", done: index, total: ids.length });
       const running = installed.find((plugin) => plugin.id === item.id)?.enabled === true;
-      await applyRosterConfig(clients, item, running, moveAddresses).catch((error: unknown) => failed.push(`${titleOf(item.id)}: ${errorText(error)}`));
+      await applyRosterConfig(clients, item, running, moveAddresses).then(
+        () => applied.push(item),
+        (error: unknown) => failed.push(`${titleOf(item.id)}: ${writeFailure(error, errorText)}`),
+      );
     }
     const now = await Promise.all(installed.map(async (plugin) => (ids.includes(plugin.id) ? { ...plugin, config: (await clients.getConfig(plugin.id).catch(() => null))?.values ?? plugin.config } : plugin)));
-    keepMine(ids, now);
+    keepMine(applied, now);
     reload();
     catalog.reload();
     setFailure(failed.length > 0 ? failed.join(locale === "en" ? "; " : "；") : null);
@@ -78,11 +85,12 @@ export function PluginRosterBanners({ onOpenMarket }: { onOpenMarket?: (name: st
   };
 
   const setAgain = gaps.missing.filter((item) => item.configLocal);
-  const listed = (values: Record<string, unknown> | undefined, keys: readonly string[]) =>
-    addressesOf(Object.fromEntries(keys.map((key) => [key, values?.[key]]))).map((address) => address.value).filter((value) => value !== "").join(" ") || text.noAddress;
+  const only = (values: Record<string, unknown>, keys: readonly string[]) => Object.fromEntries(keys.map((key) => [key, values[key]]));
+  const moved = ({ keys, here, there }: (typeof plans)[number]) =>
+    addressMoves(only(here, keys), only(there, keys), true).map(({ current, value }) => `${current || text.noAddress} → ${value || text.noAddress}`).join(locale === "en" ? ", " : "、") || keys.join(", ");
   const held = plans.filter(({ keys }) => keys.length > 0);
   const kept = plans.filter((plan) => plan.kept.length > 0);
-  const heldText = held.map(({ item, keys, here, there }) => `${titleOf(item.id)} ${listed(here, keys)} → ${listed(there, keys)}`).join(locale === "en" ? "; " : "；");
+  const heldText = held.map((plan) => `${titleOf(plan.item.id)} ${moved(plan)}`).join(locale === "en" ? "; " : "；");
 
   const missingCount = gaps.missing.length + gaps.manual.length;
   return (
@@ -128,7 +136,7 @@ export function PluginRosterBanners({ onOpenMarket }: { onOpenMarket?: (name: st
                 {busy?.kind === "settings" ? <>{spinner}{text.applying}</> : text.useTheirs}
               </button>
               {held.length > 0 ? <button className="plugin-btn" type="button" data-action="roster-move-addresses" disabled={busy !== null} onClick={() => void takeTheirs(true)}>{text.moveAddresses}</button> : null}
-              <button className="plugin-btn plugin-btn--ghost" type="button" data-action="roster-keep-mine" disabled={busy !== null} onClick={() => keepMine(gaps.differing.map((item) => item.id))}>{text.keepMine}</button>
+              <button className="plugin-btn plugin-btn--ghost" type="button" data-action="roster-keep-mine" disabled={busy !== null} onClick={() => { setFailure(null); keepMine(gaps.differing); }}>{text.keepMine}</button>
             </>
           }
         >
@@ -137,6 +145,9 @@ export function PluginRosterBanners({ onOpenMarket }: { onOpenMarket?: (name: st
           {kept.length > 0 ? <span data-roster="set-again"> {text.setAgain(kept.map((plan) => `${titleOf(plan.item.id)} (${plan.kept.join(", ")})`).join(locale === "en" ? "; " : "；"))}</span> : null}
           {failure && busy === null && missingCount === 0 ? <span className="plugin-banner__error" role="alert"> {text.failed(failure)}</span> : null}
         </PluginBanner>
+      ) : null}
+      {failure && busy === null && missingCount === 0 && gaps.differing.length === 0 ? (
+        <PluginBanner name="roster-failed" tone="bad" icon={<SlidersHorizontal size={16} strokeWidth={2.2} />} title={<span role="alert">{text.failed(failure)}</span>} />
       ) : null}
     </>
   );

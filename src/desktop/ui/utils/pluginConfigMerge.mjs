@@ -1,4 +1,4 @@
-import { addressEntries, declaredLocalKeys, holdsLocal, isBlank, isLocal, isPlainObject, looksSecret, takeLocal } from "./pluginConfigKeys.mjs";
+import { addressEntries, declaredLocalKeys, holdsLocal, isBlank, isLocal, isPlainObject, looksSecret, openEntries, takeLocal } from "./pluginConfigKeys.mjs";
 
 const IDENTITY_KEYS = ["id", "name", "key", "label", "title", "account", "user", "username", "alias"];
 
@@ -26,11 +26,11 @@ function sameAsShared(wanted, current) {
   return (isBlank(wanted) && isBlank(mine)) || same(wanted, mine);
 }
 
-const addressesIn = (value, name = "") => addressEntries({ [name]: value });
+const addressesIn = (value, name = "", loose = false) => addressEntries({ [name]: value }, loose);
 const places = (entries) => canonical(entries.map((entry) => `${entry.at}=${entry.value}`).sort());
 
-function placesIn(value, name) {
-  const entries = addressesIn(value, name);
+function placesIn(value, name, loose) {
+  const entries = addressesIn(value, name, loose);
   return entries.length > 0 ? places(entries) : "";
 }
 
@@ -138,28 +138,28 @@ function merge(wanted, current, path, kept) {
   return next;
 }
 
-function unitsOf({ path, name, value, field }) {
-  if (Array.isArray(value)) return value.map((item) => ({ path, field, identity: identityOf(withoutSecrets(item)), value: placesIn(item, name) }));
-  if (isPlainObject(value)) return Object.entries(value).flatMap(([key, inner]) => unitsOf({ path: `${path}.${key}`, name: key, value: inner, field }));
-  const found = placesIn(value, name);
+function unitsOf({ path, name, value, field, loose }) {
+  if (Array.isArray(value)) return value.map((item) => ({ path, field, identity: identityOf(withoutSecrets(item)), value: placesIn(item, name, loose) }));
+  if (isPlainObject(value)) return Object.entries(value).filter(([key]) => !looksSecret(key)).flatMap(([key, inner]) => unitsOf({ path: `${path}.${key}`, name: key, value: inner, field, loose }));
+  const found = placesIn(value, name, loose);
   return found === "" ? [] : [{ path, field, identity: {}, value: found }];
 }
 
-function listsIn({ path, name, value, field }) {
-  if (Array.isArray(value)) return [{ path, field, items: value.map((item) => placesIn(item, name)) }];
-  return isPlainObject(value) ? Object.entries(value).flatMap(([key, inner]) => listsIn({ path: `${path}.${key}`, name: key, value: inner, field })) : [];
+function listsIn({ path, name, value, field, loose }) {
+  if (Array.isArray(value)) return [{ path, field, items: value.map((item) => placesIn(item, name, loose)) }];
+  return isPlainObject(value) ? Object.entries(value).flatMap(([key, inner]) => listsIn({ path: `${path}.${key}`, name: key, value: inner, field, loose })) : [];
 }
 
-const hasOwnAddress = (item, name) => addressesIn(item, name).some((entry) => !/^\d+$/.test(entry.value));
+const hasOwnAddress = (item, name, loose) => addressesIn(item, name, loose).some((entry) => !/^\d+$/.test(entry.value));
 
-function secretsIn(config) {
+function secretsIn(config, loose = false) {
   const found = [];
   const walk = (value, { path, name, field, around, owners, levels }) => {
     if (Array.isArray(value)) {
       for (const [at, item] of value.entries()) {
         if (!holdsSecret(item)) continue;
-        const own = hasOwnAddress(item, name);
-        const others = own ? [] : value.filter((_, other) => other !== at).map((other) => ({ path: `${path}[]`, name, value: other, field, ordered: false }));
+        const own = hasOwnAddress(item, name, false);
+        const others = own ? [] : value.filter((_, other) => other !== at).map((other) => ({ path: `${path}[]`, name, value: other, field, ordered: false, loose: loose && !hasOwnAddress(item, name, true) }));
         const outer = own ? around.map((entry) => ({ ...entry, ordered: false })) : around;
         walk(item, { path, name, field, around: [...outer, ...others], owners: [...owners, identityOf(withoutSecrets(item))], levels: own ? [] : [...levels, { path, at, size: value.length }] });
       }
@@ -169,7 +169,7 @@ function secretsIn(config) {
       const secret = looksSecret(key) && !isBlank(inner);
       if (!secret && !holdsSecret(inner)) continue;
       const placeOf = (other) => ({ path: field === null ? other : `${path}.${other}`, name: other, field: field ?? other });
-      const beside = Object.entries(value).filter(([other]) => other !== key).map(([other, next]) => ({ ...placeOf(other), value: next, ordered: true }));
+      const beside = Object.entries(value).filter(([other]) => other !== key).map(([other, next]) => ({ ...placeOf(other), value: next, ordered: true, loose }));
       const here = { ...placeOf(key), around: [...around, ...beside], owners, levels };
       if (!secret) {
         walk(inner, here);
@@ -216,6 +216,13 @@ function leastChange(next, before, compare) {
   return choices.sort((a, b) => a.length - b.length)[0] ?? [];
 }
 
+function eachSecret(next, current, compare) {
+  return [false, true].flatMap((loose) => {
+    const before = secretsIn(current, loose);
+    return secretsIn(next, loose).flatMap((secret) => leastChange(secret, before, compare));
+  });
+}
+
 function lostSecrets(next, current) {
   const after = secretsIn(next);
   const before = secretsIn(current);
@@ -224,15 +231,15 @@ function lostSecrets(next, current) {
     ...after.filter((secret) => !before.some((other) => sameSecret(secret, other)) || count(after, secret) !== count(before, secret)),
     ...before.filter((secret) => !after.some((other) => sameSecret(secret, other))),
   ];
-  return [...gone.map((secret) => secret.field), ...after.flatMap((secret) => leastChange(secret, before, misplaced))];
+  return [...gone.map((secret) => secret.field), ...eachSecret(next, current, misplaced)];
 }
 
-const allUnits = (config) => Object.entries(config).flatMap(([key, value]) => unitsOf({ path: key, name: key, value, field: key }));
+const allUnits = (config, loose) => Object.entries(config).flatMap(([key, value]) => (looksSecret(key) ? [] : unitsOf({ path: key, name: key, value, field: key, loose })));
 
 function movedAddresses(next, current, hasSecrets) {
-  const before = secretsIn(current);
-  const beside = secretsIn(next).flatMap((secret) => leastChange(secret, before, (a, b) => newAddresses(a.units, b.units)));
-  return hasSecrets ? [...newAddresses(allUnits(next), allUnits(current)), ...beside] : beside;
+  const beside = eachSecret(next, current, (a, b) => newAddresses(a.units, b.units));
+  const anywhere = hasSecrets ? [false, true].flatMap((loose) => newAddresses(allUnits(next, loose), allUnits(current, loose))) : [];
+  return [...anywhere, ...beside];
 }
 
 function takeBack(values, current, check) {
@@ -248,27 +255,32 @@ function takeBack(values, current, check) {
   }
 }
 
-function entriesIn(value, name = "") {
-  if (Array.isArray(value)) return value.flatMap((item) => [placesIn(item, name), canonical(identityOf(item)), ...entriesIn(item, name)]);
-  return isPlainObject(value) ? Object.entries(value).flatMap(([key, inner]) => entriesIn(inner, key)) : [];
+function entriesIn(value, name = "", path = "") {
+  if (Array.isArray(value)) return value.flatMap((item) => [`${path} ${placesIn(item, name)}`, `${path} ${canonical(identityOf(item))}`, ...entriesIn(item, name, path)]);
+  return isPlainObject(value) ? Object.entries(value).flatMap(([key, inner]) => entriesIn(inner, key, path === "" ? key : `${path}.${key}`)) : [];
 }
 
-function labelled(config, other) {
-  const known = new Set(entriesIn(other).filter((label) => label !== "" && label !== "{}"));
-  return addressEntries(config, (item, index, list, name) => {
+function labelled(config, other, besideKey) {
+  const known = entriesIn(other);
+  const labelOf = (item, index, list, name, path) => {
     const identity = canonical(identityOf(item));
-    if (known.has(identity) && list.filter((entry) => canonical(identityOf(entry)) === identity).length === 1) return identity;
+    if (identity !== "{}" && known.includes(`${path} ${identity}`) && list.filter((entry) => canonical(identityOf(entry)) === identity).length === 1) return identity;
     const addresses = placesIn(item, name);
-    return known.has(addresses) ? addresses : `#${index}`;
-  });
+    const once = addresses !== "" && known.filter((label) => label === `${path} ${addresses}`).length === 1;
+    return once && list.filter((entry) => placesIn(entry, name) === addresses).length === 1 ? addresses : `#${index}`;
+  };
+  return openEntries(config, { labelOf, besideKey });
 }
 
-export function addressMoves(before, after) {
-  const mine = labelled(before, after);
-  const next = labelled(after, before);
-  const valueAt = (list, at) => list.find((entry) => entry.at === at)?.value ?? null;
-  const taken = next.filter((entry) => valueAt(mine, entry.at) !== entry.value).map(({ key, at, value }) => ({ key, value, current: valueAt(mine, at) }));
-  const left = mine.filter((entry) => valueAt(next, entry.at) === null).map(({ key, value }) => ({ key, value: "", current: value }));
+export function addressMoves(before, after, besideKey) {
+  const mine = labelled(before, after, besideKey);
+  const next = labelled(after, before, besideKey);
+  const entryAt = (list, at) => list.find((entry) => entry.at === at);
+  const taken = next
+    .map((entry) => ({ entry, old: entryAt(mine, entry.at) }))
+    .filter(({ entry, old }) => (entry.address || old?.address) && old?.value !== entry.value)
+    .map(({ entry: { key, value }, old }) => ({ key, value, current: old?.value ?? null }));
+  const left = mine.filter((entry) => entry.address && !entryAt(next, entry.at)).map(({ key, value }) => ({ key, value: "", current: value }));
   return [...taken, ...left];
 }
 

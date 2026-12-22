@@ -183,6 +183,7 @@ test("the preview shows where every address that waits would go", () => {
   assert.deepEqual(rows({ servers }, { servers }), []);
   assert.deepEqual(rows({ servers: ["a.example", "c.example"] }, { servers }), [["servers", "b.example", "c.example", true]]);
   for (const item of [{ name: "uno", url: a }, { id: 1, name: "one", url: a }]) assert.deepEqual(rows({ list: [item] }, { list: [{ name: "one", url: a }] }), []);
+  assert.deepEqual(rows({ webdav: "dav.b.example/x", label: "b" }, { webdav: "dav.a.example/x", label: "a" }), [["webdav", "dav.a.example/x", "dav.b.example/x", true]]);
   const swapped = pluginPlan({ urls: [b, a] }, { urls: [a, b], tokens: ["x", "y"] });
   assert.deepEqual([swapped.addresses, swapped.setAgain], [[], [{ id: "@fuyu/feeds", keys: ["urls"] }]]);
 });

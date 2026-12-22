@@ -4,6 +4,7 @@ import { planConfig } from "../../utils/pluginConfigMerge.mjs";
 export const ROSTER_KEY = "fuyu-market-plugins";
 export const ROSTER_LOCAL_KEY = "fuyu-market-plugins-local";
 export const MAX_ROSTER_CONFIG_BYTES = 16 * 1024;
+const MAX_SETTLED = 8;
 
 export type RosterSource = "market" | "manual";
 export type RosterConfig = Record<string, unknown>;
@@ -30,6 +31,7 @@ export type InstalledPlugin = {
 export type RosterLocal = {
   seen: Record<string, string>;
   dismissed: string[];
+  settled?: Record<string, string[]>;
 };
 
 export type RosterGaps = {
@@ -132,7 +134,14 @@ export function normalizeRosterLocal(value: unknown): RosterLocal {
     }
   }
   const dismissed = Array.isArray(raw.dismissed) ? [...new Set((raw.dismissed as unknown[]).filter(isRosterId))].sort() : [];
-  return { seen, dismissed };
+  return withSettled({ seen, dismissed }, Object.entries(isPlainObject(raw.settled) ? raw.settled : {}));
+}
+
+function withSettled(local: RosterLocal, entries: readonly (readonly [string, unknown])[]): RosterLocal {
+  const settled = entries
+    .map(([id, prints]) => [id, Array.isArray(prints) ? prints.filter((print) => typeof print === "string").slice(-MAX_SETTLED) : []] as const)
+    .filter(([id, prints]) => isRosterId(id) && prints.length > 0);
+  return { seen: local.seen, dismissed: local.dismissed, ...(settled.length > 0 ? { settled: Object.fromEntries(settled) } : {}) };
 }
 
 export function rosterPrint(item: RosterItem): string {
@@ -170,7 +179,7 @@ export function reconcileRoster(roster: readonly RosterItem[], local: RosterLoca
     dismissed.add(id);
   }
   const nextRoster = [...next.values()];
-  const nextLocal: RosterLocal = { seen, dismissed: [...dismissed].sort() };
+  const nextLocal = withSettled({ seen, dismissed: [...dismissed].sort() }, Object.entries(local.settled ?? {}).filter(([id]) => id in seen));
   return {
     roster: nextRoster,
     local: nextLocal,
@@ -180,7 +189,11 @@ export function reconcileRoster(roster: readonly RosterItem[], local: RosterLoca
 }
 
 function localText(local: RosterLocal) {
-  return JSON.stringify([Object.keys(local.seen).sort().map((id) => [id, local.seen[id]]), [...local.dismissed].sort()]);
+  return JSON.stringify([Object.keys(local.seen).sort().map((id) => [id, local.seen[id]]), [...local.dismissed].sort(), Object.entries(local.settled ?? {}).sort(([a], [b]) => (a < b ? -1 : 1))]);
+}
+
+function differencePrint(item: RosterItem, plugin: InstalledPlugin) {
+  return `${rosterPrint({ ...item, enabled: true })}|${rosterPrint({ ...rosterItemOf(plugin), enabled: true })}`;
 }
 
 function sameValue(a: unknown, b: unknown): boolean {
@@ -209,13 +222,25 @@ export function rosterGaps(roster: readonly RosterItem[], local: RosterLocal, in
     }
     if (item.source !== "market" || plugin.source !== "market" || !item.config || plugin.config === null) continue;
     const mine = rosterItemOf(plugin);
-    if (mine.configOmitted !== "tooLarge" && configDiffers(item.config, plugin)) gaps.differing.push(item);
+    const looked = local.settled?.[item.id]?.includes(differencePrint(item, plugin));
+    if (mine.configOmitted !== "tooLarge" && !looked && configDiffers(item.config, plugin)) gaps.differing.push(item);
   }
   return gaps;
 }
 
 export function dismissRosterItems(local: RosterLocal, ids: readonly string[]): RosterLocal {
-  return { seen: local.seen, dismissed: [...new Set([...local.dismissed, ...ids.filter(isRosterId)])].sort() };
+  return { ...local, dismissed: [...new Set([...local.dismissed, ...ids.filter(isRosterId)])].sort() };
+}
+
+export function settleDifferences(local: RosterLocal, items: readonly RosterItem[], installed: readonly InstalledPlugin[]): RosterLocal {
+  const settled = { ...local.settled };
+  for (const item of items) {
+    const plugin = installed.find((entry) => entry.id === item.id);
+    if (!plugin) continue;
+    const print = differencePrint(item, plugin);
+    settled[item.id] = [...(settled[item.id] ?? []).filter((other) => other !== print), print];
+  }
+  return withSettled(local, Object.entries(settled).filter(([id]) => installed.some((plugin) => plugin.id === id)));
 }
 
 export function keepLocalConfig(roster: readonly RosterItem[], installed: readonly InstalledPlugin[], ids: readonly string[]): RosterItem[] {

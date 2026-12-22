@@ -14,4 +14,8 @@ export function takeLocal(config: PluginSettings, declared?: readonly string[]):
 export function listedKeys(...lists: readonly unknown[]): string[];
 export function declaredLocalKeys(schema: unknown): string[];
 export function addressesOf(config: PluginSettings): AddressEntry[];
-export function addressEntries(config: PluginSettings, labelOf?: (item: unknown, index: number, list: readonly unknown[], name: string) => string | number): PlacedAddress[];
+export function addressEntries(config: PluginSettings, besideKey?: boolean): PlacedAddress[];
+export function openEntries(
+  config: PluginSettings,
+  options?: { labelOf?: (item: unknown, index: number, list: readonly unknown[], name: string, key: string) => string | number; besideKey?: boolean },
+): (PlacedAddress & { address: boolean })[];

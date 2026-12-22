@@ -3,7 +3,7 @@ import { marketV1, pluginConfigV1 } from "@fuyu/plugin-services";
 import type { TRANSLATIONS } from "../../../src/desktop/ui/i18n";
 import { ROSTER_KEY, ROSTER_LOCAL_KEY, type RosterItem } from "../../../src/desktop/ui/lib/plugin-roster/roster";
 import { loadRoster, loadRosterLocal, saveRoster, saveRosterLocal } from "../../../src/desktop/ui/lib/plugin-roster/storage";
-import { configCalls, keyHolders, market, otherConfigs, windowServices } from "./pluginPageMocks";
+import { configCalls, keyHolders, market, otherConfigs, refusedFields, windowServices } from "./pluginPageMocks";
 
 interface RosterCheckTools {
   check: (condition: unknown, message: string) => void;
@@ -57,11 +57,25 @@ export async function checkRoster({ check, click, settle, within, text }: Roster
 
   await put([WEATHER]);
   await settle();
+  check(!settings(), "The same difference is not raised again after the user has looked at it");
+  await act(async () => saveRosterLocal({ seen: {}, dismissed: [] }));
+  await settle();
+  refusedFields.add("unit");
+  await click(settings()?.querySelector("[data-action='roster-use-theirs']"));
+  await settle(200);
+  const failed = () => within("normal", "[data-banner='roster-failed']");
+  check(settings()?.querySelector("[role='alert']")?.textContent?.includes("unit: disk full") && loadRoster()[0].config?.unit === "fahrenheit" && !loadRosterLocal().settled, "A setting that could not be written is named, and the difference stays open");
+  await put([{ ...WEATHER, config: { unit: "celsius" } }]);
+  await settle();
+  check(!settings() && failed()?.textContent?.includes("unit: disk full"), "The failure stays on screen when the difference itself is gone");
+  refusedFields.clear();
+  await put([WEATHER]);
+  await settle();
   const before = configCalls.length;
   await click(settings()?.querySelector("[data-action='roster-use-theirs']"));
   await settle(200);
   check(configCalls.slice(before).join() === "set:@fuyu/weather:{\"unit\":\"fahrenheit\"}" && !market.calls.some((call) => call.startsWith("enabled:@fuyu/weather=")), "Use those settings changes just the differing field through the plugin's form, with no restart");
-  check(!settings(), "and the banner goes away");
+  check(!settings() && !failed(), "and the banner goes away");
 
   otherConfigs["@someone/clock"] = { server: "https://mine.example" };
   keyHolders.add("@someone/clock");
@@ -73,6 +87,7 @@ export async function checkRoster({ check, click, settle, within, text }: Roster
   await click(settings()?.querySelector("[data-action='roster-use-theirs']"));
   await settle(200);
   check(configCalls.length === calls && !settings(), "Using the other device's settings leaves the address here alone");
+  await act(async () => saveRosterLocal({ seen: {}, dismissed: [] }));
   await put([{ id: "@someone/clock", source: "market", enabled: true, config: { server: "https://theirs.example" } }]);
   await settle();
   await click(settings()?.querySelector("[data-action='roster-move-addresses']"));

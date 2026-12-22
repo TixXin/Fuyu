@@ -15,6 +15,23 @@ export type RosterClients = {
   setEnabled: (id: string, enabled: boolean) => Promise<unknown>;
 };
 
+export class RosterWriteError extends Error {
+  fields: string[];
+  held: string[];
+  reason: unknown;
+
+  constructor(fields: string[], held: string[], reason: unknown) {
+    super(`could not write ${fields.join(", ")}`);
+    this.reason = reason;
+    this.fields = fields;
+    this.held = held;
+  }
+}
+
+export function writeFailure(error: unknown, describe: (error: unknown) => string): string {
+  return error instanceof RosterWriteError ? `${error.fields.join(", ")}: ${describe(error.reason)}` : describe(error);
+}
+
 export function planMissing(missing: readonly RosterItem[], plugins: readonly MarketCatalogPlugin[], indexLoaded: boolean): MissingPlan {
   const plan: MissingPlan = { install: [], review: [], unavailable: [] };
   for (const item of missing) {
@@ -49,14 +66,22 @@ export async function applyRosterConfig(clients: RosterClients, item: RosterItem
   const { values, held } = planConfig(item.config, entry, moveAddresses);
   if (entry.schema) {
     const fields = entry.schema.properties ?? {};
+    const refused: string[] = [];
+    let cause: unknown;
     for (const [field, value] of Object.entries(values)) {
       if (!(field in fields) || JSON.stringify(entry.values[field]) === JSON.stringify(value)) continue;
-      await clients.setConfig(item.id, { [field]: value }).catch(() => undefined);
+      await clients.setConfig(item.id, { [field]: value }).catch((error: unknown) => {
+        if (refused.length === 0) cause = error;
+        refused.push(field);
+      });
     }
+    if (refused.length > 0) throw new RosterWriteError(refused, held, cause);
     return held;
   }
   if (Object.keys(values).length === 0) return held;
-  await clients.setConfig(item.id, values);
+  await clients.setConfig(item.id, values).catch((error: unknown) => {
+    throw new RosterWriteError(Object.keys(values), held, error);
+  });
   if (!running) return held;
   await clients.setEnabled(item.id, false);
   await clients.setEnabled(item.id, true);

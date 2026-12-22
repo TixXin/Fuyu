@@ -1,3 +1,5 @@
+import { readsLikeHost } from "./hostValue.mjs";
+
 const MAX_LISTED = 32;
 const MAX_NAME = 128;
 
@@ -13,6 +15,8 @@ const ADDRESS_ENDING = /(?:url|uri)$/;
 const ADDRESS_VALUE = /^[a-z][a-z0-9+.-]*:\/\//i;
 const HOST_WORDS = new Set(["address", "addr", "domain", "origin", "gateway", "relay", "api", "base", "site", "ip", "smtp", "imap", "instance"]);
 const HOST_VALUE = /^(?:localhost|\[[0-9a-f:]+\]|[a-z0-9-]+(?:\.[a-z0-9-]+)+)(?::\d+)?(?:\/\S*)?$/i;
+const BARE_NAME = /^[a-z][\w-]*$/i;
+const BARE_WORDS = new Set(["address", "addr", "domain", "origin", "gateway", "relay", "ip", "smtp", "imap", "instance"]);
 export const SECRET_WORDS = ["password", "passwd", "token", "secret", "authcode", "apikey", "credential", "cookie", "authorization", "bearer", "webhook", "privatekey", "accesskey"];
 export const LEGACY_SECRET_WORDS = SECRET_WORDS.slice(0, 7);
 
@@ -98,21 +102,31 @@ function namesAddress(key) {
   return keyWords(key).some((word) => ADDRESS_WORDS.has(word) || ADDRESS_ENDING.test(word));
 }
 
-export function addressEntries(config, labelOf = (_item, index) => index) {
+function isAddress(name, text, besideKey) {
+  if (namesAddress(name) || ADDRESS_VALUE.test(text)) return true;
+  const words = keyWords(name);
+  if (words.some((word) => HOST_WORDS.has(word)) && HOST_VALUE.test(text)) return true;
+  return besideKey && (readsLikeHost(text) || (words.some((word) => BARE_WORDS.has(word)) && BARE_NAME.test(text)));
+}
+
+export function openEntries(config, { labelOf = (_item, index) => index, besideKey = false } = {}) {
   const found = [];
   const walk = (value, name, key, at) => {
     if (Array.isArray(value)) {
-      for (const [index, item] of value.entries()) walk(item, name, key, `${at}[${labelOf(item, index, value, name)}]`);
+      for (const [index, item] of value.entries()) walk(item, name, key, `${at}[${labelOf(item, index, value, name, key)}]`);
     } else if (isPlainObject(value)) {
-      for (const [inner, next] of Object.entries(value)) walk(next, inner, key === "" ? inner : `${key}.${inner}`, `${at}.${inner}`);
+      for (const [inner, next] of Object.entries(value).filter(([field]) => !looksSecret(field))) walk(next, inner, key === "" ? inner : `${key}.${inner}`, `${at}.${inner}`);
     } else if (typeof value === "string" || typeof value === "number") {
       const text = String(value);
-      const looksLike = ADDRESS_VALUE.test(text) || (HOST_VALUE.test(text) && keyWords(name).some((word) => HOST_WORDS.has(word)));
-      if (text !== "" && (namesAddress(name) || looksLike)) found.push({ key, at, value: text });
+      if (text !== "") found.push({ key, at, value: text, address: isAddress(name, text, besideKey) });
     }
   };
   walk(config, "", "", "");
   return found;
+}
+
+export function addressEntries(config, besideKey = false) {
+  return openEntries(config, { besideKey }).filter((entry) => entry.address);
 }
 
 export function addressesOf(config) {

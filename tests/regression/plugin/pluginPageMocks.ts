@@ -335,10 +335,14 @@ let values: PluginConfigValues = { ...defaults };
 export const configCalls: string[] = [];
 export const otherConfigs: Record<string, PluginConfigValues> = {};
 export const keyHolders = new Set<string>();
+export const refusedFields = new Set<string>();
+const refuse = (patch: PluginConfigValues) => {
+  if (Object.keys(patch).some((key) => refusedFields.has(key))) throw new Error("disk full");
+};
 windowServices.provide(pluginConfigV1, {
   list: () => ({ items: [] }),
   get: ({ id }) => ({ ...(id === "@fuyu/weather" ? { id, schema, values: { ...values }, defaults } : { id, schema: null, values: { ...otherConfigs[id] }, defaults: {} }), hasSecrets: keyHolders.has(id) }),
-  set: ({ id, values: patch }) => (values = { ...values, ...patch }, configCalls.push(`set:${id}:${JSON.stringify(patch)}`), { id, schema, values: { ...values }, defaults }),
+  set: ({ id, values: patch }) => (refuse(patch), values = { ...values, ...patch }, configCalls.push(`set:${id}:${JSON.stringify(patch)}`), { id, schema, values: { ...values }, defaults }),
   reset: ({ id }) => (values = { ...defaults }, configCalls.push(`reset:${id}`), { id, schema, values: { ...values }, defaults }),
   setSecret: ({ id }) => (configCalls.push(`secret:${id}`), { id, schema, values: { ...values }, defaults }),
   readRaw: ({ id }) => ({ id, raw: id === "@fuyu/weather" ? { ...values } : {}, ignoredKeys: [] }),
