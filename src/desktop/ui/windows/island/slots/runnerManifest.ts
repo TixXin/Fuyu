@@ -28,6 +28,8 @@ export const DESKTOP_WIDGET_RUNNERS: Readonly<Record<string, readonly string[]>>
   "month-calendar": ["calendar.runner"],
   timer: ["timer.island"],
   stopwatch: ["timer.island"],
+  music: ["media.runner"],
+  lyrics: ["media.runner"],
 };
 
 export const SIDE_DOCK_PAGE_RUNNERS: Readonly<Record<string, readonly string[]>> = {

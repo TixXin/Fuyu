@@ -34,7 +34,10 @@
       "background": ["session"],
       "provides": ["media/v1", "lyrics/v1"],
       "islandPage": "music",
-      "desktopWidgets": [{ "id": "music" }, { "id": "lyrics" }]
+      "desktopWidgets": [
+        { "id": "music", "textKey": "nowPlaying", "defaultSize": "m", "sizes": ["m"], "order": 70 },
+        { "id": "lyrics", "textKey": "lyrics", "defaultSize": "w", "sizes": ["w"], "order": 71 }
+      ]
     },
     {
       "id": "clipboard",

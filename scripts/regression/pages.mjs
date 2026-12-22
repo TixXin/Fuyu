@@ -53,6 +53,7 @@ export const PAGES = [
   "messages/mail-reply.html",
   "messages/messages-layouts.html?test=1",
   "music/music-lyrics.html",
+  "music/desktop-media-widgets.html?test=1",
   "island/cover-edge.html?test=1",
   "island/notification-startup.html",
   "settings/onboarding.html?test=1",
