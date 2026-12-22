@@ -106,10 +106,14 @@ fn note_after_credit(credit: &str) -> Option<usize> {
 fn drop_feature_credits(mut text: String, editions: &mut Vec<String>) -> String {
     while let Some((at, bracket)) = feature_credit(&text) {
         let end = credit_end(&text, at, bracket.is_some());
-        let note = note_after_credit(&text[at..end]).map(|offset| at + offset);
+        let mut note = note_after_credit(&text[at..end]).map(|offset| at + offset);
         let credit = &text[at..note.filter(|_| bracket.is_some()).unwrap_or(end)];
         if names_edition(credit) || (bracket.is_none() && note.is_some()) {
             editions.push(edition_words(credit.trim_end_matches(NOTE_SEPARATORS)));
+        }
+        if let Some(from) = note.filter(|&from| bracket.is_some() && names_version(&simplify_variant_words(&text[from..end]))) {
+            editions.push(edition_words(&text[from..end]));
+            note = None;
         }
         let kept = text[..at].trim_end_matches(|c: char| c.is_whitespace() || NOTE_SEPARATORS.contains(&c)).len();
         match (bracket, note) {
@@ -456,6 +460,9 @@ mod tests {
         }
         for title in ["Song feat. A, B & DJ Snake", "Song (feat. A, B & DJ Snake)"] {
             assert_eq!(clean_title(title), "song", "{title}");
+        }
+        for (title, kept) in [("Song (feat. B, Little Mix) (Remix)", "song (remix)"), ("Song (feat. B, Little Mix) (Pt. 2)", "song (pt. 2)"), ("Song (Pt. 2) (feat. A, Live)", "song (pt. 2)"), ("(feat. A, Live) Song", "song")] {
+            assert_eq!(clean_title(title), kept, "{title}");
         }
         let key = |title: &str| cache_key(title, "周杰伦", 269_000);
         assert_ne!(key("晴天 feat. 某某, Live"), key("晴天"));
