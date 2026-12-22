@@ -292,9 +292,11 @@ pub fn group_processes(
         }
         let process_key = name.to_ascii_lowercase();
         let is_own = own.contains(&proc.pid);
+        let web = web_runtime(&process_key).and_then(|runtime| Some((runtime, web_owner(proc, &by_pid)?)));
+        let system_owner = web.as_ref().is_some_and(|(_, owner)| is_system_process_name(&owner.to_ascii_lowercase()));
         let (key, name) = if is_own {
             (own_key.clone(), own_name.clone())
-        } else if let Some((runtime, owner)) = web_runtime(&process_key).and_then(|runtime| Some((runtime, web_owner(proc, &by_pid)?))) {
+        } else if let Some((runtime, owner)) = web {
             (format!("{owner}:{runtime}").to_ascii_lowercase(), format!("{owner} ({runtime})"))
         } else if process_key == own_key {
             (format!("{process_key}:other"), name)
@@ -303,7 +305,7 @@ pub fn group_processes(
         };
         let reason = if is_own {
             Some(ProtectionReason::SelfApp)
-        } else if !proc.own_user || is_system_process_name(&process_key) {
+        } else if !proc.own_user || system_owner || is_system_process_name(&process_key) {
             Some(ProtectionReason::System)
         } else if fullscreen_tree.contains(&proc.pid) {
             Some(ProtectionReason::Fullscreen)

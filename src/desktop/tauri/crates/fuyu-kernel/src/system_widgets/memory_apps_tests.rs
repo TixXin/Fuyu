@@ -291,6 +291,30 @@ fn a_program_that_got_the_number_of_an_exited_parent_does_not_own_its_children()
 }
 
 #[test]
+fn the_webview_of_a_system_program_is_protected_like_the_program() {
+    let processes = vec![
+        proc(100, 1, "fuyu.exe", 30, true),
+        proc(200, 1, "SearchHost.exe", 90, true),
+        proc(201, 200, "msedgewebview2.exe", 45, true),
+        proc(202, 201, "msedgewebview2.exe", 180, true),
+        proc(300, 1, "Notes.exe", 60, true),
+        proc(301, 300, "msedgewebview2.exe", 80, true),
+    ];
+    let snapshot = build_snapshot(&processes, 100, &WindowProtection::default(), 20, true);
+    let search = snapshot.apps.iter().find(|app| app.name == "SearchHost (WebView2)").unwrap();
+    assert_eq!((search.protected, search.can_trim), (Some(ProtectionReason::System), false));
+    assert_eq!(snapshot.reclaimable_count, 2);
+    let mut touched = Vec::new();
+    execute_trim(&processes, 100, &WindowProtection::default(), None, true, |pid| {
+        touched.push(pid);
+        Some((2 * MB, MB))
+    })
+    .unwrap();
+    touched.sort_unstable();
+    assert_eq!(touched, [300, 301]);
+}
+
+#[test]
 fn window_guard_allows_only_island_desktop_and_settings_windows() {
     assert!(allowed_window_label("main"));
     assert!(allowed_window_label("desktop-widgets"));
