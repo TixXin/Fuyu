@@ -104,6 +104,7 @@ export const PAGES = [
   "island/island-hover-preview.html",
   "system/update-reminder.html?test=1",
   "island/window-crash.html",
+  "island/collapsed-wheel-volume.html",
   "release/version-history.html",
   "island/liquid-glass.html?test=1",
   "island/list-pages.html?test=1",

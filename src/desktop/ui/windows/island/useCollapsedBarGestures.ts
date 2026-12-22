@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, type MouseEvent, type RefObject } from "react";
-import { commandsV1, mediaV1, searchV1, systemControlV1 } from "@fuyu/plugin-services";
+import { commandsV1, mediaV1, searchV1 } from "@fuyu/plugin-services";
 import { windowServices } from "../../features/plugin-kernel/services";
 import { runIslandAction } from "../../features/plugin-kernel/useIslandContributions";
 import {
@@ -9,21 +9,14 @@ import {
 } from "../../lib/collapsed-gestures/dispatch.ts";
 import type { CollapsedGestureBinding } from "../../lib/collapsed-gestures/types.ts";
 import { useCollapsedGestures } from "../../lib/collapsed-gestures/useCollapsedGestures.ts";
+import { stepSystemVolume } from "../../lib/system-volume/stepSystemVolume.ts";
 import type { IslandPage } from "./types";
 
 const mediaClient = windowServices.get(mediaV1);
 const searchClient = windowServices.get(searchV1);
-const systemControlClient = windowServices.get(systemControlV1);
 const commandsClient = windowServices.get(commandsV1);
 
 const VOLUME_STEP = 5;
-
-async function stepSystemVolume(delta: number) {
-  const levels = await systemControlClient.levels();
-  if (levels.volume === null) return;
-  const next = Math.max(0, Math.min(100, Math.round(levels.volume + delta)));
-  await systemControlClient.setVolume({ level: next });
-}
 
 type UseCollapsedBarGesturesOptions = {
   barRef: RefObject<HTMLDivElement | null>;
