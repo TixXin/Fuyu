@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import https from "node:https";
+import tls from "node:tls";
 import { test } from "node:test";
 import { ControlledNetGateway } from "../src/host/net-gateway.mjs";
+import { sendDirectHop } from "../src/host/net-hop.mjs";
 import { isPublicUnicastIp, resolveVerifiedAddresses } from "../src/host/net-policy.mjs";
+import { selfSigned } from "./self-signed.mjs";
 
 const v4 = (address) => ({ address, family: 4 });
 const v6 = (address) => ({ address, family: 6 });
@@ -105,5 +108,42 @@ test("the connection goes to the address that was checked, with the certificate 
   assert.deepEqual(connected, [v4("198.18.0.244")]);
   assert.equal(answers.length, 1);
   assert.equal(options.servername, "api.example.com");
-  assert.notEqual(options.rejectUnauthorized, false);
+  assert.equal(options.rejectUnauthorized, true);
+});
+
+test("an untrusted certificate is refused even when the environment turns certificate checks off", async (t) => {
+  let served = 0;
+  const server = https.createServer(selfSigned("api.example.com"), (_req, res) => {
+    served += 1;
+    res.end("internal page");
+  });
+  server.on("tlsClientError", () => {});
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const before = process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  t.after(() => {
+    if (before === undefined) delete process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+    else process.env.NODE_TLS_REJECT_UNAUTHORIZED = before;
+  });
+  const { port } = server.address();
+  const target = { url: new URL(`https://api.example.com:${port}/`), hostname: "api.example.com", port, isLocal: false };
+  await assert.rejects(sendDirectHop(target, { method: "GET", headers: {}, verifiedAddresses: [v4("127.0.0.1")] }), { code: "DEPTH_ZERO_SELF_SIGNED_CERT" });
+  assert.equal(served, 0);
+});
+
+test("a certificate for another name is reported without the names inside it", async (t) => {
+  t.mock.method(https, "request", () => {
+    const request = new EventEmitter();
+    const mismatch = tls.checkServerIdentity("api.example.com", { subject: {}, subjectaltname: "DNS:intranet.corp.test, DNS:hr.corp.test" });
+    request.end = () => queueMicrotask(() => request.emit("error", mismatch));
+    return request;
+  });
+  const gateway = new ControlledNetGateway({ rulesOf: () => ["api.example.com"], useRealTransport: true, lookupImpl: async () => [v4("198.18.0.244")] });
+  await assert.rejects(gateway.execute({ plugin: "@ann/app", url: "https://api.example.com/v1" }), (error) => {
+    assert.equal(error.code, "ERR_TLS_CERT_ALTNAME_INVALID");
+    assert.match(error.message, /api\.example\.com/);
+    assert.doesNotMatch(JSON.stringify([error.message, error.stack, { ...error }]), /corp\.test/);
+    return true;
+  });
 });

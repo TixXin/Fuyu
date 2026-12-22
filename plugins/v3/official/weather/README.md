@@ -17,7 +17,7 @@
 1. 打开「设置 → 插件 → 天气」，可以点「定位」通过当前网络 IP 一键添加所在城市，也可以输入城市名（如「杭州」或 `Springfield, Illinois`）搜索后从候选列表里点选；不用怕同名城市选错。没选城市时，天气页上有「去设置」按钮直接跳过去。
 2. 最多可以保存 8 个城市；点星标可以把某个城市设为主城市（用于收起条、面板组件和天气提醒）。
 3. 展开岛切到「天气」页；保存了多个城市时在顶部标签栏一键切换，想马上更新点右上角的刷新按钮。
-4. 联网失败时，页头写「显示的是上次的结果」，下面写原因，内容保留上一次查到的；离线时切换 °C / °F 也会就地换算保留已有预报。面板和桌面上的天气卡片还没取到过数据就失败时，写「没能获取天气」并给「重试」。
+4. 联网失败时，页头写「显示的是上次的结果」，下面写原因，内容保留上一次查到的；离线时切换 °C / °F 也会就地换算保留已有预报。面板和桌面上的天气卡片还没取到过数据就失败时，写「没能获取天气」并给「重试」。失败后插件会自己再试：1、2、5 分钟后各一次，之后每 10 分钟一次，直到取到。
 
 插件带一个命令「立即刷新天气」，可以在「设置 → 插件」的插件详情里给它设快捷键。
 
@@ -86,7 +86,7 @@ Current weather and the next few days' forecast on the island, with a heads-up b
 1. Open Settings → Plugins → Weather, click "Locate" to detect your current city via IP, or search for a city (for example `London` or `Springfield, Illinois`) and pick the exact match from the candidate list so same-name cities aren't mixed up. Without a city, the Weather page has an "Open settings" button that takes you there.
 2. You can save up to 8 cities; click the star on any city to make it the primary city (used for the collapsed bar, panel widget and weather alerts).
 3. Expand the island and open the "Weather" page; switch cities at the top or click the refresh button in the top right to update right away.
-4. When the network fails, the header says "Showing the last result" with the reason below, and the last forecast stays on the page. Switching between °C and °F converts cached temperatures locally even offline.
+4. When the network fails, the header says "Showing the last result" with the reason below, and the last forecast stays on the page. Switching between °C and °F converts cached temperatures locally even offline. If the weather card in a panel or on the desktop fails before it has ever loaded, it says "Couldn't get the weather" and offers Retry. After a failure the plugin tries again by itself after 1, 2, 5 and then every 10 minutes.
 
 The plugin has a "Refresh weather now" command; give it a shortcut in the plugin's details under Settings → Plugins.
 

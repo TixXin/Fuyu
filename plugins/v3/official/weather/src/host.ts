@@ -22,6 +22,7 @@ export const inject = { clients: null, commands: null, "messages/v1": null, http
 
 const CONFIG_FILE = "config.json";
 const CACHE_FILE = "cache.json";
+const RETRY_MINUTES = [1, 2, 5, 10];
 
 export function apply(ctx: Context) {
   bindLocale(ctx);
@@ -34,6 +35,9 @@ export function apply(ctx: Context) {
   let loading = false;
   let problem: WeatherProblem | null = null;
   let stopTimer: (() => Promise<void>) | null = null;
+  let stopRetry: (() => Promise<void>) | null = null;
+  let failures = 0;
+  let refreshing: { key: string; done: Promise<WeatherState> } | null = null;
   let disposed = false;
   const markDisposed = () => {
     disposed = true;
@@ -229,15 +233,40 @@ export function apply(ctx: Context) {
         extremeQuietUntil: existing?.extremeQuietUntil,
       };
       problem = null;
+      failures = 0;
       saveCacheFile();
       await maybeNotify(resolved.id, place, result.forecast).catch(() => {});
     } catch (error) {
       problem = { kind: "offline", reason: error instanceof Error ? error.message : String(error) };
+      retrySoon();
     } finally {
       loading = false;
       publish();
     }
     return snapshot();
+  }
+
+  function cancelRetry() {
+    if (stopRetry) void stopRetry();
+    stopRetry = null;
+  }
+
+  function retrySoon() {
+    cancelRetry();
+    if (disposed || config.cities.length === 0) return;
+    const minutes = RETRY_MINUTES[Math.min(failures, RETRY_MINUTES.length - 1)];
+    failures += 1;
+    stopRetry = ctx.setInterval(() => {
+      cancelRetry();
+      void refreshStale();
+    }, minutes * 60_000);
+  }
+
+  async function refreshStale(): Promise<void> {
+    const active = activeCity();
+    const primary = primaryCity();
+    if (primary && primary.id !== active?.id) await updateCity(primary, false);
+    await updateCity(active, false);
   }
 
   function syncSchedule() {
@@ -363,7 +392,20 @@ export function apply(ctx: Context) {
     return snapshot();
   }
 
-  async function refreshAll(): Promise<WeatherState> {
+  function refreshAll(): Promise<WeatherState> {
+    const key = `${primaryCity()?.id}|${activeCity()?.id}`;
+    if (refreshing?.key === key) return refreshing.done;
+    const mine = {
+      key,
+      done: refreshCities().finally(() => {
+        if (refreshing === mine) refreshing = null;
+      }),
+    };
+    refreshing = mine;
+    return mine.done;
+  }
+
+  async function refreshCities(): Promise<WeatherState> {
     const active = activeCity();
     const primary = primaryCity();
     if (primary && active && primary.id !== active.id) await updateCity(primary, true);

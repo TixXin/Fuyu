@@ -54,16 +54,20 @@ export function WeatherWidget({
   const copy = textFor(locale);
   const hasCity = config.cities.length > 0 || config.city !== "";
 
-  const failure = error ? copy.offline(error) : state.loading || !hasCity ? null : problemText(state.problem, copy);
+  const unknownCity = !error && state.problem?.kind === "noPlace";
+  const failure = state.loading ? null : error ? copy.offline(error) : hasCity ? problemText(state.problem, copy) : null;
+  const recover = unknownCity ? onOpenSettings : onRetry;
 
   if (!forecast && failure) {
     return (
       <div className="fuyu-weather-widget is-empty" role="status">
         <WeatherIcon />
-        <span title={failure}>{state.problem?.kind === "noPlace" && !error ? copy.widgetNoPlace : copy.widgetFailed}</span>
-        <Button size="sm" onClick={onRetry}>
-          {copy.retry}
-        </Button>
+        <span title={failure}>{unknownCity ? copy.widgetNoPlace : copy.widgetFailed}</span>
+        {recover && (
+          <Button size="sm" onClick={recover}>
+            {unknownCity ? copy.changeCity : copy.retry}
+          </Button>
+        )}
       </div>
     );
   }

@@ -40,6 +40,11 @@ export function normalizeHeaders(raw) {
   return out;
 }
 
+function withoutCertificateNames(error, hostname) {
+  if (error?.code !== "ERR_TLS_CERT_ALTNAME_INVALID") return error;
+  return networkGatewayError(`the certificate received for ${hostname} was issued to another name`, error.code);
+}
+
 export function sendDirectHop(target, { method, headers, bodyBuf, signal, verifiedAddresses, timeoutMs = 45_000 }) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
@@ -61,7 +66,7 @@ export function sendDirectHop(target, { method, headers, bodyBuf, signal, verifi
       path: `${target.url.pathname}${target.url.search}`,
       headers: reqHeaders,
       agent: false,
-      ...(isHttps && !target.isLocal ? { servername: target.hostname } : {}),
+      ...(isHttps && !target.isLocal ? { servername: target.hostname, rejectUnauthorized: true } : {}),
       ...(pinned
         ? {
             lookup: (_hostname, lookupOpts, callback) => {
@@ -106,7 +111,7 @@ export function sendDirectHop(target, { method, headers, bodyBuf, signal, verifi
     signal?.addEventListener("abort", onAbort, { once: true });
     req.once("error", (err) => {
       cleanup();
-      reject(err);
+      reject(target.isLocal ? err : withoutCertificateNames(err, target.hostname));
     });
     if (bodyBuf && bodyBuf.length > 0) req.write(bodyBuf);
     req.end();
