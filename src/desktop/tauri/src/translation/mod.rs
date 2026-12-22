@@ -10,6 +10,8 @@ pub(crate) mod local_models;
 pub(crate) mod provider_models;
 pub(crate) mod rewrite;
 pub(crate) mod selection;
+#[cfg(windows)]
+mod selection_clipboard;
 #[cfg(test)]
 mod tests;
 
