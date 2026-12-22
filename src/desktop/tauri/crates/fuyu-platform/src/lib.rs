@@ -1,5 +1,6 @@
 pub use fuyu_base;
 
+pub mod elapsed;
 #[doc(hidden)]
 pub mod fullscreen_match;
 #[cfg(any(windows, target_os = "macos"))]

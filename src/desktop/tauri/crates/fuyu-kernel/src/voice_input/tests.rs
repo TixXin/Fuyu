@@ -7,6 +7,7 @@ use std::{
 };
 
 use fuyu_base::user_error::UserError;
+use fuyu_platform::elapsed::{Clock, Moment, SystemClock};
 use sha2::Digest;
 
 use crate::events::{EventSink, Target};
@@ -209,7 +210,7 @@ fn record(events: Arc<dyn EventSink>, purpose: Option<Purpose>, open: impl FnOnc
 }
 
 fn listen(id: u64, events: Arc<dyn EventSink>) -> Result<(), UserError> {
-    session::begin(id, PathBuf::from("absent"), events, |chunks| Ok((Box::new(chunks), 48_000)))
+    session::begin(id, PathBuf::from("absent"), events, Arc::new(SystemClock), |chunks| Ok((Box::new(chunks), 48_000)))
 }
 
 #[test]
@@ -219,7 +220,7 @@ fn a_microphone_that_goes_away_ends_the_recording_and_keeps_what_was_said() {
         let phases = Arc::new(Phases::default());
         let (unplug, unplugged) = mpsc::channel::<()>();
         record(phases.clone(), None, |id, events| {
-            session::begin(id, PathBuf::from("absent"), events, |mut chunks| {
+            session::begin(id, PathBuf::from("absent"), events, Arc::new(SystemClock), |mut chunks| {
                 std::thread::spawn(move || {
                     chunks(&vec![0.0; samples]);
                     let _ = unplugged.recv();
@@ -243,7 +244,7 @@ fn cancelling_while_the_microphone_opens_leaves_nothing_recording() {
     let held = Arc::clone(&microphone);
     record(phases.clone(), None, |id, events| {
         session::cancel(None, None);
-        session::begin(id, PathBuf::from("absent"), events, |_chunks| Ok((Box::new(held), 48_000)))
+        session::begin(id, PathBuf::from("absent"), events, Arc::new(SystemClock), |_chunks| Ok((Box::new(held), 48_000)))
     });
     assert!(!session::is_recording());
     assert_eq!(Arc::strong_count(&microphone), 1);
@@ -315,7 +316,7 @@ fn cancelling_while_speech_is_recognized_drops_the_result() {
 
     let phases = Arc::new(Phases::default());
     record(Arc::new(CancelOnTranscribing(phases.clone())), None, |id, events| {
-        session::begin(id, PathBuf::from("absent"), events, |mut chunks| {
+        session::begin(id, PathBuf::from("absent"), events, Arc::new(SystemClock), |mut chunks| {
             chunks(&vec![0.0; 24_000]);
             Ok((Box::new(chunks), 48_000))
         })
@@ -327,6 +328,79 @@ fn cancelling_while_speech_is_recognized_drops_the_result() {
     session::cancel(None, None);
     assert_eq!(phases.seen(), ["recording", "transcribing", "idle"]);
     assert!(newer_kept);
+}
+
+#[derive(Default)]
+struct HandClock(Mutex<Moment>);
+
+impl Clock for HandClock {
+    fn now(&self) -> Moment {
+        *self.0.lock().unwrap()
+    }
+
+    fn pause(&self, _length: Duration) {
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+#[test]
+fn a_recording_ends_after_sleep_or_two_minutes_even_without_any_sound() {
+    let _one_at_a_time = RECORDER.lock().unwrap_or_else(PoisonError::into_inner);
+    let seconds = Duration::from_secs;
+    for (real, awake) in [(session::MAX_SECONDS, session::MAX_SECONDS), (5, 1)] {
+        let clock = Arc::new(HandClock::default());
+        let phases = Arc::new(Phases::default());
+        let used = Arc::clone(&clock);
+        record(phases.clone(), None, |id, events| {
+            session::begin(id, PathBuf::from("absent"), events, used, |chunks| Ok((Box::new(chunks), 48_000)))
+        });
+        *clock.0.lock().unwrap() = Moment { real: seconds(session::MAX_SECONDS - 1), awake: seconds(session::MAX_SECONDS - 1) };
+        std::thread::sleep(Duration::from_millis(50));
+        let went_on = session::is_recording();
+        *clock.0.lock().unwrap() = Moment { real: seconds(real), awake: seconds(awake) };
+        let seen = phases.wait_for("result");
+        session::cancel(None, None);
+        assert!(went_on, "ended before its time");
+        assert_eq!(seen, ["recording", "result"], "after {real} s, {awake} s of them awake");
+    }
+}
+
+#[test]
+fn stopping_shows_at_once_while_the_microphone_is_slow_to_close() {
+    let _one_at_a_time = RECORDER.lock().unwrap_or_else(PoisonError::into_inner);
+
+    struct SlowToClose(mpsc::Receiver<()>);
+
+    impl Drop for SlowToClose {
+        fn drop(&mut self) {
+            let _ = self.0.recv_timeout(Duration::from_secs(5));
+        }
+    }
+
+    for (cancels, expected) in [(true, "idle"), (false, "transcribing")] {
+        let (close, closes) = mpsc::channel();
+        let phases = Arc::new(Phases::default());
+        record(phases.clone(), None, |id, events| {
+            session::begin(id, PathBuf::from("absent"), events, Arc::new(SystemClock), |mut chunks| {
+                chunks(&vec![0.0; 24_000]);
+                std::mem::forget(chunks);
+                Ok((Box::new(SlowToClose(closes)), 48_000))
+            })
+        });
+        let used = phases.clone();
+        let ending = std::thread::spawn(move || {
+            if cancels {
+                session::cancel(None, None);
+            } else {
+                let _ = session::toggle(Ok(PathBuf::from("absent")), used, None);
+            }
+        });
+        let seen = phases.wait_for(expected);
+        let _ = close.send(());
+        ending.join().unwrap();
+        session::cancel(None, None);
+        assert_eq!(seen, ["recording", expected]);
+    }
 }
 
 #[test]

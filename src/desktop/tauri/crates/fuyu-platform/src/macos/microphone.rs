@@ -21,6 +21,7 @@ use objc2_avf_audio::{
 };
 
 use crate::{
+    elapsed::SystemClock,
     microphone_recovery::{keep_listening, Flow, Source},
     sample_rate::RateMatcher,
 };
@@ -126,10 +127,13 @@ impl Listening {
 
 impl Drop for Listening {
     fn drop(&mut self) {
-        let _ = catch(AssertUnwindSafe(|| unsafe {
-            self.input.removeTapOnBus(0);
-            self.engine.stop();
-        }));
+        attempt_each([&|| unsafe { self.engine.stop() }, &|| unsafe { self.input.removeTapOnBus(0) }]);
+    }
+}
+
+fn attempt_each(steps: [&dyn Fn(); 2]) {
+    for step in steps {
+        let _ = catch(AssertUnwindSafe(step));
     }
 }
 
@@ -177,7 +181,7 @@ where
         Ok((listening, rate)) => {
             let _ = ready.send(Ok(rate as u32));
             let mut source = MacSource { listening: Some(listening), device, rate, sink: Arc::clone(&sink) };
-            keep_listening(stop, &mut source);
+            keep_listening(stop, &mut source, &SystemClock);
         }
         Err(error) => {
             let _ = ready.send(Err(MicrophoneError::Failed(error)));
@@ -269,7 +273,7 @@ mod tests {
     };
     use objc2_avf_audio::{AVAudioEngine, AVAudioEngineConfigurationChangeNotification};
 
-    use super::observe_config_change;
+    use super::{attempt_each, observe_config_change};
 
     fn post_config_change(engine: &AVAudioEngine) {
         let cls = AnyClass::get(c"NSNotificationCenter").unwrap();
@@ -277,6 +281,19 @@ mod tests {
         let center = center.unwrap();
         let name = unsafe { AVAudioEngineConfigurationChangeNotification };
         let _: () = unsafe { objc2::msg_send![&*center, postNotificationName: name, object: engine] };
+    }
+
+    #[test]
+    fn a_step_that_throws_does_not_keep_the_next_one_from_running() {
+        let ran = AtomicBool::new(false);
+        let throws = || {
+            let class = AnyClass::get(c"NSArray").unwrap();
+            let empty: Option<Retained<AnyObject>> = unsafe { objc2::msg_send![class, array] };
+            let _: *mut AnyObject = unsafe { objc2::msg_send![&*empty.unwrap(), objectAtIndex: 0usize] };
+            unreachable!("an empty array has no first object");
+        };
+        attempt_each([&throws, &|| ran.store(true, Ordering::SeqCst)]);
+        assert!(ran.load(Ordering::SeqCst));
     }
 
     #[test]

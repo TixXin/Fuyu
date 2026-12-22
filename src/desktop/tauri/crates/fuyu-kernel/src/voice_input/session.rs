@@ -5,10 +5,11 @@ use std::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
         Arc, Mutex, MutexGuard, PoisonError,
     },
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use fuyu_base::user_error::UserError;
+use fuyu_platform::elapsed::{Clock, Moment, SystemClock};
 use serde::{Deserialize, Serialize};
 
 use crate::events::{EventSink, Target};
@@ -18,6 +19,7 @@ use super::{capture, engine, model};
 pub const STATE_EVENT: &str = "voice-input-state";
 pub const MAX_SECONDS: u64 = 120;
 const MIN_MILLIS: u64 = 300;
+const TIME_CHECK: Duration = Duration::from_millis(200);
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase", tag = "phase")]
@@ -102,6 +104,10 @@ fn tracker() -> MutexGuard<'static, Tracker> {
 impl Tracker {
     fn is_opening(&self, id: u64) -> bool {
         matches!(self.stage, Stage::Opening { id: current, .. } if current == id)
+    }
+
+    fn is_stopping(&self, id: u64) -> bool {
+        matches!(self.stage, Stage::Stopping { id: current, .. } if current == id)
     }
 
     fn announce(&mut self, events: &Arc<dyn EventSink>, state: VoiceInputState, purpose: Option<Purpose>) {
@@ -235,10 +241,10 @@ fn open(id: u64, root: PathBuf, events: Arc<dyn EventSink>) -> Result<(), UserEr
     if !model::is_installed(&root) {
         return Err(UserError::new("voiceInput.noModel", "Download the speech model in Settings first."));
     }
-    begin(id, root, events, |chunks| capture::start(chunks).map(|(capture, rate)| (Box::new(capture) as Box<dyn Send>, rate)))
+    begin(id, root, events, Arc::new(SystemClock), |chunks| capture::start(chunks).map(|(capture, rate)| (Box::new(capture) as Box<dyn Send>, rate)))
 }
 
-pub(super) fn begin(id: u64, root: PathBuf, events: Arc<dyn EventSink>, open: impl FnOnce(Chunks) -> Result<(Box<dyn Send>, u32), UserError>) -> Result<(), UserError> {
+pub(super) fn begin(id: u64, root: PathBuf, events: Arc<dyn EventSink>, clock: Arc<dyn Clock>, open: impl FnOnce(Chunks) -> Result<(Box<dyn Send>, u32), UserError>) -> Result<(), UserError> {
     let ended = Arc::new(AtomicBool::new(false));
     let ending = Ending { id, ended: Arc::clone(&ended) };
     let samples = Arc::new(Mutex::new(Vec::new()));
@@ -272,11 +278,26 @@ pub(super) fn begin(id: u64, root: PathBuf, events: Arc<dyn EventSink>, open: im
     if abandoned.is_some() {
         return Ok(());
     }
+    let started = clock.now();
+    let timed = std::thread::Builder::new().name("fuyu-voice-input-time".into()).spawn(move || end_in_time(id, started, clock.as_ref()));
     deliver();
-    if ended.load(Ordering::SeqCst) {
+    if timed.is_err() || ended.load(Ordering::SeqCst) {
         finish(id, EndReason::Lost);
     }
     Ok(())
+}
+
+fn end_in_time(id: u64, started: Moment, clock: &dyn Clock) {
+    loop {
+        clock.pause(TIME_CHECK);
+        if !matches!(&tracker().stage, Stage::Recording(active) if active.id == id) {
+            return;
+        }
+        let now = clock.now();
+        if now.slept_since(started) || now.real_since(started) >= Duration::from_secs(MAX_SECONDS) {
+            return finish(id, EndReason::Asked);
+        }
+    }
 }
 
 pub fn cancel(only: Option<Purpose>, recording: Option<u64>) {
@@ -305,8 +326,8 @@ fn abandon(only: Option<Purpose>, recording: Option<u64>) -> Option<Stage> {
 }
 
 fn release(abandoned: Stage) {
-    drop(abandoned);
     deliver();
+    drop(abandoned);
 }
 
 enum EndReason {
@@ -317,17 +338,31 @@ enum EndReason {
 fn finish(id: u64, reason: EndReason) {
     let Some(active) = tracker().take_recording(id) else { return };
     let Active { purpose, capture, samples, rate, root, events, .. } = active;
+    let recorded = samples.lock().unwrap_or_else(PoisonError::into_inner).len();
+    let announced = long_enough(recorded, rate);
+    if announced {
+        {
+            let mut tracker = tracker();
+            if !tracker.is_stopping(id) {
+                return;
+            }
+            tracker.announce(&events, VoiceInputState::Transcribing, purpose);
+        }
+        deliver();
+    }
     drop(capture);
     let samples = std::mem::take(&mut *samples.lock().unwrap_or_else(PoisonError::into_inner));
     let transcribe = long_enough(samples.len(), rate);
     {
         let mut tracker = tracker();
-        if !matches!(tracker.stage, Stage::Stopping { id: current, .. } if current == id) {
+        if !tracker.is_stopping(id) {
             return;
         }
         if transcribe {
             tracker.stage = Stage::Transcribing { id, purpose, events: Arc::clone(&events) };
-            tracker.announce(&events, VoiceInputState::Transcribing, purpose);
+            if !announced {
+                tracker.announce(&events, VoiceInputState::Transcribing, purpose);
+            }
         } else {
             tracker.stage = Stage::Idle;
             let state = match reason {
