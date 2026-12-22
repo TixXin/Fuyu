@@ -172,7 +172,7 @@ fn stored_lists_skip_bad_entries_and_tolerate_older_fields() {
         ]
     }"#;
 
-    let items = parse_items(content);
+    let items = parse_items(content.as_bytes()).expect("a readable list");
 
     assert_eq!(ids(&items), ["a"]);
     assert_eq!(items[0].size, 0);
@@ -180,11 +180,12 @@ fn stored_lists_skip_bad_entries_and_tolerate_older_fields() {
 }
 
 #[test]
-fn unreadable_files_read_as_an_empty_shelf() {
-    assert!(parse_items("not json").is_empty());
-    assert!(parse_items("[]").is_empty());
-    assert!(parse_items("{}").is_empty());
-    assert!(load_items(std::path::Path::new(r"Z:\definitely\missing\file-shelf.json")).is_empty());
+fn only_a_list_that_was_never_saved_reads_as_empty() {
+    assert!(parse_items(b"not json").is_none());
+    assert!(parse_items(b"[42]").is_none());
+    assert!(parse_items(b"").is_none());
+    assert_eq!(parse_items(b"{}"), Some(Vec::new()));
+    assert!(load_items(&temp_dir("never-saved").join(FILE_SHELF_FILE_NAME)).expect("nothing saved yet").is_empty());
 }
 
 #[test]
@@ -194,7 +195,7 @@ fn saved_items_load_back_unchanged() {
     let items = vec![item("a", r"C:\a.txt"), item("b", r"D:\folder")];
 
     save_items(&path, &items).expect("saving to a temp directory should work");
-    let loaded = load_items(&path);
+    let loaded = load_items(&path).expect("read the list");
     let _ = std::fs::remove_dir_all(&directory);
 
     assert_eq!(loaded, items);
@@ -410,10 +411,10 @@ fn removing_after_a_drag_keeps_the_selected_files_that_were_not_dragged() {
     let shelf = FileShelfService::new(shelf_file.clone());
     let dragged = shelf.existing_items(&["here".to_string(), "gone".to_string()]).expect("something to drag");
     shelf.finish_drag(&dragged, false).expect("cancelled drag");
-    assert_eq!(ids(&load_items(&shelf_file)), ["here", "gone"]);
+    assert_eq!(ids(&load_items(&shelf_file).expect("read the list")), ["here", "gone"]);
     shelf.finish_drag(&dragged, true).expect("finished drag");
 
-    assert_eq!(ids(&load_items(&shelf_file)), ["gone"]);
+    assert_eq!(ids(&load_items(&shelf_file).expect("read the list")), ["gone"]);
     assert!(here.exists());
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -429,11 +430,11 @@ fn a_long_shelf_is_not_trimmed_before_the_settings_arrive() {
 
     let shelf = FileShelfService::new(shelf_file.clone());
     shelf.update(|items| items).expect("read before settings");
-    assert_eq!(load_items(&shelf_file).len(), 150);
+    assert_eq!(load_items(&shelf_file).expect("read the list").len(), 150);
 
     shelf.set_options(FileShelfOptions { max_items: 120, ..FileShelfOptions::default() });
     shelf.update(|items| items).expect("read after settings");
-    assert_eq!(load_items(&shelf_file).len(), 120);
+    assert_eq!(load_items(&shelf_file).expect("read the list").len(), 120);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -75,7 +75,7 @@ pub fn replace_damaged(path: &Path, file: &TodosFile) -> Result<String, String> 
     Ok(kept.display().to_string())
 }
 
-fn set_aside(path: &Path) -> Result<PathBuf, String> {
+pub(crate) fn set_aside(path: &Path) -> Result<PathBuf, String> {
     let mut stamp = now_ms();
     let mut kept = kept_path(path, stamp);
     while kept.exists() {

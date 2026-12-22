@@ -1,6 +1,7 @@
 use plugin_base::{host_service, ServeError};
 use serde::Serialize;
 
+use crate::user_error::UserError;
 use super::{add_paths, drag_paths_for_host, notify_island, service, FileShelfSnapshot, MAX_PATHS};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -11,7 +12,7 @@ pub struct FileShelfDragResult {
 }
 
 #[host_service("fileShelf.list")]
-fn list_for_host() -> Result<FileShelfSnapshot, String> {
+fn list_for_host() -> Result<FileShelfSnapshot, UserError> {
     service()?.update(|items| items)
 }
 
@@ -20,7 +21,7 @@ fn add_for_host(paths: Vec<String>) -> Result<FileShelfSnapshot, ServeError> {
     if !(1..=MAX_PATHS).contains(&paths.len()) {
         return Err(ServeError::bad_params("fileShelf.add", format!("paths must hold 1-{MAX_PATHS} paths")));
     }
-    let snapshot = add_paths(&paths).map_err(|error| ServeError::new("failed", error))?;
+    let snapshot = add_paths(&paths).map_err(|error| ServeError::new("failed", error.to_string()))?;
     notify_island();
     Ok(snapshot)
 }

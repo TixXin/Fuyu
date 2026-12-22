@@ -75,6 +75,7 @@ const MANAGED_HOME_PREFIXES: &[&str] = &[
     "todos-migration-backup",
     "todos.before-reimport-",
     "todos.json.",
+    "file-shelf.json.",
     "plugins.broken-",
     "clipboard-history.db",
     "sync-device.damaged-",

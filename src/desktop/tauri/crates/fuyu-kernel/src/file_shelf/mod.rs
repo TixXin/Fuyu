@@ -1,5 +1,7 @@
 mod availability;
 pub mod convert;
+#[cfg(test)]
+mod list_file_tests;
 mod store;
 #[cfg(test)]
 mod tests;
@@ -15,6 +17,8 @@ use std::{
     },
     time::{SystemTime, UNIX_EPOCH},
 };
+
+use fuyu_base::user_error::UserError;
 
 pub use availability::{Availability, Presence};
 pub use store::{FileShelfOptions, FILE_SHELF_FILE_NAME};
@@ -118,8 +122,12 @@ pub fn classify_action_paths(
 struct ShelfItems(Option<Vec<FileShelfItem>>);
 
 impl ShelfItems {
-    fn get_mut(&mut self, path: &Path) -> &mut Vec<FileShelfItem> {
-        self.0.get_or_insert_with(|| load_items(path))
+    fn get_mut(&mut self, path: &Path) -> Result<&mut Vec<FileShelfItem>, UserError> {
+        let items = match self.0.take() {
+            Some(items) => items,
+            None => load_items(path)?,
+        };
+        Ok(self.0.insert(items))
     }
 }
 
@@ -142,8 +150,8 @@ impl FileShelfService {
         }
     }
 
-    pub fn preload(&self) {
-        let _ = self.items().get_mut(&self.path);
+    pub fn preload(&self) -> Result<(), UserError> {
+        self.items().get_mut(&self.path).map(|_| ())
     }
 
     pub fn thumbnails(&self) -> &Thumbnails {
@@ -162,7 +170,7 @@ impl FileShelfService {
         *self.options.lock().unwrap_or_else(PoisonError::into_inner) = options.normalized();
     }
 
-    pub fn add_paths(&self, paths: &[String]) -> Result<FileShelfSnapshot, String> {
+    pub fn add_paths(&self, paths: &[String]) -> Result<FileShelfSnapshot, UserError> {
         let now = current_unix_millis();
         let added: Vec<FileShelfItem> = paths.iter().filter_map(|path| describe(path, now)).collect();
         let max_items = self.options().max_items;
@@ -172,11 +180,11 @@ impl FileShelfService {
     pub fn update(
         &self,
         change: impl FnOnce(Vec<FileShelfItem>) -> Vec<FileShelfItem>,
-    ) -> Result<FileShelfSnapshot, String> {
+    ) -> Result<FileShelfSnapshot, UserError> {
         let options = self.options();
         let paths: Vec<String> = self
             .items()
-            .get_mut(&self.path)
+            .get_mut(&self.path)?
             .iter()
             .map(|item| item.path.clone())
             .collect();
@@ -191,7 +199,7 @@ impl FileShelfService {
             })
         };
         let mut guard = self.items();
-        let items = guard.get_mut(&self.path);
+        let items = guard.get_mut(&self.path)?;
         let next = prune(change(items.clone()), options, current_unix_millis(), presence);
         if next != *items {
             save_items(&self.path, &next)?;
@@ -201,19 +209,19 @@ impl FileShelfService {
         Ok(snapshot_of(&next, presence))
     }
 
-    pub fn path_of(&self, id: &str) -> Result<String, String> {
+    pub fn path_of(&self, id: &str) -> Result<String, UserError> {
         self.items()
-            .get_mut(&self.path)
+            .get_mut(&self.path)?
             .iter()
             .find(|item| item.id == id)
             .map(|item| item.path.clone())
-            .ok_or_else(|| "This item is no longer on the shelf.".to_string())
+            .ok_or_else(|| UserError::from("This item is no longer on the shelf."))
     }
 
-    pub fn existing_items(&self, ids: &[String]) -> Result<Vec<FileShelfItem>, String> {
+    pub fn existing_items(&self, ids: &[String]) -> Result<Vec<FileShelfItem>, UserError> {
         let candidates: Vec<FileShelfItem> = self
             .items()
-            .get_mut(&self.path)
+            .get_mut(&self.path)?
             .iter()
             .filter(|item| ids.contains(&item.id))
             .cloned()
@@ -223,16 +231,16 @@ impl FileShelfService {
             .filter(|item| Path::new(&item.path).exists())
             .collect();
         if existing.is_empty() {
-            return Err("These files no longer exist.".to_string());
+            return Err("These files no longer exist.".into());
         }
         Ok(existing)
     }
 
-    pub fn existing_paths(&self, ids: &[String]) -> Result<Vec<String>, String> {
+    pub fn existing_paths(&self, ids: &[String]) -> Result<Vec<String>, UserError> {
         Ok(self.existing_items(ids)?.into_iter().map(|item| item.path).collect())
     }
 
-    pub fn finish_drag(&self, dragged: &[FileShelfItem], remove: bool) -> Result<FileShelfSnapshot, String> {
+    pub fn finish_drag(&self, dragged: &[FileShelfItem], remove: bool) -> Result<FileShelfSnapshot, UserError> {
         self.update(|mut items| {
             if remove {
                 items.retain(|item| !dragged.iter().any(|gone| gone.id == item.id));
@@ -241,19 +249,19 @@ impl FileShelfService {
         })
     }
 
-    pub fn resolve_paths_for_action(&self, ids: &[String]) -> ResolvedPaths {
+    pub fn resolve_paths_for_action(&self, ids: &[String]) -> Result<ResolvedPaths, UserError> {
         let candidates: Vec<String> = self
             .items()
-            .get_mut(&self.path)
+            .get_mut(&self.path)?
             .iter()
             .filter(|item| ids.contains(&item.id))
             .map(|item| item.path.clone())
             .collect();
         if candidates.is_empty() {
-            return ResolvedPaths::Missing;
+            return Ok(ResolvedPaths::Missing);
         }
         let known = self.availability.check(&candidates);
-        classify_action_paths(&candidates, |path| {
+        Ok(classify_action_paths(&candidates, |path| {
             known.get(path).copied().unwrap_or_else(|| {
                 if Path::new(path).exists() {
                     Presence::Present
@@ -261,7 +269,7 @@ impl FileShelfService {
                     Presence::Missing
                 }
             })
-        })
+        }))
     }
 }
 
