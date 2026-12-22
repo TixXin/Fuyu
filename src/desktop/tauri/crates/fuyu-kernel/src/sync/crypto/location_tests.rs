@@ -1,4 +1,4 @@
-use serde_json::json;
+use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
     fs,
@@ -302,4 +302,71 @@ fn a_local_network_link_never_asks_about_encryption_and_keeps_the_key() {
     assert_eq!(computer.round().phase, SyncPhase::Idle);
     assert!(computer.platform.read_data_key().expect("key") == Some(key), "the key belongs to a folder");
     computer.service.disable_worker();
+}
+
+fn backup(home: &Path) {
+    use crate::system::update_backup::store::{create, Request};
+    create(home, &Request { from_version: "0.3.9", to_version: "0.4.0", snapshot: "{}", now_millis: 1, stamp: "20261115-100000" }).expect("backup");
+}
+
+fn titles(platform: &TestServicePlatform) -> Vec<String> {
+    let data = platform.todos.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut titles: Vec<String> = data["todos"].as_array().into_iter().flatten().filter_map(|todo| todo["title"].as_str().map(str::to_owned)).collect();
+    titles.sort();
+    titles
+}
+
+#[test]
+fn restoring_a_backup_does_not_bring_old_todos_back_over_newer_ones() {
+    use crate::system::update_backup::store::{apply_pending, prepare_restore};
+
+    let root = temp("location-restore");
+    for restore_breaks_off in [false, true] {
+        let name = format!("breaks-{restore_breaks_off}");
+        let (folder, _) = cloud(&root, &name);
+        let computer = Computer::new(&root, &name);
+        let data_home = root.join(format!("data-{name}"));
+        let mut other = Device::new("b2c3d4e5f6071829", &root.join(&name));
+        let old = {
+            let mut data = computer.platform.todos.lock().expect("todos");
+            let stamp = |ms: u64| crate::sync::Hlc::from_millis(1_800_000_000_000 + ms, "a1b2c3d4e5f60718");
+            data["todos"] = json!([todo("t1", "Draft", &stamp(1)), todo("t2", "Two", &stamp(2))]);
+            data.clone()
+        };
+        fs::write(data_home.join("todos.json"), old.to_string()).expect("todos file");
+        fs::write(data_home.join("tray-icon.json"), "{}").expect("another file");
+        backup(&data_home);
+        computer.connect(&folder);
+        assert_eq!(computer.round().phase, SyncPhase::Idle);
+        assert!(matches!(other.sync(&folder), RoundResult::Done { .. }));
+        other.clock.wall += 60_000;
+        let (edited, gone) = (other.stamp(), other.stamp());
+        other.todos.data["todos"] = json!([todo("t1", "Edited elsewhere", &edited)]);
+        other.todos.data["tombstones"] = serde_json::to_value(vec![crate::sync::Tombstone::new("t2", gone)]).expect("tombstones");
+        assert!(matches!(other.sync(&folder), RoundResult::Done { .. }));
+        assert_eq!(computer.round().phase, SyncPhase::Idle);
+        assert_eq!(titles(&computer.platform), ["Edited elsewhere"]);
+
+        prepare_restore(&data_home, "pre-update-0.3.9-20261115-100000").expect("prepare");
+        if restore_breaks_off {
+            fs::remove_file(data_home.join("tray-icon.json")).expect("drop");
+            fs::create_dir_all(data_home.join("tray-icon.json/in-the-way")).expect("block");
+        }
+        assert_eq!(apply_pending(&data_home).is_err(), restore_breaks_off);
+        let restored: Value = serde_json::from_slice(&fs::read(data_home.join("todos.json")).expect("todos file")).expect("json");
+        assert_eq!(restored, old);
+        *computer.platform.todos.lock().expect("todos") = restored;
+
+        assert_eq!(computer.round().phase, SyncPhase::Idle);
+        assert!(matches!(other.sync(&folder), RoundResult::Done { .. }));
+        assert_eq!(titles(&computer.platform), ["Edited elsewhere"], "{name}");
+        assert_eq!(other.todo_ids(), ["t1"], "{name}");
+        assert_eq!(other.todos.data["todos"][0]["title"], "Edited elsewhere", "{name}");
+        assert!(base::load_state(&computer.state_dir()).synced_once, "{name}: what is known about the location stays");
+
+        let stamp = crate::sync::Hlc::from_millis(1_800_000_000_500, "a1b2c3d4e5f60718");
+        computer.platform.todos.lock().expect("todos")["todos"] = json!([todo("t1", "Edited after the restore", &stamp)]);
+        assert_eq!(computer.round().phase, SyncPhase::Idle);
+        assert_eq!(titles(&computer.platform), ["Edited after the restore"], "{name}: only one round starts afresh");
+    }
 }

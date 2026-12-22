@@ -8,7 +8,10 @@ use std::{
 
 use fuyu_base::user_error::UserError;
 
-use crate::events::{EventSink, Target};
+use crate::{
+    events::{EventSink, Target},
+    system::update_backup::store::restored_marker,
+};
 
 use super::{
     backend::Backend,
@@ -423,6 +426,9 @@ impl SyncService {
         unlocked_key: Option<&DataKey>,
     ) -> RoundResult {
         let state_dir = self.home.join(base::DIR_NAME);
+        if let Err(error) = base::drop_docs_after_restore(&state_dir, &restored_marker(&self.data_home)) {
+            return RoundResult::Failed(error);
+        }
         let target = config.target_key();
         let device = me.device_id.as_str();
         let mut all =

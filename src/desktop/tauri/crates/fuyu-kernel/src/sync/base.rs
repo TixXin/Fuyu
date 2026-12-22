@@ -8,6 +8,7 @@ use std::{
 };
 
 use super::{
+    config::SyncCategory,
     layout::Doc,
     target::{may_be_same_target, same_target, FolderIds},
 };
@@ -294,4 +295,14 @@ pub fn clear(dir: &Path) -> Result<(), String> {
     remove(&dir.join(STATE_FILE))?;
     let _ = fs::remove_dir(dir);
     Ok(())
+}
+
+pub fn drop_docs_after_restore(dir: &Path, marker: &Path) -> Result<(), String> {
+    if !marker.exists() {
+        return Ok(());
+    }
+    for category in SyncCategory::ALL {
+        remove(&doc_path(dir, category.name()))?;
+    }
+    remove(marker)
 }

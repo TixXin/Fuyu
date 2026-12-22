@@ -21,6 +21,7 @@ const FILES_DIR: &str = "files";
 pub const PENDING: &str = "restore-pending.json";
 const PROGRESS: &str = "restore-progress.json";
 const MAX_ATTEMPTS: u32 = 3;
+const RESTORED: &str = "restored.json";
 const CLIPBOARD_DB: &str = "clipboard-history.db";
 const CLIPBOARD_JSON: &str = "clipboard-history.json";
 const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
@@ -467,6 +468,10 @@ fn settle_clipboard_db(home: &Path, manifest: &Manifest, now: i64) {
     }
 }
 
+pub fn restored_marker(home: &Path) -> PathBuf {
+    home.join(BACKUP_DIR).join(RESTORED)
+}
+
 pub fn apply_pending(home: &Path) -> Result<Option<String>, String> {
     apply_watched(home, &mut |_| {})
 }
@@ -505,6 +510,8 @@ fn note(root: &Path, progress: &Progress) -> Result<(), String> {
 fn put_back(home: &Path, dir: &Path, id: &str, replacing: &mut dyn FnMut(&str)) -> Result<(), String> {
     let manifest = read_manifest(dir).ok_or_else(|| format!("backup {id} is missing"))?;
     verify(dir, &manifest).map_err(|error| format!("backup {id} is damaged: {error}"))?;
+    let marker = serde_json::json!({ "id": id }).to_string();
+    fuyu_base::fs_write::replace_file(&restored_marker(home), marker.as_bytes()).map_err(|error| format!("could not note the restore for sync: {error}"))?;
     settle_clipboard_db(home, &manifest, chrono::Utc::now().timestamp_millis());
     for entry in &manifest.files {
         let Some(relative) = safe_relative(&entry.path) else { continue };
