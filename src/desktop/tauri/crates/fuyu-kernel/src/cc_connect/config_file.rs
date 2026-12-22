@@ -304,6 +304,16 @@ mod tests {
         assert_eq!(project_names(&both), ["a", "b"]);
         assert!(add_project(&path, &telegram("b", work, "1"), "2026-11-09", "3").is_err());
 
+        fs::write(dir.join("config.toml.bak"), "mine").unwrap();
+        for (name, stamp) in [("c", "4"), ("d", "5"), ("e", "6"), ("f", "7")] {
+            add_project(&path, &telegram(name, work, "1"), "2026-11-09", stamp).unwrap();
+        }
+        let mut kept: Vec<String> = fs::read_dir(&dir).unwrap().flatten().map(|entry| entry.file_name().to_string_lossy().into_owned()).collect();
+        kept.sort();
+        assert_eq!(kept, ["config.toml", "config.toml.bak", "config.toml.bak-fuyu-6", "config.toml.bak-fuyu-7"]);
+        assert_eq!(fs::read_to_string(dir.join("config.toml.bak")).unwrap(), "mine");
+        assert_eq!(project_names(&fs::read_to_string(dir.join("config.toml.bak-fuyu-7")).unwrap()), ["a", "b", "c", "d", "e"]);
+
         restore(&path, had.as_deref()).unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), first);
         restore(&path, None).unwrap();
