@@ -1,4 +1,4 @@
-import { createEngineRegistry, type CustomTranslationEngineSpec } from "../../utils/aiEngines.mjs";
+import { createEngineRegistry, isEngineId, type CustomTranslationEngineSpec } from "../../utils/aiEngines.mjs";
 
 export const TRANSLATION_PROVIDERS = [
   "deepseek",
@@ -29,7 +29,7 @@ export function isBuiltinTranslationProvider(value: unknown): value is BuiltinTr
 }
 
 export function isTranslationProvider(value: unknown): value is TranslationProvider {
-  return isBuiltinTranslationProvider(value) || translationEngines.has(value);
+  return isBuiltinTranslationProvider(value) || isEngineId(value);
 }
 
 const MAX_CUSTOM_BASE_URL_LENGTH = 500;

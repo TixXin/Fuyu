@@ -118,7 +118,7 @@ test("suggestCustomProfileName, nextCopyName, and normalization reject malformed
     provider: "custom",
     customProfiles: [{ id: "off", name: "Disabled", baseUrl: "https://a.test/v1", model: "m", enabled: false }],
     activeCustomProfileId: "off",
-    disabledProviders: ["custom", "moonshot", "unknown", "moonshot"],
+    disabledProviders: ["custom", "moonshot", "Not Valid", "moonshot"],
   });
   assert.equal(restored.activeCustomProfileId, null);
   assert.deepEqual(restored.disabledProviders, ["moonshot"]);

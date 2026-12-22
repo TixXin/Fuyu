@@ -1,0 +1,222 @@
+<body>
+  <div id="page">
+    <section class="settings-group">
+      <div class="settings-group__header">
+        <h2 class="settings-group__title">
+          默认服务
+        </h2>
+      </div>
+      <div class="settings-group__card">
+        <div class="settings-row">
+          <div class="settings-row__main">
+            <div class="settings-row__text">
+              <span class="settings-row__title">
+                服务商
+              </span>
+            </div>
+            <div class="settings-row__control">
+              <div class="settings-select">
+                <div class="select-control">
+                  <button aria-controls="_id1_" aria-expanded="false" aria-haspopup="listbox" aria-label="服务商" class="select-control__trigger" role="combobox" type="button">
+                    <span>
+                      ecdict
+                    </span>
+                    <svg aria-hidden="true" class="lucide lucide-chevron-down select-control__chevron" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row__main">
+            <div class="settings-row__text">
+              <span class="settings-row__title">
+                模型
+              </span>
+            </div>
+          </div>
+          <div class="ai-model-field">
+            <div class="ai-model-field__input">
+              <input aria-label="模型" autocomplete="off" class="settings-input settings-input--mono" placeholder="填写服务商提供的模型名称或接入点 ID" spellcheck="false" value="">
+            </div>
+          </div>
+        </div>
+        <details class="settings-advanced">
+          <summary class="settings-advanced__toggle">
+            <svg aria-hidden="true" class="lucide lucide-chevron-right settings-advanced__chevron" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
+            高级
+          </summary>
+          <div class="settings-advanced__body">
+            <div class="settings-row">
+              <div class="settings-row__main">
+                <div class="settings-row__text">
+                  <span class="settings-row__title">
+                    本机模型
+                  </span>
+                  <span class="settings-row__description">
+                    <span role="status">
+                      检测这台电脑上运行的 Ollama 或 LM Studio，选一个模型后自动改用自定义接口并填好地址和模型
+                    </span>
+                  </span>
+                </div>
+                <div class="settings-row__control">
+                  <div class="translation-settings__local">
+                    <button class="settings-link-button" type="button">
+                      检测
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="settings-row" data-search-hint="默认不发送该参数以兼容全部接口；若使用 Qwen3.5、Gemma 4 等默认思考的本地或云端模型，可设为「关闭」加快响应。不认识这个参数的接口会报错。只对现在这个服务和模型生效，换了模型要重新选">
+              <div class="settings-row__main">
+                <div class="settings-row__text">
+                  <span class="settings-row__heading">
+                    <span class="settings-row__title">
+                      思考深度
+                    </span>
+                    <span class="settings-info-hint">
+                      <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                        <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      </button>
+                    </span>
+                  </span>
+                </div>
+                <div class="settings-row__control">
+                  <div class="settings-select">
+                    <div class="select-control">
+                      <button aria-controls="_id2_" aria-expanded="false" aria-haspopup="listbox" aria-label="思考深度" class="select-control__trigger" role="combobox" type="button">
+                        <span>
+                          默认（不发送）
+                        </span>
+                        <svg aria-hidden="true" class="lucide lucide-chevron-down select-control__chevron" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="settings-row" data-search-hint="勾上后，截图问 AI 会把截图本身发给它；不勾时只发本机识别出的文字。只对现在这个服务和模型生效，换了模型要重新勾">
+              <div class="settings-row__main">
+                <div class="settings-row__text">
+                  <span class="settings-row__heading">
+                    <label class="settings-row__title" for="_id3_">
+                      这个模型能看图
+                    </label>
+                    <span class="settings-info-hint">
+                      <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                        <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      </button>
+                    </span>
+                  </span>
+                </div>
+                <div class="settings-row__control">
+                  <span class="settings-switch">
+                    <input id="_id3_" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div class="settings-row" data-search-hint="停用的服务商将从上方下拉列表中隐藏，已存模型和密钥不受影响">
+              <div class="settings-row__main">
+                <div class="settings-row__text">
+                  <span class="settings-row__heading">
+                    <span class="settings-row__title">
+                      服务商快捷启停
+                    </span>
+                    <span class="settings-info-hint">
+                      <button aria-expanded="false" aria-label="查看说明" class="settings-info-hint__trigger" data-tooltip="" type="button">
+                        <svg aria-hidden="true" class="lucide lucide-info" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                      </button>
+                    </span>
+                  </span>
+                </div>
+              </div>
+              <div aria-label="服务商快捷启停" class="ai-provider-toggles" role="group">
+                <div class="ai-provider-toggles__item" data-provider-toggle="deepseek">
+                  <span class="ai-provider-toggles__label">
+                    DeepSeek
+                  </span>
+                  <span class="settings-switch">
+                    <input aria-label="启用服务商 DeepSeek" checked="" id="ai-provider-switch-deepseek" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="ai-provider-toggles__item" data-provider-toggle="volcengine">
+                  <span class="ai-provider-toggles__label">
+                    火山方舟
+                  </span>
+                  <span class="settings-switch">
+                    <input aria-label="启用服务商 火山方舟" checked="" id="ai-provider-switch-volcengine" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="ai-provider-toggles__item" data-provider-toggle="dashscope">
+                  <span class="ai-provider-toggles__label">
+                    通义千问
+                  </span>
+                  <span class="settings-switch">
+                    <input aria-label="启用服务商 通义千问" checked="" id="ai-provider-switch-dashscope" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="ai-provider-toggles__item" data-provider-toggle="moonshot">
+                  <span class="ai-provider-toggles__label">
+                    Kimi
+                  </span>
+                  <span class="settings-switch">
+                    <input aria-label="启用服务商 Kimi" checked="" id="ai-provider-switch-moonshot" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="ai-provider-toggles__item" data-provider-toggle="siliconflow">
+                  <span class="ai-provider-toggles__label">
+                    硅基流动
+                  </span>
+                  <span class="settings-switch">
+                    <input aria-label="启用服务商 硅基流动" checked="" id="ai-provider-switch-siliconflow" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="ai-provider-toggles__item" data-provider-toggle="openai">
+                  <span class="ai-provider-toggles__label">
+                    OpenAI
+                  </span>
+                  <span class="settings-switch">
+                    <input aria-label="启用服务商 OpenAI" checked="" id="ai-provider-switch-openai" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="ai-provider-toggles__item" data-provider-toggle="custom">
+                  <span class="ai-provider-toggles__label">
+                    自定义（OpenAI 兼容）
+                  </span>
+                  <span class="settings-switch">
+                    <input aria-label="启用服务商 自定义（OpenAI 兼容）" checked="" id="ai-provider-switch-custom" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+                <div class="ai-provider-toggles__item" data-provider-toggle="ecdict">
+                  <span class="ai-provider-toggles__label">
+                    ecdict
+                  </span>
+                  <span class="settings-switch">
+                    <input aria-label="启用服务商 ecdict" checked="" id="ai-provider-switch-ecdict" role="switch" type="checkbox">
+                    <span aria-hidden="true" class="settings-switch__track"></span>
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </details>
+      </div>
+      <div class="settings-group__footer">
+        <p class="settings-footnote">
+          密钥只保存在本机 Windows 凭据管理器，每个服务分开保存
+        </p>
+      </div>
+    </section>
+  </div>
+</body>

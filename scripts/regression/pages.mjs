@@ -86,6 +86,7 @@ export const PAGES = [
   "settings/settings-actions-import.html",
   "settings/settings-actions-import-en.html",
   "settings/ai-service-secret.html",
+  "settings/plugin-translation-engine.html",
   "settings/settings-search.html",
   "settings/settings-home.html",
   "island/page-switch.html",

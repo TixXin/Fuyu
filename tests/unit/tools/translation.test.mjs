@@ -35,12 +35,12 @@ test("provider, custom base URL and per-provider models are kept when valid", ()
   const settings = normalizeTranslationSettings({
     provider: "custom",
     customBaseUrl: "http://localhost:11434/v1",
-    models: { custom: "qwen3:8b", volcengine: "ep-123", baidu: "x", openai: 4 },
+    models: { custom: "qwen3:8b", volcengine: "ep-123", "Not Valid": "x", openai: 4 },
   });
   assert.equal(settings.provider, "custom");
   assert.equal(settings.customBaseUrl, "http://localhost:11434/v1");
   assert.deepEqual(settings.models, { custom: "qwen3:8b", volcengine: "ep-123" });
-  assert.equal(normalizeTranslationSettings({ provider: "baidu" }).provider, "deepseek");
+  assert.equal(normalizeTranslationSettings({ provider: "Not Valid" }).provider, "deepseek");
   assert.equal(normalizeTranslationSettings({ provider: "siliconflow" }).provider, "siliconflow");
   assert.deepEqual(normalizeTranslationSettings({ models: "x" }).models, {});
   assert.equal(reasoningEffortParam("default"), null);
@@ -123,8 +123,10 @@ test("the window takes a quick result only right after the island asked to open 
   }
 });
 
-test("registered custom translation engines are accepted by settings normalization and cleaned up on dispose", async () => {
-  assert.equal(normalizeTranslationSettings({ provider: "ollama" }).provider, "deepseek");
+test("an engine a plugin adds stays chosen before the plugin starts, and other unknown values fall back", async () => {
+  for (const provider of [undefined, "", 7, "Not An Engine", "../x"]) assert.equal(normalizeTranslationSettings({ provider }).provider, "deepseek");
+  assert.deepEqual(normalizeTranslationSettings({ provider: "ollama", models: { ollama: "llama3.3" }, disabledProviders: ["ecdict"] }).models, { ollama: "llama3.3" });
+  assert.deepEqual(normalizeTranslationSettings({ provider: "ollama", disabledProviders: ["ecdict", "Not An Engine"] }).disabledProviders, ["ecdict"]);
   const dispose = registerTranslationEngine({
     engine: "ollama",
     label: { "zh-CN": "本地 Ollama", en: "Local Ollama" },
@@ -138,7 +140,7 @@ test("registered custom translation engines are accepted by settings normalizati
   } finally {
     dispose();
   }
-  assert.equal(normalizeTranslationSettings({ provider: "ollama" }).provider, "deepseek");
+  assert.equal(normalizeTranslationSettings({ provider: "ollama" }).provider, "ollama");
 
   const registry = createEngineRegistry();
   let notified = 0;
