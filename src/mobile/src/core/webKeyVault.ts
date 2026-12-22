@@ -3,6 +3,7 @@ import { WebKeyError, type KeyVault, type LegacyIdentity } from "./webIdentity.t
 const DB_NAME = "fuyu-keys";
 const STORE = "keys";
 const IDENTITY = "identity.v1";
+const STORAGE_REFUSED = new Set(["SecurityError", "InvalidStateError"]);
 
 function request<T>(work: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -11,14 +12,19 @@ function request<T>(work: IDBRequest<T>): Promise<T> {
   });
 }
 
-function open(): Promise<IDBDatabase> {
-  const factory = globalThis.indexedDB;
-  if (!factory) return Promise.reject(new WebKeyError("WEB_KEY_NOT_KEPT"));
-  const opening = factory.open(DB_NAME, 1);
-  opening.onupgradeneeded = () => {
-    if (!opening.result.objectStoreNames.contains(STORE)) opening.result.createObjectStore(STORE);
-  };
-  return request(opening);
+async function open(): Promise<IDBDatabase> {
+  try {
+    const factory = globalThis.indexedDB;
+    if (!factory) throw new WebKeyError("WEB_KEY_NOT_KEPT");
+    const opening = factory.open(DB_NAME, 1);
+    opening.onupgradeneeded = () => {
+      if (!opening.result.objectStoreNames.contains(STORE)) opening.result.createObjectStore(STORE);
+    };
+    return await request(opening);
+  } catch (error) {
+    if (STORAGE_REFUSED.has((error as { name?: string } | null)?.name ?? "")) throw new WebKeyError("WEB_KEY_NOT_KEPT", error);
+    throw error;
+  }
 }
 
 async function withStore<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {

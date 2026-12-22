@@ -98,7 +98,7 @@ const enabledPrefs = { enabled: true };
 
 test("hiding notification content is only kept once the extensions have it", async () => {
   let works = true;
-  const { controller, prefs } = rig({ applyHideBody: async () => works });
+  const { controller, prefs } = rig({ applyHideBody: async () => ({ ok: works, hidden: true }) });
   await controller.start();
   assert.equal(await controller.setHideBody(true), true);
   assert.equal(prefs.get().hideBody, true);

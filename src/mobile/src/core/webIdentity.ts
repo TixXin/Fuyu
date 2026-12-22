@@ -53,7 +53,13 @@ async function publicKeyOf(text: string): Promise<CryptoKey> {
 }
 
 async function identityOf(record: VaultRecord): Promise<Identity> {
-  return { publicKey: record.publicKey, keys: { privateKey: record.privateKey, publicKey: await publicKeyOf(record.publicKey) } };
+  try {
+    const publicKey = await publicKeyOf(record.publicKey);
+    await subtle().deriveBits({ name: CURVE.name, public: publicKey }, record.privateKey, 256);
+    return { publicKey: record.publicKey, keys: { privateKey: record.privateKey, publicKey } };
+  } catch (error) {
+    throw new WebKeyError("WEB_KEY_UNREADABLE", error);
+  }
 }
 
 async function generate(): Promise<VaultRecord> {
@@ -93,8 +99,9 @@ export async function loadWebIdentity(vault: KeyVault, legacy: LegacyIdentity): 
   const old = await importLegacy(legacy);
   try {
     const record = (await readVault(vault)) ?? (await keep(vault, old ?? (await generate())));
+    const identity = await identityOf(record);
     legacy.remove();
-    return await identityOf(record);
+    return identity;
   } catch (error) {
     if (old) return identityOf(old);
     throw error;

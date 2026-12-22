@@ -23,8 +23,9 @@ enum PushKeyVault {
     guard result == errSecSuccess else { throw PushKeyVaultError(status: result) }
   }
 
-  static func clear(group: String) {
-    SecItemDelete(item(group) as CFDictionary)
+  static func clear(group: String) throws {
+    let status = SecItemDelete(item(group) as CFDictionary)
+    guard status == errSecSuccess || status == errSecItemNotFound else { throw PushKeyVaultError(status: status) }
   }
 
   private static func item(_ group: String) -> [CFString: Any] {

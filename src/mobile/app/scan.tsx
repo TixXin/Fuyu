@@ -21,7 +21,6 @@ import { useScreenGuard } from "../src/ui/useScreenGuard.ts";
 const FRAME = 248;
 
 export default function ScanScreen() {
-  const guarded = useScreenGuard();
   const t = useText();
   const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
@@ -29,6 +28,7 @@ export default function ScanScreen() {
   const snap = useConnection();
   const [wrong, setWrong] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
+  const guarded = useScreenGuard(true, pasteOpen);
   const handled = useRef(false);
   const pasteTriggerRef = useFocusTarget();
   const busy = snap.pairing;

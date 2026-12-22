@@ -21,7 +21,7 @@ public class FuyuPushModule: Module {
     }
 
     Function("clearPushKeys") {
-      PushKeyVault.clear(group: self.sharedGroup)
+      try PushKeyVault.clear(group: self.sharedGroup)
     }
 
     OnCreate {

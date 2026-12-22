@@ -8,6 +8,7 @@ const require = createRequire(import.meta.url);
 const hardening = require("../../../src/mobile/plugins/withAndroidHardening.cjs");
 const { loadWebIdentity } = await import("../../../src/mobile/src/core/webIdentity.ts");
 const { indexedDbVault } = await import("../../../src/mobile/src/core/webKeyVault.ts");
+const { offlineNotice, sharedOfflineNotice } = await import("../../../src/mobile/src/core/offlineNotice.ts");
 const { webOriginProblem } = await import("../../../src/mobile/src/core/webOrigin.ts");
 const { externalPath } = await import("../../../src/mobile/src/core/externalLinks.ts");
 const { cleartextAllowed } = await import("../../../src/mobile/src/core/localCleartext.ts");
@@ -122,6 +123,57 @@ test("a browser that cannot keep the web key says so instead of handing out a th
   await assert.rejects(loadWebIdentity(memoryVault({ failAdd: true }), legacyStore(null)), { code: "WEB_KEY_NOT_KEPT" });
   await assert.rejects(loadWebIdentity(indexedDbVault(), legacyStore(null)), { code: "WEB_KEY_NOT_KEPT" });
   for (const code of ["WEB_KEY_UNREADABLE", "WEB_KEY_NOT_KEPT"]) assert.equal(errorKey(code), `err${code}`);
+});
+
+test("a private window that refuses IndexedDB is told the key cannot be kept, other open failures can be retried", async (t) => {
+  const before = Object.getOwnPropertyDescriptor(globalThis, "indexedDB");
+  t.after(() => {
+    if (before) Object.defineProperty(globalThis, "indexedDB", before);
+    else delete globalThis.indexedDB;
+  });
+  const refuse = (name) => ({
+    open() {
+      const request = { error: new DOMException("refused", name) };
+      queueMicrotask(() => request.onerror());
+      return request;
+    },
+  });
+  const throws = { open: () => { throw new DOMException("refused", "SecurityError"); } };
+  for (const [factory, code] of [
+    [refuse("SecurityError"), "WEB_KEY_NOT_KEPT"],
+    [refuse("InvalidStateError"), "WEB_KEY_NOT_KEPT"],
+    [throws, "WEB_KEY_NOT_KEPT"],
+    [refuse("UnknownError"), "WEB_KEY_UNREADABLE"],
+  ]) {
+    Object.defineProperty(globalThis, "indexedDB", { configurable: true, value: factory });
+    await assert.rejects(loadWebIdentity(indexedDbVault(), legacyStore(null)), { code });
+  }
+});
+
+test("a saved web key with a damaged public half is unreadable, and the old copy is kept until the new one works", async () => {
+  const good = memoryVault();
+  await loadWebIdentity(good, legacyStore(null));
+  for (const publicKey of ["", "AAAA", "%%%"]) {
+    const vault = memoryVault({ saved: { ...good.saved, publicKey } });
+    await assert.rejects(loadWebIdentity(vault, legacyStore(null)), { code: "WEB_KEY_UNREADABLE" });
+    const old = await createIdentity();
+    const legacy = legacyStore({ publicKey: old.publicKey, privateJwk: old.privateJwk });
+    assert.equal((await loadWebIdentity(vault, legacy)).publicKey, old.publicKey);
+    assert.notEqual(legacy.current, null);
+  }
+});
+
+test("a web key problem is named on the pages for several computers too, ahead of relay and removed-phone notices", () => {
+  const computer = (error, state = "offline") => ({ state, error });
+  for (const code of ["WEB_KEY_UNREADABLE", "WEB_KEY_NOT_KEPT"]) {
+    const notice = { titleKey: "webKeyTitle", bodyKey: `err${code}` };
+    assert.deepEqual(offlineNotice(code), notice);
+    assert.deepEqual(sharedOfflineNotice([computer("ROOM_FULL"), computer(code)], 0), notice);
+    assert.deepEqual(sharedOfflineNotice([computer("NOT_PAIRED"), computer(code)], 1), notice);
+  }
+  assert.equal(sharedOfflineNotice([computer("ROOM_FULL"), computer("TIMEOUT")], 0).bodyKey, "relayErrDevices");
+  assert.equal(sharedOfflineNotice([computer("ROOM_FULL"), computer("NOT_PAIRED")], 1), null);
+  assert.equal(offlineNotice("TIMEOUT"), null);
 });
 
 test("two tabs opened for the first time end up with the same web identity", async () => {

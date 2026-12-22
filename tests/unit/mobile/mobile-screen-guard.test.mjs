@@ -74,3 +74,39 @@ test("a failed native call does not block later changes", async () => {
   await settle();
   assert.deepEqual(calls, [true, false]);
 });
+
+test("after a failed native call the next sensitive part tries again instead of counting as covered", async () => {
+  const { calls, apply } = recorder({ failFirst: true });
+  const guard = createScreenGuard(apply, () => () => undefined);
+  const page = guard.hold();
+  assert.equal(await page.ready, false);
+  assert.equal(guard.state(), "failed");
+  const sheet = guard.hold();
+  assert.equal(await sheet.ready, true);
+  assert.equal(guard.state(), "ready");
+  assert.deepEqual(calls, [true, true]);
+});
+
+test("a failed native call is retried while a sensitive part is still shown, and turning the setting off unblocks it", async () => {
+  const waiting = [];
+  let works = false;
+  const guard = createScreenGuard(async () => {
+    if (!works) throw new Error("no activity");
+  }, (run) => {
+    waiting.push(run);
+    return () => waiting.splice(waiting.indexOf(run), 1);
+  });
+  const page = guard.hold();
+  assert.equal(await page.ready, false);
+  assert.equal(waiting.length, 1);
+  guard.setEnabled(false);
+  assert.equal(guard.state(), "ready");
+  assert.equal(waiting.length, 0);
+  guard.setEnabled(true);
+  await settle();
+  assert.equal(guard.state(), "failed");
+  works = true;
+  waiting.shift()();
+  await settle();
+  assert.equal(guard.state(), "ready");
+});

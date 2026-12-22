@@ -4,7 +4,7 @@ import { RefreshControl, ScrollView, SectionList, StyleSheet, Text, View } from 
 import { connection } from "../../core/connection.ts";
 import { localCache } from "../../core/localCache.ts";
 import { pickOldestSyncedAt, resolveCacheBannerTime } from "../../core/localCacheFormat.ts";
-import { pickRelayError, relayErrorNotice } from "../../core/selfHost.ts";
+import { sharedOfflineNotice } from "../../core/offlineNotice.ts";
 import { markSessionsBusy } from "../../core/sendQueue.ts";
 import { useConnection } from "../../core/useConnection.ts";
 import { useFleetRpc, type FleetRpcCache } from "../../core/useFleetRpc.ts";
@@ -92,7 +92,7 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
     const totalLoaded = computers.reduce((sum, item) => sum + (fleet.byDesktop[item.id]?.sessions?.length ?? 0), 0);
     const multiState = resolveMultiHomeState({ computers, hasAnySessions: totalLoaded > 0 });
     const multiBanner = resolveMultiOfflineBanner(computers);
-    const multiRelay = multiBanner.kind === "offline" && multiBanner.revokedCount === 0 ? relayErrorNotice(pickRelayError(computers)) : null;
+    const multiProblem = multiBanner.kind === "offline" ? sharedOfflineNotice(computers, multiBanner.revokedCount) : null;
     if (multiState.kind === "all-offline") {
       return (
         <ScrollView
@@ -118,8 +118,8 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
           ) : (
             <StateNotice
               kind="offline"
-              title={multiRelay ? t(multiRelay.titleKey) : t("multiAllOfflineTitle")}
-              body={multiRelay ? t(multiRelay.bodyKey) : multiBanner.kind === "offline" && multiBanner.revokedCount > 0 ? t("multiAllOfflineSomeRevokedBody", { count: multiBanner.revokedCount }) : t("multiAllOfflineBody")}
+              title={multiProblem ? t(multiProblem.titleKey) : t("multiAllOfflineTitle")}
+              body={multiProblem ? t(multiProblem.bodyKey) : multiBanner.kind === "offline" && multiBanner.revokedCount > 0 ? t("multiAllOfflineSomeRevokedBody", { count: multiBanner.revokedCount }) : t("multiAllOfflineBody")}
               action={{ label: t("stateReconnect"), onPress: () => void connection.reconnect() }}
               secondaryAction={{ label: t("stateManageComputers"), onPress: () => router.push("/computers") }}
             />
@@ -197,8 +197,8 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
             <StateNotice
               compact
               kind="offline"
-              title={multiRelay ? t(multiRelay.titleKey) : t("multiAllOfflineTitle")}
-              body={multiRelay ? t(multiRelay.bodyKey) : multiBanner.revokedCount > 0 ? t("multiAllOfflineSomeRevokedBody", { count: multiBanner.revokedCount }) : t("multiAllOfflineCachedBody")}
+              title={multiProblem ? t(multiProblem.titleKey) : t("multiAllOfflineTitle")}
+              body={multiProblem ? t(multiProblem.bodyKey) : multiBanner.revokedCount > 0 ? t("multiAllOfflineSomeRevokedBody", { count: multiBanner.revokedCount }) : t("multiAllOfflineCachedBody")}
               action={{ label: t("stateReconnect"), onPress: () => void connection.reconnect() }}
               secondaryAction={{ label: t("stateManageComputers"), onPress: () => router.push("/computers") }}
             />
@@ -215,7 +215,7 @@ export function SessionList({ palette, header, onScan }: { palette: Palette; hea
         groups={visibleGroups}
         header={multiHeader}
         hidePerSectionRevoked={multiBanner.kind === "all-revoked"}
-        hidePerSectionRelay={Boolean(multiRelay)}
+        hidePerSectionRelay={Boolean(multiProblem)}
         onRepair={openPair}
         isAsking={(item, id) => rowApproval(id, item.sessionId).ask?.item.key}
         emptyComponent={

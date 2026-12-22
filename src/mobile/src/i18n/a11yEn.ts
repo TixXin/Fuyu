@@ -7,6 +7,7 @@ export const a11yEn: Record<keyof typeof a11yZh, string> = {
   relayErrDevices: "Too many devices are connected to this computer or using this phone at once. Close other unused phones or browser tabs, then tap Reconnect.",
   relayErrIdleTitle: "Connection paused while idle",
   screenGuardTitle: "Block screenshots of sensitive pages",
+  screenGuardFailed: "Screenshots could not be blocked this time, so the input box was not opened. Fuyu keeps retrying. If it still does not open, turn this switch off under Settings → Security & appearance and try again.",
   screenGuardHint: "Pairing codes, the relay access code, approvals, the clipboard and your computer's screen cannot be captured and stay hidden in the recent apps view. Other pages can still be captured. Turn this off if you need a screenshot of those pages.",
   biometricSection: "Security",
   biometricTitle: "Confirm with Face ID / fingerprint before acting",

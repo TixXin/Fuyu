@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import { RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
 import { connection } from "../../core/connection.ts";
-import { relayErrorNotice } from "../../core/selfHost.ts";
+import { offlineNotice } from "../../core/offlineNotice.ts";
 import { linkKey } from "../../core/useConnection.ts";
 import { useText } from "../../i18n/useText.ts";
 import type { Palette } from "../../theme/tokens.ts";
@@ -36,7 +36,7 @@ function ComputerHeader({ palette, group, showRevokedCard, showRelayCard, onRepa
   const { computer } = group;
   const connecting = computer.state === "connecting";
   const revoked = !group.live && !connecting && isRevokedError(computer.error);
-  const relayNotice = !group.live && !connecting && !revoked ? relayErrorNotice(computer.error) : null;
+  const problemNotice = !group.live && !connecting && !revoked ? offlineNotice(computer.error) : null;
   const dot = group.live ? palette.success : connecting ? palette.wait : palette.danger;
   const status = group.live
     ? t(linkKey(computer.link))
@@ -71,13 +71,13 @@ function ComputerHeader({ palette, group, showRevokedCard, showRelayCard, onRepa
             action={onRepair ? { label: t("homeRepairAction"), onPress: onRepair } : undefined}
           />
         </View>
-      ) : relayNotice && showRelayCard ? (
+      ) : problemNotice && showRelayCard ? (
         <View style={styles.noticeFooter}>
           <StateNotice
             compact
             kind="offline"
-            title={t(relayNotice.titleKey)}
-            body={t(relayNotice.bodyKey)}
+            title={t(problemNotice.titleKey)}
+            body={t(problemNotice.bodyKey)}
             action={{ label: t("stateReconnect"), onPress: () => void connection.reconnect(computer.id) }}
           />
         </View>

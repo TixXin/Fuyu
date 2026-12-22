@@ -26,7 +26,7 @@ export default function SessionsScreen() {
   const snap = useConnection();
   const [pasteOpen, setPasteOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
-  const guarded = useScreenGuard(pasteOpen);
+  const guarded = useScreenGuard(pasteOpen, pasteOpen);
   const busy = snap.pairing && !snap.paired;
   const problem = errorKey(snap.error);
   const found = useFoundDesktops(snap.loaded && !snap.paired && !snap.demo);

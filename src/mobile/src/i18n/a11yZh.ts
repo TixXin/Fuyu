@@ -5,6 +5,7 @@ export const a11yZh = {
   relayErrDevices: "这台电脑或手机同时挂着太多连接。先关掉其他没在用的手机或网页窗口，再点重连。",
   relayErrIdleTitle: "连接长时间未活动",
   screenGuardTitle: "敏感页面禁止截屏",
+  screenGuardFailed: "这次没能禁止截屏，所以先没打开输入框，正在自动重试。一直不行的话，可以在 设置 → 安全与外观 里关掉这个开关再打开。",
   screenGuardHint: "配对码、自建中转的访问码、审批内容、剪贴板和电脑画面不能截屏，多任务界面也看不到。其他页面照常能截图；要截这些页面时可以先关掉。",
   biometricSection: "安全",
   biometricTitle: "操作电脑前用面容 ID / 指纹确认",

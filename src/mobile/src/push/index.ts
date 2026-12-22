@@ -1,4 +1,5 @@
 import { AppState } from "react-native";
+import { readPairedList } from "../core/pairStore.ts";
 import { resyncPushKeys } from "../core/pushKeys.ts";
 import { connection } from "../core/connection.ts";
 import { en } from "../i18n/en.ts";
@@ -43,7 +44,7 @@ export const pushController = createPushController({
   },
   localText,
   liveSupported: () => readLiveSupport().supported,
-  applyHideBody: resyncPushKeys,
+  applyHideBody: () => resyncPushKeys(readPairedList),
   onDismissAll: () => liveActivityManager.onNotificationsCleared(),
 });
 

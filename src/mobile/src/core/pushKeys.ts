@@ -4,34 +4,54 @@ import { ensureDevice, ensureIdentity } from "./identity.ts";
 import type { PairedDesktop } from "./pairStore.ts";
 import { fuyuPush } from "./pushNative.ts";
 
-let queue: Promise<unknown> = Promise.resolve();
-let latest: readonly PairedDesktop[] = [];
+type Desktops = readonly Pick<PairedDesktop, "desktop">[];
+export type Saved = { ok: boolean; hidden: boolean | null };
 
-async function write(list: readonly PairedDesktop[]) {
+let queue: Promise<unknown> = Promise.resolve();
+let latest: Desktops | null = null;
+let hidden: boolean | null = null;
+
+async function save(list: Desktops, orClear: boolean): Promise<boolean> {
   const [identity, device] = await Promise.all([ensureIdentity(), ensureDevice(), prefsStore.load()]);
   const desktops = [];
   for (const { desktop } of list) {
     const key = await derivePushKey(identity.keys.privateKey, desktop.publicKey).catch(() => null);
     if (key) desktops.push({ id: desktop.id, key: toBase64Url(key) });
   }
-  fuyuPush?.setPushKeys?.(JSON.stringify({ deviceId: device.id, desktops, hideBody: prefsStore.get().hideBody }));
+  const hideBody = prefsStore.get().hideBody;
+  try {
+    fuyuPush?.setPushKeys?.(JSON.stringify({ deviceId: device.id, desktops, hideBody }));
+  } catch (error) {
+    if (!orClear || !hideBody || hidden === true || !fuyuPush?.clearPushKeys) throw error;
+    fuyuPush.clearPushKeys();
+  }
+  return hideBody;
 }
 
-function enqueue(): Promise<boolean> {
-  if (!fuyuPush?.setPushKeys) return Promise.resolve(false);
-  const next = queue.then(() => write(latest)).then(
-    () => true,
-    () => false,
-  );
+function enqueue(reread?: () => Promise<Desktops>): Promise<Saved> {
+  if (!fuyuPush?.setPushKeys) return Promise.resolve({ ok: false, hidden });
+  const next = queue.then(async (): Promise<Saved> => {
+    try {
+      if (!latest && reread) {
+        const read = await reread();
+        latest ??= read;
+      }
+      if (!latest) return { ok: false, hidden };
+      hidden = await save(latest, Boolean(reread));
+      return { ok: true, hidden };
+    } catch {
+      return { ok: false, hidden };
+    }
+  });
   queue = next;
   return next;
 }
 
-export function syncPushKeys(list: readonly PairedDesktop[]): Promise<boolean> {
+export function syncPushKeys(list: Desktops): Promise<boolean> {
   latest = list;
-  return enqueue();
+  return enqueue().then(({ ok }) => ok);
 }
 
-export function resyncPushKeys(): Promise<boolean> {
-  return enqueue();
+export function resyncPushKeys(reread: () => Promise<Desktops>): Promise<Saved> {
+  return enqueue(reread);
 }
