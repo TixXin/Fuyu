@@ -21,7 +21,7 @@ export function removedDependencies(before, after) {
   return [...before].filter((name) => !after.has(name));
 }
 
-function refreshDependencies(main, before, after) {
+export function refreshDependencies(main, before, after) {
   const changed = tryGit(["diff", "--name-only", before, after], main).out.split("\n");
   if (!lockfileChanged(changed)) return;
   const removed = removedDependencies(dependencyNames(main, before), dependencyNames(main, after));
@@ -58,9 +58,9 @@ function reportBlocked({ conflicts = [], blocked = [], moved = false, busy = nul
   return 0;
 }
 
-function bringUp(main, upstream) {
+export function bringUp(main, upstream, label = upstream) {
   try {
-    return syncAround(main, upstream);
+    return syncAround(main, upstream, label);
   } catch (error) {
     return { ok: false, failed: error.message.trim().split("\n").slice(0, 3).join(" "), stopped: true };
   }

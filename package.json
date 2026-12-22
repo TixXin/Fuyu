@@ -77,7 +77,8 @@
     "mq:commit-part": "node scripts/mq/mq.mjs commit-part",
     "mq:postmerge-check": "node scripts/mq/mq.mjs postmerge-check",
     "mq:autoland": "node scripts/mq/mq.mjs autoland",
-    "mq:bring": "node scripts/mq/mq.mjs bring"
+    "mq:bring": "node scripts/mq/mq.mjs bring",
+    "mq:peer": "node scripts/mq/mq.mjs peer"
   },
   "dependencies": {
     "@fuyu/plugin-base": "workspace:*",

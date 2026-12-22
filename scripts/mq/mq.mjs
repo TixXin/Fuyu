@@ -6,6 +6,7 @@ import { checkCommit } from "./checkCommit.mjs";
 import { checkPush } from "./checkPush.mjs";
 import { commitPart } from "./commitPart.mjs";
 import { land, pendingCommits } from "./land.mjs";
+import { followCommand, peerCommand } from "./peer.mjs";
 import { postmergeCheckCommand } from "./postmergeCheck.mjs";
 import { INTEGRATION_BRANCH, tryGit } from "./settings.mjs";
 import { sync } from "./sync.mjs";
@@ -80,6 +81,8 @@ const HELP = [
   "  autoland [--dry-run] [--max-age <分钟>] [--max-commits <个数>]   推手的固定步骤：到门槛就 verify（需要时）、land、wait、关 issue、记 land-log，挂了写报警叫推手",
   "      --install / --uninstall   装上或去掉每 10 分钟跑一次的定时任务（Mac 用 launchd，Windows 用计划任务）",
   "  bring [<克隆目录>] [--dry-run]   把独立克隆里的提交搬回主工作区的本地 main，提交号不变；退出码 3 先在克隆里 pull --rebase，4 等别人提交，75 过一分钟再试",
+  "  peer                    和另一台机器的本地 main 互相同步，提交号不变、不经 GitHub；对方地址写在 git config fuyu.peer（<ssh 主机>:<仓库目录>），没写就什么都不做",
+  "  peer-follow             对方那台由 peer 经 ssh 调用，不手动跑",
   "  check-push、check-commit  git 钩子用",
   "",
   "任何命令带 --help 或 -h，以及不带参数的 land、commit-part，都只显示这份说明。",
@@ -167,6 +170,8 @@ const COMMANDS = {
   verify: (args) => verifyCommand(args),
   autoland: (args) => autolandCommand(args),
   bring: (args) => bring(args),
+  peer: () => peerCommand(),
+  "peer-follow": (args) => followCommand(option(args, "--repo")),
   "check-push": () => checkPush(),
   "check-commit": () => checkCommit(),
 };
