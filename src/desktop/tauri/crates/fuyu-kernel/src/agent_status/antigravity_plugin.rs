@@ -124,7 +124,10 @@ pub fn hooks_state(env: &HookEnv) -> HookInstallState {
         _ => HookInstallState::Outdated,
     };
     match (state, env.running_script.parent()) {
-        (HookInstallState::Current, Some(app_dir)) if antigravity_statusline::never_installed(&gemini, app_dir) => {
+        (HookInstallState::Current, Some(app_dir))
+            if antigravity_statusline::never_installed(&gemini, app_dir)
+                || antigravity_statusline::script_outdated(&gemini, app_dir) =>
+        {
             HookInstallState::Outdated
         }
         _ => state,

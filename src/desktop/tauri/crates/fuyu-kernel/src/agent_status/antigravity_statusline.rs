@@ -123,12 +123,20 @@ pub fn never_installed(gemini_dir: &Path, app_dir: &Path) -> bool {
     if !cli_installed(gemini_dir) || app_dir.join(INSTALLED_FILE_NAME).exists() {
         return false;
     }
-    let ours = fs::read_to_string(settings_path(gemini_dir))
+    !in_use(gemini_dir)
+}
+
+pub fn script_outdated(gemini_dir: &Path, app_dir: &Path) -> bool {
+    let installed = fs::read_to_string(app_dir.join(SCRIPT_FILE_NAME)).ok();
+    in_use(gemini_dir) && super::hooks_state::script_outdated(installed.as_deref(), SCRIPT, true)
+}
+
+fn in_use(gemini_dir: &Path) -> bool {
+    fs::read_to_string(settings_path(gemini_dir))
         .ok()
         .and_then(|text| parse(&text).ok())
         .and_then(|config| config["statusLine"]["command"].as_str().map(is_ours))
-        .unwrap_or(false);
-    !ours
+        .unwrap_or(false)
 }
 
 pub fn is_ours(command: &str) -> bool {

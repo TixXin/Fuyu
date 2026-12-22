@@ -10,8 +10,11 @@ use std::{
 
 use serde_json::{json, Value};
 
+use super::antigravity_statusline::{NEXT_FILE_NAME, SCRIPT_FILE_NAME, SNAPSHOT_FILE_NAME};
 use super::command_flags::CREATE_NO_WINDOW;
-use super::{install_agent_hook_scripts, AGENT_STATUS_FILE_NAME, AGENT_STATUS_SCRIPT_FILE_NAME};
+use super::{
+    install_agent_hook_scripts, AGENT_SESSION_SCRIPT_FILE_NAME, AGENT_STATUS_FILE_NAME, AGENT_STATUS_SCRIPT_FILE_NAME,
+};
 
 fn app_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("fuyu 钩子&'x [{name}] {}", std::process::id()));
@@ -97,5 +100,41 @@ fn the_status_script_still_saves_after_another_hook_was_killed_holding_the_lock(
     open.wait().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(read_json(&dir.join(AGENT_STATUS_FILE_NAME))["codex"]["phase"], json!("completed"));
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn scripts_that_read_input_leave_the_terminals_code_page_alone() {
+    let dir = app_dir("console");
+    let input = dir.join("input.json");
+    let code_pages_after = |script: &str, args: &str, text: &str| {
+        fs::write(&input, text).unwrap();
+        let line = format!(
+            "chcp 437 >nul & powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"{}\" {args} < \"{}\" & \
+             powershell.exe -NoProfile -Command \"[Console]::InputEncoding.CodePage; [Console]::OutputEncoding.CodePage\"",
+            dir.join(script).display(),
+            input.display()
+        );
+        let mut command = Command::new("cmd.exe");
+        command.raw_arg(format!("/d /s /c \"{line}\""));
+        let out = quiet(&mut command, CREATE_NO_WINDOW).spawn().unwrap().wait_with_output().unwrap();
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+
+    let session = json!({ "session_id": "s-1", "cwd": "D:\\项目😀", "source": "startup" }).to_string();
+    let after = code_pages_after(AGENT_SESSION_SCRIPT_FILE_NAME, "codex start", &session);
+    assert_eq!(after.split_whitespace().collect::<Vec<_>>(), ["437", "437"]);
+    assert_eq!(read_json(&dir.join("agent-sessions").join("s-1.json"))["cwd"], json!("D:\\项目😀"));
+
+    let gemini = dir.join("gemini");
+    fs::create_dir_all(gemini.join("antigravity-cli")).unwrap();
+    super::antigravity_statusline::install(&gemini, &dir).unwrap();
+    fs::write(dir.join(NEXT_FILE_NAME), "echo 状态行").unwrap();
+    let line = json!({ "conversation_id": "对话", "context_window": { "context_window_size": 5 } }).to_string();
+    let after = code_pages_after(SCRIPT_FILE_NAME, "", &line);
+    let words: Vec<&str> = after.split_whitespace().collect();
+    assert_eq!(words[words.len() - 2..], ["437", "437"]);
+    assert!(words.len() > 2, "the wrapped status line is still shown");
+    assert_eq!(fs::read_to_string(dir.join(SNAPSHOT_FILE_NAME)).unwrap(), line);
     fs::remove_dir_all(&dir).unwrap();
 }
