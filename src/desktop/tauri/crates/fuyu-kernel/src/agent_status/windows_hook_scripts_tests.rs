@@ -202,3 +202,38 @@ fn hooks_that_fire_together_each_save_their_input() {
     }
     fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn hooks_run_from_a_folder_named_like_an_environment_variable() {
+    use super::codex_hooks::{agent_running_command, agent_running_command_with, agent_status_command};
+    use super::harness::HookEnv;
+
+    for name in ["a%TEMP%b", "100% %TEMP% c"] {
+        let dir = std::env::temp_dir().join(format!("fuyu-percent-{}", std::process::id())).join(name);
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        install_agent_hook_scripts(&dir).unwrap();
+        let running = dir.join(AGENT_RUNNING_SCRIPT_FILE_NAME);
+        let status = dir.join(AGENT_STATUS_SCRIPT_FILE_NAME);
+        let through_cmd = |command: &str| {
+            let mut shell = Command::new("cmd.exe");
+            shell.raw_arg(format!("/C {command}"));
+            let out = feed(quiet(&mut shell, CREATE_NO_WINDOW).spawn().unwrap(), "{\"session_id\":\"s\"}\r\n").wait_with_output().unwrap();
+            assert!(out.status.success() && out.stderr.is_empty(), "{command}: {out:?}");
+        };
+        through_cmd(&agent_running_command(&running, "codex"));
+        assert!(dir.join("agent-codex-running.flag").is_file(), "{name}");
+        through_cmd(&agent_status_command(&status, "codex", "completed"));
+        assert_eq!(read_json(&dir.join(AGENT_STATUS_FILE_NAME))["codex"]["phase"], json!("completed"), "{name}");
+        through_cmd(&agent_running_command_with(&running, "codex", "notification"));
+        assert_eq!(fs::read_dir(dir.join("agent-notifications")).unwrap().count(), 1, "{name}");
+
+        let config = super::copilot_hooks::hooks_config(&HookEnv { home_dir: &dir, running_script: &running, status_script: &status });
+        let mut shell = Command::new("powershell.exe");
+        shell.args(["-NoProfile", "-Command", config["hooks"]["UserPromptSubmit"][0]["powershell"].as_str().unwrap()]);
+        let out = feed(quiet(&mut shell, CREATE_NO_WINDOW).spawn().unwrap(), "{}\r\n").wait_with_output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert!(dir.join("agent-copilot-running.flag").is_file(), "{name}");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+}

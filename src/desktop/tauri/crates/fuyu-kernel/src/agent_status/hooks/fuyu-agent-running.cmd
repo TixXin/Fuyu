@@ -1,5 +1,5 @@
 @echo off
-setlocal
+setlocal DisableDelayedExpansion
 if /I "%FUYU_AGENT_STATUS%"=="off" exit /b 0
 
 set "PROVIDER=%~1"

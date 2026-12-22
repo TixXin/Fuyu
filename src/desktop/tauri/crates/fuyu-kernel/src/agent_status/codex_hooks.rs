@@ -354,24 +354,33 @@ pub fn is_codex_nested_hook_header_for(header: &str, hook_path: &str) -> bool {
     header == format!("[[{hook_path}.hooks]]")
 }
 
+pub fn cmd_would_expand(path: &str) -> bool {
+    path.matches('%').count() > 1
+}
+
+#[cfg(windows)]
+fn guarded_cmd(script_path: &Path, runner: &str, args: &str) -> String {
+    let script = script_path.to_string_lossy();
+    if !cmd_would_expand(&script) {
+        return format!("cmd.exe /d /s /c \"if exist \"{script}\" ({runner}\"{script}\" {args}) else exit /b 0\"");
+    }
+    let script = script.replace('^', "^^").replace('!', "^!").replace('%', "!FUYU_PERCENT!");
+    format!("cmd.exe /d /v:on /s /c \"set \"FUYU_PERCENT=%\" & if exist \"{script}\" ({runner}\"{script}\" {args}) else exit /b 0\"")
+}
+
 #[cfg(windows)]
 pub fn agent_running_command(script_path: &Path, provider: &str) -> String {
-    let script = script_path.to_string_lossy();
-    format!("cmd.exe /d /s /c \"if exist \"{script}\" (\"{script}\" {provider}) else exit /b 0\"")
+    guarded_cmd(script_path, "", provider)
 }
 
 #[cfg(windows)]
 pub fn agent_running_command_with(script_path: &Path, provider: &str, arg: &str) -> String {
-    let script = script_path.to_string_lossy();
-    format!("cmd.exe /d /s /c \"if exist \"{script}\" (\"{script}\" {provider} {arg}) else exit /b 0\"")
+    guarded_cmd(script_path, "", &format!("{provider} {arg}"))
 }
 
 #[cfg(windows)]
 pub fn agent_status_command(script_path: &Path, provider: &str, phase: &str) -> String {
-    let script = script_path.to_string_lossy();
-    format!(
-        "cmd.exe /d /s /c \"if exist \"{script}\" (powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"{script}\" {provider} {phase}) else exit /b 0\""
-    )
+    guarded_cmd(script_path, "powershell.exe -NoProfile -ExecutionPolicy Bypass -File ", &format!("{provider} {phase}"))
 }
 
 #[cfg(not(windows))]

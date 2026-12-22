@@ -1,6 +1,7 @@
 use serde_json::{json, Map, Value};
 use std::{fs, path::Path};
 
+use super::codex_hooks::cmd_would_expand;
 use super::{
     write_text_file, AGENT_APPROVAL_SCRIPT_FILE_NAME, AGENT_RUNNING_NOTIFICATION_ARG, AGENT_SESSION_SCRIPT_FILE_NAME,
 };
@@ -197,15 +198,16 @@ pub fn powershell_literal(text: &str) -> String {
     quoted
 }
 
-#[cfg(any(windows, test))]
 fn powershell_quoted(text: &str) -> String {
     if !text.is_empty() && text.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')) {
         return text.to_string();
     }
     let literal = powershell_literal(text);
-    if !text.contains(['$', '`', '"']) {
+    let expands = cmd_would_expand(text);
+    if !expands && !text.contains(['$', '`', '"']) {
         return literal;
     }
+    let literal = if expands { literal.replace('%', "'+[char]37+'") } else { literal };
     let spelled = literal.replace('$', "'+[char]36+'").replace('`', "'+[char]96+'").replace('"', "'+[char]34+'");
     format!("({spelled})")
 }
@@ -218,9 +220,18 @@ fn guarded_powershell_command(script_path: &Path, rest: &[&str]) -> String {
     format!("powershell.exe -NoProfile -ExecutionPolicy Bypass -Command \"if (Test-Path -LiteralPath {script}) {{ & {script}{args} }}\"")
 }
 
+pub fn powershell_batch_call(script: &str, args: &str) -> String {
+    format!("Set-Item Env:FUYU_HOOK {}; & cmd.exe /d /v:on /c '!FUYU_HOOK! {args}'", powershell_quoted(script))
+}
+
 #[cfg(windows)]
 pub fn claude_code_running_command(script_path: &Path, rest: &[&str]) -> String {
-    guarded_powershell_command(script_path, rest)
+    let text = script_path.to_string_lossy();
+    if !cmd_would_expand(&text) {
+        return guarded_powershell_command(script_path, rest);
+    }
+    let run = powershell_batch_call(&text, &rest.join(" "));
+    format!("powershell.exe -NoProfile -ExecutionPolicy Bypass -Command \"if (Test-Path -LiteralPath {}) {{ {run} }}\"", powershell_quoted(&text))
 }
 
 #[cfg(windows)]

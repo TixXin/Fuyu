@@ -2,7 +2,8 @@ use std::{fs, path::Path};
 
 use serde_json::{json, Map, Value};
 
-use super::claude_hooks::{powershell_literal, APPROVAL_HOOK_TIMEOUT_SECONDS};
+use super::claude_hooks::{powershell_batch_call, powershell_literal, APPROVAL_HOOK_TIMEOUT_SECONDS};
+use super::codex_hooks::cmd_would_expand;
 use super::copilot::{home, PROVIDER};
 use super::harness::HookEnv;
 use super::hooks_state::HookInstallState;
@@ -65,7 +66,13 @@ fn bash_command(script: &Path, args: &[&str]) -> String {
 }
 
 fn powershell_command(kind: Script, script: &Path, args: &[&str]) -> String {
-    let quoted = powershell_literal(&script.to_string_lossy());
+    let path = script.to_string_lossy();
+    let quoted = powershell_literal(&path);
+    if matches!(kind, Script::Running) && cmd_would_expand(&path) {
+        let args = [PROVIDER].into_iter().chain(args.iter().copied()).collect::<Vec<_>>().join(" ");
+        let run = powershell_batch_call(&path, &args);
+        return format!("if (Test-Path -LiteralPath {quoted}) {{ {run}; exit $LASTEXITCODE }} else {{ exit 0 }}");
+    }
     let head = match kind {
         Script::Running => format!("& {quoted} {PROVIDER}"),
         Script::Status | Script::Approval => {
