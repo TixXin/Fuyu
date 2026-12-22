@@ -14,7 +14,8 @@ fn grew(before: u64, after: u64) -> u64 {
     if after >= before {
         after - before
     } else if before < U32_SPAN {
-        after + U32_SPAN - before
+        let wrapped = after + U32_SPAN - before;
+        if wrapped < U32_SPAN / 2 { wrapped } else { 0 }
     } else {
         0
     }
@@ -48,6 +49,13 @@ mod tests {
         let after = Counters::from([("en0".into(), (100, 3_000)), ("utun3".into(), (9_999, 9_999))]);
         assert_eq!(network_rate(&before, &after, 2.0), Some((100.0, 1_000.0)));
         assert_eq!(network_rate(&before, &after, 0.0), None);
+    }
+
+    #[test]
+    fn a_network_card_that_starts_counting_again_is_not_a_burst_of_traffic() {
+        let before = Counters::from([("7".into(), (1_000_000_000, 50_000_000))]);
+        let after = Counters::from([("7".into(), (2_000, 1_000))]);
+        assert_eq!(network_rate(&before, &after, 1.0), Some((0.0, 0.0)));
     }
 
     #[test]
