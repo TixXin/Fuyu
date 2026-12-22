@@ -70,8 +70,9 @@ export function resume(cwd) {
     return { ok: true };
   }
   if (journalBusy(journal)) return { ok: false, busy: `另一轮同步，pid ${journal.pid}` };
-  if (!waitForIndex(cwd)) return { ok: false, unfinished: true, busy: "index.lock" };
-  if (!tryGit(["merge-base", "--is-ancestor", journal.merged, "HEAD"], cwd).ok) {
+  const mainMoved = () => tryGit(["merge-base", "--is-ancestor", journal.merged, "HEAD"], cwd).ok;
+  if (!waitForIndex(cwd)) return { ok: false, unfinished: mainMoved(), busy: "index.lock" };
+  if (!mainMoved()) {
     clearHalfWritten(cwd, journal);
     closeJournal(cwd);
     return { ok: true };
