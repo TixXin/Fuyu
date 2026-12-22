@@ -16,6 +16,10 @@ export function runForUser(fn) {
   return scopeRun(scope, true, fn);
 }
 
+export function runUnmarked(fn) {
+  return scopeRun(scope, false, fn);
+}
+
 export function markKernelCaller(caller) {
   weakSetAdd(kernelCallers, caller);
 }
