@@ -76,7 +76,9 @@ test("waking by id gives up without pusher.json, when the process never shows up
   assert.match(wakeById("m", { dir, env, spawn: failed.spawn, isAlive: () => true }).why, /按名字「\[推手\] 推 PR 与发版」发送没成功/);
 });
 
-test("the chain tries the id, then the name, and pushes Bark only when both fail", () => {
+test("the chain tries the id, then the name, and keeps the phone quiet the first time both fail", (t) => {
+  const { dir } = setup(t);
+  const ref = { file: "land-alert.json" };
   const order = [];
   const step = (name, ok) => () => {
     order.push(name);
@@ -86,15 +88,15 @@ test("the chain tries the id, then the name, and pushes Bark only when both fail
     order.push(`bark:${summary}`);
     return true;
   };
-  assert.deepEqual(wakeLander("/d", "m", "s", { env: {}, byId: step("id", true), byName: step("name", true), bark }), { ok: true, via: "id", tried: [] });
+  assert.deepEqual(wakeLander(dir, "m", "s", { ref, env: {}, byId: step("id", true), byName: step("name", true), bark }), { ok: true, via: "id", tried: [] });
   assert.deepEqual(order.splice(0), ["id"]);
-  assert.equal(wakeLander("/d", "m", "s", { env: {}, byId: step("id", false), byName: step("name", true), bark }).via, "name");
+  assert.equal(wakeLander(dir, "m", "s", { ref, env: {}, byId: step("id", false), byName: step("name", true), bark }).via, "name");
   assert.deepEqual(order.splice(0), ["id", "name"]);
-  const missed = wakeLander("/d", "m", "CI 没过", { env: {}, byId: step("id", false), byName: step("name", false), bark });
-  assert.deepEqual(missed, { ok: false, tried: ["id 不行", "name 不行"], barked: true });
-  assert.deepEqual(order.splice(0), ["id", "name", "bark:CI 没过"]);
-  assert.equal(wakeNote(missed), "没叫醒推手会话（id 不行；name 不行），已推 Bark");
-  assert.deepEqual(wakeLander("/d", "m", "s", { env: { FUYU_AUTOLAND_NO_WAKE: "1" }, byId: step("id", true), byName: step("name", true), bark }).tried, ["FUYU_AUTOLAND_NO_WAKE=1"]);
+  const missed = wakeLander(dir, "m", "CI 没过", { ref, env: {}, byId: step("id", false), byName: step("name", false), bark });
+  assert.deepEqual([missed.ok, missed.tried, missed.barked], [false, ["id 不行", "name 不行"], false]);
+  assert.deepEqual(order.splice(0), ["id", "name"]);
+  assert.equal(wakeNote(missed), "没叫醒推手会话（id 不行；name 不行），第 1 次没送到，先不推手机，下一轮再试");
+  assert.deepEqual(wakeLander(dir, "m", "s", { ref, env: { FUYU_AUTOLAND_NO_WAKE: "1" }, byId: step("id", true), byName: step("name", true), bark }).tried, ["FUYU_AUTOLAND_NO_WAKE=1"]);
   assert.deepEqual(order.splice(0), ["bark:s"]);
   assert.match(wakePrompt("[推手]", "hello"), /starts with "\[推手\]"[\s\S]*<<<\nhello\n>>>/);
 });

@@ -29,14 +29,24 @@ land 从 git 的 pre-push 钩子里跑检查，环境里带着 `GIT_DIR` 等变�
 4. 常规改动：`mq:land --yes --unverified --upto <最新提交>`，正文按提交自动生成，再前台 `mq:wait`。改了 `src/desktop/tauri`：先 `mq:verify <提交>`，过了再推。碰了受保护路径（`.github`、`scripts/mq|heavy|release|gate|githooks`、capabilities）：开始验证时就走第 7 步的叫醒链路给推手发「请审 diff」（受保护文件清单、`git diff` 命令、开始时间、日志路径；不写报警文件），让人审和验证并行；验过也不推，再写 `kind: "review"` 报警，带 `startedAt`、`waitMinutes`、`verifyMinutes`，推手推完照抄进 land-log（「等待」写 `waitMinutes`，「用时」从 `startedAt` 算到合入）。
 5. 合入后：`mq:wait` 列出的还开着的 issue，gh 当前账号写过完成回复的（含「已完成」「修好」或提交号）就 `gh issue close`，没写的只通知；往 [land-log.md](land-log.md) 表头下插一行，autoland 自己用 `git commit -- docs/architecture/workflow/land-log.md` 单独提交（只带这个文件），跟下一批一起推；只改 `land-log.md` 的提交不算「攒批」，不会自己触发下一批，否则每推一批都会再引出一批。手动推的人自己补这一行并提交。
 6. 挂了或卡住（验证没过、推不上去、CI 挂、冲突、某一步超过时限）：不修、不重试，写 `~/.fuyu-dispatch/land-alert.json`（`at`、`kind`、`summary`、`pr`、`failed`、`batch`、`commits`、`log`、`file`）、`selfcheck.log` 一行和 land-log 一行故障（写明这一批到哪个提交），发系统通知，并叫醒推手会话。CI 挂了先不自动 `--upto` 截一刀，日志攒够了再定。
-7. 叫醒推手（`scripts/mq/autolandWake.mjs`）依次试三步，前一步成了就停，`selfcheck.log` 写明走的哪一步、前面为什么没成：
+7. 叫醒推手（`scripts/mq/autolandWake.mjs`）先按会话 ID、再按名字各试一次，前一步成了就停；都没成就记下来下一轮再试，不马上推手机。`selfcheck.log` 写明走的哪一步、前面为什么没成（带 `claude` 输出里说明原因的那一句，邮箱和密钥去掉，最长 160 字）：
    1. **按会话 ID**：读 `~/.fuyu-dispatch/pusher.json` 的推手 `local_` ID。无头 `claude -p` 的 SendMessage 不认 `local_` ID，也找不到已释放进程的桌面会话（12-10 实测），所以先查 `~/.claude/sessions/*.json` 里 `hostSessionId` 等于这个 ID、进程还活着的那一项；没有就 `open claude://claude.ai/epitaxy/<ID>` 让 Claude 桌面 App 打开它（实测 5 秒内拉起进程，**会把 App 窗口切到推手会话**），最多等 45 秒，再让 `claude -p --model haiku --allowedTools SendMessage` 按注册表里的确切名字发报警全文。只在 Mac 上拉起。
    2. **按名字**：`claude -p --model haiku --allowedTools ListAgents,SendMessage` 找名字以 `[推手]` 开头的会话（`FUYU_AUTOLAND_PUSHER` 可改）发全文，只对有进程的会话有效。
-   3. **Bark**：前两步都没成就一定推 Bark（`scripts/release/notify.mjs`，配置在 `~/.tauri/fuyu/bark.json`，`FUYU_BARK=0` 关掉），标题「浮屿 autoland 叫不醒推手」，正文「打开「<pusher.json 的 title>」处理：<摘要>」。
+   3. **没送到的下一轮重试**：消息记在 `~/.fuyu-dispatch/wake-state.json`（`scripts/mq/autolandPending.mjs`，坏了或读不出按没有处理），autoland 每一轮开头先重试，报警还在、这一轮提前返回时也试。报警处理了就不再发：报警文件删了、被换成别的报警（推手自己写的 `manual` 也算），或者这一批已经在 `origin/main`。推手自己按住的报警没有待发消息，不叫醒、不推手机。
 
-   `FUYU_AUTOLAND_NO_WAKE=1` 跳过前两步（Bark 照推）。推手处理完删掉 `land-alert.json`，下一轮自动恢复。
+   手机什么时候收到 Bark（`scripts/release/notify.mjs`，配置在 `~/.tauri/fuyu/bark.json`，`FUYU_BARK=0` 关掉）：
 
-**`pusher.json`**（不进仓库）：`{ "sessionId": "local_…", "title": "[推手] 推 PR 与发版", "updatedAt": "<ISO 时间>" }`，`sessionId` 是侧栏会话的 `local_` ID（`get_session self` 的 `sessionId`）。谁换新推手谁更新：新推手开张第一件事用自己的 ID 改写它（旧推手写交接时在交接文件里提醒），总管指定别的会话当推手时也一样。没有这个文件或 ID 不对，第 1 步失败，退到按名字和 Bark。
+   | 情况 | Bark |
+   |---|---|
+   | `claude` 命令行登录失效（和桌面 App 不是同一份登录，App 里会话正常也可能失效） | 马上推一次「Claude 登录失效」，写明在这台机器的终端跑 `claude auth login`；不再按名字试。同一次失效后面再有几个报警都不推，`claude` 又能用了才清掉记录，待发的消息自动补发 |
+   | 别的原因（额度用完、推手会话没开、超时） | 先不推；同一批连续至少 3 次、约 30 分钟都没送到，推一次「叫不醒推手」，正文是「打开「<pusher.json 的 title>」处理：<摘要>」和原因。同一批不重复推，后台接着重试 |
+   | 重试送到了，或报警已处理 | 不推 |
+
+   登录失效期间，以及推过「叫不醒推手」之后，重试不再打开 Claude 窗口，免得每 10 分钟抢一次焦点。请审 diff 的消息和贡献者每日任务的报警（`scripts/build/contributorsGuard.mjs`）走同一套。
+
+   `FUYU_AUTOLAND_NO_WAKE=1` 跳过前两步，每个报警直接推一次 Bark。推手处理完删掉 `land-alert.json`，下一轮自动恢复。
+
+**`pusher.json`**（不进仓库）：`{ "sessionId": "local_…", "title": "[推手] 推 PR 与发版", "updatedAt": "<ISO 时间>" }`，`sessionId` 是侧栏会话的 `local_` ID（`get_session self` 的 `sessionId`）。谁换新推手谁更新：新推手开张第一件事用自己的 ID 改写它（旧推手写交接时在交接文件里提醒），总管指定别的会话当推手时也一样。没有这个文件或 ID 不对，第 1 步失败，退到按名字，再不行就按上面的规则重试和推 Bark。
 
 每一轮各步的输出在 `~/.fuyu-dispatch/autoland-logs/`。`--dry-run` 只打印这一轮会做什么（有锁或报警时照样往下判断）。`--install` 装定时任务：Mac 写 `~/Library/LaunchAgents/com.tixxin.fuyu.autoland.plist`（launchd 用户代理，输出到 `~/.fuyu-dispatch/autoland.out.log`），Windows 建计划任务 `FuyuAutoland`；`--uninstall` 去掉。定时任务里没有交互登录的环境：`gh` 要已登录，转 winrel 的 ssh 密钥不能要口令。
 

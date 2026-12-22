@@ -7,6 +7,7 @@ import test from "node:test";
 import { autoland } from "../../../scripts/mq/autoland.mjs";
 import { alertMessage, raiseAlert, readAlert, reviewMessage } from "../../../scripts/mq/autolandAlert.mjs";
 import { autolandRequest, batchDue, batchKind, openReleasePr, failedChecks, hasDoneReply, insertLandLogRow, landLogRow, mergedIssues, mergedPr, v3Hold } from "../../../scripts/mq/autolandPlan.mjs";
+import { readWakeState, writeWakeState } from "../../../scripts/mq/autolandPending.mjs";
 import { launchdPlist, stableNode, windowsTaskArgs } from "../../../scripts/mq/autolandSchedule.mjs";
 
 for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
@@ -160,10 +161,10 @@ async function runAutoland({ root, dispatch, now = FIXED_NOW }, outputs = {}, op
   const alerts = [];
   const reviews = [];
   const closed = [];
-  const { openPrs, ...flags } = options;
+  const { openPrs, env = {}, ...flags } = options;
   const code = await autoland({ maxAgeMinutes: 60, maxCommits: 10, dryRun: false, ...flags }, {
     root,
-    env: { FUYU_DISPATCH_DIR: dispatch },
+    env: { FUYU_DISPATCH_DIR: dispatch, ...env },
     now: () => now,
     log: () => {},
     platform: "darwin",
@@ -222,6 +223,24 @@ test("nothing runs before the threshold, while an alert is open, or while v3-pro
   assert.deepEqual((await runAutoland(held)).calls, []);
   assert.match(readFileSync(path.join(held.dispatch, "selfcheck.log"), "utf8"), /等 E9 修完/);
   assert.deepEqual((await runAutoland(repoWith(t, { files: { "a.ts": "1\n" } }), {}, { dryRun: true })).calls, []);
+});
+
+test("a round that stops at an open alert still retries its unsent message; a dry run and a landed batch do not", async (t) => {
+  const repo = repoWith(t, { files: { "a.ts": "1\n" } });
+  const env = { FUYU_AUTOLAND_NO_WAKE: "1", FUYU_BARK: "0" };
+  const at = "2026-12-20T11:00:00.000Z";
+  mkdirSync(repo.dispatch, { recursive: true });
+  writeFileSync(path.join(repo.dispatch, "land-alert.json"), JSON.stringify({ at, summary: "上一批挂了" }));
+  writeWakeState(repo.dispatch, { login: null, pending: [{ file: "land-alert.json", at, summary: "上一批挂了", alert: "全文" }] });
+  await runAutoland(repo, {}, { env, dryRun: true });
+  assert.equal(readWakeState(repo.dispatch).pending[0].misses, 0);
+  assert.deepEqual((await runAutoland(repo, {}, { env })).calls, []);
+  assert.equal(readWakeState(repo.dispatch).pending[0].misses, 1);
+  const batch = execFileSync("git", ["rev-parse", "origin/main"], { cwd: repo.root, encoding: "utf8" }).trim();
+  writeFileSync(path.join(repo.dispatch, "land-alert.json"), JSON.stringify({ at, summary: "上一批挂了", batch }));
+  writeWakeState(repo.dispatch, { login: null, pending: [{ file: "land-alert.json", at, batch, summary: "上一批挂了", alert: "全文" }] });
+  await runAutoland(repo, {}, { env });
+  assert.deepEqual(readWakeState(repo.dispatch).pending, []);
 });
 
 test("Rust and protected batches start right away; protected ones ask for review as verify starts and alert after it", async (t) => {

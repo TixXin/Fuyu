@@ -3,7 +3,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import os from "node:os";
 import path from "node:path";
 import { formatMinutes } from "./autolandPlan.mjs";
-import { wakeLander, wakeNote } from "./autolandWake.mjs";
+import { retryWakes, wakeLander, wakeNote } from "./autolandWake.mjs";
 
 export const ALERT_FILE = "land-alert.json";
 
@@ -43,13 +43,13 @@ export function notify(title, text, { platform = process.platform, spawn = spawn
   return spawn("osascript", ["-e", `display notification ${quote(text)} with title ${quote(title)}`], { stdio: "ignore" }).status === 0;
 }
 
-export function raiseAlert(dir, alert, { now = new Date(), wake = (message, summary) => wakeLander(dir, message, summary), notifyUser = notify, log = console.log } = {}) {
+export function raiseAlert(dir, alert, { now = new Date(), wake = (message, summary, ref) => wakeLander(dir, message, summary, { ref, now }), notifyUser = notify, log = console.log } = {}) {
   mkdirSync(dir, { recursive: true });
   const file = path.join(dir, ALERT_FILE);
   const record = { at: now.toISOString(), ...alert, file };
   writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`);
   const message = alertMessage(record);
-  const woke = wake(message, alert.summary);
+  const woke = wake(message, alert.summary, { file: ALERT_FILE, at: record.at, batch: alert.batch });
   selfcheck(dir, `${alert.summary}${alert.pr ? ` PR #${alert.pr}` : ""}；${wakeNote(woke)}；日志 ${alert.log ?? "-"}`, now);
   notifyUser("浮屿 autoland", alert.summary);
   log(message);
@@ -69,10 +69,19 @@ export function reviewMessage(review) {
   ].join("\n");
 }
 
-export function requestReview(dir, review, { now = new Date(), wake = (message, summary) => wakeLander(dir, message, summary), log = console.log } = {}) {
+export function requestReview(dir, review, { now = new Date(), wake = (message, summary, ref) => wakeLander(dir, message, summary, { ref, now }), log = console.log } = {}) {
   const message = reviewMessage(review);
-  const woke = wake(message, review.summary);
+  const open = readAlert(dir);
+  const woke = wake(message, review.summary, { file: ALERT_FILE, at: open?.batch === review.batch ? open.at : null, batch: review.batch, review: true });
   selfcheck(dir, `${review.summary}；${wakeNote(woke)}；日志 ${review.log}`, now);
   log(message);
   return { woke };
+}
+
+export function retryAlerts(dir, { log = console.log, ...options } = {}) {
+  for (const { entry, woke } of retryWakes(dir, options)) {
+    const line = `重试叫醒（${entry.summary}）；${wakeNote(woke)}`;
+    if (woke.ok || woke.barked) selfcheck(dir, line, options.now);
+    log(`[autoland] ${line}`);
+  }
 }

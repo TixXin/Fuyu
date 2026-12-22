@@ -58,7 +58,7 @@ pnpm contributors:schedule --install | --uninstall | --status
   - **Windows**：计划任务 `FuyuContributors`（`schtasks /SC DAILY /ST 04:30`）。
   - **运行日志**：`~/.fuyu-dispatch/contributors.out.log`。
   - **只在推手那台装**：两台机器都装会各自生成数据、头像和横幅再分别推，后推的那边冲突。
-  - **失败后自愈与报警**（D260）：提交碰到别的会话拿着 `index.lock` 时等 5 秒重试，最多 6 次。本任务把写出的文件和内容摘要记在 `~/.fuyu-dispatch/contributors-state.json`；下次开头发现的未提交改动正好是自己上次留下、内容没被动过的，就接着跑并一起提交，别的改动照旧拒绝。连续失败 2 次写 `~/.fuyu-dispatch/contributors-alert.json`，同时记 `selfcheck.log`、发系统通知、叫醒推手（叫不醒推 Bark），不写 `land-alert.json`、不挡 autoland；跑成功一次就删掉报警文件、清零计数。
+  - **失败后自愈与报警**（D260）：提交碰到别的会话拿着 `index.lock` 时等 5 秒重试，最多 6 次。本任务把写出的文件和内容摘要记在 `~/.fuyu-dispatch/contributors-state.json`；下次开头发现的未提交改动正好是自己上次留下、内容没被动过的，就接着跑并一起提交，别的改动照旧拒绝。连续失败 2 次写 `~/.fuyu-dispatch/contributors-alert.json`，同时记 `selfcheck.log`、发系统通知、叫醒推手（叫不醒时的重试和 Bark 规则见 [land.md](../architecture/workflow/land.md)「脚本自动推」第 7 步），不写 `land-alert.json`、不挡 autoland；跑成功一次就删掉报警文件、清零计数。
   - **`generatedAt`** 用运行机器的本地日期。
 
 ## 置顶名册 issue
