@@ -126,6 +126,18 @@ fn a_settled_reminder_goes_away_even_while_it_is_snoozed() {
 }
 
 #[test]
+fn a_replaced_reminder_does_not_come_back_as_its_snoozed_copy() {
+    let mut queue = ReminderQueue::new();
+    queue.push(reminder("a", "todos"));
+    queue.act("a", ReminderAction::Snooze, 0);
+    let newer = Reminder { title: "newer".into(), ..reminder("a", "todos") };
+    queue.replace_source("todos", vec![newer.clone()]);
+    assert_eq!(queue.next_snooze(), None);
+    queue.bring_back(SNOOZE_MS);
+    assert_eq!(queue.shown(), [newer]);
+}
+
+#[test]
 fn clearing_a_source_also_drops_what_it_had_snoozed() {
     let mut queue = ReminderQueue::new();
     queue.push(reminder("a", "todos"));
