@@ -33,6 +33,7 @@ export const inject = {
 
 const PAGE_ID = "@fuyu/external-storage";
 const PROMPT_DURATION_MS = 15_000;
+const ANSWER_WITHIN_MS = 5000;
 const RETRY_MS = 8000;
 const MAX_RETRIES = 3;
 
@@ -180,6 +181,13 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
     }
   };
 
+  const answerSoon = async (work: Promise<unknown>): Promise<ExternalStorageState> => {
+    let cancel = () => {};
+    const waited = new Promise<void>((resolve) => (cancel = schedule(resolve, ANSWER_WITHIN_MS)));
+    await Promise.race([work, waited]).finally(() => cancel());
+    return snapshot();
+  };
+
   async function scanDrives(): Promise<ExternalStorageState> {
     if (scanning || disposed) return snapshot();
     scanning = true;
@@ -277,6 +285,40 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
   if (typeof effectHost.effect === "function") effectHost.effect(() => cleanup);
   else effectHost.on?.("dispose", cleanup);
 
+  const runOp = async (fn: () => Promise<void> | void) => {
+    busy = true;
+    notice = null;
+    publish();
+    try {
+      await fn();
+    } catch (error) {
+      notice = textFor(currentLocale()).opError(error instanceof Error ? error.message : String(error));
+    } finally {
+      busy = false;
+      loadCurrentEntries();
+      publish();
+    }
+  };
+
+  const runEject = async (target: ExternalDrive) => {
+    ejectingDriveId = target.id;
+    notice = null;
+    publish();
+    try {
+      const copy = textFor(currentLocale());
+      const result = await doEject(target);
+      if (result.ok) {
+        notice = copy.ejected(target.name);
+        await scanDrives();
+      } else {
+        notice = result.busy ? copy.ejectBusy(target.name) : copy.ejectFailed(target.name);
+      }
+    } finally {
+      ejectingDriveId = null;
+      publish();
+    }
+  };
+
   registerClientHandlers(ctx, {
     platform,
     hasShelf: shelf !== null,
@@ -297,48 +339,17 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
     getClipboard: () => clipboard,
     setClipboard: (item) => { clipboard = item; },
     setNotice: (text) => { notice = text; },
-    ensureInitialized: async () => { if (!initialized) await scanDrives(); },
-    scanDrives,
+    ensureInitialized: async () => { if (!initialized) await answerSoon(scanDrives()); },
+    scanDrives: () => answerSoon(scanDrives()),
     snapshot,
     reloadAndPublish: () => { loadCurrentEntries(); publish(); return snapshot(); },
-    wrapOp: async (fn) => {
-      busy = true;
-      notice = null;
-      publish();
-      try {
-        await fn();
-      } catch (error) {
-        notice = textFor(currentLocale()).opError(error instanceof Error ? error.message : String(error));
-      } finally {
-        busy = false;
-        loadCurrentEntries();
-        publish();
-      }
-      return snapshot();
-    },
+    wrapOp: async (fn) => (busy ? snapshot() : answerSoon(runOp(fn))),
     openLocal,
     dragPaths: (paths) => shelf!.drag({ paths }),
     addShelfPaths: async (paths) => { await shelf!.add({ paths }); },
     ejectDrive: async (id) => {
       const target = drives.find((d) => d.id === (id || activeDriveId));
-      if (!target || ejectingDriveId) return snapshot();
-      ejectingDriveId = target.id;
-      notice = null;
-      publish();
-      try {
-        const copy = textFor(currentLocale());
-        const result = await doEject(target);
-        if (result.ok) {
-          notice = copy.ejected(target.name);
-          await scanDrives();
-        } else {
-          notice = result.busy ? copy.ejectBusy(target.name) : copy.ejectFailed(target.name);
-        }
-      } finally {
-        ejectingDriveId = null;
-        publish();
-      }
-      return snapshot();
+      return target && !ejectingDriveId ? answerSoon(runEject(target)) : snapshot();
     },
     respondPrompt,
   });

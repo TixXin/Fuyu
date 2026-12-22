@@ -1,4 +1,5 @@
-import { cpSync, existsSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { existsSync, readdirSync, renameSync, statSync } from "node:fs";
+import { cp, rename, rm } from "node:fs/promises";
 import { basename, dirname, extname, join, parse, relative, resolve, sep } from "node:path";
 import type { ExternalStorageConfig } from "./config.ts";
 import type { Breadcrumb, ClipboardItem, ExternalDrive, FileKind, StorageEntry } from "./types.ts";
@@ -154,6 +155,15 @@ export function renameEntryOnDisk(
   return nextPath;
 }
 
+async function copyAll(src: string, target: string): Promise<void> {
+  try {
+    await cp(src, target, { recursive: true, force: false, errorOnExist: true });
+  } catch (error) {
+    if (!String((error as { code?: string } | null)?.code).includes("EEXIST")) await rm(target, { recursive: true, force: true }).catch(() => undefined);
+    throw error;
+  }
+}
+
 function uniqueDestPath(destDir: string, fileName: string, isDir: boolean): string {
   const initial = join(destDir, fileName);
   if (!existsSync(initial)) return initial;
@@ -165,12 +175,12 @@ function uniqueDestPath(destDir: string, fileName: string, isDir: boolean): stri
   throw new Error("already-exists");
 }
 
-export function pasteEntryOnDisk(
+export async function pasteEntryOnDisk(
   clipboard: ClipboardItem,
   destDir: string,
   drives: readonly ExternalDrive[],
   platform: string = process.platform,
-): string {
+): Promise<string> {
   const srcDrive = findOwningDrive(clipboard.path, drives, platform);
   const destDrive = findOwningDrive(destDir, drives, platform);
   if (!srcDrive || !destDrive) throw new Error("outside-drive");
@@ -184,25 +194,25 @@ export function pasteEntryOnDisk(
     if (normalizeForCompare(src, platform === "win32") === normalizeForCompare(directDest, platform === "win32")) return src;
     const target = uniqueDestPath(dir, base, clipboard.isDir);
     try {
-      renameSync(src, target);
+      await rename(src, target);
     } catch (error) {
       const code = (error as { code?: string } | null)?.code;
       if (code !== "EXDEV") throw error;
-      cpSync(src, target, { recursive: true, force: false, errorOnExist: true });
-      rmSync(src, { recursive: true, force: false });
+      await copyAll(src, target);
+      await rm(src, { recursive: true, force: false });
     }
     return target;
   }
   const target = uniqueDestPath(dir, base, clipboard.isDir);
-  cpSync(src, target, { recursive: true, force: false, errorOnExist: true });
+  await copyAll(src, target);
   return target;
 }
 
-export function deleteEntryOnDisk(
+export async function deleteEntryOnDisk(
   targetPath: string,
   drives: readonly ExternalDrive[],
   platform: string = process.platform,
-): void {
+): Promise<void> {
   const drive = findOwningDrive(targetPath, drives, platform);
   if (!drive) throw new Error("outside-drive");
   const full = resolve(targetPath);
@@ -210,7 +220,7 @@ export function deleteEntryOnDisk(
     throw new Error("cannot-modify-root");
   }
   if (!existsSync(full)) throw new Error("not-found");
-  rmSync(full, { recursive: true, force: false });
+  await rm(full, { recursive: true, force: false });
 }
 
 export function openSpec(targetPath: string, platform: string, reveal: boolean): { command: string; args: string[]; verbatim?: boolean } | null {

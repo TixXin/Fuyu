@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { listExternalDrives } from "../../../plugins/v3/official/external-storage/src/drives.ts";
 import { apply } from "../../../plugins/v3/official/external-storage/src/host.ts";
-import { openSpec } from "../../../plugins/v3/official/external-storage/src/ops.ts";
+import { openSpec, pasteEntryOnDisk } from "../../../plugins/v3/official/external-storage/src/ops.ts";
 import { runOfficialHost, settled } from "./officialHostHarness.mjs";
 
 const scratch = mkdtempSync(join(tmpdir(), "fuyu-ext-guard-"));
@@ -82,4 +82,40 @@ test("Windows opens a file whose name has shell characters as one path", () => {
   const spec = openSpec("E:\\R&D, 100%\\a & b.txt", "win32", false);
   assert.notEqual(spec.command.toLowerCase(), "cmd.exe");
   assert.deepEqual(spec, { command: "explorer.exe", args: ['"E:\\R&D, 100%\\a & b.txt"'], verbatim: true });
+});
+
+test("a slow eject answers the window in time and a second operation does not pile up", async (t) => {
+  const usb = makeDrive("slow");
+  let done = () => {};
+  let ejects = 0;
+  const host = start(t, {
+    listDrives: async () => [usb],
+    ejectDrive: () => {
+      ejects += 1;
+      return new Promise((resolve) => (done = resolve));
+    },
+  });
+  await host.call("getState");
+  let answered = null;
+  void host.call("ejectDrive", { id: usb.id }).then((state) => (answered = state));
+  await host.advance(5000);
+  assert.equal(answered?.ejectingDriveId, usb.id);
+  await host.call("ejectDrive", { id: usb.id });
+  assert.equal(ejects, 1);
+  done({ ok: false, busy: true, reason: "in-use" });
+  await settled();
+  assert.equal(host.published.at(-1).data.ejectingDriveId, null);
+  assert.ok(host.published.at(-1).data.notice);
+});
+
+test("a copy that fails halfway leaves nothing behind", { skip: process.platform === "win32" }, async () => {
+  const { chmodSync } = await import("node:fs");
+  const usb = makeDrive("partial");
+  mkdirSync(join(usb.root, "src"));
+  mkdirSync(join(usb.root, "out"));
+  writeFileSync(join(usb.root, "src", "a.txt"), "a");
+  writeFileSync(join(usb.root, "src", "b.txt"), "b");
+  chmodSync(join(usb.root, "src", "b.txt"), 0);
+  await assert.rejects(pasteEntryOnDisk({ mode: "copy", path: join(usb.root, "src"), name: "src", isDir: true }, join(usb.root, "out"), [usb]));
+  assert.deepEqual(readdirSync(join(usb.root, "out")), []);
 });

@@ -50,9 +50,14 @@ declare module "node:fs" {
   export function readdirSync(path: string, options: { withFileTypes: true }): Dirent[];
   export function statSync(path: string): Stats;
   export function renameSync(oldPath: string, newPath: string): void;
-  export function cpSync(src: string, dest: string, options?: { recursive?: boolean; force?: boolean; errorOnExist?: boolean }): void;
   export function rmSync(path: string, options?: { recursive?: boolean; force?: boolean }): void;
   export function watch(filename: string, listener?: (eventType: string, filename: string | null) => void): FSWatcher;
+}
+
+declare module "node:fs/promises" {
+  export function cp(src: string, dest: string, options?: { recursive?: boolean; force?: boolean; errorOnExist?: boolean }): Promise<void>;
+  export function rename(oldPath: string, newPath: string): Promise<void>;
+  export function rm(path: string, options?: { recursive?: boolean; force?: boolean }): Promise<void>;
 }
 
 declare module "node:path" {
