@@ -1656,3 +1656,23 @@ fn a_window_hidden_before_a_host_restart_can_be_typed_in_once_it_shows_again() {
     manager.open(&driver, PluginWindowOpenSpec { visible: Some(true), ..quiet }).unwrap();
     assert!(!driver.takes_focus_when_clicked(&quiet_label));
 }
+
+#[test]
+fn windows_of_a_plugin_that_sleeps_or_lost_its_trust_close_as_soon_as_the_next_host_is_ready() {
+    let manager = WindowManager::new();
+    let driver = FakeDriver::default();
+    let now = Instant::now();
+    for plugin in ["@ann/asleep", "@ann/distrusted", "@ann/held", "@ann/worker"] {
+        manager.open(&driver, owned(plugin, "w", "1")).unwrap();
+    }
+    manager.park(now);
+    let plugins = json!([
+        { "id": "@ann/asleep", "state": "dormant" },
+        { "id": "@ann/distrusted", "state": "loading", "tier": "restricted" },
+        { "id": "@ann/held", "state": "running", "heldClients": ["plugin-window"] },
+        { "id": "@ann/worker", "state": "loading", "tier": "worker" },
+    ]);
+    let closed: Vec<String> = manager.host_ready(now, &plugins).into_iter().map(|info| info.plugin_id).collect();
+    assert_eq!(closed, ["@ann/asleep", "@ann/distrusted", "@ann/held"]);
+    assert!(manager.has_parked());
+}

@@ -10,7 +10,7 @@ use super::{Entry, PluginWindowInfo, WindowDriver, WindowManager};
 pub const HOST_WAIT: Duration = Duration::from_secs(60);
 pub const CLAIM_WAIT: Duration = Duration::from_secs(20);
 
-const NOT_COMING_BACK: [&str; 7] = ["disabled", "failed", "stopped", "safe-mode", "bisect", "auto-disabled", "restricted"];
+const NOT_COMING_BACK: [&str; 8] = ["disabled", "failed", "stopped", "safe-mode", "bisect", "auto-disabled", "restricted", "dormant"];
 
 pub(super) type Pair = (String, String);
 pub(super) type Bounds = (f64, f64, Option<f64>, Option<f64>);
@@ -52,11 +52,15 @@ fn overdue(since: Instant, ready: Option<Instant>, now: Instant) -> bool {
     }
 }
 
+fn untrusted(item: &Value) -> bool {
+    item["tier"].as_str() == Some("restricted") || item["heldClients"].as_array().is_some_and(|held| !held.is_empty())
+}
+
 fn comes_back(plugins: &Value, plugin_id: &str) -> bool {
     let Some(list) = plugins.as_array() else { return true };
     list.iter()
         .find(|item| item["id"].as_str() == Some(plugin_id))
-        .is_some_and(|item| !item["state"].as_str().is_some_and(|state| NOT_COMING_BACK.contains(&state)))
+        .is_some_and(|item| !untrusted(item) && !item["state"].as_str().is_some_and(|state| NOT_COMING_BACK.contains(&state)))
 }
 
 impl WindowManager {

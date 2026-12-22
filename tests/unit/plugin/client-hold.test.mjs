@@ -43,6 +43,15 @@ test("an old interface goes away as soon as the new host says its plugin will no
   assert.deepEqual(made.with([], [{ plugin: "@ann/clock", displayName: null, icon: null, windows: ["desktop"], slots: [] }]), []);
 });
 
+test("an old interface goes away when the new host holds back the interface of its plugin", () => {
+  for (const [held, over] of [[true, { tier: "restricted" }], [true, { heldClients: ["desktop"] }], [false, { tier: "worker", heldClients: [] }]]) {
+    const { made } = hold();
+    made.reconnected([client("@ann/clock", "old")], {});
+    assert.equal(made.plugins([{ id: "@ann/clock", state: "loading", ...over }], true), held);
+    assert.equal(made.with([], []).length, held ? 0 : 1, JSON.stringify(over));
+  }
+});
+
 test("an old interface does not outlive the time limit when its plugin never comes back", () => {
   const { made, expire, expired } = hold();
   made.reconnected([client("@ann/clock", "old")], {});

@@ -7,7 +7,11 @@ const NOT_COMING_BACK: ReadonlySet<string> = new Set(["disabled", "failed", "sto
 export interface HeldPluginState {
   id?: unknown;
   state?: unknown;
+  tier?: unknown;
+  heldClients?: unknown;
 }
+
+const heldBack = ({ tier, heldClients }: HeldPluginState) => tier === "restricted" || (Array.isArray(heldClients) && heldClients.length > 0);
 
 export interface OwnedSlotPoint {
   readonly owner?: string;
@@ -61,10 +65,10 @@ export function createClientHold<P extends OwnedSlotPoint = OwnedSlotPoint>({ on
     plugins(list, complete) {
       if (held.length === 0) return false;
       const before = held.length;
-      const states = new Map(list.map((item) => [item.id, typeof item.state === "string" ? item.state : ""]));
+      const listed = new Map(list.map((item) => [item.id, item]));
       keep(held.filter(({ plugin }) => {
-        const state = states.get(plugin);
-        return state === undefined ? !complete : !NOT_COMING_BACK.has(state);
+        const item = listed.get(plugin);
+        return item === undefined ? !complete : !NOT_COMING_BACK.has(String(item.state)) && !heldBack(item);
       }));
       return held.length !== before;
     },
