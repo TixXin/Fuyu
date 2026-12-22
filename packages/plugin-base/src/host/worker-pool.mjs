@@ -23,7 +23,7 @@ import {
   pickOrSpawnDomainSlot,
   unmountRemoteProviders,
 } from "./worker-slot.mjs";
-import { BlockedStrikes, WorkerStall } from "./worker-stall.mjs";
+import { BlockedStrikes, heartbeatPace, WorkerStall } from "./worker-stall.mjs";
 
 export { WORKER_CHILD_URL };
 export const WORKER_WINDOW = "worker";
@@ -74,7 +74,7 @@ export class WorkerPoolHub {
       statuses: new Map(), timersByPlugin: new Map(), remoteProviders: new Map(), watchers: new Set(),
       activeIds: () => [], entryOfId: () => null, gate: null, moves: null, serviceHub: null, netGateway: null, lifecycle: null,
       departures: new Departures((id) => void (this.stopped || this.moves?.arrived(id))), left: [],
-      logs: null, onClientMessage: null, extensions: null, rpc: null, powerPolicy: null,
+      logs: null, onClientMessage: null, extensions: null, rpc: null, powerPolicy: null, pace: 1,
       offServicesWatch: null, offSeamsWatch: null, syncing: null, syncQueued: false, stopped: false, watchdog: null,
     });
     this.quarantined = new ExpiringQuarantine({
@@ -87,7 +87,11 @@ export class WorkerPoolHub {
   }
 
   armWatchdog() {
-    if (!this.stopped) this.watchdog ??= setInterval(() => this.checkHeartbeats(), this.heartbeatMs).unref();
+    if (!this.stopped) this.watchdog ??= setInterval(() => this.checkHeartbeats(), this.pacing().heartbeatMs).unref();
+  }
+
+  pacing() {
+    return { heartbeatMs: this.heartbeatMs * this.pace, hangTimeoutMs: this.hangTimeoutMs * this.pace };
   }
 
   disarmWatchdog() {
@@ -284,7 +288,7 @@ export class WorkerPoolHub {
       workerData: {
         dir: this.dir, config: this.config, dataDir: this.dataDir,
         appVersion: this.appVersion, locale: this.locale, apiNames: this.apiNames,
-        dev: this.dev, heartbeatMs: this.heartbeatMs,
+        dev: this.dev, heartbeatMs: this.pacing().heartbeatMs,
       },
       resourceLimits: domain === "official" ? this.officialResourceLimits : this.resourceLimits,
       timeoutMs: this.timeoutMs,
@@ -297,11 +301,11 @@ export class WorkerPoolHub {
       await slot.worker.terminate();
       return null;
     }
-    slot.stall = new WorkerStall({ heartbeatMs: this.heartbeatMs, hangTimeoutMs: this.hangTimeoutMs });
+    slot.stall = new WorkerStall(this.pacing());
     slot.stall.reset(performance.now(), Atomics.load(slot.sharedView, 0));
     this.slots.set(id, slot);
     this.armWatchdog();
-    if (this.powerPolicy) void slot.call("power", this.powerPolicy).catch(() => null);
+    if (this.powerPolicy) void slot.call("power", { ...this.powerPolicy, ...this.pacing() }).catch(() => null);
     return slot;
   }
 
@@ -371,7 +375,16 @@ export class WorkerPoolHub {
 
   setPowerPolicy(policy) {
     this.powerPolicy = policy;
-    for (const slot of this.slots.values()) void slot.call("power", policy).catch(() => null);
+    const pace = heartbeatPace(policy);
+    if (pace !== this.pace) {
+      this.pace = pace;
+      for (const slot of this.slots.values()) slot.stall?.retime(this.pacing());
+      if (this.watchdog) {
+        this.disarmWatchdog();
+        this.armWatchdog();
+      }
+    }
+    for (const slot of this.slots.values()) void slot.call("power", { ...policy, ...this.pacing() }).catch(() => null);
   }
 
   async stop() {

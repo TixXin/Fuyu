@@ -14,8 +14,11 @@ interface Original {
   touched: number;
 }
 
+export const MAX_OPEN_ORIGINAL_BYTES = 40 * 1024 * 1024;
+
 const EXTENSIONS: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png" };
 
+const crowded = () => surfaceError("BUSY", "too many clipboard images are being sent right now; try again in a minute");
 const gone = () => surfaceError("NOT_FOUND", "that transfer is over or belongs to another phone");
 
 export class ClipboardOriginals {
@@ -47,6 +50,8 @@ export class ClipboardOriginals {
     if ([...this.open.values()].filter((item) => item.deviceId === caller.deviceId).length >= MAX_PER_DEVICE) {
       throw surfaceError("BUSY", `at most ${MAX_PER_DEVICE} transfers per phone at once`);
     }
+    this.sweep();
+    if (this.openBytes() >= MAX_OPEN_ORIGINAL_BYTES) throw crowded();
     const picture = await this.load(id, this.limit(caller.link));
     let data: Uint8Array;
     try {
@@ -54,6 +59,7 @@ export class ClipboardOriginals {
     } catch {
       throw surfaceError("FAILED", "the clipboard image could not be read");
     }
+    if (this.openBytes() + data.length > MAX_OPEN_ORIGINAL_BYTES) throw crowded();
     const transfer = toBase64Url(randomBytes(12));
     this.open.set(transfer, { id: transfer, deviceId: caller.deviceId, data, touched: this.now() });
     const name = `clipboard-${picture.id.slice(0, 12)}.${EXTENSIONS[picture.mime] ?? "png"}`;
@@ -71,6 +77,12 @@ export class ClipboardOriginals {
     const item = this.open.get(text(params, "transfer", 64) as string);
     if (item && item.deviceId === caller.deviceId) this.open.delete(item.id);
     return { done: true };
+  }
+
+  openBytes(): number {
+    let total = 0;
+    for (const item of this.open.values()) total += item.data.length;
+    return total;
   }
 
   sweep(): void {

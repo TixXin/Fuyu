@@ -10,6 +10,7 @@ import { startHost } from "../../../packages/plugin-base/src/host/kernel.mjs";
 import { installPackage, pack } from "../../../packages/plugin-cli/src/index.mjs";
 import { clipboardV1 } from "../../../packages/plugin-services/src/index.mjs";
 import { DIRECT_ORIGINAL_BYTES, RELAY_ORIGINAL_BYTES, clipboardOriginals, clipboardSurface } from "../../../plugins/v3/official/mobile-bridge/src/clipboardSurface.ts";
+import { MAX_OPEN_ORIGINAL_BYTES } from "../../../plugins/v3/official/mobile-bridge/src/clipboardTransfer.ts";
 import { CHUNK_BYTES, IDLE_MS, MAX_PER_DEVICE, RELAY_PACE_MS } from "../../../plugins/v3/official/mobile-bridge/src/shelfTransfer.ts";
 import { fetchFile } from "../../../src/mobile/src/core/fileTransfer.ts";
 import { fakeRust, freePort, until, writeGrantsBuiltin } from "./surface-harness.mjs";
@@ -163,5 +164,30 @@ test("the relay paces clipboard originals, refuses ones over its cap and drops i
   now += IDLE_MS + 1;
   timed.sweep();
   assert.equal(timed.open.size, 0, "idle transfers are dropped");
+  timed.stop();
+});
+
+test("originals held for every phone together stay under one cap, so several phones cannot fill the shared heap", async () => {
+  const clipboard = fakeClipboard();
+  let now = 1000;
+  const timed = clipboardOriginals(clipboard.service, () => now);
+  const surface = clipboardSurface(clipboard.service, timed);
+  const fit = Math.floor(MAX_OPEN_ORIGINAL_BYTES / PICTURES.huge.length);
+  assert.ok(fit > MAX_PER_DEVICE, "the cap is reached by several phones, not by one");
+  const opened = [];
+  for (let n = 0; n < fit; n += 1) {
+    const phone = { deviceId: `phone-${Math.floor(n / MAX_PER_DEVICE)}`, link: "lan", name: "P" };
+    opened.push({ phone, started: await surface.methods.imageOpen.run({ id: "huge" }, phone) });
+  }
+  const late = { deviceId: "phone-late", link: "lan", name: "L" };
+  const asked = clipboard.asked.length;
+  await assert.rejects(surface.methods.imageOpen.run({ id: "huge" }, late), (error) => error.code === "BUSY");
+  assert.ok(timed.openBytes() <= MAX_OPEN_ORIGINAL_BYTES);
+  assert.equal(clipboard.asked.length, asked + 1, "the refused image was read once and dropped");
+  surface.methods.imageDone.run({ transfer: opened[0].started.transfer }, opened[0].phone);
+  assert.equal((await surface.methods.imageOpen.run({ id: "huge" }, late)).bytes, PICTURES.huge.length, "finishing one makes room");
+  now += IDLE_MS + 1;
+  assert.equal((await surface.methods.imageOpen.run({ id: "small" }, late)).bytes, PICTURES.small.length, "idle transfers are swept before the cap is checked");
+  assert.equal(timed.open.size, 1);
   timed.stop();
 });

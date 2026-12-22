@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { WorkerStall } from "../src/host/worker-stall.mjs";
+import { heartbeatPace, IDLE_HEARTBEAT_PACE, WorkerStall } from "../src/host/worker-stall.mjs";
 
 const HEARTBEAT = 250;
 const HANG = 4500;
@@ -38,4 +38,20 @@ test("time in which the watchdog itself did not run is not held against the work
 
 test("a beat clears everything that was counted", () => {
   assert.equal(watch({ forMs: 60_000, cpuShare: 1, beats: (now) => Math.floor(now / 4000) }), null);
+});
+
+test("while the user is idle the heartbeat slows down and the stall limits stretch with it", () => {
+  assert.equal(heartbeatPace({ mode: "normal", active: true }), 1);
+  assert.equal(heartbeatPace(null), 1, "no policy yet means full speed");
+  assert.equal(heartbeatPace({ mode: "normal", active: false }), IDLE_HEARTBEAT_PACE);
+  const stall = new WorkerStall({ heartbeatMs: HEARTBEAT, hangTimeoutMs: HANG });
+  stall.retime({ heartbeatMs: HEARTBEAT * IDLE_HEARTBEAT_PACE, hangTimeoutMs: HANG * IDLE_HEARTBEAT_PACE });
+  stall.reset(0, 7);
+  const every = HEARTBEAT * IDLE_HEARTBEAT_PACE;
+  let caught = null;
+  for (let now = every; now <= 600_000 && !caught; now += every) {
+    const verdict = stall.check(now, 7);
+    if (verdict) caught = { verdict, now };
+  }
+  assert.deepEqual(caught, { verdict: "blocked", now: 4 * HANG * IDLE_HEARTBEAT_PACE });
 });

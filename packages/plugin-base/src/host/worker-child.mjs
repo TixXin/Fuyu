@@ -15,6 +15,7 @@ import { WorkerRemoteLink } from "./worker-remote-link.mjs";
 const { port, bootData, sharedSlot } = lockdownWorkerChild();
 const pluginIndexMap = new Map();
 const activeStack = [];
+let retimeBeats = () => {};
 
 function enterScope(id) {
   if (!sharedSlot) return;
@@ -47,14 +48,14 @@ if (sharedSlot) {
       asyncEntered.delete(asyncId);
     },
   }).enable();
-  const beatIntervalMs = bootData.heartbeatMs ?? 250;
+  let beatIntervalMs = bootData.heartbeatMs ?? 250;
   let lastBeatAt = performance.now();
   let lagStreak = 0;
   Atomics.store(sharedSlot, 0, 1);
   Atomics.store(sharedSlot, 2, 0);
   const shareHeap = () => Atomics.store(sharedSlot, 3, Math.round(getHeapStatistics().used_heap_size / 1024));
   shareHeap();
-  setInterval(() => {
+  const beat = () => {
     const now = performance.now();
     const lag = Math.max(0, Math.round(now - lastBeatAt - beatIntervalMs));
     lastBeatAt = now;
@@ -62,7 +63,15 @@ if (sharedSlot) {
     Atomics.add(sharedSlot, 0, 1);
     shareHeap();
     Atomics.store(sharedSlot, 2, lagStreak >= 4 ? lag : 0);
-  }, beatIntervalMs).unref();
+  };
+  let beating = setInterval(beat, beatIntervalMs).unref();
+  retimeBeats = (ms) => {
+    if (!(ms > 0) || ms === beatIntervalMs) return;
+    clearInterval(beating);
+    beatIntervalMs = ms;
+    lastBeatAt = performance.now();
+    beating = setInterval(beat, beatIntervalMs).unref();
+  };
 }
 
 const pending = new Map();
@@ -209,6 +218,7 @@ async function handleParentRequest(method, params, sendProgress) {
   }
   if (method === "power") {
     host.setPowerPolicy(params ?? null);
+    retimeBeats(params?.heartbeatMs);
     return true;
   }
   if (method === "rpc.deliver") {
