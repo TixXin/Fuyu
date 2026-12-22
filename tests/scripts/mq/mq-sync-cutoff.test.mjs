@@ -16,9 +16,12 @@ async function killWhileWriting(dir, script) {
   mkdirSync(path.dirname(hook), { recursive: true });
   writeFileSync(hook, `#!/bin/sh\n[ "$1" = committed ] && grep -q " refs/heads/main$" && : > "${lock.replaceAll("\\", "/")}"\nexit 0\n`, { mode: 0o755 });
   const child = spawn(process.execPath, ["--input-type=module", "-e", script], { stdio: "ignore" });
-  const gone = new Promise((resolve) => child.once("exit", resolve));
+  let running = true;
+  const gone = new Promise((resolve) => child.once("exit", resolve)).then(() => {
+    running = false;
+  });
   try {
-    for (let i = 0; i < 400 && !(existsSync(lock) && head(dir) !== before); i += 1) await sleep(50);
+    while (running && !(existsSync(lock) && head(dir) !== before)) await sleep(50);
   } finally {
     child.kill("SIGKILL");
     await gone;
