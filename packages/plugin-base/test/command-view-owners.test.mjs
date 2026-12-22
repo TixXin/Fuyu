@@ -163,6 +163,46 @@ test("another host cannot answer a hand-installed plugin's action with a push in
 });
 
 for (const [kind, scope] of [["a shared restricted host", null], ["a restricted host of its own", HAND]]) {
+  const starting = async () => {
+    const { host, as, views } = await openHost();
+    let answer = null;
+    farAway(host, () => new Promise((resolve) => (answer = resolve)));
+    const report = (state) => host.peer.call("peer.state", { plugins: [{ id: HAND, state }] }, host.serviceHub, { scope });
+    const ask = async (viewId) => {
+      answer = null;
+      const opening = as()("view", { plugin: HAND, command: "own" });
+      await eventually(() => answer !== null, "the view request to leave");
+      return async () => {
+        answer({ viewId, view: DETAIL });
+        await opening;
+      };
+    };
+    return { views, report, ask };
+  };
+
+  test(`a restart in ${kind} drops the views of the instance that was running`, CASE, async () => {
+    const { views, report, ask } = await starting();
+    await report("running");
+    await (await ask("view-old"))();
+    views.opened("view-old-opened", { plugin: HAND, window: "worker" });
+    await report("loading");
+    assert.equal(views.taken("view-old"), false, "running -> loading ends the old instance");
+    assert.deepEqual([...views.openers.keys()], []);
+    await report("running");
+    assert.equal(views.hasOpen(HAND), false);
+  });
+
+  test(`a view asked for while its plugin waits to start in ${kind} is kept`, CASE, async () => {
+    const { views, report, ask } = await starting();
+    await report("dormant");
+    const finish = await ask("view-new");
+    for (const state of ["loading", "waiting", "running"]) await report(state);
+    await finish();
+    assert.equal(views.taken("view-new"), true, "dormant -> loading -> waiting -> running is one instance starting");
+    await report("waiting");
+    assert.equal(views.hasOpen(HAND), false, "running -> waiting ends it");
+  });
+
   test(`a plugin that stops running in ${kind} takes its views and openers with it`, CASE, async () => {
     const { host, as, views } = await openHost();
     let next = 0;

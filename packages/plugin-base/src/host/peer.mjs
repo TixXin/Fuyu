@@ -38,6 +38,15 @@ function mergeUndeclared(a, b) {
   return { ...a, ...b, ...(net.length ? { network: net } : {}) };
 }
 
+const STARTING = new Set(["loading", "waiting"]);
+
+function instanceEnded(before, now) {
+  if (before === now) return false;
+  if (before === "running") return true;
+  if (now === "dormant") return STARTING.has(before);
+  return now !== "running" && !STARTING.has(now);
+}
+
 export class PeerHub {
   constructor({ timeoutMs = PEER_TIMEOUT_MS } = {}) {
     this.timeoutMs = timeoutMs;
@@ -147,11 +156,6 @@ export class PeerHub {
     return this.statusOf(id)?.state === "running";
   }
 
-  active(id) {
-    const state = this.statusOf(id)?.state;
-    return state === "running" || state === "loading";
-  }
-
   watch(listener) {
     this.watchers.add(listener);
     return () => this.watchers.delete(listener);
@@ -222,8 +226,7 @@ export class PeerHub {
     this.bindServiceHub(serviceHub ?? this.serviceHub);
     if (method === "peer.hello") return { remoteServices: this.hostServiceNames() };
     if (method === "peer.state") {
-      const had = new Set(this.statuses.keys());
-      const active = [...had].filter((id) => this.active(id));
+      const before = new Map([...this.statuses].map(([id, status]) => [id, status.state]));
       if (scope !== null) {
         const list = Array.isArray(params?.plugins) ? params.plugins : [];
         if (list.some((item) => item?.id && item.id !== scope)) {
@@ -242,9 +245,8 @@ export class PeerHub {
         this.failure = null;
       }
       this.serviceHub?.root?.emit?.("plugin-base/peer-state", this.statuses);
-      const stopped = new Set(active.filter((id) => !this.active(id)));
-      for (const id of this.statuses.keys()) if (!had.has(id) && !this.active(id)) stopped.add(id);
-      for (const id of stopped) this.serviceHub?.root?.emit?.("plugin-base/peer-plugin-stopped", id);
+      const seen = new Set([...before.keys(), ...this.statuses.keys()]);
+      for (const id of seen) if (instanceEnded(before.get(id), this.statusOf(id)?.state)) this.serviceHub?.root?.emit?.("plugin-base/peer-plugin-stopped", id);
       this.changed();
       return true;
     }
