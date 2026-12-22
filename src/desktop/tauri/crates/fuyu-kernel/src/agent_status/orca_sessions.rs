@@ -346,6 +346,8 @@ fn certain_card<'a>(
         .or_else(|| find(&|index, _| runs_in(entry, place_of(index))))
 }
 
+type Fits<'a> = &'a dyn Fn(&OrcaSession, &AgentSessionSummary) -> bool;
+
 fn own_cards<'a>(
     entries: &[&OrcaSession],
     sessions: &[AgentSessionSummary],
@@ -355,7 +357,7 @@ fn own_cards<'a>(
     let mut cards: Vec<Option<(usize, bool)>> =
         entries.iter().map(|entry| certain_card(entry, sessions, before.get(&entry.id), place_of).map(|index| (index, true))).collect();
     let mut taken: HashSet<usize> = cards.iter().flatten().map(|(index, _)| *index).collect();
-    let guesses: [&dyn Fn(&OrcaSession, &AgentSessionSummary) -> bool; 3] = [
+    let guesses: [Fits; 3] = [
         &|entry, session| before.get(&entry.id).is_some_and(|card| card.session_id == session.session_id),
         &|entry, session| same_folder(entry, session) && same_time(entry, session),
         &|entry, session| may_share_folder(entry, session) && same_time(entry, session) && !other_text(entry, session),
