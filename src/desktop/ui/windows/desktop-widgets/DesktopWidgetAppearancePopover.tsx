@@ -7,7 +7,7 @@ import {
   resolveEffectiveDesktopMaterial,
 } from "./configSchemaFields";
 import {
-  allowedStylePresets, matchStylePreset, materialPatch, rememberOwnLook, stylePresetPatch, type OwnLook,
+  allowedStylePresets, cardOpacity, matchStylePreset, materialPatch, rememberOwnLook, stylePresetPatch, type OwnLook,
 } from "../../features/desktop-widgets/stylePresets";
 import { DesktopWidgetConfigFields } from "./DesktopWidgetConfigFields";
 import type {
@@ -61,7 +61,7 @@ export function DesktopWidgetAppearancePopover({
   });
   const presets = allowedStylePresets(materials);
   const preset = matchStylePreset(item.appearance?.preset, material);
-  const opacity = item.appearance?.opacity ?? globalOpacity;
+  const opacity = cardOpacity(item.appearance, material, globalOpacity);
   const blur = item.appearance?.blur ?? 24;
   const image = item.appearance?.image ?? null;
   const configFields = extractConfigSchemaFields(configSchema);
@@ -72,8 +72,9 @@ export function DesktopWidgetAppearancePopover({
     onPatchAppearance(stylePresetPatch(id));
   };
   const tune = (patch: Partial<DesktopWidgetAppearance>) => {
-    if (!preset) ownLook.current = null;
-    onPatchAppearance(patch);
+    if (preset) return onPatchAppearance(patch);
+    ownLook.current = null;
+    onPatchAppearance({ preset: undefined, ...patch });
   };
 
   const pickMedia = async (mode: "file" | "folder") => {

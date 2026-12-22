@@ -15,7 +15,7 @@ import { widgetSlot } from "../island/slots/widget";
 import { desktopIslandWidgetSlot, desktopWidgetSlot } from "./desktopWidgetSlot";
 import { DesktopWidgetBackdrop } from "./DesktopWidgetBackdrop";
 import { DesktopWidgetAppearancePopover, hasDesktopWidgetConfigSchema } from "./DesktopWidgetAppearancePopover";
-import { materialToChrome, resolveDesktopCardLook } from "./cardLook";
+import { cardLiftCap, materialToChrome, resolveDesktopCardLook } from "./cardLook";
 import { DesktopWidgetResizeHandles } from "./DesktopWidgetResizeHandles";
 
 const EXTERNAL_BAR_TOP_THRESHOLD = 28;
@@ -47,6 +47,7 @@ type DesktopWidgetCardProps = {
   powerMode: "normal" | "saver";
   globalOpacity: number;
   baseBgHex: string;
+  inkColor: string;
   canMoveMonitor: boolean;
   popoverOpen: boolean;
   wallpapers: Wallpapers | null;
@@ -91,6 +92,7 @@ export function DesktopWidgetCard({
   powerMode,
   globalOpacity,
   baseBgHex,
+  inkColor,
   canMoveMonitor,
   popoverOpen,
   wallpapers,
@@ -154,6 +156,7 @@ export function DesktopWidgetCard({
           padding: `${look.padding.y}px ${look.padding.x}px`,
         }
       : {}),
+    ...(preset === "ios-solid" ? { "--ios-card-lift-cap": `${cardLiftCap(baseBgHex, inkColor)}%` } : {}),
     ...(dragging ? { transform: `translate(${dx}px, ${dy}px)` } : {}),
   } as CSSProperties;
 

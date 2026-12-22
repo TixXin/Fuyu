@@ -1,6 +1,6 @@
 .desktop-widgets-root .desktop-widget-card.desktop-widget-card--ios-solid,
 .desktop-widgets-root .desktop-widget-card.desktop-widget-card--ios-glass {
-  --desktop-card-surface: color-mix(in srgb, var(--ios-card-lift-color) var(--ios-card-lift), var(--desktop-card-base));
+  --desktop-card-surface: color-mix(in srgb, var(--ios-card-lift-color) min(var(--ios-card-lift), var(--ios-card-lift-cap, 100%)), var(--desktop-card-base));
   border: none;
   border-radius: 24px;
   color: var(--color-text);
@@ -70,4 +70,16 @@
 .desktop-widgets-root .desktop-widget-card.desktop-widget-card--ios-solid[data-dragging="true"],
 .desktop-widgets-root .desktop-widget-card.desktop-widget-card--ios-glass[data-dragging="true"] {
   outline: 1px solid color-mix(in srgb, var(--color-accent) 60%, transparent);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .desktop-widget-card--ios-glass .desktop-widget-backdrop__wallpaper,
+  .desktop-widget-card--ios-glass .desktop-widget-backdrop__guard,
+  .desktop-widget-card--ios-glass .desktop-widget-backdrop__rim {
+    display: none;
+  }
+
+  .desktop-widget-card--ios-glass .desktop-widget-backdrop__glass-tint {
+    background: var(--desktop-card-base);
+  }
 }

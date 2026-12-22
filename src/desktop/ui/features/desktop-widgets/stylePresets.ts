@@ -58,3 +58,15 @@ export function rememberOwnLook(
   const own = appearance?.preset ? { ...appearance, ...materialPatch(appearance, material) } : appearance;
   return { material, opacity: own?.opacity, blur: own?.blur };
 }
+
+export function cardOpacity(
+  appearance: DesktopWidgetAppearance | undefined,
+  material: DesktopWidgetMaterial,
+  globalOpacity: number,
+): number {
+  const preset = appearance?.preset;
+  const leftover = preset !== undefined
+    && !matchStylePreset(preset, material)
+    && appearance?.opacity === DESKTOP_STYLE_PRESET_LOOKS[preset].opacity;
+  return (leftover ? undefined : appearance?.opacity) ?? globalOpacity;
+}

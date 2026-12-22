@@ -341,6 +341,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
             powerMode={powerMode}
             globalOpacity={settings.opacity}
             baseBgHex={panelLook.islandBackgroundColor}
+            inkColor={panelLook.inkColor}
             canMoveMonitor={canMoveMonitor}
             popoverOpen={popoverId === item.id}
             wallpapers={wallpapers}

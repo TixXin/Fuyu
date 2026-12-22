@@ -9,6 +9,7 @@ import { I18nProvider, LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
 import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settings";
 import { followLightAudit } from "../shared/followLightAudit";
 import { until } from "../shared/pollUntil";
+import { desktopWallpapers, runGlassChecks } from "./desktop-widget-glass-checks";
 
 const params = new URLSearchParams(location.search);
 const automated = params.has("test");
@@ -35,6 +36,12 @@ const WALLPAPER = `data:image/svg+xml,${encodeURIComponent(
 <circle cx="560" cy="150" r="130" fill="#ff6f91"/><circle cx="1120" cy="470" r="170" fill="#ffffff"/>
 <circle cx="150" cy="560" r="190" fill="#2fb5a8"/><circle cx="820" cy="560" r="150" fill="#7a5cff"/></svg>`,
 )}`;
+
+desktopWallpapers.value = {
+  fit: "fill",
+  color: "#101a33",
+  monitors: [{ x: 0, y: 0, width: MONITOR.width, height: MONITOR.height, image: WALLPAPER }],
+};
 
 type Preset = "ios-solid" | "ios-glass";
 
@@ -92,7 +99,7 @@ mockIPC((command) => {
     case "get_builtin_plugins":
       return [];
     case "get_wallpapers":
-      return { fit: "fill", color: "#101a33", monitors: [{ x: 0, y: 0, width: 1280, height: 720, image: WALLPAPER }] };
+      return desktopWallpapers.value;
     case "list_desktop_widget_monitors":
       return [MONITOR];
     case "get_system_stats":
@@ -285,6 +292,8 @@ async function checkOwnLook() {
   await press(node, "[data-action='appearance']");
 }
 
+const fillAlpha = (node: HTMLElement) => Number(/, ([\d.]+)\)$/.exec(getComputedStyle(node).backgroundColor)?.[1] ?? 1);
+
 async function checkRestrictedCard() {
   await write(DESKTOP_WIDGETS_STORAGE_KEY, JSON.stringify(withWidgets([
     { id: "plain-probe", size: "m", x: 32, y: 32, appearance: LOOKS["ios-glass"] },
@@ -295,6 +304,10 @@ async function checkRestrictedCard() {
     !node.dataset.preset && !node.querySelector("[data-preset='ios-glass']") && Boolean(node.querySelector("[data-preset='ios-solid']")),
     "不许换背景的组件只给 iOS 实底，存着的 iOS 玻璃退回普通实底",
   );
+  const slider = must(node.querySelector<HTMLInputElement>("input[aria-label='不透明度']"), "opacity slider");
+  check(fillAlpha(node) === 0.84 && slider.value === "84", "退回的实底用全局不透明度，不留 iOS 玻璃的 26%");
+  await slide(node, "不透明度", 26);
+  check(fillAlpha(node) === 0.26 && slider.value === "26", "退回实底后自己调成 26% 照样算数");
 }
 
 async function checkGallery(theme: "dark" | "light") {
@@ -335,6 +348,7 @@ async function run() {
     await checkPicking();
     await checkOwnLook();
     await checkRestrictedCard();
+    await runGlassChecks({ check, card, solidContrast, showCards: (cards) => write(DESKTOP_WIDGETS_STORAGE_KEY, JSON.stringify(withWidgets(cards))), writeSettings: (value) => write("fuyu-settings", value) });
     await write(DESKTOP_WIDGETS_STORAGE_KEY, JSON.stringify(withWidgets(GALLERY)));
     await until(() => stage.querySelectorAll("[data-preset='ios-glass'] .desktop-widget-backdrop__wallpaper").length === GALLERY.length / 2);
     await checkGallery("light");
