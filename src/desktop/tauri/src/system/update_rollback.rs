@@ -1,5 +1,5 @@
 use semver::Version;
-use tauri::AppHandle;
+use tauri::{AppHandle, WebviewWindow};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 use super::download_mirrors::{self, CONNECT_TIMEOUT, READ_TIMEOUT};
@@ -85,17 +85,18 @@ pub async fn updater_rollback_prepare(app: AppHandle, target_version: String) ->
 }
 
 #[tauri::command]
-pub async fn updater_rollback_install(app: AppHandle, expected_version: String) -> Result<(), UserError> {
+pub async fn updater_rollback_install(app: AppHandle, window: WebviewWindow, expected_version: String) -> Result<(), UserError> {
     super::updater::refuse_portable()?;
     let (update, staged) = change(&app, |runtime| runtime.begin_rollback_install(&expected_version))?;
     let task_app = app.clone();
+    let asked_in = window.label().to_owned();
     let result = tauri::async_runtime::spawn(async move {
         let install_result = staged
             .read_verified()
             .and_then(|bytes| update.install(bytes).map_err(|error| error.to_string()));
         drop(staged);
         if install_result.is_err() {
-            super::update_backup::rollback_failed(&task_app);
+            super::update_backup::rollback_failed(&task_app, &asked_in, &update.version);
         }
         change(&task_app, |runtime| {
             match &install_result {

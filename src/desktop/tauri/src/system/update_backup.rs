@@ -4,9 +4,11 @@ use fuyu_kernel::system::update_backup::{
     self as backup, rollback, startup_reminder, store, AtStartup, BackupList, BackupSummary, Rollback, RollbackState,
 };
 use serde::Deserialize;
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::{clipboard_history::settle_clipboard_history_for_backup, user_error::UserError};
+
+const ROLLBACK_FAILED_EVENT: &str = "update-rollback-failed";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -20,7 +22,7 @@ fn internal(error: impl std::fmt::Display) -> UserError {
 }
 
 fn home(app: &AppHandle) -> Result<PathBuf, UserError> {
-    crate::home_dir::fuyu_home(tauri::Manager::path(app)).map_err(internal)
+    crate::home_dir::fuyu_home(app.path()).map_err(internal)
 }
 
 async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T, UserError> + Send + 'static) -> Result<T, UserError> {
@@ -93,9 +95,15 @@ pub(crate) fn apply_pending_restore(app: &AppHandle) -> AtStartup {
     }
 }
 
-pub(crate) fn rollback_failed(app: &AppHandle) {
+pub(crate) fn rollback_failed(app: &AppHandle, asked_in: &str, to_version: &str) {
     if let Ok(home) = home(app) {
         rollback::give_up(&home);
+    }
+    if let Err(error) = app.emit(ROLLBACK_FAILED_EVENT, ()) {
+        eprintln!("could not tell the windows that going back failed: {error}");
+    }
+    if app.get_webview_window(asked_in).is_none() {
+        tell_outcome(&AtStartup::RollbackUnfinished(to_version.to_owned()));
     }
 }
 
