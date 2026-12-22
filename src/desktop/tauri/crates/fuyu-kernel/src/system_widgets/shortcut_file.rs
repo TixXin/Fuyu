@@ -66,15 +66,17 @@ fn place_of(item: &[u8]) -> Option<PathBuf> {
 
 fn location(info: &[u8]) -> Option<PathBuf> {
     let (header, flags) = (u32_at(info, 4)? as usize, u32_at(info, 8)?);
-    if header < 0x1c {
-        return None;
-    }
+    let share = || PathBuf::from(SOME_SHARE);
+    let network = flags & NETWORK_PATH != 0;
     if flags & LOCAL_PATH == 0 {
-        return (flags & NETWORK_PATH != 0).then(|| PathBuf::from(SOME_SHARE));
+        return network.then(share);
     }
-    let volume = u32_at(info, 12)? as usize;
-    if u32_at(info, volume.checked_add(4)?) == Some(REMOTE_DRIVE) {
-        return Some(PathBuf::from(SOME_SHARE));
+    let drive = u32_at(info, 12).and_then(|volume| u32_at(info, (volume as usize).checked_add(4)?));
+    if drive == Some(REMOTE_DRIVE) {
+        return Some(share());
+    }
+    if header < 0x1c {
+        return network.then(share);
     }
     let text = |at: usize, read: fn(&[u8]) -> String| {
         let offset = u32_at(info, at)? as usize;
@@ -85,7 +87,7 @@ fn location(info: &[u8]) -> Option<PathBuf> {
     } else {
         (text(16, narrow), text(24, narrow))
     };
-    base.filter(|base| !base.is_empty()).map(|base| PathBuf::from(base + &rest.unwrap_or_default()))
+    base.filter(|base| !base.is_empty()).map(|base| PathBuf::from(base + &rest.unwrap_or_default())).or_else(|| network.then(share))
 }
 
 fn environment_target(bytes: &[u8], mut at: usize, flags: u32) -> Option<String> {
@@ -219,6 +221,13 @@ mod tests {
         let wide_len = wide_zero_suffix.len() as u32;
         wide_zero_suffix[..4].copy_from_slice(&wide_len.to_le_bytes());
         assert_eq!(read(HAS_LINK_INFO, &wide_zero_suffix), [local]);
+        for header in [0u32, 0x1b, 0xffff] {
+            for (flags, drive, wanted) in [(NETWORK_PATH, 3, &[SOME_SHARE][..]), (LOCAL_PATH | NETWORK_PATH, 3, &[SOME_SHARE]), (LOCAL_PATH, REMOTE_DRIVE, &[SOME_SHARE]), (LOCAL_PATH, 3, &[])] {
+                let mut odd_header = info(flags, drive, local, "");
+                odd_header[4..8].copy_from_slice(&header.to_le_bytes());
+                assert_eq!(read(HAS_LINK_INFO, &odd_header), wanted, "header {header:#x}, flags {flags}, drive {drive}");
+            }
+        }
         std::env::set_var("FUYU_SHORTCUT_TEST", r"\\server");
         assert_eq!(expand(r"%FUYU_SHORTCUT_TEST%\a%FUYU_SHORTCUT_TEST%b"), r"\\server\a\\serverb");
         assert_eq!(expand(r"C:\100%\%FUYU_NOT_SET%\a"), r"C:\100%\%FUYU_NOT_SET%\a");
