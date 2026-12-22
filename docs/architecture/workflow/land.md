@@ -15,7 +15,7 @@ land 从 git 的 pre-push 钩子里跑检查，环境里带着 `GIT_DIR` 等变�
 推手每攒到几个提交、或者有会话报了提交号就推一次：
 
 1. `pnpm mq:sync`，再 `pnpm mq:pending` 看这一批有哪些提交。
-2. 常规改动直接 `pnpm mq:land --yes --unverified --upto <这一批最后一个提交> --body <文件>`，靠 PR 的 CI 把关。这一批改了 Rust、Tauri 命令、窗口、托盘、注册表或受保护路径（`.github`、`scripts/mq|heavy|release|gate|githooks`、capabilities）时，先 `pnpm mq:verify <提交>`，过了再 land（不加 `--unverified`）；受保护路径的 PR 等总管读过 diff 再开自动合并。
+2. 常规改动直接 `pnpm mq:land --yes --unverified --upto <这一批最后一个提交> --body <文件>`，靠 PR 的 CI 把关。这一批改了 Rust、Tauri 命令、窗口、托盘、注册表或受保护路径（`.github`、`scripts/mq|heavy|release|gate|githooks`、capabilities）时，先 `pnpm mq:verify <提交>`，过了再 land（不加 `--unverified`）；受保护路径的 PR 等总管读过 diff 再开自动合并。 两台机器都有新提交、中间有合并时，按时间最后的提交可能只在一边的线上：`--upto` 写 `HEAD`（autoland 自己会判断）。
 3. `pnpm mq:wait` 在前台等合入（不放后台后结束回合）。CI 挂了：能当场修的修好提交后再推；修不了的按下一节 `--upto` 先把挂点之前的合进去，挂点找提交的作者会话修。
 4. 合入后对每个任务的 issue：作者会话已经写过完成回复的，核对后 `gh issue close`；没写的补一条再关。最后跑 `pnpm progress`，「任务已完成、issue 还开着」里应该没有这一批的编号。
 
@@ -25,7 +25,7 @@ land 从 git 的 pre-push 钩子里跑检查，环境里带着 `GIT_DIR` 等变�
 
 要总管审的批次（定义在 `scripts/mq/autolandPlan.mjs` 的 `GATED`，外加 `src/desktop/tauri/` 里含 `#[host_service]` 的改动文件：手机远控和插件权限闸门）：autoland 先挂 `kind: manual` 的报警，照常验证但不推。推手把提交号发给总管，拿到上限后手动推，再删报警。
 
-0. 先和另一台机器同步一轮（`mq:peer`，没配对就跳过），报警在不在都做；这一轮推的时候每 10 分钟再同步一次。冲突另写 `~/.fuyu-dispatch/peer-trouble.json` 并叫推手，不挡推 PR。
+0. 先和另一台机器同步一轮（`mq:peer`，没配对就跳过），报警在不在都做；最多 2 分钟，做不完就先推；这一轮推的时候每 10 分钟再同步一次。冲突另写 `~/.fuyu-dispatch/peer-trouble.json` 并叫推手，不挡推 PR。
 1. `~/.fuyu-dispatch/land-alert.json` 还在就什么都不推（报警没处理完不重复验证、不重复推）；例外：报警里的 `batch` 已经是 `origin/main` 的祖先（推手手动推了、或别的路径带进去了），报警过期，autoland 自己删掉它接着跑，不用等人（原因：推手手动推时漏删，曾让自动推停了一整晚）；本机已有 `mq:verify`、`mq:land` 或另一个 autoland 在跑（看 `.git` 里的锁文件）也退出。
    - **要按住自动推送，用 `pnpm mq:autoland --hold "<原因>" --hours <1–12>`**（不写 `--hours` 是 2 小时），不手写报警文件；可以推了用 `--resume`。挂着的是失败报警时两个命令都不动它。
    - 到期不会自动推（按住多半是在等复审），而是叫醒推手决定续期还是恢复，之后每 4 小时再提醒一次。手写的 `manual` 报警没有 `until`、也没有 `batch` 的，按写下后 4 小时到期算。
@@ -126,7 +126,11 @@ land 会推送、开 PR 并开启自动合并，所以要写 `--yes` 才执行�
 
 已经合入 `main` 的提交不改写。唯一的例外是用户明确要求去掉已推送提交里的 Claude 署名行，做之前要用户同意：
 
-1. 先通知其他会话。
-2. 用 `git filter-branch --msg-filter` 按字节过滤（例如 Python 读 `sys.stdin.buffer`，否则 Windows 会把所有提交说明的换行改成 CRLF）。
-3. 改写后核对每个提交的 tree 不变，用 `git update-ref` 切换。
-4. `main` 用 `--force-with-lease=main:<原提交>` 强推一次，要设 `CLAUDE_CODE_MERGE_QUEUE_EMERGENCY_PUSH=1`。规则集不允许强推，所以先把 `main protection` 里管理员的绕过方式临时改回 `always`，推完立刻改回 `pull_request`。
+1. 先通知两台上的其他会话停下提交，在 Mac 上 `pnpm mq:peer` 同步到两边一样。
+2. 在独立克隆里用 `git filter-branch --msg-filter` 按字节过滤（例如 Python 读 `sys.stdin.buffer`，否则 Windows 会把所有提交说明的换行改成 CRLF）。改写后核对每个提交的 tree 不变，再在主工作区 `git fetch <克隆> <分支>` 取回来，先不切换。
+3. GitHub 的 `main` 用 `--force-with-lease=main:<原提交>` 强推一次，要设 `CLAUDE_CODE_MERGE_QUEUE_EMERGENCY_PUSH=1`。规则集不允许强推，所以先把 `main protection` 里管理员的绕过方式临时改回 `always`，推完立刻改回 `pull_request`。推完 `git fetch origin`。
+4. 本地 `main` 用 `pnpm mq:peer-rewrite <改好的提交>` 切换：先列出会去掉哪些提交、文件变没变，看清楚再加 `--yes`。它暂停同步，把两台的 `main` 和 `refs/remotes/peer/*` 换到同一个提交，没提交的改动留着，再恢复；不强推，也不碰 GitHub。只改一台的话，下一轮同步会把旧提交合回来。没配对时用 `git update-ref`。
+   - 中途停下会说停在第几步、为什么，处理完 `--continue` 接着做；两台都还没换过去时可以 `--abort`。
+   - 从旧历史分出去的克隆不要直接搬回，先 `git rebase --onto <新的提交> <原来的提交>`，不然旧提交又会带回来。
+
+去掉的内容如果是密钥，换掉密钥才算解决：旧提交在 GitHub 和各个克隆里还取得到。

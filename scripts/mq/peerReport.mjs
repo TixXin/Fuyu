@@ -10,6 +10,7 @@ import { tryGit } from "./settings.mjs";
 
 export const TROUBLE_FILE = "peer-trouble.json";
 export const AWAY_FILE = "peer-away.json";
+export const CLASH_FILE = "peer-claims.json";
 const REMIND_MS = 6 * 60 * 60_000;
 const REMAKE = [
   [/(^|\/)pnpm-lock\.yaml$/, "pnpm install --lockfile-only"],

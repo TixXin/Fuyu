@@ -3,6 +3,8 @@ import { INTEGRATION_BRANCH, LOCKFILES, mainCheckoutOf, tryGit } from "./setting
 import { syncAround } from "./syncAround.mjs";
 import { resume } from "./syncResume.mjs";
 
+const INSTALL_MS = 10 * 60_000;
+
 function dependencyNames(main, rev) {
   const raw = tryGit(["show", `${rev}:package.json`], main);
   if (!raw.ok) return new Set();
@@ -31,7 +33,7 @@ export function refreshDependencies(main, before, after) {
     return;
   }
   console.log("[sync] the lockfile changed; running pnpm install in the main checkout");
-  const result = spawnSync("pnpm", ["install"], { cwd: main, shell: process.platform === "win32", stdio: "inherit" });
+  const result = spawnSync("pnpm", ["install"], { cwd: main, timeout: INSTALL_MS, shell: process.platform === "win32", stdio: "inherit" });
   if (result.status !== 0) console.error(`[sync] pnpm install failed in ${main}; run it there by hand.`);
 }
 
@@ -67,6 +69,7 @@ function guarded(work) {
 }
 
 export const bringUp = (main, upstream, label = upstream) => guarded(() => syncAround(main, upstream, label));
+export const replaceWith = (main, rev, label) => guarded(() => syncAround(main, rev, label, { replace: true }));
 export const finishLeftover = (main) => guarded(() => resume(main));
 
 function finishLast(main) {

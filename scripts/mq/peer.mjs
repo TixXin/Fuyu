@@ -2,9 +2,10 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { claimsHere, savePeerClaims } from "../tasks/taskPeers.mjs";
 import { dispatchDir } from "./autolandAlert.mjs";
-import { takeLandLock } from "./landLock.mjs";
-import { PEER_HELD, PEER_MAIN, PEER_SENT, answerLine, askFollow, askHeads, configuredPeer, fetchPeer, handOver } from "./peerLink.mjs";
-import { AWAY_FILE, clearTrouble, conflictReport, noteTrouble } from "./peerReport.mjs";
+import { claimClashes, tell } from "./peerClaims.mjs";
+import { PEER_HELD, PEER_MAIN, PEER_SENT, answerLine, askHeads, configuredPeer, fetchPeer, handOver, peerLock, takePeerLock } from "./peerLink.mjs";
+import { applyRewrite, pendingRewrite } from "./peerRewrite.mjs";
+import { AWAY_FILE, CLASH_FILE, clearTrouble, conflictReport, noteTrouble } from "./peerReport.mjs";
 import { INTEGRATION_BRANCH, git, mainCheckoutOf, tryGit } from "./settings.mjs";
 import { bringUp, finishLeftover, lockfileChanged, refreshDependencies } from "./sync.mjs";
 import { changedBetween } from "./syncAround.mjs";
@@ -14,6 +15,8 @@ const ROUNDS = 3;
 const BLOCKED_GRACE_MS = 2 * 60 * 60_000;
 const FAILED_GRACE_MS = 30 * 60_000;
 const AWAY_GRACE_MS = 24 * 60 * 60_000;
+const ROUND_MS = 2 * 60_000;
+const BY_HAND_MS = 10 * 60_000;
 
 const shaOf = (root, rev) => {
   const found = tryGit(["rev-parse", "--verify", "--quiet", `${rev}^{commit}`], root);
@@ -21,8 +24,6 @@ const shaOf = (root, rev) => {
 };
 const contains = (root, rev, part) => tryGit(["merge-base", "--is-ancestor", part, rev], root).ok;
 const onMain = (root) => tryGit(["rev-parse", "--abbrev-ref", "HEAD"], root).out.trim() === INTEGRATION_BRANCH;
-const peerLock = (root) => path.resolve(root, git(["rev-parse", "--git-common-dir"], root), "fuyu-peer.lock");
-const takePeerLock = (root) => takeLandLock({ file: peerLock(root) });
 
 function join(root, ours, theirs) {
   const other = shaOf(root, theirs);
@@ -53,12 +54,6 @@ function newerOrigin(root, theirs) {
   return !theirs || contains(root, mine, theirs) ? mine : null;
 }
 
-function tell(root, peer, target) {
-  const answer = askFollow(peer, { target, claims: claimsHere(root) });
-  if (answer.claims) savePeerClaims(root, answer.claims);
-  return answer;
-}
-
 function finishLast(root, say) {
   const last = finishLeftover(root);
   if (last.resumed) say("上一轮写文件写到一半停了，已经补完");
@@ -72,7 +67,7 @@ function recommittedNote(files) {
 }
 
 function tellSame(root, peer, head) {
-  const theirs = tell(root, peer, head);
+  const theirs = tell(root, peer, { target: head });
   if (theirs.ok) return { state: "same", theirs };
   if (theirs.moved) return { state: "again" };
   return { state: theirs.silent ? "failed" : "blocked", why: `对方${whyStuck(theirs)}` };
@@ -112,7 +107,7 @@ function step(root, peer, say) {
     } else if (local.moved || local.conflicts?.length) again = true;
     else stuck.push(`本机${whyStuck(local)}`);
   }
-  const theirs = tell(root, peer, rev);
+  const theirs = tell(root, peer, { target: rev });
   sayTheirRepair(theirs, say);
   if (rev !== heads.main) {
     if (theirs.ok) {
@@ -140,6 +135,13 @@ function away(state, why, root) {
   return { name: AWAY_FILE, key: state, summary: `两台机器超过一天没同步：${what}`, message: `${why}\n${how}。`, graceMs: AWAY_GRACE_MS, remindMs: Infinity };
 }
 
+function reportClashes(root, dir, say, deps) {
+  const clashes = claimClashes(root);
+  if (!clashes.length) return clearTrouble(dir, CLASH_FILE);
+  say(`两台认领了同一个任务：${clashes.join("；")}`);
+  noteTrouble(dir, { name: CLASH_FILE, key: clashes.join(" "), summary: `两台认领了同一个任务：${clashes.length} 个`, message: `${clashes.join("\n")}\n让两边的会话商量由谁做，另一个跑 pnpm tasks release；都提交了会变成冲突，两台停止同步。` }, deps);
+}
+
 function report(root, dir, result, say, deps) {
   if (result.state === "offline" || result.state === "busy") {
     say(result.state === "offline" ? `连不上对方，这一轮跳过：${result.why}` : result.why);
@@ -147,6 +149,7 @@ function report(root, dir, result, say, deps) {
     return;
   }
   clearTrouble(dir, AWAY_FILE);
+  reportClashes(root, dir, say, deps);
   if (result.state === "same" || result.state === "synced") {
     clearTrouble(dir);
     if (result.state === "synced") say(`两边都在 ${result.rev.slice(0, 9)}`);
@@ -168,50 +171,62 @@ function checkoutOf(cwd) {
   }
 }
 
-export function peerSync({ cwd = process.cwd(), env = process.env, log = console.log, ...deps } = {}) {
+export function peerSync({ cwd = process.cwd(), env = process.env, log = console.log, budgetMs = ROUND_MS, ...deps } = {}) {
   const root = checkoutOf(cwd);
   const peer = root && configuredPeer(root);
   if (!peer) return { state: "off" };
   const say = (line) => log(`[peer] ${line}`);
-  const result = attempt(root, peer, say);
-  report(root, dispatchDir(env), result, say, deps);
+  const timed = { ...peer, until: Date.now() + budgetMs };
+  const result = caught(() => attempt(root, timed, say));
+  if (!timed.swapped && ["conflict", "failed", "blocked"].includes(result.state) && !peer.error) caught(() => tell(root, timed));
+  const reported = caught(() => report(root, dispatchDir(env), result, say, deps));
+  if (reported?.state === "failed") say(reported.why);
   return result;
+}
+
+function caught(work) {
+  try {
+    return work();
+  } catch (error) {
+    return { state: "failed", why: `这一轮没跑完：${error.message.split("\n")[0]}` };
+  }
 }
 
 function attempt(root, peer, say) {
   if (peer.error) return { state: "failed", why: peer.error };
   if (!onMain(root)) return { state: "blocked", why: `主工作区不在 ${INTEGRATION_BRANCH} 上，不同步` };
+  if (pendingRewrite(root)) return { state: "blocked", why: "改写两台共有的提交做到一半，先跑 pnpm mq:peer-rewrite --continue" };
   const lock = takePeerLock(root);
   if (!lock.ok) return { state: "busy", why: `已经有一轮在跑（pid ${lock.holder?.pid ?? "?"}）` };
   try {
     let result = step(root, peer, say);
-    for (let round = 1; round < ROUNDS && result.state === "again"; round += 1) result = step(root, peer, say);
+    for (let round = 1; round < ROUNDS && result.state === "again" && Date.now() < peer.until; round += 1) result = step(root, peer, say);
     return result;
-  } catch (error) {
-    return { state: "failed", why: `这一轮没跑完：${error.message.split("\n")[0]}` };
   } finally {
     lock.release();
   }
 }
 
 export function peerCommand() {
-  const { state } = peerSync();
+  const { state } = peerSync({ budgetMs: BY_HAND_MS });
   if (state === "off") console.log("[peer] 没有配对方的地址（git config fuyu.peer），什么都不做");
   if (state === "same") console.log("[peer] 两边一样");
   return ["conflict", "failed"].includes(state) ? 1 : 0;
 }
 
-export function follow(root, { target, claims }) {
+export function follow(root, { target, claims, rewrite }) {
   savePeerClaims(root, claims);
-  return { ...catchUp(root, target), claims: claimsHere(root) };
+  const done = target || rewrite ? catchUp(root, target, rewrite) : { ok: true };
+  return { ...done, claims: claimsHere(root) };
 }
 
-function catchUp(root, target) {
+function catchUp(root, target, rewrite) {
   if (!onMain(root)) return { ok: false, branch: tryGit(["rev-parse", "--abbrev-ref", "HEAD"], root).out.trim() };
-  if (!/^[0-9a-f]{40,64}$/.test(target ?? "") || !shaOf(root, target)) return { ok: false, why: `没有收到提交 ${target}` };
+  if (!rewrite && (!/^[0-9a-f]{40,64}$/.test(target) || !shaOf(root, target))) return { ok: false, why: `没有收到提交 ${target}` };
   const lock = takePeerLock(root);
   if (!lock.ok) return { ok: false, busy: "上一轮还没跑完" };
   try {
+    if (rewrite) return applyRewrite(root, rewrite);
     const last = finishLeftover(root);
     if (!last.ok) return last;
     const repair = { repaired: Boolean(last.resumed), recommitted: last.recommitted ?? [] };

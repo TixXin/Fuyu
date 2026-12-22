@@ -163,10 +163,10 @@ export function keepEdits(cwd, merged, plans) {
   return { ok: true, raced };
 }
 
-export function syncAround(cwd, upstream, label = upstream) {
+export function syncAround(cwd, upstream, label = upstream, { replace = false } = {}) {
   const head = git(["rev-parse", "HEAD"], cwd);
   const ref = git(["symbolic-ref", "HEAD"], cwd);
-  const forward = tryGit(["merge-base", "--is-ancestor", head, upstream], cwd).ok;
+  const forward = replace || tryGit(["merge-base", "--is-ancestor", head, upstream], cwd).ok;
   const { rev: merged, conflicts } = forward ? { rev: git(["rev-parse", upstream], cwd), conflicts: [] } : mergedWith(head, upstream, cwd);
   if (!merged) return { ok: false, conflicts };
   const changed = changedBetween(cwd, head, merged);
@@ -185,7 +185,7 @@ export function syncAround(cwd, upstream, label = upstream) {
   if (inTheWay(now).length || touched(now).join("\0") !== plans.map((plan) => plan.file).join("\0")) return { ok: false, busy: "files" };
   const edits = Object.fromEntries(plans.map((plan) => [plan.file, { current: contentHash(plan.current), output: plan.output }]));
   if (!openJournal(cwd, { head, merged, label, edits })) return { ok: false, busy: "另一轮同步" };
-  if (!tryGit(["update-ref", "-m", `mq sync: ${label} around uncommitted files`, ref, merged, head], cwd).ok) {
+  if (!tryGit([...(replace ? ["-c", "core.hooksPath=/dev/null"] : []), "update-ref", "-m", `mq sync: ${label} around uncommitted files`, ref, merged, head], cwd).ok) {
     closeJournal(cwd);
     return { ok: false, moved: true };
   }

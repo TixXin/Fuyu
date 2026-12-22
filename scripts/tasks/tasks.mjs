@@ -8,7 +8,7 @@ import {
   isTaskId, parseTask, scopeOverlap, splitList, unclaimed,
 } from "./taskFile.mjs";
 import { thisMachine } from "../mq/machine-name.mjs";
-import { peerSync } from "../mq/peer.mjs";
+import { swapClaims, warnClashes } from "../mq/peerClaims.mjs";
 import { dirtyLines, dirtyReport, readDirty } from "./taskDirty.mjs";
 import { closeReminder } from "./taskIssues.mjs";
 import { createFileExclusive, parseAddTarget, reserveNextId, usedIds, verifyIssueTitleId } from "./taskIds.mjs";
@@ -73,7 +73,7 @@ async function claim(root, options, added = []) {
   const ids = options._;
   if (ids.length === 0 || !ids.every(isTaskId)) throw new Error("用法：pnpm task:claim <编号...> [--as 会话名] [--scope a/,b.ts] [--commit]");
   if (!added.length) fetchMain();
-  peerSync({ cwd: root });
+  const linked = swapClaims(root);
   const owner = sessionName(options);
   if (!owner) throw new Error("认领要写会话名：--as <会话名>（ListAgents 里自己的名字）");
   const self = me(options);
@@ -111,6 +111,8 @@ async function claim(root, options, added = []) {
     taking.push(id);
     if (task.fields.issue) console.log(`${id} 对应 issue #${task.fields.issue}：动手前先在 issue 下回复认领、核实结果和打算怎么改（docs/tasks/README.md「GitHub issue」）`);
   }
+  if (linked && taking.length) swapClaims(root);
+  warnClashes(root, ids);
   if (taking.length === 0) return 0;
   const files = taking.map((id) => taskPath(id, false));
   const verb = added.length ? "adds and takes" : "takes";
@@ -130,9 +132,11 @@ async function pickId(root, options) {
   const [prefix = ""] = options._;
   if (!isTaskId(prefix) && !/^[A-Z]$/.test(prefix)) throw new Error("用法：pnpm tasks id <分组字母 | 父编号>，例如 pnpm tasks id B、pnpm tasks id B6.2");
   checkPrefix(root, prefix);
+  const linked = swapClaims(root);
   const used = await usedIds(root);
   if (prefix.length > 1 && !used.has(prefix)) throw new Error(`没有任务 ${prefix}，不能给它挑子任务编号`);
   const { id, file } = reserveNextId(root, prefix, used);
+  if (linked) swapClaims(root);
   console.log(id);
   console.warn(`已建占位 ${file}：接着用 pnpm tasks add ${id} --title ... 补全；不用这个号就删掉它，不然会一直挂在没提交的文件里`);
   return 0;
@@ -170,6 +174,7 @@ async function add(root, options) {
     throw new Error(`${id} 已经存在${hint}`);
   }
   if (target.mode === "exact" && options.issue) await verifyIssueTitleId(id, options.issue);
+  swapClaims(root);
   const used = await usedIds(root, {
     skipIssue: Number(options.issue) || undefined,
     skipLocalId: reusingPlaceholder ? id : undefined,

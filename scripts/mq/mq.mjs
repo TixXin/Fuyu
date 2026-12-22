@@ -7,6 +7,7 @@ import { checkPush } from "./checkPush.mjs";
 import { commitPart } from "./commitPart.mjs";
 import { land, pendingCommits } from "./land.mjs";
 import { followCommand, peerCommand, peerSync } from "./peer.mjs";
+import { peerRewrite } from "./peerRewrite.mjs";
 import { ONE_EXIT, followsPeer } from "./peerLink.mjs";
 import { postmergeCheckCommand } from "./postmergeCheck.mjs";
 import { INTEGRATION_BRANCH, tryGit } from "./settings.mjs";
@@ -70,6 +71,7 @@ const HELP = [
   "  postmerge-check [<基准>]  只对 基准..HEAD 改动影响范围跑轻量整合检查（行数/断链/插件/i18n/设置白名单/comctl32）",
   "  wait [PR 号] [--update]  等 PR 合入，把本地 main 跟上；--update 在它落后时更新分支",
   "  sync                    把 origin/main 合进本地 main，配了 fuyu.peer 的再和另一台同步一轮；挡路的没提交文件能三方合并就照样跟上",
+  "  peer-rewrite <提交> --yes | --continue | --abort   用户要求改写两台都有的提交时，把两台一起换到改好的提交；不强推，停在哪步会说",
   "  try [--wait]            把本地 main（合上 origin/main）推到 try/ 分支只跑 CI，不开 PR，提前看 Windows 的结果；--wait 等到结果后删掉这个分支",
   "  try --clean             删掉本机推的、CI 已经跑完的 try/ 分支；别的机器的、还在跑的只列出来",
   "  commit-part --list <文件…>   列出文件相对 HEAD 的每一处改动和编号",
@@ -181,6 +183,7 @@ const COMMANDS = {
   autoland: (args) => autolandCommand(args),
   bring: (args) => bring(args),
   peer: () => peerCommand(),
+  "peer-rewrite": (args) => peerRewrite(args),
   "peer-follow": (args) => followCommand(option(args, "--repo")),
   "check-push": () => checkPush(),
   "check-commit": () => checkCommit(),

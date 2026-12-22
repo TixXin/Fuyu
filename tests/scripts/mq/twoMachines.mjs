@@ -45,7 +45,7 @@ export async function twoMachines(work) {
     };
     await work({ origin, mac, win, dispatch, sync, said, woken });
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 500 });
   }
 }
 
