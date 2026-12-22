@@ -282,6 +282,28 @@ fn tries_the_next_hop_when_a_proxy_cannot_be_reached() {
     assert_eq!(found.proxy.as_deref(), Some(format!("http://127.0.0.1:{dead_port}").as_str()));
 }
 
+#[test]
+fn an_https_proxy_from_a_pac_is_never_spoken_to_in_the_clear() {
+    let tls_proxy = TcpListener::bind("127.0.0.1:0").expect("bind proxy");
+    tls_proxy.set_nonblocking(true).expect("nonblocking");
+    let tls_port = tls_proxy.local_addr().expect("addr").port();
+    let mail = TcpListener::bind("127.0.0.1:0").expect("bind mail");
+    let mail_port = mail.local_addr().expect("addr").port();
+    let connect = |pac: &str, port: u16| connect_hops(&parse_pac_result(pac), "127.0.0.1", port, Duration::from_secs(1));
+    let https = format!("HTTPS 127.0.0.1:{tls_port}");
+
+    let error = connect(&https, mail_port).err().expect("not supported");
+    let found = connect_fault(&error).expect("typed");
+    assert_eq!(found.fault, ConnectFault::ProxyTls);
+    assert_eq!(found.proxy.as_deref(), Some(format!("https://127.0.0.1:{tls_port}").as_str()));
+
+    assert_eq!(connect(&format!("{https}; DIRECT"), mail_port).expect("the script allows going direct").proxy, None);
+    drop(mail);
+    let error = connect(&format!("{https}; DIRECT"), mail_port).err().expect("nothing listens");
+    assert_eq!(connect_fault(&error).map(|found| found.fault), Some(ConnectFault::ProxyTls));
+    assert!(tls_proxy.accept().is_err(), "the proxy was contacted without encryption");
+}
+
 fn proxy_answering(reply: &'static [u8]) -> (u16, thread::JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind proxy");
     let port = listener.local_addr().expect("addr").port();

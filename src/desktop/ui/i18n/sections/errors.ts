@@ -289,6 +289,7 @@ export type ErrorCode =
   | "mail.proxyBadReply"
   | "mail.proxyClosed"
   | "mail.proxyPortBlocked"
+  | "mail.proxyTls"
   | "mail.proxyUnreachable"
   | "mail.proxyUpstream"
   | "mail.resetDirect"
@@ -796,6 +797,7 @@ export const zhCN: ErrorsText = {
     "mail.proxyBadReply": "代理的回复无法识别，请确认它是 HTTP 还是 SOCKS5 代理，并选对代理协议。",
     "mail.proxyClosed": ({ port }) => `代理放行连接后，在加密握手时又把它断开了，通常是公司代理只允许网页流量。请让 IT 放行 ${port} 端口，或换一个代理。`,
     "mail.proxyPortBlocked": ({ port }) => `代理不允许连接 ${port} 端口，公司代理通常只放行网页端口 443。请让 IT 放行邮箱端口（IMAP 993、SMTP 465），或换一个代理。`,
+    "mail.proxyTls": ({ proxy }) => `代理 ${proxy} 要求先加密再连接（HTTPS 类型），浮屿收发邮件暂不支持这种代理。请在「设置 → 网络代理」里手动填写 HTTP 或 SOCKS5 代理，或让 IT 放行邮箱端口。`,
     "mail.proxyUnreachable": ({ proxy }) => `连不上代理 ${proxy}，请确认代理软件在运行、地址和端口正确。`,
     "mail.proxyUpstream": ({ host, port }) => `代理连不上 ${host}:${port}，请检查服务器地址，或代理那边的网络。`,
     "mail.resetDirect": ({ host, port }) => `连接 ${host}:${port} 时在加密握手阶段被断开，常见于公司防火墙拦截邮箱端口。如果公司网络用代理或自动配置脚本（PAC），请到「设置 → 通用 → 网络代理」确认浮屿检测到的代理。`,
@@ -1300,6 +1302,7 @@ export const en: ErrorsText = {
     "mail.proxyBadReply": "The proxy answered in an unexpected way; check whether it is an HTTP or SOCKS5 proxy and pick the matching type.",
     "mail.proxyClosed": ({ port }) => `The proxy let the connection through, then cut it during the encrypted handshake; it probably only allows web traffic. Ask IT to allow port ${port}, or use another proxy.`,
     "mail.proxyPortBlocked": ({ port }) => `The proxy does not allow port ${port}; company proxies often only allow the web port 443. Ask IT to allow the mail ports (IMAP 993, SMTP 465), or use another proxy.`,
+    "mail.proxyTls": ({ proxy }) => `The proxy ${proxy} only accepts encrypted connections (an HTTPS proxy), which Fuyu can't use for mail yet. Enter an HTTP or SOCKS5 proxy under Settings > Network proxy, or ask IT to allow the mail ports.`,
     "mail.proxyUnreachable": ({ proxy }) => `Could not reach the proxy ${proxy}; check that the proxy app is running and the address and port are right.`,
     "mail.proxyUpstream": ({ host, port }) => `The proxy could not reach ${host}:${port}; check the server address or the proxy's network.`,
     "mail.resetDirect": ({ host, port }) => `The connection to ${host}:${port} was cut during the encrypted handshake, usually by a company firewall that blocks mail ports. If your network uses a proxy or an auto-config (PAC) script, check what Settings > Network proxy detects.`,

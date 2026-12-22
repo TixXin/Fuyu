@@ -158,6 +158,11 @@ pub(crate) fn user_error(stage: Stage, signal: Signal, endpoint: &Endpoint, prox
             "Could not reach the proxy; check that the proxy app is running and the address is right.",
         )
         .arg("proxy", proxy.unwrap_or_default()),
+        Signal::Fault(ConnectFault::ProxyTls) => UserError::new(
+            "mail.proxyTls",
+            "The proxy only accepts encrypted connections (an HTTPS proxy), which Fuyu can't use for mail yet; enter an HTTP or SOCKS5 proxy under Settings > Network proxy, or ask IT to allow the mail ports.",
+        )
+        .arg("proxy", proxy.unwrap_or_default()),
         Signal::Fault(ConnectFault::ProxyAuth) => UserError::new(
             "mail.proxyAuth",
             "The proxy wants a user name and password; fill them in under Settings > Network proxy (manual).",

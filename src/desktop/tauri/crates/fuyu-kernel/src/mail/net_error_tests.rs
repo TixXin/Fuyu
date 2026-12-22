@@ -70,6 +70,7 @@ fn a_typed_connect_fault_wins_and_names_the_proxy() {
 fn every_failure_kind_has_its_own_code() {
     let cases = [
         (Stage::Connect, Signal::Fault(ConnectFault::Dns), &QQ, Some("mail.dns")),
+        (Stage::Connect, Signal::Fault(ConnectFault::ProxyTls), &QQ, Some("mail.proxyTls")),
         (Stage::Connect, Signal::Fault(ConnectFault::ProxyAuth), &QQ, Some("mail.proxyAuth")),
         (Stage::Connect, Signal::Fault(ConnectFault::ProxyAuthDomain), &QQ, Some("mail.proxyAuthDomain")),
         (Stage::Connect, Signal::Fault(ConnectFault::ProxyRefused), &QQ, Some("mail.proxyPortBlocked")),
