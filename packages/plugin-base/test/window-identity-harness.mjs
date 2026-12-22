@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 import { connectHost } from "@fuyu/plugin-base/client";
 import { WINDOW_PROTOCOL } from "@fuyu/plugin-base/protocol";
-import { until, workspace } from "./workspace.mjs";
+import { config, until, workspace } from "./workspace.mjs";
 
 const MAIN = fileURLToPath(new URL("../src/host/main.mjs", import.meta.url));
 export const ORIGIN = "tauri://localhost";
@@ -31,9 +31,10 @@ export function apply(ctx) {
 }
 `;
 
-export async function startMain(ids = ["painter", "other"]) {
+export async function startMain(ids = ["painter", "other"], plugins = {}) {
   const space = workspace({
-    "plugins.yml": "[]\n",
+    "plugins.yml": config(Object.keys(plugins).map((id) => ({ id, name: `./${id}.mjs` }))),
+    ...Object.fromEntries(Object.entries(plugins).map(([id, source]) => [`${id}.mjs`, source])),
     "builtins/builtins.json": JSON.stringify({ format: 1, plugins: ids.map((id) => ({ id, kind: "builtin", root: id, host: "host.mjs", provides: [`${id}-whoami/v1`] })) }),
     ...Object.fromEntries(ids.flatMap((id) => [[`builtins/${id}/host.mjs`, painter(id)], [`builtins/${id}/window.js`, "export const name = 'w';\nexport function apply() {}\n"]])),
   });

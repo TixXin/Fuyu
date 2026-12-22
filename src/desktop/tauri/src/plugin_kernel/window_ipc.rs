@@ -3,7 +3,10 @@ use std::time::Duration;
 use serde_json::{json, Value};
 use tauri::{ipc::Invoke, WebviewWindow, Wry};
 
-use super::{plugin_windows::WINDOW_PREFIX, HostConnection};
+use super::{
+    plugin_windows::{InteractiveRect, WINDOW_PREFIX},
+    HostConnection,
+};
 
 const ISSUE_METHOD: &str = "window.issue";
 const ISSUE_TIMEOUT: Duration = Duration::from_secs(3);
@@ -18,6 +21,7 @@ pub(crate) const PLUGIN_WINDOW_COMMANDS: &[&str] = &[
     "open_settings_window",
     "read_custom_font_file",
     "report_frontend_error",
+    "set_plugin_window_waiting",
 ];
 
 const MAIN_TOKEN_WINDOWS: &[&str] = &["main", "side-left", "side-right", "settings", "onboarding", "clipboard", "translation"];
@@ -71,6 +75,14 @@ pub(crate) async fn close_plugin_window(window: WebviewWindow) -> Result<(), Str
         return Err(format!("{} is not a plugin window.", window.label()));
     }
     window.close().map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub(crate) async fn set_plugin_window_waiting(window: WebviewWindow, area: Option<InteractiveRect>) -> Result<(), String> {
+    if !is_plugin_window(window.label()) {
+        return Err(format!("{} is not a plugin window.", window.label()));
+    }
+    super::plugin_windows::set_waiting_area(&window, area)
 }
 
 pub(super) fn bound_connection(

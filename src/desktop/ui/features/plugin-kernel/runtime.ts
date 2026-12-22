@@ -19,6 +19,7 @@ import { answerIslandRequest, attachIslandHost, islandControlFor } from "./islan
 import { PLUGIN_BASE } from "./pluginBase.ts";
 import { updatePluginNames, type PluginNameInput } from "./pluginNames.ts";
 import { openPluginSettings } from "./settingsOpener.ts";
+import { setShellOpen, setShellPlugins } from "./shellLink.ts";
 import { windowServices } from "./services.ts";
 import { selectWindowClients, slotSurfaceOf, subscribeSlotPoints, updateDeclaredSlotPoints, type DeclaredSlotPoint } from "./slotPointsRegistry.ts";
 import { allWindowRegistries, windowSlots, type SlotWindow } from "./slots";
@@ -160,7 +161,7 @@ async function start(window: SlotWindow, options?: PluginRuntimeOptions): Promis
         },
       })
     : null;
-  const hold = createClientHold<Partial<DeclaredSlotPoint>>({ onExpire: () => sync() });
+  const hold = createClientHold<Partial<DeclaredSlotPoint>>({ onExpire: () => sync(), waitWhileLoading: window === "plugin-window" });
   const settle = () => {
     const current = hold.with(clients, dormant);
     updateDeclaredSlotPoints(hold.slotPoints(slotPoints), allWindowRegistries());
@@ -213,6 +214,7 @@ async function start(window: SlotWindow, options?: PluginRuntimeOptions): Promis
     window,
     surface,
     onState: (nextState, detail) => {
+      if (window === "plugin-window") setShellOpen(nextState === "open");
       if (window !== "island") return;
       if (nextState === "open") {
         setIslandHostState({ phase: "connected", error: null });
@@ -234,6 +236,7 @@ async function start(window: SlotWindow, options?: PluginRuntimeOptions): Promis
         waitingMonitor?.update(snapshot.plugins);
         updatePluginNames(snapshot.plugins);
         if (window === "island") updateIslandHostPlugins(snapshot.plugins);
+        if (window === "plugin-window") setShellPlugins(snapshot.plugins);
       }
       if (fresh) {
         lastReportedSlotOwners = "";

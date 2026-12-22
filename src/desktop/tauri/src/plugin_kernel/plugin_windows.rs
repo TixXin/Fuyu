@@ -31,6 +31,7 @@ static APP: OnceLock<AppHandle> = OnceLock::new();
 static EVENT_TX: OnceLock<mpsc::Sender<Value>> = OnceLock::new();
 static EXPIRING: AtomicBool = AtomicBool::new(false);
 const EXPIRE_EVERY: Duration = Duration::from_secs(1);
+const STATUS_TIMEOUT: Duration = Duration::from_secs(3);
 
 pub(super) fn manager() -> &'static WindowManager {
     MANAGER.get_or_init(WindowManager::new)
@@ -278,13 +279,57 @@ fn drop_windows(windows: Vec<PluginWindowInfo>) {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum ClickableArea {
+    WholeWindow,
+    Rects(Vec<InteractiveRect>),
+    Nothing,
+}
+
+pub(super) fn clickable_area(info: &PluginWindowInfo, waiting: Option<InteractiveRect>) -> ClickableArea {
+    if !info.click_through && info.interactive_rects.is_empty() {
+        return ClickableArea::WholeWindow;
+    }
+    let own = if info.click_through { &[] } else { info.interactive_rects.as_slice() };
+    let rects: Vec<InteractiveRect> = own.iter().copied().chain(waiting).collect();
+    if rects.is_empty() { ClickableArea::Nothing } else { ClickableArea::Rects(rects) }
+}
+
+pub(super) fn set_waiting_area(window: &tauri::WebviewWindow, area: Option<InteractiveRect>) -> Result<(), String> {
+    let checked = fuyu_kernel::plugin_kernel::plugin_windows::hit_test::check_interactive_rects(
+        "set_plugin_window_waiting",
+        area.map(|rect| vec![rect]),
+    )
+    .map_err(|error| error.message)?;
+    let Some(info) = manager().info_by_label(window.label()).filter(|info| info.visible) else { return Ok(()) };
+    match clickable_area(&info, checked.and_then(|rects| rects.first().copied())) {
+        ClickableArea::WholeWindow => Ok(()),
+        ClickableArea::Rects(rects) => {
+            hit_test::sync_target(window.app_handle(), window.label(), rects);
+            Ok(())
+        }
+        ClickableArea::Nothing => {
+            hit_test::remove_target(window.label());
+            window.set_ignore_cursor_events(true).map_err(|error| error.to_string())
+        }
+    }
+}
+
+fn plugin_states() -> Value {
+    super::supervisor()
+        .filter(|supervisor| super::ready_generation(supervisor).is_some())
+        .and_then(|supervisor| supervisor.call("status", Value::Null, STATUS_TIMEOUT).ok())
+        .unwrap_or(Value::Null)
+}
+
 fn expire_parked() {
     if !manager().has_parked() || EXPIRING.swap(true, Ordering::SeqCst) {
         return;
     }
     let started = thread::Builder::new().name("plugin-window-expiry".into()).spawn(|| loop {
         thread::sleep(EXPIRE_EVERY);
-        drop_windows(manager().expire(Instant::now()));
+        let plugins = if manager().needs_plugin_states(Instant::now()) { plugin_states() } else { Value::Null };
+        drop_windows(manager().expire(Instant::now(), &plugins));
         if !manager().has_parked() {
             EXPIRING.store(false, Ordering::SeqCst);
             if !manager().has_parked() || EXPIRING.swap(true, Ordering::SeqCst) {

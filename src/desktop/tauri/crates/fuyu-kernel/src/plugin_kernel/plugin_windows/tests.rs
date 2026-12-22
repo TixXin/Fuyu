@@ -4,10 +4,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use serde_json::json;
+use plugin_base::Timing;
+use serde_json::{json, Value};
 
 use super::{
-    carry::{CLAIM_WAIT, HOST_WAIT},
+    carry::{host_wait, CLAIM_WAIT},
     coords::{
         classify_window_resize, logical_size_from_physical, physical_size_for_scale,
         plan_window_bounds_for_scale, plan_window_bounds_update, plan_window_move_preserving_size,
@@ -1488,6 +1489,83 @@ fn running(ids: &[&str]) -> serde_json::Value {
     ids.iter().map(|id| json!({ "id": id, "state": "loading" })).collect()
 }
 
+fn settled(ids: &[&str]) -> serde_json::Value {
+    ids.iter().map(|id| json!({ "id": id, "state": "running" })).collect()
+}
+
+fn parked_pad(now: Instant) -> (WindowManager, FakeDriver) {
+    let manager = WindowManager::new();
+    let driver = FakeDriver::default();
+    manager.open(&driver, owned("@ann/notes", "pad", "1")).unwrap();
+    manager.park(now);
+    (manager, driver)
+}
+
+#[test]
+fn a_window_waits_as_long_as_the_supervisor_may_take_to_bring_the_host_back() {
+    let now = Instant::now();
+    let (manager, _driver) = parked_pad(now);
+    let timing = Timing::default();
+    let slowest_restart = timing.stall_backoff(u32::MAX) + timing.busy_patience;
+    assert!(manager.expire(now + slowest_restart, &Value::Null).is_empty());
+    assert_eq!(manager.expire(now + slowest_restart + Duration::from_secs(60), &Value::Null).len(), 1);
+}
+
+#[test]
+fn a_host_that_was_ready_and_goes_down_again_gives_its_windows_a_new_wait() {
+    let now = Instant::now();
+    let (manager, _driver) = parked_pad(now);
+    let ready = now + Duration::from_secs(25);
+    let down_again = now + Duration::from_secs(35);
+    manager.host_ready(ready, &running(&["@ann/notes"]));
+    manager.park(down_again);
+    assert!(manager.expire(down_again + host_wait() - Duration::from_secs(1), &Value::Null).is_empty());
+    manager.park(down_again + Duration::from_secs(5));
+    assert_eq!(manager.expire(down_again + host_wait(), &Value::Null).len(), 1);
+}
+
+#[test]
+fn a_window_waits_for_a_plugin_that_is_still_starting_and_not_for_one_that_settled_without_it() {
+    let now = Instant::now();
+    let loading = running(&["@ann/notes"]);
+    let started = || {
+        let (manager, driver) = parked_pad(now);
+        manager.host_ready(now, &loading);
+        (manager, driver)
+    };
+    let step = Duration::from_secs(1);
+
+    let (manager, _driver) = started();
+    assert!(!manager.needs_plugin_states(now + CLAIM_WAIT - step));
+    assert!(manager.needs_plugin_states(now + CLAIM_WAIT));
+    assert!(manager.expire(now + CLAIM_WAIT, &loading).is_empty());
+    assert!(!manager.needs_plugin_states(now + CLAIM_WAIT + step));
+    assert!(manager.expire(now + 2 * CLAIM_WAIT, &Value::Null).is_empty(), "a host too busy to answer closes nothing");
+    assert_eq!(manager.claim("@ann/notes", "1", now + 3 * CLAIM_WAIT).0.len(), 1);
+
+    for state in ["running", "failed", "disabled"] {
+        let (manager, _driver) = started();
+        assert!(manager.expire(now + CLAIM_WAIT, &loading).is_empty());
+        let plugins = json!([{ "id": "@ann/notes", "state": state }]);
+        assert!(manager.expire(now + CLAIM_WAIT + step, &plugins).is_empty(), "{state}: the window may be claimed right now");
+        assert_eq!(manager.expire(now + 2 * CLAIM_WAIT, &plugins).len(), 1, "{state}");
+    }
+
+    let (manager, _driver) = started();
+    let waiting = json!([{ "id": "@ann/notes", "state": "waiting" }, { "id": "@bob/clock", "state": "loading" }]);
+    assert!(manager.expire(now + CLAIM_WAIT, &waiting).is_empty(), "the service it waits for may still come");
+    let stuck = json!([{ "id": "@ann/notes", "state": "waiting" }, { "id": "@bob/clock", "state": "running" }]);
+    assert_eq!(manager.expire(now + 2 * CLAIM_WAIT, &stuck).len(), 1);
+
+    let (manager, _driver) = started();
+    let mut at = now;
+    while at < now + host_wait() - CLAIM_WAIT {
+        at += CLAIM_WAIT;
+        assert!(manager.expire(at, &loading).is_empty());
+    }
+    assert_eq!(manager.expire(now + host_wait(), &loading).len(), 1, "but not forever");
+}
+
 #[test]
 fn a_window_survives_a_host_restart_and_the_plugin_gets_it_back_where_the_user_left_it() {
     let manager = WindowManager::new();
@@ -1507,7 +1585,7 @@ fn a_window_survives_a_host_restart_and_the_plugin_gets_it_back_where_the_user_l
     assert_eq!((back.width, back.height, back.x, back.y), (500.0, 410.0, Some(640.0), Some(90.0)));
     assert!(!back.focused);
     assert_eq!((driver.created_count(), driver.updated_count()), (1, 0));
-    assert!(manager.expire(now + Duration::from_secs(600)).is_empty());
+    assert!(manager.expire(now + 2 * host_wait(), &running(&[])).is_empty());
 }
 
 #[test]
@@ -1523,7 +1601,7 @@ fn a_window_the_plugin_does_not_reopen_is_handed_over_when_the_plugin_runs_again
     let (kept, outdated) = manager.claim("@ann/notes", "1.0.0", now);
     assert_eq!(kept.iter().map(|info| info.label.as_str()).collect::<Vec<_>>(), [pad.label.as_str()]);
     assert!(outdated.is_empty());
-    let left: Vec<String> = manager.expire(now + CLAIM_WAIT).into_iter().map(|info| info.plugin_id).collect();
+    let left: Vec<String> = manager.expire(now + CLAIM_WAIT, &settled(&["@ann/notes", "@bob/clock"])).into_iter().map(|info| info.plugin_id).collect();
     assert_eq!(left, ["@bob/clock"]);
     assert_eq!(manager.list(None).len(), 1);
 }
@@ -1583,8 +1661,8 @@ fn windows_whose_plugin_is_gone_or_whose_host_never_comes_back_are_dropped() {
     assert!(manager.has_parked());
 
     manager.park(now);
-    assert!(manager.expire(now + HOST_WAIT - Duration::from_secs(1)).is_empty());
-    assert_eq!(names(manager.expire(now + HOST_WAIT)), ["@ann/waits"]);
+    assert!(manager.expire(now + host_wait() - Duration::from_secs(1), &Value::Null).is_empty());
+    assert_eq!(names(manager.expire(now + host_wait(), &Value::Null)), ["@ann/waits"]);
     assert!(!manager.has_parked());
 }
 

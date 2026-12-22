@@ -26,7 +26,7 @@ src/
 │   ├── taskbar-lyrics/      # Win11 任务栏上的歌词条（?window=taskbar-lyrics）：自己向内核取播放状态和歌词（features/media/taskbar/useTaskbarLyricsFeed.ts），挂到任务栏、按任务栏状态显示或隐藏；控制按钮直接调命令，打开音乐页发事件给岛
 │   ├── desktop-widgets/     # 桌面组件多屏画布窗口（?window=desktop-widgets&monitor=<key>，C233 / E109 / E125.6 / E125.15）：仅负责 DOM 画布渲染与交互（api.ts / canvasFrame.ts / dragCoords.ts / runnerFeatures.ts），同时承载 desktop.widget/v1 专槽与 island.widget/v1，支持多实例、16px 网格拖动与自由拉伸（useDesktopCardTransform.ts）、单卡外观/真壁纸液态玻璃/单图与文件夹轮播及 allowCustomBackdrop 门控和全类型 configSchema 控件渲染（DesktopWidgetBackdrop.tsx / DesktopWidgetAppearancePopover.tsx / DesktopWidgetConfigFields.tsx / configSchemaFields.ts / useDesktopWallpapers.ts）、遮挡暂停与动态穿透
 │   ├── plugin-try/          # 插件市场「试用」的试用窗口（?window=plugin-try&id=&theme=&title=）：系统标题栏，里面是 sandbox="allow-scripts" 的框架开协议的 try/<id>/ 路由，深浅色切换，只收来源是 null 的尺寸消息；api.ts 是设置窗口打开、关闭它的命令和关闭事件（E77.8.5）
-│   ├── plugin-window/       # 第 3 版插件的独立窗口（?window=plugin-window，宿主代码的 ctx.windows，windows/v1）：overlay 带宿主受控护栏标题条（显示插件名与关闭按钮），渲染 plugin-window.view/v1 插槽
+│   ├── plugin-window/       # 第 3 版插件的独立窗口（?window=plugin-window，宿主代码的 ctx.windows，windows/v1）：overlay 带宿主受控护栏标题条（显示插件名与关闭按钮），渲染 plugin-window.view/v1 插槽；插件或宿主没在跑时显示等待提示和关闭按钮（PluginWindowWaiting）
 │   └── translation/         # 快捷翻译窗口
 ├── features/                # 业务领域，每个领域自包含
 │   ├── builtins.json        # 内置插件清单：每个内置插件的 id、所在目录、宿主入口（host/index.mjs）、后台项和提供的服务；Rust 的 plugin_kernel/builtins.rs 用 include_str! 编进去，打包脚本也读它

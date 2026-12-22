@@ -5,10 +5,11 @@ import { createClientHold } from "../../../src/desktop/ui/features/plugin-kernel
 const client = (plugin, token, window = "desktop") => ({ id: `${plugin}#${window}`, plugin, window, path: `${plugin}/w.js`, version: "1", token });
 const ids = (entries) => entries.map(({ plugin, token }) => `${plugin}:${token}`);
 
-function hold() {
+function hold(options = {}) {
   let fire = null;
   let expired = 0;
   const made = createClientHold({
+    ...options,
     onExpire: () => (expired += 1),
     schedule: (run) => {
       fire = run;
@@ -59,5 +60,21 @@ test("an old interface does not outlive the time limit when its plugin never com
   assert.deepEqual(ids(made.with([], [])), ["@ann/clock:old"]);
   expire();
   assert.equal(expired(), 1);
+  assert.deepEqual(made.with([], []), []);
+});
+
+test("a plugin window keeps the old interface past the time limit for as long as its plugin is loading", () => {
+  const { made, expire, expired, waiting } = hold({ waitWhileLoading: true });
+  made.reconnected([client("@ann/clock", "old", "plugin-window"), client("@bob/card", "old", "plugin-window")], {});
+  made.plugins([{ id: "@ann/clock", state: "loading" }, { id: "@bob/card", state: "running" }], false);
+  expire();
+  assert.equal(expired(), 1);
+  assert.deepEqual(ids(made.with([], [])), ["@ann/clock:old"]);
+  expire();
+  assert.equal(waiting(), true);
+  assert.deepEqual(ids(made.with([], [])), ["@ann/clock:old"]);
+  made.plugins([{ id: "@ann/clock", state: "running" }], false);
+  expire();
+  assert.equal(expired(), 2);
   assert.deepEqual(made.with([], []), []);
 });

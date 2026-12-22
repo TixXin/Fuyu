@@ -366,7 +366,7 @@ impl WindowManager {
             }
             return Err(ServeError::new("peer-gone", "the plugin host that opened this window is gone"));
         }
-        let hold = if late { Hold::Parked(Instant::now()) } else { Hold::Live };
+        let hold = if late { Hold::parked(Instant::now()) } else { Hold::Live };
         entries.insert(pair, Entry { info: info.clone(), creating: false, revision, opened, hold });
         Ok(info)
     }

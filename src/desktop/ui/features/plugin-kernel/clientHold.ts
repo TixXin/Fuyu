@@ -27,6 +27,7 @@ export interface ClientHold<P extends OwnedSlotPoint> {
 export interface ClientHoldOptions {
   onExpire: () => void;
   holdMs?: number;
+  waitWhileLoading?: boolean;
   schedule?: (run: () => void, ms: number) => () => void;
 }
 
@@ -35,10 +36,11 @@ const later = (run: () => void, ms: number) => {
   return () => clearTimeout(timer);
 };
 
-export function createClientHold<P extends OwnedSlotPoint = OwnedSlotPoint>({ onExpire, holdMs = CLIENT_HOLD_MS, schedule = later }: ClientHoldOptions): ClientHold<P> {
+export function createClientHold<P extends OwnedSlotPoint = OwnedSlotPoint>({ onExpire, holdMs = CLIENT_HOLD_MS, waitWhileLoading = false, schedule = later }: ClientHoldOptions): ClientHold<P> {
   let held: ClientEntry[] = [];
   let points: Record<string, P> = {};
   let cancel: (() => void) | null = null;
+  let loading: ReadonlySet<unknown> = new Set();
   const keep = (next: ClientEntry[]) => {
     held = next;
     if (held.length > 0) return;
@@ -50,19 +52,25 @@ export function createClientHold<P extends OwnedSlotPoint = OwnedSlotPoint>({ on
     const owners = new Set(held.map((entry) => entry.plugin));
     return { ...Object.fromEntries(Object.entries(points).filter(([, point]) => point.owner !== undefined && owners.has(point.owner))), ...current };
   };
+  const arm = () => {
+    cancel?.();
+    cancel = held.length === 0 ? null : schedule(() => {
+      cancel = null;
+      const before = held.length;
+      keep(waitWhileLoading ? held.filter(({ plugin }) => loading.has(plugin)) : []);
+      if (held.length > 0) arm();
+      if (held.length !== before) onExpire();
+    }, holdMs);
+  };
   return {
     reconnected(clients, slotPoints) {
       const known = new Set(clients.map((entry) => entry.id));
       points = heldPoints(slotPoints);
       held = [...clients, ...held.filter((entry) => !known.has(entry.id))];
-      cancel?.();
-      cancel = held.length === 0 ? null : schedule(() => {
-        cancel = null;
-        keep([]);
-        onExpire();
-      }, holdMs);
+      arm();
     },
     plugins(list, complete) {
+      loading = new Set(list.filter(({ state }) => state === "loading").map(({ id }) => id));
       if (held.length === 0) return false;
       const before = held.length;
       const listed = new Map(list.map((item) => [item.id, item]));

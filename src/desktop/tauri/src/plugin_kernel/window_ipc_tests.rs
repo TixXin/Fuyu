@@ -53,6 +53,7 @@ fn every_allowed_command_is_a_registered_command() {
         crate::settings_window::open_settings_window,
         crate::custom_fonts::read_custom_font_file,
         crate::home_dir::commands::report_frontend_error,
+        crate::plugin_kernel::window_ipc::set_plugin_window_waiting,
     ];
     names.sort();
     let mut allowed = PLUGIN_WINDOW_COMMANDS.iter().map(|name| (*name).to_string()).collect::<Vec<_>>();
