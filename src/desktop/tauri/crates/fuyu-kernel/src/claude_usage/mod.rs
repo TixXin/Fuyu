@@ -405,7 +405,7 @@ async fn refresh(manual: bool) -> Duration {
             return Duration::ZERO;
         }
     };
-    let given_up = turn::Undo::new(|| state().last_request = before);
+    let given_up = turn::Undo::new(|| take_back_request(&mut state(), now, before));
     let now_ms = source::unix_ms(SystemTime::now());
     let proxy = source::resolve_proxy(config.proxy.as_deref());
     let api = source::fetch_api(proxy.as_deref(), source::Keychain::Read, now_ms).await;
@@ -418,6 +418,12 @@ async fn refresh(manual: bool) -> Duration {
     given_up.settled();
     drop(done);
     Duration::ZERO
+}
+
+fn take_back_request(state: &mut State, now: Instant, before: Option<Instant>) {
+    if state.last_request == Some(now) {
+        state.last_request = before;
+    }
 }
 
 fn apply(state: &mut State, api: Result<Limits, FetchError>, now_ms: u64, now: Instant) {

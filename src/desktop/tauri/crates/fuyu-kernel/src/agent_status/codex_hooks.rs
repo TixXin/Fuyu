@@ -174,7 +174,7 @@ pub fn codex_hook_trust_in_block(content: &str) -> Vec<String> {
     }
     tables
         .into_iter()
-        .map(|table| table.join("\n").trim_end().to_string())
+        .map(|table| table[..trailing_comments(&table)].join("\n").trim_end().to_string())
         .collect()
 }
 

@@ -218,6 +218,40 @@ fn a_block_without_its_end_leaves_the_other_fuyu_block_whole() {
 }
 
 #[test]
+fn a_note_after_our_trust_table_is_not_copied_by_each_install() {
+    use super::mcp_config::{codex_block, McpServer};
+
+    let home = temp_home("codex-trust-note");
+    let path = home.join("config.toml");
+    let end = "# END Fuyu Agent Status Hooks";
+    let trust = "[hooks.state.'x:stop:0:0']\ntrusted_hash = \"sha256:1\"";
+    let note = "# 我的备注";
+    let mcp = codex_block(&McpServer { command: "fuyu".into(), args: vec!["mcp".into()] });
+    with_env(&home, |env| {
+        let install = || install_codex_status_hooks(&path, env.running_script, env.status_script, false).unwrap();
+        install();
+        let installed = fs::read_to_string(&path).unwrap();
+        for config in [
+            installed.replace(end, &format!("{trust}\n{note}\n\n{end}")),
+            format!("{}\n{mcp}", installed.replace(end, &format!("{trust}\n{note}\n"))),
+            installed.replace(end, &format!("{trust}\n{note}\n\n[tui]\ntheme = \"dark\"\n")),
+        ] {
+            fs::write(&path, &config).unwrap();
+            install();
+            let once = fs::read_to_string(&path).unwrap();
+            install();
+            install();
+            let again = fs::read_to_string(&path).unwrap();
+            assert_eq!(again.matches(note).count(), 1, "{again}");
+            assert_eq!(again.matches(trust).count(), 1, "{again}");
+            assert_eq!(again, once);
+            assert_eq!(codex_hooks_state(Some(&again), env.running_script, env.status_script, Some(false)), HookInstallState::Current);
+        }
+    });
+    fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
 fn hooks_the_user_wrote_inside_our_blocks_are_kept() {
     let home = temp_home("own-hooks");
     let path = home.join("config.toml");

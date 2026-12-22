@@ -241,6 +241,25 @@ fn wait_after_request(state: &mut State, now: Instant) -> Duration {
 }
 
 #[test]
+fn a_given_up_check_takes_back_only_its_own_request_time() {
+    let now = Instant::now();
+    let before = Some(now - Duration::from_secs(300));
+    let mut state = State { last_request: Some(now), ..State::default() };
+    take_back_request(&mut state, now, before);
+    assert_eq!(state.last_request, before);
+
+    state.last_request = None;
+    take_back_request(&mut state, now, before);
+    assert_eq!(state.last_request, None, "the settings changed while the check ran");
+    assert_eq!(wait_before_poll(&state, now), Duration::ZERO);
+
+    let later = now + Duration::from_secs(5);
+    state.last_request = Some(later);
+    take_back_request(&mut state, now, before);
+    assert_eq!(state.last_request, Some(later), "a newer check is not undone");
+}
+
+#[test]
 fn failures_keep_the_last_numbers_and_back_off() {
     let now = Instant::now();
     let mut state = State::default();
