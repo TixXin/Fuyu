@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { marketV1 } from "@fuyu/plugin-services";
 import { apply } from "../../../src/desktop/ui/features/updater/host/index.mjs";
-import { firstFetchStep, needsFirstFetch } from "../../../src/desktop/ui/windows/settings/marketFirstOpen.ts";
-import { createMarketWorld } from "./market-v3-fixtures.mjs";
+import { firstFetchStep, needsFirstFetch, settledFirstFetch, timedOutAfterShowing } from "../../../src/desktop/ui/windows/settings/marketFirstOpen.ts";
+import { createMarketService } from "../../../src/desktop/ui/features/updater/host/market.mjs";
+import { createMarketWorld, revocation } from "./market-v3-fixtures.mjs";
 
 const EMPTY = { updatedAt: null, plugins: [] };
 const FETCHED_EMPTY = { updatedAt: 1, plugins: [] };
@@ -24,6 +25,17 @@ test("a cached catalog is shown as is, whatever happened to the first fetch", ()
     assert.equal(firstFetchStep(phase, CACHED), "show");
     assert.equal(firstFetchStep(phase, FETCHED_EMPTY), "show");
   }
+});
+
+test("a refresh that runs out of time after its catalog was already shown is not reported as a failure", () => {
+  const timeout = Object.assign(new Error("no answer"), { code: "timeout" });
+  assert.equal(settledFirstFetch("pending", EMPTY), "pending");
+  assert.equal(settledFirstFetch("pending", CACHED), "done");
+  assert.equal(settledFirstFetch("failed", CACHED), "failed");
+  assert.equal(timedOutAfterShowing("pending", "done", timeout), true);
+  assert.equal(timedOutAfterShowing("pending", "pending", timeout), false);
+  assert.equal(timedOutAfterShowing("done", "done", timeout), false);
+  assert.equal(timedOutAfterShowing("pending", "done", new Error("offline")), false);
 });
 
 function fakeContext(world) {
@@ -70,6 +82,50 @@ test("with no plugin installed the host fetches the catalog when the market page
     assert.equal(after.updatedAt, world.clock.now);
     assert.deepEqual(timers, []);
   } finally {
+    world.cleanup();
+  }
+});
+
+test("the first catalog is handed over before the plugins that follow it are downloaded", { timeout: 20_000 }, async () => {
+  const target = "@fuyu/base-desktop-widgets";
+  const world = createMarketWorld("fuyu-first-open-early-");
+  let release = () => undefined;
+  try {
+    const entry = world.version({ name: target, version: "1.0.0" });
+    entry.repository = "https://github.com/TixXin/fuyu";
+    delete entry.authorSignature;
+    const packageRoute = world.routes.get(entry.url);
+    const asked = new Promise((resolve) => {
+      world.routes.set(entry.url, () => {
+        resolve();
+        return new Promise((answer) => {
+          release = () => answer(packageRoute());
+        });
+      });
+    });
+    world.putIndex(1, [
+      { name: target, publisher: { github: "TixXin", official: true }, versions: [entry] },
+      { name: "@someone/clock", versions: [world.version({ version: "1.0.0" })] },
+    ]);
+    world.putRevoked(1, [revocation("r1", "@someone/clock", "1.0.0", "disable")]);
+    const market = createMarketService({ ...world.options, migrationSpecs: { "desktop-widgets": { target, stage: 1, requiredServices: [] } } });
+    let changes = 0;
+    market.subscribe(() => {
+      changes += 1;
+    });
+    const refreshing = market.refresh();
+    await asked;
+    const early = await market.catalog();
+    assert.equal(changes, 1);
+    assert.equal(needsFirstFetch(early), false);
+    assert.deepEqual(early.plugins.map((plugin) => plugin.name).sort(), [target, "@someone/clock"]);
+    assert.equal(early.plugins.find((plugin) => plugin.name === "@someone/clock").install, null);
+    release();
+    const settled = await refreshing;
+    assert.equal(settled.updatedAt, world.clock.now);
+    assert.ok(changes >= 2);
+  } finally {
+    release();
     world.cleanup();
   }
 });

@@ -308,7 +308,7 @@ try {
 
   const loading = await view("loading", zh ? "加载中" : "Loading", { host: "connecting", snapshot: null });
   check(loading.stage.querySelector("[data-market-loading]") && loading.stage.querySelector<HTMLInputElement>(".market-toolbar input")?.disabled, "While loading, skeleton cards show and the toolbar is disabled");
-
+  const starting = await view("loading-first", zh ? "第一次下载目录" : "First download", { snapshot: null, refreshing: true }, true); check(starting.stage.querySelector("[data-market-loading]") && starting.stage.textContent!.includes(text.loadingFirst), "The first download says what it is waiting for and that a mirror may take over");
   const cached = await view("neterr", zh ? "网络出错（有缓存）" : "Network error (cached)", { snapshot: marketFixture({ error: "fetch failed: getaddrinfo ENOTFOUND plugins.fuyu.app" }) });
   check(cached.stage.querySelector("[data-market-cached] [data-action='market-retry']") && card(cached.stage, "@fuyu/rss"), "A refresh error keeps the cached list under a warning with a retry");
   await click(cached.stage.querySelector("[data-action='market-retry']"));

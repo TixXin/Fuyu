@@ -240,7 +240,7 @@ test("market/v1 verifies signed index, enforces cooldown, installs, toggles, gat
 
     routes.set(indexUrl, () => textResponse(signedIndex.text));
     const refreshed = await market.refresh();
-    assert.equal(changedEvents, 1);
+    assert.equal(changedEvents, 2);
     assert.equal(refreshed.plugins.length, 2);
 
     const clockCatalog = refreshed.plugins.find((p) => p.name === "@someone/clock");

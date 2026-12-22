@@ -220,7 +220,7 @@ export function PluginMarketView({ host, snapshot, hostedPluginIds, failure = nu
   } else if (host === "connecting" || (!snapshot && !failure)) {
     body = (
       <>
-        <PluginHostLoading text={text.loading} starting={host === "connecting"} />
+        <PluginHostLoading text={refreshing ? text.loadingFirst : text.loading} starting={host === "connecting"} />
         <PluginMarketToolbar query="" surface={surface} scope={scope} category={null} sort={sort} surfaceCounts={{ island: 0, "desktop-widget": 0, actions: 0 }} curatedCount={0} allCount={0} total={0} categories={[]} categoryName={categoryName} disabled onQuery={() => undefined} onSurface={() => undefined} onScope={() => undefined} onCategory={() => undefined} onSort={() => undefined} />
         <div className="market-grid" aria-busy="true" data-market-loading>
           {[46, 38, 52, 30, 44, 36].map((width) => (
