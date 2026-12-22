@@ -4,6 +4,7 @@ import { pluginId } from "./clients.mjs";
 import { CommandViews } from "./command-views-host.mjs";
 import { applyOverride, readOverrides, writeOverrides } from "./keybinding-overrides.mjs";
 import { assertSafeKey } from "./object-keys.mjs";
+import { runForUser } from "./origin.mjs";
 import { entryOf, installInjectableAccessor } from "./owner.mjs";
 import { assertFuyuWindow, assertMayDrive } from "./service-callers.mjs";
 import { serviceError } from "./services.mjs";
@@ -86,13 +87,10 @@ export class Commands {
 
   attach(rpc) {
     this.rpc = rpc;
-    rpc.handle("hotkey", (params) =>
-      this.run({
-        plugin: params?.pluginId ?? params?.plugin,
-        command: params?.command,
-        args: params?.args,
-      }),
-    );
+    rpc.handle("hotkey", (params) => {
+      const target = { plugin: params?.pluginId ?? params?.plugin, command: params?.command, args: params?.args };
+      return runForUser(() => this.run(target));
+    });
   }
 
   register(ctx, commandId, handler, meta) {

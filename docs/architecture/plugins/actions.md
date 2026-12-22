@@ -436,6 +436,13 @@
 | `cancel({ runId })` | → `{ canceled }` |
 | `secrets({ id })`、`setSecret({ id, name, value })`、`removeSecret({ id, name })` | → `{ names, missing }`；`name` 必须是动作里用到的，值从不返回 |
 
+**谁发起的由内核记（D270）。** 剪贴板（`clipboard.actions/v1`）、划词（`text-actions/v1`）、搜索（`search/v1`）和动作命令（`commands/v1.run`）跑动作时，和 `actions/v1.run` 用同一套判断：
+
+- 标记在 `packages/plugin-base/src/host/origin.mjs`，跟着异步调用链走。浮屿自己的窗口（调用方没有 `plugin`）和 Rust 发来的全局快捷键、托盘命令算用户发起；内置插件接着调下一个服务时沿用原来的标记；其他插件一调用就改成插件发起，后面不会变回来。
+- 入口用 `ctx.services.startedByUser()` 读标记，参数里带的任何来源字段都不看。**没有标记的一律按插件发起**（AI 工具、网址、内置插件自己的定时器），所以会输入文字或起程序的动作要先问。
+- 用户亲手点的、按快捷键的不多问；动作自己的定时计划只有浮屿窗口能建，也算用户发起。
+- 开发者自己从源码目录加载、和内置插件跑在同一个进程里的插件，如果在用户触发的命令里直接用 `ctx.clipboardActions.run`，仍算用户发起；市场和手动安装的插件跑在别的线程或进程里，不受影响。
+
 调用方：`remove`、`setEnabled`、`setRevoked`、`setSecret`、`removeSecret`、`saveSchedule`、`removeSchedule`、`runSchedule` 只答浮屿自己的窗口，插件调回 `forbidden`（市场插件 `updater` 另可调 `remove`、`setRevoked`）；插件能调 `list`、`get`、`run`、`cancel`、`secrets`、`listSchedules`、`save`（`host/callers.mjs`，D257）。
 
 事件：`changed`（`{ ids }`，文件或密钥变了）、`run`（`{ runId, actionId, surface, state, step?, result? }`，开始每一步时 `state: "running"` 带 `step`，结束时带 `result`）。从剪贴板、快捷键触发的运行也发 `run`，岛上的结果卡、确认框就听它。

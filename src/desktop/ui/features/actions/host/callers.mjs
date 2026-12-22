@@ -31,12 +31,15 @@ export function guardMethods(methods) {
 
 export function runOptionsFor(params, caller) {
   const own = params && typeof params === "object" && !Array.isArray(params) ? Object.fromEntries(Object.entries(params)) : {};
-  delete own.fromPlugin;
-  if (pluginOf(caller) === null) return own;
+  delete own.byUser;
+  if (pluginOf(caller) === null) return { ...own, byUser: true };
   delete own.confirmed;
   if (!PLUGIN_RUN_SURFACES.has(own.surface)) own.surface = "island";
-  own.fromPlugin = true;
   return own;
+}
+
+export function launchMarked(launch, startedByUser) {
+  return (id, options) => launch(id, { ...options, byUser: startedByUser() });
 }
 
 export function saveFromFor(params, caller) {

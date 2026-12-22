@@ -1,5 +1,5 @@
 import { actionsV1, aiV1, clipboardV1, commandsV1, defineService, intentsV1, secretsV1, todosV1, translatorV1 } from "@fuyu/plugin-services";
-import { guardMethods, runOptionsFor, saveFromFor } from "./callers.mjs";
+import { guardMethods, launchMarked, runOptionsFor, saveFromFor } from "./callers.mjs";
 import { availableHere, clipboardSpecOf, commandIdOf, commandTitleOf, entryOf, langOf } from "./entries.mjs";
 import { contentPrint, setupHintOf } from "./gate.mjs";
 import { httpRequest } from "./http.mjs";
@@ -65,8 +65,10 @@ export function apply(ctx) {
   });
   ctx.effect(() => () => launcher.cancelAll("the actions plugin stopped"), "actions.runs");
 
+  const launchFromEntry = launchMarked(launcher.launch, () => ctx.services.startedByUser());
+
   const fromClipboard = async (id, context) => {
-    const result = await launcher.launch(id, { input: context?.item?.text ?? "", surface: context?.surface === "selection" ? "selection" : "clipboard" });
+    const result = await launchFromEntry(id, { input: context?.item?.text ?? "", surface: context?.surface === "selection" ? "selection" : "clipboard" });
     if (result.state === "failed") throw new Error(`step ${result.error.step} (${result.error.type}): ${result.error.message}`);
     if (result.state !== "done") return { text: null };
     const shown = result.shown.at(-1);
@@ -80,7 +82,7 @@ export function apply(ctx) {
     if (record.summary.input === "text" && input.trim() === "") {
       input = (await services.clipboard.history({ limit: 1 }).catch(() => null))?.items?.[0]?.text ?? "";
     }
-    await launcher.launch(id, { input, surface: "hotkey" }).catch((error) => logger.warn(`${id} could not start: ${error?.code ?? "failed"}`));
+    await launchFromEntry(id, { input, surface: "hotkey" }).catch((error) => logger.warn(`${id} could not start: ${error?.code ?? "failed"}`));
   };
 
   const dropClip = (id) => {
@@ -175,7 +177,7 @@ export function apply(ctx) {
   const scheduler = createActionScheduler({
     dataDir: ctx.dataDir,
     records,
-    launch: (id, options) => launcher.launch(id, options),
+    launch: (id, options) => launcher.launch(id, { ...options, byUser: true }),
     emitRun: (event) => void provider?.emit("run", event),
     onChanged: changed,
     log: (message) => logger.warn(message),
@@ -207,7 +209,7 @@ export function apply(ctx) {
 
   ctx.inject(["search.sources"], (inner) => {
     const api = inner.searchSources;
-    api.register(actionSearchSource({ records, ready: () => loaded, launch: (id, options) => launcher.launch(id, options), schedule: (callback, ms) => ctx.setTimeout(callback, ms) }));
+    api.register(actionSearchSource({ records, ready: () => loaded, launch: launchFromEntry, schedule: (callback, ms) => ctx.setTimeout(callback, ms) }));
     const off = ctx.services.get(actionsV1).on("changed", () => void api.changed(SEARCH_SOURCE));
     inner.effect(() => () => void off(), "actions.searchSources");
   });

@@ -4,6 +4,7 @@ import { runAs } from "./access.mjs";
 import { pluginId } from "./clients.mjs";
 import { isHostDevMode } from "./dev-stack.mjs";
 import { kindOf } from "./gate.mjs";
+import { runForCaller, startedByUser } from "./origin.mjs";
 import { ownerOrHost } from "./owner.mjs";
 import { canOwnEssentialService } from "./service-policy.mjs";
 import {
@@ -35,7 +36,7 @@ export class Services {
     return ctx.reflect.accessor("services", {
       get() {
         const caller = this;
-        return Object.freeze({ provide: (d, i) => services.provide(caller, d, i), get: (d) => services.get(caller, d), list: () => services.list() });
+        return Object.freeze({ provide: (d, i) => services.provide(caller, d, i), get: (d) => services.get(caller, d), list: () => services.list(), startedByUser });
       },
     });
   }
@@ -269,7 +270,8 @@ export class Services {
       const withStack = this.dev || pOpts?.source === "dev" || Boolean(caller?.plugin && this.root?.loader && [...this.root.loader.entries()].some((entry) => entry.options.id === caller.plugin && entry.options.source === "dev"));
       let result;
       try {
-        result = runAs(provider.plugin === "host" ? null : provider.plugin, () => Reflect.apply(provider.methods[method], provider.impl, [params, Object.freeze({ ...caller, progress })]));
+        const answer = () => Reflect.apply(provider.methods[method], provider.impl, [params, Object.freeze({ ...caller, progress })]);
+        result = runForCaller(this.root, caller, () => runAs(provider.plugin === "host" ? null : provider.plugin, answer));
       } catch (error) {
         return call.fail(wrapServiceFailure(error, withStack));
       }

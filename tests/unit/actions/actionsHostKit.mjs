@@ -32,6 +32,7 @@ function fakeRust(extra = {}) {
   const toHost = new PassThrough();
   const fromHost = new PassThrough();
   const vault = new Map();
+  const asked = new Map();
   const methods = {
     ...extra,
     "pluginKernel.secretList": ({ plugin }) => ({ names: [...vault.keys()].filter((key) => key.startsWith(`${plugin}:`)).map((key) => key.slice(plugin.length + 1)) }),
@@ -43,12 +44,23 @@ function fakeRust(extra = {}) {
   const write = (message) => toHost.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
   createInterface({ input: fromHost }).on("line", async (line) => {
     const message = JSON.parse(line);
+    if (message.method === undefined) {
+      asked.get(message.id)?.(message);
+      asked.delete(message.id);
+      return;
+    }
     if (message.id === undefined) return;
     const method = methods[message.method];
     if (!method) return write({ id: message.id, result: null });
     write({ id: message.id, result: (await method(message.params)) ?? {} });
   });
-  return { rpc: connect({ input: toHost, write: (text) => fromHost.write(text) }), vault };
+  const call = (method, params) =>
+    new Promise((resolve, reject) => {
+      const id = `rust-${asked.size + 1}`;
+      asked.set(id, (message) => (message.error ? reject(new Error(message.error.message)) : resolve(message.result)));
+      write({ id, method, params });
+    });
+  return { rpc: connect({ input: toHost, write: (text) => fromHost.write(text) }), vault, call };
 }
 
 export async function open(files = {}, { prepare = () => undefined, methods = {} } = {}) {
