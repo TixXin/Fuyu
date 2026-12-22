@@ -531,11 +531,9 @@ fn put_back(home: &Path, dir: &Path, id: &str, replacing: &mut dyn FnMut(&str)) 
     verify(dir, &manifest).map_err(|error| format!("backup {id} is damaged: {error}"))?;
     let marker = serde_json::json!({ "id": id }).to_string();
     fuyu_base::fs_write::replace_file(&restored_marker(home), marker.as_bytes()).map_err(|error| format!("could not note the restore for sync: {error}"))?;
+    let times_in_backup = manifest.settings_times.is_some().then(|| fs::read(dir.join(FILES_DIR).join(SETTINGS_TIMES)));
+    let settings_times = times_in_backup.transpose().map_err(|error| format!("{SETTINGS_TIMES}: {error}"))?;
     settle_clipboard_db(home, &manifest, chrono::Utc::now().timestamp_millis());
-    let settings_come_back = manifest.files.iter().any(|entry| entry.path == SETTINGS_FILE);
-    if settings_come_back {
-        drop_settings_times(home)?;
-    }
     for entry in &manifest.files {
         let Some(relative) = safe_relative(&entry.path) else { continue };
         replacing(&entry.path);
@@ -544,11 +542,32 @@ fn put_back(home: &Path, dir: &Path, id: &str, replacing: &mut dyn FnMut(&str)) 
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", entry.path))?;
         }
-        fuyu_base::fs_write::replace_file(&target, &bytes).map_err(|error| format!("{}: {error}", entry.path))?;
-    }
-    if settings_come_back && manifest.settings_times.is_some() {
-        let bytes = fs::read(dir.join(FILES_DIR).join(SETTINGS_TIMES)).map_err(|error| format!("{SETTINGS_TIMES}: {error}"))?;
-        fuyu_base::fs_write::replace_file(&home.join(SETTINGS_TIMES), &bytes).map_err(|error| format!("{SETTINGS_TIMES}: {error}"))?;
+        if entry.path == SETTINGS_FILE {
+            replace_settings(home, &bytes, settings_times.as_deref())?;
+        } else {
+            fuyu_base::fs_write::replace_file(&target, &bytes).map_err(|error| format!("{}: {error}", entry.path))?;
+        }
     }
     Ok(())
+}
+
+fn replace_settings(home: &Path, settings: &[u8], times: Option<&[u8]>) -> Result<(), String> {
+    let put = |name: &str, bytes: &[u8]| fuyu_base::fs_write::replace_file(&home.join(name), bytes).map_err(|error| format!("{name}: {error}"));
+    let earlier = read_if_there(&home.join(SETTINGS_TIMES))?;
+    drop_settings_times(home)?;
+    if let Err(error) = put(SETTINGS_FILE, settings) {
+        if let Some(Err(lost)) = earlier.map(|bytes| put(SETTINGS_TIMES, &bytes)) {
+            eprintln!("could not put the times of the settings back: {lost}");
+        }
+        return Err(error);
+    }
+    times.map_or(Ok(()), |bytes| put(SETTINGS_TIMES, bytes))
+}
+
+fn read_if_there(path: &Path) -> Result<Option<Vec<u8>>, String> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("{}: {error}", path.display())),
+    }
 }

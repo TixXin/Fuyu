@@ -22,8 +22,8 @@ const CURRENT = {
 
 const settled = async () => { for (let turn = 0; turn < 8; turn += 1) await new Promise(setImmediate); };
 
-function twoWindows({ install, restoreBackup = async () => ({ ...OLD_SNAPSHOT }), cancelRestore }) {
-  let fileText = settingsFileText(CURRENT, new Date(0));
+function twoWindows({ install, restoreBackup = async () => ({ ...OLD_SNAPSHOT }), cancelRestore, current = CURRENT }) {
+  let fileText = settingsFileText(current, new Date(0));
   const saves = [];
   let beforeRead = null;
   const timers = new Map();
@@ -38,7 +38,7 @@ function twoWindows({ install, restoreBackup = async () => ({ ...OLD_SNAPSHOT })
     await settled();
   };
   const native = runtime({
-    initialStorage: { ...CURRENT, [SETTINGS_FILE_SYNCED_KEY]: fingerprint(CURRENT) },
+    initialStorage: { ...current, [SETTINGS_FILE_SYNCED_KEY]: fingerprint(current) },
     restoreBackup,
     cancelRestore,
     rollbackInstall: async () => {
@@ -182,6 +182,21 @@ test("settings synced in while going back are kept when the installer fails", as
   await windows.elapse();
   assert.deepEqual(windows.file(), synced);
   assert.equal(windows.native.storage.getItem(LOCALE), "\"ja\"");
+});
+
+test("a setting put back to its default on another device while going back stays that way when the installer fails", async () => {
+  const windows = twoWindows({
+    current: { ...CURRENT, "fuyu-todo-prefs": "{\"only\":\"here\"}" },
+    install: async () => windows.setFile(CURRENT),
+  });
+  await windows.island.start();
+  const app = await windows.native.controller({ version: "0.4.1" });
+  await app.rollbackToVersion("0.4.0", RESTORE);
+  await windows.deliver();
+  await windows.elapse();
+  await windows.elapse();
+  assert.equal(windows.native.storage.getItem("fuyu-todo-prefs"), null);
+  assert.deepEqual(windows.file(), CURRENT);
 });
 
 test("a window that is still starting when going back begins leaves the old backup and the file alone", async () => {
