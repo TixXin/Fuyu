@@ -40,7 +40,7 @@ export function getVoiceShortcutProblem() {
 }
 
 export function toggleVoiceInput() {
-  return invoke<void>("voice_input_toggle");
+  return invoke<number | null>("voice_input_toggle");
 }
 
 export function cancelVoiceInput() {

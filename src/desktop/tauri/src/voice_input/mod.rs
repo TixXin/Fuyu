@@ -90,10 +90,10 @@ pub fn voice_input_shortcut_problem() -> Option<&'static str> {
 }
 
 #[tauri::command]
-pub async fn voice_input_toggle(app: AppHandle, purpose: Option<Purpose>) -> Result<(), UserError> {
+pub async fn voice_input_toggle(app: AppHandle, purpose: Option<Purpose>) -> Result<Option<u64>, UserError> {
     let plan = session::begin_toggle(purpose);
     if matches!(plan, session::TogglePlan::Busy) {
-        return Ok(());
+        return Ok(None);
     }
     tauri::async_runtime::spawn_blocking(move || session::run_toggle(plan, root_dir(&app), events(&app)))
         .await
@@ -101,8 +101,8 @@ pub async fn voice_input_toggle(app: AppHandle, purpose: Option<Purpose>) -> Res
 }
 
 #[tauri::command]
-pub async fn voice_input_cancel(purpose: Option<Purpose>) -> Result<(), UserError> {
-    session::cancel(purpose);
+pub async fn voice_input_cancel(purpose: Option<Purpose>, recording: Option<u64>) -> Result<(), UserError> {
+    session::cancel(purpose, recording);
     Ok(())
 }
 

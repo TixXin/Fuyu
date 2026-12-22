@@ -15,11 +15,11 @@ export type AskVoiceState =
 export type VoiceModelStatus = { installed: boolean; supported: boolean };
 
 export function toggleAskVoice() {
-  return invoke<void>("voice_input_toggle", { purpose: "ask" });
+  return invoke<number | null>("voice_input_toggle", { purpose: "ask" });
 }
 
-export function cancelAskVoice() {
-  return invoke<void>("voice_input_cancel", { purpose: "ask" });
+export function cancelAskVoice(recording?: number) {
+  return invoke<void>("voice_input_cancel", { purpose: "ask", recording });
 }
 
 export function getVoiceModelStatus() {

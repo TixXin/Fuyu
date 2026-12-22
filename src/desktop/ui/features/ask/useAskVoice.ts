@@ -15,6 +15,7 @@ export function useAskVoice(active: boolean, onText: (text: string) => void) {
   const [view, setView] = useState<AskVoiceView>(null);
   const activeRef = useRef(false);
   const session = useRef(0);
+  const closes = useRef(0);
   const opening = useRef(false);
   const listening = useRef(false);
   const mayRecord = useRef(false);
@@ -74,6 +75,7 @@ export function useAskVoice(active: boolean, onText: (text: string) => void) {
       activeRef.current = false;
       stop?.();
       session.current += 1;
+      closes.current += 1;
       const shouldCancel = mayRecord.current;
       opening.current = false;
       listening.current = false;
@@ -86,13 +88,14 @@ export function useAskVoice(active: boolean, onText: (text: string) => void) {
   const toggle = useCallback(() => {
     if (!activeRef.current || opening.current) return;
     const id = ++session.current;
+    const opened = closes.current;
     if (!listening.current) opening.current = true;
     mayRecord.current = true;
     setView((current) => (current?.kind === "error" || current?.kind === "empty" ? null : current));
     void toggleAskVoice()
-      .then(() => {
+      .then((recording) => {
         if (session.current === id) opening.current = false;
-        else if (session.current === id + 1 && !mayRecord.current) void cancelAskVoice().catch(logError);
+        if (closes.current !== opened && recording !== null) void cancelAskVoice(recording).catch(logError);
       })
       .catch((error: unknown) => {
         if (session.current !== id) return;

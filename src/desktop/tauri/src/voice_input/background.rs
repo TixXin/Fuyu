@@ -16,7 +16,7 @@ impl Background for Shortcuts {
 
     fn stop(&self) {
         hotkey::stop();
-        session::cancel(None);
+        session::cancel(None, None);
         engine::unload();
     }
 

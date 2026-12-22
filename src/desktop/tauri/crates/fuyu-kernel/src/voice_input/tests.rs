@@ -242,7 +242,7 @@ fn cancelling_while_the_microphone_opens_leaves_nothing_recording() {
     let microphone = Arc::new(());
     let held = Arc::clone(&microphone);
     record(phases.clone(), None, |id, events| {
-        session::cancel(None);
+        session::cancel(None, None);
         session::begin(id, PathBuf::from("absent"), events, |_chunks| Ok((Box::new(held), 48_000)))
     });
     assert!(!session::is_recording());
@@ -254,7 +254,7 @@ fn cancelling_while_the_microphone_opens_leaves_nothing_recording() {
 fn cancelling_before_the_microphone_starts_opening_never_opens_it() {
     let _one_at_a_time = RECORDER.lock().unwrap_or_else(PoisonError::into_inner);
     let TogglePlan::Start(id) = session::begin_toggle(Some(Purpose::Ask)) else { panic!("a recording is already in progress") };
-    session::cancel(Some(Purpose::Ask));
+    session::cancel(Some(Purpose::Ask), None);
     let mut opened = false;
     session::start(id, Arc::new(Phases::default()), |_| {
         opened = true;
@@ -269,17 +269,64 @@ fn closing_quick_ask_only_cancels_its_own_recording() {
     let _one_at_a_time = RECORDER.lock().unwrap_or_else(PoisonError::into_inner);
     let phases = Arc::new(Phases::default());
     record(phases.clone(), None, listen);
-    session::cancel(Some(Purpose::Ask));
+    session::cancel(Some(Purpose::Ask), None);
     let kept = session::is_recording();
-    session::cancel(None);
+    session::cancel(None, None);
     assert!(kept);
     assert_eq!(phases.wait_for("idle"), ["recording", "idle"]);
 
     record(phases.clone(), Some(Purpose::Ask), listen);
-    session::cancel(Some(Purpose::Ask));
+    session::cancel(Some(Purpose::Ask), None);
     let stopped = !session::is_recording();
-    session::cancel(None);
+    session::cancel(None, None);
     assert!(stopped);
+}
+
+#[test]
+fn a_late_cancel_only_reaches_the_recording_it_names() {
+    let _one_at_a_time = RECORDER.lock().unwrap_or_else(PoisonError::into_inner);
+    let ask = Some(Purpose::Ask);
+    let TogglePlan::Start(old) = session::begin_toggle(ask) else { panic!("a recording is already in progress") };
+    session::cancel(ask, None);
+    record(Arc::new(Phases::default()), ask, listen);
+    session::cancel(ask, Some(old));
+    let kept = session::is_recording();
+    let current = session::toggle(Ok(PathBuf::from("absent")), Arc::new(Phases::default()), ask).unwrap();
+    session::cancel(None, None);
+    assert!(kept);
+    assert!(current.is_some_and(|current| current > old));
+}
+
+#[test]
+fn cancelling_while_speech_is_recognized_drops_the_result() {
+    let _one_at_a_time = RECORDER.lock().unwrap_or_else(PoisonError::into_inner);
+
+    struct CancelOnTranscribing(Arc<Phases>);
+
+    impl EventSink for CancelOnTranscribing {
+        fn send(&self, target: Target, name: &str, payload: serde_json::Value) {
+            let transcribing = payload["phase"] == "transcribing";
+            self.0.send(target, name, payload);
+            if transcribing {
+                session::cancel(None, None);
+            }
+        }
+    }
+
+    let phases = Arc::new(Phases::default());
+    record(Arc::new(CancelOnTranscribing(phases.clone())), None, |id, events| {
+        session::begin(id, PathBuf::from("absent"), events, |mut chunks| {
+            chunks(&vec![0.0; 24_000]);
+            Ok((Box::new(chunks), 48_000))
+        })
+    });
+    let _ = session::toggle(Ok(PathBuf::from("absent")), phases.clone(), None);
+    record(Arc::new(Phases::default()), None, listen);
+    std::thread::sleep(Duration::from_millis(200));
+    let newer_kept = session::is_recording();
+    session::cancel(None, None);
+    assert_eq!(phases.seen(), ["recording", "transcribing", "idle"]);
+    assert!(newer_kept);
 }
 
 #[test]
@@ -301,7 +348,7 @@ fn stopping_right_when_recording_is_announced_is_not_swallowed() {
     let phases = Arc::new(Phases::default());
     record(Arc::new(ToggleOnRecording(phases.clone())), None, listen);
     let stopped = !session::is_recording();
-    session::cancel(None);
+    session::cancel(None, None);
     assert!(stopped);
     assert_eq!(phases.seen(), ["recording", "result"]);
 }
@@ -315,7 +362,7 @@ fn a_cancel_that_overtakes_the_recording_notice_is_still_announced_last() {
     impl EventSink for CancelBeforeRecording {
         fn send(&self, target: Target, name: &str, payload: serde_json::Value) {
             if payload["phase"] == "recording" {
-                std::thread::spawn(|| session::cancel(None)).join().unwrap();
+                std::thread::spawn(|| session::cancel(None, None)).join().unwrap();
             }
             self.0.send(target, name, payload);
         }
@@ -347,14 +394,14 @@ fn an_abandoned_open_finishing_late_leaves_a_newer_recording_running() {
             });
         });
         entered_rx.recv().unwrap();
-        session::cancel(None);
+        session::cancel(None, None);
 
         record(Arc::new(Phases::default()), None, listen);
         let started_fresh = session::is_recording();
         let _ = release_tx.send(());
         stale.join().unwrap();
         let still_recording = session::is_recording();
-        session::cancel(None);
+        session::cancel(None, None);
         assert!(started_fresh, "the newer recording could not start after cancelling the opening one (fails={fails})");
         assert!(still_recording, "the late finish of the cancelled open stopped the newer recording (fails={fails})");
         assert!(stale_phases.seen().is_empty());

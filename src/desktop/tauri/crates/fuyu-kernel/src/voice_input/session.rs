@@ -174,18 +174,18 @@ pub fn begin_toggle(purpose: Option<Purpose>) -> TogglePlan {
     }
 }
 
-pub fn run_toggle(plan: TogglePlan, root: Result<PathBuf, UserError>, events: Arc<dyn EventSink>) -> Result<(), UserError> {
+pub fn run_toggle(plan: TogglePlan, root: Result<PathBuf, UserError>, events: Arc<dyn EventSink>) -> Result<Option<u64>, UserError> {
     match plan {
-        TogglePlan::Start(id) => start(id, events, |events| root.and_then(|root| open(id, root, events))),
+        TogglePlan::Start(id) => start(id, events, |events| root.and_then(|root| open(id, root, events))).map(|()| Some(id)),
         TogglePlan::Stop(id) => {
             finish(id, EndReason::Asked);
-            Ok(())
+            Ok(Some(id))
         }
-        TogglePlan::Busy => Ok(()),
+        TogglePlan::Busy => Ok(None),
     }
 }
 
-pub fn toggle(root: Result<PathBuf, UserError>, events: Arc<dyn EventSink>, purpose: Option<Purpose>) -> Result<(), UserError> {
+pub fn toggle(root: Result<PathBuf, UserError>, events: Arc<dyn EventSink>, purpose: Option<Purpose>) -> Result<Option<u64>, UserError> {
     run_toggle(begin_toggle(purpose), root, events)
 }
 
@@ -279,20 +279,27 @@ pub(super) fn begin(id: u64, root: PathBuf, events: Arc<dyn EventSink>, open: im
     Ok(())
 }
 
-pub fn cancel(only: Option<Purpose>) {
-    let cancelled = {
-        let mut tracker = tracker();
-        let Some((_, purpose)) = tracker.stage.owner() else { return };
-        if only.is_some() && only != purpose {
-            return;
-        }
-        let cancelled = std::mem::replace(&mut tracker.stage, Stage::Idle);
-        if let Stage::Recording(Active { events, .. }) | Stage::Stopping { events, .. } | Stage::Transcribing { events, .. } = &cancelled {
-            tracker.announce(events, VoiceInputState::Idle, None);
-        }
-        cancelled
-    };
-    drop(cancelled);
+pub fn cancel(only: Option<Purpose>, recording: Option<u64>) {
+    if let Some(abandoned) = abandon(only, recording) {
+        release(abandoned);
+    }
+}
+
+fn abandon(only: Option<Purpose>, recording: Option<u64>) -> Option<Stage> {
+    let mut tracker = tracker();
+    let (id, purpose) = tracker.stage.owner()?;
+    if (only.is_some() && only != purpose) || recording.is_some_and(|wanted| wanted != id) {
+        return None;
+    }
+    let stage = std::mem::replace(&mut tracker.stage, Stage::Idle);
+    if let Stage::Recording(Active { events, .. }) | Stage::Stopping { events, .. } | Stage::Transcribing { events, .. } = &stage {
+        tracker.announce(events, VoiceInputState::Idle, None);
+    }
+    Some(stage)
+}
+
+fn release(abandoned: Stage) {
+    drop(abandoned);
     deliver();
 }
 
