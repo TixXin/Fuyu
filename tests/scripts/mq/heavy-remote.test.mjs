@@ -332,8 +332,9 @@ test("remote-job.ps1 kills silent hung child after idleTimeoutSec and passes act
     const jobPs1 = readFileSync(path.resolve("scripts/heavy/remote-job.ps1"), "utf8");
     const fnStart = jobPs1.indexOf("function Get-LogSize");
     const fnEnd = jobPs1.indexOf("\n$code = 1", fnStart);
-    assert.ok(fnStart !== -1 && fnEnd > fnStart);
-    const helpers = jobPs1.slice(fnStart, fnEnd);
+    const setupEnd = jobPs1.indexOf("$root = $p.root");
+    assert.ok(setupEnd > 0 && fnStart > setupEnd && fnEnd > fnStart);
+    const helpers = `${jobPs1.slice(0, setupEnd)}\n${jobPs1.slice(fnStart, fnEnd)}`;
 
     const runHarness = (harness, logFile) => {
       const fd = openSync(logFile, "w");
