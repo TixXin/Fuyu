@@ -1,5 +1,13 @@
 # 更新记录 · Changelog
 
+## 1.0.4
+
+- 修复通知上的「稍后」「推迟」按钮点了没反应的问题；喝水提醒的这个按钮改叫「N 分钟后再喝」。
+- 电脑关机或浮屿没开的时间不再算进连续久坐和用眼：停了超过「空闲自动重置」的时长后再打开，这两项重新计时，今日杯数和次数照常保留。
+
+- Fixed the snooze button on reminder notices doing nothing; on the water reminder it now reads "Drink in Nm".
+- Time with the PC off or Fuyu closed no longer counts as sitting or screen time: after a gap longer than "Auto-reset when idle", both timers start over while today's counts are kept.
+
 ## 1.0.3
 
 - 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题。

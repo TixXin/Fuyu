@@ -62,4 +62,18 @@ const saved = (stoppedAt) => ({
   lastTickAt: stoppedAt,
 });
 
+test("hours with the PC off do not count as sitting, and today's counts stay", async (t) => {
+  const host = start(t, applyHealth, { files: { "config.json": only("sedentary"), "state.json": saved(NOON - 120 * MINUTE) } });
+  const { state } = await host.call("snapshot");
+  assert.equal(state.sedentary.elapsedMs, 0);
+  assert.equal(state.eyeCare.elapsedMs, 0);
+  assert.deepEqual([state.water.cupsToday, state.standsToday, state.eyeRestsToday], [3, 2, 4]);
+});
+
+test("a quick restart keeps the time already sat", async (t) => {
+  const host = start(t, applyHealth, { files: { "config.json": only("sedentary"), "state.json": saved(NOON - MINUTE) } });
+  const { state } = await host.call("snapshot");
+  assert.equal(state.sedentary.elapsedMs, 40 * MINUTE);
+});
+
 const birthday = { id: "b", title: "Birthday", date: "2020-11-22", pinned: true, kind: "countdown", repeat: true };

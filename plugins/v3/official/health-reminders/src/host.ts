@@ -45,7 +45,7 @@ export function apply(ctx: Context) {
   const stateFile = join(ctx.dataDir, "state.json");
 
   let settings = readSettings(configFile);
-  let state = readState(stateFile, Date.now());
+  let state = readState(stateFile, Date.now(), settings.sedentary.idleResetMinutes);
   let lastSavedAt = Date.now();
   let idleAvailable: boolean | null = null;
   let idleSinceMs: number | null = null;
