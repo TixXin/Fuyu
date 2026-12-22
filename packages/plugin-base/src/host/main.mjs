@@ -305,7 +305,7 @@ try {
     });
     rpc.handle("window.issue", (params) => {
       try {
-        return issueShellToken(windows, params);
+        return issueShellToken(host, windows, params);
       } catch (error) {
         throw toRpcError(error);
       }

@@ -44,7 +44,7 @@
 | `peer.issue` | `{ plugin?: string, transport?: "ws" \| "rpc" }` 或无 | `{ port, proxyPort, token, plugin? }`：给受限宿主用的一次性令牌、主宿主窗口端口和本机受控网络网关端口（2026-12-03 起，E88.3.3；2026-12-13 起 E122.16 支持按单个受限插件 `plugin` 签发独立绑定令牌，且受限进程完全移除 `--allow-net`，改经 `--peer-rpc` 标准输入输出由 Rust 转发 `peer.rpc` / `peer.net` / `peer.push`，所有外发网络请求统一由主宿主的 `ControlledNetGateway` 按 `fuyu.network` 做域名级默认拒绝拦截；不传 `plugin` 时兼容测试全受限作用域）。带 `--tier main` 的主宿主在 `ready` 里多报 `restricted` 和 `proxyPort`，名单变了发通知 `restricted`：`{ plugins: [插件 id…] }`，Rust 据此按插件启停受限进程。只有带 `--tier main` 启动的主宿主回答，否则报 `forbidden`；对同一作用域再要一次会作废该作用域的上一个令牌并断开对应连接 |
 | `peer.rpc` / `peer.net` | `{ token, ... }` | Rust 代零 `--allow-net` 受限子进程向主宿主转发的受限调用（`peer.state`、`peer.result`、`service.call`、`service.on`、`service.off`）与受控出站 HTTP/HTTPS 请求；主宿主核验 `token` 绑定的受限插件身份并在 `ControlledNetGateway` 中逐跳校验 `fuyu.network` 规则 |
 | `peer.down` | `{ plugin?: string, reason: string }` | `true`：Rust 向主宿主报告某个受限进程（或整组受限宿主）启动/运行失败原因，主宿主在下次重连就绪前仅将对应受限插件标为 `failed` |
-| `window.issue` | `{ plugin: string, windowId: string }` 或 `{ window: "desktop", windowId: string }` | `{ port, token }`：给一个插件窗口、或一个桌面组件窗口的绑定令牌（D265）。Rust 按窗口 label 从自己的窗口表查出插件和窗口 id 再来要；同一个窗口重连拿到同一个令牌，窗口断开满 60 秒后作废。参数不对报 `bad-params` |
+| `window.issue` | `{ plugin: string, windowId: string }` 或 `{ window: "desktop", windowId: string }` | `{ port, token }`：给一个插件窗口、或一个桌面组件窗口的绑定令牌（D265）。Rust 按窗口 label 从自己的窗口表查出插件和窗口 id 再来要；同一个窗口重连拿到同一个令牌，窗口断开满 60 秒后作废。参数不对报 `bad-params`；插件窗口的插件不在 `running` 或 `loading`（停用、卸载、失败、还没启动、收回信任后）报 `not-ready` |
 | `isolated.issue` | `{ plugin: string }` | `{ port, proxyPort, token, plugin }`：给声明了 `fuyu.isolation: "process"` 的第三方插件签发单插件绑定令牌（2026-12-13 起，E122.16）。主宿主在 `ready` 里多报 `isolated`，运行中按需唤醒或卸载变化时发通知 `isolated`：`{ plugins: [插件 id…] }`，Rust 的 `plugin_kernel/isolated.rs` 据此按需启停 `--tier process --plugin <id> --peer-rpc --max-old-space-size=192` 独立子进程 |
 | `isolated.rpc` / `isolated.net` | `{ token, ... }` | Rust 代 `isolation: "process"` 独立子进程向主宿主转发服务/状态/命令调用（`isolated.hello`、`isolated.state`、`isolated.result`、`isolated.provide`、`service.call`、`rpc.call` 等）与经 `ControlledNetGateway` 校验 `fuyu.network` 的出站网络请求 |
 | `isolated.down` | `{ plugin: string, kind: "hang" \| "oom" \| "crash" \| "overloaded", reason: string }` | `true`：Rust 监测到某个 `isolation: "process"` 子进程心跳卡死、堆超限或异常退出后通知主宿主，主宿主仅将该插件标为 `auto-disabled`（`paused-hang` / `paused-oom`）并向用户推送一次隔离停用提示，不重启主宿主 |
@@ -272,6 +272,12 @@ Rust 每次拉起宿主（包括自动重启）都重新决定带不带 `--safe`
 3. 这些情况销毁：插件不在新宿主的名单里，或者被停用、失败、在安全模式里；新宿主就绪后 20 秒没人领；宿主断开后 60 秒没就绪；宿主不再启动（用户关掉、浮屿退出）。
 
 旧一代的令牌和新一代的权限不会串：令牌由每个宿主进程随机生成、只存在它的内存里，旧进程先被结束才启动新的；窗口有了主人之后才能要到令牌，而且是新宿主按它现在认定的插件身份签发的，窗口自己报的插件名不算数；Rust 拿到令牌后再核对一次宿主还是同一代、窗口还归同一个插件，对不上就丢掉。
+
+### 插件停下时的插件窗口
+
+插件停用、卸载、收回信任、被暂停或空闲卸载时，它的窗口由主宿主关：Worker 或独立进程里的插件这时已经不在名单里，它自己发的关窗请求会被拒绝。`worker-sync.mjs` 把插件移出 Worker、`isolated-hub.mjs` 撤掉独立进程的令牌时，主宿主对这个插件调一次 `pluginKernel.windowControl`（`action: "closeAll"`）；插件停下时还在开的窗口，开好后再关一次。Worker 崩溃后会自动重来的插件不关，确定不再启动（被暂停、这期间被停用）时才关；整个宿主停止时不关，按上一节处理。
+
+已经开着的窗口也认 `revision`：插件再开同一个 id，或启动后领回窗口时，`revision` 和开窗时不同就关掉旧窗口，不让新版本接着用旧版本的页面。
 
 ### 断开和重连
 

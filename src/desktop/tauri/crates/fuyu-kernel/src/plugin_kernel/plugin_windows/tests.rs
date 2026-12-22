@@ -1580,3 +1580,24 @@ fn windows_waiting_for_their_plugin_do_not_use_up_its_limit() {
     assert_eq!(driver.open_count(), MAX_PER_PLUGIN);
     assert_eq!(manager.open(&driver, owned("@ann/notes", "one-more", "1")).unwrap_err().code, "limit");
 }
+
+#[test]
+fn an_open_window_does_not_pass_to_another_version_of_its_plugin() {
+    let manager = WindowManager::new();
+    let driver = FakeDriver::default();
+    let now = Instant::now();
+    let old = manager.open(&driver, owned("@ann/notes", "pad", "1.0.0")).unwrap().label;
+    assert_eq!(manager.open(&driver, owned("@ann/notes", "pad", "1.0.0")).unwrap().label, old);
+    let next = manager.open(&driver, owned("@ann/notes", "pad", "1.1.0")).unwrap().label;
+    assert_ne!(next, old);
+    assert!(!driver.is_open(&old));
+    assert!(driver.is_open(&next));
+
+    manager.open(&driver, owned("@bob/clock", "face", "1.1.0")).unwrap();
+    assert!(manager.claim("@ann/notes", "1.1.0", now).1.is_empty());
+    let (kept, outdated) = manager.claim("@ann/notes", "1.2.0", now);
+    assert!(kept.is_empty());
+    assert_eq!(outdated.iter().map(|info| info.label.as_str()).collect::<Vec<_>>(), [next.as_str()]);
+    assert_eq!(manager.owner_of(&next), None);
+    assert_eq!(manager.list(Some("@bob/clock")).len(), 1);
+}

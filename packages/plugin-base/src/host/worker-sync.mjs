@@ -82,6 +82,7 @@ export class WorkerSync {
     pool.serviceHub?.dropSubscriber?.(subscriberId(WORKER_WINDOW, plugin));
     pool.serviceHub?.root?.emit?.("plugin-base/remote-plugin-gone", plugin);
     slot?.assigned.delete(plugin);
+    pool.closeWindows(plugin);
     if (pool.isManaged(plugin)) this.background([pool.domainOfEntry(plugin)]);
   }
 
@@ -89,6 +90,11 @@ export class WorkerSync {
     const { pool } = this;
     await consolidateExcessDomainSlots(pool, domain, pool.hostServiceNames(), pool.hostSeamNames());
     const active = new Set(pool.activeIds());
+    for (const plugin of pool.adrift) {
+      if (active.has(plugin)) continue;
+      pool.adrift.delete(plugin);
+      pool.closeWindows(plugin);
+    }
     for (const [plugin, slotId] of [...pool.pluginToSlot.entries()]) {
       const slot = pool.slots.get(slotId);
       if (slot && slot.domain !== domain) continue;
@@ -104,6 +110,7 @@ export class WorkerSync {
       }
       slot.assigned.add(plugin);
       pool.pluginToSlot.set(plugin, slot.id);
+      pool.adrift.delete(plugin);
     }
     await Promise.all(this.assign(domain, lane));
     pool.changed();

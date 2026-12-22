@@ -90,7 +90,7 @@ impl WindowManager {
     pub fn claim(&self, plugin_id: &str, revision: &str, now: Instant) -> (Vec<PluginWindowInfo>, Vec<PluginWindowInfo>) {
         let mut entries = self.lock();
         let outdated = remove_where(&mut entries, |entry| {
-            entry.info.plugin_id == plugin_id && entry.hold.is_parked() && entry.revision.as_deref() != Some(revision)
+            entry.info.plugin_id == plugin_id && !entry.creating && entry.revision.as_deref() != Some(revision)
         });
         let kept = entries
             .values_mut()
@@ -115,15 +115,20 @@ impl WindowManager {
         let exists = label.is_some_and(|label| driver.exists(&label));
         let mut entries = self.lock();
         let Some(entry) = entries.get_mut(pair) else { return Takeover::Nothing };
-        match entry.hold {
-            Hold::Live => return Takeover::Nothing,
-            Hold::Claimed(since) if now.saturating_duration_since(since) >= CLAIM_WAIT => {
-                entry.hold = Hold::Live;
-                return Takeover::Nothing;
-            }
-            _ => {}
+        if entry.creating {
+            return Takeover::Nothing;
         }
-        if entry.info.kind == kind && entry.revision.as_deref() == revision && exists {
+        let same = entry.revision.as_deref() == revision;
+        let settled = match entry.hold {
+            Hold::Live => true,
+            Hold::Claimed(since) => now.saturating_duration_since(since) >= CLAIM_WAIT,
+            Hold::Parked(_) => false,
+        };
+        if settled && same {
+            entry.hold = Hold::Live;
+            return Takeover::Nothing;
+        }
+        if !settled && same && entry.info.kind == kind && exists {
             entry.hold = Hold::Claimed(now);
             return Takeover::Keep(Box::new(Kept { info: entry.info.clone(), opened: entry.opened }));
         }

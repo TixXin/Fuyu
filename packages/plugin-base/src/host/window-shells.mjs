@@ -15,8 +15,8 @@ export function boundCall(call) {
   return shell ? shell.call(call) : pluginCall(call);
 }
 
-export function issueShellToken(windows, params) {
-  if (params?.window === undefined) return issuePluginWindowToken(windows, params);
+export function issueShellToken(host, windows, params) {
+  if (params?.window === undefined) return issuePluginWindowToken(host, windows, params);
   const { window, windowId } = params;
   if (!appShell(window) || typeof windowId !== "string" || !windowId) {
     throw Object.assign(new Error("window.issue needs { plugin, windowId }, or { window, windowId } for a window with its own shell"), { code: "bad-params" });
