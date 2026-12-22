@@ -134,8 +134,7 @@ fn commit_stage_width(window: &WebviewWindow, width: f64) -> i32 {
     if previous.to_bits() == width.to_bits() {
         return 0;
     }
-    let scale = super::position_screen::position_scale(window);
-    let shift = half_stage(previous, scale) - half_stage(width, scale);
+    let shift = super::position_screen::width_shift(window, previous, width);
     if shift != 0 {
         mutate_window_state(|state| {
             *state = shift_custom_position(*state, shift);

@@ -2,7 +2,7 @@ import { readString, writeString } from "../../lib/storage.ts";
 import type { IslandEdge } from "./api.ts";
 import type { IslandPage } from "./types";
 
-export type IslandPositionScreen = { id: number; left: number; width: number; scale: number };
+export type IslandPositionScreen = { id: number; left: number; top?: number; width: number; scale: number };
 
 export type IslandPosition = {
   x: number;
@@ -23,11 +23,12 @@ function isIntegerBetween(value: unknown, min: number, max: number): value is nu
 }
 
 function readPositionScreen(value: unknown): IslandPositionScreen | null {
-  const { id, left, width, scale } = (value ?? {}) as Partial<IslandPositionScreen>;
+  const { id, left, top, width, scale } = (value ?? {}) as Partial<IslandPositionScreen>;
   if (!isIntegerBetween(id, 0, 0xffffffff) || !isIntegerBetween(left, -0x80000000, 0x7fffffff)) return null;
+  if (top !== undefined && !isIntegerBetween(top, -0x80000000, 0x7fffffff)) return null;
   if (!isIntegerBetween(width, 1, 0x7fffffff)) return null;
   if (typeof scale !== "number" || !Number.isFinite(scale) || scale <= 0) return null;
-  return { id, left, width, scale };
+  return top === undefined ? { id, left, width, scale } : { id, left, top, width, scale };
 }
 
 export function loadIslandPosition(): IslandPosition | null {
