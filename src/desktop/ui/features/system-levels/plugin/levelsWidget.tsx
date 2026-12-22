@@ -66,7 +66,7 @@ export function LevelsWidget() {
         onDragging={volumeHold.drag}
         onLevel={(next) => {
           volumeHold.touch();
-          setLevels((current) => (current ? { ...current, volume: next, muted: false } : current));
+          setLevels((current) => (current ? { ...current, volume: next } : current));
         }}
         onSend={(next) => void setSystemVolume(next).catch((failure: unknown) => console.error("Failed to set the volume", failure))}
       >
@@ -78,7 +78,7 @@ export function LevelsWidget() {
         title={brightnessTitle}
         settable={brightnessSettable}
         sendEveryMs={BRIGHTNESS_SEND_MS}
-        onDragging={brightnessHold.touch}
+        onDragging={brightnessHold.drag}
         onLevel={(next) => {
           brightnessHold.touch();
           setLevels((current) => (current ? { ...current, brightness: next } : current));
