@@ -44,7 +44,7 @@ export type LocalState = {
   pluginConfigs?: Readonly<Record<string, LocalPluginConfig | undefined>>;
 };
 
-export type AddressChange = { id: string; key: string; value: string; current: string | null; held: boolean };
+export type AddressChange = { id: string; key: string; value: string; current: string | null; held: boolean; weaker?: boolean };
 export type SetAgain = { id: string; keys: string[] };
 
 export type SettingChange = { key: string; fields: string[] };
