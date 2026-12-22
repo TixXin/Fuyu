@@ -16,11 +16,15 @@ export function useIslandPosition() {
   const [leftNotch, setLeftNotch] = useState<IslandNotch | null>(null);
   const isOnNotch = notch !== null && notch !== leftNotch;
 
+  const listeningRef = useRef<Promise<void>>(Promise.resolve());
+  const reportsRef = useRef(0);
+
   const startIslandDrag = useCallback(() => {
     const from = notchRef.current;
+    const reports = reportsRef.current;
     void islandApi.startIslandDrag()
       .then((started) => {
-        if (!started) return;
+        if (!started || reportsRef.current !== reports) return;
         setIsPositionDetached(true);
         setLeftNotch(from);
       })
@@ -36,7 +40,8 @@ export function useIslandPosition() {
     let didCancel = false;
     let unlisten: (() => void) | null = null;
 
-    void islandApi.listenIslandPositionChanged(({ payload }) => {
+    listeningRef.current = islandApi.listenIslandPositionChanged(({ payload }) => {
+      reportsRef.current += 1;
       islandPositionRef.current = payload;
       setIsPositionDetached(true);
       setLeftNotch(notchRef.current);
@@ -64,6 +69,7 @@ export function useIslandPosition() {
     let unlisten: (() => void) | null = null;
 
     void islandApi.listenIslandPositionCleared(() => {
+      reportsRef.current += 1;
       islandPositionRef.current = null;
       setIsPositionDetached(false);
       clearIslandPosition();
@@ -85,5 +91,5 @@ export function useIslandPosition() {
     };
   }, []);
 
-  return { isPositionDetached: isPositionDetached && !isOnNotch, setIsPositionDetached, islandPositionRef, startIslandDrag };
+  return { isPositionDetached: isPositionDetached && !isOnNotch, setIsPositionDetached, islandPositionRef, listeningRef, startIslandDrag };
 }

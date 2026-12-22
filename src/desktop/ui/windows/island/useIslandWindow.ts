@@ -93,7 +93,7 @@ export function useIslandWindow({
   onCollapse,
 }: IslandWindowOptions) {
   const syncNativeLayout = useNativeLayout(settings, hideTuckStrip);
-  const { isPositionDetached, setIsPositionDetached, islandPositionRef, startIslandDrag } = useIslandPosition();
+  const { isPositionDetached, setIsPositionDetached, islandPositionRef, listeningRef, startIslandDrag } = useIslandPosition();
   const [reducedMotion, setReducedMotion] = useState(
     () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
@@ -120,6 +120,7 @@ export function useIslandWindow({
       backgroundColor: nextBackgroundColor,
     }: InteractionSnapshot) => {
       const glassEnabled = nextSettings.appearanceMode === "liquidGlass";
+      await listeningRef.current;
       try {
         const glassFrame = isMacOS && glassEnabled && nextSettings.glassBackdrop === "native"
           ? readIslandGlassFrame(false)
@@ -165,7 +166,7 @@ export function useIslandWindow({
         setNativeGlassState(glassEnabled ? "css-fallback" : "disabled");
       }
     },
-    [islandPositionRef, reducedMotion],
+    [islandPositionRef, listeningRef, reducedMotion],
   );
 
   const latestSyncRef = useRef(syncNativeInteraction);

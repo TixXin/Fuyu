@@ -44,6 +44,15 @@ export function resolvePositionResetSettings(
   return { ...(stored ?? current), marginY: defaultMarginY };
 }
 
+export function requestLayoutFrame(callback: () => void): () => void {
+  if (document.visibilityState === "hidden") {
+    const timer = window.setTimeout(callback, 0);
+    return () => window.clearTimeout(timer);
+  }
+  const frame = window.requestAnimationFrame(callback);
+  return () => window.cancelAnimationFrame(frame);
+}
+
 export type SingleFlightQueueOptions = {
   requestFrame?: (callback: () => void) => number;
   cancelFrame?: (id: number) => void;
