@@ -135,6 +135,10 @@ body:has(.screenshot-overlay) {
   pointer-events: none;
 }
 
+.screenshot-overlay__hint--quit {
+  z-index: 4;
+}
+
 .screenshot-overlay__toolbar {
   position: absolute;
   z-index: 2;

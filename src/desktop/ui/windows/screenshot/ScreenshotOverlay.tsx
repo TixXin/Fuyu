@@ -143,7 +143,7 @@ export function ScreenshotOverlay() {
     else finish(autoAfter === "copy" ? "copy" : "save", autoAfter === "both");
   }, [quickMode, autoAfter, chosen, dragging, sessionId, finish]);
 
-  const { asking: askingToQuit, confirmQuit } = useUnsavedEscape(sessionId, items.length > 0 || annotations.drafting || annotations.editing !== null);
+  const { asking: askingToQuit, confirmQuit } = useUnsavedEscape(sessionId, !long.active && (items.length > 0 || annotations.drafting || annotations.editing !== null));
   useOverlayKeys({ annotations, select, chosen, color, confirmQuit, copy, finish, longActive: long.active, quickMode: quickMode ?? (autoAfter ? "copy" : null), ready, session, setSelection, setGif, setNotice, t });
 
   useEffect(() => {
@@ -250,7 +250,7 @@ export function ScreenshotOverlay() {
           onCancel={annotations.cancelText}
         />
       )}
-      {askingToQuit && !leaving && <div className="screenshot-overlay__hint" data-screenshot-quit-prompt>{t.escapeConfirm(isMacOS ? "⌘S" : "Ctrl+S")}</div>}
+      {askingToQuit && !leaving && !long.active && <div className="screenshot-overlay__hint screenshot-overlay__hint--quit" data-screenshot-quit-prompt>{t.escapeConfirm(isMacOS ? "⌘S" : "Ctrl+S")}</div>}
       {(!area || quick) && notice && <div className="screenshot-overlay__hint">{notice}</div>}
       {guides && (
         <SelectionGuides

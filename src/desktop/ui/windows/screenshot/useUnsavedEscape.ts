@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { listenEscapeConfirm, reportScreenshotUnsaved } from "../../features/screenshot/api";
+import { anyScreenshotUnsaved, listenEscapeConfirm, reportScreenshotUnsaved } from "../../features/screenshot/api";
 import { getErrorMessage } from "../../utils/error";
 import { ESCAPE_PROMPT_MS, escapeStep } from "./escapePrompt";
 
@@ -46,11 +46,16 @@ export function useUnsavedEscape(sessionId: number | undefined, unsaved: boolean
     };
   }, [sessionId, ask]);
 
-  const confirmQuit = useCallback((event: KeyboardEvent) => {
-    const step = escapeStep(unsaved, event.repeat, askedAtRef.current, event.timeStamp);
+  const confirmQuit = useCallback(async (event: KeyboardEvent) => {
+    const pressedAt = performance.now();
+    const anyUnsaved = unsaved || (sessionId !== undefined && await anyScreenshotUnsaved(sessionId).catch((error: unknown) => {
+      console.error("Failed to read unsaved annotations", getErrorMessage(error));
+      return true;
+    }));
+    const step = escapeStep(anyUnsaved, event.repeat, askedAtRef.current, pressedAt);
     if (step === "ask") ask();
     return step === "quit";
-  }, [unsaved, ask]);
+  }, [sessionId, unsaved, ask]);
 
   return { asking, confirmQuit };
 }

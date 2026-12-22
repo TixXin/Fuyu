@@ -104,6 +104,10 @@ fn unsaved_labels(id: u64) -> Vec<String> {
     }
 }
 
+pub(super) fn any_unsaved(id: u64) -> bool {
+    !unsaved_labels(id).is_empty()
+}
+
 fn overlay_labels(app: &AppHandle) -> Vec<String> {
     app.webview_windows().into_keys().filter(|label| label.starts_with(session::WINDOW_PREFIX)).collect()
 }
@@ -141,7 +145,7 @@ pub(super) fn watch(app: &AppHandle, id: u64) {
     thread::spawn(move || {
         let mut watch = EscapeWatch::default();
         while !session::is_over(id) {
-            match watch.verdict(input::is_escape_down(), Instant::now(), || overlay_has_key(&app), || !unsaved_labels(id).is_empty()) {
+            match watch.verdict(input::is_escape_down(), Instant::now(), || overlay_has_key(&app), || any_unsaved(id)) {
                 Verdict::CloseAll => {
                     super::timing::since_last("escape-closes-all");
                     session::cancel_early(&app, id);

@@ -238,6 +238,11 @@ pub fn screenshot_overlay_unsaved(window: WebviewWindow, session: u64, unsaved: 
 }
 
 #[tauri::command]
+pub fn screenshot_any_unsaved(session: u64) -> bool {
+    early_escape::any_unsaved(session)
+}
+
+#[tauri::command]
 pub async fn screenshot_overlay_pointer_left(window: WebviewWindow) {
     #[cfg(target_os = "macos")]
     session::hand_key_to_pointer(&window);
@@ -713,6 +718,7 @@ macro_rules! tauri_commands {
             crate::screenshot::screenshot_overlay_ready,
             crate::screenshot::screenshot_overlay_pointer_left,
             crate::screenshot::screenshot_overlay_unsaved,
+            crate::screenshot::screenshot_any_unsaved,
             crate::screenshot::screenshot_finish,
             crate::screenshot::screenshot_cancel,
             crate::screenshot::screenshot_pin_info,

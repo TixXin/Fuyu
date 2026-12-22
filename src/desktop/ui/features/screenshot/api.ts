@@ -65,6 +65,10 @@ export function reportScreenshotUnsaved(session: number, unsaved: boolean) {
   return invoke<void>("screenshot_overlay_unsaved", { session, unsaved });
 }
 
+export function anyScreenshotUnsaved(session: number) {
+  return invoke<boolean>("screenshot_any_unsaved", { session });
+}
+
 export function listenEscapeConfirm(handler: EventCallback<number>) {
   return getCurrentWebviewWindow().listen<number>(SCREENSHOT_ESCAPE_CONFIRM_EVENT, handler);
 }
