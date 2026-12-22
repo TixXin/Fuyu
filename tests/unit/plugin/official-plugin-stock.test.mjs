@@ -174,6 +174,10 @@ test("offline keeps the last quotes and backs off; with every market closed noth
   state = await host.call(METHODS.refresh);
   assert.equal(state.status, "closed");
   assert.equal(state.quotes["1.600519"].price, 1464.73);
+  assert.equal(nextDelay(), 300_000, "a failed refresh is retried even after the close");
+  host.fetch.fallback(() => new Response(EASTMONEY_BODY, { status: 200 }));
+  state = await host.call(METHODS.refresh);
+  assert.equal(state.status, "closed");
   assert.equal(nextDelay(), 6 * 60 * 60_000);
   await host.idle();
   const countWhenClosed = host.fetch.requests.length;

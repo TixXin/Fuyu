@@ -59,3 +59,21 @@ test("a stock added while quotes are loading gets its own price without waiting 
   assert.equal(state.quotes[MOUTAI.id].price, 20);
   assert.equal(state.quotes[VANKE.id]?.price, 20);
 });
+
+test("cached quotes that could not be refreshed after the close are retried soon, and the wait for the open resumes after a success", async (t) => {
+  Date.now = () => SATURDAY;
+  const cached = { id: MOUTAI.id, price: 11, change: 0, percent: 0, time: SATURDAY - 3 * 86_400_000 };
+  const host = await createTestHost({ plugin, config: { stocks: [MOUTAI] }, data: { "cache.json": { quotes: [cached] } }, fetch: offline });
+  t.after(() => host.stop());
+  await host.idle();
+
+  let state = await host.call(METHODS.getState);
+  assert.equal(state.status, "closed");
+  assert.equal(state.quotes[MOUTAI.id].price, 11);
+
+  host.fetch.fallback(quotesFor);
+  await host.clock.advance(60_000);
+  state = await host.call(METHODS.getState);
+  assert.equal(state.quotes[MOUTAI.id].price, 20);
+  assert.equal(state.nextAt - SATURDAY, 6 * 60 * 60_000);
+});

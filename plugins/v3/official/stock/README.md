@@ -42,7 +42,7 @@
 ## 开销和数据来源
 
 - **什么时候联网**：只在自选股所在的市场开盘时按上面的间隔刷新（北京时间 A 股 9:15–11:30、13:00–15:00，港股 9:30–12:00、13:00–16:10，美股按纽约时间 9:30–16:00，自动跟夏令时）。全部休市时不联网，到下一个开盘时间再醒；启动和打开页面时各取一次，显示最近的收盘价。插件不知道各交易所的节假日，开盘半小时后行情还停在前一天的，就当今天休市，改成 30 分钟查一次。
-- **断网时**：保留上次的行情，页面写「暂时取不到行情」，按 1、2、5、10 分钟重试，不弹错误。
+- **断网时**：保留上次的行情，页面写「暂时取不到行情」，按 1、2、5、10 分钟重试，不弹错误；休市时那次没取到的也照这个间隔重试，取到为止。
 - **数据来源**：行情和搜索来自东方财富（`push2.eastmoney.com`、`searchapi.eastmoney.com`），取不到时改用腾讯（`qt.gtimg.cn`）；日内分时走势来自腾讯（`web.ifzq.gtimg.cn`）与东方财富（`push2.eastmoney.com`）双源互备。都是公开接口，不登录、不带你的账号；行情可能有延时，仅供参考，不构成投资建议。
 - 自选股和设置只保存在本机的插件数据目录里。
 
@@ -91,6 +91,6 @@ Your stock watchlist on the island: A-share, Hong Kong and US quotes take turns 
 ### Cost and data sources
 
 - **When it goes online**: only while a market on your watchlist is trading, at the interval above (A-shares 9:15–11:30 and 13:00–15:00 and Hong Kong 9:30–12:00 and 13:00–16:10 Beijing time; US 9:30–16:00 New York time, following daylight saving). With every market closed nothing is fetched until the next open; it fetches once at start-up and when the page opens, to show the latest close. The plugin doesn't know each exchange's holidays: if quotes are still from the previous day half an hour after the open, it treats the day as a holiday and checks every 30 minutes.
-- **Offline**: it keeps the last quotes, says it can't get quotes right now, and retries after 1, 2, 5 and 10 minutes without popping up errors.
+- **Offline**: it keeps the last quotes, says it can't get quotes right now, and retries after 1, 2, 5 and 10 minutes without popping up errors; a fetch that failed while the markets are closed is retried the same way until it succeeds.
 - **Data sources**: quotes and search come from Eastmoney (`push2.eastmoney.com`, `searchapi.eastmoney.com`), with Tencent (`qt.gtimg.cn`) as the fallback. These are the public endpoints the sites' own pages use: no sign-in and no account of yours. Each refresh is one request for the whole watchlist. Quotes may be delayed (hover a row on the page for its quote time) and are for reference only, not investment advice.
 - Your watchlist and settings stay in the plugin's data folder on this computer.
