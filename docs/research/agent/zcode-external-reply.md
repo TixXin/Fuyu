@@ -111,7 +111,7 @@
 - **`src/desktop/tauri/crates/fuyu-kernel/src/agent_status/control/l1.rs`**：
   - `is_gui_provider`（289 行）当前无条件将 `"zcode"` 归为 GUI 代理。
   - 实际影响：对已关闭的会话，`resolve_l1_channel_with` 直接被 `is_gui_session_with_product` 拦截返回 `None`，`l3_reason_code` 返回 `UNSUPPORTED`。而正在运行的终端进程（`!ctx.chain.is_empty()`）虽然走 `tmux` / `wezterm` / `vscode` 探测在 `is_gui_session_with_product` 之前，但若没命中三者且落在普通终端（Terminal / iTerm2 / Ghostty），L2 `fuyu.terminal`（`terminal_session.rs`）仍会因缺少 `transcript`（`latest_cursor_in` 返回 `None`）报 `NO_TRANSCRIPT`。
-- **`docs/tasks/E/E113.19.28.md` 结论表**：将「WorkBuddy、豆包、ZCode 等桌面 App」统一归为不能（`UNSUPPORTED`），当时尚未区分 ZCode 桌面版与独立 CLI 版。
+- **`docs/tasks/0-archive/E/E113.19.28.md` 结论表**：将「WorkBuddy、豆包、ZCode 等桌面 App」统一归为不能（`UNSUPPORTED`），当时尚未区分 ZCode 桌面版与独立 CLI 版。
 - **`src/desktop/tauri/crates/fuyu-kernel/src/agent_status/transcript/locate.rs`**：目前只支持 `claudeCode`、`antigravity`、`codex`、`dsh`、`workbuddy`、`cursor` 六家，未接入 `zcode`（和 `opencode`）的 SQLite 会话记录读取。
 - **其他 CLI 续接对照**（`control/l1.rs`）：
   - `claude-cli`：`claude --resume <id> -p --output-format stream-json --verbose --include-partial-messages [--permission-mode ...] [--model ...] [--effort ...]`（stdin 传正文，支持流式增量）
@@ -144,7 +144,7 @@
 - `src/desktop/tauri/crates/fuyu-kernel/src/agent_status/control/l1.rs`、`interrupt.rs`、`tests.rs`（拆分 `is_gui_provider` 的 ZCode 桌面/CLI 判断、新增 `L1Channel::ZcodeCli` 与 `build_zcode_resume_args`）
 - `src/desktop/tauri/crates/fuyu-kernel/src/agent_status/control/terminal_session.rs`（确认 ZCode TUI 终端计划与单测）
 - `src/desktop/ui/features/agent-status/host/controlHost.mjs`（核对 `permissionModes` 透传，不放开 `steer`）
-- `docs/architecture/plugins/mobile-agent-protocol.md`、`docs/architecture/platforms.md`、`docs/tasks/E/E113.19.28.md`（同步能力表与限制说明）
+- `docs/architecture/plugins/mobile-agent-protocol.md`、`docs/architecture/platforms.md`、`docs/tasks/0-archive/E/E113.19.28.md`（同步能力表与限制说明）
 
 #### 必须通过的手机远控安全闸门与审查项
 
