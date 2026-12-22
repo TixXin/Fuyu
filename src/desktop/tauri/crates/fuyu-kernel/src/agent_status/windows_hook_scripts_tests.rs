@@ -84,7 +84,7 @@ fn hold_lock(dir: &Path, name: &str, ready: &str, take: &str) -> Child {
     command.env("READY", dir.join(ready)).env("LOCK", name).args([
         "-NoProfile",
         "-Command",
-        &format!("$m = New-Object System.Threading.Mutex($false, $env:LOCK); {take}; [IO.File]::WriteAllText($env:READY, ''); Start-Sleep 60"),
+        &format!("$m = New-Object System.Threading.Mutex($false, $env:LOCK); {take}; [IO.File]::WriteAllText($env:READY, ''); Start-Sleep 600"),
     ]);
     let child = quiet(&mut command, CREATE_NO_WINDOW).spawn().unwrap();
     let deadline = Instant::now() + Duration::from_secs(30);
