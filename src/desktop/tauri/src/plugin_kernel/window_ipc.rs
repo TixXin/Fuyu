@@ -1,5 +1,6 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
+use plugin_base::Supervisor;
 use serde_json::{json, Value};
 use tauri::{ipc::Invoke, WebviewWindow, Wry};
 
@@ -24,14 +25,14 @@ const MAIN_TOKEN_WINDOWS: &[&str] = &["main", "side-left", "side-right", "settin
 const SCREENSHOT_PREFIX: &str = "screenshot-";
 const DESKTOP_WINDOW: &str = "desktop";
 
-pub(super) fn takes_main_token(label: &str) -> bool {
+fn takes_main_token(label: &str) -> bool {
     let screenshot = label
         .strip_prefix(SCREENSHOT_PREFIX)
         .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|byte| byte.is_ascii_digit()));
     screenshot || MAIN_TOKEN_WINDOWS.contains(&label)
 }
 
-pub(super) fn token_request(label: &str, plugin_window: impl FnOnce(&str) -> Option<(String, String)>) -> Option<Value> {
+fn token_request(label: &str, plugin_window: impl FnOnce(&str) -> Option<(String, String)>) -> Option<Value> {
     if crate::desktop_widgets::geometry::is_desktop_widgets_label(label) {
         return Some(json!({ "window": DESKTOP_WINDOW, "windowId": label }));
     }
@@ -73,7 +74,7 @@ pub(crate) async fn close_plugin_window(window: WebviewWindow) -> Result<(), Str
     window.close().map_err(|error| error.to_string())
 }
 
-pub(super) fn bound_connection(
+fn bound_connection(
     connection: HostConnection,
     request: Option<Value>,
     issue: impl FnOnce(Value) -> Result<Value, String>,
@@ -99,14 +100,24 @@ pub(super) fn bound_connection(
     }
 }
 
-pub(super) async fn own_connection(label: String, connection: HostConnection) -> HostConnection {
+pub(super) fn plugin_window(label: &str) -> Option<(String, String)> {
+    super::plugin_windows::manager().info_by_label(label).map(|info| (info.plugin_id, info.window_id))
+}
+
+pub(super) async fn window_connection(
+    label: String,
+    connection: HostConnection,
+    supervisor: Option<Arc<Supervisor>>,
+    plugin_window: impl FnOnce(&str) -> Option<(String, String)> + Send + 'static,
+) -> HostConnection {
+    if takes_main_token(&label) {
+        let safe_mode = super::tracker().and_then(|tracker| tracker.current());
+        return HostConnection { safe_mode, node: super::node_status::current(), ..connection };
+    }
     let fallback = HostConnection { enabled: connection.enabled, ..HostConnection::default() };
     tauri::async_runtime::spawn_blocking(move || {
-        let request = token_request(&label, |label| {
-            super::plugin_windows::manager().info_by_label(label).map(|info| (info.plugin_id, info.window_id))
-        });
-        bound_connection(connection, request, |params| {
-            let supervisor = super::supervisor().ok_or_else(|| "the plugin host is not running".to_owned())?;
+        bound_connection(connection, token_request(&label, plugin_window), |params| {
+            let supervisor = supervisor.ok_or_else(|| "the plugin host is not running".to_owned())?;
             supervisor.call(ISSUE_METHOD, params, ISSUE_TIMEOUT).map_err(|error| error.to_string())
         })
     })

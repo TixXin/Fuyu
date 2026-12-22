@@ -495,12 +495,72 @@ fn the_real_host_takes_the_bisect_list_from_its_flags_then_from_rust() {
 }
 
 mod protocol_and_command {
-    use std::sync::Mutex;
+    use std::sync::{mpsc, Arc, Mutex};
 
-    use plugin_base::HostState;
+    use plugin_base::{find_node, Event, HostSpec, HostState, NodeSearch, Supervisor, Timing, MINIMUM_NODE};
     use serde_json::json;
 
-    use super::super::{connection_from, connection_now};
+    use super::super::{connection_from, connection_now, containment, host_script, window_ipc::window_connection, HostConnection};
+    use super::wait_for;
+
+    #[test]
+    #[ignore = "needs `pnpm install` and Node 22.15 or newer; run with `cargo test -- --ignored plugin_kernel`"]
+    fn each_window_gets_the_token_the_real_host_accepts_for_it_also_after_a_restart() {
+        let node = find_node(&NodeSearch::from_env(), MINIMUM_NODE).expect("Node 22.15 or newer");
+        let dir = std::env::temp_dir().join(format!("fuyu-plugin-kernel-tokens-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("demo.mjs"), "export const name = \"demo\";\nexport function apply() {}\n").unwrap();
+        std::fs::write(dir.join("plugins.yml"), "- id: demo\n  name: ./demo.mjs\n").unwrap();
+        let args = vec![host_script().into(), "--dir".into(), dir.clone().into()];
+        let spec = HostSpec { program: node.path, args, env: Vec::new(), current_dir: None };
+        let (tx, states) = mpsc::channel();
+        let tx = Mutex::new(tx);
+        let supervisor = Supervisor::start(spec, containment::shared(), Timing::default(), move |event| {
+            if let Event::State(state) = event {
+                let _ = tx.lock().map(|tx| tx.send(state));
+            }
+        })
+        .unwrap();
+        let supervisor = Arc::new(supervisor);
+        let slot = Mutex::new(Some(Arc::clone(&supervisor)));
+        let owner = |label: &str| match label {
+            "plugin-window-1" => Some(("demo".to_owned(), "panel".to_owned())),
+            "plugin-window-2" => Some(("gone".to_owned(), "panel".to_owned())),
+            _ => None,
+        };
+        let ask = |label: &str| {
+            let running = slot.lock().unwrap().clone();
+            tauri::async_runtime::block_on(window_connection(label.to_owned(), connection_now(true, Some(&slot)), running, owner))
+        };
+        let labels = ["main", "plugin-window-1", "desktop-widgets-0"];
+        let mut seen = Vec::new();
+        for round in 0..2 {
+            let HostState::Ready { ready, .. } = wait_for(&states, true) else { unreachable!() };
+            let main = ready["windows"]["token"].as_str().map(str::to_owned);
+            let given = labels.map(&ask);
+            assert_eq!(given[0].token, main);
+            for (label, connection) in labels.iter().zip(&given) {
+                assert_eq!(connection.port, ready["windows"]["port"].as_u64(), "{label}");
+                assert_eq!(connection.token.as_deref().map(str::len), Some(64), "{label}");
+                assert_eq!(connection.token, ask(label).token, "{label} keeps its token when it connects again");
+            }
+            for label in ["plugin-window-2", "plugin-window-3", "tray-menu"] {
+                assert_eq!(ask(label), HostConnection { token: None, safe_mode: None, node: None, ..given[0].clone() }, "{label}");
+            }
+            seen.extend(given.into_iter().filter_map(|connection| connection.token));
+            if round == 0 {
+                supervisor.restart();
+            }
+        }
+        let different = seen.iter().collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(different.len(), labels.len() * 2, "no two windows share a token and a restarted host gives new ones");
+
+        supervisor.stop();
+        let stopped = ask("plugin-window-1");
+        assert_eq!((stopped.enabled, stopped.port, stopped.token), (true, None, None));
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn a_window_learns_the_port_and_token_only_once_the_host_is_ready() {
