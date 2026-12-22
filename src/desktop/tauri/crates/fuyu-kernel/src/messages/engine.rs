@@ -19,6 +19,7 @@ pub const BURST_WINDOW_MS: i64 = 5_000;
 pub const BURST_LIMIT_MS: i64 = 10_000;
 pub const FAILURE_COUNT_THRESHOLD: u32 = 3;
 pub const FAILURE_DURATION_MS: i64 = 30 * 60_000;
+pub const UNREACHABLE_COUNT_THRESHOLD: u32 = 8;
 const MAX_MAIL_ACCOUNTS: usize = 5;
 const MAX_TARGETS: usize = 64;
 
@@ -470,23 +471,32 @@ fn health_status_str(status: IntegrationHealthStatus) -> &'static str {
     }
 }
 
-fn exceeds_failure_threshold(health: &IntegrationHealth, now_ms: i64) -> bool {
+fn mail_out_of_reach(entry: &HealthNoticeInput) -> bool {
+    entry.section == HealthSection::Mail && entry.health.status == IntegrationHealthStatus::NetworkFailed
+}
+
+fn exceeds_failure_threshold(entry: &HealthNoticeInput, now_ms: i64) -> bool {
+    let health = &entry.health;
     if health.status == IntegrationHealthStatus::Ok {
         return false;
     }
-    if health.consecutive_failures >= FAILURE_COUNT_THRESHOLD {
-        return true;
-    }
-    health
+    let lasted = health
         .first_failure_at
-        .is_some_and(|first| now_ms.saturating_sub(first) >= FAILURE_DURATION_MS)
+        .is_some_and(|first| now_ms.saturating_sub(first) >= FAILURE_DURATION_MS);
+    if mail_out_of_reach(entry) {
+        return lasted && health.consecutive_failures >= UNREACHABLE_COUNT_THRESHOLD;
+    }
+    lasted || health.consecutive_failures >= FAILURE_COUNT_THRESHOLD
 }
 
-fn failure_notice_signature(source_key: &str, health: &IntegrationHealth) -> String {
+fn failure_notice_signature(entry: &HealthNoticeInput) -> String {
+    let health = &entry.health;
+    let code = if mail_out_of_reach(entry) { None } else { health.error_code.as_deref() };
     format!(
-        "{source_key}|{}|{}|{}",
+        "{}|{}|{}|{}",
+        entry.source_key,
         health_status_str(health.status),
-        health.error_code.as_deref().unwrap_or(""),
+        code.unwrap_or(""),
         health.first_failure_at.unwrap_or(0)
     )
 }
@@ -519,10 +529,10 @@ pub fn evaluate_health_notices(
             }
             continue;
         }
-        if !exceeds_failure_threshold(&entry.health, now_ms) {
+        if !exceeds_failure_threshold(entry, now_ms) {
             continue;
         }
-        let signature = failure_notice_signature(&entry.source_key, &entry.health);
+        let signature = failure_notice_signature(entry);
         if next_dismissed.get(&entry.source_key) == Some(&signature) {
             continue;
         }

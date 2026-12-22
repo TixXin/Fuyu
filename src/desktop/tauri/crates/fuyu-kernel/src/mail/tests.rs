@@ -205,7 +205,7 @@ fn disconnect_invalidates_inflight_success_and_failure() {
     state.invalidate();
     state.snapshot = MailSnapshot::default();
     assert!(state.accept(0, inbox(1, &[1])).is_none());
-    assert!(state.fail(0, &MailFailure::sync("TCP", "timed out")).is_none());
+    assert!(state.fail(0, &MailFailure::sync("TCP", "timed out"), true).is_none());
     assert_eq!(state.snapshot.status, MailStatus::Disconnected);
     assert!(state.snapshot.items.is_empty());
 }
@@ -214,11 +214,11 @@ fn disconnect_invalidates_inflight_success_and_failure() {
 fn network_errors_keep_data_and_authentication_errors_stop_retries() {
     let mut state = active_state();
     state.accept(0, inbox(1, &[1]));
-    state.fail(0, &MailFailure::sync("TCP", "timed out"));
+    state.fail(0, &MailFailure::sync("TCP", "timed out"), true);
     assert_eq!(state.snapshot.unread_count, Some(1));
     assert_eq!(state.snapshot.items.len(), 1);
     assert!(state.next_check.is_some());
-    state.fail(0, &MailFailure::authentication());
+    state.fail(0, &MailFailure::authentication(), true);
     assert_eq!(state.snapshot.status, MailStatus::AuthRequired);
     assert!(state.next_check.is_none());
     assert_eq!(retry_delay(1).as_secs(), 5);
@@ -943,7 +943,7 @@ fn mail_state_tracks_health_redacts_account_and_classifies_rate_limits() {
     assert!(!limited.authentication);
     assert_eq!(limited.error.code(), "mail.rateLimited");
 
-    let fail_snap = state.fail(0, &limited).unwrap();
+    let fail_snap = state.fail(0, &limited, true).unwrap();
     assert_eq!(fail_snap.health.status, IntegrationHealthStatus::RateLimited);
     assert_eq!(fail_snap.health.consecutive_failures, 1);
     assert!(fail_snap.health.first_failure_at.is_some());
@@ -956,7 +956,7 @@ fn mail_state_tracks_health_redacts_account_and_classifies_rate_limits() {
     let (err2, _) = c2.login("alice@qq.com", "secret").err().unwrap();
     let auth_fail = login_failure(err2);
     assert!(auth_fail.authentication);
-    let fail_snap2 = state.fail(0, &auth_fail).unwrap();
+    let fail_snap2 = state.fail(0, &auth_fail, true).unwrap();
     assert_eq!(fail_snap2.health.status, IntegrationHealthStatus::AuthFailed);
     assert_eq!(fail_snap2.health.consecutive_failures, 2);
     assert_eq!(fail_snap2.health.first_failure_at, fail_snap.health.first_failure_at);
@@ -965,4 +965,20 @@ fn mail_state_tracks_health_redacts_account_and_classifies_rate_limits() {
     assert_eq!(recovered.health.status, IntegrationHealthStatus::Ok);
     assert_eq!(recovered.health.consecutive_failures, 0);
     assert_eq!(recovered.health.first_failure_at, None);
+}
+
+#[test]
+fn failures_while_the_computer_is_offline_do_not_add_up() {
+    let mut state = MailState::default();
+    state.snapshot.enabled = true;
+    state.snapshot.configured = true;
+    let mut failures = Vec::new();
+    for _ in 0..20 {
+        let snapshot = state.fail(0, &MailFailure::sync("TCP", "no route"), false).unwrap();
+        failures.push(snapshot.health.consecutive_failures);
+    }
+    assert!(failures.iter().all(|count| *count == 1), "{failures:?}");
+    assert_eq!(state.failures, 20);
+    let back = state.fail(0, &MailFailure::sync("TCP", "timed out"), true).unwrap();
+    assert_eq!(back.health.consecutive_failures, 2);
 }

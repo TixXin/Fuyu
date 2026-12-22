@@ -54,6 +54,10 @@ impl MailHost for MailShell {
         crate::messages_plugin::island_banner_visible(&self.app)
     }
 
+    fn computer_online(&self) -> bool {
+        crate::platform::network_status::status().is_none_or(|(online, ..)| online)
+    }
+
     fn emit(&self, event: &str, payload: Value) {
         let _ = self.app.emit(event, payload);
     }
