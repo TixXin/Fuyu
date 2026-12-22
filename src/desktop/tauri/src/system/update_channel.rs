@@ -9,6 +9,7 @@ use crate::user_error::UserError;
 use fuyu_kernel::system::update::{
     channel::{channel_endpoints, pick_newest, source_groups},
     policy::{is_newer, manifest_endpoints, offered_on_channel},
+    prefs::{normalize_update_channel, UPDATE_CHANNEL_KEY},
     staged::{download_to_disk, DownloadRequest, StageError, StagedPackage, MAX_PACKAGE_BYTES},
 };
 
@@ -154,7 +155,25 @@ pub(super) async fn check_channel(app: &AppHandle, channel: &str) -> Result<Opti
 
 #[tauri::command]
 pub async fn updater_check(app: AppHandle, channel: String) -> Result<Option<UpdateInfo>, UserError> {
-    check_channel(&app, &channel).await
+    let found = check_channel(&app, &channel).await?;
+    let remembered = tauri::async_runtime::spawn_blocking(move || remember_channel(&app, channel))
+        .await
+        .map_err(|error| error.to_string())
+        .and_then(|result| result);
+    if let Err(error) = remembered {
+        eprintln!("could not keep the update channel for the background check: {error}");
+    }
+    Ok(found)
+}
+
+fn remember_channel(app: &AppHandle, picked: String) -> Result<(), String> {
+    let settings = crate::kernel::settings();
+    let current = app.package_info().version.to_string();
+    if normalize_update_channel(settings.text(UPDATE_CHANNEL_KEY), &current).as_str() == picked {
+        return Ok(());
+    }
+    let home = crate::home_dir::fuyu_home(app.path()).map_err(|error| error.to_string())?;
+    crate::settings_file::write_key_in(&home, None, UPDATE_CHANNEL_KEY, None, Some(picked)).map(|_| ())
 }
 
 fn ensure_upgrade(app: &AppHandle, version: &str) -> Result<(), String> {
