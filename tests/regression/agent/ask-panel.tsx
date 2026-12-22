@@ -13,11 +13,15 @@ const copied: string[] = [];
 Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => void copied.push(text) } });
 
 const voiceCalls: Array<string | null> = [];
+let micOpening: Promise<void> | null = null;
 mockIPC((command, payload) => {
   const args = (payload ?? {}) as Record<string, unknown>;
   if (command === "get_builtin_plugins") return [{ id: "voice-input", kind: "builtin", enabled: true, background: [], config: {} }, { id: "ask", kind: "builtin", enabled: true, background: [], config: {} }];
   if (command === "voice_input_model_status") return { installed: true, supported: true, downloading: false, sizeBytes: 1, downloadBytes: 0 };
-  if (command === "voice_input_toggle") voiceCalls.push(typeof args.purpose === "string" ? args.purpose : null);
+  if (command === "voice_input_toggle") {
+    voiceCalls.push(typeof args.purpose === "string" ? args.purpose : null);
+    return micOpening;
+  }
   if (command === "voice_input_cancel") voiceCalls.push("cancel");
   return null;
 }, { shouldMockEvents: true });
@@ -184,6 +188,7 @@ try {
   check(!(await key("Escape")), "空框再按 Esc 交给岛收起");
   await click(button("重新开始"));
   check(await until(() => $$(".ask-panel__turn").length === 0), "重新开始清空对话");
+  check(await until(() => $(".ai-source-badge")?.textContent === "本地"), "重新开始后仍标出用的是本地模型");
 
   await type("什么是 RAG");
   await key("Enter");
@@ -240,6 +245,19 @@ try {
 
   await reopen();
   check(await until(() => $$(".ask-panel__turn").length === 0 && $$(".ask-panel__queue-item").length === 0), "收起再打开时对话与队列已清空");
+
+  let micOpened: () => void = () => undefined;
+  micOpening = new Promise((opened) => { micOpened = opened; });
+  await until(() => mic() !== null);
+  await click(mic());
+  const cancels = () => voiceCalls.filter((call) => call === "cancel").length;
+  const cancelsBefore = cancels();
+  await act(async () => { setShown(false); });
+  await act(async () => { micOpened(); });
+  check(await until(() => cancels() === cancelsBefore + 1), "麦克风还没打开就收起快问，打开后立刻停掉录音");
+  micOpening = null;
+  await act(async () => { setShown(true); });
+  await until(() => document.activeElement === input());
 
   await type("什么是 RAG");
   await key("Enter");
