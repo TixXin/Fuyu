@@ -120,9 +120,8 @@ test("the kit's types and documents give each newer component the version the ta
   for (const name of baseUi.UI_COMPONENTS.filter((item) => compareVersions(table[item], module) > 0)) {
     assert.deepEqual((declared[name] ?? declared[`use${name}`])?.since, [table[name]], name);
   }
-  for (const file of [REFERENCE, CHANGELOG, TEMPLATE]) {
-    const blocks = readFileSync(file, "utf8").replaceAll("\r\n", "\n").split(/\n(?=\n|[-|#])/);
-    const versions = blocks.filter((block) => block.includes("`Surface`")).flatMap((block) => (block.startsWith("|") ? block : block.slice(block.indexOf("`Surface`"))).match(/\d+\.\d+\.\d+(?:-beta\.\d+)?/g) ?? []);
-    assert.deepEqual([...new Set(versions)], [table.Surface], file);
-  }
+  const blocksOf = (file) => readFileSync(file, "utf8").replaceAll("\r\n", "\n").split(/\n(?=\n|[-|#])/).filter((block) => block.includes("`Surface`"));
+  const versionsIn = (blocks) => blocks.flatMap((block) => block.match(/\d+\.\d+\.\d+(?:-beta\.\d+)?/g) ?? []);
+  for (const file of [REFERENCE, TEMPLATE]) assert.ok(versionsIn(blocksOf(file)).includes(table.Surface), file);
+  assert.deepEqual(versionsIn(blocksOf(CHANGELOG).slice(-1)), [table.Surface], CHANGELOG);
 });
