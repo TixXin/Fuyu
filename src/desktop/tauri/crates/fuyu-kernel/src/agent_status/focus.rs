@@ -159,7 +159,7 @@ fn orca_handle(lookup: &Lookup, chain: &[u32], seen: Option<&SeenSession>, in_ch
     };
     if let Some(listed) = lookup.listed {
         let pane = listed.pane.as_deref().filter(|_| listed.kind == Kind::Terminal)?;
-        let orca_exe = window_focus::open_app_exe(orca::ORCA_APP)?;
+        let orca_exe = orca::running_exe()?;
         let list = orca::list_terminals(Path::new(&orca_exe))?;
         return found("listed", orca::terminal_in_pane(&list, pane), log);
     }

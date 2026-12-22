@@ -5,7 +5,6 @@ use std::{
     thread,
 };
 
-use fuyu_platform::platform;
 use serde_json::Value;
 
 use crate::system::power_mode::{self, PowerMode, PowerRuntimeState};
@@ -15,7 +14,7 @@ use super::{
     sessions::AgentSessionSummary,
     snapshot::current_unix_millis,
     title::{shorten, tab_shows_title},
-    window_focus,
+    window_focus::app_name,
 };
 
 const MAX_ENTRIES: usize = 200;
@@ -28,6 +27,7 @@ const SAME_MOMENT_MS: i64 = 2 * 60 * 1000;
 const STUCK_AFTER_MS: i64 = 60 * 1000;
 const FAILED_EVERY_MS: i64 = 5 * 60 * 1000;
 const LONGEST_TURN_MS: i64 = 6 * 60 * 60 * 1000;
+const QUIET_AFTER_MS: i64 = 30 * 60 * 1000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -52,6 +52,13 @@ pub struct OrcaSession {
 struct Place {
     chat: Option<String>,
     pane: Option<String>,
+    other_app: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Card {
+    session_id: String,
+    certain: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -67,7 +74,7 @@ struct State {
     exe: Option<String>,
     own_ids: HashSet<String>,
     hidden: HashSet<String>,
-    cards: HashMap<String, (&'static str, String)>,
+    cards: HashMap<String, Card>,
     busy: bool,
     reading: bool,
     started_at: Option<i64>,
@@ -178,13 +185,8 @@ fn switched_on() -> bool {
             .is_some_and(|hub| hub.settings().read::<crate::background::BackgroundSettings>().agent_orca_sessions)
 }
 
-fn running_orca() -> Option<String> {
-    window_focus::open_app_exe(orca::ORCA_APP)
-        .or_else(|| if cfg!(windows) { platform::process::running_executable(&["orca.exe"]) } else { None })
-}
-
 fn read_orca() -> Outcome {
-    let Some(exe) = running_orca() else {
+    let Some(exe) = orca::running_exe() else {
         return Outcome::Closed;
     };
     match orca::list_agents(Path::new(&exe)).and_then(|list| parse(&list, current_unix_millis())) {
@@ -261,7 +263,7 @@ fn parse(list: &str, now: i64) -> Option<Vec<OrcaSession>> {
         return None;
     }
     let mut newest: HashMap<String, OrcaSession> = HashMap::new();
-    for session in payload["result"]["agents"].as_array()?.iter().take(MAX_ENTRIES).filter_map(|entry| parse_entry(entry, now)) {
+    for session in payload["result"]["agents"].as_array()?.iter().filter_map(|entry| parse_entry(entry, now)) {
         match newest.get(&session.id) {
             Some(known) if known.updated_at >= session.updated_at => {}
             _ => {
@@ -271,6 +273,7 @@ fn parse(list: &str, now: i64) -> Option<Vec<OrcaSession>> {
     }
     let mut sessions: Vec<OrcaSession> = newest.into_values().collect();
     sessions.sort_by(|a, b| b.updated_at.cmp(&a.updated_at).then_with(|| a.id.cmp(&b.id)));
+    sessions.truncate(MAX_ENTRIES);
     Some(sessions)
 }
 
@@ -282,56 +285,112 @@ fn is_active(phase: &str) -> bool {
     matches!(phase, "running" | "waiting")
 }
 
-fn looks_the_same(entry: &OrcaSession, session: &AgentSessionSummary) -> bool {
+fn may_share_folder(entry: &OrcaSession, session: &AgentSessionSummary) -> bool {
     let folders = entry.cwd.as_deref().map(normalized).zip(session.cwd.as_deref().map(normalized));
-    let same_folder = folders.as_ref().is_some_and(|(orca, own)| orca == own);
-    let may_share_folder = folders.as_ref().is_none_or(|(orca, own)| orca == own || own.starts_with(&format!("{orca}/")));
-    let same_title = entry
-        .title
-        .as_deref()
-        .zip(session.title.as_deref())
-        .is_some_and(|(orca, own)| tab_shows_title(orca, own) || tab_shows_title(own, orca));
-    let same_reply = entry
-        .reply
-        .as_deref()
-        .zip(session.last_message.as_deref())
-        .is_some_and(|(orca, own)| orca::reply_snippet_matches(orca, own));
-    let same_moment = (entry.updated_at - session.updated_at).abs() <= SAME_MOMENT_MS;
+    folders.is_none_or(|(orca, own)| orca == own || own.starts_with(&format!("{orca}/")))
+}
+
+fn same_folder(entry: &OrcaSession, session: &AgentSessionSummary) -> bool {
+    entry.cwd.as_deref().map(normalized).zip(session.cwd.as_deref().map(normalized)).is_some_and(|(orca, own)| orca == own)
+}
+
+fn same_title(entry: &OrcaSession, session: &AgentSessionSummary) -> Option<bool> {
+    let (orca, own) = entry.title.as_deref().zip(session.title.as_deref())?;
+    Some(tab_shows_title(orca, own) || tab_shows_title(own, orca))
+}
+
+fn same_reply(entry: &OrcaSession, session: &AgentSessionSummary) -> Option<bool> {
+    let (orca, own) = entry.reply.as_deref().zip(session.last_message.as_deref())?;
+    Some(orca::reply_snippet_matches(orca, own))
+}
+
+fn same_text(entry: &OrcaSession, session: &AgentSessionSummary) -> bool {
+    may_share_folder(entry, session) && (same_title(entry, session) == Some(true) || same_reply(entry, session) == Some(true))
+}
+
+fn other_text(entry: &OrcaSession, session: &AgentSessionSummary) -> bool {
+    same_title(entry, session) == Some(false) && same_reply(entry, session) == Some(false)
+}
+
+fn same_time(entry: &OrcaSession, session: &AgentSessionSummary) -> bool {
     let both_active = is_active(entry.phase) && is_active(session.phase);
-    (may_share_folder && (same_title || same_reply)) || (same_folder && (same_moment || both_active))
+    both_active || (entry.updated_at - session.updated_at).abs() <= SAME_MOMENT_MS
+}
+
+fn same_agent(entry: &OrcaSession, session: &AgentSessionSummary) -> bool {
+    session.remote_host.is_none() && session.provider == entry.provider
 }
 
 fn runs_in(entry: &OrcaSession, place: &Place) -> bool {
     place.chat.as_deref() == Some(entry.id.as_str()) || (entry.pane.is_some() && place.pane == entry.pane)
 }
 
-fn own_card<'a>(
+fn runs_elsewhere(entry: &OrcaSession, place: &Place) -> bool {
+    !runs_in(entry, place) && (place.other_app || place.chat.is_some() || (entry.pane.is_some() && place.pane.is_some()))
+}
+
+fn certain_card<'a>(
     entry: &OrcaSession,
     sessions: &[AgentSessionSummary],
-    before: Option<&(&'static str, String)>,
+    before: Option<&Card>,
     place_of: &dyn Fn(usize) -> &'a Place,
 ) -> Option<usize> {
     let find = |same: &dyn Fn(usize, &AgentSessionSummary) -> bool| {
-        sessions
-            .iter()
-            .enumerate()
-            .find(|(index, session)| session.remote_host.is_none() && session.provider == entry.provider && same(*index, session))
-            .map(|(index, _)| index)
+        sessions.iter().enumerate().find(|(index, session)| same_agent(entry, session) && same(*index, session)).map(|(index, _)| index)
     };
     sessions
         .iter()
         .position(|session| session.session_id == entry.id)
-        .or_else(|| find(&|_, session| before.is_some_and(|(_, id)| *id == session.session_id)))
-        .or_else(|| find(&|_, session| looks_the_same(entry, session)))
+        .or_else(|| find(&|_, session| before.is_some_and(|card| card.certain && card.session_id == session.session_id)))
+        .or_else(|| find(&|_, session| same_text(entry, session)))
         .or_else(|| find(&|index, _| runs_in(entry, place_of(index))))
 }
 
+fn own_cards<'a>(
+    entries: &[&OrcaSession],
+    sessions: &[AgentSessionSummary],
+    before: &HashMap<String, Card>,
+    place_of: &dyn Fn(usize) -> &'a Place,
+) -> Vec<Option<(usize, bool)>> {
+    let mut cards: Vec<Option<(usize, bool)>> =
+        entries.iter().map(|entry| certain_card(entry, sessions, before.get(&entry.id), place_of).map(|index| (index, true))).collect();
+    let mut taken: HashSet<usize> = cards.iter().flatten().map(|(index, _)| *index).collect();
+    let guesses: [&dyn Fn(&OrcaSession, &AgentSessionSummary) -> bool; 3] = [
+        &|entry, session| before.get(&entry.id).is_some_and(|card| card.session_id == session.session_id),
+        &|entry, session| same_folder(entry, session) && same_time(entry, session),
+        &|entry, session| may_share_folder(entry, session) && same_time(entry, session) && !other_text(entry, session),
+    ];
+    for fits in guesses {
+        for (entry, card) in entries.iter().zip(cards.iter_mut()).filter(|(_, card)| card.is_none()) {
+            let closest = sessions
+                .iter()
+                .enumerate()
+                .filter(|(index, session)| {
+                    !taken.contains(index) && same_agent(entry, session) && fits(entry, session) && !runs_elsewhere(entry, place_of(*index))
+                })
+                .min_by_key(|(_, session)| (entry.updated_at - session.updated_at).abs());
+            if let Some((index, _)) = closest {
+                taken.insert(index);
+                *card = Some((index, false));
+            }
+        }
+    }
+    cards
+}
+
 fn is_recent(entry: &OrcaSession, now: i64, window_ms: i64) -> bool {
-    let kept_ms = if entry.phase == "running" { window_ms.max(LONGEST_TURN_MS) } else { window_ms };
+    let kept_ms = if entry.phase == "running" { LONGEST_TURN_MS } else { window_ms };
     now - entry.updated_at <= kept_ms
 }
 
-fn summary(entry: &OrcaSession, exe: Option<&str>) -> AgentSessionSummary {
+fn phase_now(entry: &OrcaSession, now: i64) -> &'static str {
+    if entry.phase == "running" && now - entry.updated_at >= QUIET_AFTER_MS {
+        return "stale";
+    }
+    entry.phase
+}
+
+fn summary(entry: &OrcaSession, exe: Option<&str>, now: i64) -> AgentSessionSummary {
     AgentSessionSummary {
         provider: entry.provider,
         session_id: entry.id.clone(),
@@ -340,7 +399,7 @@ fn summary(entry: &OrcaSession, exe: Option<&str>) -> AgentSessionSummary {
         title_source: Some(FROM_ORCA),
         model: None,
         effort: None,
-        phase: entry.phase,
+        phase: phase_now(entry, now),
         last_message: entry.reply.clone(),
         reply_marker: None,
         reply_asks: false,
@@ -364,7 +423,7 @@ fn summary(entry: &OrcaSession, exe: Option<&str>) -> AgentSessionSummary {
 }
 
 fn place_of_process(pid: u32) -> Place {
-    Place { chat: orca::chat_of_process(pid), pane: orca::pane_of_process(pid).filter(|pane| is_pane_key(pane)) }
+    Place { chat: orca::chat_of_process(pid), pane: orca::pane_of_process(pid).filter(|pane| is_pane_key(pane)), other_app: false }
 }
 
 pub fn unlisted(home_dir: &Path, app_dir: &Path, sessions: &[AgentSessionSummary], now: i64, window_ms: i64) -> Vec<AgentSessionSummary> {
@@ -400,16 +459,20 @@ pub fn unlisted(home_dir: &Path, app_dir: &Path, sessions: &[AgentSessionSummary
                     .flatten()
             });
         let place = pid.map(place_of_process).unwrap_or_default();
-        Place { chat: place.chat.or(recorded_chat).or_else(|| seen.and_then(|seen| seen.orca_chat)), pane: place.pane }
+        let host = seen.as_ref().filter(|_| pid.is_some()).and_then(|seen| seen.host_exe.as_deref()).map(app_name);
+        let chat = place.chat.or(recorded_chat).or_else(|| seen.and_then(|seen| seen.orca_chat));
+        let other_app = chat.is_none() && place.pane.is_none() && host.is_some_and(|app| app != orca::ORCA_APP);
+        Place { chat, pane: place.pane, other_app }
     };
     let place_of = |index: usize| places[index].get_or_init(|| find_place(&sessions[index]));
     let mut missing = Vec::new();
     let mut hidden = Vec::new();
     let mut matched = Vec::new();
-    for entry in entries.iter().filter(|entry| is_recent(entry, now, window_ms)) {
-        let card = own_card(entry, sessions, cards.get(&entry.id), &place_of).map(|index| &sessions[index]);
-        if let Some(card) = card {
-            matched.push((entry.id.clone(), (card.provider, card.session_id.clone())));
+    let recent: Vec<&OrcaSession> = entries.iter().filter(|entry| is_recent(entry, now, window_ms)).collect();
+    let found = own_cards(&recent, sessions, &cards, &place_of);
+    for (entry, card) in recent.into_iter().zip(found) {
+        if let Some((index, certain)) = card {
+            matched.push((entry.id.clone(), Card { session_id: sessions[index].session_id.clone(), certain }));
         }
         if card.is_some() || orca::has_chat_record(app_dir, &entry.id) {
             hidden.push(entry.id.clone());
@@ -418,15 +481,15 @@ pub fn unlisted(home_dir: &Path, app_dir: &Path, sessions: &[AgentSessionSummary
         }
     }
     with_state(|state| {
-        state.busy = missing.iter().any(|entry| is_active(entry.phase));
+        state.busy = missing.iter().any(|entry| is_active(phase_now(entry, now)));
         for entry in &missing {
             state.hidden.remove(&entry.id);
         }
         state.hidden.extend(hidden);
-        state.own_ids.extend(matched.iter().filter(|(id, (_, card))| id == card).map(|(id, _)| id.clone()));
+        state.own_ids.extend(matched.iter().filter(|(id, card)| *id == card.session_id).map(|(id, _)| id.clone()));
         state.cards.extend(matched);
     });
-    missing.into_iter().map(|entry| summary(entry, exe.as_deref())).collect()
+    missing.into_iter().map(|entry| summary(entry, exe.as_deref(), now)).collect()
 }
 
 pub fn is_from_orca(session: &AgentSessionSummary) -> bool {

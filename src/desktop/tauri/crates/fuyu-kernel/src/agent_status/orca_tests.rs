@@ -303,3 +303,20 @@ fn orca_agent_names_map_to_the_agents_fuyu_knows() {
     assert_eq!(provider_for_agent("a b"), None);
     assert_eq!(provider_for_agent(""), None);
 }
+
+#[test]
+fn another_program_called_orca_is_passed_over() {
+    let root = std::env::temp_dir().join(format!("fuyu-orca-exe-{}", std::process::id()));
+    let exe = |folder: &str| root.join(folder).join("Contents").join("MacOS").join("orca.exe");
+    let (other, real) = (exe("Other.app"), exe("Orca.app"));
+    let cli = cli_path(&real);
+    std::fs::create_dir_all(cli.parent().unwrap()).unwrap();
+    std::fs::write(&cli, "").unwrap();
+    let text = |path: &Path| path.to_string_lossy().into_owned();
+    assert_eq!(first_with_cli([text(&other), text(&real)]), Some(text(&real)));
+    assert_eq!(first_with_cli([text(&other)]), None);
+    if cfg!(windows) {
+        assert_eq!(first_with_cli([text(&cli)]), None, "the command line itself is not the app");
+    }
+    std::fs::remove_dir_all(root).unwrap();
+}

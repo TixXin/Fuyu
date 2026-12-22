@@ -16,6 +16,7 @@ use super::{
     harness::HARNESSES,
     third_party::{intern_provider, is_third_party_id},
     title::tab_shows_title,
+    window_focus,
 };
 
 pub const AGENT_TERMINALS_DIR_NAME: &str = "agent-terminals";
@@ -594,6 +595,18 @@ fn run_cli_output(orca_exe: &Path, args: &[&str]) -> Option<String> {
         }
     }
     reader.join().ok()
+}
+
+pub fn first_with_cli(candidates: impl IntoIterator<Item = String>) -> Option<String> {
+    candidates.into_iter().find(|exe| cli_path(Path::new(exe)).is_file())
+}
+
+pub fn running_exe() -> Option<String> {
+    use fuyu_platform::platform::process;
+    first_with_cli(window_focus::open_app_exe(ORCA_APP)).or_else(|| {
+        let pids = if cfg!(windows) { process::pids_matching_name("orca.exe") } else { Vec::new() };
+        first_with_cli(pids.into_iter().filter_map(process::image_path).filter(|exe| window_focus::app_name(exe) == ORCA_APP))
+    })
 }
 
 pub fn cli_path(orca_exe: &Path) -> PathBuf {

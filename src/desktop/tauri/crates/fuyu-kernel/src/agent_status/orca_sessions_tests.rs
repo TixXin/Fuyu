@@ -50,7 +50,7 @@ fn own(provider: &'static str, id: &str) -> AgentSessionSummary {
         title: Some("Something else".into()),
         last_message: None,
         updated_at: NOW - 30 * MINUTE,
-        ..summary(&one(agent(id, "claude", "done")), None)
+        ..summary(&one(agent(id, "claude", "done")), None, NOW)
     }
 }
 
@@ -59,7 +59,11 @@ fn hidden_by(entry: &OrcaSession, sessions: &[AgentSessionSummary]) -> bool {
 }
 
 fn in_place(entry: &OrcaSession, sessions: &[AgentSessionSummary], place: &Place) -> bool {
-    own_card(entry, sessions, None, &|_| place).is_some()
+    cards_of(&[entry], sessions, place)[0].is_some()
+}
+
+fn cards_of(entries: &[&OrcaSession], sessions: &[AgentSessionSummary], place: &Place) -> Vec<Option<usize>> {
+    own_cards(entries, sessions, &HashMap::new(), &|_| place).into_iter().map(|card| card.map(|(index, _)| index)).collect()
 }
 
 fn power(mode: PowerMode, active: bool) -> PowerRuntimeState {
@@ -84,7 +88,7 @@ fn orca_agents_become_sessions_with_the_matching_agent_state_and_folder() {
     assert_eq!(sessions[2].pane.as_deref(), Some("tab-1:leaf-1"));
     assert_eq!(sessions[3].cwd.as_deref(), Some(r"C:\work\demo"));
 
-    let card = summary(&sessions[1], Some("/Applications/Orca.app/Contents/MacOS/Orca"));
+    let card = summary(&sessions[1], Some("/Applications/Orca.app/Contents/MacOS/Orca"), NOW);
     assert_eq!((card.provider, card.session_id.as_str(), card.phase), ("gemini", "a2", "waiting"));
     assert_eq!(card.title.as_deref(), Some("Tidy the demo page"));
     assert_eq!(card.last_message.as_deref(), Some("The demo page is tidy now."));
@@ -139,7 +143,9 @@ fn text_from_orca_is_cut_and_stripped() {
 #[test]
 fn a_long_list_is_capped_and_a_repeated_id_keeps_its_newest_entry() {
     let many: Vec<Value> = (0..500).map(|index| agent(&format!("a{index}"), "claude", "done")).collect();
-    assert_eq!(read(many).len(), 200);
+    assert_eq!(read(many.clone()).len(), 200);
+    let newest_last = read([many, vec![with(agent("new", "claude", "working"), json!({ "updatedAt": NOW }))]].concat());
+    assert_eq!((newest_last.len(), newest_last[0].id.as_str()), (200, "new"));
     let twice = read(vec![
         with(agent("a1", "claude", "done"), json!({ "updatedAt": NOW - 9 * MINUTE })),
         with(agent("a1", "claude", "working"), json!({ "updatedAt": NOW - MINUTE })),
@@ -194,15 +200,15 @@ fn a_process_inside_the_same_chat_or_pane_is_the_same_session() {
     let sessions = [own("claudeCode", "s1")];
     let chat = one(agent("a1", "claude", "done"));
     let terminal = one(with(agent("a2", "claude", "done"), json!({ "kind": "terminal", "paneKey": "tab-1:leaf-1" })));
-    let in_chat = Place { chat: Some("a1".into()), pane: None };
-    let in_pane = Place { chat: None, pane: Some("tab-1:leaf-1".into()) };
+    let in_chat = Place { chat: Some("a1".into()), ..Place::default() };
+    let in_pane = Place { pane: Some("tab-1:leaf-1".into()), ..Place::default() };
     assert!(in_place(&chat, &sessions, &in_chat));
     assert!(in_place(&terminal, &sessions, &in_pane));
     assert!(!in_place(&chat, &sessions, &in_pane));
     assert!(!in_place(&terminal, &sessions, &in_chat));
 
     let without_pane = one(with(agent("a3", "claude", "done"), json!({ "paneKey": null })));
-    assert!(!in_place(&without_pane, &sessions, &Place { chat: None, pane: None }));
+    assert!(!in_place(&without_pane, &sessions, &Place::default()));
     let other_agent = [own("codex", "s1")];
     assert!(!in_place(&chat, &other_agent, &in_chat));
 }
@@ -289,9 +295,11 @@ fn a_matched_session_stays_matched_while_the_orca_list_is_old() {
     let moved_on = [AgentSessionSummary { cwd: Some("/work/demo".into()), phase: "running", updated_at: NOW + 30 * MINUTE, ..own("claudeCode", "s1") }];
     let nowhere = Place::default();
     assert!(!hidden_by(&entry, &moved_on));
-    let before = ("claudeCode", "s1".to_string());
-    assert_eq!(own_card(&entry, &moved_on, Some(&before), &|_| &nowhere), Some(0));
-    assert_eq!(own_card(&entry, &[own("claudeCode", "s2")], Some(&before), &|_| &nowhere), None);
+    for certain in [true, false] {
+        let before = HashMap::from([("a1".to_string(), Card { session_id: "s1".into(), certain })]);
+        assert_eq!(own_cards(&[&entry], &moved_on, &before, &|_| &nowhere), [Some((0, certain))]);
+        assert_eq!(own_cards(&[&entry], &[own("claudeCode", "s2")], &before, &|_| &nowhere), [None]);
+    }
 }
 
 #[test]
@@ -322,6 +330,80 @@ fn an_old_entry_leaves_the_list_and_a_long_turn_stays_longer() {
     assert!(!is_recent(&aged("blocked", 3), NOW, 2 * hour));
     assert!(is_recent(&aged("working", 3), NOW, 2 * hour));
     assert!(!is_recent(&aged("working", 7), NOW, 2 * hour));
+    assert!(is_recent(&aged("done", 23), NOW, 24 * hour));
+    assert!(is_recent(&aged("working", 5), NOW, 24 * hour));
+    assert!(!is_recent(&aged("working", 7), NOW, 24 * hour));
+}
+
+#[test]
+fn a_running_entry_that_went_quiet_is_no_longer_shown_as_running() {
+    let phase = |state: &str, minutes: i64| {
+        let entry = one(with(agent("a1", "claude", state), json!({ "updatedAt": NOW - minutes * MINUTE })));
+        summary(&entry, None, NOW).phase
+    };
+    assert_eq!(phase("working", 29), "running");
+    assert_eq!(phase("working", 31), "stale");
+    assert_eq!(phase("blocked", 31), "waiting");
+    assert_eq!(phase("done", 31), "completed");
+}
+
+fn without_folder(id: &str, state: &str) -> OrcaSession {
+    one(with(agent(id, "opencode", state), json!({ "worktreeId": "folder:demo", "title": null, "lastAssistantMessage": null })))
+}
+
+fn unnamed(id: &str, phase: &'static str, folder: &str) -> AgentSessionSummary {
+    AgentSessionSummary { title: None, phase, cwd: Some(folder.into()), ..own("opencode", id) }
+}
+
+#[test]
+fn one_session_gets_one_card_when_its_folder_is_unknown_or_below_the_workspace() {
+    let below = one(with(agent("a1", "opencode", "working"), json!({ "title": null, "lastAssistantMessage": null })));
+    for entry in [without_folder("a1", "working"), below] {
+        assert!(hidden_by(&entry, &[unnamed("s1", "running", "/work/demo/src")]), "{:?}", entry.cwd);
+    }
+    let finished = without_folder("a1", "done");
+    let at_once = AgentSessionSummary { updated_at: NOW - 2 * MINUTE, ..unnamed("s1", "completed", "/work/demo") };
+    assert!(hidden_by(&finished, &[at_once]));
+    let retitled = AgentSessionSummary { title: Some("First words of the prompt".into()), ..unnamed("s1", "running", "/work/demo/src") };
+    assert!(hidden_by(&one(agent("a1", "opencode", "working")), &[retitled]));
+}
+
+#[test]
+fn two_different_sessions_are_not_put_on_one_card() {
+    let nowhere = Place::default();
+    let running = unnamed("s1", "running", "/work/demo");
+    let (first, second) = (without_folder("a1", "working"), without_folder("a2", "working"));
+    assert_eq!(cards_of(&[&first, &second], std::slice::from_ref(&running), &nowhere), [Some(0), None]);
+    let named = |id: &str| one(with(agent(id, "opencode", "working"), json!({ "title": null, "lastAssistantMessage": null })));
+    assert_eq!(cards_of(&[&named("a1"), &named("a2")], std::slice::from_ref(&running), &nowhere), [Some(0), None]);
+    assert_eq!(cards_of(&[&first, &named("a2")], std::slice::from_ref(&running), &nowhere), [None, Some(0)]);
+
+    assert!(!hidden_by(&without_folder("a1", "done"), &[unnamed("s1", "completed", "/work/demo")]));
+    assert!(!hidden_by(&named("a1"), &[unnamed("s1", "running", "/work/other")]));
+    let other_chat = AgentSessionSummary {
+        title: Some("Translate the manual".into()),
+        last_message: Some("The first chapter is translated.".into()),
+        ..unnamed("s1", "running", "/work/demo/src")
+    };
+    assert!(!hidden_by(&one(agent("a1", "opencode", "working")), &[other_chat]));
+
+    let elsewhere = [
+        Place { chat: Some("a9".into()), ..Place::default() },
+        Place { pane: Some("tab-9:leaf-9".into()), ..Place::default() },
+        Place { other_app: true, ..Place::default() },
+    ];
+    for place in elsewhere {
+        assert!(!in_place(&first, std::slice::from_ref(&running), &place), "{place:?}");
+    }
+}
+
+#[test]
+fn a_guess_gives_way_to_the_session_that_really_matches() {
+    let nowhere = Place::default();
+    let (guessed, real) = (without_folder("a1", "working"), one(agent("a2", "opencode", "working")));
+    let session = AgentSessionSummary { title: Some("Tidy the demo page".into()), ..unnamed("s1", "running", "/work/demo") };
+    let before = HashMap::from([("a1".to_string(), Card { session_id: "s1".into(), certain: false })]);
+    assert_eq!(own_cards(&[&guessed, &real], &[session], &before, &|_| &nowhere), [None, Some((0, true))]);
 }
 
 #[test]
