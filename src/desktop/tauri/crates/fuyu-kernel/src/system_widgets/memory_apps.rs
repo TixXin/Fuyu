@@ -4,7 +4,7 @@ use serde::Serialize;
 use fuyu_base::user_error::UserError;
 use fuyu_platform::platform::{
     memory_processes::{self, RawProcess, WindowProtection},
-    process_tree,
+    process_times, process_tree,
 };
 
 pub const DEFAULT_TOP_LIMIT: usize = 5;
@@ -165,6 +165,26 @@ fn adopt_parents(processes: &mut [RawProcess], parents: &HashMap<u32, u32>) {
     for proc in processes {
         if let Some(&parent) = parents.get(&proc.pid) {
             proc.parent_pid = parent;
+        }
+    }
+}
+
+fn forget_reused_parents(processes: &mut [RawProcess], self_pid: u32, started: impl Fn(u32) -> Option<u64>) {
+    let listed: HashSet<u32> = processes.iter().map(|proc| proc.pid).collect();
+    let self_key = processes.iter().find(|proc| proc.pid == self_pid).map(|proc| app_key(&proc.name));
+    for proc in processes {
+        let key = app_key(&proc.name);
+        let follows_parent = key == PLUGIN_ENGINE
+            || web_runtime(&key).is_some()
+            || OWN_HELPERS.contains(&key.as_str())
+            || self_key.as_ref() == Some(&key);
+        if !follows_parent || !listed.contains(&proc.parent_pid) {
+            continue;
+        }
+        if let (Some(parent), Some(child)) = (started(proc.parent_pid), started(proc.pid)) {
+            if parent > child {
+                proc.parent_pid = 0;
+            }
         }
     }
 }
@@ -432,10 +452,12 @@ pub fn allowed_window_label(label: &str) -> bool {
     matches!(label, "main" | "desktop-widgets" | "settings" | "side-left" | "side-right")
 }
 
-fn list_processes() -> Vec<RawProcess> {
+pub fn list_processes() -> Vec<RawProcess> {
     let mut processes = memory_processes::list_processes();
     if cfg!(target_os = "macos") {
         adopt_parents(&mut processes, &process_tree::parent_process_ids());
+    } else {
+        forget_reused_parents(&mut processes, std::process::id(), process_times::start_time);
     }
     processes
 }
