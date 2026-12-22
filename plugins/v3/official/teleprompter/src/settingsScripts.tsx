@@ -7,6 +7,7 @@ import {
   METHODS,
   countScriptUnits,
   estimateDurationSec,
+  fitsWithoutScrolling,
   formatDuration,
   type PrompterScript,
   type PrompterSettings,
@@ -92,7 +93,8 @@ export function ScriptList({ scripts, activeId, settings, invoke, onError }: Scr
             const isActive = item.id === activeId;
             const isEditing = editingId === item.id;
             const words = countScriptUnits(item.body);
-            const dur = formatDuration(estimateDurationSec(item.body, settings));
+            const seconds = estimateDurationSec(item.body, settings);
+            const length = fitsWithoutScrolling(item.body, seconds) ? text.noScroll : text.estDuration(formatDuration(seconds));
             return (
               <li
                 key={item.id}
@@ -109,7 +111,7 @@ export function ScriptList({ scripts, activeId, settings, invoke, onError }: Scr
                       {isActive && <span className="fuyu-prompter-set__tag">{text.activeBadge}</span>}
                     </span>
                     <span className="fuyu-prompter-set__sub">
-                      {text.wordsCount(words)} · {text.estDuration(dur)}
+                      {text.wordsCount(words)} · {length}
                     </span>
                   </button>
                   <button

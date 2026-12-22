@@ -275,6 +275,10 @@ export function estimateDurationSec(body: string, settings: Pick<PrompterSetting
   return scrollDurationSec(estimateScrollPx(body, settings), settings.speed);
 }
 
+export function fitsWithoutScrolling(body: string, scrollSeconds: number): boolean {
+  return body.trim() !== "" && scrollSeconds === 0;
+}
+
 export function formatDuration(seconds: number): string {
   const total = Math.max(0, Math.round(seconds));
   const mins = Math.floor(total / 60);

@@ -23,7 +23,7 @@
 
 **讲稿**
 
-- 讲稿列表：新建、编辑、删除、上下排序、点选设为当前讲稿，显示字数与预计滚完要多久（按字号、行距和速度估算）。最多 50 份，单份最多 20,000 字。
+- 讲稿列表：新建、编辑、删除、上下排序、点选设为当前讲稿，显示字数与预计滚完要多久（按字号、行距和速度估算），一屏放得下的写「不用滚动」。最多 50 份，单份最多 20,000 字。
 
 **滚动**
 
@@ -84,7 +84,7 @@ Scrolls your speaking script smoothly right below the notch so you can keep eye 
 
 **Scripts**
 
-- Script list: create, edit, delete, reorder, and click any script to make it active, with word count and the estimated time it takes to scroll through. Up to 50 scripts, 20,000 characters each.
+- Script list: create, edit, delete, reorder, and click any script to make it active, with word count and the estimated time it takes to scroll through ("No scrolling" when it fits on screen). Up to 50 scripts, 20,000 characters each.
 
 **Scrolling**
 

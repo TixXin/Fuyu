@@ -20,6 +20,7 @@ import {
   countScriptUnits,
   estimateDurationSec,
   estimateScrollPx,
+  fitsWithoutScrolling,
   formatDuration,
   moveScript,
   normalizeSettings,
@@ -102,6 +103,15 @@ test("the estimated duration is how long the script takes to scroll, not to read
   assert.ok(seconds({ fontSize: 22 }) > seconds({}) * 1.3, "bigger text takes longer to scroll");
   assert.equal(estimateScrollPx("  \n ", DEFAULT_SETTINGS), 0);
   assert.equal(scrollDurationSec(0, 32), 0);
+});
+
+test("a script that fits on screen is told apart from an empty one and from one that scrolls", () => {
+  const fits = (body, settings = {}) => fitsWithoutScrolling(body, estimateDurationSec(body, { ...DEFAULT_SETTINGS, ...settings }));
+  assert.equal(fits("大家好，欢迎来到今天的分享。"), true);
+  assert.equal(fits("字".repeat(80)), true);
+  assert.equal(fits("字".repeat(80), { fontSize: FONT_MAX }), false);
+  assert.equal(fits(sampleScripts(true, 0)[0].body), false);
+  assert.equal(fits("  \n "), false);
 });
 
 test("script metrics, reordering, and stored normalization handle mixed CJK/English content", () => {

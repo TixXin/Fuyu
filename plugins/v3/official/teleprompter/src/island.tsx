@@ -18,6 +18,7 @@ import {
   SPEED_MIN,
   activeScriptOf,
   estimateDurationSec,
+  fitsWithoutScrolling,
   formatDuration,
   formatPercent,
   scrollDurationSec,
@@ -86,7 +87,7 @@ export default function apply(ctx: Context) {
               )}
               <div className="fuyu-prompter__head-right">
                 <span className="fuyu-prompter__meta">
-                  {formatPercent(playback.progress)} · {formatDuration(estSec)}
+                  {fitsWithoutScrolling(active.body, estSec) ? text.noScroll : `${formatPercent(playback.progress)} · ${formatDuration(estSec)}`}
                 </span>
                 {state.canPopOut && !state.windowOpen && (
                   <button
