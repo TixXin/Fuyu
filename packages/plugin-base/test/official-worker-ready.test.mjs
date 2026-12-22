@@ -175,7 +175,7 @@ for (const count of [2, 3, 4, 7]) {
 
 test("crashes that never settle on one plugin stop after a fixed number of restarts", CASE, async (t) => {
   const ids = calmIds(4);
-  const { host, stateOf } = await openOfficial(t, ids.map((id) => ({ id, host: "export function apply() {}\n" })));
+  const { host, stateOf } = await openOfficial(t, ids.map((id) => ({ id, host: "export function apply() {}\n" })), { officialMaxOldGenerationSizeMb: 64 });
   const active = () => ids.filter((id) => stateOf(id) !== "auto-disabled");
   let crashes = 0;
   while (active().length === ids.length && crashes < 15) {
@@ -184,6 +184,64 @@ test("crashes that never settle on one plugin stop after a fixed number of resta
     await crashUnnamed(host, fullest, active);
   }
   assert.ok(active().length < ids.length, `nothing was turned off after ${crashes} crashes`);
+  const off = host.status().find((plugin) => plugin.state === "auto-disabled");
+  assert.equal(off.blocked.quotaMb, 64, "the message names the official quota");
+});
+
+const still = (ids) => ids.map((id) => ({ id, host: "export function apply() {}\n" }));
+
+async function runOutOfMemory(host, id, active) {
+  const slot = slotOf(host, id);
+  Atomics.store(slot.sharedView, 1, host.workerPool.indexOf(id));
+  host.workerPool.handleSlotCrash(slot, "oom", "JS heap out of memory");
+  await eventually(() => active().every((item) => host.status().find((plugin) => plugin.id === item)?.state === "running"), "every plugin still on to run again", 10_000);
+}
+
+test("a plugin whose memory check was cut short by other crashes is checked alone again before it is turned off", CASE, async (t) => {
+  const ids = [...calmIds(3), FAULTY];
+  const { host, stateOf } = await openOfficial(t, still(ids));
+  const active = () => ids.filter((id) => stateOf(id) !== "auto-disabled");
+  await runOutOfMemory(host, FAULTY, active);
+  assert.equal(slotOf(host, FAULTY).assigned.size, 1);
+  for (let crash = 0; crash < 2; crash += 1) await crashUnnamed(host, slotOf(host, "@fuyu/calm-0"), active);
+  assert.ok(slotOf(host, FAULTY).assigned.size > 1, "the crashes put it next to others");
+  await runOutOfMemory(host, FAULTY, active);
+  assert.deepEqual(active(), ids, "nobody is turned off for a shared worker");
+  await runOutOfMemory(host, FAULTY, active);
+  assert.equal(slotOf(host, FAULTY)?.assigned.size ?? 1, 1);
+  assert.equal(stateOf(FAULTY), "auto-disabled");
+});
+
+test("crashes in one third-party worker leave another plugin's memory check alone and do not count on after a culprit is found", CASE, async (t) => {
+  const ids = ["@ann/a", "@ann/b", "@ann/c", "@ann/d"];
+  const { host, stateOf } = await openOfficial(t, still(ids));
+  const active = () => ids.filter((id) => stateOf(id) !== "auto-disabled");
+  await runOutOfMemory(host, "@ann/d", active);
+  await crashUnnamed(host, slotOf(host, "@ann/a"), active);
+  assert.equal(host.workerPool.quarantined.has("@ann/d"), true);
+  assert.equal(slotOf(host, "@ann/d").assigned.size, 1);
+  assert.equal(host.workerPool.unattributedHistory.get("third-party").count, 1);
+  await crashUnnamed(host, slotOf(host, "@ann/a"), active);
+  assert.equal(stateOf("@ann/a"), "auto-disabled");
+  assert.equal(host.workerPool.unattributedHistory.has("third-party"), false);
+});
+
+test("an official plugin that starts while the others are split joins one of the two workers", CASE, async (t) => {
+  const ids = calmIds(4);
+  const late = "@fuyu/late";
+  const { host, stateOf } = await openOfficial(t, still([...ids, late]));
+  const pool = host.workerPool;
+  const every = pool.activeIds;
+  pool.activeIds = () => every().filter((id) => id !== late);
+  await pool.requestSync();
+  for (let crash = 0; crash < 2; crash += 1) await crashUnnamed(host, slotOf(host, ids[0]), () => ids);
+  assert.equal(pool.workerCount("official"), 2);
+  const suspects = slotOf(host, ids[0]);
+  pool.activeIds = every;
+  await pool.requestSync();
+  await eventually(() => stateOf(late) === "running", "the late plugin to run", 10_000);
+  assert.equal(pool.workerCount("official"), 2);
+  assert.notEqual(slotOf(host, late), suspects, "it stays away from the suspects under test");
 });
 
 function patchSpawn(t, wrap) {
@@ -192,8 +250,8 @@ function patchSpawn(t, wrap) {
   t.after(() => (WorkerPoolHub.prototype.spawnSlot = original));
 }
 
-async function startEarly(t, dir) {
-  const host = await startHost({ dir, tier: "main", memorySampling: false, waitForOfficialWorkers: false });
+async function startEarly(t, dir, options = {}) {
+  const host = await startHost({ ...options, dir, tier: "main", memorySampling: false, waitForOfficialWorkers: false });
   t.after(() => host.stop());
   await host.settle();
   return host;
@@ -209,7 +267,8 @@ test("an official worker that fails to start is logged and tried again while the
     if (domain === "official" && broken) return Promise.reject(new Error("the worker did not start"));
     return original.call(this, domain);
   });
-  const host = await startEarly(t, pack([{ id: CALM, host: "export function apply() {}\n" }, { id: THIRD, host: "export function apply() {}\n" }]));
+  const reported = [];
+  const host = await startEarly(t, pack([{ id: CALM, host: "export function apply() {}\n" }, { id: THIRD, host: "export function apply() {}\n" }]), { onLog: (entry) => reported.push(entry) });
   const stateOf = (id) => host.status().find((plugin) => plugin.id === id)?.state;
   assert.equal(stateOf(THIRD), "running");
   assert.equal(stateOf(CALM), "loading");
@@ -217,7 +276,9 @@ test("an official worker that fails to start is logged and tried again while the
   broken = false;
   await eventually(() => stateOf(CALM) === "running", "the official plugin to run after the retries", 15_000);
   assert.deepEqual(stray, []);
-  assert.ok(host.logs.some((entry) => entry.type === "error" && entry.text.includes("the worker did not start")));
+  const failures = reported.filter((entry) => entry.type === "error" && entry.text.includes("the worker did not start"));
+  assert.ok(failures.length > 0, "the failure is reported to Rust, not only kept in memory");
+  assert.ok(failures.every((entry) => host.logs.includes(entry)));
 });
 
 test("a worker thread that ends before it is ready fails its start instead of leaving it pending", CASE, async () => {

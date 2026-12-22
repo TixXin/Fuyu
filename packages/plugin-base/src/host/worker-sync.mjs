@@ -38,12 +38,7 @@ export class WorkerSync {
       this.background([domain]);
     }, waitMs);
     lane.retry.unref?.();
-    this.pool.logs?.push({
-      at: this.pool.now(),
-      type: "error",
-      name: "worker pool",
-      text: `the ${domain} worker domain did not start (${error?.message ?? error}); trying again in ${waitMs / 1000} s`,
-    });
+    this.pool.serviceHub?.root?.logger("worker pool").error(`the ${domain} worker domain did not start (${error?.message ?? error}); trying again in ${waitMs / 1000} s`);
   }
 
   stop() {

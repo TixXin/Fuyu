@@ -146,6 +146,8 @@ function recentCrashes(pool, domain) {
   return recent;
 }
 
+const quotaOf = (pool, domain) => (domain === "official" ? pool.officialResourceLimits : pool.resourceLimits).maxOldGenerationSizeMb;
+
 function forgetSuspects(pool, domain) {
   pool.unattributedHistory.delete(domain);
   for (const id of [...pool.quarantined]) {
@@ -166,12 +168,15 @@ export function recordUnattributedCrash(pool, domain, survivors, kind, detail) {
   const official = domain === "official";
   if (official && recent.count === 1 && !survivors.some((id) => pool.quarantined.has(id))) return;
   for (const id of [...pool.quarantined]) {
-    if (pool.domainOfEntry(id) === domain && !survivors.includes(id)) pool.quarantined.delete(id);
+    if (pool.domainOfEntry(id) === domain && !survivors.includes(id) && !pool.oomSuspects.has(id)) pool.quarantined.delete(id);
   }
   const split = official ? recent.suspects : [...survivors].sort();
   const apart = new Set(split.slice(0, Math.max(1, Math.floor(split.length / 2))));
   const tested = official ? pool.activeIds().filter((id) => pool.domainOfEntry(id) === domain) : split;
-  for (const id of tested) pool.quarantined.add(id, apart.has(id) ? 0 : 1);
+  for (const id of tested) {
+    pool.oomSuspects.delete(id);
+    pool.quarantined.add(id, apart.has(id) ? 0 : 1);
+  }
 }
 
 export function handleWorkerSlotCrash(pool, slot, kind, detail) {
@@ -180,7 +185,7 @@ export function handleWorkerSlotCrash(pool, slot, kind, detail) {
   const assigned = [...slot.assigned];
   let culprit = activeCandidate && slot.assigned.has(activeCandidate) ? activeCandidate : null;
   if (!culprit && assigned.length === 1) culprit = assigned[0];
-  const quotaMb = (slot.domain === "official" ? pool.officialResourceLimits : pool.resourceLimits).maxOldGenerationSizeMb;
+  const quotaMb = quotaOf(pool, slot.domain);
   void pool.terminateSlot(slot.id);
   if (culprit && kind === "blocked" && !pool.strikes.add(culprit, pool.now())) {
     pool.quarantined.add(culprit);
@@ -206,6 +211,7 @@ export function handleWorkerSlotCrash(pool, slot, kind, detail) {
     pool.oomSuspects.delete(culprit);
     pool.quarantined.delete(culprit);
     if (slot.domain === "official") forgetSuspects(pool, slot.domain);
+    else pool.unattributedHistory.delete(slot.domain);
     disableWorkerCulprit(pool, culprit, kind === "blocked" ? "hang" : kind, detail, quotaMb);
   } else if (assigned.length > 1) {
     recordUnattributedCrash(pool, slot.domain, assigned, kind, detail);
@@ -213,7 +219,7 @@ export function handleWorkerSlotCrash(pool, slot, kind, detail) {
   pool.syncInBackground();
 }
 
-export function disableWorkerCulprit(pool, pluginId, kind, detail, quotaMb = pool.resourceLimits.maxOldGenerationSizeMb) {
+export function disableWorkerCulprit(pool, pluginId, kind, detail, quotaMb = quotaOf(pool, pool.domainOfEntry(pluginId))) {
   const reason =
     kind === "hang"
       ? `worker thread stopped responding (${detail}); paused until Fuyu restarts`
