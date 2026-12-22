@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
-import { messagesV1, remindersV1 } from "@fuyu/plugin-services";
 import { bindLocale, currentLocale } from "./locale.ts";
 import {
   MAX_ALARMS,
@@ -18,8 +17,10 @@ import {
   type RingPayload,
   type RingingAlarm,
 } from "./model.ts";
+import { createNotices } from "./notices.ts";
 import { normalizeSettings } from "./settingsModel.ts";
 import { readStored, writeStored } from "./storage.ts";
+import { text } from "./text.ts";
 
 export const name = "@fuyu/alarm";
 export const inject = ["clients", "commands", "messages/v1"];
@@ -33,13 +34,18 @@ const sortAlarms = (alarms: AlarmItem[]) => alarms.sort((a, b) => a.time.localeC
 
 export function apply(ctx: Context) {
   bindLocale(ctx);
-  const messages = ctx.services.get(messagesV1);
-  const reminders = ctx.services.get(remindersV1);
+  const announce = createNotices(ctx, name, {
+    snooze: () => snoozeAlarm(ringing ?? lastRung),
+    dismiss: () => {
+      if (ringing) dismiss();
+    },
+  });
   const stateFile = join(ctx.dataDir, "alarms.json");
   const zh = () => currentLocale() === "zh-CN";
   const stored = readStored(stateFile, zh());
 
   let ringing: RingingAlarm | null = null;
+  let lastRung: RingingAlarm | null = null;
   let lastChimeAt = 0;
   let lastTickAt = Date.now();
   let lastSeenSavedAt = 0;
@@ -80,19 +86,19 @@ export function apply(ctx: Context) {
     return entry.label || (zh() ? `闹钟 ${entry.time}` : `Alarm ${entry.time}`);
   }
 
-  async function announce(id: string, title: string, body: string, at: number) {
-    await messages.notify({ source: name, pluginId: name, title, body, durationMs: 12_000 }).catch(() => {});
-    await reminders
-      .push({ id: `alarm-${id}-${at}`, source: name, icon: "bell", title, detail: body, snoozable: true })
-      .catch(() => {});
-  }
-
   function triggerAlarm(entry: { id: string; label: string; time: string; tone: RingingAlarm["tone"] }, at: number) {
     ringing = { ...entry, firedAt: at };
+    lastRung = ringing;
     lastChimeAt = at;
     publish(at);
     ring(ringing);
-    void announce(entry.id, titleOf(entry), zh() ? `时间到了（${entry.time}）` : `It is ${entry.time}`, at);
+    void announce({
+      id: entry.id,
+      title: titleOf(entry),
+      body: zh() ? `时间到了（${entry.time}）` : `It is ${entry.time}`,
+      at,
+      actions: [text.snooze(stored.settings.snoozeMinutes), text.dismiss],
+    });
   }
 
   function afterOnce(alarm: AlarmItem) {
@@ -116,7 +122,7 @@ export function apply(ctx: Context) {
     publish();
     const list = missed.map((entry) => `${entry.alarm.time}${entry.alarm.label ? ` ${entry.alarm.label}` : ""}`).join(zh() ? "、" : ", ");
     const title = zh() ? "错过的闹钟" : missed.length > 1 ? "Missed alarms" : "Missed alarm";
-    void announce("missed", title, list, to);
+    void announce({ id: "missed", title, body: list, at: to });
   }
 
   function minuteStart(at: number) {
@@ -208,7 +214,7 @@ export function apply(ctx: Context) {
       stored.snoozed = null;
       save();
       if (stored.settings.catchUp) {
-        void announce("missed", zh() ? "错过的闹钟" : "Missed alarm", `${due.alarm.time}${due.alarm.label ? ` ${due.alarm.label}` : ""}`, at);
+        void announce({ id: "missed", title: zh() ? "错过的闹钟" : "Missed alarm", body: `${due.alarm.time}${due.alarm.label ? ` ${due.alarm.label}` : ""}`, at });
       }
     }
     if (hasScheduledWork()) {
@@ -260,6 +266,7 @@ export function apply(ctx: Context) {
     const at = Date.now();
     syncClock(at);
     ringing = null;
+    lastRung = null;
     stored.snoozed = null;
     stored.lastSeenAt = hasScheduledWork() ? at : null;
     save();
@@ -268,12 +275,13 @@ export function apply(ctx: Context) {
     return snapshot(at);
   }
 
-  function snooze() {
+  function snoozeAlarm(target: RingingAlarm | null) {
     const at = Date.now();
     syncClock(at);
-    if (ringing) {
-      stored.snoozed = { dueAt: at + stored.settings.snoozeMinutes * 60_000, alarm: ringing };
+    if (target) {
+      stored.snoozed = { dueAt: at + stored.settings.snoozeMinutes * 60_000, alarm: target };
       ringing = null;
+      lastRung = null;
       stored.lastSeenAt = at;
       save();
       publish(at);
@@ -357,6 +365,7 @@ export function apply(ctx: Context) {
     return mutate(() => {
       stored.alarms = stored.alarms.filter((item) => item.id !== id);
       if (ringing?.id === id) ringing = null;
+      if (lastRung?.id === id) lastRung = null;
       if (stored.snoozed?.alarm.id === id) stored.snoozed = null;
       delete stored.sample;
     });
@@ -370,7 +379,7 @@ export function apply(ctx: Context) {
   );
 
   ctx.clients.handle(METHODS.dismiss, dismiss);
-  ctx.clients.handle(METHODS.snooze, snooze);
+  ctx.clients.handle(METHODS.snooze, () => snoozeAlarm(ringing));
 
   ctx.clients.handle(METHODS.setSettings, (params?: unknown) =>
     mutate(() => {
@@ -382,7 +391,7 @@ export function apply(ctx: Context) {
   ctx.commands.register("dismiss", () => dismiss(), {
     title: { "zh-CN": "停止闹钟响铃", en: "Dismiss ringing alarm" },
   });
-  ctx.commands.register("snooze", () => snooze(), {
+  ctx.commands.register("snooze", () => snoozeAlarm(ringing), {
     title: { "zh-CN": "闹钟贪睡", en: "Snooze ringing alarm" },
   });
 }

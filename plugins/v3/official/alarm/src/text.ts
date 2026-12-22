@@ -149,4 +149,9 @@ onLocaleChange(() => {
   text = pick();
 });
 
+export const NOTICE_ACTIONS = {
+  snooze: ["snooze", "贪睡"],
+  dismiss: [zhCN.dismiss, en.dismiss],
+};
+
 export const PAGE_TITLE = { "zh-CN": zhCN.title, en: en.title };
