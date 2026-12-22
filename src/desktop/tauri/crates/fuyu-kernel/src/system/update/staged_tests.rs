@@ -353,6 +353,7 @@ fn a_package_that_cannot_be_written_blames_the_disk_and_not_the_network() {
                 dangerous_accept_invalid_certs: false,
                 dangerous_accept_invalid_hostnames: false,
                 staged_dir: &blocked,
+                max_bytes: MAX_PACKAGE_BYTES,
             },
             |_, _| {},
             || {},
