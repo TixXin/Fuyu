@@ -47,6 +47,14 @@ pub struct State {
     pub restarted: BTreeSet<String>,
 }
 
+impl State {
+    pub fn no_longer_sealed(&mut self, path: &str) {
+        if let Some(agreed) = &mut self.plain_agreed {
+            agreed.remove(path);
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct Place<'a> {
     pub home: &'a Path,

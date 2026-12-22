@@ -182,25 +182,19 @@ impl Round<'_> {
     }
 
     fn sealed_files_stop(&self, state: &mut State, files: &ReadAhead, ids: &[String], kinds: &[SyncCategory]) -> Result<bool, BackendError> {
-        let mut stops = false;
-        let mut mine = BTreeSet::new();
+        let mut sealed = BTreeSet::new();
         let me = &self.me.device_id;
         for id in ids.iter().filter(|id| *id != me).chain([me]) {
             let docs = kinds.iter().filter(|kind| !kind.needs_encryption()).map(|kind| layout::category_path(id, kind.name()));
             for path in docs.chain([layout::device_info_path(id)]) {
-                if !files.is_sealed(&path)? {
-                    continue;
-                }
-                stops |= state.plain_agreed.is_none();
-                if id == me {
-                    mine.insert(path);
+                if files.is_sealed(&path)? {
+                    sealed.insert(path);
                 }
             }
         }
-        if let Some(agreed) = &mut state.plain_agreed {
-            stops |= !self.options.allow_plain && !mine.is_subset(agreed);
-            *agreed = mine;
-        }
+        let Some(agreed) = &mut state.plain_agreed else { return Ok(!sealed.is_empty()) };
+        let stops = !self.options.allow_plain && !sealed.is_subset(agreed);
+        *agreed = sealed;
         Ok(stops)
     }
 
@@ -394,6 +388,9 @@ impl Round<'_> {
             }
         }
         let pushed = self.push(kind, &merged, uploaded.as_ref(), cipher)?;
+        if pushed {
+            state.no_longer_sealed(&layout::category_path(&self.me.device_id, kind.name()));
+        }
         if let Err(error) = base::save(self.state_dir, kind.name(), &category.base(&merged)) {
             return Ok(Outcome::Failed(error));
         }
@@ -416,6 +413,7 @@ impl Round<'_> {
                 .is_some_and(|bytes| self.backend.write(&path, &bytes).is_ok())
             {
                 state.device_info_at = now;
+                state.no_longer_sealed(&path);
                 devices.retain(|device| device.device_id != info.device_id);
                 devices.push(info);
             }
