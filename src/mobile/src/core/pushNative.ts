@@ -55,6 +55,8 @@ export type FuyuPushModule = {
   startLiveActivity?(payload: LiveNativePayload): Promise<{ ok: boolean; activityId?: string; frequentPushes?: boolean; code?: string; message?: string }>;
   updateLiveActivity?(payload: LiveNativePayload): Promise<boolean>;
   endLiveActivity?(payload: Partial<LiveNativePayload> & { desktopId: string }): Promise<boolean>;
+  holdBackgroundTime?(): void;
+  releaseBackgroundTime?(): void;
   sendWakePacket?(targets: WakePacketTarget[]): Promise<{ sent: number; failed: number }>;
   excludeFromBackup?(uri: string): Promise<boolean>;
   addListener?(eventName: "onLiveToken", listener: (event: LiveTokenEvent) => void): { remove(): void };
