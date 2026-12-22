@@ -279,7 +279,7 @@ export function endIslandTaskbarDrag() {
 }
 
 export function startIslandDrag() {
-  return invoke("start_island_drag");
+  return invoke<boolean>("start_island_drag");
 }
 
 export function resetIslandPosition() {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as islandApi from "./api";
+import type { IslandNotch } from "./api";
 import { clearIslandPosition, loadIslandPosition, saveIslandPosition, type IslandPosition } from "./storage";
 import { useHideHints } from "./useHideHints";
 import { useIslandHoldListener } from "./islandHold";
@@ -10,21 +11,23 @@ export function useIslandPosition() {
   const islandPositionRef = useRef<IslandPosition | null>(loadIslandPosition());
 
   const notch = useIslandNotch();
-  const [isOnNotch, setIsOnNotch] = useState(false);
-
-  useEffect(() => {
-    setIsOnNotch(notch !== null);
-  }, [notch]);
+  const notchRef = useRef(notch);
+  notchRef.current = notch;
+  const [leftNotch, setLeftNotch] = useState<IslandNotch | null>(null);
+  const isOnNotch = notch !== null && notch !== leftNotch;
 
   const startIslandDrag = useCallback(() => {
-    setIsPositionDetached(true);
-    setIsOnNotch(false);
-    void islandApi.startIslandDrag().catch((error) => {
-      setIsPositionDetached(isPositionDetached);
-      setIsOnNotch(isOnNotch);
-      console.error("Failed to start island drag", error);
-    });
-  }, [isOnNotch, isPositionDetached]);
+    const from = notchRef.current;
+    void islandApi.startIslandDrag()
+      .then((started) => {
+        if (!started) return;
+        setIsPositionDetached(true);
+        setLeftNotch(from);
+      })
+      .catch((error) => {
+        console.error("Failed to start island drag", error);
+      });
+  }, []);
 
   useHideHints();
   useIslandHoldListener();
@@ -36,7 +39,7 @@ export function useIslandPosition() {
     void islandApi.listenIslandPositionChanged(({ payload }) => {
       islandPositionRef.current = payload;
       setIsPositionDetached(true);
-      setIsOnNotch(false);
+      setLeftNotch(notchRef.current);
       saveIslandPosition(payload);
     })
       .then((nextUnlisten) => {

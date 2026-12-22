@@ -394,7 +394,7 @@
       "zh-CN": {
         "group": "岛的形态与排布",
         "title": "岛的形态",
-        "description": "药丸离顶 10px，带投影；刘海是顶部正中 240×32 的黑色刘海，收起时两边放图标。",
+        "description": "药丸离顶 10px，带投影；刘海是顶部正中 240×32 的黑色刘海，收起时两边放图标，选它时岛会回到屏幕正中。",
         "options": [
           "贴顶",
           "悬空药丸",
@@ -404,7 +404,7 @@
       "en": {
         "group": "Island shape & arrangement",
         "title": "Island form",
-        "description": "The pill floats 10px below the top with a shadow; the notch is a 240×32 black notch at the top centre with icons on both sides when collapsed.",
+        "description": "The pill floats 10px below the top with a shadow; the notch is a 240×32 black notch at the top centre with icons on both sides when collapsed, and choosing it moves the island back to the centre of the screen.",
         "options": [
           "Top",
           "Floating pill",
