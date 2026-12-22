@@ -55,3 +55,13 @@ export function isLocalCleartextHost(rawHost: string): boolean {
   if (trimmed.includes(":")) return isLocalIpv6(trimmed);
   return false;
 }
+
+export function cleartextAllowed(rawUrl: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+  return url.protocol !== "ws:" && url.protocol !== "http:" ? true : isLocalCleartextHost(url.hostname);
+}

@@ -3,6 +3,7 @@ import { ensureDevice, ensureIdentity } from "./identity.ts";
 import { candidatesOf, errorCode, mergeEndpoints } from "./link.ts";
 import type { PairedDesktop, PendingUnpairQueue } from "./pairStore.ts";
 import type { LinkSettings } from "./selfHost.ts";
+import { currentWebOriginProblem } from "./webOrigin.ts";
 
 export type PairingHost = {
   demoActive: () => boolean;
@@ -129,6 +130,12 @@ export class PairingController {
 
   private async connectNew(target: DesktopInfo, endpoints: Endpoints, options: { pairingToken?: string; pairRequest?: boolean; confirmCode?: (code: string) => Promise<boolean> }, initialWake?: WakeTarget[]): Promise<boolean> {
     if (this.pairing) return false;
+    const blocked = currentWebOriginProblem();
+    if (blocked) {
+      this.error = blocked;
+      this.host.publish();
+      return false;
+    }
     const attempt = ++this.attempt;
     this.pairing = true;
     this.targetId = target.id;

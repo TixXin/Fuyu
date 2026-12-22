@@ -21,7 +21,9 @@ const call = (method: string, params?: Record<string, unknown>) => surfaceCall(B
 
 export type Notice = { kind: "info" | "warn" | "error"; key: string };
 
-export function useDesktopView(enabled: boolean) {
+export function useDesktopView(enabled: boolean, confirm?: () => Promise<boolean>) {
+  const confirmRef = useRef(confirm);
+  confirmRef.current = confirm;
   const [status, setStatus] = useState<DesktopStatus | null>(null);
   const [windows, setWindows] = useState<DesktopWindow[] | null>(null);
   const [current, setCurrent] = useState<DesktopWindow | null>(null);
@@ -108,6 +110,7 @@ export function useDesktopView(enabled: boolean) {
   const act = useCallback(
     async (node: DesktopNode, action: DesktopAction, value?: string) => {
       if (!snap || !current) return false;
+      if (confirmRef.current && !(await confirmRef.current())) return false;
       const windowId = current.windowId;
       try {
         await call("act", { windowId, generationId: snap.generationId, ref: node.ref, action, ...(value === undefined ? {} : { value }) });

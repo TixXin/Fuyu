@@ -75,6 +75,18 @@ node scripts/mobile/ios-release.mjs
 - **出门用中继**：电脑上「手机远控」打开中继，填中继地址和接入码（测试中继的地址和接入码找管理员要）。手机下次连上电脑时，电脑会把中继信息加密发过来，不用重新配对；之后离开家里的网络也能连。
 - **自托管**：手机 设置 → 连接方式 → 自托管服务器，填你自己部署的中继地址和接入码。
 
+## 网页版
+
+网页版是同一套代码导出的静态页（在 `src/mobile` 里运行 `pnpm export:web`，产物在 `dist/web`），还没上线。部署时：
+
+- **必须放在独立的源上**，例如 `https://remote.fuyu.tix.xin/`，不能放在官网 `fuyu.tix.xin` 下面的路径里，也不能和文档分享页、别的网页同源。同源的页面共用 `localStorage` 和 IndexedDB，任何一页被注入脚本都能拿到配对数据。App 里写死了官网的几个域名（`src/mobile/src/core/webOrigin.ts`），网页版在这些域名下打开时不让配对，提示改用独立网址或手机 App。
+- 默认部署在根路径；确实要放子路径时，导出前设环境变量 `FUYU_WEB_BASE_URL`（例如 `/app`），那个源上也不能有别的页面。
+- 只能用 HTTPS（`localhost` 调试除外）：不是 HTTPS 时浏览器不给 WebCrypto，网页版用不了。HTTPS 页面连不了 `ws://`，所以网页版只走中继的 `wss://`。
+- 给这个源加严格的 CSP：`script-src 'self'`，`connect-src` 只放中继的 `wss:` 地址，`frame-ancestors 'none'`。
+- 自托管的 Docker 部署同样要给网页版单独一个域名或端口，不和自己的其他网站同源。
+
+网页版的身份私钥是浏览器生成的不可导出密钥（`extractable: false`），存在 IndexedDB 的 `fuyu-keys` 库里，页面脚本能用它但读不出原始密钥；老版本存在 `localStorage` 的密钥第一次打开时迁过去并删掉，已配对的电脑不用重配（2026-12-21 起，E113.19.71）。
+
 ## 真机要测的
 
 模拟器测不到下面这几样：

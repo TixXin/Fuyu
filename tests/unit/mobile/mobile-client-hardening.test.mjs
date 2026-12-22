@@ -1,0 +1,237 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { test } from "node:test";
+import { createIdentity, encodePairing } from "../../../packages/mobile-client/src/index.mjs";
+import { loadPhone, secureStore } from "./phoneRuntime.mjs";
+
+const require = createRequire(import.meta.url);
+const hardening = require("../../../src/mobile/plugins/withAndroidHardening.cjs");
+const { loadWebIdentity } = await import("../../../src/mobile/src/core/webIdentity.ts");
+const { webOriginProblem } = await import("../../../src/mobile/src/core/webOrigin.ts");
+const { externalPath } = await import("../../../src/mobile/src/core/externalLinks.ts");
+const { cleartextAllowed } = await import("../../../src/mobile/src/core/localCleartext.ts");
+const { candidatesOf } = await import("../../../src/mobile/src/core/link.ts");
+const { confirmSensitiveAction } = await import("../../../src/mobile/src/ui/approvals/biometricGate.ts");
+const { shouldCoverApp } = await import("../../../src/mobile/src/ui/privacyCover.ts");
+const { startShelfCleanup } = await import("../../../src/mobile/src/core/shelfCleanup.ts");
+const { findDevMenuMarkers } = await import("../../../scripts/mobile/release-lib.mjs");
+const { Connection } = await loadPhone();
+
+function memoryVault({ failPut = false } = {}) {
+  let saved = null;
+  return {
+    get saved() {
+      return saved;
+    },
+    get: async () => saved,
+    put: async (record) => {
+      if (failPut) throw new Error("quota");
+      saved = record;
+    },
+  };
+}
+
+function legacyStore(value) {
+  let current = value;
+  return {
+    get current() {
+      return current;
+    },
+    read: () => current,
+    remove: () => {
+      current = null;
+    },
+  };
+}
+
+async function sharedSecret(privateKey, peerPublicKey) {
+  const bits = await crypto.subtle.deriveBits({ name: "ECDH", public: peerPublicKey }, privateKey, 256);
+  return Buffer.from(bits).toString("hex");
+}
+
+test("a web identity from an older build moves into a non-exportable key and leaves localStorage", async () => {
+  const old = await createIdentity();
+  const peer = await createIdentity();
+  const vault = memoryVault();
+  const legacy = legacyStore({ publicKey: old.publicKey, privateJwk: old.privateJwk });
+
+  const identity = await loadWebIdentity(vault, legacy);
+
+  assert.equal(identity.publicKey, old.publicKey);
+  assert.equal(identity.privateJwk, undefined);
+  assert.equal(identity.keys.privateKey.extractable, false);
+  assert.equal(legacy.current, null);
+  assert.equal(vault.saved.publicKey, old.publicKey);
+  await assert.rejects(crypto.subtle.exportKey("jwk", vault.saved.privateKey));
+  assert.equal(await sharedSecret(identity.keys.privateKey, peer.keys.publicKey), await sharedSecret(old.keys.privateKey, peer.keys.publicKey));
+
+  const again = await loadWebIdentity(vault, legacyStore(null));
+  assert.equal(again.publicKey, old.publicKey);
+  assert.equal(again.keys.privateKey, vault.saved.privateKey);
+});
+
+test("a new web identity is generated non-exportable and a leftover legacy copy is cleared once the vault has the key", async () => {
+  const vault = memoryVault();
+  const fresh = await loadWebIdentity(vault, legacyStore(null));
+  assert.equal(fresh.keys.privateKey.extractable, false);
+  assert.equal(fresh.privateJwk, undefined);
+  await assert.rejects(crypto.subtle.exportKey("pkcs8", fresh.keys.privateKey));
+
+  const stale = await createIdentity();
+  const leftover = legacyStore({ publicKey: stale.publicKey, privateJwk: stale.privateJwk });
+  const loaded = await loadWebIdentity(vault, leftover);
+  assert.equal(loaded.publicKey, fresh.publicKey);
+  assert.equal(leftover.current, null);
+});
+
+test("when the vault cannot store the key, the legacy copy stays so the pairing is not lost", async () => {
+  const old = await createIdentity();
+  const legacy = legacyStore({ publicKey: old.publicKey, privateJwk: old.privateJwk });
+  const identity = await loadWebIdentity(memoryVault({ failPut: true }), legacy);
+  assert.equal(identity.publicKey, old.publicKey);
+  assert.equal(identity.keys.privateKey.extractable, false);
+  assert.notEqual(legacy.current, null);
+});
+
+test("the web app refuses to share an origin with the website", () => {
+  for (const host of ["fuyu.tix.xin", "FUYU.TIX.XIN.", "www.fuyu.tix.xin", "tix.xin", "www.tix.xin"]) {
+    assert.equal(webOriginProblem({ hostname: host }), "WEB_SHARED_ORIGIN", host);
+  }
+  for (const host of ["remote.fuyu.tix.xin", "localhost", "192.168.1.5", "my-relay.example.com"]) {
+    assert.equal(webOriginProblem({ hostname: host }), null, host);
+  }
+  assert.equal(webOriginProblem(undefined), null);
+});
+
+test("pairing on a page served from the website origin stops before touching the identity", async (t) => {
+  secureStore.clear();
+  const desk = await createIdentity();
+  const code = encodePairing({
+    desktop: { id: "desk-shared-origin", publicKey: desk.publicKey, name: "Desk" },
+    endpoints: { lan: [], tailscale: [], relay: { url: "wss://relay.example.com/ws", room: "room-shared-origin" } },
+    token: "token-shared-origin",
+    expiresAt: Date.now() + 60_000,
+  });
+  const before = Object.getOwnPropertyDescriptor(globalThis, "location");
+  Object.defineProperty(globalThis, "location", { configurable: true, value: { hostname: "fuyu.tix.xin", protocol: "https:" } });
+  t.after(() => {
+    if (before) Object.defineProperty(globalThis, "location", before);
+    else delete globalThis.location;
+  });
+  const phone = new Connection();
+  await phone.load();
+  assert.equal(await phone.pair(code), false);
+  assert.equal(phone.snapshot().pairError, "WEB_SHARED_ORIGIN");
+  assert.equal(secureStore.has("fuyu.identity.v1"), false);
+});
+
+test("links from other apps only reach the home screen or the push landing page", () => {
+  assert.equal(externalPath("fuyu://push?desktopId=desk-12345678&screen=session"), "fuyu://push?desktopId=desk-12345678&screen=session");
+  assert.equal(externalPath("fuyu:///push?desktopId=desk-12345678"), "fuyu:///push?desktopId=desk-12345678");
+  assert.equal(externalPath("fuyu:///?demo=found"), "fuyu:///?demo=found");
+  assert.equal(externalPath("fuyu://"), "fuyu://");
+  for (const blocked of [
+    "fuyu://session?provider=claude&sessionId=x&title=t&cwd=/tmp",
+    "fuyu:///session?sessionId=x",
+    "fuyu://new-session?desktopId=desk-12345678",
+    "fuyu://desktop",
+    "fuyu://push/../session",
+    "fuyu://%70ush",
+    "com.tixxin.fuyu.mobile://session?title=x",
+    "/session?title=x",
+    "fuyu:session",
+  ]) {
+    assert.equal(externalPath(blocked), "/", blocked);
+  }
+});
+
+test("plain ws:// is only used for local and Tailscale addresses on every path", () => {
+  assert.equal(cleartextAllowed("ws://192.168.1.5:47331/ws"), true);
+  assert.equal(cleartextAllowed("ws://100.64.0.2:47331/ws"), true);
+  assert.equal(cleartextAllowed("wss://relay.example.com/ws"), true);
+  assert.equal(cleartextAllowed("ws://relay.example.com/ws"), false);
+  assert.equal(cleartextAllowed("ws://203.0.113.10:8787/ws"), false);
+  assert.equal(cleartextAllowed("not a url"), false);
+
+  const endpoints = {
+    lan: ["ws://192.168.1.5:47331/ws", "ws://203.0.113.10:47331/ws"],
+    tailscale: ["ws://100.64.0.2:47331/ws"],
+    relay: { url: "ws://relay.example.com/ws", room: "room-1" },
+  };
+  const urls = candidatesOf(endpoints, { mode: "auto", relayUrl: "", accessCode: "" }, "wifi").map((candidate) => candidate.url);
+  assert.deepEqual(urls.sort(), ["ws://100.64.0.2:47331/ws", "ws://192.168.1.5:47331/ws"]);
+});
+
+test("sensitive actions ask once per foreground visit when the switch is on", async () => {
+  let unlocked = false;
+  let asks = 0;
+  let answer = false;
+  const confirm = (overrides = {}) =>
+    confirmSensitiveAction({
+      isEnabled: () => true,
+      isDemo: () => false,
+      isUnlocked: () => unlocked,
+      authenticate: async () => {
+        asks += 1;
+        return answer;
+      },
+      markUnlocked: () => {
+        unlocked = true;
+      },
+      ...overrides,
+    });
+  assert.equal(await confirm(), false);
+  assert.equal(unlocked, false);
+  answer = true;
+  assert.equal(await confirm(), true);
+  assert.equal(await confirm(), true);
+  assert.equal(asks, 2);
+  unlocked = false;
+  assert.equal(await confirm({ isEnabled: () => false }), true);
+  assert.equal(await confirm({ isDemo: () => true }), true);
+  assert.equal(asks, 2);
+});
+
+test("the app is covered whenever it leaves the foreground, except under its own Face ID prompt", () => {
+  assert.equal(shouldCoverApp("inactive", false), true);
+  assert.equal(shouldCoverApp("background", false), true);
+  assert.equal(shouldCoverApp("active", false), false);
+  assert.equal(shouldCoverApp("inactive", true), false);
+});
+
+test("files fetched from computers are cleared at start and when the last computer is removed", () => {
+  let clears = 0;
+  let paired = 2;
+  let listener = null;
+  const stop = startShelfCleanup({
+    clear: () => {
+      clears += 1;
+    },
+    onForget: (next) => {
+      listener = next;
+      return () => {
+        listener = null;
+      };
+    },
+    pairedCount: () => paired,
+  });
+  assert.equal(clears, 1);
+  paired = 1;
+  listener();
+  assert.equal(clears, 1);
+  paired = 0;
+  listener();
+  assert.equal(clears, 2);
+  stop();
+  assert.equal(listener, null);
+});
+
+test("the Android manifest no longer carries the ignored cleartext flag and release scans catch dev leftovers", () => {
+  const manifest = { manifest: { application: [{ $: { "android:usesCleartextTraffic": "true" } }] } };
+  hardening.applyAndroidHardeningManifest(manifest);
+  const attrs = manifest.manifest.application[0].$;
+  assert.equal(Object.hasOwn(attrs, "android:usesCleartextTraffic"), false);
+  assert.equal(attrs["android:networkSecurityConfig"], "@xml/fuyu_network_security_config");
+  assert.equal(findDevMenuMarkers(JSON.stringify({ NSBonjourServices: ["_fuyu-remote._tcp", "_expo._tcp"] })).length, 1);
+  assert.deepEqual(findDevMenuMarkers(JSON.stringify({ NSBonjourServices: ["_fuyu-remote._tcp"] })), []);
+});

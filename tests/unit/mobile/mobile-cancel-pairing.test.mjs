@@ -77,7 +77,7 @@ test("cancelling a second computer while it waits for the answer leaves only the
   });
   const pairing = phone.pairFound(second.found);
   await waitFor(() => asked);
-  assert.ok(phone.snapshot().checkCode);
+  await waitFor(() => Boolean(phone.snapshot().checkCode));
   phone.cancelPairing();
   assert.equal(await pairing, false);
   await waitFor(() => aborted);

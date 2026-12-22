@@ -51,6 +51,19 @@ export function wrapDecideWithBiometric<TItem extends BiometricItem>(options: {
   };
 }
 
+export async function confirmSensitiveAction(options: {
+  isEnabled: () => boolean;
+  isDemo: () => boolean;
+  isUnlocked: () => boolean;
+  authenticate: () => Promise<boolean>;
+  markUnlocked: () => void;
+}): Promise<boolean> {
+  if (options.isDemo() || !options.isEnabled() || options.isUnlocked()) return true;
+  const verified = await options.authenticate();
+  if (verified) options.markUnlocked();
+  return verified;
+}
+
 export type ToggleBiometricOutcome =
   | { changed: false; reason: "unchanged" | "unavailable" | "cancelled" | "save-failed" }
   | { changed: true; value: boolean };

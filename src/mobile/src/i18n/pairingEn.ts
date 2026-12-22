@@ -77,6 +77,7 @@ export const pairingEn = {
   errPAIR_LIMIT: "This computer has had too many LAN pairing attempts lately and paused them. Pair by scanning the code, or try again later.",
   errPAIR_MISMATCH: "The check codes differed, so pairing was cancelled. Pair by scanning the code instead.",
   errREPLACE_NEEDED: "This computer's identity differs from the paired one. Remove the old one under My computers first, then pair.",
+  errWEB_SHARED_ORIGIN: "This web app is hosted on the same site as the Fuyu website, so pairing is turned off here to protect your pairing key. Open the web app on its own address, or use the phone app.",
   pairReplaceTitle: "Replace \"{name}\"?",
   pairReplaceBody: "This pairing code has the same computer ID as the paired \"{name}\" but a different identity key. Continuing removes the old \"{name}\" first, along with its unsent messages and attachments, then pairs with this code. If unsure, cancel and check the fingerprint under Phone remote on the computer.",
   pairReplaceConfirm: "Remove old and replace",

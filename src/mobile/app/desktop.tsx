@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { biometricApproval } from "../src/core/biometricAuth.ts";
 import { desktopErrorKey, tierOf, windowName, type DesktopAction, type DesktopNode, type Tier } from "../src/core/desktopView.ts";
 import { BUILTINS, findSurface } from "../src/core/surfaces.ts";
 import { useText } from "../src/i18n/useText.ts";
@@ -34,7 +35,7 @@ export default function DesktopScreen() {
   const aboutMethods = useAboutMethods(online);
   const info = findSurface(surfaces, BUILTINS.desktop);
   const allowed = Boolean(info?.allowed.control);
-  const view = useDesktopView(online && allowed);
+  const view = useDesktopView(online && allowed, () => biometricApproval.confirmAction(t("biometricPromptControl"), t("cancel")));
   const [listing, setListing] = useState(false);
   const [typing, setTyping] = useState<DesktopNode | null>(null);
   const nodeBarRef = useFocusTarget();

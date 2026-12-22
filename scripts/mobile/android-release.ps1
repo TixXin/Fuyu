@@ -170,6 +170,8 @@ try {
     if ($manifestXml -match 'android:testOnly\([^)]*\)=\(type 0x12\)0xffffffff|android:testOnly\([^)]*\)=true') {
       throw 'APK 开启了 android:testOnly=true，普通用户无法安装'
     }
+    if ($manifestXml -notmatch 'android:networkSecurityConfig') { throw 'APK 缺少网络安全配置 android:networkSecurityConfig' }
+    if ($manifestXml -match 'exp\+fuyu-mobile|expo-development-client') { throw 'APK 里有开发客户端的 scheme，不是商店包' }
     if ($badging -match "targetSdkVersion:'(\d+)'") {
       if ([int]$Matches[1] -lt $minTargetSdk) { throw "APK targetSdkVersion=$($Matches[1]) 低于 Google Play 最低要求 $minTargetSdk" }
     } else {

@@ -36,8 +36,7 @@ const release = {
   androidVersionCode: 1,
 };
 
-const isWebBuild = process.argv.some((arg) => arg === "web" || arg === "--web" || arg === "--platform=web");
-const webBaseUrl = process.env.FUYU_WEB_BASE_URL ?? (isWebBuild ? "/remote" : undefined);
+const webBaseUrl = process.env.FUYU_WEB_BASE_URL;
 
 const config: ExpoConfig = {
   name: "Fuyu",

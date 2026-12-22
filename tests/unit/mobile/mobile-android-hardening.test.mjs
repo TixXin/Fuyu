@@ -59,7 +59,7 @@ test("Android hardening config plugin disables backups and writes backup/network
   hardening.applyAndroidHardeningManifest(manifest);
   const attrs = manifest.manifest.application[0].$;
   assert.equal(attrs["android:allowBackup"], "false");
-  assert.equal(attrs["android:usesCleartextTraffic"], "false");
+  assert.equal(attrs["android:usesCleartextTraffic"], undefined);
   assert.equal(attrs["android:fullBackupContent"], "@xml/fuyu_backup_rules");
   assert.equal(attrs["android:dataExtractionRules"], "@xml/fuyu_data_extraction_rules");
   assert.equal(attrs["android:networkSecurityConfig"], "@xml/fuyu_network_security_config");

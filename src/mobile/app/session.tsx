@@ -1,6 +1,7 @@
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from "react-native";
+import { biometricApproval } from "../src/core/biometricAuth.ts";
 import { computerOf, connection, errorCode } from "../src/core/connection.ts";
 import { stageOutboxAttachments } from "../src/core/outboxAttachmentFiles.ts";
 import { effortChoices, fitChoice, modelChoices, permissionChoices, promptParams, rememberChoice, rememberedChoice, type PromptCaps, type PromptChoice } from "../src/core/promptOptions.ts";
@@ -205,7 +206,8 @@ export default function SessionScreen() {
     const timer = setTimeout(clearStreamDraft, waitMs);
     return () => clearTimeout(timer);
   }, [streamDraft, live.working, clearStreamDraft]);
-  const pick = (next: PromptChoice) => {
+  const pick = async (next: PromptChoice) => {
+    if (next.permission !== fitted.permission && !(await biometricApproval.confirmAction(t("biometricPromptMode"), t("cancel")))) return;
     setChoice(next);
     rememberChoice(provider, sessionId, next);
   };
@@ -213,6 +215,7 @@ export default function SessionScreen() {
   const queued = useSessionQueue(desktopId ?? "", provider, sessionId);
   const send = async (text: string, attachments: readonly DraftAttachment[] = []): Promise<string | null> => {
     if (!desktopId) return t("pairedOffline");
+    if (!(await biometricApproval.confirmAction(t("biometricPromptSend"), t("cancel")))) return t("biometricSendCancelled");
     let staged = undefined;
     if (attachments.length) {
       try {
@@ -370,7 +373,7 @@ export default function SessionScreen() {
           capsError={capsError}
           capsChecking={capsChecking}
           about={about.data}
-          accessory={<ModeBar agent={agent} seenModel={seenModel} efforts={efforts} models={models} permissions={permissions} choice={fitted} onChange={pick} />}
+          accessory={<ModeBar agent={agent} seenModel={seenModel} efforts={efforts} models={models} permissions={permissions} choice={fitted} onChange={(next) => void pick(next)} />}
           onRecheck={recheckCaps}
           onStop={caps?.canInterrupt && !stopOutdated ? stop : undefined}
           onSend={send}

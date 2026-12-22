@@ -2,6 +2,8 @@ import Constants from "expo-constants";
 import { Platform } from "react-native";
 import { createIdentity, loadIdentity, randomBytes, toBase64Url, type Identity, type StoredIdentity } from "./client.ts";
 import { readJson, writeJson } from "./storage.ts";
+import { loadWebIdentity } from "./webIdentity.ts";
+import { indexedDbVault, localStorageLegacy } from "./webKeyVault.ts";
 
 const IDENTITY_KEY = "fuyu.identity.v1";
 const DEVICE_KEY = "fuyu.device.v1";
@@ -14,7 +16,16 @@ function defaultName(): string {
   return Platform.OS === "ios" ? "iPhone" : Platform.OS === "android" ? "Android" : "Browser";
 }
 
+let webIdentity: Promise<Identity> | null = null;
+
 export async function ensureIdentity(): Promise<Identity> {
+  if (Platform.OS === "web") {
+    webIdentity ??= loadWebIdentity(indexedDbVault(), localStorageLegacy(IDENTITY_KEY)).catch((error: unknown) => {
+      webIdentity = null;
+      throw error;
+    });
+    return webIdentity;
+  }
   const stored = await readJson<StoredIdentity>(IDENTITY_KEY);
   if (stored?.publicKey && stored.privateJwk) {
     try {

@@ -17,7 +17,9 @@ export interface StoredIdentity {
   privateJwk: JsonWebKey;
 }
 
-export interface Identity extends StoredIdentity {
+export interface Identity {
+  publicKey: string;
+  privateJwk?: JsonWebKey;
   keys: { privateKey: CryptoKey; publicKey: CryptoKey };
 }
 
