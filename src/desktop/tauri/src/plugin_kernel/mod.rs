@@ -622,7 +622,7 @@ fn connection_now(switched_on: bool, slot: Option<&Mutex<Option<Arc<Supervisor>>
 #[tauri::command]
 pub(crate) async fn get_plugin_host_connection(window: tauri::WebviewWindow) -> HostConnection {
     let connection = connection_now(switched_on(), main_host::slot());
-    if window_ipc::is_plugin_window(window.label()) {
+    if !window_ipc::takes_main_token(window.label()) {
         return window_ipc::own_connection(window.label().to_owned(), connection).await;
     }
     HostConnection { safe_mode: tracker().and_then(|tracker| tracker.current()), node: node_status::current(), ..connection }

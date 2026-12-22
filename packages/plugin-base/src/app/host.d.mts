@@ -95,6 +95,7 @@ export interface AppHost {
 }
 
 export declare const APP_HOST_EXTENSIONS: readonly HostExtension[];
+export declare const APP_WINDOW_SHELLS: Readonly<Record<string, { view(host: any): any; call(call: any): unknown }>>;
 export const ACTIVITY_PRESSED: "activityPressed";
 export const TRAY_CARD_SLOT: "tray-menu.card/v1";
 export const TRAY_CARD_DEBOUNCE_MS: number;

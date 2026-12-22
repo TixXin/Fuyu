@@ -10,11 +10,15 @@ export function pluginOf(caller) {
   return typeof caller.plugin === "string" && caller.plugin !== "" ? caller.plugin : null;
 }
 
+export function isLimited(caller) {
+  return Boolean(caller) && typeof caller === "object" && Object.hasOwn(caller, "limited") && caller.limited === true;
+}
+
 export function assertCaller(method, caller) {
   const plugin = pluginOf(caller);
-  if (plugin === null || PLUGIN_METHODS.has(method)) return;
+  if ((plugin === null && !isLimited(caller)) || PLUGIN_METHODS.has(method)) return;
   if (plugin === MARKET_PLUGIN && MARKET_METHODS.has(method)) return;
-  throw actionError("forbidden", `actions/v1.${method} only answers Fuyu's own windows, not the plugin ${plugin}`);
+  throw actionError("forbidden", `actions/v1.${method} only answers Fuyu's own windows, not ${plugin === null ? "a window with limited access" : `the plugin ${plugin}`}`);
 }
 
 export function ownedCallerOf(method, caller) {
@@ -37,7 +41,7 @@ export function guardMethods(methods) {
 export function runOptionsFor(params, caller) {
   const own = params && typeof params === "object" && !Array.isArray(params) ? Object.fromEntries(Object.entries(params)) : {};
   delete own.byUser;
-  if (pluginOf(caller) === null) return { ...own, byUser: true };
+  if (pluginOf(caller) === null && !isLimited(caller)) return { ...own, byUser: true };
   delete own.confirmed;
   if (!PLUGIN_RUN_SURFACES.has(own.surface)) own.surface = "island";
   return own;

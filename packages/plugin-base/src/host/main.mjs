@@ -6,10 +6,10 @@ import { SAFE_MODES } from "./gate.mjs";
 import { attachMainTierRpc } from "./isolated-hub.mjs";
 import { startHost } from "./kernel.mjs";
 import { PeerLink } from "./peer.mjs";
-import { issuePluginWindowToken, pluginCall, pluginWindowSnapshot } from "./plugin-window-calls.mjs";
 import { createProxyFetch } from "./proxy.mjs";
 import { connect, RpcError } from "./rpc.mjs";
 import { openWindowSocket } from "./sockets.mjs";
+import { boundCall, issueShellToken, shellWindowSnapshot } from "./window-shells.mjs";
 
 const FORWARDED_LOGS = new Set(["error", "warn"]);
 const USAGE_TICK_MS = 2000;
@@ -264,7 +264,7 @@ try {
       snapshot: (caller) => {
         if (!caller?.plugin || (caller.shell && !caller.pushed)) void host.activation.forWindow(caller?.window);
         if (caller?.window === "settings") void host.sampleMemory();
-        if (caller?.shell) return pluginWindowSnapshot(host, windows, caller);
+        if (caller?.shell) return shellWindowSnapshot(host, windows, caller);
         if (caller?.plugin) {
           return { plugins: [], clients: [], services: host.services(), host: null, locale: host.locale.current() };
         }
@@ -277,7 +277,7 @@ try {
           if (!host.peer) throw Object.assign(new Error("this host does not take a restricted plugin host"), { code: "forbidden" });
           return host.peer.call(method, params, host.serviceHub, peer);
         }
-        if (plugin) return pluginCall({ host, extensionCall, method, params, window, plugin, shell, progress });
+        if (plugin || shell) return boundCall({ host, extensionCall, method, params, window, plugin, shell, progress });
         if (method === "status") return host.status();
         if (method === "host") return host.info();
         if (method === "bisect") return host.bisect(params?.off);
@@ -305,7 +305,7 @@ try {
     });
     rpc.handle("window.issue", (params) => {
       try {
-        return issuePluginWindowToken(windows, params);
+        return issueShellToken(windows, params);
       } catch (error) {
         throw toRpcError(error);
       }

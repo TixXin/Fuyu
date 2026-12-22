@@ -2,7 +2,7 @@ import { SERVICE_CALLS } from "../protocol.mjs";
 
 export const PLUGIN_WINDOW = "plugin-window";
 
-const forbidden = (message) => Object.assign(new Error(message), { code: "forbidden" });
+export const forbidden = (message) => Object.assign(new Error(message), { code: "forbidden" });
 
 export function pluginWindowView(host, owner) {
   const points = host.slotPoints();
@@ -16,20 +16,23 @@ export function pluginWindowView(host, owner) {
   return { clients, dormantSlots, slotPoints, plugins };
 }
 
-export function pluginWindowSnapshot(host, windows, { plugin: owner, windowId }) {
-  const { clients, dormantSlots, slotPoints, plugins } = pluginWindowView(host, owner);
+export function shellSnapshot(host, windows, { clients, dormantSlots, slotPoints, plugins }, binding) {
   return {
     plugins: host
       .status()
       .filter(({ id }) => plugins.has(id))
       .map(({ id, state, displayName = null, icon = null }) => ({ id, state, displayName, icon })),
-    clients: clients.map((entry) => ({ ...entry, token: windows.issueWindowToken({ window: PLUGIN_WINDOW, windowId, owner, plugin: entry.plugin }) })),
+    clients: clients.map((entry) => ({ ...entry, token: windows.issueWindowToken({ ...binding, plugin: entry.plugin }) })),
     dormantSlots,
     slotPoints,
     services: host.services(),
     host: null,
     locale: host.locale.current(),
   };
+}
+
+export function pluginWindowSnapshot(host, windows, { plugin: owner, windowId }) {
+  return shellSnapshot(host, windows, pluginWindowView(host, owner), { window: PLUGIN_WINDOW, windowId, owner });
 }
 
 export function issuePluginWindowToken(windows, params) {
@@ -40,19 +43,19 @@ export function issuePluginWindowToken(windows, params) {
   return { port: windows.port, token: windows.issueWindowToken({ window: PLUGIN_WINDOW, windowId, owner: plugin, shell: true }) };
 }
 
+export function shellTask(host, method, params, window, plugin, allowed) {
+  if (method !== "client.wake" && method !== "devlog.write") return null;
+  allowed();
+  return { value: method === "client.wake" ? host.wakeClient(plugin, window) : (host.devLog?.windowRecords(plugin, window, params?.records) ?? 0) };
+}
+
 function shellCall(host, extensionCall, method, params, window, owner) {
   const plugin = typeof params?.plugin === "string" && params.plugin ? params.plugin : owner;
   const allowed = () => {
     if (!pluginWindowView(host, owner).plugins.has(plugin)) throw forbidden(`the window of ${owner} cannot call ${method} for ${plugin}`);
   };
-  if (method === "client.wake") {
-    allowed();
-    return { value: host.wakeClient(plugin, window) };
-  }
-  if (method === "devlog.write") {
-    allowed();
-    return { value: host.devLog?.windowRecords(plugin, window, params?.records) ?? 0 };
-  }
+  const task = shellTask(host, method, params, window, plugin, allowed);
+  if (task) return task;
   if (plugin === owner || SERVICE_CALLS.includes(method) || method === "plugin.call") return null;
   allowed();
   return extensionCall(method, params, window, plugin);

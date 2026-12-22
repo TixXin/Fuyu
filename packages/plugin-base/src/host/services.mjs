@@ -326,8 +326,8 @@ export class Services {
     };
   }
 
-  windowCall(method, params, window, plugin, progress) {
-    if (method === "service.call") return this.callFromWindow(params, window, plugin, progress);
+  windowCall(method, params, window, plugin, progress, limited = false) {
+    if (method === "service.call") return this.callFromWindow(params, window, plugin, progress, limited);
     return handleWindowSubscription({
       method, params, window, plugin,
       allowed: this.allowed,
@@ -341,9 +341,9 @@ export class Services {
     dropSubscriber(this.interest, subscriber, (name) => this.interestChanged(name));
   }
 
-  async callFromWindow(params, window, plugin, progress) {
+  async callFromWindow(params, window, plugin, progress, limited = false) {
     if (!params || typeof params !== "object" || typeof params.method !== "string") throw serviceError("bad-params", "service.call needs { service, method, params }");
-    const caller = typeof plugin === "string" && plugin ? { window, plugin } : { window };
+    const caller = typeof plugin === "string" && plugin ? { window, plugin } : limited ? { window, limited: true } : { window };
     if (caller.plugin) this.allowed?.({ plugin: caller.plugin, window, method: params.method }, params.service);
     const streaming = params.progress === true && typeof progress === "function" ? { onProgress: progress } : undefined;
     const result = await this.invoke(params.service, params.method, params.params, caller, streaming);

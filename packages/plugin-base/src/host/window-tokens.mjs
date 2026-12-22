@@ -14,7 +14,8 @@ export class WindowTokens {
   }
 
   issue({ window, windowId, owner, plugin = owner, shell = false }) {
-    if (![window, windowId, owner, plugin].every(named)) throw new TypeError("a window token needs { window, windowId, owner }");
+    const complete = [window, windowId, owner].every(named) && (named(plugin) || (plugin === null && shell));
+    if (!complete) throw new TypeError("a window token needs { window, windowId, owner }");
     const group = JSON.stringify([window, owner, windowId]);
     const key = JSON.stringify([group, plugin, shell]);
     const existing = this.keys.get(key);

@@ -1,4 +1,5 @@
 import { PluginActivities } from "./activities.mjs";
+import { desktopShell } from "./desktopShell.mjs";
 import { PluginExtensions } from "./extensions.mjs";
 import { PluginIntents } from "./intents.mjs";
 import { IslandControl } from "./island.mjs";
@@ -40,6 +41,8 @@ export { TRAY_CARD_DEBOUNCE_MS, TRAY_CARD_SLOT } from "./tray.mjs";
 export { SETTINGS_OPEN_METHOD, SETUP_HINT_MAX, setupHint } from "./settings.mjs";
 export { PluginSound, SOUND_EVENTS, SOUND_MIN_INTERVAL_MS, SOUND_SERVICE_NAME } from "./sound.mjs";
 export { PLUGIN_URI_OPEN, PLUGIN_URI_PREFIX, parsePluginUri } from "./uri.mjs";
+
+export const APP_WINDOW_SHELLS = Object.freeze({ desktop: desktopShell });
 
 export const APP_HOST_EXTENSIONS = Object.freeze([
   Object.freeze({ name: "settingsOpener", create: () => new SettingsOpener() }),

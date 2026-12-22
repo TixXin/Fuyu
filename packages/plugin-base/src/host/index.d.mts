@@ -170,7 +170,7 @@ export interface ServiceHub {
   list(): ServiceEntry[];
   watch(onChange: (services: ServiceEntry[]) => void): () => void;
   attachWindows(windows: ServiceWindows): () => void;
-  windowCall(method: ServiceCallName, params: unknown, window: string, plugin?: string): unknown;
+  windowCall(method: ServiceCallName, params: unknown, window: string, plugin?: string, progress?: (data: unknown) => void, limited?: boolean): unknown;
   dropSubscriber(subscriber: string): void;
 }
 
@@ -355,7 +355,7 @@ export interface WindowTokenBinding {
   window: string;
   windowId: string;
   owner: string;
-  plugin?: string;
+  plugin?: string | null;
   shell?: boolean;
 }
 

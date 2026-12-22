@@ -26,7 +26,7 @@ function isBuiltin(ctx, plugin) {
 }
 
 export function runForCaller(ctx, caller, fn) {
-  const fromWindow = Boolean(caller?.window) && caller.window !== PEER_WINDOW && !caller.plugin;
+  const fromWindow = Boolean(caller?.window) && caller.window !== PEER_WINDOW && !caller.plugin && caller.limited !== true;
   const relayed = () => startedByUser() && (weakSetHas(kernelCallers, caller) || isBuiltin(ctx, caller?.plugin));
   return scopeRun(scope, fromWindow || relayed(), fn);
 }

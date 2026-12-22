@@ -36,6 +36,7 @@ type ChunkOf<P, K> = K extends keyof P ? P[K] : never;
 export interface Caller<Chunk = never> {
   readonly plugin?: string;
   readonly window?: string;
+  readonly limited?: boolean;
   progress(chunk: Chunk): void;
 }
 

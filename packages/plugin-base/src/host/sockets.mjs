@@ -101,8 +101,8 @@ export async function openWindowSocket({ origins, snapshot, onCall, onPeerClose 
         const resolvedPeer = isMain ? null : resolvePeerToken(message.token);
         const peer = Boolean(resolvedPeer);
         const bound = isMain || peer ? null : windowTokens.resolve(message.token);
-        const plugin = isMain || peer ? undefined : (bound?.plugin ?? resolvePluginToken(message.token));
-        if (!isMain && !peer && !plugin) return socket.close(CLOSE.badToken, "wrong token");
+        const plugin = isMain || peer ? undefined : bound ? bound.plugin : resolvePluginToken(message.token);
+        if (!isMain && !peer && !bound && !plugin) return socket.close(CLOSE.badToken, "wrong token");
         if (message.protocol !== WINDOW_PROTOCOL) return socket.close(CLOSE.badProtocol, `protocol ${WINDOW_PROTOCOL} only`);
         if (bound && message.window !== bound.window) return socket.close(CLOSE.badToken, `this token only opens ${bound.window}`);
         clearTimeout(timer);

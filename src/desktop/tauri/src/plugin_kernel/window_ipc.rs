@@ -20,6 +20,27 @@ pub(crate) const PLUGIN_WINDOW_COMMANDS: &[&str] = &[
     "report_frontend_error",
 ];
 
+const MAIN_TOKEN_WINDOWS: &[&str] = &["main", "side-left", "side-right", "settings", "onboarding", "clipboard", "translation"];
+const SCREENSHOT_PREFIX: &str = "screenshot-";
+const DESKTOP_WINDOW: &str = "desktop";
+
+pub(super) fn takes_main_token(label: &str) -> bool {
+    let screenshot = label
+        .strip_prefix(SCREENSHOT_PREFIX)
+        .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|byte| byte.is_ascii_digit()));
+    screenshot || MAIN_TOKEN_WINDOWS.contains(&label)
+}
+
+pub(super) fn token_request(label: &str, plugin_window: impl FnOnce(&str) -> Option<(String, String)>) -> Option<Value> {
+    if crate::desktop_widgets::geometry::is_desktop_widgets_label(label) {
+        return Some(json!({ "window": DESKTOP_WINDOW, "windowId": label }));
+    }
+    if !is_plugin_window(label) {
+        return None;
+    }
+    plugin_window(label).map(|(plugin, window_id)| json!({ "plugin": plugin, "windowId": window_id }))
+}
+
 pub(crate) fn is_plugin_window(label: &str) -> bool {
     label.starts_with(WINDOW_PREFIX)
 }
@@ -54,7 +75,7 @@ pub(crate) async fn close_plugin_window(window: WebviewWindow) -> Result<(), Str
 
 pub(super) fn bound_connection(
     connection: HostConnection,
-    owner: Option<(String, String)>,
+    request: Option<Value>,
     issue: impl FnOnce(Value) -> Result<Value, String>,
 ) -> HostConnection {
     let bare = HostConnection {
@@ -66,16 +87,13 @@ pub(super) fn bound_connection(
     if connection.token.is_none() {
         return bare;
     }
-    let issued = owner
-        .ok_or_else(|| "it does not belong to a plugin".to_owned())
-        .and_then(|(plugin, window_id)| issue(json!({ "plugin": plugin, "windowId": window_id })));
-    match issued {
+    match request.ok_or_else(|| "no plugin runs in it".to_owned()).and_then(issue) {
         Ok(answer) => HostConnection {
             token: answer["token"].as_str().map(str::to_owned).filter(|token| connection.token.as_ref() != Some(token)),
             ..bare
         },
         Err(error) => {
-            eprintln!("[plugins-v3] a plugin window got no connection to the plugin host: {error}");
+            eprintln!("[plugins-v3] a window got no connection to the plugin host: {error}");
             bare
         }
     }
@@ -84,8 +102,10 @@ pub(super) fn bound_connection(
 pub(super) async fn own_connection(label: String, connection: HostConnection) -> HostConnection {
     let fallback = HostConnection { enabled: connection.enabled, ..HostConnection::default() };
     tauri::async_runtime::spawn_blocking(move || {
-        let owner = super::plugin_windows::manager().info_by_label(&label).map(|info| (info.plugin_id, info.window_id));
-        bound_connection(connection, owner, |params| {
+        let request = token_request(&label, |label| {
+            super::plugin_windows::manager().info_by_label(label).map(|info| (info.plugin_id, info.window_id))
+        });
+        bound_connection(connection, request, |params| {
             let supervisor = super::supervisor().ok_or_else(|| "the plugin host is not running".to_owned())?;
             supervisor.call(ISSUE_METHOD, params, ISSUE_TIMEOUT).map_err(|error| error.to_string())
         })

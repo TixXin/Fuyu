@@ -14,6 +14,7 @@
   "fuyuOnly": [
     "packages/plugin-base/src/app/",
     "packages/plugin-base/test/app-routing.test.mjs",
+    "packages/plugin-base/test/desktop-window-identity.test.mjs",
     "packages/plugin-base/test/island-control.test.mjs",
     "packages/plugin-base/test/settings-open.test.mjs",
     "packages/plugin-base/test/settings-setup.test.mjs",

@@ -1,6 +1,6 @@
 use serde_json::json;
 
-use super::{allows, bound_connection, is_plugin_window, PLUGIN_WINDOW_COMMANDS};
+use super::{allows, bound_connection, is_plugin_window, takes_main_token, token_request, PLUGIN_WINDOW_COMMANDS};
 use crate::plugin_kernel::HostConnection;
 
 macro_rules! command_names {
@@ -69,7 +69,7 @@ fn a_plugin_window_never_gets_the_main_token() {
         generation: Some(3),
         ..HostConnection::default()
     };
-    let owner = || Some(("@ann/demo".to_owned(), "panel".to_owned()));
+    let owner = || Some(json!({ "plugin": "@ann/demo", "windowId": "panel" }));
 
     let bound = bound_connection(main(), owner(), |params| {
         assert_eq!(params, json!({ "plugin": "@ann/demo", "windowId": "panel" }));
@@ -90,4 +90,43 @@ fn a_plugin_window_never_gets_the_main_token() {
 
     let starting = HostConnection { enabled: true, ..HostConnection::default() };
     assert_eq!(bound_connection(starting.clone(), owner(), |_| panic!("the host is not ready")), starting);
+}
+
+#[test]
+fn only_the_listed_windows_get_the_main_token() {
+    for label in ["main", "side-left", "side-right", "settings", "onboarding", "clipboard", "translation", "screenshot-0", "screenshot-12"] {
+        assert!(takes_main_token(label), "{label} works with the plugin host as Fuyu itself");
+    }
+    for label in [
+        "desktop-widgets",
+        "desktop-widgets-0",
+        "desktop-widgets-2",
+        "plugin-window-1",
+        "plugin-try-1",
+        "pin-1",
+        "clipboard-preview",
+        "tray-menu",
+        "taskbar-lyrics",
+        "drag-grid",
+        "screenshot-",
+        "screenshot-x",
+        "settings-2",
+        "Main",
+        "something-new",
+        "",
+    ] {
+        assert!(!takes_main_token(label), "{label} must not get the main token");
+    }
+}
+
+#[test]
+fn a_window_asks_for_a_token_that_names_what_runs_in_it() {
+    let unused = |label: &str| -> Option<(String, String)> { panic!("{label} is not a plugin window") };
+    assert_eq!(token_request("desktop-widgets-2", unused), Some(json!({ "window": "desktop", "windowId": "desktop-widgets-2" })));
+    for label in ["plugin-try-1", "pin-1", "tray-menu", "something-new"] {
+        assert_eq!(token_request(label, unused), None);
+    }
+    let found = |_: &str| Some(("@ann/demo".to_owned(), "panel".to_owned()));
+    assert_eq!(token_request("plugin-window-1", found), Some(json!({ "plugin": "@ann/demo", "windowId": "panel" })));
+    assert_eq!(token_request("plugin-window-9", |_| None), None);
 }
