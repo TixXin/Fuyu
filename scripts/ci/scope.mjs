@@ -20,6 +20,7 @@ const RUST_EXACT_FILES = new Set([
   "packages/plugin-base/test/fixtures/proxy-bypass.json",
   "packages/plugin-base/test/fixtures/switch-recovery.json",
   "scripts/ci/windows-release-smoke.ps1",
+  "tests/fixtures/plugin-config-keys.json",
 ]);
 
 const RUST_PREFIXES = [
@@ -28,6 +29,7 @@ const RUST_PREFIXES = [
   "plugins/",
   "packages/plugin-base/src/client/shims/",
   "packages/vscode-extension/",
+  "src/desktop/ui/assets/sounds/thumb-piano/",
 ];
 
 const MACOS_RUST_EXACT_FILES = new Set([

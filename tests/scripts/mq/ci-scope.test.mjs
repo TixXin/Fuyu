@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -197,20 +197,38 @@ test("rust-macos runs on PRs only for macOS paths, build manifests, crates, or m
   assert.equal(isRegressionInput("src/desktop/ui/AGENTS.md"), false);
 });
 
-test("every file under packages/ that Rust compiles in counts as a Rust input", () => {
+function compiledIntoRust() {
   const rustDir = path.join(ROOT, "src/desktop/tauri");
   const included = new Set();
+  const unread = [];
+  const crateRoot = (dir) => (existsSync(path.join(dir, "Cargo.toml")) ? dir : crateRoot(path.dirname(dir)));
   for (const dir of ["src", "crates"]) {
     for (const entry of readdirSync(path.join(rustDir, dir), { recursive: true, withFileTypes: true })) {
       if (!entry.isFile() || !entry.name.endsWith(".rs")) continue;
       const source = readFileSync(path.join(entry.parentPath, entry.name), "utf8");
-      for (const [, target] of source.matchAll(/include_(?:str|bytes)!\(\s*"([^"]+)"/g)) {
-        const file = path.relative(ROOT, path.resolve(entry.parentPath, target)).replaceAll("\\", "/");
-        if (file.startsWith("packages/")) included.add(file);
+      for (const [call, target, fromCrate] of source.matchAll(/include_(?:str|bytes)!\(\s*(?:"([^"]+)"|concat!\(\s*env!\("CARGO_MANIFEST_DIR"\),\s*"([^"]+)"|[^)]*)/g)) {
+        if (!target && !fromCrate) {
+          unread.push(`${entry.name}: ${call}`);
+          continue;
+        }
+        const full = target ? path.resolve(entry.parentPath, target) : path.join(crateRoot(entry.parentPath), fromCrate);
+        const file = path.relative(ROOT, full).replaceAll("\\", "/");
+        if (!file.startsWith("src/desktop/tauri/")) included.add(file);
       }
     }
   }
-  assert.ok(included.has("packages/plugin-base/test/fixtures/proxy-bypass.json"), "the scan found no shared example file");
+  return { included, unread };
+}
+
+test("every file outside src/desktop/tauri that Rust compiles in counts as a Rust input", () => {
+  const { included, unread } = compiledIntoRust();
+  for (const known of [
+    "packages/plugin-base/test/fixtures/proxy-bypass.json",
+    "packages/vscode-extension/icon.png",
+    "src/desktop/ui/assets/sounds/thumb-piano/complete.wav",
+    "tests/fixtures/plugin-config-keys.json",
+  ]) assert.ok(included.has(known), `the scan missed ${known}`);
+  assert.deepEqual(unread, [], "the scan cannot tell which file these compile in");
   assert.deepEqual([...included].filter((file) => !isRustInput(file)).sort(), []);
 });
 
