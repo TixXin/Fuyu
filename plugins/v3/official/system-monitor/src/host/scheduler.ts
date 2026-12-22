@@ -369,6 +369,7 @@ export class Scheduler {
     const { battery, disk } = this.readings;
     this.source.resetPrograms();
     this.readings = freshReadings(this.features);
+    this.last.gpu = 0;
     if (this.barDisplayed() && this.config.barBattery) this.readings.battery = battery;
     if (this.barDisplayed() && this.config.barDisk) this.readings.disk = disk;
     if (!this.keepsNetwork()) this.forgetNetwork();

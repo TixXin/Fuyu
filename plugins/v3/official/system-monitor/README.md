@@ -28,7 +28,7 @@ Mac 的程序 CPU 占用来自系统的 `ps`，是一段时间的平均，比 Wi
 ## 设置
 
 - **排版**：自动（默认，窄时一栏）、一栏、两栏。
-- **后台记录网速和 GPU 曲线**（只在 Windows 上出现）：默认关。插件一直每 5 秒记一次 CPU（Mac 上还有网速和 GPU），打开监控页就有最近 5 分钟的曲线，关页也不清空。Windows 上勾上这项后，页关着时也记录网速和 GPU（GPU 要 NVIDIA 显卡）；不勾时这两条曲线从打开页面开始画。
+- **后台记录网速和 GPU 曲线**（只在 Windows 上出现）：默认关。插件一直每 5 秒记一次 CPU（Mac 上还有网速，GPU 每 15 秒一次），打开监控页就有最近 5 分钟的曲线，关页也不清空。Windows 上勾上这项后，页关着时也记录网速和 GPU（GPU 要 NVIDIA 显卡）；不勾时这两条曲线从打开页面开始画。
 - **在收起条显示实时指标**：默认开。下面可以分别勾选 CPU（默认开）、内存（默认开）、CPU 温度、GPU 温度（这两项只在 Windows 上出现，GPU 温度要 NVIDIA 显卡）、显存占用（默认关，显示成 `4.8G`，悬停看「已用 / 总量」；Mac 上是 GPU 占用的共享内存）、网速（默认关，显示成 `↓1.2M ↑35K`，悬停看完整速率）、系统盘剩余空间（默认关，显示成 `94.1G`，悬停看「可用 / 共」；Windows 按二进制计量，Mac 按十进制计量并与系统设置一致）、电池电量（默认关，显示成 `86%` 或 `⚡86%`，悬停看充电状态；没有电池的台式机自动不显示）。
 - **收起条刷新间隔**：1、2（默认）、5 或 10 秒。监控页开着时固定每秒刷新。
 
@@ -106,7 +106,7 @@ On Mac, a program's CPU comes from the system's `ps` and is averaged over a shor
 ### Settings
 
 - **Layout**: auto (default, one column when narrow), one column, two columns.
-- **Record network and GPU charts in the background** (Windows only): off by default. The plugin always records CPU every 5 seconds (and network and GPU on Mac), so the page opens with the last 5 minutes and closing it keeps them. On Windows, tick this to record network and GPU while the page is closed too (GPU needs an NVIDIA card). Unticked, those two charts start when the page opens.
+- **Record network and GPU charts in the background** (Windows only): off by default. The plugin always records CPU every 5 seconds (on Mac also network, and GPU every 15 seconds), so the page opens with the last 5 minutes and closing it keeps them. On Windows, tick this to record network and GPU while the page is closed too (GPU needs an NVIDIA card). Unticked, those two charts start when the page opens.
 - **Show live metrics on collapsed bar**: on by default, with CPU (on), memory (on), CPU temperature and GPU temperature (Windows only; GPU temperature needs an NVIDIA card), VRAM usage (off by default, shown as `4.8G`; hover for used / total; on a Mac it is the shared memory the GPU uses), network speed (off by default, shown as `↓1.2M ↑35K`; hover for the full rates), system disk free space (off by default, shown as `94.1G`; hover for free / total; binary units on Windows, decimal units matching System Settings on Mac), and battery level (off by default, shown as `86%` or `⚡86%`; hover for charging state; hidden on desktops without a battery).
 - **Collapsed bar refresh interval**: 1, 2 (default), 5 or 10 seconds. The page always refreshes every second.
 
