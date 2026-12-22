@@ -15,7 +15,7 @@ use super::{
     selection_lane::Lane,
     selection_target::{copy_keys, reach, CopyKeys, Reach},
 };
-use crate::clipboard_history::suspend_clipboard_capture;
+use crate::{clipboard_history::suspend_clipboard_capture, plugin_kernel::selection::is_sensitive_app_in_front};
 #[cfg(target_os = "macos")]
 use crate::macos::{input::send_copy_shortcut, pasteboard::empty as empty_clipboard};
 #[cfg(windows)]
@@ -223,6 +223,10 @@ impl Clock for SystemClock {
 
 pub(crate) fn capture_selection() -> Captured {
     let front = Front::now();
+    unless_sensitive(is_sensitive_app_in_front(), || capture_from(front))
+}
+
+fn capture_from(front: Front) -> Captured {
     #[cfg(target_os = "macos")]
     {
         if let Some(text) = crate::macos::accessibility::selected_text().filter(|text| meaningful(text)) {
@@ -235,10 +239,14 @@ pub(crate) fn capture_selection() -> Captured {
     }
     let keys = copy_keys(front);
     let captured = within_reach(reach(front), || {
-        let copy = || copy_selection(front, keys, || true);
+        let copy = || copy_selection(front, keys, || !is_sensitive_app_in_front());
         if keys == CopyKeys::Standard { copy() } else { from_terminal(accessible_selection(), copy) }
     });
     or_accessible(captured, || front.is_in_front(), accessible_selection)
+}
+
+fn unless_sensitive(is_sensitive: bool, capture: impl FnOnce() -> Captured) -> Captured {
+    if is_sensitive { Captured::Nothing } else { capture() }
 }
 
 fn within_reach(reach: Reach, copy: impl FnOnce() -> Copied) -> Captured {
@@ -426,6 +434,7 @@ fn pause_history_during(port: &mut impl ClipboardPort, wait: impl FnOnce()) {
 
 struct Seen {
     text: Option<String>,
+    is_private: bool,
     source: Source,
     version: Option<u32>,
     is_settled: bool,
@@ -434,9 +443,10 @@ struct Seen {
 fn look(port: &mut impl ClipboardPort) -> Seen {
     let seen = port.version();
     let text = port.text();
+    let is_private = port.is_private();
     let source = port.source();
     let version = port.version();
-    Seen { text, source, version, is_settled: seen == version }
+    Seen { text, is_private, source, version, is_settled: seen == version }
 }
 
 pub(crate) fn resume<P: ClipboardPort>(port: &mut P, unfinished: Unfinished<P::Saved>) -> Option<Unfinished<P::Saved>> {
@@ -500,7 +510,11 @@ pub(crate) fn copy_through<P: ClipboardPort>(
         let unfinished = Unfinished { before: Before { version, ..before }, has_arrived: false, is_more_due: is_earlier_due };
         return (Copied::Done(CopiedSelection::default()), is_expected.then_some(unfinished));
     }
-    let copied = answer(seen.text.filter(|_| seen.is_settled));
+    let copied = if seen.is_private {
+        Copied::Done(CopiedSelection::default())
+    } else {
+        answer(seen.text.filter(|_| seen.is_settled))
+    };
     if is_let_go || port.user_acted() == Some(true) {
         return (copied, None);
     }

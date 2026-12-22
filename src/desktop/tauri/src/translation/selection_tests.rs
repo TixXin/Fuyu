@@ -1,7 +1,7 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 use super::{
-    chosen_text, copy_through, fallback_original, finish, from_terminal, or_accessible, pause_history_during, refusal, resume, wait_for_release, within_reach, AccessibleSelection, Captured, ClipboardPort, Clock, Copied, CopiedSelection, Reach, Source, Unfinished, CAPTURE_SUSPEND,
+    chosen_text, copy_through, fallback_original, finish, from_terminal, or_accessible, pause_history_during, refusal, resume, unless_sensitive, wait_for_release, within_reach, AccessibleSelection, Captured, ClipboardPort, Clock, Copied, CopiedSelection, Reach, Source, Unfinished, CAPTURE_SUSPEND,
     LATE_COPY_LIMIT, LATE_COPY_SUSPEND, MODIFIER_RELEASE_WAIT, PUT_BACK_LIMIT, SEND_LIMIT,
 };
 
@@ -482,10 +482,30 @@ fn private_content_cleared_while_the_restore_waits_is_let_go() {
 }
 
 #[test]
+fn a_copy_marked_private_is_not_used_and_the_old_clipboard_is_put_back() {
+    for is_counted in [true, false] {
+        let mut clipboard = FakeClipboard { is_counted, ..FakeClipboard::holding(text("kept"), Some(private("482913"))) };
+        assert_eq!(clipboard.read(), CopiedSelection::default());
+        assert_eq!((clipboard.now, clipboard.restored), (text("kept"), 1));
+    }
+
+    let mut clipboard = FakeClipboard { acted_at: Some(POLL), arrives_at: POLL * 2, ..FakeClipboard::holding(text("kept"), Some(private("482913"))) };
+    assert_eq!(clipboard.read(), CopiedSelection::default());
+    assert_eq!((clipboard.now, clipboard.restored), (private("482913"), 0));
+}
+
+#[test]
 fn private_content_is_put_back_with_its_mark() {
     let mut clipboard = FakeClipboard::holding(private("482913"), Some(text("picked")));
     assert_eq!(clipboard.read().copied.as_deref(), Some("picked"));
     assert_eq!((clipboard.now, clipboard.restored), (private("482913"), 1));
+}
+
+#[test]
+fn nothing_is_read_from_a_program_that_keeps_secrets() {
+    let untouched = || -> Captured { panic!("the program was read") };
+    assert_eq!(unless_sensitive(true, untouched), Captured::Nothing);
+    assert_eq!(unless_sensitive(false, || Captured::Text("picked".to_string())), Captured::Text("picked".to_string()));
 }
 
 #[test]

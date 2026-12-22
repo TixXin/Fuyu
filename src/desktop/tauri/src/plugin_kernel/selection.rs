@@ -149,7 +149,7 @@ pub(super) fn capture_for_hotkey(plugin_id: &str) -> Result<Option<String>, Serv
     Ok(read_for_plugin(plugin_id, true)?.map(|read| read.text.unwrap_or_default()))
 }
 
-fn is_sensitive_app_in_front() -> bool {
+pub(crate) fn is_sensitive_app_in_front() -> bool {
     foreground_app_identity().is_some_and(|(name, id)| is_sensitive_app(Some(&name), id.as_deref()))
 }
 
