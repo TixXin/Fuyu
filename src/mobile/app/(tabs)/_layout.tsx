@@ -12,7 +12,7 @@ import { useApprovalAnnouncements } from "../../src/ui/useStatusAnnouncements.ts
 
 const TAB_BAR_PADDING_TOP = 4;
 const TAB_BAR_MIN_BOTTOM_INSET = 6;
-const TAB_ITEM_PADDING_VERTICAL = 5;
+const NAV_BUTTON_PADDING_VERTICAL = 5;
 const TAB_ICON_HEIGHT = 28;
 const TAB_LABEL_MARGIN_TOP = 1;
 const TAB_LABEL_FONT_SIZE = 11;
@@ -26,11 +26,10 @@ function computeTabBarLayout(bottomInset: number, fontScale: number, width: numb
   const paddingBottom = Math.max(safeBottom, TAB_BAR_MIN_BOTTOM_INSET);
   const clampedScale = Number.isFinite(fontScale) ? Math.min(FONT_SCALE_CAPSULE, Math.max(1, fontScale)) : 1;
   const narrow = Number.isFinite(width) && width > 0 && width < NARROW_SCREEN_WIDTH;
-  const labelFontSize = narrow ? TAB_LABEL_NARROW_FONT_SIZE : TAB_LABEL_FONT_SIZE;
-  const labelLineHeight = narrow ? TAB_LABEL_NARROW_LINE_HEIGHT : TAB_LABEL_LINE_HEIGHT;
-  const scaledLabelHeight = Math.ceil(labelLineHeight * clampedScale);
+  const labelFontSize = (narrow ? TAB_LABEL_NARROW_FONT_SIZE : TAB_LABEL_FONT_SIZE) * clampedScale;
+  const labelLineHeight = Math.ceil((narrow ? TAB_LABEL_NARROW_LINE_HEIGHT : TAB_LABEL_LINE_HEIGHT) * clampedScale);
   const contentHeight =
-    TAB_BAR_PADDING_TOP + TAB_ITEM_PADDING_VERTICAL * 2 + TAB_ICON_HEIGHT + TAB_LABEL_MARGIN_TOP + scaledLabelHeight;
+    TAB_BAR_PADDING_TOP + NAV_BUTTON_PADDING_VERTICAL * 2 + TAB_ICON_HEIGHT + TAB_LABEL_MARGIN_TOP + labelLineHeight;
   return {
     height: contentHeight + paddingBottom,
     paddingBottom,
@@ -82,7 +81,7 @@ export default function TabsLayout() {
           hidden,
         ],
         tabBarItemStyle: {
-          paddingVertical: TAB_ITEM_PADDING_VERTICAL,
+          paddingVertical: 0,
           paddingHorizontal: layout.itemPaddingHorizontal,
         },
         tabBarActiveTintColor: palette.text,
@@ -93,7 +92,7 @@ export default function TabsLayout() {
             ellipsizeMode="tail"
             adjustsFontSizeToFit
             minimumFontScale={0.85}
-            maxFontSizeMultiplier={FONT_SCALE_CAPSULE}
+            allowFontScaling={false}
             style={[
               styles.label,
               position === "beside-icon" ? styles.labelBeside : styles.labelBelow,
