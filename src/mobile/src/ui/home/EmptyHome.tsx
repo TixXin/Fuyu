@@ -170,14 +170,28 @@ export function EmptyHome({ phase, computer, linkLabel, lost, discovering = fals
             </Text>
             <Text style={[styles.heroBody, { color: palette.textMuted }]}>{body}</Text>
           </View>
-          <PairStage palette={palette} footer={phase === "found" ? found : undefined}>
+          <PairStage
+            palette={palette}
+            footer={
+              phase === "found" && found ? (
+                <View style={styles.foundStack}>
+                  {checkCode ? (
+                    <View style={styles.foundStatus}>
+                      <StageCaption palette={palette} text={t("homeCheckCode", { code: spaced })} dot={palette.run} />
+                    </View>
+                  ) : notice && choices.length < 2 ? (
+                    <View style={styles.foundStatus}>
+                      <StageCaption palette={palette} text={notice} dot={palette.danger} />
+                    </View>
+                  ) : null}
+                  {found}
+                </View>
+              ) : undefined
+            }
+          >
             {linked && !down ? <DoneArt palette={palette} /> : <SearchArt mood={phase === "found" ? "waiting" : "sleep"} palette={palette} waves={lost === "connecting" || (phase === "waiting" && (discovering || busy))} />}
             {phase === "waiting" ? (
               notice ? <StageCaption palette={palette} text={notice} dot={palette.danger} /> : <StageCaption palette={palette} text={busy ? t("homeConnecting") : discovering ? t("homeSearching") : t("homeWaitingScan")} dot={palette.run} />
-            ) : phase === "found" && checkCode ? (
-              <StageCaption palette={palette} text={t("homeCheckCode", { code: spaced })} dot={palette.run} />
-            ) : phase === "found" && notice && choices.length < 2 ? (
-              <StageCaption palette={palette} text={notice} dot={palette.danger} />
             ) : null}
           </PairStage>
           <View style={styles.bottom}>
@@ -238,6 +252,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   column: { flex: 1, width: "100%", maxWidth: CONTENT_MAX_WIDTH, alignSelf: "center" },
   scroll: { flexGrow: 1 },
+  foundStack: { gap: 8 },
+  foundStatus: { alignItems: "center" },
   dot: { width: 6, height: 6, borderRadius: 3 },
   hero: { paddingHorizontal: 24, paddingTop: 10 },
   heroNarrow: { paddingHorizontal: 16 },
