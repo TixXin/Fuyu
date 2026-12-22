@@ -11,6 +11,7 @@ import {
   SECRET_NAMES,
   TOPICS,
   clipText,
+  cleanKey,
   missingOf,
   normalizeConfig,
   normalizeStored,
@@ -129,7 +130,7 @@ export function apply(ctx: Context) {
       throw failure("secrets");
     });
     if (!id.value || !secret.value) throw failure("setup");
-    return { accessKeyId: id.value, secretAccessKey: secret.value };
+    return { accessKeyId: cleanKey(id.value), secretAccessKey: cleanKey(secret.value) };
   }
 
   async function upload(body: Uint8Array, key: string, test: boolean): Promise<string> {
@@ -192,7 +193,7 @@ export function apply(ctx: Context) {
     const values = typeof params === "object" && params !== null ? (params as Partial<Record<KeyName, unknown>>) : {};
     try {
       for (const key of KEY_NAMES) {
-        const value = typeof values[key] === "string" ? values[key].trim() : "";
+        const value = typeof values[key] === "string" ? cleanKey(values[key]) : "";
         if (value) await secrets.set({ name: SECRET_NAMES[key], value });
       }
     } catch {

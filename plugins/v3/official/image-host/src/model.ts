@@ -103,6 +103,10 @@ export function parseEndpoint(value: string): URL | null {
   return url.protocol === "http:" && isLocalHost(url.hostname) ? url : null;
 }
 
+export function cleanKey(value: string): string {
+  return value.replace(/[\s\p{Cc}\p{Cf}]/gu, "");
+}
+
 export function cleanEndpoint(value: string): string {
   const url = parseEndpoint(value);
   return url ? url.origin : value;

@@ -40,6 +40,7 @@ function reasonOfThrown(error: unknown): FailureReason {
 }
 
 export async function putObject(fetch: FetchLike, request: PutRequest): Promise<URL> {
+  if (!/^[\x21-\x7e]+$/.test(request.keys.accessKeyId)) throw failure("auth");
   const url = objectUrl(request.config, request.key);
   const headers = signRequest({
     method: "PUT",
