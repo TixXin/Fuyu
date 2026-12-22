@@ -28,7 +28,7 @@ export async function saveSettingsChanges(changes: SettingChange[], complete: bo
 
 export const SETTINGS_SYNC_APPLIED_EVENT = "settings-sync-applied";
 
-export type SettingsSyncApplied = { keys: Record<string, unknown>; previous?: Record<string, unknown> };
+export type SettingsSyncApplied = { keys: Record<string, unknown>; previous?: Record<string, unknown>; removed?: string[] };
 
 export function onSettingsSyncApplied(handler: (applied: SettingsSyncApplied) => void): Promise<UnlistenFn> {
   return listen<SettingsSyncApplied>(SETTINGS_SYNC_APPLIED_EVENT, (event) => handler(event.payload));

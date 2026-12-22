@@ -20,7 +20,7 @@ export type SettingsClientOptions = {
   clearTimer?: (id: Timer) => void;
 };
 
-export type AppliedSettings = { keys: Record<string, unknown>; previous?: Record<string, unknown> };
+export type AppliedSettings = { keys: Record<string, unknown>; previous?: Record<string, unknown>; removed?: readonly string[] };
 
 export function createSettingsClient(options: SettingsClientOptions) {
   const setTimer = options.setTimer ?? ((callback, ms) => globalThis.setTimeout(callback, ms));
@@ -187,6 +187,9 @@ export function createSettingsClient(options: SettingsClientOptions) {
         const previous = applied.previous?.[key];
         const merged = mergeFields(options.read(key), typeof previous === "string" ? previous : null, value);
         if (merged !== null || (!pending.has(key) && !sending.has(key))) updates.set(key, merged ?? value);
+      }
+      for (const key of applied.removed ?? []) {
+        if (isBackupKey(key) && !pending.has(key) && !sending.has(key) && options.read(key) !== null) updates.set(key, null);
       }
       apply(updates);
       await running;

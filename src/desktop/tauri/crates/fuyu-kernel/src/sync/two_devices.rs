@@ -428,6 +428,55 @@ fn an_optional_group_stays_on_this_device_until_it_is_turned_on() {
     }
 }
 
+fn with_layout(theme: &str, layout: Option<Value>) -> Map<String, Value> {
+    let mut keys = settings_keys(theme, false, 500, json!([]));
+    if let Some(layout) = layout {
+        keys.insert("fuyu-collapsed-items".into(), Value::String(layout.to_string()));
+    }
+    keys
+}
+
+#[test]
+fn a_layout_put_back_to_the_default_stays_that_way_on_both_devices() {
+    let (folder, mut a, mut b) = pair("reset-key");
+    let layout = || Some(json!({ "order": ["music", "timer"] }));
+    let key = "fuyu-collapsed-items";
+    a.set_settings(with_layout("dark", layout()));
+    b.set_settings(with_layout("dark", None));
+    for device in [&mut a, &mut b] {
+        device.settings.groups = vec!["collapsedItems".into()];
+    }
+    settle(&folder, &mut a, &mut b);
+    assert!(b.settings.local.keys.contains_key(key));
+
+    a.clock.wall += 60_000;
+    a.set_settings(with_layout("dark", None));
+    settle(&folder, &mut a, &mut b);
+    assert!(!a.settings.local.keys.contains_key(key), "the other device brought the old layout back");
+    assert!(!b.settings.local.keys.contains_key(key), "the reset did not reach the other device");
+    let pushed = fs::read_to_string(folder.join("fuyu-sync/devices/devb/settings.json")).expect("pushed settings");
+    assert!(pushed.contains("key:fuyu-collapsed-items"), "{pushed}");
+
+    b.clock.wall = a.clock.wall + 60_000;
+    b.set_settings(with_layout("dark", layout()));
+    settle(&folder, &mut b, &mut a);
+    assert!(a.settings.local.keys.contains_key(key), "a layout made after the reset has to come through");
+}
+
+#[test]
+fn a_reset_of_a_group_that_is_not_shared_stays_on_this_device() {
+    let (folder, mut a, mut b) = pair("reset-closed");
+    let key = "fuyu-collapsed-items";
+    a.set_settings(with_layout("dark", Some(json!({ "order": ["music"] }))));
+    b.set_settings(with_layout("dark", Some(json!({ "order": ["timer"] }))));
+    settle(&folder, &mut a, &mut b);
+    a.set_settings(with_layout("dark", None));
+    settle(&folder, &mut a, &mut b);
+    assert!(b.settings.local.keys.contains_key(key));
+    let pushed = fs::read_to_string(folder.join("fuyu-sync/devices/deva/settings.json")).expect("pushed settings");
+    assert!(!pushed.contains(key), "{pushed}");
+}
+
 #[test]
 fn removed_plugin_keys_are_neither_merged_nor_pushed() {
     let (folder, mut a, mut b) = pair("removed-keys");
