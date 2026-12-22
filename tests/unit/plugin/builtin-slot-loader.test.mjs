@@ -166,6 +166,8 @@ test("window root filters derive from single runner manifests and respect off sw
     assert.deepEqual([...desktopRunnerIdsFor([widgetId])], ["media.runner"]);
     assert.deepEqual([...desktopRunnerRootsFor([widgetId])], ["media"]);
   }
+  assert.deepEqual([...desktopRunnerIdsFor(["clipboard-recent", "shelf"])], ["clipboard.runner", "file-shelf.runner"]);
+  assert.deepEqual([...desktopRunnerRootsFor(["clipboard-recent", "shelf"])], ["clipboard", "file-shelf"]);
 
   calls.length = 0;
   assert.deepEqual([...sideDockRunnerIdsFor(["clipboard", "agents"], true)].sort(), ["agent-status.runner", "clipboard.runner", "screenshot.runner"]);

@@ -59,6 +59,8 @@ export const DesktopWidgetsRunners = memo(function DesktopWidgetsRunners({
       mode: "expanded",
       isTucked: false,
       quiet: true,
+      widgetsOnly: true,
+      ignoreShortcuts: true,
       barText: false,
       demo: DEMO_OFF,
       background: isLight ? "#f6f8fd" : "#0c0d12",

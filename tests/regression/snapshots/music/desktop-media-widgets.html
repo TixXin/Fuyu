@@ -53,8 +53,8 @@
                       <button aria-label="上一首" class="media-widget__button" title="上一首" type="button">
                         <svg aria-hidden="true" class="lucide lucide-skip-back" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
                       </button>
-                      <button aria-label="暂停" class="media-widget__button" data-main="true" title="暂停" type="button">
-                        <svg aria-hidden="true" class="lucide lucide-pause" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
+                      <button aria-label="播放" class="media-widget__button" data-main="true" title="播放" type="button">
+                        <svg aria-hidden="true" class="lucide lucide-play" fill="none" height="15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="15" xmlns="http://www.w3.org/2000/svg"></svg>
                       </button>
                       <button aria-label="下一首" class="media-widget__button" title="下一首" type="button">
                         <svg aria-hidden="true" class="lucide lucide-skip-forward" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="14" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -125,6 +125,129 @@
           <div aria-label="拉伸调整「歌词」尺寸" class="desktop-widget-card__resize-handle desktop-widget-card__resize-handle--nw" data-resize-dir="nw" role="separator"></div>
           <div aria-label="拉伸调整「歌词」尺寸" class="desktop-widget-card__resize-handle desktop-widget-card__resize-handle--se" data-resize-dir="se" role="separator"></div>
           <div aria-label="拉伸调整「歌词」尺寸" class="desktop-widget-card__resize-handle desktop-widget-card__resize-handle--sw" data-resize-dir="sw" role="separator"></div>
+        </div>
+        <div class="desktop-widget-card desktop-widget-card--solid" data-instance="clipboard-recent" data-material="solid" data-size="m" data-widget="clipboard-recent" style="left: 560px; top: 32px; width: 320px; height: 176px; --desktop-card-bg: rgba(3, 3, 3, 0.84)">
+          <div class="desktop-widget-card__bar">
+            <button aria-label="拖动「最近剪贴板」" class="desktop-widget-card__drag" title="拖动「最近剪贴板」" type="button">
+              <svg aria-hidden="true" class="lucide lucide-grip-horizontal" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+            </button>
+            <div class="desktop-widget-card__actions">
+              <button aria-expanded="false" aria-label="调整「最近剪贴板」外观与背景" class="desktop-widget-card__btn" data-action="appearance" title="调整「最近剪贴板」外观与背景" type="button">
+                <svg aria-hidden="true" class="lucide lucide-sliders-horizontal" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+              </button>
+              <button aria-label="再添加一个「最近剪贴板」" class="desktop-widget-card__btn" data-action="duplicate" title="再添加一个「最近剪贴板」" type="button">
+                <svg aria-hidden="true" class="lucide lucide-copy-plus" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+              </button>
+              <button aria-label="切换「最近剪贴板」大小" class="desktop-widget-card__btn" data-action="resize" title="切换「最近剪贴板」大小" type="button">
+                <svg aria-hidden="true" class="lucide lucide-maximize2 lucide-maximize-2" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+              </button>
+              <button aria-label="锁定位置" class="desktop-widget-card__btn" data-action="lock" title="锁定位置" type="button">
+                <svg aria-hidden="true" class="lucide lucide-lock-open" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+              </button>
+              <button aria-label="从桌面移除「最近剪贴板」" class="desktop-widget-card__btn" data-action="remove" title="从桌面移除「最近剪贴板」" type="button">
+                <svg aria-hidden="true" class="lucide lucide-x" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+              </button>
+            </div>
+          </div>
+          <div class="desktop-widget-card__body">
+            <div class="island-widget">
+              <div class="island-widget__head">
+                <svg aria-hidden="true" class="lucide lucide-clipboard-list island-widget__icon" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="island-widget__title">
+                  最近剪贴板
+                </span>
+                <span class="island-widget__aside">
+                  <button aria-label="打开剪贴板历史" class="island-widget-open" title="打开剪贴板历史" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-arrow-up-right" fill="none" height="12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="12" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </span>
+              </div>
+              <div class="island-widget__body">
+                <ul class="island-widget__list">
+                  <li>
+                    <button class="clipboard-widget__item" title="周五下午三点开会
+点击复制" type="button">
+                      周五下午三点开会
+                    </button>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </div>
+          <div aria-label="拉伸调整「最近剪贴板」尺寸" class="desktop-widget-card__resize-handle desktop-widget-card__resize-handle--n" data-resize-dir="n" role="separator"></div>
+          <div aria-label="拉伸调整「最近剪贴板」尺寸" class="desktop-widget-card__resize-handle desktop-widget-card__resize-handle--s" data-resize-dir="s" role="separator"></div>
+          <div aria-label="拉伸调整「最近剪贴板」尺寸" class="desktop-widget-card__resize-handle desktop-widget-card__resize-handle--e" data-resize-dir="e" role="separator"></div>
+          <div aria-label="拉伸调整「最近剪贴板」尺寸" class="desktop-widget-card__resize-handle desktop-widget-card__resize-handle--w" data-resize-dir="w" role="separator"></div>
+          <div aria-label="拉伸调整「最近剪贴板」尺寸" class="desktop-widget-card__resize-handle desktop-widget-card__resize-handle--ne" data-resize-dir="ne" role="separator"></div>
+          <div aria-label="拉伸调整「最近剪贴板」尺寸" class="desktop-widget-card__resize-handle desktop-widget-card__resize-handle--nw" data-resize-dir="nw" role="separator"></div>
+          <div aria-label="拉伸调整「最近剪贴板」尺寸" class="desktop-widget-card__resize-handle desktop-widget-card__resize-handle--se" data-resize-dir="se" role="separator"></div>
+          <div aria-label="拉伸调整「最近剪贴板」尺寸" class="desktop-widget-card__resize-handle desktop-widget-card__resize-handle--sw" data-resize-dir="sw" role="separator"></div>
+        </div>
+        <div class="desktop-widget-card desktop-widget-card--solid" data-instance="shelf" data-material="solid" data-size="m" data-widget="shelf" style="left: 560px; top: 240px; width: 320px; height: 176px; --desktop-card-bg: rgba(3, 3, 3, 0.84)">
+          <div class="desktop-widget-card__bar">
+            <button aria-label="拖动「文件中转」" class="desktop-widget-card__drag" title="拖动「文件中转」" type="button">
+              <svg aria-hidden="true" class="lucide lucide-grip-horizontal" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+            </button>
+            <div class="desktop-widget-card__actions">
+              <button aria-expanded="false" aria-label="调整「文件中转」外观与背景" class="desktop-widget-card__btn" data-action="appearance" title="调整「文件中转」外观与背景" type="button">
+                <svg aria-hidden="true" class="lucide lucide-sliders-horizontal" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+              </button>
+              <button aria-label="再添加一个「文件中转」" class="desktop-widget-card__btn" data-action="duplicate" title="再添加一个「文件中转」" type="button">
+                <svg aria-hidden="true" class="lucide lucide-copy-plus" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+              </button>
+              <button aria-label="切换「文件中转」大小" class="desktop-widget-card__btn" data-action="resize" title="切换「文件中转」大小" type="button">
+                <svg aria-hidden="true" class="lucide lucide-maximize2 lucide-maximize-2" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+              </button>
+              <button aria-label="锁定位置" class="desktop-widget-card__btn" data-action="lock" title="锁定位置" type="button">
+                <svg aria-hidden="true" class="lucide lucide-lock-open" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+              </button>
+              <button aria-label="从桌面移除「文件中转」" class="desktop-widget-card__btn" data-action="remove" title="从桌面移除「文件中转」" type="button">
+                <svg aria-hidden="true" class="lucide lucide-x" fill="none" height="11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" viewBox="0 0 24 24" width="11" xmlns="http://www.w3.org/2000/svg"></svg>
+              </button>
+            </div>
+          </div>
+          <div class="desktop-widget-card__body">
+            <div class="island-widget shelf-widget">
+              <div class="island-widget__head">
+                <svg aria-hidden="true" class="lucide lucide-folder-input island-widget__icon" fill="none" height="13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="13" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="island-widget__title">
+                  文件中转
+                </span>
+                <span class="island-widget__aside">
+                  1
+                  <button aria-label="打开文件中转" class="island-widget-open" title="打开文件中转" type="button">
+                    <svg aria-hidden="true" class="lucide lucide-arrow-up-right" fill="none" height="12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="12" xmlns="http://www.w3.org/2000/svg"></svg>
+                  </button>
+                </span>
+              </div>
+              <div class="island-widget__body">
+                <ul class="island-widget__list shelf-widget__list">
+                  <li class="shelf-widget__row">
+                    <button class="shelf-widget__item" title="C:\示例\季度报告.pdf
+拖出到别的应用，双击打开" type="button">
+                      <span aria-hidden="true" class="island-list-row__lead shelf-item__icon shelf-item__icon--text">
+                        <svg aria-hidden="true" class="lucide lucide-file-text" fill="none" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24" width="16" xmlns="http://www.w3.org/2000/svg"></svg>
+                      </span>
+                      <span>
+                        季度报告.pdf
+                      </span>
+                    </button>
+                    <button aria-label="在文件夹中显示" class="shelf-widget__reveal" title="在文件夹中显示" type="button">
+                      <svg aria-hidden="true" class="lucide lucide-folder-open" fill="none" height="12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="12" xmlns="http://www.w3.org/2000/svg"></svg>
+                    </button>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </div>
+          <div aria-label="拉伸调整「文件中转」尺寸" class="desktop-widget-card__resize-handle desktop-widget-card__resize-handle--n" data-resize-dir="n" role="separator"></div>
+          <div aria-label="拉伸调整「文件中转」尺寸" class="desktop-widget-card__resize-handle desktop-widget-card__resize-handle--s" data-resize-dir="s" role="separator"></div>
+          <div aria-label="拉伸调整「文件中转」尺寸" class="desktop-widget-card__resize-handle desktop-widget-card__resize-handle--e" data-resize-dir="e" role="separator"></div>
+          <div aria-label="拉伸调整「文件中转」尺寸" class="desktop-widget-card__resize-handle desktop-widget-card__resize-handle--w" data-resize-dir="w" role="separator"></div>
+          <div aria-label="拉伸调整「文件中转」尺寸" class="desktop-widget-card__resize-handle desktop-widget-card__resize-handle--ne" data-resize-dir="ne" role="separator"></div>
+          <div aria-label="拉伸调整「文件中转」尺寸" class="desktop-widget-card__resize-handle desktop-widget-card__resize-handle--nw" data-resize-dir="nw" role="separator"></div>
+          <div aria-label="拉伸调整「文件中转」尺寸" class="desktop-widget-card__resize-handle desktop-widget-card__resize-handle--se" data-resize-dir="se" role="separator"></div>
+          <div aria-label="拉伸调整「文件中转」尺寸" class="desktop-widget-card__resize-handle desktop-widget-card__resize-handle--sw" data-resize-dir="sw" role="separator"></div>
         </div>
       </div>
     </div>

@@ -32,18 +32,19 @@ type RunnerProps = {
   accent: string | null;
   openIslandPage: (page: "music") => void;
   openExternalPage?: (page: "music") => void;
+  widgetsOnly?: boolean;
 };
 
 const runnerSlot = defineSlot<RunnerProps>("island.runner/v1");
 
-function MediaRunner({ mode, barMode = mode, isTucked, page, barText, settings, setSettings, features, demo, background, accent, openIslandPage, openExternalPage }: RunnerProps) {
+function MediaRunner({ mode, barMode = mode, isTucked, page, barText, settings, setSettings, features, demo, background, accent, openIslandPage, openExternalPage, widgetsOnly = false }: RunnerProps) {
   const t = useTranslation();
   const live = useMediaState(settings.musicEnabled);
   const demoState = useMemo(() => (demo.active ? demoMediaState(t.onboarding.demo, demo.startedAt) : null), [demo.active, demo.startedAt, t]);
   const media = useMemo(() => (demoState && live.mediaState.playbackStatus !== "playing" ? { ...live, mediaState: demoState } : live), [demoState, live]);
   const { mediaState, runMediaCommand } = media;
   const lyricWidgets = useLyricWidgetsShown();
-  const { lyrics, lyricLine } = useIslandLyrics(settings, mediaState, { page, barShown: barMode === "collapsed" && !isTucked && barText, widget: lyricWidgets });
+  const { lyrics, lyricLine } = useIslandLyrics(settings, mediaState, { page, barShown: barMode === "collapsed" && !isTucked && barText, widget: lyricWidgets, island: !widgetsOnly });
   const waveformVisible = !isTucked && (barMode === "collapsed" || (mode === "expanded" && page === "music" && !lyrics.lines));
   useAudioLevel(
     live.applyAudioLevel,
@@ -58,7 +59,7 @@ function MediaRunner({ mode, barMode = mode, isTucked, page, barText, settings, 
   const sideLyric = settings.sideHeightMode !== "content" && Boolean(lyricLine?.text);
   const centerLyric = settings.lyricsIslandCenter;
   usePublishTrackArt(live.mediaState, settings.musicEnabled);
-  const alignPosition = useTaskbarLyricsLink(settings, () => (openExternalPage ?? openIslandPage)("music"), media.alignPosition);
+  const alignPosition = useTaskbarLyricsLink(settings, widgetsOnly ? null : () => (openExternalPage ?? openIslandPage)("music"), media.alignPosition);
   const onLyricsViewChange = useCallback((patch: LyricsViewPatch) => {
     setSettings?.((current) => ({ ...current, ...patch }));
   }, [setSettings]);

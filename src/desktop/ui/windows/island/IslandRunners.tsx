@@ -40,6 +40,8 @@ export type IslandRunnerProps = {
   features: IslandFeatures;
   openIslandPage: (page: IslandPage) => void;
   openExternalPage?: (page: IslandPage) => void;
+  widgetsOnly?: boolean;
+  ignoreShortcuts?: boolean;
   setPage: (page: IslandPage) => void;
   isPeeking: boolean;
   minimizeToEdge: () => void;

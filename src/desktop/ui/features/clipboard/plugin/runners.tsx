@@ -14,9 +14,12 @@ type RunnerProps = {
   quiet: boolean;
   openIslandPage: (page: "clipboard") => void;
   collapseIsland: () => void;
+  ignoreShortcuts?: boolean;
 };
 
 const runnerSlot = defineSlot<RunnerProps>("island.runner/v1");
+
+const ignore = () => undefined;
 
 function useToggle({ mode, page, openIslandPage, collapseIsland }: RunnerProps) {
   const toggledAt = useRef(0);
@@ -44,10 +47,10 @@ function useShortcutKey(enabled: boolean, shortcut: string, toggle: () => void) 
 
 function ClipboardRunner(props: RunnerProps) {
   const toggle = useToggle(props);
-  const clipboard = useClipboardHistory(toggle);
+  const clipboard = useClipboardHistory(props.ignoreShortcuts ? ignore : toggle);
   const copyCard = useClipboardCopyCard(!props.quiet);
   const { settings } = clipboard.clipboardHistory;
-  useShortcutKey(settings.enabled && settings.shortcutEnabled, settings.shortcut, toggle);
+  useShortcutKey(!props.ignoreShortcuts && settings.enabled && settings.shortcutEnabled, settings.shortcut, toggle);
   const { openIslandPage } = props;
   const openPage = useCallback(() => openIslandPage("clipboard"), [openIslandPage]);
   clipboardIsland.useProvide(useMemo(() => ({ clipboard, copyCard, openPage }), [clipboard, copyCard, openPage]));
