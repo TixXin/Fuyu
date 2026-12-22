@@ -3,6 +3,22 @@
   place-content: center;
 }
 
+.sys-launcher__problem {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  padding: 8px 10px;
+  overflow: auto;
+  color: var(--text-1, #fff);
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: start;
+  background: var(--popover-fill, var(--color-surface-dark));
+  border: 0;
+  border-radius: inherit;
+  cursor: pointer;
+}
+
 .sys-launcher__cell {
   position: relative;
   width: var(--launcher-tile, 40px);

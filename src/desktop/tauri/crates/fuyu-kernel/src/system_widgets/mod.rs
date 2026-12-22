@@ -3,6 +3,7 @@ pub mod battery;
 pub mod commands;
 pub mod launch;
 pub mod memory_apps;
+pub mod network_apps;
 mod stats;
 
 use std::{

@@ -88,6 +88,7 @@ export type ErrorCode =
   | "ccConnect.unpack"
   | "ccConnect.notAt"
   | "ccConnect.networkPath"
+  | "ccConnect.newer"
   | "ccConnect.notFound"
   | "ccConnect.notFoundRun"
   | "ccConnect.notDownloaded"
@@ -342,6 +343,8 @@ export type ErrorCode =
   | "quickLaunch.target"
   | "quickLaunch.failed"
   | "quickLaunch.notApp"
+  | "quickLaunch.network"
+  | "quickLaunch.tempFolder"
   | "systemLevels.audioOutput"
   | "systemLevels.volume"
   | "systemLevels.brightness"
@@ -590,6 +593,7 @@ export const zhCN: ErrorsText = {
     "ccConnect.unpack": "解压 cc-connect 失败。",
     "ccConnect.notAt": ({ path }) => `找不到 cc-connect 程序：${path}`,
     "ccConnect.networkPath": ({ path }) => `cc-connect 需要放在这台电脑上，不能用网络共享里的程序：${path}`,
+    "ccConnect.newer": ({ version, path, pinned }) => `已经装了更新的 cc-connect ${version}（${path}），没有换成 ${pinned}。要用它，就把填写的 cc-connect 路径清空，或改成这个位置。`,
     "ccConnect.notFound": "找不到 cc-connect 程序，请在插件里填写它的路径。",
     "ccConnect.notFoundRun": "找不到 cc-connect 程序，请先下载或填写路径。",
     "ccConnect.notDownloaded": "找不到 cc-connect 程序，请先下载。",
@@ -844,6 +848,8 @@ export const zhCN: ErrorsText = {
     "quickLaunch.target": "不认识这个快捷启动项。",
     "quickLaunch.failed": "没能打开这个程序。",
     "quickLaunch.notApp": "这不是能打开的应用，可能已经卸载或移走了。",
+    "quickLaunch.network": "这个程序在网络共享里，能改那个共享的人都能换掉它。只有你自己能从快捷启动里打开它，插件不能。",
+    "quickLaunch.tempFolder": "这个程序在系统的临时文件夹里，任何下载或程序都能往那里放文件，所以浮屿不打开它。把它移到别的文件夹，再重新添加。",
     "systemLevels.audioOutput": "没能切换音频输出设备。",
     "systemLevels.volume": "没能调整系统音量。",
     "systemLevels.brightness": "没能调整屏幕亮度。",
@@ -1089,6 +1095,7 @@ export const en: ErrorsText = {
     "ccConnect.unpack": "Could not unpack cc-connect.",
     "ccConnect.notAt": ({ path }) => `cc-connect is not at ${path}`,
     "ccConnect.networkPath": ({ path }) => `cc-connect has to be on this computer, not on a network share: ${path}`,
+    "ccConnect.newer": ({ version, path, pinned }) => `A newer cc-connect ${version} is already installed at ${path}, so it was not replaced by ${pinned}. To use it, clear the cc-connect path you filled in, or point it there.`,
     "ccConnect.notFound": "cc-connect was not found; fill in its path in the plugin's settings.",
     "ccConnect.notFoundRun": "cc-connect was not found; download it or fill in its path first.",
     "ccConnect.notDownloaded": "cc-connect was not found; download it first.",
@@ -1343,6 +1350,8 @@ export const en: ErrorsText = {
     "quickLaunch.target": "Unknown quick launch item.",
     "quickLaunch.failed": "Could not open the program.",
     "quickLaunch.notApp": "This isn't an app that can be opened. It may have been uninstalled or moved.",
+    "quickLaunch.network": "This program is on a network share, where anyone who can change that share can replace it. Only you can open it, from quick launch; plugins cannot.",
+    "quickLaunch.tempFolder": "This program is in the system's temporary folder, where any download or program can leave files, so Fuyu does not open it. Move it to another folder and add it again.",
     "systemLevels.audioOutput": "Could not switch the audio output device.",
     "systemLevels.volume": "Could not change the system volume.",
     "systemLevels.brightness": "Could not change the screen brightness.",
