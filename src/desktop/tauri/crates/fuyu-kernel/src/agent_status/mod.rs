@@ -273,7 +273,7 @@ pub fn clear_agent_status_in(app_dir: &Path, provider: &str) -> Result<AgentStat
     persisted.updated_at = now;
     let content = serde_json::to_string_pretty(&persisted)
         .map_err(|error| format!("Failed to serialize agent status: {error}"))?;
-    write_text_file(&status_path, &content)?;
+    write_private_text_file(&status_path, &content)?;
     env::notify_host_changed();
 
     Ok(agent_status_snapshot_from_persisted(
@@ -450,6 +450,14 @@ pub fn install_agent_hook_scripts(app_dir: &Path) -> Result<(), String> {
 }
 
 pub fn write_text_file(path: &Path, content: &str) -> Result<(), String> {
+    write_with(path, content, fuyu_base::fs_write::replace_file_keeping_mode)
+}
+
+pub fn write_private_text_file(path: &Path, content: &str) -> Result<(), String> {
+    write_with(path, content, fuyu_base::fs_write::replace_file)
+}
+
+fn write_with(path: &Path, content: &str, replace: fn(&Path, &[u8]) -> std::io::Result<()>) -> Result<(), String> {
     if let Ok(target) = fs::read_link(path) {
         return Err(format!(
             "{} is a symlink to {}; the island does not change it. Change that file yourself",
@@ -462,7 +470,7 @@ pub fn write_text_file(path: &Path, content: &str) -> Result<(), String> {
             .map_err(|error| format!("Failed to create {}: {error}", parent.display()))?;
     }
 
-    fuyu_base::fs_write::replace_file_keeping_mode(path, content.as_bytes())
+    replace(path, content.as_bytes())
         .map_err(|error| format!("Failed to replace {}: {error}", path.display()))
 }
 

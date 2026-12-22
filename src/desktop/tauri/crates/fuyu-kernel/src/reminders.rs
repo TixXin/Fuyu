@@ -201,7 +201,7 @@ impl ReminderQueue {
             }
             keep
         });
-        self.snoozed.retain(|(_, entry)| entry.source != source || reminders.iter().any(|wanted| wanted.id == entry.id));
+        self.snoozed.retain(|(_, entry)| entry.source != source && !reminders.iter().any(|wanted| wanted.id == entry.id));
         for reminder in reminders {
             self.place(Reminder { source: source.to_owned(), ..reminder });
         }

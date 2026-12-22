@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { open } from "./actionsHostKit.mjs";
+import { LOOKUP, open } from "./actionsHostKit.mjs";
 
 const NOTE = { format: 1, id: "local/note0001", title: "Note", accepts: { input: "none" }, steps: [{ type: "show", text: "one" }] };
 const TYPE_IT = { format: 1, id: "local/typeit01", title: "Type it", accepts: { input: "none" }, steps: [{ type: "paste", text: "hello" }] };
@@ -74,4 +74,23 @@ test("the confirmation names the plugin behind content the user has not agreed t
   assert.deepEqual(changed.confirm.by, { plugin: "@ann/one", name: null, changed: true });
   await actions.save({ doc: edited(TYPE_IT, "mine") });
   assert.equal((await ann("run", { id: TYPE_IT.id })).confirm?.by, undefined, "the user's own content names nobody");
+});
+
+test("a damaged file stays the user's whatever the letter case of its name, until the user removes it", async () => {
+  const { actions, ann, actionsDir } = await openPlugins({ "Local~Note0001.fuyu-action.json": "{ nope", "local~typeit01.FUYU-ACTION.JSON": "{ nope" });
+  await assert.rejects(ann("save", { doc: NOTE }), { code: "not-owner" });
+  await assert.rejects(ann("save", { doc: TYPE_IT }), { code: "not-owner" });
+  assert.equal(readFileSync(join(actionsDir, "Local~Note0001.fuyu-action.json"), "utf8"), "{ nope");
+  assert.deepEqual(await actions.remove({ id: "local/Note0001" }), { removed: true });
+  assert.deepEqual((await actions.list({})).broken.map((item) => item.id), ["local/typeit01"]);
+  await ann("save", { doc: NOTE });
+});
+
+test("content a plugin rewrote is not announced as a first run", async () => {
+  const { ann } = await openPlugins();
+  await ann("save", { doc: LOOKUP });
+  await ann("save", { doc: { ...LOOKUP, params: [], steps: [{ type: "http", method: "GET", url: "https://other.example/data" }] } });
+  const asked = await ann("run", { id: LOOKUP.id, input: "x" });
+  assert.equal(asked.confirm.by.changed, true);
+  assert.equal(asked.confirm.reason, "changed");
 });

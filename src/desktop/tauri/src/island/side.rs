@@ -3,10 +3,10 @@ use tauri::{Monitor, PhysicalPosition, WebviewWindow};
 use super::bottom_edge;
 use super::edge;
 use super::geometry::{
-    apply_stage_geometry, island_rect, monitor_for_island_position, stage_width, SIDE_COLUMN_MAX_HEIGHT,
+    apply_stage_geometry, island_rect, stage_width, SIDE_COLUMN_MAX_HEIGHT,
     SIDE_COLUMN_MIN_HEIGHT,
 };
-use super::position_screen::mark_of;
+use super::position_screen::{mark_of, monitor_under, on_its_screen};
 use super::screen;
 use super::state::{mutate_window_state, read_window_state, Edge, IslandMode, IslandPosition, IslandWindowState};
 use super::top_edge;
@@ -126,11 +126,11 @@ pub(super) fn snap_after_drag(window: &WebviewWindow, position: IslandPosition, 
     } else {
         position
     };
-    top_edge::snap_to_top(window, position)
+    on_its_screen(window, top_edge::snap_to_top(window, position))
 }
 
 fn snap_to_side(window: &WebviewWindow, position: IslandPosition, state: IslandWindowState) -> Option<IslandPosition> {
-    let monitor = monitor_for_island_position(window, position).ok().flatten()?;
+    let monitor = monitor_under(window, position)?;
     let scale = screen::monitor_scale(&monitor);
     let stage_width = stage_width() * scale;
     let rect = island_rect(position.x as f64, position.y as f64, stage_width, bottom_edge::window_height(window), state);

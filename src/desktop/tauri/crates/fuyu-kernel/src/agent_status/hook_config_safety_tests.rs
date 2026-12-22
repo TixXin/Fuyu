@@ -179,9 +179,11 @@ fn a_block_without_its_end_leaves_the_other_fuyu_block_whole() {
         let install = || install_codex_status_hooks(&path, env.running_script, env.status_script, false).unwrap();
         let state = |text: &str| codex_hooks_state(Some(text), env.running_script, env.status_script, Some(false));
         install();
+        let block_of = |text: &str| text[text.find("# BEGIN Fuyu Agent Status Hooks").unwrap()..text.find(hooks_end).unwrap()].to_string();
         let hooks = fs::read_to_string(&path).unwrap().replace(hooks_end, &format!("{trust}\n\n{hooks_end}"));
 
-        for after in [mcp.clone(), format!("{mcp}\n[tui]\ntheme = \"dark\"\n")] {
+        let mine = "\n# 我的备注\n[hooks.state.'mine:stop:0:0']\ntrusted_hash = \"sha256:2\"\n\n# note\n[tui]\ntheme = \"dark\"\n\n# last\n";
+        for after in [mcp.clone(), format!("{mcp}\n[tui]\ntheme = \"dark\"\n"), format!("{mcp}\n# only a note\n"), format!("{mcp}{mine}")] {
             let broken = format!("model = \"gpt-5\"\n\n{}\n{after}", hooks.replace(hooks_end, ""));
             fs::write(&path, &broken).unwrap();
             install();
@@ -189,6 +191,10 @@ fn a_block_without_its_end_leaves_the_other_fuyu_block_whole() {
             assert!(repaired.contains(&after), "{repaired}");
             assert_eq!(repaired.matches("# BEGIN Fuyu MCP").count(), 1);
             assert_eq!(repaired.matches(trust).count(), 1);
+            assert_eq!(repaired.matches("[hooks.state.").count(), after.matches("[hooks.state.").count() + 1);
+            assert!(!block_of(&repaired).contains("sha256:2"), "{repaired}");
+            uninstall_codex_status_hooks(&path).unwrap();
+            assert_eq!(fs::read_to_string(&path).unwrap(), format!("model = \"gpt-5\"\n\n{after}"));
             assert_eq!((state(&repaired), state_codex(&repaired, Some(&server))), (HookInstallState::Current, McpState::Installed));
 
             fs::write(&path, &broken).unwrap();
@@ -197,12 +203,15 @@ fn a_block_without_its_end_leaves_the_other_fuyu_block_whole() {
         }
 
         for start in [mcp.replace("# END Fuyu MCP\n", ""), mcp.replace("# END Fuyu MCP\n", "").replace("# BEGIN Fuyu MCP\n", "")] {
-            let broken = format!("{start}\n{hooks}\n");
-            let removed = uninstalled_codex(&broken);
-            assert_eq!(removed, format!("{hooks}\n"));
-            let repaired = installed_codex(&broken, &server);
-            assert!(repaired.contains(&hooks), "{repaired}");
-            assert_eq!((state(&repaired), state_codex(&repaired, Some(&server))), (HookInstallState::Current, McpState::Installed));
+            for mine in ["", mine] {
+                let after = format!("{hooks}\n{mine}");
+                let broken = format!("{start}\n{after}");
+                assert_eq!(uninstalled_codex(&broken), after);
+                let repaired = installed_codex(&broken, &server);
+                assert!(repaired.starts_with(&after), "{repaired}");
+                assert_eq!(uninstalled_codex(&repaired), after);
+                assert_eq!((state(&repaired), state_codex(&repaired, Some(&server))), (HookInstallState::Current, McpState::Installed));
+            }
         }
     });
     fs::remove_dir_all(&home).unwrap();
@@ -241,6 +250,29 @@ fn hooks_the_user_wrote_inside_our_blocks_are_kept() {
 }
 
 #[test]
+fn notes_the_user_left_next_to_our_tables_are_kept() {
+    use super::mcp_config::{codex_block, uninstalled_codex, McpServer};
+
+    let home = temp_home("own-notes");
+    let path = home.join("config.toml");
+    let mine = "# 我的备注\n[tui]\ntheme = \"dark\"\n\n# last\n";
+    let mcp = codex_block(&McpServer { command: "fuyu".into(), args: vec!["mcp".into()] });
+    with_env(&home, |env| {
+        install_codex_status_hooks(&path, env.running_script, env.status_script, false).unwrap();
+        let hooks = fs::read_to_string(&path).unwrap();
+        for end in ["# END Fuyu Agent Status Hooks\n", ""] {
+            fs::write(&path, format!("{}\n{mine}{end}", hooks.replace("# END Fuyu Agent Status Hooks", ""))).unwrap();
+            uninstall_codex_status_hooks(&path).unwrap();
+            assert_eq!(fs::read_to_string(&path).unwrap(), mine);
+        }
+    });
+    for end in ["# END Fuyu MCP\n", ""] {
+        assert_eq!(uninstalled_codex(&format!("{}\n{mine}{end}", mcp.replace("# END Fuyu MCP\n", ""))), mine);
+    }
+    fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
 fn line_endings_are_read_before_the_old_hooks_are_taken_out() {
     let home = temp_home("codex-crlf-only");
     let path = home.join("config.toml");
@@ -259,6 +291,27 @@ fn line_endings_are_read_before_the_old_hooks_are_taken_out() {
     fs::remove_dir_all(&home).unwrap();
 }
 
+#[cfg(unix)]
+fn mode_of(path: &Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+    fs::metadata(path).unwrap().permissions().mode() & 0o777
+}
+
+#[cfg(unix)]
+#[test]
+fn the_islands_own_files_are_owner_only_again_while_other_programs_keep_theirs() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = temp_home("own-mode");
+    let path = home.join("agent-status.json");
+    for (write, expected) in [(super::write_text_file as fn(&Path, &str) -> Result<(), String>, 0o644), (super::write_private_text_file, 0o600)] {
+        fs::write(&path, "old").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+        write(&path, "new").unwrap();
+        assert_eq!(mode_of(&path), expected);
+    }
+    fs::remove_dir_all(&home).unwrap();
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn the_status_script_does_not_use_the_islands_temporary_file() {
@@ -274,6 +327,7 @@ fn the_status_script_does_not_use_the_islands_temporary_file() {
         .output()
         .unwrap();
     assert!(ran.status.success());
+    assert_eq!(mode_of(&home.join("agent-status.json")), 0o600);
     let status: Value = serde_json::from_str(&fs::read_to_string(home.join("agent-status.json")).unwrap()).unwrap();
     assert_eq!(status["codex"]["phase"], json!("completed"));
     fs::remove_dir_all(&home).unwrap();

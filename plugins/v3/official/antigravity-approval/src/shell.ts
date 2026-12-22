@@ -15,6 +15,7 @@ export interface Token {
   expands: boolean;
   splits: boolean;
   globs: boolean;
+  notes: boolean;
 }
 
 export interface Words {
@@ -49,7 +50,8 @@ const FOLDER_VARIABLE = /^\$(?:HOME|PWD|\{HOME\}|\{PWD\})(?=[/"])/;
 const ERRORS_TO_OUTPUT = /^2>&1(?=[\s;|&]|$)/;
 const ERRORS_DROPPED = /^2>\/dev\/null(?=[\s;|&]|$)/;
 const HISTORY = /^![^\s=("]/;
-const CMD_VARIABLE = /%(?:[A-Za-z_][\w() ]*:[^%]*|[A-Z_][A-Z_0-9()]{2,})%/;
+const CMD_VARIABLE = /%(?:[A-Za-z_][\w() ]*:[^%]*|[A-Za-z_][^\s%:"'&|<>]+|=[^%\s]*)%/;
+const AFTER_QUOTE = /^[\s;|&]?$/;
 const CMD_CARET = /^\^[&|<>"\r\n]/;
 
 function hasControlCharacter(command: string): boolean {
@@ -82,7 +84,7 @@ export function scanCommand(command: string, platform: string = process.platform
   let current = "";
   let quote: Quote = null;
   let piped = false;
-  let unsafe = hasControlCharacter(command) || (windows && (LOOKALIKE_QUOTES.test(command) || LONG_DASH.test(command) || CMD_VARIABLE.test(command)));
+  let unsafe = hasControlCharacter(command) || (windows && (LOOKALIKE_QUOTES.test(command) || LONG_DASH.test(command) || CMD_VARIABLE.test(command))) || (!windows && command.includes("\r"));
   const flush = (separator: "|" | ";" | "") => {
     const text = /\\\s+$/.test(current) ? current.trimStart() : current.trim();
     current = "";
@@ -106,7 +108,10 @@ export function scanCommand(command: string, platform: string = process.platform
     if (quote === "'") {
       if (ch === "\\" && next === "'") unsafe = true;
       if (windows && (/[&|<>"]/.test(ch) || CMD_CARET.test(command.slice(i)))) unsafe = true;
-      if (ch === "'") quote = null;
+      if (ch === "'") {
+        quote = null;
+        if (windows && !AFTER_QUOTE.test(next)) unsafe = true;
+      }
       current += ch;
       continue;
     }
@@ -119,7 +124,10 @@ export function scanCommand(command: string, platform: string = process.platform
         i += 1;
         continue;
       }
-      if (ch === '"') quote = null;
+      if (ch === '"') {
+        quote = null;
+        if (windows && !AFTER_QUOTE.test(next)) unsafe = true;
+      }
       current += ch;
       continue;
     }
@@ -134,7 +142,7 @@ export function scanCommand(command: string, platform: string = process.platform
       i += redirect.length - 1;
       continue;
     }
-    if (STRANGE_BLANKS.test(ch) || (ch === "\r" && next !== "\n")) unsafe = true;
+    if (STRANGE_BLANKS.test(ch) || (ch === "\r" && (next !== "\n" || /[ \t]/.test(command[i - 1] ?? "")))) unsafe = true;
     if (ch === "#" && startsWord(command, i) && COMMENT_SURPRISES.test(/^[^\r\n]*/.exec(command.slice(i))?.[0] ?? "")) unsafe = true;
     if (ch === "\\" && (next === "" || /[\r\n;|&<>]/.test(next))) unsafe = true;
     if (windows && CMD_CARET.test(command.slice(i))) unsafe = true;
@@ -167,7 +175,7 @@ export function readWords(part: string, rules: ShellRules): Words {
   let quote: Quote = null;
   let token: Token | null = null;
   let odd = false;
-  const word = (): Token => (token ??= { text: "", open: false, expands: false, splits: false, globs: false });
+  const word = (): Token => (token ??= { text: "", open: false, expands: false, splits: false, globs: false, notes: false });
   const expansion = (at: number, current: Token) => {
     if (!rules.expands) return;
     const rest = part.slice(at);
@@ -207,7 +215,9 @@ export function readWords(part: string, rules: ShellRules): Words {
       if (next !== "^") continue;
       i += 1;
     }
+    const starts = token === null;
     const current = word();
+    if (ch === "#" && starts) current.notes = true;
     if ((ch === "'" && rules.singleQuotes) || ch === '"') {
       quote = ch;
     } else if (ch === "\\" && rules.backslashEscapes) {

@@ -7,7 +7,7 @@ import { dockIslandTo } from "../../lib/settings/api";
 import type { IslandForm, IslandSettings, TaskbarLook } from "../../lib/settings/types";
 import { useIslandDockEdge } from "../settings/sections/useIslandDockEdge";
 import { useIslandTaskbar } from "../settings/sections/useIslandTaskbar";
-import { recenterForNotch, requestIslandPositionReset } from "../settings/storage";
+import { recenterForNotch, requestIslandPositionReset, requestNotchRecenter } from "../settings/storage";
 import "./IslandFormsPicker.css";
 
 const TOP_FORMS: readonly IslandForm[] = ["top", "pill", "notch"];
@@ -61,7 +61,8 @@ export function IslandFormsPicker({
     if (TOP_FORMS.includes(id as IslandForm)) {
       onSettingsChange({ ...settings, islandForm: id as IslandForm });
       if (!TOP_FORMS.includes(current as IslandForm) || (edge !== null && edge !== "top")) {
-        requestIslandPositionReset();
+        if (id === "notch") requestNotchRecenter();
+        else requestIslandPositionReset();
       } else if (fromUser) {
         recenterForNotch(id as IslandForm);
       }

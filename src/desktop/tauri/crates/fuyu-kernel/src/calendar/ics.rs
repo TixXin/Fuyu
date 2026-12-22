@@ -302,6 +302,10 @@ fn raw_events(text: &str) -> (String, Vec<RawEvent>) {
                 nested = 0;
                 events.extend(current.take());
             }
+            ("END", "VCALENDAR") => {
+                nested = 0;
+                events.extend(current.take());
+            }
             ("BEGIN", _) if current.is_some() => nested += 1,
             ("END", _) if current.is_some() && nested > 0 => nested -= 1,
             ("X-WR-CALNAME", _) if current.is_none() => {
@@ -339,6 +343,7 @@ fn raw_events(text: &str) -> (String, Vec<RawEvent>) {
             _ => {}
         }
     }
+    events.extend(current);
     for event in events.iter_mut().filter(|event| event.uid.is_empty()) {
         event.uid = stand_in_uid(event);
     }
@@ -358,18 +363,18 @@ enum Until {
 
 impl Until {
     fn parse(value: &str, tz: Tz, all_day: bool) -> Option<Self> {
-        let value = value.trim();
+        let value = value.trim().to_ascii_uppercase();
         if value.len() == 8 {
-            return NaiveDate::parse_from_str(value, "%Y%m%d").ok().map(Self::Day);
+            return NaiveDate::parse_from_str(&value, "%Y%m%d").ok().map(Self::Day);
         }
-        let naive = NaiveDateTime::parse_from_str(value.trim_end_matches('Z'), "%Y%m%dT%H%M%S").ok()?;
-        if all_day && naive.time() == NaiveTime::MIN {
-            return Some(Self::Day(naive.date()));
+        let utc = value.strip_suffix('Z');
+        let naive = NaiveDateTime::parse_from_str(utc.unwrap_or(&value), "%Y%m%dT%H%M%S").ok()?;
+        match (all_day, utc.is_some()) {
+            (true, true) => Some(Self::Day(utc_last_day(naive, tz))),
+            (true, false) => Some(Self::Day(naive.date())),
+            (false, true) => Some(Self::Instant(naive.and_utc().timestamp_millis())),
+            (false, false) => local_or_after_gap(naive, tz).map(|at| Self::Instant(at.timestamp_millis())),
         }
-        if value.ends_with('Z') {
-            return Some(Self::Instant(naive.and_utc().timestamp_millis()));
-        }
-        tz.from_local_datetime(&naive).latest().map(|at| Self::Instant(at.timestamp_millis()))
     }
 
     fn allows(self, at: &DateTime<Tz>) -> bool {
@@ -380,24 +385,39 @@ impl Until {
     }
 }
 
-fn split_until(rule: &str, tz: Tz, all_day: bool) -> (String, Option<Until>) {
-    let mut until = None;
+fn utc_last_day(until: NaiveDateTime, tz: Tz) -> NaiveDate {
+    let local = tz.from_utc_datetime(&until).naive_local();
+    let local_day_edge = local.time() == NaiveTime::MIN || (local.time() + Duration::seconds(1)) == NaiveTime::MIN;
+    if local_day_edge { local.date() } else { until.date() }
+}
+
+fn local_or_after_gap(naive: NaiveDateTime, tz: Tz) -> Option<DateTime<Tz>> {
+    let before_gap = Duration::hours(25);
+    tz.from_local_datetime(&naive).latest().or_else(|| tz.from_local_datetime(&(naive - before_gap)).latest().map(|at| at + before_gap))
+}
+
+fn split_until(rule: &str, tz: Tz, all_day: bool) -> Option<(String, Option<Until>)> {
+    let (mut until, mut readable) = (None, true);
     let parts: Vec<&str> = rule
         .split(';')
         .filter(|part| match part.split_once('=') {
             Some((key, value)) if key.trim().eq_ignore_ascii_case("UNTIL") => {
                 until = Until::parse(value, tz, all_day);
+                readable = until.is_some();
                 false
             }
             _ => true,
         })
         .collect();
-    (parts.join(";"), until)
+    readable.then(|| (parts.join(";"), until))
 }
 
 fn repeats(rule: &str, start: DateTime<Tz>, all_day: bool, length: Duration, from: DateTime<Utc>, to: DateTime<Utc>) -> Vec<DateTime<Tz>> {
     let tz = start.timezone();
-    let (rule, until) = split_until(rule, tz, all_day);
+    let Some((rule, until)) = split_until(rule, tz, all_day) else {
+        eprintln!("calendar: could not read when a repeating event ends, so only its first date is shown");
+        return vec![start];
+    };
     let Ok(set) = rule.parse::<RRule<Unvalidated>>().and_then(|rule| rule.build(start)) else {
         return vec![start];
     };

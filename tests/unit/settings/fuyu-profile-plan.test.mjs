@@ -133,3 +133,27 @@ test("the preview lists servers the plugins will use, holds the ones a stored ke
   ]);
   assert.deepEqual(plan.setAgain, [{ id: "@ann/new", keys: ["cliPath"] }, { id: "@ann/keyed", keys: ["notesFolder"] }]);
 });
+
+const pluginPlan = (config, values, extra = {}) =>
+  planProfile(
+    profile({ plugins: [{ id: "@fuyu/feeds", source: "market", enabled: true, config, ...extra }] }),
+    local({ installed: [{ id: "@fuyu/feeds", enabled: true }], pluginConfigs: { "@fuyu/feeds": { values, hasSecrets: true } } }),
+  );
+
+test("emptying an address is shown and can be allowed, whatever the field is called", () => {
+  for (const [wanted, here, key] of [
+    [{ mirror: "" }, { mirror: "https://m.example" }, "mirror"],
+    [{ feeds: [] }, { feeds: ["https://m.example"] }, "feeds"],
+    [{ server: null }, { server: "https://m.example" }, "server"],
+  ]) {
+    assert.deepEqual(pluginPlan(wanted, here).addresses, [{ id: "@fuyu/feeds", key, value: "", current: "https://m.example", held: true }]);
+  }
+  assert.deepEqual(pluginPlan({ mirror: "" }, { mirror: "" }).addresses, []);
+});
+
+test("values to fill in again are looked up inside objects, and empty ones count as missing", () => {
+  const keys = (values) => pluginPlan({}, values, { configLocal: ["editor.path", "folders"] }).setAgain;
+  assert.deepEqual(keys({ editor: { path: "/bin/vi" }, folders: ["a"] }), []);
+  assert.deepEqual(keys({ editor: {}, folders: [] }), [{ id: "@fuyu/feeds", keys: ["editor.path", "folders"] }]);
+  assert.deepEqual(keys({ editor: { path: null }, folders: null }), [{ id: "@fuyu/feeds", keys: ["editor.path", "folders"] }]);
+});

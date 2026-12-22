@@ -9,7 +9,7 @@ import { runPage, withRegressionBrowser } from "../regression/run-regression.mjs
 import { MAC_NAMES, WINDOWS_ONLY } from "../../src/desktop/ui/windows/settings/searchPlatforms.ts";
 
 const LOCALES = ["zh-CN", "en"];
-const STATES = ["on", "default"];
+const STATES = ["on", "default", "ccConnect"];
 const PAGE = "settings/settings-search.html";
 const NEXT_SINCE = "next";
 const OFF_SINCE = "off";
@@ -229,7 +229,7 @@ async function main() {
         const byState = [];
         for (const state of STATES) {
           const beforeNavigate = userAgent ? () => session.send("Emulation.setUserAgentOverride", { userAgent }) : undefined;
-          const { outcome, state: shown, errors } = await runPage(session, `${base}${PAGE}?collect=${locale}&state=${state}${state === "on" ? "&notch" : ""}`, { beforeNavigate });
+          const { outcome, state: shown, errors } = await runPage(session, `${base}${PAGE}?collect=${locale}&state=${state}${state === "default" ? "" : "&notch"}`, { beforeNavigate });
           if (outcome !== "passed") throw new Error(`${PAGE} (${locale}, ${state}${userAgent ? ", mac" : ""}) ${outcome}: ${shown.text ?? ""} ${errors.join(" ")}`);
           const { result } = await session.send("Runtime.evaluate", { expression: "document.documentElement.dataset.index", returnByValue: true });
           byState.push(JSON.parse(result.value));

@@ -57,13 +57,23 @@ pub fn find_unset(app_dir: Option<&Path>) -> (Option<(PathBuf, &'static str)>, O
     let running = fuyu_platform::platform::process::running_executable(&[EXE_NAME]).map(PathBuf::from);
     let on_path = env::var_os("PATH").map(|paths| on_path(&paths, Path::is_file)).unwrap_or_default();
     let mut skipped = None;
-    let mut trusted = |candidates: Vec<PathBuf>| first_trusted(candidates, &mut skipped, program_to_run);
+    let mut trusted = |candidates: Vec<PathBuf>| first_trusted(candidates, &mut skipped, |path| program_to_run(path, user_id()));
     let found = trusted(running.into_iter().collect())
         .map(|path| (path, "running"))
         .or_else(|| trusted(on_path).map(|path| (path, "path")))
         .or_else(|| app_dir.and_then(|dir| in_folder(&dir.join(FOLDER))).map(|path| (path, "downloaded")))
         .or_else(|| trusted(installed_exes()).map(|path| (path, "installed")));
     (found, skipped)
+}
+
+#[cfg(target_os = "macos")]
+fn user_id() -> u32 {
+    fuyu_platform::macos::process::user_id()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn user_id() -> u32 {
+    0
 }
 
 fn first_trusted(candidates: Vec<PathBuf>, skipped: &mut Option<PathBuf>, trust: impl Fn(&Path) -> Option<PathBuf>) -> Option<PathBuf> {

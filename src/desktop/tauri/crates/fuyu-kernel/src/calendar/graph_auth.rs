@@ -33,7 +33,7 @@ const FAIL_PAGE: &str = "<!doctype html><meta charset=utf-8><title>Fuyu</title><
 
 static BUSY: AtomicBool = AtomicBool::new(false);
 static CANCEL: AtomicBool = AtomicBool::new(false);
-static ACCESS: Mutex<BTreeMap<String, (String, Instant)>> = Mutex::new(BTreeMap::new());
+static ACCESS: Mutex<BTreeMap<String, (String, i64)>> = Mutex::new(BTreeMap::new());
 
 pub struct Access {
     pub token: String,
@@ -137,12 +137,24 @@ pub async fn post_form(url: String, body: String) -> Result<Value, UserError> {
     response.json::<Value>().await.map_err(|error| super::fetch::http_error(UserError::new("calendar.read", "Could not read the calendar."), error))
 }
 
+fn ends_at(now_ms: i64, lasts: Duration) -> i64 {
+    now_ms.saturating_add(i64::try_from(lasts.as_millis()).unwrap_or(i64::MAX))
+}
+
 pub async fn access_token<P, F>(id: &str, secret: &str, client_id: &str, post: P) -> Result<Access, UserError>
 where
     P: FnOnce(String, String) -> F,
     F: Future<Output = Result<Value, UserError>>,
 {
-    if let Some((token, _)) = lock(&ACCESS).get(id).cloned().filter(|(_, until)| until.saturating_duration_since(Instant::now()) > STALE_BEFORE) {
+    access_token_at(Utc::now().timestamp_millis(), id, secret, client_id, post).await
+}
+
+async fn access_token_at<P, F>(now_ms: i64, id: &str, secret: &str, client_id: &str, post: P) -> Result<Access, UserError>
+where
+    P: FnOnce(String, String) -> F,
+    F: Future<Output = Result<Value, UserError>>,
+{
+    if let Some((token, _)) = lock(&ACCESS).get(id).cloned().filter(|(_, until)| *until > ends_at(now_ms, STALE_BEFORE)) {
         return Ok(Access { token, rotated: None });
     }
     let refresh = refresh_of(secret).ok_or_else(reauth)?;
@@ -153,7 +165,7 @@ where
             forget_access(id);
         }
     })?;
-    lock(&ACCESS).insert(id.to_string(), (tokens.access.clone(), Instant::now() + tokens.lasts));
+    lock(&ACCESS).insert(id.to_string(), (tokens.access.clone(), ends_at(now_ms, tokens.lasts)));
     Ok(Access { token: tokens.access, rotated: tokens.refresh.filter(|new| *new != refresh) })
 }
 
@@ -290,7 +302,7 @@ pub async fn sign_in(open_url: impl FnOnce(String) -> Result<(), UserError>, dir
     let finished = finish(GRAPH_BASE, &client_id, &code, &redirect, &verifier, post_form).await.map_err(|error| sanitize(error, &code, &verifier))?;
     let id = format!("cal-{}", Utc::now().timestamp_millis());
     let dir = dir.to_path_buf();
-    let keep = (finished.access.clone(), Instant::now() + finished.lasts);
+    let keep = (finished.access.clone(), ends_at(Utc::now().timestamp_millis(), finished.lasts));
     let secret = secret_json(&finished.refresh);
     let source = tokio::task::spawn_blocking(move || {
         let mut saved = sources::read(&dir)?;

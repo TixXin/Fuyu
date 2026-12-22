@@ -129,6 +129,12 @@ mod tests {
     }
 
     #[test]
+    fn the_same_field_names_count_as_secrets_as_in_the_windows() {
+        let cases: Value = serde_json::from_str(CASES).expect("cases");
+        assert_eq!(json!(crate::sync::categories::settings::SECRET_WORDS), cases["secrets"]);
+    }
+
+    #[test]
     fn words_split_at_capitals_and_keep_abbreviations_whole() {
         assert_eq!(key_words("apiURL"), ["api", "url"]);
         assert_eq!(key_words("CLIPath"), ["cli", "path"]);

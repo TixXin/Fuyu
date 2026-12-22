@@ -590,6 +590,10 @@ pub fn is_settled(reminder: &Reminder, current_date: &str, todos: &[TodoItem]) -
     if !ALL_TODO_REMINDER_SOURCES.contains(&reminder.source.as_str()) {
         return false;
     }
+    let day = reminder.id.split(':').nth(1).filter(|day| is_date(day));
+    if reminder.source == WRAP_UP_REMINDER_SOURCE {
+        return day.is_some_and(|day| day < current_date || (day == current_date && todos.iter().all(|todo| todo.completed)));
+    }
     let due = reminder.id.strip_prefix(DUE_REMINDER_SOURCE).and_then(|rest| rest.strip_prefix(':'));
     let todo_id = match due {
         Some(rest) => rest.get(11..),
@@ -600,7 +604,7 @@ pub fn is_settled(reminder: &Reminder, current_date: &str, todos: &[TodoItem]) -
     };
     match todos.iter().find(|todo| todo.id == todo_id) {
         Some(todo) => todo.completed,
-        None => reminder.id.split(':').nth(1) == Some(current_date),
+        None => day.is_some_and(|day| day <= current_date),
     }
 }
 

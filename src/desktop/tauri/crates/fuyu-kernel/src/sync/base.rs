@@ -5,6 +5,7 @@ use super::layout::Doc;
 
 pub const DIR_NAME: &str = "sync-state";
 const STATE_FILE: &str = "state.json";
+const ENCRYPTED_TARGETS_FILE: &str = "sync-encrypted.json";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -61,6 +62,26 @@ pub fn forget_encryption(dir: &Path) -> Result<(), String> {
         return Ok(());
     }
     save_state(dir, &state)
+}
+
+pub fn retarget(home: &Path, previous: Option<&str>, next: Option<&str>) -> Result<(), String> {
+    let dir = home.join(DIR_NAME);
+    let path = home.join(ENCRYPTED_TARGETS_FILE);
+    let mut encrypted: BTreeMap<String, String> = fs::read(&path).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
+    if let Some(previous) = previous {
+        let changed = match load_state(&dir).encrypted_key_id {
+            Some(key_id) => encrypted.insert(previous.to_string(), key_id.clone()).as_ref() != Some(&key_id),
+            None => encrypted.remove(previous).is_some(),
+        };
+        if changed {
+            write(&path, &serde_json::to_vec_pretty(&encrypted).map_err(|error| error.to_string())?)?;
+        }
+    }
+    forget(&dir);
+    match next.and_then(|next| encrypted.remove(next)) {
+        Some(key_id) => save_state(&dir, &State { encrypted_key_id: Some(key_id), ..State::default() }),
+        None => Ok(()),
+    }
 }
 
 pub fn forget(dir: &Path) {

@@ -7,7 +7,7 @@ import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settingsD
 import { STORAGE_KEY, loadSettings } from "../../../src/desktop/ui/lib/settings/storage";
 import { useIslandSettings } from "../../../src/desktop/ui/lib/settings/useIslandSettings";
 import type { IslandSettings } from "../../../src/desktop/ui/lib/settings/types";
-import { ISLAND_NOTCH_CHANGED_EVENT, ISLAND_POSITION_CHANGED_EVENT } from "../../../src/desktop/ui/windows/island/api";
+import { ISLAND_NOTCH_CHANGED_EVENT, ISLAND_POSITION_CHANGED_EVENT, ISLAND_POSITION_CLEARED_EVENT } from "../../../src/desktop/ui/windows/island/api";
 import { trackIslandNotch } from "../../../src/desktop/ui/windows/island/notch";
 import { ISLAND_POSITION_STORAGE_KEY } from "../../../src/desktop/ui/windows/island/storage";
 import { useIslandWindow } from "../../../src/desktop/ui/windows/island/useIslandWindow";
@@ -19,7 +19,7 @@ const DRAGGED = { x: 420, y: 60 };
 const NOTCH = { width: 200, height: 32, simulated: false };
 const calls: { command: string; fitNotch?: boolean; marginY?: number }[] = [];
 let edge = "top";
-let dragStarts = true;
+let dragStarts: boolean | Promise<boolean> = true;
 
 localStorage.clear();
 localStorage.setItem(LOCALE_STORAGE_KEY, "zh-CN");
@@ -33,6 +33,14 @@ mockIPC((command, payload) => {
   if (command === "start_island_drag") return dragStarts;
   return command === "set_island_interaction" ? "disabled" : null;
 }, { shouldMockEvents: true });
+
+let listening: Promise<unknown> = Promise.resolve();
+const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (command: string, args?: { event?: string }, options?: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__;
+const nativeInvoke = internals.invoke;
+internals.invoke = async (command, args, options) => {
+  if (command === "plugin:event|listen" && args?.event === ISLAND_POSITION_CHANGED_EVENT) await listening;
+  return nativeInvoke(command, args, options);
+};
 
 const nativeSetItem = Storage.prototype.setItem;
 Storage.prototype.setItem = function setItem(key: string, newValue: string) {
@@ -153,11 +161,31 @@ async function runChecks() {
     check(!island.isPositionDetached, "岛没有真的拖起来时，刘海外框照样画着");
     dragStarts = true;
 
+    let answerDrag: (started: boolean) => void = () => {};
+    dragStarts = new Promise((resolve) => { answerDrag = resolve; });
+    await act(async () => { island.startIslandDrag(); });
+    await send(ISLAND_POSITION_CLEARED_EVENT, null);
+    await act(async () => { answerDrag(true); });
+    await wait(20);
+    check(!island.isPositionDetached, "刚拖起来就松手回到正中，拖动的回答晚到时，刘海外框照样画着");
+    dragStarts = true;
+    await send(ISLAND_POSITION_CHANGED_EVENT, DRAGGED);
+    await send(ISLAND_NOTCH_CHANGED_EVENT, { ...NOTCH });
+
     await act(async () => { islandRoot.unmount(); });
     firstFrames.length = 0;
+    let startListening: (value: unknown) => void = () => {};
+    listening = new Promise((resolve) => { startListening = resolve; });
+    const mounted = calls.length;
+    const interactions = () => calls.slice(mounted).filter(({ command }) => command === "set_island_interaction").length;
     islandRoot = createRoot(islandHost);
     await act(async () => { islandRoot.render(<StrictMode><Island /></StrictMode>); });
     check(firstFrames.length > 0 && !firstFrames.includes(true), "一开始就在刘海上时，第一帧就按刘海来画");
+    await wait(100);
+    const early = interactions();
+    startListening(null);
+    await until(() => interactions() > 0);
+    check(early === 0, "先听着位置变化再把存着的位置交给后端，写回的编号不会漏掉");
     await send(ISLAND_NOTCH_CHANGED_EVENT, null);
 
     await pick("pill");
@@ -174,8 +202,23 @@ async function runChecks() {
     from = calls.length;
     await pick("notch");
     check(await recentred(from), "岛贴在底部时在引导页选刘海，顺序也一样");
+    check(loadSettings().marginY === 14, "从底部切到刘海，也不动用户调的顶部间距");
     edge = "top";
     await send("island-edge-changed", "top");
+    await wait(100);
+
+    await pick("pill");
+    await wait(100);
+    const alreadyReset = resets();
+    from = calls.length;
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+    const releaseHidden = holdFrames();
+    await pick("notch");
+    await wait(100);
+    const hiddenLayout = calls.slice(from).find(({ command }) => command === "set_island_layout");
+    Reflect.deleteProperty(document, "visibilityState");
+    releaseHidden();
+    check(hiddenLayout?.fitNotch === true && resets() === alreadyReset, "岛在正中、藏在托盘里时选刘海，不等显示出来就换好形态");
     await wait(100);
 
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;

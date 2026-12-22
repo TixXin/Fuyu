@@ -9,9 +9,23 @@ const LOCAL_PATH: u32 = 0x1;
 const NETWORK_PATH: u32 = 0x2;
 const REMOTE_DRIVE: u32 = 4;
 const ENVIRONMENT_BLOCK: u32 = 0xa000_0001;
+const ITEM_FAMILY: u8 = 0x70;
+const ROOT_ITEM: u8 = 0x1f;
+const DRIVE_ITEM: u8 = 0x20;
+const NETWORK_ITEM: u8 = 0x40;
+const NETWORK_FOLDERS: [[u8; 16]; 2] = [
+    [0x1a, 0x0d, 0x2c, 0xf0, 0x21, 0xbe, 0x50, 0x43, 0x88, 0xb0, 0x73, 0x67, 0xfc, 0x96, 0xef, 0x3c],
+    [0x60, 0x2c, 0x8d, 0x20, 0xea, 0x3a, 0x69, 0x10, 0xa2, 0xd7, 0x08, 0x00, 0x2b, 0x30, 0x30, 0x9d],
+];
 const SOME_SHARE: &str = r"\\share";
 
-pub fn target(bytes: &[u8]) -> Option<PathBuf> {
+pub fn targets(bytes: &[u8]) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let _ = collect(bytes, &mut found);
+    found
+}
+
+fn collect(bytes: &[u8], found: &mut Vec<PathBuf>) -> Option<()> {
     if u32_at(bytes, 0)? as usize != HEADER {
         return None;
     }
@@ -19,51 +33,49 @@ pub fn target(bytes: &[u8]) -> Option<PathBuf> {
     let mut at = HEADER;
     if flags & HAS_ID_LIST != 0 {
         let length = u16_at(bytes, at)? as usize;
-        let list = bytes.get(at + 2..at + 2 + length)?;
-        if names_a_share(list) {
-            return Some(PathBuf::from(SOME_SHARE));
-        }
+        found.extend(items(bytes.get(at + 2..at + 2 + length)?).filter_map(place_of));
         at += 2 + length;
     }
-    let mut local = None;
     if flags & HAS_LINK_INFO != 0 {
         let length = u32_at(bytes, at)? as usize;
-        let info = bytes.get(at..at.checked_add(length)?)?;
-        match location(info)? {
-            Location::Share => return Some(PathBuf::from(SOME_SHARE)),
-            Location::Local(path) => local = Some(path),
-            Location::Unknown => {}
-        }
+        found.extend(location(bytes.get(at..at.checked_add(length)?)?));
         at += length;
     }
-    let expanded = environment_target(bytes, at, flags).map(|text| PathBuf::from(expand(&text)));
-    match expanded {
-        Some(path) if path.to_string_lossy().starts_with(r"\\") => Some(path),
-        other => local.map(PathBuf::from).or(other),
+    found.extend(environment_target(bytes, at, flags).map(|text| PathBuf::from(expand(&text))));
+    Some(())
+}
+
+fn items(mut list: &[u8]) -> impl Iterator<Item = &[u8]> {
+    std::iter::from_fn(move || {
+        let size = u16_at(list, 0)? as usize;
+        let item = list.get(2..size)?;
+        list = &list[size..];
+        Some(item)
+    })
+}
+
+fn place_of(item: &[u8]) -> Option<PathBuf> {
+    let kind = *item.first()?;
+    let is_network_folder = kind == ROOT_ITEM && item.get(2..18).is_some_and(|id| NETWORK_FOLDERS.iter().any(|folder| folder == id));
+    if is_network_folder || kind & ITEM_FAMILY == NETWORK_ITEM {
+        return Some(PathBuf::from(SOME_SHARE));
     }
+    let drive = item.get(1..4).filter(|_| kind & ITEM_FAMILY == DRIVE_ITEM)?;
+    (drive[0].is_ascii_alphabetic() && drive[1..] == *br":\").then(|| PathBuf::from(narrow(drive)))
 }
 
-enum Location {
-    Share,
-    Local(String),
-    Unknown,
-}
-
-fn location(info: &[u8]) -> Option<Location> {
+fn location(info: &[u8]) -> Option<PathBuf> {
     let (header, flags) = (u32_at(info, 4)?, u32_at(info, 8)?);
     if flags & LOCAL_PATH == 0 {
-        return Some(if flags & NETWORK_PATH != 0 { Location::Share } else { Location::Unknown });
+        return (flags & NETWORK_PATH != 0).then(|| PathBuf::from(SOME_SHARE));
     }
     let volume = u32_at(info, 12)? as usize;
     if u32_at(info, volume.checked_add(4)?) == Some(REMOTE_DRIVE) {
-        return Some(Location::Share);
+        return Some(PathBuf::from(SOME_SHARE));
     }
-    let path = if header >= 0x24 { wide(info.get(u32_at(info, 28)? as usize..)?) } else { narrow(info.get(u32_at(info, 16)? as usize..)?) };
-    Some(Location::Local(path))
-}
-
-fn names_a_share(list: &[u8]) -> bool {
-    list.windows(2).any(|pair| pair == br"\\") || list.windows(4).any(|pair| pair == b"\\\0\\\0")
+    let text = |at: usize, read: fn(&[u8]) -> String| Some(read(info.get(u32_at(info, at)? as usize..)?));
+    let (base, rest) = if header >= 0x24 { (text(28, wide), text(32, wide)) } else { (text(16, narrow), text(24, narrow)) };
+    base.map(|base| PathBuf::from(base + &rest.unwrap_or_default()))
 }
 
 fn environment_target(bytes: &[u8], mut at: usize, flags: u32) -> Option<String> {
@@ -86,8 +98,22 @@ fn environment_target(bytes: &[u8], mut at: usize, flags: u32) -> Option<String>
 }
 
 fn expand(text: &str) -> String {
-    let Some((name, rest)) = text.strip_prefix('%').and_then(|rest| rest.split_once('%')) else { return text.to_owned() };
-    std::env::var(name).map(|value| format!("{value}{rest}")).unwrap_or_else(|_| text.to_owned())
+    let mut parts = text.split('%');
+    let mut whole = parts.next().unwrap_or_default().to_owned();
+    while let Some(name) = parts.next() {
+        match (std::env::var(name).ok().filter(|_| !name.is_empty()), parts.clone().next()) {
+            (Some(value), Some(after)) => {
+                whole.push_str(&value);
+                whole.push_str(after);
+                parts.next();
+            }
+            _ => {
+                whole.push('%');
+                whole.push_str(name);
+            }
+        }
+    }
+    whole
 }
 
 fn u16_at(bytes: &[u8], at: usize) -> Option<u16> {
@@ -105,7 +131,17 @@ fn wide(bytes: &[u8]) -> String {
 
 fn narrow(bytes: &[u8]) -> String {
     let end = bytes.iter().position(|byte| *byte == 0).unwrap_or(bytes.len());
-    String::from_utf8_lossy(&bytes[..end]).into_owned()
+    code_page(&bytes[..end])
+}
+
+#[cfg(windows)]
+fn code_page(bytes: &[u8]) -> String {
+    fuyu_platform::win32::ansi::decode(bytes).unwrap_or_else(|| String::from_utf8_lossy(bytes).into_owned())
+}
+
+#[cfg(not(windows))]
+fn code_page(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
 }
 
 #[cfg(test)]
@@ -120,13 +156,22 @@ mod tests {
         bytes
     }
 
-    fn info(flags: u32, drive: u32, path: &str) -> Vec<u8> {
-        let mut body: Vec<u8> = [0u32, 0x1c, flags, 0x1c, 0x24, 0, 0, 8, drive].iter().flat_map(|value| value.to_le_bytes()).collect();
+    fn info(flags: u32, drive: u32, path: &str, rest: &str) -> Vec<u8> {
+        let after = 0x24 + path.len() as u32 + 1;
+        let mut body: Vec<u8> = [0u32, 0x1c, flags, 0x1c, 0x24, 0, after, 8, drive].iter().flat_map(|value| value.to_le_bytes()).collect();
         body.extend(path.as_bytes());
+        body.push(0);
+        body.extend(rest.as_bytes());
         body.push(0);
         let length = body.len() as u32;
         body[..4].copy_from_slice(&length.to_le_bytes());
         body
+    }
+
+    fn id_list(items: &[&[u8]]) -> Vec<u8> {
+        let mut list: Vec<u8> = items.iter().flat_map(|item| [&(item.len() as u16 + 2).to_le_bytes()[..], item].concat()).collect();
+        list.extend([0, 0]);
+        [&(list.len() as u16).to_le_bytes()[..], &list].concat()
     }
 
     fn environment(path: &str) -> Vec<u8> {
@@ -139,48 +184,76 @@ mod tests {
         block
     }
 
-    fn read(flags: u32, rest: &[u8]) -> Option<String> {
-        target(&file(flags, rest)).map(|path| path.to_string_lossy().into_owned())
+    fn read(flags: u32, rest: &[u8]) -> Vec<String> {
+        targets(&file(flags, rest)).iter().map(|path| path.to_string_lossy().into_owned()).collect()
     }
 
     #[test]
     fn a_shortcut_says_where_it_leads_from_its_own_bytes() {
         let local = r"C:\tools\tool.exe";
-        assert_eq!(read(HAS_LINK_INFO, &info(LOCAL_PATH, 3, local)).as_deref(), Some(local));
-        assert_eq!(read(HAS_LINK_INFO, &info(LOCAL_PATH | NETWORK_PATH, 3, local)).as_deref(), Some(local), "a file in a folder this computer shares is still local");
-        assert_eq!(read(HAS_LINK_INFO, &info(NETWORK_PATH, 0, "")).as_deref(), Some(SOME_SHARE));
-        assert_eq!(read(HAS_LINK_INFO, &info(LOCAL_PATH, REMOTE_DRIVE, r"Z:\tool.exe")).as_deref(), Some(SOME_SHARE));
-        let list = |name: &[u8]| [&(name.len() as u16).to_le_bytes()[..], name].concat();
-        assert_eq!(read(HAS_ID_LIST, &list(br"..\\server\share")).as_deref(), Some(SOME_SHARE));
-        assert_eq!(read(HAS_ID_LIST, &list(b"\x14\0C:\\tools")), None);
-        let named = [&3u16.to_le_bytes()[..], b"a\0b\0c\0", &environment(r"\\server\share\tool.exe")].concat();
-        assert_eq!(read(STRINGS[0] | UNICODE, &named).as_deref(), Some(r"\\server\share\tool.exe"));
+        assert_eq!(read(HAS_LINK_INFO, &info(LOCAL_PATH, 3, local, "")), [local]);
+        assert_eq!(read(HAS_LINK_INFO, &info(LOCAL_PATH | NETWORK_PATH, 3, r"C:\tools\", "tool.exe")), [local], "a file in a folder this computer shares is still local");
+        assert_eq!(read(HAS_LINK_INFO, &info(NETWORK_PATH, 0, "", "")), [SOME_SHARE]);
+        assert_eq!(read(HAS_LINK_INFO, &info(LOCAL_PATH, REMOTE_DRIVE, r"Z:\tool.exe", "")), [SOME_SHARE]);
+        for wanted in [r"\\server\share\tool.exe", r"Z:\tool.exe", "//server/share/tool.exe"] {
+            let both = [info(LOCAL_PATH, 3, local, ""), 3u16.to_le_bytes().to_vec(), b"a\0b\0c\0".to_vec(), environment(wanted)].concat();
+            assert_eq!(read(HAS_LINK_INFO | STRINGS[0] | UNICODE, &both), [local, wanted], "neither target hides the other");
+        }
+        std::env::set_var("FUYU_SHORTCUT_TEST", r"\\server");
+        assert_eq!(expand(r"%FUYU_SHORTCUT_TEST%\a%FUYU_SHORTCUT_TEST%b"), r"\\server\a\\serverb");
+        assert_eq!(expand(r"C:\100%\%FUYU_NOT_SET%\a"), r"C:\100%\%FUYU_NOT_SET%\a");
+    }
+
+    #[test]
+    fn only_items_of_a_network_place_count_whatever_bytes_the_others_hold() {
+        let dated = b"\x32\0\x5c\x5c\x5c\x5c\x5c\x5c\x5c\x5c\x20\0";
+        let named: Vec<u8> = [&b"\x31\0"[..], &"小作".encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<u8>>()].concat();
+        assert!(named.windows(2).any(|pair| pair == br"\\"));
+        assert_eq!(read(HAS_ID_LIST, &id_list(&[b"\x2fC:\\\0\0", &named, dated])), [r"C:\"]);
+        assert_eq!(read(HAS_ID_LIST, &id_list(&[b"\x2fZ:\\\0\0"])), [r"Z:\"]);
+        assert_eq!(read(HAS_ID_LIST, &id_list(&[b"\xc3\x01\xc5\\\\server\\share\0"])), [SOME_SHARE]);
+        assert_eq!(read(HAS_ID_LIST, &id_list(&[&[&[ROOT_ITEM, 0x58][..], &NETWORK_FOLDERS[0]].concat()])), [SOME_SHARE]);
     }
 
     #[test]
     fn a_broken_shortcut_names_nothing() {
-        assert_eq!(target(b""), None);
-        assert_eq!(target(b"MZ not a shortcut"), None);
-        assert_eq!(read(HAS_ID_LIST, &[0xff, 0xff, 1]), None);
-        assert_eq!(read(HAS_LINK_INFO, &[0xff; 40]), None);
-        let whole = file(HAS_LINK_INFO, &info(LOCAL_PATH, 3, r"C:\a.exe"));
+        assert!(targets(b"").is_empty());
+        assert!(targets(b"MZ not a shortcut").is_empty());
+        assert!(read(HAS_ID_LIST, &[0xff, 0xff, 1]).is_empty());
+        assert!(read(HAS_ID_LIST, &[4, 0, 1, 0, 0, 0]).is_empty());
+        assert!(read(HAS_LINK_INFO, &[0xff; 40]).is_empty());
+        let whole = file(HAS_ID_LIST | HAS_LINK_INFO, &[id_list(&[b"\x2fC:\\"]), info(LOCAL_PATH, 3, r"C:\a.exe", "")].concat());
         for end in 0..whole.len() {
-            let _ = target(&whole[..end]);
+            let _ = targets(&whole[..end]);
         }
     }
 
     #[cfg(windows)]
     #[test]
     fn shortcuts_made_by_windows_are_read() {
-        let link = std::env::temp_dir().join(format!("fuyu-shortcut-{}.lnk", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("fuyu-shortcut-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("小作")).unwrap();
+        let tool = dir.join("小作").join("tool.exe");
+        std::fs::write(&tool, b"MZ").unwrap();
+        let two_backslashes_twice = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_772_278_496);
+        std::fs::File::options().write(true).open(&tool).unwrap().set_modified(two_backslashes_twice).unwrap();
+        let link = dir.join("tool.lnk");
         let explorer = format!(r"{}\explorer.exe", std::env::var("WINDIR").unwrap());
-        for (wanted, share) in [(explorer.as_str(), false), (r"\\localhost\fuyu-none$\tool.exe", true)] {
-            let script = format!("$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{}');$s.TargetPath='{wanted}';$s.Save()", link.display());
+        for (wanted, share) in [(explorer.as_str(), false), (tool.to_str().unwrap(), false), (r"\\localhost\fuyu-none$\tool.exe", true)] {
+            let set = if wanted.is_ascii() {
+                format!("$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{}');$s.TargetPath='{wanted}'", link.display())
+            } else {
+                format!("$s=(New-Object -ComObject Shell.Application).NameSpace('{}').ParseName('tool.lnk').GetLink;$s.Path='{wanted}'", dir.display())
+            };
+            let script = format!("$ErrorActionPreference='Stop';{set};$s.Save()");
             assert!(std::process::Command::new("powershell").args(["-NoProfile", "-Command", &script]).status().unwrap().success());
-            let found = target(&std::fs::read(&link).unwrap()).unwrap().to_string_lossy().to_lowercase();
-            assert_eq!(found.starts_with(r"\\"), share, "{wanted}: {found}");
-            assert!(share || found == wanted.to_lowercase(), "{wanted}: {found}");
+            let bytes = std::fs::read(&link).unwrap();
+            let found: Vec<String> = targets(&bytes).iter().map(|path| path.to_string_lossy().to_lowercase()).collect();
+            assert_eq!(found.iter().any(|path| path.starts_with(r"\\")), share, "{wanted}: {found:?}");
+            assert!(share || found.iter().any(|path| path.ends_with(r"\explorer.exe") || path.ends_with(r"\小作\tool.exe")), "{wanted}: {found:?}");
+            assert!(!wanted.contains('作') || bytes.windows(4).any(|part| part == [0x5c; 4]), "the date in this one reads like two backslashes");
         }
-        std::fs::remove_file(&link).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

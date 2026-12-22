@@ -393,18 +393,19 @@ async fn refresh(manual: bool) -> Duration {
                 if !left.is_zero() {
                     return left;
                 }
-                state.last_request = Some(now);
-                Ok((state.turn.start(), state.config.clone()))
+                let before = state.last_request.replace(now);
+                Ok((state.turn.start(), state.config.clone(), before))
             }
         }
     };
-    let (done, config) = match turn {
+    let (done, config, before) = match turn {
         Ok(started) => started,
         Err(running) => {
             turn::finished(running).await;
             return Duration::ZERO;
         }
     };
+    let given_up = turn::Undo::new(|| state().last_request = before);
     let now_ms = source::unix_ms(SystemTime::now());
     let proxy = source::resolve_proxy(config.proxy.as_deref());
     let api = source::fetch_api(proxy.as_deref(), source::Keychain::Read, now_ms).await;
@@ -414,6 +415,7 @@ async fn refresh(manual: bool) -> Duration {
             apply(&mut state, api, now_ms, now);
         }
     }
+    given_up.settled();
     drop(done);
     Duration::ZERO
 }

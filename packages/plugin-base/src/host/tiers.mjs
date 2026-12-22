@@ -36,6 +36,10 @@ export const RESTRICTED_BLOCKED_SERVICES = Object.freeze([
 ]);
 export const RESTRICTED_BLOCKED_SERVICE_SET = new Set(RESTRICTED_BLOCKED_SERVICES);
 
+export function restrictedOptions(options) {
+  return options?.[TIER] === "restricted" || restrictedEntry(options);
+}
+
 export function restrictedServiceError(service) {
   return serviceError("forbidden", `a plugin installed by hand cannot access ${service}; install it from the market or trust it on the plugins page`, { service });
 }

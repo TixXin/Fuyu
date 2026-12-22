@@ -354,3 +354,45 @@ fn a_damaged_todo_file_is_restored_before_any_window_opens_and_every_window_hear
     drop(kernel);
     let _ = fs::remove_dir_all(dir);
 }
+
+#[test]
+fn reminders_of_overdue_todos_and_of_a_finished_day_are_taken_back() {
+    let dir = temp_dir("settled-overdue").expect("create temp dir");
+    let file = json!({
+        "version": 1,
+        "revision": 1,
+        "date": "2026-12-09",
+        "todos": [],
+        "scheduled": [
+            { "id": "gone", "title": "Deleted", "date": "2026-12-10", "createdAt": 0 },
+            { "id": "open", "title": "Still open", "date": "2026-12-11", "createdAt": 0 }
+        ],
+        "archives": [],
+        "dailyNote": "",
+        "activeTodoId": null
+    });
+    fs::write(dir.join("todos.json"), file.to_string()).expect("write todos");
+    let settings = Arc::new(MemorySettings::new());
+    settings.set(TODO_PREFS_KEY, json!({ "dueReminderScope": "all", "wrapUpReminderEnabled": true, "wrapUpReminderTime": "21:00" }).to_string());
+    let outlet = Arc::new(OutletRunner::new());
+    let env = KernelEnv::new(Arc::new(RecordedEvents::default()), settings, outlet.clone(), Arc::new(CountingHooks::new(None)));
+    let kernel = Kernel::headless(dir.clone(), env).expect("create kernel");
+    kernel.todos().open_or_create("2026-12-13").expect("open todos");
+    let at = |day: u32, hour: u32, minute: u32| {
+        let offset = FixedOffset::east_opt(8 * 3600).expect("utc+8");
+        offset.with_ymd_and_hms(2026, 12, day, hour, minute, 0).single().expect("valid timestamp").timestamp_millis()
+    };
+    let clock = FixedOffsetClock(8 * 3600);
+    let mut worker = TodoWorkerState::new(kernel.todos(), at(13, 20, 59));
+    let shown = || outlet.view(World::default()).reminders.into_iter().map(|reminder| reminder.id).collect::<Vec<_>>();
+    worker.step_with_clock(kernel.todos(), &clock, at(13, 20, 59));
+    assert_eq!(shown(), ["todo-due:2026-12-10:gone", "todo-due:2026-12-11:open"]);
+
+    kernel.call("todos.remove", json!({ "id": "gone" })).expect("remove");
+    worker.step_with_clock(kernel.todos(), &clock, at(13, 21, 0));
+    assert_eq!(shown(), ["todo-due:2026-12-11:open", "todo-wrap-up:2026-12-13"]);
+    kernel.call("todos.update", json!({ "id": "open", "completed": true })).expect("complete");
+    worker.step_with_clock(kernel.todos(), &clock, at(13, 21, 1));
+    assert_eq!(shown(), Vec::<String>::new());
+    let _ = fs::remove_dir_all(&dir);
+}

@@ -18,6 +18,8 @@ const HIGH_RISK: RegExp[] = [
   /(^|\s)\/etc(\/|\s|$)/i,
   /(^|[\s\\/:=@"'])\.(ssh|aws|gnupg|kube)([\s\\/"';|&]|$)/i,
   /(^|[\s\\/:=@"'])(\.env(rc|\.(?!example|sample|template)[\w.-]+)?|[._]netrc|\.npmrc|\.pypirc|\.git-credentials)(?=[\s"';|&,)]|$)/i,
+  /\.gemini[\\/.]+(config[\\/.]+plugins|[^\s"';|&]*[*?[])/i,
+  /(~|\$\{?home\}?|\$env:userprofile|%userprofile%|[\\/]users[\\/][^\\/\s]+|\/home\/[^/\s]+)[\\/]+\.gemini([\\/.]+(config[\\/.]*)?)?(?=[\s"';|&,)]|$)/i,
   /fuyu-antigravity-approval|(^|[\s\\/"'])relay\.json\b|\/proc\/[^/\s]+\/environ\b/i,
   /\b(npm|pnpm|yarn|cargo|twine|gem)\s+publish\b/i,
   /\bgh\s+(repo\s+delete|release\s+delete|secret\s+set)\b/i,

@@ -59,6 +59,7 @@ export function normalizeMirrorLocal(value: unknown): MirrorLocal {
 }
 
 export function reconcileMirror(host: readonly ActionDoc[], mirror: readonly MirrorItem[], local: MirrorLocal, unknown: ReadonlySet<string> = new Set()): MirrorPlan {
+  const damaged = new Set([...unknown].map((id) => id.toLowerCase()));
   const hostById = new Map(host.map((doc) => [doc.id, doc]));
   const mirrorById = new Map(mirror.map((item) => [item.id, item.doc]));
   const ids = [...new Set([...hostById.keys(), ...mirrorById.keys(), ...Object.keys(local.seen)])];
@@ -72,7 +73,7 @@ export function reconcileMirror(host: readonly ActionDoc[], mirror: readonly Mir
     const h = fromHost ? fingerprint(fromHost) : null;
     const m = fromMirror ? fingerprint(fromMirror) : null;
     const s = local.seen[id] ?? null;
-    if (unknown.has(id) && !fromHost) {
+    if (damaged.has(id.toLowerCase()) && !fromHost) {
       if (fromMirror) final.set(id, fromMirror);
       if (s !== null) seen[id] = s;
       continue;

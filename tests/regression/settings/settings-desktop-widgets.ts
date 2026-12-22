@@ -1,11 +1,11 @@
-import { act, createElement } from "react";
+import { act, createElement, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { saveDesktopWidgetsSettings } from "../../../src/desktop/ui/features/desktop-widgets/storage";
+import { saveDesktopWidgetsSettings, useDesktopWidgetsSettings } from "../../../src/desktop/ui/features/desktop-widgets/storage";
 import { DESKTOP_WIDGETS_STORAGE_KEY, type DesktopWidgetsSettings } from "../../../src/desktop/ui/features/desktop-widgets/types";
 import { useDesktopWidgetsBridge } from "../../../src/desktop/ui/features/plugin-kernel/desktopWidgetsBridge";
 import type { SettingsCategory } from "../../../src/desktop/ui/windows/settings/categories";
 import { until } from "../shared/pollUntil";
-import { desktopWidgetsCalls } from "../shared/settingsMocks";
+import { desktopMonitors, desktopWidgetsCalls } from "../shared/settingsMocks";
 
 function desktopGroup() {
   return [...document.querySelectorAll<HTMLElement>(".settings-group")].find(
@@ -95,6 +95,24 @@ export async function checkDesktopWidgetsSettings(
     await until(() => storedDesktopWidgets().widgets.some((item) => item.id === "weather"));
     check(placedApart(), "A widget pinned from a plugin page is not placed on top of one already on the main display");
     await act(async () => { probe.unmount(); });
+
+    const monitors = desktopMonitors.value;
+    desktopMonitors.value = [{ ...monitors[1], isPrimary: true }];
+    await switchOnWeather([{ ...occupied[0], monitorKey: monitors[1].key }]);
+    desktopMonitors.value = monitors;
+    check(placedApart(), "A widget switched on after the displays changed goes by the displays of that moment");
+
+    await act(async () => { saveDesktopWidgetsSettings({ ...storedDesktopWidgets(), widgets: [] }); });
+    const page = createRoot(document.createElement("div"));
+    let seen: string[] = [];
+    const Page = () => {
+      seen = useDesktopWidgetsSettings().settings.widgets.map((item) => item.id);
+      useLayoutEffect(() => { saveDesktopWidgetsSettings({ ...storedDesktopWidgets(), widgets: occupied }); }, []);
+      return null;
+    };
+    await act(async () => { page.render(createElement(Page)); });
+    check(seen.join() === "todos", "A widget added while the page is still opening shows up on it");
+    await act(async () => { page.unmount(); });
 
     const lockToggle = rowInGroup("锁定桌面位置")?.querySelector<HTMLInputElement>("input[type='checkbox']");
     await act(async () => { lockToggle!.click(); });

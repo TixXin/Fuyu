@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { reconcileMirror as reconcileHostMirror } from "../../../src/desktop/ui/features/actions/host/mirror.mjs";
 import { fingerprint, normalizeMirrorLocal, parseMirror, reconcileMirror } from "../../../src/desktop/ui/features/actions/mirror.ts";
 import { createMirrorSync } from "../../../src/desktop/ui/features/actions/mirrorSync.ts";
 import { ACTIONS_KEY, ACTIONS_LOCAL_KEY } from "../../../src/desktop/ui/features/actions/storage.ts";
@@ -88,4 +89,14 @@ test("a run with nothing to change writes nothing, and bad stored values read as
 test("settings backup and sync carry the actions but not this computer's own bookkeeping", () => {
   assert.ok(BACKUP_KEYS.includes(ACTIONS_KEY));
   assert.ok(!BACKUP_KEYS.includes(ACTIONS_LOCAL_KEY));
+});
+
+test("a damaged file keeps its action whatever the letter case of its name", () => {
+  const kept = doc("local/note0001");
+  for (const reconcile of [reconcileMirror, reconcileHostMirror]) {
+    const synced = reconcile([], mirrorOf(kept), seenOf(kept), new Set(["Local/Note0001"]));
+    assert.deepEqual([synced.save, synced.remove], [[], []]);
+    const fresh = reconcile([], mirrorOf(kept), { seen: {} }, new Set(["Local/Note0001"]));
+    assert.deepEqual([fresh.save, fresh.remove], [[], []]);
+  }
 });

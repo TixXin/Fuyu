@@ -53,8 +53,12 @@ export function fileNameOf(id) {
   return `${id.replace(/\//g, "~")}${ACTION_SUFFIX}`;
 }
 
+function isActionFile(file) {
+  return file.toLowerCase().endsWith(ACTION_SUFFIX);
+}
+
 export function idOfFile(file) {
-  return file.endsWith(ACTION_SUFFIX) ? file.slice(0, -ACTION_SUFFIX.length).replace(/~/g, "/") : null;
+  return isActionFile(file) ? file.slice(0, -ACTION_SUFFIX.length).replace(/~/g, "/") : null;
 }
 
 export async function writeAtomic(file, text) {
@@ -95,7 +99,7 @@ export function createActionStore(dataDir, { log = () => {}, now = Date.now } = 
     const actions = [];
     const broken = [];
     const seen = new Set();
-    for (const file of names.filter((name) => name.endsWith(ACTION_SUFFIX)).sort()) {
+    for (const file of names.filter(isActionFile).sort()) {
       let text;
       try {
         text = await readFile(join(dir, file), "utf8");
@@ -133,12 +137,14 @@ export function createActionStore(dataDir, { log = () => {}, now = Date.now } = 
     return { doc: JSON.parse(text), summary: check.summary };
   };
 
-  const remove = async (id) => {
+  const remove = async (id, broken = []) => {
+    const named = broken.find((item) => item.id === id) ?? broken.find((item) => item.id?.toLowerCase() === id.toLowerCase());
+    const file = named?.file ?? fileNameOf(id);
     try {
-      await rm(join(dir, fileNameOf(id)));
-      return true;
+      await rm(join(dir, file));
+      return file;
     } catch (error) {
-      if (error?.code === "ENOENT") return false;
+      if (error?.code === "ENOENT") return null;
       throw error;
     }
   };

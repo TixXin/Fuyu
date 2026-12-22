@@ -6,7 +6,8 @@ export function createTimerClock({ wall = () => Date.now(), steady = () => perfo
   function anchorOf(timer, now, at) {
     const known = anchors.get(timer.id);
     if (known && known.shown === timer.runningSince) return known;
-    const anchor = { since: timer.runningSince, steady: at - Math.max(0, now - timer.runningSince), shown: timer.runningSince };
+    const since = Math.min(timer.runningSince, now);
+    const anchor = { since, steady: at - (now - since), shown: timer.runningSince };
     anchors.set(timer.id, anchor);
     return anchor;
   }

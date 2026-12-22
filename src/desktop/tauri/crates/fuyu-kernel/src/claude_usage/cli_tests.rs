@@ -115,14 +115,35 @@ fn asking_again_while_a_check_runs_waits_for_its_answer() {
     runtime.block_on(first).unwrap();
     assert!(!running());
 
-    lock(shared).last_try = None;
-    let dropped = runtime.spawn(query(shared, Login::default(), manual_wait, |_| std::future::pending()));
-    while !running() {
-        std::thread::yield_now();
+}
+
+#[test]
+fn a_check_that_was_given_up_does_not_hold_back_the_next_one() {
+    let shared: &'static Mutex<Fallback> = Box::leak(Box::default());
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let running = || lock(shared).turn.running().is_some();
+    let signed_in = || Login { account: Some("me".into()), ..Login::default() };
+    let waits: [fn(&Fallback, Instant, &Login) -> Duration; 2] = [manual_wait, auto_wait];
+    for (wait, login) in waits.into_iter().flat_map(|wait| [(wait, Login::default()), (wait, signed_in())]) {
+        *lock(shared) = Fallback {
+            next_try: (login != Login::default()).then(|| Instant::now() + Duration::from_secs(7200)),
+            failures: 4,
+            error: Some(UsageError { kind: UsageErrorKind::NoCredentials, message: String::new() }),
+            ..Fallback::default()
+        };
+        let given_up = runtime.spawn(query(shared, login.clone(), wait, |_| std::future::pending()));
+        while !running() {
+            std::thread::yield_now();
+        }
+        given_up.abort();
+        assert!(runtime.block_on(given_up).is_err());
+        assert_eq!((running(), lock(shared).failures), (false, 4));
+
+        let answer = Limits { five_hour: Some(UsageWindow { percent: 7.0, resets_at: None }), ..Limits::default() };
+        assert_eq!(runtime.block_on(query(shared, login, wait, |_| async { Ok(answer) })), Duration::ZERO);
+        let state = lock(shared);
+        assert!(state.usage.is_some() && state.error.is_none() && state.last_try.is_some());
     }
-    dropped.abort();
-    assert!(runtime.block_on(dropped).is_err());
-    assert!(!running(), "a check that was dropped does not block the next one");
 }
 
 #[test]

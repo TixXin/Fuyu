@@ -95,6 +95,16 @@ pub fn chat_body(push: &Push, detail: &PushDetail, title_only: bool) -> String {
     push_body(push, detail)
 }
 
+pub struct ChatHeading<'a> {
+    pub title: &'a str,
+    pub what: &'a str,
+}
+
+pub fn chat_text(push: &Push, heading: ChatHeading, body: &str, commands: &[String], hint: &str, platform: &str) -> String {
+    let from = push.session.remote_host.as_ref().map(|host| format!("{host} · ")).unwrap_or_default();
+    cc_connect_text(&format!("{from}{} · {}", heading.title, heading.what), body, commands, hint, platform)
+}
+
 pub fn takeover_hint(locale: Locale) -> &'static str {
     match locale {
         Locale::Chinese => "📱 手机接管（接管后别再在电脑上答），依次发：",

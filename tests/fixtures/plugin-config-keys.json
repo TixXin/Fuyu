@@ -1,4 +1,5 @@
 {
+  "secrets": ["password", "passwd", "token", "secret", "authcode", "apikey", "credential", "cookie", "authorization", "bearer", "webhook", "privatekey", "accesskey"],
   "local": [
     { "cliPath": "/opt/homebrew/bin/cc" },
     { "filepath": "notes.txt" },

@@ -8,7 +8,7 @@ use super::harness::{self, HookEnv};
 use super::snapshot::current_unix_millis;
 use super::{
     install_agent_hook_scripts, may_auto_change_hooks, remote_setup, remove_legacy_hook_scripts,
-    reply_marker, write_text_file, AGENT_RUNNING_SCRIPT_FILE_NAME, AGENT_STATUS_SCRIPT_FILE_NAME,
+    reply_marker, write_private_text_file, AGENT_RUNNING_SCRIPT_FILE_NAME, AGENT_STATUS_SCRIPT_FILE_NAME,
 };
 
 pub const UNINSTALLED_HOOKS_FILE_NAME: &str = "uninstalled-hooks.json";
@@ -182,7 +182,7 @@ pub fn cleanup_for_app_uninstall(app_dir: &Path, home_dir: &Path, delete_data: b
             reply_marker: had_reply_marker,
         };
         if let Ok(serialized) = serde_json::to_string_pretty(&marker) {
-            let _ = write_text_file(&marker_path, &serialized);
+            let _ = write_private_text_file(&marker_path, &serialized);
         }
     }
 }

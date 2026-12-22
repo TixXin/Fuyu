@@ -478,27 +478,6 @@ pub(super) fn interpolate_stage_position(
     )
 }
 
-pub(super) fn monitor_for_island_position(
-    window: &WebviewWindow,
-    position: IslandPosition,
-) -> Result<Option<Monitor>, String> {
-    let monitors = window
-        .available_monitors()
-        .map_err(|error| error.to_string())?;
-
-    Ok(monitors.into_iter().find(|monitor| {
-        let scale = screen::monitor_scale(monitor);
-        let (island_center_x, island_center_y) = position.center(stage_width(), scale);
-        let monitor_position = screen::monitor_origin(monitor);
-        let monitor_size = screen::monitor_size(monitor);
-
-        island_center_x >= monitor_position.x as f64
-            && island_center_x < (monitor_position.x + monitor_size.width as i32) as f64
-            && island_center_y >= monitor_position.y as f64
-            && island_center_y < (monitor_position.y + monitor_size.height as i32) as f64
-    }))
-}
-
 pub(super) fn monitor_at(window: &WebviewWindow, (x, y): (i32, i32)) -> Result<Option<Monitor>, String> {
     let monitors = window.available_monitors().map_err(|error| error.to_string())?;
     Ok(monitors.into_iter().find(|monitor| {

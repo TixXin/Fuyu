@@ -478,7 +478,7 @@ impl SyncService {
     ) -> Result<SyncStatus, UserError> {
         let running = guard(&self.run);
         if previous.target_key() != next.target_key() {
-            base::forget(&self.home.join(base::DIR_NAME));
+            base::retarget(&self.home, previous.target_key().as_deref(), next.target_key().as_deref()).map_err(UserError::from)?;
             *guard(&self.options) = Options::default();
         }
         config::save(&self.home, &next).map_err(UserError::from)?;

@@ -1110,7 +1110,7 @@ export const en: SettingsAgentText = {
     copyFailed: "Couldn't copy",
     recheck: "Check again",
     checking: "Checking…",
-    wait: (seconds) => `Just checked, try again in ${seconds > 60 ? `${Math.ceil(seconds / 60)} min` : `${seconds} s`}`,
+    wait: (seconds) => `Try again in ${seconds > 60 ? `${Math.ceil(seconds / 60)} min` : `${seconds} s`}`,
   },
   usagePlanTag: "plan",
   usageCreditTag: "credits",

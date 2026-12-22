@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { addressesOf, declaredLocalKeys, keyWords, listedKeys, movedAddressKeys, planConfig, takeLocal } from "../../../src/desktop/ui/utils/pluginConfigKeys.mjs";
+import { addressesOf, declaredLocalKeys, keyWords, listedKeys, movedAddressKeys, planConfig, SECRET_WORDS, takeLocal } from "../../../src/desktop/ui/utils/pluginConfigKeys.mjs";
 
 const cases = JSON.parse(readFileSync(new URL("../../fixtures/plugin-config-keys.json", import.meta.url), "utf8"));
 
@@ -40,4 +40,18 @@ test("addresses are found by name or by how the value looks", () => {
   assert.deepEqual(movedAddressKeys({ server: "" }, { server: "https://a.example" }), ["server"], "clearing an address moves the plugin to its built-in one");
   assert.deepEqual(movedAddressKeys({ feeds: [{ url: "https://a.example" }] }, { feeds: [{ url: "https://a.example" }, { url: "https://b.example" }] }), []);
   assert.deepEqual(planConfig({ server: "https://b.example", city: "Paris" }, undefined), { values: { city: "Paris" }, held: ["server"] });
+});
+
+test("the windows treat the same field names as secrets as the kernel does", () => {
+  assert.deepEqual(SECRET_WORDS, cases.secrets);
+  const current = { sync: { Cookie: "a", private_key: "b", accessKey: "c", region: "eu" } };
+  assert.deepEqual(planConfig({ sync: { region: "us" } }, { values: current }).values, { sync: { region: "us", Cookie: "a", private_key: "b", accessKey: "c" } });
+  assert.deepEqual(planConfig({ server: "https://b.example" }, { values: { server: "https://a.example", authorization: "x" }, hasSecrets: false }).held, ["server"]);
+});
+
+test("a path inside an object stays when the other side has something that is not a path there", () => {
+  const current = { sync: { target: "/Users/me/notes", every: 5 } };
+  assert.deepEqual(planConfig({ sync: { target: "cloud", every: 10 } }, { values: current, hasSecrets: false }).values, { sync: { target: "/Users/me/notes", every: 10 } });
+  assert.deepEqual(planConfig({ sync: null }, { values: current, hasSecrets: false }).values, { sync: current.sync });
+  assert.deepEqual(planConfig({ sync: { target: "cloud" } }, { values: { sync: { target: "disk" } }, hasSecrets: false }).values, { sync: { target: "cloud" } });
 });

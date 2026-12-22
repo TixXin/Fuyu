@@ -163,6 +163,7 @@ export const market = {
   installProgress: [] as Omit<MarketInstallProgress, "name">[],
   installHold: null as Promise<void> | null,
   sources: [] as MarketSourceView[],
+  extraPlugins: [] as MarketCatalogPlugin[],
   stagedMigrations: false as boolean | string,
 };
 export const TEAM = { id: "team-0123456789abcdef", keyId: "0123456789abcdef", fingerprint: "0123 4567 89ab cdef" };
@@ -223,7 +224,7 @@ const marketPlugins = (): MarketCatalogPlugin[] => {
       : [],
   );
 };
-export const marketSnapshot = () => ({ plugins: marketPlugins(), sources: [OFFICIAL_SOURCE, ...market.sources], installed: installedList(), updatedAt: null, manualAllowed: market.manualAllowed, error: null, autoUpdated: market.autoUpdated, autoUpdatePaused: market.autoUpdatePaused, revocationWarning: market.revocationWarning, ...(marketActions.list.length > 0 ? { actions: marketActions.list, actionsAvailable: marketActions.available } : {}) });
+export const marketSnapshot = () => ({ plugins: [...marketPlugins(), ...market.extraPlugins], sources: [OFFICIAL_SOURCE, ...market.sources], installed: installedList(), updatedAt: null, manualAllowed: market.manualAllowed, error: null, autoUpdated: market.autoUpdated, autoUpdatePaused: market.autoUpdatePaused, revocationWarning: market.revocationWarning, ...(marketActions.list.length > 0 ? { actions: marketActions.list, actionsAvailable: marketActions.available } : {}) });
 let emitMarket: () => void = () => {};
 const marketProvider = windowServices.provide(marketV1, {
   catalog: () => marketSnapshot(),

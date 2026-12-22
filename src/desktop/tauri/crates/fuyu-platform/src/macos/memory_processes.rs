@@ -24,7 +24,7 @@ fn c_name(bytes: &[libc::c_char]) -> String {
 }
 
 pub fn list_processes() -> Vec<RawProcess> {
-    let current_uid = unsafe { libc::geteuid() };
+    let current_uid = super::process::user_id();
     let mut items = Vec::new();
     for pid in proc_info::all_pids() {
         let Some(info) = proc_info::bsd_info(pid) else {

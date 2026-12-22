@@ -72,6 +72,17 @@ test("after a restart only the wall clock counts, and a start in the future coun
   assert.ok(step.timers.every((timer) => isFinished(timer, step.now)));
 });
 
+test("time asleep counts for a countdown whose saved start was in the future", () => {
+  const { clock, pass } = clocks();
+  let { timers } = clock.settle([newCountdown("future", 10 * MINUTE, START + HOUR)]);
+  assert.equal(timers[0].runningSince, START);
+  pass(4 * MINUTE);
+  timers = clock.settle(timers).timers;
+  pass(10 * MINUTE, 0);
+  const step = clock.settle(timers);
+  assert.ok(isFinished(step.timers[0], step.now));
+});
+
 test("a pause is not counted when the timer runs again", () => {
   const { clock, pass } = clocks();
   const { timers } = clock.settle([newCountdown("a", 10 * MINUTE, START)]);
@@ -108,9 +119,12 @@ async function open(dir) {
   cleanup.push(stop);
   await host.settle();
   const due = [];
-  host.serviceHub.attachWindows({ connected: () => ["main"], publish: (_name, data) => data.event === "due" && due.push(data.data.timer.id) });
+  const changed = [];
+  const publish = (_name, { event, data }) => void (event === "due" ? due.push(data.timer.id) : event === "changed" && changed.push(data.timers));
+  host.serviceHub.attachWindows({ connected: () => ["main"], publish });
+  host.serviceHub.windowCall("service.on", { service: "timers/v1", event: "changed" }, "main");
   host.serviceHub.windowCall("service.on", { service: "timers/v1", event: "due" }, "main");
-  return { stop, due, call: (method, params) => host.serviceHub.windowCall("service.call", { service: "timers/v1", method, params }, "main") };
+  return { stop, due, changed, call: (method, params) => host.serviceHub.windowCall("service.call", { service: "timers/v1", method, params }, "main") };
 }
 
 const saved = (id) => `${JSON.stringify({ version: 1, timers: [newCountdown(id, HOUR, realNow())] })}\n`;
@@ -123,6 +137,40 @@ test("a running countdown rings on time once when the system clock is set back a
   assert.ok(await until(() => host.due.length > 0), "the countdown waited for the clock to catch up");
   await sleep(300);
   assert.deepEqual(host.due, [timer.id]);
+});
+
+test("a start in the future is put right in the file at once", async () => {
+  const ahead = realNow() + HOUR;
+  const place = space({ "timers.json": JSON.stringify({ version: 1, timers: [newStopwatch("ahead", ahead)] }) });
+  await open(place.dir);
+  const { runningSince } = JSON.parse(place.read()).timers[0];
+  assert.ok(runningSince <= realNow() && runningSince > realNow() - MINUTE, `${runningSince}`);
+});
+
+test("a stopwatch running alone notices within a minute that the clock was set back", async (t) => {
+  const real = globalThis.setTimeout;
+  const minutely = [];
+  globalThis.setTimeout = (run, ms, ...args) => {
+    if (ms === MINUTE) minutely.push(run);
+    return real(run, ms, ...args);
+  };
+  t.after(() => {
+    globalThis.setTimeout = real;
+  });
+  const place = space();
+  const host = await open(place.dir);
+  minutely.length = 0;
+  const { timer } = await host.call("start", { kind: "stopwatch" });
+  Date.now = () => realNow() - HOUR;
+  minutely.splice(0).forEach((run) => run());
+  const saved = JSON.parse(place.read()).timers[0].runningSince;
+  assert.ok(Math.abs(timer.runningSince - HOUR - saved) < 5000, `${timer.runningSince} -> ${saved}`);
+  assert.deepEqual(host.changed.at(-1)?.map((entry) => entry.runningSince), [saved]);
+  assert.ok(minutely.length > 0, "it does not look again");
+  await host.call("pause", { id: timer.id });
+  minutely.length = 0;
+  await host.call("list", null);
+  assert.equal(minutely.length, 0);
 });
 
 test("a damaged file is kept and the last good copy carries on", async () => {

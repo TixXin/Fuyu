@@ -34,7 +34,8 @@ export function apply(ctx) {
   };
   ctx.commands.register("keep", (args) => void (kept = args.payload.text));
   ctx.commands.view("own", () => ({ type: "detail", markdown: kept }));
-  ctx.commands.onAction("own", ({ action }) => (targets[action] ? { handoff: { payload, target: targets[action] } } : { message: "stayed" }));
+  const pushes = { read: targets.show, again: { command: "own" } };
+  ctx.commands.onAction("own", ({ action }) => (pushes[action] ? { push: pushes[action] } : targets[action] ? { handoff: { payload, target: targets[action] } } : { message: "stayed" }));
 }
 `;
 
@@ -88,6 +89,8 @@ for (const [tier, where] of [["main", "its own restricted host"], ["all", "the s
     assert.deepEqual(await act("stay"), { message: "stayed" });
     await assert.rejects(act("give"), OWN_ONLY);
     await assert.rejects(act("show"), OWN_ONLY);
+    await assert.rejects(act("read"), OWN_ONLY);
+    assert.deepEqual(await act("again"), { push: { command: "own" } });
     assert.equal(existsSync(saved), false);
 
     assert.deepEqual(await act("keep"), {});

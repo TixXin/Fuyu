@@ -7,7 +7,7 @@ use std::{
 
 use super::{
     claude_code,
-    codex_hooks::{begins_island_block, remove_hook_blocks, tables_of_others, toml_basic_string},
+    codex_hooks::{remove_hook_blocks, tables_of_others, toml_basic_string},
     codex_usage::codex_home,
     write_text_file,
 };
@@ -199,20 +199,8 @@ fn is_fuyu_table(line: &str) -> bool {
 }
 
 fn strip_codex(content: &str) -> String {
-    let managed = remove_hook_blocks(content, CODEX_BLOCK_BEGIN, CODEX_BLOCK_END, |block| tables_of_others(block, |header, _| is_fuyu_table(header)));
-    let mut kept = Vec::new();
-    let mut skipping = false;
-    for line in managed.split_inclusive('\n') {
-        if line.trim_start().starts_with('[') {
-            skipping = is_fuyu_table(line);
-        } else if begins_island_block(line) {
-            skipping = false;
-        }
-        if !skipping {
-            kept.push(line);
-        }
-    }
-    kept.concat()
+    let others = |text: &str| tables_of_others(text, |header, _| is_fuyu_table(header));
+    others(&remove_hook_blocks(content, CODEX_BLOCK_BEGIN, CODEX_BLOCK_END, others))
 }
 
 fn with_newlines(text: &str, crlf: bool) -> String {

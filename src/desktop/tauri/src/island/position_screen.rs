@@ -55,6 +55,11 @@ impl Screen {
         PositionScreen { id: self.id, left: self.frame.0, top: Some(self.frame.1), width: self.frame.2, scale: self.scale }
     }
 
+    fn is_marked(self, mark: PositionScreen) -> bool {
+        let same_place = (self.frame.0, self.frame.2) == (mark.left, mark.width) && mark.top.is_none_or(|top| top == self.frame.1);
+        same_place || (mark.id != 0 && mark.id == self.id)
+    }
+
     fn holds(self, position: IslandPosition, stage_width: f64) -> bool {
         let (left, top, width, height) = self.frame;
         let (x, y) = position.center(stage_width, self.scale);
@@ -88,7 +93,26 @@ fn screen_for(position: IslandPosition, screens: &[Screen], stage_width: f64) ->
         .screen
         .filter(|_| is_docked(position))
         .and_then(|mark| marked(mark, screens))
-        .or_else(|| screens.iter().position(|screen| screen.holds(position, stage_width)))
+        .or_else(|| holding(position, screens, stage_width, |screen| position.screen.is_some_and(|mark| screen.is_marked(mark))))
+}
+
+fn holding(position: IslandPosition, screens: &[Screen], stage_width: f64, likely: impl Fn(&Screen) -> bool) -> Option<usize> {
+    let holds = |index: &usize| screens[*index].holds(position, stage_width);
+    (0..screens.len()).filter(holds).find(|index| likely(&screens[*index])).or_else(|| (0..screens.len()).find(holds))
+}
+
+pub(super) fn monitor_under(window: &WebviewWindow, position: IslandPosition) -> Option<Monitor> {
+    let mut monitors = window.available_monitors().ok()?;
+    let index = dropped_on(position, &screens(&monitors), stage_width(), screen::window_scale(window).ok())?;
+    Some(monitors.swap_remove(index))
+}
+
+fn dropped_on(position: IslandPosition, screens: &[Screen], stage_width: f64, window_scale: Option<f64>) -> Option<usize> {
+    holding(position, screens, stage_width, |screen| window_scale == Some(screen.scale))
+}
+
+pub(super) fn on_its_screen(window: &WebviewWindow, position: IslandPosition) -> IslandPosition {
+    IslandPosition { screen: monitor_under(window, position).map(|monitor| mark_of(&monitor)), ..position }
 }
 
 fn docked_on(position: IslandPosition, screen: Screen, stage_width: f64) -> IslandPosition {
@@ -106,7 +130,7 @@ fn docked_on(position: IslandPosition, screen: Screen, stage_width: f64) -> Isla
             (x, bottom_edge::stage_y(screen.work, (STAGE_WINDOW_HEIGHT * screen.scale).round() as i32, 0))
         }
     };
-    IslandPosition { x, y, screen: Some(PositionScreen { id: position.screen.map_or(here.id, |mark| mark.id), ..here }), ..position }
+    IslandPosition { x, y, screen: Some(PositionScreen { id: position.screen.map(|mark| mark.id).filter(|id| *id != 0).unwrap_or(here.id), ..here }), ..position }
 }
 
 pub(super) fn settled(state: IslandWindowState, screens: &[Screen], stage_width: f64) -> IslandWindowState {
@@ -126,6 +150,9 @@ pub(super) fn settled(state: IslandWindowState, screens: &[Screen], stage_width:
     };
     let screen = screens[index];
     let mut position = if is_docked(saved) { docked_on(saved, screen, saved_width) } else { saved };
+    if !is_docked(saved) && saved.screen.is_none_or(|mark| screen.is_marked(mark)) {
+        position.screen = Some(screen.mark());
+    }
     if let Some(mark) = position.screen.as_mut() {
         if screens.iter().filter(|other| other.id == mark.id).count() > 1 {
             mark.id = 0;

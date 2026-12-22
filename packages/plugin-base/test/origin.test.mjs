@@ -17,6 +17,25 @@ export function apply(ctx) {
 }
 `;
 
+const SLEEPER_HOST = `
+export const inject = ["commands"];
+export function apply(ctx) {
+  const seen = (at) => globalThis.originProbe.push([at, ctx.services.startedByUser()]);
+  seen("apply");
+  ctx.setTimeout(() => seen("apply timer"), 0);
+  const ticking = ctx.setInterval(() => {
+    seen("interval");
+    ticking();
+  }, 1);
+  ctx.commands.register("go", async () => {
+    seen("command");
+    ctx.setTimeout(() => seen("command timer"), 0);
+    await ctx.sleep(30);
+    seen("after sleep");
+  });
+}
+`;
+
 const VIEW_HOST = `
 export const inject = ["commands"];
 export function apply(ctx) {
@@ -28,8 +47,9 @@ export function apply(ctx) {
 async function open(rpc) {
   globalThis.originProbe = [];
   const space = workspace({
-    "app/builtins.json": JSON.stringify({ format: 1, plugins: [{ id: "shelf", kind: "builtin", root: "shelf", host: "index.mjs" }] }),
+    "app/builtins.json": JSON.stringify({ format: 1, plugins: [{ id: "shelf", kind: "builtin", root: "shelf", host: "index.mjs" }, { id: "sleeper", kind: "builtin", root: "sleeper", host: "index.mjs", activation: ["command:go"] }] }),
     "app/shelf/index.mjs": VIEW_HOST,
+    "app/sleeper/index.mjs": SLEEPER_HOST,
     [`data/packages/${NOTES}/package.json`]: manifest(NOTES, {
       surfaces: ["macos-widget"],
       commands: [{ id: "save", title: { "zh-CN": "保存", en: "Save" }, accepts: ["text/plain"], surfaces: ["macos-widget"] }],
@@ -81,6 +101,13 @@ test("a press on a macOS widget counts as the user's", async () => {
   await open(rpc);
   await handlers.get("macosWidgetAction")({ pluginId: NOTES, command: "save" });
   assert.deepEqual(taken(), [true]);
+});
+
+test("a plugin the user's call wakes does not take the mark into its start or its timers", async () => {
+  const { asUser } = await open();
+  await asUser("commands/v1", "run", { plugin: "sleeper", command: "go" });
+  const seen = Object.fromEntries(taken());
+  assert.deepEqual(seen, { apply: false, "apply timer": false, interval: false, command: true, "command timer": false, "after sleep": true });
 });
 
 test("calls that wait for the same plugin to wake each keep their own mark", async () => {

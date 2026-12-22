@@ -1,3 +1,4 @@
+import { runUnmarked } from "./origin.mjs";
 import { ownerOf } from "./owner.mjs";
 
 const SMART_MULTIPLIER = 3;
@@ -127,7 +128,7 @@ export class Timers {
         timerHandle = null;
         this.track(id, -1);
         void dispose();
-        run(...args);
+        runUnmarked(() => run(...args));
       }, ms);
       handle?.unref?.();
       timerHandle = handle;
@@ -164,7 +165,7 @@ export class Timers {
         alive: true,
         invoke: () => {
           entry.lastRunAt = this.now();
-          run(...args);
+          runUnmarked(() => run(...args));
         },
       };
       this.intervals.add(entry);

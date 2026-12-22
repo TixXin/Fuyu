@@ -24,7 +24,7 @@ function logged<T>(what: string, read: () => Promise<T>): Promise<T | null> {
 async function readUsages(sources: readonly AgentUsageSource[], withCost: boolean, askCodexOpenai: boolean): Promise<AgentUsages> {
   const others = (Object.keys(OTHER_READERS) as OtherSource[]).filter((source) => sources.includes(source));
   const credits = CREDIT_SOURCES.filter((source) => sources.includes(source));
-  const claudeAskedAt = Date.now();
+  const claudeAskedAt = performance.now();
   const [claude, codex, otherValues, creditValues, cost] = await Promise.all([
     sources.includes("claudeCode") ? logged("Claude", getAgentUsage) : null,
     sources.includes("codex") ? logged("Codex", () => getCodexUsage(askCodexOpenai ? { askOpenai: true } : undefined)) : null,

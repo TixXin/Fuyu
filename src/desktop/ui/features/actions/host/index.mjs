@@ -58,7 +58,7 @@ export function apply(ctx) {
 
   const ownership = createOwnership({
     state,
-    exists: (id) => records.has(id) || broken.some((item) => item.id === id),
+    exists: (id) => records.has(id) || broken.some((item) => item.id?.toLowerCase() === id.toLowerCase()),
     nameOf: (plugin) => pluginNameOf(ctx, plugin),
   });
 
@@ -162,16 +162,17 @@ export function apply(ctx) {
 
   const removeAction = async (id) => {
     const record = records.get(id);
-    const removed = await store.remove(id);
+    const removed = await store.remove(id, record ? [] : broken);
     unregister(id);
     records.delete(id);
+    if (removed) broken = broken.filter((item) => item.file !== removed);
     for (const marks of [disabled, imported, revoked]) delete marks[id];
     ownership.forget(id);
     if (record) await secrets.clear(id, record.summary.secrets);
     await scheduler.removeByAction(id);
     await state.forget(id).catch(() => undefined);
     await refreshMissing([]).catch(() => undefined);
-    return removed || Boolean(record);
+    return Boolean(removed || record);
   };
 
   let mirrorTrigger = () => undefined;

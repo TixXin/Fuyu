@@ -40,7 +40,7 @@ const CARGO_FLAGS = new Set([
 
 const GIT_READERS: Record<string, (args: readonly string[]) => boolean> = {
   remote: remoteOnlyReads,
-  branch: (args) => args.every((arg) => /^-[arv]+$/.test(arg) || ["--all", "--remotes", "--verbose", "--list", "--show-current", "--no-color"].includes(arg)),
+  branch: (args) => args.every((arg) => (!arg.startsWith("-") && args.includes("--list")) || /^-[arv]+$/.test(arg) || ["--all", "--remotes", "--verbose", "--list", "--show-current", "--no-color"].includes(arg)),
   tag: (args) => {
     const listing = args.includes("-l") || args.includes("--list");
     return args.every((arg) => (arg.startsWith("-") ? /^(?:-l|--list|-n\d*|--(?:sort|format|contains|no-contains|merged|no-merged|points-at)(?:=.*)?)$/.test(arg) : listing));
@@ -154,7 +154,7 @@ function ghOnlyReads(args: readonly string[]): boolean {
   if (!GH_TOPICS.has(topic) || !GH_ACTIONS.has(action)) return false;
   if (topic === "auth" && rest.some((arg) => /^-[^-]*t/.test(arg) || flagName(arg) === "--show-token")) return false;
   const picksWorkflow = topic === "run" && action === "list";
-  return !rest.some((arg) => flagName(arg) === "--web" || (!picksWorkflow && /^-[a-z]*w/.test(arg)) || readsEnvironment(arg));
+  return !rest.some((arg) => flagName(arg) === "--web" || (!picksWorkflow && /^-\w*w/.test(arg)) || readsEnvironment(arg));
 }
 
 export function subcommandOnlyReads(name: string, args: readonly string[]): boolean | null {

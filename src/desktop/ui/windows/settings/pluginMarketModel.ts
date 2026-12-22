@@ -232,18 +232,22 @@ export function bulkUpdatable(plugins: readonly MarketCatalogPlugin[]): MarketCa
   });
 }
 
-export function revocationsUnchecked(snapshot: Pick<MarketCatalogSnapshot, "plugins" | "sources" | "revocationWarning"> | null, names: readonly string[]): boolean {
-  if (!snapshot) return false;
+export function revocationsUnchecked(snapshot: Pick<MarketCatalogSnapshot, "plugins" | "sources" | "revocationWarning"> | null, names: readonly string[]): "one" | "many" | null {
+  if (!snapshot) return null;
   const listed = new Map(snapshot.plugins.map((plugin) => [plugin.name, plugin]));
   const warned = new Set(snapshot.sources?.filter((source) => source.revocationWarning).map((source) => source.id));
   const alongWith = (name: string) => {
     const plugin = listed.get(name);
     return [name, ...((plugin && offeredCandidate(plugin)?.confirmation.requiredPlugins) ?? [])];
   };
-  return names.flatMap(alongWith).some((name) => {
-    const source = listed.get(name)?.origin?.id;
-    return source ? warned.has(source) : Boolean(snapshot.revocationWarning);
+  const all = [...new Set(names.flatMap(alongWith))];
+  const unchecked = all.some((name) => {
+    const plugin = listed.get(name);
+    if (!plugin) return false;
+    return plugin.origin ? warned.has(plugin.origin.id) : Boolean(snapshot.revocationWarning);
   });
+  if (!unchecked) return null;
+  return all.length > 1 ? "many" : "one";
 }
 
 export function isFirstFromPublisher(plugin: MarketCatalogPlugin, plugins: readonly MarketCatalogPlugin[]): boolean {

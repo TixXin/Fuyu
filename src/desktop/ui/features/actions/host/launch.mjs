@@ -60,9 +60,10 @@ export function createLauncher({ records, steps, secrets, state, authorOf = () =
     const agreed = Object.hasOwn(options, "content") && options.content === content;
     const confirmed = agreed && Object.hasOwn(options, "confirmed") && (options.confirmed === true || options.confirmed === "always") ? options.confirmed : false;
     const fromPlugin = !(Object.hasOwn(options, "byUser") && options.byUser === true);
-    const reason = confirmReason(summary, trust, print) ?? (fromPlugin && summary.risk === "high" ? "command" : null) ?? typingReason(doc, { fromPlugin, pluginSaved: Object.hasOwn(saved.pluginSaved ?? {}, id), trust, print });
+    const found = confirmReason(summary, trust, print) ?? (fromPlugin && summary.risk === "high" ? "command" : null) ?? typingReason(doc, { fromPlugin, pluginSaved: Object.hasOwn(saved.pluginSaved ?? {}, id), trust, print });
+    const by = trust?.content === print ? null : authorOf(id);
+    const reason = found === "first" && by?.changed ? "changed" : found;
     if (reason && !confirmed) {
-      const by = trust?.content === print ? null : authorOf(id);
       return waiting({ state: "needs-confirm", confirm: { risk: summary.risk, reason, content, sentences: summary.sentences, commands: commandPreviews(doc, values), typed: typedPreviews(doc, values), ...(by ? { by } : {}) } });
     }
     const stamp = !reason && trust && typeof trust === "object" && trust.content === undefined;

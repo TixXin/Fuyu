@@ -315,7 +315,15 @@ impl Round<'_> {
         let mut state = base::load_state(self.state_dir);
         let (cipher, encrypted_key_id) = match self.check_meta(&state) {
             Ok(found) => found,
-            Err(result) => return result,
+            Err(result) => {
+                if let RoundResult::EncryptionLocked { key_id } = &result {
+                    state.encrypted_key_id = Some(key_id.clone());
+                    if let Err(error) = base::save_state(self.state_dir, &state) {
+                        return RoundResult::Failed(error);
+                    }
+                }
+                return result;
+            }
         };
         let mut skipped = Vec::new();
         let (others, mut devices) = match self.others(&cipher, &mut skipped) {

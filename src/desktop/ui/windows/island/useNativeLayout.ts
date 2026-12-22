@@ -5,6 +5,7 @@ import { effectiveGameTuckStyle } from "./gameMode";
 import { useAutoIslandForm } from "./autoIslandForm";
 import { islandFormLayout, shownIslandForm } from "./islandForm";
 import { useIslandForm } from "./useIslandForm";
+import { requestLayoutFrame } from "./windowSync";
 
 function formMotion(settings: IslandSettings) {
   return settings.islandMotion !== "none" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -12,13 +13,13 @@ function formMotion(settings: IslandSettings) {
 
 export function useNativeLayout(settings: IslandSettings, hideTuckStrip = false) {
   const layoutSync = useRef<{
-    frame: number | null;
+    cancelFrame: (() => void) | null;
     inFlight: boolean;
     pending: IslandSettings;
     active: IslandSettings;
     waiters: Array<() => void>;
   }>({
-    frame: null,
+    cancelFrame: null,
     inFlight: false,
     pending: settings,
     active: settings,
@@ -71,8 +72,8 @@ export function useNativeLayout(settings: IslandSettings, hideTuckStrip = false)
           flushNativeLayout();
           return;
         }
-        latestState.frame = window.requestAnimationFrame(() => {
-          latestState.frame = null;
+        latestState.cancelFrame = requestLayoutFrame(() => {
+          latestState.cancelFrame = null;
           flushNativeLayout();
         });
         return;
@@ -89,9 +90,9 @@ export function useNativeLayout(settings: IslandSettings, hideTuckStrip = false)
   const syncNativeLayout = useCallback(
     (nextSettings: IslandSettings) => {
       const syncState = layoutSync.current;
-      if (syncState.frame !== null) {
-        window.cancelAnimationFrame(syncState.frame);
-        syncState.frame = null;
+      if (syncState.cancelFrame !== null) {
+        syncState.cancelFrame();
+        syncState.cancelFrame = null;
       }
       syncState.pending = nextSettings;
       const promise = new Promise<void>((resolve) => {
@@ -110,12 +111,12 @@ export function useNativeLayout(settings: IslandSettings, hideTuckStrip = false)
       const syncState = layoutSync.current;
       syncState.pending = nextSettings;
 
-      if (syncState.frame !== null || syncState.inFlight) {
+      if (syncState.cancelFrame !== null || syncState.inFlight) {
         return;
       }
 
-      syncState.frame = window.requestAnimationFrame(() => {
-        syncState.frame = null;
+      syncState.cancelFrame = requestLayoutFrame(() => {
+        syncState.cancelFrame = null;
         flushNativeLayout();
       });
     },
@@ -130,9 +131,9 @@ export function useNativeLayout(settings: IslandSettings, hideTuckStrip = false)
   useEffect(() => {
     const syncState = layoutSync.current;
     return () => {
-      if (syncState.frame !== null) {
-        window.cancelAnimationFrame(syncState.frame);
-        syncState.frame = null;
+      if (syncState.cancelFrame !== null) {
+        syncState.cancelFrame();
+        syncState.cancelFrame = null;
       }
     };
   }, []);

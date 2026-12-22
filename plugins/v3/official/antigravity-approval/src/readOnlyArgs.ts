@@ -1,6 +1,6 @@
 import { sedOnlyPrints } from "./sedScript.ts";
 
-const FIND_WRITERS = new Set(["-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls"]);
+export const FIND_WRITERS = new Set(["-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls"]);
 const HOSTNAME_QUERIES = new Set(["-f", "-s", "-i", "-I", "-d", "-a", "-A", "--fqdn", "--short"]);
 const DATE_VALUE_FLAGS = new Set(["-d", "-r", "--date", "--reference"]);
 const DATE_ISO = /^-I(?:date|hours|minutes|seconds|ns)?$/;

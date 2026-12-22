@@ -142,9 +142,12 @@ export function requestIslandPositionReset() {
   writeJson(ISLAND_POSITION_RESET_STORAGE_KEY, { requestedAt: Date.now() });
 }
 
-export function recenterForNotch(form: IslandForm) {
-  if (form !== "notch" || loadIslandPosition() === null) return;
+export function requestNotchRecenter() {
   writeJson(ISLAND_POSITION_RESET_STORAGE_KEY, { requestedAt: Date.now(), keepSettings: true });
+}
+
+export function recenterForNotch(form: IslandForm) {
+  if (form === "notch" && loadIslandPosition() !== null) requestNotchRecenter();
 }
 
 export function keepsSettingsOnReset(stored: string | null) {

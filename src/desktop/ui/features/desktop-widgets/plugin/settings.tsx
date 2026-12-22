@@ -165,11 +165,16 @@ function DesktopWidgetsSettingsSection({ onOpenDesktopWidgetMarket }: { onOpenDe
   };
 
   const handleToggleWidget = (widgetId: string, checked: boolean, pluginId?: string) => {
-    const next = save((current) => toggleDesktopWidget(current, widgetId, checked, undefined, undefined, pluginId, monitors));
-    if (checked && pluginId && dormant.some((entry) => entry.plugin === pluginId)) {
+    const apply = (displays: DesktopMonitorInfo[]) =>
+      syncWindow(save((current) => toggleDesktopWidget(current, widgetId, checked, undefined, undefined, pluginId, displays)));
+    if (!checked) {
+      apply(monitors);
+      return;
+    }
+    if (pluginId && dormant.some((entry) => entry.plugin === pluginId)) {
       void wakePluginClient(pluginId, "desktop");
     }
-    syncWindow(next);
+    void listDesktopWidgetMonitors().catch(() => monitors).then(apply);
   };
 
   const handleResetLayout = () => {

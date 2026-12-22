@@ -1,4 +1,5 @@
 import { cronMatches } from "@fuyu/plugin-manifest";
+import { runUnmarked } from "./origin.mjs";
 import { SOURCE } from "./sources.mjs";
 import { IMPORT_ERROR } from "./status.mjs";
 
@@ -181,12 +182,12 @@ export class Activation {
       this.activated.set(id, { at: this.now(), by });
       clearTimeout(this.timers.get(id));
       this.timers.delete(id);
-      setImmediate(() => {
+      setImmediate(() => runUnmarked(() => {
         if (!entry.outerFiber && !entry.innerFiber?.uid) {
           Promise.resolve(entry.update({}, false, true)).catch((error) => this.ctx.logger("activation").error(error));
         }
         this.ctx.emit("plugin-base/gate", id);
-      });
+      }));
     }
     return this.settled(id);
   }

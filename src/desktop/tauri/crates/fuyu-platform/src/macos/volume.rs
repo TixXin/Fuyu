@@ -4,6 +4,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use objc2_foundation::NSString;
+
+pub fn comparable(path: &Path) -> PathBuf {
+    let lower = path.to_string_lossy().to_lowercase();
+    PathBuf::from(NSString::from_str(&lower).precomposedStringWithCanonicalMapping().to_string())
+}
+
 pub struct Mount {
     pub at: PathBuf,
     pub local: bool,
@@ -37,8 +44,14 @@ pub fn is_local(path: &Path) -> Option<bool> {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_local, mounts};
+    use super::{comparable, is_local, mounts};
     use std::path::Path;
+
+    #[test]
+    fn one_name_compares_the_same_however_its_accents_are_stored() {
+        assert_eq!(comparable(Path::new("/Volumes/CAFE\u{301}")), comparable(Path::new("/Volumes/Caf\u{e9}")));
+        assert_ne!(comparable(Path::new("/Volumes/Cafe")), comparable(Path::new("/Volumes/Caf\u{e9}")));
+    }
 
     #[test]
     fn the_mount_table_lists_the_boot_volume_as_local() {
