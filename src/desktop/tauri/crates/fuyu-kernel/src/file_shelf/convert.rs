@@ -8,8 +8,10 @@ use std::{
     fs::{self, File, OpenOptions},
     io::{self, Cursor},
     path::{Path, PathBuf},
+    time::SystemTime,
 };
-use zip::{write::SimpleFileOptions, CompressionMethod, ZipWriter};
+use chrono::{Datelike, Timelike};
+use zip::{write::SimpleFileOptions, CompressionMethod, DateTime, ZipWriter};
 
 const CONVERTIBLE_EXTENSIONS: [&str; 6] = ["png", "jpg", "jpeg", "webp", "bmp", "gif"];
 const DEFAULT_JPEG_QUALITY: u8 = 85;
@@ -243,6 +245,7 @@ struct ZipPackState {
     dirs: usize,
     total_bytes: u64,
     dest_canonical: Option<PathBuf>,
+    left_out: Vec<String>,
 }
 
 impl ZipPackState {
@@ -267,52 +270,56 @@ impl ZipPackState {
     }
 }
 
-pub fn pack_paths_to_zip(sources: &[PathBuf]) -> Result<PathBuf, String> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PackedZip {
+    pub path: PathBuf,
+    pub left_out: Vec<String>,
+}
+
+pub fn pack_paths_to_zip(sources: &[PathBuf]) -> Result<PackedZip, String> {
     if sources.is_empty() {
         return Err("No files selected to archive.".to_string());
     }
     let out_dir = sources
         .iter()
-        .find_map(|path| path.parent())
-        .ok_or_else(|| "Could not resolve the destination folder.".to_string())?;
+        .find(|path| fs::symlink_metadata(path).is_ok())
+        .and_then(|path| path.parent())
+        .ok_or_else(|| "No readable files were found to archive.".to_string())?;
     let stem = default_zip_stem(sources);
     let (dest, file) = create_unique_file(out_dir, &stem, "zip")?;
-    let result = write_zip_entries(file, &dest, sources);
-    if let Err(error) = result {
-        let _ = fs::remove_file(&dest);
-        return Err(error);
+    match write_zip_entries(file, &dest, sources) {
+        Ok(left_out) => Ok(PackedZip { path: dest, left_out }),
+        Err(error) => {
+            let _ = fs::remove_file(&dest);
+            Err(error)
+        }
     }
-    Ok(dest)
 }
 
-fn write_zip_entries(file: File, dest: &Path, sources: &[PathBuf]) -> Result<(), String> {
+fn write_zip_entries(file: File, dest: &Path, sources: &[PathBuf]) -> Result<Vec<String>, String> {
     let mut writer = ZipWriter::new(file);
-    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
     let mut state = ZipPackState {
         files: 0,
         dirs: 0,
         total_bytes: 0,
         dest_canonical: fs::canonicalize(dest).ok(),
+        left_out: Vec::new(),
     };
     let mut used_top = HashSet::new();
     for source in sources {
-        let meta = match fs::symlink_metadata(source) {
-            Ok(meta) => meta,
-            Err(_) => continue,
-        };
-        if meta.file_type().is_symlink() || state.is_dest(source) {
-            continue;
-        }
         let raw_name = source
             .file_name()
             .map(|value| value.to_string_lossy().into_owned())
             .unwrap_or_else(|| "item".to_string());
-        let entry_name = unique_zip_entry_name(&raw_name, meta.is_dir(), &mut used_top);
-        if meta.is_dir() {
-            append_dir(&mut writer, source, &entry_name, options, &mut state, 0)?;
-        } else if meta.is_file() {
-            append_file(&mut writer, source, &entry_name, &meta, options, &mut state)?;
+        let Ok(meta) = fs::symlink_metadata(source) else {
+            state.left_out.push(raw_name);
+            continue;
+        };
+        if state.is_dest(source) {
+            continue;
         }
+        let entry_name = unique_zip_entry_name(&raw_name, meta.is_dir(), &mut used_top);
+        append(&mut writer, source, &entry_name, &meta, &mut state, 0)?;
     }
     if state.files == 0 && state.dirs == 0 {
         return Err("No readable files were found to archive.".to_string());
@@ -320,7 +327,49 @@ fn write_zip_entries(file: File, dest: &Path, sources: &[PathBuf]) -> Result<(),
     writer
         .finish()
         .map_err(|error| format!("Failed to finalize ZIP archive: {error}"))?;
-    Ok(())
+    Ok(state.left_out)
+}
+
+fn append(
+    writer: &mut ZipWriter<File>,
+    source: &Path,
+    entry_name: &str,
+    meta: &fs::Metadata,
+    state: &mut ZipPackState,
+    depth: usize,
+) -> Result<(), String> {
+    if meta.file_type().is_symlink() {
+        append_link(writer, source, entry_name, meta, state)
+    } else if meta.is_dir() {
+        append_dir(writer, source, entry_name, meta, state, depth)
+    } else if meta.is_file() {
+        append_file(writer, source, entry_name, meta, state)
+    } else {
+        state.left_out.push(entry_name.to_string());
+        Ok(())
+    }
+}
+
+fn entry_options(meta: &fs::Metadata) -> SimpleFileOptions {
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    match meta.modified().ok().and_then(entry_time) {
+        Some(time) => options.last_modified_time(time),
+        None => options,
+    }
+}
+
+fn entry_time(modified: SystemTime) -> Option<DateTime> {
+    let local = chrono::DateTime::<chrono::Local>::from(modified);
+    let part = |value: u32| u8::try_from(value).ok();
+    DateTime::from_date_and_time(
+        u16::try_from(local.year()).ok()?,
+        part(local.month())?,
+        part(local.day())?,
+        part(local.hour())?,
+        part(local.minute())?,
+        part(local.second())?,
+    )
+    .ok()
 }
 
 #[cfg(unix)]
@@ -334,20 +383,48 @@ fn with_permissions(options: SimpleFileOptions, _meta: &fs::Metadata) -> SimpleF
     options
 }
 
+#[cfg(unix)]
+fn link_target(source: &Path) -> Option<String> {
+    fs::read_link(source).ok()?.to_str().map(str::to_string)
+}
+
+#[cfg(not(unix))]
+fn link_target(_source: &Path) -> Option<String> {
+    None
+}
+
+fn append_link(
+    writer: &mut ZipWriter<File>,
+    source: &Path,
+    entry_name: &str,
+    meta: &fs::Metadata,
+    state: &mut ZipPackState,
+) -> Result<(), String> {
+    let Some(target) = link_target(source) else {
+        state.left_out.push(entry_name.to_string());
+        return Ok(());
+    };
+    state.record_file(0)?;
+    writer
+        .add_symlink(entry_name, target, entry_options(meta))
+        .map_err(|error| format!("Failed to add {entry_name} to ZIP: {error}"))
+}
+
 fn append_file(
     writer: &mut ZipWriter<File>,
     source: &Path,
     entry_name: &str,
     meta: &fs::Metadata,
-    options: SimpleFileOptions,
     state: &mut ZipPackState,
 ) -> Result<(), String> {
+    let Ok(mut input) = File::open(source) else {
+        state.left_out.push(entry_name.to_string());
+        return Ok(());
+    };
     state.record_file(meta.len())?;
     writer
-        .start_file(entry_name, with_permissions(options, meta))
+        .start_file(entry_name, with_permissions(entry_options(meta), meta))
         .map_err(|error| format!("Failed to add {entry_name} to ZIP: {error}"))?;
-    let mut input = File::open(source)
-        .map_err(|error| format!("Failed to open {}: {error}", source.display()))?;
     io::copy(&mut input, writer)
         .map_err(|error| format!("Failed to write {entry_name} to ZIP: {error}"))?;
     Ok(())
@@ -357,42 +434,42 @@ fn append_dir(
     writer: &mut ZipWriter<File>,
     dir: &Path,
     prefix: &str,
-    options: SimpleFileOptions,
+    meta: &fs::Metadata,
     state: &mut ZipPackState,
     depth: usize,
 ) -> Result<(), String> {
     if depth >= MAX_ZIP_DEPTH {
         return Err("Folder nesting is too deep to archive.".to_string());
     }
-    let mut children: Vec<PathBuf> = fs::read_dir(dir)
-        .map_err(|error| format!("Failed to read folder {}: {error}", dir.display()))?
-        .filter_map(|entry| entry.ok().map(|item| item.path()))
-        .collect();
-    children.sort();
-    let mut wrote_child = false;
-    for child in children {
-        let meta = match fs::symlink_metadata(&child) {
-            Ok(meta) => meta,
-            Err(_) => continue,
-        };
-        if meta.file_type().is_symlink() || state.is_dest(&child) {
-            continue;
+    let Ok(entries) = fs::read_dir(dir) else {
+        state.left_out.push(format!("{prefix}/"));
+        return Ok(());
+    };
+    let mut children = Vec::new();
+    for entry in entries {
+        match entry {
+            Ok(entry) => children.push(entry.path()),
+            Err(_) => state.left_out.push(format!("{prefix}/…")),
         }
+    }
+    children.sort();
+    let before = state.files + state.dirs;
+    for child in children {
         let Some(name) = child.file_name() else {
             continue;
         };
         let child_name = format!("{prefix}/{}", name.to_string_lossy());
-        if meta.is_dir() {
-            append_dir(writer, &child, &child_name, options, state, depth + 1)?;
-            wrote_child = true;
-        } else if meta.is_file() {
-            append_file(writer, &child, &child_name, &meta, options, state)?;
-            wrote_child = true;
+        let Ok(meta) = fs::symlink_metadata(&child) else {
+            state.left_out.push(child_name);
+            continue;
+        };
+        if !state.is_dest(&child) {
+            append(writer, &child, &child_name, &meta, state, depth + 1)?;
         }
     }
-    if !wrote_child {
+    if state.files + state.dirs == before {
         writer
-            .add_directory(format!("{prefix}/"), options)
+            .add_directory(format!("{prefix}/"), entry_options(meta))
             .map_err(|error| format!("Failed to add folder {prefix} to ZIP: {error}"))?;
         state.dirs += 1;
     }

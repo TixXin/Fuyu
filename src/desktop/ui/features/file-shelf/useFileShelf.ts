@@ -29,6 +29,8 @@ import { getDropResult } from "./fileShelf";
 
 const RECENT_DROP_MS = 1_200;
 const NOTICE_MS = 3_500;
+const LEFT_OUT_MS = 20_000;
+const NOTHING_LEFT_OUT: readonly string[] = [];
 
 export type FileShelfNotice = Exclude<FileShelfActionStatus, "ok">;
 
@@ -46,6 +48,7 @@ export function useFileShelf(
   const [items, setItems] = useState<FileShelfItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<FileShelfNotice | null>(null);
+  const [leftOut, setLeftOut] = useState(NOTHING_LEFT_OUT);
   const [recentDrop, setRecentDrop] = useState<FileShelfDrop | null>(null);
   const [busy, setBusy] = useState(false);
   const itemsRef = useRef(items);
@@ -101,6 +104,12 @@ export function useFileShelf(
     return () => window.clearTimeout(timer);
   }, [notice]);
 
+  useEffect(() => {
+    if (leftOut.length === 0) return;
+    const timer = window.setTimeout(() => setLeftOut(NOTHING_LEFT_OUT), LEFT_OUT_MS);
+    return () => window.clearTimeout(timer);
+  }, [leftOut]);
+
   const runItemAction = useCallback(async (action: () => Promise<FileShelfActionResult>) => {
     try {
       const result = await action();
@@ -137,11 +146,13 @@ export function useFileShelf(
     if (busyRef.current) return false;
     busyRef.current = true;
     setBusy(true);
+    setLeftOut(NOTHING_LEFT_OUT);
     const before = itemsRef.current;
     try {
       const result = await action();
       setItems(result.snapshot.items);
       setError(null);
+      setLeftOut(result.leftOut ?? NOTHING_LEFT_OUT);
       const created = getDropResult([result.createdPath], before, result.snapshot.items);
       if (created.ids.length > 0) setRecentDrop({ key: Date.now(), ...created });
       return true;
@@ -161,6 +172,7 @@ export function useFileShelf(
     error,
     busy,
     notice,
+    leftOut,
     recentDrop,
     refresh,
     addPaths,
@@ -177,5 +189,5 @@ export function useFileShelf(
     packZip: (ids: string[]) => runCreated(() => packFileShelfZip(ids)),
     quickLook: (id: string) => runItemAction(() => quickLookFileShelfItem(id)),
     share: (ids: string[], anchor?: ShareAnchor) => runItemAction(() => shareFileShelfItems(ids, anchor)),
-  }), [addPaths, busy, error, isDraggingOut, items, notice, recentDrop, refresh, run, runCreated, runItemAction, startDrag]);
+  }), [addPaths, busy, error, isDraggingOut, items, leftOut, notice, recentDrop, refresh, run, runCreated, runItemAction, startDrag]);
 }

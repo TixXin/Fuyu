@@ -216,25 +216,23 @@ pub async fn convert_file_shelf_image(
     Ok(FileShelfTransformResult {
         snapshot,
         created_path,
+        left_out: Vec::new(),
     })
 }
 
 #[tauri::command]
 pub async fn pack_file_shelf_zip(ids: Vec<String>) -> Result<FileShelfTransformResult, UserError> {
-    let paths: Vec<PathBuf> = service()?
-        .existing_paths(&ids)?
-        .into_iter()
-        .map(PathBuf::from)
-        .collect();
-    let created = tauri::async_runtime::spawn_blocking(move || convert::pack_paths_to_zip(&paths))
+    let paths = service()?.picked_paths(&ids)?;
+    let packed = tauri::async_runtime::spawn_blocking(move || convert::pack_paths_to_zip(&paths))
         .await
         .map_err(|error| format!("Failed to create ZIP archive: {error}"))??;
-    let created_path = created.to_string_lossy().into_owned();
+    let created_path = packed.path.to_string_lossy().into_owned();
     let snapshot = add_paths(std::slice::from_ref(&created_path))?;
     notify_island();
     Ok(FileShelfTransformResult {
         snapshot,
         created_path,
+        left_out: packed.left_out,
     })
 }
 

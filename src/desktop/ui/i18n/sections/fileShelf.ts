@@ -39,6 +39,7 @@ export type FileShelfText = {
   packZip: string;
   packZipItem: string;
   packZipSelected: string;
+  zipLeftOut: (names: readonly string[], count: number) => string;
   layouts: { list: string; grid: string };
   layoutButton: (name: string) => string;
 };
@@ -84,6 +85,7 @@ export const zhCN: FileShelfText = {
   packZip: "打包 ZIP",
   packZipItem: "打包为 ZIP",
   packZipSelected: "打包所选文件为 ZIP",
+  zipLeftOut: (names, count) => `没能打进 ZIP：${names.join("、")}${count > names.length ? ` 等 ${count} 项` : ""}`,
   layouts: { list: "列表", grid: "网格" },
   layoutButton: (name) => `文件中转视图 · ${name}`,
 };
@@ -129,6 +131,7 @@ export const en: FileShelfText = {
   packZip: "ZIP",
   packZipItem: "Compress as ZIP",
   packZipSelected: "Compress selected files as ZIP",
+  zipLeftOut: (names, count) => `Not in the ZIP: ${names.join(", ")}${count > names.length ? ` and ${count - names.length} more` : ""}`,
   layouts: { list: "List", grid: "Grid" },
   layoutButton: (name) => `Shelf view · ${name}`,
 };

@@ -355,7 +355,9 @@ fn pack_paths_to_zip_archives_files_folders_and_deduplicates_top_names() {
     std::fs::write(&file_b, b"from-right").expect("write right file");
     std::fs::write(&nested_file, b"nested-payload").expect("write nested file");
 
-    let zip_path = pack_paths_to_zip(&[file_a, file_b, bundle]).expect("pack zip");
+    let packed = pack_paths_to_zip(&[file_a, file_b, bundle]).expect("pack zip");
+    assert!(packed.left_out.is_empty());
+    let zip_path = packed.path;
     assert_eq!(zip_path.parent(), Some(left.as_path()));
     assert_eq!(zip_path.file_name().and_then(|n| n.to_str()), Some("archive.zip"));
 
@@ -511,11 +513,101 @@ fn zipped_programs_stay_runnable() {
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode)).expect("set mode");
     }
 
-    let zip_path = pack_paths_to_zip(&[bundle.join("run.sh"), bundle.clone()]).expect("pack zip");
+    let zip_path = pack_paths_to_zip(&[bundle.join("run.sh"), bundle.clone()]).expect("pack zip").path;
     let mut archive = zip::ZipArchive::new(std::fs::File::open(&zip_path).expect("open zip")).expect("read zip");
     let mut mode = |name: &str| archive.by_name(name).expect("zip entry").unix_mode().map(|mode| mode & 0o777);
     assert_eq!(mode("run.sh"), Some(0o755));
     assert_eq!(mode("tools/run.sh"), Some(0o755));
     assert_eq!(mode("tools/notes.txt"), Some(0o640));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn files_that_could_not_be_packed_are_named() {
+    use super::convert::pack_paths_to_zip;
+
+    let dir = temp_dir("zip-left-out");
+    let here = dir.join("here.txt");
+    std::fs::write(&here, b"here").expect("write source");
+
+    let packed = pack_paths_to_zip(&[dir.join("gone").join("lost.txt"), here]).expect("pack zip");
+
+    assert_eq!(packed.left_out, ["lost.txt"]);
+    assert_eq!(packed.path.parent(), Some(dir.as_path()));
+    let archive = zip::ZipArchive::new(std::fs::File::open(&packed.path).expect("open zip")).expect("read zip");
+    assert_eq!(archive.len(), 1);
+    assert!(pack_paths_to_zip(&[dir.join("lost.txt")]).is_err());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_selection_keeps_the_files_that_are_gone_so_they_can_be_named() {
+    use super::FileShelfService;
+
+    let dir = temp_dir("zip-picked");
+    let here = dir.join("here.txt");
+    std::fs::write(&here, b"here").expect("write source");
+    let gone = dir.join("gone.txt");
+    let shelf_file = dir.join(FILE_SHELF_FILE_NAME);
+    let seeded = [item("here", &here.to_string_lossy()), item("gone", &gone.to_string_lossy())];
+    save_items(&shelf_file, &seeded).expect("seed shelf");
+
+    let picked = FileShelfService::new(shelf_file).picked_paths(&["here".to_string(), "gone".to_string()]).expect("read the shelf");
+
+    assert_eq!(picked, [here, gone]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn packed_files_keep_the_time_they_were_changed() {
+    use super::convert::pack_paths_to_zip;
+    use chrono::{Datelike, Local, TimeZone, Timelike};
+
+    let dir = temp_dir("zip-time");
+    let file = dir.join("notes.txt");
+    std::fs::write(&file, b"notes").expect("write source");
+    let changed = Local.with_ymd_and_hms(2021, 3, 4, 15, 16, 18).single().expect("a time");
+    std::fs::File::options()
+        .write(true)
+        .open(&file)
+        .and_then(|open| open.set_modified(changed.into()))
+        .expect("set the time");
+
+    let packed = pack_paths_to_zip(&[file]).expect("pack zip");
+
+    let mut archive = zip::ZipArchive::new(std::fs::File::open(&packed.path).expect("open zip")).expect("read zip");
+    let stored = archive.by_index(0).expect("zip entry").last_modified().expect("a time");
+    assert_eq!(
+        (stored.year(), stored.month(), stored.day(), stored.hour(), stored.minute(), stored.second()),
+        (2021, 3, 4, 15, 16, 18)
+    );
+    assert_eq!((changed.year(), changed.hour()), (2021, 15));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn links_are_packed_as_links() {
+    use super::convert::pack_paths_to_zip;
+    use std::{io::Read, os::unix::fs::symlink};
+
+    let dir = temp_dir("zip-links");
+    let bundle = dir.join("App.app");
+    std::fs::create_dir_all(bundle.join("Versions/A")).expect("create folders");
+    std::fs::write(bundle.join("Versions/A/App"), b"binary").expect("write file");
+    symlink("A", bundle.join("Versions/Current")).expect("link a folder");
+    symlink("Versions/Current/App", bundle.join("App")).expect("link a file");
+
+    let packed = pack_paths_to_zip(&[bundle]).expect("pack zip");
+
+    assert!(packed.left_out.is_empty());
+    let mut archive = zip::ZipArchive::new(std::fs::File::open(&packed.path).expect("open zip")).expect("read zip");
+    for (name, target) in [("App.app/Versions/Current", "A"), ("App.app/App", "Versions/Current/App")] {
+        let mut entry = archive.by_name(name).expect("link entry");
+        assert!(entry.is_symlink());
+        let mut stored = String::new();
+        entry.read_to_string(&mut stored).expect("read the link");
+        assert_eq!(stored, target);
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }

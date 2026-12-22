@@ -54,8 +54,9 @@ const snapshot = (): ClipboardHistorySnapshot => ({
 });
 let shelfSupportsQuickLook = false;
 let shelfNotice: "missing" | "unreachable" | null = null;
+let shelfLeftOut: string[] = [];
 const shelf = (list: FileShelfItem[]): FileShelfController => ({
-  items: list, error: null, busy: false, notice: shelfNotice, recentDrop: null,
+  items: list, error: null, busy: false, notice: shelfNotice, leftOut: shelfLeftOut, recentDrop: null,
   refresh: async () => {}, addPaths: async () => {}, startDrag: async () => {}, isDraggingOut: () => false,
   remove: async (ids: string[]) => { calls.push(`remove:${ids.join()}`); },
   togglePin: async (id: string) => { calls.push(`pin:${id}`); },
@@ -270,6 +271,15 @@ async function runChecks() {
     check(Boolean(selBar) && Boolean(zipBtn) && selBar!.scrollWidth <= selBar!.clientWidth + 1, "多选工具栏显示「打包 ZIP」按钮且不溢出");
     await click(zipBtn);
     check(calls.includes("zip:s1,s2") && !$(".shelf-selection-bar", shelfPage), "点击「打包 ZIP」触发多选打包并退出多选态");
+    shelfLeftOut = ["预算.xlsx"];
+    await act(async () => renderAll());
+    check($(".shelf-page__notice", shelfPage)?.textContent === "没能打进 ZIP：预算.xlsx", "打包漏了文件时写出是哪一个");
+    shelfLeftOut = ["预算.xlsx", "合同/附件一.pdf", "合同/附件二.pdf", "合同/附件三.pdf", "合同/附件四.pdf"];
+    await act(async () => renderAll());
+    const leftOutNotice = $(".shelf-page__notice", shelfPage)!;
+    check(leftOutNotice.textContent === "没能打进 ZIP：预算.xlsx、合同/附件一.pdf、合同/附件二.pdf 等 5 项" && leftOutNotice.scrollWidth <= leftOutNotice.clientWidth + 1, "漏得多时列前三个和总数，不溢出");
+    shelfLeftOut = [];
+    await act(async () => renderAll());
 
     await click($('button[aria-haspopup="menu"]', row(shelfPage, "s5")!));
     await click(menuItem("分享…"));

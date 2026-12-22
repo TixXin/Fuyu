@@ -70,6 +70,8 @@ pub struct FileShelfSnapshot {
 pub struct FileShelfTransformResult {
     pub snapshot: FileShelfSnapshot,
     pub created_path: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub left_out: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -218,15 +220,18 @@ impl FileShelfService {
             .ok_or_else(|| UserError::from("This item is no longer on the shelf."))
     }
 
+    fn picked_items(&self, ids: &[String]) -> Result<Vec<FileShelfItem>, UserError> {
+        let mut guard = self.items();
+        Ok(guard.get_mut(&self.path)?.iter().filter(|item| ids.contains(&item.id)).cloned().collect())
+    }
+
+    pub fn picked_paths(&self, ids: &[String]) -> Result<Vec<PathBuf>, UserError> {
+        Ok(self.picked_items(ids)?.into_iter().map(|item| PathBuf::from(item.path)).collect())
+    }
+
     pub fn existing_items(&self, ids: &[String]) -> Result<Vec<FileShelfItem>, UserError> {
-        let candidates: Vec<FileShelfItem> = self
-            .items()
-            .get_mut(&self.path)?
-            .iter()
-            .filter(|item| ids.contains(&item.id))
-            .cloned()
-            .collect();
-        let existing: Vec<FileShelfItem> = candidates
+        let existing: Vec<FileShelfItem> = self
+            .picked_items(ids)?
             .into_iter()
             .filter(|item| Path::new(&item.path).exists())
             .collect();
