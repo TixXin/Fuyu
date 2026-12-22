@@ -52,3 +52,14 @@ test("a year whose holidays are not announced yet is asked for again the next da
   assert.equal(isYearCacheFresh(store(announced, 2 * DAY), 2027, now), true);
   assert.equal(isYearCacheFresh(store(announced, 31 * DAY), 2027, now), false);
 });
+
+test("the lunch break can be moved one field at a time to fit a later shift", () => {
+  const late = normalizeSettings({ workStart: "13:00", workEnd: "22:00" });
+  const started = normalizeSettings({ lunchStart: "17:00" }, late);
+  assert.equal(started.lunchStart, "17:00");
+  const at = new Date(2026, 10, 19, 14, 0).getTime();
+  assert.equal(evaluateOffWork(at, started).phase, "to-off-work");
+  const moved = normalizeSettings({ lunchEnd: "18:00" }, started);
+  assert.deepEqual([moved.lunchStart, moved.lunchEnd], ["17:00", "18:00"]);
+  assert.equal(evaluateOffWork(at, moved).phase, "to-lunch");
+});
