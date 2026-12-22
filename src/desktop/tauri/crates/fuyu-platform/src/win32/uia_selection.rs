@@ -7,6 +7,7 @@ const MAX_RANGE_CHARS: i32 = 100_001;
 pub enum FocusedSelection {
     Text(String),
     Protected,
+    Empty,
     Missing,
 }
 
@@ -35,6 +36,6 @@ fn read() -> windows::core::Result<FocusedSelection> {
                 break;
             }
         }
-        Ok(if text.trim().is_empty() { FocusedSelection::Missing } else { FocusedSelection::Text(text) })
+        Ok(if text.trim().is_empty() { FocusedSelection::Empty } else { FocusedSelection::Text(text) })
     }
 }

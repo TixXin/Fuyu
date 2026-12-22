@@ -12,6 +12,7 @@ pub(crate) mod rewrite;
 pub(crate) mod selection;
 #[cfg(windows)]
 mod selection_clipboard;
+mod selection_target;
 #[cfg(test)]
 mod tests;
 

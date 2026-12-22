@@ -1,6 +1,6 @@
 use std::{cell::Cell, time::Duration};
 
-use super::{chosen_text, copy_through, fallback_original, wait_for_release, ClipboardPort, CopiedSelection};
+use super::{chosen_text, copy_through, fallback_original, terminal_text, wait_for_release, AccessibleSelection, ClipboardPort, CopiedSelection};
 
 type Picture = (usize, usize, Vec<u8>);
 
@@ -126,6 +126,19 @@ fn copying_nothing_leaves_the_clipboard_alone_and_reports_no_selection() {
     assert_eq!(copied.copied, None);
     assert_eq!(chosen_text(copied.original, copied.copied).as_deref(), Some("kept"));
     assert_eq!((clipboard.now, clipboard.restored, pauses), (text("kept"), 0, 10));
+}
+
+#[test]
+fn a_terminal_with_nothing_selected_gets_no_keys_and_gives_no_text() {
+    let untouched = || -> Option<String> { panic!("the terminal was sent keys") };
+    assert_eq!(terminal_text(AccessibleSelection::Empty, untouched), None);
+    assert_eq!(terminal_text(AccessibleSelection::Text("picked".to_string()), untouched).as_deref(), Some("picked"));
+}
+
+#[test]
+fn a_terminal_that_cannot_be_read_is_copied_from_but_never_answers_with_the_old_clipboard() {
+    assert_eq!(terminal_text(AccessibleSelection::Missing, || Some("picked".to_string())).as_deref(), Some("picked"));
+    assert_eq!(terminal_text(AccessibleSelection::Missing, || None), None);
 }
 
 const LIMIT: Duration = Duration::from_millis(100);
