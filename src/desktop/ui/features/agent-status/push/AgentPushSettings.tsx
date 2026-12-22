@@ -95,7 +95,7 @@ export function AgentPushSettings({ onShowPage }: { onShowPage?: (page: "agentAl
               />
             }
           />
-          {!bark && !targets.on ? <SettingsRow indent title={text.ccConnect.off} description={text.ccConnect.offHint} /> : null}
+          {!bark && !targets.on ? <SettingsRow indent searchable={false} title={text.ccConnect.off} description={text.ccConnect.offHint} /> : null}
           {!bark || targets.hosts.length > 0 ? (
             <CcConnectPushTargets settings={settings} onChange={setSettings} targets={targets} picking={!bark && targets.on} />
           ) : null}

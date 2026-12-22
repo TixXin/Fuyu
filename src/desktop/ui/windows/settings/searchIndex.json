@@ -189,12 +189,12 @@
       "zh-CN": {
         "group": "数据",
         "title": "备份",
-        "description": "只备份设置：把外观、展开收起、快捷键、翻译、消息、AI Agent（提醒、审批、手机推送、声音）、歌词偏移、插件页面、更新等设置导出成一个文件，重装系统或换电脑后再导入。不包含待办、窗口位置和保存在 Windows 凭据管理器里的密钥与授权码。设置和插件一起备份：存成配置包（.fuyu-profile），记下装了哪些插件和它们的设置、内置功能的开关、岛的布局和各项设置，新电脑上一次导入就配齐。本机路径、屏幕、邮箱账号和所有密钥都不带。也可以用命令行 fuyu profile export / apply。"
+        "description": "只备份设置：把外观、展开收起、快捷键、翻译、消息、AI Agent（提醒、审批、手机推送、声音）、歌词偏移、插件页面、更新等设置导出成一个文件，重装系统或换电脑后再导入。不包含待办、窗口位置和保存在 Windows 凭据管理器里的密钥与授权码。设置和插件一起备份：存成配置包（.fuyu-profile），记下装了哪些插件和它们的设置、内置功能的开关、岛的布局和各项设置，新电脑上一次导入就配齐。本机路径、命令、屏幕、邮箱账号和所有密钥都不带。也可以用命令行 fuyu profile export / apply。"
       },
       "en": {
         "group": "Data",
         "title": "Back up",
-        "description": "Settings only: export appearance, expand and tuck, shortcuts, translation, messages, AI Agent (alerts, approvals, phone push, sounds), lyrics offsets, plugin pages, updates and other settings to a file, and import it after reinstalling or on another computer. Todos, window positions, and keys and codes kept in Windows Credential Manager are not included.Settings and plugins: a profile (.fuyu-profile) records your plugins and their settings, which built-in features are on, the island layout and your settings, so a new computer is set up in one import. Paths, screens, mail accounts and all keys stay behind. The command line works too: fuyu profile export / apply."
+        "description": "Settings only: export appearance, expand and tuck, shortcuts, translation, messages, AI Agent (alerts, approvals, phone push, sounds), lyrics offsets, plugin pages, updates and other settings to a file, and import it after reinstalling or on another computer. Todos, window positions, and keys and codes kept in Windows Credential Manager are not included.Settings and plugins: a profile (.fuyu-profile) records your plugins and their settings, which built-in features are on, the island layout and your settings, so a new computer is set up in one import. Paths, commands, screens, mail accounts and all keys stay behind. The command line works too: fuyu profile export / apply."
       }
     },
     {
@@ -5960,12 +5960,12 @@
       "zh-CN": {
         "group": "截完之后",
         "title": "截图历史保留",
-        "description": "复制、保存、贴图过的截图留在浮屿的「截图」页，可以再复制、贴到屏幕上或拖出去；最多 100 张，超过天数的自动删掉。"
+        "description": "复制、保存、贴图过的截图留在浮屿的「截图」页，可以再复制、贴到屏幕上或拖出去；最多 100 张，超过天数的自动删掉。选「不保留」后只进剪贴板或保存位置，不写历史和文字索引，复制后也没有预览卡片；剪贴板历史按它自己的设置记录。"
       },
       "en": {
         "group": "After capturing",
         "title": "Keep screenshot history for",
-        "description": "Screenshots you copied, saved or pinned stay on the island's Screenshots page to copy, pin or drag out again; up to 100, older ones are deleted."
+        "description": "Screenshots you copied, saved or pinned stay on the island's Screenshots page to copy, pin or drag out again; up to 100, older ones are deleted. With \"Don't keep\", screenshots only go to the clipboard or your save folder: no history, no text index, and no preview card after copying. Clipboard history follows its own settings."
       }
     },
     {
@@ -7214,6 +7214,19 @@
         "group": "When tucked",
         "title": "Strip height",
         "description": "How tall the visible strip is. Picking a style above resets it to that style's height."
+      }
+    },
+    {
+      "page": "agentPush",
+      "zh-CN": {
+        "group": "手机推送",
+        "title": "只推标题",
+        "description": "发到聊天里的会话通知只带标题和状态，不带回复内容、提问和正在运行的命令；手机接管用的指令照常附上。关着时发送前会打码密钥和邮箱。"
+      },
+      "en": {
+        "group": "Phone push",
+        "title": "Titles only",
+        "description": "Session notices sent to chats carry only the title and state, with no reply, question or running command; phone takeover commands are still attached. When off, keys and email addresses are masked before sending."
       }
     }
   ]

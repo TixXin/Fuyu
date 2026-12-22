@@ -77,6 +77,13 @@ fn what_goes_to_a_chat_has_its_secrets_masked_and_the_commands_left_alone() {
 }
 
 #[test]
+fn the_heading_of_a_chat_message_is_masked_once() {
+    let push = Push { kind: AlertKind::Completed, session: done("a1", "completed") };
+    let heading = ChatHeading { title: "token=abc123", what: "done" };
+    assert_eq!(chat_text(&push, heading, "", &[], "", "feishu"), "🔔 token=[REDACTED] · done");
+}
+
+#[test]
 fn with_titles_only_no_session_content_goes_to_a_chat() {
     let push = Push { kind: AlertKind::Completed, session: done("a1", "completed") };
     assert_eq!(chat_body(&push, &PushDetail::default(), false), "last");

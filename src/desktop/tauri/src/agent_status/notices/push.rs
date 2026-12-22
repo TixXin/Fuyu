@@ -1,7 +1,7 @@
 use fuyu_base::log_redact::redact_sensitive;
 use fuyu_kernel::agent_status::notices::{
     detect::AlertKind,
-    push::{cc_connect_text, chat_body, detail_of, takeover_commands, takeover_hint, Push},
+    push::{chat_body, chat_text, detail_of, takeover_commands, takeover_hint, ChatHeading, Push},
     toast::{heading, title_of},
 };
 
@@ -17,10 +17,10 @@ async fn send_one(push: Push, settings: &AgentPushSettings, locale: Locale) -> R
         return Ok(());
     }
     let agent = provider_label(push.session.provider);
-    let title = title_of(&push.session).map(|title| redact_sensitive(&title)).unwrap_or_else(|| agent.to_owned());
+    let title = title_of(&push.session).unwrap_or_else(|| agent.to_owned());
     let what = heading(push.kind, agent, locale);
     if settings.channel == AgentPushChannel::Bark {
-        return send_bark(settings, title, what).await;
+        return send_bark(settings, redact_sensitive(&title), what).await;
     }
     if !builtins::is_enabled(CC_CONNECT_PLUGIN) {
         eprintln!("an agent session was not pushed to the phone: the cc-connect plugin is off");
@@ -31,15 +31,14 @@ async fn send_one(push: Push, settings: &AgentPushSettings, locale: Locale) -> R
     if detail.entrypoint.as_deref() == Some("sdk-cli") {
         return Ok(());
     }
-    let from = push.session.remote_host.as_ref().map(|host| format!("{host} · ")).unwrap_or_default();
-    let top = format!("{from}{title} · {what}");
     let body = chat_body(&push, &detail, settings.title_only);
     let route = settings.route(&host);
     let mut failed = None;
     for chat in route.chats {
         let commands = if route.takeover { takeover_commands(&push.session, chat.agent.as_deref()) } else { Vec::new() };
         let platform = chat.key.split(':').next().unwrap_or_default().to_owned();
-        let text = cc_connect_text(&top, &body, &commands, takeover_hint(locale), &platform);
+        let heading = ChatHeading { title: &title, what: &what };
+        let text = chat_text(&push, heading, &body, &commands, takeover_hint(locale), &platform);
         if let Err(error) = send_cc_connect(route.via.clone(), chat.project, chat.key, text).await {
             failed.get_or_insert(error);
         }

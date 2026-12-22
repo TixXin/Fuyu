@@ -31,10 +31,11 @@ for (const key of Object.keys(localStorage).filter((key) => key.startsWith("fuyu
 localStorage.setItem(LOCALE_STORAGE_KEY, collect === "en" ? "en" : "zh-CN");
 localStorage.setItem("fuyu-save-directory", "");
 localStorage.setItem("fuyu-qq-notification-access-requested", "true");
-if (query.get("state") === "on") {
+const state = query.get("state");
+if (state === "on" || state === "ccConnect") {
   const allOn = Object.fromEntries(Object.entries(DEFAULT_SETTINGS).map(([key, value]) => [key, typeof value === "boolean" ? true : value]));
   localStorage.setItem("fuyu-settings", JSON.stringify({ ...allOn, expandTrigger: "click", islandMotion: "pop", appearanceMode: "liquidGlass", glassColorSource: "custom", tuckStyle: "hidden", tuckHintColor: "custom", ...(isMacOS ? { lyricsTaskbar: false, glassBackdrop: "wallpaper" } : {}) }));
-  localStorage.setItem("fuyu-agent-push", JSON.stringify({ enabled: true }));
+  localStorage.setItem("fuyu-agent-push", JSON.stringify({ enabled: true, channel: state === "ccConnect" ? "ccConnect" : "bark" }));
   localStorage.setItem("fuyu-voice-input", JSON.stringify({ enabled: true }));
   localStorage.setItem("fuyu-agent-approval", JSON.stringify({ onIsland: true, whenInFront: true }));
   localStorage.setItem("fuyu-agent-sounds", JSON.stringify({ enabled: true, quietHours: { enabled: true, start: "22:00", end: "08:00" } }));
@@ -143,6 +144,13 @@ try {
         if (loose && element.checkVisibility()) flatHints.push(`${category} › ${value.slice(0, 24)}`);
       }
     }
+    localStorage.setItem("fuyu-agent-push", JSON.stringify({ enabled: true, channel: "ccConnect" }));
+    await openPage("general");
+    check(await openPage("agentPush"), "agentPush opens with the cc-connect channel");
+    const pushTitles = new Set(entries.filter((entry) => entry.page === "agentPush").map((entry) => entry["zh-CN"].title));
+    for (const row of rowsOnPage()) if (!pushTitles.has(row.title)) missing.push(`agentPush (cc-connect) › ${row.title}`);
+    check(rowsOnPage().some((row) => row.title === "只推标题"), "The cc-connect channel shows its titles-only row");
+    localStorage.removeItem("fuyu-agent-push");
     check(missing.length === 0, `Every row the pages show is in searchIndex.json${missing.length ? ` (missing: ${missing.join("; ")}; run pnpm settings:index)` : ""}`);
     check(flatHints.length === 0, `Static explanations sit behind an info icon, not as visible hint/intro text or a footnote over ${LONG_FOOTNOTE} characters (docs/design/settings-row-hints.md)${flatHints.length ? `: ${flatHints.join("; ")}` : ""}`);
 

@@ -132,7 +132,7 @@ export const ROW_NEEDS: readonly RowNeed[] = [
   },
   {
     page: "agentPush",
-    rows: (s) => [s.agent.push.channel, s.agent.push.server, s.agent.push.key, s.agentNotice.table.pushMoved, s.agent.push.away, s.agent.push.test],
+    rows: (s) => [s.agent.push.channel, s.agent.push.server, s.agent.push.key, s.agentNotice.table.pushMoved, s.agent.push.away, s.agent.push.test, s.agent.push.titleOnly],
     parent: (s) => s.agent.push.enabled,
     met: () => loadAgentPushSettings().enabled,
   },
@@ -142,6 +142,13 @@ export const ROW_NEEDS: readonly RowNeed[] = [
     parent: (s) => s.agent.push.channel,
     choice: (s) => s.agent.push.channels.bark,
     met: () => loadAgentPushSettings().channel === "bark",
+  },
+  {
+    page: "agentPush",
+    rows: (s) => [s.agent.push.titleOnly],
+    parent: (s) => s.agent.push.channel,
+    choice: (s) => s.agent.push.channels.ccConnect,
+    met: () => loadAgentPushSettings().channel === "ccConnect",
   },
   {
     page: "agentApprovals",
