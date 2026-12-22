@@ -10,7 +10,6 @@ mod tests;
 
 use std::{
     collections::HashSet,
-    env,
     path::{Path, PathBuf},
     sync::{Mutex, OnceLock, PoisonError},
 };
@@ -55,8 +54,8 @@ fn claude_roots(home_dir: &Path) -> Vec<PathBuf> {
     if let Some(custom) = super::config_dirs::override_for(super::claude_code::PROVIDER) {
         return vec![custom.join("projects")];
     }
-    let configured: Vec<PathBuf> = env::var("CLAUDE_CONFIG_DIR")
-        .ok()
+    let configured: Vec<PathBuf> = super::config_dirs::process_env("CLAUDE_CONFIG_DIR")
+        .and_then(|value| value.into_string().ok())
         .map(|value| value.split(',').map(str::trim).filter(|dir| !dir.is_empty()).map(PathBuf::from).filter(|dir| dir.is_absolute()).collect())
         .unwrap_or_default();
     let roots = if configured.is_empty() { vec![home_dir.join(".config").join("claude"), home_dir.join(".claude")] } else { configured };

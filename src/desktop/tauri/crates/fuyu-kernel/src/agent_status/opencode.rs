@@ -136,7 +136,7 @@ pub fn running_app() -> Option<String> {
 }
 
 fn sessions(home_dir: &Path, now: i64, window_ms: i64) -> Vec<AgentSessionSummary> {
-    let env = |name: &str| std::env::var_os(name);
+    let env = super::config_dirs::process_env;
     let Some(db) = database_path(home_dir, env) else {
         return Vec::new();
     };
@@ -201,7 +201,7 @@ pub fn config_dir(home_dir: &Path, env: impl Fn(&str) -> Option<OsString>) -> Pa
 }
 
 pub fn prompt_files(home_dir: &Path) -> Vec<PathBuf> {
-    vec![config_dir(home_dir, |name: &str| std::env::var_os(name)).join("AGENTS.md")]
+    vec![config_dir(home_dir, super::config_dirs::process_env).join("AGENTS.md")]
 }
 
 fn xdg_dir(home_dir: &Path, env: &impl Fn(&str) -> Option<OsString>, name: &str, fallback: &[&str]) -> PathBuf {

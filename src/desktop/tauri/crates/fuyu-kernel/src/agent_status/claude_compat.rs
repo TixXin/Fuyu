@@ -166,7 +166,7 @@ pub fn home_dirs(spec: &Compat, home_dir: &Path) -> Vec<PathBuf> {
     spec.homes
         .iter()
         .map(|home| {
-            std::env::var_os(home.env)
+            super::config_dirs::process_env(home.env)
                 .map(PathBuf::from)
                 .filter(|dir| dir.is_absolute())
                 .unwrap_or_else(|| home_dir.join(home.dir))

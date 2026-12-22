@@ -233,7 +233,7 @@ pub fn homes(home_dir: &Path) -> Vec<PathBuf> {
     if let Some(custom) = super::config_dirs::override_for(PROVIDER) {
         return vec![custom];
     }
-    roots(home_dir, |name| std::env::var_os(name))
+    roots(home_dir, super::config_dirs::process_env)
 }
 
 pub fn sessions(home_dir: &Path, now: i64, window_ms: i64) -> Vec<AgentSessionSummary> {

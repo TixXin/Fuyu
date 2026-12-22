@@ -38,7 +38,7 @@ pub const HARNESS: Harness = Harness {
 pub fn config_dir(home_dir: &Path) -> PathBuf {
     super::config_dirs::override_for(PROVIDER)
         .or_else(|| {
-            std::env::var_os("CLAUDE_CONFIG_DIR")
+            super::config_dirs::process_env("CLAUDE_CONFIG_DIR")
                 .map(PathBuf::from)
                 .filter(|dir| dir.is_absolute())
         })

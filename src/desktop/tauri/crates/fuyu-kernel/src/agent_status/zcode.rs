@@ -29,7 +29,7 @@ pub const HARNESS: Harness = Harness {
         saved_inputs: &[],
     }),
     sessions: Some(|roots, now, window_ms| match roots.local_app_dir {
-        Some(_) => sessions(&database_path(roots.home_dir, |name| std::env::var_os(name)), now, window_ms),
+        Some(_) => sessions(&database_path(roots.home_dir, super::config_dirs::process_env), now, window_ms),
         None => Vec::new(),
     }),
     remote: None,

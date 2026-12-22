@@ -151,7 +151,7 @@ pub fn session_dirs(home_dir: &Path) -> Vec<PathBuf> {
         return vec![custom.join("sessions")];
     }
     let mut dirs = Vec::new();
-    if let Some(dir) = std::env::var_os("WORKBUDDY_CONFIG_DIR").map(PathBuf::from).filter(|dir| dir.is_absolute()) {
+    if let Some(dir) = super::config_dirs::process_env("WORKBUDDY_CONFIG_DIR").map(PathBuf::from).filter(|dir| dir.is_absolute()) {
         dirs.push(dir.join("sessions"));
     }
     for dir in data_dirs(home_dir) {
@@ -189,7 +189,7 @@ pub fn prompt_files(home_dir: &Path) -> Vec<PathBuf> {
     if let Some(custom) = super::config_dirs::override_for(PROVIDER) {
         return vec![custom.join("CODEBUDDY.md")];
     }
-    match std::env::var_os("WORKBUDDY_CONFIG_DIR").map(PathBuf::from).filter(|dir| dir.is_absolute()) {
+    match super::config_dirs::process_env("WORKBUDDY_CONFIG_DIR").map(PathBuf::from).filter(|dir| dir.is_absolute()) {
         Some(dir) => vec![dir.join("CODEBUDDY.md")],
         None => data_dirs(home_dir).into_iter().map(|dir| dir.join("CODEBUDDY.md")).collect(),
     }
@@ -370,8 +370,6 @@ mod tests {
     fn the_reply_marker_goes_to_both_editions() {
         let home = Path::new("/home/u");
         let files = prompt_files(home);
-        if std::env::var_os("WORKBUDDY_CONFIG_DIR").is_none() {
-            assert_eq!(files, [home.join(".workbuddy").join("CODEBUDDY.md"), home.join(".workbuddy-ai").join("CODEBUDDY.md")]);
-        }
+        assert_eq!(files, [home.join(".workbuddy").join("CODEBUDDY.md"), home.join(".workbuddy-ai").join("CODEBUDDY.md")]);
     }
 }

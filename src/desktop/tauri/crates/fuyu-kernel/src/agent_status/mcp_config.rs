@@ -63,7 +63,7 @@ pub struct McpSetup {
 pub fn config_path(client: McpClient, home: &Path) -> PathBuf {
     match client {
         McpClient::ClaudeCode => match super::config_dirs::override_for(claude_code::PROVIDER)
-            .or_else(|| std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from).filter(|dir| dir.is_absolute()))
+            .or_else(|| super::config_dirs::process_env("CLAUDE_CONFIG_DIR").map(PathBuf::from).filter(|dir| dir.is_absolute()))
         {
             Some(dir) => dir.join(".claude.json"),
             None => home.join(".claude.json"),

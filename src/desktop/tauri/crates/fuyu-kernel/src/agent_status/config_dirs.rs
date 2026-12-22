@@ -166,6 +166,16 @@ fn ensure_loaded() {
     guard.loaded = true;
 }
 
+#[cfg(not(test))]
+pub fn process_env(name: &str) -> Option<OsString> {
+    std::env::var_os(name)
+}
+
+#[cfg(test)]
+pub fn process_env(_name: &str) -> Option<OsString> {
+    None
+}
+
 pub fn override_for(provider: &str) -> Option<PathBuf> {
     #[cfg(test)]
     if let Some(found) = TEST_OVERRIDES.with(|cell| cell.borrow().as_ref().map(|map| map.get(provider).cloned())) {
@@ -302,7 +312,7 @@ pub fn get_in(fuyu_home: Option<&Path>) -> Result<Vec<AgentConfigDirEntry>, User
         }
         guard.loaded = true;
     }
-    Ok(resolve_entries(&home_dir, &guard.overrides, &|name| std::env::var_os(name)))
+    Ok(resolve_entries(&home_dir, &guard.overrides, &process_env))
 }
 
 pub fn set_in(
@@ -331,7 +341,7 @@ pub fn set_in(
     }
     save_to_disk(fuyu_home, &next)?;
     guard.overrides = next;
-    let entries = resolve_entries(&home_dir, &guard.overrides, &|name| std::env::var_os(name));
+    let entries = resolve_entries(&home_dir, &guard.overrides, &process_env);
     drop(guard);
     invalidate_scan_caches();
     Ok(entries)
@@ -346,7 +356,7 @@ pub fn reset_in(window_label: &str, fuyu_home: &Path) -> Result<Vec<AgentConfigD
     save_to_disk(fuyu_home, &empty)?;
     guard.overrides = empty;
     guard.loaded = true;
-    let entries = resolve_entries(&home_dir, &guard.overrides, &|name| std::env::var_os(name));
+    let entries = resolve_entries(&home_dir, &guard.overrides, &process_env);
     drop(guard);
     invalidate_scan_caches();
     Ok(entries)

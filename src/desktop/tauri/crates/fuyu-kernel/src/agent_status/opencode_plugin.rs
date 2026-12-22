@@ -4,6 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use super::super::config_dirs::process_env;
 use super::super::harness::{HookEnv, Hooks};
 use super::super::hooks_state::HookInstallState;
 use super::super::write_text_file;
@@ -14,10 +15,6 @@ const PLUGIN_TEMPLATE: &str = include_str!("hooks/fuyu-opencode-plugin.js");
 const DIR_PLACEHOLDER: &str = "\"__FUYU_DIR__\"";
 
 pub(super) const HOOKS: Hooks = Hooks { install: install_hooks, check: hooks_state, uninstall: uninstall_hooks };
-
-fn process_env(name: &str) -> Option<OsString> {
-    std::env::var_os(name)
-}
 
 fn plugin_path(home_dir: &Path, env: &impl Fn(&str) -> Option<OsString>) -> PathBuf {
     config_dir(home_dir, env).join("plugin").join(PLUGIN_FILE_NAME)

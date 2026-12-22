@@ -309,3 +309,90 @@ fn an_unversioned_hooks_file_keeps_working_and_loses_only_our_entries() {
         assert!(!left.contains("fuyu"), "{id}: {left}");
     }
 }
+
+#[test]
+fn hook_tests_stay_out_of_the_folders_named_by_environment_variables() {
+    let canary = std::env::temp_dir().join(format!("fuyu-hook-canary-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&canary);
+    let managed_json = "{\"hooks\":{\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"fuyu-agent-status\"}]}]}}\n";
+    let seed = [
+        ("claude/settings.json", managed_json),
+        ("claude/.claude.json", "{\"mcpServers\":{\"fuyu\":{\"command\":\"fuyu\"}}}\n"),
+        ("claude/CLAUDE.md", "<!-- fuyu: reply marker v5 -->\nx\n<!-- /fuyu: reply marker -->\n"),
+        ("codex/config.toml", "# BEGIN Fuyu Agent Status Hooks\n[[hooks.Stop]]\n# END Fuyu Agent Status Hooks\n"),
+        ("xdg-config/opencode/plugin/fuyu-island.js", KEEP_JS),
+        ("xdg-data/opencode/keep.txt", ""),
+        ("mimo/config/plugin/fuyu-island.js", KEEP_JS),
+        ("mimo/data/keep.txt", ""),
+        ("workbuddy/CODEBUDDY.md", "# mine\n"),
+        ("dsh/cordis.patch.yml", "- insert:\n    - id: fuyu-island\n      name: \"@fuyu/dsh-plugin\"\n"),
+        ("dsh-next/cordis.patch.yml", "- insert:\n    - id: fuyu-island\n      name: \"@fuyu/dsh-plugin\"\n"),
+        ("kimi/config.toml", "# BEGIN Fuyu Agent Status Hooks (Kimi Code)\n# END Fuyu Agent Status Hooks (Kimi Code)\n"),
+        ("copilot/hooks/fuyu-island.json", "{\"version\":1}\n"),
+        ("factory/settings.json", managed_json),
+        ("pi/extensions/fuyu-island.js", KEEP_JS),
+        ("hermes/keep.txt", ""),
+        ("qoder/settings.json", managed_json),
+        ("qoder-cn/settings.json", managed_json),
+        ("codebuddy/settings.json", managed_json),
+        ("qwen/settings.json", managed_json),
+        ("grok/hooks/fuyu-island.json", "{\"hooks\":{}}\n"),
+        ("grok/rules/fuyu-island.md", "<!-- fuyu: reply marker v5 -->\nx\n<!-- /fuyu: reply marker -->\n"),
+        ("zcode/db.sqlite", ""),
+    ];
+    for (rel, content) in seed {
+        let path = canary.join(rel);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+    let vars = [
+        ("CLAUDE_CONFIG_DIR", canary.join("claude")),
+        ("CODEX_HOME", canary.join("codex")),
+        ("XDG_CONFIG_HOME", canary.join("xdg-config")),
+        ("XDG_DATA_HOME", canary.join("xdg-data")),
+        ("WORKBUDDY_CONFIG_DIR", canary.join("workbuddy")),
+        ("DSH_HOME", canary.join("dsh")),
+        ("DSH_DESKTOP_NEXT_HOME", canary.join("dsh-next")),
+        ("KIMI_CODE_HOME", canary.join("kimi")),
+        ("COPILOT_HOME", canary.join("copilot")),
+        ("FACTORY_HOME", canary.join("factory")),
+        ("PI_CODING_AGENT_DIR", canary.join("pi")),
+        ("HERMES_HOME", canary.join("hermes")),
+        ("QODER_CONFIG_DIR", canary.join("qoder")),
+        ("QODERCN_CONFIG_DIR", canary.join("qoder-cn")),
+        ("CODEBUDDY_CONFIG_DIR", canary.join("codebuddy")),
+        ("QWEN_HOME", canary.join("qwen")),
+        ("ZCODE_DB_PATH", canary.join("zcode/db.sqlite")),
+        ("ZCODE_SESSION_DB_PATH", canary.join("zcode/db.sqlite")),
+        ("MIMOCODE_HOME", canary.join("mimo")),
+        ("GROK_HOME", canary.join("grok")),
+    ];
+    for spec in super::config_dirs::PROVIDERS {
+        for &env_name in spec.env_vars {
+            assert!(vars.iter().any(|(known, _)| *known == env_name), "missing canary env for {env_name}");
+        }
+    }
+    let before = tree(&canary);
+    let cases = [
+        "agent_status::hook_lifecycle_tests::every_agent_gets_its_files_back_after_install_upgrade_and_removal",
+        "agent_status::hook_lifecycle_tests::hand_edits_survive_the_repair_and_the_removal",
+        "agent_status::hook_lifecycle_tests::a_computer_without_any_agent_is_left_as_it_was",
+        "agent_status::uninstall::tests::all_harnesses_uninstall_cleanly_while_keeping_user_configs",
+        "agent_status::uninstall::tests::app_uninstall_keeps_recovery_marker_and_restores_on_reinstall",
+        "agent_status::per_agent_hooks::tests::automatic_install_under_env_home_leaves_existing_global_hooks_untouched",
+        "agent_status::tests::reinstall_local_hooks_skips_when_auto_hooks_disallowed_for_env_home",
+        "agent_status::claude_compat::tests::installs_hooks_into_every_present_home",
+        "agent_status::claude_compat::tests::codebuddy_waits_on_the_permission_prompt_notification",
+        "agent_status::grok::tests::installs_its_own_hook_file_without_approval",
+        "agent_status::dsh_hooks::tests::generates_cordis_plugin_and_mounts_home_patch_when_safe",
+        "agent_status::workbuddy::tests::the_reply_marker_goes_to_both_editions",
+    ];
+    let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+    command.arg("--exact").args(cases);
+    let output = command.envs(vars).output().unwrap();
+    let report = String::from_utf8_lossy(&output.stdout);
+    let after = tree(&canary);
+    let _ = fs::remove_dir_all(&canary);
+    assert_eq!(before, after, "the agents' own folders changed:{}", differences(&before, &after));
+    assert!(report.contains(&format!("{} passed; 0 failed", cases.len())), "{report}");
+}

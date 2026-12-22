@@ -4,6 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use super::config_dirs::process_env;
 use super::harness::{Harness, HookEnv, Hooks};
 use super::hooks_state::HookInstallState;
 use super::markers::AGENT_RUNNING_STALE_AFTER_MS;
@@ -32,10 +33,6 @@ pub const HARNESS: Harness = Harness {
     }),
     remote: None,
 };
-
-fn process_env(name: &str) -> Option<OsString> {
-    std::env::var_os(name)
-}
 
 fn base_dir(home_dir: &Path, env: &impl Fn(&str) -> Option<OsString>, kind: &str, xdg: &str, fallback: &[&str]) -> PathBuf {
     let absolute = |name: &str| env(name).map(PathBuf::from).filter(|dir| dir.is_absolute());
