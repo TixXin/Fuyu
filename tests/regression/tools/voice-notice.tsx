@@ -87,8 +87,27 @@ try {
   await press("Enter");
   check(await until(() => note().includes("待办")), "待办关着时说明原因");
   check(await until(() => input()?.value === "寄快递", 5000), "待办关着时草稿也不会丢");
+
+  let failClosedSave: (error: unknown) => void = () => undefined;
+  addTodo = () => new Promise((_, reject) => { failClosedSave = reject; });
+  await press("Enter");
   await press("Escape");
-  check(!input(), "最后可以关掉草稿");
+  check(!input(), "保存途中按 Esc 立刻关掉草稿");
+  await act(async () => { failClosedSave(Object.assign(new Error("写失败"), { code: "failed" })); });
+  check(note() === "" && !input(), "关掉草稿后旧保存失败不会再弹出报错或复活草稿");
+
+  let finishStaleSave: () => void = () => undefined;
+  addTodo = () => new Promise((done) => { finishStaleSave = done; });
+  await say("旧待办");
+  await press("Enter");
+  await act(async () => { await emit("voice-input-state", { phase: "recording", startedAtMs: Date.now(), limitSeconds: 120 }); });
+  check(await until(() => note() === "正在听"), "保存途中可以开始新一轮录音");
+  await act(async () => { finishStaleSave(); });
+  check(note() === "正在听", "上一轮草稿保存完成不会冲掉正在进行的录音");
+
+  addTodo = async () => undefined;
+  await say("准备评审报告");
+  check(input()?.value === "准备评审报告" && page.querySelectorAll(".voice-notice__action").length === 4, "最后停在带操作按钮的草稿上");
 
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
   results.dataset.result = "passed";
