@@ -64,7 +64,7 @@ export function useMediaState(enabled = true) {
           ? startClockAt(trackClock.current, untimed, playing, event.at, now)
           : settleClockAt(trackClock.current, untimed, playing, event ? event.at : now, now);
       const timeline = untimed
-        ? { positionMs: clockPosition(trackClock.current, now), updatedAt: now, positionEstimate: trackClock.current.fromStart ? "timed" as const : "unsure" as const }
+        ? { positionMs: clockPosition(trackClock.current, now), updatedAt: now, playbackRate: 1, positionEstimate: trackClock.current.fromStart ? "timed" as const : "unsure" as const }
         : {};
 
       const audioActive = audioPeakStore.mergeSnapshot(

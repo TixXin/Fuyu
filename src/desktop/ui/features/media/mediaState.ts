@@ -39,6 +39,7 @@ export function isSameMediaState(a: MediaState, b: MediaState): boolean {
     a.positionMs !== b.positionMs ||
     a.durationMs !== b.durationMs ||
     a.positionEstimate !== b.positionEstimate ||
+    a.playbackRate !== b.playbackRate ||
     a.canSeek !== b.canSeek ||
     a.canNext !== b.canNext ||
     a.canPrevious !== b.canPrevious ||

@@ -25,7 +25,7 @@ use super::{
         current_unix_millis, is_audio_peak_active, MediaCommand, MediaSessionInfo, MediaState,
         SilenceGate,
     },
-    timeline_clock::{self, track_key, Published},
+    timeline_clock::{self, track_key, usable_rate, Published},
 };
 
 pub(super) const MAX_THUMBNAIL_BYTES: u64 = 4_000_000;
@@ -363,6 +363,7 @@ pub(super) fn read_media_state_from_manager(
         track_id,
         position_ms,
         duration_ms,
+        playback_rate: usable_rate(info.playback_rate),
         can_seek: info.can_seek,
         can_next: info.can_next,
         can_previous: info.can_previous,

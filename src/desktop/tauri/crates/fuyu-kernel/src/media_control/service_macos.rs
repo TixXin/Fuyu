@@ -159,10 +159,11 @@ fn from_snapshot(snapshot: &Snapshot, force_playing: bool) -> MediaState {
         duration_ms,
     );
     let moving = playing && (force_playing || !halted(info));
+    let reported = published(info, snapshot.received_ms);
     let position_ms = timeline_clock::sample(
         source.as_deref().unwrap_or_default(),
         &track,
-        published(info, snapshot.received_ms),
+        reported,
         moving,
         current_unix_millis(),
     );
@@ -181,6 +182,7 @@ fn from_snapshot(snapshot: &Snapshot, force_playing: bool) -> MediaState {
         thumbnail: artwork(info),
         position_ms,
         duration_ms,
+        playback_rate: reported.rate(),
         can_seek: duration_ms > 0,
         can_next: !info
             .get("prohibitsSkip")

@@ -75,6 +75,7 @@ impl DevMedia {
             track_id: self.input.track_id.clone(),
             position_ms,
             duration_ms: self.input.duration_ms.max(0),
+            playback_rate: 1.0,
             can_seek: self.input.duration_ms > 0,
             can_next: true,
             can_previous: true,

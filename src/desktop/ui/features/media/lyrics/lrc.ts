@@ -77,11 +77,16 @@ export function lineIndexAt(lines: LyricLine[], positionMs: number) {
   return found;
 }
 
+export function playbackRateOf(state: { playbackRate?: number }) {
+  const rate = state.playbackRate ?? 1;
+  return Number.isFinite(rate) && rate > 0 ? rate : 1;
+}
+
 export function playbackPosition(
-  state: { positionMs: number; durationMs: number; updatedAt: number; playbackStatus: string },
+  state: { positionMs: number; durationMs: number; updatedAt: number; playbackStatus: string; playbackRate?: number },
   now: number,
 ) {
-  const moved = state.playbackStatus === "playing" ? Math.max(0, now - state.updatedAt) : 0;
+  const moved = state.playbackStatus === "playing" ? Math.max(0, now - state.updatedAt) * playbackRateOf(state) : 0;
   const position = state.positionMs + moved;
   return state.durationMs > 0 ? Math.min(position, state.durationMs) : position;
 }
@@ -98,8 +103,8 @@ export function withTranslations(lines: LyricLine[], translation: LyricLine[]): 
   });
 }
 
-export function wordFill(word: LyricWord, positionMs: number) {
-  return { delayMs: Math.round(word.startMs - positionMs), durationMs: Math.max(1, word.endMs - word.startMs) };
+export function wordFill(word: LyricWord, positionMs: number, rate = 1) {
+  return { delayMs: Math.round((word.startMs - positionMs) / rate), durationMs: Math.max(1, Math.round((word.endMs - word.startMs) / rate)) };
 }
 
 export function lyricAt(lines: LyricLine[], positionMs: number): { index: number; text: string | null; nextAt: number | null } {

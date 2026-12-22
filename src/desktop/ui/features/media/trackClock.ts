@@ -36,12 +36,12 @@ export function settleClockAt(clock: TrackClock, key: string, playing: boolean, 
   return advanceClock(clock, key, playing, when);
 }
 
-type Timeline = { title: string | null; artist: string | null; sourceApp: string | null; positionMs: number; durationMs: number; updatedAt: number; positionEstimate?: "timed" | "unsure" };
+type Timeline = { title: string | null; artist: string | null; sourceApp: string | null; positionMs: number; durationMs: number; updatedAt: number; playbackRate?: number; positionEstimate?: "timed" | "unsure" };
 
 export function keepIslandTimeline<T extends Timeline>(next: T, current: Timeline): T {
   const same = next.title === current.title && next.artist === current.artist && next.sourceApp === current.sourceApp;
   if (hasTimeline(next) || !current.positionEstimate || !same) return next;
-  return { ...next, positionMs: current.positionMs, updatedAt: current.updatedAt, positionEstimate: current.positionEstimate };
+  return { ...next, positionMs: current.positionMs, updatedAt: current.updatedAt, positionEstimate: current.positionEstimate, playbackRate: 1 };
 }
 
 export function holdIntentTimeline<T extends Timeline>(next: T, current: Timeline): T {

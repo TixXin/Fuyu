@@ -29,6 +29,7 @@ export type MediaState = {
   positionMs: number;
   durationMs: number;
   positionEstimate?: "timed" | "unsure";
+  playbackRate?: number;
   canSeek: boolean;
   canNext: boolean;
   canPrevious: boolean;

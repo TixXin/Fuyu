@@ -310,6 +310,7 @@ pub(super) fn state_from_fallback(
         track_id: None,
         position_ms: 0,
         duration_ms: 0,
+        playback_rate: 1.0,
         can_seek: false,
         can_next: true,
         can_previous: true,

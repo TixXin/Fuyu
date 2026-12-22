@@ -7,10 +7,10 @@ const FOLLOW_MARGIN_PX = 24;
 
 type Follow = { delayMs: number; durationMs: number; shift: number };
 
-type KaraokeTextProps = { words: LyricWord[]; positionMs: number; sampledAt?: number; playing: boolean; look: KaraokeLook };
+type KaraokeTextProps = { words: LyricWord[]; positionMs: number; sampledAt?: number; rate?: number; playing: boolean; look: KaraokeLook };
 
-export function KaraokeText({ words, positionMs, sampledAt, playing, look }: KaraokeTextProps) {
-  const [start] = useState(() => (playing && sampledAt !== undefined ? positionMs + Math.max(0, Date.now() - sampledAt) : positionMs));
+export function KaraokeText({ words, positionMs, sampledAt, rate = 1, playing, look }: KaraokeTextProps) {
+  const [start] = useState(() => (playing && sampledAt !== undefined ? positionMs + Math.max(0, Date.now() - sampledAt) * rate : positionMs));
   const box = useRef<HTMLSpanElement>(null);
   const [follow, setFollow] = useState<Follow | null>(null);
 
@@ -24,8 +24,8 @@ export function KaraokeText({ words, positionMs, sampledAt, playing, look }: Kar
     if (first < 0) return;
     const from = words[first].startMs;
     const to = Math.max(from + 1, words[words.length - 1].endMs);
-    setFollow({ delayMs: from - start, durationMs: to - from, shift });
-  }, [look.follow, words, start]);
+    setFollow({ delayMs: (from - start) / rate, durationMs: (to - from) / rate, shift });
+  }, [look.follow, words, start, rate]);
 
   const running = playing ? "running" : "paused";
   const colors = { "--karaoke-lit": look.lit, "--karaoke-dim": look.dim } as CSSProperties;
@@ -38,7 +38,7 @@ export function KaraokeText({ words, positionMs, sampledAt, playing, look }: Kar
     <span ref={box} className={className} style={colors}>
       <span className={follow ? "karaoke__track karaoke__track--moving" : "karaoke__track"} style={moving}>
         {words.map((word, index) => {
-          const { delayMs, durationMs } = wordFill(word, start);
+          const { delayMs, durationMs } = wordFill(word, start, rate);
           const wordStyle = { animationDelay: `${delayMs}ms`, animationDuration: `${durationMs}ms`, animationPlayState: running } as CSSProperties;
           return <span className="karaoke__word" key={index} style={wordStyle}>{word.text}</span>;
         })}
