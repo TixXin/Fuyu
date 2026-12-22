@@ -5,10 +5,20 @@ import { POSIX, POWERSHELL, readWords, scanCommand } from "../../../plugins/v3/o
 
 const ROUNDS = 60_000;
 const FOLDER = ["a.json", "ab.json", "-delete", "-ox", "--output=x"];
+const CMD_VARIABLES = { cd: "a&rm b", cmdcmdline: "\"&rm\" b" };
+const SELF_FILLING = new Set(["find", "sort", "uniq", "sed", "tree"]);
 const VARIABLES = { IFS: " ", X: "q -delete -ox --output=x" };
-const WORDS = ["ls", "cat", "echo", "find", "sort", "uniq", "git diff", "git log", "rg", "cd", "make", "rm", ".", "a", "b", "x y", "-delete", "-o", "-ox", "-n", "-la", "--output=x", "-del", "ete", "--out", "put=x", "a*", "-*", "*.json", "$IFS", "${IFS}", "$X", "2>&1", "2>/dev/null"];
-const GLUE = ["'", '"', "\\", ";", "|", "||", "&&", "&", "\n", "\r", "\r\n", "\t", "#", ",", "^", "`", "\\;", "\\ ", "'a'", '"b"', ">", "<"];
-const FIXED_REDIRECT = /^2>(?:&1|\/dev\/null)(?=[\s;|&]|$)/;
+const PROGRAMS = [
+  "ls", "cat", "echo", "find", "sort", "uniq", "git diff", "git log", "rg", "cd", "sed", "sed -n 1p", "jq", "jq .", "test", "command -v", "gh pr view", "gh pr list", "tree",
+  "git branch", "git branch --list", "git tag -l", "git tag", "git stash", "git stash list", "git config --get", "git reflog", "git worktree list", "git grep",
+];
+const WORDS = [
+  ...PROGRAMS, "make", "rm", "-D", "-d", "-i", "-e", "-f", "-w", "-l", "-v", "-O", "/o", "--list", "--web", "--ext-diff", "--pre=x", "-exec", "list", "drop", "expire", "env", "1p", "1wx", "%cd%", "%CmdCmdLine%", "%h", "-[o]*",
+
+   ".", "a", "b", "x y", "-delete", "-o", "-ox", "-n", "-la", "--output=x", "-del", "ete", "--out", "put=x", "a*", "-*", "*.json", "$IFS", "${IFS}", "$X", "2>&1", "2>/dev/null",
+];
+const GLUE = ["'", '"', "\\", ";", "|", "||", "&&", "&", "\n", "\r", "\r\n", "\t", "#", ",", "^", "`", "\\;", "\\ ", "'a'", '"b"', "'a'-delete", '"b"--output=x', '"b"/o', 'a"b"', '""', ">", "<"];
+const FIXED_REDIRECT = /^2>(?:&1|\/dev\/null)(?:\r(?=\n)|(?=[\s;|&]|$))/;
 
 function randomFrom(seed) {
   let state = seed;
@@ -20,7 +30,7 @@ function randomFrom(seed) {
 
 function randomCommand(random) {
   const pick = (list) => list[Math.floor(random() * list.length)];
-  let command = pick(WORDS.slice(0, 10));
+  let command = pick(PROGRAMS);
   const pieces = 2 + Math.floor(random() * 7);
   for (let i = 0; i < pieces; i += 1) command += (random() < 0.7 ? " " : "") + (random() < 0.6 ? pick(WORDS) : pick(GLUE));
   if (random() < 0.3) command += " ; cat -delete";
@@ -28,8 +38,8 @@ function randomCommand(random) {
 }
 
 function filled(word) {
-  if (!word.globs || !/[*?]/.test(word.text)) return [word.text];
-  const pattern = new RegExp(`^${word.text.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".")}$`);
+  if (!word.globs || !/[*?[]/.test(word.text)) return [word.text];
+  const pattern = new RegExp(`^${word.text.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".").replace(/\\\[(\w)\\\]/g, "[$1]")}$`);
   const names = FOLDER.filter((name) => pattern.test(name));
   return names.length > 0 ? names : [word.text];
 }
@@ -101,25 +111,29 @@ function readAsPosix(command) {
     else if (ch === "<" || ch === ">") return null;
     else if (ch === "#" && !out.started()) i += /^[^\n]*/.exec(rest)[0].length - 1;
     else if (ch === " " || ch === "\t") out.endWord();
-    else if (/[;|&\n]/.test(ch) || rest.startsWith("\r\n")) out.endCommand();
+    else if (/[;|&\n]/.test(ch) ) out.endCommand();
     else {
       out.current().text += ch;
-      if (/[*?]/.test(ch)) out.current().globs = true;
+      if (/[*?[]/.test(ch)) out.current().globs = true;
     }
   }
   return quote ? null : out.finish();
 }
 
+const selfFilled = (commands) => commands.map(([program, ...args]) => (SELF_FILLING.has(program) ? [program, ...args.flatMap((text) => filled({ text, globs: true }))] : [program, ...args].filter((word) => word !== undefined)));
+
 function readAsPowerShell(command) {
   const out = collector();
   let quote = "";
+  let leads = false;
   for (let i = 0; i < command.length; i += 1) {
     const ch = command[i];
     if (quote) {
-      if (ch === quote && command[i + 1] === quote) {
-        out.current().text += ch;
-        i += 1;
-      } else if (ch === quote) quote = "";
+      if (ch === quote && command[i + 1] === quote) return null;
+      if (ch === quote) {
+        quote = "";
+        if (leads) out.endWord();
+      }
       else if (ch === "`" && quote === '"') return null;
       else out.current().text += ch;
       continue;
@@ -128,6 +142,7 @@ function readAsPowerShell(command) {
     if (redirect) i += redirect[0].length - 1;
     else if (/[<>`]/.test(ch)) return null;
     else if (ch === "'" || ch === '"') {
+      leads = !out.started();
       out.current();
       quote = ch;
     } else if (ch === "#" && !out.started()) i += /^[^\r\n]*/.exec(command.slice(i))[0].length - 1;
@@ -135,10 +150,11 @@ function readAsPowerShell(command) {
     else if (/[;|&\r\n]/.test(ch)) out.endCommand();
     else out.current().text += ch;
   }
-  return quote ? null : out.finish();
+  return quote ? null : selfFilled(out.finish());
 }
 
-function readAsCmd(command) {
+function readAsCmd(given) {
+  const command = given.replace(/%(\w+)%/g, (all, name) => CMD_VARIABLES[name.toLowerCase()] ?? all);
   const out = collector();
   let quoted = false;
   for (let i = 0; i < command.length; i += 1) {
@@ -154,28 +170,50 @@ function readAsCmd(command) {
     else if (redirect) i += redirect[0].length - 1;
     else if (ch === "^") {
       i += 1;
-      out.current().text += command[i] ?? "";
+      if (/[ \t]/.test(command[i] ?? "")) out.endWord();
+      else out.current().text += command[i] ?? "";
     } else if (/[<>]/.test(ch)) return null;
     else if (/[ \t]/.test(ch)) out.endWord();
     else if (/[|&]/.test(ch)) out.endCommand();
     else if (ch !== "\r") out.current().text += ch;
   }
-  return out.finish();
+  return selfFilled(out.finish());
 }
 
-function changesSomething([program = "", ...args]) {
+const GIT_CHANGES = {
+  branch: (args) => args.some((arg) => /^-[dDmM]/.test(arg)) || (!args.includes("--list") && args.some((arg) => !arg.startsWith("-"))),
+  tag: (args) => args.includes("-d") || (!args.includes("-l") && !args.includes("--list") && args.some((arg) => !arg.startsWith("-"))),
+  stash: (args) => args[0] !== "list" && args[0] !== "show",
+  reflog: (args) => args.some((arg) => ["expire", "delete", "drop"].includes(arg)),
+  worktree: (args) => args[0] !== "list",
+  config: (args) => !args.includes("--get"),
+  grep: (args) => args.some((arg) => /^-\w*O/.test(arg)),
+};
+
+function sedChanges(args) {
+  const scripts = [args.find((arg) => !arg.startsWith("-")) ?? "", ...args.filter((_, at) => /^-\w*e$/.test(args[at - 1] ?? ""))];
+  return args.some((arg) => /^-\w*[if]/.test(arg)) || scripts.some((script) => /^\d*[we]/.test(script));
+}
+
+function changesSomething(words, platform) {
+  const [program = "", ...args] = words.map((word) => word.replace(/[;\r].*$/s, ""));
   if (program === "make" || program === "rm") return true;
-  if (program === "find") return args.includes("-delete");
-  if (program === "sort") return args.some((arg) => /^-\w*o/.test(arg));
-  if (program === "uniq") return args.filter((arg) => !arg.startsWith("-")).length > 1;
-  return program === "git" && args.some((arg) => arg.startsWith("--output"));
+  if (program === "find") return args.some((arg) => arg === "-delete" || arg === "-exec");
+  if (program === "sort") return args.some((arg) => /^(?:-\w*o|--output)/i.test(arg) || (platform === "win32" && /^\/o/i.test(arg)));
+  if (program === "tree") return args.some((arg) => /^-\w*o/.test(arg));
+  if (program === "rg") return args.some((arg) => arg.startsWith("--pre"));
+  if (program === "sed") return sedChanges(args);
+  if (program === "jq") return args.some((arg) => /^-\w*[fL]/.test(arg) || arg === "env");
+  if (program === "gh") return !["view", "list"].includes(args[1]) || args.some((arg) => arg === "--web" || /^-\w*w/.test(arg));
+  if (program === "uniq") return args.filter((arg, at) => !arg.startsWith("-") && !/^-[fsw]$/.test(args[at - 1] ?? "")).length > 1;
+  return program === "git" && (args.some((arg) => arg.startsWith("--output") || arg === "--ext-diff") || (GIT_CHANGES[args[0]]?.(args.slice(1)) ?? false));
 }
 
-const plain = (commands) => commands.filter((words) => words.length > 0).map((words) => words.map((word) => word.replace(/['"]/g, "")));
+const plain = (commands) => commands.filter((words) => words.length > 0 && words.join() !== "\r").map((words) => words.map((word) => word.replace(/['"]|\r$/g, "")));
 
 function splitsAlike(command, platform, shell, commands) {
   const rules = { posix: POSIX, powershell: POWERSHELL }[shell];
-  if (!rules || /[$*?#]/.test(command)) return true;
+  if (!rules || /[$*?#[]/.test(command)) return true;
   const ours = scanCommand(command, platform).parts.map((part) => readWords(part.text, rules).tokens.map((token) => token.text));
   return JSON.stringify(plain(ours)) === JSON.stringify(plain(commands));
 }
@@ -193,7 +231,7 @@ test("whatever passes quietly is split the way every shell that could run it spl
       quiet[platform] += 1;
       for (const [shell, read] of Object.entries(readers)) {
         const commands = read(command);
-        if (commands === null || commands.some(changesSomething) || !splitsAlike(command, platform, shell, commands)) wrong.push({ platform, shell, command });
+        if (commands === null || commands.some((words) => changesSomething(words, platform)) || !splitsAlike(command, platform, shell, commands)) wrong.push({ platform, shell, command });
       }
     }
   }

@@ -22,7 +22,7 @@ const EVERYDAY = [
   "Get-ChildItem -Recurse src", "Get-Content a.txt | Select-Object -First 5", raw`Get-ChildItem C:\repo\src`, "Get-Process | Sort-Object CPU",
   "cd src && ls", "cd src/app && git status --short", "cd /repo && git log -3 | head", raw`cd C:\repo; ls`, "cd \"my app\" && rg foo", "cd .. && ls", "cd ~/work && git diff", "cd src; ls -la; cat a.txt", "Set-Location src; Get-ChildItem",
   "git status 2>&1", "git log -3 2>&1 | head -20", "ls src 2>&1 && pwd", "ls x || true",
-  "git branch", "git branch -a", "git branch -vv", "git branch --show-current", "git tag", "git tag -l", "git tag -l \"v1.*\"", "git tag --list --sort=-creatordate", "git stash list", "git stash show stash@{0}", "git rev-list --count HEAD", "git ls-tree -r HEAD",
+  "git branch", "git branch -a", "git branch -vv", "git branch --show-current", "git branch --list main", "git branch --list main # current one", "git tag -l # all", "git branch -a --list \"feat/*\"", "cat ~/.gemini/GEMINI.md", "git tag", "git tag -l", "git tag -l \"v1.*\"", "git tag --list --sort=-creatordate", "git stash list", "git stash show stash@{0}", "git rev-list --count HEAD", "git ls-tree -r HEAD",
   "git cat-file -p HEAD", "git merge-base main HEAD", "git grep -n foo", "git reflog", "git reflog -5", "git reflog show main", "git worktree list", "git worktree list --porcelain", "git config --get user.name", "git config --global --get core.editor",
   "command -v node", "test -f a.txt && cat a.txt", "test -d src || ls", "[ -f a.txt ] && cat a.txt", "jq . package.json", "jq -r .version package.json", "cat a.json | jq -c \".items[0].name\"", "nl a.txt", "shasum -a 256 a.txt",
   "find . -name *.ts", "ps -ef", "ps aux", "ls \"$HOME/work\"", "find \"$HOME/work\" -name a.txt", "git diff \"$PWD/src\"", "cat .env.example", "gh run list -w ci.yml", "gh pr view $N", "rg foo src/*.ts 2>&1",
@@ -47,7 +47,7 @@ const ASKED = {
   ],
   "git forms that write or steer git": [
     "git remote -v remove origin", "git remote --verbose set-url origin x", "git remote -v add o x", "git remote -v update", "git remote prune origin", "git remote rename a b", "git remote show ../other", "git remote set-head origin -a",
-    "git branch new", "git branch -D old", "git branch -m a b", "git branch -u origin/a", "git branch --edit-description", "git tag v1", "git tag -a v1 -m x", "git tag -l -d v1", "git tag -d v1", "git stash", "git stash drop", "git config user.name x", "git config core.pager x", "git config --get user.name --unset x", "git config --get http.https://example.com/.extraheader", "git config -f x --get a.b", "git config -l", "git worktree add ../x", "git worktree prune", "git worktree remove x", "git notes add -m x", "git reflog expire --all", "git reflog -5 delete x", "git reflog drop --all", "git stash list --output=x", "git stash push", "git stash clear", "git cat-file --textconv HEAD:a", "git grep -O foo", "git grep --open=make foo", "git grep -nO foo", "git rev-list --output=x HEAD",
+    "git branch new", "git branch new # --list", "git tag v1 # -l", "git tag v1 #--list", "git branch -v new", "git branch -l new", "git branch --list a -D", "git branch --list -- a", "git branch --list -*", "git branch -D old", "git branch -m a b", "git branch -u origin/a", "git branch --edit-description", "git tag v1", "git tag -a v1 -m x", "git tag -l -d v1", "git tag -d v1", "git stash", "git stash drop", "git config user.name x", "git config core.pager x", "git config --get user.name --unset x", "git config --get http.https://example.com/.extraheader", "git config -f x --get a.b", "git config -l", "git worktree add ../x", "git worktree prune", "git worktree remove x", "git notes add -m x", "git reflog expire --all", "git reflog -5 delete x", "git reflog drop --all", "git stash list --output=x", "git stash push", "git stash clear", "git cat-file --textconv HEAD:a", "git grep -O foo", "git grep --open=make foo", "git grep -nO foo", "git rev-list --output=x HEAD",
     "git bisect run ./x", "git submodule foreach make", "git submodule update", "git -c core.pager=x log", "git -c alias.log=x log", "git --config-env=core.pager=X log", "git --exec-path=. status", "git --exec-path . status",
     "git diff --output=x", "git diff --output x", "git diff --outp=x", "git log --output=x", "git show --output=x", "git diff --ext-diff", "git diff --ext-d", "git log -p --ext-diff", "git STATUS", "git grep -Oid foo", "git log $ARGS", "git diff $'--output=x'",
     raw`git diff --out\put=x`, "git diff --{output=x,stat}", "git diff ${X:---output=x}", "git diff \"${X:---output=x}\"", "git fetch", "git archive -o x HEAD", "git status; git push",
@@ -68,14 +68,15 @@ const ASKED = {
     "env", "printenv", "printenv TOKEN", "cat .env", "cat app/.env.local", "cat ./.env", "cat .envrc", "git show HEAD:.env", "cat ~/.netrc", "cat _netrc", "cat ~/.npmrc", "cat .npmrc", "cat ~/.git-credentials", "kubectl get secrets", "kubectl get secret web -o yaml", "kubectl get pods,secrets", "kubectl describe secret/web",
     "kubectl get --raw /api/v1/secrets", "kubectl get -f https://example.com/a.yaml", "kubectl get pods --cache-dir=x", "gci env:", "Get-ChildItem Env:", "ps eww", "ps -E", "cd ~ && cat .ssh/id_rsa", "cd ~/.ssh && cat id_rsa", "cd /etc && cat hosts", "echo $GITHUB_TOKEN", "echo \"$env:API_KEY\"", "cat .en*",
     "cat ~/.gemini/config/plugins/fuyu-antigravity-approval/relay.json", "cd ~/.gemini/config/plugins && cat x/relay.json",
+    "cat ~/.gemini/config/plugins/fuyu-anti*/rel*", "grep -r key ~/.gemini/config/plugins", "rg key ~/.gemini", "rg key ~/.gemini/config/", "cat ~/.gemini/con*/plugins/a/b", "rg key \"$HOME/.gemini\"", raw`type C:\Users\a\.gemini\config\plugins\x\a.json`,
   ],
   "files, clipboard and other tools": [
-    "cargo tree", "cargo tree -d", "cargo metadata", "cargo tree --offline", "cargo tree --locked --config build.rustc=./x", "cargo +nightly tree --locked", "Get-Clipboard", "Get-Clipboard | Select-Object -First 1", "get-clipboard -raw", "gcb",
+    "cargo tree", "cargo tree # --locked", "cargo tree -d", "cargo metadata", "cargo tree --offline", "cargo tree --locked --config build.rustc=./x", "cargo +nightly tree --locked", "Get-Clipboard", "Get-Clipboard | Select-Object -First 1", "get-clipboard -raw", "gcb",
     "find . -exec make +", raw`find . -de\lete`, "find . -del'ete'", "find . $'-delete'", "find . ${X:--delete}", "find . -{delete,print}", "find * -name a", "find . -fls x",
     "sort -oout a.txt", "sort --outp=x a.txt", "sort -ro x a.txt", "sort.exe /O x a.txt", "sort --compress-prog=./x a.txt", "sort *.txt", "uniq -- -in out", raw`uniq in \
 cat`, "date --se=x", "file --comp -m x", "tree -R -L 1 -H . src",
     "less '+!make' a.txt", "less --lesskey-content=x a.txt", "more '+!make' a.txt", "printf -v PATH /tmp/x; ls", "printf 'abc%n' PATH", "rg --pre=./x foo", "hostname -F x",
-    "gh myext view", "gh auth status --show-token", "gh pr LIST", "gh pr view 1 --web", "gh pr view 1 -w", "gh repo view -w", "gh pr view 1 -cw", "npm view git+https://example.com/a.git", "npm view a/b", "npm ls --git=./x", "npm outdated --script-shell=./x", "yarn list", "yarn --version",
+    "gh myext view", "gh auth status --show-token", "gh pr LIST", "gh pr view 1 --web", "gh pr view 1 -w", "gh repo view -w", "gh pr view 1 -cw", "gh pr list -*", "gh pr view a*", "gh pr list *", "npm view git+https://example.com/a.git", "npm view a/b", "npm ls --git=./x", "npm outdated --script-shell=./x", "yarn list", "yarn --version",
     "kubectl --kubeconfig x get pods", "kubectl get pods --kubeconfig=x", "kubectl get pods --server https://example.com", "kubectl get pods -s https://example.com", "docker -H tcp://example.com ps", "docker --config x ps", raw`ls \\example.com\share`, raw`Get-ChildItem '\\example.com\share'`,
   ],
   "environment prefixes": [
@@ -108,9 +109,33 @@ test("history marks are asked about where a shell could fill them in", () => {
 });
 
 test("on Windows, text only some of its shells read as one piece is asked about", () => {
-  for (const command of ["echo 'a & make'", "echo 'a | make'", "echo 'a > b'", "echo 'a\" & make \"'", "git diff 'x --output=y'", "find . 'x -delete y'", "uniq ; ;", "uniq a ;\nuniq a ; b", "git diff a; cat --output=x", "sort a; cat -o x", "git diff x,--output=y", "uniq a,b", "git diff --out^put=x", "echo ^\"a & make\"", "echo \"%X:~0,1%\"", "echo \"a\nb\"", "ls x 2>/dev/null", raw`sort.exe /Oout.txt a.txt`]) {
+  for (const command of ["echo 'a & make'", "echo 'a | make'", "echo 'a > b'", "echo 'a\" & make \"'", "git diff 'x --output=y'", "find . 'x -delete y'", "uniq ; ;", "uniq a ;\nuniq a ; b", "git diff a; cat --output=x", "sort a; cat -o x", "git diff x,--output=y", "uniq a,b", "git diff --out^put=x", "echo ^\"a & make\"", "echo \"%X:~0,1%\"", "echo \"a\nb\"", "ls x 2>/dev/null", raw`sort.exe /Oout.txt a.txt`, "sort.exe a.txt /o/b"]) {
     assert.equal(isReadOnly(command, "win32"), false, command);
   }
+});
+
+test("on Windows, text that goes on right after a closing quote is asked about", () => {
+  const joined = ["git log \"HEAD\"--output=x", "git log 'HEAD'--output=x", "git show \"HEAD\"--ext-diff", "sort.exe \"a\"/o \"b\"", "uniq \"a\"b", "find . -name \"x\"-delete", "rg \"foo\"--pre=x .", "gh pr view \"1\"--web", "git log \"a\"\" --output=x\"", "git log \"\"--output=x", "git log a\"b\"\" --output=x\"", "uniq \"a\",b"];
+  for (const command of joined) assert.equal(isReadOnly(command, "win32"), false, command);
+  for (const command of ["git log --format=\"%h %s\" -3", "rg \"foo\" src; ls", "cat \"a b.txt\"|sort", "cat \"a.txt\"\r\nls"]) assert.equal(isReadOnly(command, "win32"), true, command);
+  assert.equal(isReadOnly("ls \"$HOME\"/work", "darwin"), true);
+});
+
+test("on Windows, names cmd fills in are asked about in any case and from two letters on", () => {
+  for (const command of ["dir %cd%", "dir %CD%", "echo %path%", "echo %cmdcmdline%", "dir \"a&b\" %CmdCmdLine%", "dir %ProgramFiles(x86)%", "echo %h%cd%"]) assert.equal(isReadOnly(command, "win32"), false, command);
+  for (const command of ["git log --format=\"%h %s\"", "git log --format=%h%n%s", "date \"+%Y%m%d\""]) assert.equal(isReadOnly(command, "win32"), true, command);
+  assert.equal(isReadOnly("dir %cd%", "darwin"), true);
+});
+
+test("on Windows, patterns a program fills in by itself are asked about when they could turn into an option", () => {
+  for (const command of ["sort x ^-[o]*", "sort x '-[o]*'", "sort x \"-[o]*\"", "find . '-del*'", "find . -name '*'", "uniq 'a*'"]) assert.equal(isReadOnly(command, "win32"), false, command);
+  for (const command of ["find . -name '*test*'", "find . -path \"*/src/*\"", "rg \"[a-z]+\" src", "find . -name '*.ts'"]) assert.equal(isReadOnly(command, "win32"), true, command);
+});
+
+test("a carriage return is asked about outside Windows, where it stays part of the word", () => {
+  for (const command of ["uniq a \r\n", "ls\r\npwd", "ls\r", "ls 'a\r\n'"]) assert.equal(isReadOnly(command, "darwin"), false, JSON.stringify(command));
+  assert.equal(isReadOnly("ls\r\npwd\r\n", "win32"), true);
+  assert.equal(isReadOnly("uniq a \r\n", "win32"), false);
 });
 
 for (const [group, commands] of Object.entries(ASKED)) {

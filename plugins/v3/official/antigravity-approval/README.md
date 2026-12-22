@@ -43,7 +43,7 @@ Antigravity 只有 `PreToolUse` 钩子、没有审批钩子，所以浮屿主程
 ### 只读判断管到哪里
 
 - 只有能完整看懂、确定只是读取的命令才不问；看不懂的写法、少见的选项、没列出的程序都会问。
-- 插件不知道 Antigravity 用哪个 shell 跑命令，所以同一条命令在 bash、zsh、PowerShell、cmd 里读法可能不同时就会问。Windows 上，单引号里带 `|`、`&`、`<`、`>` 的命令也因此会问，换成双引号就不问。
+- 插件不知道 Antigravity 用哪个 shell 跑命令，所以同一条命令在 bash、zsh、PowerShell、cmd 里读法可能不同时就会问。Windows 上，单引号里带 `|`、`&`、`<`、`>` 的命令也因此会问，换成双引号就不问；引号后面紧接着别的文字、带 `%名字%` 的命令也会问。
 - `cd <目录> && <只读命令>` 不问，目录要是写明的普通路径。
 - 查版本只认常见工具的固定写法，不是任何程序加 `--version` 都算。
 - `cargo tree`、`cargo metadata` 可能更新 `Cargo.lock`，带 `--locked` 或 `--frozen` 才不问；读剪贴板（`Get-Clipboard`）会问。
@@ -116,7 +116,7 @@ Without a clear allow or deny (Fuyu is off, approvals are off, nobody answers wi
 ### What the read-only check covers
 
 - Only commands it can read in full and knows to be reads pass quietly. Forms it can't follow, uncommon options and unlisted programs are asked about.
-- The plugin can't tell which shell Antigravity uses, so it asks when bash, zsh, PowerShell and cmd could read the same command differently. On Windows this includes single-quoted text with `|`, `&`, `<` or `>`; with double quotes it passes.
+- The plugin can't tell which shell Antigravity uses, so it asks when bash, zsh, PowerShell and cmd could read the same command differently. On Windows this includes single-quoted text with `|`, `&`, `<` or `>`; with double quotes it passes. Text that follows a closing quote without a space and names such as `%cd%` are asked about too.
 - `cd <folder> && <read-only command>` passes when the folder is a plain, written-out path.
 - Version checks count only for common tools in their usual form, not for any program followed by `--version`.
 - `cargo tree` and `cargo metadata` can update `Cargo.lock`, so they pass only with `--locked` or `--frozen`. Reading the clipboard (`Get-Clipboard`) is asked about.
