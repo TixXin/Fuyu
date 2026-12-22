@@ -190,6 +190,10 @@ impl Device {
         self.clock.tick()
     }
 
+    pub(super) fn restart_at(&mut self, wall: u64) {
+        self.clock = TestClock { clock: Clock::new(&self.id), wall };
+    }
+
     pub(super) fn sync_backend(&mut self, backend: &dyn Backend, options: Options) -> RoundResult {
         let me = DeviceInfo { device_id: self.id.clone(), name: format!("{} pc", self.id), platform: "test".into(), app_version: "1.0.0".into(), last_sync_at: 0 };
         let backups = &mut self.backups;

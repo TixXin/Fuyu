@@ -274,7 +274,7 @@ impl Round<'_> {
         let rules = Rules { first, pinned: &pinned };
         let mut merged = local.clone();
         if let Some(base) = &base {
-            merge::follow_fast_clocks(&mut merged, base, self.clock.now_ms(), &self.me.device_id);
+            merge::restamp_edits(&mut merged, base, &self.me.device_id);
         }
         {
             let clock = &mut *self.clock;

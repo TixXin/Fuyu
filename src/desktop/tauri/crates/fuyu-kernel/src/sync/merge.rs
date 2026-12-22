@@ -3,7 +3,6 @@ use std::collections::BTreeSet;
 
 use super::{
     layout::{Doc, Entry, Note},
-    clock::MAX_FORWARD_DRIFT_MS,
     record::TOMBSTONE_KEEP_MS,
     Hlc,
 };
@@ -39,19 +38,19 @@ fn newer<'a>(left: Option<&'a Hlc>, right: Option<&'a Hlc>) -> Option<&'a Hlc> {
     }
 }
 
-pub fn follow_fast_clocks(local: &mut Doc, base: &Doc, now_ms: u64, device: &str) {
-    let horizon = now_ms.saturating_add(MAX_FORWARD_DRIFT_MS);
-    let stamp_of = |id: &str| newer(base.entries.get(id).map(|entry| &entry.updated_at), base.tombstones.get(id)).filter(|stamp| stamp.ms > horizon);
+pub fn restamp_edits(local: &mut Doc, base: &Doc, device: &str) {
+    let synced = |id: &str| newer(base.entries.get(id).map(|entry| &entry.updated_at), base.tombstones.get(id));
+    let made_here = |stamp: &Hlc, known: &Hlc| stamp.device == device && stamp < known;
     for (id, entry) in &mut local.entries {
-        let Some(known) = stamp_of(id) else { continue };
+        let Some(known) = synced(id) else { continue };
         let edited = base.entries.get(id).is_none_or(|kept| kept.value != entry.value);
-        if edited && entry.updated_at < *known {
+        if edited && made_here(&entry.updated_at, known) {
             entry.updated_at = known.just_after(device);
         }
     }
     for (id, deleted_at) in &mut local.tombstones {
-        let Some(known) = stamp_of(id) else { continue };
-        if base.entries.contains_key(id) && *deleted_at < *known {
+        let Some(known) = synced(id) else { continue };
+        if base.entries.contains_key(id) && !local.entries.contains_key(id) && made_here(deleted_at, known) {
             *deleted_at = known.just_after(device);
         }
     }

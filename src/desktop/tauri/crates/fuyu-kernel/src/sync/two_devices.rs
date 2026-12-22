@@ -96,6 +96,64 @@ fn an_edit_made_after_one_from_a_computer_whose_clock_is_days_ahead_still_counts
 }
 
 #[test]
+fn an_edit_made_since_the_last_sync_beats_the_time_taken_over_then_whatever_the_clock_did_meanwhile() {
+    const HOUR: u64 = 60 * 60 * 1000;
+    for (name, ahead, wait, back) in [("woke-a-day-later", 48, 25, 0), ("clock-set-back", 0, 0, 72), ("set-back-within-a-day", 20, 0, 10)] {
+        let (folder, mut a, mut b) = pair(name);
+        let stamps = [a.stamp(), a.stamp(), a.stamp(), a.stamp()];
+        a.todos.data["todos"] = json!([todo("t1", "Draft", &stamps[0]), todo("t2", "Two", &stamps[1])]);
+        a.snippets.items = vec![record("s1", "text", "draft", &stamps[2])];
+        a.links.items = vec![json!({ "id": "l1", "url": "https://example.com/", "title": "Draft", "sortKey": "m", "updatedAt": stamps[3].to_string(), "deviceId": "deva" })];
+        settle(&folder, &mut a, &mut b);
+        b.clock.wall += ahead * HOUR;
+        let later = [b.stamp(), b.stamp(), b.stamp(), b.stamp()];
+        b.todos.data["todos"] = json!([todo("t1", "From B", &later[0]), todo("t2", "Two, from B", &later[1])]);
+        b.snippets.items = vec![record("s1", "text", "from b", &later[2])];
+        b.links.items[0]["title"] = json!("From B");
+        b.links.items[0]["updatedAt"] = json!(later[3].to_string());
+        done(&b.sync(&folder));
+        settle(&folder, &mut a, &mut b);
+        assert_eq!(a.todos.data["todos"][0]["title"], "From B", "{name}");
+
+        a.restart_at(a.clock.wall + wait * HOUR - back * HOUR);
+        let edits = [a.stamp(), a.stamp(), a.stamp(), a.stamp()];
+        assert!(edits.iter().zip(&later).all(|(edit, seen)| edit < seen), "{name}: the edit is stamped below what it replaces");
+        a.todos.data["todos"] = json!([todo("t1", "Edited on A", &edits[0])]);
+        a.todos.data["tombstones"] = serde_json::to_value(vec![Tombstone::new("t2", edits[1].clone())]).expect("tombstones");
+        a.snippets.items = vec![record("s1", "text", "edited on a", &edits[2])];
+        a.links.items = Vec::new();
+        a.links.tombstones = vec![Tombstone::new("l1", edits[3].clone())];
+        settle(&folder, &mut a, &mut b);
+        settle(&folder, &mut a, &mut b);
+        for device in [&a, &b] {
+            assert_eq!(device.todo_ids(), vec!["t1"], "{name}");
+            assert_eq!(device.todos.data["todos"][0]["title"], "Edited on A", "{name}");
+            assert_eq!(device.snippets.items[0]["text"], "edited on a", "{name}");
+            assert!(device.links.items.is_empty(), "{name}");
+        }
+    }
+}
+
+#[test]
+fn an_older_copy_of_the_other_computers_item_is_not_taken_for_an_edit() {
+    let (folder, mut a, mut b) = pair("older-copy");
+    let first = b.stamp();
+    b.todos.data["todos"] = json!([todo("t1", "First", &first)]);
+    done(&b.sync(&folder));
+    settle(&folder, &mut a, &mut b);
+    let kept = a.todos.data.clone();
+    let second = b.stamp();
+    b.todos.data["todos"] = json!([todo("t1", "Second", &second)]);
+    done(&b.sync(&folder));
+    done(&a.sync(&folder));
+    a.todos.data = kept;
+    settle(&folder, &mut a, &mut b);
+    for device in [&a, &b] {
+        assert_eq!(device.todos.data["todos"][0]["title"], "Second");
+    }
+}
+
+#[test]
 fn when_both_edit_the_same_todo_the_later_edit_wins_everywhere() {
     let (folder, mut a, mut b) = pair("concurrent");
     let first = a.stamp();
