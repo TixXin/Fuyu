@@ -157,6 +157,15 @@ export function apply(ctx) {
     });
   };
 
+  const markSavedBy = async (id, before, after, byPlugin) => {
+    if (before && contentPrint(before) === contentPrint(after)) return;
+    await state.update((next) => {
+      next.pluginSaved = { ...(next.pluginSaved ?? {}) };
+      if (byPlugin) next.pluginSaved[id] = true;
+      else delete next.pluginSaved[id];
+    });
+  };
+
   let mirrorTrigger = () => undefined;
   const changed = (ids) => {
     void provider?.emit("changed", { ids });
@@ -236,6 +245,7 @@ export function apply(ctx) {
       const before = isObject(params.doc) && typeof params.doc.id === "string" ? records.get(params.doc.id)?.doc : undefined;
       const saved = await store.save(params.doc);
       if (untrusted) await distrustIfChanged(saved.doc.id, before, saved.doc);
+      await markSavedBy(saved.doc.id, before, saved.doc, untrusted);
       if (from === "market") await fromMarket(saved.doc.id);
       else if (from !== undefined) await markImported(saved.doc.id, from);
       const record = recordOf(saved);

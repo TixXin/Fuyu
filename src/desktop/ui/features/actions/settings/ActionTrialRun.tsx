@@ -7,7 +7,7 @@ import type { DraftStep } from "./draft.ts";
 import { TrialAsk } from "./TrialAsk";
 import { useActionTrial } from "./useActionTrial.ts";
 
-type Extra = Pick<ActionRunParams, "params" | "confirmed">;
+type Extra = Pick<ActionRunParams, "params" | "confirmed" | "content">;
 const OUTPUT_LIMIT = 4000;
 const clip = (text: string) => (text.length > OUTPUT_LIMIT ? `${text.slice(0, OUTPUT_LIMIT)}…` : text);
 

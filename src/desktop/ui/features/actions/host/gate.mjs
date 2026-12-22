@@ -21,24 +21,47 @@ function previewTemplate(text, values) {
     .join("");
 }
 
-function collectRunSteps(steps, out = []) {
+function collectSteps(steps, wanted, out = []) {
   for (const step of steps ?? []) {
-    if (step.type === "run") out.push(step);
+    if (wanted(step)) out.push(step);
     else if (step.type === "branch") {
-      collectRunSteps(step.then, out);
-      collectRunSteps(step.else, out);
+      collectSteps(step.then, wanted, out);
+      collectSteps(step.else, wanted, out);
     }
   }
   return out;
 }
 
+const isRun = (step) => step.type === "run";
+const isTyping = (step) => step.type === "paste" || (step.type === "service" && step.service === "clipboard/v1" && step.method === "pasteText");
+
 export function commandPreviews(doc, values) {
-  return collectRunSteps(doc.steps).map((step) => commandLine(step.program, step.args.map((arg) => previewTemplate(arg, values))));
+  return collectSteps(doc.steps, isRun).map((step) => commandLine(step.program, step.args.map((arg) => previewTemplate(arg, values))));
+}
+
+export function typedPreviews(doc, values) {
+  return collectSteps(doc.steps, isTyping)
+    .map((step) => (step.type === "paste" ? step.text : step.params?.text))
+    .filter((text) => typeof text === "string")
+    .map((text) => previewTemplate(text, values));
+}
+
+const sha256 = (value) => `sha256:${createHash("sha256").update(canonical(value)).digest("hex")}`;
+
+export function shownPrint(print, { input, params }) {
+  return sha256({ print, input: input ?? null, params: params ?? null });
 }
 
 export function contentPrint(doc) {
   const body = { accepts: doc?.accepts ?? null, params: doc?.params ?? null, steps: doc?.steps ?? null };
-  return `sha256:${createHash("sha256").update(canonical(body)).digest("hex")}`;
+  return sha256(body);
+}
+
+export function typingReason(doc, { fromPlugin, pluginSaved, trust, print }) {
+  if (!(fromPlugin || pluginSaved) || collectSteps(doc.steps, isTyping).length === 0) return null;
+  if (trust?.content !== print) return "typing";
+  const callerText = (doc.accepts?.input ?? "none") !== "none" || (doc.params ?? []).length > 0;
+  return fromPlugin && callerText ? "typing" : null;
 }
 
 export function confirmReason(summary, trust, print) {

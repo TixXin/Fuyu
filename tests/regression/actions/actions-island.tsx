@@ -66,7 +66,7 @@ async function run(call: ActionRunParams): Promise<ActionRunResult> {
       { id: "count", label: "条数", type: "number", value: 3 },
       { id: "loud", label: { "zh-CN": "大写", en: "Upper case" }, type: "boolean", value: false },
     ] };
-    if (!call.confirmed) return { ...result, state: "needs-confirm", confirm: { risk: "medium", reason: "first", sentences: [{ "zh-CN": "会把你的文字发给 api.example.com", en: "Sends your text to api.example.com" }], commands: [] } };
+    if (!call.confirmed) return { ...result, state: "needs-confirm", confirm: { risk: "medium", reason: "first", content: "shown-1", sentences: [{ "zh-CN": "会把你的文字发给 api.example.com", en: "Sends your text to api.example.com" }], commands: [], typed: [] } };
     return { ...result, output: "你好", shown: [{ text: { "zh-CN": "结果：你好\n第二行", en: "Result: hello" }, actions: ["copy", "todo"] }], ai: { local: true } };
   }
   if (call.id === "local/aifail01") return { ...result, state: "failed", error: { step: 2, type: "ai", code: "ai-not-set", message: "AI is not set up" } };
@@ -180,7 +180,7 @@ try {
   check(!$(".action-prompt__always"), "中风险的确认没有「以后不再问」");
   await click(button("运行"));
   check(await until(() => $(".action-card")?.dataset.kind === "done"), "确认后跑完显示结果卡");
-  check(runs[2].confirmed === true && JSON.stringify(runs[2].params) === JSON.stringify(runs[1].params), "确认后重跑仍带着参数");
+  check(runs[2].confirmed === true && runs[2].content === "shown-1" && JSON.stringify(runs[2].params) === JSON.stringify(runs[1].params), "确认后重跑仍带着参数");
   check(text(".action-card__text") === "结果：你好\n第二行" && text(".ai-source-badge") === "本地", "结果卡显示 show 的文字并标出本地 AI");
   check(text(".action-notice__text") === "结果：你好", "收起条的横条只显示第一行");
   check($$(".action-card__buttons .action-prompt__button").map((item) => item.dataset.button).join(",") === "copy,todo", "结果卡只给 show 声明的按钮");
@@ -206,19 +206,23 @@ try {
   await click(button("去设置 AI"));
   check(settings.includes("aiServices"), "没设置 AI 时给去设置的按钮，打开「AI 服务」页");
 
-  await emit({ runId: "hk-1", actionId: "local/runcmd01", surface: "hotkey", state: "needs-confirm", result: { ...base({ id: "local/runcmd01", runId: "hk-1" }), state: "needs-confirm", input: "main", confirm: { risk: "high", reason: "command", sentences: [{ "zh-CN": "会在你的电脑上运行 git pull", en: "Runs git pull on this computer" }], commands: ["git pull origin main"] } } });
+  await emit({ runId: "hk-1", actionId: "local/runcmd01", surface: "hotkey", state: "needs-confirm", result: { ...base({ id: "local/runcmd01", runId: "hk-1" }), state: "needs-confirm", input: "main", confirm: { risk: "high", reason: "command", content: "shown-1", sentences: [{ "zh-CN": "会在你的电脑上运行 git pull", en: "Runs git pull on this computer" }], commands: ["git pull origin main"], typed: [] } } });
   check(await until(() => $(".action-prompt[data-kind='confirm']")?.dataset.reason === "command"), "快捷键触发的高风险动作在岛上确认");
   check(text(".action-prompt__title") === "「拉代码」要在你的电脑上运行命令" && text(".action-prompt__command") === "git pull origin main", "高风险确认显示这次的完整命令行");
   await click($(".action-prompt__always input"));
   await click(button("运行"));
   const hot = runs[runs.length - 1];
-  check(hot.id === "local/runcmd01" && hot.confirmed === "always" && hot.input === "main" && hot.surface === "hotkey", "勾了「以后不再问」带 always、原样的输入和入口重跑");
+  check(hot.id === "local/runcmd01" && hot.confirmed === "always" && hot.content === "shown-1" && hot.input === "main" && hot.surface === "hotkey", "勾了「以后不再问」带 always、原样的输入和入口重跑");
   check(await until(() => text(".action-card__text") === "拉好了"), "重跑的结果显示在岛上");
 
-  await emit({ runId: "cb-1", actionId: "local/params01", surface: "clipboard", state: "needs-confirm", result: { ...base({ id: "local/params01", runId: "cb-1" }), state: "needs-confirm", input: "剪贴板", confirm: { risk: "medium", reason: "changed", sentences: [], commands: [] } } });
-  check(await until(() => text(".action-prompt__title") === "「翻译成外语」更新后要连的地方变多了"), "新版本多了域名时再确认一次");
+  await emit({ runId: "cb-1", actionId: "local/params01", surface: "clipboard", state: "needs-confirm", result: { ...base({ id: "local/params01", runId: "cb-1" }), state: "needs-confirm", input: "剪贴板", confirm: { risk: "medium", reason: "changed", content: "shown-1", sentences: [], commands: [], typed: [] } } });
+  check(await until(() => text(".action-prompt__title") === "「翻译成外语」的内容变了，再确认一次"), "内容变过时再确认一次");
   await click(button("取消"));
   check(!$(".action-prompt"), "取消后确认框关掉");
+  await emit({ runId: "pl-1", actionId: "local/plain001", surface: "island", state: "needs-confirm", result: { ...base({ id: "local/plain001", runId: "pl-1" }), state: "needs-confirm", confirm: { risk: "low", reason: "typing", content: "shown-2", sentences: [{ "zh-CN": "会把文字粘贴到当前窗口并按回车", en: "Pastes text into the active window and presses Enter" }], commands: [], typed: ["今天 12 月 21 日"] } } });
+  check(await until(() => text(".action-prompt__title") === "「今天日期」要往当前窗口输入文字"), "插件让动作往当前窗口输入时先问");
+  check(text(".action-prompt__risk") === "会往当前窗口输入" && text(".action-prompt__command") === "今天 12 月 21 日", "确认框写出这次要输入的文字");
+  await click(button("取消"));
 
   const before = runs.length;
   await emit({ runId: "cb-2", actionId: "local/secret01", surface: "clipboard", state: "needs-secrets", result: { ...base({ id: "local/secret01", runId: "cb-2" }), state: "needs-secrets", input: "文字", secrets: ["token"] } });
@@ -255,7 +259,7 @@ try {
   await click(row("Pull code")?.querySelector(".actions-page__run"));
   check(await until(() => text(".action-card__title") === "Pull code" && text(".action-card__text") === "Pulled"), "English: the result card is in English");
   check(text(".actions-widget__label") === "Today's date" && text(".actions-page__count") === "Side dock 4/4", "English: widget and side dock count");
-  await emit({ runId: "hk-2", actionId: "local/runcmd01", surface: "hotkey", state: "needs-confirm", result: { ...base({ id: "local/runcmd01", runId: "hk-2" }), state: "needs-confirm", confirm: { risk: "high", reason: "first", sentences: [{ "zh-CN": "会运行 git pull", en: "Runs git pull" }], commands: ["git pull"] } } });
+  await emit({ runId: "hk-2", actionId: "local/runcmd01", surface: "hotkey", state: "needs-confirm", result: { ...base({ id: "local/runcmd01", runId: "hk-2" }), state: "needs-confirm", confirm: { risk: "high", reason: "first", content: "shown-1", sentences: [{ "zh-CN": "会运行 git pull", en: "Runs git pull" }], commands: ["git pull"], typed: [] } } });
   check(await until(() => text(".action-prompt__title") === "Run \"Pull code\" for the first time" && text(".action-prompt__always") === "Don't ask again"), "English: the confirmation is in English");
   for (const frame of ["dark", "light"]) await click($(".action-notice__actions button:last-child", frame));
   check(await until(() => !$(".action-notice") && !$(".action-notice", "light")), "关掉横条后结果卡收起，快照停在确认框上");

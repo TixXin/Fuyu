@@ -77,7 +77,7 @@ const provider = windowServices.provide(actionsV1, {
     runs.push(params);
     const base: ActionRunResult = { runId: params.runId ?? "r", actionId: params.id, state: "done", output: null, shown: [], ai: null, error: null };
     if (params.id === "local/aisumm01" && !params.confirmed && !confirmed) {
-      return { ...base, state: "needs-confirm", input: params.input, confirm: { risk: "medium", reason: "first", sentences: [{ "zh-CN": "会把你的文字交给 AI", en: "Gives your text to AI" }], commands: [] } };
+      return { ...base, state: "needs-confirm", input: params.input, confirm: { risk: "medium", reason: "first", content: "shown-1", sentences: [{ "zh-CN": "会把你的文字交给 AI", en: "Gives your text to AI" }], commands: [], typed: [] } };
     }
     if (params.id === "local/aisumm01") {
       confirmed = true;
@@ -298,7 +298,7 @@ try {
   await click(trial.element.querySelector("[data-action='confirm']"));
   await until(() => trial.element.querySelector("[data-trial='done']"), "the finished trial");
   const lastRun = runs[runs.length - 1];
-  check(lastRun?.confirmed === true && lastRun?.trace === true && lastRun?.surface === "settings" && lastRun?.input === "很长的一段文字，需要总结成一句话。", "It runs again with the yes, the same input and trace on");
+  check(lastRun?.confirmed === true && lastRun?.content === "shown-1" && lastRun?.trace === true && lastRun?.surface === "settings" && lastRun?.input === "很长的一段文字，需要总结成一句话。", "It runs again with the yes, the same input and trace on");
   check(trial.element.querySelectorAll("[data-status='ok']").length === 2 && trial.element.querySelector(".actions-trial__step pre")?.textContent === "一句话", "Each step shows its state and output");
   check(trial.element.querySelector(".actions-trial__shown") && trial.element.textContent?.includes(t.trialAiCloud), "What the island would show and where AI ran are listed");
 

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { commandPreviews, confirmReason, contentPrint, resolveParams, trustOf } from "./gate.mjs";
+import { commandPreviews, confirmReason, contentPrint, resolveParams, shownPrint, trustOf, typedPreviews, typingReason } from "./gate.mjs";
 import { ACTION_TIMEOUT_MS, runSteps } from "./runner.mjs";
 import { actionError } from "./store.mjs";
 import { stepError } from "./transform.mjs";
@@ -55,11 +55,14 @@ export function createLauncher({ records, steps, secrets, state, emit, log, now 
     }
     const print = contentPrint(doc);
     const trust = Object.hasOwn(saved.confirmed, id) ? saved.confirmed[id] : undefined;
-    const confirmed = Object.hasOwn(options, "confirmed") && (options.confirmed === true || options.confirmed === "always") ? options.confirmed : false;
+    const values = { input, params: resolved.values };
+    const content = shownPrint(print, values);
+    const agreed = Object.hasOwn(options, "content") && options.content === content;
+    const confirmed = agreed && Object.hasOwn(options, "confirmed") && (options.confirmed === true || options.confirmed === "always") ? options.confirmed : false;
     const fromPlugin = Object.hasOwn(options, "fromPlugin") && options.fromPlugin === true;
-    const reason = confirmReason(summary, trust, print) ?? (fromPlugin && summary.risk === "high" ? "command" : null);
+    const reason = confirmReason(summary, trust, print) ?? (fromPlugin && summary.risk === "high" ? "command" : null) ?? typingReason(doc, { fromPlugin, pluginSaved: Object.hasOwn(saved.pluginSaved ?? {}, id), trust, print });
     if (reason && !confirmed) {
-      return waiting({ state: "needs-confirm", confirm: { risk: summary.risk, reason, sentences: summary.sentences, commands: commandPreviews(doc, { input, params: resolved.values }) } });
+      return waiting({ state: "needs-confirm", confirm: { risk: summary.risk, reason, content, sentences: summary.sentences, commands: commandPreviews(doc, values), typed: typedPreviews(doc, values) } });
     }
     const stamp = !reason && trust && typeof trust === "object" && trust.content === undefined;
     if (reason || stamp || Object.keys(resolved.keep).length > 0) {
@@ -131,6 +134,7 @@ export function createStateCache(store) {
       if (next.disabled) delete next.disabled[id];
       if (next.imported) delete next.imported[id];
       if (next.revoked) delete next.revoked[id];
+      if (next.pluginSaved) delete next.pluginSaved[id];
     });
   return { read, update, forget };
 }

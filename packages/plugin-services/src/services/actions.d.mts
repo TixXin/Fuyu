@@ -57,11 +57,15 @@ export type ActionRunError = {
 
 export type ActionConfirmInfo = {
   risk: ActionRiskLevel;
-  /** Why it asks: the first run, new domains or plugins since the last yes, or a `run` step that asks every time. */
-  reason: "first" | "changed" | "command";
+  /** Why it asks: the first run, new domains or plugins since the last yes, a `run` step that asks every time, or a plugin having it type into the active window. */
+  reason: "first" | "changed" | "command" | "typing";
+  /** Fingerprint of the steps, input and parameters shown here; send it back as `content` together with `confirmed`. */
+  content: string;
   sentences: ActionLocalized[];
   /** Command lines of the `run` steps with this input filled in. */
   commands: string[];
+  /** Text the action will type into the active window, with this input filled in. */
+  typed: string[];
 };
 
 export type ActionTraceStep = {
@@ -103,6 +107,8 @@ export type ActionRunParams = {
   runId?: string;
   /** The user said yes to the confirmation; `"always"` also ticks "don't ask again" for an action with a `run` step. */
   confirmed?: boolean | "always";
+  /** `confirm.content` of the confirmation the user said yes to; without it, or when the action, input or parameters differ from what was shown, it asks again. */
+  content?: string;
   /** Also return each step's output in `trace`. */
   trace?: boolean;
 };

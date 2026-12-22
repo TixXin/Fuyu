@@ -8,7 +8,7 @@ export type TrialState =
   | { phase: "finished"; result: ActionRunResult }
   | { phase: "error"; failure: unknown };
 
-type TrialExtra = Pick<ActionRunParams, "params" | "confirmed">;
+type TrialExtra = Pick<ActionRunParams, "params" | "confirmed" | "content">;
 
 let counter = 0;
 const nextRunId = () => `settings-${Date.now().toString(36)}-${(counter += 1)}`;

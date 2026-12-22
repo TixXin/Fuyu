@@ -173,7 +173,9 @@ export function useActionRuns(openPage: () => void): ActionsIsland {
     start,
     answerParams: (values) => rerun({ params: values }),
     answerSecrets,
-    confirm: (always) => rerun({ confirmed: always ? "always" : true }),
+    confirm: (always) => {
+      if (prompt?.kind === "confirm") rerun({ confirmed: always ? "always" : true, content: prompt.confirm.content });
+    },
     dismissPrompt: () => setPrompt(null),
     cancel,
     dismissCard,
