@@ -4,6 +4,8 @@ export type DesktopWidgetSize = "s" | "m" | "l" | "w" | "xl";
 
 export type DesktopWidgetMaterial = "solid" | "liquid-glass" | "image" | "frameless";
 
+export type DesktopWidgetStylePreset = "ios-solid" | "ios-glass";
+
 export type DesktopWidgetImageFit = "cover" | "contain" | "fill";
 
 export type DesktopWidgetImageOrder = "sequential" | "shuffle";
@@ -20,6 +22,7 @@ export type DesktopWidgetImageBackground = {
 };
 
 export type DesktopWidgetAppearance = {
+  preset?: DesktopWidgetStylePreset;
   material?: DesktopWidgetMaterial;
   opacity?: number;
   blur?: number;

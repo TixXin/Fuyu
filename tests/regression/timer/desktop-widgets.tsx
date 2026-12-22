@@ -11,6 +11,7 @@ import { DESKTOP_WIDGETS_STORAGE_KEY, type DesktopWidgetRect, type DesktopWidget
 import { DESKTOP_GRID_STEP } from "../../../src/desktop/ui/features/desktop-widgets/layout";
 import { DESKTOP_WIDGETS_VISIBILITY_EVENT } from "../../../src/desktop/ui/features/desktop-widgets/api";
 import { TodosGate } from "../../../src/desktop/ui/features/todos/TodosGate";
+import { followLightAudit } from "../shared/followLightAudit";
 import { until } from "../shared/pollUntil";
 import { runDesktopWidgetContainerChecks } from "./desktop-widgets-container";
 
@@ -379,20 +380,6 @@ async function run() {
     results.textContent = `${messages.join("\n")}\nFAIL ${String(error)}`;
     results.dataset.result = "failed";
   }
-}
-
-function followLightAudit() {
-  const html = document.documentElement;
-  const observer = new MutationObserver(() => {
-    if (!html.classList.contains("island-light")) return;
-    observer.disconnect();
-    localStorage.setItem(
-      "fuyu-settings",
-      JSON.stringify({ ...DEFAULT_SETTINGS, islandMotion: "none", islandBackgroundColor: "#f2f2f5", appearanceMode: "classic" }),
-    );
-    window.dispatchEvent(new StorageEvent("storage", { key: "fuyu-settings" }));
-  });
-  observer.observe(html, { attributes: true, attributeFilter: ["class"] });
 }
 
 await run();

@@ -55,6 +55,8 @@ export type DesktopWidgetsText = {
   appearance: {
     title: string;
     close: string;
+    presetLabel: string;
+    presets: Record<"ios-solid" | "ios-glass", string>;
     materialLabel: string;
     materials: Record<"solid" | "liquid-glass" | "image" | "frameless", string>;
     opacityLabel: string;
@@ -132,6 +134,8 @@ export const zhCN: DesktopWidgetsText = {
   appearance: {
     title: "卡片外观与配置",
     close: "完成",
+    presetLabel: "一键风格",
+    presets: { "ios-solid": "iOS 实底", "ios-glass": "iOS 玻璃" },
     materialLabel: "材质",
     materials: { solid: "经典", "liquid-glass": "液态玻璃", image: "背景图", frameless: "无框透明" },
     opacityLabel: "不透明度",
@@ -209,6 +213,8 @@ export const en: DesktopWidgetsText = {
   appearance: {
     title: "Card appearance",
     close: "Done",
+    presetLabel: "Style presets",
+    presets: { "ios-solid": "iOS solid", "ios-glass": "iOS glass" },
     materialLabel: "Material",
     materials: { solid: "Classic", "liquid-glass": "Liquid glass", image: "Image", frameless: "Frameless" },
     opacityLabel: "Opacity",

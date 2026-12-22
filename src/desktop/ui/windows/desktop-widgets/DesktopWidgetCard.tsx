@@ -2,23 +2,22 @@ import { CopyPlus, GripHorizontal, Lock, Maximize2, Monitor, SlidersHorizontal, 
 import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import { Spinner } from "@fuyu/plugin-base/client/ui";
 import type { DesktopResizeDirection } from "../../features/desktop-widgets/layout";
-import type { DesktopWidgetAppearance, DesktopWidgetItem, DesktopWidgetMaterial, DesktopWidgetSize } from "../../features/desktop-widgets/types";
-import type { DesktopWidgetChrome, DesktopWidgetSlotMeta, DesktopWidgetSlotProps } from "../../features/plugin-kernel/slots";
+import type { DesktopWidgetAppearance, DesktopWidgetItem, DesktopWidgetSize } from "../../features/desktop-widgets/types";
+import type { DesktopWidgetSlotMeta, DesktopWidgetSlotProps } from "../../features/plugin-kernel/slots";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
 import { useLocale, useTranslation } from "../../i18n";
 import { localizedTitle } from "../../features/plugin-kernel/slotTitle";
 import { hexToRgba } from "../../lib/settings/settings";
 import type { Wallpapers } from "../../lib/settings/api";
-import type { ImageSize, ScreenRect } from "../../lib/theme/wallpaperSlice";
+import type { ScreenRect } from "../../lib/theme/wallpaperSlice";
+import type { DesktopWallpaperImage } from "./useDesktopWallpapers";
 import { widgetSlot } from "../island/slots/widget";
 import { desktopIslandWidgetSlot, desktopWidgetSlot } from "./desktopWidgetSlot";
 import { DesktopWidgetBackdrop } from "./DesktopWidgetBackdrop";
 import { DesktopWidgetAppearancePopover, hasDesktopWidgetConfigSchema } from "./DesktopWidgetAppearancePopover";
-import { resolveEffectiveDesktopMaterial } from "./configSchemaFields";
+import { materialToChrome, resolveDesktopCardLook } from "./cardLook";
 import { DesktopWidgetResizeHandles } from "./DesktopWidgetResizeHandles";
 
-const CARD_PADDING_X = 14;
-const CARD_PADDING_Y = 12;
 const EXTERNAL_BAR_TOP_THRESHOLD = 28;
 
 type CardEntry = {
@@ -51,7 +50,7 @@ type DesktopWidgetCardProps = {
   canMoveMonitor: boolean;
   popoverOpen: boolean;
   wallpapers: Wallpapers | null;
-  wallpaperSizes: ReadonlyMap<string, ImageSize>;
+  wallpaperSizes: ReadonlyMap<string, DesktopWallpaperImage>;
   monitorOrigin: { x: number; y: number };
   setCardNode: (node: HTMLDivElement | null) => void;
   onCardClickCapture: (event: ReactMouseEvent<HTMLDivElement>) => void;
@@ -72,18 +71,6 @@ type DesktopWidgetCardProps = {
   onPatchConfig: (patch: Record<string, unknown>) => void;
   requestBounds: DesktopWidgetSlotProps["requestBounds"];
 };
-
-function defaultMaterialFor(meta?: DesktopWidgetSlotMeta): DesktopWidgetMaterial {
-  if (meta?.defaultChrome === "frameless") return "frameless";
-  if (meta?.defaultChrome === "glass") return "liquid-glass";
-  return "solid";
-}
-
-function materialToChrome(material: DesktopWidgetMaterial): DesktopWidgetChrome {
-  if (material === "frameless") return "frameless";
-  if (material === "liquid-glass") return "glass";
-  return "card";
-}
 
 export function DesktopWidgetCard({
   item,
@@ -132,17 +119,14 @@ export function DesktopWidgetCard({
   const copy = useTranslation().desktopWidgets.canvas;
   const widgetId = entry?.id ?? item.widgetId ?? item.id;
   const name = entry?.name ?? localizedTitle(entry?.desktopMeta?.label, locale) ?? widgetId;
-  const defaultMaterial = defaultMaterialFor(entry?.desktopMeta);
-  const chromeLocked = Boolean(entry?.desktopMeta?.lockChrome && entry.desktopMeta.defaultChrome === "frameless");
-  const allowCustomBackdrop = entry?.desktopMeta?.allowCustomBackdrop !== false;
-  const material = resolveEffectiveDesktopMaterial({
-    itemMaterial: item.appearance?.material,
-    defaultMaterial,
-    chromeLocked,
-    allowCustomBackdrop,
+  const look = resolveDesktopCardLook({
+    appearance: item.appearance,
+    meta: entry?.desktopMeta,
+    globalOpacity,
+    width,
+    height,
   });
-  const opacity = item.appearance?.opacity ?? globalOpacity;
-  const frameless = material === "frameless";
+  const { material, preset, defaultMaterial, chromeLocked, allowCustomBackdrop, contentWidth, contentHeight } = look;
   const canResize = !locked && (entry?.sizes.length ?? 0) > 1;
   const allowFreeResize = !locked && (entry?.slot !== "desktop" || entry.desktopMeta?.resizable !== undefined);
   const allowDuplicate = !locked && entry?.desktopMeta?.multipleInstances !== false;
@@ -150,10 +134,6 @@ export function DesktopWidgetCard({
   const showAppearanceBtn = !locked && (!chromeLocked || hasConfig);
   const showBar = !(locked && chromeLocked);
   const externalBar = showBar && chromeLocked && !locked && y >= EXTERNAL_BAR_TOP_THRESHOLD;
-  const paddingX = frameless ? 0 : CARD_PADDING_X;
-  const paddingY = frameless ? 0 : CARD_PADDING_Y;
-  const contentWidth = frameless ? width : Math.max(64, width - paddingX * 2);
-  const contentHeight = frameless ? height : Math.max(48, height - paddingY * 2);
   const cardScreenRect: ScreenRect = {
     x: monitorOrigin.x + x + dx,
     y: monitorOrigin.y + y + dy,
@@ -166,9 +146,14 @@ export function DesktopWidgetCard({
     top: y,
     width,
     height,
-    "--desktop-card-bg": frameless
-      ? "transparent"
-      : hexToRgba(baseBgHex, (material === "liquid-glass" ? Math.min(opacity, 56) : opacity) / 100),
+    "--desktop-card-bg": material === "frameless" ? "transparent" : hexToRgba(baseBgHex, look.fillOpacity / 100),
+    ...(preset
+      ? {
+          "--desktop-card-base": baseBgHex,
+          "--desktop-card-fill": `${look.fillOpacity}%`,
+          padding: `${look.padding.y}px ${look.padding.x}px`,
+        }
+      : {}),
     ...(dragging ? { transform: `translate(${dx}px, ${dy}px)` } : {}),
   } as CSSProperties;
 
@@ -187,12 +172,13 @@ export function DesktopWidgetCard({
   return (
     <div
       ref={setCardNode}
-      className={`desktop-widget-card desktop-widget-card--${material}`}
+      className={`desktop-widget-card desktop-widget-card--${material}${preset ? ` desktop-widget-card--${preset}` : ""}`}
       style={cardStyle}
       data-widget={widgetId}
       data-instance={item.id}
       data-size={renderSize}
       data-material={material}
+      data-preset={preset}
       data-chrome-locked={chromeLocked ? "true" : undefined}
       data-dragging={dragging || resizing ? true : undefined}
       onClickCapture={onCardClickCapture}
@@ -202,6 +188,8 @@ export function DesktopWidgetCard({
       {allowCustomBackdrop ? (
         <DesktopWidgetBackdrop
           material={material}
+          preset={preset}
+          baseBgHex={baseBgHex}
           appearance={item.appearance}
           visible={visible}
           reducedMotion={reducedMotion}

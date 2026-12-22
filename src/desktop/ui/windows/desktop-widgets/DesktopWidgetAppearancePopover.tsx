@@ -5,6 +5,7 @@ import {
   extractConfigSchemaFields,
   resolveEffectiveDesktopMaterial,
 } from "./configSchemaFields";
+import { allowedStylePresets, matchStylePreset, materialPatch, stylePresetPatch } from "../../features/desktop-widgets/stylePresets";
 import { DesktopWidgetConfigFields } from "./DesktopWidgetConfigFields";
 import type {
   DesktopWidgetAppearance,
@@ -54,6 +55,8 @@ export function DesktopWidgetAppearancePopover({
     chromeLocked,
     allowCustomBackdrop,
   });
+  const presets = allowedStylePresets(materials);
+  const preset = matchStylePreset(item.appearance?.preset, material);
   const opacity = item.appearance?.opacity ?? globalOpacity;
   const blur = item.appearance?.blur ?? 24;
   const image = item.appearance?.image ?? null;
@@ -65,7 +68,7 @@ export function DesktopWidgetAppearancePopover({
       const picked = await pickDesktopWidgetMedia(mode);
       if (!picked) return;
       onPatchAppearance({
-        material: "image",
+        ...materialPatch(item.appearance, "image"),
         image: {
           grantId: picked.grantId,
           mode: picked.mode,
@@ -98,6 +101,25 @@ export function DesktopWidgetAppearancePopover({
       </div>
       {!chromeLocked && (
         <div className="desktop-widget-popover__section">
+          <span className="desktop-widget-popover__label">{text.presetLabel}</span>
+          <div className="desktop-widget-popover__seg" role="group" aria-label={text.presetLabel}>
+            {presets.map((id) => (
+              <button
+                key={id}
+                type="button"
+                className="desktop-widget-popover__chip desktop-widget-popover__chip--preset"
+                data-preset={id}
+                aria-pressed={preset === id}
+                onClick={() => onPatchAppearance(stylePresetPatch(id))}
+              >
+                {text.presets[id]}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {!chromeLocked && (
+        <div className="desktop-widget-popover__section">
           <span className="desktop-widget-popover__label">{text.materialLabel}</span>
           <div className="desktop-widget-popover__seg">
             {materials.map((id) => (
@@ -106,8 +128,8 @@ export function DesktopWidgetAppearancePopover({
                 type="button"
                 className="desktop-widget-popover__chip"
                 data-material={id}
-                aria-pressed={material === id}
-                onClick={() => onPatchAppearance({ material: id })}
+                aria-pressed={!preset && material === id}
+                onClick={() => onPatchAppearance(materialPatch(item.appearance, id))}
               >
                 {text.materials[id]}
               </button>

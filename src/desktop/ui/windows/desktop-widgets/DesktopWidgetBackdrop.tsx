@@ -1,21 +1,30 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { desktopMediaUrl, listDesktopWidgetMedia } from "./api";
-import type { DesktopWidgetAppearance, DesktopWidgetMaterial } from "../../features/desktop-widgets/types";
+import type { DesktopWidgetAppearance, DesktopWidgetMaterial, DesktopWidgetStylePreset } from "../../features/desktop-widgets/types";
 import type { Wallpapers } from "../../lib/settings/api";
-import { wallpaperPlacement, type ImageSize, type ScreenRect } from "../../lib/theme/wallpaperSlice";
+import { contrastFrost, sampleBox, wallpaperPlacement, type ScreenRect } from "../../lib/theme/wallpaperSlice";
+import { relativeLuminance } from "../../utils/color";
+import { regionLuminance } from "../island/wallpaperFrost";
+import type { DesktopWallpaperImage } from "./useDesktopWallpapers";
+
+const UNKNOWN_BACKDROP_GUARD = 0.5;
 
 type BackdropProps = {
   material: DesktopWidgetMaterial;
+  preset?: DesktopWidgetStylePreset;
+  baseBgHex: string;
   appearance?: DesktopWidgetAppearance;
   visible: boolean;
   reducedMotion: boolean;
   cardRect: ScreenRect;
   wallpapers: Wallpapers | null;
-  wallpaperSizes: ReadonlyMap<string, ImageSize>;
+  wallpaperSizes: ReadonlyMap<string, DesktopWallpaperImage>;
 };
 
 export function DesktopWidgetBackdrop({
   material,
+  preset,
+  baseBgHex,
   appearance,
   visible,
   reducedMotion,
@@ -81,11 +90,28 @@ export function DesktopWidgetBackdrop({
     };
   }, [appearance?.blur, cardRect, material, wallpaperSizes, wallpapers]);
 
+  const guard = useMemo(() => {
+    if (preset !== "ios-glass") return 0;
+    const placed = wallpapers
+      ? wallpaperPlacement(wallpapers, cardRect, (src) => wallpaperSizes.get(src) ?? null)
+      : null;
+    if (!placed) return UNKNOWN_BACKDROP_GUARD;
+    if (!placed.image) {
+      const flat = relativeLuminance(placed.color);
+      return contrastFrost({ dark: flat, bright: flat }, baseBgHex);
+    }
+    const sample = wallpaperSizes.get(placed.image)?.sample;
+    const luminance = sample ? regionLuminance(sample, sampleBox(placed.target, cardRect)) : null;
+    return luminance ? contrastFrost(luminance, baseBgHex) : UNKNOWN_BACKDROP_GUARD;
+  }, [baseBgHex, cardRect, preset, wallpaperSizes, wallpapers]);
+
   if (material === "liquid-glass") {
     return (
       <div className="desktop-widget-backdrop desktop-widget-backdrop--glass" aria-hidden="true">
         {liquidStyle ? <div className="desktop-widget-backdrop__wallpaper" style={liquidStyle} /> : null}
+        {guard > 0 ? <div className="desktop-widget-backdrop__guard" style={{ opacity: guard }} /> : null}
         <div className="desktop-widget-backdrop__glass-tint" />
+        {preset === "ios-glass" ? <div className="desktop-widget-backdrop__rim" /> : null}
       </div>
     );
   }

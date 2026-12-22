@@ -1,0 +1,73 @@
+.desktop-widgets-root .desktop-widget-card.desktop-widget-card--ios-solid,
+.desktop-widgets-root .desktop-widget-card.desktop-widget-card--ios-glass {
+  --desktop-card-surface: color-mix(in srgb, var(--ios-card-lift-color) var(--ios-card-lift), var(--desktop-card-base));
+  border: none;
+  border-radius: 24px;
+  color: var(--color-text);
+}
+
+@supports (corner-shape: squircle) {
+  .desktop-widgets-root .desktop-widget-card.desktop-widget-card--ios-solid,
+  .desktop-widgets-root .desktop-widget-card.desktop-widget-card--ios-glass {
+    border-radius: 34px;
+    corner-shape: squircle;
+  }
+
+  .desktop-widget-card--ios-glass .desktop-widget-backdrop,
+  .desktop-widget-card--ios-glass .desktop-widget-backdrop__rim,
+  .desktop-widget-card--ios-glass .desktop-widget-backdrop__rim::before {
+    corner-shape: inherit;
+  }
+}
+
+.desktop-widgets-root .desktop-widget-card.desktop-widget-card--ios-solid {
+  background: color-mix(in srgb, var(--desktop-card-surface) var(--desktop-card-fill), transparent);
+  box-shadow: inset 0 0 0 0.5px var(--ios-card-hairline), var(--ios-card-shadow);
+}
+
+.desktop-widgets-root .desktop-widget-card.desktop-widget-card--ios-glass {
+  background: transparent;
+  box-shadow: var(--ios-glass-shadow);
+}
+
+.desktop-widget-card--ios-glass .desktop-widget-backdrop__guard {
+  position: absolute;
+  inset: 0;
+  background: var(--desktop-card-base);
+}
+
+.desktop-widget-card--ios-glass .desktop-widget-backdrop__glass-tint {
+  background: color-mix(in srgb, var(--desktop-card-base) var(--desktop-card-fill), transparent);
+}
+
+.desktop-widget-backdrop__rim {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(130% 72% at 16% 0%, var(--ios-glass-sheen), transparent 64%);
+  box-shadow:
+    inset 0 1px 1px -0.5px var(--ios-glass-rim),
+    inset 0 12px 18px -14px var(--ios-glass-rim),
+    inset 0 -16px 22px -18px var(--ios-glass-depth);
+}
+
+.desktop-widget-backdrop__rim::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(
+    145deg,
+    var(--ios-glass-rim) 0%,
+    var(--ios-glass-rim-soft) 32%,
+    var(--ios-glass-rim-soft) 68%,
+    var(--ios-glass-rim) 100%
+  );
+  mask: linear-gradient(var(--color-black) 0 0) content-box exclude, linear-gradient(var(--color-black) 0 0);
+}
+
+.desktop-widgets-root .desktop-widget-card.desktop-widget-card--ios-solid[data-dragging="true"],
+.desktop-widgets-root .desktop-widget-card.desktop-widget-card--ios-glass[data-dragging="true"] {
+  outline: 1px solid color-mix(in srgb, var(--color-accent) 60%, transparent);
+}

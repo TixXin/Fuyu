@@ -40,6 +40,7 @@ import { useOverlayHitRects } from "./useOverlayHitRects";
 import { useDesktopWallpapers } from "./useDesktopWallpapers";
 import "../../features/plugin-kernel/PluginSlot.css";
 import "./DesktopWidgetsApp.css";
+import "./DesktopWidgetPresets.css";
 
 const rejectBounds: DesktopWidgetSlotProps["requestBounds"] = () => ({
   applied: false,
