@@ -26,11 +26,13 @@ pub fn install_codex_status_hooks(
         build_codex_hook_block(running_script_path, status_script_path, async_session_start),
         &trust,
     );
+    let newline = newline_of(&content);
     let mut next_content = content.trim_end().to_string();
     if !next_content.is_empty() {
-        next_content.push_str("\n\n");
+        next_content.push_str(newline);
+        next_content.push_str(newline);
     }
-    next_content.push_str(&block);
+    next_content.push_str(&block.replace('\n', newline));
 
     write_text_file(config_path, &next_content)
 }
@@ -244,6 +246,7 @@ pub fn remove_legacy_codex_focusd_hooks(content: &str) -> String {
     let lines = content.lines().collect::<Vec<_>>();
     let mut next_lines: Vec<&str> = Vec::new();
     let mut index = 0;
+    let mut removed_any = false;
 
     while index < lines.len() {
         let trimmed = lines[index].trim();
@@ -284,6 +287,7 @@ pub fn remove_legacy_codex_focusd_hooks(content: &str) -> String {
                 continue;
             }
 
+            removed_any = true;
             if kept_child_ranges.is_empty() {
                 continue;
             }
@@ -299,7 +303,10 @@ pub fn remove_legacy_codex_focusd_hooks(content: &str) -> String {
         index += 1;
     }
 
-    next_lines.join("\n")
+    if !removed_any {
+        return content.to_string();
+    }
+    next_lines.join(newline_of(content))
 }
 
 pub fn codex_hook_event_path(header: &str) -> Option<String> {

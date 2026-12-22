@@ -159,3 +159,25 @@ fn tables_added_inside_the_kimi_and_mcp_blocks_are_kept_too() {
     let grown = format!("{}\n", block.replace(end, &format!("\n{other}\n{end}")));
     assert_eq!(super::kimi_hooks::with_block(&grown, &block).unwrap(), format!("{other}\n{block}\n"));
 }
+
+#[test]
+fn a_codex_config_keeps_its_line_endings() {
+    let home = temp_home("codex-crlf");
+    let path = home.join("config.toml");
+    let mine = "# 我的配置\r\nmodel = \"gpt-5\"\r\n\r\n[tui]\r\ntheme = \"dark\"\r\n";
+    with_env(&home, |env| {
+        for untouched in [mine, "model = \"gpt-5\"", "model = \"gpt-5\"\n\n\n"] {
+            fs::write(&path, untouched).unwrap();
+            uninstall_codex_status_hooks(&path).unwrap();
+            assert_eq!(fs::read_to_string(&path).unwrap(), untouched);
+        }
+        fs::write(&path, mine).unwrap();
+        install_codex_status_hooks(&path, env.running_script, env.status_script, false).unwrap();
+        let installed = fs::read_to_string(&path).unwrap();
+        assert!(installed.starts_with(mine));
+        assert!(!installed.replace("\r\n", "").contains('\n'), "{installed:?}");
+        uninstall_codex_status_hooks(&path).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), mine);
+    });
+    fs::remove_dir_all(&home).unwrap();
+}
