@@ -9,6 +9,7 @@ import { formatMoney, formatNumber } from "../../../plugins/v3/official/calculat
 import { apply as applyCalculator } from "../../../plugins/v3/official/calculator/src/host.ts";
 import * as calculatorModel from "../../../plugins/v3/official/calculator/src/model.ts";
 import { parseQuery, resolveUnit } from "../../../plugins/v3/official/calculator/src/query.ts";
+import { loadDefaultEcdictEngine } from "../../../plugins/v3/official/ecdict/src/dictionary.ts";
 import { runOfficialHost } from "./officialHostHarness.mjs";
 
 test("calculator: typing on a page opened by the Open on setting stays on that page", async (t) => {
@@ -87,4 +88,15 @@ test("calculator: RMB in words rounds half a fen up and never says minus zero", 
 test("calculator: a history entry gives back its whole expression", () => {
   assert.equal(calculatorModel.historyExpr("5 km = mi = 3.106855961 Mile"), "5 km = mi");
   assert.equal(calculatorModel.historyExpr("1+2 = 3"), "1+2");
+});
+
+test("dictionary: inflected words lead to their own base word", () => {
+  const engine = loadDefaultEcdictEngine();
+  const lemma = (word) => /原形：([a-z]+)/.exec(engine.translate(word))?.[1];
+  const expected = {
+    using: "use", died: "die", hoped: "hope", hoping: "hope", cared: "care", breathed: "breathe", cuter: "cute",
+    stopped: "stop", called: "call", wanted: "want", carrying: "carry", studied: "study", tied: "tie",
+    aided: "aid", suiting: "suit", darker: "dark", bigger: "big", happier: "happy",
+  };
+  for (const [word, base] of Object.entries(expected)) assert.equal(lemma(word), base, word);
 });
