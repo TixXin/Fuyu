@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { listExternalDrives } from "../../../plugins/v3/official/external-storage/src/drives.ts";
 import { apply } from "../../../plugins/v3/official/external-storage/src/host.ts";
+import { openSpec } from "../../../plugins/v3/official/external-storage/src/ops.ts";
 import { runOfficialHost, settled } from "./officialHostHarness.mjs";
 
 const scratch = mkdtempSync(join(tmpdir(), "fuyu-ext-guard-"));
@@ -75,4 +76,10 @@ test("a first scan that fails is tried again on its own", async (t) => {
   await host.advance(10_000);
   assert.equal(host.published.at(-1)?.data.drives.length, 1);
   assert.deepEqual(host.notices, []);
+});
+
+test("Windows opens a file whose name has shell characters as one path", () => {
+  const spec = openSpec("E:\\R&D, 100%\\a & b.txt", "win32", false);
+  assert.notEqual(spec.command.toLowerCase(), "cmd.exe");
+  assert.deepEqual(spec, { command: "explorer.exe", args: ['"E:\\R&D, 100%\\a & b.txt"'], verbatim: true });
 });

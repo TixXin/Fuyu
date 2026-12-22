@@ -6,7 +6,12 @@ export function openWithSystem(targetPath: string, platform: string, reveal: boo
   const spec = openSpec(targetPath, platform, reveal);
   if (!spec) throw new Error("unsupported");
   if (process.env.FUYU_EXTERNAL_STORAGE_DRY_RUN === "1") return;
-  const child = spawn(spec.command, spec.args, { detached: true, stdio: "ignore", windowsHide: true });
+  const child = spawn(spec.command, spec.args, {
+    detached: true,
+    stdio: "ignore",
+    windowsHide: true,
+    windowsVerbatimArguments: Boolean(spec.verbatim),
+  });
   child.on("error", () => undefined);
   child.unref();
 }

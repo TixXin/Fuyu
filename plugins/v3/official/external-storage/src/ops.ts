@@ -213,11 +213,11 @@ export function deleteEntryOnDisk(
   rmSync(full, { recursive: true, force: false });
 }
 
-export function openSpec(targetPath: string, platform: string, reveal: boolean): { command: string; args: string[] } | null {
+export function openSpec(targetPath: string, platform: string, reveal: boolean): { command: string; args: string[]; verbatim?: boolean } | null {
   if (platform === "win32") {
     return reveal
       ? { command: "explorer.exe", args: [`/select,${targetPath}`] }
-      : { command: "cmd.exe", args: ["/c", "start", "", targetPath] };
+      : { command: "explorer.exe", args: [`"${targetPath}"`], verbatim: true };
   }
   if (platform === "darwin") {
     return reveal ? { command: "open", args: ["-R", targetPath] } : { command: "open", args: [targetPath] };

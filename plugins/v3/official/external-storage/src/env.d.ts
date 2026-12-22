@@ -8,6 +8,7 @@ declare module "node:child_process" {
     detached?: boolean;
     stdio?: "ignore" | "inherit" | "pipe" | Array<"ignore" | "inherit" | "pipe">;
     windowsHide?: boolean;
+    windowsVerbatimArguments?: boolean;
   }
   export interface Readable {
     setEncoding(encoding: "utf8"): void;
