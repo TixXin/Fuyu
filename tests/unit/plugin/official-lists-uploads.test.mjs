@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkView } from "../../../packages/plugin-base/src/host/command-view-check.mjs";
+import { cutoffDay } from "../../../plugins/v3/official/agent-history/src/model.ts";
 import { listView, parseBookmarks } from "../../../plugins/v3/official/bookmarks/src/model.ts";
 import { normalizeConfig } from "../../../plugins/v3/official/image-host/src/model.ts";
 import { errorInfo, putObject } from "../../../plugins/v3/official/image-host/src/upload.ts";
@@ -28,6 +29,18 @@ test("bookmarks: extremely long addresses are left out and the rest still show",
 const NOON = new Date(2026, 11, 17, 12).getTime();
 const DAY = 86_400_000;
 const session = (updatedAt) => ({ key: `claudeCode:${updatedAt}`, provider: "claudeCode", sessionId: String(updatedAt), title: "T", cwd: "app", phase: "done", light: "green", updatedAt, remoteHost: null });
+
+test("agent history: the day limit counts calendar days across a clock change", () => {
+  const before = process.env.TZ;
+  process.env.TZ = "America/New_York";
+  try {
+    assert.equal(cutoffDay(new Date(2026, 2, 9, 0, 30).getTime(), 2), "2026-03-08");
+    assert.equal(cutoffDay(new Date(2026, 10, 1, 23, 30).getTime(), 2), "2026-10-31");
+  } finally {
+    if (before === undefined) delete process.env.TZ;
+    else process.env.TZ = before;
+  }
+});
 
 const config = normalizeConfig({ endpoint: "https://s3.example.com", bucket: "shots", region: "auto" });
 const put = (response, keys = { accessKeyId: "AK", secretAccessKey: "SK" }) =>

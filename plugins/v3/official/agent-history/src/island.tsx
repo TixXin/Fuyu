@@ -2,7 +2,7 @@ import type { Context } from "@fuyu/plugin-base";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { providerLabel } from "./agents.ts";
 import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
-import { dayKey, groupByDay, matchesQuery, type HistoryRecord } from "./model.ts";
+import { dayKey, daysBefore, groupByDay, matchesQuery, type HistoryRecord } from "./model.ts";
 import { PAGE_TITLE, text } from "./text.ts";
 import { useHistory } from "./useHistory.ts";
 import "./styles.css";
@@ -24,7 +24,7 @@ function clock(ms: number): string {
 
 function dayLabel(day: string, now: number): string {
   if (day === dayKey(now)) return text.today;
-  if (day === dayKey(now - 86_400_000)) return text.yesterday;
+  if (day === daysBefore(now, 1)) return text.yesterday;
   return day;
 }
 
