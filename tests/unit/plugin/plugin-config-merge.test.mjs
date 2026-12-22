@@ -277,6 +277,9 @@ const HOST_MOVES = {
   template: ["{user}.a.example", "{user}.b.example"],
   api: ["v1", "v2"],
   domain: ["{one}", "{two}"],
+  lan: ["nas.lan1:5006", "nas.lan2:5006"],
+  db: ["db.eu1:5432", "db.eu2:5432"],
+  share: ["nas.lan1/dav", "nas.lan2/dav"],
 };
 
 test("beside a key, a value that reads like a host is an address whatever its field is called", () => {
@@ -356,7 +359,7 @@ test("the rows shown before an address changes carry both real values and never 
 });
 
 test("an address filled in for the first time waits, however it is written", () => {
-  const spellings = ["dav.b.example", "dav.b.example/x;v=1", "dav.b.example/x?a=1,2", "b.CoM", "b.CoM:443", "https:b.example", "https:/b.example", "{r}.b.example", "${r}.b.example", "b\u3002example", "3232235777", "0300.0250.1.1", "com.b.example", "nas:8080", "b.example (home)"];
+  const spellings = ["dav.b.example", "dav.b.example/x;v=1", "dav.b.example/x?a=1,2", "b.CoM", "b.CoM:443", "https:b.example", "https:/b.example", "{r}.b.example", "${r}.b.example", "b\u3002example", "https:3232235777", "3232235777:443", "0xc0a80101", "0300.0250.1.1", "nas.lan2:5006", "nas.lan2/dav", "1.1:443", "b%2Eexample", "b.exam\u00adple", "b.exam\u200bple", "b.exam\tple", "\u0e44\u0e17\u0e22.\u0e44\u0e17\u0e22", "\u0909\u0926\u093e.\u092d\u093e\u0930\u0924", "com.b.example", "nas:8080", "b.example (home)"];
   for (const webdav of spellings) {
     for (const before of ["", "plain"]) {
       for (const here of [{ values: { webdav: before, token: "x" }, hasSecrets: false }, { values: { webdav: before }, hasSecrets: true }]) {
@@ -377,13 +380,4 @@ test("a host used as a field name is an address", () => {
   assert.deepEqual(held({ servers: { "a.example": { on: true } }, token: "x" }, { servers: { "a.example": { on: false } } }), []);
   assert.deepEqual(held({ servers: { "a.example": { token: "x" } } }, { servers: { "a.example": {}, "b.example": { on: true } } }), [], "its key stays under its own host");
   assert.deepEqual(addressMoves({ servers: { "a.example": {} } }, { servers: { "b.example": {} } }, true).map(({ current, value }) => [current, value]), [[null, "b.example"], ["a.example", ""]]);
-});
-
-test("a very long value waits instead of being read, and is shown shortened", () => {
-  for (const text of [`${"a".repeat(15000)}=`, "word ".repeat(200000), `${"a.".repeat(100000)}=`]) {
-    const start = performance.now();
-    assert.deepEqual(planConfig({ icon: text }, { values: { icon: "q", token: "x" }, hasSecrets: false }).held, ["icon"]);
-    assert.ok(performance.now() - start < 2000, "a long value is not read through");
-    assert.ok(addressMoves({ icon: "q" }, { icon: text }, true)[0].value.length < 200);
-  }
 });

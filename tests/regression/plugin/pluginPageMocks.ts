@@ -323,7 +323,7 @@ const marketProvider = windowServices.provide(marketV1, {
 });
 emitMarket = () => marketProvider.emit("changed", {});
 
-const schema = {
+export const schema = {
   type: "object" as const,
   properties: {
     autoRefresh: { type: "boolean" as const, title: loc("自动刷新", "Auto refresh"), default: true },

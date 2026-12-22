@@ -18,7 +18,9 @@ const clients: RosterClients = {
   setEnabled: (id, enabled) => marketClient.setEnabled({ id, enabled }),
 };
 
-type Failure = { detail: string; retry: RosterItem[]; moveAddresses: boolean };
+type Listed = { ids: readonly string[]; agreed: boolean };
+
+type Failure = { detail: string; retry: RosterItem[]; listed: Listed };
 
 type Busy = { kind: "install" | "settings"; done: number; total: number };
 
@@ -39,8 +41,8 @@ export function PluginRosterBanners({ onOpenMarket }: { onOpenMarket?: (name: st
   const tooLarge = gaps.missing.filter((item) => item.configOmitted === "tooLarge");
   const spinner = <LoaderCircle className="plugin-spin" size={13} strokeWidth={2.2} aria-hidden="true" />;
 
-  const noteFailure = (failed: readonly string[], retry: RosterItem[], moveAddresses = false) =>
-    setFailure(failed.length > 0 ? { detail: failed.join(locale === "en" ? "; " : "；"), retry, moveAddresses } : null);
+  const noteFailure = (failed: readonly string[], retry: RosterItem[], listed: Listed = { ids: [], agreed: false }) =>
+    setFailure(failed.length > 0 ? { detail: failed.join(locale === "en" ? "; " : "；"), retry, listed } : null);
 
   const installAll = async () => {
     setFailure(null);
@@ -72,24 +74,31 @@ export function PluginRosterBanners({ onOpenMarket }: { onOpenMarket?: (name: st
     saveRoster(keepLocalConfig(loadRoster(), plugins, items.map((item) => item.id)));
   };
 
-  const takeTheirs = async (moveAddresses = false, items: readonly RosterItem[] = gaps.differing) => {
+  const takeTheirs = async (listed: Listed, items: readonly RosterItem[] = gaps.differing) => {
     setFailure(null);
     const failed: string[] = [];
     const applied: RosterItem[] = [];
+    const unwritten: RosterItem[] = [];
     const ids = items.map((item) => item.id);
     for (const [index, item] of items.entries()) {
       setBusy({ kind: "settings", done: index, total: ids.length });
       const running = installed.find((plugin) => plugin.id === item.id)?.enabled === true;
-      await applyRosterConfig(clients, item, running, moveAddresses).then(
-        () => applied.push(item),
-        (error: unknown) => failed.push(`${titleOf(item.id)}: ${writeFailure(error, errorText)}`),
+      const shown = listed.ids.includes(item.id);
+      await applyRosterConfig(clients, item, running, listed.agreed && shown).then(
+        (left) => {
+          if (left.length === 0 || shown) applied.push(item);
+        },
+        (error: unknown) => {
+          failed.push(`${titleOf(item.id)}: ${writeFailure(error, errorText)}`);
+          unwritten.push(item);
+        },
       );
     }
     const now = await Promise.all(installed.map(async (plugin) => (ids.includes(plugin.id) ? { ...plugin, config: (await clients.getConfig(plugin.id).catch(() => null))?.values ?? plugin.config } : plugin)));
     keepMine(applied, now);
     reload();
     catalog.reload();
-    noteFailure(failed, items.filter((item) => !applied.includes(item)), moveAddresses);
+    noteFailure(failed, unwritten, listed);
     setBusy(null);
   };
 
@@ -98,6 +107,7 @@ export function PluginRosterBanners({ onOpenMarket }: { onOpenMarket?: (name: st
   const comma = locale === "en" ? ", " : "、";
   const word = (value: string | null) => (value === "true" ? text.on : value === "false" ? text.off : value || text.noAddress);
   const held = plans.filter(({ keys }) => keys.length > 0);
+  const heldIds = held.map(({ item }) => item.id);
   const kept = plans.filter((plan) => plan.kept.length > 0);
   const heldRows = held.map(({ item, keys, here, there }) => {
     const rows = addressMoves(only(here, keys), only(there, keys), true);
@@ -148,10 +158,10 @@ export function PluginRosterBanners({ onOpenMarket }: { onOpenMarket?: (name: st
           title={text.settings(gaps.differing.length)}
           actions={
             <>
-              <button className="plugin-btn plugin-btn--primary" type="button" data-action="roster-use-theirs" disabled={busy !== null} onClick={() => void takeTheirs()}>
+              <button className="plugin-btn plugin-btn--primary" type="button" data-action="roster-use-theirs" disabled={busy !== null} onClick={() => void takeTheirs({ ids: heldIds, agreed: false })}>
                 {busy?.kind === "settings" ? <>{spinner}{text.applying}</> : text.useTheirs}
               </button>
-              {held.length > 0 ? <button className="plugin-btn" type="button" data-action="roster-move-addresses" disabled={busy !== null} onClick={() => void takeTheirs(true)}>{heldSecure ? text.moveAll : text.moveAddresses}</button> : null}
+              {held.length > 0 ? <button className="plugin-btn" type="button" data-action="roster-move-addresses" disabled={busy !== null} onClick={() => void takeTheirs({ ids: heldIds, agreed: true })}>{heldSecure ? text.moveAll : text.moveAddresses}</button> : null}
               <button className="plugin-btn plugin-btn--ghost" type="button" data-action="roster-keep-mine" disabled={busy !== null} onClick={() => { setFailure(null); keepMine(gaps.differing); }}>{text.keepMine}</button>
             </>
           }
@@ -170,7 +180,7 @@ export function PluginRosterBanners({ onOpenMarket }: { onOpenMarket?: (name: st
           title={text.failed}
           actions={
             <>
-              {failure.retry.length > 0 ? <button className="plugin-btn" type="button" data-action="roster-retry" onClick={() => void takeTheirs(failure.moveAddresses, failure.retry)}>{text.retry}</button> : null}
+              {failure.retry.length > 0 ? <button className="plugin-btn" type="button" data-action="roster-retry" onClick={() => void takeTheirs(failure.listed, failure.retry)}>{text.retry}</button> : null}
               <button className="plugin-btn plugin-btn--ghost" type="button" data-action="roster-close-failed" onClick={() => setFailure(null)}>{text.closeFailed}</button>
             </>
           }

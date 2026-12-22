@@ -3,7 +3,7 @@ import { marketV1, pluginConfigV1 } from "@fuyu/plugin-services";
 import type { TRANSLATIONS } from "../../../src/desktop/ui/i18n";
 import { ROSTER_KEY, ROSTER_LOCAL_KEY, type RosterItem } from "../../../src/desktop/ui/lib/plugin-roster/roster";
 import { loadRoster, loadRosterLocal, saveRoster, saveRosterLocal } from "../../../src/desktop/ui/lib/plugin-roster/storage";
-import { configCalls, keyHolders, market, otherConfigs, refusedFields, windowServices } from "./pluginPageMocks";
+import { configCalls, keyHolders, market, otherConfigs, refusedFields, schema, windowServices } from "./pluginPageMocks";
 
 interface RosterCheckTools {
   check: (condition: unknown, message: string) => void;
@@ -126,6 +126,29 @@ export async function checkRoster({ check, click, settle, within, text }: Roster
   await click(settings()?.querySelector("[data-action='roster-move-addresses']"));
   await settle(200);
   check(configCalls.slice(calls).join() === "set:@someone/clock:{\"server\":\"https://theirs.example\"}", "The address changes only through its own button");
+  const fields = schema.properties as Record<string, object>;
+  fields.gateway = { type: "string" };
+  otherConfigs["@someone/clock"] = { server: "https://mine.example" };
+  keyHolders.delete("@someone/clock");
+  keyHolders.add("@fuyu/weather");
+  await act(async () => { await windowServices.get(pluginConfigV1).set({ id: "@fuyu/weather", values: { gateway: "a.example" } }); });
+  await act(async () => saveRosterLocal({ seen: {}, dismissed: [] }));
+  await put([{ ...WEATHER, config: { gateway: "b.example" } }, { id: "@someone/clock", source: "market", enabled: true, config: { server: "https://theirs.example" } }]);
+  await refresh();
+  await settle();
+  refusedFields.add("server");
+  await click(settings()?.querySelector("[data-action='roster-move-addresses']"));
+  await settle(200);
+  check(configCalls[configCalls.length - 1] === 'set:@fuyu/weather:{"gateway":"b.example"}' && failed()?.textContent?.includes("server: disk full"), "The listed address changes and the plugin that failed is named");
+  refusedFields.clear();
+  keyHolders.add("@someone/clock");
+  const retried = configCalls.length;
+  await click(failed()?.querySelector("[data-action='roster-retry']"));
+  await settle(200);
+  check(configCalls.length === retried && settings()?.querySelector("[data-roster='held']")?.textContent?.includes("https://mine.example → https://theirs.example"), "A retry does not move an address that was not listed when the user agreed; it is listed now");
+  delete fields.gateway;
+  await act(async () => { await windowServices.get(pluginConfigV1).reset({ id: "@fuyu/weather" }); });
+  keyHolders.delete("@fuyu/weather");
   otherConfigs["@someone/clock"] = { useTls: true };
   await act(async () => saveRosterLocal({ seen: {}, dismissed: [] }));
   await put([{ id: "@someone/clock", source: "market", enabled: true, config: { useTls: false } }]);

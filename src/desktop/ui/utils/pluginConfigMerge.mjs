@@ -253,9 +253,15 @@ function movedAddresses(next, current, hasSecrets) {
   return [...anywhere, ...beside, ...weaker];
 }
 
-export function isSafeStep(patch, { values: current = {}, hasSecrets = true } = {}, moveAddresses = false) {
+export function isSafeStep(patch, { values: current = {}, hasSecrets = true } = {}) {
   const next = { ...current, ...patch };
-  return lostSecrets(next, current).length === 0 && (moveAddresses || movedAddresses(next, current, hasSecrets).length === 0);
+  return lostSecrets(next, current).length === 0 && movedAddresses(next, current, hasSecrets).length === 0;
+}
+
+export function touchesAddress(patch, { values: current = {}, hasSecrets = true } = {}) {
+  if (!hasSecrets && !holdsSecret(current)) return false;
+  const before = Object.fromEntries(Object.keys(patch).map((field) => [field, current[field]]));
+  return addressEntries(patch, true).length > 0 || addressEntries(before, true).length > 0 || weakened(patch, before, isSameItem).length > 0;
 }
 
 function takeBack(values, current, check) {

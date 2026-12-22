@@ -4,18 +4,20 @@ const FILE_ENDINGS = new Set([
 ]);
 const MAX_WORD = 300;
 const MAX_TEXT = 4000;
-const PARTS = /^[\\/]*(?:\*\.)?(\[[0-9a-f:.]+(?:%\w+)?\]|[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*)\.?(?::(\d{1,5})(?!\d))?([:\\/?#]\S*)?$/iu;
+const PARTS = /^[\\/]*(?:\*\.)?(\[[0-9a-f:.]+(?:%\w+)?\]|[\p{L}\p{M}\p{N}_-]+(?:\.[\p{L}\p{M}\p{N}_-]+)*)\.?(?::(\d{1,5})(?!\d))?([:\\/?#]\S*)?$/iu;
 const SCHEME = /^([a-z][a-z0-9+.-]+):([\\/]*)(?!\d+$)(\S+)$/i;
 const NUMBER = /^(?:0x[0-9a-f]+|\d+)$/i;
 const IPV6 = /^(?=[^:]*:)(?=.*[0-9a-f])(?:[0-9a-f.]*:)+:?[0-9a-f:.]*(?:%\w+)?$/i;
-const LAST_LABEL = /^(?:\p{L}{2,24}|\p{Lo}|xn--[a-z0-9-]+|i2p)$/iu;
+const WEB_NUMBER = /^(?:https?|wss?|ftp):\d/i;
+const UNREADABLE = /[%\t\p{Cf}]/u;
+const LAST_LABEL = /^(?:[\p{L}\p{M}]{2,24}|\p{Lo}|xn--[a-z0-9-]+|i2p)$/iu;
 const DATE_LETTERS = /^(?:d+|m+|y+|h+|s+)$/i;
 
 function isAddressNumber(text) {
   const labels = text.split(".");
   if (!labels.every((label) => NUMBER.test(label))) return false;
   if (labels.length === 4) return labels.every((label) => Number(label) < 256 || /^0/.test(label));
-  return labels.length === 1 && (/^0x[0-9a-f]{7,8}$/i.test(text) || (/^\d{8,10}$/.test(text) && Number(text) < 2 ** 32));
+  return labels.length === 1 && /^0x[0-9a-f]{7,8}$/i.test(text);
 }
 
 function isDomain(host, addressed) {
@@ -35,11 +37,12 @@ function isPlainHost(text) {
   if (host === undefined || Number(port ?? 0) > 65535) return false;
   if (host.startsWith("[") || host.toLowerCase() === "localhost" || isAddressNumber(host)) return true;
   if (isDomain(host, port !== undefined || rest !== undefined)) return true;
-  return /[a-z]/i.test(host) && !host.includes(".") && (Number(port) === 22 || Number(port) >= 80);
+  if (Number(port) === 22 || Number(port) >= 80) return /[^\d.]/.test(host) || host.includes(".") || host.length > 7;
+  return rest !== undefined && host.includes(".") && /\p{L}/u.test(host);
 }
 
 function isHost(text) {
-  if (text.length > MAX_WORD || isPlainHost(text)) return true;
+  if (text.length > MAX_WORD || WEB_NUMBER.test(text) || isPlainHost(text)) return true;
   const at = text.lastIndexOf("@");
   if (at > 0) {
     const rest = text.slice(at + 1);
@@ -60,7 +63,7 @@ function plainWords(text) {
 }
 
 export function readsLikeHost(text) {
-  return text.length > MAX_TEXT || plainWords(text).split(/[,;|()\n\uff0c\uff1b\u3001\uff08\uff09]/).some((part) => {
+  return text.length > MAX_TEXT || UNREADABLE.test(text) || plainWords(text).split(/[,;|()\n\uff0c\uff1b\u3001\uff08\uff09]/).some((part) => {
     const words = part.split(/\s+/).filter((word) => word !== "");
     return words.some((word) => word.length > MAX_WORD || (word.includes("/") && isHost(word))) || (words.some(isHost) && words.every((word) => isHost(word) || isPort(word)));
   });

@@ -1,6 +1,6 @@
 import type { MarketCatalogPlugin, PluginConfigSchema } from "@fuyu/plugin-services";
 import type { RosterConfig, RosterItem } from "../../lib/plugin-roster/roster.ts";
-import { isSafeStep, planConfig } from "../../utils/pluginConfigMerge.mjs";
+import { isSafeStep, planConfig, touchesAddress } from "../../utils/pluginConfigMerge.mjs";
 
 export type MissingPlan = {
   install: RosterItem[];
@@ -66,14 +66,15 @@ export async function installRosterItem(clients: RosterClients, item: RosterItem
   return held;
 }
 
-async function writeInSteps(clients: RosterClients, id: string, groups: readonly RosterConfig[], agreed: RosterConfig | null): Promise<string[]> {
+async function writeInSteps(clients: RosterClients, id: string, changed: RosterConfig): Promise<string[]> {
   const left: string[] = [];
-  for (const group of groups) {
+  for (const [field, value] of Object.entries(changed)) {
+    const step = { [field]: value };
     const written = await clients
       .getConfig(id)
-      .then(async (now) => isSafeStep(group, now, group === agreed) && (await clients.setConfig(id, group).then(() => true)))
+      .then(async (now) => isSafeStep(step, now) && (await clients.setConfig(id, step).then(() => true)))
       .catch(() => false);
-    if (!written) left.push(...Object.keys(group));
+    if (!written) left.push(field);
   }
   return left;
 }
@@ -87,12 +88,8 @@ export async function applyRosterConfig(clients: RosterClients, item: RosterItem
   if (fields.length === 0) return held;
   const whole = await clients.setConfig(item.id, changed).then(() => null, (error: unknown) => ({ error }));
   if (whole) {
-    const waited = moveAddresses ? planConfig(item.config, entry).held.filter((field) => fields.includes(field)) : [];
-    const pick = (names: readonly string[]) => Object.fromEntries(names.map((name) => [name, changed[name]]));
-    const agreed = waited.length > 0 ? pick(waited) : null;
-    const groups = [...(agreed ? [agreed] : []), ...fields.filter((field) => !waited.includes(field)).map((field) => pick([field]))];
-    const left = entry.schema && groups.length > 1 ? await writeInSteps(clients, item.id, groups, agreed) : fields;
-    if (left.length > 0) throw new RosterWriteError(fields.filter((field) => left.includes(field)), held, whole.error);
+    const left = entry.schema && fields.length > 1 && !touchesAddress(changed, entry) ? await writeInSteps(clients, item.id, changed) : fields;
+    if (left.length > 0) throw new RosterWriteError(left, held, whole.error);
   }
   if (entry.schema || !running) return held;
   await clients.setEnabled(item.id, false);

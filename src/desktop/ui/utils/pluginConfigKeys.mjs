@@ -14,6 +14,7 @@ const ADDRESS_WORDS = new Set(["url", "urls", "uri", "uris", "endpoint", "endpoi
 const ADDRESS_ENDING = /(?:url|uri)$/;
 const ADDRESS_VALUE = /^[a-z][a-z0-9+.-]*:\/\//i;
 const HOST_WORDS = new Set(["address", "addr", "domain", "origin", "gateway", "relay", "api", "base", "site", "ip", "smtp", "imap", "instance"]);
+const NOT_HOST_WORDS = new Set(["timeout", "version", "size", "count", "limit", "interval", "delay", "retry", "retries", "currency", "language", "locale", "color", "font", "format", "width", "height", "rate"]);
 const HOST_VALUE = /^(?:localhost|\[[0-9a-f:]+\]|[a-z0-9-]+(?:\.[a-z0-9-]+)+)(?::\d+)?(?:\/\S*)?$/i;
 export const SECRET_WORDS = ["password", "passwd", "token", "secret", "authcode", "apikey", "credential", "cookie", "authorization", "bearer", "webhook", "privatekey", "accesskey"];
 export const LEGACY_SECRET_WORDS = SECRET_WORDS.slice(0, 7);
@@ -100,7 +101,10 @@ function namesAddress(key) {
   return keyWords(key).some((word) => ADDRESS_WORDS.has(word) || ADDRESS_ENDING.test(word));
 }
 
-const namesHostKey = (key) => keyWords(key).some((word) => HOST_WORDS.has(word));
+function namesHostKey(key) {
+  const words = keyWords(key);
+  return words.some((word) => HOST_WORDS.has(word)) && !NOT_HOST_WORDS.has(words.at(-1));
+}
 
 function isAddress(name, text, besideKey) {
   if (namesAddress(name) || ADDRESS_VALUE.test(text)) return true;

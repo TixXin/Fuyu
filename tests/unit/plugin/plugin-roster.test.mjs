@@ -190,7 +190,7 @@ test("taking the other device's settings goes through the plugin's form when it 
   assert.deepEqual(off.calls.map(([name]) => name), ["getConfig", "setConfig"]);
 });
 
-test("a field that could not be written is reported, after the others have been tried", async () => {
+test("fields that could not be written are named with the reason", async () => {
   const describe = (error) => error.message;
   const theirs = weather({ city: "Rome", server: "https://other.example", units: "f" });
   const schema = { properties: { city: {}, server: {}, units: {} } };
@@ -205,7 +205,7 @@ test("a field that could not be written is reported, after the others have been 
     const result = await applyRosterConfig(clients, theirs, false, moveAddresses).catch((error) => error);
     return { written, held: result.held ?? result, text: result instanceof Error ? writeFailure(result, describe) : "" };
   };
-  assert.deepEqual(await attempt({ ...here, schema }, ["server"], true), { written: ["city", "units"], held: [], text: "server: disk full" });
+  assert.deepEqual(await attempt({ ...here, schema }, ["server"], true), { written: [], held: [], text: "city, server, units: disk full" });
   assert.deepEqual(await attempt({ ...here, schema }, ["city", "units"], false), { written: [], held: ["server"], text: "city, units: disk full" });
   assert.deepEqual(await attempt({ ...here, schema: null }, ["server"], true), { written: [], held: [], text: "city, server, units: disk full" });
   assert.deepEqual(await attempt({ ...here, schema }, [], true), { written: ["city", "server", "units"], held: [], text: "" });
