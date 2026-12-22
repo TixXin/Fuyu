@@ -1,5 +1,25 @@
 # 更新记录 · Changelog
 
+## 1.0.5
+
+- 修复 Windows 上一直显示「未检测到外部存储」；盘名是中文时也能正常显示。
+- 读取盘符超时或失败时保留原来的列表并自动重试，不再清空或误报新插入。
+- 名字里带 & 等符号的文件可以正常打开。
+- 复制、移动、删除大文件和弹出磁盘时浮屿不再卡住；复制到一半失败会清掉残留的半个文件。
+- 一次插入带多个分区的磁盘时逐个询问，按钮只作用于当前显示的那一个。
+- 扫描途中又插拔磁盘会再扫一次，不再漏掉。
+- 打不开的文件夹会说明原因并回到磁盘根目录，不再显示成空文件夹。
+- 重命名时可以只改大小写；macOS 上盘名带 & 时正常显示；没插卡的读卡器不再列出来。
+
+- Fixed Windows always showing "No external storage detected", and garbled drive names with non-English characters.
+- When listing drives fails or times out, the previous list stays and is retried instead of being emptied or prompting again.
+- Files with characters like & in the name open correctly.
+- Copying, moving or deleting large files and ejecting no longer freeze Fuyu, and a copy that fails halfway removes the partial file.
+- A disk with several partitions asks about them one at a time, and the buttons act on the one being shown.
+- Plugging or unplugging during a scan triggers another scan instead of being missed.
+- A folder that cannot be opened now says so and returns to the drive root instead of looking empty.
+- Renaming can change only letter case; drive names with & show correctly on macOS; card readers without a card are no longer listed.
+
 ## 1.0.4
 
 - 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题。

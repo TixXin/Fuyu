@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { listExternalDrives } from "../../../plugins/v3/official/external-storage/src/drives.ts";
+import { listExternalDrives, parseMacDiskInfo, parseWindowsDrivesJson } from "../../../plugins/v3/official/external-storage/src/drives.ts";
 import { apply } from "../../../plugins/v3/official/external-storage/src/host.ts";
 import { openSpec, pasteEntryOnDisk, renameEntryOnDisk } from "../../../plugins/v3/official/external-storage/src/ops.ts";
 import { runOfficialHost, settled } from "./officialHostHarness.mjs";
@@ -196,4 +196,14 @@ test("renaming can change only the letter case, and never replaces another file"
   assert.deepEqual(readdirSync(usb.root).sort(), ["README.txt", "other.txt"]);
   assert.throws(() => renameEntryOnDisk(join(usb.root, "README.txt"), "other.txt", [usb]), /already-exists/);
   assert.equal(existsSync(join(usb.root, "README.txt")), true);
+});
+
+test("drive names are readable and empty card readers stay out", () => {
+  const plist = "<plist><dict><key>VolumeName</key><string>R&amp;D &#38; &lt;Lab&gt;</string><key>MountPoint</key><string>/Volumes/x</string><key>Internal</key><false/><key>RemovableMediaOrExternalDevice</key><true/></dict></plist>";
+  assert.equal(parseMacDiskInfo("/Volumes/x", plist)?.name, "R&D & <Lab>");
+  const rows = [
+    { letter: "H", label: "", driveType: 2, busType: "Removable", totalBytes: null, freeBytes: null },
+    { letter: "I", label: "Card", driveType: 2, busType: "Removable", totalBytes: 100, freeBytes: 50 },
+  ];
+  assert.deepEqual(parseWindowsDrivesJson(JSON.stringify(rows)).map((item) => item.letter), ["I"]);
 });

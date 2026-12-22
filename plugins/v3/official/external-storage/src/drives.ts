@@ -131,6 +131,7 @@ export function parseWindowsDrivesJson(stdout: string): ExternalDrive[] {
     const letter = typeof raw.letter === "string" ? raw.letter.trim().replace(/:$/, "").toUpperCase() : "";
     if (!/^[A-Z]$/.test(letter)) continue;
     const driveType = Number(raw.driveType ?? 0);
+    if (driveType === 2 && !finitePositive(raw.totalBytes)) continue;
     const busType = typeof raw.busType === "string" ? raw.busType.trim().toUpperCase() : "";
     if (driveType !== 2 && !(driveType === 3 && busType === "USB")) continue;
     const root = `${letter}:\\`;
@@ -154,9 +155,17 @@ export function parseWindowsDrivesJson(stdout: string): ExternalDrive[] {
   return drives.sort((a, b) => a.root.localeCompare(b.root));
 }
 
+const XML_ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+
+function decodeXml(text: string): string {
+  return text.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(amp|lt|gt|quot|apos));/gi, (_all, hex?: string, dec?: string, name?: string) =>
+    name ? XML_ENTITIES[name.toLowerCase()] : String.fromCodePoint(parseInt(hex ?? dec ?? "", hex ? 16 : 10)),
+  );
+}
+
 function plistString(xml: string, key: string): string {
   const match = new RegExp(`<key>${key}</key>\\s*<string>([^<]*)</string>`).exec(xml);
-  return match ? match[1].trim() : "";
+  return match ? decodeXml(match[1]).trim() : "";
 }
 
 function plistInt(xml: string, key: string): number | null {
