@@ -12,6 +12,7 @@
 
 | 日期 | 机器 | PR | 提交数 | 等待 | 用时 | 验证轮数 | 故障 | 改进 |
 |---|---|---|---|---|---|---|---|---|
+| 2026-12-22 | Mac | #2394 | 20 | 未统计 | 约 60 分（11:59Z 开验 3f7124ca7 到 12:59Z 合入） | 2 | verify 第一轮 3 条超时（official-worker-ready 两条、heavy-remote-job 一条），单独各跑 6 遍全过，整组重跑过，判断是 winrel 太忙；CI 的 rust 挂 1 条：803e405f2 的测试用 WScript.Shell 建中文路径快捷方式，英文 Windows（代码页 1252）存不下，补 ed0f4c99b 后全过 | winrel 是中文 Windows（936），测试里有中文路径又经过老接口的，本地过不代表 CI 过 |
 | 2026-12-22 | Mac | #2393 | 36 | 未统计 | 约 38 分（051ac3f50 从 11:06Z 开验到 11:44Z 合入，不含前面 406fe4d0e 那轮） | 2 | 406fe4d0e 挂三项：agents-host.test.mjs 403 行超上限（5312c6b9a），agent/agent-sessions 快照存了会消失的提示；换到 051ac3f50 后回归页和 build:exe 过，单测 6803 条挂 1 条：ff9e13e14 改了插件页样式没重新生成 app-styles.json。补 0a78e6ec4 后用 --unverified 推，CI 全过 | 验证前先花半分钟查行数、check:i18n 和预览样式是否最新 |
 | 2026-12-22 | Mac | — | 14 | 约 52 分 | 26 分 | 1 | mq:verify 406fe4d0e 没过：verify、regression、ci；这一批到 406fe4d0e，日志 /Users/tixxin/.fuyu-dispatch/autoland-logs/2026-12-22T10-40-09-748Z-406fe4d0e.log | autoland |
 | 2026-12-22 | Mac | #2390 | 192 | 未统计 | 约 45 分（从 09:30Z 第一次开验到 10:14Z 合入） | 2 | 第一轮验 6f02ff421：回归页 163 过 2 挂（agent/agent-sessions 的快照存了会自己消失的「没找到对应的窗口」，settings/settings 超时），机器忙，另外两项还在排队就停了；发版提交 7d9840d0d 一轮全过（6720 条单测 0 挂，verify 22 分、regression 5 分、exe 26 分），CI 一次过 | 推手；用户要求推完就发，整批和 0.4.0-beta.3 放同一个 PR，少跑一轮验证和 CI。开 PR 后换过两次提交：0ca0fff9b 修 check:i18n，另一次改发布说明里插件上架那句；下次开 PR 前先问清有没有补修在路上。发布脚本遇到 Mac 冒烟测试排不到机器会直接退出，要人工重排，待改 |
