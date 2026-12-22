@@ -8,10 +8,12 @@ import * as days from "../../../src/desktop/ui/features/daily-widgets/days.ts";
 import * as pomodoroRound from "../../../src/desktop/ui/features/daily-widgets/pomodoroRound.ts";
 
 const KEY = "fuyu-daily-widgets";
-const STORE_JS = ts.transpileModule(
-  readFileSync(new URL("../../../src/desktop/ui/features/daily-widgets/store.ts", import.meta.url), "utf8"),
-  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
-).outputText;
+const compiled = (path) =>
+  ts.transpileModule(readFileSync(new URL(`../../../src/desktop/ui/${path}`, import.meta.url), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+const STORE_JS = compiled("features/daily-widgets/store.ts");
+const FOLLOWED_JS = compiled("lib/followedStore.ts");
 
 function openWindows() {
   let stored = null;
@@ -21,13 +23,16 @@ function openWindows() {
     const self = { listeners };
     windows.push(self);
     const exports = {};
+    const window = {
+      addEventListener: (type, listener) => type === "storage" && listeners.add(listener),
+      removeEventListener: (type, listener) => listeners.delete(listener),
+    };
+    const followed = {};
+    runInNewContext(FOLLOWED_JS, { exports: followed, window });
     runInNewContext(STORE_JS, {
       exports,
       Date,
-      window: {
-        addEventListener: (type, listener) => type === "storage" && listeners.add(listener),
-        removeEventListener: (type, listener) => listeners.delete(listener),
-      },
+      window,
       require: (specifier) => {
         if (specifier === "./days.ts") return days;
         if (specifier === "./pomodoroRound.ts") return pomodoroRound;
@@ -42,7 +47,7 @@ function openWindows() {
             },
           };
         }
-        return {};
+        return specifier.endsWith("/followedStore.ts") || specifier.endsWith("/followedStore") ? followed : {};
       },
     });
     return exports;
