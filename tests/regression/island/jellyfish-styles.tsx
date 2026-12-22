@@ -14,6 +14,7 @@ import { PresetSettingsSection } from "../../../src/desktop/ui/windows/settings/
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
+const renames: string[] = [];
 const MOODS: JellyMood[] = ["idle", "running", "waiting", "failed", "done", "sleep", "stale", "compacting"];
 const live = new URLSearchParams(window.location.search).has("live");
 const SMALL = [12, 16];
@@ -70,7 +71,7 @@ function Sheet({ moods }: { moods: Record<JellyfishStyle, JellyMood[]> }) {
           presets={PRESETS}
           onSavePreset={nothing}
           onApplyPreset={nothing}
-          onRenamePreset={nothing}
+          onRenamePreset={(id, name) => void renames.push(`${id}:${name}`)}
           onDeletePreset={nothing}
           onExportPreset={() => Promise.resolve("")}
           onImportPreset={() => ({ name: "" })}
@@ -212,6 +213,15 @@ async function runChecks() {
     check(cards.length === 3 && cards[0].querySelector('.preset-card__island .center-jelly[data-pixel-style="neon"] canvas') && cards[0].querySelector(".preset-card__look")?.textContent === "水母画风：霓虹", "带画风的预设：卡片的小岛上画那种画风的水母，下面写明是哪种");
     check(cards[1].querySelector(".preset-card__island.island-light .center-jelly[data-pixel-style=\"chunky\"]") && colours(cards[1].querySelector("canvas")!).has("236,220,200"), "浅色的预设：小岛上的水母用浅色岛的颜色");
     check(!cards[2].querySelector(".center-jelly") && cards[2].querySelector(".preset-card__island i") && !cards[2].querySelector(".preset-card__look"), "没带画风的预设：还是原来的圆点，不写画风");
+
+    await act(async () => { cards[0].querySelector<HTMLButtonElement>(".preset-name-button")!.click(); });
+    const nameInput = () => document.querySelector<HTMLInputElement>(".preset-name-input");
+    const press = (key: string, isComposing: boolean) => act(async () => { nameInput()!.dispatchEvent(new KeyboardEvent("keydown", { key, isComposing, bubbles: true, cancelable: true })); });
+    await press("Enter", true);
+    await press("Escape", true);
+    check(nameInput() !== null && renames.length === 0, "给预设改名时，输入法还在选字，回车和 Esc 都只归输入法");
+    await press("Escape", false);
+    check(nameInput() === null && renames.length === 0, "选完字再按 Esc 才放弃改名");
 
     const swapped = everyMood();
     swapped.flat = ["done", "failed", "idle", "sleep", "running", "waiting", "compacting", "stale"];
