@@ -6,7 +6,7 @@ import { after, test } from "node:test";
 import { enterTarget } from "../../../plugins/v3/official/file-search/src/model.ts";
 import { scanRecentFiles } from "../../../plugins/v3/official/file-search/src/recent.ts";
 import { apply as applyIssues } from "../../../plugins/v3/official/github-issues/src/host.ts";
-import { expandHome, scanApplications } from "../../../plugins/v3/official/launcher/src/scanner.ts";
+import { MAX_SCANNED_APPS, expandHome, scanApplications } from "../../../plugins/v3/official/launcher/src/scanner.ts";
 import { runOfficialHost } from "./officialHostHarness.mjs";
 
 const scratch = mkdtempSync(join(tmpdir(), "fuyu-finders-"));
@@ -60,6 +60,15 @@ test("launcher: a pasted folder path works with quotes and forward slashes", () 
   const root = folder("slashes");
   app(folder("slashes", "Sub"), "Tool");
   assert.equal(scanApplications([], "win32", [expandHome(root.replaceAll("\\", "/"))])[0].folder, "Sub");
+});
+
+test("launcher: a crowded extra folder does not push Start menu apps out", () => {
+  const [system, extra] = [folder("start"), folder("crowded")];
+  app(system, "zz Notes");
+  for (let i = 0; i < MAX_SCANNED_APPS + 20; i += 1) app(extra, `aa ${i}`);
+  const apps = scanApplications([system], "win32", [extra]);
+  assert.equal(apps.length, MAX_SCANNED_APPS);
+  assert.ok(names(apps).includes("zz Notes"));
 });
 
 const issue = (number, extra = {}) => ({ number, title: `Issue ${number}`, html_url: `https://github.com/a/b/issues/${number}`, updated_at: "2026-11-16T10:00:00Z", comments: 0, user: { login: "x" }, ...extra });

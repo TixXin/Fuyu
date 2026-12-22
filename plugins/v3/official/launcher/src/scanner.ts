@@ -157,14 +157,14 @@ export function scanApplications(
     byKey.set(item.path, item);
   }
 
-  return [...byKey.values()]
-    .sort(
-      (a, b) =>
-        a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) ||
-        a.folder.localeCompare(b.folder, undefined, { sensitivity: "base" }) ||
-        a.path.localeCompare(b.path),
-    )
-    .slice(0, MAX_SCANNED_APPS);
+  const order = (a: AppEntry, b: AppEntry) =>
+    a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) ||
+    a.folder.localeCompare(b.folder, undefined, { sensitivity: "base" }) ||
+    a.path.localeCompare(b.path);
+  const fromExtra = new Set(extra.map((item) => item.path));
+  const all = [...byKey.values()].sort(order);
+  const kept = [...all.filter((item) => !fromExtra.has(item.path)), ...all.filter((item) => fromExtra.has(item.path))];
+  return kept.slice(0, MAX_SCANNED_APPS).sort(order);
 }
 
 export function buildLaunchSpec(targetPath: string, platform: string = process.platform): LaunchSpec | null {
