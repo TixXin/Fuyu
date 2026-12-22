@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.1.4
+
+- 修复只要有一条书签的网址写坏了，或几条网址特别长，整个列表就打不开的问题：写坏的跳过，放不下的那几条不列出，其余照常显示。
+
+- Fixed the whole list failing to open when one bookmark had a malformed address or a few addresses were extremely long: malformed ones are skipped, ones that do not fit are left out, and the rest show as usual.
+
 ## 0.1.3
 
 - 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题，并按实际用到的接口与权限修正最低版本要求（>=0.3.17）。

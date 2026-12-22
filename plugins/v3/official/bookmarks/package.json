@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/bookmarks",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "type": "module",
   "description": "Search your Chrome, Edge and Brave bookmarks from the quick panel; Enter opens one, Ctrl/⌘+K copies the link or shows details.",
   "keywords": [
