@@ -109,6 +109,20 @@ function parsePluginWidgets(payload: unknown): PluginDesktopWidgetInfo[] {
   return out;
 }
 
+export async function askPluginDesktopWidgets(timeoutMs = 500): Promise<PluginDesktopWidgetInfo[]> {
+  let stop: UnlistenFn | null = null;
+  try {
+    return await new Promise<PluginDesktopWidgetInfo[]>((resolve, reject) => {
+      setTimeout(() => resolve([]), timeoutMs);
+      subscribePluginDesktopWidgets(resolve).then((unlisten) => {
+        stop = unlisten;
+      }, reject);
+    });
+  } finally {
+    (stop as UnlistenFn | null)?.();
+  }
+}
+
 export async function subscribePluginDesktopWidgets(
   handler: (widgets: PluginDesktopWidgetInfo[]) => void,
 ): Promise<UnlistenFn> {

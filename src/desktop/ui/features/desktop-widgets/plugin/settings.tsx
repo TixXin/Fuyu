@@ -15,6 +15,7 @@ import { dormantDesktopWidgets, useDormantSlots, wakePluginClient } from "../../
 import { desktopFormRows, settingsRunners, settingsSections } from "../../plugin-kernel/settingsSlots";
 import { localizedTitle } from "../../plugin-kernel/slotTitle";
 import {
+  askPluginDesktopWidgets,
   getDesktopWidgetsStatus,
   listDesktopWidgetMonitors,
   listenDesktopWidgetsMonitors,
@@ -28,9 +29,11 @@ import {
   MIN_DESKTOP_OPACITY,
   resetDesktopWidgetLayout,
   toggleDesktopWidget,
+  widgetIdOf,
 } from "../layout";
 import { matchMonitorKey } from "../monitorMatch";
 import { requestedMonitorKeys } from "../monitors";
+import { firstWidgetIdOf, pluginIdOf, settlePluginWidgetIds, standsForWholePlugin } from "../pluginWidgetIds";
 import {
   loadDesktopWidgetsSettings,
   saveDesktopWidgetsSettings,
@@ -129,7 +132,9 @@ function DesktopWidgetsSettingsSection({ onOpenDesktopWidgetMarket }: { onOpenDe
     return out;
   }, [dormant, locale, pluginWidgets, starterIds]);
 
-  const enabledIds = useMemo(() => new Set(settings.widgets.map((item) => item.id)), [settings.widgets]);
+  const placedWidgets = useMemo(() => settlePluginWidgetIds(settings.widgets, pluginWidgets), [pluginWidgets, settings.widgets]);
+  const enabledIds = useMemo(() => new Set(placedWidgets.map(widgetIdOf)), [placedWidgets]);
+  const placedPlugins = useMemo(() => new Set(placedWidgets.map(pluginIdOf)), [placedWidgets]);
   const supported = status.supported;
   const activeMonitor = matchMonitorKey(settings.monitorKey, monitors.map((item) => item.key)) ?? AUTO_MONITOR_VALUE;
 
@@ -166,7 +171,10 @@ function DesktopWidgetsSettingsSection({ onOpenDesktopWidgetMarket }: { onOpenDe
 
   const handleToggleWidget = (widgetId: string, checked: boolean, pluginId?: string) => {
     const apply = (displays: DesktopMonitorInfo[]) =>
-      syncWindow(save((current) => toggleDesktopWidget(current, widgetId, checked, undefined, undefined, pluginId, displays)));
+      syncWindow(save((current) => {
+        const settled = { ...current, widgets: settlePluginWidgetIds(current.widgets, pluginWidgets) };
+        return toggleDesktopWidget(settled, widgetId, checked, undefined, undefined, pluginId, displays);
+      }));
     if (!checked) {
       apply(monitors);
       return;
@@ -175,6 +183,14 @@ function DesktopWidgetsSettingsSection({ onOpenDesktopWidgetMarket }: { onOpenDe
       void wakePluginClient(pluginId, "desktop");
     }
     void listDesktopWidgetMonitors().catch(() => monitors).then(apply);
+  };
+
+  const handleTogglePluginWidget = (widget: PluginDesktopWidgetInfo, checked: boolean) => {
+    if (checked || !standsForWholePlugin(widget, externalPluginWidgets)) {
+      handleToggleWidget(widget.id, checked, widget.owner);
+      return;
+    }
+    syncWindow(save((current) => ({ ...current, widgets: current.widgets.filter((item) => pluginIdOf(item) !== widget.owner) })));
   };
 
   const handleResetLayout = () => {
@@ -268,8 +284,8 @@ function DesktopWidgetsSettingsSection({ onOpenDesktopWidgetMarket }: { onOpenDe
               hint={t.pluginWidgetDescription(widget.plugin)}
               indent
               searchable={false}
-              checked={enabledIds.has(widget.id)}
-              onChange={(checked) => handleToggleWidget(widget.id, checked, widget.owner)}
+              checked={standsForWholePlugin(widget, externalPluginWidgets) ? placedPlugins.has(widget.owner) : enabledIds.has(widget.id)}
+              onChange={(checked) => handleTogglePluginWidget(widget, checked)}
             />
           ))}
           <SettingsRow
@@ -316,19 +332,19 @@ function DesktopFormsWidgetsRow() {
   );
 }
 
-let cachedPinSnapshot: DesktopWidgetsPinSnapshot = { enabled: false, widgetIds: [] };
+let cachedPinSnapshot: DesktopWidgetsPinSnapshot = { enabled: false, pluginIds: [] };
 
 function readPinSnapshot(): DesktopWidgetsPinSnapshot {
   const settings = loadDesktopWidgetsSettings();
-  const widgetIds = settings.widgets.map((item) => item.id);
+  const pluginIds = settings.widgets.map(pluginIdOf);
   if (
     cachedPinSnapshot.enabled === settings.enabled
-    && cachedPinSnapshot.widgetIds.length === widgetIds.length
-    && cachedPinSnapshot.widgetIds.every((id, index) => id === widgetIds[index])
+    && cachedPinSnapshot.pluginIds.length === pluginIds.length
+    && cachedPinSnapshot.pluginIds.every((id, index) => id === pluginIds[index])
   ) {
     return cachedPinSnapshot;
   }
-  cachedPinSnapshot = { enabled: settings.enabled, widgetIds };
+  cachedPinSnapshot = { enabled: settings.enabled, pluginIds };
   return cachedPinSnapshot;
 }
 
@@ -337,13 +353,15 @@ export function registerDesktopWidgetsSettingsBridge(): () => void {
     owner: OWNER,
     subscribe: (listener) => subscribeDesktopWidgetsSettings(() => listener()),
     snapshot: readPinSnapshot,
-    pinWidget(widgetId, pluginId) {
-      if (pluginId) void wakePluginClient(pluginId, "desktop");
-      void listDesktopWidgetMonitors()
-        .catch(() => [])
-        .then((monitors) => {
-          const toggled = toggleDesktopWidget(loadDesktopWidgetsSettings(), widgetId, true, undefined, undefined, pluginId, monitors);
-          const next = saveDesktopWidgetsSettings({ ...toggled, enabled: true });
+    pinPlugin(pluginId) {
+      void wakePluginClient(pluginId, "desktop");
+      void Promise.all([listDesktopWidgetMonitors().catch(() => []), askPluginDesktopWidgets().catch(() => [])])
+        .then(([monitors, registered]) => {
+          const current = loadDesktopWidgetsSettings();
+          const placed = current.widgets.some((item) => pluginIdOf(item) === pluginId)
+            ? { ...current, widgets: settlePluginWidgetIds(current.widgets, registered) }
+            : toggleDesktopWidget(current, firstWidgetIdOf(pluginId, registered), true, undefined, undefined, pluginId, monitors);
+          const next = saveDesktopWidgetsSettings({ ...placed, enabled: true });
           return setDesktopWidgetsEnabled(true, next.monitorKey, requestedMonitorKeys(next));
         })
         .catch(() => undefined);
