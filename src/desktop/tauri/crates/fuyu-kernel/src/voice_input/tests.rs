@@ -235,6 +235,23 @@ fn cancelling_while_the_microphone_opens_leaves_nothing_recording() {
 }
 
 #[test]
+fn cancelling_a_download_does_not_wait_for_a_silent_server() {
+    use super::download::{cancel, fetch, Failure, Progress};
+    let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/pack", silent.local_addr().unwrap());
+    let dir = scratch("cancel");
+    let client = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(5)).build().unwrap();
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_millis(200));
+        cancel();
+    });
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let result = runtime.block_on(fetch(&Phases::default(), &client, &url, &dir.join("part"), &NESTED, "test", &Progress { done: 0, total: 1 }));
+    assert!(matches!(result, Err(Failure::Cancelled)), "{result:?}");
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
 fn shortcuts_is_the_background_listed_for_voice_input() {
     let catalog = crate::builtins::catalog();
     let voice = catalog.iter().find(|plugin| plugin.id == super::PLUGIN_ID).expect("voice-input is a built-in plugin");

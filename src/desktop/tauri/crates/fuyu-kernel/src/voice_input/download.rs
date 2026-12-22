@@ -1,5 +1,6 @@
 use std::{
     fs::{self, File},
+    future::Future,
     io::{BufReader, Write},
     path::{Path, PathBuf},
     sync::{
@@ -24,6 +25,7 @@ use super::packs::{Pack, RUNTIME};
 pub const PROGRESS_EVENT: &str = "voice-input-model-progress";
 const TOTAL_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 const PROGRESS_EVERY: Duration = Duration::from_millis(250);
+const CANCEL_POLL: Duration = Duration::from_millis(100);
 
 static DOWNLOADING: AtomicBool = AtomicBool::new(false);
 static CANCEL: AtomicBool = AtomicBool::new(false);
@@ -37,7 +39,8 @@ pub struct VoiceModelProgress {
     pub source: &'static str,
 }
 
-enum Failure {
+#[derive(Debug)]
+pub(super) enum Failure {
     Cancelled,
     Other(String),
 }
@@ -67,9 +70,9 @@ pub async fn download(root: PathBuf, user_agent: &str, events: Arc<dyn EventSink
     result
 }
 
-struct Progress {
-    done: u64,
-    total: u64,
+pub(super) struct Progress {
+    pub(super) done: u64,
+    pub(super) total: u64,
 }
 
 fn failed(error: impl std::fmt::Display) -> UserError {
@@ -129,17 +132,26 @@ fn other(error: impl std::fmt::Display) -> Failure {
     Failure::Other(error.to_string())
 }
 
-async fn fetch(events: &dyn EventSink, client: &reqwest::Client, url: &str, part: &Path, pack: &Pack, source: &'static str, progress: &Progress) -> Result<(), Failure> {
-    let mut response = client.get(url).send().await.map_err(other)?.error_for_status().map_err(other)?;
+async fn unless_cancelled<T>(work: impl Future<Output = T>) -> Result<T, Failure> {
+    let mut work = std::pin::pin!(work);
+    loop {
+        if CANCEL.load(Ordering::SeqCst) {
+            return Err(Failure::Cancelled);
+        }
+        if let Ok(done) = tokio::time::timeout(CANCEL_POLL, work.as_mut()).await {
+            return Ok(done);
+        }
+    }
+}
+
+pub(super) async fn fetch(events: &dyn EventSink, client: &reqwest::Client, url: &str, part: &Path, pack: &Pack, source: &'static str, progress: &Progress) -> Result<(), Failure> {
+    let mut response = unless_cancelled(client.get(url).send()).await?.map_err(other)?.error_for_status().map_err(other)?;
     let limit = pack.bytes.saturating_mul(2);
     let mut file = File::create(part).map_err(other)?;
     let mut hasher = Sha256::new();
     let mut downloaded: u64 = 0;
     let mut reported = Instant::now();
-    while let Some(chunk) = response.chunk().await.map_err(other)? {
-        if CANCEL.load(Ordering::SeqCst) {
-            return Err(Failure::Cancelled);
-        }
+    while let Some(chunk) = unless_cancelled(response.chunk()).await?.map_err(other)? {
         downloaded = downloaded.saturating_add(chunk.len() as u64);
         if downloaded > limit {
             return Err(Failure::Other("The file is larger than expected.".to_string()));
