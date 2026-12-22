@@ -27,13 +27,18 @@ function holderAlive(file, isAlive = alive) {
   }
 }
 
-export function pendingBatch(root) {
-  const out = tryGit(["log", "--reverse", "--no-merges", "--format=%H%x1f%ct%x1f%s", `origin/${INTEGRATION_BRANCH}..HEAD`], root).out;
+export function pendingBatch(root, tip = "HEAD") {
+  const out = tryGit(["log", "--reverse", "--no-merges", "--format=%H%x1f%ct%x1f%s", `origin/${INTEGRATION_BRANCH}..${tip}`], root).out;
   return out.split("\n").filter(Boolean).map((line) => {
     const [sha, time, subject] = line.split("\x1f");
     const files = tryGit(["show", "--name-only", "--format=", sha], root).out.split("\n").filter(Boolean);
     return { sha, at: Number(time) * 1000, subject, logOnly: files.length === 1 && files[0] === LAND_LOG };
   });
+}
+
+export function batchTarget(root, commits, tip) {
+  const last = commits.at(-1)?.sha;
+  return last && pendingBatch(root, last).length < commits.length ? tip : last;
 }
 
 function commitLandLog(root) {
@@ -140,13 +145,14 @@ export async function autoland(options, deps = {}) {
     return 0;
   }
   if (!options.dryRun) tryGit(["fetch", "origin", INTEGRATION_BRANCH, "--quiet"], root);
-  const commits = pendingBatch(root);
-  const head = commits.at(-1)?.sha;
+  const tip = tryGit(["rev-parse", "HEAD"], root).out.trim();
+  const commits = pendingBatch(root, tip);
+  const head = batchTarget(root, commits, tip);
   const kind = head ? batchKind(changedFiles(root, head), { hostService: (file) => declaresHostService(root, head, file) }) : null;
   const due = batchDue(commits.filter((commit) => !commit.logOnly), options, now(), kind);
   log(`[autoland] ${due.reason}`);
   if (!due.due) return 0;
-  const target = commits.at(-1).sha;
+  const target = head;
   const short = target.slice(0, 9);
   const hold = v3Hold(existsSync(path.join(root, V3_PROGRESS)) ? readFileSync(path.join(root, V3_PROGRESS), "utf8") : "");
   if (hold) {

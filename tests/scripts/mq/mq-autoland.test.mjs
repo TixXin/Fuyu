@@ -202,6 +202,20 @@ test("a regular batch past the age threshold lands unverified, waits, closes iss
   assert.match(execFileSync("git", ["log", "-1", "--format=%s", "--name-only"], { cwd: repo.root, encoding: "utf8" }).replace(/\r\n/g, "\n"), /log the autoland land\n\ndocs\/architecture\/workflow\/land-log\.md/);
 });
 
+test("after two machines were merged, the batch goes up to the merge and carries the commits of both", async (t) => {
+  const repo = repoWith(t, { files: { "scripts/mq/one.mjs": "export {};\n", "docs/two.md": "# two\n" } });
+  gitIn(repo.root, "checkout", "-q", "-b", "theirs", "origin/main");
+  writeFileSync(path.join(repo.root, "docs/three.md"), "# three\n");
+  gitIn(repo.root, "add", "docs/three.md");
+  gitIn(repo.root, "commit", "-qm", "docs: three, committed last");
+  gitIn(repo.root, "checkout", "-q", "main");
+  gitIn(repo.root, "merge", "-q", "--no-edit", "theirs");
+  const merge = gitIn(repo.root, "rev-parse", "--short=9", "HEAD");
+  const result = await runAutoland(repo);
+  assert.deepEqual(result.calls, ["review", `verify ${merge}`], "the protected file on the other line is part of the batch");
+  assert.equal(result.alerts[0].commits, 3);
+});
+
 test("a commit that only touches land-log.md does not start a batch by itself", async (t) => {
   const repo = repoWith(t, { files: { "docs/architecture/workflow/land-log.md": `${LOG_HEAD}| 2026-12-12 | Mac | #1 | 1 | x | x | 0 | 无 | x |\n` }, ageMinutes: 600 });
   assert.deepEqual((await runAutoland(repo)).calls, []);
