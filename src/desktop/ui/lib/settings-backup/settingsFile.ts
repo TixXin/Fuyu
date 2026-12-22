@@ -2,8 +2,8 @@ import { BACKUP_KEYS, buildBackup, parseBackup, type BackupKey, type BuiltinSwit
 
 export type SettingsKeys = Partial<Record<BackupKey, string>>;
 
-export function fingerprint(keys: SettingsKeys): string {
-  const text = JSON.stringify(BACKUP_KEYS.filter((key) => keys[key] !== undefined).map((key) => [key, keys[key]]));
+export function fingerprint(keys: Readonly<Record<string, string | undefined>>, listed: readonly string[] = BACKUP_KEYS): string {
+  const text = JSON.stringify(listed.filter((key) => keys[key] !== undefined).map((key) => [key, keys[key]]));
   let hash = 0x811c9dc5;
   for (let at = 0; at < text.length; at += 1) {
     hash ^= text.charCodeAt(at);

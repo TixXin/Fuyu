@@ -67,7 +67,7 @@ test("mergeRollbackPreferences preserves the skipped current version and optiona
     [UPDATE_PREFERENCES_KEY]: JSON.stringify({ autoCheck: true, skippedVersion: null, autoUpdate: "install" }),
     [CHANNEL_KEY]: "beta",
   };
-  const merged = mergeRollbackPreferences(restored, { skipVersion: "0.3.16-beta.12", switchToStable: true });
+  const merged = mergeRollbackPreferences(restored, { targetVersion: "0.3.15", skipVersion: "0.3.16-beta.12", switchToStable: true });
   assert.equal(merged["fuyu-settings"], "{\"opacity\":90}");
   assert.equal(merged[CHANNEL_KEY], "stable");
   assert.equal(JSON.parse(merged[UPDATE_PREFERENCES_KEY]).skippedVersion, "0.3.16-beta.12");
@@ -323,12 +323,12 @@ test("the version just left stays skipped when the backup came from an install i
     "fuyu-settings": "{\"v\":\"old\"}",
     [UPDATE_PREFERENCES_KEY]: JSON.stringify({ autoCheck: true, skippedVersion: null }),
   };
-  const merged = mergeRollbackPreferences(settings, { skipVersion: "0.4.1", switchToStable: false });
+  const merged = mergeRollbackPreferences(settings, { targetVersion: "0.4.0-beta.3", skipVersion: "0.4.1", switchToStable: false });
   const settingsJson = fileKeys(settingsFileText(settings, new Date(0)));
   assert.equal(settingsToApply(settingsJson, merged[SETTINGS_FILE_SYNCED_KEY] ?? null), null, "the older version keeps what is in localStorage");
   assert.equal(JSON.parse(merged[UPDATE_PREFERENCES_KEY]).skippedVersion, "0.4.1");
 
-  const own = mergeRollbackPreferences({ ...settings, [SETTINGS_FILE_SYNCED_KEY]: "its-own" }, { skipVersion: "0.4.1", switchToStable: false });
+  const own = mergeRollbackPreferences({ ...settings, [SETTINGS_FILE_SYNCED_KEY]: "its-own" }, { targetVersion: "0.4.0-beta.3", skipVersion: "0.4.1", switchToStable: false });
   assert.equal(own[SETTINGS_FILE_SYNCED_KEY], "its-own");
 });
 

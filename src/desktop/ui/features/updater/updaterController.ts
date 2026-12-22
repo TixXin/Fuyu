@@ -266,6 +266,7 @@ export async function rollbackToVersion(targetVersion: string, options: Rollback
       restorePending = true;
       const snapshot = await prepareUpdateRollback(options.restoreBackupId, targetVersion, before);
       const merged = mergeRollbackPreferences(snapshot, {
+        targetVersion,
         skipVersion: currentVersion,
         switchToStable,
         lastCheckedAt: state.lastCheckedAt,
