@@ -95,7 +95,14 @@ pub(super) fn yrc_lines(yrc: &str) -> Vec<(u64, String)> {
     yrc.lines().filter_map(yrc_line).map(|line| (line.start_ms, line.timed_text())).collect()
 }
 
+pub(super) fn pure_music() -> FoundLyrics {
+    FoundLyrics { lrc: "[00:00.00]纯音乐，请欣赏\n".into(), translation: None }
+}
+
 pub(super) fn lyrics_of(answer: &Value, title: &str) -> Option<FoundLyrics> {
+    if answer["pureMusic"].as_bool() == Some(true) {
+        return Some(pure_music());
+    }
     let words = yrc_lines(answer["yrc"]["lyric"].as_str().unwrap_or_default());
     let word_timed = words.iter().any(|(_, text)| text.contains('<'));
     let (lines, translation) = if word_timed {
@@ -176,6 +183,7 @@ pub(super) async fn fetch(title: &str, artist: &str, duration_ms: i64, player_id
     let mut last_error = None;
     for id in ids {
         match fetch_by_id(&client, id, title).await {
+            Ok(Some(found)) if allow_title_fallback && found == pure_music() => {}
             Ok(Some(found)) => return Ok(Some(found)),
             Ok(None) => {}
             Err(error) => last_error = Some(error),
@@ -224,6 +232,14 @@ mod tests {
         assert_eq!(found.lrc, "[00:17.51]Oh I believe\n[00:22.00]in yesterday\n");
         assert_eq!(found.translation.as_deref(), Some("[00:17.51]哦 我相信\n"));
         assert_eq!(lyrics_of(&json!({ "lrc": { "lyric": "[00:00.00] 作词 : x\n" } }), "A"), None);
+    }
+
+    #[test]
+    fn a_track_marked_as_pure_music_says_so() {
+        let credits = json!({ "pureMusic": true, "lrc": { "lyric": "[00:00.000] 作曲 : 久石譲\n" } });
+        assert_eq!(lyrics_of(&credits, "Summer"), Some(pure_music()));
+        let noted = json!({ "pureMusic": true, "lrc": { "lyric": "[00:05.000]纯音乐，请欣赏\n" } });
+        assert_eq!(lyrics_of(&noted, "Summer"), Some(pure_music()));
     }
 
     #[test]

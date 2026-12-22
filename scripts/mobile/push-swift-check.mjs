@@ -21,16 +21,24 @@ func check(_ passed: Bool, _ name: String) {
 let vector = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))) as! [String: Any]
 let desktop = vector["desktop"] as! [String: Any]
 let phone = vector["phone"] as! [String: Any]
-let scalar = PushCipher.data(base64Url: (phone["privateJwk"] as! [String: Any])["d"] as! String)!
-let key = try PushCipher.deriveKey(privateScalar: scalar, peerPublicKey: PushCipher.data(base64Url: desktop["publicKey"] as! String)!)
-check(key.withUnsafeBytes { Data($0) } == PushCipher.data(base64Url: vector["key"] as! String)!, "derives the same key as JavaScript")
+let deviceId = phone["id"] as! String
+let desktopId = desktop["id"] as! String
+let ringJson = try JSONSerialization.data(withJSONObject: ["deviceId": deviceId, "desktops": [["id": desktopId, "key": vector["key"] as! String], ["id": "desk-short", "key": "AAAA"]], "hideBody": true])
+let ring = try JSONDecoder().decode(PushKeyring.self, from: ringJson)
+let key = ring.key(for: desktopId)!
+check(key.withUnsafeBytes { Data($0) } == PushCipher.data(base64Url: vector["key"] as! String)! && ring.deviceId == deviceId, "reads the key the app stored")
+check(ring.key(for: "desk-unknown") == nil && ring.key(for: "desk-short") == nil, "has no key for an unknown computer or a broken entry")
 
 let envelope = PushEnvelope(vector["envelope"])!
-let deviceId = phone["id"] as! String
 let payload = PushCipher.open(envelope, key: key, deviceId: deviceId)
 let expected = vector["payload"] as! [String: Any]
 check(payload?.title == expected["title"] as? String && payload?.body == expected["body"] as? String, "opens the vector envelope")
 check(payload?.open?.approvalId == (expected["open"] as! [String: Any])["approvalId"] as? String, "reads the tap target")
+let generic = (title: "Fuyu", body: "New alert")
+let hidden = PushCipher.visibleText(payload!, hideBody: ring.hideBody == true, generic: generic)
+let shown = PushCipher.visibleText(payload!, hideBody: false, generic: generic)
+check(hidden.title == generic.title && hidden.body == generic.body, "keeps the generic text when content is hidden")
+check(shown.title == payload!.title && shown.body == payload!.body, "shows the content otherwise")
 check(PushCipher.open(envelope, key: key, deviceId: "m-someone-else-01") == nil, "refuses another phone")
 
 let ts = payload!.ts
@@ -44,8 +52,9 @@ let kept = PushCipher.remember(crowded, "n0", now: ts + 700)
 check(kept.count == PushCipher.seenLimit && kept.last?.id == "n0", "keeps a bounded list")
 check(PushCipher.remember(crowded, "x", now: ts + PushCipher.maxAgeMilliseconds + 5000).map { $0.id } == ["x"], "drops entries older than the window")
 
-let liveKey = try LiveCipher.deriveKey(privateScalar: scalar, peerPublicKey: PushCipher.data(base64Url: desktop["publicKey"] as! String)!)
-check(liveKey.withUnsafeBytes { Data($0) } == PushCipher.data(base64Url: vector["key"] as! String)!, "live cipher derives the same key")
+let liveRing = try JSONDecoder().decode(LiveKeyring.self, from: ringJson)
+let liveKey = liveRing.key(for: desktopId)!
+check(liveKey.withUnsafeBytes { Data($0) } == PushCipher.data(base64Url: vector["key"] as! String)! && liveRing.key(for: "desk-unknown") == nil, "the Live Activity reads the same key")
 let liveJson = try JSONSerialization.data(withJSONObject: [
   "ts": ts,
   "state": "working",

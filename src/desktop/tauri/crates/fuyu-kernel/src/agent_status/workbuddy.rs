@@ -6,8 +6,8 @@ use std::{
 use serde_json::{json, Value};
 
 use super::claude_hooks::{
-    command_hook_entry, install_claude_code_hook_events, turn_hook_entries, uninstall_nested_json_hooks,
-    APPROVAL_HOOK_TIMEOUT_SECONDS,
+    command_hook_entry, install_claude_code_hook_events, read_json_config, turn_hook_entries,
+    uninstall_nested_json_hooks, APPROVAL_HOOK_TIMEOUT_SECONDS,
 };
 use super::codex_hooks::{agent_running_command_with, agent_status_command};
 use super::harness::{Harness, HookEnv, Hooks, StatusLight};
@@ -218,7 +218,7 @@ fn hooks_state(env: &HookEnv) -> HookInstallState {
         .map(|dir| {
             fs::read_to_string(dir.join("settings.json"))
                 .ok()
-                .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+                .and_then(|text| serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')).ok())
                 .map_or(HookInstallState::NotInstalled, |config| hook_entries_state(&config["hooks"], &entries))
         })
         .collect();
@@ -240,11 +240,7 @@ pub fn uninstall_hooks(env: &HookEnv) -> Result<(), String> {
 
 fn install_hooks_in(env: &HookEnv, dir: &Path) -> Result<(), String> {
     let path = dir.join("settings.json");
-    let mut config = match fs::read_to_string(&path) {
-        Ok(content) if !content.trim().is_empty() => serde_json::from_str::<Value>(&content)
-            .map_err(|error| format!("Failed to parse WorkBuddy settings.json: {error}"))?,
-        _ => json!({}),
-    };
+    let mut config = read_json_config(&path, "WorkBuddy settings.json")?;
     let root = config
         .as_object_mut()
         .ok_or_else(|| "WorkBuddy settings.json must contain a JSON object.".to_string())?;

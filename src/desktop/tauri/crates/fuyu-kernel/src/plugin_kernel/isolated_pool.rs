@@ -25,6 +25,7 @@ struct RunningIsolated {
     supervisor: Arc<Supervisor>,
 }
 
+static HISTORIES: Mutex<core::StartHistories> = Mutex::new(core::StartHistories::new());
 static RUNNING: Mutex<BTreeMap<String, RunningIsolated>> = Mutex::new(BTreeMap::new());
 
 fn running() -> std::sync::MutexGuard<'static, BTreeMap<String, RunningIsolated>> {
@@ -186,11 +187,13 @@ fn start_one(main: &Supervisor, generation: u32, pool: &PoolLaunch, id: &str, lo
     let lines = Arc::new(Mutex::new(Vec::<String>::new()));
     let owned_id = id.to_owned();
     let label_id = id.to_owned();
-    match Supervisor::start_serving(
+    let history = HISTORIES.lock().unwrap_or_else(PoisonError::into_inner).of(id, issued.get("version").and_then(Value::as_str));
+    match Supervisor::start_with_history(
         move |_| spec.clone(),
         containment::shared(),
         Timing::default(),
         Some(serve),
+        history,
         move |event| match &event {
             Event::State(state) => match state {
                 HostState::Starting { .. } => {

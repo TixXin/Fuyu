@@ -307,7 +307,7 @@ pub fn scan_plugin_pets_in(plugins_root: &Path, disabled: &BTreeSet<String>) -> 
         let Ok(pkg_text) = fs::read_to_string(root.join("package.json")) else {
             continue;
         };
-        let Ok(pkg) = serde_json::from_str::<PluginPackageJson>(&pkg_text) else {
+        let Ok(pkg) = serde_json::from_str::<PluginPackageJson>(pkg_text.trim_start_matches('\u{feff}')) else {
             continue;
         };
         let Some(plugin_name) = pkg.name.as_deref() else {
@@ -332,7 +332,7 @@ pub fn scan_plugin_pets_in(plugins_root: &Path, disabled: &BTreeSet<String>) -> 
             let Ok(manifest_text) = read_capped(&manifest_path, MAX_MANIFEST_BYTES) else {
                 continue;
             };
-            let Ok(manifest) = serde_json::from_slice::<PetManifest>(&manifest_text) else {
+            let Some(manifest) = parse_manifest(&manifest_text) else {
                 continue;
             };
             let explicit_sheet = entry.sheet.as_deref().and_then(|rel| {
@@ -388,6 +388,10 @@ fn is_valid_sheet_name(name: &str) -> bool {
         && (lower.ends_with(".webp") || lower.ends_with(".png"))
 }
 
+fn parse_manifest(bytes: &[u8]) -> Option<PetManifest> {
+    serde_json::from_slice(bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes)).ok()
+}
+
 fn load_pet(source: PetSource, root: &Path, id: &str) -> Option<Pet> {
     if !is_valid_id(id) {
         return None;
@@ -402,7 +406,7 @@ fn load_pet(source: PetSource, root: &Path, id: &str) -> Option<Pet> {
         return None;
     }
     let manifest_text = read_capped(&manifest_path, MAX_MANIFEST_BYTES).ok()?;
-    let manifest: PetManifest = serde_json::from_slice(&manifest_text).ok()?;
+    let manifest = parse_manifest(&manifest_text)?;
     let (sheet, mime) = manifest
         .spritesheet_path
         .as_deref()

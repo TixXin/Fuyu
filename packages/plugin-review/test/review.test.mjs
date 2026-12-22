@@ -84,7 +84,7 @@ test("keyboard simulation and radio switching are yellow, never green and never 
   const dir = variant("input-radio", (root) => {
     const path = join(root, "package.json");
     const manifest = JSON.parse(readFileSync(path, "utf8"));
-    manifest.fuyu.permissions = ["system:read", "system:radio", "input:simulate", "windows:above-fullscreen", "clipboard:rich", "capture:screen", "ocr:read", "drag:files", "biometrics:authenticate", "desktop:layout", "agents:transcript", "island:surface-elevated", "island:surface-force-reveal", "island:surface-urgent-page", "island:surface-status"];
+    manifest.fuyu.permissions = ["system:read", "system:radio", "input:simulate", "windows:above-fullscreen", "clipboard:rich", "clipboard:read", "capture:screen", "ocr:read", "drag:files", "biometrics:authenticate", "desktop:layout", "agents:transcript", "island:surface-elevated", "island:surface-force-reveal", "island:surface-urgent-page", "island:surface-status"];
     writeFileSync(path, JSON.stringify(manifest, null, 2));
   });
   const report = compare(dir);
@@ -93,6 +93,7 @@ test("keyboard simulation and radio switching are yellow, never green and never 
   assert.ok(has(report, (f) => f.tier === "yellow" && f.detail === "system:radio"));
   assert.ok(has(report, (f) => f.tier === "yellow" && f.detail === "windows:above-fullscreen" && f.kind === "windows-above-fullscreen"));
   assert.ok(has(report, (f) => f.tier === "yellow" && f.detail === "clipboard:rich" && f.kind === "clipboard-rich"));
+  assert.ok(has(report, (f) => f.tier === "yellow" && f.detail === "clipboard:read" && f.kind === "clipboard-read"));
   assert.ok(has(report, (f) => f.tier === "yellow" && f.detail === "capture:screen" && f.kind === "capture-screen"));
   assert.ok(has(report, (f) => f.tier === "yellow" && f.detail === "ocr:read" && f.kind === "ocr-read"));
   assert.ok(has(report, (f) => f.tier === "yellow" && f.detail === "drag:files" && f.kind === "drag-files"));

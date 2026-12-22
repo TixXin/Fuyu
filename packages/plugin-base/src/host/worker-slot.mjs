@@ -185,7 +185,8 @@ export async function pickOrSpawnDomainSlot(pool, plugin) {
   if (bucket !== null) {
     for (const slot of pool.slots.values()) {
       if (slot.domain !== domain || slot.assigned.size === 0) continue;
-      if ([...slot.assigned].every((id) => pool.quarantined.bucketOf(id) === bucket) && !isWorkerSlotSaturated(slot, limits)) {
+      const full = domain === "official" ? slot.assigned.size >= limits.maxPluginsPerWorker : isWorkerSlotSaturated(slot, limits);
+      if (!full && [...slot.assigned].every((id) => pool.quarantined.bucketOf(id) === bucket)) {
         return slot;
       }
     }
@@ -207,7 +208,7 @@ export function workerExecArgv(execArgv = process.execArgv) {
   return execArgv.filter((arg) => WORKER_SAFE_FLAGS.test(arg));
 }
 
-export async function createWorkerSlot({ id, domain = "third-party", workerData, resourceLimits, timeoutMs, onNotify, onCall, onCrash }) {
+export async function createWorkerSlot({ id, domain = "third-party", workerData, resourceLimits, timeoutMs, onNotify, onCall, onCrash, onSpawn = null }) {
   const sharedBuffer = new SharedArrayBuffer(64);
   const sharedView = new Int32Array(sharedBuffer);
   const worker = new Worker(WORKER_CHILD_URL, {
@@ -215,8 +216,10 @@ export async function createWorkerSlot({ id, domain = "third-party", workerData,
     workerData: { ...workerData, sharedBuffer },
     resourceLimits,
   });
+  onSpawn?.(worker);
   const pending = new Map();
   let nextCall = 0;
+  let ready = false;
   let readyResolve;
   let readyReject;
   const readyPromise = new Promise((res, rej) => {
@@ -283,6 +286,7 @@ export async function createWorkerSlot({ id, domain = "third-party", workerData,
   worker.on("message", (msg) => {
     if (slot.terminated || !msg || typeof msg !== "object") return;
     if (msg.type === "notify" && msg.method === "worker.ready") {
+      ready = true;
       readyResolve(slot);
       return;
     }
@@ -311,6 +315,7 @@ export async function createWorkerSlot({ id, domain = "third-party", workerData,
   });
 
   worker.on("exit", (code) => {
+    if (!ready) return readyReject(slot.lastError ?? new Error(`worker exited before it was ready (code ${code})`));
     if (slot.terminated) return;
     const err = slot.lastError;
     const isOom = err?.code === "ERR_WORKER_OUT_OF_MEMORY" || /out of memory|JS heap out of memory/i.test(String(err?.message ?? ""));

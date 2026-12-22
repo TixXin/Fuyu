@@ -21,7 +21,7 @@ function LyricLine({ showTitle }: LineContext) {
       <Music2 className="island__agent-session-bot" size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
       <span className="island__agent-session-title" aria-label={lyric.karaoke ? lyric.text ?? undefined : undefined}>
         {lyric.karaoke ? (
-          <KaraokeText key={lyric.karaoke.clock} words={lyric.karaoke.words} positionMs={lyric.karaoke.positionMs} sampledAt={lyric.karaoke.sampledAt} playing look={lyric.karaoke.look} />
+          <KaraokeText key={lyric.karaoke.clock} words={lyric.karaoke.words} positionMs={lyric.karaoke.positionMs} sampledAt={lyric.karaoke.sampledAt} rate={lyric.karaoke.rate} playing look={lyric.karaoke.look} />
         ) : lyric.text}
       </span>
     </span>

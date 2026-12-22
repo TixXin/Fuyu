@@ -79,6 +79,21 @@ test("a stored island position is rounded and invalid data is ignored", () => {
   withStorage([], () => assert.equal(loadIslandPosition(), null));
 });
 
+test("a stored island position keeps the screen it was docked on and drops a broken one", () => {
+  const docked = { x: 550, y: 580, edge: "bottom", screen: { id: 4294967295, left: -1920, width: 1920, scale: 1.25 } };
+  const load = (position) => {
+    let loaded;
+    withStorage([[ISLAND_POSITION_STORAGE_KEY, JSON.stringify(position)]], () => { loaded = loadIslandPosition(); });
+    return loaded;
+  };
+  assert.deepEqual(load(docked), docked);
+  const { screen, ...rest } = docked;
+  assert.deepEqual(load(rest), rest);
+  for (const broken of ["x", null, {}, { ...screen, id: -1 }, { ...screen, left: 0.5 }, { ...screen, width: 0 }, { ...screen, scale: "2" }]) {
+    assert.deepEqual(load({ ...docked, screen: broken }), rest, JSON.stringify(broken));
+  }
+});
+
 test("pages and message sources that are switched off fall back to ones still on", async () => {
   const { isPageEnabled, resolveIslandPage } = await import("../../../src/desktop/ui/windows/island/features.ts");
   const { resolveMessageSource } = await import("../../../src/desktop/ui/features/messages/island/messageSource.ts");

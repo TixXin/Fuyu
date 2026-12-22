@@ -88,6 +88,10 @@ pub fn looks_like_id_number(text: &str) -> bool {
     bytes[17].to_ascii_uppercase() == CHECKS[(sum % 11) as usize]
 }
 
+pub fn holds_secret(text: &str) -> bool {
+    looks_like_secret(text) || text.lines().any(looks_like_secret) || text.split_whitespace().any(looks_like_secret)
+}
+
 pub fn mask(text: &str) -> String {
     let start: String = text.trim().chars().take(4).collect();
     format!("{start}••••••••")
@@ -95,7 +99,13 @@ pub fn mask(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{looks_like_secret, mask};
+    use super::{holds_secret, looks_like_secret, mask};
+
+    #[test]
+    fn a_key_inside_recognised_text_is_found() {
+        assert!(holds_secret("token:\nghp_aBcDeFgHiJkLmNoPqRsTuVwXyZ012345 copied"));
+        assert!(!holds_secret("meeting at 3 in room 12"));
+    }
 
     #[test]
     fn keys_and_tokens_are_told_apart_from_text() {

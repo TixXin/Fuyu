@@ -13,6 +13,7 @@ import { PairedHome } from "../../src/ui/home/PairedHome.tsx";
 import { InputSheet } from "../../src/ui/InputSheet.tsx";
 import { PasteCodeButton } from "../../src/ui/PasteCodeButton.tsx";
 import { pairWithCode } from "../../src/ui/pairWithCode.ts";
+import { useScreenGuard } from "../../src/ui/useScreenGuard.ts";
 
 function hostOf(url: string | undefined): string {
   return /^wss?:\/\/([^/:]+)/.exec(url ?? "")?.[1] ?? "";
@@ -25,6 +26,7 @@ export default function SessionsScreen() {
   const snap = useConnection();
   const [pasteOpen, setPasteOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
+  const guarded = useScreenGuard(pasteOpen, pasteOpen, () => setPasteOpen(false));
   const busy = snap.pairing && !snap.paired;
   const problem = errorKey(snap.error);
   const found = useFoundDesktops(snap.loaded && !snap.paired && !snap.demo);
@@ -68,7 +70,7 @@ export default function SessionsScreen() {
   const sheets = (
     <>
       <InputSheet
-        visible={pasteOpen}
+        visible={pasteOpen && guarded}
         title={t("pasteTitle")}
         hint={t("pasteHint")}
         initial=""

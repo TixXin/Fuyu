@@ -110,7 +110,7 @@ fn parses_windows_proxy_entries_and_macos_scutil_output() {
 }";
     let parsed = parse_scutil_proxy(scutil).expect("scutil parsed");
     assert_eq!(parsed.url, "http://secure.corp.local:8443");
-    assert_eq!(parsed.bypass, vec!["*.local", "169.254"]);
+    assert_eq!(parsed.bypass, vec!["*.local", "169.254/16"]);
 
     let socks_only = "  SOCKSEnable : 1\n  SOCKSProxy : 127.0.0.1\n  SOCKSPort : 1080\n";
     let parsed = parse_scutil_proxy(socks_only).expect("socks parsed");
@@ -263,4 +263,88 @@ fn probe_measures_warm_keep_alive_rtt_instead_of_cold_handshake() {
     assert!(result.ok);
     assert!(result.latency_ms < 80, "expected warm RTT < 80ms, got {}ms", result.latency_ms);
     server.join().expect("server thread");
+}
+
+fn count_requests(listener: TcpListener) -> std::sync::Arc<std::sync::atomic::AtomicUsize> {
+    let count = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let seen = std::sync::Arc::clone(&count);
+    thread::spawn(move || {
+        for socket in listener.incoming() {
+            let Ok(mut socket) = socket else { return };
+            seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let _ = socket.read(&mut [0u8; 1024]);
+            let _ = socket.write_all(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        }
+    });
+    count
+}
+
+#[test]
+fn web_requests_follow_the_same_bypass_rules_as_the_settings_page_promises() {
+    let proxy = TcpListener::bind("127.0.0.1:0").expect("bind proxy");
+    let origin = TcpListener::bind("127.0.0.1:0").expect("bind origin");
+    let origin_address = origin.local_addr().expect("origin address");
+    let resolved = ResolvedProxy::Proxy(ProxyTarget {
+        url: format!("http://127.0.0.1:{}", proxy.local_addr().expect("proxy address").port()),
+        bypass: parse_bypass_list("*.corp.local;192.0.2.*;<local>;example.org"),
+    });
+    let proxied = count_requests(proxy);
+    let direct = count_requests(origin);
+    let hosts = ["git.corp.local", "192.0.2.40", "intranet", "example.org", "www.example.org", "api.example.com"];
+    let mut builder = reqwest::Client::builder().timeout(Duration::from_secs(5));
+    for host in hosts {
+        builder = builder.resolve(host, origin_address);
+    }
+    let client = super::apply_reqwest_resolved(builder, &resolved).expect("proxy").build().expect("client");
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("runtime");
+    let through_proxy = |host: &str| {
+        let before = proxied.load(std::sync::atomic::Ordering::SeqCst);
+        let request = client.get(format!("http://{host}:{}/", origin_address.port())).timeout(Duration::from_millis(700));
+        let _ = runtime.block_on(async { request.send().await });
+        proxied.load(std::sync::atomic::Ordering::SeqCst) > before
+    };
+    let sent: Vec<&str> = hosts.into_iter().filter(|host| through_proxy(host)).collect();
+    assert_eq!(sent, ["api.example.com"]);
+    assert_eq!(direct.load(std::sync::atomic::Ordering::SeqCst), 4);
+}
+
+#[test]
+fn wildcards_inside_an_address_and_network_ranges_skip_the_proxy() {
+    let target = ProxyTarget {
+        url: "http://10.0.0.1:8080".into(),
+        bypass: parse_bypass_list("192.168.*.*;*-dev.example.com;172.16.0.0/12;169.254/16;fd00::/8;http://plain.example.net/path"),
+    };
+    for host in ["192.168.1.20", "api-dev.example.com", "172.31.255.1", "169.254.10.1", "[fd12::1]", "plain.example.net"] {
+        assert!(target.should_bypass(host), "{host}");
+    }
+    for host in ["192.169.1.20", "api.example.com", "172.32.0.1", "169.253.0.1", "fe80::1", "example.net"] {
+        assert!(!target.should_bypass(host), "{host}");
+    }
+}
+
+static SETTLED_AT: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+static SETTLED: std::sync::Mutex<Vec<std::time::Instant>> = std::sync::Mutex::new(Vec::new());
+
+#[test]
+fn a_burst_of_network_changes_is_handled_once_after_the_last_one() {
+    let quiet = Duration::from_millis(300);
+    let note = || super::run_when_quiet(&SETTLED_AT, quiet, || SETTLED.lock().unwrap().push(std::time::Instant::now()));
+    let handled = || SETTLED.lock().unwrap().clone();
+    let wait_for = |count: usize| {
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while handled().len() < count && std::time::Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(10));
+        }
+    };
+    note();
+    thread::sleep(Duration::from_millis(60));
+    note();
+    let last = std::time::Instant::now();
+    wait_for(1);
+    let runs = handled();
+    assert_eq!(runs.len(), 1);
+    assert!(runs[0] >= last, "the network that came up last was never looked at");
+    note();
+    wait_for(2);
+    assert_eq!(handled().len(), 2);
 }

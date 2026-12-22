@@ -45,7 +45,7 @@ export function TaskbarLyrics({ feed, light, onRequest }: TaskbarLyricsProps) {
         <span className="taskbar-lyrics__text">
           <span className="taskbar-lyrics__line">
             {lyric && current.karaoke ? (
-              <KaraokeText key={`${current.index}:${current.karaoke.clock}`} words={current.karaoke.words} positionMs={current.karaoke.positionMs} sampledAt={current.karaoke.sampledAt} playing={playing} look={current.karaoke.look} />
+              <KaraokeText key={`${current.index}:${current.karaoke.clock}`} words={current.karaoke.words} positionMs={current.karaoke.positionMs} sampledAt={current.karaoke.sampledAt} rate={current.karaoke.rate} playing={playing} look={current.karaoke.look} />
             ) : (
               lyric ?? song
             )}

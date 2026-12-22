@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { SettingsChoice } from "../../components/settings/SettingsChoice";
 import { SettingsChoiceCards } from "../../components/settings/SettingsChoiceCards";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
@@ -6,6 +6,7 @@ import { SettingsRow } from "../../components/settings/SettingsRow";
 import { SettingsSwitch } from "../../components/settings/SettingsSwitch";
 import { useTranslation } from "../../i18n";
 import type { IslandSettings } from "../../lib/settings/types";
+import { AgentClaudeGap } from "./AgentClaudeGap";
 import { AgentProviderIcon } from "./AgentProviderIcon";
 import { AgentStageIsland } from "./AgentStageIsland";
 import { AgentUsageBar } from "./AgentUsageBar";
@@ -14,7 +15,9 @@ import { AGENTS } from "./agents";
 import { AGENT_USAGE_COLUMNS, AGENT_USAGE_LAYOUTS, AGENT_USAGE_RESETS, AGENT_USAGE_RING_STYLES, AGENT_USAGE_SHOWS, AGENT_USAGE_SOURCES, AGENT_USAGE_STYLES, type AgentUsageItem, type AgentUsageLayout, type AgentUsageReset, type AgentUsageRingStyle, type AgentUsageShow, type AgentUsageStyle } from "./agentSettings";
 import { getAgentHooksState, type AgentHooksState, type SessionProvider } from "./api";
 import { isCreditSource, LAYOUT_CONTROLS, PLAN_SOURCES, USAGE_SOURCE_ICONS, USAGE_SOURCE_LABELS, usageSources, type UsageView } from "./usage";
+import { claudeGap, claudeRecheck } from "./claudeGap";
 import { useAgentUsages } from "./useAgentUsages";
+import { useClaudeRecheck } from "./useClaudeRecheck";
 
 type Props = { settings: IslandSettings; onSettingsChange: (settings: IslandSettings) => void };
 
@@ -41,7 +44,8 @@ export function AgentUsagePageSettings({ settings, onSettingsChange }: Props) {
   const on = settings.agentShowUsage;
   const update = (patch: Partial<IslandSettings>) => onSettingsChange({ ...settings, ...patch });
   const agentsOff = settings.agentHiddenProviders;
-  const usages = useAgentUsages(on, AGENT_USAGE_SOURCES.filter((source) => !agentsOff.includes(source)));
+  const [round, setRound] = useState(0);
+  const usages = useAgentUsages(on, AGENT_USAGE_SOURCES.filter((source) => !agentsOff.includes(source)), true, true, round);
   const hooks = useHooksState();
   const view: UsageView = { hidden: settings.agentUsageHidden, tightest: settings.agentUsageTightest, reset: settings.agentUsageReset, style: settings.agentUsageStyle, show: settings.agentUsageShow, layout: settings.agentUsageLayout, ringStyle: settings.agentUsageRingStyle, agentsOff };
   const controls = LAYOUT_CONTROLS[settings.agentUsageLayout];
@@ -53,9 +57,13 @@ export function AgentUsagePageSettings({ settings, onSettingsChange }: Props) {
     if (shown(item) && group.filter(shown).length <= 1) return;
     update({ agentUsageHidden: shown(item) ? [...hidden, item] : hidden.filter((entry) => entry !== item) });
   };
+  const connected = (provider: SessionProvider) => hooks?.[provider] === "current" || hooks?.[provider] === "outdated";
+  const claudeWanted = on && !agentsOff.includes("claudeCode") && (connected("claudeCode") || sources.includes("claudeCode"));
+  const gap = claudeWanted ? claudeGap(usages.claude, usages.readAt) : null;
+  const recheck = useClaudeRecheck(claudeRecheck(gap), useCallback(() => setRound((value) => value + 1), []));
   const noRead = (Object.keys(AGENTS) as SessionProvider[])
-    .filter((provider) => !agentsOff.includes(provider) && !sources.some((source) => source === provider))
-    .filter((provider) => hooks?.[provider] === "current" || hooks?.[provider] === "outdated")
+    .filter((provider) => provider !== "claudeCode" && !agentsOff.includes(provider) && !sources.some((source) => source === provider))
+    .filter(connected)
     .map((provider) => AGENTS[provider].label);
   const lastOf = (group: readonly AgentUsageItem[], item: AgentUsageItem) => shown(item) && group.filter(shown).length <= 1;
 
@@ -124,6 +132,7 @@ export function AgentUsagePageSettings({ settings, onSettingsChange }: Props) {
                 </button>
               ))}
             </div>
+            {gap && <AgentClaudeGap gap={gap} onRecheck={recheck} />}
             {noRead.length > 0 && <p className="agent-stage__status">{text.usageNoRead(noRead)}</p>}
           </div>
         </SettingsRow>

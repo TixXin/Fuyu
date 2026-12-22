@@ -27,6 +27,7 @@ import { checkClipboardStorage } from "./settings-clipboard-storage";
 import { checkCustomPanels, checkIslandLayout, checkIslandPages } from "./settings-island-layout";
 import { checkAgentNoticeSettings } from "./settings-agent-notice";
 import { checkAgentConfigDirs } from "./settings-agent-config-dirs";
+import { checkClaudeGap } from "./settings-claude-gap";
 import { checkUsageRingsRecovery } from "./settings-usage-rings";
 import { checkNativeOsdSettings } from "./settings-native-osd";
 import { checkCostBreakdown } from "./settings-cost-breakdown";
@@ -220,7 +221,7 @@ if (query.get("skin") === "onyx") {
     await click(".appearance-reset"); await click(".appearance-reset--danger");
     check(storedSettings().opacity === DEFAULT_SETTINGS.opacity && storedSettings().carryOverIncompleteTodos === false, "Confirming resets the appearance and keeps todo settings");
     await openPage("themeStyle"); await checkPanelFadeSettings(check); await checkIdleDimSettings(check); await checkGlassLooks(check); await checkNotchPreview(check);
-    await openPage("agentRings"); await checkUsageRingsRecovery(check); await checkCostBreakdown(check);
+    await openPage("agentRings"); await checkClaudeGap(check, openPage); await checkUsageRingsRecovery(check); await checkCostBreakdown(check);
     await openPage("agentAlerts"); await checkAgentNoticeSettings(check);
     await openPage("islandLayout"); await checkIslandLayout(check); await checkIslandPages(check); await checkCustomPanels(check);
     await checkCollapsedLanes(check);

@@ -41,7 +41,7 @@ export default function apply(ctx: Context) {
     useSyncExternalStore(onLocaleChange, currentLocale);
     const [state, ask] = useAskState(ctx);
     const [question, setQuestion] = useState("");
-    const [copied, setCopied] = useState(false);
+    const [copiedAnswer, setCopiedAnswer] = useState<string | null>(null);
     const busy = state.status === "reading" || state.status === "asking";
 
     const submit = (event: FormEvent) => {
@@ -52,7 +52,8 @@ export default function apply(ctx: Context) {
     };
 
     const copy = () => {
-      void navigator.clipboard?.writeText(state.answer).then(() => setCopied(true), () => undefined);
+      const { answer } = state;
+      void navigator.clipboard?.writeText(answer).then(() => setCopiedAnswer(answer), () => undefined);
     };
 
     const meta = [state.app ? text.from(state.app) : null, state.source ? text.sources[state.source] : null].filter(Boolean).join(" · ");
@@ -112,7 +113,7 @@ export default function apply(ctx: Context) {
         {state.status === "done" && state.answer ? (
           <div className="fuyu-selask__footer">
             <button type="button" className="fuyu-selask__mode" onClick={copy}>
-              {copied ? text.copied : text.copy}
+              {copiedAnswer === state.answer ? text.copied : text.copy}
             </button>
           </div>
         ) : null}

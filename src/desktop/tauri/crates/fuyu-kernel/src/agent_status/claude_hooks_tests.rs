@@ -60,7 +60,28 @@ fn windows_commands_run_through_powershell_only_when_the_script_exists() {
         guarded(r"C:\Users\O'Neil\fuyu-agent-status.ps1", &["claudeCode", "completed"]),
         r#"powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "if (Test-Path -LiteralPath 'C:/Users/O''Neil/fuyu-agent-status.ps1') { & 'C:/Users/O''Neil/fuyu-agent-status.ps1' claudeCode completed }""#
     );
-    assert_eq!(guarded(r"C:\a$b\r.cmd", &["claudeCode"]), "powershell.exe -NoProfile -ExecutionPolicy Bypass -File 'C:/a$b/r.cmd' claudeCode");
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_commands_run_from_folders_with_shell_characters_in_their_name() {
+    use std::process::Command;
+
+    let root = std::env::temp_dir().join(format!("fuyu-claude-quoting-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    for name in ["O'Neil", "O\u{2019}Neil", "\u{2018}a\u{201a}\u{201b}", "a$b", "a`b", "a & (b) [中文]"] {
+        let dir = root.join(name);
+        fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("fuyu-agent-running.cmd");
+        fs::write(&script, "@echo ran %1 %2\r\n").unwrap();
+        let command = claude_code_running_command(&script, &["claudeCode", "notification"]);
+        let line = json!({ "Stop": [command_hook_entry(command.clone(), 5)] });
+        assert!(value_contains_island_hook_signature(&line) && !has_unguarded_windows_hooks(&line));
+        let out = Command::new("powershell.exe").args(["-NoProfile", "-Command", &command]).output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "ran claudeCode notification", "{command}: {out:?}");
+        assert!(!command.contains('$') && !command.contains('`'), "a POSIX shell would expand {command}");
+    }
+    fs::remove_dir_all(&root).unwrap();
 }
 
 #[test]

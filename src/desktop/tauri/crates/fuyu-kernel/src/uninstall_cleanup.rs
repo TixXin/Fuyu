@@ -224,6 +224,7 @@ pub fn collect_non_windows_credential_pairs(fuyu_home: &Path) -> Vec<(String, St
     ];
     for account in [
         "custom-address",
+        "custom-key-origins",
         "deepseek",
         "volcengine",
         "dashscope",

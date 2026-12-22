@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { IslandSurfaceGlowTone, IslandSurfaceLineSegment } from "@fuyu/plugin-services";
+import { useVisibilityInterval } from "../../../lib/useVisibilityInterval";
 import type { ActivePluginSurfaceLine } from "../islandSurfaceBridge";
 import { SURFACE_ICONS } from "./surfaceAmbientViews";
 import "./surfaceRunner.css";
@@ -54,11 +55,9 @@ export function SurfaceLineView() {
   const [tick, setTick] = useState(() => Date.now());
 
   useEffect(() => {
-    if (!hasCountdown) return;
-    setTick(Date.now());
-    const timer = window.setInterval(() => setTick(Date.now()), 1_000);
-    return () => window.clearInterval(timer);
+    if (hasCountdown) setTick(Date.now());
   }, [hasCountdown]);
+  useVisibilityInterval(() => setTick(Date.now()), hasCountdown ? 1_000 : null);
 
   if (!line) return null;
   if (line.segments && line.segments.length > 0) {

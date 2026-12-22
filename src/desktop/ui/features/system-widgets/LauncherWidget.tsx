@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from "react";
 import { Calculator, Check, Folder, Pencil, Plus, Settings2, SquareTerminal, X } from "lucide-react";
 import { clickOnly } from "../../components/island-widget/clickOnly";
-import { useTranslation } from "../../i18n";
+import { useErrorText, useTranslation } from "../../i18n";
 import { useIslandOverlayDismiss } from "../../lib/island-overlay/dismissOverlays";
 import type { IslandWidgetProps } from "../plugin-kernel/slots";
 import { launchQuickApp, launchQuickAppPath, pickQuickApp, quickAppInfo } from "./api";
@@ -59,6 +59,8 @@ export function LauncherWidget({ width, height }: IslandWidgetProps) {
   const items = useLauncher();
   const root = useRef<HTMLDivElement>(null);
   const dragFrom = useRef<number | null>(null);
+  const errorText = useErrorText();
+  const [problem, setProblem] = useState<string | null>(null);
   const [editing, setEditing] = useEditing(root);
   const nameOf = (item: LauncherItem) => ("builtin" in item ? t.content.quickTargets[item.builtin] : item.name);
   const all: Tile[] = items.map((item, index) => ({ kind: "item", item, index }));
@@ -73,9 +75,13 @@ export function LauncherWidget({ width, height }: IslandWidgetProps) {
   const tiles = visibleTiles(all, grid.capacity);
   const style = { "--launcher-tile": `${grid.tile}px`, gridTemplateColumns: `repeat(${grid.columns}, ${grid.tile}px)`, gap: grid.gap } as CSSProperties;
 
+  const explain = (what: string) => (failure: unknown) => {
+    logFailure(what)(failure);
+    setProblem(errorText(failure));
+  };
   const launch = (item: LauncherItem) => {
     const run = "builtin" in item ? launchQuickApp(item.builtin) : launchQuickAppPath(item.path);
-    void run.catch(logFailure("Failed to open a quick launch item"));
+    void run.catch(explain("Failed to open a quick launch item"));
   };
   const add = async () => {
     const path = await pickQuickApp(t.system.pickApp, t.system.appFilter);
@@ -116,10 +122,15 @@ export function LauncherWidget({ width, height }: IslandWidgetProps) {
         setEditing((current) => !current);
       }}
     >
+      {problem ? (
+        <button className="sys-launcher__problem" type="button" role="alert" title={problem} onClick={clickOnly(() => setProblem(null))}>
+          {problem}
+        </button>
+      ) : null}
       {tiles.map((tile) => {
         if (tile.kind === "add") {
           return (
-            <button key="add" className="sys-launcher__app sys-launcher__tool" type="button" aria-label={t.system.addApp} title={t.system.addApp} onClick={clickOnly(() => void add().catch(logFailure("Failed to add a quick launch app")))}>
+            <button key="add" className="sys-launcher__app sys-launcher__tool" type="button" aria-label={t.system.addApp} title={t.system.addApp} onClick={clickOnly(() => void add().catch(explain("Failed to add a quick launch app")))}>
               <Plus size={Math.round(grid.tile * 0.45)} strokeWidth={2.2} />
             </button>
           );

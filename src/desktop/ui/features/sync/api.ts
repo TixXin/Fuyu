@@ -39,7 +39,7 @@ export type CategoryStatus = {
   lastSyncAt: number | null;
 };
 
-export type ConfirmReason = "manyDeletions" | "remoteCleared";
+export type ConfirmReason = "manyDeletions" | "remoteCleared" | "encryptionRemoved";
 
 export type SyncConfirm = {
   reason: ConfirmReason;

@@ -1,4 +1,4 @@
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::Path;
 use std::sync::OnceLock;
 
@@ -12,7 +12,6 @@ use super::pac::{PacSource, Wait};
 pub const FILE_NAME: &str = "network-proxy.json";
 const CREDENTIAL_SERVICE: &str = "com.tixxin.fuyu.network-proxy";
 const CREDENTIAL_ACCOUNT: &str = "proxy";
-const LOOPBACK_BYPASS: [&str; 3] = ["localhost", "127.0.0.1", "::1"];
 
 static SERVICE_RESOLVER: OnceLock<fn(&str) -> String> = OnceLock::new();
 
@@ -166,19 +165,6 @@ impl AutoProxy {
 }
 
 impl ProxyTarget {
-    pub fn no_proxy_header(&self) -> String {
-        let mut entries = Vec::with_capacity(self.bypass.len() + LOOPBACK_BYPASS.len());
-        for entry in LOOPBACK_BYPASS {
-            entries.push(entry.to_string());
-        }
-        for entry in &self.bypass {
-            if !entries.iter().any(|existing| existing.eq_ignore_ascii_case(entry)) {
-                entries.push(entry.clone());
-            }
-        }
-        entries.join(",")
-    }
-
     pub fn hops_for(&self, host: &str) -> Vec<Hop> {
         if self.should_bypass(host) {
             vec![Hop::Direct]
@@ -193,6 +179,10 @@ impl ProxyTarget {
             return true;
         }
         self.bypass.iter().any(|pattern| matches_bypass(&host, pattern))
+    }
+
+    pub fn should_bypass_request(&self, host: &str) -> bool {
+        self.should_bypass(host) || self.bypass.iter().any(|entry| is_subdomain_of(host, entry))
     }
 }
 
@@ -211,13 +201,17 @@ pub fn parse_bypass_list(raw: &str) -> Vec<String> {
         if trimmed.is_empty() {
             continue;
         }
-        let cleaned = trimmed
-            .split_once("://")
-            .map_or(trimmed, |(_, rest)| rest)
-            .split('/')
-            .next()
-            .unwrap_or(trimmed)
-            .trim();
+        let cleaned = if parse_network(trimmed).is_some() {
+            trimmed
+        } else {
+            trimmed
+                .split_once("://")
+                .map_or(trimmed, |(_, rest)| rest)
+                .split('/')
+                .next()
+                .unwrap_or(trimmed)
+                .trim()
+        };
         if cleaned.is_empty() {
             continue;
         }
@@ -226,6 +220,60 @@ pub fn parse_bypass_list(raw: &str) -> Vec<String> {
         }
     }
     list
+}
+
+fn is_subdomain_of(host: &str, domain: &str) -> bool {
+    let host = host.to_ascii_lowercase();
+    !domain.is_empty()
+        && host.parse::<IpAddr>().is_err()
+        && host.strip_suffix(&domain.to_ascii_lowercase()).is_some_and(|rest| rest.ends_with('.'))
+}
+
+fn parse_network(pattern: &str) -> Option<(IpAddr, u32)> {
+    let (address, length) = pattern.split_once('/')?;
+    let length = length.parse::<u32>().ok()?;
+    if let Ok(address) = address.trim_start_matches('[').trim_end_matches(']').parse::<Ipv6Addr>() {
+        return (length <= 128).then_some((IpAddr::V6(address), length));
+    }
+    let mut octets = [0u8; 4];
+    let parts: Vec<&str> = address.split('.').collect();
+    if parts.len() > octets.len() || length > 32 {
+        return None;
+    }
+    for (octet, part) in octets.iter_mut().zip(parts) {
+        *octet = part.parse().ok()?;
+    }
+    Some((IpAddr::V4(Ipv4Addr::from(octets)), length))
+}
+
+fn in_network(host: &str, network: IpAddr, length: u32) -> bool {
+    match (host.parse::<IpAddr>(), network) {
+        (Ok(IpAddr::V4(host)), IpAddr::V4(network)) => {
+            (host.to_bits() ^ network.to_bits()).checked_shr(32 - length).unwrap_or(0) == 0
+        }
+        (Ok(IpAddr::V6(host)), IpAddr::V6(network)) => {
+            (host.to_bits() ^ network.to_bits()).checked_shr(128 - length).unwrap_or(0) == 0
+        }
+        _ => false,
+    }
+}
+
+fn matches_wildcard(text: &str, pattern: &str) -> bool {
+    let mut parts = pattern.split('*');
+    let Some(mut rest) = parts.next().and_then(|first| text.strip_prefix(first)) else {
+        return false;
+    };
+    let mut parts = parts.peekable();
+    while let Some(part) = parts.next() {
+        if parts.peek().is_none() {
+            return rest.ends_with(part);
+        }
+        let Some(at) = rest.find(part) else {
+            return false;
+        };
+        rest = &rest[at + part.len()..];
+    }
+    rest.is_empty()
 }
 
 fn matches_bypass(host: &str, pattern: &str) -> bool {
@@ -239,19 +287,20 @@ fn matches_bypass(host: &str, pattern: &str) -> bool {
     if pattern == "<local>" {
         return !host.contains('.');
     }
+    if let Some((network, length)) = parse_network(&pattern) {
+        return in_network(host, network, length);
+    }
     let pattern = match pattern.rsplit_once(':') {
         Some((before, port)) if !before.contains(':') && port.chars().all(|c| c.is_ascii_digit()) => before,
         _ => pattern.as_str(),
     };
     let pattern = pattern.trim_start_matches('[').trim_end_matches(']');
-    if let Some(suffix) = pattern.strip_prefix("*.") {
-        return host == suffix || host.ends_with(&format!(".{suffix}"));
+    if pattern.contains('*') {
+        return matches_wildcard(host, pattern)
+            || pattern.strip_prefix("*.").is_some_and(|domain| matches_wildcard(host, domain));
     }
     if let Some(suffix) = pattern.strip_prefix('.') {
         return host == suffix || host.ends_with(&format!(".{suffix}"));
-    }
-    if let Some(prefix) = pattern.strip_suffix(".*") {
-        return host.starts_with(&format!("{prefix}."));
     }
     host == pattern
 }

@@ -47,7 +47,7 @@ test("a run takes the free browsers when fewer are free than it asked for, and g
   try {
     const browsers = path.join(dir, "browsers");
     for (const index of [0, 1, 2]) hold(browsers, `browser-${index}`, { pid: 4242, label: "test:regression", since: 0 });
-    const { granted, release } = acquireBrowsers({ label: "test:changed", want: 3, dir, cap: 5, isAlive: () => true, log: () => {} });
+    const { granted, release } = acquireBrowsers({ label: "test:changed", want: 3, dir, cap: 5, freeRam: () => 30, isAlive: () => true, log: () => {} });
     assert.equal(granted, 2);
     assert.equal(readdirSync(browsers).length, 5);
     release();
@@ -66,7 +66,7 @@ test("when every browser is in use the run waits and says who holds them", () =>
     const notes = [];
     let polls = 0;
     const isAlive = (pid) => pid !== 4242 || polls < 2;
-    const { granted, release } = acquireBrowsers({ label: "test:changed", want: 3, dir, cap: 2, isAlive, log: (line) => notes.push(line), sleep: () => (polls += 1), now: () => 60_000 * (polls + 1) });
+    const { granted, release } = acquireBrowsers({ label: "test:changed", want: 3, dir, cap: 2, freeRam: () => 30, isAlive, log: (line) => notes.push(line), sleep: () => (polls += 1), now: () => 60_000 * (polls + 1) });
     assert.equal(polls, 2);
     assert.equal(granted, 2);
     assert.match(notes[0], /最多开 2 个回归页浏览器.*mq:verify（2 个，\d+ 分钟，pid 4242）；你排在第 1 位/);
@@ -90,8 +90,8 @@ test("regression pages do not wait for a Rust build holding every heavy slot", (
     });
     assert.equal(result.signal, null, "heavy kept waiting for the Rust slot");
     assert.equal(result.status, 0);
-    assert.match(result.stdout, /ARGS scripts\/regression\/run-regression\.mjs --jobs 2 settings/);
-    assert.match(result.stdout, /回归页开 2 个浏览器（要 3 个，全机器最多 2 个/);
+    assert.match(result.stdout, /ARGS scripts\/regression\/run-regression\.mjs --jobs [12] settings/, "at most the two browsers allowed, one when memory is short");
+    assert.match(result.stdout, /回归页开 [12] 个浏览器（要 3 个，全机器最多 2 个/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

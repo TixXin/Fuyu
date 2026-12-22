@@ -1,5 +1,8 @@
 use serde::{Deserialize, Serialize};
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 pub const CONFIG_FILE_NAME: &str = "local-api.json";
 pub(super) const PREFERRED_PORT: u16 = 39271;
@@ -56,9 +59,9 @@ pub(super) fn load_config(path: &Path) -> Result<(LocalApiConfig, bool), String>
     Ok((config, changed))
 }
 
-static MIRROR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+static MIRROR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
-pub(super) fn set_mirror(path: std::path::PathBuf) {
+pub(super) fn set_mirror(path: PathBuf) {
     let _ = MIRROR.set(path);
 }
 
@@ -75,15 +78,16 @@ fn write_config(path: &Path, text: &str) -> Result<(), String> {
         .map_err(|error| format!("Could not write {}: {error}", path.display()))
 }
 
-pub(super) fn save_config(path: &Path, config: &LocalApiConfig) -> Result<(), String> {
+pub(super) fn save_config(path: &Path, config: &LocalApiConfig) -> Result<Option<PathBuf>, String> {
     let text = serde_json::to_string_pretty(config).map_err(|error| error.to_string())?;
     write_config(path, &text)?;
     if let Some(mirror) = MIRROR.get().filter(|mirror| mirror.as_path() != path) {
         if let Err(error) = write_config(mirror, &text) {
             eprintln!("could not copy the local API settings for older tools: {error}");
+            return Ok(Some(mirror.clone()));
         }
     }
-    Ok(())
+    Ok(None)
 }
 
 pub fn generate_token() -> Result<String, String> {

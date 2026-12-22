@@ -145,6 +145,7 @@ export function usePluginHostStatus(connect: PluginHostConnector = connectSettin
   useEffect(() => {
     let callRef: ((method: string, params?: unknown, options?: { timeoutMs?: number }) => Promise<unknown>) | null = null;
     const proxy = createServiceProxy((method, params, options) => callRef!(method, params, options));
+    let opened = false;
     const connection = connect({
       onSnapshot: (snapshot, info) => {
         setView((current) => ({ ...current, plugins: snapshot.plugins ?? [], services: snapshot.services ?? [], host: snapshot.host ?? null }));
@@ -165,7 +166,11 @@ export function usePluginHostStatus(connect: PluginHostConnector = connectSettin
           proxy.update(list);
         }
       },
-      onState: (state) => setView((current) => ({ ...current, connection: state })),
+      onState: (state) => {
+        opened ||= state === "open";
+        const connection = state === "reconnecting" && !opened ? "connecting" : state;
+        setView((current) => (current.connection === connection ? current : { ...current, connection }));
+      },
     });
     const attached = typeof connection.call === "function";
     let detach: (() => void) | null = null;

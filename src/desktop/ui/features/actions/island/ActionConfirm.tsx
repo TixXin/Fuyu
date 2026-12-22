@@ -16,7 +16,7 @@ export function ActionConfirm({ title, confirm, lang, onAllow, onCancel }: Actio
   const t = useTranslation().actions;
   const [always, setAlways] = useState(false);
   const high = confirm.risk === "high";
-  const heading = confirm.reason === "command" ? t.confirm.command(title) : confirm.reason === "changed" ? t.confirm.changed(title) : t.confirm.first(title);
+  const heading = t.confirm[confirm.reason](title);
   const Icon = high ? SquareTerminal : ShieldAlert;
   return (
     <section className="action-prompt" data-kind="confirm" data-reason={confirm.reason} data-risk={confirm.risk} role="alertdialog" aria-label={heading}>
@@ -24,7 +24,7 @@ export function ActionConfirm({ title, confirm, lang, onAllow, onCancel }: Actio
         <Icon size={14} strokeWidth={2} aria-hidden="true" />
         <span>{heading}</span>
       </h3>
-      <span className="action-prompt__risk">{high ? t.confirm.risk.high : t.confirm.risk.medium}</span>
+      <span className="action-prompt__risk">{high ? t.confirm.risk.high : confirm.reason === "typing" ? t.confirm.risk.typing : t.confirm.risk.medium}</span>
       {confirm.sentences.length > 0 && (
         <div className="action-prompt__block">
           <span className="action-prompt__label">{t.confirm.willDo}</span>
@@ -37,6 +37,12 @@ export function ActionConfirm({ title, confirm, lang, onAllow, onCancel }: Actio
         <div className="action-prompt__block">
           <span className="action-prompt__label">{t.confirm.commands}</span>
           {confirm.commands.map((line, index) => <code key={index} className="action-prompt__command">{line}</code>)}
+        </div>
+      )}
+      {confirm.typed.length > 0 && (
+        <div className="action-prompt__block">
+          <span className="action-prompt__label">{t.confirm.typed}</span>
+          {confirm.typed.map((line, index) => <code key={index} className="action-prompt__command">{line}</code>)}
         </div>
       )}
       {high && (

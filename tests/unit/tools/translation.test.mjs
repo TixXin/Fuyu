@@ -102,7 +102,7 @@ test("the window takes a quick result only right after the island asked to open 
   const previous = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
   Object.defineProperty(globalThis, "localStorage", {
     configurable: true,
-    value: { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, String(value)) },
+    value: { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, String(value)), removeItem: (key) => values.delete(key) },
   });
   try {
     saveTranslationHandoff("hello", "你好");
@@ -113,6 +113,10 @@ test("the window takes a quick result only right after the island asked to open 
     requestTranslationHandoffOpen();
     assert.deepEqual(takeTranslationHandoff(), { source: "hello", output: "你好" });
     assert.equal(takeTranslationHandoff(), null, "it is consumed once");
+    assert.equal(values.has("fuyu-translation-handoff"), false, "the text is gone once it was taken");
+    saveTranslationHandoff("secret", "机密");
+    assert.equal(takeTranslationHandoff(Date.now() + 61_000), null);
+    assert.equal(values.has("fuyu-translation-handoff"), false, "an old text is dropped instead of kept");
   } finally {
     if (previous) Object.defineProperty(globalThis, "localStorage", previous);
     else delete globalThis.localStorage;

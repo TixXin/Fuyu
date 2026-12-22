@@ -136,7 +136,7 @@ impl FileShelfService {
         Self {
             path,
             items: Mutex::new(ShelfItems::default()),
-            options: Mutex::new(FileShelfOptions::default()),
+            options: Mutex::new(FileShelfOptions::before_settings()),
             availability: Availability::default(),
             thumbnails: Thumbnails::default(),
         }
@@ -210,22 +210,35 @@ impl FileShelfService {
             .ok_or_else(|| "This item is no longer on the shelf.".to_string())
     }
 
-    pub fn existing_paths(&self, ids: &[String]) -> Result<Vec<String>, String> {
-        let candidates: Vec<String> = self
+    pub fn existing_items(&self, ids: &[String]) -> Result<Vec<FileShelfItem>, String> {
+        let candidates: Vec<FileShelfItem> = self
             .items()
             .get_mut(&self.path)
             .iter()
             .filter(|item| ids.contains(&item.id))
-            .map(|item| item.path.clone())
+            .cloned()
             .collect();
-        let paths: Vec<String> = candidates
+        let existing: Vec<FileShelfItem> = candidates
             .into_iter()
-            .filter(|path| Path::new(path).exists())
+            .filter(|item| Path::new(&item.path).exists())
             .collect();
-        if paths.is_empty() {
+        if existing.is_empty() {
             return Err("These files no longer exist.".to_string());
         }
-        Ok(paths)
+        Ok(existing)
+    }
+
+    pub fn existing_paths(&self, ids: &[String]) -> Result<Vec<String>, String> {
+        Ok(self.existing_items(ids)?.into_iter().map(|item| item.path).collect())
+    }
+
+    pub fn finish_drag(&self, dragged: &[FileShelfItem], remove: bool) -> Result<FileShelfSnapshot, String> {
+        self.update(|mut items| {
+            if remove {
+                items.retain(|item| !dragged.iter().any(|gone| gone.id == item.id));
+            }
+            items
+        })
     }
 
     pub fn resolve_paths_for_action(&self, ids: &[String]) -> ResolvedPaths {

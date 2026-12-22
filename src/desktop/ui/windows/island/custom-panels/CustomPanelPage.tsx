@@ -4,6 +4,7 @@ import { PanelTemplateButtons } from "../../../components/island-widget/PanelTem
 import { skipAbsentWidgets, useAbsentWidgets } from "../../../features/plugin-kernel/absentWidgets";
 import { retryPluginHostNode } from "../../../features/plugin-kernel/api";
 import { refreshIslandHostConnection, useIslandHostState } from "../../../features/plugin-kernel/islandHostState";
+import { NodeTriedList } from "../../../features/plugin-kernel/NodeTriedList";
 import { useSlotEntries } from "../../../features/plugin-kernel/useSlotEntries";
 import { useTranslation } from "../../../i18n";
 import { cellsToPx, FUYU_PAGE_ID, fuyuPanel, fuyuPanels, GRID_UNIT_PX, removePanelItem, setPanelMode, type CustomPanel, type PanelItem } from "../../../lib/settings/customPanels";
@@ -229,6 +230,7 @@ export function CustomPanelPage({ panelId, entrance = "fade", dataMotion = false
                   {t.hostErrorTitle}
                 </p>
                 <span className="custom-panel__empty-desc">{hostState.error ?? t.hostErrorHint}</span>
+                <NodeTriedList node={hostState.node} className="custom-panel__empty-desc" />
                 <div className="custom-panel__empty-actions">
                   <button
                     type="button"

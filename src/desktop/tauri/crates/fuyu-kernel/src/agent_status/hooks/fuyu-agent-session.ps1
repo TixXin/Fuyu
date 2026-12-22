@@ -34,8 +34,8 @@ function Find-AgentProcess {
 }
 
 try {
-  [Console]::InputEncoding = New-Object System.Text.UTF8Encoding $false
-  $hook = [Console]::In.ReadToEnd() | ConvertFrom-Json
+  $reader = New-Object System.IO.StreamReader([Console]::OpenStandardInput(), (New-Object System.Text.UTF8Encoding $false))
+  $hook = $reader.ReadToEnd() | ConvertFrom-Json
   $sessionId = [string]$hook.session_id
   if ($sessionId -notmatch '^[A-Za-z0-9_-]{1,128}$') { exit 0 }
 

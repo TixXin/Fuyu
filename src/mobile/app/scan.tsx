@@ -16,6 +16,7 @@ import { CONTENT_MAX_WIDTH } from "../src/ui/layout.ts";
 import { useFocusTarget } from "../src/ui/useModalFocus.ts";
 import { PasteCodeButton } from "../src/ui/PasteCodeButton.tsx";
 import { pairWithCode } from "../src/ui/pairWithCode.ts";
+import { useScreenGuard } from "../src/ui/useScreenGuard.ts";
 
 const FRAME = 248;
 
@@ -27,6 +28,7 @@ export default function ScanScreen() {
   const snap = useConnection();
   const [wrong, setWrong] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
+  const guarded = useScreenGuard(true, pasteOpen, () => setPasteOpen(false));
   const handled = useRef(false);
   const pasteTriggerRef = useFocusTarget();
   const busy = snap.pairing;
@@ -118,7 +120,7 @@ export default function ScanScreen() {
         </Pressable>
       </View>
       <InputSheet
-        visible={pasteOpen}
+        visible={pasteOpen && guarded}
         title={t("pasteTitle")}
         hint={t("pasteHint")}
         initial=""

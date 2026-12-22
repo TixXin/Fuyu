@@ -1,3 +1,5 @@
+export { isImeKey } from "../../lib/imeKey.ts";
+
 export function toggleQueued(queue: readonly string[], id: string): string[] {
   return queue.includes(id) ? queue.filter((queued) => queued !== id) : [...queue, id];
 }
@@ -26,8 +28,4 @@ export const PEEK_HOLD_MS = 350;
 
 export function releaseEndsPeek(heldMs: number): boolean {
   return heldMs >= PEEK_HOLD_MS;
-}
-
-export function isImeKey(event: { key: string; keyCode?: number; isComposing?: boolean; nativeEvent?: { isComposing?: boolean } }): boolean {
-  return event.isComposing === true || event.nativeEvent?.isComposing === true || event.keyCode === 229 || event.key === "Process";
 }

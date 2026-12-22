@@ -2,7 +2,7 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { DEFAULT_OUT_DIR } from "./build.mjs";
-import { isCommit, materialize, repoPrefix, resolveCommit } from "./git.mjs";
+import { materialize, repoPrefix, resolveCommit } from "./git.mjs";
 import { TEST_OUT_DIR } from "./testing/run.mjs";
 
 const SKIP = new Set([".git", "node_modules"]);
@@ -55,8 +55,12 @@ export function openSource(spec, { repo = process.cwd(), path, scratch, label })
     return { kind: "directory", spec, dir: snapshotDirectory(local, scratch.dir(label)) };
   }
   const repoDir = resolve(repo);
-  if (!isCommit(repoDir, spec)) throw new Error(`${spec} is neither a folder nor a commit in the git repository at ${repoDir}`);
-  const commit = resolveCommit(repoDir, spec);
+  let commit;
+  try {
+    commit = resolveCommit(repoDir, spec);
+  } catch (error) {
+    throw new Error(`${spec} is neither a folder nor a commit: ${error.message}`, { cause: error });
+  }
   const clean = path === undefined ? null : path.split(sep).join("/").replace(/^\.\//, "").replace(/\/+$/, "");
   const prefix = clean === null ? repoPrefix(repoDir) : clean && clean !== "." ? `${clean}/` : "";
   const dir = scratch.dir(label);

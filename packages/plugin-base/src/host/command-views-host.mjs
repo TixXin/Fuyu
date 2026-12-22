@@ -3,6 +3,7 @@ import { resolveCommandViewHandoff } from "../app/host.mjs";
 import { checkActionResult, checkPatch, checkView } from "./command-view-check.mjs";
 import { pluginId } from "./clients.mjs";
 import { entryOf } from "./owner.mjs";
+import { assertMayDrive, pluginCallerOf } from "./service-callers.mjs";
 import { serviceError } from "./services.mjs";
 
 const TIMEOUT = Symbol("timeout");
@@ -47,6 +48,7 @@ export class CommandViews {
     this.handlers = new Map();
     this.open = new Map();
     this.remoteViews = new Map();
+    this.openers = new Map();
     this.next = 0;
   }
 
@@ -79,8 +81,24 @@ export class CommandViews {
     for (const [viewId, view] of [...this.open.entries()]) {
       if (!match(view)) continue;
       view.controller.abort();
-      this.open.delete(viewId);
+      this.forget(viewId);
     }
+  }
+
+  forget(viewId) {
+    this.open.delete(viewId);
+    this.remoteViews.delete(viewId);
+    this.openers.delete(viewId);
+  }
+
+  opened(viewId, caller) {
+    const opener = pluginCallerOf(this.commands.ctx, caller);
+    if (opener) this.openers.set(viewId, opener);
+  }
+
+  mayClose(viewId, owner, caller) {
+    const plugin = pluginCallerOf(this.commands.ctx, caller);
+    return !plugin || plugin === owner || plugin === this.openers.get(viewId);
   }
 
   async providerFor(plugin, command) {
@@ -102,9 +120,16 @@ export class CommandViews {
     return serviceError("not-found", `command ${command} of plugin ${plugin} has no view right now`, { plugin, command });
   }
 
-  async view(params = {}) {
+  remoteOwner(viewId, plugin) {
+    const remote = this.remoteViews.get(viewId);
+    if (remote && remote !== plugin) throw serviceError("not-found", `view ${String(viewId)} is not open`, { viewId });
+    return remote;
+  }
+
+  async view(params = {}, caller = null) {
     const { plugin, command } = needNames(params, "view");
-    const remote = this.remoteViews.get(params.viewId);
+    assertMayDrive(this.commands.ctx, caller, plugin, command);
+    const remote = this.remoteOwner(params.viewId, plugin);
     if (remote) return this.forward("command.view", remote, params);
     const known = typeof params.viewId === "string" ? this.open.get(params.viewId) : null;
     if (params.viewId !== undefined && (!known || known.plugin !== plugin)) {
@@ -115,7 +140,10 @@ export class CommandViews {
       const forwarded = this.commands.remoteView?.("command.view", plugin, params);
       if (forwarded) {
         const answer = await forwarded;
-        if (typeof answer?.viewId === "string") this.remoteViews.set(answer.viewId, plugin);
+        if (typeof answer?.viewId === "string") {
+          this.remoteViews.set(answer.viewId, plugin);
+          this.opened(answer.viewId, caller);
+        }
         return answer;
       }
       throw this.missing(plugin, command);
@@ -126,13 +154,14 @@ export class CommandViews {
     const query = textOf(params.query);
     const slot = { plugin, command, controller, query, view: known?.view ?? null };
     this.open.set(viewId, slot);
+    if (!known) this.opened(viewId, caller);
     const request = { command, viewId, query, ...(params.args === undefined ? {} : { args: params.args }), locale: params.locale === "en" ? "en" : "zh-CN", signal: controller.signal };
     let raw;
     const release = this.commands.using?.(plugin);
     try {
       raw = await within(Promise.resolve().then(() => provider(request)), LIMITS.viewTimeoutMs, () => controller.abort());
     } catch (error) {
-      if (!known && this.open.get(viewId) === slot) this.open.delete(viewId);
+      if (!known && this.open.get(viewId) === slot) this.forget(viewId);
       throw failed(error);
     } finally {
       release?.();
@@ -144,19 +173,23 @@ export class CommandViews {
     try {
       view = checkView(raw);
     } catch (error) {
-      if (!known) this.open.delete(viewId);
+      if (!known) this.forget(viewId);
       throw error;
     }
     slot.view = view;
     return { viewId, view };
   }
 
-  async action(params = {}) {
+  async action(params = {}, caller = null) {
     const { plugin, command } = needNames(params, "action");
-    const remote = this.remoteViews.get(params.viewId);
+    assertMayDrive(this.commands.ctx, caller, plugin, command);
+    const remote = this.remoteOwner(params.viewId, plugin);
     if (remote) {
       const answer = await this.forward("command.action", remote, params);
-      if (typeof answer?.push?.viewId === "string") this.remoteViews.set(answer.push.viewId, remote);
+      if (typeof answer?.push?.viewId === "string") {
+        this.remoteViews.set(answer.push.viewId, remote);
+        this.opened(answer.push.viewId, caller);
+      }
       return answer;
     }
     const slot = this.open.get(params.viewId);
@@ -198,6 +231,7 @@ export class CommandViews {
     if (result.push?.view) {
       const viewId = this.newId();
       this.open.set(viewId, { plugin, command, controller: new AbortController(), query: "", view: result.push.view });
+      this.opened(viewId, caller);
       result.push.viewId = viewId;
     }
     return result;
@@ -207,18 +241,19 @@ export class CommandViews {
     return `view-${Date.now().toString(36)}-${++this.next}`;
   }
 
-  closeView(params = {}) {
+  closeView(params = {}, caller = null) {
     const viewId = params?.viewId;
     const remote = this.remoteViews.get(viewId);
+    if (!this.mayClose(viewId, remote ?? this.open.get(viewId)?.plugin, caller)) return { closed: false };
     if (remote) {
-      this.remoteViews.delete(viewId);
+      this.forget(viewId);
       this.commands.touch?.(remote);
       return this.forward("command.closeView", remote, { viewId });
     }
     const slot = this.open.get(viewId);
     if (!slot) return { closed: false };
     slot.controller.abort();
-    this.open.delete(viewId);
+    this.forget(viewId);
     this.commands.touch?.(slot.plugin);
     return { closed: true };
   }

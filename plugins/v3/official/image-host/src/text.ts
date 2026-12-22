@@ -48,6 +48,7 @@ const en = {
   uploaded: "Uploaded.",
   notReady: "Set up the image host first. Opening the settings.",
   failedAuth: "Upload refused: check the keys, the region and the bucket's permissions.",
+  failedClock: "Upload refused: this computer's clock is too far off. Sync the system time and try again.",
   failedBucket: "Bucket not found: check the bucket name and the endpoint.",
   failedBlocked: "This plugin can't connect to that endpoint. It works with R2, S3, OSS, COS and MinIO on this computer.",
   failedTimeout: "Upload timed out. Try again.",
@@ -104,6 +105,7 @@ const zhCN: typeof en = {
   uploaded: "已上传",
   notReady: "还没设好图床，已打开设置",
   failedAuth: "上传被拒绝：检查密钥、区域和桶的权限。",
+  failedClock: "上传被拒绝：电脑时间和服务器差得太多，校准系统时间后再试。",
   failedBucket: "找不到这个桶：检查桶名和服务地址。",
   failedBlocked: "插件连不了这个服务地址。支持 R2、S3、OSS、COS 和本机的 MinIO。",
   failedTimeout: "上传超时，再试一次。",
@@ -127,6 +129,8 @@ export function failureText(error: ErrorInfo, text: HostText): string {
   switch (error.reason) {
     case "auth":
       return text.failedAuth;
+    case "clock":
+      return text.failedClock;
     case "bucket":
       return text.failedBucket;
     case "blocked":

@@ -2,7 +2,7 @@ use std::{fs, path::Path};
 
 use serde_json::{json, Map, Value};
 
-use super::claude_hooks::APPROVAL_HOOK_TIMEOUT_SECONDS;
+use super::claude_hooks::{powershell_literal, APPROVAL_HOOK_TIMEOUT_SECONDS};
 use super::copilot::{home, PROVIDER};
 use super::harness::HookEnv;
 use super::hooks_state::HookInstallState;
@@ -65,7 +65,7 @@ fn bash_command(script: &Path, args: &[&str]) -> String {
 }
 
 fn powershell_command(kind: Script, script: &Path, args: &[&str]) -> String {
-    let quoted = format!("'{}'", script.to_string_lossy().replace('\'', "''"));
+    let quoted = powershell_literal(&script.to_string_lossy());
     let head = match kind {
         Script::Running => format!("& {quoted} {PROVIDER}"),
         Script::Status | Script::Approval => {

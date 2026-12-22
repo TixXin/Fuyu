@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { readManifest } from "../build.mjs";
-import { BuildError } from "../errors.mjs";
+import { BuildError, UsageError } from "../errors.mjs";
 import { appStyles } from "../preview.mjs";
 import { boardEntries } from "../preview/island.mjs";
 import { createScratch } from "../sources.mjs";
@@ -18,7 +18,7 @@ const STATE = "window.__fuyuShots ? JSON.stringify(window.__fuyuShots) : null";
 
 function only(value, all, flag) {
   if (value === undefined) return all;
-  if (!all.includes(value)) throw new BuildError(`${flag} is ${all.join(" or ")}`);
+  if (!all.includes(value)) throw new UsageError(`${flag} is ${all.join(" or ")}`);
   return [value];
 }
 
@@ -37,7 +37,7 @@ export async function shotsMatrix(dir, options = {}) {
   if (!app || typeof app !== "object") throw new BuildError(`package.json has no ${appKey} section`);
   const plan = planMatrix(options);
   const scale = options.scale ?? 2;
-  if (![1, 2, 3].includes(scale)) throw new BuildError("--scale is 1, 2 or 3");
+  if (![1, 2, 3].includes(scale)) throw new UsageError("--scale is 1, 2 or 3");
   const entries = boardEntries(root, app, appKey);
   if (!entries.client && !entries.settings && !entries.pluginWindow) throw new BuildError(`the matrix captures the island part, the settings sections and the plugin windows, and this plugin has none of them (${appKey}.client.island, ${appKey}.client.settings, ${appKey}.client["plugin-window"])`);
   const sample = options.sample ? resolve(root, options.sample) : findSample(root);
@@ -80,7 +80,7 @@ export async function shotsMatrix(dir, options = {}) {
 }
 
 export async function matrixCommand(values, positionals, io, out) {
-  if (values.color !== undefined || values["no-cover"]) throw new BuildError("--matrix makes no cover: leave out --color and --no-cover");
+  if (values.color !== undefined || values["no-cover"]) throw new UsageError("--matrix makes no cover: leave out --color and --no-cover");
   const result = await shotsMatrix(resolve(io.cwd, positionals[0] ?? "."), {
     outDir: values.out ? resolve(io.cwd, values.out) : undefined,
     sample: values.sample ? resolve(io.cwd, values.sample) : undefined,

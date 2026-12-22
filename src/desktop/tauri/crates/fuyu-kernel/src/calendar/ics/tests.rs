@@ -196,3 +196,73 @@ END:VCALENDAR\n";
     assert_eq!(events.len(), 1);
     assert!(events[0].declined);
 }
+
+fn starts(text: &str, from: DateTime<Utc>, to: DateTime<Utc>) -> Vec<i64> {
+    events_between(text, from, to).iter().map(|event| event.start_ms).collect()
+}
+
+#[test]
+fn outlook_zone_names_outside_the_common_ones_keep_their_own_time() {
+    for (name, hour) in [("SE Asia Standard Time", 2), ("Arabian Standard Time", 5), ("Russian Standard Time", 6), ("E. Australia Standard Time", 23)] {
+        let text = format!("BEGIN:VEVENT\nUID:a\nSUMMARY:x\nDTSTART;TZID=\"{name}\":20261110T090000\nDURATION:PT30M\nEND:VEVENT\n");
+        let day = if hour == 23 { 9 } else { 10 };
+        assert_eq!(starts(&text, utc(2026, 11, 8, 0, 0), utc(2026, 11, 12, 0, 0)), [ms(2026, 11, day, hour, 0)], "{name}");
+    }
+}
+
+#[test]
+fn a_repeat_ends_on_the_last_day_of_its_own_zone() {
+    let weekly = |zone: &str, start: &str, until: &str| {
+        format!("BEGIN:VEVENT\nUID:a\nSUMMARY:x\nDTSTART;TZID={zone}:{start}\nDURATION:PT30M\nRRULE:FREQ=WEEKLY;UNTIL={until}\nEND:VEVENT\n")
+    };
+    let range = (utc(2026, 11, 28, 0, 0), utc(2026, 12, 20, 0, 0));
+    let evening = weekly("Pacific/Honolulu", "20261109T210000", "20261130");
+    assert_eq!(starts(&evening, range.0, range.1), [ms(2026, 12, 1, 7, 0)]);
+    let floating = weekly("Pacific/Honolulu", "20261109T210000", "20261130T210000");
+    assert_eq!(starts(&floating, range.0, range.1), [ms(2026, 12, 1, 7, 0)]);
+    let early = weekly("Pacific/Kiritimati", "20261110T010000", "20261130");
+    assert_eq!(starts(&early, range.0, range.1), Vec::<i64>::new());
+    let exact = weekly("Pacific/Honolulu", "20261109T210000", "20261201T065959Z");
+    assert_eq!(starts(&exact, range.0, range.1), Vec::<i64>::new());
+}
+
+#[test]
+fn an_all_day_repeat_includes_its_last_day_in_every_zone() {
+    let honolulu = zone(Some("Pacific/Honolulu"));
+    let shanghai = zone(Some("Asia/Shanghai"));
+    for tz in [honolulu, shanghai] {
+        let day = |d: u32| tz.with_ymd_and_hms(2026, 11, d, 0, 0, 0).unwrap();
+        for value in ["20261110", "20261110T000000Z"] {
+            let until = Until::parse(value, tz, true).unwrap();
+            assert!(until.allows(&day(10)) && !until.allows(&day(11)), "{value}");
+        }
+    }
+    let utc_midnight = Until::parse("20261109T160000Z", shanghai, true).unwrap();
+    assert!(utc_midnight.allows(&shanghai.with_ymd_and_hms(2026, 11, 10, 0, 0, 0).unwrap()));
+}
+
+#[test]
+fn one_broken_event_does_not_take_the_others_with_it() {
+    let range = (utc(2026, 11, 9, 0, 0), utc(2026, 11, 12, 0, 0));
+    let titles = |text: &str| events_between(text, range.0, range.1).into_iter().map(|event| event.title).collect::<Vec<_>>();
+    let after = "BEGIN:VEVENT\nUID:b\nSUMMARY:after\nDTSTART:20261110T030000Z\nEND:VEVENT\n";
+    let open_alarm = format!("BEGIN:VEVENT\nUID:a\nSUMMARY:first\nDTSTART:20261110T020000Z\nBEGIN:VALARM\nTRIGGER:-PT5M\nEND:VEVENT\n{after}");
+    assert_eq!(titles(&open_alarm), ["first", "after"]);
+    let never_ended = format!("BEGIN:VEVENT\nUID:a\nSUMMARY:first\nDTSTART:20261110T020000Z\n{after}");
+    assert_eq!(titles(&never_ended), ["first", "after"]);
+    for length in ["P99999999999999D", "P99999999999999999999999D", "PT9223372036854775807S"] {
+        let huge = format!("BEGIN:VEVENT\nUID:a\nSUMMARY:first\nDTSTART:20261110T020000Z\nDURATION:{length}\nRRULE:FREQ=DAILY;COUNT=1\nEND:VEVENT\n{after}");
+        assert_eq!(titles(&huge), ["first", "after"], "{length}");
+    }
+}
+
+#[test]
+fn events_without_a_uid_stay_apart() {
+    let event = |title: &str, extra: &str| format!("BEGIN:VEVENT\nSUMMARY:{title}\nDTSTART:20261110T020000Z\nDURATION:PT30M\n{extra}END:VEVENT\n");
+    let text = format!("{}{}", event("one", ""), event("two", "UID:\n"));
+    let read = || events_between(&text, utc(2026, 11, 9, 0, 0), utc(2026, 11, 12, 0, 0)).into_iter().map(|event| event.uid).collect::<Vec<_>>();
+    let uids = read();
+    assert_eq!(uids.len(), 2);
+    assert!(uids[0] != uids[1] && uids.iter().all(|uid| !uid.is_empty()));
+    assert_eq!(uids, read());
+}

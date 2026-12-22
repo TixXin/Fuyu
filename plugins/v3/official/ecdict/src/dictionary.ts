@@ -28,7 +28,7 @@ export interface EcdictEngine {
 }
 
 export function normalizeQuery(raw: string): string {
-  return raw.trim().replace(EDGE_PUNCT_RE, "").replace(/[ \t]+/g, " ").trim();
+  return raw.trim().replace(/[‘’ʼ＇]/g, "'").replace(EDGE_PUNCT_RE, "").replace(/[ \t]+/g, " ").trim();
 }
 
 function formatHeader(word: string, phonetic: string): string {

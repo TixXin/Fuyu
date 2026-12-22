@@ -66,6 +66,27 @@ fn pick_monitor_index_prefers_saved_key_then_primary_then_first() {
 }
 
 #[test]
+fn a_display_that_changed_resolution_keeps_its_widgets_and_twin_displays_stay_apart() {
+    let primary = "0,0:1920x1080".to_string();
+    let left = "-1920,0:1920x1080".to_string();
+    let right = "1920,0:1920x1080".to_string();
+    let requested = [primary.clone(), left.clone(), right.clone()];
+
+    let right_resized = [primary.clone(), left.clone(), "1920,0:1280x720".to_string()];
+    assert_eq!(
+        resolve_active_monitor_keys(&requested, &right_resized, Some(&primary)),
+        right_resized.to_vec()
+    );
+    assert_eq!(
+        resolve_active_monitor_keys(std::slice::from_ref(&right), &[primary.clone(), left.clone()], Some(&primary)),
+        vec![primary.clone()]
+    );
+
+    let mirrored = [primary.clone(), "1920,0:1280x720".to_string(), "1920,0:2560x1440".to_string()];
+    assert_eq!(resolve_active_monitor_keys(&[right], &mirrored, Some(&primary)), vec![primary]);
+}
+
+#[test]
 fn multi_monitor_resolution_falls_back_on_unplug_and_restores_on_replug() {
     let primary = "0,0:1920x1080".to_string();
     let secondary = "1920,0:2560x1440".to_string();

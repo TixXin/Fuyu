@@ -33,7 +33,7 @@ function applyAndroidHardeningManifest(androidManifest) {
   app.$["android:fullBackupContent"] = "@xml/fuyu_backup_rules";
   app.$["android:dataExtractionRules"] = "@xml/fuyu_data_extraction_rules";
   app.$["android:networkSecurityConfig"] = "@xml/fuyu_network_security_config";
-  app.$["android:usesCleartextTraffic"] = "false";
+  delete app.$["android:usesCleartextTraffic"];
   return androidManifest;
 }
 

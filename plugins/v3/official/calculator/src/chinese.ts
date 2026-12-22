@@ -60,7 +60,7 @@ function integerText(integer: string, digits: string, small: string[]): string {
 export function toRmbUpper(input: string): string | null {
   const split = splitDecimal(input);
   if (!split) return null;
-  const cents = Math.round(Number(`0.${split.fraction || "0"}`) * 100);
+  const cents = Number(split.fraction.slice(0, 2).padEnd(2, "0")) + (Number(split.fraction[2] ?? 0) >= 5 ? 1 : 0);
   let integer = split.integer;
   if (cents >= 100) integer = (BigInt(integer) + 1n).toString();
   const jiao = Math.floor((cents % 100) / 10);
@@ -74,7 +74,7 @@ export function toRmbUpper(input: string): string | null {
     if (fen > 0) out += `${UPPER_DIGITS[fen]}分`;
     else out += "整";
   }
-  return (split.negative ? "负" : "") + out;
+  return (split.negative && (hasInteger || cents > 0) ? "负" : "") + out;
 }
 
 function numberText(input: string, digits: string, small: string[], trimTen: boolean): string | null {

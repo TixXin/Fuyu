@@ -116,3 +116,10 @@ test("LyricLine only attaches island__lyric--center when centerLyric is enabled 
   assert.equal(registered({ showTitle: false }).props.className, "island__agent-session island__lyric island__lyric--center");
   assert.equal(registered({ showTitle: true }).props.className, "island__agent-session island__lyric");
 });
+
+test("at double speed the position and the word fill move twice as fast", () => {
+  const state = { positionMs: 10_000, durationMs: 60_000, updatedAt: 1000, playbackStatus: "playing", playbackRate: 2 };
+  assert.equal(playbackPosition(state, 3000), 14_000);
+  assert.equal(playbackPosition({ ...state, playbackRate: 0 }, 3000), 12_000);
+  assert.deepEqual(wordFill({ startMs: 3000, endMs: 4000, text: "x" }, 1000, 2), { delayMs: 1000, durationMs: 500 });
+});

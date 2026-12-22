@@ -182,6 +182,15 @@ async function runChecks() {
     await act(async () => { await emit("screenshot-text", english); });
     await wait(10);
     check(peek() === `已复制识别的文字：${english}` && called("ocr_language_status").length === 2, "It says so once; after that the text shows as usual without asking again");
+    await act(async () => { await emit("screenshot-text", " "); });
+    await wait(10);
+    check(peek() === "截图里没有识别到文字", "A picture without text says so while Windows can read text");
+    ocrStatus = { installed: [], latin: null, latinMissing: false };
+    for (const event of ["screenshot-text", "screenshot-translate"]) {
+      await act(async () => { await emit(event, ""); });
+      await wait(10);
+      check(peek()?.startsWith("认不了字：Windows 没装文字识别的语言"), `With no recognizer at all, ${event} says what is missing instead of blaming the picture`);
+    }
     await act(async () => { await emit("screenshot-translate", "你好"); });
     await wait(10);
     check(JSON.stringify(translated[0]) === JSON.stringify({ text: "你好" }) && peek() === "Hello world", "Translate sends the text to translator/v1 without a direction and shows the answer on one line");

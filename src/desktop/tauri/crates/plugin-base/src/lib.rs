@@ -1,5 +1,6 @@
 pub mod download;
 pub mod node;
+mod node_trust;
 pub mod patience;
 mod registry;
 pub mod rpc;
@@ -10,7 +11,7 @@ pub mod ts;
 mod unpack;
 
 pub use download::{import_node_archive, installed_node, prepare_node, ArchiveKind, Attempt, DownloadError, FailureCause, ImportError, NodeArchive, NodeDownload, Progress};
-pub use node::{find_node, FoundNode, NodeSearch, NodeVersion, MINIMUM_NODE};
+pub use node::{find_node, FoundNode, NodeSearch, NodeVersion, TriedNode, Unusable, MINIMUM_NODE};
 pub use plugin_base_macros::host_service;
 pub use patience::overloaded;
 pub use registry::{__private, duplicates, registrations, Registration, ServiceFailure};

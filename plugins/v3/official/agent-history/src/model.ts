@@ -70,8 +70,13 @@ export function dayKey(ms: number): string {
   return `${date.getFullYear()}-${month}-${day}`;
 }
 
+export function daysBefore(now: number, days: number): string {
+  const date = new Date(now);
+  return dayKey(new Date(date.getFullYear(), date.getMonth(), date.getDate() - days).getTime());
+}
+
 export function cutoffDay(now: number, retentionDays: number): string {
-  return dayKey(now - (retentionDays - 1) * 86_400_000);
+  return daysBefore(now, retentionDays - 1);
 }
 
 export function matchesQuery(record: HistoryRecord, keyword: string): boolean {

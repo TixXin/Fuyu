@@ -107,7 +107,7 @@ test("DrivePromptTracker stays quiet on startup, respects No until unplugged, an
   assert.equal(tracker.pending()?.driveId, usbB.id);
 });
 
-test("disk operations browse, sort, hide system files, rename, copy, cut, delete and enforce drive root confinement", () => {
+test("disk operations browse, sort, hide system files, rename, copy, cut, delete and enforce drive root confinement", async () => {
   const driveRoot = join(scratch, "usb-root");
   const outsideFile = join(scratch, "outside.txt");
   mkdirSync(join(driveRoot, "Photos"), { recursive: true });
@@ -131,22 +131,22 @@ test("disk operations browse, sort, hide system files, rename, copy, cut, delete
   assert.throws(() => renameEntryOnDisk(renamed, "../escape.txt", drives), /invalid-name/);
   assert.throws(() => renameEntryOnDisk(outsideFile, "hacked.txt", drives), /outside-drive/);
 
-  const copied = pasteEntryOnDisk({ mode: "copy", path: renamed, name: "readme.txt", isDir: false }, driveRoot, drives);
+  const copied = await pasteEntryOnDisk({ mode: "copy", path: renamed, name: "readme.txt", isDir: false }, driveRoot, drives);
   assert.equal(copied.endsWith("readme (1).txt"), true);
   assert.equal(readFileSync(copied, "utf8"), "hello");
 
-  const moved = pasteEntryOnDisk({ mode: "cut", path: copied, name: "readme (1).txt", isDir: false }, join(driveRoot, "Photos"), drives);
+  const moved = await pasteEntryOnDisk({ mode: "cut", path: copied, name: "readme (1).txt", isDir: false }, join(driveRoot, "Photos"), drives);
   assert.equal(existsSync(copied), false);
   assert.equal(existsSync(moved), true);
-  assert.throws(
+  await assert.rejects(
     () => pasteEntryOnDisk({ mode: "copy", path: join(driveRoot, "Photos"), name: "Photos", isDir: true }, join(driveRoot, "Photos"), drives),
     /into-self/,
   );
 
-  deleteEntryOnDisk(moved, drives);
+  await deleteEntryOnDisk(moved, drives);
   assert.equal(existsSync(moved), false);
-  assert.throws(() => deleteEntryOnDisk(driveRoot, drives), /cannot-modify-root/);
-  assert.throws(() => deleteEntryOnDisk(outsideFile, drives), /outside-drive/);
+  await assert.rejects(() => deleteEntryOnDisk(driveRoot, drives), /cannot-modify-root/);
+  await assert.rejects(() => deleteEntryOnDisk(outsideFile, drives), /outside-drive/);
   assert.deepEqual(openSpec("E:\\a.txt", "win32", true), { command: "explorer.exe", args: ["/select,E:\\a.txt"] });
   assert.deepEqual(openSpec("/Volumes/USB/a.txt", "darwin", true), { command: "open", args: ["-R", "/Volumes/USB/a.txt"] });
 });

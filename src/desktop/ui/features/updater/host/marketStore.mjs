@@ -17,6 +17,7 @@ import { originOf, pinMismatch, pinnedOrigin, sourceIdOfPlugin } from "./marketS
 import { firstPublishedAt, marketSince, packageIcon, packageReach, pluginCuration, pluginDesktopWidgets, pluginIcon, pluginKeywords, pluginKind, pluginScreenshots, pluginStats } from "./marketListing.mjs";
 import { installedSignatureView } from "./marketPackageSignature.mjs";
 import { readState } from "./marketState.mjs";
+import { pauseNotices } from "./marketUpdatePause.mjs";
 
 export { STATE_FILE, normalizeTrustedAuthors, readState, writeState } from "./marketState.mjs";
 
@@ -394,5 +395,6 @@ export function buildMarketSnapshot({ dataDir, pluginsDir, appVersion, platform,
     revocationWarning: state.revocationWarning ?? null,
     lastSource: lastSource ?? state.lastSource ?? null,
     autoUpdated: state.autoUpdated ?? null,
+    autoUpdatePaused: pauseNotices({ official: state, loaded: catalog?.loaded ?? [], installed: installedRaw, now: toTimestamp(now) }),
   };
 }

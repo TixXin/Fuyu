@@ -9,6 +9,7 @@ use super::hook_auth::{
     body_hash, hmac_sha256, reply_signature, request_signature, unix_seconds, verify, Rejection, SeenNonces, SignedRequest,
 };
 use super::http::{check_access, HttpRequest};
+use super::remote_hooks::outdated;
 use super::server::listen;
 use super::tests::TOKEN;
 
@@ -114,54 +115,15 @@ fn the_island_signs_its_reply_over_the_nonce_and_both_bodies() {
 }
 
 #[test]
-fn a_token_that_went_out_in_plain_text_is_replaced_at_the_next_start() {
-    use super::config::{load_config, note_plaintext_use, save_config};
-    let dir = std::env::temp_dir().join(format!("fuyu-approval-rotate-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("agent-approval.json");
-    std::fs::write(&path, format!(r#"{{"port":47831,"token":"{TOKEN}"}}"#)).unwrap();
-    let (fresh, changed) = load_config(&path).unwrap();
-    assert!(changed && fresh.signed_only, "a token from before signed hooks is replaced once");
-    assert_ne!(fresh.token, TOKEN);
-    assert_eq!(fresh.port, 47831);
-    save_config(&path, &fresh).unwrap();
-    assert_eq!(load_config(&path).unwrap(), (fresh.clone(), false), "a token only ever used for signing stays");
-    note_plaintext_use(&path).unwrap();
-    let (next, changed) = load_config(&path).unwrap();
-    assert!(changed && next.signed_only);
-    assert_ne!(next.token, fresh.token, "after a plain-text use the token is replaced");
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn only_a_local_bearer_request_counts_as_the_token_going_out_in_plain_text() {
-    let seen = SeenNonces::default();
-    let bearer = format!("Bearer {TOKEN}");
-    let local = check_access(&request(&[("authorization", &bearer)], BODY), TOKEN, 47830, &seen, 0).unwrap();
-    assert!(local.plaintext);
-    let remote_token = format!("Bearer {}", super::config::remote_token(TOKEN, "box"));
-    let remote = check_access(&request(&[("authorization", &remote_token), ("x-fuyu-remote", "box")], BODY), TOKEN, 47830, &seen, 0).unwrap();
-    assert!(!remote.plaintext);
-    let time = unix_seconds().to_string();
-    let signature = request_signature(TOKEN, NONCE, &time, PATH, BODY);
-    let headers = [("x-fuyu-nonce", NONCE), ("x-fuyu-time", time.as_str()), ("x-fuyu-signature", signature.as_str())];
-    assert!(!check_access(&request(&headers, BODY), TOKEN, 47830, &seen, unix_seconds()).unwrap().plaintext);
-}
-
-#[test]
-fn the_island_notes_a_plain_text_token_once() {
-    let (shared, port) = listen(0, TOKEN.into(), Duration::from_secs(5), Arc::new(|_| {})).unwrap();
-    let notes = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let counted = Arc::clone(&notes);
-    shared.on_plaintext(Box::new(move || {
-        counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-    }));
-    let post = || {
+fn a_remote_host_counts_as_outdated_until_its_hooks_sign() {
+    const HOST: &str = "hook-auth-test-box";
+    let (_shared, port) = listen(0, TOKEN.into(), Duration::from_secs(5), Arc::new(|_| {})).unwrap();
+    let token = super::config::remote_token(TOKEN, HOST);
+    let post = |auth: String| {
         let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
         write!(
             stream,
-            "POST {PATH} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {TOKEN}\r\nContent-Length: {}\r\n\r\n",
+            "POST {PATH} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-Fuyu-Remote: {HOST}\r\n{auth}Content-Length: {}\r\n\r\n",
             BODY.len()
         )
         .unwrap();
@@ -170,8 +132,12 @@ fn the_island_notes_a_plain_text_token_once() {
         stream.read_to_string(&mut answer).unwrap();
         answer
     };
-    assert!(post().starts_with("HTTP/1.1 200"));
-    assert!(post().starts_with("HTTP/1.1 200"));
-    assert!(shared.plaintext_seen());
-    assert_eq!(notes.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert!(post("Authorization: Bearer wrong\r\n".into()).starts_with("HTTP/1.1 401"));
+    assert!(!outdated(HOST), "a rejected request says nothing about the hooks");
+    assert!(post(format!("Authorization: Bearer {token}\r\n")).starts_with("HTTP/1.1 200"));
+    assert!(outdated(HOST));
+    let time = unix_seconds().to_string();
+    let signature = request_signature(&token, NONCE, &time, PATH, BODY);
+    assert!(post(format!("X-Fuyu-Nonce: {NONCE}\r\nX-Fuyu-Time: {time}\r\nX-Fuyu-Signature: {signature}\r\n")).starts_with("HTTP/1.1 200"));
+    assert!(!outdated(HOST));
 }

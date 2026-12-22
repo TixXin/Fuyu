@@ -1,6 +1,7 @@
 import { actionsV1, aiV1, clipboardV1, commandsV1, defineService, intentsV1, secretsV1, todosV1, translatorV1 } from "@fuyu/plugin-services";
+import { guardMethods, launchMarked, runOptionsFor, saveFromFor } from "./callers.mjs";
 import { availableHere, clipboardSpecOf, commandIdOf, commandTitleOf, entryOf, langOf } from "./entries.mjs";
-import { setupHintOf } from "./gate.mjs";
+import { contentPrint, setupHintOf } from "./gate.mjs";
 import { httpRequest } from "./http.mjs";
 import { createLauncher, createStateCache } from "./launch.mjs";
 import { startActionsMirror } from "./mirror.mjs";
@@ -64,8 +65,10 @@ export function apply(ctx) {
   });
   ctx.effect(() => () => launcher.cancelAll("the actions plugin stopped"), "actions.runs");
 
+  const launchFromEntry = launchMarked(launcher.launch, () => ctx.services.startedByUser());
+
   const fromClipboard = async (id, context) => {
-    const result = await launcher.launch(id, { input: context?.item?.text ?? "", surface: context?.surface === "selection" ? "selection" : "clipboard" });
+    const result = await launchFromEntry(id, { input: context?.item?.text ?? "", surface: context?.surface === "selection" ? "selection" : "clipboard" });
     if (result.state === "failed") throw new Error(`step ${result.error.step} (${result.error.type}): ${result.error.message}`);
     if (result.state !== "done") return { text: null };
     const shown = result.shown.at(-1);
@@ -79,7 +82,7 @@ export function apply(ctx) {
     if (record.summary.input === "text" && input.trim() === "") {
       input = (await services.clipboard.history({ limit: 1 }).catch(() => null))?.items?.[0]?.text ?? "";
     }
-    await launcher.launch(id, { input, surface: "hotkey" }).catch((error) => logger.warn(`${id} could not start: ${error?.code ?? "failed"}`));
+    await launchFromEntry(id, { input, surface: "hotkey" }).catch((error) => logger.warn(`${id} could not start: ${error?.code ?? "failed"}`));
   };
 
   const dropClip = (id) => {
@@ -149,6 +152,22 @@ export function apply(ctx) {
     });
   };
 
+  const distrustIfChanged = async (id, before, after) => {
+    if (before && contentPrint(before) === contentPrint(after)) return;
+    await state.update((next) => {
+      delete next.confirmed[id];
+    });
+  };
+
+  const markSavedBy = async (id, before, after, byPlugin) => {
+    if (before && contentPrint(before) === contentPrint(after)) return;
+    await state.update((next) => {
+      next.pluginSaved = { ...(next.pluginSaved ?? {}) };
+      if (byPlugin) next.pluginSaved[id] = true;
+      else delete next.pluginSaved[id];
+    });
+  };
+
   let mirrorTrigger = () => undefined;
   const changed = (ids) => {
     void provider?.emit("changed", { ids });
@@ -158,7 +177,7 @@ export function apply(ctx) {
   const scheduler = createActionScheduler({
     dataDir: ctx.dataDir,
     records,
-    launch: (id, options) => launcher.launch(id, options),
+    launch: (id, options) => launcher.launch(id, { ...options, byUser: true }),
     emitRun: (event) => void provider?.emit("run", event),
     onChanged: changed,
     log: (message) => logger.warn(message),
@@ -190,7 +209,7 @@ export function apply(ctx) {
 
   ctx.inject(["search.sources"], (inner) => {
     const api = inner.searchSources;
-    api.register(actionSearchSource({ records, ready: () => loaded, launch: (id, options) => launcher.launch(id, options), schedule: (callback, ms) => ctx.setTimeout(callback, ms) }));
+    api.register(actionSearchSource({ records, ready: () => loaded, launch: launchFromEntry, schedule: (callback, ms) => ctx.setTimeout(callback, ms) }));
     const off = ctx.services.get(actionsV1).on("changed", () => void api.changed(SEARCH_SOURCE));
     inner.effect(() => () => void off(), "actions.searchSources");
   });
@@ -213,20 +232,24 @@ export function apply(ctx) {
     return { names: [...record.summary.secrets], missing: record.missing ?? [...record.summary.secrets] };
   };
 
-  provider = ctx.services.provide(actionsV1, {
+  provider = ctx.services.provide(actionsV1, guardMethods({
     list: async () => {
       await loaded;
       await refreshMissing().catch(() => undefined);
       return { actions: [...records.values()].map(entryOf), broken };
     },
     get: async (params) => entryOf(await known(params, "get")),
-    save: async (params) => {
+    save: async (params, caller) => {
       await loaded;
       if (!isObject(params) || !isObject(params.doc)) throw actionError("bad-params", "actions/v1.save needs { doc }");
-      if (params.from !== undefined && !SAVE_SOURCES.includes(params.from)) throw actionError("bad-params", `actions/v1.save takes from: ${SAVE_SOURCES.join(", ")}`);
+      const { from, untrusted } = saveFromFor(params, caller);
+      if (from !== undefined && !SAVE_SOURCES.includes(from)) throw actionError("bad-params", `actions/v1.save takes from: ${SAVE_SOURCES.join(", ")}`);
+      const before = isObject(params.doc) && typeof params.doc.id === "string" ? records.get(params.doc.id)?.doc : undefined;
       const saved = await store.save(params.doc);
-      if (params.from === "market") await fromMarket(saved.doc.id);
-      else if (params.from !== undefined) await markImported(saved.doc.id, params.from);
+      if (untrusted) await distrustIfChanged(saved.doc.id, before, saved.doc);
+      await markSavedBy(saved.doc.id, before, saved.doc, untrusted);
+      if (from === "market") await fromMarket(saved.doc.id);
+      else if (from !== undefined) await markImported(saved.doc.id, from);
       const record = recordOf(saved);
       register(record);
       scheduler.resync();
@@ -251,9 +274,9 @@ export function apply(ctx) {
       if (removed || record) changed([id]);
       return { removed: removed || Boolean(record) };
     },
-    run: async (params) => {
+    run: async (params, caller) => {
       await loaded;
-      return launcher.launch(idOf(params, "run"), isObject(params) ? params : {});
+      return launcher.launch(idOf(params, "run"), runOptionsFor(params, caller));
     },
     setEnabled: async (params) => {
       const record = await known(params, "setEnabled");
@@ -327,7 +350,7 @@ export function apply(ctx) {
       await loaded;
       return scheduler.runNow(idOf(params, "runSchedule"));
     },
-  });
+  }));
 
   const mirror = startActionsMirror(ctx, {
     list: async () => {
@@ -340,7 +363,9 @@ export function apply(ctx) {
     },
     save: async (doc) => {
       await loaded;
+      const before = typeof doc?.id === "string" ? records.get(doc.id)?.doc : undefined;
       const saved = await store.save(doc);
+      await distrustIfChanged(saved.doc.id, before, saved.doc);
       const record = recordOf(saved);
       register(record);
       scheduler.resync();

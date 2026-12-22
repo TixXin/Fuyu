@@ -30,6 +30,13 @@ impl Default for FileShelfOptions {
 }
 
 impl FileShelfOptions {
+    pub fn before_settings() -> Self {
+        Self {
+            max_items: MAX_MAX_ITEMS,
+            ..Self::default()
+        }
+    }
+
     pub fn normalized(mut self) -> Self {
         self.max_items = self.max_items.clamp(MIN_MAX_ITEMS, MAX_MAX_ITEMS);
         self

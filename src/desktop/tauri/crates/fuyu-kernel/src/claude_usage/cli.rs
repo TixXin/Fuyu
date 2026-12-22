@@ -25,19 +25,20 @@ const SEARCH_DEPTH: usize = 5;
 const SESSION_ENV: [&str; 5] = ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_SSE_PORT"];
 
 pub(super) fn fetch(home_dir: &Path, proxy: Option<&str>) -> Option<Result<Limits, FetchError>> {
-    let mut last = None;
+    let mut failure: Option<FetchError> = None;
     for binary in candidates(home_dir) {
         match query(&binary, proxy) {
             Ok(limits) => return Some(Ok(limits)),
-            Err(error) => last = Some(Err(error)),
+            Err(error) if failure.as_ref().is_none_or(|known| known.kind != UsageErrorKind::NoCredentials) => failure = Some(error),
+            Err(_) => {}
         }
     }
-    last
+    failure.map(Err)
 }
 
 fn candidates(home_dir: &Path) -> Vec<PathBuf> {
     let mut found: Vec<PathBuf> = crate::shell_hooks::current().find_command("claude").into_iter().collect();
-    if let Some(bundled) = bundled(&crate::agent_status::claude_desktop_dir(home_dir).join("claude-code")) {
+    if let Some(bundled) = bundled(home_dir) {
         if !found.contains(&bundled) {
             found.push(bundled);
         }
@@ -45,9 +46,11 @@ fn candidates(home_dir: &Path) -> Vec<PathBuf> {
     found
 }
 
-pub(super) fn bundled(root: &Path) -> Option<PathBuf> {
-    let mut versions: Vec<(Vec<u64>, PathBuf)> = fs::read_dir(root)
-        .ok()?
+pub(super) fn bundled(home_dir: &Path) -> Option<PathBuf> {
+    let mut versions: Vec<(Vec<u64>, PathBuf)> = crate::agent_status::claude_desktop_dirs(home_dir)
+        .into_iter()
+        .filter_map(|dir| fs::read_dir(dir.join("claude-code")).ok())
+        .flatten()
         .flatten()
         .filter_map(|entry| Some((version(&entry.file_name().to_string_lossy())?, entry.path())))
         .collect();
@@ -155,10 +158,14 @@ pub(super) fn answer(line: &str) -> Option<Result<Limits, FetchError>> {
     }
     let limits = &response["response"]["rate_limits"];
     if !limits.is_object() {
-        return Some(Err(FetchError::new(
-            UsageErrorKind::LoginRequired,
-            "Claude Code has no plan usage to show: it is not signed in with a Claude plan, or its nonessential traffic is turned off.",
-        )));
+        return Some(Err(if response["response"]["rate_limits_available"] == false {
+            FetchError::new(UsageErrorKind::NoCredentials, "Claude Code is not signed in with a Claude plan.")
+        } else {
+            FetchError::new(
+                UsageErrorKind::Network,
+                "Claude Code is signed in but could not read the plan usage: it cannot reach Anthropic, or its nonessential traffic is turned off.",
+            )
+        }));
     }
     Some(source::parse_api_usage(&limits.to_string()))
 }

@@ -37,20 +37,31 @@ fn sample_window(label: &str, layer: &str, visible: bool) -> PluginWindowInfo {
     }
 }
 
-#[test]
-fn default_capability_covers_plugin_window_labels() {
-    let raw = include_str!("../../capabilities/default.json");
+fn capability(raw: &str) -> (Vec<String>, Vec<String>) {
     let parsed: serde_json::Value = serde_json::from_str(raw).unwrap();
-    let windows = parsed["windows"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|entry| entry.as_str())
-        .collect::<Vec<_>>();
+    let strings = |key: &str| {
+        parsed[key].as_array().unwrap().iter().filter_map(|entry| entry.as_str().map(str::to_owned)).collect::<Vec<_>>()
+    };
+    (strings("windows"), strings("permissions"))
+}
+
+#[test]
+fn plugin_windows_get_their_own_narrow_capability() {
     let pattern = format!("{WINDOW_PREFIX}*");
-    assert!(windows.contains(&pattern.as_str()));
-    assert!(parsed["permissions"].as_array().unwrap().iter().any(|entry| entry.as_str() == Some("core:window:allow-close")));
-    assert!(parsed["permissions"].as_array().unwrap().iter().any(|entry| entry.as_str() == Some("core:window:allow-start-dragging")));
+    let (default_windows, _) = capability(include_str!("../../capabilities/default.json"));
+    assert!(!default_windows.contains(&pattern));
+    let (windows, permissions) = capability(include_str!("../../capabilities/plugin-window.json"));
+    assert_eq!(windows, vec![pattern]);
+    for needed in ["core:window:allow-start-dragging", "core:event:allow-listen"] {
+        assert!(permissions.contains(&needed.to_owned()), "{needed} is missing");
+    }
+    for permission in &permissions {
+        assert!(permission.starts_with("core:"), "{permission} reaches a plugin beyond core");
+        assert!(!permission.starts_with("core:event:allow-emit"), "{permission} lets plugin code forge events");
+        assert_ne!(permission, "core:default");
+        assert_ne!(permission, "core:window:allow-close", "closing takes a label, so plugin code could close the island");
+        assert_ne!(permission, "core:event:default");
+    }
 }
 
 #[test]

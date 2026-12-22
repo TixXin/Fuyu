@@ -409,8 +409,7 @@ fn place_windows(app: &AppHandle, monitors: &[Monitor]) -> Result<(), String> {
         let (name, wanted) = (label(index), placement(monitor));
         rebuild_if_moved(app, &name, wanted);
         let window = overlay_window(app, &name, monitor)?;
-        screen::set_window_size(&window, screen::monitor_size(monitor))?;
-        screen::set_window_position(&window, screen::monitor_origin(monitor))?;
+        super::pin::set_frame(&window, (wanted.0, wanted.1, wanted.2, wanted.3))?;
         let mut placed = placed();
         placed.retain(|(placed_name, _)| placed_name != &name);
         placed.push((name, wanted));
@@ -676,14 +675,30 @@ pub(crate) fn id() -> Option<u64> {
     session().as_ref().map(|session| session.id)
 }
 
+fn take(id: u64) -> Option<Session> {
+    session().take_if(|session| session.id == id)
+}
+
+pub(super) fn end_unless_long(app: &AppHandle, id: u64) {
+    let closed = super::long::unless_running(|| take(id)).flatten();
+    if closed.is_some() {
+        finish(app, closed);
+    }
+}
+
 pub(crate) fn end_if(app: &AppHandle, id: u64) {
-    if self::id() == Some(id) {
-        end(app);
+    let closed = take(id);
+    if closed.is_some() {
+        finish(app, closed);
     }
 }
 
 pub(crate) fn end(app: &AppHandle) {
     let closed = session().take();
+    finish(app, closed);
+}
+
+fn finish(app: &AppHandle, closed: Option<Session>) {
     let ended = closed.is_some();
     CAPTURED.notify_all();
     if let Some(closed) = closed {

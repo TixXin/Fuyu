@@ -3,7 +3,7 @@ use std::{fs, path::Path};
 use serde_json::{json, Value};
 
 use super::claude_compat;
-use super::claude_hooks::{install_claude_code_hook_events, uninstall_nested_json_hooks};
+use super::claude_hooks::{install_claude_code_hook_events, read_json_config, uninstall_nested_json_hooks};
 use super::droid::{home, SPEC};
 use super::harness::HookEnv;
 use super::hooks_state::{hook_entries_state, HookInstallState};
@@ -29,13 +29,7 @@ pub fn install(env: &HookEnv) -> Result<(), String> {
 
 pub fn install_into(dir: &Path, entries: Vec<(&'static str, Value)>) -> Result<(), String> {
     let (path, nested) = target(dir);
-    let mut config = match fs::read_to_string(&path) {
-        Ok(content) if !content.trim().is_empty() => serde_json::from_str::<Value>(&content)
-            .map_err(|error| format!("Failed to parse Droid {}: {error}", file_name(&path)))?,
-        Ok(_) => json!({}),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => json!({}),
-        Err(error) => return Err(format!("Failed to read Droid {}: {error}", file_name(&path))),
-    };
+    let mut config = read_json_config(&path, &format!("Droid {}", file_name(&path)))?;
     let root = config
         .as_object_mut()
         .ok_or_else(|| format!("Droid {} must contain a JSON object.", file_name(&path)))?;
@@ -94,7 +88,7 @@ pub fn check(env: &HookEnv) -> HookInstallState {
 
 pub fn state_in(dir: &Path, entries: &[(&'static str, Value)]) -> HookInstallState {
     let (path, nested) = target(dir);
-    let Some(config) = fs::read_to_string(path).ok().and_then(|content| serde_json::from_str::<Value>(&content).ok()) else {
+    let Some(config) = fs::read_to_string(path).ok().and_then(|content| serde_json::from_str::<Value>(content.trim_start_matches('\u{feff}')).ok()) else {
         return HookInstallState::NotInstalled;
     };
     hook_entries_state(if nested { &config["hooks"] } else { &config }, entries)

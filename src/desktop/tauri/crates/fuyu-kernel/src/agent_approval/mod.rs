@@ -17,6 +17,7 @@ pub mod lane_file;
 pub mod opencode;
 pub mod question;
 pub mod queue;
+pub mod remote_hooks;
 mod rule_text;
 pub mod server;
 pub mod session_allow;
@@ -126,12 +127,7 @@ pub fn init_service(env: ServiceEnv) -> Result<(), String> {
         lane_file::prune_dead(&home);
     }
     let path = env.config_path;
-    let (mut saved, mut changed) = config::load_config(&path)?;
-    let own_port = (env.resolve_port)(saved.port, config::PREFERRED_PORT);
-    if own_port != saved.port {
-        saved.port = own_port;
-        changed = true;
-    }
+    let saved = config::renew_config(&path, |port| (env.resolve_port)(port, config::PREFERRED_PORT))?;
     let app_dir = path.parent().map(PathBuf::from);
     let on_notification = env.on_notification;
     let notify: server::Notify = Arc::new(move |event| {
@@ -158,15 +154,6 @@ pub fn init_service(env: ServiceEnv) -> Result<(), String> {
         }
     });
     let shared = server::new_shared_for(env.audience, WAIT_LIMIT, notify);
-    let exposed_path = path.clone();
-    shared.on_plaintext(Box::new(move || {
-        if let Err(error) = config::note_plaintext_use(&exposed_path) {
-            eprintln!("{error}");
-        }
-    }));
-    if changed {
-        config::save_config(&path, &saved)?;
-    }
     let grants_path = path
         .parent()
         .map_or_else(|| PathBuf::from(grants::GRANTS_FILE_NAME), |dir| dir.join(grants::GRANTS_FILE_NAME));
@@ -210,7 +197,6 @@ fn listen_on(service: &Service, listener: server::Listener) -> server::Listener 
         let moved = config::ApprovalConfig {
             port: listener.port(),
             token: service.token.clone(),
-            signed_only: !service.shared.plaintext_seen(),
         };
         if let Err(error) = config::save_config(&service.path, &moved) {
             eprintln!("{error}");

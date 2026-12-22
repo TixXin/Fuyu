@@ -15,6 +15,7 @@ import {
   type PushKindName,
 } from "./prefs.ts";
 import {
+  createHideBodySwitch,
   notifyBackgroundApprovals,
   PREFS_VERSION_V2,
   runPresentedCleanup,
@@ -36,6 +37,7 @@ const RENEW_CHECK_MS = 6 * 60 * 60 * 1000;
 
 export function createPushController(deps: ControllerDeps) {
   const { connection, system, prefs, app } = deps;
+  const hideBodySwitch = createHideBodySwitch(deps);
   const listeners = new Set<() => void>();
   const epochs = new Map<string, number>();
   const offs = new Map<string, Array<() => void>>();
@@ -368,6 +370,9 @@ export function createPushController(deps: ControllerDeps) {
       if (app.state() === "active" && online(target.desktopId)) {
         presence(target.desktopId, true, true);
       }
+    },
+    async setHideBody(on: boolean): Promise<boolean> {
+      return isDemo() ? false : hideBodySwitch(on);
     },
     async setKeepAlive(on: boolean): Promise<EnableResult> {
       if (isDemo() || !deps.keepAlive) return "unavailable";

@@ -4,7 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { parseArgs } from "../../../scripts/heavy/heavy.mjs";
-import { acquire, canRun, laneOf, readSlots, sameLane, slotCount, targetRootOf, waitingNote } from "../../../scripts/heavy/queue.mjs";
+import { acquireBrowsers } from "../../../scripts/heavy/browsers.mjs";
+import { acquire, canRun, laneOf, loadLimit, readSlots, sameLane, slotCount, targetRootOf, waitingNote } from "../../../scripts/heavy/queue.mjs";
 
 const scratch = () => mkdtempSync(path.join(os.tmpdir(), "heavy-"));
 
@@ -140,4 +141,47 @@ test("a job waits while another job holds its lane, and does not hold up other l
 
 test("a lane is busy while an earlier ticket of the same lane still waits", () => {
   assert.equal(canRun({ slots: 2, held: 0, ahead: 0, laneBusy: true }), false);
+});
+
+test("memory that macOS can hand out counts, not only the pages that are wholly free", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "heavy-available-"));
+  const { freemem } = os;
+  const { availableMemory } = process;
+  os.freemem = () => 0.9 * 1024 ** 3;
+  process.availableMemory = () => 8 * 1024 ** 3;
+  try {
+    const budget = { cpuBudget: 8, ramBudgetGB: 18, minFreeRamGB: 4 };
+    const stop = () => { throw new Error("still waiting"); };
+    const base = { dir, budget, cost: { cpu: 2, ramGB: 1.5 }, sleep: stop, log: () => {} };
+    const first = acquire({ ...base, label: "first" });
+    acquire({ ...base, label: "second" })();
+    first();
+    const browsers = acquireBrowsers({ label: "pages", want: 3, dir, cap: 5, sleep: stop, log: () => {} });
+    assert.equal(browsers.granted, 3);
+    browsers.release();
+  } finally {
+    os.freemem = freemem;
+    process.availableMemory = availableMemory;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a loaded Mac starts nothing more while a job runs, and always starts the first", () => {
+  assert.equal(loadLimit({}, { platform: "darwin", cpus: 10 }), 15);
+  assert.equal(loadLimit({ FUYU_HEAVY_MAX_LOAD: "24" }, { platform: "darwin", cpus: 10 }), 24);
+  assert.equal(loadLimit({ FUYU_HEAVY_MAX_LOAD: "0" }, { platform: "darwin", cpus: 10 }), null);
+  assert.equal(loadLimit({}, { platform: "win32", cpus: 20 }), null);
+  const dir = mkdtempSync(path.join(os.tmpdir(), "heavy-load-"));
+  try {
+    const notes = [];
+    const stop = () => { throw new Error("still waiting"); };
+    const base = { dir, slots: 3, maxLoad: 15, sleep: stop, log: (line) => notes.push(line) };
+    const first = acquire({ ...base, label: "first", readLoad: () => 40 });
+    assert.throws(() => acquire({ ...base, label: "second", readLoad: () => 15 }), /still waiting/);
+    assert.match(notes.at(-1), /等负载回落/);
+    acquire({ ...base, label: "third", readLoad: () => 14.9 })();
+    first();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

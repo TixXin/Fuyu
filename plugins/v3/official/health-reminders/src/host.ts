@@ -20,7 +20,7 @@ import {
   type ReminderKind,
 } from "./model.ts";
 import { readSettings, readState, writeSettings, writeState } from "./storage.ts";
-import { COMMAND_TITLES, NOTICE_ACTIONS, text } from "./text.ts";
+import { COMMAND_TITLES, NOTICE_ACTIONS, snoozedKind, text } from "./text.ts";
 
 export const name = "@fuyu/health-reminders";
 export const inject = ["clients", "commands", "messages/v1"];
@@ -38,13 +38,6 @@ function isReminderKind(value: unknown): value is ReminderKind {
   return value === "sedentary" || value === "water" || value === "eyeCare";
 }
 
-function kindFromSource(source: string): ReminderKind | null {
-  if (source.endsWith(":sedentary")) return "sedentary";
-  if (source.endsWith(":water")) return "water";
-  if (source.endsWith(":eyeCare")) return "eyeCare";
-  return null;
-}
-
 export function apply(ctx: Context) {
   bindLocale(ctx);
   const messages = ctx.services.get(messagesV1);
@@ -52,7 +45,7 @@ export function apply(ctx: Context) {
   const stateFile = join(ctx.dataDir, "state.json");
 
   let settings = readSettings(configFile);
-  let state = readState(stateFile, Date.now());
+  let state = readState(stateFile, Date.now(), settings.sedentary.idleResetMinutes);
   let lastSavedAt = Date.now();
   let idleAvailable: boolean | null = null;
   let idleSinceMs: number | null = null;
@@ -338,17 +331,17 @@ export function apply(ctx: Context) {
     }
   }
 
-  messages.on("action", ({ pluginId, source, action }) => {
+  messages.on("action", ({ pluginId, action }) => {
     if (pluginId !== name) return;
-    const fromSource = kindFromSource(source);
+    const snoozed = snoozedKind(action);
     if (NOTICE_ACTIONS.stand.includes(action as (typeof NOTICE_ACTIONS.stand)[number])) {
       onStand();
     } else if (NOTICE_ACTIONS.drink.includes(action as (typeof NOTICE_ACTIONS.drink)[number])) {
       onLogWater(1);
     } else if (NOTICE_ACTIONS.eyeRestDone.includes(action as (typeof NOTICE_ACTIONS.eyeRestDone)[number])) {
       onCompleteEyeRest();
-    } else if (fromSource && NOTICE_ACTIONS.snoozePrefixes.some((prefix) => action.startsWith(prefix))) {
-      onSnooze(fromSource);
+    } else if (snoozed) {
+      onSnooze(snoozed);
     }
   });
 

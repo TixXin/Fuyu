@@ -1,11 +1,12 @@
 import { join } from "node:path";
 import { commandsV1 } from "../services.mjs";
-import { PEER_WINDOW } from "../protocol.mjs";
 import { pluginId } from "./clients.mjs";
 import { CommandViews } from "./command-views-host.mjs";
 import { applyOverride, readOverrides, writeOverrides } from "./keybinding-overrides.mjs";
 import { assertSafeKey } from "./object-keys.mjs";
+import { runForUser } from "./origin.mjs";
 import { entryOf, installInjectableAccessor } from "./owner.mjs";
+import { assertFuyuWindow, assertMayDrive } from "./service-callers.mjs";
 import { serviceError } from "./services.mjs";
 import { SOURCE } from "./sources.mjs";
 import { INTERNAL } from "./status.mjs";
@@ -65,9 +66,9 @@ export class Commands {
         list: () => this.list(),
         run: (params, caller) => this.run(params, caller),
         setKeybinding: (params, caller) => this.setKeybinding(params, caller),
-        view: (params) => this.views.view(params),
-        action: (params) => this.views.action(params),
-        closeView: (params) => this.views.closeView(params),
+        view: (params, caller) => this.views.view(params, caller),
+        action: (params, caller) => this.views.action(params, caller),
+        closeView: (params, caller) => this.views.closeView(params, caller),
       });
     }
     const offStatus = ctx.on("internal/status", () => {
@@ -86,13 +87,10 @@ export class Commands {
 
   attach(rpc) {
     this.rpc = rpc;
-    rpc.handle("hotkey", (params) =>
-      this.run({
-        plugin: params?.pluginId ?? params?.plugin,
-        command: params?.command,
-        args: params?.args,
-      }),
-    );
+    rpc.handle("hotkey", (params) => {
+      const target = { plugin: params?.pluginId ?? params?.plugin, command: params?.command, args: params?.args };
+      return runForUser(() => this.run(target));
+    });
   }
 
   register(ctx, commandId, handler, meta) {
@@ -271,7 +269,7 @@ export class Commands {
     if (typeof plugin !== "string" || !plugin || typeof command !== "string" || !command) {
       throw serviceError("bad-params", "commands.run needs { plugin, command }");
     }
-    if (caller?.window === PEER_WINDOW && caller.plugin !== plugin) throw serviceError("forbidden", "a plugin installed by hand can only run its own commands", { plugin, command });
+    assertMayDrive(this.ctx, caller, plugin, command);
     let entry = this.registered.get(plugin)?.get(command);
     const waking = entry ? null : this.activate?.(plugin, command);
     if (waking) {
@@ -293,7 +291,7 @@ export class Commands {
   }
 
   async setKeybinding(params = {}, caller = null) {
-    if (caller && (caller.plugin || !caller.window)) throw serviceError("forbidden", "only Fuyu's own windows can change keybindings");
+    assertFuyuWindow(caller, "keybindings");
     const { plugin, command, keybinding } = params ?? {};
     if (typeof plugin !== "string" || !plugin || typeof command !== "string" || !command) {
       throw serviceError("bad-params", "commands.setKeybinding needs { plugin, command, keybinding }");

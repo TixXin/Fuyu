@@ -65,6 +65,38 @@ fn a_pause_is_cut_out_of_the_video() {
 }
 
 #[test]
+fn a_night_asleep_is_cut_out_instead_of_filled_with_the_last_picture() {
+    let hours = 8 * 3600 * 1000 * MS;
+    let mut pacer = pacer();
+    pacer.push("a", START);
+    pacer.skip_sleep(START);
+    pacer.next(START);
+    pacer.skip_sleep(START + 100 * MS);
+    let woke = START + 100 * MS + hours;
+    pacer.skip_sleep(woke);
+    assert_eq!(pacer.timeline(woke), Some(100 * MS));
+    assert_eq!(pacer.next(woke), Step::Wait(Some(200 * MS)));
+    pacer.push("b", woke + 150 * MS);
+    assert_eq!(pacer.next(woke + 150 * MS), Step::Write("b", 250 * MS));
+}
+
+#[test]
+fn a_slow_moment_is_kept_and_a_pause_across_a_sleep_is_cut_only_once() {
+    let mut pacer = pacer();
+    pacer.push("a", START);
+    pacer.skip_sleep(START);
+    pacer.next(START);
+    pacer.skip_sleep(START + 5000 * MS);
+    assert_eq!(pacer.timeline(START + 5000 * MS), Some(5000 * MS));
+    pacer.pause(START + 5000 * MS);
+    let woke = START + 5000 * MS + 60_000 * MS;
+    pacer.skip_sleep(woke);
+    pacer.resume(woke);
+    pacer.skip_sleep(woke + 10 * MS);
+    assert_eq!(pacer.timeline(woke + 10 * MS), Some(5010 * MS));
+}
+
+#[test]
 fn the_newest_frame_is_written_when_stopping() {
     let mut pacer = pacer();
     pacer.push("a", START);
@@ -288,6 +320,15 @@ mod delivery {
 
         let short_full = validate_trim_range(0.0, 0.1, 0.1).unwrap();
         assert!(short_full.is_full());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_recording_on_a_network_share_is_copied_by_a_path_other_programs_can_open() {
+        use super::super::delivery::plain_path;
+        assert_eq!(plain_path(r"\\?\UNC\nas\Videos\a.mp4"), r"\\nas\Videos\a.mp4");
+        assert_eq!(plain_path(r"\\?\D:\Videos\a.mp4"), r"D:\Videos\a.mp4");
+        assert_eq!(plain_path(r"D:\Videos\a.mp4"), r"D:\Videos\a.mp4");
     }
 
     #[test]

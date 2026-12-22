@@ -17,6 +17,7 @@ export type BookmarkFile = { browser: Browser; profile: string; path: string };
 
 export const BROWSERS: readonly Browser[] = ["chrome", "edge", "brave"];
 export const MAX_ROWS = 300;
+const MAX_LIST_BYTES = 800_000;
 
 const ROOT_DIRS: Readonly<Record<Browser, { mac: string[]; windows: string[] }>> = {
   chrome: { mac: ["Google", "Chrome"], windows: ["Google", "Chrome", "User Data"] },
@@ -54,7 +55,7 @@ export function parseBookmarks(text: string, file: Omit<BookmarkFile, "path">): 
   const found: Bookmark[] = [];
   const walk = (node: RawNode, folder: string[], depth: number) => {
     if (!node || typeof node !== "object" || depth > 40) return;
-    if (node.type === "url" && typeof node.url === "string" && /^https?:/i.test(node.url)) {
+    if (node.type === "url" && typeof node.url === "string" && isWebLink(node.url)) {
       const id = String(node.guid ?? node.id ?? node.url);
       found.push({ id: `${file.browser}:${file.profile}:${id}`, title: typeof node.name === "string" && node.name ? node.name : node.url, url: node.url, folder, browser: file.browser, profile: file.profile, addedAt: chromeTime(node.date_added) });
       return;
@@ -65,6 +66,14 @@ export function parseBookmarks(text: string, file: Omit<BookmarkFile, "path">): 
   };
   for (const root of Object.values(data?.roots ?? {})) walk(root, [], 0);
   return found;
+}
+
+function isWebLink(value: string): boolean {
+  try {
+    return /^https?:$/.test(new URL(value).protocol);
+  } catch {
+    return false;
+  }
 }
 
 export function hostOf(url: string): string {
@@ -126,10 +135,25 @@ function listItem(bookmark: Bookmark, locale: Locale): ViewListItem {
   };
 }
 
+function fitRows(bookmarks: readonly Bookmark[], locale: Locale): { bookmark: Bookmark; item: ViewListItem }[] {
+  const rows: { bookmark: Bookmark; item: ViewListItem }[] = [];
+  const encoder = new TextEncoder();
+  let left = MAX_LIST_BYTES;
+  for (const bookmark of bookmarks) {
+    if (rows.length === MAX_ROWS) break;
+    const item = listItem(bookmark, locale);
+    const size = encoder.encode(JSON.stringify(item)).length;
+    if (size > left) continue;
+    left -= size;
+    rows.push({ bookmark, item });
+  }
+  return rows;
+}
+
 export function listView(bookmarks: readonly Bookmark[], query: string, locale: Locale, files: number): ListView {
   const text = TEXT[locale];
-  const matched = searchBookmarks(bookmarks, query).slice(0, MAX_ROWS);
-  const browsers = BROWSERS.filter((browser) => matched.some((bookmark) => bookmark.browser === browser));
+  const rows = fitRows(searchBookmarks(bookmarks, query), locale);
+  const browsers = BROWSERS.filter((browser) => rows.some(({ bookmark }) => bookmark.browser === browser));
   return {
     type: "list",
     navigationTitle: text.title,
@@ -137,7 +161,7 @@ export function listView(bookmarks: readonly Bookmark[], query: string, locale: 
     sections: browsers.map((browser) => ({
       id: browser,
       title: text.browsers[browser],
-      items: matched.filter((bookmark) => bookmark.browser === browser).map((bookmark) => listItem(bookmark, locale)),
+      items: rows.filter(({ bookmark }) => bookmark.browser === browser).map(({ item }) => item),
     })),
     emptyView: files === 0 ? { title: text.noBrowser, description: text.noBrowserHint, icon: "star" } : { title: query.trim() ? text.noMatch : text.empty, icon: "search" },
   };

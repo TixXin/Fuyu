@@ -1,0 +1,58 @@
+use super::{allows, is_plugin_window, PLUGIN_WINDOW_COMMANDS};
+
+macro_rules! command_names {
+    ($($command:path),* $(,)?) => {
+        vec![$({
+            let _ = $command;
+            stringify!($command).rsplit("::").next().unwrap_or_default().trim().to_string()
+        }),*]
+    };
+}
+
+#[test]
+fn plugin_windows_only_reach_the_commands_their_shell_uses() {
+    for command in [
+        "get_clipboard_history",
+        "export_clipboard_history",
+        "screenshot_history",
+        "set_plugin_trusted",
+        "save_settings_changes",
+        "read_settings_file",
+        "tray_menu_action",
+        "quit_island",
+    ] {
+        assert!(!allows("plugin-window-1", command), "{command} should be refused in a plugin window");
+        assert!(allows("main", command));
+        assert!(allows("settings", command));
+    }
+    for command in PLUGIN_WINDOW_COMMANDS {
+        assert!(allows("plugin-window-7", command));
+    }
+}
+
+#[test]
+fn only_plugin_window_labels_are_restricted() {
+    assert!(is_plugin_window("plugin-window-1"));
+    assert!(!is_plugin_window("plugin-try-1"));
+    assert!(!is_plugin_window("desktop-widgets-1"));
+    assert!(!is_plugin_window("main"));
+}
+
+#[test]
+fn every_allowed_command_is_a_registered_command() {
+    let mut names = command_names![
+        crate::plugin_kernel::window_ipc::close_plugin_window,
+        crate::mail::copy_message_text,
+        crate::plugin_kernel::builtins::get_builtin_plugins,
+        crate::platform_support::get_platform_support,
+        crate::plugin_kernel::get_plugin_host_connection,
+        crate::system::accent_color::get_windows_accent_color,
+        crate::settings_window::open_settings_window,
+        crate::custom_fonts::read_custom_font_file,
+        crate::home_dir::commands::report_frontend_error,
+    ];
+    names.sort();
+    let mut allowed = PLUGIN_WINDOW_COMMANDS.iter().map(|name| (*name).to_string()).collect::<Vec<_>>();
+    allowed.sort();
+    assert_eq!(names, allowed);
+}

@@ -51,6 +51,7 @@ const DEV_MENU_PATTERNS = [
   /exp\+fuyu-mobile/i,
   /expo-development-client/i,
   /RCTDevMenu/i,
+  /_expo\._tcp/i,
 ];
 
 export function readMobileReleaseConfig(appConfigText) {

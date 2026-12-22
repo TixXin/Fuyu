@@ -2,7 +2,7 @@ import type { Context } from "@fuyu/plugin-base";
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { ClockIcon, CloseIcon, FileSearchIcon, FolderIcon, SearchIcon, SettingsIcon } from "./icons.tsx";
 import { islandApi } from "./island-api.ts";
-import { IDLE_INSTALL, METHODS, extensionOf, fileKindOf, shortenFolder, type FileHit } from "./model.ts";
+import { IDLE_INSTALL, METHODS, enterTarget, extensionOf, fileKindOf, shortenFolder, type FileHit } from "./model.ts";
 import { Notice } from "./notice.tsx";
 import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import { PAGE_TITLE, text } from "./text.ts";
@@ -106,6 +106,7 @@ export default function apply(ctx: Context) {
     };
 
     const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+      if (event.nativeEvent.isComposing || event.keyCode === 229) return;
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
         if (hits.length === 0) return;
@@ -115,7 +116,7 @@ export default function apply(ctx: Context) {
       }
       if (event.key === "Enter") {
         event.preventDefault();
-        const target = activeIndex >= 0 ? hits[activeIndex] : undefined;
+        const target = enterTarget(hits, activeIndex, query, result);
         if (target) void act(target, event.ctrlKey || event.metaKey);
         return;
       }

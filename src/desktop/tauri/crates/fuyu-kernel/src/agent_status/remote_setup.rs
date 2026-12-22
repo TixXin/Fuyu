@@ -114,8 +114,9 @@ pub fn write_script_at(file: &str, shown: &str, text: &str) -> Result<String, St
         return Err(format!("{shown} holds the line {END_OF_TEXT}"));
     }
     let body = text.strip_suffix('\n').unwrap_or(text);
+    let shown = format!("'{}'", shown.replace('\'', "'\\''"));
     Ok(format!(
-        "set -e\numask 077\nf={file}\nif [ -L \"$f\" ]; then echo \"{shown} is a symlink to $(readlink \"$f\"); the island does not change it\" >&2; exit 4; fi\nmkdir -p \"$(dirname \"$f\")\"\n\
+        "set -e\numask 077\nf={file}\nif [ -L \"$f\" ]; then printf '%s is a symlink to %s; the island does not change it\\n' {shown} \"$(readlink \"$f\")\" >&2; exit 4; fi\nmkdir -p \"$(dirname \"$f\")\"\n\
          cat > \"$f.fuyu-tmp\" <<'{END_OF_TEXT}'\n{body}\n{END_OF_TEXT}\n\
          cat \"$f.fuyu-tmp\" > \"$f\"\nrm -f \"$f.fuyu-tmp\"\n"
     ))
@@ -338,5 +339,22 @@ mod tests {
         assert!(script.contains("cat \"$f.fuyu-tmp\" > \"$f\""));
         assert!(script.starts_with("set -e\numask 077\n"));
         assert!(write_script(".claude/CLAUDE.md", "a\nFUYU_ISLAND_END_OF_TEXT\nb").is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_path_shown_in_the_symlink_warning_is_printed_and_never_run() {
+        let dir = std::env::temp_dir().join(format!("fuyu-remote-setup-link-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::os::unix::fs::symlink("/elsewhere", dir.join("link")).unwrap();
+        let ran = dir.join("ran");
+        let shown = format!("~/x$(touch {})'`touch {}`", ran.display(), ran.display());
+        let script = write_script_at(&format!("'{}'", dir.join("link").display()), &shown, "text\n").unwrap();
+        let output = std::process::Command::new("sh").arg("-c").arg(&script).output().unwrap();
+        assert_eq!(output.status.code(), Some(4));
+        assert!(!ran.exists(), "the shown path ran as a command");
+        assert!(String::from_utf8_lossy(&output.stderr).starts_with(&format!("{shown} is a symlink to /elsewhere")));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

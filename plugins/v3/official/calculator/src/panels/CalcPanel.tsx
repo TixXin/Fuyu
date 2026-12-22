@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { convertCurrency } from "../currency.ts";
 import { tryEvaluate } from "../expr.ts";
 import { formatAmount, formatNumber, formatPlain } from "../format.ts";
-import { pushHistory } from "../model.ts";
+import { historyExpr, pushHistory } from "../model.ts";
 import { currencyName, unitName } from "../names.ts";
 import { parseQuery, type Query, type Target } from "../query.ts";
 import { text } from "../text.ts";
@@ -53,7 +53,7 @@ export function CalcPanel({ api, host }: { api: PrefsApi; host: Context["host"] 
     if (value === null || !Number.isFinite(value)) return;
     const plain = formatPlain(value, digits);
     if (plain === expr.trim()) return;
-    api.update({ history: pushHistory(history, `${expr.trim()} = ${plain}`), fields: { "calc.expr": plain, "calc.ans": plain } });
+    api.update({ history: pushHistory(history, `${expr.trim()} = ${plain}`), fields: { "calc.expr": plain, "calc.ans": String(value) } });
     setCursor(-1);
   };
 
@@ -81,7 +81,7 @@ export function CalcPanel({ api, host }: { api: PrefsApi; host: Context["host"] 
     if (history.length === 0) return;
     const next = Math.max(-1, Math.min(history.length - 1, cursor + step));
     setCursor(next);
-    api.setField("calc.expr", next < 0 ? "" : history[next].split(" = ")[0]);
+    api.setField("calc.expr", next < 0 ? "" : historyExpr(history[next]));
   };
 
   let answer = null;
@@ -137,7 +137,7 @@ export function CalcPanel({ api, host }: { api: PrefsApi; host: Context["host"] 
               </button>
             </div>
             {history.map((entry) => (
-              <button key={entry} type="button" className="fuyu-calc__history-item" title={entry} onClick={() => setExpr(entry.split(" = ")[0])}>
+              <button key={entry} type="button" className="fuyu-calc__history-item" title={entry} onClick={() => setExpr(historyExpr(entry))}>
                 {entry}
               </button>
             ))}

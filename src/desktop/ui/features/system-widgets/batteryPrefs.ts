@@ -53,12 +53,12 @@ export function normalizeBatteryHistory(value: unknown, now = Date.now()): Batte
 export function appendBatterySample(
   history: readonly BatteryPoint[],
   sample: BatteryPoint,
-): BatteryPoint[] {
+): readonly BatteryPoint[] {
   const cutoff = sample.at - MAX_AGE_MS;
   const fresh = history.filter((point) => point.at >= cutoff && point.at <= sample.at);
   const last = fresh[fresh.length - 1];
   if (last && last.level === sample.level && last.pluggedIn === sample.pluggedIn && sample.at - last.at < MIN_GAP_MS) {
-    return fresh;
+    return fresh.length === history.length ? history : fresh;
   }
   return [...fresh, sample].slice(-MAX_POINTS);
 }

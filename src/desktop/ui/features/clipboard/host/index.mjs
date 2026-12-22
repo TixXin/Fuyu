@@ -2,6 +2,7 @@ import { clipboardActionsV1, clipboardV1 } from "@fuyu/plugin-services";
 import { createClipboardActionSeam } from "./actionSeam.mjs";
 import { clipboardActionsService } from "./actionService.mjs";
 import { clipboardSearchSource } from "./searchSource.mjs";
+import { PASTE_PERMISSION, READ_PERMISSION, requireClipboardGrant } from "./readGate.mjs";
 import {
   copyImageParamsOf,
   removeParamsOf,
@@ -207,7 +208,7 @@ export function apply(ctx) {
         }),
     );
   ctx.inject(["search.sources"], (inner) => {
-    inner.searchSources.register(clipboardSearchSource(history));
+    inner.searchSources.register(clipboardSearchSource(history, (caller) => requireClipboardGrant(ctx, caller, READ_PERMISSION, "history")));
   });
 
   const clipboardProvider = ctx.services.provide(clipboardV1, {
@@ -215,15 +216,19 @@ export function apply(ctx) {
       const limit = limitOf(params);
       const images = imagesOf(params);
       const includeRich = includeRichOf(params);
+      await requireClipboardGrant(ctx, caller, READ_PERMISSION, "history");
       if (includeRich) checkRichPermission(ctx, caller);
       return history(limit, images, includeRich);
     },
-    image: async (params) =>
-      serviceImage(
-        await ctx.rust.call("clipboard.image", imageParamsOf(params)).catch((error) => {
+    image: async (params, caller) => {
+      const validated = imageParamsOf(params);
+      await requireClipboardGrant(ctx, caller, READ_PERMISSION, "image");
+      return serviceImage(
+        await ctx.rust.call("clipboard.image", validated).catch((error) => {
           throw fromRust(error);
         }),
-      ),
+      );
+    },
     copyText: async (params) => {
       const { text } = copyParamsOf(params);
       await ctx.rust.call("clipboard.copyText", { text }).catch((error) => {
@@ -231,8 +236,9 @@ export function apply(ctx) {
       });
       return { ok: true };
     },
-    pasteText: async (params) => {
+    pasteText: async (params, caller) => {
       const { text, enter } = pasteParamsOf(params);
+      await requireClipboardGrant(ctx, caller, PASTE_PERMISSION, "pasteText");
       await ctx.rust.call("clipboard.pasteText", { text, enter }).catch((error) => {
         throw fromRust(error);
       });

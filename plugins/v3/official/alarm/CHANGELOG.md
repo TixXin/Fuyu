@@ -1,5 +1,17 @@
 # 更新记录 · Changelog
 
+## 1.2.5
+
+- 闹钟弹窗上的按钮现在有用了：可以直接「贪睡」或「关闭响铃」。以前只有一个写着英文 snooze 的按钮，点了没有反应，闹钟继续响。
+- 几个闹钟互不影响：关掉或贪睡一个闹钟，不再取消另一个闹钟的贪睡。
+- 关掉闹钟的开关时，正在响的铃声和它的贪睡一起停；只响一次的闹钟响过后在同一分钟里重新打开，不会马上又响一遍。
+- 电脑只睡了一分多钟、正好盖过闹钟那一分钟时，也会提示错过的闹钟。
+
+- The buttons on an alarm's notice now work: snooze it or dismiss it right there. It used to show a single "snooze" button that did nothing while the alarm kept ringing.
+- Alarms no longer affect each other: dismissing or snoozing one keeps another one's snooze.
+- Switching an alarm off also stops its ringing and its snooze, and a one-time alarm switched back on within the minute it rang no longer rings again at once.
+- A sleep of just over a minute that covers the alarm's minute is now reported as a missed alarm.
+
 ## 1.2.4
 
 - 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题，并按实际用到的接口与权限修正最低版本要求（>=0.3.11）。

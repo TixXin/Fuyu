@@ -1,4 +1,5 @@
 import { clampDesktopWidgetPosition } from "./model.ts";
+import { matchMonitorKey } from "./monitorMatch.ts";
 import type { DesktopMonitorInfo, DesktopWidgetItem, DesktopWidgetsSettings } from "./types.ts";
 
 export function resolveWidgetMonitorKey(
@@ -8,8 +9,8 @@ export function resolveWidgetMonitorKey(
 ): string | null {
   const preferred = item.monitorKey ?? fallbackMonitorKey;
   if (monitors.length === 0) return preferred;
-  const connected = new Set(monitors.map((monitor) => monitor.key));
-  if (preferred && connected.has(preferred)) return preferred;
+  const matched = matchMonitorKey(preferred, monitors.map((monitor) => monitor.key));
+  if (matched) return matched;
   return monitors.find((monitor) => monitor.isPrimary)?.key ?? monitors[0].key;
 }
 
@@ -23,6 +24,25 @@ export function widgetsForMonitor(
   return visible.filter(
     (item) => resolveWidgetMonitorKey(item, settings.monitorKey, monitors) === canvasMonitorKey,
   );
+}
+
+export function isOnHomeMonitor(
+  item: Pick<DesktopWidgetItem, "monitorKey">,
+  fallbackMonitorKey: string | null,
+  canvasMonitorKey: string | null,
+  monitors: readonly Pick<DesktopMonitorInfo, "key">[],
+): boolean {
+  if (!canvasMonitorKey) return true;
+  const preferred = item.monitorKey ?? fallbackMonitorKey;
+  return (matchMonitorKey(preferred, monitors.map((monitor) => monitor.key)) ?? preferred) === canvasMonitorKey;
+}
+
+export function monitorKeyForCopy(
+  item: Pick<DesktopWidgetItem, "monitorKey">,
+  fallbackMonitorKey: string | null,
+  canvasMonitorKey: string | null,
+): string | null {
+  return item.monitorKey ? canvasMonitorKey ?? item.monitorKey : fallbackMonitorKey;
 }
 
 export function requestedMonitorKeys(settings: DesktopWidgetsSettings): string[] {

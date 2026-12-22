@@ -100,6 +100,7 @@ test("isolation: process starts on demand, runs in its own OS process, unloads o
   assert.deepEqual(isolatedNote.params.plugins, ["@ann/heavy"]);
 
   const issued = await main.call("isolated.issue", { plugin: "@ann/heavy" });
+  assert.equal(issued.version, "1.0.0", "Rust keeps the count of hung starts per plugin version");
   const sub = launch(space.dir, ["--tier", "process", "--plugin", "@ann/heavy", "--peer-rpc", "--peer-token", issued.token]);
   sub.onRequest(async (method, params) => {
     if (method === "isolated.call") return main.call("isolated.rpc", { token: issued.token, method: params?.method, params: params?.params });

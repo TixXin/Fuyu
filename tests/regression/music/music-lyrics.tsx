@@ -14,6 +14,7 @@ import { MediaWaveform } from "../../../src/desktop/ui/features/media/MediaWavef
 import { coverAccentVariables, useCoverColor } from "../../../src/desktop/ui/features/media/useCoverColor";
 import { contrastRatio, rgbToHex } from "../../../src/desktop/ui/features/media/coverColor";
 import { runLyricsHandoffChecks } from "./lyrics-handoff-checks";
+import { runSourceListChecks } from "./source-list-checks";
 import { INITIAL_MOCK_AUDIO_OUTPUTS, runAudioOutputChecks } from "./audio-output-checks";
 import { animationsDone, until } from "../shared/pollUntil";
 
@@ -35,6 +36,7 @@ const resetAudioOutputs = () => {
   audioOutputs = INITIAL_MOCK_AUDIO_OUTPUTS.map((device) => ({ ...device }));
 };
 mockIPC((command, payload) => {
+  if (command === "get_media_source_app") return (payload as { source: string }).source === "com.example.player" ? { name: "示例播放器", icon: null } : { name: null, icon: null };
   if (command === "get_system_levels") return { volume: 0.65, muted: false, brightness: 0.8, brightnessSettable: true };
   if (command === "get_audio_outputs") return audioOutputs.map((device) => ({ ...device }));
   if (command === "set_default_audio_output") {
@@ -276,6 +278,11 @@ try {
   check(estimate()?.textContent?.startsWith("播放器不报告进度") && !estimate()!.querySelector(".music-player__estimate-link"), "不是网易云时不提 InfLink-rs");
   await render(track("晴天", 6000));
   check(picks().length === 0 && !estimate(), "播放器报告进度时歌词不能点，也没有估算提示");
+
+  const unknown = "com.example.player";
+  await render({ ...track("晴天", 6000), sourceApp: unknown, activeSessionId: unknown, sessions: [{ id: unknown, label: unknown, playing: true }] });
+  check(await until(() => document.querySelector(".music-player__artist")?.textContent === "周杰伦 · 示例播放器"), "认不出的播放器在音乐页和换歌提示一样显示应用名，不显示包名");
+  await runSourceListChecks(check, unknown);
 
   localStorage.removeItem("fuyu-lyrics-offsets");
   localStorage.removeItem("fuyu-lyrics-source-offsets");

@@ -73,6 +73,7 @@ pub struct CategoryStatus {
 pub enum ConfirmReason {
     ManyDeletions,
     RemoteCleared,
+    EncryptionRemoved,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -230,6 +231,15 @@ impl SyncStatus {
                 self.phase = SyncPhase::NeedsConfirm;
                 self.confirm = Some(SyncConfirm {
                     reason: ConfirmReason::RemoteCleared,
+                    category: None,
+                    removed: 0,
+                    total: 0,
+                });
+            }
+            RoundResult::EncryptionRemoved => {
+                self.phase = SyncPhase::NeedsConfirm;
+                self.confirm = Some(SyncConfirm {
+                    reason: ConfirmReason::EncryptionRemoved,
                     category: None,
                     removed: 0,
                     total: 0,

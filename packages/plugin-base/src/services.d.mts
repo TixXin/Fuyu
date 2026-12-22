@@ -449,7 +449,7 @@ export type PluginWindowsMethods = {
 };
 
 export type PluginWindowsEvents = {
-  changed: { items: PluginWindowState[]; rules?: { id: string } & PluginWindowRules };
+  changed: { plugin: string; items: PluginWindowState[]; rules?: { id: string } & PluginWindowRules };
 };
 
 export declare const pluginWindowsV1: ServiceDefinition<PluginWindowsMethods, PluginWindowsEvents, {}>;

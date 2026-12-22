@@ -40,18 +40,20 @@ function useWatched<T>(watching: boolean, read: () => Promise<T>, subscribe: (ha
     return () => {
       didCancel = true;
       unlisten?.();
+      setValue(idle);
     };
-  }, [read, subscribe, watching]);
+  }, [idle, read, subscribe, watching]);
   return watching ? value : idle;
 }
 
 type GameModeActions = {
   mode: IslandMode;
   isTucked: boolean;
+  autoTucked: boolean;
   previewActive?: boolean;
   onTaskbar?: boolean;
   collapseIsland: () => void;
-  tuckIsland: () => void;
+  autoTuck: () => void;
   revealIsland: () => void;
 };
 
@@ -59,7 +61,7 @@ export type GameModeView = GameModeEffects & { hideTuckStrip: boolean };
 
 export function useGameMode(
   settings: GameModeSettings,
-  { mode, isTucked, previewActive = false, onTaskbar = false, collapseIsland, tuckIsland, revealIsland }: GameModeActions,
+  { mode, isTucked, autoTucked, previewActive = false, onTaskbar = false, collapseIsland, autoTuck, revealIsland }: GameModeActions,
 ): GameModeView {
   const watchWindow = settings.maximizedAutoTuck === true || settings.browserAutoTuck === true;
   const fullscreen = useWatched(
@@ -91,11 +93,12 @@ export function useGameMode(
       tuck: effects.tuck,
       mode,
       isTucked,
+      autoTucked,
     });
     tuckStateRef.current = state;
-    if (action === "tuck") tuckIsland();
+    if (action === "tuck") autoTuck();
     else if (action === "reveal") revealIsland();
-  }, [effects.tuck, isTucked, mode, revealIsland, tuckIsland]);
+  }, [autoTuck, autoTucked, effects.tuck, isTucked, mode, revealIsland]);
 
   return { ...effects, hideTuckStrip };
 }

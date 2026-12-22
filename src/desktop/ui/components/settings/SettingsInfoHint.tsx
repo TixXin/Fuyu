@@ -2,6 +2,7 @@ import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, use
 import { createPortal } from "react-dom";
 import { Info } from "lucide-react";
 import { useTranslation } from "../../i18n";
+import { isImeKey } from "../../lib/imeKey";
 import { SettingsDisabledContext } from "./SettingsGroup";
 import "./SettingsInfoHint.css";
 
@@ -67,7 +68,9 @@ export function SettingsInfoHint({ content, label }: { content: ReactNode; label
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") closeNow();
+      if (event.key !== "Escape" || isImeKey(event)) return;
+      event.preventDefault();
+      closeNow();
     };
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target;

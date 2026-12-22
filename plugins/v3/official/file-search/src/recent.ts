@@ -6,7 +6,7 @@ import { splitPath, type FileHit } from "./model.ts";
 const IGNORED = new Set(["desktop.ini", ".ds_store", ".localized"]);
 const isIgnored = (lower: string) => IGNORED.has(lower) || (lower.startsWith("thumbs.") && lower.endsWith("db"));
 const COMMON_SUBDIRS = ["Desktop", "Downloads", "Documents"] as const;
-const MAX_PER_DIR = 40;
+const MAX_PER_DIR = 5000;
 
 // eslint-disable-next-line fuyu/review-sensitive -- recent files are read from Desktop, Downloads and Documents
 export function commonFolders(home: string = homedir()): string[] {

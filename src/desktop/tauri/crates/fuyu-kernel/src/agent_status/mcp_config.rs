@@ -199,7 +199,7 @@ fn is_fuyu_table(line: &str) -> bool {
 }
 
 fn strip_codex(content: &str) -> String {
-    let managed = remove_hook_blocks(content, CODEX_BLOCK_BEGIN, CODEX_BLOCK_END);
+    let managed = remove_hook_blocks(content, CODEX_BLOCK_BEGIN, CODEX_BLOCK_END, is_fuyu_table);
     let mut kept = Vec::new();
     let mut skipping = false;
     for line in managed.split_inclusive('\n') {

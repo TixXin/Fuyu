@@ -25,6 +25,7 @@ test("bad owners, names, repositories and the official scope are refused before 
   assert.throws(() => normalizeOptions({ name: "x" }), /owner/);
   assert.throws(() => normalizeOptions({ owner: "-ann" }), /owner/);
   assert.throws(() => normalizeOptions({ owner: "ann", name: "Big Name" }), /name/);
+  assert.throws(() => normalizeOptions({ owner: "ann", name: "clock." }), /not ending in/);
   assert.throws(() => normalizeOptions({ owner: "ann", repository: "not a repo" }), /repository/);
   assert.throws(() => normalizeOptions({ owner: "ann", repository: "github:bob/clock" }), /scope @ann must be the repository owner/);
   assert.throws(() => normalizeOptions({ owner: "fuyu" }), /reserved/);
@@ -91,6 +92,10 @@ test("the command line writes the project, refuses a folder that is not empty, a
   assert.ok(existsSync(join(cwd, "clock", "src", "host.ts")));
   assert.match(lines.join("\n"), /Created @ann\/clock in clock/);
   assert.match(lines.join("\n"), /npm install/);
+  assert.match(lines.join("\n"), /^ {2}cd clock$/m);
+  lines.length = 0;
+  assert.equal(await main(["my plugins/时钟 一", "--owner", "ann", "--name", "clock"], io), 0);
+  assert.match(lines.join("\n"), /^ {2}cd (["']).*时钟 一\1$/m);
   writeFileSync(join(cwd, "taken"), "");
   assert.throws(() => scaffold({ owner: "ann", dir: cwd }), /is not empty/);
   lines.length = 0;

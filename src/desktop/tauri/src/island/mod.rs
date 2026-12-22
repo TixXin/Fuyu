@@ -46,9 +46,10 @@ pub(crate) mod passthrough;
 mod plugin_requests;
 #[cfg(windows)]
 pub(crate) mod position_guard;
+mod position_screen;
 pub(crate) mod screen;
-#[cfg(target_os = "macos")]
-mod screen_watch;
+#[cfg(any(windows, target_os = "macos"))]
+pub(crate) mod screen_watch;
 #[cfg(target_os = "macos")]
 pub(crate) mod space_switch;
 pub(crate) mod stage_fit;
@@ -75,7 +76,7 @@ use std::{
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
 use geometry::{
-    grown_collapsed_height, max_collapsed_width, max_expanded_height, max_expanded_width, monitor_for_island_position,
+    grown_collapsed_height, max_collapsed_width, max_expanded_height, max_expanded_width,
     out_at_top_after, should_apply_stage_geometry, stage_geometry_synced, stage_room, COLLAPSED_ISLAND_HEIGHT,
     MAX_ADJUSTED_COLLAPSED_WIDTH, MAX_CORNER_RADIUS, MIN_ADJUSTED_COLLAPSED_WIDTH,
     MIN_COLLAPSED_ISLAND_WIDTH, MIN_CORNER_RADIUS, MIN_EXPANDED_ISLAND_HEIGHT, MIN_PREVIEW_ISLAND_WIDTH,
@@ -218,16 +219,6 @@ pub fn set_island_interaction(
     let window = main_window(&app)?;
     let mode = IslandMode::from_value(&mode)?;
     let previous_state = read_window_state();
-    let restored_custom_position = if previous_state.should_restore_custom_position() {
-        custom_position.filter(|position| {
-            monitor_for_island_position(&window, *position)
-                .ok()
-                .flatten()
-                .is_some()
-        })
-    } else {
-        previous_state.custom_position
-    };
     let (room_width, room_height) = stage_room(&window);
     let taskbar_supported = taskbar::supported();
     let state = mutate_window_state(|state| {
@@ -276,9 +267,7 @@ pub fn set_island_interaction(
             state.preview_height = PREVIEW_ISLAND_HEIGHT;
         }
         state.notch_ring_extra = notch::notch_ring_extra(notch_ring_extra);
-        if state.should_restore_custom_position() {
-            state.custom_position = restored_custom_position;
-        }
+        state.custom_position = state.restored_position(custom_position);
         state.position_hydrated = true;
         state.glass_enabled = glass_enabled.unwrap_or(false);
         state.glass_hidden = glass_hidden.unwrap_or(false);

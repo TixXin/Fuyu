@@ -68,3 +68,17 @@ export function confirmCodes(phone) {
     if (phone.snapshot().codePending) phone.answerCheckCode(true);
   });
 }
+
+export async function waitFor(check, timeoutMs = 5000) {
+  const started = Date.now();
+  for (;;) {
+    const value = check();
+    if (value) return value;
+    if (Date.now() - started > timeoutMs) throw new Error(`timed out after ${timeoutMs} ms`);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+export function waitForBothCodes(phone, computerAsked, timeoutMs = 5000) {
+  return waitFor(() => computerAsked() && phone.snapshot().checkCode, timeoutMs);
+}

@@ -65,13 +65,13 @@ export function gameModeEffects(
 export type GameTuckState = {
   tuck: boolean;
   mode: IslandMode;
-  tuckedByGame: boolean;
 };
 
 export type GameTuckInput = {
   tuck: boolean;
   mode: IslandMode;
   isTucked: boolean;
+  autoTucked: boolean;
 };
 
 export type GameTuckAction = "tuck" | "reveal" | "none";
@@ -79,35 +79,17 @@ export type GameTuckAction = "tuck" | "reveal" | "none";
 export const INITIAL_GAME_TUCK_STATE: GameTuckState = {
   tuck: false,
   mode: "collapsed",
-  tuckedByGame: false,
 };
 
 export function nextGameTuckAction(
   prev: GameTuckState,
-  input: GameTuckInput,
+  { tuck, mode, isTucked, autoTucked }: GameTuckInput,
 ): { action: GameTuckAction; state: GameTuckState } {
-  if (input.tuck) {
-    const entered = !prev.tuck;
-    const collapsedFromExpanded = prev.mode === "expanded" && input.mode === "collapsed";
-    if (!input.isTucked && (entered || collapsedFromExpanded)) {
-      return {
-        action: "tuck",
-        state: { tuck: true, mode: "collapsed", tuckedByGame: true },
-      };
-    }
-    return {
-      action: "none",
-      state: { tuck: true, mode: input.mode, tuckedByGame: input.isTucked ? prev.tuckedByGame : false },
-    };
+  if (!tuck) return { action: autoTucked ? "reveal" : "none", state: { tuck, mode } };
+  const entered = !prev.tuck;
+  const collapsedFromExpanded = prev.mode === "expanded" && mode === "collapsed";
+  if (!isTucked && !autoTucked && (entered || collapsedFromExpanded)) {
+    return { action: "tuck", state: { tuck, mode: "collapsed" } };
   }
-  if (prev.tuck && prev.tuckedByGame && input.isTucked) {
-    return {
-      action: "reveal",
-      state: { tuck: false, mode: input.mode, tuckedByGame: false },
-    };
-  }
-  return {
-    action: "none",
-    state: { tuck: false, mode: input.mode, tuckedByGame: false },
-  };
+  return { action: "none", state: { tuck, mode } };
 }

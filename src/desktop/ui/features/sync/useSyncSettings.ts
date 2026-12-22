@@ -6,6 +6,7 @@ import {
   pickSyncFolder,
   revealSyncFolder,
   setSyncConfig,
+  setSyncLan,
   setSyncWebdav,
   stopSync,
   syncNow,
@@ -143,6 +144,10 @@ export function useSyncSettings(): SyncController {
     if (activeSyncBackend(status) === "webdav" && status.webdav) {
       const { url, username } = status.webdav;
       await runBusy(() => setSyncWebdav({ url, username, password: null, categories, optionalGroups }));
+      return;
+    }
+    if (activeSyncBackend(status) === "lan") {
+      await runBusy(() => setSyncLan(categories, optionalGroups));
       return;
     }
     const folder = activeSyncBackend(status) === "folder" ? status.folder : null;

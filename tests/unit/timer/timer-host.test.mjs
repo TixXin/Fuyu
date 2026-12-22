@@ -239,12 +239,12 @@ test("bad parameters get the service's error codes and change nothing", async ()
   assert.equal(timerStatus(host).state, "running");
 });
 
-test("a data file that cannot be read starts empty and says why", async () => {
+test("a data file that cannot be read starts empty when its backup is damaged too, and says why", async () => {
   const dir = space();
   const first = await open(dir);
   await window(first).call("start", { kind: "stopwatch" });
   await first.stop();
-  writeFileSync(dataFile(dir), "{ not json");
+  for (const file of [dataFile(dir), `${dataFile(dir)}.bak`]) writeFileSync(file, "{ not json");
   const host = await open(dir);
   assert.equal(timerStatus(host).state, "running");
   assert.deepEqual((await window(host).call("list")).timers, []);

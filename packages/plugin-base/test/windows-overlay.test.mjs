@@ -42,6 +42,8 @@ function createMockRpc() {
   };
 }
 
+const setRulesFromSettings = (host, params) => host.serviceHub.callFromWindow({ service: "plugin-windows/v1", method: "setRules", params }, "settings");
+
 test("ctx.windows enforces windows:above-fullscreen permission, validates opacity/anchor/interactiveRects, and propagates advanced properties", async () => {
   const rpc = createMockRpc();
   const made = workspace({
@@ -142,7 +144,7 @@ test("ctx.windows enforces windows:above-fullscreen permission, validates opacit
     },
   });
   await globalThis.fullWindows.update("prompter", { interactiveRects: rects });
-  await winService.setRules({ id: "@ann/full", disallowAlwaysOnTop: true, disallowClickThrough: true });
+  await setRulesFromSettings(host, { id: "@ann/full", disallowAlwaysOnTop: true, disallowClickThrough: true });
   const [guarded] = (await winService.list({ id: "@ann/full" })).items;
   assert.equal(guarded.aboveFullscreen, false);
   assert.equal(guarded.alwaysOnTop, false);

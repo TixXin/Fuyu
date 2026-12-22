@@ -9,8 +9,10 @@ import { connection } from "../src/core/connection.ts";
 import { startLocalCache } from "../src/core/localCache.ts";
 import { useConnection } from "../src/core/useConnection.ts";
 import { watchNetwork } from "../src/core/network.ts";
+import { clearShelfCache } from "../src/core/phoneFiles.ts";
 import { quickRepliesStore } from "../src/core/quickRepliesStore.ts";
 import { startSendQueue } from "../src/core/sendQueue.ts";
+import { startShelfCleanup } from "../src/core/shelfCleanup.ts";
 import { pushController } from "../src/push/index.ts";
 import { liveActivityManager } from "../src/push/liveActivity.ts";
 import { registerKeepAliveTask } from "../src/push/keepAlive.ts";
@@ -21,6 +23,7 @@ import { DemoShell } from "../src/ui/home/DemoBanner.tsx";
 import { RootErrorBoundary } from "../src/ui/RootErrorBoundary.tsx";
 import { useDesktopJellySync } from "../src/ui/jelly/useDesktopJellySync.ts";
 import { PermissionPrompt } from "../src/ui/notifications/PermissionPrompt.tsx";
+import { PrivacyCover } from "../src/ui/PrivacyCover.tsx";
 import { useStatusAnnouncements } from "../src/ui/useStatusAnnouncements.ts";
 
 installForegroundHandler();
@@ -40,6 +43,7 @@ export default function RootLayout() {
     startLocalCache();
     startSendQueue();
     void quickRepliesStore.load();
+    const stopShelfCleanup = startShelfCleanup({ clear: clearShelfCache, onForget: (listener) => connection.onForget(listener), pairedCount: () => connection.snapshot().computers.length });
     const subscription = AppState.addEventListener("change", (state) => {
       const active = state === "active";
       if (!active) biometricApproval.invalidate();
@@ -49,6 +53,7 @@ export default function RootLayout() {
     return () => {
       subscription.remove();
       stopNetwork();
+      stopShelfCleanup();
     };
   }, []);
   return (
@@ -79,6 +84,7 @@ export default function RootLayout() {
         </RootErrorBoundary>
       </DemoShell>
       {demo ? null : <PermissionPrompt />}
+      <PrivacyCover />
     </SafeAreaProvider>
   );
 }

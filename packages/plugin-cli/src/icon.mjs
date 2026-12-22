@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { isSafeRelativePath } from "@fuyu/plugin-manifest";
-import { BuildError } from "./errors.mjs";
+import { BuildError, UsageError } from "./errors.mjs";
+import { parseManifestText } from "./manifest-text.mjs";
 import { findGlyph, glyphFromSvg, searchGlyphs } from "./icon/glyphs.mjs";
 import { assessTone, normalizeColor } from "./icon/tones.mjs";
 
@@ -21,7 +22,7 @@ export function renderIcon({ body, color }) {
 
 function readPackage(dir) {
   try {
-    return JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+    return parseManifestText(readFileSync(join(dir, "package.json"), "utf8"));
   } catch {
     return null;
   }
@@ -45,8 +46,8 @@ export async function icon(dir, options = {}) {
   const root = resolve(dir);
   const appKey = options.appKey ?? "fuyu";
   const color = normalizeColor(options.color);
-  if (!color) throw new BuildError(`--color must be a colour such as #f08a24, got ${JSON.stringify(options.color ?? "")}`);
-  if (typeof options.glyph !== "string" || options.glyph.trim() === "") throw new BuildError("--glyph must be a lucide icon name such as alarm-clock, or an .svg file with your own drawing");
+  if (!color) throw new UsageError(`--color must be a colour such as #f08a24, got ${JSON.stringify(options.color ?? "")}`);
+  if (typeof options.glyph !== "string" || options.glyph.trim() === "") throw new UsageError("--glyph must be a lucide icon name such as alarm-clock, or an .svg file with your own drawing");
   const pkg = readPackage(root);
   const declared = pkg?.[appKey]?.icon;
   let target = options.out;

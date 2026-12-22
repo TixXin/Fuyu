@@ -8,7 +8,8 @@ import { DEFAULT_MEDIA_STATE, isSameMediaState } from "./mediaState";
 import { playbackPosition } from "./lyrics/lrc";
 import { alignClock, clockPosition, hasTimeline, holdIntentTimeline, keepIslandTimeline, NO_CLOCK, settleClockAt, startClockAt, type TrackClock } from "./trackClock";
 import { useMediaSessionChanges } from "./useMediaSessionChanges";
-import { pickEffectiveMediaTarget } from "./sourcePriority";
+import { followPlayed, pickEffectiveMediaTarget } from "./sourcePriority";
+import { createRefreshQueue } from "./refreshQueue.ts";
 import { useMusicSourcePriority } from "./useMusicSourcePriority";
 
 const FALLBACK_POLL_MS = 60_000;
@@ -24,10 +25,8 @@ export function useMediaState(enabled = true) {
   const mediaStateRef = useRef(mediaState);
   mediaStateRef.current = mediaState;
   const mediaTargetRef = useRef<string | null>(null);
-  const isRefreshingMediaState = useRef(false);
   const isRunningMediaCommand = useRef(false);
   const trackClock = useRef<TrackClock>(NO_CLOCK);
-  const pendingChanges = useRef<MediaSessionChange[]>([]);
   const mediaPlaybackIntent = useRef<{
     status: MediaPlaybackStatus;
     expiresAt: number;
@@ -36,14 +35,7 @@ export function useMediaState(enabled = true) {
   const { musicSourcePriority, reorderMusicSource, removeMusicSource } =
     useMusicSourcePriority(mediaState.sessions);
 
-  const refreshMediaState = useCallback(async function refresh(change?: MediaSessionChange): Promise<void> {
-    if (isRefreshingMediaState.current) {
-      if (change) pendingChanges.current.push(change);
-      return;
-    }
-
-    isRefreshingMediaState.current = true;
-
+  const [refreshMediaState] = useState(() => createRefreshQueue<MediaSessionChange>(async (change) => {
     try {
       const nextMediaState = await getMediaState(
         mediaTargetRef.current ?? undefined,
@@ -72,7 +64,7 @@ export function useMediaState(enabled = true) {
           ? startClockAt(trackClock.current, untimed, playing, event.at, now)
           : settleClockAt(trackClock.current, untimed, playing, event ? event.at : now, now);
       const timeline = untimed
-        ? { positionMs: clockPosition(trackClock.current, now), updatedAt: now, positionEstimate: trackClock.current.fromStart ? "timed" as const : "unsure" as const }
+        ? { positionMs: clockPosition(trackClock.current, now), updatedAt: now, playbackRate: 1, positionEstimate: trackClock.current.fromStart ? "timed" as const : "unsure" as const }
         : {};
 
       const audioActive = audioPeakStore.mergeSnapshot(
@@ -100,12 +92,8 @@ export function useMediaState(enabled = true) {
       console.error("Failed to read media state", error);
       audioPeakStore.set(0);
       setMediaState(DEFAULT_MEDIA_STATE);
-    } finally {
-      isRefreshingMediaState.current = false;
-      const next = pendingChanges.current.shift();
-      if (next) void refresh(next);
     }
-  }, []);
+  }));
 
   const runMediaCommand = useCallback(
     async (command: MediaCommand) => {
@@ -118,6 +106,9 @@ export function useMediaState(enabled = true) {
       const isTrackChange =
         command === "media_next" || command === "media_previous";
       const isTransport = isPlayPause || isTrackChange;
+      if (isTransport && mediaStateRef.current.canPlayPause === false) {
+        return;
+      }
 
       const intendedStatus: MediaPlaybackStatus = isPlayPause
         ? mediaState.playbackStatus === "playing"
@@ -251,10 +242,15 @@ export function useMediaState(enabled = true) {
     }, FALLBACK_POLL_MS);
   }, [enabled, refreshMediaState]);
 
+  const lastPlayedTarget = useRef<string | null>(null);
   const effectiveMediaTarget = useMemo(
-    () => pickEffectiveMediaTarget(mediaState.sessions, musicSourcePriority),
+    () => pickEffectiveMediaTarget(mediaState.sessions, musicSourcePriority, lastPlayedTarget.current),
     [musicSourcePriority, mediaState.sessions],
   );
+
+  useEffect(() => {
+    lastPlayedTarget.current = followPlayed(lastPlayedTarget.current, mediaState.sessions, effectiveMediaTarget);
+  }, [effectiveMediaTarget, mediaState.sessions]);
 
   useEffect(() => {
     if (!enabled || mediaTargetRef.current === effectiveMediaTarget) {

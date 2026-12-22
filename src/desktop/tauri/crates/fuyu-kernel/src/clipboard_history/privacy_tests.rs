@@ -1,5 +1,5 @@
-use super::{cap_text, secret_expired, should_forget, PrivacySettings, FORGET_WINDOW_MS};
-use crate::clipboard_history::ClipboardHistoryItem;
+use super::{cap_text, past_retention, retention_cutoff, secret_expired, should_forget, PrivacySettings, FORGET_WINDOW_MS};
+use crate::clipboard_history::{ClipboardHistoryItem, ClipboardHistoryItemKind};
 
 fn item(hash: &str, created_at: i64, favorite: bool, masked: bool) -> ClipboardHistoryItem {
     serde_json::from_value(serde_json::json!({
@@ -36,6 +36,30 @@ fn masked_entries_expire_after_the_chosen_minutes_unless_kept() {
     assert!(!secret_expired(&item("a", 0, true, true), 10, now));
     assert!(!secret_expired(&item("a", 0, false, false), 10, now));
     assert!(!secret_expired(&item("a", 0, false, true), 0, now));
+    let mut private = item("p", 0, false, false);
+    private.private = true;
+    assert!(secret_expired(&private, 10, now));
+}
+
+#[test]
+fn an_image_masked_for_the_text_in_it_never_expires_as_a_secret() {
+    let now = 10 * 60 * 1000;
+    let mut image = item("shot", 0, false, true);
+    image.kind = ClipboardHistoryItemKind::Image;
+    assert!(!secret_expired(&image, 10, now));
+    image.private = true;
+    assert!(secret_expired(&image, 10, now));
+}
+
+#[test]
+fn entries_past_the_retention_days_are_due_even_without_a_new_copy() {
+    let day = 24 * 60 * 60 * 1000;
+    let now = 10 * day;
+    let cutoff = retention_cutoff(7, now);
+    assert!(past_retention(&item("old", 2 * day, false, false), cutoff));
+    assert!(!past_retention(&item("new", 4 * day, false, false), cutoff));
+    assert!(!past_retention(&item("kept", 0, true, false), cutoff));
+    assert!(!past_retention(&item("old", 0, false, false), retention_cutoff(0, now)));
 }
 
 #[test]

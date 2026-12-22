@@ -33,6 +33,7 @@ pub enum SystemControlScope {
     DragFiles,
     Biometrics,
     AgentsTranscript,
+    ClipboardRead,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

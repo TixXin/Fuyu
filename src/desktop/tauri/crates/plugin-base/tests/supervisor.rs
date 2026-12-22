@@ -5,7 +5,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use plugin_base::{find_node, overloaded, Containment, Event, HostSpec, HostState, NodeSearch, NodeVersion, Serve, Supervisor, Timing};
+use plugin_base::{find_node, overloaded, patience::StartHistory, Containment, Event, HostSpec, HostState, NodeSearch, NodeVersion, Serve, Supervisor, Timing};
 use serde_json::{json, Value};
 
 fn node() -> PathBuf {
@@ -44,16 +44,17 @@ fn fast() -> Timing {
 struct Machine {
     slowdown: f64,
     cpu_per_second: Option<f64>,
+    reads_per_second: f64,
     since: Instant,
 }
 
 impl Machine {
     fn calm() -> Self {
-        Self { slowdown: 1.0, cpu_per_second: Some(0.0), since: Instant::now() }
+        Self { slowdown: 1.0, cpu_per_second: Some(0.0), reads_per_second: 0.0, since: Instant::now() }
     }
 
     fn busy(cpu_per_second: f64) -> Self {
-        Self { slowdown: 10_000.0, cpu_per_second: Some(cpu_per_second), since: Instant::now() }
+        Self { slowdown: 10_000.0, cpu_per_second: Some(cpu_per_second), reads_per_second: 0.0, since: Instant::now() }
     }
 }
 
@@ -66,6 +67,10 @@ impl Containment for Machine {
 
     fn cpu_time(&self, _process_id: u32) -> Option<Duration> {
         self.cpu_per_second.map(|rate| self.since.elapsed().mul_f64(rate))
+    }
+
+    fn read_operations(&self, _process_id: u32) -> Option<u64> {
+        Some((self.since.elapsed().as_secs_f64() * self.reads_per_second) as u64)
     }
 
     fn slowdown(&self) -> f64 {
@@ -218,10 +223,80 @@ fn a_host_that_spins_on_a_busy_machine_is_caught_by_the_cpu_it_used() {
 }
 
 #[test]
-fn a_slow_start_on_a_busy_machine_is_waited_for() {
-    let watched = start_on(Machine::busy(0.01), spec("late-ready"), Timing { ready_within: Duration::from_millis(500), ..fast() }, None);
+fn a_slow_start_that_keeps_using_cpu_is_waited_for() {
+    let watched = start_on(Machine::busy(0.2), spec("late-ready"), Timing { ready_within: Duration::from_millis(500), ..fast() }, None);
     let first = wait_for(&watched.states, |state| matches!(state, HostState::Ready { .. } | HostState::Down { .. }), Duration::from_secs(20));
     assert!(matches!(first, HostState::Ready { generation: 1, .. }), "{first:?}");
+    watched.supervisor.stop();
+}
+
+#[test]
+fn a_slow_start_that_reports_progress_is_waited_for_without_using_cpu() {
+    let started = Instant::now();
+    let watched = start("progress-ready", Timing { ready_within: Duration::from_secs(4), ..fast() });
+    let first = wait_for(&watched.states, |state| matches!(state, HostState::Ready { .. } | HostState::Down { .. }), Duration::from_secs(20));
+    assert!(matches!(first, HostState::Ready { generation: 1, .. }), "{first:?}");
+    assert!(started.elapsed() > Duration::from_secs(4), "ready came inside the quiet limit, so nothing was proven");
+    watched.supervisor.stop();
+}
+
+fn overloaded_downs_at_the_same_step(reads_per_second: f64) -> Vec<bool> {
+    let machine = Machine { slowdown: 1.0, cpu_per_second: Some(0.02), reads_per_second, since: Instant::now() };
+    let timing = Timing { ready_within: Duration::from_secs(1), busy_patience: Duration::from_secs(6), ..fast() };
+    let watched = start_on(machine, spec("same-step"), timing, None);
+    let mut downs = Vec::new();
+    while downs.len() < 3 {
+        if let HostState::Down { reason, .. } = wait_for(&watched.states, |state| matches!(state, HostState::Down { .. }), Duration::from_secs(30)) {
+            assert!(reason.contains("not ready in"), "{reason}");
+            downs.push(overloaded(&reason));
+        }
+    }
+    watched.supervisor.stop();
+    downs
+}
+
+#[test]
+fn a_host_that_hangs_at_the_same_step_again_and_again_is_stuck_even_if_something_in_it_keeps_ticking() {
+    assert_eq!(overloaded_downs_at_the_same_step(0.0), [true, true, false]);
+}
+
+#[test]
+fn hangs_are_counted_across_supervisors_that_share_a_history_until_a_start_succeeds() {
+    let history = StartHistory::default();
+    let down_with = |mode: &str| {
+        let (send, states) = mpsc::channel();
+        let send = Mutex::new(send);
+        let machine = Machine { slowdown: 1.0, cpu_per_second: Some(0.02), reads_per_second: 0.0, since: Instant::now() };
+        let timing = Timing { ready_within: Duration::from_secs(1), busy_patience: Duration::from_secs(6), ..fast() };
+        let spec = spec(mode);
+        let supervisor = Supervisor::start_with_history(move |_| spec.clone(), Arc::new(machine), timing, None, history.clone(), move |event| {
+            if let Event::State(state) = event {
+                let _ = send.lock().unwrap().send(state);
+            }
+        })
+        .unwrap();
+        let state = wait_for(&states, |state| matches!(state, HostState::Down { .. } | HostState::Ready { .. }), Duration::from_secs(30));
+        supervisor.stop();
+        match state {
+            HostState::Down { reason, .. } => Some(overloaded(&reason)),
+            _ => None,
+        }
+    };
+    assert_eq!(["same-step", "same-step", "same-step", "ok", "same-step"].map(down_with), [Some(true), Some(true), Some(false), None, Some(true)]);
+}
+
+#[test]
+fn a_host_still_reading_from_a_slow_disk_is_never_held_responsible_for_it() {
+    assert_eq!(overloaded_downs_at_the_same_step(20.0), [true, true, true]);
+}
+
+#[test]
+fn a_start_that_never_finishes_but_keeps_progressing_is_given_up_on_as_overloaded() {
+    let started = Instant::now();
+    let watched = start("progress-forever", Timing { ready_within: Duration::from_secs(4), busy_patience: Duration::from_secs(8), ..fast() });
+    let down = wait_for(&watched.states, |state| matches!(state, HostState::Down { .. }), Duration::from_secs(20));
+    assert!(started.elapsed() >= Duration::from_secs(8), "given up on after {:?}", started.elapsed());
+    assert!(matches!(&down, HostState::Down { reason, .. } if reason.contains("not ready") && overloaded(reason) && reason.contains("last step step-")), "{down:?}");
     watched.supervisor.stop();
 }
 
@@ -290,10 +365,20 @@ fn a_host_that_keeps_failing_waits_longer_each_time() {
 }
 
 #[test]
+fn a_host_that_gets_nowhere_before_loading_plugins_is_given_the_full_wait_and_not_blamed() {
+    let watched = start("slow-ready", Timing { ready_within: Duration::from_millis(500), busy_patience: Duration::from_secs(3), ..fast() });
+    let started = Instant::now();
+    let down = wait_for(&watched.states, |state| matches!(state, HostState::Down { .. }), Duration::from_secs(20));
+    assert!(started.elapsed() >= Duration::from_millis(2500), "given up on after {:?}", started.elapsed());
+    assert!(matches!(&down, HostState::Down { reason, .. } if overloaded(reason) && reason.contains("last step none")), "{down:?}");
+    watched.supervisor.stop();
+}
+
+#[test]
 fn a_host_that_is_never_ready_is_given_up_on_after_the_deadline() {
-    let watched = start("slow-ready", Timing { ready_within: Duration::from_millis(500), ..fast() });
+    let watched = start("same-step", Timing { ready_within: Duration::from_millis(500), ..fast() });
     let down = wait_for(&watched.states, |state| matches!(state, HostState::Down { .. }), Duration::from_secs(10));
-    assert!(matches!(&down, HostState::Down { reason, .. } if reason.contains("not ready")), "{down:?}");
+    assert!(matches!(&down, HostState::Down { reason, .. } if reason.contains("not ready") && !overloaded(reason)), "{down:?}");
     watched.supervisor.stop();
 }
 

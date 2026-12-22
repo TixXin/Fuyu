@@ -5,7 +5,7 @@ use std::{
 
 use serde_json::{json, Map, Value};
 
-use super::claude_hooks::{command_hook_entry, install_claude_code_hook_events, turn_hook_entries, APPROVAL_HOOK_TIMEOUT_SECONDS};
+use super::claude_hooks::{command_hook_entry, install_claude_code_hook_events, read_json_config, turn_hook_entries, APPROVAL_HOOK_TIMEOUT_SECONDS};
 use super::codex_hooks::{agent_running_command_with, agent_status_command};
 use super::harness::{Harness, HookEnv, Hooks, StatusLight};
 use super::hooks_state::{hook_entries_state, HookInstallState};
@@ -101,11 +101,7 @@ fn install_hooks(env: &HookEnv) -> Result<(), String> {
         return Ok(());
     }
     let path = config_path(env.home_dir);
-    let mut config = match fs::read_to_string(&path) {
-        Ok(content) if !content.trim().is_empty() => serde_json::from_str::<Value>(content.trim_start_matches('\u{feff}'))
-            .map_err(|error| format!("Failed to parse {LABEL} config.json: {error}"))?,
-        _ => json!({}),
-    };
+    let mut config = read_json_config(&path, &format!("{LABEL} config.json"))?;
     let root = config
         .as_object_mut()
         .ok_or_else(|| format!("{LABEL} config.json must contain a JSON object."))?;

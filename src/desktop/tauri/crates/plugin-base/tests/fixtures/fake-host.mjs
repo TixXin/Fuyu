@@ -71,6 +71,12 @@ createInterface({ input: process.stdin })
   .on("close", () => process.exit(0));
 
 process.stderr.write("fake host started\n");
-const delay = mode === "slow-ready" ? 60000 : mode === "late-ready" ? 1500 : 0;
+const delay = ["slow-ready", "progress-forever", "same-step"].includes(mode) ? 60000 : mode === "progress-ready" ? 6000 : mode === "late-ready" ? 1500 : 0;
+if (mode === "same-step") setInterval(() => send({ method: "starting", params: { step: "plugins" } }), 100);
+if (mode.startsWith("progress-")) {
+  let step = 0;
+  const reporting = setInterval(() => send({ method: "starting", params: { step: `step-${++step}` } }), 100);
+  setTimeout(() => clearInterval(reporting), delay);
+}
 setTimeout(() => send({ method: "ready", params: { protocol: Number(process.env.FAKE_HOST_PROTOCOL ?? 2), pid: process.pid, mode } }), delay);
 setInterval(() => {}, 1000);

@@ -44,7 +44,7 @@
 
 ## 开销和数据来源
 
-- 开启法定节假日时通过托管 HTTP 请求按年拉取公开的 `holiday-cn` 节假日 JSON（依次尝试 `cdn.jsdelivr.net`、`fastly.jsdelivr.net`、`raw.githubusercontent.com`），结果缓存在插件数据目录 30 天；失败后有限次退避重试并保留已有缓存。关闭节假日开关后不联网。
+- 开启法定节假日时通过托管 HTTP 请求按年拉取公开的 `holiday-cn` 节假日 JSON（依次尝试 `cdn.jsdelivr.net`、`fastly.jsdelivr.net`、`raw.githubusercontent.com`），结果缓存在插件数据目录 30 天，来年的放假安排还没公布时只缓存 1 天；开着时每 6 小时检查一次要不要更新，失败后有限次退避重试并保留已有缓存。关闭节假日开关后不联网。
 - 月薪等个人设置只保存在本机插件数据目录，不上传、不外发。
 
 ---
@@ -71,5 +71,5 @@ Counts down to lunch, clock-out, weekends, public holidays and payday, with 2-da
 
 ## Overhead and data sources
 
-- When statutory holidays are enabled, yearly `holiday-cn` JSON is fetched via managed HTTP across `cdn.jsdelivr.net`, `fastly.jsdelivr.net`, and `raw.githubusercontent.com`, cached locally for 30 days with bounded retry backoff on failure. Turning holidays off makes no network requests.
+- When statutory holidays are enabled, yearly `holiday-cn` JSON is fetched via managed HTTP across `cdn.jsdelivr.net`, `fastly.jsdelivr.net`, and `raw.githubusercontent.com`, cached locally for 30 days (1 day while next year is not announced yet), checked every 6 hours, with bounded retry backoff on failure. Turning holidays off makes no network requests.
 - All configuration including salary stays strictly in the local plugin data directory.

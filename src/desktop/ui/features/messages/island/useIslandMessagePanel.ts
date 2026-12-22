@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "../../../i18n";
-import { copyMessageText } from "../../../lib/api";
+import { copyConcealedText } from "../../../lib/api";
 import { addArrival, arrivalKey, estimateArrivalsHeight, removeArrival, type ArrivalMessage } from "../arrivals/messageArrivals";
 import { isImSource } from "../im-sources/imSourcesState";
 import type { ImSourcesController } from "../im-sources/useImSources";
@@ -189,7 +189,7 @@ export function useIslandMessagePanel({ enabled, mediaOnly = false, durationMs, 
   const runAction = useCallback((message: PanelArrival, action: string) => {
     const otp = parseOtpAction(action);
     if (otp) {
-      void copyMessageText(otp).catch(() => undefined);
+      void copyConcealedText(otp).catch(() => undefined);
       if (message.source === "qqMail") qqMail.dismissPreview();
       else if (message.source === "qq") qqNotifications.dismissPreview();
       else if (message.source === "wechat") wechatReminders.dismissPreview();

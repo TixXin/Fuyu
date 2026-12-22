@@ -1,24 +1,35 @@
-use std::{borrow::Cow, thread, time::Duration};
+#[cfg(not(windows))]
+use std::borrow::Cow;
+use std::{
+    sync::{Mutex, PoisonError},
+    thread,
+    time::Duration,
+};
 
-use arboard::{Clipboard, ImageData};
+use arboard::Clipboard;
+#[cfg(not(windows))]
+use arboard::ImageData;
 
 use crate::clipboard_history::suspend_clipboard_capture;
 #[cfg(target_os = "macos")]
 use crate::macos::{input::send_copy_shortcut, pasteboard::empty as empty_clipboard};
 #[cfg(windows)]
-use crate::win32::{clipboard::empty as empty_clipboard, input::send_copy_shortcut};
+use super::selection_clipboard::SystemClipboard;
+#[cfg(windows)]
+use crate::win32::input::send_copy_shortcut;
 
 const SELECTION_WAIT: Duration = Duration::from_millis(450);
 const SELECTION_POLL: Duration = Duration::from_millis(40);
-const CAPTURE_SUSPEND: Duration = Duration::from_millis(1_200);
+pub(super) const CAPTURE_SUSPEND: Duration = Duration::from_millis(1_200);
 #[cfg(windows)]
 const MODIFIER_RELEASE_WAIT: Duration = Duration::from_millis(1_000);
 #[cfg(windows)]
 const MODIFIER_POLL: Duration = Duration::from_millis(10);
 
-pub(crate) struct SavedClipboard {
-    pub(crate) text: Option<String>,
-    pub(crate) image: Option<(usize, usize, Vec<u8>)>,
+static COPYING: Mutex<()> = Mutex::new(());
+
+pub(super) fn fallback_original(original: Option<String>, private: bool) -> Option<String> {
+    original.filter(|text| !private && !fuyu_kernel::clipboard_history::secrets::looks_like_secret(text))
 }
 
 pub(super) fn chosen_text(original: Option<String>, after: Option<String>) -> Option<String> {
@@ -69,13 +80,24 @@ enum AccessibleSelection {
 }
 
 pub(crate) trait ClipboardPort {
-    fn snapshot(&mut self) -> SavedClipboard;
+    type Saved;
+
+    fn snapshot(&mut self) -> Option<Self::Saved>;
     fn text(&mut self) -> Option<String>;
-    fn put_back(&mut self, saved: &SavedClipboard) -> Result<(), String>;
+    fn put_back(&mut self, saved: &Self::Saved) -> Result<(), String>;
+
+    fn version(&mut self) -> Option<u32> {
+        None
+    }
+
+    fn is_private(&mut self) -> bool {
+        false
+    }
 }
 
 pub(crate) struct CopiedSelection {
     pub(crate) original: Option<String>,
+    pub(crate) original_private: bool,
     pub(crate) copied: Option<String>,
 }
 
@@ -91,7 +113,7 @@ pub(crate) fn capture_selection_text() -> Option<String> {
         }
     }
     let copied = copy_selection();
-    chosen_text(copied.original, copied.copied)
+    chosen_text(fallback_original(copied.original, copied.original_private), copied.copied)
 }
 
 pub(crate) fn read_selection(fallback: bool) -> SelectionRead {
@@ -155,6 +177,7 @@ fn accessible_selection() -> AccessibleSelection {
 }
 
 fn copy_selection() -> CopiedSelection {
+    let _copying = COPYING.lock().unwrap_or_else(PoisonError::into_inner);
     #[cfg(windows)]
     {
         use crate::win32::input::{is_copy_blocking_modifier_down, release_copy_blocking_modifiers};
@@ -173,55 +196,80 @@ pub(crate) fn copy_through(
     wait: Duration,
     poll: Duration,
 ) -> CopiedSelection {
-    let saved = port.snapshot();
+    let original_private = port.is_private();
+    let original = port.text();
+    let Some(saved) = port.snapshot() else {
+        eprintln!("the clipboard could not be saved, so the selection was not copied");
+        return CopiedSelection { original, original_private, copied: None };
+    };
+    let version = port.version();
     send_copy();
     let mut waited = Duration::ZERO;
-    let mut after = port.text();
-    while waited < wait && !clipboard_changed(&saved, after.as_deref()) {
+    let (after, replaced) = loop {
+        let replaced = version.is_some() && port.version() != version;
+        let after = port.text();
+        let changed = text_changed(original.as_deref(), after.as_deref());
+        if waited >= wait || changed || (replaced && after.is_some()) {
+            break (after, replaced || changed);
+        }
         pause(poll);
         waited += poll;
-        after = port.text();
-    }
-    let changed = clipboard_changed(&saved, after.as_deref());
-    if changed {
+    };
+    if replaced {
         if let Err(error) = port.put_back(&saved) {
             eprintln!("failed to restore the clipboard after copying a selection: {error}");
         }
     }
-    CopiedSelection {
-        original: saved.text,
-        copied: after.filter(|_| changed),
-    }
+    CopiedSelection { original, original_private, copied: after.filter(|_| replaced) }
 }
 
-fn clipboard_changed(saved: &SavedClipboard, after: Option<&str>) -> bool {
-    match (&saved.text, after) {
-        (_, Some(after)) if meaningful(after) => saved.text.as_deref().map(str::trim) != Some(after.trim()),
-        _ => false,
-    }
+fn text_changed(original: Option<&str>, after: Option<&str>) -> bool {
+    after.is_some_and(|after| meaningful(after) && original.map(str::trim) != Some(after.trim()))
 }
 
+pub(super) fn read_text() -> Option<String> {
+    Clipboard::new().ok().and_then(|mut clipboard| clipboard.get_text().ok()).filter(|text| meaningful(text))
+}
+
+#[cfg(not(windows))]
+struct SavedClipboard {
+    text: Option<String>,
+    image: Option<(usize, usize, Vec<u8>)>,
+    private: bool,
+}
+
+#[cfg(not(windows))]
 struct SystemClipboard;
 
+#[cfg(not(windows))]
 impl ClipboardPort for SystemClipboard {
-    fn snapshot(&mut self) -> SavedClipboard {
-        let Ok(mut clipboard) = Clipboard::new() else {
-            return SavedClipboard { text: None, image: None };
-        };
+    type Saved = SavedClipboard;
+
+    fn is_private(&mut self) -> bool {
+        crate::clipboard_history::clipboard_marked_private()
+    }
+
+    fn snapshot(&mut self) -> Option<SavedClipboard> {
+        let mut clipboard = Clipboard::new().ok()?;
+        let private = crate::clipboard_history::clipboard_marked_private();
         let text = clipboard.get_text().ok().filter(|text| meaningful(text));
         let image = if text.is_some() {
             None
         } else {
             clipboard.get_image().ok().map(|image| (image.width, image.height, image.bytes.into_owned()))
         };
-        SavedClipboard { text, image }
+        Some(SavedClipboard { text, image, private })
     }
 
     fn text(&mut self) -> Option<String> {
-        Clipboard::new().ok().and_then(|mut clipboard| clipboard.get_text().ok()).filter(|text| meaningful(text))
+        read_text()
     }
 
     fn put_back(&mut self, saved: &SavedClipboard) -> Result<(), String> {
+        suspend_clipboard_capture(CAPTURE_SUSPEND);
+        if let Some(text) = saved.text.as_deref().filter(|_| saved.private) {
+            return crate::clipboard_history::concealed::write_concealed_text(text);
+        }
         if let Some(text) = &saved.text {
             return Clipboard::new()
                 .map_err(|error| error.to_string())?
@@ -243,119 +291,5 @@ impl ClipboardPort for SystemClipboard {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::{cell::Cell, time::Duration};
-
-    use super::{chosen_text, copy_through, wait_for_release, ClipboardPort, SavedClipboard};
-
-    struct FakeClipboard {
-        text: Option<String>,
-        image: Option<(usize, usize, Vec<u8>)>,
-        copies: Option<String>,
-        restored: usize,
-    }
-
-    impl FakeClipboard {
-        fn holding(text: Option<&str>, image: Option<(usize, usize, Vec<u8>)>, copies: Option<&str>) -> Self {
-            Self { text: text.map(str::to_owned), image, copies: copies.map(str::to_owned), restored: 0 }
-        }
-    }
-
-    impl ClipboardPort for FakeClipboard {
-        fn snapshot(&mut self) -> SavedClipboard {
-            SavedClipboard { text: self.text.clone(), image: self.image.clone() }
-        }
-
-        fn text(&mut self) -> Option<String> {
-            if let Some(copied) = self.copies.take() {
-                self.text = Some(copied);
-                self.image = None;
-            }
-            self.text.clone()
-        }
-
-        fn put_back(&mut self, saved: &SavedClipboard) -> Result<(), String> {
-            self.restored += 1;
-            self.text.clone_from(&saved.text);
-            self.image.clone_from(&saved.image);
-            Ok(())
-        }
-    }
-
-    #[test]
-    fn copying_a_selection_puts_the_old_clipboard_back() {
-        let mut clipboard = FakeClipboard::holding(Some("kept"), None, Some("picked"));
-        let copied = copy_through(&mut clipboard, || {}, |_| {}, LIMIT, POLL);
-        assert_eq!(copied.copied.as_deref(), Some("picked"));
-        assert_eq!(copied.original.as_deref(), Some("kept"));
-        assert_eq!((clipboard.text.as_deref(), clipboard.restored), (Some("kept"), 1));
-
-        let picture = (2, 1, vec![0; 8]);
-        let mut clipboard = FakeClipboard::holding(None, Some(picture.clone()), Some("picked"));
-        let copied = copy_through(&mut clipboard, || {}, |_| {}, LIMIT, POLL);
-        assert_eq!(copied.copied.as_deref(), Some("picked"));
-        assert_eq!((clipboard.text, clipboard.image, clipboard.restored), (None, Some(picture), 1));
-    }
-
-    #[test]
-    fn copying_nothing_leaves_the_clipboard_alone_and_reports_no_selection() {
-        let mut clipboard = FakeClipboard::holding(Some("kept"), None, None);
-        let mut pauses = 0;
-        let copied = copy_through(&mut clipboard, || {}, |_| pauses += 1, LIMIT, POLL);
-        assert_eq!(copied.copied, None);
-        assert_eq!(chosen_text(copied.original, copied.copied).as_deref(), Some("kept"));
-        assert_eq!((clipboard.text.as_deref(), clipboard.restored, pauses), (Some("kept"), 0, 10));
-    }
-
-    const LIMIT: Duration = Duration::from_millis(100);
-    const POLL: Duration = Duration::from_millis(10);
-
-    fn held_for(polls: usize) -> (bool, usize) {
-        let checks = Cell::new(0);
-        let pauses = Cell::new(0);
-        let released = wait_for_release(
-            || {
-                checks.set(checks.get() + 1);
-                checks.get() <= polls
-            },
-            |pause| {
-                assert_eq!(pause, POLL);
-                pauses.set(pauses.get() + 1);
-            },
-            LIMIT,
-            POLL,
-        );
-        (released, pauses.get())
-    }
-
-    #[test]
-    fn copying_waits_until_the_hotkey_modifiers_are_released() {
-        assert_eq!(held_for(0), (true, 0));
-        assert_eq!(held_for(3), (true, 3));
-        assert_eq!(held_for(10), (true, 10));
-    }
-
-    #[test]
-    fn copying_stops_waiting_at_the_limit_when_a_modifier_stays_down() {
-        assert_eq!(held_for(11), (false, 10));
-        assert_eq!(held_for(usize::MAX), (false, 10));
-    }
-
-    #[test]
-    fn a_changed_clipboard_is_the_selection_and_otherwise_the_old_text_is_kept() {
-        assert_eq!(
-            chosen_text(Some("hello".to_string()), Some("world".to_string())).as_deref(),
-            Some("world")
-        );
-        assert_eq!(
-            chosen_text(Some(" hello ".to_string()), Some("hello".to_string())).as_deref(),
-            Some(" hello ")
-        );
-        assert_eq!(
-            chosen_text(None, Some("picked".to_string())).as_deref(),
-            Some("picked")
-        );
-        assert_eq!(chosen_text(None, None), None);
-        assert_eq!(chosen_text(Some("   ".to_string()), None), None);
-    }
-}
+#[path = "selection_tests.rs"]
+mod tests;

@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/antigravity-approval",
-  "version": "0.4.2",
+  "version": "0.4.4",
   "type": "module",
   "description": "Experimental: approve Antigravity's commands on the island, with optional AI triage.",
   "keywords": [

@@ -65,7 +65,7 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 
 ### `name`
 
-包名不合规。写成 `@作用域/名字`，只用小写字母、数字、`-`、`.`、`_`；`fuyu.requires` 里的插件名也是这个格式。
+包名不合规。写成 `@作用域/名字`，只用小写字母、数字、`-`、`.`、`_`，两段都不以 `.` 结尾、不超过 127 个字符（浮屿用包名建数据文件夹）；`fuyu.requires` 里的插件名也是这个格式。
 
 ### `name-unscoped`
 
@@ -294,6 +294,10 @@ error: engines.fuyu: ">=0.4.0" leaves out Fuyu 0.3.16, the newest Fuyu this fuyu
 ### `executable`
 
 打包时有可执行程序或编译过的代码（`.exe`、`.dll`、`.so`、`.dylib`、`.wasm`、`.jar` 等）。从 `files` 里拿掉，包里不能带这类文件。
+
+### `package`
+
+构建过了，但产物装不进 `.fuyu` 安装包，`fuyu-plugin pack` 会同样失败：包超过 20 MB（解压后 100 MB、5000 个文件），或文件名带 `\`、控制字符这类在另一个系统上放不下的写法。报错里写了是哪个文件或哪一条上限：压小或拿掉大文件（图标、截图、音频最常见），给文件改名。
 
 ## 构建
 

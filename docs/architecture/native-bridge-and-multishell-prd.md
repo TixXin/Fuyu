@@ -217,7 +217,7 @@ sequenceDiagram
 
 #### M3.2 手机端应用（React Native + Expo：iOS / Android + 自托管 Web）
 
-技术栈定型为 **React Native + Expo（TypeScript）**，协议/加密/选路逻辑抽离为独立共享包 `@fuyu/mobile-client`，支持 EAS 打包发布 App Store / Google Play / APK，并支持导出静态 Web 供 `fuyu.tix.xin/remote/` 与自托管 Docker 部署。极简 4 Tab 移动端设计（深浅色自适应）：
+技术栈定型为 **React Native + Expo（TypeScript）**，协议/加密/选路逻辑抽离为独立共享包 `@fuyu/mobile-client`，支持 EAS 打包发布 App Store / Google Play / APK，并支持导出静态 Web 供官方独立子域名与自托管 Docker 部署（网页版不与官网同源，见 D1）。极简 4 Tab 移动端设计（深浅色自适应）：
 
 1. **会话（Sessions）**：
    - 按状态分组展示全部原生会话（等你审批 / 运行中 / 空闲），带品牌图标、项目名、控制等级徽章（`L1 静默` / `L2 亮屏操控` / `仅查看`）。
@@ -307,7 +307,7 @@ flowchart LR
 | # | 决策项 | 最终结论 | 落地约束 |
 |---|---|---|---|
 | **D0** | 手机端技术框架 | **React Native + Expo** | 协议/E2EE/选路逻辑独立为 `@fuyu/mobile-client` 共享 TS 包，支持 iOS/Android 原生打包与 Expo Web 自托管导出 |
-| **D1** | 托管与自托管策略 | **官方托管（`fuyu.tix.xin/remote/` + Expo App）+ 用户自托管一键部署** | 提供 Docker Compose 一键部署包（盲中继 + Web 端），App 与桌面插件均支持配置自定义服务器地址 |
+| **D1** | 托管与自托管策略 | **官方托管（独立子域名的网页版 + Expo App）+ 用户自托管一键部署** | 提供 Docker Compose 一键部署包（盲中继 + Web 端），App 与桌面插件均支持配置自定义服务器地址。网页版必须放在独立的源上（例如 `remote.fuyu.tix.xin`），不放 `fuyu.tix.xin/remote/`：同源的官网、文档分享页一旦出现脚本注入就能读到配对数据（2026-12-21 起，E113.19.71）；部署要求见 [手机 App 装到真机「网页版」](../features/mobile-app-devices.md#网页版) |
 | **D2** | 官方中继与商业化 | **开放软件会员订阅，覆盖服务器与 Apple Developer（\$99/年）成本** | 局域网/Tailscale 与开源自托管永久免费全功能；官方托管高速中继与 APNs/FCM 离线推送走会员订阅，中继预留可选鉴权与限流钩子 |
 | **D3** | 原生 Agent 适配优先级 | **`Claude（CLI + Desktop）` > `Antigravity` > `Codex` > `DeepSeek` > `WorkBuddy` > `Cursor`** | `agents.transcript/v1` 与 `@fuyu/native-agent-adapters` 均严格按此顺序分批实现与验收 |
 | **D4** | 首批立项范围 | **先建总纲 `E113` + 首批 7 个子任务（`E113.1`–`E113.7`），共 8 个 Issue** | 后续 `E113.8`–`E113.11` 待 M0/M1 真机跑通后按实测微调建单 |

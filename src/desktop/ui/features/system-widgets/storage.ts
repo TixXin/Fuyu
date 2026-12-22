@@ -1,4 +1,4 @@
-import { readJson, writeJson } from "../../lib/storage";
+import { readJson, writeJson } from "../../lib/storage.ts";
 import { normalizeLauncher, serializeLauncher, type LauncherItem } from "./launcherItems.ts";
 
 export const QUICK_LAUNCH_KEY = "fuyu-quick-launch";

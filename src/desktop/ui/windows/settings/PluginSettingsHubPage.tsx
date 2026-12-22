@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { LoaderCircle } from "lucide-react";
 import { useErrorText, useLocale, useTranslation } from "../../i18n";
 import { setBuiltinPluginEnabled } from "../../features/plugin-kernel/api";
 import { useBuiltinPlugins } from "../../features/plugin-kernel/useBuiltinPlugins";
@@ -12,6 +11,7 @@ import { marketClient, restartPlugin } from "./pluginMarketActions";
 import { noteOfKind } from "./pluginRowStatus";
 import { usePluginGrants } from "./usePluginGrants";
 import { requestMarketView, requestPluginDetail, type PluginDetailTab } from "./pluginPageHandoff";
+import { PluginHostLoading } from "./PluginHostLoading";
 import { SafeBanner } from "./PluginPageBanners";
 import { usePluginSectionOwners } from "./PluginSettingsSections";
 import { PluginDisableConfirmModal } from "./PluginDisableConfirmModal";
@@ -108,7 +108,7 @@ export function PluginSettingsHubView({ view, hostOff = false, onOpenPage }: { v
 
   let body;
   if (!hostOff && view.plugins === null) {
-    body = <div className="plugin-page__summary"><LoaderCircle className="plugin-spin" size={13} strokeWidth={2.2} aria-hidden="true" />{text.loading}</div>;
+    body = <PluginHostLoading text={text.loading} starting={view.connection === "connecting"} />;
   } else if (hostOff || (entries.length === 0 && stagedEntries.length === 0 && !live)) {
     body = (
       <p className="plugin-callout" data-hub="off">

@@ -2,12 +2,12 @@
 import { spawn, type SpawnOptions } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, dirname, join, posix, sep, win32 } from "node:path";
+import { delimiter, dirname, join, normalize, posix, sep, win32 } from "node:path";
 import type { AppEntry } from "./model.ts";
 
 export const MAX_SCANNED_APPS = 500;
 const MAX_WALK_DEPTH = 3;
-const NOISE_NAME = /uninstall|卸载|readme|help|帮助|license|website|网站/i;
+const NOISE_NAME = /^uninstall|\buninstall$|^卸载|卸载$|\bread ?me\b|^help (?:and|for|file)\b|\bhelp$|^帮助|帮助$|^licen[cs]e\b|\blicen[cs]e(?: agreement)?$|\bwebsite$|网站$/i;
 
 export interface LaunchSpec {
   command: string;
@@ -57,10 +57,10 @@ export function extensionsForPlatform(platform: string = process.platform, extra
 
 // eslint-disable-next-line fuyu/review-sensitive -- expands ~ in the app folders the user adds
 export function expandHome(dir: string, home: string = homedir()): string {
-  const trimmed = dir.trim();
+  const trimmed = dir.trim().replace(/^"(.*)"$/, "$1").trim();
   if (trimmed === "~") return home;
   if (trimmed.startsWith("~/") || trimmed.startsWith("~\\")) return join(home, trimmed.slice(2));
-  return trimmed;
+  return /^(?:[a-z]:|\\\\|\/\/)/i.test(trimmed) ? normalize(trimmed) : trimmed;
 }
 
 function folderLabel(fullPath: string, rootDir: string): string {
@@ -132,36 +132,39 @@ export function scanApplications(
   extraRoots: readonly string[] = [],
 ): AppEntry[] {
   const bundleIsDirectory = platform === "darwin";
-  const rawFound: AppEntry[] = [];
-  const sources: Array<[readonly string[], readonly string[]]> = [
-    [roots, extensionsForPlatform(platform)],
-    [extraRoots, extensionsForPlatform(platform, true)],
-  ];
-  for (const [list, extensions] of sources) {
-    if (extensions.length === 0) continue;
+  const collect = (list: readonly string[], extensions: readonly string[]): AppEntry[] => {
+    const found: AppEntry[] = [];
+    if (extensions.length === 0) return found;
     for (const rootDir of list) {
-      if (!rootDir) continue;
-      walkDirectory(rootDir, rootDir, extensions, bundleIsDirectory, 1, rawFound);
+      if (rootDir) walkDirectory(rootDir, rootDir, extensions, bundleIsDirectory, 1, found);
     }
-  }
+    return found;
+  };
+  const system = collect(roots, extensionsForPlatform(platform));
+  const extra = collect(extraRoots, extensionsForPlatform(platform, true));
 
   const seenPaths = new Set<string>();
   const byKey = new Map<string, AppEntry>();
-  for (const item of rawFound) {
+  for (const item of system) {
     if (seenPaths.has(item.path)) continue;
     seenPaths.add(item.path);
     const key = `${item.name.toLowerCase()}\u0000${item.folder.toLowerCase()}`;
     if (!byKey.has(key)) byKey.set(key, item);
   }
+  for (const item of extra) {
+    if (seenPaths.has(item.path)) continue;
+    seenPaths.add(item.path);
+    byKey.set(item.path, item);
+  }
 
-  return [...byKey.values()]
-    .sort(
-      (a, b) =>
-        a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) ||
-        a.folder.localeCompare(b.folder, undefined, { sensitivity: "base" }) ||
-        a.path.localeCompare(b.path),
-    )
-    .slice(0, MAX_SCANNED_APPS);
+  const order = (a: AppEntry, b: AppEntry) =>
+    a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) ||
+    a.folder.localeCompare(b.folder, undefined, { sensitivity: "base" }) ||
+    a.path.localeCompare(b.path);
+  const fromExtra = new Set(extra.map((item) => item.path));
+  const all = [...byKey.values()].sort(order);
+  const kept = [...all.filter((item) => !fromExtra.has(item.path)), ...all.filter((item) => fromExtra.has(item.path))];
+  return kept.slice(0, MAX_SCANNED_APPS).sort(order);
 }
 
 export function buildLaunchSpec(targetPath: string, platform: string = process.platform): LaunchSpec | null {

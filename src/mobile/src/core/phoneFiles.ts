@@ -86,6 +86,16 @@ export async function cacheSink(name: string): Promise<Sink> {
   };
 }
 
+export function clearShelfCache(): void {
+  if (Platform.OS === "web") return;
+  try {
+    const dir = new Directory(Paths.cache, INBOX);
+    if (dir.exists) dir.delete();
+  } catch {
+    return;
+  }
+}
+
 export async function shareFile(uri: string, name: string): Promise<void> {
   await Sharing.shareAsync(uri, { dialogTitle: name });
 }

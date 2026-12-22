@@ -2,6 +2,7 @@ import { realpathSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { SEMANTIC_PAYLOAD_TYPES, isSemanticPayloadType, payloadBaseType, semanticPayloadCompatible, semanticPayloadMatches } from "@fuyu/plugin-manifest";
 import { commandsV1, defineService } from "../services.mjs";
+import { assertMayDrive } from "../host/service-callers.mjs";
 import { serviceError } from "../host/services.mjs";
 import { SOURCE } from "../host/sources.mjs";
 import { INTERNAL } from "../host/status.mjs";
@@ -188,7 +189,7 @@ export class PluginIntents {
     this.ctx = ctx;
     this.handle = this.services.provideBuiltin(ctx, intentsDef, {
       find: (params) => this.find(params),
-      dispatch: (params) => this.dispatch(params),
+      dispatch: (params, caller) => this.dispatch(params, caller),
       types: () => this.types(),
     });
     const emitChanged = () => this.handle?.emit("changed", this.find());
@@ -285,12 +286,13 @@ export class PluginIntents {
     throw serviceError("not-found", `plugin ${plugin} is not installed`, { plugin, command });
   }
 
-  async dispatch(params = {}) {
+  async dispatch(params = {}, caller = null) {
     if (!isObject(params)) throw serviceError("bad-params", "intents.dispatch needs { plugin, command, payload }");
     const { plugin, command, payload } = params;
     if (typeof plugin !== "string" || !plugin || typeof command !== "string" || !command) {
       throw serviceError("bad-params", "intents.dispatch needs { plugin, command, payload }");
     }
+    assertMayDrive(this.ctx, caller, plugin, command);
     const cleanPayload = sanitizeTypedPayload(payload);
     const { cmd } = this.resolveCommand(plugin, command);
     const declaredAccepts = Array.isArray(cmd.accepts) ? cmd.accepts.filter(isSemanticPayloadType) : [];

@@ -59,7 +59,7 @@ export function metNoSymbolToWmo(symbol: string | undefined): number {
   return 2;
 }
 
-function formatInTimezone(utcIso: string, timezone: string | undefined, lon: number): string {
+export function formatInTimezone(utcIso: string, timezone: string | undefined, lon: number): string {
   const ms = Date.parse(utcIso);
   if (!Number.isFinite(ms)) return utcIso.slice(0, 16);
   if (timezone) {

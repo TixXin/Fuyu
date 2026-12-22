@@ -1,5 +1,6 @@
 import type { SortBy } from "./config.ts";
 import { currentLocale, type Locale } from "./locale.ts";
+import type { PromptAnswer } from "./types.ts";
 
 const zhCN = {
   isZh: true,
@@ -13,6 +14,7 @@ const zhCN = {
   emptyTitle: "未检测到外部存储",
   emptyBody: "插入 U 盘或移动硬盘后会自动显示在这里。",
   emptyFolder: "这个文件夹是空的。",
+  cannotRead: (name: string) => `打不开「${name}」：可能已被删除、没有权限或磁盘无法读取。`,
   refresh: "刷新",
   settingsTip: "外部存储设置",
   eject: "安全弹出",
@@ -78,6 +80,7 @@ const en: typeof zhCN = {
   emptyTitle: "No external drives",
   emptyBody: "Plug in a USB flash drive or external disk and it will appear here.",
   emptyFolder: "This folder is empty.",
+  cannotRead: (name: string) => `Couldn't open "${name}": it may be gone, off limits or unreadable.`,
   refresh: "Refresh",
   settingsTip: "External storage settings",
   eject: "Safe eject",
@@ -135,6 +138,13 @@ export const TEXT: Record<Locale, typeof zhCN> = { "zh-CN": zhCN, en };
 
 export function textFor(locale: Locale = currentLocale()): typeof zhCN {
   return TEXT[locale];
+}
+
+export function promptAnswer(action: string): PromptAnswer | null {
+  const labels = Object.values(TEXT);
+  if (labels.some((copy) => copy.promptYes === action)) return "yes";
+  if (labels.some((copy) => copy.promptNo === action)) return "no";
+  return labels.some((copy) => copy.promptSnooze === action) ? "snooze" : null;
 }
 
 export const PAGE_TITLE = { "zh-CN": zhCN.title, en: en.title };

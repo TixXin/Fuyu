@@ -15,6 +15,7 @@ use super::{
     capture,
     output::{self, Picture, Png},
     pin_edit::{self, PinTurn},
+    pin_frame::{self, Frame, Framed},
     pin_store::{self, SavedPin, StoreItem},
     session,
 };
@@ -30,8 +31,6 @@ const HANDOFF_TIMEOUT: Duration = Duration::from_millis(600);
 const SWAP_DELAY: Duration = Duration::from_millis(50);
 const MAX_PINS: usize = 20;
 const COLLAPSED_SIDE: f64 = 56.0;
-
-type Frame = (i32, i32, u32, u32);
 
 struct Pin {
     picture: Arc<Picture>,
@@ -153,7 +152,7 @@ fn place(app: &AppHandle, picture: Picture, png: Option<Png>, at: (i32, i32), sc
         let mut guard = pins();
         let mut to_remove = Vec::new();
         while guard.len() >= MAX_PINS {
-            if let Some(oldest) = guard.keys().next().cloned() {
+            if let Some(oldest) = pin_frame::oldest(guard.keys(), WINDOW_PREFIX) {
                 guard.remove(&oldest);
                 to_remove.push(oldest);
             } else {
@@ -168,9 +167,7 @@ fn place(app: &AppHandle, picture: Picture, png: Option<Png>, at: (i32, i32), sc
             let _ = old.destroy();
         }
     }
-    let placed = screen::set_window_size(&window, PhysicalSize::new(width, height))
-        .and_then(|()| screen::set_window_position(&window, PhysicalPosition::new(at.0 - margin as i32, at.1 - margin as i32)));
-    if let Err(error) = placed {
+    if let Err(error) = set_frame(&window, (at.0 - margin as i32, at.1 - margin as i32, width, height)) {
         pins().remove(&label);
         let _ = window.destroy();
         return Err(error);
@@ -189,9 +186,8 @@ pub(super) fn restore(app: &AppHandle, picture: Picture, saved: &SavedPin) -> Re
     pin.stored = Some(saved.file.clone());
     let info = pin.info();
     pins().insert(label.clone(), pin);
-    let placed = screen::set_window_size(&window, PhysicalSize::new(saved.width, saved.height))
-        .and_then(|()| screen::set_window_position(&window, PhysicalPosition::new(saved.x, saved.y)));
-    if let Err(error) = placed {
+    let at = pin_frame::reachable((saved.x, saved.y, saved.width, saved.height), saved.margin, &monitor_frames(app));
+    if let Err(error) = set_frame(&window, at) {
         pins().remove(&label);
         let _ = window.destroy();
         return Err(error);
@@ -210,9 +206,33 @@ fn frame(window: &WebviewWindow) -> Result<Frame, String> {
     Ok((position.x, position.y, size.width, size.height))
 }
 
-fn set_frame(window: &WebviewWindow, (x, y, width, height): Frame) -> Result<(), String> {
-    screen::set_window_size(window, PhysicalSize::new(width, height))?;
-    screen::set_window_position(window, PhysicalPosition::new(x, y))
+impl Framed for WebviewWindow {
+    fn move_to(&self, (x, y): (i32, i32)) -> Result<(), String> {
+        screen::set_window_position(self, PhysicalPosition::new(x, y))
+    }
+
+    fn resize(&self, (width, height): (u32, u32)) -> Result<(), String> {
+        screen::set_window_size(self, PhysicalSize::new(width, height))
+    }
+
+    fn size(&self) -> Result<(u32, u32), String> {
+        screen::window_size(self).map(|size| (size.width, size.height))
+    }
+}
+
+pub(super) fn set_frame(window: &WebviewWindow, frame: Frame) -> Result<(), String> {
+    pin_frame::settle(window, frame)
+}
+
+fn monitor_frames(app: &AppHandle) -> Vec<Frame> {
+    let monitors = app.available_monitors().unwrap_or_default();
+    monitors
+        .iter()
+        .map(|monitor| {
+            let (origin, size) = (screen::monitor_origin(monitor), screen::monitor_size(monitor));
+            (origin.x, origin.y, size.width, size.height)
+        })
+        .collect()
 }
 
 fn inset((x, y, width, height): Frame, margin: u32) -> Frame {

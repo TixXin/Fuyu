@@ -63,25 +63,41 @@ enum Message {
 pub struct Recording {
     control: SyncSender<Message>,
     thread: JoinHandle<Result<Summary, String>>,
+    ended: Option<Receiver<()>>,
 }
 
 impl Recording {
     pub fn start(options: Options) -> Result<Self, String> {
+        Self::spawn(move |frames, messages, ready| run(options, frames, messages, ready))
+    }
+
+    fn spawn<W>(work: W) -> Result<Self, String>
+    where
+        W: FnOnce(SyncSender<Message>, Receiver<Message>, mpsc::Sender<Result<(), String>>) -> Result<Summary, String> + Send + 'static,
+    {
         let (control, messages) = mpsc::sync_channel(QUEUE);
         let (ready, started) = mpsc::channel();
+        let (running, ended) = mpsc::channel::<()>();
         let frames = control.clone();
         let thread = std::thread::Builder::new()
             .name("fuyu-recording".into())
-            .spawn(move || run(options, frames, messages, ready))
+            .spawn(move || {
+                let _running = running;
+                work(frames, messages, ready)
+            })
             .map_err(|error| error.to_string())?;
         match started.recv() {
-            Ok(Ok(())) => Ok(Self { control, thread }),
+            Ok(Ok(())) => Ok(Self { control, thread, ended: Some(ended) }),
             Ok(Err(error)) => {
                 let _ = thread.join();
                 Err(error)
             }
             Err(_) => Err(thread.join().map_or_else(|_| "The recording thread stopped.".to_string(), |result| result.err().unwrap_or_default())),
         }
+    }
+
+    pub fn take_ended(&mut self) -> Option<Receiver<()>> {
+        self.ended.take()
     }
 
     pub fn pause(&self, paused: bool) {
@@ -149,6 +165,16 @@ fn open(options: &Options, frames: SyncSender<Message>) -> Result<Pipeline, Stri
     Ok(Pipeline { writer, capture, audio, gif, summary, dropped })
 }
 
+fn outcome(encoded: Result<(), String>, finished: Result<(), String>, frames: u64) -> Result<(), String> {
+    match (encoded, finished) {
+        (Err(error), Ok(())) if frames > 0 => {
+            eprintln!("the recording ended early and keeps what was written: {error}");
+            Ok(())
+        }
+        (encoded, finished) => encoded.and(finished),
+    }
+}
+
 fn run(options: Options, frames: SyncSender<Message>, messages: Receiver<Message>, ready: mpsc::Sender<Result<(), String>>) -> Result<Summary, String> {
     let _apartment = WinRtApartment::multithreaded().map_err(|error| error.to_string())?;
     let Pipeline { writer, capture, mut audio, mut gif, mut summary, dropped } = match open(&options, frames) {
@@ -167,7 +193,9 @@ fn run(options: Options, frames: SyncSender<Message>, messages: Receiver<Message
     let interval = pacer.interval();
     let tick = audio.is_on().then_some(AUDIO_TICK);
     let result = loop {
-        if let Err(error) = audio.pump(&pacer, &writer, now()) {
+        let clock = now();
+        pacer.skip_sleep(clock);
+        if let Err(error) = audio.pump(&pacer, &writer, clock) {
             break Err(format!("Could not encode the sound: {error}"));
         }
         match pacer.next(now()) {
@@ -198,6 +226,7 @@ fn run(options: Options, frames: SyncSender<Message>, messages: Receiver<Message
                     Some(ticks) => messages.recv_timeout(Duration::from_micros((ticks.max(1) / 10) as u64)),
                     None => messages.recv().map_err(|_| RecvTimeoutError::Disconnected),
                 };
+                pacer.skip_sleep(now());
                 match message {
                     Ok(Message::Frame(frame, time)) => pacer.push(frame, time),
                     Ok(Message::Pause(true)) => pacer.pause(now()),
@@ -222,7 +251,7 @@ fn run(options: Options, frames: SyncSender<Message>, messages: Receiver<Message
     let result = result.and_then(|()| audio.finish(&pacer, &writer).map_err(|error| format!("Could not encode the sound: {error}")));
     drop(audio);
     let finished = writer.finish().map_err(|error| format!("Could not finish the video file: {error}"));
-    let result = result.and(finished);
+    let result = outcome(result, finished, summary.frames);
     if let Some(gif) = gif {
         summary.dropped += gif.dropped;
         let encoded = gif.finish();
@@ -238,4 +267,36 @@ fn run(options: Options, frames: SyncSender<Message>, messages: Receiver<Message
     summary.seconds = pacer.duration() as f64 / TICKS_PER_SECOND as f64;
     summary.dropped += dropped.load(Ordering::Relaxed);
     Ok(summary)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{sync::mpsc::RecvTimeoutError, time::Duration};
+
+    use super::{outcome, Message, Recording};
+
+    #[test]
+    fn a_recording_that_stops_by_itself_says_so_before_anyone_presses_stop() {
+        let mut recording = Recording::spawn(|_, messages, ready| {
+            let _ = ready.send(Ok(()));
+            let _ = messages.recv();
+            Err("the encoder is gone".to_string())
+        })
+        .unwrap();
+        let ended = recording.take_ended().unwrap();
+        assert_eq!(ended.recv_timeout(Duration::from_millis(20)), Err(RecvTimeoutError::Timeout));
+        recording.control.send(Message::Pause(true)).unwrap();
+        assert_eq!(ended.recv_timeout(Duration::from_secs(5)), Err(RecvTimeoutError::Disconnected));
+        assert_eq!(recording.stop().unwrap_err(), "the encoder is gone");
+    }
+
+    #[test]
+    fn a_file_that_closed_cleanly_is_kept_even_when_the_recording_was_cut_short() {
+        let failed = || Err("lost".to_string());
+        assert_eq!(outcome(failed(), Ok(()), 12), Ok(()));
+        assert_eq!(outcome(failed(), Ok(()), 0), failed());
+        assert_eq!(outcome(failed(), Err("no index".to_string()), 12), failed());
+        assert_eq!(outcome(Ok(()), failed(), 12), failed());
+        assert_eq!(outcome(Ok(()), Ok(()), 12), Ok(()));
+    }
 }

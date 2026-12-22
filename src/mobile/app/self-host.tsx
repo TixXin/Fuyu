@@ -8,9 +8,11 @@ import { useText } from "../src/i18n/useText.ts";
 import { font, radius, space } from "../src/theme/tokens.ts";
 import { useTheme } from "../src/theme/useTheme.ts";
 import { Screen } from "../src/ui/Screen.tsx";
+import { useScreenGuard } from "../src/ui/useScreenGuard.ts";
 import { SELF_HOST_GUIDE_URL } from "../src/ui/settings/aboutLinks.ts";
 
 export default function SelfHostScreen() {
+  useScreenGuard();
   const palette = useTheme();
   const t = useText();
   const snap = useConnection();

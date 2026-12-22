@@ -16,6 +16,7 @@ mod ttml;
 
 use std::{
     fs,
+    future::Future,
     path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -33,7 +34,7 @@ fn to_simplified(text: &str) -> Option<String> {
 
 const CACHE_DIR_NAME: &str = "lyrics-cache";
 const MISSING_TTL: Duration = Duration::from_secs(24 * 60 * 60);
-const CACHE_MATCHER_VERSION: u8 = 3;
+const CACHE_MATCHER_VERSION: u8 = 4;
 const MAX_CACHED: usize = 2000;
 const CHINESE_KEY: &str = "\u{1f}cn";
 const APPLE_KEY: &str = "\u{1f}am";
@@ -261,39 +262,55 @@ async fn fetch_from_source(source: &'static str, query: &LyricsQuery, apple_toke
     }
 }
 
-async fn fetch_online(query: &LyricsQuery, apple_token: Option<&str>) -> Result<(Option<Answer>, bool), String> {
-    let mut errors = Vec::new();
-    let mut apple_failed = false;
-    let mut answered = false;
-    let mut line_timed = None;
-    for source in source_order(query, apple_token.is_some()) {
-        match fetch_from_source(source, query, apple_token, false).await {
-            Ok(Some(found)) if !query.chinese || has_word_times(&found.lrc) => return Ok((Some((source, found)), !apple_failed)),
+#[derive(Default)]
+struct Search {
+    answered: bool,
+    apple_failed: bool,
+    errors: Vec<String>,
+    line_timed: Option<Answer>,
+}
+
+async fn ask_sources<F, Fut>(search: &mut Search, sources: Vec<&'static str>, chinese: bool, mut fetch: F) -> Option<Answer>
+where
+    F: FnMut(&'static str) -> Fut,
+    Fut: Future<Output = Result<Option<FoundLyrics>, String>>,
+{
+    for source in sources {
+        match fetch(source).await {
+            Ok(Some(found)) if !chinese || has_word_times(&found.lrc) => return Some((source, found)),
             Ok(Some(found)) => {
-                line_timed.get_or_insert((source, found));
+                let pure_music = found == netease::pure_music();
+                search.line_timed.get_or_insert((source, found));
+                if pure_music {
+                    return search.line_timed.clone();
+                }
             }
-            Ok(None) => answered = true,
+            Ok(None) => search.answered = true,
             Err(error) => {
-                apple_failed |= source == APPLE_SOURCE;
-                errors.push(error);
+                search.apple_failed |= source == APPLE_SOURCE;
+                search.errors.push(error);
             }
         }
     }
-    if line_timed.is_some() {
-        return Ok((line_timed, !apple_failed));
+    None
+}
+
+async fn fetch_online(query: &LyricsQuery, apple_token: Option<&str>) -> Result<(Option<Answer>, bool), String> {
+    let mut search = Search::default();
+    let sources = source_order(query, apple_token.is_some());
+    if let Some(answer) = ask_sources(&mut search, sources, query.chinese, |source| fetch_from_source(source, query, apple_token, false)).await {
+        return Ok((Some(answer), !search.apple_failed));
+    }
+    if search.line_timed.is_some() {
+        return Ok((search.line_timed, !search.apple_failed));
     }
     if !query.artist.trim().is_empty() && title_fallback_eligible(&query.title) {
-        for source in source_order(query, false) {
-            match fetch_from_source(source, query, None, true).await {
-                Ok(Some(found)) if !query.chinese || has_word_times(&found.lrc) => return Ok((Some((source, found)), !apple_failed)),
-                Ok(Some(found)) => {
-                    line_timed.get_or_insert((source, found));
-                }
-                Ok(None) => answered = true,
-                Err(error) => errors.push(error),
-            }
+        let sources = source_order(query, false);
+        if let Some(answer) = ask_sources(&mut search, sources, query.chinese, |source| fetch_from_source(source, query, None, true)).await {
+            return Ok((Some(answer), !search.apple_failed));
         }
     }
+    let Search { answered, apple_failed, errors, line_timed } = search;
     if line_timed.is_some() || answered {
         let keep = should_cache_outcome(line_timed.is_some(), apple_failed, !errors.is_empty());
         Ok((line_timed, keep))
@@ -439,6 +456,26 @@ mod tests {
         write_cache(&dir, &plain, Some(&(APPLE_SOURCE, timed)), now);
         assert_eq!(read_cache(&dir, &plain, now), None);
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_pure_music_mark_ends_the_search() {
+        let ask = |sources: Vec<&'static str>| {
+            let asked = std::cell::RefCell::new(Vec::new());
+            let mut search = Search::default();
+            let settled = tokio::runtime::Builder::new_current_thread().build().unwrap().block_on(ask_sources(&mut search, sources, true, |source| {
+                asked.borrow_mut().push(source);
+                let answer = match source {
+                    "netease" => netease::pure_music(),
+                    "kugou" => found("[00:01.00]逐行的演唱版", None),
+                    _ => found("[00:01.00]<00:01.00>唱<00:02.00>", None),
+                };
+                async move { Ok(Some(answer)) }
+            }));
+            (settled.or(search.line_timed), asked.into_inner())
+        };
+        assert_eq!(ask(vec!["netease", "kugou", "lrclib"]), (Some(("netease", netease::pure_music())), vec!["netease"]));
+        assert_eq!(ask(vec!["kugou", "netease", "lrclib"]), (Some(("kugou", found("[00:01.00]逐行的演唱版", None))), vec!["kugou", "netease"]));
     }
 
     #[test]

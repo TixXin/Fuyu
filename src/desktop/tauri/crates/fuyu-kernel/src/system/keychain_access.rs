@@ -57,7 +57,7 @@ pub fn describe(service: &str, account: &str, lane: Option<u32>) -> (&'static st
     let rest = own_rest(service, lane).unwrap_or(service);
     let detail = Some(account.to_owned());
     match (rest, account) {
-        ("translation", "custom-address") => ("translationAddress", None),
+        ("translation", "custom-address" | "custom-key-origins") => ("translationAddress", None),
         ("translation", _) => ("translationKey", detail),
         ("calendar", _) => ("calendar", None),
         ("qq-mail", _) => ("mail", detail),
@@ -113,6 +113,7 @@ mod tests {
     fn each_item_says_what_it_is_for_and_whose_it_is() {
         let of = |service: &str, account: &str| describe(service, account, None);
         assert_eq!(of("com.tixxin.fuyu.translation", "custom-address"), ("translationAddress", None));
+        assert_eq!(of("com.tixxin.fuyu.translation", "custom-key-origins"), ("translationAddress", None));
         assert_eq!(of("com.tixxin.fuyu.translation", "deepseek"), ("translationKey", Some("deepseek".into())));
         assert_eq!(of("com.tixxin.fuyu.qq-mail", "me@qq.com"), ("mail", Some("me@qq.com".into())));
         assert_eq!(of("com.tixxin.fuyu.calendar", "source-1"), ("calendar", None));

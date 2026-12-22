@@ -557,6 +557,14 @@ pub fn newly_completed(old: &TodosData, new: &TodosData) -> Vec<String> {
         .collect()
 }
 
+pub fn reopened(old: &TodosData, new: &TodosData) -> Vec<TodoItem> {
+    old.todos
+        .iter()
+        .filter(|before| before.completed && new.todos.iter().any(|todo| todo.id == before.id && !todo.completed))
+        .cloned()
+        .collect()
+}
+
 pub fn new_todo_id() -> Result<String, String> {
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes).map_err(|error| format!("Could not make a todo id: {error}"))?;

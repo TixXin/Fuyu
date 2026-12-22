@@ -2,7 +2,7 @@ import { router } from "expo-router";
 import { StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { computerOf, connection, type ConnectionSnapshot } from "../../core/connection.ts";
-import { relayErrorNotice } from "../../core/selfHost.ts";
+import { offlineNotice } from "../../core/offlineNotice.ts";
 import { errorKey, linkKey } from "../../core/useConnection.ts";
 import { useText } from "../../i18n/useText.ts";
 import { useTheme } from "../../theme/useTheme.ts";
@@ -34,7 +34,7 @@ export function PairedHome({ snap, onScan }: Props) {
   const tone = multi ? (summary.online > 0 ? "ok" : snap.computers.some((item) => item.state === "connecting") ? "muted" : "warn") : online ? "ok" : connecting ? "muted" : "warn";
   const meta = !multi && online && snap.latencyMs != null ? `${snap.latencyMs} ms` : t("homeEncrypted");
   const problem = errorKey(snap.error);
-  const relayNotice = relayErrorNotice(snap.error);
+  const problemNotice = offlineNotice(snap.error);
   const focusedComputer = computerOf(snap, snap.focusId);
   const newSessionEntry = useNewSessionOptions(focusedComputer, snap.demo);
   const openNewSession = newSessionEntry.available
@@ -68,8 +68,8 @@ export function PairedHome({ snap, onScan }: Props) {
             <StateNotice
               compact
               kind="offline"
-              title={relayNotice ? t(relayNotice.titleKey) : t("homeOfflineTitle")}
-              body={relayNotice ? t(relayNotice.bodyKey) : problem && snap.error !== "NO_LINK" ? t(problem) : t("pairedOfflineBody")}
+              title={problemNotice ? t(problemNotice.titleKey) : t("homeOfflineTitle")}
+              body={problemNotice ? t(problemNotice.bodyKey) : problem && snap.error !== "NO_LINK" ? t(problem) : t("pairedOfflineBody")}
               action={{ label: t("stateReconnect"), onPress: () => void connection.reconnect() }}
             />
           )}

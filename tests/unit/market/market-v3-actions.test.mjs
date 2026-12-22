@@ -37,7 +37,8 @@ async function actionsHost() {
   await host.settle();
   let actions;
   await host.ctx.plugin({ name: "caller", apply: (ctx) => void (actions = ctx.services.get(actionsV1)) });
-  return { actions, stateFile: join(dir, "data", "actions", "state.json") };
+  assert.ok(actions);
+  return { actions: new Proxy({}, { get: (_, method) => (params) => host.serviceHub.callFromWindow({ service: "actions/v1", method, params }, "settings") }), stateFile: join(dir, "data", "actions", "state.json") };
 }
 
 const action = (version, over = {}) => ({

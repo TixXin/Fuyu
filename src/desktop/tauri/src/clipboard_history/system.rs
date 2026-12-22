@@ -4,6 +4,18 @@ pub(super) fn is_marked_private() -> bool {
     win32::clipboard::is_marked_private()
 }
 
+pub(super) fn write_concealed_text(text: &str) -> Result<(), String> {
+    use arboard::SetExtWindows;
+    arboard::Clipboard::new()
+        .map_err(|error| format!("Failed to open clipboard: {error}"))?
+        .set()
+        .exclude_from_monitoring()
+        .exclude_from_history()
+        .exclude_from_cloud()
+        .text(text.to_owned())
+        .map_err(|error| format!("Failed to set clipboard text: {error}"))
+}
+
 pub(super) fn is_empty() -> bool {
     win32::clipboard::is_empty()
 }

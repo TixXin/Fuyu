@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { CloudOff, LoaderCircle, PowerOff, RefreshCw, ShieldCheck, Store, Upload } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { CloudOff, PowerOff, RefreshCw, ShieldCheck, Store, Upload } from "lucide-react";
 import type { MarketCatalogPlugin, MarketCatalogSnapshot } from "@fuyu/plugin-services";
 import type { PluginMarketScope, PluginMarketSort, PluginMarketSurface } from "../../i18n/sections/settings/pluginMarket";
 import { ACTIONS_CATEGORY } from "../../features/actions/settings/market/actionMarketModel";
@@ -11,6 +11,7 @@ import { useLocale, useTranslation } from "../../i18n";
 import type { SettingsCategory } from "./categories";
 import { PluginBundleModal } from "./PluginBundleModal";
 import { marketPluginStage1Migration, openBuiltinMigrationSettings } from "./pluginBuiltinMigration";
+import { PluginHostLoading } from "./PluginHostLoading";
 import { PluginMarketBrowse } from "./PluginMarketBrowse";
 import { PluginMarketDetailModal } from "./PluginMarketDetailModal";
 import { PluginMarketEmpty } from "./PluginMarketEmpty";
@@ -94,7 +95,7 @@ export function PluginMarketView({ host, snapshot, hostedPluginIds, failure = nu
     : rawPlugins;
   const bundles = snapshot?.bundles ?? [];
   const actions = snapshot?.actions ?? [];
-  const [openedAt] = useState(Date.now);
+  const openedAt = useMemo(() => (snapshot ? Date.now() : 0), [snapshot]);
   const newNames = newListings(plugins, snapshot?.marketSince, openedAt);
   const recentUpdateMap = recentUpdates(plugins, snapshot?.marketSince, openedAt);
   const flow = usePluginInstallFlow(onReload, snapshot ? { plugins, manualAllowed: snapshot.manualAllowed } : null);
@@ -221,7 +222,7 @@ export function PluginMarketView({ host, snapshot, hostedPluginIds, failure = nu
   } else if (host === "connecting" || (!snapshot && !failure)) {
     body = (
       <>
-        <div className="plugin-page__summary"><LoaderCircle className="plugin-spin" size={13} strokeWidth={2.2} aria-hidden="true" />{text.loading}</div>
+        <PluginHostLoading text={text.loading} starting={host === "connecting"} />
         <PluginMarketToolbar query="" surface={surface} scope={scope} category={null} sort={sort} surfaceCounts={{ island: 0, "desktop-widget": 0, actions: 0 }} curatedCount={0} allCount={0} total={0} categories={[]} categoryName={categoryName} disabled onQuery={() => undefined} onSurface={() => undefined} onScope={() => undefined} onCategory={() => undefined} onSort={() => undefined} />
         <div className="market-grid" aria-busy="true" data-market-loading>
           {[46, 38, 52, 30, 44, 36].map((width) => (

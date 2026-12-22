@@ -11,22 +11,24 @@ export function useHistory(ctx: Context) {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const load = useCallback(() => {
+    ctx.host.call<HistoryState>(METHODS.getState).then(
+      (next) => {
+        setState(next);
+        setReady(true);
+        setError(null);
+      },
+      (reason: unknown) => setError(errorText(reason)),
+    );
+  }, [ctx]);
+
   useEffect(() => {
-    const load = () => {
-      ctx.host.call<HistoryState>(METHODS.getState).then(
-        (next) => {
-          setState(next);
-          setReady(true);
-        },
-        (reason: unknown) => setError(errorText(reason)),
-      );
-    };
     const off = ctx.host.on(TOPICS.changed, load);
     load();
     return () => {
       void off();
     };
-  }, [ctx]);
+  }, [ctx, load]);
 
   const patch = useCallback(
     (next: Partial<HistorySettings>) => {
@@ -45,5 +47,5 @@ export function useHistory(ctx: Context) {
     [ctx],
   );
 
-  return { state, ready, error, patch, focus };
+  return { state, ready, error, load, patch, focus };
 }

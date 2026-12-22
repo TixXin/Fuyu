@@ -11,6 +11,7 @@ import { useTranslation } from "../../i18n";
 import { SlotView } from "../plugin-kernel/SlotView";
 import { settingsSections } from "../plugin-kernel/settingsSlots";
 import { RemoteHostForm } from "./RemoteHostForm";
+import { remoteApprovalText } from "./remoteApproval";
 import { customAddress, useRemoteHosts, type RemoteHostEntry } from "./useRemoteHosts";
 import "./AgentRemoteHostsSettings.css";
 
@@ -105,7 +106,7 @@ function HostRow({ entry, onToggle, onRemove }: { entry: RemoteHostEntry; onTogg
         <>
           <span className="agent-remote__origin">{origin}</span>
           {state ? <span className={status?.error ? "agent-remote__state agent-remote__error" : "agent-remote__state"}>{state}</span> : null}
-          {status?.approvalError && !status.error ? <span className="agent-remote__state agent-remote__error">{text.remoteApprovalFailed(status.approvalError)}</span> : null}
+          {status?.approvalError && !status.error ? <span className="agent-remote__state agent-remote__error">{remoteApprovalText(text, status.approvalError)}</span> : null}
         </>
       }
       control={

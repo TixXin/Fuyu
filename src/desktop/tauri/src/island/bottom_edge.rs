@@ -3,6 +3,7 @@ use tauri::{AppHandle, Emitter, Monitor, PhysicalPosition, WebviewWindow};
 
 use super::edge;
 use super::geometry::{apply_stage_geometry, island_rect, monitor_at, nominal_position, stage_width, STAGE_WINDOW_HEIGHT};
+use super::position_screen::mark_of;
 use super::screen;
 use super::side::{full_rect, is_outer, Rect};
 use super::state::{mutate_window_state, read_window_state, Edge, IslandPosition, IslandWindowState};
@@ -74,7 +75,7 @@ pub(super) fn placed_on(monitor: &Monitor) -> IslandPosition {
     let stage_width = (stage_width() * scale).round() as i32;
     let x = origin.x + (size.width as i32 - stage_width) / 2;
     let y = stage_y(screen::monitor_work_rect(monitor), (STAGE_WINDOW_HEIGHT * scale).round() as i32, 0);
-    IslandPosition { x, y, edge: Some(Edge::Bottom), along: None, taskbar: false }
+    IslandPosition { x, y, edge: Some(Edge::Bottom), along: None, taskbar: false, screen: Some(mark_of(monitor)) }
 }
 
 pub(super) fn snap(window: &WebviewWindow, position: IslandPosition, state: IslandWindowState) -> Option<IslandPosition> {
@@ -98,7 +99,7 @@ pub(super) fn snap(window: &WebviewWindow, position: IslandPosition, state: Isla
     edge::set_attached(window, Some(Edge::Bottom));
     set_tuck_clipped(window, !is_outer_monitor(window, &monitor));
     let nominal_y = stage_y(work, (STAGE_WINDOW_HEIGHT * scale).round() as i32, 0);
-    Some(IslandPosition { x: position.x, y: nominal_y, edge: Some(Edge::Bottom), along: None, taskbar: false })
+    Some(IslandPosition { x: position.x, y: nominal_y, edge: Some(Edge::Bottom), along: None, taskbar: false, screen: Some(mark_of(&monitor)) })
 }
 
 pub(super) fn leave(window: &WebviewWindow, position: IslandPosition, state: IslandWindowState) -> IslandPosition {

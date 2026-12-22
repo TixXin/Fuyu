@@ -19,7 +19,7 @@
 - **内置服务**（OpenAI 兼容 Chat Completions）：硅基流动（默认）、DeepSeek（默认模型 `deepseek-flash`）、火山方舟、通义千问、Kimi、OpenAI、自定义（`custom`）。
 - **密钥存储**：API 密钥保存在系统凭据库（Windows 凭据管理器 / macOS 钥匙串，服务名 `com.tixxin.fuyu.translation`，按提供商 ID 分条目），不进 `localStorage`、设置文件或备份，也不会返回给前端或插件。
 - **自定义接口（`custom`）**：
-  - 接口地址存在 `fuyu-translation-settings.customBaseUrl`，并由窗口同步写入凭据条目 `custom-address`，供宿主侧 `translator/v1` 调用（不接受调用方临时传入地址，防止将密钥发往未授权端点）。
+  - 接口地址存在 `fuyu-translation-settings.customBaseUrl`，并由窗口同步写入凭据条目 `custom-address`，供宿主侧 `translator/v1` 调用（不接受调用方临时传入地址，防止将密钥发往未授权端点）。自定义接口的密钥只发往保存密钥时那个地址的来源（协议、主机、端口）；地址被同步、配置包或手动改到别的来源后，不发请求，提示重新填一次密钥（D257）；没有记过地址的旧密钥认第一次用到的地址，本机地址也算，本机地址之间随便换都不用重填（D269）。
   - 远端地址必须使用 `https://`，且不得包含用户名密码或查询参数，调用前要求已保存 API 密钥。
   - **本机回环免密钥**（C110，#815）：当自定义接口地址的主机为本机回环（`localhost`、`127.0.0.1`、`[::1]`，支持 `http://` 或 `https://`，如本机 Ollama `http://localhost:11434/v1` 或 MTranServer）时，无需保存 API 密钥即可直接用于快捷翻译、划词翻译、自动翻译与改写，未保存密钥时请求不附带 `Authorization` 头；若本机服务开启了鉴权并保存了密钥，仍照常附带 `Bearer` 头。
 - **检测本机模型**（C191.1）：设置 → AI 服务 →「本机模型」点「检测」，探测本机的 Ollama（`11434`）和 LM Studio（`1234`），列出能聊天的模型；选一个就改用「自定义」服务并填好地址（`http://127.0.0.1:<端口>/v1`）和模型名。不随安装包带模型。

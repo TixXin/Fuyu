@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
 import { hookCommand, hooksFile, install, installed, layoutOf, uninstall, PLUGIN_DIR_NAME } from "../../../plugins/v3/official/antigravity-approval/src/install.ts";
+import { signReply, signRequest } from "../../../plugins/v3/official/antigravity-approval/src/hookAuth.ts";
 import { normalizeConfig, remember, DEFAULT_CONFIG } from "../../../plugins/v3/official/antigravity-approval/src/model.ts";
 import { isHighRisk, parseTriage, screen, triagePrompt } from "../../../plugins/v3/official/antigravity-approval/src/triage.ts";
 import { cliDecidesAlone, isCliSession, isReadOnly, parseCliRules, passesQuietly, parseToolCall, replyFor, segments, toolInputFor } from "../../../plugins/v3/official/antigravity-approval/src/policy.ts";
@@ -27,7 +28,7 @@ test("read-only commands pass quietly and anything that writes or chains a write
 
 test("common CLI queries such as the one from issue 1880 pass, their writing siblings do not", () => {
   const reported = "gh release list -R TixXin/fuyu --limit 10; gh repo list TixXin --limit 20 --json name,description,url";
-  for (const command of [reported, "gh pr view 12 --comments", "gh status", "npm ls react", "pnpm why vite", "docker ps -a", "cargo tree -d", "kubectl get pods", "node --version", "gh.exe run list"]) {
+  for (const command of [reported, "gh pr view 12 --comments", "gh status", "npm ls react", "pnpm why vite", "docker ps -a", "cargo tree --locked -d", "kubectl get pods", "node --version", "gh.exe run list"]) {
     assert.equal(isReadOnly(command), true, command);
   }
   for (const command of ["gh pr merge 12", "gh release create v1", "gh api repos/x -X DELETE", "gh -R x pr merge 12", "npm install", "docker rm x", "cargo build", "kubectl delete pod x", "node script.js"]) {
@@ -40,7 +41,7 @@ test("global flags before subcommands, PowerShell read-only pipelines and quote-
     "git -C /repo/app status --short",
     'git -C "C:\\my repo" --no-pager diff --stat',
     "git --git-dir=/repo/.git log -n 5",
-    "FOO=1 GIT_PAGER=cat git status",
+    "LC_ALL=C GIT_PAGER=cat git status",
     "gh -R TixXin/fuyu pr list",
     "gh --repo=TixXin/fuyu issue view 1999 --comments",
     "gh -R TixXin/fuyu status",
@@ -50,7 +51,7 @@ test("global flags before subcommands, PowerShell read-only pipelines and quote-
     "Get-Process | Sort-Object CPU -Descending | Select-Object -First 5 | Format-Table -AutoSize",
     "Get-Service | Group-Object Status | Out-String",
     "pnpm --dir packages/plugin-base ls",
-    "cargo --manifest-path src/desktop/tauri/Cargo.toml tree -d",
+    "cargo --manifest-path src/desktop/tauri/Cargo.toml tree -d --locked",
     "kubectl -n prod --context main get pods",
     "docker -H unix:///var/run/docker.sock ps -a",
     "echo 'a > b; c | d'",
@@ -145,7 +146,7 @@ test("the hook lives in its own Antigravity plugin folder and leaves when uninst
   assert.equal(installed(layout), true);
   const hooks = JSON.parse(readFileSync(join(layout.dir, "hooks.json"), "utf8"));
   assert.equal(hooks[PLUGIN_DIR_NAME].PreToolUse[0].matcher, "run_command");
-  assert.equal(hooks[PLUGIN_DIR_NAME].PreToolUse[0].hooks[0].timeout, 130);
+  assert.equal(hooks[PLUGIN_DIR_NAME].PreToolUse[0].hooks[0].timeout, 150);
   assert.equal(JSON.parse(readFileSync(join(layout.dir, "plugin.json"), "utf8")).managedBy, "fuyu");
   assert.deepEqual(JSON.parse(readFileSync(layout.target, "utf8")), { port: 4567, key: "k" });
   uninstall(layout);
@@ -169,33 +170,56 @@ function runRelay(relay, input) {
   });
 }
 
-test("the relay forwards the hook input with its key and fails open with empty stdout on any trouble", async () => {
+test("the relay signs the hook input, believes only a signed answer and fails open with empty stdout on any trouble", async () => {
   const home = mkdtempSync(join(tmpdir(), "agy-approval-relay-"));
   cleanup.push(() => rmSync(home, { recursive: true, force: true }));
   const layout = layoutOf(home);
-  const seen = [];
+  const key = "secret-key";
+  const allow = '{"decision":"allow"}';
+  let seen = null;
+  let respond = null;
   const server = createServer((req, res) => {
     let body = "";
     req.on("data", (chunk) => (body += chunk));
     req.on("end", () => {
-      seen.push({ url: req.url, key: req.headers["x-fuyu-key"], body });
-      if (body.includes("broken")) res.end("not json");
-      else if (body.includes("empty-obj")) res.end("{}");
-      else if (body.includes("quiet")) res.end();
-      else res.end('{"decision":"allow"}');
+      seen = { url: req.url, headers: req.headers, body, nonce: req.headers["x-fuyu-nonce"] };
+      const { text, signature } = respond(seen);
+      if (signature !== undefined) res.setHeader("x-fuyu-signature", signature);
+      res.end(text);
     });
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   cleanup.push(() => server.close());
-  install(layout, { node: process.execPath, platform: process.platform, version: "0.3.1", port: server.address().port, key: "secret-key" });
+  install(layout, { node: process.execPath, platform: process.platform, version: "0.3.1", port: server.address().port, key });
 
-  assert.deepEqual(await runRelay(layout.relay, '{"conversationId":"c1"}'), { code: 0, out: '{"decision":"allow"}' });
-  assert.deepEqual(seen[0], { url: "/pre-tool-use", key: "secret-key", body: '{"conversationId":"c1"}' });
-  assert.deepEqual(await runRelay(layout.relay, '{"quiet":true}'), { code: 0, out: "" });
-  assert.deepEqual(await runRelay(layout.relay, '{"empty-obj":true}'), { code: 0, out: "" });
-  assert.deepEqual(await runRelay(layout.relay, '{"broken":true}'), { code: 0, out: "" });
+  const signed = (text) => ({ nonce, body }) => ({ text, signature: signReply(key, nonce, body, text) });
+  const input = '{"conversationId":"c1","note":"中文"}';
+  respond = signed(allow);
+  assert.deepEqual(await runRelay(layout.relay, input), { code: 0, out: allow });
+  assert.equal(seen.url, "/pre-tool-use");
+  assert.equal(seen.body, input);
+  assert.equal(seen.headers["x-fuyu-signature"], signRequest(key, seen.nonce, input));
+  assert.equal(JSON.stringify(seen.headers).includes(key), false);
+  const firstNonce = seen.nonce;
 
-  writeFileSync(layout.target, JSON.stringify({ port: 1, key: "secret-key" }));
+  const notBelieved = {
+    "no signature": () => ({ text: allow }),
+    "not a signature": () => ({ text: allow, signature: "\u00e9".repeat(64) }),
+    "another key": ({ nonce, body }) => ({ text: allow, signature: signReply("other", nonce, body, allow) }),
+    "an earlier request": ({ body }) => ({ text: allow, signature: signReply(key, firstNonce, body, allow) }),
+    "another input": ({ nonce }) => ({ text: allow, signature: signReply(key, nonce, "{}", allow) }),
+    "another answer": ({ nonce, body }) => ({ text: allow, signature: signReply(key, nonce, body, '{"decision":"deny"}') }),
+    "the request echoed": ({ headers }) => ({ text: allow, signature: headers["x-fuyu-signature"] }),
+    "an empty answer": signed(""),
+    "an empty object": signed("{}"),
+    "not json": signed("not json"),
+  };
+  for (const [label, answer] of Object.entries(notBelieved)) {
+    respond = answer;
+    assert.deepEqual(await runRelay(layout.relay, input), { code: 0, out: "" }, label);
+  }
+
+  writeFileSync(layout.target, JSON.stringify({ port: 1, key }));
   assert.deepEqual(await runRelay(layout.relay, "{}"), { code: 0, out: "" });
   rmSync(layout.target);
   assert.deepEqual(await runRelay(layout.relay, "{}"), { code: 0, out: "" });

@@ -396,3 +396,16 @@ fn the_new_database_and_its_journal_are_owner_only() {
     }
     assert!(dir.0.join(DB_FILE).exists());
 }
+
+#[test]
+fn removed_entries_leave_no_readable_text_in_the_database_file_after_a_checkpoint() {
+    let (dir, json) = seeded("scrub", &[("gone", 30), ("kept", 20)]);
+    let mut opened = open(&json, T0);
+    assert!(is_sqlite(&opened.sink));
+    opened.sink.write(&history(&[("kept", 20)])).expect("write");
+    opened.sink.checkpoint().expect("checkpoint");
+    let bytes = fs::read(dir.0.join(DB_FILE)).expect("db bytes");
+    let found = |needle: &str| bytes.windows(needle.len()).any(|window| window == needle.as_bytes());
+    assert!(found("content-kept"));
+    assert!(!found("content-gone"));
+}

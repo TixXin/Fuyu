@@ -34,6 +34,9 @@ pub fn find(setting: Option<&str>, app_dir: Option<&Path>) -> Result<Option<(Pat
     if let Some(path) = setting.map(str::trim).filter(|path| !path.is_empty()) {
         let home = crate::system::windows_home_dir().ok();
         let path = resolve_setting_path(path, home.as_deref());
+        if is_network_path(&path) {
+            return Err(UserError::new("ccConnect.networkPath", format!("cc-connect has to be on this computer, not at {}", path.display())).arg("path", path.display().to_string()));
+        }
         return if path.is_file() {
             Ok(Some((path, "setting")))
         } else {
@@ -50,6 +53,12 @@ pub fn find(setting: Option<&str>, app_dir: Option<&Path>) -> Result<Option<(Pat
         return Ok(Some((path, "downloaded")));
     }
     Ok(installed_exe().map(|path| (path, "installed")))
+}
+
+pub fn is_network_path(path: &Path) -> bool {
+    let text = path.to_string_lossy();
+    let local_verbatim = text.strip_prefix("\\\\?\\").is_some_and(|rest| rest.as_bytes().get(1) == Some(&b':') && rest.as_bytes().first().is_some_and(u8::is_ascii_alphabetic));
+    (!local_verbatim && text.starts_with("\\\\")) || text.starts_with("//") || text.starts_with("\\/") || text.starts_with("/\\")
 }
 
 fn resolve_setting_path(raw: &str, home: Option<&Path>) -> PathBuf {
@@ -76,7 +85,7 @@ fn on_path(paths: &OsStr, is_file: impl Fn(&Path) -> bool) -> Option<PathBuf> {
 
 #[cfg(windows)]
 fn installed_exe() -> Option<PathBuf> {
-    install_roots().iter().find_map(|root| in_folder(&root.join(FOLDER)))
+    install_roots(|name| env::var_os(name)).iter().find_map(|root| in_folder(&root.join(FOLDER)))
 }
 
 #[cfg(not(windows))]
@@ -89,12 +98,14 @@ fn installed_exe() -> Option<PathBuf> {
 }
 
 #[cfg(any(windows, test))]
-fn install_roots() -> Vec<PathBuf> {
-    let mut roots: Vec<PathBuf> = ["C:", "D:"]
-        .iter()
-        .flat_map(|drive| ["Program Files", "Program Files (x86)"].map(|dir| PathBuf::from(format!(r"{drive}\{dir}"))))
-        .collect();
-    roots.extend(env::var_os("LOCALAPPDATA").map(|local| PathBuf::from(local).join("Programs")));
+fn install_roots(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Vec<PathBuf> {
+    let mut roots: Vec<PathBuf> = Vec::new();
+    let found = ["ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"].into_iter().filter_map(&var).map(PathBuf::from);
+    for root in found.chain(var("LOCALAPPDATA").map(|local| PathBuf::from(local).join("Programs"))) {
+        if root.is_absolute() && !roots.contains(&root) {
+            roots.push(root);
+        }
+    }
     roots
 }
 
@@ -206,7 +217,7 @@ fn in_folder(folder: &Path) -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use super::{between_markers, in_folder, install_roots, on_path, resolve_setting_path, unix_install_dirs, EXE_NAME};
+    use super::{between_markers, find, in_folder, install_roots, is_network_path, on_path, resolve_setting_path, unix_install_dirs, EXE_NAME};
     use std::{
         ffi::OsString,
         fs,
@@ -214,6 +225,17 @@ mod tests {
         thread,
         time::Duration,
     };
+
+    #[test]
+    fn a_path_on_a_network_share_is_refused() {
+        for shared in [r"\\server\share\cc.exe", "//server/share/cc", r"\\?\UNC\server\share\cc.exe", r"\\.\pipe\x"] {
+            assert!(is_network_path(Path::new(shared)), "{shared}");
+        }
+        for local in [r"C:\tools\cc-connect.exe", "/usr/local/bin/cc-connect", r"\\?\C:\tools\cc-connect.exe", "cc-connect"] {
+            assert!(!is_network_path(Path::new(local)), "{local}");
+        }
+        assert_eq!(find(Some(r"\\server\share\cc.exe"), None).unwrap_err().code(), "ccConnect.networkPath");
+    }
 
     #[test]
     #[cfg(windows)]
@@ -242,10 +264,17 @@ mod tests {
 
     #[test]
     fn installers_folders_and_unix_bin_dirs_stay_ordered_without_duplicates() {
-        let roots = install_roots();
-        for root in [r"C:\Program Files", r"C:\Program Files (x86)", r"D:\Program Files", r"D:\Program Files (x86)"] {
-            assert!(roots.iter().any(|have| have == Path::new(root)), "{root}");
-        }
+        let base = if cfg!(windows) { "C:/" } else { "/c/" };
+        let at = |rest: &str| PathBuf::from(format!("{base}{rest}"));
+        let system = |name: &str| match name {
+            "ProgramFiles" | "ProgramW6432" => Some(at("Program Files").into_os_string()),
+            "ProgramFiles(x86)" => Some(at("Program Files (x86)").into_os_string()),
+            "LOCALAPPDATA" => Some(at("Users/me/AppData/Local").into_os_string()),
+            _ => None,
+        };
+        assert_eq!(install_roots(system), [at("Program Files"), at("Program Files (x86)"), at("Users/me/AppData/Local").join("Programs")]);
+        assert!(install_roots(|_| None).is_empty(), "no guessed drive letters such as D:\\Program Files");
+        assert!(install_roots(|_| Some(OsString::from("relative"))).is_empty());
         let dirs = unix_install_dirs(Some(Path::new("/Users/me")), &[PathBuf::from("/opt/homebrew/bin"), PathBuf::from("/Users/me/.nvm/versions/node/v22.0.0/bin")]);
         assert_eq!(
             dirs,

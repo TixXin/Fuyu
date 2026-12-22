@@ -5,6 +5,7 @@ import { IM_SOURCE_IDS, type ImSourceId } from "../../../src/desktop/ui/features
 import type { MailSnapshot } from "../../../src/desktop/ui/features/messages/mail/api";
 import { BUILTIN_PLUGINS_CHANGED, type BuiltinPlugin } from "../../../src/desktop/ui/features/plugin-kernel/api";
 import { DEMO_CURRENT_VERSION } from "./updateDemo";
+import { claudeUsageMock, claudeUsageState } from "./claudeUsageMock";
 import { agentConfigDirsMock } from "./agentConfigDirsMock";
 import { githubMirrorsMock } from "./githubMirrorsMock";
 import { mobileNewSessionMock } from "./mobileNewSessionMock";
@@ -145,6 +146,7 @@ mockIPC((command, payload) => {
     case "set_reply_marker": replyMarkerCalls.push(replyMarkerOn = Boolean(args.enabled)); return replyMarker();
     case "get_launch_at_startup": return false;
     case "get_local_api_info": return { running: true, url: "http://127.0.0.1:39271/v1", configPath: "C:\\Users\\demo\\.fuyu\\local-api.json" };
+    case "reset_local_api_token": return { running: true, url: "http://127.0.0.1:39271/v1", configPath: "C:\\Users\\demo\\.fuyu\\local-api.json", outdatedCopy: "C:\\Users\\demo\\AppData\\Roaming\\com.tixxin.fuyu\\local-api.json" };
     case "copy_local_api_token": return null;
     case "get_mcp_setup": return mcpSetup(null);
     case "get_mcp_servers": return [];
@@ -311,8 +313,8 @@ mockIPC((command, payload) => {
       { at: Date.now() - 1000, outgoing: false, text: '{"jsonrpc":"2.0","id":1,"method":"view.update","params":{"viewId":"main","model":{"items":[]}}}' },
     ];
     case "list_ssh_hosts": return ["devbox", "nas"]; case "get_agent_remote_hosts": return [{ host: "devbox", fetchedAt: 0, error: null, fetching: false }];
-    case "get_agent_hooks_state": return { codex: "notInstalled", claudeCode: "notInstalled", scriptsOutdated: false };
-    case "get_agent_usage": return { updatedAt: Date.now(), plan: null, fiveHour: { name: "", used: 42, resetsAt: Date.now() + 2 * 3_600_000 + 1_800_000 }, sevenDay: { name: "", used: 16, resetsAt: Date.now() + 5 * 86_400_000 + 1_800_000 }, models: [{ name: "Opus", used: 63, resetsAt: Date.now() + 5 * 86_400_000 + 1_800_000 }] };
+    case "get_agent_hooks_state": return { codex: "notInstalled", claudeCode: claudeUsageState.hooks, scriptsOutdated: false };
+    case "get_agent_usage": return claudeUsageMock();
     case "get_codex_usage": return { updatedAt: Date.now(), plan: "Plus", source: "codex", fiveHour: { name: "", used: 8, resetsAt: null }, sevenDay: { name: "", used: 16, resetsAt: Date.now() + 23 * 86_400_000 + 1_800_000 }, models: [] };
     case "get_antigravity_usage": return { updatedAt: Date.now(), plan: null, source: "antigravity", fiveHour: null, sevenDay: null, models: [{ name: "Gemini 3 Pro", used: 30, resetsAt: Date.now() + 4 * 3_600_000 + 1_800_000 }] };
     case "get_official_reset_feed": return { events: [], checkedAt: null, lastOkAt: null, source: null, error: null };

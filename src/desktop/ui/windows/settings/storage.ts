@@ -1,4 +1,6 @@
+import type { IslandForm } from "../../lib/settings/types.ts";
 import { readString, writeJson, writeString } from "../../lib/storage.ts";
+import { loadIslandPosition } from "../island/storage.ts";
 
 export const SETTINGS_FOCUS_STORAGE_KEY = "fuyu-settings-focus";
 
@@ -138,6 +140,19 @@ const POSITION_RESET_MAX_AGE_MS = 5_000;
 
 export function requestIslandPositionReset() {
   writeJson(ISLAND_POSITION_RESET_STORAGE_KEY, { requestedAt: Date.now() });
+}
+
+export function recenterForNotch(form: IslandForm) {
+  if (form !== "notch" || loadIslandPosition() === null) return;
+  writeJson(ISLAND_POSITION_RESET_STORAGE_KEY, { requestedAt: Date.now(), keepSettings: true });
+}
+
+export function keepsSettingsOnReset(stored: string | null) {
+  try {
+    return (JSON.parse(stored ?? "null") as { keepSettings?: unknown } | null)?.keepSettings === true;
+  } catch {
+    return false;
+  }
 }
 
 export function isFreshPositionReset(stored: string | null, now = Date.now()) {

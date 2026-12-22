@@ -278,14 +278,10 @@ pub async fn start_file_shelf_drag(
     ids: Vec<String>,
     remove_after: bool,
 ) -> Result<FileShelfSnapshot, String> {
-    let paths = service()?.existing_paths(&ids)?;
+    let dragged = service()?.existing_items(&ids)?;
+    let paths = dragged.iter().map(|item| item.path.clone()).collect();
     let dropped = drag_paths_on_window(window, paths).await?;
-    service()?.update(|mut items| {
-        if remove_after && dropped {
-            items.retain(|item| !ids.contains(&item.id));
-        }
-        items
-    })
+    service()?.finish_drag(&dragged, remove_after && dropped)
 }
 
 #[cfg(target_os = "macos")]

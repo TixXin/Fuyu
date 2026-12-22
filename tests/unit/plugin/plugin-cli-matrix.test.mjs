@@ -124,7 +124,7 @@ test("a plugin with only a settings part gets a matrix too, narrowed by --theme 
 test("the matrix makes no cover, and needs an island, a settings or a plugin window part", async () => {
   const dir = plugin();
   const cli = capture(dir);
-  assert.equal(await run(["shots", "--matrix", "--no-cover"], cli.io), 1);
+  assert.equal(await run(["shots", "--matrix", "--no-cover"], cli.io), 2);
   assert.match(cli.stderr(), /--matrix makes no cover/);
   await assert.rejects(shotsMatrix(plugin({ island: false, settings: false })), /has none of them/);
 });

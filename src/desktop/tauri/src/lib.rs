@@ -390,7 +390,7 @@ pub fn run() {
             startup_trace::flush();
             Ok(())
         })
-        .invoke_handler(collect_commands!([]
+        .invoke_handler(plugin_kernel::window_ipc::guard(collect_commands!([]
             file_shelf;
             coexist;
             local_api;
@@ -453,7 +453,7 @@ pub fn run() {
             system_widgets;
             wallpaper;
             desktop_widgets
-        ))
+        )))
         .build(context)
         .map(|app| {
             app.run(|_app, event| match event {

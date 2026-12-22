@@ -1,5 +1,6 @@
+import type { HostNodeTried } from "../../../src/desktop/ui/features/plugin-kernel/types";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { commandsV1, marketV1, pluginConfigV1, pluginWindowsV1, type CommandItem, type InstalledPluginReach, type MarketAutoUpdated, type MarketBundleInstallResult, type MarketCatalogPlugin, type MarketInspectedPackage, type MarketInstallProgress, type MarketPluginDetails, type MarketSourceView, type MarketVersionCandidate, type PluginConfigValues, type PluginWindowRules } from "@fuyu/plugin-services";
+import { commandsV1, marketV1, pluginConfigV1, pluginWindowsV1, type CommandItem, type InstalledPluginReach, type MarketAutoUpdated, type MarketAutoUpdatePause, type MarketBundleInstallResult, type MarketCatalogPlugin, type MarketInspectedPackage, type MarketInstallProgress, type MarketPluginDetails, type MarketSourceView, type MarketVersionCandidate, type PluginConfigValues, type PluginWindowRules } from "@fuyu/plugin-services";
 import { LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
 import type { HostNodeStatus } from "../../../src/desktop/ui/features/plugin-kernel/api";
 import type { HostInfo, PluginStatus } from "../../../src/desktop/ui/windows/settings/usePluginHostStatus";
@@ -154,6 +155,8 @@ export const market = {
   tries: {} as Record<string, { id: string; version: string }>,
   inspected: null as MarketInspectedPackage | null,
   autoUpdated: null as MarketAutoUpdated | null,
+  autoUpdatePaused: [] as MarketAutoUpdatePause[],
+  revocationWarning: null as MarketAutoUpdatePause["reason"] | null,
   reach: false,
   manualInstalled: {} as Record<string, string>,
   bundleResults: [] as MarketBundleInstallResult[],
@@ -220,7 +223,7 @@ const marketPlugins = (): MarketCatalogPlugin[] => {
       : [],
   );
 };
-export const marketSnapshot = () => ({ plugins: marketPlugins(), sources: [OFFICIAL_SOURCE, ...market.sources], installed: installedList(), updatedAt: null, manualAllowed: market.manualAllowed, error: null, autoUpdated: market.autoUpdated, ...(marketActions.list.length > 0 ? { actions: marketActions.list, actionsAvailable: marketActions.available } : {}) });
+export const marketSnapshot = () => ({ plugins: marketPlugins(), sources: [OFFICIAL_SOURCE, ...market.sources], installed: installedList(), updatedAt: null, manualAllowed: market.manualAllowed, error: null, autoUpdated: market.autoUpdated, autoUpdatePaused: market.autoUpdatePaused, revocationWarning: market.revocationWarning, ...(marketActions.list.length > 0 ? { actions: marketActions.list, actionsAvailable: marketActions.available } : {}) });
 let emitMarket: () => void = () => {};
 const marketProvider = windowServices.provide(marketV1, {
   catalog: () => marketSnapshot(),
@@ -380,3 +383,8 @@ export const PLUGIN = {
 export const NORMAL: PluginStatus[] = [PLUGIN.weather, PLUGIN.clock, PLUGIN.gadget, PLUGIN.local, PLUGIN.counter];
 export const HOST: HostInfo = { pid: 4242, node: "22.15.0", startedAt: Date.now() - 65_000, safe: null, dev: false, rssBytes: 42 * MB, heapUsedBytes: 9 * MB, cpuMs: 830 };
 export const held = (plugin: PluginStatus): PluginStatus => ({ ...plugin, state: plugin.state === "disabled" ? "disabled" : "safe-mode", blocked: { by: "safe-mode", mode: "third-party" } });
+
+export const SKIPPED_NODES: HostNodeTried[] = [
+  { path: "D:\\nodejs\\node.exe", reason: "shared" },
+  { path: "C:\\Program Files\\nodejs\\node.exe", reason: "old", version: "20.11.0", minimum: "22.15.0" },
+];

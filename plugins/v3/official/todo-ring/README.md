@@ -20,7 +20,7 @@
 
 **内容**
 
-- **统计范围**：今天（默认）/ 今天加逾期。逾期是最近 7 天没做完、今天的列表里又没有的待办（开了待办设置里的「自动将未完成任务写入下一天」时，写过来的不会重复算）。逾期的待办排在最前面、标出是哪天的，只能在待办列表里处理。
+- **统计范围**：今天（默认）/ 今天加逾期。逾期是最近 7 天没做完、今天的列表里又没有的待办（开了待办设置里的「自动将未完成任务写入下一天」时，写过来的不会重复算，后来哪天做完了也不再算）。逾期的待办排在最前面、标出是哪天的，只能在待办列表里处理。
 - **列出几条待办**：只显示圆环 / 3（默认）/ 5 / 8。
 - **点待办勾选完成**：默认关，免得误点。
 
@@ -63,7 +63,7 @@ A ring shows how much of today's to-do list is done, with what's next listed bes
 
 **Content**
 
-- **Count**: today (default) or today + overdue. Overdue means unfinished to-dos from the last 7 days that are not on today's list (with "Carry unfinished tasks to next day" on in the to-do settings, carried-over to-dos are not counted twice). Overdue to-dos come first, marked with their day, and can only be finished in the to-do list.
+- **Count**: today (default) or today + overdue. Overdue means unfinished to-dos from the last 7 days that are not on today's list (with "Carry unfinished tasks to next day" on in the to-do settings, carried-over to-dos are not counted twice, nor once they are finished on a later day). Overdue to-dos come first, marked with their day, and can only be finished in the to-do list.
 - **To-dos to list**: ring only, 3 (default), 5, or 8.
 - **Click a to-do to mark it done**: off by default so a stray click doesn't tick anything.
 

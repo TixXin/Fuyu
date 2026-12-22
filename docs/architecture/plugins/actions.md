@@ -421,7 +421,7 @@
 
 - 动作文件：插件数据目录（`plugins-v3/data/actions/`）的 `actions/<id 里的 / 换成 ~>.fuyu-action.json`，如 `local~k3m9x2qa.fuyu-action.json`；文件名和里面的 `id` 对不上、读不了或校验不过的都不加载，放进 `list` 的 `broken`（`{ file, id, errors }`），文件留着不动。
 - `save` 先把文档写成两格缩进的 JSON，用 `checkActionText` 校验这段文字（和读文件同一条路），不过回 `invalid`，`data.errors` 是校验器的 `{ path, message }`；过了才先写临时文件再改名。
-- 本机状态：同一目录的 `state.json`（`{ version: 1, confirmed: { <id>: { risk, domains, plugins, ai, always } }, params: { <id>: { <参数 id>: 值 } } }`），记确认过什么、`remember` 的参数上次填了什么。**只在本机**，不进备份和同步：在别的电脑上第一次跑照样要确认。
+- 本机状态：同一目录的 `state.json`（`{ version: 1, confirmed: { <id>: { risk, content, domains, plugins, ai, always } }, params: { <id>: { <参数 id>: 值 } } }`），记确认过什么、`remember` 的参数上次填了什么。**只在本机**，不进备份和同步：在别的电脑上第一次跑照样要确认。`content` 是确认时动作 `accepts`、`params`、`steps` 的指纹（`sha256:<十六进制>`，`gate.mjs` 的 `contentPrint`），这几样一变（本机编辑、同步、恢复、市场更新、插件存的都算）中高风险动作就按 `changed` 再问一次，改标题、图标、快捷键不算；2026-12-22 之前的确认记录没有 `content`，第一次照常跑过时补上（D257）。同步镜像或插件存进来的动作和原来的内容不同时，直接删掉它的确认记录。`pluginSaved`（`{ <id>: true }`）记哪些动作的内容是插件存的，用户在设置里改了内容或从市场、文件重新存一次就去掉；只改标题不算（D269）。
 
 ### `actions/v1`
 
@@ -429,12 +429,21 @@
 |---|---|
 | `list()` | → `{ actions: ActionEntry[], broken }`；`ActionEntry` 是 `{ id, doc, summary, available, enabled, missingSecrets, command }`，`available` 看 `platforms`，`command` 是注册的命令 id 或 `null` |
 | `get({ id })` | → `ActionEntry`；没有回 `not-found` |
-| `save({ doc })` | → `ActionEntry`；同 id 覆盖 |
+| `save({ doc })` | → `ActionEntry`；同 id 覆盖。插件调用方不能带 `from`（市场插件 `updater` 只能带 `"market"`），它存的动作内容和原来不同时清掉确认记录 |
 | `remove({ id })` | → `{ removed }`；连带删掉它的密钥、确认记录和记住的参数 |
 | `setEnabled({ id, enabled })` | → `ActionEntry`；关掉的动作不进剪贴板、划词和快捷键，岛上和别的入口跑它回 `unavailable`，只有设置页（`surface: "settings"`）还能试运行；记在本机 `state.json` 的 `disabled`，不写进动作文件、不跟着同步（E84.4） |
-| `run({ id, input?, params?, surface?, runId?, confirmed?, trace? })` | → `ActionRunResult`（75 秒）；`confirmed` 是 `true` 或 `"always"`（高风险动作勾了「以后不再问」）；`trace: true` 时结果多一个 `trace`：跑过的每一步 `{ step, type, ok, output, ms }`，没有输出的步骤 `output` 是 `null`（设置页试运行用，E84.4） |
+| `run({ id, input?, params?, surface?, runId?, confirmed?, trace? })` | → `ActionRunResult`（75 秒）；`confirmed` 是 `true` 或 `"always"`（高风险动作勾了「以后不再问」），只认浮屿自己窗口（调用方没有 `plugin`）带的，插件带的 `confirmed` 丢掉、`surface: "settings"` 改成 `island`，要确认的照常回 `needs-confirm`，由岛上的确认框问用户；插件发起的高风险动作（会起程序）就算用户选过「以后不再问」也每次回 `needs-confirm`（`reason: "command"`）（D257）；`confirmed` 要连同确认框里的 `confirm.content` 一起带回（参数 `content`），没带、或者动作、输入、参数和展示时不一样，就当没确认、重新回 `needs-confirm`（D269）；含 `paste` 步骤（或调 `clipboard/v1.pasteText` 的 `service` 步骤）的动作，插件存的或由插件发起的先回 `needs-confirm`（`reason: "typing"`），确认过的同一份内容不再问，但插件自己带文字或参数时每次都问，用户自己存、自己跑的不问（D269）；`trace: true` 时结果多一个 `trace`：跑过的每一步 `{ step, type, ok, output, ms }`，没有输出的步骤 `output` 是 `null`（设置页试运行用，E84.4） |
 | `cancel({ runId })` | → `{ canceled }` |
 | `secrets({ id })`、`setSecret({ id, name, value })`、`removeSecret({ id, name })` | → `{ names, missing }`；`name` 必须是动作里用到的，值从不返回 |
+
+**谁发起的由内核记（D270）。** 剪贴板（`clipboard.actions/v1`）、划词（`text-actions/v1`）、搜索（`search/v1`）和动作命令（`commands/v1.run`）跑动作时，和 `actions/v1.run` 用同一套判断：
+
+- 标记在 `packages/plugin-base/src/host/origin.mjs`，跟着异步调用链走。浮屿自己的窗口（调用方没有 `plugin`）和 Rust 发来的全局快捷键、托盘命令算用户发起；内置插件接着调下一个服务时沿用原来的标记；其他插件一调用就改成插件发起，后面不会变回来。
+- 入口用 `ctx.services.startedByUser()` 读标记，参数里带的任何来源字段都不看。**没有标记的一律按插件发起**（AI 工具、网址、内置插件自己的定时器），所以会输入文字或起程序的动作要先问。
+- 用户亲手点的、按快捷键的不多问；动作自己的定时计划只有浮屿窗口能建，也算用户发起。
+- 开发者自己从源码目录加载、和内置插件跑在同一个进程里的插件，如果在用户触发的命令里直接用 `ctx.clipboardActions.run`，仍算用户发起；市场和手动安装的插件跑在别的线程或进程里，不受影响。
+
+调用方：`remove`、`setEnabled`、`setRevoked`、`setSecret`、`removeSecret`、`saveSchedule`、`removeSchedule`、`runSchedule` 只答浮屿自己的窗口，插件调回 `forbidden`（市场插件 `updater` 另可调 `remove`、`setRevoked`）；插件能调 `list`、`get`、`run`、`cancel`、`secrets`、`listSchedules`、`save`（`host/callers.mjs`，D257）。
 
 事件：`changed`（`{ ids }`，文件或密钥变了）、`run`（`{ runId, actionId, surface, state, step?, result? }`，开始每一步时 `state: "running"` 带 `step`，结束时带 `result`）。从剪贴板、快捷键触发的运行也发 `run`，岛上的结果卡、确认框就听它。
 
@@ -444,7 +453,7 @@
 - `failed` / `canceled`：`error` 是 `{ step, type, code, message, data? }`，`step` 从 1 数，0 表示还没开始（如要文字却没有，`code: "no-input"`）。
 - `needs-params`：多带 `params`（要问的参数，`value` 是缺省或上次的值）；带上 `params` 再调一次 `run`。
 - `needs-secrets`：多带 `secrets`（缺的名字）；先 `setSecret`。
-- `needs-confirm`：多带 `confirm: { risk, reason, sentences, commands }`，`reason` 是 `first`（第一次）、`changed`（多了域名、插件或用上 AI）、`command`（高风险每次都给看命令行），`commands` 是这次要跑的完整命令行；带 `confirmed` 再调一次。
+- `needs-confirm`：多带 `confirm: { risk, reason, content, sentences, commands, typed }`，`reason` 是 `first`（第一次）、`changed`（多了域名、插件或用上 AI）、`command`（高风险每次都给看命令行）、`typing`（插件要它往当前窗口输入文字），`commands` 是这次要跑的完整命令行，`typed` 是这次要输入的文字，`content` 是所展示内容（步骤、输入、参数）的指纹；带 `confirmed` 和这个 `content` 再调一次。
 - 要文字的动作在这三种「还要问」的结果里带回 `input`，岛上重跑时原样交回。
 
 `code` 常见的：`timeout`、`canceled`、`bad-template`、`bad-input`、`no-match`、`not-found`、`too-large`、`http-status`、`redirect`、`network`、`ai-not-set`（没配 AI 或翻译插件关着）、`plugin-missing`（`command` 调的插件没在跑，`data.plugin` 是插件 id）、`unavailable`、`exit`（`run` 的程序非 0 退出，`message` 带 stderr 最后三行）。

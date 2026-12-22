@@ -8,6 +8,8 @@ import type { WeatherAirQuality, WeatherForecast, WeatherPlace } from "./types.t
 
 export type ConcreteSourceId = Exclude<WeatherSourceId, "auto">;
 
+const CHINA_TIME_ZONE = "Asia/Shanghai";
+
 export const SOURCE_CHOICES: readonly WeatherSourceId[] = [
   "auto",
   "nmc",
@@ -66,7 +68,8 @@ async function fetchOne(
     return { forecast: await fetchOpenMeteoCma(place, units, fetcher, days) };
   }
   if (source === "metno") {
-    return { forecast: await fetchMetNo(place, units, fetcher) };
+    const local = !place.timezone && isChinaPlace(place) ? { ...place, timezone: CHINA_TIME_ZONE } : place;
+    return { forecast: await fetchMetNo(local, units, fetcher) };
   }
   if (source === "wttr") {
     return { forecast: await fetchWttr(place, units, fetcher) };
@@ -81,6 +84,7 @@ async function fetchOne(
       const today = forecast.daily[0]?.date ?? aux.daily[0]?.date ?? "";
       forecast = {
         ...forecast,
+        now: forecast.soon.length > 0 ? forecast.now : aux.now || forecast.now,
         hourly: forecast.hourly.length > 0 ? forecast.hourly : aux.hourly,
         soon: forecast.soon.length > 0 ? forecast.soon : aux.soon,
         current: {

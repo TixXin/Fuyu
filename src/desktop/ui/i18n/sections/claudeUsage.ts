@@ -339,7 +339,7 @@ export const zhCN: ClaudeUsageText = {
     checkFailed: (reason, platformMayBeWrong) => `已保存，但查询失败：${reason}${platformMayBeWrong ? "；也可能是平台选错了" : ""}`,
   },
   errors: {
-    noCredentials: "未找到 Claude Code 的订阅登录，请先在 Claude Code 里登录",
+    noCredentials: "Claude Code 命令行还没登录，在终端运行 claude auth login（桌面应用的登录不能共用）",
     tokenExpired: "登录已过期，打开 Claude Code 以刷新登录",
     loginRequired: "需要在 Claude Code 里重新登录",
     forbidden: "当前登录无权读取用量，可尝试在 Claude Code 里重新登录",
@@ -567,7 +567,7 @@ export const en: ClaudeUsageText = {
     checkFailed: (reason, platformMayBeWrong) => `Saved, but the check failed: ${reason}${platformMayBeWrong ? ". The platform may also be wrong" : ""}`,
   },
   errors: {
-    noCredentials: "No Claude Code subscription login found; sign in to Claude Code first",
+    noCredentials: "The Claude Code command line is not signed in; run claude auth login in a terminal (the desktop app's sign-in can't be shared)",
     tokenExpired: "Login expired; open Claude Code to renew it",
     loginRequired: "Sign in again in Claude Code",
     forbidden: "This login may not read usage; try signing in again in Claude Code",

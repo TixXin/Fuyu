@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { readManifest } from "../build.mjs";
 import { dataDirOf } from "../devlog/commands.mjs";
+import { UsageError } from "../errors.mjs";
 import { explained, pluginLines, problemLines, summaryLines } from "./format.mjs";
 import { diagnosisFile, lastLogged, readLiveDiagnosis, withMarket } from "./read.mjs";
 
@@ -47,7 +48,7 @@ export const DIAG_COMMAND = Object.freeze({
   options: { all: { type: "boolean" }, json: { type: "boolean" }, locale: { type: "string" }, "data-dir": { type: "string" } },
   run({ values, positionals }, io, out) {
     const locale = values.locale ?? "en";
-    if (!LOCALES.includes(locale)) throw new Error(`--locale is ${LOCALES.join(" or ")}`);
+    if (!LOCALES.includes(locale)) throw new UsageError(`--locale is ${LOCALES.join(" or ")}`);
     const id = values.all ? null : targetOf(positionals[0], io.cwd);
     const report = readDiagnosis({ dataDir: dataDirOf(values, io), id, locale, alive: io.alive });
     const found = id ? report.plugins[0] ?? null : null;

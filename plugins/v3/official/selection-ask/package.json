@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/selection-ask",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "type": "module",
   "description": "Select text anywhere and press a shortcut: AI explains, translates or summarizes it on the island.",
   "keywords": [

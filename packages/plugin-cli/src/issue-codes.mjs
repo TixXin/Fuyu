@@ -65,6 +65,7 @@ export const ISSUE_CODES = Object.freeze({
   executable: "Remove the program or compiled file (.exe, .dll, .so, .wasm, …) from the package's files: packages hold no executables.",
   missing: "Create the file, or fix the path that names it.",
   json: "Fix the JSON syntax of package.json (a missing comma, quote or brace near the place named).",
+  package: "Remove or shrink the file named: a .fuyu package holds at most 20 MB (100 MB unpacked, 5000 files), and its file names must work on Windows and macOS.",
   build: "Fix the problems listed with it; the build stopped there.",
   esbuild: "Fix the code at the file and line shown: the bundler (esbuild) could not handle it.",
   output: 'Point the field into dist/, such as "dist/host.js"; the build makes that file from src/.',

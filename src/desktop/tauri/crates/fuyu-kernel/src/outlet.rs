@@ -173,6 +173,13 @@ impl OutletRunner {
         self.ring(outlet);
     }
 
+    pub fn withdraw(&self, settled: &dyn Fn(&Reminder) -> bool) {
+        let mut outlet = self.lock();
+        if outlet.queue.withdraw(settled) {
+            self.ring(outlet);
+        }
+    }
+
     pub fn act(&self, id: &str, action: ReminderAction) -> bool {
         let mut outlet = self.lock();
         let acted = outlet.queue.act(id, action, now());
@@ -226,6 +233,10 @@ impl ReminderSink for OutletRunner {
 
     fn replace_source(&self, source: &str, reminders: Vec<Reminder>) {
         OutletRunner::replace_source(self, source, reminders);
+    }
+
+    fn withdraw(&self, settled: &dyn Fn(&Reminder) -> bool) {
+        OutletRunner::withdraw(self, settled);
     }
 
     fn paused(&self) -> bool {

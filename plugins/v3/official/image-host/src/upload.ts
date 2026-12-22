@@ -40,6 +40,7 @@ function reasonOfThrown(error: unknown): FailureReason {
 }
 
 export async function putObject(fetch: FetchLike, request: PutRequest): Promise<URL> {
+  if (!/^[\x21-\x7e]+$/.test(request.keys.accessKeyId)) throw failure("auth");
   const url = objectUrl(request.config, request.key);
   const headers = signRequest({
     method: "PUT",
@@ -58,6 +59,7 @@ export async function putObject(fetch: FetchLike, request: PutRequest): Promise<
   }
   if (response.ok) return url;
   const s3Code = errorCodeOf(await response.text().catch(() => ""));
+  if (s3Code === "RequestTimeTooSkewed") throw failure("clock", response.status, s3Code);
   if (response.status === 401 || response.status === 403 || (s3Code !== null && AUTH_CODES.has(s3Code))) throw failure("auth", response.status, s3Code);
   if (response.status === 404 || s3Code === "NoSuchBucket") throw failure("bucket", response.status, s3Code);
   throw failure("server", response.status, s3Code);

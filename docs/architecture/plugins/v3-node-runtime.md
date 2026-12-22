@@ -84,6 +84,7 @@ let chosen: Result<ChosenNode, String> = node_for_host(
 - 返回的 `ChosenNode.source` 是 `System` 或 `Downloaded`，记进日志；`path` 填进 `HostSpec.program`。
 - 想先知道要不要下载（决定岛上显示「正在准备」）：`plugin_base::installed_node(&data_dir, &official_download(proxy)?)`，不联网。
 - 失败的字符串里有找过的每个位置和每个下载地址的原因，直接进日志；岛上显示可重试的错误，重试就是再调一次（临时文件已经清掉了）。
+- 只用别人改不了的本机 Node（D261）：Windows 上候选的 `node.exe` 和它解开链接后的真实位置都要在当前用户的目录（`%USERPROFILE%`、`%LOCALAPPDATA%`、`%APPDATA%`）或系统的程序目录（`%ProgramFiles%`、`%ProgramFiles(x86)%`、`%ProgramW6432%`）里；候选在别处、真实位置在这些目录里（nvm-windows 的 `C:\nvm4w\nodejs` 链接到 `%LOCALAPPDATA%\nvm\v…`）就直接跑真实位置。macOS / Linux 上候选或真实位置所在的文件夹（及上层不带粘滞位的文件夹）谁都能写的跳过，PATH 里的相对目录跳过。跳过的写进失败原因，没有可用的就下载浮屿自带的 Node；`FUYU_NODE` 指定的不受限制。逻辑在 `plugin-base/src/node_trust.rs`。没用上的每个 Node 另以 `tried` 交给窗口（每项 `path` 和 `reason`：`shared` 别人能改、`relative` 相对目录、`old` 带 `version` / `minimum`、`broken` 带 `detail`；没有时不带这个字段），`error` 里不再重复它们；插件页、首次引导和岛上的错误提示用 `features/plugin-kernel/nodeTried.ts` 按界面语言写出路径、原因和办法（联网重试，或设 `FUYU_NODE` 后重启）。
 - 代理沿用更新器的设置（`get_updater_proxy`），和 cc-connect 的下载一致。
 - 浮屿里的接线（2026-11-16 起，E36.3.47）：`plugin_kernel/node_status.rs` 记找 Node 的状态，`checking` → `downloading`（`downloaded`、`total`，从上面的进度回调来）→ `ready`，或 `failed` 带上面那串原因。`get_plugin_host_connection` 的 `node` 把它交给窗口（宿主没开时是 `null`），设置的插件页在宿主没连上时每秒问一次，显示「正在下载 Node x / y MB」或「没能下载 Node」、原因和「重试」。失败后看管宿主的启动线程不退出，等 `retry_plugin_host_node` 再调一次 `node_for_host`（代理也重新读，期间改了系统代理会用上），不用重启浮屿；浮屿退出时这个线程跟着结束。岛上这次不显示。
 - 开发版和正式版的数据目录不同（开发版身份是 `com.tixxin.fuyu.lane-1`），各下各的。

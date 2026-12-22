@@ -21,9 +21,10 @@ export function formatNumber(value: number, digits = 10): string {
     const [mantissa, exponent] = value.toExponential(Math.min(digits, 12) - 1).split("e");
     return `${trimZeros(mantissa)}e${Number(exponent)}`;
   }
-  const precise = Number(value.toPrecision(Math.min(Math.max(digits, 1), 15)));
-  const decimals = Math.max(0, digits - Math.floor(Math.log10(abs)) - 1);
-  const fixed = trimZeros(precise.toFixed(Math.min(decimals, 12)));
+  const wholeDigits = Math.floor(Math.log10(abs)) + 1;
+  const precise = Number(value.toPrecision(Math.min(Math.max(digits, wholeDigits, 1), 15)));
+  const decimals = Math.max(0, digits - wholeDigits);
+  const fixed = trimZeros(precise.toFixed(Math.min(decimals, 20)));
   const [whole, fraction] = fixed.split(".");
   const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   return fraction ? `${grouped}.${fraction}` : grouped;
@@ -46,6 +47,7 @@ export function formatPlain(value: number, digits = 10): string {
 
 export function formatMoney(value: number): string {
   if (!Number.isFinite(value)) return "—";
+  if (Math.abs(value) >= 1e15) return formatNumber(value);
   const fixed = (Math.round(value * 100) / 100).toFixed(2);
   const [whole, fraction] = fixed.split(".");
   return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${fraction}`;

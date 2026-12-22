@@ -1,5 +1,13 @@
 # 更新记录 · Changelog
 
+## 1.4.3
+
+- 修复每年重复的日期提前提醒时，正文写的是最初那一年的日期。
+- 修复把「已经过去的日期」设为隐藏、且日期都已过去时，页面误报「还没有日期」，点「载入示例」会覆盖自己添加的日期。
+
+- Fixed the advance reminder for yearly dates showing the date from the original year.
+- Fixed the page claiming there were no dates when every date had passed and was hidden, where "Load sample" would replace your own dates.
+
 ## 1.4.2
 
 - 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题。

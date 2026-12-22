@@ -18,6 +18,7 @@ const EXTRA: Record<string, string> = {
   "英寸": "length:in",
   "inch": "length:in",
   "inches": "length:in",
+  "feet": "length:ft",
   "公分": "length:cm",
   "平米": "area:m2",
   "平方": "area:m2",
@@ -59,6 +60,7 @@ function key(text: string): string {
 
 function buildAliases(): Map<string, Target> {
   const map = new Map<string, Target>();
+  const words: [string, Target][] = [];
   const add = (alias: string, target: Target) => {
     const k = key(alias);
     if (k && !map.has(k)) map.set(k, target);
@@ -73,11 +75,12 @@ function buildAliases(): Map<string, Target> {
           const piece = part.trim();
           if (!piece) continue;
           add(piece, { kind: "unit", category, id: unit.id });
-          for (const word of piece.split(/\s+/)) if (/[^\x00-\x7f]/.test(word) || word.length > 2) add(word, { kind: "unit", category, id: unit.id });
+          for (const word of piece.split(/\s+/)) if (/[^\x00-\x7f]/.test(word) || word.length > 2) words.push([word, { kind: "unit", category, id: unit.id }]);
         }
       }
     }
   }
+  for (const [word, target] of words) if (!map.has(key(word).replace(/s$/, ""))) add(word, target);
   for (const code of CURRENCIES) {
     add(code, { kind: "currency", code });
     for (const name of CURRENCY_NAMES[code] ?? []) add(name, { kind: "currency", code });

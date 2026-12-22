@@ -12,11 +12,25 @@ use super::{source, ClaudeUsage};
 
 const MAX_CONFIG_BYTES: u64 = 32 * 1024 * 1024;
 
-type Cache = Option<(PathBuf, SystemTime, Option<ClaudeUsage>)>;
+#[derive(Clone, Default)]
+struct Config {
+    usage: Option<ClaudeUsage>,
+    account: Option<String>,
+}
+
+type Cache = Option<(PathBuf, SystemTime, Config)>;
 
 static CACHE: Mutex<Cache> = Mutex::new(None);
 
 pub fn read(home_dir: &Path) -> Option<ClaudeUsage> {
+    read_config(home_dir)?.usage
+}
+
+pub(super) fn signed_in_account(home_dir: &Path) -> Option<String> {
+    read_config(home_dir)?.account
+}
+
+fn read_config(home_dir: &Path) -> Option<Config> {
     let path = config_path(home_dir);
     let meta = fs::metadata(&path).ok()?;
     if meta.len() > MAX_CONFIG_BYTES {
@@ -24,15 +38,20 @@ pub fn read(home_dir: &Path) -> Option<ClaudeUsage> {
     }
     let modified = meta.modified().ok()?;
     let mut cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some((cached_path, cached_at, usage)) = cache.as_ref() {
+    if let Some((cached_path, cached_at, config)) = cache.as_ref() {
         if *cached_path == path && *cached_at == modified {
-            return usage.clone();
+            return Some(config.clone());
         }
     }
     let file = fs::File::open(&path).ok()?;
-    let usage = serde_json::from_reader::<_, Value>(BufReader::new(file)).ok().and_then(|config| parse(&config));
-    *cache = Some((path, modified, usage.clone()));
-    usage
+    let config = serde_json::from_reader::<_, Value>(BufReader::new(file))
+        .map(|config| Config {
+            usage: parse(&config),
+            account: config["oauthAccount"]["accountUuid"].as_str().map(str::to_string),
+        })
+        .unwrap_or_default();
+    *cache = Some((path, modified, config.clone()));
+    Some(config)
 }
 
 fn config_path(home_dir: &Path) -> PathBuf {

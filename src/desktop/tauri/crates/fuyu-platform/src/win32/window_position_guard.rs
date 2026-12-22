@@ -7,17 +7,25 @@ use windows::Win32::{
     System::Threading::GetCurrentThreadId,
     UI::WindowsAndMessaging::{
         CallWindowProcW, DefWindowProcW, GetWindowLongPtrW, GetWindowThreadProcessId,
-        SetWindowLongPtrW, GWLP_WNDPROC, SWP_NOMOVE, WINDOWPOS, WM_NCDESTROY,
-        WM_WINDOWPOSCHANGING, WNDPROC,
+        SetWindowLongPtrW, GWLP_WNDPROC, SPI_SETWORKAREA, SWP_NOMOVE, WINDOWPOS, WM_DISPLAYCHANGE,
+        WM_DPICHANGED, WM_NCDESTROY, WM_SETTINGCHANGE, WM_WINDOWPOSCHANGING, WNDPROC,
     },
 };
 
 pub type PositionFilter = fn(HWND, i32, i32) -> bool;
+pub type ScreenListener = fn(ScreenChange);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScreenChange {
+    Layout,
+    Scale,
+}
 
 #[derive(Clone, Copy)]
 struct PositionGuardEntry {
     prev_proc: isize,
     filter: PositionFilter,
+    on_screens: ScreenListener,
 }
 
 fn position_guard_entries() -> &'static Mutex<HashMap<isize, PositionGuardEntry>> {
@@ -29,7 +37,7 @@ fn own_wnd_proc() -> isize {
     on_message as *const () as usize as isize
 }
 
-pub fn install(hwnd: HWND, filter: PositionFilter) -> Result<(), String> {
+pub fn install(hwnd: HWND, filter: PositionFilter, on_screens: ScreenListener) -> Result<(), String> {
     if hwnd.is_invalid() {
         return Err("Could not guard position of an invalid window.".to_string());
     }
@@ -44,6 +52,7 @@ pub fn install(hwnd: HWND, filter: PositionFilter) -> Result<(), String> {
         .unwrap_or_else(PoisonError::into_inner);
     if let Some(entry) = entries.get_mut(&key) {
         entry.filter = filter;
+        entry.on_screens = on_screens;
         return Ok(());
     }
     let own = own_wnd_proc();
@@ -55,8 +64,17 @@ pub fn install(hwnd: HWND, filter: PositionFilter) -> Result<(), String> {
     if prev == 0 || prev == own {
         return Err("Could not install window position guard procedure.".to_string());
     }
-    entries.insert(key, PositionGuardEntry { prev_proc: prev, filter });
+    entries.insert(key, PositionGuardEntry { prev_proc: prev, filter, on_screens });
     Ok(())
+}
+
+fn screen_change(message: u32, wparam: usize) -> Option<ScreenChange> {
+    match message {
+        WM_DISPLAYCHANGE => Some(ScreenChange::Layout),
+        WM_SETTINGCHANGE if wparam == SPI_SETWORKAREA.0 as usize => Some(ScreenChange::Layout),
+        WM_DPICHANGED => Some(ScreenChange::Scale),
+        _ => None,
+    }
 }
 
 fn should_apply_nomove(flags: u32, block: bool) -> u32 {
@@ -106,7 +124,11 @@ unsafe extern "system" fn on_message(
     if let Some(state) = entry {
         if state.prev_proc != 0 {
             let prev: WNDPROC = unsafe { std::mem::transmute::<isize, WNDPROC>(state.prev_proc) };
-            return unsafe { CallWindowProcW(prev, hwnd, message, wparam, lparam) };
+            let result = unsafe { CallWindowProcW(prev, hwnd, message, wparam, lparam) };
+            if let Some(change) = screen_change(message, wparam.0) {
+                (state.on_screens)(change);
+            }
+            return result;
         }
     }
     unsafe { DefWindowProcW(hwnd, message, wparam, lparam) }
@@ -117,9 +139,12 @@ mod tests {
     use super::*;
     use windows::{
         core::w,
-        Win32::UI::WindowsAndMessaging::{
-            CreateWindowExW, DestroyWindow, SendMessageW, SET_WINDOW_POS_FLAGS, SWP_NOZORDER,
-            WINDOW_EX_STYLE, WS_POPUP,
+        Win32::{
+            Foundation::RECT,
+            UI::WindowsAndMessaging::{
+                CreateWindowExW, DestroyWindow, SendMessageW, SET_WINDOW_POS_FLAGS, SWP_NOZORDER,
+                WINDOW_EX_STYLE, WS_POPUP,
+            },
         },
     };
 
@@ -130,12 +155,18 @@ mod tests {
         assert_eq!(should_apply_nomove(flags, false), flags);
     }
 
+    static SEEN: Mutex<Vec<ScreenChange>> = Mutex::new(Vec::new());
+
+    fn note_screens(change: ScreenChange) {
+        SEEN.lock().unwrap().push(change);
+    }
+
     #[test]
     fn invalid_handle_is_rejected() {
         fn allow_all(_hwnd: HWND, _x: i32, _y: i32) -> bool {
             false
         }
-        assert!(install(HWND::default(), allow_all).is_err());
+        assert!(install(HWND::default(), allow_all, |_| {}).is_err());
     }
 
     #[test]
@@ -161,8 +192,8 @@ mod tests {
         }
         .expect("create popup window");
 
-        assert!(install(hwnd, block_y48).is_ok());
-        assert!(install(hwnd, block_y48).is_ok());
+        assert!(install(hwnd, block_y48, note_screens).is_ok());
+        assert!(install(hwnd, block_y48, note_screens).is_ok());
         let key = hwnd.0 as isize;
         assert!(position_guard_entries().lock().unwrap().contains_key(&key));
 
@@ -203,6 +234,21 @@ mod tests {
             )
         };
         assert_eq!(allowed_pos.flags.0 & SWP_NOMOVE.0, 0);
+
+        let work_area = SPI_SETWORKAREA.0 as usize;
+        for (message, wparam) in [(WM_DISPLAYCHANGE, 32), (WM_SETTINGCHANGE, work_area), (WM_SETTINGCHANGE, 0)] {
+            let _ = unsafe { SendMessageW(hwnd, message, Some(WPARAM(wparam)), Some(LPARAM(0))) };
+        }
+        let mut suggested = RECT { left: 0, top: 0, right: 16, bottom: 16 };
+        let _ = unsafe {
+            SendMessageW(
+                hwnd,
+                WM_DPICHANGED,
+                Some(WPARAM(144 | (144 << 16))),
+                Some(LPARAM((&mut suggested as *mut RECT) as isize)),
+            )
+        };
+        assert_eq!(*SEEN.lock().unwrap(), vec![ScreenChange::Layout, ScreenChange::Layout, ScreenChange::Scale]);
 
         let _ = unsafe { DestroyWindow(hwnd) };
         assert!(!position_guard_entries().lock().unwrap().contains_key(&key));

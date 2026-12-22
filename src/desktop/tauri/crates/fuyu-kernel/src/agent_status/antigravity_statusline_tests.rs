@@ -3,7 +3,7 @@ use std::{fs, path::PathBuf};
 use serde_json::{json, Value};
 
 use super::{
-    install, is_ours, never_installed, parse_context_snapshot, read_context_snapshot, settings_path, uninstall,
+    install, is_ours, never_installed, parse_context_snapshot, read_context_snapshot, script_outdated, settings_path, uninstall,
     StatuslineContext, INSTALLED_FILE_NAME, NEXT_FILE_NAME, SCRIPT_FILE_NAME, SNAPSHOT_FILE_NAME,
 };
 
@@ -68,7 +68,14 @@ fn wraps_existing_statusline_and_restores_on_uninstall() {
     install(&gemini, &app).unwrap();
     assert_eq!(fs::read_to_string(app.join(NEXT_FILE_NAME)).unwrap(), "~/.gemini/antigravity-cli/custom.sh");
 
+    assert!(!script_outdated(&gemini, &app));
+    fs::write(app.join(SCRIPT_FILE_NAME), "from an older version").unwrap();
+    assert!(script_outdated(&gemini, &app));
+    install(&gemini, &app).unwrap();
+    assert!(!script_outdated(&gemini, &app));
+
     uninstall(&gemini, &app).unwrap();
+    assert!(!script_outdated(&gemini, &app));
     let restored: Value = serde_json::from_str(&fs::read_to_string(&settings).unwrap()).unwrap();
     assert_eq!(restored["statusLine"]["command"], "~/.gemini/antigravity-cli/custom.sh");
     assert_eq!(restored["statusLine"]["padding"], 1);

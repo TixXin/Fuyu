@@ -5,6 +5,7 @@ import type { Context } from "@fuyu/plugin-base";
 import { messagesV1 } from "@fuyu/plugin-services";
 import { bindLocale, currentLocale } from "./locale.ts";
 import { registerCountdownService } from "./countdownService.ts";
+import { effectiveDate } from "./days.ts";
 import {
   MAX_ITEMS,
   METHODS,
@@ -44,9 +45,9 @@ function readStored(file: string): StoredCountdown {
   }
 }
 
-function notice(due: DueReminder): { title: string; body: string } {
+function notice(due: DueReminder, at: number): { title: string; body: string } {
   const { item } = due;
-  if (due.type === "ahead") return { title: text.remindAheadTitle(item.title, due.days), body: text.remindAheadBody(item.date) };
+  if (due.type === "ahead") return { title: text.remindAheadTitle(item.title, due.days), body: text.remindAheadBody(effectiveDate(item, at)) };
   const title = due.years > 0 ? text.remindTodayYears(item.title, due.years) : text.remindTodayTitle(item.title);
   return { title, body: text.remindTodayBody };
 }
@@ -127,7 +128,7 @@ export function apply(ctx: Context) {
       const at = Date.now();
       for (const entry of dueReminders(stored.items.map(toView), settings(), stored.reminded, at)) {
         const sent = await messages
-          .notify({ source: name, pluginId: name, ...notice(entry), durationMs: 10_000 })
+          .notify({ source: name, pluginId: name, ...notice(entry, at), durationMs: 10_000 })
           .then(() => true, () => false);
         if (!sent) break;
         stored.reminded = markReminded(stored.reminded, [entry.item.id], at);
@@ -230,12 +231,13 @@ export function apply(ctx: Context) {
     }),
   );
 
-  ctx.clients.handle(METHODS.restoreSample, () =>
-    mutate(() => {
+  ctx.clients.handle(METHODS.restoreSample, () => {
+    if (stored.items.length > 0 && !stored.sample) return snapshot();
+    return mutate(() => {
       stored.items = sampleItems(currentLocale() === "zh-CN");
       stored.sample = true;
-    }),
-  );
+    });
+  });
 
   reportSetup();
   ctx.setTimeout(() => void remind(), 5_000);

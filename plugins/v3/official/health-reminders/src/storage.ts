@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import {
+  DEFAULT_SETTINGS,
   createInitialState,
   emptySlot,
   normalizeSettings,
@@ -74,7 +75,7 @@ export function writeSettings(file: string, settings: HealthSettings): void {
   writeJsonStrict(file, settings);
 }
 
-export function readState(file: string, now = Date.now()): HealthState {
+export function readState(file: string, now = Date.now(), idleResetMinutes = DEFAULT_SETTINGS.sedentary.idleResetMinutes): HealthState {
   const raw = readJson(file);
   if (!raw || typeof raw !== "object") return createInitialState(now);
   const obj = raw as Record<string, unknown>;
@@ -89,11 +90,13 @@ export function readState(file: string, now = Date.now()): HealthState {
     ...normalizeSlot(eyeObj),
     restingUntil: numOrNull(eyeObj?.restingUntil),
   };
+  const stoppedAt = numOrNull(obj.lastTickAt);
+  const rested = stoppedAt !== null && now - stoppedAt >= idleResetMinutes * 60_000;
   const loaded: HealthState = {
     date: typeof obj.date === "string" && obj.date.length > 0 ? obj.date : base.date,
-    sedentary: normalizeSlot(obj.sedentary),
+    sedentary: rested ? base.sedentary : normalizeSlot(obj.sedentary),
     water,
-    eyeCare,
+    eyeCare: rested ? base.eyeCare : eyeCare,
     standsToday: nonNegInt(obj.standsToday),
     eyeRestsToday: nonNegInt(obj.eyeRestsToday),
     manualPaused: obj.manualPaused === true,

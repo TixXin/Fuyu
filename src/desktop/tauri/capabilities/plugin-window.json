@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "plugin-window",
+  "description": "Plugin windows run third-party code: they may listen to events and drag their window; app commands are narrowed by plugin_kernel::window_ipc, which also closes the window",
+  "windows": [
+    "plugin-window-*"
+  ],
+  "permissions": [
+    "core:app:default",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:webview:default",
+    "core:window:default",
+    "core:window:allow-start-dragging"
+  ]
+}

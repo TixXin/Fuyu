@@ -1,11 +1,14 @@
 use std::{collections::HashMap, str::FromStr};
 
-use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, TimeZone, Utc};
+use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
 use rrule::{RRule, Tz, Unvalidated};
 
 use super::meeting_link::meeting_link;
 
+mod windows_zones;
+
 const MAX_OCCURRENCES: u16 = 500;
+const MAX_DURATION_SECONDS: i64 = 100 * 366 * 86_400;
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[cfg_attr(feature = "ts-rs", derive(ts_rs::TS))]
@@ -95,29 +98,11 @@ fn unescape(text: &str) -> String {
     result.trim().to_string()
 }
 
-const WINDOWS_ZONES: &[(&str, &str)] = &[
-    ("China Standard Time", "Asia/Shanghai"),
-    ("Taipei Standard Time", "Asia/Taipei"),
-    ("Singapore Standard Time", "Asia/Singapore"),
-    ("Tokyo Standard Time", "Asia/Tokyo"),
-    ("Korea Standard Time", "Asia/Seoul"),
-    ("India Standard Time", "Asia/Kolkata"),
-    ("GMT Standard Time", "Europe/London"),
-    ("W. Europe Standard Time", "Europe/Berlin"),
-    ("Romance Standard Time", "Europe/Paris"),
-    ("Eastern Standard Time", "America/New_York"),
-    ("Central Standard Time", "America/Chicago"),
-    ("Mountain Standard Time", "America/Denver"),
-    ("Pacific Standard Time", "America/Los_Angeles"),
-    ("AUS Eastern Standard Time", "Australia/Sydney"),
-    ("UTC", "UTC"),
-];
-
 pub fn zone(tzid: Option<&str>) -> Tz {
     let Some(tzid) = tzid.map(str::trim).filter(|tzid| !tzid.is_empty()) else {
         return Tz::LOCAL;
     };
-    let iana = WINDOWS_ZONES.iter().find(|(windows, _)| windows.eq_ignore_ascii_case(tzid)).map_or(tzid, |(_, iana)| iana);
+    let iana = windows_zones::iana_name(tzid).unwrap_or(tzid);
     let parse = |name: &str| chrono_tz::Tz::from_str(name).ok().map(Tz::Tz);
     parse(iana)
         .or_else(|| {
@@ -150,21 +135,26 @@ fn duration(value: &str) -> Option<Duration> {
     let rest = rest.strip_prefix('P')?;
     let (mut total, mut number, mut in_time) = (0i64, 0i64, false);
     for c in rest.chars() {
-        match c {
-            'T' => in_time = true,
-            '0'..='9' => number = number * 10 + i64::from(c as u8 - b'0'),
-            'W' => total += number * 7 * 86_400,
-            'D' => total += number * 86_400,
-            'H' if in_time => total += number * 3600,
-            'M' if in_time => total += number * 60,
-            'S' if in_time => total += number,
+        let unit = match c {
+            'T' => {
+                in_time = true;
+                0
+            }
+            '0'..='9' => {
+                number = number.checked_mul(10)?.checked_add(i64::from(c as u8 - b'0'))?;
+                continue;
+            }
+            'W' => 7 * 86_400,
+            'D' => 86_400,
+            'H' if in_time => 3600,
+            'M' if in_time => 60,
+            'S' if in_time => 1,
             _ => return None,
-        }
-        if !c.is_ascii_digit() {
-            number = 0;
-        }
+        };
+        total = total.checked_add(number.checked_mul(unit)?)?;
+        number = 0;
     }
-    Some(Duration::seconds(sign * total))
+    (total <= MAX_DURATION_SECONDS).then(|| Duration::seconds(sign * total))
 }
 
 #[derive(Debug)]
@@ -304,8 +294,14 @@ fn raw_events(text: &str) -> (String, Vec<RawEvent>) {
     let mut nested = 0usize;
     for property in unfold(text).iter().filter_map(|line| property(line)) {
         match (property.name.as_str(), property.value.trim().to_ascii_uppercase().as_str()) {
-            ("BEGIN", "VEVENT") => current = Some(RawEvent::default()),
-            ("END", "VEVENT") => events.extend(current.take()),
+            ("BEGIN", "VEVENT") => {
+                nested = 0;
+                events.extend(current.replace(RawEvent::default()));
+            }
+            ("END", "VEVENT") => {
+                nested = 0;
+                events.extend(current.take());
+            }
             ("BEGIN", _) if current.is_some() => nested += 1,
             ("END", _) if current.is_some() && nested > 0 => nested -= 1,
             ("X-WR-CALNAME", _) if current.is_none() => {
@@ -343,17 +339,54 @@ fn raw_events(text: &str) -> (String, Vec<RawEvent>) {
             _ => {}
         }
     }
+    for event in events.iter_mut().filter(|event| event.uid.is_empty()) {
+        event.uid = stand_in_uid(event);
+    }
     (calname, events)
 }
 
-fn split_until(rule: &str) -> (String, Option<i64>) {
+fn stand_in_uid(event: &RawEvent) -> String {
+    let start = event.start.map_or(0, |(at, _)| at.timestamp_millis());
+    format!("no-uid:{start}:{}:{}", event.summary, event.location.as_deref().unwrap_or_default())
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Until {
+    Instant(i64),
+    Day(NaiveDate),
+}
+
+impl Until {
+    fn parse(value: &str, tz: Tz, all_day: bool) -> Option<Self> {
+        let value = value.trim();
+        if value.len() == 8 {
+            return NaiveDate::parse_from_str(value, "%Y%m%d").ok().map(Self::Day);
+        }
+        let naive = NaiveDateTime::parse_from_str(value.trim_end_matches('Z'), "%Y%m%dT%H%M%S").ok()?;
+        if all_day && naive.time() == NaiveTime::MIN {
+            return Some(Self::Day(naive.date()));
+        }
+        if value.ends_with('Z') {
+            return Some(Self::Instant(naive.and_utc().timestamp_millis()));
+        }
+        tz.from_local_datetime(&naive).latest().map(|at| Self::Instant(at.timestamp_millis()))
+    }
+
+    fn allows(self, at: &DateTime<Tz>) -> bool {
+        match self {
+            Self::Instant(until) => at.timestamp_millis() <= until,
+            Self::Day(day) => at.date_naive() <= day,
+        }
+    }
+}
+
+fn split_until(rule: &str, tz: Tz, all_day: bool) -> (String, Option<Until>) {
     let mut until = None;
     let parts: Vec<&str> = rule
         .split(';')
         .filter(|part| match part.split_once('=') {
-            Some((key, value)) if key.eq_ignore_ascii_case("UNTIL") => {
-                let property = Property { name: String::new(), params: HashMap::new(), value: value.to_string() };
-                until = moment(&property).map(|(at, all_day)| at.timestamp_millis() + if all_day { 86_399_999 } else { 0 });
+            Some((key, value)) if key.trim().eq_ignore_ascii_case("UNTIL") => {
+                until = Until::parse(value, tz, all_day);
                 false
             }
             _ => true,
@@ -362,12 +395,12 @@ fn split_until(rule: &str) -> (String, Option<i64>) {
     (parts.join(";"), until)
 }
 
-fn repeats(rule: &str, start: DateTime<Tz>, length: Duration, from: DateTime<Utc>, to: DateTime<Utc>) -> Vec<DateTime<Tz>> {
-    let (rule, until) = split_until(rule);
+fn repeats(rule: &str, start: DateTime<Tz>, all_day: bool, length: Duration, from: DateTime<Utc>, to: DateTime<Utc>) -> Vec<DateTime<Tz>> {
+    let tz = start.timezone();
+    let (rule, until) = split_until(rule, tz, all_day);
     let Ok(set) = rule.parse::<RRule<Unvalidated>>().and_then(|rule| rule.build(start)) else {
         return vec![start];
     };
-    let tz = start.timezone();
     let after = (from - length - Duration::seconds(1)).with_timezone(&tz);
     let before = to.with_timezone(&tz);
     set.after(after)
@@ -375,7 +408,7 @@ fn repeats(rule: &str, start: DateTime<Tz>, length: Duration, from: DateTime<Utc
         .all(MAX_OCCURRENCES)
         .dates
         .into_iter()
-        .filter(|at| until.is_none_or(|until| at.timestamp_millis() <= until))
+        .filter(|at| until.is_none_or(|until| until.allows(at)))
         .collect()
 }
 
@@ -403,7 +436,7 @@ pub fn events_between_for(text: &str, from: DateTime<Utc>, to: DateTime<Utc>, se
             continue;
         }
         let starts = match (&event.rrule, event.recurrence_id) {
-            (Some(rule), None) => repeats(rule, start, length, from, to),
+            (Some(rule), None) => repeats(rule, start, all_day, length, from, to),
             _ => vec![start],
         };
         let replaced = moved.get(event.uid.as_str()).filter(|_| event.recurrence_id.is_none());

@@ -14,6 +14,7 @@ export type PushPrefs = {
   enabled: boolean;
   asked: boolean;
   keepAlive: boolean;
+  hideBody: boolean;
   promptDismissed: boolean;
   sawApproval: boolean;
   kinds: Record<string, KindSwitches>;
@@ -29,6 +30,7 @@ export const DEFAULT_PREFS: PushPrefs = {
   enabled: true,
   asked: false,
   keepAlive: true,
+  hideBody: false,
   promptDismissed: false,
   sawApproval: false,
   kinds: {},
@@ -142,6 +144,7 @@ export function readPrefs(value: unknown): PushPrefs {
     enabled: current ? record.enabled !== false : record.enabled === true,
     asked: current ? record.asked === true : true,
     keepAlive: current ? record.keepAlive !== false : record.keepAlive === true,
+    hideBody: record.hideBody === true,
     promptDismissed: record.promptDismissed === true,
     sawApproval: record.sawApproval === true,
     kinds,
@@ -236,7 +239,7 @@ export function createPrefsStore(io: PrefsIo = storagePrefsIo) {
       }
       return value;
     }, () => {
-      value = { ...value, enabled: false, keepAlive: false };
+      value = { ...value, enabled: false, keepAlive: false, hideBody: true };
       return value;
     });
     return loading;

@@ -37,6 +37,7 @@ export interface RepoInfoAnswer {
 
 const USER_AGENT = "Fuyu-GitHub-Issues";
 const REQUEST_TIMEOUT_MS = 15_000;
+const MAX_PAGES = 4;
 
 const HEADERS = {
   Accept: "application/vnd.github+json",
@@ -91,13 +92,14 @@ export function repoFromApiUrl(url: unknown): string | null {
   return match ? decodeURIComponent(match[1]) : null;
 }
 
-export function issuesUrl(repo: string, sort: SortKey, labels: string): string {
+export function issuesUrl(repo: string, sort: SortKey, labels: string, page = 1): string {
   const params = new URLSearchParams({ state: "open", sort, direction: "desc", per_page: String(FETCH_PAGE) });
   const list = labels
     .split(",")
     .map((label) => label.trim())
     .filter(Boolean);
   if (list.length > 0) params.set("labels", list.join(","));
+  if (page > 1) params.set("page", String(page));
   return `https://api.github.com/repos/${repoPath(repo)}/issues?${params.toString()}`;
 }
 
@@ -115,11 +117,26 @@ function toItem(repo: string, raw: RawGitHubIssue): IssueItem | null {
   };
 }
 
-export async function fetchRepoIssues(repo: string, sort: SortKey, labels: string, etag: string | null): Promise<RepoFetchAnswer> {
+async function readIssues(response: Response): Promise<RawGitHubIssue[]> {
+  const data: unknown = await response.json();
+  return Array.isArray(data) ? (data as RawGitHubIssue[]) : [];
+}
+
+function toItems(repo: string, raws: readonly RawGitHubIssue[]): IssueItem[] {
+  return raws.map((raw) => toItem(repo, raw)).filter((item) => item !== null);
+}
+
+export async function fetchRepoIssues(
+  repo: string,
+  sort: SortKey,
+  labels: string,
+  etag: string | null,
+  includePulls = true,
+): Promise<RepoFetchAnswer> {
   const headers: Record<string, string> = { ...HEADERS };
   if (etag) headers["If-None-Match"] = etag;
   const { response, moved } = await getFollowing(issuesUrl(repo, sort, labels), headers);
-  const rate = readRate(response.headers);
+  let rate = readRate(response.headers);
   const base = { more: false, rate, moved, movedTo: null };
 
   if (response.status === 304) {
@@ -129,19 +146,25 @@ export async function fetchRepoIssues(repo: string, sort: SortKey, labels: strin
     return { ...base, status: response.status, items: null, etag: null, errorMessage: await errorMessageOf(response) };
   }
 
-  const data = (await response.json()) as RawGitHubIssue[];
-  const list = Array.isArray(data) ? data : [];
-  const items: IssueItem[] = [];
-  for (const raw of list) {
-    const item = toItem(repo, raw);
-    if (item) items.push(item);
+  const list = await readIssues(response);
+  const items = toItems(repo, list);
+  let last = list.length;
+  for (let page = 2; !includePulls && page <= MAX_PAGES && last >= FETCH_PAGE && items.every((item) => item.pull); page += 1) {
+    if (rate && rate.remaining <= 0) break;
+    const next = await getFollowing(issuesUrl(repo, sort, labels, page), { ...HEADERS });
+    rate = readRate(next.response.headers) ?? rate;
+    if (!next.response.ok) break;
+    const raws = await readIssues(next.response);
+    last = raws.length;
+    items.push(...toItems(repo, raws));
   }
   const movedTo = moved ? repoFromApiUrl(list[0]?.repository_url) : null;
   return {
     ...base,
+    rate,
     status: 200,
     items,
-    more: list.length >= FETCH_PAGE,
+    more: last >= FETCH_PAGE,
     movedTo,
     etag: response.headers.get("etag") ?? etag,
     errorMessage: null,

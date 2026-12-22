@@ -1,7 +1,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { alive, readSlots, readTickets, sleepSync, writeTicket } from "./queue.mjs";
+import { alive, availableRamGB, readSlots, readTickets, sleepSync, writeTicket } from "./queue.mjs";
 
 const NOTE_EVERY_MS = 30_000;
 const RUNNER = /(^|[\\/])run-regression\.mjs$/;
@@ -16,7 +16,7 @@ export function browserCap(env = process.env, cpus = os.availableParallelism()) 
   return Math.max(2, Math.floor(cpus / 2));
 }
 
-export function ramBrowserLimit(freeRamGB = os.freemem() / (1024 ** 3), reserveGB = 4) {
+export function ramBrowserLimit(freeRamGB = availableRamGB(), reserveGB = 4) {
   if (!Number.isFinite(freeRamGB)) return Infinity;
   return Math.max(1, Math.floor((freeRamGB - reserveGB) / 0.8));
 }
@@ -72,7 +72,7 @@ export function acquireBrowsers({
   want,
   dir,
   cap,
-  freeRam = () => os.freemem() / (1024 ** 3),
+  freeRam = availableRamGB,
   isAlive = alive,
   now = Date.now,
   sleep = sleepSync,

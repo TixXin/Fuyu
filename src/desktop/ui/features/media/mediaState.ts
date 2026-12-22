@@ -14,6 +14,7 @@ export const DEFAULT_MEDIA_STATE: MediaState = {
   canSeek: false,
   canNext: false,
   canPrevious: false,
+  canPlayPause: true,
   shuffleActive: null,
   canShuffle: false,
   repeatMode: "unknown",
@@ -39,9 +40,11 @@ export function isSameMediaState(a: MediaState, b: MediaState): boolean {
     a.positionMs !== b.positionMs ||
     a.durationMs !== b.durationMs ||
     a.positionEstimate !== b.positionEstimate ||
+    a.playbackRate !== b.playbackRate ||
     a.canSeek !== b.canSeek ||
     a.canNext !== b.canNext ||
     a.canPrevious !== b.canPrevious ||
+    a.canPlayPause !== b.canPlayPause ||
     a.shuffleActive !== b.shuffleActive ||
     a.canShuffle !== b.canShuffle ||
     a.repeatMode !== b.repeatMode ||

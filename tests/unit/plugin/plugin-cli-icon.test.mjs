@@ -54,7 +54,7 @@ test("icon refuses what it cannot draw: missing options, a bad colour, an unknow
   const missing = capture(dir);
   assert.equal(await run(["icon", "--glyph", "rocket"], missing.io), 2);
   const colour = capture(dir);
-  assert.equal(await run(["icon", "--glyph", "rocket", "--color", "orange"], colour.io), 1);
+  assert.equal(await run(["icon", "--glyph", "rocket", "--color", "orange"], colour.io), 2);
   assert.match(colour.stderr(), /--color must be a colour such as #f08a24/);
   const unknown = capture(dir);
   assert.equal(await run(["icon", "--glyph", "alarm-clok", "--color", "#f08a24"], unknown.io), 1);

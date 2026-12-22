@@ -5,6 +5,14 @@ pub const MAX_BACKSTEP_MS: i64 = 1_500;
 const MAX_SESSIONS: usize = 32;
 const SESSION_TTL_MS: i64 = 6 * 60 * 60 * 1_000;
 
+pub fn usable_rate(rate: f64) -> f64 {
+    if rate.is_finite() && rate > 0.0 {
+        rate
+    } else {
+        1.0
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Published {
     pub position_ms: i64,
@@ -14,12 +22,8 @@ pub struct Published {
 }
 
 impl Published {
-    fn rate(&self) -> f64 {
-        if self.rate.is_finite() && self.rate > 0.0 {
-            self.rate
-        } else {
-            1.0
-        }
+    pub fn rate(&self) -> f64 {
+        usable_rate(self.rate)
     }
 
     fn clamp(&self, position: i64) -> i64 {

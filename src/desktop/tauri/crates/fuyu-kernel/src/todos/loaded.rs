@@ -96,6 +96,13 @@ pub fn apply_loaded(
                 updated_fields.push("scheduled");
             }
         }
+        let reopened = calls::reopened(&loaded.file.data, &next_data);
+        if recurrence::withdraw_next_for_reopened(&mut next_data, &reopened, recurrence_cfg)
+            && !conflicts.contains(&"scheduled")
+            && !updated_fields.contains(&"scheduled")
+        {
+            updated_fields.push("scheduled");
+        }
     }
     if change.notes.is_some() && change.daily_note.is_none() {
         if let Some(projected) = calls::project_daily_note_from_notes(
@@ -301,6 +308,8 @@ pub(super) fn call_on_loaded_inner(
     if !completed.is_empty() {
         recurrence::spawn_next_for_completed(&mut next_data, &completed, recurrence_cfg, now);
     }
+    let reopened = calls::reopened(&loaded.file.data, &next_data);
+    recurrence::withdraw_next_for_reopened(&mut next_data, &reopened, recurrence_cfg);
     let data = stamped(&loaded.file.data, next_data);
     if data == loaded.file.data {
         return Ok((outcome.result, None));

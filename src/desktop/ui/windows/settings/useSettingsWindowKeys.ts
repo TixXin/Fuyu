@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isMacOS } from "../../lib/platform";
+import { isImeKey } from "../../lib/imeKey";
 
 const HOME_SEARCH_INPUT = "input[data-home-search]";
 const SEARCH_INPUT = ".settings-sidebar__search input, input[data-settings-search]";
@@ -9,7 +10,7 @@ const MODAL_DIALOG = "[role='dialog'][aria-modal='true']";
 export function useSettingsWindowKeys() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.isComposing || event.defaultPrevented) return;
+      if (isImeKey(event) || event.defaultPrevented) return;
       const failed = (error: unknown) => console.error("Settings window key failed", error);
       if (event.key === "Escape") {
         if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.repeat) return;

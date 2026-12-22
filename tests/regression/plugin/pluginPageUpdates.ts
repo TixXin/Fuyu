@@ -1,7 +1,9 @@
+import { act } from "react";
+import { marketV1 } from "@fuyu/plugin-services";
 import { TRANSLATIONS } from "../../../src/desktop/ui/i18n";
 import { PLUGIN_SURFACE_PREFS_KEY, savePluginSurfaceDemotion } from "../../../src/desktop/ui/lib/plugin-surface-prefs/storage";
 import { notifyPluginSurfacePrefsChanged } from "../../../src/desktop/ui/lib/plugin-surface-prefs/usePluginSurfacePrefs";
-import { locale } from "./pluginPageMocks";
+import { locale, market, windowServices } from "./pluginPageMocks";
 
 interface UpdateCheckTools {
   check: (condition: unknown, message: string) => void;
@@ -51,9 +53,37 @@ export async function checkUpdates({ check, click, press, settle, within, row, r
     notifyPluginSurfacePrefsChanged();
   }
 
+  const bannerText = TRANSLATIONS[locale].settings.pluginHost.page.banners;
+  const paused = (key = "normal") => within(key, "[data-banner='auto-update-paused']");
+  const pause = async (list: typeof market.autoUpdatePaused) => {
+    market.autoUpdatePaused = list;
+    await act(async () => { await windowServices.get(marketV1).setManualAllowed({ allowed: market.manualAllowed }); });
+    await settle();
+  };
+  check(!paused(), "Paused updates: no banner while nothing needs attention");
+  await pause([{ id: "official", name: "official", reason: "network", since: 1_700_000_000_000 }, { id: "team-0123456789abcdef", name: "Acme", reason: "bad-signature", since: 1_700_000_000_000 }]);
+  check(paused()?.textContent!.includes(bannerText.autoUpdatePaused) && paused()?.textContent!.includes("Acme") && paused()?.textContent!.includes(bannerText.autoUpdatePausedManual), "Paused updates: one banner names each source and says updating by hand still works");
+  const narrowPaused = paused("narrow-error");
+  check(narrowPaused && narrowPaused.scrollWidth <= narrowPaused.clientWidth + 1, "The paused banner does not spill out sideways at 340 px");
+  await pause([]);
+  check(!paused(), "The banner goes away once updates resume");
+
   await click(rowAction("update", "@fuyu/pomodoro", "update"));
   await settle();
   const updateModal = document.querySelector<HTMLElement>("[data-install-modal='@fuyu/pomodoro']");
   check(updateModal, "Updating from the row asks for confirmation first");
+  check(!updateModal?.querySelector("[data-callout='revocations-unchecked']"), "No revocation note while the list is fine");
   await press(updateModal!, "Escape");
+
+  market.revocationWarning = "network";
+  await pause([]);
+  await click(rowAction("update", "@fuyu/pomodoro", "update"));
+  await settle();
+  const uncheckedModal = document.querySelector<HTMLElement>("[data-install-modal='@fuyu/pomodoro']");
+  const unchecked = uncheckedModal?.querySelector<HTMLElement>("[data-callout='revocations-unchecked']");
+  check(!paused() && unchecked?.textContent === TRANSLATIONS[locale].settings.pluginHost.marketPage.confirm.revocationsUnchecked, "While the list is out of reach the confirmation says so, before any banner shows");
+  check(unchecked && unchecked.scrollWidth <= unchecked.clientWidth + 1, "The revocation note does not spill out sideways");
+  await press(uncheckedModal!, "Escape");
+  market.revocationWarning = null;
+  await pause([]);
 }

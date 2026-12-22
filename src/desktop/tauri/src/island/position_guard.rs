@@ -28,7 +28,7 @@ pub(crate) fn record_intended(position: PhysicalPosition<i32>) {
 
 pub(crate) fn install(window: &WebviewWindow) -> Result<(), String> {
     let hwnd = window.hwnd().map_err(|error| error.to_string())?;
-    window_position_guard::install(hwnd, should_block_window_move)
+    window_position_guard::install(hwnd, should_block_window_move, super::screen_watch::screens_changed)
 }
 
 fn should_block_external_move(ctx: MoveContext) -> bool {

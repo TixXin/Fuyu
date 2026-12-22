@@ -148,7 +148,7 @@ pub(super) fn write_response(writer: &mut impl Write, status: u16, body: &str, r
 pub(super) struct Access {
     pub remote: Option<String>,
     pub reply: Option<ReplyKey>,
-    pub plaintext: bool,
+    pub signed: bool,
 }
 
 pub(super) fn check_access(request: &HttpRequest, token: &str, port: u16, seen: &SeenNonces, now: u64) -> Result<Access, HttpError> {
@@ -184,6 +184,5 @@ pub(super) fn check_access(request: &HttpRequest, token: &str, port: u16, seen: 
         }
     }
     let reply = valid_nonce(nonce).then(|| ReplyKey { key: expected, nonce: nonce.to_string(), request_hash: body_hash(&request.body) });
-    let plaintext = signed.is_none() && remote.is_none();
-    Ok(Access { remote, reply, plaintext })
+    Ok(Access { remote, reply, signed: signed.is_some() })
 }

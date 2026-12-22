@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.3.3
+
+- 换到不提示的来源（比如浏览器）后，上一首还没弹出的提示会取消，不再补弹。
+
+- Switching to a source that is not announced (such as a browser) now drops the previous song's notice that had not popped up yet.
+
 ## 1.3.2
 
 - 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题，并按实际用到的接口与权限修正最低版本要求（>=0.3.11）。

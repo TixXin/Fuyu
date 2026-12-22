@@ -25,21 +25,25 @@ pub struct Probe {
     exe: Option<String>,
     os: String,
     arch: String,
+    installed_version: Option<String>,
 }
 
 pub fn probe_script(path: Option<&str>) -> String {
     let mut script = find_exe(path);
     script.push_str("printf 'X %s\\n' \"$exe\"\nprintf 'U %s %s\\n' \"$(uname -s)\" \"$(uname -m)\"\n");
+    script.push_str(&format!("[ -x \"{INSTALL_DIR}/cc-connect\" ] && printf 'N %s\\n' \"$(\"{INSTALL_DIR}/cc-connect\" --version 2>/dev/null </dev/null | head -n 1)\"\nexit 0\n"));
     script
 }
 
 pub fn parse_probe(output: &str) -> Probe {
-    let mut probe = Probe { exe: None, os: String::new(), arch: String::new() };
+    let mut probe = Probe { exe: None, os: String::new(), arch: String::new(), installed_version: None };
     for line in output.lines() {
         if let Some(path) = line.strip_prefix("X ") {
             probe.exe = Some(path.trim().to_string()).filter(|path| path.starts_with('/'));
         } else if let Some((os, arch)) = line.strip_prefix("U ").and_then(|rest| rest.trim().split_once(' ')) {
             (probe.os, probe.arch) = (os.trim().to_string(), arch.trim().to_string());
+        } else if let Some(version) = line.strip_prefix("N ") {
+            probe.installed_version = Some(version.trim().to_string());
         }
     }
     probe
@@ -48,6 +52,13 @@ pub fn parse_probe(output: &str) -> Probe {
 impl Probe {
     pub fn already(&self) -> Option<RemoteInstall> {
         self.exe.clone().map(|exe| RemoteInstall { exe, installed: false, version: None })
+    }
+
+    pub fn refuse_older(&self, host: &str) -> Result<(), UserError> {
+        match self.installed_version.as_deref().filter(|version| install::is_newer(version)) {
+            Some(version) => Err(install::newer_there(version, &format!("{host}:~/.local/bin/cc-connect"))),
+            None => Ok(()),
+        }
     }
 }
 
@@ -171,6 +182,14 @@ mod tests {
     }
 
     #[test]
+    fn a_newer_program_in_the_install_folder_is_not_replaced_by_the_pinned_one() {
+        let found = |version: &str| parse_probe(&format!("X \nU Linux x86_64\nN cc-connect {version}\n")).refuse_older("pc");
+        assert_eq!(found("v99.0.1").unwrap_err().code(), "ccConnect.newer");
+        assert!(found("v1.0.0").is_ok() && found(crate::cc_connect::install::VERSION).is_ok() && found("dev").is_ok());
+        assert!(parse_probe("X \nU Linux x86_64\n").refuse_older("pc").is_ok());
+    }
+
+    #[test]
     fn the_package_must_hold_exactly_one_plainly_named_program() {
         assert_eq!(program_in(&package(&[("cc-connect-v1.5.0-linux-amd64", b"ELF")])).unwrap(), "cc-connect-v1.5.0-linux-amd64");
         assert!(program_in(&package(&[("cc-connect-a", b"1"), ("cc-connect-b", b"2")])).is_err());
@@ -230,6 +249,7 @@ mod tests {
         assert_eq!(serde_json::to_value(done).unwrap()["version"], "cc-connect v1.5.0");
         assert!(exe.is_file() && !home.join(".local/bin/cc-connect.part").exists());
         let probe = parse_probe(&run(&super::probe_script(None)));
+        assert_eq!(probe.installed_version.as_deref(), Some("cc-connect v1.5.0"));
         assert_eq!(probe.already().map(|found| serde_json::to_value(found).unwrap()["exe"].clone()), Some(serde_json::json!(exe.to_str().unwrap())));
         let _ = fs::remove_dir_all(&home);
     }

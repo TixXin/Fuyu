@@ -1,6 +1,7 @@
 use image::{
     codecs::{jpeg::JpegEncoder, webp::WebPEncoder},
-    DynamicImage, ExtendedColorType, ImageEncoder, ImageFormat, ImageReader,
+    metadata::Orientation,
+    DynamicImage, ExtendedColorType, ImageDecoder, ImageEncoder, ImageFormat, ImageReader, ImageResult, Limits,
 };
 use std::{
     collections::HashSet,
@@ -192,6 +193,15 @@ fn encode_image(
     }
 }
 
+pub(super) fn decode_with_orientation(path: &Path) -> ImageResult<(DynamicImage, Orientation)> {
+    let mut decoder = ImageReader::open(path)?.with_guessed_format()?.into_decoder()?;
+    let mut limits = Limits::default();
+    limits.reserve(decoder.total_bytes())?;
+    decoder.set_limits(limits)?;
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    Ok((DynamicImage::from_decoder(decoder)?, orientation))
+}
+
 pub fn convert_image_file(
     source: &Path,
     format: TargetImageFormat,
@@ -215,12 +225,9 @@ pub fn convert_image_file(
         .file_stem()
         .map(|value| value.to_string_lossy().into_owned())
         .unwrap_or_else(|| "image".to_string());
-    let decoded = ImageReader::open(source)
-        .map_err(|error| format!("Failed to open {}: {error}", source.display()))?
-        .with_guessed_format()
-        .map_err(|error| format!("Failed to inspect {}: {error}", source.display()))?
-        .decode()
-        .map_err(|error| format!("Failed to decode image: {error}"))?;
+    let (mut decoded, orientation) = decode_with_orientation(source)
+        .map_err(|error| format!("Failed to decode {}: {error}", source.display()))?;
+    decoded.apply_orientation(orientation);
     let bytes = encode_image(&decoded, format, normalize_jpeg_quality(quality))?;
     let (dest, mut file) = create_unique_file(parent, &stem, format.extension())?;
     if let Err(error) = io::Write::write_all(&mut file, &bytes) {
@@ -304,7 +311,7 @@ fn write_zip_entries(file: File, dest: &Path, sources: &[PathBuf]) -> Result<(),
         if meta.is_dir() {
             append_dir(&mut writer, source, &entry_name, options, &mut state, 0)?;
         } else if meta.is_file() {
-            append_file(&mut writer, source, &entry_name, meta.len(), options, &mut state)?;
+            append_file(&mut writer, source, &entry_name, &meta, options, &mut state)?;
         }
     }
     if state.files == 0 && state.dirs == 0 {
@@ -316,17 +323,28 @@ fn write_zip_entries(file: File, dest: &Path, sources: &[PathBuf]) -> Result<(),
     Ok(())
 }
 
+#[cfg(unix)]
+fn with_permissions(options: SimpleFileOptions, meta: &fs::Metadata) -> SimpleFileOptions {
+    use std::os::unix::fs::PermissionsExt;
+    options.unix_permissions(meta.permissions().mode())
+}
+
+#[cfg(not(unix))]
+fn with_permissions(options: SimpleFileOptions, _meta: &fs::Metadata) -> SimpleFileOptions {
+    options
+}
+
 fn append_file(
     writer: &mut ZipWriter<File>,
     source: &Path,
     entry_name: &str,
-    size: u64,
+    meta: &fs::Metadata,
     options: SimpleFileOptions,
     state: &mut ZipPackState,
 ) -> Result<(), String> {
-    state.record_file(size)?;
+    state.record_file(meta.len())?;
     writer
-        .start_file(entry_name, options)
+        .start_file(entry_name, with_permissions(options, meta))
         .map_err(|error| format!("Failed to add {entry_name} to ZIP: {error}"))?;
     let mut input = File::open(source)
         .map_err(|error| format!("Failed to open {}: {error}", source.display()))?;
@@ -368,7 +386,7 @@ fn append_dir(
             append_dir(writer, &child, &child_name, options, state, depth + 1)?;
             wrote_child = true;
         } else if meta.is_file() {
-            append_file(writer, &child, &child_name, meta.len(), options, state)?;
+            append_file(writer, &child, &child_name, &meta, options, state)?;
             wrote_child = true;
         }
     }

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { createIdentity, DesktopGateway, encodePairing, MobileClient } from "../../../packages/mobile-client/src/index.mjs";
 import { startDirectServer } from "../../../packages/mobile-client/src/node/index.mjs";
 import { unpairHandlers } from "../../../plugins/v3/official/mobile-bridge/src/unpairHandler.ts";
-import { confirmCodes, loadPhone, phoneNetwork, secureStore } from "./phoneRuntime.mjs";
+import { confirmCodes, loadPhone, phoneNetwork, secureStore, waitFor, waitForBothCodes } from "./phoneRuntime.mjs";
 
 const { Connection, resumeLog } = await loadPhone();
 const {
@@ -15,14 +15,6 @@ const {
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function waitFor(check, timeoutMs = 5000) {
-  const started = Date.now();
-  while (!check()) {
-    if (Date.now() - started > timeoutMs) throw new Error(`timed out after ${timeoutMs} ms`);
-    await sleep(10);
-  }
 }
 
 async function deskRig(t, id, name, { supportsUnpair = true, onPairRequest = null, onForgetPush = null } = {}) {
@@ -241,7 +233,8 @@ test("cancelPairing works while already paired with another computer (L-40)", as
   assert.equal(phone.snapshot().computers.length, 1);
 
   const pending = phone.pairFound(second.found());
-  await waitFor(() => asked && phone.snapshot().pairing === true && phone.snapshot().checkCode !== null);
+  await waitForBothCodes(phone, () => asked);
+  assert.equal(phone.snapshot().pairing, true);
   phone.cancelPairing();
 
   assert.equal(await pending, false);

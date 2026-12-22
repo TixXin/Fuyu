@@ -525,6 +525,32 @@ pub fn spawn_next_for_completed(
     outcome
 }
 
+pub fn withdraw_next_for_reopened(data: &mut TodosData, reopened: &[TodoItem], config: &RecurrenceConfig) -> bool {
+    let before = data.scheduled.len();
+    for todo in reopened {
+        let Some(series_id) = clean_token(todo.series_id.as_deref()).map(str::to_owned) else {
+            continue;
+        };
+        let Some(spawned) = build_next_scheduled(todo, series_id, &data.date, config, 0) else {
+            continue;
+        };
+        let untouched = |item: &ScheduledTodo| {
+            *item
+                == ScheduledTodo {
+                    id: item.id.clone(),
+                    created_at: item.created_at.clone(),
+                    updated_at: item.updated_at.clone(),
+                    device_id: item.device_id.clone(),
+                    ..spawned.clone()
+                }
+        };
+        if let Some(index) = data.scheduled.iter().position(untouched) {
+            data.scheduled.remove(index);
+        }
+    }
+    data.scheduled.len() != before
+}
+
 pub fn spawn_left_behind(
     todos: &[TodoItem],
     existing_scheduled: &[ScheduledTodo],

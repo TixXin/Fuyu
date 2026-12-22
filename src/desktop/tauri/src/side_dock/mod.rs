@@ -2,6 +2,7 @@ pub(crate) mod geometry;
 pub(crate) mod glass;
 #[cfg(target_os = "macos")]
 mod glass_macos;
+mod screens;
 
 use serde::Serialize;
 use std::{
@@ -11,7 +12,7 @@ use std::{
         Mutex, OnceLock,
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tauri::{
     AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
@@ -184,7 +185,8 @@ fn ensure_hover_watcher(app: &AppHandle) {
                 continue;
             }
             tick = tick.wrapping_add(1);
-            let check_monitors = tick.is_multiple_of(MONITOR_CHECK_INTERVAL_TICKS);
+            let system_changed = screens::take_due(Instant::now());
+            let check_monitors = system_changed || tick.is_multiple_of(MONITOR_CHECK_INTERVAL_TICKS);
             let cursor = screen::cursor_position();
             let resting = rest.observe(cursor);
             let any_visible = entries.iter().any(|(_, state)| state.visible);
@@ -195,8 +197,7 @@ fn ensure_hover_watcher(app: &AppHandle) {
                 };
                 if check_monitors {
                     if let Some(monitor) = target_monitor(&handle, edge) {
-                        let work = monitor_work_rect(&monitor);
-                        if state.monitor_work != Some(work) {
+                        if screens::should_place(system_changed, state.monitor_work, monitor_work_rect(&monitor)) {
                             let h = handle.clone();
                             let geom = state.geometry;
                             let _ = handle.run_on_main_thread(move || {
@@ -275,7 +276,7 @@ fn ensure_hover_watcher(app: &AppHandle) {
                 (false, true, true) => RESTING_POLL_MS,
                 (false, true, false) => IDLE_POLL_MS,
             };
-            thread::park_timeout(Duration::from_millis(wait));
+            thread::park_timeout(screens::limit_wait(Duration::from_millis(wait), Instant::now()));
         }
     });
 }
@@ -379,6 +380,10 @@ fn create_window(app: &AppHandle, edge: SideDockEdge, width: f64, height: f64) -
         }
         _ => {}
     });
+    #[cfg(windows)]
+    if let Err(error) = screens::listen(&window) {
+        eprintln!("Failed to listen for display changes in {label}: {error}");
+    }
     #[cfg(target_os = "macos")]
     crate::macos::island_panel::make_side_dock_panel(&window)?;
     Ok(window)

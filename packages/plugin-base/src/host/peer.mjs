@@ -1,6 +1,6 @@
 import { PEER_WINDOW } from "../protocol.mjs";
 import { PEER_TIMEOUT_MS, PeerLink } from "./peer-link.mjs";
-import { subscriberId } from "./service-interest.mjs";
+import { anySubscribed, subscriberId } from "./service-interest.mjs";
 import { serviceError } from "./services.mjs";
 import {
   RESTRICTED_BLOCKED_SERVICES,
@@ -134,7 +134,7 @@ export class PeerHub {
       if (this.rpcConnected.has(target)) this.pushRpc({ plugin: target, name, data });
       return;
     }
-    for (const plugin of this.rpcConnected) this.pushRpc({ plugin, name, data });
+    for (const plugin of this.rpcConnected) if (anySubscribed(options?.subscribers, PEER_WINDOW, [plugin])) this.pushRpc({ plugin, name, data });
   }
 
   statusOf(id) {

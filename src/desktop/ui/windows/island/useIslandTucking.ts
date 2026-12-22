@@ -57,5 +57,6 @@ export function useIslandTucking({ settings, navigation }: IslandTuckingOptions)
   useEffect(() => {
     if (recall) revealIsland();
   }, [recall, revealIsland]);
-  useTuckPeek(isPeeking, endPeek, peekRetractDelayMs ?? undefined);
+  const autoTucked = tuckSource === "auto";
+  useTuckPeek(isPeeking && !(autoTucked && reveal.pauseIdle), endPeek, peekRetractDelayMs ?? undefined, autoTucked);
 }

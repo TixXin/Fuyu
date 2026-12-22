@@ -9,11 +9,11 @@ import { findCheckout } from "./versions.mjs";
 
 export const TEMPLATE_DIR = fileURLToPath(new URL("../template/", import.meta.url));
 export { TEMPLATES } from "./templates.mjs";
-const NAME = /^[a-z0-9][a-z0-9._-]{0,99}$/;
+const NAME = /^[a-z0-9](?:[a-z0-9._-]{0,98}[a-z0-9_-])?$/;
 const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
 
 export function nameProblem(name) {
-  return NAME.test(name) ? null : "lowercase letters, digits, '.', '-' and '_', starting with a letter or digit";
+  return NAME.test(name) ? null : "lowercase letters, digits, '.', '-' and '_', starting with a letter or digit and not ending in '.'";
 }
 
 export function ownerProblem(owner) {

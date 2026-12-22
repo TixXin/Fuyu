@@ -154,22 +154,12 @@ export function normalizeSettings(raw: unknown, base: OffWorkSettings = DEFAULT_
     workStart = base.workStart;
     workEnd = base.workEnd;
   }
-  const finalStart = parseClockMinutes(workStart) ?? 540;
-  const finalEnd = parseClockMinutes(workEnd) ?? 1080;
-  let lunchStart = cleanClock(data.lunchStart, base.lunchStart);
-  let lunchEnd = cleanClock(data.lunchEnd, base.lunchEnd);
-  const lunchStartMin = parseClockMinutes(lunchStart) ?? 720;
-  const lunchEndMin = parseClockMinutes(lunchEnd) ?? 810;
-  if (lunchStartMin <= finalStart || lunchEndMin >= finalEnd || lunchEndMin <= lunchStartMin) {
-    lunchStart = base.lunchStart;
-    lunchEnd = base.lunchEnd;
-  }
   return {
     workStart,
     workEnd,
     lunchEnabled: typeof data.lunchEnabled === "boolean" ? data.lunchEnabled : base.lunchEnabled,
-    lunchStart,
-    lunchEnd,
+    lunchStart: cleanClock(data.lunchStart, base.lunchStart),
+    lunchEnd: cleanClock(data.lunchEnd, base.lunchEnd),
     showLunchCountdown: typeof data.showLunchCountdown === "boolean" ? data.showLunchCountdown : base.showLunchCountdown,
     restMode: cleanRestMode(data.restMode, base.restMode),
     bigWeekAnchor: cleanDate(data.bigWeekAnchor, base.bigWeekAnchor),

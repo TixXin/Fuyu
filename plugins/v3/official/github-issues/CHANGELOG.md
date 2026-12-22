@@ -1,5 +1,19 @@
 # 更新记录 · Changelog
 
+## 1.2.5
+
+- 刷新途中改了排序、标签或仓库列表，会按新设置再刷一次，不再停在旧结果上。
+- 新 issue 提醒：改标签筛选后不再把旧 issue 当成新的提醒；原本没有 issue 的仓库出现第一个 issue 时会提醒。
+- 仓库曾经打不开（404）、之后恢复时，issue 会重新显示，不再一直是空的。
+- 同时添加两个仓库时不会再丢掉其中一个。
+- 最新 50 条全是 PR 的仓库，隐藏 PR 时会继续往后找 issue，不再显示成没有 issue。
+
+- Changing the sort order, labels or repository list during a refresh now refreshes again with the new settings instead of keeping the old result.
+- New issue alerts: changing the label filter no longer reports old issues as new, and the first issue of a repository that had none is reported.
+- Issues come back after a repository was unavailable (404) for a while; the list used to stay empty.
+- Adding two repositories at the same time no longer loses one of them.
+- When the newest 50 entries of a repository are all pull requests and pull requests are hidden, older pages are searched for issues instead of showing none.
+
 ## 1.2.4
 
 - 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题，并按实际用到的接口与权限修正最低版本要求（>=0.3.11）。

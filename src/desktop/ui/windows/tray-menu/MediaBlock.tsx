@@ -19,7 +19,7 @@ export function MediaBlock({ media, handlers }: { media: TrayMedia; handlers: Tr
           <i style={{ width: `${Math.round(media.progress * 100)}%` }} />
         </span>
       </span>
-      <button type="button" className="tray-card__icon-button" aria-label={toggle} title={toggle} onClick={handlers.onPlayPause}>
+      <button type="button" className="tray-card__icon-button" aria-label={toggle} title={toggle} disabled={media.canPlayPause === false} onClick={handlers.onPlayPause}>
         {media.playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
       </button>
       {media.canNext ? (

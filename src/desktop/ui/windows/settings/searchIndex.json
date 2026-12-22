@@ -329,12 +329,12 @@
       "zh-CN": {
         "group": "连接与凭据",
         "title": "重新生成令牌",
-        "description": "换一个新令牌，用旧令牌的脚本立即失效。"
+        "description": "换新后旧令牌立即失效。脚本里直接写了令牌的，要换成新的；从 local-api.json 读令牌的脚本和 MCP 不用改。"
       },
       "en": {
         "group": "Connection & credentials",
         "title": "Regenerate token",
-        "description": "Switches to a new token; scripts using the old one stop working at once."
+        "description": "The old token stops working at once. Update scripts that have the token written in them; scripts and MCP clients that read local-api.json need no change."
       }
     },
     {
@@ -5635,12 +5635,12 @@
       "zh-CN": {
         "group": "隐私与过滤",
         "title": "打码的条目自动删除",
-        "description": "按最后一次复制的时间算，收藏的不删。"
+        "description": "按最后一次复制的时间算；收藏的、因为图里有密钥而打码的图片不删。"
       },
       "en": {
         "group": "Privacy and filtering",
         "title": "Delete masked entries",
-        "description": "Counted from the last copy; starred entries are kept."
+        "description": "Counted from the last copy; starred entries and images masked for a key in the picture are kept."
       }
     },
     {

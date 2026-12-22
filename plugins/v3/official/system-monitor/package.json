@@ -1,6 +1,6 @@
 {
   "name": "@fuyu/system-monitor",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "type": "module",
   "description": "CPU, GPU, memory, network, battery and the busiest programs on the island; the bar changes color when readings run high.",
   "keywords": [
@@ -74,6 +74,14 @@
     "platforms": [
       "windows",
       "macos"
+    ],
+    "inject": {
+      "optional": [
+        "system-control/v1"
+      ]
+    },
+    "permissions": [
+      "system:read"
     ],
     "host": "dist/host.js",
     "client": {

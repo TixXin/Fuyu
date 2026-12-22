@@ -1,10 +1,11 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { NONCE_HEADER, REPLY_LABEL, REQUEST_LABEL, SIGNATURE_HEADER } from "./hookAuth.ts";
 import { WATCHED_TOOL } from "./policy.ts";
 
 export const PLUGIN_DIR_NAME = "fuyu-antigravity-approval";
-export const HOOK_TIMEOUT_SECONDS = 130;
-const RELAY_WAIT_MS = 125_000;
+export const HOOK_TIMEOUT_SECONDS = 150;
+export const RELAY_WAIT_MS = 145_000;
 
 export interface Layout {
   gemini: string;
@@ -21,10 +22,14 @@ export function layoutOf(home: string): Layout {
 
 export function relaySource(): string {
   return [
+    'import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";',
     'import { readFileSync } from "node:fs";',
     'import { request } from "node:http";',
     'import { dirname, join } from "node:path";',
     'import { fileURLToPath } from "node:url";',
+    'const digest = (value) => createHash("sha256").update(value).digest("hex");',
+    'const sign = (key, lines) => createHmac("sha256", key).update(lines.join("\\n")).digest("hex");',
+    'const same = (given, expected) => { const left = Buffer.from(String(given)); const right = Buffer.from(expected); return left.length === right.length && timingSafeEqual(left, right); };',
     'let finished = false;',
     'const done = (text) => { if (finished) return; finished = true; if (!text) { process.exit(0); return; } process.stdout.write(text, () => process.exit(0)); };',
     'const fallback = () => done("");',
@@ -39,7 +44,8 @@ export function relaySource(): string {
     '  const here = dirname(fileURLToPath(import.meta.url));',
     '  try { target = JSON.parse(readFileSync(join(here, "relay.json"), "utf8")); } catch { return fallback(); }',
     '  if (!Number.isInteger(target?.port) || typeof target?.key !== "string") return fallback();',
-    '  const headers = { "content-type": "application/json", "x-fuyu-key": target.key };',
+    '  const nonce = randomBytes(16).toString("hex");',
+    `  const headers = { "content-type": "application/json", "${NONCE_HEADER}": nonce, "${SIGNATURE_HEADER}": sign(target.key, ["${REQUEST_LABEL}", nonce, digest(input)]) };`,
     `  const options = { host: "127.0.0.1", port: target.port, path: "/pre-tool-use", method: "POST", timeout: ${RELAY_WAIT_MS}, headers };`,
     "  const req = request(options, (res) => {",
     '    let body = "";',
@@ -47,6 +53,7 @@ export function relaySource(): string {
     '    res.on("data", (chunk) => { body += chunk; });',
     '    res.on("end", () => {',
     '      if (!body.trim()) return fallback();',
+    `      if (!same(res.headers["${SIGNATURE_HEADER}"], sign(target.key, ["${REPLY_LABEL}", nonce, digest(input), digest(body)]))) return fallback();`,
     '      try {',
     '        const parsed = JSON.parse(body);',
     '        if (parsed && typeof parsed === "object" && typeof parsed.decision === "string") done(body);',

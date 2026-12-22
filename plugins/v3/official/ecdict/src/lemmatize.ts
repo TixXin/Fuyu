@@ -46,12 +46,22 @@ function undoubledStem(stem: string): string | null {
   return null;
 }
 
+const PLAIN_STEMS = new Set(["aid", "dark", "moor", "ruin", "sharp", "suit"]);
+
 function singleWordCandidates(word: string): LemmaMatch[] {
   const out: LemmaMatch[] = [];
   const push = (lemma: string, kind: string) => {
     if (lemma && lemma !== word && !out.some((item) => item.lemma === lemma)) {
       out.push({ lemma, kind });
     }
+  };
+
+  const pushStem = (stem: string, kind: string) => {
+    if (PLAIN_STEMS.has(stem)) push(stem, kind);
+    push(`${stem}e`, kind);
+    push(stem, kind);
+    const single = undoubledStem(stem);
+    if (single) push(single, kind);
   };
 
   if (word.endsWith("'s") && word.length > 3) {
@@ -84,44 +94,29 @@ function singleWordCandidates(word: string): LemmaMatch[] {
     push(`${word.slice(0, -3)}y`, "pd");
   }
   if (word.endsWith("ed") && word.length > 3) {
-    const stem = word.slice(0, -2);
-    push(stem, "pd");
-    push(word.slice(0, -1), "pd");
-    const single = undoubledStem(stem);
-    if (single) push(single, "pd");
+    pushStem(word.slice(0, -2), "pd");
   }
 
-  if (word.endsWith("ying") && word.length > 4) {
+  if (/^[a-z]{1,2}ying$/.test(word)) {
     push(`${word.slice(0, -4)}ie`, "i");
   }
   if (word.endsWith("ing") && word.length > 4) {
-    const stem = word.slice(0, -3);
-    const single = undoubledStem(stem);
-    if (single) push(single, "i");
-    push(stem, "i");
-    push(`${stem}e`, "i");
+    pushStem(word.slice(0, -3), "i");
+    if (word.endsWith("ying")) push(`${word.slice(0, -4)}ie`, "i");
   }
 
   if (word.endsWith("iest") && word.length > 5) {
     push(`${word.slice(0, -4)}y`, "t");
   }
   if (word.endsWith("est") && word.length > 4) {
-    const stem = word.slice(0, -3);
-    const single = undoubledStem(stem);
-    if (single) push(single, "t");
-    push(stem, "t");
-    push(word.slice(0, -2), "t");
+    pushStem(word.slice(0, -3), "t");
   }
 
   if (word.endsWith("ier") && word.length > 4) {
     push(`${word.slice(0, -3)}y`, "r");
   }
   if (word.endsWith("er") && word.length > 3) {
-    const stem = word.slice(0, -2);
-    const single = undoubledStem(stem);
-    if (single) push(single, "r");
-    push(stem, "r");
-    push(word.slice(0, -1), "r");
+    pushStem(word.slice(0, -2), "r");
   }
 
   return out;

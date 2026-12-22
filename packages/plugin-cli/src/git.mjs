@@ -1,24 +1,34 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+function runGit(cwd, args, options = {}) {
+  const result = spawnSync("git", args, { cwd, maxBuffer: 1 << 30, windowsHide: true, ...options });
+  if (!result.error) return result;
+  if (!existsSync(cwd)) throw new Error(`there is no folder ${cwd}`);
+  throw new Error(result.error.code === "ENOENT" ? "git is not installed or not on PATH" : `git is not available: ${result.error.message}`);
+}
+
 export function git(cwd, args, input) {
-  const result = spawnSync("git", args, { cwd, input, maxBuffer: 1 << 30, windowsHide: true });
-  if (result.error) throw new Error(`git is not available: ${result.error.message}`);
+  const result = runGit(cwd, args, { input });
   if (result.status !== 0) throw new Error(`git ${args[0]} failed: ${result.stderr.toString("utf8").trim()}`);
   return result.stdout;
 }
 
-export function resolveCommit(cwd, revision) {
-  return git(cwd, ["rev-parse", "--verify", "--quiet", "--end-of-options", `${revision}^{commit}`]).toString("utf8").trim();
+function noCommit(cwd, revision) {
+  const inside = runGit(cwd, ["rev-parse", "--git-dir"], { env: { ...process.env, LC_ALL: "C" } });
+  if (inside.status !== 0) {
+    const reason = inside.stderr.toString("utf8").trim();
+    return /not a git repository/i.test(reason) ? `${cwd} is not in a git repository` : `git cannot read the repository at ${cwd}: ${reason}`;
+  }
+  if (runGit(cwd, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]).status !== 0) return `the git repository at ${cwd} has no commit yet: commit the plugin first`;
+  return `"${revision}" is not a commit in the git repository at ${cwd}`;
 }
 
-export function isCommit(cwd, revision) {
-  try {
-    return /^[0-9a-f]{40,64}$/.test(resolveCommit(cwd, revision));
-  } catch {
-    return false;
-  }
+export function resolveCommit(cwd, revision) {
+  const result = runGit(cwd, ["rev-parse", "--verify", "--quiet", "--end-of-options", `${revision}^{commit}`]);
+  if (result.status !== 0) throw new Error(noCommit(cwd, revision));
+  return result.stdout.toString("utf8").trim();
 }
 
 export function repoPrefix(cwd) {

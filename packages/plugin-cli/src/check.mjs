@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { EXPERIMENTAL_MODULES, EXPERIMENTAL_SERVICES, INJECTABLE, SERVICE_NAME, SLOTS } from "@fuyu/plugin-base/protocol";
-import { isValidRange, satisfies, validateExtensionValue } from "@fuyu/plugin-manifest";
+import { PackageError, isValidRange, packDirectory, satisfies, validateExtensionValue } from "@fuyu/plugin-manifest";
 import { review } from "@fuyu/plugin-review";
 import { APP_ENGINE, APP_LATEST_VERSION } from "./app/engines.mjs";
 import { checkAssets } from "./assetsCheck.mjs";
@@ -36,11 +36,13 @@ function fromFinding(finding) {
   };
 }
 
-function safeReadManifest(dir) {
+function checkPackage(outDir) {
   try {
-    return readManifest(dir);
-  } catch {
-    return null;
+    packDirectory(outDir);
+    return [];
+  } catch (error) {
+    if (!(error instanceof PackageError)) throw error;
+    return [{ code: "package", message: error.message }];
   }
 }
 
@@ -305,6 +307,13 @@ export async function check(dir, options = {}) {
   const allowExperimental = options.allowExperimental ?? true;
   const errors = [];
   const warnings = [];
+  let source;
+  try {
+    source = readManifest(root);
+  } catch (error) {
+    if (!(error instanceof BuildError)) throw error;
+    return { ok: false, errors: [{ code: "build", message: error.message }, ...error.issues].map(explainIssue), warnings: [], findings: [], manifest: null };
+  }
   const scratch = createScratch("fuyu-plugin-check-");
   try {
     let built = null;
@@ -318,11 +327,12 @@ export async function check(dir, options = {}) {
       manifest = result.manifest;
       sharedModules = result.sharedModules;
       namedImports = result.namedImports ?? [];
+      errors.push(...checkPackage(built));
     } catch (error) {
       if (!(error instanceof BuildError)) throw error;
       errors.push({ code: "build", message: error.message }, ...error.issues);
     }
-    const source = manifest ?? safeReadManifest(root);
+    source = manifest ?? source;
     const targetManifests = discoverDependencyManifests(root, source, appKey, options.dependencyManifests);
     const compat = checkCompat(source, { appKey, modules: sharedModules, features: usedFeatures(readSources(root).join("\n")), imports: namedImports });
     const privileged = checkPrivilegedServices(root, source, appKey);

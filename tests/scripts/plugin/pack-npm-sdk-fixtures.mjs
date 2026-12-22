@@ -116,3 +116,22 @@ export function apply(ctx) {
   });
 }
 `;
+
+export const RENDER_SLOT_TEST = `import { assert, renderSlot, test } from "fuyu-plugin/testing";
+import { useState } from "react";
+
+test("a click redraws the component", async (t) => {
+  const plugin = (ctx: any) => {
+    const Counter = () => {
+      const [count, setCount] = useState(0);
+      return <button type="button" onClick={() => setCount(count + 1)}>{count}</button>;
+    };
+    ctx.slots.add("island.page/v1", { id: "counter", title: "Counter", component: Counter });
+  };
+  const view = await renderSlot(plugin);
+  t.after(() => view.unmount());
+  assert.equal(view.container.textContent, "0");
+  await view.click("button");
+  assert.equal(view.container.textContent, "1");
+});
+`;

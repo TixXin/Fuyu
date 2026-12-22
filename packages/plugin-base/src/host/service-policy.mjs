@@ -140,8 +140,10 @@ export function installServicePolicy(services, ctx, { restricted = false } = {})
         ? [...ctx.loader.entries()].find((item) => item.options.id === who.plugin)
         : null;
     const meta = entry?.options?.[SOURCE];
-    if (RESTRICTED_BLOCKED_SERVICE_SET.has(name) && (who.window === PEER_WINDOW || entry?.options?.[TIER] === "restricted" || (restricted && who.event))) {
-      throw restrictedServiceError(name);
+    const restrictedCaller = who.window === PEER_WINDOW || entry?.options?.[TIER] === "restricted" || (restricted && who.event);
+    if (RESTRICTED_BLOCKED_SERVICE_SET.has(name) && restrictedCaller) throw restrictedServiceError(name);
+    if (name === "commands/v1" && who.event === "viewUpdated" && restrictedCaller) {
+      throw serviceError("forbidden", "a plugin installed by hand cannot listen to viewUpdated, which carries other plugins' command views", { service: name, event: who.event });
     }
     const isAppWindow = Boolean(who.window && !who.plugin);
     if (name === "approvals/v1" && who.event && !isAppWindow) {

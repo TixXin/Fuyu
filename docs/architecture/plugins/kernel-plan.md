@@ -216,6 +216,7 @@
      - **大小写、尾随点与 URL 伪装**：主机名统一转小写匹配；拒绝带尾随点的 FQDN（如 `api.example.com.`）及含 `username` / `password` userinfo（如 `https://allowed.com@evil.com/`）的地址。
      - **协议与端口**：外部域名仅放行 `https:` 且端口必须为默认 `443`（拒绝 `:8443`、`:80`、`:22` 等非标端口及 `http:` / `ws:` / `ftp:`）；仅当清单显式声明 `"localhost"` 时，放行 `localhost` 与 `127.0.0.1` 上的 `http:` / `https:` 合法端口，但**永久拉黑浮屿自身内部端口**（主宿主窗口 WebSocket 端口与代理网关自身端口）。
      - **IP 直连与 DNS 重绑定防护**：除显式声明 `"localhost"` 时的 `127.0.0.1` 外，拒绝一切 IPv4 字面量（含 WHATWG URL 归一后的十进制/八进制/十六进制写法）与 IPv6 字面量（含 `[::1]`、`[::ffff:127.0.0.1]`、`169.254.169.254`）；外部域名实际发请求时通过自定义 `lookup` 核查 DNS 解析出的全部地址，凡命中回环（`127.0.0.0/8`、`::1`）、未指定（`0.0.0.0/8`、`::`）、链路本地（`169.254.0.0/16`、`fe80::/10`）或 IPv4 映射回环地址一律拒绝，阻断 DNS Rebinding 攻击本机服务。
+     - **上游代理打开时，解析核查只作参考**（D271 写明）：核查过的地址只在直连时用来建连接。用户设了上游代理时，请求带着域名交给代理，由代理自己解析，宿主看不到它连到哪个地址，也不改成按本机解析的地址去连（本机解析不可用、只能靠代理解析的网络会因此断网）。这时仍然有效的是域名规则、协议、端口和逐跳重定向核查；代理那一侧能访问哪些内网地址，由用户的代理决定。
      - **逐跳重定向重验**：底层请求固定 `redirect: "manual"`，由网关自行处理 `301/302/303/307/308`（最多 10 跳）；每一跳解析 `Location` 后重新执行上述全部域名/协议/端口/IP 校验（拦截 `https → http` 降级、跳往未声明域名或内网 IP），跨源重定向自动剥离 `Authorization`、`Proxy-Authorization` 与 `Cookie`。被拒域名统一记入该插件 `undeclared.network` 供设置页诊断展示。
 3. **主宿主与 Worker 里拦谁**（`net-guard.mjs` 的 `netRestricted` / `officialPlugin`）：内置和官方插件不拦，官方指市场装或验过签且标了 `official`、或开发目录里的 `@fuyu/` 包（手机远控要开端口、做局域网发现、连用户自己填的中继，写不进 `fuyu.network`）。其余插件照拦，只是 `dns.lookup` 对 IP 字面量和 `localhost` 放行，让 `server.listen` 能用，外连仍在 `connect` 处拦下。受限宿主和独立进程的严格模式不变。
 
@@ -229,7 +230,7 @@
 2. **V8 `resourceLimits` 堆配额与单插件事件循环心跳**：
    - 每个池 Worker 启动时设置 `resourceLimits`（默认 `maxOldGenerationSizeMb: 48`、`maxYoungGenerationSizeMb: 4`、`stackSizeMb: 1`，远低于主宿主 192 MB 上限）并分配一块 64 字节 `SharedArrayBuffer`（`Int32Array`）：
      - `slot[0]`：Worker 事件循环心跳序号（Worker 内定时器每 500 ms `Atomics.add` 递增）；
-     - `slot[1]`：当前正在同步执行 JS 的插件槽号（Worker 内插件 `apply`、服务处理函数、命令、受管定时器与事件回调进出同步栈时 `Atomics.store` 写入/清零）；
+     - `slot[1]`：当前正在同步执行 JS 的插件槽号（Worker 内插件 `apply`、服务处理函数、命令、受管定时器与事件回调进出同步栈时 `Atomics.store` 写入/清零）。两个 Worker 域都用 `async_hooks` 跟到 `await` 之后。它让异步密集的代码约慢 10–30%，但不能只在官方域关掉（D267 试过又撤回）：关掉后 `await` 之后的卡死认不出是谁，只能靠反复重启来拆分，健康的插件要陪着停好几轮，隔很久才卡一次的永远拆不出来；
      - `slot[2]`：Worker 最近一次心跳检测到的事件循环滞后毫秒数（供主宿主按实时负载判断是否向下一个 Worker 分流）。
    - **死循环精准摘除**：主线程看门狗定期读取 `slot[0]`；若某个含活跃插件的 Worker 连续超过心跳阈值（默认 4500 ms，测试可调短）未推进心跳、且这段时间确实在用 CPU（没用 CPU 的不当死循环，见 [v3-boundary.md](v3-boundary.md)「反复出错与故障域自动停用」），主线程即便在 `postMessage` 完全卡死的情况下也能经 `Atomics.load(slot, 1)` 读出正在死循环的元凶插件 ID，立即 `worker.terminate()`，仅将元凶插件标为 `auto-disabled`（`blocked: { by: "hang", timeoutMs }`）；若该 Worker 上还有同住的无辜第三方插件，池自动在健康新 Worker 上将其恢复挂载，不丢服务与命令。
    - **OOM 精准摘除**：某插件撑爆配额触发 Worker `ERR_WORKER_OUT_OF_MEMORY` 时，主宿主主线程毫发无损；若该 Worker 仅承载 1 个插件或 `slot[1]` 指向明确分配元凶，立即将该插件标为 `auto-disabled`（`blocked: { by: "oom", limitMb }`）；若多个插件同住一个 Worker 且在异步间隙（`slot[1] === 0`）触发 OOM，池先将同住插件拆分为各自独占 Worker 重新拉起，使真正持续泄漏的插件在独立配额内再次触发 OOM 时被 100% 精准停用而不误伤旁人。

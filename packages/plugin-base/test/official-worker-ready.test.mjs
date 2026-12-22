@@ -1,0 +1,263 @@
+import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { defineService } from "@fuyu/plugin-base/services";
+import { startHost } from "@fuyu/plugin-base/host";
+import { WorkerPoolHub } from "../src/host/worker-pool.mjs";
+import { createWorkerSlot } from "../src/host/worker-slot.mjs";
+import { cleanup, eventually, launch } from "./peer-harness.mjs";
+import { config, sleep, workspace } from "./workspace.mjs";
+
+const OFFICIAL = "@fuyu/slow";
+const THIRD = "@ann/quick";
+const CALM = "@fuyu/calm";
+
+const manifest = (id, app = {}) =>
+  JSON.stringify({
+    name: id,
+    version: "1.0.0",
+    type: "module",
+    license: "MIT",
+    repository: `github:${id.startsWith("@fuyu/") ? "TixXin" : "ann"}/plugins`,
+    engines: { fuyu: ">=0.3.18" },
+    fuyu: { manifest: 1, displayName: { "zh-CN": id, en: id }, description: { "zh-CN": "测试", en: "Test" }, icon: "icon.svg", categories: ["utilities"], host: "host.mjs", ...app },
+  });
+
+function pack(plugins) {
+  const files = {
+    "plugins.yml": config(plugins.map(({ id }) => ({ id: `"${id}"`, name: "./host.mjs", extra: `  source: market\n${id.startsWith("@fuyu/") ? "  official: true\n" : ""}` }))),
+  };
+  for (const { id, host, app } of plugins) {
+    files[`packages/${id}/package.json`] = manifest(id, app);
+    files[`packages/${id}/icon.svg`] = "<svg/>";
+    files[`packages/${id}/host.mjs`] = host;
+  }
+  const space = workspace(files);
+  cleanup.push(space.remove);
+  return space.dir;
+}
+
+const waitsForFile = `import { existsSync } from "node:fs";
+export async function apply(ctx) {
+  while (!existsSync(new URL("./go", import.meta.url))) await new Promise((resolve) => setTimeout(resolve, 20));
+}
+`;
+
+test("the host is ready while the official worker domain is still starting, and reports it once it is up", async () => {
+  const dir = pack([
+    { id: OFFICIAL, host: waitsForFile, app: { client: { island: "host.mjs" } } },
+    { id: THIRD, host: "export function apply() {}\n" },
+  ]);
+  const host = launch(dir, ["--tier", "main"]);
+  const clientPaths = [];
+  host.onNotify((method, params) => method === "clients" && clientPaths.push(params.paths));
+  const ready = await host.next((message) => message.method === "ready" || message.method === "fatal", 20_000);
+  assert.equal(ready.method, "ready", JSON.stringify(ready));
+  const states = Object.fromEntries(ready.params.plugins.map((plugin) => [plugin.id, plugin.state]));
+  assert.equal(states[THIRD], "running", "third-party workers are still waited for");
+  assert.equal(states[OFFICIAL], "loading");
+
+  writeFileSync(join(dir, "packages", ...OFFICIAL.split("/"), "go"), "");
+  await eventually(async () => (await host.call("status")).find((plugin) => plugin.id === OFFICIAL)?.state === "running", "the official plugin to run after ready");
+  await eventually(() => clientPaths.at(-1)?.some((path) => path.includes(OFFICIAL)), "Rust to hear about the official plugin's window code");
+});
+
+const probe = (id) => `import { defineService } from "@fuyu/plugin-base/services";
+const svc = defineService("${id.slice(1).replace("/", ".")}/v1", { methods: { sync: true, later: true }, events: {} });
+const spin = (ms) => {
+  const end = performance.now() + ms;
+  while (performance.now() < end);
+};
+export function apply(ctx) {
+  ctx.services.provide(svc, {
+    sync: ({ ms }) => (spin(ms), true),
+    later: async ({ ms }) => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      spin(ms);
+      return true;
+    },
+  });
+}
+`;
+
+test("workers of both domains name the plugin that runs, also after an await", async () => {
+  const dir = pack([CALM, THIRD].map((id) => ({ id, host: probe(id), app: { provides: [`${id.slice(1).replace("/", ".")}/v1`] } })));
+  const host = await startHost({ dir, tier: "main", memorySampling: false });
+  cleanup.push(() => host.stop());
+  await host.settle();
+  const seenDuring = async (id, method) => {
+    const service = defineService(`${id.slice(1).replace("/", ".")}/v1`, { methods: { sync: true, later: true }, events: {} });
+    const slot = [...host.workerPool.slots.values()].find((item) => item.assigned.has(id));
+    const seen = new Set();
+    let done = false;
+    const call = host.serviceHub.invoke(service.name, method, { ms: 300 }, { plugin: "host" }).finally(() => (done = true));
+    while (!done) {
+      seen.add(host.workerPool.indexToPlugin.get(Atomics.load(slot.sharedView, 1)) ?? null);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    await call;
+    return seen.has(id);
+  };
+  for (const id of [CALM, THIRD]) {
+    assert.equal(await seenDuring(id, "sync"), true, `${id} while its handler runs`);
+    assert.equal(await seenDuring(id, "later"), true, `${id} after an await`);
+  }
+});
+
+const STARTS_ALLOWED = 6;
+const CASE = { timeout: 30_000 };
+const starts = (dir, id) => readFileSync(join(dir, "packages", ...id.split("/"), "starts"), "utf8").length;
+const counted = `import { appendFileSync, readFileSync } from "node:fs";
+const file = new URL("./starts", import.meta.url);
+const started = () => (appendFileSync(file, "x"), readFileSync(file, "utf8").length);
+`;
+const calmHost = `${counted}export function apply() { started(); }\n`;
+const FAULTS = {
+  hang: "const end = performance.now() + 8000; while (performance.now() < end);",
+  oom: "const kept = []; for (let i = 0; i < 10000; i += 1) kept.push(new Array(1000).fill(i));",
+};
+const faultyHost = (kind) => `${counted}export function apply() {
+  if (started() > ${STARTS_ALLOWED}) return;
+  void new Promise((resolve) => setTimeout(resolve, 200)).then(() => { ${FAULTS[kind]} });
+}
+`;
+
+async function openOfficial(t, plugins, workerPoolOptions = {}) {
+  const dir = pack(plugins);
+  const host = await startHost({ dir, tier: "main", memorySampling: false, workerPoolOptions: { heartbeatMs: 50, hangTimeoutMs: 600, officialMaxOldGenerationSizeMb: 48, ...workerPoolOptions } });
+  t.after(() => host.stop());
+  await host.settle();
+  const stateOf = (id) => host.status().find((plugin) => plugin.id === id)?.state;
+  return { dir, host, stateOf };
+}
+
+const calmIds = (count) => Array.from({ length: count }, (_, index) => `@fuyu/calm-${index}`);
+const FAULTY = "@fuyu/calm-faulty";
+
+for (const [kind, count] of [["hang", 3], ["hang", 4], ["hang", 7], ["oom", 4]]) {
+  test(`an official plugin that ends in ${kind} after an await is turned off without wearing down the other ${count - 1}`, CASE, async (t) => {
+    const calm = calmIds(count - 1);
+    const { dir, host, stateOf } = await openOfficial(t, [...calm.map((id) => ({ id, host: calmHost })), { id: FAULTY, host: faultyHost(kind) }]);
+    await eventually(() => stateOf(FAULTY) === "auto-disabled" || starts(dir, FAULTY) > STARTS_ALLOWED, "the faulty official plugin to be turned off", 15_000);
+    assert.equal(stateOf(FAULTY), "auto-disabled", `still on after ${starts(dir, FAULTY)} starts`);
+    assert.equal(host.status().find((plugin) => plugin.id === FAULTY).blocked.by, kind);
+    await eventually(() => calm.every((id) => stateOf(id) === "running"), "the other official plugins to run", 10_000);
+    const most = Math.max(...calm.map((id) => starts(dir, id)));
+    assert.ok(most <= 3, `the others started ${most} times`);
+  });
+}
+
+const slotOf = (host, id) => [...host.workerPool.slots.values()].find((slot) => slot.assigned.has(id));
+
+async function crashUnnamed(host, slot, active) {
+  Atomics.store(slot.sharedView, 1, 0);
+  host.workerPool.handleSlotCrash(slot, "crash", "simulated crash that names nobody");
+  await eventually(() => active().every((id) => host.status().find((plugin) => plugin.id === id)?.state === "running"), "every plugin still on to run again", 10_000);
+}
+
+for (const count of [2, 3, 4, 7]) {
+  test(`a crash that names nobody is narrowed down to the one plugin behind it among ${count}`, CASE, async (t) => {
+    const calm = calmIds(count - 1);
+    const { host, stateOf } = await openOfficial(t, [...calm, FAULTY].map((id) => ({ id, host: "export function apply() {}\n" })));
+    const active = () => [...calm, FAULTY].filter((id) => stateOf(id) !== "auto-disabled");
+    let crashes = 0;
+    while (stateOf(FAULTY) !== "auto-disabled" && crashes < 8) {
+      crashes += 1;
+      await crashUnnamed(host, slotOf(host, FAULTY), active);
+      assert.ok(host.workerPool.workerCount("official") <= 2);
+    }
+    assert.equal(stateOf(FAULTY), "auto-disabled", `not found after ${crashes} crashes`);
+    assert.deepEqual(active(), calm);
+    assert.equal(host.workerPool.quarantined.size, 0);
+  });
+}
+
+test("crashes that never settle on one plugin stop after a fixed number of restarts", CASE, async (t) => {
+  const ids = calmIds(4);
+  const { host, stateOf } = await openOfficial(t, ids.map((id) => ({ id, host: "export function apply() {}\n" })));
+  const active = () => ids.filter((id) => stateOf(id) !== "auto-disabled");
+  let crashes = 0;
+  while (active().length === ids.length && crashes < 15) {
+    crashes += 1;
+    const fullest = [...host.workerPool.slots.values()].sort((a, b) => b.assigned.size - a.assigned.size)[0];
+    await crashUnnamed(host, fullest, active);
+  }
+  assert.ok(active().length < ids.length, `nothing was turned off after ${crashes} crashes`);
+});
+
+function patchSpawn(t, wrap) {
+  const original = WorkerPoolHub.prototype.spawnSlot;
+  WorkerPoolHub.prototype.spawnSlot = wrap(original);
+  t.after(() => (WorkerPoolHub.prototype.spawnSlot = original));
+}
+
+async function startEarly(t, dir) {
+  const host = await startHost({ dir, tier: "main", memorySampling: false, waitForOfficialWorkers: false });
+  t.after(() => host.stop());
+  await host.settle();
+  return host;
+}
+
+test("an official worker that fails to start is logged and tried again while the host stays up", CASE, async (t) => {
+  const stray = [];
+  const onStray = (error) => stray.push(error);
+  process.on("unhandledRejection", onStray);
+  t.after(() => process.off("unhandledRejection", onStray));
+  let broken = true;
+  patchSpawn(t, (original) => function spawnSlot(domain) {
+    if (domain === "official" && broken) return Promise.reject(new Error("the worker did not start"));
+    return original.call(this, domain);
+  });
+  const host = await startEarly(t, pack([{ id: CALM, host: "export function apply() {}\n" }, { id: THIRD, host: "export function apply() {}\n" }]));
+  const stateOf = (id) => host.status().find((plugin) => plugin.id === id)?.state;
+  assert.equal(stateOf(THIRD), "running");
+  assert.equal(stateOf(CALM), "loading");
+  await sleep(50);
+  broken = false;
+  await eventually(() => stateOf(CALM) === "running", "the official plugin to run after the retries", 15_000);
+  assert.deepEqual(stray, []);
+  assert.ok(host.logs.some((entry) => entry.type === "error" && entry.text.includes("the worker did not start")));
+});
+
+test("a worker thread that ends before it is ready fails its start instead of leaving it pending", CASE, async () => {
+  const crashed = [];
+  const start = createWorkerSlot({ id: 1, workerData: {}, resourceLimits: {}, timeoutMs: 1_000, onNotify() {}, onCall() {}, onCrash: () => crashed.push(1), onSpawn: (worker) => void worker.terminate() });
+  await assert.rejects(Promise.race([start, sleep(5_000).then(() => "pending")]).then((value) => assert.notEqual(value, "pending", "the start is still pending")).then(() => assert.fail("started")), /exited before it was ready/);
+  assert.deepEqual(crashed, []);
+});
+
+test("stopping the host waits for an official worker that is still starting", CASE, async (t) => {
+  let settled = false;
+  patchSpawn(t, (original) => function spawnSlot(domain) {
+    return original.call(this, domain).finally(() => (settled = true));
+  });
+  const host = await startEarly(t, pack([{ id: CALM, host: "export function apply() {}\n" }]));
+  assert.equal(settled, false);
+  await host.stop();
+  assert.equal(settled, true);
+});
+
+test("a language switch while the official worker is starting reaches its plugins", CASE, async (t) => {
+  patchSpawn(t, (original) => function spawnSlot(domain) {
+    const starting = original.call(this, domain);
+    this.setLocale("en");
+    return starting;
+  });
+  const id = "@fuyu/tongue";
+  const host = await startEarly(
+    t,
+    pack([{
+      id,
+      host: `import { defineService } from "@fuyu/plugin-base/services";
+export const inject = ["locale"];
+export function apply(ctx) {
+  ctx.services.provide(defineService("fuyu.tongue/v1", { methods: { now: true }, events: {} }), { now: () => ctx.locale.current });
+}
+`,
+      app: { provides: ["fuyu.tongue/v1"] },
+    }]),
+  );
+  await eventually(() => host.status().find((plugin) => plugin.id === id)?.state === "running", "the official plugin to run");
+  await eventually(async () => (await host.serviceHub.invoke("fuyu.tongue/v1", "now", {}, { plugin: "host" })) === "en", "the official worker to follow the switch", 3_000);
+});

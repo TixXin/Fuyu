@@ -15,6 +15,8 @@ import {
   removeDesktopWidgetInstance,
   requestedMonitorKeys,
   resetDesktopWidgetLayout,
+  isOnHomeMonitor,
+  monitorKeyForCopy,
   resolveWidgetMonitorKey,
   setDesktopWidgetMonitor,
   snapToDesktopGrid,
@@ -27,6 +29,7 @@ import {
   widgetIdOf,
   widgetsForMonitor,
 } from "../../../src/desktop/ui/features/desktop-widgets/layout.ts";
+import { resolveDisplayByMonitorKey } from "../../../src/desktop/ui/features/desktop-widgets/serviceDisplays.ts";
 
 test("desktop widgets default to disabled with sensible starter layout and opacity", () => {
   assert.equal(DEFAULT_DESKTOP_WIDGETS_SETTINGS.enabled, false);
@@ -251,4 +254,77 @@ test("computeResizedRect supports all 8 directions, keeps opposite edges pinned,
   assert.equal(updated?.y, 128);
   assert.equal(updated?.width, 368);
   assert.equal(updated?.height, 208);
+});
+
+test("duplicating a widget on a second display keeps the copy on that display", () => {
+  const second = "1920,0:2560x1440";
+  const source = { id: "weather", size: "m", x: 32, y: 32, monitorKey: second };
+  const settings = { ...DEFAULT_DESKTOP_WIDGETS_SETTINGS, monitorKey: "0,0:1920x1080", widgets: [source] };
+
+  const next = addDesktopWidgetInstance(settings, "weather", "m", 2560, 1440, undefined, second);
+
+  const copy = next.widgets.find((item) => item.id !== source.id);
+  assert.equal(copy.monitorKey, second);
+  assert.notDeepEqual([copy.x, copy.y], [source.x, source.y]);
+});
+
+test("a second display that changed resolution keeps its widgets, and twin displays are never mixed up", () => {
+  const primary = { key: "0,0:1920x1080", isPrimary: true };
+  const left = { key: "-1920,0:1920x1080", isPrimary: false };
+  const right = { key: "1920,0:1920x1080", isPrimary: false };
+  const rightResized = { key: "1920,0:1280x720", isPrimary: false };
+  const settings = {
+    ...DEFAULT_DESKTOP_WIDGETS_SETTINGS,
+    widgets: [
+      { id: "todos", size: "m", x: 32, y: 32, monitorKey: left.key },
+      { id: "weather", size: "m", x: 32, y: 32, monitorKey: right.key },
+    ],
+  };
+  const idsOn = (canvas, monitors) => widgetsForMonitor(settings, canvas.key, monitors).map((item) => item.id);
+
+  const resized = [primary, left, rightResized];
+  assert.deepEqual(idsOn(rightResized, resized), ["weather"]);
+  assert.deepEqual(idsOn(left, resized), ["todos"]);
+  assert.deepEqual(idsOn(primary, resized), []);
+  assert.equal(isOnHomeMonitor(settings.widgets[1], null, rightResized.key, resized), true);
+  assert.equal(settings.widgets[1].monitorKey, right.key);
+
+  assert.deepEqual(idsOn(primary, [primary, left]), ["weather"]);
+  assert.equal(isOnHomeMonitor(settings.widgets[1], null, primary.key, [primary, left]), false);
+
+  const overlapping = [primary, rightResized, { key: "1920,0:2560x1440", isPrimary: false }];
+  assert.deepEqual(idsOn(primary, overlapping), ["todos", "weather"]);
+
+  const displays = resized.map(({ key, isPrimary }) => ({
+    id: `id ${key}`, monitorKey: key, name: null, primary: isPrimary, scaleFactor: 1,
+    bounds: { x: 0, y: 0, width: 1, height: 1 }, workArea: { x: 0, y: 0, width: 1, height: 1 },
+    logicalWorkWidth: 1280, logicalWorkHeight: 720,
+  }));
+  assert.equal(resolveDisplayByMonitorKey(right.key, null, displays).monitorKey, rightResized.key);
+});
+
+test("a copy is placed around the cards of its own display only", () => {
+  const primary = { key: "0,0:1920x1080", isPrimary: true };
+  const second = { key: "1920,0:2560x1440", isPrimary: false };
+  const monitors = [primary, second];
+  const free = addDesktopWidgetInstance(
+    { ...DEFAULT_DESKTOP_WIDGETS_SETTINGS, widgets: [] }, "weather", "m", 1920, 1080, undefined, second.key, monitors,
+  ).widgets[0];
+  const corner = { size: "m", x: free.x, y: free.y };
+  const copyOn = (widgets, monitorKey) => addDesktopWidgetInstance(
+    { ...DEFAULT_DESKTOP_WIDGETS_SETTINGS, widgets }, "weather", "m", 1920, 1080, undefined, monitorKey, monitors,
+  ).widgets.at(-1);
+
+  const elsewhere = copyOn([
+    { id: "todos", ...corner, monitorKey: primary.key },
+    { id: "timer", ...corner, monitorKey: second.key, hidden: true },
+  ], second.key);
+  assert.deepEqual([elsewhere.x, elsewhere.y], [free.x, free.y]);
+
+  const beside = copyOn([{ id: "todos", ...corner }], primary.key);
+  assert.notDeepEqual([beside.x, beside.y], [free.x, free.y]);
+
+  assert.equal(monitorKeyForCopy({ monitorKey: second.key }, null, primary.key), primary.key);
+  assert.equal(monitorKeyForCopy({ monitorKey: second.key }, null, null), second.key);
+  assert.equal(monitorKeyForCopy({}, null, primary.key), null);
 });

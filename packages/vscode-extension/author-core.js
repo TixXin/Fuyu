@@ -16,7 +16,7 @@ function attachConfiguration() {
 
 function isPluginManifest(text) {
   try {
-    const pkg = JSON.parse(text);
+    const pkg = JSON.parse(text.replace(/^\uFEFF/, ""));
     return Boolean(pkg && typeof pkg === "object" && pkg.fuyu && typeof pkg.fuyu === "object" && !Array.isArray(pkg.fuyu));
   } catch {
     return false;

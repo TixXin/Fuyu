@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Blocks, X } from "lucide-react";
 import { pluginRuntime } from "../../features/plugin-kernel/runtime";
 import { SlotView } from "../../features/plugin-kernel/SlotView";
@@ -11,7 +10,7 @@ import { isMacOS } from "../../lib/platform";
 import { useWindowAccent } from "../../lib/theme/useWindowAccent";
 import { useWindowLight } from "../../lib/theme/useWindowLight";
 import { useWindowSkin } from "../../lib/theme/useWindowSkin";
-import { listenPluginWindowChrome } from "./api";
+import { closePluginWindow, listenPluginWindowChrome } from "./api";
 import { filterHostedSlotEntries, resolvePluginWindowView, selectPluginWindowClients } from "./resolvePluginWindowView";
 import "./PluginWindowApp.css";
 
@@ -105,7 +104,7 @@ export function PluginWindowApp() {
   }, []);
 
   const closeWindow = useCallback(() => {
-    void getCurrentWindow().close().catch(() => undefined);
+    void closePluginWindow().catch(() => undefined);
   }, []);
 
   useEffect(() => {

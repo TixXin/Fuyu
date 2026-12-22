@@ -1,5 +1,19 @@
 # 更新记录 · Changelog
 
+## 1.2.6
+
+- 名字里带 uninstall、help 等字样的正常应用（如 Geek Uninstaller、HelpNDoc）不再被当成卸载程序或帮助文件藏起来。
+- 两个附加文件夹里的同名应用都会列出来，不再只留一个。
+- 附加文件夹可以直接粘贴带引号的路径，也认正斜杠写法（C:/Tools）。
+- 附加文件夹里应用很多时，开始菜单里的应用不会再被挤掉。
+- 用输入法选字时按回车只确认文字，不会顺手启动应用。
+
+- Ordinary apps with words like uninstall or help in their name (Geek Uninstaller, HelpNDoc) are no longer hidden as uninstallers or help files.
+- Apps with the same name in two extra folders are both listed instead of only one.
+- Extra folders accept a pasted path with quotes, and forward slashes (C:/Tools).
+- A large extra folder no longer pushes Start menu apps out of the list.
+- Pressing Enter to confirm text in an input method no longer starts an app.
+
 ## 1.2.5
 
 - 修复应用启动台搜索框在撑满面板高度时被 `flex: 1` 垂直拉高的问题，改为固定单行高度并由应用列表占满剩余空间，同时锁定标题与列表项不随容器伸缩变形。

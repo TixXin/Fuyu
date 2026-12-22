@@ -51,10 +51,10 @@ pub async fn install_remote(host: String, path: Option<String>) -> Result<remote
     if let Some(already) = probe.already() {
         return Ok(already);
     }
+    probe.refuse_older(&host)?;
     let client = install::client()?;
-    let release = install::latest(&client).await?;
-    let name = remote_install::asset_name(&release.tag_name, &probe)?;
-    let package = install::download(&client, &release, &name).await?;
+    let name = remote_install::asset_name(install::VERSION, &probe)?;
+    let package = install::download(&client, &name).await?;
     tokio::task::spawn_blocking(move || {
         let program = remote_install::program_in(&package.bytes)?;
         let output = run_ssh(&target, &remote_install::upload_script(&package, &program)).map_err(|error| ssh_error(&host, error))?;

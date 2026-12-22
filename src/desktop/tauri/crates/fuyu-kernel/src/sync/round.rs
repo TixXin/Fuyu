@@ -26,6 +26,7 @@ pub trait Clockwork {
 pub struct Options {
     pub allow_deletions: bool,
     pub allow_reset: bool,
+    pub allow_plain: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,6 +44,7 @@ pub enum RoundResult {
     RemoteCleared,
     NewerVersion,
     EncryptionLocked { key_id: String },
+    EncryptionRemoved,
     Failed(String),
     Done {
         categories: Vec<(SyncCategory, Outcome)>,
@@ -102,12 +104,14 @@ impl Round<'_> {
             BackendError::Unavailable(message) => RoundResult::FolderMissing(message),
             BackendError::Failed(message) => RoundResult::Failed(message),
         };
+        let expects_encryption = !self.options.allow_plain && (state.encrypted_key_id.is_some() || (state.synced_once && !state.known_plain && self.unlocked_key.is_some()));
         let meta = match read_plain_meta(self.backend).map_err(failed)? {
             Some(value) if layout::schema_version(&value) > u64::from(SCHEMA_VERSION) => {
                 return Err(RoundResult::NewerVersion);
             }
             Some(value) => serde_json::from_value::<Meta>(value)
                 .map_err(|error| RoundResult::Failed(format!("meta.json is not readable: {error}")))?,
+            None if expects_encryption => return Err(RoundResult::EncryptionRemoved),
             None if state.synced_once && !self.options.allow_reset => {
                 return Err(RoundResult::RemoteCleared);
             }
@@ -120,6 +124,7 @@ impl Round<'_> {
         };
 
         match meta.encryption {
+            None if expects_encryption => Err(RoundResult::EncryptionRemoved),
             None => Ok((Cipher::Plain, None)),
             Some(enc) => {
                 let key_id = enc.key_id();
@@ -164,6 +169,7 @@ impl Round<'_> {
         category: SyncCategory,
         others: &[String],
         cipher: &Cipher,
+        state: &mut State,
         skipped: &mut Vec<String>,
     ) -> Result<Remote, BackendError> {
         let mut docs = Vec::new();
@@ -181,6 +187,11 @@ impl Round<'_> {
             };
             match serde_json::from_value::<DocFile>(value) {
                 Ok(file) if file.category == category.name() && file.device_id == *other => {
+                    if state.seen_writes.get(&path).is_some_and(|seen| file.written_at < *seen) {
+                        skipped.push(path);
+                        continue;
+                    }
+                    state.seen_writes.insert(path, file.written_at);
                     docs.push(file.doc);
                 }
                 _ => skipped.push(path),
@@ -201,11 +212,12 @@ impl Round<'_> {
         {
             return Ok(false);
         }
+        let written_at = current.as_ref().map_or(0, |file| file.written_at.saturating_add(1)).max(self.clock.now_ms());
         let file = DocFile {
             schema_version: SCHEMA_VERSION,
             category: category.name().into(),
             device_id: self.me.device_id.clone(),
-            written_at: self.clock.now_ms(),
+            written_at,
             doc: doc.clone(),
         };
         let bytes = codec::encode(&path, SCHEMA_VERSION, &file, cipher).map_err(BackendError::Failed)?;
@@ -227,7 +239,7 @@ impl Round<'_> {
             Ok(None) => return Ok(Outcome::NotReady),
             Err(error) => return Ok(Outcome::Failed(error)),
         };
-        let remotes = match self.remote_docs(kind, others, cipher, skipped)? {
+        let remotes = match self.remote_docs(kind, others, cipher, state, skipped)? {
             Remote::Docs(docs) => docs,
             Remote::Newer => return Ok(Outcome::NewerVersion),
         };
@@ -330,7 +342,9 @@ impl Round<'_> {
             let _ = self.backend.delete(&layout::category_path(&self.me.device_id, kind.name()));
         }
         self.write_device_info(&mut state, &mut devices, &cipher);
+        state.known_plain = encrypted_key_id.is_none() && (state.known_plain || !state.synced_once || self.options.allow_plain);
         state.synced_once = true;
+        state.encrypted_key_id.clone_from(&encrypted_key_id);
         state.last_sync_at = self.clock.now_ms();
         if let Err(error) = base::save_state(self.state_dir, &state) {
             return RoundResult::Failed(error);

@@ -31,18 +31,44 @@ function Open-CheckoutLock([string]$locks, [int]$n, [string]$prefix = "wt") {
   }
 }
 
+function Test-FirstInLine([string]$line, [string]$ticket) {
+  Set-Content -Path (Join-Path $line $ticket) -Value $PID
+  $waiting = Get-ChildItem -Path $line -File -ErrorAction SilentlyContinue | Sort-Object Name
+  foreach ($file in $waiting) {
+    if ($file.Name -eq $ticket) { return $true }
+    if ($file.Name -notmatch "^[0-9]+-([0-9]{1,9})$") { continue }
+    $owner = [int]$Matches[1]
+    if ((Get-Process -Id $owner -ErrorAction SilentlyContinue) -and ((Get-Date) - $file.LastWriteTime).TotalSeconds -lt 60) { return $false }
+    Remove-Item -Force -Path $file.FullName -ErrorAction SilentlyContinue
+  }
+  return $true
+}
+
 function Enter-Checkout([string]$locks, [int]$count, [string]$prefix = "wt") {
-  $noted = $false
-  while ($true) {
-    foreach ($n in 1..$count) {
-      $held = Open-CheckoutLock $locks $n $prefix
-      if ($held) { return [pscustomobject]@{ n = $n; prefix = $prefix; held = $held } }
+  $line = Join-Path $locks "$prefix-line"
+  New-Item -ItemType Directory -Force -Path $line | Out-Null
+  $ticket = "{0:D20}-{1}" -f [DateTime]::UtcNow.Ticks, $PID
+  $since = Get-Date
+  $noted = $null
+  $pause = 100
+  try {
+    while ($true) {
+      if (Test-FirstInLine $line $ticket) {
+        foreach ($n in 1..$count) {
+          $held = Open-CheckoutLock $locks $n $prefix
+          if ($held) { return [pscustomobject]@{ n = $n; prefix = $prefix; held = $held } }
+        }
+      }
+      if (-not $noted -or ((Get-Date) - $noted).TotalSeconds -ge 60) {
+        $ahead = @(Get-ChildItem -Path $line -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -lt $ticket }).Count
+        Write-Host "[heavy:remote] all $count remote checkouts ($prefix) are busy; $ahead ahead, waited $([int]((Get-Date) - $since).TotalMinutes) min"
+        $noted = Get-Date
+      }
+      Start-Sleep -Milliseconds $pause
+      $pause = [Math]::Min(3000, $pause * 2)
     }
-    if (-not $noted) {
-      Write-Host "[heavy:remote] all $count remote checkouts ($prefix) are busy; waiting"
-      $noted = $true
-    }
-    Start-Sleep -Seconds 3
+  } finally {
+    Remove-Item -Force -Path (Join-Path $line $ticket) -ErrorAction SilentlyContinue
   }
 }
 

@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { listenIslandHover } from "./api";
+import { hasActiveIslandBanner, listenIslandHover, listenIslandPositionChanged, listenIslandPositionCleared } from "./api";
 import { isIslandHeld } from "./islandHold";
 import { isEditingText } from "./useHoverExpand";
 
 const PEEK_RETRACT_DELAY_MS = 300;
 
-export function useTuckPeek(isPeeking: boolean, onRetract: () => void, delayMs: number = PEEK_RETRACT_DELAY_MS) {
+export function useTuckPeek(isPeeking: boolean, onRetract: () => void, delayMs: number = PEEK_RETRACT_DELAY_MS, waitForBanner = false) {
   const [isHovering, setIsHovering] = useState(false);
 
   useEffect(() => {
@@ -29,6 +29,23 @@ export function useTuckPeek(isPeeking: boolean, onRetract: () => void, delayMs: 
 
   const [isPressing, setIsPressing] = useState(false);
   useEffect(() => {
+    let didCancel = false;
+    const unlistens: (() => void)[] = [];
+    const release = () => setIsPressing(false);
+    for (const listening of [listenIslandPositionChanged(release), listenIslandPositionCleared(release)]) {
+      void listening
+        .then((unlisten) => {
+          if (didCancel) unlisten();
+          else unlistens.push(unlisten);
+        })
+        .catch((error) => console.error("Failed to listen for the end of an island drag", error));
+    }
+    return () => {
+      didCancel = true;
+      unlistens.forEach((unlisten) => unlisten());
+    };
+  }, []);
+  useEffect(() => {
     const press = () => setIsPressing(true);
     const release = () => setIsPressing(false);
     window.addEventListener("pointerdown", press, true);
@@ -47,7 +64,7 @@ export function useTuckPeek(isPeeking: boolean, onRetract: () => void, delayMs: 
     if (!isPeeking || isHovering || isPressing) return;
     let timer: number | undefined;
     const retract = () => {
-      if (isEditingText() || isIslandHeld()) {
+      if (isEditingText() || isIslandHeld() || (waitForBanner && hasActiveIslandBanner())) {
         timer = window.setTimeout(retract, Math.max(delayMs, 200));
         return;
       }
@@ -55,5 +72,5 @@ export function useTuckPeek(isPeeking: boolean, onRetract: () => void, delayMs: 
     };
     timer = window.setTimeout(retract, delayMs);
     return () => window.clearTimeout(timer);
-  }, [delayMs, isHovering, isPeeking, isPressing, onRetract]);
+  }, [delayMs, isHovering, isPeeking, isPressing, onRetract, waitForBanner]);
 }

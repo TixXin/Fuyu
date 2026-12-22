@@ -1,11 +1,14 @@
-use std::fs;
+use std::{
+    fs,
+    time::{Duration, Instant, SystemTime},
+};
 
 use super::{answer, bundled, request};
 use crate::claude_usage::{
     cached,
-    fallback::pick,
+    fallback::{begin, may_try, may_try_manual, pick, Fallback, Login},
     source::{FetchError, Limits},
-    UsageErrorKind, UsageWindow,
+    UsageError, UsageErrorKind, UsageWindow,
 };
 
 fn success(rate_limits: &str) -> String {
@@ -44,26 +47,63 @@ fn a_refusal_or_missing_limits_is_an_error_not_an_empty_reading() {
     let error = answer(refused).unwrap().unwrap_err();
     assert_eq!(error.kind, UsageErrorKind::InvalidResponse);
     assert!(error.message.contains("Unknown request subtype"));
-    assert_eq!(answer(&success("null")).unwrap().unwrap_err().kind, UsageErrorKind::LoginRequired);
 }
 
 #[test]
-fn the_newest_bundled_claude_code_of_the_desktop_app_is_found() {
-    let root = std::env::temp_dir().join(format!("fuyu-claude-bundled-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&root);
+fn signed_out_and_unreachable_are_told_apart() {
+    let unreachable = success("null");
+    let signed_out = unreachable.replace(r#""rate_limits_available":true"#, r#""rate_limits_available":false"#);
+    assert_eq!(answer(&unreachable).unwrap().unwrap_err().kind, UsageErrorKind::Network);
+    assert_eq!(answer(&signed_out).unwrap().unwrap_err().kind, UsageErrorKind::NoCredentials);
+}
+
+#[test]
+fn signing_in_ends_the_wait_after_a_signed_out_answer() {
+    let now = Instant::now();
+    let later = Login { credentials_changed_at: Some(SystemTime::UNIX_EPOCH), account: None };
+    let waiting = |kind| Fallback {
+        next_try: Some(now + Duration::from_secs(7200)),
+        last_try: Some(now),
+        failures: 4,
+        error: Some(UsageError { kind, message: String::new() }),
+        ..Fallback::default()
+    };
+    let mut signed_out = waiting(UsageErrorKind::NoCredentials);
+    assert!(!may_try(&signed_out, now, &Login::default()));
+    assert!(!may_try_manual(&signed_out, now, &Login::default()));
+    assert!(may_try(&signed_out, now, &later));
+    assert!(may_try_manual(&signed_out, now, &later));
+    assert!(may_try(&signed_out, now, &Login { account: Some("me".into()), ..Login::default() }));
+    assert!(!may_try(&waiting(UsageErrorKind::RateLimited), now, &later));
+    begin(&mut signed_out, now, later);
+    assert_eq!(signed_out.failures, 0);
+}
+
+#[test]
+fn the_newest_bundled_claude_code_is_found_in_every_desktop_data_folder() {
+    let home = std::env::temp_dir().join(format!("fuyu-claude-bundled-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&home);
     let name = if cfg!(windows) { "claude.exe" } else { "claude" };
-    let old = root.join("2.1.99").join("aaa");
-    let new = root.join("2.1.331").join("5cdc5c10ac5c").join("claude.app").join("Contents").join("MacOS");
-    fs::create_dir_all(&old).unwrap();
-    fs::create_dir_all(&new).unwrap();
-    fs::create_dir_all(root.join("staging")).unwrap();
-    fs::write(old.join(name), "").unwrap();
-    fs::write(new.join(name), "").unwrap();
-    assert_eq!(bundled(&root), Some(new.join(name)));
-    fs::remove_file(new.join(name)).unwrap();
-    assert_eq!(bundled(&root), Some(old.join(name)));
-    let _ = fs::remove_dir_all(&root);
-    assert_eq!(bundled(&root), None);
+    let add = |root: &std::path::Path, version: &str, inner: &str| {
+        let dir = root.join("claude-code").join(version).join(inner);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(name), "").unwrap();
+        dir.join(name)
+    };
+    let local = home.join("AppData").join("Local");
+    let installer = crate::agent_status::claude_desktop_dirs(&home)[0].clone();
+    assert_eq!(bundled(&home), None);
+    let plain = add(&installer, "2.1.99", "aaa");
+    fs::create_dir_all(installer.join("claude-code").join("staging")).unwrap();
+    assert_eq!(bundled(&home), Some(plain));
+    let package = local.join("Packages").join("Claude_pzs8sxrjxfjjc").join("LocalCache").join("Roaming").join("Claude");
+    let packaged = add(&package, "2.1.331", "5cdc5c10ac5c/claude.app/Contents/MacOS");
+    assert_eq!(bundled(&home), Some(packaged.clone()));
+    let moved = add(&local.join("Claude-Data").join("claude_pzs8sxrjxfjjc"), "2.1.354", "3c0bcad9fa80");
+    assert_eq!(bundled(&home), Some(moved.clone()));
+    fs::remove_file(moved).unwrap();
+    assert_eq!(bundled(&home), Some(packaged));
+    let _ = fs::remove_dir_all(&home);
 }
 
 #[test]

@@ -12,6 +12,7 @@ type LiveSession = { id: string; label: string; playing?: boolean };
 export function pickEffectiveMediaTarget(
   sessions: LiveSession[],
   priority: KnownMediaSource[],
+  lastPlayed: string | null = null,
 ): string | null {
   if (sessions.length === 0) {
     return null;
@@ -27,12 +28,25 @@ export function pickEffectiveMediaTarget(
       return session.id;
     }
   }
+  if (lastPlayed && present.has(lastPlayed)) {
+    return lastPlayed;
+  }
   for (const source of priority) {
     if (present.has(source.id)) {
       return source.id;
     }
   }
   return sessions[0]?.id ?? null;
+}
+
+export function followPlayed(lastPlayed: string | null, sessions: LiveSession[], target: string | null): string | null {
+  if (sessions.length === 0) {
+    return lastPlayed;
+  }
+  if (sessions.some((session) => session.id === target && session.playing)) {
+    return target;
+  }
+  return sessions.some((session) => session.id === lastPlayed) ? lastPlayed : null;
 }
 
 export function mergeSessionsWithCustomPlayers(

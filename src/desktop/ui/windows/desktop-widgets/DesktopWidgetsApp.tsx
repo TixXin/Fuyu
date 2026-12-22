@@ -10,7 +10,7 @@ import {
   addDesktopWidgetInstance, clampDesktopWidgetPosition, cycleDesktopWidgetSize, desktopWidgetDimensions,
   removeDesktopWidgetInstance, updateDesktopWidgetAppearance, updateDesktopWidgetConfig, widgetIdOf,
 } from "../../features/desktop-widgets/layout";
-import { nextMonitorKey, resolveWidgetMonitorKey, setDesktopWidgetMonitor, widgetsForMonitor } from "../../features/desktop-widgets/monitors";
+import { isOnHomeMonitor, monitorKeyForCopy, nextMonitorKey, resolveWidgetMonitorKey, setDesktopWidgetMonitor, widgetsForMonitor } from "../../features/desktop-widgets/monitors";
 import { useDesktopWidgetsSettings } from "../../features/desktop-widgets/storage";
 import type { DesktopMonitorInfo, DesktopWidgetRect, DesktopWidgetSize } from "../../features/desktop-widgets/types";
 import type { DesktopWidgetSlotProps } from "../../features/plugin-kernel/slots";
@@ -182,11 +182,11 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
         const renderSize = effectiveWidgetSize(item.size, availableSizes);
         const dims = desktopWidgetDimensions(renderSize, item);
         const pos = clampDesktopWidgetPosition(item.x, item.y, renderSize, viewport.width, viewport.height, dims);
-        const anchored = !canvasMonitorKey || (item.monitorKey ?? settings.monitorKey) === canvasMonitorKey;
+        const anchored = isOnHomeMonitor(item, settings.monitorKey, canvasMonitorKey, monitors);
         const waking = entry === null && isWidgetWaking(item);
         return { id: item.id, item, wid, entry, availableSizes, renderSize, rect: { ...pos, ...dims }, anchored, waking };
       }),
-    [canvasMonitorKey, desktopIslandItems, desktopSlotItems, isWidgetWaking, islandLibrary, locale, settings.monitorKey, viewport.height, viewport.width, visibleWidgets],
+    [canvasMonitorKey, desktopIslandItems, desktopSlotItems, isWidgetWaking, islandLibrary, locale, monitors, settings.monitorKey, viewport.height, viewport.width, visibleWidgets],
   );
   const { layout, arrange } = useDesktopArrangement(cards, viewport);
   const handleDropToMonitor = useCallback(
@@ -357,11 +357,11 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
               setHoveredId((current) => (hovered ? item.id : current === item.id ? null : current))
             }
             onCycleSize={() =>
-              save((prev) => cycleDesktopWidgetSize(prev, item.id, availableSizes, viewport.width, viewport.height))
+              save((prev) => cycleDesktopWidgetSize(prev, item.id, availableSizes, viewport.width, viewport.height, monitors))
             }
             onToggleLock={() => save((prev) => ({ ...prev, locked: !prev.locked }))}
             onDuplicate={() =>
-              save((prev) => addDesktopWidgetInstance(prev, wid, renderSize, viewport.width, viewport.height, item.pluginId))
+              save((prev) => addDesktopWidgetInstance(prev, wid, renderSize, viewport.width, viewport.height, item.pluginId, monitorKeyForCopy(item, prev.monitorKey, canvasMonitorKey), monitors))
             }
             onRemove={() => {
               if (popoverId === item.id) setPopoverId(null);

@@ -13,6 +13,7 @@ export type ScreenshotText = {
   measureHint: string;
   ruler: (length: number, dx: number, dy: number) => string;
   colorCopied: (hex: string) => string;
+  escapeConfirm: (saveKey: string) => string;
   selectHint: string;
   sizeEdit: string;
   afterHints: Record<"copy" | "save" | "both", string>;
@@ -66,6 +67,7 @@ export type ScreenshotText = {
   textCopied: (line: string) => string;
   textCopiedWeakEnglish: string;
   noText: string;
+  noTextLanguage: string;
   translateOff: string;
   shelfOff: string;
   redact: string;
@@ -239,6 +241,7 @@ export const zhCN: ScreenshotText = {
   measureHint: "按住 M 测量距离",
   ruler: (length, dx, dy) => `${length} px（横 ${dx}，竖 ${dy}）`,
   colorCopied: (hex) => `已复制 ${hex}`,
+  escapeConfirm: (saveKey) => `还有没保存的标注：再按 Esc 放弃，${saveKey} 保存`,
   selectHint: "单击选中窗口或控件，拖动选择区域（按住 Shift 拉正方形）· 滚轮切换层级 · 右键或 Esc 退出",
   sizeEdit: "点一下输入宽高；拖角时按住 Shift 保持比例",
   afterHints: {
@@ -279,6 +282,7 @@ export const zhCN: ScreenshotText = {
   textCopied: (line) => `已复制识别的文字：${line}`,
   textCopiedWeakEnglish: "已复制。英文可能认错：Windows 没装英语的文字识别，解决办法在设置的「截图」里",
   noText: "截图里没有识别到文字",
+  noTextLanguage: "认不了字：Windows 没装文字识别的语言，解决办法在设置的「截图」里",
   translateOff: "AI 服务当前不可用，暂时无法翻译截图",
   shelfOff: "文件中转已关闭",
   longShot: "长截图（自动往下滚动拼接，也可以自己滚）",
@@ -506,6 +510,7 @@ export const en: ScreenshotText = {
   measureHint: "Hold M to measure",
   ruler: (length, dx, dy) => `${length} px (${dx} across, ${dy} down)`,
   colorCopied: (hex) => `Copied ${hex}`,
+  escapeConfirm: (saveKey) => `Unsaved annotations: press Esc again to discard, ${saveKey} to save`,
   selectHint: "Click a window or control, or drag a region (hold Shift for a square) · Scroll to step out or in · Right-click or Esc to exit",
   sizeEdit: "Click to type the width and height; hold Shift while dragging a corner to keep the shape",
   afterHints: {
@@ -546,6 +551,7 @@ export const en: ScreenshotText = {
   textCopied: (line) => `Copied the text: ${line}`,
   textCopiedWeakEnglish: "Copied. English may be misread: Windows has no English text recognition. See Settings, Screenshot.",
   noText: "No text found in the screenshot",
+  noTextLanguage: "Text cannot be read: Windows has no text recognition language. See Settings, Screenshot.",
   translateOff: "AI services is unavailable, so screenshots can't be translated right now",
   shelfOff: "The file shelf is off",
   longShot: "Long screenshot (scrolls and stitches; you can scroll yourself too)",

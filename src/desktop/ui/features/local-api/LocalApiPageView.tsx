@@ -109,7 +109,7 @@ export function LocalApiPageView({
             />
             <SettingsRow
               title={<SettingsIconTitle icon={<RefreshCw size={14} strokeWidth={2} />}>{t.resetToken}</SettingsIconTitle>}
-              hint={t.resetTokenHint}
+              description={info?.outdatedCopy ? <span role="alert" data-outdated-copy>{t.resetTokenCopyOutdated(info.outdatedCopy)}</span> : t.resetTokenHint}
               since="off"
               control={
                 <SettingsInlineConfirm

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { MediaState } from "../api";
-import { lineKaraoke, longestLyric, lyricAt, playbackPosition, type LineKaraokeOptions, type LyricLine, type LyricWord } from "./lrc";
+import { lineKaraoke, longestLyric, lyricAt, playbackPosition, playbackRateOf, type LineKaraokeOptions, type LyricLine, type LyricWord } from "./lrc";
 import type { KaraokeLook } from "./lyricsSettings";
 
 export type CurrentLyric = {
@@ -17,6 +17,7 @@ export type KaraokeLine = {
   positionMs: number;
   sampledAt: number;
   clock: string;
+  rate?: number;
   look: KaraokeLook;
 };
 
@@ -29,6 +30,7 @@ export function useCurrentLyric(lines: LyricLine[] | null, mediaState: MediaStat
   const [now, setNow] = useState(() => Date.now());
   const on = active && mediaState.playbackStatus === "playing" && lines !== null && lines.length > 0;
   const position = playbackPosition(mediaState, now) - offsetMs;
+  const rate = playbackRateOf(mediaState);
   const found = on && lines ? lyricAt(lines, position) : null;
   const lastAt = lines && lines.length > 0 ? lines[lines.length - 1].timeMs : 0;
   const timedByIsland = mediaState.positionEstimate !== undefined;
@@ -42,9 +44,9 @@ export function useCurrentLyric(lines: LyricLine[] | null, mediaState: MediaStat
 
   useEffect(() => {
     if (!on || nextAt === null) return;
-    const timer = window.setTimeout(() => setNow(Date.now()), Math.max(20, nextAt - position + 20));
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.max(20, (nextAt - position) / rate + 20));
     return () => window.clearTimeout(timer);
-  }, [on, nextAt, position]);
+  }, [on, nextAt, position, rate]);
 
   const longest = useMemo(() => (lines ? longestLyric(lines) : ""), [lines]);
   if (!lines || (!at && !ended)) return NONE;
@@ -54,6 +56,6 @@ export function useCurrentLyric(lines: LyricLine[] | null, mediaState: MediaStat
     text: at.text,
     index: at.index,
     longest,
-    ...(line && { karaoke: { words: line.words, positionMs: position, sampledAt: now, clock: `${mediaState.updatedAt}:${offsetMs}`, look: line.look } }),
+    ...(line && { karaoke: { words: line.words, positionMs: position, sampledAt: now, clock: `${mediaState.updatedAt}:${offsetMs}:${rate}`, rate, look: line.look } }),
   };
 }

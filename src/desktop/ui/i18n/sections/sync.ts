@@ -27,6 +27,10 @@ export type SyncText = {
     hint: string;
     approve: string;
     stopSync: string;
+    encryptionRemovedTitle: string;
+    encryptionRemoved: string;
+    encryptionRemovedHint: string;
+    encryptionRemovedApprove: string;
   };
   backend: {
     groupTitle: string;
@@ -48,6 +52,7 @@ export type SyncText = {
     webdav: {
       urlLabel: string;
       urlHint: string;
+      httpWarning: string;
       urlPlaceholder: string;
       usernameLabel: string;
       usernamePlaceholder: string;
@@ -189,6 +194,10 @@ export const zhCN: SyncText = {
     hint: "如果这是你在另一台电脑上主动清理的，点「确认继续」应用删除；如果是网盘还没同步完或选错了目录，请先更换目录或等网盘就绪后再试。",
     approve: "确认继续",
     stopSync: "停止同步",
+    encryptionRemovedTitle: "远端数据不再加密",
+    encryptionRemoved: "这台电脑之前是加密同步的，现在同步目录里的数据没有加密。确认之前不会读也不会写同步目录。",
+    encryptionRemovedHint: "如果是你在另一台电脑上关掉了端到端加密，点「继续不加密同步」；不是的话先停止同步，看看谁能改这个同步目录或账号，再重新开启加密。",
+    encryptionRemovedApprove: "继续不加密同步",
   },
   backend: {
     groupTitle: "同步方式",
@@ -210,6 +219,7 @@ export const zhCN: SyncText = {
     webdav: {
       urlLabel: "服务器目录地址",
       urlHint: "公网服务须用 https://（局域网 NAS 可用 http://），请指向已建好的子目录",
+      httpWarning: "http:// 地址不加密传输：同一网络里的人能看到账号密码和没开端到端加密的同步内容。能用 https 就用 https。",
       urlPlaceholder: "https://dav.jianguoyun.com/dav/我的坚果云/",
       usernameLabel: "用户名 / 账号",
       usernamePlaceholder: "例如邮箱或 NAS 账号名",
@@ -441,6 +451,10 @@ export const en: SyncText = {
     hint: "If you intentionally cleared those items on another computer, click Confirm & continue. If a cloud drive is still syncing or you picked the wrong folder, switch folders or wait first.",
     approve: "Confirm & continue",
     stopSync: "Stop sync",
+    encryptionRemovedTitle: "Remote data is no longer encrypted",
+    encryptionRemoved: "This computer synced with encryption, but the data in the sync folder is not encrypted now. Nothing is read or written until you confirm.",
+    encryptionRemovedHint: "If you turned off end-to-end encryption on another computer, choose Continue unencrypted. If not, stop sync, check who can change this sync folder or account, and turn encryption on again.",
+    encryptionRemovedApprove: "Continue unencrypted",
   },
   backend: {
     groupTitle: "Sync method",
@@ -462,6 +476,7 @@ export const en: SyncText = {
     webdav: {
       urlLabel: "Server folder URL",
       urlHint: "Use https:// for remote servers (http:// is allowed on LAN NAS) and point to a subfolder",
+      httpWarning: "http:// is not encrypted: anyone on the same network can see the user name, password and any sync data without end-to-end encryption. Use https when you can.",
       urlPlaceholder: "https://dav.jianguoyun.com/dav/MySync/",
       usernameLabel: "Username",
       usernamePlaceholder: "Account email or NAS username",

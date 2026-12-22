@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import { commandLine, parseTemplate } from "../../../../../../packages/plugin-market/src/actions/index.mjs";
+import { canonical } from "./mirror.mjs";
 
 const RISKY = new Set(["medium", "high"]);
 
@@ -19,39 +21,69 @@ function previewTemplate(text, values) {
     .join("");
 }
 
-function collectRunSteps(steps, out = []) {
+function collectSteps(steps, wanted, out = []) {
   for (const step of steps ?? []) {
-    if (step.type === "run") out.push(step);
+    if (wanted(step)) out.push(step);
     else if (step.type === "branch") {
-      collectRunSteps(step.then, out);
-      collectRunSteps(step.else, out);
+      collectSteps(step.then, wanted, out);
+      collectSteps(step.else, wanted, out);
     }
   }
   return out;
 }
 
+const isRun = (step) => step.type === "run";
+const isTyping = (step) => step.type === "paste" || (step.type === "service" && step.service === "clipboard/v1" && step.method === "pasteText");
+
 export function commandPreviews(doc, values) {
-  return collectRunSteps(doc.steps).map((step) => commandLine(step.program, step.args.map((arg) => previewTemplate(arg, values))));
+  return collectSteps(doc.steps, isRun).map((step) => commandLine(step.program, step.args.map((arg) => previewTemplate(arg, values))));
 }
 
-export function confirmReason(summary, trust) {
+export function typedPreviews(doc, values) {
+  return collectSteps(doc.steps, isTyping)
+    .map((step) => (step.type === "paste" ? step.text : step.params?.text))
+    .filter((text) => typeof text === "string")
+    .map((text) => previewTemplate(text, values));
+}
+
+const sha256 = (value) => `sha256:${createHash("sha256").update(canonical(value)).digest("hex")}`;
+
+export function shownPrint(print, { input, params }) {
+  return sha256({ print, input: input ?? null, params: params ?? null });
+}
+
+export function contentPrint(doc) {
+  const body = { accepts: doc?.accepts ?? null, params: doc?.params ?? null, steps: doc?.steps ?? null };
+  return sha256(body);
+}
+
+export function typingReason(doc, { fromPlugin, pluginSaved, trust, print }) {
+  if (!(fromPlugin || pluginSaved) || collectSteps(doc.steps, isTyping).length === 0) return null;
+  if (trust?.content !== print) return "typing";
+  const callerText = (doc.accepts?.input ?? "none") !== "none" || (doc.params ?? []).length > 0;
+  return fromPlugin && callerText ? "typing" : null;
+}
+
+export function confirmReason(summary, trust, print) {
   if (!RISKY.has(summary.risk)) return null;
   if (!trust) return "first";
   const known = (list, have) => list.every((item) => Array.isArray(have) && have.includes(item));
   const services = summary.services ?? [];
   if (!known(summary.domains, trust.domains) || !known(summary.plugins, trust.plugins) || !known(services, trust.services ?? []) || (summary.ai && trust.ai !== true)) return "changed";
+  if (typeof print === "string" && Object.hasOwn(trust, "content") && trust.content !== print) return "changed";
   if (summary.risk === "high" && trust.always !== true) return "command";
   return null;
 }
 
-export function trustOf(summary, confirmed, before) {
+export function trustOf(summary, confirmed, before, print) {
   return {
     risk: summary.risk,
+    ...(typeof print === "string" ? { content: print } : {}),
     domains: [...summary.domains],
     plugins: [...summary.plugins],
     ...(summary.services?.length ? { services: [...summary.services] } : {}),
     ai: summary.ai,
-    always: confirmed === "always" || (before?.always === true && summary.risk === "high"),
+    always: confirmed === "always" || (before?.always === true && summary.risk === "high" && (typeof print !== "string" || before.content === undefined || before.content === print)),
   };
 }
 

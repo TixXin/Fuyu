@@ -174,6 +174,10 @@ test("offline keeps the last quotes and backs off; with every market closed noth
   state = await host.call(METHODS.refresh);
   assert.equal(state.status, "closed");
   assert.equal(state.quotes["1.600519"].price, 1464.73);
+  assert.equal(nextDelay(), 300_000, "a failed refresh is retried even after the close");
+  host.fetch.fallback(() => new Response(EASTMONEY_BODY, { status: 200 }));
+  state = await host.call(METHODS.refresh);
+  assert.equal(state.status, "closed");
   assert.equal(nextDelay(), 6 * 60 * 60_000);
   await host.idle();
   const countWhenClosed = host.fetch.requests.length;
@@ -250,7 +254,7 @@ test("sample stocks localize names and market kinds for zh-CN and en", () => {
 
 test("the stock plugin passes the official market check with no warnings and declares island.widget/v1", async () => {
   const built = await build(PLUGIN_DIR, { official: true, allowExperimental: false, outDir: join(scratch, "widget-built") });
-  assert.equal(built.manifest.version, "1.6.3");
+  assert.equal(built.manifest.version, "1.6.4");
   assert.ok(built.manifest.fuyu.provides.includes("fuyu.stock/v1"));
   assert.ok(built.manifest.fuyu.slots.includes("island.widget/v1"));
   const result = await check(PLUGIN_DIR, { official: true, market: true, allowExperimental: false });

@@ -14,10 +14,11 @@ export type CommandRunner = (command: string, args: readonly string[], timeoutMs
 
 export type EjectResult = { ok: true } | { ok: false; busy: boolean; reason: string };
 
-const LIST_TIMEOUT_MS = 6000;
+const LIST_TIMEOUT_MS = 30_000;
 const EJECT_TIMEOUT_MS = 12000;
 
 const WINDOWS_LIST_SCRIPT = [
+  "[Console]::OutputEncoding=New-Object Text.UTF8Encoding $false",
   "$ErrorActionPreference='SilentlyContinue'",
   "$usbLetters=@{}",
   "Get-Disk | Where-Object { $_.BusType -eq 'USB' -or $_.IsRemovable } | ForEach-Object {",
@@ -44,14 +45,29 @@ const WINDOWS_LIST_SCRIPT = [
   "  }",
   "}",
   "if ($out.Count -eq 0) { '[]' } else { $out | ConvertTo-Json -Compress }",
-].join("; ");
+].join("\n");
+
+export type ActiveChildren = Set<ChildProcess>;
+
+export function stopChildren(children: ActiveChildren): void {
+  for (const child of [...children]) {
+    try {
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      child.kill();
+    } catch {
+      continue;
+    }
+  }
+  children.clear();
+}
 
 export function defaultCommandRunner(
   command: string,
   args: readonly string[],
   timeoutMs: number,
   schedule: (fn: () => void, ms: number) => () => void,
-  activeChildren?: Set<ChildProcess>,
+  activeChildren?: ActiveChildren,
 ): Promise<CommandOutput> {
   return new Promise((resolve) => {
     let stdout = "";
@@ -75,7 +91,7 @@ export function defaultCommandRunner(
         child.stderr?.destroy();
         child.kill();
       } catch {
-        undefined;
+        void 0;
       }
       finish({ code: null, stdout, stderr: stderr || "timeout" });
     }, timeoutMs);
@@ -115,6 +131,7 @@ export function parseWindowsDrivesJson(stdout: string): ExternalDrive[] {
     const letter = typeof raw.letter === "string" ? raw.letter.trim().replace(/:$/, "").toUpperCase() : "";
     if (!/^[A-Z]$/.test(letter)) continue;
     const driveType = Number(raw.driveType ?? 0);
+    if (driveType === 2 && !finitePositive(raw.totalBytes)) continue;
     const busType = typeof raw.busType === "string" ? raw.busType.trim().toUpperCase() : "";
     if (driveType !== 2 && !(driveType === 3 && busType === "USB")) continue;
     const root = `${letter}:\\`;
@@ -138,9 +155,17 @@ export function parseWindowsDrivesJson(stdout: string): ExternalDrive[] {
   return drives.sort((a, b) => a.root.localeCompare(b.root));
 }
 
+const XML_ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+
+function decodeXml(text: string): string {
+  return text.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(amp|lt|gt|quot|apos));/gi, (_all, hex?: string, dec?: string, name?: string) =>
+    name ? XML_ENTITIES[name.toLowerCase()] : String.fromCodePoint(parseInt(hex ?? dec ?? "", hex ? 16 : 10)),
+  );
+}
+
 function plistString(xml: string, key: string): string {
   const match = new RegExp(`<key>${key}</key>\\s*<string>([^<]*)</string>`).exec(xml);
-  return match ? match[1].trim() : "";
+  return match ? decodeXml(match[1]).trim() : "";
 }
 
 function plistInt(xml: string, key: string): number | null {
@@ -183,24 +208,34 @@ export function parseMacDiskInfo(mountPath: string, plistXml: string): ExternalD
   };
 }
 
-export async function listExternalDrives(platform: string, run: CommandRunner): Promise<ExternalDrive[]> {
+function isJson(text: string): boolean {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function listExternalDrives(platform: string, run: CommandRunner): Promise<ExternalDrive[] | null> {
   if (process.env.FUYU_EXTERNAL_STORAGE_DRY_RUN === "1") return [];
   if (platform === "win32") {
     const res = await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", WINDOWS_LIST_SCRIPT], LIST_TIMEOUT_MS);
-    return res.code === 0 ? parseWindowsDrivesJson(res.stdout) : [];
+    return res.code === 0 && isJson(res.stdout) ? parseWindowsDrivesJson(res.stdout) : null;
   }
   if (platform === "darwin") {
     let entries: string[] = [];
     try {
       entries = readdirSync("/Volumes");
     } catch {
-      return [];
+      return null;
     }
     const drives: ExternalDrive[] = [];
     for (const entry of entries) {
       if (!entry || entry.startsWith(".")) continue;
       const mountPath = join("/Volumes", entry);
       const res = await run("diskutil", ["info", "-plist", mountPath], LIST_TIMEOUT_MS);
+      if (res.code === null) return null;
       if (res.code !== 0) continue;
       const drive = parseMacDiskInfo(mountPath, res.stdout);
       if (drive) drives.push(drive);

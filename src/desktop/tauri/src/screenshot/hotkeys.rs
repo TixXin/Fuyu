@@ -23,6 +23,7 @@ const REFRESH_MESSAGE: u32 = WM_APP + 0x61;
 const NUMPAD_MESSAGE: u32 = WM_APP + 0x62;
 const PRINT_MESSAGE: u32 = WM_APP + 0x63;
 const MOD_CONTROL_SHIFT: u32 = 0x0002 | 0x0004;
+const KEY_PRINT_SCREEN: u32 = 0x2C;
 const CLASS_NAME: &str = "FuyuScreenshotShortcuts";
 const READY_WAIT: Duration = Duration::from_secs(2);
 
@@ -194,11 +195,25 @@ fn run_action(action: ShortcutAction) {
     }
 }
 
+fn pressed(message: u32, wparam: usize) -> Option<(u32, u32)> {
+    match message {
+        NUMPAD_MESSAGE => {
+            let digit = u32::try_from(wparam).ok().filter(|digit| *digit <= 9)?;
+            Some((MOD_CONTROL_SHIFT, u32::from(b'0') + digit))
+        }
+        PRINT_MESSAGE => Some((0, KEY_PRINT_SCREEN)),
+        _ => None,
+    }
+}
+
 struct ShortcutWindow;
 
 impl WindowMessages for ShortcutWindow {
     fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<LRESULT> {
         if message == WM_HOTKEY && crate::shortcut_capture::capture_hotkey_message(lparam.0) {
+            return Some(LRESULT(0));
+        }
+        if pressed(message, wparam.0).is_some_and(|(modifiers, key_code)| crate::shortcut_capture::capture(modifiers, key_code)) {
             return Some(LRESULT(0));
         }
         let action = match message {
@@ -248,6 +263,16 @@ mod tests {
         assert_eq!(ShortcutAction::Pins.mode(), None);
         assert_eq!(ShortcutAction::Fullscreen.mode(), Some(Mode::Fullscreen));
         assert_eq!(ShortcutAction::Last.mode(), Some(Mode::Last), "the last-region shortcut opens its own mode and has no default key");
+    }
+
+    #[test]
+    fn numpad_digits_and_print_screen_can_be_recorded_as_a_shortcut() {
+        use crate::clipboard_history::shortcut::binding_label;
+        let label = |message, wparam| pressed(message, wparam).and_then(|(modifiers, key_code)| binding_label(modifiers, key_code));
+        assert_eq!(label(NUMPAD_MESSAGE, 3).as_deref(), Some("Ctrl+Shift+3"));
+        assert_eq!(label(PRINT_MESSAGE, 0).as_deref(), Some("PrintScreen"));
+        assert_eq!(label(NUMPAD_MESSAGE, 10), None);
+        assert_eq!(label(REFRESH_MESSAGE, 0), None);
     }
 
     #[test]

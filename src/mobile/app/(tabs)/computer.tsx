@@ -2,7 +2,7 @@ import { useState } from "react";
 import { router } from "expo-router";
 import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { connection } from "../../src/core/connection.ts";
-import { relayErrorNotice } from "../../src/core/selfHost.ts";
+import { offlineNotice } from "../../src/core/offlineNotice.ts";
 import { BUILTINS, findSurface, isBuiltin } from "../../src/core/surfaces.ts";
 import { linkKey, useConnection } from "../../src/core/useConnection.ts";
 import { useText } from "../../src/i18n/useText.ts";
@@ -43,7 +43,7 @@ export default function ComputerScreen() {
     : connecting
       ? t("homeConnecting")
       : t("pairedOffline");
-  const relayNotice = !online && !connecting ? relayErrorNotice(snap.error) : null;
+  const problemNotice = !online && !connecting ? offlineNotice(snap.error) : null;
   const view = resolveComputerViewState({ online, connecting, surfaces, error, timedOut, about });
   const [usageRefreshToken, setUsageRefreshToken] = useState(0);
   const retry = () => {
@@ -90,8 +90,8 @@ export default function ComputerScreen() {
       return (
         <StateNotice
           kind="offline"
-          title={relayNotice ? t(relayNotice.titleKey) : t("pcOfflineTitle")}
-          body={relayNotice ? t(relayNotice.bodyKey) : t("pcOfflineSleepBody")}
+          title={problemNotice ? t(problemNotice.titleKey) : t("pcOfflineTitle")}
+          body={problemNotice ? t(problemNotice.bodyKey) : t("pcOfflineSleepBody")}
           action={{ label: t("stateReconnect"), onPress: reconnect }}
         />
       );
@@ -149,8 +149,8 @@ export default function ComputerScreen() {
               <StateNotice
                 compact
                 kind="offline"
-                title={relayNotice ? t(relayNotice.titleKey) : t("pcOfflineTitle")}
-                body={relayNotice ? t(relayNotice.bodyKey) : t("pcOfflineSleepBanner")}
+                title={problemNotice ? t(problemNotice.titleKey) : t("pcOfflineTitle")}
+                body={problemNotice ? t(problemNotice.bodyKey) : t("pcOfflineSleepBanner")}
                 action={{ label: t("stateReconnect"), onPress: reconnect }}
               />
               <WakeComputerCard

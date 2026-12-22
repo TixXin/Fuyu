@@ -68,15 +68,38 @@ pub fn warm_samples() {
 
 pub fn on_network_change() {
     static LAST: Mutex<Option<Instant>> = Mutex::new(None);
-    {
-        let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
-        if last.is_some_and(|at| at.elapsed() < NETWORK_CHANGE_DEBOUNCE) {
-            return;
-        }
-        *last = Some(Instant::now());
-    }
     pac::clear_cache();
-    let _ = std::thread::Builder::new().name("proxy-warm".into()).spawn(warm_samples);
+    run_when_quiet(&LAST, NETWORK_CHANGE_DEBOUNCE, || {
+        pac::clear_cache();
+        warm_samples();
+    });
+}
+
+fn run_when_quiet(last_change: &'static Mutex<Option<Instant>>, quiet: Duration, run: fn()) {
+    let lock = || last_change.lock().unwrap_or_else(PoisonError::into_inner);
+    if lock().replace(Instant::now()).is_some() {
+        return;
+    }
+    let spawned = std::thread::Builder::new().name("proxy-warm".into()).spawn(move || {
+        loop {
+            let left = {
+                let mut last = lock();
+                let left = last.map_or(Duration::ZERO, |at| quiet.saturating_sub(at.elapsed()));
+                if left.is_zero() {
+                    *last = None;
+                }
+                left
+            };
+            if left.is_zero() {
+                break;
+            }
+            std::thread::sleep(left);
+        }
+        run();
+    });
+    if spawned.is_err() {
+        *lock() = None;
+    }
 }
 
 fn current_settings() -> ProxySettings {
@@ -141,11 +164,11 @@ fn reqwest_proxy_from(resolved: &ResolvedProxy) -> Result<Option<reqwest::Proxy>
     match resolved {
         ResolvedProxy::Direct => Ok(None),
         ResolvedProxy::Proxy(target) => {
-            let no_proxy = reqwest::NoProxy::from_string(&target.no_proxy_header());
-            let proxy = reqwest::Proxy::all(&target.url)
-                .map_err(|error| invalid_proxy_input().detail(error.without_url()))?
-                .no_proxy(no_proxy);
-            Ok(Some(proxy))
+            let proxy = Url::parse(&target.url).map_err(|error| invalid_proxy_input().detail(error))?;
+            let target = target.clone();
+            Ok(Some(reqwest::Proxy::custom(move |url| {
+                (!target.should_bypass_request(url.host_str()?)).then(|| proxy.clone())
+            })))
         }
         ResolvedProxy::Auto(_) => {
             let resolved = resolved.clone();

@@ -55,7 +55,7 @@ pub(crate) fn supported() -> bool {
 }
 
 pub(super) fn wanted(state: IslandWindowState) -> bool {
-    state.custom_position.is_some_and(|position| position.taskbar && position.edge == Some(Edge::Bottom))
+    state.placed_position().is_some_and(|position| position.taskbar && position.edge == Some(Edge::Bottom))
 }
 
 pub(super) fn keep_flag(previous: Option<IslandPosition>, next: IslandPosition) -> IslandPosition {
@@ -220,7 +220,7 @@ pub(super) fn stage_position(
     sync(window, monitor, island.0);
     let held = super::taskbar_drag::held_position();
     if held.is_none() {
-        taskbar_host::set_preferred(window, state.custom_position.and_then(|position| position.along));
+        taskbar_host::set_preferred(window, state.placed_position().and_then(|position| position.along));
     }
     let dock = taskbar_host::current(window);
     let placed = held.or_else(|| dock.and_then(|dock| stage_on_bar(dock, island, stage)));

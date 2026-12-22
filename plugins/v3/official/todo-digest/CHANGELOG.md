@@ -1,5 +1,13 @@
 # 更新记录 · Changelog
 
+## 1.1.4
+
+- 修复每天定时写入时恰好读不到待办，当天的摘要就再也不写的问题：现在会每 30 秒重试到写成为止；设置里的「读不到待办」也会自己恢复。
+- 修复设置里定时写入的时间输入到一半被改回原值的问题。
+
+- Fixed the daily digest being skipped for the whole day when the to-dos could not be read at that moment: it is now retried every 30 seconds until it is written, and the "could not read" message in settings clears by itself.
+- Fixed the daily write time in settings snapping back while it was being typed.
+
 ## 1.1.3
 
 - 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题，并按实际用到的接口与权限修正最低版本要求（>=0.3.11）。

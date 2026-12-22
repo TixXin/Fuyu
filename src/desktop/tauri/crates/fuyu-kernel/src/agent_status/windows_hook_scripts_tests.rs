@@ -1,0 +1,164 @@
+use std::{
+    collections::HashSet,
+    fs,
+    io::Write,
+    os::windows::process::CommandExt,
+    path::{Path, PathBuf},
+    process::{Child, Command, Output, Stdio},
+    thread,
+    time::{Duration, Instant},
+};
+
+use serde_json::{json, Value};
+
+use super::antigravity_statusline::{NEXT_FILE_NAME, SCRIPT_FILE_NAME, SNAPSHOT_FILE_NAME};
+use super::command_flags::CREATE_NO_WINDOW;
+use super::{
+    install_agent_hook_scripts, AGENT_RUNNING_SCRIPT_FILE_NAME, AGENT_SESSION_SCRIPT_FILE_NAME, AGENT_STATUS_FILE_NAME,
+    AGENT_STATUS_SCRIPT_FILE_NAME,
+};
+
+fn app_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("fuyu 钩子&'x [{name}] {}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    install_agent_hook_scripts(&dir).unwrap();
+    dir
+}
+
+fn quiet(command: &mut Command, flags: u32) -> &mut Command {
+    command
+        .env_remove("FUYU_AGENT_STATUS")
+        .env_remove("FOCUSD_AGENT_STATUS_DIR")
+        .env_remove("FOCUSD_AGENT_STATUS_PATH")
+        .env_remove("CURSOR_VERSION")
+        .env_remove("ORCA_AGENT_SESSION_ID")
+        .creation_flags(flags)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+}
+
+fn powershell(script: &Path, args: &[&str], flags: u32, input: &str) -> Output {
+    let mut command = Command::new("powershell.exe");
+    command.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]).arg(script).args(args);
+    feed(quiet(&mut command, flags).spawn().unwrap(), input).wait_with_output().unwrap()
+}
+
+fn feed(mut child: Child, input: &str) -> Child {
+    child.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
+    child
+}
+
+fn read_json(path: &Path) -> Value {
+    serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
+}
+
+#[test]
+fn the_status_script_keeps_the_text_other_agents_saved() {
+    let dir = app_dir("status");
+    let path = dir.join(AGENT_STATUS_FILE_NAME);
+    for name in ["中", "我的代理"] {
+        let other = json!({ "phase": "running", "name": name, "title": "修复😀", "cwd": "D:\\项目", "updatedAt": 7 });
+        fs::write(&path, json!({ "codex": { "phase": "running", "updatedAt": 5 }, "my-agent": other, "updatedAt": 7 }).to_string()).unwrap();
+        let out = powershell(&dir.join(AGENT_STATUS_SCRIPT_FILE_NAME), &["claudeCode", "completed"], CREATE_NO_WINDOW, "");
+        assert!(out.status.success(), "{out:?}");
+        let status = read_json(&path);
+        assert_eq!(status["my-agent"], other);
+        assert_eq!(status["codex"]["phase"], json!("running"));
+        assert_eq!(status["claudeCode"]["phase"], json!("completed"));
+    }
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn the_status_script_still_saves_after_another_hook_was_killed_holding_the_lock() {
+    let dir = app_dir("lock");
+    let name = format!("FocuSD.AgentStatus.test-{}", std::process::id());
+    let script = dir.join(AGENT_STATUS_SCRIPT_FILE_NAME);
+    let text = fs::read_to_string(&script).unwrap();
+    fs::write(&script, text.replace("\"FocuSD.AgentStatus\"", &format!("\"{name}\""))).unwrap();
+    let hold = |ready: &str, take: &str| {
+        let mut command = Command::new("powershell.exe");
+        command.env("READY", dir.join(ready)).env("LOCK", &name).args([
+            "-NoProfile",
+            "-Command",
+            &format!("$m = New-Object System.Threading.Mutex($false, $env:LOCK); {take}; [IO.File]::WriteAllText($env:READY, ''); Start-Sleep 60"),
+        ]);
+        let child = quiet(&mut command, CREATE_NO_WINDOW).spawn().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while !dir.join(ready).exists() {
+            assert!(Instant::now() < deadline, "{ready} never started");
+            thread::sleep(Duration::from_millis(50));
+        }
+        child
+    };
+    let mut open = hold("open", "$null");
+    let mut owner = hold("owner", "$m.WaitOne() | Out-Null");
+    owner.kill().unwrap();
+    owner.wait().unwrap();
+    let out = powershell(&script, &["codex", "completed"], CREATE_NO_WINDOW, "");
+    open.kill().unwrap();
+    open.wait().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(read_json(&dir.join(AGENT_STATUS_FILE_NAME))["codex"]["phase"], json!("completed"));
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn scripts_that_read_input_leave_the_terminals_code_page_alone() {
+    let dir = app_dir("console");
+    let input = dir.join("input.json");
+    let code_pages_after = |script: &str, args: &str, text: &str| {
+        fs::write(&input, text).unwrap();
+        let line = format!(
+            "chcp 437 >nul & powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"{}\" {args} < \"{}\" & \
+             powershell.exe -NoProfile -Command \"[Console]::InputEncoding.CodePage; [Console]::OutputEncoding.CodePage\"",
+            dir.join(script).display(),
+            input.display()
+        );
+        let mut command = Command::new("cmd.exe");
+        command.raw_arg(format!("/d /s /c \"{line}\""));
+        let out = quiet(&mut command, CREATE_NO_WINDOW).spawn().unwrap().wait_with_output().unwrap();
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+
+    let session = json!({ "session_id": "s-1", "cwd": "D:\\项目😀", "source": "startup" }).to_string();
+    let after = code_pages_after(AGENT_SESSION_SCRIPT_FILE_NAME, "codex start", &session);
+    assert_eq!(after.split_whitespace().collect::<Vec<_>>(), ["437", "437"]);
+    assert_eq!(read_json(&dir.join("agent-sessions").join("s-1.json"))["cwd"], json!("D:\\项目😀"));
+
+    let gemini = dir.join("gemini");
+    fs::create_dir_all(gemini.join("antigravity-cli")).unwrap();
+    super::antigravity_statusline::install(&gemini, &dir).unwrap();
+    fs::write(dir.join(NEXT_FILE_NAME), "echo 状态行").unwrap();
+    let line = json!({ "conversation_id": "对话", "context_window": { "context_window_size": 5 } }).to_string();
+    let after = code_pages_after(SCRIPT_FILE_NAME, "", &line);
+    let words: Vec<&str> = after.split_whitespace().collect();
+    assert_eq!(words[words.len() - 2..], ["437", "437"]);
+    assert!(words.len() > 2, "the wrapped status line is still shown");
+    assert_eq!(fs::read_to_string(dir.join(SNAPSHOT_FILE_NAME)).unwrap(), line);
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn hooks_that_fire_together_each_save_their_input() {
+    let dir = app_dir("together");
+    for (provider, event, folder) in [("codex", "notification", "agent-notifications"), ("trae", "running", "agent-trae")] {
+        let children: Vec<Child> = (0..8)
+            .map(|index| {
+                let mut command = Command::new(dir.join(AGENT_RUNNING_SCRIPT_FILE_NAME));
+                command.args([provider, event]);
+                feed(quiet(&mut command, CREATE_NO_WINDOW).spawn().unwrap(), &json!({ "session_id": index }).to_string())
+            })
+            .collect();
+        for child in children {
+            assert!(child.wait_with_output().unwrap().status.success());
+        }
+        let names: Vec<PathBuf> = fs::read_dir(dir.join(folder)).unwrap().map(|entry| entry.unwrap().path()).collect();
+        assert!(names.iter().all(|path| path.is_file() && path.extension().is_some_and(|extension| extension == "json")), "{names:?}");
+        let saved: HashSet<i64> = names.iter().filter_map(|path| read_json(path)["session_id"].as_i64()).collect();
+        assert_eq!(saved.len(), 8, "{provider}: {names:?}");
+    }
+    fs::remove_dir_all(&dir).unwrap();
+}

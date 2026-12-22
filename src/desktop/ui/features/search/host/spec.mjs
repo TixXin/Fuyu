@@ -98,6 +98,7 @@ export function sourceOf(spec) {
     items,
     search,
     run: typeof spec.run === "function" ? spec.run : null,
+    access: typeof spec.access === "function" ? spec.access : null,
   });
 }
 

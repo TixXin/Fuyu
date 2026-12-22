@@ -1,5 +1,6 @@
 import { commandsV1, marketV1, searchV1 } from "@fuyu/plugin-services";
 import { defineBuiltinSeam } from "../../../../../../packages/plugin-base/src/app/builtinSeam.mjs";
+import { identityOf, requireOwnCommand, seamOwnerMayUse } from "./callerGate.mjs";
 import { COMMANDS_SOURCE, commandSource } from "./commandSource.mjs";
 import { MARKET_SOURCE, marketSource } from "./marketSource.mjs";
 import { createSearchRegistry } from "./registry.mjs";
@@ -86,6 +87,7 @@ export function apply(ctx) {
       const hasItems = data.hasItems === true;
       const hasSearch = data.hasSearch === true || (!hasItems && data.hasSearch !== false);
       const hasRun = data.hasRun === true;
+      const access = data.hasAccess === true && entry.invoke ? (caller) => entry.invoke({ op: "access", caller }) : null;
       const proxySpec = {
         id,
         label,
@@ -95,6 +97,7 @@ export function apply(ctx) {
         minLength: data.minLength,
         timeoutMs: data.timeoutMs,
         cacheMs: data.cacheMs,
+        ...(access ? { access } : {}),
         ...(hasItems && entry.invoke ? { items: ({ locale }) => entry.invoke({ op: "items", locale }) } : {}),
         ...(hasSearch && entry.invoke ? { search: ({ text, locale }, opts) => entry.invoke({ op: "search", text, locale, signal: opts?.signal, limit: opts?.limit }) } : {}),
         ...(hasRun && entry.invoke ? { run: (raw, context) => entry.invoke({ op: "run", raw, locale: context?.locale, text: context?.text }) } : {}),
@@ -143,9 +146,12 @@ export function apply(ctx) {
           hasItems: Boolean(source.items),
           hasSearch: Boolean(source.search),
           hasRun: Boolean(source.run),
+          ...(source.access ? { hasAccess: true } : {}),
           owner,
         },
-        handler: async (payload) => {
+        handler: async (payload, meta) => {
+          if (payload?.op === "access") return void (await source.access?.(payload.caller));
+          if (!(await seamOwnerMayUse(source, meta?.caller))) return payload?.op === "run" ? null : [];
           if (payload?.op === "items") return source.items ? await source.items({ locale: payload.locale }) : [];
           if (payload?.op === "search") {
             return source.search
@@ -206,9 +212,13 @@ export function apply(ctx) {
   provider = ctx.services.provide(searchV1, {
     open: openSearch,
     sources: () => ({ sources: registry.sources() }),
-    catalog: (params) => registry.catalog(params),
+    catalog: (params, caller) => registry.catalog(params, identityOf(caller)),
     query: (params) => registry.query(queryParamsOf(params)),
-    run: (params) => registry.run(runParamsOf(params)),
+    run: async (params, caller) => {
+      const wanted = runParamsOf(params);
+      requireOwnCommand(ctx, caller, wanted);
+      return registry.run(wanted, identityOf(caller));
+    },
   });
   provider.onInterest(() => flushPendingIslandOpen());
   ctx.effect(() => () => {

@@ -13,8 +13,16 @@ public class FuyuPushModule: Module {
 
     Events("onLiveToken")
 
-    Constant("keychainSharedGroup") { Bundle.main.object(forInfoDictionaryKey: "FuyuKeychainSharedGroup") as? String ?? "" }
+    Constant("keychainSharedGroup") { self.sharedGroup }
     Constant("keychainOwnGroup") { Bundle.main.object(forInfoDictionaryKey: "FuyuKeychainOwnGroup") as? String ?? "" }
+
+    Function("setPushKeys") { (json: String) in
+      try PushKeyVault.save(json, group: self.sharedGroup)
+    }
+
+    Function("clearPushKeys") {
+      try PushKeyVault.clear(group: self.sharedGroup)
+    }
 
     OnCreate {
       #if DEBUG
@@ -149,6 +157,10 @@ public class FuyuPushModule: Module {
         return false
       }
     }
+  }
+
+  private var sharedGroup: String {
+    Bundle.main.object(forInfoDictionaryKey: "FuyuKeychainSharedGroup") as? String ?? ""
   }
 
   private func validatedDocumentsUrl(_ raw: String) -> URL? {

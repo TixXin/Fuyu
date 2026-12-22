@@ -121,21 +121,21 @@ export function registerClientHandlers(ctx: Context, ctrl: HostController): void
   });
 
   ctx.clients.handle(METHODS.paste, async () =>
-    ctrl.wrapOp(() => {
+    ctrl.wrapOp(async () => {
       const clip = ctrl.getClipboard();
       const dir = ctrl.getCurrentPath();
       if (!clip || !dir) return;
-      const done = pasteEntryOnDisk(clip, dir, ctrl.getDrives(), ctrl.platform);
+      const done = await pasteEntryOnDisk(clip, dir, ctrl.getDrives(), ctrl.platform);
       if (clip.mode === "cut") ctrl.setClipboard(null);
       ctrl.setNotice(textFor(currentLocale()).pastedTip(basename(done)));
     }),
   );
 
   ctx.clients.handle(METHODS.deleteEntry, async (params?: { path?: string }) =>
-    ctrl.wrapOp(() => {
+    ctrl.wrapOp(async () => {
       const target = typeof params?.path === "string" ? params.path : "";
       const itemName = basename(target);
-      deleteEntryOnDisk(target, ctrl.getDrives(), ctrl.platform);
+      await deleteEntryOnDisk(target, ctrl.getDrives(), ctrl.platform);
       if (ctrl.getClipboard()?.path === target) ctrl.setClipboard(null);
       ctrl.setNotice(textFor(currentLocale()).deletedTip(itemName));
     }),

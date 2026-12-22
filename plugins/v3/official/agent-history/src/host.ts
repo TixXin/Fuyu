@@ -30,6 +30,7 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
   let settings = normalizeSettings(readSettingsFile(ctx.dataDir), DEFAULT_SETTINGS);
   let pending = false;
   let syncing = false;
+  let again = false;
   let purgedDay = "";
   let hiddenProviders = new Set<string>();
   let hiddenKnown = false;
@@ -73,7 +74,11 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
   };
 
   async function sync() {
-    if (disposed || syncing) return;
+    if (disposed) return;
+    if (syncing) {
+      again = true;
+      return;
+    }
     syncing = true;
     try {
       const current = now();
@@ -113,6 +118,10 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
       return;
     } finally {
       syncing = false;
+      if (again) {
+        again = false;
+        schedule();
+      }
     }
   }
 
@@ -149,6 +158,7 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
 
   ctx.clients.handle(METHODS.getState, async () => {
     await knowHidden();
+    purgeIfNeeded(now());
     return snapshot();
   });
 

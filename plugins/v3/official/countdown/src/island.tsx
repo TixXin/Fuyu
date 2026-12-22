@@ -112,16 +112,18 @@ export default function apply(ctx: Context) {
             <span className="fuyu-countdown__empty-icon" aria-hidden="true">
               <CalendarIcon size={20} />
             </span>
-            <p className="fuyu-countdown__note">{openSettings ? text.noItems : text.empty}</p>
+            <p className="fuyu-countdown__note">{state.items.length > 0 ? text.allHidden : openSettings ? text.noItems : text.empty}</p>
             <div className="fuyu-countdown__empty-actions">
               {openSettings && (
                 <button type="button" className="fuyu-countdown__go" onClick={() => void openSettings()}>
-                  {text.goSettings}
+                  {state.items.length > 0 ? text.manage : text.goSettings}
                 </button>
               )}
-              <button type="button" className="fuyu-countdown__secondary" onClick={() => invoke(METHODS.restoreSample)}>
-                {text.loadSample}
-              </button>
+              {state.items.length === 0 && (
+                <button type="button" className="fuyu-countdown__secondary" onClick={() => invoke(METHODS.restoreSample)}>
+                  {text.loadSample}
+                </button>
+              )}
             </div>
           </div>
         )}

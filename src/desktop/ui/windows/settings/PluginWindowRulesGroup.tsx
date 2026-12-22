@@ -39,7 +39,7 @@ export function PluginWindowRulesGroup({ plugin, declared }: { plugin: PluginSta
     load();
     const offWatch = windowServices.watch(load);
     const offChanged = pluginWindowsClient.on("changed", (payload) => {
-      if (!live) return;
+      if (!live || payload.plugin !== plugin.id) return;
       setOpenCount(payload.items.filter((item) => item.pluginId === plugin.id).length);
       if (payload.rules && payload.rules.id === plugin.id) {
         setRules({

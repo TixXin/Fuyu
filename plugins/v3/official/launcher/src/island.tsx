@@ -110,6 +110,7 @@ export default function apply(ctx: Context) {
     };
 
     const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+      if (event.nativeEvent.isComposing || event.keyCode === 229) return;
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
         if (visible.length === 0) return;

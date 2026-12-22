@@ -5,12 +5,15 @@ import { pluginName } from "../../../../../../packages/plugin-base/src/app/plugi
 import { trustedGatewayEntry } from "../../plugin-kernel/host/callerLayer.mjs";
 import { readReminder } from "../reminderParams.ts";
 import { isShown, nextDueIn } from "../timers.ts";
-import { DATA_FILE, readTimers, writeTimers } from "./dataFile.mjs";
+import { createTimerClock } from "./clock.mjs";
+import { DATA_FILE, openTimersFile } from "./dataFile.mjs";
 import { adoptTimers, changeTimer, dismissRung, removeTimer, ringDue, startTimer, timersError } from "./rules.mjs";
 
 export const name = "timer";
 export const inject = { island: { required: false } };
 export const RECHECK_MS = 60_000;
+const RETELL_MS = [1000, 5000, 30_000, 60_000];
+const FINAL_CODES = new Set(["peer-gone", "forbidden", "bad-params", -32601]);
 
 function islandOf(ctx) {
   const island = ctx.island;
@@ -27,32 +30,68 @@ export function actorOf(ctx, caller) {
 export function apply(ctx) {
   const file = pathToFileURL(join(ctx.dataDir, DATA_FILE));
   const logger = ctx.logger("timer");
-  const loaded = readTimers(file);
-  if (loaded.problem) logger.warn(`could not read ${fileURLToPath(file)}, starting with no timers: ${loaded.problem.message}`);
-  let timers = loaded.timers;
+  const store = openTimersFile(file);
+  const clock = createTimerClock();
+  const loaded = store.load();
+  if (loaded.problem) {
+    const start = loaded.restored ? "starting from the last good copy" : "starting with no timers";
+    logger.warn(`could not read ${fileURLToPath(file)}, ${start}${loaded.kept ? `; the old file is kept as ${loaded.kept}` : ""}: ${loaded.problem.message}`);
+  }
+  let timers = clock.settle(loaded.timers).timers;
   let counter = 0;
   let alarm = null;
   let told = "";
+  let telling = 0;
+  let unheard = false;
+  let retelling = null;
   let overdueAtStart = (nextDueIn(timers, Date.now()) ?? 1) <= 0;
 
-  function tellKernel(fresh) {
+  function tellKernel(fresh, failures = 0) {
     const ringing = timers.filter((timer) => timer.alerted && isShown(timer)).map(({ id, durationMs }) => ({ id, durationMs }));
     const key = ringing.map((timer) => timer.id).join("\n");
     if (key === told && !fresh) return;
     told = key;
-    void ctx.rust.call("timers.ringing", { timers: ringing, fresh }).catch(() => null);
+    telling += 1;
+    const turn = telling;
+    if (retelling) void retelling();
+    retelling = null;
+    unheard = ringing.length > 0 && (fresh || unheard);
+    void ctx.rust.call("timers.ringing", { timers: ringing, fresh: unheard }).then(
+      () => {
+        if (turn === telling) unheard = false;
+      },
+      (error) => {
+        if (turn !== telling || FINAL_CODES.has(error?.code)) return;
+        logger.warn(`could not tell Fuyu which timers are ringing, trying again: ${error?.message ?? error}`);
+        told = null;
+        retelling = ctx.setTimeout(() => {
+          retelling = null;
+          tellKernel(false, failures + 1);
+        }, RETELL_MS[Math.min(failures, RETELL_MS.length - 1)]);
+      },
+    ).catch(() => null);
   }
 
   function save() {
     try {
-      writeTimers(file, timers);
+      store.save(timers);
     } catch (error) {
       logger.error(`could not save the timers to ${fileURLToPath(file)}: ${error?.message ?? error}`);
     }
   }
 
+  function settled() {
+    const { now, timers: next } = clock.settle(timers);
+    if (next !== timers) {
+      timers = next;
+      save();
+      provider.emit("changed", { timers, at: now });
+    }
+    return now;
+  }
+
   function commit(next, now, due = []) {
-    timers = next;
+    timers = clock.settle(next).timers;
     save();
     for (const timer of due) provider.emit("due", { timer, at: now });
     provider.emit("changed", { timers, at: now });
@@ -70,7 +109,7 @@ export function apply(ctx) {
 
   function ring() {
     alarm = null;
-    const now = Date.now();
+    const now = settled();
     const rung = ringDue(timers, now);
     if (rung.due.length > 0) commit(rung.timers, now, rung.due);
     else schedule();
@@ -86,16 +125,19 @@ export function apply(ctx) {
   }
 
   function change(method, params, caller) {
-    const now = Date.now();
+    const now = settled();
     const next = changeTimer(timers, method, params, now, actorOf(ctx, caller));
     if (next.timers !== timers) commit(next.timers, now);
     return { timer: next.timer };
   }
 
   const provider = ctx.services.provide(timersV1, {
-    list: () => ({ timers, at: Date.now() }),
+    list: () => {
+      const at = settled();
+      return { timers, at };
+    },
     start: (params, caller) => {
-      const now = Date.now();
+      const now = settled();
       const next = startTimer(timers, params, now, nextId(now), actorOf(ctx, caller));
       commit(next.timers, now);
       return { timer: next.timer };
@@ -116,7 +158,7 @@ export function apply(ctx) {
       return { removed };
     },
     adopt: (params, caller) => {
-      const now = Date.now();
+      const now = settled();
       const next = adoptTimers(timers, params, now, caller?.plugin);
       if (next.added > 0) commit(next.timers, now, next.due);
       return { timers, added: next.added, at: now };
@@ -149,7 +191,7 @@ export function apply(ctx) {
   });
 
   ctx.rust.on("timers.acted", (message) => {
-    const now = Date.now();
+    const now = settled();
     const timer = timers.find((entry) => entry.id === message?.id && entry.alerted);
     if (!timer) return;
     if (message.action === "snooze") commit(changeTimer(timers, "extend", { id: timer.id }, now).timers, now);

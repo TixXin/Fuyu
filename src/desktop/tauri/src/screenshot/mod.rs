@@ -24,6 +24,7 @@ mod pin;
 pub(crate) mod pin_commands;
 #[cfg(target_os = "macos")]
 mod pin_focus;
+mod pin_frame;
 mod pin_store;
 mod preferences;
 pub(crate) mod qr;
@@ -230,6 +231,16 @@ pub fn screenshot_targets(window: WebviewWindow) -> Vec<LocalTarget> {
 #[tauri::command]
 pub fn screenshot_overlay_ready(window: WebviewWindow, session: u64) {
     session::overlay_ready(&window, session);
+}
+
+#[tauri::command]
+pub fn screenshot_overlay_unsaved(window: WebviewWindow, session: u64, unsaved: bool) {
+    early_escape::report_unsaved(session, window.label(), unsaved);
+}
+
+#[tauri::command]
+pub fn screenshot_any_unsaved(session: u64) -> bool {
+    early_escape::any_unsaved(session)
 }
 
 #[tauri::command]
@@ -568,7 +579,11 @@ pub(crate) fn percent_decode(text: &str) -> Option<String> {
 }
 
 #[tauri::command]
-pub fn screenshot_cancel(app: AppHandle) {
+pub fn screenshot_cancel(app: AppHandle, session: Option<u64>) {
+    if let Some(id) = session {
+        session::end_unless_long(&app, id);
+        return;
+    }
     if delay::cancel(&app) {
         return;
     }
@@ -707,6 +722,8 @@ macro_rules! tauri_commands {
             crate::screenshot::screenshot_targets,
             crate::screenshot::screenshot_overlay_ready,
             crate::screenshot::screenshot_overlay_pointer_left,
+            crate::screenshot::screenshot_overlay_unsaved,
+            crate::screenshot::screenshot_any_unsaved,
             crate::screenshot::screenshot_finish,
             crate::screenshot::screenshot_cancel,
             crate::screenshot::screenshot_pin_info,

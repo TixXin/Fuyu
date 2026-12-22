@@ -2,20 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createIdentity, DesktopGateway } from "../../../packages/mobile-client/src/index.mjs";
 import { startDirectServer } from "../../../packages/mobile-client/src/node/index.mjs";
-import { confirmCodes, loadPhone, secureStore } from "./phoneRuntime.mjs";
+import { confirmCodes, loadPhone, secureStore, waitFor, waitForBothCodes } from "./phoneRuntime.mjs";
 
 const { Connection, resumeLog } = await loadPhone();
 const RELAY = { url: "wss://relay.example.com/ws", room: "room-found-000001", accessCode: "letmein" };
-
-async function waitFor(check, timeoutMs = 5000) {
-  const started = Date.now();
-  for (;;) {
-    const value = check();
-    if (value) return value;
-    if (Date.now() - started > timeoutMs) throw new Error(`timed out after ${timeoutMs} ms`);
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-}
 
 async function foundDesktop(t, answer) {
   const identity = await createIdentity();
@@ -52,7 +42,7 @@ test("tapping Connect on a found computer shows the same check code as the compu
   const { found, asked } = await foundDesktop(t, () => new Promise((resolve) => (allow = resolve)));
   const phone = await freshPhone(t);
   const pairing = phone.pairFound(found);
-  await waitFor(() => allow, 10_000);
+  await waitForBothCodes(phone, () => allow, 10_000);
   assert.equal(phone.snapshot().state, "connecting");
   assert.equal(phone.snapshot().checkCode, asked[0].code);
   allow(true);
@@ -85,7 +75,7 @@ test("cancelling while the computer is asking returns at once without an error a
   });
   const phone = await freshPhone(t);
   const pairing = phone.pairFound(found);
-  await waitFor(() => phone.snapshot().checkCode && asked, 10_000);
+  await waitForBothCodes(phone, () => asked, 10_000);
   const started = Date.now();
   phone.cancelPairing();
   assert.equal(await pairing, false);

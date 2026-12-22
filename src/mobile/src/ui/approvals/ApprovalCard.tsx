@@ -13,6 +13,7 @@ import { useLayoutMetrics } from "../layout.ts";
 import { animateLayout } from "../motion.ts";
 import { useAgo } from "../useAgo.ts";
 import { useReducedMotion } from "../useReducedMotion.ts";
+import { useScreenGuard } from "../useScreenGuard.ts";
 import { CARD_LINES } from "./approvalGate.ts";
 import { ApprovalBody, CARD_FONT, CARD_INSET } from "./ApprovalBody.tsx";
 import { QuestionForm } from "./QuestionForm.tsx";
@@ -69,6 +70,7 @@ type Props = {
 };
 
 export function ApprovalCard({ item, computer, computerLabel, sessionTitle, busy, disabled, onDecide, onNoteFocus }: Props) {
+  useScreenGuard();
   const palette = useTheme();
   const t = useText();
   const lang = useLang();

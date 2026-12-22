@@ -26,6 +26,7 @@ test("battery history deduplicates rapid unchanged points and trims stale entrie
   const first = appendBatterySample([], { at: now - 10_000, level: 80, pluggedIn: false });
   const sameSoon = appendBatterySample(first, { at: now - 5_000, level: 80, pluggedIn: false });
   assert.equal(sameSoon.length, 1);
+  assert.equal(sameSoon, first);
   const dropped = appendBatterySample(sameSoon, { at: now, level: 79, pluggedIn: false });
   assert.equal(dropped.length, 2);
   const cleaned = normalizeBatteryHistory([

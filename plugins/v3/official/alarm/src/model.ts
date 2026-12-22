@@ -282,6 +282,19 @@ export function normalizeAlarms(raw: unknown, fallbackTone: AlarmTone): AlarmIte
   return out;
 }
 
+export function normalizeSnoozes(list: unknown, single: unknown): SnoozedAlarm[] {
+  const byAlarm = new Map<string, SnoozedAlarm>();
+  for (const raw of Array.isArray(list) ? list : [single]) {
+    const snoozed = normalizeSnoozed(raw);
+    if (snoozed) byAlarm.set(snoozed.alarm.id, snoozed);
+  }
+  return sortSnoozes([...byAlarm.values()]);
+}
+
+export function sortSnoozes(snoozes: SnoozedAlarm[]): SnoozedAlarm[] {
+  return snoozes.sort((a, b) => a.dueAt - b.dueAt);
+}
+
 export function normalizeSnoozed(raw: unknown): SnoozedAlarm | null {
   if (!raw || typeof raw !== "object") return null;
   const src = raw as Record<string, unknown>;

@@ -87,6 +87,11 @@ pub mod status_watch;
 pub mod subagents;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod hook_config_safety_tests;
+#[cfg(test)]
+#[cfg(windows)]
+mod windows_hook_scripts_tests;
 pub mod third_party;
 pub mod tide;
 pub mod title;
@@ -113,7 +118,7 @@ use std::{fs, path::Path};
 use serde::Serialize;
 
 pub use claude_compat::{claimed_elsewhere, compat_input, compat_reply};
-pub use claude_desktop::app_dir as claude_desktop_dir;
+pub use claude_desktop::app_dirs as claude_desktop_dirs;
 pub use codex::reviews_its_own_approvals as codex_reviews_its_own_approvals;
 pub use external::{clear_external_owner, clear_external_status, report_external_status};
 pub use sessions::parse_timestamp_ms;
@@ -457,14 +462,7 @@ pub fn write_text_file(path: &Path, content: &str) -> Result<(), String> {
             .map_err(|error| format!("Failed to create {}: {error}", parent.display()))?;
     }
 
-    let temporary_path = path.with_extension("tmp");
-    fs::write(&temporary_path, content)
-        .map_err(|error| format!("Failed to write {}: {error}", temporary_path.display()))?;
-    fs::rename(&temporary_path, path)
-        .or_else(|_| {
-            fs::remove_file(path).ok();
-            fs::rename(&temporary_path, path)
-        })
+    fuyu_base::fs_write::replace_file(path, content.as_bytes())
         .map_err(|error| format!("Failed to replace {}: {error}", path.display()))
 }
 

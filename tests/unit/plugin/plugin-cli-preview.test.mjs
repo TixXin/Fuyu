@@ -168,7 +168,7 @@ test("fuyu-plugin preview writes the page, repeats the listing warnings, and rej
   assert.match(done.stdout(), /wrote out[\\/]card\.html \(dark en, light en\)/);
   assert.match(done.stderr(), /warning: fuyu\.screenshots: no screenshots/);
   const bad = capture(dir);
-  assert.equal(await run(["preview", "--theme", "sepia"], bad.io), 1);
+  assert.equal(await run(["preview", "--theme", "sepia"], bad.io), 2);
   assert.match(bad.stderr(), /--theme is dark or light/);
 });
 

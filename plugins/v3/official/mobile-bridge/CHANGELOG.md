@@ -1,5 +1,13 @@
 # 更新记录 · Changelog
 
+## 0.39.3
+
+- 手机取电脑剪贴板原图时，所有手机同时在传的原图合起来最多 40 MB，超过时先提示稍后再试，免得几台手机一起取大图把官方插件共用的内存撑爆、连带其他官方插件重启。
+- 几台手机同时取原图时改为一张一张载入；上次没传完、已经过期的原图不再占名额，不会误报「太忙」；停用插件后，还在排队的原图直接放弃。
+
+- Clipboard originals sent to phones now share a 40 MB cap across all phones; past it a phone is asked to try again in a minute, so several phones fetching large images at once cannot exhaust the memory shared by the official plugins and restart them all.
+- Originals requested at the same time are now loaded one by one, and expired unfinished transfers no longer use up a phone's slots and cause a false "busy"; originals still waiting are given up when the plugin is turned off.
+
 ## 0.39.2
 
 - 局域网请求配对状态一致性修复：核对码承诺校验不通过后，紧跟到达的取消消息不会抹除单来源冷却退避记录。

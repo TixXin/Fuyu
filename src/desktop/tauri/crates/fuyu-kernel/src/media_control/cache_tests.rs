@@ -156,3 +156,17 @@ fn fallback_cache_skips_scans_during_smtc_playback_and_respects_ttl() {
     assert_eq!(refreshed_on_config_change[0].0, "custom.exe");
     assert_eq!(scans, 2);
 }
+
+#[test]
+fn a_cover_that_arrives_late_or_is_replaced_is_read_again() {
+    let cache = std::sync::Mutex::new(ThumbnailCache::default());
+    let read = |track: &str, epoch, cover: Option<&str>| {
+        resolve_thumbnail(&cache, track, epoch, || cover.map(str::to_string))
+    };
+    assert_eq!(read("song", 1, None), None);
+    assert_eq!(read("song", 1, Some("late")).as_deref(), Some("late"));
+    assert_eq!(read("song", 1, Some("unread")).as_deref(), Some("late"));
+    assert_eq!(read("song", 2, Some("new")).as_deref(), Some("new"));
+    assert_eq!(read("song", 3, None).as_deref(), Some("new"));
+    assert_eq!(read("other", 3, None), None);
+}

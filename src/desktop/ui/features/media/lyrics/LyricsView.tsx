@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "../../../i18n";
 import { panelInterval } from "../../../components/island-widget/panelAwake";
 import type { MediaState } from "../api";
-import { lineIndexAt, playbackPosition, type LyricLine } from "./lrc";
+import { lineIndexAt, playbackPosition, playbackRateOf, type LyricLine } from "./lrc";
 import { KaraokeText } from "./KaraokeText";
 import type { KaraokeLook, LyricsIntro } from "./lyricsSettings";
 import { introLine } from "./songLine";
@@ -51,7 +51,7 @@ export function LyricsView({ lines, mediaState, offsetMs, intro = "todo", onPick
     <div className={onPickLine ? "lyrics-view lyrics-view--pickable" : "lyrics-view"} aria-label={t.music.lyricsLabel}>
       {row(index - 1, "lyrics-view__line lyrics-view__line--side", text(index - 1))}
       {row(index, "lyrics-view__line lyrics-view__line--current", words
-        ? <KaraokeText key={`${mediaState.updatedAt}:${offsetMs}`} words={words} positionMs={position} playing={playing} look={PAGE_LOOK} />
+        ? <KaraokeText key={`${mediaState.updatedAt}:${offsetMs}:${playbackRateOf(mediaState)}`} words={words} positionMs={position} rate={playbackRateOf(mediaState)} playing={playing} look={PAGE_LOOK} />
         : current, index)}
       {index >= 0 && lines[index].translation ? (
         <span className="lyrics-view__line lyrics-view__line--translation">{lines[index].translation}</span>

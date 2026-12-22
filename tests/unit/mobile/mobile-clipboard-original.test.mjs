@@ -10,6 +10,7 @@ import { startHost } from "../../../packages/plugin-base/src/host/kernel.mjs";
 import { installPackage, pack } from "../../../packages/plugin-cli/src/index.mjs";
 import { clipboardV1 } from "../../../packages/plugin-services/src/index.mjs";
 import { DIRECT_ORIGINAL_BYTES, RELAY_ORIGINAL_BYTES, clipboardOriginals, clipboardSurface } from "../../../plugins/v3/official/mobile-bridge/src/clipboardSurface.ts";
+import { MAX_OPEN_ORIGINAL_BYTES } from "../../../plugins/v3/official/mobile-bridge/src/clipboardTransfer.ts";
 import { CHUNK_BYTES, IDLE_MS, MAX_PER_DEVICE, RELAY_PACE_MS } from "../../../plugins/v3/official/mobile-bridge/src/shelfTransfer.ts";
 import { fetchFile } from "../../../src/mobile/src/core/fileTransfer.ts";
 import { fakeRust, freePort, until, writeGrantsBuiltin } from "./surface-harness.mjs";
@@ -164,4 +165,88 @@ test("the relay paces clipboard originals, refuses ones over its cap and drops i
   timed.sweep();
   assert.equal(timed.open.size, 0, "idle transfers are dropped");
   timed.stop();
+});
+
+test("originals held for every phone together stay under one cap, so several phones cannot fill the shared heap", async () => {
+  const clipboard = fakeClipboard();
+  let now = 1000;
+  const timed = clipboardOriginals(clipboard.service, () => now);
+  const surface = clipboardSurface(clipboard.service, timed);
+  const fit = Math.floor(MAX_OPEN_ORIGINAL_BYTES / PICTURES.huge.length);
+  assert.ok(fit > MAX_PER_DEVICE, "the cap is reached by several phones, not by one");
+  const opened = [];
+  for (let n = 0; n < fit; n += 1) {
+    const phone = { deviceId: `phone-${Math.floor(n / MAX_PER_DEVICE)}`, link: "lan", name: "P" };
+    opened.push({ phone, started: await surface.methods.imageOpen.run({ id: "huge" }, phone) });
+  }
+  const late = { deviceId: "phone-late", link: "lan", name: "L" };
+  const asked = clipboard.asked.length;
+  await assert.rejects(surface.methods.imageOpen.run({ id: "huge" }, late), (error) => error.code === "BUSY");
+  assert.ok(timed.openBytes() <= MAX_OPEN_ORIGINAL_BYTES);
+  assert.equal(clipboard.asked.length, asked + 1, "the refused image was read once and dropped");
+  surface.methods.imageDone.run({ transfer: opened[0].started.transfer }, opened[0].phone);
+  assert.equal((await surface.methods.imageOpen.run({ id: "huge" }, late)).bytes, PICTURES.huge.length, "finishing one makes room");
+  now += IDLE_MS + 1;
+  assert.equal((await surface.methods.imageOpen.run({ id: "small" }, late)).bytes, PICTURES.small.length, "idle transfers are swept before the cap is checked");
+  assert.equal(timed.open.size, 1);
+  timed.stop();
+});
+
+test("originals asked for at the same time are loaded one by one and never pass the limits", async () => {
+  const clipboard = fakeClipboard();
+  const { image } = clipboard.service;
+  let loading = 0;
+  let most = 0;
+  clipboard.service.image = async (params) => {
+    most = Math.max(most, (loading += 1));
+    await new Promise((resolve) => setImmediate(resolve));
+    try {
+      return await image(params);
+    } finally {
+      loading -= 1;
+    }
+  };
+  const timed = clipboardOriginals(clipboard.service, () => 1000);
+  const surface = clipboardSurface(clipboard.service, timed);
+  const open = (id, deviceId) => surface.methods.imageOpen.run({ id }, { deviceId, link: "lan", name: "P" });
+
+  const same = await Promise.allSettled(Array.from({ length: MAX_PER_DEVICE + 1 }, () => open("small", "phone-a")));
+  assert.deepEqual(same.map(({ status }) => status), [...Array(MAX_PER_DEVICE).fill("fulfilled"), "rejected"]);
+  assert.equal(same.at(-1).reason.code, "BUSY");
+
+  await assert.rejects(open("nope", "phone-b"), (error) => error.code === "NOT_FOUND");
+  const many = await Promise.allSettled(Array.from({ length: 9 }, (_, n) => open("huge", `phone-${n}`)));
+  assert.equal(most, 1, "only one original is decoded at a time");
+  assert.equal(many.filter(({ status }) => status === "fulfilled").length, 6, "a failed load does not block the ones behind it");
+  assert.ok(timed.openBytes() <= MAX_OPEN_ORIGINAL_BYTES);
+  timed.stop();
+});
+
+test("a phone whose old transfers went idle can open a new one before the timer sweeps", async () => {
+  const clipboard = fakeClipboard();
+  let now = 1000;
+  const timed = clipboardOriginals(clipboard.service, () => now);
+  const surface = clipboardSurface(clipboard.service, timed);
+  const phone = { deviceId: "phone-i", link: "lan", name: "I" };
+  for (let n = 0; n < MAX_PER_DEVICE; n += 1) await surface.methods.imageOpen.run({ id: "small" }, phone);
+  now += IDLE_MS + 1;
+  assert.equal((await surface.methods.imageOpen.run({ id: "small" }, phone)).bytes, PICTURES.small.length);
+  timed.stop();
+});
+
+test("turning the plugin off gives up the originals still waiting in line", async () => {
+  const clipboard = fakeClipboard();
+  const { image } = clipboard.service;
+  let loads = 0;
+  const timed = clipboardOriginals(clipboard.service, () => 1000);
+  const surface = clipboardSurface(clipboard.service, timed);
+  clipboard.service.image = async (params) => {
+    loads += 1;
+    timed.stop();
+    return image(params);
+  };
+  const asked = await Promise.allSettled(["a", "b", "c"].map((deviceId) => surface.methods.imageOpen.run({ id: "small" }, { deviceId, link: "lan", name: "P" })));
+  assert.deepEqual(asked.map(({ reason }) => reason?.code), ["UNAVAILABLE", "UNAVAILABLE", "UNAVAILABLE"]);
+  assert.equal(loads, 1);
+  assert.equal(timed.openBytes(), 0);
 });

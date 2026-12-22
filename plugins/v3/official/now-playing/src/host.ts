@@ -102,9 +102,9 @@ export function apply(ctx: Context) {
     const key = trackKey(track);
     if (!key || key === lastKey) return;
     lastKey = key;
+    cancelWait();
     if (!config.autoNotify || !appAllowed(track.sourceApp, config)) return;
     if (config.skipFrontmost && track.sourceFrontmost === true) return;
-    cancelWait();
     if (!config.lastOnly) {
       void show(track).catch(() => undefined);
       return;

@@ -1,5 +1,29 @@
 # 更新记录 · Changelog
 
+## 0.4.4
+
+- 只读判断更严格：只有能完整看懂、确定只是读取的命令才不问，拿不准的一律在岛上问。常见的只读命令照旧不打扰。
+- `cargo tree`、`cargo metadata` 要带 `--locked` 或 `--frozen` 才不问；读剪贴板（`Get-Clipboard`）、`yarn list` 现在会问。
+- 钩子和插件之间的本机通信改为签名，并核对应答；对不上就当没有答案。钩子会自动更新，不用重装。
+- 说明里写清了没有答案时由 Antigravity 按自己的设置决定，以及只读判断管到哪里。
+
+- Stricter read-only check: only commands the plugin can read in full and knows to be reads pass quietly; anything it isn't sure about is asked on the island. Everyday reading commands still pass.
+- `cargo tree` and `cargo metadata` pass only with `--locked` or `--frozen`; reading the clipboard (`Get-Clipboard`) and `yarn list` are now asked about.
+- Local traffic between the hook and the plugin is now signed and the answer is verified; one that doesn't match counts as no answer. The hook updates itself, with nothing to reinstall.
+- The README now spells out that Antigravity's own settings decide when there is no answer, and what the read-only check covers.
+
+## 0.4.3
+
+- 只读判断更严：会连命令的参数一起看，参数让命令不再只是读取的，会照常询问。
+- 修复 AI 分诊较慢时，在岛上较晚点的「拒绝」没有生效的问题：钩子等待时间从 130 秒加长到 150 秒。
+- 修复删除钩子目录失败一次后，设置页一直打不开、审批停在原状态，要重启浮屿才恢复的问题。
+- 修复打开「在岛上审批」后，设置页仍提示审批服务没开的问题。
+
+- Stricter read-only check: it now looks at a command's arguments too, and asks as usual when they make it more than a read.
+- Fixed a late Deny on the island being ignored when AI triage was slow: the hook now waits 150 seconds instead of 130.
+- Fixed the settings page failing to load and approvals staying stuck until Fuyu restarted after the hook folder could not be deleted once.
+- Fixed the settings page still saying approvals were off after they had been turned on.
+
 ## 0.4.2
 
 - 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题，并按实际用到的接口与权限修正最低版本要求（>=0.3.17-beta.4）。

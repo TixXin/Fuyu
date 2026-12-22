@@ -162,7 +162,7 @@ async function startWithPlugin(name, { config, emits }) {
   const result = await check(PLUGIN_DIR, { official: true, allowExperimental: false });
   assert.deepEqual(result.errors, []);
   const packed = await pack(PLUGIN_DIR, { official: true, allowExperimental: false, outDir: join(scratch, `${name}-built`), packDir: join(scratch, `${name}-packed`) });
-  assert.equal(packed.manifest.version, "1.3.2");
+  assert.equal(packed.manifest.version, "1.3.3");
   assert.equal(packed.manifest.fuyu.displayName.en, "Track change notice");
 
   const hostDir = join(scratch, name);
@@ -260,6 +260,24 @@ test("track change notice host: events drive notices, pause is not a change, qui
     assert.equal(saved.lastOnly, false);
     assert.deepEqual(saved.apps, ["Spotify.exe"]);
     assert.deepEqual(saved.seenApps, ["com.soda.music", "汽水音乐", "com.spotify.client"]);
+  } finally {
+    await run.stop();
+  }
+});
+
+test("track change notice host: moving to a skipped source drops the notice still waiting", { skip: !HOST_HAS_CHANGED && "media/v1 does not declare changed yet" }, async () => {
+  const run = await startWithPlugin("switch-away", { emits: true });
+  try {
+    await run.call("getState");
+    await wait(100);
+    run.change(track("Second", "B"));
+    await wait(100);
+    run.change(track("Web video", "C", { sourceApp: "chrome.exe" }));
+    await wait(1600);
+    assert.deepEqual(run.state.notices.map((notice) => notice.title), []);
+    run.change(track("Third", "D"));
+    assert.ok(await until(() => run.state.notices.length === 1, 3000));
+    assert.equal(run.state.notices[0].title, "Third");
   } finally {
     await run.stop();
   }

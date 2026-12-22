@@ -58,7 +58,7 @@ function sameNodeStatus(a: HostNodeStatus | null, b: HostNodeStatus | null): boo
     return a.downloaded === b.downloaded && a.total === b.total && (a.source ?? null) === (b.source ?? null);
   }
   if (a.state === "failed" && b.state === "failed") {
-    return a.error === b.error && a.cause === b.cause;
+    return a.error === b.error && a.cause === b.cause && JSON.stringify(a.tried) === JSON.stringify(b.tried);
   }
   return true;
 }

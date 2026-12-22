@@ -5,6 +5,7 @@ export const DEFAULT_QUARANTINE_TTL_MS = 15_000;
 export const DEFAULT_UNATTRIBUTED_WINDOW_MS = 60_000;
 export const DEFAULT_OFFICIAL_MAX_QUARANTINE_SLOTS = 1;
 export const DEFAULT_THIRD_PARTY_MAX_QUARANTINE_SLOTS = 2;
+export const MAX_UNATTRIBUTED_CRASHES = 12;
 
 export class ExpiringQuarantine {
   constructor({ now = Date.now, ttlMs = DEFAULT_QUARANTINE_TTL_MS, onExpire = null } = {}) {
@@ -134,25 +135,43 @@ export function checkWorkerHeartbeats(pool) {
   }
 }
 
-export function recordUnattributedCrash(pool, domain, survivors) {
+function recentCrashes(pool, domain) {
   const now = pool.now();
   const windowMs = pool.unattributedWindowMs ?? DEFAULT_UNATTRIBUTED_WINDOW_MS;
-  const prev = (pool.unattributedHistory.get(domain) ?? []).filter((at) => now - at < windowMs);
-  prev.push(now);
-  pool.unattributedHistory.set(domain, prev);
-  if (domain === "official" && prev.length === 1 && !survivors.some((id) => pool.quarantined.has(id))) {
+  const known = pool.unattributedHistory.get(domain);
+  const recent = known && now - known.at < windowMs ? known : { count: 0, suspects: [] };
+  recent.at = now;
+  recent.count += 1;
+  pool.unattributedHistory.set(domain, recent);
+  return recent;
+}
+
+function forgetSuspects(pool, domain) {
+  pool.unattributedHistory.delete(domain);
+  for (const id of [...pool.quarantined]) {
+    if (pool.domainOfEntry(id) === domain && !pool.oomSuspects.has(id)) pool.quarantined.delete(id);
+  }
+}
+
+export function recordUnattributedCrash(pool, domain, survivors, kind, detail) {
+  const recent = recentCrashes(pool, domain);
+  const narrowed = recent.suspects.filter((id) => survivors.includes(id));
+  recent.suspects = (narrowed.length > 0 ? narrowed : [...survivors]).sort();
+  if (recent.count >= MAX_UNATTRIBUTED_CRASHES) {
+    const { suspects } = recent;
+    forgetSuspects(pool, domain);
+    for (const id of suspects) disableWorkerCulprit(pool, id, kind === "blocked" ? "hang" : kind, `${detail}; it kept coming back in the worker this plugin runs in`);
     return;
   }
+  const official = domain === "official";
+  if (official && recent.count === 1 && !survivors.some((id) => pool.quarantined.has(id))) return;
   for (const id of [...pool.quarantined]) {
-    if (pool.domainOfEntry(id) === domain && !survivors.includes(id)) {
-      pool.quarantined.delete(id);
-    }
+    if (pool.domainOfEntry(id) === domain && !survivors.includes(id)) pool.quarantined.delete(id);
   }
-  const sorted = [...survivors].sort();
-  const mid = Math.max(1, Math.floor(sorted.length / 2));
-  sorted.forEach((id, idx) => {
-    pool.quarantined.add(id, idx < mid ? 0 : 1);
-  });
+  const split = official ? recent.suspects : [...survivors].sort();
+  const apart = new Set(split.slice(0, Math.max(1, Math.floor(split.length / 2))));
+  const tested = official ? pool.activeIds().filter((id) => pool.domainOfEntry(id) === domain) : split;
+  for (const id of tested) pool.quarantined.add(id, apart.has(id) ? 0 : 1);
 }
 
 export function handleWorkerSlotCrash(pool, slot, kind, detail) {
@@ -186,14 +205,12 @@ export function handleWorkerSlotCrash(pool, slot, kind, detail) {
     pool.strikes.forget(culprit);
     pool.oomSuspects.delete(culprit);
     pool.quarantined.delete(culprit);
-    for (const peer of assigned) {
-      if (peer !== culprit && slot.domain === "official") pool.quarantined.delete(peer);
-    }
+    if (slot.domain === "official") forgetSuspects(pool, slot.domain);
     disableWorkerCulprit(pool, culprit, kind === "blocked" ? "hang" : kind, detail, quotaMb);
   } else if (assigned.length > 1) {
-    recordUnattributedCrash(pool, slot.domain, assigned);
+    recordUnattributedCrash(pool, slot.domain, assigned, kind, detail);
   }
-  void pool.requestSync();
+  pool.syncInBackground();
 }
 
 export function disableWorkerCulprit(pool, pluginId, kind, detail, quotaMb = pool.resourceLimits.maxOldGenerationSizeMb) {
@@ -213,27 +230,23 @@ export function disableWorkerCulprit(pool, pluginId, kind, detail, quotaMb = poo
   void pool.faultNotifier?.notify({ pluginId, displayName, kind });
 }
 
-export async function consolidateExcessDomainSlots(pool, remoteServices, remoteSeams) {
+export async function consolidateExcessDomainSlots(pool, domain, remoteServices, remoteSeams) {
   pool.quarantined.prune();
-  for (const domain of ["official", "third-party"]) {
-    const baseMax = domain === "official" ? pool.maxOfficialWorkers : pool.maxWorkers;
-    const hasDomainQuarantine = [...pool.quarantined].some((id) => pool.domainOfEntry(id) === domain);
-    if (hasDomainQuarantine) continue;
-    const domainSlots = [...pool.slots.values()].filter((s) => !s.terminated && s.domain === domain);
-    if (domainSlots.length <= baseMax) continue;
-    const sorted = [...domainSlots].sort((a, b) => b.assigned.size - a.assigned.size || a.id - b.id);
-    const keepers = sorted.slice(0, baseMax);
-    const excess = sorted.slice(baseMax);
-    const maxPerSlot = domain === "official" ? pool.maxPluginsPerOfficialWorker : pool.maxPluginsPerWorker;
-    const freeCapacity = keepers.reduce((sum, s) => sum + Math.max(0, maxPerSlot - s.assigned.size), 0);
-    let movedCount = 0;
-    for (const slot of excess) {
-      if (slot.assigned.size === 0 || movedCount + slot.assigned.size > freeCapacity) continue;
-      movedCount += slot.assigned.size;
-      if (slot.assignedKey) {
-        await slot.call("worker.assign", { plugins: [], remoteServices, remoteSeams }).catch(() => null);
-      }
-      await pool.terminateSlot(slot.id);
+  if ([...pool.quarantined].some((id) => pool.domainOfEntry(id) === domain)) return;
+  const official = domain === "official";
+  const baseMax = official ? pool.maxOfficialWorkers : pool.maxWorkers;
+  const domainSlots = [...pool.slots.values()].filter((s) => !s.terminated && s.domain === domain);
+  if (domainSlots.length <= baseMax) return;
+  const sorted = [...domainSlots].sort((a, b) => b.assigned.size - a.assigned.size || a.id - b.id);
+  const maxPerSlot = official ? pool.maxPluginsPerOfficialWorker : pool.maxPluginsPerWorker;
+  const freeCapacity = sorted.slice(0, baseMax).reduce((sum, s) => sum + Math.max(0, maxPerSlot - s.assigned.size), 0);
+  let movedCount = 0;
+  for (const slot of sorted.slice(baseMax)) {
+    if (slot.assigned.size === 0 || movedCount + slot.assigned.size > freeCapacity) continue;
+    movedCount += slot.assigned.size;
+    if (slot.assignedKey) {
+      await slot.call("worker.assign", { plugins: [], remoteServices, remoteSeams }).catch(() => null);
     }
+    await pool.terminateSlot(slot.id);
   }
 }

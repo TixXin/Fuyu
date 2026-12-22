@@ -45,6 +45,7 @@ export type FuyuPushModule = {
   keychainOwnGroup?: string;
   setPushKeys?(json: string): void;
   clearPushKeys?(): void;
+  setScreenSecure?(on: boolean): Promise<void>;
   openPush?(envelope: string): string | null;
   startKeepAlive?(): void;
   stopKeepAlive?(): void;

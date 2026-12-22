@@ -67,7 +67,7 @@ function SpotlightSettingsLayout(props: SettingsLayoutProps) {
   }, [props.activeCategory]);
 
   const handleFocusRow = (page: string, title: string) => {
-    skipScrollResetRef.current = true;
+    skipScrollResetRef.current = page !== props.activeCategory;
     props.onFocusRow(page, title);
   };
 

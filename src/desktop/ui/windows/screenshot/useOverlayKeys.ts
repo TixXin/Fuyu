@@ -1,6 +1,6 @@
 import { useEffect, type Dispatch, type SetStateAction } from "react";
 import { toolForKey } from "../../features/screenshot/annotations";
-import { cancelScreenshot, type QuickAction, type ScreenshotAction, type ScreenshotSession } from "../../features/screenshot/api";
+import type { QuickAction, ScreenshotAction, ScreenshotSession } from "../../features/screenshot/api";
 import type { PixelRect } from "../../features/screenshot/selection";
 import type { Translations } from "../../i18n";
 import type { AnnotationSelect } from "./useAnnotationSelect";
@@ -8,9 +8,11 @@ import type { Annotations } from "./useAnnotations";
 
 type OverlayKeys = {
   annotations: Annotations;
+  cancel: () => Promise<void>;
   select: AnnotationSelect;
   chosen: PixelRect | null;
   color: string | null;
+  confirmQuit: (event: KeyboardEvent) => Promise<boolean>;
   copy: () => void;
   finish: (action: ScreenshotAction) => void;
   longActive: boolean;
@@ -23,7 +25,7 @@ type OverlayKeys = {
   t: Translations["screenshot"];
 };
 
-export function useOverlayKeys({ annotations, select, chosen, color, copy, finish, longActive, quickMode, ready, session, setSelection, setGif, setNotice, t }: OverlayKeys) {
+export function useOverlayKeys({ annotations, cancel, select, chosen, color, confirmQuit, copy, finish, longActive, quickMode, ready, session, setSelection, setGif, setNotice, t }: OverlayKeys) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (longActive || event.target instanceof HTMLTextAreaElement || annotations.editing) return;
@@ -48,8 +50,9 @@ export function useOverlayKeys({ annotations, select, chosen, color, copy, finis
       } else if (ctrl && letter === "c") {
         event.preventDefault();
         copy();
-      } else if (event.key === "Escape") void cancelScreenshot().catch((error: unknown) => console.error("Failed to cancel screenshot", error));
-      else if (event.key === "Enter") copy();
+      } else if (event.key === "Escape") {
+        void confirmQuit(event).then((quit) => (quit ? cancel() : undefined)).catch((error: unknown) => console.error("Failed to cancel screenshot", error));
+      } else if (event.key === "Enter") copy();
       else if (letter === "g" && !ctrl && quickMode === "record") setGif((value) => !value);
       else if (letter === "f" && !ctrl && quickMode === "record" && session && ready) setSelection({ x: 0, y: 0, width: session.width, height: session.height });
       else if (letter === "t" && !ctrl && chosen) finish("pin");
@@ -69,5 +72,5 @@ export function useOverlayKeys({ annotations, select, chosen, color, copy, finis
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [annotations, select, chosen, color, copy, finish, longActive, quickMode, ready, session, setSelection, setGif, setNotice, t]);
+  }, [annotations, cancel, select, chosen, color, confirmQuit, copy, finish, longActive, quickMode, ready, session, setSelection, setGif, setNotice, t]);
 }

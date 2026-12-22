@@ -8,7 +8,7 @@ use std::{
 
 use serde_json::{json, Value};
 
-use super::config::{is_valid_token, load_config};
+use super::config::{is_valid_token, read_config, renew_config, save_config, ApprovalConfig};
 use super::decision::{hook_response, question_response, route, Activity, Agent, Answers, Decision, HookInput, Kind, Settled};
 use super::http::{read_request, HttpRequest};
 use super::queue::{CloseReason, Outcome, Queue};
@@ -214,15 +214,19 @@ fn a_session_shows_one_request_at_a_time() {
 }
 
 #[test]
-fn config_gets_a_token_and_keeps_it() {
+fn every_start_gets_a_new_token_and_keeps_the_port() {
     let dir = std::env::temp_dir().join(format!("fuyu-approval-test-{}", std::process::id()));
     let path = dir.join("agent-approval.json");
     let _ = std::fs::remove_dir_all(&dir);
-    let (config, changed) = load_config(&path).unwrap();
-    assert!(changed && is_valid_token(&config.token));
-    assert_eq!(config.port, 47830);
-    super::config::save_config(&path, &config).unwrap();
-    assert_eq!(load_config(&path).unwrap(), (config, false));
+    let first = renew_config(&path, |port| port).unwrap();
+    assert!(is_valid_token(&first.token));
+    assert_eq!(first.port, 47830);
+    assert_eq!(read_config(&path), Some(first.clone()));
+    save_config(&path, &ApprovalConfig { port: 47999, ..first.clone() }).unwrap();
+    let second = renew_config(&path, |port| port).unwrap();
+    assert_eq!(second.port, 47999);
+    assert_ne!(second.token, first.token);
+    assert_eq!(read_config(&path), Some(second));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -726,7 +730,7 @@ mod hook_endpoint {
     }
 
     fn release() -> Option<ApprovalConfig> {
-        Some(ApprovalConfig { port: 56439, token: "release".into(), signed_only: true })
+        Some(ApprovalConfig { port: 56439, token: "release".into() })
     }
 
     #[test]

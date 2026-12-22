@@ -101,7 +101,7 @@ FCM v1 只发数据消息，不带 `notification` 块（带了系统会自己弹
 
 | 平台 | 解密的地方 | 密钥从哪来 |
 |---|---|---|
-| iOS | 通知扩展 `com.tixxin.fuyu.mobile.notify`（CryptoKit） | 和主 App 共享的钥匙串访问组里读身份私钥和已配对列表，现场派生 |
+| iOS | 通知扩展 `com.tixxin.fuyu.mobile.notify`（CryptoKit） | App 启动和配对列表变化时算好每台电脑的 `K`，写进和主 App 共享的钥匙串访问组（service `fuyu.push`、account `keys`，格式和安卓一样是 `{deviceId, desktops:[{id,key}], hideBody}`）。扩展读不到身份私钥、设备记录和已配对列表（2026-12-21 起，E113.19.72） |
 | 安卓 | `modules/fuyu-push` 的 FCM 服务（`javax.crypto`） | App 启动和配对列表变化时算好每台电脑的 `K`，交给原生模块用 AndroidKeyStore 加密存下 |
 
 ## 手机端的原生底座
@@ -111,15 +111,17 @@ FCM v1 只发数据消息，不带 `notification` 块（带了系统会自己弹
 | 内容 | 位置 |
 |---|---|
 | iOS 通知扩展 | `src/mobile/targets/notify/`，由 `@bacons/apple-targets` 在 `expo prebuild` 时生成 target |
-| 共享钥匙串组 | `$(AppIdentifierPrefix)com.tixxin.fuyu.mobile.shared`，放身份密钥、设备 id 和已配对列表；旧数据在第一次读取时挪过去，写不进去就留在原处 |
+| 共享钥匙串组 | `$(AppIdentifierPrefix)com.tixxin.fuyu.mobile.shared`，只放每台电脑的推送密钥、「通知不显示正文」开关和见过的推送编号。身份私钥、设备 id 和已配对列表放主 App 自己的组；旧版本放在共享组的，第一次读取时挪回来，挪不成就留在原处、下次再试。更新后第一次打开 App 之前，扩展还没有新的密钥，推送和实时活动只显示通用文案 |
 | 安卓 FCM 入口 | `src/mobile/modules/fuyu-push` 的 `FuyuMessagingService`，`data.fuyu` 之外的消息照旧交给 `expo-notifications` |
 | 安卓通知渠道 | `fuyu.approval`（高）、`fuyu.activity`（默认）、`fuyu.link`（低，常驻连接用） |
 | 安卓常驻连接 | 前台服务（`connectedDevice` 类型）。JS 先用 `AppRegistry.registerHeadlessTask("FuyuKeepAlive", …)` 注册一个不结束的任务，再调 `fuyuPush.startKeepAlive()`；`dataSync` 类型在 Android 15 上每天只能跑 6 小时，所以不用 |
-| 读钥匙串组名、写安卓密钥 | `src/mobile/src/core/pushNative.ts`、`pushKeys.ts` |
+| 读钥匙串组名、写推送密钥（两个平台） | `src/mobile/src/core/pushNative.ts`、`pushKeys.ts` |
 
 本机测试：iOS 通知扩展的解密和 JS 端用同一组向量核对（`node scripts/mobile/push-swift-check.mjs`，要 Mac）；安卓调试包里有一个只有 `adb` 能调的广播接收器 `expo.modules.fuyupush.TestPushReceiver`，参数 `fuyu`（信封）和 `keys`（`{"deviceId":…,"desktops":[{"id":…,"key":…}]}`）都是 base64，走和 FCM 一样的解密与弹通知路径。
 
-`xcrun simctl push` 在模拟器上**不会调起通知扩展**，只能看到固定文案，别拿它判断解密好坏。要在模拟器上验扩展本身，把 `targets/notify/` 的三个 `.swift` 和一个调 `didReceive` 的 `main.swift` 编成模拟器命令行程序，用 `-sectcreate __TEXT` 带上 `__info_plist`（`FuyuKeychainGroup`）和 `__entitlements`（共享钥匙串组），`xcrun simctl spawn` 运行，它读到的就是 App 写进共享组的配对数据。锁屏上看到解密内容要走真的 APNs。另外 App 在前台时通知交给 JS 处理，没设 `setNotificationHandler` 就不显示。
+`xcrun simctl push` 在模拟器上**不会调起通知扩展**，只能看到固定文案，别拿它判断解密好坏。要在模拟器上验扩展本身，把 `targets/notify/` 的三个 `.swift` 和一个调 `didReceive` 的 `main.swift` 编成模拟器命令行程序，用 `-sectcreate __TEXT` 带上 `__info_plist`（`FuyuKeychainGroup`）和 `__entitlements`（共享钥匙串组），`xcrun simctl spawn` 运行，它读到的就是 App 写进共享组的推送密钥。锁屏上看到解密内容要走真的 APNs。另外 App 在前台时通知交给 JS 处理，没设 `setNotificationHandler` 就不显示。
+
+iOS 的「通知不显示正文」（`PushPrefs.hideBody`，默认关）打开后，通知扩展照常解密、去重、记点击目标，但标题和正文保留网关给的通用文案，锁屏和横幅都一样。扩展分不出手机锁没锁，所以做不到只在锁屏上隐藏；安卓的锁屏本来就用公开版本（`VISIBILITY_PRIVATE`），不需要这个开关。连点开关时按顺序一次写一个，以最后一次为准；没存成就让开关回到共享组里真实的值。要隐藏却写不进去时，改为清掉共享组里的推送密钥（扩展只能显示通用文案，下次同步再写回），清也清不掉才报没存成。启动时没读出已配对列表的，先重读，读不到就不写，不会用空列表盖掉已有的密钥。
 
 ## 电脑端怎么发
 

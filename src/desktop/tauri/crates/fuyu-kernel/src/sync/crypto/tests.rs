@@ -172,6 +172,94 @@ fn changing_passphrase_rewraps_meta_without_rewriting_device_files() {
     );
 }
 
+fn all_device_files_are_sealed(backend: &dyn Backend) -> bool {
+    list_all_device_files(backend).expect("list").iter().all(|path| {
+        let raw = backend.read(path).expect("read").expect("bytes");
+        String::from_utf8_lossy(&raw).contains("\"fuyuEncrypted\"")
+    })
+}
+
+#[test]
+fn a_remote_store_that_lost_its_encryption_header_is_not_trusted_until_the_user_confirms() {
+    let root = temp("crypto-downgrade");
+    let folder = root.join("cloud");
+    std::fs::create_dir_all(&folder).expect("cloud");
+    let backend = FolderBackend::new(folder.clone());
+    let mut dev = Device::new("a1b2c3d4e5f60718", &root);
+    let s1 = dev.stamp();
+    dev.todos.data["todos"] = json!([todo("t1", "Private item", &s1)]);
+    assert!(matches!(dev.sync_backend(&backend, Options::default()), RoundResult::Done { .. }));
+    let (_, key) = migrate_remote_to_encrypted_with(&backend, 1_800_000_000_000, "first-passphrase", fast_kdf()).expect("enable encryption");
+    dev.key = Some(key);
+    assert!(matches!(dev.sync_backend(&backend, Options::default()), RoundResult::Done { encrypted_key_id: Some(_), .. }));
+    assert!(base::load_state(&dev.state).encrypted_key_id.is_some());
+
+    let mut meta = read_remote_meta(&backend).expect("meta").expect("present");
+    meta.encryption = None;
+    backend.write("fuyu-sync/meta.json", &codec::encode_plain("fuyu-sync/meta.json", &meta).expect("encode")).expect("write meta");
+    let s2 = dev.stamp();
+    dev.todos.data["todos"] = json!([todo("t1", "Private item", &s1), todo("t2", "Newer private item", &s2)]);
+    assert_eq!(dev.sync_backend(&backend, Options::default()), RoundResult::EncryptionRemoved);
+    assert!(all_device_files_are_sealed(&backend), "nothing is written in the clear while the user has not confirmed");
+
+    dev.key = None;
+    assert_eq!(dev.sync_backend(&backend, Options::default()), RoundResult::EncryptionRemoved, "the record in sync-state holds even without the key");
+    backend.delete("fuyu-sync/meta.json").expect("drop meta");
+    assert_eq!(dev.sync_backend(&backend, Options::default()), RoundResult::EncryptionRemoved, "a missing meta.json asks this one question, not whether the folder was cleared first");
+    assert_eq!(dev.sync_backend(&backend, Options { allow_reset: true, ..Options::default() }), RoundResult::EncryptionRemoved, "a missing header is not rewritten as a plain one");
+    assert!(read_remote_meta(&backend).expect("meta").is_none());
+
+    assert!(matches!(dev.sync_backend(&backend, Options { allow_plain: true, allow_reset: true, ..Options::default() }), RoundResult::Done { encrypted_key_id: None, .. }));
+    assert_eq!(base::load_state(&dev.state).encrypted_key_id, None);
+    assert!(matches!(dev.sync_backend(&backend, Options::default()), RoundResult::Done { .. }), "after the user agreed, later rounds go on unencrypted");
+
+    let other = root.join("other-cloud");
+    std::fs::create_dir_all(&other).expect("other cloud");
+    let mut fresh = Device::new("b2c3d4e5f6071829", &root);
+    fresh.key = Some(DataKey::generate().expect("key left from another store"));
+    for _ in 0..2 {
+        assert!(matches!(fresh.sync_backend(&FolderBackend::new(other.clone()), Options::default()), RoundResult::Done { encrypted_key_id: None, .. }), "a store that was plain from the start does not ask");
+    }
+}
+
+#[test]
+fn an_older_copy_of_another_device_file_put_back_in_the_store_is_skipped() {
+    let root = temp("crypto-rollback");
+    let folder = root.join("cloud");
+    std::fs::create_dir_all(&folder).expect("cloud");
+    let backend = FolderBackend::new(folder.clone());
+    let mut a = Device::new("a1b2c3d4e5f60718", &root);
+    let mut b = Device::new("b2c3d4e5f6071829", &root);
+    let path = "fuyu-sync/devices/a1b2c3d4e5f60718/todos.json";
+    let s1 = a.stamp();
+    a.todos.data["todos"] = json!([todo("t1", "First", &s1)]);
+    assert!(matches!(a.sync_backend(&backend, Options::default()), RoundResult::Done { .. }));
+    let old_bytes = backend.read(path).expect("read").expect("bytes");
+    assert!(matches!(b.sync_backend(&backend, Options::default()), RoundResult::Done { .. }));
+    let s2 = a.stamp();
+    a.todos.data["todos"] = json!([todo("t1", "First", &s1), todo("t2", "Second", &s2)]);
+    a.clock.wall -= 60_000;
+    assert!(matches!(a.sync_backend(&backend, Options::default()), RoundResult::Done { .. }));
+    let RoundResult::Done { skipped, .. } = b.sync_backend(&backend, Options::default()) else { panic!("b syncs") };
+    assert!(skipped.is_empty(), "a newer write from a device whose clock went back still counts: {skipped:?}");
+    assert_eq!(b.todo_ids(), vec!["t1", "t2"]);
+
+    backend.write(path, &old_bytes).expect("put the old copy back");
+    let RoundResult::Done { skipped, .. } = b.sync_backend(&backend, Options::default()) else { panic!("b syncs") };
+    assert_eq!(skipped, vec![path.to_string()]);
+    assert_eq!(b.todo_ids(), vec!["t1", "t2"]);
+}
+
+#[test]
+fn confirming_a_lost_encryption_header_only_allows_plain_data_and_deletions_stay_guarded() {
+    use crate::sync::{engine::confirm_options, status::ConfirmReason};
+    let plain = confirm_options(Some(ConfirmReason::EncryptionRemoved));
+    assert!(plain.allow_plain && !plain.allow_deletions);
+    for reason in [Some(ConfirmReason::ManyDeletions), Some(ConfirmReason::RemoteCleared), None] {
+        assert!(!confirm_options(reason).allow_plain, "{reason:?}");
+    }
+}
+
 fn exercise_full_migration_and_sync(name: &str, backend_a: &dyn Backend, backend_b: &dyn Backend) {
     let root = temp(name);
     let mut a = Device::new("a1b2c3d4e5f60718", &root);
@@ -273,6 +361,7 @@ fn exercise_full_migration_and_sync(name: &str, backend_a: &dyn Backend, backend
     assert!(matches!(b.sync_backend(backend_b, Options::default()), RoundResult::Done { .. }));
 
     migrate_remote_to_plain(backend_a, &key).expect("disable encryption back to plain");
+    base::forget_encryption(&a.state).expect("this device turned encryption off");
     a.key = None;
     b.key = None;
 
@@ -290,7 +379,8 @@ fn exercise_full_migration_and_sync(name: &str, backend_a: &dyn Backend, backend
         todo("t-after-off", "Added after turning E2EE off", &s3)
     ]);
     assert!(matches!(a.sync_backend(backend_a, Options::default()), RoundResult::Done { .. }));
-    assert!(matches!(b.sync_backend(backend_b, Options::default()), RoundResult::Done { .. }));
+    assert_eq!(b.sync_backend(backend_b, Options::default()), RoundResult::EncryptionRemoved, "another device turning encryption off asks first");
+    assert!(matches!(b.sync_backend(backend_b, Options { allow_plain: true, ..Options::default() }), RoundResult::Done { .. }));
     assert_eq!(b.todo_ids(), vec!["t-after-off", "t-enc", "t-plain"]);
     assert_eq!(b.todos.data["dailyNote"], "Confidential daily journal");
     assert_eq!(b.snippets.items.len(), 1);
@@ -311,8 +401,8 @@ fn exercise_full_migration_and_sync(name: &str, backend_a: &dyn Backend, backend
         a.sync_backend(
             backend_a,
             Options {
-                allow_deletions: false,
-                allow_reset: true
+                allow_reset: true,
+                ..Options::default()
             }
         ),
         RoundResult::Done { .. }

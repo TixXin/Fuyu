@@ -23,7 +23,7 @@ use super::{
     layout::DeviceInfo,
     platform::SyncPlatform,
     round::{Clockwork, Options, Round, RoundResult},
-    status::{EncryptionState, SyncPhase, SyncStatus},
+    status::{ConfirmReason, EncryptionState, SyncPhase, SyncStatus},
     webdav,
     worker::WorkerState,
     Hlc,
@@ -117,6 +117,13 @@ pub fn resolve_webdav_password_for_saved(
         "sync.webdavNeedPassword",
         "Enter the WebDAV app password.",
     ))
+}
+
+pub fn confirm_options(reason: Option<ConfirmReason>) -> Options {
+    match reason {
+        Some(ConfirmReason::EncryptionRemoved) => Options { allow_plain: true, allow_reset: true, ..Options::default() },
+        _ => Options { allow_deletions: true, allow_reset: true, ..Options::default() },
+    }
 }
 
 fn folder_missing_error(result: &RoundResult, folder: &str) -> Option<UserError> {
@@ -216,8 +223,8 @@ impl SyncService {
     pub fn prepare_after_remote_reset(&self) {
         base::forget(&self.home.join(base::DIR_NAME));
         *guard(&self.options) = Options {
-            allow_deletions: false,
             allow_reset: true,
+            ..Options::default()
         };
     }
 
@@ -373,7 +380,13 @@ impl SyncService {
         };
 
         let now = clock::wall_ms();
-        self.update(|status| status.finish(result, user_error, &device_id, now));
+        let dropped_key = options.allow_plain && matches!(result, RoundResult::Done { encrypted_key_id: None, .. }) && self.platform.delete_data_key().is_ok();
+        self.update(|status| {
+            status.finish(result, user_error, &device_id, now);
+            if dropped_key {
+                status.encryption.has_local_key = false;
+            }
+        });
     }
 
     fn run_with_backend(
@@ -659,10 +672,8 @@ impl SyncService {
     }
 
     pub fn confirm(self: &Arc<Self>) {
-        *guard(&self.options) = Options {
-            allow_deletions: true,
-            allow_reset: true,
-        };
+        let reason = guard(&self.status).confirm.as_ref().map(|confirm| confirm.reason);
+        *guard(&self.options) = confirm_options(reason);
         self.wake(Wake::Now);
     }
 }

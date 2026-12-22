@@ -1,17 +1,19 @@
-import { useEffect, useRef, useState, type MutableRefObject } from "react";
+import { useEffect, useState } from "react";
 import { Sun, Volume2, VolumeX } from "lucide-react";
 import { AudioOutputPicker } from "../../../components/audio-outputs/AudioOutputPicker";
 import { useTranslation } from "../../../i18n";
 import { isMacOS } from "../../../lib/platform";
 import { getSystemLevels, listenLevelChanges, setSystemBrightness, setSystemVolume, type SystemLevels } from "../api";
+import { applyLevelChange, createLevelHold, type LevelHold } from "./levelHold";
 import { LevelSlider } from "./levelSlider";
 import "./levelsWidget.css";
 
 const VOLUME_SEND_MS = 60;
 const BRIGHTNESS_SEND_MS = 150;
+const VOLUME_SETTLE_MS = 300;
 const BRIGHTNESS_SETTLE_MS = 800;
 
-function useLevels(brightnessHeldUntil: MutableRefObject<number>) {
+function useLevels(volumeHold: LevelHold, brightnessHold: LevelHold) {
   const [levels, setLevels] = useState<SystemLevels | null>(null);
   useEffect(() => {
     let alive = true;
@@ -22,11 +24,7 @@ function useLevels(brightnessHeldUntil: MutableRefObject<number>) {
       })
       .catch((failure: unknown) => console.error("Failed to read the system levels", failure));
     void listenLevelChanges((change) => {
-      setLevels((current) => {
-        const base = current ?? { volume: null, muted: false, brightness: null, brightnessSettable: false };
-        if (change.kind === "volume") return { ...base, volume: change.level, muted: change.muted };
-        return Date.now() < brightnessHeldUntil.current ? base : { ...base, brightness: change.level };
-      });
+      setLevels((current) => applyLevelChange(current, change, volumeHold, brightnessHold));
     })
       .then((unlisten) => {
         if (alive) stop = unlisten;
@@ -37,23 +35,21 @@ function useLevels(brightnessHeldUntil: MutableRefObject<number>) {
       alive = false;
       stop?.();
     };
-  }, [brightnessHeldUntil]);
+  }, [brightnessHold, volumeHold]);
   return [levels, setLevels] as const;
 }
 
 export function LevelsWidget() {
   const t = useTranslation().islandWidgets;
-  const brightnessHeldUntil = useRef(0);
-  const [levels, setLevels] = useLevels(brightnessHeldUntil);
+  const [volumeHold] = useState(() => createLevelHold(VOLUME_SETTLE_MS));
+  const [brightnessHold] = useState(() => createLevelHold(BRIGHTNESS_SETTLE_MS));
+  const [levels, setLevels] = useLevels(volumeHold, brightnessHold);
   const volume = levels?.volume ?? null;
   const brightness = levels?.brightness ?? null;
   const brightnessSettable = Boolean(levels?.brightnessSettable) && brightness !== null;
   const volumePercent = Math.round((volume ?? 0) * 100);
   const brightnessPercent = Math.round((brightness ?? 0) * 100);
   const VolumeIcon = levels?.muted || volume === 0 ? VolumeX : Volume2;
-  const holdBrightness = () => {
-    brightnessHeldUntil.current = Date.now() + BRIGHTNESS_SETTLE_MS;
-  };
   const brightnessTitle = brightness === null ? t.system.brightnessMissing[isMacOS ? "mac" : "windows"] : brightnessSettable ? t.system.brightnessHint(brightnessPercent) : t.system.brightnessFixed(brightnessPercent);
   return (
     <div className="island-widget levels-widget">
@@ -67,7 +63,11 @@ export function LevelsWidget() {
         settable
         sendEveryMs={VOLUME_SEND_MS}
         muted={levels?.muted}
-        onLevel={(next) => setLevels((current) => (current ? { ...current, volume: next, muted: false } : current))}
+        onDragging={volumeHold.drag}
+        onLevel={(next) => {
+          volumeHold.touch();
+          setLevels((current) => (current ? { ...current, volume: next, muted: false } : current));
+        }}
         onSend={(next) => void setSystemVolume(next).catch((failure: unknown) => console.error("Failed to set the volume", failure))}
       >
         <VolumeIcon size={13} strokeWidth={2.2} aria-hidden="true" />
@@ -78,13 +78,13 @@ export function LevelsWidget() {
         title={brightnessTitle}
         settable={brightnessSettable}
         sendEveryMs={BRIGHTNESS_SEND_MS}
-        onDragging={holdBrightness}
+        onDragging={brightnessHold.touch}
         onLevel={(next) => {
-          holdBrightness();
+          brightnessHold.touch();
           setLevels((current) => (current ? { ...current, brightness: next } : current));
         }}
         onSend={(next) => {
-          holdBrightness();
+          brightnessHold.touch();
           void setSystemBrightness(next).catch((failure: unknown) => console.error("Failed to set the brightness", failure));
         }}
       >

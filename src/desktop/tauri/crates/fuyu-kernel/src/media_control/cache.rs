@@ -1,6 +1,9 @@
 #![cfg_attr(not(windows), allow(dead_code))]
 
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    sync::{Mutex, PoisonError},
+};
 
 pub const COALESCE_MS: u64 = 80;
 pub const TIMELINE_MIN_EMIT_MS: i64 = 5_000;
@@ -241,6 +244,39 @@ impl<T: Clone, K: PartialEq> FallbackCache<T, K> {
         self.scanned_at_ms = Some(query.now_ms);
         self.entries = fresh.clone();
         fresh
+    }
+}
+
+#[derive(Default)]
+pub struct ThumbnailCache {
+    entry: Option<(String, u64, String)>,
+}
+
+impl ThumbnailCache {
+    pub const fn new() -> Self {
+        Self { entry: None }
+    }
+}
+
+pub fn resolve_thumbnail(
+    cache: &Mutex<ThumbnailCache>,
+    track: &str,
+    epoch: u64,
+    read: impl FnOnce() -> Option<String>,
+) -> Option<String> {
+    if let Some((cached, at, value)) = &cache.lock().unwrap_or_else(PoisonError::into_inner).entry {
+        if cached == track && *at == epoch {
+            return Some(value.clone());
+        }
+    }
+    let fresh = read();
+    let mut guard = cache.lock().unwrap_or_else(PoisonError::into_inner);
+    match fresh {
+        Some(value) => {
+            guard.entry = Some((track.to_string(), epoch, value.clone()));
+            Some(value)
+        }
+        None => guard.entry.as_ref().filter(|(cached, _, _)| cached == track).map(|(_, _, value)| value.clone()),
     }
 }
 

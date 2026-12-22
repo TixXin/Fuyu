@@ -207,6 +207,14 @@ export type MarketAutoUpdated = {
   plugins: MarketAutoUpdatedPlugin[];
 };
 
+/** A source whose automatic updates are paused because its revocation list could not be refreshed. */
+export type MarketAutoUpdatePause = {
+  id: string;
+  name: string;
+  reason: MarketRevocationWarning;
+  since: number;
+};
+
 export type MarketBundleMember = {
   name: string;
   state: "installed" | "disabled" | "available" | "unavailable";
@@ -320,6 +328,8 @@ export type MarketCatalogSnapshot = {
   revocationWarning?: MarketRevocationWarning | null;
   lastSource?: MarketDownloadSource | null;
   autoUpdated?: MarketAutoUpdated | null;
+  /** Only pauses worth telling the user about: a list that failed verification, or one out of reach for a day. */
+  autoUpdatePaused?: MarketAutoUpdatePause[];
 };
 
 export type MarketInspectedPackage = {

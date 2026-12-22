@@ -163,6 +163,7 @@ export type SettingsPluginMarketText = {
     firstBody: string;
     freshInstall: string;
     freshUpdate: string;
+    revocationsUnchecked: string;
     keyTitle: string;
     keyBody: string;
     signerChangedTitle: string;
@@ -380,7 +381,7 @@ export const zhCN: SettingsPluginMarketText = {
     desktopWidgetsBanner: "桌面组件复用岛内数据与统一权限体系，支持在「外观 → 桌面组件」调节透明度、液态玻璃与背景轮播。",
     openDesktopWidgetsSettings: "管理桌面组件",
     weeklyNew: {
-      heading: "本周上新",
+      heading: "近 7 天上新",
       installed: "已装",
       staged: "已备好",
       stagedByKind: {
@@ -597,6 +598,7 @@ export const zhCN: SettingsPluginMarketText = {
     firstBody: "市场核对过这个插件的签名。安装后会记下发布者的签名，以后它换签名密钥时浮屿会再问你。",
     freshInstall: "这个版本上架不到 3 天。浮屿平时等 3 天再自动推送新版本，你现在装就是立刻装。",
     freshUpdate: "这个版本上架不到 3 天，平时会等 3 天再自动更新；现在更新就是立刻换上。",
+    revocationsUnchecked: "撤销名单现在没更新成，没法确认这个版本有没有被撤回。",
     keyTitle: "作者换了签名密钥",
     keyBody: "新版本用的签名和你装的版本不一样。如果不确定是不是作者本人，可以先不更新，旧版本照常运行。",
     signerChangedTitle: "签名与已装版本不同",
@@ -833,7 +835,7 @@ export const en: SettingsPluginMarketText = {
     desktopWidgetsBanner: "Desktop widgets reuse island data and permissions, with per-card opacity, liquid glass, and background rotation in Appearance › Desktop widgets.",
     openDesktopWidgetsSettings: "Manage desktop widgets",
     weeklyNew: {
-      heading: "New this week",
+      heading: "New in the last 7 days",
       installed: "Installed",
       staged: "Prepared",
       stagedByKind: {
@@ -1050,6 +1052,7 @@ export const en: SettingsPluginMarketText = {
     firstBody: "The market verified this plugin's signature. Fuyu remembers the publisher's key and asks you again if it ever changes.",
     freshInstall: "This version was listed less than 3 days ago. Fuyu normally waits 3 days before pushing new versions; installing now skips that wait.",
     freshUpdate: "This version was listed less than 3 days ago and would normally update in 3 days; updating now switches right away.",
+    revocationsUnchecked: "The revocation list could not be updated, so Fuyu can't tell whether this version has been withdrawn.",
     keyTitle: "The author changed their signing key",
     keyBody: "The new version is signed with a different key than the one you have. If you're not sure it's really the author, skip this update; the current version keeps running.",
     signerChangedTitle: "Signed differently from the installed version",

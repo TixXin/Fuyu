@@ -89,6 +89,9 @@ impl HistoryCore {
         let snapshot = state.snapshot();
         drop(state);
         self.flush()?;
+        if let Err(error) = self.checkpoint() {
+            eprintln!("clipboard history: could not fold cleared entries out of the log: {error}");
+        }
 
         self.emit_changed();
         Ok(snapshot)

@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.1.3
+
+- 修复复制过一次回答后，新的回答也显示「已复制」的问题。
+
+- Fixed a new answer showing "Copied" because an earlier one had been copied.
+
 ## 0.1.2
 
 - 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题。

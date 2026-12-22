@@ -219,6 +219,7 @@ function renderWindow(content: ReactNode, failure?: CrashOutcome & { message: st
 }
 
 const deferSettingsSync = shouldDeferSettingsFileSync(windowKind, hasLocalSettingsSnapshot());
+const syncsSettingsFile = windowKind !== "plugin-window";
 
 const startup =
   windowKind === "screenshot"
@@ -226,7 +227,7 @@ const startup =
     : Promise.all([
         measureAsyncStage(traceBuffer, "load_window_services", () => loadWindowServices(windowKind)),
         measureAsyncStage(traceBuffer, "load_window", loadWindow),
-        deferSettingsSync ? connectSettings() : measureAsyncStage(traceBuffer, "sync_settings_file", syncSettingsFile),
+        !syncsSettingsFile ? null : deferSettingsSync ? connectSettings() : measureAsyncStage(traceBuffer, "sync_settings_file", syncSettingsFile),
         measureAsyncStage(traceBuffer, "preload_i18n", () => preloadI18n(loadLocale(), windowKind)),
         measureAsyncStage(traceBuffer, "window_font", () => import("./lib/theme/windowFont")),
       ]).then(([, content, , , fontModule]) => ({ content, applyFont: fontModule.installWindowFont }));

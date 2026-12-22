@@ -4,8 +4,9 @@ import { keychainStore } from "../../../src/mobile/src/core/keychain.ts";
 
 const groups = { shared: "TEAM.app.shared", own: "TEAM.app" };
 const IDENTITY = "fuyu.identity.v1";
+const PAIRING = [IDENTITY, "fuyu.device.v1", "fuyu.paired.v2"];
 
-function fakeKeychain({ sharedBroken = false, sharedForgets = false } = {}) {
+function fakeKeychain({ sharedBroken = false, sharedKeeps = false, ownBroken = false, ownForgets = false } = {}) {
   const items = new Map();
   const id = (group, key) => `${group}|${key}`;
   const guard = (group) => {
@@ -22,12 +23,14 @@ function fakeKeychain({ sharedBroken = false, sharedForgets = false } = {}) {
     setItemAsync: async (key, value, options) => {
       const group = options?.accessGroup ?? groups.own;
       guard(group);
-      if (sharedForgets && group === groups.shared) return;
+      if (group === groups.own && ownBroken) throw new Error("own group rejected");
+      if (group === groups.own && ownForgets) return;
       items.set(id(group, key), value);
     },
     deleteItemAsync: async (key, options) => {
       for (const group of options?.accessGroup ? [options.accessGroup] : [groups.own, groups.shared]) {
         guard(group);
+        if (sharedKeeps && group === groups.shared) throw new Error("delete refused");
         items.delete(id(group, key));
       }
     },
@@ -36,48 +39,74 @@ function fakeKeychain({ sharedBroken = false, sharedForgets = false } = {}) {
 
 const where = (api, key) => [...api.items.keys()].filter((item) => item.endsWith(`|${key}`)).map((item) => item.split("|")[0]);
 
-test("pairing data written by the old app moves to the shared group on first read and keeps its value", async () => {
+test("pairing data an older app shared with the extensions comes back to the app group on first read", async () => {
   const api = fakeKeychain();
-  for (const key of [IDENTITY, "fuyu.device.v1", "fuyu.paired.v2"]) api.items.set(`${groups.own}|${key}`, `old ${key}`);
+  for (const key of PAIRING) api.items.set(`${groups.shared}|${key}`, `old ${key}`);
   const store = keychainStore(api, 1, groups);
-  for (const key of [IDENTITY, "fuyu.device.v1", "fuyu.paired.v2"]) {
+  for (const key of PAIRING) {
+    assert.equal(store.readNow(key), `old ${key}`);
     assert.equal(await store.read(key), `old ${key}`);
-    assert.deepEqual(where(api, key), [groups.shared]);
+    assert.deepEqual(where(api, key), [groups.own]);
     assert.equal(await store.read(key), `old ${key}`);
     assert.equal(store.readNow(key), `old ${key}`);
   }
 });
 
-test("the old copy stays when the shared copy cannot be written or read back", async () => {
-  for (const broken of [{ sharedBroken: true }, { sharedForgets: true }]) {
+test("the shared copy wins over an older app copy, because that is where the last version wrote", async () => {
+  const api = fakeKeychain();
+  api.items.set(`${groups.own}|${IDENTITY}`, "stale");
+  api.items.set(`${groups.shared}|${IDENTITY}`, "current");
+  assert.equal(await keychainStore(api, 1, groups).read(IDENTITY), "current");
+  assert.deepEqual(where(api, IDENTITY), [groups.own]);
+  assert.equal(api.items.get(`${groups.own}|${IDENTITY}`), "current");
+});
+
+test("the shared copy stays when the app copy cannot be written or read back", async () => {
+  for (const broken of [{ ownBroken: true }, { ownForgets: true }]) {
     const api = fakeKeychain(broken);
-    api.items.set(`${groups.own}|${IDENTITY}`, "identity");
-    const store = keychainStore(api, 1, groups);
-    assert.equal(await store.read(IDENTITY), "identity");
-    assert.equal(store.readNow(IDENTITY), "identity");
-    assert.deepEqual(where(api, IDENTITY), [groups.own]);
+    api.items.set(`${groups.shared}|${IDENTITY}`, "identity");
+    assert.equal(await keychainStore(api, 1, groups).read(IDENTITY), "identity");
+    assert.deepEqual(where(api, IDENTITY), [groups.shared]);
   }
 });
 
-test("writes go to the shared group and drop the stale copy, or stay in the app group without the entitlement", async () => {
+test("writes stay in the app group, with or without the shared entitlement", async () => {
   const api = fakeKeychain();
-  api.items.set(`${groups.own}|${IDENTITY}`, "old");
+  api.items.set(`${groups.shared}|${IDENTITY}`, "old");
   await keychainStore(api, 1, groups).write(IDENTITY, "new");
-  assert.deepEqual(where(api, IDENTITY), [groups.shared]);
-  assert.equal(api.items.get(`${groups.shared}|${IDENTITY}`), "new");
+  assert.deepEqual(where(api, IDENTITY), [groups.own]);
+  assert.equal(api.items.get(`${groups.own}|${IDENTITY}`), "new");
 
   const locked = fakeKeychain({ sharedBroken: true });
-  await keychainStore(locked, 1, groups).write(IDENTITY, "value");
+  const store = keychainStore(locked, 1, groups);
+  await store.write(IDENTITY, "value");
   assert.deepEqual(where(locked, IDENTITY), [groups.own]);
+  assert.equal(await store.read(IDENTITY), "value");
 });
 
-test("only the pairing keys are shared, and removing one clears every copy", async () => {
+test("a write is not undone by a shared copy that could not be deleted or by a read that is still moving it", async () => {
+  const stuck = fakeKeychain({ sharedKeeps: true });
+  stuck.items.set(`${groups.shared}|${IDENTITY}`, "old");
+  const store = keychainStore(stuck, 1, groups);
+  await store.write(IDENTITY, "new");
+  assert.equal(await store.read(IDENTITY), "new");
+
+  const api = fakeKeychain();
+  api.items.set(`${groups.shared}|${IDENTITY}`, "old");
+  const racing = keychainStore(api, 1, groups);
+  const [seen] = await Promise.all([racing.read(IDENTITY), racing.write(IDENTITY, "new")]);
+  assert.equal(seen, "old");
+  assert.equal(await racing.read(IDENTITY), "new");
+  assert.deepEqual(where(api, IDENTITY), [groups.own]);
+});
+
+test("removing a pairing key clears every copy and other keys never touch the shared group", async () => {
   const api = fakeKeychain();
   const store = keychainStore(api, 1, groups);
   await store.write("fuyu.link.v1", "settings");
   assert.deepEqual(where(api, "fuyu.link.v1"), [groups.own]);
   await store.write(IDENTITY, "identity");
-  api.items.set(`${groups.own}|${IDENTITY}`, "leftover");
+  api.items.set(`${groups.shared}|${IDENTITY}`, "leftover");
   await store.remove(IDENTITY);
   assert.deepEqual(where(api, IDENTITY), []);
 });

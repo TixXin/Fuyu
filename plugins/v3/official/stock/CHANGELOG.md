@@ -1,5 +1,15 @@
 # 更新记录 · Changelog
 
+## 1.6.4
+
+- 修复断网、停牌或刚开盘拿不到走势图时，岛上页面和小组件不停重复请求行情接口的问题；现在每次行情更新后只再试一次。
+- 修复行情正在刷新时添加的股票一直显示「--」、收盘后要等到下次开盘才有价格的问题。
+- 修复收盘后那次刷新失败（或开机时没网）时，旧价格要停留最多 6 小时的问题：失败后按 1 到 10 分钟的间隔重试。
+
+- Fixed the island page and widget requesting the intraday chart over and over when it was unavailable (offline, suspended stock or right after the open); it is now tried once per quote update.
+- Fixed a stock added while quotes were refreshing showing "--" until the next refresh, which after the close meant the next open.
+- Fixed old prices staying for up to 6 hours when the refresh after the close failed or Fuyu started offline: a failed refresh is now retried every 1 to 10 minutes.
+
 ## 1.6.3
 
 - 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题。

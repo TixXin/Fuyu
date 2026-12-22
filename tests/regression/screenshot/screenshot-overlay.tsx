@@ -198,6 +198,9 @@ async function runChecks() {
     check(isRed(layerPixel(60, 90)), "A drag inside the selection draws a red rectangle");
     check(document.querySelector(".screenshot-overlay__selection")?.getAttribute("style")?.includes("left: 40px"), "…without moving the selection");
     check(!isRed(layerPixel(20, 20)), "Nothing is drawn outside the selection");
+    check((last("screenshot_overlay_unsaved")?.payload as { unsaved?: boolean } | undefined)?.unsaved === true, "A drawn mark is reported as unsaved, so the global Esc fallback asks before closing");
+    await act(async () => { await emit("screenshot-escape-confirm", 1); });
+    check(document.querySelector("[data-screenshot-quit-prompt]")?.textContent?.startsWith("还有没保存的标注：再按 Esc 放弃"), "When the Esc fallback asks, the overlay shows how to discard or save");
 
     await key({ key: "z", ctrlKey: true });
     check(layerPixel(60, 90)[3] === 0, "Ctrl+Z takes the rectangle away");

@@ -50,6 +50,7 @@ mod tray_cards;
 mod v2_builtins;
 pub(crate) mod v2_migration;
 pub(crate) mod view_ir;
+pub(crate) mod window_ipc;
 mod windows_manage;
 pub(crate) mod windows_manage_layout;
 pub(crate) mod worker;
@@ -512,7 +513,7 @@ fn start(home: PathBuf, dir: PathBuf, files: HostFiles, origins: Vec<String>, de
             Ok(node) => break node,
             Err(error) => {
                 eprintln!("[plugins-v3] no Node for the plugin host: {error}");
-                node_status::gate().set(node_status::NodeStatus::Failed { error: error.message, cause: error.cause.into() });
+                node_status::gate().set(error.into());
                 if !node_status::gate().wait_for_retry() {
                     return Ok(());
                 }
@@ -709,6 +710,7 @@ macro_rules! tauri_commands {
             crate::plugin_kernel::system_control::revoke_plugin_system_grants,
             crate::plugin_kernel::system_control::get_plugin_system_audit,
             crate::plugin_kernel::plugin_windows::close_widget_plugin_windows,
+            crate::plugin_kernel::window_ipc::close_plugin_window,
             crate::plugin_kernel::pointer_monitor::get_plugin_pointer_grants,
             crate::plugin_kernel::pointer_monitor::set_plugin_pointer_grant,
             crate::plugin_kernel::pointer_monitor::revoke_plugin_pointer_grants,

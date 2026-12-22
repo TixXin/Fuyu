@@ -222,7 +222,7 @@ pub(super) fn write_clipboard_image(width: usize, height: usize, image: &RgbaIma
     })
 }
 
-fn retry_clipboard_write(
+pub(super) fn retry_clipboard_write(
     action: &str,
     mut write: impl FnMut() -> Result<(), String>,
 ) -> Result<(), String> {

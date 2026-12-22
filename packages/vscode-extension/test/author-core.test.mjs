@@ -35,6 +35,7 @@ test("the schema checks the fuyu section, and asks the rest of a plugin's fields
 
 test("only a package.json with a fuyu object is a plugin", () => {
   assert.equal(isPluginManifest(MANIFEST), true);
+  assert.equal(isPluginManifest(`\uFEFF${MANIFEST}`), true, "a byte order mark");
   assert.equal(isPluginManifest('{ "name": "app", "fuyu": [] }'), false);
   assert.equal(isPluginManifest('{ "name": "app" }'), false);
   assert.equal(isPluginManifest("{ broken"), false);

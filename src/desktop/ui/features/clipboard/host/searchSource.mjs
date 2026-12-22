@@ -30,13 +30,14 @@ export function clipboardSearchItems(answer, locale) {
   return items;
 }
 
-export function clipboardSearchSource(history) {
+export function clipboardSearchSource(history, access) {
   return {
     id: CLIPBOARD_SOURCE,
     label: LABEL,
     icon: "clipboard",
     order: 50,
     cacheMs: 0,
+    access,
     items: async ({ locale }) => clipboardSearchItems(await history(ITEMS), locale),
   };
 }

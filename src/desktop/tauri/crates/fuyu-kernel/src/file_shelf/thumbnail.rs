@@ -1,5 +1,5 @@
 use base64::{engine::general_purpose, Engine as _};
-use image::{ImageFormat, ImageReader};
+use image::ImageFormat;
 use std::{
     collections::HashMap,
     fs,
@@ -8,6 +8,8 @@ use std::{
     sync::{Mutex, PoisonError},
     time::SystemTime,
 };
+
+use super::convert::decode_with_orientation;
 
 const THUMBNAIL_SIDE: u32 = 192;
 const MAX_SOURCE_BYTES: u64 = 40 * 1024 * 1024;
@@ -56,8 +58,10 @@ impl Thumbnails {
 }
 
 fn render(path: &str) -> Option<String> {
-    let image = ImageReader::open(path).ok()?.with_guessed_format().ok()?.decode().ok()?;
-    let thumbnail = image.thumbnail(THUMBNAIL_SIDE, THUMBNAIL_SIDE);
+    let (image, orientation) = decode_with_orientation(Path::new(path)).ok()?;
+    let mut thumbnail = image.thumbnail(THUMBNAIL_SIDE, THUMBNAIL_SIDE);
+    drop(image);
+    thumbnail.apply_orientation(orientation);
     let mut bytes = Cursor::new(Vec::new());
     thumbnail.write_to(&mut bytes, ImageFormat::Png).ok()?;
     Some(format!(

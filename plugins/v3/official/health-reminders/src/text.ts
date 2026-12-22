@@ -19,9 +19,16 @@ export const NOTICE_ACTIONS = {
   stand: ["已起身", "Stood up"],
   drink: ["+1 杯", "+1 cup"],
   eyeRestDone: ["休息完成", "Done resting"],
-  snoozeSedentary: (m: number) => [zh() ? `稍后 ${m} 分钟` : `Snooze ${m}m`],
-  snoozePrefixes: ["稍后 ", "推迟 ", "Snooze ", "Delay "],
+  snooze: [
+    ["sedentary", /^(?:稍后 \d+ 分钟|Snooze \d+m)$/],
+    ["water", /^(?:\d+ 分钟后再喝|Drink in \d+m)$/],
+    ["eyeCare", /^(?:推迟 \d+ 分钟|Delay \d+m)$/],
+  ],
 } as const;
+
+export function snoozedKind(action: string): ReminderKind | null {
+  return NOTICE_ACTIONS.snooze.find(([, label]) => label.test(action))?.[0] ?? null;
+}
 
 export const text = {
   get title() {
@@ -90,6 +97,7 @@ export const text = {
   },
   noticeSnooze(kind: ReminderKind, minutes: number) {
     if (kind === "eyeCare") return zh() ? `推迟 ${minutes} 分钟` : `Delay ${minutes}m`;
+    if (kind === "water") return zh() ? `${minutes} 分钟后再喝` : `Drink in ${minutes}m`;
     return zh() ? `稍后 ${minutes} 分钟` : `Snooze ${minutes}m`;
   },
   noticePrimary(kind: ReminderKind) {

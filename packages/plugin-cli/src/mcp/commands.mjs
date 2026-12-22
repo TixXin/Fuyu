@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { dataDirOf } from "../devlog/commands.mjs";
 import { problemLines } from "../diag/format.mjs";
+import { UsageError } from "../errors.mjs";
 import { runDevMcp } from "./dev-server.mjs";
 import { RELOAD_WAIT_LIMIT, RELOAD_WAIT_MS, reloadPlugin } from "./reload.mjs";
 import { reloadReport } from "./report.mjs";
@@ -14,7 +15,7 @@ function seconds(ms) {
 function waitOption(value) {
   if (value === undefined) return RELOAD_WAIT_MS;
   const ms = Number(value);
-  if (!Number.isInteger(ms) || ms < 1000 || ms > RELOAD_WAIT_LIMIT) throw new Error(`--timeout takes a whole number of milliseconds from 1000 to ${RELOAD_WAIT_LIMIT}`);
+  if (!Number.isInteger(ms) || ms < 1000 || ms > RELOAD_WAIT_LIMIT) throw new UsageError(`--timeout takes a whole number of milliseconds from 1000 to ${RELOAD_WAIT_LIMIT}`);
   return ms;
 }
 

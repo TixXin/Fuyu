@@ -6,7 +6,9 @@ npm 包 `fuyu-plugin`（SDK、命令行工具、测试宿主）和 `create-fuyu-
 
 ## 下一版
 
-- `commands/v1`（随下一个浮屿版本）：`setKeybinding` 只给浮屿自己的窗口用，插件调用回 `forbidden`，改快捷键请让用户在设置里改；手动安装、未信任的插件调 `run` 只能跑自己的命令。见 [服务、接缝与插槽参考](services-and-slots.md)。
+- `commands/v1`（随下一个浮屿版本）：`setKeybinding` 只给浮屿自己的窗口用，插件调用回 `forbidden`，改快捷键请让用户在设置里改；手动安装、未信任的插件调 `run`、`view`、`action`、`closeView` 和 `intents/v1` 的 `dispatch` 只能用自己的命令和视图，别的插件的回 `forbidden`（`closeView` 回 `{ closed: false }`），也不能订阅 `viewUpdated`。所有插件的 `closeView` 只关得了自己打开的视图和自己命令的视图，别的回 `{ closed: false }`。从官方市场装的插件其余用法不变。见 [服务、接缝与插槽参考](services-and-slots.md)。
+- `plugin-windows/v1`（随下一个浮屿版本）：`setRules` 只给浮屿自己的窗口用，插件调用回 `forbidden`；插件调 `list` 只列自己的窗口，`getRules` 查别的插件回 `forbidden`；`changed` 事件多了 `plugin`，`items` 只有这个插件的窗口，只发给这个插件和浮屿自己的窗口。
+- 服务事件（随下一个浮屿版本）：只发给订阅了它的插件，用 `ctx.services.get(…).on(…)` 或 `useServiceEvent` 的不用改。宿主代码不能再用 `ctx.on` / `ctx.emit` 直接碰 `service:` 开头的内部事件名，会回 `forbidden`。
 - `ctx.windows` 多屏混合缩放坐标空间（Windows）：以主显示器为根、沿物理邻接边把各屏逻辑矩形互不相交地拼接，共享整条边的屏之间跨屏拖动坐标连续不跳、逻辑空隙坐标钳进最近屏物理边界，且宿主保持插件设定的逻辑宽高（系统因 DPI 切换引起的缩放不改写逻辑尺寸）；单屏、同缩放多屏与 macOS 保持与旧版逐像素一致。跨屏定位优先传 `displayId` / `anchor`，不要直接把 `system-control/v1` `displays()` 的物理原点除以 `scaleFactor` 当作 `ctx.windows` 坐标。见 [服务、接缝与插槽参考](services-and-slots.md#十一独立窗口ctxwindows)。
 - `fuyu-plugin check` 新增告警 `undeclared-seam`：代码里用 `ctx.inject` 取了 `search.sources`、`translator.engines` 这类内置扩展点，`package.json` 的 `fuyu.inject` 却没写。内置扩展点只在主插件宿主里有，没写的插件会先在 Worker 里启动，再被搬到主宿主重启。写进 `fuyu.inject`（`optional` 或 `required`）即可；用扩展点的插件不要同时写 `fuyu.isolation: "process"`。见 [报错编号](errors.md#undeclared-seam)。
 - `fuyu.isolation` 和扩展点的关系（浮屿 0.3.18-beta.1 起）：`fuyu.inject` 里写了扩展点的第三方插件留在主宿主，不进 Worker 故障池；重计算的插件用 `"isolation": "process"` 跑在独立 Node 子进程。独立进程和受限进程里够不到扩展点。见 [清单和安装包](package.md) 的 `isolation` 一行和 [服务、接缝与插槽参考](services-and-slots.md) 的扩展接缝一节。
@@ -19,11 +21,18 @@ npm 包 `fuyu-plugin`（SDK、命令行工具、测试宿主）和 `create-fuyu-
 - `approvals/v1` 新方法 `attend({ attending })`（要浮屿 0.3.18-beta.1）：能代用户审批的插件用它说明「现在有没有人能处理」。用户关掉岛窗口后，没有插件这样说时审批立刻交回终端。见 [服务、接缝与插槽参考](services-and-slots.md)。
 - `fuyu-plugin check` 的 `engines-too-low` 多认两样：`fuyu.activation` 的 `extends:` 条件和宿主代码里的 `ctx.lifecycle`，都要浮屿 0.3.18-beta.1。更老的浮屿会拒收写了 `extends:` 的清单；读 `ctx.lifecycle` 会抛错，`?.` 和 `typeof` 挡不住。
 - `fuyu-plugin stats [文件夹或插件]`：看已上架插件的安装量、每个版本的下载量和占比；给了用户发来的错误记录（`--reports`）时再数错误。见 [命令行](cli.md#stats)。
+- 插件名规则收紧：`@` 后面和 `/` 后面两段各最多 127 个字符，只能用小写字母、数字、`-`、`.`、`_`，不能以 `.` 结尾，也不能再用 `~`。浮屿按这个名字建数据文件夹，以前不合规的名字能过 `check`，装上后却建不出文件夹。VS Code 扩展里的清单提示用同一条规则。报错编号是 `name`，见 [报错编号](errors.md#name)。
+- `fuyu-plugin check` 新增错误 `package`：`pack` 打不出安装包的问题（例如文件太大）在 `check` 时就报出来。见 [报错编号](errors.md#package)。
+- `fuyu-plugin dev --clean` 只删开发登记，不再动从市场或文件装的同名插件；没有开发登记时会说明。`dev` 重新构建失败时打出文件和行号。
+- 命令行报错更清楚：选项值写错时点名是哪个选项，退出码是 2（以前是 1）；没装 git、不在 git 仓库里、还没有提交，分开说明；Node 太旧时说明要 22.15 以上。
+- 带 BOM 的 `package.json` 能正常读，`upgrade` 改写时保留原来的缩进；`package.json` 里是 `null` 或数组时，各命令都报「must hold a JSON object」。
 - 测试版渠道：版本号带预发布标记（`1.3.0-beta.1`）的版本，用户可以在插件详情里按插件订阅；不订阅的用户不受影响。见 [发布插件](publish.md#预发布版和旧版浮屿)。
 - `fuyu-plugin/testing` 新增 `renderSlot(窗口入口, 选项)`：按浮屿窗口的装法跑窗口代码，把它注册的插槽组件画进 jsdom，测试里能查 DOM、点按钮、填输入框；给了 `createTestHost()` 的宿主时，`ctx.host.call` 和 `ctx.host.on` 连着真的宿主代码，不给时用 `calls` 回答。要在插件项目里装 `jsdom`。见 [测试插件](testing.md#测窗口组件)。
 - `fuyu-plugin preview --host`：在 `--watch` 之上，本机起一个只有假服务的插件宿主跑宿主部分，插件界面的 `ctx.host.call`、`ctx.host.on` 连着它；宿主要的服务由示例数据的 `services` 回答。见 [命令行](cli.md#preview)。
 - `preview` 和 `shots --matrix` 也画插件的独立窗口（`plugin-window.view/v1`，入口 `fuyu.client["plugin-window"]`），每个视图一个带标题条的小窗口。
 - 桌面组件（要浮屿 0.3.17-beta.6）：`desktop.widget/v1` 多了 `defaultDimensions`（新加卡片的初始尺寸）和 `defaultAnchor`（第一次停靠的位置）；组件 props 多了 `x`、`y`、`locked` 和 `requestBounds({ x?, y?, width?, height? })`，插件可以改自己的位置和尺寸，要在 `fuyu.permissions` 写新权限 `"desktop:bounds"`。卡片之间不会重叠，落点压到别的卡片时浮屿挪到最近的空位。见 [服务、接缝与插槽参考](services-and-slots.md)。
+- `clipboard/v1`（随下一个浮屿版本）：`history` 和 `image` 要在 `fuyu.permissions` 声明新权限 `"clipboard:read"`，并由用户在插件详情打开「读取剪贴板历史」；`pasteText` 要声明并打开 `"computer:control"`。没声明回 `permission-undeclared`，没打开回 `forbidden`，`error.data.permission` 写明缺哪个；`copyText` 不变。手动安装、未信任的插件不能读剪贴板历史，也不能用 `file-shelf/v1`。
+- `search/v1`（随下一个浮屿版本）：`catalog` 只给声明了 `"clipboard:read"` 且用户已打开的插件带剪贴板条目，`run` 剪贴板条目同样要这个授权；手动安装、未信任的插件用 `run` 只能跑自己的命令；接管 `search.sources/v1` 的插件也要这个授权才读得到剪贴板来源。
 
 ## 2.4.0
 

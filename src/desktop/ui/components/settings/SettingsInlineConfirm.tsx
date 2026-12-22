@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "../../i18n";
+import { isImeKey } from "../../lib/imeKey";
 import { SettingsLinkButton } from "./SettingsLinkButton";
 import "./SettingsInlineConfirm.css";
 
@@ -25,16 +26,36 @@ export function SettingsInlineConfirm({
   const common = useTranslation().common;
   const [confirming, setConfirming] = useState(false);
   const group = useRef<HTMLSpanElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const canceled = useRef(false);
   const leaving = useRef(0);
+
+  const cancel = () => {
+    canceled.current = true;
+    setConfirming(false);
+  };
+
+  useEffect(() => {
+    if (confirming) group.current?.querySelector("button")?.focus({ preventScroll: true });
+    else if (canceled.current) trigger.current?.focus({ preventScroll: true });
+    canceled.current = false;
+  }, [confirming]);
 
   useEffect(() => {
     if (!confirming) return;
     const outside = (event: PointerEvent) => {
       if (!(event.target instanceof Node && group.current?.contains(event.target))) setConfirming(false);
     };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || isImeKey(event)) return;
+      event.preventDefault();
+      cancel();
+    };
     document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("keydown", onKeyDown, true);
     return () => {
       document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("keydown", onKeyDown, true);
       window.clearTimeout(leaving.current);
     };
   }, [confirming]);
@@ -47,7 +68,7 @@ export function SettingsInlineConfirm({
 
   if (!confirming) {
     return (
-      <SettingsLinkButton tone={tone} disabled={disabled} onClick={() => setConfirming(true)}>
+      <SettingsLinkButton ref={trigger} tone={tone} disabled={disabled} onClick={() => setConfirming(true)}>
         {children}
       </SettingsLinkButton>
     );
@@ -64,11 +85,8 @@ export function SettingsInlineConfirm({
       onBlur={(event) => {
         if (event.relatedTarget && !(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setConfirming(false);
       }}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") setConfirming(false);
-      }}
     >
-      <SettingsLinkButton onClick={() => setConfirming(false)}>{cancelLabel ?? common.cancel}</SettingsLinkButton>
+      <SettingsLinkButton onClick={cancel}>{cancelLabel ?? common.cancel}</SettingsLinkButton>
       <SettingsLinkButton
         tone="danger"
         onClick={() => {

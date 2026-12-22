@@ -24,6 +24,10 @@ function declaredPermissions(entry) {
   return Array.isArray(entry.options?.permissions) ? entry.options.permissions : [];
 }
 
+export function pluginGrants(ctx, pluginId) {
+  return ctx.rust.call("systemControl.grantStatus", { pluginId }).catch(() => null);
+}
+
 export async function clipboardWriteAccess(ctx, caller) {
   const pluginId = typeof caller?.plugin === "string" && caller.plugin ? caller.plugin : null;
   if (!pluginId || caller?.window) return "forbidden";
@@ -37,7 +41,7 @@ export async function clipboardWriteAccess(ctx, caller) {
   }
   if (source === "manual" && entry.options?.trusted !== true && entry.options?.verified !== true) return "forbidden";
   if (!declaredPermissions(entry).includes(WRITE_PERMISSION)) return "undeclared";
-  const status = await ctx.rust.call("systemControl.grantStatus", { pluginId }).catch(() => null);
+  const status = await pluginGrants(ctx, pluginId);
   return status?.computer === true ? "allowed" : "denied";
 }
 

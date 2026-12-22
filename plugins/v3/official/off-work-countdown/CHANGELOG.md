@@ -1,5 +1,17 @@
 # 更新记录 · Changelog
 
+## 0.2.2
+
+- 修复节假日数据只在启动时获取的问题：启动时没网、浮屿一直开着跨到 11 月或新的一年、来年放假安排公布得晚，都会把节假日当成工作日；现在每 6 小时检查一次，来年还没公布时每天再看一次。
+- 修复上班时间改到午休之后（如 13:00–22:00）时，午休的开始和结束哪个都改不动的问题；午休没落在上班时间里时先按没有午休计算。
+- 修复设置里时间、日期、发薪日和月薪输入到一半就被改回原值的问题：现在输入的内容会留在框里，离开输入框后显示实际生效的值。
+- 停用或重载插件时，正在进行的节假日下载会一起取消，不再在日志里留下报错。
+
+- Fixed holiday data being fetched only at startup, so holidays counted as workdays after starting offline, after running into November or a new year, or when next year was announced late; it is now checked every 6 hours, and a year that is not announced yet is asked for again daily.
+- Fixed neither lunch field accepting a change once the shift started after the saved lunch (such as 13:00–22:00); while lunch does not fit inside the shift, the day is counted without a lunch break.
+- Fixed time, date, payday and salary fields in settings snapping back while you were still typing: what you type now stays, and leaving the field shows the value in use.
+- Turning the plugin off or reloading it now cancels a holiday download in progress instead of leaving an error in the log.
+
 ## 0.2.1
 
 - 优化倒计时刷新：收起条与下班气泡关闭时不再启动后台定时器，窗口隐藏时自动暂停按秒刷新。

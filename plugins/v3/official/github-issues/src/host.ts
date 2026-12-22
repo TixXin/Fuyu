@@ -149,11 +149,13 @@ export function apply(ctx: Context) {
     });
   }
 
+  const onlyHidden = (entry: CachedRepo) => entry.more && visibleItems(entry.items, settings).length === 0;
+
   async function refreshRepo(repo: string): Promise<void> {
     const key = queryKey(settings);
     let entry = cache.get(cacheKey(repo));
     if (!entry || entry.key !== key) {
-      entry = { key, items: [], more: false, etag: null, error: null, loaded: false, maxNumber: entry?.maxNumber ?? 0 };
+      entry = { key, items: [], more: false, etag: null, error: null, loaded: false, maxNumber: 0 };
       cache.set(cacheKey(repo), entry);
     }
     if (rateExhausted() && rate) {
@@ -161,7 +163,7 @@ export function apply(ctx: Context) {
       return;
     }
     try {
-      const answer = await fetchRepoIssues(repo, settings.sort, settings.labels, entry.etag);
+      const answer = await fetchRepoIssues(repo, settings.sort, settings.labels, onlyHidden(entry) ? null : entry.etag, settings.includePulls);
       if (answer.rate) rate = answer.rate;
       let current = repo;
       if (answer.moved) {
@@ -179,7 +181,7 @@ export function apply(ctx: Context) {
       }
       if (answer.status === 200 && answer.items) {
         const shown = visibleItems(answer.items, settings);
-        const fresh = entry.maxNumber > 0 ? shown.filter((item) => item.number > entry.maxNumber) : [];
+        const fresh = entry.loaded ? shown.filter((item) => item.number > entry.maxNumber) : [];
         entry.items = answer.items;
         entry.more = answer.more;
         entry.etag = answer.etag;
@@ -191,6 +193,8 @@ export function apply(ctx: Context) {
       }
       if (answer.status === 404) {
         entry.items = [];
+        entry.more = false;
+        entry.etag = null;
         entry.error = { kind: "notFound" };
         return;
       }
@@ -202,6 +206,16 @@ export function apply(ctx: Context) {
     } catch (error) {
       entry.error = { kind: "failed", message: error instanceof Error ? error.message : String(error) };
     }
+  }
+
+  async function refreshUntilCurrent(): Promise<IssuesState> {
+    let state: IssuesState;
+    let key: string;
+    do {
+      key = queryKey(settings);
+      state = await runRefresh();
+    } while (!disposed && (key !== queryKey(settings) || settings.repos.some((repo) => !cache.has(cacheKey(repo)))));
+    return state;
   }
 
   async function runRefresh(): Promise<IssuesState> {
@@ -231,7 +245,7 @@ export function apply(ctx: Context) {
   function refreshAll(soft = false): Promise<IssuesState> {
     if (running) return running;
     if (soft && Date.now() - lastRefresh < SOFT_REFRESH_MS) return Promise.resolve(snapshot());
-    running = runRefresh().finally(() => {
+    running = refreshUntilCurrent().finally(() => {
       running = null;
     });
     return running;
@@ -262,7 +276,8 @@ export function apply(ctx: Context) {
     settings = normalizeSettings({ ...settings, ...patch }, settings);
     persist();
     if (settings.refreshMinutes !== before.refreshMinutes) syncSchedule();
-    if (queryKey(settings) !== queryKey(before)) return refreshAll();
+    const missing = before.includePulls && !settings.includePulls && [...cache.values()].some(onlyHidden);
+    if (missing || queryKey(settings) !== queryKey(before)) return refreshAll();
     publish();
     return snapshot();
   });
@@ -270,9 +285,13 @@ export function apply(ctx: Context) {
   ctx.clients.handle(METHODS.addRepo, async (params?: { repo?: unknown }): Promise<AddRepoResult> => {
     const parsed = typeof params?.repo === "string" ? parseRepo(params.repo) : null;
     if (!parsed) return { ok: false, reason: "format" };
-    const baseRepos = settings.sample ? [] : settings.repos;
-    if (baseRepos.some((repo) => sameRepo(repo, parsed))) return { ok: false, reason: "duplicate" };
-    if (baseRepos.length >= MAX_REPOS) return { ok: false, reason: "full" };
+    const refusal = (candidate: string): AddRepoResult | null => {
+      const listed = settings.sample ? [] : settings.repos;
+      if (listed.some((repo) => sameRepo(repo, candidate))) return { ok: false, reason: "duplicate" };
+      return listed.length >= MAX_REPOS ? { ok: false, reason: "full" } : null;
+    };
+    const early = refusal(parsed);
+    if (early) return early;
     let info;
     try {
       info = await fetchRepoInfo(parsed);
@@ -284,8 +303,9 @@ export function apply(ctx: Context) {
     if (isRateLimited(info.status, rate)) return { ok: false, reason: "rate" };
     if (info.status !== 200) return { ok: false, reason: "failed", message: info.errorMessage ?? `HTTP ${info.status}` };
     const repo = info.fullName && parseRepo(info.fullName) ? info.fullName : parsed;
-    if (baseRepos.some((item) => sameRepo(item, repo))) return { ok: false, reason: "duplicate" };
-    settings = { ...settings, repos: [...baseRepos, repo], sample: false };
+    const late = refusal(repo);
+    if (late) return late;
+    settings = { ...settings, repos: [...(settings.sample ? [] : settings.repos), repo], sample: false };
     persist();
     syncSchedule();
     publish();

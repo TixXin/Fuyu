@@ -79,9 +79,7 @@ export type ErrorCode =
   | "ccConnect.allowFrom"
   | "ccConnect.feishuRunning"
   | "ccConnect.feishuUnfinished"
-  | "ccConnect.tag"
   | "ccConnect.asset"
-  | "ccConnect.checksumMissing"
   | "ccConnect.checksum"
   | "ccConnect.arch"
   | "ccConnect.zip"
@@ -89,6 +87,8 @@ export type ErrorCode =
   | "ccConnect.zipLarge"
   | "ccConnect.unpack"
   | "ccConnect.notAt"
+  | "ccConnect.networkPath"
+  | "ccConnect.newer"
   | "ccConnect.notFound"
   | "ccConnect.notFoundRun"
   | "ccConnect.notDownloaded"
@@ -207,6 +207,7 @@ export type ErrorCode =
   | "translation.tooLong"
   | "translation.direction"
   | "translation.noKey"
+  | "translation.keyAddressChanged"
   | "translation.status"
   | "planUsage.key"
   | "relayBalance.provider"
@@ -342,6 +343,8 @@ export type ErrorCode =
   | "quickLaunch.target"
   | "quickLaunch.failed"
   | "quickLaunch.notApp"
+  | "quickLaunch.network"
+  | "quickLaunch.tempFolder"
   | "systemLevels.audioOutput"
   | "systemLevels.volume"
   | "systemLevels.brightness"
@@ -581,9 +584,7 @@ export const zhCN: ErrorsText = {
     "ccConnect.allowFrom": "请填写你自己的用户 ID（多个用英文逗号隔开），不然谁找到机器人都能用这台电脑。",
     "ccConnect.feishuRunning": "飞书扫码已经在进行了。",
     "ccConnect.feishuUnfinished": "飞书扫码没有完成。",
-    "ccConnect.tag": ({ tag }) => `cc-connect 的版本号不对：${tag}`,
     "ccConnect.asset": ({ tag, name }) => `cc-connect ${tag} 没有发布 ${name}。`,
-    "ccConnect.checksumMissing": ({ name }) => `checksums.txt 里没有 ${name}。`,
     "ccConnect.checksum": "下载的 cc-connect 和发布的校验值对不上，已丢弃。",
     "ccConnect.arch": ({ arch }) => `cc-connect 没有 ${arch} 版的程序。`,
     "ccConnect.zip": "cc-connect 的压缩包读不了。",
@@ -591,6 +592,8 @@ export const zhCN: ErrorsText = {
     "ccConnect.zipLarge": "cc-connect 的程序大得不正常，已放弃。",
     "ccConnect.unpack": "解压 cc-connect 失败。",
     "ccConnect.notAt": ({ path }) => `找不到 cc-connect 程序：${path}`,
+    "ccConnect.networkPath": ({ path }) => `cc-connect 需要放在这台电脑上，不能用网络共享里的程序：${path}`,
+    "ccConnect.newer": ({ version, path, pinned }) => `已经装了更新的 cc-connect ${version}（${path}），没有换成 ${pinned}。要用它，就把填写的 cc-connect 路径清空，或改成这个位置。`,
     "ccConnect.notFound": "找不到 cc-connect 程序，请在插件里填写它的路径。",
     "ccConnect.notFoundRun": "找不到 cc-connect 程序，请先下载或填写路径。",
     "ccConnect.notDownloaded": "找不到 cc-connect 程序，请先下载。",
@@ -709,6 +712,7 @@ export const zhCN: ErrorsText = {
     "translation.tooLong": ({ max }) => `单次最多翻译 ${max} 个字符。`,
     "translation.direction": "不支持的翻译方向。",
     "translation.noKey": ({ service }) => `请先配置${service}的 API 密钥。`,
+    "translation.keyAddressChanged": ({ service, origin }) => `${service}的地址改成了 ${origin}，和保存 API 密钥时的不一样。为了不把密钥发到别处，请在「设置 > AI 服务」里重新填一次密钥。`,
     "translation.status": ({ service, status }) => `${service} 返回 HTTP ${status}，请检查密钥、模型名称或额度。`,
     "planUsage.key": "API Key 格式不对。",
     "relayBalance.provider": "不认识这个中转站。",
@@ -844,6 +848,8 @@ export const zhCN: ErrorsText = {
     "quickLaunch.target": "不认识这个快捷启动项。",
     "quickLaunch.failed": "没能打开这个程序。",
     "quickLaunch.notApp": "这不是能打开的应用，可能已经卸载或移走了。",
+    "quickLaunch.network": "这个程序在网络共享里，能改那个共享的人都能换掉它。只有你自己能从快捷启动里打开它，插件不能。",
+    "quickLaunch.tempFolder": "这个程序在系统的临时文件夹里，任何下载或程序都能往那里放文件，所以浮屿不打开它。把它移到别的文件夹，再重新添加。",
     "systemLevels.audioOutput": "没能切换音频输出设备。",
     "systemLevels.volume": "没能调整系统音量。",
     "systemLevels.brightness": "没能调整屏幕亮度。",
@@ -1080,9 +1086,7 @@ export const en: ErrorsText = {
     "ccConnect.allowFrom": "Fill in your own user ID (several separated by commas), or anyone who finds the bot can use this computer.",
     "ccConnect.feishuRunning": "A Feishu QR setup is already running.",
     "ccConnect.feishuUnfinished": "The Feishu QR setup did not finish.",
-    "ccConnect.tag": ({ tag }) => `cc-connect's version tag is not valid: ${tag}`,
     "ccConnect.asset": ({ tag, name }) => `cc-connect ${tag} has no ${name}.`,
-    "ccConnect.checksumMissing": ({ name }) => `checksums.txt does not list ${name}.`,
     "ccConnect.checksum": "The downloaded cc-connect does not match the release's checksum; it was thrown away.",
     "ccConnect.arch": ({ arch }) => `cc-connect has no build for ${arch}.`,
     "ccConnect.zip": "Could not read the cc-connect package.",
@@ -1090,6 +1094,8 @@ export const en: ErrorsText = {
     "ccConnect.zipLarge": "The cc-connect program is unusually large; gave up.",
     "ccConnect.unpack": "Could not unpack cc-connect.",
     "ccConnect.notAt": ({ path }) => `cc-connect is not at ${path}`,
+    "ccConnect.networkPath": ({ path }) => `cc-connect has to be on this computer, not on a network share: ${path}`,
+    "ccConnect.newer": ({ version, path, pinned }) => `A newer cc-connect ${version} is already installed at ${path}, so it was not replaced by ${pinned}. To use it, clear the cc-connect path you filled in, or point it there.`,
     "ccConnect.notFound": "cc-connect was not found; fill in its path in the plugin's settings.",
     "ccConnect.notFoundRun": "cc-connect was not found; download it or fill in its path first.",
     "ccConnect.notDownloaded": "cc-connect was not found; download it first.",
@@ -1208,6 +1214,7 @@ export const en: ErrorsText = {
     "translation.tooLong": ({ max }) => `At most ${max} characters at a time.`,
     "translation.direction": "Unsupported translation direction.",
     "translation.noKey": ({ service }) => `Set up the API key for ${service} first.`,
+    "translation.keyAddressChanged": ({ service, origin }) => `The address of ${service} changed to ${origin} since its API key was saved. To keep the key from going elsewhere, enter it again in Settings > AI services.`,
     "translation.status": ({ service, status }) => `${service} answered HTTP ${status}; check the key, the model name or the quota.`,
     "planUsage.key": "That does not look like an API key.",
     "relayBalance.provider": "That relay is not supported.",
@@ -1343,6 +1350,8 @@ export const en: ErrorsText = {
     "quickLaunch.target": "Unknown quick launch item.",
     "quickLaunch.failed": "Could not open the program.",
     "quickLaunch.notApp": "This isn't an app that can be opened. It may have been uninstalled or moved.",
+    "quickLaunch.network": "This program is on a network share, where anyone who can change that share can replace it. Only you can open it, from quick launch; plugins cannot.",
+    "quickLaunch.tempFolder": "This program is in the system's temporary folder, where any download or program can leave files, so Fuyu does not open it. Move it to another folder and add it again.",
     "systemLevels.audioOutput": "Could not switch the audio output device.",
     "systemLevels.volume": "Could not change the system volume.",
     "systemLevels.brightness": "Could not change the screen brightness.",

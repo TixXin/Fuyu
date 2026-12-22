@@ -10,6 +10,7 @@ export const PERMISSION_REVIEWS = [
   ["windows:write", "声明了窗口管理权限（windows:write），用户打开后可移动、缩放、最小化和分屏其他应用的窗口", "windows-write"],
   ["windows:above-fullscreen", "声明了全屏上浮窗口权限（windows:above-fullscreen），窗口可覆盖在全屏应用之上显示，需核实合理性", "windows-above-fullscreen"],
   ["clipboard:rich", "声明了富剪贴板历史读取权限（clipboard:rich），可读取剪贴板文件列表、HTML 片段与来源应用元数据，需核实合理性", "clipboard-rich"],
+  ["clipboard:read", "声明了读取剪贴板历史权限（clipboard:read），用户打开后可读取最近复制的文字和图片（判成密钥或带隐私标记的条目只给打码预览）；插件说明里要写明为什么需要它", "clipboard-read"],
   ["capture:screen", "声明了屏幕捕获权限（capture:screen），用户打开后可读取显示器与窗口几何并抓取屏幕像素；插件说明里要写明为什么需要它", "capture-screen"],
   ["ocr:read", "声明了本地 OCR 与二维码识别权限（ocr:read），可对传入图片或本地图片路径运行文字与二维码识别", "ocr-read"],
   ["drag:files", "声明了原生文件拖出权限（drag:files），用户打开后可从当前窗口向系统其他应用发起文件拖拽；插件说明里要写明为什么需要它", "drag-files"],

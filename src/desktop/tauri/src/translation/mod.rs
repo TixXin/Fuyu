@@ -3,12 +3,15 @@ pub(crate) mod ask;
 mod background;
 #[cfg_attr(target_os = "macos", path = "hotkey_macos.rs")]
 mod hotkey;
+mod key_origins;
 #[cfg_attr(target_os = "macos", path = "placement_macos.rs")]
 mod placement;
 pub(crate) mod local_models;
 pub(crate) mod provider_models;
 pub(crate) mod rewrite;
 pub(crate) mod selection;
+#[cfg(windows)]
+mod selection_clipboard;
 #[cfg(test)]
 mod tests;
 
@@ -74,6 +77,14 @@ impl KernelHooks for ShellHooks {
 
     fn translation_address(&self) -> Result<Option<String>, UserError> {
         address::read()
+    }
+
+    fn translation_key_origins(&self) -> Result<Vec<String>, UserError> {
+        key_origins::read()
+    }
+
+    fn approve_translation_key_origin(&self, origin: &str) -> Result<(), UserError> {
+        key_origins::approve(origin)
     }
 }
 
@@ -332,17 +343,29 @@ pub async fn save_translation_secret(secret: String, provider: Option<String>) -
     if secret.is_empty() || secret.len() > 2_000 {
         return Err(UserError::new("translation.key", "Enter a valid API key."));
     }
-    tauri::async_runtime::spawn_blocking(move || secret_store::write(provider, &secret))
-        .await
-        .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
+    tauri::async_runtime::spawn_blocking(move || {
+        secret_store::write(provider, &secret)?;
+        if provider.id == "custom" {
+            key_origins::reset_to(address::read()?.as_deref())?;
+        }
+        Ok::<(), UserError>(())
+    })
+    .await
+    .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }
 
 #[tauri::command]
 pub async fn delete_translation_secret(provider: Option<String>) -> Result<(), UserError> {
     let provider = find_provider(provider.as_deref())?;
-    tauri::async_runtime::spawn_blocking(move || secret_store::delete(provider))
-        .await
-        .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
+    tauri::async_runtime::spawn_blocking(move || {
+        secret_store::delete(provider)?;
+        if provider.id == "custom" {
+            key_origins::reset_to(None)?;
+        }
+        Ok::<(), UserError>(())
+    })
+    .await
+    .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }
 
 #[tauri::command]

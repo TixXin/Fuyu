@@ -370,7 +370,7 @@ async function runChecks() {
       otpAction!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
       otpAction!.click();
     });
-    await waitFor(() => commands.some((entry) => entry.command === "copy_message_text" && entry.args.text === "904812") && state.mode === "collapsed", "复制验证码后自动收起");
+    await waitFor(() => commands.some((entry) => entry.command === "copy_concealed_text" && entry.args.text === "904812") && state.mode === "collapsed", "复制验证码后自动收起");
     check(rows().length === 0, "点到达面板复制验证码后移除提醒并收起");
 
     results.textContent = messages.join("\n");

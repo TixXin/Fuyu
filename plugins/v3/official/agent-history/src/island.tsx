@@ -2,7 +2,7 @@ import type { Context } from "@fuyu/plugin-base";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { providerLabel } from "./agents.ts";
 import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
-import { dayKey, groupByDay, matchesQuery, type HistoryRecord } from "./model.ts";
+import { dayKey, daysBefore, groupByDay, matchesQuery, type HistoryRecord } from "./model.ts";
 import { PAGE_TITLE, text } from "./text.ts";
 import { useHistory } from "./useHistory.ts";
 import "./styles.css";
@@ -24,7 +24,7 @@ function clock(ms: number): string {
 
 function dayLabel(day: string, now: number): string {
   if (day === dayKey(now)) return text.today;
-  if (day === dayKey(now - 86_400_000)) return text.yesterday;
+  if (day === daysBefore(now, 1)) return text.yesterday;
   return day;
 }
 
@@ -57,7 +57,7 @@ export default function apply(ctx: Context) {
 
   function HistoryPage() {
     useSyncExternalStore(onLocaleChange, currentLocale);
-    const { state, ready, error, focus } = useHistory(ctx);
+    const { state, ready, error, load, focus } = useHistory(ctx);
     const [query, setQuery] = useState("");
     const [provider, setProvider] = useState("");
     const [note, setNote] = useState<string | null>(null);
@@ -78,7 +78,20 @@ export default function apply(ctx: Context) {
       );
     };
 
-    if (!ready) return <div className="fuyu-ah" />;
+    if (!ready) {
+      return (
+        <div className="fuyu-ah">
+          {error && (
+            <div className="fuyu-ah__toolbar">
+              <p className="fuyu-ah__note is-warn">{text.loadFail}</p>
+              <button type="button" className="fuyu-ah__btn" title={error} onClick={load}>
+                {text.retry}
+              </button>
+            </div>
+          )}
+        </div>
+      );
+    }
     const off = state.settings.retentionDays === 0;
     const now = state.at;
     return (

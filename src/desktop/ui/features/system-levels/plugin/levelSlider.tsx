@@ -17,10 +17,12 @@ const clamp = (level: number) => Math.min(1, Math.max(0, level));
 
 export function LevelSlider({ level, label, title, settable, sendEveryMs, muted, onLevel, onSend, onDragging, children }: LevelSliderProps) {
   const sent = useRef(0);
+  const dragged = useRef<number | null>(null);
   const active = settable && level !== null;
   const percent = Math.round((level ?? 0) * 100);
   const change = (next: number, force = false) => {
     const value = clamp(next);
+    dragged.current = value;
     onLevel(value);
     const now = Date.now();
     if (!force && now - sent.current < sendEveryMs) return;
@@ -44,6 +46,11 @@ export function LevelSlider({ level, label, title, settable, sendEveryMs, muted,
   const onPointerEnd = (event: PointerEvent<HTMLElement>) => {
     if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
     change(levelAt(event), true);
+    onDragging?.(false);
+  };
+  const onPointerCancel = (event: PointerEvent<HTMLElement>) => {
+    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+    if (dragged.current !== null) change(dragged.current, true);
     onDragging?.(false);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
@@ -76,7 +83,7 @@ export function LevelSlider({ level, label, title, settable, sendEveryMs, muted,
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerEnd}
-      onPointerCancel={onPointerEnd}
+      onPointerCancel={onPointerCancel}
       onKeyDown={onKeyDown}
     >
       <b style={{ height: `${percent}%` }} />

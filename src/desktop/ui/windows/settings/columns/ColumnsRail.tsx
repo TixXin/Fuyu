@@ -1,5 +1,6 @@
 import { Bell, Bot, Info, Keyboard, LayoutGrid, ListRestart, RectangleHorizontal, Search, SlidersHorizontal, X, type LucideIcon } from "lucide-react";
 import { useTranslation } from "../../../i18n";
+import { isImeKey } from "../../../lib/imeKey";
 import type { ColumnsArea, ColumnsAreaId } from "./columnsNav";
 
 const AREA_ICONS: Record<ColumnsAreaId, LucideIcon> = {
@@ -62,7 +63,7 @@ export function ColumnsRail({ areas, active, compact, query, changedCount, unrea
             aria-label={s.categories.search.placeholder}
             onChange={(event) => onQuery(event.currentTarget.value)}
             onKeyDown={(event) => {
-              if (event.key !== "Escape" || query === "") return;
+              if (event.key !== "Escape" || query === "" || isImeKey(event)) return;
               event.stopPropagation();
               event.preventDefault();
               onQuery("");

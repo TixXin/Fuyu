@@ -22,3 +22,20 @@ export function takeHoverOpenConfirmation(pressedAt: number | null): boolean {
   hoverOpenedAt = null;
   return confirmed;
 }
+
+export function createHoverOpenPress() {
+  let confirms = false;
+  return {
+    pressed(at: number | null) {
+      confirms = at !== null && takeHoverOpenConfirmation(at);
+    },
+    reset() {
+      confirms = false;
+    },
+    blankClickConfirmsOpen() {
+      const confirmed = confirms;
+      confirms = false;
+      return confirmed;
+    },
+  };
+}

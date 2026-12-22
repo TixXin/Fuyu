@@ -3,6 +3,7 @@ import { diagnosticErrors } from "./diagnosticErrors.ts";
 import { ensureDevice, ensureIdentity } from "./identity.ts";
 import type { PairedDesktop } from "./pairStore.ts";
 import { resumeLog } from "./resumeLog.ts";
+import { cleartextAllowed } from "./localCleartext.ts";
 import { applyLinkSettings, reachableFrom, relayErrorKey, type LinkSettings } from "./selfHost.ts";
 
 const RETRY_MS = [0, 1000, 3000, 8000, 15000, 30000];
@@ -82,7 +83,8 @@ function readRelay(value: unknown, fallback: RelayEndpoint | null): RelayEndpoin
 
 export function candidatesOf(endpoints: Endpoints, settings: LinkSettings, network: NetworkType, last?: LastLink) {
   const page = (globalThis as { location?: { protocol?: string } }).location?.protocol;
-  return orderCandidates(candidatesFor(reachableFrom(applyLinkSettings(endpoints, settings), page)), { network, last });
+  const candidates = candidatesFor(reachableFrom(applyLinkSettings(endpoints, settings), page)).filter((candidate) => cleartextAllowed(candidate.url));
+  return orderCandidates(candidates, { network, last });
 }
 
 export class DesktopLink {

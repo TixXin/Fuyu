@@ -58,6 +58,8 @@ export type SettingsAgentText = {
   remoteFetchedAt: (time: string, sessions: number) => string;
   remoteFailed: (reason: string) => string;
   remoteApprovalFailed: (reason: string) => string;
+  remoteOpensslMissing: string;
+  remoteHooksOutdated: string;
   remoteRemove: (name: string) => string;
   remoteAdd: string;
   remoteAddHint: string;
@@ -171,6 +173,15 @@ export type SettingsAgentText = {
   usageReading: string;
   usageNone: string;
   usageNoRead: (names: string[]) => string;
+  claudeGap: {
+    line: (reason: string) => string;
+    reasons: Record<"signIn" | "offline" | "failed" | "expired" | "noData", string>;
+    copy: string;
+    copied: string;
+    copyFailed: string;
+    recheck: string;
+    checking: string;
+  };
   usagePlanTag: string;
   usageCreditTag: string;
   usageProviders: string;
@@ -492,6 +503,8 @@ export const zhCN: SettingsAgentText = {
   remoteFetchedAt: (time, sessions) => `${time} 读取 · ${sessions} 个会话`,
   remoteFailed: (reason) => `读取失败：${reason}`,
   remoteApprovalFailed: (reason) => `审批卡片收不到这台电脑的请求，会在它的终端里确认：${reason}`,
+  remoteOpensslMissing: "这台电脑上找不到 openssl，审批会留在它的终端里确认。装上 openssl 后点「立即刷新」。",
+  remoteHooksOutdated: "这台电脑上的审批钩子是旧版。在「连接状态」里点「全部重新连接」，再重开那边的会话。",
   remoteRemove: (name) => `删除「${name}」`,
   remoteAdd: "添加主机",
   remoteAddHint: "存在浮屿自己的配置里，不会改 ~/.ssh/config。需要跳板机、指定密钥这类设置时，写进 ~/.ssh/config 更合适。",
@@ -612,6 +625,21 @@ export const zhCN: SettingsAgentText = {
   usageReading: "正在读取额度…",
   usageNone: "这台电脑上开着的 Agent 都还读不到额度",
   usageNoRead: (names) => `现在读不到额度（没登录、没数据或数据已过期），不占位置：${names.join("、")}`,
+  claudeGap: {
+    line: (reason) => `Claude Code 额度：${reason}`,
+    reasons: {
+      signIn: "命令行还没登录订阅账号。在终端运行下面这条命令，登录后这里会自己恢复；Claude 桌面应用的登录不能共用。提示找不到命令时，先装 Claude Code 命令行",
+      offline: "连不上 Anthropic，断网或代理不通；网络恢复后会自动再试",
+      failed: "这次没读到额度，稍后自动再试",
+      expired: "上次的额度已经过了重置时间，正在等新的；在终端的 Claude Code 里对话一次就会更新",
+      noData: "还没有额度数据。在终端的 Claude Code 里对话一次就有，也可以在用量环里打开「额度旧了时补查一次」",
+    },
+    copy: "复制命令",
+    copied: "已复制",
+    copyFailed: "没复制成功",
+    recheck: "重新检测",
+    checking: "检测中…",
+  },
   usagePlanTag: "套餐",
   usageCreditTag: "积分/余额",
   usageProviders: "显示哪家",
@@ -940,6 +968,8 @@ export const en: SettingsAgentText = {
   remoteFetchedAt: (time, sessions) => `Read at ${time} · ${sessions === 1 ? "1 session" : `${sessions} sessions`}`,
   remoteFailed: (reason) => `Failed: ${reason}`,
   remoteApprovalFailed: (reason) => `Approvals from here cannot reach the island's cards and are asked in its terminal: ${reason}`,
+  remoteOpensslMissing: "openssl was not found on this computer, so approvals are asked in its terminal. Install openssl, then click Refresh now.",
+  remoteHooksOutdated: "The approval hooks on this computer are outdated. Click Reconnect all in Connection status, then restart the sessions there.",
   remoteRemove: (name) => `Remove ${name}`,
   remoteAdd: "Add host",
   remoteAddHint: "Kept in the island's own settings; ~/.ssh/config is not changed. For jump hosts or a particular key, ~/.ssh/config is the better place.",
@@ -1060,6 +1090,21 @@ export const en: SettingsAgentText = {
   usageReading: "Reading usage…",
   usageNone: "None of the agents turned on for this computer has usage to read yet",
   usageNoRead: (names) => `No usage to read right now (signed out, no data or out of date), so not shown: ${names.join(", ")}`,
+  claudeGap: {
+    line: (reason) => `Claude Code: ${reason}`,
+    reasons: {
+      signIn: "the command line is not signed in to a Claude plan. Run the command below in a terminal and the usage comes back here on its own; the Claude desktop app's sign-in can't be shared. If the command isn't found, install the Claude Code command line first",
+      offline: "can't reach Anthropic, because the network is down or the proxy isn't working; it tries again once you are back online",
+      failed: "couldn't read the usage this time; trying again later",
+      expired: "the last reading is past its reset time; one reply from Claude Code in a terminal updates it",
+      noData: "no usage data yet. One reply from Claude Code in a terminal brings it in, or turn on \"check once when usage goes stale\" under the usage rings",
+    },
+    copy: "Copy command",
+    copied: "Copied",
+    copyFailed: "Couldn't copy",
+    recheck: "Check again",
+    checking: "Checking…",
+  },
   usagePlanTag: "plan",
   usageCreditTag: "credits",
   usageProviders: "Show usage for",

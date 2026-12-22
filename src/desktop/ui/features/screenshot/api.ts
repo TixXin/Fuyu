@@ -59,6 +59,20 @@ export function screenshotOverlayReady(session: number) {
   return invoke<void>("screenshot_overlay_ready", { session });
 }
 
+export const SCREENSHOT_ESCAPE_CONFIRM_EVENT = "screenshot-escape-confirm";
+
+export function reportScreenshotUnsaved(session: number, unsaved: boolean) {
+  return invoke<void>("screenshot_overlay_unsaved", { session, unsaved });
+}
+
+export function anyScreenshotUnsaved(session: number) {
+  return invoke<boolean>("screenshot_any_unsaved", { session });
+}
+
+export function listenEscapeConfirm(handler: EventCallback<number>) {
+  return getCurrentWebviewWindow().listen<number>(SCREENSHOT_ESCAPE_CONFIRM_EVENT, handler);
+}
+
 export function screenshotOverlayPointerLeft() {
   return invoke<void>("screenshot_overlay_pointer_left");
 }
@@ -115,8 +129,8 @@ export function finishScreenshot(selection: PixelRect, patch: ScreenshotPatch | 
   return invoke<string | null>("screenshot_finish", patch ? rawBytes(patch.image) : new Uint8Array(0), { headers });
 }
 
-export function cancelScreenshot() {
-  return invoke<void>("screenshot_cancel");
+export function cancelScreenshot(session: number) {
+  return invoke<void>("screenshot_cancel", { session });
 }
 
 export const SCREENSHOT_LONG_EVENT = "screenshot-long";

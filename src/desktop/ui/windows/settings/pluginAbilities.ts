@@ -35,6 +35,7 @@ const BY_PERMISSION = new Map<string, readonly PluginAbility[]>([
   ["windows:read", ["windows"]],
   ["windows:write", ["arrangeWindows"]],
   ["clipboard:rich", ["clipboard"]],
+  ["clipboard:read", ["clipboard"]],
   ["capture:screen", ["screenCapture"]],
   ["ocr:read", ["ocr"]],
   ["drag:files", ["dragFiles"]],

@@ -139,6 +139,41 @@ pub fn write_transient_text(text: &str) -> bool {
     })
 }
 
+fn concealed_item(text: &str) -> Option<Retained<AnyObject>> {
+    let class = AnyClass::get(c"NSPasteboardItem")?;
+    let item: Retained<AnyObject> = unsafe { msg_send![class, new] };
+    let empty = NSData::new();
+    let marked = PRIVATE_TYPES[..2].iter().all(|kind| unsafe { msg_send![&*item, setData: &*empty, forType: &*NSString::from_str(kind)] });
+    let filled: bool = marked && unsafe { msg_send![&*item, setString: &*NSString::from_str(text), forType: &*NSString::from_str(TEXT_TYPE)] };
+    filled.then_some(item)
+}
+
+fn replace_or_clear(clear: impl Fn(), write: impl FnOnce() -> bool) -> bool {
+    clear();
+    let written = write();
+    if !written {
+        clear();
+    }
+    written
+}
+
+fn write_concealed_to(board: &NSPasteboard, text: &str) -> bool {
+    let Some(item) = concealed_item(text) else {
+        return false;
+    };
+    let items = NSArray::from_retained_slice(&[item]);
+    replace_or_clear(
+        || {
+            board.clearContents();
+        },
+        || unsafe { msg_send![board, writeObjects: &*items] },
+    )
+}
+
+pub fn write_concealed_text(text: &str) -> bool {
+    autoreleasepool(|_| general_pasteboard().is_some_and(|board| write_concealed_to(&board, text)))
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SavedContents {
     items: Vec<Vec<(String, Vec<u8>)>>,
@@ -220,7 +255,38 @@ pub fn transform(text: &str, transform: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{change_count, transform, types};
+    use super::{change_count, replace_or_clear, transform, types, write_concealed_to, PRIVATE_TYPES, TEXT_TYPE};
+    use objc2::{msg_send, rc::Retained, ClassType};
+    use objc2_app_kit::NSPasteboard;
+    use objc2_foundation::NSString;
+    use std::cell::RefCell;
+
+    #[test]
+    fn concealed_text_and_its_markers_land_together_on_one_item() {
+        let board: Retained<NSPasteboard> = unsafe { msg_send![NSPasteboard::class(), pasteboardWithUniqueName] };
+        assert!(write_concealed_to(&board, "482913"));
+        let kinds: Vec<String> = board.types().map(|kinds| kinds.iter().map(|kind| kind.to_string()).collect()).unwrap_or_default();
+        for kind in [TEXT_TYPE, PRIVATE_TYPES[0], PRIVATE_TYPES[1]] {
+            assert!(kinds.iter().any(|seen| seen == kind), "{kind} is missing from {kinds:?}");
+        }
+        let text = board.stringForType(&NSString::from_str(TEXT_TYPE)).map(|text| text.to_string());
+        let _: () = unsafe { msg_send![&*board, releaseGlobally] };
+        assert_eq!(text.as_deref(), Some("482913"));
+    }
+
+    #[test]
+    fn a_failed_concealed_write_leaves_nothing_on_the_board() {
+        let board = RefCell::new("old".to_string());
+        let written = replace_or_clear(
+            || board.borrow_mut().clear(),
+            || {
+                board.borrow_mut().push_str("482913");
+                false
+            },
+        );
+        assert!(!written);
+        assert_eq!(*board.borrow(), "");
+    }
 
     #[test]
     fn pasteboard_reads_and_transform_work_off_main_thread() {

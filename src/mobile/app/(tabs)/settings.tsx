@@ -24,6 +24,7 @@ import { LanguageCard } from "../../src/ui/settings/LanguageCard.tsx";
 import { LicensesModal } from "../../src/ui/settings/LicensesModal.tsx";
 import { LinkModeCard } from "../../src/ui/settings/LinkModeCard.tsx";
 import { PickerSheet } from "../../src/ui/settings/PickerSheet.tsx";
+import { ScreenGuardRow } from "../../src/ui/settings/ScreenGuardRow.tsx";
 import { SettingsHero } from "../../src/ui/settings/SettingsHero.tsx";
 import { SettingsDivider, SettingsGroup, SettingsRow } from "../../src/ui/settings/SettingsRow.tsx";
 import { UpdateCheckRow } from "../../src/ui/settings/UpdateCheckRow.tsx";
@@ -145,6 +146,7 @@ export default function SettingsScreen() {
 
         <SettingsGroup title={t("settingsSectionPersonalize")}>
           <BiometricApprovalCard embedded />
+          <ScreenGuardRow />
           <SettingsRow
             triggerRef={jellyTriggerRef}
             lead={

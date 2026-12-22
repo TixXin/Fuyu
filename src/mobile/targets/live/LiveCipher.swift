@@ -21,6 +21,23 @@ struct LiveDecodedPayload: Codable, Hashable {
   let open: LiveOpenTarget?
 }
 
+struct LiveKeyring: Decodable {
+  struct Desktop: Decodable {
+    let id: String
+    let key: String
+  }
+
+  let deviceId: String
+  let desktops: [Desktop]
+
+  func key(for desktopId: String) -> SymmetricKey? {
+    guard let text = desktops.first(where: { $0.id == desktopId })?.key,
+      let bytes = LiveCipher.data(base64Url: text), bytes.count == 32
+    else { return nil }
+    return SymmetricKey(data: bytes)
+  }
+}
+
 enum LiveCipher {
   static let version = 1
   static let maxAgeMilliseconds = 30.0 * 60 * 1000
@@ -31,17 +48,6 @@ enum LiveCipher {
     var value = text.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
     while value.count % 4 != 0 { value.append("=") }
     return Data(base64Encoded: value)
-  }
-
-  static func deriveKey(privateScalar: Data, peerPublicKey: Data) throws -> SymmetricKey {
-    let own = try P256.KeyAgreement.PrivateKey(rawRepresentation: privateScalar)
-    let peer = try P256.KeyAgreement.PublicKey(x963Representation: peerPublicKey)
-    return try own.sharedSecretFromKeyAgreement(with: peer).hkdfDerivedSymmetricKey(
-      using: SHA256.self,
-      salt: Data(),
-      sharedInfo: Data("fuyu-mobile/v1 push".utf8),
-      outputByteCount: 32
-    )
   }
 
   static func open(_ envelope: LiveEnvelopeData, key: SymmetricKey, deviceId: String, now: Double = Date().timeIntervalSince1970 * 1000) -> LiveDecodedPayload? {
@@ -80,21 +86,6 @@ enum LiveCipher {
 }
 
 struct LiveKeyStore {
-  private struct Identity: Decodable {
-    struct PrivateKey: Decodable { let d: String }
-    let privateJwk: PrivateKey
-  }
-
-  private struct Device: Decodable { let id: String }
-
-  private struct Paired: Decodable {
-    struct Desktop: Decodable {
-      let id: String
-      let publicKey: String
-    }
-    let desktop: Desktop
-  }
-
   private let group: String
 
   init?(bundle: Bundle = .main) {
@@ -103,15 +94,11 @@ struct LiveKeyStore {
   }
 
   func key(for desktopId: String) -> (key: SymmetricKey, deviceId: String)? {
-    guard let identity = json(Identity.self, "fuyu.identity.v1"),
-      let device = json(Device.self, "fuyu.device.v1"),
-      let paired = json([Paired].self, "fuyu.paired.v2"),
-      let desktop = paired.first(where: { $0.desktop.id == desktopId })?.desktop,
-      let scalar = LiveCipher.data(base64Url: identity.privateJwk.d),
-      let publicKey = LiveCipher.data(base64Url: desktop.publicKey),
-      let key = try? LiveCipher.deriveKey(privateScalar: scalar, peerPublicKey: publicKey)
+    guard let data = read(service: "fuyu.push", account: "keys"),
+      let ring = try? JSONDecoder().decode(LiveKeyring.self, from: data),
+      let key = ring.key(for: desktopId)
     else { return nil }
-    return (key, device.id)
+    return (key, ring.deviceId)
   }
 
   private func read(service: String, account: String) -> Data? {
@@ -126,11 +113,6 @@ struct LiveKeyStore {
     var item: CFTypeRef?
     guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess else { return nil }
     return item as? Data
-  }
-
-  private func json<T: Decodable>(_ type: T.Type, _ key: String) -> T? {
-    guard let data = read(service: "app:no-auth", account: key) else { return nil }
-    return try? JSONDecoder().decode(type, from: data)
   }
 }
 

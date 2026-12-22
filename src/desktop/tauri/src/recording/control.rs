@@ -123,6 +123,21 @@ fn restore_own_windows(app: &AppHandle) {
     crate::clipboard_history::restore_capture_protection(app);
 }
 
+#[cfg(windows)]
+fn finish_when_it_ends(app: &AppHandle, mut recording: Recording) -> Recording {
+    let run = RUN.load(Ordering::SeqCst);
+    if let Some(ended) = recording.take_ended() {
+        let app = app.clone();
+        std::thread::spawn(move || {
+            let _ = ended.recv();
+            if RUN.compare_exchange(run, run + 1, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+                let _ = stop_active(&app);
+            }
+        });
+    }
+    recording
+}
+
 pub(crate) fn start_now(app: &AppHandle, request: Request) -> Result<String, UserError> {
     let mut active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
     if active.is_some() {
@@ -150,7 +165,11 @@ pub(crate) fn start_now(app: &AppHandle, request: Request) -> Result<String, Use
     };
     prepare_own_windows(app, own_windows);
     match Recording::start(options) {
-        Ok(recording) => *active = Some(recording),
+        Ok(recording) => {
+            #[cfg(windows)]
+            let recording = finish_when_it_ends(app, recording);
+            *active = Some(recording);
+        }
         Err(error) => {
             restore_own_windows(app);
             return Err(failed(error));
@@ -195,6 +214,10 @@ pub(crate) fn pause(app: &AppHandle, paused: bool) -> Result<(), UserError> {
 
 pub(crate) fn stop(app: &AppHandle) -> Result<Option<Summary>, UserError> {
     RUN.fetch_add(1, Ordering::SeqCst);
+    stop_active(app)
+}
+
+fn stop_active(app: &AppHandle) -> Result<Option<Summary>, UserError> {
     let recording = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner).take();
     let Some(recording) = recording else {
         let counting = state().phase == Phase::Countdown;

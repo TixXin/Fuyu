@@ -2,20 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createIdentity, DesktopGateway, encodePairing } from "../../../packages/mobile-client/src/index.mjs";
 import { startDirectServer } from "../../../packages/mobile-client/src/node/index.mjs";
-import { confirmCodes, loadPhone, secureStore } from "./phoneRuntime.mjs";
+import { confirmCodes, loadPhone, secureStore, waitFor, waitForBothCodes } from "./phoneRuntime.mjs";
 
 const { Connection, resumeLog } = await loadPhone();
+const WAIT_MS = 8000;
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function waitFor(check, timeoutMs = 8000) {
-  const started = Date.now();
-  while (!check()) {
-    if (Date.now() - started > timeoutMs) throw new Error(`timed out after ${timeoutMs} ms`);
-    await sleep(10);
-  }
 }
 
 async function desk(t, id, name, onPairRequest = null, onDevicesChanged = () => {}) {
@@ -54,7 +47,7 @@ async function phoneWithFirst(t) {
   await phone.load();
   t.after(() => phone.forget());
   assert.equal(await phone.pair(first.code()), true);
-  await waitFor(() => phone.snapshot().state === "online");
+  await waitFor(() => phone.snapshot().state === "online", WAIT_MS);
   return { phone, first };
 }
 
@@ -76,11 +69,10 @@ test("cancelling a second computer while it waits for the answer leaves only the
     return new Promise(() => {});
   });
   const pairing = phone.pairFound(second.found);
-  await waitFor(() => asked);
-  assert.ok(phone.snapshot().checkCode);
+  await waitForBothCodes(phone, () => asked, WAIT_MS);
   phone.cancelPairing();
   assert.equal(await pairing, false);
-  await waitFor(() => aborted);
+  await waitFor(() => aborted, WAIT_MS);
   assertStillOnlyFirst(phone);
   assert.deepEqual(second.gateway.listDevices(), []);
 });
@@ -110,7 +102,7 @@ for (const delay of [0, 1, 2]) {
     let answer;
     const second = await desk(t, "desk-cancel-second", "Second", () => new Promise((resolve) => (answer = resolve)));
     const pairing = phone.pairFound(second.found);
-    await waitFor(() => answer);
+    await waitForBothCodes(phone, () => answer, WAIT_MS);
     answer(true);
     if (delay) await sleep(delay);
     phone.cancelPairing();
@@ -119,7 +111,7 @@ for (const delay of [0, 1, 2]) {
       return;
     }
     assert.equal(phone.snapshot().pairError, null);
-    await waitFor(() => second.gateway.listDevices().length === 0 && phone.snapshot().pendingUnpairIds.length === 0).catch((error) => {
+    await waitFor(() => second.gateway.listDevices().length === 0 && phone.snapshot().pendingUnpairIds.length === 0, WAIT_MS).catch((error) => {
       throw new Error(`${error.message}: devices ${second.gateway.listDevices().length}, pending ${phone.snapshot().pendingUnpairIds}`);
     });
     assertStillOnlyFirst(phone);
@@ -143,7 +135,7 @@ test("cancelling at the very moment the computer records the phone still removes
   });
   assert.equal(await phone.pairFound(second.found), false);
   assert.equal(recorded > 0, true);
-  await waitFor(() => second.gateway.listDevices().length === 0 && phone.snapshot().pendingUnpairIds.length === 0);
+  await waitFor(() => second.gateway.listDevices().length === 0 && phone.snapshot().pendingUnpairIds.length === 0, WAIT_MS);
   assertStillOnlyFirst(phone);
   assert.equal(first.gateway.listDevices().length, 1);
 });
@@ -159,7 +151,7 @@ test("cancelling a stalled pairing ends pairing state immediately and allows pai
   const fast = await desk(t, "desk-fast", "Fast");
 
   const firstAttempt = phone.pairFound(stalled.found);
-  await waitFor(() => phone.snapshot().pairing && phone.snapshot().checkCode);
+  await waitFor(() => phone.snapshot().pairing && phone.snapshot().checkCode, WAIT_MS);
   phone.cancelPairing();
 
   assert.equal(phone.snapshot().pairing, false);

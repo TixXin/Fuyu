@@ -5,13 +5,13 @@ pub(crate) use fuyu_kernel::ocr_language::*;
 use serde_json::Value;
 
 #[cfg(windows)]
-fn read_recognizers() -> Recognizers {
-    crate::win32::ocr::recognizers().unwrap_or_default()
+fn read_recognizers() -> Option<Recognizers> {
+    crate::win32::ocr::recognizers()
 }
 
 #[cfg(not(windows))]
-fn read_recognizers() -> Recognizers {
-    Recognizers::default()
+fn read_recognizers() -> Option<Recognizers> {
+    Some(Recognizers::default())
 }
 
 fn table() -> &'static CommandTable {
@@ -30,10 +30,10 @@ pub async fn ocr_language_status() -> Value {
     tauri::async_runtime::spawn_blocking(|| {
         table()
             .call("ocr_language_status", Value::Null)
-            .unwrap_or_else(|_| serde_json::to_value(OcrLanguageStatus::default()).unwrap_or(Value::Null))
+            .unwrap_or(Value::Null)
     })
     .await
-    .unwrap_or_else(|_| serde_json::to_value(OcrLanguageStatus::default()).unwrap_or(Value::Null))
+    .unwrap_or(Value::Null)
 }
 
 #[cfg(windows)]

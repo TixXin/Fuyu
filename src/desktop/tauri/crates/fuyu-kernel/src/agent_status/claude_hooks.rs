@@ -23,11 +23,7 @@ pub fn install_claude_code_status_hooks(
     approval: Option<&ApprovalHook>,
     keep_approval: bool,
 ) -> Result<(), String> {
-    let mut config = match fs::read_to_string(config_path) {
-        Ok(content) if !content.trim().is_empty() => serde_json::from_str::<Value>(&content)
-            .map_err(|error| format!("Failed to parse Claude Code settings.json: {error}"))?,
-        _ => json!({}),
-    };
+    let mut config = read_json_config(config_path, "Claude Code settings.json")?;
 
     let Some(root) = config.as_object_mut() else {
         return Err("Claude Code settings.json must contain a JSON object.".to_string());
@@ -52,6 +48,19 @@ pub fn install_claude_code_status_hooks(
     let json = serde_json::to_string_pretty(&config)
         .map_err(|error| format!("Failed to serialize Claude Code settings.json: {error}"))?;
     write_text_file(config_path, &json)
+}
+
+pub fn read_json_config(path: &Path, name: &str) -> Result<Value, String> {
+    let content = match fs::read_to_string(path) {
+        Ok(content) => content,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(json!({})),
+        Err(error) => return Err(format!("Failed to read {name}: {error}")),
+    };
+    let trimmed = content.trim_start_matches('\u{feff}').trim();
+    if trimmed.is_empty() {
+        return Ok(json!({}));
+    }
+    serde_json::from_str(trimmed).map_err(|error| format!("Failed to parse {name}: {error}"))
 }
 
 pub fn uninstall_claude_code_status_hooks(config_path: &Path) -> Result<(), String> {
@@ -176,36 +185,34 @@ pub const ACTIVITY_ARG: &str = "activity";
 
 const QUESTION_ARG: &str = "question";
 
-#[cfg(any(windows, test))]
-fn quoted_script(path: &Path) -> String {
-    let text = path.to_string_lossy().replace('\\', "/");
-    if text.contains('$') || text.contains('`') {
-        format!("'{text}'")
-    } else {
-        format!("\"{text}\"")
+pub fn powershell_literal(text: &str) -> String {
+    let mut quoted = String::from("'");
+    for character in text.chars() {
+        if matches!(character, '\'' | '\u{2018}' | '\u{2019}' | '\u{201a}' | '\u{201b}') {
+            quoted.push(character);
+        }
+        quoted.push(character);
     }
+    quoted.push('\'');
+    quoted
 }
 
 #[cfg(any(windows, test))]
 fn powershell_quoted(text: &str) -> String {
     if !text.is_empty() && text.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')) {
-        text.to_string()
-    } else {
-        format!("'{}'", text.replace('\'', "''"))
+        return text.to_string();
     }
+    let literal = powershell_literal(text);
+    if !text.contains(['$', '`', '"']) {
+        return literal;
+    }
+    let spelled = literal.replace('$', "'+[char]36+'").replace('`', "'+[char]96+'").replace('"', "'+[char]34+'");
+    format!("({spelled})")
 }
 
 #[cfg(any(windows, test))]
 fn guarded_powershell_command(script_path: &Path, rest: &[&str]) -> String {
     let text = script_path.to_string_lossy().replace('\\', "/");
-    if text.contains('$') || text.contains('`') || rest.iter().any(|arg| arg.contains('$') || arg.contains('`') || arg.contains('"')) {
-        let mut command = format!("powershell.exe -NoProfile -ExecutionPolicy Bypass -File {}", quoted_script(script_path));
-        for arg in rest {
-            command.push(' ');
-            command.push_str(arg);
-        }
-        return command;
-    }
     let script = powershell_quoted(&text);
     let args: String = rest.iter().map(|arg| format!(" {}", powershell_quoted(arg))).collect();
     format!("powershell.exe -NoProfile -ExecutionPolicy Bypass -Command \"if (Test-Path -LiteralPath {script}) {{ & {script}{args} }}\"")

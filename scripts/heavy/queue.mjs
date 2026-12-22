@@ -11,6 +11,18 @@ export function queueDir(env = process.env) {
   return env.FUYU_HEAVY_DIR || path.join(os.homedir(), ".cache", "fuyu-heavy");
 }
 
+export function availableRamGB() {
+  return process.availableMemory() / (1024 ** 3);
+}
+
+export function loadLimit(env = process.env, { platform = process.platform, cpus = os.availableParallelism() } = {}) {
+  if (platform !== "darwin") return null;
+  const set = env.FUYU_HEAVY_MAX_LOAD?.trim();
+  if (set === "0" || set === "off") return null;
+  const limit = Number(set);
+  return Number.isFinite(limit) && limit > 0 ? limit : cpus * 1.5;
+}
+
 export function slotCount(env = process.env, cpus = os.availableParallelism()) {
   const set = Number(env.FUYU_HEAVY_SLOTS);
   if (Number.isInteger(set) && set > 0) return set;
@@ -120,6 +132,16 @@ export function canRunWeighted({
   return used.cpu + needCpu <= cpuBudget && used.ramGB + needRamGB <= ramBudgetGB;
 }
 
+export const STARVED_AFTER_MS = 5 * 60 * 1000;
+
+export function starvedAhead({ earlier, held, now, afterMs = STARVED_AFTER_MS }) {
+  return earlier.find(
+    (entry, at) =>
+      now - entry.since >= afterMs &&
+      ![...held, ...earlier.slice(0, at)].some((other) => sameLane(other, entry)),
+  ) ?? null;
+}
+
 export const DEFAULT_CARGO_TARGET_DIR = "src/desktop/tauri/target/agents";
 const CARGO_BIN = /(^|[\\/])cargo(\.exe)?$/i;
 const CARGO_SUBCOMMANDS = new Set(["build", "test", "check", "clippy", "nextest", "run", "bench"]);
@@ -173,11 +195,13 @@ export function sameLane(a, b) {
 
 const minutes = (since, now) => Math.max(0, Math.round((now - since) / 60_000));
 
-export function waitingNote({ slots, held, ahead, now, lane = null, laneBusy = false, budget = null, cost = null, freeRamGB = null }) {
+export function waitingNote({ slots, held, ahead, now, lane = null, laneBusy = false, budget = null, cost = null, freeRamGB = null, load = null, maxLoad = null }) {
   const running = held.map((entry) => `${entry.label}（${minutes(entry.since, now)} 分钟，pid ${entry.pid ?? "?"}）`).join("、") || "无";
   const why = laneBusy
     ? `正在跑的任务里有一个和你用同一个构建目录（${lane}），cargo 只能一个一个编，等它结束`
-    : budget && freeRamGB !== null && freeRamGB < budget.minFreeRamGB
+    : maxLoad !== null && held.length > 0 && load >= maxLoad
+      ? `本机 1 分钟负载 ${load.toFixed(1)} 不低于上限 ${maxLoad}，等负载回落`
+      : budget && freeRamGB !== null && freeRamGB < budget.minFreeRamGB
       ? `空闲内存 ${freeRamGB.toFixed(1)} GB 低于底线 ${budget.minFreeRamGB} GB，等内存回落`
       : `你排在第 ${ahead + 1} 位`;
   if (budget) {
@@ -218,7 +242,9 @@ export function acquire({
   slots = slotCount(),
   budget = null,
   cost = null,
-  freeRam = () => os.freemem() / (1024 ** 3),
+  freeRam = availableRamGB,
+  maxLoad = null,
+  readLoad = () => os.loadavg()[0],
   isAlive = alive,
   now = Date.now,
   sleep = sleepSync,
@@ -243,15 +269,18 @@ export function acquire({
       const laneBusy = [...held, ...earlier].some((entry) => sameLane(entry, owner));
       const ahead = earlier.filter((entry) => !held.some((busy) => sameLane(busy, entry))).length;
       const freeRamGB = budget ? freeRam() : null;
-      const fits = budget
-        ? canRunWeighted({ ...budget, held, needCpu, needRamGB, freeRamGB, laneBusy })
-        : canRun({ slots, held: held.length, ahead, laneBusy });
+      const starved = budget ? starvedAhead({ earlier, held, now: now() }) : null;
+      const load = maxLoad === null ? null : readLoad();
+      const overloaded = load !== null && held.length > 0 && load >= maxLoad;
+      const fits = !overloaded && (budget
+        ? canRunWeighted({ ...budget, held: starved ? [...held, starved] : held, needCpu, needRamGB, freeRamGB, laneBusy })
+        : canRun({ slots, held: held.length, ahead, laneBusy }));
       if (fits) {
         const slot = claimSlot(slotDir, maxSlotFiles, { ...owner, since: now() });
         if (slot) return () => rmSync(slot, { recursive: true, force: true });
       }
       if (now() - noted >= NOTE_EVERY_MS) {
-        log(waitingNote({ slots, held, ahead, now: now(), lane, laneBusy, budget, cost: budget ? { cpu: needCpu, ramGB: needRamGB } : null, freeRamGB }));
+        log(waitingNote({ slots, held, ahead, now: now(), lane, laneBusy, budget, cost: budget ? { cpu: needCpu, ramGB: needRamGB } : null, freeRamGB, load, maxLoad }));
         noted = now();
       }
       sleep(pollMs);

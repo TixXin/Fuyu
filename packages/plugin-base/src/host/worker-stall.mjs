@@ -3,12 +3,21 @@ export const BLOCKED_HANG_FACTOR = 4;
 export const BLOCKED_STRIKES = 3;
 export const BLOCKED_WINDOW_MS = 600_000;
 const LATE_CHECK_FACTOR = 2;
+export const IDLE_HEARTBEAT_PACE = 4;
+
+export const heartbeatPace = (policy) => (policy?.active === false ? IDLE_HEARTBEAT_PACE : 1);
 const CPU_STIRRED_MS = 10;
 
 export class WorkerStall {
   constructor({ heartbeatMs, hangTimeoutMs, blockedTimeoutMs = hangTimeoutMs * BLOCKED_HANG_FACTOR }) {
     Object.assign(this, { heartbeatMs, hangTimeoutMs, blockedTimeoutMs, beat: 0, checkedAt: 0 });
     this.clear();
+  }
+
+  retime({ heartbeatMs, hangTimeoutMs }) {
+    if (hangTimeoutMs < this.hangTimeoutMs) this.clear();
+    this.blockedTimeoutMs = (this.blockedTimeoutMs / this.hangTimeoutMs) * hangTimeoutMs;
+    Object.assign(this, { heartbeatMs, hangTimeoutMs });
   }
 
   clear() {

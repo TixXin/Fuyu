@@ -3,7 +3,7 @@ import { BINARY_TARGETS, MAX_BINARIES } from "./binaries.mjs";
 import { MAX_CONTRIBUTE_POINTS, MAX_CONTRIBUTIONS_PER_POINT, MAX_EXTENSION_POINTS } from "./extensions.mjs";
 import { FILE_HANDLER_EXTENSION, FILE_HANDLER_ID, MAX_FILE_HANDLER_EXTENSIONS, MAX_FILE_HANDLERS } from "./fileHandlers.mjs";
 import { MAX_COMMAND_PAYLOAD_TYPES, SEMANTIC_PAYLOAD_PATTERN } from "./intents.mjs";
-import { SERVICE_NAME } from "./names.mjs";
+import { MAX_PLUGIN_NAME_LENGTH, SCOPED_PLUGIN_NAME, SERVICE_NAME } from "./names.mjs";
 import { COMMAND_MENUS, DEFAULT_APP_KEY, DEFAULT_CATEGORIES, DESKTOP_WIDGET_SIZES, ISOLATION_MODES, MANIFEST_VERSION, MAX_COMMAND_WHEN_APPS, MAX_MOBILE_MEMBERS, MAX_MOBILE_SURFACES, MAX_SCREENSHOTS, MOBILE_LEVELS, PERMISSIONS, PLATFORMS, PLUGIN_KINDS, PLUGIN_SURFACES, REQUIRED_LOCALES } from "./manifest.mjs";
 import { MAX_SLOT_POINT_PER_PLUGIN, MAX_SLOT_POINT_PROPS, MAX_SLOT_POINTS, SLOT_POINT_ACCEPTS, SLOT_POINT_KINDS, SLOT_POINT_SURFACES, SLOT_PROP_NAME } from "./slotPoints.mjs";
 
@@ -282,7 +282,7 @@ export function manifestSchema({ appKey = DEFAULT_APP_KEY, categories = DEFAULT_
     type: "object",
     required: ["name", "version", "type", "license", "repository", "engines", appKey],
     properties: {
-      name: { type: "string", pattern: "^@[a-z0-9][a-z0-9._~-]*/[a-z0-9][a-z0-9._~-]*$", maxLength: 214 },
+      name: { type: "string", pattern: SCOPED_PLUGIN_NAME.source, maxLength: MAX_PLUGIN_NAME_LENGTH },
       version: { type: "string", pattern: "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$" },
       type: { const: "module" },
       description: { type: "string" },

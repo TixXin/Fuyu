@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { commandPreviews, confirmReason, resolveParams, trustOf } from "./gate.mjs";
+import { commandPreviews, confirmReason, contentPrint, resolveParams, shownPrint, trustOf, typedPreviews, typingReason } from "./gate.mjs";
 import { ACTION_TIMEOUT_MS, runSteps } from "./runner.mjs";
 import { actionError } from "./store.mjs";
 import { stepError } from "./transform.mjs";
@@ -15,7 +15,7 @@ export function createLauncher({ records, steps, secrets, state, emit, log, now 
     if (!record) throw actionError("not-found", `there is no action ${id}`);
     if (!record.available) throw actionError("unavailable", `the action ${id} is not made for this computer`);
     if (record.revoked) throw actionError("revoked", `the market has revoked ${id} ${record.revoked.version}`, { reason: record.revoked.reason });
-    if (record.disabled && options.surface !== "settings") throw actionError("unavailable", `the action ${id} is turned off`);
+    if (record.disabled && !(Object.hasOwn(options, "surface") && options.surface === "settings")) throw actionError("unavailable", `the action ${id} is turned off`);
     if (options.runId !== undefined && (typeof options.runId !== "string" || !RUN_ID.test(options.runId))) throw actionError("bad-params", "runId must be 1-64 letters, digits, - or _");
     const runId = options.runId ?? randomUUID();
     if (runs.has(runId)) throw actionError("busy", `the run ${runId} is still going`);
@@ -53,13 +53,22 @@ export function createLauncher({ records, steps, secrets, state, emit, log, now 
       if (got.missing.length > 0) return waiting({ state: "needs-secrets", secrets: got.missing });
       secretValues = got.values;
     }
-    const reason = confirmReason(summary, saved.confirmed[id]);
-    if (reason && !options.confirmed) {
-      return waiting({ state: "needs-confirm", confirm: { risk: summary.risk, reason, sentences: summary.sentences, commands: commandPreviews(doc, { input, params: resolved.values }) } });
+    const print = contentPrint(doc);
+    const trust = Object.hasOwn(saved.confirmed, id) ? saved.confirmed[id] : undefined;
+    const values = { input, params: resolved.values };
+    const content = shownPrint(print, values);
+    const agreed = Object.hasOwn(options, "content") && options.content === content;
+    const confirmed = agreed && Object.hasOwn(options, "confirmed") && (options.confirmed === true || options.confirmed === "always") ? options.confirmed : false;
+    const fromPlugin = !(Object.hasOwn(options, "byUser") && options.byUser === true);
+    const reason = confirmReason(summary, trust, print) ?? (fromPlugin && summary.risk === "high" ? "command" : null) ?? typingReason(doc, { fromPlugin, pluginSaved: Object.hasOwn(saved.pluginSaved ?? {}, id), trust, print });
+    if (reason && !confirmed) {
+      return waiting({ state: "needs-confirm", confirm: { risk: summary.risk, reason, content, sentences: summary.sentences, commands: commandPreviews(doc, values), typed: typedPreviews(doc, values) } });
     }
-    if (reason || Object.keys(resolved.keep).length > 0) {
+    const stamp = !reason && trust && typeof trust === "object" && trust.content === undefined;
+    if (reason || stamp || Object.keys(resolved.keep).length > 0) {
       await state.update((next) => {
-        if (reason) next.confirmed[id] = trustOf(summary, options.confirmed, next.confirmed[id]);
+        if (reason) next.confirmed[id] = trustOf(summary, confirmed, next.confirmed[id], print);
+        else if (stamp && next.confirmed[id]) next.confirmed[id] = { ...next.confirmed[id], content: print };
         if (Object.keys(resolved.keep).length > 0) next.params[id] = { ...(next.params[id] ?? {}), ...resolved.keep };
       });
     }
@@ -81,7 +90,7 @@ export function createLauncher({ records, steps, secrets, state, emit, log, now 
         log: (entry) => log({ id, ...entry }),
         onStep: (step) => emit({ runId, actionId: id, surface, state: "running", step }),
         trace,
-        confirmed: Boolean(options.confirmed || !reason),
+        confirmed: Boolean(confirmed || !reason),
       });
       return finish({ ...base, ...result, ...(trace ? { trace } : {}) });
     } finally {
@@ -125,6 +134,7 @@ export function createStateCache(store) {
       if (next.disabled) delete next.disabled[id];
       if (next.imported) delete next.imported[id];
       if (next.revoked) delete next.revoked[id];
+      if (next.pluginSaved) delete next.pluginSaved[id];
     });
   return { read, update, forget };
 }

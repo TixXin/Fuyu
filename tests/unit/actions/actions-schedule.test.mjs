@@ -216,6 +216,8 @@ test("actions/v1 host exposes schedule CRUD, immediate run, and cascades on acti
       actions = ctx.services.get(actionsV1);
     },
   });
+  assert.ok(actions);
+  actions = new Proxy({}, { get: (_, method) => (params) => host.serviceHub.callFromWindow({ service: "actions/v1", method, params }, "settings") });
 
   await actions.save({
     doc: {

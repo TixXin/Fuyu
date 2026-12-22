@@ -1,6 +1,6 @@
 use super::{
     config_file::{self, NewProject, FILE_NAME},
-    script::{base64_word, decode, sh_quote, tilde},
+    script::{base64_word, decode, sh_quote, tilde, OWNER_ONLY, PRIVATE_FOLDER},
 };
 use fuyu_base::user_error::UserError;
 
@@ -51,9 +51,9 @@ pub fn block_for(seen: &Seen, project: &NewProject, today: &str) -> Result<Strin
 
 pub fn write_script(seen: &Seen, name: &str, block: &str, stamp: &str) -> String {
     let before = seen.config.as_ref().map(|(sum, _)| sum.as_str()).unwrap_or_default();
-    let mut script = format!("c=\"$HOME/.cc-connect/{FILE_NAME}\"\nb=\"$c.bak-fuyu-\"{}\n", sh_quote(stamp));
+    let mut script = format!("{OWNER_ONLY}c=\"$HOME/.cc-connect/{FILE_NAME}\"\nb=\"$c.bak-fuyu-\"{}\n", sh_quote(stamp));
     script.push_str(&format!(
-        r#"mkdir -p "$HOME/.cc-connect" || {{ echo 'FAILED mkdir'; exit 0; }}
+        r#"{PRIVATE_FOLDER} || {{ echo 'FAILED mkdir'; exit 0; }}
 now=
 [ -f "$c" ] && now=$(cksum < "$c")
 [ "$now" = {before} ] || {{ echo CHANGED; exit 0; }}

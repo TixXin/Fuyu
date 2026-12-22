@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Search, X } from "lucide-react";
 import type { SettingsLayoutProps } from "../../../features/plugin-kernel/settingsSlots";
 import { useTranslation } from "../../../i18n";
+import { isImeKey } from "../../../lib/imeKey";
 import { isMacOS } from "../../../lib/platform";
 import type { SettingsCategory } from "../categories";
 import { useLayoutSearch } from "../island-first/useLayoutSearch";
@@ -123,7 +124,7 @@ export function ColumnsLayout(props: SettingsLayoutProps) {
               aria-label={s.categories.search.placeholder}
               onChange={(event) => setQuery(event.currentTarget.value)}
               onKeyDown={(event) => {
-                if (event.key !== "Escape") return;
+                if (event.key !== "Escape" || isImeKey(event)) return;
                 event.stopPropagation();
                 event.preventDefault();
                 closeSearch();

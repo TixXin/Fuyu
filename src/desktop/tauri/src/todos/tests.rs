@@ -1897,6 +1897,60 @@ mod phase2_recurrence_tests {
     }
 
     #[test]
+    fn taking_back_a_completion_also_takes_back_the_next_occurrence_it_made() {
+        let dir = temp_dir("reopened-recurring");
+        let todo = |completed: bool| {
+            json!({
+                "id": "daily",
+                "title": "晨会",
+                "completed": completed,
+                "createdAt": 100,
+                "seriesId": "daily",
+                "recurrence": { "kind": "daily", "remaining": 3 }
+            })
+        };
+        let file: TodosFile = serde_json::from_value(json!({
+            "version": FILE_VERSION,
+            "revision": 1,
+            "date": "2026-12-06",
+            "todos": [todo(false)],
+            "scheduled": [{ "id": "other", "title": "别的", "date": "2026-12-07", "createdAt": 1 }],
+            "archives": [],
+            "dailyNote": "",
+            "activeTodoId": null
+        }))
+        .expect("file");
+        save(&dir.join(FILE_NAME), &file).expect("save");
+        let mut loaded = Loaded { file, outside: OutsideChanges::default() };
+        let cfg = RecurrenceConfig::default();
+        let scheduled = |loaded: &Loaded| loaded.file.data.scheduled.iter().map(|item| item.title.clone()).collect::<Vec<_>>();
+        let tick = |loaded: &mut Loaded, completed: bool, now: u64| {
+            let change: TodosChange =
+                serde_json::from_value(json!({ "baseRevision": loaded.file.revision, "todos": [todo(completed)] })).expect("change");
+            apply_loaded(loaded, &dir, &change, &cfg, now).expect("apply").0
+        };
+
+        tick(&mut loaded, true, 1_765_065_600_000);
+        assert_eq!(scheduled(&loaded), ["别的", "晨会"]);
+        let applied = tick(&mut loaded, false, 1_765_065_601_000);
+        assert_eq!(scheduled(&loaded), ["别的"]);
+        assert!(applied.updated_fields.contains(&"scheduled"));
+        tick(&mut loaded, true, 1_765_065_602_000);
+        assert_eq!(scheduled(&loaded), ["别的", "晨会"]);
+
+        let edited = loaded.file.data.scheduled.iter().find(|item| item.title == "晨会").expect("next").id.clone();
+        let mut update = |id: &str, body: serde_json::Value| {
+            let mut params = body;
+            params["id"] = json!(id);
+            call_on_loaded(&mut loaded, &dir, "todos.update", &params, &cfg, 1_765_065_603_000, false).expect("update");
+        };
+        update(&edited, json!({ "note": "带上周报" }));
+        update("daily", json!({ "completed": false }));
+        assert_eq!(scheduled(&loaded), ["别的", "晨会"]);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn ui_apply_change_atomically_spawns_holiday_aware_workday_and_returns_updated_fields() {
         let dir = temp_dir("phase2-ui-apply");
         let file: TodosFile = serde_json::from_value(json!({

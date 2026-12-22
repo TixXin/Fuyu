@@ -8,6 +8,7 @@ import {
   isSameMediaState,
 } from "../../../src/desktop/ui/features/media/mediaState.ts";
 import { MUSIC_SOURCE_PRIORITY_STORAGE_KEY, loadMusicSourcePriority } from "../../../src/desktop/ui/features/media/storage.ts";
+import { createRefreshQueue } from "../../../src/desktop/ui/features/media/refreshQueue.ts";
 
 function withStorage(entries, run) {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "window");
@@ -165,4 +166,24 @@ test("near-silent playback holds animation for 1 second before silencing, and re
   assert.equal(store.isSilent(), true);
   assert.equal(store.get(), 0);
   assert.equal(store.sample(nearSilent, false), false);
+});
+
+test("a refresh asked for while one is running reads again with the newly chosen player", async () => {
+  let target = "a";
+  const read = [];
+  let release = () => {};
+  const refresh = createRefreshQueue(async () => {
+    read.push(target);
+    await new Promise((resolve) => { release = resolve; });
+  });
+  const first = refresh();
+  target = "b";
+  void refresh();
+  void refresh();
+  release();
+  await first;
+  assert.deepEqual(read, ["a", "b"]);
+  release();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(read, ["a", "b"]);
 });

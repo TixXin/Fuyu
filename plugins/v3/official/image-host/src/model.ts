@@ -18,7 +18,7 @@ export type SavedKeys = Record<KeyName, boolean>;
 
 export type Missing = "endpoint" | "bucket" | "keys";
 
-export type FailureReason = "auth" | "bucket" | "blocked" | "timeout" | "network" | "server" | "file" | "secrets" | "setup";
+export type FailureReason = "auth" | "clock" | "bucket" | "blocked" | "timeout" | "network" | "server" | "file" | "secrets" | "setup";
 
 export type ErrorInfo = {
   reason: FailureReason;
@@ -101,6 +101,10 @@ export function parseEndpoint(value: string): URL | null {
   if (url.username || url.password) return null;
   if (url.protocol === "https:") return url;
   return url.protocol === "http:" && isLocalHost(url.hostname) ? url : null;
+}
+
+export function cleanKey(value: string): string {
+  return value.replace(/[\s\p{Cc}\p{Cf}]/gu, "");
 }
 
 export function cleanEndpoint(value: string): string {

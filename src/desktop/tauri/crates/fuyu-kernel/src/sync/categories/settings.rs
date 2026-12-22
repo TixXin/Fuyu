@@ -21,7 +21,7 @@ pub struct Local {
 }
 
 const SCRUBBED_KEYS: [&str; 1] = ["fuyu-qq-mail-settings"];
-const SECRET_WORDS: [&str; 7] = ["password", "passwd", "token", "secret", "authcode", "apikey", "credential"];
+const SECRET_WORDS: [&str; 13] = ["password", "passwd", "token", "secret", "authcode", "apikey", "credential", "cookie", "authorization", "bearer", "webhook", "privatekey", "accesskey"];
 
 pub fn scrub(value: &mut Value) {
     match value {

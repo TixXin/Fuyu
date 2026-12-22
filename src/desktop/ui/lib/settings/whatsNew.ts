@@ -18,6 +18,7 @@ export type WhatsNewItem = {
 export type SettingsWhatsNewState = {
   seenVersion: string;
   visitedPages: string[];
+  visitedVersion?: string;
   seenNextPages?: string[];
   seenNextKeys?: string[];
 };
@@ -63,6 +64,7 @@ function withSeenNext(
   return {
     seenVersion: base.seenVersion,
     visitedPages: base.visitedPages,
+    ...(base.visitedVersion && base.visitedPages.length > 0 ? { visitedVersion: base.visitedVersion } : {}),
     ...(pages.length > 0 ? { seenNextPages: pages } : {}),
     ...(keys.length > 0 ? { seenNextKeys: keys } : {}),
   };
@@ -70,18 +72,30 @@ function withSeenNext(
 
 export function normalizeWhatsNewState(raw: unknown): SettingsWhatsNewState | null {
   if (!raw || typeof raw !== "object") return null;
-  const record = raw as { seenVersion?: unknown; visitedPages?: unknown; seenNextPages?: unknown; seenNextKeys?: unknown };
+  const record = raw as { seenVersion?: unknown; visitedPages?: unknown; visitedVersion?: unknown; seenNextPages?: unknown; seenNextKeys?: unknown };
   if (typeof record.seenVersion !== "string" || !parseSemver(record.seenVersion)) return null;
   const visitedPages = cleanStrings(record.visitedPages);
+  const visitedVersion = typeof record.visitedVersion === "string" && parseSemver(record.visitedVersion) ? record.visitedVersion.replace(/^v/, "") : undefined;
   const seenNextPages = cleanStrings(record.seenNextPages);
   const seenNextKeys = cleanStrings(record.seenNextKeys);
-  return withSeenNext({ seenVersion: record.seenVersion.replace(/^v/, ""), visitedPages }, seenNextPages, seenNextKeys);
+  return withSeenNext({ seenVersion: record.seenVersion.replace(/^v/, ""), visitedPages, visitedVersion }, seenNextPages, seenNextKeys);
+}
+
+function stillVisitedPages(stored: SettingsWhatsNewState, current: ParsedSemver, items: readonly WhatsNewItem[]): string[] {
+  const visited = stored.visitedVersion ? parseSemver(stored.visitedVersion) : null;
+  if (!visited) return stored.visitedPages;
+  const addedTo = new Set(items.filter((item) => {
+    const since = parseSemver(item.since);
+    return since !== null && compareSemver(since, visited) > 0 && compareSemver(since, current) <= 0;
+  }).map((item) => item.page));
+  return stored.visitedPages.filter((page) => !addedTo.has(page));
 }
 
 export function reconcileWhatsNewState(
   stored: SettingsWhatsNewState | null,
   currentVersion: string,
   ranBefore: boolean,
+  items: readonly WhatsNewItem[] = [],
 ): { state: SettingsWhatsNewState; changed: boolean } | null {
   const current = parseSemver(currentVersion);
   if (!current) return null;
@@ -105,9 +119,10 @@ export function reconcileWhatsNewState(
     }
     return { state: stored, changed: false };
   }
-  if ((stored.seenNextPages && stored.seenNextPages.length > 0) || (stored.seenNextKeys && stored.seenNextKeys.length > 0)) {
+  const stale = stored.visitedPages.length > 0 && stored.visitedVersion !== cleanCurrent;
+  if (stale || (stored.seenNextPages && stored.seenNextPages.length > 0) || (stored.seenNextKeys && stored.seenNextKeys.length > 0)) {
     return {
-      state: { seenVersion: stored.seenVersion, visitedPages: stored.visitedPages },
+      state: withSeenNext({ seenVersion: stored.seenVersion, visitedPages: stillVisitedPages(stored, current, items), visitedVersion: cleanCurrent }),
       changed: true,
     };
   }
@@ -258,7 +273,7 @@ export function markWhatsNewPageVisited(
   ) {
     return state;
   }
-  return withSeenNext({ seenVersion: nextSeenVersion, visitedPages: nextVisited }, nextSeenNextPages, nextSeenNextKeys);
+  return withSeenNext({ seenVersion: nextSeenVersion, visitedPages: nextVisited, visitedVersion: cleanCurrent }, nextSeenNextPages, nextSeenNextKeys);
 }
 
 export function dismissAllWhatsNew(

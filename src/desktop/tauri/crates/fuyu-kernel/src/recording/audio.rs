@@ -1,11 +1,9 @@
 use std::sync::mpsc::{self, Receiver};
 
-use fuyu_platform::win32::{
-    audio_capture::{AudioCapture, AudioSource},
-    video_writer::VideoWriter,
-};
+use fuyu_platform::win32::{audio_capture::AudioSource, video_writer::VideoWriter};
 
 use super::{
+    audio_source::Source,
     mixer::{frames_at, ticks_at, Mixer},
     pacing::Pacer,
 };
@@ -13,7 +11,7 @@ use super::{
 type Packet = (usize, Vec<f32>, i64);
 
 pub(super) struct Audio {
-    sources: Vec<AudioCapture>,
+    sources: Vec<Source>,
     packets: Receiver<Packet>,
     mixer: Mixer,
     pub(super) system: bool,
@@ -31,7 +29,7 @@ impl Audio {
             }
             let sender = sender.clone();
             let track = sources.len();
-            if let Ok(capture) = AudioCapture::start(source, move |samples, qpc| {
+            if let Ok(capture) = Source::start(source, move |samples, qpc| {
                 let _ = sender.send((track, samples, qpc));
             }) {
                 sources.push(capture);

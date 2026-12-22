@@ -34,6 +34,22 @@ pub fn resolve_secret(
     Err(UserError::new("translation.noKey", format!("Set up the API key for {name} first.")).arg("service", name))
 }
 
+pub fn check_key_origin(hooks: &dyn KernelHooks, provider: &Provider, endpoint: &Url, has_secret: bool) -> Result<(), UserError> {
+    if provider.id != "custom" || !has_secret {
+        return Ok(());
+    }
+    let origin = endpoint.origin().ascii_serialization();
+    let approved = hooks.translation_key_origins()?;
+    if approved.is_empty() {
+        return hooks.approve_translation_key_origin(&origin);
+    }
+    if is_loopback_url(endpoint) || approved.contains(&origin) {
+        return Ok(());
+    }
+    let name = provider.name;
+    Err(UserError::new("translation.keyAddressChanged", format!("The address of {name} changed to {origin} since its API key was saved. Enter the key again in Settings > AI services.")).arg("service", name).arg("origin", origin))
+}
+
 pub struct Target {
     pub provider: &'static Provider,
     pub endpoint: Url,
@@ -50,7 +66,9 @@ pub fn normalize_reasoning_effort(raw: Option<&str>) -> Option<String> {
 }
 
 pub fn target(hooks: &dyn KernelHooks, provider: Option<&str>, base_url: Option<&str>, model: Option<&str>, reasoning_effort: Option<&str>) -> Result<Target, UserError> {
-    target_with(provider, base_url, model, reasoning_effort, |provider| hooks.translation_secret(provider.id), || hooks.translation_address())
+    let target = target_with(provider, base_url, model, reasoning_effort, |provider| hooks.translation_secret(provider.id), || hooks.translation_address())?;
+    check_key_origin(hooks, target.provider, &target.endpoint, target.secret.is_some())?;
+    Ok(target)
 }
 
 pub async fn target_async(
@@ -173,4 +191,55 @@ pub async fn request(hooks: &dyn KernelHooks, target: &Target, messages: serde_j
         parse_completion(provider, &result)?
     };
     Ok(Translated { text, engine: provider.id })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{check_key_origin, find_provider};
+    use crate::runtime::KernelHooks;
+    use fuyu_base::user_error::UserError;
+    use reqwest::Url;
+    use std::sync::Mutex;
+
+    #[derive(Default)]
+    struct Origins(Mutex<Vec<String>>);
+
+    impl KernelHooks for Origins {
+        fn translation_key_origins(&self) -> Result<Vec<String>, UserError> {
+            Ok(self.0.lock().unwrap().clone())
+        }
+
+        fn approve_translation_key_origin(&self, origin: &str) -> Result<(), UserError> {
+            self.0.lock().unwrap().push(origin.to_owned());
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_custom_key_only_goes_to_the_address_it_was_saved_for() {
+        let hooks = Origins::default();
+        let custom = find_provider(Some("custom")).unwrap();
+        let url = |raw: &str| Url::parse(raw).unwrap();
+        check_key_origin(&hooks, custom, &url("https://api.example.com/v1/chat/completions"), true).unwrap();
+        assert_eq!(*hooks.0.lock().unwrap(), vec!["https://api.example.com".to_string()], "a key saved before this check binds to the first address it is used with");
+        check_key_origin(&hooks, custom, &url("https://api.example.com/v2/models"), true).unwrap();
+        let moved = check_key_origin(&hooks, custom, &url("https://other.example.net/v1/chat/completions"), true).unwrap_err();
+        assert_eq!(moved.code(), "translation.keyAddressChanged");
+        assert_eq!(check_key_origin(&hooks, custom, &url("https://api.example.com:8443/v1"), true).unwrap_err().code(), "translation.keyAddressChanged");
+        check_key_origin(&hooks, custom, &url("http://localhost:11434/v1/chat/completions"), true).unwrap();
+        check_key_origin(&hooks, custom, &url("https://other.example.net/v1"), false).unwrap();
+        check_key_origin(&hooks, find_provider(Some("deepseek")).unwrap(), &url("https://api.deepseek.com/chat/completions"), true).unwrap();
+        assert_eq!(hooks.0.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_key_first_used_on_this_computer_does_not_follow_the_address_elsewhere() {
+        let hooks = Origins::default();
+        let custom = find_provider(Some("custom")).unwrap();
+        let url = |raw: &str| Url::parse(raw).unwrap();
+        check_key_origin(&hooks, custom, &url("http://127.0.0.1:8080/v1/chat/completions"), true).unwrap();
+        assert_eq!(check_key_origin(&hooks, custom, &url("https://other.example.net/v1"), true).unwrap_err().code(), "translation.keyAddressChanged");
+        check_key_origin(&hooks, custom, &url("http://localhost:11434/v1"), true).unwrap();
+        assert_eq!(*hooks.0.lock().unwrap(), vec!["http://127.0.0.1:8080".to_string()]);
+    }
 }

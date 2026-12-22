@@ -197,11 +197,8 @@ pub(crate) fn pick_monitor_index(
     if keys.is_empty() {
         return None;
     }
-    if let Some(found) = preferred_key
-        .filter(|key| !key.trim().is_empty())
-        .and_then(|target| keys.iter().position(|key| key == target))
-    {
-        return Some(found);
+    if let Some(found) = preferred_key.and_then(|target| match_monitor_key(target, keys)) {
+        return keys.iter().position(|key| key == found);
     }
     primary_index.filter(|&index| index < keys.len()).or(Some(0))
 }
@@ -224,6 +221,25 @@ pub(crate) fn normalize_requested_keys(
     result
 }
 
+fn monitor_key_origin(key: &str) -> &str {
+    key.split(':').next().unwrap_or_default().trim()
+}
+
+pub(crate) fn match_monitor_key<'a>(target: &str, connected: &'a [String]) -> Option<&'a str> {
+    if target.trim().is_empty() {
+        return None;
+    }
+    if let Some(exact) = connected.iter().find(|key| *key == target) {
+        return Some(exact);
+    }
+    let origin = monitor_key_origin(target);
+    let mut same_origin = connected.iter().filter(|key| monitor_key_origin(key) == origin);
+    match (same_origin.next(), same_origin.next()) {
+        (Some(only), None) => Some(only),
+        _ => None,
+    }
+}
+
 pub(crate) fn resolve_active_monitor_keys(
     requested: &[String],
     connected: &[String],
@@ -240,11 +256,7 @@ pub(crate) fn resolve_active_monitor_keys(
     }
     let mut active = Vec::new();
     for key in requested {
-        let resolved = if !key.is_empty() && connected.iter().any(|candidate| candidate == key) {
-            key.as_str()
-        } else {
-            fallback
-        };
+        let resolved = match_monitor_key(key, connected).unwrap_or(fallback);
         if !active.iter().any(|existing: &String| existing == resolved) {
             active.push(resolved.to_string());
         }

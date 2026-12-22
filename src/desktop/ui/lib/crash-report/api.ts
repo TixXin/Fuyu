@@ -12,6 +12,7 @@ export function reportFrontendError(kind: FrontendErrorKind, message: string, st
 }
 
 export function closeCurrentWindow() {
+  if (new URLSearchParams(window.location.search).get("window") === "plugin-window") return invoke<void>("close_plugin_window");
   return getCurrentWindow().close();
 }
 

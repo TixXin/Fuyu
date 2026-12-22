@@ -3,7 +3,7 @@ import type { Context } from "@fuyu/plugin-base";
 import { messagesV1 } from "@fuyu/plugin-services";
 import { EXTREME_QUIET_MS, extremeDecision } from "./alerts.ts";
 import { MAX_CITIES, initialConfig, normalizeConfig, sampleCityFor, type SavedCity, type WeatherConfig } from "./config.ts";
-import { clockOfIso, convertForecastUnits, formatClock, formatWind, systemUses12Hour, uses12Hour } from "./format.ts";
+import { clockOfIso, convertForecastUnits, forecastFrom, formatClock, formatWind, systemUses12Hour, uses12Hour } from "./format.ts";
 import { searchPlacesMulti } from "./geocoding.ts";
 import { locateCurrentCity } from "./ipLocation.ts";
 import { shareOnMacosWidget } from "./macosWidget.ts";
@@ -51,7 +51,7 @@ export function apply(ctx: Context) {
 
   const viewForecast = (hit: CityCache | null): WeatherForecast | null => {
     if (!hit) return null;
-    const converted = convertForecastUnits(hit.forecast, hit.units, config.units);
+    const converted = forecastFrom(convertForecastUnits(hit.forecast, hit.units, config.units), Date.now() - hit.fetchedAt);
     return converted.daily.length > config.forecastDays
       ? { ...converted, daily: converted.daily.slice(0, config.forecastDays) }
       : converted;
@@ -230,7 +230,7 @@ export function apply(ctx: Context) {
       };
       problem = null;
       saveCacheFile();
-      await maybeNotify(resolved.id, place, result.forecast);
+      await maybeNotify(resolved.id, place, result.forecast).catch(() => {});
     } catch (error) {
       problem = { kind: "offline", reason: error instanceof Error ? error.message : String(error) };
     } finally {

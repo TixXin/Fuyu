@@ -38,7 +38,7 @@ function NowPlayingWidget() {
               <button className="media-widget__button" type="button" disabled={!state.canPrevious} aria-label={t.music.previousTrack} title={t.music.previousTrack} onClick={clickOnly(() => void run("media_previous"))}>
                 <SkipBack size={14} strokeWidth={2.2} />
               </button>
-              <button className="media-widget__button" type="button" data-main="true" aria-label={playing ? t.music.pause : t.music.play} title={playing ? t.music.pause : t.music.play} onClick={clickOnly(() => void run("media_play_pause"))}>
+              <button className="media-widget__button" type="button" data-main="true" disabled={state.canPlayPause === false} aria-label={playing ? t.music.pause : t.music.play} title={state.canPlayPause === false ? t.music.controlUnsure : playing ? t.music.pause : t.music.play} onClick={clickOnly(() => void run("media_play_pause"))}>
                 {playing ? <Pause size={15} strokeWidth={2.2} /> : <Play size={15} strokeWidth={2.2} />}
               </button>
               <button className="media-widget__button" type="button" disabled={!state.canNext} aria-label={t.music.nextTrack} title={t.music.nextTrack} onClick={clickOnly(() => void run("media_next"))}>

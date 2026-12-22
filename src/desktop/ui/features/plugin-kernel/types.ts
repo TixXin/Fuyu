@@ -7,10 +7,17 @@ export interface HostConnection {
   node?: HostNodeStatus | null;
 }
 
+export type HostNodeTried = { path: string } & (
+  | { reason: "shared" }
+  | { reason: "relative" }
+  | { reason: "old"; version: string; minimum: string }
+  | { reason: "broken"; detail: string }
+);
+
 export type HostNodeStatus =
   | { state: "checking" }
   | { state: "downloading"; downloaded: number; total: number | null; source?: string | null }
-  | { state: "failed"; error: string; cause?: "network" | "disk" | "other" }
+  | { state: "failed"; error: string; cause?: "network" | "disk" | "other"; tried?: HostNodeTried[] }
   | { state: "ready" };
 
 export interface HostSafeMode {
@@ -87,7 +94,8 @@ export type SystemControlScope =
   | "capture-screen"
   | "drag-files"
   | "biometrics"
-  | "agents-transcript";
+  | "agents-transcript"
+  | "clipboard-read";
 
 export type PluginSystemGrant = {
   pluginId: string;

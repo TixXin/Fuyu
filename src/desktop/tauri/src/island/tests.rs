@@ -731,6 +731,7 @@ fn ordinary_open_and_close_skip_stage_geometry_until_stage_inputs_change() {
         edge: Some(Edge::Left),
         along: Some(0.5),
         taskbar: false,
+        screen: None,
     });
     let mut side_expanded = side_collapsed;
     side_expanded.mode = IslandMode::Expanded;
@@ -1033,7 +1034,7 @@ fn bottom_position_center_stays_on_upper_monitor_at_high_scale() {
     for scale in [1.0, 1.5, 2.0, 2.5] {
         let stage_h = (STAGE_WINDOW_HEIGHT * scale).round() as i32;
         let y = stage_y(upper_work, stage_h, 0);
-        let position = IslandPosition { x: 100, y, edge: Some(Edge::Bottom), along: None, taskbar: false };
+        let position = IslandPosition { x: 100, y, edge: Some(Edge::Bottom), along: None, taskbar: false, screen: None };
         let (_, center_y) = position.center(STAGE_WINDOW_WIDTH, scale);
         assert!((-1080.0..0.0).contains(&center_y), "scale={scale}, y={y}, center_y={center_y}");
     }
@@ -1070,11 +1071,46 @@ fn custom_position_restores_only_before_initial_hydration_or_reset() {
     assert!(!after_reset.should_restore_custom_position());
 
     let already_docked = IslandWindowState {
-        custom_position: Some(IslandPosition { x: 1000, y: 300, edge: Some(Edge::Right), along: Some(0.5), taskbar: false }),
+        custom_position: Some(IslandPosition { x: 1000, y: 300, edge: Some(Edge::Right), along: Some(0.5), taskbar: false, screen: None }),
         position_hydrated: false,
         ..initial
     };
     assert!(!already_docked.should_restore_custom_position());
+
+    let on_a_sleeping_display = Some(IslandPosition::at(4200, 60));
+    assert_eq!(initial.restored_position(on_a_sleeping_display), on_a_sleeping_display);
+    assert_eq!(after_reset.restored_position(on_a_sleeping_display), None);
+    assert_eq!(already_docked.restored_position(on_a_sleeping_display), already_docked.custom_position);
+}
+
+#[test]
+fn an_island_whose_display_is_gone_fits_the_notch_on_the_home_screen() {
+    use super::{notch::wants_notch, position_screen::{settled, Screen}};
+
+    const HOME: Screen = Screen { id: 1, frame: (0, 0, 1920, 1080), work: (0, 0, 1920, 1040), scale: 1.0 };
+    const AWAY: Screen = Screen { id: 2, frame: (1920, 0, 2880, 1080), work: (1920, 0, 2880, 1040), scale: 1.0 };
+
+    let dragged = IslandWindowState {
+        fit_notch: true,
+        under_menu_bar: false,
+        margin_y: 0.0,
+        custom_position: Some(IslandPosition::at(2400, 40)),
+        attached_edge: None,
+        ..IslandWindowState::default()
+    };
+    let beside = IslandWindowState {
+        custom_position: Some(IslandPosition { x: 4000, y: 300, edge: Some(Edge::Right), along: Some(0.5), taskbar: false, screen: None }),
+        attached_edge: Some(Edge::Right),
+        ..dragged
+    };
+    for state in [dragged, beside] {
+        let gone = settled(state, &[HOME], STAGE_WINDOW_WIDTH);
+        assert!(wants_notch(gone));
+        assert_eq!((gone.placed_position(), gone.custom_position), (None, state.custom_position));
+        let still_there = settled(state, &[HOME, AWAY], STAGE_WINDOW_WIDTH);
+        assert!(!wants_notch(still_there));
+        assert_eq!(still_there.attached_edge, state.attached_edge);
+    }
 }
 
 mod stage_fit_tests {
@@ -1261,6 +1297,7 @@ mod stage_fit_tests {
                                     edge: Some(Edge::Bottom),
                                     along: None,
                                     taskbar: false,
+                                    screen: None,
                                 },
                             ),
                         ] {
@@ -1343,6 +1380,7 @@ mod stage_fit_tests {
                                 edge: Some(edge),
                                 along: Some(along),
                                 taskbar: false,
+                                screen: None,
                             });
                             let p_col = place_stage(collapsed, display.input(collapsed));
                             let rect_col = p_col.island_on_screen(collapsed, None);
@@ -1472,6 +1510,7 @@ mod stage_fit_tests {
                     edge: Some(Edge::Bottom),
                     along: None,
                     taskbar: false,
+                    screen: None,
                 });
                 let placed = place_stage(bottom_state, own.input(bottom_state));
                 let area = bounds_area(placed, bottom_state);
@@ -1493,6 +1532,7 @@ mod stage_fit_tests {
                         edge: Some(edge),
                         along: Some(along),
                         taskbar: false,
+                        screen: None,
                     });
                     let placed = place_stage(side_state, own.input(side_state));
                     let area = bounds_area(placed, side_state);
@@ -1538,6 +1578,7 @@ mod stage_fit_tests {
                 edge: Some(Edge::Bottom),
                 along: None,
                 taskbar: false,
+                screen: None,
             });
             let mut input = upper.input(upper_bottom);
             input.bottom_is_outer = false;
@@ -1554,6 +1595,7 @@ mod stage_fit_tests {
                 edge: Some(Edge::Left),
                 along: Some(1.0),
                 taskbar: false,
+                screen: None,
             });
             let placed = place_stage(upper_left_low, upper.input(upper_left_low));
             let area = bounds_area(placed, upper_left_low);

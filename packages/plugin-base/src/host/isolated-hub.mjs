@@ -1,5 +1,5 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { subscriberId } from "./service-interest.mjs";
+import { anySubscribed, subscriberId } from "./service-interest.mjs";
 import { serviceError } from "./services.mjs";
 import { SOURCE } from "./sources.mjs";
 import { emitRemoteService, mergeReportedStatus, mountRemoteProvider, publishSubHostWindowEvent, unmountRemoteProviders, verifyRpcOwnership } from "./worker-slot.mjs";
@@ -87,7 +87,7 @@ export class IsolatedProcessHub {
       if (this.rpcConnected.has(options.plugin)) this.pushToPlugin(options.plugin, "service", { ...data, plugin: options.plugin });
       return;
     }
-    for (const id of this.rpcConnected) this.pushToPlugin(id, "service", data);
+    for (const id of this.rpcConnected) if (anySubscribed(options?.subscribers, PROCESS_WINDOW, [id])) this.pushToPlugin(id, "service", data);
   }
 
   merge(statuses) {
@@ -309,7 +309,7 @@ export function attachMainTierRpc({ rpc, host, windows, RpcError, toRpcError }) 
     if (!host.isolated) throw new RpcError("forbidden", "this host was not started with --tier main");
     const plugin = typeof params?.plugin === "string" && params.plugin ? params.plugin : "";
     if (!plugin || !host.isolated.isManaged(plugin)) throw new RpcError("forbidden", `${String(plugin)} is not an active isolated-process plugin`);
-    return { port: windows.port, proxyPort: host.netGateway.port, token: host.isolated.issueToken(plugin), plugin };
+    return { port: windows.port, proxyPort: host.netGateway.port, token: host.isolated.issueToken(plugin), plugin, version: host.isolated.entryOfId(plugin)?.options?.[SOURCE]?.version ?? null };
   });
   rpc.handle("isolated.rpc", async (params) => {
     if (!host.isolated) throw new RpcError("forbidden", "this host was not started with --tier main");

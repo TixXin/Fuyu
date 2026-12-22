@@ -49,3 +49,20 @@ test("the panel counts as shown when it stops being aria-hidden", () => {
     delete globalThis.MutationObserver;
   }
 });
+
+test("a button mounted into a panel that is already open guards clicks from its mount time", () => {
+  globalThis.MutationObserver = class {
+    observe() {}
+    disconnect() {}
+  };
+  try {
+    const panel = { getAttribute: (name) => (name === "aria-hidden" ? "false" : null) };
+    const shown = [];
+    const stop = panelShownSince(panel, () => 77, (at) => shown.push(at));
+    assert.deepEqual(shown, [77]);
+    assert.equal(pressedAsPanelOpened(shown[0], 77 + FRESH_PANEL_CLICK_MS - 1), true);
+    stop();
+  } finally {
+    delete globalThis.MutationObserver;
+  }
+});

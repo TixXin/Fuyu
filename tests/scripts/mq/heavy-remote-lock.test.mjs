@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -194,6 +194,74 @@ test("jobs still sent by the old script keep their checkout until they are gone 
     const reused = take(start, locks, 1);
     assert.equal(await reused.slot, 1, "a marker from a job that held the lock is stale once the lock is free, even if its pid is in use again");
     assert.equal(await reused.finish(), 0);
+  } finally {
+    await cleanUp();
+  }
+});
+
+test("jobs that wait for a checkout get it in the order they came", { skip }, async () => {
+  const { locks, start, cleanUp } = setUp();
+  const line = path.join(locks, "wt-line");
+  const waiting = async (count) => {
+    const by = deadline(20_000, `there were never ${count} jobs in line`);
+    while (!existsSync(line) || readdirSync(line).length !== count) {
+      by();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  };
+  try {
+    mkdirSync(line);
+    const gone = path.join(line, "00000000000000000001-1");
+    writeFileSync(gone, "1");
+    const longAgo = new Date(Date.now() - 5 * 60_000);
+    utimesSync(gone, longAgo, longAgo);
+    const first = take(start, locks, 1);
+    assert.equal(await first.slot, 1, "a job that left the line without a word does not hold it up");
+    await waiting(0);
+    const second = take(start, locks, 1);
+    await waiting(1);
+    const third = take(start, locks, 1);
+    await waiting(2);
+    const order = [];
+    void second.slot.then(() => order.push("second"));
+    void third.slot.then(() => order.push("third"));
+    assert.equal(await first.finish(), 0);
+    await second.slot;
+    assert.deepEqual(order, ["second"]);
+    assert.equal(await second.finish(), 0);
+    await third.slot;
+    assert.deepEqual(order, ["second", "third"]);
+    assert.equal(await third.finish(), 0);
+  } finally {
+    await cleanUp();
+  }
+});
+
+test("a ticket whose job is gone gives way at once, however fresh it is", { skip }, async () => {
+  const { locks, start, cleanUp } = setUp();
+  const line = path.join(locks, "wt-line");
+  try {
+    mkdirSync(line);
+    const pid = deadPid();
+    writeFileSync(path.join(line, `00000000000000000001-${pid}`), `${pid}\n`);
+    const job = take(start, locks, 1);
+    assert.equal(await job.slot, 1);
+    assert.equal(await job.finish(), 0);
+    assert.deepEqual(readdirSync(line), []);
+  } finally {
+    await cleanUp();
+  }
+});
+
+test("a stray file in the line is passed over instead of failing every job", { skip }, async () => {
+  const { locks, start, cleanUp } = setUp();
+  const line = path.join(locks, "wt-line");
+  try {
+    mkdirSync(line);
+    for (const name of ["0", "00000000000000000001-tmp", "00000000000000000001-99999999999"]) writeFileSync(path.join(line, name), "");
+    const job = take(start, locks, 1);
+    assert.equal(await job.slot, 1);
+    assert.equal(await job.finish(), 0);
   } finally {
     await cleanUp();
   }

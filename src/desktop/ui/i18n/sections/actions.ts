@@ -11,9 +11,11 @@ export type ActionsText = {
     first: (title: string) => string;
     changed: (title: string) => string;
     command: (title: string) => string;
-    risk: { medium: string; high: string };
+    typing: (title: string) => string;
+    risk: { medium: string; high: string; typing: string };
     willDo: string;
     commands: string;
+    typed: string;
     always: string;
     allow: string;
   };
@@ -42,11 +44,13 @@ export const zhCN: ActionsText = {
   secrets: { title: (title) => `「${title}」还差密钥`, hint: "存进系统凭据，只给这个动作用，不跟着同步", placeholder: (name) => `填 ${name}`, submit: "保存并运行", failed: "没存上，再试一次" },
   confirm: {
     first: (title) => `第一次运行「${title}」`,
-    changed: (title) => `「${title}」更新后要连的地方变多了`,
+    changed: (title) => `「${title}」的内容变了，再确认一次`,
     command: (title) => `「${title}」要在你的电脑上运行命令`,
-    risk: { medium: "要联网或用 AI", high: "会运行命令" },
+    typing: (title) => `「${title}」要往当前窗口输入文字`,
+    risk: { medium: "要联网或用 AI", high: "会运行命令", typing: "会往当前窗口输入" },
     willDo: "它会做什么",
     commands: "这次要运行",
+    typed: "这次要输入",
     always: "以后不再问",
     allow: "运行",
   },
@@ -98,11 +102,13 @@ export const en: ActionsText = {
   secrets: { title: (title) => `"${title}" needs a key`, hint: "Kept in the system keychain for this action only, never synced", placeholder: (name) => `Enter ${name}`, submit: "Save and run", failed: "Could not save it, try again" },
   confirm: {
     first: (title) => `Run "${title}" for the first time`,
-    changed: (title) => `"${title}" now connects to more places`,
+    changed: (title) => `"${title}" has changed, please confirm again`,
     command: (title) => `"${title}" runs a command on this computer`,
-    risk: { medium: "Uses the internet or AI", high: "Runs a command" },
+    typing: (title) => `"${title}" types into the active window`,
+    risk: { medium: "Uses the internet or AI", high: "Runs a command", typing: "Types into the active window" },
     willDo: "What it does",
     commands: "This time it runs",
+    typed: "This time it types",
     always: "Don't ask again",
     allow: "Run",
   },

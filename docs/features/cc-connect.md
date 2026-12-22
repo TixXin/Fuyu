@@ -36,14 +36,14 @@ cc-connect 另有 cursor、gemini、iflow、pi、devin 等适配器，岛不认�
 
 1. 远端先找已有的 cc-connect（设置里的路径、正在跑的进程、登录 shell 的 `PATH`、`~/.local/bin/cc-connect`），找到就直接返回 `installed: false`。
 2. 用 `uname -sm` 定包：Linux 或 Darwin，amd64 或 arm64，其他的报 `ccConnect.remoteSystem`。
-3. 岛在本机从 GitHub 下最新版的 `cc-connect-<版本>-<系统>-<架构>.tar.gz`，按 `checksums.txt` 校验 sha256，再核对包里只有一个名字以 `cc-connect` 开头的程序。
+3. 岛在本机从 GitHub 下钉死版本（`install.rs` 的 `VERSION`，现在是 v1.5.5）的 `cc-connect-<版本>-<系统>-<架构>.tar.gz`，按代码里写死的 sha256 校验（D261 起不再跟 `releases/latest` 和同一个 release 里的 `checksums.txt`，升级随浮屿发版；`~/.local/bin/cc-connect` 已经比这个版本新就不换，报 `ccConnect.newer`，本机下载也一样），再核对包里只有一个名字以 `cc-connect` 开头的程序。
 4. 包以 base64 写进脚本传上去，每 1000 行一个 heredoc 追加到同一个文件再一起解码：bash 读一个大 heredoc 的耗时随长度平方增长，20 多 MB 的包放进一个 heredoc，在 CentOS 7 上要两个小时，分段后约一分钟。远端有 `sha256sum` 或 `shasum` 时再校验一次，解出程序写成 `~/.local/bin/cc-connect.part`，`chmod 755` 后改名为 `cc-connect`。
 
 ## 远程加项目（`add_cc_connect_remote_project`）
 
 1. 先读一次：展开工作文件夹里的 `~`、确认它存在，取回 `~/.cc-connect/config.toml` 的 `cksum` 和全文。
 2. 岛上检查项目名、重名、代理、平台、token 和 `allow_from`（和本机同一套规则），用远端展开后的文件夹拼项目块；远程不写本机的代理地址。
-3. 再写一次：`cksum` 和第一次读到的不同就报 `ccConnect.remoteChanged`，什么都不写；否则先复制成 `config.toml.bak-fuyu-<时间>`，新内容写进 `config.toml.fuyu.tmp`，确认里面有这个项目名后改名替换。任何一步失败都用备份还原（原来没有配置文件的就删掉），报 `ccConnect.remoteWrite`。
+3. 再写一次：`cksum` 和第一次读到的不同就报 `ccConnect.remoteChanged`，什么都不写；否则先复制成 `config.toml.bak-fuyu-<时间>`，新内容写进 `config.toml.fuyu.tmp`，确认里面有这个项目名后改名替换。任何一步失败都用备份还原（原来没有配置文件的就删掉），报 `ccConnect.remoteWrite`。写配置和飞书扫码的远端脚本开头是 `umask 077`（扫码时跑的 `cc-connect feishu new` 只写这个配置和二维码，写完就退出），并把 `~/.cc-connect` 设成 700，二维码和临时配置只有自己能读；本机写的 `config.toml` 和备份同样只给自己读写，备份只留最近两份。启动重启的脚本不改 umask，只把 `fuyu.log` 建成 600：cc-connect 和它启动的代理沿用用户自己的 umask，在项目里新建的文件权限不受影响。
 4. 飞书在远程要扫码建机器人，见下一节；这个命令收到 `feishu` 报 `ccConnect.remoteFeishu`。
 
 加完项目不会自动重启，前端加完一台电脑的全部项目后再调一次重启。

@@ -7,7 +7,7 @@ import { getCalendarEvents, listenCalendarEventsUpdated, type CalendarEvent, typ
 import { DEFAULT_CALENDAR_PREFS, prepareCalendarEvents, type CalendarPrefs } from "./calendarPrefs";
 import { subscribeCalendarSources } from "./plugin/services";
 import { CALENDAR_REFRESH_KEY } from "./storage";
-import { nextChangeAt, upcomingMeeting, type UpcomingMeeting } from "./upcoming";
+import { nextChangeAt, nextChangeDelay, upcomingMeeting, type UpcomingMeeting } from "./upcoming";
 
 const calendar = windowServices.get(calendarV1);
 
@@ -128,7 +128,7 @@ export function useCalendar(
   useEffect(() => {
     const at = nextChangeAt(snapshot.events, now, remindMinutes, prefs);
     if (at === null) return;
-    const timer = window.setTimeout(() => setNow(Date.now()), Math.max(0, at - Date.now()) + 50);
+    const timer = window.setTimeout(() => setNow(Date.now()), nextChangeDelay(at, Date.now()));
     return () => window.clearTimeout(timer);
   }, [now, prefs, remindMinutes, snapshot.events]);
 

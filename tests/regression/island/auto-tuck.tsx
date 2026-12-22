@@ -1,0 +1,199 @@
+import { act, StrictMode, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { mockIPC } from "@tauri-apps/api/mocks";
+import { emit } from "@tauri-apps/api/event";
+import { islandContributions } from "../../../src/desktop/ui/features/plugin-kernel/useIslandContributions";
+import { DEFAULT_SETTINGS } from "../../../src/desktop/ui/lib/settings/settingsDefaults";
+import {
+  FOREGROUND_APP_CHANGED_EVENT,
+  ISLAND_HOVER_CHANGED_EVENT,
+  ISLAND_POSITION_CHANGED_EVENT,
+  setIslandBannerRect,
+  type ForegroundApp,
+} from "../../../src/desktop/ui/windows/island/api";
+import { useGameMode } from "../../../src/desktop/ui/windows/island/useGameMode";
+import { useIslandNavigation } from "../../../src/desktop/ui/windows/island/useIslandNavigation";
+import { useIslandTucking } from "../../../src/desktop/ui/windows/island/useIslandTucking";
+import { useTuckedHoverOpen } from "../../../src/desktop/ui/windows/island/useTuckedHoverOpen";
+import { until } from "../shared/pollUntil";
+
+const windowed: ForegroundApp = { process: "notes.exe", name: "Notes", onIslandMonitor: true, maximized: false, isBrowser: false };
+const maximized: ForegroundApp = { ...windowed, maximized: true };
+let inFront = windowed;
+
+Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
+mockIPC((command) => {
+  if (command === "get_foreground_app") return inFront;
+  if (command === "get_foreground_fullscreen") return { active: false, onIslandMonitor: false };
+  return null;
+}, { shouldMockEvents: true });
+
+const settings = { ...DEFAULT_SETTINGS, autoTuck: false };
+let island: ReturnType<typeof useIslandNavigation>;
+let setEnabled: (value: boolean) => void;
+let setOpensPanel: (value: boolean) => void;
+let tuckings = 0;
+
+function Harness() {
+  const [enabled, changeEnabled] = useState(true);
+  const [opensPanel, changeOpensPanel] = useState(false);
+  setEnabled = changeEnabled;
+  setOpensPanel = changeOpensPanel;
+  const navigation = useIslandNavigation();
+  island = navigation;
+  const autoTucked = navigation.tuckSource === "auto";
+  useGameMode(
+    { gameDoNotDisturb: false, gameAutoTuck: false, maximizedAutoTuck: enabled },
+    {
+      mode: navigation.mode,
+      isTucked: navigation.isTucked,
+      autoTucked,
+      collapseIsland: navigation.collapseIsland,
+      autoTuck: () => {
+        tuckings += 1;
+        navigation.autoTuck();
+      },
+      revealIsland: navigation.revealIsland,
+    },
+  );
+  useIslandTucking({ settings, navigation });
+  useTuckedHoverOpen({
+    opensPanel,
+    delayMs: 0,
+    peekDelayMs: 0,
+    isTucked: navigation.isTucked,
+    isPeeking: navigation.isPeeking && navigation.mode === "collapsed",
+    onPeek: navigation.peekIsland,
+    onOpen: () => {
+      navigation.openIslandPage("todo");
+      navigation.markHoverOpen();
+    },
+    retractsAfterPeek: navigation.retractsAfterPeek,
+    resumePeek: navigation.resumePeek,
+  });
+  return <p>mode {navigation.mode} · tucked {String(navigation.isTucked)}</p>;
+}
+
+createRoot(document.getElementById("fixture")!).render(<StrictMode><Harness /></StrictMode>);
+
+const results = document.getElementById("results")!;
+const messages: string[] = [];
+const check = (condition: unknown, message: string) => {
+  if (!condition) throw new Error(message);
+  messages.push(`PASS ${message}`);
+};
+const wait = (ms: number) => act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
+const send = (event: string, payload: unknown) => act(async () => { await emit(event, payload); });
+const hover = (inside: boolean) => send(ISLAND_HOVER_CHANGED_EVENT, inside);
+const foreground = async (next: ForegroundApp) => {
+  inFront = next;
+  await send(FOREGROUND_APP_CHANGED_EVENT, next);
+};
+const state = () => `${island.mode}/${island.isTucked ? "tucked" : "out"}`;
+const settle = async (expected: string, message?: string) => {
+  await until(() => state() === expected);
+  if (state() !== expected) throw new Error(`${message ?? "准备步骤"}：应为 ${expected}，实际 ${state()}`);
+  if (message) messages.push(`PASS ${message}`);
+};
+const touchLip = async () => {
+  await hover(true);
+  await settle("collapsed/out");
+  await hover(false);
+};
+
+async function runChecks() {
+  try {
+    await until(() => Boolean(island));
+    await wait(50);
+    await foreground(maximized);
+    await settle("collapsed/tucked", "前台窗口最大化后，岛自动贴边");
+
+    await hover(true);
+    await settle("collapsed/out");
+    await wait(800);
+    check(state() === "collapsed/out", "鼠标停在露出的岛上时不收回");
+    await hover(false);
+    await wait(250);
+    check(state() === "collapsed/out", "鼠标刚移开时还不收回");
+    await settle("collapsed/tucked", "鼠标移开后，岛重新贴边");
+
+    await touchLip();
+    await act(async () => { void setIslandBannerRect({ x: 0, y: 40, width: 200, height: 60 }); });
+    await wait(1_000);
+    check(state() === "collapsed/out", "有消息横幅时不收回");
+    await act(async () => { void setIslandBannerRect(null); });
+    await settle("collapsed/tucked", "消息横幅消失后收回");
+
+    await act(async () => islandContributions.set("media", "playing", [{ kind: "hold", reason: "media.playing" }]));
+    await touchLip();
+    await settle("collapsed/tucked", "正在放音乐时照样收回");
+    await touchLip();
+    await act(async () => islandContributions.set("messages", "popup", [{ kind: "reveal", pauseIdle: true }]));
+    await wait(1_000);
+    check(state() === "collapsed/out", "岛上弹出提示时不收回");
+    await act(async () => islandContributions.remove("messages", "popup"));
+    await settle("collapsed/tucked", "提示消失后收回");
+
+    await hover(true);
+    await settle("collapsed/out");
+    await act(async () => { window.dispatchEvent(new PointerEvent("pointerdown")); });
+    await hover(false);
+    await wait(900);
+    check(state() === "collapsed/out", "正在拖动时不收回");
+    await send(ISLAND_POSITION_CHANGED_EVENT, { x: 300, y: 0 });
+    await settle("collapsed/tucked", "拖动放手后收回，不等一个可能收不到的松开事件");
+
+    await foreground(windowed);
+    await settle("collapsed/out", "露出又收回过，退出最大化后照样弹出来");
+
+    await foreground(maximized);
+    await settle("collapsed/tucked");
+    await touchLip();
+    await foreground(windowed);
+    await wait(900);
+    check(state() === "collapsed/out", "露出期间退出最大化，岛留在外面");
+
+    await act(async () => setOpensPanel(true));
+    await foreground(maximized);
+    await settle("collapsed/tucked");
+    await hover(true);
+    await settle("expanded/out");
+    await hover(false);
+    await wait(900);
+    check(state() === "expanded/out", "面板开着时不收回");
+    await act(async () => island.collapseIsland());
+    await settle("collapsed/tucked", "面板收起后重新贴边");
+    await act(async () => setOpensPanel(false));
+
+    await act(async () => island.revealIsland());
+    await wait(900);
+    check(state() === "collapsed/out", "用户自己叫出来的岛不收回");
+    await act(async () => island.tuckIsland());
+    await foreground(windowed);
+    await wait(100);
+    check(state() === "collapsed/tucked", "用户自己贴边的岛，退出最大化后仍贴着");
+    await hover(true);
+    await settle("collapsed/out");
+    await hover(false);
+    await wait(900);
+    check(state() === "collapsed/out", "用户自己贴边的岛，露出后和以前一样留在外面");
+
+    await foreground(maximized);
+    await settle("collapsed/tucked");
+    await act(async () => setEnabled(false));
+    await settle("collapsed/out");
+    inFront = windowed;
+    tuckings = 0;
+    await act(async () => setEnabled(true));
+    await wait(100);
+    check(tuckings === 0 && state() === "collapsed/out", "重新打开开关时不按关掉前的窗口贴边");
+
+    results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
+    results.dataset.result = "passed";
+  } catch (error) {
+    results.textContent = `${messages.join("\n")}\nFAIL ${String(error)}`;
+    results.dataset.result = "failed";
+  }
+}
+
+void runChecks();

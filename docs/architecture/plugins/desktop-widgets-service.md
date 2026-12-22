@@ -83,7 +83,8 @@ last_reviewed: 2026-12-20
 2. **按 `"system:read"` 权限分级暴露显示器 ID**：
    - 调用方声明了 `"system:read"` 时，`status().displays`、`list()`、`add()` / `update()` 返回值及 `instanceAdded` / `instanceChanged` 事件中的 `instance.display` 全部使用上述 `DesktopDisplay.id`，可与 `system-control/v1` 的 `displays()` 直接互通。
    - 调用方**未声明** `"system:read"` 时：`status()` 省略 `displays` 字段；`list()`、`add()` / `update()` 返回值及发往该接收方的 `instanceAdded` / `instanceChanged` 事件中，`instance.display` 统一替换为基于宿主本地随机密钥 HMAC 生成的不透明标识符（`disp_<20位hex>`，同一显示器跨调用稳定、不可反推分辨率与坐标），插件亦可将该不透明 `display` 传回 `add({ display })` / `update({ display })` 定位同一显示器。
-3. 当某张卡片绑定的旧显示器当前已拔出（不在当前连接的 `available_monitors()` 中）时：读取实例列表保留确定性的离线标识（有 `"system:read"` 时为原 `monitorKey`，无 `"system:read"` 时同样转为不透明标识），画布渲染与 `status()` 仍按主屏回退规则工作，不篡改用户持久化的副屏归属；调用 `add` / `update` 传入未知 `display` 时抛 `bad-params`。
+3. 卡片记录的 `monitorKey` 对不上任何已连接的屏幕时，先按左上角坐标（冒号前那段）找：恰好只有一块屏幕坐标相同，就认作同一块屏改了分辨率，卡片、`display` 和画布都跟着它，存档里的 `monitorKey` 不改写；没有或不止一块时按已拔出处理。规则在 `monitorMatch.ts` 的 `matchMonitorKey` 和 `desktop_widgets/geometry.rs` 的 `match_monitor_key`，两边要一起改（D278）。
+4. 当某张卡片绑定的旧显示器当前已拔出时：读取实例列表保留确定性的离线标识（有 `"system:read"` 时为原 `monitorKey`，无 `"system:read"` 时同样转为不透明标识），画布渲染与 `status()` 仍按主屏回退规则工作，不篡改用户持久化的副屏归属；调用 `add` / `update` 传入未知 `display` 时抛 `bad-params`。
 
 ---
 

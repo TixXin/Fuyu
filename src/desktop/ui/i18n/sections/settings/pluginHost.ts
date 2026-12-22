@@ -54,6 +54,7 @@ export type BuiltinPluginName =
   | "updater";
 
 export type SettingsPluginHostText = {
+  startingSlow: string;
   page: SettingsPluginPageText;
   marketPage: SettingsPluginMarketText;
   searchPlaceholder: string;
@@ -187,6 +188,7 @@ export type SettingsPluginHostText = {
       "drag-files": { title: string; description: string };
       biometrics: { title: string; description: string };
       "agents-transcript": { title: string; description: string };
+      "clipboard-read": { title: string; description: string };
     };
   };
   pointerGrant: PluginPointerGrantText;
@@ -209,6 +211,7 @@ export type SettingsPluginHostText = {
 };
 
 export const zhCN: SettingsPluginHostText = {
+  startingSlow: "插件正在启动，比平时慢。电脑忙的时候可能要等几分钟，卡住了浮屿会自动重试。",
   page: zhPage,
   marketPage: zhMarket,
   searchPlaceholder: "搜索插件名称、ID 或说明…",
@@ -472,6 +475,10 @@ export const zhCN: SettingsPluginHostText = {
         title: "读取 AI 会话内容",
         description: "读取本机 AI 编程助手的完整对话：你的提问、AI 的回复、运行的命令和输出。常见的密钥会打码，其余内容原样可见。",
       },
+      "clipboard-read": {
+        title: "读取剪贴板历史",
+        description: "读取最近复制的文字和图片。判成密钥或带隐私标记的条目只给打码预览，其余内容原样可见。",
+      },
     },
   },
   pointerGrant: zhPointerGrant,
@@ -494,6 +501,7 @@ export const zhCN: SettingsPluginHostText = {
 };
 
 export const en: SettingsPluginHostText = {
+  startingSlow: "Plugins are starting, slower than usual. It can take a few minutes on a busy computer; Fuyu retries by itself if they get stuck.",
   page: enPage,
   marketPage: enMarket,
   searchPlaceholder: "Search plugin name, ID or notes…",
@@ -756,6 +764,10 @@ export const en: SettingsPluginHostText = {
       "agents-transcript": {
         title: "Read AI conversations",
         description: "Read the full conversations of the AI coding assistants on this computer: your prompts, the replies, the commands they ran and their output. Common secrets are masked; everything else is visible.",
+      },
+      "clipboard-read": {
+        title: "Read clipboard history",
+        description: "Read the text and images you copied recently. Entries that look like secrets or are marked private only show a masked preview; everything else is visible.",
       },
     },
   },

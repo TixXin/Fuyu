@@ -80,11 +80,20 @@ export function checkPackageRevocation(revocations, id, version) {
   };
 }
 
-async function loadRevocations({ downloader, revokedUrl, trust, saved, now, mirrors }) {
+export async function refreshRevocations({ downloader, revokedUrl, trust, saved, now, index, mirrors = true }) {
+  let newestBehind = null;
+  const current = (result) => {
+    if (!revocationsBehind(index, result.revocations)) return result;
+    if (!newestBehind || result.revocations.serial > newestBehind.revocations.serial) newestBehind = { ...result, warning: result.warning ?? "behind" };
+    throw rejected("behind");
+  };
   try {
     return await downloader.run(revokedUrl, async (source) => {
       const list = await source.get(revokedUrl, { timeoutMs: REVOKED_TIMEOUT_MS });
-      if (list.missing) return { revocations: saved, updated: false, warning: null };
+      if (list.missing) {
+        if ((saved?.serial ?? -1) >= 0) throw rejected("network");
+        return current({ revocations: saved, updated: false, warning: null });
+      }
       const sig = await source.get(`${revokedUrl}.sig`, { timeoutMs: REVOKED_TIMEOUT_MS });
       const signature = sig.missing ? null : parseJson(sig.text);
       if (!signature) throw rejected("bad-signature");
@@ -98,21 +107,16 @@ async function loadRevocations({ downloader, revokedUrl, trust, saved, now, mirr
       if (opened.status !== "ok" && opened.status !== "expired") throw rejected(opened.reason ?? "invalid");
       const merged = mergeRevoked(saved, opened.doc);
       if (!merged.ok) throw rejected(merged.reason ?? "older-serial");
-      return {
+      return current({
         revocations: merged.state,
         updated: true,
         warning: opened.status === "expired" ? "expired" : null,
         text: list.text,
         signature,
-      };
+      });
     }, "the revocation list", { mirrors });
   } catch (error) {
+    if (newestBehind) return newestBehind;
     return { revocations: saved, updated: false, warning: REVOCATION_WARNINGS.includes(error?.code) ? error.code : "invalid" };
   }
-}
-
-export async function refreshRevocations({ downloader, revokedUrl, trust, saved, now, index, mirrors = true }) {
-  const result = await loadRevocations({ downloader, revokedUrl, trust, saved, now, mirrors });
-  if (!result.warning && revocationsBehind(index, result.revocations)) return { ...result, warning: "behind" };
-  return result;
 }

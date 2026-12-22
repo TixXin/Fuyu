@@ -5,7 +5,7 @@ import { useErrorText, useLocale, useTranslation } from "../../../i18n";
 import { textOf } from "./draft.ts";
 import { actionsClient } from "./useActionList.ts";
 
-type Extra = Pick<ActionRunParams, "params" | "confirmed">;
+type Extra = Pick<ActionRunParams, "params" | "confirmed" | "content">;
 type ParamValue = string | number | boolean;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -117,7 +117,7 @@ export function TrialAsk({ actionId, result, extra, onContinue }: { actionId: st
           <span>{t.trialAlways}</span>
         </label>
       ) : null}
-      <button className="actions-btn actions-btn--primary" type="button" data-action="confirm" onClick={() => onContinue({ ...extra, confirmed: always ? "always" : true })}>
+      <button className="actions-btn actions-btn--primary" type="button" data-action="confirm" onClick={() => onContinue({ ...extra, confirmed: always ? "always" : true, content: confirm.content })}>
         {t.trialContinue}
       </button>
     </div>

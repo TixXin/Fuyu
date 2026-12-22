@@ -158,6 +158,7 @@ pub(crate) struct IslandWindowState {
     pub(super) widest_width: f64,
     pub(super) expanded_height: f64,
     pub(super) custom_position: Option<IslandPosition>,
+    pub(super) absent_position: Option<super::position_screen::AbsentPosition>,
     pub(super) position_hydrated: bool,
     pub(super) out_at_top: bool,
     pub(super) top_tuck_clipped: bool,
@@ -209,8 +210,20 @@ impl IslandWindowState {
         self.mode.corner_radius() * self.corner_radius_factor()
     }
 
+    pub(super) fn placed_position(self) -> Option<IslandPosition> {
+        self.custom_position.filter(|position| self.absent_position.is_none_or(|absent| !absent.is(*position)))
+    }
+
     pub(super) fn should_restore_custom_position(self) -> bool {
         !self.position_hydrated && self.custom_position.is_none()
+    }
+
+    pub(super) fn restored_position(self, saved: Option<IslandPosition>) -> Option<IslandPosition> {
+        if self.should_restore_custom_position() {
+            saved
+        } else {
+            self.custom_position
+        }
     }
 
     pub(super) fn side(self) -> Option<Edge> {
@@ -350,6 +363,8 @@ pub struct IslandPosition {
     pub(super) along: Option<f64>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(super) taskbar: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) screen: Option<super::position_screen::PositionScreen>,
 }
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -369,7 +384,7 @@ pub struct IslandGlassFrame {
 
 impl IslandPosition {
     pub(super) fn at(x: i32, y: i32) -> Self {
-        Self { x, y, edge: None, along: None, taskbar: false }
+        Self { x, y, edge: None, along: None, taskbar: false, screen: None }
     }
 
     pub(super) fn center(self, stage_w: f64, scale: f64) -> (f64, f64) {
@@ -406,6 +421,7 @@ impl Default for IslandWindowState {
             widest_width: 0.0,
             expanded_height: DEFAULT_EXPANDED_ISLAND_HEIGHT,
             custom_position: None,
+            absent_position: None,
             position_hydrated: false,
             out_at_top: false,
             top_tuck_clipped: false,

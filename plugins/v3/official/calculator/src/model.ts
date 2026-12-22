@@ -166,6 +166,15 @@ export function mergePrefs(current: Prefs, patch: unknown): Prefs {
   });
 }
 
+export function adoptSaved(current: Prefs, saved: Prefs): Prefs {
+  return { ...saved, tab: current.tab };
+}
+
+export function historyExpr(entry: string): string {
+  const at = entry.lastIndexOf(" = ");
+  return at < 0 ? entry : entry.slice(0, at);
+}
+
 export function pushHistory(history: string[], entry: string): string[] {
   const trimmed = entry.trim();
   if (!trimmed) return history;

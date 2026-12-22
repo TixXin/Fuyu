@@ -1,15 +1,20 @@
 package expo.modules.fuyupush
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.view.WindowManager
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import org.json.JSONObject
 
 class FuyuPushModule : Module() {
+  private var screenSecure = false
+
   private val context: Context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
 
@@ -21,6 +26,20 @@ class FuyuPushModule : Module() {
     OnCreate {
       appContext.reactContext?.let { Notices.ensureChannels(it) }
     }
+
+    OnActivityEntersForeground {
+      liveActivity()?.let { applyScreenSecure(it) }
+    }
+
+    OnDestroy {
+      screenSecure = false
+      liveActivity()?.let { applyScreenSecure(it) }
+    }
+
+    AsyncFunction("setScreenSecure") { on: Boolean ->
+      screenSecure = on
+      applyScreenSecure(liveActivity() ?: throw Exceptions.MissingActivity())
+    }.runOnQueue(Queues.MAIN)
 
     Function("setPushKeys") { json: String ->
       PushStore(context).save(json)
@@ -97,6 +116,16 @@ class FuyuPushModule : Module() {
 
     AsyncFunction("excludeFromBackup") { _: String ->
       true
+    }
+  }
+
+  private fun liveActivity(): Activity? = appContext.currentActivity?.takeUnless { it.isDestroyed }
+
+  private fun applyScreenSecure(activity: Activity) {
+    val on = screenSecure
+    activity.runOnUiThread {
+      if (on) activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+      else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
   }
 

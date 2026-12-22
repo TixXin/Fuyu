@@ -2,6 +2,7 @@ pub mod capture;
 pub mod capture_pause;
 pub mod command_text;
 pub mod commands;
+pub mod concealed;
 pub mod links_order;
 pub mod secrets;
 pub mod item;

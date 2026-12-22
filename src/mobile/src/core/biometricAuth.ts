@@ -3,6 +3,7 @@ import type { LocalAuthenticationOptions, LocalAuthenticationResult } from "expo
 import { useSyncExternalStore } from "react";
 import { Platform } from "react-native";
 import {
+  confirmSensitiveAction,
   createBiometricGrace,
   createBiometricSettingStore,
   type BiometricAvailability,
@@ -26,6 +27,7 @@ const settingStore = createBiometricSettingStore({
   onDemoChange: onDemoModeChange,
 });
 const grace = createBiometricGrace();
+let unlocked = false;
 
 let cachedNative: NativeLocalAuth | null | undefined;
 let prompting = false;
@@ -51,6 +53,9 @@ function getNativeModule(): NativeLocalAuth | null {
 export const biometricApproval = {
   hasModule(): boolean {
     return getNativeModule() !== null;
+  },
+  isPrompting(): boolean {
+    return prompting;
   },
   isEnabled(): boolean {
     return settingStore.isEnabled();
@@ -78,9 +83,20 @@ export const biometricApproval = {
   },
   markVerified(): void {
     grace.markVerified();
+    unlocked = true;
   },
   invalidate(): void {
     grace.invalidate();
+    unlocked = false;
+  },
+  confirmAction(promptMessage: string, cancelLabel: string): Promise<boolean> {
+    return confirmSensitiveAction({
+      isEnabled: () => biometricApproval.hasModule() && settingStore.isEnabled(),
+      isDemo: isDemoMode,
+      isUnlocked: () => unlocked,
+      authenticate: () => biometricApproval.authenticate(promptMessage, cancelLabel),
+      markUnlocked: () => biometricApproval.markVerified(),
+    });
   },
   async checkAvailability(): Promise<BiometricAvailability> {
     const mod = getNativeModule();

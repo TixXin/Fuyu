@@ -141,7 +141,11 @@ $mutex = New-Object System.Threading.Mutex($false, "FocuSD.AgentStatus")
 $hasLock = $false
 
 try {
-  $hasLock = $mutex.WaitOne([TimeSpan]::FromSeconds(5))
+  try {
+    $hasLock = $mutex.WaitOne([TimeSpan]::FromSeconds(5))
+  } catch [System.Threading.AbandonedMutexException] {
+    $hasLock = $true
+  }
   if (-not $hasLock) {
     throw "Timed out waiting for the Fuyu agent status file lock."
   }
@@ -154,7 +158,7 @@ try {
 
   if (Test-Path -LiteralPath $StatusPath) {
     try {
-      $existing = Get-Content -LiteralPath $StatusPath -Raw | ConvertFrom-Json
+      $existing = Get-Content -LiteralPath $StatusPath -Raw -Encoding UTF8 | ConvertFrom-Json
       foreach ($name in $Providers) {
         $state[$name] = Copy-AgentTaskStatus -Source $existing.$name
       }
@@ -178,7 +182,7 @@ try {
   Update-AgentRunningMarkers -Provider $Provider -Phase $Phase -StatusDirectory $statusDirectory -Now $now -MinimumRunningVisibleMs $MinimumRunningVisibleMs
 
   $json = $state | ConvertTo-Json -Depth 5
-  $temporaryPath = "$StatusPath.tmp"
+  $temporaryPath = "$StatusPath.hook.tmp"
   $utf8NoBom = New-Object System.Text.UTF8Encoding $false
   [System.IO.File]::WriteAllText($temporaryPath, $json, $utf8NoBom)
   Move-Item -LiteralPath $temporaryPath -Destination $StatusPath -Force

@@ -293,7 +293,7 @@ try {
     check(document.querySelector(".qq-mail-body--text")?.textContent?.includes("<img") && !document.querySelector(".qq-mail-body img"), "纯文本邮件按文字显示，不解释为 HTML");
     check(document.querySelector(".qq-mail-otp__value")?.textContent === "618402", "阅读页识别出正文中的验证码并显示胶囊条");
     await click("复制验证码 618402");
-    check(calls.some(call => call.command === "copy_message_text" && call.args.text === "618402"), "点击阅读页验证码复制按钮把验证码写入剪贴板");
+    check(calls.some(call => call.command === "copy_concealed_text" && call.args.text === "618402"), "点击阅读页验证码复制按钮把验证码写入剪贴板");
     await act(async () => { sources = { ...sources, otpCopy: false }; await emit("builtin-plugins-changed", plugins()); });
     check(!document.querySelector(".qq-mail-otp"), "关闭识别验证码开关后隐藏阅读页验证码胶囊条");
     await act(async () => { sources = { ...sources, otpCopy: true }; await emit("builtin-plugins-changed", plugins()); });

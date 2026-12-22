@@ -7,6 +7,7 @@ import { compareDeclarations } from "./declarations.mjs";
 import { planEntries } from "./entries.mjs";
 import { BuildError } from "./errors.mjs";
 import { selectFiles } from "./files.mjs";
+import { parseManifestText } from "./manifest-text.mjs";
 import { APP_MODULES, DEFAULT_SHARED_MODULES, HOST_EXTERNALS, INSTALLED_PACKAGE_DEPTH } from "./shared.mjs";
 
 export const VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
@@ -47,12 +48,16 @@ export function realPath(path) {
 
 export function readManifest(dir) {
   const file = join(dir, "package.json");
+  if (!existsSync(dir)) throw new BuildError(`there is no folder ${dir}`);
   if (!existsSync(file)) throw new BuildError(`no package.json in ${dir}`, [{ path: "package.json", code: "missing", message: "missing" }]);
+  let pkg;
   try {
-    return JSON.parse(readFileSync(file, "utf8"));
+    pkg = parseManifestText(readFileSync(file, "utf8"));
   } catch (error) {
     throw new BuildError(`package.json is not valid JSON: ${error instanceof Error ? error.message : String(error)}`, [{ path: "package.json", code: "json", message: "invalid JSON" }]);
   }
+  if (!pkg || typeof pkg !== "object" || Array.isArray(pkg)) throw new BuildError(`package.json in ${dir} must hold a JSON object`, [{ path: "package.json", code: "type", message: "must be an object" }]);
+  return pkg;
 }
 
 export function builtManifest(pkg, appKey, nodeApis, builtWith = VERSION) {

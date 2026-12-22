@@ -52,6 +52,7 @@ export type MeetingBannerPayload = {
 
 export const STARTED_HOLD_MS = 5 * 60_000;
 export const BANNER_MIN_SHOW_MS = 60_000;
+export const MAX_CHANGE_WAIT_MS = 24 * 60 * 60_000;
 
 export function meetingBannerUntil(event: Pick<CalendarEvent, "startMs" | "endMs">, triggeredAt: number): number {
   return Math.min(event.endMs, Math.max(triggeredAt + BANNER_MIN_SHOW_MS, event.startMs + STARTED_HOLD_MS));
@@ -175,6 +176,10 @@ export function nextChangeAt(
   }
   const all = [soonest, nextMinute].filter((at): at is number => at !== null);
   return all.length > 0 ? Math.min(...all) : null;
+}
+
+export function nextChangeDelay(at: number, now: number): number {
+  return Math.min(MAX_CHANGE_WAIT_MS, Math.max(0, at - now) + 50);
 }
 
 export function meetingBannerId(event: Pick<CalendarEvent, "uid" | "startMs">): string {

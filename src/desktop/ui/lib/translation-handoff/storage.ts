@@ -29,6 +29,14 @@ function writeHandoff(handoff: TranslationHandoff) {
   localStorage.setItem(HANDOFF_KEY, JSON.stringify(handoff));
 }
 
+function dropHandoff() {
+  try {
+    localStorage.removeItem(HANDOFF_KEY);
+  } catch {
+    return;
+  }
+}
+
 export function saveTranslationHandoff(source: string, output: string) {
   writeHandoff({
     source,
@@ -46,10 +54,14 @@ export function requestTranslationHandoffOpen() {
 
 export function takeTranslationHandoff(now = Date.now()): { source: string; output: string } | null {
   const current = readHandoff();
+  if (current && now - current.requestedAt > HANDOFF_MAX_AGE_MS) {
+    dropHandoff();
+    return null;
+  }
   if (!current?.openRequestedAt) return null;
   const openAge = now - current.openRequestedAt;
   const age = now - current.requestedAt;
-  if (openAge > HANDOFF_OPEN_MS || age > HANDOFF_MAX_AGE_MS || openAge < 0 || age < 0) return null;
-  writeHandoff({ ...current, openRequestedAt: null });
+  if (openAge > HANDOFF_OPEN_MS || openAge < 0 || age < 0) return null;
+  dropHandoff();
   return { source: current.source, output: current.output };
 }

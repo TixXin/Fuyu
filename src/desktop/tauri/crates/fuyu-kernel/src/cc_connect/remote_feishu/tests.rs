@@ -184,6 +184,10 @@ esac
         let child: Child = remote.command(&remote.scan("pc", "1"), "hang").spawn().unwrap();
         wait_for(&remote.run_dir("1").join("qr.png"));
         thread::sleep(Duration::from_millis(200));
+        let mode = |path: &Path| std::os::unix::fs::PermissionsExt::mode(&fs::metadata(path).unwrap().permissions()) & 0o777;
+        assert_eq!(mode(&remote.home.join(".cc-connect")), 0o700);
+        assert_eq!(mode(&remote.run_dir("1")), 0o700, "nobody else on the server reads the code and scans first");
+        assert_eq!(mode(&remote.run_dir("1").join("qr.png")), 0o600);
         let peek = parse_peek(&remote.run(&peek_script("1", true), ""));
         assert_eq!(peek.qr, Some(format!("data:image/png;base64,{}", base64::Engine::encode(&base64::engine::general_purpose::STANDARD, PNG))));
         assert_eq!(peek.output.unwrap(), ["URL: https://open.feishu.cn/x"]);

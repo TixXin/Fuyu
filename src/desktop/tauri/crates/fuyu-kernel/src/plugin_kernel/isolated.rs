@@ -1,4 +1,6 @@
-use std::ffi::OsString;
+use std::{collections::BTreeMap, ffi::OsString};
+
+use plugin_base::patience::StartHistory;
 
 use super::restricted::{plain_path, valid_id, Launch};
 
@@ -41,6 +43,26 @@ pub fn args_for_isolated(launch: &Launch, id: &str, locale: &str, app_version: &
         locale.into(),
     ]);
     Ok(args)
+}
+
+#[derive(Default)]
+pub struct StartHistories(BTreeMap<String, (Option<String>, StartHistory)>);
+
+impl StartHistories {
+    pub const fn new() -> Self {
+        Self(BTreeMap::new())
+    }
+
+    pub fn of(&mut self, plugin: &str, version: Option<&str>) -> StartHistory {
+        if let Some((known, history)) = self.0.get(plugin) {
+            if known.as_deref() == version {
+                return history.clone();
+            }
+        }
+        let history = StartHistory::default();
+        self.0.insert(plugin.to_owned(), (version.map(str::to_owned), history.clone()));
+        history
+    }
 }
 
 pub const OVERLOADED_KIND: &str = "overloaded";

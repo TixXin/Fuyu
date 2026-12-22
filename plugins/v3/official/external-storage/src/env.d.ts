@@ -8,17 +8,19 @@ declare module "node:child_process" {
     detached?: boolean;
     stdio?: "ignore" | "inherit" | "pipe" | Array<"ignore" | "inherit" | "pipe">;
     windowsHide?: boolean;
+    windowsVerbatimArguments?: boolean;
   }
   export interface Readable {
     setEncoding(encoding: "utf8"): void;
     on(event: "data", listener: (chunk: string) => void): this;
+    removeAllListeners(): this;
     destroy(): void;
   }
   export interface ChildProcess {
     readonly stdout: Readable | null;
     readonly stderr: Readable | null;
     on(event: "error", listener: (error: Error & { code?: string }) => void): this;
-    on(event: "close", listener: (code: number | null) => void): this;
+    on(event: "close" | "exit", listener: (code: number | null) => void): this;
     kill(): boolean;
     unref(): void;
   }
@@ -34,6 +36,8 @@ declare module "node:fs" {
   export interface Stats {
     readonly size: number;
     readonly mtimeMs: number;
+    readonly ino: number;
+    readonly dev: number;
     isDirectory(): boolean;
   }
   export interface FSWatcher {
@@ -49,9 +53,14 @@ declare module "node:fs" {
   export function readdirSync(path: string, options: { withFileTypes: true }): Dirent[];
   export function statSync(path: string): Stats;
   export function renameSync(oldPath: string, newPath: string): void;
-  export function cpSync(src: string, dest: string, options?: { recursive?: boolean; force?: boolean; errorOnExist?: boolean }): void;
   export function rmSync(path: string, options?: { recursive?: boolean; force?: boolean }): void;
   export function watch(filename: string, listener?: (eventType: string, filename: string | null) => void): FSWatcher;
+}
+
+declare module "node:fs/promises" {
+  export function cp(src: string, dest: string, options?: { recursive?: boolean; force?: boolean; errorOnExist?: boolean }): Promise<void>;
+  export function rename(oldPath: string, newPath: string): Promise<void>;
+  export function rm(path: string, options?: { recursive?: boolean; force?: boolean }): Promise<void>;
 }
 
 declare module "node:path" {
@@ -72,5 +81,6 @@ declare module "fuyu-plugin/ui" {
 declare module "cordis" {
   interface Context {
     readonly dataDir: string;
+    effect(execute: () => () => void, label?: string): () => Promise<void>;
   }
 }

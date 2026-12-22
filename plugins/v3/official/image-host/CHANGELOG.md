@@ -1,5 +1,13 @@
 # 更新记录 · Changelog
 
+## 1.0.5
+
+- 电脑时间差得太多被服务器拒绝时，直接提示校准系统时间，不再说成密钥不对。
+- 粘贴密钥时带进来的空格和看不见的字符会自动去掉；密钥 ID 里有别的非法字符时提示检查密钥，不再说成连不上网络。
+
+- When the server refuses an upload because this computer's clock is off, the message now says to sync the system time instead of blaming the keys.
+- Spaces and invisible characters pasted along with a key are removed; any other invalid character in the key ID is reported as a key problem instead of a network failure.
+
 ## 1.0.4
 
 - 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题。

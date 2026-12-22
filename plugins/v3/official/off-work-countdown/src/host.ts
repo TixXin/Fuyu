@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { join } from "node:path";
 import type { Context, HttpFetch } from "@fuyu/plugin-base";
 import {
+  HOLIDAY_RECHECK_MS,
   HOLIDAY_RETRY_DELAYS_MS,
   fetchYearHolidays,
   flattenHolidayCache,
@@ -96,7 +97,7 @@ export function apply(ctx: Context) {
   let disposed = false;
   const disposeController = new AbortController();
 
-  (ctx as unknown as { on?: (event: string, fn: () => void) => void }).on?.("dispose", () => {
+  (ctx as unknown as { effect: (run: () => () => void) => void }).effect(() => () => {
     disposed = true;
     disposeController.abort();
     cancelRetry?.();
@@ -216,4 +217,8 @@ export function apply(ctx: Context) {
       void syncHolidays(false);
     }, 1_500);
   }
+  ctx.setInterval(() => {
+    retryIndex = 0;
+    void syncHolidays(false);
+  }, HOLIDAY_RECHECK_MS);
 }

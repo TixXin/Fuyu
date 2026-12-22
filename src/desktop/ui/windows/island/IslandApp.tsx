@@ -95,7 +95,8 @@ export function IslandApp() {
   const notch = useIslandNotch();
   const barStays = taskbarBarStays(onTaskbar, side === null && notch === null);
   const barMode = taskbarBarMode(mode, barStays);
-  const game = useGameMode(settings, { mode, isTucked, previewActive: !isTucked && contributedPreview !== null, onTaskbar: onTaskbar.placed, collapseIsland, tuckIsland, revealIsland });
+  const autoTucked = navigation.tuckSource === "auto";
+  const game = useGameMode(settings, { mode, isTucked, previewActive: !isTucked && contributedPreview !== null, onTaskbar: onTaskbar.placed, autoTucked, collapseIsland, autoTuck: navigation.autoTuck, revealIsland });
   const director = useMemo(
     () => ({ openIslandPage, collapseIsland, tuckIsland, revealIsland }),
     [openIslandPage, collapseIsland, tuckIsland, revealIsland],
@@ -366,7 +367,7 @@ export function IslandApp() {
         data-surface-tinted={surfaceTint ? "true" : undefined}
         style={stageStyle}
       >
-        <IslandRunners mode={mode} barMode={barMode} page={page} isTucked={isTucked} quiet={game.quiet} barText={barText || notchText} setSettings={setSettings} openSettings={openSettingsWindow} takeClickFocus={takeIslandClickFocus} host={islandHost} demo={demo} background={look.islandBackgroundColor} accent={accent} settings={settings} features={features} openIslandPage={openIslandPage} setPage={setPage} isPeeking={navigation.isPeeking} minimizeToEdge={minimizeToEdge} openEnabledPage={openEnabledPage} collapseIsland={collapseIsland} tuckIsland={tuckIsland} revealIsland={revealIsland} />
+        <IslandRunners mode={mode} barMode={barMode} page={page} isTucked={isTucked} quiet={game.quiet} barText={barText || notchText} setSettings={setSettings} openSettings={openSettingsWindow} takeClickFocus={takeIslandClickFocus} host={islandHost} demo={demo} background={look.islandBackgroundColor} accent={accent} settings={settings} features={features} openIslandPage={openIslandPage} setPage={setPage} isPeeking={navigation.isPeeking && !autoTucked} minimizeToEdge={minimizeToEdge} openEnabledPage={openEnabledPage} collapseIsland={collapseIsland} tuckIsland={tuckIsland} revealIsland={revealIsland} />
         {taskbarParts.panelled ? (
           <IslandTaskbarParts shell={shell} mode={mode} parts={taskbarParts} lift={onTaskbar.lift}>
             {pages}

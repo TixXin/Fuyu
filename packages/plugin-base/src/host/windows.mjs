@@ -2,7 +2,9 @@ import { join } from "node:path";
 import { pluginWindowsV1 } from "../services.mjs";
 import { noteService } from "./access.mjs";
 import { pluginId } from "./clients.mjs";
+import { assertSafeKey } from "./object-keys.mjs";
 import { installInjectableAccessor } from "./owner.mjs";
+import { assertFuyuWindow, pluginCallerOf } from "./service-callers.mjs";
 import { serviceError } from "./services.mjs";
 import {
   DEFAULT_RULES, MAX_WINDOWS_PER_PLUGIN, MAX_WINDOWS_TOTAL, WINDOW_RULES_FILE,
@@ -19,6 +21,7 @@ export class PluginWindows {
     this.file = join(dir, WINDOW_RULES_FILE);
     this.services = services;
     this.usage = usage;
+    this.ctx = null;
     this.rpc = null;
     this.handle = null;
     this.rules = readRulesFile(this.file);
@@ -27,6 +30,7 @@ export class PluginWindows {
   }
 
   install(ctx) {
+    this.ctx = ctx;
     const manager = this;
     const unaccess = installInjectableAccessor(ctx, "windows", function () {
       const caller = this;
@@ -43,9 +47,9 @@ export class PluginWindows {
     });
     if (this.services) {
       this.handle = this.services.provideBuiltin(ctx, pluginWindowsV1, {
-        getRules: (params) => this.getRules(params),
-        setRules: (params) => this.setRules(params),
-        list: (params) => this.listAll(params),
+        getRules: (params, caller) => this.getRules(params, caller),
+        setRules: (params, caller) => this.setRules(params, caller),
+        list: (params, caller) => this.listAll(params, caller),
       });
     }
     return () => {
@@ -141,14 +145,14 @@ export class PluginWindows {
         bucket.delete(id);
         if (bucket.size === 0 && this.windows.get(owner) === bucket) this.windows.delete(owner);
         void this.callRpc("pluginKernel.windowControl", { pluginId: owner, windowId: id, action: "close" }).catch(() => {});
-        this.emitChanged();
+        this.emitChanged(owner);
       };
     }, `ctx.windows.create(${id})`);
     record.stopEffect = stopEffect;
     const opened = await this.callRpc("pluginKernel.windowOpen", { spec: buildOpenRpcSpec(owner, id, state) });
     noteService(owner, "plugin-windows/v1", "create");
     syncSuppressed(record, opened);
-    this.emitChanged();
+    this.emitChanged(owner);
     return { ...record.state };
   }
 
@@ -204,7 +208,7 @@ export class PluginWindows {
     const updated = await this.callRpc("pluginKernel.windowControl", { pluginId: owner, windowId: id, action: "update", ...applied });
     noteService(owner, "plugin-windows/v1", "update");
     syncSuppressed(record, updated);
-    this.emitChanged();
+    this.emitChanged(owner);
     return { ...record.state };
   }
 
@@ -217,7 +221,7 @@ export class PluginWindows {
       const shown = await this.callRpc("pluginKernel.windowControl", { pluginId: owner, windowId: id, action: "show" });
       syncSuppressed(record, shown);
     }
-    this.emitChanged();
+    this.emitChanged(owner);
     return { ...record.state };
   }
 
@@ -228,7 +232,7 @@ export class PluginWindows {
     record.state.visible = false;
     delete record.state.suppressed;
     await this.callRpc("pluginKernel.windowControl", { pluginId: owner, windowId: id, action: "hide" });
-    this.emitChanged();
+    this.emitChanged(owner);
     return { ...record.state };
   }
 
@@ -253,7 +257,7 @@ export class PluginWindows {
     if (bucket.size === 0 && this.windows.get(owner) === bucket) this.windows.delete(owner);
     void record.stopEffect?.();
     await this.callRpc("pluginKernel.windowControl", { pluginId: owner, windowId: id, action: "close" });
-    this.emitChanged();
+    this.emitChanged(owner);
     return { closed: true };
   }
 
@@ -290,9 +294,9 @@ export class PluginWindows {
       bucket.delete(windowId);
       if (bucket.size === 0 && this.windows.get(owner) === bucket) this.windows.delete(owner);
       void record.stopEffect?.();
-      this.emitChanged();
+      this.emitChanged(owner);
     } else if (record) {
-      if (followUser(record, params)) this.emitChanged();
+      if (followUser(record, params)) this.emitChanged(owner);
     }
     const hooks = this.listeners.get(owner);
     if (!hooks) return void this.forward?.(owner, params);
@@ -307,15 +311,19 @@ export class PluginWindows {
     }
   }
 
-  getRules(params = {}) {
+  getRules(params = {}, caller = null) {
     const id = params?.id;
     if (typeof id !== "string" || !id) throw serviceError("bad-params", "plugin-windows.getRules needs { id }");
+    const own = pluginCallerOf(this.ctx, caller);
+    if (own && own !== id) throw serviceError("forbidden", "a plugin can only read its own window rules", { plugin: own });
     return this.rulesFor(id);
   }
 
-  async setRules(params = {}) {
+  async setRules(params = {}, caller = null) {
+    assertFuyuWindow(caller, "plugin window rules");
     const id = params?.id;
     if (typeof id !== "string" || !id) throw serviceError("bad-params", "plugin-windows.setRules needs { id }");
+    assertSafeKey(id, "plugin-windows.setRules id");
     const prev = this.rulesFor(id);
     const next = {
       disallowAlwaysOnTop: typeof params.disallowAlwaysOnTop === "boolean" ? params.disallowAlwaysOnTop : prev.disallowAlwaysOnTop,
@@ -361,24 +369,22 @@ export class PluginWindows {
         }
       }
     }
-    this.emitChanged({ id, ...next });
+    this.emitChanged(id, { id, ...next });
     return { ...next };
   }
 
-  listAll(params = {}) {
+  listAll(params = {}, caller = null) {
+    const own = pluginCallerOf(this.ctx, caller);
     const filterId = typeof params?.id === "string" && params.id ? params.id : null;
     const items = [];
     for (const [owner, bucket] of this.windows.entries()) {
-      if (filterId && owner !== filterId) continue;
+      if ((filterId && owner !== filterId) || (own && owner !== own)) continue;
       for (const record of bucket.values()) items.push({ ...record.state });
     }
     return { items };
   }
 
-  emitChanged(rules) {
-    this.handle?.emit("changed", {
-      items: this.listAll().items,
-      ...(rules ? { rules } : {}),
-    });
+  emitChanged(plugin, rules) {
+    this.handle?.emitOwn("changed", { plugin, items: this.listAll({ id: plugin }).items, ...(rules ? { rules } : {}) }, plugin);
   }
 }

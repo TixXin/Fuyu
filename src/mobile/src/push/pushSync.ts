@@ -3,6 +3,7 @@ import { viewingParamFor, type ViewingTarget } from "./foregroundPolicy.ts";
 import { notificationsActive } from "./notifyState.ts";
 import type { PendingItem } from "./pendingWatch.ts";
 import { kindsOf, livePrefsOf, mutedSessionsOf, switchesOf, type PrefsStore, type PushPrefs } from "./prefs.ts";
+import type { Saved } from "../core/pushKeys.ts";
 import type { RegStatus } from "./registrar.ts";
 import type { Permission, PushSystem } from "./systemTypes.ts";
 
@@ -35,6 +36,7 @@ export type ControllerDeps = {
   schedule: (run: () => void, ms: number) => () => void;
   localText: LocalText;
   liveSupported?: () => boolean;
+  applyHideBody?: () => Promise<Saved>;
   onDismissAll?: () => void;
 };
 
@@ -182,4 +184,25 @@ export async function notifyBackgroundApprovals(options: {
     }
     await options.system.showLocal({ ...text, data }).catch(() => undefined);
   }
+}
+
+export function createHideBodySwitch({ prefs, applyHideBody }: Pick<ControllerDeps, "prefs" | "applyHideBody">): (on: boolean) => Promise<boolean> {
+  let queue: Promise<unknown> = Promise.resolve();
+  let last = 0;
+  return (on) => {
+    if (!applyHideBody) return Promise.resolve(false);
+    const turn = ++last;
+    const next = queue.then(async () => {
+      if (turn !== last) return true;
+      const before = (await prefs.load()).hideBody;
+      await prefs.update({ hideBody: on });
+      const { ok, hidden } = await applyHideBody();
+      if (ok) return true;
+      const actual = hidden ?? before;
+      await prefs.update({ hideBody: actual });
+      return turn !== last || actual === on;
+    });
+    queue = next.catch(() => undefined);
+    return next;
+  };
 }

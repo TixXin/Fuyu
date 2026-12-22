@@ -43,7 +43,7 @@ fuyu-plugin <命令> [插件文件夹] [选项]
 | `mcp [--config <文件>]` | 把浮屿的本机接口做成 MCP 服务器给 AI 用，和写插件无关 |
 | `version`、`help` | 版本号、帮助；每个命令都能加 `-h` |
 
-**退出码**：0 完成；1 有错误（`review` 是红档时也是 1）；2 参数不对。错误和告警写到标准错误，结果写到标准输出。
+**退出码**：0 完成；1 有错误（`review` 是红档时也是 1）；2 参数不对（不认识的选项、`--theme`、`--scale`、`--timeout`、`--config` 这类写错了值）。错误和告警写到标准错误，结果写到标准输出。
 
 还没有的：换密钥。
 
@@ -146,7 +146,7 @@ fuyu-plugin check [文件夹] [--market] [--strict] [--json] [--config <文件>]
 
 不运行插件，把市场会拦的东西提前报出来：
 
-1. 在临时文件夹里试构建一次：清单校验、入口、挑文件、esbuild、声明对照，失败的都算错误。`engines.fuyu` 连这个 `fuyu-plugin` 知道的最新浮屿（打包 SDK 时浮屿的版本号）都不包括时报 `engines`：这样的版本上架后用最新浮屿的人装不上，改成脚手架写的 `>=0.3.11` 或用到的接口最早出现的那一版，见 [package.json 清单](package.md)。反过来，必需注入的服务和 `ctx` 成员、`fuyu.slots` 里的插槽、窗口代码导入的 `fuyu-plugin/ui`，有一项比 `engines.fuyu` 的下限新时报 `engines-too-low`，报错里写好该改成的范围（每个接口从哪版起有，见[服务、接缝与插槽](services-and-slots.md#各接口从哪版浮屿开始有)；`fuyu.inject.optional` 里的不算）；用了弃用的接口给告警 `deprecated`，写着换成什么。
+1. 在临时文件夹里试构建一次：清单校验、入口、挑文件、esbuild、声明对照，再试装一次安装包（装不进时报 `package`），失败的都算错误。`engines.fuyu` 连这个 `fuyu-plugin` 知道的最新浮屿（打包 SDK 时浮屿的版本号）都不包括时报 `engines`：这样的版本上架后用最新浮屿的人装不上，改成脚手架写的 `>=0.3.11` 或用到的接口最早出现的那一版，见 [package.json 清单](package.md)。反过来，必需注入的服务和 `ctx` 成员、`fuyu.slots` 里的插槽、窗口代码导入的 `fuyu-plugin/ui`，有一项比 `engines.fuyu` 的下限新时报 `engines-too-low`，报错里写好该改成的范围（每个接口从哪版起有，见[服务、接缝与插槽](services-and-slots.md#各接口从哪版浮屿开始有)；`fuyu.inject.optional` 里的不算）；用了弃用的接口给告警 `deprecated`，写着换成什么。
 2. 对源码和产物跑审核分析器的单版本扫描。红档的（混淆、可执行程序、原生扩展）算错误；实验接口（`fuyu.experimental` 不为空）只在加 `--market` 时算错误，开发时可以用；黄档里对作者有用的（敏感调用、没声明的域名、有依赖却没有锁文件、依赖的安装脚本、新的脚本和二进制文件）算告警。只对首次上架有意义的项不报。
 
 3. 上架信息的检查（代码以 `listing:` 开头），是用户在市场卡片和插件页上会看到的问题。只给告警，市场不会因此拒收；加 `--strict` 当错误。
@@ -312,7 +312,7 @@ fuyu-plugin dev [文件夹] [--data-dir <文件夹>] [--out <文件夹>] [--once
 
 - `plugins.yml` 默认在 `~/.fuyu/plugins-v3/`；浮屿的家目录不在默认位置时，用 `--data-dir` 或环境变量 `FUYU_PLUGINS_V3_DIR` 指过去。
 - `--once`：构建、登记一次就退出，不盯改动。
-- `--clean`：从 `plugins.yml` 里去掉这个插件的开发登记，不构建。
+- `--clean`：从 `plugins.yml` 里去掉这个插件的开发登记，不构建。只删 `source: dev` 的那一条，从市场或手动装的同名插件不动；没有开发登记时会说没有。
 - `--calls`：终端里也打出插件的服务调用（`call` 行），见[看插件调了哪些服务](debugging.md#看插件调了哪些服务)。
 - `--inspect`：让正在运行的插件进程打开 Node 调试口 `127.0.0.1:9229`，用 Chrome 的 `chrome://inspect` 或 VS Code 连上去打断点。调试口开到浮屿退出为止，见[调试插件](debugging.md#打断点)。
 - `--slow-ms <毫秒>`：插件的一次回调同步跑多久算慢，默认 50，可填 1 到 60000；写进 `plugins.yml` 里这个插件那一项（`slowMs`），下次不带就回到默认。见[找出慢在哪](debugging.md#找出慢在哪)。
@@ -503,7 +503,7 @@ fuyu-plugin test [文件夹] [测试文件…] [--name <模式>] [--reporter <�
 
 跑插件自己的测试：先像 `build` 一样构建到 `build/test/package/`（不碰 `dev` 用的 `build/package/`），再用 esbuild 把 `tests/` 下的 `*.test.ts`（`.tsx`、`.mts`、`.js`、`.mjs` 也行）编到 `build/test/tests/`，交给 Node 自带的测试运行器，每个文件一个进程，报错的行号指回源文件。测试里用 `fuyu-plugin/testing` 的 `createTestHost()` 起测试宿主，装的就是这次构建的插件。怎么写测试见[测试插件](testing.md)。
 
-- 后面写了测试文件就只跑这几个。
+- 后面写了测试文件就只跑这几个；文件夹不能省，在插件文件夹里写 `fuyu-plugin test . tests/host.test.ts`。
 - `--name <模式>`：只跑名字匹配的测试（Node 的 `--test-name-pattern`）。
 - `--reporter <名字>`：Node 的测试报告格式，默认 `spec`；CI 里可以用 `tap`、`junit`。
 - `--config`、`--official` 和 `build` 一样。

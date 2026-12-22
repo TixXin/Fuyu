@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { biometricApproval } from "../src/core/biometricAuth.ts";
 import { desktopErrorKey, tierOf, windowName, type DesktopAction, type DesktopNode, type Tier } from "../src/core/desktopView.ts";
 import { BUILTINS, findSurface } from "../src/core/surfaces.ts";
 import { useText } from "../src/i18n/useText.ts";
@@ -18,6 +19,7 @@ import { WindowList } from "../src/ui/desktop/WindowList.tsx";
 import { InputSheet } from "../src/ui/InputSheet.tsx";
 import { Screen } from "../src/ui/Screen.tsx";
 import { useFocusTarget } from "../src/ui/useModalFocus.ts";
+import { useScreenGuard } from "../src/ui/useScreenGuard.ts";
 import { ScreenState, useAboutMethods, useLoadTimeout } from "../src/ui/settings/ScreenState.tsx";
 import { resolveScreenState } from "../src/ui/settings/screenState.ts";
 
@@ -34,9 +36,10 @@ export default function DesktopScreen() {
   const aboutMethods = useAboutMethods(online);
   const info = findSurface(surfaces, BUILTINS.desktop);
   const allowed = Boolean(info?.allowed.control);
-  const view = useDesktopView(online && allowed);
+  const view = useDesktopView(online && allowed, () => biometricApproval.confirmAction(t("biometricPromptControl"), t("cancel")));
   const [listing, setListing] = useState(false);
   const [typing, setTyping] = useState<DesktopNode | null>(null);
+  const guarded = useScreenGuard(Boolean(view.current), typing !== null, () => setTyping(null));
   const nodeBarRef = useFocusTarget();
   const [refreshing, setRefreshing] = useState(false);
   const [retryTick, setRetryTick] = useState(0);
@@ -151,7 +154,7 @@ export default function DesktopScreen() {
       {online && allowed ? <StopButton palette={palette} onPress={() => void view.stop()} /> : null}
       <ElementList visible={listing} nodes={view.snap?.nodes ?? []} truncated={view.snap?.truncated ?? false} palette={palette} onPick={view.setPicked} onClose={() => setListing(false)} returnFocusRef={nodeBarRef} />
       <InputSheet
-        visible={typing !== null}
+        visible={typing !== null && guarded}
         title={t("dvTypeTitle", { name: typing ? typing.name || typing.role : "" })}
         hint={t("dvTypeHint")}
         initial=""

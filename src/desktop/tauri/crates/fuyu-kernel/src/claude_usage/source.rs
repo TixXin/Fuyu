@@ -64,6 +64,10 @@ fn credentials_path() -> Option<PathBuf> {
     Some(dir.join(".credentials.json"))
 }
 
+pub(super) fn credentials_changed_at() -> Option<SystemTime> {
+    std::fs::metadata(credentials_path()?).ok()?.modified().ok()
+}
+
 #[cfg(target_os = "macos")]
 static KEYCHAIN_GAVE_UP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 

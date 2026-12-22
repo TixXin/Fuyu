@@ -1,10 +1,11 @@
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
 import { aiV1, approvalsV1 } from "@fuyu/plugin-services";
+import { createRequestCheck, NONCE_HEADER, sameText, SIGNATURE_HEADER, signReply } from "./hookAuth.ts";
 import { antigravityPresent, install, installed, layoutOf, uninstall, type Layout } from "./install.ts";
 import { DEFAULT_CONFIG, METHODS, normalizeConfig, remember, TOPICS, type AiState, type ApprovalConfig, type ApprovalState, type ProblemCode, type RecentCall, type Verdict } from "./model.ts";
 import { cliDecidesAlone, isCliSession, parseCliRules, passesQuietly, parseToolCall, replyFor, toolInputFor, WATCHED_TOOL, type HookReply, type ToolCall } from "./policy.ts";
@@ -17,7 +18,7 @@ export const inject = {
   "ai/v1": { required: false },
 };
 
-const VERSION = "0.4.1";
+const VERSION = "0.4.4";
 const MAX_BODY_BYTES = 64 * 1024;
 let writeSeq = 0;
 
@@ -52,11 +53,6 @@ function readCliRules(home: string) {
   } catch {
     return parseCliRules(null);
   }
-}
-
-function sameKey(given: unknown, key: string): boolean {
-  if (typeof given !== "string" || given.length !== key.length) return false;
-  return timingSafeEqual(Buffer.from(given), Buffer.from(key));
 }
 
 function readBody(req: IncomingMessage): Promise<string | null> {
@@ -106,6 +102,16 @@ export function apply(ctx: Context) {
       aiState = null;
     }
     return aiState;
+  };
+
+  const recheckApprovals = async () => {
+    if (problem !== "no-approvals") return;
+    try {
+      await approvals.list();
+      if (problem === "no-approvals") problem = null;
+    } catch {
+      return;
+    }
   };
 
   const withinTime = <T>(work: Promise<T>): Promise<T | null> =>
@@ -162,35 +168,46 @@ export function apply(ctx: Context) {
     }
   };
 
-  const answer = (res: ServerResponse, reply: HookReply) => {
-    if (reply === null) {
-      res.writeHead(200);
-      res.end();
-      return;
-    }
-    res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify(reply));
+  const answer = (res: ServerResponse, reply: HookReply, sign: (text: string) => string | null) => {
+    const text = reply === null ? "" : JSON.stringify(reply);
+    const signature = sign(text);
+    res.writeHead(200, { ...(text ? { "content-type": "application/json" } : {}), ...(signature ? { [SIGNATURE_HEADER]: signature } : {}) });
+    res.end(text);
+  };
+
+  const refuse = (res: ServerResponse) => {
+    res.writeHead(404);
+    res.end();
   };
 
   const listen = (key: string) =>
     new Promise<Server>((resolve, reject) => {
+      const signed = createRequestCheck(key);
       const next = createServer((req, res) => {
-        if (req.method !== "POST" || req.url !== "/pre-tool-use" || !sameKey(req.headers["x-fuyu-key"], key)) {
-          res.writeHead(404);
-          res.end();
-          return;
-        }
-        void readBody(req)
-          .then((raw) => (raw === null ? null : judge(raw)))
-          .catch(() => null)
-          .then((reply) => answer(res, reply));
+        if (req.method !== "POST" || req.url !== "/pre-tool-use") return refuse(res);
+        void readBody(req).then(async (raw) => {
+          if (raw === null) return refuse(res);
+          const nonce = req.headers[NONCE_HEADER];
+          const bySignature = signed(nonce, req.headers[SIGNATURE_HEADER], raw);
+          if (!bySignature && !sameText(req.headers["x-fuyu-key"], key)) return refuse(res);
+          const reply = await judge(raw).catch(() => null);
+          answer(res, reply, (text) => (bySignature ? signReply(key, nonce as string, raw, text) : null));
+        });
       });
       next.once("error", reject);
       next.listen(0, "127.0.0.1", () => resolve(next));
     });
 
+  function removeHook() {
+    try {
+      uninstall(layout);
+    } catch {
+      void 0;
+    }
+  }
+
   async function stop() {
-    uninstall(layout);
+    removeHook();
     const current = server;
     server = null;
     if (current) {
@@ -235,7 +252,7 @@ export function apply(ctx: Context) {
 
   ctx.clients.handle(METHODS.state, async () => {
     await chain;
-    await readAi();
+    await Promise.all([readAi(), recheckApprovals()]);
     return snapshot();
   });
 
@@ -255,7 +272,7 @@ export function apply(ctx: Context) {
 
   ctx.effect(() => () => {
     disposed = true;
-    uninstall(layout);
+    removeHook();
     const task = chain.then(stop);
     chain = task;
     return task;

@@ -10,7 +10,7 @@ async function settle() {
   for (let index = 0; index < 20; index += 1) await tick();
 }
 
-function rig({ stored = {}, permission = "granted", token = "tok-abcdefgh-1234", keepAlive = false, platform = "apns", slowService = false } = {}) {
+function rig({ stored = {}, permission = "granted", token = "tok-abcdefgh-1234", keepAlive = false, platform = "apns", slowService = false, applyHideBody } = {}) {
   const log = [];
   const later = [];
   const listeners = new Set();
@@ -79,6 +79,7 @@ function rig({ stored = {}, permission = "granted", token = "tok-abcdefgh-1234",
     app: { state: () => state.app, subscribe: (listener) => (appListeners.add(listener), () => appListeners.delete(listener)) },
     now: () => Date.now(),
     schedule: (run, ms) => (later.push({ run, ms }), () => undefined),
+    applyHideBody,
     localText: (language, computer, item) => ({ title: `${computer} 等你`, body: item.toolName }),
   });
   const changed = () => {
@@ -94,6 +95,21 @@ function rig({ stored = {}, permission = "granted", token = "tok-abcdefgh-1234",
 }
 
 const enabledPrefs = { enabled: true };
+
+test("hiding notification content is only kept once the extensions have it", async () => {
+  let works = true;
+  const { controller, prefs } = rig({ applyHideBody: async () => ({ ok: works, hidden: true }) });
+  await controller.start();
+  assert.equal(await controller.setHideBody(true), true);
+  assert.equal(prefs.get().hideBody, true);
+  works = false;
+  assert.equal(await controller.setHideBody(false), false);
+  assert.equal(prefs.get().hideBody, true);
+  const old = rig();
+  await old.controller.start();
+  assert.equal(await old.controller.setHideBody(true), false);
+  assert.equal(old.prefs.get().hideBody, false);
+});
 
 test("with alerts on, connecting registers the computer once with the system token and tells it the app is in front", async () => {
   const { controller, calls, computers, changed } = rig({ stored: enabledPrefs });
@@ -320,7 +336,7 @@ test("no-gateway computers retry when returning to foreground or refreshing noti
 
 test("stored alert settings survive damage and default to everything on for a new computer", async () => {
   const { readPrefs, switchesOf, kindsOf } = await import("../../../src/mobile/src/push/prefs.ts");
-  assert.deepEqual(readPrefs(null), { version: 2, enabled: true, asked: false, keepAlive: true, promptDismissed: false, sawApproval: false, kinds: {}, mutedSessions: {}, live: {}, pendingUnregister: [] });
+  assert.deepEqual(readPrefs(null), { version: 2, enabled: true, asked: false, keepAlive: true, hideBody: false, promptDismissed: false, sawApproval: false, kinds: {}, mutedSessions: {}, live: {}, pendingUnregister: [] });
   const prefs = readPrefs({ enabled: true, kinds: { x: { done: false }, y: "junk" }, mutedSessions: { x: [{ provider: "claudeCode", sessionId: "s-1" }, { provider: "../bad", sessionId: "s-2" }] }, pendingUnregister: ["k", 3] });
   assert.deepEqual(prefs.kinds.x, { approval: true, attention: true, done: false, error: true });
   assert.deepEqual(prefs.mutedSessions.x, [{ provider: "claudeCode", sessionId: "s-1" }]);

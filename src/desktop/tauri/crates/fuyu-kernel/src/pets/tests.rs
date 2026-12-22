@@ -99,6 +99,22 @@ fn lists_valid_pets_and_skips_broken_ones() {
 }
 
 #[test]
+fn a_manifest_saved_by_notepad_with_a_byte_order_mark_is_read() {
+    let (base, roots) = temp_roots();
+    write_pet(&roots[0].1, "marked", "\u{feff}{\"displayName\":\"Marked\"}", "spritesheet.webp", &sheet_webp());
+    assert_eq!(ids(&list_pets_in(&roots)), ["marked"]);
+
+    let package = base.join("plugins").join(PACKAGES_DIR).join("marked-pets");
+    fs::create_dir_all(&package).unwrap();
+    fs::write(package.join("pet.json"), "\u{feff}{}").unwrap();
+    fs::write(package.join("spritesheet.webp"), sheet_webp()).unwrap();
+    let manifest = r#"{"name":"marked-pets","fuyu":{"mascots":[{"id":"one","name":"One","kind":"pixel","file":"pet.json"}]}}"#;
+    fs::write(package.join("package.json"), format!("\u{feff}{manifest}")).unwrap();
+    assert_eq!(scan_plugin_pets_in(&base.join("plugins"), &BTreeSet::new()).len(), 1);
+    fs::remove_dir_all(&base).unwrap();
+}
+
+#[test]
 fn an_unusable_spritesheet_path_falls_back_to_the_default_names() {
     let (_base, roots) = temp_roots();
     let codex = &roots[1].1;

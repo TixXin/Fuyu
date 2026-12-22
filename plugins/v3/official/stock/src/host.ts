@@ -130,14 +130,13 @@ export function apply(ctx: Context) {
     const active =
       inSession.some((market) => !looksLikeHoliday(market, at, quotesOf(market))) ||
       (markets.has("other") && (["cn", "hk", "us"] as const).some((market) => isSessionTime(market, at)));
-    if (failures > 0 && (active || quotes.size === 0)) {
-      return { status: "offline", delay: BACKOFF_SECONDS[Math.min(failures, BACKOFF_SECONDS.length) - 1] * 1000 };
-    }
+    const retry = failures > 0 ? BACKOFF_SECONDS[Math.min(failures, BACKOFF_SECONDS.length) - 1] * 1000 : null;
+    if (retry !== null && (active || quotes.size === 0)) return { status: "offline", delay: retry };
     if (active) return { status: "live", delay: settings.refreshSeconds * 1000 };
-    if (inSession.length > 0) return { status: "holiday", delay: HOLIDAY_RECHECK_MS };
+    if (inSession.length > 0) return { status: "holiday", delay: retry ?? HOLIDAY_RECHECK_MS };
     const open = nextOpenAt(markets, at);
     const delay = open === null ? MAX_SLEEP_MS : Math.min(MAX_SLEEP_MS, Math.max(60_000, open - at + 5_000));
-    return { status: "closed", delay };
+    return { status: "closed", delay: retry ?? delay };
   }
 
   const snapshot = (): StockState => {
@@ -253,8 +252,10 @@ export function apply(ctx: Context) {
   function refresh(soft = false): Promise<StockState> {
     if (running) return running;
     if (soft && updatedAt !== null && Date.now() - updatedAt < SOFT_REFRESH_MS) return Promise.resolve(snapshot());
+    const asked = new Set(settings.stocks.map((stock) => stock.id));
     running = runRefresh().finally(() => {
       running = null;
+      if (!disposed && settings.stocks.some((stock) => !asked.has(stock.id))) void refresh();
     });
     return running;
   }

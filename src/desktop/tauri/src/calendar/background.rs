@@ -269,7 +269,7 @@ fn run_loop(home: &Path, generation: u64) {
             let now = now_ms();
             let due = state.refresh_requested
                 || state.last_refresh_at_ms == 0
-                || now.saturating_sub(state.last_refresh_at_ms) >= refresh_every_ms;
+                || sync::refresh_due(state.last_refresh_at_ms, now);
             if enabled && due {
                 state.refresh_requested = false;
             }

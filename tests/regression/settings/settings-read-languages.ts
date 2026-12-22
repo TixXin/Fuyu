@@ -37,6 +37,9 @@ export async function checkReadLanguages(check: Check) {
     status = { installed: [CHINESE, ENGLISH], latin: ENGLISH.tag, latinMissing: false };
     await refresh();
     check(description().includes("整行的英文交给「English (United States)」认") && !description().includes("没有英语") && !button(), "Coming back with English installed, the row names the recognizer and drops the button");
+    status = { installed: [], latin: null, latinMissing: false };
+    await refresh();
+    check(description().includes("一种也没装") && button(), "With no recognizer at all the row says so and offers the Windows language settings");
   } finally {
     internals.invoke = mocked;
   }

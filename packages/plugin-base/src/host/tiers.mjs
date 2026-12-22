@@ -21,6 +21,7 @@ export const RESTRICTED_BLOCKED_SERVICES = Object.freeze([
   "computer-control/v1",
   "desktop.canvas/v1",
   "drag/v1",
+  "file-shelf/v1",
   "input/v1",
   "island.surface/v1",
   "macos-widgets/v1",

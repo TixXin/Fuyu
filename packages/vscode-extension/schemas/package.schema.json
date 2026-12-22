@@ -330,6 +330,7 @@
                       "desktop:media",
                       "settings:desktop-widgets",
                       "clipboard:rich",
+                      "clipboard:read",
                       "capture:screen",
                       "ocr:read",
                       "drag:files",
@@ -602,6 +603,7 @@
               "desktop:media",
               "settings:desktop-widgets",
               "clipboard:rich",
+              "clipboard:read",
               "capture:screen",
               "ocr:read",
               "drag:files",
@@ -1174,7 +1176,7 @@
     "properties": {
       "name": {
         "type": "string",
-        "pattern": "^@[a-z0-9][a-z0-9._~-]*/[a-z0-9][a-z0-9._~-]*$",
+        "pattern": "^@[a-z0-9](?:[a-z0-9._-]{0,125}[a-z0-9_-])?\\/[a-z0-9](?:[a-z0-9._-]{0,125}[a-z0-9_-])?$",
         "maxLength": 214
       },
       "version": {

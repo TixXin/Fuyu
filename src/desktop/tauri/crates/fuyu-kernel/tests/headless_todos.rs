@@ -14,7 +14,8 @@ use fuyu_kernel::{
     commands::CommandContext,
     events::{RecordedEvents, Target},
     locale::Locale,
-    reminders::RecordedReminders,
+    outlet::{OutletRunner, World},
+    reminders::{RecordedReminders, ReminderAction},
     runtime::{Kernel, KernelEnv, KernelHooks},
     settings::{MemorySettings, SETTINGS_KEY},
     todos::{
@@ -283,5 +284,41 @@ fn headless_worker_emits_reminders_completes_todos_and_rolls_over_with_export() 
     assert_eq!(next_state["data"]["todos"][0]["title"], "Carry me over");
     assert!(export_dir.join("2026-12-13.md").exists());
 
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn headless_worker_takes_back_reminders_of_todos_finished_or_deleted_elsewhere() {
+    let dir = temp_dir("settled").expect("create temp dir");
+    let settings = Arc::new(MemorySettings::new());
+    settings.set(
+        TODO_PREFS_KEY,
+        json!({ "timedReminderEnabled": true, "dueAlertLevel": "strong", "approachingAlertLevel": "off", "overdueAlertLevel": "off" }).to_string(),
+    );
+    let outlet = Arc::new(OutletRunner::new());
+    let env = KernelEnv::new(Arc::new(RecordedEvents::default()), settings, outlet.clone(), Arc::new(CountingHooks::new(None)));
+    let kernel = Kernel::headless(dir.clone(), env).expect("create kernel");
+    kernel.todos().open_or_create("2026-12-13").expect("open todos");
+    let mut ids = Vec::new();
+    for title in ["09:00 Finished", "09:00 Deleted", "09:00 Still open"] {
+        let added = kernel.call("todos.add", json!({ "title": title })).expect("add");
+        ids.push(added["id"].as_str().expect("id").to_owned());
+    }
+    let at = |minute: u32| {
+        let offset = FixedOffset::east_opt(8 * 3600).expect("utc+8");
+        offset.with_ymd_and_hms(2026, 12, 13, 9, minute, 0).single().expect("valid timestamp").timestamp_millis()
+    };
+    let clock = FixedOffsetClock(8 * 3600);
+    let mut worker = TodoWorkerState::new(kernel.todos(), at(0));
+    worker.step_with_clock(kernel.todos(), &clock, at(0));
+    let shown = || outlet.view(World::default()).reminders.into_iter().map(|reminder| reminder.title).collect::<Vec<_>>();
+    assert_eq!(shown().len(), 3);
+
+    kernel.call("todos.update", json!({ "id": ids[0], "completed": true })).expect("complete");
+    kernel.call("todos.remove", json!({ "id": ids[1] })).expect("remove");
+    worker.step_with_clock(kernel.todos(), &clock, at(1));
+    assert_eq!(shown(), ["09:00 Still open"]);
+    let left = outlet.view(World::default()).reminders.remove(0);
+    assert!(outlet.act(&left.id, ReminderAction::Dismiss));
     let _ = fs::remove_dir_all(&dir);
 }
