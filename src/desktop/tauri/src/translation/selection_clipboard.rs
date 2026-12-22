@@ -37,7 +37,7 @@ struct Format {
 
 impl Format {
     fn is(&self, names: &[&str]) -> bool {
-        self.name.as_deref().is_some_and(|name| names.contains(&name))
+        self.name.as_deref().is_some_and(|name| names.iter().any(|known| known.eq_ignore_ascii_case(name)))
     }
 }
 
@@ -179,5 +179,12 @@ mod tests {
         assert_eq!(collect(&[], |_| None, || false), Some(Vec::new()));
         assert_eq!(collect(&[plain(14)], |_| Some(vec![1]), || false), None);
         assert_eq!(collect(&[plain(CF_DIB), named(0xC030, "Clipboard Viewer Ignore")], |_| None, || false), None);
+    }
+
+    #[test]
+    fn a_private_mark_is_known_however_its_name_is_spelled() {
+        let secret = [plain(CF_UNICODETEXT), named(0xC030, "clipboard viewer ignore"), named(0xC032, "dataobject")];
+        let read = |id| (id != 0xC030).then(|| vec![65, 0]);
+        assert_eq!(collect(&secret, read, || false), Some(vec![(CF_UNICODETEXT, vec![65, 0]), (0xC030, vec![0; 4])]));
     }
 }
