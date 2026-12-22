@@ -130,7 +130,17 @@ fn a_link_copied_in_a_browser_is_saved_although_it_also_offers_a_shortcut_file()
 }
 
 #[test]
+fn copied_mail_is_not_saved_as_the_text_that_comes_with_it() {
+    let mail = [named(0xC060, "FileGroupDescriptorW"), named(0xC061, "FileContents"), plain(CF_UNICODETEXT), named(0xC010, "HTML Format")];
+    assert_eq!(collect(&mail, |_| Some(vec![1]), |_| false), None);
+    assert_eq!(collect(&mail, |id| (id != 0xC061).then(|| vec![1]), |_| false), None);
+    let on_disk = [plain(CF_HDROP), named(0xC060, "FileGroupDescriptorW"), plain(CF_UNICODETEXT)];
+    assert_eq!(ids(collect(&on_disk, |_| Some(vec![1]), |_| false)), Some(vec![CF_HDROP, 0xC060, CF_UNICODETEXT]));
+}
+
+#[test]
 fn a_file_list_whose_files_cannot_be_saved_is_left_out_and_never_saved_alone() {
+    assert_eq!(ids(collect(&link(0xC061), |_| Some(vec![1]), |id| id == 0xC061)), Some(vec![0xC070, 0xC071, CF_UNICODETEXT, 0xC010]));
     assert_eq!(ids(collect(&link(0xC061), |id| (id != 0xC061).then(|| vec![1]), |_| false)), Some(vec![0xC070, 0xC071, CF_UNICODETEXT, 0xC010]));
     let is_main = |id| matches!(id, CF_UNICODETEXT | 0xC010);
     assert_eq!(collect(&link(0xC061), |id| (!is_main(id)).then(|| vec![1]), |_| false), None);
@@ -138,7 +148,7 @@ fn a_file_list_whose_files_cannot_be_saved_is_left_out_and_never_saved_alone() {
 
 #[test]
 fn an_embedded_object_that_takes_too_long_does_not_stop_the_copy() {
-    let cells = [named(0xC080, "Embed Source"), named(0xC081, "Link Source"), plain(CF_UNICODETEXT), named(0xC042, "Biff12"), named(0xC082, "FileContents")];
+    let cells = [named(0xC080, "Embed Source"), named(0xC081, "Link Source"), plain(CF_UNICODETEXT), named(0xC042, "Biff12"), named(0xC082, "Embedded Object")];
     let reads = std::cell::Cell::new(0);
     let read = |_| {
         reads.set(reads.get() + 1);

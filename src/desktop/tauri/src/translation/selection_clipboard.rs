@@ -38,6 +38,7 @@ const PRIVACY_MARKS: [&str; 4] = [
 const HIDDEN_MARKS: [&str; 2] = ["ExcludeClipboardContentFromMonitorProcessing", "Clipboard Viewer Ignore"];
 const HISTORY_MARK: &str = "CanIncludeInClipboardHistory";
 const VIRTUAL_FILES: [&str; 3] = ["FileGroupDescriptorW", "FileGroupDescriptor", "FileContents"];
+const LINKS: [&str; 2] = ["UniformResourceLocatorW", "text/x-moz-url"];
 const FILE_CONTENTS: &str = "FileContents";
 const MAIN_NAMES: [&str; 2] = ["HTML Format", "PNG"];
 const EMBEDDED: [&str; 10] = [
@@ -95,7 +96,7 @@ fn worth_saving(formats: &[Format]) -> Vec<&Format> {
 
 fn collect(formats: &[Format], mut read: impl FnMut(u32) -> Option<Vec<u8>>, mut is_late: impl FnMut(u32) -> bool) -> Option<Saved> {
     let has_file_list = formats.iter().any(|format| format.is(&VIRTUAL_FILES));
-    if has_file_list && !formats.iter().any(Format::is_main) {
+    if has_file_list && !formats.iter().any(|format| format.id == CF_HDROP || format.is(&LINKS)) {
         return None;
     }
     let wanted = worth_saving(formats);
