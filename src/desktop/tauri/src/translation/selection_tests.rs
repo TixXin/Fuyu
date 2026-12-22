@@ -12,10 +12,15 @@ struct Content {
     text: Option<String>,
     image: Option<Picture>,
     files: Vec<String>,
+    is_private: bool,
 }
 
 fn text(text: &str) -> Content {
     Content { text: Some(text.to_owned()), ..Content::default() }
+}
+
+fn private(text: &str) -> Content {
+    Content { text: Some(text.to_owned()), is_private: true, ..Content::default() }
 }
 
 #[derive(Clone, Default)]
@@ -147,6 +152,10 @@ impl ClipboardPort for Sent<'_> {
             return None;
         }
         self.clipboard.now.text.clone()
+    }
+
+    fn is_private(&mut self) -> bool {
+        self.clipboard.now.is_private
     }
 
     fn source(&mut self) -> Source {
@@ -436,6 +445,47 @@ fn a_new_request_while_the_clipboard_is_cleared_keeps_the_old_one() {
     assert_eq!(answer, copied(Some("kept"), Some("second")));
     assert!(clipboard.finish(unfinished.unwrap(), false).is_none());
     assert_eq!((clipboard.now, clipboard.restored), (text("kept"), 1));
+}
+
+#[test]
+fn private_content_that_was_cleared_is_never_put_back() {
+    let arrives_at = LIMIT + POLL * 6;
+    for cleared_at in [POLL * 2, LIMIT - POLL, LIMIT + POLL * 2] {
+        for (before, now, restored) in [(private("482913"), "late", 0), (text("kept"), "kept", 1)] {
+            let then = Some((arrives_at, text("late"), Source::Target));
+            let mut clipboard = FakeClipboard { source: Source::Cleared, arrives_at: cleared_at, then, ..FakeClipboard::holding(before, Some(Content::default())) };
+            clipboard.ask();
+            clipboard.clock.pause(POLL * 6);
+            Sent { clipboard: &mut clipboard, copies: &Cell::new(true) }.version();
+            assert_eq!((clipboard.now, clipboard.restored), (text(now), restored), "{cleared_at:?}");
+        }
+    }
+}
+
+#[test]
+fn private_content_cleared_just_before_the_selection_arrives_is_not_put_back() {
+    let then = Some((POLL * 4, text("picked"), Source::Target));
+    let mut clipboard = FakeClipboard { source: Source::Cleared, arrives_at: POLL * 2, then, ..FakeClipboard::holding(private("482913"), Some(Content::default())) };
+    assert_eq!(clipboard.read().copied.as_deref(), Some("picked"));
+    assert_eq!((clipboard.now, clipboard.restored), (text("picked"), 0));
+}
+
+#[test]
+fn private_content_cleared_while_the_restore_waits_is_let_go() {
+    for (before, is_kept) in [(private("482913"), false), (text("kept"), true)] {
+        let mut clipboard = FakeClipboard { busy_until: LIMIT * 2, ..FakeClipboard::holding(before, Some(text("picked"))) };
+        let (_, _, unfinished) = clipboard.start(None);
+        clipboard.then = Some((POLL * 3, Content::default(), Source::Cleared));
+        assert_eq!(clipboard.finish_until(unfinished.unwrap(), LIMIT).is_some(), is_kept);
+        assert_eq!((clipboard.now, clipboard.restored), (Content::default(), 0));
+    }
+}
+
+#[test]
+fn private_content_is_put_back_with_its_mark() {
+    let mut clipboard = FakeClipboard::holding(private("482913"), Some(text("picked")));
+    assert_eq!(clipboard.read().copied.as_deref(), Some("picked"));
+    assert_eq!((clipboard.now, clipboard.restored), (private("482913"), 1));
 }
 
 #[test]

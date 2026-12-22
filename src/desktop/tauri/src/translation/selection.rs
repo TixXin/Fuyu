@@ -473,11 +473,13 @@ pub(crate) fn copy_through<P: ClipboardPort>(
     send_copy();
     port.keys_sent();
     let mut waited = Duration::ZERO;
+    let mut is_let_go = false;
     let seen = loop {
         let is_touched = before.version.is_none() || port.version() != before.version;
         let seen = is_touched
             .then(|| look(port))
             .filter(|seen| before.version.is_some() || text_changed(before.original.as_deref(), seen.text.as_deref()));
+        is_let_go |= before.private && seen.as_ref().is_some_and(|seen| seen.source == Source::Cleared);
         if waited >= wait || seen.as_ref().is_some_and(|seen| seen.is_settled && (seen.text.is_some() || seen.source == Source::Other)) {
             break seen;
         }
@@ -493,13 +495,13 @@ pub(crate) fn copy_through<P: ClipboardPort>(
         return (copied, is_counted.then_some(Unfinished { before, has_arrived, is_more_due: is_earlier_due || has_arrived }));
     };
     if matches!(seen.source, Source::Other | Source::Cleared) {
-        let is_expected = seen.source == Source::Cleared && before.version.is_some();
+        let is_expected = seen.source == Source::Cleared && before.version.is_some() && !is_let_go;
         let version = if seen.is_settled { seen.version } else { before.version };
         let unfinished = Unfinished { before: Before { version, ..before }, has_arrived: false, is_more_due: is_earlier_due };
         return (Copied::Done(CopiedSelection::default()), is_expected.then_some(unfinished));
     }
     let copied = answer(seen.text.filter(|_| seen.is_settled));
-    if port.user_acted() == Some(true) {
+    if is_let_go || port.user_acted() == Some(true) {
         return (copied, None);
     }
     let unfinished = Unfinished { before: Before { version: seen.version, ..before }, has_arrived: true, is_more_due: is_earlier_due };
@@ -566,7 +568,7 @@ fn keep_putting_back<P: ClipboardPort>(
                 Source::Target if has_acted && is_wanted() => return Some(unfinished),
                 Source::Target if !has_acted && is_settled => unfinished.before.version = version,
                 Source::Target if !has_acted => continue,
-                Source::Cleared => continue,
+                Source::Cleared if !unfinished.before.private => continue,
                 _ => return None,
             }
         }
@@ -598,7 +600,7 @@ fn wait_for_late_copy<P: ClipboardPort>(
                     return Some(unfinished);
                 }
                 Source::Target if !has_acted || is_wanted() => {}
-                Source::Cleared => {}
+                Source::Cleared if !unfinished.before.private => {}
                 _ => return None,
             }
         } else if is_wanted() {
