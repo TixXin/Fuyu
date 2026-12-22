@@ -80,7 +80,7 @@ function TodosRunner({ mode, page, isTucked, barText, settings, setSettings, ope
   useTodoHostEvent("note.changed", [date, notebookProps.dailyNote], date, fromRust);
   useEffect(() => announceTodosChanged(date), [date, todos, notebookProps.scheduledTodos, activeTodoId, notebookProps.dailyNote]);
   todosIsland.useProvide(useMemo(() => ({ todos, activeTodoId, notebookProps, addTodoOn }), [todos, activeTodoId, notebookProps, addTodoOn]));
-  const previewing = useIslandContributed().preview !== null;
+  const previewing = useIslandContributed((state) => state.preview !== null);
   const {
     collapsedTaskTitle: title,
     collapsedTaskKey: titleKey,

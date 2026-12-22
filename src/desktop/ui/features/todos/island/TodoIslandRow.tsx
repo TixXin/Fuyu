@@ -135,7 +135,7 @@ export function TodoIslandRow({
   onStartSubtask?: (todoId: string, subtaskId: string) => void;
   onToggleSubtask?: (todoId: string, subtaskId: string) => void;
   onDeleteSubtask?: (todoId: string, subtaskId: string) => void;
-  onUpdateTodoNote?: (todoId: string, note: string) => void;
+  onUpdateTodoNote?: (todoId: string, note: string, from?: string) => void;
   onDragStart: (event: ReactPointerEvent<HTMLButtonElement>, todoId: string) => void;
   onDragMove: (event: ReactPointerEvent<HTMLButtonElement>) => void;
   onDragEnd: (event: ReactPointerEvent<HTMLButtonElement>) => void;

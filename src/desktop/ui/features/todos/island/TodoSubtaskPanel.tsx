@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Check, FileText, ImagePlus, Play, Plus, Square, X } from "lucide-react";
 import { useTranslation } from "../../../i18n";
 import { MAX_TODO_NOTE_LENGTH, MAX_TODO_SUBTASKS } from "../normalize.ts";
@@ -34,7 +34,7 @@ export function TodoSubtaskPanel({
   onStartSubtask?: (todoId: string, subtaskId: string) => void;
   onToggleSubtask?: (todoId: string, subtaskId: string) => void;
   onDeleteSubtask?: (todoId: string, subtaskId: string) => void;
-  onUpdateTodoNote?: (todoId: string, note: string) => void;
+  onUpdateTodoNote?: (todoId: string, note: string, from?: string) => void;
 }) {
   const t = useTranslation();
   const text = t.todoIsland;
@@ -42,32 +42,30 @@ export function TodoSubtaskPanel({
   const imagePaths = useMemo(() => noteImagePaths(todo.note), [todo.note]);
   const cleanNote = useMemo(() => stripNoteImages(todo.note), [todo.note]);
   const [subtaskDraft, setSubtaskDraft] = useState("");
-  const [noteDraft, setNoteDraft] = useState(cleanNote);
-  const noteDraftRef = useRef(noteDraft);
-  noteDraftRef.current = noteDraft;
-  const imagePathsRef = useRef(imagePaths);
-  imagePathsRef.current = imagePaths;
-  const noteFocusedRef = useRef(false);
+  const [noteEdit, setNoteEdit] = useState<{ from: string; draft: string } | null>(null);
+  const noteEditRef = useRef(noteEdit);
+  noteEditRef.current = noteEdit;
+  const noteRef = useRef(todo.note ?? "");
+  noteRef.current = todo.note ?? "";
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (!noteFocusedRef.current) setNoteDraft(cleanNote);
-  }, [cleanNote]);
 
   const upload = useTodoImageUpload({
     ocr: true,
     onImported: (items) => {
-      const nextImages = [...new Set([...imagePathsRef.current, ...items.map((item) => item.path)])];
+      const stored = noteRef.current;
+      const edit = noteEditRef.current;
+      const nextImages = [...new Set([...noteImagePaths(stored), ...items.map((item) => item.path)])];
       const recognized = items
         .map((item) => extractOcrTodoFields(item.text))
         .map((entry) => entry.note || entry.title)
         .filter(Boolean)
         .join(" · ");
-      const nextText = !noteDraftRef.current.trim() && recognized ? recognized : noteDraftRef.current;
-      if (nextText !== noteDraftRef.current) setNoteDraft(nextText);
+      const storedText = stripNoteImages(stored);
+      const nextText = !storedText && !edit?.draft.trim() ? recognized : storedText;
+      if (edit && nextText !== storedText) setNoteEdit({ from: nextText, draft: nextText });
       const composed = composeTodoNote(nextText, nextImages, text.imageLabel);
       pruneOverflowTodoImages(items.map((item) => item.path), composed);
-      onUpdateTodoNote?.(todo.id, composed);
+      onUpdateTodoNote?.(todo.id, composed, stored);
     },
   });
 
@@ -79,13 +77,16 @@ export function TodoSubtaskPanel({
   };
 
   const commitNote = () => {
-    noteFocusedRef.current = false;
-    onUpdateTodoNote?.(todo.id, composeTodoNote(noteDraft, imagePaths, text.imageLabel));
+    if (!noteEdit) return;
+    setNoteEdit(null);
+    if (noteEdit.draft === noteEdit.from) return;
+    const compose = (value: string) => composeTodoNote(value, imagePaths, text.imageLabel);
+    onUpdateTodoNote?.(todo.id, compose(noteEdit.draft), compose(noteEdit.from));
   };
 
   const removeImage = (removedPath: string) => {
     const nextImages = imagePaths.filter((path) => path !== removedPath);
-    onUpdateTodoNote?.(todo.id, composeTodoNote(noteDraft, nextImages, text.imageLabel));
+    onUpdateTodoNote?.(todo.id, composeTodoNote(cleanNote, nextImages, text.imageLabel), todo.note);
   };
 
   return (
@@ -181,14 +182,12 @@ export function TodoSubtaskPanel({
           <FileText size={12} strokeWidth={1.8} aria-hidden="true" />
           <input
             className="todo-subtask-note__input"
-            value={noteDraft}
+            value={noteEdit?.draft ?? cleanNote}
             maxLength={MAX_TODO_NOTE_LENGTH}
             placeholder={text.itemNotePlaceholder}
             aria-label={text.itemNoteLabel}
-            onFocus={() => {
-              noteFocusedRef.current = true;
-            }}
-            onChange={(event) => setNoteDraft(event.currentTarget.value)}
+            onFocus={() => setNoteEdit({ from: cleanNote, draft: cleanNote })}
+            onChange={(event) => setNoteEdit({ from: noteEdit?.from ?? cleanNote, draft: event.currentTarget.value })}
             onPaste={upload.handlePaste}
             onBlur={commitNote}
             onKeyDown={(event) => {

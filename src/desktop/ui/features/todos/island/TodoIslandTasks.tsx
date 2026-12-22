@@ -66,7 +66,7 @@ export function TodoIslandTasks({
   onTogglePinProject?: (name: string) => void;
   onReorderProject?: (sourceName: string, targetName: string) => void;
   onToggleTodo: (id: string) => void;
-  onUpdateTodo: (id: string, title: string) => void;
+  onUpdateTodo: (id: string, title: string, from?: string) => void;
   onTagTodo: (id: string, tags: TodoTags) => void;
   onStartTodo: (id: string) => void;
   onDeleteTodo: (id: string) => void;
@@ -78,7 +78,7 @@ export function TodoIslandTasks({
   onStartSubtask?: (todoId: string, subtaskId: string) => void;
   onToggleSubtask?: (todoId: string, subtaskId: string) => void;
   onDeleteSubtask?: (todoId: string, subtaskId: string) => void;
-  onUpdateTodoNote?: (todoId: string, note: string) => void;
+  onUpdateTodoNote?: (todoId: string, note: string, from?: string) => void;
 }) {
   const t = useTranslation();
   const text = t.todoIsland;
