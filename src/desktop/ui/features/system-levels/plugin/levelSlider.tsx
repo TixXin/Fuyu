@@ -46,6 +46,11 @@ export function LevelSlider({ level, label, title, settable, sendEveryMs, muted,
     change(levelAt(event), true);
     onDragging?.(false);
   };
+  const onPointerCancel = (event: PointerEvent<HTMLElement>) => {
+    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+    if (level !== null) change(level, true);
+    onDragging?.(false);
+  };
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (!active || level === null) return;
     const step = event.key === "ArrowUp" || event.key === "ArrowRight" ? 0.05 : event.key === "ArrowDown" || event.key === "ArrowLeft" ? -0.05 : 0;
@@ -76,7 +81,7 @@ export function LevelSlider({ level, label, title, settable, sendEveryMs, muted,
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerEnd}
-      onPointerCancel={onPointerEnd}
+      onPointerCancel={onPointerCancel}
       onKeyDown={onKeyDown}
     >
       <b style={{ height: `${percent}%` }} />

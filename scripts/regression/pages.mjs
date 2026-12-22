@@ -121,6 +121,7 @@ export const PAGES = [
   "island/island-lab.html",
   "timer/timer.html",
   "timer/pomodoro-start.html",
+  "system/level-slider.html",
   "island/island-blank-click.html",
   "todo/todo-island.html",
   "todo/todo-date-picker.html",

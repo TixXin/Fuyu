@@ -128,13 +128,14 @@ export function addDesktopWidgetInstance(
   canvasWidth = 1280,
   canvasHeight = 800,
   pluginId?: string,
+  monitorKey: string | null = settings.monitorKey,
 ): DesktopWidgetsSettings {
   const size = preferredSize && VALID_DESKTOP_WIDGET_SIZES.has(preferredSize)
     ? preferredSize
     : starterDesktopWidgetSizeFor(widgetId);
   const id = nextInstanceId(settings.widgets, widgetId);
   const desired = { ...nextFreePlacement(settings.widgets, size, canvasWidth, canvasHeight), ...desktopWidgetDimensions(size) };
-  const arranged = arrangeDesktopRect(desired, siblingRects(settings, null, settings.monitorKey), { width: canvasWidth, height: canvasHeight });
+  const arranged = arrangeDesktopRect(desired, siblingRects(settings, null, monitorKey), { width: canvasWidth, height: canvasHeight });
   const pos = arranged.rejected ? desired : arranged.rect;
   const item: DesktopWidgetItem = {
     id,
@@ -143,7 +144,7 @@ export function addDesktopWidgetInstance(
     size,
     x: pos.x,
     y: pos.y,
-    ...(settings.monitorKey ? { monitorKey: settings.monitorKey } : {}),
+    ...(monitorKey ? { monitorKey } : {}),
     fresh: true,
   };
   return { ...settings, widgets: [...settings.widgets, item] };

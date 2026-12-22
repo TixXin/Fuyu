@@ -252,3 +252,15 @@ test("computeResizedRect supports all 8 directions, keeps opposite edges pinned,
   assert.equal(updated?.width, 368);
   assert.equal(updated?.height, 208);
 });
+
+test("duplicating a widget on a second display keeps the copy on that display", () => {
+  const second = "1920,0:2560x1440";
+  const source = { id: "weather", size: "m", x: 32, y: 32, monitorKey: second };
+  const settings = { ...DEFAULT_DESKTOP_WIDGETS_SETTINGS, monitorKey: "0,0:1920x1080", widgets: [source] };
+
+  const next = addDesktopWidgetInstance(settings, "weather", "m", 2560, 1440, undefined, second);
+
+  const copy = next.widgets.find((item) => item.id !== source.id);
+  assert.equal(copy.monitorKey, second);
+  assert.notDeepEqual([copy.x, copy.y], [source.x, source.y]);
+});

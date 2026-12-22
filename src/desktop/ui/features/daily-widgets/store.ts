@@ -1,41 +1,21 @@
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { isPanelOpen, panelInterval, subscribePanelAwake } from "../../components/island-widget/panelAwake";
+import { createFollowedStore } from "../../lib/followedStore";
 import { countdownTickDelay } from "./countdown.ts";
 import { dayKey, shiftDays } from "./days.ts";
 import type { DailyData } from "./dailyFormat.ts";
 import { withCheckin } from "./pomodoroRound.ts";
 import { DAILY_WIDGETS_KEY, KEEP_DAILY_DAYS, readDaily, writeDaily } from "./storage.ts";
 
-let data: DailyData | null = null;
-const listeners = new Set<() => void>();
+const store = createFollowedStore<DailyData>(DAILY_WIDGETS_KEY, readDaily, (next) =>
+  writeDaily(next, dayKey(shiftDays(new Date(), -KEEP_DAILY_DAYS))),
+);
 
-export function currentDaily(): DailyData {
-  data ??= readDaily();
-  return data;
-}
-
-export function commitDaily(next: DailyData) {
-  data = next;
-  writeDaily(next, dayKey(shiftDays(new Date(), -KEEP_DAILY_DAYS)));
-  for (const listener of listeners) listener();
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  const onStorage = (event: StorageEvent) => {
-    if (event.key !== DAILY_WIDGETS_KEY) return;
-    data = readDaily();
-    listener();
-  };
-  window.addEventListener("storage", onStorage);
-  return () => {
-    listeners.delete(listener);
-    window.removeEventListener("storage", onStorage);
-  };
-}
+export const currentDaily = store.current;
+export const commitDaily = store.commit;
 
 export function useDaily(): DailyData {
-  return useSyncExternalStore(subscribe, currentDaily);
+  return useSyncExternalStore(store.subscribe, currentDaily);
 }
 
 export function useNow(stepMs: number): Date {

@@ -361,7 +361,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
             }
             onToggleLock={() => save((prev) => ({ ...prev, locked: !prev.locked }))}
             onDuplicate={() =>
-              save((prev) => addDesktopWidgetInstance(prev, wid, renderSize, viewport.width, viewport.height, item.pluginId))
+              save((prev) => addDesktopWidgetInstance(prev, wid, renderSize, viewport.width, viewport.height, item.pluginId, item.monitorKey ? canvasMonitorKey : prev.monitorKey))
             }
             onRemove={() => {
               if (popoverId === item.id) setPopoverId(null);
