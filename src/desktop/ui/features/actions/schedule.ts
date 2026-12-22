@@ -254,6 +254,16 @@ export function nextOccurrences(trigger: ScheduleTrigger, afterMs: number, count
   return results;
 }
 
+export function enabledAfterEdit(
+  before: { enabled: boolean; trigger: ScheduleTrigger; lastRun?: { scheduledAt: number | null } | null },
+  trigger: ScheduleTrigger,
+  nowMs: number,
+): boolean {
+  if (before.enabled) return true;
+  const ranOnce = before.trigger.kind === "once" && typeof before.lastRun?.scheduledAt === "number";
+  return ranOnce && nextOccurrence(trigger, nowMs) !== null;
+}
+
 export function latestDueBefore(trigger: ScheduleTrigger, sinceMs: number, nowMs: number): number | null {
   if (!Number.isFinite(sinceMs) || !Number.isFinite(nowMs) || nowMs <= sinceMs) return null;
   const prev = prevOccurrence(trigger, nowMs);

@@ -31,6 +31,7 @@ export function createActionScheduler({
   const store = createScheduleStore(dataDir, { now, log });
   const schedules = new Map();
   const running = new Set();
+  const paused = new Set();
   let lastTickAt = null;
   let timer = null;
   let stopped = false;
@@ -171,6 +172,19 @@ export function createActionScheduler({
     }
   };
 
+  const skipPaused = () => {
+    let resumed = false;
+    for (const schedule of schedules.values()) {
+      const record = records.get(schedule.actionId);
+      if (record && (record.disabled || record.revoked)) paused.add(schedule.id);
+      else if (record && paused.delete(schedule.id)) {
+        schedule.updatedAt = now();
+        resumed = true;
+      }
+    }
+    return resumed;
+  };
+
   const baselineOf = (schedule, fallbackTick) => {
     const lastScheduled = schedule.lastRun?.scheduledAt ?? 0;
     const lastAt = schedule.lastRun?.at ?? 0;
@@ -221,6 +235,7 @@ export function createActionScheduler({
     const saved = found.value ?? { lastTickAt: null, schedules: [] };
     schedules.clear();
     for (const item of saved.schedules) schedules.set(item.id, item);
+    skipPaused();
     const current = now();
     const prevTick = saved.lastTickAt;
     lastTickAt = current;
@@ -311,6 +326,7 @@ export function createActionScheduler({
       schedules.set(id, item);
       return item;
     });
+    skipPaused();
     arm();
     onChanged([next.actionId]);
     return entryOf(next, current);
@@ -350,6 +366,7 @@ export function createActionScheduler({
   };
 
   const resync = () => {
+    if (skipPaused()) void persist().catch(() => undefined);
     arm();
   };
 

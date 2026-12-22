@@ -163,8 +163,9 @@ export function setStepField(doc: DraftDoc, index: number, field: string, value:
     steps: doc.steps.map((step, at) => {
       if (at !== index) return step;
       const next = { ...step };
-      if (value === undefined || value === "") delete next[field];
+      if (value === undefined || (value === "" && field !== "replacement")) delete next[field];
       else next[field] = value;
+      if (field === "op" && value === "replace" && next.replacement === undefined) next.replacement = "";
       return next;
     }),
   };

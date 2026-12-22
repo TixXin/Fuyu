@@ -3,7 +3,7 @@ import { SettingsSelect } from "../../../components/settings/SettingsSelect";
 import { useTranslation } from "../../../i18n";
 import { ActionField } from "./ActionField";
 import { StepFieldsMore } from "./StepFieldsMore";
-import type { StepKit } from "./stepKit.ts";
+import { numberOrUndefined, type StepKit } from "./stepKit.ts";
 import { siteOf, SEARCH_SITES } from "./templates.ts";
 import { TemplateInput } from "./TemplateInput";
 import { SHOW_ACTIONS, TRANSFORM_OPS } from "./validator.ts";
@@ -35,6 +35,11 @@ export function StepFields({ kit }: { kit: StepKit }) {
       <SettingsInput id={kit.idFor(field)} value={kit.text(field)} readOnly={readOnly} aria-invalid={kit.invalid(field) || undefined} onChange={(event) => kit.set(field, event.target.value)} />
     </ActionField>
   );
+  const number = (field: string, label: string) => (
+    <ActionField label={label} htmlFor={kit.idFor(field)} invalid={kit.invalid(field)}>
+      <SettingsInput id={kit.idFor(field)} inputMode="numeric" value={kit.text(field)} readOnly={readOnly} onChange={(event) => kit.set(field, numberOrUndefined(event.target.value))} />
+    </ActionField>
+  );
   const check = (field: string, label: string) => (
     <label className="actions-check">
       <input type="checkbox" checked={step[field] === true} disabled={readOnly} onChange={(event) => kit.set(field, event.target.checked ? true : undefined)} />
@@ -53,13 +58,13 @@ export function StepFields({ kit }: { kit: StepKit }) {
           {template("text", f.text, { multiline: op === "template" })}
           {op === "replace" || op === "extract" ? plain("pattern", f.pattern) : null}
           {op === "replace" ? template("replacement", f.replacement) : null}
-          {op === "extract" ? plain("group", f.group) : null}
+          {op === "extract" ? number("group", f.group) : null}
           {op === "replace" || op === "extract" ? check("ignoreCase", f.ignoreCase) : null}
           {op === "json-get" ? plain("path", f.path) : null}
           {op === "timestamp-to-date" || op === "date-to-timestamp" ? (
             <ActionField label={f.unit}>
               <SettingsSelect
-                value={typeof step.unit === "string" ? step.unit : op === "timestamp-to-date" ? "auto" : "ms"}
+                value={typeof step.unit === "string" ? step.unit : op === "timestamp-to-date" ? "auto" : "s"}
                 ariaLabel={f.unit}
                 disabled={readOnly}
                 options={(op === "timestamp-to-date" ? ["auto", "s", "ms"] : ["s", "ms"]).map((value) => ({ value, label: value }))}
