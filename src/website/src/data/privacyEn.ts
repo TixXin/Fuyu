@@ -31,7 +31,7 @@ export const PRIVACY_EN: PrivacyContent = {
         "When using a self-hosted relay (packages/mobile-relay), encrypted traffic passes only through the server you operate.",
         "Clipboard entries marked as sensitive on your computer (such as passwords or verification codes) are never sent to the phone. The phone can only revoke plugin permissions, never grant new ones.",
         "Built-in Demo Mode runs 100% offline in memory with bundled sample data. It makes no network requests, never accesses real paired computers, and never requests notification or camera permissions.",
-        "On Android (non-Google Play installs), tapping “Check for updates” under Settings › About sends one read-only request to GitHub to look up public release versions without any user or device data; GitHub can see your IP address.",
+        "On Android (non-Google Play installs), tapping “Check for updates” under Settings › About sends read-only requests to GitHub to look up public release versions without any user or device data; GitHub can see your IP address.",
       ],
     },
     server: {

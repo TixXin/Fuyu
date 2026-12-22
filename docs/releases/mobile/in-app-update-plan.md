@@ -17,7 +17,7 @@
 
 1. **避免 `REQUEST_INSTALL_PACKAGES` 高危权限**：Android 若要在 App 内下载 APK 并拉起安装器，必须在清单中声明 `REQUEST_INSTALL_PACKAGES`。Google Play 对该权限执行严格审核，工具类 App 极易被直接拒审，必须拆成 Play 渠道包与 GitHub 渠道包两套构建，维护成本高。
 2. **避免额外攻击面与校验风险**：由系统浏览器从官方 HTTPS 仓库页（`https://github.com/TixXin/fuyu/releases`）下载并交给系统安装器校验与确认，且系统会强制验证新 APK 的发布签名证书与已安装版本一致（签名不匹配会被 Android 拒绝覆盖安装）。
-3. **坚持隐私优先**：不在 App 启动时自动轮询 GitHub API，只在用户主动点「检查更新」时发起一次只读 HTTPS GET 请求，不携带任何设备 ID 或用户信息（GitHub 可按常规看到请求方 IP，已在隐私政策页注明）。
+3. **坚持隐私优先**：不在 App 启动时自动轮询 GitHub API，只在用户主动点「检查更新」时发起只读 HTTPS GET 请求，不携带任何设备 ID 或用户信息（GitHub 可按常规看到请求方 IP，已在隐私政策页注明）。
 
 ---
 
@@ -36,8 +36,9 @@
 
 1. **入口位置与可见性**：`设置 › 关于 › 检查更新`（`src/mobile/app/(tabs)/settings.tsx` 引入 `UpdateCheckRow.tsx`）。仅当 `Platform.OS === "android"` 且安装来源不是 Google Play（`com.android.vending`）时显示；拿不到安装来源时默认显示。iOS 与 Web 端完全不渲染。演示模式下展示「演示里不能用」且不发起任何网络请求。
 2. **请求地址**（仅用户点击后触发，超时 8 秒，只带 `Accept: application/vnd.github+json` 头，不带任何用户信息）：
-   - 读取 `https://api.github.com/repos/TixXin/fuyu/releases?per_page=20`。
-   - 筛选 `draft === false && prerelease === false`、标签严格匹配正式版 `mobile-v<major>.<minor>.<patch>`（排除预发布后缀与桌面端 `v*` 标签）且 `html_url` 通过白名单校验的最高版本发布。
+   - 先读 `https://api.github.com/repos/TixXin/fuyu/git/matching-refs/tags/mobile-v`，只有手机端标签，桌面端发多少版都不影响。只认正式版 `mobile-v<major>.<minor>.<patch>`。
+   - 有比本机新的标签时，再读 `releases/tags/<标签>`（从高到低最多 3 个），跳过没有发布说明、草稿和预发布，`html_url` 要过白名单。没有更新的标签就只发这一个请求。
+   - **0.1.0 的这个按钮查不到任何更新**：仓库现在叫 `TixXin/Fuyu`，0.1.0 按小写 `fuyu` 区分大小写比对链接，每条发布都被丢掉。0.1.0 的安卓用户得从官网或 GitHub 得知新版。
 3. **版本比较**：
    - 全部逻辑抽为纯函数（`src/mobile/src/core/androidUpdate.ts`），与本地 `Constants.expoConfig.version`（即 `src/mobile/app.config.ts` 中的 `release.version`）按 SemVer 2.0.0 规则比较。
 4. **界面反馈（中英文双语）**：
