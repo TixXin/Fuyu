@@ -45,7 +45,7 @@ last_reviewed: 2026-12-08
 | `app-notices-changed`（载荷 `{ status, error, apps: [{ id, name, coveredBy }] }`：通知读取的状态或最近发过通知的应用变了；`coveredBy` 是已经负责这个应用的专门来源 id，比如 `feishu`，C57） | `app_notices/windows.rs` | `settings` |
 | `translation-window-opened` | `translation/mod.rs` | 广播 |
 | `translation-selection`（载荷为 `string`：「翻译选中文字」快捷键取到的文字，没有可译内容时为空字符串） | `translation/mod.rs` | 广播 |
-| `translation-selection-blocked`（没有载荷：前台窗口以管理员身份运行，读不到选中的文字，这次不发 `translation-selection`；2026-12-22 起） | `translation/mod.rs` | 广播 |
+| `translation-selection-blocked`（载荷 `"elevated"`：前台窗口以管理员身份运行，读不到选中的文字；`"unsaved"`：剪贴板存不全，没有发复制键。这次不发 `translation-selection`；2026-12-22 起，没有载荷时当作 `"elevated"`） | `translation/mod.rs` | 广播 |
 | `translation-island-shortcut`（翻译设为「岛内页面」时按下翻译快捷键：先唤出主窗口，再让它切换翻译页） | `translation/mod.rs` | `main`（2026-12-13 起，经岛的入口队列） |
 | `agent-alerts`（载荷 `{ alerts: [{ kind: "started" \| "completed" \| "failed" \| "waiting", key: "<provider>:<sessionId>", phase }] }`：内核判断出的新提醒，岛页面等自己的会话列表里这个会话也到了同一状态再弹卡片；走 `island::entry::open`，页面没就绪时排队。E113.11.7，2026-12-13 起） | `agent_status/notices/mod.rs` | `main` |
 | `agent-seen-turns-changed`（载荷 `{ since, seen: { "<provider>:<sessionId>": 轮次 } }`：看过的会话变了；页面启动时用命令 `adopt_agent_seen_turns({ seen })` 交出自己记的并取回同样的结构，点开会话时调 `mark_agent_session_seen({ key, turn })`，移除会话时调 `report_agent_hidden_sessions({ hidden })`。E113.11.7） | `agent_status/notices/mod.rs` | `main` |

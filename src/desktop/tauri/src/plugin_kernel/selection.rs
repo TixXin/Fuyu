@@ -198,6 +198,10 @@ fn read_for_plugin(plugin_id: &str, fallback: bool) -> Result<Option<HostSelecti
             record(plugin_id, None, app.clone(), SelectionAuditOutcome::Blocked);
             Ok(Some(empty(app)))
         }
+        SelectionRead::Unsaved => {
+            record(plugin_id, None, app.clone(), SelectionAuditOutcome::Failed);
+            Ok(Some(empty(app)))
+        }
         SelectionRead::Busy => {
             record(plugin_id, None, app, SelectionAuditOutcome::Failed);
             Ok(None)

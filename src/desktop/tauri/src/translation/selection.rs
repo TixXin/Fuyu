@@ -78,6 +78,7 @@ pub(crate) enum Captured {
     Text(String),
     Nothing,
     Elevated,
+    Unsaved,
     Busy,
 }
 
@@ -89,7 +90,7 @@ impl Captured {
     pub(crate) fn into_text(self) -> String {
         match self {
             Self::Text(text) => text,
-            Self::Nothing | Self::Elevated | Self::Busy => String::new(),
+            Self::Nothing | Self::Elevated | Self::Unsaved | Self::Busy => String::new(),
         }
     }
 }
@@ -98,6 +99,7 @@ pub(crate) enum SelectionRead {
     Text(String, SelectionOrigin),
     Nothing,
     Protected,
+    Unsaved,
     Busy,
 }
 
@@ -155,6 +157,7 @@ pub(crate) struct CopiedSelection {
 pub(crate) enum Copied {
     Done(CopiedSelection),
     Dropped,
+    Unsaved,
     Busy,
 }
 
@@ -201,6 +204,7 @@ fn within_reach(reach: Reach, copy: impl FnOnce() -> Copied) -> Captured {
     let CopiedSelection { original, original_private, copied } = match copy() {
         Copied::Done(selection) => selection,
         Copied::Dropped => return Captured::Nothing,
+        Copied::Unsaved => return Captured::Unsaved,
         Copied::Busy => return Captured::Busy,
     };
     if reach == Reach::Unsure {
@@ -235,6 +239,7 @@ pub(crate) fn read_selection(front: Front, fallback: bool, is_allowed: fn() -> b
     match copy_selection(front, keys, is_allowed) {
         Copied::Done(CopiedSelection { copied: Some(text), .. }) => SelectionRead::Text(text, SelectionOrigin::Clipboard),
         Copied::Done(_) | Copied::Dropped => SelectionRead::Nothing,
+        Copied::Unsaved => SelectionRead::Unsaved,
         Copied::Busy => SelectionRead::Busy,
     }
 }
@@ -299,8 +304,11 @@ fn send_copy(_keys: CopyKeys) {
     send_copy_shortcut();
 }
 
-fn may_send(taken: Duration, is_in_front: bool, reach: Reach, is_allowed: bool) -> bool {
-    taken <= SEND_LIMIT && is_in_front && reach != Reach::Elevated && is_allowed
+fn refusal(taken: Duration, is_in_front: bool, reach: Reach, is_allowed: bool) -> Option<Copied> {
+    if !is_in_front || reach == Reach::Elevated || !is_allowed {
+        return Some(Copied::Dropped);
+    }
+    (taken > SEND_LIMIT).then_some(Copied::Unsaved)
 }
 
 fn copy_selection(front: Front, keys: CopyKeys, is_allowed: fn() -> bool) -> Copied {
@@ -316,7 +324,7 @@ fn copy_selection(front: Front, keys: CopyKeys, is_allowed: fn() -> bool) -> Cop
         eprintln!("failed to start copying a selection: {error}");
         return Copied::Dropped;
     }
-    answered.recv_timeout(ANSWER_LIMIT).unwrap_or(Copied::Dropped)
+    answered.recv_timeout(ANSWER_LIMIT).unwrap_or(Copied::Unsaved)
 }
 
 fn copy_now(front: Front, keys: CopyKeys, is_allowed: fn() -> bool) -> Copied {
@@ -328,14 +336,14 @@ fn copy_now(front: Front, keys: CopyKeys, is_allowed: fn() -> bool) -> Copied {
         }
     }
     suspend_clipboard_capture(CAPTURE_SUSPEND);
-    let ready = |taken| may_send(taken, front.is_in_front(), reach(front), is_allowed());
-    copy_through(&mut SystemClipboard, &mut SystemClock(Instant::now()), ready, || send_copy(keys), SELECTION_WAIT, SELECTION_POLL)
+    let refused = |taken| refusal(taken, front.is_in_front(), reach(front), is_allowed());
+    copy_through(&mut SystemClipboard, &mut SystemClock(Instant::now()), refused, || send_copy(keys), SELECTION_WAIT, SELECTION_POLL)
 }
 
 pub(crate) fn copy_through(
     port: &mut impl ClipboardPort,
     clock: &mut impl Clock,
-    is_ready: impl FnOnce(Duration) -> bool,
+    refused: impl FnOnce(Duration) -> Option<Copied>,
     send_copy: impl FnOnce(),
     wait: Duration,
     poll: Duration,
@@ -344,11 +352,11 @@ pub(crate) fn copy_through(
     let Before { original, private: original_private, saved, version } = port.before();
     let Some(saved) = saved else {
         eprintln!("the clipboard could not be saved, so the selection was not copied");
-        return Copied::Done(CopiedSelection { original, original_private, copied: None });
+        return Copied::Unsaved;
     };
-    if !is_ready(clock.now().saturating_sub(started)) {
+    if let Some(refusal) = refused(clock.now().saturating_sub(started)) {
         eprintln!("the window in front changed or the clipboard took too long to save, so the selection was not copied");
-        return Copied::Dropped;
+        return refusal;
     }
     port.keep_out_of_history();
     send_copy();

@@ -27,6 +27,7 @@ const PRIVACY_MARKS: [&str; 4] = [
 ];
 const HIDDEN_MARKS: [&str; 2] = ["ExcludeClipboardContentFromMonitorProcessing", "Clipboard Viewer Ignore"];
 const HISTORY_MARK: &str = "CanIncludeInClipboardHistory";
+const VIRTUAL_FILES: [&str; 3] = ["FileGroupDescriptorW", "FileGroupDescriptor", "FileContents"];
 const DETAILS: [&str; 5] = ["Preferred DropEffect", "Shell Object Offsets", "Object Descriptor", "Link Source Descriptor", "DropDescription"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -61,6 +62,9 @@ fn worth_saving(formats: &[Format]) -> Vec<&Format> {
 }
 
 fn collect(formats: &[Format], mut read: impl FnMut(u32) -> Option<Vec<u8>>, mut is_late: impl FnMut(u32) -> bool) -> Option<Saved> {
+    if formats.iter().any(|format| format.is(&VIRTUAL_FILES)) && !formats.iter().any(|format| format.id == CF_HDROP) {
+        return None;
+    }
     let wanted = worth_saving(formats);
     let mut order: Vec<usize> = (0..wanted.len()).collect();
     order.sort_by_key(|&index| !(FIRST.contains(&wanted[index].id) || wanted[index].is(&PRIVACY_MARKS)));
@@ -68,7 +72,10 @@ fn collect(formats: &[Format], mut read: impl FnMut(u32) -> Option<Vec<u8>>, mut
     for index in order {
         let format = wanted[index];
         let is_mark = format.is(&PRIVACY_MARKS);
-        let data = if !is_mark && is_late(format.id) { None } else { read(format.id).filter(|data| !data.is_empty()) };
+        if !is_mark && is_late(format.id) {
+            return None;
+        }
+        let data = read(format.id).filter(|data| !data.is_empty());
         if let Some(data) = data.or_else(|| is_mark.then(|| vec![0; 4])) {
             saved.push((index, (format.id, data)));
         }
@@ -215,14 +222,28 @@ mod tests {
     }
 
     #[test]
-    fn slow_formats_are_left_out_but_the_text_and_files_come_first() {
+    fn a_clipboard_that_is_too_slow_to_read_in_full_is_not_saved_in_part() {
         let formats = [named(0xC040, "Slow"), named(0xC041, "Slower"), plain(CF_UNICODETEXT)];
         let reads = std::cell::Cell::new(0);
         let read = |_| {
             reads.set(reads.get() + 1);
             Some(vec![1])
         };
-        assert_eq!(ids(collect(&formats, read, |_| reads.get() > 0)), Some(vec![CF_UNICODETEXT]));
+        assert_eq!(ids(collect(&formats, read, |_| reads.get() > 0)), None);
+    }
+
+    #[test]
+    fn one_format_that_cannot_be_read_does_not_stop_the_rest_from_being_saved() {
+        let cells = [plain(CF_UNICODETEXT), named(0xC042, "Biff12"), named(0xC010, "HTML Format")];
+        assert_eq!(ids(collect(&cells, |id| (id != 0xC042).then(|| vec![1]), |_| false)), Some(vec![CF_UNICODETEXT, 0xC010]));
+    }
+
+    #[test]
+    fn files_that_exist_only_as_a_list_are_not_saved() {
+        let attachment = [named(0xC060, "FileGroupDescriptorW"), named(0xC061, "FileContents"), named(0xC062, "RenPrivateItem")];
+        assert_eq!(collect(&attachment, |_| Some(vec![1]), |_| false), None);
+        let on_disk = [plain(CF_HDROP), named(0xC060, "filegroupdescriptorw")];
+        assert_eq!(ids(collect(&on_disk, |_| Some(vec![1]), |_| false)), Some(vec![CF_HDROP, 0xC060]));
     }
 
     #[test]

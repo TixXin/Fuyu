@@ -1,7 +1,7 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 use super::{
-    chosen_text, copy_through, fallback_original, from_terminal, may_send, wait_for_release, within_reach, AccessibleSelection, Captured, ClipboardPort, Clock, Copied, CopiedSelection, Reach, CAPTURE_SUSPEND,
+    chosen_text, copy_through, fallback_original, from_terminal, refusal, wait_for_release, within_reach, AccessibleSelection, Captured, ClipboardPort, Clock, Copied, CopiedSelection, Reach, CAPTURE_SUSPEND,
     SEND_LIMIT,
 };
 
@@ -54,15 +54,15 @@ impl FakeClipboard {
         let copies = Cell::new(false);
         let mut clock = self.clock.clone();
         let is_front_kept = self.is_front_kept;
-        let ready = |taken| may_send(taken, is_front_kept, Reach::Open, true);
-        let copied = copy_through(&mut Sent { clipboard: self, copies: &copies }, &mut clock, ready, || copies.set(true), LIMIT, POLL);
+        let refused = |taken| refusal(taken, is_front_kept, Reach::Open, true);
+        let copied = copy_through(&mut Sent { clipboard: self, copies: &copies }, &mut clock, refused, || copies.set(true), LIMIT, POLL);
         (copied, copies.get())
     }
 
     fn read(&mut self) -> CopiedSelection {
         match self.ask() {
             (Copied::Done(selection), is_sent) => {
-                assert_eq!(is_sent, !self.is_locked);
+                assert!(is_sent);
                 selection
             }
             (copied, _) => panic!("{copied:?}"),
@@ -154,8 +154,7 @@ fn copying_a_picture_or_the_same_text_still_puts_the_old_clipboard_back() {
 #[test]
 fn a_clipboard_that_cannot_be_saved_is_never_replaced() {
     let mut clipboard = FakeClipboard { is_locked: true, ..FakeClipboard::holding(text("kept"), Some(text("picked"))) };
-    let copied = clipboard.read();
-    assert_eq!((copied.original.as_deref(), copied.copied), (Some("kept"), None));
+    assert_eq!(clipboard.ask(), (Copied::Unsaved, false));
     assert_eq!((clipboard.now, clipboard.restored), (text("kept"), 0));
 }
 
@@ -170,18 +169,18 @@ fn a_selection_copied_after_a_slow_save_stays_out_of_the_history() {
 fn no_keys_are_sent_when_saving_took_too_long_or_another_window_came_to_the_front() {
     let slow = FakeClipboard { slow_save: SEND_LIMIT + POLL, ..FakeClipboard::holding(text("kept"), Some(text("picked"))) };
     let moved = FakeClipboard { is_front_kept: false, ..FakeClipboard::holding(text("kept"), Some(text("picked"))) };
-    for mut clipboard in [slow, moved] {
-        assert_eq!(clipboard.ask(), (Copied::Dropped, false));
+    for (mut clipboard, answer) in [(slow, Copied::Unsaved), (moved, Copied::Dropped)] {
+        assert_eq!(clipboard.ask(), (answer, false));
         assert_eq!((clipboard.now, clipboard.restored), (text("kept"), 0));
     }
 }
 
 #[test]
 fn an_app_that_must_not_be_read_or_reached_is_checked_again_before_the_keys() {
-    assert!(may_send(SEND_LIMIT, true, Reach::Open, true));
-    assert!(may_send(SEND_LIMIT, true, Reach::Unsure, true));
-    assert!(!may_send(SEND_LIMIT, true, Reach::Open, false));
-    assert!(!may_send(SEND_LIMIT, true, Reach::Elevated, true));
+    assert_eq!(refusal(SEND_LIMIT, true, Reach::Open, true), None);
+    assert_eq!(refusal(SEND_LIMIT, true, Reach::Unsure, true), None);
+    assert_eq!(refusal(SEND_LIMIT, true, Reach::Open, false), Some(Copied::Dropped));
+    assert_eq!(refusal(SEND_LIMIT, true, Reach::Elevated, true), Some(Copied::Dropped));
 }
 
 #[test]
@@ -234,6 +233,8 @@ fn an_ordinary_window_with_nothing_selected_still_gives_the_clipboard_text() {
     let private = CopiedSelection { original: Some("482913".to_string()), original_private: true, copied: None };
     assert_eq!(within_reach(Reach::Open, || Copied::Done(private)), Captured::Nothing);
     assert_eq!(within_reach(Reach::Open, || Copied::Dropped), Captured::Nothing);
+    assert_eq!(within_reach(Reach::Open, || Copied::Unsaved), Captured::Unsaved);
+    assert_eq!(within_reach(Reach::Unsure, || Copied::Unsaved), Captured::Unsaved);
     assert_eq!(within_reach(Reach::Open, || Copied::Busy), Captured::Busy);
     assert_eq!(Captured::Elevated.into_text(), "");
 }
