@@ -29,6 +29,7 @@ import {
   resetDesktopWidgetLayout,
   toggleDesktopWidget,
 } from "../layout";
+import { matchMonitorKey } from "../monitorMatch";
 import { requestedMonitorKeys } from "../monitors";
 import {
   loadDesktopWidgetsSettings,
@@ -130,9 +131,7 @@ function DesktopWidgetsSettingsSection({ onOpenDesktopWidgetMarket }: { onOpenDe
 
   const enabledIds = useMemo(() => new Set(settings.widgets.map((item) => item.id)), [settings.widgets]);
   const supported = status.supported;
-  const activeMonitor = settings.monitorKey && monitors.some((item) => item.key === settings.monitorKey)
-    ? settings.monitorKey
-    : AUTO_MONITOR_VALUE;
+  const activeMonitor = matchMonitorKey(settings.monitorKey, monitors.map((item) => item.key)) ?? AUTO_MONITOR_VALUE;
 
   const monitorOptions = useMemo(() => {
     const list = [{ value: AUTO_MONITOR_VALUE, label: t.monitorAuto }];

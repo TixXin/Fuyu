@@ -1,4 +1,5 @@
 import { DESKTOP_CANVAS_MARGIN } from "./constants.ts";
+import { matchMonitorKey } from "./monitorMatch.ts";
 
 export type HostDisplayRecord = {
   id: string;
@@ -87,8 +88,9 @@ export function resolveDisplayByMonitorKey(
       canvasHeight: 800,
     };
   }
+  const matched = matchMonitorKey(preferred, displays.map((d) => d.monitorKey));
   const found =
-    (preferred ? displays.find((d) => d.monitorKey === preferred) : undefined) ??
+    (matched ? displays.find((d) => d.monitorKey === matched) : undefined) ??
     displays.find((d) => d.primary) ??
     displays[0];
   return {
