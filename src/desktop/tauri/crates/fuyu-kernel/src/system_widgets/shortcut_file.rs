@@ -241,10 +241,12 @@ mod tests {
         let link = dir.join("tool.lnk");
         let explorer = format!(r"{}\explorer.exe", std::env::var("WINDIR").unwrap());
         for (wanted, share) in [(explorer.as_str(), false), (tool.to_str().unwrap(), false), (r"\\localhost\fuyu-none$\tool.exe", true)] {
-            let script = format!(
-                "$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{}');$s.TargetPath='{wanted}';$s.Save()",
-                link.display()
-            );
+            let set = if wanted.is_ascii() {
+                format!("$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{}');$s.TargetPath='{wanted}'", link.display())
+            } else {
+                format!("$s=(New-Object -ComObject Shell.Application).NameSpace('{}').ParseName('tool.lnk').GetLink;$s.Path='{wanted}'", dir.display())
+            };
+            let script = format!("$ErrorActionPreference='Stop';{set};$s.Save()");
             assert!(std::process::Command::new("powershell").args(["-NoProfile", "-Command", &script]).status().unwrap().success());
             let bytes = std::fs::read(&link).unwrap();
             let found: Vec<String> = targets(&bytes).iter().map(|path| path.to_string_lossy().to_lowercase()).collect();
