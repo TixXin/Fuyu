@@ -5,12 +5,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use super::{is_settings_file, keys_of, merge::merge, original, switches::Switches, FILE_NAME};
-use crate::sync::{
-    clock,
-    settings_meta::{self, SettingsMeta},
+use crate::{
+    settings::UPDATE_CHANNEL_KEY,
+    sync::{
+        clock,
+        settings_meta::{self, SettingsMeta},
+    },
 };
 
 pub const DAMAGED_FILE: &str = "settings.json.damaged";
+const THIS_COMPUTER_KEYS: [&str; 1] = [UPDATE_CHANNEL_KEY];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SettingChange {
@@ -81,7 +85,7 @@ pub fn commit(
     complete: bool,
     switches: Option<&Switches>,
 ) -> Result<Commit, String> {
-    if let Some(change) = changes.iter().find(|change| !known(&change.key)) {
+    if let Some(change) = changes.iter().find(|change| !known(&change.key) && !THIS_COMPUTER_KEYS.contains(&change.key.as_str())) {
         return Err(format!("{} is not a setting.", change.key));
     }
     let stored = load(home)?;
