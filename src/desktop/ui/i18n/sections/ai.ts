@@ -28,6 +28,7 @@ export type AiAskText = {
   queueSend: string;
   queuedTag: string;
   queueFull: string;
+  tooLong: (limit: number) => string;
   editQueued: string;
   cancelQueued: string;
   sendQueued: string;
@@ -58,6 +59,7 @@ export type AiActionsText = {
   done: string;
   pluginFailed: string;
   translationOff: string;
+  cut: (limit: number) => string;
   setupHint: string;
   hint: string;
 };
@@ -106,6 +108,7 @@ export const zhCN: AiText = {
     queueSend: "加入追问队列",
     queuedTag: "排队中",
     queueFull: "追问队列已满",
+    tooLong: (limit) => `最多 ${limit} 字，删短一点再发`,
     editQueued: "编辑排队追问",
     cancelQueued: "取消排队",
     sendQueued: "立即发送",
@@ -135,6 +138,7 @@ export const zhCN: AiText = {
     done: "已完成",
     pluginFailed: "这个动作没做成",
     translationOff: "AI 服务当前不可用",
+    cut: (limit) => `文字太长，只处理了前 ${limit} 字`,
     setupHint: "在「设置 → AI 服务」里配好模型后，可以解释、总结、改写",
     hint: "数字键选动作，Esc 收起",
   },
@@ -175,6 +179,7 @@ export const en: AiText = {
     queueSend: "Queue follow-up",
     queuedTag: "Queued",
     queueFull: "Follow-up queue is full",
+    tooLong: (limit) => `At most ${limit} characters; shorten it and send again`,
     editQueued: "Edit queued follow-up",
     cancelQueued: "Remove from queue",
     sendQueued: "Send now",
@@ -204,6 +209,7 @@ export const en: AiText = {
     done: "Done",
     pluginFailed: "That action didn't work",
     translationOff: "AI services is unavailable",
+    cut: (limit) => `The text is long, so only its first ${limit} characters were used`,
     setupHint: "Set up a model in Settings → AI services to explain, summarize and rewrite",
     hint: "Number keys pick an action, Esc collapses",
   },

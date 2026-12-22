@@ -1,7 +1,7 @@
 import type { ServiceDefinition } from "../define.mjs";
 
 export type AskOpenParams = {
-  /** Text to put in the question box; at most 4000 characters, the rest is cut off. */
+  /** Text to put in the question box; at most 20000 characters, the rest is cut off (4000 before 0.4.1). Fuyu asks the user to shorten a question over 12000 before sending it. */
   text?: string;
 };
 

@@ -7,6 +7,7 @@ import { aiV1, todosV1, type AiMessage } from "@fuyu/plugin-services";
 import { I18nProvider } from "../../../src/desktop/ui/i18n";
 import { windowServices } from "../../../src/desktop/ui/features/plugin-kernel/services";
 import { AskPanel } from "../../../src/desktop/ui/features/ask/AskPanel";
+import { checkTyping } from "./askPanelTypingChecks";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 const copied: string[] = [];
@@ -119,16 +120,17 @@ async function until(condition: () => boolean, ms = 3000) {
   for (let waited = 0; waited < ms && !condition(); waited += 50) await pause(50);
   return condition();
 }
-const type = (value: string) => act(async () => {
-  const field = input();
+const edit = (field: HTMLInputElement, value: string) => act(async () => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, value);
   field.dispatchEvent(new Event("input", { bubbles: true }));
 });
-const key = (name: string) => act(async () => {
-  const event = new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true });
+const type = (value: string) => edit(input(), value);
+const press = (name: string, keyCode = 0) => act(async () => {
+  const event = new KeyboardEvent("keydown", { key: name, keyCode, bubbles: true, cancelable: true });
   input().dispatchEvent(event);
   return event.defaultPrevented;
 });
+const key = (name: string) => press(name);
 const click = (element: HTMLElement | null | undefined) => act(async () => { element?.click(); });
 const button = (label: string) => $$("button").find((item) => item.textContent === label || item.getAttribute("aria-label") === label) ?? null;
 const reopen = async () => {
@@ -195,6 +197,8 @@ try {
   await voiceState({ phase: "result", text: " 明天天气 ", purpose: "ask" });
   check(await until(() => $$(".ask-panel__question").pop()?.textContent === "明天天气"), "识别结果直接作为问题发出");
   await until(() => $$(".ask-panel__action").length === 3);
+
+  await checkTyping({ check, until, type, key, imeKey: (name) => press(name, 229), edit, click, voiceState, input, status, all: $$, asked });
 
   await type("草稿");
   check(await key("Escape") && input().value === "", "有字时 Esc 先清空");

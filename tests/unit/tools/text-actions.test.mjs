@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aiRequestFor, builtInActions, failureOf, isAiAction, MAX_SENT_TEXT, searchQueryOf, todoOf } from "../../../src/desktop/ui/features/text-actions/actions.ts";
+import { aiRequestFor, builtInActions, failureOf, isAiAction, isCut, MAX_SENT_TEXT, searchQueryOf, todoOf } from "../../../src/desktop/ui/features/text-actions/actions.ts";
 import { createClipboardActionRegistry } from "../../../src/desktop/ui/features/clipboard/host/actions.mjs";
 
 const all = { translate: true, ai: true, todo: true, search: true, ask: true };
@@ -20,6 +20,7 @@ test("an AI action sends the selection as the only user turn, with a prompt in t
   assert.match(en.system, /Rewrite/);
   assert.notEqual(aiRequestFor("explain", "x", "en").system, en.system);
   assert.equal(aiRequestFor("explain", "长".repeat(MAX_SENT_TEXT + 10), "zh").messages[0].text.length, MAX_SENT_TEXT);
+  assert.deepEqual([isCut("summarize", "长".repeat(MAX_SENT_TEXT + 1)), isCut("summarize", "长".repeat(MAX_SENT_TEXT)), isCut("translate", "长".repeat(MAX_SENT_TEXT + 1))], [true, false, false]);
 });
 
 test("errors become the setup guide, the plugin-off notice or the engine's own wording", () => {

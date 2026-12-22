@@ -4,6 +4,7 @@ import { windowServices } from "../plugin-kernel/services";
 import {
   enqueueQuestion,
   failureOf,
+  isTooLong,
   messagesFor,
   questionOf,
   removeQueuedQuestion,
@@ -18,7 +19,7 @@ import {
 const ai = windowServices.get(aiV1);
 
 export type AskReadiness = AiStatus | { failure: AskFailure } | null;
-export type AskSubmitResult = "sent" | "queued" | "full" | null;
+export type AskSubmitResult = "sent" | "queued" | "full" | "long" | null;
 
 export function useAskConversation(active: boolean) {
   const [turns, setTurns] = useState<AskTurn[]>([]);
@@ -29,6 +30,8 @@ export function useAskConversation(active: boolean) {
   const queueRef = useRef<QueuedQuestion[]>([]);
   const request = useRef(0);
   const queueSeq = useRef(0);
+  const editing = useRef<number | null>(null);
+  const held = useRef(false);
 
   const commitTurns = useCallback((next: AskTurn[]) => {
     latest.current = next;
@@ -58,6 +61,8 @@ export function useAskConversation(active: boolean) {
     request.current += 1;
     commitTurns([]);
     commitQueue([]);
+    editing.current = null;
+    held.current = false;
     setTrimmed(false);
     setReadiness(null);
   }, [commitQueue, commitTurns]);
@@ -74,6 +79,7 @@ export function useAskConversation(active: boolean) {
 
   const startAsk = useCallback((question: string, baseTurns: readonly AskTurn[]) => {
     const id = ++request.current;
+    held.current = false;
     const { messages, trimmed: cut } = messagesFor(baseTurns, question);
     const next: AskTurn[] = [...baseTurns.filter((turn) => turn.state !== "failed"), { id, question, answer: "", state: "asking", failure: null }];
     commitTurns(next);
@@ -84,7 +90,8 @@ export function useAskConversation(active: boolean) {
         const finished = latest.current.map((turn) => (turn.id === id ? { ...turn, answer: answer.text, state: "done" as const } : turn));
         commitTurns(finished);
         setReadiness((current) => ({ engine: answer.engine, ready: true, local: answer.local, images: current !== null && "images" in current && current.images }));
-        const { next: queued, rest } = shiftQueuedQuestion(queueRef.current);
+        const { next: queued, rest } = shiftQueuedQuestion(queueRef.current, editing.current);
+        held.current = queued === null && rest.length > 0;
         if (queued) {
           commitQueue(rest);
           startAsk(queued.text, finished);
@@ -102,6 +109,7 @@ export function useAskConversation(active: boolean) {
   const ask = useCallback((text: string): AskSubmitResult => {
     const question = questionOf(text);
     if (!question) return null;
+    if (isTooLong(question)) return "long";
     if (latest.current.some((turn) => turn.state === "asking")) {
       const { queue: nextQueue, added } = enqueueQuestion(queueRef.current, question, ++queueSeq.current);
       if (!added) return "full";
@@ -124,6 +132,16 @@ export function useAskConversation(active: boolean) {
     commitQueue(updateQueuedQuestion(queueRef.current, id, text));
   }, [commitQueue]);
 
+  const editQueued = useCallback((id: number | null) => {
+    editing.current = id;
+    if (!held.current) return;
+    const { next, rest } = shiftQueuedQuestion(queueRef.current, id);
+    held.current = next === null && rest.length > 0;
+    if (!next) return;
+    commitQueue(rest);
+    startAsk(next.text, latest.current);
+  }, [commitQueue, startAsk]);
+
   const removeQueued = useCallback((id: number) => {
     commitQueue(removeQueuedQuestion(queueRef.current, id));
   }, [commitQueue]);
@@ -138,5 +156,5 @@ export function useAskConversation(active: boolean) {
   }, [commitQueue, startAsk]);
 
   const busy = turns.some((turn) => turn.state === "asking");
-  return { turns, queue, trimmed, readiness, busy, ask, editTurn, updateQueued, removeQueued, sendQueued, restart };
+  return { turns, queue, trimmed, readiness, busy, ask, editTurn, updateQueued, editQueued, removeQueued, sendQueued, restart };
 }

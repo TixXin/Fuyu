@@ -5,7 +5,7 @@ import { useErrorText, useLocale, useTranslation } from "../../i18n";
 import type { BuiltinPlugin } from "../plugin-kernel/api.ts";
 import { isBuiltinEnabled, subscribeBuiltinPlugins } from "../plugin-kernel/builtinSwitches";
 import { windowServices } from "../plugin-kernel/services";
-import { builtInActions, isAiAction, searchQueryOf, todoOf, type BuiltInActionId } from "./actions.ts";
+import { builtInActions, isAiAction, isCut, MAX_SENT_TEXT, searchQueryOf, todoOf, type BuiltInActionId } from "./actions.ts";
 import { ActionResultView } from "./ActionResultView";
 import { useTextActionRun } from "./useTextActionRun.ts";
 import "../../components/list/IslandList.css";
@@ -182,7 +182,7 @@ export function TextActionsPanel({ visible, openedAt, text, openTranslationSetti
         </div>
       )}
       {result && <ActionResultView result={result} label={resultLabel} copy={copy} openTranslationSettings={openTranslationSettings} />}
-      <p className="text-actions__status" role="status" aria-live="polite">{note ?? ""}</p>
+      <p className="text-actions__status" role="status" aria-live="polite">{note ?? (result?.state === "done" && isCut(result.action, selected) ? t.actions.cut(MAX_SENT_TEXT) : "")}</p>
       <p className="text-actions__hint">{t.actions.hint}</p>
     </div>
   );
