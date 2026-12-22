@@ -4,6 +4,7 @@ import {
   advanceScroll,
   clamp,
   splitScriptLines,
+  stagePaddingPx,
   viewportHeightPx,
   type PlaybackState,
   type PrompterScript,
@@ -20,6 +21,7 @@ interface PrompterViewProps {
   onReset: () => void;
   onStepSpeed: (direction: -1 | 1) => void;
   onStepFont: (direction: -1 | 1) => void;
+  onDistance?: (distancePx: number) => void;
 }
 
 export function PrompterView({
@@ -31,8 +33,10 @@ export function PrompterView({
   onReset,
   onStepSpeed,
   onStepFont,
+  onDistance,
 }: PrompterViewProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
   const posRef = useRef(0);
   const lastSyncRef = useRef(0);
   const lastRevisionRef = useRef(-1);
@@ -43,8 +47,7 @@ export function PrompterView({
 
   const height = viewportHeightPx(settings);
   const lineHeight = LINE_HEIGHT_RATIOS[settings.lineHeight];
-  const topPad = Math.round(height * 0.28);
-  const bottomPad = Math.round(height * 0.56);
+  const padding = stagePaddingPx(height);
   const lines = splitScriptLines(script.body);
   const ended = !playback.playing && progress >= 0.999;
 
@@ -53,6 +56,16 @@ export function PrompterView({
     if (!el) return 0;
     return Math.max(0, el.scrollHeight - el.clientHeight);
   }, []);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    const content = contentRef.current;
+    if (!el || !content || !onDistance) return;
+    const observer = new ResizeObserver(() => onDistance(readMaxScroll()));
+    observer.observe(el);
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [onDistance, readMaxScroll]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -220,7 +233,7 @@ export function PrompterView({
           lineHeight,
         }}
       >
-        <div className="fuyu-prompter__content" style={{ paddingTop: `${topPad}px`, paddingBottom: `${bottomPad}px` }}>
+        <div className="fuyu-prompter__content" ref={contentRef} style={{ paddingTop: `${padding.top}px`, paddingBottom: `${padding.bottom}px` }}>
           {lines.map((line, idx) =>
             line.trim() === "" ? (
               <div key={idx} className="fuyu-prompter__gap" aria-hidden="true" />

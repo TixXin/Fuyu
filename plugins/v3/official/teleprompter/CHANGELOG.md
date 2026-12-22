@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.1.2
+
+- 预计时长改为实际滚完要多久：岛上按讲稿真实高度和速度算，设置里按字号、行距和速度估。以前按朗读字数算，和实际能差好几倍。
+
+- The estimated duration now tells how long the script takes to scroll: measured from the real script height on the island, and estimated from text size, spacing and speed in settings. It used to count words as if read aloud and could be off several times over.
+
 ## 1.1.1
 
 - 保存讲稿与设置时改为经临时文件原子替换写入；写入失败时回滚内存变更并将错误返回给界面展示，不再静默吞掉错误。

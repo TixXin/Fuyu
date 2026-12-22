@@ -9,6 +9,7 @@ import {
   estimateDurationSec,
   formatDuration,
   type PrompterScript,
+  type PrompterSettings,
 } from "./model.ts";
 import { text } from "./text.ts";
 
@@ -73,12 +74,12 @@ function ScriptForm({
 interface ScriptListProps {
   scripts: readonly PrompterScript[];
   activeId: string | null;
-  speed: number;
+  settings: PrompterSettings;
   invoke: (method: string, params?: unknown) => void;
   onError: (message: string | null) => void;
 }
 
-export function ScriptList({ scripts, activeId, speed, invoke, onError }: ScriptListProps) {
+export function ScriptList({ scripts, activeId, settings, invoke, onError }: ScriptListProps) {
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const full = scripts.length >= MAX_SCRIPTS;
@@ -91,7 +92,7 @@ export function ScriptList({ scripts, activeId, speed, invoke, onError }: Script
             const isActive = item.id === activeId;
             const isEditing = editingId === item.id;
             const words = countScriptUnits(item.body);
-            const dur = formatDuration(estimateDurationSec(item.body, speed));
+            const dur = formatDuration(estimateDurationSec(item.body, settings));
             return (
               <li
                 key={item.id}
