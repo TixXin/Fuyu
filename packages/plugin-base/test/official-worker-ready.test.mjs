@@ -115,7 +115,7 @@ const started = () => (appendFileSync(file, "x"), readFileSync(file, "utf8").len
 `;
 const calmHost = `${counted}export function apply() { started(); }\n`;
 const FAULTS = {
-  hang: "const end = performance.now() + 8000; while (performance.now() < end);",
+  hang: "for (;;);",
   oom: "const kept = []; for (let i = 0; i < 10000; i += 1) kept.push(new Array(1000).fill(i));",
 };
 const faultyHost = (kind) => `${counted}export function apply() {
@@ -141,10 +141,11 @@ for (const [kind, count] of [["hang", 3], ["hang", 4], ["hang", 7], ["oom", 4]])
   test(`an official plugin that ends in ${kind} after an await is turned off without wearing down the other ${count - 1}`, CASE, async (t) => {
     const calm = calmIds(count - 1);
     const { dir, host, stateOf } = await openOfficial(t, [...calm.map((id) => ({ id, host: calmHost })), { id: FAULTY, host: faultyHost(kind) }], { now: Date.now, heartbeatMs: 50, hangTimeoutMs: 600 });
-    await eventually(() => stateOf(FAULTY) === "auto-disabled" || starts(dir, FAULTY) > STARTS_ALLOWED, "the faulty official plugin to be turned off", 15_000);
+    await eventually(() => stateOf(FAULTY) === "auto-disabled" || starts(dir, FAULTY) > STARTS_ALLOWED, "the faulty official plugin to be turned off", CASE.timeout);
     assert.equal(stateOf(FAULTY), "auto-disabled", `still on after ${starts(dir, FAULTY)} starts`);
     assert.equal(host.status().find((plugin) => plugin.id === FAULTY).blocked.by, kind);
-    await eventually(() => calm.every((id) => stateOf(id) === "running"), "the other official plugins to run", 10_000);
+    await eventually(() => calm.every((id) => ["running", "auto-disabled"].includes(stateOf(id))), "the other official plugins to run", CASE.timeout);
+    assert.deepEqual(calm.filter((id) => stateOf(id) !== "running"), [], "none of the others is turned off");
     const most = Math.max(...calm.map((id) => starts(dir, id)));
     assert.ok(most <= 3, `the others started ${most} times`);
   });
