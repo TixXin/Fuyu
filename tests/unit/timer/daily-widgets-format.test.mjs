@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { EMPTY_DAILY, parseDaily, serializeDaily, withoutHabit } from "../../../src/desktop/ui/features/daily-widgets/dailyFormat.ts";
 import { countdownTarget, daysBetween, normalizeDateText } from "../../../src/desktop/ui/features/daily-widgets/countdowns.ts";
+import { streakLength } from "../../../src/desktop/ui/features/daily-widgets/days.ts";
 import { cityForZone } from "../../../src/desktop/ui/features/daily-widgets/cities.ts";
 import { sunPlace, zonedClock } from "../../../src/desktop/ui/features/daily-widgets/sun.ts";
 
@@ -29,6 +30,17 @@ test("data saved before the editable widgets reads the same, with defaults for t
 
 test("untouched settings are not written, so the saved shape stays what older versions expect", () => {
   assert.deepEqual(serializeDaily(parseDaily(OLD_SAVE), "2026-01-01"), { ...OLD_SAVE, pomodoro: { ...OLD_SAVE.pomodoro, minutes: 25 } });
+});
+
+test("a streak longer than the kept days goes on counting after a save", () => {
+  const today = new Date(2026, 11, 22);
+  const checkins = Array.from({ length: 120 }, (_, back) => {
+    const day = new Date(2026, 11, 22 - back);
+    return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+  }).sort();
+  const saved = parseDaily(serializeDaily({ ...EMPTY_DAILY, checkins, water: { "2026-09-01": 3, "2026-12-22": 2 } }, "2026-10-13"));
+  assert.equal(streakLength(new Set(saved.checkins), today), 120);
+  assert.deepEqual(saved.water, { "2026-12-22": 2 });
 });
 
 test("a fourth habit survives a reload, a fifth does not", () => {
