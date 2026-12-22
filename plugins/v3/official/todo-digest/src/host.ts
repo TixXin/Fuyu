@@ -41,6 +41,7 @@ export function apply(ctx: Context) {
   let loadedDay = "";
   let queue: Promise<unknown> = Promise.resolve();
   let writeSeq = 0;
+  let autoWriting = false;
 
   function readStored(): StoredDigest {
     try {
@@ -138,11 +139,18 @@ export function apply(ctx: Context) {
 
   function tick() {
     const at = Date.now();
-    if (dateKey(at) !== loadedDay) void refresh();
-    if (!autoWriteDue(stored.settings, stored.lastAutoDate, at)) return;
-    stored = { ...stored, lastAutoDate: dateKey(at) };
-    save();
-    void write().catch(() => {});
+    if (dateKey(at) !== loadedDay || latest.error !== null) void refresh();
+    if (autoWriting || !autoWriteDue(stored.settings, stored.lastAutoDate, at)) return;
+    autoWriting = true;
+    void write()
+      .then(() => {
+        stored = { ...stored, lastAutoDate: dateKey(at) };
+        save();
+      })
+      .catch(() => {})
+      .finally(() => {
+        autoWriting = false;
+      });
   }
 
   const scheduleDay = () => {
