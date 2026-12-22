@@ -36,6 +36,9 @@ test("the reason shown is the first line that explains something, and only an un
     ["ssh: connect to host box port 22: Operation timed out", true],
     ["ssh: connect to host box port 22: Connection refused", true],
     ["ssh: Could not resolve hostname box: nodename nor servname provided, or not known", true],
+    ["Connection closed by 198.18.0.1 port 22", true],
+    ["Connection reset by 198.18.0.1 port 22", true],
+    ["kex_exchange_identification: Connection closed by remote host", true],
     ["me@box: Permission denied (publickey).", false],
     ["Host key verification failed.", false],
   ];

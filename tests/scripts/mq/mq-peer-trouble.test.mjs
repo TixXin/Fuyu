@@ -58,11 +58,11 @@ test("both machines blocked for several rounds still converge later without forc
   assert.equal(text(mac, "f.txt"), lines({ 1: "mac", 10: "win" }));
 }));
 
-test("an unreachable machine is skipped, and everything goes over once it is back", () => twoMachines(({ mac, win, sync, woken }) => {
+test("an unreachable machine is skipped, and everything goes over once it is back", () => twoMachines(({ mac, win, sync, said, woken }) => {
   const mine = commit(mac, "mac.txt", "mac\n");
   const hour = 60 * 60_000;
   git(["config", "fuyu.peer", "no-such-machine.invalid:/work/app"], mac);
-  assert.equal(sync({ now: 1 }).state, "offline");
+  assert.equal(sync({ now: 1 }).state, "offline", said.join("\n"));
   assert.equal(head(mac), mine);
   assert.equal(woken.length, 0, "a machine that is off overnight is normal");
   for (const at of [25, 90]) sync({ now: at * hour + 1 });

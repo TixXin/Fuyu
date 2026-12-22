@@ -10,7 +10,7 @@ export const PEER_SENT = "peer/sent";
 export const PEER_HELD = "peer/held";
 const ORIGIN_MAIN = `refs/remotes/origin/${INTEGRATION_BRANCH}`;
 const SSH = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=6", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4", "-o", "ControlMaster=no"];
-const UNREACHABLE = /timed out|connection refused|could not resolve host|no route to host|network is (unreachable|down)|host is down/i;
+const UNREACHABLE = /timed out|connection (refused|closed by|reset by)|could not resolve host|no route to host|network is (unreachable|down)|host is down/i;
 export const unreachable = (why) => UNREACHABLE.test(why);
 const NOISE = /^(warning:|\*\*|To |remote:\s*$)/i;
 const PUBLIC_HOST = /(^|\.)(github\.com|gitlab\.com|bitbucket\.org|gitee\.com|gitcode\.com|codeberg\.org|sr\.ht|dev\.azure\.com|visualstudio\.com)$/i;
