@@ -353,6 +353,22 @@ pub fn is_win32_fullscreen_window(candidate: Win32FullscreenCandidate<'_>) -> bo
         && (!candidate.has_caption || window.top < monitor.top)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StackedWindow {
+    pub on_island_monitor: bool,
+    pub fullscreen: bool,
+}
+
+pub fn fullscreen_on_island_monitor(
+    front: StackedWindow,
+    behind: impl IntoIterator<Item = StackedWindow>,
+) -> bool {
+    if front.fullscreen {
+        return front.on_island_monitor;
+    }
+    behind.into_iter().find(|window| window.on_island_monitor).is_some_and(|window| window.fullscreen)
+}
+
 #[cfg(test)]
 #[path = "fullscreen_match_tests.rs"]
 mod tests;

@@ -236,6 +236,35 @@ pub fn topmost_fullscreen_window(skip_process: u32) -> Option<HWND> {
     found
 }
 
+pub fn fullscreen_shares_monitor(front: HWND, island: HWND, own_process: u32) -> bool {
+    let front = crate::fullscreen_match::StackedWindow {
+        on_island_monitor: share_monitor(front, island),
+        fullscreen: process_id(front) != own_process
+            && !crate::fullscreen_match::is_win32_desktop_or_shell_class(&class_name(front))
+            && covers_its_monitor(front),
+    };
+    let mut windows = Vec::new();
+    if !front.fullscreen {
+        let _ = for_each_top_level_window(|window| windows.push(window));
+    }
+    let behind = windows
+        .into_iter()
+        .filter(|&window| {
+            is_visible(window)
+                && !is_minimized(window)
+                && !has_owner(window)
+                && process_id(window) != own_process
+                && share_monitor(window, island)
+                && !is_overlay_or_desktop(window)
+                && !is_cloaked(window)
+        })
+        .map(|window| crate::fullscreen_match::StackedWindow {
+            on_island_monitor: true,
+            fullscreen: is_fullscreen_foreground_window(window, own_process),
+        });
+    crate::fullscreen_match::fullscreen_on_island_monitor(front, behind)
+}
+
 pub fn foreground_window() -> HWND {
     unsafe { GetForegroundWindow() }
 }

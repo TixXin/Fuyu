@@ -80,15 +80,17 @@ fn should_watch(island_open: bool, needs_quiet_watch: bool) -> bool {
 #[cfg(windows)]
 fn read(app: &AppHandle, cached: &mut Option<(u64, windows::Win32::Foundation::HWND)>) -> ForegroundFullscreen {
     let front = win32::window::foreground_window();
-    let active = win32::notification_state::fullscreen_app_in_front()
-        || win32::window::is_fullscreen_foreground_window(front, std::process::id());
+    let own_process = std::process::id();
+    let shell = win32::notification_state::fullscreen_app_in_front();
+    let window = win32::window::is_fullscreen_foreground_window(front, own_process);
+    let active = shell || window;
     let on_island_monitor = active && {
         let generation = island::lifecycle::generation();
         if cached.is_none_or(|(of, _)| of != generation) {
             *cached = island::main_window(app).ok().and_then(|window| window.hwnd().ok()).map(|hwnd| (generation, hwnd));
         }
         cached.is_none_or(|(_, island)| {
-            win32::window::share_monitor(front, island)
+            win32::window::fullscreen_shares_monitor(front, island, own_process)
         })
     };
     ForegroundFullscreen { active, on_island_monitor }

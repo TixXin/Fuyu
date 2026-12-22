@@ -1,7 +1,8 @@
 use super::{
     area_shares_display, covers, display_for_area, display_is_fullscreen_space, display_of_front, fills_work_area,
-    front_window_is_maximized, fullscreen_display, is_win32_fullscreen_window, ns_visible_to_cg_area,
-    pick_front_window, Area, DisplayInfo, IntRect, Win32FullscreenCandidate, WindowInfo, WorkDisplay,
+    front_window_is_maximized, fullscreen_display, fullscreen_on_island_monitor, is_win32_fullscreen_window,
+    ns_visible_to_cg_area, pick_front_window, Area, DisplayInfo, IntRect, StackedWindow, Win32FullscreenCandidate,
+    WindowInfo, WorkDisplay,
 };
 
 fn win(pid: i64, x: f64, y: f64, width: f64, height: f64) -> WindowInfo {
@@ -312,6 +313,27 @@ fn win32_fullscreen_candidate_matches_borderless_and_f11_while_rejecting_ordinar
     for shell_class in ["Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "MultitaskingViewFrame", "TaskSwitcherWnd"] {
         assert!(!is_win32_fullscreen_window(Win32FullscreenCandidate { class_name: shell_class, ..base }), "{shell_class}");
     }
+}
+
+#[test]
+fn fullscreen_on_another_monitor_does_not_count_for_the_island_while_other_windows_are_in_front() {
+    let window = |on_island_monitor, fullscreen| StackedWindow { on_island_monitor, fullscreen };
+    let video_elsewhere = window(false, true);
+    let game_here = window(true, true);
+    let ordinary_here = window(true, false);
+
+    assert!(fullscreen_on_island_monitor(game_here, []));
+    assert!(!fullscreen_on_island_monitor(video_elsewhere, [ordinary_here]));
+
+    let island_in_front = ordinary_here;
+    assert!(!fullscreen_on_island_monitor(island_in_front, [video_elsewhere, ordinary_here]));
+    assert!(!fullscreen_on_island_monitor(island_in_front, [video_elsewhere]));
+    assert!(fullscreen_on_island_monitor(island_in_front, [video_elsewhere, game_here]));
+
+    let browser_in_front = ordinary_here;
+    assert!(!fullscreen_on_island_monitor(browser_in_front, [browser_in_front, video_elsewhere]));
+    assert!(!fullscreen_on_island_monitor(browser_in_front, [browser_in_front, game_here]));
+    assert!(!fullscreen_on_island_monitor(browser_in_front, []));
 }
 
 #[test]
