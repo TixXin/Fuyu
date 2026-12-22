@@ -1,3 +1,4 @@
+import type { HostNodeTried } from "../../../src/desktop/ui/features/plugin-kernel/types";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { commandsV1, marketV1, pluginConfigV1, pluginWindowsV1, type CommandItem, type InstalledPluginReach, type MarketAutoUpdated, type MarketAutoUpdatePause, type MarketBundleInstallResult, type MarketCatalogPlugin, type MarketInspectedPackage, type MarketInstallProgress, type MarketPluginDetails, type MarketSourceView, type MarketVersionCandidate, type PluginConfigValues, type PluginWindowRules } from "@fuyu/plugin-services";
 import { LOCALE_STORAGE_KEY } from "../../../src/desktop/ui/i18n";
@@ -381,3 +382,8 @@ export const PLUGIN = {
 export const NORMAL: PluginStatus[] = [PLUGIN.weather, PLUGIN.clock, PLUGIN.gadget, PLUGIN.local, PLUGIN.counter];
 export const HOST: HostInfo = { pid: 4242, node: "22.15.0", startedAt: Date.now() - 65_000, safe: null, dev: false, rssBytes: 42 * MB, heapUsedBytes: 9 * MB, cpuMs: 830 };
 export const held = (plugin: PluginStatus): PluginStatus => ({ ...plugin, state: plugin.state === "disabled" ? "disabled" : "safe-mode", blocked: { by: "safe-mode", mode: "third-party" } });
+
+export const SKIPPED_NODES: HostNodeTried[] = [
+  { path: "D:\\nodejs\\node.exe", reason: "shared" },
+  { path: "C:\\Program Files\\nodejs\\node.exe", reason: "old", version: "20.11.0", minimum: "22.15.0" },
+];

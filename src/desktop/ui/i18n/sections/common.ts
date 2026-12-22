@@ -1,3 +1,5 @@
+import type { NodeTriedText } from "../../features/plugin-kernel/nodeTried.ts";
+
 export type CommonText = {
   close: string;
   cancel: string;
@@ -35,6 +37,7 @@ export type CommonText = {
     };
   };
   quitConfirmHint: string;
+  nodeTried: NodeTriedText;
   crash: { island: string; islandRetried: string; window: string; detail: string; detailRetried: string; devHint: string; reload: string; reloading: string; restart: string; restarting: string; openLog: string; copySummary: string; copied: string; reportIssue: string };
 };
 
@@ -75,6 +78,13 @@ export const zhCN: CommonText = {
     },
   },
   quitConfirmHint: "再按一次 ⌘Q 退出浮屿",
+  nodeTried: {
+    shared: (path) => `没有用 ${path}：它所在的文件夹这台电脑上的其他用户也能改，里面的程序可能被换掉。`,
+    relative: (path) => `没有用 ${path}：它来自 PATH 里的相对目录，位置不固定。`,
+    old: (path, version, minimum) => `没有用 ${path}：版本是 ${version}，需要 ${minimum} 或更新。`,
+    broken: (path, detail) => `没有用 ${path}：它没能运行（${detail}）。`,
+    whatToDo: "可以联网后点「重试」，让浮屿下载自己的 Node.js；也可以把环境变量 FUYU_NODE 设成你信任的 node 程序的完整路径，再重启浮屿。",
+  },
   crash: { island: "浮屿出了点问题", islandRetried: "重新加载后仍然出错", window: "这个窗口出了点问题", detail: "错误已记到数据文件夹的 frontend-errors.log。重新加载通常就能恢复。", detailRetried: "重新加载后仍然出错。可以重启浮屿；问题还在的话，把日志发给我们。", devHint: "界面出错，改好代码后自动恢复", reload: "重新加载", reloading: "正在重新加载…", restart: "重启浮屿", restarting: "正在重启…", openLog: "查看日志", copySummary: "复制诊断摘要", copied: "已复制", reportIssue: "预填 Issue" },
 };
 
@@ -115,5 +125,12 @@ export const en: CommonText = {
     },
   },
   quitConfirmHint: "Press ⌘Q again to quit Fuyu",
+  nodeTried: {
+    shared: (path) => `Did not use ${path}: other users of this computer can change its folder, so the program could be replaced.`,
+    relative: (path) => `Did not use ${path}: it comes from a relative folder on PATH, which has no fixed place.`,
+    old: (path, version, minimum) => `Did not use ${path}: it is version ${version}, and ${minimum} or newer is needed.`,
+    broken: (path, detail) => `Did not use ${path}: it could not run (${detail}).`,
+    whatToDo: "Go online and retry so Fuyu downloads its own Node.js, or set the FUYU_NODE environment variable to the full path of a node program you trust and restart Fuyu.",
+  },
   crash: { island: "Fuyu ran into a problem", islandRetried: "Still failing after a reload", window: "This window ran into a problem", detail: "The error was saved to frontend-errors.log in the data folder. Reloading usually fixes it.", detailRetried: "Still failing after a reload. Restart Fuyu; if it keeps happening, send us the log.", devHint: "Render error; recovers once the code is fixed", reload: "Reload", reloading: "Reloading…", restart: "Restart Fuyu", restarting: "Restarting…", openLog: "Show log", copySummary: "Copy summary", copied: "Copied", reportIssue: "Prefill issue" },
 };

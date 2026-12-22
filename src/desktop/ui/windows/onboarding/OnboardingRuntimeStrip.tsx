@@ -1,4 +1,5 @@
 import { AlertCircle, CheckCircle2, Download, LoaderCircle, RefreshCw } from "lucide-react";
+import { NodeTriedList } from "../../features/plugin-kernel/NodeTriedList";
 import { useTranslation } from "../../i18n";
 import { formatNodeMirrorLabel } from "./marketInstallQueue";
 import type { OnboardingRuntimeController } from "./useOnboardingRuntime";
@@ -85,6 +86,7 @@ export function OnboardingRuntimeStrip({
             {node.state === "failed" && node.error && (
               <div className="onboarding-runtime__error">{node.error}</div>
             )}
+            <NodeTriedList node={node} className="onboarding-runtime__mirror" />
           </div>
           {node.state === "failed" && (
             <div className="onboarding-runtime__actions">

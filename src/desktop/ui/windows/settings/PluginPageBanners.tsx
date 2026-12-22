@@ -4,6 +4,7 @@ import type { MarketAutoUpdatedPlugin, MarketCatalogPlugin } from "@fuyu/plugin-
 import { Markdown } from "../../components/markdown/Markdown";
 import { useLocale, useTranslation } from "../../i18n";
 import { exitPluginSafeMode, type HostNodeStatus } from "../../features/plugin-kernel/api";
+import { NodeTriedList } from "../../features/plugin-kernel/NodeTriedList";
 import { restartApp } from "../../lib/crash-report/api";
 import { AutoUpdatePausedBanner } from "./AutoUpdatePausedBanner";
 import { changelogBetween } from "./marketAutoUpdated";
@@ -95,6 +96,7 @@ export function RuntimeBanner({ node, onRetry, onImported }: { node: HostNodeSta
         }
       >
         {body} <span className="plugin-banner__error">{node.error}</span>
+        <NodeTriedList node={node} />
       </PluginBanner>
     );
   }

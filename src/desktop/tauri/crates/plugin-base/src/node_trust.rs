@@ -1,20 +1,14 @@
 use std::path::{Component, Path, PathBuf};
 
-use crate::node::NodeSearch;
+use crate::node::{NodeSearch, Unusable};
 
-pub(crate) const NOT_THERE: &str = "not there";
-
-pub(crate) const SHARED_PLACE: &str = "skipped: other users on this computer can change files in this folder, so Fuyu uses its own Node instead (set FUYU_NODE to pick one yourself)";
-
-pub(crate) const RELATIVE_PLACE: &str = "skipped: a relative folder on PATH";
-
-pub(crate) fn vet(search: &NodeSearch, candidate: &Path, windows: bool) -> Result<PathBuf, String> {
-    let real = std::fs::canonicalize(candidate).map(plain).map_err(|_| NOT_THERE.to_string())?;
+pub(crate) fn vet(search: &NodeSearch, candidate: &Path, windows: bool) -> Result<PathBuf, Unusable> {
+    let real = std::fs::canonicalize(candidate).map(plain).map_err(|_| Unusable::Missing)?;
     if search.explicit.as_deref() == Some(candidate) {
         return Ok(candidate.to_path_buf());
     }
     if !candidate.is_absolute() {
-        return Err(RELATIVE_PLACE.into());
+        return Err(Unusable::Relative);
     }
     if windows {
         let mut roots = search.trusted_roots.clone();
@@ -22,16 +16,16 @@ pub(crate) fn vet(search: &NodeSearch, candidate: &Path, windows: bool) -> Resul
         return windows_choice(candidate, &real, &roots);
     }
     if open_to_others(candidate) || open_to_others(&real) {
-        return Err(SHARED_PLACE.into());
+        return Err(Unusable::Shared);
     }
     Ok(candidate.to_path_buf())
 }
 
-pub(crate) fn windows_choice(candidate: &Path, real: &Path, roots: &[PathBuf]) -> Result<PathBuf, String> {
+pub(crate) fn windows_choice(candidate: &Path, real: &Path, roots: &[PathBuf]) -> Result<PathBuf, Unusable> {
     match (within(candidate, roots), within(real, roots)) {
         (true, true) => Ok(candidate.to_path_buf()),
         (false, true) => Ok(real.to_path_buf()),
-        _ => Err(SHARED_PLACE.into()),
+        _ => Err(Unusable::Shared),
     }
 }
 
@@ -79,7 +73,8 @@ pub(crate) fn open_to_others(_path: &Path) -> bool {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use super::{windows_choice, within, SHARED_PLACE};
+    use super::{windows_choice, within};
+    use crate::node::Unusable;
 
     fn roots() -> Vec<PathBuf> {
         ["C:/Users/me", "C:/Users/me/AppData/Local", "C:/Program Files", "C:/Program Files (x86)"].iter().map(PathBuf::from).collect()
@@ -88,7 +83,7 @@ mod tests {
     #[test]
     fn a_node_in_a_folder_every_user_can_write_is_not_run() {
         let nvm = Path::new("C:/nvm4w/nodejs/node.exe");
-        assert_eq!(windows_choice(nvm, nvm, &roots()).unwrap_err(), SHARED_PLACE);
+        assert_eq!(windows_choice(nvm, nvm, &roots()).unwrap_err(), Unusable::Shared);
         let other_drive = Path::new("D:/nodejs/node.exe");
         assert!(windows_choice(other_drive, other_drive, &roots()).is_err());
         let look_alike = Path::new("C:/Program Files Evil/node.exe");
@@ -123,7 +118,7 @@ mod tests {
         fs::set_permissions(dir.join("bin"), fs::Permissions::from_mode(0o755)).unwrap();
         assert_eq!(super::vet(&search, &node, false).unwrap(), node);
         fs::set_permissions(dir.join("bin"), fs::Permissions::from_mode(0o777)).unwrap();
-        assert_eq!(super::vet(&search, &node, false).unwrap_err(), SHARED_PLACE);
+        assert_eq!(super::vet(&search, &node, false).unwrap_err(), Unusable::Shared);
         fs::set_permissions(dir.join("bin"), fs::Permissions::from_mode(0o1777)).unwrap();
         assert!(super::vet(&search, &node, false).is_err(), "anyone can drop a node into a sticky folder");
         fs::set_permissions(dir.join("bin"), fs::Permissions::from_mode(0o755)).unwrap();

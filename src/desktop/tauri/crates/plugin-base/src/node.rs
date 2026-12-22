@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::node_trust::{vet, NOT_THERE};
+use crate::node_trust::vet;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct NodeVersion(pub u32, pub u32, pub u32);
@@ -44,6 +44,29 @@ impl fmt::Display for NodeVersion {
         write!(formatter, "{}.{}.{}", self.0, self.1, self.2)
     }
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unusable {
+    Missing,
+    Shared,
+    Relative,
+    TooOld { version: NodeVersion, minimum: NodeVersion },
+    Broken(String),
+}
+
+impl fmt::Display for Unusable {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Missing => formatter.write_str("not there"),
+            Self::Shared => formatter.write_str("skipped: other users on this computer can change files in this folder"),
+            Self::Relative => formatter.write_str("skipped: a relative folder on PATH"),
+            Self::TooOld { version, minimum } => write!(formatter, "Node {version} is older than {minimum}"),
+            Self::Broken(detail) => formatter.write_str(detail),
+        }
+    }
+}
+
+pub type TriedNode = (PathBuf, Unusable);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FoundNode {
@@ -129,32 +152,32 @@ fn newest_nvm(dir: &Path) -> Option<PathBuf> {
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(45);
 
-pub fn probe(path: &Path) -> Result<NodeVersion, String> {
+pub fn probe(path: &Path) -> Result<NodeVersion, Unusable> {
     if !path.is_file() {
-        return Err(NOT_THERE.into());
+        return Err(Unusable::Missing);
     }
     let mut command = node_command(path);
     command.arg("--version").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
-    let mut child = command.spawn().map_err(|error| format!("could not run it: {error}"))?;
+    let mut child = command.spawn().map_err(|error| Unusable::Broken(format!("could not run it: {error}")))?;
     let started = Instant::now();
     loop {
         match child.try_wait() {
             Ok(Some(status)) if status.success() => break,
-            Ok(Some(status)) => return Err(format!("`--version` exited with {status}")),
+            Ok(Some(status)) => return Err(Unusable::Broken(format!("`--version` exited with {status}"))),
             Ok(None) if started.elapsed() > PROBE_TIMEOUT => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(format!("`--version` did not answer in {} s", PROBE_TIMEOUT.as_secs()));
+                return Err(Unusable::Broken(format!("`--version` did not answer in {} s", PROBE_TIMEOUT.as_secs())));
             }
             Ok(None) => thread::sleep(Duration::from_millis(20)),
-            Err(error) => return Err(error.to_string()),
+            Err(error) => return Err(Unusable::Broken(error.to_string())),
         }
     }
     let mut text = String::new();
     if let Some(mut stdout) = child.stdout.take() {
         let _ = std::io::Read::read_to_string(&mut stdout, &mut text);
     }
-    NodeVersion::parse(&text).ok_or_else(|| format!("`--version` printed {:?}", text.trim()))
+    NodeVersion::parse(&text).ok_or_else(|| Unusable::Broken(format!("`--version` printed {:?}", text.trim())))
 }
 
 pub(crate) const NODE_ENV_NOT_INHERITED: [&str; 7] = ["NODE_OPTIONS", "NODE_PATH", "NODE_CHANNEL_FD", "NODE_CHANNEL_SERIALIZATION_MODE", "NODE_UNIQUE_ID", "NODE_V8_COVERAGE", "NODE_PRESERVE_SYMLINKS"];
@@ -177,7 +200,7 @@ pub(crate) fn hide_window(command: &mut Command) {
 #[cfg(not(windows))]
 pub(crate) fn hide_window(_command: &mut Command) {}
 
-pub fn find_node(search: &NodeSearch, minimum: NodeVersion) -> Result<FoundNode, Vec<(PathBuf, String)>> {
+pub fn find_node(search: &NodeSearch, minimum: NodeVersion) -> Result<FoundNode, Vec<TriedNode>> {
     let windows = cfg!(windows);
     find_with(&search.candidates(windows), minimum, |path| vet(search, path, windows), probe)
 }
@@ -185,9 +208,9 @@ pub fn find_node(search: &NodeSearch, minimum: NodeVersion) -> Result<FoundNode,
 pub fn find_with(
     candidates: &[PathBuf],
     minimum: NodeVersion,
-    vet: impl Fn(&Path) -> Result<PathBuf, String>,
-    probe: impl Fn(&Path) -> Result<NodeVersion, String>,
-) -> Result<FoundNode, Vec<(PathBuf, String)>> {
+    vet: impl Fn(&Path) -> Result<PathBuf, Unusable>,
+    probe: impl Fn(&Path) -> Result<NodeVersion, Unusable>,
+) -> Result<FoundNode, Vec<TriedNode>> {
     let mut tried = Vec::new();
     let mut seen = HashSet::new();
     for path in candidates {
@@ -197,7 +220,7 @@ pub fn find_with(
         }
         let runnable = match vet(path) {
             Ok(runnable) => runnable,
-            Err(reason) if reason == NOT_THERE => continue,
+            Err(Unusable::Missing) => continue,
             Err(reason) => {
                 tried.push((path.clone(), reason));
                 continue;
@@ -205,15 +228,15 @@ pub fn find_with(
         };
         match probe(&runnable) {
             Ok(version) if version >= minimum => return Ok(FoundNode { path: runnable, version }),
-            Ok(version) => tried.push((path.clone(), format!("Node {version} is older than {minimum}"))),
-            Err(reason) if reason == NOT_THERE => {}
+            Ok(version) => tried.push((path.clone(), Unusable::TooOld { version, minimum })),
+            Err(Unusable::Missing) => {}
             Err(reason) => tried.push((path.clone(), reason)),
         }
     }
     Err(tried)
 }
 
-pub fn describe_failure(tried: &[(PathBuf, String)], minimum: NodeVersion) -> String {
+pub fn describe_failure(tried: &[TriedNode], minimum: NodeVersion) -> String {
     if tried.is_empty() {
         return format!("no Node {minimum} or newer was found");
     }
@@ -225,7 +248,7 @@ pub fn describe_failure(tried: &[(PathBuf, String)], minimum: NodeVersion) -> St
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use super::{find_with, node_command, NodeSearch, NodeVersion, NODE_ENV_NOT_INHERITED};
+    use super::{find_with, node_command, NodeSearch, NodeVersion, Unusable, NODE_ENV_NOT_INHERITED};
 
     #[test]
     fn versions_parse_from_what_node_prints() {
@@ -303,26 +326,26 @@ mod tests {
         let candidates: Vec<PathBuf> = ["/old/node", "/broken/node", "/missing/node", "/good/node", "/later/node"].iter().map(PathBuf::from).collect();
         let found = find_with(&candidates, NodeVersion(22, 15, 0), |path| Ok(path.to_path_buf()), |path| match path.to_str() {
             Some("/old/node") => Ok(NodeVersion(20, 1, 0)),
-            Some("/broken/node") => Err("could not run it".into()),
-            Some("/missing/node") => Err("not there".into()),
+            Some("/broken/node") => Err(Unusable::Broken("could not run it".into())),
+            Some("/missing/node") => Err(Unusable::Missing),
             _ => Ok(NodeVersion(26, 0, 0)),
         });
         assert_eq!(found.unwrap().path, PathBuf::from("/good/node"));
         let failed = find_with(&candidates[..3], NodeVersion(22, 15, 0), |path| Ok(path.to_path_buf()), |path| match path.to_str() {
             Some("/old/node") => Ok(NodeVersion(20, 1, 0)),
-            Some("/broken/node") => Err("could not run it".into()),
-            _ => Err("not there".into()),
+            Some("/broken/node") => Err(Unusable::Broken("could not run it".into())),
+            _ => Err(Unusable::Missing),
         });
         let tried = failed.unwrap_err();
         assert_eq!(tried.len(), 2, "a missing file is not worth reporting");
-        assert!(tried[0].1.contains("older than 22.15.0"));
+        assert!(tried[0].1.to_string().contains("older than 22.15.0"));
     }
 
     #[test]
     fn a_skipped_node_is_never_run_and_says_why() {
         let candidates: Vec<PathBuf> = ["C:/nvm4w/nodejs/node.exe", "C:/Program Files/nodejs/node.exe"].iter().map(PathBuf::from).collect();
         let ran = std::cell::RefCell::new(Vec::new());
-        let vet = |path: &Path| if path.starts_with("C:/nvm4w") { Err("skipped".to_string()) } else { Ok(path.to_path_buf()) };
+        let vet = |path: &Path| if path.starts_with("C:/nvm4w") { Err(Unusable::Shared) } else { Ok(path.to_path_buf()) };
         let found = find_with(&candidates, NodeVersion(22, 15, 0), vet, |path| {
             ran.borrow_mut().push(path.to_path_buf());
             Ok(NodeVersion(26, 0, 0))
@@ -330,7 +353,7 @@ mod tests {
         assert_eq!(found.unwrap().path, candidates[1]);
         assert_eq!(*ran.borrow(), vec![candidates[1].clone()]);
         let alone = find_with(&candidates[..1], NodeVersion(22, 15, 0), vet, |_| Ok(NodeVersion(26, 0, 0)));
-        assert_eq!(alone.unwrap_err(), vec![(candidates[0].clone(), "skipped".to_string())]);
+        assert_eq!(alone.unwrap_err(), vec![(candidates[0].clone(), Unusable::Shared)]);
     }
 
     #[test]

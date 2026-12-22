@@ -513,7 +513,7 @@ fn start(home: PathBuf, dir: PathBuf, files: HostFiles, origins: Vec<String>, de
             Ok(node) => break node,
             Err(error) => {
                 eprintln!("[plugins-v3] no Node for the plugin host: {error}");
-                node_status::gate().set(node_status::NodeStatus::Failed { error: error.message, cause: error.cause.into() });
+                node_status::gate().set(error.into());
                 if !node_status::gate().wait_for_retry() {
                     return Ok(());
                 }

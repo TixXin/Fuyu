@@ -6,7 +6,7 @@ import "../../../src/desktop/ui/styles/base.css";
 import "../../../src/desktop/ui/windows/settings/SettingsWindow.css";
 import "../../../src/desktop/ui/windows/settings/SettingsOnyx.css";
 import { marketV1 } from "@fuyu/plugin-services";
-import { ipc, locale, market, marketSnapshot, configCalls, windowServices, PLUGIN, NORMAL, HOST, MB, REASON, held } from "./pluginPageMocks";
+import { ipc, locale, market, marketSnapshot, configCalls, windowServices, PLUGIN, NORMAL, HOST, MB, REASON, SKIPPED_NODES, held } from "./pluginPageMocks";
 import { I18nProvider, TRANSLATIONS } from "../../../src/desktop/ui/i18n";
 import type { HostNodeStatus } from "../../../src/desktop/ui/features/plugin-kernel/api";
 import type { PluginHostView, PluginStatus } from "../../../src/desktop/ui/windows/settings/usePluginHostStatus";
@@ -61,7 +61,7 @@ const STAGES: Stage[] = [
   { key: "revocation", title: "撤销与等确认 / Revoked and held", view: open(REVOCATION) },
   { key: "migration", title: "旧插件迁移 / Migration", view: open(NORMAL), migration: true },
   { key: "nodeDl", title: "运行环境下载中 / Runtime downloading", view: { ...open(null), connection: "connecting", host: null }, node: { state: "downloading", downloaded: 12 * MB, total: 30 * MB } },
-  { key: "nodeFail", title: "运行环境下载失败 / Runtime failed", view: { ...open(null), connection: "connecting", host: null }, node: { state: "failed", cause: "network", error: "Node 22.15 or newer was not found; all 3 download sources failed" } },
+  { key: "nodeFail", title: "运行环境下载失败 / Runtime failed", view: { ...open(null), connection: "connecting", host: null }, node: { state: "failed", cause: "network", error: "Node 22.15 or newer was not found; all 3 download sources failed", tried: SKIPPED_NODES } },
   { key: "nodeDisk", title: "运行环境写不进去 / Runtime blocked", view: { ...open(null), connection: "connecting", host: null }, node: { state: "failed", cause: "disk", error: "Node 22.15 or newer was not found; could not move into place C:\\Users\\me\\.fuyu\\runtime\\node-v26.13.1\\node.exe: Access is denied. (os error 5)" } },
   { key: "safe", title: "安全模式 / Safe mode", view: open(NORMAL.map(held), { host: safeHost, safeMode: { mode: "third-party", cause: "failures", failures: 2 } }) },
   { key: "safeVar", title: "安全模式（启动参数）/ Safe mode (variable)", view: open(NORMAL.map(held), { host: safeHost, safeMode: { mode: "third-party", cause: "variable", failures: 0 } }) },

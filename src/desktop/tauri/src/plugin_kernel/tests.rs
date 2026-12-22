@@ -88,8 +88,30 @@ fn node_status_serializes_with_a_state_tag_for_the_window() {
     }).unwrap();
     assert_eq!(mirrored, serde_json::json!({ "state": "downloading", "downloaded": 5, "total": 9, "source": "cdn.npmmirror.com" }));
     assert_eq!(node_status::source_host(""), None);
-    let failed = serde_json::to_value(NodeStatus::Failed { error: "offline".into(), cause: FailureCause::Network }).unwrap();
+    let failed = serde_json::to_value(NodeStatus::Failed { error: "offline".into(), cause: FailureCause::Network, tried: Vec::new() }).unwrap();
     assert_eq!(failed, serde_json::json!({ "state": "failed", "error": "offline", "cause": "network" }));
+    let minimum = NodeVersion(22, 15, 0);
+    let skipped = NodeStatus::from(plugin_base::NodeFailure {
+        message: "everything, for the log".into(),
+        summary: "offline".into(),
+        cause: plugin_base::FailureCause::Network,
+        tried: vec![
+            ("D:/nodejs/node.exe".into(), plugin_base::Unusable::Shared),
+            ("bin/node".into(), plugin_base::Unusable::Relative),
+            ("/old/node".into(), plugin_base::Unusable::TooOld { version: NodeVersion(20, 1, 0), minimum }),
+            ("/broken/node".into(), plugin_base::Unusable::Broken("no answer".into())),
+            ("/gone/node".into(), plugin_base::Unusable::Missing),
+        ],
+    });
+    assert_eq!(
+        serde_json::to_value(skipped).unwrap(),
+        serde_json::json!({ "state": "failed", "error": "offline", "cause": "network", "tried": [
+            { "path": "D:/nodejs/node.exe", "reason": "shared" },
+            { "path": "bin/node", "reason": "relative" },
+            { "path": "/old/node", "reason": "old", "version": "20.1.0", "minimum": "22.15.0" },
+            { "path": "/broken/node", "reason": "broken", "detail": "no answer" },
+        ] })
+    );
     assert_eq!(serde_json::to_value(NodeStatus::Checking).unwrap(), serde_json::json!({ "state": "checking" }));
 }
 
@@ -97,7 +119,7 @@ fn node_status_serializes_with_a_state_tag_for_the_window() {
 fn a_retry_only_counts_after_a_failure_and_wakes_the_waiting_start() {
     let gate = std::sync::Arc::new(NodeGate::default());
     assert!(!gate.retry(), "nothing to retry while Node is still being looked for");
-    gate.set(NodeStatus::Failed { error: "offline".into(), cause: FailureCause::Network });
+    gate.set(NodeStatus::Failed { error: "offline".into(), cause: FailureCause::Network, tried: Vec::new() });
     let waiting = {
         let gate = gate.clone();
         std::thread::spawn(move || gate.wait_for_retry())
@@ -112,7 +134,7 @@ fn a_retry_only_counts_after_a_failure_and_wakes_the_waiting_start() {
 #[test]
 fn stopping_releases_a_start_that_waits_for_a_retry() {
     let gate = std::sync::Arc::new(NodeGate::default());
-    gate.set(NodeStatus::Failed { error: "offline".into(), cause: FailureCause::Network });
+    gate.set(NodeStatus::Failed { error: "offline".into(), cause: FailureCause::Network, tried: Vec::new() });
     let waiting = {
         let gate = gate.clone();
         std::thread::spawn(move || gate.wait_for_retry())

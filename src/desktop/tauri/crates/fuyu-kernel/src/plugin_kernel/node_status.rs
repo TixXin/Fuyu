@@ -12,8 +12,46 @@ pub enum NodeStatus {
         #[serde(skip_serializing_if = "Option::is_none")]
         source: Option<String>,
     },
-    Failed { error: String, cause: FailureCause },
+    Failed {
+        error: String,
+        cause: FailureCause,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        tried: Vec<TriedNode>,
+    },
     Ready,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TriedNode {
+    path: String,
+    #[serde(flatten)]
+    reason: TriedReason,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "reason", rename_all = "camelCase")]
+pub enum TriedReason {
+    Shared,
+    Relative,
+    Old { version: String, minimum: String },
+    Broken { detail: String },
+}
+
+fn tried_node((path, reason): plugin_base::TriedNode) -> Option<TriedNode> {
+    let reason = match reason {
+        plugin_base::Unusable::Missing => return None,
+        plugin_base::Unusable::Shared => TriedReason::Shared,
+        plugin_base::Unusable::Relative => TriedReason::Relative,
+        plugin_base::Unusable::TooOld { version, minimum } => TriedReason::Old { version: version.to_string(), minimum: minimum.to_string() },
+        plugin_base::Unusable::Broken(detail) => TriedReason::Broken { detail },
+    };
+    Some(TriedNode { path: path.display().to_string(), reason })
+}
+
+impl From<plugin_base::NodeFailure> for NodeStatus {
+    fn from(failure: plugin_base::NodeFailure) -> Self {
+        Self::Failed { error: failure.summary, cause: failure.cause.into(), tried: failure.tried.into_iter().filter_map(tried_node).collect() }
+    }
 }
 
 pub fn source_host(url: &str) -> Option<String> {

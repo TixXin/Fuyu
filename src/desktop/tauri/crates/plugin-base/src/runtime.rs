@@ -5,7 +5,7 @@ use std::{
 
 use crate::{
     download::{prepare_node, ArchiveKind, DownloadError, FailureCause, NodeArchive, NodeDownload, Progress},
-    node::{describe_failure, find_node, FoundNode, NodeSearch, NodeVersion},
+    node::{describe_failure, find_node, FoundNode, NodeSearch, NodeVersion, TriedNode},
 };
 
 pub const NODE_RELEASE: NodeVersion = NodeVersion(26, 13, 1);
@@ -64,7 +64,9 @@ pub struct ChosenNode {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NodeFailure {
     pub message: String,
+    pub summary: String,
     pub cause: FailureCause,
+    pub tried: Vec<TriedNode>,
 }
 
 impl std::fmt::Display for NodeFailure {
@@ -78,7 +80,7 @@ pub fn node_for_host(search: &NodeSearch, minimum: NodeVersion, data_dir: &Path,
 }
 
 pub fn choose(
-    found: Result<FoundNode, Vec<(PathBuf, String)>>,
+    found: Result<FoundNode, Vec<TriedNode>>,
     minimum: NodeVersion,
     data_dir: &Path,
     download: Result<NodeDownload, DownloadError>,
@@ -88,7 +90,12 @@ pub fn choose(
         Ok(found) => return Ok(ChosenNode { path: found.path, version: found.version, source: NodeSource::System }),
         Err(tried) => tried,
     };
-    let fail = |error: DownloadError| NodeFailure { message: format!("{}; {error}", describe_failure(&tried, minimum)), cause: error.cause() };
+    let fail = |error: DownloadError| NodeFailure {
+        message: format!("{}; {error}", describe_failure(&tried, minimum)),
+        summary: format!("{}; {error}", describe_failure(&[], minimum)),
+        cause: error.cause(),
+        tried: tried.clone(),
+    };
     let download = download.map_err(fail)?;
     if download.version < minimum {
         return Err(fail(DownloadError::Unpack(format!("the bundled Node {} is older than {minimum}", download.version))));

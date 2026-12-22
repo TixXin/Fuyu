@@ -12,7 +12,7 @@ use std::{
 use plugin_base::{
     installed_node, prepare_node,
     runtime::{choose, NodeSource},
-    ArchiveKind, DownloadError, FailureCause, FoundNode, NodeArchive, NodeDownload, NodeVersion, Progress,
+    ArchiveKind, DownloadError, FailureCause, FoundNode, NodeArchive, NodeDownload, NodeVersion, Progress, Unusable,
 };
 use sha2::{Digest, Sha256};
 
@@ -270,7 +270,7 @@ fn a_node_on_this_computer_wins_and_otherwise_the_download_is_used() {
     let chosen = choose(Ok(system), minimum, &temp.0, Ok(release.clone()), &mut quiet()).unwrap();
     assert_eq!((chosen.source, chosen.path), (NodeSource::System, PathBuf::from("/usr/local/bin/node")));
     assert_eq!(server.hits(), 0);
-    let tried = vec![(PathBuf::from("/old/node"), "Node 20.0.0 is older than 1.0.0".to_string())];
+    let tried = vec![(PathBuf::from("/old/node"), Unusable::TooOld { version: NodeVersion(0, 9, 0), minimum })];
     let chosen = choose(Err(tried.clone()), minimum, &temp.0, Ok(release.clone()), &mut quiet()).unwrap();
     assert_eq!(chosen.source, NodeSource::Downloaded);
     assert_eq!(chosen.version, VERSION);
@@ -284,6 +284,8 @@ fn a_node_on_this_computer_wins_and_otherwise_the_download_is_used() {
     let offline = zip_download(&server, &["nowhere"], &body);
     let error = choose(Err(tried.clone()), minimum, &other.0, Ok(offline), &mut quiet()).unwrap_err();
     assert_eq!(error.cause, FailureCause::Network, "{error}");
+    assert_eq!(error.tried, tried, "the window names every skipped Node in its own language");
+    assert!(!error.summary.contains("/old/node") && error.summary.contains("could not download Node"), "{}", error.summary);
     fs::remove_dir_all(other.0.join("runtime")).unwrap();
     fs::write(other.0.join("runtime"), b"a file where the runtime folder should be").unwrap();
     let error = choose(Err(tried), minimum, &other.0, Ok(zip_download(&server, &["official"], &body)), &mut quiet()).unwrap_err();
