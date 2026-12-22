@@ -308,7 +308,7 @@ fn dsh_uninstall_removes_fuyu_entry_from_custom_and_profile_patches() {
     let dsh_home = home.join(".dsh");
     let profile = dsh_home.join("profiles/dev");
     fs::create_dir_all(&profile).unwrap();
-    let custom = "- id: session-title\n  config:\n    maxTitleBytes: 120\n";
+    let custom = "- id: session-title\r\n  config:\n    maxTitleBytes: 120\n\n\n";
     fs::write(dsh_home.join("cordis.patch.yml"), custom).unwrap();
 
     crate::agent_status::dsh_hooks::install_hooks(&env).unwrap();
@@ -321,7 +321,7 @@ fn dsh_uninstall_removes_fuyu_entry_from_custom_and_profile_patches() {
     .unwrap();
     fs::write(
         profile.join("package.json"),
-        r#"{"dsh":{"profile":{"bundles":["keep-pkg","@fuyu/dsh-plugin"]}}}"#,
+        "{\r\n  \"name\": \"mine\",\r\n  \"dsh\": { \"profile\": { \"bundles\": [\"keep-pkg\", \"@fuyu/dsh-plugin\"] } }\r\n}\r\n",
     )
     .unwrap();
     assert_eq!(crate::agent_status::dsh_hooks::hooks_state(&env), HookInstallState::Current);
@@ -333,8 +333,10 @@ fn dsh_uninstall_removes_fuyu_entry_from_custom_and_profile_patches() {
         fs::read_to_string(profile.join("cordis.patch.yml")).unwrap(),
         "- insert:\n    - id: other-plugin\n      name: \"other\"\n"
     );
-    let manifest: Value = serde_json::from_str(&fs::read_to_string(profile.join("package.json")).unwrap()).unwrap();
-    assert_eq!(manifest["dsh"]["profile"]["bundles"], json!(["keep-pkg"]));
+    assert_eq!(
+        fs::read_to_string(profile.join("package.json")).unwrap(),
+        "{\r\n  \"name\": \"mine\",\r\n  \"dsh\": { \"profile\": { \"bundles\": [\"keep-pkg\"] } }\r\n}\r\n"
+    );
 
     fs::remove_dir_all(&root).unwrap();
 }
