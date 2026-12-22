@@ -19,8 +19,8 @@ export function setTranslationSelectionShortcut(shortcut: string) {
   return invoke<string>("set_translation_selection_shortcut", { shortcut });
 }
 
-export function readTranslationClipboard() {
-  return invoke<string | null>("read_translation_clipboard");
+export function readTranslationClipboard(automatic: boolean) {
+  return invoke<string | null>("read_translation_clipboard", { automatic });
 }
 
 export function copyTranslationResult(text: string) {

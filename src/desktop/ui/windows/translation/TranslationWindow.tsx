@@ -80,14 +80,14 @@ export function TranslationWindow() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const readClipboard = useCallback(async (intoInput: boolean, reportEmpty: boolean) => {
+  const readClipboard = useCallback(async (intoInput: boolean, isUserPaste: boolean) => {
     const currentId = ++clipboardRequestId.current;
     try {
-      const text = await readTranslationClipboard();
+      const text = await readTranslationClipboard(!isUserPaste);
       if (currentId !== clipboardRequestId.current) return;
       setClipboardPreview(text ?? "");
       if (!text) {
-        if (reportEmpty) setError(t.translator.emptyClipboard);
+        if (isUserPaste) setError(t.translator.emptyClipboard);
         return;
       }
       if (intoInput) {

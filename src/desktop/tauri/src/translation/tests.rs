@@ -4,7 +4,7 @@ use fuyu_kernel::runtime::DefaultHooks;
 use super::ask::ai_status;
 use super::{
     parse_translation_custom_address, parse_translation_shortcuts, parse_translation_target_is_island,
-    should_open_in_island,
+    read_for_panel, should_open_in_island,
 };
 use fuyu_kernel::translation::provider::{completions_url, find_provider};
 use fuyu_kernel::translation::request::{instruction_and_text, normalize_reasoning_effort, request, resolve_secret, Target, Translated, Wait};
@@ -713,4 +713,17 @@ fn parses_translation_target_shortcuts_and_falls_back_to_window_when_island_is_c
         parse_translation_custom_address(Some(r#"{"customBaseUrl":" https://api.example.com/v1 "}"#)).as_deref(),
         Some("https://api.example.com/v1")
     );
+}
+
+#[test]
+fn opening_the_translator_leaves_private_clipboard_content_alone_but_a_paste_still_reads_it() {
+    let held = || Ok(Some("482913".to_string()));
+    let untouched = || -> Result<Option<String>, UserError> { panic!("private content was read") };
+    assert_eq!(read_for_panel(true, || true, untouched).unwrap(), None);
+    assert_eq!(read_for_panel(true, || false, held).unwrap().as_deref(), Some("482913"));
+    assert_eq!(read_for_panel(false, || true, held).unwrap().as_deref(), Some("482913"));
+
+    let checks = std::cell::Cell::new(0);
+    let is_private_meanwhile = || checks.replace(checks.get() + 1) == 1;
+    assert_eq!(read_for_panel(true, is_private_meanwhile, held).unwrap(), None);
 }

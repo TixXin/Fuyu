@@ -12,7 +12,11 @@ import { until } from "../shared/pollUntil";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
 localStorage.clear();
-mockIPC(() => null, { shouldMockEvents: true });
+const PRIVATE_CONTENT = "482913";
+mockIPC((command, args) => {
+  if (command !== "read_translation_clipboard") return null;
+  return (args as { automatic?: boolean } | undefined)?.automatic ? null : PRIVATE_CONTENT;
+}, { shouldMockEvents: true });
 
 let engineFailure: Error | null = null;
 let answer: () => Promise<string> = async () => "Hello";
@@ -51,12 +55,17 @@ const type = (value: string) => act(async () => {
   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, value);
   field.dispatchEvent(new Event("input", { bubbles: true }));
 });
+const source = () => $<HTMLTextAreaElement>(".translation-panel textarea")?.value ?? "";
 const submit = () => act(async () => { $(".translation-panel__primary")?.click(); });
 const engineChanged = () => act(async () => { provided.emit("changed", {}); });
 
 try {
   await act(async () => { createRoot(document.getElementById("page")!).render(<I18nProvider><Page /></I18nProvider>); });
   await until(() => $(".translation-panel__provider--no-key") === null);
+
+  check(source() === "", "打开面板时不填入带隐私标记的剪贴板内容");
+  await act(async () => { $(".translation-panel__pane--source .translation-panel__icon")?.click(); });
+  check(await until(() => source() === PRIVATE_CONTENT), "用户自己点粘贴时照常填入");
 
   await type("nihao");
   await act(async () => {
