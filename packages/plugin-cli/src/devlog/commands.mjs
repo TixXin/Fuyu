@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { readManifest, realPath } from "../build.mjs";
 import { askHost, ConsoleError } from "../console/client.mjs";
 import { DEV_DIR_ENV, defaultDataDir } from "../dev.mjs";
+import { UsageError } from "../errors.mjs";
 import { keepRecord } from "./calls.mjs";
 import { formatRecord, isProblem, shownRecord } from "./format.mjs";
 import { isAlive, openInspector, readHostInfo } from "./inspect.mjs";
@@ -14,7 +15,7 @@ export const SLOW_MS_LIMIT = 60_000;
 export function slowMsOption(value) {
   if (value === undefined) return null;
   const slowMs = Number(value);
-  if (!Number.isInteger(slowMs) || slowMs < 1 || slowMs > SLOW_MS_LIMIT) throw new Error(`--slow-ms takes a whole number of milliseconds from 1 to ${SLOW_MS_LIMIT}`);
+  if (!Number.isInteger(slowMs) || slowMs < 1 || slowMs > SLOW_MS_LIMIT) throw new UsageError(`--slow-ms takes a whole number of milliseconds from 1 to ${SLOW_MS_LIMIT}`);
   return slowMs;
 }
 
@@ -114,7 +115,7 @@ export const LOGS_COMMAND = Object.freeze({
     const root = realPath(resolve(io.cwd, positionals[0] ?? "."));
     const id = String(readManifest(root).name ?? "");
     const lines = values.lines === undefined ? 50 : Number(values.lines);
-    if (!Number.isInteger(lines) || lines < 0) throw new Error("--lines takes a whole number");
+    if (!Number.isInteger(lines) || lines < 0) throw new UsageError("--lines takes a whole number");
     const dataDir = dataDirOf(values, io);
     const file = devLogFile(dataDir, id);
     const print = printer(io, { calls: values.calls });

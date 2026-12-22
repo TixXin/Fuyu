@@ -80,6 +80,11 @@ async function fillIn(input, io) {
   }
 }
 
+export function shellPath(path, platform = process.platform) {
+  if (platform === "win32") return /[^\p{L}\p{N}_.:\\/+-]/u.test(path) ? `"${path}"` : path;
+  return /[^\p{L}\p{N}_./:@+-]/u.test(path) ? `'${path.replaceAll("'", "'\\''")}'` : path;
+}
+
 export async function main(argv = process.argv.slice(2), io = { cwd: process.cwd(), interactive: process.stdin.isTTY, log: console.log }) {
   const { values, positionals } = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true });
   if (values.help) {
@@ -103,6 +108,6 @@ export async function main(argv = process.argv.slice(2), io = { cwd: process.cwd
   io.log(`\nCreated ${options.packageName} in ${folder}:`);
   for (const path of written) io.log(`  ${path}`);
   if (options.checkout) io.log(`\nFuyu's packages are linked from ${options.checkout}.`);
-  io.log(`\nNext:\n  cd ${folder}\n  npm install\n  npm run typecheck && npm run lint && npm run check`);
+  io.log(`\nNext:\n  cd ${shellPath(folder)}\n  npm install\n  npm run typecheck && npm run lint && npm run check`);
   return 0;
 }

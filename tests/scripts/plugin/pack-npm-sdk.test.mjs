@@ -7,7 +7,7 @@ import { after, before, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { APP_ENGINE } from "../../../packages/plugin-manifest/src/app/engines.mjs";
 import { packNpmSdk } from "../../../scripts/plugins-v3/pack-npm-sdk.mjs";
-import { SDK_TYPE_PROBE, TIMERS_PROVIDER_STUB } from "./pack-npm-sdk-fixtures.mjs";
+import { RENDER_SLOT_TEST, SDK_TYPE_PROBE, TIMERS_PROVIDER_STUB } from "./pack-npm-sdk-fixtures.mjs";
 
 const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const CREATE_PKG_MODULES = join(REPO_ROOT, "packages", "create-plugin", "node_modules");
@@ -20,6 +20,10 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 function linkDir(source, target) {
   mkdirSync(dirname(target), { recursive: true });
   symlinkSync(realpathSync(source), target, "junction");
+}
+
+function linkReact(modules) {
+  for (const dep of ["react", "react-dom"]) if (!existsSync(join(modules, dep))) linkDir(join(REPO_ROOT, "node_modules", dep), join(modules, dep));
 }
 
 function runNode(cwd, script, args = [], env = {}) {
@@ -299,6 +303,7 @@ test("packed CLI pack and preview emit a valid .fuyu archive and preview page", 
 });
 
 test("packed CLI test builds and runs the scaffolded plugin test suite", async () => {
+  linkReact(join(projectDir, "node_modules", "fuyu-plugin", "node_modules"));
   const testRes = await runNode(projectDir, cliBin, ["test"]);
   assert.equal(testRes.status, 0, testRes.output);
   assert.match(testRes.stdout, /✔ while a timer runs the windows get it every second/);
@@ -306,7 +311,7 @@ test("packed CLI test builds and runs the scaffolded plugin test suite", async (
 
 test("packed fuyu-plugin/ui works in shots and preview after linking react", async () => {
   const noBrowser = { CHROME_PATH: join(scratch, "no-such-browser") };
-  for (const dep of ["react", "react-dom"]) linkDir(join(REPO_ROOT, "node_modules", dep), join(projectDir, "node_modules", "fuyu-plugin", "node_modules", dep));
+  linkReact(join(projectDir, "node_modules", "fuyu-plugin", "node_modules"));
   const packedUi = await import(pathToFileURL(join(projectDir, "node_modules", "fuyu-plugin", "dist", "ui.mjs")).href);
   assert.equal(typeof packedUi.usePluginLocale, "function");
   assert.equal(typeof packedUi.HostCallError, "function");
@@ -329,6 +334,31 @@ test("packed fuyu-plugin/ui works in shots and preview after linking react", asy
   assert.match(shotsOwn.output, /CHROME_PATH points to .*no-such-browser/, shotsOwn.output);
   assert.equal(previewUi.status, 0, previewUi.output);
   assert.match(readFileSync(join(projectDir, "build", "preview.html"), "utf8"), /fuyu-ui-button/, "the preview bundles the UI kit from the packed dist");
+});
+
+test("packed renderSlot draws a window component that uses hooks", async () => {
+  const modules = join(projectDir, "node_modules");
+  linkReact(modules);
+  linkDir(join(BASE_PKG_MODULES, "jsdom"), join(modules, "jsdom"));
+  const file = join(projectDir, "tests", "render.test.tsx");
+  writeFileSync(file, RENDER_SLOT_TEST);
+  let rendered;
+  try {
+    rendered = await runNode(projectDir, cliBin, ["test", ".", "tests/render.test.tsx"]);
+  } finally {
+    unlinkSync(file);
+  }
+  assert.equal(rendered.status, 0, rendered.output);
+  assert.match(rendered.stdout, /✔ a click redraws the component/);
+});
+
+test("both packed commands name the Node they need when it is too old", async () => {
+  const older = `data:text/javascript,${encodeURIComponent('Object.defineProperty(process, "versions", { value: { ...process.versions, node: "20.11.0" } });')}`;
+  for (const bin of [cliBin, join(packed.createDir, "bin", "create-fuyu-plugin.mjs")]) {
+    const res = await runNode(projectDir, "--import", [older, bin, "--help"]);
+    assert.equal(res.status, 1, res.output);
+    assert.match(res.stderr, /needs Node 22\.15 or newer, and this is Node 20\.11\.0/);
+  }
 });
 
 test("packed CLI dev --once builds and packed startHost runs the scaffolded plugin", async () => {

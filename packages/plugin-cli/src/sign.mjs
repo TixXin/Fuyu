@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { parseRepository, signPackage, validateManifest, verifyPackage } from "@fuyu/plugin-manifest";
 import { publicKeyOf, signCommit, verifyCommit } from "@fuyu/plugin-market";
 import { readAt, repoPrefix, resolveCommit } from "./git.mjs";
+import { parseManifestText } from "./manifest-text.mjs";
 
 export function githubUrl(repository) {
   const ref = parseRepository(repository);
@@ -11,16 +12,11 @@ export function githubUrl(repository) {
 }
 
 export function commitFields(dir, { commit = "HEAD", repository } = {}) {
-  let sha;
-  try {
-    sha = resolveCommit(dir, commit);
-  } catch {
-    throw new Error(`"${commit}" is not a commit in the git repository at ${dir}`);
-  }
+  const sha = resolveCommit(dir, commit);
   const prefix = repoPrefix(dir);
   let pkg;
   try {
-    pkg = JSON.parse(readAt(dir, sha, `${prefix}package.json`).toString("utf8"));
+    pkg = parseManifestText(readAt(dir, sha, `${prefix}package.json`).toString("utf8"));
   } catch (error) {
     throw new Error(`cannot read ${prefix}package.json at ${sha.slice(0, 12)}: ${error instanceof Error ? error.message : String(error)}`);
   }

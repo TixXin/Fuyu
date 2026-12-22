@@ -15,7 +15,7 @@ function readManifest(tree) {
   const entry = tree.files.get("package.json");
   if (!entry?.text) return { manifest: null, error: "missing" };
   try {
-    const manifest = JSON.parse(entry.text);
+    const manifest = JSON.parse(entry.text.replace(/^\uFEFF/, ""));
     if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) return { manifest: null, error: "not an object" };
     return { manifest, error: null };
   } catch (error) {

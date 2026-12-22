@@ -3,8 +3,10 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, watch, writ
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { build, readManifest, realPath } from "./build.mjs";
+import { devEntryOf } from "./data/inspect.mjs";
 import { SOURCE_DIR } from "./entries.mjs";
 import { removeInstalledFromYml, stripEntryBlock } from "./installer.mjs";
+import { parseManifestText } from "./manifest-text.mjs";
 
 const MAX_HASH_BYTES = 2 * 1024 * 1024;
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build"]);
@@ -46,7 +48,7 @@ function hashTree(hash, root, dir) {
 
 function configPathOf(root) {
   try {
-    const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+    const pkg = parseManifestText(readFileSync(join(root, "package.json"), "utf8"));
     const config = pkg?.fuyu?.config;
     if (typeof config !== "string" || !config || config.startsWith("dist/")) return null;
     const full = resolve(root, config);
@@ -102,7 +104,7 @@ export function registerDevEntry(ymlFile, id, devOutDir, { disabled = false, slo
 }
 
 export function unregisterDevEntry(ymlFile, id) {
-  return removeInstalledFromYml(ymlFile, id);
+  return devEntryOf(ymlFile, id)?.source === "dev" && removeInstalledFromYml(ymlFile, id);
 }
 
 export async function dev(dir, options = {}) {
@@ -113,8 +115,7 @@ export async function dev(dir, options = {}) {
   if (options.cleanOnly) {
     const pkg = readManifest(root);
     const id = String(pkg.name ?? "");
-    unregisterDevEntry(ymlFile, id);
-    return { id, ymlFile, cleaned: true, result: null, close: async () => {} };
+    return { id, ymlFile, cleaned: unregisterDevEntry(ymlFile, id), result: null, close: async () => {} };
   }
 
   const buildOpts = {

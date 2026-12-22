@@ -7,6 +7,7 @@ import { parseArgs } from "node:util";
 import { APP_ENGINE, APP_LATEST_VERSION } from "../../packages/plugin-manifest/src/app/engines.mjs";
 import { COSMOKIT_TYPES, CREATE_FUYU_PLUGIN_README, FUYU_PLUGIN_README, MIT_LICENSE, STANDARD_SCHEMA_TYPES } from "./npm-sdk-texts.mjs";
 import { copyPluginDocs } from "./sdk-docs.mjs";
+import { MIN_NODE, binSource } from "./npm-bin.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const HOST_SOURCES = join(ROOT, "packages", "plugin-base", "src", "host");
@@ -215,7 +216,7 @@ function fuyuPluginManifest(version) {
     type: "module",
     repository: { type: "git", url: "git+https://github.com/TixXin/fuyu.git", directory: "packages/plugin-cli" },
     homepage: "https://github.com/TixXin/fuyu/tree/main/docs/plugins",
-    engines: { node: ">=22.15" },
+    engines: { node: `>=${MIN_NODE}` },
     bin: { "fuyu-plugin": "bin/fuyu-plugin.mjs" },
     exports: {
       ".": { types: "./types/index.d.mts", default: "./dist/index.mjs" },
@@ -249,7 +250,7 @@ function createFuyuPluginManifest(version, templates) {
     type: "module",
     repository: { type: "git", url: "git+https://github.com/TixXin/fuyu.git", directory: "packages/create-plugin" },
     homepage: "https://github.com/TixXin/fuyu/tree/main/docs/plugins",
-    engines: { node: ">=22.15" },
+    engines: { node: `>=${MIN_NODE}` },
     bin: { "create-fuyu-plugin": "bin/create-fuyu-plugin.mjs" },
     exports: { ".": { default: "./dist/index.mjs" }, "./package.json": "./package.json" },
     files: ["bin", "dist", ...templates, "README.md", "LICENSE"],
@@ -273,7 +274,7 @@ export async function packNpmSdk({ outDir = DEFAULT_OUT_DIR, version = DEFAULT_V
   const fuyuBin = join(fuyuDir, "bin", "fuyu-plugin.mjs");
   writeText(
     fuyuBin,
-    '#!/usr/bin/env node\nimport { run } from "../dist/index.mjs";\n\nrun(process.argv.slice(2)).then(\n  (code) => {\n    process.exitCode = code;\n  },\n  (error) => {\n    process.stderr.write(`error: ${error instanceof Error ? error.message : String(error)}\\n`);\n    process.exitCode = 1;\n  },\n);\n',
+    binSource("fuyu-plugin", "({ run }) => run(process.argv.slice(2))"),
   );
   chmodSync(fuyuBin, 0o755);
 
@@ -288,7 +289,7 @@ export async function packNpmSdk({ outDir = DEFAULT_OUT_DIR, version = DEFAULT_V
   const createBin = join(createDir, "bin", "create-fuyu-plugin.mjs");
   writeText(
     createBin,
-    '#!/usr/bin/env node\nimport { main } from "../dist/index.mjs";\n\nmain().then(\n  (code) => {\n    process.exitCode = code;\n  },\n  (error) => {\n    console.error(`error: ${error?.message ?? error}`);\n    process.exitCode = 1;\n  },\n);\n',
+    binSource("create-fuyu-plugin", "({ main }) => main()"),
   );
   chmodSync(createBin, 0o755);
 
@@ -316,7 +317,7 @@ export async function packNpmSdk({ outDir = DEFAULT_OUT_DIR, version = DEFAULT_V
       outExtension: { ".js": ".mjs" },
       chunkNames: "chunk-[hash]",
       banner: { js: BANNER },
-      external: ["esbuild", "ws", "bufferutil", "utf-8-validate"],
+      external: ["esbuild", "react", "react-dom", "ws", "bufferutil", "utf-8-validate"],
       plugins: [workspacePlugin(), appEnginesPlugin(), rewriteHostUrlsPlugin()],
       legalComments: "none",
       logLevel: "warning",

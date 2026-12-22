@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { canDeclareSlotPoint, HOST_SLOTS, SERVICE_NAME, SLOTS } from "@fuyu/plugin-base/protocol";
+import { parseManifestText } from "./manifest-text.mjs";
 
 const KNOWN_SLOTS = Object.freeze([...Object.keys(SLOTS), ...HOST_SLOTS]);
 const MAX_SIBLING_SCAN = 256;
@@ -25,7 +26,7 @@ function isObject(value) {
 function readPkgJson(file) {
   if (!existsSync(file)) return null;
   try {
-    const parsed = JSON.parse(readFileSync(file, "utf8"));
+    const parsed = parseManifestText(readFileSync(file, "utf8"));
     return isObject(parsed) && typeof parsed.name === "string" ? parsed : null;
   } catch {
     return null;

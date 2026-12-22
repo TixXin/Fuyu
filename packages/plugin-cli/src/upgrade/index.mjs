@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { compareVersions, isValidRange, minVersion } from "@fuyu/plugin-manifest";
 import { AGENT_RULES_FILE, syncAgentRules } from "../agent-rules.mjs";
 import { VERSION } from "../build.mjs";
+import { parseManifestText } from "../manifest-text.mjs";
 import { MIGRATIONS } from "./migrations.mjs";
 
 export { MIGRATIONS };
@@ -27,6 +28,7 @@ export function uncommitted(dir) {
 
 function refuseUnsaved(dir) {
   const files = uncommitted(dir);
+  if (files === null && spawnSync("git", ["--version"], { windowsHide: true }).error) throw new UpgradeRefused("git is not installed or not on PATH, so the upgrade could not be undone: install git, or pass --force");
   if (files === null) throw new UpgradeRefused(`${dir} is not in a git repository, so the upgrade could not be undone: commit the project to git first, or pass --force`);
   if (files.length === 0) return;
   const shown = files.slice(0, 5).join(", ") + (files.length > 5 ? `, and ${files.length - 5} more` : "");
@@ -61,7 +63,7 @@ export function upgrade(dir, options = {}) {
   if (!existsSync(file)) throw new UpgradeRefused(`there is no package.json in ${root}`);
   if (!dryRun && !options.force) refuseUnsaved(root);
   const original = readFileSync(file, "utf8");
-  const pkg = JSON.parse(original);
+  const pkg = parseManifestText(original);
   const before = JSON.stringify(pkg);
   const changes = [];
   const notes = [];

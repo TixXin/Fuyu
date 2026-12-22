@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, extname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { readManifest } from "./build.mjs";
-import { BuildError } from "./errors.mjs";
+import { BuildError, UsageError } from "./errors.mjs";
 import { lintListing } from "./lint.mjs";
 import { iconColor } from "./shots.mjs";
 import { withBrowser } from "./shots/browser.mjs";
@@ -92,7 +92,7 @@ export async function appStyles() {
 
 function only(value, all, flag) {
   if (value === undefined) return [...all];
-  if (!all.includes(value)) throw new BuildError(`${flag} is ${all.join(" or ")}`);
+  if (!all.includes(value)) throw new UsageError(`${flag} is ${all.join(" or ")}`);
   return [value];
 }
 

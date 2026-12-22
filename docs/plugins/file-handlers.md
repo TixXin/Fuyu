@@ -37,7 +37,7 @@
 
 ```ts
 ctx.commands.register("images.compress", async (args) => {
-  const { files, source } = args as { files: string[]; source: "drop" | "open-with" | "context-menu" };
+  const { files } = args as { files: string[]; source: "drop" | "open-with" | "context-menu" };
   for (const file of files) await compress(file);
 });
 ```

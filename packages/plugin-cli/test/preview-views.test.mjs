@@ -138,6 +138,6 @@ export const views = [
     stdout: { write: () => {} },
     stderr: { write: (chunk) => { badStderr += chunk; } },
   });
-  assert.equal(badCode, 1);
+  assert.equal(badCode, 2);
   assert.match(badStderr, /--surface is command-palette/);
 });

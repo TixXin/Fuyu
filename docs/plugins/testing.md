@@ -1,6 +1,6 @@
 # 测试插件
 
-> SDK 下一版起（见[更新日志](changelog.md)）。`fuyu-plugin test` 跑项目里的测试，`fuyu-plugin/testing` 的 `createTestHost()` 在测试进程里起一个**真的**插件宿主，把插件当开发插件装进去；只有碰系统和网络的地方换成假的。这样测出来的行为和装进浮屿时一样：漏写的 `inject` 会让插件一直等，没在 `fuyu.network` 里的主机会被拦下，插件关掉时没收拾干净的计时器会留下来。
+> SDK 2.3.0 起（见[更新日志](changelog.md)）。`fuyu-plugin test` 跑项目里的测试，`fuyu-plugin/testing` 的 `createTestHost()` 在测试进程里起一个**真的**插件宿主，把插件当开发插件装进去；只有碰系统和网络的地方换成假的。这样测出来的行为和装进浮屿时一样：漏写的 `inject` 会让插件一直等，没在 `fuyu.network` 里的主机会被拦下，插件关掉时没收拾干净的计时器会留下来。
 
 ## 跑起来
 
@@ -27,7 +27,7 @@ npx fuyu-plugin test . tests/host.test.ts     # 只跑这几个文件
 ```ts
 import { assert, createTestHost, test } from "fuyu-plugin/testing";
 import { timersV1, type Timer } from "fuyu-plugin/services";
-import { METHODS, TOPICS } from "../src/timers.ts";
+import { TOPICS } from "../src/timers.ts";
 
 const countdown = (at: number): Timer => ({ id: "t1", kind: "countdown", durationMs: 60_000, elapsedMs: 0, runningSince: at, alerted: false });
 
