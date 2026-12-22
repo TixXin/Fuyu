@@ -119,7 +119,8 @@ impl StageError {
             Self::Status(message) => Failure::new(FailureKind::Status, message.clone()),
             Self::Signature(message) => Failure::new(FailureKind::Invalid, message.clone()),
             Self::TooLarge(_) => Failure::new(FailureKind::Invalid, self.to_string()),
-            Self::Io(message) | Self::Config(message) => Failure::new(FailureKind::Unreachable, message.clone()),
+            Self::Io(message) => Failure::new(FailureKind::Storage, message.clone()),
+            Self::Config(message) => Failure::new(FailureKind::Unreachable, message.clone()),
         }
     }
 }

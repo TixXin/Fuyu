@@ -40,6 +40,7 @@ export type ErrorCode =
   | "download.timeout"
   | "download.checksum"
   | "download.failed"
+  | "download.storage"
   | "inflink.releaseUnreachable"
   | "inflink.releaseTimeout"
   | "inflink.noBetterNcm"
@@ -548,6 +549,7 @@ export const zhCN: ErrorsText = {
     "download.timeout": ({ what, tried }) => `下载 ${what} 超时（试过 ${tried}）。`,
     "download.checksum": ({ what, tried }) => `下载的 ${what} 没通过校验，没有使用（试过 ${tried}）。`,
     "download.failed": ({ what, tried }) => `下载 ${what} 失败（试过 ${tried}）。`,
+    "download.storage": ({ what }) => `${what} 写不进磁盘，请看看磁盘空间够不够、文件夹能不能写。`,
     "inflink.releaseUnreachable": "连不上 GitHub（api.github.com），查不到 InfLink-rs 的最新版本。",
     "inflink.releaseTimeout": "向 GitHub（api.github.com）查询 InfLink-rs 的最新版本超时。",
     "inflink.noBetterNcm": "没找到 BetterNCM。先装 BetterNCM 并打开一次网易云，再试。",
@@ -1053,6 +1055,7 @@ export const en: ErrorsText = {
     "download.timeout": ({ what, tried }) => `Downloading ${what} timed out (tried ${tried}).`,
     "download.checksum": ({ what, tried }) => `The downloaded ${what} failed verification and was not used (tried ${tried}).`,
     "download.failed": ({ what, tried }) => `Downloading ${what} failed (tried ${tried}).`,
+    "download.storage": ({ what }) => `Could not save ${what}. Check that the disk has free space and the folder can be written to.`,
     "inflink.releaseUnreachable": "Could not reach GitHub (api.github.com) to look up the latest InfLink-rs.",
     "inflink.releaseTimeout": "Looking up the latest InfLink-rs on GitHub (api.github.com) timed out.",
     "inflink.noBetterNcm": "BetterNCM was not found. Install it, open NetEase Cloud Music once, then try again.",
