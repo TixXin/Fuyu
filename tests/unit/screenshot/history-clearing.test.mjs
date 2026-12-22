@@ -83,3 +83,44 @@ test("an earlier delete that fails after the user switched away and back does no
   assert.equal(seen.failed, false);
   assert.equal(seen.asking, true);
 });
+
+function failing() {
+  const lists = [];
+  const seen = { asking: false, failed: false };
+  const clearing = createHistoryClearing({
+    list: () => new Promise((resolve) => lists.push(() => resolve([{ path: "locked" }]))),
+    remove: async () => {
+      throw new Error("busy");
+    },
+    ask: (asking) => (seen.asking = asking),
+    fail: (failed) => (seen.failed = failed),
+  });
+  const next = async () => {
+    await settle();
+    lists.shift()();
+    await settle();
+  };
+  return { clearing, seen, next };
+}
+
+test("a delete that fails after the user moved on to keeping history is still reported", async () => {
+  const { clearing, seen, next } = failing();
+  clearing.clear();
+  clearing.chose(7);
+  await next();
+  assert.deepEqual(seen, { asking: false, failed: true });
+  clearing.chose(30);
+  assert.equal(seen.failed, false, "choosing again closes the message");
+});
+
+test("a failure held back for the next question is reported when the user leaves before the question shows", async () => {
+  const { clearing, seen, next } = failing();
+  clearing.clear();
+  clearing.chose(0);
+  await next();
+  assert.deepEqual(seen, { asking: false, failed: false });
+  clearing.chose(7);
+  assert.equal(seen.failed, true);
+  await next();
+  assert.deepEqual(seen, { asking: false, failed: true });
+});

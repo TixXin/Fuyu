@@ -8,24 +8,38 @@ export interface HistoryClearingDeps {
 export function createHistoryClearing({ list, remove, ask, fail }: HistoryClearingDeps) {
   let request = 0;
   let deleting = Promise.resolve();
+  let clears = 0;
+  let askingAgain = false;
+  let unsaid = false;
   const close = () => {
     ask(false);
     return ++request;
   };
   const chose = (days: number) => {
     const current = close();
-    fail(false);
-    if (days !== 0) return;
+    askingAgain = days === 0;
+    fail(unsaid && !askingAgain);
+    if (!askingAgain) {
+      unsaid = false;
+      return;
+    }
     const answer = (asking: boolean) => {
-      if (current === request) ask(asking);
+      if (current !== request) return;
+      unsaid = false;
+      ask(asking);
     };
     void deleting.then(list).then((items) => answer(items.length > 0), () => answer(true));
   };
   const clear = () => {
-    const current = close();
+    close();
+    const current = ++clears;
+    askingAgain = false;
+    unsaid = false;
     fail(false);
     const report = (failed: boolean) => {
-      if (current === request) fail(failed);
+      if (current !== clears) return;
+      if (askingAgain) unsaid = failed;
+      else fail(failed);
     };
     deleting = deleting
       .then(list)
