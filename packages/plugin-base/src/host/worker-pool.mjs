@@ -74,13 +74,13 @@ export class WorkerPoolHub {
       activeIds: () => [], entryOfId: () => null, gate: null, moves: null, serviceHub: null, netGateway: null, lifecycle: null,
       departures: new Departures((id) => void (this.stopped || this.moves?.arrived(id))),
       logs: null, onClientMessage: null, extensions: null, rpc: null, powerPolicy: null, pace: 1,
-      offServicesWatch: null, offSeamsWatch: null, sync: new WorkerSync(this), stopped: false, watchdog: null,
+      offServicesWatch: null, offSeamsWatch: null, sync: new WorkerSync(this), starting: new Set(), stopped: false, watchdog: null,
     });
     this.quarantined = new ExpiringQuarantine({
       now: this.now,
       ttlMs: quarantineTtlMs,
       onExpire: () => {
-        if (!this.stopped) void this.requestSync();
+        this.syncInBackground();
       },
     });
   }
@@ -179,6 +179,7 @@ export class WorkerPoolHub {
   }
 
   requestSync(domains) { return this.sync.request(domains); }
+  syncInBackground(domains) { this.sync.background(domains); }
 
   slotSaturationLimits(domain = "third-party") {
     const official = domain === "official";
@@ -197,19 +198,28 @@ export class WorkerPoolHub {
 
   async spawnSlot(domain = "third-party") {
     const id = ++this.nextSlotId;
+    const { locale } = this;
+    let thread = null;
     const slot = await createWorkerSlot({
       id, domain,
       workerData: {
         dir: this.dir, config: this.config, dataDir: this.dataDir,
-        appVersion: this.appVersion, locale: this.locale, apiNames: this.apiNames,
-        dev: this.dev, heartbeatMs: this.pacing().heartbeatMs, domain,
+        appVersion: this.appVersion, locale, apiNames: this.apiNames,
+        dev: this.dev, heartbeatMs: this.pacing().heartbeatMs,
       },
       resourceLimits: domain === "official" ? this.officialResourceLimits : this.resourceLimits,
       timeoutMs: this.timeoutMs,
       onNotify: (s, method, params) => this.handleWorkerNotify(s, method, params),
       onCall: (s, msg) => this.handleWorkerCall(s, msg),
       onCrash: (s, kind, detail) => { if (!this.stopped) this.handleSlotCrash(s, kind, detail); },
-    });
+      onSpawn: (worker) => this.starting.add((thread = worker)),
+    })
+      .catch((error) => {
+        if (!this.stopped) throw error;
+        return null;
+      })
+      .finally(() => this.starting.delete(thread));
+    if (!slot) return null;
     if (this.stopped) {
       slot.terminated = true;
       await slot.worker.terminate();
@@ -219,6 +229,7 @@ export class WorkerPoolHub {
     slot.stall.reset(performance.now(), Atomics.load(slot.sharedView, 0));
     this.slots.set(id, slot);
     this.armWatchdog();
+    if (this.locale !== locale) void slot.call("locale", { locale: this.locale }).catch(() => null);
     if (this.powerPolicy) void slot.call("power", { ...this.powerPolicy, ...this.pacing() }).catch(() => null);
     return slot;
   }
@@ -309,6 +320,8 @@ export class WorkerPoolHub {
     this.offServicesWatch = null;
     this.offSeamsWatch = null;
     this.disarmWatchdog();
-    await Promise.all([...this.slots.keys()].map((id) => this.terminateSlot(id)));
+    this.sync.stop();
+    await Promise.all([...[...this.slots.keys()].map((id) => this.terminateSlot(id)), ...[...this.starting].map((worker) => worker.terminate())]);
+    await this.sync.idle();
   }
 }

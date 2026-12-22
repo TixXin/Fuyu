@@ -4,17 +4,57 @@ import { consolidateExcessDomainSlots } from "./worker-faults.mjs";
 
 export const WORKER_DOMAINS = Object.freeze(["third-party", "official"]);
 export const WORKER_WINDOW = "worker";
+const FIRST_RETRY_MS = 1_000;
+const MAX_RETRY_MS = 60_000;
 
 export class WorkerSync {
   constructor(pool) {
     this.pool = pool;
-    this.lanes = new Map(WORKER_DOMAINS.map((domain) => [domain, { running: null, queued: false, left: [] }]));
+    this.lanes = new Map(WORKER_DOMAINS.map((domain) => [domain, { running: null, queued: false, left: [], retryMs: FIRST_RETRY_MS, retry: null }]));
   }
 
   async request(domains = WORKER_DOMAINS) {
     await Promise.all(domains.map((domain) => this.requestDomain(domain)));
     const running = () => domains.map((domain) => this.lanes.get(domain).running).filter(Boolean);
     while (running().length > 0) await Promise.all(running());
+  }
+
+  background(domains = WORKER_DOMAINS) {
+    for (const domain of domains) {
+      this.requestDomain(domain).then(
+        () => (this.lanes.get(domain).retryMs = FIRST_RETRY_MS),
+        (error) => this.retryLater(domain, error),
+      );
+    }
+  }
+
+  retryLater(domain, error) {
+    const lane = this.lanes.get(domain);
+    if (this.pool.stopped || lane.retry) return;
+    const waitMs = lane.retryMs;
+    lane.retryMs = Math.min(waitMs * 2, MAX_RETRY_MS);
+    lane.retry = setTimeout(() => {
+      lane.retry = null;
+      this.background([domain]);
+    }, waitMs);
+    lane.retry.unref?.();
+    this.pool.logs?.push({
+      at: this.pool.now(),
+      type: "error",
+      name: "worker pool",
+      text: `the ${domain} worker domain did not start (${error?.message ?? error}); trying again in ${waitMs / 1000} s`,
+    });
+  }
+
+  stop() {
+    for (const lane of this.lanes.values()) {
+      clearTimeout(lane.retry);
+      lane.retry = null;
+    }
+  }
+
+  async idle() {
+    await Promise.allSettled([...this.lanes.values()].map((lane) => lane.running));
   }
 
   requestDomain(domain) {
@@ -47,7 +87,7 @@ export class WorkerSync {
     pool.serviceHub?.dropSubscriber?.(subscriberId(WORKER_WINDOW, plugin));
     pool.serviceHub?.root?.emit?.("plugin-base/remote-plugin-gone", plugin);
     slot?.assigned.delete(plugin);
-    if (pool.isManaged(plugin)) void this.requestDomain(pool.domainOfEntry(plugin));
+    if (pool.isManaged(plugin)) this.background([pool.domainOfEntry(plugin)]);
   }
 
   async run(domain, lane) {
@@ -64,7 +104,7 @@ export class WorkerSync {
       const slot = await pool.pickOrCreateSlot(plugin);
       if (!slot || slot.terminated) continue;
       if (!pool.isManaged(plugin) || slot.domain !== pool.domainOfEntry(plugin)) {
-        void this.request();
+        this.background();
         continue;
       }
       slot.assigned.add(plugin);

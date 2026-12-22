@@ -255,7 +255,7 @@ export async function startHost({
     }
     const syncWorkers = async () => {
       if (!workerPool || waitForOfficialWorkers) return workerPool?.requestSync();
-      void workerPool.requestSync(["official"]);
+      workerPool.syncInBackground(["official"]);
       await workerPool.requestSync(["third-party"]);
     };
     const unreachable = isSubHost && !isWorker ? trackUnreachableSeams(ctx) : null;
@@ -270,7 +270,7 @@ export async function startHost({
     }
     if (workerPool) {
       workerPool.attach({ activeIds: () => entriesForTier("worker"), entryOfId, gate, moves: gate.moves, serviceHub: services, netGateway: http.gateway, lifecycle, logs, rpc, extensions: instances, onClientMessage });
-      for (const event of ["plugin-base/gate", "loader/entry-init", "loader/partial-dispose"]) ctx.on(event, () => void workerPool.requestSync());
+      for (const event of ["plugin-base/gate", "loader/entry-init", "loader/partial-dispose"]) ctx.on(event, () => workerPool.syncInBackground());
     }
     if (isolated) {
       isolated.attach({ activeIds: () => entriesForTier("process"), entryOfId, gate, serviceHub: services, netGateway: http.gateway, lifecycle, logs, rpc, extensions: instances, onClientMessage });
