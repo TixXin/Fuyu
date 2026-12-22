@@ -24,7 +24,6 @@ export const BACKUP_KEYS = [
   "fuyu-screenshot-annotation",
   "fuyu-screenshot-settings",
   "fuyu-save-directory",
-  "fuyu-update-channel",
   "fuyu-update-preferences",
   "fuyu-agent-sounds",
   "fuyu-agent-session-filters",

@@ -14,7 +14,6 @@ export const OPTIONAL_SYNC_GROUPS = [
   "qqMail",
   "screenshotCapture",
   "translationProvider",
-  "updateChannel",
 ] as const;
 
 export type OptionalSyncGroup = (typeof OPTIONAL_SYNC_GROUPS)[number];

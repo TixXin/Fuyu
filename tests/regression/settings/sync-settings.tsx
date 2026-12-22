@@ -172,11 +172,11 @@ try {
   const optDescs = [...optGroup.querySelectorAll<HTMLElement>(".settings-row")].map((el) => el.dataset.searchHint ?? "");
   check(
     !optFold.open
-      && optFold.querySelector("summary")?.textContent === zh.optional.summary(0, 7)
-      && optSwitches.length === 7
+      && optFold.querySelector("summary")?.textContent === zh.optional.summary(0, 6)
+      && optSwitches.length === 6
       && optSwitches.every((input) => !input.checked)
       && optDescs.every((desc) => desc.startsWith("默认关闭：")),
-    "All seven optional groups start off, folded away under a count of how many are on",
+    "All six optional groups start off, folded away under a count of how many are on",
   );
 
   const narrowManage = narrow.querySelector<HTMLButtonElement>(".sync-status__manage")!;
@@ -243,7 +243,7 @@ try {
   const lastConfigCall = [...calls].reverse().find((call) => call.command === "set_sync_config");
   check(
     JSON.stringify(lastConfigCall?.args.optionalGroups) === JSON.stringify(["translationProvider"])
-      && groupByTitle(wide, zh.optional.groupTitle)?.querySelector("summary")?.textContent === zh.optional.summary(1, 7),
+      && groupByTitle(wide, zh.optional.groupTitle)?.querySelector("summary")?.textContent === zh.optional.summary(1, 6),
     "Turning an optional group on sends its id to set_sync_config and updates the folded count",
   );
 

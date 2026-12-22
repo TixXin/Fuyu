@@ -8,7 +8,8 @@ use super::update_runtime::{change, Stage};
 use crate::user_error::UserError;
 use fuyu_kernel::system::update::{
     channel::{channel_endpoints, pick_newest, source_groups},
-    staged::{download_to_disk, DownloadRequest, StageError, StagedPackage},
+    policy::{is_newer, manifest_endpoints, offered_on_channel},
+    staged::{download_to_disk, DownloadRequest, StageError, StagedPackage, MAX_PACKAGE_BYTES},
 };
 
 use serde::Serialize;
@@ -18,6 +19,12 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 pub(super) const CHECK_TIMEOUT: Duration = Duration::from_secs(20);
 pub(super) const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(600);
 const PROGRESS_EVERY: Duration = Duration::from_millis(100);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Purpose {
+    Upgrade,
+    Rollback,
+}
 
 #[derive(Serialize)]
 pub struct UpdateInfo {
@@ -63,13 +70,16 @@ pub(super) fn staged_dir(app: &AppHandle) -> PathBuf {
         .unwrap_or_else(|_| std::env::temp_dir().join("fuyu-updates-staged"))
 }
 
-async fn check_group(app: AppHandle, endpoints: Vec<Url>) -> Result<Option<Update>, String> {
+async fn check_group(app: AppHandle, endpoints: Vec<Url>, channel: String) -> Result<Option<Update>, String> {
     let mut builder = app
         .updater_builder()
         .endpoints(endpoints)
         .map_err(|error| error.to_string())?
         .timeout(CHECK_TIMEOUT)
-        .configure_client(|client| client.connect_timeout(CONNECT_TIMEOUT).read_timeout(READ_TIMEOUT));
+        .configure_client(|client| client.connect_timeout(CONNECT_TIMEOUT).read_timeout(READ_TIMEOUT))
+        .version_comparator(move |current, remote| {
+            offered_on_channel(&channel, &current.to_string(), &remote.version.to_string())
+        });
     if let Some(proxy) = super::updater::proxy_url().map_err(|error| error.to_string())? {
         builder = builder.proxy(proxy);
     }
@@ -82,11 +92,11 @@ async fn check_group(app: AppHandle, endpoints: Vec<Url>) -> Result<Option<Updat
 }
 
 async fn check(app: &AppHandle, channel: &str) -> Result<Option<Update>, String> {
-    let configured = download_mirrors::apply_to_endpoints(&configured_endpoints(app)?, &download_mirrors::current_settings());
+    let configured = manifest_endpoints(&configured_endpoints(app)?);
     let endpoints = channel_endpoints(&configured, channel)?;
     let tasks: Vec<_> = source_groups(endpoints)
         .into_iter()
-        .map(|group| tauri::async_runtime::spawn(check_group(app.clone(), group)))
+        .map(|group| tauri::async_runtime::spawn(check_group(app.clone(), group, channel.to_owned())))
         .collect();
     let mut results = Vec::with_capacity(tasks.len());
     for task in tasks {
@@ -147,12 +157,28 @@ pub async fn updater_check(app: AppHandle, channel: String) -> Result<Option<Upd
     check_channel(&app, &channel).await
 }
 
+fn ensure_upgrade(app: &AppHandle, version: &str) -> Result<(), String> {
+    let current = app.package_info().version.to_string();
+    if is_newer(&current, version) {
+        Ok(())
+    } else {
+        Err(format!(
+            "Fuyu {version} is not newer than the installed {current}. Use Roll back in Settings to install an older version."
+        ))
+    }
+}
+
 pub(super) async fn download(
     app: &AppHandle,
     update: &mut Update,
     on_event: Option<&Channel<DownloadEvent>>,
+    purpose: Purpose,
 ) -> Result<StagedPackage, String> {
-    let config = updater_config(app)?;
+    let mut config = updater_config(app)?;
+    if purpose == Purpose::Upgrade {
+        ensure_upgrade(app, &update.version)?;
+        config.require_signed_version = true;
+    }
     let dir = staged_dir(app);
     let original = update.download_url.clone();
     let mut attempts = Vec::new();
@@ -198,6 +224,7 @@ async fn download_from(
         pubkey: &config.pubkey,
         announced_version: &update.version,
         require_signed_version: config.require_signed_version,
+        max_bytes: MAX_PACKAGE_BYTES,
         headers: &headers,
         timeout: update.timeout,
         proxy,
@@ -267,7 +294,7 @@ pub(super) async fn download_version(
     let task_app = app.clone();
     let result = tauri::async_runtime::spawn(async move {
         let mut update = update;
-        match download(&task_app, &mut update, None).await {
+        match download(&task_app, &mut update, None, Purpose::Upgrade).await {
             Ok(staged) => change(&task_app, |runtime| {
                 runtime.finish_download(update, staged);
                 Ok(())
@@ -308,6 +335,7 @@ async fn install_internal(
     let task_app = app.clone();
     let result = tauri::async_runtime::spawn(async move {
         let result = async {
+            ensure_upgrade(&task_app, &update.version)?;
             let staged = match ready {
                 Some(staged) => {
                     if let Some(channel) = on_event.as_ref() {
@@ -315,7 +343,7 @@ async fn install_internal(
                     }
                     staged
                 }
-                None => download(&task_app, &mut update, on_event.as_ref()).await?,
+                None => download(&task_app, &mut update, on_event.as_ref(), Purpose::Upgrade).await?,
             };
             let _ = change(&task_app, |runtime| {
                 runtime.snapshot.stage = Stage::Installing;

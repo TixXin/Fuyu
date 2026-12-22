@@ -4,7 +4,7 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 
 use super::download_mirrors::{self, CONNECT_TIMEOUT, READ_TIMEOUT};
 use super::update_channel::{
-    configured_endpoints, download, join_error, restart_after_install, CHECK_TIMEOUT, DOWNLOAD_TIMEOUT,
+    configured_endpoints, download, join_error, restart_after_install, Purpose, CHECK_TIMEOUT, DOWNLOAD_TIMEOUT,
 };
 use super::update_runtime::{change, Stage};
 use crate::user_error::UserError;
@@ -66,7 +66,7 @@ pub async fn updater_rollback_prepare(app: AppHandle, target_version: String) ->
             }
         };
         update.timeout = Some(DOWNLOAD_TIMEOUT);
-        match download(&task_app, &mut update, None).await {
+        match download(&task_app, &mut update, None, Purpose::Rollback).await {
             Ok(staged) => change(&task_app, |runtime| {
                 runtime.finish_rollback_prepare(update, staged);
                 Ok(())
