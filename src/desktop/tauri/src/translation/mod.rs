@@ -12,6 +12,7 @@ pub(crate) mod rewrite;
 pub(crate) mod selection;
 #[cfg(windows)]
 mod selection_clipboard;
+mod selection_target;
 #[cfg(test)]
 mod tests;
 
@@ -45,6 +46,7 @@ const DEFAULT_SHORTCUT: &str = "Ctrl+Shift+F";
 const DEFAULT_SELECTION_SHORTCUT: &str = "Ctrl+Alt+T";
 const TRANSLATION_WINDOW_OPENED_EVENT: &str = "translation-window-opened";
 const TRANSLATION_SELECTION_EVENT: &str = "translation-selection";
+const TRANSLATION_SELECTION_BLOCKED_EVENT: &str = "translation-selection-blocked";
 const TRANSLATION_ISLAND_SHORTCUT_EVENT: &str = "translation-island-shortcut";
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
@@ -96,8 +98,14 @@ pub(crate) fn hooks() -> &'static Arc<dyn KernelHooks> {
 fn capture_and_emit_selection() {
     if let Some(app) = APP.get().cloned().filter(|_| is_enabled()) {
         thread::spawn(move || {
-            let text = selection::capture_selection_text().unwrap_or_default();
-            let _ = app.emit(TRANSLATION_SELECTION_EVENT, text);
+            match selection::capture_selection() {
+                selection::Captured::Elevated => {
+                    let _ = app.emit(TRANSLATION_SELECTION_BLOCKED_EVENT, ());
+                }
+                captured => {
+                    let _ = app.emit(TRANSLATION_SELECTION_EVENT, captured.into_text());
+                }
+            }
         });
     }
 }
@@ -194,13 +202,13 @@ fn read_clipboard_text_or_image() -> Result<Option<String>, UserError> {
     if width == 0 || height == 0 {
         return Ok(None);
     }
-    const MAX_SIDE: u32 = 4000;
-    let lines = if width > MAX_SIDE || height > MAX_SIDE {
+    let (fit_width, fit_height) = crate::ocr_language::readable_size(width, height);
+    let lines = if (fit_width, fit_height) != (width, height) {
         let Some(rgba) = image::RgbaImage::from_raw(width, height, image.bytes.into_owned()) else {
             return Ok(None);
         };
         let resized = image::DynamicImage::ImageRgba8(rgba)
-            .resize(MAX_SIDE, MAX_SIDE, image::imageops::FilterType::Triangle)
+            .resize_exact(fit_width, fit_height, image::imageops::FilterType::Triangle)
             .to_rgba8();
         crate::platform::ocr::recognize_words(resized.width(), resized.height(), resized.as_raw())
     } else {

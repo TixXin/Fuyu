@@ -71,28 +71,35 @@ fn the_status_script_keeps_the_text_other_agents_saved() {
     fs::remove_dir_all(&dir).unwrap();
 }
 
-#[test]
-fn the_status_script_still_saves_after_another_hook_was_killed_holding_the_lock() {
-    let dir = app_dir("lock");
-    let name = format!("FocuSD.AgentStatus.test-{}", std::process::id());
+fn private_lock(dir: &Path, test: &str) -> (PathBuf, String) {
+    let name = format!("FocuSD.AgentStatus.test-{test}-{}", std::process::id());
     let script = dir.join(AGENT_STATUS_SCRIPT_FILE_NAME);
     let text = fs::read_to_string(&script).unwrap();
     fs::write(&script, text.replace("\"FocuSD.AgentStatus\"", &format!("\"{name}\""))).unwrap();
-    let hold = |ready: &str, take: &str| {
-        let mut command = Command::new("powershell.exe");
-        command.env("READY", dir.join(ready)).env("LOCK", &name).args([
-            "-NoProfile",
-            "-Command",
-            &format!("$m = New-Object System.Threading.Mutex($false, $env:LOCK); {take}; [IO.File]::WriteAllText($env:READY, ''); Start-Sleep 60"),
-        ]);
-        let child = quiet(&mut command, CREATE_NO_WINDOW).spawn().unwrap();
-        let deadline = Instant::now() + Duration::from_secs(30);
-        while !dir.join(ready).exists() {
-            assert!(Instant::now() < deadline, "{ready} never started");
-            thread::sleep(Duration::from_millis(50));
-        }
-        child
-    };
+    (script, name)
+}
+
+fn hold_lock(dir: &Path, name: &str, ready: &str, take: &str) -> Child {
+    let mut command = Command::new("powershell.exe");
+    command.env("READY", dir.join(ready)).env("LOCK", name).args([
+        "-NoProfile",
+        "-Command",
+        &format!("$m = New-Object System.Threading.Mutex($false, $env:LOCK); {take}; [IO.File]::WriteAllText($env:READY, ''); Start-Sleep 60"),
+    ]);
+    let child = quiet(&mut command, CREATE_NO_WINDOW).spawn().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !dir.join(ready).exists() {
+        assert!(Instant::now() < deadline, "{ready} never started");
+        thread::sleep(Duration::from_millis(50));
+    }
+    child
+}
+
+#[test]
+fn the_status_script_still_saves_after_another_hook_was_killed_holding_the_lock() {
+    let dir = app_dir("lock");
+    let (script, name) = private_lock(&dir, "killed");
+    let hold = |ready: &str, take: &str| hold_lock(&dir, &name, ready, take);
     let mut open = hold("open", "$null");
     let mut owner = hold("owner", "$m.WaitOne() | Out-Null");
     owner.kill().unwrap();
@@ -102,6 +109,39 @@ fn the_status_script_still_saves_after_another_hook_was_killed_holding_the_lock(
     open.wait().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(read_json(&dir.join(AGENT_STATUS_FILE_NAME))["codex"]["phase"], json!("completed"));
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_status_that_cannot_wait_for_the_lock_is_saved_by_the_next_hook() {
+    let dir = app_dir("late");
+    let (script, name) = private_lock(&dir, "late");
+    let status = dir.join(AGENT_STATUS_FILE_NAME);
+    let pending = || fs::read_dir(dir.join("agent-status-pending")).map(|entries| entries.count()).unwrap_or(0);
+    let save = |provider: &str, phase: &str| {
+        let out = powershell(&script, &[provider, phase], CREATE_NO_WINDOW, "");
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    };
+    save("codex", "running");
+    fs::write(dir.join("agent-claudeCode-running.flag"), "").unwrap();
+    let mut owner = hold_lock(&dir, &name, "owner", "$m.WaitOne() | Out-Null");
+    save("codex", "failed");
+    save("codex", "completed");
+    save("claudeCode", "completed");
+    assert_eq!(read_json(&status)["codex"]["phase"], json!("running"));
+    assert_eq!(pending(), 2, "one file for each agent");
+    assert!(!dir.join("agent-claudeCode-running.flag").exists());
+    let shown = super::read_agent_status_in(&dir);
+    assert_eq!(shown.agents["codex"].phase, "completed");
+
+    owner.kill().unwrap();
+    owner.wait().unwrap();
+    save("qwen", "completed");
+    let saved = read_json(&status);
+    for provider in ["codex", "claudeCode", "qwen"] {
+        assert_eq!(saved[provider]["phase"], json!("completed"), "{provider}");
+    }
+    assert_eq!(pending(), 0);
     fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -161,4 +201,39 @@ fn hooks_that_fire_together_each_save_their_input() {
         assert_eq!(saved.len(), 8, "{provider}: {names:?}");
     }
     fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn hooks_run_from_a_folder_named_like_an_environment_variable() {
+    use super::codex_hooks::{agent_running_command, agent_running_command_with, agent_status_command};
+    use super::harness::HookEnv;
+
+    for name in ["a%TEMP%b", "100% %TEMP% c"] {
+        let dir = std::env::temp_dir().join(format!("fuyu-percent-{}", std::process::id())).join(name);
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        install_agent_hook_scripts(&dir).unwrap();
+        let running = dir.join(AGENT_RUNNING_SCRIPT_FILE_NAME);
+        let status = dir.join(AGENT_STATUS_SCRIPT_FILE_NAME);
+        let through_cmd = |command: &str| {
+            let mut shell = Command::new("cmd.exe");
+            shell.raw_arg(format!("/C {command}"));
+            let out = feed(quiet(&mut shell, CREATE_NO_WINDOW).spawn().unwrap(), "{\"session_id\":\"s\"}\r\n").wait_with_output().unwrap();
+            assert!(out.status.success() && out.stderr.is_empty(), "{command}: {out:?}");
+        };
+        through_cmd(&agent_running_command(&running, "codex"));
+        assert!(dir.join("agent-codex-running.flag").is_file(), "{name}");
+        through_cmd(&agent_status_command(&status, "codex", "completed"));
+        assert_eq!(read_json(&dir.join(AGENT_STATUS_FILE_NAME))["codex"]["phase"], json!("completed"), "{name}");
+        through_cmd(&agent_running_command_with(&running, "codex", "notification"));
+        assert_eq!(fs::read_dir(dir.join("agent-notifications")).unwrap().count(), 1, "{name}");
+
+        let config = super::copilot_hooks::hooks_config(&HookEnv { home_dir: &dir, running_script: &running, status_script: &status });
+        let mut shell = Command::new("powershell.exe");
+        shell.args(["-NoProfile", "-Command", config["hooks"]["UserPromptSubmit"][0]["powershell"].as_str().unwrap()]);
+        let out = feed(quiet(&mut shell, CREATE_NO_WINDOW).spawn().unwrap(), "{}\r\n").wait_with_output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert!(dir.join("agent-copilot-running.flag").is_file(), "{name}");
+        fs::remove_dir_all(&dir).unwrap();
+    }
 }

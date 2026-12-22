@@ -396,3 +396,35 @@ fn reminders_of_overdue_todos_and_of_a_finished_day_are_taken_back() {
     assert_eq!(shown(), Vec::<String>::new());
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn todos_that_could_not_be_read_at_the_start_are_opened_and_not_replaced() {
+    let dir = temp_dir("late-todos").expect("create temp dir");
+    let path = dir.join("todos.json");
+    fs::create_dir(&path).expect("a folder cannot be read as a file");
+    let env = KernelEnv::new(
+        Arc::new(RecordedEvents::default()),
+        Arc::new(MemorySettings::new()),
+        Arc::new(OutletRunner::new()),
+        Arc::new(CountingHooks::new(None)),
+    );
+    let kernel = Kernel::headless(dir.clone(), env).expect("create kernel");
+    assert!(kernel.todos().open_or_create("2026-12-13").is_err());
+    fs::remove_dir(&path).expect("clear");
+    let file = json!({
+        "version": 2,
+        "revision": 4,
+        "date": "2026-12-13",
+        "todos": [{ "id": "mine", "title": "mine", "completed": false, "createdAt": 1 }],
+        "scheduled": [],
+        "archives": [],
+        "dailyNote": "",
+        "activeTodoId": null
+    });
+    fs::write(&path, file.to_string()).expect("write todos");
+    let opened = kernel.todos().open_or_create("2026-12-13").expect("open todos");
+    assert_eq!((opened.revision, opened.data.todos.len()), (4, 1));
+    let saved: serde_json::Value = serde_json::from_str(&fs::read_to_string(&path).expect("read")).expect("json");
+    assert_eq!(saved["todos"][0]["title"], "mine");
+    let _ = fs::remove_dir_all(&dir);
+}

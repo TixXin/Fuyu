@@ -69,7 +69,9 @@ fn shared(whitelist: &Whitelist, member: &str, groups: &[String]) -> bool {
 }
 
 pub fn drop_closed(whitelist: &Whitelist, doc: &mut Doc, groups: &[String]) {
-    doc.entries.retain(|id, _| member(id).is_none_or(|member| shared(whitelist, member, groups)));
+    let open = |id: &str| member(id).is_none_or(|member| shared(whitelist, member, groups));
+    doc.entries.retain(|id, _| open(id));
+    doc.tombstones.retain(|id, _| open(id));
 }
 
 fn key_id(key: &str) -> String {
@@ -163,6 +165,8 @@ pub fn to_doc(whitelist: &Whitelist, local: &Local, part: Part, device: &str, gr
             Rule::Whole(Mode::Sync | Mode::FirstMergeOnly | Mode::Optional) => {
                 if let Some(raw) = local.keys.get(key).filter(|raw| raw.is_string()) {
                     doc.put(key_id(key), scrubbed(key, raw), local.meta.keys.get(key).cloned().unwrap_or_else(|| zero(device)));
+                } else if let Some(removed_at) = local.meta.keys.get(key).filter(|stamp| stamp.ms > 0 && !local.keys.contains_key(key)) {
+                    doc.tombstones.insert(key_id(key), removed_at.clone());
                 }
             }
             Rule::Fields { fields } => {
@@ -265,6 +269,18 @@ pub fn apply(whitelist: &Whitelist, local: &Local, merged: &Doc, part: Part, gro
     }
     if part == Part::Presets {
         return next;
+    }
+    for (key, rule) in &whitelist.keys {
+        let id = key_id(key);
+        if !matches!(rule, Rule::Whole(_)) || !shared(whitelist, key, groups) || merged.entries.contains_key(&id) {
+            continue;
+        }
+        if let Some(removed_at) = merged.tombstones.get(&id) {
+            next.keys.remove(key);
+            next.meta.keys.insert(key.clone(), removed_at.clone());
+        } else if !next.keys.contains_key(key) {
+            next.meta.keys.remove(key);
+        }
     }
     for (id, entry) in merged.entries.iter().filter(|(id, _)| member(id).is_none_or(|member| shared(whitelist, member, groups))) {
         if let Some(key) = id.strip_prefix("key:") {

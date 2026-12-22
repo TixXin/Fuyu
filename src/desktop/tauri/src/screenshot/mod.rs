@@ -45,7 +45,7 @@ use crate::user_error::UserError;
 
 pub(crate) use output::is_screenshot_file;
 pub(crate) use output::sanitized_name;
-pub(crate) use pin::{forget as forget_pin, WINDOW_PREFIX as PIN_PREFIX};
+pub(crate) use pin::{forget as forget_pin, set_frame as set_window_frame, WINDOW_PREFIX as PIN_PREFIX};
 pub(crate) use session::WINDOW_PREFIX;
 pub(crate) const PLUGIN_ID: &str = "screenshot";
 const TEXT_EVENT: &str = "screenshot-text";

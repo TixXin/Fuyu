@@ -69,6 +69,6 @@ test("the player heard last is remembered until it leaves", () => {
   const { followPlayed } = sourcePriority;
   assert.equal(followPlayed(null, [live("a"), { ...live("b"), playing: true }], "b"), "b");
   assert.equal(followPlayed("b", [live("a"), live("b")], "b"), "b");
-  assert.equal(followPlayed("b", [], null), "b");
+  assert.equal(followPlayed("b", [], null), null);
   assert.equal(followPlayed("b", [live("a")], "a"), null);
 });

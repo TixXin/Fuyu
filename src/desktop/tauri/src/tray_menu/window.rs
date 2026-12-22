@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
 use super::place::{self, Platform, Rect, Screen};
 use crate::{island::screen, settings_window::open_trace::WindowTrace};
@@ -241,8 +241,7 @@ fn position(app: &AppHandle, window: &WebviewWindow) {
     };
     let width = (size.0 * screen.scale).round().max(1.0) as u32;
     let height = (size.1 * screen.scale).round().max(1.0) as u32;
-    let _ = screen::set_window_size(window, PhysicalSize::new(width, height));
-    let _ = screen::set_window_position(window, PhysicalPosition::new(x as i32, y as i32));
+    let _ = crate::screenshot::set_window_frame(window, (x as i32, y as i32, width, height));
 }
 
 pub(crate) fn resize(app: &AppHandle, width: f64, height: f64) -> Result<(), String> {

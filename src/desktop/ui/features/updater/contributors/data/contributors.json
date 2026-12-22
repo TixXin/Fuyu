@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-21",
+  "generatedAt": "2026-12-22",
   "stats": {
-    "stars": 602,
-    "forks": 12,
+    "stars": 604,
+    "forks": 13,
     "officialPlugins": 28,
-    "totalCommits": 9468,
+    "totalCommits": 9754,
     "totalIssues": 120
   },
   "codeContributors": [
@@ -34,7 +34,7 @@
       "id": "TixXin",
       "login": "TixXin",
       "tier": "maintainer",
-      "commits": 9058,
+      "commits": 9344,
       "issues": 0,
       "firstDate": "2026-11-03",
       "avatar": "gh-TixXin.png",
@@ -388,7 +388,7 @@
     {
       "id": "g-5fbf1ab18618",
       "name": "李斯文",
-      "feedback": 49,
+      "feedback": 50,
       "firstDate": "2026-12-06",
       "avatar": "wx-g-5fbf1ab18618.jpg"
     },
@@ -409,7 +409,7 @@
     {
       "id": "g-2f87ab985f7e",
       "name": "俊",
-      "feedback": 10,
+      "feedback": 12,
       "firstDate": "2026-11-26",
       "avatar": "wx-g-2f87ab985f7e.jpg"
     },
@@ -491,6 +491,13 @@
       "avatar": "wx-g-000e7ef5345f.jpg"
     },
     {
+      "id": "g-38a88bb026c6",
+      "name": "仿生兽医会治好电子羊吗",
+      "feedback": 2,
+      "firstDate": "2026-12-18",
+      "avatar": "wx-g-38a88bb026c6.jpg"
+    },
+    {
       "id": "g-f01e32166883",
       "name": "傻逼",
       "feedback": 2,
@@ -538,13 +545,6 @@
       "feedback": 1,
       "firstDate": "2026-12-01",
       "avatar": "wx-g-9dff40528b51.jpg"
-    },
-    {
-      "id": "g-38a88bb026c6",
-      "name": "仿生兽医会治好电子羊吗",
-      "feedback": 1,
-      "firstDate": "2026-12-18",
-      "avatar": "wx-g-38a88bb026c6.jpg"
     },
     {
       "id": "g-e452d7fd2a94",

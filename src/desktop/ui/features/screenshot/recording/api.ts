@@ -28,7 +28,10 @@ export type RecordingSummary = {
   hardware: boolean;
   systemAudio: boolean;
   microphone: boolean;
+  stopped?: RecordingEarlyStop | null;
 };
+
+export type RecordingEarlyStop = "diskFull" | "displayChanged";
 
 export type RecordingState = {
   phase: "idle" | "countdown" | "recording";
@@ -36,6 +39,7 @@ export type RecordingState = {
   paused: boolean;
   elapsedMs: number;
   sinceMs: number;
+  microphoneMissing?: boolean;
 };
 
 export type RecordingFinished = { summary: RecordingSummary | null; error: unknown };

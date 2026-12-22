@@ -53,7 +53,9 @@ test("a Claude reread replaces only Claude, and an answer asked earlier never co
   assert.equal(shown.readAt, 400);
   assert.equal(withClaudeReread(usages, reread(50)), usages);
   assert.equal(withClaudeReread(usages, null), usages);
-  assert.equal(withClaudeReread({ ...usages, claudeAskedAt: undefined }, reread(200)).readAt, 400, "the request clock is not compared with the wall clock");
+  const unasked = withClaudeReread({ ...usages, claudeAskedAt: undefined }, reread(200));
+  assert.equal(claudeGap(unasked.claude, unasked.readAt), null, "the request clock is not compared with the wall clock");
+  assert.equal(unasked.readAt, 400);
   const off = { ...usages, claude: null, claudeAskedAt: undefined, readAt: 0 };
   assert.equal(withClaudeReread(off, reread(200)), off, "usage that is switched off stays empty");
 });

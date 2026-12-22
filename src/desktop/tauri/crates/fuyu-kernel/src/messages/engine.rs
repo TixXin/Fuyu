@@ -491,6 +491,16 @@ fn failure_notice_signature(source_key: &str, health: &IntegrationHealth) -> Str
     )
 }
 
+pub fn forget_health_entry(
+    entries: &mut BTreeMap<String, HealthNoticeInput>,
+    dismissed: &mut BTreeMap<String, String>,
+    source_key: &str,
+) -> Option<String> {
+    let gone = entries.remove(source_key)?;
+    dismissed.remove(source_key)?;
+    Some(health_reminder_id(gone.section, source_key))
+}
+
 pub fn evaluate_health_notices(
     entries: &[HealthNoticeInput],
     now_ms: i64,

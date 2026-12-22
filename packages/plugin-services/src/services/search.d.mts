@@ -60,7 +60,8 @@ export type SearchMethods = {
   /** Leaves clipboard entries out unless the calling plugin declares `clipboard:read` and the user has granted it. */
   catalog(params?: { locale?: SearchLocale }): { sources: SearchSourceInfo[]; items: SearchCatalogItem[] };
   query(params: { seq: number; text: string; source?: string; locale?: SearchLocale }): { seq: number; items: SearchQueryItem[]; pending: string[] };
-  run(params: { source: string; id: string; text?: string; locale?: SearchLocale }): SearchRunResult;
+  /** `title` (from Fuyu 0.4.0-beta.2; older Fuyu ignores it) lets a pinned result run after Fuyu forgot it: a source with `search` is asked for that title once more. */
+  run(params: { source: string; id: string; title?: string; text?: string; locale?: SearchLocale }): SearchRunResult;
 };
 
 export type SearchEvents = {

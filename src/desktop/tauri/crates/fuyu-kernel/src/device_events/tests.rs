@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use super::tracker::{AudioKind, DeviceAlert, Output, OutputTracker, PowerTracker, BATTERY_WAIT_POLLS};
+use super::tracker::{AudioKind, DeviceAlert, Output, OutputCache, OutputTracker, PowerTracker, BATTERY_WAIT_POLLS};
 
 fn output(id: &str, form_factor: u32, enumerator: &str, device: &str) -> Output {
     Output::classify(id.into(), format!("name {id}"), form_factor, enumerator, Some(device.into())).expect("announced")
@@ -27,6 +27,22 @@ fn what_is_there_at_the_start_is_not_news() {
     let mut tracker = OutputTracker::default();
     assert!(tracker.update(vec![output("a", 3, "USB", "x")], &HashMap::new()).is_empty());
     assert!(tracker.update(vec![output("a", 3, "USB", "x")], &HashMap::new()).is_empty());
+}
+
+#[test]
+fn a_failed_reading_does_not_unplug_the_headphones() {
+    for epoch in [None, Some(2)] {
+        let mut cache = OutputCache::default();
+        assert_eq!(cache.read(epoch.map(|_| 1), || None), None, "nothing is known before the first reading");
+        let mut tracker = OutputTracker::default();
+        let there = vec![output("a", 3, "USB", "x")];
+        tracker.update(cache.read(epoch.map(|_| 1), || Some(there.clone())).unwrap(), &HashMap::new());
+        assert!(tracker.update(cache.read(epoch, || None).unwrap(), &HashMap::new()).is_empty());
+        let mut asked = false;
+        let gone = cache.read(epoch, || { asked = true; Some(Vec::new()) });
+        assert!(asked, "a failed reading is taken again");
+        assert_eq!(tracker.update(gone.unwrap(), &HashMap::new()).len(), 1);
+    }
 }
 
 #[test]
@@ -438,9 +454,9 @@ fn battery_only_watcher_parks_when_idle_and_polls_at_battery_interval_when_obser
             self.intervals
         }
 
-        fn read_outputs(&mut self) -> Vec<Output> {
+        fn read_outputs(&mut self) -> Option<Vec<Output>> {
             self.output_reads.fetch_add(1, Ordering::SeqCst);
-            Vec::new()
+            Some(Vec::new())
         }
 
         fn read_batteries(&mut self) -> HashMap<String, u8> {

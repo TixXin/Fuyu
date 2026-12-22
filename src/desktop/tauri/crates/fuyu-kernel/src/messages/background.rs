@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     engine::{
-        evaluate_health_notices, format_health_reminder, im_source_label, mail_web_url,
+        evaluate_health_notices, forget_health_entry, format_health_reminder, im_source_label, mail_web_url,
         merged_auto_clear, otp_copy_enabled, parse_mail_accounts, parse_wechat_watch_contacts,
         ActionEffect, DeliveryPolicy, EngineOutput, HealthNoticeInput, HealthSection,
         IncomingMessage, LockScreenPreview, MessageEngine, MessageOpenTarget, MessageSourceKind,
@@ -182,16 +182,23 @@ fn flush_health(state: &mut Hub) -> (Vec<crate::reminders::Reminder>, Vec<String
 
 fn update_health_entry(source_key: String, entry: Option<HealthNoticeInput>) {
     let (push, dismiss, to_save) = {
-        let mut state = lock();
+        let mut guard = lock();
+        let state = &mut *guard;
+        let mut forgotten = None;
         match entry {
             Some(item) => {
                 state.health_entries.insert(source_key, item);
             }
             None => {
-                state.health_entries.remove(&source_key);
+                forgotten = forget_health_entry(&mut state.health_entries, &mut state.persisted.health_dismissed, &source_key);
             }
         }
-        flush_health(&mut state)
+        let (push, mut dismiss, mut to_save) = flush_health(state);
+        if let Some(id) = forgotten {
+            dismiss.push(id);
+            to_save = state.home.clone().map(|home| (home, state.persisted.clone()));
+        }
+        (push, dismiss, to_save)
     };
     apply_output(EngineOutput { push, dismiss });
     if let Some((home, saved)) = to_save {

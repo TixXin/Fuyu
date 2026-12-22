@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { startHost } from "@fuyu/plugin-base/host";
 import { createTimerClock } from "../../../src/desktop/ui/features/timer/host/clock.mjs";
-import { openTimersFile } from "../../../src/desktop/ui/features/timer/host/dataFile.mjs";
 import { isFinished, newCountdown, newStopwatch, elapsedOf, paused, remainingOf } from "../../../src/desktop/ui/features/timer/timers.ts";
 
 const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
@@ -203,19 +202,30 @@ test("a good file is read as before and leaves nothing behind", async () => {
   assert.deepEqual(place.kept(), []);
 });
 
-test("a file that cannot be read is left alone, and kept when something has to be saved", () => {
-  const withCopy = space({ "timers.json.bak": saved("copy") });
-  mkdirSync(join(withCopy.data, "timers.json"));
-  const first = openTimersFile(pathToFileURL(join(withCopy.data, "timers.json"))).load();
-  assert.deepEqual([first.timers.map((timer) => timer.id), first.restored, first.kept], [["copy"], true, null]);
-  assert.deepEqual(withCopy.kept(), []);
+for (const copy of [false, true]) test(`timers that cannot be read are not replaced, and join the new ones within a minute${copy ? ", also with a copy" : ""}`, async (t) => {
+  const real = globalThis.setTimeout;
+  const minutely = [];
+  globalThis.setTimeout = (run, ms, ...args) => {
+    if (ms === MINUTE) minutely.push(run);
+    return real(run, ms, ...args);
+  };
+  t.after(() => {
+    globalThis.setTimeout = real;
+  });
+  const timers = (...names) => `${JSON.stringify({ version: 1, timers: names.map((name) => newCountdown(name, HOUR, realNow())) })}\n`;
+  const place = space(copy ? { "timers.json.bak": timers("seen") } : {});
+  const file = join(place.data, "timers.json");
+  mkdirSync(file);
+  const host = await open(place.dir);
+  assert.deepEqual(await ids(host), copy ? ["seen"] : []);
+  const { timer } = await host.call("start", { kind: "stopwatch" });
+  if (copy) await host.call("remove", { id: "seen" });
+  assert.deepEqual([place.kept(), readdirSync(file)], [[], []]);
 
-  const alone = space();
-  mkdirSync(join(alone.data, "timers.json"));
-  const file = openTimersFile(pathToFileURL(join(alone.data, "timers.json")), () => START);
-  assert.deepEqual(file.load().timers, []);
-  assert.deepEqual(alone.kept(), []);
-  file.save([newStopwatch("new", START)]);
-  assert.deepEqual(alone.kept(), [`timers.json.bad-${START}`]);
-  assert.equal(JSON.parse(alone.read()).timers[0].id, "new");
+  renameSync(file, join(place.data, "elsewhere"));
+  writeFileSync(file, copy ? timers("seen", "missed") : timers("missed"));
+  minutely.splice(0).forEach((run) => run());
+  assert.deepEqual(host.changed.at(-1).map((entry) => entry.id), [timer.id, "missed"]);
+  assert.deepEqual(JSON.parse(place.read()).timers.map((entry) => entry.id), [timer.id, "missed"]);
+  assert.deepEqual(place.kept(), []);
 });

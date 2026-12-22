@@ -207,6 +207,19 @@ test("a sync only touches what changed on the other computer", async () => {
   assert.equal(machine.synced(), fingerprint(home.keys()));
 });
 
+test("a setting put back to its default on the other computer goes back here too", async () => {
+  const LAYOUT = "fuyu-collapsed-items";
+  const PAGES = "fuyu-island-pages";
+  const { store, home, windows: [window] } = await running({ [SETTINGS]: text({ opacity: 90 }), [LAYOUT]: text({ order: ["music"] }), [PAGES]: text({ order: ["todo"] }) });
+  window.write(PAGES, { order: ["calendar"] });
+  await home.save([{ key: LAYOUT, before: text({ order: ["music"] }), after: null }], false);
+  await window.client.onApplied({ keys: {}, previous: {}, removed: [LAYOUT, PAGES, "not-a-setting"] });
+  assert.equal(store.has(LAYOUT), false);
+  assert.equal(store.get(PAGES), text({ order: ["calendar"] }));
+  await window.elapse();
+  assert.equal(LAYOUT in home.keys(), false);
+});
+
 test("without a copy of the original nothing is overwritten on either side, and it is tried again", async () => {
   const store = new Map([[SETTINGS, text({ opacity: 33 })]]);
   const home = kernel({ [SETTINGS]: text({ opacity: 90 }) });

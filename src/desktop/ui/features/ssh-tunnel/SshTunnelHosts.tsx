@@ -23,8 +23,8 @@ export function SshTunnelHosts() {
         <HostRow
           key={entry.host}
           entry={entry}
-          checking={tunnels.checking === entry.host}
-          question={tunnels.taken?.host === entry.host ? tunnels.taken : null}
+          checking={tunnels.checking.includes(entry.host)}
+          question={tunnels.taken.find((question) => question.host === entry.host) ?? null}
           onToggle={(on, port) => tunnels.toggle(entry, on, port)}
           onPort={(port) => tunnels.setPort(entry, port)}
           onAnswer={tunnels.answer}
@@ -47,7 +47,7 @@ function HostRow({
   question: TakenPort | null;
   onToggle: (on: boolean, port: number | null) => void;
   onPort: (port: number | null) => void;
-  onAnswer: (yes: boolean) => void;
+  onAnswer: (question: TakenPort, yes: boolean) => void;
 }) {
   const text = useTranslation().settings.plugins;
   const t = text.sshTunnel;
@@ -59,6 +59,11 @@ function HostRow({
     const port = parseRemotePort(field.current?.value ?? "");
     setInvalid(port === "invalid");
     if (port !== "invalid") then(port);
+  };
+  const toggle = (on: boolean) => {
+    if (on) return typed((port) => onToggle(true, port));
+    const port = parseRemotePort(field.current?.value ?? "");
+    onToggle(false, port === "invalid" ? entry.remotePort : port);
   };
   const state = checking
     ? t.checking
@@ -91,17 +96,17 @@ function HostRow({
           onBlur={() => typed(onPort)}
           onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
         />
-        <SettingsSwitch id={id} checked={entry.enabled} onChange={(on) => typed((port) => onToggle(on, port))} />
+        <SettingsSwitch id={id} checked={entry.enabled} onChange={toggle} />
       </div>
       <p className={`ssh-tunnel__state ssh-tunnel__state--${checking ? "connecting" : entry.state}`}>
         {invalid ? t.portInvalid : state}
         {entry.state === "error" && entry.error ? <span className="ssh-tunnel__reason">{entry.error}</span> : null}
       </p>
-      {asked !== null ? (
+      {question !== null && asked !== null ? (
         <div className="ssh-tunnel__confirm" role="alertdialog" aria-label={asked}>
           <span>{asked}</span>
-          <SettingsLinkButton onClick={() => onAnswer(true)}>{t.yes}</SettingsLinkButton>
-          <SettingsLinkButton onClick={() => onAnswer(false)}>{t.no}</SettingsLinkButton>
+          <SettingsLinkButton onClick={() => onAnswer(question, true)}>{t.yes}</SettingsLinkButton>
+          <SettingsLinkButton onClick={() => onAnswer(question, false)}>{t.no}</SettingsLinkButton>
         </div>
       ) : null}
       {line ? (

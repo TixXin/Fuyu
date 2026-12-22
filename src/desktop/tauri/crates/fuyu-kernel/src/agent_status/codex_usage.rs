@@ -1,5 +1,4 @@
 use std::{
-    env,
     fs::{self, File},
     io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
@@ -21,7 +20,7 @@ const MONTH_MINUTES: i64 = 10 * 24 * 60;
 pub fn codex_home(home_dir: &Path) -> PathBuf {
     super::config_dirs::override_for(super::codex::PROVIDER)
         .or_else(|| {
-            env::var_os("CODEX_HOME")
+            super::config_dirs::process_env("CODEX_HOME")
                 .map(PathBuf::from)
                 .filter(|dir| dir.is_absolute())
         })

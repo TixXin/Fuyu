@@ -141,11 +141,11 @@ pub fn set_media_volume_in(
     service::set_volume(level)
 }
 
-pub fn read_source_app_in(builtins: &BuiltinRegistry, source: &str) -> MediaSourceApp {
+pub fn read_source_app_in(builtins: &BuiltinRegistry, source: &str, with_icon: bool) -> MediaSourceApp {
     if !is_enabled_in(builtins) {
         return MediaSourceApp::default();
     }
-    source_app::describe(source)
+    source_app::describe(source, with_icon)
 }
 
 pub fn is_source_frontmost_in(builtins: &BuiltinRegistry, source: &str) -> bool {

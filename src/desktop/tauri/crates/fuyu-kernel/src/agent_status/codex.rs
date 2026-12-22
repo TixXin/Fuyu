@@ -58,7 +58,13 @@ fn install(env: &HookEnv) -> Result<(), String> {
 }
 
 fn uninstall(env: &HookEnv) -> Result<(), String> {
-    uninstall_codex_status_hooks(&config_path(env.home_dir))
+    let config = config_path(env.home_dir);
+    let had_config = config.exists();
+    uninstall_codex_status_hooks(&config)?;
+    if had_config && !config.exists() {
+        super::uninstall::remove_empty_dirs(&env.home_dir.join(".codex"), env.home_dir);
+    }
+    Ok(())
 }
 
 fn hooks_state(env: &HookEnv) -> HookInstallState {

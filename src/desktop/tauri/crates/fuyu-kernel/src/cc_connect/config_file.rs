@@ -102,10 +102,14 @@ pub fn project_block(project: &NewProject, today: &str) -> String {
     block
 }
 
+fn trimmed_lines(text: &str) -> impl Iterator<Item = &str> {
+    text.trim_start_matches('\u{feff}').lines().map(str::trim)
+}
+
 pub fn project_names(text: &str) -> Vec<String> {
     let mut names = Vec::new();
     let mut in_project = false;
-    for line in text.lines().map(str::trim) {
+    for line in trimmed_lines(text) {
         if line.starts_with('[') {
             in_project = line == "[[projects]]";
             continue;
@@ -127,7 +131,7 @@ pub fn project_agents(text: &str) -> BTreeMap<String, String> {
     let mut agents = BTreeMap::new();
     let mut section = "";
     let mut project: Option<String> = None;
-    for line in text.lines().map(str::trim) {
+    for line in trimmed_lines(text) {
         if line.starts_with('[') {
             section = line;
             if line == "[[projects]]" {
@@ -274,6 +278,9 @@ mod tests {
     fn project_names_are_the_first_name_under_each_project() {
         let text = "[log]\nname = \"no\"\n[[projects]]\nname = \"a\" # mine\n[projects.agent]\nname = \"x\"\n[[projects]]\n  name='b'\n";
         assert_eq!(project_names(text), ["a", "b"]);
+        let saved_by_notepad = "\u{feff}[[projects]]\r\nname = \"pc\"\r\n[projects.agent]\r\ntype = \"codex\"\r\n";
+        assert_eq!(project_names(saved_by_notepad), ["pc"]);
+        assert_eq!(project_agents(saved_by_notepad).get("pc").map(String::as_str), Some("codex"));
     }
 
     #[test]
@@ -296,6 +303,16 @@ mod tests {
         assert!(both.starts_with(first.trim_end()));
         assert_eq!(project_names(&both), ["a", "b"]);
         assert!(add_project(&path, &telegram("b", work, "1"), "2026-11-09", "3").is_err());
+
+        fs::write(dir.join("config.toml.bak"), "mine").unwrap();
+        for (name, stamp) in [("c", "4"), ("d", "5"), ("e", "6"), ("f", "7")] {
+            add_project(&path, &telegram(name, work, "1"), "2026-11-09", stamp).unwrap();
+        }
+        let mut kept: Vec<String> = fs::read_dir(&dir).unwrap().flatten().map(|entry| entry.file_name().to_string_lossy().into_owned()).collect();
+        kept.sort();
+        assert_eq!(kept, ["config.toml", "config.toml.bak", "config.toml.bak-fuyu-6", "config.toml.bak-fuyu-7"]);
+        assert_eq!(fs::read_to_string(dir.join("config.toml.bak")).unwrap(), "mine");
+        assert_eq!(project_names(&fs::read_to_string(dir.join("config.toml.bak-fuyu-7")).unwrap()), ["a", "b", "c", "d", "e"]);
 
         restore(&path, had.as_deref()).unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), first);

@@ -4,6 +4,7 @@ import { listenIslandEntry } from "../../lib/island-entry/api.ts";
 
 export const TRANSLATION_WINDOW_OPENED_EVENT = "translation-window-opened";
 export const TRANSLATION_SELECTION_EVENT = "translation-selection";
+export const TRANSLATION_SELECTION_BLOCKED_EVENT = "translation-selection-blocked";
 export const TRANSLATION_ISLAND_SHORTCUT_EVENT = "translation-island-shortcut";
 
 export function setTranslationTarget(island: boolean) {
@@ -44,6 +45,10 @@ export function presentTranslationWindow() {
 
 export function listenTranslationSelection(handler: EventCallback<string>) {
   return listen<string>(TRANSLATION_SELECTION_EVENT, handler);
+}
+
+export function listenTranslationSelectionBlocked(handler: () => void) {
+  return listen(TRANSLATION_SELECTION_BLOCKED_EVENT, () => handler());
 }
 
 export function listenTranslationIslandShortcut(handler: () => void) {

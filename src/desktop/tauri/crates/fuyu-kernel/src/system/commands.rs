@@ -123,6 +123,11 @@ pub fn register(table: &mut CommandTable, home: PathBuf) -> Result<(), String> {
     let list_home = home.clone();
     table.register_typed("update_backup_list", move |_: EmptyParams, _| Ok(backup_store::list(&list_home)))?;
 
+    let cancel_home = home.clone();
+    table.register_typed("update_backup_cancel_restore", move |_: EmptyParams, _| {
+        backup_store::cancel_restore(&cancel_home).map_err(CommandError::from)
+    })?;
+
     table.register_typed("update_backup_restore", move |params: RestoreBackupParams, _| {
         backup_store::prepare_restore(&home, &params.id).map_err(CommandError::from)
     })?;

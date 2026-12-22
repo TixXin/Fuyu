@@ -42,6 +42,8 @@ export function useMail(canPreview: boolean) {
   const { closeReader, readerAccount, readMail: openInReader, prefetchMail, clearAccountPrefetch } = reader;
   const readerAccountRef = useRef(readerAccount);
   readerAccountRef.current = readerAccount;
+  const openMailRef = useRef(reader.selectedMail);
+  openMailRef.current = reader.selectedMail;
 
   const onSnapshot = useCallback((next: MailSnapshot) => {
     if (previewRef.current?.email === next.email && (!next.enabled || next.status !== "connected")) clearPreview();
@@ -109,11 +111,12 @@ export function useMail(canPreview: boolean) {
     const account = readerAccount;
     const message = reader.selectedMail;
     if (!account || !message) return;
+    const stillOpen = () => readerAccountRef.current === account && openMailRef.current?.id === message.id;
     try {
       const draft = await getMailReply(account, message.id);
-      setCompose({ account, draft: { ...draft, replyTo: message.id } });
+      if (stillOpen()) setCompose({ account, draft: { ...draft, replyTo: message.id } });
     } catch (error) {
-      setActionError(errorText(error));
+      if (stillOpen()) setActionError(errorText(error));
     }
   }, [reader.selectedMail, readerAccount, setActionError, errorText]);
   const closeCompose = useCallback(() => setCompose(null), []);

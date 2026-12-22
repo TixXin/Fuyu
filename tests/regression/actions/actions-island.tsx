@@ -11,6 +11,7 @@ import { ActionsPageView } from "../../../src/desktop/ui/features/actions/island
 import { ActionsWidget } from "../../../src/desktop/ui/features/actions/island/ActionsWidget";
 import { togglePlace, usePicks } from "../../../src/desktop/ui/features/actions/island/picksStore";
 import { useActionRuns } from "../../../src/desktop/ui/features/actions/island/useActionRuns";
+import { useIslandEntries } from "../../../src/desktop/ui/features/actions/island/useIslandEntries";
 
 const KEYS = [LOCALE_STORAGE_KEY, "fuyu-actions", "fuyu-actions-island"];
 const saved = KEYS.map((key) => [key, localStorage.getItem(key)] as const);
@@ -75,8 +76,12 @@ async function run(call: ActionRunParams): Promise<ActionRunResult> {
   return result;
 }
 
+let stateUnreadable = false;
 const impl = {
-  list: async () => ({ actions: ENTRIES, broken: [] }),
+  list: async () => {
+    if (stateUnreadable) throw Object.assign(new Error("unreadable"), { code: "state-unreadable" });
+    return { actions: ENTRIES, broken: [] };
+  },
   get: async () => ENTRIES[0],
   save: async () => ENTRIES[0],
   remove: async () => ({ removed: true }),
@@ -110,13 +115,14 @@ const switches: Record<string, (locale: LocaleCode) => void> = {};
 function Harness({ frame }: { frame: string }) {
   const island = useActionRuns(() => opened.push(frame));
   const picks = usePicks();
+  const { entries, unreadable } = useIslandEntries(true);
   const { setLocale } = useLocale();
   useEffect(() => { switches[frame] = setLocale; }, [frame, setLocale]);
   const notice = { running: island.running, card: island.card, onOpen: island.openPage, onCancel: island.cancel, onClose: island.dismissCard, onSettings: (target: string) => settings.push(target), hold: island.holdCard, release: island.releaseCard };
   return (
     <>
       <div className="notice-row"><ActionNotice {...notice} /><ActionNoticeActions {...notice} /></div>
-      <section className="island"><ActionsPageView island={island} entries={ENTRIES} picks={picks} onToggle={(place, id) => void togglePlace(place, id)} onSettings={(target) => settings.push(target)} /></section>
+      <section className="island"><ActionsPageView island={island} entries={entries} unreadable={unreadable} picks={picks} onToggle={(place, id) => void togglePlace(place, id)} onSettings={(target) => settings.push(target)} /></section>
       <div className="widget"><ActionsWidget size="m" width={248} height={120} onRun={island.start} onManage={island.openPage} /></div>
     </>
   );
@@ -163,6 +169,13 @@ const emit = (event: Parameters<typeof provider.emit<"run">>[1]) => act(async ()
 try {
   check(await until(() => $$(".actions-page__row").length === 5), "动作页列出能放到岛上的动作");
   check(text(".actions-widget__empty") === "还没选动作" && !!button("选动作"), "面板组件没选动作时提示去选");
+
+  stateUnreadable = true;
+  await act(async () => { provider.emit("changed", { ids: [] }); await sleep(20); });
+  check(await until(() => text(".actions-page__empty") === "暂时读不到动作的确认和设置，过一分钟再试") && $$(".actions-page__row").length === 0, "读不到动作状态时说明原因，不说成没有动作");
+  stateUnreadable = false;
+  await act(async () => { provider.emit("changed", { ids: [] }); await sleep(20); });
+  check(await until(() => $$(".actions-page__row").length === 5 && !$(".actions-page__empty")), "能读了自己恢复");
 
   await click(row("翻译成外语")?.querySelector(".actions-page__run"));
   check(await until(() => !!$(".action-prompt[data-kind='params']")), "有参数的动作先弹参数表单");

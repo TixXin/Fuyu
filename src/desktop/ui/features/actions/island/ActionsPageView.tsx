@@ -14,12 +14,13 @@ import "./ActionsIsland.css";
 export type ActionsPageViewProps = {
   island: Pick<ActionsIsland, "prompt" | "running" | "card" | "submitting" | "secretFailed" | "start" | "answerParams" | "answerSecrets" | "confirm" | "dismissPrompt" | "cancel" | "dismissCard">;
   entries: readonly ActionEntry[] | null;
+  unreadable?: boolean;
   picks: IslandPicks;
   onToggle: (place: keyof IslandPicks, id: string) => void;
   onSettings: (target: SettingsTarget) => void;
 };
 
-export function ActionsPageView({ island, entries, picks, onToggle, onSettings }: ActionsPageViewProps) {
+export function ActionsPageView({ island, entries, unreadable = false, picks, onToggle, onSettings }: ActionsPageViewProps) {
   const t = useTranslation().actions;
   const lang = langOf(useLocale().locale);
   const { prompt, running } = island;
@@ -46,6 +47,7 @@ export function ActionsPageView({ island, entries, picks, onToggle, onSettings }
           <span>{t.list.title}</span>
           <span className="actions-page__count">{t.list.count(picks.dock.length, DOCK_MAX)}</span>
         </header>
+        {unreadable && <p className="actions-page__empty" role="status">{t.error.codes["state-unreadable"]}</p>}
         {entries !== null && entries.length === 0 && <p className="actions-page__empty">{t.list.empty}</p>}
         {entries?.map((entry) => {
           const title = titleOf(entry.doc, lang, entry.id);

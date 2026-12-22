@@ -207,9 +207,7 @@ fn all_harnesses_uninstall_cleanly_while_keeping_user_configs() {
         serde_json::from_str(&fs::read_to_string(home.join(".qwen/settings.json")).unwrap()).unwrap();
     assert_eq!(qwen_json, json!({"vim": true}));
 
-    let trae_json: Value =
-        serde_json::from_str(&fs::read_to_string(home.join(".trae/hooks.json")).unwrap()).unwrap();
-    assert_eq!(trae_json, json!({"version": 1}));
+    assert!(!home.join(".trae/hooks.json").exists());
     let trae_cn_json: Value =
         serde_json::from_str(&fs::read_to_string(home.join(".trae-cn/hooks.json")).unwrap()).unwrap();
     assert_eq!(
@@ -274,7 +272,8 @@ fn zcode_and_droid_hooks_json_preserve_extra_user_keys() {
     (zcode_hooks.uninstall)(&env).unwrap();
     let zcode_after: Value =
         serde_json::from_str(&fs::read_to_string(home.join(".zcode/cli/config.json")).unwrap()).unwrap();
-    assert_eq!(zcode_after, json!({"hooks": {"enabled": true, "timeoutMs": 60000}}));
+    assert_eq!(zcode_after, json!({"hooks": {"enabled": false, "timeoutMs": 60000}}));
+    assert!(!app_dir.join(crate::agent_status::zcode::SWITCH_FILE_NAME).exists());
 
     fs::create_dir_all(home.join(".factory")).unwrap();
     fs::write(
@@ -307,7 +306,7 @@ fn dsh_uninstall_removes_fuyu_entry_from_custom_and_profile_patches() {
     let dsh_home = home.join(".dsh");
     let profile = dsh_home.join("profiles/dev");
     fs::create_dir_all(&profile).unwrap();
-    let custom = "- id: session-title\n  config:\n    maxTitleBytes: 120\n";
+    let custom = "- id: session-title\r\n  config:\n    maxTitleBytes: 120\n\n\n";
     fs::write(dsh_home.join("cordis.patch.yml"), custom).unwrap();
 
     crate::agent_status::dsh_hooks::install_hooks(&env).unwrap();
@@ -320,7 +319,7 @@ fn dsh_uninstall_removes_fuyu_entry_from_custom_and_profile_patches() {
     .unwrap();
     fs::write(
         profile.join("package.json"),
-        r#"{"dsh":{"profile":{"bundles":["keep-pkg","@fuyu/dsh-plugin"]}}}"#,
+        "{\r\n  \"name\": \"mine\",\r\n  \"dsh\": { \"profile\": { \"bundles\": [\"keep-pkg\", \"@fuyu/dsh-plugin\"] } }\r\n}\r\n",
     )
     .unwrap();
     assert_eq!(crate::agent_status::dsh_hooks::hooks_state(&env), HookInstallState::Current);
@@ -332,8 +331,10 @@ fn dsh_uninstall_removes_fuyu_entry_from_custom_and_profile_patches() {
         fs::read_to_string(profile.join("cordis.patch.yml")).unwrap(),
         "- insert:\n    - id: other-plugin\n      name: \"other\"\n"
     );
-    let manifest: Value = serde_json::from_str(&fs::read_to_string(profile.join("package.json")).unwrap()).unwrap();
-    assert_eq!(manifest["dsh"]["profile"]["bundles"], json!(["keep-pkg"]));
+    assert_eq!(
+        fs::read_to_string(profile.join("package.json")).unwrap(),
+        "{\r\n  \"name\": \"mine\",\r\n  \"dsh\": { \"profile\": { \"bundles\": [\"keep-pkg\"] } }\r\n}\r\n"
+    );
 
     fs::remove_dir_all(&root).unwrap();
 }
@@ -404,7 +405,7 @@ fn app_uninstall_keeps_recovery_marker_and_restores_on_reinstall() {
 
     assert!(!running.exists() && !status.exists());
     assert!(!reply_marker::is_installed_in(&home));
-    assert!(!home.join(".grok/rules/fuyu-island.md").exists());
+    assert!(!home.join(".grok/rules").exists());
     assert!(!home.join(".claude/rules/fuyu-reply-marker.md").exists());
     assert_eq!(fs::read_to_string(home.join(".claude/CLAUDE.md")).unwrap(), "# User note\n");
     let marker: Value =

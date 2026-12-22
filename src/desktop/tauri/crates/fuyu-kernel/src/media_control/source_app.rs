@@ -99,15 +99,16 @@ fn app_name(_path: &str) -> Option<String> {
     None
 }
 
-pub fn describe(source: &str) -> MediaSourceApp {
+pub fn describe(source: &str, with_icon: bool) -> MediaSourceApp {
     let source = source.trim();
-    if source.is_empty() {
+    if source.is_empty() || !(with_icon || cfg!(target_os = "macos")) {
         return MediaSourceApp::default();
     }
     let Some(path) = app_path(source) else {
         return MediaSourceApp::default();
     };
-    MediaSourceApp { icon: host_icon::icon_data_url(&path), name: app_name(&path) }
+    let icon = if with_icon { host_icon::icon_data_url(&path) } else { None };
+    MediaSourceApp { icon, name: app_name(&path) }
 }
 
 #[cfg(test)]

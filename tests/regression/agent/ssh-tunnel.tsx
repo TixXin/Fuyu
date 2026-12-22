@@ -29,6 +29,8 @@ let hosts: SshTunnelHost[] = [
 ];
 const takenPorts = new Set([10089]);
 const uncheckablePort = 40404;
+const slowChecks = new Map<string, (taken: boolean) => void>();
+let slow = false;
 let proxy: SshTunnelProxy | null = { port: 7897, found: "clashVerge", listening: true };
 const builtin = { id: "ssh-tunnel", kind: "builtin", enabled: true, background: [{ name: "tunnels", registered: true, running: true }], config: {} as Record<string, unknown> };
 const calls: { command: string; args: Record<string, unknown> }[] = [];
@@ -46,6 +48,7 @@ mockIPC((command, payload) => {
     case "get_ssh_tunnels": return hosts;
     case "get_ssh_tunnel_proxy": return proxy;
     case "check_ssh_tunnel_port":
+      if (slow) return new Promise<boolean>((answered) => { slowChecks.set(String(args.host), answered); });
       if (args.remotePort === uncheckablePort) throw "Neither ss nor netstat runs on the server";
       return takenPorts.has(args.remotePort as number);
     case "set_ssh_tunnel": {
@@ -152,6 +155,38 @@ try {
     "A port the server could not check asks too, and says why");
   await answer("否");
   check(!dialog() && lastSet()?.host === "a6" && lastSet()?.enabled === false && lastSet()?.remotePort === uncheckablePort, "No there leaves the host off");
+
+  const hostsBefore = hosts;
+  await typePort("gpu", "80");
+  await flip("gpu");
+  check(lastSet()?.host === "gpu" && lastSet()?.enabled === false && lastSet()?.remotePort === 37897,
+    "A host can be switched off while the port field holds a port that is refused");
+
+  slow = true;
+  const answerCheck = async (host: string, taken: boolean) => { await act(async () => { slowChecks.get(host)!(taken); }); await settle(); };
+  const switchedOn = (host: string) => calls.filter((call) => call.command === "set_ssh_tunnel" && call.args.host === host && call.args.enabled).length;
+  const checkingText = "正在检查";
+  await typePort("nas", "30090");
+  check(state("nas").includes(checkingText), "A changed port is checked on the server first");
+  await flip("nas");
+  const nasBefore = switchedOn("nas");
+  await answerCheck("nas", false);
+  check(switchedOn("nas") === nasBefore && !row("nas").querySelector<HTMLInputElement>("[role='switch']")!.checked,
+    "Switching a host off while its port is checked keeps it off once the check answers");
+
+  await flip("a6");
+  await flip("nas");
+  check(state("a6").includes(checkingText) && state("nas").includes(checkingText), "Two hosts checked at the same time both say so");
+  await answerCheck("a6", true);
+  await answerCheck("nas", true);
+  check(row("a6").querySelector("[role='alertdialog']") && row("nas").querySelector("[role='alertdialog']"), "Each host whose port is taken keeps its own question");
+  await answer("否");
+  await answer("否");
+  check(!dialog(), "Both questions can be answered");
+  slow = false;
+  await typePort("gpu", "37897");
+  hosts = hostsBefore;
+  await until(() => state("gpu") === "端口被占用，等待中", 4000);
 
   document.documentElement.dataset.testResult = "passed";
 } catch (error) {

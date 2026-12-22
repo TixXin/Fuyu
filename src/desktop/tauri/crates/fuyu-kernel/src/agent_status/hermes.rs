@@ -9,6 +9,7 @@ use std::{
 
 use rusqlite::{types::ValueRef, Connection, OpenFlags};
 
+use super::config_dirs::process_env;
 use super::harness::{Harness, ScanRoots};
 use super::markers::AGENT_RUNNING_STALE_AFTER_MS;
 use super::session_scan::pick_title;
@@ -56,10 +57,6 @@ static CACHE: Mutex<Vec<CachedDb>> = Mutex::new(Vec::new());
 
 pub fn prompt_files(_home_dir: &Path) -> Vec<PathBuf> {
     Vec::new()
-}
-
-fn process_env(name: &str) -> Option<OsString> {
-    std::env::var_os(name)
 }
 
 fn dedup_key(path: &Path) -> String {

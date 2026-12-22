@@ -1,6 +1,14 @@
-use std::{fs, io::Write, path::PathBuf};
+use std::{
+    fs,
+    io::Write,
+    path::PathBuf,
+    sync::{mpsc, Arc, Mutex, PoisonError},
+    time::Duration,
+};
 
 use sha2::Digest;
+
+use crate::events::{EventSink, Target};
 
 use super::model;
 use super::packs::{file_name, Pack, PackFile, MODEL, MODEL_FILE, RUNTIME, TOKENS_FILE};
@@ -166,6 +174,83 @@ fn a_recording_started_for_quick_ask_says_so_until_it_ends() {
     assert!(serde_json::from_value::<Purpose>(serde_json::json!("paste")).is_err());
 }
 
+static RECORDER: Mutex<()> = Mutex::new(());
+
+#[derive(Default)]
+struct Phases(Mutex<Vec<String>>);
+
+impl EventSink for Phases {
+    fn send(&self, _target: Target, _name: &str, payload: serde_json::Value) {
+        self.0.lock().unwrap().push(payload["phase"].as_str().unwrap_or_default().to_owned());
+    }
+}
+
+impl Phases {
+    fn wait_for(&self, last: &str) -> Vec<String> {
+        for _ in 0..100 {
+            if self.0.lock().unwrap().last().is_some_and(|phase| phase == last) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        self.0.lock().unwrap().clone()
+    }
+}
+
+#[test]
+fn a_microphone_that_goes_away_ends_the_recording_and_keeps_what_was_said() {
+    use super::session::{begin, is_recording};
+    let _one_at_a_time = RECORDER.lock().unwrap_or_else(PoisonError::into_inner);
+    for (samples, expected) in [(100, &["recording", "failed"][..]), (24_000, &["recording", "transcribing", "failed"][..])] {
+        let phases = Arc::new(Phases::default());
+        let (unplug, unplugged) = mpsc::channel::<()>();
+        begin(PathBuf::from("absent"), phases.clone(), |mut chunks| {
+            std::thread::spawn(move || {
+                chunks(&vec![0.0; samples]);
+                let _ = unplugged.recv();
+            });
+            Ok((Box::new(()), 48_000))
+        })
+        .unwrap();
+        assert!(is_recording());
+        std::thread::sleep(Duration::from_millis(50));
+        drop(unplug);
+        assert_eq!(phases.wait_for("failed"), expected);
+        assert!(!is_recording());
+    }
+}
+
+#[test]
+fn cancelling_while_the_microphone_opens_leaves_nothing_recording() {
+    use super::session::{begin, is_recording, start_with, stop};
+    let _one_at_a_time = RECORDER.lock().unwrap_or_else(PoisonError::into_inner);
+    let phases = Arc::new(Phases::default());
+    start_with(phases.clone(), None, |events| {
+        stop(false).unwrap();
+        begin(PathBuf::from("absent"), events, |chunks| Ok((Box::new(chunks), 48_000)))
+    })
+    .unwrap();
+    assert!(!is_recording());
+    assert_eq!(phases.wait_for("idle"), ["recording", "idle"]);
+}
+
+#[test]
+fn cancelling_a_download_does_not_wait_for_a_silent_server() {
+    use super::download::{cancel, fetch, Failure, Progress};
+    let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/pack", silent.local_addr().unwrap());
+    let dir = scratch("cancel");
+    let client = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(5)).build().unwrap();
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_millis(200));
+        cancel();
+    });
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let result = runtime.block_on(fetch(&Phases::default(), &client, &url, &dir.join("part"), &NESTED, "test", &Progress { done: 0, total: 1 }));
+    assert!(matches!(result, Err(Failure::Cancelled)), "{result:?}");
+    let _ = fs::remove_dir_all(dir);
+}
+
 #[test]
 fn shortcuts_is_the_background_listed_for_voice_input() {
     let catalog = crate::builtins::catalog();
@@ -187,7 +272,6 @@ fn the_shortcut_comes_from_the_saved_settings_and_an_emptied_one_stays_off() {
 #[test]
 #[ignore = "records the real microphone for FUYU_VOICE_SECONDS (default 6) and recognizes it with the packs installed under FUYU_VOICE_ROOT"]
 fn records_the_microphone_and_recognizes_it() {
-    use std::sync::{Arc, Mutex};
     let root = PathBuf::from(std::env::var("FUYU_VOICE_ROOT").unwrap());
     let seconds = std::env::var("FUYU_VOICE_SECONDS").ok().and_then(|value| value.parse().ok()).unwrap_or(6);
     let samples = Arc::new(Mutex::new(Vec::new()));

@@ -156,7 +156,7 @@ fn installs_hooks_into_every_present_home() {
     install_hooks(&qoder::SPEC, &env).unwrap();
     assert_eq!(hooks_state(&qoder::SPEC, &env), HookInstallState::Current);
 
-    let config = read_settings(&home.join(".qoder").join("settings.json")).unwrap();
+    let config = read_value(&home.join(".qoder").join("settings.json")).unwrap();
     assert_eq!(config["model"], "auto");
     assert_eq!(config["hooks"]["Stop"][0]["hooks"][0]["command"], "mine");
     let command = |entry: &Value| entry["hooks"][0]["command"].as_str().unwrap().to_string();
@@ -166,7 +166,7 @@ fn installs_hooks_into_every_present_home() {
     assert!(command(&permission[1]).contains("qoder permission"));
     assert_eq!(permission[1]["hooks"][0]["timeout"], APPROVAL_HOOK_TIMEOUT_SECONDS);
     assert!(command(&config["hooks"]["StopFailure"][0]).contains("qoder failed"));
-    assert!(read_settings(&home.join(".qoder-cn").join("settings.json")).unwrap()["hooks"]["UserPromptSubmit"].is_array());
+    assert!(read_value(&home.join(".qoder-cn").join("settings.json")).unwrap()["hooks"]["UserPromptSubmit"].is_array());
 
     let mut stale = config.clone();
     stale["hooks"]["StopFailure"] = json!([]);
@@ -182,7 +182,7 @@ fn codebuddy_waits_on_the_permission_prompt_notification() {
     let env = HookEnv { home_dir: &home, running_script: &running, status_script: &status };
     fs::create_dir_all(home.join(".codebuddy")).unwrap();
     install_hooks(&codebuddy::SPEC, &env).unwrap();
-    let config = read_settings(&home.join(".codebuddy").join("settings.json")).unwrap();
+    let config = read_value(&home.join(".codebuddy").join("settings.json")).unwrap();
     let notification = &config["hooks"]["Notification"][0];
     assert_eq!(notification["matcher"], "permission_prompt");
     assert!(notification["hooks"][0]["command"].as_str().unwrap().contains("codebuddy notification"));

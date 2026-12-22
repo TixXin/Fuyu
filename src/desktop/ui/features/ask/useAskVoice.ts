@@ -14,6 +14,7 @@ export function useAskVoice(active: boolean, onText: (text: string) => void) {
   const [installed, setInstalled] = useState(false);
   const [view, setView] = useState<AskVoiceView>(null);
   const listening = useRef(false);
+  const toggling = useRef<Promise<void> | null>(null);
   const latestText = useRef(onText);
 
   useEffect(() => {
@@ -59,7 +60,8 @@ export function useAskVoice(active: boolean, onText: (text: string) => void) {
     return () => {
       cancelled = true;
       stop?.();
-      if (listening.current) void cancelAskVoice().catch(logError);
+      if (toggling.current) void toggling.current.then(cancelAskVoice).catch(logError);
+      else if (listening.current) void cancelAskVoice().catch(logError);
       listening.current = false;
       setView(null);
     };
@@ -67,7 +69,10 @@ export function useAskVoice(active: boolean, onText: (text: string) => void) {
 
   const toggle = useCallback(() => {
     setView((current) => (current?.kind === "error" || current?.kind === "empty" ? null : current));
-    void toggleAskVoice().catch((error: unknown) => setView({ kind: "error", error }));
+    const pending = toggleAskVoice()
+      .catch((error: unknown) => setView({ kind: "error", error }))
+      .finally(() => { if (toggling.current === pending) toggling.current = null; });
+    toggling.current = pending;
   }, []);
 
   return { available: pluginOn && installed, view, toggle };

@@ -38,7 +38,7 @@ pub const HARNESS: Harness = Harness {
 pub fn config_dir(home_dir: &Path) -> PathBuf {
     super::config_dirs::override_for(PROVIDER)
         .or_else(|| {
-            std::env::var_os("CLAUDE_CONFIG_DIR")
+            super::config_dirs::process_env("CLAUDE_CONFIG_DIR")
                 .map(PathBuf::from)
                 .filter(|dir| dir.is_absolute())
         })
@@ -71,7 +71,7 @@ pub fn upgrade_exec_form_hooks(app_dir: &Path, home_dir: &Path) -> Result<bool, 
     let Ok(text) = fs::read_to_string(settings_path(home_dir)) else {
         return Ok(false);
     };
-    let Ok(config) = serde_json::from_str::<serde_json::Value>(text.trim_start_matches('\u{feff}')) else {
+    let Ok(config) = super::json_text::parse(&text) else {
         return Ok(false);
     };
     let unguarded = cfg!(windows) && has_unguarded_windows_hooks(&config["hooks"]);
@@ -86,10 +86,16 @@ pub fn upgrade_exec_form_hooks(app_dir: &Path, home_dir: &Path) -> Result<bool, 
 }
 
 fn uninstall(env: &HookEnv) -> Result<(), String> {
+    let settings = settings_path(env.home_dir);
+    let had_settings = settings.exists();
     if let Some(app_dir) = env.running_script.parent() {
-        claude_statusline::uninstall(&settings_path(env.home_dir), app_dir)?;
+        claude_statusline::uninstall(&settings, app_dir)?;
     }
-    uninstall_claude_code_status_hooks(&settings_path(env.home_dir))
+    uninstall_claude_code_status_hooks(&settings)?;
+    if had_settings && !settings.exists() {
+        super::uninstall::remove_empty_dirs(&env.home_dir.join(".claude"), env.home_dir);
+    }
+    Ok(())
 }
 
 fn hooks_state(env: &HookEnv) -> HookInstallState {

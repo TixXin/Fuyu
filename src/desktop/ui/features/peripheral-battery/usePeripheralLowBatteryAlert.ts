@@ -23,13 +23,17 @@ export function usePeripheralLowBatteryAlert({
     );
   }
   const wasEnabledRef = useRef(false);
-  const showRef = useRef(show);
-  showRef.current = show;
 
   const enqueue = (alerts: readonly PeripheralLowBatteryAlert[]) => {
-    if (alerts.length === 0 || !showRef.current) return;
+    if (alerts.length === 0) return;
     setQueue((current) => [...current, ...alerts]);
   };
+
+  useEffect(() => {
+    const alerts = monitorRef.current!.setShown(show);
+    if (show) enqueue(alerts);
+    else setQueue([]);
+  }, [show]);
 
   useEffect(() => {
     const monitor = monitorRef.current!;
@@ -52,10 +56,6 @@ export function usePeripheralLowBatteryAlert({
     if (!enabled || !loaded) return;
     enqueue(monitorRef.current!.ingest(list, revision));
   }, [enabled, list, loaded, revision]);
-
-  useEffect(() => {
-    if (!show) setQueue([]);
-  }, [show]);
 
   const active = queue[0] ?? null;
 

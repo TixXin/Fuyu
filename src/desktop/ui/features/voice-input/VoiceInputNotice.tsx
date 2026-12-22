@@ -41,8 +41,9 @@ export function VoiceInputNotice({ voice, actions }: { voice: VoiceInputControll
           onChange={(event) => voice.setDraft(event.target.value)}
           onKeyDown={(event) => {
             event.stopPropagation();
+            if (event.nativeEvent.isComposing) return;
             if (event.key === "Escape") voice.dismiss();
-            if (event.key === "Enter" && !event.nativeEvent.isComposing) actions.saveTodo();
+            if (event.key === "Enter") actions.saveTodo();
           }}
         />
       </span>

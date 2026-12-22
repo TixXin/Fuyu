@@ -97,6 +97,21 @@ fn restore_puts_files_back_on_the_next_start() {
 }
 
 #[test]
+fn a_cancelled_restore_leaves_the_files_alone_on_the_next_start() {
+    let home = temp_home("cancel");
+    seed(&home);
+    store::cancel_restore(&home).unwrap();
+    store::create(&home, &request("20261115-100000", 1, "{}")).unwrap();
+    fs::write(home.join("todos.json"), "[3]").unwrap();
+    store::prepare_restore(&home, "pre-update-0.3.9-20261115-100000").unwrap();
+    store::cancel_restore(&home).unwrap();
+    assert!(serde_json::to_value(store::list(&home)).unwrap()["pendingRestore"].is_null());
+    assert_eq!(store::apply_pending(&home).unwrap(), None);
+    assert_eq!(fs::read_to_string(home.join("todos.json")).unwrap(), "[3]");
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
 fn damaged_or_unknown_backups_are_refused() {
     let home = temp_home("damaged");
     seed(&home);

@@ -6,6 +6,7 @@ use std::{
 
 use super::{
     migration::FILE_NAME,
+    model::{validate, TodosFile},
     store::{self, LoadError},
 };
 
@@ -49,8 +50,12 @@ pub fn restore(dir: &Path) -> Result<Option<Notice>, String> {
         Err(error) => return Err(error.message().to_string()),
     };
     let backup_at = modified_ms(&backup);
-    let kept_file = if damaged { Some(set_aside(&path)?) } else { None };
-    store::save(&path, &file)?;
+    let kept_file = if damaged {
+        Some(replace_damaged(&path, &file)?)
+    } else {
+        store::save(&path, &file)?;
+        None
+    };
     Ok(Some(Notice {
         kind: RESTORED_BACKUP,
         backup_at,
@@ -58,7 +63,19 @@ pub fn restore(dir: &Path) -> Result<Option<Notice>, String> {
     }))
 }
 
-pub fn set_aside(path: &Path) -> Result<String, String> {
+pub fn replace_damaged(path: &Path, file: &TodosFile) -> Result<String, String> {
+    validate(&file.data)?;
+    let kept = set_aside(path)?;
+    if let Err(error) = store::save(path, file) {
+        if let Err(problem) = fs::rename(&kept, path) {
+            eprintln!("failed to put {} back: {problem}", kept.display());
+        }
+        return Err(error);
+    }
+    Ok(kept.display().to_string())
+}
+
+fn set_aside(path: &Path) -> Result<PathBuf, String> {
     let mut stamp = now_ms();
     let mut kept = kept_path(path, stamp);
     while kept.exists() {
@@ -67,7 +84,7 @@ pub fn set_aside(path: &Path) -> Result<String, String> {
     }
     fs::rename(path, &kept)
         .map_err(|error| format!("Could not keep the damaged {}: {error}", path.display()))?;
-    Ok(kept.display().to_string())
+    Ok(kept)
 }
 
 fn kept_path(path: &Path, stamp: u64) -> PathBuf {

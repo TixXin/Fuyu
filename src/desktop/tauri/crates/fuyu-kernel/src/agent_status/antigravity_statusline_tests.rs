@@ -127,8 +127,7 @@ fn stacks_with_default_when_user_had_no_statusline_and_removes_key_on_uninstall(
     );
 
     uninstall(&gemini, &app).unwrap();
-    let cleaned: Value = serde_json::from_str(&fs::read_to_string(&settings).unwrap()).unwrap();
-    assert!(cleaned.get("statusLine").is_none());
+    assert!(!settings.exists());
     assert!(!app.join(SNAPSHOT_FILE_NAME).exists());
 
     fs::remove_dir_all(&root).unwrap();

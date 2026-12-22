@@ -10,6 +10,7 @@ import { alignClock, clockPosition, hasTimeline, holdIntentTimeline, keepIslandT
 import { useMediaSessionChanges } from "./useMediaSessionChanges";
 import { followPlayed, pickEffectiveMediaTarget } from "./sourcePriority";
 import { createRefreshQueue } from "./refreshQueue.ts";
+import { loadLastPlayedSource, saveLastPlayedSource } from "./storage";
 import { useMusicSourcePriority } from "./useMusicSourcePriority";
 
 const FALLBACK_POLL_MS = 60_000;
@@ -40,6 +41,10 @@ export function useMediaState(enabled = true) {
       const nextMediaState = await getMediaState(
         mediaTargetRef.current ?? undefined,
       );
+
+      if (nextMediaState.sessions.length === 0) {
+        saveLastPlayedSource(null);
+      }
 
       const now = Date.now();
       const intent = mediaPlaybackIntent.current;
@@ -146,7 +151,12 @@ export function useMediaState(enabled = true) {
       try {
         const nextMediaState = await sendMediaCommand(command, target);
 
-        if (!isTransport) {
+        const refused = isTransport && nextMediaState.canPlayPause === false;
+        if (refused) {
+          mediaPlaybackIntent.current = null;
+        }
+
+        if (!isTransport || refused) {
           audioPeakStore.mergeSnapshot(
             nextMediaState.audioPeak,
             nextMediaState.audioActive,
@@ -242,14 +252,14 @@ export function useMediaState(enabled = true) {
     }, FALLBACK_POLL_MS);
   }, [enabled, refreshMediaState]);
 
-  const lastPlayedTarget = useRef<string | null>(null);
   const effectiveMediaTarget = useMemo(
-    () => pickEffectiveMediaTarget(mediaState.sessions, musicSourcePriority, lastPlayedTarget.current),
+    () => pickEffectiveMediaTarget(mediaState.sessions, musicSourcePriority, loadLastPlayedSource()),
     [musicSourcePriority, mediaState.sessions],
   );
 
   useEffect(() => {
-    lastPlayedTarget.current = followPlayed(lastPlayedTarget.current, mediaState.sessions, effectiveMediaTarget);
+    if (mediaState.sessions.length === 0) return;
+    saveLastPlayedSource(followPlayed(loadLastPlayedSource(), mediaState.sessions, effectiveMediaTarget));
   }, [effectiveMediaTarget, mediaState.sessions]);
 
   useEffect(() => {

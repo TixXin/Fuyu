@@ -87,8 +87,8 @@ export function listMediaPlayerCandidates() {
 
 export type MediaSourceApp = { icon: string | null; name: string | null };
 
-export function getMediaSourceApp(source: string) {
-  return invoke<MediaSourceApp>("get_media_source_app", { source });
+export function getMediaSourceApp(source: string, icon = true) {
+  return invoke<MediaSourceApp>("get_media_source_app", { source, icon });
 }
 
 export function isMediaSourceFrontmost(source: string) {

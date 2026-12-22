@@ -30,6 +30,7 @@ export class PeripheralLowBatteryMonitor {
   private readonly warned = new Set<string>();
   private latestSamples: readonly PeripheralBatterySample[] | null = null;
   private enabled: boolean;
+  private shown = true;
   private threshold: number;
   private minRevision: number;
 
@@ -72,6 +73,12 @@ export class PeripheralLowBatteryMonitor {
     return [];
   }
 
+  setShown(shown: boolean): PeripheralLowBatteryAlert[] {
+    if (shown === this.shown) return [];
+    this.shown = shown;
+    return shown && this.enabled && this.latestSamples !== null ? this.evaluate(this.latestSamples) : [];
+  }
+
   ingest(samples: readonly PeripheralBatterySample[], revision?: number): PeripheralLowBatteryAlert[] {
     if (!this.enabled) {
       return [];
@@ -96,7 +103,7 @@ export class PeripheralLowBatteryMonitor {
         this.warned.delete(sample.id);
         continue;
       }
-      if (level <= this.threshold && !this.warned.has(sample.id)) {
+      if (this.shown && level <= this.threshold && !this.warned.has(sample.id)) {
         this.warned.add(sample.id);
         alerts.push({ id: sample.id, name: sample.name, battery: level });
       }

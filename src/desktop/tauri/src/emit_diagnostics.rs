@@ -96,6 +96,7 @@ const KNOWN_EVENTS: &[&str] = &[
     "todos-changed",
     "translation-island-shortcut",
     "translation-selection",
+    "translation-selection-blocked",
     "translation-window-opened",
     "tray-menu-open",
     "tray-menu-open-page",

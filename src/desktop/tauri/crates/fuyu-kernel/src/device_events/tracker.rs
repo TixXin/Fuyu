@@ -58,6 +58,26 @@ pub enum DeviceAlert {
     PowerDisconnected { battery: Option<u8> },
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
+#[derive(Debug, Default)]
+pub struct OutputCache {
+    outputs: Option<Vec<Output>>,
+    seen: Option<u64>,
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+impl OutputCache {
+    pub fn read(&mut self, epoch: Option<u64>, query: impl FnOnce() -> Option<Vec<Output>>) -> Option<Vec<Output>> {
+        if epoch.is_none() || epoch != self.seen {
+            if let Some(outputs) = query() {
+                self.outputs = Some(outputs);
+                self.seen = epoch;
+            }
+        }
+        self.outputs.clone()
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct OutputTracker {
     known: Option<Vec<Output>>,

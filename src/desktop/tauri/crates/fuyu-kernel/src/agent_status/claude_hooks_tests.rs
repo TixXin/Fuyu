@@ -1,5 +1,5 @@
 use super::*;
-
+use std::fs;
 
 fn paths() -> (&'static Path, &'static Path) {
     if cfg!(windows) {
@@ -69,7 +69,7 @@ fn windows_commands_run_from_folders_with_shell_characters_in_their_name() {
 
     let root = std::env::temp_dir().join(format!("fuyu-claude-quoting-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
-    for name in ["O'Neil", "O\u{2019}Neil", "\u{2018}a\u{201a}\u{201b}", "a$b", "a`b", "a & (b) [中文]"] {
+    for name in ["O'Neil", "O\u{2019}Neil", "\u{2018}a\u{201a}\u{201b}", "a$b", "a`b", "a & (b) [中文]", "a%TEMP%b", "a$b %TEMP% & c!d^e"] {
         let dir = root.join(name);
         fs::create_dir_all(&dir).unwrap();
         let script = dir.join("fuyu-agent-running.cmd");

@@ -32,7 +32,7 @@ export function AskPanel({ visible, openedAt, prefill, openTranslationSettings }
   const inputRef = useRef<HTMLInputElement>(null);
   const threadRef = useRef<HTMLDivElement>(null);
   const noteTimer = useRef(0);
-  const { turns, queue, trimmed, readiness, busy, ask, editTurn, updateQueued, removeQueued, sendQueued, reset } = useAskConversation(visible);
+  const { turns, queue, trimmed, readiness, busy, ask, editTurn, updateQueued, removeQueued, sendQueued, restart } = useAskConversation(visible);
 
   const flash = useCallback((message: string) => {
     window.clearTimeout(noteTimer.current);
@@ -139,7 +139,7 @@ export function AskPanel({ visible, openedAt, prefill, openTranslationSettings }
           </button>
         )}
         {turns.length > 0 && !text ? (
-          <button type="button" className="ask-panel__icon" aria-label={t.restart} title={t.restart} disabled={busy} onClick={() => { reset(); inputRef.current?.focus(); }}>
+          <button type="button" className="ask-panel__icon" aria-label={t.restart} title={t.restart} disabled={busy} onClick={() => { restart(); inputRef.current?.focus(); }}>
             <RotateCcw size={14} strokeWidth={1.9} absoluteStrokeWidth aria-hidden="true" />
           </button>
         ) : (

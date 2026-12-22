@@ -74,13 +74,15 @@ pub enum Heard {
     Noise,
 }
 
+const VERBOSE_ONLY: [&str; 6] = ["debug", "OpenSSH", "**", "Authenticated to ", "Transferred: ", "Bytes per second: "];
+
 pub fn hear(line: &str) -> Heard {
     let line = line.trim();
     if line.contains("remote forward success") {
         Heard::Up
     } else if line.contains("remote port forwarding failed") {
         Heard::PortTaken
-    } else if line.is_empty() || line.starts_with("debug") || line.starts_with("OpenSSH") || line.starts_with("**") {
+    } else if line.is_empty() || VERBOSE_ONLY.iter().any(|start| line.starts_with(start)) {
         Heard::Noise
     } else {
         Heard::Said(line.to_string())

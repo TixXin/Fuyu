@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 
 use super::harness::HookEnv;
 use super::hooks_state::HookInstallState;
+use super::json_config::JsonConfig;
 use super::{dsh, write_text_file};
 
 pub const PLUGIN_DIR_NAME: &str = "dsh-plugin";
@@ -143,9 +144,7 @@ fn home_mounted(dsh_home: &Path, entry: &Path) -> bool {
         return true;
     }
     profile_manifests(dsh_home).into_iter().any(|path| {
-        fs::read_to_string(path)
-            .ok()
-            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        super::json_config::read_value(&path)
             .and_then(|manifest| manifest["dsh"]["profile"]["bundles"].as_array().cloned())
             .is_some_and(|bundles| bundles.iter().any(|item| item.as_str() == Some(PLUGIN_PACKAGE_NAME)))
     })
@@ -253,9 +252,7 @@ fn item_is_fuyu_block(lines: &[&str]) -> bool {
 }
 
 pub fn remove_fuyu_from_patch(text: &str) -> String {
-    let crlf = text.contains("\r\n");
-    let normalized = text.replace("\r\n", "\n");
-    let lines: Vec<&str> = normalized.lines().collect();
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
     let mut kept_first: Vec<&str> = Vec::new();
     let mut index = 0;
     while index < lines.len() {
@@ -278,7 +275,7 @@ pub fn remove_fuyu_from_patch(text: &str) -> String {
                 body_end -= 1;
             }
             if item_is_fuyu_block(&lines[index..body_end]) {
-                index = end;
+                index = body_end;
                 continue;
             }
         }
@@ -306,7 +303,7 @@ pub fn remove_fuyu_from_patch(text: &str) -> String {
                 child += 1;
             }
             if !has_child {
-                pos = child;
+                pos += 1;
                 continue;
             }
         }
@@ -314,17 +311,7 @@ pub fn remove_fuyu_from_patch(text: &str) -> String {
         pos += 1;
     }
 
-    if kept == lines {
-        return text.to_string();
-    }
-    let newline = if crlf { "\r\n" } else { "\n" };
-    let joined = kept.join(newline);
-    let trimmed_out = joined.trim_end();
-    if trimmed_out.is_empty() {
-        String::new()
-    } else {
-        format!("{trimmed_out}{newline}")
-    }
+    kept.concat()
 }
 
 pub fn uninstall_hooks(env: &HookEnv) -> Result<(), String> {
@@ -361,18 +348,12 @@ pub fn uninstall_hooks(env: &HookEnv) -> Result<(), String> {
             }
         }
         for manifest_path in profile_manifests(&home) {
-            if let Ok(text) = fs::read_to_string(&manifest_path) {
-                if let Ok(mut manifest) = serde_json::from_str::<Value>(&text) {
-                    if let Some(bundles) = manifest["dsh"]["profile"]["bundles"].as_array_mut() {
-                        let before = bundles.len();
-                        bundles.retain(|item| item.as_str() != Some(PLUGIN_PACKAGE_NAME));
-                        if bundles.len() != before {
-                            let serialized = serde_json::to_string_pretty(&manifest)
-                                .map_err(|error| format!("Failed to serialize {}: {error}", manifest_path.display()))?;
-                            write_text_file(&manifest_path, &serialized)?;
-                        }
-                    }
-                }
+            let Ok(Some(mut manifest)) = JsonConfig::open_filled(&manifest_path, "DeepSeek Harness package.json") else {
+                continue;
+            };
+            if let Some(Value::Array(bundles)) = manifest.value.pointer_mut("/dsh/profile/bundles") {
+                bundles.retain(|item| item.as_str() != Some(PLUGIN_PACKAGE_NAME));
+                manifest.save()?;
             }
         }
     }

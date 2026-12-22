@@ -1,8 +1,8 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from "react";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
 import { SettingsLinkButton } from "../../components/settings/SettingsLinkButton";
 import { SettingsRow } from "../../components/settings/SettingsRow";
-import { DEFAULT_SETTINGS } from "../../lib/settings/settings";
+import { withEverythingReset } from "../../lib/settings/settings";
 import type { IslandSettings } from "../../lib/settings/types";
 import { AboutHero } from "../../features/updater/AboutHero";
 import { UpdateDiagnosticsRow } from "../../features/updater/UpdateDiagnosticsRow";
@@ -20,7 +20,7 @@ import { settingsSections } from "./slots/sectionSlot";
 
 const CONFIRM_TIMEOUT_MS = 4_000;
 
-type AboutSectionProps = { onSettingsChange: (settings: IslandSettings) => void };
+type AboutSectionProps = { onSettingsChange: Dispatch<SetStateAction<IslandSettings>> };
 
 type AboutTabPage = "about" | "aboutChangelog" | "aboutPlugins" | "aboutHelp" | "aboutContributors";
 
@@ -69,7 +69,7 @@ function SystemSection({ onSettingsChange }: AboutSectionProps) {
                   tone="danger"
                   onClick={() => {
                     setConfirming(false);
-                    onSettingsChange(DEFAULT_SETTINGS);
+                    onSettingsChange(withEverythingReset);
                   }}
                 >
                   {text.resetAllConfirm}

@@ -6,7 +6,7 @@ use windows::Win32::UI::{
     Input::KeyboardAndMouse::{
         keybd_event, GetAsyncKeyState, GetKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYBD_EVENT_FLAGS,
         KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_WHEEL, MOUSEINPUT, VIRTUAL_KEY, VK_CAPITAL, VK_CONTROL, VK_ESCAPE, VK_LBUTTON, VK_LMENU, VK_LSHIFT,
-        VK_LWIN, VK_NUMLOCK, VK_RBUTTON, VK_RETURN, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT, VK_BACK, VK_DELETE, VK_DOWN, VK_END, VK_F1, VK_HOME, VK_LEFT, VK_MENU, VK_NEXT, VK_PRIOR,
+        VK_LWIN, VK_NUMLOCK, VK_RBUTTON, VK_RETURN, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT, VK_BACK, VK_DELETE, VK_DOWN, VK_END, VK_F1, VK_HOME, VK_INSERT, VK_LEFT, VK_MENU, VK_NEXT, VK_PRIOR,
         VK_RIGHT, VK_SPACE, VK_TAB, VK_UP,
     },
     WindowsAndMessaging::SetCursorPos,
@@ -39,6 +39,23 @@ pub(crate) fn send_copy_shortcut() {
     send_key_down(VK_CONTROL);
     send_key_down(key_c);
     send_key_up(key_c);
+    send_key_up(VK_CONTROL);
+}
+
+pub(crate) fn send_ctrl_insert() {
+    send_key_down(VK_CONTROL);
+    send_key_event(VK_INSERT, KEYEVENTF_EXTENDEDKEY);
+    send_key_event(VK_INSERT, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP);
+    send_key_up(VK_CONTROL);
+}
+
+pub(crate) fn send_ctrl_shift_c() {
+    let key_c = VIRTUAL_KEY(u16::from(b'C'));
+    send_key_down(VK_CONTROL);
+    send_key_down(VK_SHIFT);
+    send_key_down(key_c);
+    send_key_up(key_c);
+    send_key_up(VK_SHIFT);
     send_key_up(VK_CONTROL);
 }
 

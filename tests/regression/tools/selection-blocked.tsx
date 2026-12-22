@@ -1,0 +1,64 @@
+import "../../../src/desktop/ui/styles/tokens.css";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { emit } from "@tauri-apps/api/event";
+import { mockIPC } from "@tauri-apps/api/mocks";
+import { translatorV1 } from "@fuyu/plugin-services";
+import { I18nProvider } from "../../../src/desktop/ui/i18n";
+import { windowServices } from "../../../src/desktop/ui/features/plugin-kernel/services";
+import { useQuickTranslation } from "../../../src/desktop/ui/features/translation/useQuickTranslation";
+import { until } from "../shared/pollUntil";
+
+Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
+localStorage.clear();
+const commands: string[] = [];
+mockIPC((command) => { commands.push(command); return null; }, { shouldMockEvents: true });
+
+const translated: string[] = [];
+let finish: (text: string) => void = () => undefined;
+windowServices.provide(translatorV1, {
+  translate: ({ text }) => {
+    translated.push(text);
+    return new Promise((resolve) => { finish = (result) => resolve({ text: result, engine: "deepseek" }); });
+  },
+  rewrite: async () => { throw new Error("unused"); },
+  engines: async () => ({ engines: [{ engine: "deepseek", hasSecret: true }] }),
+}, { owner: "translation" });
+
+function Peek() {
+  return <p id="peek">{useQuickTranslation(true) ?? ""}</p>;
+}
+
+const results = document.getElementById("results")!;
+const messages: string[] = [];
+function check(condition: unknown, label: string) {
+  if (!condition) throw new Error(label);
+  messages.push(`PASS ${label}`);
+}
+const peek = () => document.getElementById("peek")?.textContent ?? "";
+const send = (event: string, payload: unknown) => act(async () => { await emit(event, payload); });
+const BLOCKED = "那个窗口以管理员身份运行，读不到选中的文字";
+
+try {
+  await act(async () => { createRoot(document.getElementById("page")!).render(<I18nProvider><Peek /></I18nProvider>); });
+  await act(async () => { await new Promise((done) => setTimeout(done, 50)); });
+
+  await send("translation-selection-blocked", null);
+  check(peek() === BLOCKED, `目标窗口以管理员身份运行时说明读不到（${peek()}）`);
+  check(translated.length === 0 && !commands.includes("read_translation_clipboard"), "没有去翻译剪贴板里的旧文字");
+
+  await send("translation-selection", "hello");
+  await until(() => translated.length === 1);
+  await send("translation-selection-blocked", null);
+  await act(async () => { finish("你好"); await new Promise((done) => setTimeout(done, 50)); });
+  check(peek() === BLOCKED, `上一次的译文晚到时不盖住这次的提示（${peek()}）`);
+
+  await send("translation-selection", "");
+  check(peek() === "没有可翻译的文字", "普通窗口没有文字时仍是原来的提示");
+
+  results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
+  results.dataset.result = "passed";
+} catch (error) {
+  results.textContent = `${messages.join("\n")}\nFAIL ${String(error)}`;
+  results.dataset.result = "failed";
+}

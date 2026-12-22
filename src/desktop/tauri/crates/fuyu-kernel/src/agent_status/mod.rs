@@ -47,6 +47,8 @@ pub mod hooks_state;
 pub mod host;
 pub mod host_icon;
 pub mod host_usage;
+pub mod json_config;
+pub mod json_text;
 #[cfg(test)]
 mod idle_probe;
 pub mod kimi_code;
@@ -61,6 +63,7 @@ pub mod notifications;
 pub mod opencode;
 pub mod orca;
 pub mod orca_focus;
+pub mod pending_status;
 pub mod per_agent_hooks;
 pub mod pi;
 pub mod push_detail;
@@ -89,6 +92,8 @@ pub mod subagents;
 mod tests;
 #[cfg(test)]
 mod hook_config_safety_tests;
+#[cfg(test)]
+mod hook_lifecycle_tests;
 #[cfg(test)]
 #[cfg(windows)]
 mod windows_hook_scripts_tests;
@@ -220,12 +225,16 @@ pub fn own_dir(app_dir: &Path) -> std::path::PathBuf {
 pub fn read_agent_status_in(app_dir: &Path) -> AgentStatusSnapshot {
     let status_path = app_dir.join(AGENT_STATUS_FILE_NAME);
     let status_path_display = status_path.to_string_lossy().to_string();
-    let mut snapshot = match fs::read_to_string(&status_path) {
-        Ok(content) => match serde_json::from_str::<PersistedAgentStatus>(&content) {
-            Ok(persisted) => agent_status_snapshot_from_persisted(persisted, status_path_display),
-            Err(_) => default_agent_status_snapshot(status_path_display),
-        },
-        Err(_) => default_agent_status_snapshot(status_path_display),
+    let persisted = fs::read_to_string(&status_path)
+        .ok()
+        .and_then(|content| serde_json::from_str::<PersistedAgentStatus>(&content).ok());
+    let late = pending_status::read(app_dir);
+    let mut snapshot = match persisted {
+        Some(persisted) => agent_status_snapshot_from_persisted(pending_status::merged(persisted, late), status_path_display),
+        None if !late.is_empty() => {
+            agent_status_snapshot_from_persisted(pending_status::merged(default_persisted_agent_status(), late), status_path_display)
+        }
+        None => default_agent_status_snapshot(status_path_display),
     };
     apply_agent_running_markers(app_dir, &mut snapshot);
     snapshot
@@ -269,6 +278,8 @@ pub fn clear_agent_status_in(app_dir: &Path, provider: &str) -> Result<AgentStat
             fs::remove_file(entry.path()).ok();
         }
     }
+
+    pending_status::remove(app_dir, provider);
 
     persisted.updated_at = now;
     let content = serde_json::to_string_pretty(&persisted)

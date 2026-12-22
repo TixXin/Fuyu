@@ -6,6 +6,7 @@ use std::{
 
 use serde_json::{json, Value};
 
+use super::config_dirs::process_env;
 use super::harness::{Harness, HookEnv, Hooks, RemoteFiles, ScanRoots, StatusLight};
 use super::hooks_state::HookInstallState;
 use super::markers::{file_modified_unix_millis, AGENT_RUNNING_STALE_AFTER_MS};
@@ -42,10 +43,6 @@ pub const HARNESS: Harness = Harness {
         checkpoint_dirs: &[],
     }),
 };
-
-fn process_env(name: &str) -> Option<OsString> {
-    std::env::var_os(name)
-}
 
 pub fn home_with(home_dir: &Path, env: &impl Fn(&str) -> Option<OsString>) -> PathBuf {
     super::config_dirs::override_for(PROVIDER)
@@ -99,7 +96,7 @@ fn uninstall_hooks(env: &HookEnv) -> Result<(), String> {
 }
 
 pub fn uninstall_with(env: &HookEnv, vars: &impl Fn(&str) -> Option<OsString>) -> Result<(), String> {
-    super::uninstall::remove_file_if_exists(&extension_path(env.home_dir, vars))
+    super::uninstall::remove_own_file(&extension_path(env.home_dir, vars), &home_with(env.home_dir, vars))
 }
 
 pub fn install_with(env: &HookEnv, vars: &impl Fn(&str) -> Option<OsString>) -> Result<(), String> {

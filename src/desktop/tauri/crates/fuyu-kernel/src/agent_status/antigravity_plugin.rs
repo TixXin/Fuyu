@@ -10,7 +10,8 @@ use super::antigravity_statusline;
 use super::codex_hooks::{agent_running_command_with, agent_status_command};
 use super::harness::HookEnv;
 use super::hooks_state::HookInstallState;
-use super::uninstall::remove_file_if_exists;
+use super::json_config::{read_value, JsonConfig};
+use super::uninstall::{remove_empty_dirs, remove_file_if_exists};
 use super::write_text_file;
 
 pub const NAME: &str = "fuyu";
@@ -53,12 +54,7 @@ pub fn manifest_text() -> String {
 }
 
 pub fn turned_off(gemini: &Path) -> bool {
-    read_json(&gemini.join("config").join("config.json")).is_some_and(|config| config["plugins"][NAME]["enabled"] == Value::Bool(false))
-}
-
-fn read_json(path: &Path) -> Option<Value> {
-    let text = fs::read_to_string(path).ok()?;
-    serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()
+    read_value(&gemini.join("config").join("config.json")).is_some_and(|config| config["plugins"][NAME]["enabled"] == Value::Bool(false))
 }
 
 pub fn prepare(gemini: &Path) -> Result<(), String> {
@@ -88,7 +84,7 @@ pub fn prune(gemini: &Path) -> Result<(), String> {
         return Ok(());
     }
     remove_file_if_exists(&dir.join(MANIFEST_FILE))?;
-    let _ = fs::remove_dir(&dir);
+    remove_empty_dirs(&dir, gemini);
     Ok(())
 }
 
@@ -106,7 +102,7 @@ pub fn hook_group(env: &HookEnv) -> Value {
 }
 
 fn legacy_group(gemini: &Path) -> Option<Value> {
-    read_json(&legacy_hooks_path(gemini)).map(|config| config[NAME].clone()).filter(|group| !group.is_null())
+    read_value(&legacy_hooks_path(gemini)).map(|config| config[NAME].clone()).filter(|group| !group.is_null())
 }
 
 pub fn hooks_state(env: &HookEnv) -> HookInstallState {
@@ -117,7 +113,7 @@ pub fn hooks_state(env: &HookEnv) -> HookInstallState {
     if turned_off(&gemini) {
         return HookInstallState::Disabled;
     }
-    let installed = read_json(&hooks_path(&gemini)).map(|config| config[NAME].clone()).filter(|group| !group.is_null());
+    let installed = read_value(&hooks_path(&gemini)).map(|config| config[NAME].clone()).filter(|group| !group.is_null());
     let state = match (installed, legacy_group(&gemini)) {
         (Some(group), None) if group == hook_group(env) => HookInstallState::Current,
         (None, None) => HookInstallState::NotInstalled,
@@ -161,25 +157,13 @@ pub fn uninstall_hooks(env: &HookEnv) -> Result<(), String> {
 }
 
 fn remove_legacy_group(gemini: &Path) -> Result<(), String> {
-    let path = legacy_hooks_path(gemini);
-    let content = match fs::read_to_string(&path) {
-        Ok(content) => content,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(format!("Failed to read Antigravity hooks.json: {error}")),
+    let Some(mut config) = JsonConfig::open_filled(&legacy_hooks_path(gemini), "Antigravity hooks.json")? else {
+        return Ok(());
     };
-    let trimmed = content.trim_start_matches('\u{feff}').trim();
-    if trimmed.is_empty() {
+    if config.root()?.remove(NAME).is_none() {
         return Ok(());
     }
-    let mut config: Value =
-        serde_json::from_str(trimmed).map_err(|error| format!("Failed to parse Antigravity hooks.json: {error}"))?;
-    let root = config.as_object_mut().ok_or_else(|| "Antigravity hooks.json must contain a JSON object.".to_string())?;
-    if root.remove(NAME).is_none() {
-        return Ok(());
-    }
-    let serialized =
-        serde_json::to_string_pretty(&config).map_err(|error| format!("Failed to serialize Antigravity hooks.json: {error}"))?;
-    write_text_file(&path, &serialized)
+    config.save_or_remove(&json!({}), gemini)
 }
 
 #[cfg(test)]

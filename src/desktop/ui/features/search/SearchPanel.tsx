@@ -9,8 +9,9 @@ import { SearchIcon } from "./SearchIcon";
 import { SearchPinnedShelf } from "./SearchPinnedShelf";
 import { canPinAsFallback } from "./fallbacks.ts";
 import type { MarketFocusTarget } from "./marketTarget.ts";
-import type { RankedEntry } from "./match.ts";
+import { usageKey, type RankedEntry } from "./match.ts";
 import { pinShortcutIndex, type PinnedSearchItem } from "./pins.ts";
+import { FIRST_ROW, rowAt, selectedRow } from "./selection.ts";
 import { useSearchFallbacks } from "./useSearchFallbacks.ts";
 import { useSearchPins } from "./useSearchPins.ts";
 import { useSearchResults } from "./useSearchResults.ts";
@@ -41,13 +42,13 @@ export function SearchPanel({ visible, openedAt, query, collapse, openPage, open
   const t = useTranslation().search;
   const { locale } = useLocale();
   const [text, setText] = useState("");
-  const [selected, setSelected] = useState(0);
+  const [selected, setSelected] = useState(FIRST_ROW);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const reset = useCallback(() => {
     setText("");
-    setSelected(0);
+    setSelected(FIRST_ROW);
     setMenu(null);
   }, []);
   const owners = useRef<ReadonlyMap<string, string | null>>(new Map());
@@ -75,7 +76,7 @@ export function SearchPanel({ visible, openedAt, query, collapse, openPage, open
   });
 
   const executeEntry = useCallback(
-    (entry: Pick<RankedEntry, "source" | "id">, runText: string) => {
+    (entry: Pick<RankedEntry, "source" | "id" | "title">, runText: string) => {
       if (fallbacks.runMarketEntry(entry) || views.openEntry(entry)) return;
       void run(entry, runText);
     },
@@ -85,7 +86,7 @@ export function SearchPanel({ visible, openedAt, query, collapse, openPage, open
   useEffect(() => {
     if (!visible || !query) return;
     setText(query);
-    setSelected(0);
+    setSelected(FIRST_ROW);
     setMenu(null);
   }, [visible, openedAt, query]);
 
@@ -115,8 +116,10 @@ export function SearchPanel({ visible, openedAt, query, collapse, openPage, open
     return () => window.removeEventListener("keydown", handleKeyDown, true);
   }, [visible, pins, executeEntry, viewOpen]);
 
-  const totalRows = results.length + fallbacks.rows.length;
-  const current = totalRows > 0 ? Math.min(selected, totalRows - 1) : -1;
+  const rowKeys = [...results.map((entry) => usageKey(entry.source, entry.id)), ...fallbacks.rows.map((row) => row.key)];
+  const totalRows = rowKeys.length;
+  const current = selectedRow(selected, rowKeys);
+  const selectRow = (index: number) => setSelected(rowAt(rowKeys, index));
   const scope = input.source ? sources.find((source) => source.id === input.source) : null;
   const labelOf = (id: string) => sources.find((source) => source.id === id)?.label[locale] ?? id;
   const emptyInput = !input.text && !input.itemKeyword && !input.source;
@@ -166,7 +169,7 @@ export function SearchPanel({ visible, openedAt, query, collapse, openPage, open
       event.preventDefault();
       if (totalRows === 0) return;
       const step = event.key === "ArrowDown" ? 1 : -1;
-      setSelected((current + step + totalRows) % totalRows);
+      selectRow((current + step + totalRows) % totalRows);
     } else if (event.key === "Enter") {
       event.preventDefault();
       if (current >= 0 && current < results.length) {
@@ -219,7 +222,7 @@ export function SearchPanel({ visible, openedAt, query, collapse, openPage, open
           autoComplete="off"
           onChange={(event) => {
             setText(event.target.value);
-            setSelected(0);
+            setSelected(FIRST_ROW);
             setMessage(null);
             setMenu(null);
           }}
@@ -252,7 +255,7 @@ export function SearchPanel({ visible, openedAt, query, collapse, openPage, open
               className={`search-panel__row${index === current ? " search-panel__row--selected" : ""}`}
               role="option"
               aria-selected={index === current}
-              onMouseMove={() => index !== current && setSelected(index)}
+              onMouseMove={() => index !== current && selectRow(index)}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => executeEntry(entry, input.text)}
               onContextMenu={(event) => openRowMenu(event, entry)}
@@ -288,7 +291,7 @@ export function SearchPanel({ visible, openedAt, query, collapse, openPage, open
           offset={results.length}
           selectedIndex={current}
           hasPrimary={results.length > 0}
-          onSelect={setSelected}
+          onSelect={selectRow}
           onRun={(row) => void fallbacks.runFallback(row)}
           onRemove={fallbacks.remove}
         />

@@ -4,6 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use super::config_dirs::process_env;
 use super::harness::{Harness, HookEnv, Hooks};
 use super::hooks_state::HookInstallState;
 use super::markers::AGENT_RUNNING_STALE_AFTER_MS;
@@ -32,10 +33,6 @@ pub const HARNESS: Harness = Harness {
     }),
     remote: None,
 };
-
-fn process_env(name: &str) -> Option<OsString> {
-    std::env::var_os(name)
-}
 
 fn base_dir(home_dir: &Path, env: &impl Fn(&str) -> Option<OsString>, kind: &str, xdg: &str, fallback: &[&str]) -> PathBuf {
     let absolute = |name: &str| env(name).map(PathBuf::from).filter(|dir| dir.is_absolute());
@@ -111,7 +108,9 @@ fn uninstall_hooks(env: &HookEnv) -> Result<(), String> {
 }
 
 pub fn uninstall_with(env: &HookEnv, vars: &impl Fn(&str) -> Option<OsString>) -> Result<(), String> {
-    super::uninstall::remove_file_if_exists(&plugin_path(env.home_dir, vars))
+    let config = config_dir(env.home_dir, vars);
+    let keep: &Path = if data_dir(env.home_dir, vars).is_dir() && config.starts_with(env.home_dir.join(".config")) { env.home_dir } else { &config };
+    super::uninstall::remove_own_file(&plugin_path(env.home_dir, vars), keep)
 }
 
 fn install_with(env: &HookEnv, vars: &impl Fn(&str) -> Option<OsString>) -> Result<(), String> {

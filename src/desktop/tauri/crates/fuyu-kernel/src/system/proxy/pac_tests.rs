@@ -191,6 +191,32 @@ fn wpad_and_async_callers_never_evaluate_on_their_own_thread() {
     assert_eq!(resolve_or_defer(&source, url, Wait::Cached, never_called, no_defer), Some(vec![proxy("http://p:1"), Hop::Direct]));
 }
 
+#[test]
+fn a_caller_that_can_wait_gets_the_wpad_answer_instead_of_direct() {
+    let _in_use = CACHE_IN_USE.lock().unwrap_or_else(PoisonError::into_inner);
+    clear_cache();
+    let answer = resolve_or_defer(&PacSource::Discover, "https://github.settle-test.test/", Wait::Settle, proxied_answer, |_, _, _| {});
+    assert_eq!(answer, Some(vec![proxy("http://p:1"), Hop::Direct]));
+}
+
+static CHANGES_HEARD: AtomicUsize = AtomicUsize::new(0);
+
+#[test]
+fn a_network_change_is_passed_on_once_it_has_settled() {
+    let _in_use = CACHE_IN_USE.lock().unwrap_or_else(PoisonError::into_inner);
+    super::state().lock().unwrap_or_else(PoisonError::into_inner).settings.mode = super::ProxyMode::Direct;
+    super::set_change_listener(|| {
+        CHANGES_HEARD.fetch_add(1, Ordering::SeqCst);
+    });
+    super::on_network_change();
+    super::on_network_change();
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while CHANGES_HEARD.load(Ordering::SeqCst) == 0 && std::time::Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(CHANGES_HEARD.load(Ordering::SeqCst), 1);
+}
+
 fn fails_while_the_network_changes(_: &PacSource, _: &str) -> Result<String, String> {
     clear_cache();
     Err("the network was still down".to_string())
@@ -254,6 +280,28 @@ fn tries_the_next_hop_when_a_proxy_cannot_be_reached() {
     let found = connect_fault(&error).expect("typed");
     assert_eq!(found.fault, ConnectFault::ProxyUnreachable);
     assert_eq!(found.proxy.as_deref(), Some(format!("http://127.0.0.1:{dead_port}").as_str()));
+}
+
+#[test]
+fn an_https_proxy_from_a_pac_is_never_spoken_to_in_the_clear() {
+    let tls_proxy = TcpListener::bind("127.0.0.1:0").expect("bind proxy");
+    tls_proxy.set_nonblocking(true).expect("nonblocking");
+    let tls_port = tls_proxy.local_addr().expect("addr").port();
+    let mail = TcpListener::bind("127.0.0.1:0").expect("bind mail");
+    let mail_port = mail.local_addr().expect("addr").port();
+    let connect = |pac: &str, port: u16| connect_hops(&parse_pac_result(pac), "127.0.0.1", port, Duration::from_secs(1));
+    let https = format!("HTTPS 127.0.0.1:{tls_port}");
+
+    let error = connect(&https, mail_port).err().expect("not supported");
+    let found = connect_fault(&error).expect("typed");
+    assert_eq!(found.fault, ConnectFault::ProxyTls);
+    assert_eq!(found.proxy.as_deref(), Some(format!("https://127.0.0.1:{tls_port}").as_str()));
+
+    assert_eq!(connect(&format!("{https}; DIRECT"), mail_port).expect("the script allows going direct").proxy, None);
+    drop(mail);
+    let error = connect(&format!("{https}; DIRECT"), mail_port).err().expect("nothing listens");
+    assert_eq!(connect_fault(&error).map(|found| found.fault), Some(ConnectFault::ProxyTls));
+    assert!(tls_proxy.accept().is_err(), "the proxy was contacted without encryption");
 }
 
 fn proxy_answering(reply: &'static [u8]) -> (u16, thread::JoinHandle<()>) {

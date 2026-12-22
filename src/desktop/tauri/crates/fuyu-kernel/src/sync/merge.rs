@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 
 use super::{
     layout::{Doc, Entry, Note},
+    clock::MAX_FORWARD_DRIFT_MS,
     record::TOMBSTONE_KEEP_MS,
     Hlc,
 };
@@ -35,6 +36,24 @@ fn newer<'a>(left: Option<&'a Hlc>, right: Option<&'a Hlc>) -> Option<&'a Hlc> {
     match (left, right) {
         (Some(left), Some(right)) => Some(left.max(right)),
         (left, right) => left.or(right),
+    }
+}
+
+pub fn follow_fast_clocks(local: &mut Doc, base: &Doc, now_ms: u64, device: &str) {
+    let horizon = now_ms.saturating_add(MAX_FORWARD_DRIFT_MS);
+    let stamp_of = |id: &str| newer(base.entries.get(id).map(|entry| &entry.updated_at), base.tombstones.get(id)).filter(|stamp| stamp.ms > horizon);
+    for (id, entry) in &mut local.entries {
+        let Some(known) = stamp_of(id) else { continue };
+        let edited = base.entries.get(id).is_none_or(|kept| kept.value != entry.value);
+        if edited && entry.updated_at < *known {
+            entry.updated_at = known.just_after(device);
+        }
+    }
+    for (id, deleted_at) in &mut local.tombstones {
+        let Some(known) = stamp_of(id) else { continue };
+        if base.entries.contains_key(id) && *deleted_at < *known {
+            *deleted_at = known.just_after(device);
+        }
     }
 }
 

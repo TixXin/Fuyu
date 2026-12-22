@@ -1,7 +1,17 @@
 use super::merge::{is_latin_line, merge, wants_latin, ReadLine};
-use super::{latin_recognizer, reads_cjk, status, OcrWord, Recognizer, Recognizers};
+use super::{latin_recognizer, readable_size, reads_cjk, status, OcrWord, Recognizer, Recognizers};
 
 const ROW: f32 = 30.0;
+
+#[test]
+fn a_long_screenshot_keeps_its_letters_readable() {
+    assert_eq!(readable_size(1080, 14_000), (1080, 14_000));
+    assert_eq!(readable_size(3840, 2160), (3840, 2160));
+    assert_eq!(readable_size(800, 20_000), (640, 16_000));
+    let (width, height) = readable_size(12_000, 8_000);
+    assert!(u64::from(width) * u64::from(height) <= 16_000_000 && width > 4_800);
+    assert_eq!(readable_size(40_000, 1), (16_000, 1));
+}
 
 fn word(text: &str, x: f32, row: f32) -> OcrWord {
     OcrWord { text: text.to_string(), x, y: row * ROW, width: text.chars().count() as f32 * 10.0, height: 20.0 }

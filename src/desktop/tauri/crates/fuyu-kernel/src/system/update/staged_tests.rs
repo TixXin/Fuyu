@@ -329,6 +329,47 @@ fn tampered_download_and_version_mismatch_fail_and_remove_temp_file() {
 }
 
 #[test]
+fn a_package_that_cannot_be_written_blames_the_disk_and_not_the_network() {
+    let payload = make_payload(4 * 1024);
+    let (pubkey, signature) = make_keypair_and_signature(&payload, "timestamp:1700000000\tversion:1.2.3", true);
+    let (url, server) = serve_once(payload);
+    let dir = temp_staged_dir("unwritable");
+    fs::create_dir_all(&dir).unwrap();
+    let blocked = dir.join("taken");
+    fs::write(&blocked, b"a file where the folder should be").unwrap();
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let error = rt
+        .block_on(download_to_disk(
+            DownloadRequest {
+                url: &url,
+                signature: &signature,
+                pubkey: &pubkey,
+                announced_version: "1.2.3",
+                require_signed_version: false,
+                headers: &[],
+                timeout: Some(Duration::from_secs(10)),
+                proxy: None,
+                no_proxy: true,
+                dangerous_accept_invalid_certs: false,
+                dangerous_accept_invalid_hostnames: false,
+                staged_dir: &blocked,
+                max_bytes: MAX_PACKAGE_BYTES,
+            },
+            |_, _| {},
+            || {},
+        ))
+        .unwrap_err();
+    server.join().unwrap();
+    let attempts = vec![
+        ("GitHub", Failure::new(FailureKind::Timeout, "timed out")),
+        ("gh-proxy.org", error.to_failure()),
+    ];
+    let shown = crate::system::download_mirrors::Exhausted { attempts }.to_user_error("Fuyu 1.2.3");
+    assert_eq!(shown.code(), "download.storage");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn legacy_signature_verifies_and_read_verified_detects_disk_tampering() {
     let payload = make_payload(96 * 1024);
     let (pubkey, signature) = make_keypair_and_signature(&payload, "timestamp:1700000000\tversion:1.2.3", false);

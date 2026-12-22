@@ -1,6 +1,7 @@
 use super::*;
 use crate::agent_status::{AGENT_RUNNING_SCRIPT_FILE_NAME, AGENT_STATUS_SCRIPT_FILE_NAME};
 use rusqlite::{params, Connection};
+use std::fs;
 use std::time::SystemTime;
 
 const SCHEMA: &str = "
@@ -178,7 +179,7 @@ fn installs_hooks_into_the_cli_config() {
     install_hooks(&env).unwrap();
     assert_eq!(hooks_state(&env), HookInstallState::Current);
 
-    let config = read_config(&config_path(&home)).unwrap();
+    let config = read_value(&config_path(&home)).unwrap();
     assert_eq!((config["model"].as_str(), config["hooks"]["enabled"].as_bool()), (Some("glm-5"), Some(true)));
     assert_eq!(config["hooks"]["timeoutMs"], 60000);
     let events = &config["hooks"]["events"];

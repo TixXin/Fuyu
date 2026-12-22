@@ -6,7 +6,8 @@ use std::{
 
 use serde_json::{json, Map, Value};
 
-use super::{claude_hooks::read_json_config, write_private_text_file, write_text_file};
+use super::json_config::{read_value, JsonConfig};
+use super::{write_private_text_file, write_text_file};
 
 #[cfg(windows)]
 pub const SCRIPT_FILE_NAME: &str = "fuyu-antigravity-statusline.ps1";
@@ -46,10 +47,8 @@ pub fn install(gemini_dir: &Path, app_dir: &Path) -> Result<(), String> {
         return Ok(());
     }
     let path = settings_path(gemini_dir);
-    let mut config = read_json_config(&path, "Antigravity CLI settings.json")?;
-    let Some(root) = config.as_object_mut() else {
-        return Err("Antigravity CLI settings.json must contain a JSON object.".to_string());
-    };
+    let mut config = JsonConfig::open(&path, "Antigravity CLI settings.json")?;
+    let root = config.root()?;
     write_script(app_dir)?;
     write_private_text_file(&app_dir.join(INSTALLED_FILE_NAME), "1")?;
     let ours = command(&app_dir.join(SCRIPT_FILE_NAME));
@@ -84,16 +83,15 @@ pub fn install(gemini_dir: &Path, app_dir: &Path) -> Result<(), String> {
     line.insert("type".into(), json!("command"));
     line.insert("command".into(), json!(ours));
     root.insert("statusLine".into(), Value::Object(line));
-    write_settings(&path, &config)
+    config.save()
 }
 
 pub fn uninstall(gemini_dir: &Path, app_dir: &Path) -> Result<(), String> {
     let next_path = app_dir.join(NEXT_FILE_NAME);
     let next = fs::read_to_string(&next_path).ok().map(|text| text.trim().to_string()).filter(|text| !text.is_empty());
     let path = settings_path(gemini_dir);
-    if let Ok(text) = fs::read_to_string(&path) {
-        let mut config = parse(&text)?;
-        if let Some(root) = config.as_object_mut() {
+    if let Some(mut config) = JsonConfig::open_filled(&path, "Antigravity CLI settings.json")? {
+        if let Some(root) = config.value.as_object_mut() {
             let ours = root.get("statusLine").and_then(|line| line["command"].as_str()).is_some_and(is_ours);
             if ours {
                 match &next {
@@ -106,7 +104,7 @@ pub fn uninstall(gemini_dir: &Path, app_dir: &Path) -> Result<(), String> {
                         root.remove("statusLine");
                     }
                 }
-                write_settings(&path, &config)?;
+                config.save_or_remove(&json!({}), &cli_dir(gemini_dir))?;
             }
         }
     }
@@ -131,9 +129,7 @@ pub fn script_outdated(gemini_dir: &Path, app_dir: &Path) -> bool {
 }
 
 fn in_use(gemini_dir: &Path) -> bool {
-    fs::read_to_string(settings_path(gemini_dir))
-        .ok()
-        .and_then(|text| parse(&text).ok())
+    read_value(&settings_path(gemini_dir))
         .and_then(|config| config["statusLine"]["command"].as_str().map(is_ours))
         .unwrap_or(false)
 }
@@ -167,17 +163,6 @@ pub fn parse_context_snapshot(text: &str) -> Option<StatuslineContext> {
         window_size,
         current_tokens: (total > 0).then_some(total),
     })
-}
-
-fn parse(text: &str) -> Result<Value, String> {
-    serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}'))
-        .map_err(|error| format!("Failed to parse Antigravity CLI settings.json: {error}"))
-}
-
-fn write_settings(path: &Path, config: &Value) -> Result<(), String> {
-    let json = serde_json::to_string_pretty(config)
-        .map_err(|error| format!("Failed to serialize Antigravity CLI settings.json: {error}"))?;
-    write_text_file(path, &json)
 }
 
 #[cfg(windows)]

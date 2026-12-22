@@ -31,7 +31,7 @@ type FallbackHookOptions = {
   openPage: (page: string) => void;
   openMarket?: (target?: MarketFocusTarget) => void;
   reset: () => void;
-  runEntry: (entry: Pick<SearchEntry, "source" | "id">, text: string) => Promise<void>;
+  runEntry: (entry: Pick<SearchEntry, "source" | "id" | "title">, text: string) => Promise<void>;
   setMessage: (message: string | null) => void;
 };
 
@@ -154,7 +154,7 @@ export function useSearchFallbacks({
           await runCommand(item, trimmed);
           return;
         }
-        await runEntry({ source: item.source, id: item.id }, trimmed);
+        await runEntry({ source: item.source, id: item.id, title: item.title }, trimmed);
       } catch (error) {
         setMessage(t.failed(errorText(error)));
       }

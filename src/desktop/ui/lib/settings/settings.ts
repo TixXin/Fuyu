@@ -5,7 +5,7 @@ import { normalizeLayoutSettings } from "./normalizeLayoutSettings.ts";
 import { GLASS_SETTING_KEYS } from "./glassSettings.ts";
 import { PANEL_FADE_SETTING_KEYS } from "./panelFadeSettings.ts";
 import { DEFAULT_SETTINGS } from "./settingsDefaults.ts";
-import { JELLYFISH_STYLES, MAX_CUSTOM_SETTING_PRESETS } from "./settingsLimits.ts";
+import { JELLYFISH_STYLES } from "./settingsLimits.ts";
 import type { IslandPreset, IslandSettings, JellyfishStyle, LegacyIslandSettings } from "./types";
 
 export * from "./settingsLimits.ts";
@@ -78,6 +78,10 @@ export function withLayoutFrom(settings: IslandSettings, source: IslandSettings)
   return withKeysFrom(LAYOUT_SETTING_KEYS, settings, source);
 }
 
+export function withEverythingReset(settings: IslandSettings): IslandSettings {
+  return { ...DEFAULT_SETTINGS, todoProjects: settings.todoProjects };
+}
+
 export const LEGACY_DEFAULT_PRESET_IDS = new Set(["default-white", "default-khaki"]);
 export const LEGACY_DEFAULT_PRESET_NAMES = new Set(["白色", "卡其"]);
 
@@ -122,8 +126,7 @@ export function mergeWithDefaultSettingPresets(presets: IslandPreset[]) {
         !LEGACY_DEFAULT_PRESET_IDS.has(preset.id) &&
         !LEGACY_DEFAULT_PRESET_NAMES.has(preset.name.trim()),
     )
-    .map((preset) => ({ ...preset, isDefault: false }))
-    .slice(0, MAX_CUSTOM_SETTING_PRESETS);
+    .map((preset) => ({ ...preset, isDefault: false }));
 
   return [...defaultPresets, ...customPresets];
 }

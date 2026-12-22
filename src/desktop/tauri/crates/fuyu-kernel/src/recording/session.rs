@@ -11,12 +11,13 @@ use std::{
 
 use fuyu_platform::win32::{
     com::WinRtApartment,
-    graphics_capture::{monitor_area, now, Gpu, GpuFrame, MonitorCapture},
+    graphics_capture::{monitor_area, now, Gpu, GpuFrame, MonitorArea, MonitorCapture},
     video_writer::{VideoFormat, VideoWriter},
 };
 
 use super::{
     audio::Audio,
+    early_stop::{self, EarlyStop, Watch, CHECK_EVERY},
     format,
     gif::{GifOutput, Rgba},
     pacing::{Pacer, Step, TICKS_PER_SECOND},
@@ -52,6 +53,7 @@ pub struct Summary {
     pub hardware: bool,
     pub system_audio: bool,
     pub microphone: bool,
+    pub stopped: Option<EarlyStop>,
 }
 
 enum Message {
@@ -60,7 +62,15 @@ enum Message {
     Stop,
 }
 
+#[derive(Clone, Copy, Default)]
+struct Opened {
+    microphone_missing: bool,
+}
+
+type Ready = mpsc::Sender<Result<Opened, String>>;
+
 pub struct Recording {
+    opened: Opened,
     control: SyncSender<Message>,
     thread: JoinHandle<Result<Summary, String>>,
     ended: Option<Receiver<()>>,
@@ -73,7 +83,7 @@ impl Recording {
 
     fn spawn<W>(work: W) -> Result<Self, String>
     where
-        W: FnOnce(SyncSender<Message>, Receiver<Message>, mpsc::Sender<Result<(), String>>) -> Result<Summary, String> + Send + 'static,
+        W: FnOnce(SyncSender<Message>, Receiver<Message>, Ready) -> Result<Summary, String> + Send + 'static,
     {
         let (control, messages) = mpsc::sync_channel(QUEUE);
         let (ready, started) = mpsc::channel();
@@ -87,7 +97,7 @@ impl Recording {
             })
             .map_err(|error| error.to_string())?;
         match started.recv() {
-            Ok(Ok(())) => Ok(Self { control, thread, ended: Some(ended) }),
+            Ok(Ok(opened)) => Ok(Self { opened, control, thread, ended: Some(ended) }),
             Ok(Err(error)) => {
                 let _ = thread.join();
                 Err(error)
@@ -98,6 +108,10 @@ impl Recording {
 
     pub fn take_ended(&mut self) -> Option<Receiver<()>> {
         self.ended.take()
+    }
+
+    pub fn microphone_missing(&self) -> bool {
+        self.opened.microphone_missing
     }
 
     pub fn pause(&self, paused: bool) {
@@ -111,6 +125,7 @@ impl Recording {
 }
 
 struct Pipeline {
+    area: MonitorArea,
     writer: VideoWriter,
     capture: MonitorCapture,
     audio: Audio,
@@ -161,8 +176,9 @@ fn open(options: &Options, frames: SyncSender<Message>) -> Result<Pipeline, Stri
         hardware,
         system_audio: audio.system,
         microphone: audio.microphone,
+        stopped: None,
     };
-    Ok(Pipeline { writer, capture, audio, gif, summary, dropped })
+    Ok(Pipeline { area, writer, capture, audio, gif, summary, dropped })
 }
 
 fn outcome(encoded: Result<(), String>, finished: Result<(), String>, frames: u64) -> Result<(), String> {
@@ -175,9 +191,9 @@ fn outcome(encoded: Result<(), String>, finished: Result<(), String>, frames: u6
     }
 }
 
-fn run(options: Options, frames: SyncSender<Message>, messages: Receiver<Message>, ready: mpsc::Sender<Result<(), String>>) -> Result<Summary, String> {
+fn run(options: Options, frames: SyncSender<Message>, messages: Receiver<Message>, ready: Ready) -> Result<Summary, String> {
     let _apartment = WinRtApartment::multithreaded().map_err(|error| error.to_string())?;
-    let Pipeline { writer, capture, mut audio, mut gif, mut summary, dropped } = match open(&options, frames) {
+    let Pipeline { area, writer, capture, mut audio, mut gif, mut summary, dropped } = match open(&options, frames) {
         Ok(pipeline) => pipeline,
         Err(error) => {
             let _ = std::fs::remove_file(&options.path);
@@ -188,13 +204,18 @@ fn run(options: Options, frames: SyncSender<Message>, messages: Receiver<Message
             return Err(error);
         }
     };
-    let _ = ready.send(Ok(()));
+    let _ = ready.send(Ok(Opened { microphone_missing: options.microphone && !summary.microphone }));
     let mut pacer: Pacer<GpuFrame> = Pacer::new(options.fps);
     let interval = pacer.interval();
-    let tick = audio.is_on().then_some(AUDIO_TICK);
+    let tick = if audio.is_on() { AUDIO_TICK } else { CHECK_EVERY };
+    let mut watch = Watch::new(area.screen_size());
     let result = loop {
         let clock = now();
         pacer.skip_sleep(clock);
+        summary.stopped = watch.check(clock, || area.screen_size(), || early_stop::room(&options.path, options.gif.as_deref()));
+        if summary.stopped.is_some() {
+            break Ok(());
+        }
         if let Err(error) = audio.pump(&pacer, &writer, clock) {
             break Err(format!("Could not encode the sound: {error}"));
         }
@@ -218,14 +239,8 @@ fn run(options: Options, frames: SyncSender<Message>, messages: Receiver<Message
                 summary.repeats += 1;
             }
             Step::Wait(wait) => {
-                let wait = match (wait, tick) {
-                    (Some(wait), Some(tick)) => Some(wait.min(tick)),
-                    (wait, tick) => wait.or(tick),
-                };
-                let message = match wait {
-                    Some(ticks) => messages.recv_timeout(Duration::from_micros((ticks.max(1) / 10) as u64)),
-                    None => messages.recv().map_err(|_| RecvTimeoutError::Disconnected),
-                };
+                let wait = wait.map_or(tick, |wait| wait.min(tick));
+                let message = messages.recv_timeout(Duration::from_micros((wait.max(1) / 10) as u64));
                 pacer.skip_sleep(now());
                 match message {
                     Ok(Message::Frame(frame, time)) => pacer.push(frame, time),
@@ -273,21 +288,34 @@ fn run(options: Options, frames: SyncSender<Message>, messages: Receiver<Message
 mod tests {
     use std::{sync::mpsc::RecvTimeoutError, time::Duration};
 
-    use super::{outcome, Message, Recording};
+    use super::{outcome, Message, Opened, Recording};
 
     #[test]
     fn a_recording_that_stops_by_itself_says_so_before_anyone_presses_stop() {
         let mut recording = Recording::spawn(|_, messages, ready| {
-            let _ = ready.send(Ok(()));
+            let _ = ready.send(Ok(Opened::default()));
             let _ = messages.recv();
             Err("the encoder is gone".to_string())
         })
         .unwrap();
+        assert!(!recording.microphone_missing());
         let ended = recording.take_ended().unwrap();
         assert_eq!(ended.recv_timeout(Duration::from_millis(20)), Err(RecvTimeoutError::Timeout));
         recording.control.send(Message::Pause(true)).unwrap();
         assert_eq!(ended.recv_timeout(Duration::from_secs(5)), Err(RecvTimeoutError::Disconnected));
         assert_eq!(recording.stop().unwrap_err(), "the encoder is gone");
+    }
+
+    #[test]
+    fn a_recording_without_its_microphone_starts_and_says_so() {
+        let recording = Recording::spawn(|_, messages, ready| {
+            let _ = ready.send(Ok(Opened { microphone_missing: true }));
+            let _ = messages.recv();
+            Err("done".to_string())
+        })
+        .unwrap();
+        assert!(recording.microphone_missing());
+        assert!(recording.stop().is_err());
     }
 
     #[test]

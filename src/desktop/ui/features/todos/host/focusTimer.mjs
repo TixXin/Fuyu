@@ -35,10 +35,6 @@ function parseSessions(raw) {
   return map;
 }
 
-function readSessions(filePath) {
-  return (filePath && readDataFile(filePath, parseSessions).value) || new Map();
-}
-
 function writeSessions(filePath, sessions) {
   if (!filePath) return;
   try {
@@ -50,16 +46,33 @@ function writeSessions(filePath, sessions) {
 
 export function createHostFocusTracker({ timers, creditFocus, dataDir }) {
   const filePath = dataDir ? join(dataDir, SESSIONS_FILE) : null;
-  const sessions = readSessions(filePath);
+  const sessions = new Map();
+  const seen = new Set();
+  let unread = filePath !== null;
   const starting = new Map();
   const earlyDueIds = new Set();
   let starts = 0;
 
-  const persist = () => writeSessions(filePath, sessions);
+  const catchUp = () => {
+    if (!unread) return;
+    const { state, value } = readDataFile(filePath, parseSessions);
+    unread = state === "unreadable";
+    for (const [id, session] of value ?? []) {
+      if (!seen.has(id)) sessions.set(id, session);
+      seen.add(id);
+    }
+  };
+  catchUp();
+
+  const persist = () => {
+    catchUp();
+    if (!unread) writeSessions(filePath, sessions);
+  };
   const removeTimer = (id) => Promise.resolve(timers.remove({ id })).then(() => undefined, () => undefined);
   const credit = (todoId, minutes, kind) => Promise.resolve(creditFocus(todoId, minutes, kind)).catch(() => undefined);
 
   const stopDue = timers.on("due", ({ timer }) => {
+    catchUp();
     const session = sessions.get(timer.id);
     if (!session) {
       if (starting.size > 0) earlyDueIds.add(timer.id);
@@ -71,6 +84,7 @@ export function createHostFocusTracker({ timers, creditFocus, dataDir }) {
   });
 
   async function stopSessions(todoId, reason) {
+    catchUp();
     const stopped = [...sessions].filter(([, session]) => session.todoId === todoId);
     if (stopped.length === 0) return;
     for (const [id] of stopped) sessions.delete(id);
@@ -104,6 +118,7 @@ export function createHostFocusTracker({ timers, creditFocus, dataDir }) {
         return timer.id;
       }
       sessions.set(timer.id, { todoId, minutes });
+      seen.add(timer.id);
       persist();
       return timer.id;
     } catch {
@@ -122,6 +137,7 @@ export function createHostFocusTracker({ timers, creditFocus, dataDir }) {
   }
 
   async function reconcile() {
+    catchUp();
     if (sessions.size === 0) return;
     const listed = await Promise.resolve(timers.list()).catch(() => null);
     if (!listed || !Array.isArray(listed.timers)) return;

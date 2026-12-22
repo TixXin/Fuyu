@@ -71,7 +71,13 @@ export function useVoiceInput() {
   const cancel = useCallback(() => { void cancelVoiceInput().catch(logError); }, []);
   const notify = useCallback((text: string) => flash({ kind: "note", text }, NOTE_MS), [flash]);
 
-  return { view, draft, setDraft, dismiss, stop, cancel, notify };
+  const complain = useCallback((text: string) => {
+    window.clearTimeout(timer.current);
+    setView({ kind: "note", text });
+    timer.current = window.setTimeout(() => setView({ kind: "draft" }), NOTE_MS);
+  }, []);
+
+  return { view, draft, setDraft, dismiss, stop, cancel, notify, complain };
 }
 
 export type VoiceInputController = ReturnType<typeof useVoiceInput>;

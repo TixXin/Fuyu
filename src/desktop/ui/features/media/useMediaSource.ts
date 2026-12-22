@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { useLocale } from "../../i18n";
 import { getMediaSourceApp, type MediaSourceApp, type MediaState } from "./api";
-import { sourceLabel } from "./sourceLabel.ts";
+import { lacksName, sourceLabel } from "./sourceLabel.ts";
 
 const UNKNOWN: MediaSourceApp = { icon: null, name: null };
 const apps = new Map<string, Promise<MediaSourceApp>>();
+const appNames = new Map<string, Promise<string | null>>();
 
 function sourceApp(source: string): Promise<MediaSourceApp> {
   let request = apps.get(source);
@@ -15,16 +16,25 @@ function sourceApp(source: string): Promise<MediaSourceApp> {
   return request;
 }
 
+function sourceName(source: string): Promise<string | null> {
+  let request = appNames.get(source);
+  if (!request) {
+    request = getMediaSourceApp(source, false).then((app) => app?.name ?? null, () => null);
+    appNames.set(source, request);
+  }
+  return request;
+}
+
 export function useSourceNames(sources: readonly { id: string; label: string }[]) {
   const { locale } = useLocale();
   const [names, setNames] = useState<Record<string, string | null>>({});
-  const ids = sources.map((source) => source.id).join("\n");
+  const ids = sources.filter(lacksName).map((source) => source.id).join("\n");
 
   useEffect(() => {
     let cancelled = false;
     for (const id of ids.split("\n").filter(Boolean)) {
-      void sourceApp(id).then((app) => {
-        if (!cancelled) setNames((current) => (current[id] === app.name ? current : { ...current, [id]: app.name }));
+      void sourceName(id).then((name) => {
+        if (!cancelled) setNames((current) => ((current[id] ?? null) === name ? current : { ...current, [id]: name }));
       });
     }
     return () => {

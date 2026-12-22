@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use encoding_rs::{Encoding, GB18030};
+use encoding_rs::{Encoding, GB18030, WINDOWS_1252};
 
 use super::found::FoundLyrics;
 use super::matching::{clean_title, fold, same_artist, variant_conflict};
@@ -31,24 +31,59 @@ pub(super) fn stem_score(stem: &str, title: &str, artist: &str) -> u8 {
     u8::from(named(&stem))
 }
 
-fn tally(text: &str) -> (usize, usize) {
-    let bad = text.chars().filter(|c| *c == char::REPLACEMENT_CHARACTER).count();
-    let wide = text.chars().filter(|c| !c.is_ascii() && *c != char::REPLACEMENT_CHARACTER).count();
-    (bad, wide)
+struct Utf8Fit {
+    mostly: bool,
+    partly: bool,
 }
 
-fn reads_as_chinese(text: &str) -> bool {
-    let chars: Vec<char> = text.chars().collect();
-    let latin = |at: Option<usize>| at.and_then(|at| chars.get(at)).is_some_and(char::is_ascii_alphabetic);
-    let (mut wide, mut inside_words) = (0, 0);
-    for (at, c) in chars.iter().enumerate() {
-        if c.is_ascii() || *c == char::REPLACEMENT_CHARACTER {
+fn utf8_fit(bytes: &[u8]) -> Utf8Fit {
+    let (mut valid, mut bad, mut short, mut long) = (0, 0, 0, 0);
+    for chunk in bytes.utf8_chunks() {
+        for c in chunk.valid().chars().filter(|c| !c.is_ascii()) {
+            valid += c.len_utf8();
+            if c.len_utf8() > 2 {
+                long += 1;
+            } else {
+                short += 1;
+            }
+        }
+        bad += chunk.invalid().len();
+    }
+    Utf8Fit { mostly: valid >= bad * 2 || (long >= 2 && long > short), partly: valid >= bad }
+}
+
+fn western_punctuation(byte: u8) -> bool {
+    matches!(byte, 0x85 | 0x91..=0x97)
+}
+
+fn reads_as_gbk(bytes: &[u8]) -> bool {
+    let letter = |at: Option<usize>| at.and_then(|at| bytes.get(at)).is_some_and(u8::is_ascii_alphabetic);
+    let (mut chinese, mut other) = (0, 0);
+    let mut at = 0;
+    while let Some(&lead) = bytes.get(at) {
+        if lead.is_ascii() {
+            at += 1;
             continue;
         }
-        wide += 1;
-        inside_words += usize::from(latin(at.checked_sub(1)) || latin(Some(at + 1)));
+        match bytes.get(at + 1) {
+            Some(&trail @ (0x40..=0x7e | 0x80..=0xfe)) if (0x81..=0xfe).contains(&lead) => {
+                let western = trail.is_ascii()
+                    || (western_punctuation(lead) && western_punctuation(trail))
+                    || (lead >= 0xe0 && (trail >= 0xe0 || western_punctuation(trail)) && (letter(at.checked_sub(1)) || letter(Some(at + 2))));
+                if western {
+                    other += 1;
+                } else {
+                    chinese += 1;
+                }
+                at += 2;
+            }
+            _ => {
+                other += 1;
+                at += 1;
+            }
+        }
     }
-    inside_words * 4 < wide * 3
+    chinese > 0 && chinese >= other
 }
 
 fn decode(bytes: &[u8]) -> Cow<'_, str> {
@@ -58,16 +93,17 @@ fn decode(bytes: &[u8]) -> Cow<'_, str> {
     if let Ok(text) = std::str::from_utf8(bytes) {
         return Cow::Borrowed(text);
     }
-    let utf8 = String::from_utf8_lossy(bytes);
-    let (bad, wide) = tally(&utf8);
-    if bad * 4 <= wide {
-        return utf8;
+    let utf8 = utf8_fit(bytes);
+    if utf8.mostly {
+        return String::from_utf8_lossy(bytes);
     }
-    let (chinese, _) = GB18030.decode_without_bom_handling(bytes);
-    if tally(&chinese).0 < bad && reads_as_chinese(&chinese) {
-        return chinese;
+    if reads_as_gbk(bytes) {
+        return GB18030.decode_without_bom_handling(bytes).0;
     }
-    utf8
+    if utf8.partly {
+        return String::from_utf8_lossy(bytes);
+    }
+    WINDOWS_1252.decode_without_bom_handling(bytes).0
 }
 
 fn read(path: &Path, ttml: bool) -> Option<FoundLyrics> {
@@ -128,7 +164,7 @@ mod tests {
         assert_eq!(lrc(&little).as_deref(), Some(text));
         assert_eq!(lrc(&big).as_deref(), Some(text));
         assert_eq!(lrc(&gbk).as_deref(), Some(text));
-        assert_eq!(lrc(b"[00:01.00]caf\xe9 au lait").as_deref(), Some("[00:01.00]caf\u{fffd} au lait"));
+        assert_eq!(lrc(b"[00:01.00]caf\xe9 au lait").as_deref(), Some("[00:01.00]caf\u{e9} au lait"));
         fs::remove_dir_all(&folder).unwrap();
     }
 
@@ -162,8 +198,30 @@ mod tests {
         assert_eq!(read(&damaged), format!("{traditional}\n[00:03.00]\u{fffd}"));
         let utf8 = [b"[00:01.00]\xe6\x95\x85\xe4\xba\x8b\n[00:02.00]\xe5\xb0\x8f\xe8\x8a\xb1\n[00:03.00]don".as_slice(), b"\x92t"].concat();
         assert_eq!(read(&utf8), "[00:01.00]故事\n[00:02.00]小花\n[00:03.00]don\u{fffd}t");
-        assert_eq!(read(b"[00:01.00]cora\xe7\xe3o"), "[00:01.00]cora\u{fffd}\u{fffd}o");
-        assert_eq!(read(b"[00:01.00]caf\xe9 au lait"), "[00:01.00]caf\u{fffd} au lait");
+    }
+
+    #[test]
+    fn damaged_utf8_files_stay_utf8() {
+        let damaged = |pieces: &[&str]| {
+            let bytes = pieces.iter().map(|piece| piece.as_bytes()).collect::<Vec<_>>().join(&0x92);
+            assert_eq!(decode(&bytes), pieces.join("\u{fffd}"));
+        };
+        damaged(&["[00:01.00]我们都一样\n[00:01.00]We don", "t stop\n[00:02.00]你会明白\n[00:02.00]I can", "t go\n[00:03.00]再见吧\n[00:03.00]It", "s over, you", "re gone"]);
+        damaged(&["[ti:晴天]\n[00:01.00]I don", "t know what you", "re saying, it", "s ", "fine", ""]);
+        damaged(&["[00:01.00]café don", "t can", "t"]);
+    }
+
+    #[test]
+    fn western_files_are_not_read_as_chinese() {
+        let quoted = b"She said \x93I love you\x94\nRock \x91n\x92 roll\nwe don\x92t stop at the caf\xe9 ";
+        assert_eq!(decode(quoted), "She said \u{201c}I love you\u{201d}\nRock \u{2018}n\u{2019} roll\nwe don\u{2019}t stop at the café ");
+        assert_eq!(decode(b"Con \xe9l\nComme \xe7a\ncora\xe7\xe3o\ncr\xe9\xe9e"), "Con él\nComme ça\ncoração\ncréée");
+    }
+
+    #[test]
+    fn chinese_next_to_english_letters_is_still_read() {
+        let text = "[ar:A妹]\n[00:01.00]DJ版";
+        assert_eq!(decode(&GB18030.encode(text).0), text);
     }
 
     #[test]

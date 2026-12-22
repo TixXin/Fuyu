@@ -39,8 +39,8 @@ fn classify(output: AudioOutput) -> Option<Output> {
     })
 }
 
-pub(super) fn read_outputs(_thread: &mut DeviceThread) -> Vec<Output> {
-    audio_devices::outputs().into_iter().filter_map(classify).collect()
+pub(super) fn read_outputs(_thread: &mut DeviceThread) -> Option<Vec<Output>> {
+    Some(audio_devices::outputs().into_iter().filter_map(classify).collect())
 }
 
 pub(super) fn read_batteries() -> HashMap<String, u8> {

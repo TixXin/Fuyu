@@ -1,6 +1,6 @@
 use std::{cell::Cell, time::Duration};
 
-use super::{chosen_text, copy_through, fallback_original, wait_for_release, ClipboardPort, CopiedSelection};
+use super::{chosen_text, copy_through, fallback_original, terminal_text, wait_for_release, within_reach, AccessibleSelection, Captured, ClipboardPort, CopiedSelection, Reach};
 
 type Picture = (usize, usize, Vec<u8>);
 
@@ -126,6 +126,40 @@ fn copying_nothing_leaves_the_clipboard_alone_and_reports_no_selection() {
     assert_eq!(copied.copied, None);
     assert_eq!(chosen_text(copied.original, copied.copied).as_deref(), Some("kept"));
     assert_eq!((clipboard.now, clipboard.restored, pauses), (text("kept"), 0, 10));
+}
+
+#[test]
+fn a_terminal_with_nothing_selected_gets_no_keys_and_gives_no_text() {
+    let untouched = || -> Option<String> { panic!("the terminal was sent keys") };
+    assert_eq!(terminal_text(AccessibleSelection::Empty, untouched), None);
+    assert_eq!(terminal_text(AccessibleSelection::Text("picked".to_string()), untouched).as_deref(), Some("picked"));
+}
+
+#[test]
+fn a_terminal_that_cannot_be_read_is_copied_from_but_never_answers_with_the_old_clipboard() {
+    assert_eq!(terminal_text(AccessibleSelection::Missing, || Some("picked".to_string())).as_deref(), Some("picked"));
+    assert_eq!(terminal_text(AccessibleSelection::Missing, || None), None);
+}
+
+fn copied(original: Option<&str>, copied: Option<&str>) -> CopiedSelection {
+    CopiedSelection { original: original.map(str::to_owned), original_private: false, copied: copied.map(str::to_owned) }
+}
+
+#[test]
+fn a_window_that_runs_as_administrator_never_gets_the_old_clipboard_translated() {
+    let untouched = || -> CopiedSelection { panic!("the window was sent keys") };
+    assert_eq!(within_reach(Reach::Elevated, untouched), Captured::Elevated);
+    assert_eq!(within_reach(Reach::Unsure, || copied(Some("old"), None)), Captured::Elevated);
+    assert_eq!(within_reach(Reach::Unsure, || copied(Some("old"), Some("picked"))), Captured::Text("picked".to_string()));
+}
+
+#[test]
+fn an_ordinary_window_with_nothing_selected_still_gives_the_clipboard_text() {
+    assert_eq!(within_reach(Reach::Open, || copied(Some("old"), None)), Captured::Text("old".to_string()));
+    assert_eq!(within_reach(Reach::Open, || copied(None, None)), Captured::Nothing);
+    let private = CopiedSelection { original_private: true, ..copied(Some("482913"), None) };
+    assert_eq!(within_reach(Reach::Open, || private), Captured::Nothing);
+    assert_eq!(Captured::Elevated.into_text(), "");
 }
 
 const LIMIT: Duration = Duration::from_millis(100);

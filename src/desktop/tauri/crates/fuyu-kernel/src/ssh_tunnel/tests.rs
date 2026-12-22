@@ -140,6 +140,18 @@ fn what_ssh_says_tells_up_port_taken_and_the_reason_it_ended() {
 }
 
 #[test]
+fn the_closing_statistics_do_not_replace_why_the_connection_ended() {
+    let lines = [
+        "Authenticated to example.invalid ([192.0.2.1]:22) using \"publickey\".",
+        "Connection to example.invalid closed by remote host.",
+        "Transferred: sent 3512, received 3120 bytes, in 61.2 seconds",
+        "Bytes per second: sent 57.4, received 51.0",
+    ];
+    let said: Vec<Heard> = lines.into_iter().map(hear).filter(|heard| *heard != Heard::Noise).collect();
+    assert_eq!(said, [Heard::Said("Connection to example.invalid closed by remote host.".into())]);
+}
+
+#[test]
 fn listening_ports_are_read_from_netstat_and_ss() {
     let netstat = "Active Internet connections (only servers)\n\
         Proto Recv-Q Send-Q Local Address           Foreign Address         State      \n\

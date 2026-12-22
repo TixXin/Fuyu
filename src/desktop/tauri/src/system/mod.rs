@@ -77,6 +77,7 @@ macro_rules! tauri_commands {
             crate::system::update_backup::update_backup_create,
             crate::system::update_backup::update_backup_list,
             crate::system::update_backup::update_backup_restore,
+            crate::system::update_backup::update_backup_cancel_restore,
         ] $($rest)*)
     };
 }

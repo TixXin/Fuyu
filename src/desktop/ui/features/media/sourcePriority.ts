@@ -40,9 +40,6 @@ export function pickEffectiveMediaTarget(
 }
 
 export function followPlayed(lastPlayed: string | null, sessions: LiveSession[], target: string | null): string | null {
-  if (sessions.length === 0) {
-    return lastPlayed;
-  }
   if (sessions.some((session) => session.id === target && session.playing)) {
     return target;
   }

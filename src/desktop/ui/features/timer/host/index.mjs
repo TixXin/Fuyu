@@ -81,8 +81,9 @@ export function apply(ctx) {
   }
 
   function settled() {
-    const { now, timers: next } = clock.settle(timers);
-    if (next !== timers) {
+    const missed = store.missed(timers);
+    const { now, timers: next } = clock.settle(missed?.length ? [...timers, ...missed] : timers);
+    if (missed || next !== timers) {
       timers = next;
       save();
       provider.emit("changed", { timers, at: now });
@@ -103,7 +104,7 @@ export function apply(ctx) {
   function schedule() {
     if (alarm) void alarm();
     alarm = null;
-    if (!timers.some((timer) => timer.runningSince !== null && !timer.alerted)) return;
+    if (!store.waiting() && !timers.some((timer) => timer.runningSince !== null && !timer.alerted)) return;
     alarm = ctx.setTimeout(ring, Math.min(RECHECK_MS, nextDueIn(timers, Date.now()) ?? RECHECK_MS));
   }
 

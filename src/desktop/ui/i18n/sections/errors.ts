@@ -40,12 +40,14 @@ export type ErrorCode =
   | "download.timeout"
   | "download.checksum"
   | "download.failed"
+  | "download.storage"
   | "inflink.releaseUnreachable"
   | "inflink.releaseTimeout"
   | "inflink.noBetterNcm"
   | "inflink.write"
   | "bark.server"
   | "recording.busy"
+  | "recording.diskFull"
   | "recording.idle"
   | "recording.failed"
   | "recording.invalidFile"
@@ -128,6 +130,7 @@ export type ErrorCode =
   | "startup.disabledByUser"
   | "startup.disabledByPolicy"
   | "startup.enabledByPolicy"
+  | "startup.pathTooLong"
   | "shortcut.timeout"
   | "shortcut.taken"
   | "calendar.save"
@@ -288,6 +291,7 @@ export type ErrorCode =
   | "mail.proxyBadReply"
   | "mail.proxyClosed"
   | "mail.proxyPortBlocked"
+  | "mail.proxyTls"
   | "mail.proxyUnreachable"
   | "mail.proxyUpstream"
   | "mail.resetDirect"
@@ -546,12 +550,14 @@ export const zhCN: ErrorsText = {
     "download.timeout": ({ what, tried }) => `下载 ${what} 超时（试过 ${tried}）。`,
     "download.checksum": ({ what, tried }) => `下载的 ${what} 没通过校验，没有使用（试过 ${tried}）。`,
     "download.failed": ({ what, tried }) => `下载 ${what} 失败（试过 ${tried}）。`,
+    "download.storage": ({ what }) => `${what} 写不进磁盘，请看看磁盘空间够不够、文件夹能不能写。`,
     "inflink.releaseUnreachable": "连不上 GitHub（api.github.com），查不到 InfLink-rs 的最新版本。",
     "inflink.releaseTimeout": "向 GitHub（api.github.com）查询 InfLink-rs 的最新版本超时。",
     "inflink.noBetterNcm": "没找到 BetterNCM。先装 BetterNCM 并打开一次网易云，再试。",
     "inflink.write": "没能把 InfLink-rs 放进 BetterNCM 的插件文件夹。",
     "bark.server": "Bark 服务器地址无效。",
     "recording.busy": "已经在录屏了。",
+    "recording.diskFull": ({ megabytes }) => `磁盘空间不够，没有开始录屏（至少留 ${megabytes} MB）。`,
     "recording.idle": "现在没有在录屏。",
     "recording.failed": "录屏失败。",
     "recording.invalidFile": "录屏文件不存在或格式不支持。",
@@ -634,6 +640,7 @@ export const zhCN: ErrorsText = {
     "startup.disabledByUser": "开机自启在任务管理器里被关掉了，请到任务管理器的「启动应用」里重新启用浮屿。",
     "startup.disabledByPolicy": "开机自启被组织的策略禁用了。",
     "startup.enabledByPolicy": "开机自启由组织的策略开启，这里关不掉。",
+    "startup.pathTooLong": "浮屿所在的文件夹路径太长，Windows 开机时不会启动它。请把浮屿装到路径更短的文件夹，再打开开机自启。",
     "shortcut.timeout": "快捷键更新超时。",
     "shortcut.taken": ({ shortcut }) => `${shortcut} 被别的程序或系统占用了，换一个组合键吧。`,
     "calendar.save": "无法保存日历设置。",
@@ -794,6 +801,7 @@ export const zhCN: ErrorsText = {
     "mail.proxyBadReply": "代理的回复无法识别，请确认它是 HTTP 还是 SOCKS5 代理，并选对代理协议。",
     "mail.proxyClosed": ({ port }) => `代理放行连接后，在加密握手时又把它断开了，通常是公司代理只允许网页流量。请让 IT 放行 ${port} 端口，或换一个代理。`,
     "mail.proxyPortBlocked": ({ port }) => `代理不允许连接 ${port} 端口，公司代理通常只放行网页端口 443。请让 IT 放行邮箱端口（IMAP 993、SMTP 465），或换一个代理。`,
+    "mail.proxyTls": ({ proxy }) => `代理 ${proxy} 要求先加密再连接（HTTPS 类型），浮屿收发邮件暂不支持这种代理。请在「设置 → 网络代理」里手动填写 HTTP 或 SOCKS5 代理，或让 IT 放行邮箱端口。`,
     "mail.proxyUnreachable": ({ proxy }) => `连不上代理 ${proxy}，请确认代理软件在运行、地址和端口正确。`,
     "mail.proxyUpstream": ({ host, port }) => `代理连不上 ${host}:${port}，请检查服务器地址，或代理那边的网络。`,
     "mail.resetDirect": ({ host, port }) => `连接 ${host}:${port} 时在加密握手阶段被断开，常见于公司防火墙拦截邮箱端口。如果公司网络用代理或自动配置脚本（PAC），请到「设置 → 通用 → 网络代理」确认浮屿检测到的代理。`,
@@ -1049,12 +1057,14 @@ export const en: ErrorsText = {
     "download.timeout": ({ what, tried }) => `Downloading ${what} timed out (tried ${tried}).`,
     "download.checksum": ({ what, tried }) => `The downloaded ${what} failed verification and was not used (tried ${tried}).`,
     "download.failed": ({ what, tried }) => `Downloading ${what} failed (tried ${tried}).`,
+    "download.storage": ({ what }) => `Could not save ${what}. Check that the disk has free space and the folder can be written to.`,
     "inflink.releaseUnreachable": "Could not reach GitHub (api.github.com) to look up the latest InfLink-rs.",
     "inflink.releaseTimeout": "Looking up the latest InfLink-rs on GitHub (api.github.com) timed out.",
     "inflink.noBetterNcm": "BetterNCM was not found. Install it, open NetEase Cloud Music once, then try again.",
     "inflink.write": "Could not put InfLink-rs into BetterNCM's plugins folder.",
     "bark.server": "The Bark server address is not valid.",
     "recording.busy": "A recording is already running.",
+    "recording.diskFull": ({ megabytes }) => `Not enough disk space to record (keep at least ${megabytes} MB free).`,
     "recording.idle": "Nothing is being recorded.",
     "recording.failed": "The recording failed.",
     "recording.invalidFile": "The recording file is unavailable or unsupported.",
@@ -1137,6 +1147,7 @@ export const en: ErrorsText = {
     "startup.disabledByUser": "Launch at startup was turned off in Task Manager. Turn Fuyu back on under Startup apps there.",
     "startup.disabledByPolicy": "Launch at startup is turned off by your organization's policy.",
     "startup.enabledByPolicy": "Launch at startup is turned on by your organization's policy and can't be turned off here.",
+    "startup.pathTooLong": "Fuyu's folder path is too long, so Windows won't start it when you sign in. Install Fuyu in a folder with a shorter path, then turn this on again.",
     "shortcut.timeout": "Changing the shortcut took too long.",
     "shortcut.taken": ({ shortcut }) => `Another app or the system is using ${shortcut}. Pick another combination.`,
     "calendar.save": "Could not save the calendar settings.",
@@ -1297,6 +1308,7 @@ export const en: ErrorsText = {
     "mail.proxyBadReply": "The proxy answered in an unexpected way; check whether it is an HTTP or SOCKS5 proxy and pick the matching type.",
     "mail.proxyClosed": ({ port }) => `The proxy let the connection through, then cut it during the encrypted handshake; it probably only allows web traffic. Ask IT to allow port ${port}, or use another proxy.`,
     "mail.proxyPortBlocked": ({ port }) => `The proxy does not allow port ${port}; company proxies often only allow the web port 443. Ask IT to allow the mail ports (IMAP 993, SMTP 465), or use another proxy.`,
+    "mail.proxyTls": ({ proxy }) => `The proxy ${proxy} only accepts encrypted connections (an HTTPS proxy), which Fuyu can't use for mail yet. Enter an HTTP or SOCKS5 proxy under Settings > Network proxy, or ask IT to allow the mail ports.`,
     "mail.proxyUnreachable": ({ proxy }) => `Could not reach the proxy ${proxy}; check that the proxy app is running and the address and port are right.`,
     "mail.proxyUpstream": ({ host, port }) => `The proxy could not reach ${host}:${port}; check the server address or the proxy's network.`,
     "mail.resetDirect": ({ host, port }) => `The connection to ${host}:${port} was cut during the encrypted handshake, usually by a company firewall that blocks mail ports. If your network uses a proxy or an auto-config (PAC) script, check what Settings > Network proxy detects.`,

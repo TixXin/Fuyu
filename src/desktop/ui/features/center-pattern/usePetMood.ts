@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { appearanceV1, mediaV1, timersV1, type MascotMoodEntry } from "@fuyu/plugin-services";
+import type { MascotMoodEntry } from "@fuyu/plugin-services";
 import { windowServices } from "../plugin-kernel/services";
 import { centerMoodChangesAt, type AgentActivity } from "./centerSettings";
 import {
@@ -12,6 +12,7 @@ import {
   toCenterMood,
   type MoodSignal,
 } from "./moodBus";
+import { watchPetSources } from "./petMoodSources.ts";
 import type { CenterMood } from "./patterns";
 
 export function usePetMood(agents: readonly AgentActivity[], enabled: boolean, doze = false): CenterMood {
@@ -27,53 +28,7 @@ export function usePetMood(agents: readonly AgentActivity[], enabled: boolean, d
 
   useEffect(() => {
     if (!enabled) return;
-    let cancelled = false;
-    const appearance = windowServices.get(appearanceV1);
-    const media = windowServices.get(mediaV1);
-    const timers = windowServices.get(timersV1);
-
-    const sync = () => {
-      if (windowServices.has(appearanceV1.name)) {
-        void appearance.moods().then((entries) => {
-          if (!cancelled && Array.isArray(entries)) setPluginMoods(entries);
-        }, () => undefined);
-      }
-      if (windowServices.has(mediaV1.name)) {
-        void media.nowPlaying({ includeCover: false }).then((playing) => {
-          if (!cancelled) setMusicPlaying(Boolean(playing?.playing));
-        }, () => undefined);
-      }
-      if (windowServices.has(timersV1.name)) {
-        void timers.list().then((state) => {
-          if (!cancelled) {
-            const running = Array.isArray(state?.timers) && state.timers.some((timer) => timer.runningSince !== null && !timer.hidden);
-            setTimerRunning(running);
-          }
-        }, () => undefined);
-      }
-    };
-
-    const offMood = appearance.on("moodChanged", (payload) => {
-      if (!cancelled && Array.isArray(payload?.entries)) setPluginMoods(payload.entries);
-    });
-    const offMedia = media.on("changed", (playing) => {
-      if (!cancelled) setMusicPlaying(Boolean(playing?.playing));
-    });
-    const offTimers = timers.on("changed", (state) => {
-      if (!cancelled) {
-        const running = Array.isArray(state?.timers) && state.timers.some((timer) => timer.runningSince !== null && !timer.hidden);
-        setTimerRunning(running);
-      }
-    });
-    sync();
-    const offWatch = windowServices.watch(sync);
-    return () => {
-      cancelled = true;
-      offMood();
-      offMedia();
-      offTimers();
-      offWatch();
-    };
+    return watchPetSources(windowServices, { moods: setPluginMoods, musicPlaying: setMusicPlaying, timerRunning: setTimerRunning });
   }, [enabled]);
 
   const signals = useMemo<MoodSignal[]>(() => {

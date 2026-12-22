@@ -16,7 +16,6 @@ export const MAX_FONT_SCALE = 125;
 export const CUSTOM_FONT_ID_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
 export const INSTALLED_FONT_NAME_PATTERN = /^(?!\.)[^"'\\;{}<>\p{Cc}]{1,120}$/u;
 
-export const MAX_CUSTOM_SETTING_PRESETS = 6;
 export const MIN_TOP_FILLET_RADIUS = 0;
 export const MAX_TOP_FILLET_RADIUS = 12;
 export const DEFAULT_ISLAND_CORNER_RADIUS = 24;

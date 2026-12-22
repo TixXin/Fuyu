@@ -195,7 +195,7 @@ impl BatteryDemand {
 
 pub(super) trait WatchSource {
     fn intervals(&self) -> PollIntervals;
-    fn read_outputs(&mut self) -> Vec<tracker::Output>;
+    fn read_outputs(&mut self) -> Option<Vec<tracker::Output>>;
     fn read_batteries(&mut self) -> HashMap<String, u8>;
     fn read_peripherals(&mut self) -> Vec<Peripheral>;
     fn power_source(&mut self) -> (Option<bool>, Option<u8>);
@@ -226,11 +226,8 @@ impl WatchSource for SystemSource {
         poll_intervals(power_mode::runtime_state())
     }
 
-    fn read_outputs(&mut self) -> Vec<tracker::Output> {
-        let Some(thread) = self.ensure_thread() else {
-            return Vec::new();
-        };
-        read_outputs(thread)
+    fn read_outputs(&mut self) -> Option<Vec<tracker::Output>> {
+        read_outputs(self.ensure_thread()?)
     }
 
     fn read_batteries(&mut self) -> HashMap<String, u8> {
@@ -323,7 +320,7 @@ pub(super) fn watch_with_source(
                 batteries_read = Some(at);
             }
             if batteries_read.is_none_or(|at| at.elapsed() >= intervals.battery) {
-                let current = source.read_outputs();
+                let current = source.read_outputs().unwrap_or_default();
                 let has_bluetooth = current.iter().any(|output| output.bluetooth);
                 batteries = if wants_batteries(has_bluetooth) {
                     source.read_batteries()
@@ -350,7 +347,9 @@ pub(super) fn watch_with_source(
         if reader.is_none() && source.use_async_peripheral_reader() {
             reader = PeripheralReader::start();
         }
-        let current = source.read_outputs();
+        let read = source.read_outputs();
+        let known = read.is_some();
+        let current = read.unwrap_or_default();
         let has_bluetooth = current.iter().any(|output| output.bluetooth);
         let battery_due = batteries_read.is_none_or(|at| at.elapsed() >= intervals.battery);
         let need_bt_batteries = outputs.wants_batteries()
@@ -359,8 +358,10 @@ pub(super) fn watch_with_source(
             batteries = source.read_batteries();
             batteries_read = Some(Instant::now());
         }
-        for alert in outputs.update(current.clone(), &batteries) {
-            host.emit_alert(alert);
+        if known {
+            for alert in outputs.update(current.clone(), &batteries) {
+                host.emit_alert(alert);
+            }
         }
         if power_read.is_none_or(|at| at.elapsed() >= intervals.power) {
             power_read = Some(Instant::now());
@@ -539,7 +540,7 @@ fn read_now() -> Vec<PeripheralBattery> {
     let Some(mut thread) = start_thread() else {
         return Vec::new();
     };
-    let outputs = read_outputs(&mut thread);
+    let outputs = read_outputs(&mut thread).unwrap_or_default();
     let has_bluetooth = outputs.iter().any(|output| output.bluetooth);
     let batteries = if wants_batteries(has_bluetooth) { read_batteries() } else { HashMap::new() };
     collect(&outputs, &batteries, &read_peripherals())

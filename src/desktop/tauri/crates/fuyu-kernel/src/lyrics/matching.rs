@@ -2,6 +2,8 @@ pub(super) const DURATION_TOLERANCE_MS: i64 = 3000;
 pub(super) const RELAXED_DURATION_TOLERANCE_MS: i64 = 6000;
 pub(super) const FALLBACK_DURATION_TOLERANCE_MS: i64 = 3_000;
 
+const FEATURE_MARKERS: &[&str] = &["feat.", "feat ", "featuring ", "ft."];
+const BRACKETS: &[(char, char)] = &[('(', ')'), ('[', ']'), ('【', '】')];
 const VERSION_WORDS: &[&str] = &["live", "remaster", "remastered", "version", "edit", "mix", "mono", "stereo", "伴奏", "现场"];
 const VARIANT_MARKERS: &[&str] = &["dj", "remix", "伴奏", "纯音乐", "instrumental", "karaoke", "童声", "加快", "加速", "降调", "慢摇", "sped up", "slowed", "nightcore"];
 
@@ -23,7 +25,8 @@ fn names_version(text: &str) -> bool {
 }
 
 fn names_edition(text: &str) -> bool {
-    names_version(text) || VARIANT_MARKERS.iter().any(|marker| contains_marker(text, marker))
+    let text = simplify_variant_words(text);
+    names_version(&text) || VARIANT_MARKERS.iter().any(|marker| contains_marker(&text, marker))
 }
 
 fn edition_words(text: &str) -> String {
@@ -31,16 +34,89 @@ fn edition_words(text: &str) -> String {
     words.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+fn opens(c: char) -> bool {
+    BRACKETS.iter().any(|&(left, _)| left == c)
+}
+
+fn closes(c: char) -> bool {
+    BRACKETS.iter().any(|&(_, right)| right == c)
+}
+
+fn enclosing_bracket(before: &str) -> Option<usize> {
+    let mut open = Vec::new();
+    for (at, c) in before.char_indices() {
+        if opens(c) {
+            open.push(at);
+        } else if closes(c) {
+            open.pop();
+        }
+    }
+    open.pop()
+}
+
+fn feature_credit(text: &str) -> Option<(usize, Option<usize>)> {
+    FEATURE_MARKERS
+        .iter()
+        .flat_map(|marker| text.match_indices(marker))
+        .filter_map(|(at, _)| {
+            let bracket = enclosing_bracket(&text[..at]);
+            let previous = text[..at].chars().next_back();
+            let starts_word = match bracket {
+                Some(_) => !previous.is_some_and(|c| c.is_ascii_alphabetic()),
+                None => previous == Some(' '),
+            };
+            starts_word.then_some((at, bracket))
+        })
+        .min_by_key(|&(at, _)| at)
+}
+
+fn credit_end(text: &str, at: usize, bracketed: bool) -> usize {
+    let mut depth = 0;
+    for (offset, c) in text[at..].char_indices() {
+        if opens(c) {
+            if !bracketed && depth == 0 {
+                return at + offset;
+            }
+            depth += 1;
+        } else if closes(c) {
+            if depth == 0 {
+                return at + offset;
+            }
+            depth -= 1;
+        } else if !bracketed && text[at + offset..].starts_with(" - ") {
+            return at + offset;
+        }
+    }
+    text.len()
+}
+
+fn drop_feature_credits(mut text: String, editions: &mut Vec<String>) -> String {
+    while let Some((at, bracket)) = feature_credit(&text) {
+        let end = credit_end(&text, at, bracket.is_some());
+        if names_edition(&text[at..end]) {
+            editions.push(edition_words(&text[at..end]));
+        }
+        let kept = text[..at].trim_end().len();
+        match bracket {
+            Some(open) if text[open..kept].chars().count() == 1 => {
+                let after = text[end..].chars().next().map_or(end, |close| end + close.len_utf8());
+                text.replace_range(open..after, "");
+            }
+            Some(_) => text.replace_range(kept..end, ""),
+            None => text.replace_range(at..end, ""),
+        }
+    }
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 fn split_title(title: &str) -> (String, String) {
-    let mut text = fold(title);
     let mut editions = Vec::new();
+    let mut text = drop_feature_credits(fold(title), &mut editions);
     for open in ['(', '[', '【', '（'] {
         if let Some(start) = text.find(open) {
             let inner = &text[start..];
-            if names_version(inner) || inner.contains("feat") || inner.contains("ft.") {
-                if names_edition(inner) {
-                    editions.push(edition_words(inner));
-                }
+            if names_version(inner) {
+                editions.push(edition_words(inner));
                 text.truncate(start);
             }
         }
@@ -49,14 +125,6 @@ fn split_title(title: &str) -> (String, String) {
         if names_version(tail) {
             editions.push(edition_words(tail));
             text = head.to_string();
-        }
-    }
-    for marker in [" feat. ", " feat ", " ft. "] {
-        if let Some(start) = text.find(marker) {
-            if names_edition(&text[start..]) {
-                editions.push(edition_words(&text[start..]));
-            }
-            text.truncate(start);
         }
     }
     (text.trim().to_string(), editions.join(" "))
@@ -147,6 +215,8 @@ fn simplify_variant_words(text: &str) -> String {
             '聲' => '声',
             '調' => '调',
             '搖' => '摇',
+            '現' => '现',
+            '場' => '场',
             _ => c,
         })
         .collect()
@@ -326,12 +396,26 @@ mod tests {
     fn cache_keys_keep_version_notes_apart() {
         let key = |title: &str| cache_key(title, "周杰伦", 269_000);
         assert_eq!(key("晴天"), "晴天\u{1f}周杰伦\u{1f}135");
-        for version in ["晴天 (Live)", "晴天（现场版）", "晴天 (伴奏)", "晴天 (Remix)", "晴天 (Remix feat. 某某)", "晴天 feat. 某某 Remix", "晴天 - Remastered", "晴天 [Radio Edit]", "晴天 (DJ Mix)"] {
+        for version in ["晴天 (Live)", "晴天（现场版）", "晴天 (伴奏)", "晴天 (Remix)", "晴天 (Remix feat. 某某)", "晴天 feat. 某某 Remix", "晴天 - Remastered", "晴天 [Radio Edit]", "晴天 (DJ Mix)", "晴天 (feat. 某某 純音樂)", "晴天 feat. 某某 童聲版", "晴天 (ft. 某某 降調版)", "晴天 (feat. 某某 現場版)"] {
             assert_ne!(key(version), key("晴天"), "{version}");
         }
         assert_ne!(key("晴天 (Live)"), key("晴天 (伴奏)"));
         assert_eq!(key("晴天（Live）"), key("晴天 - Live"));
         assert_eq!(key("晴天 (feat. 某某)"), key("晴天"));
+    }
+
+    #[test]
+    fn a_featured_artist_is_dropped_without_the_notes_around_it() {
+        let key = |title: &str| cache_key(title, "周杰伦", 269_000);
+        for title in ["晴天 (钢琴版) (feat. 某某)", "晴天 feat. 某某 (钢琴版)", "晴天 (feat. 某某) (钢琴版)", "晴天 (钢琴版 feat. 某某)"] {
+            assert_eq!(key(title), key("晴天 (钢琴版)"), "{title}");
+        }
+        assert_eq!(key("晴天 feat. 某某 - 钢琴版"), key("晴天 - 钢琴版"));
+        assert_eq!(key("晴天 feat. 某某 - Live"), key("晴天 - Live"));
+        assert_eq!(key("晴天 (feat. 某某 (S.H.E))"), key("晴天"));
+        assert_eq!(clean_title("晴天 (Acoustic) [feat. 某某]"), "晴天 (acoustic)");
+        assert_eq!(clean_title("晴天 (Feather)"), "晴天 (feather)");
+        assert_ne!(key("晴天 feat. 某某 (現場版)"), key("晴天"));
     }
 
     #[test]

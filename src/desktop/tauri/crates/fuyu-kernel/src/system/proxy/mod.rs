@@ -42,6 +42,11 @@ struct ProxyState {
 }
 
 static STATE: OnceLock<Mutex<ProxyState>> = OnceLock::new();
+static CHANGE_LISTENER: OnceLock<fn()> = OnceLock::new();
+
+pub fn set_change_listener(listener: fn()) {
+    let _ = CHANGE_LISTENER.set(listener);
+}
 
 fn state() -> &'static Mutex<ProxyState> {
     STATE.get_or_init(|| {
@@ -62,7 +67,7 @@ pub fn init_at(home: PathBuf) {
 
 pub fn warm_samples() {
     if let Ok(resolved) = resolve_current() {
-        let _ = sample_proxy(&resolved, Wait::Block);
+        let _ = sample_proxy(&resolved, Wait::Settle);
     }
 }
 
@@ -72,6 +77,9 @@ pub fn on_network_change() {
     run_when_quiet(&LAST, NETWORK_CHANGE_DEBOUNCE, || {
         pac::clear_cache();
         warm_samples();
+        if let Some(listener) = CHANGE_LISTENER.get() {
+            listener();
+        }
     });
 }
 
@@ -211,7 +219,7 @@ pub fn host_payload() -> Value {
             "url": target.url,
             "bypass": target.bypass,
         }),
-        Ok(resolved @ ResolvedProxy::Auto(_)) => match sample_proxy(&resolved, Wait::here()) {
+        Ok(resolved @ ResolvedProxy::Auto(_)) => match sample_proxy(&resolved, Wait::Settle) {
             Some(url) => json!({ "url": url, "bypass": [] }),
             None => Value::Null,
         },

@@ -141,7 +141,7 @@ fn query_param(url: &str, name: &str) -> Option<String> {
         .split('&')
         .filter_map(|pair| pair.split_once('='))
         .find(|(key, _)| *key == name)
-        .map(|(_, value)| percent_decode(value))
+        .map(|(_, value)| percent_decode(&value.replace('+', " ")))
 }
 
 fn query_object(url: &str, names: &[&str]) -> Value {

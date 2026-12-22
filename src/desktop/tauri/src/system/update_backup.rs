@@ -36,6 +36,12 @@ pub async fn update_backup_restore(app: AppHandle, id: String) -> Result<BTreeMa
     blocking(move || store::prepare_restore(&home, &id)).await
 }
 
+#[tauri::command]
+pub async fn update_backup_cancel_restore(app: AppHandle) -> Result<(), UserError> {
+    let home = home(&app)?;
+    blocking(move || store::cancel_restore(&home)).await
+}
+
 pub(crate) fn create_from_settings_file(app: &AppHandle, to_version: &str) -> Result<BackupSummary, UserError> {
     let from_version = app.package_info().version.to_string();
     backup::create_from_settings_file(&home(app)?, &from_version, to_version, settle_clipboard_history_for_backup)

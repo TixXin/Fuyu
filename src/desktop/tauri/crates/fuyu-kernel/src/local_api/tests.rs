@@ -45,6 +45,8 @@ fn routes_map_to_methods() {
     let list_dated = route("GET", "/v1/todos?date=2026-12-09&source=ticktick&externalId=a%3Ab%2Fc", b"").expect("list dated");
     assert_eq!((list_dated.method, list_dated.writes), ("todos.list", false));
     assert_eq!(list_dated.params, json!({ "date": "2026-12-09", "source": "ticktick", "externalId": "a:b/c" }));
+    let form_encoded = route("GET", "/v1/todos?source=my+app&externalId=a%2Bb", b"").expect("form encoded");
+    assert_eq!(form_encoded.params, json!({ "source": "my app", "externalId": "a+b" }));
 
     let days = route("GET", "/v1/todos/days?from=2026-12-01&to=2026-12-09", b"").expect("days");
     assert_eq!((days.method, days.writes, days.params), ("todos.days", false, json!({ "from": "2026-12-01", "to": "2026-12-09" })));

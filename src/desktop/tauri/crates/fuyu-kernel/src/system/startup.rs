@@ -38,30 +38,22 @@ pub fn migrate_legacy_value() -> Result<bool, String> {
     Ok(true)
 }
 
-pub fn disabled_in_task_manager_error() -> UserError {
-    UserError::new(
-        "startup.disabledByUser",
-        "Launch at startup was turned off in Task Manager. Turn Fuyu back on under Startup apps there.",
-    )
-}
+pub use startup_command::disabled_in_task_manager_error;
 
 pub fn enabled() -> Result<bool, UserError> {
     if super::msix::is_packaged() {
         return super::msix::startup_enabled();
     }
-    if stored_command().is_none() {
-        return Ok(false);
-    }
-    if disabled_in_task_manager() {
-        return Err(disabled_in_task_manager_error());
-    }
-    Ok(true)
+    startup_command::state(stored_command().as_deref(), disabled_in_task_manager())
 }
 
 pub fn set_enabled(enabled: bool) -> Result<(), UserError> {
     crate::dev_lane::refuse_in_preview("change launch at startup")?;
     if super::msix::is_packaged() {
         return super::msix::set_startup(enabled);
+    }
+    if enabled {
+        startup_command::check_length(&current_command()?)?;
     }
     set_registry_value(enabled)?;
     if enabled && disabled_in_task_manager() {
@@ -123,11 +115,15 @@ fn write_registry_value(command: &str) -> Result<(), String> {
     }
 }
 
+fn current_command() -> Result<String, String> {
+    std::env::current_exe()
+        .map(|exe| startup_command::command_for(&exe))
+        .map_err(|error| format!("Failed to resolve current executable: {error}"))
+}
+
 fn set_registry_value(enabled: bool) -> Result<(), String> {
     if enabled {
-        let current_exe = std::env::current_exe()
-            .map_err(|error| format!("Failed to resolve current executable: {error}"))?;
-        return write_registry_value(&startup_command::command_for(&current_exe));
+        return write_registry_value(&current_command()?);
     }
     if stored_command().is_none() || reg(&["delete", STARTUP_REGISTRY_KEY, "/v", STARTUP_REGISTRY_VALUE, "/f"])? {
         Ok(())

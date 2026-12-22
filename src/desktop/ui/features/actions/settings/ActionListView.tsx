@@ -25,7 +25,7 @@ import { keyText } from "../../../lib/shortcut/shortcut";
 import { ActionRow } from "./ActionRow";
 import { ActionSchedulesSection } from "./ActionSchedulesSection";
 import { isLocalId, textOf } from "./draft.ts";
-import { hostAway } from "./hostAway.ts";
+import { hostAway, stateUnreadable } from "./hostAway.ts";
 import { officialSample, SAMPLE_KEYS, type SampleKey } from "./officialActions.ts";
 import { TEMPLATE_KEYS, type TemplateKey } from "./templates.ts";
 import type { ActionListState } from "./useActionList.ts";
@@ -133,7 +133,7 @@ export function ActionListView({
       </SettingsGroup>
       {list.failure && !list.entries ? (
         <p className="actions-page__error" role="alert">
-          {hostAway(list.failure) ? t.hostOff : t.loadFailed(errorText(list.failure))}
+          {hostAway(list.failure) ? t.hostOff : stateUnreadable(list.failure) ? t.stateUnreadable : t.loadFailed(errorText(list.failure))}
         </p>
       ) : null}
       <SettingsGroup title={t.mineTitle}>

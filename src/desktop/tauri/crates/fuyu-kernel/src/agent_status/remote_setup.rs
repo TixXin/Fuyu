@@ -7,6 +7,7 @@ use super::claude_hooks::{
     install_claude_code_hook_events, ACTIVITY_EVENTS, APPROVAL_HOOK_TIMEOUT_SECONDS, CLAUDE_CODE_WAITING_NOTIFICATIONS,
 };
 use crate::agent_approval::{self, Agent};
+use super::json_text;
 use super::remote_fetch::{run_ssh, APPROVAL_PORT_FILE};
 use super::remote_hosts::{self, SshTarget};
 use remote_reply_marker::Change;
@@ -87,7 +88,7 @@ impl RemoteApproval {
 pub fn with_remote_hooks(text: &str, approval: Option<&RemoteApproval>) -> Result<String, String> {
     let mut config = match text.trim() {
         "" => json!({}),
-        text => serde_json::from_str::<Value>(text)
+        _ => json_text::parse(text)
             .map_err(|error| format!("Failed to parse ~/{SETTINGS_PATH}: {error}"))?,
     };
     let root = config
@@ -102,7 +103,11 @@ pub fn with_remote_hooks(text: &str, approval: Option<&RemoteApproval>) -> Resul
         entries.extend(approval.map(RemoteApproval::entries).unwrap_or_default());
         install_claude_code_hook_events(hooks, entries);
     }
-    serde_json::to_string_pretty(&config).map_err(|error| error.to_string())
+    rewritten(text, &config)
+}
+
+fn rewritten(text: &str, config: &Value) -> Result<String, String> {
+    json_text::rewrite(text, config).map_err(|error| format!("Failed to change ~/{SETTINGS_PATH}: {error}"))
 }
 
 pub fn write_script(path: &str, text: &str) -> Result<String, String> {
@@ -170,7 +175,7 @@ pub fn without_remote_hooks(text: &str) -> Result<String, String> {
     if text.trim().is_empty() {
         return Ok(text.to_string());
     }
-    let original: Value = serde_json::from_str(text)
+    let original = json_text::parse(text)
         .map_err(|error| format!("Failed to parse ~/{SETTINGS_PATH}: {error}"))?;
     let mut config = original.clone();
     let root = config
@@ -185,7 +190,7 @@ pub fn without_remote_hooks(text: &str) -> Result<String, String> {
     if root.get("hooks").and_then(Value::as_object).is_some_and(serde_json::Map::is_empty) {
         root.remove("hooks");
     }
-    serde_json::to_string_pretty(&config).map_err(|error| error.to_string())
+    rewritten(text, &config)
 }
 
 pub fn uninstall_hooks(app_dir: &Path) -> Vec<RemoteResult> {

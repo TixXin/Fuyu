@@ -61,6 +61,14 @@ struct SourceParams {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct SourceAppParams {
+    source: String,
+    #[serde(default)]
+    icon: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct NowPlayingParams {
     #[serde(default)]
     session_id: Option<String>,
@@ -150,8 +158,8 @@ pub fn register(
     })?;
 
     let reg = Arc::clone(&builtins);
-    table.register_typed("get_media_source_app", move |params: SourceParams, _| {
-        Ok(read_source_app_in(&reg, &params.source))
+    table.register_typed("get_media_source_app", move |params: SourceAppParams, _| {
+        Ok(read_source_app_in(&reg, &params.source, params.icon.unwrap_or(true)))
     })?;
 
     let reg = Arc::clone(&builtins);

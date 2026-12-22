@@ -7,8 +7,10 @@ use std::{
 
 use super::{
     claude_code,
-    codex_hooks::{remove_hook_blocks, tables_of_others, toml_basic_string},
+    codex_hooks::{append_hook_block, newline_of, remove_hook_blocks, tables_of_others, toml_basic_string, BlockEnd},
     codex_usage::codex_home,
+    json_text,
+    uninstall::write_or_remove,
     write_text_file,
 };
 
@@ -61,7 +63,7 @@ pub struct McpSetup {
 pub fn config_path(client: McpClient, home: &Path) -> PathBuf {
     match client {
         McpClient::ClaudeCode => match super::config_dirs::override_for(claude_code::PROVIDER)
-            .or_else(|| std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from).filter(|dir| dir.is_absolute()))
+            .or_else(|| super::config_dirs::process_env("CLAUDE_CONFIG_DIR").map(PathBuf::from).filter(|dir| dir.is_absolute()))
         {
             Some(dir) => dir.join(".claude.json"),
             None => home.join(".claude.json"),
@@ -118,7 +120,7 @@ fn parse_json(path: &Path, text: &str) -> Result<Value, String> {
     if trimmed.is_empty() {
         return Ok(json!({}));
     }
-    let value: Value = serde_json::from_str(trimmed).map_err(|error| format!("{} is not valid JSON ({error}); fix it first, the island does not change it", path.display()))?;
+    let value = json_text::parse(trimmed).map_err(|error| format!("{} is not valid JSON ({error}); fix it first, the island does not change it", path.display()))?;
     if value.is_object() {
         Ok(value)
     } else {
@@ -132,10 +134,10 @@ fn servers_mut<'a>(root: &'a mut Value, path: &Path) -> Result<&'a mut Map<Strin
     servers.as_object_mut().ok_or_else(|| format!("\"{SERVER_KEY}\" in {} is not an object; the island does not change it", path.display()))
 }
 
-fn write_json(path: &Path, value: &Value) -> Result<(), String> {
-    let text = serde_json::to_string_pretty(value).map_err(|error| error.to_string())?;
+fn write_json(path: &Path, text: &str, value: &Value) -> Result<(), String> {
+    let next = json_text::rewrite(text, value).map_err(|error| format!("Could not change {}: {error}", path.display()))?;
     backup(path)?;
-    write_text_file(path, &format!("{text}\n"))
+    write_text_file(path, &next)
 }
 
 fn install_json(client: McpClient, path: &Path, server: &McpServer) -> Result<(), String> {
@@ -147,17 +149,30 @@ fn install_json(client: McpClient, path: &Path, server: &McpServer) -> Result<()
         return Ok(());
     }
     servers.insert(SERVER_NAME.to_string(), entry);
-    write_json(path, &root)
+    write_json(path, text.as_deref().unwrap_or_default(), &root)
 }
 
 fn uninstall_json(path: &Path) -> Result<(), String> {
     let Some(text) = read_optional(path)? else { return Ok(()) };
     let mut root = parse_json(path, &text)?;
-    let removed = root.get_mut(SERVER_KEY).and_then(Value::as_object_mut).and_then(|servers| servers.remove(SERVER_NAME));
-    if removed.is_none() {
+    let Some(servers) = root.get_mut(SERVER_KEY).and_then(Value::as_object_mut) else { return Ok(()) };
+    if servers.remove(SERVER_NAME).is_none() {
         return Ok(());
     }
-    write_json(path, &root)
+    if servers.is_empty() {
+        if let Some(root) = root.as_object_mut() {
+            root.remove(SERVER_KEY);
+        }
+    }
+    let next = json_text::rewrite(&text, &root).map_err(|error| format!("Could not change {}: {error}", path.display()))?;
+    write_rest(path, if json_text::is_only(&next, &json!({})) { "" } else { &next })
+}
+
+fn write_rest(path: &Path, next: &str) -> Result<(), String> {
+    if !next.is_empty() {
+        backup(path)?;
+    }
+    write_or_remove(path, next, path.parent().unwrap_or(path))
 }
 
 fn state_json(path: &Path, server: Option<&McpServer>) -> McpState {
@@ -198,36 +213,13 @@ fn is_fuyu_table(line: &str) -> bool {
     key == own || key.starts_with(&format!("{own}."))
 }
 
-fn strip_codex(content: &str) -> String {
+pub fn uninstalled_codex(content: &str) -> String {
     let others = |text: &str| tables_of_others(text, |header, _| is_fuyu_table(header));
-    others(&remove_hook_blocks(content, CODEX_BLOCK_BEGIN, CODEX_BLOCK_END, others))
-}
-
-fn with_newlines(text: &str, crlf: bool) -> String {
-    if crlf {
-        text.replace("\r\n", "\n").replace('\n', "\r\n")
-    } else {
-        text.to_string()
-    }
+    others(&remove_hook_blocks(content, (CODEX_BLOCK_BEGIN, CODEX_BLOCK_END), BlockEnd::Newline, others))
 }
 
 pub fn installed_codex(content: &str, server: &McpServer) -> String {
-    let crlf = content.contains("\r\n");
-    let rest = strip_codex(content);
-    let rest = rest.trim_end();
-    let joined = if rest.is_empty() { codex_block(server) } else { format!("{rest}\n\n{}", codex_block(server)) };
-    with_newlines(&joined, crlf)
-}
-
-pub fn uninstalled_codex(content: &str) -> String {
-    let crlf = content.contains("\r\n");
-    let rest = strip_codex(content);
-    let rest = rest.trim_end();
-    if rest.is_empty() {
-        String::new()
-    } else {
-        with_newlines(&format!("{rest}\n"), crlf)
-    }
+    append_hook_block(&uninstalled_codex(content), &codex_block(server), newline_of(content))
 }
 
 fn install_codex(path: &Path, server: &McpServer) -> Result<(), String> {
@@ -242,11 +234,11 @@ fn install_codex(path: &Path, server: &McpServer) -> Result<(), String> {
 
 fn uninstall_codex(path: &Path) -> Result<(), String> {
     let Some(content) = read_optional(path)? else { return Ok(()) };
-    if strip_codex(&content) == content {
+    let next = uninstalled_codex(&content);
+    if next == content {
         return Ok(());
     }
-    backup(path)?;
-    write_text_file(path, &uninstalled_codex(&content))
+    write_rest(path, &next)
 }
 
 pub fn state_codex(content: &str, server: Option<&McpServer>) -> McpState {

@@ -207,25 +207,30 @@ pub(crate) fn store_from_sync(
 ) -> Result<(), String> {
     let home = home_dir(app)?;
     let changes = changed_keys(expected, &keys);
+    let removed: Vec<String> = expected.keys().filter(|key| !keys.contains_key(*key)).cloned().collect();
     let switched = Switches::read_from(&keys).changed_since(&Switches::read_from(expected));
     let writing = lock();
     let text = store::store(&home, expected, keys, meta)?;
     let change = crate::kernel::settings_saved(&text);
     drop(writing);
-    if changes.is_empty() {
+    if changes.is_empty() && removed.is_empty() {
         return Ok(());
     }
     switched.apply();
     crate::kernel::announce(change);
-    tell_a_window(app, &changes);
+    tell_settings_applied(app, &changes, &removed);
     Ok(())
 }
 
 pub(crate) fn tell_a_window(app: &AppHandle, changes: &[SyncedChange]) {
+    tell_settings_applied(app, changes, &[]);
+}
+
+fn tell_settings_applied(app: &AppHandle, changes: &[SyncedChange], removed: &[String]) {
     let applied: Map<String, Value> = changes.iter().map(|(key, _, after)| (key.clone(), after.clone())).collect();
     let previous: Map<String, Value> =
         changes.iter().filter_map(|(key, before, _)| Some((key.clone(), before.clone()?))).collect();
-    let payload = serde_json::json!({ "keys": applied, "previous": previous });
+    let payload = serde_json::json!({ "keys": applied, "previous": previous, "removed": removed });
     if let Some(window) = LISTENING_WINDOWS.into_iter().find(|label| app.get_webview_window(label).is_some()) {
         crate::webview_memory::wake(app, window);
         crate::kernel::send(Target::Window(window), SYNC_APPLIED_EVENT, payload);

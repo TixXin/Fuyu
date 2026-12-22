@@ -11,6 +11,7 @@ use fuyu_platform::macos::{
 };
 
 use super::{
+    early_stop::EarlyStop,
     format,
     gif::{GifOutput, Rgba, GIF_FPS, GIF_MAX_WIDTH},
     mixer::{Mixer, RATE},
@@ -49,6 +50,7 @@ pub struct Summary {
     pub hardware: bool,
     pub system_audio: bool,
     pub microphone: bool,
+    pub stopped: Option<EarlyStop>,
 }
 
 struct Progress {
@@ -142,6 +144,7 @@ fn take(shared: &Mutex<Progress>, buffer: &SampleBuffer, output: Output) {
 
 pub struct Recording {
     stream: ScreenStream,
+    microphone_missing: bool,
     shared: Arc<Mutex<Progress>>,
     summary: Summary,
     video_path: PathBuf,
@@ -236,8 +239,13 @@ impl Recording {
             hardware: true,
             system_audio: spec.system_audio,
             microphone: spec.microphone,
+            stopped: None,
         };
-        Ok(Self { stream, shared, summary, video_path: options.path, gif_path: options.gif })
+        Ok(Self { stream, microphone_missing: options.microphone && !spec.microphone, shared, summary, video_path: options.path, gif_path: options.gif })
+    }
+
+    pub fn microphone_missing(&self) -> bool {
+        self.microphone_missing
     }
 
     pub fn pause(&self, paused: bool) {

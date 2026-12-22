@@ -141,25 +141,34 @@ impl TodoService {
         if let Source::File { loaded, .. } = &*source {
             return Ok(snapshot(&loaded.file, None));
         }
-        let data = TodosData {
-            date: date.to_owned(),
-            ..TodosData::default()
-        };
-        let file = TodosFile {
-            version: FILE_VERSION,
-            revision: 0,
-            migration: None,
-            data,
-        };
+        let notice = recovery::restore(&self.config.dir)?;
         let path = self.config.dir.join(FILE_NAME);
-        store::load(&path).map_err(|error| error.message().to_string())?;
-        store::save(&path, &file)?;
-        let out = snapshot(&file, None);
-        *source = Source::File {
-            loaded: Box::new(Loaded {
+        let loaded = if store::load(&path).map_err(|error| error.message().to_string())?.is_some() {
+            load_existing_file(&self.config.dir).ok_or("todos.json disappeared while reading it.")?
+        } else {
+            let file = TodosFile {
+                version: FILE_VERSION,
+                revision: 0,
+                migration: None,
+                data: TodosData {
+                    date: date.to_owned(),
+                    ..TodosData::default()
+                },
+            };
+            store::save(&path, &file)?;
+            Loaded {
                 file,
                 outside: OutsideChanges::default(),
-            }),
+            }
+        };
+        let mut told = lock(&self.notice);
+        if notice.is_some() {
+            *told = notice;
+        }
+        let out = snapshot(&loaded.file, told.as_ref());
+        drop(told);
+        *source = Source::File {
+            loaded: Box::new(loaded),
             page_checked: true,
             mutated: false,
         };

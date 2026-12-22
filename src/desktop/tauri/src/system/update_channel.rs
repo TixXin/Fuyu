@@ -3,7 +3,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::download_mirrors::{self, Exhausted, CONNECT_TIMEOUT, READ_TIMEOUT};
+use super::download_mirrors::{self, Exhausted, FailureKind, CONNECT_TIMEOUT, READ_TIMEOUT};
 use super::update_runtime::{change, Stage};
 use crate::user_error::UserError;
 use fuyu_kernel::system::update::{
@@ -195,7 +195,14 @@ pub(super) async fn download(
         update.download_url = original.clone();
         match result {
             Ok(staged) => return Ok(staged),
-            Err(error) => attempts.push((source.name, error.to_failure())),
+            Err(error) => {
+                let failure = error.to_failure();
+                let disk = failure.kind == FailureKind::Storage;
+                attempts.push((source.name, failure));
+                if disk {
+                    break;
+                }
+            }
         }
     }
     let what = format!("Fuyu {}", update.version);

@@ -1,13 +1,13 @@
-use std::{fs, path::Path};
+use std::path::Path;
 
 use serde_json::{json, Value};
 
 use super::claude_compat;
-use super::claude_hooks::{install_claude_code_hook_events, read_json_config, uninstall_nested_json_hooks};
+use super::claude_hooks::{install_claude_code_hook_events, uninstall_nested_json_hooks};
 use super::droid::{home, SPEC};
 use super::harness::HookEnv;
 use super::hooks_state::{hook_entries_state, HookInstallState};
-use super::write_text_file;
+use super::json_config::{read_value, JsonConfig};
 
 const HOOKS_FILE: &str = "hooks.json";
 const SETTINGS_FILE: &str = "settings.json";
@@ -29,10 +29,8 @@ pub fn install(env: &HookEnv) -> Result<(), String> {
 
 pub fn install_into(dir: &Path, entries: Vec<(&'static str, Value)>) -> Result<(), String> {
     let (path, nested) = target(dir);
-    let mut config = read_json_config(&path, &format!("Droid {}", file_name(&path)))?;
-    let root = config
-        .as_object_mut()
-        .ok_or_else(|| format!("Droid {} must contain a JSON object.", file_name(&path)))?;
+    let mut config = JsonConfig::open(&path, &format!("Droid {}", file_name(&path)))?;
+    let root = config.root()?;
     let hooks = if nested {
         let hooks = root.entry("hooks").or_insert_with(|| json!({}));
         if !hooks.is_object() {
@@ -43,8 +41,7 @@ pub fn install_into(dir: &Path, entries: Vec<(&'static str, Value)>) -> Result<(
         root
     };
     install_claude_code_hook_events(hooks, entries);
-    let content = serde_json::to_string_pretty(&config).map_err(|error| format!("Failed to serialize Droid hooks: {error}"))?;
-    write_text_file(&path, &content)
+    config.save()
 }
 
 pub fn uninstall(env: &HookEnv) -> Result<(), String> {
@@ -53,29 +50,11 @@ pub fn uninstall(env: &HookEnv) -> Result<(), String> {
 
 pub fn uninstall_from(dir: &Path) -> Result<(), String> {
     uninstall_nested_json_hooks(&dir.join(SETTINGS_FILE), "Droid", SETTINGS_FILE)?;
-    let hooks_path = dir.join(HOOKS_FILE);
-    let content = match fs::read_to_string(&hooks_path) {
-        Ok(content) => content,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(format!("Failed to read Droid {HOOKS_FILE}: {error}")),
+    let Some(mut config) = JsonConfig::open_filled(&dir.join(HOOKS_FILE), &format!("Droid {HOOKS_FILE}"))? else {
+        return Ok(());
     };
-    let trimmed = content.trim_start_matches('\u{feff}').trim();
-    if trimmed.is_empty() {
-        return Ok(());
-    }
-    let original: Value = serde_json::from_str(trimmed)
-        .map_err(|error| format!("Failed to parse Droid {HOOKS_FILE}: {error}"))?;
-    let mut config = original.clone();
-    let root = config
-        .as_object_mut()
-        .ok_or_else(|| format!("Droid {HOOKS_FILE} must contain a JSON object."))?;
-    install_claude_code_hook_events(root, Vec::new());
-    if config == original {
-        return Ok(());
-    }
-    let serialized = serde_json::to_string_pretty(&config)
-        .map_err(|error| format!("Failed to serialize Droid {HOOKS_FILE}: {error}"))?;
-    write_text_file(&hooks_path, &serialized)
+    install_claude_code_hook_events(config.root()?, Vec::new());
+    config.save_or_remove(&json!({}), dir)
 }
 
 pub fn check(env: &HookEnv) -> HookInstallState {
@@ -88,7 +67,7 @@ pub fn check(env: &HookEnv) -> HookInstallState {
 
 pub fn state_in(dir: &Path, entries: &[(&'static str, Value)]) -> HookInstallState {
     let (path, nested) = target(dir);
-    let Some(config) = fs::read_to_string(path).ok().and_then(|content| serde_json::from_str::<Value>(content.trim_start_matches('\u{feff}')).ok()) else {
+    let Some(config) = read_value(&path) else {
         return HookInstallState::NotInstalled;
     };
     hook_entries_state(if nested { &config["hooks"] } else { &config }, entries)

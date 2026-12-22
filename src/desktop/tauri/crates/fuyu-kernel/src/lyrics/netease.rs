@@ -158,6 +158,11 @@ async fn fetch_by_id(client: &reqwest::Client, id: u64, title: &str) -> Result<O
     prefer_word_timed(word_timed.await.ok().flatten(), answer, title)
 }
 
+fn usable(found: &FoundLyrics, artist: &str, allow_title_fallback: bool) -> bool {
+    let by_title_alone = allow_title_fallback || artist.trim().is_empty();
+    !(by_title_alone && *found == pure_music())
+}
+
 pub(super) async fn fetch(title: &str, artist: &str, duration_ms: i64, player_id: Option<&str>, allow_title_fallback: bool) -> Result<Option<FoundLyrics>, String> {
     let client = browser_client()?;
     if !allow_title_fallback {
@@ -183,9 +188,8 @@ pub(super) async fn fetch(title: &str, artist: &str, duration_ms: i64, player_id
     let mut last_error = None;
     for id in ids {
         match fetch_by_id(&client, id, title).await {
-            Ok(Some(found)) if allow_title_fallback && found == pure_music() => {}
-            Ok(Some(found)) => return Ok(Some(found)),
-            Ok(None) => {}
+            Ok(Some(found)) if usable(&found, artist, allow_title_fallback) => return Ok(Some(found)),
+            Ok(_) => {}
             Err(error) => last_error = Some(error),
         }
     }
@@ -206,6 +210,14 @@ fn prefer_word_timed(word_timed: Option<FoundLyrics>, answer: Result<Value, Stri
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_pure_music_mark_is_not_taken_from_a_match_by_title_alone() {
+        assert!(usable(&pure_music(), "周杰伦", false));
+        assert!(!usable(&pure_music(), "周杰伦", true));
+        assert!(!usable(&pure_music(), " ", false));
+        assert!(usable(&FoundLyrics { lrc: "[00:01.00]x".into(), translation: None }, "", false));
+    }
 
     #[test]
     fn the_search_result_must_be_the_playing_song() {

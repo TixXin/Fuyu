@@ -72,6 +72,30 @@ fn an_edit_and_a_delete_travel_both_ways() {
 }
 
 #[test]
+fn an_edit_made_after_one_from_a_computer_whose_clock_is_days_ahead_still_counts() {
+    let (folder, mut a, mut b) = pair("fast-clock");
+    let (one, two) = (a.stamp(), a.stamp());
+    a.todos.data["todos"] = json!([todo("t1", "Draft", &one), todo("t2", "Two", &two)]);
+    settle(&folder, &mut a, &mut b);
+    b.clock.wall += 3 * 24 * 60 * 60 * 1000;
+    let (ahead, ahead_too) = (b.stamp(), b.stamp());
+    b.todos.data["todos"] = json!([todo("t1", "From the fast clock", &ahead), todo("t2", "Two, edited", &ahead_too)]);
+    done(&b.sync(&folder));
+    settle(&folder, &mut a, &mut b);
+    assert_eq!(find(a.todos.data["todos"].as_array().expect("todos"), "t1").expect("t1")["title"], "From the fast clock");
+
+    let (edited, gone) = (a.stamp(), a.stamp());
+    a.todos.data["todos"] = json!([todo("t1", "Edited afterwards", &edited)]);
+    a.todos.data["tombstones"] = serde_json::to_value(vec![Tombstone::new("t2", gone)]).expect("tombstones");
+    settle(&folder, &mut a, &mut b);
+    settle(&folder, &mut a, &mut b);
+    for device in [&a, &b] {
+        assert_eq!(device.todo_ids(), vec!["t1"]);
+        assert_eq!(device.todos.data["todos"][0]["title"], "Edited afterwards");
+    }
+}
+
+#[test]
 fn when_both_edit_the_same_todo_the_later_edit_wins_everywhere() {
     let (folder, mut a, mut b) = pair("concurrent");
     let first = a.stamp();
@@ -402,6 +426,55 @@ fn an_optional_group_stays_on_this_device_until_it_is_turned_on() {
         let pushed = fs::read_to_string(folder.join(format!("fuyu-sync/devices/{device}/settings.json"))).expect("pushed settings");
         assert!(pushed.contains("qq-mail") && !pushed.contains("hunter2"), "{pushed}");
     }
+}
+
+fn with_layout(theme: &str, layout: Option<Value>) -> Map<String, Value> {
+    let mut keys = settings_keys(theme, false, 500, json!([]));
+    if let Some(layout) = layout {
+        keys.insert("fuyu-collapsed-items".into(), Value::String(layout.to_string()));
+    }
+    keys
+}
+
+#[test]
+fn a_layout_put_back_to_the_default_stays_that_way_on_both_devices() {
+    let (folder, mut a, mut b) = pair("reset-key");
+    let layout = || Some(json!({ "order": ["music", "timer"] }));
+    let key = "fuyu-collapsed-items";
+    a.set_settings(with_layout("dark", layout()));
+    b.set_settings(with_layout("dark", None));
+    for device in [&mut a, &mut b] {
+        device.settings.groups = vec!["collapsedItems".into()];
+    }
+    settle(&folder, &mut a, &mut b);
+    assert!(b.settings.local.keys.contains_key(key));
+
+    a.clock.wall += 60_000;
+    a.set_settings(with_layout("dark", None));
+    settle(&folder, &mut a, &mut b);
+    assert!(!a.settings.local.keys.contains_key(key), "the other device brought the old layout back");
+    assert!(!b.settings.local.keys.contains_key(key), "the reset did not reach the other device");
+    let pushed = fs::read_to_string(folder.join("fuyu-sync/devices/devb/settings.json")).expect("pushed settings");
+    assert!(pushed.contains("key:fuyu-collapsed-items"), "{pushed}");
+
+    b.clock.wall = a.clock.wall + 60_000;
+    b.set_settings(with_layout("dark", layout()));
+    settle(&folder, &mut b, &mut a);
+    assert!(a.settings.local.keys.contains_key(key), "a layout made after the reset has to come through");
+}
+
+#[test]
+fn a_reset_of_a_group_that_is_not_shared_stays_on_this_device() {
+    let (folder, mut a, mut b) = pair("reset-closed");
+    let key = "fuyu-collapsed-items";
+    a.set_settings(with_layout("dark", Some(json!({ "order": ["music"] }))));
+    b.set_settings(with_layout("dark", Some(json!({ "order": ["timer"] }))));
+    settle(&folder, &mut a, &mut b);
+    a.set_settings(with_layout("dark", None));
+    settle(&folder, &mut a, &mut b);
+    assert!(b.settings.local.keys.contains_key(key));
+    let pushed = fs::read_to_string(folder.join("fuyu-sync/devices/deva/settings.json")).expect("pushed settings");
+    assert!(!pushed.contains(key), "{pushed}");
 }
 
 #[test]

@@ -15,6 +15,7 @@ import { coverAccentVariables, useCoverColor } from "../../../src/desktop/ui/fea
 import { contrastRatio, rgbToHex } from "../../../src/desktop/ui/features/media/coverColor";
 import { runLyricsHandoffChecks } from "./lyrics-handoff-checks";
 import { runSourceListChecks } from "./source-list-checks";
+import { runMediaStateChecks } from "./media-state-checks";
 import { INITIAL_MOCK_AUDIO_OUTPUTS, runAudioOutputChecks } from "./audio-output-checks";
 import { animationsDone, until } from "../shared/pollUntil";
 
@@ -282,7 +283,6 @@ try {
   const unknown = "com.example.player";
   await render({ ...track("晴天", 6000), sourceApp: unknown, activeSessionId: unknown, sessions: [{ id: unknown, label: unknown, playing: true }] });
   check(await until(() => document.querySelector(".music-player__artist")?.textContent === "周杰伦 · 示例播放器"), "认不出的播放器在音乐页和换歌提示一样显示应用名，不显示包名");
-  await runSourceListChecks(check, unknown);
 
   localStorage.removeItem("fuyu-lyrics-offsets");
   localStorage.removeItem("fuyu-lyrics-source-offsets");
@@ -382,6 +382,8 @@ try {
 
   await runAudioOutputChecks(root, fixture, track("晴天", 6000), switchedAudioOutputs, resetAudioOutputs, check);
   await runLyricsHandoffChecks(root, track("Believe", 1000, true), check);
+  await runSourceListChecks(check);
+  await runMediaStateChecks(check);
 
   results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
   results.dataset.result = "passed";

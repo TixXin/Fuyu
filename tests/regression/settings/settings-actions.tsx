@@ -38,6 +38,7 @@ const toggles: { id: string; enabled: boolean }[] = [];
 const schedules = new Map<string, ActionScheduleEntry>();
 const scheduleRuns: string[] = [];
 let schedulesUnreadable = false;
+let stateUnreadable = false;
 let nextScheduleSeq = 1;
 
 const entryOf = (doc: Doc): ActionEntry => {
@@ -55,9 +56,14 @@ enabled.set("local/aisumm01", false);
 const commands: CommandItem[] = [{ pluginId: "actions", pluginName: null, id: "text:local/ghsearch", title: { "zh-CN": "动作：用 GitHub 搜", en: "Action: Search GitHub" }, defaultKeybinding: "Ctrl+Alt+G", keybinding: "Ctrl+Alt+G", active: true, conflicts: [] }];
 windowServices.provide(commandsV1, { list: () => ({ items: commands }), run: () => null, setKeybinding: () => ({ items: commands }), view: () => { throw new Error("no command views here"); }, action: () => { throw new Error("no command views here"); }, closeView: () => ({ closed: false }) });
 
+const listed = () => ({ actions: [...docs.values()].map(entryOf), broken: [{ file: "old.fuyu-action.json", id: null, errors: [{ path: "steps", message: "must have 1 to 20 steps" }] }] });
+
 let confirmed = false;
 const provider = windowServices.provide(actionsV1, {
-  list: () => ({ actions: [...docs.values()].map(entryOf), broken: [{ file: "old.fuyu-action.json", id: null, errors: [{ path: "steps", message: "must have 1 to 20 steps" }] }] }),
+  list: () => {
+    if (stateUnreadable) throw Object.assign(new Error("unreadable"), { code: "state-unreadable" });
+    return listed();
+  },
   get: ({ id }) => entryOf(docs.get(id)!),
   save: ({ doc }) => {
     const entry = entryOf(doc as Doc);
@@ -190,6 +196,13 @@ try {
   check(rows.length === 3 && list.element.querySelector("[data-broken='old.fuyu-action.json']"), "List: local and market actions are rows, and an unreadable file is listed with why");
   check(list.element.querySelector("[data-action-id='@someone/shout'] [data-action='edit']")?.textContent === t.view, "A market action is opened read-only (View, not Edit)");
   check(list.element.querySelector("[data-action-id='local/ghsearch'] .actions-kbd")?.textContent?.includes("G"), "A row shows its shortcut");
+  stateUnreadable = true;
+  provider.emit("changed", { ids: [] });
+  await until(() => [...list.element.querySelectorAll("[role='alert']")].some((alert) => alert.textContent === t.stateUnreadable), "the unreadable state notice");
+  check(!list.element.querySelector("[data-action-id]") && !list.element.textContent?.includes(t.empty), "List: while the state is unreadable no action is shown as on, nor as missing");
+  stateUnreadable = false;
+  provider.emit("changed", { ids: [] });
+  await until(() => list.element.querySelector("[data-action-id='local/ghsearch']"), "the list after the state can be read again");
   const off = list.element.querySelector("[data-action-id='local/aisumm01']");
   check(off?.getAttribute("data-enabled") === "false", "A turned-off action shows as off");
   await click(off?.querySelector("[role='switch'], input[type='checkbox']"));

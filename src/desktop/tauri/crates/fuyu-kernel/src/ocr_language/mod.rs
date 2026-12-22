@@ -2,6 +2,8 @@ use serde::{Deserialize, Serialize};
 
 #[cfg(any(windows, test))]
 pub mod merge;
+#[cfg(any(windows, test))]
+pub mod tiles;
 
 const CJK: [&str; 3] = ["zh", "ja", "ko"];
 const LATIN: [&str; 19] = ["en", "fr", "de", "es", "it", "pt", "nl", "sv", "da", "nb", "fi", "pl", "cs", "sk", "sl", "hr", "hu", "ro", "tr"];
@@ -33,6 +35,20 @@ pub struct OcrLanguageStatus {
     pub installed: Vec<Recognizer>,
     pub latin: Option<String>,
     pub latin_missing: bool,
+}
+
+const MAX_PIXELS: u64 = 16_000_000;
+const MAX_LONG_SIDE: u32 = 16_000;
+
+pub fn readable_size(width: u32, height: u32) -> (u32, u32) {
+    let by_pixels = (MAX_PIXELS as f64 / (f64::from(width) * f64::from(height)).max(1.0)).sqrt();
+    let by_side = f64::from(MAX_LONG_SIDE) / f64::from(width.max(height).max(1));
+    let scale = by_pixels.min(by_side);
+    if scale >= 1.0 {
+        return (width, height);
+    }
+    let scaled = |side: u32| ((f64::from(side) * scale) as u32).max(1);
+    (scaled(width), scaled(height))
 }
 
 fn primary(tag: &str) -> String {

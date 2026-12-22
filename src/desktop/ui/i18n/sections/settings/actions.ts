@@ -17,6 +17,7 @@ export type SettingsActionsText = {
   empty: string;
   loadFailed: (reason: string) => string;
   hostOff: string;
+  stateUnreadable: string;
   risk: Record<Risk, string>;
   surfaces: Record<Surface, string>;
   surfacesAuto: string;
@@ -247,6 +248,7 @@ export const zhCN: SettingsActionsText = {
   empty: "还没有动作，从上面的模板建一个。",
   loadFailed: (reason) => `读不到动作：${reason}`,
   hostOff: "插件没在运行，重启浮屿再试。",
+  stateUnreadable: "暂时读不到动作的开关和确认记录，动作先不运行。原来的设置没有改动，浮屿每分钟会再试一次。",
   risk: { none: "不连网", low: "低风险", medium: "要确认", high: "会运行程序" },
   surfaces: { clipboard: "剪贴板", selection: "划词", search: "搜索", island: "岛上按钮", hotkey: "快捷键" },
   surfacesAuto: "自动",
@@ -499,6 +501,7 @@ export const en: SettingsActionsText = {
   empty: "No actions yet. Start one from a template above.",
   loadFailed: (reason) => `Could not read the actions: ${reason}`,
   hostOff: "Plugins are not running. Restart Fuyu and try again.",
+  stateUnreadable: "Can't read which actions are on and confirmed right now, so none of them run. Nothing was changed, and Fuyu tries again every minute.",
   risk: { none: "Offline", low: "Low risk", medium: "Asks first", high: "Runs programs" },
   surfaces: { clipboard: "Clipboard", selection: "Selection", search: "Search", island: "Island button", hotkey: "Shortcut" },
   surfacesAuto: "Automatic",

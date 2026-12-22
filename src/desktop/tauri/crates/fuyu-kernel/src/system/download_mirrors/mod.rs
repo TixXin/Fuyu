@@ -68,6 +68,7 @@ pub enum FailureKind {
     Status,
     TooLarge,
     Invalid,
+    Storage,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -120,6 +121,7 @@ impl Exhausted {
             FailureKind::Unreachable => UserError::new("download.unreachable", format!("Could not reach any download source for {what}.")),
             FailureKind::Timeout => UserError::new("download.timeout", format!("Downloading {what} timed out on every source.")),
             FailureKind::Invalid => UserError::new("download.checksum", format!("The downloaded {what} did not pass verification.")),
+            FailureKind::Storage => UserError::new("download.storage", format!("Could not save {what} to disk.")),
             FailureKind::Status | FailureKind::TooLarge => UserError::new("download.failed", format!("Downloading {what} failed on every source.")),
         };
         error.arg("what", what).arg("tried", self.tried()).detail(self.summary())

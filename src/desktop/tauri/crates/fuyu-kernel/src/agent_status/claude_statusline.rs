@@ -1,13 +1,14 @@
 use std::{
     fs,
-    io::{ErrorKind, Read},
+    io::Read,
     path::Path,
     time::UNIX_EPOCH,
 };
 
 use serde_json::{json, Map, Value};
 
-use super::claude_hooks::read_json_config;
+use super::json_config::JsonConfig;
+use super::json_text;
 use super::usage::{AgentUsage, UsageSource, UsageWindow};
 use super::{write_private_text_file, write_text_file};
 
@@ -27,10 +28,8 @@ const SETTINGS_NAME: &str = "Claude Code settings.json";
 const MAX_SNAPSHOT_BYTES: u64 = 256 * 1024;
 
 pub fn install(settings_path: &Path, app_dir: &Path) -> Result<(), String> {
-    let mut config = read_json_config(settings_path, SETTINGS_NAME)?;
-    let Some(root) = config.as_object_mut() else {
-        return Err("Claude Code settings.json must contain a JSON object.".to_string());
-    };
+    let mut config = JsonConfig::open(settings_path, SETTINGS_NAME)?;
+    let root = config.root()?;
     write_script(app_dir)?;
     write_private_text_file(&app_dir.join(INSTALLED_FILE_NAME), "1")?;
     let ours = command(&app_dir.join(SCRIPT_FILE_NAME));
@@ -58,17 +57,16 @@ pub fn install(settings_path: &Path, app_dir: &Path) -> Result<(), String> {
     line.insert("type".into(), json!("command"));
     line.insert("command".into(), json!(ours));
     root.insert("statusLine".into(), Value::Object(line));
-    write_settings(settings_path, &config)
+    config.save()
 }
 
 pub fn uninstall(settings_path: &Path, app_dir: &Path) -> Result<(), String> {
     let next_path = app_dir.join(NEXT_FILE_NAME);
     let next = fs::read_to_string(&next_path).ok().map(|text| text.trim().to_string()).filter(|text| !text.is_empty());
-    if fs::symlink_metadata(settings_path).is_err_and(|error| error.kind() == ErrorKind::NotFound) {
+    let Some(mut config) = JsonConfig::open_filled(settings_path, SETTINGS_NAME)? else {
         return Ok(());
-    }
-    let mut config = read_json_config(settings_path, SETTINGS_NAME)?;
-    if let Some(root) = config.as_object_mut() {
+    };
+    if let Some(root) = config.value.as_object_mut() {
         let ours = root.get("statusLine").and_then(|line| line["command"].as_str()).is_some_and(is_ours);
         if ours {
             match &next {
@@ -81,7 +79,7 @@ pub fn uninstall(settings_path: &Path, app_dir: &Path) -> Result<(), String> {
                     root.remove("statusLine");
                 }
             }
-            write_settings(settings_path, &config)?;
+            config.save_or_remove(&json!({}), settings_path.parent().unwrap_or(settings_path))?;
         }
     }
     for path in [next_path, app_dir.join(INSTALLED_FILE_NAME)] {
@@ -106,7 +104,7 @@ pub fn script_outdated(settings_text: Option<&str>, app_dir: &Path) -> bool {
 
 fn in_use(settings_text: Option<&str>) -> bool {
     settings_text
-        .and_then(|text| parse(text).ok())
+        .and_then(|text| json_text::parse(text).ok())
         .and_then(|config| config["statusLine"]["command"].as_str().map(is_ours))
         .unwrap_or(false)
 }
@@ -171,17 +169,6 @@ fn window(value: &Value) -> Option<UsageWindow> {
         .filter(|seconds| seconds.is_finite() && *seconds > 0.0)
         .map(|seconds| (seconds * 1000.0).round() as i64);
     Some(UsageWindow { name: String::new(), used: used.clamp(0.0, 100.0), resets_at })
-}
-
-fn parse(text: &str) -> Result<Value, String> {
-    serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}'))
-        .map_err(|error| format!("Failed to parse Claude Code settings.json: {error}"))
-}
-
-fn write_settings(path: &Path, config: &Value) -> Result<(), String> {
-    let json = serde_json::to_string_pretty(config)
-        .map_err(|error| format!("Failed to serialize Claude Code settings.json: {error}"))?;
-    write_text_file(path, &json)
 }
 
 #[cfg(windows)]

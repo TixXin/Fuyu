@@ -1,11 +1,13 @@
 use std::{fs, path::Path};
 
 use super::codex_hooks::{
-    agent_running_command, agent_running_command_with, agent_status_command, remove_hook_blocks, tables_of_others, toml_basic_string,
+    agent_running_command, agent_running_command_with, agent_status_command, append_hook_block, newline_of, remove_hook_blocks,
+    tables_of_others, toml_basic_string, BlockEnd,
 };
 use super::harness::HookEnv;
 use super::hooks_state::HookInstallState;
 use super::kimi_code::{home, PROVIDER};
+use super::uninstall::write_or_remove;
 use super::{is_island_hook_text, normalize_windows_line_endings, write_text_file, AGENT_RUNNING_NOTIFICATION_ARG};
 
 const BLOCK_BEGIN: &str = "# BEGIN Fuyu Agent Status Hooks (Kimi Code)";
@@ -33,17 +35,15 @@ pub fn hook_block(running_script: &Path, status_script: &Path) -> String {
 }
 
 pub fn with_block(content: &str, block: &str) -> Result<String, String> {
-    let rest = remove_hook_blocks(content, BLOCK_BEGIN, BLOCK_END, without_our_hooks);
+    let rest = without_block(content);
     if has_inline_hooks(&rest) {
         return Err("Kimi Code config.toml sets hooks as an inline array; the island cannot add [[hooks]] next to it. Move them to [[hooks]] tables first".to_string());
     }
-    let mut next = rest.trim_end().to_string();
-    if !next.is_empty() {
-        next.push_str("\n\n");
-    }
-    next.push_str(block);
-    next.push('\n');
-    Ok(next)
+    Ok(append_hook_block(&rest, &format!("{block}\n"), newline_of(content)))
+}
+
+fn without_block(content: &str) -> String {
+    remove_hook_blocks(content, (BLOCK_BEGIN, BLOCK_END), BlockEnd::Newline, without_our_hooks)
 }
 
 fn without_our_hooks(block: &str) -> String {
@@ -95,18 +95,11 @@ pub fn uninstall_from(dir: &Path) -> Result<(), String> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(format!("Failed to read Kimi Code config.toml: {error}")),
     };
-    let cleaned = remove_hook_blocks(&content, BLOCK_BEGIN, BLOCK_END, without_our_hooks);
+    let cleaned = without_block(&content);
     if cleaned == content {
         return Ok(());
     }
-    let trimmed = cleaned.trim_end();
-    let next = if trimmed.is_empty() {
-        String::new()
-    } else {
-        let newline = if content.contains("\r\n") { "\r\n" } else { "\n" };
-        format!("{trimmed}{newline}")
-    };
-    write_text_file(&path, &next)
+    write_or_remove(&path, &cleaned, dir)
 }
 
 pub fn check(env: &HookEnv) -> HookInstallState {

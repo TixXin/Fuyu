@@ -1,24 +1,24 @@
-use std::{
-    fs,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 use serde_json::{json, Map, Value};
 
-use super::claude_hooks::{command_hook_entry, install_claude_code_hook_events, read_json_config, turn_hook_entries, APPROVAL_HOOK_TIMEOUT_SECONDS};
+use super::claude_hooks::{command_hook_entry, install_claude_code_hook_events, turn_hook_entries, APPROVAL_HOOK_TIMEOUT_SECONDS};
 use super::codex_hooks::{agent_running_command_with, agent_status_command};
 use super::harness::{Harness, HookEnv, Hooks, StatusLight};
 use super::hooks_state::{hook_entries_state, HookInstallState};
 use super::markers::AGENT_RUNNING_STALE_AFTER_MS;
 use super::opencode;
 use super::sessions::{session_phase, AgentSessionSummary};
-use super::{write_text_file, AGENT_APPROVAL_SCRIPT_FILE_NAME, AGENT_RUNNING_NOTIFICATION_ARG};
+use super::json_config::{read_value, JsonConfig};
+use super::uninstall::remove_file_if_exists;
+use super::{is_island_hook_text, write_text_file, AGENT_APPROVAL_SCRIPT_FILE_NAME, AGENT_RUNNING_NOTIFICATION_ARG};
 
 pub const PROVIDER: &str = "zcode";
 pub const APP: &str = "zcode";
 const LABEL: &str = "ZCode";
 const HOME: &str = ".zcode";
 const DB_ENV: &str = "ZCODE_SESSION_DB_PATH";
+pub const SWITCH_FILE_NAME: &str = "agent-zcode-hooks-enabled.json";
 
 pub const HARNESS: Harness = Harness {
     id: PROVIDER,
@@ -29,7 +29,7 @@ pub const HARNESS: Harness = Harness {
         saved_inputs: &[],
     }),
     sessions: Some(|roots, now, window_ms| match roots.local_app_dir {
-        Some(_) => sessions(&database_path(roots.home_dir, |name| std::env::var_os(name)), now, window_ms),
+        Some(_) => sessions(&database_path(roots.home_dir, super::config_dirs::process_env), now, window_ms),
         None => Vec::new(),
     }),
     remote: None,
@@ -49,6 +49,10 @@ fn lives_here(home_dir: &Path) -> bool {
 
 fn config_path(home_dir: &Path) -> PathBuf {
     home(home_dir).join("cli").join("config.json")
+}
+
+fn switch_path(env: &HookEnv) -> PathBuf {
+    env.running_script.with_file_name(SWITCH_FILE_NAME)
 }
 
 fn database_path(home_dir: &Path, env: impl Fn(&str) -> Option<std::ffi::OsString>) -> PathBuf {
@@ -79,15 +83,11 @@ pub fn hook_entries(env: &HookEnv) -> Vec<(&'static str, Value)> {
     entries
 }
 
-fn read_config(path: &Path) -> Option<Value> {
-    serde_json::from_str(fs::read_to_string(path).ok()?.trim_start_matches('\u{feff}')).ok()
-}
-
 fn hooks_state(env: &HookEnv) -> HookInstallState {
     if !lives_here(env.home_dir) {
         return HookInstallState::Absent;
     }
-    let Some(config) = read_config(&config_path(env.home_dir)) else {
+    let Some(config) = read_value(&config_path(env.home_dir)) else {
         return HookInstallState::NotInstalled;
     };
     match hook_entries_state(&config["hooks"]["events"], &hook_entries(env)) {
@@ -101,37 +101,31 @@ fn install_hooks(env: &HookEnv) -> Result<(), String> {
         return Ok(());
     }
     let path = config_path(env.home_dir);
-    let mut config = read_json_config(&path, &format!("{LABEL} config.json"))?;
-    let root = config
-        .as_object_mut()
-        .ok_or_else(|| format!("{LABEL} config.json must contain a JSON object."))?;
+    let mut config = JsonConfig::open(&path, &format!("{LABEL} config.json"))?;
+    let root = config.root()?;
     let unprepared = || format!("Failed to prepare {LABEL} hooks object.");
     let hooks = object_entry(root, "hooks").ok_or_else(unprepared)?;
-    hooks.insert("enabled".to_string(), Value::Bool(true));
+    let before = hooks.insert("enabled".to_string(), Value::Bool(true)).unwrap_or_default();
+    if before != Value::Bool(true) || !is_island_hook_text(&hooks.get("events").map(Value::to_string).unwrap_or_default()) {
+        write_text_file(&switch_path(env), &before.to_string())?;
+    }
     let events = object_entry(hooks, "events").ok_or_else(unprepared)?;
     install_claude_code_hook_events(events, hook_entries(env));
-    let content =
-        serde_json::to_string_pretty(&config).map_err(|error| format!("Failed to serialize {LABEL} config.json: {error}"))?;
-    write_text_file(&path, &content)
+    config.save()
 }
 
 pub fn uninstall_hooks(env: &HookEnv) -> Result<(), String> {
-    let path = config_path(env.home_dir);
-    let content = match fs::read_to_string(&path) {
-        Ok(content) => content,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(format!("Failed to read {LABEL} config.json: {error}")),
-    };
-    let trimmed = content.trim_start_matches('\u{feff}').trim();
-    if trimmed.is_empty() {
+    let switch = switch_path(env);
+    remove_from_config(env, read_value(&switch))?;
+    remove_file_if_exists(&switch)
+}
+
+fn remove_from_config(env: &HookEnv, switch: Option<Value>) -> Result<(), String> {
+    let Some(mut config) = JsonConfig::open_filled(&config_path(env.home_dir), &format!("{LABEL} config.json"))? else {
         return Ok(());
-    }
-    let original: Value = serde_json::from_str(trimmed)
-        .map_err(|error| format!("Failed to parse {LABEL} config.json: {error}"))?;
-    let mut config = original.clone();
-    let root = config
-        .as_object_mut()
-        .ok_or_else(|| format!("{LABEL} config.json must contain a JSON object."))?;
+    };
+    let original = config.value.clone();
+    let root = config.root()?;
     if let Some(Value::Object(hooks)) = root.get_mut("hooks") {
         if let Some(Value::Object(events)) = hooks.get_mut("events") {
             install_claude_code_hook_events(events, Vec::new());
@@ -143,14 +137,24 @@ pub fn uninstall_hooks(env: &HookEnv) -> Result<(), String> {
     if let Some(Value::Object(hooks)) = root.get_mut("hooks") {
         if hooks.get("events").and_then(Value::as_object).is_some_and(Map::is_empty) {
             hooks.remove("events");
-            if hooks.is_empty() || (hooks.len() == 1 && hooks.contains_key("enabled")) {
-                root.remove("hooks");
+        }
+        if hooks.get("enabled") == Some(&Value::Bool(true)) {
+            match &switch {
+                Some(Value::Null) => {
+                    hooks.remove("enabled");
+                }
+                Some(before) => {
+                    hooks.insert("enabled".to_string(), before.clone());
+                }
+                None if hooks.len() == 1 => hooks.clear(),
+                None => {}
             }
         }
+        if hooks.is_empty() {
+            root.remove("hooks");
+        }
     }
-    let serialized =
-        serde_json::to_string_pretty(&config).map_err(|error| format!("Failed to serialize {LABEL} config.json: {error}"))?;
-    write_text_file(&path, &serialized)
+    config.save_or_remove(&json!({}), &home(env.home_dir))
 }
 
 fn object_entry<'a>(parent: &'a mut Map<String, Value>, key: &str) -> Option<&'a mut Map<String, Value>> {

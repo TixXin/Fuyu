@@ -4,6 +4,8 @@ use std::{
     sync::OnceLock,
 };
 
+use fuyu_base::user_error::UserError;
+
 pub const AUTOSTART_ARG: &str = "--autostart";
 const MAX_COMMAND_LENGTH: usize = 260;
 
@@ -30,6 +32,16 @@ pub fn command_for(exe: &Path) -> String {
     format!("\"{}\" {AUTOSTART_ARG}", exe.display())
 }
 
+pub fn check_length(command: &str) -> Result<(), UserError> {
+    if command.encode_utf16().count() <= MAX_COMMAND_LENGTH {
+        return Ok(());
+    }
+    Err(UserError::new(
+        "startup.pathTooLong",
+        "Fuyu's folder path is too long, so Windows won't start it when you sign in. Install Fuyu in a folder with a shorter path, then turn this on again.",
+    ))
+}
+
 pub fn parse(value: &str) -> Option<RunCommand> {
     let value = value.trim();
     let (exe, rest) = if let Some(quoted) = value.strip_prefix('"') {
@@ -49,6 +61,24 @@ pub fn parse(value: &str) -> Option<RunCommand> {
     Some(RunCommand { exe: PathBuf::from(exe), autostart: has_autostart_arg(rest.split_whitespace()) })
 }
 
+pub fn disabled_in_task_manager_error() -> UserError {
+    UserError::new(
+        "startup.disabledByUser",
+        "Launch at startup was turned off in Task Manager. Turn Fuyu back on under Startup apps there.",
+    )
+}
+
+pub fn state(stored: Option<&str>, disabled_in_task_manager: bool) -> Result<bool, UserError> {
+    let Some(command) = stored else {
+        return Ok(false);
+    };
+    check_length(command)?;
+    if disabled_in_task_manager {
+        return Err(disabled_in_task_manager_error());
+    }
+    Ok(true)
+}
+
 pub fn disabled_in_task_manager(approved: &[u8]) -> bool {
     approved.first().is_some_and(|flag| flag & 1 == 1)
 }
@@ -61,7 +91,7 @@ pub fn repaired(stored: &str, current_exe: &Path, exists: impl Fn(&Path) -> bool
     if !stale && !legacy {
         return None;
     }
-    Some(command_for(current_exe)).filter(|next| next.chars().count() <= MAX_COMMAND_LENGTH && next != stored)
+    Some(command_for(current_exe)).filter(|next| check_length(next).is_ok() && next != stored)
 }
 
 #[cfg(test)]
@@ -111,5 +141,32 @@ mod tests {
     fn a_command_longer_than_max_path_is_refused() {
         let long = PathBuf::from(format!(r"C:\{}\fuyu.exe", "a".repeat(250)));
         assert_eq!(repaired(r#""C:\Old\fuyu.exe""#, &long, |_| false), None);
+    }
+
+    fn exe_with_command_length(units: usize, filler: char) -> PathBuf {
+        let fixed = command_for(Path::new(r"C:\\fuyu.exe")).len();
+        PathBuf::from(format!(r"C:\{}\fuyu.exe", filler.to_string().repeat((units - fixed) / filler.len_utf16())))
+    }
+
+    #[test]
+    fn a_command_windows_would_ignore_is_explained_instead_of_accepted() {
+        assert!(check_length(&command_for(&exe_with_command_length(260, 'a'))).is_ok());
+        assert!(check_length(&command_for(&exe_with_command_length(260, '浮'))).is_ok());
+        let error = check_length(&command_for(&exe_with_command_length(261, 'a'))).expect_err("one too many");
+        assert_eq!(error.code(), "startup.pathTooLong");
+        assert!(check_length(&command_for(&exe_with_command_length(262, '🏝'))).is_err());
+    }
+
+    #[test]
+    fn a_stored_command_only_counts_as_on_when_windows_will_run_it() {
+        let code = |stored: Option<&str>, disabled: bool| state(stored, disabled).map_err(|error| error.code().to_string());
+        let short = command_for(Path::new(r"C:\Fuyu\fuyu.exe"));
+        let long = command_for(&exe_with_command_length(300, 'a'));
+        assert_eq!(code(None, false), Ok(false));
+        assert_eq!(code(None, true), Ok(false));
+        assert_eq!(code(Some(&short), false), Ok(true));
+        assert_eq!(code(Some(&short), true), Err("startup.disabledByUser".to_string()));
+        assert_eq!(code(Some(&long), false), Err("startup.pathTooLong".to_string()));
+        assert_eq!(code(Some(&long), true), Err("startup.pathTooLong".to_string()));
     }
 }

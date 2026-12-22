@@ -26,7 +26,7 @@ lock="$status.lock"
 tries=0
 until mkdir "$lock" 2>/dev/null; do
   tries=$((tries + 1))
-  if [ "$tries" -ge 50 ]; then
+  if [ "$tries" -ge 20 ]; then
     rmdir "$lock" 2>/dev/null
     mkdir "$lock" 2>/dev/null
     break

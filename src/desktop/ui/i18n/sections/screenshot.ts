@@ -155,11 +155,13 @@ export type ScreenshotText = {
     countdown: (seconds: number) => string;
     running: (time: string) => string;
     paused: (time: string) => string;
+    withoutMicrophone: (status: string) => string;
     pause: string;
     resume: string;
     stop: string;
     cancel: string;
     saved: (time: string) => string;
+    savedEarly: { diskFull: (time: string) => string; displayChanged: (time: string) => string };
     copyFile: string;
     copied: string;
     preview: string;
@@ -424,11 +426,16 @@ export const zhCN: ScreenshotText = {
     countdown: (seconds) => `${seconds} 秒后开始录屏`,
     running: (time) => `录屏中 ${time}`,
     paused: (time) => `已暂停 ${time}`,
+    withoutMicrophone: (status) => `${status} · 麦克风不可用`,
     pause: "暂停",
     resume: "继续",
     stop: "停止并保存（Ctrl+Shift+6）",
     cancel: "取消",
     saved: (time) => `录屏已保存 · ${time}`,
+    savedEarly: {
+      diskFull: (time) => `磁盘快满，已提前保存 · ${time}`,
+      displayChanged: (time) => `屏幕有变动，已提前保存 · ${time}`,
+    },
     copyFile: "复制文件",
     copied: "已复制到剪贴板",
     preview: "预览与剪切",
@@ -693,11 +700,16 @@ export const en: ScreenshotText = {
     countdown: (seconds) => `Recording in ${seconds}`,
     running: (time) => `Recording ${time}`,
     paused: (time) => `Paused ${time}`,
+    withoutMicrophone: (status) => `${status} · No mic`,
     pause: "Pause",
     resume: "Resume",
     stop: "Stop and save (Ctrl+Shift+6)",
     cancel: "Cancel",
     saved: (time) => `Recording saved · ${time}`,
+    savedEarly: {
+      diskFull: (time) => `Disk nearly full, saved · ${time}`,
+      displayChanged: (time) => `Screen changed, saved · ${time}`,
+    },
     copyFile: "Copy file",
     copied: "Copied to clipboard",
     preview: "Preview & trim",

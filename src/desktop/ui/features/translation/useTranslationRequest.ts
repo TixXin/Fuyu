@@ -44,6 +44,7 @@ export function useTranslationRequest({
     const currentId = ++requestId.current;
     setError("");
     setOutput("");
+    setDidCopy(false);
     setIsLoading(true);
     try {
       const { provider, model } = resolvePurposeEngine(settings, "translate");
@@ -61,7 +62,7 @@ export function useTranslationRequest({
     } finally {
       if (currentId === requestId.current) setIsLoading(false);
     }
-  }, [input, onStart, requestId, setError, setIsLoading, setOutput, settings, t, errorText]);
+  }, [input, onStart, requestId, setDidCopy, setError, setIsLoading, setOutput, settings, t, errorText]);
 
   const handleInputKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {

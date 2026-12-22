@@ -182,7 +182,7 @@ fn is_image(image: &str) -> bool {
 fn for_answers(error: UserError, name: &str) -> UserError {
     match error.code() {
         "translation.noResult" => UserError::new("ai.noAnswer", format!("{name} returned no answer.")).arg("service", name),
-        "translation.cutOff" => UserError::new("ai.cutOff", format!("{name} stopped before finishing the answer; ask again or shorten the question.")).arg("service", name),
+        "translation.cutOff" | "translation.unfinished" => UserError::new("ai.cutOff", format!("{name} stopped before finishing the answer; ask again or shorten the question.")).arg("service", name),
         _ => error,
     }
 }

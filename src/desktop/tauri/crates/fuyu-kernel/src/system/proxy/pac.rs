@@ -47,6 +47,7 @@ pub type Evaluator = fn(&PacSource, &str) -> Result<String, String>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Wait {
+    Settle,
     Block,
     Cached,
 }
@@ -61,7 +62,11 @@ impl Wait {
     }
 
     fn blocks_for(self, source: &PacSource) -> bool {
-        self == Wait::Block && *source != PacSource::Discover
+        match self {
+            Wait::Settle => true,
+            Wait::Block => *source != PacSource::Discover,
+            Wait::Cached => false,
+        }
     }
 }
 

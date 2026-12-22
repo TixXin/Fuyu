@@ -11,6 +11,7 @@ pub(crate) use crate::ocr_language::OcrWord;
 use crate::ocr_language::{
     latin_recognizer,
     merge::{merge, wants_latin, ReadLine},
+    tiles::{cut, read_in_tiles},
     Recognizer, Recognizers,
 };
 
@@ -103,9 +104,16 @@ fn read(engine: &OcrEngine, bitmap: &SoftwareBitmap) -> Option<Vec<ReadLine>> {
 fn read_lines(width: u32, height: u32, rgba: &[u8]) -> Option<Vec<ReadLine>> {
     let _apartment = WinRtApartment::multithreaded().ok()?;
     let max = OcrEngine::MaxImageDimension().ok()?;
-    if width == 0 || height == 0 || width > max || height > max || rgba.len() != (width * height * 4) as usize {
+    if width == 0 || height == 0 || rgba.len() != width as usize * height as usize * 4 {
         return None;
     }
+    if width <= max && height <= max {
+        return read_tile(width, height, rgba);
+    }
+    read_in_tiles(width, height, max, |tile| read_tile(tile.width, tile.height, &cut(rgba, width, tile)))
+}
+
+fn read_tile(width: u32, height: u32, rgba: &[u8]) -> Option<Vec<ReadLine>> {
     let bgra = rgba_to_bgra_on_white(rgba);
     let writer = DataWriter::new().ok()?;
     writer.WriteBytes(&bgra).ok()?;

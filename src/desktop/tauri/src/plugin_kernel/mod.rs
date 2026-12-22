@@ -418,25 +418,25 @@ fn resend_bisect(generation: u32) {
     }
 }
 
+fn send_proxy(supervisor: &Supervisor) {
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Err(error) = supervisor.call("proxy", crate::system::proxy::host_payload(), BISECT_TIMEOUT) {
+        eprintln!("[plugins-v3] could not hand the proxy setting to the plugin host: {error}");
+    }
+}
+
 fn resend_proxy(generation: u32) {
     let Some(supervisor) = wait_for_supervisor() else { return };
-    if ready_generation(&supervisor) != Some(generation) {
-        return;
-    }
-    let payload = crate::system::proxy::host_payload();
-    if let Err(error) = supervisor.call("proxy", payload, BISECT_TIMEOUT) {
-        eprintln!("[plugins-v3] could not hand the proxy setting to the plugin host (#{generation}): {error}");
+    if ready_generation(&supervisor) == Some(generation) {
+        send_proxy(&supervisor);
     }
 }
 
 pub(crate) fn notify_proxy_changed() {
-    let payload = crate::system::proxy::host_payload();
     let _ = std::thread::Builder::new().name("plugin-host-proxy-update".into()).spawn(move || {
-        let Some(supervisor) = supervisor().filter(|supervisor| ready_generation(supervisor).is_some()) else {
-            return;
-        };
-        if let Err(error) = supervisor.call("proxy", payload, BISECT_TIMEOUT) {
-            eprintln!("[plugins-v3] could not update proxy setting in the plugin host: {error}");
+        if let Some(supervisor) = supervisor().filter(|supervisor| ready_generation(supervisor).is_some()) {
+            send_proxy(&supervisor);
         }
     });
 }

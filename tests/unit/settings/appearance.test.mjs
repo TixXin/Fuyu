@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   DEFAULT_SETTINGS,
-  MAX_CUSTOM_SETTING_PRESETS,
   hexToRgba,
   isDefaultSettingPreset,
   isSameSettings,
@@ -233,15 +232,14 @@ test("first launch takes the maintainer's settings of 0.3.5-beta.5; saved settin
   assert.deepEqual(normalizeSettings(DEFAULT_SETTINGS), DEFAULT_SETTINGS);
 });
 
-test("legacy default presets are dropped and custom presets are capped", () => {
+test("legacy default presets are dropped and every preset the user saved is kept", () => {
   const preset = (id, name) => ({ id, name, settings: DEFAULT_SETTINGS, createdAt: 1 });
   const merged = mergeWithDefaultSettingPresets([
     preset("default-white", "White"),
     preset("x", " 卡其 "),
     ...Array.from({ length: 8 }, (_, i) => preset(`p${i}`, `P${i}`)),
   ]);
-  assert.equal(merged.length, MAX_CUSTOM_SETTING_PRESETS);
-  assert.deepEqual(merged.map((p) => p.id), ["p0", "p1", "p2", "p3", "p4", "p5"]);
+  assert.deepEqual(merged.map((p) => p.id), ["p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7"]);
   assert.ok(merged.every((p) => p.isDefault === false));
   assert.equal(isDefaultSettingPreset("default-khaki"), true);
   assert.equal(isDefaultSettingPreset("p0"), false);

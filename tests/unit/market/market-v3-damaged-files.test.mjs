@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -69,4 +69,38 @@ test("a running focus session survives a damaged file", async () => {
   again.dispose();
   assert.deepEqual(credited, [["todo-1", 25, "due"]]);
   assert.deepEqual(kept(), ["{ half"]);
+});
+
+test("focus sessions that could not be read at the start are kept and join in later", async () => {
+  const { dir, kept } = space();
+  const file = join(dir, "focus-sessions.json");
+  const old = JSON.stringify({ t0: { todoId: "todo-0", minutes: 10 } });
+  mkdirSync(file);
+  const credited = [];
+  const listeners = [];
+  const tracker = createHostFocusTracker({
+    dataDir: dir,
+    timers: { on: (_event, run) => (listeners.push(run), () => {}), start: () => ({ timer: { id: "t1" } }), remove: () => {}, list: () => ({ at: 0, timers: [] }) },
+    creditFocus: (...args) => credited.push(args),
+  });
+  await tracker.startFocus("todo-1", 25);
+  assert.deepEqual([readdirSync(dir), kept()], [["focus-sessions.json"], []]);
+  renameSync(file, `${file}.elsewhere`);
+  writeFileSync(file, old);
+  listeners.forEach((run) => run({ timer: { id: "t0" } }));
+  assert.deepEqual(credited, [["todo-0", 10, "due"]]);
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), { t1: { todoId: "todo-1", minutes: 25 } });
+});
+
+test("a market state that cannot be read is not replaced, not even once it can be read again", () => {
+  const { dir } = space();
+  const file = join(dir, "market-state.json");
+  mkdirSync(file);
+  const read = readState(dir);
+  assert.throws(() => writeState(dir, read), { code: "file-unreadable" });
+  renameSync(file, `${file}.elsewhere`);
+  writeFileSync(file, JSON.stringify({ manualAllowed: true }));
+  assert.throws(() => writeState(dir, read), { code: "file-unreadable" });
+  writeState(dir, { ...readState(dir), updatedAt: 5 });
+  assert.deepEqual([readState(dir).manualAllowed, readState(dir).updatedAt], [true, 5]);
 });

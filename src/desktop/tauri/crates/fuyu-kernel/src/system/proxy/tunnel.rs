@@ -17,6 +17,7 @@ const MAX_HTTP_HEADER_BYTES: usize = 16 * 1024;
 pub enum ConnectFault {
     Dns,
     ProxyUnreachable,
+    ProxyTls,
     ProxyAuth,
     ProxyAuthDomain,
     ProxyRefused,
@@ -72,6 +73,7 @@ pub fn connect_tcp_resolved(
 
 pub fn connect_hops(hops: &[Hop], target_host: &str, target_port: u16, timeout: Duration) -> io::Result<Connected> {
     let mut last_error = None;
+    let mut tls_proxy = None;
     for (index, hop) in hops.iter().enumerate() {
         let attempt = match hop {
             Hop::Direct => connect_direct(target_host, target_port, timeout).map(|stream| Connected { stream, proxy: None }),
@@ -83,12 +85,19 @@ pub fn connect_hops(hops: &[Hop], target_host: &str, target_port: u16, timeout: 
         match attempt {
             Ok(connected) => return Ok(connected),
             Err(error) => {
-                let skip = index + 1 < hops.len()
-                    && connect_fault(&error).is_some_and(|found| found.fault == ConnectFault::ProxyUnreachable);
-                if !skip {
-                    return Err(error);
+                let found = connect_fault(&error).map(|found| found.fault);
+                let skip = matches!(found, Some(ConnectFault::ProxyUnreachable | ConnectFault::ProxyTls));
+                if !skip || index + 1 == hops.len() {
+                    return Err(match hop {
+                        Hop::Direct => tls_proxy.unwrap_or(error),
+                        Hop::Proxy(_) => error,
+                    });
                 }
-                last_error = Some(error);
+                if found == Some(ConnectFault::ProxyTls) {
+                    tls_proxy = Some(error);
+                } else {
+                    last_error = Some(error);
+                }
             }
         }
     }
@@ -122,8 +131,15 @@ fn connect_via_proxy(proxy_url: &str, target_host: &str, target_port: u16, timeo
     let proxy_host = parsed
         .host_str()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "missing proxy host"))?;
+    if parsed.scheme() == "https" {
+        return Err(fault(
+            ConnectFault::ProxyTls,
+            Some(proxy_url),
+            io::ErrorKind::Unsupported,
+            format!("proxy {} only accepts encrypted connections, which are not supported here", redact_url(proxy_url)),
+        ));
+    }
     let default_port = match parsed.scheme() {
-        "https" => 443,
         "socks5" | "socks5h" | "socks" => 1080,
         _ => 80,
     };
@@ -142,7 +158,7 @@ fn connect_via_proxy(proxy_url: &str, target_host: &str, target_port: u16, timeo
     let username = percent_decode(parsed.username());
     let password = parsed.password().map(percent_decode);
     let handshake = match parsed.scheme() {
-        "http" | "https" => http_connect(&mut stream, target_host, target_port, &username, password.as_deref()),
+        "http" => http_connect(&mut stream, target_host, target_port, &username, password.as_deref()),
         "socks5" | "socks5h" | "socks" => socks5_connect(&mut stream, target_host, target_port, &username, password.as_deref()),
         scheme => {
             return Err(io::Error::new(

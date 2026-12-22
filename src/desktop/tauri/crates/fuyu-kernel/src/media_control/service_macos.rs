@@ -503,28 +503,58 @@ fn settle() {
 }
 
 pub fn run_command(command: MediaCommand, target: Option<String>) -> Result<MediaState, String> {
-    let current = get_state(target.clone())?;
+    run_command_with(command, || get_state(target.clone()), send_command)
+}
+
+fn run_command_with(
+    command: MediaCommand,
+    read: impl Fn() -> Result<MediaState, String>,
+    send: impl FnOnce(MediaCommand) -> Result<(), String>,
+) -> Result<MediaState, String> {
+    let current = read()?;
     if !current.can_play_pause {
         return Ok(current);
     }
+    send(command)?;
+    settle();
+    read()
+}
+
+fn send_command(command: MediaCommand) -> Result<(), String> {
     if adapter::is_working() {
         adapter::run(&adapter_args(command))?;
     } else {
         applescript::command(applescript_verb(command)?)?;
     }
-    settle();
-    get_state(target)
+    Ok(())
 }
 
 pub fn seek(position_ms: i64, target: Option<String>) -> Result<MediaState, String> {
+    seek_with(position_ms, || get_state(target.clone()), send_seek)
+}
+
+fn seek_with(
+    position_ms: i64,
+    read: impl Fn() -> Result<MediaState, String>,
+    send: impl FnOnce(i64) -> Result<(), String>,
+) -> Result<MediaState, String> {
+    let current = read()?;
+    if !current.can_play_pause {
+        return Ok(current);
+    }
+    send(position_ms)?;
+    settle();
+    read()
+}
+
+fn send_seek(position_ms: i64) -> Result<(), String> {
     if adapter::is_working() {
         adapter::run(&["seek".to_string(), (position_ms.max(0) * 1000).to_string()])?;
         timeline_clock::seeked(None, position_ms.max(0), current_unix_millis());
     } else {
         applescript::seek(position_ms)?;
     }
-    settle();
-    get_state(target)
+    Ok(())
 }
 
 pub fn set_volume(level: f32) -> Result<MediaState, String> {

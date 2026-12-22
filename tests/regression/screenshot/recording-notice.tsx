@@ -105,6 +105,10 @@ async function runChecks() {
     check(text() === "已暂停 01:05", "…and the time stands still while paused");
     check(button("停止并保存（Ctrl+Shift+6）")?.getAttribute("data-stop-guarded") === null, "Stop button leaves cooldown after 350 ms");
 
+    await send("recording-state", { ...IDLE, phase: "recording", paused: true, elapsedMs: 65_000, sinceMs: 0, microphoneMissing: true });
+    check(text() === "已暂停 01:05 · 麦克风不可用", `A recording without its microphone says so while it runs (${text()})`);
+    check(button("停止并保存（Ctrl+Shift+6）") && button("继续"), "…and keeps going");
+
     await click("停止并保存（Ctrl+Shift+6）");
     check(last("screen_recording_stop"), "Stop asks the native side to stop");
     await send("recording-state", IDLE);
@@ -144,6 +148,16 @@ async function runChecks() {
 
     await click("关闭");
     check(!text(), "Close takes the card away");
+
+    const early = { path: "C:\\Videos\\浮屿录屏\\Fuyu_2.mp4", width: 1920, height: 1080, seconds: 12.4, frames: 300, repeats: 70, dropped: 0, hardware: true, systemAudio: true, microphone: false };
+    await send("recording-finished", { summary: { ...early, stopped: "diskFull" }, error: null });
+    check(text() === "磁盘快满，已提前保存 · 00:12", `A recording ended by a full disk says why (${text()})`);
+    check(button("复制文件") && button("在文件夹中显示"), "…and the part that was recorded can still be used");
+    await send("recording-finished", { summary: { ...early, stopped: "displayChanged" }, error: null });
+    check(text() === "屏幕有变动，已提前保存 · 00:12", `A recording ended by a screen change says why (${text()})`);
+
+    await send("recording-finished", { summary: null, error: { code: "recording.diskFull", message: "There is not enough free disk space to record.", args: { megabytes: 300 } } });
+    check(text() === "磁盘空间不够，没有开始录屏（至少留 300 MB）。", `A recording that could not start for lack of space says so (${text()})`);
 
     await send("recording-finished", { summary: null, error: { code: "recording.failed", message: "The recording failed.", args: {}, detail: "no graphics card" } });
     check(text()?.includes("录屏失败"), `A failed recording shows the error (${text()})`);
