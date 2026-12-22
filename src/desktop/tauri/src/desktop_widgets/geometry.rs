@@ -103,6 +103,26 @@ pub(crate) fn frame_payload(
     }
 }
 
+pub(crate) struct CanvasMove {
+    pub(crate) target: (i32, i32, u32, u32),
+    pub(crate) growing: bool,
+    pub(crate) payload: CanvasFramePayload,
+}
+
+pub(crate) fn plan_canvas_move(
+    work: (i32, i32, i32, i32),
+    scale: f64,
+    frame: CanvasFrame,
+    size: (u32, u32),
+) -> CanvasMove {
+    let target = frame_to_physical(work, scale, frame);
+    CanvasMove {
+        target,
+        growing: target.2 > size.0 || target.3 > size.1,
+        payload: frame_payload(work, scale, target),
+    }
+}
+
 pub(crate) fn window_label_for_slot(slot: usize) -> String {
     format!("{WINDOW_LABEL_PREFIX}{slot}")
 }

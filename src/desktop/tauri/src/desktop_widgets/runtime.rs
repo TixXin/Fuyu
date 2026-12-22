@@ -14,7 +14,7 @@ use tauri::{
 
 use super::{
     geometry::{
-        canvas_url_for_monitor, clamp_frame, frame_payload, frame_to_physical, normalize_requested_keys,
+        canvas_url_for_monitor, clamp_frame, frame_payload, normalize_requested_keys, plan_canvas_move,
         point_in_widget_rects, resolve_active_monitor_keys, resolve_cursor_target, window_label_for_slot,
         CanvasFrame, CanvasFramePayload, DesktopCursorTarget, MonitorSample, WidgetRect,
     },
@@ -217,7 +217,7 @@ fn resync_slot_after_dpi_change(app: &AppHandle, label: &str) {
             slot.work_rect = work;
         }
     }
-    emit_frame(app, &window, work);
+    emit_frame(app, &window, work, out_of_bounds);
 }
 
 fn create_canvas_window(
@@ -362,7 +362,7 @@ fn reconcile_windows(app: &AppHandle, notify_if_changed: bool) -> Result<(), Str
                 let next_work = screen::monitor_work_rect(monitor);
                 if slot.work_rect != next_work {
                     slot.work_rect = position_window_to_monitor(&window, monitor)?;
-                    emit_frame(app, &window, slot.work_rect);
+                    emit_frame(app, &window, slot.work_rect, true);
                 } else {
                     keep_canvas_bottom(&window);
                 }
@@ -406,8 +406,10 @@ fn current_frame(window: &WebviewWindow, work: (i32, i32, i32, i32)) -> Option<C
     Some(frame_payload(work, scale, (position.x, position.y, size.width, size.height)))
 }
 
-fn emit_frame(app: &AppHandle, window: &WebviewWindow, work: (i32, i32, i32, i32)) {
-    if let Some(payload) = current_frame(window, work) {
+fn emit_frame(app: &AppHandle, window: &WebviewWindow, work: (i32, i32, i32, i32), moved: bool) {
+    let whole = (work.0, work.1, work.2.max(1) as u32, work.3.max(1) as u32);
+    let payload = if moved { screen::window_scale(window).ok().map(|scale| frame_payload(work, scale, whole)) } else { current_frame(window, work) };
+    if let Some(payload) = payload {
         let _ = app.emit_to(window.label(), FRAME_EVENT, payload);
     }
 }
@@ -444,25 +446,23 @@ pub(crate) fn set_frame(window: &WebviewWindow, frame: CanvasFrame) -> Result<Op
     let scale = screen::window_scale(window)?;
     let factor = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
     let clamped = clamp_frame(frame, f64::from(work.2) / factor, f64::from(work.3) / factor);
-    let (x, y, width, height) = frame_to_physical(work, scale, clamped);
-    let position = screen::window_position(window)?;
     let size = screen::window_size(window)?;
-    if (position.x, position.y, size.width, size.height) == (x, y, width, height) {
-        return Ok(current_frame(window, work));
-    }
+    let plan = plan_canvas_move(work, scale, clamped, (size.width, size.height));
+    let (x, y, width, height) = plan.target;
     #[cfg(windows)]
-    if set_win32_bounds(window, x, y, width, height) {
+    if screen::window_position(window)? == PhysicalPosition::new(x, y) && size == PhysicalSize::new(width, height)
+        || set_win32_bounds(window, x, y, width, height)
+    {
         return Ok(current_frame(window, work));
     }
-    let growing = width > size.width || height > size.height;
-    if growing {
+    if plan.growing {
         screen::set_window_position(window, PhysicalPosition::new(x, y))?;
         screen::set_window_size(window, PhysicalSize::new(width, height))?;
     } else {
         screen::set_window_size(window, PhysicalSize::new(width, height))?;
         screen::set_window_position(window, PhysicalPosition::new(x, y))?;
     }
-    Ok(current_frame(window, work))
+    Ok(Some(plan.payload))
 }
 
 fn slot_hit(window: &WebviewWindow, rects: &[WidgetRect], cursor: Option<(f64, f64)>) -> bool {
