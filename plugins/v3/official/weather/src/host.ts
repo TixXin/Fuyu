@@ -230,7 +230,7 @@ export function apply(ctx: Context) {
       };
       problem = null;
       saveCacheFile();
-      await maybeNotify(resolved.id, place, result.forecast);
+      await maybeNotify(resolved.id, place, result.forecast).catch(() => {});
     } catch (error) {
       problem = { kind: "offline", reason: error instanceof Error ? error.message : String(error) };
     } finally {

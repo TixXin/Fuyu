@@ -140,3 +140,26 @@ test("an offline forecast kept past midnight starts at today and the current hou
   state = await startHost("days-later", files, { fetch })("getState");
   assert.deepEqual([state.forecast.daily, state.forecast.hourly], [[], []]);
 });
+
+test("a rain notice that cannot be shown does not mark fresh weather as offline", async () => {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  const iso = (offset) => {
+    const d = new Date(now.getTime() + offset * 60_000);
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+  const body = openMeteoBody({ now: iso(0), hourly: [iso(0), iso(60)], daily: [iso(0).slice(0, 10)], soon: [[iso(15), 0.6]] });
+  const config = { version: CONFIG_VERSION, cities: [], activeCityId: "", sample: false, weatherSource: "open-meteo", rainAlert: true, rainLeadMinutes: 60, quietHours: false };
+  let asked = 0;
+  const call = startHost("notice-fails", { "config.json": config }, {
+    fetch: async () => Response.json(body),
+    notify: async () => {
+      asked += 1;
+      throw new Error("not-ready");
+    },
+  });
+  const state = await call("addCity", { place: chengdu });
+  assert.equal(asked, 1);
+  assert.equal(state.forecast.current.temp, 18);
+  assert.equal(state.problem, null);
+});

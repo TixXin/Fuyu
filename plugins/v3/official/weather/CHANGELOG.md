@@ -6,11 +6,13 @@
 - 修复挪威气象局的数据在成都、西安、乌鲁木齐等偏西城市比北京时间早 1 到 3 小时的问题。
 - 修复中央气象台来源下，下雨提醒按最多晚了一小时的发布时间算提前量，提醒来得太晚或不提醒的问题。
 - 修复断网过夜后，把昨天的预报标成「今天」、逐小时还列着已经过去的钟点的问题；过期的日子和钟点不再显示。
+- 修复下雨或恶劣天气提醒发不出去时，刚取到的天气被标成「没连上网」的问题。
 
 - Fixed weather from wttr.in using UTC as the local time, which shifted the hourly forecast, the day/night icon and rain alerts by several hours.
 - Fixed MET Norway times running 1 to 3 hours behind Beijing time for western Chinese cities such as Chengdu, Xi'an and Urumqi.
 - Fixed late or missing rain alerts with the China NMC source: the lead time was counted from the report time, which can be up to an hour old.
 - Fixed yesterday's forecast being labelled "Today" and past hours still being listed after going offline overnight; days and hours that are over are no longer shown.
+- Fixed fresh weather being marked as offline when a rain or severe-weather notice could not be shown.
 
 ## 1.10.0
 
