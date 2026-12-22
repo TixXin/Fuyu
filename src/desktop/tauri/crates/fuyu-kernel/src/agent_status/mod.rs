@@ -87,6 +87,8 @@ pub mod status_watch;
 pub mod subagents;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod hook_config_safety_tests;
 pub mod third_party;
 pub mod tide;
 pub mod title;

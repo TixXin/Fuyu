@@ -9,7 +9,7 @@ use std::{
 use serde_json::{json, Value};
 
 use super::claude_hooks::{
-    claude_code_match_all_hook_entry, command_hook_entry, install_claude_code_hook_events, turn_hook_entries,
+    claude_code_match_all_hook_entry, command_hook_entry, install_claude_code_hook_events, read_json_config, turn_hook_entries,
     uninstall_nested_json_hooks, APPROVAL_HOOK_TIMEOUT_SECONDS,
 };
 use super::codex_hooks::{agent_running_command_with, agent_status_command};
@@ -237,7 +237,7 @@ fn worst(states: &[HookInstallState]) -> HookInstallState {
 }
 
 fn read_settings(path: &Path) -> Option<Value> {
-    serde_json::from_str(&fs::read_to_string(path).ok()?).ok()
+    serde_json::from_str(fs::read_to_string(path).ok()?.trim_start_matches('\u{feff}')).ok()
 }
 
 pub fn install_hooks(spec: &Compat, env: &HookEnv) -> Result<(), String> {
@@ -262,11 +262,7 @@ fn install_into(spec: &Compat, home: &Path, entries: Vec<(&'static str, Value)>)
     let path = home.join(spec.hooks_file);
     let label = spec.label;
     let file = spec.hooks_file;
-    let mut config = match fs::read_to_string(&path) {
-        Ok(content) if !content.trim().is_empty() => serde_json::from_str::<Value>(&content)
-            .map_err(|error| format!("Failed to parse {label} {file}: {error}"))?,
-        _ => json!({}),
-    };
+    let mut config = read_json_config(&path, &format!("{label} {file}"))?;
     let root = config
         .as_object_mut()
         .ok_or_else(|| format!("{label} {file} must contain a JSON object."))?;

@@ -23,11 +23,7 @@ pub fn install_claude_code_status_hooks(
     approval: Option<&ApprovalHook>,
     keep_approval: bool,
 ) -> Result<(), String> {
-    let mut config = match fs::read_to_string(config_path) {
-        Ok(content) if !content.trim().is_empty() => serde_json::from_str::<Value>(&content)
-            .map_err(|error| format!("Failed to parse Claude Code settings.json: {error}"))?,
-        _ => json!({}),
-    };
+    let mut config = read_json_config(config_path, "Claude Code settings.json")?;
 
     let Some(root) = config.as_object_mut() else {
         return Err("Claude Code settings.json must contain a JSON object.".to_string());
@@ -52,6 +48,19 @@ pub fn install_claude_code_status_hooks(
     let json = serde_json::to_string_pretty(&config)
         .map_err(|error| format!("Failed to serialize Claude Code settings.json: {error}"))?;
     write_text_file(config_path, &json)
+}
+
+pub fn read_json_config(path: &Path, name: &str) -> Result<Value, String> {
+    let content = match fs::read_to_string(path) {
+        Ok(content) => content,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(json!({})),
+        Err(error) => return Err(format!("Failed to read {name}: {error}")),
+    };
+    let trimmed = content.trim_start_matches('\u{feff}').trim();
+    if trimmed.is_empty() {
+        return Ok(json!({}));
+    }
+    serde_json::from_str(trimmed).map_err(|error| format!("Failed to parse {name}: {error}"))
 }
 
 pub fn uninstall_claude_code_status_hooks(config_path: &Path) -> Result<(), String> {

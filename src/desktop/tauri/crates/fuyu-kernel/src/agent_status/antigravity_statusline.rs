@@ -6,7 +6,7 @@ use std::{
 
 use serde_json::{json, Map, Value};
 
-use super::write_text_file;
+use super::{claude_hooks::read_json_config, write_text_file};
 
 #[cfg(windows)]
 pub const SCRIPT_FILE_NAME: &str = "fuyu-antigravity-statusline.ps1";
@@ -46,11 +46,11 @@ pub fn install(gemini_dir: &Path, app_dir: &Path) -> Result<(), String> {
         return Ok(());
     }
     let path = settings_path(gemini_dir);
-    write_script(app_dir)?;
-    let mut config = read_settings(&path)?;
+    let mut config = read_json_config(&path, "Antigravity CLI settings.json")?;
     let Some(root) = config.as_object_mut() else {
         return Err("Antigravity CLI settings.json must contain a JSON object.".to_string());
     };
+    write_script(app_dir)?;
     write_text_file(&app_dir.join(INSTALLED_FILE_NAME), "1")?;
     let ours = command(&app_dir.join(SCRIPT_FILE_NAME));
     let current = root.get("statusLine").cloned();
@@ -160,13 +160,6 @@ pub fn parse_context_snapshot(text: &str) -> Option<StatuslineContext> {
         window_size,
         current_tokens: (total > 0).then_some(total),
     })
-}
-
-fn read_settings(path: &Path) -> Result<Value, String> {
-    match fs::read_to_string(path) {
-        Ok(text) if !text.trim().is_empty() => parse(&text),
-        _ => Ok(json!({})),
-    }
 }
 
 fn parse(text: &str) -> Result<Value, String> {

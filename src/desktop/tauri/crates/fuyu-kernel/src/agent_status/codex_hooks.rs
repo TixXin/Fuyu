@@ -15,7 +15,11 @@ pub fn install_codex_status_hooks(
     status_script_path: &Path,
     async_session_start: bool,
 ) -> Result<(), String> {
-    let content = fs::read_to_string(config_path).unwrap_or_default();
+    let content = match fs::read_to_string(config_path) {
+        Ok(content) => content,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(format!("Failed to read Codex config.toml: {error}")),
+    };
     let trust = codex_hook_trust_in_block(&content);
     let content = remove_managed_codex_hook_block(&content);
     let block = with_codex_hook_trust(

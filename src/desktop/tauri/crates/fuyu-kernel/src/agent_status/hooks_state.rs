@@ -37,7 +37,7 @@ pub fn claude_code_hooks_state(
     status_script_path: &Path,
     approval: Option<&ApprovalHook>,
 ) -> HookInstallState {
-    let Some(config) = settings_json.and_then(|text| serde_json::from_str::<Value>(text).ok())
+    let Some(config) = settings_json.and_then(|text| serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')).ok())
     else {
         return HookInstallState::NotInstalled;
     };

@@ -7,7 +7,7 @@ use std::{
 use serde_json::{json, Value};
 
 use super::claude_hooks::{
-    claude_code_match_all_hook_entry, command_hook_entry, install_claude_code_hook_events,
+    claude_code_match_all_hook_entry, command_hook_entry, install_claude_code_hook_events, read_json_config,
     uninstall_nested_json_hooks, APPROVAL_HOOK_TIMEOUT_SECONDS,
 };
 use super::codex_hooks::{agent_running_command_with, agent_status_command};
@@ -130,11 +130,7 @@ pub fn install_hooks(edition: &Edition, env: &HookEnv) -> Result<(), String> {
     }
     let label = edition.label;
     let path = hooks_path(edition, env.home_dir);
-    let mut config = match fs::read_to_string(&path) {
-        Ok(content) if !content.trim().is_empty() => serde_json::from_str::<Value>(content.trim_start_matches('\u{feff}'))
-            .map_err(|error| format!("Failed to parse {label} hooks.json: {error}"))?,
-        _ => json!({}),
-    };
+    let mut config = read_json_config(&path, &format!("{label} hooks.json"))?;
     let root = config
         .as_object_mut()
         .ok_or_else(|| format!("{label} hooks.json must contain a JSON object."))?;
