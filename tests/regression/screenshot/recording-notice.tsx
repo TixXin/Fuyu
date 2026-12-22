@@ -145,6 +145,14 @@ async function runChecks() {
     await click("关闭");
     check(!text(), "Close takes the card away");
 
+    const early = { path: "C:\\Videos\\浮屿录屏\\Fuyu_2.mp4", width: 1920, height: 1080, seconds: 12.4, frames: 300, repeats: 70, dropped: 0, hardware: true, systemAudio: true, microphone: false };
+    await send("recording-finished", { summary: { ...early, stopped: "diskFull" }, error: null });
+    check(text() === "磁盘快满，已提前保存 · 00:12", `A recording ended by a full disk says why (${text()})`);
+    check(button("复制文件") && button("在文件夹中显示"), "…and the part that was recorded can still be used");
+
+    await send("recording-finished", { summary: null, error: { code: "recording.diskFull", message: "There is not enough free disk space to record.", args: { megabytes: 300 } } });
+    check(text() === "磁盘空间不够，没有开始录屏（至少留 300 MB）。", `A recording that could not start for lack of space says so (${text()})`);
+
     await send("recording-finished", { summary: null, error: { code: "recording.failed", message: "The recording failed.", args: {}, detail: "no graphics card" } });
     check(text()?.includes("录屏失败"), `A failed recording shows the error (${text()})`);
     check(!button("复制文件") && !button("预览与剪切") && !button("在文件夹中显示") && button("关闭"), "…with only a close button");

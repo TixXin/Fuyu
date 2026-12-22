@@ -322,6 +322,7 @@
   "quickLaunch.target",
   "quickLaunch.tempFolder",
   "recording.busy",
+  "recording.diskFull",
   "recording.failed",
   "recording.idle",
   "recording.invalidFile",

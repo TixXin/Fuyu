@@ -14,6 +14,7 @@ pub mod console_host;
 pub mod credentials;
 pub mod desktop;
 pub mod devnode;
+pub mod disk_space;
 pub mod dpapi;
 pub mod drive;
 pub mod dwm;

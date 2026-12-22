@@ -11,6 +11,7 @@ use fuyu_platform::macos::{
 };
 
 use super::{
+    early_stop::EarlyStop,
     format,
     gif::{GifOutput, Rgba, GIF_FPS, GIF_MAX_WIDTH},
     mixer::{Mixer, RATE},
@@ -49,6 +50,7 @@ pub struct Summary {
     pub hardware: bool,
     pub system_audio: bool,
     pub microphone: bool,
+    pub stopped: Option<EarlyStop>,
 }
 
 struct Progress {
@@ -236,6 +238,7 @@ impl Recording {
             hardware: true,
             system_audio: spec.system_audio,
             microphone: spec.microphone,
+            stopped: None,
         };
         Ok(Self { stream, shared, summary, video_path: options.path, gif_path: options.gif })
     }

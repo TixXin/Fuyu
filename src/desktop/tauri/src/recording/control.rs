@@ -7,7 +7,7 @@ use std::{
 };
 
 use fuyu_kernel::recording::{
-    delivery, failed, format,
+    delivery, early_stop, failed, format,
     session::{Options, Recording, Summary},
     state::{Phase, State},
 };
@@ -163,6 +163,7 @@ pub(crate) fn start_now(app: &AppHandle, request: Request) -> Result<String, Use
         path: video,
         gif: gif.then(|| path.clone()),
     };
+    early_stop::check_room(early_stop::room(&options.path, options.gif.as_deref()))?;
     prepare_own_windows(app, own_windows);
     match Recording::start(options) {
         Ok(recording) => {

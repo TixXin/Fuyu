@@ -17,6 +17,7 @@ use fuyu_platform::win32::{
 
 use super::{
     audio::Audio,
+    early_stop::{self, EarlyStop, Watch, CHECK_EVERY},
     format,
     gif::{GifOutput, Rgba},
     pacing::{Pacer, Step, TICKS_PER_SECOND},
@@ -52,6 +53,7 @@ pub struct Summary {
     pub hardware: bool,
     pub system_audio: bool,
     pub microphone: bool,
+    pub stopped: Option<EarlyStop>,
 }
 
 enum Message {
@@ -161,6 +163,7 @@ fn open(options: &Options, frames: SyncSender<Message>) -> Result<Pipeline, Stri
         hardware,
         system_audio: audio.system,
         microphone: audio.microphone,
+        stopped: None,
     };
     Ok(Pipeline { writer, capture, audio, gif, summary, dropped })
 }
@@ -191,10 +194,15 @@ fn run(options: Options, frames: SyncSender<Message>, messages: Receiver<Message
     let _ = ready.send(Ok(()));
     let mut pacer: Pacer<GpuFrame> = Pacer::new(options.fps);
     let interval = pacer.interval();
-    let tick = audio.is_on().then_some(AUDIO_TICK);
+    let tick = if audio.is_on() { AUDIO_TICK } else { CHECK_EVERY };
+    let mut watch = Watch::default();
     let result = loop {
         let clock = now();
         pacer.skip_sleep(clock);
+        summary.stopped = watch.check(clock, || early_stop::room(&options.path, options.gif.as_deref()));
+        if summary.stopped.is_some() {
+            break Ok(());
+        }
         if let Err(error) = audio.pump(&pacer, &writer, clock) {
             break Err(format!("Could not encode the sound: {error}"));
         }
@@ -218,14 +226,8 @@ fn run(options: Options, frames: SyncSender<Message>, messages: Receiver<Message
                 summary.repeats += 1;
             }
             Step::Wait(wait) => {
-                let wait = match (wait, tick) {
-                    (Some(wait), Some(tick)) => Some(wait.min(tick)),
-                    (wait, tick) => wait.or(tick),
-                };
-                let message = match wait {
-                    Some(ticks) => messages.recv_timeout(Duration::from_micros((ticks.max(1) / 10) as u64)),
-                    None => messages.recv().map_err(|_| RecvTimeoutError::Disconnected),
-                };
+                let wait = wait.map_or(tick, |wait| wait.min(tick));
+                let message = messages.recv_timeout(Duration::from_micros((wait.max(1) / 10) as u64));
                 pacer.skip_sleep(now());
                 match message {
                     Ok(Message::Frame(frame, time)) => pacer.push(frame, time),

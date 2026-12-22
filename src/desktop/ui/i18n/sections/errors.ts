@@ -47,6 +47,7 @@ export type ErrorCode =
   | "inflink.write"
   | "bark.server"
   | "recording.busy"
+  | "recording.diskFull"
   | "recording.idle"
   | "recording.failed"
   | "recording.invalidFile"
@@ -556,6 +557,7 @@ export const zhCN: ErrorsText = {
     "inflink.write": "没能把 InfLink-rs 放进 BetterNCM 的插件文件夹。",
     "bark.server": "Bark 服务器地址无效。",
     "recording.busy": "已经在录屏了。",
+    "recording.diskFull": ({ megabytes }) => `磁盘空间不够，没有开始录屏（至少留 ${megabytes} MB）。`,
     "recording.idle": "现在没有在录屏。",
     "recording.failed": "录屏失败。",
     "recording.invalidFile": "录屏文件不存在或格式不支持。",
@@ -1062,6 +1064,7 @@ export const en: ErrorsText = {
     "inflink.write": "Could not put InfLink-rs into BetterNCM's plugins folder.",
     "bark.server": "The Bark server address is not valid.",
     "recording.busy": "A recording is already running.",
+    "recording.diskFull": ({ megabytes }) => `Not enough disk space to record (keep at least ${megabytes} MB free).`,
     "recording.idle": "Nothing is being recorded.",
     "recording.failed": "The recording failed.",
     "recording.invalidFile": "The recording file is unavailable or unsupported.",

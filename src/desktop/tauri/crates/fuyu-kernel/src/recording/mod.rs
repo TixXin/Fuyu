@@ -4,6 +4,7 @@ mod audio;
 mod audio_source;
 pub mod commands;
 pub mod delivery;
+pub mod early_stop;
 pub mod format;
 pub mod gif;
 pub mod mixer;

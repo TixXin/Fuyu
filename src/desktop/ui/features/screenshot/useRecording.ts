@@ -176,7 +176,7 @@ export function useRecording() {
   let text = "";
   if (live?.phase === "countdown") text = t.countdown(live.countdown);
   else if (live) text = live.paused ? t.paused(time) : t.running(time);
-  else if (finished) text = message ?? (summary ? t.saved(clockTime(summary.seconds * 1000)) : errorText(finished.error));
+  else if (finished) text = message ?? (summary ? (summary.stopped ? t.savedEarly[summary.stopped] : t.saved)(clockTime(summary.seconds * 1000)) : errorText(finished.error));
 
   return {
     live,
