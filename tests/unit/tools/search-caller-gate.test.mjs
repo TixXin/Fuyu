@@ -136,6 +136,10 @@ export function apply(ctx) {
     const entry = point.list().find((item) => item.data?.id === "clipboard");
     return entry ? { found: true, items: await point.invoke(entry.id, { op: "items", locale: "en" }) } : { found: false, items: [] };
   }, { title: { "zh-CN": "看", en: "Peek" } });
+  ctx.commands.register("probe", async (caller) => {
+    const entry = point.list().find((item) => item.data?.id === "clipboard");
+    return point.invoke(entry.id, { op: "access", caller }).then(() => "allowed", (error) => error.code);
+  }, { title: { "zh-CN": "探", en: "Probe" } });
 }
 `);
     },
@@ -146,6 +150,13 @@ export function apply(ctx) {
     return commands.run({ plugin: "@bob/finder", command: "peek" });
   };
   assert.deepEqual(await peek(), { found: true, items: [] });
+  const probe = async (caller) => {
+    let commands;
+    await host.ctx.plugin({ name: "prober", apply: (ctx) => void (commands = ctx.services.get(commandsV1)) });
+    return commands.run({ plugin: "@bob/finder", command: "probe", args: caller });
+  };
+  assert.deepEqual([await probe({ plugin: "clipboard" }), await probe({ window: "island" }), await probe({ plugin: "@demo/ghost" })], ["forbidden", "forbidden", "forbidden"]);
   granted.add("@bob/finder");
+  assert.equal(await probe({ plugin: "@demo/ghost" }), "allowed");
   assert.deepEqual((await peek()).items.map((item) => item.title), ["meeting at 3"]);
 });

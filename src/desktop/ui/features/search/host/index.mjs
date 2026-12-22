@@ -1,6 +1,6 @@
 import { commandsV1, marketV1, searchV1 } from "@fuyu/plugin-services";
 import { defineBuiltinSeam } from "../../../../../../packages/plugin-base/src/app/builtinSeam.mjs";
-import { identityOf, requireOwnCommand, seamOwnerMayUse } from "./callerGate.mjs";
+import { accessSubject, identityOf, requireOwnCommand, seamOwnerMayUse } from "./callerGate.mjs";
 import { COMMANDS_SOURCE, commandSource } from "./commandSource.mjs";
 import { MARKET_SOURCE, marketSource } from "./marketSource.mjs";
 import { createSearchRegistry } from "./registry.mjs";
@@ -150,7 +150,7 @@ export function apply(ctx) {
           owner,
         },
         handler: async (payload, meta) => {
-          if (payload?.op === "access") return void (await source.access?.(payload.caller));
+          if (payload?.op === "access") return void (await source.access?.(accessSubject(payload.caller, meta?.caller)));
           if (!(await seamOwnerMayUse(source, meta?.caller))) return payload?.op === "run" ? null : [];
           if (payload?.op === "items") return source.items ? await source.items({ locale: payload.locale }) : [];
           if (payload?.op === "search") {
