@@ -3,8 +3,10 @@
 ## 1.10.1
 
 - 修复天气来自 wttr.in 时把世界协调时当成当地时间的问题：逐小时预报的起点、昼夜图标和下雨提醒都会差几个小时。
+- 修复挪威气象局的数据在成都、西安、乌鲁木齐等偏西城市比北京时间早 1 到 3 小时的问题。
 
 - Fixed weather from wttr.in using UTC as the local time, which shifted the hourly forecast, the day/night icon and rain alerts by several hours.
+- Fixed MET Norway times running 1 to 3 hours behind Beijing time for western Chinese cities such as Chengdu, Xi'an and Urumqi.
 
 ## 1.10.0
 

@@ -69,3 +69,17 @@ test("wttr.in hours start at the place's own clock, not at the UTC one", async (
   assert.equal(forecast.hourly[0].time, "2026-11-25T21:00");
   assert.equal(forecast.current.day, 0);
 });
+
+test("MET Norway times in western China use Beijing time when the place carries no time zone", async () => {
+  const body = {
+    properties: {
+      timeseries: [{
+        time: "2026-11-24T16:00:00Z",
+        data: { instant: { details: { air_temperature: 9, relative_humidity: 60, wind_speed: 2 } }, next_1_hours: { summary: { symbol_code: "cloudy" }, details: { precipitation_amount: 0 } } },
+      }],
+    },
+  };
+  const { forecast } = await fetchWeatherWithFallback(chengdu, "celsius", "metno", false, async () => Response.json(body));
+  assert.equal(forecast.now, "2026-11-25T00:00");
+  assert.equal(forecast.daily[0].date, "2026-11-25");
+});
