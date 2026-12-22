@@ -171,21 +171,84 @@ for (const [kind, scope] of [["a shared restricted host", null], ["a restricted 
     const open = async () => (await as()("view", { plugin: HAND, command: "own" })).viewId;
     const kept = (await as()("view", FIND)).viewId;
 
-    for (const state of ["failed", "disabled", null]) {
-      await report("loading");
-      const viewId = await open();
-      views.opened("view-opened", { plugin: HAND, window: "worker" });
-      await report("running");
-      await report("running");
-      assert.equal(views.hasOpen(HAND), true, `running before ${state}`);
-      await report(state);
-      assert.equal(views.hasOpen(HAND), false, `${state}`);
-      assert.equal(views.taken(viewId), false);
-      assert.deepEqual([...views.openers.keys()], []);
+    for (const enteredRunning of [true, false]) {
+      for (const state of ["failed", "disabled", null]) {
+        await report("loading");
+        const viewId = await open();
+        views.opened("view-opened", { plugin: HAND, window: "worker" });
+        if (enteredRunning) {
+          await report("running");
+          await report("running");
+        }
+        assert.equal(views.hasOpen(HAND), true, `${enteredRunning} before ${state}`);
+        await report(state);
+        assert.equal(views.hasOpen(HAND), false, `${enteredRunning} -> ${state}`);
+        assert.equal(views.taken(viewId), false);
+        assert.deepEqual([...views.openers.keys()], []);
+      }
     }
     assert.equal(views.open.has(kept), true);
   });
 }
+
+test("an in-flight view or pushed action answer that arrives after its plugin stopped does not register a view", CASE, async () => {
+  const { host, as, views } = await openHost();
+  let pendingReply = null;
+  farAway(host, () => new Promise((resolve) => (pendingReply = resolve)));
+  const report = (state) => host.peer.call("peer.state", { plugins: state ? [{ id: HAND, state }] : [] }, host.serviceHub, { scope: HAND });
+
+  await report("loading");
+  const opening = as(MARKET)("view", { plugin: HAND, command: "own" });
+  await eventually(() => pendingReply !== null, "the view request to leave");
+  const finishOpen = pendingReply;
+  pendingReply = null;
+  await report("failed");
+  finishOpen({ viewId: "view-late-open", view: DETAIL });
+  await opening;
+  assert.equal(views.hasOpen(HAND), false);
+  assert.equal(views.taken("view-late-open"), false);
+  assert.deepEqual([...views.openers.keys()], []);
+
+  await report("running");
+  const firstOpen = as()("view", { plugin: HAND, command: "own" });
+  await eventually(() => pendingReply !== null, "the initial view request");
+  const finishFirst = pendingReply;
+  pendingReply = null;
+  finishFirst({ viewId: "view-hand-live", view: DETAIL });
+  await firstOpen;
+  assert.equal(views.hasOpen(HAND), true);
+
+  const acting = as(MARKET)("action", { plugin: HAND, command: "own", viewId: "view-hand-live", action: "go" });
+  await eventually(() => pendingReply !== null, "the action request to leave");
+  const finishAction = pendingReply;
+  pendingReply = null;
+  await report("failed");
+  assert.equal(views.hasOpen(HAND), false);
+  finishAction({ push: { view: DETAIL, viewId: "view-late-push" } });
+  await acting;
+  assert.equal(views.hasOpen(HAND), false);
+  assert.equal(views.taken("view-late-push"), false);
+  assert.deepEqual([...views.openers.keys()], []);
+
+  let releaseLocal = null;
+  await host.ctx.plugin({
+    name: "slow-local",
+    inject: ["commands"],
+    apply(ctx) {
+      ctx.commands.view("slow", () => DETAIL);
+      ctx.commands.onAction("slow", () => new Promise((resolve) => (releaseLocal = resolve)));
+    },
+  });
+  const localOpen = await as()("view", { plugin: "slow-local", command: "slow" });
+  const localAct = as(MARKET)("action", { plugin: "slow-local", command: "slow", viewId: localOpen.viewId, action: "go" });
+  await eventually(() => releaseLocal !== null, "the local action to start");
+  views.forget(localOpen.viewId);
+  releaseLocal({ push: { view: DETAIL } });
+  const localResult = await localAct;
+  assert.equal(views.hasOpen("slow-local"), false);
+  assert.equal(localResult.push?.viewId, undefined);
+  assert.deepEqual([...views.openers.keys()], []);
+});
 
 test("a view that an action pushed belongs to the plugin that called the action", CASE, async () => {
   const { host, as } = await openHost();

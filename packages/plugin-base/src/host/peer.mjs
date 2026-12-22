@@ -6,11 +6,13 @@ import {
   RESTRICTED_BLOCKED_SERVICES,
   RESTRICTED_BLOCKED_SERVICE_SET,
   RESTRICTED_REASON,
+  RESTRICTED_SYSTEM_CONTROL_WRITE_SET,
   TIER,
   TIERS,
   UNAVAILABLE,
   restrictedEntry,
   restrictedServiceError,
+  restrictedSystemControlWriteError,
   unavailableError,
   withTier,
 } from "./tiers.mjs";
@@ -145,6 +147,11 @@ export class PeerHub {
     return this.statusOf(id)?.state === "running";
   }
 
+  active(id) {
+    const state = this.statusOf(id)?.state;
+    return state === "running" || state === "loading";
+  }
+
   watch(listener) {
     this.watchers.add(listener);
     return () => this.watchers.delete(listener);
@@ -215,7 +222,8 @@ export class PeerHub {
     this.bindServiceHub(serviceHub ?? this.serviceHub);
     if (method === "peer.hello") return { remoteServices: this.hostServiceNames() };
     if (method === "peer.state") {
-      const ran = [...this.statuses.keys()].filter((id) => this.running(id));
+      const had = new Set(this.statuses.keys());
+      const active = [...had].filter((id) => this.active(id));
       if (scope !== null) {
         const list = Array.isArray(params?.plugins) ? params.plugins : [];
         if (list.some((item) => item?.id && item.id !== scope)) {
@@ -234,7 +242,9 @@ export class PeerHub {
         this.failure = null;
       }
       this.serviceHub?.root?.emit?.("plugin-base/peer-state", this.statuses);
-      for (const id of ran) if (!this.running(id)) this.serviceHub?.root?.emit?.("plugin-base/peer-plugin-stopped", id);
+      const stopped = new Set(active.filter((id) => !this.active(id)));
+      for (const id of this.statuses.keys()) if (!had.has(id) && !this.active(id)) stopped.add(id);
+      for (const id of stopped) this.serviceHub?.root?.emit?.("plugin-base/peer-plugin-stopped", id);
       this.changed();
       return true;
     }
@@ -261,11 +271,8 @@ export class PeerHub {
     if (method === "service.call") {
       if (!allowedForScope(params?.plugin)) throw serviceError("forbidden", `the restricted plugin host cannot call for ${String(params?.plugin)}`);
       if (RESTRICTED_BLOCKED_SERVICE_SET.has(params?.service)) throw restrictedServiceError(params.service);
-      if (
-        params?.service === "system-control/v1" &&
-        ["setVolume", "setMuted", "setAudioOutput", "setBrightness", "setKeepAwake", "launchApp", "trimMemoryApps"].includes(params?.method)
-      ) {
-        throw serviceError("forbidden", "a plugin installed by hand cannot write via system-control/v1; install it from the market or trust it on the plugins page", { service: "system-control/v1", method: params.method });
+      if (params?.service === "system-control/v1" && RESTRICTED_SYSTEM_CONTROL_WRITE_SET.has(params?.method)) {
+        throw restrictedSystemControlWriteError(params.method);
       }
       return serviceHub.callFromWindow(params, PEER_WINDOW, params.plugin);
     }

@@ -205,7 +205,16 @@ export class Services {
     const caller = { plugin: pluginId(ctx) };
     if (!entryOf(ctx)) markKernelCaller(caller);
     const client = {};
-    for (const method of Object.keys(definition.methods)) client[method] = (params, options) => this.invoke(definition.name, method, params, caller, options);
+    for (const method of Object.keys(definition.methods)) {
+      client[method] = (params, options) => {
+        try {
+          this.allowed?.({ ctx, method }, definition.name);
+        } catch (error) {
+          return Promise.reject(error);
+        }
+        return this.invoke(definition.name, method, params, caller, options);
+      };
+    }
     client.on = (event, listener) => {
       if (!declared(definition.events, event)) throw serviceError("no-event", `${definition.name} declares no event ${String(event)}`);
       this.allowed?.({ ctx, event }, definition.name);

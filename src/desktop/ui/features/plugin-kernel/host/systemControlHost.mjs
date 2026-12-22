@@ -1,4 +1,5 @@
 import { SYSTEM_POWER_ACTIONS, systemControlV1 } from "@fuyu/plugin-services";
+import { restrictedOptions } from "../../../../../../packages/plugin-base/src/host/official-option.mjs";
 
 const SOURCE = Symbol.for("fuyu.plugin-source");
 const TIER = Symbol.for("fuyu.plugin-tier");
@@ -36,7 +37,7 @@ export function fromSystemControlRust(error) {
 function lookupCaller(ctx, caller) {
   const pluginId = typeof caller?.plugin === "string" && caller.plugin ? caller.plugin : null;
   const entry = pluginId && ctx.loader ? [...ctx.loader.entries()].find((item) => item.options?.id === pluginId) : null;
-  const isRestricted = caller?.window === PEER_WINDOW || entry?.options?.[TIER] === "restricted";
+  const isRestricted = caller?.window === PEER_WINDOW || restrictedOptions(entry?.options);
   const meta = entry?.options?.[SOURCE] ?? null;
   const isBuiltin = meta?.source === "builtin";
   const isAppWindow = Boolean(caller?.window && !pluginId);
