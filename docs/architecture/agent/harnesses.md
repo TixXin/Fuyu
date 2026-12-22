@@ -375,3 +375,14 @@ Hermes CLI / 多 profile 会话，id `hermes`。代码在 `hermes.rs`。只读�
   1. `<fuyu-home>/agent-third-party/<provider>/` 下直接放入的 `.jsonl`（兼容 Claude Code、pi、Droid 记录格式）或 `.json` 会话描述文件；
   2. `<fuyu-home>/agent-providers.json`（或 `agent-third-party/config.json`）配置的 `{ id, name, sessionsDir }`；
   3. `agent-status.json` 中第三方条目附带的 `sessionsDir` / `transcriptDir` 字段。
+
+## Orca 里的其他会话（B127）
+
+Orca 不是一家代理，是会话的另一个来源（`orca_sessions.rs`）：上面各家和第三方都没列出的会话，再从 `orca agent list --json` 补。只读，只在本机、Orca 开着、设置 `agentOrcaSessions`（默认开）打开时运行。
+
+- **什么时候问**：后台线程跑命令，扫描会话只读内存里上一次的结果。岛展开时每 20 秒，补出来的会话里有正在干活或等你的时每 10 秒；收起时 60 / 20 秒，省电模式收起时 180 / 45 秒；连着失败 3 次就清空，改成 5 分钟一次。Orca 没开时只看一眼系统的应用列表，不起子进程；Windows 上收进托盘、没有窗口时按进程认。
+- **状态**：`working` 是进行中，`blocked`、`waiting` 是等你，`done` 是已完成。只收 `hostId` 为 `local` 的。没有模型、当前工具、待办和上下文用量，Orca 不给。
+- **代理名**：Orca 的名字对应到已接入的那家（`provider_for_agent`，`claude-agent-teams` 算 Claude Code，`opencode2` 算 opencode），认不得的按第三方代理显示。
+- **不重复**：在列表截到 12 条之前比，任一条对上就只留原来那张卡：钩子记过这个 Orca 会话号（`agent-orca-chats/<会话号>.json`）；同一家会话的进程环境里 `ORCA_AGENT_SESSION_ID` 或 `ORCA_PANE_KEY` 是它；同一家、目录对得上且标题或回复开头一样；同一家、目录相同且都在进行中或更新时间相差 2 分钟内。对上过的配对会记住，直到 Orca 那条消失，免得列表稍旧时又冒出第二张卡。最后一条宁可少列：同一目录里同一家既有列得出的、又有列不出的会话时，后者可能不显示。
+- **能做什么**：点击跳回 Orca 的那个聊天，终端里的按面板号找到标签页再切过去。手机上能看，不能发消息：Orca 不给代理自己的会话号，没法接着那次对话发。
+- **过期和提醒**：已完成和等你的超出列表时间范围就不列，进行中的最多留 6 小时。刚进列表时已经等了 5 分钟以上、或之前提醒过的同一次等待，不再提醒。

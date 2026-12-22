@@ -148,7 +148,7 @@ impl Watch {
         }
 
         let audible = !scene.paused && !scene.game_quiet;
-        for candidates in [sounds::changes(self.looks.as_ref(), sessions), self.idle.take_due(sessions, &unseen, now)] {
+        for candidates in [sounds::changes(self.looks.as_ref(), sessions, now), self.idle.take_due(sessions, &unseen, now)] {
             if audible && !candidates.is_empty() {
                 step.sounds.extend(sounds::pick(candidates, &prefs.sounds, in_front));
             }

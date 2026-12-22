@@ -6885,6 +6885,20 @@
     {
       "page": "agentSessions",
       "zh-CN": {
+        "group": "会话列表",
+        "title": "列出 Orca 里的其他会话",
+        "description": "开在 Orca 里、浮屿还没列出的 Agent 会话也显示，例如没连接的或不在支持名单里的，点一下跳到 Orca 里的那个聊天或终端。只读取，不改动 Orca；没开 Orca 时不运行。"
+      },
+      "en": {
+        "group": "Session list",
+        "title": "List other sessions from Orca",
+        "description": "Also show agent sessions open in Orca that Fuyu does not list yet, such as agents that are not connected or not supported. Click one to jump to its chat or terminal in Orca. Read only: nothing in Orca is changed, and nothing runs while Orca is closed."
+      },
+      "since": "next"
+    },
+    {
+      "page": "agentSessions",
+      "zh-CN": {
         "group": "没有会话时",
         "title": "没有会话时显示",
         "description": "Agent 页上没有会话可列时的画面。"

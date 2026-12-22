@@ -4,6 +4,7 @@ use super::editor_terminal::{self, EditorTerminal};
 use super::focus_log::Attempt;
 use super::orca;
 use super::orca_focus;
+use super::orca_sessions::{self, Kind, OrcaSession};
 use super::session_host;
 use super::session_memory::{self, SeenSession};
 use super::session_process::{ancestor_chain, session_process_chain};
@@ -85,6 +86,7 @@ struct Lookup<'a> {
     cwd: Option<&'a str>,
     title: Option<&'a str>,
     antigravity_product: Option<antigravity_focus::Product>,
+    listed: Option<&'a OrcaSession>,
 }
 
 struct ResolvedChat {
@@ -98,6 +100,12 @@ fn orca_chat(
     seen: Option<&SeenSession>,
     log: &mut Attempt,
 ) -> Option<ResolvedChat> {
+    if let Some(listed) = lookup.listed {
+        return (listed.kind == Kind::Chat).then(|| {
+            log.note("chat=listed");
+            ResolvedChat { id: listed.id.clone(), place: None }
+        });
+    }
     let direct = chain
         .first()
         .and_then(|&pid| orca::chat_of_process(pid))
@@ -149,6 +157,12 @@ fn orca_handle(lookup: &Lookup, chain: &[u32], seen: Option<&SeenSession>, in_ch
         }
         handle
     };
+    if let Some(listed) = lookup.listed {
+        let pane = listed.pane.as_deref().filter(|_| listed.kind == Kind::Terminal)?;
+        let orca_exe = window_focus::open_app_exe(orca::ORCA_APP)?;
+        let list = orca::list_terminals(Path::new(&orca_exe))?;
+        return found("listed", orca::terminal_in_pane(&list, pane), log);
+    }
     if let Some(handle) = found("process", chain.first().and_then(|&pid| orca::terminal_handle_of_process(pid)), log) {
         return Some(handle);
     }
@@ -384,6 +398,7 @@ pub fn focus_session(
     let antigravity_product = (provider == antigravity::PROVIDER)
         .then(|| app_dir.zip(session_id).and_then(|(dir, id)| antigravity_focus::session_product(dir, id)))
         .flatten();
+    let listed = session_id.and_then(orca_sessions::listed);
     let lookup = Lookup {
         app_dir,
         record: record.as_ref(),
@@ -393,17 +408,18 @@ pub fn focus_session(
         cwd,
         title,
         antigravity_product,
+        listed: listed.as_ref(),
     };
     let chat = orca_chat(&lookup, &chain, seen.as_ref(), &mut log);
     let orca_bot = cwd.and_then(orca::bot_of_folder);
     let handle = orca_handle(&lookup, &chain, seen.as_ref(), chat.is_some() || orca_bot.is_some(), &mut log);
-    if provider == cursor::PROVIDER && open_cursor_session(!chain.is_empty() || handle.is_some(), session_id, &mut log) {
+    if provider == cursor::PROVIDER && open_cursor_session(!chain.is_empty() || handle.is_some() || listed.is_some(), session_id, &mut log) {
         log.finish(app_dir, "app link sent");
         return Focused { found: true, exact: true, focused_app: None, missing_extension: None, missing: None };
     }
 
     let remembered_app = seen.as_ref().and_then(|seen| seen.host_exe.as_deref()).map(app_name);
-    let prefer_apps: Vec<String> = match if handle.is_some() || chat.is_some() || orca_bot.is_some() { Some(orca::ORCA_APP.to_string()) } else { remembered_app } {
+    let prefer_apps: Vec<String> = match if handle.is_some() || chat.is_some() || orca_bot.is_some() || listed.is_some() { Some(orca::ORCA_APP.to_string()) } else { remembered_app } {
         Some(app) => vec![app],
         None => provider_apps(provider, antigravity_product, &mut log),
     };
@@ -598,7 +614,7 @@ pub fn sessions_in_front(app_dir: Option<&Path>, sessions: &[SessionRef]) -> Vec
             if !front_is_orca {
                 return false;
             }
-            session_belongs_to_orca_record(record.as_ref(), seen.as_ref(), orca_chats.contains_key(id))
+            session_belongs_to_orca_record(record.as_ref(), seen.as_ref(), orca_chats.contains_key(id) || orca_sessions::listed(id).is_some())
                 || chain.first().is_some_and(|&pid| {
                     orca::chat_of_process(pid).is_some() || orca::terminal_handle_of_process(pid).is_some()
                 })

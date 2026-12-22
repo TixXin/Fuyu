@@ -18,8 +18,8 @@ pub(super) use super::classify::{is_gui_session, l3_reason_code, l3_reason_code_
 use crate::agent_approval::can_approve_provider;
 use crate::plugin_kernel::mobile_new_session_grants::MobileNewSessionStore;
 use crate::agent_status::{
-    antigravity, antigravity_focus, codex, codex_threads, codex_usage, focus, host, session_memory,
-    session_process, session_records, sessions::AgentSessionSummary, snapshot, tmux, transcript,
+    antigravity, antigravity_focus, codex, codex_threads, codex_usage, focus, host, orca_sessions,
+    session_memory, session_process, session_records, sessions::AgentSessionSummary, snapshot, tmux, transcript,
     wezterm, window_focus,
 };
 use fuyu_platform::platform;
@@ -436,7 +436,7 @@ pub(super) fn resolve_context(
         chain,
         tty,
         wezterm_pane_env,
-        remote: summary.as_ref().is_some_and(|item| item.remote_host.is_some()),
+        remote: summary.as_ref().is_some_and(|item| item.remote_host.is_some() || orca_sessions::is_from_orca(item)),
         antigravity_product,
         codex_gui,
         phase: summary.as_ref().map(|item| item.phase),

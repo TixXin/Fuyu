@@ -302,6 +302,18 @@
       }
     },
     {
+      "page": "agentSessions",
+      "since": "next",
+      "zh-CN": {
+        "group": "会话列表",
+        "title": "列出 Orca 里的其他会话"
+      },
+      "en": {
+        "group": "Session list",
+        "title": "List other sessions from Orca"
+      }
+    },
+    {
       "page": "pluginsV3",
       "since": "0.3.18-beta.1",
       "zh-CN": {

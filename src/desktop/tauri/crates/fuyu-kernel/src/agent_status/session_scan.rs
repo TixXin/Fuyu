@@ -13,6 +13,7 @@ use super::context_window::claude_percent;
 use super::codex;
 use super::codex_threads::{self, Thread};
 use super::markers::AGENT_RUNNING_STALE_AFTER_MS;
+use super::orca_sessions;
 use super::notifications::{compacting_sessions, is_waiting, Notified, SavedNotifications, WaitingNotifications};
 use super::session_host::codex_host;
 use super::session_process::running_sessions_in;
@@ -161,6 +162,10 @@ fn scan(
     }
     let roots = ScanRoots { home_dir, local_app_dir: app_dir };
     sessions.extend(harness::extra_sessions_with(&roots, now, window_ms, extra_waiting));
+    if let Some(app_dir) = app_dir {
+        let from_orca = orca_sessions::unlisted(home_dir, app_dir, &sessions, now, window_ms);
+        sessions.extend(from_orca);
+    }
     for session in &mut sessions {
         expire_stale_background(session, now, AGENT_RUNNING_STALE_AFTER_MS);
     }

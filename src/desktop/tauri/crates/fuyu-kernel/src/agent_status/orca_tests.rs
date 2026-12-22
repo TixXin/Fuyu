@@ -271,3 +271,35 @@ fn chat_place_cache_and_provider_mappings_cover_all_orca_agents() {
     assert!(!is_sidebar_toggle_label("新标签页"));
     assert!(!reply_snippet_matches("太短", "太短"));
 }
+
+#[test]
+fn a_terminal_is_found_by_the_pane_orca_names() {
+    let list = r#"{"ok":true,"result":{"terminals":[
+        {"handle":"term_aaaa-1","tabId":"tab-1","leafId":"leaf-1","orphaned":false},
+        {"handle":"term_aaaa-2","tabId":"tab-1","leafId":"leaf-2","orphaned":false},
+        {"handle":"term_aaaa-3","tabId":"tab-2","leafId":"leaf-3","orphaned":true},
+        {"handle":"--focus","tabId":"tab-4","leafId":"leaf-4","orphaned":false}]}}"#;
+    assert_eq!(terminal_in_pane(list, "tab-1:leaf-2").as_deref(), Some("term_aaaa-2"));
+    assert_eq!(terminal_in_pane(list, "tab-1:leaf-9"), None);
+    assert_eq!(terminal_in_pane(list, "tab-2:leaf-3"), None);
+    assert_eq!(terminal_in_pane(list, "tab-4:leaf-4"), None);
+    assert_eq!(terminal_in_pane(list, "tab-1"), None);
+}
+
+#[test]
+fn orca_agent_names_map_to_the_agents_fuyu_knows() {
+    for (agent, provider) in [
+        ("claude", "claudeCode"),
+        ("claude-agent-teams", "claudeCode"),
+        ("opencode2", "opencode"),
+        ("kimi", "kimiCode"),
+        ("hermes", "hermes"),
+        ("gemini", "gemini"),
+        ("mimo-code", "mimo"),
+        ("qoder-cn", "qoder"),
+    ] {
+        assert_eq!(provider_for_agent(agent), Some(provider));
+    }
+    assert_eq!(provider_for_agent("a b"), None);
+    assert_eq!(provider_for_agent(""), None);
+}
