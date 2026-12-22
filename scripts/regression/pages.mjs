@@ -45,6 +45,7 @@ export const PAGES = [
   "todo/track-notice.html?test=1",
   "settings/i18n.html?test=1",
   "messages/mail-reader.html?run=1",
+  "messages/mail-reply.html",
   "messages/messages-layouts.html?test=1",
   "music/music-lyrics.html",
   "island/cover-edge.html?test=1",
