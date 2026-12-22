@@ -4,6 +4,7 @@ pub(super) const FALLBACK_DURATION_TOLERANCE_MS: i64 = 3_000;
 
 const FEATURE_MARKERS: &[&str] = &["feat.", "feat ", "featuring ", "ft."];
 const BRACKETS: &[(char, char)] = &[('(', ')'), ('[', ']'), ('【', '】')];
+const NOTE_SEPARATORS: &[char] = &[',', '、', ';', '/'];
 const VERSION_WORDS: &[&str] = &["live", "remaster", "remastered", "version", "edit", "mix", "mono", "stereo", "伴奏", "现场"];
 const VARIANT_MARKERS: &[&str] = &["dj", "remix", "伴奏", "纯音乐", "instrumental", "karaoke", "童声", "加快", "加速", "降调", "慢摇", "sped up", "slowed", "nightcore"];
 
@@ -90,20 +91,35 @@ fn credit_end(text: &str, at: usize, bracketed: bool) -> usize {
     text.len()
 }
 
+fn note_after_credit(credit: &str) -> Option<usize> {
+    credit.match_indices(NOTE_SEPARATORS).find_map(|(at, separator)| {
+        let after = &credit[at + separator.len()..];
+        let part = after.split(NOTE_SEPARATORS).next().unwrap_or_default().trim();
+        let note = part.ends_with('版') || (names_edition(part) && !part.starts_with("dj "));
+        note.then(|| credit.len() - after.trim_start().len())
+    })
+}
+
 fn drop_feature_credits(mut text: String, editions: &mut Vec<String>) -> String {
     while let Some((at, bracket)) = feature_credit(&text) {
         let end = credit_end(&text, at, bracket.is_some());
-        if names_edition(&text[at..end]) {
-            editions.push(edition_words(&text[at..end]));
+        let note = note_after_credit(&text[at..end]).map(|offset| at + offset);
+        let credit = &text[at..note.unwrap_or(end)];
+        if names_edition(credit) {
+            editions.push(edition_words(credit.trim_end_matches(NOTE_SEPARATORS)));
         }
-        let kept = text[..at].trim_end().len();
-        match bracket {
-            Some(open) if text[open..kept].chars().count() == 1 => {
+        let kept = text[..at].trim_end_matches(|c: char| c.is_whitespace() || NOTE_SEPARATORS.contains(&c)).len();
+        match (bracket, note) {
+            (Some(open), Some(note)) => {
+                let join = if text[open..kept].chars().count() == 1 { "" } else { ", " };
+                text.replace_range(kept..note, join);
+            }
+            (Some(open), None) if text[open..kept].chars().count() == 1 => {
                 let after = text[end..].chars().next().map_or(end, |close| end + close.len_utf8());
                 text.replace_range(open..after, "");
             }
-            Some(_) => text.replace_range(kept..end, ""),
-            None => text.replace_range(at..end, ""),
+            (Some(_), None) => text.replace_range(kept..end, ""),
+            (None, note) => text.replace_range(at..note.unwrap_or(end), ""),
         }
     }
     text.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -416,6 +432,18 @@ mod tests {
         assert_eq!(clean_title("晴天 (Acoustic) [feat. 某某]"), "晴天 (acoustic)");
         assert_eq!(clean_title("晴天 (Feather)"), "晴天 (feather)");
         assert_ne!(key("晴天 feat. 某某 (現場版)"), key("晴天"));
+    }
+
+    #[test]
+    fn a_note_beside_a_featured_artist_survives_the_punctuation_between_them() {
+        let key = |title: &str| cache_key(title, "周杰伦", 269_000);
+        for title in ["晴天 (钢琴版, feat. 某某)", "晴天 (feat. 某某, 钢琴版)", "晴天 （钢琴版，feat. 某某）", "晴天 (feat. 某某、钢琴版)", "晴天 (钢琴版、feat. 某某)", "晴天 (feat. 某某，钢琴版)"] {
+            assert_eq!(key(title), key("晴天 (钢琴版)"), "{title}");
+        }
+        assert_eq!(key("晴天 (Live, feat. A)"), key("晴天 (Live)"));
+        assert_eq!(key("晴天 (feat. A, Live)"), key("晴天 (Live)"));
+        assert_eq!(key("晴天 (feat. A, B)"), key("晴天"));
+        assert_eq!(clean_title("晴天 (钢琴版; feat. A)"), "晴天 (钢琴版)");
     }
 
     #[test]
