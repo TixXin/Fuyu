@@ -372,7 +372,7 @@ fn stopped_together(entry: &OrcaSession, session: &AgentSessionSummary) -> bool 
 fn contradicts(entry: &OrcaSession, session: &AgentSessionSummary) -> bool {
     let moved_on = session.updated_at > entry.updated_at || has_ended(session);
     let waits_alone = entry.phase == "waiting" && !same_moment(entry, session) && moved_on;
-    let stopped_with_other_text = entry.phase != "running" && !is_active(session.phase) && other_text(entry, session);
+    let stopped_with_other_text = entry.phase != "running" && has_ended(session) && other_text(entry, session);
     waits_alone || stopped_with_other_text
 }
 

@@ -616,3 +616,13 @@ fn a_working_card_stays_when_another_session_starts_and_a_late_read_joins_at_the
         }
     }
 }
+
+#[test]
+fn a_question_left_open_for_long_does_not_split_the_card() {
+    let at = |minutes: i64| NOW + minutes * MINUTE;
+    assert!(scan_at(NOW, vec![unseen("a1", "working", NOW)], &[outside("running", NOW)]).is_empty());
+    for minutes in [2, 12, 16, 50] {
+        let phase = if minutes < 11 { "running" } else { "stale" };
+        assert!(scan_at(at(minutes), vec![unseen("a1", "waiting", at(1))], &[outside(phase, at(1))]).is_empty(), "{minutes}");
+    }
+}
