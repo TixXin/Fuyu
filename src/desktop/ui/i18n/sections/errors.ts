@@ -340,12 +340,12 @@ export type ErrorCode =
   | "profile.newerVersion"
   | "profile.noSettings"
   | "profile.download"
-  | "agentConfigDirs.busy"
   | "agentConfigDirs.notAbsolute"
   | "agentConfigDirs.notDirectory"
   | "agentConfigDirs.oldHooks"
   | "agentConfigDirs.save"
   | "agentConfigDirs.unknownProvider"
+  | "agentHooks.busy"
   | "notificationVerify.badId"
   | "notificationVerify.unisolated"
   | "notificationVerify.start"
@@ -855,7 +855,7 @@ export const zhCN: ErrorsText = {
     "profile.noSettings": "还没有可导出的设置。打开一次浮屿后再导出。",
     "profile.download": ({ url }) => `没能下载配置包 ${url}。`,
     "agentConfigDirs.unknownProvider": ({ provider }) => `不认识这个 AI Agent：${provider}。`,
-    "agentConfigDirs.busy": "浮屿还在处理钩子，这次没有改动。请稍后再试。",
+    "agentHooks.busy": "浮屿还在处理钩子，这次没有改动。请稍后再试；一直这样的话，请检查配置文件夹所在的盘是不是断开了。",
     "agentConfigDirs.notAbsolute": "请填写完整的文件夹路径（例如 D:\\Accounts\\.claude 或 ~/claude-work）。",
     "agentConfigDirs.notDirectory": ({ path }) => `${path} 是一个文件，不是文件夹，请选择配置目录。`,
     "agentConfigDirs.oldHooks": ({ path }) => `已换到新文件夹，但没能清掉旧文件夹里的浮屿钩子：${path}。请先确认旧文件夹能打开、里面的配置没有写坏，再换回去移除钩子。`,
@@ -1366,7 +1366,7 @@ export const en: ErrorsText = {
     "profile.noSettings": "There are no settings to export yet. Open Fuyu once, then export again.",
     "profile.download": ({ url }) => `Could not download the profile from ${url}.`,
     "agentConfigDirs.unknownProvider": ({ provider }) => `Unknown AI Agent: ${provider}.`,
-    "agentConfigDirs.busy": "Fuyu is still working on the agents' hooks, so nothing was changed. Try again in a moment.",
+    "agentHooks.busy": "Fuyu is still working on the agents' hooks, so nothing was changed. Try again in a moment; if it keeps happening, check whether the drive with the config folder is disconnected.",
     "agentConfigDirs.notAbsolute": "Enter a full folder path (for example D:\\Accounts\\.claude or ~/claude-work).",
     "agentConfigDirs.notDirectory": ({ path }) => `${path} is a file, not a folder. Pick a config folder instead.`,
     "agentConfigDirs.oldHooks": ({ path }) => `The folder was changed, but Fuyu's hooks could not be cleared from the old one: ${path}. Make sure that folder can be opened and its config is valid, then switch back and remove the hooks.`,

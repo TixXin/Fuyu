@@ -218,6 +218,7 @@ impl StatuslineOrigin {
         let entry = entry_for(&parked, settings).or_else(|| (!here && self.wraps(settings)).then(|| UNPLACED.to_string()));
         let kept = entry.and_then(|key| parked.remove(&key));
         let known = here || kept.is_some();
+        let already_said = kept.is_some() && !marker.exists();
         let original = kept.unwrap_or_else(|| next.clone());
         let outcome = self.restore(settings, original.as_deref())?;
         let away = known && outcome == Outcome::Unreachable;
@@ -225,7 +226,7 @@ impl StatuslineOrigin {
             parked.insert(key_of(settings), original);
         }
         self.save_parked(app_dir, &parked)?;
-        let left = if away { left.and(Err(away_error(settings))) } else { left };
+        let left = if away && !already_said { left.and(Err(away_error(settings))) } else { left };
         if unplaced && outcome != Outcome::Restored && next.is_some() {
             return left;
         }

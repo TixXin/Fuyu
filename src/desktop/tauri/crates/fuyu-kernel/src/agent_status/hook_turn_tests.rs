@@ -38,3 +38,10 @@ fn a_change_made_of_smaller_ones_does_not_wait_for_itself() {
     drop(outer);
     assert!(!still_taken());
 }
+
+#[test]
+fn waiting_too_long_has_its_own_code_and_other_errors_keep_their_words() {
+    assert_eq!(user_error(BUSY.into()).code(), "agentHooks.busy");
+    let other = user_error("Failed to write settings.json".into());
+    assert_eq!((other.code(), other.to_string().as_str()), ("plain", "Failed to write settings.json"));
+}
