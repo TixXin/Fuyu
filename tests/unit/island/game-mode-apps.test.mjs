@@ -48,9 +48,16 @@ test("each action does only what it says while the listed app is in front", () =
   assert.deepEqual(gameModeEffects(noFullscreen, settings("both"), null), { quiet: false, tuck: false, passthrough: false });
 });
 
-test("a listed app on another screen keeps the island out but does not tuck it", () => {
+test("a listed app on another screen keeps the island quiet but does not tuck it or take the focus from it", () => {
   const settings = { ...off, gameModeApps: [{ process: "game.exe", name: "Game", action: "both" }] };
-  assert.deepEqual(gameModeEffects(noFullscreen, settings, front("game.exe", false)), { quiet: true, tuck: false, passthrough: true });
+  assert.deepEqual(gameModeEffects(noFullscreen, settings, front("game.exe", false)), { quiet: true, tuck: false, passthrough: false });
+});
+
+test("a listed app in front on the island's screen counts there even when the full-screen one is elsewhere", () => {
+  const settings = { gameDoNotDisturb: true, gameAutoTuck: true, gameModeApps: [{ process: "obs64.exe", name: "OBS", action: "quiet" }] };
+  const video = { active: true, onIslandMonitor: false };
+  assert.deepEqual(gameModeEffects(video, settings, front("obs64.exe")), { quiet: true, tuck: false, passthrough: true });
+  assert.deepEqual(gameModeEffects(video, settings, front("notes.exe")), { quiet: true, tuck: false, passthrough: false });
 });
 
 test("the list and the full-screen rules add up", () => {

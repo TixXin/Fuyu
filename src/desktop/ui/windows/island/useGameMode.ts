@@ -85,8 +85,8 @@ export function useGameMode(
   }, [mode]);
 
   useEffect(() => {
-    if (effects.quiet && modeRef.current === "expanded") collapseIsland();
-  }, [collapseIsland, effects.quiet]);
+    if (effects.passthrough && modeRef.current === "expanded") collapseIsland();
+  }, [collapseIsland, effects.passthrough]);
 
   useEffect(() => {
     const { action, state } = nextGameTuckAction(tuckStateRef.current, {
