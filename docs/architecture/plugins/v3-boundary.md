@@ -44,6 +44,7 @@
 | `peer.issue` | `{ plugin?: string, transport?: "ws" \| "rpc" }` 或无 | `{ port, proxyPort, token, plugin? }`：给受限宿主用的一次性令牌、主宿主窗口端口和本机受控网络网关端口（2026-12-03 起，E88.3.3；2026-12-13 起 E122.16 支持按单个受限插件 `plugin` 签发独立绑定令牌，且受限进程完全移除 `--allow-net`，改经 `--peer-rpc` 标准输入输出由 Rust 转发 `peer.rpc` / `peer.net` / `peer.push`，所有外发网络请求统一由主宿主的 `ControlledNetGateway` 按 `fuyu.network` 做域名级默认拒绝拦截；不传 `plugin` 时兼容测试全受限作用域）。带 `--tier main` 的主宿主在 `ready` 里多报 `restricted` 和 `proxyPort`，名单变了发通知 `restricted`：`{ plugins: [插件 id…] }`，Rust 据此按插件启停受限进程。只有带 `--tier main` 启动的主宿主回答，否则报 `forbidden`；对同一作用域再要一次会作废该作用域的上一个令牌并断开对应连接 |
 | `peer.rpc` / `peer.net` | `{ token, ... }` | Rust 代零 `--allow-net` 受限子进程向主宿主转发的受限调用（`peer.state`、`peer.result`、`service.call`、`service.on`、`service.off`）与受控出站 HTTP/HTTPS 请求；主宿主核验 `token` 绑定的受限插件身份并在 `ControlledNetGateway` 中逐跳校验 `fuyu.network` 规则 |
 | `peer.down` | `{ plugin?: string, reason: string }` | `true`：Rust 向主宿主报告某个受限进程（或整组受限宿主）启动/运行失败原因，主宿主在下次重连就绪前仅将对应受限插件标为 `failed` |
+| `window.issue` | `{ plugin: string, windowId: string }` | `{ port, token }`：给一个插件窗口的绑定令牌（D265）。Rust 按窗口 label 从自己的窗口表查出插件和窗口 id 再来要；同一个窗口重连拿到同一个令牌，窗口断开满 60 秒后作废。参数不对报 `bad-params` |
 | `isolated.issue` | `{ plugin: string }` | `{ port, proxyPort, token, plugin }`：给声明了 `fuyu.isolation: "process"` 的第三方插件签发单插件绑定令牌（2026-12-13 起，E122.16）。主宿主在 `ready` 里多报 `isolated`，运行中按需唤醒或卸载变化时发通知 `isolated`：`{ plugins: [插件 id…] }`，Rust 的 `plugin_kernel/isolated.rs` 据此按需启停 `--tier process --plugin <id> --peer-rpc --max-old-space-size=192` 独立子进程 |
 | `isolated.rpc` / `isolated.net` | `{ token, ... }` | Rust 代 `isolation: "process"` 独立子进程向主宿主转发服务/状态/命令调用（`isolated.hello`、`isolated.state`、`isolated.result`、`isolated.provide`、`service.call`、`rpc.call` 等）与经 `ControlledNetGateway` 校验 `fuyu.network` 的出站网络请求 |
 | `isolated.down` | `{ plugin: string, kind: "hang" \| "oom" \| "crash" \| "overloaded", reason: string }` | `true`：Rust 监测到某个 `isolation: "process"` 子进程心跳卡死、堆超限或异常退出后通知主宿主，主宿主仅将该插件标为 `auto-disabled`（`paused-hang` / `paused-oom`）并向用户推送一次隔离停用提示，不重启主宿主 |
@@ -239,6 +240,7 @@ Rust 每次拉起宿主（包括自动重启）都重新决定带不带 `--safe`
 |---|---|
 | 地址 | 只监听回环地址 |
 | 令牌 | 宿主每次启动用 `crypto.randomBytes(32)` 生成，只经它和 Rust 之间的私有管道（`ready` 通知）交出去，不写文件、不进命令行参数和环境变量、不进日志。窗口用 Tauri 命令 `get_plugin_host_connection` 向 Rust 要（宿主就绪前返回空，窗口过一会儿再要） |
+| 插件窗口 | label 为 `plugin-window-*` 的窗口调 `get_plugin_host_connection` 拿不到主令牌：`token` 是 `window.issue` 给的绑定令牌，`safeMode`、`node` 恒为 `null`；查不到窗口属于谁或宿主没答应时 `token` 是 `null`，窗口过一会儿再要。宿主按令牌认定它是「哪个插件的插件窗口」，`hello` 里的 `window` 不是 `plugin-window` 就以 `4401` 关掉。它的 `snapshot` 只有自己和往自己的插槽里放东西的插件（`plugins` 只带 `id`、`state`、`displayName`、`icon`，`host` 是 `null`），每个界面条目的 `token` 也绑定这个窗口；相关界面变了宿主主动推一份新的 `snapshot`。能调的只有 `plugin.call`（自己的）、服务、`island.*` / `settings.setup`、`client.wake` 和 `devlog.write`（只对快照里的插件），服务看到的调用方带 `plugin`，所以只认浮屿窗口的方法都回 `forbidden`（D265） |
 | 来源 | 握手时核对 `Origin` 头，不在名单里的直接回 HTTP 403，不升级成 WebSocket。名单由 Rust 用 `--origin` 传给宿主：`tauri://localhost`（macOS）、`http://tauri.localhost`、`https://tauri.localhost`（Windows），开发版再加 `devUrl` 的来源（`http://localhost:1420`）。不传时宿主用前三个 |
 | 打招呼 | 连上后 2 秒内要发 `hello`，带令牌和协议版本；令牌用定长比较 |
 
@@ -387,7 +389,7 @@ Rust 每次拉起宿主（包括自动重启）都重新决定带不带 `--safe`
 - **能力文件**：插件窗口不在 `capabilities/default.json` 里，单独用 `capabilities/plugin-window.json`：只有 Tauri 核心的只读查询、`listen` / `unlisten` 和拖动窗口；没有 `emit`（不能冒充浮屿的窗口发事件）、`core:window:allow-close`（它带 label 参数，能关掉岛和设置）、对话框、打开链接和更新。关窗用应用命令 `close_plugin_window`，只关调用它的那个插件窗口。
 - **原生命令**：Tauri 不按能力文件管浮屿自己注册的命令（没有应用权限清单时任何窗口都能调），所以 `lib.rs` 用 `plugin_kernel::window_ipc::guard` 包住整张命令表：插件窗口只能调 `PLUGIN_WINDOW_COMMANDS` 里外壳自己用到的那几个（关自己的窗口、取插件宿主连接、内置插件开关、平台、主题色、自定义字体、复制选中的文字、报错、打开设置），别的直接回错 `Plugin windows cannot call <命令>.`。外壳新用到一个命令时同时加进名单，Rust 测试核对名单里每一项都是登记过的命令。
 - **设置文件**：插件窗口不读写设置文件（`main.tsx` 跳过设置同步），设置以别的窗口为准。
-- **还没堵上的**（后续步骤见 [D265](../../tasks/D/D265.md)）：插件代码仍能用 `get_plugin_host_connection` 拿到主令牌连宿主；它和浮屿同源，能读写 `localStorage`；留下的窗口命令（拖动、双击放大）和 `listen` 不限目标窗口，能收到发给岛的定向事件；岛、设置、桌面画布里加载的第三方界面不受这道名单管。最终做法是把第三方界面放进不带原生调用能力的沙箱子帧。
+- **还没堵上的**（后续步骤见 [D265](../../tasks/D/D265.md)）：插件代码和浮屿同源，能读写 `localStorage`；留下的窗口命令（拖动、双击放大）和 `listen` 不限目标窗口，能收到发给岛的定向事件；岛、设置、桌面画布里加载的第三方界面不受这道名单管。最终做法是把第三方界面放进不带原生调用能力的沙箱子帧。
 
 ## 改这一页
 

@@ -1,4 +1,7 @@
-use super::{allows, is_plugin_window, PLUGIN_WINDOW_COMMANDS};
+use serde_json::json;
+
+use super::{allows, bound_connection, is_plugin_window, PLUGIN_WINDOW_COMMANDS};
+use crate::plugin_kernel::HostConnection;
 
 macro_rules! command_names {
     ($($command:path),* $(,)?) => {
@@ -55,4 +58,36 @@ fn every_allowed_command_is_a_registered_command() {
     let mut allowed = PLUGIN_WINDOW_COMMANDS.iter().map(|name| (*name).to_string()).collect::<Vec<_>>();
     allowed.sort();
     assert_eq!(names, allowed);
+}
+
+#[test]
+fn a_plugin_window_never_gets_the_main_token() {
+    let main = || HostConnection {
+        enabled: true,
+        port: Some(51234),
+        token: Some("main-token".to_owned()),
+        generation: Some(3),
+        ..HostConnection::default()
+    };
+    let owner = || Some(("@ann/demo".to_owned(), "panel".to_owned()));
+
+    let bound = bound_connection(main(), owner(), |params| {
+        assert_eq!(params, json!({ "plugin": "@ann/demo", "windowId": "panel" }));
+        Ok(json!({ "port": 51234, "token": "window-token" }))
+    });
+    assert_eq!(bound, HostConnection { token: Some("window-token".to_owned()), ..main() });
+
+    let refused = [
+        (None, Ok(json!({ "token": "window-token" }))),
+        (owner(), Err("timeout".to_owned())),
+        (owner(), Ok(json!({}))),
+        (owner(), Ok(json!({ "token": "main-token" }))),
+    ];
+    for (owner, answer) in refused {
+        let connection = bound_connection(main(), owner, |_| answer);
+        assert_eq!(connection, HostConnection { token: None, ..main() });
+    }
+
+    let starting = HostConnection { enabled: true, ..HostConnection::default() };
+    assert_eq!(bound_connection(starting.clone(), owner(), |_| panic!("the host is not ready")), starting);
 }
