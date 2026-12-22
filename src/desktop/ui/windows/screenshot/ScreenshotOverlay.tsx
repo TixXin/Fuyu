@@ -8,6 +8,7 @@ import { newMosaics, redactionRects } from "../../features/screenshot/redact";
 import { composeArea } from "../../features/screenshot/drawAnnotations";
 import { HANDLES, handleCursor, handlePosition, hitTest, isSelection, pixelAt, pixelScale, toCss } from "../../features/screenshot/selection";
 import { fullWindowAt, layersAt, layersKey, stepLayer } from "../../features/screenshot/targets";
+import { isMacOS } from "../../lib/platform";
 import { loadSettings } from "../../lib/settings/storage";
 import { autoAfterSelect, saveTargetOf } from "../../features/screenshot/settings";
 import { saveLastRegion } from "../../features/screenshot/lastRegion";
@@ -142,8 +143,8 @@ export function ScreenshotOverlay() {
     else finish(autoAfter === "copy" ? "copy" : "save", autoAfter === "both");
   }, [quickMode, autoAfter, chosen, dragging, sessionId, finish]);
 
-  useOverlayKeys({ annotations, select, chosen, color, copy, finish, longActive: long.active, quickMode: quickMode ?? (autoAfter ? "copy" : null), ready, session, setSelection, setGif, setNotice, t });
-  useUnsavedEscape(sessionId, items.length > 0 || annotations.drafting || annotations.editing !== null, setNotice, t.escapeConfirm);
+  const { asking: askingToQuit, confirmQuit } = useUnsavedEscape(sessionId, items.length > 0 || annotations.drafting || annotations.editing !== null);
+  useOverlayKeys({ annotations, select, chosen, color, confirmQuit, copy, finish, longActive: long.active, quickMode: quickMode ?? (autoAfter ? "copy" : null), ready, session, setSelection, setGif, setNotice, t });
 
   useEffect(() => {
     setNotice(null);
@@ -249,6 +250,7 @@ export function ScreenshotOverlay() {
           onCancel={annotations.cancelText}
         />
       )}
+      {askingToQuit && !leaving && <div className="screenshot-overlay__hint" data-screenshot-quit-prompt>{t.escapeConfirm(isMacOS ? "⌘S" : "Ctrl+S")}</div>}
       {(!area || quick) && notice && <div className="screenshot-overlay__hint">{notice}</div>}
       {guides && (
         <SelectionGuides

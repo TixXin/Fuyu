@@ -114,6 +114,7 @@ export const PAGES = [
   "clipboard/clipboard-links.html",
   "screenshot/screenshot-history.html",
   "screenshot/screenshot-measure.html",
+  "screenshot/screenshot-escape.html",
   "screenshot/screenshot-record.html",
   "screenshot/recording-notice.html",
   "plugin/local-api-activities.html",

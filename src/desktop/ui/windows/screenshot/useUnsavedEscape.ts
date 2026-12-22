@@ -1,9 +1,28 @@
-import { useEffect, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { listenEscapeConfirm, reportScreenshotUnsaved } from "../../features/screenshot/api";
-import { isMacOS } from "../../lib/platform";
 import { getErrorMessage } from "../../utils/error";
+import { ESCAPE_PROMPT_MS, escapeStep } from "./escapePrompt";
 
-export function useUnsavedEscape(sessionId: number | undefined, unsaved: boolean, setNotice: Dispatch<SetStateAction<string | null>>, prompt: (saveKey: string) => string) {
+export function useUnsavedEscape(sessionId: number | undefined, unsaved: boolean) {
+  const [asking, setAsking] = useState(false);
+  const askedAtRef = useRef<number | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  const clear = useCallback(() => {
+    clearTimeout(timerRef.current);
+    askedAtRef.current = null;
+    setAsking(false);
+  }, []);
+
+  const ask = useCallback(() => {
+    clearTimeout(timerRef.current);
+    askedAtRef.current = performance.now();
+    setAsking(true);
+    timerRef.current = setTimeout(clear, ESCAPE_PROMPT_MS);
+  }, [clear]);
+
+  useEffect(() => clear, [sessionId, unsaved, clear]);
+
   useEffect(() => {
     if (sessionId === undefined) return;
     void reportScreenshotUnsaved(sessionId, unsaved).catch((error: unknown) => console.error("Failed to report unsaved annotations", getErrorMessage(error)));
@@ -14,7 +33,7 @@ export function useUnsavedEscape(sessionId: number | undefined, unsaved: boolean
     let cancelled = false;
     let stop: (() => void) | null = null;
     listenEscapeConfirm((event) => {
-      if (event.payload === sessionId) setNotice(prompt(isMacOS ? "⌘S" : "Ctrl+S"));
+      if (event.payload === sessionId) ask();
     })
       .then((unlisten) => {
         if (cancelled) unlisten();
@@ -25,5 +44,13 @@ export function useUnsavedEscape(sessionId: number | undefined, unsaved: boolean
       cancelled = true;
       stop?.();
     };
-  }, [sessionId, setNotice, prompt]);
+  }, [sessionId, ask]);
+
+  const confirmQuit = useCallback((event: KeyboardEvent) => {
+    const step = escapeStep(unsaved, event.repeat, askedAtRef.current, event.timeStamp);
+    if (step === "ask") ask();
+    return step === "quit";
+  }, [unsaved, ask]);
+
+  return { asking, confirmQuit };
 }

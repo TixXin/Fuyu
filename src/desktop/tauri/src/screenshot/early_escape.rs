@@ -55,9 +55,6 @@ impl EscapeWatch {
         if !self.escape.pressed(down) {
             return Verdict::Wait;
         }
-        if self.asked.take().is_some_and(|at| now.saturating_duration_since(at) <= CONFIRM_WITHIN) {
-            return Verdict::CloseAll;
-        }
         let forced = match overlay_has_key() {
             None => return Verdict::Wait,
             Some(false) => true,
@@ -71,7 +68,8 @@ impl EscapeWatch {
             return Verdict::Wait;
         }
         self.presses.clear();
-        if unsaved() {
+        let confirmed = self.asked.take().is_some_and(|at| now.saturating_duration_since(at) <= CONFIRM_WITHIN);
+        if !confirmed && unsaved() {
             self.asked = Some(now);
             return Verdict::AskFirst;
         }
@@ -215,13 +213,23 @@ mod tests {
     }
 
     #[test]
-    fn three_quick_presses_over_unsaved_annotations_ask_before_closing() {
+    fn a_focused_overlay_with_unsaved_annotations_closes_only_after_two_runs_of_quick_presses() {
         let start = Instant::now();
         let mut watch = primed();
-        assert_eq!(press(&mut watch, start, Some(true), true), Verdict::Wait);
-        assert_eq!(press(&mut watch, start + Duration::from_millis(300), Some(true), true), Verdict::Wait);
-        assert_eq!(press(&mut watch, start + Duration::from_millis(600), Some(true), true), Verdict::AskFirst);
-        assert_eq!(press(&mut watch, start + Duration::from_millis(900), Some(true), true), Verdict::CloseAll, "the next Esc after the prompt confirms");
+        let expected = [Verdict::Wait, Verdict::Wait, Verdict::AskFirst, Verdict::Wait, Verdict::Wait, Verdict::CloseAll];
+        for (at, verdict) in (0..).step_by(300).zip(expected) {
+            assert_eq!(press(&mut watch, start + Duration::from_millis(at), Some(true), true), verdict, "press at {at} ms");
+        }
+    }
+
+    #[test]
+    fn after_the_prompt_a_focused_or_unknown_overlay_still_handles_esc_itself() {
+        let start = Instant::now();
+        let mut watch = primed();
+        assert_eq!(press(&mut watch, start, Some(false), true), Verdict::AskFirst);
+        assert_eq!(press(&mut watch, start + Duration::from_millis(500), Some(true), true), Verdict::Wait, "Esc for the IME or the selected mark");
+        assert_eq!(press(&mut watch, start + Duration::from_millis(1000), None, true), Verdict::Wait);
+        assert_eq!(press(&mut watch, start + Duration::from_millis(1500), Some(false), true), Verdict::CloseAll);
     }
 
     #[test]
