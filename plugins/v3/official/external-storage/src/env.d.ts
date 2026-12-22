@@ -13,13 +13,14 @@ declare module "node:child_process" {
   export interface Readable {
     setEncoding(encoding: "utf8"): void;
     on(event: "data", listener: (chunk: string) => void): this;
+    removeAllListeners(): this;
     destroy(): void;
   }
   export interface ChildProcess {
     readonly stdout: Readable | null;
     readonly stderr: Readable | null;
     on(event: "error", listener: (error: Error & { code?: string }) => void): this;
-    on(event: "close", listener: (code: number | null) => void): this;
+    on(event: "close" | "exit", listener: (code: number | null) => void): this;
     kill(): boolean;
     unref(): void;
   }
@@ -80,5 +81,6 @@ declare module "fuyu-plugin/ui" {
 declare module "cordis" {
   interface Context {
     readonly dataDir: string;
+    effect(execute: () => () => void, label?: string): () => Promise<void>;
   }
 }
