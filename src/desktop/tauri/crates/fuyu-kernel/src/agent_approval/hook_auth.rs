@@ -105,12 +105,12 @@ pub(super) fn verify(request: &SignedRequest<'_>, key: &str, now: u64, seen: &Se
         return Err(Rejection::Malformed);
     }
     let time = request.time.parse::<u64>().map_err(|_| Rejection::Malformed)?;
-    if now.abs_diff(time) > MAX_SKEW_SECONDS {
-        return Err(Rejection::Stale);
-    }
     let wanted = request_signature(key, request.nonce, request.time, request.path, request.body);
     if !same_secret(request.signature.trim().to_ascii_lowercase().as_bytes(), wanted.as_bytes()) {
         return Err(Rejection::WrongSignature);
+    }
+    if now.abs_diff(time) > MAX_SKEW_SECONDS {
+        return Err(Rejection::Stale);
     }
     if !seen.first_use(&request.nonce.to_ascii_lowercase()) {
         return Err(Rejection::Replayed);
