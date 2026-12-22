@@ -9,7 +9,7 @@ use super::{
 use crate::{
     clipboard_history::suspend_clipboard_capture,
     win32::{
-        clipboard::{is_empty, open_patiently, owner_answers, owner_window},
+        clipboard::{is_empty, is_only_kept_out_of_history, open_patiently, owner_answers, owner_window},
         input::key_state,
         process::window_process_id,
     },
@@ -200,13 +200,14 @@ fn read_key(key: u8) -> KeyState {
 
 pub(super) struct SystemClipboard {
     front: Front,
+    takes_unrecorded: bool,
     keys: Option<KeyWatch>,
     has_left: bool,
 }
 
 impl SystemClipboard {
-    pub(super) fn new(front: Front) -> Self {
-        Self { front, keys: None, has_left: false }
+    pub(super) fn new(front: Front, takes_unrecorded: bool) -> Self {
+        Self { front, takes_unrecorded, keys: None, has_left: false }
     }
 }
 
@@ -228,6 +229,10 @@ impl ClipboardPort for SystemClipboard {
 
     fn is_private(&mut self) -> bool {
         crate::clipboard_history::clipboard_marked_private()
+    }
+
+    fn may_use_unrecorded(&mut self) -> bool {
+        self.takes_unrecorded && self.source() == Source::Target && is_only_kept_out_of_history()
     }
 
     fn source(&mut self) -> Source {

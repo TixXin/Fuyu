@@ -13,7 +13,7 @@ use arboard::ImageData;
 pub(crate) use super::selection_target::Front;
 use super::{
     selection_lane::Lane,
-    selection_target::{copy_keys, reach, CopyKeys, Reach},
+    selection_target::{copy_keys, is_browser, reach, CopyKeys, Reach},
 };
 use crate::{clipboard_history::suspend_clipboard_capture, plugin_kernel::selection::is_sensitive_app_in_front};
 #[cfg(target_os = "macos")]
@@ -156,6 +156,10 @@ pub(crate) trait ClipboardPort {
         false
     }
 
+    fn may_use_unrecorded(&mut self) -> bool {
+        false
+    }
+
     fn source(&mut self) -> Source {
         Source::Unknown
     }
@@ -239,7 +243,7 @@ fn capture_from(front: Front) -> Captured {
     }
     let keys = copy_keys(front);
     let captured = within_reach(reach(front), || {
-        let copy = || copy_selection(front, keys, || !is_sensitive_app_in_front());
+        let copy = || copy_selection(front, keys, is_browser(front), || !is_sensitive_app_in_front());
         if keys == CopyKeys::Standard { copy() } else { from_terminal(accessible_selection(), copy) }
     });
     or_accessible(captured, || front.is_in_front(), accessible_selection)
@@ -298,7 +302,7 @@ pub(crate) fn read_selection(front: Front, fallback: bool, is_allowed: fn() -> b
     if !fallback || !can_copy() || reach(front) == Reach::Elevated {
         return SelectionRead::Nothing;
     }
-    match copy_selection(front, keys, is_allowed) {
+    match copy_selection(front, keys, false, is_allowed) {
         Copied::Done(CopiedSelection { copied: Some(text), .. }) => SelectionRead::Text(text, SelectionOrigin::Clipboard),
         Copied::Done(_) | Copied::Dropped => SelectionRead::Nothing,
         Copied::Unsaved => SelectionRead::Unsaved,
@@ -373,13 +377,13 @@ fn refusal(taken: Duration, is_in_front: bool, reach: Reach, is_allowed: bool) -
     (taken > SEND_LIMIT).then_some(Copied::Unsaved)
 }
 
-fn copy_selection(front: Front, keys: CopyKeys, is_allowed: fn() -> bool) -> Copied {
+fn copy_selection(front: Front, keys: CopyKeys, takes_unrecorded: bool, is_allowed: fn() -> bool) -> Copied {
     let Some((turn, resting)) = COPYING.claim() else {
         return Copied::Busy;
     };
     let (answer, answered) = mpsc::channel();
     let worker = thread::Builder::new().name("selection-copy".into()).spawn(move || {
-        let mut port = system_clipboard(front);
+        let mut port = system_clipboard(front, takes_unrecorded);
         let mut clock = SystemClock(Instant::now());
         let (copied, unfinished) = copy_now(&mut port, &mut clock, resting, front, keys, is_allowed);
         turn.start_finishing();
@@ -395,12 +399,12 @@ fn copy_selection(front: Front, keys: CopyKeys, is_allowed: fn() -> bool) -> Cop
 }
 
 #[cfg(windows)]
-fn system_clipboard(front: Front) -> SystemClipboard {
-    SystemClipboard::new(front)
+fn system_clipboard(front: Front, takes_unrecorded: bool) -> SystemClipboard {
+    SystemClipboard::new(front, takes_unrecorded)
 }
 
 #[cfg(not(windows))]
-fn system_clipboard(_front: Front) -> SystemClipboard {
+fn system_clipboard(_front: Front, _takes_unrecorded: bool) -> SystemClipboard {
     SystemClipboard
 }
 
@@ -434,7 +438,7 @@ fn pause_history_during(port: &mut impl ClipboardPort, wait: impl FnOnce()) {
 
 struct Seen {
     text: Option<String>,
-    is_private: bool,
+    is_withheld: bool,
     source: Source,
     version: Option<u32>,
     is_settled: bool,
@@ -443,10 +447,10 @@ struct Seen {
 fn look(port: &mut impl ClipboardPort) -> Seen {
     let seen = port.version();
     let text = port.text();
-    let is_private = port.is_private();
+    let is_withheld = port.is_private() && !port.may_use_unrecorded();
     let source = port.source();
     let version = port.version();
-    Seen { text, is_private, source, version, is_settled: seen == version }
+    Seen { text, is_withheld, source, version, is_settled: seen == version }
 }
 
 pub(crate) fn resume<P: ClipboardPort>(port: &mut P, unfinished: Unfinished<P::Saved>) -> Option<Unfinished<P::Saved>> {
@@ -510,7 +514,7 @@ pub(crate) fn copy_through<P: ClipboardPort>(
         let unfinished = Unfinished { before: Before { version, ..before }, has_arrived: false, is_more_due: is_earlier_due };
         return (Copied::Done(CopiedSelection::default()), is_expected.then_some(unfinished));
     }
-    let copied = if seen.is_private {
+    let copied = if seen.is_withheld {
         Copied::Done(CopiedSelection::default())
     } else {
         answer(seen.text.filter(|_| seen.is_settled))
