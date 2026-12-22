@@ -1,65 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
-import { describeRestore, readDataFile, writeDataFile } from "../../../../../../packages/plugin-base/src/host/data-file.mjs";
+import { describeRestore } from "../../../../../../packages/plugin-base/src/host/data-file.mjs";
 import { latestDueBefore, nextOccurrences, validateScheduleInput } from "../schedule.ts";
-import { actionError, pruneStaleTempFiles, serialize, tempPatternFor } from "./store.mjs";
+import { SCHEDULES_FILE, createScheduleStore } from "./scheduleStore.mjs";
+import { actionError, pruneStaleTempFiles, tempPatternFor } from "./store.mjs";
 
-export const SCHEDULES_FILE = "schedules.json";
+export { SCHEDULES_FILE };
 const MAX_SCHEDULES = 100;
 const HEARTBEAT_MS = 60_000;
 const GRACE_MS = 60_000;
-
-function normalizeLastRun(raw) {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  if (typeof raw.at !== "number" || !Number.isFinite(raw.at)) return null;
-  const state = raw.state === "done" || raw.state === "failed" || raw.state === "canceled" || raw.state === "blocked" ? raw.state : "failed";
-  const scheduledAt = typeof raw.scheduledAt === "number" && Number.isFinite(raw.scheduledAt) ? raw.scheduledAt : null;
-  return {
-    at: raw.at,
-    scheduledAt,
-    state,
-    error: typeof raw.error === "string" ? raw.error : null,
-    catchUp: raw.catchUp === true,
-  };
-}
-
-function normalizeStoredSchedule(raw) {
-  const checked = validateScheduleInput(raw);
-  if (!checked.ok || !checked.value.id) return null;
-  const now = Date.now();
-  const createdAt = typeof raw.createdAt === "number" && Number.isFinite(raw.createdAt) ? raw.createdAt : now;
-  const updatedAt = typeof raw.updatedAt === "number" && Number.isFinite(raw.updatedAt) ? raw.updatedAt : createdAt;
-  return {
-    ...checked.value,
-    id: checked.value.id,
-    createdAt,
-    updatedAt,
-    lastRun: normalizeLastRun(raw.lastRun),
-  };
-}
-
-function parseSchedules(raw) {
-  if (!Array.isArray(raw?.schedules)) throw new Error("it has no list of schedules");
-  return {
-    version: 1,
-    lastTickAt: typeof raw.lastTickAt === "number" && Number.isFinite(raw.lastTickAt) ? raw.lastTickAt : null,
-    schedules: raw.schedules.map(normalizeStoredSchedule).filter(Boolean),
-  };
-}
-
-export function createScheduleStore(dataDir, now = Date.now) {
-  const file = join(dataDir, SCHEDULES_FILE);
-  let rev = null;
-  const read = () => {
-    const found = readDataFile(file, parseSchedules, { now });
-    rev = found.rev;
-    return found;
-  };
-  const write = (data) => {
-    rev = writeDataFile(file, serialize({ version: 1, lastTickAt: data.lastTickAt ?? null, schedules: data.schedules }), parseSchedules, { now, rev });
-  };
-  return { file, read, write };
-}
 
 function blockedMessage(result) {
   if (result.state === "needs-confirm") return "needs confirmation before scheduled run";
