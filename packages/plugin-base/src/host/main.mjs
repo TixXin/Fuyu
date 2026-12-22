@@ -9,7 +9,7 @@ import { PeerLink } from "./peer.mjs";
 import { createProxyFetch } from "./proxy.mjs";
 import { connect, RpcError } from "./rpc.mjs";
 import { openWindowSocket } from "./sockets.mjs";
-import { boundCall, issueShellToken, shellWindowSnapshot } from "./window-shells.mjs";
+import { boundCall, followShells, issueShellToken, shellWindowSnapshot } from "./window-shells.mjs";
 
 const FORWARDED_LOGS = new Set(["error", "warn"]);
 const USAGE_TICK_MS = 2000;
@@ -305,15 +305,17 @@ try {
     });
     rpc.handle("window.issue", (params) => {
       try {
-        return issueShellToken(windows, params);
+        return issueShellToken(host, windows, params);
       } catch (error) {
         throw toRpcError(error);
       }
     });
     const syncRosters = attachMainTierRpc({ rpc, host, windows, RpcError, toRpcError });
     let lastConfigError = JSON.stringify(host.info().configError ?? null);
+    const syncShells = followShells(windows, host.status());
     host.watchStatus((plugins) => {
       windows.publish("plugins", plugins, { privilegedOnly: true });
+      syncShells(plugins);
       const info = host.info();
       const nextConfigError = JSON.stringify(info.configError ?? null);
       if (nextConfigError !== lastConfigError) {

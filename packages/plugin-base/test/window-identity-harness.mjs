@@ -31,11 +31,12 @@ export function apply(ctx) {
 }
 `;
 
-export async function startMain(ids = ["painter", "other"]) {
+export async function startMain(ids = ["painter", "other"], files = {}) {
   const space = workspace({
     "plugins.yml": "[]\n",
     "builtins/builtins.json": JSON.stringify({ format: 1, plugins: ids.map((id) => ({ id, kind: "builtin", root: id, host: "host.mjs", provides: [`${id}-whoami/v1`] })) }),
     ...Object.fromEntries(ids.flatMap((id) => [[`builtins/${id}/host.mjs`, painter(id)], [`builtins/${id}/window.js`, "export const name = 'w';\nexport function apply() {}\n"]])),
+    ...files,
   });
   cleanup.push(space.remove);
   const child = spawn(process.execPath, [MAIN, "--dir", space.dir, "--builtins", join(space.dir, "builtins")], { stdio: ["pipe", "pipe", "inherit"] });
@@ -65,7 +66,7 @@ export async function startMain(ids = ["painter", "other"]) {
       answers.set(id, resolve);
       child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
     });
-  return { info: await started, call };
+  return { info: await started, call, space };
 }
 
 export async function connect(target, window) {

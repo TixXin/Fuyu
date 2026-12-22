@@ -32,6 +32,10 @@ export class WindowTokens {
     return null;
   }
 
+  shellGroups(matches) {
+    return new Set([...this.bound.values()].filter(({ shell, plugin }) => shell && plugin !== null && matches(plugin)).map(({ group }) => group));
+  }
+
   revoke(matches) {
     let revoked = 0;
     for (const [token, binding] of [...this.bound]) {
