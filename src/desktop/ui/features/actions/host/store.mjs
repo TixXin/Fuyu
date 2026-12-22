@@ -137,12 +137,14 @@ export function createActionStore(dataDir, { log = () => {}, now = Date.now } = 
     return { doc: JSON.parse(text), summary: check.summary };
   };
 
-  const remove = async (id) => {
+  const remove = async (id, broken = []) => {
+    const named = broken.find((item) => item.id === id) ?? broken.find((item) => item.id?.toLowerCase() === id.toLowerCase());
+    const file = named?.file ?? fileNameOf(id);
     try {
-      await rm(join(dir, fileNameOf(id)));
-      return true;
+      await rm(join(dir, file));
+      return file;
     } catch (error) {
-      if (error?.code === "ENOENT") return false;
+      if (error?.code === "ENOENT") return null;
       throw error;
     }
   };

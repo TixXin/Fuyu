@@ -11,7 +11,7 @@ import { createActionScheduler } from "./scheduler.mjs";
 import { SEARCH_SOURCE, actionSearchSource } from "./searchSource.mjs";
 import { createActionSecrets } from "./secrets.mjs";
 import { createSteps } from "./steps.mjs";
-import { actionError, createActionStore, fileNameOf } from "./store.mjs";
+import { actionError, createActionStore } from "./store.mjs";
 
 export const name = "actions";
 export const inject = { commands: null, settings: null, http: null };
@@ -162,17 +162,17 @@ export function apply(ctx) {
 
   const removeAction = async (id) => {
     const record = records.get(id);
-    const removed = await store.remove(id);
+    const removed = await store.remove(id, record ? [] : broken);
     unregister(id);
     records.delete(id);
-    if (removed) broken = broken.filter((item) => item.file.toLowerCase() !== fileNameOf(id).toLowerCase());
+    if (removed) broken = broken.filter((item) => item.file !== removed);
     for (const marks of [disabled, imported, revoked]) delete marks[id];
     ownership.forget(id);
     if (record) await secrets.clear(id, record.summary.secrets);
     await scheduler.removeByAction(id);
     await state.forget(id).catch(() => undefined);
     await refreshMissing([]).catch(() => undefined);
-    return removed || Boolean(record);
+    return Boolean(removed || record);
   };
 
   let mirrorTrigger = () => undefined;
