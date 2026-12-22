@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -103,6 +103,16 @@ function script({ outFile, root, forget }) {
     "  !insertmacro RestoreAutostart",
     "SectionEnd",
     "Section Uninstall",
+    '  ReadRegStr $9 HKCU "${UNINSTKEY}" "TestFailMode"',
+    '  ${If} $9 == "cancel"',
+    "    SetErrorLevel 1",
+    "    Quit",
+    "  ${EndIf}",
+    '  ${If} $9 == "fail"',
+    ...forget.map((line) => `  ${line}`),
+    "    SetErrorLevel 2",
+    "    Quit",
+    "  ${EndIf}",
     '  Delete "$INSTDIR\\fuyu.exe"',
     ...forget,
     "SectionEnd",
@@ -180,6 +190,24 @@ test("launch at startup survives upgrades and reinstalls, and only a real uninst
     const other = start(setup, () => '"C:\\Other\\fuyu.exe" --autostart');
     assert.equal(run(setup, "/VERSION=1", "/CHOICE=1", `/NEWDIR=${newDir}`, `/D=${other.dir}`), 0);
     assert.equal(startup().run, other.value, "an entry for another copy is left as it was");
+
+    for (const [mode, expectedExit] of [["cancel", 2], ["fail", 7]]) {
+      const targetDir = path.join(work, `aborted-${mode}`);
+      const aborted = start(setup);
+      assert.equal(reg("add", `HKCU\\${root}\\Uninstall`, "/v", "TestFailMode", "/d", mode, "/f").status, 0);
+      assert.equal(run(setup, "/VERSION=1", "/CHOICE=1", `/D=${targetDir}`), expectedExit, `old uninstaller ${mode}`);
+      assert.equal(existsSync(path.join(targetDir, "fuyu.exe")), false, `new folder must not be installed on ${mode}`);
+      assert.equal(existsSync(path.join(aborted.dir, "fuyu.exe")), true, `old exe stays on ${mode}`);
+      assert.deepEqual(startup(), { run: aborted.value, approved: APPROVED }, `autostart path must keep old folder on ${mode}`);
+    }
+
+    const occupied = path.join(work, "occupied");
+    mkdirSync(occupied);
+    writeFileSync(path.join(occupied, "fuyu.exe"), "");
+    const gone = start(setup);
+    assert.equal(run(setup, "/VERSION=1", "/CHOICE=1", `/D=${occupied}`), 7);
+    assert.equal(existsSync(path.join(gone.dir, "fuyu.exe")), false);
+    assert.equal(startup().run, `"${occupied}\\fuyu.exe" --autostart`, "with the old copy gone the entry must start the one that is left");
 
     const updated = start(setup);
     assert.equal(run(path.join(updated.dir, "uninstall.exe"), "/UPDATE", `_?=${updated.dir}`), 0);

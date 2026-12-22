@@ -597,7 +597,11 @@ Function PageLeaveReinstall
 
     ${If} $0 <> 0
     ${OrIf} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
-      ; Fuyu: the old version is still there, so it keeps starting with Windows.
+      ; Fuyu: the old version is still there, so it keeps starting with Windows from its own folder,
+      ; even when another install folder was chosen.
+      ${If} ${FileExists} "$AutostartDir\${MAINBINARYNAME}.exe"
+        StrCpy $AutostartDir ""
+      ${EndIf}
       !insertmacro RestoreAutostart
 
       ; User cancelled wix uninstaller? return to select un/reinstall page
