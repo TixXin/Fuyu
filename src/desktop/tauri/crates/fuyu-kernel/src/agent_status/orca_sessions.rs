@@ -29,7 +29,7 @@ const FAILED_EVERY_MS: i64 = 5 * 60 * 1000;
 const LONGEST_TURN_MS: i64 = 6 * 60 * 60 * 1000;
 const QUIET_AFTER_MS: i64 = 30 * 60 * 1000;
 const LEFT_WAITING_AFTER_MS: i64 = 60 * 60 * 1000;
-const SETTLED_AFTER_MS: i64 = 2 * 60 * 1000;
+const UNREAD_AFTER_MS: i64 = 2 * 60 * 1000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -66,8 +66,8 @@ struct Card {
 #[derive(Debug, Default)]
 struct Known {
     cards: HashMap<String, Card>,
-    settled: HashSet<String>,
-    read_at: i64,
+    apart: HashMap<String, HashSet<String>>,
+    unread: HashSet<String>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -84,7 +84,9 @@ struct State {
     own_ids: HashSet<String>,
     hidden: HashSet<String>,
     cards: HashMap<String, Card>,
-    alone_since: HashMap<String, i64>,
+    apart: HashMap<String, HashSet<String>>,
+    doubted_since: HashMap<String, i64>,
+    busy_alone_since: HashMap<String, i64>,
     read_at: i64,
     busy: bool,
     reading: bool,
@@ -175,13 +177,39 @@ impl State {
         self.own_ids.retain(|id| ids.contains(id.as_str()));
         self.hidden.retain(|id| ids.contains(id.as_str()));
         self.cards.retain(|id, _| ids.contains(id.as_str()));
-        self.alone_since.retain(|id, _| ids.contains(id.as_str()));
+        self.apart.retain(|id, _| ids.contains(id.as_str()));
+        self.doubted_since.retain(|id, _| ids.contains(id.as_str()));
+        self.busy_alone_since.retain(|id, _| ids.contains(id.as_str()));
         self.read_at = self.started_at.unwrap_or_default();
         self.busy &= sessions.iter().any(|session| is_active(session.phase));
         let shown = |session: &&OrcaSession| !self.hidden.contains(&session.id);
         let changed = !self.sessions.iter().filter(shown).eq(sessions.iter().filter(shown));
         self.sessions = sessions;
         changed
+    }
+
+    fn drop_disproved_guesses(&mut self, own: &[AgentSessionSummary], now: i64) {
+        for entry in &self.sessions {
+            let guess = self.cards.get(&entry.id).filter(|card| !card.certain);
+            let Some(session) = guess.and_then(|card| own.iter().find(|session| session.session_id == card.session_id)) else {
+                continue;
+            };
+            if !contradicts(entry, session) {
+                self.doubted_since.remove(&entry.id);
+                continue;
+            }
+            let since = *self.doubted_since.entry(entry.id.clone()).or_insert(now);
+            if self.read_at > since + SAME_MOMENT_MS {
+                self.doubted_since.remove(&entry.id);
+                self.cards.remove(&entry.id);
+                self.apart.entry(entry.id.clone()).or_default().insert(session.session_id.clone());
+            }
+        }
+    }
+
+    fn known(&self, now: i64) -> Known {
+        let unread = self.busy_alone_since.iter().filter(|(_, since)| now - **since > UNREAD_AFTER_MS).map(|(id, _)| id.clone()).collect();
+        Known { cards: self.cards.clone(), apart: self.apart.clone(), unread }
     }
 }
 
@@ -314,7 +342,7 @@ fn same_title(entry: &OrcaSession, session: &AgentSessionSummary) -> Option<bool
 
 fn same_reply(entry: &OrcaSession, session: &AgentSessionSummary) -> Option<bool> {
     let (orca, own) = entry.reply.as_deref().zip(session.last_message.as_deref())?;
-    Some(orca::reply_snippet_matches(orca, own))
+    (orca::reply_says_enough(orca) && orca::reply_says_enough(own)).then(|| orca::reply_snippet_matches(orca, own))
 }
 
 fn same_text(entry: &OrcaSession, session: &AgentSessionSummary) -> bool {
@@ -325,14 +353,27 @@ fn other_text(entry: &OrcaSession, session: &AgentSessionSummary) -> bool {
     same_title(entry, session) == Some(false) && same_reply(entry, session) == Some(false)
 }
 
-fn same_time(entry: &OrcaSession, session: &AgentSessionSummary) -> bool {
-    let both_active = is_active(entry.phase) && is_active(session.phase);
-    both_active || (entry.updated_at - session.updated_at).abs() <= SAME_MOMENT_MS
+fn same_moment(entry: &OrcaSession, session: &AgentSessionSummary) -> bool {
+    (entry.updated_at - session.updated_at).abs() <= SAME_MOMENT_MS
 }
 
-fn stopped_apart(entry: &OrcaSession, session: &AgentSessionSummary, read_at: i64) -> bool {
-    let list_is_newer = session.updated_at + SAME_MOMENT_MS < read_at;
-    !is_active(entry.phase) && !is_active(session.phase) && list_is_newer && other_text(entry, session)
+fn has_ended(session: &AgentSessionSummary) -> bool {
+    matches!(session.phase, "completed" | "failed")
+}
+
+fn same_time(entry: &OrcaSession, session: &AgentSessionSummary) -> bool {
+    same_moment(entry, session) || (is_active(entry.phase) && is_active(session.phase))
+}
+
+fn stopped_together(entry: &OrcaSession, session: &AgentSessionSummary) -> bool {
+    !is_active(entry.phase) && has_ended(session) && same_moment(entry, session)
+}
+
+fn contradicts(entry: &OrcaSession, session: &AgentSessionSummary) -> bool {
+    let moved_on = session.updated_at > entry.updated_at || has_ended(session);
+    let waits_alone = entry.phase == "waiting" && !same_moment(entry, session) && moved_on;
+    let stopped_with_other_text = entry.phase != "running" && !is_active(session.phase) && other_text(entry, session);
+    waits_alone || stopped_with_other_text
 }
 
 fn same_agent(entry: &OrcaSession, session: &AgentSessionSummary) -> bool {
@@ -375,22 +416,23 @@ fn own_cards<'a>(
     let mut cards: Vec<Option<(usize, bool)>> =
         entries.iter().map(|entry| certain_card(entry, sessions, known.cards.get(&entry.id), place_of).map(|index| (index, true))).collect();
     let mut taken: HashSet<usize> = cards.iter().flatten().map(|(index, _)| *index).collect();
+    let may_guess = |entry: &OrcaSession, session: &AgentSessionSummary| {
+        let apart = known.apart.get(&entry.id).is_some_and(|sessions| sessions.contains(&session.session_id));
+        let may_join = !known.unread.contains(&entry.id) || stopped_together(entry, session);
+        !apart && may_join && same_time(entry, session) && !contradicts(entry, session)
+    };
     let guesses: [Fits; 3] = [
         &|entry, session| known.cards.get(&entry.id).is_some_and(|card| card.session_id == session.session_id),
-        &|entry, session| same_folder(entry, session) && same_time(entry, session),
-        &|entry, session| may_share_folder(entry, session) && same_time(entry, session) && !other_text(entry, session),
+        &|entry, session| same_folder(entry, session) && may_guess(entry, session),
+        &|entry, session| may_share_folder(entry, session) && may_guess(entry, session) && !other_text(entry, session),
     ];
     for fits in guesses {
-        for (entry, card) in entries.iter().zip(cards.iter_mut()).filter(|(entry, card)| card.is_none() && !known.settled.contains(&entry.id)) {
+        for (entry, card) in entries.iter().zip(cards.iter_mut()).filter(|(_, card)| card.is_none()) {
             let closest = sessions
                 .iter()
                 .enumerate()
                 .filter(|(index, session)| {
-                    !taken.contains(index)
-                        && same_agent(entry, session)
-                        && fits(entry, session)
-                        && !stopped_apart(entry, session, known.read_at)
-                        && !runs_elsewhere(entry, place_of(*index))
+                    !taken.contains(index) && same_agent(entry, session) && fits(entry, session) && !runs_elsewhere(entry, place_of(*index))
                 })
                 .min_by_key(|(_, session)| (entry.updated_at - session.updated_at).abs());
             if let Some((index, _)) = closest {
@@ -476,8 +518,8 @@ pub fn unlisted(home_dir: &Path, app_dir: &Path, sessions: &[AgentSessionSummary
             return (None, Vec::new(), None, Known::default());
         }
         let claimed = state.claim_read(now, power_mode::runtime_state());
-        let settled = state.alone_since.iter().filter(|(_, since)| now - **since > SETTLED_AFTER_MS).map(|(id, _)| id.clone()).collect();
-        let known = Known { cards: state.cards.clone(), settled, read_at: state.read_at };
+        state.drop_disproved_guesses(sessions, now);
+        let known = state.known(now);
         (claimed, state.sessions.clone(), state.exe.clone(), known)
     });
     if let Some(epoch) = claimed {
@@ -510,11 +552,14 @@ pub fn unlisted(home_dir: &Path, app_dir: &Path, sessions: &[AgentSessionSummary
     let mut missing = Vec::new();
     let mut hidden = Vec::new();
     let mut matched = Vec::new();
+    let mut unmatched = Vec::new();
     let recent: Vec<&OrcaSession> = entries.iter().filter(|entry| is_recent(entry, now, window_ms)).collect();
     let found = own_cards(&recent, sessions, &known, &place_of);
     for (entry, card) in recent.into_iter().zip(found) {
         if let Some((index, certain)) = card {
             matched.push((entry.id.clone(), Card { session_id: sessions[index].session_id.clone(), certain }));
+        } else {
+            unmatched.push(entry);
         }
         if card.is_some() || orca::has_chat_record(app_dir, &entry.id) {
             hidden.push(entry.id.clone());
@@ -526,12 +571,20 @@ pub fn unlisted(home_dir: &Path, app_dir: &Path, sessions: &[AgentSessionSummary
         state.busy = missing.iter().any(|entry| still_busy(entry, now));
         for entry in &missing {
             state.hidden.remove(&entry.id);
-            let let_go = state.cards.remove(&entry.id).is_some_and(|card| sessions.iter().any(|session| session.session_id == card.session_id));
-            let since = if let_go { now - SETTLED_AFTER_MS - 1 } else { now };
-            state.alone_since.entry(entry.id.clone()).or_insert(since);
+            if is_active(entry.phase) {
+                state.busy_alone_since.entry(entry.id.clone()).or_insert(now);
+            }
+        }
+        for entry in unmatched {
+            let taken = state.cards.get(&entry.id).map(|card| card.session_id.clone());
+            if let Some(session_id) = taken.filter(|id| sessions.iter().any(|session| session.session_id == *id)) {
+                state.cards.remove(&entry.id);
+                state.doubted_since.remove(&entry.id);
+                state.apart.entry(entry.id.clone()).or_default().insert(session_id);
+            }
         }
         for (id, _) in &matched {
-            state.alone_since.remove(id);
+            state.busy_alone_since.remove(id);
         }
         state.hidden.extend(hidden);
         state.own_ids.extend(matched.iter().filter(|(id, card)| *id == card.session_id).map(|(id, _)| id.clone()));

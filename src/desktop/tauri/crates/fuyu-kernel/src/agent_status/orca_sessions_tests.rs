@@ -433,11 +433,20 @@ fn a_scan_adds_the_orca_sessions_no_hook_reported() {
 }
 
 fn scan_at(now: i64, agents: Vec<Value>, sessions: &[AgentSessionSummary]) -> Vec<String> {
-    let nowhere = std::env::temp_dir().join(format!("fuyu-orca-nowhere-{}", std::process::id()));
+    read_at(now, agents);
+    scan_again(now, sessions)
+}
+
+fn read_at(now: i64, agents: Vec<Value>) {
     with_state(|state| {
         state.started_at = Some(now);
         state.finish(state.epoch, Outcome::Read { exe: "orca".into(), sessions: parse(&list(agents), now).unwrap() });
     });
+}
+
+fn scan_again(now: i64, sessions: &[AgentSessionSummary]) -> Vec<String> {
+    let nowhere = std::env::temp_dir().join(format!("fuyu-orca-nowhere-{}", std::process::id()));
+    with_state(|state| state.started_at = Some(now));
     unlisted(&nowhere, &nowhere, sessions, now, 24 * 60 * MINUTE).into_iter().map(|card| card.session_id).collect()
 }
 
@@ -511,4 +520,99 @@ fn a_wait_nobody_answers_stops_counting_as_busy() {
     assert!(keeps_busy("waiting", "a session Fuyu reads itself", NOW));
     assert!(keeps_busy("running", "a1", NOW));
     assert!(!keeps_busy("completed", "a1", NOW));
+}
+
+fn quiet(id: &str, state: &str, updated_at: i64) -> Value {
+    with(unseen(id, state, updated_at), json!({ "lastAssistantMessage": null }))
+}
+
+#[test]
+fn a_waiting_card_is_not_taken_by_a_session_that_goes_on_working() {
+    let at = |minutes: i64| NOW + minutes * MINUTE;
+    let waiting = || vec![quiet("a1", "waiting", NOW)];
+    let working = |minutes| AgentSessionSummary { last_message: None, ..outside("running", at(minutes)) };
+    assert_eq!(scan_at(at(30), waiting(), &[working(30)]), ["a1"], "both are there after a restart");
+    with_state(|state| *state = State::default());
+
+    assert!(scan_at(at(1), waiting(), &[working(1)]).is_empty(), "both started at the same moment");
+    assert!(scan_at(at(4), waiting(), &[working(4)]).is_empty(), "the Orca list may be old");
+    for minutes in [7, 8, 60] {
+        assert_eq!(scan_at(at(minutes), waiting(), &[working(minutes)]), ["a1"], "{minutes}");
+    }
+}
+
+#[test]
+fn an_answer_orca_has_not_reported_yet_does_not_split_the_card() {
+    let at = |minutes: i64| NOW + minutes * MINUTE;
+    let working = |minutes| [outside("running", at(minutes))];
+    assert!(scan_at(NOW, vec![unseen("a1", "working", NOW)], &working(0)).is_empty());
+    assert!(scan_at(at(1), vec![unseen("a1", "waiting", at(1))], &working(1)).is_empty());
+    for minutes in 11..15 {
+        assert!(scan_again(at(minutes), &working(minutes)).is_empty(), "{minutes}");
+    }
+    for minutes in 15..20 {
+        assert!(scan_at(at(minutes), vec![unseen("a1", "working", at(minutes))], &working(minutes)).is_empty(), "{minutes}");
+    }
+}
+
+#[test]
+fn a_short_reply_does_not_split_one_session_into_two_cards() {
+    let at = |minutes: i64| NOW + minutes * MINUTE;
+    for (orca, own) in [("已经改好了。", "已经改好了。"), ("好的", "已经改好了。"), ("Done.", "Done.")] {
+        let entry = |state: &str, minutes| vec![with(unseen("a1", state, at(minutes)), json!({ "lastAssistantMessage": orca }))];
+        let session = |phase, minutes| [AgentSessionSummary { last_message: Some(own.into()), ..outside(phase, at(minutes)) }];
+        with_state(|state| *state = State::default());
+        assert!(scan_at(NOW, entry("working", 0), &session("running", 0)).is_empty());
+        for minutes in [1, 4, 8, 60] {
+            assert!(scan_at(at(minutes), entry("done", 1), &session("completed", 1)).is_empty(), "{orca} {minutes}");
+        }
+        assert!(scan_at(at(61), entry("working", 61), &session("running", 61)).is_empty(), "{orca}");
+    }
+}
+
+#[test]
+fn a_session_opened_long_before_its_first_message_gets_one_card() {
+    let at = |minutes: i64| NOW + minutes * MINUTE;
+    for minutes in [0, 3, 30] {
+        assert_eq!(scan_at(at(minutes), vec![quiet("a1", "done", NOW)], &[]), ["a1"], "{minutes}");
+    }
+    for minutes in 31..36 {
+        assert!(scan_at(at(minutes), vec![quiet("a1", "working", at(minutes))], &[outside("running", at(minutes))]).is_empty(), "{minutes}");
+    }
+}
+
+#[test]
+fn a_session_picked_up_again_after_it_left_the_list_gets_one_card() {
+    let day = 24 * 60;
+    let at = |minutes: i64| NOW + minutes * MINUTE;
+    assert!(scan_at(NOW, vec![unseen("a1", "working", NOW)], &[outside("running", NOW)]).is_empty());
+    let done = || vec![unseen("a1", "done", at(1))];
+    assert!(scan_at(at(1), done(), &[outside("completed", NOW)]).is_empty());
+    assert_eq!(scan_at(at(day), done(), &[]), ["a1"], "Fuyu's own entry ran out first");
+    assert!(scan_at(at(day + 5), done(), &[]).is_empty());
+    for minutes in 10..15 {
+        let now = at(day + minutes);
+        assert!(scan_at(now, vec![unseen("a1", "working", now)], &[outside("running", now)]).is_empty(), "{minutes}");
+    }
+}
+
+#[test]
+fn a_working_card_stays_when_another_session_starts_and_a_late_read_joins_at_the_end() {
+    let at = |minutes: i64| NOW + minutes * MINUTE;
+    let working = |minutes| vec![unseen("a1", "working", at(minutes))];
+    for case in ["another session", "read late"] {
+        with_state(|state| *state = State::default());
+        for minutes in 0..5 {
+            assert_eq!(scan_at(at(minutes), working(minutes), &[]), ["a1"], "{case} {minutes}");
+        }
+        assert_eq!(scan_at(at(5), working(5), &[outside("running", at(5))]), ["a1"], "{case}");
+        let done = vec![quiet("a1", "done", at(6))];
+        if case == "another session" {
+            assert_eq!(scan_at(at(6), done, &[outside("running", at(6))]), ["a1"]);
+            assert_eq!(scan_at(at(9), working(9), &[outside("running", at(9))]), ["a1"]);
+        } else {
+            assert!(scan_at(at(6), done, &[outside("completed", at(6))]).is_empty());
+            assert!(scan_at(at(9), working(9), &[outside("running", at(9))]).is_empty());
+        }
+    }
 }

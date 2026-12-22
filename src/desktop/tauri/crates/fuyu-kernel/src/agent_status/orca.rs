@@ -305,6 +305,10 @@ fn reply_fingerprint(text: &str) -> String {
         .collect()
 }
 
+pub fn reply_says_enough(reply: &str) -> bool {
+    reply_fingerprint(reply).chars().count() >= MIN_REPLY_MATCH_CHARS
+}
+
 pub fn reply_snippet_matches(orca_reply: &str, session_reply: &str) -> bool {
     let a = reply_fingerprint(orca_reply);
     let b = reply_fingerprint(session_reply);
