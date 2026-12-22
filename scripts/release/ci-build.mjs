@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { runShortage } from "../mq/runnerShortage.mjs";
 import { checkCiRun, ciRunTitle, downloadArtifact, fetchArtifactZip } from "./ci-artifact.mjs";
+import { signatureFileProblem } from "./signed-version.mjs";
 import { commandLine } from "./command-line.mjs";
 import { dispatchedRun, sleep, watchRun } from "./smoke-test.mjs";
 import { clockText, releaseClock, sizeText } from "./timing.mjs";
@@ -15,19 +16,23 @@ export function giveUpAt(env = process.env) {
   return Number.isFinite(at) && at > 0 ? at : null;
 }
 
-export function signerArgs(env, file) {
+export function signerArgs(env, file, version) {
+  if (!version) throw new Error(`no version to bind the signature of ${file} to`);
   const key = env.TAURI_SIGNING_PRIVATE_KEY ?? "";
   const fromFile = key && existsSync(key);
   const childEnv = { ...env };
   if (fromFile) delete childEnv.TAURI_SIGNING_PRIVATE_KEY;
-  return { args: ["tauri", "signer", "sign", ...(fromFile ? ["-f", key] : []), file], env: childEnv };
+  return { args: ["tauri", "signer", "sign", ...(fromFile ? ["-f", key] : []), "--app-version", version, file], env: childEnv };
 }
 
-export function signUpdate(file) {
-  const { args, env } = signerArgs(process.env, file);
+export function signUpdate(file, version, spawn = spawnSync) {
+  const { args, env } = signerArgs(process.env, file, version);
   const windows = process.platform === "win32";
-  const result = spawnSync(windows ? commandLine("pnpm", args) : "pnpm", windows ? [] : args, { stdio: "inherit", shell: windows, windowsHide: true, env });
-  return result.status === 0;
+  const result = spawn(windows ? commandLine("pnpm", args) : "pnpm", windows ? [] : args, { stdio: "inherit", shell: windows, windowsHide: true, env });
+  if (result.status !== 0) return false;
+  const problem = signatureFileProblem(`${file}.sig`, version);
+  if (problem) console.error(`  ${problem}`);
+  return !problem;
 }
 
 export function startCiBuild(run, { workflow, repo, revision, version }) {

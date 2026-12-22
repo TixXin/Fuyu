@@ -17,11 +17,12 @@ test("a key file is passed with -f and dropped from the environment, key text st
   const dir = mkdtempSync(join(tmpdir(), "fuyu-signer-"));
   const key = join(dir, "fuyu.key");
   writeFileSync(key, "secret");
-  const fromFile = signerArgs({ TAURI_SIGNING_PRIVATE_KEY: key, TAURI_SIGNING_PRIVATE_KEY_PASSWORD: "pw" }, "a.tar.gz");
-  assert.deepEqual(fromFile.args, ["tauri", "signer", "sign", "-f", key, "a.tar.gz"]);
+  const fromFile = signerArgs({ TAURI_SIGNING_PRIVATE_KEY: key, TAURI_SIGNING_PRIVATE_KEY_PASSWORD: "pw" }, "a.tar.gz", "0.4.0");
+  assert.deepEqual(fromFile.args, ["tauri", "signer", "sign", "-f", key, "--app-version", "0.4.0", "a.tar.gz"]);
   assert.equal(fromFile.env.TAURI_SIGNING_PRIVATE_KEY, undefined);
   assert.equal(fromFile.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD, "pw");
-  const fromText = signerArgs({ TAURI_SIGNING_PRIVATE_KEY: "dW50cnVzdGVk" }, "a.tar.gz");
-  assert.deepEqual(fromText.args, ["tauri", "signer", "sign", "a.tar.gz"]);
+  const fromText = signerArgs({ TAURI_SIGNING_PRIVATE_KEY: "dW50cnVzdGVk" }, "a.tar.gz", "0.4.0-beta.3");
+  assert.deepEqual(fromText.args, ["tauri", "signer", "sign", "--app-version", "0.4.0-beta.3", "a.tar.gz"]);
+  assert.throws(() => signerArgs({ TAURI_SIGNING_PRIVATE_KEY: "dW50cnVzdGVk" }, "a.tar.gz"), /no version to bind/);
   assert.equal(fromText.env.TAURI_SIGNING_PRIVATE_KEY, "dW50cnVzdGVk");
 });

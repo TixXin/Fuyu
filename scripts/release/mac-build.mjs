@@ -60,7 +60,7 @@ export function finishMacBuild(run, { repo, version, revision, since, runId, dir
   if (problem) return problem;
   const files = macFiles(dir, version);
   if (!existsSync(files.archive) || !existsSync(files.dmg)) return `the macOS build has no ${files.archive} or ${files.dmg}`;
-  if (!signUpdate(files.archive) || !existsSync(files.signature)) return "could not sign the macOS update package with the updater key";
+  if (!signUpdate(files.archive, version) || !existsSync(files.signature)) return "could not sign the macOS update package with the updater key";
   clock.done("macOS signing", "The macOS update package is signed for the updater.");
   return null;
 }

@@ -38,6 +38,7 @@ Environment `release` 只允许 `main`（2026-11-14 建）。Environment 里的�
 - 下载前用 `gh api` 读运行（`scripts/release/ci-artifact.mjs`）：工作流文件是 `.github/workflows/release-windows.yml` / `release-macos.yml`、`workflow_dispatch`、`main`、标题对得上版本号和提交、触发人是本机 `gh` 登录的账号、运行成功，`head_sha` 在 `main` 里。不要求 `head_sha` 等于要发的提交：工作流从 `main` 派发，`head_sha` 是派发时 `main` 的最新提交（工作流文件取自那里），要编的提交走 `revision` 输入，预构建时它还在 `land/…` 分支上。复用的运行按当初派发它的提交核对（`prebuild.json` 的 `revisions`）。
 - 产物不再用 `gh run download`，改为按 artifact 下载 zip，SHA-256 和 GitHub 记录的 `digest` 一致才解压，文件名带 `..` 或绝对路径的拒绝。
 - 发布相关四个工作流的 actions 都钉到 40 位提交 SHA，注释写对应的版本；升级时一起改 SHA 和注释。
+- updater 签名带版本号：`tauri signer sign --app-version <版本号>`，受信注释里多一个 `version:` 字段；签完读回 `.sig` 核对，`make-latest-json.mjs` 写清单前再核对每个平台的签名版本号等于清单的 `version`。D254 起客户端升级时要求这个字段且与清单一致；之前的客户端只在字段存在时比对，版本号一致就照常放行，同一份签名两边都能用。
 - Homebrew tap：写之前核对 Release 已公开、不是测试版、标签和版本号一致，cask 的 SHA-256 和本机 dmg 一致（手动重跑时下载发布页上的 dmg 来比）；写之后核对这次提交只改了 `Casks/fuyu.rb`。
 
 这些只证明「产物来自本仓库 `main` 上的这个工作流、编的是这个提交」，runner 上某个 action 被投毒时照样会被签。还要靠仓库设置：Mac 证书和公证密钥移进 Environment `release` 并加审批人、打开不可变发布、给 `v*` 和 `beta-channel` 加标签规则、给 `TixXin/homebrew-fuyu` 的 `main` 加保护、打开「必须钉 SHA」。
