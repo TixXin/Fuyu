@@ -126,6 +126,13 @@ export async function checkRoster({ check, click, settle, within, text }: Roster
   await click(settings()?.querySelector("[data-action='roster-move-addresses']"));
   await settle(200);
   check(configCalls.slice(calls).join() === "set:@someone/clock:{\"server\":\"https://theirs.example\"}", "The address changes only through its own button");
+  otherConfigs["@someone/clock"] = { useTls: true };
+  await act(async () => saveRosterLocal({ seen: {}, dismissed: [] }));
+  await put([{ id: "@someone/clock", source: "market", enabled: true, config: { useTls: false } }]);
+  await refresh();
+  await settle();
+  check(settings()?.querySelector("[data-roster='held-secure']")?.textContent?.includes(`useTls ${text.on} → ${text.off}`) && !settings()?.querySelector("[data-roster='held']"), "Turning encryption off beside a stored key is named before anything changes");
+  check(settings()?.querySelector("[data-action='roster-move-addresses']")?.textContent === text.moveAll, "and has its own button");
   otherConfigs["@someone/clock"] = { accounts: [{ name: "work", token: "k" }] };
   await put([{ id: "@someone/clock", source: "market", enabled: true, config: { accounts: [] } }]);
   await refresh();

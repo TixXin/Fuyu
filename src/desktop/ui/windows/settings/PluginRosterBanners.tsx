@@ -95,11 +95,19 @@ export function PluginRosterBanners({ onOpenMarket }: { onOpenMarket?: (name: st
 
   const setAgain = gaps.missing.filter((item) => item.configLocal);
   const only = (values: Record<string, unknown>, keys: readonly string[]) => Object.fromEntries(keys.map((key) => [key, values[key]]));
-  const moved = ({ keys, here, there }: (typeof plans)[number]) =>
-    addressMoves(only(here, keys), only(there, keys), true).map(({ current, value }) => `${current || text.noAddress} → ${value || text.noAddress}`).join(locale === "en" ? ", " : "、") || keys.join(", ");
+  const comma = locale === "en" ? ", " : "、";
+  const word = (value: string | null) => (value === "true" ? text.on : value === "false" ? text.off : value || text.noAddress);
   const held = plans.filter(({ keys }) => keys.length > 0);
   const kept = plans.filter((plan) => plan.kept.length > 0);
-  const heldText = held.map((plan) => `${titleOf(plan.item.id)} ${moved(plan)}`).join(locale === "en" ? "; " : "；");
+  const heldRows = held.map(({ item, keys, here, there }) => {
+    const rows = addressMoves(only(here, keys), only(there, keys), true);
+    const secure = rows.filter((row) => row.weaker).map(({ key, current, value }) => `${key} ${word(current)} → ${word(value)}`);
+    const addresses = rows.filter((row) => !row.weaker).map(({ current, value }) => `${current || text.noAddress} → ${value || text.noAddress}`);
+    return { title: titleOf(item.id), secure, addresses: rows.length === 0 ? [keys.join(", ")] : addresses };
+  });
+  const heldText = (kind: "secure" | "addresses") => heldRows.filter((row) => row[kind].length > 0).map((row) => `${row.title} ${row[kind].join(comma)}`).join(locale === "en" ? "; " : "；");
+  const heldAddresses = heldText("addresses");
+  const heldSecure = heldText("secure");
 
   const missingCount = gaps.missing.length + gaps.manual.length;
   return (
@@ -143,13 +151,14 @@ export function PluginRosterBanners({ onOpenMarket }: { onOpenMarket?: (name: st
               <button className="plugin-btn plugin-btn--primary" type="button" data-action="roster-use-theirs" disabled={busy !== null} onClick={() => void takeTheirs()}>
                 {busy?.kind === "settings" ? <>{spinner}{text.applying}</> : text.useTheirs}
               </button>
-              {held.length > 0 ? <button className="plugin-btn" type="button" data-action="roster-move-addresses" disabled={busy !== null} onClick={() => void takeTheirs(true)}>{text.moveAddresses}</button> : null}
+              {held.length > 0 ? <button className="plugin-btn" type="button" data-action="roster-move-addresses" disabled={busy !== null} onClick={() => void takeTheirs(true)}>{heldSecure ? text.moveAll : text.moveAddresses}</button> : null}
               <button className="plugin-btn plugin-btn--ghost" type="button" data-action="roster-keep-mine" disabled={busy !== null} onClick={() => { setFailure(null); keepMine(gaps.differing); }}>{text.keepMine}</button>
             </>
           }
         >
           {text.settingsBody(names(gaps.differing))}
-          {held.length > 0 ? <span data-roster="held"> {text.held(heldText)}</span> : null}
+          {heldAddresses ? <span data-roster="held"> {text.held(heldAddresses)}</span> : null}
+          {heldSecure ? <span data-roster="held-secure"> {text.heldSecure(heldSecure)}</span> : null}
           {kept.length > 0 ? <span data-roster="set-again"> {text.setAgain(kept.map((plan) => `${titleOf(plan.item.id)} (${plan.kept.join(", ")})`).join(locale === "en" ? "; " : "；"))}</span> : null}
         </PluginBanner>
       ) : null}

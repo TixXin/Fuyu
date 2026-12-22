@@ -1,5 +1,6 @@
 import { readsLikeHost } from "./hostValue.mjs";
 import { addressEntries, declaredLocalKeys, holdsLocal, isBlank, isLocal, isPlainObject, looksSecret, openEntries, takeLocal } from "./pluginConfigKeys.mjs";
+import { weakened } from "./secureSwitch.mjs";
 
 const IDENTITY_KEYS = ["id", "name", "key", "label", "title", "account", "user", "username", "alias"];
 const MAX_SHOWN = 160;
@@ -66,6 +67,11 @@ function sameNamed(a, b) {
 
 function sameEntry(a, b) {
   return a.addresses === b.addresses && agrees(a.identity, b.identity) && (a.hasAddress || sameNamed(a, b));
+}
+
+function isSameItem(a, b) {
+  const [mine, theirs] = [describe(a), describe(b)];
+  return sameNamed(mine, theirs) || (mine.hasAddress && mine.addresses === theirs.addresses);
 }
 
 function onlyMatch(matches, theirs, mine, at) {
@@ -243,7 +249,8 @@ const allUnits = (config, loose) => Object.entries(config).flatMap(([key, value]
 function movedAddresses(next, current, hasSecrets) {
   const beside = eachSecret(next, current, (a, b) => newAddresses(a.units, b.units));
   const anywhere = hasSecrets ? [false, true].flatMap((loose) => newAddresses(allUnits(next, loose), allUnits(current, loose))) : [];
-  return [...anywhere, ...beside];
+  const weaker = hasSecrets || holdsSecret(current) ? weakened(next, current, isSameItem).map(({ field }) => field) : [];
+  return [...anywhere, ...beside, ...weaker];
 }
 
 export function isSafeStep(patch, { values: current = {}, hasSecrets = true } = {}, moveAddresses = false) {
@@ -292,7 +299,9 @@ export function addressMoves(before, after, besideKey) {
     .filter(({ entry, old }) => (entry.address || old?.address) && old?.value !== entry.value)
     .map(({ entry: { key, value }, old }) => ({ key, value: shown(value), current: old ? shown(old.value) : null }));
   const left = mine.filter((entry) => entry.address && !entryAt(next, entry.at)).map(({ key, value }) => ({ key, value: "", current: shown(value) }));
-  return [...taken, ...left];
+  const weaker = besideKey ? weakened(after, before, isSameItem).map((row) => ({ key: row.key, value: shown(row.value), current: row.current === null ? null : shown(row.current), weaker: true })) : [];
+  const covered = new Set(weaker.map((row) => row.key));
+  return [...[...taken, ...left].filter((row) => !covered.has(row.key)), ...weaker];
 }
 
 export function planConfig(wanted, { values: current = {}, schema = null, localKeys = null, hasSecrets = true, ignoredKeys = [] } = {}, moveAddresses = false) {
