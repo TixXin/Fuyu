@@ -203,9 +203,9 @@ test("fields that could not be written are named with the reason", async () => {
       written.push(...Object.keys(values));
     };
     const result = await applyRosterConfig(clients, theirs, false, moveAddresses).catch((error) => error);
-    return { written, held: result.held ?? result, text: result instanceof Error ? writeFailure(result, describe) : "" };
+    return { written, held: result.held ?? result, text: result instanceof Error ? writeFailure(result, describe, " (none)") : "" };
   };
-  assert.deepEqual(await attempt({ ...here, schema }, ["server"], true), { written: [], held: [], text: "city, server, units: disk full" });
+  assert.deepEqual(await attempt({ ...here, schema }, ["server"], true), { written: [], held: [], text: "city, server, units: disk full (none)" });
   assert.deepEqual(await attempt({ ...here, schema }, ["city", "units"], false), { written: [], held: ["server"], text: "city, units: disk full" });
   assert.deepEqual(await attempt({ ...here, schema: null }, ["server"], true), { written: [], held: [], text: "city, server, units: disk full" });
   assert.deepEqual(await attempt({ ...here, schema }, [], true), { written: ["city", "server", "units"], held: [], text: "" });

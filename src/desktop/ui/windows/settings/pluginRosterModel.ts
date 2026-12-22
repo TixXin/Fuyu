@@ -19,17 +19,20 @@ export class RosterWriteError extends Error {
   fields: string[];
   held: string[];
   reason: unknown;
+  allOrNothing: boolean;
 
-  constructor(fields: string[], held: string[], reason: unknown) {
+  constructor(fields: string[], held: string[], reason: unknown, allOrNothing = false) {
     super(`could not write ${fields.join(", ")}`);
     this.reason = reason;
     this.fields = fields;
     this.held = held;
+    this.allOrNothing = allOrNothing;
   }
 }
 
-export function writeFailure(error: unknown, describe: (error: unknown) => string): string {
-  return error instanceof RosterWriteError ? `${error.fields.join(", ")}: ${describe(error.reason)}` : describe(error);
+export function writeFailure(error: unknown, describe: (error: unknown) => string, nothingWritten: string): string {
+  if (!(error instanceof RosterWriteError)) return describe(error);
+  return `${error.fields.join(", ")}: ${describe(error.reason)}${error.allOrNothing ? nothingWritten : ""}`;
 }
 
 export function planMissing(missing: readonly RosterItem[], plugins: readonly MarketCatalogPlugin[], indexLoaded: boolean): MissingPlan {
@@ -88,8 +91,10 @@ export async function applyRosterConfig(clients: RosterClients, item: RosterItem
   if (fields.length === 0) return held;
   const whole = await clients.setConfig(item.id, changed).then(() => null, (error: unknown) => ({ error }));
   if (whole) {
-    const left = entry.schema && fields.length > 1 && !touchesAddress(changed, entry) ? await writeInSteps(clients, item.id, changed) : fields;
-    if (left.length > 0) throw new RosterWriteError(left, held, whole.error);
+    const several = entry.schema !== null && fields.length > 1;
+    const together = several && touchesAddress(changed, entry);
+    const left = several && !together ? await writeInSteps(clients, item.id, changed) : fields;
+    if (left.length > 0) throw new RosterWriteError(left, held, whole.error, together);
   }
   if (entry.schema || !running) return held;
   await clients.setEnabled(item.id, false);

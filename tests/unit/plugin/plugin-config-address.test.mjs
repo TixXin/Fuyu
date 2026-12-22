@@ -22,3 +22,32 @@ test("a very long value waits instead of being read, and is shown shortened", ()
     assert.ok(addressMoves({ icon: "q" }, { icon: text }, true)[0].value.length < 200);
   }
 });
+
+test("beside a key, what picks an entry waits together with the list it picks from", () => {
+  const [a, b, n] = ["a.example", "b.example", "n.example"];
+  const pick = (servers, more) => ({ servers, ...more, city: "Paris" });
+  const plan = (theirs, mine) => planConfig({ ...theirs, city: "Rome" }, { values: mine, hasSecrets: true });
+  const named = (...names) => names.map((name) => ({ name, id: `id-${name}`, url: `${name}.example` }));
+  const waits = [
+    [pick([n, a, b], { active: 1 }), pick([a, b], { active: 0 })],
+    [pick([n, a, b], { active: 0 }), pick([a, b], { active: 1 })],
+    [pick(named("n", "a"), { active: "n" }), pick(named("a"), { active: "a" })],
+    [pick(named("n", "a"), { active: "id-n" }), pick(named("a"), { active: "id-a" })],
+    [pick(named("n", "a"), { active: "" }), pick(named("a"), { active: "a" })],
+    [pick({ home: n, work: b }, { active: "work" }), pick({ home: a, work: b }, { active: "home" })],
+  ];
+  for (const [theirs, mine] of waits) {
+    assert.deepEqual(plan(theirs, mine), { values: { city: "Rome" }, held: ["servers", "active"], kept: [] }, JSON.stringify(theirs));
+    assert.deepEqual(planConfig(theirs, { values: mine, hasSecrets: true }, true).values.active, theirs.active, "agreed");
+  }
+  assert.deepEqual(plan(pick([n, a], { every: 30, mode: "dark", on: true }), pick([a], { every: 60, mode: "light", on: false })), { values: { every: 30, mode: "dark", on: true, city: "Rome" }, held: ["servers"], kept: [] });
+  assert.deepEqual(plan(pick([b, a], { active: 1 }), pick([a, b], { active: 0 })), { values: { servers: [b, a], active: 1, city: "Rome" }, held: [], kept: [] });
+  assert.deepEqual(planConfig(pick([n, a], { active: 1 }), { values: pick([a], { active: 0 }), hasSecrets: false }).held, []);
+});
+
+test("what picks an entry stays with a list of keys that is kept here", () => {
+  const mine = { accounts: [{ name: "w", token: "T1" }, { name: "h", token: "T2" }], active: 0 };
+  assert.deepEqual(planConfig({ accounts: [{ name: "h" }], active: 1 }, { values: mine, hasSecrets: false }), { values: { accounts: mine.accounts }, held: [], kept: ["accounts", "active"] });
+  const folders = { folders: [{ name: "x", path: "/Users/me/x" }], columns: 1, token: "T" };
+  assert.equal(planConfig({ folders: [{ name: "y" }], columns: 0 }, { values: folders, hasSecrets: false }).values.columns, 0);
+});

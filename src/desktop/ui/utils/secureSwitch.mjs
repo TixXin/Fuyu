@@ -1,16 +1,24 @@
 import { isBlank, isPlainObject, keyWords, looksSecret } from "./pluginConfigKeys.mjs";
 
-const STRONG = ["starttls", "tls", "ssl", "https", "insecure", "unsecure", "encryption", "encrypted", "encrypt", "unauthorized", "selfsigned", "plaintext", "cleartext"];
+const OPEN = ["insecure", "unsecure", "unencrypted", "selfsigned", "plaintext", "cleartext"];
+const STRONG = ["starttls", "tls", "ssl", "https", ...OPEN, "encryption", "encrypted", "encrypt", "unauthorized"];
 const CHECKS = ["secure", "security", "verification", "verify"];
 const CERTS = ["certificates", "certificate", "certs", "cert"];
-const PEERS = ["hostname", "host", "peer", "server", "connection"];
-const DOING = ["skip", "ignore", "disabled", "disable", "bypass", "allow", "accept", "trust", "strict", "require", "no", "check", "validate", "validation", "reject", "without", "unverified", "invalid", "unsafe"];
+const PEERS = ["hostname", "host", "peer", "server", "connection", "smtp", "imap", "pop3", "mqtt", "ftp", "ldap", "proxy", "websocket", "identity"];
+const LINKS = ["mail", "api"];
+const REFUSING = ["reject", "block", "deny", "disallow", "no", "disable", "verify", "check"];
+const SKIPPING = ["skip", "ignore", "bypass", "disabled", "without"];
+const PLAIN = ["http", "plain"];
+const PLAIN_USE = [...PLAIN, "use", "force", "allow", "accept"];
+const TRUSTED = [...PEERS, ...CERTS, "hosts", "servers", "trust", "all"];
+const DOING = [...SKIPPING, ...REFUSING, "allow", "accept", "trust", "strict", "require", "validate", "validation", "unverified", "invalid", "unsafe"];
 const FILLERS = ["use", "enabled", "enable", "force", "is", "mode", "errors", "error"];
 const SCHEMES = new Set(["protocol", "scheme", "transport"]);
-const REVERSED = new Set(["insecure", "unsecure", "unsafe", "skip", "ignore", "disable", "disabled", "bypass", "no", "without", "unverified", "invalid", "selfsigned", "plaintext", "cleartext"]);
+const BAD = [...OPEN, "unsafe", "unverified", "invalid"];
+const REVERSED = new Set([...BAD, ...SKIPPING, "disable", "no"]);
 const LENIENT = new Set(["allow", "accept", "trust"]);
 const LENIENT_ABOUT = new Set([...CERTS, "unauthorized", "http"]);
-const JOINED = [...STRONG, ...CHECKS, ...CERTS, ...PEERS, ...DOING, ...FILLERS].join("|");
+const JOINED = [...STRONG, ...CHECKS, ...CERTS, ...PEERS, ...LINKS, ...DOING, ...FILLERS, ...PLAIN, "all"].join("|");
 const COMPOUND = new RegExp(`^(?:${JOINED})+$`);
 const COMPOUND_PARTS = new RegExp(JOINED, "g");
 const SECURE_SCHEME = /^(?:https|wss|smtps|imaps|pop3s|ftps|sftp|mqtts|ldaps|tls|ssl)$/i;
@@ -18,30 +26,47 @@ const PLAIN_SCHEME = /^(?:http|ws|smtp|imap|pop3|ftp|mqtt|ldap|tcp|plain|plainte
 const ON_WORD = /^(?:true|on|yes|1)$/i;
 const OFF_WORD = /^(?:false|off|no|none|0|disabled?|never|insecure)$/i;
 const SWITCH = /^(?:enabled?|on|active)$/i;
-const PAIRS = { "self signed": "selfsigned", "plain text": "plaintext", "clear text": "cleartext", "check hostname": "verify", "match hostname": "verify" };
+const PAIRS = { "self signed": "selfsigned", "web socket": "websocket", "plain text": "plaintext", "clear text": "cleartext", "check hostname": "verify", "match hostname": "verify" };
 const ON = "true";
 const OFF = "false";
 const FLIPPED = { [ON]: OFF, [OFF]: ON };
 
 function wordsOf(name) {
   const words = keyWords(name).flatMap((word) => (COMPOUND.test(word) ? word.match(COMPOUND_PARTS) : [word]));
-  return [...words, ...words.slice(1).flatMap((word, at) => PAIRS[`${words[at]} ${word}`] ?? [])];
+  return words.flatMap((word, at) => [word, ...(PAIRS[`${word} ${words[at + 1]}`]?.split(" ") ?? [])]);
 }
 
 function namesGuard(words) {
   const has = (list) => words.some((word) => list.includes(word));
   if (has(STRONG)) return true;
   if (has(CERTS)) return has(CHECKS) || has(DOING);
+  if (has(["identity"]) && has(["check", "validate"])) return true;
+  if (has(LINKS) && has(["secure", "security"])) return true;
   return has(CHECKS) && (has(PEERS) || words.every((word) => [CHECKS, DOING, FILLERS].some((list) => list.includes(word))));
+}
+
+function turnsAway(words) {
+  const bad = words.findIndex((word) => BAD.includes(word));
+  const refusing = words.slice(0, Math.max(bad, 0)).filter((word) => REFUSING.includes(word));
+  return refusing.length % 2 === 1 && !words.some((word) => SKIPPING.includes(word));
+}
+
+function opensUp(words) {
+  const only = (list) => words.every((word) => list.includes(word));
+  if (words.includes("trust") && words.includes("all")) return only(TRUSTED);
+  return words.length > 1 && words.some((word) => PLAIN.includes(word)) && words.some((word) => !PLAIN.includes(word)) && only(PLAIN_USE);
 }
 
 function sideOf(name, inside) {
   const words = wordsOf(name);
   const has = (list) => words.some((word) => list.has(word));
-  const lenient = has(LENIENT) && has(LENIENT_ABOUT);
+  const lenient = opensUp(words) || (has(LENIENT) && has(LENIENT_ABOUT));
   if (!inside && !lenient && !namesGuard(words)) return has(SCHEMES) ? "scheme" : null;
+  if (turnsAway(words)) return "guard";
   return lenient || has(REVERSED) ? "reversed" : "guard";
 }
+
+const bareScheme = (value) => String(value).trim().replace(/:(?:\/\/)?$/, "");
 
 function plainState(value) {
   if (isBlank(value)) return null;
@@ -51,13 +76,14 @@ function plainState(value) {
   }
   if (Array.isArray(value)) return value.some(isPlainObject) ? ON : JSON.stringify(value);
   const text = String(value).trim();
-  if (ON_WORD.test(text) || SECURE_SCHEME.test(text)) return ON;
-  return OFF_WORD.test(text) || PLAIN_SCHEME.test(text) ? OFF : text;
+  const scheme = bareScheme(text);
+  if (ON_WORD.test(text) || SECURE_SCHEME.test(scheme)) return ON;
+  return OFF_WORD.test(text) || PLAIN_SCHEME.test(scheme) ? OFF : text;
 }
 
 function isWeaker(name, next, current, inside) {
   const side = sideOf(name, inside);
-  if (side === null) return SECURE_SCHEME.test(String(current)) && PLAIN_SCHEME.test(String(next));
+  if (side === null) return SECURE_SCHEME.test(bareScheme(current)) && PLAIN_SCHEME.test(bareScheme(next));
   const read = (value) => {
     const state = plainState(value);
     return side === "reversed" ? (FLIPPED[state] ?? state) : state;
@@ -69,7 +95,7 @@ function isWeaker(name, next, current, inside) {
 
 function mentions(value) {
   if (Array.isArray(value)) return value.some(mentions);
-  if (!isPlainObject(value)) return typeof value === "string" && SECURE_SCHEME.test(value);
+  if (!isPlainObject(value)) return typeof value === "string" && SECURE_SCHEME.test(bareScheme(value));
   return Object.entries(value).some(([key, inner]) => mentions(inner) || (!looksSecret(key) && sideOf(key, false) !== null));
 }
 

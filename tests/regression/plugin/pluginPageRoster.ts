@@ -146,6 +146,15 @@ export async function checkRoster({ check, click, settle, within, text }: Roster
   await click(failed()?.querySelector("[data-action='roster-retry']"));
   await settle(200);
   check(configCalls.length === retried && settings()?.querySelector("[data-roster='held']")?.textContent?.includes("https://mine.example → https://theirs.example"), "A retry does not move an address that was not listed when the user agreed; it is listed now");
+  await put([{ ...WEATHER, config: { gateway: "c.example", unit: "celsius" } }]);
+  await settle();
+  refusedFields.add("unit");
+  const together = configCalls.length;
+  await click(settings()?.querySelector("[data-action='roster-move-addresses']"));
+  await settle(200);
+  check(configCalls.length === together && failed()?.querySelector("[role='alert']")?.textContent?.includes(`disk full${text.nothingWritten}`), "Beside a key, a refused set with an address writes nothing, and the banner says why and what to do");
+  refusedFields.clear();
+  await click(failed()?.querySelector("[data-action='roster-close-failed']"));
   delete fields.gateway;
   await act(async () => { await windowServices.get(pluginConfigV1).reset({ id: "@fuyu/weather" }); });
   keyHolders.delete("@fuyu/weather");

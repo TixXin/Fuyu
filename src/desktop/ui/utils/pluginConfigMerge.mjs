@@ -310,6 +310,20 @@ export function addressMoves(before, after, besideKey) {
   return [...[...taken, ...left].filter((row) => !covered.has(row.key)), ...weaker];
 }
 
+function choicesIn(value) {
+  if (Array.isArray(value)) return [{ last: value.length, names: value.flatMap((item) => (isPlainObject(item) ? Object.values(identityOf(item)) : [item])) }];
+  return isPlainObject(value) ? [{ last: -1, names: Object.keys(value) }, ...Object.values(value).flatMap(choicesIn)] : [];
+}
+
+function choosers(values, current, left) {
+  const lists = left.flatMap(choicesIn);
+  const last = Math.max(-1, ...lists.map((list) => list.last));
+  const names = new Set(lists.flatMap((list) => list.names).filter((name) => ["string", "number"].includes(typeof name) && name !== "").map(String));
+  const picks = (value) => ["string", "number"].includes(typeof value) && names.has(String(value));
+  const counts = (value) => last >= 0 && Number.isInteger(value) && value >= -1 && value <= last;
+  return Object.keys(values).filter((field) => !same(values[field], current[field]) && (counts(values[field]) || picks(values[field]) || picks(current[field])));
+}
+
 export function planConfig(wanted, { values: current = {}, schema = null, localKeys = null, hasSecrets = true, ignoredKeys = [] } = {}, moveAddresses = false) {
   const declared = Array.isArray(localKeys) ? localKeys : declaredLocalKeys(schema);
   const { kept: incoming } = takeLocal(withoutSecrets(wanted), declared);
@@ -322,6 +336,14 @@ export function planConfig(wanted, { values: current = {}, schema = null, localK
     else if (!sameAsShared(value, current[key])) kept.add(key);
   }
   for (const field of takeBack(values, current, (next) => lostSecrets(next, current))) kept.add(field);
-  const held = moveAddresses ? [] : takeBack(values, current, (next) => [...movedAddresses(next, current, hasSecrets), ...lostSecrets(next, current)]);
+  const bothOf = (fields) => fields.flatMap((field) => [incoming[field], current[field]]);
+  const beside = Object.keys(incoming).filter((key) => [...kept].some((path) => path === key || path.startsWith(`${key}.`)) && (holdsSecret(current[key]) || addressesIn(current[key], key, true).length > 0));
+  if (hasSecrets || holdsSecret(current)) for (const field of choosers(values, current, bothOf(beside))) {
+    delete values[field];
+    kept.add(field);
+  }
+  const all = Object.keys(values);
+  const waiting = () => bothOf(all.filter((field) => !Object.hasOwn(values, field)));
+  const held = moveAddresses ? [] : takeBack(values, current, (next) => [...movedAddresses(next, current, hasSecrets), ...lostSecrets(next, current), ...choosers(values, current, waiting())]);
   return { values, held, kept: [...kept].sort() };
 }

@@ -202,6 +202,7 @@ export type SettingsPluginPageText = {
       setAgain: (detail: string) => string;
       held: (detail: string) => string;
       heldSecure: (detail: string) => string;
+      nothingWritten: string;
       noAddress: string;
       on: string;
       off: string;
@@ -657,6 +658,7 @@ export const zhCN: SettingsPluginPageText = {
       setAgain: (detail) => `这些要在这台电脑上重新设置：${detail}。`,
       held: (detail) => `这些插件在这台电脑上存着密钥，换设置时先保留本机的服务器地址：${detail}。地址也换掉的话，密钥会发往新地址。`,
       heldSecure: (detail) => `这些插件在这台电脑上存着密钥，换设置时先保留本机的加密设置：${detail}。换成那边的话，密钥可能不加密就发出去，或不再核对服务器的身份。`,
+      nothingWritten: "（为了不让密钥配错服务器，这次一个都没写；更新插件，或在插件设置里手动改）",
       noAddress: "（没填）",
       on: "开",
       off: "关",
@@ -1128,6 +1130,7 @@ export const en: SettingsPluginPageText = {
       setAgain: (detail) => `Set these again on this computer: ${detail}.`,
       held: (detail) => `These plugins have keys stored on this computer, so their server addresses here are kept: ${detail}. If you change the addresses too, the keys will be sent to the new ones.`,
       heldSecure: (detail) => `These plugins have keys stored on this computer, so their encryption settings here are kept: ${detail}. With the ones from over there, the keys may be sent unencrypted or without checking who the server is.`,
+      nothingWritten: " (none of these were written, so the key is not paired with the wrong server; update the plugin or change them in its settings)",
       noAddress: "(not set)",
       on: "on",
       off: "off",

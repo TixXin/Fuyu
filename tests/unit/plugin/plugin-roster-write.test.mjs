@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applyRosterConfig } from "../../../src/desktop/ui/windows/settings/pluginRosterModel.ts";
+import { applyRosterConfig, writeFailure } from "../../../src/desktop/ui/windows/settings/pluginRosterModel.ts";
 
 const weather = (config) => ({ id: "@fuyu/weather", source: "market", enabled: true, config });
 
@@ -55,6 +55,7 @@ test("without an address or without a key, the fields that can be written still 
   const beside = storedPlugin({ city: "Paris", unit: "c", token: "T" }, ["unit"]);
   const first = await applyRosterConfig(beside.clients, weather({ city: "Rome", unit: "f" }), false).catch((reason) => reason);
   assert.deepEqual([first.fields, beside.stored.values], [["unit"], { city: "Rome", unit: "c", token: "T" }]);
+  assert.equal(writeFailure(first, (reason) => reason.message, " (none)"), "unit: not accepted");
   const open = storedPlugin({ city: "Paris", server: "a.example", unit: "c" }, ["unit"]);
   const second = await applyRosterConfig(open.clients, weather({ city: "Rome", server: "b.example", unit: "f" }), false).catch((reason) => reason);
   assert.deepEqual([second.fields, open.stored.values], [["unit"], { city: "Rome", server: "b.example", unit: "c" }]);
@@ -66,4 +67,5 @@ test("addresses the user agreed to change are written together or not at all", a
   const error = await applyRosterConfig(plugin.clients, weather({ host: "b.example", port: 2, city: "Rome" }), false, true).catch((reason) => reason);
   assert.deepEqual(plugin.stored.values, values);
   assert.deepEqual(error.fields, ["host", "port", "city"]);
+  assert.equal(writeFailure(error, (reason) => reason.message, " (none)"), "host, port, city: not accepted (none)");
 });

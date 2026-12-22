@@ -8,7 +8,9 @@ const WEAKER = [
   ["tls", true, false], ["useTLS", true, false], ["use_ssl", "on", "off"], ["usessl", 1, 0], ["https", true, false], ["secure", true, false],
   ["verifyCertificate", true, false], ["rejectUnauthorized", true, false], ["strictSSL", true, false], ["sslVerify", "yes", "no"], ["checkHostname", true, false], ["verify", true, false], ["verifyPeer", true, false], ["verifyDisabled", false, true], ["verify_host", true, false], ["sslverifypeer", true, false], ["validateCertificates", true, false], ["secureConnection", true, false], ["requireSecure", true, false], ["encryption", "starttls", "none"],
   ["insecure", false, true], ["skipVerify", false, true], ["trustServerCertificate", false, true], ["skipTlsVerify", false, true], ["insecureSkipVerify", false, true], ["ignoreCertErrors", false, true], ["disableTls", false, true], ["allowSelfSigned", false, true], ["allowHttp", false, true], ["plainText", false, true], ["unsafeSsl", false, true],
-  ["sslmode", "verify-full", "require"], ["sslmode", "require", "disable"], ["protocol", "https", "http"], ["scheme", "wss", "ws"], ["mode", "https", "http"],
+  ...["rejectInsecure", "rejectInvalidCerts", "rejectSelfSigned", "blockInsecure", "disallowInsecure", "noInsecure", "rejectPlaintext", "verifySelfSigned", "disableInsecure", "denyUnverifiedCerts", "smtpSecure", "imapSecure", "mqttSecure", "proxySecure", "apiSecure", "mailSecure", "webSocketSecure", "secureSmtp", "checkServerIdentity"].map((key) => [key, true, false]),
+  ...["useHttp", "forceHttp", "allowPlain", "allowUnencrypted", "unencrypted", "trustAll", "trustAllCerts", "trustAllHosts", "allowInsecure", "acceptInvalidCerts", "ignoreSelfSigned", "skipVerifySelfSigned", "disableRejectInsecure", "noVerify", "noTls"].map((key) => [key, false, true]),
+  ["sslmode", "verify-full", "require"], ["sslmode", "require", "disable"], ["protocol", "https", "http"], ["scheme", "wss", "ws"], ["mode", "https", "http"], ["protocol", "https:", "http:"], ["scheme", "wss:", "ws"], ["mode", "https:", "http:"],
   ["tls", { enabled: true }, { enabled: false }], ["tls", { verify: true }, { verify: false }], ["tls", true, { enabled: false }], ["tls", { minVersion: "1.3" }, { minVersion: "1.0" }],
 ];
 
@@ -45,8 +47,8 @@ test("encryption is compared entry by entry, not by position", () => {
 });
 
 test("ordinary switches and words are not taken for encryption", () => {
-  const plain = { enabled: true, notify: true, crossline: true, subtitles: true, concert: true, mode: "dark", httpTimeout: 30, concise: true, secureless: true, protocol: "openai", verifyEmail: true, secureInput: true, autoVerify: true, certificateName: "a", certificate: "a", certName: "a", securityQuestion: "a" };
-  const other = { enabled: false, notify: false, crossline: false, subtitles: false, concert: false, mode: "light", httpTimeout: 60, concise: false, secureless: false, protocol: "anthropic", verifyEmail: false, secureInput: false, autoVerify: false, certificateName: "b", certificate: "b", certName: "b", securityQuestion: "b" };
+  const plain = { enabled: true, notify: true, crossline: true, subtitles: true, concert: true, mode: "dark", httpTimeout: 30, concise: true, secureless: true, protocol: "openai", verifyEmail: true, secureInput: true, autoVerify: true, certificateName: "a", certificate: "a", certName: "a", securityQuestion: "a", verifyMail: true, apiEnabled: true, useHttp2: true, useProxy: true, rejectInvalid: true, blockAds: true, allowAll: true, trustLevel: 1, protocol2: "openai:" };
+  const other = { enabled: false, notify: false, crossline: false, subtitles: false, concert: false, mode: "light", httpTimeout: 60, concise: false, secureless: false, protocol: "anthropic", verifyEmail: false, secureInput: false, autoVerify: false, certificateName: "b", certificate: "b", certName: "b", securityQuestion: "b", verifyMail: false, apiEnabled: false, useHttp2: false, useProxy: false, rejectInvalid: false, blockAds: false, allowAll: false, trustLevel: 2, protocol2: "anthropic:" };
   assert.deepEqual(planConfig(other, withKey(plain)), { values: other, held: [], kept: [] });
 });
 

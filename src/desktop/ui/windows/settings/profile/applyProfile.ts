@@ -37,7 +37,8 @@ export async function applyProfilePlan(
   catalog: MarketCatalogSnapshot | null,
   describe: (error: unknown) => string,
   progress: (done: number) => void,
-  movedAddresses: ReadonlySet<string> = new Set(),
+  movedAddresses: ReadonlySet<string>,
+  nothingWritten: string,
 ): Promise<ApplyOutcome> {
   const outcome: ApplyOutcome = { review: [], unavailable: [], kept: [], failed: [] };
   let done = 0;
@@ -49,7 +50,7 @@ export async function applyProfilePlan(
       await run();
     } catch (error) {
       if (error instanceof RosterWriteError) noteHeld(label, error.held);
-      outcome.failed.push(`${label}: ${writeFailure(error, describe)}`);
+      outcome.failed.push(`${label}: ${writeFailure(error, describe, nothingWritten)}`);
     }
     done += 1;
     progress(done);

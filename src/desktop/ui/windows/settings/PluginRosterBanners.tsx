@@ -55,7 +55,7 @@ export function PluginRosterBanners({ onOpenMarket }: { onOpenMarket?: (name: st
       for (const [index, item] of ready.entries()) {
         setBusy({ kind: "install", done: index, total: ready.length });
         await installRosterItem(clients, item).catch((error: unknown) => {
-          failed.push(`${titleOf(item.id)}: ${writeFailure(error, errorText)}`);
+          failed.push(`${titleOf(item.id)}: ${writeFailure(error, errorText, text.nothingWritten)}`);
           if (error instanceof RosterWriteError) unwritten.push(item);
         });
       }
@@ -89,7 +89,7 @@ export function PluginRosterBanners({ onOpenMarket }: { onOpenMarket?: (name: st
           if (left.length === 0 || shown) applied.push(item);
         },
         (error: unknown) => {
-          failed.push(`${titleOf(item.id)}: ${writeFailure(error, errorText)}`);
+          failed.push(`${titleOf(item.id)}: ${writeFailure(error, errorText, text.nothingWritten)}`);
           unwritten.push(item);
         },
       );
