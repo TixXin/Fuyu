@@ -226,6 +226,10 @@ mod tests {
     }
 
     fn fixture() -> Fixture {
+        fixture_with(|| {})
+    }
+
+    fn fixture_with(before_start: impl Fn() + Send + Sync + 'static) -> Fixture {
         let reading = Arc::new(Mutex::new(using("")));
         let reads = Arc::new(AtomicUsize::new(0));
         let sent = Arc::new(Mutex::new(Vec::new()));
@@ -237,7 +241,10 @@ mod tests {
                     reading.lock().unwrap().clone()
                 })
             },
-            make_waiter: Arc::new(|| Box::new(PollWaiter::new())),
+            make_waiter: Arc::new(move || {
+                before_start();
+                Box::new(PollWaiter::new())
+            }),
             safety_recheck: Duration::from_secs(3600),
         };
         let watcher = Watcher::new(source, {
@@ -287,15 +294,32 @@ mod tests {
         fixture.watcher.subscribe("main");
         fixture.watcher.subscribe("main");
         fixture.watcher.subscribe("other");
-        assert!(eventually(|| fixture.watcher.is_running()));
+        assert!(eventually(|| fixture.sent.lock().unwrap().len() == 1));
         fixture.watcher.unsubscribe("main");
-        thread::sleep(Duration::from_millis(50));
-        assert!(fixture.watcher.is_running());
+        let reads = fixture.reads.load(Ordering::SeqCst);
+        fixture.watcher.wake();
+        assert!(eventually(|| fixture.reads.load(Ordering::SeqCst) > reads));
         fixture.watcher.unsubscribe("other");
         assert!(eventually(|| !fixture.watcher.is_running()));
         fixture.watcher.subscribe("main");
         assert!(eventually(|| fixture.sent.lock().unwrap().len() == 2));
         fixture.watcher.shutdown();
         assert!(eventually(|| !fixture.watcher.is_running()));
+    }
+
+    #[test]
+    fn a_thread_whose_subscribers_left_before_it_started_reads_nothing_and_the_next_one_still_reports() {
+        let (start, started) = std::sync::mpsc::channel();
+        let started = Mutex::new(started);
+        let fixture = fixture_with(move || started.lock().unwrap().recv().unwrap());
+        fixture.watcher.subscribe("main");
+        fixture.watcher.unsubscribe("main");
+        start.send(()).unwrap();
+        assert!(eventually(|| !fixture.watcher.is_running()));
+        assert_eq!(fixture.reads.load(Ordering::SeqCst), 0);
+        fixture.watcher.subscribe("main");
+        start.send(()).unwrap();
+        assert!(eventually(|| *fixture.sent.lock().unwrap() == [using("")]));
+        fixture.watcher.shutdown();
     }
 }
