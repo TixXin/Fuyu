@@ -9,6 +9,7 @@ import { playbackPosition } from "./lyrics/lrc";
 import { alignClock, clockPosition, hasTimeline, holdIntentTimeline, keepIslandTimeline, NO_CLOCK, settleClockAt, startClockAt, type TrackClock } from "./trackClock";
 import { useMediaSessionChanges } from "./useMediaSessionChanges";
 import { pickEffectiveMediaTarget } from "./sourcePriority";
+import { createRefreshQueue } from "./refreshQueue.ts";
 import { useMusicSourcePriority } from "./useMusicSourcePriority";
 
 const FALLBACK_POLL_MS = 60_000;
@@ -24,10 +25,8 @@ export function useMediaState(enabled = true) {
   const mediaStateRef = useRef(mediaState);
   mediaStateRef.current = mediaState;
   const mediaTargetRef = useRef<string | null>(null);
-  const isRefreshingMediaState = useRef(false);
   const isRunningMediaCommand = useRef(false);
   const trackClock = useRef<TrackClock>(NO_CLOCK);
-  const pendingChanges = useRef<MediaSessionChange[]>([]);
   const mediaPlaybackIntent = useRef<{
     status: MediaPlaybackStatus;
     expiresAt: number;
@@ -36,14 +35,7 @@ export function useMediaState(enabled = true) {
   const { musicSourcePriority, reorderMusicSource, removeMusicSource } =
     useMusicSourcePriority(mediaState.sessions);
 
-  const refreshMediaState = useCallback(async function refresh(change?: MediaSessionChange): Promise<void> {
-    if (isRefreshingMediaState.current) {
-      if (change) pendingChanges.current.push(change);
-      return;
-    }
-
-    isRefreshingMediaState.current = true;
-
+  const [refreshMediaState] = useState(() => createRefreshQueue<MediaSessionChange>(async (change) => {
     try {
       const nextMediaState = await getMediaState(
         mediaTargetRef.current ?? undefined,
@@ -100,12 +92,8 @@ export function useMediaState(enabled = true) {
       console.error("Failed to read media state", error);
       audioPeakStore.set(0);
       setMediaState(DEFAULT_MEDIA_STATE);
-    } finally {
-      isRefreshingMediaState.current = false;
-      const next = pendingChanges.current.shift();
-      if (next) void refresh(next);
     }
-  }, []);
+  }));
 
   const runMediaCommand = useCallback(
     async (command: MediaCommand) => {
