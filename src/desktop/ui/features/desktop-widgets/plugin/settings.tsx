@@ -42,6 +42,7 @@ import {
   useDesktopWidgetsSettings,
 } from "../storage";
 import { starterDesktopWidgetsFromManifest } from "../manifestCatalog";
+import { switchDesktopWidgets } from "../switchDesktopWidgets";
 import type {
   DesktopMonitorInfo,
   DesktopWidgetsStatus,
@@ -160,8 +161,7 @@ function DesktopWidgetsSettingsSection({ onOpenDesktopWidgetMarket }: { onOpenDe
   };
 
   const handleToggleEnabled = (enabled: boolean) => {
-    const next = save((current) => ({ ...(enabled ? placeStarterWidgets(current, monitors) : current), enabled }));
-    syncWindow(next);
+    void switchDesktopWidgets(save, enabled, monitors).then(syncWindow);
   };
 
   const handleSelectMonitor = (value: string) => {
@@ -195,8 +195,10 @@ function DesktopWidgetsSettingsSection({ onOpenDesktopWidgetMarket }: { onOpenDe
   };
 
   const handleResetLayout = () => {
-    save((current) => resetDesktopWidgetLayout(current, undefined, undefined, monitors));
-    flashReset(true);
+    void listDesktopWidgetMonitors().catch(() => monitors).then((displays) => {
+      save((current) => resetDesktopWidgetLayout(current, undefined, undefined, displays));
+      flashReset(true);
+    });
   };
 
   return (
@@ -326,11 +328,9 @@ function DesktopFormsWidgetsRow() {
       description={widgets.enabled && widgets.widgets.length === 0 ? text.widgetsEmpty : undefined}
       checked={widgets.enabled}
       onChange={(enabled) => {
-        saveWidgets((current) => ({ ...current, enabled }));
-        void listDesktopWidgetMonitors().catch(() => []).then((monitors) => {
-          const next = saveWidgets((current) => (enabled ? placeStarterWidgets(current, monitors) : current));
-          return setDesktopWidgetsEnabled(next.enabled && next.widgets.length > 0, next.monitorKey, requestedMonitorKeys(next));
-        }).catch(() => undefined);
+        void switchDesktopWidgets(saveWidgets, enabled)
+          .then((next) => setDesktopWidgetsEnabled(next.enabled && next.widgets.length > 0, next.monitorKey, requestedMonitorKeys(next)))
+          .catch(() => undefined);
       }}
     />
   );
@@ -361,7 +361,8 @@ export function registerDesktopWidgetsSettingsBridge(): () => void {
       void wakePluginClient(pluginId, "desktop");
       void Promise.all([listDesktopWidgetMonitors().catch(() => []), askPluginDesktopWidgets().catch(() => [])])
         .then(([monitors, registered]) => {
-          const current = loadDesktopWidgetsSettings();
+          const stored = loadDesktopWidgetsSettings();
+          const current = stored.enabled ? stored : placeStarterWidgets(stored, monitors);
           const placed = current.widgets.some((item) => pluginIdOf(item) === pluginId)
             ? { ...current, widgets: settlePluginWidgetIds(current.widgets, registered) }
             : toggleDesktopWidget(current, firstWidgetIdOf(pluginId, registered), true, undefined, undefined, pluginId, monitors);

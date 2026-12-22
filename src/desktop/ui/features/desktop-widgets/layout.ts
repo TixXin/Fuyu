@@ -300,7 +300,9 @@ export function placeStarterWidgets(settings: DesktopWidgetsSettings, monitors: 
         && item.width === undefined && item.height === undefined && !item.monitorKey;
     });
   const canvas = untouched ? monitorCanvas(null, settings.monitorKey, monitors) : null;
-  return canvas ? { ...settings, widgets: defaultDesktopWidgetItems(canvas.width, canvas.height) } : settings;
+  const placed = canvas ? defaultDesktopWidgetItems(canvas.width, canvas.height) : starters;
+  if (!untouched || placed.every((item, index) => item.x === starters[index].x && item.y === starters[index].y)) return settings;
+  return { ...settings, widgets: settings.widgets.map((item, index) => ({ ...item, x: placed[index].x, y: placed[index].y })) };
 }
 
 export function resetDesktopWidgetLayout(

@@ -66,10 +66,10 @@ test("stagePointFromClient keeps drag deltas invariant when canvas frame expands
 });
 
 test("resolveResizeStageOffset aligns stage from pending frame without window.screenX drift", () => {
-  assert.deepEqual(resolveResizeStageOffset({ x: 0, y: 0, width: 1707, height: 1027 }, 1707, 1027), { left: -0, top: -0 });
-  assert.deepEqual(resolveResizeStageOffset({ x: 304, y: 204, width: 512, height: 368 }, 513, 367), { left: -304, top: -204 });
-  assert.equal(resolveResizeStageOffset({ x: 0, y: 0, width: 1707, height: 1027 }, 512, 368), null);
-  assert.equal(resolveResizeStageOffset(null, 1707, 1027), null);
+  assert.deepEqual(resolveResizeStageOffset({ x: 0, y: 0, width: 1707, height: 1027 }, 1707, 1027, 1), { left: -0, top: -0 });
+  assert.deepEqual(resolveResizeStageOffset({ x: 304, y: 204, width: 512, height: 368 }, 513, 367, 1), { left: -304, top: -204 });
+  assert.equal(resolveResizeStageOffset({ x: 0, y: 0, width: 1707, height: 1027 }, 512, 368, 1), null);
+  assert.equal(resolveResizeStageOffset(null, 1707, 1027, 1), null);
 });
 
 test("the stage keeps to whole device pixels after a resize at any display scaling", () => {

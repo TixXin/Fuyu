@@ -54,6 +54,15 @@ test("starter widgets that were never moved go to the right edge, and moved ones
   assert.equal(placeStarterWidgets(moved, monitors), moved);
 });
 
+test("moving the starter widgets to the edge keeps everything else that was set on them", () => {
+  const custom = defaultDesktopWidgetItems().map((item, index) => ({ ...item, appearance: { material: "liquid-glass", opacity: 60 }, config: { list: index }, ...(index === 1 ? { hidden: true } : {}) }));
+  const settings = withWidgets(custom);
+  const placed = placeStarterWidgets(settings, monitors).widgets;
+  assert.deepEqual(placed.map((item) => item.x), [1568, 1568]);
+  assert.deepEqual(placed.map(({ x: _x, y: _y, ...rest }) => rest), custom.map(({ x: _x, y: _y, ...rest }) => rest));
+  assert.equal(placeStarterWidgets(settings, [{ ...main, workWidth: 1280, workHeight: 688 }]), settings);
+});
+
 test("a card brought to another display makes way for the cards already there", () => {
   const resident = { id: "weather", size: "m", x: 64, y: 64, monitorKey: second.key };
   const settings = withWidgets([{ id: "todos", size: "m", x: 64, y: 64, monitorKey: main.key }, resident]);

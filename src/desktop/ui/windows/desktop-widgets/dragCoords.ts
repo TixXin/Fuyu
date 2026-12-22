@@ -48,7 +48,7 @@ export function resolveResizeStageOffset(
   pending: CanvasFrame | null,
   innerWidth: number,
   innerHeight: number,
-  pixelRatio = 1,
+  pixelRatio: number,
 ): { left: number; top: number } | null {
   if (!pending) return null;
   if (Math.abs(innerWidth - pending.width) > 2 || Math.abs(innerHeight - pending.height) > 2) {
