@@ -5,6 +5,7 @@ import { apply as applyHistory } from "../../../plugins/v3/official/agent-histor
 import { METHODS, cutoffDay } from "../../../plugins/v3/official/agent-history/src/model.ts";
 import { listView, parseBookmarks } from "../../../plugins/v3/official/bookmarks/src/model.ts";
 import { normalizeConfig } from "../../../plugins/v3/official/image-host/src/model.ts";
+import { textFor, failureText } from "../../../plugins/v3/official/image-host/src/text.ts";
 import { errorInfo, putObject } from "../../../plugins/v3/official/image-host/src/upload.ts";
 import { runOfficialHost, settled } from "./officialHostHarness.mjs";
 
@@ -87,3 +88,10 @@ test("agent history: the day limit counts calendar days across a clock change", 
 const config = normalizeConfig({ endpoint: "https://s3.example.com", bucket: "shots", region: "auto" });
 const put = (response, keys = { accessKeyId: "AK", secretAccessKey: "SK" }) =>
   putObject(async () => response, { config, keys, key: "a.png", body: new Uint8Array([1]), now: new Date(NOON) }).then(() => null, errorInfo);
+
+test("image host: a clock that is off is named as the reason", async () => {
+  const info = await put({ ok: false, status: 403, text: async () => "<Error><Code>RequestTimeTooSkewed</Code></Error>" });
+  assert.equal(info.reason, "clock");
+  assert.match(failureText(info, textFor("zh-CN")), /时间/);
+  assert.match(failureText(info, textFor("en")), /clock/);
+});
