@@ -22,7 +22,7 @@ async function until(check, ms = 5000) {
   return check();
 }
 
-async function open(saved, { failures = 0, code = -32000 } = {}) {
+async function open(saved, { failures = 0, code = -32000, silent = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "timer-ringing-"));
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, "plugins.yml"), "[]\n");
@@ -38,18 +38,19 @@ async function open(saved, { failures = 0, code = -32000 } = {}) {
   createInterface({ input: fromHost }).on("line", (line) => {
     const { id, method, params } = JSON.parse(line);
     if (method === "timers.ringing") told.push(params);
-    if (id === undefined) return;
+    if (id === undefined || (silent && method === "timers.ringing")) return;
     if (method === "timers.ringing" && left > 0) {
       left -= 1;
       write({ id, error: { code, message: "the kernel is busy" } });
     } else write({ id, result: null });
   });
-  const host = await startHost({ dir, builtins: BUILTINS, rpc: connect({ input: toHost, write: (text) => fromHost.write(text) }) });
+  const logged = [];
+  const host = await startHost({ dir, builtins: BUILTINS, onLog: (entry) => logged.push(JSON.stringify(entry)), rpc: connect({ input: toHost, write: (text) => fromHost.write(text) }) });
   cleanup.push(() => host.stop());
   await host.settle();
   const call = (method, params) => host.serviceHub.windowCall("service.call", { service: "timers/v1", method, params }, "main");
   const waiting = () => host.status().find((plugin) => plugin.id === "timer").usage.timers;
-  return { told, call, waiting, act: (id, action) => write({ method: "event", params: { name: "timers.acted", data: { id, action } } }) };
+  return { told, call, waiting, host, warned: () => logged, act: (id, action) => write({ method: "event", params: { name: "timers.acted", data: { id, action } } }) };
 }
 
 test("the kernel hears a countdown ring once, and when it stops ringing", async () => {
@@ -108,9 +109,17 @@ test("a ring closed before it is told again is not brought back", async () => {
 });
 
 test("a kernel that does not know the call is not asked over and over", async () => {
-  const { told, call, waiting } = await open(undefined, { failures: 1, code: -32601 });
+  const { told, call, waiting } = await open(undefined, { failures: 1, code: "no-method" });
   await call("start", { kind: "countdown", durationMs: 1000 });
   assert.ok(await until(() => told.length === 1));
   await new Promise((resolve) => setTimeout(resolve, 100));
   assert.equal(waiting(), 0);
+});
+
+test("a call cut off because the timer stopped is not reported as a failure to try again", async () => {
+  const { told, call, host, warned } = await open(undefined, { silent: true });
+  await call("start", { kind: "countdown", durationMs: 1000 });
+  assert.ok(await until(() => told.length === 1));
+  await host.stop();
+  assert.deepEqual(warned().filter((line) => line.includes("trying again")), []);
 });

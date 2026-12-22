@@ -14,7 +14,7 @@ export const name = "timer";
 export const inject = { island: { required: false } };
 export const RECHECK_MS = 60_000;
 const RETELL_MS = [1000, 5000, 30_000, 60_000];
-const FINAL_CODES = new Set(["peer-gone", "forbidden", "bad-params", -32601]);
+const FINAL_CODES = new Set(["peer-gone", "forbidden", "bad-params", "no-method", "inactive"]);
 
 function islandOf(ctx) {
   const island = ctx.island;
@@ -103,8 +103,8 @@ export function apply(ctx) {
   function schedule() {
     if (alarm) void alarm();
     alarm = null;
-    const wait = nextDueIn(timers, Date.now());
-    if (wait !== null) alarm = ctx.setTimeout(ring, Math.min(RECHECK_MS, wait));
+    if (!timers.some((timer) => timer.runningSince !== null && !timer.alerted)) return;
+    alarm = ctx.setTimeout(ring, Math.min(RECHECK_MS, nextDueIn(timers, Date.now()) ?? RECHECK_MS));
   }
 
   function ring() {
@@ -198,6 +198,7 @@ export function apply(ctx) {
     else commit(removeTimer(timers, { id: timer.id }), now);
   });
 
+  if (timers !== loaded.timers) save();
   tellKernel(false);
   schedule();
 }
