@@ -55,19 +55,20 @@ pub(crate) fn set_brightness_value(level: f32) -> bool {
     }
 }
 
-fn change_volume(level: f32, set: impl FnOnce(f32) -> bool, muted: impl FnOnce() -> bool, unmute: impl FnOnce() -> bool) -> bool {
-    if !level.is_finite() || !set(level.clamp(0.0, 1.0)) {
+fn change_volume(level: f32, before: Option<(u32, bool)>, set: impl FnOnce(f32) -> bool, unmute: impl FnOnce() -> bool) -> bool {
+    let level = level.clamp(0.0, 1.0);
+    if !level.is_finite() || !set(level) {
         return false;
     }
-    if level > 0.0 && muted() && !unmute() {
+    let percent = (level * 100.0).round() as u32;
+    if before.is_some_and(|(earlier, muted)| muted && percent > earlier) && !unmute() {
         eprintln!("the volume went up but the sound could not be unmuted");
     }
     true
 }
 
 pub(crate) fn set_volume_value(level: f32) -> bool {
-    let muted = || read_volume_now().is_some_and(|(_, muted)| muted);
-    if change_volume(level, set_volume_now, muted, || set_muted_now(false)) {
+    if change_volume(level, read_volume_now(), set_volume_now, || set_muted_now(false)) {
         crate::plugin_kernel::system_control::notify_change("levels");
         true
     } else {
@@ -232,19 +233,25 @@ mod tests {
 
     #[test]
     fn turning_the_volume_up_unmutes_only_when_it_was_muted() {
-        let turn = |level: f32, works: bool, muted: bool| {
+        let turn = |level: f32, works: bool, before: Option<(u32, bool)>| {
             let unmuted = Cell::new(false);
-            let changed = change_volume(level, |_| works, || muted, || {
+            let changed = change_volume(level, before, |_| works, || {
                 unmuted.set(true);
                 true
             });
             (changed, unmuted.get())
         };
-        assert_eq!(turn(0.4, true, true), (true, true));
-        assert_eq!(turn(0.4, true, false), (true, false));
-        assert_eq!(turn(0.0, true, true), (true, false));
-        assert_eq!(turn(0.4, false, true), (false, false));
-        assert_eq!(turn(f32::NAN, true, true), (false, false));
+        let muted_at = |percent: u32| Some((percent, true));
+        assert_eq!(turn(0.55, true, muted_at(50)), (true, true));
+        assert_eq!(turn(0.55, true, Some((50, false))), (true, false));
+        assert_eq!(turn(0.55, false, muted_at(50)), (false, false));
+        assert_eq!(turn(0.45, true, muted_at(50)), (true, false), "turned down");
+        assert_eq!(turn(0.5, true, muted_at(50)), (true, false), "unchanged");
+        assert_eq!(turn(0.07, true, muted_at(7)), (true, false), "unchanged after rounding");
+        assert_eq!(turn(0.0, true, muted_at(50)), (true, false));
+        assert_eq!(turn(1.4, true, muted_at(100)), (true, false), "already at the top");
+        assert_eq!(turn(0.55, true, None), (true, false), "the level before is unknown");
+        assert_eq!(turn(f32::NAN, true, muted_at(50)), (false, false));
     }
 
     #[test]
