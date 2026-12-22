@@ -1,6 +1,6 @@
 use serde_json::{Map, Value};
 
-use super::timeline_clock::Published;
+use super::timeline_clock::{Published, MAX_BACKSTEP_MS};
 
 #[derive(Debug, Clone, Default)]
 pub(super) struct Snapshot {
@@ -13,6 +13,7 @@ pub(super) enum Change {
     Track,
     Playback,
     Artwork,
+    Position,
     Other,
 }
 
@@ -45,12 +46,22 @@ pub(super) fn merge(current: &mut Map<String, Value>, line: &str) -> Option<Chan
     })
 }
 
+fn position_now(snapshot: &Snapshot, now_ms: i64) -> i64 {
+    let info = &snapshot.info;
+    let running = info.get("playing").and_then(Value::as_bool) == Some(true) && number(info, "playbackRate") != Some(0.0);
+    published(info, snapshot.received_ms).projected(running, now_ms)
+}
+
 pub(super) fn receive(snapshot: &mut Snapshot, line: &str, now_ms: i64) -> Option<Change> {
     let elapsed = |info: &Map<String, Value>| (info.get("elapsedTime").cloned(), info.get("elapsedTimeMicros").cloned());
     let before = elapsed(&snapshot.info);
+    let expected = position_now(snapshot, now_ms);
     let change = merge(&mut snapshot.info, line)?;
     if change == Change::Track || before != elapsed(&snapshot.info) || snapshot.received_ms == 0 {
         snapshot.received_ms = now_ms;
+    }
+    if change == Change::Other && (position_now(snapshot, now_ms) - expected).abs() > MAX_BACKSTEP_MS {
+        return Some(Change::Position);
     }
     Some(change)
 }
@@ -158,5 +169,36 @@ mod tests {
         assert_eq!(sample(&snapshot, start + 22_000), 33_000);
         receive(&mut snapshot, r#"{"type":"data","diff":true,"payload":{"elapsedTime":100}}"#, start + 23_000);
         assert_eq!(sample(&snapshot, start + 24_000), 102_000);
+    }
+
+    #[test]
+    fn a_seek_in_the_player_is_reported_and_normal_playback_is_not() {
+        let start = 1_794_592_353_000_i64;
+        let mut snapshot = Snapshot::default();
+        let mut at = |line: String, after_ms: i64| receive(&mut snapshot, &line, start + after_ms);
+        let diff = |payload: String| format!(r#"{{"type":"data","diff":true,"payload":{payload}}}"#);
+        let position = |seconds: f64, after_ms: i64| diff(format!(r#"{{"elapsedTime":{seconds},"timestampEpochMicros":{}}}"#, (start + after_ms) * 1000));
+        let full = format!(r#"{{"type":"data","diff":false,"payload":{{"title":"A","playing":true,"playbackRate":1,"elapsedTime":10,"duration":600,"timestampEpochMicros":{}}}}}"#, start * 1000);
+        at(full, 0);
+        assert_eq!(at(position(15.0, 5_000), 5_000), Some(Change::Other));
+        assert_eq!(at(position(20.9, 10_000), 10_200), Some(Change::Other));
+        assert_ne!(at(position(90.0, 11_000), 11_000), Some(Change::Other));
+        assert_ne!(at(position(5.0, 12_000), 12_000), Some(Change::Other));
+        assert_ne!(at(position(0.0, 40_000), 40_000), Some(Change::Other));
+        at(diff(r#"{"playing":false}"#.to_string()), 41_000);
+        assert_eq!(at(position(1.0, 42_000), 42_000), Some(Change::Other));
+        assert_ne!(at(position(300.0, 43_000), 43_000), Some(Change::Other));
+        assert_eq!(at(diff(r#"{"prohibitsSkip":true}"#.to_string()), 90_000), Some(Change::Other));
+    }
+
+    #[test]
+    fn a_seek_without_a_timestamp_is_measured_from_when_the_position_arrived() {
+        let mut snapshot = Snapshot::default();
+        let full = r#"{"type":"data","diff":false,"payload":{"title":"A","playing":true,"playbackRate":2,"elapsedTime":10,"duration":600}}"#;
+        receive(&mut snapshot, full, 1_000);
+        let diff = |seconds: u32| format!(r#"{{"type":"data","diff":true,"payload":{{"elapsedTime":{seconds}}}}}"#);
+        assert_eq!(receive(&mut snapshot, &diff(20), 6_000), Some(Change::Other));
+        assert_ne!(receive(&mut snapshot, &diff(5), 16_000), Some(Change::Other));
+        assert_ne!(receive(&mut snapshot, &diff(200), 17_000), Some(Change::Other));
     }
 }

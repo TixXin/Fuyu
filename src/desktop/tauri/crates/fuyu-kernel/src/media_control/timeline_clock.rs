@@ -34,7 +34,7 @@ impl Published {
         }
     }
 
-    fn projected(&self, playing: bool, now_ms: i64) -> i64 {
+    pub fn projected(&self, playing: bool, now_ms: i64) -> i64 {
         let since = match self.updated_ms {
             Some(updated) if playing => (now_ms - updated).max(0),
             _ => 0,
