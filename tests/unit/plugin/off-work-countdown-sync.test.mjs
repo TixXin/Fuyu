@@ -53,6 +53,26 @@ test("a year whose holidays are not announced yet is asked for again the next da
   assert.equal(isYearCacheFresh(store(announced, 31 * DAY), 2027, now), false);
 });
 
+test("turning the plugin off while holidays are loading leaves no failed work behind", async (t) => {
+  const stray = [];
+  const note = (reason) => stray.push(reason);
+  process.on("unhandledRejection", note);
+  t.after(() => process.off("unhandledRejection", note));
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const host = await createTestHost({ plugin, config: { useHolidays: false }, fetch: () => gate.then(offline) });
+  t.after(() => host.stop());
+  await host.call(METHODS.setSettings, { useHolidays: true });
+  const disabling = host.disable();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  release();
+  await disabling;
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepEqual(stray, []);
+});
+
 test("the lunch break can be moved one field at a time to fit a later shift", () => {
   const late = normalizeSettings({ workStart: "13:00", workEnd: "22:00" });
   const started = normalizeSettings({ lunchStart: "17:00" }, late);

@@ -97,7 +97,7 @@ export function apply(ctx: Context) {
   let disposed = false;
   const disposeController = new AbortController();
 
-  (ctx as unknown as { on?: (event: string, fn: () => void) => void }).on?.("dispose", () => {
+  (ctx as unknown as { effect: (run: () => () => void) => void }).effect(() => () => {
     disposed = true;
     disposeController.abort();
     cancelRetry?.();
