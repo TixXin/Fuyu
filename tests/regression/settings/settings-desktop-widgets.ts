@@ -1,5 +1,8 @@
-import { act } from "react";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { saveDesktopWidgetsSettings } from "../../../src/desktop/ui/features/desktop-widgets/storage";
 import { DESKTOP_WIDGETS_STORAGE_KEY, type DesktopWidgetsSettings } from "../../../src/desktop/ui/features/desktop-widgets/types";
+import { useDesktopWidgetsBridge } from "../../../src/desktop/ui/features/plugin-kernel/desktopWidgetsBridge";
 import type { SettingsCategory } from "../../../src/desktop/ui/windows/settings/categories";
 import { until } from "../shared/pollUntil";
 import { desktopWidgetsCalls } from "../shared/settingsMocks";
@@ -66,6 +69,32 @@ export async function checkDesktopWidgetsSettings(
       storedDesktopWidgets().widgets.some((item) => item.id === "weather"),
       "Toggling a starter widget adds it to fuyu-desktop-widgets",
     );
+
+    const switchOnWeather = async (widgets: DesktopWidgetsSettings["widgets"]) => {
+      await act(async () => { saveDesktopWidgetsSettings({ ...storedDesktopWidgets(), monitorKey: null, widgets }); });
+      await act(async () => { rowInGroup("天气")!.querySelector<HTMLInputElement>("input[type='checkbox']")!.click(); });
+    };
+    await switchOnWeather([]);
+    const added = storedDesktopWidgets().widgets.find((item) => item.id === "weather")!;
+    const occupied: DesktopWidgetsSettings["widgets"] = [{ id: "todos", size: added.size, x: added.x, y: added.y, monitorKey: "0,0:1920x1080" }];
+    const placedApart = () => {
+      const weather = storedDesktopWidgets().widgets.find((item) => item.id === "weather");
+      return Boolean(weather) && (weather!.x !== added.x || weather!.y !== added.y);
+    };
+    await switchOnWeather(occupied);
+    check(placedApart(), "A widget switched on in settings is not placed on top of one already on the main display");
+    await act(async () => { saveDesktopWidgetsSettings({ ...storedDesktopWidgets(), widgets: occupied }); });
+    const probe = createRoot(document.createElement("div"));
+    let pin: ((widgetId: string) => void) | null = null;
+    const Probe = () => {
+      pin = useDesktopWidgetsBridge().pinWidget;
+      return null;
+    };
+    await act(async () => { probe.render(createElement(Probe)); });
+    await act(async () => { pin!("weather"); });
+    await until(() => storedDesktopWidgets().widgets.some((item) => item.id === "weather"));
+    check(placedApart(), "A widget pinned from a plugin page is not placed on top of one already on the main display");
+    await act(async () => { probe.unmount(); });
 
     const lockToggle = rowInGroup("锁定桌面位置")?.querySelector<HTMLInputElement>("input[type='checkbox']");
     await act(async () => { lockToggle!.click(); });

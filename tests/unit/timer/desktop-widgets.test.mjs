@@ -328,3 +328,21 @@ test("a copy is placed around the cards of its own display only", () => {
   assert.equal(monitorKeyForCopy({ monitorKey: second.key }, null, null), second.key);
   assert.equal(monitorKeyForCopy({}, null, primary.key), null);
 });
+
+test("switching a widget on places it around the cards already on that display, however their display is stored", () => {
+  const primary = { key: "0,0:1920x1080", isPrimary: true };
+  const resized = { key: "1920,0:3840x2160", isPrimary: false };
+  const monitors = [primary, resized];
+  const switchOn = (monitorKey, widgets) => toggleDesktopWidget(
+    { ...DEFAULT_DESKTOP_WIDGETS_SETTINGS, monitorKey, widgets }, "weather", true, undefined, undefined, undefined, monitors,
+  ).widgets.at(-1);
+  const free = switchOn(null, []);
+  const corner = { id: "todos", size: "m", x: free.x, y: free.y };
+
+  for (const [monitorKey, storedKey] of [[null, primary.key], ["1920,0:2560x1440", resized.key]]) {
+    const added = switchOn(monitorKey, [{ ...corner, monitorKey: storedKey }]);
+    assert.notDeepEqual([added.x, added.y], [free.x, free.y], `display ${monitorKey}`);
+  }
+  const elsewhere = switchOn(null, [{ ...corner, monitorKey: resized.key }]);
+  assert.deepEqual([elsewhere.x, elsewhere.y], [free.x, free.y]);
+});

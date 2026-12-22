@@ -180,6 +180,7 @@ export function toggleDesktopWidget(
   canvasWidth = 1280,
   canvasHeight = 800,
   pluginId?: string,
+  monitors: MonitorList = [],
 ): DesktopWidgetsSettings {
   const exists = settings.widgets.some((item) => item.id === widgetId || widgetIdOf(item) === widgetId);
   if (!enabled) {
@@ -190,7 +191,7 @@ export function toggleDesktopWidget(
     };
   }
   if (exists) return settings;
-  return addDesktopWidgetInstance(settings, widgetId, undefined, canvasWidth, canvasHeight, pluginId);
+  return addDesktopWidgetInstance(settings, widgetId, undefined, canvasWidth, canvasHeight, pluginId, settings.monitorKey, monitors);
 }
 
 export function updateDesktopWidgetPosition(
