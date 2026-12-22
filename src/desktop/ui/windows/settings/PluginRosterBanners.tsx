@@ -46,7 +46,7 @@ export function PluginRosterBanners({ onOpenMarket }: { onOpenMarket?: (name: st
       const ready = planMissing(gaps.missing, fresh.plugins, true).install;
       for (const [index, item] of ready.entries()) {
         setBusy({ kind: "install", done: index, total: ready.length });
-        await installRosterItem(clients, item).catch((error: unknown) => failed.push(`${titleOf(item.id)}: ${errorText(error)}`));
+        await installRosterItem(clients, item).catch((error: unknown) => failed.push(`${titleOf(item.id)}: ${writeFailure(error, errorText)}`));
       }
     } catch (error) {
       failed.push(errorText(error));

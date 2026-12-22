@@ -50,13 +50,19 @@ export function planMissing(missing: readonly RosterItem[], plugins: readonly Ma
 
 export async function installRosterItem(clients: RosterClients, item: RosterItem, moveAddresses = false): Promise<string[]> {
   let held: string[] = [];
+  const refused: RosterWriteError[] = [];
   if (item.config) {
     const plan = planConfig(item.config, await clients.getConfig(item.id).catch(() => undefined), moveAddresses);
     held = plan.held;
-    if (Object.keys(plan.values).length > 0) await clients.setConfig(item.id, plan.values).catch(() => undefined);
+    if (Object.keys(plan.values).length > 0) {
+      await clients.setConfig(item.id, plan.values).catch((error: unknown) => {
+        refused.push(new RosterWriteError(Object.keys(plan.values), plan.held, error));
+      });
+    }
   }
   await clients.install(item.id);
   if (!item.enabled) await clients.setEnabled(item.id, false);
+  if (refused.length > 0) throw refused[0];
   return held;
 }
 

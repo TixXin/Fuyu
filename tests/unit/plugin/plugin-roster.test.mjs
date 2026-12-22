@@ -164,9 +164,11 @@ test("installing from the roster writes the settings first, installs from the ma
   await installRosterItem(clients, weather({ city: "Beijing" }, false));
   assert.deepEqual(calls.filter(([name]) => name !== "getConfig"), [["setConfig", "@fuyu/weather", { city: "Beijing" }], ["install", "@fuyu/weather"], ["setEnabled", "@fuyu/weather", false]]);
 
-  const plain = recordingClients({ schema: null, values: {} }, ["setConfig"]);
-  await installRosterItem(plain.clients, weather());
-  assert.deepEqual(plain.calls.map(([name]) => name), ["getConfig", "setConfig", "install"]);
+  const refused = recordingClients({ schema: null, values: {}, hasSecrets: true }, ["setConfig"]);
+  const error = await installRosterItem(refused.clients, weather({ city: "Beijing", units: "c", server: "https://a.example" }, false)).catch((reason) => reason);
+  assert.deepEqual(refused.calls.map(([name]) => name), ["getConfig", "setConfig", "install", "setEnabled"], "the plugin is still installed and switched");
+  assert.equal(writeFailure(error, (reason) => reason.message), "city, units: setConfig");
+  assert.deepEqual(error.held, ["server"]);
 
   const broken = recordingClients({ schema: null, values: {} }, ["install"]);
   await assert.rejects(installRosterItem(broken.clients, weather({ city: "x" }, false)));

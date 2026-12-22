@@ -36,6 +36,16 @@ export async function checkRoster({ check, click, settle, within, text }: Roster
   const narrow = missing("narrow-error");
   check(narrow && narrow.scrollWidth <= narrow.clientWidth + 1, "The banner does not spill out sideways at 340 px");
 
+  refusedFields.add("city");
+  await click(missing()?.querySelector("[data-action='roster-install']"));
+  await settle(200);
+  check(missing()?.querySelector("[role='alert']")?.textContent?.includes("city: disk full") && market.calls.some((call) => call.startsWith("install:@fuyu/countdown@")), "A plugin whose settings could not be written is installed, and the setting is named");
+  refusedFields.clear();
+  market.calls.length = 0;
+  delete market.installed["@fuyu/countdown"];
+  delete market.installed["@someone/stocks"];
+  await refresh();
+  await settle();
   await click(missing()?.querySelector("[data-action='roster-install']"));
   await settle(200);
   const seeded = configCalls.indexOf("set:@fuyu/countdown:{\"city\":\"Hangzhou\"}");
