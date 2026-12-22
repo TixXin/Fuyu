@@ -93,6 +93,7 @@ export const PAGES = [
   "settings/ai-service-secret.html",
   "settings/plugin-translation-engine.html",
   "settings/settings-search.html",
+  "settings/settings-search-index.html?features=all",
   "settings/settings-home.html",
   "island/page-switch.html",
   "settings/settings-feature-off.html",
