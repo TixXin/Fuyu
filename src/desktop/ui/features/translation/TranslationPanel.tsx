@@ -52,7 +52,9 @@ export function TranslationPanel({ isOpen, onOpenSettings }: { isOpen: boolean; 
   const setDidCopy = useCallback((value: boolean) => updatePanelDraft({ didCopy: value }), []);
 
   useEffect(() => {
-    if (engineError) setError(engineError);
+    if (!engineError) return;
+    setError(engineError);
+    return () => { if (getPanelDraft().error === engineError) setError(""); };
   }, [engineError, setError]);
 
   const fillSource = useCallback((nextSource: string, result: string) => {
