@@ -180,6 +180,45 @@ fn all_device_files_are_sealed(backend: &dyn Backend) -> bool {
 }
 
 #[test]
+fn reconnecting_a_folder_that_was_encrypted_uploads_nothing_until_the_user_chooses() {
+    let root = temp("crypto-reconnect");
+    let home = root.join("home");
+    for locked in [false, true] {
+        let folder = root.join(format!("cloud-{locked}"));
+        std::fs::create_dir_all(&folder).expect("cloud");
+        let backend = FolderBackend::new(folder.clone());
+        let target = format!("folder:{}", folder.display());
+        let mut dev = Device::new("a1b2c3d4e5f60718", &root);
+        dev.state = home.join(base::DIR_NAME);
+        let stamp = dev.stamp();
+        dev.todos.data["todos"] = json!([todo("t1", "Private item", &stamp)]);
+        let (_, key) = migrate_remote_to_encrypted_with(&backend, 1_800_000_000_000, "first-passphrase", fast_kdf()).expect("enable encryption");
+        if locked {
+            assert!(matches!(dev.sync_backend(&backend, Options::default()), RoundResult::EncryptionLocked { .. }));
+        } else {
+            dev.key = Some(key);
+            assert!(matches!(dev.sync_backend(&backend, Options::default()), RoundResult::Done { encrypted_key_id: Some(_), .. }));
+        }
+
+        base::retarget(&home, Some(&target), None).expect("stop sync");
+        std::fs::remove_dir_all(folder.join("fuyu-sync")).expect("empty the folder");
+        base::retarget(&home, None, Some(&target)).expect("reconnect");
+        assert_eq!(dev.sync_backend(&backend, Options::default()), RoundResult::EncryptionRemoved);
+        assert!(read_remote_meta(&backend).expect("meta").is_none());
+        assert!(list_all_device_files(&backend).expect("files").is_empty());
+
+        base::retarget(&home, Some(&target), Some("folder:elsewhere")).expect("switch away");
+        base::retarget(&home, Some("folder:elsewhere"), Some(&target)).expect("and back");
+        assert_eq!(dev.sync_backend(&backend, Options::default()), RoundResult::EncryptionRemoved, "asking again is not an answer");
+        assert!(matches!(dev.sync_backend(&backend, Options { allow_plain: true, allow_reset: true, ..Options::default() }), RoundResult::Done { encrypted_key_id: None, .. }));
+
+        base::retarget(&home, Some(&target), None).expect("stop after choosing");
+        base::retarget(&home, None, Some(&target)).expect("reconnect after choosing");
+        assert!(matches!(dev.sync_backend(&backend, Options::default()), RoundResult::Done { encrypted_key_id: None, .. }), "the choice is remembered");
+    }
+}
+
+#[test]
 fn a_remote_store_that_lost_its_encryption_header_is_not_trusted_until_the_user_confirms() {
     let root = temp("crypto-downgrade");
     let folder = root.join("cloud");
