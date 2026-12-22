@@ -82,13 +82,20 @@ export function resolveSpawnSpec(command, env = process.env, platform = process.
   return { file: target, args, options: { shell: false } };
 }
 
+const USAGE = "用法：pnpm heavy [--label <名字>] [--lane <构建目录>] -- <命令…>";
+const HELP = new Set(["--help", "-h"]);
 const IDLE_ABORT_EXIT = 124;
 const RETRY_ON_IDLE = new Set(["verify", "build:exe", "test:regression"]);
 
 export function run(argv, env = process.env, { afterJob = () => pruneMainTarget({ quiet: true }), spawn = spawnSync, log = console.log, remote = runRemote, macHealth = null, hostOf = remoteConfig } = {}) {
+  const split = argv.indexOf("--");
+  if (argv.slice(0, split === -1 ? 1 : split).some((arg) => HELP.has(arg))) {
+    log(USAGE);
+    return 0;
+  }
   const { label, lane, command } = parseArgs(argv);
   if (!command.length) {
-    console.error("用法：pnpm heavy [--label <名字>] [--lane <构建目录>] -- <命令…>");
+    console.error(USAGE);
     return 2;
   }
   const tests = isTestCommand(command.join(" "));

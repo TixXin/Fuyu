@@ -4,8 +4,6 @@ import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } 
 import path from "node:path";
 import { alive, queueDir, sleepSync } from "./queue.mjs";
 import { sshOptions } from "./ssh-options.mjs";
-
-const SSH = sshOptions();
 const PUSH_LOCK_UNCLAIMED_MS = 30_000;
 const PUSH_LOCK_NOTE_MS = 30_000;
 
@@ -94,6 +92,7 @@ export function pushCommit({
   sleep = sleepSync,
   pollMs = 50,
   alsoRefs = [],
+  sshArgs = sshOptions(),
 }) {
   const lockPath = pushLockPath(remote, env);
   const release = acquirePushLock(lockPath, { host, isAlive, now, sleep, log, pollMs });
@@ -103,7 +102,7 @@ export function pushCommit({
     args.push(remote, `${sha}:${ref}`, ...alsoRefs);
     return spawnSync("git", args, {
       cwd,
-      env: { ...env, GIT_SSH_COMMAND: env.GIT_SSH_COMMAND || ["ssh", ...SSH].join(" ") },
+      env: { ...env, GIT_SSH_COMMAND: env.GIT_SSH_COMMAND || ["ssh", ...sshArgs].join(" ") },
       stdio: ["ignore", "ignore", "pipe"],
       encoding: "utf8",
     });

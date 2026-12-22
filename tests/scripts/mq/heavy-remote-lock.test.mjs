@@ -237,6 +237,22 @@ test("jobs that wait for a checkout get it in the order they came", { skip }, as
   }
 });
 
+test("a ticket whose job is gone gives way at once, however fresh it is", { skip }, async () => {
+  const { locks, start, cleanUp } = setUp();
+  const line = path.join(locks, "wt-line");
+  try {
+    mkdirSync(line);
+    const pid = deadPid();
+    writeFileSync(path.join(line, `00000000000000000001-${pid}`), `${pid}\n`);
+    const job = take(start, locks, 1);
+    assert.equal(await job.slot, 1);
+    assert.equal(await job.finish(), 0);
+    assert.deepEqual(readdirSync(line), []);
+  } finally {
+    await cleanUp();
+  }
+});
+
 test("a PowerShell that hangs or crashes at startup fails these tests fast on Windows and skips them elsewhere", () => {
   const ran = [];
   const fake = (result) => (file, args, options) => (ran.push(options.timeout), result);

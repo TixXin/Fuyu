@@ -60,6 +60,7 @@ if ($p.step -eq "status") {
 }
 
 if ($p.step -eq "cancel") {
+  Set-Content -Path "$job.cancel" -Value ""
   $owner = Get-JobPid
   if ($owner) {
     & taskkill /PID $owner /T /F 2>&1 | Out-Null
@@ -70,16 +71,26 @@ if ($p.step -eq "cancel") {
 }
 
 if ($p.step -eq "start") {
+  try { [IO.File]::Open("$job.started", [IO.FileMode]::CreateNew).Dispose() } catch [IO.IOException] { exit 0 }
   Set-Content -Path "$job.path" -Value $env:Path
   $pwsh = (Get-Command pwsh).Source
   $line = "cmd /d /c `"`"$pwsh`" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$job.ps1`" < NUL > `"$job.log`" 2>&1`""
-  $made = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $line; CurrentDirectory = $root }
-  if ($made.ReturnValue -ne 0) { throw "Win32_Process.Create returned $($made.ReturnValue)" }
+  try {
+    $made = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $line; CurrentDirectory = $root }
+    if ($made.ReturnValue -ne 0) { throw "Win32_Process.Create returned $($made.ReturnValue)" }
+  } catch {
+    Remove-Item -Force -Path "$job.started"
+    throw
+  }
   exit 0
 }
 
 if ($p.step -eq "run") {
   Set-Content -Path "$job.pid" -Value $PID
+  if (Test-Path "$job.cancel") {
+    if (-not (Test-Path "$job.exit")) { Set-Content -Path "$job.exit" -Value 130 }
+    exit 130
+  }
   $savedPath = Get-Content -Path "$job.path" -ErrorAction SilentlyContinue
   if ($savedPath) { $env:Path = $savedPath }
   if (-not (Get-Command sh -ErrorAction SilentlyContinue)) {

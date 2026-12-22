@@ -7,6 +7,8 @@ import { pushCommit, trackingRefspecs } from "./push.mjs";
 import { classifyJob, DEFAULT_LIGHT_WORKTREES } from "./resources.mjs";
 import { TARGET_ROOT_ENV } from "../build/build-dirs.mjs";
 import { sshOptions } from "./ssh-options.mjs";
+import { ancestorPids } from "./ancestors.mjs";
+import { retrySync } from "./ssh-retry.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const REMOTE_ENV = "FUYU_HEAVY_REMOTE";
@@ -117,8 +119,21 @@ export function snapshotCommit(cwd) {
   }
 }
 
-function ssh(config, script, stdio) {
-  return spawnSync("ssh", ["-n", ...SSH, config.host, encodedCommand(script)], { stdio, encoding: stdio === "inherit" ? undefined : "utf8" });
+function ssh(config, script, log) {
+  return retrySync((options) => spawnSync("ssh", ["-n", ...options, config.host, encodedCommand(script)], { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" }), { host: config.host, log });
+}
+
+function scp(config, from, to, log) {
+  return retrySync((options) => spawnSync("scp", ["-q", ...options, from, to], { stdio: ["ignore", "ignore", "pipe"], encoding: "utf8" }), { host: config.host, log });
+}
+
+function push(config, job, log) {
+  return retrySync((options) => pushCommit({ ...job, remote: `${config.host}:${config.root}/repo`, host: config.host, log, sshArgs: options, alsoRefs: trackingRefspecs(job.cwd) }), { host: config.host, log });
+}
+
+function giveUp(config, log) {
+  log(`[heavy:remote] ${config.host} 一直暂时连不上，这次没跑，也不改在本机跑；过几分钟重试。`);
+  return 75;
 }
 
 export async function followJob({
@@ -140,8 +155,8 @@ export async function followJob({
   let delay = 2000;
   for (;;) {
     if (stopped()) {
-      await cancel();
-      log(`[heavy:remote] 已取消，${host} 上的任务一并结束。`);
+      const delivered = await cancel();
+      log(delivered === false ? `[heavy:remote] 取消没送到 ${host}，任务可能还在跑，日志在 ${where}` : `[heavy:remote] 已取消，${host} 上的任务一并结束。`);
       return 130;
     }
     const streamed = await follow(offset);
@@ -151,6 +166,7 @@ export async function followJob({
     }
     if (stopped()) continue;
     const state = await status();
+    if (stopped()) continue;
     if (!state) {
       lostAt ??= now();
       if (now() - lostAt > patience) {
@@ -168,7 +184,7 @@ export async function followJob({
     }
     delay = 2000;
     if (state.done && streamed.code === 0) return state.code ?? 1;
-    if (!state.done && state.started && !state.alive) {
+    if (!state.done && ((state.started && !state.alive) || (!state.started && streamed.code === 3))) {
       log(`[heavy:remote] ${host} 上的任务没写退出码就停了，日志在 ${where}`);
       return 1;
     }
@@ -184,7 +200,8 @@ export async function followJob({
 function bringBack(cwd, config, id, log) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "fuyu-heavy-out-"));
   const patch = path.join(dir, `${id}.patch`);
-  const copied = spawnSync("scp", ["-q", ...SSH, `${config.host}:${config.root}/out/${id}.patch`, patch], { stdio: ["ignore", "ignore", "pipe"], encoding: "utf8" });
+  const copied = scp(config, `${config.host}:${config.root}/out/${id}.patch`, patch, log);
+  if (copied.transient) log(`[heavy:remote] 远程改过的文件没取回来，补丁在 ${config.host}:${config.root}/out/${id}.patch`);
   if (copied.status !== 0 || !existsSync(patch)) {
     rmSync(dir, { recursive: true, force: true });
     return;
@@ -210,14 +227,15 @@ const readPs1 = (name) => readFileSync(path.join(HERE, name), "utf8").replace(/^
 export function prepushCommit(sha, config, { cwd = process.cwd(), env = process.env, log = console.log } = {}) {
   const body = readPs1("remote-job.ps1");
   const origin = git(cwd, ["remote", "get-url", "origin"]);
-  const prepared = ssh(config, jobScript({ step: "prepare", root: config.root, origin }, body), ["ignore", "pipe", "pipe"]);
+  const prepared = ssh(config, jobScript({ step: "prepare", root: config.root, origin }, body), log);
   if (prepared.status !== 0) return false;
   const id = `verify-${jobId()}`;
-  const pushed = pushCommit({ cwd, env, remote: `${config.host}:${config.root}/repo`, sha, ref: `refs/fuyu-jobs/${id}`, host: config.host, log, alsoRefs: trackingRefspecs(cwd) });
+  const pushed = push(config, { cwd, env, sha, ref: `refs/fuyu-jobs/${id}` }, log);
   return pushed.status === 0;
 }
 
 export function runRemote(argv, config, { cwd = process.cwd(), env = process.env, log = console.log } = {}) {
+  const watch = [process.pid, ...ancestorPids()];
   const body = readPs1("remote-job.ps1");
   const origin = git(cwd, ["remote", "get-url", "origin"]);
   const prepushed = env[PREPUSHED_SHA_ENV]?.trim();
@@ -226,11 +244,11 @@ export function runRemote(argv, config, { cwd = process.cwd(), env = process.env
   if (prepushed && /^[0-9a-f]{40}$/i.test(prepushed)) {
     snapshot = { sha: prepushed, dirty: false };
   } else {
-    const prepared = ssh(config, jobScript({ step: "prepare", root: config.root, origin }, body), ["ignore", "pipe", "pipe"]);
+    const prepared = ssh(config, jobScript({ step: "prepare", root: config.root, origin }, body), log);
     if (prepared.status !== 0) {
       const why = (prepared.stderr || prepared.stdout || "").trim().split("\n").slice(-2).join(" ");
       log(`[heavy:remote] 连不上 ${config.host}（${why || `ssh 退出码 ${prepared.status}`}）`);
-      return null;
+      return prepared.transient ? giveUp(config, log) : null;
     }
     try {
       snapshot = snapshotCommit(cwd);
@@ -238,10 +256,10 @@ export function runRemote(argv, config, { cwd = process.cwd(), env = process.env
       log(`[heavy:remote] 打包本机改动失败：${error.message}`);
       return null;
     }
-    const pushed = pushCommit({ cwd, env, remote: `${config.host}:${config.root}/repo`, sha: snapshot.sha, ref: `refs/fuyu-jobs/${id}`, host: config.host, log, alsoRefs: trackingRefspecs(cwd) });
+    const pushed = push(config, { cwd, env, sha: snapshot.sha, ref: `refs/fuyu-jobs/${id}` }, log);
     if (pushed.status !== 0) {
       log(`[heavy:remote] 代码送不到 ${config.host}：${pushed.stderr.trim()}`);
-      return null;
+      return pushed.transient ? giveUp(config, log) : null;
     }
   }
   const subdir = prepushed ? "" : git(cwd, ["rev-parse", "--show-prefix"]).replace(/\/$/, "");
@@ -257,26 +275,23 @@ export function runRemote(argv, config, { cwd = process.cwd(), env = process.env
   const script = path.join(local, `${id}.ps1`);
   const helpers = [readPs1("remote-lock.ps1"), readPs1("remote-target.ps1")].join("\n");
   writeFileSync(script, jobScript(params, `${helpers}\n${body}`), "utf8");
-  const uploaded = spawnSync("scp", ["-q", ...SSH, script, `${config.host}:${config.root}/out/${id}.ps1`], { stdio: ["ignore", "ignore", "pipe"], encoding: "utf8" });
-  rmSync(local, { recursive: true, force: true });
-  const launched = uploaded.status === 0 ? ssh(config, jobScript({ step: "start", root: config.root, id }, body), ["ignore", "pipe", "pipe"]) : uploaded;
-  if (launched.status !== 0) {
-    log(`[heavy:remote] ${config.host} 上启动不了任务：${(launched.stderr || launched.stdout || "").trim().split("\n").slice(-2).join(" ")}`);
-    return null;
-  }
-  const onSignal = () => {};
-  process.on("SIGINT", onSignal);
-  process.on("SIGTERM", onSignal);
+  const uploaded = scp(config, script, `${config.host}:${config.root}/out/${id}.ps1`, log);
+  const report = path.join(local, "start-failed");
+  let failure = uploaded.status === 0 ? "" : uploaded.stderr || uploaded.stdout || "";
+  let transient = Boolean(uploaded.transient);
   let followed;
-  try {
+  if (uploaded.status === 0) {
     followed = spawnSync(
       process.execPath,
-      [path.join(HERE, "remote-follow.mjs"), JSON.stringify({ host: config.host, root: config.root, id, idleTimeoutSec })],
+      [path.join(HERE, "remote-follow.mjs"), JSON.stringify({ host: config.host, root: config.root, id, idleTimeoutSec, watch, report })],
       { stdio: "inherit" },
     );
-  } finally {
-    process.off("SIGINT", onSignal);
-    process.off("SIGTERM", onSignal);
+    if (existsSync(report)) ({ failure, transient } = JSON.parse(readFileSync(report, "utf8")));
+  }
+  rmSync(local, { recursive: true, force: true });
+  if (uploaded.status !== 0 || failure) {
+    log(`[heavy:remote] ${config.host} 上启动不了任务：${failure.trim().split("\n").slice(-2).join(" ")}`);
+    return transient ? giveUp(config, log) : null;
   }
   const code = followed.status ?? 1;
   if (code !== 130 && !prepushed) bringBack(cwd, config, id, log);
