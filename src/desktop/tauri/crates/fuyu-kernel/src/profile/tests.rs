@@ -132,6 +132,25 @@ fn reading_a_hand_edited_profile_still_drops_machine_items_and_secrets() {
 }
 
 #[test]
+fn plugin_paths_and_commands_stay_behind_and_are_listed_when_exporting_and_reading() {
+    let config = json!({ "city": "Paris", "cliPath": "/opt/cc", "startCommand": "cc run", "server": "https://a.example" });
+    let home = temp_home("plugin-config");
+    let roster = json!([{ "id": "@fuyu/weather", "source": "market", "enabled": true, "config": config.clone(), "configLocal": ["notes"] }]);
+    std::fs::write(home.join("settings.json"), settings_file(json!({ "fuyu-market-plugins": roster }))).unwrap();
+    let exported = export::build(&home, "1.0.0", "now").unwrap();
+    assert_eq!(exported["plugins"][0]["config"], json!({ "city": "Paris", "server": "https://a.example" }));
+    assert_eq!(exported["plugins"][0]["configLocal"], json!(["cliPath", "notes", "startCommand"]));
+    assert_eq!(exported["machineSpecific"], json!(["plugins.@fuyu/weather.cliPath", "plugins.@fuyu/weather.notes", "plugins.@fuyu/weather.startCommand"]));
+    let _ = std::fs::remove_dir_all(&home);
+
+    let old = json!({ "format": "fuyu-profile", "version": 1, "plugins": [{ "id": "@fuyu/weather", "enabled": true, "config": config }] });
+    let read = format::parse(&old.to_string()).unwrap();
+    assert_eq!(read["plugins"][0]["config"], json!({ "city": "Paris", "server": "https://a.example" }));
+    assert_eq!(read["machineSpecific"], json!(["plugins.@fuyu/weather.cliPath", "plugins.@fuyu/weather.startCommand"]));
+    assert_eq!(format::parse(&read.to_string()).unwrap(), read);
+}
+
+#[test]
 fn a_profile_never_carries_launch_paths_proxies_or_local_grants_for_builtins() {
     let text = json!({
         "format": "fuyu-profile",

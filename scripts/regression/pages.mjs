@@ -78,6 +78,7 @@ export const PAGES = [
   "settings/settings-keys.html",
   "settings/settings-actions.html",
   "settings/settings-actions-en.html",
+  "settings/profile-apply.html",
   "settings/settings-actions-import.html",
   "settings/settings-actions-import-en.html",
   "settings/settings-search.html",

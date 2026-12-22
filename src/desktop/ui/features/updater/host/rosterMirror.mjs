@@ -1,11 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { declaredLocalKeys, listedKeys, looksSecret, takeLocal } from "../../../utils/pluginConfigKeys.mjs";
 
 export const ROSTER_KEY = "fuyu-market-plugins";
 const ROSTER_LOCAL_FILE = "roster-local.json";
 const MAX_ROSTER_CONFIG_BYTES = 16 * 1024;
 const PLUGIN_ID = /^@[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
-const SECRET_WORDS = ["password", "passwd", "token", "secret", "authcode", "apikey", "credential"];
 
 function isPlainObject(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -13,11 +13,6 @@ function isPlainObject(value) {
 
 export function isRosterId(id) {
   return typeof id === "string" && PLUGIN_ID.test(id) && !id.split("/").some((part) => part.endsWith("."));
-}
-
-function looksSecret(field) {
-  const plain = field.toLowerCase().replace(/[-_]/g, "");
-  return SECRET_WORDS.some((word) => plain.includes(word));
 }
 
 function tidy(value) {
@@ -30,16 +25,32 @@ function tidy(value) {
   return next;
 }
 
-function withConfig(item, config) {
-  if (item.source !== "market" || !isPlainObject(config)) return item;
-  const clean = tidy(config);
-  if (Object.keys(clean).length === 0) return item;
-  if (Buffer.byteLength(JSON.stringify(clean), "utf8") > MAX_ROSTER_CONFIG_BYTES) return { ...item, configOmitted: "tooLarge" };
-  return { ...item, config: clean };
+function sized(item, config) {
+  if (Object.keys(config).length === 0) return item;
+  if (Buffer.byteLength(JSON.stringify(config), "utf8") > MAX_ROSTER_CONFIG_BYTES) return { ...item, configOmitted: "tooLarge" };
+  return { ...item, config };
 }
 
+function withConfig(item, config, declared = [], stated = undefined) {
+  if (item.source !== "market") return item;
+  const { kept, local } = takeLocal(isPlainObject(config) ? tidy(config) : {}, declared);
+  const names = listedKeys(stated, local);
+  return { ...sized(item, kept), ...(names.length > 0 ? { configLocal: names } : {}) };
+}
+
+const bare = ({ id, source, enabled }) => ({ id, source, enabled });
+
 export function rosterItemOf(plugin) {
-  return withConfig({ id: plugin.id, source: plugin.source, enabled: plugin.enabled }, plugin.config);
+  return withConfig(bare(plugin), plugin.config, plugin.localKeys);
+}
+
+function printBeforeLocalKeys(plugin) {
+  return rosterPrint(plugin.source === "market" && plugin.config ? sized(bare(plugin), tidy(plugin.config)) : bare(plugin));
+}
+
+function withoutDeclared(item, declared = []) {
+  if (!item.config || !declared.some((key) => key in item.config)) return item;
+  return withConfig(bare(item), item.config, declared, item.configLocal);
 }
 
 export function parseRoster(text) {
@@ -57,7 +68,7 @@ export function parseRoster(text) {
     if (!isPlainObject(raw) || !isRosterId(raw.id) || taken.has(raw.id)) continue;
     taken.add(raw.id);
     const base = { id: raw.id, source: raw.source === "manual" ? "manual" : "market", enabled: raw.enabled !== false };
-    const item = withConfig(base, raw.config);
+    const item = withConfig(base, raw.config, [], raw.configLocal);
     items.push(raw.configOmitted === "tooLarge" && item.source === "market" && !item.config ? { ...item, configOmitted: "tooLarge" } : item);
   }
   return items;
@@ -76,7 +87,7 @@ export function normalizeRosterLocal(value) {
 }
 
 export function rosterPrint(item) {
-  const text = JSON.stringify([item.id, item.source, item.enabled, item.config ?? null, item.configOmitted ?? null]);
+  const text = JSON.stringify([item.id, item.source, item.enabled, item.config ?? null, item.configOmitted ?? null, ...(item.configLocal ? [item.configLocal] : [])]);
   let hash = 0x811c9dc5;
   for (let at = 0; at < text.length; at += 1) {
     hash ^= text.charCodeAt(at);
@@ -98,7 +109,9 @@ export function reconcileRoster(roster, local, installed) {
     const item = rosterItemOf(plugin);
     const print = rosterPrint(item);
     const known = local.seen[plugin.id];
-    if (!next.has(plugin.id) || (known !== undefined && known !== print)) next.set(plugin.id, item);
+    const listed = next.get(plugin.id);
+    const changedHere = known !== undefined && known !== print && known !== printBeforeLocalKeys(plugin);
+    next.set(plugin.id, listed && !changedHere ? withoutDeclared(listed, plugin.localKeys) : item);
     seen[plugin.id] = print;
     dismissed.delete(plugin.id);
   }
@@ -147,7 +160,8 @@ export function createHostRosterMirror({ readKey, writeKey, installed, config, l
       const list = await installed();
       plugins = [];
       for (const { id, source, enabled } of list) {
-        plugins.push({ id, source, enabled, config: source === "market" ? await config(id) : null });
+        const entry = source === "market" ? await config(id) : null;
+        plugins.push({ id, source, enabled, config: entry?.values ?? null, localKeys: declaredLocalKeys(entry?.schema) });
       }
     } catch {
       return;
@@ -214,7 +228,7 @@ export function startRosterMirror(ctx, market, pluginConfig, options = {}) {
       return response.value ?? null;
     },
     installed: readInstalled,
-    config: async (id) => (await pluginConfig.get({ id }))?.values ?? {},
+    config: async (id) => (await pluginConfig.get({ id })) ?? { values: {} },
     loadLocal: () => readLocalFile(localFile),
     saveLocal: (local) => writeLocalFile(localFile, local),
   });

@@ -5,6 +5,10 @@
 .profile-apply__list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; max-height: 180px; overflow-y: auto; scrollbar-width: none; }
 .profile-apply__list::-webkit-scrollbar { display: none; }
 .profile-apply__item { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; padding: 6px 10px; border-radius: var(--radius-sm, 8px); background: var(--color-white-a04); }
+.profile-apply__address { min-width: 0; padding: 6px 10px; border-radius: var(--radius-sm, 8px); background: var(--color-white-a04); }
+.profile-apply__address .profile-apply__name { display: block; }
+.profile-apply__choice { display: flex; align-items: flex-start; gap: 6px; font-size: 12px; line-height: 1.5; color: var(--text-2); overflow-wrap: anywhere; }
+.profile-apply__choice input { flex: none; margin-top: 3px; }
 .profile-apply__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--text-1); }
 .profile-apply__meta { flex: none; font-size: 12px; color: var(--text-3); }
 .profile-apply__summary { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-2); }

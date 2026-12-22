@@ -44,7 +44,7 @@ test("host roster mirror updates backup key on install, config edit, and uninsta
       stored = after;
     },
     installed: async () => installed,
-    config: async (id) => configs[id] ?? {},
+    config: async (id) => ({ values: configs[id] ?? {} }),
     loadLocal: () => local,
     saveLocal: (next) => {
       local = next;

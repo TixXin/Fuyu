@@ -1,0 +1,12 @@
+export type PluginSettings = Record<string, unknown>;
+export type AddressEntry = { key: string; value: string };
+export type ConfigPlan = { values: PluginSettings; held: string[] };
+
+export function looksSecret(field: string): boolean;
+export function keyWords(key: string): string[];
+export function takeLocal(config: PluginSettings, declared?: readonly string[]): { kept: PluginSettings; local: string[] };
+export function listedKeys(...lists: readonly unknown[]): string[];
+export function declaredLocalKeys(schema: unknown): string[];
+export function addressesOf(config: PluginSettings): AddressEntry[];
+export function movedAddressKeys(wanted: PluginSettings, current: PluginSettings): string[];
+export function planConfig(wanted: PluginSettings, here?: { values?: PluginSettings; schema?: unknown; hasSecrets?: boolean }, moveAddresses?: boolean): ConfigPlan;

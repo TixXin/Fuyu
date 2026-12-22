@@ -195,6 +195,10 @@ export type SettingsPluginPageText = {
       failed: (detail: string) => string;
       settings: (count: number) => string;
       settingsBody: (names: string) => string;
+      setAgain: (detail: string) => string;
+      held: (detail: string) => string;
+      noAddress: string;
+      moveAddresses: string;
       useTheirs: string;
       keepMine: string;
       applying: string;
@@ -641,6 +645,10 @@ export const zhCN: SettingsPluginPageText = {
       failed: (detail) => `没装上或没改成：${detail}`,
       settings: (count) => `${count} 个插件的设置和另一台设备上的不一样`,
       settingsBody: (names) => `${names}。可以换成那边的设置，也可以保留这台设备上的；换设置时有的插件会重启一次。`,
+      setAgain: (detail) => `这些要在这台电脑上重新设置：${detail}。`,
+      held: (detail) => `这些插件在这台电脑上存着密钥，换设置时先保留本机的服务器地址：${detail}。地址也换掉的话，密钥会发往新地址。`,
+      noAddress: "（没填）",
+      moveAddresses: "地址也一起换",
       useTheirs: "用那边的设置",
       keepMine: "保留本机的",
       applying: "正在应用…",
@@ -1103,6 +1111,10 @@ export const en: SettingsPluginPageText = {
       failed: (detail) => `Didn't go through: ${detail}`,
       settings: (count) => `${count} ${count === 1 ? "plugin has" : "plugins have"} different settings on another device`,
       settingsBody: (names) => `${names}. Take the settings from over there or keep the ones on this device; some plugins restart once when their settings are replaced.`,
+      setAgain: (detail) => `Set these again on this computer: ${detail}.`,
+      held: (detail) => `These plugins have keys stored on this computer, so their server addresses here are kept: ${detail}. If you change the addresses too, the keys will be sent to the new ones.`,
+      noAddress: "(not set)",
+      moveAddresses: "Change addresses too",
       useTheirs: "Use those settings",
       keepMine: "Keep mine",
       applying: "Applying…",

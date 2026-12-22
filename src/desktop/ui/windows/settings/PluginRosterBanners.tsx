@@ -7,6 +7,7 @@ import { PluginBanner } from "./PluginPageBanners";
 import { marketClient } from "./pluginMarketActions";
 import { localized } from "./pluginMarketModel";
 import { applyRosterConfig, installRosterItem, planMissing, type RosterClients } from "./pluginRosterModel";
+import { addressesOf } from "../../utils/pluginConfigKeys.mjs";
 import { rosterConfigClient, usePluginRoster } from "./usePluginRoster";
 import { usePluginMarketCatalog } from "./usePluginMarketCatalog";
 
@@ -25,7 +26,7 @@ export function PluginRosterBanners({ onOpenMarket }: { onOpenMarket?: (name: st
   const errorText = useErrorText();
   const catalog = usePluginMarketCatalog(true);
   const { snapshot } = catalog;
-  const { gaps, installed, reload } = usePluginRoster(snapshot);
+  const { gaps, installed, held, reload } = usePluginRoster(snapshot);
   const [busy, setBusy] = useState<Busy | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   if (!snapshot) return null;
@@ -59,14 +60,14 @@ export function PluginRosterBanners({ onOpenMarket }: { onOpenMarket?: (name: st
 
   const keepMine = (ids: readonly string[], plugins = installed) => saveRoster(keepLocalConfig(loadRoster(), plugins, ids));
 
-  const takeTheirs = async () => {
+  const takeTheirs = async (moveAddresses = false) => {
     setFailure(null);
     const failed: string[] = [];
     const ids = gaps.differing.map((item) => item.id);
     for (const [index, item] of gaps.differing.entries()) {
       setBusy({ kind: "settings", done: index, total: ids.length });
       const running = installed.find((plugin) => plugin.id === item.id)?.enabled === true;
-      await applyRosterConfig(clients, item, running).catch((error: unknown) => failed.push(`${titleOf(item.id)}: ${errorText(error)}`));
+      await applyRosterConfig(clients, item, running, moveAddresses).catch((error: unknown) => failed.push(`${titleOf(item.id)}: ${errorText(error)}`));
     }
     const now = await Promise.all(installed.map(async (plugin) => (ids.includes(plugin.id) ? { ...plugin, config: (await clients.getConfig(plugin.id).catch(() => null))?.values ?? plugin.config } : plugin)));
     keepMine(ids, now);
@@ -75,6 +76,11 @@ export function PluginRosterBanners({ onOpenMarket }: { onOpenMarket?: (name: st
     setFailure(failed.length > 0 ? failed.join(locale === "en" ? "; " : "；") : null);
     setBusy(null);
   };
+
+  const setAgain = gaps.missing.filter((item) => item.configLocal);
+  const listed = (values: Record<string, unknown> | undefined, keys: readonly string[]) =>
+    addressesOf(Object.fromEntries(keys.map((key) => [key, values?.[key]]))).map((address) => address.value).filter((value) => value !== "").join(" ") || text.noAddress;
+  const heldText = held.map(({ item, keys, here }) => `${titleOf(item.id)} ${listed(here, keys)} → ${listed(item.config, keys)}`).join(locale === "en" ? "; " : "；");
 
   const missingCount = gaps.missing.length + gaps.manual.length;
   return (
@@ -104,6 +110,7 @@ export function PluginRosterBanners({ onOpenMarket }: { onOpenMarket?: (name: st
           {plan.unavailable.length > 0 ? <span data-roster="unavailable">{text.unavailable(names(plan.unavailable))} </span> : null}
           {gaps.manual.length > 0 ? <span data-roster="manual">{text.manual(names(gaps.manual))} </span> : null}
           {tooLarge.length > 0 ? <span data-roster="too-large">{text.tooLarge(names(tooLarge))} </span> : null}
+          {setAgain.length > 0 ? <span data-roster="set-again">{text.setAgain(setAgain.map((item) => `${titleOf(item.id)} (${item.configLocal?.join(", ")})`).join(locale === "en" ? "; " : "；"))} </span> : null}
           {failure && busy === null ? <span className="plugin-banner__error" role="alert">{text.failed(failure)}</span> : null}
         </PluginBanner>
       ) : null}
@@ -118,11 +125,13 @@ export function PluginRosterBanners({ onOpenMarket }: { onOpenMarket?: (name: st
               <button className="plugin-btn plugin-btn--primary" type="button" data-action="roster-use-theirs" disabled={busy !== null} onClick={() => void takeTheirs()}>
                 {busy?.kind === "settings" ? <>{spinner}{text.applying}</> : text.useTheirs}
               </button>
+              {held.length > 0 ? <button className="plugin-btn" type="button" data-action="roster-move-addresses" disabled={busy !== null} onClick={() => void takeTheirs(true)}>{text.moveAddresses}</button> : null}
               <button className="plugin-btn plugin-btn--ghost" type="button" data-action="roster-keep-mine" disabled={busy !== null} onClick={() => keepMine(gaps.differing.map((item) => item.id))}>{text.keepMine}</button>
             </>
           }
         >
           {text.settingsBody(names(gaps.differing))}
+          {held.length > 0 ? <span data-roster="held"> {text.held(heldText)}</span> : null}
           {failure && busy === null && missingCount === 0 ? <span className="plugin-banner__error" role="alert"> {text.failed(failure)}</span> : null}
         </PluginBanner>
       ) : null}

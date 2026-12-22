@@ -1,3 +1,5 @@
+import { listedKeys, looksSecret, takeLocal } from "../../utils/pluginConfigKeys.mjs";
+
 export const ROSTER_KEY = "fuyu-market-plugins";
 export const ROSTER_LOCAL_KEY = "fuyu-market-plugins-local";
 export const MAX_ROSTER_CONFIG_BYTES = 16 * 1024;
@@ -11,6 +13,7 @@ export type RosterItem = {
   enabled: boolean;
   config?: RosterConfig;
   configOmitted?: "tooLarge";
+  configLocal?: string[];
 };
 
 export type InstalledPlugin = {
@@ -18,6 +21,7 @@ export type InstalledPlugin = {
   source: RosterSource;
   enabled: boolean;
   config: RosterConfig | null;
+  localKeys?: readonly string[];
 };
 
 export type RosterLocal = {
@@ -32,7 +36,6 @@ export type RosterGaps = {
 };
 
 const PLUGIN_ID = /^@[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
-const SECRET_WORDS = ["password", "passwd", "token", "secret", "authcode", "apikey", "credential"];
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -40,11 +43,6 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 
 export function isRosterId(id: unknown): id is string {
   return typeof id === "string" && PLUGIN_ID.test(id) && !id.split("/").some((part) => part.endsWith("."));
-}
-
-function looksSecret(field: string) {
-  const plain = field.toLowerCase().replace(/[-_]/g, "");
-  return SECRET_WORDS.some((word) => plain.includes(word));
 }
 
 function tidy(value: unknown): unknown {
@@ -65,16 +63,32 @@ function byteLength(text: string) {
   return new TextEncoder().encode(text).length;
 }
 
-function withConfig(item: RosterItem, config: unknown): RosterItem {
-  if (item.source !== "market" || !isPlainObject(config)) return item;
-  const clean = scrubConfig(config);
-  if (Object.keys(clean).length === 0) return item;
-  if (byteLength(JSON.stringify(clean)) > MAX_ROSTER_CONFIG_BYTES) return { ...item, configOmitted: "tooLarge" };
-  return { ...item, config: clean };
+function withConfig(item: RosterItem, config: unknown, declared: readonly string[] = [], stated?: unknown): RosterItem {
+  if (item.source !== "market") return item;
+  const { kept, local } = takeLocal(isPlainObject(config) ? scrubConfig(config) : {}, declared);
+  const names = listedKeys(stated, local);
+  return { ...sized(item, kept), ...(names.length > 0 ? { configLocal: names } : {}) };
 }
 
+function sized(item: RosterItem, config: RosterConfig): RosterItem {
+  if (Object.keys(config).length === 0) return item;
+  if (byteLength(JSON.stringify(config)) > MAX_ROSTER_CONFIG_BYTES) return { ...item, configOmitted: "tooLarge" };
+  return { ...item, config };
+}
+
+const bare = ({ id, source, enabled }: InstalledPlugin | RosterItem): RosterItem => ({ id, source, enabled });
+
 export function rosterItemOf(plugin: InstalledPlugin): RosterItem {
-  return withConfig({ id: plugin.id, source: plugin.source, enabled: plugin.enabled }, plugin.config);
+  return withConfig(bare(plugin), plugin.config, plugin.localKeys);
+}
+
+function printBeforeLocalKeys(plugin: InstalledPlugin): string {
+  return rosterPrint(plugin.source === "market" && plugin.config ? sized(bare(plugin), scrubConfig(plugin.config)) : bare(plugin));
+}
+
+function withoutDeclared(item: RosterItem, declared: readonly string[] = []): RosterItem {
+  if (!item.config || !declared.some((key) => key in (item.config ?? {}))) return item;
+  return withConfig(bare(item), item.config, declared, item.configLocal);
 }
 
 export function normalizeRoster(value: unknown): RosterItem[] {
@@ -85,7 +99,7 @@ export function normalizeRoster(value: unknown): RosterItem[] {
     if (!isPlainObject(raw) || !isRosterId(raw.id) || taken.has(raw.id)) continue;
     taken.add(raw.id);
     const base: RosterItem = { id: raw.id, source: raw.source === "manual" ? "manual" : "market", enabled: raw.enabled !== false };
-    const item = withConfig(base, raw.config);
+    const item = withConfig(base, raw.config, [], raw.configLocal);
     items.push(raw.configOmitted === "tooLarge" && item.source === "market" && !item.config ? { ...item, configOmitted: "tooLarge" } : item);
   }
   return items;
@@ -113,7 +127,7 @@ export function normalizeRosterLocal(value: unknown): RosterLocal {
 }
 
 export function rosterPrint(item: RosterItem): string {
-  const text = JSON.stringify([item.id, item.source, item.enabled, item.config ?? null, item.configOmitted ?? null]);
+  const text = JSON.stringify([item.id, item.source, item.enabled, item.config ?? null, item.configOmitted ?? null, ...(item.configLocal ? [item.configLocal] : [])]);
   let hash = 0x811c9dc5;
   for (let at = 0; at < text.length; at += 1) {
     hash ^= text.charCodeAt(at);
@@ -135,7 +149,9 @@ export function reconcileRoster(roster: readonly RosterItem[], local: RosterLoca
     const item = rosterItemOf(plugin);
     const print = rosterPrint(item);
     const known = local.seen[plugin.id];
-    if (!next.has(plugin.id) || (known !== undefined && known !== print)) next.set(plugin.id, item);
+    const listed = next.get(plugin.id);
+    const changedHere = known !== undefined && known !== print && known !== printBeforeLocalKeys(plugin);
+    next.set(plugin.id, listed && !changedHere ? withoutDeclared(listed, plugin.localKeys) : item);
     seen[plugin.id] = print;
     dismissed.delete(plugin.id);
   }
@@ -158,8 +174,9 @@ function localText(local: RosterLocal) {
   return JSON.stringify([Object.keys(local.seen).sort().map((id) => [id, local.seen[id]]), [...local.dismissed].sort()]);
 }
 
-function configDiffers(wanted: RosterConfig, current: RosterConfig | undefined) {
-  return Object.keys(wanted).some((field) => JSON.stringify(wanted[field]) !== JSON.stringify(current?.[field]));
+function configDiffers(wanted: RosterConfig, mine: RosterItem) {
+  const current = mine.config;
+  return Object.keys(wanted).some((field) => !mine.configLocal?.includes(field) && JSON.stringify(wanted[field]) !== JSON.stringify(current?.[field]));
 }
 
 export function rosterGaps(roster: readonly RosterItem[], local: RosterLocal, installed: readonly InstalledPlugin[]): RosterGaps {
@@ -173,7 +190,7 @@ export function rosterGaps(roster: readonly RosterItem[], local: RosterLocal, in
     }
     if (item.source !== "market" || plugin.source !== "market" || !item.config || plugin.config === null) continue;
     const mine = rosterItemOf(plugin);
-    if (mine.configOmitted !== "tooLarge" && configDiffers(item.config, mine.config)) gaps.differing.push(item);
+    if (mine.configOmitted !== "tooLarge" && configDiffers(item.config, mine)) gaps.differing.push(item);
   }
   return gaps;
 }

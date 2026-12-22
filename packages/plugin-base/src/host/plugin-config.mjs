@@ -64,7 +64,11 @@ export class PluginConfig {
           if (plugin !== null) throw serviceError("forbidden", `plugin-config/v1 list: only the host and Fuyu's own windows list every plugin's config, not plugin ${plugin}`, { plugin });
           return this.list();
         },
-        get: (params, caller) => this.withSecrets(this.get(ownParams("get", params, this.scopedPlugin(caller)))),
+        get: (params, caller) => {
+          const plugin = this.scopedPlugin(caller);
+          const entry = this.get(ownParams("get", params, plugin));
+          return plugin === null ? this.withStoredSecrets(entry) : this.withSecrets(entry);
+        },
         set: (params, caller) => this.withSecrets(this.set(ownParams("set", params, this.scopedPlugin(caller)))),
         reset: (params, caller) => this.withSecrets(this.reset(ownParams("reset", params, this.scopedPlugin(caller)))),
         readRaw: (params, caller) => this.readRaw(ownParams("readRaw", params, this.scopedPlugin(caller))),
@@ -81,16 +85,25 @@ export class PluginConfig {
     };
   }
 
-  async withSecrets(entry) {
+  async storedNames(id) {
+    if (!this.secrets) return [];
+    try {
+      return (await this.secrets.ask("list", id, {}))?.names ?? [];
+    } catch {
+      return null;
+    }
+  }
+
+  async withSecrets(entry, stored = null) {
     const keys = secretKeysOf(entry.schema);
     if (keys.length === 0) return entry;
-    let names = [];
-    try {
-      names = (await this.secrets?.ask("list", entry.id, {}))?.names ?? [];
-    } catch {
-      names = [];
-    }
+    const names = stored ?? (await this.storedNames(entry.id)) ?? [];
     return { ...entry, secrets: Object.fromEntries(keys.map((key) => [key, names.includes(secretNameOf(key))])) };
+  }
+
+  async withStoredSecrets(entry) {
+    const names = await this.storedNames(entry.id);
+    return { ...(await this.withSecrets(entry, names ?? [])), hasSecrets: names === null || names.length > 0 };
   }
 
   async setSecret(params = {}) {

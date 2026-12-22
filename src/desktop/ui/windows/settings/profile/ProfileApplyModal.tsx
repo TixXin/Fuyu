@@ -10,6 +10,8 @@ import { readString } from "../../../lib/storage.ts";
 import { localized } from "../pluginMarketModel";
 import { PluginMarketDialog } from "../PluginMarketDialog";
 import { usePluginMarketCatalog } from "../usePluginMarketCatalog";
+import { ProfilePluginNotes } from "./ProfilePluginNotes";
+import { useProfilePluginConfigs } from "./useProfilePluginConfigs";
 import { applyProfilePlan, applySteps, type ApplyOutcome } from "./applyProfile";
 import "./ProfileApplyModal.css";
 
@@ -23,6 +25,8 @@ export function ProfileApplyModal({ pending, onClose, onOpenMarket }: { pending:
   const { snapshot } = usePluginMarketCatalog(true);
   const [stage, setStage] = useState<Stage>({ kind: "preview" });
   const { profile } = pending;
+  const [moved, setMoved] = useState<ReadonlySet<string>>(new Set());
+  const pluginConfigs = useProfilePluginConfigs(profile);
   const platform = isMacOS ? "macos" : "windows";
 
   const plan = useMemo(
@@ -34,8 +38,9 @@ export function ProfileApplyModal({ pending, onClose, onOpenMarket }: { pending:
         installed: snapshot?.installed ?? [],
         builtins: builtins ?? null,
         latestVersion: (id) => snapshot?.plugins.find((plugin) => plugin.name === id)?.install?.version ?? null,
+        pluginConfigs: pluginConfigs ?? {},
       }),
-    [profile, platform, snapshot, builtins],
+    [profile, platform, snapshot, builtins, pluginConfigs],
   );
   const nameOf = (id: string) => localized(snapshot?.plugins.find((plugin) => plugin.name === id)?.displayName ?? snapshot?.installed.find((plugin) => plugin.id === id)?.displayName, locale, id);
   const names = (ids: readonly string[]) => ids.map(nameOf).join(locale === "en" ? ", " : "、");
@@ -45,8 +50,15 @@ export function ProfileApplyModal({ pending, onClose, onOpenMarket }: { pending:
 
   const apply = () => {
     setStage({ kind: "applying", done: 0 });
-    void applyProfilePlan(plan, snapshot, errorText, (done) => setStage({ kind: "applying", done })).then((outcome) => setStage({ kind: "done", outcome }));
+    void applyProfilePlan(plan, snapshot, errorText, (done) => setStage({ kind: "applying", done }), moved).then((outcome) => setStage({ kind: "done", outcome }));
   };
+
+  const toggleMoved = (id: string) =>
+    setMoved((ids) => {
+      const next = new Set(ids);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
 
   const pluginRow = (plugin: ProfilePlugin) => (
     <li key={plugin.id} className="profile-apply__item" data-profile-plugin={plugin.id}>
@@ -91,6 +103,7 @@ export function ProfileApplyModal({ pending, onClose, onOpenMarket }: { pending:
               </p>
             ) : null}
             {stage.outcome.unavailable.length > 0 ? <p>{text.unavailable(names(stage.outcome.unavailable))}</p> : null}
+            {stage.outcome.kept.length > 0 ? <p data-profile-kept>{text.addressesKept(names(stage.outcome.kept))}</p> : null}
             {stage.outcome.failed.length > 0 ? <p className="profile-apply__error" role="alert">{text.failed(stage.outcome.failed.join(locale === "en" ? "; " : "；"))}</p> : null}
           </div>
         ) : empty ? (
@@ -119,6 +132,7 @@ export function ProfileApplyModal({ pending, onClose, onOpenMarket }: { pending:
             </ul>
           </>
         )}
+        {stage.kind === "done" ? null : <ProfilePluginNotes plan={plan} moved={moved} disabled={busy} nameOf={nameOf} onToggle={toggleMoved} />}
         {stage.kind === "preview" ? (
           <div className="profile-apply__notes">
             {notes.map((note) => <p key={note} className="profile-apply__hint">{note}</p>)}
@@ -133,7 +147,7 @@ export function ProfileApplyModal({ pending, onClose, onOpenMarket }: { pending:
         ) : (
           <>
             <button className="plugin-btn plugin-btn--ghost" type="button" disabled={busy} onClick={onClose}>{text.cancel}</button>
-            <button className="plugin-btn plugin-btn--primary" type="button" data-profile-confirm disabled={busy || empty} onClick={apply}>
+            <button className="plugin-btn plugin-btn--primary" type="button" data-profile-confirm disabled={busy || empty || pluginConfigs === null} onClick={apply}>
               {busy ? <LoaderCircle className="plugin-spin" size={13} strokeWidth={2.2} aria-hidden="true" /> : null}
               {busy ? text.applying(stage.done, total) : text.apply}
             </button>

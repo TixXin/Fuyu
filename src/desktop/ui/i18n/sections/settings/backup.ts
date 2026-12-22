@@ -65,6 +65,13 @@ export type SettingsBackupText = {
     review: (names: string) => string;
     openMarket: string;
     unavailable: (names: string) => string;
+    addresses: string;
+    addressesHint: string;
+    emptyAddress: string;
+    moveAddress: (name: string) => string;
+    addressesKept: (names: string) => string;
+    setAgain: string;
+    setAgainHint: string;
     failed: (detail: string) => string;
   };
 };
@@ -108,7 +115,7 @@ export const zhCN: SettingsBackupText = {
   },
   profile: {
     exportAction: "设置和插件一起备份",
-    exportHint: "设置和插件一起备份：存成配置包（.fuyu-profile），记下装了哪些插件和它们的设置、内置功能的开关、岛的布局和各项设置，新电脑上一次导入就配齐。本机路径、屏幕、邮箱账号和所有密钥都不带。也可以用命令行 fuyu profile export / apply。",
+    exportHint: "设置和插件一起备份：存成配置包（.fuyu-profile），记下装了哪些插件和它们的设置、内置功能的开关、岛的布局和各项设置，新电脑上一次导入就配齐。本机路径、命令、屏幕、邮箱账号和所有密钥都不带。也可以用命令行 fuyu profile export / apply。",
     importAction: "选配置包…",
     importHint: "设置文件会直接替换现在的设置。配置包先列出要装的插件和要改的设置，确认后才动。包里没有的插件和设置不会删除。",
     pickTitle: "选择浮屿配置包",
@@ -141,6 +148,13 @@ export const zhCN: SettingsBackupText = {
     review: (names) => `这些插件要在市场页逐个确认后再装：${names}`,
     openMarket: "打开插件市场",
     unavailable: (names) => `市场里没有，没装上：${names}`,
+    addresses: "插件会连的服务器地址",
+    addressesHint: "这些地址来自配置包，插件会往那里发请求，请看一眼是不是你的。",
+    emptyAddress: "（空）",
+    moveAddress: (name) => `「${name}」在这台电脑上存着密钥，先保留本机的地址。勾上才换成配置包里的，之后密钥会发往新地址。`,
+    addressesKept: (names) => `这些插件存着密钥，保留了本机的服务器地址：${names}`,
+    setAgain: "这些要在这台电脑上重新设置",
+    setAgainHint: "路径、命令和程序位置只对原来那台电脑有效，配置包里没带。装好后到插件的设置里填。",
     failed: (detail) => `有些没应用成功：${detail}`,
   },
 };
@@ -184,7 +198,7 @@ export const en: SettingsBackupText = {
   },
   profile: {
     exportAction: "Settings and plugins",
-    exportHint: "Settings and plugins: a profile (.fuyu-profile) records your plugins and their settings, which built-in features are on, the island layout and your settings, so a new computer is set up in one import. Paths, screens, mail accounts and all keys stay behind. The command line works too: fuyu profile export / apply.",
+    exportHint: "Settings and plugins: a profile (.fuyu-profile) records your plugins and their settings, which built-in features are on, the island layout and your settings, so a new computer is set up in one import. Paths, commands, screens, mail accounts and all keys stay behind. The command line works too: fuyu profile export / apply.",
     importAction: "Profile…",
     importHint: "A settings file replaces your current settings right away. A profile lists the plugins to install and the settings to change first, and changes nothing until you confirm. Plugins and settings missing from the profile are not removed.",
     pickTitle: "Choose a Fuyu profile",
@@ -217,6 +231,13 @@ export const en: SettingsBackupText = {
     review: (names) => `Confirm these in the plugin market one by one before installing: ${names}`,
     openMarket: "Open plugin market",
     unavailable: (names) => `Not in the market, not installed: ${names}`,
+    addresses: "Servers the plugins will connect to",
+    addressesHint: "These addresses come from the profile and the plugins will send requests there. Check that they are yours.",
+    emptyAddress: "(empty)",
+    moveAddress: (name) => `${name} has keys stored on this computer, so its address here is kept. Tick to use the one from the profile; the keys will then be sent there.`,
+    addressesKept: (names) => `These plugins have stored keys, so their server addresses on this computer were kept: ${names}`,
+    setAgain: "Set these again on this computer",
+    setAgainHint: "Paths, commands and program locations belong to one computer, so the profile leaves them out. Fill them in in the plugin's settings.",
     failed: (detail) => `Some changes did not apply: ${detail}`,
   },
 };

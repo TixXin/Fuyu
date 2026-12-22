@@ -98,3 +98,16 @@ test("only declared secret fields are stored, and set refuses to write one into 
   const { config: offline } = openConfig(null);
   await assert.rejects(offline.setSecret({ id: "@ann/demo", key: "token", value: "x" }), /credential store is not available/);
 });
+
+test("a window learns whether any key is stored for the plugin, and an unreadable list counts as yes", async () => {
+  const secrets = fakeSecrets();
+  const { config } = openConfig(secrets);
+  const entry = () => config.withStoredSecrets(config.get({ id: "@ann/other" }));
+  assert.equal((await entry()).hasSecrets, false);
+  await secrets.ask("set", "@ann/other", { name: "session", value: "s" });
+  assert.equal((await entry()).hasSecrets, true);
+  secrets.ask = async () => {
+    throw new Error("offline");
+  };
+  assert.equal((await entry()).hasSecrets, true);
+});

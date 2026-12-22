@@ -1,6 +1,6 @@
 use serde_json::{Map, Value};
 
-use crate::sync::categories::{plugin_roster::syncable as roster_item, settings::scrub as scrub_secrets};
+use crate::sync::categories::{config_keys::key_words, plugin_roster::syncable as roster_item, settings::scrub as scrub_secrets};
 
 pub const ROSTER_KEY: &str = "fuyu-market-plugins";
 
@@ -26,26 +26,6 @@ const LOCAL_ONLY_BUILTIN_KEYS: [(&str, &[&str]); 4] = [
 const LOCAL_ONLY_WORDS: [&str; 18] = [
     "path", "paths", "command", "cmd", "exe", "executable", "program", "binary", "args", "script", "proxy", "url", "endpoint", "host", "server", "port", "dir", "folder",
 ];
-
-fn key_words(key: &str) -> Vec<String> {
-    let mut words = Vec::new();
-    let mut current = String::new();
-    for ch in key.chars() {
-        if matches!(ch, '_' | '-') || (ch.is_ascii_uppercase() && !current.is_empty()) {
-            if !current.is_empty() {
-                words.push(std::mem::take(&mut current));
-            }
-            if matches!(ch, '_' | '-') {
-                continue;
-            }
-        }
-        current.push(ch.to_ascii_lowercase());
-    }
-    if !current.is_empty() {
-        words.push(current);
-    }
-    words
-}
 
 pub fn is_local_only_builtin_key(id: &str, key: &str) -> bool {
     LOCAL_ONLY_BUILTIN_KEYS.iter().any(|(plugin, keys)| *plugin == id && keys.contains(&key)) || key_words(key).iter().any(|word| LOCAL_ONLY_WORDS.contains(&word.as_str()))
@@ -125,12 +105,13 @@ pub fn is_plugin_id(id: &str) -> bool {
         .is_some_and(|normalized| normalized == id)
 }
 
-pub fn clean_plugin(item: &Value) -> Option<Value> {
+pub fn clean_plugin(item: &Value, left_out: &mut Vec<String>) -> Option<Value> {
     let id = item.get("id").and_then(Value::as_str)?;
     if !is_plugin_id(id) {
         return None;
     }
     let mut next = roster_item(item);
+    left_out.extend(next.get("configLocal").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(|key| format!("plugins.{id}.{key}")));
     let fields = next.as_object_mut()?;
     if let Some(version) = item.get("version").and_then(Value::as_str).filter(|version| is_version_range(version)) {
         fields.insert("version".into(), Value::String(version.to_string()));

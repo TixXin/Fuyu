@@ -194,6 +194,11 @@ export type PluginConfigFieldSchema = {
    * `"file"` / `"folder"` let the user pick a path with the system dialog. `"multiline"` shows a text area.
    */
   format?: "secret" | "file" | "folder" | "multiline";
+  /**
+   * From 0.4.0-beta.4, top-level fields only: the value belongs to this computer. Profiles and sync leave it out and list
+   * the field as one to set again. Fields with `format` `"file"` or `"folder"` are always treated this way.
+   */
+  localOnly?: boolean;
   /** From 0.3.17-beta.6, `type: "array"`: each item; an item with `enum` shows as a set of check boxes. Items are strings, numbers or one-level objects. */
   items?: PluginConfigFieldSchema;
   minItems?: number;
@@ -221,6 +226,8 @@ export type PluginConfigEntry = {
   defaults: PluginConfigValues;
   /** From 0.3.17-beta.6: which `format: "secret"` fields have a stored value; the values never come back. */
   secrets?: Record<string, boolean>;
+  /** From 0.4.0-beta.4, Fuyu's own windows only: this computer keeps at least one secrets/v1 value for the plugin, or that could not be checked. */
+  hasSecrets?: boolean;
   /** Keys stored in `config.json` that do not match the current schema (preserved for upgrade migration). */
   ignoredKeys?: string[];
 };

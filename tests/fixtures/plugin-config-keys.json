@@ -1,0 +1,36 @@
+{
+  "local": [
+    { "cliPath": "/opt/homebrew/bin/cc" },
+    { "filepath": "notes.txt" },
+    { "workDir": "notes" },
+    { "log_file": "today.log" },
+    { "launchCommand": "open -a Notes" },
+    { "exe": "C:\\Tools\\cc.exe" },
+    { "commands": ["git", "status"] },
+    { "opens": "C:\\Tools\\cc.exe" },
+    { "opens": "\\\\nas\\share\\a.txt" },
+    { "vault": "~/Notes" },
+    { "vault": "/Users/me/Notes" },
+    { "vaults": ["work", "/Users/me/Notes"] },
+    { "launchers": [{ "title": "Notes", "command": "notes" }] }
+  ],
+  "travels": [
+    { "city": "Hangzhou" },
+    { "baseUrl": "https://api.example.com/v1" },
+    { "server": "nas.example.com" },
+    { "port": 8080 },
+    { "showPath": true },
+    { "commandCount": 5 },
+    { "profile": "work" },
+    { "fileFormat": "png" },
+    { "route": "/api/v1" },
+    { "feeds": [{ "title": "News", "url": "https://news.example.com/rss" }] }
+  ],
+  "parts": [
+    {
+      "config": { "editor": { "path": "/bin/vi", "theme": "dark" }, "cliPath": "", "city": "Paris" },
+      "kept": { "editor": { "theme": "dark" }, "city": "Paris" },
+      "local": ["editor.path"]
+    }
+  ]
+}

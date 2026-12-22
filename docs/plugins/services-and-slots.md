@@ -532,6 +532,8 @@ export function apply(ctx) {
 - 对象和数组里的字段只能是开关、输入框、下拉框（不能再套数组、对象、文件和密钥）。
 - **条件显示**：顶层字段写 `"when": { "<别的字段>": <值> }`，只在那个字段等于这个值（写成数组就是其中之一）时显示，例如 `"when": { "provider": ["openai", "custom"] }`。隐藏的字段值照留。
 - **密钥字段**：用户填的值存进系统凭据，名字是 `config.<字段名>`，字段名只能用字母、数字、`.`、`_`、`-`。宿主代码用 `secrets/v1` 读：`ctx.services.get(secretsV1).get({ name: "config.apiKey" })`；它不在 `ctx.config.get()` 的值里，存或清除时 `ctx.config.onChange` 照样触发，收到后重新读。「恢复默认设置」不清密钥。
+- **只留在这台电脑的字段**：用户换电脑时，浮屿的配置包和设备同步会带上插件的 `config.json`。路径、命令、程序位置换了电脑就不对，浮屿按字段名（带 `path`、`folder`、`command`、`exe`、`args` 等词）和值（绝对路径）认出来不带走，`format` 是 `"file"` / `"folder"` 的也不带，导入时提醒用户重新填。名字看不出来的，在顶层字段上写 `"localOnly": true`（0.4.0-beta.4 起；更老的浮屿忽略它，照样能用），例如 `"vault": { "type": "string", "localOnly": true }`。没有表单的插件没法声明，给字段起个带 `path`、`command` 的名字就行。
+- **服务器地址**：名字带 `url`、`host`、`server`、`endpoint` 等词或值是网址的字段会跟着走，导入时列给用户看；用户在这台电脑上已经给插件存过密钥时，地址要等他确认才换。密钥放 `"format": "secret"` 或 `secrets/v1`，不要写进 `config.json`。
 - 0.3.17-beta.6 起才认识 `array`、`object`、`format`、`enumTitles` 和 `when`；用到时把 `engines.fuyu` 提到 `>=0.3.17-beta.6`，更老的浮屿会把这些字段当成不支持的类型。
 
 ### 还差一步设置（`ctx.settings.setup()`）

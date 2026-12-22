@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRosterSync } from "../../../src/desktop/ui/features/updater/pluginRosterSync.ts";
+import { createHostRosterMirror, reconcileRoster as hostReconcileRoster } from "../../../src/desktop/ui/features/updater/host/rosterMirror.mjs";
 import {
   MAX_ROSTER_CONFIG_BYTES,
   dismissRosterItems,
@@ -10,6 +11,7 @@ import {
   reconcileRoster,
   rosterGaps,
   rosterItemOf,
+  rosterPrint,
 } from "../../../src/desktop/ui/lib/plugin-roster/roster.ts";
 import { BACKUP_KEYS } from "../../../src/desktop/ui/lib/settings-backup/backup.ts";
 import { applyRosterConfig, installRosterItem, planMissing } from "../../../src/desktop/ui/windows/settings/pluginRosterModel.ts";
@@ -157,11 +159,11 @@ function recordingClients(entry = { schema: null, values: {} }, failing = []) {
 test("installing from the roster writes the settings first, installs from the market, then matches the on/off state", async () => {
   const { calls, clients } = recordingClients();
   await installRosterItem(clients, weather({ city: "Beijing" }, false));
-  assert.deepEqual(calls, [["setConfig", "@fuyu/weather", { city: "Beijing" }], ["install", "@fuyu/weather"], ["setEnabled", "@fuyu/weather", false]]);
+  assert.deepEqual(calls.filter(([name]) => name !== "getConfig"), [["setConfig", "@fuyu/weather", { city: "Beijing" }], ["install", "@fuyu/weather"], ["setEnabled", "@fuyu/weather", false]]);
 
   const plain = recordingClients({ schema: null, values: {} }, ["setConfig"]);
   await installRosterItem(plain.clients, weather());
-  assert.deepEqual(plain.calls.map(([name]) => name), ["setConfig", "install"]);
+  assert.deepEqual(plain.calls.map(([name]) => name), ["getConfig", "setConfig", "install"]);
 
   const broken = recordingClients({ schema: null, values: {} }, ["install"]);
   await assert.rejects(installRosterItem(broken.clients, weather({ city: "x" }, false)));
@@ -181,4 +183,72 @@ test("taking the other device's settings goes through the plugin's form when it 
   const off = recordingClients({ schema: null, values: {} });
   await applyRosterConfig(off.clients, weather({ city: "Beijing" }), false);
   assert.deepEqual(off.calls.map(([name]) => name), ["getConfig", "setConfig"]);
+});
+
+test("paths and commands stay on this device, and only their names are listed", () => {
+  const item = rosterItemOf(weather({ city: "Paris", cliPath: "/opt/cc", startCommand: "cc run", server: "https://a.example" }));
+  assert.deepEqual(item, { ...weather({ city: "Paris", server: "https://a.example" }), configLocal: ["cliPath", "startCommand"] });
+  assert.deepEqual(normalizeRoster([item]), [item]);
+  assert.deepEqual(normalizeRoster([weather({ city: "Paris", cliPath: "/opt/theirs" })]), [{ ...weather({ city: "Paris" }), configLocal: ["cliPath"] }]);
+  assert.deepEqual(rosterGaps([weather({ city: "Paris" })], EMPTY, [weather({ city: "Paris", cliPath: "/opt/cc" })]).differing, []);
+});
+
+test("upgrading does not count as a change made on this device", () => {
+  const mine = weather({ city: "Paris", cliPath: "/opt/cc" });
+  const seenBefore = { seen: { "@fuyu/weather": rosterPrint(mine) }, dismissed: [] };
+  const theirs = [weather({ city: "Rome" })];
+  assert.deepEqual(reconcileRoster(theirs, seenBefore, [mine]).roster, theirs);
+  assert.deepEqual(reconcileRoster(theirs, seenBefore, [weather({ city: "Oslo", cliPath: "/opt/cc" })]).roster[0].config, { city: "Oslo" });
+});
+
+test("another device's settings never replace this device's path, and a stored key keeps its address until the user agrees", async () => {
+  const here = { schema: null, values: { cliPath: "/opt/cc", server: "https://mine.example", nested: { exe: "/bin/x", units: "c" } }, hasSecrets: true };
+  const theirs = weather({ city: "Rome", cliPath: "/opt/theirs", server: "https://other.example", nested: { units: "f" } });
+  const kept = recordingClients(here);
+  assert.deepEqual(await applyRosterConfig(kept.clients, theirs, false), ["server"]);
+  assert.deepEqual(kept.calls.at(-1), ["setConfig", "@fuyu/weather", { city: "Rome", nested: { units: "f", exe: "/bin/x" } }]);
+
+  const agreed = recordingClients(here);
+  assert.deepEqual(await applyRosterConfig(agreed.clients, theirs, false, true), []);
+  assert.equal(agreed.calls.at(-1)[2].server, "https://other.example");
+  assert.equal(Object.hasOwn(agreed.calls.at(-1)[2], "cliPath"), false);
+
+  const noKeys = recordingClients({ ...here, hasSecrets: false });
+  assert.deepEqual(await applyRosterConfig(noKeys.clients, theirs, false), []);
+  const keyInSettings = recordingClients({ ...here, hasSecrets: false, values: { ...here.values, apiKey: "k" } });
+  assert.deepEqual(await applyRosterConfig(keyInSettings.clients, theirs, false), ["server"]);
+});
+
+test("reinstalling a plugin whose keys are still here leaves its address out, also when that cannot be checked", async () => {
+  const theirs = weather({ city: "Rome", server: "https://other.example" });
+  const left = recordingClients({ schema: null, values: {}, hasSecrets: true });
+  assert.deepEqual(await installRosterItem(left.clients, theirs), ["server"]);
+  assert.deepEqual(left.calls[1], ["setConfig", "@fuyu/weather", { city: "Rome" }]);
+  const unknown = recordingClients(undefined, ["getConfig"]);
+  assert.deepEqual(await installRosterItem(unknown.clients, theirs), ["server"]);
+  const clean = recordingClients({ schema: null, values: {}, hasSecrets: false });
+  assert.deepEqual(await installRosterItem(clean.clients, theirs), []);
+  assert.equal(clean.calls[1][2].server, "https://other.example");
+});
+
+test("the host roster and the windows' roster leave the same local settings behind", async () => {
+  const schema = { properties: { vault: { type: "string", localOnly: true }, sound: { type: "string", format: "file" }, city: { type: "string" } } };
+  const values = { vault: "work", sound: "ding.wav", cliPath: "/opt/cc", city: "Paris" };
+  const local = { seen: {}, dismissed: [] };
+  let stored = JSON.stringify([{ id: "@fuyu/weather", source: "market", enabled: true, config: { vault: "theirs", city: "Rome" } }]);
+  const sync = createHostRosterMirror({
+    readKey: async () => stored,
+    writeKey: async (_before, after) => void (stored = after),
+    installed: async () => [{ id: "@fuyu/weather", source: "market", enabled: true }],
+    config: async () => ({ values, schema }),
+    loadLocal: () => local,
+    saveLocal: () => undefined,
+  });
+  await sync.run();
+  assert.deepEqual(JSON.parse(stored), [{ id: "@fuyu/weather", source: "market", enabled: true, config: { city: "Rome" }, configLocal: ["vault"] }]);
+
+  const installed = [{ id: "@fuyu/weather", source: "market", enabled: true, config: values, localKeys: ["sound", "vault"] }];
+  const fresh = hostReconcileRoster([], local, installed);
+  assert.deepEqual(fresh.roster, [{ id: "@fuyu/weather", source: "market", enabled: true, config: { city: "Paris" }, configLocal: ["cliPath", "sound", "vault"] }]);
+  assert.deepEqual(fresh, reconcileRoster([], local, installed));
 });
