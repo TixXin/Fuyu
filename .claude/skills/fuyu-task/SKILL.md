@@ -48,7 +48,7 @@ description: >
    - 任务文件是挪进 `0-archive/` 的，新旧两个路径都要带：`git add docs/tasks/0-archive/<分组>/<编号>.md`，然后 `git commit -m "<标题>" -- <功能文件…> docs/tasks/<分组>/<编号>.md docs/tasks/0-archive/<分组>/<编号>.md`。
    - 这个提交还要带热点文件里自己的一处时：`pnpm mq:commit-part -m "<标题>" --take <文件>:<编号> -- docs/tasks/<分组>/<编号>.md docs/tasks/0-archive/<分组>/<编号>.md`，不用先 `git add`。
    - 功能已经分几次提交过的（接线、热点文件都要求改完马上提交）：`tasks done` 跟最后一个提交，`--commit "<标题 1>" --commit "<标题 2>"` 把每个都记上。
-   - 功能提交之后才能做的（贴真实输出、补验证）：新开一个小提交，标题写清补的是哪个提交。`HEAD` 不是自己那个提交时不 amend，那会改到别的会话的提交；是自己的也先 `git branch -r --contains <提交>`，有输出（`origin/main` 或 `origin/land/…`）就是推过了，也新开提交：别的会话随时会把本地 `main` 整批 land 走，不会先告诉你。`pnpm mq:pending` 查不出来，land 的 PR 没合入前它照样列着。
+   - 功能提交之后才能做的（贴真实输出、补验证）：新开一个小提交，标题写清补的是哪个提交。`HEAD` 不是自己那个提交时不 amend，那会改到别的会话的提交；是自己的也先 `git branch -r --contains <提交>`，有输出（`origin/main`、`origin/land/…`，或另一台机器已经有的 `peer/…`）就是推过了，也新开提交：别的会话随时会把本地 `main` 整批 land 走，不会先告诉你。`pnpm mq:pending` 查不出来，land 的 PR 没合入前它照样列着。
    - 多行的记录（真实输出、回放数字）在 `tasks done` 之后直接改归档任务文件的 `## 备注`，再 `pnpm check:tasks`；`tasks note` 只写得了一行交接。
 8. **报提交号，停下**：第一句写提交号，再写跑了 `test:changed`、全量没跑、实测清单、不是自己造成的检查失败和还没提交的文件。不验证、不 land、不等合入：几个会话各自 land 会抢同一条 land 分支、互相顶掉 PR，还要排同一把验证锁。等后台测试结果时在前台等，不结束回合（每结束一次都会叫醒派活的会话）。你被指定为本机推手时，按 `docs/architecture/workflow/land.md`「谁来推：每台一个推手」整批推。
 9. **提交后就写完成回复，关闭留给推手**：`gh issue comment <N> --repo TixXin/fuyu --body-file <文件>` 写原因、改了什么、验证结果和实测清单，引用任务文档（这时在 `docs/tasks/0-archive/<分组>/<编号>.md`），列出提交（短提交号加标题），末尾写「待合入，合入后随下一个测试版发布」。推手合入后核对并 `gh issue close <N> --repo TixXin/fuyu`；你自己就是推手时合入后再关。

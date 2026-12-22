@@ -8,6 +8,8 @@ land 从 git 的 pre-push 钩子里跑检查，环境里带着 `GIT_DIR` 等变�
 
 ## 谁来推：每台一个推手
 
+两台机器配了对时，平时只有 Mac 推：Windows 的提交由 `mq:peer` 带到 Mac，跟 Mac 的一起推；Windows 上的 `mq:land`、`mq:autoland` 默认拒绝，例外加 `--peer-offline`（见 [tasks-and-machines.md](tasks-and-machines.md)「两台机器」）。
+
 用户定：干活的会话只在本地 `main` 上提交（提交前跑 `pnpm test:changed`），报提交号就停下；每台机器只有一个推手整批推。推手由总管指定（写在总管手册 `~/.fuyu-dispatch/coordinator-handbook.md`），没指定时总管自己推。原因：一台机器只有一条 land 分支（F84）和一把验证锁，几个会话各自 land 会互相顶掉 PR、排队等验证，会话都卡在「等合入」上。
 
 推手每攒到几个提交、或者有会话报了提交号就推一次：
@@ -23,7 +25,8 @@ land 从 git 的 pre-push 钩子里跑检查，环境里带着 `GIT_DIR` 等变�
 
 要总管审的批次（定义在 `scripts/mq/autolandPlan.mjs` 的 `GATED`，外加 `src/desktop/tauri/` 里含 `#[host_service]` 的改动文件：手机远控和插件权限闸门）：autoland 先挂 `kind: manual` 的报警，照常验证但不推。推手把提交号发给总管，拿到上限后手动推，再删报警。
 
-1. `~/.fuyu-dispatch/land-alert.json` 还在就什么都不做（报警没处理完不重复验证、不重复推）；例外：报警里的 `batch` 已经是 `origin/main` 的祖先（推手手动推了、或别的路径带进去了），报警过期，autoland 自己删掉它接着跑，不用等人（原因：推手手动推时漏删，曾让自动推停了一整晚）；本机已有 `mq:verify`、`mq:land` 或另一个 autoland 在跑（看 `.git` 里的锁文件）也退出。
+0. 先和另一台机器同步一轮（`mq:peer`，没配对就跳过），报警在不在都做；这一轮推的时候每 10 分钟再同步一次。冲突另写 `~/.fuyu-dispatch/peer-trouble.json` 并叫推手，不挡推 PR。
+1. `~/.fuyu-dispatch/land-alert.json` 还在就什么都不推（报警没处理完不重复验证、不重复推）；例外：报警里的 `batch` 已经是 `origin/main` 的祖先（推手手动推了、或别的路径带进去了），报警过期，autoland 自己删掉它接着跑，不用等人（原因：推手手动推时漏删，曾让自动推停了一整晚）；本机已有 `mq:verify`、`mq:land` 或另一个 autoland 在跑（看 `.git` 里的锁文件）也退出。
    - **要按住自动推送，用 `pnpm mq:autoland --hold "<原因>" --hours <1–12>`**（不写 `--hours` 是 2 小时），不手写报警文件；可以推了用 `--resume`。挂着的是失败报警时两个命令都不动它。
    - 到期不会自动推（按住多半是在等复审），而是叫醒推手决定续期还是恢复，之后每 4 小时再提醒一次。手写的 `manual` 报警没有 `until`、也没有 `batch` 的，按写下后 4 小时到期算。
    - 同一个报警每小时只记一行日志，换了报警马上记。

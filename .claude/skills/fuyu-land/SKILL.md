@@ -13,15 +13,18 @@ description: ALWAYS invoke BEFORE pushing a batch of local Fuyu main commits to 
 
 ## 平时是 `pnpm mq:autoland` 在推
 
-Mac 上 launchd 每 10 分钟跑一次 `pnpm mq:autoland`，到了门槛就按下面的顺序自己推，推手会话不用盯着、也不用等别的会话报号（会话闲着醒不过来，等别人报号会一直卡住）。推手只在三种时候动手：
+Mac 上 launchd 每 10 分钟跑一次 `pnpm mq:autoland`，到了门槛就按下面的顺序自己推，推手会话不用盯着、也不用等别的会话报号（会话闲着醒不过来，等别人报号会一直卡住）。推手只在四种时候动手：
 
 - **被报警叫醒**（消息来自 `[autoland]`，`~/.fuyu-dispatch/land-alert.json` 存在）：读报警里的 `kind`、`failed`、`log`，按「挂了怎么查」处理；处理完**删掉 `land-alert.json`**，不删的话 autoland 一直跳过、谁都推不了（报警里那批已经进了 `origin/main` 的，autoland 会自己清掉）。**手动推完每一批，顺手 `ls ~/.fuyu-dispatch/land-alert.json`**：手动推不经过 autoland，报警留着它就一直停。
 - **受保护路径待审**（报警写「等推手审 diff」）：读 `git diff origin/main..<提交> -- <列出的路径>`，没问题就照下面的顺序手动 `mq:land`（它已经验过的话不用重验），再删报警文件。
+- **两台机器同步不上**（消息来自 `[peer]`，`~/.fuyu-dispatch/peer-trouble.json` 存在）：照 `docs/architecture/workflow/troubleshooting.md`「两台机器同步不上」处理，只在 Mac 上解决一次；它不挡推 PR，文件不用手动删。
 - **用户说「推」**：照下面的顺序手动推。
 
 `pnpm mq:autoland --dry-run` 看它这一轮会做什么；`--uninstall` / `--install` 卸载和重装定时任务。Mac 上先看 `~/Library/LaunchAgents/com.tixxin.fuyu.autoland.plist` 还在不在：文件丢了任务仍在内存里跑，重启电脑后就停，重装一次即可。有开着的 `land/*/release-*` 发版 PR（或列不出 PR）时它这一轮什么都不做，发版期间不用卸；手动推也一样，发版 PR 开着时别推，推了会让它的预构建作废。
 
 ## 顺序
+
+只在 Mac 上推：Windows 的提交已由 `mq:peer` 带过来，两台各推各的会抢着改同一处。在 Windows 上被 `mq:land` 拒绝时停下，用户说 Mac 用不了才加 `--peer-offline`。
 
 1. **开工就记时间**（`date`），日志要算从开始验证到合入的用时。
 2. `pnpm mq:pending` 看这一批。`git diff --stat origin/main..<提交> -- .github scripts/mq scripts/heavy scripts/release scripts/gate scripts/githooks src/desktop/tauri '**/capabilities/**'` 判断要不要先验：这些路径有改动，或者要发版，就先 `pnpm mq:verify <提交>`，否则直接 `--unverified`。受保护路径先读 diff 再推（用户定）。

@@ -103,6 +103,7 @@ main.tsx → windows/ → features/ → components/、lib/、utils/、i18n/、st
   - `githooks/` git 钩子（`core.hooksPath` 指向这里，`pnpm install` 时由同目录的 `install-git-hooks.mjs` 设置，之前设成 `.githooks` 的会自动改过来）：
     - `pre-push`：合并队列的推送保护与检查。
     - `pre-commit`：在 `main` 上提交必须写文件名（`git commit -- <文件>`），免得带走别的会话暂存的改动。
+    - `reference-transaction`：不让 `main` 丢掉另一台机器已经有的提交（amend、rebase、reset），没和别的机器配对时不起作用。
     - `commit-msg`：拒绝 Claude 署名行（只管本仓库自己的提交，合入的外部 PR 可以带）。
   - 顶层不放文件，脚本按用途进子目录：`check/` 各项 `check:*` 检查和它们的放行名单；`build/` 构建与开发流程（`build:exe`、dev 前停止运行中的岛屿、设置搜索索引）；`regression/` 浏览器回归页运行器（`run-regression.mjs`）和 `test:changed`；`mq/` 里还有合并队列的检查（`land-check.mjs`）；门禁钩子（`gate/`，Claude Code 的 PreToolUse 钩子，登记在 `.claude/settings.json`：第一次改 `src/desktop/ui/`、`src/desktop/tauri/`、各家 AI 代理的接入点等之前拦一次，要求先读规则文件或加载 skill，见 [workflow/gate.md](workflow/gate.md)）。
 - `src/video/`：宣传视频。真的前端加假后端在浏览器里跑，按时间表逐帧渲染成 MP4；自带 `package.json`，不在 workspace 里（用法见 [src/video/README.md](../../src/video/README.md)）；成片不进仓库。
