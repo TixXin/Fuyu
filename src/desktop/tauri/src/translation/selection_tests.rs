@@ -405,6 +405,39 @@ fn a_late_copy_stays_out_of_the_history_while_the_second_hotkey_is_held() {
     assert_eq!(paused_until.get(), clock.now() + CAPTURE_SUSPEND);
 }
 
+fn cleared_first(then: (Duration, Content, Source)) -> FakeClipboard {
+    FakeClipboard { source: Source::Cleared, arrives_at: LIMIT - POLL, then: Some(then), ..FakeClipboard::holding(text("kept"), Some(Content::default())) }
+}
+
+#[test]
+fn a_selection_that_arrives_after_its_program_cleared_the_clipboard_does_not_replace_the_old_one() {
+    let arrives_at = LIMIT + POLL * 3;
+    let mut clipboard = cleared_first((arrives_at, text("late"), Source::Target));
+    assert_eq!(clipboard.ask(), (copied(None, None), true));
+    assert_eq!((clipboard.answered_at, clipboard.now, clipboard.restored), (LIMIT, text("kept"), 1));
+
+    let other = cleared_first((arrives_at, text("late"), Source::Other));
+    let acted = FakeClipboard { acted_at: Some(LIMIT + POLL), ..cleared_first((arrives_at, text("late"), Source::Target)) };
+    for mut clipboard in [other, acted] {
+        assert_eq!(clipboard.ask(), (copied(None, None), true));
+        assert_eq!((clipboard.now, clipboard.restored), (text("late"), 0));
+    }
+}
+
+#[test]
+fn a_new_request_while_the_clipboard_is_cleared_keeps_the_old_one() {
+    let mut clipboard = cleared_first((LIMIT * 100, text("never"), Source::Other));
+    let (_, _, unfinished) = clipboard.start(None);
+    let left = clipboard.finish(unfinished.unwrap(), true).unwrap();
+    let resumed = clipboard.resume(left);
+    clipboard.source = Source::Target;
+    clipboard.copies = Some(text("second"));
+    let (answer, _, unfinished) = clipboard.start(resumed);
+    assert_eq!(answer, copied(Some("kept"), Some("second")));
+    assert!(clipboard.finish(unfinished.unwrap(), false).is_none());
+    assert_eq!((clipboard.now, clipboard.restored), (text("kept"), 1));
+}
+
 #[test]
 fn a_new_request_that_is_refused_still_puts_the_old_clipboard_back() {
     let mut clipboard = late(LIMIT + POLL);

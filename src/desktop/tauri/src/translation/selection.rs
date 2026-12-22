@@ -493,7 +493,10 @@ pub(crate) fn copy_through<P: ClipboardPort>(
         return (copied, is_counted.then_some(Unfinished { before, has_arrived, is_more_due: is_earlier_due || has_arrived }));
     };
     if matches!(seen.source, Source::Other | Source::Cleared) {
-        return (Copied::Done(CopiedSelection::default()), None);
+        let is_expected = seen.source == Source::Cleared && before.version.is_some();
+        let version = if seen.is_settled { seen.version } else { before.version };
+        let unfinished = Unfinished { before: Before { version, ..before }, has_arrived: false, is_more_due: is_earlier_due };
+        return (Copied::Done(CopiedSelection::default()), is_expected.then_some(unfinished));
     }
     let copied = answer(seen.text.filter(|_| seen.is_settled));
     if port.user_acted() == Some(true) {
