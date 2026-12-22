@@ -270,8 +270,10 @@ async function runChecks() {
     await act(async () => { rows()[0].click(); await Promise.resolve(); });
     const lastCall = focusCalls[focusCalls.length - 1];
     check(lastCall?.provider === "claudeCode" && lastCall?.title === "设置界面完善思路", "点击会话按项目和标题查找窗口");
-    await act(async () => { rows()[1].click(); await new Promise((resolve) => setTimeout(resolve, 20)); });
-    check(rows()[1].querySelector(".agent-session__not-found")?.textContent === "没找到对应的窗口", "找不到窗口时在该行提示");
+    const notFound = () => document.querySelector(".agent-session__not-found");
+    await act(async () => { rows()[1].click(); });
+    check(await until(() => rows()[1].contains(notFound()) && notFound()?.textContent === "没找到对应的窗口"), "找不到窗口时在该行提示");
+    check(await until(() => !notFound(), 6000), "提示过几秒自己消失");
 
     await renderShowcase({ root, fixture, sessions, chromeHeight: ISLAND_CHROME_HEIGHT });
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
