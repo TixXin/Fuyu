@@ -2,8 +2,8 @@ import { ChevronRight, Music2, Pause, Play, RefreshCcw, RefreshCw, Settings, Ski
 import { AudioOutputPicker } from "../../components/audio-outputs/AudioOutputPicker";
 import { RowMenu, type RowMenuGroup } from "../../components/list/RowMenu";
 import { ViewPillContent } from "../../components/list/ViewPill";
-import { useLocale, useTranslation } from "../../i18n";
-import { playerName } from "./playerNames.ts";
+import { useTranslation } from "../../i18n";
+import { useMediaSource } from "./useMediaSource.ts";
 import type { MediaState } from "./api";
 import { MediaWaveform } from "./MediaWaveform";
 import { MusicProgress } from "./MusicProgress";
@@ -59,7 +59,6 @@ export function MusicPlayerPanel({
   onLyricsViewChange?: (patch: LyricsViewPatch) => void;
 }) {
   const t = useTranslation();
-  const { locale } = useLocale();
   const taskbarAvailable = useTaskbarAvailable();
   const isPlaying = mediaState.playbackStatus === "playing";
   const hasTrack = Boolean(mediaState.title);
@@ -76,8 +75,7 @@ export function MusicPlayerPanel({
         : t.music.lyricsStatus.notFound;
 
   const estimate = mediaState.positionEstimate;
-  const sourceId = mediaState.sessions.find((session) => session.id === mediaState.activeSessionId)?.label ?? null;
-  const source = sourceId === null ? null : playerName(sourceId, locale);
+  const source = useMediaSource(mediaState).label;
   const trackTitle = mediaState.title ?? (mediaState.available ? source : null) ?? t.music.noMedia;
 
   const prevDisabled = mediaState.available && !mediaState.canPrevious;
