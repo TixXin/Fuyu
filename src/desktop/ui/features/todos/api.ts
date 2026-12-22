@@ -51,7 +51,9 @@ export type LocalTodoKeys = {
 export type TodosSnapshot = {
   revision: number;
   data: TodosData;
-  notice: "reimported" | null;
+  notice: "reimported" | "restoredBackup" | "restoredOld" | "startedEmpty" | null;
+  backupAt?: number;
+  keptFile?: string;
 };
 
 export type TodosChange = Partial<TodosData> & {

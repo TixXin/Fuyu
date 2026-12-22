@@ -1,5 +1,6 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { readDataFile, writeDataFile } from "../../../../../../packages/plugin-base/src/host/data-file.mjs";
 
 export const SETTINGS_FILE = "error-reports.json";
 export const LOG_FILE = "error-reports.jsonl";
@@ -32,6 +33,11 @@ export function normalizeSettings(raw) {
   return { enabled: isObject(raw) && raw.enabled === true, endpoint: isObject(raw) ? normalizeEndpoint(raw.endpoint) : "" };
 }
 
+function parseSettings(raw) {
+  if (!isObject(raw)) throw new Error("it is not a settings file");
+  return normalizeSettings(raw);
+}
+
 function readLines(file) {
   if (!existsSync(file)) return [];
   return readFileSync(file, "utf8").split("\n").filter((line) => line.trim());
@@ -43,13 +49,7 @@ export function createErrorReports({ dataDir, hostVersion, platform, versionOf =
   const recent = new Map();
   let sentAt = [];
 
-  const settings = () => {
-    try {
-      return normalizeSettings(JSON.parse(readFileSync(settingsFile, "utf8")));
-    } catch {
-      return normalizeSettings(null);
-    }
-  };
+  const settings = () => readDataFile(settingsFile, parseSettings, { now }).value ?? normalizeSettings(null);
 
   const lines = () => [...readLines(`${logFile}.old`), ...readLines(logFile)];
 
@@ -104,8 +104,7 @@ export function createErrorReports({ dataDir, hostVersion, platform, versionOf =
         endpoint: typeof params?.endpoint === "string" ? normalizeEndpoint(params.endpoint) : current.endpoint,
       };
       if (typeof params?.endpoint === "string" && params.endpoint.trim() !== "" && next.endpoint === "") throw new TypeError("the report address must be an https address without a password");
-      mkdirSync(dataDir, { recursive: true });
-      writeFileSync(settingsFile, `${JSON.stringify(next, null, 2)}\n`, "utf8");
+      writeDataFile(settingsFile, `${JSON.stringify(next, null, 2)}\n`, parseSettings, { now });
       return status();
     },
     record(plugin, error) {

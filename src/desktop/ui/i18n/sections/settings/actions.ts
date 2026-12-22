@@ -179,6 +179,7 @@ export type SettingsActionsText = {
     title: string;
     hint: string;
     empty: string;
+    unreadable: string;
     needActionHint: string;
     add: string;
     editTitle: string;
@@ -430,6 +431,7 @@ export const zhCN: SettingsActionsText = {
     title: "定时调度",
     hint: "常驻后台按计划自动运行已有动作，不依赖岛面板打开。",
     empty: "还没有定时动作。点右上角「新建定时」可按间隔、每日或 Cron 自动触发。",
+    unreadable: "暂时读不到定时计划，原来的计划没有改动，浮屿每分钟会再试一次。",
     needActionHint: "请先在上方创建或安装至少一个动作，再为其配置定时调度。",
     add: "新建定时",
     editTitle: "编辑定时调度",
@@ -681,6 +683,7 @@ export const en: SettingsActionsText = {
     title: "Scheduled runs",
     hint: "Run existing actions automatically in the background without opening the island.",
     empty: "No scheduled actions yet. Click Add schedule to trigger actions by interval, daily time or Cron.",
+    unreadable: "Scheduled runs can't be read right now. Nothing was changed, and Fuyu tries again every minute.",
     needActionHint: "Create or install at least one action above before adding a schedule.",
     add: "Add schedule",
     editTitle: "Edit schedule",

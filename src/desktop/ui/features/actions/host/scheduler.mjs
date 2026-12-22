@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { describeRestore, readDataFile, writeDataFile } from "../../../../../../packages/plugin-base/src/host/data-file.mjs";
 import { latestDueBefore, nextOccurrences, validateScheduleInput } from "../schedule.ts";
-import { actionError, pruneStaleTempFiles, serialize, tempPatternFor, writeAtomic } from "./store.mjs";
+import { actionError, pruneStaleTempFiles, serialize, tempPatternFor } from "./store.mjs";
 
 export const SCHEDULES_FILE = "schedules.json";
 const MAX_SCHEDULES = 100;
@@ -38,22 +38,20 @@ function normalizeStoredSchedule(raw) {
   };
 }
 
-export function createScheduleStore(dataDir) {
+function parseSchedules(raw) {
+  if (!Array.isArray(raw?.schedules)) throw new Error("it has no list of schedules");
+  return {
+    version: 1,
+    lastTickAt: typeof raw.lastTickAt === "number" && Number.isFinite(raw.lastTickAt) ? raw.lastTickAt : null,
+    schedules: raw.schedules.map(normalizeStoredSchedule).filter(Boolean),
+  };
+}
+
+export function createScheduleStore(dataDir, now = Date.now) {
   const file = join(dataDir, SCHEDULES_FILE);
-  const read = async () => {
-    try {
-      const parsed = JSON.parse(await readFile(file, "utf8"));
-      const list = Array.isArray(parsed?.schedules) ? parsed.schedules.map(normalizeStoredSchedule).filter(Boolean) : [];
-      const lastTickAt = typeof parsed?.lastTickAt === "number" && Number.isFinite(parsed.lastTickAt) ? parsed.lastTickAt : null;
-      return { version: 1, lastTickAt, schedules: list };
-    } catch {
-      return { version: 1, lastTickAt: null, schedules: [] };
-    }
-  };
-  const write = async (data) => {
-    await mkdir(dataDir, { recursive: true });
-    await writeAtomic(file, serialize({ version: 1, lastTickAt: data.lastTickAt ?? null, schedules: data.schedules }));
-  };
+  const read = () => readDataFile(file, parseSchedules, { now });
+  const write = (data) =>
+    writeDataFile(file, serialize({ version: 1, lastTickAt: data.lastTickAt ?? null, schedules: data.schedules }), parseSchedules, { now });
   return { file, read, write };
 }
 
@@ -75,15 +73,18 @@ export function createActionScheduler({
   setTimer = setTimeout,
   clearTimer = clearTimeout,
 }) {
-  const store = createScheduleStore(dataDir);
+  const store = createScheduleStore(dataDir, now);
   const schedules = new Map();
   const running = new Set();
   let lastTickAt = null;
   let timer = null;
   let stopped = false;
+  let unread = false;
+  let opening = null;
   let persistChain = Promise.resolve();
 
   const persist = () => {
+    if (unread) return Promise.resolve();
     const snapshot = { lastTickAt, schedules: [...schedules.values()].map((item) => structuredClone(item)) };
     const step = persistChain.catch(() => undefined).then(() => store.write(snapshot));
     persistChain = step;
@@ -111,6 +112,13 @@ export function createActionScheduler({
   const arm = () => {
     clearScheduledTimer();
     if (stopped) return;
+    if (unread) {
+      timer = setTimer(() => {
+        timer = null;
+        void start();
+      }, HEARTBEAT_MS);
+      return;
+    }
     const current = now();
     let earliest = null;
     for (const schedule of schedules.values()) {
@@ -227,9 +235,18 @@ export function createActionScheduler({
     arm();
   };
 
-  const start = async () => {
+  const open = async () => {
     await pruneStaleTempFiles(dataDir, tempPatternFor(SCHEDULES_FILE), { now }).catch(() => undefined);
-    const saved = await store.read();
+    const found = store.read();
+    const wasUnread = unread;
+    unread = found.state === "unreadable" && !found.restored;
+    if (unread) {
+      if (!wasUnread) log(`could not read ${store.file}, leaving it alone and trying again: ${found.problem?.message ?? found.problem}`);
+      arm();
+      return;
+    }
+    if (found.problem) log(describeRestore(store.file, found));
+    const saved = found.value ?? { lastTickAt: null, schedules: [] };
     schedules.clear();
     for (const item of saved.schedules) schedules.set(item.id, item);
     const current = now();
@@ -249,7 +266,19 @@ export function createActionScheduler({
     arm();
   };
 
+  const start = () => (opening ??= open().finally(() => (opening = null)));
+
+  const assertRead = () => {
+    if (unread) throw actionError("schedules-unreadable", "the saved schedules could not be read, so nothing was changed; try again in a minute");
+  };
+
+  const ready = async () => {
+    if (unread) await start();
+    assertRead();
+  };
+
   const list = () => {
+    assertRead();
     const current = now();
     return [...schedules.values()].map((item) => entryOf(item, current));
   };
@@ -263,6 +292,7 @@ export function createActionScheduler({
         { errors: checked.errors },
       );
     }
+    await ready();
     const value = checked.value;
     if (!records.has(value.actionId)) {
       throw actionError("not-found", `there is no action ${value.actionId}`);
@@ -298,6 +328,7 @@ export function createActionScheduler({
 
   const remove = async (id) => {
     if (typeof id !== "string" || !id) throw actionError("bad-params", "actions/v1.removeSchedule needs { id }");
+    await ready();
     const existing = schedules.get(id);
     if (!existing) return { removed: false };
     schedules.delete(id);
@@ -322,6 +353,7 @@ export function createActionScheduler({
 
   const runNow = async (id) => {
     if (typeof id !== "string" || !id) throw actionError("bad-params", "actions/v1.runSchedule needs { id }");
+    await ready();
     const schedule = schedules.get(id);
     if (!schedule) throw actionError("not-found", `there is no schedule ${id}`);
     if (running.has(id)) throw actionError("busy", `the schedule ${id} is already running`);

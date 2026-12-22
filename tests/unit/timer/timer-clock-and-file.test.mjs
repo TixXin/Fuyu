@@ -155,7 +155,7 @@ test("a good file is read as before and leaves nothing behind", async () => {
   assert.deepEqual(place.kept(), []);
 });
 
-test("a file that cannot be read is left alone when there is a copy, and kept when there is none", () => {
+test("a file that cannot be read is left alone, and kept when something has to be saved", () => {
   const withCopy = space({ "timers.json.bak": saved("copy") });
   mkdirSync(join(withCopy.data, "timers.json"));
   const first = openTimersFile(pathToFileURL(join(withCopy.data, "timers.json"))).load();
@@ -166,7 +166,8 @@ test("a file that cannot be read is left alone when there is a copy, and kept wh
   mkdirSync(join(alone.data, "timers.json"));
   const file = openTimersFile(pathToFileURL(join(alone.data, "timers.json")), () => START);
   assert.deepEqual(file.load().timers, []);
-  assert.deepEqual(alone.kept(), [`timers.json.bad-${START}`]);
+  assert.deepEqual(alone.kept(), []);
   file.save([newStopwatch("new", START)]);
+  assert.deepEqual(alone.kept(), [`timers.json.bad-${START}`]);
   assert.equal(JSON.parse(alone.read()).timers[0].id, "new");
 });

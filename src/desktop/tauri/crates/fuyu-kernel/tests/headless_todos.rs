@@ -322,3 +322,35 @@ fn headless_worker_takes_back_reminders_of_todos_finished_or_deleted_elsewhere()
     assert!(outlet.act(&left.id, ReminderAction::Dismiss));
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_damaged_todo_file_is_restored_before_any_window_opens_and_every_window_hears_of_it() {
+    let dir = temp_dir("restore").expect("create temp dir");
+    let kernel_on = |dir: &PathBuf| {
+        let env = KernelEnv::new(
+            Arc::new(RecordedEvents::default()),
+            Arc::new(MemorySettings::new()),
+            Arc::new(RecordedReminders::default()),
+            Arc::new(CountingHooks::new(None)),
+        );
+        Kernel::headless(dir.clone(), env).expect("create headless kernel")
+    };
+    let kernel = kernel_on(&dir);
+    kernel.todos().open_or_create("2026-12-13").expect("open todos");
+    kernel.call("todos.add", json!({ "title": "Keep me" })).expect("add todo");
+    drop(kernel);
+    fs::write(dir.join("todos.json"), "{ half").expect("damage");
+
+    let kernel = kernel_on(&dir);
+    let listed = kernel.call("todos.list", json!({})).expect("list without a window");
+    assert_eq!(listed["todos"][0]["title"], "Keep me");
+    let params = json!({ "keys": {}, "normalized": { "date": "2026-12-13", "todos": [], "scheduled": [], "archives": [], "dailyNote": "", "activeTodoId": null } });
+    for _ in 0..2 {
+        let seen = kernel.call_with("migrate_todos", params.clone(), &CommandContext::default()).expect("window opens");
+        assert_eq!(seen["notice"], "restoredBackup");
+        assert!(seen["backupAt"].is_u64());
+        assert_eq!(fs::read_to_string(seen["keptFile"].as_str().expect("kept file")).expect("read"), "{ half");
+    }
+    drop(kernel);
+    let _ = fs::remove_dir_all(dir);
+}

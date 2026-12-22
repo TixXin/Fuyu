@@ -8,6 +8,7 @@ pub mod merge;
 pub mod migration;
 pub mod model;
 pub mod prefs;
+pub mod recovery;
 pub mod recurrence;
 pub mod reminder_state;
 pub mod reminders;

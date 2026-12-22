@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { readDataFile, writeDataFile } from "../../../../../../packages/plugin-base/src/host/data-file.mjs";
 import { emptyRevocations } from "../../../../../../packages/plugin-market/src/index.mjs";
 import { normalizeAutoUpdated } from "./marketAutoUpdated.mjs";
 import { normalizeBeta } from "./marketBeta.mjs";
@@ -61,34 +61,34 @@ export function normalizeRevokedDisabled(raw) {
   return out;
 }
 
+function parseState(raw) {
+  if (!isObject(raw)) throw new Error("it is not a market state");
+  return raw;
+}
+
 export function readState(dataDir) {
   const statePath = join(dataDir, STATE_FILE);
   const empty = () => ({ manualAllowed: false, lastIndexSerial: null, revocations: emptyRevocations(), trustedAuthors: {}, manualSignatures: {}, revokedDisabled: {}, updatedAt: null, lastError: null, revocationWarning: null, revocationWarningSince: null, lastSource: null, autoUpdated: null, beta: {}, pluginSources: {} });
-  if (!existsSync(statePath)) return empty();
-  try {
-    const raw = JSON.parse(readFileSync(statePath, "utf8"));
-    return {
-      manualAllowed: raw?.manualAllowed === true,
-      lastIndexSerial: Number.isSafeInteger(raw?.lastIndexSerial) ? raw.lastIndexSerial : null,
-      revocations: isObject(raw?.revocations) && Array.isArray(raw.revocations.entries) ? raw.revocations : emptyRevocations(),
-      trustedAuthors: normalizeTrustedAuthors(raw?.trustedAuthors),
-      manualSignatures: normalizeManualSignatures(raw?.manualSignatures),
-      revokedDisabled: normalizeRevokedDisabled(raw?.revokedDisabled),
-      updatedAt: typeof raw?.updatedAt === "number" ? raw.updatedAt : null,
-      lastError: typeof raw?.lastError === "string" ? raw.lastError : null,
-      revocationWarning: typeof raw?.revocationWarning === "string" ? raw.revocationWarning : null,
-      revocationWarningSince: typeof raw?.revocationWarningSince === "number" ? raw.revocationWarningSince : null,
-      lastSource: normalizeLastSource(raw?.lastSource),
-      autoUpdated: normalizeAutoUpdated(raw?.autoUpdated),
-      beta: normalizeBeta(raw?.beta),
-      pluginSources: normalizePins(raw?.pluginSources),
-    };
-  } catch {
-    return empty();
-  }
+  const raw = readDataFile(statePath, parseState).value;
+  if (!raw) return empty();
+  return {
+    manualAllowed: raw?.manualAllowed === true,
+    lastIndexSerial: Number.isSafeInteger(raw?.lastIndexSerial) ? raw.lastIndexSerial : null,
+    revocations: isObject(raw?.revocations) && Array.isArray(raw.revocations.entries) ? raw.revocations : emptyRevocations(),
+    trustedAuthors: normalizeTrustedAuthors(raw?.trustedAuthors),
+    manualSignatures: normalizeManualSignatures(raw?.manualSignatures),
+    revokedDisabled: normalizeRevokedDisabled(raw?.revokedDisabled),
+    updatedAt: typeof raw?.updatedAt === "number" ? raw.updatedAt : null,
+    lastError: typeof raw?.lastError === "string" ? raw.lastError : null,
+    revocationWarning: typeof raw?.revocationWarning === "string" ? raw.revocationWarning : null,
+    revocationWarningSince: typeof raw?.revocationWarningSince === "number" ? raw.revocationWarningSince : null,
+    lastSource: normalizeLastSource(raw?.lastSource),
+    autoUpdated: normalizeAutoUpdated(raw?.autoUpdated),
+    beta: normalizeBeta(raw?.beta),
+    pluginSources: normalizePins(raw?.pluginSources),
+  };
 }
 
 export function writeState(dataDir, state) {
-  mkdirSync(dataDir, { recursive: true });
-  writeFileSync(join(dataDir, STATE_FILE), `${JSON.stringify(state, null, 2)}\n`, "utf8");
+  writeDataFile(join(dataDir, STATE_FILE), `${JSON.stringify(state, null, 2)}\n`, parseState);
 }

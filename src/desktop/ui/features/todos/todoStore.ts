@@ -7,7 +7,10 @@ type Listener = (data: Readonly<TodosData>, changed: ReadonlySet<keyof TodosData
 type CompletionListener = (todo: TodoItem) => void;
 type Field = keyof TodosData;
 type Held = { revision: number; value: TodosData[Field] };
-export type TodoStoreNotice = "migrationFailed" | "reimported";
+export type TodoStoreNotice =
+  | { kind: "migrationFailed" | "reimported" | "startedEmpty"; keptFile?: string }
+  | { kind: "restoredBackup"; backupAt?: number; keptFile?: string }
+  | { kind: "restoredOld"; oldDate: string | null; keptFile?: string };
 
 const RETRY_MS = 2000;
 

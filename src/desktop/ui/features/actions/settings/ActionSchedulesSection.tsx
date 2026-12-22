@@ -6,6 +6,7 @@ import { SettingsInlineConfirm } from "../../../components/settings/SettingsInli
 import { SettingsLinkButton } from "../../../components/settings/SettingsLinkButton";
 import { SettingsSwitch } from "../../../components/settings/SettingsSwitch";
 import { useErrorText, useLocale, useTranslation } from "../../../i18n";
+import { isNativeError } from "../../../i18n/nativeError";
 import { ActionScheduleEditor, formatScheduleTime } from "./ActionScheduleEditor";
 import { textOf } from "./draft.ts";
 import { hostAway } from "./hostAway.ts";
@@ -40,6 +41,7 @@ export function ActionSchedulesSection({ entries, quiet }: { entries: readonly A
   const state = useActionSchedules();
   const [editing, setEditing] = useState<{ kind: "new" } | { kind: "edit"; entry: ActionScheduleEntry } | null>(null);
 
+  const unreadable = isNativeError(state.failure) && state.failure.code === "schedules-unreadable";
   const actionById = new Map(entries.map((entry) => [entry.id, entry]));
 
   return (
@@ -57,11 +59,11 @@ export function ActionSchedulesSection({ entries, quiet }: { entries: readonly A
     >
       {state.failure && !quiet ? (
         <p className="actions-page__error" role="alert" style={{ padding: "8px 16px 0" }}>
-          {hostAway(state.failure) ? actions.hostOff : errorText(state.failure)}
+          {hostAway(state.failure) ? actions.hostOff : unreadable ? t.unreadable : errorText(state.failure)}
         </p>
       ) : null}
 
-      {state.schedules.length === 0 && !editing && !quiet ? (
+      {state.schedules.length === 0 && !unreadable && !editing && !quiet ? (
         <p className="actions-page__empty">{entries.length > 0 ? t.empty : t.needActionHint}</p>
       ) : null}
 

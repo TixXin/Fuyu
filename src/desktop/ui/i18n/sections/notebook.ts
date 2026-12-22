@@ -2,7 +2,15 @@ export type NotebookText = {
   sectionLabel: string;
   addTaskHint: string;
   dailyNoteLabel: string;
-  dataNotice: { migrationFailed: string; reimported: string };
+  dataNotice: {
+    migrationFailed: string;
+    reimported: string;
+    startedEmpty: string;
+    restoredBackup: (at: string | null) => string;
+    restoredMissing: (at: string | null) => string;
+    restoredOld: (day: string | null) => string;
+    keptFile: (path: string) => string;
+  };
   dismissNotice: string;
   pickDate: string;
   dateToday: string;
@@ -23,6 +31,11 @@ export const zhCN: NotebookText = {
   dataNotice: {
     migrationFailed: "待办数据迁移失败，已继续使用原数据。下次启动会再试。",
     reimported: "检测到旧版本修改过待办，已按旧版本的数据重新导入，之前的数据已备份在应用数据目录。",
+    startedEmpty: "待办文件损坏，也没有备份，只能从空列表开始。",
+    restoredBackup: (at) => `待办文件损坏，已恢复到${at ? ` ${at} 的` : "上一份"}备份。`,
+    restoredMissing: (at) => `没有找到待办文件，已恢复到${at ? ` ${at} 的` : "上一份"}备份。`,
+    restoredOld: (day) => `待办文件损坏，也没有备份，已改用旧版本${day ? `在 ${day} ` : ""}留下的数据，之后的待办可能不在里面。`,
+    keptFile: (path) => `损坏的文件留在：${path}`,
   },
   dismissNotice: "知道了",
   pickDate: "选择日期",
@@ -44,6 +57,11 @@ export const en: NotebookText = {
   dataNotice: {
     migrationFailed: "Could not move the todos to the new storage; still using the old data. It will try again next start.",
     reimported: "An older version changed the todos, so its data was imported again. The previous data is backed up in the app data folder.",
+    startedEmpty: "The todo file was damaged and there was no backup, so the list starts empty.",
+    restoredBackup: (at) => `The todo file was damaged. Your todos were restored from ${at ? `the backup of ${at}` : "the last backup"}.`,
+    restoredMissing: (at) => `The todo file was missing. Your todos were restored from ${at ? `the backup of ${at}` : "the last backup"}.`,
+    restoredOld: (day) => `The todo file was damaged and there was no backup, so data left by an older version${day ? ` on ${day}` : ""} is used. Later todos may be missing.`,
+    keptFile: (path) => ` The damaged file is kept at: ${path}`,
   },
   dismissNotice: "Dismiss",
   pickDate: "Pick a date",

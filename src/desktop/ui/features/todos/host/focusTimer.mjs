@@ -1,6 +1,6 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { timersV1 } from "@fuyu/plugin-services";
+import { readDataFile, writeDataFile } from "../../../../../../packages/plugin-base/src/host/data-file.mjs";
 
 const SESSIONS_FILE = "focus-sessions.json";
 const MIN_FOCUS_MINUTES = 5;
@@ -16,36 +16,33 @@ export function focusedMinutes(timer, at, limit) {
   return Math.max(0, Math.min(limit, Math.floor(elapsedMs / 60_000)));
 }
 
-function readSessions(filePath) {
-  if (!filePath) return new Map();
-  try {
-    const raw = JSON.parse(readFileSync(filePath, "utf8"));
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return new Map();
-    const map = new Map();
-    for (const [timerId, entry] of Object.entries(raw)) {
-      if (
-        timerId &&
-        entry &&
-        typeof entry === "object" &&
-        typeof entry.todoId === "string" &&
-        entry.todoId &&
-        typeof entry.minutes === "number" &&
-        Number.isFinite(entry.minutes)
-      ) {
-        map.set(timerId, { todoId: entry.todoId, minutes: clampFocusMinutes(entry.minutes) });
-      }
+function parseSessions(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("it is not a list of focus sessions");
+  const map = new Map();
+  for (const [timerId, entry] of Object.entries(raw)) {
+    if (
+      timerId &&
+      entry &&
+      typeof entry === "object" &&
+      typeof entry.todoId === "string" &&
+      entry.todoId &&
+      typeof entry.minutes === "number" &&
+      Number.isFinite(entry.minutes)
+    ) {
+      map.set(timerId, { todoId: entry.todoId, minutes: clampFocusMinutes(entry.minutes) });
     }
-    return map;
-  } catch {
-    return new Map();
   }
+  return map;
+}
+
+function readSessions(filePath) {
+  return (filePath && readDataFile(filePath, parseSessions).value) || new Map();
 }
 
 function writeSessions(filePath, sessions) {
   if (!filePath) return;
   try {
-    mkdirSync(dirname(filePath), { recursive: true });
-    writeFileSync(filePath, JSON.stringify(Object.fromEntries(sessions)), "utf8");
+    writeDataFile(filePath, JSON.stringify(Object.fromEntries(sessions)), parseSessions);
   } catch {
     return;
   }

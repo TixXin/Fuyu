@@ -5,6 +5,7 @@ import { pluginName } from "../../../../../../packages/plugin-base/src/app/plugi
 import { trustedGatewayEntry } from "../../plugin-kernel/host/callerLayer.mjs";
 import { readReminder } from "../reminderParams.ts";
 import { isShown, nextDueIn } from "../timers.ts";
+import { describeRestore } from "../../../../../../packages/plugin-base/src/host/data-file.mjs";
 import { createTimerClock } from "./clock.mjs";
 import { DATA_FILE, openTimersFile } from "./dataFile.mjs";
 import { adoptTimers, changeTimer, dismissRung, removeTimer, ringDue, startTimer, timersError } from "./rules.mjs";
@@ -34,8 +35,7 @@ export function apply(ctx) {
   const clock = createTimerClock();
   const loaded = store.load();
   if (loaded.problem) {
-    const start = loaded.restored ? "starting from the last good copy" : "starting with no timers";
-    logger.warn(`could not read ${fileURLToPath(file)}, ${start}${loaded.kept ? `; the old file is kept as ${loaded.kept}` : ""}: ${loaded.problem.message}`);
+    logger.warn(describeRestore(fileURLToPath(file), loaded));
   }
   let timers = clock.settle(loaded.timers).timers;
   let counter = 0;

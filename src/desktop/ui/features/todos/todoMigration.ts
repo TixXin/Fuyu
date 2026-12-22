@@ -18,10 +18,13 @@ async function run() {
     const snapshot = await migrateTodos(keys, normalizeLocalTodoKeys(keys));
     switchToTodoFile(snapshot.data, snapshot.revision, applyTodosChange, rolloverTodosDay);
     markTodosMigrated();
-    if (snapshot.notice === "reimported") setTodoStoreNotice("reimported");
+    const { notice: kind, backupAt, keptFile } = snapshot;
+    if (kind === "restoredBackup") setTodoStoreNotice({ kind, backupAt, keptFile });
+    else if (kind === "restoredOld") setTodoStoreNotice({ kind, oldDate: keys["focusd-island-current-date"], keptFile });
+    else if (kind) setTodoStoreNotice({ kind, keptFile });
   } catch (error) {
     console.error("Could not move the todos to todos.json; using localStorage", error);
-    setTodoStoreNotice("migrationFailed");
+    setTodoStoreNotice({ kind: "migrationFailed" });
     return;
   }
   await listenTodosChanged(({ data, revision, fields, completed }) => receiveTodoFileChange(data, revision, fields, completed)).catch((error: unknown) =>

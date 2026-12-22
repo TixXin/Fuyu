@@ -1,7 +1,7 @@
 use std::{
     fs::{self, File, OpenOptions},
     io::Write,
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 use super::model::{validate, TodosFile, FILE_VERSION};
@@ -54,9 +54,34 @@ pub fn save(path: &Path, file: &TodosFile) -> Result<(), String> {
         format!("Could not replace {}: {error}", path.display())
     })?;
     match load(path) {
-        Ok(Some(read_back)) if read_back == *file => Ok(()),
-        Err(error) => Err(error.message().to_string()),
-        Ok(_) => Err(format!("{} did not read back as written.", path.display())),
+        Ok(Some(read_back)) if read_back == *file => {}
+        Err(error) => return Err(error.message().to_string()),
+        Ok(_) => return Err(format!("{} did not read back as written.", path.display())),
+    }
+    write_backup(path, text.as_bytes());
+    Ok(())
+}
+
+pub fn backup_path(path: &Path) -> PathBuf {
+    path.with_extension("json.bak")
+}
+
+pub fn refresh_backup(path: &Path) {
+    let Ok(current) = fs::read(path) else {
+        return;
+    };
+    if !fs::read(backup_path(path)).is_ok_and(|saved| saved == current) {
+        write_backup(path, &current);
+    }
+}
+
+fn write_backup(path: &Path, bytes: &[u8]) {
+    let temporary = path.with_extension("json.bak.tmp");
+    let written = write_synced(&temporary, bytes, false)
+        .and_then(|()| fs::rename(&temporary, backup_path(path)).map_err(|error| error.to_string()));
+    if let Err(error) = written {
+        let _ = fs::remove_file(&temporary);
+        eprintln!("failed to back up {}: {error}", path.display());
     }
 }
 

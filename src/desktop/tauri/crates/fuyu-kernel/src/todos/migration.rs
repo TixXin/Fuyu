@@ -10,6 +10,7 @@ use std::{
 
 use super::{
     model::{Migration, TodosData, TodosFile, FILE_VERSION},
+    recovery::{self, Notice, REIMPORTED, RESTORED_OLD, STARTED_EMPTY},
     store::{self, LoadError},
 };
 
@@ -85,6 +86,10 @@ pub struct TodosSnapshot {
     pub revision: u64,
     pub data: TodosData,
     pub notice: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub backup_at: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kept_file: Option<String>,
 }
 
 pub fn migrate(
@@ -92,10 +97,11 @@ pub fn migrate(
     keys: &LocalTodoKeys,
     normalized: TodosData,
     app_version: &str,
-) -> Result<(TodosFile, Option<&'static str>), String> {
+) -> Result<(TodosFile, Option<Notice>), String> {
     prune_reimport_copies(dir);
     let path = dir.join(FILE_NAME);
     let hash = source_hash(keys);
+    let restored = recovery::restore(dir)?;
     let existing = store::load(&path);
     let already_imported = imported_hashes(dir).contains(&hash);
     let migrated_before = keys.migrated.is_some();
@@ -109,7 +115,7 @@ pub fn migrate(
                             eprintln!("failed to back up the todos left in localStorage: {error}");
                         }
                     }
-                    Ok((file, None))
+                    Ok((file, restored))
                 }
                 _ => Err("todos.json disappeared while reading it.".into()),
             };
@@ -118,7 +124,13 @@ pub fn migrate(
     };
     let now = now_ms();
     backup_local(dir, keys, &hash, app_version, now)?;
-    if keep_old {
+    let mut notice = reimport.then(|| Notice::new(REIMPORTED));
+    if keep_old && !reimport {
+        notice = Some(Notice {
+            kept_file: Some(recovery::set_aside(&path)?),
+            ..Notice::new(if keys.is_empty() { STARTED_EMPTY } else { RESTORED_OLD })
+        });
+    } else if keep_old {
         let old = fs::read(&path).map_err(|error| format!("Could not read {}: {error}", path.display()))?;
         store::write_new(&dir.join(format!("{REIMPORT_COPY_PREFIX}{now}.json")), &old)?;
         prune_reimport_copies(dir);
@@ -139,7 +151,7 @@ pub fn migrate(
         data: normalized,
     };
     store::save(&path, &file)?;
-    Ok((file, reimport.then_some("reimported")))
+    Ok((file, notice))
 }
 
 pub fn prune_reimport_copies(dir: &Path) {
