@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Search, X } from "lucide-react";
 import type { SettingsLayoutProps } from "../../../features/plugin-kernel/settingsSlots";
 import { useTranslation } from "../../../i18n";
+import { isImeKey } from "../../../lib/imeKey";
 import { isMacOS } from "../../../lib/platform";
 import type { SettingsCategory } from "../categories";
 import { pageTitle } from "../island-first/pageTitle";
@@ -53,7 +54,7 @@ function CompactSearchBar({ query, placeholder, clearLabel, onQuery, onClose }: 
         aria-label={placeholder}
         onChange={(event) => onQuery(event.currentTarget.value)}
         onKeyDown={(event) => {
-          if (event.key !== "Escape") return;
+          if (event.key !== "Escape" || isImeKey(event)) return;
           event.stopPropagation();
           event.preventDefault();
           onClose();

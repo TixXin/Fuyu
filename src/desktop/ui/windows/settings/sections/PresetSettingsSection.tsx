@@ -6,6 +6,7 @@ import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsLinkButton } from "../../../components/settings/SettingsLinkButton";
 import { SettingsRow } from "../../../components/settings/SettingsRow";
 import { useErrorText, useTranslation } from "../../../i18n";
+import { isImeKey } from "../../../lib/imeKey";
 import { isMacOS } from "../../../lib/platform";
 import { revealThemeFile } from "../../../lib/settings/api";
 import type { ThemeProblem } from "../../../lib/theme/theme.ts";
@@ -81,6 +82,7 @@ export function PresetSettingsSection({
         onChange={(event) => setPresetNameDraft(event.currentTarget.value)}
         onBlur={commitPresetRename}
         onKeyDown={(event) => {
+          if (isImeKey(event)) return;
           if (event.key === "Enter") commitPresetRename();
           if (event.key === "Escape") {
             event.preventDefault();

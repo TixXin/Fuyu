@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "../../i18n";
 import { carriedJellyfishStyle, createPresetId, LEGACY_DEFAULT_PRESET_NAMES, isDefaultSettingPreset, mergeWithDefaultSettingPresets, withPresetFrom } from "./settings";
-import { loadSettingPresets, saveSettingPresets } from "./storage";
+import { loadSettingPresets, saveSettingPresets, SETTINGS_PRESETS_STORAGE_KEY } from "./storage";
 import { saveThemeFile } from "./api";
 import { buildTheme, parseTheme, themeFileName, type ThemeProblem } from "../theme/theme.ts";
 import type { IslandPreset, IslandSettings } from "./types";
@@ -16,11 +16,21 @@ export function useSettingPresets(
   );
 
   useEffect(() => {
-    saveSettingPresets(presets);
-  }, [presets]);
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === SETTINGS_PRESETS_STORAGE_KEY) setPresets(loadSettingPresets(t));
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [t]);
+
+  const changePresets = useCallback((edit: (current: IslandPreset[]) => IslandPreset[]) => {
+    const next = edit(loadSettingPresets(t));
+    saveSettingPresets(next);
+    setPresets(next);
+  }, [t]);
 
   const saveSettingsPreset = useCallback(() => {
-    setPresets((currentPresets) => {
+    changePresets((currentPresets) => {
       const customPresetCount = currentPresets.filter(
         (preset) => !preset.isDefault && !isDefaultSettingPreset(preset.id),
       ).length;
@@ -35,7 +45,7 @@ export function useSettingPresets(
 
       return mergeWithDefaultSettingPresets([preset, ...currentPresets]);
     });
-  }, [settings, t]);
+  }, [changePresets, settings, t]);
 
   const applySettingsPreset = useCallback(
     (presetId: string) => {
@@ -59,22 +69,22 @@ export function useSettingPresets(
       return;
     }
 
-    setPresets((currentPresets) =>
+    changePresets((currentPresets) =>
       currentPresets.map((preset) =>
         preset.id === presetId ? { ...preset, name: nextName } : preset,
       ),
     );
-  }, []);
+  }, [changePresets]);
 
   const deleteSettingsPreset = useCallback((presetId: string) => {
     if (isDefaultSettingPreset(presetId)) {
       return;
     }
 
-    setPresets((currentPresets) =>
+    changePresets((currentPresets) =>
       currentPresets.filter((preset) => preset.id !== presetId),
     );
-  }, []);
+  }, [changePresets]);
 
   const exportSettingsPreset = useCallback(
     (presetId: string) => {
@@ -92,10 +102,10 @@ export function useSettingPresets(
       if ("problem" in parsed) return parsed;
       const name = parsed.name && !LEGACY_DEFAULT_PRESET_NAMES.has(parsed.name) ? parsed.name : t.settings.presets.importedName;
       const preset: IslandPreset = { id: createPresetId(), name, settings: parsed.settings, ...carriedJellyfishStyle(parsed.jellyfishStyle), createdAt: Date.now(), isDefault: false };
-      setPresets((currentPresets) => mergeWithDefaultSettingPresets([preset, ...currentPresets]));
+      changePresets((currentPresets) => mergeWithDefaultSettingPresets([preset, ...currentPresets]));
       return { name };
     },
-    [settings, t],
+    [changePresets, settings, t],
   );
 
   return {

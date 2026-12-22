@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Blocks, Bot, Check, ChevronRight, Plus, LayoutGrid, Search, Settings2, X, type LucideIcon } from "lucide-react";
 import { useTranslation } from "../../i18n";
+import { isImeKey } from "../../lib/imeKey";
 import { isMacOS, useUnsupportedFeatures } from "../../lib/platform";
 import { useSlotEntries } from "../../features/plugin-kernel/useSlotEntries";
 import { entryOf, entryPages, featureOf, isCategoryAvailable, isEntry, settingsGroups, sidebarItemOf, subPagesOf, type SettingsCategory, type SettingsGroup, type TabbedCategory } from "./categories";
@@ -200,6 +201,7 @@ export function SettingsSidebar({
           onFocus={preload}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
+            if (isImeKey(event)) return;
             if (event.key === "Enter" && searching) openBest();
             if (event.key === "Escape" && query) {
               event.preventDefault();

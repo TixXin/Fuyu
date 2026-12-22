@@ -3,6 +3,7 @@ import { Search } from "lucide-react";
 import type { PanelIconComponent } from "../../../../components/island-widget/panelIcons";
 import { loadLucideCatalog, lucideCatalogNow, searchIcons, type LucideCatalog } from "../../../../components/page-icons/lucideCatalog";
 import { useTranslation } from "../../../../i18n";
+import { isImeKey } from "../../../../lib/imeKey";
 import { IconCell, type CellHandlers } from "./IconCell";
 import type { PageIconSource } from "./pageIconSources";
 import { useGridKeys } from "./useGridKeys";
@@ -91,6 +92,7 @@ export function IconSourceTab({ lead, recent, recommended, glyph, label, onSourc
             scrollRef.current?.scrollTo({ top: 0 });
           }}
           onKeyDown={(event) => {
+            if (isImeKey(event)) return;
             if (event.key === "Escape" && query) {
               event.preventDefault();
               event.stopPropagation();

@@ -75,6 +75,7 @@ export const PAGES = [
   "settings/settings-about-contributors.html",
   "settings/settings-onyx.html?skin=onyx&page=themeStyle",
   "settings/settings-sidebar.html",
+  "settings/settings-keys.html",
   "settings/settings-actions.html",
   "settings/settings-actions-en.html",
   "settings/settings-actions-import.html",

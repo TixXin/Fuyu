@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Plus, RefreshCw, X } from "lucide-react";
 import { useTranslation } from "../../../i18n";
+import { isImeKey } from "../../../lib/imeKey";
 import { SettingsFootnote } from "../../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../../components/settings/SettingsGroup";
 import { SettingsInput } from "../../../components/settings/SettingsInput";
@@ -80,7 +81,7 @@ export function GameModeAppsGroup({ apps, onChange }: { apps: readonly GameModeA
           placeholder={text.manualPlaceholder}
           onChange={(event) => setTyped(event.currentTarget.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter") submit();
+            if (event.key === "Enter" && !isImeKey(event)) submit();
           }}
         />
       </SettingsRow>

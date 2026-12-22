@@ -3,6 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getAppVersion } from "../../features/updater/api";
 import { showOnboardingWindow } from "./api";
 import { endIslandDemo, sendIslandDirectorCommand, writeGuideSeenVersion } from "./storage";
+import { isImeKey } from "../../lib/imeKey";
 
 export function closeOnboardingGuide() {
   endIslandDemo();
@@ -61,6 +62,7 @@ export function useOnboardingKeyboard(handlers: {
 }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (isImeKey(event) || event.defaultPrevented) return;
       if (event.key === "Escape") {
         if (handlers.qrZoomed) handlers.onCloseQr();
         else handlers.onCloseGuide();

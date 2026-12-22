@@ -42,9 +42,11 @@ test("downgrades and already-seen versions settle cleanly without leftover visit
     state: { seenVersion: "0.3.14", visitedPages: [] },
     changed: true,
   });
-  assert.deepEqual(reconcileWhatsNewState({ seenVersion: "0.3.13", visitedPages: ["general"] }, "0.3.14", true), {
-    state: { seenVersion: "0.3.13", visitedPages: ["general"] },
-    changed: false,
+  const midway = { seenVersion: "0.3.13", visitedPages: ["general"], visitedVersion: "0.3.14" };
+  assert.deepEqual(reconcileWhatsNewState(midway, "0.3.14", true, ITEMS), { state: midway, changed: false });
+  assert.deepEqual(reconcileWhatsNewState({ seenVersion: "0.3.13", visitedPages: ["general"] }, "0.3.14", true, ITEMS), {
+    state: midway,
+    changed: true,
   });
 });
 
@@ -76,12 +78,30 @@ test("hidden or unavailable pages never produce unread dots, and visiting the la
   assert.deepEqual([...unreadWhatsNewPages(ITEMS, active, state.visitedPages, visible)].sort(), ["general", "themeStyle"]);
 
   state = markWhatsNewPageVisited(state, "general", visiblePages, "0.3.14");
-  assert.deepEqual(state, { seenVersion: "0.3.13", visitedPages: ["general"] });
+  assert.deepEqual(state, { seenVersion: "0.3.13", visitedPages: ["general"], visitedVersion: "0.3.14" });
   assert.deepEqual([...unreadWhatsNewPages(ITEMS, active, state.visitedPages, visible)], ["themeStyle"]);
 
   state = markWhatsNewPageVisited(state, "themeStyle", visiblePages, "0.3.14");
   assert.deepEqual(state, { seenVersion: "0.3.14", visitedPages: [] });
   assert.deepEqual(dismissAllWhatsNew("v0.3.14"), { seenVersion: "0.3.14", visitedPages: [] });
+});
+
+test("a page visited in an older version is unread again only when the new version adds something to it", () => {
+  const items = [
+    { page: "general", since: "0.3.13" },
+    { page: "music", since: "0.3.13" },
+    { page: "clipboard", since: "0.3.13" },
+    { page: "general", since: "0.3.14" },
+  ];
+  const seenIn = (version) => activeSinceVersions(items, "0.3.12", version);
+  let state = { seenVersion: "0.3.12", visitedPages: [] };
+  for (const page of ["general", "music"]) {
+    state = markWhatsNewPageVisited(state, page, activeWhatsNewPages(items, seenIn("0.3.13"), () => true), "0.3.13");
+  }
+  const reopened = reconcileWhatsNewState(normalizeWhatsNewState(JSON.parse(JSON.stringify(state))), "0.3.14", true, items);
+  const unread = unreadWhatsNewPages(items, seenIn("0.3.14"), reopened.state.visitedPages, () => true);
+  assert.deepEqual([...unread].sort(), ["clipboard", "general"]);
+  assert.equal(reconcileWhatsNewState(reopened.state, "0.3.14", true, items).changed, false);
 });
 
 test("corrupted storage falls back to null and deduplicates visited pages", () => {

@@ -103,7 +103,7 @@ export function useSettingsWhatsNew(
         if (cancelled) return;
         setAppVersion(version);
         setDevBuild(isDev);
-        const reconciled = reconcileWhatsNewState(readWhatsNewState(), version, islandRanBefore());
+        const reconciled = reconcileWhatsNewState(readWhatsNewState(), version, islandRanBefore(), ENTRIES);
         if (!reconciled) {
           setState(null);
           return;

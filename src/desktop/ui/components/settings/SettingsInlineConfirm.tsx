@@ -65,7 +65,9 @@ export function SettingsInlineConfirm({
         if (event.relatedTarget && !(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setConfirming(false);
       }}
       onKeyDown={(event) => {
-        if (event.key === "Escape") setConfirming(false);
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        setConfirming(false);
       }}
     >
       <SettingsLinkButton onClick={() => setConfirming(false)}>{cancelLabel ?? common.cancel}</SettingsLinkButton>

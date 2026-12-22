@@ -1,4 +1,5 @@
 import { Search, X } from "lucide-react";
+import { isImeKey } from "../../lib/imeKey";
 
 export function PluginSearchInput({ query, placeholder, clearLabel, disabled = false, onChange }: {
   query: string;
@@ -18,6 +19,7 @@ export function PluginSearchInput({ query, placeholder, clearLabel, disabled = f
         aria-label={placeholder}
         onChange={(event) => onChange(event.currentTarget.value)}
         onKeyDown={(event) => {
+          if (isImeKey(event)) return;
           if (event.key === "Escape" && query) {
             event.preventDefault();
             onChange("");

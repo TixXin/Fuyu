@@ -1,6 +1,7 @@
 import { useRef, type KeyboardEvent } from "react";
 import { Search, X } from "lucide-react";
 import { useTranslation } from "../../../i18n";
+import { isImeKey } from "../../../lib/imeKey";
 import { PRIMARY_KEY } from "../../../lib/shortcut/shortcut";
 import type { IslandSettings } from "../../../lib/settings/types";
 import { useChangedSettingsValue } from "../changed/changedContext";
@@ -67,7 +68,7 @@ export function HomeSearch({ query, settings, onQueryChange, onChange, onOpenPag
           onFocus={preload}
           onChange={(event) => onQueryChange(event.target.value)}
           onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing) return;
+            if (isImeKey(event)) return;
             if (event.key === "Enter" && searching) openBest();
             if (event.key === "Escape" && query) {
               event.preventDefault();

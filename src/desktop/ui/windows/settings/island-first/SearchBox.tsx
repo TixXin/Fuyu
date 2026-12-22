@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { Search, X } from "lucide-react";
 import { useTranslation } from "../../../i18n";
+import { isImeKey } from "../../../lib/imeKey";
 import type { SettingsCategory } from "../categories";
 import { pageLabel } from "./pageTitle";
 import { useLayoutSearch } from "./useLayoutSearch";
@@ -38,6 +39,7 @@ export function SearchBox({ available, hidden, onOpen }: { available: (page: Set
           setCursor(0);
         }}
         onKeyDown={(event) => {
+          if (isImeKey(event)) return;
           if (event.key === "Escape" && searching) {
             event.stopPropagation();
             event.preventDefault();
