@@ -1,0 +1,17 @@
+#!/usr/bin/env sh
+[ "$1" = prepared ] || exit 0
+[ "$FUYU_REWRITE_SHARED" = 1 ] && exit 0
+while read -r _ new ref; do
+  [ "$ref" = refs/heads/main ] || continue
+  now=$(git rev-parse --quiet --verify refs/heads/main) || continue
+  dropped=$(git rev-list --count "$now" --not "$new" 2>/dev/null) || continue
+  [ "$dropped" = 0 ] && continue
+  peers=$(git for-each-ref --format='%(objectname)' refs/remotes/peer)
+  [ -n "$peers" ] || continue
+  unshared=$(git rev-list --count "$now" --not "$new" $peers) || continue
+  [ "$dropped" = "$unshared" ] && continue
+  echo "reference-transaction: 这会改写或丢掉另一台机器已经有的提交（refs/remotes/peer/*），main 没动。" >&2
+  echo "  不要 amend / rebase / reset 它们，改动另开一个新提交；确实要改写，先和另一台说好，再设 FUYU_REWRITE_SHARED=1。" >&2
+  exit 1
+done
+exit 0

@@ -187,7 +187,7 @@ export function syncAround(cwd, upstream, label = upstream) {
   if (!checkedOut.ok) {
     const stopped = refused(checkedOut);
     if (stopped.failed) stopped.left = undoWritten(cwd, head, merged, changed.filter((file) => !dirty.has(file)));
-    const backedOut = tryGit(["update-ref", "-m", "mq sync: back out, checkout refused", ref, head, merged], cwd).ok;
+    const backedOut = tryGit(["-c", "core.hooksPath=/dev/null", "update-ref", "-m", "mq sync: back out, checkout refused", ref, head, merged], cwd).ok;
     return { ...stopped, unfinished: !backedOut };
   }
   const edited = keepEdits(cwd, merged, plans);

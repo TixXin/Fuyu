@@ -37,12 +37,22 @@ function remoteGit(root, args, timeout) {
   return { ok: result.status === 0, out: result.stdout ?? "", why: `${result.stderr || result.error?.message || ""}`.trim() };
 }
 
+export function followsPeer(root) {
+  return !configuredPeer(root) && tryGit(["rev-parse", "--verify", "--quiet", `refs/remotes/${PEER_MAIN}`], root).ok;
+}
+
+export const ONE_EXIT = [
+  "PR 只从另一台机器推：两台各推各的会抢着改同一处、互相顶掉。",
+  "  提交留在本地 main 就行，那台每 10 分钟取一次，合入后这边自动跟上。",
+  "  那台长时间不在线又等不了时加 --peer-offline，从本机自己的 land 分支推；那台回来后会先同步再推。",
+].join("\n");
+
 export function askHeads(root, peer) {
-  const asked = remoteGit(root, ["ls-remote", peer.url, `refs/heads/${INTEGRATION_BRANCH}`, ORIGIN_MAIN], TIMEOUT_MS.ask);
+  const asked = remoteGit(root, ["ls-remote", peer.url, `refs/heads/${INTEGRATION_BRANCH}`, ORIGIN_MAIN, `refs/remotes/${PEER_MAIN}`], TIMEOUT_MS.ask);
   if (!asked.ok) return { ok: false, why: asked.why };
   const heads = new Map(asked.out.split("\n").filter(Boolean).map((line) => line.split("\t").reverse()));
   const main = heads.get(`refs/heads/${INTEGRATION_BRANCH}`);
-  return main ? { ok: true, main, origin: heads.get(ORIGIN_MAIN) ?? null } : { ok: false, why: `${peer.url} 上没有 ${INTEGRATION_BRANCH}` };
+  return main ? { ok: true, main, origin: heads.get(ORIGIN_MAIN) ?? null, shared: heads.get(`refs/remotes/${PEER_MAIN}`) ?? null } : { ok: false, why: `${peer.url} 上没有 ${INTEGRATION_BRANCH}` };
 }
 
 export function fetchPeer(root, peer) {
@@ -54,8 +64,12 @@ export function handOver(root, peer, { main, origin }) {
   return refs.length ? remoteGit(root, ["push", "--quiet", "--no-verify", peer.url, ...refs], TIMEOUT_MS.move) : { ok: true };
 }
 
+function asciiJson(value) {
+  return JSON.stringify(value).replace(/[\u0080-\uffff]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
 export function answerLine(answer) {
-  return `${ANSWER}${JSON.stringify(answer).replace(/[\u0080-\uffff]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`)}`;
+  return `${ANSWER}${asciiJson(answer)}`;
 }
 
 export function readAnswer(output) {
@@ -72,6 +86,6 @@ export function askFollow(peer, request) {
   const [command, args] = peer.host
     ? ["ssh", [...SSH, peer.host, `node ${peer.dir}/scripts/mq/mq.mjs peer-follow --repo ${peer.dir}`]]
     : [process.execPath, [MQ, "peer-follow", "--repo", path.resolve(peer.dir)]];
-  const result = spawnSync(command, args, { env: plainEnv(), input: JSON.stringify(request), encoding: "utf8", timeout: TIMEOUT_MS.move, maxBuffer: 1 << 26, windowsHide: true });
+  const result = spawnSync(command, args, { env: plainEnv(), input: asciiJson(request), encoding: "utf8", timeout: TIMEOUT_MS.move, maxBuffer: 1 << 26, windowsHide: true });
   return readAnswer(result.stdout ?? "") ?? { ok: false, silent: true, why: `${result.stderr || result.stdout || result.error?.message || "没有输出"}`.trim().split("\n").slice(-3).join(" ") };
 }

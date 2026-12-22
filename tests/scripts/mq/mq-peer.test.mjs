@@ -4,7 +4,9 @@ import path from "node:path";
 import test from "node:test";
 import { commit, git, head, ids, lines, raw, status, text, twoMachines, write } from "./twoMachines.mjs";
 
-test("without a peer address nothing happens, and two equal machines stay silent", () => twoMachines(({ mac, sync, said }) => {
+test("without a peer address nothing happens, and two paired machines that are equal stay silent", () => twoMachines(({ mac, win, sync, said }) => {
+  sync();
+  assert.equal(head(mac), head(win));
   assert.equal(sync().state, "same");
   assert.deepEqual(said, []);
   git(["config", "--unset", "fuyu.peer"], mac);

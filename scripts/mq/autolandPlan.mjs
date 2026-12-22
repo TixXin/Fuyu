@@ -13,13 +13,14 @@ export function autolandRequest(args) {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--dry-run") options.dryRun = true;
+    else if (arg === "--peer-offline") options.peerOffline = true;
     else if (arg === "--install") options.install = true;
     else if (arg === "--uninstall") options.uninstall = true;
     else if (arg === "--max-age" || arg === "--max-commits") {
       const value = number(args[++i], arg);
       if (value.error) return value;
       options[arg === "--max-age" ? "maxAgeMinutes" : "maxCommits"] = value;
-    } else return { error: `autoland 不认识参数 ${arg}。用法：pnpm mq:autoland [--dry-run] [--max-age <分钟>] [--max-commits <个数>] [--install | --uninstall]` };
+    } else return { error: `autoland 不认识参数 ${arg}。用法：pnpm mq:autoland [--dry-run] [--max-age <分钟>] [--max-commits <个数>] [--peer-offline] [--install | --uninstall]` };
   }
   if (options.install && options.uninstall) return { error: "--install 和 --uninstall 只能写一个。" };
   return options;

@@ -6,7 +6,8 @@ import { checkCommit } from "./checkCommit.mjs";
 import { checkPush } from "./checkPush.mjs";
 import { commitPart } from "./commitPart.mjs";
 import { land, pendingCommits } from "./land.mjs";
-import { followCommand, peerCommand } from "./peer.mjs";
+import { followCommand, peerCommand, peerSync } from "./peer.mjs";
+import { ONE_EXIT, followsPeer } from "./peerLink.mjs";
 import { postmergeCheckCommand } from "./postmergeCheck.mjs";
 import { INTEGRATION_BRANCH, tryGit } from "./settings.mjs";
 import { sync } from "./sync.mjs";
@@ -45,7 +46,7 @@ export function listOption(args, name) {
   return end < 0 ? rest : rest.slice(0, end);
 }
 
-const LAND_OPTIONS = ["--yes", "--wait", "--body", "--title", "--only", "--urgent", "--upto", "--keep-open", "--unverified", "--skip-postmerge"];
+const LAND_OPTIONS = ["--yes", "--wait", "--body", "--title", "--only", "--urgent", "--upto", "--keep-open", "--unverified", "--skip-postmerge", "--peer-offline"];
 
 const HELP = [
   "用法：node scripts/mq/mq.mjs <命令> [参数]",
@@ -64,10 +65,11 @@ const HELP = [
   "      --only <提交号…> --urgent   紧急修复：只把这几个提交重新叠到 main 上；提交号会变，本地 main 之后要多合一次",
   "      --unverified        要合入的提交没经 mq:verify 验证完也照样推（只改了文档时不用加）",
   "      --skip-postmerge    跳过推前合入整合检查（postmerge-check）",
+  "      --peer-offline      这台平时由另一台机器推 PR；那台长时间不在线时才从这台推",
   "      --wait              在前台等到合入",
   "  postmerge-check [<基准>]  只对 基准..HEAD 改动影响范围跑轻量整合检查（行数/断链/插件/i18n/设置白名单/comctl32）",
   "  wait [PR 号] [--update]  等 PR 合入，把本地 main 跟上；--update 在它落后时更新分支",
-  "  sync                    把 origin/main 合进本地 main；挡路的没提交文件能三方合并就照样跟上",
+  "  sync                    把 origin/main 合进本地 main，配了 fuyu.peer 的再和另一台同步一轮；挡路的没提交文件能三方合并就照样跟上",
   "  try [--wait]            把本地 main（合上 origin/main）推到 try/ 分支只跑 CI，不开 PR，提前看 Windows 的结果；--wait 等到结果后删掉这个分支",
   "  try --clean             删掉本机推的、CI 已经跑完的 try/ 分支；别的机器的、还在跑的只列出来",
   "  commit-part --list <文件…>   列出文件相对 HEAD 的每一处改动和编号",
@@ -138,6 +140,10 @@ function landTarget(upto) {
 
 function landCommand(args) {
   const request = landRequest(args);
+  if (request.options && !args.includes("--peer-offline") && followsPeer(process.cwd())) {
+    console.error(`[land] ${ONE_EXIT}`);
+    return 1;
+  }
   if (request.options) {
     const { only, upto, unverified } = request.options;
     const target = only ? null : landTarget(upto);
@@ -164,7 +170,11 @@ const COMMANDS = {
   "commit-part": commitPartCommand,
   "postmerge-check": (args) => postmergeCheckCommand(args),
   wait: (args) => waitCommand(args),
-  sync: () => sync(),
+  sync: () => {
+    const code = sync();
+    peerSync();
+    return code;
+  },
   try: (args) => tryCi({ wait: args.includes("--wait"), clean: args.includes("--clean") }),
   pending,
   verify: (args) => verifyCommand(args),

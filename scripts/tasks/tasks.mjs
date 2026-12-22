@@ -8,10 +8,12 @@ import {
   isTaskId, parseTask, scopeOverlap, splitList, unclaimed,
 } from "./taskFile.mjs";
 import { thisMachine } from "../mq/machine-name.mjs";
+import { peerSync } from "../mq/peer.mjs";
 import { dirtyLines, dirtyReport, readDirty } from "./taskDirty.mjs";
 import { closeReminder } from "./taskIssues.mjs";
 import { createFileExclusive, parseAddTarget, reserveNextId, usedIds, verifyIssueTitleId } from "./taskIds.mjs";
 import { syncLabelsForTaskAction } from "./taskLabels.mjs";
+import { peerTasks } from "./taskPeers.mjs";
 import { hostReminders, landingProblems, orphanLines, orphanPlaceholders } from "./taskLanding.mjs";
 import {
   checkTasks, findTask, git, load, nowText, readAll, readGroups, save, staleOf, taskOnMain, taskPath, todayText, tryGit,
@@ -63,20 +65,22 @@ function me(options) {
 }
 
 function claimOf(root, task) {
-  const onMain = taskOnMain(root, task.fields.id);
-  return claimState(task, {}) === "free" && onMain && claimState(onMain, {}) !== "free" ? onMain : task;
+  const elsewhere = [taskOnMain(root, task.fields.id), ...peerTasks(root).filter((theirs) => theirs.fields.id === task.fields.id)];
+  return claimState(task, {}) === "free" ? elsewhere.find((theirs) => theirs && claimState(theirs, {}) !== "free") ?? task : task;
 }
 
 async function claim(root, options, added = []) {
   const ids = options._;
   if (ids.length === 0 || !ids.every(isTaskId)) throw new Error("用法：pnpm task:claim <编号...> [--as 会话名] [--scope a/,b.ts] [--commit]");
   if (!added.length) fetchMain();
+  peerSync({ cwd: root });
   const owner = sessionName(options);
   if (!owner) throw new Error("认领要写会话名：--as <会话名>（ListAgents 里自己的名字）");
   const self = me(options);
   const scope = options.scope ? splitList(options.scope) : undefined;
   const all = readAll(root);
   const { byId, children } = index(all);
+  const peers = peerTasks(root);
   const taking = [];
   for (const id of ids) {
     const task = load(root, id);
@@ -98,7 +102,7 @@ async function claim(root, options, added = []) {
     const waiting = blockers(task, byId);
     if (waiting.length && !options.force) throw new Error(`${id} 还在等 ${waiting.join("、")} 完成；确实要先做，加 --force`);
     if (task.fields.needs === "user" && !options.force) throw new Error(`${id} 只有用户本人能做（needs: user）；用户让你做时加 --force`);
-    for (const theirs of all) {
+    for (const theirs of [...peers, ...all.filter((one) => !peers.some((theirs) => theirs.fields.id === one.fields.id))]) {
       if (theirs.fields.id === id || claimState(theirs, self) !== "theirs") continue;
       const overlap = scopeOverlap(scope ?? task.fields.scope, theirs.fields.scope);
       if (overlap.length) console.warn(`注意：${theirs.fields.id}（${theirs.fields.owner}）也在改 ${overlap.join("、")}`);

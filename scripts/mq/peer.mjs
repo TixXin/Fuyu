@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { claimsHere, savePeerClaims } from "../tasks/taskPeers.mjs";
 import { dispatchDir } from "./autolandAlert.mjs";
 import { takeLandLock } from "./landLock.mjs";
 import { PEER_MAIN, PEER_SENT, answerLine, askFollow, askHeads, configuredPeer, fetchPeer, handOver } from "./peerLink.mjs";
@@ -46,19 +47,28 @@ function newerOrigin(root, theirs) {
   return !theirs || contains(root, mine, theirs) ? mine : null;
 }
 
+function tell(root, peer, target) {
+  const answer = askFollow(peer, { target, claims: claimsHere(root) });
+  if (answer.claims) savePeerClaims(root, answer.claims);
+  return answer;
+}
+
 function step(root, peer, say) {
   const heads = askHeads(root, peer);
   if (!heads.ok) return { state: "offline", why: heads.why };
   const head = shaOf(root, "HEAD");
   const origin = newerOrigin(root, heads.origin);
-  if (heads.main === head && !origin) return { state: "same" };
+  if (heads.main === head && heads.shared === head && !origin) {
+    tell(root, peer, head);
+    return { state: "same" };
+  }
   if (heads.main !== shaOf(root, PEER_MAIN)) {
     const fetched = fetchPeer(root, peer);
     if (!fetched.ok) return { state: "failed", why: `取不到对方的提交：${fetched.why}` };
   }
   const { rev, conflicts = [] } = joined(root);
   if (!rev) return conflicts.length ? { state: "conflict", files: conflicts } : { state: "failed", why: "仓库内部合并没做成" };
-  const handed = handOver(root, peer, { main: rev === heads.main ? null : rev, origin });
+  const handed = handOver(root, peer, { main: rev === heads.shared ? null : rev, origin });
   if (!handed.ok) return { state: "failed", why: `传不过去：${handed.why}` };
   git(["update-ref", "-m", "mq peer: handed over", `refs/remotes/${PEER_SENT}`, rev], root);
   const stuck = [];
@@ -73,8 +83,8 @@ function step(root, peer, say) {
     } else if (local.moved || local.conflicts?.length) again = true;
     else stuck.push(`本机${whyStuck(local)}`);
   }
+  const theirs = tell(root, peer, rev);
   if (rev !== heads.main) {
-    const theirs = askFollow(peer, { target: rev });
     if (theirs.ok) {
       say(`对方 ${heads.main.slice(0, 9)} → ${rev.slice(0, 9)}`);
       if (theirs.kept?.length) say(`对方绕开了没提交的文件：${theirs.kept.join("、")}`);
@@ -103,9 +113,17 @@ function report(root, dir, result, say, deps) {
   noteTrouble(dir, trouble, deps);
 }
 
+function checkoutOf(cwd) {
+  try {
+    return mainCheckoutOf(cwd);
+  } catch {
+    return null;
+  }
+}
+
 export function peerSync({ cwd = process.cwd(), env = process.env, log = console.log, ...deps } = {}) {
-  const root = mainCheckoutOf(cwd);
-  const peer = configuredPeer(root);
+  const root = checkoutOf(cwd);
+  const peer = root && configuredPeer(root);
   if (!peer) return { state: "off" };
   const say = (line) => log(`[peer] ${line}`);
   if (peer.error) {
@@ -126,6 +144,9 @@ export function peerSync({ cwd = process.cwd(), env = process.env, log = console
     for (let round = 1; round < ROUNDS && result.state === "again"; round += 1) result = step(root, peer, say);
     report(root, dispatchDir(env), result, say, deps);
     return result;
+  } catch (error) {
+    say(`这一轮没跑完：${error.message.split("\n")[0]}`);
+    return { state: "failed", why: error.message };
   } finally {
     lock.release();
   }
@@ -138,7 +159,12 @@ export function peerCommand() {
   return ["conflict", "failed"].includes(state) ? 1 : 0;
 }
 
-export function follow(root, { target }) {
+export function follow(root, { target, claims }) {
+  savePeerClaims(root, claims);
+  return { ...catchUp(root, target), claims: claimsHere(root) };
+}
+
+function catchUp(root, target) {
   if (!onMain(root)) return { ok: false, branch: tryGit(["rev-parse", "--abbrev-ref", "HEAD"], root).out.trim() };
   if (!/^[0-9a-f]{40,64}$/.test(target ?? "") || !shaOf(root, target)) return { ok: false, why: `没有收到提交 ${target}` };
   const lock = takePeerLock(root);

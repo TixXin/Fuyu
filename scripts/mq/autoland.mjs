@@ -9,12 +9,14 @@ import { github as realGitHub } from "./github.mjs";
 import { autolandRequest, batchDue, batchKind, openReleasePr, failedChecks, hasDoneReply, insertLandLogRow, landLogRow, mergedIssues, mergedPr, v3Hold } from "./autolandPlan.mjs";
 import { INTERVAL_MINUTES, installSchedule, uninstallSchedule } from "./autolandSchedule.mjs";
 import { takeLandLock } from "./landLock.mjs";
+import { peerSync } from "./peer.mjs";
+import { ONE_EXIT, configuredPeer, followsPeer } from "./peerLink.mjs";
 import { INTEGRATION_BRANCH, tryGit } from "./settings.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const V3_PROGRESS = "docs/architecture/plugins/v3-progress.md";
 const LAND_LOG = "docs/architecture/workflow/land-log.md";
-const STEP_TIMEOUT_MS = { verify: 150 * 60_000, land: 30 * 60_000, wait: 120 * 60_000 };
+const STEP_TIMEOUT_MS = { verify: 150 * 60_000, land: 30 * 60_000, wait: 120 * 60_000, peer: 20 * 60_000 };
 
 function holderAlive(file, isAlive = alive) {
   try {
@@ -109,9 +111,10 @@ function alertBatchLanded(batch, root) {
 }
 
 export async function autoland(options, deps = {}) {
-  const { root = ROOT, env = process.env, now = Date.now, log = console.log, run = runMq, alert = raiseAlert, review = requestReview, platform = process.platform, isAlive = alive, closeIssues = closeDoneIssues, notifyUser = notify, openPrHeads = () => realGitHub.openPrHeads(), wake = null } = deps;
+  const { root = ROOT, env = process.env, now = Date.now, log = console.log, run = runMq, alert = raiseAlert, review = requestReview, platform = process.platform, isAlive = alive, closeIssues = closeDoneIssues, notifyUser = notify, openPrHeads = () => realGitHub.openPrHeads(), wake = null, syncPeer = peerSync } = deps;
   const dir = dispatchDir(env);
   const common = path.resolve(root, tryGit(["rev-parse", "--git-common-dir"], root).out.trim() || ".git");
+  if (!options.dryRun) syncPeer({ cwd: root, env, log });
   let existing = readAlert(dir);
   if (existing?.batch && alertBatchLanded(existing.batch, root)) {
     log(`[autoland] 报警里那批（${existing.batch.slice(0, 9)}）已经在 origin/main，报警过期，${options.dryRun ? "真跑时会自动清掉" : "自动清掉"}（${existing.summary ?? existing.kind}）。`);
@@ -180,7 +183,7 @@ export async function autoland(options, deps = {}) {
   const gated = kind.gatedFiles.length > 0;
   const steps = [
     ...(kind.verify ? [["verify", short]] : []),
-    ...(kind.review || gated ? [] : [["land", "--yes", ...(kind.verify ? [] : ["--unverified"]), "--upto", short], ["wait"]]),
+    ...(kind.review || gated ? [] : [["land", "--yes", ...(kind.verify ? [] : ["--unverified"]), ...(options.peerOffline ? ["--peer-offline"] : []), "--upto", short], ["wait"]]),
   ];
   const named = (files) => `${files.slice(0, 5).join("、")}${files.length > 5 ? " …" : ""}`;
   log(`[autoland] 这一批 ${commits.length} 个提交，到 ${short}：${gated ? `要总管审（${named(kind.gatedFiles)}），先挂报警，验过也不推` : kind.review ? `碰了受保护路径（${named(kind.protectedFiles)}），开始验证时叫推手审 diff，验过也不推` : kind.verify ? "改了 Rust，先验再推" : "常规改动，直接推"}`);
@@ -208,6 +211,7 @@ export async function autoland(options, deps = {}) {
   if (kind.review) {
     review(dir, { summary: `这一批碰了受保护路径，开始验证 ${short}，请先审 diff`, batch: target, base: `origin/${INTEGRATION_BRANCH}`, commits: commits.length, files: kind.protectedFiles, startedAt, waitMinutes: due.ageMinutes, log: logFile }, { log });
   }
+  const keepUp = configuredPeer(root) ? setInterval(() => void run(root, ["peer"], path.join(logsDir, "peer.log"), STEP_TIMEOUT_MS.peer), INTERVAL_MINUTES * 60_000) : null;
   try {
     let pr = null;
     for (const [name, ...args] of steps) {
@@ -238,6 +242,7 @@ export async function autoland(options, deps = {}) {
     log(`[autoland] PR #${pr ?? "?"} 已合入，land-log 记了一行${wrote && commitLandLog(root) ? "并单独提交（只带这个文件，跟下一批一起推）" : "（没提交，跟下一批一起带）"}。`);
     return 0;
   } finally {
+    clearInterval(keepUp);
     lock.release();
   }
 }
@@ -247,6 +252,10 @@ export async function autolandCommand(args) {
   const options = autolandRequest(args);
   if (options.error) {
     console.error(`[autoland] ${options.error}`);
+    return 1;
+  }
+  if (!options.uninstall && followsPeer(ROOT) && (options.install || !options.peerOffline)) {
+    console.error(`[autoland] ${ONE_EXIT}`);
     return 1;
   }
   if (options.install || options.uninstall) {
