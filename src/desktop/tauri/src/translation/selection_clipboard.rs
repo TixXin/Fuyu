@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 use clipboard_win::raw;
 
 use super::selection::{read_text, Before, ClipboardPort, CAPTURE_SUSPEND};
-use crate::{clipboard_history::suspend_clipboard_capture, win32::clipboard::open_patiently};
+use crate::{clipboard_history::suspend_clipboard_capture, win32::clipboard::{open_patiently, owner_answers}};
 
 const TAKE_ATTEMPTS: usize = 3;
 const READ_BUDGET: Duration = Duration::from_millis(400);
@@ -116,18 +116,23 @@ fn sequence_number() -> Option<u32> {
 #[derive(Default)]
 struct Reading {
     started: Option<Instant>,
-    rendered: Vec<u32>,
 }
 
 impl Reading {
     fn take(&mut self) -> Option<Before<Saved>> {
         let _open = open_patiently()?;
+        let started = *self.started.get_or_insert_with(Instant::now);
+        let is_late = || !owner_answers(READ_BUDGET.saturating_sub(started.elapsed()));
+        if is_late() {
+            return None;
+        }
         let formats: Vec<Format> = raw::EnumFormats::new().map(|id| Format { id, name: raw::format_name_big(id) }).collect();
         let private = marked_private(&formats, read_format);
+        if is_late() {
+            return None;
+        }
         let original = read_open_text();
-        let started = *self.started.get_or_insert_with(Instant::now);
-        let saved = collect(&formats, read_format, |id| started.elapsed() > READ_BUDGET && !self.rendered.contains(&id));
-        self.rendered.extend(saved.iter().flatten().map(|(id, _)| *id));
+        let saved = collect(&formats, read_format, |_| is_late());
         Some(Before { original, private, saved, version: sequence_number() })
     }
 }

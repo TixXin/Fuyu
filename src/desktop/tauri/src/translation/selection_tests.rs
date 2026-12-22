@@ -1,6 +1,9 @@
-use std::{cell::Cell, time::Duration};
+use std::{cell::Cell, rc::Rc, time::Duration};
 
-use super::{chosen_text, copy_through, fallback_original, terminal_text, wait_for_release, within_reach, AccessibleSelection, Captured, ClipboardPort, CopiedSelection, Reach, CAPTURE_SUSPEND};
+use super::{
+    chosen_text, copy_through, fallback_original, from_terminal, may_send, wait_for_release, within_reach, AccessibleSelection, Captured, ClipboardPort, Clock, Copied, CopiedSelection, Reach, CAPTURE_SUSPEND,
+    SEND_LIMIT,
+};
 
 type Picture = (usize, usize, Vec<u8>);
 
@@ -15,6 +18,19 @@ fn text(text: &str) -> Content {
     Content { text: Some(text.to_owned()), ..Content::default() }
 }
 
+#[derive(Clone, Default)]
+struct FakeClock(Rc<Cell<Duration>>);
+
+impl Clock for FakeClock {
+    fn now(&self) -> Duration {
+        self.0.get()
+    }
+
+    fn pause(&mut self, duration: Duration) {
+        self.0.set(self.0.get() + duration);
+    }
+}
+
 struct FakeClipboard {
     now: Content,
     copies: Option<Content>,
@@ -24,23 +40,33 @@ struct FakeClipboard {
     is_locked: bool,
     busy_reads: usize,
     slow_save: Duration,
-    clock: Duration,
+    clock: FakeClock,
+    is_front_kept: bool,
     history_paused_until: Duration,
 }
 
 impl FakeClipboard {
     fn holding(now: Content, copies: Option<Content>) -> Self {
-        Self { now, copies, restored: 0, version: 1, is_counted: true, is_locked: false, busy_reads: 0, slow_save: Duration::ZERO, clock: Duration::ZERO, history_paused_until: Duration::ZERO }
+        Self { now, copies, restored: 0, version: 1, is_counted: true, is_locked: false, busy_reads: 0, slow_save: Duration::ZERO, clock: FakeClock::default(), is_front_kept: true, history_paused_until: Duration::ZERO }
+    }
+
+    fn ask(&mut self) -> (Copied, bool) {
+        let copies = Cell::new(false);
+        let mut clock = self.clock.clone();
+        let is_front_kept = self.is_front_kept;
+        let ready = |taken| may_send(taken, is_front_kept, Reach::Open, true);
+        let copied = copy_through(&mut Sent { clipboard: self, copies: &copies }, &mut clock, ready, || copies.set(true), LIMIT, POLL);
+        (copied, copies.get())
     }
 
     fn read(&mut self) -> CopiedSelection {
-        let copies = Cell::new(false);
-        let copied = {
-            let mut sent = Sent { clipboard: self, copies: &copies };
-            copy_through(&mut sent, || copies.set(true), |_| {}, LIMIT, POLL)
-        };
-        assert_eq!(copies.get(), !self.is_locked);
-        copied
+        match self.ask() {
+            (Copied::Done(selection), is_sent) => {
+                assert_eq!(is_sent, !self.is_locked);
+                selection
+            }
+            (copied, _) => panic!("{copied:?}"),
+        }
     }
 }
 
@@ -53,7 +79,7 @@ impl Sent<'_> {
     fn arrive(&mut self) {
         if self.copies.get() {
             if let Some(copied) = self.clipboard.copies.take() {
-                assert!(self.clipboard.clock < self.clipboard.history_paused_until, "the selection was recorded in the history");
+                assert!(self.clipboard.clock.now() < self.clipboard.history_paused_until, "the selection was recorded in the history");
                 self.clipboard.now = copied;
                 self.clipboard.version += 1;
             }
@@ -65,7 +91,8 @@ impl ClipboardPort for Sent<'_> {
     type Saved = Content;
 
     fn snapshot(&mut self) -> Option<Content> {
-        self.clipboard.clock += self.clipboard.slow_save;
+        let slow_save = self.clipboard.slow_save;
+        self.clipboard.clock.pause(slow_save);
         (!self.clipboard.is_locked).then(|| self.clipboard.now.clone())
     }
 
@@ -90,7 +117,7 @@ impl ClipboardPort for Sent<'_> {
     }
 
     fn keep_out_of_history(&mut self) {
-        self.clipboard.history_paused_until = self.clipboard.clock + CAPTURE_SUSPEND;
+        self.clipboard.history_paused_until = self.clipboard.clock.now() + CAPTURE_SUSPEND;
     }
 }
 
@@ -134,9 +161,27 @@ fn a_clipboard_that_cannot_be_saved_is_never_replaced() {
 
 #[test]
 fn a_selection_copied_after_a_slow_save_stays_out_of_the_history() {
-    let mut clipboard = FakeClipboard { slow_save: CAPTURE_SUSPEND * 2, ..FakeClipboard::holding(text("kept"), Some(text("picked"))) };
+    let mut clipboard = FakeClipboard { slow_save: SEND_LIMIT, ..FakeClipboard::holding(text("kept"), Some(text("picked"))) };
     assert_eq!(clipboard.read().copied.as_deref(), Some("picked"));
     assert_eq!((clipboard.now, clipboard.restored), (text("kept"), 1));
+}
+
+#[test]
+fn no_keys_are_sent_when_saving_took_too_long_or_another_window_came_to_the_front() {
+    let slow = FakeClipboard { slow_save: SEND_LIMIT + POLL, ..FakeClipboard::holding(text("kept"), Some(text("picked"))) };
+    let moved = FakeClipboard { is_front_kept: false, ..FakeClipboard::holding(text("kept"), Some(text("picked"))) };
+    for mut clipboard in [slow, moved] {
+        assert_eq!(clipboard.ask(), (Copied::Dropped, false));
+        assert_eq!((clipboard.now, clipboard.restored), (text("kept"), 0));
+    }
+}
+
+#[test]
+fn an_app_that_must_not_be_read_or_reached_is_checked_again_before_the_keys() {
+    assert!(may_send(SEND_LIMIT, true, Reach::Open, true));
+    assert!(may_send(SEND_LIMIT, true, Reach::Unsure, true));
+    assert!(!may_send(SEND_LIMIT, true, Reach::Open, false));
+    assert!(!may_send(SEND_LIMIT, true, Reach::Elevated, true));
 }
 
 #[test]
@@ -150,33 +195,33 @@ fn old_text_that_was_briefly_unreadable_is_not_taken_for_the_selection() {
 #[test]
 fn copying_nothing_leaves_the_clipboard_alone_and_reports_no_selection() {
     let mut clipboard = FakeClipboard::holding(text("kept"), None);
-    let mut pauses = 0;
-    let copied = copy_through(&mut Sent { clipboard: &mut clipboard, copies: &Cell::new(true) }, || {}, |_| pauses += 1, LIMIT, POLL);
+    let copied = clipboard.read();
     assert_eq!(copied.copied, None);
     assert_eq!(chosen_text(copied.original, copied.copied).as_deref(), Some("kept"));
-    assert_eq!((clipboard.now, clipboard.restored, pauses), (text("kept"), 0, 10));
+    assert_eq!((clipboard.now, clipboard.restored, clipboard.clock.now()), (text("kept"), 0, LIMIT));
 }
 
 #[test]
 fn a_terminal_with_nothing_selected_gets_no_keys_and_gives_no_text() {
-    let untouched = || -> Option<String> { panic!("the terminal was sent keys") };
-    assert_eq!(terminal_text(AccessibleSelection::Empty, untouched), None);
-    assert_eq!(terminal_text(AccessibleSelection::Text("picked".to_string()), untouched).as_deref(), Some("picked"));
+    let untouched = || -> Copied { panic!("the terminal was sent keys") };
+    assert_eq!(from_terminal(AccessibleSelection::Empty, untouched), copied(None, None));
+    assert_eq!(from_terminal(AccessibleSelection::Text("picked".to_string()), untouched), copied(None, Some("picked")));
 }
 
 #[test]
 fn a_terminal_that_cannot_be_read_is_copied_from_but_never_answers_with_the_old_clipboard() {
-    assert_eq!(terminal_text(AccessibleSelection::Missing, || Some("picked".to_string())).as_deref(), Some("picked"));
-    assert_eq!(terminal_text(AccessibleSelection::Missing, || None), None);
+    assert_eq!(from_terminal(AccessibleSelection::Missing, || copied(Some("old"), Some("picked"))), copied(None, Some("picked")));
+    assert_eq!(from_terminal(AccessibleSelection::Missing, || copied(Some("old"), None)), copied(None, None));
+    assert_eq!(from_terminal(AccessibleSelection::Missing, || Copied::Busy), Copied::Busy);
 }
 
-fn copied(original: Option<&str>, copied: Option<&str>) -> CopiedSelection {
-    CopiedSelection { original: original.map(str::to_owned), original_private: false, copied: copied.map(str::to_owned) }
+fn copied(original: Option<&str>, copied: Option<&str>) -> Copied {
+    Copied::Done(CopiedSelection { original: original.map(str::to_owned), original_private: false, copied: copied.map(str::to_owned) })
 }
 
 #[test]
 fn a_window_that_runs_as_administrator_never_gets_the_old_clipboard_translated() {
-    let untouched = || -> CopiedSelection { panic!("the window was sent keys") };
+    let untouched = || -> Copied { panic!("the window was sent keys") };
     assert_eq!(within_reach(Reach::Elevated, untouched), Captured::Elevated);
     assert_eq!(within_reach(Reach::Unsure, || copied(Some("old"), None)), Captured::Elevated);
     assert_eq!(within_reach(Reach::Unsure, || copied(Some("old"), Some("picked"))), Captured::Text("picked".to_string()));
@@ -186,8 +231,10 @@ fn a_window_that_runs_as_administrator_never_gets_the_old_clipboard_translated()
 fn an_ordinary_window_with_nothing_selected_still_gives_the_clipboard_text() {
     assert_eq!(within_reach(Reach::Open, || copied(Some("old"), None)), Captured::Text("old".to_string()));
     assert_eq!(within_reach(Reach::Open, || copied(None, None)), Captured::Nothing);
-    let private = CopiedSelection { original_private: true, ..copied(Some("482913"), None) };
-    assert_eq!(within_reach(Reach::Open, || private), Captured::Nothing);
+    let private = CopiedSelection { original: Some("482913".to_string()), original_private: true, copied: None };
+    assert_eq!(within_reach(Reach::Open, || Copied::Done(private)), Captured::Nothing);
+    assert_eq!(within_reach(Reach::Open, || Copied::Dropped), Captured::Nothing);
+    assert_eq!(within_reach(Reach::Open, || Copied::Busy), Captured::Busy);
     assert_eq!(Captured::Elevated.into_text(), "");
 }
 

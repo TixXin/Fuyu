@@ -1,16 +1,20 @@
 #[cfg(not(windows))]
 use std::borrow::Cow;
 use std::{
-    sync::{Mutex, PoisonError},
+    sync::mpsc,
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use arboard::Clipboard;
 #[cfg(not(windows))]
 use arboard::ImageData;
 
-use super::selection_target::{copy_keys, reach, CopyKeys, Reach};
+pub(crate) use super::selection_target::Front;
+use super::{
+    selection_lane::Lane,
+    selection_target::{copy_keys, reach, CopyKeys, Reach},
+};
 use crate::clipboard_history::suspend_clipboard_capture;
 #[cfg(target_os = "macos")]
 use crate::macos::{input::send_copy_shortcut, pasteboard::empty as empty_clipboard};
@@ -22,12 +26,14 @@ use crate::win32::input::{send_copy_shortcut, send_ctrl_insert, send_ctrl_shift_
 const SELECTION_WAIT: Duration = Duration::from_millis(450);
 const SELECTION_POLL: Duration = Duration::from_millis(40);
 pub(super) const CAPTURE_SUSPEND: Duration = Duration::from_millis(1_200);
+const SEND_LIMIT: Duration = Duration::from_millis(800);
+const ANSWER_LIMIT: Duration = Duration::from_millis(3_000);
 #[cfg(windows)]
 const MODIFIER_RELEASE_WAIT: Duration = Duration::from_millis(1_000);
 #[cfg(windows)]
 const MODIFIER_POLL: Duration = Duration::from_millis(10);
 
-static COPYING: Mutex<()> = Mutex::new(());
+static COPYING: Lane = Lane::new();
 
 pub(super) fn fallback_original(original: Option<String>, private: bool) -> Option<String> {
     original.filter(|text| !private && !fuyu_kernel::clipboard_history::secrets::looks_like_secret(text))
@@ -72,6 +78,7 @@ pub(crate) enum Captured {
     Text(String),
     Nothing,
     Elevated,
+    Busy,
 }
 
 impl Captured {
@@ -82,7 +89,7 @@ impl Captured {
     pub(crate) fn into_text(self) -> String {
         match self {
             Self::Text(text) => text,
-            Self::Nothing | Self::Elevated => String::new(),
+            Self::Nothing | Self::Elevated | Self::Busy => String::new(),
         }
     }
 }
@@ -91,6 +98,7 @@ pub(crate) enum SelectionRead {
     Text(String, SelectionOrigin),
     Nothing,
     Protected,
+    Busy,
 }
 
 enum AccessibleSelection {
@@ -136,13 +144,39 @@ pub(crate) trait ClipboardPort {
     }
 }
 
+#[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct CopiedSelection {
     pub(crate) original: Option<String>,
     pub(crate) original_private: bool,
     pub(crate) copied: Option<String>,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Copied {
+    Done(CopiedSelection),
+    Dropped,
+    Busy,
+}
+
+pub(crate) trait Clock {
+    fn now(&self) -> Duration;
+    fn pause(&mut self, duration: Duration);
+}
+
+struct SystemClock(Instant);
+
+impl Clock for SystemClock {
+    fn now(&self) -> Duration {
+        self.0.elapsed()
+    }
+
+    fn pause(&mut self, duration: Duration) {
+        thread::sleep(duration);
+    }
+}
+
 pub(crate) fn capture_selection() -> Captured {
+    let front = Front::now();
     #[cfg(target_os = "macos")]
     {
         if let Some(text) = crate::macos::accessibility::selected_text().filter(|text| meaningful(text)) {
@@ -153,49 +187,55 @@ pub(crate) fn capture_selection() -> Captured {
             return Captured::Nothing;
         }
     }
-    let keys = copy_keys();
-    within_reach(reach(), || {
-        if keys != CopyKeys::Standard {
-            let text = terminal_text(accessible_selection(), || copy_selection(keys).copied);
-            return CopiedSelection { original: None, original_private: false, copied: text };
-        }
-        copy_selection(keys)
+    let keys = copy_keys(front);
+    within_reach(reach(front), || {
+        let copy = || copy_selection(front, keys, || true);
+        if keys == CopyKeys::Standard { copy() } else { from_terminal(accessible_selection(), copy) }
     })
 }
 
-fn within_reach(reach: Reach, copy: impl FnOnce() -> CopiedSelection) -> Captured {
+fn within_reach(reach: Reach, copy: impl FnOnce() -> Copied) -> Captured {
     if reach == Reach::Elevated {
         return Captured::Elevated;
     }
-    let CopiedSelection { original, original_private, copied } = copy();
+    let CopiedSelection { original, original_private, copied } = match copy() {
+        Copied::Done(selection) => selection,
+        Copied::Dropped => return Captured::Nothing,
+        Copied::Busy => return Captured::Busy,
+    };
     if reach == Reach::Unsure {
         return copied.filter(|text| meaningful(text)).map_or(Captured::Elevated, Captured::Text);
     }
     Captured::from_text(chosen_text(fallback_original(original, original_private), copied))
 }
 
-fn terminal_text(seen: AccessibleSelection, copy: impl FnOnce() -> Option<String>) -> Option<String> {
+fn from_terminal(seen: AccessibleSelection, copy: impl FnOnce() -> Copied) -> Copied {
+    let only = |copied| Copied::Done(CopiedSelection { copied, ..CopiedSelection::default() });
     match seen {
-        AccessibleSelection::Text(text) => Some(text),
-        AccessibleSelection::Protected | AccessibleSelection::Empty => None,
-        AccessibleSelection::Missing => copy().filter(|text| meaningful(text)),
+        AccessibleSelection::Text(text) => only(Some(text)),
+        AccessibleSelection::Protected | AccessibleSelection::Empty => only(None),
+        AccessibleSelection::Missing => match copy() {
+            Copied::Done(selection) => only(selection.copied.filter(|text| meaningful(text))),
+            unfinished => unfinished,
+        },
     }
 }
 
-pub(crate) fn read_selection(fallback: bool) -> SelectionRead {
-    let keys = copy_keys();
+pub(crate) fn read_selection(front: Front, fallback: bool, is_allowed: fn() -> bool) -> SelectionRead {
+    let keys = copy_keys(front);
     match accessible_selection() {
         AccessibleSelection::Text(text) => return SelectionRead::Text(text, SelectionOrigin::Accessibility),
         AccessibleSelection::Protected => return SelectionRead::Protected,
         AccessibleSelection::Empty if keys != CopyKeys::Standard => return SelectionRead::Nothing,
         AccessibleSelection::Empty | AccessibleSelection::Missing => {}
     }
-    if !fallback || !can_copy() || reach() == Reach::Elevated {
+    if !fallback || !can_copy() || reach(front) == Reach::Elevated {
         return SelectionRead::Nothing;
     }
-    match copy_selection(keys).copied {
-        Some(text) => SelectionRead::Text(text, SelectionOrigin::Clipboard),
-        None => SelectionRead::Nothing,
+    match copy_selection(front, keys, is_allowed) {
+        Copied::Done(CopiedSelection { copied: Some(text), .. }) => SelectionRead::Text(text, SelectionOrigin::Clipboard),
+        Copied::Done(_) | Copied::Dropped => SelectionRead::Nothing,
+        Copied::Busy => SelectionRead::Busy,
     }
 }
 
@@ -259,8 +299,27 @@ fn send_copy(_keys: CopyKeys) {
     send_copy_shortcut();
 }
 
-fn copy_selection(keys: CopyKeys) -> CopiedSelection {
-    let _copying = COPYING.lock().unwrap_or_else(PoisonError::into_inner);
+fn may_send(taken: Duration, is_in_front: bool, reach: Reach, is_allowed: bool) -> bool {
+    taken <= SEND_LIMIT && is_in_front && reach != Reach::Elevated && is_allowed
+}
+
+fn copy_selection(front: Front, keys: CopyKeys, is_allowed: fn() -> bool) -> Copied {
+    let Some(turn) = COPYING.claim() else {
+        return Copied::Busy;
+    };
+    let (answer, answered) = mpsc::channel();
+    let worker = thread::Builder::new().name("selection-copy".into()).spawn(move || {
+        let _turn = turn;
+        let _ = answer.send(copy_now(front, keys, is_allowed));
+    });
+    if let Err(error) = worker {
+        eprintln!("failed to start copying a selection: {error}");
+        return Copied::Dropped;
+    }
+    answered.recv_timeout(ANSWER_LIMIT).unwrap_or(Copied::Dropped)
+}
+
+fn copy_now(front: Front, keys: CopyKeys, is_allowed: fn() -> bool) -> Copied {
     #[cfg(windows)]
     {
         use crate::win32::input::{is_copy_blocking_modifier_down, release_copy_blocking_modifiers};
@@ -269,21 +328,28 @@ fn copy_selection(keys: CopyKeys) -> CopiedSelection {
         }
     }
     suspend_clipboard_capture(CAPTURE_SUSPEND);
-    copy_through(&mut SystemClipboard, || send_copy(keys), thread::sleep, SELECTION_WAIT, SELECTION_POLL)
+    let ready = |taken| may_send(taken, front.is_in_front(), reach(front), is_allowed());
+    copy_through(&mut SystemClipboard, &mut SystemClock(Instant::now()), ready, || send_copy(keys), SELECTION_WAIT, SELECTION_POLL)
 }
 
 pub(crate) fn copy_through(
     port: &mut impl ClipboardPort,
+    clock: &mut impl Clock,
+    is_ready: impl FnOnce(Duration) -> bool,
     send_copy: impl FnOnce(),
-    mut pause: impl FnMut(Duration),
     wait: Duration,
     poll: Duration,
-) -> CopiedSelection {
+) -> Copied {
+    let started = clock.now();
     let Before { original, private: original_private, saved, version } = port.before();
     let Some(saved) = saved else {
         eprintln!("the clipboard could not be saved, so the selection was not copied");
-        return CopiedSelection { original, original_private, copied: None };
+        return Copied::Done(CopiedSelection { original, original_private, copied: None });
     };
+    if !is_ready(clock.now().saturating_sub(started)) {
+        eprintln!("the window in front changed or the clipboard took too long to save, so the selection was not copied");
+        return Copied::Dropped;
+    }
     port.keep_out_of_history();
     send_copy();
     let mut waited = Duration::ZERO;
@@ -294,7 +360,7 @@ pub(crate) fn copy_through(
         if waited >= wait || changed || (replaced && after.is_some()) {
             break (after, replaced || changed);
         }
-        pause(poll);
+        clock.pause(poll);
         waited += poll;
     };
     if replaced {
@@ -302,7 +368,7 @@ pub(crate) fn copy_through(
             eprintln!("failed to restore the clipboard after copying a selection: {error}");
         }
     }
-    CopiedSelection { original, original_private, copied: after.filter(|_| replaced) }
+    Copied::Done(CopiedSelection { original, original_private, copied: after.filter(|_| replaced) })
 }
 
 fn text_changed(original: Option<&str>, after: Option<&str>) -> bool {

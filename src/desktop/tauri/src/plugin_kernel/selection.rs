@@ -7,7 +7,7 @@ use fuyu_kernel::plugin_kernel::selection::{
     check_error, truncate, HostSelectionGrantClear, HostSelectionGrantStatus, HostSelectionResult,
 };
 
-use crate::translation::selection::{self as capture, SelectionOrigin, SelectionRead};
+use crate::translation::selection::{self as capture, Front, SelectionOrigin, SelectionRead};
 
 use super::{
     pointer_grants::is_sensitive_app,
@@ -21,7 +21,6 @@ use super::{
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static GRANTS: OnceLock<Mutex<GrantStore>> = OnceLock::new();
-static READING: Mutex<()> = Mutex::new(());
 
 pub(super) fn init(app: &AppHandle) {
     let _ = APP.set(app.clone());
@@ -142,15 +141,19 @@ fn host_clear_grant(plugin_id: String) -> Result<HostSelectionGrantClear, ServeE
 
 #[host_service("selection.get", timeout_ms = 5_000)]
 fn host_get(plugin_id: String, fallback: Option<bool>) -> Result<HostSelectionResult, ServeError> {
-    read_for_plugin(&plugin_id, fallback.unwrap_or(true))
+    Ok(read_for_plugin(&plugin_id, fallback.unwrap_or(true))?.unwrap_or_else(|| empty(None)))
 }
 
 #[cfg(any(windows, target_os = "macos", test))]
-pub(super) fn capture_for_hotkey(plugin_id: &str) -> Result<String, ServeError> {
-    Ok(read_for_plugin(plugin_id, true)?.text.unwrap_or_default())
+pub(super) fn capture_for_hotkey(plugin_id: &str) -> Result<Option<String>, ServeError> {
+    Ok(read_for_plugin(plugin_id, true)?.map(|read| read.text.unwrap_or_default()))
 }
 
-fn read_for_plugin(plugin_id: &str, fallback: bool) -> Result<HostSelectionResult, ServeError> {
+fn is_sensitive_app_in_front() -> bool {
+    foreground_app_identity().is_some_and(|(name, id)| is_sensitive_app(Some(&name), id.as_deref()))
+}
+
+fn read_for_plugin(plugin_id: &str, fallback: bool) -> Result<Option<HostSelectionResult>, ServeError> {
     let plugin_id = require_plugin_id(plugin_id)?;
     grants_store()
         .lock()
@@ -164,17 +167,14 @@ fn read_for_plugin(plugin_id: &str, fallback: bool) -> Result<HostSelectionResul
             "Fuyu needs the Accessibility permission in System Settings to read the selected text.",
         ));
     }
+    let front = Front::now();
     let identity = foreground_app_identity();
     let app = identity.as_ref().map(|(name, _)| name.clone());
     if identity.as_ref().is_some_and(|(name, id)| is_sensitive_app(Some(name), id.as_deref())) {
         record(plugin_id, None, app.clone(), SelectionAuditOutcome::Blocked);
-        return Ok(empty(app));
+        return Ok(Some(empty(app)));
     }
-    let read = {
-        let _reading = READING.lock().unwrap_or_else(PoisonError::into_inner);
-        capture::read_selection(fallback)
-    };
-    match read {
+    match capture::read_selection(front, fallback, || !is_sensitive_app_in_front()) {
         SelectionRead::Text(text, origin) => {
             let source = match origin {
                 SelectionOrigin::Accessibility => SelectionSource::Accessibility,
@@ -182,21 +182,25 @@ fn read_for_plugin(plugin_id: &str, fallback: bool) -> Result<HostSelectionResul
             };
             let (text, truncated) = truncate(text);
             record(plugin_id, Some(source), app.clone(), SelectionAuditOutcome::Succeeded);
-            Ok(HostSelectionResult {
+            Ok(Some(HostSelectionResult {
                 text: Some(text),
                 truncated,
                 source: Some(source),
                 app,
                 at: unix_millis(),
-            })
+            }))
         }
         SelectionRead::Nothing => {
             record(plugin_id, None, app.clone(), SelectionAuditOutcome::Empty);
-            Ok(empty(app))
+            Ok(Some(empty(app)))
         }
         SelectionRead::Protected => {
             record(plugin_id, None, app.clone(), SelectionAuditOutcome::Blocked);
-            Ok(empty(app))
+            Ok(Some(empty(app)))
+        }
+        SelectionRead::Busy => {
+            record(plugin_id, None, app, SelectionAuditOutcome::Failed);
+            Ok(None)
         }
     }
 }

@@ -113,9 +113,12 @@ fn fire(binding: Binding) {
     if mode.capture_selection {
         let _ = thread::Builder::new().name("plugin-v3-selection".into()).spawn(move || {
             let text = if mode.builtin_selection {
-                crate::translation::selection::capture_selection().into_text()
+                match crate::translation::selection::capture_selection() {
+                    crate::translation::selection::Captured::Busy => return,
+                    captured => captured.into_text(),
+                }
             } else {
-                let Ok(captured) = super::selection::capture_for_hotkey(&plugin_id) else {
+                let Ok(Some(captured)) = super::selection::capture_for_hotkey(&plugin_id) else {
                     return;
                 };
                 captured
