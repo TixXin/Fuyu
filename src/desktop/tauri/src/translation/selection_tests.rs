@@ -1,8 +1,8 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 use super::{
-    chosen_text, copy_through, fallback_original, finish, from_terminal, or_accessible, refusal, resume, wait_for_release, within_reach, AccessibleSelection, Captured, ClipboardPort, Clock, Copied, CopiedSelection, Reach, Source, Unfinished, CAPTURE_SUSPEND,
-    LATE_COPY_LIMIT, LATE_COPY_SUSPEND, PUT_BACK_LIMIT, SEND_LIMIT,
+    chosen_text, copy_through, fallback_original, finish, from_terminal, or_accessible, pause_history_during, refusal, resume, wait_for_release, within_reach, AccessibleSelection, Captured, ClipboardPort, Clock, Copied, CopiedSelection, Reach, Source, Unfinished, CAPTURE_SUSPEND,
+    LATE_COPY_LIMIT, LATE_COPY_SUSPEND, MODIFIER_RELEASE_WAIT, PUT_BACK_LIMIT, SEND_LIMIT,
 };
 
 type Picture = (usize, usize, Vec<u8>);
@@ -49,12 +49,12 @@ struct FakeClipboard {
     arrives_at: Duration,
     busy_until: Duration,
     then: Option<(Duration, Content, Source)>,
-    history_paused_until: Duration,
+    history_paused_until: Rc<Cell<Duration>>,
 }
 
 impl FakeClipboard {
     fn holding(now: Content, copies: Option<Content>) -> Self {
-        Self { now, copies, restored: 0, version: 1, is_counted: true, is_locked: false, busy_reads: 0, slow_save: Duration::ZERO, clock: FakeClock::default(), is_front_kept: true, source: Source::Target, is_own: false, acted_at: None, answered_at: Duration::ZERO, arrives_at: Duration::ZERO, busy_until: Duration::ZERO, then: None, history_paused_until: Duration::ZERO }
+        Self { now, copies, restored: 0, version: 1, is_counted: true, is_locked: false, busy_reads: 0, slow_save: Duration::ZERO, clock: FakeClock::default(), is_front_kept: true, source: Source::Target, is_own: false, acted_at: None, answered_at: Duration::ZERO, arrives_at: Duration::ZERO, busy_until: Duration::ZERO, then: None, history_paused_until: Rc::default() }
     }
 
     fn ask(&mut self) -> (Copied, bool) {
@@ -67,8 +67,13 @@ impl FakeClipboard {
     }
 
     fn finish(&mut self, unfinished: Unfinished<Content>, is_wanted: bool) -> Option<Unfinished<Content>> {
+        self.finish_until(unfinished, if is_wanted { Duration::ZERO } else { Duration::MAX })
+    }
+
+    fn finish_until(&mut self, unfinished: Unfinished<Content>, wanted_at: Duration) -> Option<Unfinished<Content>> {
         let mut clock = self.clock.clone();
-        finish(&mut Sent { clipboard: self, copies: &Cell::new(true) }, &mut clock, unfinished, || is_wanted, POLL)
+        let now = self.clock.clone();
+        finish(&mut Sent { clipboard: self, copies: &Cell::new(true) }, &mut clock, unfinished, || now.now() >= wanted_at, POLL)
     }
 
     fn start(&mut self, resumed: Option<Unfinished<Content>>) -> (Copied, bool, Option<Unfinished<Content>>) {
@@ -98,21 +103,22 @@ struct Sent<'a> {
 
 impl Sent<'_> {
     fn pause_history(&mut self, duration: Duration) {
-        self.clipboard.history_paused_until = self.clipboard.history_paused_until.max(self.clipboard.clock.now() + duration);
+        let paused_until = &self.clipboard.history_paused_until;
+        paused_until.set(paused_until.get().max(self.clipboard.clock.now() + duration));
     }
 
     fn arrive(&mut self) {
         let now = self.clipboard.clock.now();
         if self.copies.get() && now >= self.clipboard.arrives_at {
             if let Some(copied) = self.clipboard.copies.take() {
-                assert!(self.clipboard.clock.now() < self.clipboard.history_paused_until, "the selection was recorded in the history");
+                assert!(self.clipboard.clock.now() < self.clipboard.history_paused_until.get(), "the selection was recorded in the history");
                 self.clipboard.now = copied;
                 self.clipboard.is_own = false;
                 self.clipboard.version += 1;
             }
         }
         if let Some((_, content, source)) = self.clipboard.then.take_if(|(at, ..)| now >= *at) {
-            assert!(source != Source::Target || now < self.clipboard.history_paused_until, "the selection was recorded in the history");
+            assert!(source != Source::Target || now < self.clipboard.history_paused_until.get(), "the selection was recorded in the history");
             self.clipboard.now = content;
             self.clipboard.source = source;
             self.clipboard.is_own = false;
@@ -340,6 +346,20 @@ fn a_third_request_after_the_first_restore_still_waits_for_the_second_answer() {
     let (_, _, unfinished) = clipboard.start(resumed);
     assert!(clipboard.finish(unfinished.unwrap(), false).is_none());
     assert_eq!((clipboard.now, clipboard.restored), (text("kept"), 2));
+}
+
+#[test]
+fn a_late_copy_stays_out_of_the_history_while_the_second_hotkey_is_held() {
+    let mut clipboard = late(LIMIT * 20);
+    let (_, _, unfinished) = clipboard.start(None);
+    clipboard.finish_until(unfinished.unwrap(), CAPTURE_SUSPEND).unwrap();
+    let mut clock = clipboard.clock.clone();
+    let paused_until = clipboard.history_paused_until.clone();
+    pause_history_during(&mut Sent { clipboard: &mut clipboard, copies: &Cell::new(true) }, || {
+        clock.pause(MODIFIER_RELEASE_WAIT);
+        assert!(clock.now() < paused_until.get(), "the selection was recorded in the history");
+    });
+    assert_eq!(paused_until.get(), clock.now() + CAPTURE_SUSPEND);
 }
 
 #[test]

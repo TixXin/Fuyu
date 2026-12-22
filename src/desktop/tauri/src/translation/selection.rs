@@ -28,7 +28,7 @@ const SELECTION_POLL: Duration = Duration::from_millis(40);
 pub(super) const CAPTURE_SUSPEND: Duration = Duration::from_millis(1_200);
 const SEND_LIMIT: Duration = Duration::from_millis(800);
 const ANSWER_LIMIT: Duration = Duration::from_millis(3_000);
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 const MODIFIER_RELEASE_WAIT: Duration = Duration::from_millis(1_000);
 #[cfg(windows)]
 const MODIFIER_POLL: Duration = Duration::from_millis(10);
@@ -404,17 +404,24 @@ fn copy_now(
     keys: CopyKeys,
     is_allowed: fn() -> bool,
 ) -> (Copied, Option<Left>) {
-    #[cfg(windows)]
-    {
-        use crate::win32::input::{is_copy_blocking_modifier_down, release_copy_blocking_modifiers};
-        if !wait_for_release(is_copy_blocking_modifier_down, thread::sleep, MODIFIER_RELEASE_WAIT, MODIFIER_POLL) {
-            release_copy_blocking_modifiers();
+    pause_history_during(port, || {
+        #[cfg(windows)]
+        {
+            use crate::win32::input::{is_copy_blocking_modifier_down, release_copy_blocking_modifiers};
+            if !wait_for_release(is_copy_blocking_modifier_down, thread::sleep, MODIFIER_RELEASE_WAIT, MODIFIER_POLL) {
+                release_copy_blocking_modifiers();
+            }
         }
-    }
-    suspend_clipboard_capture(CAPTURE_SUSPEND);
+    });
     let refused = |taken| refusal(taken, front.is_in_front(), reach(front), is_allowed());
     let resumed = resting.and_then(|(mut port, unfinished)| resume(&mut port, unfinished));
     copy_through(port, clock, resumed, refused, || send_copy(keys), SELECTION_WAIT, SELECTION_POLL)
+}
+
+fn pause_history_during(port: &mut impl ClipboardPort, wait: impl FnOnce()) {
+    port.keep_out_of_history();
+    wait();
+    port.keep_out_of_history();
 }
 
 struct Seen {
