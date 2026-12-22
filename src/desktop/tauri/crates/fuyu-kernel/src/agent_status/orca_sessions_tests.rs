@@ -63,7 +63,7 @@ fn in_place(entry: &OrcaSession, sessions: &[AgentSessionSummary], place: &Place
 }
 
 fn cards_of(entries: &[&OrcaSession], sessions: &[AgentSessionSummary], place: &Place) -> Vec<Option<usize>> {
-    own_cards(entries, sessions, &HashMap::new(), &|_| place).into_iter().map(|card| card.map(|(index, _)| index)).collect()
+    own_cards(entries, sessions, &Known::default(), &|_| place).into_iter().map(|card| card.map(|(index, _)| index)).collect()
 }
 
 fn power(mode: PowerMode, active: bool) -> PowerRuntimeState {
@@ -296,7 +296,7 @@ fn a_matched_session_stays_matched_while_the_orca_list_is_old() {
     let nowhere = Place::default();
     assert!(!hidden_by(&entry, &moved_on));
     for certain in [true, false] {
-        let before = HashMap::from([("a1".to_string(), Card { session_id: "s1".into(), certain })]);
+        let before = Known { cards: HashMap::from([("a1".to_string(), Card { session_id: "s1".into(), certain })]), ..Known::default() };
         assert_eq!(own_cards(&[&entry], &moved_on, &before, &|_| &nowhere), [Some((0, certain))]);
         assert_eq!(own_cards(&[&entry], &[own("claudeCode", "s2")], &before, &|_| &nowhere), [None]);
     }
@@ -402,7 +402,7 @@ fn a_guess_gives_way_to_the_session_that_really_matches() {
     let nowhere = Place::default();
     let (guessed, real) = (without_folder("a1", "working"), one(agent("a2", "opencode", "working")));
     let session = AgentSessionSummary { title: Some("Tidy the demo page".into()), ..unnamed("s1", "running", "/work/demo") };
-    let before = HashMap::from([("a1".to_string(), Card { session_id: "s1".into(), certain: false })]);
+    let before = Known { cards: HashMap::from([("a1".to_string(), Card { session_id: "s1".into(), certain: false })]), ..Known::default() };
     assert_eq!(own_cards(&[&guessed, &real], &[session], &before, &|_| &nowhere), [None, Some((0, true))]);
 }
 
@@ -430,4 +430,85 @@ fn a_scan_adds_the_orca_sessions_no_hook_reported() {
     assert!(listed("a2").is_some());
     assert_eq!(scan(None), []);
     fs::remove_dir_all(root).unwrap();
+}
+
+fn scan_at(now: i64, agents: Vec<Value>, sessions: &[AgentSessionSummary]) -> Vec<String> {
+    let nowhere = std::env::temp_dir().join(format!("fuyu-orca-nowhere-{}", std::process::id()));
+    with_state(|state| {
+        state.started_at = Some(now);
+        state.finish(state.epoch, Outcome::Read { exe: "orca".into(), sessions: parse(&list(agents), now).unwrap() });
+    });
+    unlisted(&nowhere, &nowhere, sessions, now, 24 * 60 * MINUTE).into_iter().map(|card| card.session_id).collect()
+}
+
+fn unseen(id: &str, state: &str, updated_at: i64) -> Value {
+    with(agent(id, "opencode", state), json!({ "updatedAt": updated_at }))
+}
+
+fn outside(phase: &'static str, updated_at: i64) -> AgentSessionSummary {
+    AgentSessionSummary {
+        title: Some("Translate the manual".into()),
+        last_message: Some("The first chapter is translated.".into()),
+        updated_at,
+        ..unnamed("s1", phase, "/work/demo")
+    }
+}
+
+#[test]
+fn a_card_that_is_already_shown_stays_when_another_session_starts_in_its_folder() {
+    let waiting = || vec![unseen("a1", "waiting", NOW - MINUTE)];
+    assert_eq!(scan_at(NOW, waiting(), &[]), ["a1"]);
+    for minutes in [3, 4, 60] {
+        let now = NOW + minutes * MINUTE;
+        assert_eq!(scan_at(now, waiting(), &[outside("running", now)]), ["a1"], "{minutes}");
+    }
+    let now = NOW + 90 * MINUTE;
+    assert_eq!(scan_at(now, waiting(), &[outside("completed", NOW + 60 * MINUTE)]), ["a1"]);
+    let real = AgentSessionSummary { title: Some("Tidy the demo page".into()), ..outside("running", now) };
+    assert!(scan_at(now, waiting(), &[real]).is_empty());
+}
+
+#[test]
+fn a_session_fuyu_reads_a_little_later_still_takes_over_the_card() {
+    assert_eq!(scan_at(NOW, vec![unseen("a1", "working", NOW)], &[]), ["a1"]);
+    let now = NOW + MINUTE;
+    assert!(scan_at(now, vec![unseen("a1", "working", now)], &[outside("running", now)]).is_empty());
+}
+
+#[test]
+fn a_card_that_got_its_own_place_back_is_not_hidden_again() {
+    let now = NOW + MINUTE;
+    let session = || [outside("running", now)];
+    let guessed = || unseen("a1", "working", now);
+    assert!(scan_at(now, vec![guessed()], &session()).is_empty());
+    let real = with(unseen("a2", "working", now), json!({ "title": "Translate the manual" }));
+    assert_eq!(scan_at(now + 1_000, vec![guessed(), real], &session()), ["a1"]);
+    for seconds in [2, 30, 600] {
+        assert_eq!(scan_at(now + seconds * 1_000, vec![guessed()], &session()), ["a1"], "{seconds}");
+    }
+}
+
+#[test]
+fn a_guess_ends_when_both_have_stopped_with_different_words() {
+    let at = |minutes: i64| NOW + minutes * MINUTE;
+    assert!(scan_at(NOW, vec![unseen("a1", "working", NOW)], &[outside("running", NOW)]).is_empty());
+    let done = || vec![unseen("a1", "done", at(4))];
+    let old_list = outside("completed", at(5));
+    assert!(scan_at(at(5), done(), &[old_list]).is_empty(), "the Orca list may not have the last reply yet");
+    assert_eq!(scan_at(at(8), done(), &[outside("completed", at(5))]), ["a1"]);
+    assert_eq!(scan_at(at(9), vec![unseen("a1", "working", at(9))], &[outside("running", at(9))]), ["a1"]);
+}
+
+#[test]
+fn a_wait_nobody_answers_stops_counting_as_busy() {
+    let scan = |minutes: i64| {
+        let cards = scan_at(NOW, vec![unseen("a1", "waiting", NOW - minutes * MINUTE)], &[]);
+        assert_eq!(cards, ["a1"], "{minutes}");
+        (with_state(|state| state.busy), keeps_busy("waiting", "a1", NOW))
+    };
+    assert_eq!(scan(59), (true, true));
+    assert_eq!(scan(61), (false, false));
+    assert!(keeps_busy("waiting", "a session Fuyu reads itself", NOW));
+    assert!(keeps_busy("running", "a1", NOW));
+    assert!(!keeps_busy("completed", "a1", NOW));
 }
