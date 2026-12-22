@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { formatMoney, formatNumber } from "../../../plugins/v3/official/calculator/src/format.ts";
 import { apply as applyCalculator } from "../../../plugins/v3/official/calculator/src/host.ts";
 import * as calculatorModel from "../../../plugins/v3/official/calculator/src/model.ts";
+import { parseQuery, resolveUnit } from "../../../plugins/v3/official/calculator/src/query.ts";
 import { runOfficialHost } from "./officialHostHarness.mjs";
 
 test("calculator: typing on a page opened by the Open on setting stays on that page", async (t) => {
@@ -29,4 +30,20 @@ test("calculator: whole numbers keep every digit and small results keep their pr
   assert.equal(formatNumber(1.23456e-8), "0.0000000123456");
   assert.equal(formatNumber(1 / 3), "0.3333333333");
   assert.equal(formatMoney(1e21), "1e21");
+});
+
+test("calculator: everyday unit words mean the everyday unit", () => {
+  const unit = (word) => {
+    const target = resolveUnit(word);
+    return `${target?.category}:${target?.id}`;
+  };
+  assert.equal(unit("seconds"), "time:s");
+  assert.equal(unit("second"), "time:s");
+  assert.equal(unit("hours"), "time:h");
+  assert.equal(unit("hour"), "time:h");
+  assert.equal(unit("ounces"), "weight:oz");
+  assert.equal(unit("metres"), "length:m");
+  assert.equal(unit("miles"), "length:mi");
+  assert.equal(unit("feet"), "length:ft");
+  assert.equal(parseQuery("90 seconds to minutes")?.to.id, "min");
 });
