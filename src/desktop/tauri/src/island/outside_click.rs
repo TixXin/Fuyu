@@ -7,18 +7,37 @@ use std::{
 use tauri::AppHandle;
 use windows::Win32::Foundation::{HWND, POINT, RECT};
 
-use super::main_window;
+use super::{
+    geometry::island_rect,
+    main_window,
+    state::{read_window_state, IslandMode, IslandWindowState},
+};
 use crate::win32;
 
 const OUTSIDE_CLICK_EVENT: &str = "island-outside-click";
 const POLL_INTERVAL: Duration = Duration::from_millis(40);
-const MAX_WATCH: Duration = Duration::from_secs(120);
+const MAX_UNUSED_WATCH: Duration = Duration::from_secs(120);
 
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 
-pub(super) fn pressed_outside(was_down: bool, is_down: bool, cursor: POINT, rect: RECT) -> bool {
-    let inside = cursor.x >= rect.left && cursor.x < rect.right && cursor.y >= rect.top && cursor.y < rect.bottom;
+fn pressed_outside(was_down: bool, is_down: bool, cursor: POINT, stage: RECT, state: IslandWindowState) -> bool {
+    let (width, height) = ((stage.right - stage.left).max(1), (stage.bottom - stage.top).max(1));
+    let island = island_rect(f64::from(stage.left), f64::from(stage.top), f64::from(width), f64::from(height), state);
+    let (x, y) = (f64::from(cursor.x) - island.left, f64::from(cursor.y) - island.top);
+    let inside = x >= 0.0 && x < island.width && y >= 0.0 && y < island.height;
     !was_down && is_down && !inside
+}
+
+#[derive(Default)]
+struct UnusedWatch {
+    polls: u128,
+}
+
+impl UnusedWatch {
+    fn is_over(&mut self, state: IslandWindowState) -> bool {
+        self.polls = if matches!(state.mode, IslandMode::Expanded) { 0 } else { self.polls + 1 };
+        self.polls > MAX_UNUSED_WATCH.as_millis() / POLL_INTERVAL.as_millis()
+    }
 }
 
 #[tauri::command]
@@ -38,15 +57,16 @@ pub async fn set_island_outside_click_watch(app: AppHandle, watch: bool) -> Resu
 
 fn watch_presses(app: &AppHandle, window: HWND, generation: u64) {
     let mut was_down = win32::input::is_any_button_down();
-    let polls = MAX_WATCH.as_millis() / POLL_INTERVAL.as_millis();
-    for _ in 0..polls {
+    let mut unused = UnusedWatch::default();
+    loop {
         thread::sleep(POLL_INTERVAL);
-        if GENERATION.load(Ordering::SeqCst) != generation {
+        let state = read_window_state();
+        if GENERATION.load(Ordering::SeqCst) != generation || unused.is_over(state) {
             return;
         }
         let is_down = win32::input::is_any_button_down();
         let outside = match (win32::window::cursor_position(), win32::window::window_rect(window)) {
-            (Some(cursor), Some(rect)) => pressed_outside(was_down, is_down, cursor, rect),
+            (Some(cursor), Some(stage)) => pressed_outside(was_down, is_down, cursor, stage, state),
             _ => false,
         };
         was_down = is_down;
@@ -60,16 +80,46 @@ fn watch_presses(app: &AppHandle, window: HWND, generation: u64) {
 mod tests {
     use super::*;
 
-    const WINDOW: RECT = RECT { left: 100, top: 0, right: 500, bottom: 200 };
+    const STAGE: RECT = RECT { left: 100, top: 0, right: 920, bottom: 460 };
+
+    fn card() -> IslandWindowState {
+        IslandWindowState {
+            mode: IslandMode::Expanded,
+            expanded_width: 400.0,
+            expanded_height: 200.0,
+            expanded_scale: 1.0,
+            stage_logical_width: 820.0,
+            ..IslandWindowState::default()
+        }
+    }
 
     #[test]
-    fn only_a_new_press_outside_the_window_counts() {
+    fn only_a_new_press_outside_the_card_counts() {
         let outside = POINT { x: 50, y: 50 };
-        let inside = POINT { x: 300, y: 50 };
-        assert!(pressed_outside(false, true, outside, WINDOW));
-        assert!(!pressed_outside(false, true, inside, WINDOW));
-        assert!(!pressed_outside(true, true, outside, WINDOW), "a held button is no new press");
-        assert!(!pressed_outside(true, false, outside, WINDOW), "letting go is no press");
-        assert!(pressed_outside(false, true, POINT { x: 500, y: 50 }, WINDOW), "the right edge is outside");
+        let inside = POINT { x: 510, y: 50 };
+        assert!(pressed_outside(false, true, outside, STAGE, card()));
+        assert!(!pressed_outside(false, true, inside, STAGE, card()));
+        assert!(!pressed_outside(true, true, outside, STAGE, card()), "a held button is no new press");
+        assert!(!pressed_outside(true, false, outside, STAGE, card()), "letting go is no press");
+    }
+
+    #[test]
+    fn a_press_beside_or_below_the_card_is_outside_though_the_window_reaches_there() {
+        for (x, y) in [(309, 50), (710, 50), (510, 200), (150, 400)] {
+            assert!(pressed_outside(false, true, POINT { x, y }, STAGE, card()), "({x}, {y})");
+        }
+        for (x, y) in [(311, 0), (709, 199)] {
+            assert!(!pressed_outside(false, true, POINT { x, y }, STAGE, card()), "({x}, {y})");
+        }
+    }
+
+    #[test]
+    fn the_watch_lasts_as_long_as_the_card_is_open() {
+        let two_minutes = 120_000 / 40;
+        let mut watch = UnusedWatch::default();
+        assert!((0..two_minutes * 5).all(|_| !watch.is_over(card())));
+        let closed = IslandWindowState { mode: IslandMode::Collapsed, ..card() };
+        assert!((0..two_minutes).all(|_| !watch.is_over(closed)));
+        assert!(watch.is_over(closed));
     }
 }
