@@ -18,6 +18,7 @@ export async function runOnyxSettingsRegression(query: URLSearchParams, h: Helpe
   try {
     const initial = withBuiltinTheme(DEFAULT_SETTINGS, "onyx");
     localStorage.setItem("fuyu-settings", JSON.stringify(initial));
+    await import("../../../src/desktop/ui/windows/settings/ThemeSettingsPage");
     await act(async () => { h.mount(); });
     await h.unfoldSidebar();
     const target = settingsCategoryFor(query.get("page") ?? "themeStyle") ?? "themeStyle";

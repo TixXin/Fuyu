@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { until } from "../shared/pollUntil";
 import { unfoldSettingsSidebar } from "./unfoldSidebar";
 import { openSettingsPageId, settingsPageSteps } from "./settingsPageSteps";
+import { loadSettingsPages } from "./settingsPageModules";
 import "../../../src/desktop/ui/styles/tokens.css";
 import "../../../src/desktop/ui/styles/fonts.css";
 import "../../../src/desktop/ui/styles/base.css";
@@ -113,10 +114,9 @@ if (query.get("skin") === "onyx") {
   if (page) openRequestedPage();
 } else {
   try {
-    await act(async () => { await Promise.all([import("../../../src/desktop/ui/features/agent-status/AgentRemoteHostsSettings"), import("../../../src/desktop/ui/features/updater/plugin/settings")]); mount(); });
+    await act(async () => { await loadSettingsPages(); mount(); });
     await unfoldSettingsSidebar();
     check(categories().length > 0, "The sidebar lists the settings pages");
-
     const pages = settingsCategories().filter((page) => !["screenshot", "voiceInput"].includes(featureOf(page) ?? ""));
     for (const category of pages) {
       await openPage(category as SettingsCategory);
