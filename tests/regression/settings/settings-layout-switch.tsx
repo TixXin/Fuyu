@@ -134,6 +134,12 @@ const checkColumnsLayout = async () => {
   });
   await wait(60);
   check(stackPages() === "todos|todosArchive" && element(".settings-stack__jump button[data-stack-jump='todosArchive']").getAttribute("aria-current") === "true", "A link from the island lands on the right page in this layout too");
+  await act(async () => {
+    requestSettingsFocus("agentConnect");
+    window.dispatchEvent(new StorageEvent("storage", { key: SETTINGS_FOCUS_STORAGE_KEY, newValue: localStorage.getItem(SETTINGS_FOCUS_STORAGE_KEY) }));
+  });
+  await act(async () => { await Promise.all([import("../../../src/desktop/ui/features/agent-status/AgentSettingsPage"), import("../../../src/desktop/ui/features/agent-status/AgentConnectSettingsPage")]); });
+  check(await until(() => stackPages() === "agents|agentConnect" && shownFromTop("agentConnect")), "A link to a page further down still ends up there when the pages above it load late");
   await act(async () => { root.unmount(); });
   root = createRoot(host);
   await mount();
