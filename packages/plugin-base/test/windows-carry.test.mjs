@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
 import { openWindowSocket } from "../src/host/sockets.mjs";
 import { verifyRpcOwnership } from "../src/host/worker-slot.mjs";
@@ -13,7 +13,9 @@ const PAD = "@ann/pad";
 const HOST = `export const inject = ["windows", "commands"];
 export function apply(ctx) {
   globalThis.padWindows = ctx.windows;
-  if (globalThis.padOpens) return ctx.windows.create({ id: "pad", title: "Pad", width: 300, height: 200 });
+  globalThis.padEvents = [];
+  ctx.windows.onEvent(({ windowId, type }) => globalThis.padEvents.push([windowId, type]));
+  if (globalThis.padOpens) return ctx.windows.create({ id: globalThis.padId ?? "pad", title: "Pad", width: 300, height: 200 });
 }
 `;
 
@@ -31,14 +33,16 @@ function space(host) {
 
 function appWithParkedWindow() {
   const calls = [];
+  const handlers = new Map();
   let parked = null;
   const rpc = {
-    handle() {},
+    handle: (method, handler) => handlers.set(method, handler),
     notify() {},
     async call(method, params) {
       calls.push({ method, params });
       if (method === "pluginKernel.windowOpen") return { ...params.spec, interactiveRects: [] };
       if (method === "pluginKernel.windowClaim") return { windows: parked && params.revision === parked.revision ? [parked.info] : [] };
+      if (params.action === "close") setImmediate(() => handlers.get("windowEvent")?.({ pluginId: params.pluginId, windowId: params.windowId, type: "closed" }));
       return {};
     },
   };
@@ -111,4 +115,62 @@ test("a window token of one host means nothing to the next one", async () => {
   const binding = { window: "plugin-window", windowId: "pad", owner: PAD, shell: true };
   assert.notEqual(before.issueWindowToken(binding), after.issueWindowToken(binding));
   assert.notEqual(before.issuePluginToken(PAD), after.issuePluginToken(PAD));
+});
+
+async function restartWithPad(opensAtStart) {
+  const dir = space(HOST);
+  const app = appWithParkedWindow();
+  globalThis.padId = "pad";
+  globalThis.padOpens = true;
+  const first = await startHost({ dir, rpc: app.rpc });
+  await first.settle();
+  await first.stop();
+  app.park(app.sent("pluginKernel.windowOpen")[0].spec);
+  const before = app.sent("pluginKernel.windowControl", "close").length;
+  globalThis.padId = "pad-2";
+  globalThis.padOpens = opensAtStart;
+  const second = await startHost({ dir, rpc: app.rpc });
+  cleanup.push(() => second.stop());
+  await second.settle();
+  await eventually(() => app.sent("pluginKernel.windowClaim").length === 2, "the plugin to ask for its windows");
+  const ids = () => globalThis.padWindows.list().map(({ id }) => id).sort();
+  if (!opensAtStart) await eventually(() => ids().length === 1, "the plugin to get its window back");
+  return { ids, closed: () => app.sent("pluginKernel.windowControl", "close").slice(before).map(({ windowId }) => windowId) };
+}
+
+test("a plugin that opens its window under a new id on every start does not collect the old ones", async () => {
+  const { ids, closed } = await restartWithPad(true);
+  await eventually(() => closed().length === 1, "the window of the last run to close");
+  assert.deepEqual(closed(), ["pad"]);
+  assert.deepEqual(ids(), ["pad-2"]);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(globalThis.padEvents, [], "the plugin is not told that a window it does not know was closed");
+});
+
+test("a new window opened shortly after the start replaces the old ones the plugin has not used", async () => {
+  const { ids, closed } = await restartWithPad(false);
+  await globalThis.padWindows.create({ id: "pad-2" });
+  assert.deepEqual(closed(), ["pad"]);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(globalThis.padEvents, []);
+  await globalThis.padWindows.create({ id: "pad-3" });
+  assert.deepEqual(ids(), ["pad-2", "pad-3"]);
+});
+
+test("an old window stays next to a new one when the plugin uses it, or when the new one opens later", async () => {
+  const used = await restartWithPad(false);
+  await globalThis.padWindows.update("pad", { title: "Mine" });
+  await globalThis.padWindows.create({ id: "pad-2" });
+  assert.deepEqual(used.ids(), ["pad", "pad-2"]);
+
+  const later = await restartWithPad(false);
+  const now = Date.now();
+  const clock = mock.method(Date, "now", () => now + 21_000);
+  try {
+    await globalThis.padWindows.create({ id: "pad-2" });
+  } finally {
+    clock.mock.restore();
+  }
+  assert.deepEqual(later.ids(), ["pad", "pad-2"]);
+  assert.deepEqual([...used.closed(), ...later.closed()], []);
 });

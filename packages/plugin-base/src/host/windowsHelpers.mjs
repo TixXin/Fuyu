@@ -218,6 +218,14 @@ export function syncSuppressed(record, rpcInfo) {
   return next;
 }
 
+export function dropRecord(windows, owner, id) {
+  const bucket = windows.get(owner);
+  const record = bucket?.get(id) ?? null;
+  if (record) bucket.delete(id);
+  if (bucket?.size === 0) windows.delete(owner);
+  return record;
+}
+
 export function followUser(record, event) {
   let changed = false;
   if (event.type === "moved" && Number.isFinite(event.x) && Number.isFinite(event.y)) {

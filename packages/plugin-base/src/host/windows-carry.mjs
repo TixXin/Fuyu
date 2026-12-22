@@ -2,7 +2,9 @@ import { statSync } from "node:fs";
 import { fiberEntry } from "./owner.mjs";
 import { SOURCE } from "./sources-key.mjs";
 import { fiberStateName } from "./status.mjs";
-import { syncSuppressed } from "./windowsHelpers.mjs";
+import { dropRecord, MAX_WINDOWS_PER_PLUGIN, syncSuppressed } from "./windowsHelpers.mjs";
+
+const CARRY_SETTLE_MS = 20_000;
 
 function stampOf(file) {
   try {
@@ -64,13 +66,14 @@ async function claim(manager, fiber, entry) {
   if (windows.length === 0) return;
   const running = fiberStateName(fiber) === "running";
   for (const info of windows) {
-    if (manager.windows.get(owner)?.has(info.windowId)) continue;
-    if (!running) {
-      await manager.callRpc("pluginKernel.windowControl", { pluginId: owner, windowId: info.windowId, action: "close" });
+    const bucket = manager.windows.get(owner);
+    if (bucket?.has(info.windowId)) continue;
+    if (!running || [...(bucket?.values() ?? [])].some((record) => record.carried === undefined)) {
+      await retire(manager, owner, info.windowId);
       continue;
     }
     const record = manager.track(fiber.ctx, owner, info.windowId, desiredFrom(info));
-    record.carried = true;
+    record.carried = Date.now();
     syncSuppressed(record, info);
     if (info.visible !== false && !record.state.visible) {
       await manager.callRpc("pluginKernel.windowControl", { pluginId: owner, windowId: info.windowId, action: "hide" });
@@ -87,6 +90,20 @@ export function installWindowCarry(manager, ctx) {
   });
 }
 
-export function carriedToSpare(bucket) {
-  return [...bucket.values()].find((record) => record.carried)?.id ?? null;
+export function leftovers(bucket) {
+  const unused = [...bucket.values()].filter((record) => record.carried);
+  const recent = unused.filter((record) => Date.now() - record.carried < CARRY_SETTLE_MS);
+  const leaving = recent.length === 0 && bucket.size >= MAX_WINDOWS_PER_PLUGIN ? unused.slice(0, 1) : recent;
+  return leaving.map((record) => record.id);
+}
+
+export async function retire(manager, owner, id) {
+  const key = `${owner}\n${id}`;
+  manager.retired.add(key);
+  void dropRecord(manager.windows, owner, id)?.stopEffect?.();
+  try {
+    await manager.callRpc("pluginKernel.windowControl", { pluginId: owner, windowId: id, action: "close" });
+  } catch {
+    manager.retired.delete(key);
+  }
 }
