@@ -78,6 +78,15 @@ CodexBar 还有第五条路：在伪终端里跑 `claude` 解析 `/usage` 的输
 2. 都旧了时补查先跑本机 Claude Code 的 `get_usage`（PATH 里的 `claude`，没有就用桌面端 `claude-code/<最新版本>/` 下自带的那份），失败再走原来的 OAuth 接口（`claude_usage/cli.rs`、`fallback.rs`）。岛自己仍不读钥匙串，B94 的「不弹窗」不变。
 3. 不读 `plan-usage-history.json`，不走 `security` 命令。
 
+## Windows 商店版桌面端（2026-12-21 补充，B126）
+
+> 问题：Windows 上只装并登录了 Claude 桌面端（商店版 19.39161），命令行没登录，浮屿读不到额度。范围：那台电脑上的目录和文件名，Claude Code 2.1.341 / 2.1.354 的 `get_usage` 回答。
+
+- **数据目录又换了地方**：`%LOCALAPPDATA%\Claude-Data\claude_pzs8sxrjxfjjc\`，旧的 `Packages\Claude_*\LocalCache\Roaming\Claude` 里只剩一个「已搬走」的标记文件。会话记录和自带的 `claude-code\<版本>\` 都在新目录。
+- **桌面端的登录不能共用**：自带的那份 claude 单独运行时读的也是 `~/.claude` 的登录，没登录命令行就查不到。
+- **`get_usage` 的回答分得开两种情况**（空配置目录和假令牌实测）：没登录订阅账号或用 API key 时 `rate_limits_available` 是 `false`；登录了但连不上 Anthropic 时是 `true`，两种的 `rate_limits` 都是 `null`。
+- **只用桌面端 Code、从不登录命令行，没有合适的来源**：钩子输入和会话记录里没有额度；`~/.claude.json` 的 `cachedUsageUtilization` 桌面端不定期写（一台天天用桌面端的 Mac 上停在 20 小时前），有新的就会用上；`plan-usage-history.json` 仍按上面的结论不用。桌面端自己的令牌和加密存储不读。所以要请用户在终端登录一次 `claude auth login`。
+
 ## 来源
 
 - https://code.claude.com/docs/en/statusline

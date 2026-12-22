@@ -121,6 +121,34 @@
   text-align: center;
 }
 
+.agent-stage__gap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.agent-stage__command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 10px;
+  max-width: 100%;
+}
+
+.agent-stage__command code {
+  min-width: 0;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--color-white-a12);
+  color: var(--color-text);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 .settings-row .agent-stage {
   margin-top: 12px;
   border-radius: 12px;

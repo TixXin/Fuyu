@@ -1,9 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { AgentUsage, HoverProviderId, HoverUsage } from "../../lib/agent-usage/types";
 
-export function refreshClaudeUsage() {
-  return invoke<void>("refresh_claude_usage");
-}
+export { refreshClaudeUsage } from "../../lib/agent-usage/api";
 
 export type PlanProvider = "glm" | "kimi";
 

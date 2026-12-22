@@ -7,23 +7,39 @@ use serde_json::Value;
 
 use super::{
     background::PLUGIN_ID,
-    cli,
+    cached, cli, is_credential_error,
     source::{self, FetchError, Limits},
-    ClaudeUsage, UsageError,
+    ClaudeUsage, UsageError, UsageErrorKind,
 };
 
 const GAP: Duration = Duration::from_secs(15 * 60);
 const MANUAL_GAP: Duration = Duration::from_secs(60);
 const MAX_GAP: Duration = Duration::from_secs(2 * 60 * 60);
 
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct Login {
+    pub credentials_changed_at: Option<SystemTime>,
+    pub account: Option<String>,
+}
+
+impl Login {
+    fn read() -> Self {
+        Self {
+            credentials_changed_at: source::credentials_changed_at(),
+            account: super::home_dir().and_then(|home| cached::signed_in_account(&home)),
+        }
+    }
+}
+
 #[derive(Default)]
-struct Fallback {
-    usage: Option<ClaudeUsage>,
-    next_try: Option<Instant>,
-    last_try: Option<Instant>,
-    failures: u32,
-    in_flight: bool,
-    error: Option<UsageError>,
+pub(super) struct Fallback {
+    pub usage: Option<ClaudeUsage>,
+    pub next_try: Option<Instant>,
+    pub last_try: Option<Instant>,
+    pub failures: u32,
+    pub in_flight: bool,
+    pub error: Option<UsageError>,
+    pub login: Login,
 }
 
 fn state() -> MutexGuard<'static, Fallback> {
@@ -40,15 +56,29 @@ pub(super) fn allowed(config: &serde_json::Map<String, Value>) -> bool {
     config.get("askWhenStale").and_then(Value::as_bool).unwrap_or(true)
 }
 
-fn may_try(state: &Fallback, now: Instant) -> bool {
-    !state.in_flight && state.next_try.is_none_or(|next| next <= now)
+fn login_changed(state: &Fallback, login: &Login) -> bool {
+    is_credential_error(state.error.as_ref()) && state.login != *login
 }
 
-fn may_try_manual(state: &Fallback, now: Instant) -> bool {
+pub(super) fn may_try(state: &Fallback, now: Instant, login: &Login) -> bool {
+    !state.in_flight && (state.next_try.is_none_or(|next| next <= now) || login_changed(state, login))
+}
+
+pub(super) fn may_try_manual(state: &Fallback, now: Instant, login: &Login) -> bool {
     !state.in_flight
-        && state
-            .last_try
-            .is_none_or(|last| now.saturating_duration_since(last) >= MANUAL_GAP)
+        && (login_changed(state, login)
+            || state
+                .last_try
+                .is_none_or(|last| now.saturating_duration_since(last) >= MANUAL_GAP))
+}
+
+pub(super) fn begin(state: &mut Fallback, now: Instant, login: Login) {
+    if login_changed(state, &login) {
+        state.failures = 0;
+    }
+    state.in_flight = true;
+    state.last_try = Some(now);
+    state.login = login;
 }
 
 pub async fn force_refresh() {
@@ -57,12 +87,12 @@ pub async fn force_refresh() {
         return;
     }
     let now = Instant::now();
+    let login = Login::read();
     let go = {
         let mut state = state();
-        let go = may_try_manual(&state, now);
+        let go = may_try_manual(&state, now, &login);
         if go {
-            state.in_flight = true;
-            state.last_try = Some(now);
+            begin(&mut state, now, login);
         }
         go
     };
@@ -110,12 +140,12 @@ pub async fn usage(stale: bool) -> Option<ClaudeUsage> {
         return None;
     }
     let now = Instant::now();
+    let login = Login::read();
     let go = {
         let mut state = state();
-        let go = stale && may_try(&state, now);
+        let go = stale && may_try(&state, now, &login);
         if go {
-            state.in_flight = true;
-            state.last_try = Some(now);
+            begin(&mut state, now, login);
         }
         go
     };
@@ -168,6 +198,9 @@ async fn ask(proxy: Option<String>, now_ms: u64) -> Result<Limits, FetchError> {
         Some(Err(error)) => Some(error),
         None => None,
     };
+    if cli_error.is_none() && !cfg!(target_os = "macos") && source::credentials_changed_at().is_none() {
+        return Err(FetchError::new(UsageErrorKind::NoCredentials, "Claude Code is not installed or has no saved login."));
+    }
     let api = source::fetch_api(proxy.as_deref(), source::Keychain::Skip, now_ms).await;
     pick(cli_error, api)
 }

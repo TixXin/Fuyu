@@ -30,11 +30,12 @@ pub struct DesktopSession {
 const ROOTS_TTL: Duration = Duration::from_secs(30);
 const MAX_CACHED_HOMES: usize = 16;
 
+type StoreMtimes = [Option<SystemTime>; 2];
 type DesktopCache = HashMap<PathBuf, (SystemTime, Option<DesktopSession>)>;
 
 struct CachedRoots {
     checked_at: Instant,
-    packages_mtime: Option<SystemTime>,
+    store_mtimes: StoreMtimes,
     roots: Vec<PathBuf>,
 }
 
@@ -52,42 +53,50 @@ pub fn app_dir(home_dir: &Path) -> PathBuf {
     base.join("Claude")
 }
 
-fn packages_dir(home_dir: &Path) -> PathBuf {
-    home_dir.join("AppData").join("Local").join("Packages")
+fn store_parents(home_dir: &Path) -> [PathBuf; 2] {
+    let local = home_dir.join("AppData").join("Local");
+    [local.join("Claude-Data"), local.join("Packages")]
 }
 
-fn packages_mtime(home_dir: &Path) -> Option<SystemTime> {
+fn store_mtimes(home_dir: &Path) -> StoreMtimes {
     if cfg!(any(windows, test, feature = "test-support")) {
-        fs::metadata(packages_dir(home_dir)).ok().and_then(|meta| meta.modified().ok())
+        store_parents(home_dir).map(|dir| fs::metadata(dir).ok().and_then(|meta| meta.modified().ok()))
     } else {
-        None
+        [None, None]
     }
+}
+
+fn store_packages(parent: &Path) -> Vec<PathBuf> {
+    fs::read_dir(parent)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.file_name().is_some_and(|name| name.to_string_lossy().to_ascii_lowercase().starts_with("claude_")))
+        .collect()
+}
+
+pub fn app_dirs(home_dir: &Path) -> Vec<PathBuf> {
+    let mut dirs = vec![app_dir(home_dir)];
+    if cfg!(any(windows, test, feature = "test-support")) {
+        let [moved, packages] = store_parents(home_dir);
+        dirs.extend(store_packages(&packages).into_iter().map(|package| package.join("LocalCache").join("Roaming").join("Claude")));
+        dirs.extend(store_packages(&moved));
+    }
+    dirs
 }
 
 fn scan_session_roots(home_dir: &Path) -> Vec<PathBuf> {
-    let mut roots = vec![app_dir(home_dir).join(SESSIONS_DIR)];
-    if cfg!(any(windows, test, feature = "test-support")) {
-        let packages = fs::read_dir(packages_dir(home_dir));
-        roots.extend(
-            packages
-                .into_iter()
-                .flatten()
-                .flatten()
-                .map(|entry| entry.path())
-                .filter(|path| path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("Claude_")))
-                .map(|package| package.join("LocalCache").join("Roaming").join("Claude").join(SESSIONS_DIR)),
-        );
-    }
-    roots
+    app_dirs(home_dir).into_iter().map(|dir| dir.join(SESSIONS_DIR)).collect()
 }
 
 fn session_roots(home_dir: &Path) -> Vec<PathBuf> {
     let now = Instant::now();
-    let mtime = packages_mtime(home_dir);
+    let mtimes = store_mtimes(home_dir);
     let mut guard = ROOTS.lock().unwrap_or_else(PoisonError::into_inner);
     let map = guard.get_or_insert_with(HashMap::new);
     if let Some(cached) = map.get(home_dir) {
-        if cached.packages_mtime == mtime && now.saturating_duration_since(cached.checked_at) < ROOTS_TTL {
+        if cached.store_mtimes == mtimes && now.saturating_duration_since(cached.checked_at) < ROOTS_TTL {
             return cached.roots.clone();
         }
     }
@@ -95,7 +104,7 @@ fn session_roots(home_dir: &Path) -> Vec<PathBuf> {
     if !map.contains_key(home_dir) && map.len() >= MAX_CACHED_HOMES {
         map.clear();
     }
-    map.insert(home_dir.to_path_buf(), CachedRoots { checked_at: now, packages_mtime: mtime, roots: roots.clone() });
+    map.insert(home_dir.to_path_buf(), CachedRoots { checked_at: now, store_mtimes: mtimes, roots: roots.clone() });
     roots
 }
 
@@ -298,6 +307,11 @@ mod tests {
         fs::write(packaged.join("local_3.json"), r#"{"sessionId":"local_5d08","cliSessionId":"msix-cli","spawnedFrom":{"sessionId":"local_9c2e"}}"#).unwrap();
         let found = sessions(&home, 0);
         assert_eq!(found["msix-cli"].parent_id.as_deref(), Some("0b1e-child"));
+        let moved = home.join("AppData/Local/Claude-Data/claude_pzs8sxrjxfjjc").join(SESSIONS_DIR).join("org").join("acct");
+        fs::create_dir_all(&moved).unwrap();
+        fs::write(moved.join("local_4.json"), r#"{"sessionId":"local_77aa","cliSessionId":"moved-cli","spawnedFrom":{"sessionId":"local_5d08"}}"#).unwrap();
+        let found = sessions(&home, 0);
+        assert_eq!(found["moved-cli"].parent_id.as_deref(), Some("msix-cli"));
         assert!(sessions(&home, i64::MAX).is_empty());
         let _ = fs::remove_dir_all(&home);
     }

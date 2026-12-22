@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { lyricsBeforeAgent, useTextOrder } from "../../lib/settings/collapsedText";
 import type { IslandSettings } from "../../lib/settings/types";
 import { useAgentStatus } from "./useAgentStatus";
@@ -7,6 +7,8 @@ import { useAgentInterjection } from "./useAgentInterjection";
 import { useIslandAgentSessions } from "./useIslandAgentSessions";
 import { isRemoteSessionReport } from "./remoteSessions";
 import { useAgentUsages } from "./useAgentUsages";
+import { claudeGap, claudeRecheck } from "./claudeGap";
+import { useClaudeRecheck } from "./useClaudeRecheck";
 import { AGENT_USAGE_SOURCES, type AgentUsageSource } from "./agentSettings";
 import type { AgentSessionSummary } from "./api";
 
@@ -35,7 +37,11 @@ export function useIslandAgents(settings: IslandSettings, demoSessions: AgentSes
   const usageSources = settings.agentShowUsage
     ? AGENT_USAGE_SOURCES.filter((source) => QUOTA_SOURCES.includes(source) || !settings.agentHiddenProviders.includes(source))
     : QUOTA_SOURCES;
-  const agentUsages = useAgentUsages(settings.agentStatusEnabled && settings.agentShowUsage, usageSources, settings.agentShowUsage, usageActive);
+  const [round, setRound] = useState(0);
+  const usageOn = settings.agentStatusEnabled && settings.agentShowUsage;
+  const agentUsages = useAgentUsages(usageOn, usageSources, settings.agentShowUsage, usageActive, round);
+  const claudeWanted = usageOn && usageActive && !settings.agentHiddenProviders.includes("claudeCode");
+  useClaudeRecheck(claudeWanted ? claudeRecheck(claudeGap(agentUsages.claude, agentUsages.readAt)) : "none", useCallback(() => setRound((value) => value + 1), []));
 
   return { agentStatus, ...sessions, agentSession, agentInterjection, agentActivity, agentOthers: others, agentUsages };
 }

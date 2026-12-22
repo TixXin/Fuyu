@@ -43,14 +43,14 @@ async function readUsages(sources: readonly AgentUsageSource[], withCost: boolea
   return result;
 }
 
-export function useAgentUsages(enabled: boolean, sources: readonly AgentUsageSource[] = AGENT_USAGE_SOURCES, withCost = true, active = true): AgentUsages {
+export function useAgentUsages(enabled: boolean, sources: readonly AgentUsageSource[] = AGENT_USAGE_SOURCES, withCost = true, active = true, round = 0): AgentUsages {
   const [usages, setUsages] = useState<AgentUsages>(EMPTY_USAGES);
   const [resetSettings] = useOfficialResetSettings();
   const askCodexOpenai = resetSettings.codexOfficialUsage;
   const key = sources.join(",");
   const readAt = useRef(0);
   const readConfig = useRef("");
-  const config = `${key}|${withCost}|${askCodexOpenai}`;
+  const config = `${key}|${withCost}|${askCodexOpenai}|${round}`;
 
   useEffect(() => {
     if (!enabled || !key) {

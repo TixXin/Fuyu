@@ -113,7 +113,7 @@ use std::{fs, path::Path};
 use serde::Serialize;
 
 pub use claude_compat::{claimed_elsewhere, compat_input, compat_reply};
-pub use claude_desktop::app_dir as claude_desktop_dir;
+pub use claude_desktop::app_dirs as claude_desktop_dirs;
 pub use codex::reviews_its_own_approvals as codex_reviews_its_own_approvals;
 pub use external::{clear_external_owner, clear_external_status, report_external_status};
 pub use sessions::parse_timestamp_ms;
