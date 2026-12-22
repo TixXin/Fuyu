@@ -21,7 +21,7 @@ import { createMacSource } from "./host/mac/source.ts";
 import { Scheduler } from "./host/scheduler.ts";
 import { unsupportedSource, type Source } from "./host/source.ts";
 import { PowerShellHelper } from "./host/win/helper.ts";
-import type { ReadStats } from "./host/win/nativeStats.ts";
+import type { ReadStats } from "./host/nativeStats.ts";
 import { createWindowsSource } from "./host/win/source.ts";
 import type { FixedZoneStore } from "./host/win/thermalZone.ts";
 
