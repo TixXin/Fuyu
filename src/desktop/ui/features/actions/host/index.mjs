@@ -1,10 +1,11 @@
 import { actionsV1, aiV1, clipboardV1, commandsV1, defineService, intentsV1, secretsV1, todosV1, translatorV1 } from "@fuyu/plugin-services";
-import { guardMethods, launchMarked, runOptionsFor, saveFromFor } from "./callers.mjs";
+import { guardMethods, launchMarked, ownedCallerOf, runOptionsFor, saveFromFor } from "./callers.mjs";
 import { availableHere, clipboardSpecOf, commandIdOf, commandTitleOf, entryOf, langOf } from "./entries.mjs";
-import { contentPrint, setupHintOf } from "./gate.mjs";
+import { setupHintOf } from "./gate.mjs";
 import { httpRequest } from "./http.mjs";
 import { createLauncher, createStateCache } from "./launch.mjs";
 import { startActionsMirror } from "./mirror.mjs";
+import { createOwnership, pluginNameOf } from "./ownership.mjs";
 import { openExternal, runProgram } from "./program.mjs";
 import { createActionScheduler } from "./scheduler.mjs";
 import { SEARCH_SOURCE, actionSearchSource } from "./searchSource.mjs";
@@ -55,11 +56,18 @@ export function apply(ctx) {
   let clip = null;
   const commandOffs = new Map();
 
+  const ownership = createOwnership({
+    state,
+    exists: (id) => records.has(id) || broken.some((item) => item.id === id),
+    nameOf: (plugin) => pluginNameOf(ctx, plugin),
+  });
+
   const launcher = createLauncher({
     records,
     steps,
     secrets,
     state,
+    authorOf: ownership.authorOf,
     emit: (event) => void provider?.emit("run", event),
     log: ({ id, step, type, ms, ok, code }) => logger.info(`${id} step ${step} ${type} ${ms} ms ${ok ? "ok" : `failed (${code})`}`),
   });
@@ -152,20 +160,20 @@ export function apply(ctx) {
     });
   };
 
-  const distrustIfChanged = async (id, before, after) => {
-    if (before && contentPrint(before) === contentPrint(after)) return;
-    await state.update((next) => {
-      delete next.confirmed[id];
-    });
-  };
-
-  const markSavedBy = async (id, before, after, byPlugin) => {
-    if (before && contentPrint(before) === contentPrint(after)) return;
-    await state.update((next) => {
-      next.pluginSaved = { ...(next.pluginSaved ?? {}) };
-      if (byPlugin) next.pluginSaved[id] = true;
-      else delete next.pluginSaved[id];
-    });
+  const removeAction = async (id) => {
+    const record = records.get(id);
+    const removed = await store.remove(id);
+    unregister(id);
+    records.delete(id);
+    delete disabled[id];
+    delete imported[id];
+    delete revoked[id];
+    ownership.forget(id);
+    if (record) await secrets.clear(id, record.summary.secrets);
+    await scheduler.removeByAction(id);
+    await state.forget(id).catch(() => undefined);
+    await refreshMissing([]).catch(() => undefined);
+    return removed || Boolean(record);
   };
 
   let mirrorTrigger = () => undefined;
@@ -199,6 +207,7 @@ export function apply(ctx) {
     disabled = { ...(saved?.disabled ?? {}) };
     imported = { ...(saved?.imported ?? {}) };
     revoked = { ...(saved?.revoked ?? {}) };
+    ownership.load(saved);
     for (const found of read.actions) register(recordOf(found));
     if (broken.length > 0) logger.warn(`${broken.length} action file(s) in ${store.dir} are not valid and were left out`);
     await refreshMissing().catch(() => undefined);
@@ -242,37 +251,34 @@ export function apply(ctx) {
     save: async (params, caller) => {
       await loaded;
       if (!isObject(params) || !isObject(params.doc)) throw actionError("bad-params", "actions/v1.save needs { doc }");
-      const { from, untrusted } = saveFromFor(params, caller);
+      const { from, plugin } = saveFromFor(params, caller);
       if (from !== undefined && !SAVE_SOURCES.includes(from)) throw actionError("bad-params", `actions/v1.save takes from: ${SAVE_SOURCES.join(", ")}`);
-      const before = isObject(params.doc) && typeof params.doc.id === "string" ? records.get(params.doc.id)?.doc : undefined;
-      const saved = await store.save(params.doc);
-      if (untrusted) await distrustIfChanged(saved.doc.id, before, saved.doc);
-      await markSavedBy(saved.doc.id, before, saved.doc, untrusted);
-      if (from === "market") await fromMarket(saved.doc.id);
-      else if (from !== undefined) await markImported(saved.doc.id, from);
-      const record = recordOf(saved);
-      register(record);
-      scheduler.resync();
-      await refreshMissing([record.doc.id]).catch(() => undefined);
-      changed([record.doc.id]);
-      return entryOf(record);
+      return ownership.exclusive(async () => {
+        ownership.assertMayChange(params.doc.id, plugin);
+        const before = typeof params.doc.id === "string" ? records.get(params.doc.id)?.doc : undefined;
+        const saved = await store.save(params.doc);
+        await ownership.saved(saved.doc.id, from === undefined ? before : undefined, saved.doc, plugin);
+        if (from === "market") await fromMarket(saved.doc.id);
+        else if (from !== undefined) await markImported(saved.doc.id, from);
+        const record = recordOf(saved);
+        register(record);
+        scheduler.resync();
+        await refreshMissing([record.doc.id]).catch(() => undefined);
+        changed([record.doc.id]);
+        return entryOf(record);
+      });
     },
-    remove: async (params) => {
+    remove: async (params, caller) => {
       await loaded;
       const id = idOf(params, "remove");
-      const record = records.get(id);
-      const removed = await store.remove(id);
-      unregister(id);
-      records.delete(id);
-      delete disabled[id];
-      delete imported[id];
-      delete revoked[id];
-      if (record) await secrets.clear(id, record.summary.secrets);
-      await scheduler.removeByAction(id);
-      await state.forget(id).catch(() => undefined);
-      await refreshMissing([]).catch(() => undefined);
-      if (removed || record) changed([id]);
-      return { removed: removed || Boolean(record) };
+      return ownership.exclusive(async () => {
+        const plugin = ownedCallerOf("remove", caller);
+        if (plugin !== null && !records.has(id)) throw actionError("not-found", `there is no action ${id}`);
+        ownership.assertMayChange(id, plugin);
+        const removed = await removeAction(id);
+        if (removed) changed([id]);
+        return { removed };
+      });
     },
     run: async (params, caller) => {
       await loaded;
@@ -363,29 +369,20 @@ export function apply(ctx) {
     },
     save: async (doc) => {
       await loaded;
-      const before = typeof doc?.id === "string" ? records.get(doc.id)?.doc : undefined;
-      const saved = await store.save(doc);
-      await distrustIfChanged(saved.doc.id, before, saved.doc);
-      const record = recordOf(saved);
-      register(record);
-      scheduler.resync();
-      await refreshMissing([record.doc.id]).catch(() => undefined);
-      void provider?.emit("changed", { ids: [record.doc.id] });
+      await ownership.exclusive(async () => {
+        const before = typeof doc?.id === "string" ? records.get(doc.id)?.doc : undefined;
+        const saved = await store.save(doc);
+        await ownership.synced(saved.doc.id, before, saved.doc);
+        const record = recordOf(saved);
+        register(record);
+        scheduler.resync();
+        await refreshMissing([record.doc.id]).catch(() => undefined);
+        void provider?.emit("changed", { ids: [record.doc.id] });
+      });
     },
     remove: async (id) => {
       await loaded;
-      const record = records.get(id);
-      const removed = await store.remove(id);
-      unregister(id);
-      records.delete(id);
-      delete disabled[id];
-      delete imported[id];
-      delete revoked[id];
-      if (record) await secrets.clear(id, record.summary.secrets);
-      await scheduler.removeByAction(id);
-      await state.forget(id).catch(() => undefined);
-      await refreshMissing([]).catch(() => undefined);
-      if (removed || record) void provider?.emit("changed", { ids: [id] });
+      if (await ownership.exclusive(() => removeAction(id))) void provider?.emit("changed", { ids: [id] });
     },
   });
   mirrorTrigger = mirror.trigger;

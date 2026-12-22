@@ -66,6 +66,8 @@ export type ActionConfirmInfo = {
   commands: string[];
   /** Text the action will type into the active window, with this input filled in. */
   typed: string[];
+  /** The plugin that made this action, or changed what it does (`changed`), since the user last agreed to it; left out for the user's own content. */
+  by?: { plugin: string; name: ActionLocalized | null; changed: boolean };
 };
 
 export type ActionTraceStep = {
@@ -159,7 +161,7 @@ export type ActionsMethods = {
   get(params: { id: string }): ActionEntry;
   /** Checks the document with `checkAction` first; a document that fails is refused with code `invalid` and `data.errors`. `from` marks an import from a file or a share link: the entry is then `imported` and earlier confirmations of that id are forgotten. */
   save(params: { doc: Record<string, unknown>; from?: ActionImportSource | "market" }): ActionEntry;
-  /** Also forgets the action's secrets, confirmations and remembered parameters. */
+  /** Also forgets the action's secrets, confirmations and remembered parameters. A plugin can remove, and with `save` change, only the actions it made itself; for any other it is refused with `not-owner`. */
   remove(params: { id: string }): { removed: boolean };
   setEnabled(params: { id: string; enabled: boolean }): ActionEntry;
   setRevoked(params: { id: string; revoked: ActionRevokedMark | null }): ActionEntry;
@@ -191,7 +193,7 @@ export type ActionsEvents = {
   run: ActionRunEvent;
 };
 
-export type ActionsErrorCode = "bad-params" | "not-found" | "invalid" | "busy";
+export type ActionsErrorCode = "bad-params" | "not-found" | "invalid" | "busy" | "forbidden" | "not-owner";
 
 /** @since 0.3.15-beta.3 */
 export const actionsV1: ServiceDefinition<ActionsMethods, ActionsEvents, {}>;

@@ -2,7 +2,7 @@ import { actionError } from "./store.mjs";
 
 const MARKET_PLUGIN = "updater";
 const MARKET_METHODS = new Set(["save", "remove", "setRevoked"]);
-const PLUGIN_METHODS = new Set(["list", "get", "run", "cancel", "secrets", "listSchedules", "save"]);
+const PLUGIN_METHODS = new Set(["list", "get", "run", "cancel", "secrets", "listSchedules", "save", "remove"]);
 const PLUGIN_RUN_SURFACES = new Set(["clipboard", "selection", "search", "island", "hotkey"]);
 
 export function pluginOf(caller) {
@@ -15,6 +15,11 @@ export function assertCaller(method, caller) {
   if (plugin === null || PLUGIN_METHODS.has(method)) return;
   if (plugin === MARKET_PLUGIN && MARKET_METHODS.has(method)) return;
   throw actionError("forbidden", `actions/v1.${method} only answers Fuyu's own windows, not the plugin ${plugin}`);
+}
+
+export function ownedCallerOf(method, caller) {
+  const plugin = pluginOf(caller);
+  return plugin === MARKET_PLUGIN && MARKET_METHODS.has(method) ? null : plugin;
 }
 
 export function guardMethods(methods) {
@@ -45,7 +50,7 @@ export function launchMarked(launch, startedByUser) {
 export function saveFromFor(params, caller) {
   const plugin = pluginOf(caller);
   const from = params && Object.hasOwn(params, "from") ? params.from : undefined;
-  if (plugin === null || (plugin === MARKET_PLUGIN && from === "market")) return { from, untrusted: false };
+  if (plugin === null || (plugin === MARKET_PLUGIN && from === "market")) return { from, plugin: null };
   if (from !== undefined) throw actionError("forbidden", `the plugin ${plugin} cannot save an action as coming from ${String(from)}`);
-  return { from: undefined, untrusted: true };
+  return { from: undefined, plugin };
 }

@@ -12,6 +12,8 @@ export type ActionsText = {
     changed: (title: string) => string;
     command: (title: string) => string;
     typing: (title: string) => string;
+    madeBy: (plugin: string) => string;
+    changedBy: (plugin: string) => string;
     risk: { medium: string; high: string; typing: string };
     willDo: string;
     commands: string;
@@ -47,6 +49,8 @@ export const zhCN: ActionsText = {
     changed: (title) => `「${title}」的内容变了，再确认一次`,
     command: (title) => `「${title}」要在你的电脑上运行命令`,
     typing: (title) => `「${title}」要往当前窗口输入文字`,
+    madeBy: (plugin) => `这个动作是「${plugin}」建的`,
+    changedBy: (plugin) => `内容被「${plugin}」改过`,
     risk: { medium: "要联网或用 AI", high: "会运行命令", typing: "会往当前窗口输入" },
     willDo: "它会做什么",
     commands: "这次要运行",
@@ -105,6 +109,8 @@ export const en: ActionsText = {
     changed: (title) => `"${title}" has changed, please confirm again`,
     command: (title) => `"${title}" runs a command on this computer`,
     typing: (title) => `"${title}" types into the active window`,
+    madeBy: (plugin) => `Made by ${plugin}`,
+    changedBy: (plugin) => `Changed by ${plugin}`,
     risk: { medium: "Uses the internet or AI", high: "Runs a command", typing: "Types into the active window" },
     willDo: "What it does",
     commands: "This time it runs",

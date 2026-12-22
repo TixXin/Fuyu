@@ -7,7 +7,7 @@ import { stepError } from "./transform.mjs";
 const RUN_ID = /^[A-Za-z0-9_-]{1,64}$/;
 export const SURFACE_NAMES = new Set(["clipboard", "selection", "search", "island", "hotkey", "settings", "schedule"]);
 
-export function createLauncher({ records, steps, secrets, state, emit, log, now = () => new Date(), clock = performance, setTimer = setTimeout, clearTimer = clearTimeout }) {
+export function createLauncher({ records, steps, secrets, state, authorOf = () => null, emit, log, now = () => new Date(), clock = performance, setTimer = setTimeout, clearTimer = clearTimeout }) {
   const runs = new Map();
 
   const launch = async (id, options = {}) => {
@@ -62,7 +62,8 @@ export function createLauncher({ records, steps, secrets, state, emit, log, now 
     const fromPlugin = !(Object.hasOwn(options, "byUser") && options.byUser === true);
     const reason = confirmReason(summary, trust, print) ?? (fromPlugin && summary.risk === "high" ? "command" : null) ?? typingReason(doc, { fromPlugin, pluginSaved: Object.hasOwn(saved.pluginSaved ?? {}, id), trust, print });
     if (reason && !confirmed) {
-      return waiting({ state: "needs-confirm", confirm: { risk: summary.risk, reason, content, sentences: summary.sentences, commands: commandPreviews(doc, values), typed: typedPreviews(doc, values) } });
+      const by = trust?.content === print ? null : authorOf(id);
+      return waiting({ state: "needs-confirm", confirm: { risk: summary.risk, reason, content, sentences: summary.sentences, commands: commandPreviews(doc, values), typed: typedPreviews(doc, values), ...(by ? { by } : {}) } });
     }
     const stamp = !reason && trust && typeof trust === "object" && trust.content === undefined;
     if (reason || stamp || Object.keys(resolved.keep).length > 0) {
@@ -135,6 +136,7 @@ export function createStateCache(store) {
       if (next.imported) delete next.imported[id];
       if (next.revoked) delete next.revoked[id];
       if (next.pluginSaved) delete next.pluginSaved[id];
+      if (next.owners) delete next.owners[id];
     });
   return { read, update, forget };
 }

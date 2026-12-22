@@ -219,9 +219,10 @@ try {
   check(await until(() => text(".action-prompt__title") === "「翻译成外语」的内容变了，再确认一次"), "内容变过时再确认一次");
   await click(button("取消"));
   check(!$(".action-prompt"), "取消后确认框关掉");
-  await emit({ runId: "pl-1", actionId: "local/plain001", surface: "island", state: "needs-confirm", result: { ...base({ id: "local/plain001", runId: "pl-1" }), state: "needs-confirm", confirm: { risk: "low", reason: "typing", content: "shown-2", sentences: [{ "zh-CN": "会把文字粘贴到当前窗口并按回车", en: "Pastes text into the active window and presses Enter" }], commands: [], typed: ["今天 12 月 21 日"] } } });
+  await emit({ runId: "pl-1", actionId: "local/plain001", surface: "island", state: "needs-confirm", result: { ...base({ id: "local/plain001", runId: "pl-1" }), state: "needs-confirm", confirm: { risk: "low", reason: "typing", content: "shown-2", sentences: [{ "zh-CN": "会把文字粘贴到当前窗口并按回车", en: "Pastes text into the active window and presses Enter" }], commands: [], typed: ["今天 12 月 21 日"], by: { plugin: "@ann/notes", name: { "zh-CN": "随手记", en: "Notes" }, changed: true } } } });
   check(await until(() => text(".action-prompt__title") === "「今天日期」要往当前窗口输入文字"), "插件让动作往当前窗口输入时先问");
   check(text(".action-prompt__risk") === "会往当前窗口输入" && text(".action-prompt__command") === "今天 12 月 21 日", "确认框写出这次要输入的文字");
+  check(text(".action-prompt__label[data-by]") === "内容被「随手记」改过", "插件改过内容时写明是哪个插件");
   await click(button("取消"));
 
   const before = runs.length;
