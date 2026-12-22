@@ -116,3 +116,16 @@ test("github issues: alerts are about new issues only, including the first one",
   await host.call(METHODS.setSettings, { labels: "" });
   assert.equal(host.notices.length, 1);
 });
+
+test("github issues: a repository that comes back shows its issues again", async (t) => {
+  let gone = false;
+  const host = startIssues(t, { repos: ["a/b"] }, (_url, headers) => {
+    if (gone) return reply(404, { message: "Not Found" });
+    return headers.get("if-none-match") === "v1" ? reply(304) : reply(200, [issue(3)], { etag: "v1" });
+  });
+  await host.call(METHODS.refresh);
+  gone = true;
+  assert.equal((await host.call(METHODS.refresh)).groups[0].error.kind, "notFound");
+  gone = false;
+  assert.deepEqual(numbers(await host.call(METHODS.refresh)), [3]);
+});

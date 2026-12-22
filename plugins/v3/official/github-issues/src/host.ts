@@ -191,6 +191,8 @@ export function apply(ctx: Context) {
       }
       if (answer.status === 404) {
         entry.items = [];
+        entry.more = false;
+        entry.etag = null;
         entry.error = { kind: "notFound" };
         return;
       }
