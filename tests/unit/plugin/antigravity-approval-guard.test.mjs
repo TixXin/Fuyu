@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import fs, { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { apply } from "../../../plugins/v3/official/antigravity-approval/src/host.ts";
+import { layoutOf } from "../../../plugins/v3/official/antigravity-approval/src/install.ts";
+import { isReadOnly, passesQuietly } from "../../../plugins/v3/official/antigravity-approval/src/policy.ts";
+import { runOfficialHost } from "./officialHostHarness.mjs";
+
+const ISLAND_ANSWER_MS = 120_000;
+
+test("commands whose arguments write or run something else are asked about", () => {
+  for (const command of [
+    "env X=1 make",
+    "git remote add origin https://example.com/a.git",
+    "git diff --output=changes.txt",
+    "sort -oout.txt in.txt",
+    "sort --output=out.txt in.txt",
+    "sed -ni p notes.txt",
+    "sed --in-place s/a/b/ notes.txt",
+    "sed 's/a/b/w out.txt' notes.txt",
+    "find . -fprint list.txt",
+    "date 010100002030",
+    "hostname other-name",
+    "uniq in.txt out.txt",
+    "tree -o out.txt",
+    "rg --pre ./tool foo",
+    "Get-Content (New-Item notes.txt)",
+    "PAGER=./tool git log",
+  ]) {
+    assert.equal(isReadOnly(command), false, command);
+  }
+});
+
+test("the everyday reading forms of the same commands still pass quietly", () => {
+  for (const command of [
+    "env",
+    "git remote -v",
+    "git diff --stat HEAD~1",
+    "sort -k2 -t, in.txt",
+    "Get-Process | sort -Property CPU",
+    "sed -n '1,20p' notes.txt",
+    "sed -e 's/foo/new/g' notes.txt",
+    "find . \\( -name a -o -name b \\)",
+    "date +%F",
+    "hostname",
+    "uniq -c in.txt",
+    "tree -L 2",
+    "rg --pretty foo",
+  ]) {
+    assert.equal(isReadOnly(command), true, command);
+  }
+});
+
+test("reading a credential location is asked about even though it only reads", () => {
+  const options = { skipReadOnly: true, allowPrefixes: [] };
+  assert.equal(passesQuietly("cat ~/.ssh/config", options), false);
+  assert.equal(passesQuietly("cat README.md", options), true);
+});
+
+function startInFakeHome(t, approvals) {
+  const home = mkdtempSync(join(tmpdir(), "fuyu-agy-home-"));
+  mkdirSync(join(home, ".gemini"));
+  const before = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  process.env.HOME = home;
+  process.env.USERPROFILE = home;
+  let dispose = async () => {};
+  const host = runOfficialHost(t, apply, {
+    services: { "approvals/v1": approvals, "ai/v1": { status: async () => ({ ready: false, local: false }) } },
+    extras: { effect: (start) => (dispose = start()) },
+  });
+  t.after(async () => {
+    await dispose();
+    for (const [key, value] of Object.entries(before)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    rmSync(home, { recursive: true, force: true });
+  });
+  return { host, layout: layoutOf(home) };
+}
+
+async function ask(layout, command) {
+  const { port, key } = JSON.parse(fs.readFileSync(layout.target, "utf8"));
+  const body = JSON.stringify({ conversationId: "c", toolCall: { name: "run_command", args: { CommandLine: command } } });
+  const response = await fetch(`http://127.0.0.1:${port}/pre-tool-use`, { method: "POST", headers: { "x-fuyu-key": key }, body });
+  return response.text();
+}

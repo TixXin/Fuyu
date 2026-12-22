@@ -1,3 +1,6 @@
+import { gitOnlyReads, onlyReads, steersProgram } from "./readOnlyArgs.ts";
+import { isHighRisk } from "./triage.ts";
+
 export type HookReply = { decision: "allow" } | { decision: "deny"; reason: string } | null;
 
 export interface ToolCall {
@@ -36,7 +39,7 @@ const DENY_REASON = "Denied on the Fuyu island";
 const POSIX_READ_ONLY = new Set([
   "ls", "pwd", "cat", "head", "tail", "less", "more", "wc", "echo", "printf", "which", "whoami",
   "rg", "grep", "tree", "stat", "file", "du", "df", "date", "env", "printenv", "uname", "hostname",
-  "basename", "dirname", "realpath", "readlink", "cut", "tr", "uniq", "diff", "cmp", "id", "uptime", "ps",
+  "find", "sed", "basename", "dirname", "realpath", "readlink", "cut", "tr", "uniq", "diff", "cmp", "id", "uptime", "ps",
 ]);
 
 const POWERSHELL_READ_ONLY = new Set([
@@ -104,7 +107,6 @@ const GLOBAL_FLAGS: Record<string, GlobalFlagSpec> = {
 
 const READ_ONLY_GH_ACTIONS = new Set(["list", "view", "status", "diff", "checks"]);
 const VERSION_FLAGS = new Set(["--version", "-v", "-V", "version"]);
-const WRITE_FLAGS = /(^|\s)(-delete|-exec|-execdir|-ok|--output|-o)(\s|=|$)/;
 const ENV_ASSIGN = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -144,6 +146,7 @@ function scanCommand(command: string): CommandScan {
     }
     if (quote === '"') {
       if (ch === "\\" && (next === '"' || next === "\\" || next === "$" || next === "`")) {
+        if (next === '"') unsafe = true;
         current += ch + next;
         i += 1;
         continue;
@@ -154,10 +157,12 @@ function scanCommand(command: string): CommandScan {
       continue;
     }
     if (ch === "'" || ch === '"') {
+      if (command[i - 1] === "\\") unsafe = true;
       quote = ch;
       current += ch;
       continue;
     }
+    if (ch === "(" && command[i - 1] !== "\\") unsafe = true;
     if (ch === "<" || ch === ">" || ch === "`" || (ch === "$" && next === "(")) {
       unsafe = true;
       current += ch;
@@ -284,7 +289,10 @@ function positionalArgs(tokens: readonly string[], spec?: GlobalFlagSpec): strin
 function isReadOnlySegment(part: string): boolean {
   const rawTokens = tokenize(part);
   let start = 0;
-  while (start < rawTokens.length && ENV_ASSIGN.test(rawTokens[start])) start += 1;
+  while (start < rawTokens.length && ENV_ASSIGN.test(rawTokens[start])) {
+    if (steersProgram(rawTokens[start])) return false;
+    start += 1;
+  }
   const tokens = rawTokens.slice(start);
   const head = tokens[0] ?? "";
   if (!head) return false;
@@ -295,16 +303,15 @@ function isReadOnlySegment(part: string): boolean {
     const action = (args[1] ?? "").toLowerCase();
     return sub === "status" || (Boolean(sub) && !sub.startsWith("-") && READ_ONLY_GH_ACTIONS.has(action));
   }
-  if (name === "find") return !WRITE_FLAGS.test(part);
-  if (name === "sed") return !/(^|\s)-i/.test(part);
-  if (name === "sort") return !WRITE_FLAGS.test(part) && !hasUnquotedBraces(part);
+  if (!onlyReads(name, tokens.slice(1))) return false;
+  if (name === "sort") return !hasUnquotedBraces(part);
   if (POSIX_READ_ONLY.has(name) || POWERSHELL_READ_ONLY.has(name)) return true;
   if (POWERSHELL_PIPELINE_READ_ONLY.has(name)) return !hasUnquotedBraces(part);
   const subcommands = READ_ONLY_SUBCOMMANDS[name];
   if (subcommands) {
     const args = positionalArgs(tokens, GLOBAL_FLAGS[name]);
     const verb = (args[0] ?? "").toLowerCase();
-    if (subcommands.has(verb)) return true;
+    if (subcommands.has(verb)) return name !== "git" || gitOnlyReads(verb, args.slice(1));
   }
   return tokens.length === 2 && VERSION_FLAGS.has(tokens[1]) && /^[a-z][\w.-]*$/.test(name);
 }
@@ -319,7 +326,7 @@ export function passesQuietly(command: string, options: { skipReadOnly: boolean;
   if (!command.trim()) return false;
   const { segments: parts, unsafe } = scanCommand(command);
   if (unsafe || parts.length === 0) return false;
-  return parts.every((part) => (options.skipReadOnly && isReadOnlySegment(part)) || options.allowPrefixes.some((prefix) => startsWithRule(part, prefix)));
+  return parts.every((part) => (options.skipReadOnly && isReadOnlySegment(part) && !isHighRisk(part)) || options.allowPrefixes.some((prefix) => startsWithRule(part, prefix)));
 }
 
 export function parseCliRules(raw: unknown): CliRules {
