@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -9,7 +8,9 @@ import { check, lintListing, run } from "../../../packages/plugin-cli/src/index.
 const HELLO = fileURLToPath(new URL("../../../packages/plugin-cli/test/fixtures/hello", import.meta.url));
 const OFFICIAL_ROOT = fileURLToPath(new URL("../../../plugins/v3/official", import.meta.url));
 
-const scratch = mkdtempSync(join(tmpdir(), "plugin-cli-lint-"));
+const CACHE = fileURLToPath(new URL("../../../node_modules/.cache/", import.meta.url));
+mkdirSync(CACHE, { recursive: true });
+const scratch = mkdtempSync(join(CACHE, "plugin-cli-lint-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 let next = 0;
 

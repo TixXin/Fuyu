@@ -86,9 +86,9 @@ const OFFICIAL = {
   fuyu: { manifest: 1, displayName: { "zh-CN": "翻页", en: "Pager" }, description: { "zh-CN": "翻页", en: "Pager" }, icon: "icon.svg", categories: ["utilities"], host: "host.mjs" },
 };
 
-function sourceFolder(files, parent = tmpdir()) {
-  mkdirSync(parent, { recursive: true });
-  const root = mkdtempSync(join(parent, "fuyu-builtins-src-"));
+function sourceFolder(files) {
+  mkdirSync(IN_REPO, { recursive: true });
+  const root = mkdtempSync(join(IN_REPO, "fuyu-builtins-src-"));
   folders.push(root);
   for (const [name, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, name)), { recursive: true });
@@ -117,14 +117,11 @@ test("a built-in plugin described by its package.json is built too, and the copi
 
 test("only the modules the host shares stay outside a built-in plugin; its subpaths are bundled and load", async () => {
   const imports = HOST_SHARED_MODULES.map((name, index) => `import * as shared${index} from ${JSON.stringify(name)};`).join("\n");
-  const source = sourceFolder(
-    {
-      "builtins.json": JSON.stringify({ format: 1, plugins: [{ id: "pager", root: "pager" }] }),
-      "pager/package.json": JSON.stringify(OFFICIAL),
-      "pager/host.mjs": `${imports}\nimport { HOST_PROTOCOL } from "@fuyu/plugin-base/protocol";\nexport const name = "pager";\nexport function apply() {\n  console.error(HOST_PROTOCOL, ${HOST_SHARED_MODULES.map((_, index) => `typeof shared${index}`).join(", ")});\n}\n`,
-    },
-    IN_REPO,
-  );
+  const source = sourceFolder({
+    "builtins.json": JSON.stringify({ format: 1, plugins: [{ id: "pager", root: "pager" }] }),
+    "pager/package.json": JSON.stringify(OFFICIAL),
+    "pager/host.mjs": `${imports}\nimport { HOST_PROTOCOL } from "@fuyu/plugin-base/protocol";\nexport const name = "pager";\nexport function apply() {\n  console.error(HOST_PROTOCOL, ${HOST_SHARED_MODULES.map((_, index) => `typeof shared${index}`).join(", ")});\n}\n`,
+  });
   const out = await buildBuiltins({ source, outDir: join(mkdtempSync(join(tmpdir(), "fuyu-builtins-out-")), "builtins") });
   folders.push(dirname(out.outDir));
   assert.deepEqual(out.external, [...HOST_SHARED_MODULES].sort());
