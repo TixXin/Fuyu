@@ -1,6 +1,7 @@
 import { actionsV1, aiV1, clipboardV1, commandsV1, defineService, intentsV1, secretsV1, todosV1, translatorV1 } from "@fuyu/plugin-services";
+import { guardMethods, runOptionsFor, saveFromFor } from "./callers.mjs";
 import { availableHere, clipboardSpecOf, commandIdOf, commandTitleOf, entryOf, langOf } from "./entries.mjs";
-import { setupHintOf } from "./gate.mjs";
+import { contentPrint, setupHintOf } from "./gate.mjs";
 import { httpRequest } from "./http.mjs";
 import { createLauncher, createStateCache } from "./launch.mjs";
 import { startActionsMirror } from "./mirror.mjs";
@@ -149,6 +150,13 @@ export function apply(ctx) {
     });
   };
 
+  const distrustIfChanged = async (id, before, after) => {
+    if (before && contentPrint(before) === contentPrint(after)) return;
+    await state.update((next) => {
+      delete next.confirmed[id];
+    });
+  };
+
   let mirrorTrigger = () => undefined;
   const changed = (ids) => {
     void provider?.emit("changed", { ids });
@@ -213,20 +221,23 @@ export function apply(ctx) {
     return { names: [...record.summary.secrets], missing: record.missing ?? [...record.summary.secrets] };
   };
 
-  provider = ctx.services.provide(actionsV1, {
+  provider = ctx.services.provide(actionsV1, guardMethods({
     list: async () => {
       await loaded;
       await refreshMissing().catch(() => undefined);
       return { actions: [...records.values()].map(entryOf), broken };
     },
     get: async (params) => entryOf(await known(params, "get")),
-    save: async (params) => {
+    save: async (params, caller) => {
       await loaded;
       if (!isObject(params) || !isObject(params.doc)) throw actionError("bad-params", "actions/v1.save needs { doc }");
-      if (params.from !== undefined && !SAVE_SOURCES.includes(params.from)) throw actionError("bad-params", `actions/v1.save takes from: ${SAVE_SOURCES.join(", ")}`);
+      const { from, untrusted } = saveFromFor(params, caller);
+      if (from !== undefined && !SAVE_SOURCES.includes(from)) throw actionError("bad-params", `actions/v1.save takes from: ${SAVE_SOURCES.join(", ")}`);
+      const before = isObject(params.doc) && typeof params.doc.id === "string" ? records.get(params.doc.id)?.doc : undefined;
       const saved = await store.save(params.doc);
-      if (params.from === "market") await fromMarket(saved.doc.id);
-      else if (params.from !== undefined) await markImported(saved.doc.id, params.from);
+      if (untrusted) await distrustIfChanged(saved.doc.id, before, saved.doc);
+      if (from === "market") await fromMarket(saved.doc.id);
+      else if (from !== undefined) await markImported(saved.doc.id, from);
       const record = recordOf(saved);
       register(record);
       scheduler.resync();
@@ -251,9 +262,9 @@ export function apply(ctx) {
       if (removed || record) changed([id]);
       return { removed: removed || Boolean(record) };
     },
-    run: async (params) => {
+    run: async (params, caller) => {
       await loaded;
-      return launcher.launch(idOf(params, "run"), isObject(params) ? params : {});
+      return launcher.launch(idOf(params, "run"), runOptionsFor(params, caller));
     },
     setEnabled: async (params) => {
       const record = await known(params, "setEnabled");
@@ -327,7 +338,7 @@ export function apply(ctx) {
       await loaded;
       return scheduler.runNow(idOf(params, "runSchedule"));
     },
-  });
+  }));
 
   const mirror = startActionsMirror(ctx, {
     list: async () => {
@@ -340,7 +351,9 @@ export function apply(ctx) {
     },
     save: async (doc) => {
       await loaded;
+      const before = typeof doc?.id === "string" ? records.get(doc.id)?.doc : undefined;
       const saved = await store.save(doc);
+      await distrustIfChanged(saved.doc.id, before, saved.doc);
       const record = recordOf(saved);
       register(record);
       scheduler.resync();

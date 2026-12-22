@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import { commandLine, parseTemplate } from "../../../../../../packages/plugin-market/src/actions/index.mjs";
+import { canonical } from "./mirror.mjs";
 
 const RISKY = new Set(["medium", "high"]);
 
@@ -34,24 +36,31 @@ export function commandPreviews(doc, values) {
   return collectRunSteps(doc.steps).map((step) => commandLine(step.program, step.args.map((arg) => previewTemplate(arg, values))));
 }
 
-export function confirmReason(summary, trust) {
+export function contentPrint(doc) {
+  const body = { accepts: doc?.accepts ?? null, params: doc?.params ?? null, steps: doc?.steps ?? null };
+  return `sha256:${createHash("sha256").update(canonical(body)).digest("hex")}`;
+}
+
+export function confirmReason(summary, trust, print) {
   if (!RISKY.has(summary.risk)) return null;
   if (!trust) return "first";
   const known = (list, have) => list.every((item) => Array.isArray(have) && have.includes(item));
   const services = summary.services ?? [];
   if (!known(summary.domains, trust.domains) || !known(summary.plugins, trust.plugins) || !known(services, trust.services ?? []) || (summary.ai && trust.ai !== true)) return "changed";
+  if (typeof print === "string" && Object.hasOwn(trust, "content") && trust.content !== print) return "changed";
   if (summary.risk === "high" && trust.always !== true) return "command";
   return null;
 }
 
-export function trustOf(summary, confirmed, before) {
+export function trustOf(summary, confirmed, before, print) {
   return {
     risk: summary.risk,
+    ...(typeof print === "string" ? { content: print } : {}),
     domains: [...summary.domains],
     plugins: [...summary.plugins],
     ...(summary.services?.length ? { services: [...summary.services] } : {}),
     ai: summary.ai,
-    always: confirmed === "always" || (before?.always === true && summary.risk === "high"),
+    always: confirmed === "always" || (before?.always === true && summary.risk === "high" && (typeof print !== "string" || before.content === undefined || before.content === print)),
   };
 }
 

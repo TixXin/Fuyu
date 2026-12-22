@@ -158,11 +158,12 @@ async function open() {
       textActions = ctx.services.get(textActionsV1);
     },
   });
-  return { actions, search, textActions };
+  assert.ok(actions);
+  return { actions: new Proxy({}, { get: (_, method) => (params) => host.serviceHub.callFromWindow({ service: "actions/v1", method, params }, "settings") }), pluginActions: actions, search, textActions };
 }
 
 test("saved actions show up in unified search and the selection bar without touching the action file", async () => {
-  const { actions, search, textActions } = await open();
+  const { actions, pluginActions, search, textActions } = await open();
   await actions.save({ doc: GITHUB });
   await actions.save({ doc: SHOUT });
   await actions.save({ doc: PING });
@@ -179,7 +180,7 @@ test("saved actions show up in unified search and the selection bar without touc
   assert.deepEqual(typed.items.filter((item) => item.source === SEARCH_SOURCE).map((item) => item.id), [SHOUT.id]);
 
   const events = [];
-  actions.on("run", (event) => void events.push(event));
+  pluginActions.on("run", (event) => void events.push(event));
   assert.deepEqual(await search.run({ source: SEARCH_SOURCE, id: GITHUB.id, text: "fuyu island", locale: "en" }), { keepOpen: false, message: null, page: null, copy: null });
   const done = await until(() => events.find((event) => event.state === "done" && event.actionId === GITHUB.id));
   assert.equal(done.surface, "search");

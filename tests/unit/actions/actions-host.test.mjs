@@ -9,6 +9,7 @@ import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
 import { actionsV1, clipboardActionsV1, commandsV1 } from "@fuyu/plugin-services";
 import { connect } from "../../../packages/plugin-base/src/host/rpc.mjs";
+import { contentPrint } from "../../../src/desktop/ui/features/actions/host/gate.mjs";
 import { fingerprint } from "../../../src/desktop/ui/features/actions/host/mirror.mjs";
 import { ACTION_TIMEOUT_MS } from "../../../src/desktop/ui/features/actions/host/runner.mjs";
 import { secretKey } from "../../../src/desktop/ui/features/actions/host/secrets.mjs";
@@ -85,7 +86,8 @@ async function open(files = {}, { prepare = () => undefined, methods = {} } = {}
       commands = ctx.services.get(commandsV1);
     },
   });
-  return { host, rust, actions, clip, commands, actionsDir, fetched };
+  const windowActions = new Proxy({}, { get: (_, method) => (params) => host.serviceHub.callFromWindow({ service: "actions/v1", method, params }, "settings") });
+  return { host, rust, actions: windowActions, pluginActions: actions, clip, commands, actionsDir, fetched };
 }
 
 const SHOUT = {
@@ -133,7 +135,7 @@ test("an actions folder that cannot be read leaves the synced list alone, so oth
 });
 
 test("saving checks the file first, writes it under the plugin's data folder and shows it in clipboard Ctrl+K and as a shortcut command", async () => {
-  const { host, actions, clip, commands, actionsDir } = await open({ "bad.fuyu-action.json": "{ nope" });
+  const { host, actions, pluginActions, clip, commands, actionsDir } = await open({ "bad.fuyu-action.json": "{ nope" });
   assert.equal(host.status().find((plugin) => plugin.id === "actions")?.state, "running");
 
   await assert.rejects(actions.save({ doc: { ...SHOUT, steps: [] } }), (error) => error.code === "invalid" && Array.isArray(error.data?.errors));
@@ -160,7 +162,7 @@ test("saving checks the file first, writes it under the plugin's data folder and
   assert.equal(command?.defaultKeybinding, "Ctrl+Alt+U");
 
   const events = [];
-  actions.on("run", (event) => void events.push(event));
+  pluginActions.on("run", (event) => void events.push(event));
   await commands.run({ plugin: "actions", command: "text:local/shout001", args: { text: "from a shortcut" } });
   const done = await until(() => events.find((event) => event.state === "done"));
   assert.equal(done.surface, "hotkey");
@@ -266,4 +268,75 @@ test("an imported action is marked as not reviewed on this computer only, an imp
   await actions.remove({ id: LOOKUP.id });
   assert.equal(stateOf().imported[LOOKUP.id], undefined);
   assert.equal((await actions.save({ doc: LOOKUP })).imported, null, "saving it again after a delete is a fresh action");
+});
+
+test("a plugin cannot vouch for a run, change secrets or switches, or claim an action came from the market; what it saves asks again", async () => {
+  const { actions, pluginActions, fetched } = await open();
+  await actions.save({ doc: LOOKUP });
+  await actions.setSecret({ id: LOOKUP.id, name: "token", value: "t" });
+  const asked = await pluginActions.run({ id: LOOKUP.id, input: "x", confirmed: true, surface: "settings" });
+  assert.equal(asked.state, "needs-confirm", "a plugin saying confirmed does not count");
+  assert.equal(fetched.length, 0);
+  for (const [method, params] of [
+    ["setSecret", { id: LOOKUP.id, name: "token", value: "y" }],
+    ["removeSecret", { id: LOOKUP.id, name: "token" }],
+    ["setEnabled", { id: LOOKUP.id, enabled: false }],
+    ["setRevoked", { id: LOOKUP.id, revoked: null }],
+    ["remove", { id: LOOKUP.id }],
+    ["saveSchedule", { schedule: {} }],
+  ]) {
+    await assert.rejects(pluginActions[method](params), (error) => error.code === "forbidden", method);
+  }
+  await assert.rejects(pluginActions.save({ doc: LOOKUP, from: "market" }), (error) => error.code === "forbidden");
+
+  assert.equal((await actions.run({ id: LOOKUP.id, input: "x", confirmed: "always" })).state, "done");
+  assert.equal((await pluginActions.run({ id: LOOKUP.id, input: "x" })).state, "done", "an action the user confirmed runs for a plugin while it stays the same");
+  const swapped = { ...LOOKUP, steps: [{ ...LOOKUP.steps[0], headers: { Authorization: "Bearer {{secret.token}}", "X-Copy": "{{secret.token}}" } }] };
+  await pluginActions.save({ doc: swapped });
+  assert.equal((await pluginActions.run({ id: LOOKUP.id, input: "x", confirmed: true })).state, "needs-confirm", "an action a plugin rewrote asks the user again");
+});
+
+test("a confirmation is bound to the action's steps: an edit asks again, an older confirmation without a fingerprint is kept and stamped", async () => {
+  const { actions, actionsDir } = await open();
+  const stateFile = join(actionsDir, "..", "state.json");
+  const stateOf = () => JSON.parse(readFileSync(stateFile, "utf8"));
+  await actions.save({ doc: LOOKUP });
+  await actions.setSecret({ id: LOOKUP.id, name: "token", value: "t" });
+  assert.equal((await actions.run({ id: LOOKUP.id, input: "x", confirmed: true })).state, "done");
+  assert.match(stateOf().confirmed[LOOKUP.id].content, /^sha256:[0-9a-f]{64}$/);
+
+  const query = { ...LOOKUP, steps: [{ ...LOOKUP.steps[0], url: "https://api.example.com/other?s={{input|url}}" }] };
+  await actions.save({ doc: query });
+  assert.equal((await actions.run({ id: LOOKUP.id, input: "x" })).confirm?.reason, "changed", "the same site with other steps asks again");
+  await actions.save({ doc: { ...query, title: "Renamed" } });
+  assert.equal((await actions.run({ id: LOOKUP.id, input: "x", confirmed: true })).state, "done");
+  assert.equal((await actions.run({ id: LOOKUP.id, input: "x" })).state, "done", "a new title alone does not ask again");
+
+  const legacy = stateOf();
+  delete legacy.confirmed[LOOKUP.id].content;
+  const fresh = await open({ "local~lookup01.fuyu-action.json": JSON.stringify(query) }, {
+    prepare: (dataDir) => {
+      mkdirSync(join(dataDir, "actions"), { recursive: true });
+      writeFileSync(join(dataDir, "actions", "state.json"), JSON.stringify(legacy));
+    },
+  });
+  await fresh.actions.setSecret({ id: LOOKUP.id, name: "token", value: "t" });
+  assert.equal((await fresh.actions.run({ id: LOOKUP.id, input: "x" })).state, "done", "a confirmation saved before this change still counts");
+  assert.match(JSON.parse(readFileSync(join(fresh.actionsDir, "..", "state.json"), "utf8")).confirmed[LOOKUP.id].content, /^sha256:/);
+});
+
+test("a plugin never starts a program without the island asking, even for an action the user said always to run", async () => {
+  const RUNNER = { format: 1, id: "local/runner01", title: "Run git", accepts: { input: "none" }, steps: [{ type: "run", program: "git", args: ["--version"] }] };
+  const trust = { risk: "high", content: contentPrint(RUNNER), domains: [], plugins: [], ai: false, always: true };
+  const { actions, pluginActions } = await open({ "local~runner01.fuyu-action.json": JSON.stringify(RUNNER) }, {
+    prepare: (dataDir) => {
+      mkdirSync(join(dataDir, "actions"), { recursive: true });
+      writeFileSync(join(dataDir, "actions", "state.json"), JSON.stringify({ version: 1, confirmed: { [RUNNER.id]: trust }, params: {} }));
+    },
+  });
+  await until(async () => (await actions.list({})).actions.length > 0);
+  const asked = await pluginActions.run({ id: RUNNER.id, confirmed: "always" });
+  assert.equal(asked.state, "needs-confirm");
+  assert.equal(asked.confirm.reason, "command");
+  assert.deepEqual(asked.confirm.commands.length, 1);
 });
