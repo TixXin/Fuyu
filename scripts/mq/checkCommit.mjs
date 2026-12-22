@@ -1,6 +1,7 @@
 import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { INTEGRATION_BRANCH, tryGit } from "./settings.mjs";
+import { filesInCommit, staleFiles } from "./syncGuard.mjs";
 
 export const WHOLE_INDEX_ENV = "FUYU_COMMIT_WHOLE_INDEX";
 export const SEQUENCES = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply"];
@@ -47,7 +48,7 @@ export function checkCommit(env = process.env) {
     inSequence: SEQUENCES.some((name) => existsSync(path.join(gitDir, name))),
     env,
   };
-  const block = commitBlock(context);
+  const block = commitBlock(context) ?? staleFiles(process.cwd(), filesInCommit(process.cwd()));
   if (block) {
     console.error(block);
     return 1;

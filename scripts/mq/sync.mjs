@@ -92,13 +92,13 @@ function guarded(main, work, started = false) {
 }
 
 export const bringUp = (main, upstream, label = upstream) => guarded(main, () => syncAround(main, upstream, label));
-export const replaceWith = (main, rev, label) => guarded(main, () => syncAround(main, rev, label, { replace: true }));
+export const replaceWith = (main, rev, label, expect) => guarded(main, () => syncAround(main, rev, label, { replace: true, expect }));
 export const finishLeftover = (main) => guarded(main, () => resume(main), true);
 
 function finishLast(main) {
   const last = finishLeftover(main);
   if (last.resumed) console.log(`[sync] finished the last sync, which had stopped while writing files.`);
-  if (last.recommitted?.length) console.error(`[sync] ${last.recommitted.join(", ")} was committed in between and may have lost the change that came in; check git log -p -- <file>`);
+  if (last.recommitted?.length) console.error(`[sync] ${last.recommitted.map(({ file, incoming, by }) => `${file} (came in with ${incoming}, committed in ${by})`).join(", ")} was committed in between and may have lost the change that came in; check git log -p -- <file>`);
   return last;
 }
 

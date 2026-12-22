@@ -1,34 +1,9 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { setTimeout as sleep } from "node:timers/promises";
+import { killWhileWriting, runFollow, runPeer } from "./killedRound.mjs";
 import { commit, git, head, lines, status, text, twoMachines, write } from "./twoMachines.mjs";
-
-const PEER = new URL("../../../scripts/mq/peer.mjs", import.meta.url).href;
-const runPeer = (dir, dispatch) => `const { peerSync } = await import(${JSON.stringify(PEER)}); peerSync({ cwd: ${JSON.stringify(dir)}, env: { FUYU_DISPATCH_DIR: ${JSON.stringify(dispatch)} }, wake: () => ({ ok: true }), notifyUser: () => {} });`;
-const runFollow = (dir, target) => `const { follow } = await import(${JSON.stringify(PEER)}); follow(${JSON.stringify(dir)}, { target: ${JSON.stringify(target)}, claims: [] });`;
-
-async function killWhileWriting(dir, script) {
-  const before = head(dir);
-  const [hook, lock] = ["hooks/reference-transaction", "index.lock"].map((name) => path.join(dir, ".git", name));
-  mkdirSync(path.dirname(hook), { recursive: true });
-  writeFileSync(hook, `#!/bin/sh\n[ "$1" = committed ] && grep -q " refs/heads/main$" && : > "${lock.replaceAll("\\", "/")}"\nexit 0\n`, { mode: 0o755 });
-  const child = spawn(process.execPath, ["--input-type=module", "-e", script], { stdio: "ignore" });
-  let running = true;
-  const gone = new Promise((resolve) => child.once("exit", resolve)).then(() => {
-    running = false;
-  });
-  try {
-    while (running && !(existsSync(lock) && head(dir) !== before)) await sleep(50);
-  } finally {
-    child.kill("SIGKILL");
-    await gone;
-    for (const file of [hook, lock]) rmSync(file, { force: true });
-  }
-  assert.notEqual(head(dir), before, "main moved before the process was killed");
-}
 
 const incoming = (dir) => {
   commit(dir, "gone.txt", "will be deleted\n");

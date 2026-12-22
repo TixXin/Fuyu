@@ -13,8 +13,10 @@
 - **两台机器同步不上**（`mq:peer`，只在 Mac 上处理）：状态在 `~/.fuyu-dispatch/peer-trouble.json`，同步成功后自己清掉，不用手动删。
   - 两边的提交冲突：在独立克隆里 `git pull --rebase origin main`，再 `git fetch origin refs/remotes/peer/main`、`git merge FETCH_HEAD`，解决后提交、跑 `pnpm test:changed`、`pnpm mq:bring`，最后在主工作区 `pnpm mq:peer` 传过去。合并以后 `mq:bring` 退出码 3 时用 `git pull --no-rebase origin main`，不用 `--rebase`：变基会拆掉合并、换掉对方的提交号，冲突又回来。只解决这一次，Windows 上不再解决一遍。锁文件和生成的文件不手合：取任一边的版本，再跑报警里给的命令重新生成。
   - 没提交的改动挡着：哪边的文件就等哪边的会话提交，下一轮自己跟上；超过 2 小时会叫人。
-  - 说「写文件写到一半停了，还补不完」：上一轮移动 `main` 之后被杀，`git status` 里那些「已暂存」的是还没写出来的新内容，提交它们会撤掉对方的改动。按列出的文件处理挡路的改动，再跑一次 `pnpm mq:peer`（那台自己跑 `pnpm mq:sync` 也行）；记录在 `.git/fuyu-sync-journal.json`，补完自己删，不手动删。
+  - 说「写文件写到一半停了，还补不完」：上一轮移动 `main` 之后被杀，`git status` 里那些「已暂存」的是还没写出来的新内容，提交它们会撤掉对方的改动，`pre-commit` 和 `mq:commit-part` 会拦住。按列出的文件处理挡路的改动，再跑一次 `pnpm mq:peer`（那台自己跑 `pnpm mq:sync` 也行）；记录在 `.git/fuyu-sync-journal.json`，补完自己删，不手动删。
   - 说「已经前移，但这些没提交的文件还没合上」：文件被别的程序占着，或同步时又被改了，内容没丢。先别提交列出的文件，关掉占着它的程序，再跑一次就接着合。
+  - `peer-undone-here.json` / `peer-undone-there.json`（「可能撤掉了另一台的改动」，here 是 Mac，there 是 Windows）：没补完时有人绕过钩子提交了旧内容。逐个 `git show <新来的提交> -- <文件>`，看那些改动现在还在不在，不在就新开一个提交补回来。只叫一次，一周后自己清掉。
+  - 说 `main.lock` 或 `HEAD.lock` 一直在：断电或强杀留下的，这台上谁也提交不了。确认没有 git 在跑，再删那个文件。
   - 问不到对方（目录不对、密钥失效、主机指纹变了、仓库归属不对）：半小时没好就叫人，按报警里的原因修。连不上（关机、没联网）不算故障，超过一天才提醒一次，记在 `~/.fuyu-dispatch/peer-away.json`。
   - 对方没有 `peer-follow`：那边的脚本太旧，在那台跑一次 `git merge --ff-only peer/main`。
   - 两台认领了同一个任务（`peer-claims.json`）：让两边的会话商量由谁做，另一个跑 `pnpm tasks release`，趁还没提交，不然任务文件会冲突。

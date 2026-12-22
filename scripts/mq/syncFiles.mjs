@@ -13,6 +13,12 @@ export function treeEntries(cwd, rev) {
   return new Map(out.split("\0").map((line) => /^(\d+) \w+ ([0-9a-f]+)\t(.+)$/s.exec(line)).filter(Boolean).map(([, mode, sha, file]) => [file, `${mode} ${sha}`]));
 }
 
+export function indexEntries(cwd) {
+  const { GIT_INDEX_FILE, ...env } = process.env;
+  const out = execFileSync("git", ["ls-files", "-s", "-z"], { cwd, env, encoding: "utf8", maxBuffer: BIG });
+  return new Map(out.split("\0").map((line) => /^(\d+) ([0-9a-f]+) \d\t(.+)$/s.exec(line)).filter(Boolean).map(([, mode, sha, file]) => [file, `${mode} ${sha}`]));
+}
+
 export function readBlob(cwd, sha) {
   return execFileSync("git", ["cat-file", "blob", sha], { cwd, maxBuffer: BIG });
 }

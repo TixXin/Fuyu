@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { alive } from "../heavy/queue.mjs";
@@ -8,7 +7,6 @@ const JOURNAL = "fuyu-sync-journal.json";
 const STALE_MS = 60 * 60_000;
 
 const journalFile = (cwd) => path.resolve(cwd, git(["rev-parse", "--git-path", JOURNAL], cwd));
-export const contentHash = (content) => createHash("sha256").update(content).digest("hex");
 
 export function readJournal(cwd) {
   let raw;

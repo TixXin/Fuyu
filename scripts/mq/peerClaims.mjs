@@ -10,6 +10,7 @@ export function tell(root, peer, request = {}) {
   if (answer.claims) {
     peer.swapped = true;
     savePeerClaims(root, answer.claims);
+    peer.undone = answer.undone ?? [];
   }
   return answer;
 }

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { SEQUENCES } from "./checkCommit.mjs";
 import { applyHunks, buildHunks, describeHunk, matchingHunks, parseRanges, splitLines, strayLines } from "./hunks.mjs";
+import { staleFiles } from "./syncGuard.mjs";
 
 const ATTEMPTS = 3;
 const LOCK_RETRIES = 5;
@@ -310,6 +311,8 @@ function commit(repo, request, hooks, scratch) {
   const first = run(repo, ["rev-parse", "HEAD"]);
   for (plan.attempt = 1; plan.attempt <= ATTEMPTS; plan.attempt += 1) {
     const head = plan.attempt === 1 ? first : run(repo, ["rev-parse", "HEAD"]);
+    const stale = staleFiles(repo.top, files);
+    if (stale) throw new Refusal(stale);
     rmSync(indexFile, { force: true });
     const { tree, parts } = buildTree(repo, head, plan, indexFile);
     const changes = changedPaths(repo, head, tree);

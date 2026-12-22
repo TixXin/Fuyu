@@ -6,10 +6,11 @@ import { claimClashes, tell } from "./peerClaims.mjs";
 import { PEER_HELD, PEER_MAIN, PEER_SENT, answerLine, askHeads, configuredPeer, fetchPeer, handOver, peerLock, takePeerLock } from "./peerLink.mjs";
 import { whyHalted } from "./headState.mjs";
 import { applyRewrite, pendingRewrite } from "./peerRewrite.mjs";
-import { AWAY_FILE, CLASH_FILE, clearTrouble, conflictReport, noteTrouble, whyStuck } from "./peerReport.mjs";
+import { AWAY_FILE, CLASH_FILE, clearTrouble, conflictReport, noteTrouble, undoneTrouble, whyStuck } from "./peerReport.mjs";
 import { INTEGRATION_BRANCH, git, mainCheckoutOf, tryGit } from "./settings.mjs";
 import { bringUp, finishLeftover, lockfileChanged, refreshDependencies } from "./sync.mjs";
 import { changedBetween } from "./syncAround.mjs";
+import { undoneLately } from "./syncUndone.mjs";
 import { mergedWith } from "./upto.mjs";
 
 const ROUNDS = 3;
@@ -24,7 +25,8 @@ const shaOf = (root, rev) => {
   return found.ok ? found.out : null;
 };
 const contains = (root, rev, part) => tryGit(["merge-base", "--is-ancestor", part, rev], root).ok;
-const stuckState = (halted) => (halted ? "failed" : "blocked");
+const broke = ({ halted, failed }) => Boolean(halted || failed);
+const stuckState = (broken) => (broken ? "failed" : "blocked");
 
 function join(root, ours, theirs) {
   const other = shaOf(root, theirs);
@@ -45,24 +47,19 @@ function newerOrigin(root, theirs) {
 function finishLast(root, say) {
   const last = finishLeftover(root);
   if (last.resumed) say("上一轮写文件写到一半停了，已经补完");
-  if (last.recommitted?.length) say(recommittedNote(last.recommitted));
   return last;
-}
-
-function recommittedNote(files) {
-  return `${files.join("、")} 在没补完时又被提交过，可能把对方的改动撤掉了，用 git log -p -- <文件> 核对`;
 }
 
 function tellSame(root, peer, head) {
   const theirs = tell(root, peer, { target: head });
   if (theirs.ok) return { state: "same", theirs };
   if (theirs.moved) return { state: "again" };
-  return { state: stuckState(theirs.silent || theirs.halted), unfinished: theirs.unfinished, why: `对方${whyStuck(theirs)}` };
+  return { state: stuckState(theirs.silent || broke(theirs)), unfinished: theirs.unfinished, why: `对方${whyStuck(theirs)}` };
 }
 
 function step(root, peer, say) {
   const last = finishLast(root, say);
-  if (!last.ok) return { state: stuckState(last.halted), unfinished: last.unfinished, why: `本机${whyStuck(last)}` };
+  if (!last.ok) return { state: stuckState(broke(last)), unfinished: last.unfinished, why: `本机${whyStuck(last)}` };
   const heads = askHeads(root, peer);
   if (!heads.ok) return { state: heads.offline ? "offline" : "failed", why: heads.offline ? heads.why : `问不到对方：${heads.why}` };
   const head = shaOf(root, "HEAD");
@@ -84,7 +81,7 @@ function step(root, peer, say) {
   if (!handed.ok) return { state: "failed", why: `传不过去：${handed.why}` };
   const stuck = [];
   let unfinished = false;
-  let halted = false;
+  let broken = false;
   let again = false;
   if (rev !== head) {
     const local = bringUp(root, rev, PEER_MAIN);
@@ -95,7 +92,7 @@ function step(root, peer, say) {
     } else if (local.moved || local.conflicts?.length) again = true;
     else stuck.push(`本机${whyStuck(local)}`);
     unfinished ||= Boolean(local.unfinished);
-    halted ||= Boolean(local.halted);
+    broken ||= broke(local);
   }
   const theirs = tell(root, peer, { target: rev });
   sayTheirRepair(theirs, say);
@@ -108,15 +105,14 @@ function step(root, peer, say) {
     else if (theirs.silent) return { state: "failed", why: `对方没跟上：${theirs.why}。那边的脚本太旧时，在那台跑一次 git merge --ff-only ${PEER_MAIN}` };
     else stuck.push(`对方${whyStuck(theirs)}`);
     unfinished ||= Boolean(theirs.unfinished);
-    halted ||= Boolean(theirs.halted);
+    broken ||= broke(theirs);
   }
-  if (stuck.length) return { state: stuckState(halted), unfinished, why: stuck.join("；") };
+  if (stuck.length) return { state: stuckState(broken), unfinished, why: stuck.join("；") };
   return { state: again || shaOf(root, "HEAD") !== rev ? "again" : "synced", rev };
 }
 
 function sayTheirRepair(theirs, say) {
   if (theirs?.repaired) say("对方上一轮写文件写到一半停了，已经补完");
-  if (theirs?.recommitted?.length) say(`对方的 ${recommittedNote(theirs.recommitted)}`);
 }
 
 function away(state, why, root) {
@@ -131,6 +127,15 @@ function reportClashes(root, dir, say, deps) {
   if (!clashes.length) return clearTrouble(dir, CLASH_FILE);
   say(`两台认领了同一个任务：${clashes.join("；")}`);
   noteTrouble(dir, { name: CLASH_FILE, key: clashes.join(" "), summary: `两台认领了同一个任务：${clashes.length} 个`, message: `${clashes.join("\n")}\n让两边的会话商量由谁做，另一个跑 pnpm tasks release；都提交了会变成冲突，两台停止同步。` }, deps);
+}
+
+function reportUndone(root, peer, dir, say, deps) {
+  for (const [where, entries] of [["本机", undoneLately(root)], ["对方", peer.undone]]) {
+    if (!entries) continue;
+    const trouble = undoneTrouble(where, entries);
+    if (!entries.length) clearTrouble(dir, trouble.name);
+    else if (noteTrouble(dir, trouble, deps)) say(trouble.message);
+  }
 }
 
 function report(root, dir, result, say, deps) {
@@ -170,8 +175,10 @@ export function peerSync({ cwd = process.cwd(), env = process.env, log = console
   const timed = { ...peer, until: Date.now() + budgetMs };
   const result = caught(() => attempt(root, timed, say));
   if (!timed.swapped && !result.halted && ["conflict", "failed", "blocked"].includes(result.state) && !peer.error) caught(() => tell(root, timed));
-  const reported = caught(() => report(root, dispatchDir(env), result, say, deps));
-  if (reported?.state === "failed") say(reported.why);
+  const dir = dispatchDir(env);
+  for (const reported of [caught(() => reportUndone(root, timed, dir, say, deps)), caught(() => report(root, dir, result, say, deps))]) {
+    if (reported?.state === "failed") say(reported.why);
+  }
   return result;
 }
 
@@ -209,7 +216,7 @@ export function peerCommand() {
 export function follow(root, { target, claims, rewrite }) {
   savePeerClaims(root, claims);
   const done = target || rewrite ? catchUp(root, target, rewrite) : { ok: true };
-  return { ...done, claims: claimsHere(root) };
+  return { ...done, claims: claimsHere(root), undone: undoneLately(root) };
 }
 
 function catchUp(root, target, rewrite) {
@@ -222,12 +229,12 @@ function catchUp(root, target, rewrite) {
     if (rewrite) return applyRewrite(root, rewrite);
     const last = finishLeftover(root);
     if (!last.ok) return last;
-    const repair = { repaired: Boolean(last.resumed), recommitted: last.recommitted ?? [] };
+    const repair = { repaired: Boolean(last.resumed) };
     const head = shaOf(root, "HEAD");
     if (contains(root, head, target)) return { ok: true, kept: [], lockfile: false, ...repair };
     if (!contains(root, target, head)) return { ok: false, moved: true };
     const done = bringUp(root, target, PEER_MAIN);
-    return done.ok ? { ok: true, kept: done.kept, lockfile: lockfileChanged(changedBetween(root, head, target)), ...repair } : done;
+    return done.ok ? { ok: true, kept: done.kept, lockfile: lockfileChanged(changedBetween(root, head, target)), ...repair } : { ...done, ...repair };
   } finally {
     lock.release();
   }

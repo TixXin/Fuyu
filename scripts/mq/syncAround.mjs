@@ -2,11 +2,11 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { LOCK_ERROR, retryOnLock, waitForIndex } from "./indexLock.mjs";
+import { LOCK_ERROR, retryOnLock, waitForIndex, whyMainStays } from "./indexLock.mjs";
 import { whyHalted } from "./headState.mjs";
 import { INTEGRATION_BRANCH, git, tryGit } from "./settings.mjs";
-import { onDisk, readBlob, replaceEdited, shaIn, standsIn, storeBlob, undoWritten, workTreeForm } from "./syncFiles.mjs";
-import { closeJournal, contentHash, openJournal, parkJournal } from "./syncJournal.mjs";
+import { indexEntries, onDisk, readBlob, replaceEdited, shaIn, standsIn, storeBlob, treeEntries, undoWritten, workBlob, workTreeForm } from "./syncFiles.mjs";
+import { closeJournal, openJournal, parkJournal } from "./syncJournal.mjs";
 import { mergedWith } from "./upto.mjs";
 
 export function dirtyEntries(cwd) {
@@ -52,6 +52,14 @@ function mergeFile(current, base, theirs) {
 function entryAt(cwd, rev, file) {
   const [mode, , sha] = git(["ls-tree", rev, "--", file], cwd).split(/\s+/);
   return sha ? `${mode} ${sha}` : null;
+}
+
+export function stillHas(cwd, was, next, now) {
+  if (!was) return Boolean(now);
+  if (![was, next, now].every((entry) => entry?.startsWith("100"))) return false;
+  const [base, theirs, ours] = [was, next, now].map((entry) => readBlob(cwd, shaIn(entry)));
+  const { text, clean } = mergeFile(ours, base, theirs);
+  return clean && text.equals(ours);
 }
 
 export function planFor(cwd, head, merged, file, entry, label) {
@@ -150,27 +158,45 @@ export function refused({ out }) {
 }
 
 export function keepEdits(cwd, merged, plans) {
-  const indexed = setIndex(cwd, plans.map((plan) => [plan.file, entryAt(cwd, merged, plan.file)]));
-  if (!indexed.ok) return { ok: false, out: indexed.out };
   const temp = path.resolve(cwd, git(["rev-parse", "--git-path", "fuyu-sync-file"], cwd));
   const undone = [];
   for (const plan of plans) {
     const why = replaceEdited(cwd, plan, temp);
     if (why) undone.push({ file: plan.file, why, original: plan.original, output: plan.output });
   }
-  if (undone.length) parkJournal(cwd, { pending: undone.map((entry) => entry.file) });
-  return { ok: !undone.length, undone };
+  const replaced = plans.filter((plan) => !undone.some((entry) => entry.file === plan.file));
+  const indexed = setIndex(cwd, replaced.map((plan) => [plan.file, entryAt(cwd, merged, plan.file)]));
+  if (!undone.length && indexed.ok) return { ok: true };
+  parkJournal(cwd);
+  return { ok: false, undone, out: indexed.out };
 }
 
 const REFUSED_MERGE = /would be overwritten by merge|untracked working tree files would be|not possible because you have unmerged/;
 
-function fastForward(cwd, { head, merged, changed, label }) {
+export function takeBack(cwd, { head, merged, edits = [] }) {
+  const [before, after, now] = [head, merged, "HEAD"].map((rev) => treeEntries(cwd, rev));
+  const staged = indexEntries(cwd);
+  const incoming = changedBetween(cwd, head, merged).filter((file) => !edits.includes(file) && before.get(file) === now.get(file));
+  const written = incoming.filter((file) => staged.get(file) === after.get(file));
+  const outdated = changedBetween(cwd, head, "HEAD").filter((file) => staged.get(file) === before.get(file) && workBlob(cwd, file) === shaIn(now.get(file)));
+  const reset = setIndex(cwd, [...written, ...outdated].map((file) => [file, now.get(file)]));
+  if (!reset.ok) return refused(reset);
+  const ours = incoming.filter((file) => written.includes(file) || staged.get(file) === before.get(file));
+  return { ok: true, left: undoWritten(cwd, head, merged, ours) };
+}
+
+function fastForward(cwd, { head, merged, label }) {
   const forwarded = retryOnLock(() => gitWithInput(["merge", "--ff-only", "--no-autostash", "--quiet", merged], cwd, "", { GIT_REFLOG_ACTION: `mq sync: ${label}` }));
   if (forwarded.ok) return { ok: true, merged, kept: [] };
   if (LOCK_ERROR.test(forwarded.out)) return refused(forwarded);
-  if (tryGit(["rev-parse", "HEAD"], cwd).out !== head) return { ok: false, moved: true };
+  const back = takeBack(cwd, { head, merged });
+  if (!back.ok) return { ...back, leftover: true };
+  const stays = whyMainStays(cwd, head);
+  if (stays) return { undid: true, left: back.left, ...stays };
   const rehearsed = REFUSED_MERGE.test(forwarded.out) ? checkout(cwd, head, merged, { dryRun: true }) : forwarded;
-  return rehearsed.ok ? { ok: false, busy: "files" } : backOut(cwd, rehearsed, head, merged, changed);
+  if (rehearsed.ok) return { ok: false, busy: "files" };
+  const stopped = refused(rehearsed);
+  return stopped.failed ? { ...stopped, undid: true, left: back.left } : stopped;
 }
 
 function backOut(cwd, result, head, merged, files) {
@@ -182,10 +208,11 @@ export function halfDone({ out, undone = [] }) {
   return undone.length ? { ok: false, unfinished: true, undone } : { ...refused({ out }), unfinished: true };
 }
 
-export function syncAround(cwd, upstream, label = upstream, { replace = false } = {}) {
+export function syncAround(cwd, upstream, label = upstream, { replace = false, expect = null } = {}) {
   const halted = whyHalted(cwd);
   if (halted) return { ok: false, halted };
   const head = git(["rev-parse", "HEAD"], cwd);
+  if (expect && head !== expect) return { ok: false, moved: true };
   const ref = `refs/heads/${INTEGRATION_BRANCH}`;
   const forward = replace || tryGit(["merge-base", "--is-ancestor", head, upstream], cwd).ok;
   const { rev: merged, conflicts } = forward ? { rev: git(["rev-parse", upstream], cwd), conflicts: [] } : mergedWith(head, upstream, cwd);
@@ -198,6 +225,8 @@ export function syncAround(cwd, upstream, label = upstream, { replace = false } 
   const blocked = [...plans.filter((plan) => plan.why), ...inTheWay(dirty), ...ignoredInTheWay(cwd, head, merged)];
   if (blocked.length) return { ok: false, blocked };
   if (!waitForIndex(cwd)) return { ok: false, busy: "index.lock" };
+  const stays = whyMainStays(cwd, head);
+  if (stays) return stays;
   const tree = treeWith(cwd, merged, plans.map((plan) => [plan.file, entryAt(cwd, head, plan.file)]));
   gitWithInput(["update-index", "-q", "--refresh"], cwd);
   const rehearsed = checkout(cwd, head, tree, { dryRun: true });
@@ -207,16 +236,17 @@ export function syncAround(cwd, upstream, label = upstream, { replace = false } 
   const changedState = whyHalted(cwd);
   if (changedState) return { ok: false, halted: changedState };
   const forwards = !plans.length && !replace;
-  const edits = Object.fromEntries(plans.map((plan) => [plan.file, { current: contentHash(plan.current), output: plan.output }]));
+  const edits = plans.map((plan) => plan.file);
   if (!openJournal(cwd, { head, merged, label, edits })) return { ok: false, busy: "另一轮同步" };
   if (forwards) {
-    const forwarded = fastForward(cwd, { head, merged, changed, label });
-    closeJournal(cwd);
+    const forwarded = fastForward(cwd, { head, merged, label });
+    if (!forwarded.leftover) closeJournal(cwd);
     return forwarded;
   }
-  if (!tryGit([...(replace ? ["-c", "core.hooksPath=/dev/null"] : []), "update-ref", "-m", `mq sync: ${label} around uncommitted files`, ref, merged, head], cwd).ok) {
+  const moved = tryGit([...(replace ? ["-c", "core.hooksPath=/dev/null"] : []), "update-ref", "-m", `mq sync: ${label} around uncommitted files`, ref, merged, head], cwd);
+  if (!moved.ok) {
     closeJournal(cwd);
-    return { ok: false, moved: true };
+    return whyMainStays(cwd, head, moved.out.trim().split("\n").at(-1) || "git 没说原因");
   }
   const checkedOut = checkout(cwd, head, tree);
   if (!checkedOut.ok) {

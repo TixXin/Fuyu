@@ -25,15 +25,20 @@ export function pendingRewrite(root) {
   }
 }
 
+function addedSince(root, head, { from, to }) {
+  return { ok: false, extra: tryGit(["log", "--oneline", "-20", head, "--not", to, ...(shaOf(root, from) ? [from] : [])], root).out.split("\n").filter(Boolean) };
+}
+
 export function applyRewrite(root, { from, to, origin }) {
   if (![to, origin].every((sha) => SHA.test(sha ?? "") && shaOf(root, sha))) return { ok: false, why: "没有收到改好的提交" };
   const last = finishLeftover(root);
   if (!last.ok) return last;
   const head = shaOf(root, "HEAD");
   if (!contains(root, head, to)) {
-    if (head !== from && !contains(root, to, head)) return { ok: false, extra: tryGit(["log", "--oneline", "-20", head, "--not", to, ...(shaOf(root, from) ? [from] : [])], root).out.split("\n").filter(Boolean) };
-    const moved = replaceWith(root, to, "改好的提交");
-    if (!moved.ok) return moved;
+    if (head !== from && !contains(root, to, head)) return addedSince(root, head, { from, to });
+    const replaced = replaceWith(root, to, "改好的提交", head);
+    if (replaced.moved) return addedSince(root, "HEAD", { from, to });
+    if (!replaced.ok) return replaced;
   }
   const refs = [PEER_MAIN, PEER_SENT, PEER_HELD].filter((ref) => ref === PEER_MAIN || shaOf(root, `refs/remotes/${ref}`)).map((ref) => `refs/remotes/${ref}`);
   for (const ref of refs) git(["update-ref", "-m", "mq peer-rewrite", ref, to], root);

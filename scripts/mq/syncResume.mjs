@@ -1,17 +1,12 @@
-import { execFileSync } from "node:child_process";
-import { readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import path from "node:path";
 import { whyHalted } from "./headState.mjs";
 import { waitForIndex } from "./indexLock.mjs";
 import { tryGit } from "./settings.mjs";
-import { changedBetween, checkout, dirtyEntries, halfDone, ignoredInTheWay, keepEdits, overlapping, planFor, refused, setIndex, treeWith } from "./syncAround.mjs";
-import { NOT_A_FILE, onDisk, readBlob, shaIn, standsIn, startsAs, treeEntries, undoWritten, workBlob, workTreeForm } from "./syncFiles.mjs";
-import { claimJournal, closeJournal, contentHash, journalBusy, readJournal } from "./syncJournal.mjs";
-
-function indexEntries(cwd) {
-  const out = execFileSync("git", ["ls-files", "-s", "-z"], { cwd, encoding: "utf8", maxBuffer: 1 << 28 });
-  return new Map(out.split("\0").map((line) => /^(\d+) ([0-9a-f]+) \d\t(.+)$/s.exec(line)).filter(Boolean).map(([, mode, sha, file]) => [file, `${mode} ${sha}`]));
-}
+import { changedBetween, checkout, dirtyEntries, halfDone, ignoredInTheWay, keepEdits, overlapping, planFor, refused, setIndex, stillHas, takeBack, treeWith } from "./syncAround.mjs";
+import { NOT_A_FILE, indexEntries, onDisk, readBlob, shaIn, standsIn, startsAs, treeEntries, workBlob, workTreeForm } from "./syncFiles.mjs";
+import { claimJournal, closeJournal, journalBusy, readJournal } from "./syncJournal.mjs";
+import { noteUndone } from "./syncUndone.mjs";
 
 function cutOff(cwd, file, next) {
   const spot = standsIn(cwd, file);
@@ -20,7 +15,7 @@ function cutOff(cwd, file, next) {
   return spot === file && next.startsWith("100") && onDisk(cwd, file).isFile() && startsAs(abs, workTreeForm(cwd, file, readBlob(cwd, shaIn(next))));
 }
 
-function survey(cwd, { head, merged, label, edits, pending = [] }) {
+function survey(cwd, { head, merged, label, edits }) {
   const [before, after, now] = [head, merged, "HEAD"].map((rev) => treeEntries(cwd, rev));
   const staged = indexEntries(cwd);
   const found = { plans: [], settled: [], kept: [], recommitted: [], torn: [], blocked: [] };
@@ -35,32 +30,23 @@ function survey(cwd, { head, merged, label, edits, pending = [] }) {
   for (const file of changed) {
     const [was, next, index] = [before.get(file), after.get(file), staged.get(file)];
     if (now.get(file) !== next) {
-      found.recommitted.push(file);
+      if (!stillHas(cwd, was, next, now.get(file))) found.recommitted.push(file);
       found.kept.push([file, now.get(file)]);
       continue;
     }
     const abs = path.join(cwd, file);
     const work = workBlob(cwd, file);
-    const edit = edits[file];
-    if (index === next) {
-      if (!edit || !work || work === NOT_A_FILE) continue;
-      if (pending.includes(file) || contentHash(readFileSync(abs)) === edit.current) plan(file);
-    } else if (index !== was) found.blocked.push({ file, why: "暂存区里有它的改动" });
+    if (index === next) continue;
+    if (index !== was) found.blocked.push({ file, why: "暂存区里有它的改动" });
     else if (work === shaIn(next) || (work === NOT_A_FILE && !next)) found.settled.push([file, next]);
     else if (work === shaIn(was)) continue;
-    else if (!edit && next && cutOff(cwd, file, next)) found.torn.push(abs);
+    else if (!edits.includes(file) && next && cutOff(cwd, file, next)) found.torn.push(abs);
     else {
       plan(file);
       found.kept.push([file, was]);
     }
   }
   return found;
-}
-
-function clearHalfWritten(cwd, { head, merged, edits }) {
-  const [before, now] = [head, "HEAD"].map((rev) => treeEntries(cwd, rev));
-  const dirty = dirtyEntries(cwd);
-  undoWritten(cwd, head, merged, changedBetween(cwd, head, merged).filter((file) => !edits[file] && before.get(file) === now.get(file) && !dirty.get(file)?.staged));
 }
 
 export function resume(cwd) {
@@ -76,7 +62,8 @@ export function resume(cwd) {
   const mainMoved = () => tryGit(["merge-base", "--is-ancestor", journal.merged, "HEAD"], cwd).ok;
   if (!waitForIndex(cwd)) return { ok: false, unfinished: mainMoved(), busy: "index.lock" };
   if (!mainMoved()) {
-    clearHalfWritten(cwd, journal);
+    const back = takeBack(cwd, journal);
+    if (!back.ok) return back;
     closeJournal(cwd);
     return { ok: true };
   }
@@ -92,7 +79,8 @@ export function resume(cwd) {
   const checkedOut = checkout(cwd, journal.head, treeWith(cwd, journal.merged, kept));
   if (!checkedOut.ok) return { ...refused(checkedOut), unfinished: true };
   const edited = keepEdits(cwd, journal.merged, plans);
-  if (!edited.ok) return { ...halfDone(edited), recommitted };
+  if (!edited.ok) return halfDone(edited);
+  const undone = noteUndone(cwd, journal, recommitted);
   closeJournal(cwd);
-  return { ok: true, resumed: true, recommitted };
+  return { ok: true, resumed: true, recommitted: undone };
 }

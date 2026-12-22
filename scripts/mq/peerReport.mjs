@@ -73,6 +73,21 @@ export function conflictReport(root, files) {
   ].join("\n");
 }
 
+export function undoneTrouble(where, entries) {
+  return {
+    name: where === "本机" ? "peer-undone-here.json" : "peer-undone-there.json",
+    key: entries.map(({ file, by }) => `${by} ${file}`).join("\n"),
+    summary: `两台同步：${where}有 ${entries.length} 个文件可能撤掉了另一台的改动`,
+    message: [
+      "同步写文件写到一半停了，补完之前这些文件又被提交过，提交里可能是旧内容：",
+      ...entries.map(({ file, incoming, by }) => `  ${file}：新来的改动在 ${incoming}，之后的提交是 ${by}`),
+      "逐个核对 git show <新来的> -- <文件> 的改动现在还在不在，不在就新开一个提交补回来；两边的提交都在历史里，没有丢。",
+    ].join("\n"),
+    remindMs: Infinity,
+    clears: "一周后",
+  };
+}
+
 function readTrouble(file) {
   try {
     return JSON.parse(readFileSync(file, "utf8"));
@@ -85,7 +100,7 @@ export function clearTrouble(dir, name = TROUBLE_FILE) {
   rmSync(path.join(dir, name), { force: true });
 }
 
-export function noteTrouble(dir, { key, summary, message, graceMs = 0, remindMs = REMIND_MS, name = TROUBLE_FILE }, { now = Date.now(), wake = wakeLander, notifyUser = notify } = {}) {
+export function noteTrouble(dir, { key, summary, message, graceMs = 0, remindMs = REMIND_MS, name = TROUBLE_FILE, clears = "同步成功后" }, { now = Date.now(), wake = wakeLander, notifyUser = notify } = {}) {
   const file = path.join(dir, name);
   const before = readTrouble(file);
   const same = before?.key === key ? before : null;
@@ -95,7 +110,7 @@ export function noteTrouble(dir, { key, summary, message, graceMs = 0, remindMs 
   mkdirSync(dir, { recursive: true });
   writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`);
   if (!due) return false;
-  const woke = wake(dir, `[peer] ${summary}\n${message}\n这条不挡 autoland 推 PR；同步成功后 ${file} 会自己清掉。`, summary);
+  const woke = wake(dir, `[peer] ${summary}\n${message}\n这条不挡 autoland 推 PR；${clears} ${file} 会自己清掉。`, summary);
   selfcheck(dir, `peer：${summary}；${wakeNote(woke)}`, new Date(now));
   notifyUser("浮屿 两台同步", summary);
   return true;
