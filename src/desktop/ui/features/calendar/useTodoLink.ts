@@ -1,9 +1,8 @@
-import { todosV1, type ScheduledTodoEntry, type TodoEntry } from "@fuyu/plugin-services";
+import { todosV1 } from "@fuyu/plugin-services";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { splitProjectPrefix } from "../../lib/todo-projects/prefix.ts";
 import { windowServices } from "../plugin-kernel/services";
-
-type TodoDay = { todos: TodoEntry[]; scheduled: ScheduledTodoEntry[] };
+import { followTodoDay, type TodoDay } from "./todoDay.ts";
 
 export type TodoLink = TodoDay & { onAdd: (title: string, date: string) => void };
 
@@ -13,19 +12,15 @@ export function useTodoLink(enabled: boolean): TodoLink | null {
   const [day, setDay] = useState<TodoDay | null>(null);
   useEffect(() => {
     if (!enabled) return;
-    let live = true;
-    const load = () => {
-      todos.list({}).then(
-        (answer) => live && setDay({ todos: answer.todos, scheduled: answer.scheduled }),
-        () => live && setDay(null),
-      );
-    };
-    load();
-    const off = todos.on("changed", load);
-    return () => {
-      live = false;
-      off();
-    };
+    return followTodoDay(
+      {
+        list: () => todos.list({}),
+        onChanged: (listener) => todos.on("changed", listener),
+        onServices: (listener) => windowServices.watch(listener),
+        ready: () => windowServices.has(todosV1.name),
+      },
+      setDay,
+    );
   }, [enabled]);
   const onAdd = useCallback((text: string, date: string) => {
     const { title, project } = splitProjectPrefix(text);

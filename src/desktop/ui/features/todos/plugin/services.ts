@@ -23,6 +23,6 @@ if (new URLSearchParams(window.location.search).get("window") === null) {
     remove: call("remove"),
     note: call("note"),
     setNote: call("setNote"),
-  } as ServiceImpl<typeof todosV1>, { owner: OWNER });
+  } as ServiceImpl<typeof todosV1>, { owner: OWNER, localEvents: ["changed"] });
   onTodosChanged((change) => provider.emit("changed", change));
 }

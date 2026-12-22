@@ -23,7 +23,7 @@ use fuyu_kernel::{
         migration::LocalTodoKeys,
         model::TodosData,
         reminder_state::FixedOffsetClock,
-        service::{CHANGED_EVENT, EVENT_GROUP, TODO_PREFS_KEY, TODO_SAVE_DIRECTORY_KEY},
+        service::{CHANGED_EVENT, CHANGED_HOST_EVENT, EVENT_GROUP, TODO_PREFS_KEY, TODO_SAVE_DIRECTORY_KEY},
         worker::TodoWorkerState,
     },
 };
@@ -33,6 +33,10 @@ fn temp_dir(name: &str) -> std::io::Result<PathBuf> {
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir)?;
     Ok(dir)
+}
+
+fn host_notice(date: &str) -> (Target, String, serde_json::Value) {
+    (Target::PluginHost, CHANGED_HOST_EVENT.to_owned(), json!({ "date": date }))
 }
 
 struct CountingHooks {
@@ -84,7 +88,8 @@ fn headless_kernel_adds_updates_and_removes_todos_with_change_events() {
     assert_eq!(added["title"], "Verify headless kernel");
 
     let add_events = events.take();
-    assert_eq!(add_events.len(), 1);
+    assert_eq!(add_events.len(), 2);
+    assert_eq!(add_events[1], host_notice("2026-12-13"));
     assert_eq!(
         add_events[0].0,
         Target::Group {
@@ -104,7 +109,8 @@ fn headless_kernel_adds_updates_and_removes_todos_with_change_events() {
         .expect("complete todo");
     assert_eq!(updated["completed"], true);
     let update_events = events.take();
-    assert_eq!(update_events.len(), 1);
+    assert_eq!(update_events.len(), 2);
+    assert_eq!(update_events[1], host_notice("2026-12-13"));
     assert_eq!(update_events[0].2["reason"], "update");
     assert_eq!(update_events[0].2["revision"], 2);
 
@@ -113,7 +119,8 @@ fn headless_kernel_adds_updates_and_removes_todos_with_change_events() {
         .expect("remove todo");
     assert_eq!(removed["id"], id);
     let remove_events = events.take();
-    assert_eq!(remove_events.len(), 1);
+    assert_eq!(remove_events.len(), 2);
+    assert_eq!(remove_events[1], host_notice("2026-12-13"));
     assert_eq!(remove_events[0].1, CHANGED_EVENT);
     assert_eq!(remove_events[0].2["reason"], "remove");
     assert_eq!(remove_events[0].2["revision"], 3);
@@ -160,7 +167,8 @@ fn window_commands_preserve_caller_exclusion_and_tristate_active_todo_id() {
         )
         .expect("set active");
     let captured = events.take();
-    assert_eq!(captured.len(), 1);
+    assert_eq!(captured.len(), 2);
+    assert_eq!(captured[1], host_notice("2026-12-13"));
     assert_eq!(
         captured[0].0,
         Target::Group {
@@ -194,6 +202,17 @@ fn window_commands_preserve_caller_exclusion_and_tristate_active_todo_id() {
         .expect("clear active");
     let after_clear = kernel.call("get_todos_state", json!({})).expect("state after clear");
     assert!(after_clear["data"]["activeTodoId"].is_null());
+
+    let _ = events.take();
+    let mut notes = after_clear["data"]["notes"].as_array().cloned().unwrap_or_default();
+    notes.push(json!({ "id": "n-1", "content": "notebook only", "createdAt": 1, "modifiedAt": 1 }));
+    kernel
+        .call("apply_todos_change", json!({ "change": { "notes": notes } }))
+        .expect("apply notes only");
+    let notebook_events = events.take();
+    assert_eq!(notebook_events.len(), 1);
+    assert_eq!(notebook_events[0].1, CHANGED_EVENT);
+    assert_eq!(notebook_events[0].2["fields"], json!(["notes"]));
 
     let problem = kernel
         .call("get_todo_shortcut_problem", json!({}))
@@ -259,7 +278,8 @@ fn headless_worker_emits_reminders_completes_todos_and_rolls_over_with_export() 
     assert!(kernel.todos().complete_from_reminder(&pushed[0].id));
     assert_eq!(hooks.sounds.load(Ordering::SeqCst), 1);
     let completed_events = events.take();
-    assert_eq!(completed_events.len(), 1);
+    assert_eq!(completed_events.len(), 2);
+    assert_eq!(completed_events[1], host_notice("2026-12-13"));
     assert_eq!(completed_events[0].2["completed"], json!([first_id]));
 
     let third = kernel
@@ -278,6 +298,7 @@ fn headless_worker_emits_reminders_completes_todos_and_rolls_over_with_export() 
     worker.step_with_clock(kernel.todos(), &clock, at(14, 0, 5));
     let rollover_events = events.take();
     assert!(rollover_events.iter().any(|(_, name, payload)| name == CHANGED_EVENT && payload["reason"] == "dayChanged"));
+    assert!(rollover_events.contains(&host_notice("2026-12-14")));
     let next_state = kernel.call("get_todos_state", json!({})).expect("next day state");
     assert_eq!(next_state["data"]["date"], "2026-12-14");
     assert_eq!(next_state["data"]["todos"].as_array().expect("carried todos").len(), 1);

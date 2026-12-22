@@ -9,6 +9,7 @@ import { after, test } from "node:test";
 import { startHost } from "@fuyu/plugin-base/host";
 import { screenshotActionsV1, todosV1 } from "@fuyu/plugin-services";
 import { connect } from "../../../packages/plugin-base/src/host/rpc.mjs";
+import { pluginManifest } from "../timer/desktop-widgets-service-harness.mjs";
 import { fromAnswer, fromRust, paramsOf } from "../../../src/desktop/ui/features/todos/host/index.mjs";
 
 const BUILTINS = fileURLToPath(new URL("../../../src/desktop/ui/features/", import.meta.url));
@@ -89,6 +90,61 @@ test("the todos plugin provides todos/v1 and reaches Rust for every method", asy
   assert.equal((await todos.setNote({ append: "再写一行" })).note, "今天\n再写一行");
   assert.deepEqual(rust.asked("todos.add"), [{ title: "新", project: "工作" }]);
   assert.deepEqual(rust.asked("todos.list"), [{}]);
+});
+
+test("a change saved in Rust reaches everyone who listens to todos/v1, and a burst is told as a few changes ending with the last", async () => {
+  const asked = [];
+  const { rust, todos } = await open({
+    "todos.list": () => {
+      asked.push("list");
+      return { date: "2026-11-16", todos: [TODO], scheduled: [], activeTodoId: null };
+    },
+  });
+  const heard = [];
+  todos.on("changed", (change) => heard.push(change));
+  rust.emit("todos.changed", { date: "2026-11-16" });
+  assert.ok(await until(() => heard.length === 1, 1000));
+  assert.deepEqual(heard, [{ date: "2026-11-16" }]);
+
+  await sleep(400);
+  assert.equal(heard.length, 1);
+  for (let index = 0; index < 50; index += 1) rust.emit("todos.changed", { date: "2026-11-16" });
+  rust.emit("todos.changed", { date: "2026-11-17" });
+  assert.ok(await until(() => heard.at(-1).date === "2026-11-17", 2000));
+  assert.ok(heard.length <= 4, `${heard.length} changes were told`);
+  assert.deepEqual(asked, []);
+});
+
+test("a kernel notice goes only to the built-in plugin it is meant for", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "kernel-notices-"));
+  cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+  const home = join(dir, "packages/@ann/listener");
+  mkdirSync(home, { recursive: true });
+  const manifest = pluginManifest("@ann/listener", { slots: [], withClient: false, desktopWidgets: null, experimental: [] });
+  manifest.fuyu.inject = { optional: ["kernel.notices/v1", "todos/v1"] };
+  writeFileSync(join(home, "package.json"), JSON.stringify(manifest));
+  writeFileSync(join(home, "icon.svg"), "<svg/>");
+  writeFileSync(
+    join(home, "host.mjs"),
+    `export const heard = (globalThis.__kernelNoticesHeard = []);
+const service = (name, events) => ({ name, methods: {}, events });
+export function apply(ctx) {
+  ctx.services.get(service("kernel.notices/v1", { notice: {} })).on("notice", (data) => heard.push(["notice", data]));
+  ctx.services.get(service("todos/v1", { changed: {} })).on("changed", (data) => heard.push(["changed", data]));
+}
+`,
+  );
+  writeFileSync(join(dir, "plugins.yml"), '- id: "@ann/listener"\n  source: market\n');
+  const rust = fakeRust({});
+  const host = await startHost({ dir, builtins: BUILTINS, rpc: rust.rpc, enableWorkerPool: false });
+  cleanup.push(() => host.stop());
+  await host.settle();
+  assert.equal(host.status().find((plugin) => plugin.id === "@ann/listener")?.state, "running");
+  rust.emit("todos.changed", { date: "2026-11-16" });
+  const heard = globalThis.__kernelNoticesHeard;
+  assert.ok(await until(() => heard.length > 0, 1000));
+  await sleep(50);
+  assert.deepEqual(heard, [["changed", { date: "2026-11-16" }]]);
 });
 
 test("Rust's errors keep their codes, and a stopped todos plugin is not-ready", async () => {
