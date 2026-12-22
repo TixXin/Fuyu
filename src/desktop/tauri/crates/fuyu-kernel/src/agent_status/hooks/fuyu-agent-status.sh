@@ -122,7 +122,8 @@ sub save_atomic {
 
 sub take_lock {
   my ($path) = @_;
-  open my $fh, ">>", $path or return;
+  my $fh;
+  open($fh, ">>", $path) or (unlink($path) and open($fh, ">>", $path)) or return;
   my $deadline = time() + $lock_wait;
   until (eval { flock($fh, LOCK_EX | LOCK_NB) }) {
     return $fh unless $!{EWOULDBLOCK} || $!{EINTR};

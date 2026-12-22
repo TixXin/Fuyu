@@ -228,10 +228,10 @@ pub fn own_dir(app_dir: &Path) -> std::path::PathBuf {
 pub fn read_agent_status_in(app_dir: &Path) -> AgentStatusSnapshot {
     let status_path = app_dir.join(AGENT_STATUS_FILE_NAME);
     let status_path_display = status_path.to_string_lossy().to_string();
+    let late = pending_status::read(app_dir);
     let persisted = fs::read_to_string(&status_path)
         .ok()
         .and_then(|content| serde_json::from_str::<PersistedAgentStatus>(&content).ok());
-    let late = pending_status::read(app_dir);
     let mut snapshot = match persisted {
         Some(persisted) => agent_status_snapshot_from_persisted(pending_status::merged(persisted, late), status_path_display),
         None if !late.is_empty() => {

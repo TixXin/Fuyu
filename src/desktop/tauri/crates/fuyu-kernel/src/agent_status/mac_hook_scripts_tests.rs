@@ -1,11 +1,14 @@
 use std::{
     fs,
+    io::Write,
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::{Child, Command},
     thread,
     time::{Duration, Instant, SystemTime},
 };
+
+use serde_json::json;
 
 use super::{install_agent_hook_scripts, read_agent_status_in, AGENT_STATUS_FILE_NAME, AGENT_STATUS_SCRIPT_FILE_NAME};
 
@@ -186,5 +189,42 @@ fn a_status_that_cannot_be_written_leaves_no_temporary_file() {
     let left: Vec<String> = names(&dir).into_iter().filter(|name| name.ends_with(".hook.tmp") && !name.contains("mine")).collect();
     assert!(left.is_empty(), "{left:?}");
     assert_eq!(read_agent_status_in(&dir).agents["codex"].phase, "completed");
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_lock_file_that_cannot_be_opened_is_made_again() {
+    let dir = app_dir("closed-lock");
+    let lock = dir.join("agent-status.json.flock");
+    fs::write(&lock, "").unwrap();
+    fs::set_permissions(&lock, fs::Permissions::from_mode(0o000)).unwrap();
+    finish(start(&dir, "codex", "completed"));
+    assert_eq!(saved_phase(&dir, "codex").as_deref(), Some("completed"));
+    let held = fs::File::options().append(true).open(&lock).expect("the script locks a file it can open");
+    held.lock().unwrap();
+    finish(start(&dir, "qwen", "completed"));
+    assert_eq!(pending(&dir), 1, "the new file is the lock");
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_status_merged_while_the_island_reads_is_not_missed() {
+    let dir = app_dir("merged-while-reading");
+    let status = dir.join(AGENT_STATUS_FILE_NAME);
+    let waiting = dir.join("agent-status-pending/codex-20-7.json");
+    fs::create_dir_all(waiting.parent().unwrap()).unwrap();
+    fs::write(&waiting, json!({ "phase": "completed", "updatedAt": 20 }).to_string()).unwrap();
+    assert!(Command::new("mkfifo").arg(&status).status().unwrap().success());
+    let merge = thread::spawn({
+        let status = status.clone();
+        move || {
+            let mut opened_by_the_island = fs::File::options().write(true).open(status).unwrap();
+            fs::remove_file(waiting).unwrap();
+            let before = json!({ "codex": { "phase": "running", "updatedAt": 10 }, "updatedAt": 10 }).to_string();
+            opened_by_the_island.write_all(before.as_bytes()).unwrap();
+        }
+    });
+    assert_eq!(read_agent_status_in(&dir).agents["codex"].phase, "completed");
+    merge.join().unwrap();
     fs::remove_dir_all(&dir).unwrap();
 }
