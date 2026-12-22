@@ -23,6 +23,7 @@ export const PAGES = [
   "island/collapsed-slots.html?test=1",
   "island/island-surface-ambient.html?test=1",
   "system/dev-build.html",
+  "system/battery-chip.html",
   "island/drag-grid.html?test=1",
   "island/notch-island.html?test=1",
   "island/notch-rim.html",

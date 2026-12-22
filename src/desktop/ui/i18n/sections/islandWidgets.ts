@@ -138,6 +138,7 @@ export type IslandWidgetsText = {
     memory: string;
     charging: string;
     charged: string;
+    pluggedIn: string;
     onBattery: string;
     noBattery: string;
     noBatteryHint: string;
@@ -291,6 +292,7 @@ export const zhCN: IslandWidgetsText = {
     memory: "内存",
     charging: "充电中",
     charged: "已充满",
+    pluggedIn: "已接电源",
     onBattery: "使用电池",
     noBattery: "这台电脑没有电池",
     noBatteryHint: "长按可移除这一格",
@@ -444,6 +446,7 @@ export const en: IslandWidgetsText = {
     memory: "Memory",
     charging: "Charging",
     charged: "Fully charged",
+    pluggedIn: "Plugged in",
     onBattery: "On battery",
     noBattery: "No battery",
     noBatteryHint: "Long-press to remove",
