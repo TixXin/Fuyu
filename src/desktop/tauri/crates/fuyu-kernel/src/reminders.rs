@@ -19,6 +19,8 @@ pub trait ReminderSink: Send + Sync {
     fn push(&self, reminder: Reminder);
     fn replace_source(&self, source: &str, reminders: Vec<Reminder>);
 
+    fn withdraw(&self, _settled: &dyn Fn(&Reminder) -> bool) {}
+
     fn paused(&self) -> bool {
         false
     }
@@ -199,9 +201,22 @@ impl ReminderQueue {
             }
             keep
         });
+        self.snoozed.retain(|(_, entry)| entry.source != source || reminders.iter().any(|wanted| wanted.id == entry.id));
         for reminder in reminders {
             self.place(Reminder { source: source.to_owned(), ..reminder });
         }
+    }
+
+    pub fn withdraw(&mut self, settled: &dyn Fn(&Reminder) -> bool) -> bool {
+        let gone: Vec<String> = self.shown.iter().filter(|entry| settled(entry)).map(|entry| entry.id.clone()).collect();
+        let snoozed = self.snoozed.len();
+        self.snoozed.retain(|(_, entry)| !settled(entry));
+        self.shown.retain(|entry| !gone.contains(&entry.id));
+        for id in &gone {
+            self.delivered.remove(id);
+            self.folded.remove(id);
+        }
+        !gone.is_empty() || self.snoozed.len() != snoozed
     }
 
     pub fn act(&mut self, id: &str, action: ReminderAction, now: i64) -> bool {

@@ -586,6 +586,24 @@ fn strip_optional_stage(value: &str) -> &str {
     value
 }
 
+pub fn is_settled(reminder: &Reminder, current_date: &str, todos: &[TodoItem]) -> bool {
+    if !ALL_TODO_REMINDER_SOURCES.contains(&reminder.source.as_str()) {
+        return false;
+    }
+    let due = reminder.id.strip_prefix(DUE_REMINDER_SOURCE).and_then(|rest| rest.strip_prefix(':'));
+    let todo_id = match due {
+        Some(rest) => rest.get(11..),
+        None => todo_id_for_reminder(&reminder.id),
+    };
+    let Some(todo_id) = todo_id.filter(|id| !id.is_empty()) else {
+        return false;
+    };
+    match todos.iter().find(|todo| todo.id == todo_id) {
+        Some(todo) => todo.completed,
+        None => reminder.id.split(':').nth(1) == Some(current_date),
+    }
+}
+
 pub fn todo_id_for_reminder(id: &str) -> Option<&str> {
     if let Some(rest) = id.strip_prefix("todos:") {
         let date = rest.get(..10)?;

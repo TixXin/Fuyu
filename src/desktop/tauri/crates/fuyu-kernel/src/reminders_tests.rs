@@ -111,3 +111,28 @@ fn a_page_reminder_reads_with_defaults() {
     assert_eq!(ReminderIcon::parse("stretch"), Some(ReminderIcon::Stretch));
     assert_eq!(ReminderIcon::parse("rocket"), None);
 }
+
+#[test]
+fn a_settled_reminder_goes_away_even_while_it_is_snoozed() {
+    let mut queue = ReminderQueue::new();
+    queue.push(reminder("shown", "todos"));
+    queue.push(reminder("later", "todos"));
+    queue.push(reminder("kept", "todos"));
+    assert!(queue.act("later", ReminderAction::Snooze, 0));
+    assert!(queue.withdraw(&|entry| entry.id != "kept"));
+    assert!(!queue.withdraw(&|entry| entry.id != "kept"));
+    queue.bring_back(SNOOZE_MS);
+    assert_eq!(ids(&queue), ["kept"]);
+}
+
+#[test]
+fn clearing_a_source_also_drops_what_it_had_snoozed() {
+    let mut queue = ReminderQueue::new();
+    queue.push(reminder("a", "todos"));
+    queue.push(reminder("b", "break"));
+    queue.act("a", ReminderAction::Snooze, 0);
+    queue.act("b", ReminderAction::Snooze, 0);
+    queue.replace_source("todos", Vec::new());
+    queue.bring_back(SNOOZE_MS);
+    assert_eq!(ids(&queue), ["b"]);
+}

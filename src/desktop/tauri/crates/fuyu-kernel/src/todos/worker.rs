@@ -4,7 +4,7 @@ use super::{
     markdown::resolve_save_directory,
     prefs::TodoPrefs,
     reminder_state::{LocalClock, ReminderSeenStore, SystemLocalClock, SEEN_FILE_NAME},
-    reminders::{collect_due_scheduled_reminders, evaluate_cycle, ALL_TODO_REMINDER_SOURCES},
+    reminders::{collect_due_scheduled_reminders, evaluate_cycle, is_settled, ALL_TODO_REMINDER_SOURCES},
     service::{TodoService, TODO_PREFS_KEY, TODO_SAVE_DIRECTORY_KEY},
 };
 
@@ -170,6 +170,7 @@ impl TodoWorkerState {
                 &mut self.seen,
                 locale,
             );
+            env.reminders.withdraw(&|reminder| is_settled(reminder, &current_date, &todos));
             for reminder in cycle.reminders {
                 env.reminders.push(reminder);
             }
