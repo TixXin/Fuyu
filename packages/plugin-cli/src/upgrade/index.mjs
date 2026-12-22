@@ -3,8 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { compareVersions, isValidRange, minVersion } from "@fuyu/plugin-manifest";
 import { AGENT_RULES_FILE, syncAgentRules } from "../agent-rules.mjs";
-import { VERSION } from "../build.mjs";
-import { parseManifestText } from "../manifest-text.mjs";
+import { VERSION, readManifest } from "../build.mjs";
 import { MIGRATIONS } from "./migrations.mjs";
 
 export { MIGRATIONS };
@@ -50,7 +49,7 @@ function sdkStep(pkg, sdkVersion) {
 }
 
 function writeJson(file, original, value) {
-  const indent = /^\{\r?\n([ \t]+)"/.exec(original)?.[1] ?? "  ";
+  const indent = /^\uFEFF?\{\r?\n([ \t]+)"/.exec(original)?.[1] ?? "  ";
   const eol = original.includes("\r\n") ? "\r\n" : "\n";
   writeFileSync(file, `${JSON.stringify(value, null, indent).replaceAll("\n", eol)}${eol}`);
 }
@@ -63,7 +62,7 @@ export function upgrade(dir, options = {}) {
   if (!existsSync(file)) throw new UpgradeRefused(`there is no package.json in ${root}`);
   if (!dryRun && !options.force) refuseUnsaved(root);
   const original = readFileSync(file, "utf8");
-  const pkg = parseManifestText(original);
+  const pkg = readManifest(root);
   const before = JSON.stringify(pkg);
   const changes = [];
   const notes = [];

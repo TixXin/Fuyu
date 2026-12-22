@@ -1,4 +1,6 @@
 export declare const SERVICE_NAME: RegExp;
+export declare const SCOPED_PLUGIN_NAME: RegExp;
+export declare const MAX_PLUGIN_NAME_LENGTH: number;
 export declare const RESERVED_HOST_SCOPES: readonly string[];
 export declare const BUILTIN_SLOT_NAMES: readonly string[];
 export declare const LEGACY_SLOT_OWNERS: Readonly<Record<string, readonly string[]>>;

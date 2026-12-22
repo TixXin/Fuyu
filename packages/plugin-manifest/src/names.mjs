@@ -40,7 +40,10 @@ export const LEGACY_SLOT_OWNERS = Object.freeze({
   "side-dock.action/v1": Object.freeze(["@fuyu/base-side-dock"]),
 });
 
-const PART = /^[a-z0-9](?:[a-z0-9._-]{0,125}[a-z0-9_-])?$/;
+const PART_SOURCE = "[a-z0-9](?:[a-z0-9._-]{0,125}[a-z0-9_-])?";
+const PART = new RegExp(`^${PART_SOURCE}$`);
+export const SCOPED_PLUGIN_NAME = new RegExp(`^@${PART_SOURCE}/${PART_SOURCE}$`);
+export const MAX_PLUGIN_NAME_LENGTH = 214;
 const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/;
 const SHORTHAND = /^(?:(github|gitlab|bitbucket):)?([^/:@\s]+)\/([^/\s#]+?)(?:\.git)?(?:#.*)?$/;
 const HOSTS = { github: "github.com", gitlab: "gitlab.com", bitbucket: "bitbucket.org" };
@@ -60,7 +63,7 @@ export function slotScopeOf(name) {
 }
 
 export function parsePluginName(name) {
-  if (typeof name !== "string" || name.length > 214) return null;
+  if (typeof name !== "string" || name.length > MAX_PLUGIN_NAME_LENGTH) return null;
   const match = /^@([^/]+)\/([^/]+)$/.exec(name);
   if (!match) return PART.test(name) ? { scope: null, name } : null;
   return PART.test(match[1]) && PART.test(match[2]) ? { scope: match[1], name: match[2] } : null;

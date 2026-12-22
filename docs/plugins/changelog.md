@@ -21,6 +21,11 @@ npm 包 `fuyu-plugin`（SDK、命令行工具、测试宿主）和 `create-fuyu-
 - `approvals/v1` 新方法 `attend({ attending })`（要浮屿 0.3.18-beta.1）：能代用户审批的插件用它说明「现在有没有人能处理」。用户关掉岛窗口后，没有插件这样说时审批立刻交回终端。见 [服务、接缝与插槽参考](services-and-slots.md)。
 - `fuyu-plugin check` 的 `engines-too-low` 多认两样：`fuyu.activation` 的 `extends:` 条件和宿主代码里的 `ctx.lifecycle`，都要浮屿 0.3.18-beta.1。更老的浮屿会拒收写了 `extends:` 的清单；读 `ctx.lifecycle` 会抛错，`?.` 和 `typeof` 挡不住。
 - `fuyu-plugin stats [文件夹或插件]`：看已上架插件的安装量、每个版本的下载量和占比；给了用户发来的错误记录（`--reports`）时再数错误。见 [命令行](cli.md#stats)。
+- 插件名规则收紧：`@` 后面和 `/` 后面两段各最多 127 个字符，只能用小写字母、数字、`-`、`.`、`_`，不能以 `.` 结尾，也不能再用 `~`。浮屿按这个名字建数据文件夹，以前不合规的名字能过 `check`，装上后却建不出文件夹。VS Code 扩展里的清单提示用同一条规则。报错编号是 `name`，见 [报错编号](errors.md#name)。
+- `fuyu-plugin check` 新增错误 `package`：`pack` 打不出安装包的问题（例如文件太大）在 `check` 时就报出来。见 [报错编号](errors.md#package)。
+- `fuyu-plugin dev --clean` 只删开发登记，不再动从市场或文件装的同名插件；没有开发登记时会说明。`dev` 重新构建失败时打出文件和行号。
+- 命令行报错更清楚：选项值写错时点名是哪个选项，退出码是 2（以前是 1）；没装 git、不在 git 仓库里、还没有提交，分开说明；Node 太旧时说明要 22.15 以上。
+- 带 BOM 的 `package.json` 能正常读，`upgrade` 改写时保留原来的缩进；`package.json` 里是 `null` 或数组时，各命令都报「must hold a JSON object」。
 - 测试版渠道：版本号带预发布标记（`1.3.0-beta.1`）的版本，用户可以在插件详情里按插件订阅；不订阅的用户不受影响。见 [发布插件](publish.md#预发布版和旧版浮屿)。
 - `fuyu-plugin/testing` 新增 `renderSlot(窗口入口, 选项)`：按浮屿窗口的装法跑窗口代码，把它注册的插槽组件画进 jsdom，测试里能查 DOM、点按钮、填输入框；给了 `createTestHost()` 的宿主时，`ctx.host.call` 和 `ctx.host.on` 连着真的宿主代码，不给时用 `calls` 回答。要在插件项目里装 `jsdom`。见 [测试插件](testing.md#测窗口组件)。
 - `fuyu-plugin preview --host`：在 `--watch` 之上，本机起一个只有假服务的插件宿主跑宿主部分，插件界面的 `ctx.host.call`、`ctx.host.on` 连着它；宿主要的服务由示例数据的 `services` 回答。见 [命令行](cli.md#preview)。

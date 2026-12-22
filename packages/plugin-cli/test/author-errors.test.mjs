@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { checkPluginName } from "@fuyu/plugin-manifest";
+import { checkPluginName, manifestSchema } from "@fuyu/plugin-manifest";
 import { check, pluginDataFolder, run } from "../src/index.mjs";
 import { capture, copyFixture, editJson, gitRepo, tempDir, writeFiles } from "./helpers.mjs";
 
@@ -95,7 +95,7 @@ test("a package.json holding null or a list is refused by name in every command 
   for (const text of ["null", "[]"]) {
     const dir = tempDir();
     writeFileSync(join(dir, "package.json"), text);
-    for (const argv of [["dev", "--clean", "--data-dir", dir], ["logs", "--data-dir", dir], ["build"]]) {
+    for (const argv of [["dev", "--clean", "--data-dir", dir], ["logs", "--data-dir", dir], ["build"], ["upgrade", "--dry-run"], ["upgrade", "--force"]]) {
       const { code, stderr } = await cli(dir, ...argv);
       assert.equal(code, 1, `${argv[0]} ${text}`);
       assert.match(stderr, /must hold a JSON object/, `${argv[0]} ${text}: ${stderr}`);
@@ -115,6 +115,20 @@ test("a package.json saved with a byte order mark builds, checks and signs", asy
   const signed = await cli(dir, "sign", "--key", key);
   assert.equal(signed.code, 0, signed.stderr);
   assert.equal(JSON.parse(signed.stdout).name, "@someone/fuyu-hello");
+});
+
+test("upgrade keeps the indentation of a package.json saved with a byte order mark", async () => {
+  for (const indent of ["    ", "\t"]) {
+    const dir = copyFixture();
+    const file = join(dir, "package.json");
+    const pkg = JSON.parse(readFileSync(file, "utf8"));
+    pkg.devDependencies = { ...pkg.devDependencies, "fuyu-plugin": "^2.0.0" };
+    writeFileSync(file, `${BOM}${JSON.stringify(pkg, null, indent)}\n`);
+    const { code, stdout, stderr } = await cli(dir, "upgrade", "--force");
+    assert.equal(code, 0, stderr);
+    assert.match(stdout, /devDependencies\.fuyu-plugin/);
+    assert.ok(readFileSync(file, "utf8").includes(`\n${indent}"name"`), JSON.stringify(indent));
+  }
 });
 
 test("commands that need a commit say whether git, the repository or the commit is missing", async (t) => {
@@ -169,12 +183,16 @@ test("test with a file where the folder goes says how to write it", async () => 
 });
 
 test("a plugin name is accepted only when Fuyu can name the data folder after it", () => {
+  const { pattern, maxLength } = manifestSchema().properties.name;
+  const editorAccepts = (name) => new RegExp(pattern).test(name) && name.length <= maxLength;
   for (const name of ["@ann/clock", "@ann/clock.v2", "@ann/a_b-c", `@ann/${"x".repeat(127)}`]) {
     assert.equal(checkPluginName(name, null), null, name);
     assert.ok(pluginDataFolder("data", name), name);
+    assert.ok(editorAccepts(name), name);
   }
   for (const name of ["@ann/clock.", "@ann/clo~ck", `@ann/${"x".repeat(129)}`]) {
     assert.equal(checkPluginName(name, null)?.code, "name", name);
     assert.throws(() => pluginDataFolder("data", name), /cannot name a data folder/, name);
+    assert.ok(!editorAccepts(name), name);
   }
 });
