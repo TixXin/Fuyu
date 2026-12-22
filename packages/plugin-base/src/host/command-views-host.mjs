@@ -58,6 +58,7 @@ export class CommandViews {
   install(ctx) {
     const offs = [
       ctx.on("plugin-base/remote-plugin-gone", (plugin) => this.pluginGone(plugin)),
+      ctx.on("plugin-base/peer-plugin-stopped", (plugin) => this.pluginGone(plugin)),
       ctx.on("plugin-base/peer-gone", () => {
         for (const plugin of new Set([...this.remoteViews.values(), ...this.openers.values()])) {
           if (isRestrictedCaller(ctx, { plugin })) this.pluginGone(plugin);
@@ -215,6 +216,7 @@ export class CommandViews {
     const remote = this.remoteOwner(params.viewId, plugin);
     if (remote) {
       const answer = await this.forward("command.action", remote, params);
+      if (answer?.push?.plugin) assertMayDrive(this.commands.ctx, { plugin: remote }, answer.push.plugin, answer.push.command);
       if (typeof answer?.push?.viewId === "string") this.openedRemotely(answer.push.viewId, remote, caller);
       return answer;
     }
@@ -242,6 +244,7 @@ export class CommandViews {
     }
     const result = checkActionResult(raw);
     if (result.push && "command" in result.push && result.push.plugin && result.push.plugin !== plugin) {
+      assertMayDrive(this.commands.ctx, { plugin }, result.push.plugin, result.push.command);
       const target = this.commands.rawItems().find((item) => item.pluginId === result.push.plugin && item.id === result.push.command && item.active);
       if (!target) {
         throw serviceError("not-found", `command ${result.push.command} of plugin ${result.push.plugin} is not available`, { plugin: result.push.plugin, command: result.push.command });

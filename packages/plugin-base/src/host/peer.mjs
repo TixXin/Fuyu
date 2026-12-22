@@ -215,6 +215,7 @@ export class PeerHub {
     this.bindServiceHub(serviceHub ?? this.serviceHub);
     if (method === "peer.hello") return { remoteServices: this.hostServiceNames() };
     if (method === "peer.state") {
+      const ran = [...this.statuses.keys()].filter((id) => this.running(id));
       if (scope !== null) {
         const list = Array.isArray(params?.plugins) ? params.plugins : [];
         if (list.some((item) => item?.id && item.id !== scope)) {
@@ -233,6 +234,7 @@ export class PeerHub {
         this.failure = null;
       }
       this.serviceHub?.root?.emit?.("plugin-base/peer-state", this.statuses);
+      for (const id of ran) if (!this.running(id)) this.serviceHub?.root?.emit?.("plugin-base/peer-plugin-stopped", id);
       this.changed();
       return true;
     }

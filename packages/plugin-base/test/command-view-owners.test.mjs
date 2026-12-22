@@ -142,6 +142,51 @@ test("a host that goes away takes its views and what its plugins opened with it"
   assert.deepEqual(await app("closeView", { viewId: opened }), { closed: true }, "the view itself stays with its own plugin");
 });
 
+test("another host cannot answer a hand-installed plugin's action with a push into another plugin's view", CASE, async () => {
+  const { host, as, views } = await openHost();
+  const app = as();
+  let push = {};
+  farAway(host, (kind) => (kind === "command.view" ? { viewId: "view-hand", view: DETAIL } : { push }));
+  const hand = { plugin: HAND, command: "own", viewId: "view-hand" };
+  await app("view", { plugin: HAND, command: "own" });
+  const act = () => app("action", { ...hand, action: "go" });
+
+  for (const answer of [{ plugin: NOTES, command: "find" }, { plugin: NOTES, command: "find", view: DETAIL, viewId: "view-pushed" }]) {
+    push = answer;
+    await assert.rejects(act(), { code: "forbidden" });
+    assert.equal(views.taken("view-pushed"), false);
+  }
+  for (const answer of [{ plugin: HAND, command: "own" }, { command: "own" }]) {
+    push = answer;
+    assert.deepEqual(await act(), { push });
+  }
+});
+
+for (const [kind, scope] of [["a shared restricted host", null], ["a restricted host of its own", HAND]]) {
+  test(`a plugin that stops running in ${kind} takes its views and openers with it`, CASE, async () => {
+    const { host, as, views } = await openHost();
+    let next = 0;
+    farAway(host, () => ({ viewId: `view-hand-${++next}`, view: DETAIL }));
+    const report = (state) => host.peer.call("peer.state", { plugins: state ? [{ id: HAND, state }] : [] }, host.serviceHub, { scope });
+    const open = async () => (await as()("view", { plugin: HAND, command: "own" })).viewId;
+    const kept = (await as()("view", FIND)).viewId;
+
+    for (const state of ["failed", "disabled", null]) {
+      await report("loading");
+      const viewId = await open();
+      views.opened("view-opened", { plugin: HAND, window: "worker" });
+      await report("running");
+      await report("running");
+      assert.equal(views.hasOpen(HAND), true, `running before ${state}`);
+      await report(state);
+      assert.equal(views.hasOpen(HAND), false, `${state}`);
+      assert.equal(views.taken(viewId), false);
+      assert.deepEqual([...views.openers.keys()], []);
+    }
+    assert.equal(views.open.has(kept), true);
+  });
+}
+
 test("a view that an action pushed belongs to the plugin that called the action", CASE, async () => {
   const { host, as } = await openHost();
   const app = as();

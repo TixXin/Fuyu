@@ -3,7 +3,7 @@ import { ownsService, serviceScope } from "@fuyu/plugin-manifest/names";
 import { EXPERIMENTAL_SERVICES, PEER_WINDOW } from "../protocol.mjs";
 import { currentPlugin } from "./access.mjs";
 import { entryOf } from "./owner.mjs";
-import { RESTRICTED_BLOCKED_SERVICE_SET, TIER, isVerifiedOfficialOption, layerOf, restrictedServiceError } from "./tiers.mjs";
+import { RESTRICTED_BLOCKED_SERVICE_SET, isVerifiedOfficialOption, layerOf, restrictedOptions, restrictedServiceError } from "./tiers.mjs";
 import { serviceError } from "./services.mjs";
 import { SOURCE } from "./sources.mjs";
 
@@ -140,7 +140,7 @@ export function installServicePolicy(services, ctx, { restricted = false } = {})
         ? [...ctx.loader.entries()].find((item) => item.options.id === who.plugin)
         : null;
     const meta = entry?.options?.[SOURCE];
-    const restrictedCaller = who.window === PEER_WINDOW || entry?.options?.[TIER] === "restricted" || (restricted && who.event);
+    const restrictedCaller = who.window === PEER_WINDOW || (restricted ? Boolean(who.event) : restrictedOptions(entry?.options));
     if (RESTRICTED_BLOCKED_SERVICE_SET.has(name) && restrictedCaller) throw restrictedServiceError(name);
     if (name === "commands/v1" && who.event === "viewUpdated" && restrictedCaller) {
       throw serviceError("forbidden", "a plugin installed by hand cannot listen to viewUpdated, which carries other plugins' command views", { service: name, event: who.event });

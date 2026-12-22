@@ -11,6 +11,7 @@ import { PEER_WINDOW } from "../src/protocol.mjs";
 import { IsolatedProcessHub } from "../src/host/isolated-hub.mjs";
 import { PeerHub } from "../src/host/peer.mjs";
 import { subscriberId } from "../src/host/service-interest.mjs";
+import { RESTRICTED_BLOCKED_SERVICE_SET } from "../src/host/tiers.mjs";
 import { openWindowSocket } from "../src/host/sockets.mjs";
 import { WorkerPoolHub } from "../src/host/worker-pool.mjs";
 import { cleanup, eventually, manifest } from "./peer-harness.mjs";
@@ -177,6 +178,36 @@ test("a hand-installed plugin cannot listen to other plugins' view updates", asy
   assert.equal(on("changed", PEER_WINDOW, HAND), true);
   assert.equal(on("viewUpdated", "worker", MARKET), true);
   assert.equal(on("viewUpdated", "main"), true);
+});
+
+test("the single-process host holds a hand-installed plugin to the same service limits", async () => {
+  const space = workspace({
+    "packages/@ann/hand/package.json": manifest("@ann/hand", {}),
+    "packages/@ann/hand/icon.png": "",
+    "packages/@ann/hand/host.mjs": `import { commandsV1 } from "@fuyu/plugin-base/services";
+export function apply(ctx) {
+  const codes = {};
+  for (const event of ["viewUpdated", "changed"]) {
+    try {
+      ctx.services.get(commandsV1).on(event, () => {});
+      codes[event] = "allowed";
+    } catch (error) {
+      codes[event] = error.code;
+    }
+  }
+  globalThis.singleProcessProbe = codes;
+}
+`,
+    "plugins.yml": config([{ id: '"@ann/hand"', name: "./hand.mjs", extra: "  source: manual\n" }]),
+  });
+  cleanup.push(space.remove, () => delete globalThis.singleProcessProbe);
+  const host = await startHost({ dir: space.dir, tier: "all", enableWorkerPool: false });
+  cleanup.push(() => host.stop());
+  await host.settle();
+  assert.deepEqual(globalThis.singleProcessProbe, { viewUpdated: "forbidden", changed: "allowed" });
+  for (const service of RESTRICTED_BLOCKED_SERVICE_SET) {
+    assert.throws(() => host.serviceHub.allowed({ plugin: HAND, window: "main" }, service), { message: new RegExp(service.replaceAll(".", "\\.")) }, service);
+  }
 });
 
 test("window rules are changed by Fuyu's own windows only, and a plugin only sees its own windows and rules", async () => {
