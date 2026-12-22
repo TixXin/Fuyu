@@ -33,12 +33,14 @@ export const inject = {
 
 const PAGE_ID = "@fuyu/external-storage";
 const PROMPT_DURATION_MS = 15_000;
+const RETRY_MS = 8000;
+const MAX_RETRIES = 3;
 
 type IslandApi = { island?: { open?: (page?: string) => Promise<void> | void } };
 
 export interface HostDeps {
   platform?: string;
-  listDrives?: () => Promise<ExternalDrive[]>;
+  listDrives?: () => Promise<ExternalDrive[] | null>;
   ejectDrive?: (drive: ExternalDrive) => Promise<EjectResult>;
   watchDrives?: (onChange: () => void, onLost?: () => void) => () => void;
   readVolumeNames?: () => string[];
@@ -85,6 +87,7 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
   let initialized = false;
   let disposed = false;
   let scanning = false;
+  let retries = 0;
   let connected = false;
 
   const tracker = new DrivePromptTracker();
@@ -183,6 +186,13 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
     try {
       const nextDrives = await fetchDrives();
       if (disposed) return snapshot();
+      if (!nextDrives) {
+        if (!initialized && retries < MAX_RETRIES) {
+          retries += 1;
+          schedule(() => void scanDrives(), RETRY_MS);
+        }
+        return snapshot();
+      }
       drives = nextDrives;
       const syncResult = tracker.sync(drives, { initial: !initialized, promptOnInsert: config.promptOnInsert, now: now() });
       initialized = true;
