@@ -93,6 +93,11 @@ pub(super) fn end_with(ending: Ending) -> bool {
     }
 }
 
+pub(super) fn unless_running<T>(act: impl FnOnce() -> T) -> Option<T> {
+    let running = control();
+    running.is_none().then(act)
+}
+
 pub(super) fn set_horizontal(horizontal: Option<bool>) -> Option<bool> {
     let mut guard = control();
     let control = guard.as_mut()?;
@@ -176,11 +181,11 @@ pub(super) fn start<F>(app: &AppHandle, owner: String, area: (i32, i32, u32, u32
 where
     F: FnOnce(&AppHandle, Ending, Picture) + Send + 'static,
 {
-    let Some(id) = session::id() else { return };
     let mut guard = control();
     if guard.is_some() {
         return;
     }
+    let Some(id) = session::id() else { return };
     *guard = Some(Control { owner: owner.clone(), paused: true, ending: None, bar: None, horizontal: false });
     drop(guard);
     let app = app.clone();
@@ -329,4 +334,17 @@ fn run(app: &AppHandle, owner: &str, owner_window: Option<&WebviewWindow>, id: u
         return (ending, Picture { width: height, height: width, rgba: transpose(width, height, &rgba) });
     }
     (ending, Picture { width, height, rgba })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{control, unless_running, Control, CONTROL};
+
+    #[test]
+    fn a_named_cancel_leaves_a_running_long_screenshot_alone_and_none_can_start_meanwhile() {
+        *control() = Some(Control { owner: "screenshot-0".to_string(), paused: true, ending: None, bar: None, horizontal: false });
+        assert_eq!(unless_running(|| "closed"), None);
+        assert!(control().take().is_some_and(|control| control.ending.is_none()), "the long screenshot was not told to end");
+        assert_eq!(unless_running(|| CONTROL.try_lock().is_err()), Some(true), "a long screenshot cannot start while the session is closed");
+    }
 }

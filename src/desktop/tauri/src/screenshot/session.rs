@@ -676,12 +676,19 @@ pub(crate) fn id() -> Option<u64> {
     session().as_ref().map(|session| session.id)
 }
 
-pub(super) fn is_meant(asked: Option<u64>, current: Option<u64>) -> bool {
-    asked.is_none() || asked == current
+fn take(id: u64) -> Option<Session> {
+    session().take_if(|session| session.id == id)
+}
+
+pub(super) fn end_unless_long(app: &AppHandle, id: u64) {
+    let closed = super::long::unless_running(|| take(id)).flatten();
+    if closed.is_some() {
+        finish(app, closed);
+    }
 }
 
 pub(crate) fn end_if(app: &AppHandle, id: u64) {
-    let closed = session().take_if(|session| session.id == id);
+    let closed = take(id);
     if closed.is_some() {
         finish(app, closed);
     }

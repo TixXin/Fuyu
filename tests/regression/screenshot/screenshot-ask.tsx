@@ -18,8 +18,10 @@ const HEIGHT = window.innerHeight;
 const word = (text: string, x: number) => ({ text, x, y: 50, width: 30, height: 14 });
 let words: unknown[] = [[word("Retry", 50), word("later", 90)], [word("错误", 50), word("代码", 80)]];
 const calls: string[] = [];
-mockIPC((command) => {
+const cancelled: unknown[] = [];
+mockIPC((command, payload) => {
   calls.push(command);
+  if (command === "screenshot_cancel") cancelled.push(payload);
   switch (command) {
     case "screenshot_session": return { id: 1, mode: "region", width: WIDTH, height: HEIGHT, underPointer: true };
     case "screenshot_frame": return new Uint8Array(WIDTH * HEIGHT * 4).map((_, index) => (index % 4 === 3 ? 255 : 128)).buffer;
@@ -124,6 +126,7 @@ async function runChecks() {
     check(!box() && askButton()?.getAttribute("aria-pressed") === "true", "这时没有输入框，按钮显示按下");
     await click(buttonNamed("去 AI 服务设置"));
     check(calls.includes("open_settings_window") && calls.includes("screenshot_cancel"), "「去 AI 服务设置」打开设置并结束截图");
+    check(JSON.stringify(cancelled) === JSON.stringify([{ session: 1 }]), "只结束这一次截图");
     check(JSON.parse(localStorage.getItem("fuyu-settings-focus") ?? "{}").section === "aiServices", "设置窗口打开在「AI 服务」页");
 
     status = { engine: "deepseek", ready: true, local: false, images: false };

@@ -226,7 +226,7 @@ export function ScreenshotToolbar({
         {qrOpen && qrCodes.length > 0 && <QrCodePanel codes={qrCodes} onCopy={onCopyText} onOpen={onOpenLink} />}
         {notice && <div className="screenshot-overlay__notice">{notice}</div>}
       </div>
-      {askable && asking && <ScreenshotAskPanel area={area} view={view} avoid={{ left, top: barTop, right: left + width, bottom: barTop + space }} picture={picture} selection={selection} items={annotations.items} onClose={() => setAsking(false)} />}
+      {askable && asking && <ScreenshotAskPanel area={area} view={view} avoid={{ left, top: barTop, right: left + width, bottom: barTop + space }} picture={picture} selection={selection} items={annotations.items} onClose={() => setAsking(false)} onEndScreenshot={onCancel} />}
     </>
   );
 }

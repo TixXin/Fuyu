@@ -129,7 +129,7 @@ export function finishScreenshot(selection: PixelRect, patch: ScreenshotPatch | 
   return invoke<string | null>("screenshot_finish", patch ? rawBytes(patch.image) : new Uint8Array(0), { headers });
 }
 
-export function cancelScreenshot(session?: number) {
+export function cancelScreenshot(session: number) {
   return invoke<void>("screenshot_cancel", { session });
 }
 

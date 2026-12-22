@@ -192,6 +192,19 @@ async function runChecks() {
     await newSession(6);
     await escape();
     check(cancels() === kept + 1 && lastPayload("screenshot_cancel") === JSON.stringify({ session: 6 }), "Quitting names the screenshot it closes");
+
+    await act(async () => { await emit("screenshot-ended"); });
+    await escape();
+    check(cancels() === kept + 1, "Once the screenshot is over, Esc cancels nothing");
+    await act(async () => { document.querySelector(".screenshot-overlay")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); });
+    check(cancels() === kept + 1, "…and neither does a right click");
+
+    await newSession(7);
+    await drag([40, 40], [300, 240]);
+    await until(() => tool("矩形（R）") !== null);
+    await act(async () => { tool("矩形（R）")!.click(); });
+    await escapeWhileAsking(false, () => drag([80, 80], [160, 160]));
+    check(cancels() === kept + 1 && prompted(), "A mark drawn while an Esc waits for its answer is not lost");
     await act(async () => { await emit("screenshot-ended"); });
 
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;

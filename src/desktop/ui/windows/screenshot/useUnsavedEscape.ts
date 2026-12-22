@@ -8,11 +8,11 @@ export function useUnsavedEscape(sessionId: number | undefined, longActive: bool
   const [asking, setAsking] = useState(false);
   const askedAtRef = useRef<number | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const nowRef = useRef({ sessionId, longActive });
+  const nowRef = useRef({ sessionId, longActive, unsaved });
 
   useLayoutEffect(() => {
-    nowRef.current = { sessionId, longActive };
-  }, [sessionId, longActive]);
+    nowRef.current = { sessionId, longActive, unsaved };
+  }, [sessionId, longActive, unsaved]);
 
   const clear = useCallback(() => {
     clearTimeout(timerRef.current);
@@ -59,7 +59,7 @@ export function useUnsavedEscape(sessionId: number | undefined, longActive: bool
       return true;
     }));
     if (nowRef.current.sessionId !== sessionId || nowRef.current.longActive) return false;
-    const step = escapeStep(anyUnsaved, event.repeat, askedAtRef.current, pressedAt);
+    const step = escapeStep(anyUnsaved || nowRef.current.unsaved, event.repeat, askedAtRef.current, pressedAt);
     if (step === "ask") ask();
     return step === "quit";
   }, [sessionId, unsaved, ask]);

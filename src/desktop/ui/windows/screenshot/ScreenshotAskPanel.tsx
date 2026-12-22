@@ -6,7 +6,6 @@ import { Markdown } from "../../components/markdown/Markdown";
 import { openAnswerLink } from "../../features/ask/api";
 import { todoFrom, type AskFailure, type AskTurn } from "../../features/ask/conversation";
 import { panelPlace, questionFor } from "../../features/screenshot/ask";
-import { cancelScreenshot } from "../../features/screenshot/api";
 import type { Annotation } from "../../features/screenshot/annotations";
 import type { PixelRect, Size } from "../../features/screenshot/selection";
 import { windowServices } from "../../features/plugin-kernel/services";
@@ -28,6 +27,7 @@ type PanelProps = {
   selection: PixelRect;
   items: readonly Annotation[];
   onClose: () => void;
+  onEndScreenshot: () => void;
 };
 
 export function ScreenshotAskPanel(props: PanelProps) {
@@ -68,26 +68,26 @@ function AskHead({ local, onClose }: { local: boolean | null; onClose: () => voi
   );
 }
 
-function FailureLine({ failure }: { failure: AskFailure }) {
+function FailureLine({ failure, onEndScreenshot }: { failure: AskFailure; onEndScreenshot: () => void }) {
   const t = useTranslation().screenshot.ask;
   const errorText = useErrorText();
   if (failure.kind === "notConfigured") {
     return (
       <div className="screenshot-ask__failure screenshot-ask__failure--setup" role="alert">
         <span>{t.notConfigured}</span>
-        <button type="button" className="screenshot-ask__link" onClick={() => { openSettingsWindow("aiServices"); void cancelScreenshot(); }}>{t.openSettings}</button>
+        <button type="button" className="screenshot-ask__link" onClick={() => { openSettingsWindow("aiServices"); onEndScreenshot(); }}>{t.openSettings}</button>
       </div>
     );
   }
   return <div className="screenshot-ask__failure" role="alert">{failure.kind === "aiOff" ? t.aiOff : errorText(failure.error)}</div>;
 }
 
-function StageView({ stage, allowImage, textOnly }: { stage: AskStage; allowImage: () => void; textOnly: () => void }) {
+function StageView({ stage, allowImage, textOnly, onEndScreenshot }: { stage: AskStage; allowImage: () => void; textOnly: () => void; onEndScreenshot: () => void }) {
   const all = useTranslation();
   const t = all.screenshot.ask;
   const errorText = useErrorText();
   if (stage.kind === "checking" || stage.kind === "reading") return <p className="screenshot-ask__status" role="status">{stage.kind === "checking" ? t.checking : t.reading}</p>;
-  if (stage.kind === "setup") return <FailureLine failure={stage.failure} />;
+  if (stage.kind === "setup") return <FailureLine failure={stage.failure} onEndScreenshot={onEndScreenshot} />;
   if (stage.kind === "nothing") return <p className="screenshot-ask__failure" role="alert">{t.nothing}</p>;
   if (stage.kind === "unreadable") return <p className="screenshot-ask__failure" role="alert">{`${t.unreadable}: ${errorText(stage.error)}`}</p>;
   if (stage.kind === "consent") {
@@ -107,13 +107,13 @@ function StageView({ stage, allowImage, textOnly }: { stage: AskStage; allowImag
   return <p className="screenshot-ask__source">{stage.source.kind === "image" ? t.sentImage : t.sentText(stage.source.text.length)}</p>;
 }
 
-function TurnView({ turn, last, onCopy, onTodo }: { turn: AskTurn; last: boolean; onCopy: (turn: AskTurn) => void; onTodo: (turn: AskTurn) => void }) {
+function TurnView({ turn, last, onCopy, onTodo, onEndScreenshot }: { turn: AskTurn; last: boolean; onEndScreenshot: () => void; onCopy: (turn: AskTurn) => void; onTodo: (turn: AskTurn) => void }) {
   const t = useTranslation().screenshot.ask;
   return (
     <div className="screenshot-ask__turn" data-state={turn.state}>
       <p className="screenshot-ask__question">{turn.question}</p>
       {turn.state === "failed" && turn.failure ? (
-        <FailureLine failure={turn.failure} />
+        <FailureLine failure={turn.failure} onEndScreenshot={onEndScreenshot} />
       ) : turn.answer ? (
         <div className="screenshot-ask__answer" aria-busy={turn.state === "asking"}>
           <Markdown text={turn.answer} onOpenLink={openAnswerLink} options={MARKDOWN_OPTIONS} />
@@ -137,7 +137,7 @@ function TurnView({ turn, last, onCopy, onTodo }: { turn: AskTurn; last: boolean
   );
 }
 
-function AskBody({ picture, selection, items, onClose }: PanelProps) {
+function AskBody({ picture, selection, items, onClose, onEndScreenshot }: PanelProps) {
   const t = useTranslation().screenshot.ask;
   const errorText = useErrorText();
   const { stage, turns, local, busy, ask, allowImage, textOnly } = useScreenshotAsk(picture, selection, items);
@@ -181,10 +181,10 @@ function AskBody({ picture, selection, items, onClose }: PanelProps) {
   return (
     <>
       <AskHead local={local} onClose={onClose} />
-      {turns.length === 0 && <StageView stage={stage} allowImage={allowImage} textOnly={textOnly} />}
+      {turns.length === 0 && <StageView stage={stage} allowImage={allowImage} textOnly={textOnly} onEndScreenshot={onEndScreenshot} />}
       {turns.length > 0 && (
         <div className="screenshot-ask__thread" ref={thread}>
-          {turns.map((turn, index) => <TurnView key={turn.id} turn={turn} last={index === turns.length - 1} onCopy={copy} onTodo={saveTodo} />)}
+          {turns.map((turn, index) => <TurnView key={turn.id} turn={turn} last={index === turns.length - 1} onCopy={copy} onTodo={saveTodo} onEndScreenshot={onEndScreenshot} />)}
         </div>
       )}
       {ready && turns.length === 0 && (

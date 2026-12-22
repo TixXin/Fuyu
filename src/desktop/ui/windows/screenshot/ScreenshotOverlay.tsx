@@ -143,9 +143,12 @@ export function ScreenshotOverlay() {
     else finish(autoAfter === "copy" ? "copy" : "save", autoAfter === "both");
   }, [quickMode, autoAfter, chosen, dragging, sessionId, finish]);
 
+  const cancel = useCallback(async () => {
+    if (sessionId !== undefined) await cancelScreenshot(sessionId);
+  }, [sessionId]);
   const { asking: askingToQuit, confirmQuit } = useUnsavedEscape(sessionId, long.active, items.length > 0 || annotations.drafting || annotations.editing !== null);
   const quitPrompt = askingToQuit && !leaving && !long.active;
-  useOverlayKeys({ annotations, select, chosen, color, confirmQuit, copy, finish, longActive: long.active, quickMode: quickMode ?? (autoAfter ? "copy" : null), ready, session, setSelection, setGif, setNotice, t });
+  useOverlayKeys({ annotations, cancel, select, chosen, color, confirmQuit, copy, finish, longActive: long.active, quickMode: quickMode ?? (autoAfter ? "copy" : null), ready, session, setSelection, setGif, setNotice, t });
 
   useEffect(() => {
     setNotice(null);
@@ -165,7 +168,8 @@ export function ScreenshotOverlay() {
     if (select.selected) select.clear();
     else if (annotations.tool) annotations.clearTool();
     else if (selection) setSelection(null);
-    else void cancelScreenshot(sessionId);
+    else if (long.active) long.end("cancel");
+    else void cancel();
   };
 
   const onWheel = (event: React.WheelEvent) => {
@@ -233,11 +237,11 @@ export function ScreenshotOverlay() {
       {long.mine && area && <LongShotBar area={area} view={view} long={long} />}
       {select.selected && !leaving && !long.active && select.selected !== editingItem && <AnnotationSelectionBox item={select.selected} scale={scale} showHandles={!select.dragging} />}
       {area && chosen && !dragging && !annotations.drafting && !select.dragging && !quick && !leaving && !long.active && (
-        <ScreenshotToolbar area={area} view={view} annotations={annotations} select={select} notice={notice} onCancel={() => void cancelScreenshot(sessionId).catch((error: unknown) => console.error("Failed to cancel screenshot", error))} onFinish={finish} onRedact={redact} inPlace={inPlace} qrCodes={qrCodes} sheetOpen={sheet.state === "open"} onSheet={sheet.toggle}
+        <ScreenshotToolbar area={area} view={view} annotations={annotations} select={select} notice={notice} onCancel={() => void cancel().catch((error: unknown) => console.error("Failed to cancel screenshot", error))} onFinish={finish} onRedact={redact} inPlace={inPlace} qrCodes={qrCodes} sheetOpen={sheet.state === "open"} onSheet={sheet.toggle}
           canWindowShadow={selectedWindow !== null} windowShadow={windowShadow} onToggleWindowShadow={() => setWindowShadow((value) => !value)} picture={canvasRef} selection={chosen}
           beautify={beautify} onBeautify={changeBeautify}
           onCopyText={(text) => void navigator.clipboard.writeText(text).then(() => setNotice(t.qr.copied)).catch((error: unknown) => setNotice(errorText(error)))}
-          onOpenLink={(url) => void openScreenshotLink(url).then(() => cancelScreenshot(sessionId)).catch((error: unknown) => setNotice(errorText(error)))} />
+          onOpenLink={(url) => void openScreenshotLink(url).then(cancel).catch((error: unknown) => setNotice(errorText(error)))} />
       )}
       {annotations.editing && (
         <AnnotationTextInput
