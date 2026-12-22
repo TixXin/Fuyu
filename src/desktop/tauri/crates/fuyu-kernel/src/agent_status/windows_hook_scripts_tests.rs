@@ -199,7 +199,7 @@ fn newer_pending_statuses_and_third_party_details_survive_older_writes() {
     });
     fs::write(&status, json!({ "codex": { "phase": "idle", "updatedAt": 5 }, "my-agent": other, "updatedAt": 7 }).to_string()).unwrap();
 
-    let future = super::snapshot::current_unix_millis() + 60_000;
+    let future = super::snapshot::current_unix_millis() + 3_600_000;
     let newer_codex = pending_dir.join(format!("codex-{future}-999.json"));
     fs::write(&newer_codex, json!({ "phase": "completed", "updatedAt": future }).to_string()).unwrap();
     fs::write(pending_dir.join("my-agent-30-888.json"), json!({ "phase": "completed", "updatedAt": 30 }).to_string()).unwrap();
