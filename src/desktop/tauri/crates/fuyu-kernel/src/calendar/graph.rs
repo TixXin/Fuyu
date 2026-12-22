@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{future::Future, time::Duration};
 
 use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, TimeZone, Utc};
 use reqwest::Url;
@@ -148,6 +148,10 @@ fn client() -> Result<reqwest::Client, UserError> {
         .map_err(|error| super::fetch::http_error(UserError::new("http.client", "Could not set up the connection."), error))
 }
 
+fn turned_away() -> UserError {
+    UserError::new("calendar.status", "The calendar answered 401.").arg("status", 401)
+}
+
 async fn get(client: &reqwest::Client, url: Url, token: &str, id: &str) -> Result<Value, UserError> {
     let response = client
         .get(url)
@@ -160,7 +164,7 @@ async fn get(client: &reqwest::Client, url: Url, token: &str, id: &str) -> Resul
     match response.status().as_u16() {
         401 => {
             graph_auth::forget_access(id);
-            return Err(UserError::new("calendar.status", "The calendar answered 401.").arg("status", 401));
+            return Err(turned_away());
         }
         403 => return Err(UserError::new("calendar.graphConsentRequired", "Microsoft did not allow reading this calendar; ask the organization's admin to approve it.")),
         429 => return Err(UserError::new("calendar.rateLimited", "The calendar service is rate-limiting requests; try again later.")),
@@ -205,10 +209,33 @@ pub async fn fetch(base: &str, token: &str, id: &str, from: DateTime<Utc>, to: D
 
 pub async fn read(source: &CalendarSource, secret: &str, from: DateTime<Utc>, to: DateTime<Utc>) -> Result<(Vec<CalendarEvent>, Vec<SubCalendar>), UserError> {
     let client_id = graph_auth::client_id().ok_or_else(graph_auth::not_configured)?;
-    let access = graph_auth::access_token(&source.id, secret, &client_id, graph_auth::post_form).await?;
-    if let Some(rotated) = access.rotated {
-        let id = source.id.clone();
-        let _ = tokio::task::spawn_blocking(move || super::sources::save_secret(&id, &graph_auth::secret_json(&rotated))).await;
+    read_from(GRAPH_BASE, &source.id, secret, &client_id, (from, to), graph_auth::post_form).await
+}
+
+pub(super) async fn read_from<P, F>(
+    base: &str,
+    id: &str,
+    secret: &str,
+    client_id: &str,
+    (from, to): (DateTime<Utc>, DateTime<Utc>),
+    mut post: P,
+) -> Result<(Vec<CalendarEvent>, Vec<SubCalendar>), UserError>
+where
+    P: FnMut(String, String) -> F,
+    F: Future<Output = Result<Value, UserError>>,
+{
+    let mut secret = secret.to_string();
+    let mut again = true;
+    loop {
+        let access = graph_auth::access_token(id, &secret, client_id, &mut post).await?;
+        if let Some(rotated) = access.rotated {
+            secret = graph_auth::secret_json(&rotated);
+            let (id, secret) = (id.to_string(), secret.clone());
+            let _ = tokio::task::spawn_blocking(move || super::sources::save_secret(&id, &secret)).await;
+        }
+        match fetch(base, &access.token, id, from, to).await {
+            Err(error) if again && error == turned_away() => again = false,
+            answer => return answer,
+        }
     }
-    fetch(GRAPH_BASE, &access.token, &source.id, from, to).await
 }

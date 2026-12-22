@@ -307,6 +307,49 @@ fn the_access_token_is_kept_in_memory_and_renewed_before_it_runs_out() {
 }
 
 #[test]
+fn a_token_that_ran_out_while_the_computer_slept_is_renewed() {
+    let secret = secret_json("refresh-1");
+    let start = 1_800_000_000_000;
+    let minute = 60_000;
+    let (mut post, _) = counted(vec![Ok(token_answer("before", None, 3600)), Ok(token_answer("after", None, 3600))]);
+    let mut token_at = |now_ms: i64| crate::claude_usage::block_on(access_token_at(now_ms, "mem-5", &secret, "cid", &mut post)).unwrap().token;
+    assert_eq!(token_at(start), "before");
+    assert_eq!(token_at(start + 50 * minute), "before");
+    assert_eq!(token_at(start + 8 * 60 * minute), "after");
+}
+
+fn bearer_server(accepted: &'static str) -> (String, Arc<std::sync::Mutex<Vec<String>>>) {
+    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let address = server.server_addr().to_ip().unwrap().to_string();
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let log = seen.clone();
+    std::thread::spawn(move || {
+        while let Ok(Some(request)) = server.recv_timeout(Duration::from_millis(1500)) {
+            let sent = request.headers().iter().find(|header| header.field.equiv("Authorization")).map(|header| header.value.to_string()).unwrap_or_default();
+            let status = if sent == format!("Bearer {accepted}") { 200 } else { 401 };
+            log.lock().unwrap().push(sent);
+            let _ = request.respond(tiny_http::Response::from_string(json!({ "value": [] }).to_string()).with_status_code(status));
+        }
+    });
+    (format!("http://{address}/v1.0"), seen)
+}
+
+#[test]
+fn a_refused_token_is_replaced_once_and_the_read_goes_on() {
+    let secret = secret_json("refresh-1");
+    let range = (Utc.with_ymd_and_hms(2026, 11, 1, 0, 0, 0).unwrap(), Utc.with_ymd_and_hms(2027, 1, 1, 0, 0, 0).unwrap());
+    for (id, accepted, read) in [("mem-6", "new", true), ("mem-7", "neither", false)] {
+        let (base, seen) = bearer_server(accepted);
+        let (mut post, bodies) = counted(vec![Ok(token_answer("old", None, 3600)), Ok(token_answer("new", None, 3600))]);
+        crate::claude_usage::block_on(access_token(id, &secret, "cid", &mut post)).unwrap();
+        let answer = crate::claude_usage::block_on(graph::read_from(&base, id, &secret, "cid", range, &mut post));
+        assert_eq!(answer.is_ok(), read, "{id}");
+        assert_eq!(*seen.lock().unwrap(), ["Bearer old", "Bearer new"], "{id}");
+        assert_eq!(bodies.lock().unwrap().len(), 2, "{id}");
+    }
+}
+
+#[test]
 fn a_revoked_sign_in_asks_for_a_new_login_and_forgets_the_old_token() {
     let secret = secret_json("refresh-1");
     let (post, _) = counted(vec![Ok(token_answer("fine", None, 3600))]);
