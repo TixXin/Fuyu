@@ -1,5 +1,5 @@
 import type { Context } from "@fuyu/plugin-base";
-import { useSyncExternalStore, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type InputHTMLAttributes, type ReactNode } from "react";
 import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
 import {
   CURRENCY_SYMBOLS,
@@ -77,6 +77,26 @@ function Flag({
   );
 }
 
+type DraftInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "onBlur"> & {
+  value: string | number;
+  onCommit: (next: string) => void;
+};
+
+function DraftInput({ value, onCommit, ...rest }: DraftInputProps) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <input
+      {...rest}
+      value={draft ?? value}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        if (e.target.value !== "") onCommit(e.target.value);
+      }}
+      onBlur={() => setDraft(null)}
+    />
+  );
+}
+
 export default function apply(ctx: Context) {
   bindLocale(ctx);
 
@@ -99,22 +119,22 @@ export default function apply(ctx: Context) {
         <Group title={text.scheduleGroup}>
           <div className="fuyu-offwork-set__row">
             <label className="fuyu-offwork-set__label" htmlFor="ow-start">{text.workStart}</label>
-            <input
+            <DraftInput
               id="ow-start"
               className="fuyu-offwork-set__input"
               type="time"
               value={settings.workStart}
-              onChange={(e) => patch({ workStart: e.target.value })}
+              onCommit={(next) => patch({ workStart: next })}
             />
           </div>
           <div className="fuyu-offwork-set__row">
             <label className="fuyu-offwork-set__label" htmlFor="ow-end">{text.workEnd}</label>
-            <input
+            <DraftInput
               id="ow-end"
               className="fuyu-offwork-set__input"
               type="time"
               value={settings.workEnd}
-              onChange={(e) => patch({ workEnd: e.target.value })}
+              onCommit={(next) => patch({ workEnd: next })}
             />
           </div>
           <Flag checked={settings.lunchEnabled} label={text.lunchEnabled} onChange={(lunchEnabled) => patch({ lunchEnabled })} />
@@ -122,22 +142,22 @@ export default function apply(ctx: Context) {
             <>
               <div className="fuyu-offwork-set__row">
                 <label className="fuyu-offwork-set__label" htmlFor="ow-lunch-start">{text.lunchStart}</label>
-                <input
+                <DraftInput
                   id="ow-lunch-start"
                   className="fuyu-offwork-set__input"
                   type="time"
                   value={settings.lunchStart}
-                  onChange={(e) => patch({ lunchStart: e.target.value })}
+                  onCommit={(next) => patch({ lunchStart: next })}
                 />
               </div>
               <div className="fuyu-offwork-set__row">
                 <label className="fuyu-offwork-set__label" htmlFor="ow-lunch-end">{text.lunchEnd}</label>
-                <input
+                <DraftInput
                   id="ow-lunch-end"
                   className="fuyu-offwork-set__input"
                   type="time"
                   value={settings.lunchEnd}
-                  onChange={(e) => patch({ lunchEnd: e.target.value })}
+                  onCommit={(next) => patch({ lunchEnd: next })}
                 />
               </div>
               <Flag
@@ -167,12 +187,12 @@ export default function apply(ctx: Context) {
             <>
               <div className="fuyu-offwork-set__row">
                 <label className="fuyu-offwork-set__label" htmlFor="ow-anchor">{text.bigWeekAnchor}</label>
-                <input
+                <DraftInput
                   id="ow-anchor"
                   className="fuyu-offwork-set__input"
                   type="date"
                   value={settings.bigWeekAnchor}
-                  onChange={(e) => patch({ bigWeekAnchor: e.target.value })}
+                  onCommit={(next) => patch({ bigWeekAnchor: next })}
                 />
               </div>
               <p className="fuyu-offwork-set__hint">{text.bigWeekAnchorHint}</p>
@@ -202,14 +222,14 @@ export default function apply(ctx: Context) {
             <>
               <div className="fuyu-offwork-set__row">
                 <label className="fuyu-offwork-set__label" htmlFor="ow-payday">{text.paydayDay}</label>
-                <input
+                <DraftInput
                   id="ow-payday"
                   className="fuyu-offwork-set__input fuyu-offwork-set__input--num"
                   type="number"
                   min={1}
                   max={31}
                   value={settings.paydayDay}
-                  onChange={(e) => patch({ paydayDay: Number(e.target.value) })}
+                  onCommit={(next) => patch({ paydayDay: Number(next) })}
                 />
               </div>
               <div className="fuyu-offwork-set__row">
@@ -232,14 +252,14 @@ export default function apply(ctx: Context) {
             <>
               <div className="fuyu-offwork-set__row">
                 <label className="fuyu-offwork-set__label" htmlFor="ow-salary">{text.monthlySalary}</label>
-                <input
+                <DraftInput
                   id="ow-salary"
                   className="fuyu-offwork-set__input fuyu-offwork-set__input--num"
                   type="number"
                   min={0}
                   step={100}
                   value={settings.monthlySalary}
-                  onChange={(e) => patch({ monthlySalary: Number(e.target.value) })}
+                  onCommit={(next) => patch({ monthlySalary: Number(next) })}
                 />
               </div>
               <div className="fuyu-offwork-set__row">
