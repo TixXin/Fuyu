@@ -53,7 +53,7 @@ export function CalcPanel({ api, host }: { api: PrefsApi; host: Context["host"] 
     if (value === null || !Number.isFinite(value)) return;
     const plain = formatPlain(value, digits);
     if (plain === expr.trim()) return;
-    api.update({ history: pushHistory(history, `${expr.trim()} = ${plain}`), fields: { "calc.expr": plain, "calc.ans": plain } });
+    api.update({ history: pushHistory(history, `${expr.trim()} = ${plain}`), fields: { "calc.expr": plain, "calc.ans": String(value) } });
     setCursor(-1);
   };
 
