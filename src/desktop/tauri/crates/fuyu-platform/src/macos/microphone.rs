@@ -1,4 +1,5 @@
 use std::{
+    panic::AssertUnwindSafe,
     ptr::NonNull,
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -10,17 +11,24 @@ use std::{
 
 use block2::RcBlock;
 use objc2::{
+    exception::catch,
     rc::Retained,
     runtime::{AnyClass, AnyObject, Bool},
 };
 use objc2_avf_audio::{
     AVAudioApplication, AVAudioApplicationRecordPermission, AVAudioEngine,
-    AVAudioEngineConfigurationChangeNotification, AVAudioPCMBuffer, AVAudioTime,
+    AVAudioEngineConfigurationChangeNotification, AVAudioInputNode, AVAudioPCMBuffer, AVAudioTime,
 };
+
+use crate::{
+    microphone_recovery::{keep_listening, Flow, Source},
+    sample_rate::RateMatcher,
+};
+
+use super::audio_devices::{default_input_uid, has_input};
 
 const TAP_FRAMES: u32 = 4096;
 const ASK_TIMEOUT: Duration = Duration::from_secs(120);
-const STOP_POLL: Duration = Duration::from_millis(40);
 
 pub enum MicrophoneError {
     Denied,
@@ -63,40 +71,117 @@ fn first_channel(buffer: NonNull<AVAudioPCMBuffer>) -> Option<Vec<f32>> {
     Some(unsafe { std::slice::from_raw_parts(first.as_ptr(), frames) }.to_vec())
 }
 
+type Sink<F> = Arc<Mutex<Option<F>>>;
+
+struct Listening {
+    engine: Retained<AVAudioEngine>,
+    input: Retained<AVAudioInputNode>,
+    changed: Arc<AtomicBool>,
+    heard: Arc<AtomicBool>,
+    _observer: Option<ConfigObserver>,
+}
+
+impl Listening {
+    fn open<F>(sink: &Sink<F>, wanted_rate: Option<f64>) -> Result<(Self, f64), String>
+    where
+        F: FnMut(&[f32]) + Send + 'static,
+    {
+        match catch(AssertUnwindSafe(|| Self::open_unguarded(sink, wanted_rate))) {
+            Ok(opened) => opened,
+            Err(exception) => Err(exception.map_or_else(|| "The audio engine failed.".to_string(), |exception| exception.to_string())),
+        }
+    }
+
+    fn open_unguarded<F>(sink: &Sink<F>, wanted_rate: Option<f64>) -> Result<(Self, f64), String>
+    where
+        F: FnMut(&[f32]) + Send + 'static,
+    {
+        let engine = unsafe { AVAudioEngine::new() };
+        let input = unsafe { engine.inputNode() };
+        let format = unsafe { input.outputFormatForBus(0) };
+        let rate = unsafe { format.sampleRate() };
+        if !(rate.is_finite() && rate >= 1.0) || unsafe { format.channelCount() } == 0 {
+            return Err("No microphone is available.".to_string());
+        }
+        let wanted_rate = wanted_rate.unwrap_or_else(|| rate.round());
+        let changed = Arc::new(AtomicBool::new(false));
+        let heard = Arc::new(AtomicBool::new(false));
+        let observer = observe_config_change(&engine, Arc::clone(&changed));
+        let listening = Self { engine, input, changed, heard: Arc::clone(&heard), _observer: observer };
+        let sink = Arc::clone(sink);
+        let matcher = Mutex::new(RateMatcher::new(rate.round(), wanted_rate));
+        let tap = RcBlock::new(move |buffer: NonNull<AVAudioPCMBuffer>, _when: NonNull<AVAudioTime>| {
+            let Some(samples) = first_channel(buffer) else { return };
+            heard.store(true, Ordering::SeqCst);
+            let samples = matcher.lock().unwrap_or_else(PoisonError::into_inner).push(&samples);
+            if let Some(on_samples) = sink.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
+                on_samples(&samples);
+            }
+        });
+        unsafe { listening.input.installTapOnBus_bufferSize_format_block(0, TAP_FRAMES, Some(&format), RcBlock::as_ptr(&tap)) };
+        unsafe { listening.engine.startAndReturnError() }.map_err(|error| error.localizedDescription().to_string())?;
+        Ok((listening, wanted_rate))
+    }
+}
+
+impl Drop for Listening {
+    fn drop(&mut self) {
+        let _ = catch(AssertUnwindSafe(|| unsafe {
+            self.input.removeTapOnBus(0);
+            self.engine.stop();
+        }));
+    }
+}
+
+struct MacSource<F> {
+    listening: Option<Listening>,
+    device: Option<String>,
+    rate: f64,
+    sink: Sink<F>,
+}
+
+impl<F> Source for MacSource<F>
+where
+    F: FnMut(&[f32]) + Send + 'static,
+{
+    fn flow(&self) -> Flow {
+        match &self.listening {
+            Some(listening) if !listening.changed.load(Ordering::SeqCst) && unsafe { listening.engine.isRunning() } => {
+                if listening.heard.load(Ordering::SeqCst) {
+                    Flow::Hearing
+                } else {
+                    Flow::Silent
+                }
+            }
+            _ => Flow::Stopped,
+        }
+    }
+
+    fn device_present(&self) -> bool {
+        self.device.as_deref().is_none_or(has_input)
+    }
+
+    fn restart(&mut self) {
+        self.listening = None;
+        self.listening = Listening::open(&self.sink, Some(self.rate)).ok().map(|(listening, _)| listening);
+    }
+}
+
 fn run<F>(on_samples: F, stop: &AtomicBool, ready: &mpsc::Sender<Result<u32, MicrophoneError>>)
 where
     F: FnMut(&[f32]) + Send + 'static,
 {
-    let engine = unsafe { AVAudioEngine::new() };
-    let input = unsafe { engine.inputNode() };
-    let format = unsafe { input.outputFormatForBus(0) };
-    let rate = unsafe { format.sampleRate() };
-    if !(rate.is_finite() && rate >= 1.0) || unsafe { format.channelCount() } == 0 {
-        let _ = ready.send(Err(MicrophoneError::Failed("No microphone is available.".to_string())));
-        return;
-    }
+    let device = default_input_uid();
     let sink = Arc::new(Mutex::new(Some(on_samples)));
-    let tap_sink = Arc::clone(&sink);
-    let tap = RcBlock::new(move |buffer: NonNull<AVAudioPCMBuffer>, _when: NonNull<AVAudioTime>| {
-        if let (Some(samples), Ok(mut sink)) = (first_channel(buffer), tap_sink.lock()) {
-            if let Some(on_samples) = sink.as_mut() {
-                on_samples(&samples);
-            }
+    match Listening::open(&sink, None) {
+        Ok((listening, rate)) => {
+            let _ = ready.send(Ok(rate as u32));
+            let mut source = MacSource { listening: Some(listening), device, rate, sink: Arc::clone(&sink) };
+            keep_listening(stop, &mut source);
         }
-    });
-    unsafe { input.installTapOnBus_bufferSize_format_block(0, TAP_FRAMES, Some(&format), RcBlock::as_ptr(&tap)) };
-    let changed = Arc::new(AtomicBool::new(false));
-    let _observer = observe_config_change(&engine, Arc::clone(&changed));
-    if let Err(error) = unsafe { engine.startAndReturnError() } {
-        unsafe { input.removeTapOnBus(0) };
-        let _ = ready.send(Err(MicrophoneError::Failed(error.localizedDescription().to_string())));
-        return;
-    }
-    let _ = ready.send(Ok(rate.round() as u32));
-    wait_while_running(stop, &changed, || unsafe { engine.isRunning() });
-    unsafe {
-        input.removeTapOnBus(0);
-        engine.stop();
+        Err(error) => {
+            let _ = ready.send(Err(MicrophoneError::Failed(error)));
+        }
     }
     let finished = sink.lock().unwrap_or_else(PoisonError::into_inner).take();
     drop(finished);
@@ -133,12 +218,6 @@ fn observe_config_change(engine: &AVAudioEngine, changed: Arc<AtomicBool>) -> Op
         ]
     };
     Some(ConfigObserver { center, observer: observer? })
-}
-
-fn wait_while_running(stop: &AtomicBool, changed: &AtomicBool, is_running: impl Fn() -> bool) {
-    while !stop.load(Ordering::SeqCst) && !changed.load(Ordering::SeqCst) && is_running() {
-        std::thread::sleep(STOP_POLL);
-    }
 }
 
 impl Microphone {
@@ -179,12 +258,9 @@ impl Drop for Microphone {
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        sync::{
-            atomic::{AtomicBool, Ordering},
-            Arc,
-        },
-        time::Duration,
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
     };
 
     use objc2::{
@@ -193,7 +269,7 @@ mod tests {
     };
     use objc2_avf_audio::{AVAudioEngine, AVAudioEngineConfigurationChangeNotification};
 
-    use super::{observe_config_change, wait_while_running};
+    use super::observe_config_change;
 
     fn post_config_change(engine: &AVAudioEngine) {
         let cls = AnyClass::get(c"NSNotificationCenter").unwrap();
@@ -217,36 +293,5 @@ mod tests {
         changed.store(false, Ordering::SeqCst);
         post_config_change(&engine);
         assert!(!changed.load(Ordering::SeqCst));
-    }
-
-    #[test]
-    fn waiting_exits_when_the_engine_stops_or_reconfigures() {
-        for by_config in [false, true] {
-            let stop = Arc::new(AtomicBool::new(false));
-            let changed = Arc::new(AtomicBool::new(false));
-            let running = Arc::new(AtomicBool::new(true));
-            let timed_out = Arc::new(AtomicBool::new(false));
-            let stop_guard = Arc::clone(&stop);
-            let changed_trigger = Arc::clone(&changed);
-            let running_trigger = Arc::clone(&running);
-            let timed_out_flag = Arc::clone(&timed_out);
-            let driver = std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_millis(30));
-                if by_config {
-                    changed_trigger.store(true, Ordering::SeqCst);
-                } else {
-                    running_trigger.store(false, Ordering::SeqCst);
-                }
-                std::thread::sleep(Duration::from_millis(200));
-                if !stop_guard.load(Ordering::SeqCst) {
-                    timed_out_flag.store(true, Ordering::SeqCst);
-                    stop_guard.store(true, Ordering::SeqCst);
-                }
-            });
-            wait_while_running(&stop, &changed, || running.load(Ordering::SeqCst));
-            stop.store(true, Ordering::SeqCst);
-            driver.join().unwrap();
-            assert!(!timed_out.load(Ordering::SeqCst), "wait loop stuck (by_config={by_config})");
-        }
     }
 }
