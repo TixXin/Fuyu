@@ -28,8 +28,8 @@ function idOf(params, method) {
 
 export function apply(ctx) {
   const logger = ctx.logger("actions");
-  const store = createActionStore(ctx.dataDir);
-  const state = createStateCache(store);
+  const store = createActionStore(ctx.dataDir, { log: (message) => logger.warn(message) });
+  const state = createStateCache(store, { setTimer: (callback, ms) => ctx.setTimeout(callback, ms), onLate: (saved) => adoptLate(saved) });
   const services = {
     clipboard: ctx.services.get(clipboardV1),
     todos: ctx.services.get(todosV1),
@@ -165,9 +165,7 @@ export function apply(ctx) {
     const removed = await store.remove(id);
     unregister(id);
     records.delete(id);
-    delete disabled[id];
-    delete imported[id];
-    delete revoked[id];
+    for (const marks of [disabled, imported, revoked]) delete marks[id];
     ownership.forget(id);
     if (record) await secrets.clear(id, record.summary.secrets);
     await scheduler.removeByAction(id);
@@ -194,6 +192,19 @@ export function apply(ctx) {
   });
   ctx.effect(() => () => scheduler.stop(), "actions.schedules");
 
+  const adopt = (saved) => {
+    disabled = { ...(saved?.disabled ?? {}) };
+    imported = { ...(saved?.imported ?? {}) };
+    revoked = { ...(saved?.revoked ?? {}) };
+    ownership.load(saved);
+  };
+  const adoptLate = (saved) => {
+    adopt(saved);
+    for (const record of [...records.values()]) register({ ...recordOf(record), missing: record.missing });
+    scheduler.resync();
+    changed([...records.keys()]);
+  };
+
   let unreadable = null;
   const loaded = (async () => {
     await store.pruneTemps().catch(() => undefined);
@@ -203,11 +214,7 @@ export function apply(ctx) {
       return { actions: [], broken: [] };
     });
     broken = read.broken;
-    const saved = await state.read().catch(() => null);
-    disabled = { ...(saved?.disabled ?? {}) };
-    imported = { ...(saved?.imported ?? {}) };
-    revoked = { ...(saved?.revoked ?? {}) };
-    ownership.load(saved);
+    adopt(await state.read().catch(() => null));
     for (const found of read.actions) register(recordOf(found));
     if (broken.length > 0) logger.warn(`${broken.length} action file(s) in ${store.dir} are not valid and were left out`);
     await refreshMissing().catch(() => undefined);
@@ -254,6 +261,7 @@ export function apply(ctx) {
       const { from, plugin } = saveFromFor(params, caller);
       if (from !== undefined && !SAVE_SOURCES.includes(from)) throw actionError("bad-params", `actions/v1.save takes from: ${SAVE_SOURCES.join(", ")}`);
       return ownership.exclusive(async () => {
+        await state.read();
         ownership.assertMayChange(params.doc.id, plugin);
         const before = typeof params.doc.id === "string" ? records.get(params.doc.id)?.doc : undefined;
         const saved = await store.save(params.doc);
@@ -274,6 +282,7 @@ export function apply(ctx) {
       return ownership.exclusive(async () => {
         const plugin = ownedCallerOf("remove", caller);
         if (plugin !== null && !records.has(id)) throw actionError("not-found", `there is no action ${id}`);
+        await state.read();
         ownership.assertMayChange(id, plugin);
         const removed = await removeAction(id);
         if (removed) changed([id]);
@@ -362,6 +371,7 @@ export function apply(ctx) {
     list: async () => {
       await loaded;
       if (unreadable) throw unreadable;
+      await state.read();
       return {
         docs: [...records.values()].map((record) => record.doc),
         unknown: new Set(broken.map((item) => item.id).filter((id) => typeof id === "string")),

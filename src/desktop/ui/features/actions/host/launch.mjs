@@ -114,10 +114,32 @@ export function createLauncher({ records, steps, secrets, state, authorOf = () =
   return { launch, cancel, cancelAll, running: () => runs.size };
 }
 
-export function createStateCache(store) {
+export const STATE_RETRY_MS = 60_000;
+
+export function createStateCache(store, { setTimer = setTimeout, onLate = () => {} } = {}) {
   let cached = null;
+  let failure = null;
   let chain = Promise.resolve();
-  const read = async () => (cached ??= await store.readState());
+  const retryLater = () => void setTimer(async () => {
+    try {
+      const saved = await store.readState();
+      onLate(saved);
+      cached = saved;
+      failure = null;
+    } catch {
+      retryLater();
+    }
+  }, STATE_RETRY_MS);
+  const read = async () => {
+    if (failure) throw failure;
+    try {
+      return (cached ??= await store.readState());
+    } catch (error) {
+      if (!failure) retryLater();
+      failure = error;
+      throw error;
+    }
+  };
   const update = (change) => {
     const step = chain.catch(() => undefined).then(async () => {
       const next = structuredClone(await read());
