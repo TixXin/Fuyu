@@ -62,6 +62,8 @@ mod taskbar_drag;
 pub(crate) mod top_edge;
 #[cfg(any(windows, test))]
 pub(crate) mod topmost_guard;
+#[cfg(windows)]
+pub(crate) mod visibility_watch;
 mod watch;
 
 #[cfg(test)]

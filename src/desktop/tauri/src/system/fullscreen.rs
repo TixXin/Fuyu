@@ -93,7 +93,15 @@ fn read(app: &AppHandle, cached: &mut Option<(u64, windows::Win32::Foundation::H
             win32::window::fullscreen_shares_monitor(front, island, own_process)
         })
     };
-    ForegroundFullscreen { active, on_island_monitor }
+    let state = ForegroundFullscreen { active, on_island_monitor };
+    let signs = island::visibility_watch::FullscreenSigns {
+        active,
+        covers_island: state.covers_island(),
+        shell,
+        window,
+    };
+    island::visibility_watch::note_fullscreen(app, signs, front);
+    state
 }
 
 #[cfg(windows)]
@@ -246,7 +254,10 @@ fn run_app_watcher(app: AppHandle, generation: u64) {
         }
         super::foreground_app::poll(&app);
         #[cfg(windows)]
-        island::topmost_guard::check(&app, next.covers_island());
+        {
+            island::topmost_guard::check(&app, next.covers_island());
+            island::visibility_watch::check(&app);
+        }
     });
 }
 
