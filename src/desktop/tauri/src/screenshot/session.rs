@@ -409,8 +409,7 @@ fn place_windows(app: &AppHandle, monitors: &[Monitor]) -> Result<(), String> {
         let (name, wanted) = (label(index), placement(monitor));
         rebuild_if_moved(app, &name, wanted);
         let window = overlay_window(app, &name, monitor)?;
-        screen::set_window_size(&window, screen::monitor_size(monitor))?;
-        screen::set_window_position(&window, screen::monitor_origin(monitor))?;
+        super::pin::set_frame(&window, (wanted.0, wanted.1, wanted.2, wanted.3))?;
         let mut placed = placed();
         placed.retain(|(placed_name, _)| placed_name != &name);
         placed.push((name, wanted));

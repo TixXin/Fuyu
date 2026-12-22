@@ -24,6 +24,7 @@ mod pin;
 pub(crate) mod pin_commands;
 #[cfg(target_os = "macos")]
 mod pin_focus;
+mod pin_frame;
 mod pin_store;
 mod preferences;
 pub(crate) mod qr;
