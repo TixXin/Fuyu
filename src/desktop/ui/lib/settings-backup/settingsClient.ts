@@ -1,7 +1,7 @@
 import { isBackupKey, type BackupKey } from "./backup.ts";
 import { ROLLBACK_HOLD_KEY, settingsHeld } from "./rollbackHold.ts";
 import { mergeFields, sameSetting, unsavedChanges, type SettingChange } from "./settingsChanges.ts";
-import { currentKeys, fileKeys, fingerprint, settingsToApply, type SettingsKeys } from "./settingsFile.ts";
+import { currentKeys, fileKeys, fingerprint, settingsToApply, syncedKeys, syncedKeysText, type SettingsKeys } from "./settingsFile.ts";
 
 export const SAVE_DELAY_MS = 300;
 export const RETRY_DELAYS_MS = [2_000, 10_000, 60_000] as const;
@@ -16,7 +16,8 @@ export type SettingsClientOptions = {
   save: (changes: SettingChange[], complete: boolean) => Promise<SettingsKeys | null>;
   keepOriginal: () => Promise<void>;
   readSynced: () => string | null;
-  saveSynced: (print: string) => void;
+  readSyncedKeys: () => string | null;
+  saveSynced: (print: string, keys: string) => void;
   setTimer?: (callback: () => void, ms: number) => Timer;
   clearTimer?: (id: Timer) => void;
 };
@@ -90,7 +91,7 @@ export function createSettingsClient(options: SettingsClientOptions) {
       }
     }
     apply(updates);
-    if (pending.size === 0 && unsavedChanges(currentKeys(options.read), file).length === 0) options.saveSynced(fingerprint(file));
+    if (pending.size === 0 && unsavedChanges(currentKeys(options.read), file).length === 0) options.saveSynced(fingerprint(file), syncedKeysText(file));
   };
 
   const submit = async (changes: SettingChange[], complete: boolean) => {
@@ -115,14 +116,19 @@ export function createSettingsClient(options: SettingsClientOptions) {
       await submit(unsavedChanges(currentKeys(options.read), {}), true);
       return;
     }
-    const newer = fileWins ? file : settingsToApply(file, options.readSynced());
+    const synced = options.readSynced();
+    const newer = fileWins ? file : settingsToApply(file, synced);
     if (newer) {
+      const inFileBefore = syncedKeys(options.readSyncedKeys(), synced);
       const updates = new Map<BackupKey, string | null>();
       for (const [name, value] of Object.entries(newer)) {
         const key = name as BackupKey;
         const own = pending.get(key);
         const next = own ? (own.after === null ? null : (mergeFields(value, own.before, own.after) ?? own.after)) : value;
         if (options.read(key) !== next) updates.set(key, next);
+      }
+      for (const { key, before } of unsavedChanges(currentKeys(options.read), file)) {
+        if (before === null && inFileBefore.has(key) && !pending.has(key)) updates.set(key, null);
       }
       apply(updates);
     }

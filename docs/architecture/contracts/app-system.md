@@ -36,7 +36,7 @@ last_reviewed: 2026-12-08
   - 合并：内核拿 `before` 和 `after` 的差别改文件里的当前值。对象按第一层字段合并；每项都有不重复 `id` 的列表（预设、动作、插件名单、待办项目）按 `id` 逐条合并；其他值整个替换。两处改同一项，后到的算数。只收同步白名单里的键；文件里不认识的键原样留着。
   - 文件不在或坏了：`complete` 为 `false` 时不写，返回 `keys: null`，页面再带上全部设置、`complete: true` 重来一次。坏文件先复制成 `settings.json.damaged`。
   - 升级留底：内核第一次写之前，把 `settings.json` 逐字节复制到 `settings-before-kernel/settings.json`，页面把全部 `fuyu-*` 键存成同目录的 `local-storage.json`，各只留第一份。留底失败就不写文件，也不改 localStorage，之后重试。
-  - 页面：自己改的键过 300 毫秒合成一次交给内核。窗口打开时先读文件，指纹和 `fuyu-settings-file-synced` 不同就用文件里的值，相同就把还没交出去的改动补交。`localStorage` 里有 `fuyu-rollback-started` 时不提交也不写回，它被删掉后以文件为准重新对一遍（2026-12-22 起）。
+  - 页面：自己改的键过 300 毫秒合成一次交给内核。窗口打开时先读文件，指纹和 `fuyu-settings-file-synced` 不同就用文件里的值，相同就把还没交出去的改动补交。指纹不同、而 localStorage 里的某个键文件里没有时：`fuyu-settings-file-synced-keys` 记着上次文件里有它，就是别的设备恢复了默认，页面也删掉；没记着就是本机刚加的，补交。`localStorage` 里有 `fuyu-rollback-started` 时不提交也不写回，它被删掉后以文件为准重新对一遍（2026-12-22 起）。
   - 内置插件的开关（`SETTINGS_SWITCH_PLUGINS`、消息三个来源、语音输入）：写文件时以 `plugins.yml` 的当前状态为准，开关一变文件就跟着变；别的设备同步来的开关由内核直接应用。
   - 事件 `settings-sync-applied`（数据不变）：岛开着发给岛，没有岛依次发给设置、翻译、引导窗口中第一个开着的；都没开就不发，下一个打开的窗口从文件里读到新值。
   - 界面语言：`set_tray_language` 的名字和参数不变，另外把语言记进应用数据目录的 `ui-language.json`（`{ version: 1, locale }`）。启动时 `settings.json` 里有 `fuyu-locale` 用它，没有就用这份，再没有是中文。
