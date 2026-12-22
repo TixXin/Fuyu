@@ -113,7 +113,7 @@ if (query.get("skin") === "onyx") {
   if (page) openRequestedPage();
 } else {
   try {
-    await act(async () => { mount(); });
+    await act(async () => { await import("../../../src/desktop/ui/features/agent-status/AgentRemoteHostsSettings"); mount(); });
     await unfoldSettingsSidebar();
     check(categories().length > 0, "The sidebar lists the settings pages");
 
