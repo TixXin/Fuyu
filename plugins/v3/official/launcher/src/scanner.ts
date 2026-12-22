@@ -2,7 +2,7 @@
 import { spawn, type SpawnOptions } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, dirname, join, posix, sep, win32 } from "node:path";
+import { delimiter, dirname, join, normalize, posix, sep, win32 } from "node:path";
 import type { AppEntry } from "./model.ts";
 
 export const MAX_SCANNED_APPS = 500;
@@ -57,10 +57,10 @@ export function extensionsForPlatform(platform: string = process.platform, extra
 
 // eslint-disable-next-line fuyu/review-sensitive -- expands ~ in the app folders the user adds
 export function expandHome(dir: string, home: string = homedir()): string {
-  const trimmed = dir.trim();
+  const trimmed = dir.trim().replace(/^"(.*)"$/, "$1").trim();
   if (trimmed === "~") return home;
   if (trimmed.startsWith("~/") || trimmed.startsWith("~\\")) return join(home, trimmed.slice(2));
-  return trimmed;
+  return /^(?:[a-z]:|\\\\|\/\/)/i.test(trimmed) ? normalize(trimmed) : trimmed;
 }
 
 function folderLabel(fullPath: string, rootDir: string): string {

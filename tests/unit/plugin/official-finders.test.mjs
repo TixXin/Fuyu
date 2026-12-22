@@ -6,7 +6,7 @@ import { after, test } from "node:test";
 import { enterTarget } from "../../../plugins/v3/official/file-search/src/model.ts";
 import { scanRecentFiles } from "../../../plugins/v3/official/file-search/src/recent.ts";
 import { apply as applyIssues } from "../../../plugins/v3/official/github-issues/src/host.ts";
-import { scanApplications } from "../../../plugins/v3/official/launcher/src/scanner.ts";
+import { expandHome, scanApplications } from "../../../plugins/v3/official/launcher/src/scanner.ts";
 import { runOfficialHost } from "./officialHostHarness.mjs";
 
 const scratch = mkdtempSync(join(tmpdir(), "fuyu-finders-"));
@@ -52,6 +52,14 @@ test("launcher: same-name apps in two extra folders are both listed", () => {
   app(one, "Tool");
   app(two, "Tool");
   assert.equal(scanApplications([], "win32", [one, two]).length, 2);
+});
+
+test("launcher: a pasted folder path works with quotes and forward slashes", () => {
+  assert.equal(expandHome('"C:\\My Tools"', "/home/u"), "C:\\My Tools");
+  if (process.platform !== "win32") return;
+  const root = folder("slashes");
+  app(folder("slashes", "Sub"), "Tool");
+  assert.equal(scanApplications([], "win32", [expandHome(root.replaceAll("\\", "/"))])[0].folder, "Sub");
 });
 
 const issue = (number, extra = {}) => ({ number, title: `Issue ${number}`, html_url: `https://github.com/a/b/issues/${number}`, updated_at: "2026-11-16T10:00:00Z", comments: 0, user: { login: "x" }, ...extra });
