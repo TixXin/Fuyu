@@ -137,7 +137,7 @@ fn canvas_labels_urls_and_macos_desktop_level_are_well_formed() {
         canvas_url_for_monitor("-1920,0:1920x1080"),
         "index.html?window=desktop-widgets&monitor=-1920%2C0%3A1920x1080"
     );
-    assert_eq!(desktop_window_level(-2_147_483_623), -2_147_483_622);
+    assert_eq!(desktop_window_level(-2_147_483_603), -2_147_483_602);
 }
 
 #[test]

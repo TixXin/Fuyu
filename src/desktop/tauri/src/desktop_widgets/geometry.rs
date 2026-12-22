@@ -132,8 +132,8 @@ pub(crate) fn canvas_url_for_monitor(monitor_key: &str) -> String {
 }
 
 #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
-pub(crate) fn desktop_window_level(desktop_base_level: i32) -> i64 {
-    i64::from(desktop_base_level) + 1
+pub(crate) fn desktop_window_level(desktop_icon_level: i32) -> i64 {
+    i64::from(desktop_icon_level) + 1
 }
 
 pub(crate) fn point_in_widget_rects(
