@@ -25,6 +25,7 @@ test("nothing happens without a hold, when not tucked, or with idle tucking off"
 test("re-tucking after a peek keeps the original source", () => {
   assert.equal(replay("idleTuck", "endPeek"), "idle");
   assert.equal(replay("minimizeToEdge", "endPeek"), "manual");
+  assert.equal(replay("autoTuck", "endPeek"), "auto");
 });
 
 test("a later tuck replaces the source and opening the island clears it", () => {

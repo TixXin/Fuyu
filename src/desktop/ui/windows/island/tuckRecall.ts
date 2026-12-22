@@ -1,11 +1,13 @@
-export type TuckSource = "idle" | "manual" | null;
+export type TuckSource = "idle" | "manual" | "auto" | null;
 
-export type TuckEvent = "idleTuck" | "tuckIsland" | "minimizeToEdge" | "endPeek" | "reveal" | "collapse" | "setMode";
+export type TuckEvent = "idleTuck" | "autoTuck" | "tuckIsland" | "minimizeToEdge" | "endPeek" | "reveal" | "collapse" | "setMode";
 
 export function nextTuckSource(source: TuckSource, event: TuckEvent): TuckSource {
   switch (event) {
     case "idleTuck":
       return "idle";
+    case "autoTuck":
+      return "auto";
     case "tuckIsland":
     case "minimizeToEdge":
       return "manual";

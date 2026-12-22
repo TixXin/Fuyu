@@ -2,92 +2,57 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { INITIAL_GAME_TUCK_STATE, nextGameTuckAction } from "../../../src/desktop/ui/windows/island/gameMode.ts";
 
-function step(state, input) {
-  return nextGameTuckAction(state, input);
+const OUT = { mode: "collapsed", isTucked: false, autoTucked: false };
+const OPEN = { mode: "expanded", isTucked: false, autoTucked: false };
+const AUTO_TUCKED = { mode: "collapsed", isTucked: true, autoTucked: true };
+const AUTO_PEEKING = { mode: "collapsed", isTucked: false, autoTucked: true };
+const USER_TUCKED = { mode: "collapsed", isTucked: true, autoTucked: false };
+
+function actions(...steps) {
+  let state = INITIAL_GAME_TUCK_STATE;
+  return steps.map(([tuck, island]) => {
+    const next = nextGameTuckAction(state, { tuck, ...island });
+    state = next.state;
+    return next.action;
+  });
 }
 
 test("collapsing the island while still in fullscreen re-tucks immediately and still reveals on exit", () => {
-  const enter = step(INITIAL_GAME_TUCK_STATE, { tuck: true, mode: "collapsed", isTucked: false });
-  assert.equal(enter.action, "tuck");
-  assert.equal(enter.state.tuckedByGame, true);
-
-  const tucked = step(enter.state, { tuck: true, mode: "collapsed", isTucked: true });
-  assert.equal(tucked.action, "none");
-  assert.equal(tucked.state.tuckedByGame, true);
-
-  const opened = step(tucked.state, { tuck: true, mode: "expanded", isTucked: false });
-  assert.equal(opened.action, "none");
-  assert.equal(opened.state.tuckedByGame, false);
-
-  const collapsed = step(opened.state, { tuck: true, mode: "collapsed", isTucked: false });
-  assert.equal(collapsed.action, "tuck");
-  assert.equal(collapsed.state.tuckedByGame, true);
-
-  const reTucked = step(collapsed.state, { tuck: true, mode: "collapsed", isTucked: true });
-  assert.equal(reTucked.action, "none");
-  assert.equal(reTucked.state.tuckedByGame, true);
-
-  const exited = step(reTucked.state, { tuck: false, mode: "collapsed", isTucked: true });
-  assert.equal(exited.action, "reveal");
-  assert.equal(exited.state.tuckedByGame, false);
+  assert.deepEqual(
+    actions([true, OUT], [true, AUTO_TUCKED], [true, OPEN], [true, OUT], [true, AUTO_TUCKED], [false, AUTO_TUCKED]),
+    ["tuck", "none", "none", "tuck", "none", "reveal"],
+  );
 });
 
 test("leaving fullscreen before collapsing does not re-tuck the island", () => {
-  const enter = step(INITIAL_GAME_TUCK_STATE, { tuck: true, mode: "collapsed", isTucked: false });
-  const tucked = step(enter.state, { tuck: true, mode: "collapsed", isTucked: true });
-  const opened = step(tucked.state, { tuck: true, mode: "expanded", isTucked: false });
-
-  const leftFullscreen = step(opened.state, { tuck: false, mode: "expanded", isTucked: false });
-  assert.equal(leftFullscreen.action, "none");
-  assert.equal(leftFullscreen.state.tuckedByGame, false);
-
-  const collapsedAfterExit = step(leftFullscreen.state, { tuck: false, mode: "collapsed", isTucked: false });
-  assert.equal(collapsedAfterExit.action, "none");
-  assert.equal(collapsedAfterExit.state.tuckedByGame, false);
+  assert.deepEqual(actions([true, OUT], [true, AUTO_TUCKED], [true, OPEN], [false, OPEN], [false, OUT]), ["tuck", "none", "none", "none", "none"]);
 });
 
 test("toggling expand and collapse when game auto-tuck is inactive never tucks", () => {
-  const opened = step(INITIAL_GAME_TUCK_STATE, { tuck: false, mode: "expanded", isTucked: false });
-  assert.equal(opened.action, "none");
-
-  const collapsed = step(opened.state, { tuck: false, mode: "collapsed", isTucked: false });
-  assert.equal(collapsed.action, "none");
+  assert.deepEqual(actions([false, OPEN], [false, OUT]), ["none", "none"]);
 });
 
-test("pre-existing idle tuck is preserved on exit unless the user opened and collapsed during fullscreen", () => {
-  const enterAlreadyTucked = step(INITIAL_GAME_TUCK_STATE, { tuck: true, mode: "collapsed", isTucked: true });
-  assert.equal(enterAlreadyTucked.action, "none");
-  assert.equal(enterAlreadyTucked.state.tuckedByGame, false);
-
-  const exitWithoutOpen = step(enterAlreadyTucked.state, { tuck: false, mode: "collapsed", isTucked: true });
-  assert.equal(exitWithoutOpen.action, "none");
-
-  const opened = step(enterAlreadyTucked.state, { tuck: true, mode: "expanded", isTucked: false });
-  const collapsed = step(opened.state, { tuck: true, mode: "collapsed", isTucked: false });
-  assert.equal(collapsed.action, "tuck");
-  assert.equal(collapsed.state.tuckedByGame, true);
-
-  const settled = step(collapsed.state, { tuck: true, mode: "collapsed", isTucked: true });
-  const exitAfterCycle = step(settled.state, { tuck: false, mode: "collapsed", isTucked: true });
-  assert.equal(exitAfterCycle.action, "reveal");
+test("an island the user tucked stays tucked on exit unless they opened and collapsed it during fullscreen", () => {
+  assert.deepEqual(actions([true, USER_TUCKED], [false, USER_TUCKED]), ["none", "none"]);
+  assert.deepEqual(
+    actions([true, USER_TUCKED], [true, OPEN], [true, OUT], [true, AUTO_TUCKED], [false, AUTO_TUCKED]),
+    ["none", "none", "tuck", "none", "reveal"],
+  );
 });
 
-test("peeking or revealing while staying collapsed does not bounce straight back to tuck", () => {
-  const enter = step(INITIAL_GAME_TUCK_STATE, { tuck: true, mode: "collapsed", isTucked: false });
-  const tucked = step(enter.state, { tuck: true, mode: "collapsed", isTucked: true });
+test("an automatic tuck is remembered through a peek, so leaving fullscreen brings the island back", () => {
+  assert.deepEqual(
+    actions([true, OUT], [true, AUTO_TUCKED], [true, AUTO_PEEKING], [true, AUTO_TUCKED], [false, AUTO_TUCKED]),
+    ["tuck", "none", "none", "none", "reveal"],
+  );
+  assert.deepEqual(actions([true, OUT], [true, AUTO_TUCKED], [true, AUTO_PEEKING], [false, AUTO_PEEKING]), ["tuck", "none", "none", "reveal"]);
+});
 
-  const peeked = step(tucked.state, { tuck: true, mode: "collapsed", isTucked: false });
-  assert.equal(peeked.action, "none");
-  assert.equal(peeked.state.tuckedByGame, false);
+test("an island the user brought out or tucked themselves during fullscreen is left alone", () => {
+  assert.deepEqual(actions([true, OUT], [true, AUTO_TUCKED], [true, OUT], [false, OUT]), ["tuck", "none", "none", "none"]);
+  assert.deepEqual(actions([true, OUT], [true, AUTO_TUCKED], [true, AUTO_PEEKING], [true, USER_TUCKED], [false, USER_TUCKED]), ["tuck", "none", "none", "none", "none"]);
 });
 
 test("entering fullscreen while expanded tucks immediately and reveals on exit", () => {
-  const expanded = step(INITIAL_GAME_TUCK_STATE, { tuck: false, mode: "expanded", isTucked: false });
-  const enter = step(expanded.state, { tuck: true, mode: "expanded", isTucked: false });
-  assert.equal(enter.action, "tuck");
-  assert.equal(enter.state.tuckedByGame, true);
-
-  const tucked = step(enter.state, { tuck: true, mode: "collapsed", isTucked: true });
-  const exited = step(tucked.state, { tuck: false, mode: "collapsed", isTucked: true });
-  assert.equal(exited.action, "reveal");
+  assert.deepEqual(actions([false, OPEN], [true, OPEN], [true, AUTO_TUCKED], [false, AUTO_TUCKED]), ["none", "tuck", "none", "reveal"]);
 });

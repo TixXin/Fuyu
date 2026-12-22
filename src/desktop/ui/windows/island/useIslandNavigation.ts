@@ -4,6 +4,8 @@ import { loadLastIslandPage, saveLastIslandPage } from "./storage";
 import { nextTuckSource, type TuckEvent, type TuckSource } from "./tuckRecall";
 import type { IslandMode, IslandPage } from "./types";
 
+const AUTO_TUCK_RETRACT_MS = 600;
+
 export function useRememberLastPage(mode: IslandMode, page: IslandPage, hasOpenPopup: boolean) {
   useEffect(() => {
     if (mode === "expanded" && !hasOpenPopup) saveLastIslandPage(page);
@@ -58,6 +60,14 @@ export function useIslandNavigation() {
     setIsPeekTuck(retractDelayMs !== null);
     setPeekRetractDelayMs(retractDelayMs);
     markTuck("idleTuck");
+  }, [markTuck, setIslandMode]);
+
+  const autoTuck = useCallback(() => {
+    setIslandMode("collapsed");
+    setIsTucked(true);
+    setIsPeekTuck(true);
+    setPeekRetractDelayMs(AUTO_TUCK_RETRACT_MS);
+    markTuck("autoTuck");
   }, [markTuck, setIslandMode]);
 
   const revealIsland = useCallback(() => {
@@ -121,7 +131,7 @@ export function useIslandNavigation() {
     tuckSource,
     isPeeking: isPeekTuck && !isTucked,
     openedByHover: mode === "expanded" && openedByHover,
-    retractsAfterPeek: isPeekTuck,
+    retractsAfterPeek: isPeekTuck && tuckSource !== "auto",
     peekRetractDelayMs,
     page,
     setPage,
@@ -130,6 +140,7 @@ export function useIslandNavigation() {
     revealIsland,
     minimizeToEdge,
     idleTuck,
+    autoTuck,
     peekIsland,
     endPeek,
     resumePeek,
