@@ -45,7 +45,7 @@ test("global flags before subcommands, PowerShell read-only pipelines and quote-
     "gh -R TixXin/fuyu pr list",
     "gh --repo=TixXin/fuyu issue view 1999 --comments",
     "gh -R TixXin/fuyu status",
-    "gh pr list --jq '.[] | select(.number > 10) | .title'",
+    'gh pr list --jq ".[] | select(.number > 10) | .title"',
     'Select-String -Path src\\*.ts -Pattern "a|b;c" | Select-Object -First 20',
     "Get-ChildItem C:\\repo | Where-Object Name -like '*.ts' | Measure-Object -Line",
     "Get-Process | Sort-Object CPU -Descending | Select-Object -First 5 | Format-Table -AutoSize",
@@ -54,10 +54,11 @@ test("global flags before subcommands, PowerShell read-only pipelines and quote-
     "cargo --manifest-path src/desktop/tauri/Cargo.toml tree -d --locked",
     "kubectl -n prod --context main get pods",
     "docker -H unix:///var/run/docker.sock ps -a",
-    "echo 'a > b; c | d'",
+    'echo "a > b; c | d"',
   ]) {
     assert.equal(isReadOnly(command), true, command);
   }
+  for (const command of ["gh pr list --jq '.[] | select(.number > 10) | .title'", "echo 'a > b; c | d'"]) assert.equal(isReadOnly(command, "darwin"), true, command);
   assert.deepEqual(
     segments(`gh pr list --jq '.[] | .title' && Select-String -Pattern "a|b;c" | Select-Object -First 5`),
     [`gh pr list --jq '.[] | .title'`, `Select-String -Pattern "a|b;c"`, `Select-Object -First 5`],

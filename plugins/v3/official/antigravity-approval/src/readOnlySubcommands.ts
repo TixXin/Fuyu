@@ -1,4 +1,4 @@
-import { longFlag } from "./readOnlyArgs.ts";
+import { longFlag, readsEnvironment } from "./readOnlyArgs.ts";
 
 interface GlobalFlags {
   values: ReadonlySet<string>;
@@ -38,14 +38,40 @@ const CARGO_FLAGS = new Set([
   "--limit", "--charset", "-q", "--quiet", "-v", "--verbose", "--color", "--manifest-path", "--offline", "--locked", "--frozen",
 ]);
 
-const KUBECTL_REDIRECTS = ["--kubeconfig", "--server", "--insecure-skip-tls-verify", "--token", "--user", "--cluster"];
+const GIT_READERS: Record<string, (args: readonly string[]) => boolean> = {
+  remote: remoteOnlyReads,
+  branch: (args) => args.every((arg) => /^-[arv]+$/.test(arg) || ["--all", "--remotes", "--verbose", "--list", "--show-current", "--no-color"].includes(arg)),
+  tag: (args) => {
+    const listing = args.includes("-l") || args.includes("--list");
+    return args.every((arg) => (arg.startsWith("-") ? /^(?:-l|--list|-n\d*|--(?:sort|format|contains|no-contains|merged|no-merged|points-at)(?:=.*)?)$/.test(arg) : listing));
+  },
+  stash: (args) => args[0] === "list" || args[0] === "show",
+  "cat-file": (args) => /^-[ptse]$/.test(args[0] ?? "") && args.slice(1).every((arg) => !arg.startsWith("-")),
+  grep: (args) => !longFlag(args, "--open-files-in-pager") && !args.some((arg) => /^-[^-]*O/.test(arg)),
+  reflog: (args) => !args.some((arg) => ["expire", "delete", "drop", "write"].includes(arg)),
+  worktree: (args) => args[0] === "list" && args.slice(1).every((arg) => ["--porcelain", "-v", "--verbose", "-z"].includes(arg)),
+  config: configOnlyReads,
+};
+const CONFIG_SCOPES = new Set(["--global", "--local", "--system", "--worktree", "--show-origin", "--show-scope", "-z", "--null", "--includes"]);
+const SECRET_SETTING = /extraheader|token|passw|secret|credential/i;
+
+const KUBECTL_SECRETS = /(?:^|[,/])secrets?(?:[.,/]|$)/i;
+const KUBECTL_REDIRECTS = ["--cache-dir", "--kubeconfig", "--server", "--insecure-skip-tls-verify", "--token", "--user", "--cluster"];
 
 const flagName = (arg: string) => arg.split("=", 1)[0];
 const onlyKnownFlags = (args: readonly string[], known: ReadonlySet<string>) => args.every((arg) => !arg.startsWith("-") || known.has(flagName(arg)));
 
 function gitOnlyReads(verb: string, args: readonly string[]): boolean {
   if (longFlag(args, "--output", "--ext-diff")) return false;
-  if (verb !== "remote") return true;
+  return !Object.hasOwn(GIT_READERS, verb) || GIT_READERS[verb](args);
+}
+
+function configOnlyReads(args: readonly string[]): boolean {
+  const [action = "", ...rest] = args.filter((arg) => !CONFIG_SCOPES.has(arg));
+  return (action === "--get" || action === "--get-all") && rest.length > 0 && rest.every((arg) => !arg.startsWith("-") && !SECRET_SETTING.test(arg));
+}
+
+function remoteOnlyReads(args: readonly string[]): boolean {
   const rest = args.filter((arg) => arg !== "-v" && arg !== "--verbose");
   if (rest.length === 0) return true;
   const allowed = Object.hasOwn(GIT_REMOTE_FLAGS, rest[0]) ? GIT_REMOTE_FLAGS[rest[0]] : null;
@@ -63,7 +89,7 @@ function cargoOnlyReads(verb: string, args: readonly string[], all: readonly str
 
 const PROGRAMS: Record<string, Program> = {
   git: {
-    verbs: new Set(["status", "diff", "log", "show", "blame", "rev-parse", "ls-files", "remote", "describe", "shortlog"]),
+    verbs: new Set(["status", "diff", "log", "show", "blame", "rev-parse", "ls-files", "remote", "describe", "shortlog", "branch", "tag", "stash", "rev-list", "ls-tree", "cat-file", "merge-base", "grep", "reflog", "worktree", "config"]),
     globals: flags(
       ["-C", "--git-dir", "--work-tree", "--namespace"],
       ["--no-pager", "-P", "--paginate", "-p", "--bare", "--no-replace-objects", "--literal-pathspecs", "--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs", "--no-optional-locks"],
@@ -104,7 +130,9 @@ const PROGRAMS: Record<string, Program> = {
   kubectl: {
     verbs: new Set(["get", "describe", "logs", "version"]),
     globals: flags(["-n", "--namespace", "--context", "--request-timeout"]),
-    reads: (_verb, args) => !args.some((arg) => KUBECTL_REDIRECTS.includes(flagName(arg)) || /^-[AwRL]*s/.test(arg)),
+    reads: (verb, args) =>
+      !args.some((arg) => KUBECTL_REDIRECTS.includes(flagName(arg)) || /^-[AwRL]*s/.test(arg)) &&
+      (verb === "logs" || !args.some((arg) => KUBECTL_SECRETS.test(arg) || ["--raw", "--filename", "--kustomize"].includes(flagName(arg)) || /^-[AwRL]*[fk]/.test(arg))),
   },
 };
 
@@ -125,7 +153,8 @@ function ghOnlyReads(args: readonly string[]): boolean {
   if (topic === "status") return true;
   if (!GH_TOPICS.has(topic) || !GH_ACTIONS.has(action)) return false;
   if (topic === "auth" && rest.some((arg) => /^-[^-]*t/.test(arg) || flagName(arg) === "--show-token")) return false;
-  return !rest.some((arg) => flagName(arg) === "--web");
+  const picksWorkflow = topic === "run" && action === "list";
+  return !rest.some((arg) => flagName(arg) === "--web" || (!picksWorkflow && /^-[a-z]*w/.test(arg)) || readsEnvironment(arg));
 }
 
 export function subcommandOnlyReads(name: string, args: readonly string[]): boolean | null {

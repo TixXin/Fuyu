@@ -39,7 +39,6 @@ test("commands whose arguments write or run something else are asked about", () 
 
 test("the everyday reading forms of the same commands still pass quietly", () => {
   for (const command of [
-    "env",
     "git remote -v",
     "git diff --stat HEAD~1",
     "sort -k2 -t, in.txt",

@@ -15,6 +15,7 @@ const QUIET_FLAGS = new Set(["--quiet", "--silent", "--regexp-extended", "--null
 
 function scriptOnlyPrints(script: string): boolean {
   let rest = script;
+  if (rest.startsWith("'")) return true;
   if (!rest.trim()) return false;
   while (rest.trim()) {
     const step = STEP.exec(rest)?.[0];

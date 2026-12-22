@@ -110,7 +110,7 @@ export function install(layout: Layout, options: { node: string; platform: strin
   mkdirSync(layout.dir, { recursive: true });
   writeFileSync(join(layout.dir, "plugin.json"), `${JSON.stringify(pluginFile(options.version), null, 2)}\n`, "utf8");
   writeFileSync(layout.relay, relaySource(), "utf8");
-  writeFileSync(layout.target, JSON.stringify({ port: options.port, key: options.key }), "utf8");
+  writeFileSync(layout.target, JSON.stringify({ port: options.port, key: options.key }), { encoding: "utf8", mode: 0o600 });
   if (options.platform !== "win32") chmodSync(layout.target, 0o600);
   writeFileSync(join(layout.dir, "hooks.json"), `${JSON.stringify(hooksFile(hookCommand(options.node, layout.relay, options.platform)), null, 2)}\n`, "utf8");
 }

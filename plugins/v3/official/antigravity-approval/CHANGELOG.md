@@ -3,11 +3,15 @@
 ## 0.4.4
 
 - 只读判断更严格：只有能完整看懂、确定只是读取的命令才不问，拿不准的一律在岛上问。常见的只读命令照旧不打扰。
+- 几种常见写法不再多问：`cd <目录> && <只读命令>`、`2>&1`、`2>/dev/null`、更多 git 查询（`git branch`、`git tag -l`、`git stash list`、`git grep`、`git reflog` 等）、`command -v`、`test`、`jq`、`nl`、`shasum`。
+- 读取常见的存密码和密钥的地方（`.env`、`.netrc`、`.npmrc`、`env`、`printenv`、`kubectl get secrets` 等）现在会问。
 - `cargo tree`、`cargo metadata` 要带 `--locked` 或 `--frozen` 才不问；读剪贴板（`Get-Clipboard`）、`yarn list` 现在会问。
 - 钩子和插件之间的本机通信改为签名，并核对应答；对不上就当没有答案。钩子会自动更新，不用重装。
 - 说明里写清了没有答案时由 Antigravity 按自己的设置决定，以及只读判断管到哪里。
 
 - Stricter read-only check: only commands the plugin can read in full and knows to be reads pass quietly; anything it isn't sure about is asked on the island. Everyday reading commands still pass.
+- Several common forms no longer ask: `cd <folder> && <read-only command>`, `2>&1`, `2>/dev/null`, more git queries (`git branch`, `git tag -l`, `git stash list`, `git grep`, `git reflog` and others), `command -v`, `test`, `jq`, `nl` and `shasum`.
+- Reading common places for passwords and keys (`.env`, `.netrc`, `.npmrc`, `env`, `printenv`, `kubectl get secrets` and so on) is now asked about.
 - `cargo tree` and `cargo metadata` pass only with `--locked` or `--frozen`; reading the clipboard (`Get-Clipboard`) and `yarn list` are now asked about.
 - Local traffic between the hook and the plugin is now signed and the answer is verified; one that doesn't match counts as no answer. The hook updates itself, with nothing to reinstall.
 - The README now spells out that Antigravity's own settings decide when there is no answer, and what the read-only check covers.

@@ -5,7 +5,7 @@ declare module "node:fs" {
   export function readFileSync(path: string, encoding: "utf8"): string;
   export function renameSync(oldPath: string, newPath: string): void;
   export function rmSync(path: string, options?: { recursive?: boolean; force?: boolean }): void;
-  export function writeFileSync(path: string, data: string, encoding?: "utf8"): void;
+  export function writeFileSync(path: string, data: string, options?: "utf8" | { encoding: "utf8"; mode: number }): void;
 }
 
 declare module "node:path" {

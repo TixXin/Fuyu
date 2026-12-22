@@ -1,5 +1,5 @@
-import { partIsSensitive, partOnlyReads } from "./readOnly.ts";
-import { scanCommand } from "./shell.ts";
+import { joinedOnlyReads, partIsSensitive, partOnlyReads } from "./readOnly.ts";
+import { scanCommand, type CommandPart } from "./shell.ts";
 
 export { isReadOnly } from "./readOnly.ts";
 
@@ -50,9 +50,11 @@ export function segments(command: string): string[] {
 }
 
 export function passesQuietly(command: string, options: { skipReadOnly: boolean; allowPrefixes: readonly string[] }, platform: string = process.platform): boolean {
-  const { parts, unsafe } = scanCommand(command, platform);
+  const { parts, joined, unsafe } = scanCommand(command, platform);
   if (unsafe || parts.length === 0) return false;
-  return parts.every((part) => (options.skipReadOnly && partOnlyReads(part, platform) && !partIsSensitive(part)) || options.allowPrefixes.some((prefix) => startsWithRule(part.text, prefix)));
+  const passes = (onlyReads: (part: CommandPart, platform: string) => boolean) => (part: CommandPart) =>
+    (options.skipReadOnly && onlyReads(part, platform) && !partIsSensitive(part, platform)) || options.allowPrefixes.some((prefix) => startsWithRule(part.text, prefix));
+  return parts.every(passes(partOnlyReads)) && joined.every(passes(joinedOnlyReads));
 }
 
 export function parseCliRules(raw: unknown): CliRules {
