@@ -1,5 +1,15 @@
 # 更新记录 · Changelog
 
+## 0.3.2
+
+- 历史页第一次读取失败时显示原因提示和「重试」，不再是一片空白；恢复后不再留着旧的报错。
+- 修复夏令时切换前后「昨天」标错、保留天数多删或少删一天的问题。
+- 修复没有代理活动时过期记录一直不清理，以及同步进行中到来的更新被漏掉的问题。
+
+- When the history page fails to load it now says so and offers "Try again" instead of staying blank, and an old error no longer lingers after recovery.
+- Fixed "Yesterday" being wrong and retention being off by a day around daylight saving changes.
+- Fixed expired records never being cleared while no agent was active, and updates arriving during a sync being missed.
+
 ## 0.3.1
 
 - 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题。

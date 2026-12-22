@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkView } from "../../../packages/plugin-base/src/host/command-view-check.mjs";
-import { cutoffDay } from "../../../plugins/v3/official/agent-history/src/model.ts";
+import { apply as applyHistory } from "../../../plugins/v3/official/agent-history/src/host.ts";
+import { METHODS, cutoffDay } from "../../../plugins/v3/official/agent-history/src/model.ts";
 import { listView, parseBookmarks } from "../../../plugins/v3/official/bookmarks/src/model.ts";
 import { normalizeConfig } from "../../../plugins/v3/official/image-host/src/model.ts";
 import { errorInfo, putObject } from "../../../plugins/v3/official/image-host/src/upload.ts";
+import { runOfficialHost, settled } from "./officialHostHarness.mjs";
 
 const bookmarkFile = (children) => JSON.stringify({ roots: { bookmark_bar: { type: "folder", name: "Bar", children } } });
 const read = (children) => parseBookmarks(bookmarkFile(children), { browser: "edge", profile: "Default" });
@@ -29,6 +31,46 @@ test("bookmarks: extremely long addresses are left out and the rest still show",
 const NOON = new Date(2026, 11, 17, 12).getTime();
 const DAY = 86_400_000;
 const session = (updatedAt) => ({ key: `claudeCode:${updatedAt}`, provider: "claudeCode", sessionId: String(updatedAt), title: "T", cwd: "app", phase: "done", light: "green", updatedAt, remoteHost: null });
+
+test("agent history: expired records go away without any agent activity", async (t) => {
+  let sessions = [session(NOON - 1000)];
+  const host = runOfficialHost(t, applyHistory, { now: NOON, services: { "agents/v1": { sessions: async () => ({ sessions, others: [] }) } } });
+  await host.call(METHODS.setSettings, { retentionDays: 7 });
+  await host.advance(4000);
+  assert.equal((await host.call(METHODS.getState)).records.length, 1);
+  sessions = [];
+  host.sleep(10 * DAY);
+  assert.equal((await host.call(METHODS.getState)).records.length, 0);
+});
+
+test("agent history: a change that arrives while a sync is running is picked up", async (t) => {
+  let sessions = [];
+  let release = null;
+  let hold = true;
+  const host = runOfficialHost(t, applyHistory, {
+    now: NOON,
+    services: {
+      "agents/v1": {
+        sessions: async () => {
+          const answer = { sessions, others: [] };
+          if (hold) await new Promise((resolve) => (release = resolve));
+          return answer;
+        },
+      },
+    },
+  });
+  host.emit("agents/v1", "changed", {});
+  await host.advance(3500);
+  assert.ok(release, "the first sync is waiting for its answer");
+  sessions = [session(NOON)];
+  hold = false;
+  host.emit("agents/v1", "changed", {});
+  await host.advance(3500);
+  release();
+  await settled();
+  await host.advance(3500);
+  assert.equal((await host.call(METHODS.getState)).records.length, 1);
+});
 
 test("agent history: the day limit counts calendar days across a clock change", () => {
   const before = process.env.TZ;
