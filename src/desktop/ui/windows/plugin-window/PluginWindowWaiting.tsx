@@ -16,8 +16,10 @@ export function PluginWindowWaiting({ onClose }: { onClose: () => void }) {
     };
     report();
     window.addEventListener("resize", report);
+    document.addEventListener("visibilitychange", report);
     return () => {
       window.removeEventListener("resize", report);
+      document.removeEventListener("visibilitychange", report);
       void setPluginWindowWaiting(null).catch(() => undefined);
     };
   }, []);

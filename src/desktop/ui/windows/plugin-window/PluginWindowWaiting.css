@@ -1,6 +1,6 @@
 .plugin-window-waiting {
   position: fixed;
-  z-index: 10;
+  z-index: 2147483647;
   bottom: var(--space-md);
   left: 50%;
   display: flex;

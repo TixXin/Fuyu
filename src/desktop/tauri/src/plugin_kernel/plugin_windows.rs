@@ -295,20 +295,49 @@ pub(super) fn clickable_area(info: &PluginWindowInfo, waiting: Option<Interactiv
     if rects.is_empty() { ClickableArea::Nothing } else { ClickableArea::Rects(rects) }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct WaitingPlan {
+    pub(super) clicks: Option<ClickableArea>,
+    pub(super) opacity: f64,
+}
+
+pub(super) fn plan_waiting(info: &PluginWindowInfo, waiting: Option<InteractiveRect>, desktop_layer_enabled: bool) -> WaitingPlan {
+    WaitingPlan {
+        clicks: effective_desktop_window_visible(&info.layer, info.visible, desktop_layer_enabled)
+            .then(|| clickable_area(info, waiting)),
+        opacity: if waiting.is_some() { hit_test::MAX_OPACITY } else { info.opacity },
+    }
+}
+
 pub(super) fn set_waiting_area(window: &tauri::WebviewWindow, area: Option<InteractiveRect>) -> Result<(), String> {
     let checked = fuyu_kernel::plugin_kernel::plugin_windows::hit_test::check_interactive_rects(
         "set_plugin_window_waiting",
         area.map(|rect| vec![rect]),
     )
     .map_err(|error| error.message)?;
-    let Some(info) = manager().info_by_label(window.label()).filter(|info| info.visible) else { return Ok(()) };
-    match clickable_area(&info, checked.and_then(|rects| rects.first().copied())) {
-        ClickableArea::WholeWindow => Ok(()),
-        ClickableArea::Rects(rects) => {
+    let Some(info) = manager().info_by_label(window.label()) else { return Ok(()) };
+    let plan = plan_waiting(
+        &info,
+        checked.and_then(|rects| rects.first().copied()),
+        crate::desktop_widgets::is_desktop_layer_enabled(),
+    );
+    if info.opacity < hit_test::MAX_OPACITY {
+        super::plugin_windows_driver::apply_opacity(window, plan.opacity);
+    }
+    match plan.clicks {
+        None => {
+            hit_test::remove_target(window.label());
+            if info.click_through {
+                window.set_ignore_cursor_events(true).map_err(|error| error.to_string())?;
+            }
+            Ok(())
+        }
+        Some(ClickableArea::WholeWindow) => Ok(()),
+        Some(ClickableArea::Rects(rects)) => {
             hit_test::sync_target(window.app_handle(), window.label(), rects);
             Ok(())
         }
-        ClickableArea::Nothing => {
+        Some(ClickableArea::Nothing) => {
             hit_test::remove_target(window.label());
             window.set_ignore_cursor_events(true).map_err(|error| error.to_string())
         }

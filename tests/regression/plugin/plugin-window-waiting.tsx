@@ -41,6 +41,18 @@ function show(query: Record<string, string>) {
   return () => root.unmount();
 }
 
+function cover(parent: Element, zIndex: number) {
+  const layer = document.createElement("div");
+  layer.style.cssText = `position: fixed; inset: 0; z-index: ${zIndex}`;
+  parent.append(layer);
+  return () => layer.remove();
+}
+
+const onTop = (target: Element) => {
+  const point = target.getBoundingClientRect();
+  return target.contains(document.elementFromPoint(point.x + point.width / 2, point.y + point.height / 2));
+};
+
 async function checkWindow(name: string, query: Record<string, string>) {
   areas.length = 0;
   setShellOpen(true);
@@ -65,8 +77,15 @@ async function checkWindow(name: string, query: Record<string, string>) {
   check(Math.abs(last()!.width - box.width) < 1, `${name}：报的区域就是提示条`);
   const before = closed;
   const button = shown!.querySelector("button")!;
-  const point = button.getBoundingClientRect();
-  check(button.contains(document.elementFromPoint(point.x + point.width / 2, point.y + point.height / 2)), `${name}：关闭按钮没被挡住`);
+  check(onTop(button), `${name}：关闭按钮没被挡住`);
+  for (const [where, parent, zIndex] of [["平台对话框和通知", document.body, 10001], ["插件自己的浮层", document.querySelector(".plugin-slot")!, 2147483647]] as const) {
+    const uncover = cover(parent, zIndex);
+    check(onTop(button), `${name}：${where}盖不住关闭按钮`);
+    uncover();
+  }
+  const reports = areas.length;
+  document.dispatchEvent(new Event("visibilitychange"));
+  check(areas.length === reports + 1 && last() !== null, `${name}：窗口重新露出来时再报一次能点的区域`);
   button.click();
   await until(() => closed === before + 1, `${name}：点关闭会关掉窗口`);
   setShellPlugins([{ id: PLUGIN, state: "running" }]);
