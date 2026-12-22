@@ -130,8 +130,8 @@ async function until(condition: () => boolean, ms = 3000) {
   for (let waited = 0; waited < ms && !condition(); waited += 50) await pause(50);
   return condition();
 }
-const key = (name: string) => act(async () => {
-  const event = new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true });
+const key = (name: string, repeat = false) => act(async () => {
+  const event = new KeyboardEvent("keydown", { key: name, repeat, bubbles: true, cancelable: true });
   root()?.dispatchEvent(event);
   return event.defaultPrevented;
 });
@@ -181,6 +181,12 @@ try {
   await click(action("存为待办"));
   check(await until(() => status() === "已存为待办"), "存为待办后提示");
   check(JSON.stringify(todoAdds[0]) === JSON.stringify({ title: "RAG is retrieval-augmented generation" }), "待办标题是选中的文字");
+  await key("5");
+  await key("5", true);
+  await key("5", true);
+  check(await until(() => todoAdds.length >= 2), "数字键 5 存为待办");
+  await pause(100);
+  check(todoAdds.length === 2, "按住数字键不放只存一条");
   await click(action("搜索"));
   check(await until(() => JSON.stringify(searched[0]) === JSON.stringify({ query: "RAG is retrieval-augmented generation" })), "搜索把文字交给统一搜索");
   await click(action("问 AI"));

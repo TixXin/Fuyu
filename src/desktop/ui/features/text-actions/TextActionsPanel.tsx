@@ -137,7 +137,7 @@ export function TextActionsPanel({ visible, openedAt, text, openTranslationSetti
     const index = Number(event.key) - 1;
     if (Number.isInteger(index) && index >= 0 && index < Math.min(items.length, MAX_KEYED)) {
       event.preventDefault();
-      items[index].run();
+      if (!event.repeat) items[index].run();
       return;
     }
     if (event.key === "Escape" && result) {
