@@ -6,6 +6,7 @@ import { after, test } from "node:test";
 import { enterTarget } from "../../../plugins/v3/official/file-search/src/model.ts";
 import { scanRecentFiles } from "../../../plugins/v3/official/file-search/src/recent.ts";
 import { apply as applyIssues } from "../../../plugins/v3/official/github-issues/src/host.ts";
+import { scanApplications } from "../../../plugins/v3/official/launcher/src/scanner.ts";
 import { runOfficialHost } from "./officialHostHarness.mjs";
 
 const scratch = mkdtempSync(join(tmpdir(), "fuyu-finders-"));
@@ -39,6 +40,12 @@ test("file search: Enter only opens a result of the text being shown", () => {
 
 const app = (dir, name) => writeFileSync(join(dir, `${name}.lnk`), "");
 const names = (apps) => apps.map((item) => item.name);
+
+test("launcher: real apps are not taken for uninstallers or help files", () => {
+  const root = folder("noise");
+  for (const name of ["Geek Uninstaller", "HelpNDoc", "网站助手", "Uninstall Foo", "卸载微信", "Foo Help", "Read Me", "License", "Foo Website"]) app(root, name);
+  assert.deepEqual(names(scanApplications([root], "win32")).sort(), ["Geek Uninstaller", "HelpNDoc", "网站助手"].sort());
+});
 
 const issue = (number, extra = {}) => ({ number, title: `Issue ${number}`, html_url: `https://github.com/a/b/issues/${number}`, updated_at: "2026-11-16T10:00:00Z", comments: 0, user: { login: "x" }, ...extra });
 const pulls = (from, count) => Array.from({ length: count }, (_, i) => issue(from - i, { pull_request: {} }));

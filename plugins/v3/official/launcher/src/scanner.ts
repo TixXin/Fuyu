@@ -7,7 +7,7 @@ import type { AppEntry } from "./model.ts";
 
 export const MAX_SCANNED_APPS = 500;
 const MAX_WALK_DEPTH = 3;
-const NOISE_NAME = /uninstall|卸载|readme|help|帮助|license|website|网站/i;
+const NOISE_NAME = /^uninstall|\buninstall$|^卸载|卸载$|\bread ?me\b|^help (?:and|for|file)\b|\bhelp$|^帮助|帮助$|^licen[cs]e\b|\blicen[cs]e(?: agreement)?$|\bwebsite$|网站$/i;
 
 export interface LaunchSpec {
   command: string;
