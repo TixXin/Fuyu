@@ -1,5 +1,5 @@
 use std::{
-    sync::{mpsc, Mutex, OnceLock, PoisonError},
+    sync::{mpsc, Mutex, PoisonError},
     thread,
     time::{Duration, Instant},
 };
@@ -16,7 +16,7 @@ use super::{
     audio_fallback::{
         discover_fallback_sessions_with_devices, state_from_fallback, FallbackMediaSession,
     },
-    cache::{FallbackCache, FallbackQuery, MetadataCache},
+    cache::{resolve_thumbnail, FallbackCache, FallbackQuery, MetadataCache, ThumbnailCache},
     players::{
         custom_players_snapshot, friendly_app_label, normalize_metadata_track, CustomMediaPlayer,
     },
@@ -30,9 +30,7 @@ use super::{
 
 pub(super) const MAX_THUMBNAIL_BYTES: u64 = 4_000_000;
 
-pub(super) type CachedThumbnail = (String, Option<String>);
-
-pub(super) static THUMBNAIL_CACHE: OnceLock<Mutex<Option<CachedThumbnail>>> = OnceLock::new();
+static THUMBNAIL_CACHE: Mutex<ThumbnailCache> = Mutex::new(ThumbnailCache::new());
 
 const MEDIA_CALL_TIMEOUT: Duration = Duration::from_secs(3);
 
@@ -328,7 +326,7 @@ pub(super) fn read_media_state_from_manager(
     {
         cached
     } else {
-        let fresh = read_metadata(&session, source_app.as_deref());
+        let fresh = read_metadata(&session, source_app.as_deref(), epoch);
         state.metadata_cache.put(
             source_app.as_deref(),
             epoch,
@@ -481,7 +479,7 @@ pub(super) fn player_track_id(genres: impl IntoIterator<Item = String>) -> Optio
         })
 }
 
-pub(super) fn read_metadata(session: &SmtcSession, source_app: Option<&str>) -> Metadata {
+pub(super) fn read_metadata(session: &SmtcSession, source_app: Option<&str>, epoch: u64) -> Metadata {
     let Some(properties) = session.properties() else {
         return Metadata::default();
     };
@@ -495,6 +493,7 @@ pub(super) fn read_metadata(session: &SmtcSession, source_app: Option<&str>) -> 
         source_app,
         title.as_deref(),
         artist.as_deref(),
+        epoch,
         move || thumb_ref,
     );
     let track_id = player_track_id(properties.genres);
@@ -512,31 +511,18 @@ pub(super) fn cached_thumbnail(
     source_app: Option<&str>,
     title: Option<&str>,
     artist: Option<&str>,
+    epoch: u64,
     read_reference: impl FnOnce() -> Option<SmtcThumbnail>,
 ) -> Option<String> {
-    let key = format!(
+    let track = format!(
         "{}|{}|{}",
         source_app.unwrap_or_default(),
         title.unwrap_or_default(),
         artist.unwrap_or_default()
     );
-    let cache = THUMBNAIL_CACHE.get_or_init(|| Mutex::new(None));
-
-    if let Ok(guard) = cache.lock() {
-        if let Some((cached_key, cached_value)) = guard.as_ref() {
-            if *cached_key == key {
-                return cached_value.clone();
-            }
-        }
-    }
-
-    let value = read_reference().and_then(|reference| read_thumbnail(&reference));
-
-    if let Ok(mut guard) = cache.lock() {
-        *guard = Some((key, value.clone()));
-    }
-
-    value
+    resolve_thumbnail(&THUMBNAIL_CACHE, &track, epoch, || {
+        read_reference().and_then(|reference| read_thumbnail(&reference))
+    })
 }
 
 pub(super) fn read_thumbnail(reference: &SmtcThumbnail) -> Option<String> {
