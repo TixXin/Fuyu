@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { defineService } from "@fuyu/plugin-base/services";
 import { startHost } from "@fuyu/plugin-base/host";
+import { ExpiringQuarantine } from "../src/host/worker-faults.mjs";
 import { WorkerPoolHub } from "../src/host/worker-pool.mjs";
 import { createWorkerSlot } from "../src/host/worker-slot.mjs";
 import { cleanup, eventually, launch } from "./peer-harness.mjs";
@@ -125,7 +126,8 @@ const faultyHost = (kind) => `${counted}export function apply() {
 
 async function openOfficial(t, plugins, workerPoolOptions = {}) {
   const dir = pack(plugins);
-  const host = await startHost({ dir, tier: "main", memorySampling: false, workerPoolOptions: { heartbeatMs: 50, hangTimeoutMs: 600, officialMaxOldGenerationSizeMb: 48, ...workerPoolOptions } });
+  const openedAt = Date.now();
+  const host = await startHost({ dir, tier: "main", memorySampling: false, workerPoolOptions: { now: () => openedAt, officialMaxOldGenerationSizeMb: 48, ...workerPoolOptions } });
   t.after(() => host.stop());
   await host.settle();
   const stateOf = (id) => host.status().find((plugin) => plugin.id === id)?.state;
@@ -138,7 +140,7 @@ const FAULTY = "@fuyu/calm-faulty";
 for (const [kind, count] of [["hang", 3], ["hang", 4], ["hang", 7], ["oom", 4]]) {
   test(`an official plugin that ends in ${kind} after an await is turned off without wearing down the other ${count - 1}`, CASE, async (t) => {
     const calm = calmIds(count - 1);
-    const { dir, host, stateOf } = await openOfficial(t, [...calm.map((id) => ({ id, host: calmHost })), { id: FAULTY, host: faultyHost(kind) }]);
+    const { dir, host, stateOf } = await openOfficial(t, [...calm.map((id) => ({ id, host: calmHost })), { id: FAULTY, host: faultyHost(kind) }], { now: Date.now, heartbeatMs: 50, hangTimeoutMs: 600 });
     await eventually(() => stateOf(FAULTY) === "auto-disabled" || starts(dir, FAULTY) > STARTS_ALLOWED, "the faulty official plugin to be turned off", 15_000);
     assert.equal(stateOf(FAULTY), "auto-disabled", `still on after ${starts(dir, FAULTY)} starts`);
     assert.equal(host.status().find((plugin) => plugin.id === FAULTY).blocked.by, kind);
@@ -207,9 +209,22 @@ test("a plugin whose memory check was cut short by other crashes is checked alon
   assert.ok(slotOf(host, FAULTY).assigned.size > 1, "the crashes put it next to others");
   await runOutOfMemory(host, FAULTY, active);
   assert.deepEqual(active(), ids, "nobody is turned off for a shared worker");
+  assert.deepEqual([...slotOf(host, FAULTY).assigned], [FAULTY], "it has a worker of its own before the next check");
+  assert.equal(host.workerPool.workerCount("official"), 2);
   await runOutOfMemory(host, FAULTY, active);
-  assert.equal(slotOf(host, FAULTY)?.assigned.size ?? 1, 1);
   assert.equal(stateOf(FAULTY), "auto-disabled");
+});
+
+test("turning off a third-party plugin that was checked alone keeps the crash count of the other workers", CASE, async (t) => {
+  const ids = ["@ann/a", "@ann/b", "@ann/c", "@ann/d"];
+  const { host, stateOf } = await openOfficial(t, still(ids));
+  const active = () => ids.filter((id) => stateOf(id) !== "auto-disabled");
+  await runOutOfMemory(host, "@ann/d", active);
+  await crashUnnamed(host, slotOf(host, "@ann/a"), active);
+  await runOutOfMemory(host, "@ann/d", active);
+  assert.deepEqual(active(), ["@ann/a", "@ann/b", "@ann/c"]);
+  const { count, suspects } = host.workerPool.unattributedHistory.get("third-party") ?? {};
+  assert.deepEqual({ count, suspects }, { count: 1, suspects: ["@ann/a", "@ann/b", "@ann/c"] });
 });
 
 test("crashes in one third-party worker leave another plugin's memory check alone and do not count on after a culprit is found", CASE, async (t) => {
@@ -229,7 +244,8 @@ test("crashes in one third-party worker leave another plugin's memory check alon
 test("an official plugin that starts while the others are split joins one of the two workers", CASE, async (t) => {
   const ids = calmIds(4);
   const late = "@fuyu/late";
-  const { host, stateOf } = await openOfficial(t, still([...ids, late]));
+  let at = Date.now();
+  const { host, stateOf } = await openOfficial(t, still([...ids, late]), { now: () => at, quarantineTtlMs: 15_000 });
   const pool = host.workerPool;
   const every = pool.activeIds;
   pool.activeIds = () => every().filter((id) => id !== late);
@@ -237,11 +253,27 @@ test("an official plugin that starts while the others are split joins one of the
   for (let crash = 0; crash < 2; crash += 1) await crashUnnamed(host, slotOf(host, ids[0]), () => ids);
   assert.equal(pool.workerCount("official"), 2);
   const suspects = slotOf(host, ids[0]);
+  at += 10_000;
   pool.activeIds = every;
   await pool.requestSync();
   await eventually(() => stateOf(late) === "running", "the late plugin to run", 10_000);
   assert.equal(pool.workerCount("official"), 2);
   assert.notEqual(slotOf(host, late), suspects, "it stays away from the suspects under test");
+  at += 5_000;
+  assert.equal(pool.quarantined.size, 0, "the late plugin does not make the split last longer");
+});
+
+test("a quarantine reports every expiry when its plugins were added at different times", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
+  const left = [];
+  const quarantine = new ExpiringQuarantine({ ttlMs: 1_000, onExpire: () => left.push([...quarantine]) });
+  quarantine.add("@fuyu/first");
+  t.mock.timers.tick(600);
+  quarantine.add("@fuyu/second");
+  t.mock.timers.tick(400);
+  assert.deepEqual(left, [["@fuyu/second"]]);
+  t.mock.timers.tick(600);
+  assert.deepEqual(left, [["@fuyu/second"], []]);
 });
 
 function patchSpawn(t, wrap) {
