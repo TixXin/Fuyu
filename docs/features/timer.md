@@ -24,7 +24,9 @@
 - 提示上有「再加 5 分钟」和「知道了」；计时器页里到点的那一行也一样。
 - 灵动岛关掉时，到点改发系统通知，通知上的按钮可以再加 5 分钟或关掉，见 [关掉灵动岛](island-off.md)。
 - 关掉岛屿再打开，倒计时按到点的实际时间接着走；关着的时候已经到点的，打开后马上提醒。
+- 时间怎么算（C307，2026-12-21 起，`host/clock.mjs`）：宿主同时看系统时间和单调时钟，取走得多的那个。系统时间往回调，仍按原来的时长到点；睡过头的，醒来马上提醒一次；系统时间往前调和睡眠分不开，会提前到点。重启后只能按系统时间，存下的开始时间比现在还晚时从重启这一刻接着数。
+- 告诉内核到点了（`timers.ringing`）失败时，隔 1、5、30、60 秒重试；内核记得哪些已经在响，重试不会再响一声。
 
 ## 数据
 
-计时由内置插件宿主经 `timers/v1` 存在 `plugins-v3/data/timer/timers.json`（只在本机，不进设置备份，所有窗口关闭时仍在宿主里继续计时，宿主重启后按实际时间恢复；2026-11-17 起，[E36.3.48](/docs/tasks/0-archive/E/E36.3.48.md)，issue #596）。升级后首次连上宿主时，将旧版 `localStorage` 的 `fuyu-timers` 一次性并入宿主并写入迁移标记 `fuyu-timers-migrated-v1`，旧 key 保留不删供降级兼容；宿主未启用时回退到窗口内读写 `fuyu-timers`。纯规则在 `src/desktop/ui/features/timer/timers.ts` 与 `host/rules.mjs`（单元测试 `tests/unit/timer/timer.test.mjs`、`tests/unit/timer/timer-host.test.mjs`、`tests/unit/timer/timer-store.test.mjs`），窗口状态和迁移在 `timerController.ts`、`store.ts`，回归页 `tests/regression/timer/timer.tsx`。插件的部分在 `src/desktop/ui/features/timer/plugin/`（岛页、收起条、提示、设置、`island.runner/v1`，`services.ts` 里的窗口服务 `reminders/v1`，拥有者 `OWNER = "timer"`），关掉后的残留由回归页 `builtins-off?only=timer` 查。
+计时由内置插件宿主经 `timers/v1` 存在 `plugins-v3/data/timer/timers.json`（只在本机，不进设置备份，所有窗口关闭时仍在宿主里继续计时，宿主重启后按实际时间恢复；2026-11-17 起，[E36.3.48](/docs/tasks/0-archive/E/E36.3.48.md)，issue #596）。`timers.json` 先写临时文件再改名，每次保存另写一份同样内容的 `timers.json.bak`；内容坏了就改名成 `timers.json.bad-<毫秒时间>` 留底，用备份接着走，没有备份才从空开始（C307，2026-12-21 起）。升级后首次连上宿主时，将旧版 `localStorage` 的 `fuyu-timers` 一次性并入宿主并写入迁移标记 `fuyu-timers-migrated-v1`，旧 key 保留不删供降级兼容；宿主未启用时回退到窗口内读写 `fuyu-timers`。纯规则在 `src/desktop/ui/features/timer/timers.ts` 与 `host/rules.mjs`（单元测试 `tests/unit/timer/timer.test.mjs`、`tests/unit/timer/timer-host.test.mjs`、`tests/unit/timer/timer-store.test.mjs`），窗口状态和迁移在 `timerController.ts`、`store.ts`，回归页 `tests/regression/timer/timer.tsx`。插件的部分在 `src/desktop/ui/features/timer/plugin/`（岛页、收起条、提示、设置、`island.runner/v1`，`services.ts` 里的窗口服务 `reminders/v1`，拥有者 `OWNER = "timer"`），关掉后的残留由回归页 `builtins-off?only=timer` 查。

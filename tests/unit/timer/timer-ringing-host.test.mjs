@@ -22,7 +22,7 @@ async function until(check, ms = 5000) {
   return check();
 }
 
-async function open(saved) {
+async function open(saved, { failures = 0, code = -32000 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "timer-ringing-"));
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, "plugins.yml"), "[]\n");
@@ -33,17 +33,23 @@ async function open(saved) {
   const toHost = new PassThrough();
   const fromHost = new PassThrough();
   const told = [];
+  let left = failures;
   const write = (message) => toHost.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
   createInterface({ input: fromHost }).on("line", (line) => {
     const { id, method, params } = JSON.parse(line);
     if (method === "timers.ringing") told.push(params);
-    if (id !== undefined) write({ id, result: null });
+    if (id === undefined) return;
+    if (method === "timers.ringing" && left > 0) {
+      left -= 1;
+      write({ id, error: { code, message: "the kernel is busy" } });
+    } else write({ id, result: null });
   });
   const host = await startHost({ dir, builtins: BUILTINS, rpc: connect({ input: toHost, write: (text) => fromHost.write(text) }) });
   cleanup.push(() => host.stop());
   await host.settle();
   const call = (method, params) => host.serviceHub.windowCall("service.call", { service: "timers/v1", method, params }, "main");
-  return { told, call, act: (id, action) => write({ method: "event", params: { name: "timers.acted", data: { id, action } } }) };
+  const waiting = () => host.status().find((plugin) => plugin.id === "timer").usage.timers;
+  return { told, call, waiting, act: (id, action) => write({ method: "event", params: { name: "timers.acted", data: { id, action } } }) };
 }
 
 test("the kernel hears a countdown ring once, and when it stops ringing", async () => {
@@ -78,4 +84,33 @@ test("a countdown that ran out while Fuyu was closed is shown without a sound", 
   });
   assert.ok(await until(() => told.length > 0));
   assert.deepEqual(told.map(({ timers, fresh }) => [timers.map(({ id }) => id), fresh]), [[["old"], false]]);
+});
+
+test("a ring the kernel did not take is told again until it does, then no more", async () => {
+  const { told, call, waiting } = await open(undefined, { failures: 1 });
+  const { timer } = await call("start", { kind: "countdown", durationMs: 1000 });
+  assert.ok(await until(() => told.length === 2), "the ring was not told again");
+  const ring = { timers: [{ id: timer.id, durationMs: 1000 }], fresh: true };
+  assert.deepEqual(told, [ring, ring]);
+  assert.ok(await until(() => waiting() === 0));
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  assert.equal(told.length, 2);
+});
+
+test("a ring closed before it is told again is not brought back", async () => {
+  const { told, call, waiting } = await open(undefined, { failures: 1 });
+  await call("start", { kind: "countdown", durationMs: 1000 });
+  assert.ok(await until(() => told.length === 1 && waiting() === 1));
+  await call("dismissRinging", null);
+  assert.ok(await until(() => told.length === 2));
+  assert.deepEqual(told[1], { timers: [], fresh: false });
+  assert.equal(waiting(), 0);
+});
+
+test("a kernel that does not know the call is not asked over and over", async () => {
+  const { told, call, waiting } = await open(undefined, { failures: 1, code: -32601 });
+  await call("start", { kind: "countdown", durationMs: 1000 });
+  assert.ok(await until(() => told.length === 1));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(waiting(), 0);
 });
