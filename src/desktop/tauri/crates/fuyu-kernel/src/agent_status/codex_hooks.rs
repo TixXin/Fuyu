@@ -21,12 +21,12 @@ pub fn install_codex_status_hooks(
         Err(error) => return Err(format!("Failed to read Codex config.toml: {error}")),
     };
     let trust = codex_hook_trust_in_block(&content);
+    let newline = newline_of(&content);
     let content = remove_managed_codex_hook_block(&content);
     let block = with_codex_hook_trust(
         build_codex_hook_block(running_script_path, status_script_path, async_session_start),
         &trust,
     );
-    let newline = newline_of(&content);
     let mut next_content = content.trim_end().to_string();
     if !next_content.is_empty() {
         next_content.push_str(newline);
@@ -141,7 +141,7 @@ fn is_codex_hook_trust_header(line: &str) -> bool {
 
 fn ends_codex_hook_trust(line: &str) -> bool {
     let line = line.trim();
-    line.starts_with('[') || line == ISLAND_HOOK_BLOCK_BEGIN || line == ISLAND_HOOK_BLOCK_END
+    line.starts_with('[') || line == ISLAND_HOOK_BLOCK_END || begins_island_block(line)
 }
 
 pub fn without_codex_hook_trust(content: &str) -> String {
@@ -195,51 +195,80 @@ pub fn with_codex_hook_trust(block: String, trust: &[String]) -> String {
 }
 
 pub fn remove_managed_codex_hook_block(content: &str) -> String {
-    let is_hook_table = |line: &str| line.starts_with("[[hooks.") || is_codex_hook_trust_header(line);
-    let current = remove_hook_blocks(content, ISLAND_HOOK_BLOCK_BEGIN, ISLAND_HOOK_BLOCK_END, is_hook_table);
+    let others = |block: &str| remove_legacy_codex_focusd_hooks(&tables_of_others(block, |header, _| is_codex_hook_trust_header(header)));
+    let current = remove_hook_blocks(content, ISLAND_HOOK_BLOCK_BEGIN, ISLAND_HOOK_BLOCK_END, others);
     let (legacy_begin, legacy_end) = LEGACY_HOOK_BLOCK;
-    remove_legacy_codex_focusd_hooks(&remove_hook_blocks(&current, legacy_begin, legacy_end, is_hook_table))
+    remove_legacy_codex_focusd_hooks(&remove_hook_blocks(&current, legacy_begin, legacy_end, others))
 }
 
-pub fn remove_hook_blocks(content: &str, begin: &str, end_marker: &str, is_ours: impl Fn(&str) -> bool) -> String {
-    let mut remaining = content;
-    let mut next_content = String::new();
+pub fn begins_island_block(line: &str) -> bool {
+    let line = line.trim();
+    ["# BEGIN Fuyu ", "# BEGIN FocuSD "].iter().any(|begin| line.starts_with(begin))
+}
 
-    while let Some(start) = remaining.find(begin) {
-        next_content.push_str(&remaining[..start]);
-        let after_begin = &remaining[start + begin.len()..];
-        let (block, rest) = match after_begin.find(end_marker) {
-            Some(end) => (&after_begin[..end], &after_begin[end + end_marker.len()..]),
-            None => (after_begin, ""),
+pub fn remove_hook_blocks(content: &str, begin: &str, end: &str, others: impl Fn(&str) -> String) -> String {
+    let mut next = String::new();
+    let mut block: Option<String> = None;
+    let mut nested_end: Option<String> = None;
+    let close = |next: &mut String, block: &str| {
+        let kept = others(block);
+        if kept.trim().is_empty() {
+            return;
+        }
+        let newline = newline_of(block);
+        let spaced = next.is_empty() || next.ends_with("\n\n") || next.ends_with("\n\r\n");
+        if !spaced && block.lines().next().is_some_and(|line| line.trim().is_empty()) {
+            next.push_str(newline);
+        }
+        next.push_str(kept.trim_end());
+        next.push_str(newline);
+    };
+
+    for line in content.split_inclusive('\n') {
+        let mark = line.trim();
+        let Some(inside) = block.as_mut() else {
+            if mark == begin {
+                block = Some(String::new());
+            } else {
+                next.push_str(line);
+            }
+            continue;
         };
-        next_content.push_str(&tables_of_others(block, &is_ours));
-        remaining = rest;
-        if let Some(stripped) = remaining.strip_prefix("\r\n") {
-            remaining = stripped;
-        } else if let Some(stripped) = remaining.strip_prefix('\n') {
-            remaining = stripped;
+        if mark == end || mark == begin {
+            close(&mut next, inside);
+            block = (mark == begin).then(String::new);
+            nested_end = None;
+        } else if let Some(other_end) = &nested_end {
+            next.push_str(line);
+            if mark == other_end {
+                nested_end = None;
+            }
+        } else if begins_island_block(mark) {
+            close(&mut next, inside);
+            inside.clear();
+            next.push_str(line);
+            nested_end = Some(mark.replacen("# BEGIN", "# END", 1));
+        } else {
+            inside.push_str(line);
         }
     }
-
-    next_content.push_str(remaining);
-    next_content
+    if let Some(rest) = block {
+        close(&mut next, &rest);
+    }
+    next
 }
 
-fn tables_of_others(block: &str, is_ours: impl Fn(&str) -> bool) -> String {
-    let mut kept = String::new();
-    let mut keeping = false;
+pub fn tables_of_others(block: &str, is_ours: impl Fn(&str, &str) -> bool) -> String {
+    let mut tables: Vec<String> = Vec::new();
     for line in block.split_inclusive('\n') {
         if line.trim_start().starts_with('[') {
-            keeping = !is_ours(line.trim());
-        }
-        if keeping {
-            kept.push_str(line);
+            tables.push(line.to_string());
+        } else if let Some(table) = tables.last_mut() {
+            table.push_str(line);
         }
     }
-    if kept.is_empty() {
-        return kept;
-    }
-    format!("{}{}", kept.trim_end(), newline_of(block))
+    tables.retain(|table| !is_ours(table.lines().next().unwrap_or_default().trim(), table));
+    tables.concat()
 }
 
 pub fn remove_legacy_codex_focusd_hooks(content: &str) -> String {

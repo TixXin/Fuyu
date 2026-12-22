@@ -462,7 +462,7 @@ pub fn write_text_file(path: &Path, content: &str) -> Result<(), String> {
             .map_err(|error| format!("Failed to create {}: {error}", parent.display()))?;
     }
 
-    fuyu_base::fs_write::replace_file(path, content.as_bytes())
+    fuyu_base::fs_write::replace_file_keeping_mode(path, content.as_bytes())
         .map_err(|error| format!("Failed to replace {}: {error}", path.display()))
 }
 

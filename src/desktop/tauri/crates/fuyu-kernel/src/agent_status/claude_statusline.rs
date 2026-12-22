@@ -1,12 +1,13 @@
 use std::{
     fs,
-    io::Read,
+    io::{ErrorKind, Read},
     path::Path,
     time::UNIX_EPOCH,
 };
 
 use serde_json::{json, Map, Value};
 
+use super::claude_hooks::read_json_config;
 use super::usage::{AgentUsage, UsageSource, UsageWindow};
 use super::write_text_file;
 
@@ -22,14 +23,15 @@ const SCRIPT: &str = include_str!("hooks/fuyu-claude-statusline.sh");
 pub const NEXT_FILE_NAME: &str = "claude-statusline-next.txt";
 pub const SNAPSHOT_FILE_NAME: &str = "claude-statusline.json";
 pub const INSTALLED_FILE_NAME: &str = "claude-statusline-installed";
+const SETTINGS_NAME: &str = "Claude Code settings.json";
 const MAX_SNAPSHOT_BYTES: u64 = 256 * 1024;
 
 pub fn install(settings_path: &Path, app_dir: &Path) -> Result<(), String> {
-    write_script(app_dir)?;
-    let mut config = read_settings(settings_path)?;
+    let mut config = read_json_config(settings_path, SETTINGS_NAME)?;
     let Some(root) = config.as_object_mut() else {
         return Err("Claude Code settings.json must contain a JSON object.".to_string());
     };
+    write_script(app_dir)?;
     write_text_file(&app_dir.join(INSTALLED_FILE_NAME), "1")?;
     let ours = command(&app_dir.join(SCRIPT_FILE_NAME));
     let current = root.get("statusLine").cloned();
@@ -63,8 +65,10 @@ pub fn install(settings_path: &Path, app_dir: &Path) -> Result<(), String> {
 pub fn uninstall(settings_path: &Path, app_dir: &Path) -> Result<(), String> {
     let next_path = app_dir.join(NEXT_FILE_NAME);
     let next = fs::read_to_string(&next_path).ok().map(|text| text.trim().to_string()).filter(|text| !text.is_empty());
-    let Ok(text) = fs::read_to_string(settings_path) else { return Ok(()) };
-    let mut config = parse(&text)?;
+    if fs::symlink_metadata(settings_path).is_err_and(|error| error.kind() == ErrorKind::NotFound) {
+        return Ok(());
+    }
+    let mut config = read_json_config(settings_path, SETTINGS_NAME)?;
     if let Some(root) = config.as_object_mut() {
         let ours = root.get("statusLine").and_then(|line| line["command"].as_str()).is_some_and(is_ours);
         if ours {
@@ -168,13 +172,6 @@ fn window(value: &Value) -> Option<UsageWindow> {
         .filter(|seconds| seconds.is_finite() && *seconds > 0.0)
         .map(|seconds| (seconds * 1000.0).round() as i64);
     Some(UsageWindow { name: String::new(), used: used.clamp(0.0, 100.0), resets_at })
-}
-
-fn read_settings(path: &Path) -> Result<Value, String> {
-    match fs::read_to_string(path) {
-        Ok(text) if !text.trim().is_empty() => parse(&text),
-        _ => Ok(json!({})),
-    }
 }
 
 fn parse(text: &str) -> Result<Value, String> {
