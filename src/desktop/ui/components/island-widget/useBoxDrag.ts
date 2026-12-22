@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { layoutZoom } from "../../lib/layoutZoom";
 
 export type BoxDragKind = "move" | "stretch";
 export type BoxDrag = { widget: string; kind: BoxDragKind; dx: number; dy: number; clientX: number; clientY: number };
@@ -26,9 +27,10 @@ export function useBoxDrag({ scale, onDrop, onTap, scroller }: Handlers) {
   const measure = useCallback((from: Start): BoxDrag => {
     const factor = latest.current.scale || 1;
     const area = latest.current.scroller?.current;
+    const zoom = area ? layoutZoom(area) : 1;
     const scrolledX = area ? area.scrollLeft - from.left : 0;
     const scrolledY = area ? area.scrollTop - from.top : 0;
-    return { widget: from.widget, kind: from.kind, dx: (from.clientX - from.x + scrolledX) / factor, dy: (from.clientY - from.y + scrolledY) / factor, clientX: from.clientX, clientY: from.clientY };
+    return { widget: from.widget, kind: from.kind, dx: ((from.clientX - from.x) / zoom + scrolledX) / factor, dy: ((from.clientY - from.y) / zoom + scrolledY) / factor, clientX: from.clientX, clientY: from.clientY };
   }, []);
 
   useEffect(() => {
