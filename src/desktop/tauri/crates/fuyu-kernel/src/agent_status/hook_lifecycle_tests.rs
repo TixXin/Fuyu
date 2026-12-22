@@ -703,3 +703,145 @@ fn codex_hooks_written_as_arrays_are_never_mixed_with_ours() {
     let text = fs::read_to_string(machine.home.join(".codex/config.toml")).unwrap();
     assert_eq!(toml::from_str::<toml::Value>(&text).unwrap()["hooks"]["Stop"].as_array().unwrap().len(), 2);
 }
+
+struct TwoFolders {
+    id: &'static str,
+    machine: Machine,
+    folders: [PathBuf; 2],
+    settings: [PathBuf; 2],
+}
+
+const HOME: usize = 0;
+const WORK: usize = 1;
+
+impl TwoFolders {
+    fn all(name: &str) -> [Self; 2] {
+        [("claudeCode", ".claude", "settings.json"), ("antigravity", ".gemini", "antigravity-cli/settings.json")].map(|(id, folder, file)| {
+            let machine = Machine::new(&format!("statusline-{name}-{id}"));
+            let other = OWN_STATUSLINE.replace("my-line --short", "other-line");
+            machine.put(&[(&format!("{folder}/{file}"), OWN_STATUSLINE), (&format!("work/{file}"), &other)]);
+            let folders = [machine.home.join(folder), machine.home.join("work")];
+            let settings = [folders[0].join(file), folders[1].join(file)];
+            Self { id, machine, folders, settings }
+        })
+    }
+
+    fn at<T>(&self, folder: usize, run: impl FnOnce(&Hooks, &HookEnv) -> T) -> T {
+        super::config_dirs::with_test_overrides(&[(self.id, &self.folders[folder])], || run(&hooks_of(self.id), &self.machine.env()))
+    }
+
+    fn install(&self, folder: usize) {
+        self.at(folder, |hooks, env| (hooks.install)(env)).unwrap_or_else(|error| panic!("{}: {error}", self.id));
+    }
+
+    fn uninstall(&self, folder: usize) {
+        self.at(folder, |hooks, env| (hooks.uninstall)(env)).unwrap_or_else(|error| panic!("{}: {error}", self.id));
+    }
+
+    fn state(&self, folder: usize) -> HookInstallState {
+        self.at(folder, |hooks, env| (hooks.check)(env))
+    }
+
+    fn file(&self, claude: &str, antigravity: &str) -> PathBuf {
+        self.machine.env().running_script.with_file_name(if self.id == "claudeCode" { claude } else { antigravity })
+    }
+
+    fn marker(&self) -> PathBuf {
+        self.file(super::claude_statusline::INSTALLED_FILE_NAME, super::antigravity_statusline::INSTALLED_FILE_NAME)
+    }
+
+    fn parked(&self) -> PathBuf {
+        self.file("claude-statusline-parked.json", "antigravity-statusline-parked.json")
+    }
+}
+
+#[test]
+fn installing_in_another_folder_keeps_a_command_with_no_known_folder() {
+    for case in TwoFolders::all("legacy-install") {
+        let mine = tree(&case.machine.home);
+        case.install(WORK);
+        fs::write(case.marker(), "1").unwrap();
+        case.install(HOME);
+        case.install(WORK);
+        case.uninstall(WORK);
+        assert_eq!(status_line_of(&case.settings[WORK]).as_deref(), Some("other-line"), "{}", case.id);
+        case.uninstall(HOME);
+        assert_eq!(tree(&case.machine.home), mine, "{}", case.id);
+        assert!(!case.parked().exists(), "{}", case.id);
+    }
+}
+
+#[test]
+fn a_folder_that_is_away_gets_its_own_command_back_later() {
+    for steps in ["install", "uninstall", "uninstall there, install"] {
+        for case in TwoFolders::all(&format!("away-{}", steps.len())) {
+            let label = format!("{} {steps}", case.id);
+            let mine = tree(&case.machine.home);
+            let away = case.machine.home.join("unplugged");
+            case.install(WORK);
+            fs::rename(&case.folders[WORK], &away).unwrap();
+            if steps.contains("there") {
+                case.at(WORK, |hooks, env| (hooks.uninstall)(env)).ok();
+            }
+            if steps.ends_with(" install") || steps == "install" {
+                case.install(HOME);
+            } else {
+                case.uninstall(HOME);
+            }
+            if case.folders[WORK].exists() {
+                fs::remove_dir_all(&case.folders[WORK]).unwrap();
+            }
+            fs::rename(&away, &case.folders[WORK]).unwrap();
+            assert_eq!(case.state(WORK), HookInstallState::Outdated, "{label}");
+            case.install(WORK);
+            assert_eq!(case.state(WORK), HookInstallState::Current, "{label}");
+            case.uninstall(WORK);
+            assert_eq!(status_line_of(&case.settings[WORK]).as_deref(), Some("other-line"), "{label}");
+            case.uninstall(HOME);
+            assert_eq!(tree(&case.machine.home), mine, "{label}");
+            assert!(!case.parked().exists(), "{label}");
+        }
+    }
+}
+
+#[test]
+fn coming_back_to_a_folder_takes_its_status_line_over_again() {
+    for case in TwoFolders::all("back") {
+        let mine = tree(&case.machine.home);
+        case.install(HOME);
+        case.install(WORK);
+        assert_eq!(case.state(WORK), HookInstallState::Current, "{}", case.id);
+        assert_eq!(status_line_of(&case.settings[HOME]).as_deref(), Some("my-line --short"), "{}", case.id);
+        assert_eq!(case.state(HOME), HookInstallState::Outdated, "{}", case.id);
+        case.install(HOME);
+        assert_eq!(case.state(HOME), HookInstallState::Current, "{}", case.id);
+
+        let taken = fs::read_to_string(&case.settings[HOME]).unwrap();
+        let changed = OWN_STATUSLINE.replace("my-line --short", "picked-later");
+        let mut config: serde_json::Value = serde_json::from_str(&taken).unwrap();
+        config["statusLine"] = serde_json::from_str::<serde_json::Value>(&changed).unwrap()["statusLine"].clone();
+        fs::write(&case.settings[HOME], config.to_string()).unwrap();
+        assert_eq!(case.state(HOME), HookInstallState::Current, "{}: a command the user picked later is left alone", case.id);
+        fs::write(&case.settings[HOME], taken).unwrap();
+
+        case.uninstall(HOME);
+        case.uninstall(WORK);
+        assert_eq!(tree(&case.machine.home), mine, "{}", case.id);
+    }
+}
+
+#[test]
+fn a_broken_file_in_the_old_folder_does_not_stop_the_new_one() {
+    for case in TwoFolders::all("broken") {
+        let mine = tree(&case.machine.home);
+        case.install(WORK);
+        let good = fs::read_to_string(&case.settings[WORK]).unwrap();
+        fs::write(&case.settings[WORK], "{ \"statusLine\": ").unwrap();
+        case.install(HOME);
+        assert_eq!(case.state(HOME), HookInstallState::Current, "{}", case.id);
+        fs::write(&case.settings[WORK], good).unwrap();
+        case.uninstall(HOME);
+        case.uninstall(WORK);
+        assert_eq!(tree(&case.machine.home), mine, "{}", case.id);
+    }
+}

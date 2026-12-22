@@ -67,8 +67,9 @@ fn install(env: &HookEnv) -> Result<(), String> {
     )?;
     match env.running_script.parent() {
         Some(app_dir) => {
-            claude_statusline::ORIGIN.adopt_default(app_dir, &default_dir(env.home_dir).join("settings.json"))?;
-            claude_statusline::install(&settings_path(env.home_dir), app_dir)
+            let settings = settings_path(env.home_dir);
+            claude_statusline::ORIGIN.adopt(app_dir, [&settings, &default_dir(env.home_dir).join("settings.json")])?;
+            claude_statusline::install(&settings, app_dir)
         }
         None => Ok(()),
     }
@@ -97,7 +98,7 @@ fn uninstall(env: &HookEnv) -> Result<(), String> {
     let default_dir = default_dir(env.home_dir);
     let had_settings = settings.exists();
     let status_line = env.running_script.parent().map_or(Ok(()), |app_dir| {
-        claude_statusline::ORIGIN.adopt_default(app_dir, &default_dir.join("settings.json"))?;
+        claude_statusline::ORIGIN.adopt(app_dir, [&settings, &default_dir.join("settings.json")])?;
         claude_statusline::uninstall(&settings, app_dir)
     });
     uninstall_claude_code_status_hooks(&settings)?;
@@ -109,11 +110,13 @@ fn uninstall(env: &HookEnv) -> Result<(), String> {
 }
 
 fn hooks_state(env: &HookEnv) -> HookInstallState {
-    let text = fs::read_to_string(settings_path(env.home_dir)).ok();
+    let settings = settings_path(env.home_dir);
+    let text = fs::read_to_string(&settings).ok();
     let state = claude_code_hooks_state(text.as_deref(), env.running_script, env.status_script, approval_hook().as_ref());
     match (state, env.running_script.parent()) {
         (HookInstallState::Current, Some(app_dir))
             if claude_statusline::never_installed(text.as_deref(), app_dir)
+                || claude_statusline::ORIGIN.out_of_place(&settings, app_dir)
                 || claude_statusline::script_outdated(text.as_deref(), app_dir) =>
         {
             HookInstallState::Outdated

@@ -9,7 +9,7 @@ use serde_json::{json, Map, Value};
 use super::json_config::{read_value, JsonConfig};
 use super::statusline_origin::StatuslineOrigin;
 use super::uninstall::remove_file_if_exists;
-use super::{write_private_text_file, write_text_file};
+use super::write_text_file;
 
 #[cfg(windows)]
 pub const SCRIPT_FILE_NAME: &str = "fuyu-antigravity-statusline.ps1";
@@ -23,10 +23,16 @@ const SCRIPT: &str = include_str!("hooks/fuyu-antigravity-statusline.sh");
 pub const NEXT_FILE_NAME: &str = "antigravity-statusline-next.txt";
 pub const SNAPSHOT_FILE_NAME: &str = "antigravity-statusline.json";
 pub const INSTALLED_FILE_NAME: &str = "antigravity-statusline-installed";
+pub const PARKED_FILE_NAME: &str = "antigravity-statusline-parked.json";
 const SETTINGS_NAME: &str = "Antigravity CLI settings.json";
 const MAX_SNAPSHOT_BYTES: u64 = 256 * 1024;
-pub const ORIGIN: StatuslineOrigin =
-    StatuslineOrigin { settings_name: SETTINGS_NAME, next_file: NEXT_FILE_NAME, installed_file: INSTALLED_FILE_NAME, is_ours };
+pub const ORIGIN: StatuslineOrigin = StatuslineOrigin {
+    settings_name: SETTINGS_NAME,
+    next_file: NEXT_FILE_NAME,
+    installed_file: INSTALLED_FILE_NAME,
+    parked_file: PARKED_FILE_NAME,
+    is_ours,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StatuslineContext {
@@ -54,30 +60,17 @@ pub fn install(gemini_dir: &Path, app_dir: &Path) -> Result<(), String> {
     let path = settings_path(gemini_dir);
     let mut config = JsonConfig::open(&path, SETTINGS_NAME)?;
     let root = config.root()?;
-    ORIGIN.leave_previous(&path, app_dir)?;
-    write_script(app_dir)?;
-    ORIGIN.record(app_dir, &path)?;
     let ours = command(&app_dir.join(SCRIPT_FILE_NAME));
     let current = root.get("statusLine").cloned();
     let previous = current.as_ref().and_then(|line| line["command"].as_str()).map(str::to_string);
-    let next_path = app_dir.join(NEXT_FILE_NAME);
-    match previous.as_deref() {
-        Some(previous) if is_ours(previous) => {}
-        Some(previous) => {
-            write_private_text_file(&next_path, previous)?;
-        }
-        None => {
-            if next_path.exists() {
-                fs::remove_file(&next_path).map_err(|error| format!("Failed to remove {}: {error}", next_path.display()))?;
-            }
-        }
-    }
+    write_script(app_dir)?;
+    ORIGIN.take_over(&path, app_dir, previous.as_deref())?;
     let mut line = match current {
         Some(Value::Object(line)) => line,
         _ => Map::new(),
     };
     let had_previous = previous.as_deref().is_some_and(|prev| !is_ours(prev));
-    if !had_previous && !next_path.exists() {
+    if !had_previous && !app_dir.join(NEXT_FILE_NAME).exists() {
         line.entry("stack_with_default".to_string()).or_insert_with(|| json!(true));
     }
     if line.get("command").and_then(Value::as_str) == Some(ours.as_str())
@@ -98,7 +91,13 @@ pub fn uninstall(gemini_dir: &Path, app_dir: &Path) -> Result<(), String> {
 }
 
 pub fn never_installed(gemini_dir: &Path, app_dir: &Path) -> bool {
-    if !cli_installed(gemini_dir) || app_dir.join(INSTALLED_FILE_NAME).exists() {
+    if !cli_installed(gemini_dir) {
+        return false;
+    }
+    if ORIGIN.out_of_place(&settings_path(gemini_dir), app_dir) {
+        return true;
+    }
+    if app_dir.join(INSTALLED_FILE_NAME).exists() {
         return false;
     }
     !in_use(gemini_dir)

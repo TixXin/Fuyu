@@ -142,7 +142,7 @@ pub fn install_hooks(env: &HookEnv) -> Result<(), String> {
     remove_legacy_group(&gemini)?;
     match env.running_script.parent() {
         Some(app_dir) => {
-            adopt_default_status_line(env, app_dir)?;
+            adopt_status_line(env, app_dir)?;
             antigravity_statusline::install(&gemini, app_dir)
         }
         None => Ok(()),
@@ -152,7 +152,7 @@ pub fn install_hooks(env: &HookEnv) -> Result<(), String> {
 pub fn uninstall_hooks(env: &HookEnv) -> Result<(), String> {
     let gemini = gemini_dir(env.home_dir);
     let status_line = env.running_script.parent().map_or(Ok(()), |app_dir| {
-        adopt_default_status_line(env, app_dir)?;
+        adopt_status_line(env, app_dir)?;
         antigravity_statusline::uninstall(&gemini, app_dir)
     });
     remove_file_if_exists(&hooks_path(&gemini))?;
@@ -161,9 +161,10 @@ pub fn uninstall_hooks(env: &HookEnv) -> Result<(), String> {
     status_line
 }
 
-fn adopt_default_status_line(env: &HookEnv, app_dir: &Path) -> Result<(), String> {
+fn adopt_status_line(env: &HookEnv, app_dir: &Path) -> Result<(), String> {
+    let settings = antigravity_statusline::settings_path(&gemini_dir(env.home_dir));
     let default_settings = antigravity_statusline::settings_path(&env.home_dir.join(".gemini"));
-    antigravity_statusline::ORIGIN.adopt_default(app_dir, &default_settings)
+    antigravity_statusline::ORIGIN.adopt(app_dir, [&settings, &default_settings])
 }
 
 fn remove_legacy_group(gemini: &Path) -> Result<(), String> {

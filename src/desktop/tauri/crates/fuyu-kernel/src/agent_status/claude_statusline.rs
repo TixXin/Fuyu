@@ -11,7 +11,7 @@ use super::json_config::JsonConfig;
 use super::json_text;
 use super::statusline_origin::StatuslineOrigin;
 use super::usage::{AgentUsage, UsageSource, UsageWindow};
-use super::{write_private_text_file, write_text_file};
+use super::write_text_file;
 
 #[cfg(windows)]
 pub const SCRIPT_FILE_NAME: &str = "fuyu-claude-statusline.ps1";
@@ -25,32 +25,25 @@ const SCRIPT: &str = include_str!("hooks/fuyu-claude-statusline.sh");
 pub const NEXT_FILE_NAME: &str = "claude-statusline-next.txt";
 pub const SNAPSHOT_FILE_NAME: &str = "claude-statusline.json";
 pub const INSTALLED_FILE_NAME: &str = "claude-statusline-installed";
+pub const PARKED_FILE_NAME: &str = "claude-statusline-parked.json";
 const SETTINGS_NAME: &str = "Claude Code settings.json";
 const MAX_SNAPSHOT_BYTES: u64 = 256 * 1024;
-pub const ORIGIN: StatuslineOrigin =
-    StatuslineOrigin { settings_name: SETTINGS_NAME, next_file: NEXT_FILE_NAME, installed_file: INSTALLED_FILE_NAME, is_ours };
+pub const ORIGIN: StatuslineOrigin = StatuslineOrigin {
+    settings_name: SETTINGS_NAME,
+    next_file: NEXT_FILE_NAME,
+    installed_file: INSTALLED_FILE_NAME,
+    parked_file: PARKED_FILE_NAME,
+    is_ours,
+};
 
 pub fn install(settings_path: &Path, app_dir: &Path) -> Result<(), String> {
     let mut config = JsonConfig::open(settings_path, SETTINGS_NAME)?;
     let root = config.root()?;
-    ORIGIN.leave_previous(settings_path, app_dir)?;
-    write_script(app_dir)?;
-    ORIGIN.record(app_dir, settings_path)?;
     let ours = command(&app_dir.join(SCRIPT_FILE_NAME));
     let current = root.get("statusLine").cloned();
     let previous = current.as_ref().and_then(|line| line["command"].as_str()).map(str::to_string);
-    let next_path = app_dir.join(NEXT_FILE_NAME);
-    match previous.as_deref() {
-        Some(previous) if is_ours(previous) => {}
-        Some(previous) => {
-            write_private_text_file(&next_path, previous)?;
-        }
-        None => {
-            if next_path.exists() {
-                fs::remove_file(&next_path).map_err(|error| format!("Failed to remove {}: {error}", next_path.display()))?;
-            }
-        }
-    }
+    write_script(app_dir)?;
+    ORIGIN.take_over(settings_path, app_dir, previous.as_deref())?;
     let mut line = match current {
         Some(Value::Object(line)) => line,
         _ => Map::new(),
