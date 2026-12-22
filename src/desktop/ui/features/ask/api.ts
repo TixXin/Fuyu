@@ -19,7 +19,7 @@ export function toggleAskVoice() {
 }
 
 export function cancelAskVoice() {
-  return invoke<void>("voice_input_cancel");
+  return invoke<void>("voice_input_cancel", { purpose: "ask" });
 }
 
 export function getVoiceModelStatus() {

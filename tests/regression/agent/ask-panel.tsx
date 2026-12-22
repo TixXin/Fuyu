@@ -13,16 +13,16 @@ const copied: string[] = [];
 Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => void copied.push(text) } });
 
 const voiceCalls: Array<string | null> = [];
-let micOpening: Promise<void> | null = null;
+let micOpening: (() => Promise<void> | null) | null = null;
 mockIPC((command, payload) => {
   const args = (payload ?? {}) as Record<string, unknown>;
   if (command === "get_builtin_plugins") return [{ id: "voice-input", kind: "builtin", enabled: true, background: [], config: {} }, { id: "ask", kind: "builtin", enabled: true, background: [], config: {} }];
   if (command === "voice_input_model_status") return { installed: true, supported: true, downloading: false, sizeBytes: 1, downloadBytes: 0 };
   if (command === "voice_input_toggle") {
     voiceCalls.push(typeof args.purpose === "string" ? args.purpose : null);
-    return micOpening;
+    return micOpening ? micOpening() : null;
   }
-  if (command === "voice_input_cancel") voiceCalls.push("cancel");
+  if (command === "voice_input_cancel") voiceCalls.push(args.purpose === "ask" ? "cancel" : "cancel everything");
   return null;
 }, { shouldMockEvents: true });
 
@@ -246,18 +246,67 @@ try {
   await reopen();
   check(await until(() => $$(".ask-panel__turn").length === 0 && $$(".ask-panel__queue-item").length === 0), "收起再打开时对话与队列已清空");
 
+  const cancels = () => voiceCalls.filter((call) => call === "cancel").length;
+
   let micOpened: () => void = () => undefined;
-  micOpening = new Promise((opened) => { micOpened = opened; });
+  let firstOpen = true;
+  const pendingOpen = new Promise<void>((opened) => { micOpened = opened; });
+  micOpening = () => {
+    if (!firstOpen) return null;
+    firstOpen = false;
+    return pendingOpen;
+  };
   await until(() => mic() !== null);
   await click(mic());
-  const cancels = () => voiceCalls.filter((call) => call === "cancel").length;
-  const cancelsBefore = cancels();
+  await click(mic());
+  let cancelsBefore = cancels();
   await act(async () => { setShown(false); });
-  await act(async () => { micOpened(); });
-  check(await until(() => cancels() === cancelsBefore + 1), "麦克风还没打开就收起快问，打开后立刻停掉录音");
+  check(await until(() => cancels() === cancelsBefore + 1, 600), "麦克风打开中连点两次再收起快问，立即发出取消");
   micOpening = null;
   await act(async () => { setShown(true); });
   await until(() => document.activeElement === input());
+  await click(mic());
+  await voiceState({ phase: "recording", startedAtMs: 2, limitSeconds: 120, purpose: "ask" });
+  check(await until(() => status() === "正在听，说完点一下"), "重开快问后可以立即开始新一轮录音");
+  cancelsBefore = cancels();
+  await act(async () => { micOpened(); });
+  await pause(100);
+  check(cancels() === cancelsBefore && status() === "正在听，说完点一下", "上一轮延迟完成的打开不会误取消新一轮录音");
+  await voiceState({ phase: "idle" });
+  check(await until(() => status() === ""), "收到空闲事件后退出正在听状态");
+
+  micOpening = null;
+  cancelsBefore = cancels();
+  await click(mic());
+  await voiceState({ phase: "idle" });
+  await act(async () => { setShown(false); });
+  check(cancels() === cancelsBefore + 1, "开录的通知还没到就收起快问，也会停掉麦克风");
+  await act(async () => { setShown(true); });
+  await until(() => document.activeElement === input());
+
+  let lateOpened: () => void = () => undefined;
+  const lateOpen = new Promise<void>((opened) => { lateOpened = opened; });
+  micOpening = () => lateOpen;
+  await click(mic());
+  await act(async () => { setShown(false); });
+  cancelsBefore = cancels();
+  await act(async () => { lateOpened(); });
+  check(await until(() => cancels() === cancelsBefore + 1, 600), "收起后才打开成功的录音会再取消一次");
+  await act(async () => { setShown(true); });
+  await until(() => document.activeElement === input());
+
+  let failOpen: (reason: unknown) => void = () => undefined;
+  const failingOpen = new Promise<void>((_, reject) => { failOpen = reject; });
+  micOpening = () => failingOpen;
+  cancelsBefore = cancels();
+  await click(mic());
+  await act(async () => { setShown(false); });
+  await act(async () => { failOpen({ code: "voiceInput.micFailed", message: "Could not use the microphone." }); });
+  await pause(80);
+  micOpening = null;
+  await act(async () => { setShown(true); });
+  await until(() => document.activeElement === input());
+  check(status() === "" && cancels() === cancelsBefore + 1, "收起后上一轮打开失败不会在下次打开时残留报错，也不会多发取消");
 
   await type("什么是 RAG");
   await key("Enter");

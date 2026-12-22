@@ -13,8 +13,11 @@ export function useAskVoice(active: boolean, onText: (text: string) => void) {
   const [pluginOn, setPluginOn] = useState(false);
   const [installed, setInstalled] = useState(false);
   const [view, setView] = useState<AskVoiceView>(null);
+  const activeRef = useRef(false);
+  const session = useRef(0);
+  const opening = useRef(false);
   const listening = useRef(false);
-  const toggling = useRef<Promise<void> | null>(null);
+  const mayRecord = useRef(false);
   const latestText = useRef(onText);
 
   useEffect(() => {
@@ -36,22 +39,31 @@ export function useAskVoice(active: boolean, onText: (text: string) => void) {
 
   useEffect(() => {
     if (!active) return;
+    activeRef.current = true;
     let cancelled = false;
     let stop: (() => void) | null = null;
     void listenAskVoice(({ payload }) => {
+      if (cancelled) return;
       const next = voiceViewOf(payload);
       if (next === "ignore") return;
       if (next === null) {
-        if (listening.current) setView((current) => (current?.kind === "recording" || current?.kind === "transcribing" ? null : current));
+        if (listening.current) {
+          listening.current = false;
+          mayRecord.current = false;
+          setView((current) => (current?.kind === "recording" || current?.kind === "transcribing" ? null : current));
+        }
         return;
       }
+      opening.current = false;
       if (next === "text") {
         listening.current = false;
+        mayRecord.current = false;
         setView(null);
         if (payload.phase === "result") latestText.current(payload.text.trim());
         return;
       }
       listening.current = next.kind === "recording" || next.kind === "transcribing";
+      mayRecord.current = listening.current;
       setView(next);
     }).then((unlisten) => {
       if (cancelled) unlisten();
@@ -59,20 +71,36 @@ export function useAskVoice(active: boolean, onText: (text: string) => void) {
     }).catch(logError);
     return () => {
       cancelled = true;
+      activeRef.current = false;
       stop?.();
-      if (toggling.current) void toggling.current.then(cancelAskVoice).catch(logError);
-      else if (listening.current) void cancelAskVoice().catch(logError);
+      session.current += 1;
+      const shouldCancel = mayRecord.current;
+      opening.current = false;
       listening.current = false;
+      mayRecord.current = false;
       setView(null);
+      if (shouldCancel) void cancelAskVoice().catch(logError);
     };
   }, [active]);
 
   const toggle = useCallback(() => {
+    if (!activeRef.current || opening.current) return;
+    const id = ++session.current;
+    if (!listening.current) opening.current = true;
+    mayRecord.current = true;
     setView((current) => (current?.kind === "error" || current?.kind === "empty" ? null : current));
-    const pending = toggleAskVoice()
-      .catch((error: unknown) => setView({ kind: "error", error }))
-      .finally(() => { if (toggling.current === pending) toggling.current = null; });
-    toggling.current = pending;
+    void toggleAskVoice()
+      .then(() => {
+        if (session.current === id) opening.current = false;
+        else if (session.current === id + 1 && !mayRecord.current) void cancelAskVoice().catch(logError);
+      })
+      .catch((error: unknown) => {
+        if (session.current !== id) return;
+        opening.current = false;
+        listening.current = false;
+        mayRecord.current = false;
+        setView({ kind: "error", error });
+      });
   }, []);
 
   return { available: pluginOn && installed, view, toggle };

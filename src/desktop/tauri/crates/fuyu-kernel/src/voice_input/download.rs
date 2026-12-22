@@ -59,6 +59,11 @@ pub fn cancel() {
     CANCEL.store(true, Ordering::SeqCst);
 }
 
+#[cfg(test)]
+pub(super) fn reset_cancel() {
+    CANCEL.store(false, Ordering::SeqCst);
+}
+
 pub async fn download(root: PathBuf, user_agent: &str, events: Arc<dyn EventSink>) -> Result<(), UserError> {
     if DOWNLOADING.swap(true, Ordering::SeqCst) {
         return Err(UserError::new("voiceInput.downloadBusy", "The speech model is already downloading."));

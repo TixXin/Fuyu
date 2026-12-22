@@ -91,14 +91,19 @@ pub fn voice_input_shortcut_problem() -> Option<&'static str> {
 
 #[tauri::command]
 pub async fn voice_input_toggle(app: AppHandle, purpose: Option<Purpose>) -> Result<(), UserError> {
-    tauri::async_runtime::spawn_blocking(move || session::toggle(root_dir(&app), events(&app), purpose))
+    let plan = session::begin_toggle(purpose);
+    if matches!(plan, session::TogglePlan::Busy) {
+        return Ok(());
+    }
+    tauri::async_runtime::spawn_blocking(move || session::run_toggle(plan, root_dir(&app), events(&app)))
         .await
         .map_err(|error| UserError::new("internal", "Something went wrong inside the island.").detail(error))?
 }
 
 #[tauri::command]
-pub async fn voice_input_cancel() -> Result<(), UserError> {
-    session::stop(false)
+pub async fn voice_input_cancel(purpose: Option<Purpose>) -> Result<(), UserError> {
+    session::cancel(purpose);
+    Ok(())
 }
 
 #[tauri::command]

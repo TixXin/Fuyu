@@ -20,7 +20,7 @@ struct EmptyParams {}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ToggleParams {
+struct PurposeParams {
     #[serde(default)]
     purpose: Option<Purpose>,
 }
@@ -29,7 +29,7 @@ pub fn delete_model(root: &std::path::Path) -> Result<VoiceModelStatus, UserErro
     if download::is_downloading() {
         return Err(UserError::new("voiceInput.downloadBusy", "The speech model is already downloading."));
     }
-    let _ = session::stop(false);
+    session::cancel(None);
     engine::unload();
     model::remove(root)?;
     Ok(model::status(root, false))
@@ -42,13 +42,14 @@ pub fn register(table: &mut CommandTable, home: PathBuf, events: Arc<dyn EventSi
 
     let toggle_root = root.clone();
     let toggle_events = Arc::clone(&events);
-    table.register_typed("voice_input_toggle", move |params: ToggleParams, _| {
+    table.register_typed("voice_input_toggle", move |params: PurposeParams, _| {
         session::toggle(Ok(toggle_root.clone()), Arc::clone(&toggle_events), params.purpose)
             .map_err(CommandError::from)
     })?;
 
-    table.register_typed("voice_input_cancel", |_: EmptyParams, _| {
-        session::stop(false).map_err(CommandError::from)
+    table.register_typed("voice_input_cancel", |params: PurposeParams, _| {
+        session::cancel(params.purpose);
+        Ok(())
     })?;
 
     let status_root = root.clone();

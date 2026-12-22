@@ -6,12 +6,14 @@ use std::{
     time::Duration,
 };
 
+use fuyu_base::user_error::UserError;
 use sha2::Digest;
 
 use crate::events::{EventSink, Target};
 
 use super::model;
 use super::packs::{file_name, Pack, PackFile, MODEL, MODEL_FILE, RUNTIME, TOKENS_FILE};
+use super::session::{self, Purpose, TogglePlan};
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("fuyu-voice-input-{name}-{}", std::process::id()));
@@ -161,7 +163,7 @@ fn states_are_tagged_by_phase() {
 
 #[test]
 fn a_recording_started_for_quick_ask_says_so_until_it_ends() {
-    use super::session::{published, Purpose, VoiceInputState};
+    use super::session::{published, VoiceInputState};
     let plain = serde_json::to_value(published(VoiceInputState::Result { text: "hi".to_string() }, None)).unwrap();
     assert_eq!(plain, serde_json::json!({ "phase": "result", "text": "hi" }));
     let asked = serde_json::to_value(published(VoiceInputState::Result { text: "hi".to_string() }, Some(Purpose::Ask))).unwrap();
@@ -193,50 +195,182 @@ impl Phases {
             }
             std::thread::sleep(Duration::from_millis(20));
         }
+        self.seen()
+    }
+
+    fn seen(&self) -> Vec<String> {
         self.0.lock().unwrap().clone()
     }
 }
 
+fn record(events: Arc<dyn EventSink>, purpose: Option<Purpose>, open: impl FnOnce(u64, Arc<dyn EventSink>) -> Result<(), UserError>) {
+    let TogglePlan::Start(id) = session::begin_toggle(purpose) else { panic!("a recording is already in progress") };
+    let _ = session::start(id, events, |events| open(id, events));
+}
+
+fn listen(id: u64, events: Arc<dyn EventSink>) -> Result<(), UserError> {
+    session::begin(id, PathBuf::from("absent"), events, |chunks| Ok((Box::new(chunks), 48_000)))
+}
+
 #[test]
 fn a_microphone_that_goes_away_ends_the_recording_and_keeps_what_was_said() {
-    use super::session::{begin, is_recording};
     let _one_at_a_time = RECORDER.lock().unwrap_or_else(PoisonError::into_inner);
     for (samples, expected) in [(100, &["recording", "failed"][..]), (24_000, &["recording", "transcribing", "failed"][..])] {
         let phases = Arc::new(Phases::default());
         let (unplug, unplugged) = mpsc::channel::<()>();
-        begin(PathBuf::from("absent"), phases.clone(), |mut chunks| {
-            std::thread::spawn(move || {
-                chunks(&vec![0.0; samples]);
-                let _ = unplugged.recv();
-            });
-            Ok((Box::new(()), 48_000))
-        })
-        .unwrap();
-        assert!(is_recording());
+        record(phases.clone(), None, |id, events| {
+            session::begin(id, PathBuf::from("absent"), events, |mut chunks| {
+                std::thread::spawn(move || {
+                    chunks(&vec![0.0; samples]);
+                    let _ = unplugged.recv();
+                });
+                Ok((Box::new(()), 48_000))
+            })
+        });
+        assert!(session::is_recording());
         std::thread::sleep(Duration::from_millis(50));
         drop(unplug);
         assert_eq!(phases.wait_for("failed"), expected);
-        assert!(!is_recording());
+        assert!(!session::is_recording());
     }
 }
 
 #[test]
 fn cancelling_while_the_microphone_opens_leaves_nothing_recording() {
-    use super::session::{begin, is_recording, start_with, stop};
     let _one_at_a_time = RECORDER.lock().unwrap_or_else(PoisonError::into_inner);
     let phases = Arc::new(Phases::default());
-    start_with(phases.clone(), None, |events| {
-        stop(false).unwrap();
-        begin(PathBuf::from("absent"), events, |chunks| Ok((Box::new(chunks), 48_000)))
+    let microphone = Arc::new(());
+    let held = Arc::clone(&microphone);
+    record(phases.clone(), None, |id, events| {
+        session::cancel(None);
+        session::begin(id, PathBuf::from("absent"), events, |_chunks| Ok((Box::new(held), 48_000)))
+    });
+    assert!(!session::is_recording());
+    assert_eq!(Arc::strong_count(&microphone), 1);
+    assert!(phases.seen().is_empty());
+}
+
+#[test]
+fn cancelling_before_the_microphone_starts_opening_never_opens_it() {
+    let _one_at_a_time = RECORDER.lock().unwrap_or_else(PoisonError::into_inner);
+    let TogglePlan::Start(id) = session::begin_toggle(Some(Purpose::Ask)) else { panic!("a recording is already in progress") };
+    session::cancel(Some(Purpose::Ask));
+    let mut opened = false;
+    session::start(id, Arc::new(Phases::default()), |_| {
+        opened = true;
+        Ok(())
     })
     .unwrap();
-    assert!(!is_recording());
+    assert!(!opened);
+}
+
+#[test]
+fn closing_quick_ask_only_cancels_its_own_recording() {
+    let _one_at_a_time = RECORDER.lock().unwrap_or_else(PoisonError::into_inner);
+    let phases = Arc::new(Phases::default());
+    record(phases.clone(), None, listen);
+    session::cancel(Some(Purpose::Ask));
+    let kept = session::is_recording();
+    session::cancel(None);
+    assert!(kept);
+    assert_eq!(phases.wait_for("idle"), ["recording", "idle"]);
+
+    record(phases.clone(), Some(Purpose::Ask), listen);
+    session::cancel(Some(Purpose::Ask));
+    let stopped = !session::is_recording();
+    session::cancel(None);
+    assert!(stopped);
+}
+
+#[test]
+fn stopping_right_when_recording_is_announced_is_not_swallowed() {
+    let _one_at_a_time = RECORDER.lock().unwrap_or_else(PoisonError::into_inner);
+
+    struct ToggleOnRecording(Arc<Phases>);
+
+    impl EventSink for ToggleOnRecording {
+        fn send(&self, target: Target, name: &str, payload: serde_json::Value) {
+            let recording = payload["phase"] == "recording";
+            self.0.send(target, name, payload);
+            if recording {
+                let _ = session::toggle(Ok(PathBuf::from("absent")), self.0.clone(), None);
+            }
+        }
+    }
+
+    let phases = Arc::new(Phases::default());
+    record(Arc::new(ToggleOnRecording(phases.clone())), None, listen);
+    let stopped = !session::is_recording();
+    session::cancel(None);
+    assert!(stopped);
+    assert_eq!(phases.seen(), ["recording", "result"]);
+}
+
+#[test]
+fn a_cancel_that_overtakes_the_recording_notice_is_still_announced_last() {
+    let _one_at_a_time = RECORDER.lock().unwrap_or_else(PoisonError::into_inner);
+
+    struct CancelBeforeRecording(Arc<Phases>);
+
+    impl EventSink for CancelBeforeRecording {
+        fn send(&self, target: Target, name: &str, payload: serde_json::Value) {
+            if payload["phase"] == "recording" {
+                std::thread::spawn(|| session::cancel(None)).join().unwrap();
+            }
+            self.0.send(target, name, payload);
+        }
+    }
+
+    let phases = Arc::new(Phases::default());
+    record(Arc::new(CancelBeforeRecording(phases.clone())), None, listen);
+    assert!(!session::is_recording());
     assert_eq!(phases.wait_for("idle"), ["recording", "idle"]);
 }
 
 #[test]
+fn an_abandoned_open_finishing_late_leaves_a_newer_recording_running() {
+    let _one_at_a_time = RECORDER.lock().unwrap_or_else(PoisonError::into_inner);
+    for fails in [false, true] {
+        let (entered_tx, entered_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel::<()>();
+        let stale_phases = Arc::new(Phases::default());
+        let stale_seen = Arc::clone(&stale_phases);
+        let stale = std::thread::spawn(move || {
+            record(stale_seen, None, |id, events| {
+                let _ = entered_tx.send(());
+                let _ = release_rx.recv();
+                if fails {
+                    Err(UserError::new("voiceInput.micFailed", "Could not use the microphone."))
+                } else {
+                    listen(id, events)
+                }
+            });
+        });
+        entered_rx.recv().unwrap();
+        session::cancel(None);
+
+        record(Arc::new(Phases::default()), None, listen);
+        let started_fresh = session::is_recording();
+        let _ = release_tx.send(());
+        stale.join().unwrap();
+        let still_recording = session::is_recording();
+        session::cancel(None);
+        assert!(started_fresh, "the newer recording could not start after cancelling the opening one (fails={fails})");
+        assert!(still_recording, "the late finish of the cancelled open stopped the newer recording (fails={fails})");
+        assert!(stale_phases.seen().is_empty());
+    }
+}
+
+#[test]
 fn cancelling_a_download_does_not_wait_for_a_silent_server() {
-    use super::download::{cancel, fetch, Failure, Progress};
+    use super::download::{cancel, fetch, reset_cancel, Failure, Progress};
+    struct ResetCancel;
+    impl Drop for ResetCancel {
+        fn drop(&mut self) {
+            reset_cancel();
+        }
+    }
+    let _reset = ResetCancel;
     let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/pack", silent.local_addr().unwrap());
     let dir = scratch("cancel");
