@@ -13,6 +13,7 @@ export type ScreenshotText = {
   measureHint: string;
   ruler: (length: number, dx: number, dy: number) => string;
   colorCopied: (hex: string) => string;
+  escapeConfirm: (saveKey: string) => string;
   selectHint: string;
   sizeEdit: string;
   afterHints: Record<"copy" | "save" | "both", string>;
@@ -239,6 +240,7 @@ export const zhCN: ScreenshotText = {
   measureHint: "按住 M 测量距离",
   ruler: (length, dx, dy) => `${length} px（横 ${dx}，竖 ${dy}）`,
   colorCopied: (hex) => `已复制 ${hex}`,
+  escapeConfirm: (saveKey) => `还有没保存的标注：再按 Esc 放弃，${saveKey} 保存`,
   selectHint: "单击选中窗口或控件，拖动选择区域（按住 Shift 拉正方形）· 滚轮切换层级 · 右键或 Esc 退出",
   sizeEdit: "点一下输入宽高；拖角时按住 Shift 保持比例",
   afterHints: {
@@ -506,6 +508,7 @@ export const en: ScreenshotText = {
   measureHint: "Hold M to measure",
   ruler: (length, dx, dy) => `${length} px (${dx} across, ${dy} down)`,
   colorCopied: (hex) => `Copied ${hex}`,
+  escapeConfirm: (saveKey) => `Unsaved annotations: press Esc again to discard, ${saveKey} to save`,
   selectHint: "Click a window or control, or drag a region (hold Shift for a square) · Scroll to step out or in · Right-click or Esc to exit",
   sizeEdit: "Click to type the width and height; hold Shift while dragging a corner to keep the shape",
   afterHints: {

@@ -59,6 +59,16 @@ export function screenshotOverlayReady(session: number) {
   return invoke<void>("screenshot_overlay_ready", { session });
 }
 
+export const SCREENSHOT_ESCAPE_CONFIRM_EVENT = "screenshot-escape-confirm";
+
+export function reportScreenshotUnsaved(session: number, unsaved: boolean) {
+  return invoke<void>("screenshot_overlay_unsaved", { session, unsaved });
+}
+
+export function listenEscapeConfirm(handler: EventCallback<number>) {
+  return getCurrentWebviewWindow().listen<number>(SCREENSHOT_ESCAPE_CONFIRM_EVENT, handler);
+}
+
 export function screenshotOverlayPointerLeft() {
   return invoke<void>("screenshot_overlay_pointer_left");
 }

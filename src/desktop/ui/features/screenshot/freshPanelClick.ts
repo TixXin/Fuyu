@@ -12,5 +12,6 @@ export function panelShownSince(panel: Element | null, now: () => number, onShow
     if (panel.getAttribute("aria-hidden") === "false") onShown(now());
   });
   observer.observe(panel, { attributes: true, attributeFilter: ["aria-hidden"] });
+  if (panel.getAttribute("aria-hidden") === "false") onShown(now());
   return () => observer.disconnect();
 }

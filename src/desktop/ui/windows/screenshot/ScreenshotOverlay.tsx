@@ -33,6 +33,7 @@ import { GRAB, useSelection } from "./useSelection";
 import { useTargets } from "./useTargets";
 import { useQrCodes } from "./useQrCodes";
 import { useOverlayKeys } from "./useOverlayKeys";
+import { useUnsavedEscape } from "./useUnsavedEscape";
 import { useOverlayPointer } from "./useOverlayPointer";
 import { useViewSize } from "./useViewSize";
 import { SelectionGuides } from "./SelectionGuides";
@@ -142,6 +143,7 @@ export function ScreenshotOverlay() {
   }, [quickMode, autoAfter, chosen, dragging, sessionId, finish]);
 
   useOverlayKeys({ annotations, select, chosen, color, copy, finish, longActive: long.active, quickMode: quickMode ?? (autoAfter ? "copy" : null), ready, session, setSelection, setGif, setNotice, t });
+  useUnsavedEscape(sessionId, items.length > 0 || annotations.drafting || annotations.editing !== null, setNotice, t.escapeConfirm);
 
   useEffect(() => {
     setNotice(null);
