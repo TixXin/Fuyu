@@ -22,6 +22,7 @@ struct FakeClipboard {
     version: u32,
     is_counted: bool,
     is_locked: bool,
+    busy_reads: usize,
     slow_save: Duration,
     clock: Duration,
     history_paused_until: Duration,
@@ -29,7 +30,7 @@ struct FakeClipboard {
 
 impl FakeClipboard {
     fn holding(now: Content, copies: Option<Content>) -> Self {
-        Self { now, copies, restored: 0, version: 1, is_counted: true, is_locked: false, slow_save: Duration::ZERO, clock: Duration::ZERO, history_paused_until: Duration::ZERO }
+        Self { now, copies, restored: 0, version: 1, is_counted: true, is_locked: false, busy_reads: 0, slow_save: Duration::ZERO, clock: Duration::ZERO, history_paused_until: Duration::ZERO }
     }
 
     fn read(&mut self) -> CopiedSelection {
@@ -70,6 +71,10 @@ impl ClipboardPort for Sent<'_> {
 
     fn text(&mut self) -> Option<String> {
         self.arrive();
+        if self.clipboard.busy_reads > 0 {
+            self.clipboard.busy_reads -= 1;
+            return None;
+        }
         self.clipboard.now.text.clone()
     }
 
@@ -132,6 +137,14 @@ fn a_selection_copied_after_a_slow_save_stays_out_of_the_history() {
     let mut clipboard = FakeClipboard { slow_save: CAPTURE_SUSPEND * 2, ..FakeClipboard::holding(text("kept"), Some(text("picked"))) };
     assert_eq!(clipboard.read().copied.as_deref(), Some("picked"));
     assert_eq!((clipboard.now, clipboard.restored), (text("kept"), 1));
+}
+
+#[test]
+fn old_text_that_was_briefly_unreadable_is_not_taken_for_the_selection() {
+    let mut clipboard = FakeClipboard { busy_reads: 1, ..FakeClipboard::holding(text("482913"), None) };
+    let copied = clipboard.read();
+    assert_eq!((copied.original, copied.copied), (None, None));
+    assert_eq!((clipboard.now, clipboard.restored), (text("482913"), 0));
 }
 
 #[test]
