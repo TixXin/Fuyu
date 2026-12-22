@@ -72,6 +72,30 @@ fn an_edit_and_a_delete_travel_both_ways() {
 }
 
 #[test]
+fn an_edit_made_after_one_from_a_computer_whose_clock_is_days_ahead_still_counts() {
+    let (folder, mut a, mut b) = pair("fast-clock");
+    let (one, two) = (a.stamp(), a.stamp());
+    a.todos.data["todos"] = json!([todo("t1", "Draft", &one), todo("t2", "Two", &two)]);
+    settle(&folder, &mut a, &mut b);
+    b.clock.wall += 3 * 24 * 60 * 60 * 1000;
+    let (ahead, ahead_too) = (b.stamp(), b.stamp());
+    b.todos.data["todos"] = json!([todo("t1", "From the fast clock", &ahead), todo("t2", "Two, edited", &ahead_too)]);
+    done(&b.sync(&folder));
+    settle(&folder, &mut a, &mut b);
+    assert_eq!(find(a.todos.data["todos"].as_array().expect("todos"), "t1").expect("t1")["title"], "From the fast clock");
+
+    let (edited, gone) = (a.stamp(), a.stamp());
+    a.todos.data["todos"] = json!([todo("t1", "Edited afterwards", &edited)]);
+    a.todos.data["tombstones"] = serde_json::to_value(vec![Tombstone::new("t2", gone)]).expect("tombstones");
+    settle(&folder, &mut a, &mut b);
+    settle(&folder, &mut a, &mut b);
+    for device in [&a, &b] {
+        assert_eq!(device.todo_ids(), vec!["t1"]);
+        assert_eq!(device.todos.data["todos"][0]["title"], "Edited afterwards");
+    }
+}
+
+#[test]
 fn when_both_edit_the_same_todo_the_later_edit_wins_everywhere() {
     let (folder, mut a, mut b) = pair("concurrent");
     let first = a.stamp();

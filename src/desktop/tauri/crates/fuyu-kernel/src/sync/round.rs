@@ -251,6 +251,9 @@ impl Round<'_> {
         let pinned = |id: &str| category.pinned(id);
         let rules = Rules { first, pinned: &pinned };
         let mut merged = local.clone();
+        if let Some(base) = &base {
+            merge::follow_fast_clocks(&mut merged, base, self.clock.now_ms(), &self.me.device_id);
+        }
         {
             let clock = &mut *self.clock;
             let mut tick = || clock.tick();

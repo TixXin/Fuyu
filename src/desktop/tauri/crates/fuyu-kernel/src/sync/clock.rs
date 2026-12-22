@@ -25,6 +25,13 @@ impl Hlc {
     }
 }
 
+impl Hlc {
+    pub fn just_after(&self, device: &str) -> Self {
+        let (ms, counter) = if self.counter >= MAX_COUNTER { (self.ms + 1, 0) } else { (self.ms, self.counter + 1) };
+        Self { ms, counter, device: device.to_string() }
+    }
+}
+
 impl fmt::Display for Hlc {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "{:0MS_WIDTH$}-{:0COUNTER_WIDTH$}-{}", self.ms, self.counter, self.device)
