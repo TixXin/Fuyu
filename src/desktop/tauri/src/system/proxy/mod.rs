@@ -52,6 +52,40 @@ fn watch_network_changes(on_change: fn()) {
 #[cfg(not(windows))]
 fn watch_network_changes(_on_change: fn()) {}
 
+#[cfg(windows)]
+fn next_change<T: PartialEq>(watch: &mut crate::win32::registry_watch::RegistryWatch, current: &T, read: impl Fn() -> T) -> T {
+    loop {
+        watch.wait(std::time::Duration::MAX);
+        let next = read();
+        if next != *current {
+            return next;
+        }
+    }
+}
+
+#[cfg(windows)]
+fn follow_system_proxy(on_change: fn()) {
+    use crate::win32::registry_watch::RegistryWatch;
+    use fuyu_kernel::system::proxy::system_detect::detect_os_config;
+    use windows::Win32::System::Registry::HKEY_CURRENT_USER;
+
+    let Some(mut watch) = RegistryWatch::open(HKEY_CURRENT_USER, &[INTERNET_SETTINGS_SUBKEY]) else {
+        eprintln!("[proxy] could not watch the system proxy settings");
+        return;
+    };
+    let mut current = detect_os_config();
+    fuyu_kernel::system::proxy::warm_samples();
+    loop {
+        current = next_change(&mut watch, &current, detect_os_config);
+        on_change();
+    }
+}
+
+#[cfg(not(windows))]
+fn follow_system_proxy(_on_change: fn()) {
+    fuyu_kernel::system::proxy::warm_samples();
+}
+
 pub(crate) fn init(app: &AppHandle) {
     fuyu_kernel::system::proxy::config::set_service_resolver(crate::dev_lane::service);
     fuyu_kernel::system::proxy::pac::set_user_agent(concat!("Fuyu/", env!("CARGO_PKG_VERSION")).to_string());
@@ -61,9 +95,10 @@ pub(crate) fn init(app: &AppHandle) {
         return;
     };
     fuyu_kernel::system::proxy::init_at(home);
+    fuyu_kernel::system::proxy::set_change_listener(crate::plugin_kernel::notify_proxy_changed);
     let _ = std::thread::Builder::new().name("proxy-watch".into()).spawn(|| {
         watch_network_changes(fuyu_kernel::system::proxy::on_network_change);
-        fuyu_kernel::system::proxy::warm_samples();
+        follow_system_proxy(fuyu_kernel::system::proxy::on_network_change);
     });
 }
 
@@ -83,4 +118,46 @@ pub async fn save_network_proxy(app: AppHandle, input: SaveNetworkProxyInput) ->
 #[tauri::command]
 pub async fn test_network_proxy(input: SaveNetworkProxyInput) -> Result<NetworkProxyTestResult, UserError> {
     fuyu_kernel::system::proxy::test_network_proxy(concat!("Fuyu/", env!("CARGO_PKG_VERSION")), input).await
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use std::{os::windows::process::CommandExt, process::Command, time::Duration};
+
+    use windows::Win32::System::Registry::HKEY_CURRENT_USER;
+
+    use super::next_change;
+    use crate::win32::{registry::read_string, registry_watch::RegistryWatch};
+
+    fn reg(args: &[&str]) {
+        let _ = Command::new("reg").args(args).creation_flags(0x0800_0000).status();
+    }
+
+    #[test]
+    fn only_a_different_proxy_setting_counts_as_a_change() {
+        let subkey = format!(r"Software\FuyuProxyWatchTest-{}", std::process::id());
+        let key = format!(r"HKCU\{subkey}");
+        let set = |name: &str, value: &str| reg(&["add", &key, "/v", name, "/d", value, "/f"]);
+        set("ProxyServer", "127.0.0.1:7890");
+        let read = {
+            let subkey = subkey.clone();
+            move || read_string(HKEY_CURRENT_USER, &subkey, "ProxyServer")
+        };
+        let (ready, watching) = std::sync::mpsc::channel();
+        let (sender, heard) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut watch = RegistryWatch::open(HKEY_CURRENT_USER, &[&subkey]).expect("key exists");
+            let before = read();
+            let _ = ready.send(());
+            let _ = sender.send(next_change(&mut watch, &before, read));
+        });
+        watching.recv_timeout(Duration::from_secs(10)).expect("the watch opened");
+        set("Unrelated", "1");
+        let early = heard.recv_timeout(Duration::from_millis(500));
+        set("ProxyServer", "127.0.0.1:7891");
+        let changed = heard.recv_timeout(Duration::from_secs(10));
+        reg(&["delete", &key, "/f"]);
+        assert!(early.is_err(), "an unrelated value was taken for a proxy change");
+        assert_eq!(changed.expect("the new proxy was never noticed").as_deref(), Some("127.0.0.1:7891"));
+    }
 }

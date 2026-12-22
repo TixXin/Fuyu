@@ -191,6 +191,32 @@ fn wpad_and_async_callers_never_evaluate_on_their_own_thread() {
     assert_eq!(resolve_or_defer(&source, url, Wait::Cached, never_called, no_defer), Some(vec![proxy("http://p:1"), Hop::Direct]));
 }
 
+#[test]
+fn a_caller_that_can_wait_gets_the_wpad_answer_instead_of_direct() {
+    let _in_use = CACHE_IN_USE.lock().unwrap_or_else(PoisonError::into_inner);
+    clear_cache();
+    let answer = resolve_or_defer(&PacSource::Discover, "https://github.settle-test.test/", Wait::Settle, proxied_answer, |_, _, _| {});
+    assert_eq!(answer, Some(vec![proxy("http://p:1"), Hop::Direct]));
+}
+
+static CHANGES_HEARD: AtomicUsize = AtomicUsize::new(0);
+
+#[test]
+fn a_network_change_is_passed_on_once_it_has_settled() {
+    let _in_use = CACHE_IN_USE.lock().unwrap_or_else(PoisonError::into_inner);
+    super::state().lock().unwrap_or_else(PoisonError::into_inner).settings.mode = super::ProxyMode::Direct;
+    super::set_change_listener(|| {
+        CHANGES_HEARD.fetch_add(1, Ordering::SeqCst);
+    });
+    super::on_network_change();
+    super::on_network_change();
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while CHANGES_HEARD.load(Ordering::SeqCst) == 0 && std::time::Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(CHANGES_HEARD.load(Ordering::SeqCst), 1);
+}
+
 fn fails_while_the_network_changes(_: &PacSource, _: &str) -> Result<String, String> {
     clear_cache();
     Err("the network was still down".to_string())
