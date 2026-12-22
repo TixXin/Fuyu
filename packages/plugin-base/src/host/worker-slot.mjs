@@ -37,6 +37,9 @@ export function verifyRpcOwnership(method, params, allowedPlugins, entryOfId = n
     }
     return true;
   }
+  if (method === "pluginKernel.windowClaim") {
+    return typeof params?.pluginId === "string" && allowedPlugins.has(params.pluginId);
+  }
   if (method === "pluginKernel.windowControl") {
     const plugin = params?.pluginId;
     if (typeof plugin !== "string" || !allowedPlugins.has(plugin)) return false;

@@ -263,11 +263,22 @@ Rust 每次拉起宿主（包括自动重启）都重新决定带不带 `--safe`
 | 窗口 → 宿主 | `{ type: "call", id, method, params }` | 调用。现在有 `status`，和 `plugin.call`（`params` 是 `{ plugin, method, params }`，转给那个插件用 `ctx.clients.handle` 登记的方法，回答它的返回值；没登记的回 `no-method`），以及服务的 `service.call`、`service.on`、`service.off`（见下面「服务」）。2026-11-19 起（E60.16）还有 `island.open`（`{ plugin, page? }`）和 `island.collapse`（`{ plugin }`）：岛以外的窗口里的插件代码调 `ctx.island` 时经它们转给岛窗口，宿主发 `island.request` 后等岛回答，10 秒没回答回 `timeout`，岛窗口没连上回 `not-ready`；`island.result`（`{ id, value }` 或 `{ id, error: { code, message } }`）只有岛窗口能调，回答 `island.request`；`island.noticeAction`（`{ pluginId, action }`，E76）也只有岛窗口能调，用户点了宿主转来的通知上的按钮时发，宿主的 `messages/v1` 提供方据此发 `action` 事件；2026-12-03 起（E88.3.1）还有 `access`（`{ plugin }`，带插件令牌的连接不能调），回答这个插件的访问记录 `{ plugin, version, since, previousVersion, recording, kinds, dropped }`，格式见 [kernel-plan.md](kernel-plan.md)「E88.3.1 访问记录」，设置窗口的插件详情用它；2026-12-04 起（E92.3）还有 `diag`（`{ plugin? }`，带插件令牌的连接不能调），回答这个插件的诊断 `{ id, state, problems, uses, usedBy }`（不给 `plugin` 时回答全部插件），`problems` 每条 `{ code, level, …参数 }`，编号表在 `@fuyu/plugin-base/diagnosis`，设置窗口插件详情的「诊断」页用它；2026-12-03 起（E88.3.3）受限宿主用 `peer.issue` 拿到的令牌、`Origin: fuyu-plugin-host://restricted`、`window: "peer"` 连进来，只能调 `peer.state`（`{ plugins }`，报受限插件的状态）、`peer.result`（`{ id, value }` 或 `{ id, error }`，回答主宿主发来的事件 `peer.request`：`{ id, kind: "plugin.call" | "command.run" | "access", plugin, … }`，只发给这条连接）和代受限插件调的 `service.call` / `service.on` / `service.off`（都带 `plugin`；`service.call`、`service.on` 的 `plugin` 必须是受限插件，否则 `forbidden`，还要过和主宿主插件一样的 `fuyu.experimental` 检查；订阅按「peer + 插件」分开记，受限宿主里某个插件对某个事件的最后一个监听撤掉时发 `service.off`，受限宿主断开时它的订阅一起撤掉），收不到只给特权窗口的事件 |
 | 宿主 → 窗口 | `{ type: "result", id, result }` 或 `{ type: "result", id, error: { code, message, data? } }` | 回答调用 |
 
+### 宿主重启时的插件窗口
+
+`plugin-window-<n>` 不随宿主重启关掉（D267）。规则在 `crates/fuyu-kernel/src/plugin_kernel/plugin_windows/carry.rs`：
+
+1. 宿主一断（崩溃、卡死、被换掉），所有插件窗口变成「没有主人」：窗口还在屏幕上，但 `get_plugin_host_connection` 给它的 `token` 是 `null`。
+2. 新宿主就绪后，插件重新开同一个 id 的窗口，或者宿主在插件跑起来后用 `pluginKernel.windowClaim` 领回，窗口才重新有主人。领回要求插件 id 和 `revision`（来源、版本、是否官方、权限、界面文件的大小和修改时间）都和开窗时一样，不一样就销毁。
+3. 这些情况销毁：插件不在新宿主的名单里，或者被停用、失败、在安全模式里；新宿主就绪后 20 秒没人领；宿主断开后 60 秒没就绪；宿主不再启动（用户关掉、浮屿退出）。
+
+旧一代的令牌和新一代的权限不会串：令牌由每个宿主进程随机生成、只存在它的内存里，旧进程先被结束才启动新的；窗口有了主人之后才能要到令牌，而且是新宿主按它现在认定的插件身份签发的，窗口自己报的插件名不算数；Rust 拿到令牌后再核对一次宿主还是同一代、窗口还归同一个插件，对不上就丢掉。
+
 ### 断开和重连
 
 - 连接断了（宿主重启、崩溃、被换掉），窗口里等着的调用立刻以 `peer-gone` 失败。
 - 窗口每次重连前都重新向 Rust 要端口和令牌：宿主重启后两样都会变。重连的间隔是 0、0.1、0.25、0.5、1、2 秒，之后一直 2 秒；连上并拿到快照后重新从 0 算。
 - 重连后拿到的是一份新的快照（`welcome`），窗口用它替换手里的全部状态，不和旧的合并。
+- 例外：重连后新宿主还没把某个插件启动好时，它的界面先留着不拆（`src/desktop/ui/features/plugin-kernel/clientHold.ts`，连同它声明的插槽），等快照或 `clients` 里有了它再换成新的；它的状态是停用、失败、安全模式等不会再跑的，或者满 20 秒还没等到，就拆掉。留着的界面手里只有旧连接的令牌，新宿主不认，调用都会失败。
 - 交 `welcome` 的快照时连接已经算打开（`connection.state` 是 `open`），`onSnapshot` 里可以直接发调用，补订阅服务事件的 `resubscribe` 就在这里调；`onState("open")` 在 `onSnapshot` 返回之后才通知（E80 之前这时发的调用会被当成没连上而拒绝）。
 
 ### 插件的界面文件

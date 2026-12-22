@@ -4,15 +4,18 @@ use std::{
         atomic::{AtomicU64, Ordering},
         Mutex, MutexGuard, PoisonError,
     },
+    time::Instant,
 };
 
 use plugin_base::ServeError;
 use serde_json::Value;
 
+pub mod carry;
 pub mod coords;
 pub mod hit_test;
 pub mod types;
 
+use carry::{same_look, Bounds, Hold, Takeover};
 pub use coords::{
     classify_window_resize, logical_size_from_physical, physical_size_for_scale,
     plan_window_bounds_for_scale, plan_window_bounds_update, plan_window_move_preserving_size,
@@ -34,11 +37,16 @@ pub const WINDOW_PREFIX: &str = "plugin-window-";
 struct Entry {
     info: PluginWindowInfo,
     creating: bool,
+    revision: Option<String>,
+    opened: Bounds,
+    hold: Hold,
 }
 
 pub struct WindowManager {
     entries: Mutex<BTreeMap<(String, String), Entry>>,
     next_id: AtomicU64,
+    epoch: AtomicU64,
+    ready_at: Mutex<Option<Instant>>,
 }
 
 impl Default for WindowManager {
@@ -52,11 +60,21 @@ impl WindowManager {
         Self {
             entries: Mutex::new(BTreeMap::new()),
             next_id: AtomicU64::new(1),
+            epoch: AtomicU64::new(0),
+            ready_at: Mutex::new(None),
         }
     }
 
     fn lock(&self) -> MutexGuard<'_, BTreeMap<(String, String), Entry>> {
         self.entries.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn ready_at(&self) -> MutexGuard<'_, Option<Instant>> {
+        self.ready_at.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn next_epoch(&self) {
+        self.epoch.fetch_add(1, Ordering::SeqCst);
     }
 
     pub fn open(&self, driver: &dyn WindowDriver, spec: PluginWindowOpenSpec) -> Result<PluginWindowInfo, ServeError> {
@@ -117,9 +135,29 @@ impl WindowManager {
             .map(str::trim)
             .filter(|id| !id.is_empty())
             .map(str::to_owned);
-        let focused = !non_activating && focusable && layer != "desktop" && kind == "overlay" && visible;
         let pair = (plugin_id.clone(), window_id.clone());
+        let revision = spec.revision;
+        let opened: Bounds = (width, height, spec.x, spec.y);
+        let epoch = self.epoch.load(Ordering::SeqCst);
+        let kept = match self.take_over(driver, &pair, &kind, revision.as_deref(), Instant::now()) {
+            Takeover::Nothing => None,
+            Takeover::Keep(kept) => Some(kept),
+            Takeover::Replace(label) => {
+                driver.close(&label);
+                None
+            }
+        };
+        let placed = kept.as_ref().is_some_and(|kept| kept.opened == opened && kept.info.anchor == anchor && kept.info.display_id == display_id);
+        let (width, height, x, y) = match &kept {
+            Some(kept) if placed => (kept.info.width, kept.info.height, kept.info.x, kept.info.y),
+            _ => opened,
+        };
+        let focused = match &kept {
+            Some(kept) => visible && kept.info.focused,
+            None => !non_activating && focusable && layer != "desktop" && kind == "overlay" && visible,
+        };
 
+        let mut giving_way = Vec::new();
         let (label, reusing) = {
             let mut entries = self.lock();
             if let Some(existing) = entries.get(&pair) {
@@ -128,9 +166,15 @@ impl WindowManager {
                 }
                 (existing.info.label.clone(), true)
             } else {
-                let mine = entries.keys().filter(|(owner, _)| owner == &plugin_id).count();
-                if mine >= MAX_PER_PLUGIN {
+                let count = |entries: &BTreeMap<(String, String), Entry>| entries.keys().filter(|(owner, _)| owner == &plugin_id).count();
+                if count(&entries) >= MAX_PER_PLUGIN {
+                    giving_way.extend(Self::give_way(&mut entries, Some(&plugin_id)));
+                }
+                if count(&entries) >= MAX_PER_PLUGIN {
                     return Err(ServeError::new("limit", format!("plugin {plugin_id} already has {MAX_PER_PLUGIN} open windows")));
+                }
+                if entries.len() >= MAX_TOTAL {
+                    giving_way.extend(Self::give_way(&mut entries, None));
                 }
                 if entries.len() >= MAX_TOTAL {
                     return Err(ServeError::new("limit", format!("cannot open more than {MAX_TOTAL} plugin windows at once")));
@@ -148,8 +192,8 @@ impl WindowManager {
                             title: title.clone(),
                             width,
                             height,
-                            x: spec.x,
-                            y: spec.y,
+                            x,
+                            y,
                             visible,
                             suppressed: false,
                             focused,
@@ -168,11 +212,19 @@ impl WindowManager {
                             owner_widget_instance_id: owner_widget_instance_id.clone(),
                         },
                         creating: true,
+                        revision: revision.clone(),
+                        opened,
+                        hold: Hold::Live,
                     },
                 );
                 (label, false)
             }
         };
+
+        for label in &giving_way {
+            driver.close(label);
+        }
+        let kept = kept.filter(|kept| kept.info.label == label);
 
         let create_spec = CreateWindow {
             plugin_id: plugin_id.clone(),
@@ -183,8 +235,8 @@ impl WindowManager {
             title: title.clone(),
             width,
             height,
-            x: spec.x,
-            y: spec.y,
+            x,
+            y,
             visible,
             always_on_top,
             above_fullscreen,
@@ -212,7 +264,48 @@ impl WindowManager {
             None
         };
 
-        let applied = if reusing && driver.exists(&label) {
+        let mut info = PluginWindowInfo {
+            plugin_id,
+            window_id,
+            label: label.clone(),
+            kind,
+            layer,
+            title,
+            width,
+            height,
+            x,
+            y,
+            visible,
+            suppressed: false,
+            focused,
+            always_on_top,
+            above_fullscreen,
+            non_activating,
+            frameless,
+            content_protected,
+            opacity,
+            display_id,
+            anchor,
+            interactive_rects,
+            resizable,
+            click_through,
+            focusable,
+            owner_widget_instance_id,
+        };
+
+        let applied = if let Some(kept) = &kept {
+            let mut patch = WindowPatch::from_create(&create_spec);
+            if placed {
+                (patch.size, patch.position, patch.anchor, patch.display_id) = (None, None, None, None);
+            }
+            let unchanged = placed && same_look(&kept.info, &info);
+            let updated = if unchanged { Ok(()) } else { driver.update(&label, &patch) };
+            updated.and_then(|()| match (kept.info.visible, visible) {
+                (false, true) => driver.show(&label, false),
+                (true, false) => driver.hide(&label),
+                _ => Ok(()),
+            })
+        } else if reusing && driver.exists(&label) {
             let patch = WindowPatch::from_create(&create_spec);
             driver.update(&label, &patch).and_then(|()| {
                 if visible {
@@ -242,37 +335,23 @@ impl WindowManager {
         }
 
         let mut entries = self.lock();
-        let next_x = spec.x.or_else(|| entries.get(&pair).and_then(|entry| entry.info.x));
-        let next_y = spec.y.or_else(|| entries.get(&pair).and_then(|entry| entry.info.y));
-        let info = PluginWindowInfo {
-            plugin_id,
-            window_id,
-            label,
-            kind,
-            layer,
-            title,
-            width,
-            height,
-            x: next_x,
-            y: next_y,
-            visible,
-            suppressed: false,
-            focused,
-            always_on_top,
-            above_fullscreen,
-            non_activating,
-            frameless,
-            content_protected,
-            opacity,
-            display_id,
-            anchor,
-            interactive_rects,
-            resizable,
-            click_through,
-            focusable,
-            owner_widget_instance_id,
-        };
-        entries.insert(pair, Entry { info: info.clone(), creating: false });
+        info.x = x.or_else(|| entries.get(&pair).and_then(|entry| entry.info.x));
+        info.y = y.or_else(|| entries.get(&pair).and_then(|entry| entry.info.y));
+        let late = self.epoch.load(Ordering::SeqCst) != epoch;
+        let taken = entries.get(&pair).is_none_or(|entry| !entry.creating);
+        if late && (taken || revision.is_none()) {
+            if !taken {
+                entries.remove(&pair);
+            }
+            let orphan = !entries.values().any(|entry| entry.info.label == info.label);
+            drop(entries);
+            if orphan {
+                driver.close(&info.label);
+            }
+            return Err(ServeError::new("peer-gone", "the plugin host that opened this window is gone"));
+        }
+        let hold = if late { Hold::Parked(Instant::now()) } else { Hold::Live };
+        entries.insert(pair, Entry { info: info.clone(), creating: false, revision, opened, hold });
         Ok(info)
     }
 

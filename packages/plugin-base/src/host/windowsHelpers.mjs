@@ -156,7 +156,7 @@ export function applyGuardrails(desired, rules) {
   };
 }
 
-export function buildOpenRpcSpec(owner, id, state) {
+export function buildOpenRpcSpec(owner, id, state, revision = null) {
   return {
     pluginId: owner,
     windowId: id,
@@ -181,6 +181,7 @@ export function buildOpenRpcSpec(owner, id, state) {
     visible: state.visible,
     focusable: state.focusable,
     ...(state.ownerWidgetInstanceId ? { ownerWidgetInstanceId: state.ownerWidgetInstanceId } : {}),
+    ...(revision ? { revision } : {}),
   };
 }
 

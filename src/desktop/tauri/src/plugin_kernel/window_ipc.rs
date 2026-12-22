@@ -99,15 +99,27 @@ pub(super) fn bound_connection(
     }
 }
 
+pub(super) fn issued_for(before: Option<u32>, after: Option<u32>, still_owned: bool, answer: Value) -> Result<Value, String> {
+    if before.is_none() || before != after {
+        return Err("the plugin host restarted while it issued the token".to_owned());
+    }
+    if !still_owned {
+        return Err("the window no longer belongs to a running plugin".to_owned());
+    }
+    Ok(answer)
+}
+
 pub(super) async fn own_connection(label: String, connection: HostConnection) -> HostConnection {
     let fallback = HostConnection { enabled: connection.enabled, ..HostConnection::default() };
     tauri::async_runtime::spawn_blocking(move || {
-        let request = token_request(&label, |label| {
-            super::plugin_windows::manager().info_by_label(label).map(|info| (info.plugin_id, info.window_id))
-        });
+        let ask = || token_request(&label, |label| super::plugin_windows::manager().owner_of(label));
+        let generation = connection.generation;
+        let request = ask();
+        let asked = request.clone();
         bound_connection(connection, request, |params| {
             let supervisor = super::supervisor().ok_or_else(|| "the plugin host is not running".to_owned())?;
-            supervisor.call(ISSUE_METHOD, params, ISSUE_TIMEOUT).map_err(|error| error.to_string())
+            let answer = supervisor.call(ISSUE_METHOD, params, ISSUE_TIMEOUT).map_err(|error| error.to_string())?;
+            issued_for(generation, super::ready_generation(&supervisor), ask() == asked, answer)
         })
     })
     .await

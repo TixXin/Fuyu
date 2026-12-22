@@ -3,9 +3,10 @@ import { pluginWindowsV1 } from "../services.mjs";
 import { noteService } from "./access.mjs";
 import { pluginId } from "./clients.mjs";
 import { assertSafeKey } from "./object-keys.mjs";
-import { installInjectableAccessor } from "./owner.mjs";
+import { entryOf, installInjectableAccessor } from "./owner.mjs";
 import { assertFuyuWindow, pluginCallerOf } from "./service-callers.mjs";
 import { serviceError } from "./services.mjs";
+import { carriedToSpare, followOpened, installWindowCarry, windowRevision } from "./windows-carry.mjs";
 import {
   DEFAULT_RULES, MAX_WINDOWS_PER_PLUGIN, MAX_WINDOWS_TOTAL, WINDOW_RULES_FILE,
   applyGuardrails, buildOpenRpcSpec, buildUpdateRpcPatch, followUser, normalizeAnchor,
@@ -52,7 +53,9 @@ export class PluginWindows {
         list: (params, caller) => this.listAll(params, caller),
       });
     }
+    const uncarry = installWindowCarry(this, ctx);
     return () => {
+      void uncarry();
       void unaccess();
       void this.handle?.dispose();
     };
@@ -90,9 +93,10 @@ export class PluginWindows {
       throw serviceError("bad-params", "ctx.windows.create needs a non-empty window id");
     }
     const title = typeof spec?.title === "string" && spec.title.trim() !== "" ? spec.title : id;
-    let bucket = this.windows.get(owner);
-    if (!bucket) this.windows.set(owner, (bucket = new Map()));
+    const bucket = this.windows.get(owner) ?? new Map();
     if (!bucket.has(id)) {
+      const spare = bucket.size >= MAX_WINDOWS_PER_PLUGIN ? carriedToSpare(bucket) : null;
+      if (spare) await this.close(ctx, spare);
       if (bucket.size >= MAX_WINDOWS_PER_PLUGIN) {
         throw serviceError("limit", `plugin ${owner} already has ${MAX_WINDOWS_PER_PLUGIN} open windows`);
       }
@@ -136,9 +140,20 @@ export class PluginWindows {
       focusable: spec.focusable === undefined ? true : Boolean(spec.focusable),
       ...(ownerWidgetInstanceId ? { ownerWidgetInstanceId } : {}),
     };
-    const state = applyGuardrails(desired, this.rulesFor(owner));
-    const record = { id, desired, state };
-    const stopEffect = ctx.effect(() => {
+    const record = this.track(ctx, owner, id, desired);
+    const opened = await this.callRpc("pluginKernel.windowOpen", { spec: buildOpenRpcSpec(owner, id, record.state, windowRevision(entryOf(ctx))) });
+    noteService(owner, "plugin-windows/v1", "create");
+    followOpened(record, opened);
+    syncSuppressed(record, opened);
+    this.emitChanged(owner);
+    return { ...record.state };
+  }
+
+  track(ctx, owner, id, desired) {
+    let bucket = this.windows.get(owner);
+    if (!bucket) this.windows.set(owner, (bucket = new Map()));
+    const record = { id, desired, state: applyGuardrails(desired, this.rulesFor(owner)) };
+    record.stopEffect = ctx.effect(() => {
       bucket.set(id, record);
       return () => {
         if (bucket.get(id) !== record) return;
@@ -148,12 +163,7 @@ export class PluginWindows {
         this.emitChanged(owner);
       };
     }, `ctx.windows.create(${id})`);
-    record.stopEffect = stopEffect;
-    const opened = await this.callRpc("pluginKernel.windowOpen", { spec: buildOpenRpcSpec(owner, id, state) });
-    noteService(owner, "plugin-windows/v1", "create");
-    syncSuppressed(record, opened);
-    this.emitChanged(owner);
-    return { ...record.state };
+    return record;
   }
 
   requireWindow(ctx, id) {

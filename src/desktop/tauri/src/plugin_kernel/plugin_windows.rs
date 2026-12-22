@@ -1,6 +1,10 @@
 use std::{
-    sync::{mpsc, Arc, OnceLock},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc, OnceLock,
+    },
     thread,
+    time::{Duration, Instant},
 };
 
 use plugin_base::{host_service, ServeError};
@@ -25,6 +29,8 @@ static MANAGER: OnceLock<WindowManager> = OnceLock::new();
 static DRIVER: OnceLock<Arc<dyn WindowDriver>> = OnceLock::new();
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static EVENT_TX: OnceLock<mpsc::Sender<Value>> = OnceLock::new();
+static EXPIRING: AtomicBool = AtomicBool::new(false);
+const EXPIRE_EVERY: Duration = Duration::from_secs(1);
 
 pub(super) fn manager() -> &'static WindowManager {
     MANAGER.get_or_init(WindowManager::new)
@@ -264,6 +270,42 @@ fn after_window_change(
     }
 }
 
+fn drop_windows(windows: Vec<PluginWindowInfo>) {
+    let Some(driver) = DRIVER.get() else { return };
+    for info in windows {
+        driver.close(&info.label);
+        after_window_change(info.layer == "desktop", None, false);
+    }
+}
+
+fn expire_parked() {
+    if !manager().has_parked() || EXPIRING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let started = thread::Builder::new().name("plugin-window-expiry".into()).spawn(|| loop {
+        thread::sleep(EXPIRE_EVERY);
+        drop_windows(manager().expire(Instant::now()));
+        if !manager().has_parked() {
+            EXPIRING.store(false, Ordering::SeqCst);
+            if !manager().has_parked() || EXPIRING.swap(true, Ordering::SeqCst) {
+                return;
+            }
+        }
+    });
+    if started.is_err() {
+        EXPIRING.store(false, Ordering::SeqCst);
+    }
+}
+
+pub(crate) fn park_all() {
+    drop_windows(manager().park(Instant::now()));
+    expire_parked();
+}
+
+pub(crate) fn host_ready(plugins: &Value) {
+    drop_windows(manager().host_ready(Instant::now(), plugins));
+}
+
 pub(crate) fn close_all(app: &AppHandle) {
     hit_test::clear_all();
     let tracked = manager().drain_labels();
@@ -320,7 +362,9 @@ pub(crate) fn close_widget_plugin_windows(
 #[host_service("pluginKernel.windowOpen")]
 pub(crate) fn window_open(spec: PluginWindowOpenSpec) -> Result<PluginWindowInfo, ServeError> {
     let prev_was_desktop = manager().layer_of(&spec.plugin_id, &spec.window_id).as_deref() == Some("desktop");
-    let mut info = manager().open(driver()?, spec)?;
+    let opened = manager().open(driver()?, spec);
+    expire_parked();
+    let mut info = opened?;
     after_window_change(prev_was_desktop, Some(&info), true);
     info.suppressed = desktop_window_suppressed(
         &info.layer,
@@ -400,18 +444,24 @@ pub(crate) fn window_control(
     Ok(info)
 }
 
+#[host_service("pluginKernel.windowClaim")]
+pub(crate) fn window_claim(plugin_id: String, revision: String) -> PluginWindowList {
+    let (kept, outdated) = manager().claim(&plugin_id, &revision, Instant::now());
+    drop_windows(outdated);
+    PluginWindowList { windows: with_suppression(kept) }
+}
+
 #[host_service("pluginKernel.windowList")]
 pub(crate) fn window_list(plugin_id: Option<String>) -> PluginWindowList {
+    PluginWindowList { windows: with_suppression(manager().list(plugin_id.as_deref())) }
+}
+
+fn with_suppression(mut windows: Vec<PluginWindowInfo>) -> Vec<PluginWindowInfo> {
     let desktop_layer_enabled = crate::desktop_widgets::is_desktop_layer_enabled();
-    let windows = manager()
-        .list(plugin_id.as_deref())
-        .into_iter()
-        .map(|mut item| {
-            item.suppressed = desktop_window_suppressed(&item.layer, item.visible, desktop_layer_enabled);
-            item
-        })
-        .collect();
-    PluginWindowList { windows }
+    for item in &mut windows {
+        item.suppressed = desktop_window_suppressed(&item.layer, item.visible, desktop_layer_enabled);
+    }
+    windows
 }
 
 #[cfg(test)]
