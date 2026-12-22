@@ -1,6 +1,6 @@
 import type { Context } from "@fuyu/plugin-base";
-import { useCallback, useEffect, useState } from "react";
-import { EMPTY_RATES, METHODS, TOPICS, defaultPrefs, mergePrefs, type CalculatorSettings, type Prefs, type RatesSnapshot } from "./model.ts";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { EMPTY_RATES, METHODS, TOPICS, adoptSaved, defaultPrefs, mergePrefs, type CalculatorSettings, type Prefs, type RatesSnapshot } from "./model.ts";
 
 export interface PrefsApi {
   prefs: Prefs;
@@ -16,6 +16,7 @@ const errorText = (reason: unknown) => (reason instanceof Error ? reason.message
 export function usePrefs(ctx: Context): PrefsApi {
   const [prefs, setPrefs] = useState<Prefs>(defaultPrefs);
   const [error, setError] = useState<string | null>(null);
+  const latest = useRef(0);
 
   useEffect(() => {
     let alive = true;
@@ -35,12 +36,15 @@ export function usePrefs(ctx: Context): PrefsApi {
   const update = useCallback(
     (patch: Partial<Prefs>) => {
       const before = prefs;
+      const turn = ++latest.current;
       setError(null);
       setPrefs((current) => mergePrefs(current, patch));
       ctx.host.call<Prefs>(METHODS.setPrefs, patch).then(
-        (saved) => setPrefs(saved),
+        (saved) => {
+          if (turn === latest.current) setPrefs((current) => adoptSaved(current, saved));
+        },
         (reason: unknown) => {
-          setPrefs(before);
+          if (turn === latest.current) setPrefs(before);
           setError(errorText(reason));
         },
       );
@@ -57,7 +61,7 @@ export function usePrefs(ctx: Context): PrefsApi {
       setError(null);
       setPrefs((current) => mergePrefs(current, { settings: patch }));
       ctx.host.call<Prefs>(METHODS.setSettings, patch).then(
-        (saved) => setPrefs(saved),
+        (saved) => setPrefs((current) => ({ ...current, settings: saved.settings })),
         (reason: unknown) => {
           setPrefs(before);
           setError(errorText(reason));
