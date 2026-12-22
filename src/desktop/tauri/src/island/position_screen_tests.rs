@@ -118,8 +118,16 @@ fn a_place_saved_before_screens_were_recorded_is_found_by_its_coordinates() {
 #[test]
 fn widening_the_stage_shifts_by_the_scale_of_the_screen_the_island_is_on() {
     let right_200 = Screen { frame: (1920, 0, 3840, 2160), work: (1920, 0, 3840, 2120), scale: 2.0, ..EXTERNAL };
-    let near_right_edge = settled(at(free(1400, 300)), &[LAPTOP, right_200], W);
-    assert_eq!(shift_between(near_right_edge, &[LAPTOP, right_200], W, 1180.0), Some(-180));
+    for screens in [[LAPTOP, right_200], [right_200, LAPTOP]] {
+        for (x, home, shift) in [(1400, LAPTOP, -180), (1300, right_200, -360)] {
+            let on = dropped_on(free(x, 300), &screens, W, Some(home.scale)).map(|index| screens[index]);
+            assert_eq!(on, Some(home));
+            let dropped = settled(at(IslandPosition { screen: on.map(Screen::mark), ..free(x, 300) }), &screens, W);
+            assert_eq!(shift_between(dropped, &screens, W, 1180.0), Some(shift), "{x} {screens:?}");
+            let wide = settled(shift_custom_position(dropped, shift), &screens, 1180.0);
+            assert_eq!(shift_between(wide, &screens, 1180.0, W), Some(-shift), "{x} {screens:?}");
+        }
+    }
     let away = settled(at(free(5000, 300)), &[LAPTOP], W);
     assert_eq!(shift_between(away, &[LAPTOP], W, 1180.0), None);
 }
@@ -164,4 +172,16 @@ fn a_saved_mark_without_a_top_is_still_read() {
     let position: IslandPosition = serde_json::from_str(old).unwrap();
     assert_eq!(position.screen.map(|mark| (mark.id, mark.top)), Some((2, None)));
     assert_eq!(serde_json::to_string(&position).unwrap(), old);
+}
+
+#[test]
+fn an_island_on_one_of_two_identical_screens_follows_it_again_once_the_other_is_gone() {
+    let twin = Screen { frame: (4480, 0, 2560, 1440), work: (4480, 0, 2560, 1400), ..EXTERNAL };
+    let both = settled(at(bottom(EXTERNAL, 3200)), &[LAPTOP, EXTERNAL, twin], W);
+    let alone = settled(both, &[LAPTOP, EXTERNAL], W);
+    let saved = to_save_again(both, alone).expect("the page saves the id again");
+    let moved = Screen { frame: (0, 0, 2560, 1440), work: (0, 0, 2560, 1400), ..EXTERNAL };
+    let beside = Screen { frame: (-1920, 0, 1920, 1080), work: (-1920, 0, 1920, 1040), ..LAPTOP };
+    let followed = settled(at(saved), &[beside, moved], W).placed_position().expect("still docked");
+    assert_eq!(center_x(followed, 1.0), 1280.0);
 }

@@ -2,7 +2,7 @@ use tauri::{AppHandle, Emitter, Monitor, PhysicalPosition, WebviewWindow};
 
 use super::edge;
 use super::geometry::{
-    apply_stage_geometry, monitor_at, monitor_for_island_position, work_area_top_inset, COLLAPSED_ISLAND_HEIGHT, stage_width,
+    apply_stage_geometry, monitor_at, work_area_top_inset, COLLAPSED_ISLAND_HEIGHT, stage_width,
 };
 use super::side::{full_rect, Rect};
 use super::screen;
@@ -75,7 +75,7 @@ pub(super) fn monitor_below(window: &WebviewWindow, point: (f64, f64)) -> Option
 }
 
 fn monitor_for_drop(window: &WebviewWindow, position: IslandPosition) -> Option<Monitor> {
-    if let Ok(Some(monitor)) = monitor_for_island_position(window, position) {
+    if let Some(monitor) = super::position_screen::monitor_under(window, position) {
         return Some(monitor);
     }
     let scale = screen::window_scale(window).unwrap_or(1.0);
