@@ -185,36 +185,34 @@ pub const ACTIVITY_ARG: &str = "activity";
 
 const QUESTION_ARG: &str = "question";
 
-#[cfg(any(windows, test))]
-fn quoted_script(path: &Path) -> String {
-    let text = path.to_string_lossy().replace('\\', "/");
-    if text.contains('$') || text.contains('`') {
-        format!("'{text}'")
-    } else {
-        format!("\"{text}\"")
+pub fn powershell_literal(text: &str) -> String {
+    let mut quoted = String::from("'");
+    for character in text.chars() {
+        if matches!(character, '\'' | '\u{2018}' | '\u{2019}' | '\u{201a}' | '\u{201b}') {
+            quoted.push(character);
+        }
+        quoted.push(character);
     }
+    quoted.push('\'');
+    quoted
 }
 
 #[cfg(any(windows, test))]
 fn powershell_quoted(text: &str) -> String {
     if !text.is_empty() && text.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')) {
-        text.to_string()
-    } else {
-        format!("'{}'", text.replace('\'', "''"))
+        return text.to_string();
     }
+    let literal = powershell_literal(text);
+    if !text.contains(['$', '`', '"']) {
+        return literal;
+    }
+    let spelled = literal.replace('$', "'+[char]36+'").replace('`', "'+[char]96+'").replace('"', "'+[char]34+'");
+    format!("({spelled})")
 }
 
 #[cfg(any(windows, test))]
 fn guarded_powershell_command(script_path: &Path, rest: &[&str]) -> String {
     let text = script_path.to_string_lossy().replace('\\', "/");
-    if text.contains('$') || text.contains('`') || rest.iter().any(|arg| arg.contains('$') || arg.contains('`') || arg.contains('"')) {
-        let mut command = format!("powershell.exe -NoProfile -ExecutionPolicy Bypass -File {}", quoted_script(script_path));
-        for arg in rest {
-            command.push(' ');
-            command.push_str(arg);
-        }
-        return command;
-    }
     let script = powershell_quoted(&text);
     let args: String = rest.iter().map(|arg| format!(" {}", powershell_quoted(arg))).collect();
     format!("powershell.exe -NoProfile -ExecutionPolicy Bypass -Command \"if (Test-Path -LiteralPath {script}) {{ & {script}{args} }}\"")
