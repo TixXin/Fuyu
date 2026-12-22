@@ -154,7 +154,7 @@ try {
 
   if (Test-Path -LiteralPath $StatusPath) {
     try {
-      $existing = Get-Content -LiteralPath $StatusPath -Raw | ConvertFrom-Json
+      $existing = Get-Content -LiteralPath $StatusPath -Raw -Encoding UTF8 | ConvertFrom-Json
       foreach ($name in $Providers) {
         $state[$name] = Copy-AgentTaskStatus -Source $existing.$name
       }

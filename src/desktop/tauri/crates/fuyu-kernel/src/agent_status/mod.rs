@@ -89,6 +89,9 @@ pub mod subagents;
 mod tests;
 #[cfg(test)]
 mod hook_config_safety_tests;
+#[cfg(test)]
+#[cfg(windows)]
+mod windows_hook_scripts_tests;
 pub mod third_party;
 pub mod tide;
 pub mod title;
