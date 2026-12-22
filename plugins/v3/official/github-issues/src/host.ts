@@ -153,7 +153,7 @@ export function apply(ctx: Context) {
     const key = queryKey(settings);
     let entry = cache.get(cacheKey(repo));
     if (!entry || entry.key !== key) {
-      entry = { key, items: [], more: false, etag: null, error: null, loaded: false, maxNumber: entry?.maxNumber ?? 0 };
+      entry = { key, items: [], more: false, etag: null, error: null, loaded: false, maxNumber: 0 };
       cache.set(cacheKey(repo), entry);
     }
     if (rateExhausted() && rate) {
@@ -179,7 +179,7 @@ export function apply(ctx: Context) {
       }
       if (answer.status === 200 && answer.items) {
         const shown = visibleItems(answer.items, settings);
-        const fresh = entry.maxNumber > 0 ? shown.filter((item) => item.number > entry.maxNumber) : [];
+        const fresh = entry.loaded ? shown.filter((item) => item.number > entry.maxNumber) : [];
         entry.items = answer.items;
         entry.more = answer.more;
         entry.etag = answer.etag;

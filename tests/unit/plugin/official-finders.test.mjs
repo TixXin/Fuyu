@@ -103,3 +103,16 @@ test("github issues: a sort change during a refresh is applied", async (t) => {
   for (const release of waiting) release();
   assert.deepEqual(numbers(await changed), [2]);
 });
+
+test("github issues: alerts are about new issues only, including the first one", async (t) => {
+  let all = [];
+  const host = startIssues(t, { repos: ["a/b"], notifyNew: true, labels: "" }, (url) => reply(200, url.searchParams.get("labels") ? all.filter((item) => item.number < 5) : all));
+  await host.call(METHODS.refresh);
+  all = [issue(1)];
+  await host.call(METHODS.refresh);
+  assert.equal(host.notices.length, 1);
+  await host.call(METHODS.setSettings, { labels: "bug" });
+  all = [issue(9), issue(1)];
+  await host.call(METHODS.setSettings, { labels: "" });
+  assert.equal(host.notices.length, 1);
+});
