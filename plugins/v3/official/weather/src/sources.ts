@@ -84,6 +84,7 @@ async function fetchOne(
       const today = forecast.daily[0]?.date ?? aux.daily[0]?.date ?? "";
       forecast = {
         ...forecast,
+        now: forecast.soon.length > 0 ? forecast.now : aux.now || forecast.now,
         hourly: forecast.hourly.length > 0 ? forecast.hourly : aux.hourly,
         soon: forecast.soon.length > 0 ? forecast.soon : aux.soon,
         current: {

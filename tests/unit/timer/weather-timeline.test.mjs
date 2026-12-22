@@ -83,3 +83,30 @@ test("MET Norway times in western China use Beijing time when the place carries 
   assert.equal(forecast.now, "2026-11-25T00:00");
   assert.equal(forecast.daily[0].date, "2026-11-25");
 });
+
+test("rain minutes borrowed from Open-Meteo are measured from Open-Meteo's clock, not from the older NMC report", async () => {
+  const nmc = {
+    data: {
+      real: { publish_time: "2026-11-25 14:00", weather: { temperature: 12, feelst: 11, humidity: 70, rain: 0, info: "阴" }, wind: { speed: 1 } },
+      predict: { detail: [{ date: "2026-11-25", day: { weather: { info: "阴", temperature: "14" } }, night: { weather: { info: "阴", temperature: "8" } }, precipitation: 0 }] },
+    },
+  };
+  const aux = openMeteoBody({
+    now: "2026-11-25T14:45",
+    hourly: [...hours("2026-11-25", 14, 24), ...hours("2026-11-26", 0, 24)],
+    daily: ["2026-11-25", "2026-11-26"],
+    soon: [["2026-11-25T15:00", 0], ["2026-11-25T15:15", 0.8]],
+  });
+  const fetcher = async (url) => {
+    const href = String(url);
+    if (href.endsWith("/rest/province")) return Response.json([{ code: "AGZ", name: "贵州省" }]);
+    if (href.endsWith("/rest/province/AGZ")) return Response.json([{ code: "FqHqg", province: "贵州省", city: "镇远" }]);
+    if (href.includes("nmc.cn")) return Response.json(nmc);
+    return Response.json(aux);
+  };
+  const result = await fetchWeatherWithFallback(zhenyuan, "celsius", "auto", true, fetcher, 2);
+  assert.equal(result.sourceUsed, "nmc");
+  assert.equal(result.forecast.current.temp, 12);
+  const config = { ...DEFAULT_CONFIG, rainAlert: true, rainLeadMinutes: 30, quietHours: false };
+  assert.deepEqual(rainDecision(result.forecast, config, Date.now()), { kind: "alert", time: "2026-11-25T15:15" });
+});
