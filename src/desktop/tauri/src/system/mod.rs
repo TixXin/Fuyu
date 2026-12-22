@@ -44,6 +44,7 @@ macro_rules! tauri_commands {
             crate::system::startup::set_launch_at_startup,
             crate::system::updater::updater_configured,
             crate::system::update_channel::updater_check,
+            crate::system::update_channel::updater_keep_channel,
             crate::system::update_channel::updater_install,
             crate::system::update_channel::updater_download,
             crate::system::update_rollback::updater_rollback_prepare,

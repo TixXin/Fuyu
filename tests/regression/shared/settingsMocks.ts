@@ -263,6 +263,7 @@ mockIPC((command, payload) => {
     case "plugin:app|version": return demoUpdate ? DEMO_CURRENT_VERSION : "0.0.0-test";
     case "updater_state":
     case "updater_check":
+    case "updater_keep_channel":
     case "updater_install":
     case "updater_notify":
     case "updater_download":

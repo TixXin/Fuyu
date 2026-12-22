@@ -305,4 +305,7 @@ fn the_channel_picked_on_this_computer_replaces_the_one_an_old_version_left_for_
     let page_sees = commit(&home, &[change("fuyu-locale", Some(&json!("en")), Some(&json!("zh-CN")))]);
     assert_eq!(channel(), UpdateChannel::Stable);
     assert!(!page_sees.contains_key(UPDATE_CHANNEL_KEY));
+
+    write_key_unlocked(&home, UPDATE_CHANNEL_KEY, Some("stable".into()), None, None).unwrap();
+    assert!(!store::current_keys(&home).unwrap().unwrap().contains_key(UPDATE_CHANNEL_KEY));
 }

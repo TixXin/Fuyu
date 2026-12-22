@@ -18,6 +18,11 @@ export function loadUpdateChannel(version: string): UpdateChannel {
   return normalizeUpdateChannel(readString(CHANNEL_KEY), version);
 }
 
+export function pickedUpdateChannel(): UpdateChannel | null {
+  const stored = readString(CHANNEL_KEY);
+  return stored === "stable" || stored === "beta" ? stored : null;
+}
+
 export function saveUpdateChannel(channel: UpdateChannel) {
   writeString(CHANNEL_KEY, channel);
 }

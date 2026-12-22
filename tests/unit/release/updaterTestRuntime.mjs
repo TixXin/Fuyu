@@ -41,6 +41,8 @@ export function runtime({
   metered = false,
   preferences = {},
   initialStorage = {},
+  channelInFile = null,
+  keepChannel = async () => {},
 } = {}) {
   const subscribers = new Set();
   const windows = new Set();
@@ -62,6 +64,12 @@ export function runtime({
     if (command === "updater_state") return { ...snapshot };
     if (command === "updater_notify") return notify(args);
     if (command === "updater_metered") return metered;
+    if (command === "updater_keep_channel") {
+      await keepChannel(args);
+      const kept = channelInFile;
+      channelInFile = args.channel;
+      return kept;
+    }
     if (command === "updater_download") {
       if (snapshot.stage !== "available") throw { code: "updater.busy", message: "busy" };
       emit({ stage: "downloading", downloaded: 0, total: 0 });
@@ -139,6 +147,10 @@ export function runtime({
           const fromStore = localStorage.getItem(storage.CHANNEL_KEY);
           return storage.normalizeUpdateChannel(fromStore ?? channel, current);
         },
+        pickedUpdateChannel: () => {
+          const stored = localStorage.getItem(storage.CHANNEL_KEY);
+          return stored === "stable" || stored === "beta" ? stored : null;
+        },
         saveUpdateChannel: (next) => {
           channel = next;
           localStorage.setItem(storage.CHANNEL_KEY, next);
@@ -204,6 +216,6 @@ export function runtime({
       try { return storage.normalizeUpdatePreferences(JSON.parse(raw)); } catch {}
     }
     return prefs;
-  }, channel: () => localStorage.getItem(storage.CHANNEL_KEY) ?? channel, storage: localStorage, snapshot: () => ({ ...snapshot }),
+  }, channel: () => localStorage.getItem(storage.CHANNEL_KEY) ?? channel, channelInFile: () => channelInFile, storage: localStorage, snapshot: () => ({ ...snapshot }),
     changePrefs: (patch) => { prefs = { ...prefs, ...patch }; localStorage.setItem(storage.UPDATE_PREFERENCES_KEY, JSON.stringify(prefs)); sync(); }, listenerCount: () => subscribers.size };
 }
