@@ -167,7 +167,9 @@ fn run(options: Options, frames: SyncSender<Message>, messages: Receiver<Message
     let interval = pacer.interval();
     let tick = audio.is_on().then_some(AUDIO_TICK);
     let result = loop {
-        if let Err(error) = audio.pump(&pacer, &writer, now()) {
+        let clock = now();
+        pacer.skip_sleep(clock);
+        if let Err(error) = audio.pump(&pacer, &writer, clock) {
             break Err(format!("Could not encode the sound: {error}"));
         }
         match pacer.next(now()) {
@@ -198,6 +200,7 @@ fn run(options: Options, frames: SyncSender<Message>, messages: Receiver<Message
                     Some(ticks) => messages.recv_timeout(Duration::from_micros((ticks.max(1) / 10) as u64)),
                     None => messages.recv().map_err(|_| RecvTimeoutError::Disconnected),
                 };
+                pacer.skip_sleep(now());
                 match message {
                     Ok(Message::Frame(frame, time)) => pacer.push(frame, time),
                     Ok(Message::Pause(true)) => pacer.pause(now()),

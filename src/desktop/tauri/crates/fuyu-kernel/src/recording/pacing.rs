@@ -1,5 +1,6 @@
 pub const TICKS_PER_SECOND: i64 = 10_000_000;
 const STALL_INTERVALS: i64 = 3;
+const SLEEP_GAP: i64 = 10 * TICKS_PER_SECOND;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Step<T> {
@@ -21,6 +22,7 @@ pub struct Pacer<T> {
     pending: Option<(T, i64)>,
     paused_at: Option<i64>,
     paused_total: i64,
+    seen: Option<i64>,
 }
 
 impl<T: Clone> Pacer<T> {
@@ -32,6 +34,7 @@ impl<T: Clone> Pacer<T> {
             pending: None,
             paused_at: None,
             paused_total: 0,
+            seen: None,
         }
     }
 
@@ -62,6 +65,15 @@ impl<T: Clone> Pacer<T> {
         self.pending = Some((frame, captured - origin - self.paused_total));
     }
 
+    pub fn skip_sleep(&mut self, now: i64) {
+        let Some(seen) = self.seen.replace(now) else {
+            return;
+        };
+        if self.paused_at.is_none() && self.origin.is_some() && now - seen > SLEEP_GAP {
+            self.paused_total += now - seen;
+        }
+    }
+
     pub fn pause(&mut self, now: i64) {
         if self.paused_at.is_none() {
             self.paused_at = Some(now);
@@ -72,6 +84,7 @@ impl<T: Clone> Pacer<T> {
     pub fn resume(&mut self, now: i64) {
         if let Some(at) = self.paused_at.take() {
             self.paused_total += (now - at).max(0);
+            self.seen = Some(now);
         }
     }
 
