@@ -727,7 +727,7 @@ impl TwoFolders {
     }
 
     fn at<T>(&self, folder: usize, run: impl FnOnce(&Hooks, &HookEnv) -> T) -> T {
-        super::config_dirs::with_test_overrides(&[(self.id, &self.folders[folder])], || run(&hooks_of(self.id), &self.machine.env()))
+        super::config_dirs::with_test_overrides(&[(self.id, &self.folders[folder])], || run(hooks_of(self.id), &self.machine.env()))
     }
 
     fn install(&self, folder: usize) {

@@ -147,7 +147,7 @@ impl StatuslineOrigin {
             None => {}
         }
         self.save_parked(app_dir, &parked)?;
-        let entry = entry_for(&parked, settings).or_else(|| Some(UNPLACED.to_string()).filter(|_| ours && !here));
+        let entry = entry_for(&parked, settings).or_else(|| (ours && !here).then(|| UNPLACED.to_string()));
         let kept = entry.and_then(|key| parked.remove(&key));
         let original = if ours { kept.unwrap_or(next) } else { command.map(str::to_string) };
         match original {
@@ -170,7 +170,7 @@ impl StatuslineOrigin {
             None => Ok(()),
         };
         self.save_parked(app_dir, &parked)?;
-        let entry = entry_for(&parked, settings).or_else(|| Some(UNPLACED.to_string()).filter(|_| !here && self.wraps(settings)));
+        let entry = entry_for(&parked, settings).or_else(|| (!here && self.wraps(settings)).then(|| UNPLACED.to_string()));
         let kept = entry.and_then(|key| parked.remove(&key));
         let known = here || kept.is_some();
         let original = kept.unwrap_or_else(|| next.clone());
