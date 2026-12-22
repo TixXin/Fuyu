@@ -38,6 +38,7 @@ fn export_keeps_the_workflow_and_leaves_this_computer_behind() {
         "fuyu-locale": "zh-CN",
         "fuyu-island-pages": { "version": 1, "order": ["todo", "fuyu"], "hidden": [] },
         "fuyu-save-directory": "C:\\Users\\me\\Pictures",
+        "fuyu-update-channel": "beta",
         "fuyu-qq-mail-settings": { "email": "me@example.com" },
         "fuyu-agent-push": { "enabled": true, "server": "https://push.example", "relayToken": "t" },
         "fuyu-market-plugins": roster
@@ -63,11 +64,11 @@ fn export_keeps_the_workflow_and_leaves_this_computer_behind() {
     assert_eq!(profile["settings"]["fuyu-locale"], "zh-CN");
     assert_eq!(profile["settings"]["fuyu-island-pages"]["order"], json!(["todo", "fuyu"]));
     assert_eq!(profile["settings"]["fuyu-agent-push"], json!({ "enabled": true }));
-    for gone in ["fuyu-save-directory", "fuyu-qq-mail-settings", "fuyu-market-plugins"] {
+    for gone in ["fuyu-save-directory", "fuyu-update-channel", "fuyu-qq-mail-settings", "fuyu-market-plugins"] {
         assert!(profile["settings"].get(gone).is_none(), "{gone} should stay on this computer");
     }
     let left_out: Vec<&str> = profile["machineSpecific"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
-    for item in ["fuyu-save-directory", "fuyu-qq-mail-settings", "fuyu-settings.islandMonitor", "fuyu-settings.lyricsFolder", "fuyu-agent-push.server"] {
+    for item in ["fuyu-save-directory", "fuyu-update-channel", "fuyu-qq-mail-settings", "fuyu-settings.islandMonitor", "fuyu-settings.lyricsFolder", "fuyu-agent-push.server"] {
         assert!(left_out.contains(&item), "machineSpecific should list {item}: {left_out:?}");
     }
     assert_eq!(profile["builtins"]["calendar"], json!({ "enabled": false }));

@@ -305,13 +305,15 @@ try {
     });
     rpc.handle("window.issue", (params) => {
       try {
-        return issueShellToken(windows, params);
+        return issueShellToken(host, windows, params);
       } catch (error) {
         throw toRpcError(error);
       }
     });
     const syncRosters = attachMainTierRpc({ rpc, host, windows, RpcError, toRpcError });
     let lastConfigError = JSON.stringify(host.info().configError ?? null);
+    const statesOf = (plugins) => JSON.stringify(plugins.map(({ id, state }) => [id, state]));
+    let lastStates = statesOf(host.status());
     host.watchStatus((plugins) => {
       windows.publish("plugins", plugins, { privilegedOnly: true });
       const info = host.info();
@@ -321,6 +323,10 @@ try {
         windows.publish("host", info, { privilegedOnly: true });
       }
       syncRosters();
+      const nextStates = statesOf(plugins);
+      if (nextStates === lastStates) return;
+      lastStates = nextStates;
+      windows.refreshShells();
     }, USAGE_TICK_MS, () => windows.hasWindow("settings"));
     setInterval(() => {
       if (!windows.hasWindow("settings")) return;

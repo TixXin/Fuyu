@@ -3,7 +3,10 @@ use std::time::Duration;
 use serde_json::{json, Value};
 use tauri::{ipc::Invoke, WebviewWindow, Wry};
 
-use super::{plugin_windows::WINDOW_PREFIX, HostConnection};
+use super::{
+    plugin_windows::{InteractiveRect, WINDOW_PREFIX},
+    HostConnection,
+};
 
 const ISSUE_METHOD: &str = "window.issue";
 const ISSUE_TIMEOUT: Duration = Duration::from_secs(3);
@@ -18,6 +21,7 @@ pub(crate) const PLUGIN_WINDOW_COMMANDS: &[&str] = &[
     "open_settings_window",
     "read_custom_font_file",
     "report_frontend_error",
+    "set_plugin_window_waiting",
 ];
 
 const MAIN_TOKEN_WINDOWS: &[&str] = &["main", "side-left", "side-right", "settings", "onboarding", "clipboard", "translation"];
@@ -73,6 +77,14 @@ pub(crate) async fn close_plugin_window(window: WebviewWindow) -> Result<(), Str
     window.close().map_err(|error| error.to_string())
 }
 
+#[tauri::command]
+pub(crate) async fn set_plugin_window_waiting(window: WebviewWindow, area: Option<InteractiveRect>) -> Result<(), String> {
+    if !is_plugin_window(window.label()) {
+        return Err(format!("{} is not a plugin window.", window.label()));
+    }
+    super::plugin_windows::set_waiting_area(&window, area)
+}
+
 pub(super) fn bound_connection(
     connection: HostConnection,
     request: Option<Value>,
@@ -99,15 +111,27 @@ pub(super) fn bound_connection(
     }
 }
 
+pub(super) fn issued_for(before: Option<u32>, after: Option<u32>, still_owned: bool, answer: Value) -> Result<Value, String> {
+    if before.is_none() || before != after {
+        return Err("the plugin host restarted while it issued the token".to_owned());
+    }
+    if !still_owned {
+        return Err("the window no longer belongs to a running plugin".to_owned());
+    }
+    Ok(answer)
+}
+
 pub(super) async fn own_connection(label: String, connection: HostConnection) -> HostConnection {
     let fallback = HostConnection { enabled: connection.enabled, ..HostConnection::default() };
     tauri::async_runtime::spawn_blocking(move || {
-        let request = token_request(&label, |label| {
-            super::plugin_windows::manager().info_by_label(label).map(|info| (info.plugin_id, info.window_id))
-        });
+        let ask = || token_request(&label, |label| super::plugin_windows::manager().owner_of(label));
+        let generation = connection.generation;
+        let request = ask();
+        let asked = request.clone();
         bound_connection(connection, request, |params| {
             let supervisor = super::supervisor().ok_or_else(|| "the plugin host is not running".to_owned())?;
-            supervisor.call(ISSUE_METHOD, params, ISSUE_TIMEOUT).map_err(|error| error.to_string())
+            let answer = supervisor.call(ISSUE_METHOD, params, ISSUE_TIMEOUT).map_err(|error| error.to_string())?;
+            issued_for(generation, super::ready_generation(&supervisor), ask() == asked, answer)
         })
     })
     .await

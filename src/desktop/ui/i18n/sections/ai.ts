@@ -42,6 +42,7 @@ export type AiActionsText = {
   title: string;
   selected: string;
   nothingSelected: string;
+  selectionUnsaved: string;
   actionsLabel: string;
   translate: string;
   explain: string;
@@ -121,6 +122,7 @@ export const zhCN: AiText = {
     title: "划词",
     selected: "选中的文字",
     nothingSelected: "没取到选中的文字：先在别的应用里选中一段，再按快捷键",
+    selectionUnsaved: "没有取选中的文字：会弄丢剪贴板里的内容",
     actionsLabel: "对选中的文字",
     translate: "翻译",
     explain: "解释",
@@ -192,6 +194,7 @@ export const en: AiText = {
     title: "Selection",
     selected: "Selected text",
     nothingSelected: "No text was selected: select some in another app, then press the shortcut",
+    selectionUnsaved: "Selection not read: what's on your clipboard would be lost",
     actionsLabel: "Do with the selection",
     translate: "Translate",
     explain: "Explain",

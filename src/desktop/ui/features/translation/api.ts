@@ -47,8 +47,10 @@ export function listenTranslationSelection(handler: EventCallback<string>) {
   return listen<string>(TRANSLATION_SELECTION_EVENT, handler);
 }
 
-export function listenTranslationSelectionBlocked(handler: () => void) {
-  return listen(TRANSLATION_SELECTION_BLOCKED_EVENT, () => handler());
+export type SelectionBlockedReason = "elevated" | "unsaved";
+
+export function listenTranslationSelectionBlocked(handler: (reason: SelectionBlockedReason) => void) {
+  return listen<SelectionBlockedReason | null>(TRANSLATION_SELECTION_BLOCKED_EVENT, (event) => handler(event.payload ?? "elevated"));
 }
 
 export function listenTranslationIslandShortcut(handler: () => void) {

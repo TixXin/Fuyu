@@ -250,6 +250,7 @@ export async function consolidateExcessDomainSlots(pool, domain, remoteServices,
   for (const slot of sorted.slice(baseMax)) {
     if (slot.assigned.size === 0 || movedCount + slot.assigned.size > freeCapacity) continue;
     movedCount += slot.assigned.size;
+    slot.leaving = true;
     if (slot.assignedKey) {
       await slot.call("worker.assign", { plugins: [], remoteServices, remoteSeams }).catch(() => null);
     }

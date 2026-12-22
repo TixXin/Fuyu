@@ -51,6 +51,18 @@ test("a plugin window is known to the host as its plugin and cannot pass for one
   assert.equal(settings.snapshot.clients.length, 6, "Fuyu's own windows still see every plugin");
 });
 
+test("a plugin window hears that its plugin changed state even when no window code comes or goes", async () => {
+  const quiet = 'export const name = "quiet";\nexport function apply() {}\n';
+  const { call } = await startMain(["painter"], { quiet });
+  const issued = (await call("window.issue", { plugin: "quiet", windowId: "main" })).result;
+  const states = [];
+  const connection = connectHost({ resolve: async () => issued, window: "plugin-window", open, onSnapshot: ({ plugins }) => states.push(plugins.find(({ id }) => id === "quiet")?.state) });
+  cleanup.push(() => connection.close());
+  assert.ok(await until(() => states.at(-1) === "running"));
+  await call("bisect", { off: ["quiet"] });
+  assert.ok(await until(() => states.at(-1) === "bisect"), JSON.stringify(states));
+});
+
 test("a plugin window follows changes to its own plugin, and its token stops working once the window is gone", async () => {
   let version = "1";
   const server = await openWindowSocket({

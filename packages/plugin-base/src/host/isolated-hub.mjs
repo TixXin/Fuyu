@@ -1,4 +1,5 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
+import { closePluginWindows, releasePluginWindows } from "./plugin-window-calls.mjs";
 import { anySubscribed, subscriberId } from "./service-interest.mjs";
 import { serviceError } from "./services.mjs";
 import { SOURCE } from "./sources.mjs";
@@ -21,7 +22,7 @@ export class IsolatedProcessHub {
       remoteProviders: new Map(), watchers: new Set(),
       activeIds: () => [], entryOfId: () => null, gate: null, serviceHub: null,
       netGateway: null, lifecycle: null, logs: null, onClientMessage: null,
-      windows: null, extensions: null, rpc: null, pushRpc: null, offServicesWatch: null,
+      windows: null, extensions: null, rpc: null, pushRpc: null, offServicesWatch: null, stopped: false,
     });
   }
 
@@ -46,6 +47,10 @@ export class IsolatedProcessHub {
   watch(listener) { this.watchers.add(listener); return () => this.watchers.delete(listener); }
   changed() { for (const listener of this.watchers) listener(); }
   isManaged(plugin) { return typeof plugin === "string" && this.activeIds().includes(plugin); }
+
+  closeWindows(plugin) {
+    if (!this.stopped) closePluginWindows(this.rpc, plugin);
+  }
 
   issueToken(plugin) {
     if (typeof plugin !== "string" || !plugin) throw new TypeError("IsolatedProcessHub.issueToken requires a plugin id");
@@ -120,7 +125,10 @@ export class IsolatedProcessHub {
   down({ plugin, kind = "crash", reason = "the isolated plugin process exited unexpectedly" }) {
     if (typeof plugin !== "string" || !plugin) return false;
     this.revokeToken(plugin);
-    if (kind === "overloaded") return true;
+    if (kind === "overloaded") {
+      if (!this.stopped) releasePluginWindows(this.rpc, plugin);
+      return true;
+    }
     if (!this.gate?.blocked.has(plugin)) {
       this.gate?.block(plugin, {
         state: "auto-disabled",
@@ -236,7 +244,9 @@ export class IsolatedProcessHub {
       if (!this.rpc || !verifyRpcOwnership(params?.method, params?.params, allowedSet, this.entryOfId)) {
         throw serviceError("forbidden", `isolated process for ${plugin} cannot call Rust ${params?.method}`);
       }
-      return this.rpc.call(params.method, params.params);
+      const answer = await this.rpc.call(params.method, params.params);
+      if (params.method === "pluginKernel.windowOpen" && !this.isManaged(plugin)) this.closeWindows(plugin);
+      return answer;
     }
     throw serviceError("no-method", `IsolatedProcessHub has no method ${method}`);
   }
@@ -367,6 +377,7 @@ export function attachMainTierRpc({ rpc, host, windows, RpcError, toRpcError }) 
         for (const oldId of prevIsolated) {
           if (!nextSet.has(oldId)) {
             host.isolated.revokeToken(oldId);
+            host.isolated.closeWindows(oldId);
             host.netGateway.revokeToken(oldId);
           }
         }

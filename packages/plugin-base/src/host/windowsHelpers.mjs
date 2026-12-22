@@ -156,7 +156,7 @@ export function applyGuardrails(desired, rules) {
   };
 }
 
-export function buildOpenRpcSpec(owner, id, state) {
+export function buildOpenRpcSpec(owner, id, state, revision = null) {
   return {
     pluginId: owner,
     windowId: id,
@@ -181,6 +181,7 @@ export function buildOpenRpcSpec(owner, id, state) {
     visible: state.visible,
     focusable: state.focusable,
     ...(state.ownerWidgetInstanceId ? { ownerWidgetInstanceId: state.ownerWidgetInstanceId } : {}),
+    ...(revision ? { revision } : {}),
   };
 }
 
@@ -215,6 +216,14 @@ export function syncSuppressed(record, rpcInfo) {
   if (next) record.state.suppressed = true;
   else delete record.state.suppressed;
   return next;
+}
+
+export function dropRecord(windows, owner, id) {
+  const bucket = windows.get(owner);
+  const record = bucket?.get(id) ?? null;
+  if (record) bucket.delete(id);
+  if (bucket?.size === 0) windows.delete(owner);
+  return record;
 }
 
 export function followUser(record, event) {

@@ -14,6 +14,48 @@ pub(super) enum Reach {
     Elevated,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Front {
+    window: isize,
+    process: u32,
+}
+
+impl Front {
+    #[cfg(windows)]
+    pub(crate) fn now() -> Self {
+        use crate::win32::{process, window};
+        let front = window::foreground_window();
+        Self { window: front.0 as isize, process: process::window_process_id(front) }
+    }
+
+    #[cfg(not(windows))]
+    pub(crate) fn now() -> Self {
+        Self { window: 0, process: 0 }
+    }
+
+    pub(super) fn is_in_front(self) -> bool {
+        self == Self::now()
+    }
+
+    #[cfg(windows)]
+    pub(super) fn owns(self, process: u32) -> bool {
+        use crate::win32::{process as programs, window};
+        let window = windows::Win32::Foundation::HWND(self.window as *mut _);
+        process == self.process || window::child_process_ids(window).contains(&process) || is_same_program(programs::image_path(self.process), programs::image_path(process))
+    }
+
+    #[cfg(windows)]
+    pub(super) fn has_been_left(self) -> Option<bool> {
+        let now = Self::now();
+        (now.window != 0).then(|| now.process != self.process && now.process != std::process::id())
+    }
+}
+
+#[cfg(any(windows, test))]
+fn is_same_program(target: Option<String>, other: Option<String>) -> bool {
+    target.zip(other).is_some_and(|(target, other)| target.eq_ignore_ascii_case(&other))
+}
+
 #[cfg(any(windows, test))]
 fn reach_of(target: Option<bool>, own: Option<bool>) -> Reach {
     match (target, own) {
@@ -24,16 +66,16 @@ fn reach_of(target: Option<bool>, own: Option<bool>) -> Reach {
 }
 
 #[cfg(windows)]
-pub(super) fn reach() -> Reach {
-    use crate::win32::{process, window};
-    match process::window_process_id(window::foreground_window()) {
+pub(super) fn reach(front: Front) -> Reach {
+    use crate::win32::process;
+    match front.process {
         0 => Reach::Open,
         target => reach_of(process::is_elevated(target), process::is_elevated(std::process::id())),
     }
 }
 
 #[cfg(not(windows))]
-pub(super) fn reach() -> Reach {
+pub(super) fn reach(_front: Front) -> Reach {
     Reach::Open
 }
 
@@ -70,21 +112,28 @@ fn keys_for(class: &str, path: &str) -> CopyKeys {
 }
 
 #[cfg(windows)]
-pub(super) fn copy_keys() -> CopyKeys {
+pub(super) fn copy_keys(front: Front) -> CopyKeys {
     use crate::win32::{process, window};
-    let target = window::foreground_window();
-    let path = process::image_path(process::window_process_id(target)).unwrap_or_default();
-    keys_for(&window::class_name(target), &path)
+    let path = process::image_path(front.process).unwrap_or_default();
+    keys_for(&window::class_name(windows::Win32::Foundation::HWND(front.window as *mut _)), &path)
 }
 
 #[cfg(not(windows))]
-pub(super) fn copy_keys() -> CopyKeys {
+pub(super) fn copy_keys(_front: Front) -> CopyKeys {
     CopyKeys::Standard
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{keys_for, reach_of, CopyKeys, Reach};
+    use super::{is_same_program, keys_for, reach_of, CopyKeys, Reach};
+
+    #[test]
+    fn a_helper_process_counts_as_the_same_program_only_when_both_paths_are_known() {
+        let reader = || Some(r"C:\Reader\Reader.exe".to_string());
+        assert!(is_same_program(reader(), Some(r"c:\reader\READER.EXE".to_string())));
+        assert!(!is_same_program(reader(), Some(r"C:\Vault\Vault.exe".to_string())));
+        assert!(!is_same_program(None, None));
+    }
 
     #[test]
     fn a_terminal_is_never_sent_the_keys_that_interrupt_a_command() {

@@ -2,7 +2,21 @@ import { SERVICE_CALLS } from "../protocol.mjs";
 
 export const PLUGIN_WINDOW = "plugin-window";
 
+const MAY_HAVE_WINDOWS = new Set(["running", "loading"]);
+
 export const forbidden = (message) => Object.assign(new Error(message), { code: "forbidden" });
+
+function controlAll(rpc, plugin, action) {
+  void rpc?.call("pluginKernel.windowControl", { pluginId: plugin, action })?.catch?.(() => null);
+}
+
+export function closePluginWindows(rpc, plugin) {
+  controlAll(rpc, plugin, "closeAll");
+}
+
+export function releasePluginWindows(rpc, plugin) {
+  controlAll(rpc, plugin, "release");
+}
 
 export function pluginWindowView(host, owner) {
   const points = host.slotPoints();
@@ -35,10 +49,14 @@ export function pluginWindowSnapshot(host, windows, { plugin: owner, windowId })
   return shellSnapshot(host, windows, pluginWindowView(host, owner), { window: PLUGIN_WINDOW, windowId, owner });
 }
 
-export function issuePluginWindowToken(windows, params) {
+export function issuePluginWindowToken(host, windows, params) {
   const { plugin, windowId } = params ?? {};
   if (typeof plugin !== "string" || !plugin || typeof windowId !== "string" || !windowId) {
     throw Object.assign(new Error("window.issue needs { plugin, windowId }"), { code: "bad-params" });
+  }
+  const status = host.status().find(({ id }) => id === plugin);
+  if (status?.tier === "restricted" || !MAY_HAVE_WINDOWS.has(status?.state)) {
+    throw Object.assign(new Error(`${plugin} is not running, so its windows get no token`), { code: "not-ready" });
   }
   return { port: windows.port, token: windows.issueWindowToken({ window: PLUGIN_WINDOW, windowId, owner: plugin, shell: true }) };
 }

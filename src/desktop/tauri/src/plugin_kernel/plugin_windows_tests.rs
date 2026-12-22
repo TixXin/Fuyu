@@ -1,9 +1,9 @@
 use super::{
-    desktop_window_suppressed, effective_desktop_window_visible,
+    clickable_area, desktop_window_suppressed, effective_desktop_window_visible,
     hit_test::{point_in_interactive_rects, InteractiveRect},
     plan_after_window_change, plan_desktop_layer_sync, plan_layer_change_visibility,
     plan_reattach_desktop_window, should_allow_driver_focus, should_allow_driver_show,
-    AfterWindowChangeAction, LayerVisibilityAction, PluginWindowInfo, ReattachAction, WINDOW_PREFIX,
+    AfterWindowChangeAction, ClickableArea, LayerVisibilityAction, PluginWindowInfo, ReattachAction, WINDOW_PREFIX,
 };
 
 fn sample_window(label: &str, layer: &str, visible: bool) -> PluginWindowInfo {
@@ -35,6 +35,20 @@ fn sample_window(label: &str, layer: &str, visible: bool) -> PluginWindowInfo {
         focusable: layer != "desktop",
         owner_widget_instance_id: None,
     }
+}
+
+#[test]
+fn a_waiting_window_that_lets_clicks_through_can_still_be_closed() {
+    let rect = |x: f64| InteractiveRect { x, y: 0.0, width: 40.0, height: 20.0 };
+    let close = rect(100.0);
+    let plain = sample_window("plain", "normal", true);
+    assert_eq!(clickable_area(&plain, Some(close)), ClickableArea::WholeWindow);
+    let through = PluginWindowInfo { click_through: true, interactive_rects: vec![rect(0.0)], ..plain.clone() };
+    assert_eq!(clickable_area(&through, Some(close)), ClickableArea::Rects(vec![close]));
+    assert_eq!(clickable_area(&through, None), ClickableArea::Nothing);
+    let partly = PluginWindowInfo { interactive_rects: vec![rect(0.0)], ..plain };
+    assert_eq!(clickable_area(&partly, Some(close)), ClickableArea::Rects(vec![rect(0.0), close]));
+    assert_eq!(clickable_area(&partly, None), ClickableArea::Rects(vec![rect(0.0)]));
 }
 
 fn capability(raw: &str) -> (Vec<String>, Vec<String>) {

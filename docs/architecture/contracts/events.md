@@ -28,7 +28,7 @@ last_reviewed: 2026-12-08
 | `island-hover-changed`（载荷为 `bool`：光标是否在岛屿形状内，供悬停展开使用） | `island/passthrough.rs` | 广播（通过主窗口对象调用 `emit`） |
 | `island-banner-hover-changed`（载荷为 `bool`：光标是否在新消息横幅上；只在横幅用 `set_island_banner_rect` 交出矩形期间有意义，供横幅悬停暂停计时） | `island/passthrough.rs`（常量在 `island/banner_hit.rs`） | 广播（通过主窗口对象调用 `emit`） |
 | `island-cursor-moved`（载荷 `{ x, y }`：光标在主窗口 CSS 像素中的位置，窗口外也有；只在 `set_island_cursor_tracking(true)` 后、光标移动时发，约 28 次/秒，供中心图案的眼睛跟随） | `island/passthrough.rs` | 广播（通过主窗口对象调用 `emit`） |
-| `foreground-fullscreen-changed`（载荷为 `{ active, onIslandMonitor }`：前台是否有全屏程序、是否占住岛所在的显示器，供游戏模式使用） | `system/fullscreen.rs` | 广播 |
+| `foreground-fullscreen-changed`（载荷为 `{ active, onIslandMonitor }`：前台是否有全屏程序、是否占住岛所在的显示器，供游戏模式使用；Windows 上 `onIslandMonitor` 看的是全屏窗口所在的显示器，不是前台窗口所在的显示器） | `system/fullscreen.rs` | 广播 |
 | `foreground-app-changed`（载荷为 `{ process, name, onIslandMonitor } \| null`：前台应用的进程名（Windows 是 exe 文件名，Mac 是可执行文件名）、显示名和是否在岛所在的显示器；浮屿自己的窗口在前台时不变；命令 `get_foreground_app` 读当前值，`get_recent_foreground_apps` 返回最近 12 个不同的前台应用 `[{ process, name }]`；供游戏模式的应用名单使用，名单存在 `fuyu-settings` 的 `gameModeApps`（`[{ process, name, action: "both" \| "tuck" \| "quiet" }]`，只存本机）；C209，2026-12-06） | `system/foreground_app.rs` | `main` |
 | `media-session-changed`（载荷为 `{ kind, at, sessionId }`：播放器换歌（`kind: "track"`，`at` 是新歌出声的 Unix 毫秒）或播放、暂停（`"playback"`，`at` 是事件发生时）；主窗口据此立刻读媒体状态，给不报进度的播放器按事件时间计时。2026-12-22 起 Mac 上在播放器里跳了进度（和按原速走到的位置差 1.5 秒以上）也发一次 `"playback"`，正常走动不发） | `media_control/events.rs` | 广播 |
 | `updater-state-changed`（载荷为更新状态快照 `{ revision, stage, channel, nextVersion, notes, downloaded, total, detail, lastCheckedAt, lastAttemptAt, startedAt, checkFailures, downloadSource, errorKind }`，D16；`downloadSource` 是这次安装包的下载源 `"GitHub"` / `"ghfast.top"` / `"gh-proxy.com"` 或 `null`，D57 新增；`errorKind` 是 `stage` 为 `"error"` 时出错的环节，`"check"`（检查）/ `"install"`（下载或安装）或 `null`，前端缺这个字段时按检查失败处理，G1.26 新增） | `system/update_runtime.rs` | 广播 |
@@ -45,7 +45,7 @@ last_reviewed: 2026-12-08
 | `app-notices-changed`（载荷 `{ status, error, apps: [{ id, name, coveredBy }] }`：通知读取的状态或最近发过通知的应用变了；`coveredBy` 是已经负责这个应用的专门来源 id，比如 `feishu`，C57） | `app_notices/windows.rs` | `settings` |
 | `translation-window-opened` | `translation/mod.rs` | 广播 |
 | `translation-selection`（载荷为 `string`：「翻译选中文字」快捷键取到的文字，没有可译内容时为空字符串） | `translation/mod.rs` | 广播 |
-| `translation-selection-blocked`（没有载荷：前台窗口以管理员身份运行，读不到选中的文字，这次不发 `translation-selection`；2026-12-22 起） | `translation/mod.rs` | 广播 |
+| `translation-selection-blocked`（载荷 `"elevated"`：前台窗口以管理员身份运行，读不到选中的文字；`"unsaved"`：剪贴板存不全，没有发复制键。这次不发 `translation-selection`；2026-12-22 起，没有载荷时当作 `"elevated"`） | `translation/mod.rs` | 广播 |
 | `translation-island-shortcut`（翻译设为「岛内页面」时按下翻译快捷键：先唤出主窗口，再让它切换翻译页） | `translation/mod.rs` | `main`（2026-12-13 起，经岛的入口队列） |
 | `agent-alerts`（载荷 `{ alerts: [{ kind: "started" \| "completed" \| "failed" \| "waiting", key: "<provider>:<sessionId>", phase }] }`：内核判断出的新提醒，岛页面等自己的会话列表里这个会话也到了同一状态再弹卡片；走 `island::entry::open`，页面没就绪时排队。E113.11.7，2026-12-13 起） | `agent_status/notices/mod.rs` | `main` |
 | `agent-seen-turns-changed`（载荷 `{ since, seen: { "<provider>:<sessionId>": 轮次 } }`：看过的会话变了；页面启动时用命令 `adopt_agent_seen_turns({ seen })` 交出自己记的并取回同样的结构，点开会话时调 `mark_agent_session_seen({ key, turn })`，移除会话时调 `report_agent_hidden_sessions({ hidden })`。E113.11.7） | `agent_status/notices/mod.rs` | `main` |

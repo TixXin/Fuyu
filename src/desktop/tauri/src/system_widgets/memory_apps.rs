@@ -1,6 +1,6 @@
 use fuyu_kernel::system_widgets::{
     commands::empty_top_memory_apps,
-    memory_apps::{allowed_window_label, execute_trim},
+    memory_apps::{allowed_window_label, execute_trim, list_processes},
 };
 pub(crate) use fuyu_kernel::system_widgets::memory_apps::{snapshot_top_apps, trim_background_apps, MemoryTrimResult, TopMemoryApp};
 use tauri::WebviewWindow;
@@ -21,7 +21,7 @@ pub async fn trim_memory_apps(window: WebviewWindow, app_key: Option<String>) ->
     }
     let self_pid = std::process::id();
     tauri::async_runtime::spawn_blocking(move || {
-        let processes = memory_processes::list_processes();
+        let processes = list_processes();
         let protection = memory_processes::window_protection(self_pid);
         execute_trim(
             &processes,

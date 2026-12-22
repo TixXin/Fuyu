@@ -12,6 +12,9 @@ pub(crate) mod rewrite;
 pub(crate) mod selection;
 #[cfg(windows)]
 mod selection_clipboard;
+#[cfg(windows)]
+mod selection_keys;
+mod selection_lane;
 mod selection_target;
 #[cfg(test)]
 mod tests;
@@ -100,8 +103,12 @@ fn capture_and_emit_selection() {
         thread::spawn(move || {
             match selection::capture_selection() {
                 selection::Captured::Elevated => {
-                    let _ = app.emit(TRANSLATION_SELECTION_BLOCKED_EVENT, ());
+                    let _ = app.emit(TRANSLATION_SELECTION_BLOCKED_EVENT, "elevated");
                 }
+                selection::Captured::Unsaved => {
+                    let _ = app.emit(TRANSLATION_SELECTION_BLOCKED_EVENT, "unsaved");
+                }
+                selection::Captured::Busy => {}
                 captured => {
                     let _ = app.emit(TRANSLATION_SELECTION_EVENT, captured.into_text());
                 }

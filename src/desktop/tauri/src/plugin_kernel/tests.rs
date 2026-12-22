@@ -689,6 +689,7 @@ fn the_apps_own_rust_methods_are_registered_once() {
         "app.platformSupport",
         "app.version",
         "pluginKernel.syncHotkeys",
+        "pluginKernel.windowClaim",
         "pluginKernel.windowControl",
         "pluginKernel.windowList",
         "pluginKernel.windowOpen",

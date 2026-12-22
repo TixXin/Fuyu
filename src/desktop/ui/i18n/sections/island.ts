@@ -115,6 +115,7 @@ export type IslandText = {
     gotIt: string;
   };
   pluginLoading: string;
+  pluginWindowWaiting: string;
   pluginWaiting: { title: (id: string) => string; body: (services: string) => string };
   v2Migration: {
     notice: (count: number) => string;
@@ -279,6 +280,7 @@ export const zhCN: IslandText = {
     gotIt: "知道了",
   },
   pluginLoading: "加载中…",
+  pluginWindowWaiting: "正在等插件恢复…",
   pluginWaiting: {
     title: (id) => `插件 ${id} 仍在等待依赖`,
     body: (services) => `等待服务：${services}`,
@@ -446,6 +448,7 @@ export const en: IslandText = {
     gotIt: "Got it",
   },
   pluginLoading: "Loading…",
+  pluginWindowWaiting: "Waiting for the plugin…",
   pluginWaiting: {
     title: (id) => `Plugin ${id} is still waiting for what it needs`,
     body: (services) => `Waiting for: ${services}`,
