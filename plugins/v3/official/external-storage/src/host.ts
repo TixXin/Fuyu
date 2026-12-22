@@ -10,6 +10,7 @@ import { findOwningDrive, isInsideRoot, listDirectory } from "./ops.ts";
 import { watchStoragePresence } from "./presence.ts";
 import { PromptQueue } from "./promptQueue.ts";
 import { DrivePromptTracker } from "./prompts.ts";
+import { createScanLoop } from "./scanLoop.ts";
 import { promptAnswer, textFor } from "./text.ts";
 import {
   TOPICS,
@@ -88,7 +89,6 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
   let notice: string | null = null;
   let initialized = false;
   let disposed = false;
-  let scanning = false;
   let retries = 0;
   let connected = false;
 
@@ -199,35 +199,30 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
     return snapshot();
   };
 
-  async function scanDrives(): Promise<ExternalStorageState> {
-    if (scanning || disposed) return snapshot();
-    scanning = true;
-    try {
-      const nextDrives = await fetchDrives();
-      if (disposed) return snapshot();
-      if (!nextDrives) {
-        if (!initialized && retries < MAX_RETRIES) {
-          retries += 1;
-          schedule(() => void scanDrives(), RETRY_MS);
-        }
-        return snapshot();
+  async function scanOnce(): Promise<void> {
+    const nextDrives = await fetchDrives();
+    if (disposed) return;
+    if (!nextDrives) {
+      if (!initialized && retries < MAX_RETRIES) {
+        retries += 1;
+        schedule(() => void scanDrives(), RETRY_MS);
       }
-      drives = nextDrives;
-      const syncResult = tracker.sync(drives, { initial: !initialized, promptOnInsert: config.promptOnInsert, now: now() });
-      initialized = true;
-      for (const id of syncResult.removedIds) {
-        cancelSnooze(id);
-        prompts.finish(id);
-      }
-      if (clipboard && !findOwningDrive(clipboard.path, drives, platform)) clipboard = null;
-      loadCurrentEntries();
-      publish();
-      prompts.push(syncResult.toPrompt);
-    } finally {
-      scanning = false;
+      return;
     }
-    return snapshot();
+    drives = nextDrives;
+    const sync = tracker.sync(drives, { initial: !initialized, promptOnInsert: config.promptOnInsert, now: now() });
+    initialized = true;
+    for (const id of sync.removedIds) {
+      cancelSnooze(id);
+      prompts.finish(id);
+    }
+    if (clipboard && !findOwningDrive(clipboard.path, drives, platform)) clipboard = null;
+    loadCurrentEntries();
+    publish();
+    prompts.push(sync.toPrompt);
   }
+
+  const scanDrives = createScanLoop(scanOnce, () => disposed);
 
   async function respondPrompt(driveId: string, answer: PromptAnswer): Promise<ExternalStorageState> {
     const id = driveId || tracker.pending()?.driveId || "";
@@ -275,7 +270,7 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
     every: (fn, ms) => ctx.setInterval(fn, ms),
     startWatch: (onChange, onLost) =>
       deps.watchDrives ? deps.watchDrives(onChange, onLost) : startDriveWatcher(platform, onChange, schedule, onLost),
-    scan: () => void scanDrives(),
+    scan: (polled) => void scanDrives(polled),
     ...(deps.readVolumeNames ? { readVolumeNames: deps.readVolumeNames } : {}),
   });
 

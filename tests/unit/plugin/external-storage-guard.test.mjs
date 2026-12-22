@@ -149,3 +149,27 @@ test("an unanswered question makes room for the next drive once its card is gone
   await host.advance(15_000);
   assert.deepEqual(host.notices.map((notice) => /Wait [AB]/.exec(notice.title)[0]), ["Wait A", "Wait B"]);
 });
+
+test("a drive plugged in during a scan is picked up by one more scan", async (t) => {
+  const usb = makeDrive("during");
+  let mounted = [];
+  let release = null;
+  let hold = false;
+  const host = start(t, {
+    listDrives: async () => {
+      const seen = mounted;
+      if (hold) await new Promise((resolve) => (release = resolve));
+      return seen;
+    },
+  });
+  await host.call("getState");
+  hold = true;
+  host.change();
+  await settled();
+  mounted = [usb];
+  host.change();
+  hold = false;
+  release();
+  await settled(60);
+  assert.equal(host.published.at(-1).data.drives.length, 1);
+});

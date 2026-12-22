@@ -8,7 +8,7 @@ export interface DriveMonitorDeps {
   schedule(fn: () => void, ms: number): () => void;
   every(fn: () => void, ms: number): () => Promise<void> | void;
   startWatch(onChange: () => void, onLost: () => void): () => void;
-  scan(): void;
+  scan(polled?: boolean): void;
   readVolumeNames?: () => string[];
   idleStopMs?: number;
   pollMs?: number;
@@ -78,7 +78,7 @@ export class DriveMonitor {
   private startFallbackPoll(): void {
     if (this.stopPoll || !this.active || this.disposed) return;
     this.stopPoll = this.deps.every(() => {
-      if (!this.disposed && this.active) this.deps.scan();
+      if (!this.disposed && this.active) this.deps.scan(true);
     }, this.deps.pollMs ?? POLL_FALLBACK_MS);
   }
 
