@@ -63,7 +63,7 @@ export function checkCiRun(run, { repo, id, workflow, revision, version }) {
   }
   const mismatch = ciRunMismatch(view.value, { repo, workflow, title, login: user.value?.login });
   if (mismatch) return mismatch;
-  const compared = apiJson(run, [`repos/${repo}/compare/${view.value.head_sha}...main`]);
+  const compared = apiJson(run, [`repos/${repo}/compare/${view.value.head_sha}...main`, "--jq", "{status}"]);
   if (compared.problem) return `could not check that its workflow file is on main: ${compared.problem}`;
   if (!["identical", "ahead"].includes(compared.value?.status)) return `its workflow file comes from ${view.value.head_sha}, which is not on main`;
   return null;
