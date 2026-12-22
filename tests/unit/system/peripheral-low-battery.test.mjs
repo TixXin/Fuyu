@@ -70,6 +70,27 @@ test("hysteresis prevents repeated alerts near threshold and rearms after +10% r
   ]);
 });
 
+test("a device that runs low while the alert cannot be shown is reported once it can be", () => {
+  const monitor = new PeripheralLowBatteryMonitor({ enabled: true, threshold: 20 });
+
+  assert.deepEqual(monitor.setShown(false), []);
+  assert.deepEqual(monitor.ingest([{ id: "m", name: "Mouse", battery: 18 }, { id: "k", name: "Keyboard", battery: 15 }]), []);
+  assert.deepEqual(monitor.ingest([{ id: "m", name: "Mouse", battery: 17 }, { id: "k", name: "Keyboard", battery: 15, charging: true }]), []);
+  assert.deepEqual(monitor.setShown(true), [{ id: "m", name: "Mouse", battery: 17 }]);
+  assert.deepEqual(monitor.setShown(false), []);
+  assert.deepEqual(monitor.setShown(true), []);
+});
+
+test("a device charged while the alert cannot be shown is reported again after the next discharge", () => {
+  const monitor = new PeripheralLowBatteryMonitor({ enabled: true, threshold: 20 });
+
+  assert.equal(monitor.ingest([{ id: "m", name: "Mouse", battery: 18 }]).length, 1);
+  monitor.setShown(false);
+  monitor.ingest([{ id: "m", name: "Mouse", battery: 90 }]);
+  monitor.ingest([{ id: "m", name: "Mouse", battery: 12 }]);
+  assert.deepEqual(monitor.setShown(true), [{ id: "m", name: "Mouse", battery: 12 }]);
+});
+
 test("changing threshold takes effect immediately for both triggering and rearming", () => {
   const monitor = new PeripheralLowBatteryMonitor({ enabled: true, threshold: 20 });
 
