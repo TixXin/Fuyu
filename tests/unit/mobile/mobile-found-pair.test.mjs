@@ -52,7 +52,7 @@ test("tapping Connect on a found computer shows the same check code as the compu
   const { found, asked } = await foundDesktop(t, () => new Promise((resolve) => (allow = resolve)));
   const phone = await freshPhone(t);
   const pairing = phone.pairFound(found);
-  await waitFor(() => allow, 10_000);
+  await waitFor(() => allow && phone.snapshot().checkCode, 10_000);
   assert.equal(phone.snapshot().state, "connecting");
   assert.equal(phone.snapshot().checkCode, asked[0].code);
   allow(true);
