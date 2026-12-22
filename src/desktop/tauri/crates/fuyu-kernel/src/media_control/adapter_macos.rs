@@ -12,26 +12,13 @@ use std::{
 };
 
 use fuyu_platform::macos::mediaremote::{self, AdapterPaths};
-use serde_json::{Map, Value};
+
+pub(super) use super::adapter_messages::{receive, Change, Snapshot};
 
 const FIRST_RETRY: Duration = Duration::from_secs(2);
 const LAST_RETRY: Duration = Duration::from_secs(60);
 const QUICK_EXIT: Duration = Duration::from_secs(5);
 const GIVE_UP_AFTER: u32 = 3;
-
-#[derive(Debug, Clone, Default)]
-pub(super) struct Snapshot {
-    pub(super) info: Map<String, Value>,
-    pub(super) received_ms: i64,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Change {
-    Track,
-    Playback,
-    Artwork,
-    Other,
-}
 
 struct Running {
     stop: Sender<()>,
@@ -55,45 +42,6 @@ pub(super) fn snapshot() -> Option<Snapshot> {
 
 pub(super) fn is_working() -> bool {
     PATHS.get().is_some() && !BROKEN.load(Ordering::SeqCst)
-}
-
-pub(super) fn merge(current: &mut Map<String, Value>, line: &str) -> Option<Change> {
-    let message: Value = serde_json::from_str(line).ok()?;
-    if message.get("type").and_then(Value::as_str) != Some("data") {
-        return None;
-    }
-    let payload = message.get("payload")?.as_object()?;
-    let before = current.clone();
-    if message.get("diff").and_then(Value::as_bool) != Some(true) {
-        current.clear();
-    }
-    for (key, value) in payload {
-        if value.is_null() {
-            current.remove(key);
-        } else {
-            current.insert(key.clone(), value.clone());
-        }
-    }
-    let differs = |keys: &[&str]| keys.iter().any(|key| before.get(*key) != current.get(*key));
-    Some(if differs(&["title", "artist", "album", "bundleIdentifier"]) {
-        Change::Track
-    } else if differs(&["playing", "playbackRate"]) {
-        Change::Playback
-    } else if differs(&["artworkData"]) {
-        Change::Artwork
-    } else {
-        Change::Other
-    })
-}
-
-pub(super) fn receive(snapshot: &mut Snapshot, line: &str, now_ms: i64) -> Option<Change> {
-    let elapsed = |info: &Map<String, Value>| (info.get("elapsedTime").cloned(), info.get("elapsedTimeMicros").cloned());
-    let before = elapsed(&snapshot.info);
-    let change = merge(&mut snapshot.info, line)?;
-    if change == Change::Track || before != elapsed(&snapshot.info) || snapshot.received_ms == 0 {
-        snapshot.received_ms = now_ms;
-    }
-    Some(change)
 }
 
 fn store(snapshot: Snapshot) {
@@ -218,27 +166,4 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
         .filter(|_| !BROKEN.load(Ordering::SeqCst))
         .ok_or_else(|| "The MediaRemote adapter is not available.".to_string())?;
     mediaremote::run_command(paths, args)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{merge, Change};
-    use serde_json::Map;
-
-    #[test]
-    fn full_payloads_replace_and_diffs_patch_the_state() {
-        let mut info = Map::new();
-        let full = r#"{"type":"data","diff":false,"payload":{"title":"A","artist":"X","playing":true,"elapsedTime":1}}"#;
-        assert_eq!(merge(&mut info, full), Some(Change::Track));
-        assert_eq!(merge(&mut info, r#"{"type":"data","diff":true,"payload":{"playing":false}}"#), Some(Change::Playback));
-        assert_eq!(merge(&mut info, r#"{"type":"data","diff":true,"payload":{"elapsedTime":5}}"#), Some(Change::Other));
-        assert_eq!(merge(&mut info, r#"{"type":"data","diff":true,"payload":{"artworkData":"AAAA","artworkMimeType":"image/jpeg"}}"#), Some(Change::Artwork));
-        assert_eq!(merge(&mut info, r#"{"type":"data","diff":true,"payload":{"artworkData":"AAAA","elapsedTime":6}}"#), Some(Change::Other));
-        assert_eq!(merge(&mut info, r#"{"type":"data","diff":true,"payload":{"title":"B","artworkData":"BBBB"}}"#), Some(Change::Track));
-        assert_eq!(merge(&mut info, r#"{"type":"data","diff":true,"payload":{"artist":null}}"#), Some(Change::Track));
-        assert!(!info.contains_key("artist"));
-        assert_eq!(merge(&mut info, r#"{"type":"data","diff":false,"payload":{}}"#), Some(Change::Track));
-        assert!(info.is_empty());
-        assert_eq!(merge(&mut info, "not json"), None);
-    }
 }

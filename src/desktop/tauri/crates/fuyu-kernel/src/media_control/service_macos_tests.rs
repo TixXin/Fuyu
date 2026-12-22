@@ -1,53 +1,10 @@
-use super::{choose, fallback, merge, published, repeat_label, run_command_with, same_app, seek_with, AdapterApp, AudioPlayer, MediaCommand, MediaSessionInfo, MediaState};
-use crate::media_control::adapter_macos;
+use super::{choose, fallback, merge, repeat_label, run_command_with, same_app, seek_with, AdapterApp, AudioPlayer, MediaCommand, MediaSessionInfo, MediaState};
 use crate::media_control::players::CustomMediaPlayer;
-use crate::media_control::timeline_clock::TimelineClock;
-use serde_json::json;
 
 #[test]
-fn the_adapter_payload_becomes_a_published_timeline() {
-    let info = json!({ "elapsedTime": 10.0, "playbackRate": 1.0, "duration": 200.0, "timestamp": "2026-11-13T17:52:33Z" });
-    let timeline = published(info.as_object().unwrap(), 0);
-    assert_eq!(timeline.position_ms, 10_000);
-    assert_eq!(timeline.updated_ms, Some(1_794_592_353_000));
-    assert_eq!(timeline.duration_ms, 200_000);
-    let bare = json!({ "elapsedTime": 3.5 });
-    let timeline = published(bare.as_object().unwrap(), 42);
-    assert_eq!((timeline.position_ms, timeline.updated_ms, timeline.duration_ms), (3_500, Some(42), 0));
-    let micros = json!({ "elapsedTimeMicros": 1_155_193, "durationMicros": 223_640_000, "timestampEpochMicros": 1_796_898_126_934_738_i64, "playbackRate": 0 });
-    let timeline = published(micros.as_object().unwrap(), 0);
-    assert_eq!((timeline.position_ms, timeline.updated_ms, timeline.duration_ms), (1_155, Some(1_796_898_126_934), 223_640));
+fn repeat_modes_get_their_labels() {
     assert_eq!(repeat_label(Some(3.0)), "list");
     assert_eq!(repeat_label(None), "unknown");
-}
-
-#[test]
-fn a_diff_that_only_changes_the_speed_does_not_move_the_old_time() {
-    let mut info = serde_json::Map::new();
-    let mut clock = TimelineClock::default();
-    let start = 1_794_592_353_000_i64;
-    let full = r#"{"type":"data","diff":false,"payload":{"title":"A","playing":true,"playbackRate":1,"elapsedTime":10,"duration":600,"timestamp":"2026-11-13T17:52:33Z"}}"#;
-    adapter_macos::merge(&mut info, full);
-    assert_eq!(clock.sample("app", "a", published(&info, start), true, start + 20_000), 30_000);
-    adapter_macos::merge(&mut info, r#"{"type":"data","diff":true,"payload":{"playbackRate":2}}"#);
-    assert_eq!(clock.sample("app", "a", published(&info, start + 21_000), true, start + 21_000), 31_000);
-    assert_eq!(clock.sample("app", "a", published(&info, start + 21_000), true, start + 22_000), 33_000);
-}
-
-#[test]
-fn without_a_timestamp_a_speed_change_keeps_the_time_the_position_arrived() {
-    let mut snapshot = adapter_macos::Snapshot::default();
-    let mut clock = TimelineClock::default();
-    let start = 1_794_592_353_000_i64;
-    let full = r#"{"type":"data","diff":false,"payload":{"title":"A","playing":true,"playbackRate":1,"elapsedTime":10,"duration":600}}"#;
-    adapter_macos::receive(&mut snapshot, full, start);
-    let mut sample = |snapshot: &adapter_macos::Snapshot, at: i64| clock.sample("app", "a", published(&snapshot.info, snapshot.received_ms), true, at);
-    assert_eq!(sample(&snapshot, start + 20_000), 30_000);
-    adapter_macos::receive(&mut snapshot, r#"{"type":"data","diff":true,"payload":{"playbackRate":2}}"#, start + 21_000);
-    assert_eq!(sample(&snapshot, start + 21_000), 31_000);
-    assert_eq!(sample(&snapshot, start + 22_000), 33_000);
-    adapter_macos::receive(&mut snapshot, r#"{"type":"data","diff":true,"payload":{"elapsedTime":100}}"#, start + 23_000);
-    assert_eq!(sample(&snapshot, start + 24_000), 102_000);
 }
 
 fn adapter_state(title: Option<&str>, playing: bool) -> MediaState {
