@@ -8,7 +8,7 @@ import { classifyJob, DEFAULT_LIGHT_WORKTREES } from "./resources.mjs";
 import { TARGET_ROOT_ENV } from "../build/build-dirs.mjs";
 import { sshOptions } from "./ssh-options.mjs";
 import { ancestorPids } from "./ancestors.mjs";
-import { retrySync } from "./ssh-retry.mjs";
+import { connection, RETRY_PATIENCE_MS, retrySync } from "./ssh-retry.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const REMOTE_ENV = "FUYU_HEAVY_REMOTE";
@@ -119,16 +119,18 @@ export function snapshotCommit(cwd) {
   }
 }
 
-function ssh(config, script, log) {
-  return retrySync((options) => spawnSync("ssh", ["-n", ...options, config.host, encodedCommand(script)], { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" }), { host: config.host, log });
+const retries = () => ({ link: connection(), budget: { left: RETRY_PATIENCE_MS } });
+
+function ssh(config, script, log, retry) {
+  return retrySync((options) => spawnSync("ssh", ["-n", ...options, config.host, encodedCommand(script)], { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" }), { host: config.host, log, ...retry });
 }
 
-function scp(config, from, to, log) {
-  return retrySync((options) => spawnSync("scp", ["-q", ...options, from, to], { stdio: ["ignore", "ignore", "pipe"], encoding: "utf8" }), { host: config.host, log });
+function scp(config, from, to, log, retry) {
+  return retrySync((options) => spawnSync("scp", ["-q", ...options, from, to], { stdio: ["ignore", "ignore", "pipe"], encoding: "utf8" }), { host: config.host, log, ...retry });
 }
 
-function push(config, job, log) {
-  return retrySync((options) => pushCommit({ ...job, remote: `${config.host}:${config.root}/repo`, host: config.host, log, sshArgs: options, alsoRefs: trackingRefspecs(job.cwd) }), { host: config.host, log });
+function push(config, job, log, retry) {
+  return retrySync((options) => pushCommit({ ...job, remote: `${config.host}:${config.root}/repo`, host: config.host, log, sshArgs: options, alsoRefs: trackingRefspecs(job.cwd) }), { host: config.host, log, ...retry });
 }
 
 function giveUp(config, log) {
@@ -227,15 +229,17 @@ const readPs1 = (name) => readFileSync(path.join(HERE, name), "utf8").replace(/^
 export function prepushCommit(sha, config, { cwd = process.cwd(), env = process.env, log = console.log } = {}) {
   const body = readPs1("remote-job.ps1");
   const origin = git(cwd, ["remote", "get-url", "origin"]);
-  const prepared = ssh(config, jobScript({ step: "prepare", root: config.root, origin }, body), log);
+  const retry = retries();
+  const prepared = ssh(config, jobScript({ step: "prepare", root: config.root, origin }, body), log, retry);
   if (prepared.status !== 0) return false;
   const id = `verify-${jobId()}`;
-  const pushed = push(config, { cwd, env, sha, ref: `refs/fuyu-jobs/${id}` }, log);
+  const pushed = push(config, { cwd, env, sha, ref: `refs/fuyu-jobs/${id}` }, log, retry);
   return pushed.status === 0;
 }
 
 export function runRemote(argv, config, { cwd = process.cwd(), env = process.env, log = console.log } = {}) {
   const watch = [process.pid, ...ancestorPids()];
+  const retry = retries();
   const body = readPs1("remote-job.ps1");
   const origin = git(cwd, ["remote", "get-url", "origin"]);
   const prepushed = env[PREPUSHED_SHA_ENV]?.trim();
@@ -244,7 +248,7 @@ export function runRemote(argv, config, { cwd = process.cwd(), env = process.env
   if (prepushed && /^[0-9a-f]{40}$/i.test(prepushed)) {
     snapshot = { sha: prepushed, dirty: false };
   } else {
-    const prepared = ssh(config, jobScript({ step: "prepare", root: config.root, origin }, body), log);
+    const prepared = ssh(config, jobScript({ step: "prepare", root: config.root, origin }, body), log, retry);
     if (prepared.status !== 0) {
       const why = (prepared.stderr || prepared.stdout || "").trim().split("\n").slice(-2).join(" ");
       log(`[heavy:remote] 连不上 ${config.host}（${why || `ssh 退出码 ${prepared.status}`}）`);
@@ -256,7 +260,7 @@ export function runRemote(argv, config, { cwd = process.cwd(), env = process.env
       log(`[heavy:remote] 打包本机改动失败：${error.message}`);
       return null;
     }
-    const pushed = push(config, { cwd, env, sha: snapshot.sha, ref: `refs/fuyu-jobs/${id}` }, log);
+    const pushed = push(config, { cwd, env, sha: snapshot.sha, ref: `refs/fuyu-jobs/${id}` }, log, retry);
     if (pushed.status !== 0) {
       log(`[heavy:remote] 代码送不到 ${config.host}：${pushed.stderr.trim()}`);
       return pushed.transient ? giveUp(config, log) : null;
@@ -275,7 +279,7 @@ export function runRemote(argv, config, { cwd = process.cwd(), env = process.env
   const script = path.join(local, `${id}.ps1`);
   const helpers = [readPs1("remote-lock.ps1"), readPs1("remote-target.ps1")].join("\n");
   writeFileSync(script, jobScript(params, `${helpers}\n${body}`), "utf8");
-  const uploaded = scp(config, script, `${config.host}:${config.root}/out/${id}.ps1`, log);
+  const uploaded = scp(config, script, `${config.host}:${config.root}/out/${id}.ps1`, log, retry);
   const report = path.join(local, "start-failed");
   let failure = uploaded.status === 0 ? "" : uploaded.stderr || uploaded.stdout || "";
   let transient = Boolean(uploaded.transient);
@@ -283,7 +287,7 @@ export function runRemote(argv, config, { cwd = process.cwd(), env = process.env
   if (uploaded.status === 0) {
     followed = spawnSync(
       process.execPath,
-      [path.join(HERE, "remote-follow.mjs"), JSON.stringify({ host: config.host, root: config.root, id, idleTimeoutSec, watch, report })],
+      [path.join(HERE, "remote-follow.mjs"), JSON.stringify({ host: config.host, root: config.root, id, idleTimeoutSec, patience: retry.budget.left, watch, report })],
       { stdio: "inherit" },
     );
     if (existsSync(report)) ({ failure, transient } = JSON.parse(readFileSync(report, "utf8")));

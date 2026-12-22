@@ -36,7 +36,8 @@ function Test-FirstInLine([string]$line, [string]$ticket) {
   $waiting = Get-ChildItem -Path $line -File -ErrorAction SilentlyContinue | Sort-Object Name
   foreach ($file in $waiting) {
     if ($file.Name -eq $ticket) { return $true }
-    $owner = [int]($file.Name -split "-")[-1]
+    if ($file.Name -notmatch "^[0-9]+-([0-9]{1,9})$") { continue }
+    $owner = [int]$Matches[1]
     if ((Get-Process -Id $owner -ErrorAction SilentlyContinue) -and ((Get-Date) - $file.LastWriteTime).TotalSeconds -lt 60) { return $false }
     Remove-Item -Force -Path $file.FullName -ErrorAction SilentlyContinue
   }

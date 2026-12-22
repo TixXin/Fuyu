@@ -5,12 +5,13 @@ import { fileURLToPath } from "node:url";
 import { orphaned } from "./ancestors.mjs";
 import { DEFAULT_IDLE_TIMEOUT_SEC, encodedCommand, followJob, jobScript } from "./remote.mjs";
 import { takeLease } from "./ssh-options.mjs";
-import { backoff, connection, isTransient } from "./ssh-retry.mjs";
+import { backoff, connection, isTransient, REFUSED, RETRY_PATIENCE_MS, statusNaps } from "./ssh-retry.mjs";
 
 const PARENT_POLL_MS = 500;
 const DRAIN_MS = 1000;
+const QUICK_CANCEL_MS = 15_000;
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const { host, root, id, idleTimeoutSec = DEFAULT_IDLE_TIMEOUT_SEC, watch, report } = JSON.parse(process.argv[2]);
+const { host, root, id, idleTimeoutSec = DEFAULT_IDLE_TIMEOUT_SEC, patience = RETRY_PATIENCE_MS, watch, report } = JSON.parse(process.argv[2]);
 const body = readFileSync(path.join(HERE, "remote-job.ps1"), "utf8").replace(/^\uFEFF/, "");
 let child = null;
 let stop = false;
@@ -33,11 +34,12 @@ const pause = (ms) => new Promise((resolve) => {
   };
 });
 
-function call(step, extra = {}, { forward = false, shielded = false } = {}) {
+function call(step, extra = {}, { forward = false, shielded = false, limit = 0 } = {}) {
   return new Promise((resolve) => {
     const script = encodedCommand(jobScript({ step, root, id, ...extra }, body));
     const started = spawn("ssh", ["-n", ...link.options, host, script], { stdio: ["ignore", "pipe", "pipe"], detached: shielded });
     if (!shielded) child = started;
+    const deadline = limit ? setTimeout(() => started.kill(), limit) : null;
     let bytes = 0;
     let text = "";
     let errors = "";
@@ -54,6 +56,7 @@ function call(step, extra = {}, { forward = false, shielded = false } = {}) {
     const finish = (code) => {
       if (settled) return;
       settled = true;
+      clearTimeout(deadline);
       started.stdout.destroy();
       started.stderr.destroy();
       if (code !== 0 && isTransient(errors)) rotate();
@@ -69,6 +72,7 @@ function call(step, extra = {}, { forward = false, shielded = false } = {}) {
 }
 
 function onSignal() {
+  if (stop) return;
   stop = true;
   child?.kill();
   wake();
@@ -78,25 +82,30 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, onSigna
 const parentGone = () => !stop && orphaned(watch) && onSignal();
 setInterval(parentGone, PARENT_POLL_MS);
 
-async function persist(step, retriable) {
-  const next = backoff();
+async function persist(step, retriable, { within = RETRY_PATIENCE_MS, what }) {
+  const next = backoff({ patience: within });
+  let naps = null;
   for (;;) {
     const result = await call(step, {}, { shielded: true });
     const wait = result.code !== 0 && retriable(result) ? next() : null;
     if (wait === null) return result;
-    await pause(wait);
-    if (!retriable(result)) return result;
+    naps ??= statusNaps({ what, patience: within });
+    for (const nap of naps(wait)) {
+      await pause(nap);
+      if (!retriable(result)) return result;
+    }
   }
 }
 
-const cancel = async () => (await persist("cancel", () => true)).code === 0;
+const cancel = async () => (await persist("cancel", () => true, { what: `取消还没送到 ${host}，继续重试` })).code === 0;
 
 if (orphaned(watch)) process.exit(130);
-const launched = await persist("start", (result) => !stop && isTransient(result.errors));
-if (launched.code !== 0 && !stop) {
-  const transient = isTransient(launched.errors);
-  if (!(await cancel())) console.log(`[heavy:remote] ${host} 上的任务可能已经起来了，取消没送到，日志在 ${host}:${root}/out/${id}.log`);
-  writeFileSync(report, JSON.stringify({ failure: launched.errors || launched.text || `ssh 退出码 ${launched.code}`, transient }));
+const launched = await persist("start", (result) => !stop && isTransient(result.errors), { within: patience, what: `${host} ${REFUSED}` });
+if (launched.code !== 0) {
+  const cancelled = (await call("cancel", {}, { shielded: true, limit: QUICK_CANCEL_MS })).code === 0;
+  if (!cancelled) console.log(`[heavy:remote] 没确认 ${host} 上的任务起没起来，取消也没送到；起来了的话日志在 ${host}:${root}/out/${id}.log`);
+  if (stop) process.exit(130);
+  writeFileSync(report, JSON.stringify({ failure: launched.errors || launched.text || `ssh 退出码 ${launched.code}`, transient: isTransient(launched.errors) }));
   process.exit(1);
 }
 

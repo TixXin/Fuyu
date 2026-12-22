@@ -209,6 +209,41 @@ test("a cancel that is refused is sent again until it arrives", { skip }, async 
   await cancels({ FAKE_REFUSE_CANCEL: "3" }, "heavy", "status", (child) => child.kill("SIGTERM"));
 });
 
+const times = (lines, step) => lines.filter((line) => line === step).length;
+
+test("a start that fails tries the cancel once and fails at once", { skip }, async () => {
+  const job = setUp({ FAKE_START_CODE: "1", FAKE_REFUSE_CANCEL: "99" });
+  try {
+    const began = Date.now();
+    job.heavy();
+    assert.deepEqual(await job.exited(), { code: 75, signal: null });
+    assert.ok(Date.now() - began < 15_000);
+    assert.equal(times(job.lines(), "cancel"), 1);
+    assert.match(job.output(), /取消也没送到/);
+  } finally {
+    await job.cleanUp();
+  }
+});
+
+test("more signals do not cut the wait between cancel attempts short", { skip }, async () => {
+  const job = setUp({ FAKE_REFUSE_CANCEL: "1" });
+  try {
+    const child = job.heavy();
+    await job.seen("status");
+    process.kill(-child.pid, "SIGINT");
+    await job.seen("a refused cancel", () => job.lines().some((line) => line.startsWith("cancel-refused")));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    for (let repeat = 0; repeat < 3; repeat += 1) {
+      process.kill(-child.pid, "SIGINT");
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.equal(times(job.lines(), "cancel"), 1);
+    await job.seen("cancel-done");
+  } finally {
+    await job.cleanUp();
+  }
+});
+
 test("--help prints the usage and queues nothing", () => {
   for (const argv of [["--help"], ["-h"], ["--label", "x", "--help", "--", "cargo", "test"]]) {
     const logs = [];

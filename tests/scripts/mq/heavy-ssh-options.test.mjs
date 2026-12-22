@@ -69,3 +69,31 @@ test("a refused or reset connection is retried on another one, and anything else
   assert.equal(run([{ status: 1, stderr: "Permission denied" }]).status, 1);
   assert.equal(tried.length, 1);
 });
+
+test("after a refusal an open connection with room is tried before a new login", () => {
+  const list = () => ["0-winrel", "1-winrel"];
+  const link = connection({ pick: (more) => mac(0, { ...more, list }) });
+  assert.ok(channelOf(link.options) > 1, "while nothing has failed, more connections are opened");
+  assert.ok([0, 1].includes(channelOf(link.rotate())));
+});
+
+test("leases of dead processes are removed, and an unreadable one holds no connection", () => {
+  const removed = [];
+  const list = () => [...Array.from({ length: 6 }, (_, index) => `${index}-winrel`), "lease-11", ...Array.from({ length: PER_CHANNEL }, (_, index) => `lease-${100 + index}`)];
+  const picked = new Set(Array.from({ length: 24 }, (_, pid) => channelOf(mac(pid, { list, read: () => "", isAlive: (holder) => holder !== 11, remove: (file) => removed.push(file) }))));
+  assert.ok(picked.has(0));
+  assert.deepEqual([...new Set(removed)], ["/Users/me/.cache/fuyu-heavy/ssh/lease-11"]);
+});
+
+test("a long wait says how it is going every 30 seconds and shares one allowance between steps", () => {
+  let t = 0;
+  const lines = [];
+  const budget = { left: 120_000 };
+  const options = { link: connection({ pick: () => [] }), log: (line) => lines.push([t, line]), sleep: (ms) => (t += ms), now: () => t, budget };
+  const refused = () => ({ status: 255, stderr: "Connection reset by peer" });
+  assert.equal(retrySync(refused, options).transient, true);
+  assert.deepEqual(lines.map(([at]) => at), [0, 30_000, 60_000, 90_000, 120_000]);
+  assert.equal(budget.left, 0);
+  assert.equal(retrySync(refused, options).transient, true);
+  assert.equal(t, 120_000, "nothing is left to wait with");
+});

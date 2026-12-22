@@ -11,7 +11,7 @@ const SOCKET_PATH_LIMIT = 80;
 
 const socketDir = (home) => path.posix.join(home, ".cache", "fuyu-heavy", "ssh");
 
-export function sshOptions({ pid = process.pid, platform = process.platform, home = os.homedir(), makeDir = (dir) => mkdirSync(dir, { recursive: true, mode: 0o700 }), list = readdirSync, read = (file) => readFileSync(file, "utf8"), isAlive = alive, avoid = [] } = {}) {
+export function sshOptions({ pid = process.pid, platform = process.platform, home = os.homedir(), makeDir = (dir) => mkdirSync(dir, { recursive: true, mode: 0o700 }), list = readdirSync, read = (file) => readFileSync(file, "utf8"), isAlive = alive, remove = (file) => rmSync(file, { force: true }), avoid = [] } = {}) {
   const dir = socketDir(home);
   if (platform === "win32" || /\s/.test(dir) || dir.length > SOCKET_PATH_LIMIT) return [...BASE];
   let names;
@@ -25,10 +25,15 @@ export function sshOptions({ pid = process.pid, platform = process.platform, hom
   const load = new Array(CHANNELS).fill(0);
   for (const name of names) {
     const holder = Number(/^lease-(\d+)$/.exec(name)?.[1]);
-    if (!holder || !isAlive(holder)) continue;
+    if (!holder) continue;
+    const file = path.posix.join(dir, name);
     try {
-      const channel = Number(read(path.posix.join(dir, name)));
-      if (channel < CHANNELS) load[channel] += 1;
+      if (!isAlive(holder)) {
+        remove(file);
+        continue;
+      }
+      const channel = /^[0-9]$/.exec(String(read(file)).trim());
+      if (channel && Number(channel[0]) < CHANNELS) load[Number(channel[0])] += 1;
     } catch {}
   }
   const every = Array.from({ length: CHANNELS }, (_, index) => index);
@@ -37,7 +42,7 @@ export function sshOptions({ pid = process.pid, platform = process.platform, hom
   const roomy = choices.filter((index) => open.has(index) && load[index] < PER_CHANNEL);
   const unopened = choices.filter((index) => !open.has(index));
   const lightest = Math.min(...choices.map((index) => load[index]));
-  const pool = open.size < ENOUGH_OPEN && unopened.length ? unopened : roomy.length ? roomy : unopened.length ? unopened : choices.filter((index) => load[index] === lightest);
+  const pool = !avoid.length && open.size < ENOUGH_OPEN && unopened.length ? unopened : roomy.length ? roomy : unopened.length ? unopened : choices.filter((index) => load[index] === lightest);
   const socket = path.posix.join(dir, `${pool[pid % pool.length]}-%n`);
   return [...BASE, "-o", "ControlMaster=auto", "-o", `ControlPath=${socket}`, "-o", "ControlPersist=2h"];
 }

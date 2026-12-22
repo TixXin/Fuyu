@@ -253,6 +253,20 @@ test("a ticket whose job is gone gives way at once, however fresh it is", { skip
   }
 });
 
+test("a stray file in the line is passed over instead of failing every job", { skip }, async () => {
+  const { locks, start, cleanUp } = setUp();
+  const line = path.join(locks, "wt-line");
+  try {
+    mkdirSync(line);
+    for (const name of ["0", "00000000000000000001-tmp", "00000000000000000001-99999999999"]) writeFileSync(path.join(line, name), "");
+    const job = take(start, locks, 1);
+    assert.equal(await job.slot, 1);
+    assert.equal(await job.finish(), 0);
+  } finally {
+    await cleanUp();
+  }
+});
+
 test("a PowerShell that hangs or crashes at startup fails these tests fast on Windows and skips them elsewhere", () => {
   const ran = [];
   const fake = (result) => (file, args, options) => (ran.push(options.timeout), result);
