@@ -22,27 +22,48 @@ fn names_version(text: &str) -> bool {
     VERSION_WORDS.iter().any(|word| contains_marker(text, word))
 }
 
-pub(super) fn clean_title(title: &str) -> String {
+fn names_edition(text: &str) -> bool {
+    names_version(text) || VARIANT_MARKERS.iter().any(|marker| contains_marker(text, marker))
+}
+
+fn edition_words(text: &str) -> String {
+    let words = text.replace(['(', ')', '[', ']', '【', '】'], " ");
+    words.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn split_title(title: &str) -> (String, String) {
     let mut text = fold(title);
+    let mut editions = Vec::new();
     for open in ['(', '[', '【', '（'] {
         if let Some(start) = text.find(open) {
             let inner = &text[start..];
             if names_version(inner) || inner.contains("feat") || inner.contains("ft.") {
+                if names_edition(inner) {
+                    editions.push(edition_words(inner));
+                }
                 text.truncate(start);
             }
         }
     }
     if let Some((head, tail)) = text.split_once(" - ") {
         if names_version(tail) {
+            editions.push(edition_words(tail));
             text = head.to_string();
         }
     }
     for marker in [" feat. ", " feat ", " ft. "] {
         if let Some(start) = text.find(marker) {
+            if names_edition(&text[start..]) {
+                editions.push(edition_words(&text[start..]));
+            }
             text.truncate(start);
         }
     }
-    text.trim().to_string()
+    (text.trim().to_string(), editions.join(" "))
+}
+
+pub(super) fn clean_title(title: &str) -> String {
+    split_title(title).0
 }
 
 pub(super) fn title_key(title: &str) -> String {
@@ -216,7 +237,11 @@ pub(super) fn named_in_simplified(title: &str, artist: &str) -> bool {
 }
 
 pub(super) fn cache_key(title: &str, artist: &str, duration_ms: i64) -> String {
-    format!("{}\u{1f}{}\u{1f}{}", clean_title(title), fold(artist), (duration_ms + 1000) / 2000)
+    let (mut name, edition) = split_title(title);
+    if !edition.is_empty() {
+        name = format!("{name}\u{1e}{edition}");
+    }
+    format!("{name}\u{1f}{}\u{1f}{}", fold(artist), (duration_ms + 1000) / 2000)
 }
 
 pub(super) fn stable_hash(text: &str) -> u64 {
@@ -275,8 +300,20 @@ mod tests {
     }
 
     #[test]
-    fn cache_keys_ignore_version_notes_and_small_duration_differences() {
-        assert_eq!(cache_key("晴天 (Live)", "周杰伦", 269_000), cache_key("晴天", "周杰伦", 269_400));
+    fn cache_keys_keep_version_notes_apart() {
+        let key = |title: &str| cache_key(title, "周杰伦", 269_000);
+        assert_eq!(key("晴天"), "晴天\u{1f}周杰伦\u{1f}135");
+        for version in ["晴天 (Live)", "晴天（现场版）", "晴天 (伴奏)", "晴天 (Remix)", "晴天 (Remix feat. 某某)", "晴天 feat. 某某 Remix", "晴天 - Remastered", "晴天 [Radio Edit]", "晴天 (DJ Mix)"] {
+            assert_ne!(key(version), key("晴天"), "{version}");
+        }
+        assert_ne!(key("晴天 (Live)"), key("晴天 (伴奏)"));
+        assert_eq!(key("晴天（Live）"), key("晴天 - Live"));
+        assert_eq!(key("晴天 (feat. 某某)"), key("晴天"));
+    }
+
+    #[test]
+    fn cache_keys_ignore_small_duration_differences() {
+        assert_eq!(cache_key("晴天", "周杰伦", 269_000), cache_key("晴天", "周杰伦", 269_400));
         assert_ne!(cache_key("晴天", "周杰伦", 269_000), cache_key("晴天", "周杰伦", 300_000));
         assert_eq!(stable_hash("abc"), 0xe71f_a219_0541_574b);
     }
