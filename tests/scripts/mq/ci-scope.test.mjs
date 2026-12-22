@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -184,6 +184,7 @@ test("rust-macos runs on PRs only for macOS paths, build manifests, crates, or m
   for (const file of [
     "src/desktop/ui/features/builtins.json",
     "packages/plugin-base/src/client/shims/ui.js",
+    "packages/plugin-base/test/fixtures/proxy-bypass.json",
     "plugins/v3/official/weather/manifest.json",
   ]) {
     assert.deepEqual(classifyCiScope([file], { event: "pull_request", readFile: plainRs }), FULL_NO_MAC, file);
@@ -194,6 +195,23 @@ test("rust-macos runs on PRs only for macOS paths, build manifests, crates, or m
   assert.equal(isRustInput("src/desktop/tauri/AGENTS.md"), false);
   assert.equal(isDocsOnlyFile("src/desktop/tauri/AGENTS.md"), true);
   assert.equal(isRegressionInput("src/desktop/ui/AGENTS.md"), false);
+});
+
+test("every file under packages/ that Rust compiles in counts as a Rust input", () => {
+  const rustDir = path.join(ROOT, "src/desktop/tauri");
+  const included = new Set();
+  for (const dir of ["src", "crates"]) {
+    for (const entry of readdirSync(path.join(rustDir, dir), { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile() || !entry.name.endsWith(".rs")) continue;
+      const source = readFileSync(path.join(entry.parentPath, entry.name), "utf8");
+      for (const [, target] of source.matchAll(/include_(?:str|bytes)!\(\s*"([^"]+)"/g)) {
+        const file = path.relative(ROOT, path.resolve(entry.parentPath, target)).replaceAll("\\", "/");
+        if (file.startsWith("packages/")) included.add(file);
+      }
+    }
+  }
+  assert.ok(included.has("packages/plugin-base/test/fixtures/proxy-bypass.json"), "the scan found no shared example file");
+  assert.deepEqual([...included].filter((file) => !isRustInput(file)).sort(), []);
 });
 
 test("push events scope changed files while schedule, workflow_dispatch, CI edits, empty lists, and API caps fall back to full CI", () => {
