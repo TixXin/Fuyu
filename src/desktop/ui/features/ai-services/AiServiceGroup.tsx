@@ -1,4 +1,4 @@
-import { useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { SettingsAdvanced } from "../../components/settings/SettingsAdvanced";
 import { SettingsFootnote } from "../../components/settings/SettingsFootnote";
 import { SettingsGroup } from "../../components/settings/SettingsGroup";
@@ -30,12 +30,16 @@ export function AiServiceGroup({ settings, setSettings, onSecretChange }: {
   const errorText = useErrorText();
   const [secretDraft, setSecretDraft] = useState("");
   const [savingSecret, setSavingSecret] = useState(false);
-  const [testingSecret, setTestingSecret] = useState(false);
+  const [testingProvider, setTestingProvider] = useState<string | null>(null);
   const [fetchingModels, setFetchingModels] = useState(false);
   const [remoteModels, setRemoteModels] = useState<{ key: string; list: string[] } | null>(null);
   const [fetchModelsError, setFetchModelsError] = useState<{ key: string; message: string } | null>(null);
   const [secretNotice, flashSecret] = useFlash<string>();
   const provider = settings.provider;
+  const testingSecret = testingProvider === provider;
+  const shownProvider = useRef(provider);
+  useEffect(() => { shownProvider.current = provider; }, [provider]);
+  const stillShown = () => shownProvider.current === provider;
   const { options, hasStoredSecret, setHasSecret, error: serviceError, setError: setServiceError, isBuiltin, defaultModel } = useTranslatorEngines(provider, true, 0, settings.customBaseUrl);
   const enabledOptions = filterEnabledProviderOptions(options, settings);
   const optionalLocalSecret = provider === "custom" && isLoopbackCustomBaseUrl(settings.customBaseUrl);
@@ -52,35 +56,39 @@ export function AiServiceGroup({ settings, setSettings, onSecretChange }: {
     setSavingSecret(true);
     try {
       await saveTranslationSecret(secretDraft, provider);
+      onSecretChange?.();
+      if (!stillShown()) return;
       setSecretDraft("");
       setHasSecret(true);
       setServiceError("");
       flashSecret(t.translator.secretSaved);
-      onSecretChange?.();
-    } catch (failure) { setServiceError(errorText(failure)); }
+    } catch (failure) { if (stillShown()) setServiceError(errorText(failure)); }
     finally { setSavingSecret(false); }
   };
 
   const removeSecret = async () => {
     try {
       await deleteTranslationSecret(provider);
+      onSecretChange?.();
+      if (!stillShown()) return;
       setHasSecret(false);
       setSecretDraft("");
       flashSecret(t.translator.secretDeleted);
-      onSecretChange?.();
-    } catch (failure) { setServiceError(errorText(failure)); }
+    } catch (failure) { if (stillShown()) setServiceError(errorText(failure)); }
   };
 
   const testSecret = async () => {
-    setTestingSecret(true);
+    setTestingProvider(provider);
     setServiceError("");
     const reasoningEffort = reasoningEffortFor(settings, provider, settings.models[provider]);
     try {
       if (secretDraft.trim()) {
         await saveTranslationSecret(secretDraft, provider);
-        setSecretDraft("");
-        setHasSecret(true);
         onSecretChange?.();
+        if (stillShown()) {
+          setSecretDraft("");
+          setHasSecret(true);
+        }
       }
       await translateText("Hello", "en-zh", {
         provider,
@@ -88,11 +96,11 @@ export function AiServiceGroup({ settings, setSettings, onSecretChange }: {
         model: settings.models[provider]?.trim() || null,
         reasoningEffort,
       });
-      flashSecret(t.translator.testOk);
+      if (stillShown()) flashSecret(t.translator.testOk);
     } catch (failure) {
-      setServiceError(reasoningEffort ? t.translator.reasoningEffortFailed(errorText(failure)) : errorText(failure));
+      if (stillShown()) setServiceError(reasoningEffort ? t.translator.reasoningEffortFailed(errorText(failure)) : errorText(failure));
     } finally {
-      setTestingSecret(false);
+      setTestingProvider((current) => (current === provider ? null : current));
     }
   };
 
@@ -103,9 +111,11 @@ export function AiServiceGroup({ settings, setSettings, onSecretChange }: {
     try {
       if (secretDraft.trim()) {
         await saveTranslationSecret(secretDraft, provider);
-        setSecretDraft("");
-        setHasSecret(true);
         onSecretChange?.();
+        if (stillShown()) {
+          setSecretDraft("");
+          setHasSecret(true);
+        }
       }
       const list = await listProviderModels(provider, provider === "custom" ? settings.customBaseUrl.trim() || null : null);
       setRemoteModels({ key: requestKey, list });
