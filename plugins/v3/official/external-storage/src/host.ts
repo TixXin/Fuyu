@@ -1,18 +1,15 @@
-// eslint-disable-next-line fuyu/review-sensitive -- opens selected files in the OS file manager or default app
-import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
 import { fileShelfV1, messagesV1 } from "@fuyu/plugin-services";
-import { normalizeConfig, type ExternalStorageConfig } from "./config.ts";
+import { readConfig, saveConfig } from "./configFile.ts";
 import { DriveMonitor } from "./driveMonitor.ts";
-import { defaultCommandRunner, ejectExternalDrive, listExternalDrives, type EjectResult } from "./drives.ts";
+import { defaultCommandRunner, ejectExternalDrive, listExternalDrives, stopChildren, type ActiveChildren, type EjectResult } from "./drives.ts";
 import { registerClientHandlers } from "./hostHandlers.ts";
 import { bindLocale, currentLocale } from "./locale.ts";
-import { findOwningDrive, isInsideRoot, listDirectory, openSpec } from "./ops.ts";
+import { openWithSystem } from "./openLocal.ts";
+import { findOwningDrive, isInsideRoot, listDirectory } from "./ops.ts";
 import { watchStoragePresence } from "./presence.ts";
 import { DrivePromptTracker } from "./prompts.ts";
-import { textFor } from "./text.ts";
+import { promptAnswer, textFor } from "./text.ts";
 import {
   TOPICS,
   type Breadcrumb,
@@ -35,7 +32,6 @@ export const inject = {
 };
 
 const PAGE_ID = "@fuyu/external-storage";
-const CONFIG_FILE = "config.json";
 const PROMPT_DURATION_MS = 15_000;
 
 type IslandApi = { island?: { open?: (page?: string) => Promise<void> | void } };
@@ -48,40 +44,6 @@ export interface HostDeps {
   readVolumeNames?: () => string[];
   openPath?: (targetPath: string, reveal: boolean) => void;
   now?: () => number;
-}
-
-function readConfig(file: string): ExternalStorageConfig {
-  try {
-    return existsSync(file) ? normalizeConfig(JSON.parse(readFileSync(file, "utf8"))) : normalizeConfig(null);
-  } catch {
-    return normalizeConfig(null);
-  }
-}
-
-let writeSeq = 0;
-
-function saveConfig(dir: string, config: ExternalStorageConfig): void {
-  mkdirSync(dir, { recursive: true });
-  const file = join(dir, CONFIG_FILE);
-  const temp = `${file}.${Date.now()}.${++writeSeq}.tmp`;
-  try {
-    writeFileSync(temp, `${JSON.stringify(config, null, 2)}\n`, "utf8");
-    renameSync(temp, file);
-  } catch (error) {
-    try {
-      rmSync(temp, { force: true });
-    } catch {
-      void 0;
-    }
-    throw error;
-  }
-}
-
-function spawnDetached(command: string, args: string[]): void {
-  if (process.env.FUYU_EXTERNAL_STORAGE_DRY_RUN === "1") return;
-  const child = spawn(command, args, { detached: true, stdio: "ignore", windowsHide: true });
-  child.on("error", () => undefined);
-  child.unref();
 }
 
 export function apply(ctx: Context, deps: HostDeps = {}) {
@@ -101,21 +63,15 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
     const cancel = ctx.setTimeout(fn, ms);
     return () => void cancel();
   };
-  const activeChildren = new Set<ChildProcess>();
+  const activeChildren: ActiveChildren = new Set();
   const runCmd = (cmd: string, args: readonly string[], timeoutMs: number) =>
     defaultCommandRunner(cmd, args, timeoutMs, schedule, activeChildren);
   const fetchDrives = deps.listDrives ?? (() => listExternalDrives(platform, runCmd));
   const doEject = deps.ejectDrive ?? ((drive: ExternalDrive) => ejectExternalDrive(drive, platform, runCmd));
-  const openLocal =
-    deps.openPath ??
-    ((targetPath: string, reveal: boolean) => {
-      const spec = openSpec(targetPath, platform, reveal);
-      if (!spec) throw new Error("unsupported");
-      spawnDetached(spec.command, spec.args);
-    });
+  const openLocal = deps.openPath ?? ((targetPath: string, reveal: boolean) => openWithSystem(targetPath, platform, reveal));
 
   const dataDir = ctx.dataDir;
-  let config = readConfig(join(dataDir, CONFIG_FILE));
+  let config = readConfig(dataDir);
   let drives: ExternalDrive[] = [];
   let activeDriveId = "";
   let currentPath = "";
@@ -277,13 +233,8 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
     if (event.pluginId !== name && event.source !== name) return;
     const pending = tracker.pending();
     if (!pending) return;
-    const copy = textFor(currentLocale());
-    const zhCopy = textFor("zh-CN");
-    const enCopy = textFor("en");
-    const act = event.action;
-    if (act === copy.promptYes || act === zhCopy.promptYes || act === enCopy.promptYes) void respondPrompt(pending.driveId, "yes");
-    else if (act === copy.promptNo || act === zhCopy.promptNo || act === enCopy.promptNo) void respondPrompt(pending.driveId, "no");
-    else if (act === copy.promptSnooze || act === zhCopy.promptSnooze || act === enCopy.promptSnooze) void respondPrompt(pending.driveId, "snooze");
+    const answer = promptAnswer(event.action);
+    if (answer) void respondPrompt(pending.driveId, answer);
   });
 
   const monitor = new DriveMonitor({
@@ -309,16 +260,7 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
     monitor.dispose();
     offAction();
     for (const id of [...snoozeTimers.keys()]) cancelSnooze(id);
-    for (const child of [...activeChildren]) {
-      try {
-        child.stdout?.destroy();
-        child.stderr?.destroy();
-        child.kill();
-      } catch {
-        continue;
-      }
-    }
-    activeChildren.clear();
+    stopChildren(activeChildren);
   };
 
   const effectHost = ctx as unknown as { effect?: (fn: () => () => void) => void; on?: (event: string, fn: () => void) => void };

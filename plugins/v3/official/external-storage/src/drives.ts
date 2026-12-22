@@ -46,12 +46,27 @@ const WINDOWS_LIST_SCRIPT = [
   "if ($out.Count -eq 0) { '[]' } else { $out | ConvertTo-Json -Compress }",
 ].join("; ");
 
+export type ActiveChildren = Set<ChildProcess>;
+
+export function stopChildren(children: ActiveChildren): void {
+  for (const child of [...children]) {
+    try {
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      child.kill();
+    } catch {
+      continue;
+    }
+  }
+  children.clear();
+}
+
 export function defaultCommandRunner(
   command: string,
   args: readonly string[],
   timeoutMs: number,
   schedule: (fn: () => void, ms: number) => () => void,
-  activeChildren?: Set<ChildProcess>,
+  activeChildren?: ActiveChildren,
 ): Promise<CommandOutput> {
   return new Promise((resolve) => {
     let stdout = "";
@@ -75,7 +90,7 @@ export function defaultCommandRunner(
         child.stderr?.destroy();
         child.kill();
       } catch {
-        undefined;
+        void 0;
       }
       finish({ code: null, stdout, stderr: stderr || "timeout" });
     }, timeoutMs);

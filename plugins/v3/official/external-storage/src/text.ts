@@ -1,5 +1,6 @@
 import type { SortBy } from "./config.ts";
 import { currentLocale, type Locale } from "./locale.ts";
+import type { PromptAnswer } from "./types.ts";
 
 const zhCN = {
   isZh: true,
@@ -135,6 +136,13 @@ export const TEXT: Record<Locale, typeof zhCN> = { "zh-CN": zhCN, en };
 
 export function textFor(locale: Locale = currentLocale()): typeof zhCN {
   return TEXT[locale];
+}
+
+export function promptAnswer(action: string): PromptAnswer | null {
+  const labels = Object.values(TEXT);
+  if (labels.some((copy) => copy.promptYes === action)) return "yes";
+  if (labels.some((copy) => copy.promptNo === action)) return "no";
+  return labels.some((copy) => copy.promptSnooze === action) ? "snooze" : null;
 }
 
 export const PAGE_TITLE = { "zh-CN": zhCN.title, en: en.title };
