@@ -21,12 +21,14 @@ use crate::{events::Target, runtime::KernelEnv};
 mod announce;
 mod capture;
 mod changes;
+mod recent;
 mod snapshot;
 mod sync;
 mod transfer;
 
 pub use announce::{captured_event, changed_event, ClipboardCaptured, ClipboardChanged, CAPTURED_HOST_EVENT, CHANGED_HOST_EVENT};
 pub use capture::{Captured, Inserted};
+pub use recent::{ClipboardRecent, ClipboardRecentItem};
 pub use snapshot::{ClipboardHistorySnapshot, HistoryState};
 pub use sync::SyncFavorites;
 
@@ -139,6 +141,10 @@ impl HistoryCore {
 
     pub fn snapshot(&self) -> Result<ClipboardHistorySnapshot, String> {
         Ok(self.lock()?.snapshot())
+    }
+
+    pub fn recent(&self) -> Result<ClipboardRecent, String> {
+        Ok(self.lock()?.recent())
     }
 
     pub fn flush(&self) -> Result<(), String> {

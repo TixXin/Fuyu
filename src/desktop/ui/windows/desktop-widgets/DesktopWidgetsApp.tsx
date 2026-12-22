@@ -299,6 +299,7 @@ export function DesktopWidgetsApp({ monitorKey: propMonitorKey }: { monitorKey?:
         accent={accent}
         settings={islandSettings}
         setSettings={setStoredSettings}
+        covered={!desktopVisible}
       />
       <div
         ref={stageRef}

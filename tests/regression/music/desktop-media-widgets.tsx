@@ -39,6 +39,7 @@ localStorage.setItem(DESKTOP_WIDGETS_STORAGE_KEY, JSON.stringify(SETTINGS));
 
 const commands: string[] = [];
 let playing = PLAYING;
+let recent = { conceal: false, items: [{ id: COPIED.id, kind: "text", preview: COPIED.preview, files: 0, copiedAt: COPIED.createdAt }] };
 mockIPC((command) => {
   commands.push(command);
   if (command === "list_plugin_views") return { views: [], status: [] };
@@ -47,7 +48,8 @@ mockIPC((command) => {
   if (command === "get_desktop_widgets_status") return { supported: true, open: true, visible: true, suspended: false, monitorKey: SETTINGS.monitorKey, platform: "windows" };
   if (command === "list_desktop_widget_monitors") return [{ key: SETTINGS.monitorKey, name: "DISPLAY1", width: 1920, height: 1080, scaleFactor: 1, isPrimary: true }];
   if (command === "get_media_state") return playing;
-  if (command === "get_clipboard_history") return { ...DEFAULT_CLIPBOARD_HISTORY, items: [COPIED] };
+  if (command === "get_clipboard_history" || command === "copy_clipboard_history_item") return { ...DEFAULT_CLIPBOARD_HISTORY, items: [COPIED] };
+  if (command === "get_clipboard_recent") return recent;
   if (command === "get_file_shelf" || command === "set_file_shelf_options") return { items: [SHELVED] };
   if (command === "get_lyrics") return { source: "local", lrc: "[00:01.00]故事的小黄花\n[00:05.00]从出生那年就飘着\n[01:00.00]童年的荡秋千" };
   return null;
@@ -86,6 +88,15 @@ async function change(state: MediaState) {
 }
 
 const shows = (id: string, text: string) => Boolean(card(id)?.textContent?.includes(text));
+const calls = (name: string) => commands.filter((command) => command === name).length;
+const settle = () => new Promise((resolve) => setTimeout(resolve, 200));
+
+async function send(event: string, payload?: unknown) {
+  await act(async () => {
+    await emit(event, payload);
+    await settle();
+  });
+}
 
 async function run() {
   if (!automated) {
@@ -108,6 +119,20 @@ async function run() {
     check(shows("lyrics", "故事的小黄花") && !shows("lyrics", "没有歌词"), "前奏时歌词组件带出第一句，不说没有歌词");
     await until(() => shows("clipboard-recent", "周五下午三点开会"), 5000);
     check(shows("clipboard-recent", "周五下午三点开会"), "剪贴板组件列出最近复制的内容");
+    check(calls("get_clipboard_history") === 0, "剪贴板组件只读最近几条，不读整份历史");
+    await act(async () => {
+      card("clipboard-recent")?.querySelector<HTMLButtonElement>(".clipboard-widget__item")?.click();
+      await settle();
+    });
+    check(calls("copy_clipboard_history_item") === 1, "点一条就复制它");
+    const shown = recent;
+    recent = { conceal: true, items: [{ ...shown.items[0], preview: "" }] };
+    await send("clipboard-history-changed");
+    await until(() => shows("clipboard-recent", "文字 · "), 5000);
+    check(shows("clipboard-recent", "文字 · ") && !shows("clipboard-recent", "周五下午三点开会"), "开了共享屏幕时隐藏后只显示类型和时间");
+    recent = shown;
+    await send("clipboard-history-changed");
+    await until(() => shows("clipboard-recent", "周五下午三点开会"), 5000);
     await until(() => shows("shelf", "季度报告.pdf"), 5000);
     check(shows("shelf", "季度报告.pdf"), "文件中转组件列出中转里的文件");
     await act(async () => {
@@ -116,6 +141,18 @@ async function run() {
       await new Promise((resolve) => setTimeout(resolve, 100));
     });
     check(!commands.includes("open_desktop_widget_island_page"), "快捷键和任务栏歌词的请求不由桌面组件窗口接");
+    await change({ ...PLAYING, playbackStatus: "paused", updatedAt: Date.now() });
+    await until(() => Boolean(card("music")?.querySelector("button[aria-label='播放']")) && shows("lyrics", "从出生那年就飘着"), 5000);
+    await send("desktop-widgets-visibility", { visible: false, occluded: true, suspended: false });
+    const lookups = calls("get_lyrics");
+    const reads = calls("get_clipboard_recent");
+    await change({ ...PLAYING, title: "稻香", updatedAt: Date.now() });
+    await send("clipboard-history-changed");
+    check(calls("get_lyrics") === lookups, "桌面被盖住时换歌不查歌词");
+    check(calls("get_clipboard_recent") === reads, "桌面被盖住时复制不读剪贴板");
+    await send("desktop-widgets-visibility", { visible: true, occluded: false, suspended: false });
+    await until(() => calls("get_lyrics") === lookups + 1 && calls("get_clipboard_recent") === reads + 1, 5000);
+    check(calls("get_lyrics") === lookups + 1 && calls("get_clipboard_recent") === reads + 1, "露出来后各补读一次");
     await change({ ...PLAYING, playbackStatus: "paused", updatedAt: Date.now() });
     await until(() => Boolean(card("music")?.querySelector("button[aria-label='播放']")) && shows("lyrics", "从出生那年就飘着"), 5000);
     results.textContent = `${messages.join("\n")}\n\n全部 ${messages.length} 项检查通过。`;
