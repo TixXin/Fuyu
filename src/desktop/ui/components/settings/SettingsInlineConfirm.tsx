@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "../../i18n";
+import { isImeKey } from "../../lib/imeKey";
 import { SettingsLinkButton } from "./SettingsLinkButton";
 import "./SettingsInlineConfirm.css";
 
@@ -29,6 +30,11 @@ export function SettingsInlineConfirm({
   const canceled = useRef(false);
   const leaving = useRef(0);
 
+  const cancel = () => {
+    canceled.current = true;
+    setConfirming(false);
+  };
+
   useEffect(() => {
     if (confirming) group.current?.querySelector("button")?.focus({ preventScroll: true });
     else if (canceled.current) trigger.current?.focus({ preventScroll: true });
@@ -40,17 +46,20 @@ export function SettingsInlineConfirm({
     const outside = (event: PointerEvent) => {
       if (!(event.target instanceof Node && group.current?.contains(event.target))) setConfirming(false);
     };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || isImeKey(event)) return;
+      event.preventDefault();
+      cancel();
+    };
     document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("keydown", onKeyDown, true);
     return () => {
       document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("keydown", onKeyDown, true);
       window.clearTimeout(leaving.current);
     };
   }, [confirming]);
 
-  const cancel = () => {
-    canceled.current = true;
-    setConfirming(false);
-  };
   const stay = () => window.clearTimeout(leaving.current);
   const leave = () => {
     stay();
@@ -75,11 +84,6 @@ export function SettingsInlineConfirm({
       onPointerLeave={leave}
       onBlur={(event) => {
         if (event.relatedTarget && !(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setConfirming(false);
-      }}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
-        event.preventDefault();
-        cancel();
       }}
     >
       <SettingsLinkButton onClick={cancel}>{cancelLabel ?? common.cancel}</SettingsLinkButton>

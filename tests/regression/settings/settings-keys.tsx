@@ -124,6 +124,12 @@ try {
   check(!host.querySelector(".settings-inline-confirm") && closes === 0, "Escape cancels an inline confirm and leaves the settings window open");
   check(document.activeElement?.textContent === "删除", "Cancelling gives the focus back to the button that asked");
   closes = 0;
+  await act(async () => { find(".settings-link-button").click(); });
+  (document.activeElement as HTMLElement).blur();
+  check(document.activeElement === document.body && host.querySelector(".settings-inline-confirm"), "Losing the focus to the page keeps the inline confirm open");
+  await press(document.body, "Escape");
+  check(!host.querySelector(".settings-inline-confirm") && closes === 0, "Escape with the focus on the page cancels only the inline confirm");
+  closes = 0;
   await act(async () => { find(".settings-info-hint__trigger").click(); });
   await press(find(".settings-info-hint__trigger"), "Escape");
   check(!document.querySelector(".settings-info-hint__popover") && closes === 0, "Escape closes a pinned hint and leaves the settings window open");
