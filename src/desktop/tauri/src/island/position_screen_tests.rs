@@ -23,6 +23,12 @@ fn right(screen: Screen, along: f64) -> IslandPosition {
     IslandPosition { edge: Some(Edge::Right), along: Some(along), screen: Some(screen.mark()), ..free(x, y) }
 }
 
+fn left(screen: Screen, along: f64) -> IslandPosition {
+    let x = screen.work.0;
+    let y = screen.work.1 + (along * f64::from(screen.work.3)) as i32;
+    IslandPosition { edge: Some(Edge::Left), along: Some(along), screen: Some(screen.mark()), ..free(x, y) }
+}
+
 fn at(position: IslandPosition) -> IslandWindowState {
     IslandWindowState { custom_position: Some(position), attached_edge: position.edge, ..IslandWindowState::default() }
 }
@@ -184,4 +190,63 @@ fn an_island_on_one_of_two_identical_screens_follows_it_again_once_the_other_is_
     let beside = Screen { frame: (-1920, 0, 1920, 1080), work: (-1920, 0, 1920, 1040), ..LAPTOP };
     let followed = settled(at(saved), &[beside, moved], W).placed_position().expect("still docked");
     assert_eq!(center_x(followed, 1.0), 1280.0);
+}
+
+#[test]
+fn unplugging_both_identical_external_screens_does_not_hand_their_place_to_a_different_laptop_screen() {
+    let external_main = Screen { id: 2, frame: (0, 0, 2560, 1080), work: (0, 0, 2560, 1040), scale: 1.0 };
+    let twin = Screen { id: 2, frame: (2560, 0, 2560, 1080), work: (2560, 0, 2560, 1040), scale: 1.0 };
+    let laptop_beside = Screen { id: 1, frame: (-1710, 0, 1710, 1107), work: (-1710, 0, 1710, 1067), scale: 1.0 };
+    let laptop_alone = Screen { id: 1, frame: (0, 0, 1710, 1107), work: (0, 0, 1710, 1067), scale: 1.0 };
+
+    for initial in [left(external_main, 0.5), bottom(external_main, 640)] {
+        let with_twin = settled(at(initial), &[laptop_beside, external_main, twin], W);
+        let cleared = to_save_again(at(initial), with_twin).expect("saves cleared id 0");
+        assert_eq!(cleared.screen.map(|mark| mark.id), Some(0));
+
+        let on_laptop_once = settled(at(cleared), &[laptop_alone], W);
+        assert_eq!(to_save_again(at(cleared), on_laptop_once), None);
+        let on_laptop_twice = settled(on_laptop_once, &[laptop_alone], W);
+        assert_eq!(to_save_again(on_laptop_once, on_laptop_twice), None);
+        assert_eq!(on_laptop_twice.custom_position.and_then(|pos| pos.screen).map(|mark| (mark.id, mark.width)), Some((0, 2560)));
+
+        let reconnected = settled(on_laptop_twice, &[laptop_beside, external_main], W);
+        let placed = reconnected.placed_position().expect("back on external main");
+        assert!(placed.x >= 0, "{placed:?}");
+        let restored = to_save_again(on_laptop_twice, reconnected).expect("restores external id once unique and matching");
+        assert_eq!(restored.screen.map(|mark| mark.id), Some(2));
+    }
+}
+
+#[test]
+fn a_freely_placed_island_on_one_of_two_same_id_screens_with_different_scales_keeps_its_screen_across_restarts() {
+    let left_100 = Screen { id: 2, frame: (0, 0, 1920, 1080), work: (0, 0, 1920, 1040), scale: 1.0 };
+    let right_200 = Screen { id: 2, frame: (1920, 0, 3840, 2160), work: (1920, 0, 3840, 2120), scale: 2.0 };
+    let screens = [left_100, right_200];
+
+    let on = dropped_on(free(1300, 300), &screens, W, Some(2.0)).map(|index| screens[index]);
+    assert_eq!(on, Some(right_200));
+    assert_eq!(dropped_mark(free(1300, 300), &screens, W, Some(2.0)).map(|mark| mark.id), Some(0));
+    let raw_drop = at(IslandPosition { screen: Some(right_200.mark()), ..free(1300, 300) });
+    let after_drop = settled(raw_drop, &screens, W);
+    assert_eq!(shift_between(after_drop, &screens, W, 1180.0), Some(-360));
+    let saved_zero = to_save_again(raw_drop, after_drop).expect("saves cleared id 0 for free placement too");
+    assert_eq!(saved_zero.screen.map(|mark| (mark.id, mark.left, mark.width)), Some((0, 1920, 3840)));
+
+    let stored = serde_json::to_string(&saved_zero).unwrap();
+    let reloaded = settled(at(serde_json::from_str(&stored).unwrap()), &screens, W);
+    assert_eq!(shift_between(reloaded, &screens, W, 1180.0), Some(-360));
+    assert_eq!(to_save_again(at(saved_zero), reloaded), None);
+
+    let laptop_smaller = Screen { id: 1, frame: (0, 0, 1710, 1107), work: (0, 0, 1710, 1067), scale: 1.0 };
+    let on_laptop = settled(reloaded, &[laptop_smaller], W);
+    assert_eq!(to_save_again(reloaded, on_laptop), None);
+
+    let unique_again = settled(reloaded, &[LAPTOP, right_200], W);
+    let saved_restored = to_save_again(reloaded, unique_again).expect("restores id 2 once unique and matching");
+    assert_eq!(saved_restored.screen.map(|mark| mark.id), Some(2));
+
+    let resized_200 = Screen { id: 2, frame: (1920, 0, 3000, 1800), work: (1920, 0, 3000, 1760), scale: 2.0 };
+    let after_resize = settled(at(saved_restored), &[LAPTOP, resized_200], W);
+    assert_eq!(shift_between(after_resize, &[LAPTOP, resized_200], W, 1180.0), Some(-360));
 }
