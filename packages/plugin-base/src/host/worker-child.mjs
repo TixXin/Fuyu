@@ -30,8 +30,7 @@ function leaveScope() {
   Atomics.store(sharedSlot, 1, activeStack.at(-1) ?? 0);
 }
 
-if (sharedSlot) {
-  setScopeHooks(enterScope, leaveScope, { lock: true });
+function followAcrossAwaits() {
   const asyncEntered = new Set();
   createHook({
     before(asyncId) {
@@ -48,6 +47,11 @@ if (sharedSlot) {
       asyncEntered.delete(asyncId);
     },
   }).enable();
+}
+
+if (sharedSlot) {
+  setScopeHooks(enterScope, leaveScope, { lock: true });
+  if (bootData.domain !== "official") followAcrossAwaits();
   let beatIntervalMs = bootData.heartbeatMs ?? 250;
   let lastBeatAt = performance.now();
   let lagStreak = 0;

@@ -230,7 +230,7 @@
 2. **V8 `resourceLimits` 堆配额与单插件事件循环心跳**：
    - 每个池 Worker 启动时设置 `resourceLimits`（默认 `maxOldGenerationSizeMb: 48`、`maxYoungGenerationSizeMb: 4`、`stackSizeMb: 1`，远低于主宿主 192 MB 上限）并分配一块 64 字节 `SharedArrayBuffer`（`Int32Array`）：
      - `slot[0]`：Worker 事件循环心跳序号（Worker 内定时器每 500 ms `Atomics.add` 递增）；
-     - `slot[1]`：当前正在同步执行 JS 的插件槽号（Worker 内插件 `apply`、服务处理函数、命令、受管定时器与事件回调进出同步栈时 `Atomics.store` 写入/清零）；
+     - `slot[1]`：当前正在同步执行 JS 的插件槽号（Worker 内插件 `apply`、服务处理函数、命令、受管定时器与事件回调进出同步栈时 `Atomics.store` 写入/清零）。第三方 Worker 另用 `async_hooks` 跟到 `await` 之后；共用官方 Worker 不开它（异步密集的代码约慢 10–30%，D267），`await` 之后卡死或崩溃时记不到是谁，由下面「连续崩溃就把同住插件拆开」的办法收敛到元凶；
      - `slot[2]`：Worker 最近一次心跳检测到的事件循环滞后毫秒数（供主宿主按实时负载判断是否向下一个 Worker 分流）。
    - **死循环精准摘除**：主线程看门狗定期读取 `slot[0]`；若某个含活跃插件的 Worker 连续超过心跳阈值（默认 4500 ms，测试可调短）未推进心跳、且这段时间确实在用 CPU（没用 CPU 的不当死循环，见 [v3-boundary.md](v3-boundary.md)「反复出错与故障域自动停用」），主线程即便在 `postMessage` 完全卡死的情况下也能经 `Atomics.load(slot, 1)` 读出正在死循环的元凶插件 ID，立即 `worker.terminate()`，仅将元凶插件标为 `auto-disabled`（`blocked: { by: "hang", timeoutMs }`）；若该 Worker 上还有同住的无辜第三方插件，池自动在健康新 Worker 上将其恢复挂载，不丢服务与命令。
    - **OOM 精准摘除**：某插件撑爆配额触发 Worker `ERR_WORKER_OUT_OF_MEMORY` 时，主宿主主线程毫发无损；若该 Worker 仅承载 1 个插件或 `slot[1]` 指向明确分配元凶，立即将该插件标为 `auto-disabled`（`blocked: { by: "oom", limitMb }`）；若多个插件同住一个 Worker 且在异步间隙（`slot[1] === 0`）触发 OOM，池先将同住插件拆分为各自独占 Worker 重新拉起，使真正持续泄漏的插件在独立配额内再次触发 OOM 时被 100% 精准停用而不误伤旁人。

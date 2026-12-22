@@ -53,6 +53,7 @@ export async function startHost({
   memorySampling = true, idleCheckMs = undefined, upgradeTimeoutMs = undefined, suspendTimeoutMs = undefined, maxSnapshotBytes = undefined,
   enableWorkerPool = true, workerPoolOptions = {}, initialSnapshots = null, rustAllowlist = undefined, mainHostOfficialAllowlist = undefined,
   migrationSpecs = undefined, migrationClock = undefined, migrationWatchdogMs = undefined, onProgress = () => {},
+  waitForOfficialWorkers = true,
 } = {}) {
   if (!dir) throw new Error("startHost needs the directory that holds the plugin configuration");
   if (!TIERS.includes(tier)) throw new Error(`unknown tier ${tier}; use ${TIERS.join(", ")}`);
@@ -252,6 +253,11 @@ export async function startHost({
       gate.moves = new TierMoves({ gate, pool: workerPool, entryOf: entryOfId });
       ctx.effect(() => gate.moves.install(ctx), "plugin tier moves");
     }
+    const syncWorkers = async () => {
+      if (!workerPool || waitForOfficialWorkers) return workerPool?.requestSync();
+      void workerPool.requestSync(["official"]);
+      await workerPool.requestSync(["third-party"]);
+    };
     const unreachable = isSubHost && !isWorker ? trackUnreachableSeams(ctx) : null;
     const onClientMessage = (msg) => { for (const listener of ctx.clients.messages) listener(msg); };
     if (!isSubHost) {
@@ -264,10 +270,7 @@ export async function startHost({
     }
     if (workerPool) {
       workerPool.attach({ activeIds: () => entriesForTier("worker"), entryOfId, gate, moves: gate.moves, serviceHub: services, netGateway: http.gateway, lifecycle, logs, rpc, extensions: instances, onClientMessage });
-      const syncWorkers = () => void workerPool.requestSync();
-      ctx.on("plugin-base/gate", syncWorkers);
-      ctx.on("loader/entry-init", syncWorkers);
-      ctx.on("loader/partial-dispose", syncWorkers);
+      for (const event of ["plugin-base/gate", "loader/entry-init", "loader/partial-dispose"]) ctx.on(event, () => void workerPool.requestSync());
     }
     if (isolated) {
       isolated.attach({ activeIds: () => entriesForTier("process"), entryOfId, gate, serviceHub: services, netGateway: http.gateway, lifecycle, logs, rpc, extensions: instances, onClientMessage });
@@ -295,7 +298,7 @@ export async function startHost({
       mainHostOfficialAllowlist, migrationSpecs, migrationClock, migrationWatchdogMs, now, ctx, services, rpc, entryOfId, watch, watchConfig, devLog, devTools,
     });
     onProgress("plugins");
-    if (workerPool) await workerPool.requestSync();
+    await syncWorkers();
     if (rpc && !isSubHost) void commands.syncIfChanged();
     const sampleMemory = () => (memory && collectModuleRoots ? memory.sample(collectModuleRoots(ctx, INTERNAL)) : Promise.resolve(null));
     const report = () => usage.report(ctx, allTimers(), (plugin) => gate.report(plugin), rust.counts(), memory?.snapshot() ?? null);
@@ -361,7 +364,7 @@ export async function startHost({
         onProgress("applied");
         await rereads();
         await migrationWatchdog?.settle();
-        if (workerPool) await workerPool.requestSync();
+        await syncWorkers();
         flushStatus();
       },
       access: (plugin) => remoteFor("access", plugin) ?? recorded.summary(plugin),

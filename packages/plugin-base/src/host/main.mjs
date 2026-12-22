@@ -202,6 +202,7 @@ try {
     tier: values.tier,
     onlyPlugin: values.plugin ?? null,
     enableWorkerPool: workerPoolOn,
+    waitForOfficialWorkers: false,
     onProgress: (step) => rpc.notify("starting", { step }),
     remote: link,
     rpc: hostRpc,

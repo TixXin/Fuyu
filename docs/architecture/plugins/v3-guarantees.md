@@ -87,7 +87,7 @@
 
 | # | 承诺 | 测试 | 状态 |
 |---|---|---|---|
-| 23 | 宿主在内核和配置里的插件都加载完后发 `ready`，带协议版本、插件状态和窗口的端口、令牌；回答 `ping` 和 `status` | `main.test.mjs` › the host says it is ready with its plugins, and answers ping and status | 守住 |
+| 23 | 宿主在内核和配置里的插件都加载完后发 `ready`（共用官方 Worker 里的插件不等，`ready` 里可能还是 `loading`，启动好后照常推 `plugins` 和 `clients`，见 `official-worker-ready.test.mjs`；D267），带协议版本、插件状态和窗口的端口、令牌；回答 `ping` 和 `status` | `main.test.mjs` › the host says it is ready with its plugins, and answers ping and status | 守住 |
 | 24 | 插件和内核打印的东西一律到标准错误，标准输出只给协议 | `main.test.mjs` › what plugins print goes to stderr, so the pipe to Rust stays clean | 守住 |
 | 25 | 宿主读到标准输入关闭时停掉插件、2 秒内退出；有窗口不回关闭握手时 1 秒后直接断开它，整个停止最多 3 秒 | `main.test.mjs` › the host stops its plugins and exits when its stdin closes；`main.test.mjs` › the host exits soon after its stdin closes even when a window never answers the close | 守住 |
 | 26 | 宿主收到 `stop` 后回答 `true`，然后以退出码 0 退出 | `main.test.mjs` › the host exits when asked to stop | 守住 |

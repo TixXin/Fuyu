@@ -213,27 +213,23 @@ export function disableWorkerCulprit(pool, pluginId, kind, detail, quotaMb = poo
   void pool.faultNotifier?.notify({ pluginId, displayName, kind });
 }
 
-export async function consolidateExcessDomainSlots(pool, remoteServices, remoteSeams) {
+export async function consolidateExcessDomainSlots(pool, domain, remoteServices, remoteSeams) {
   pool.quarantined.prune();
-  for (const domain of ["official", "third-party"]) {
-    const baseMax = domain === "official" ? pool.maxOfficialWorkers : pool.maxWorkers;
-    const hasDomainQuarantine = [...pool.quarantined].some((id) => pool.domainOfEntry(id) === domain);
-    if (hasDomainQuarantine) continue;
-    const domainSlots = [...pool.slots.values()].filter((s) => !s.terminated && s.domain === domain);
-    if (domainSlots.length <= baseMax) continue;
-    const sorted = [...domainSlots].sort((a, b) => b.assigned.size - a.assigned.size || a.id - b.id);
-    const keepers = sorted.slice(0, baseMax);
-    const excess = sorted.slice(baseMax);
-    const maxPerSlot = domain === "official" ? pool.maxPluginsPerOfficialWorker : pool.maxPluginsPerWorker;
-    const freeCapacity = keepers.reduce((sum, s) => sum + Math.max(0, maxPerSlot - s.assigned.size), 0);
-    let movedCount = 0;
-    for (const slot of excess) {
-      if (slot.assigned.size === 0 || movedCount + slot.assigned.size > freeCapacity) continue;
-      movedCount += slot.assigned.size;
-      if (slot.assignedKey) {
-        await slot.call("worker.assign", { plugins: [], remoteServices, remoteSeams }).catch(() => null);
-      }
-      await pool.terminateSlot(slot.id);
+  if ([...pool.quarantined].some((id) => pool.domainOfEntry(id) === domain)) return;
+  const official = domain === "official";
+  const baseMax = official ? pool.maxOfficialWorkers : pool.maxWorkers;
+  const domainSlots = [...pool.slots.values()].filter((s) => !s.terminated && s.domain === domain);
+  if (domainSlots.length <= baseMax) return;
+  const sorted = [...domainSlots].sort((a, b) => b.assigned.size - a.assigned.size || a.id - b.id);
+  const maxPerSlot = official ? pool.maxPluginsPerOfficialWorker : pool.maxPluginsPerWorker;
+  const freeCapacity = sorted.slice(0, baseMax).reduce((sum, s) => sum + Math.max(0, maxPerSlot - s.assigned.size), 0);
+  let movedCount = 0;
+  for (const slot of sorted.slice(baseMax)) {
+    if (slot.assigned.size === 0 || movedCount + slot.assigned.size > freeCapacity) continue;
+    movedCount += slot.assigned.size;
+    if (slot.assignedKey) {
+      await slot.call("worker.assign", { plugins: [], remoteServices, remoteSeams }).catch(() => null);
     }
+    await pool.terminateSlot(slot.id);
   }
 }
