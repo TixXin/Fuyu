@@ -108,10 +108,16 @@ export function buildProgress(today: DayTodos, past: readonly DayTodos[], scope:
   const seen = new Set(todos.map((item) => titleKey(item.title)));
   const overdue: UpcomingTodo[] = [];
   const days = [...past].filter((day) => day.date < today.date).sort((a, b) => a.date.localeCompare(b.date));
+  const finished = new Map<string, string>();
+  for (const day of days) {
+    for (const item of Array.isArray(day.todos) ? day.todos : []) {
+      if (item.completed) finished.set(titleKey(item.title), day.date);
+    }
+  }
   for (const day of days) {
     for (const item of Array.isArray(day.todos) ? day.todos : []) {
       const key = titleKey(item.title);
-      if (item.completed || seen.has(key)) continue;
+      if (item.completed || seen.has(key) || (finished.get(key) ?? "") > day.date) continue;
       seen.add(key);
       overdue.push({ id: item.id, title: item.title, ...(item.project ? { project: item.project } : {}), overdueFrom: day.date });
     }

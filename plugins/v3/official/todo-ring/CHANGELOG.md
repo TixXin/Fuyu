@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.1.6
+
+- 修复开着「自动将未完成任务写入下一天」时，后来已经做完的待办又从更早那天冒出来算作逾期的问题。
+
+- Fixed a to-do carried over and finished on a later day coming back as overdue from the earlier day.
+
 ## 1.1.5
 
 - 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题，并按实际用到的接口与权限修正最低版本要求（>=0.3.11）。

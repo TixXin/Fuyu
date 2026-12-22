@@ -67,8 +67,10 @@ export function apply(ctx: Context) {
 
   async function pastDays(today: string): Promise<DayTodos[]> {
     const { days } = await todos.days({ from: shiftDate(today, -OVERDUE_DAYS), to: shiftDate(today, -1) });
-    const open = days.filter((day) => day.total > day.completed && day.date < today);
-    return Promise.all(open.map((day) => todos.list({ date: day.date })));
+    const past = days.filter((day) => day.total > 0 && day.date < today);
+    const firstOpen = past.filter((day) => day.total > day.completed).reduce((first, day) => (first && first < day.date ? first : day.date), "");
+    if (!firstOpen) return [];
+    return Promise.all(past.filter((day) => day.date >= firstOpen).map((day) => todos.list({ date: day.date })));
   }
 
   async function refresh(): Promise<RingSnapshot> {
