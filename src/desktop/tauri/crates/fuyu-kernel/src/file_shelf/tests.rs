@@ -387,3 +387,86 @@ fn pack_paths_to_zip_archives_files_folders_and_deduplicates_top_names() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+fn temp_dir(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("fuyu-shelf-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create temp dir");
+    dir
+}
+
+#[test]
+fn removing_after_a_drag_keeps_the_selected_files_that_were_not_dragged() {
+    use super::FileShelfService;
+
+    let dir = temp_dir("drag");
+    let here = dir.join("here.txt");
+    std::fs::write(&here, b"here").expect("write source");
+    let gone = dir.join("gone.txt");
+    let shelf_file = dir.join(FILE_SHELF_FILE_NAME);
+    let seeded = [item("here", &here.to_string_lossy()), item("gone", &gone.to_string_lossy())];
+    save_items(&shelf_file, &seeded).expect("seed shelf");
+
+    let shelf = FileShelfService::new(shelf_file.clone());
+    let dragged = shelf.existing_items(&["here".to_string(), "gone".to_string()]).expect("something to drag");
+    shelf.finish_drag(&dragged, false).expect("cancelled drag");
+    assert_eq!(ids(&load_items(&shelf_file)), ["here", "gone"]);
+    shelf.finish_drag(&dragged, true).expect("finished drag");
+
+    assert_eq!(ids(&load_items(&shelf_file)), ["gone"]);
+    assert!(here.exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_long_shelf_is_not_trimmed_before_the_settings_arrive() {
+    use super::FileShelfService;
+
+    let dir = temp_dir("startup");
+    let shelf_file = dir.join(FILE_SHELF_FILE_NAME);
+    let seeded: Vec<FileShelfItem> = (0..150).map(|index| item(&format!("{index}"), &format!(r"C:\{index}.txt"))).collect();
+    save_items(&shelf_file, &seeded).expect("seed shelf");
+
+    let shelf = FileShelfService::new(shelf_file.clone());
+    shelf.update(|items| items).expect("read before settings");
+    assert_eq!(load_items(&shelf_file).len(), 150);
+
+    shelf.set_options(FileShelfOptions { max_items: 120, ..FileShelfOptions::default() });
+    shelf.update(|items| items).expect("read after settings");
+    assert_eq!(load_items(&shelf_file).len(), 120);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn photos_with_a_rotation_tag_stay_upright_in_conversions_and_thumbnails() {
+    use super::convert::{convert_image_file, TargetImageFormat};
+    use super::Thumbnails;
+    use base64::Engine as _;
+    use image::ImageEncoder;
+
+    let dir = temp_dir("rotated");
+    let photo = dir.join("photo.jpg");
+    let rotated_right: Vec<u8> = [
+        b"II*\0\x08\0\0\0\x01\0".as_slice(),
+        b"\x12\x01\x03\0\x01\0\0\0\x06\0\0\0".as_slice(),
+        b"\0\0\0\0".as_slice(),
+    ]
+    .concat();
+    let mut bytes = Vec::new();
+    let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 95);
+    encoder.set_exif_metadata(rotated_right).expect("exif is supported");
+    encoder
+        .write_image(&[128; 32 * 16 * 3], 32, 16, image::ExtendedColorType::Rgb8)
+        .expect("encode photo");
+    std::fs::write(&photo, bytes).expect("write photo");
+
+    let converted = convert_image_file(&photo, TargetImageFormat::Png, None).expect("convert photo");
+    assert_eq!(image::image_dimensions(&converted).expect("converted size"), (16, 32));
+
+    let preview = Thumbnails::default().preview(&photo.to_string_lossy()).expect("thumbnail");
+    let encoded = preview.strip_prefix("data:image/png;base64,").expect("png data url");
+    let png = base64::engine::general_purpose::STANDARD.decode(encoded).expect("decode data url");
+    let thumbnail = image::load_from_memory(&png).expect("decode thumbnail");
+    assert!(thumbnail.height() > thumbnail.width());
+    let _ = std::fs::remove_dir_all(&dir);
+}

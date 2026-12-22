@@ -1,6 +1,7 @@
 use image::{
     codecs::{jpeg::JpegEncoder, webp::WebPEncoder},
-    DynamicImage, ExtendedColorType, ImageEncoder, ImageFormat, ImageReader,
+    metadata::Orientation,
+    DynamicImage, ExtendedColorType, ImageDecoder, ImageEncoder, ImageFormat, ImageReader, ImageResult,
 };
 use std::{
     collections::HashSet,
@@ -192,6 +193,14 @@ fn encode_image(
     }
 }
 
+pub(super) fn decode_upright(path: &Path) -> ImageResult<DynamicImage> {
+    let mut decoder = ImageReader::open(path)?.with_guessed_format()?.into_decoder()?;
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    let mut image = DynamicImage::from_decoder(decoder)?;
+    image.apply_orientation(orientation);
+    Ok(image)
+}
+
 pub fn convert_image_file(
     source: &Path,
     format: TargetImageFormat,
@@ -215,12 +224,8 @@ pub fn convert_image_file(
         .file_stem()
         .map(|value| value.to_string_lossy().into_owned())
         .unwrap_or_else(|| "image".to_string());
-    let decoded = ImageReader::open(source)
-        .map_err(|error| format!("Failed to open {}: {error}", source.display()))?
-        .with_guessed_format()
-        .map_err(|error| format!("Failed to inspect {}: {error}", source.display()))?
-        .decode()
-        .map_err(|error| format!("Failed to decode image: {error}"))?;
+    let decoded = decode_upright(source)
+        .map_err(|error| format!("Failed to decode {}: {error}", source.display()))?;
     let bytes = encode_image(&decoded, format, normalize_jpeg_quality(quality))?;
     let (dest, mut file) = create_unique_file(parent, &stem, format.extension())?;
     if let Err(error) = io::Write::write_all(&mut file, &bytes) {

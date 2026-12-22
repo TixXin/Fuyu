@@ -55,23 +55,60 @@ pub struct Availability {
 
 impl Availability {
     pub fn check(&self, paths: &[String]) -> HashMap<String, Presence> {
+        let exists = |path: &str| Path::new(path).exists();
+        self.check_with(paths, Instant::now(), PROBE_DEADLINE, exists, exists)
+    }
+
+    fn check_with<F>(
+        &self,
+        paths: &[String],
+        now: Instant,
+        wait: Duration,
+        probe: F,
+        exists: impl Fn(&str) -> bool,
+    ) -> HashMap<String, Presence>
+    where
+        F: Fn(&str) -> bool + Send + Sync + Clone + 'static,
+    {
         let roots: HashSet<String> = paths.iter().filter_map(|path| volume_root(path)).collect();
-        let reachable = self.reachable_roots(roots);
-        paths
+        let reachable = self.reachable_roots_with(roots, now, wait, probe.clone());
+        let mut known: HashMap<String, Presence> = paths
             .iter()
             .map(|path| {
                 let presence = match volume_root(path) {
                     Some(root) if !reachable.contains(&root) => Presence::Unreachable,
-                    _ if Path::new(path).exists() => Presence::Present,
+                    _ if exists(path) => Presence::Present,
                     _ => Presence::Missing,
                 };
                 (path.clone(), presence)
             })
-            .collect()
+            .collect();
+
+        let doubtful: HashSet<String> = known
+            .iter()
+            .filter(|(_, presence)| **presence == Presence::Missing)
+            .filter_map(|(path, _)| volume_root(path))
+            .collect();
+        if doubtful.is_empty() {
+            return known;
+        }
+        self.forget(&doubtful);
+        let still_reachable = self.reachable_roots_with(doubtful, now, wait, probe);
+        for (path, presence) in &mut known {
+            if *presence == Presence::Missing
+                && volume_root(path).is_some_and(|root| !still_reachable.contains(&root))
+            {
+                *presence = Presence::Unreachable;
+            }
+        }
+        known
     }
 
-    fn reachable_roots(&self, roots: HashSet<String>) -> HashSet<String> {
-        self.reachable_roots_with(roots, Instant::now(), PROBE_DEADLINE, |root| Path::new(root).exists())
+    fn forget(&self, roots: &HashSet<String>) {
+        self.volumes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|root, _| !roots.contains(root));
     }
 
     fn reachable_roots_with<F>(
@@ -185,6 +222,24 @@ mod tests {
 
         assert!(availability.reachable_roots_with(roots(), t0 + REACHABLE_TTL, TEST_WAIT, probe.clone()).contains(r"c:\"));
         assert_eq!(probes.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn a_volume_unplugged_while_cached_is_unreachable_and_not_missing() {
+        let availability = Availability::default();
+        let t0 = Instant::now();
+        let on_disk = "/Volumes/Backup/report.pdf".to_string();
+        let paths = [on_disk.clone()];
+
+        let plugged = availability.check_with(&paths, t0, TEST_WAIT, |_| true, |_| true);
+        assert_eq!(plugged[&on_disk], Presence::Present);
+
+        let later = t0 + Duration::from_secs(5);
+        let unplugged = availability.check_with(&paths, later, TEST_WAIT, |_| false, |_| false);
+        assert_eq!(unplugged[&on_disk], Presence::Unreachable);
+
+        let deleted = availability.check_with(&paths, later, TEST_WAIT, |_| true, |_| false);
+        assert_eq!(deleted[&on_disk], Presence::Missing);
     }
 
     #[test]
