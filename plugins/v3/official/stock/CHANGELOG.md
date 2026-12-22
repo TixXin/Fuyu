@@ -3,8 +3,10 @@
 ## 1.6.4
 
 - 修复断网、停牌或刚开盘拿不到走势图时，岛上页面和小组件不停重复请求行情接口的问题；现在每次行情更新后只再试一次。
+- 修复行情正在刷新时添加的股票一直显示「--」、收盘后要等到下次开盘才有价格的问题。
 
 - Fixed the island page and widget requesting the intraday chart over and over when it was unavailable (offline, suspended stock or right after the open); it is now tried once per quote update.
+- Fixed a stock added while quotes were refreshing showing "--" until the next refresh, which after the close meant the next open.
 
 ## 1.6.3
 

@@ -253,8 +253,10 @@ export function apply(ctx: Context) {
   function refresh(soft = false): Promise<StockState> {
     if (running) return running;
     if (soft && updatedAt !== null && Date.now() - updatedAt < SOFT_REFRESH_MS) return Promise.resolve(snapshot());
+    const asked = new Set(settings.stocks.map((stock) => stock.id));
     running = runRefresh().finally(() => {
       running = null;
+      if (!disposed && settings.stocks.some((stock) => !asked.has(stock.id))) void refresh();
     });
     return running;
   }
