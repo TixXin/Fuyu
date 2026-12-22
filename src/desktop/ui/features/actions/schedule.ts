@@ -60,7 +60,7 @@ export const MAX_INTERVAL_MINUTES = 10_080;
 export const MAX_SCHEDULE_INPUT_LENGTH = 4000;
 const SCHEDULE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const MINUTE_MS = 60_000;
-const MAX_SCAN_YEARS = 4;
+const MAX_SCAN_DAYS = 366 * 9;
 
 function parseCronField(raw: string, min: number, max: number, normalizeSeven = false): { values: Set<number>; wildcard: boolean } | { error: string } {
   const token = raw.trim();
@@ -136,72 +136,33 @@ export function parseCron(expr: string): CronParseResult {
   };
 }
 
-function dayMatchesCron(fields: ParsedCron, date: Date): boolean {
-  const domOk = fields.dom.has(date.getDate());
-  const dowOk = fields.dow.has(date.getDay());
+function dayMatchesCron(fields: ParsedCron, day: Date): boolean {
+  if (!fields.month.has(day.getUTCMonth() + 1)) return false;
+  const domOk = fields.dom.has(day.getUTCDate());
+  const dowOk = fields.dow.has(day.getUTCDay());
   if (fields.domWildcard && fields.dowWildcard) return true;
   if (fields.domWildcard) return dowOk;
   if (fields.dowWildcard) return domOk;
   return domOk || dowOk;
 }
 
-function nextCronOccurrence(fields: ParsedCron, afterMs: number): number | null {
-  const start = new Date(Math.floor(afterMs / MINUTE_MS) * MINUTE_MS + MINUTE_MS);
-  const limitYear = start.getFullYear() + MAX_SCAN_YEARS + 1;
-  const cursor = new Date(start.getTime());
-  cursor.setSeconds(0, 0);
-  while (cursor.getFullYear() <= limitYear) {
-    if (!fields.month.has(cursor.getMonth() + 1)) {
-      cursor.setMonth(cursor.getMonth() + 1, 1);
-      cursor.setHours(0, 0, 0, 0);
-      continue;
-    }
-    if (!dayMatchesCron(fields, cursor)) {
-      cursor.setDate(cursor.getDate() + 1);
-      cursor.setHours(0, 0, 0, 0);
-      continue;
-    }
-    if (!fields.hour.has(cursor.getHours())) {
-      cursor.setHours(cursor.getHours() + 1, 0, 0, 0);
-      continue;
-    }
-    if (!fields.minute.has(cursor.getMinutes())) {
-      cursor.setMinutes(cursor.getMinutes() + 1, 0, 0);
-      continue;
-    }
-    return cursor.getTime();
+function cronTimesOn(fields: ParsedCron, day: Date): number[] {
+  const [year, month, date] = [day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()];
+  return [...fields.hour].flatMap((hour) => [...fields.minute].map((minute) => new Date(year, month, date, hour, minute, 0, 0).getTime()));
+}
+
+function findCronOccurrence(fields: ParsedCron, fromMs: number, step: 1 | -1, pick: (times: number[]) => number[]): number | null {
+  const from = new Date(fromMs);
+  for (let offset = 0; offset <= MAX_SCAN_DAYS; offset += 1) {
+    const day = new Date(Date.UTC(from.getFullYear(), from.getMonth(), from.getDate() + offset * step));
+    const times = dayMatchesCron(fields, day) ? pick(cronTimesOn(fields, day)) : [];
+    if (times.length > 0) return step === 1 ? Math.min(...times) : Math.max(...times);
   }
   return null;
 }
 
-function prevCronOccurrence(fields: ParsedCron, atMs: number): number | null {
-  const start = new Date(Math.floor(atMs / MINUTE_MS) * MINUTE_MS);
-  const minYear = start.getFullYear() - MAX_SCAN_YEARS - 1;
-  const cursor = new Date(start.getTime());
-  cursor.setSeconds(0, 0);
-  while (cursor.getFullYear() >= minYear) {
-    if (!fields.month.has(cursor.getMonth() + 1)) {
-      cursor.setDate(0);
-      cursor.setHours(23, 59, 0, 0);
-      continue;
-    }
-    if (!dayMatchesCron(fields, cursor)) {
-      cursor.setDate(cursor.getDate() - 1);
-      cursor.setHours(23, 59, 0, 0);
-      continue;
-    }
-    if (!fields.hour.has(cursor.getHours())) {
-      cursor.setHours(cursor.getHours() - 1, 59, 0, 0);
-      continue;
-    }
-    if (!fields.minute.has(cursor.getMinutes())) {
-      cursor.setMinutes(cursor.getMinutes() - 1, 0, 0);
-      continue;
-    }
-    return cursor.getTime();
-  }
-  return null;
-}
+const nextCronOccurrence = (fields: ParsedCron, afterMs: number) => findCronOccurrence(fields, afterMs, 1, (times) => times.filter((time) => time > afterMs));
+const prevCronOccurrence = (fields: ParsedCron, atMs: number) => findCronOccurrence(fields, atMs, -1, (times) => times.filter((time) => time <= atMs));
 
 function normalizeWeekdays(weekdays?: readonly number[]): number[] {
   if (!Array.isArray(weekdays) || weekdays.length === 0) return [];
