@@ -50,11 +50,16 @@ fn cut_only_at_line_ends(bytes: &[u8]) -> bool {
 }
 
 fn utf8_fit(bytes: &[u8]) -> Utf8Fit {
-    let (mut valid, mut bad, mut short, mut long, mut convincing) = (0usize, 0usize, 0usize, 0usize, 0usize);
+    let (mut valid, mut bad, mut short, mut long, mut convincing, mut spots) = (0usize, 0usize, 0usize, 0usize, 0usize, 0usize);
+    let mut damaged = false;
     for chunk in bytes.utf8_chunks() {
-        for c in chunk.valid().chars().filter(|c| !c.is_ascii()) {
+        let mut chars = chunk.valid().chars().peekable();
+        while let Some(c) = chars.next() {
+            if c.is_ascii() {
+                continue;
+            }
             valid += c.len_utf8();
-            convincing += usize::from(!looks_like_western_pair(c));
+            convincing += usize::from(!looks_like_western_pair(c) || chars.peek().is_some_and(char::is_ascii_alphabetic));
             if c.len_utf8() > 2 {
                 long += 1;
             } else {
@@ -62,12 +67,14 @@ fn utf8_fit(bytes: &[u8]) -> Utf8Fit {
             }
         }
         bad += chunk.invalid().len();
+        spots += usize::from(!chunk.invalid().is_empty() && !(damaged && chunk.valid().is_empty()));
+        damaged = !chunk.invalid().is_empty();
     }
     let real = convincing > 0;
     Utf8Fit {
         mostly: real && (valid >= bad * 2 || (long >= 2 && long > short)),
         partly: real && valid >= bad,
-        broken: valid < bad * 4 && !cut_only_at_line_ends(bytes),
+        broken: spots > 1 && valid < bad * 4 && !cut_only_at_line_ends(bytes),
     }
 }
 
@@ -96,9 +103,11 @@ fn gbk_pairs(bytes: &[u8]) -> GbkPairs {
                     other += 1;
                 } else {
                     chinese += 1;
-                    let quote = punctuation(lead) || (punctuation(trail) && (0xc0..=0xdf).contains(&lead));
+                    let quote = (punctuation(lead) && lead != 0x95) || (punctuation(trail) && (0xc0..=0xdf).contains(&lead));
+                    let opening = matches!(lead, 0xa1 | 0xab | 0xbf) && trail >= 0xc0;
+                    let in_word = lead >= 0xc0 && trail >= 0xdf && letter(at.checked_sub(1));
                     quoted += usize::from(quote);
-                    shaped += usize::from(quote || letter(Some(at + 2)));
+                    shaped += usize::from(quote || ((opening || in_word) && letter(Some(at + 2))));
                 }
                 at += 2;
             }
@@ -144,12 +153,10 @@ fn strip_word_tags(mut line: &[u8], out: &mut Vec<u8>) {
     while let Some(open) = line.iter().position(|&byte| byte == b'<') {
         out.extend_from_slice(&line[..open]);
         let after = &line[open + 1..];
-        if let Some(close) = after.iter().position(|&byte| byte == b'>') {
-            let tag = &after[..close];
-            if !tag.is_empty() && tag.iter().all(|byte| byte.is_ascii_digit() || matches!(byte, b':' | b'.' | b',' | b'-')) {
-                line = &after[close + 1..];
-                continue;
-            }
+        let tag = after.iter().take_while(|byte| byte.is_ascii_digit() || matches!(byte, b':' | b'.' | b',' | b'-')).count();
+        if tag > 0 && after.get(tag) == Some(&b'>') {
+            line = &after[tag + 1..];
+            continue;
         }
         out.push(b'<');
         line = after;
@@ -202,6 +209,8 @@ fn chinese_fit(text: &str) -> isize {
     for ch in text.chars() {
         if ('\u{4E00}'..='\u{9FA5}').contains(&ch) {
             score += 1;
+        } else if matches!(ch, '\u{3040}'..='\u{30FF}' | '\u{0400}'..='\u{04FF}') {
+            score += 3;
         } else if ch == '\u{FFFD}' || ('\u{E000}'..='\u{F8FF}').contains(&ch) || ch > '\u{FFFF}' {
             score -= 4;
         }

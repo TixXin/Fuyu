@@ -286,8 +286,19 @@ fn damaged_files_are_never_read_worse_than_before() {
         "Não há nada que eu não faça", "¡Qué bonito es el corazón!", "Über den Wolken muss die Freiheit grenzenlos sein", "Voilà l’été, où es-tu passé ?",
         "Perché tu sei così", "Mañana será otro día, mamá", "“Déjà vu” — c’est ça", "Straße, Fuß, Spaß…",
     ];
+    let brief = ["我爱你", "晚安", "再见了吧", "别走开", "想你了", "下雨天"];
     let mut worse = Vec::new();
+    let japanese = ["静かに歩いた", "涙がこぼれないように", "夜明けの町を一人で歩く", "君の声が聞こえるまで", "風の中で手を振った", "また会える日を待っている"];
+    let bilingual = ["静かに歩いた / 静静地走着", "君の声が聞こえる / 听见你的声音", "また会える / 还会再见", "涙を拭いて / 擦干眼泪", "星が降る夜に / 在流星的夜里", "さよならは言わない / 不说再见"];
+    let russian = ["Тихо падает снег", "Я иду домой", "Ночь темна и длинна", "Твой голос зовёт меня", "Мы снова будем вместе", "Ветер поёт за окном"];
+    let mixed = ["(阿Sa) I love you", "Oh 我want it", "开party", "去party", "Baby 可可 tonight", "I love 會 baby"];
     for (name, encoding, lines) in [
+        ("japanese", GB18030, &japanese[..]),
+        ("brief utf-8 chinese", encoding_rs::UTF_8, &brief[..]),
+        ("brief gbk chinese", GB18030, &brief[..]),
+        ("japanese and chinese", GB18030, &bilingual[..]),
+        ("russian", GB18030, &russian[..]),
+        ("english with single chinese", GB18030, &mixed[..]),
         ("simplified", GB18030, &simplified[..]),
         ("traditional", GB18030, &traditional[..]),
         ("utf-8 chinese", encoding_rs::UTF_8, &simplified[..]),
@@ -314,6 +325,50 @@ fn damaged_files_are_never_read_worse_than_before() {
         }
     }
     assert!(worse.is_empty(), "{} worse\n{}", worse.len(), worse.iter().step_by(worse.len() / 12 + 1).cloned().collect::<Vec<_>>().join("\n"));
+}
+
+#[test]
+fn gbk_japanese_and_russian_lyrics_are_not_read_as_big5() {
+    for text in [
+        "[00:01.00]静かに歩いた\n[00:02.00]涙がこぼれないように",
+        "[00:01.00]夜明けの町を一人で歩く\n[00:02.00]君の声が聞こえるまで",
+        "[00:01.00]静かに歩いた\n[00:01.00]静静地走着\n[00:02.00]涙がこぼれないように\n[00:02.00]为了不让眼泪掉下来",
+        "[00:01.00]Тихо падает снег\n[00:02.00]Я иду домой",
+    ] {
+        assert_eq!(decode(&GB18030.encode(text).0), text, "{text}");
+    }
+}
+
+#[test]
+fn a_single_chinese_character_beside_english_is_not_read_as_western() {
+    for text in ["[00:01.00](阿Sa) I love you", "[00:01.00]Oh 我want it", "[00:01.00]开party\n[00:02.00]去party", "[00:01.00]I love 會 baby"] {
+        assert_eq!(decode(&GB18030.encode(text).0), text, "{text}");
+    }
+}
+
+#[test]
+fn a_file_full_of_open_brackets_is_decoded_quickly() {
+    let mut bytes = vec![0xe9];
+    bytes.resize(128 * 1024, b'<');
+    let started = std::time::Instant::now();
+    assert_eq!(decode(&bytes).chars().count(), bytes.len());
+    assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());
+}
+
+#[test]
+fn a_very_short_utf8_line_with_one_bad_spot_stays_utf8() {
+    let line = "[00:01.00]我爱你".as_bytes();
+    let love = line.len() - 5;
+    let bytes = [&line[..love], &line[love + 1..]].concat();
+    assert_eq!(decode(&bytes), "[00:01.00]我\u{fffd}你");
+}
+
+#[test]
+fn utf8_capitals_and_ligatures_before_a_letter_stay_utf8_after_one_bad_byte() {
+    for pieces in [["[00:01.00]SEÑORITA", ""], ["[00:01.00]mon cœur", ""]] {
+        let bytes = [pieces[0].as_bytes(), pieces[1].as_bytes()].join(&0x92);
+        assert_eq!(decode(&bytes), pieces.join("\u{fffd}"));
+    }
 }
 
 #[test]
