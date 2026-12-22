@@ -10,13 +10,15 @@ use super::markers::AGENT_RUNNING_STALE_AFTER_MS;
 use super::opencode;
 use super::sessions::{session_phase, AgentSessionSummary};
 use super::json_config::{read_value, JsonConfig};
-use super::{AGENT_APPROVAL_SCRIPT_FILE_NAME, AGENT_RUNNING_NOTIFICATION_ARG};
+use super::uninstall::remove_file_if_exists;
+use super::{is_island_hook_text, write_text_file, AGENT_APPROVAL_SCRIPT_FILE_NAME, AGENT_RUNNING_NOTIFICATION_ARG};
 
 pub const PROVIDER: &str = "zcode";
 pub const APP: &str = "zcode";
 const LABEL: &str = "ZCode";
 const HOME: &str = ".zcode";
 const DB_ENV: &str = "ZCODE_SESSION_DB_PATH";
+pub const SWITCH_FILE_NAME: &str = "agent-zcode-hooks-enabled.json";
 
 pub const HARNESS: Harness = Harness {
     id: PROVIDER,
@@ -47,6 +49,10 @@ fn lives_here(home_dir: &Path) -> bool {
 
 fn config_path(home_dir: &Path) -> PathBuf {
     home(home_dir).join("cli").join("config.json")
+}
+
+fn switch_path(env: &HookEnv) -> PathBuf {
+    env.running_script.with_file_name(SWITCH_FILE_NAME)
 }
 
 fn database_path(home_dir: &Path, env: impl Fn(&str) -> Option<std::ffi::OsString>) -> PathBuf {
@@ -99,13 +105,22 @@ fn install_hooks(env: &HookEnv) -> Result<(), String> {
     let root = config.root()?;
     let unprepared = || format!("Failed to prepare {LABEL} hooks object.");
     let hooks = object_entry(root, "hooks").ok_or_else(unprepared)?;
-    hooks.insert("enabled".to_string(), Value::Bool(true));
+    let before = hooks.insert("enabled".to_string(), Value::Bool(true)).unwrap_or_default();
+    if before != Value::Bool(true) || !is_island_hook_text(&hooks.get("events").map(Value::to_string).unwrap_or_default()) {
+        write_text_file(&switch_path(env), &before.to_string())?;
+    }
     let events = object_entry(hooks, "events").ok_or_else(unprepared)?;
     install_claude_code_hook_events(events, hook_entries(env));
     config.save()
 }
 
 pub fn uninstall_hooks(env: &HookEnv) -> Result<(), String> {
+    let switch = switch_path(env);
+    remove_from_config(env, read_value(&switch))?;
+    remove_file_if_exists(&switch)
+}
+
+fn remove_from_config(env: &HookEnv, switch: Option<Value>) -> Result<(), String> {
     let Some(mut config) = JsonConfig::open_filled(&config_path(env.home_dir), &format!("{LABEL} config.json"))? else {
         return Ok(());
     };
@@ -122,9 +137,21 @@ pub fn uninstall_hooks(env: &HookEnv) -> Result<(), String> {
     if let Some(Value::Object(hooks)) = root.get_mut("hooks") {
         if hooks.get("events").and_then(Value::as_object).is_some_and(Map::is_empty) {
             hooks.remove("events");
-            if hooks.is_empty() || (hooks.len() == 1 && hooks.contains_key("enabled")) {
-                root.remove("hooks");
+        }
+        if hooks.get("enabled") == Some(&Value::Bool(true)) {
+            match &switch {
+                Some(Value::Null) => {
+                    hooks.remove("enabled");
+                }
+                Some(before) => {
+                    hooks.insert("enabled".to_string(), before.clone());
+                }
+                None if hooks.len() == 1 => hooks.clear(),
+                None => {}
             }
+        }
+        if hooks.is_empty() {
+            root.remove("hooks");
         }
     }
     config.save()

@@ -274,7 +274,8 @@ fn zcode_and_droid_hooks_json_preserve_extra_user_keys() {
     (zcode_hooks.uninstall)(&env).unwrap();
     let zcode_after: Value =
         serde_json::from_str(&fs::read_to_string(home.join(".zcode/cli/config.json")).unwrap()).unwrap();
-    assert_eq!(zcode_after, json!({"hooks": {"enabled": true, "timeoutMs": 60000}}));
+    assert_eq!(zcode_after, json!({"hooks": {"enabled": false, "timeoutMs": 60000}}));
+    assert!(!app_dir.join(crate::agent_status::zcode::SWITCH_FILE_NAME).exists());
 
     fs::create_dir_all(home.join(".factory")).unwrap();
     fs::write(
